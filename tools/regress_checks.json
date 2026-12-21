@@ -18053,8 +18053,8 @@
         },
         {
           "file": "src/field_nmi.c",
-          "find": "        if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];",
-          "replace": "        if (0 && m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];   /* MUT: pPlay draws the lead */",
+          "find": "    if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];",
+          "replace": "    if (0 && m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];   /* MUT: pPlay draws the lead */",
           "why": "the lead is drawn from the host's walk/idle ticker again instead of the drain's $0F01,X: the decision draws Crono in his idle frame (af 3), not the decision pose"
         },
         {
@@ -21173,8 +21173,8 @@
       "mutations": [
         {
           "file": "src/field_nmi.c",
-          "find": "        if (d34 & 0x04) {                               // 9E8D BIT #04 / 9E8F BNE ->9E95",
-          "replace": "        if (0) {                                       /* MUT: the 9E8D ladder arm never fires */",
+          "find": "    if (d34 & 0x04) {                               // 9E8D BIT #04 / 9E8F BNE ->9E95",
+          "replace": "    if (0) {                                       /* MUT: the 9E8D ladder arm never fires */",
           "why": "C0/9E84's first arm is skipped, so the lead falls back to the direction table and climbs the ladder with the WALK cycle (mode 01) -- the reported defect"
         },
         {
@@ -42881,8 +42881,8 @@
             },
             {
               "file": "src/field_nmi.c",
-              "find": "        if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];",
-              "replace": "        (void)m7;   /* MUT: the lead drawn from its ticker */"
+              "find": "    if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];",
+              "replace": "    (void)m7;   /* MUT: the lead drawn from its ticker */"
             }
           ],
           "why": "without the hold and without the lead's $0F01 read -- the two layers that keep the epilogue's pose (field.c: pLeadHold, and the CtSceneFrameLegsOn arm that draws the lead from $0F01,X like every object, which C0/08CB wrote and only the drain changes) -- the lead's ticker frame (the pre-battle sword-up pose) is drawn from the return, where the cartridge still shows the fight's last pose (measured 1825 / 2304; either layer alone keeps 2304)."
@@ -43329,8 +43329,8 @@
         },
         {
           "file": "src/field_nmi.c",
-          "find": "        if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];",
-          "replace": "        if (0 && m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];   /* MUT: pPlay draws the lead */",
+          "find": "    if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];",
+          "replace": "    if (0 && m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];   /* MUT: pPlay draws the lead */",
           "why": "the lead is drawn from the host's walk/idle ticker again instead of the drain's $0F01,X: Crono's face through the open, 34 frames"
         },
         {
@@ -47097,8 +47097,8 @@
         },
         {
           "file": "src/field_nmi.c",
-          "find": "        if (q1 >= 0) leadSpr = q1;",
-          "replace": "        (void)q1;   /* MUT: the lead is drawn with Crono's sheet */",
+          "find": "    if (q1 >= 0) leadSpr = q1;",
+          "replace": "    (void)q1;   /* MUT: the lead is drawn with Crono's sheet */",
           "why": "the lead is $0197's object drawn with its own character's sheet: with sprite 0, Marle (the lead after the Ocean Palace) is Crono's frames in her palette row, the picture the old pin B35C88D9 held"
         }
       ],

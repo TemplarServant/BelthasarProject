@@ -188,6 +188,94 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
   }
 }
 
+// The lead is the object $0197 names: drawn with the graphics its own character's load put in its record (the sheet of
+// $1101,X), not with Crono's.
+static int fieldLeadSprite(const FieldMain* fm) {
+  int leadSpr = 0;
+  if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1 && fm->pObj >= 0) {
+    int q0, q1 = -1, q2, q3, q4;
+    CtSceneActor(fm->f.vm, fm->pObj, &q0, &q1, &q2, &q3, &q4);
+    if (q1 >= 0) leadSpr = q1;
+  }
+  return leadSpr;
+}
+
+// The lead's animation this frame, on every frame he is drawn (his entry is in the draw order): the mode, the frame
+// (fm->pLastAf, which fieldSpriteGather draws), the end of a play-once and his $0F01,X. Game state, so apart from the
+// drawing and before it, beside the other actors' tick (fieldAnimTickFrame).
+void fieldLeadAnimFrame(FieldMain* fm) {
+  int drawn = 0;
+  for (int i = 0; i < fm->n; i++) if (fm->order[i] < 0) drawn = 1;
+  if (!drawn || fm->battleCompose) return;
+  // Scripted anims targeted at PC1 (party-call ops 0x05-07 -> obj 1) override idle/walk: the
+  // raise-arms when opening the curtain etc. Facing follows the script while active.
+  // Player field anim mode (the lead's $1680): the collision clamp C0/8A6D never touches the anim state, and the
+  // phase advance C0/C98A cycles on the class $1100 + timer $1601. Modes: 0 idle, 1 walk (C0/5614; a walk into a wall
+  // keeps the cycle), 6 run ($00F8 bit 1, moving), 0x17 the run-into-wall head-shake (C0/A246), 0x21 the idle blink
+  // (C0/A1F7). Mode 1 below plays the chosen anim by index. player_anim_9e84.md.
+  int am = 0, ai = 0, ail = 0, alp = 0, ast = 0, agen = 0, pfa = fm->pfac, pmv = (fm->dx != 0 || fm->dy != 0);
+  // Use the script's anim for the lead PC whenever control is locked. The ROM's rule is $011F alone: the player
+  // controller (C0/8833) drives the lead's $1680 only when control is active, so while locked the script's last-set
+  // anim mode/frame holds, even between script beats; unlocking (E3 01) hands it back to the controller.
+  if (fm->f.vm && fm->ctlLocked && CtSceneActorCount(fm->f.vm) > 1) {
+    agen = CtSceneActorAnim(fm->f.vm, fm->pObj, &am, &ai, &ail, &alp, &ast);
+    if (am != 0) { int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, fm->pObj, &pl, &sp, &ax, &ay, &fa); pfa = fa; }
+    if (CtSceneActorMoving(fm->f.vm, fm->pObj) && !CtSceneActorVecMove(fm->f.vm, fm->pObj)) pmv = 1;  // scripted walk
+    // (a vector slide -- op 0x9C/0x9D, the bell-bob -- keeps the idle pose: no walk cycle)
+  } else {                                          // free-roam player: pick the ROM anim mode
+    // C0/9E84's first arm (9E88-9EA3), the tile-mode override (field_ladder_anim.md): `$1D34` is the tile
+    // side-channel of the collision commit (C0/9D6A; C0/9BDD sets 4 for collision shape 30, the ladder; C0/9D8C ORs
+    // in 08 for a conveyor). Ladder with vertical intent ($1D2D) -> A254, anim mode $1B; without, 9EA4 zeroes $1681,Y
+    // / $1601,Y and leaves $1680. The conveyor arm (`INC $E5`, 9E91) is not reachable in this host: $1D34 never gets
+    // bit 3 (an asset gap).
+    int d34 = g_collRam[FV_LEAD_SHAPE];                    // 9E88 LDA $1D34 / 9E8B BEQ ->9EAF
+    int pwant;
+    if (d34 & 0x04) {                               // 9E8D BIT #04 / 9E8F BNE ->9E95
+      if (g_collRam[FV_LEAD_PREADJ_X + 1] == 0) {                 // 9E95 LDA $1D2D / 9E98 BEQ ->9EA4
+        pwant = fm->pAnimMode;                          // 9EA4: the mode is not written at all...
+        fm->pPlay.frame = 0; fm->pPlay.delay = 0;           //   ...only $1681,Y / $1601,Y are zeroed
+      } else pwant = 0x1B;                          // 9EA1 BRL ->A254, k = $1B (ladder climb)
+    } else
+    pwant = (fm->dx || fm->dy) ? (fm->prun ? (fm->moved ? 6 : 0x17) : 1)   // run: moving->run / blocked->headshake; walk->walk
+                       : (fm->pBlink ? 0x21 : 0);               // idle -> blink after the random timer
+    fm->pAnimMode = pwant;                              // the $1680 the 9EA4 arm holds on to
+    am = 1; ai = pwant;                             // mode 1 = play anim `ai` directly (real frames+delays)
+    // C0/5614: the controller stamps the lead's $1680 anim mode every free-roam frame, so a stale script
+    // shape (op 0xAC) the lead still holds cannot resurface when control re-locks. Idle = 0 matches
+    // C0/5667/569C ($1680 := 0).
+    if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) CtSceneSetActorAnim(fm->f.vm, fm->pObj, 0, 0);
+  }
+  // The sleeping player draws as his animated sprite (the toss anim AA 17); the blanket/headboard BG hides his body
+  // through foreground priority (BG1/BG2 prio-1 tiles over OBJ-priority-2 sprites). No display override.
+  const int leadSpr = fieldLeadSprite(fm);
+  uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)leadSpr, &al);
+  int done = 0;
+  int pma = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorMoveAnim(fm->f.vm, fm->pObj) : 0;
+  int af = animTickActor(&fm->pPlay, an, al, am, ai, ail, alp, ast, agen, pmv, fm->prun, pma, pfa, &done);
+  // The lead is drawn from $0F01,X, like every object: the drain's commit C0:CC17 writes the lead's $0F01,X as it
+  // writes an NPC's. pPlay still runs: its `done` is the lead's anime-once completion. $FF = CAD9's "no frame yet".
+  if (CtSceneFrameLegsOn() && fm->f.vm) {
+    const uint8_t* m7 = CtSceneMem7E(fm->f.vm);
+    if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];
+  }
+  // The lead's $0F01 after a battle. Only the drain changes $0F01,X afterwards (C0/CBDC commits a frame when the
+  // lookup differs, C0/CC04 `CMP $0F01,X / BNE`), and the battle's epilogue writes it directly (C0/08CB, the
+  // fight's last pose; seeded at the ack) with the anim timer zeroed (C0/08FA STZ $1601). So that pose stays until
+  // the drain commits another frame, or the lead's own anim moves (the player-controlled walk, whose state pPlay owns).
+  if (fm->pLeadHold) {
+    int dr = fm->f.vm ? CtSceneMem7E(fm->f.vm)[0x0F01 + fm->pObj * 2] : fm->pLeadShown;
+    if (fm->pLeadHoldAf < 0) fm->pLeadHoldAf = af;
+    if (dr != fm->pLeadShown || af != fm->pLeadHoldAf) fm->pLeadHold = 0;
+    else af = fm->pLeadShown;
+  }
+  fm->pLastAf = af;                                     // the selftest's player-anim signature
+  if (done && fm->f.vm) CtSceneAnimFinished(fm->f.vm, fm->pObj);
+  if (fm->f.vm && !fm->pLeadHold) CtSceneMem7E(fm->f.vm)[0x0F01 + fm->pObj * 2] = (uint8_t)af;   // the lead's $0F01,X mirror (see actor loop)
+  if (dbg.pdbg)
+    fprintf(stderr, "[p f%d] scr=%d am=%d ai=%d agen=%d pfa=%d af=%d ctlLocked=%d nSten=%d\n", fm->frameNo,
+            fm->f.vm ? CtSceneActorScripted(fm->f.vm, fm->pObj) : -1, am, ai, agen, pfa, af, fm->ctlLocked, fm->nSten);
+}
+
 // main()'s frame loop, the block under `for (int i = 0; !fm->battleCompose && i < fm->n; i++)`: moved out unchanged (D8).
 void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map) {
   for (int i = 0; !fm->battleCompose && i < fm->n; i++) {
@@ -228,81 +316,8 @@ void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap
       // path and its clip. field_iris_window.md.
       if (!fm->winOn) continue;
     }
-    if (fm->order[i] < 0) {                                // player (Crono, sprite 0). Scripted
-      // anims targeted at PC1 (party-call ops 0x05-07 -> obj 1) override idle/walk: the
-      // raise-arms when opening the curtain etc. Facing follows the script while active.
-      // Player field anim mode (the lead's $1680): the collision clamp C0/8A6D never touches the anim state, and the
-      // phase advance C0/C98A cycles on the class $1100 + timer $1601. Modes: 0 idle, 1 walk (C0/5614; a walk into a wall
-      // keeps the cycle), 6 run ($00F8 bit 1, moving), 0x17 the run-into-wall head-shake (C0/A246), 0x21 the idle blink
-      // (C0/A1F7). Mode 1 below plays the chosen anim by index. player_anim_9e84.md.
-      int am = 0, ai = 0, ail = 0, alp = 0, ast = 0, agen = 0, pfa = fm->pfac, pmv = (fm->dx != 0 || fm->dy != 0);
-      // Use the script's anim for the lead PC whenever control is locked. The ROM's rule is $011F alone: the player
-      // controller (C0/8833) drives the lead's $1680 only when control is active, so while locked the script's last-set
-      // anim mode/frame holds, even between script beats; unlocking (E3 01) hands it back to the controller.
-      if (fm->f.vm && fm->ctlLocked && CtSceneActorCount(fm->f.vm) > 1) {
-        agen = CtSceneActorAnim(fm->f.vm, fm->pObj, &am, &ai, &ail, &alp, &ast);
-        if (am != 0) { int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, fm->pObj, &pl, &sp, &ax, &ay, &fa); pfa = fa; }
-        if (CtSceneActorMoving(fm->f.vm, fm->pObj) && !CtSceneActorVecMove(fm->f.vm, fm->pObj)) pmv = 1;  // scripted walk
-        // (a vector slide -- op 0x9C/0x9D, the bell-bob -- keeps the idle pose: no walk cycle)
-      } else {                                          // free-roam player: pick the ROM anim mode
-        // C0/9E84's first arm (9E88-9EA3), the tile-mode override (field_ladder_anim.md): `$1D34` is the tile
-        // side-channel of the collision commit (C0/9D6A; C0/9BDD sets 4 for collision shape 30, the ladder; C0/9D8C ORs
-        // in 08 for a conveyor). Ladder with vertical intent ($1D2D) -> A254, anim mode $1B; without, 9EA4 zeroes $1681,Y
-        // / $1601,Y and leaves $1680. The conveyor arm (`INC $E5`, 9E91) is not reachable in this host: $1D34 never gets
-        // bit 3 (an asset gap).
-        int d34 = g_collRam[FV_LEAD_SHAPE];                    // 9E88 LDA $1D34 / 9E8B BEQ ->9EAF
-        int pwant;
-        if (d34 & 0x04) {                               // 9E8D BIT #04 / 9E8F BNE ->9E95
-          if (g_collRam[FV_LEAD_PREADJ_X + 1] == 0) {                 // 9E95 LDA $1D2D / 9E98 BEQ ->9EA4
-            pwant = fm->pAnimMode;                          // 9EA4: the mode is not written at all...
-            fm->pPlay.frame = 0; fm->pPlay.delay = 0;           //   ...only $1681,Y / $1601,Y are zeroed
-          } else pwant = 0x1B;                          // 9EA1 BRL ->A254, k = $1B (ladder climb)
-        } else
-        pwant = (fm->dx || fm->dy) ? (fm->prun ? (fm->moved ? 6 : 0x17) : 1)   // run: moving->run / blocked->headshake; walk->walk
-                           : (fm->pBlink ? 0x21 : 0);               // idle -> blink after the random timer
-        fm->pAnimMode = pwant;                              // the $1680 the 9EA4 arm holds on to
-        am = 1; ai = pwant;                             // mode 1 = play anim `ai` directly (real frames+delays)
-        // C0/5614: the controller stamps the lead's $1680 anim mode every free-roam frame, so a stale script
-        // shape (op 0xAC) the lead still holds cannot resurface when control re-locks. Idle = 0 matches
-        // C0/5667/569C ($1680 := 0).
-        if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) CtSceneSetActorAnim(fm->f.vm, fm->pObj, 0, 0);
-      }
-      // The sleeping player draws as his animated sprite (the toss anim AA 17); the blanket/headboard BG hides his body
-      // through foreground priority (BG1/BG2 prio-1 tiles over OBJ-priority-2 sprites). No display override.
-      // The lead is the object $0197 names: drawn with the graphics its own character's load put in its record (the sheet
-      // of $1101,X), not with Crono's.
-      int leadSpr = 0;
-      if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1 && fm->pObj >= 0) {
-        int q0, q1 = -1, q2, q3, q4;
-        CtSceneActor(fm->f.vm, fm->pObj, &q0, &q1, &q2, &q3, &q4);
-        if (q1 >= 0) leadSpr = q1;
-      }
-      uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)leadSpr, &al);
-      int done = 0;
-      int pma = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorMoveAnim(fm->f.vm, fm->pObj) : 0;
-      int af = animTickActor(&fm->pPlay, an, al, am, ai, ail, alp, ast, agen, pmv, fm->prun, pma, pfa, &done);
-      // The lead is drawn from $0F01,X, like every object: the drain's commit C0:CC17 writes the lead's $0F01,X as it
-      // writes an NPC's. pPlay still runs: its `done` is the lead's anime-once completion. $FF = CAD9's "no frame yet".
-      if (CtSceneFrameLegsOn() && fm->f.vm) {
-        const uint8_t* m7 = CtSceneMem7E(fm->f.vm);
-        if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];
-      }
-      // The lead's $0F01 after a battle. Only the drain changes $0F01,X afterwards (C0/CBDC commits a frame when the
-      // lookup differs, C0/CC04 `CMP $0F01,X / BNE`), and the battle's epilogue writes it directly (C0/08CB, the
-      // fight's last pose; seeded at the ack) with the anim timer zeroed (C0/08FA STZ $1601). So that pose stays until
-      // the drain commits another frame, or the lead's own anim moves (the player-controlled walk, whose state pPlay owns).
-      if (fm->pLeadHold) {
-        int dr = fm->f.vm ? CtSceneMem7E(fm->f.vm)[0x0F01 + fm->pObj * 2] : fm->pLeadShown;
-        if (fm->pLeadHoldAf < 0) fm->pLeadHoldAf = af;
-        if (dr != fm->pLeadShown || af != fm->pLeadHoldAf) fm->pLeadHold = 0;
-        else af = fm->pLeadShown;
-      }
-      fm->pLastAf = af;                                     // the selftest's player-anim signature
-      if (done && fm->f.vm) CtSceneAnimFinished(fm->f.vm, fm->pObj);
-      if (fm->f.vm && !fm->pLeadHold) CtSceneMem7E(fm->f.vm)[0x0F01 + fm->pObj * 2] = (uint8_t)af;   // the lead's $0F01,X mirror (see actor loop)
-      if (dbg.pdbg)
-        fprintf(stderr, "[p f%d] scr=%d am=%d ai=%d agen=%d pfa=%d af=%d ctlLocked=%d nSten=%d\n", fm->frameNo,
-                fm->f.vm ? CtSceneActorScripted(fm->f.vm, fm->pObj) : -1, am, ai, agen, pfa, af, fm->ctlLocked, fm->nSten);
+    if (fm->order[i] < 0) {                                // player (Crono, sprite 0): fieldLeadAnimFrame's frame
+      const int leadSpr = fieldLeadSprite(fm), af = fm->pLastAf;
       // Foot tile for priority = the high byte of the lead's own $1880 (py = word/16, the word the collision
       // probes): pressed against a solid foreground tile from above, the stored $1881 is T-1 (sub $FF), so the
       // sprite keeps tile T-1's behind priority and draws behind it, not on top.
