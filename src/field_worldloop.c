@@ -60,6 +60,7 @@
 #include "host_text.h"
 #include "field_host.h"
 #include "host_world.h"
+#include "world_pic.h"
 #include "field_canvas.h"  // the compositor's surface the other drawers plot through
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
 #include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
@@ -182,7 +183,8 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   int owWideW = hostWideW(), owWideX = (owWideW - CAMW) / 2;
   g_owWide = owWideW > CAMW;
   owFrameLinesFill(&g_owFrameLines, &fm->wd);        // the frame's line records (frame.h CtFrameLines): after the pass, once
-  owWipeRowsFill(&g_frameWin, &fm->wd, &g_owFramePalette, &g_owFrameLines);
+  owFrameMapFill(&g_owFrameMap, &fm->wd);            // ...and its map (CtFrameWorldMap)
+  owWipeRowsFill(&g_frameWin, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines);
   g_owPlacardDx = 0; g_owPlacardDy = 0; g_owPlacardN = 0;
   const int owTall = fieldTallWorldOn(fm);           // (the display's taller picture's world, R6)
   if ((g_owWide || owTall) && fm->wd.wram)                     // the placard's pieces: the descriptor its own script parked on
@@ -203,25 +205,29 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     owMot->scene = 0x10000 | CtWramSys(fieldWram())[0x100]; owMot->camX = cs->bg1h; owMot->camY = cs->bg1v;
     owMot->o2x = cs->bg2h - cs->bg1h; owMot->o2y = cs->bg2v - cs->bg1v;
     owMot->o3x = cs->bg3h - cs->bg1h; owMot->o3y = cs->bg3v - cs->bg1v; owMot->bg3X = cs->bg3h; owMot->bg3Y = cs->bg3v;
-    static CtWorldStream owViewStm;
+    static CtWorldStream owViewStm;                  // (the widescreen's wider cells, round the same camera)
     OwNat* nat = &g_owNat[g_motIdx];                 // (what the native frames between draw this frame from)
-    nat->n = 0; nat->w = &fm->wd; nat->pal = &g_owFramePalette; nat->lines = &g_owFrameLines; nat->cs = *cs; nat->W = owWideW; nat->X0 = owWideX;
-    if (cs->bg3hLineOn) for (int y = 0; y < 240; y++) nat->cs.bg3hLine[y] = g_owFrameLines.bg3h[y];   // (row y's word, the line records')
-    nat->stm = owWideW > CAMW ? &owViewStm : &fm->wd.stm;
+    CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
+    nat->n = 0; nat->map = &g_owFrameMap; nat->pal = &g_owFramePalette; nat->lines = &g_owFrameLines; nat->view = vw;
     if (owWideW > CAMW) {
       const int ext = CtSettingsGet()->sceneAdjust && fm->wd.extOn;   // (past 1999's patch: another era's map, a mod)
       const uint8_t* eg[2] = { NULL, NULL };
       if (ext) owExtGrids(&fm->wd, eg);
       owViewStm.ext[0] = eg[0]; owViewStm.ext[1] = eg[1];
       CtWorldTilemapView(&owViewStm, fm->wd.wram, cs);
-      g_mot = owMot; g_owNatRec = nat; worldComposeAt(&fm->wd, g_wfb, owWideW, owWideX, &owViewStm, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); g_mot = NULL; g_owNatRec = NULL;
+      if (owViewStm.view) { vw.cell[0] = owViewStm.view[0]; vw.cell[1] = owViewStm.view[1]; vw.cols = CT_WORLD_VIEW_W; }
+      vw.W = owWideW; vw.X0 = owWideX; nat->view = vw;
+      g_mot = owMot; g_owNatRec = nat; worldComposeAt(g_wfb, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); g_mot = NULL; g_owNatRec = NULL;
       memcpy(g_motPic, g_wfb, (size_t)owWideW * CAMH * 3);
     } }
   if (owWideW == CAMW) { g_mot = owMot; g_owNatRec = &g_owNat[g_motIdx]; }
   CtWorldTraceEnd(fm->wd.wram);                       // (CT_OWVEHTRACE: the frame as it ends, the main thread included)
-  worldCompose(&fm->wd, fb);
-  if (fm->owGaugePh == 3 || fm->owGaugePh == 4) worldComposeGauge(&fm->wd, fb, &g_owFramePalette, &g_owFrameLines);   // the time gauge's own picture (mode 7)
-  else if (fm->owMapPh == 3 || fm->owMapPh == 4) worldComposeMap(&fm->wd, fb, &g_owFramePalette, &g_owFrameLines);    // the world map's (mode 7)
+  { const CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
+    worldComposeAt(fb, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); }
+  const int owGauge = fm->owGaugePh == 3 || fm->owGaugePh == 4, owMap7 = !owGauge && (fm->owMapPh == 3 || fm->owMapPh == 4);
+  if (owGauge || owMap7) owFrameM7Fill(&g_owFrameM7, &fm->wd, owGauge, &g_owFramePalette);
+  if (owGauge) worldComposeGauge(fb, &g_owFrameM7, &g_owFramePalette, &g_owFrameLines);   // the time gauge's own picture (mode 7)
+  else if (owMap7) worldComposeMap(fb, &g_owFrameM7, &g_owFramePalette, &g_owFrameLines);    // the world map's (mode 7)
   else if (fm->owGaugePh == 2 || fm->owGaugePh == 5 || fm->owMapPh == 2 || fm->owMapPh == 5) {   // the NMI-off stretches: black ($1C = 80)
     static int said = 0;
     if (!said) { said = 1; printf("owgauge: the NMI-off stretches draw black\n"); }

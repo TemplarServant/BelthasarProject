@@ -311,7 +311,7 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   channels 4 and 5 hide the world only under the box). At the screen's middle, with the frame's brightness; the frames
   between keep it. `CT_TALL_NOBOX` (measurement) leaves the box at the SNES's lines.
 - *The world map* (R6, 2026-12-14; `fieldTallWorldRows`): the map's rows above and below the view, composed by the
-  world's own pass with the picture moved by the band's lines (host_world.c `g_owY0`): the map's tiles from a tilemap
+  world's own pass with the picture moved by the band's lines (`CtFrameWorldView.y0`): the map's tiles from a tilemap
   built round the moved camera, each per-line table (HDMA scroll, the windows, the fixed colour) at its nearest view
   line, the objects from their uncut pieces (never from OAM past the view: a parked entry would show). The world wraps,
   so the view stands in the picture's middle. The era placard, screen-fixed at the bottom left, keeps its place against

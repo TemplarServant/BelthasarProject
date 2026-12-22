@@ -62,23 +62,7 @@ static inline int owBg3HLine(const CtWorldCam* cs, const CtWorldCam* live, int y
   return live->bg3hLine[y < 240 ? y : 239];
 }
 
-// The overworld's frames between, drawn natively (a mod: settings.h interpolate) -- what owRasterNative needs of a composed
-// frame: the world and the tilemaps it was drawn from, the scroll latch, the layer/math registers, and the OBJ layer's
-// pixels (each the line's winning sprite pixel, before the map covered it) with the object they belong to.
-#define OW_NAT_MAX 49152
-
-typedef struct { int16_t x, y; uint8_t ci, pri, tag; } OwNatSpx;
-
-typedef struct OwNat {
-  const World* w; const CtWorldStream* stm; CtWorldCam cs; int W, X0;
-  const CtFramePalette* pal;          // the frame's palette part (g_owFramePalette)
-  const CtFrameLines* lines;          // the frame's line records (g_owFrameLines): the registers it is drawn with
-  int n; OwNatSpx s[OW_NAT_MAX];
-} OwNat;
-
 #define CT_OW_2C93_REST (1733474L - 303976L)
-
-#define OW_MAP_FIXLINE 0
 
 #define OW_EXIT_SPC_LEAD 3868L          // master cycles from the $83's RTL (C2/2505) to C0/1B73's JSL (the world's exit)
 
@@ -106,8 +90,6 @@ extern int g_owCaptureStart;
 extern int g_owNoMarker;
 extern int g_owPlacardDx, g_owPlacardDy, g_owPlacardN, g_owPlacardName[8];
 extern int g_owWide;
-extern OwNat g_owNat[2];
-extern OwNat* g_owNatRec;
 extern uint8_t g_owZpShow[0x100];
 // The overworld's palette part (frame.h CtFramePalette): World.cgw, word for word and as RGB888, filled wherever cgw is
 // written (worldPalRefresh: the NMI's upload C2/01A6, the loader's DMA, a capture's seed). The picture's only colours.
@@ -120,7 +102,12 @@ extern CtFrameWorldObjs g_owFrameObjs;
 void owLeadPoseFrame(World* w);
 void owFrameObjsFill(CtFrameWorldObjs* fo, const World* w, const CtFramePalette* fp);
 void owFrameLinesFill(CtFrameLines* fl, const World* w);
-void owWipeRowsFill(CtFrameWindows* fw, const World* w, const CtFramePalette* fp, const CtFrameLines* fl);   // (after it)
+// The overworld's map part (frame.h CtFrameWorldMap), filled once a frame before the first compose, and the mode-7
+// screens' (CtFrameWorldM7), filled on the frames that show one.
+extern CtFrameWorldMap g_owFrameMap;
+extern CtFrameWorldM7 g_owFrameM7;
+void owFrameMapFill(CtFrameWorldMap* mp, const World* w);
+void owFrameM7Fill(CtFrameWorldM7* m7, const World* w, int gauge, const CtFramePalette* fp);
 extern int g_owZpHave;
 extern int g_owExitPosted;
 extern long g_owExitWall;
@@ -138,15 +125,9 @@ void worldEnterAt(World* w, int px, int py);
 void worldOverlayIntroSeed(World* w);
 int owWin1Line(const uint8_t* wram, int en, int wh0, int wh1, int line, int* l, int* r);
 int owWindowCallHook(uint8_t* ram128, uint32_t target);
-void worldComposeGauge(World* w, uint8_t* fb, const CtFramePalette* pal, const CtFrameLines* fl);
 int owNmiOffFrames(long cyc, int* early);
 long owRebuildCycles(int world);
 long owMapLzCycles(const uint8_t* rom, size_t rl, int world);
-void worldComposeMap(World* w, uint8_t* fb, const CtFramePalette* pal, const CtFrameLines* fl);
-void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm, const CtFramePalette* pal, const CtFrameLines* fl,
-                    const CtFrameWindows* fw, const CtFrameWorldObjs* fo);
-void worldCompose(World* w, uint8_t* fb);
-int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w1, int t, int k, uint8_t* out);
 void owExitSoundPosts(uint8_t* m);
 int owSoundJsl(uint8_t* mem7E);
 void owDirtyHook(void);
