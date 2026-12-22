@@ -1402,6 +1402,7 @@ the ordered intra-frame trace reports, beside `--pcwatch`'s PCs.
 |---|---|---|---|
 | `--sramcheck` | `<srm>` | Runs the ROM's checksum (`FF/FBE7`) over an SRAM image and compares it, per slot, with the word stored at `$30:7FF0+slot*2`. | `field-save-checksum-vs-real-rom-save` |
 | `--loadcheck` | `<srm>` | Runs the ROM's load (`FF/FAA3`, `CtMenuSaveLoad`) over an SRAM image and prints fields of the unpacked WRAM. | `boot-sram-load-fields-vs-cartridge` |
+| `--mapbuildtest` | -- | Runs `C0/A33B` (a location's map into WRAM: the image, the header's decode `C0/A36A-A4FD`, `C0/7399`, the cells, the exit plane) on the oracle's CPU for each of the 512 locations, over an object page filled with A5, and compares all of WRAM from `$0700` on with `fieldMapBuildA33B`; needs the ROM only (disasm/notes/battle_forest_return.md). | `map-build-a33b-vs-rom` |
 | `--techtest` | -- | Prints `C2/8ECC`'s amount for a fixed sweep of (`$0DBF`, `$0DC0`, `$7E:0D00`); the check holds the cartridge's numbers (disasm/notes/menu2_tech_effect.md). | `field-menu-tech-amount-vs-rom` |
 | `--equiptest` | `<wram> [<wram2> ...]` | Recomputes each char sheet's derived block (`C2/916E` / `C2/9137`, +0x36..+0x40) from 128 KB oracle WRAM images and compares it with the ROM's. | `field-menu-equip-recalc-vs-rom` |
 | `--itemtest` | `<player.wram> <used.wram>` | Loads the oracle's target-select state, applies Use (slot 1, Crono) and byte-compares the inventory (`$2400`/`$2500`) and Crono's HP with the oracle's post-use state. | -- |

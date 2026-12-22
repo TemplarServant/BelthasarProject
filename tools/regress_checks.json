@@ -15049,6 +15049,53 @@
       ]
     },
     {
+      "name": "map-build-a33b-vs-rom",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--mapbuildtest"
+      ],
+      "env": {
+        "SDL_AUDIODRIVER": "dummy",
+        "SDL_VIDEODRIVER": "dummy"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "mapbuildtest: fieldMapBuildA33B vs C0/A33B on the oracle -> 512/512 locations the same (0 differ, 0 lost; 247 without a BG3 tileset, 104 whole-map bounds, 65 with a layer's own scroll, 251 with colour math)"
+      ],
+      "pin": [
+        "^mapbuildtest: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "the map build and its header's decode leave the ROM's WRAM on all 512 locations, over a page a script could have changed",
+      "notes": "C0/A33B, THE LOCATION'S MAP INTO WRAM, on the 512 locations: the image at $7E:B500, the header's decode C0/A36A-A4FD (sizes, BG3 present, colour math $0BDF / $0BE0, TM / TS, the layers' own scroll), C0/7399's masks and bounds, the cells and the exit plane. The ROM's routine runs on the oracle's CPU and fieldMapBuildA33B (field_scene.c) over the same WRAM, whose object page $0920-$1DFF is filled with A5, and all of WRAM from $0700 on is compared but the routine's own scratch ($1D04, $1D50-$1D5D): a cell one side writes and the other does not shows. WHY: three paths run the routine, the load (C0/0106), the menus' reload (C0/01CF) and a fight's return (C0/0316), and the return left the header's decode out on the reading that it `writes what the restored page already holds`. A script that changed a cell before the fight shows it does not: the Mother Brain's `F1 68 00` leaves $0BE0 = 17, C0/0905 brings it back and C0/A412 writes 00 over it; the port kept the 17 and drew her beam of light after the fight (playthrough leg 137v, f11037 on). One function serves the three now. disasm/notes/battle_forest_return.md.",
+      "mutations": [
+        {
+          "file": "src/field_scene.c",
+          "find": "  s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = h[5];                             // A40B-A412: the colour math (CGADSUB)",
+          "replace": "  s[FR_MAP_CGADSUB] = h[5]; /* MUT: the shadow keeps the script's value */",
+          "why": "C0/A412 `STA $0BE0`: the shadow the NMI ships takes the header's byte too, over what op F1 left"
+        },
+        {
+          "file": "src/field_scene.c",
+          "find": "  if (s[FR_NO_BG3_TILESET]) { d7 &= 0x13; d8 &= 0x13; }                        // A429-A433 / A44C-A456",
+          "replace": "  /* MUT: BG3 stays on the screens of a location without its tileset */",
+          "why": "C0/A429 / A44C: with $01BB set both screens lose BG3 (`AND #13`)"
+        },
+        {
+          "file": "src/field_scene.c",
+          "find": "  int whole = (b10 & 0x80) != 0;                                               // 747E BMI",
+          "replace": "  int whole = 0; /* MUT: byte 10's bit 7 is not read */",
+          "why": "C0/747E: 104 records ask for the whole map (`STZ $1A / STZ $1C`, the sizes less one)"
+        }
+      ]
+    },
+    {
       "name": "sweepinit-scene-entry-tables",
       "argv": [
         "build/ct.exe",
@@ -35100,8 +35147,8 @@
         },
         {
           "file": "src/field_scene.c",
-          "find": "        if (h5 >= 0) s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = (uint8_t)h5; }                        //   STA $0BE0`: the colour math (CGADSUB)",
-          "replace": "        (void)h5; }   /* MUT: $0BDF never staged */",
+          "find": "  s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = h[5];                             // A40B-A412: the colour math (CGADSUB)",
+          "replace": "  s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = 0; /* MUT: $0BDF never staged */",
           "why": "C0/A40B-A412: every battle boots with CGADSUB 00 -- the candles' glow never added (before the tech too)"
         },
         {
@@ -53601,6 +53648,42 @@
           "find": "  w[0x54 + x] = (uint8_t)((((unsigned long)p >> 8) & 0xFF) + 0x80 + c);              // 76F0 LDA $2135 / ADC #80 / STA $54,X\n",
           "replace": "  w[0x54 + x] = (uint8_t)((((unsigned long)p >> 8) & 0xFF) + 0x80);              /* MUT: the orbit without the sine's carry */\n",
           "why": "76F3 ADC #80 takes the carry $3465's CPX #0200 left: the record's x is one pixel further on half the circle"
+        }
+      ]
+    },
+    {
+      "name": "leg-window-fight-return-decodes-the-map-header-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_window_cmp.py",
+        "fight-entered-on-a-scripts-colour-math",
+        "fight-return-map-header"
+      ],
+      "env": {},
+      "expect": [
+        "legwindow: fight-entered-on-a-scripts-colour-math leg 137v f2690+1500: 2 steps compared, 0 differing",
+        "legwindow: fight-return-map-header leg 137v f4200+7090: 1 steps compared, 0 differing"
+      ],
+      "pin": [
+        "^legwindow: fight-"
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a script's colour math from before a fight is the map header's again after it",
+      "notes": "A FIGHT'S RETURN DECODES THE MAP HEADER AGAIN. Playthrough leg 137v, the Geno Dome's Mother Brain (loc 10C): her scene's `F1 68 00` (C0/3CFD) sets the colour-math shadow $0BE0 = 17 (f2712: two steps, 00 then 17, on both sides) and the fight starts on it. After the fight C0/0905 brings the page back with the 17 and C0/0316 `JSR C0/A33B` decodes the header over it (C0/A40B-A412: byte 5 = 00 into $0BDF and $0BE0), so the beam of light over the platform is gone from f11037 on. The port rebuilt the map's cells and left the header out: $0BE0 stayed 17 and the beam stood in every picture until the party left the room (1900-9200 px); the leg's own grade (its bytes and its last picture, on another location) says SAME either way. The cells are all A33B's: $0BDF / $0BE0, TM / TS, the bounds and masks $1D1A-$1D23, the layers' own scroll $1D35-$1D3A. The fight's page is not graded, nor by how many frames the two returns are apart (the `free:` line, outside the pin). The decode itself is graded on the 512 locations by map-build-a33b-vs-rom. RE-PIN only with the cartridge's values in hand. disasm/notes/battle_forest_return.md.",
+      "mutations": [
+        {
+          "file": "src/field_battle.c",
+          "find": "  if (part & 1) fieldMapBuildA33B(s, loc);                                                             // 0316 C0/A33B",
+          "replace": "  if (part & 1) { uint8_t k = s[FR_CGADSUB_SHADOW]; fieldMapBuildA33B(s, loc); s[FR_CGADSUB_SHADOW] = k; } /* MUT: the restored page's colour math stays */",
+          "why": "C0/0316 runs all of C0/A33B after C0/0905's restore: A412 stores the header's byte over the script's 17"
         }
       ]
     },

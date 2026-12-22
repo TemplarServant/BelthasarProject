@@ -1293,6 +1293,14 @@ RNG folds in. The drive's two states are made from the playthrough route (leg 95
 song post (25 frames on the logical cartridge, whose main loop never waits there, 14 on the port's SPC); re-pin only with that
 residual measured away.
 
+### map-build-a33b-vs-rom (`Belthasar --mapbuildtest`), leg-window-fight-return-decodes-the-map-header-vs-cartridge
+
+`C0/A33B` puts a location's map in WRAM and decodes its header (sizes, colour math `$0BDF` / `$0BE0`, TM / TS, the layers'
+own scroll, the masks and the bounds). The first check runs the ROM's routine on the oracle's CPU and `fieldMapBuildA33B` on
+the 512 locations, over an object page filled with A5, and compares WRAM from `$0700` on: it needs the ROM only. The second
+grades the call a fight's return makes (`C0/0316`): leg 137v's script leaves `$0BE0` = 17 before the Mother Brain's fight,
+and the return stores the header's 00 over it. disasm/notes/battle_forest_return.md.
+
 ### leg-window-hazard-wrap-vs-cartridge (`tools/leg_window_cmp.py hazard-wrap`)
 
 A WINDOW of a playthrough leg: where the legs grade the bytes that say the story went the same way, a window grades one

@@ -42,6 +42,7 @@ void fieldPassObjSlots(void);
 void menuItemPanelPoses(const uint8_t* s7);
 void menuTechPanelPoses(const uint8_t* s7);
 void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t* s);
+void fieldMapBuildA33B(uint8_t* s, int loc);
 void fieldMapHeaderStage(uint8_t* s, int loc);
 void fieldWindowGradientD52D(uint8_t* w7);
 void fieldEntryTilemapFill(Field* f, int scene);

@@ -8,4 +8,5 @@ void fieldBattleTestEnd(FieldMain* fm, uint8_t* s, uint8_t* g, int locW, int ack
 int fieldModeSprTest(FieldMain* fm);
 int fieldModeRenderWram(FieldMain* fm, const char* rw);
 int fieldModeOwBootstrap(FieldMain* fm);
+int fieldModeMapBuildTest(void);
 #endif

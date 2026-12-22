@@ -196,6 +196,16 @@ WINDOWS = {
                                                     cells=[('7E0400', 1), ('7F0000', 1), ('7F74B3', 1)]),
     'fight-poses': dict(leg='119_', start=16200, frames=5900, free=[(16201, 16420), (21440, 21449)],
                         cells=[('7E968C', 3), ('7E9922', 3), ('7EA098', 1), ('7E96DB', 3)]),
+    # The Geno Dome, loc 10C, the fight's return after the Mother Brain (leg 137v): her scene's `F1 68 00` (C0/3CFD) leaves
+    # the colour-math shadow $0BE0 = 17 (f2712), over the map header's 00 in $0BDF, and the fight starts on it (f4266). The
+    # return brings the page back from $7F:2000 (C0/0905) and then runs C0/A33B (C0/0316), whose header decode stores byte 5
+    # over both (C0/A40B-A412): from f11036 $0BDF / $0BE0 = 00 / 00 and the beam of light is off. The cells: that pair, TM /
+    # TS ($0BD7 / $0BD8), the bounds and masks $1D1A-$1D23 and the layers' own scroll $1D35-$1D3A, all of them A33B's.
+    # (the fight itself, from the frame its entry takes the page, is not graded: two windows, the walk to it and the return)
+    'fight-entered-on-a-scripts-colour-math': dict(leg='137v_', start=2690, frames=1500,
+                                                   cells=[('7E0BDF', 2), ('7E0BD7', 2), ('7E1D1A', 10), ('7E1D35', 6)]),
+    'fight-return-map-header': dict(leg='137v_', start=4200, frames=7090, free=[(4201, 11035)],
+                                    cells=[('7E0BDF', 2), ('7E0BD7', 2), ('7E1D1A', 10), ('7E1D35', 6)]),
     # The 2300 A.D. map, world 1F2: the Epoch sets down (`$0294` = F3, the BG3 visit skipped) with the lead's velocity
     # standing in `$1BF1` / `$1BF3` (0001 / 0001), and the first visit of the BG3 drift after it (C2/7702: cartridge
     # f4879) takes them: `$24` / `$2A` = FFFD / 0003, the 16.16 step plus (1, 1), and both words cleared (C2/7737-7754).

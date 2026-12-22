@@ -192,9 +192,7 @@ void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
 int g_resumeRebuildLoc = -1;
 void fieldResumeRebuild(uint8_t* s, int loc, int part) {
   long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
-  if (part & 1) if (rimg) { g_ctLzMapVouch = g_ctMapVouch; g_ctLzMapImageHook = fieldLzImageKnown;
-                            ct_lz_map_to_wram(rimg, (size_t)rl, loc, s); g_ctLzMapVouch = NULL; g_ctLzMapImageHook = NULL;
-                            fieldExitPlaneWram(s, loc); }                                               // 0316 C0/A33B
+  if (part & 1) fieldMapBuildA33B(s, loc);                                                             // 0316 C0/A33B
   if (part & 2) if (rimg) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + 0xB000);                      // 0324 C0/09DD
   if (part & 4) if (rimg) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + 0xC000);                     // 032A C0/0A14
   if (part & 8) fieldChestPrebumpWram(s, CtWramGlb(fieldWram()), loc, 0, 0);                          // 0333 C0/A712
@@ -214,9 +212,9 @@ int fieldBattleResume(CtScene* vm, CtBattleHost* h, int stage) {
   int outcome = h->glb[B7_BATTLE_OUTCOME];
   int cont = outcome == 1 ? (s[BR_BATTLE_FLAGS_2] & 0x20) != 0 : outcome != 2;   // C0/028D-029E
   if (!cont) return 0;
-  // The map in WRAM, built again (the fight used $7E:3000-$CFFF): C0/0316 JSR C0/A33B (the cells C0/A521, the exit plane
-  // C0/A66B), C0/0324 JSR C0/09DD and C0/032A JSR C0/0A14 (the assemblies at $7E:B000 / $7E:C000), C0/0333 JSR C0/A712
-  // (the treasure plane and the opened chests' bump). A33B's image at $7E:B500 is not kept.
+  // The map in WRAM, built again (the fight used $7E:3000-$CFFF): C0/0316 JSR C0/A33B (the image, its header's decode over
+  // the page C0/0905 put back, the cells, the exit plane), C0/0324 JSR C0/09DD and C0/032A JSR C0/0A14 (the assemblies at
+  // $7E:B000 / $7E:C000), C0/0333 JSR C0/A712 (the treasure plane and the opened chests' bump).
   int loc = (s[MR_FIELD_LOCATION] | (s[MR_FIELD_LOCATION + 1] << 8)) & 0x1FF;
   if (stage < 0) g_resumeRebuildLoc = loc;                // (the WRAM half next frame: fieldResumeRebuildRun)
   if (stage == 0) fieldResumeRebuild(s, loc, 1);          // 0316 C0/A33B

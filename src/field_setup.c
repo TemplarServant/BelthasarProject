@@ -92,6 +92,7 @@
 #include "tables/ct_charbase.h"
 #include "field_setup.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "field_ram.h"
+#include "field_tests.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
@@ -1238,6 +1239,7 @@ int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
     else if (!strcmp(argv[i], "--desctest")) fm->descTest = 1;   // (printed after the assets load)
     else if (!strcmp(argv[i], "--wingradtest")) return fieldModeWinGradTest(argc, argv, i);
     else if (!strcmp(argv[i], "--techtest")) return fieldModeTechTest(argc, argv, i);
+    else if (!strcmp(argv[i], "--mapbuildtest")) return fieldModeMapBuildTest();
     else if (!strcmp(argv[i], "--equiptest") && i + 1 < argc) return fieldModeEquipTest(argc, argv, i);
     else if (!strcmp(argv[i], "--itemtest") && i + 2 < argc) return fieldModeItemTest(argc, argv, i);   // headless item Use/Move/Organize logic check
   }

@@ -638,8 +638,26 @@ Detail that stood as comments in `src/field.c` (the battle's return to the field
 * **The map in WRAM, built again** (the fight used $7E:3000-$CFFF for its own). C0/0316 JSR C0/A33B: the cells
   (C0/A521) and the exit plane (C0/A66B; its masks `$1D1E/$1D1F` are the field page C0/0905 restored); C0/0324 JSR
   C0/09DD and C0/032A JSR C0/0A14: the two assemblies at $7E:B000 / $7E:C000; and C0/0333 JSR C0/A712: the treasure
-  plane and the opened chests' bump. (A33B's header staging writes what the restored page already holds; its
-  decompressed image at $7E:B500 is overwritten by C0/09DD's and C0/0A14's on the way, as on a load -- not kept.)
+  plane and the opened chests' bump. A33B's decompressed image goes to $7E:B500, and C0/09DD's and C0/0A14's cover its head
+  on the way, as on a load.
+* **A33B's header decode is part of it (C0/A36A-A4FD, corrected 2026-12-22).** It used to be left out, on the reading that
+  it "writes what the restored page already holds". It does not when a script changed one of its cells before the fight:
+  C0/0905 brings the changed value back from `$7F:2000`, and C0/0316 then stores the header's over it. There is no way
+  round it: 0313 `JSR C0/0715` / 0316 `JSR C0/A33B`, and A33B runs straight from `JSL C3/0002` (A366) to A66B. The cells:
+
+      A373-A408  $0BCB-$0BD6   the six layer sizes
+      A385-A3BF  $0BCA, $0BC9, $1D36   BG3 present, BG2 at half the camera, the detached layers
+      A40B-A412  $0BDF, $0BE0  header byte 5: the colour math (CGADSUB) and its shadow, which op F1 changes (C0/3CFD)
+      A415-A456  $0BD7, $0BD8  TM / TS, `AND #13` when $01BB (no BG3 tileset)
+      A459-A4FB  $1D35, $1D37-$1D3A   the layers built whole and their own speeds; a zero header byte leaves the speeds
+      A4FD       C0/7399: $1D1E-$1D23 the masks, $1D1A-$1D1D the bounds (C0/7477-74A5)
+
+  Only obj0's slot 1 (C0/0330), later in the tail, can redo a script's change. MEASURED, the rule's cartridge, playthrough
+  leg 137v (loc 10C, the Mother Brain): her scene's `F1 68 00` leaves `$0BE0` = 17 and the beam of light on the platform;
+  the fight's return writes `$0BE0` = 00 (C0/A412, f11036) and the beam is gone. The port kept the 17 and drew the beam
+  (1900-9200 px) until the party left. The port runs all of C0/A33B in one function now (fieldMapBuildA33B, field_scene.c),
+  called by the load, the menus' reload and the fight's return; `Belthasar --mapbuildtest` grades it against the ROM's
+  routine on the 512 locations (check `map-build-a33b-vs-rom`).
 
 Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
