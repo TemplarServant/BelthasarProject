@@ -8564,8 +8564,8 @@
           "edits": [
             {
               "file": "src/menu.c",
-              "find": "    if (barBlinkOn && cell >= 0) CtMenuRenderScrollbar(h, fb);",
-              "replace": "    if (barBlinkOn) CtMenuRenderScrollbar(h, fb);   /* MUT */"
+              "find": "  if (!target && cell >= 0) CtMenuScrollbarFill(h->mem, &f->bar);",
+              "replace": "  if (!target) CtMenuScrollbarFill(h->mem, &f->bar);   /* MUT */"
             },
             {
               "file": "src/field_menu.c",
@@ -8889,20 +8889,20 @@
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "      mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, MI_NAVX(cell), MI_NAVY(cell));",
-          "replace": "      mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, 24, MI_ROW0 + cell * MI_ROWH - 2);",
+          "find": "    f->nav = (CtFrameHand){ 1, MI_NAVX(cell), MI_NAVY(cell) };",
+          "replace": "    f->nav = (CtFrameHand){ 1, 24, MI_ROW0 + cell * MI_ROWH - 2 };",
           "why": "puts the list hand back on the hand-rolled row arithmetic instead of FF/B53E's cursor record -- one row high"
         },
         {
-          "file": "src/menu_config.c",
-          "find": "  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);                  // 28C10 / 28C15: OAM 30",
-          "replace": "  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn - 8);   // MUT: the old -8\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp - 8);",
+          "file": "src/menu_pic.c",
+          "find": "  if (bar->down) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, bar->x, bar->yDown);\n  if (bar->up) mBlitRGBA(fb, ctMenuArrow, 16, 16, bar->x, bar->yUp);\n",
+          "replace": "  if (bar->down) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, bar->x, bar->yDown - 8);   // MUT: the old -8\n  if (bar->up) mBlitRGBA(fb, ctMenuArrow, 16, 16, bar->x, bar->yUp - 8);\n",
           "why": "restores the -8 that treated the peek buffer's overscan head as an OAM offset"
         },
         {
-          "file": "src/menu_config.c",
-          "find": "  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);                  // 28C10 / 28C15: OAM 30",
-          "replace": "  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yDn);   // MUT: the vflips swapped\n  if (s) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yUp);",
+          "file": "src/menu_pic.c",
+          "find": "  if (bar->down) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, bar->x, bar->yDown);\n  if (bar->up) mBlitRGBA(fb, ctMenuArrow, 16, 16, bar->x, bar->yUp);\n",
+          "replace": "  if (bar->down) mBlitRGBA(fb, ctMenuArrow, 16, 16, bar->x, bar->yDown);   // MUT: the vflips swapped\n  if (bar->up) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, bar->x, bar->yUp);\n",
           "why": "swaps the two arrows' vflips, against the oracle OAM's attr 30 (up, as-is) / B0 (down, vflipped)"
         }
       ]
@@ -37855,8 +37855,8 @@
         },
         {
           "file": "src/menu.c",
-          "find": "              MI_NAVX(cell), MI_NAVY(cell));                // (0x0A = (40,31), 0x0B = (136,31))",
-          "replace": "              MI_NAVX(cell), MI_NAVY(cell) - 1);   // MUT",
+          "find": "    f->nav = (CtFrameHand){ 1, MI_NAVX(cell), MI_NAVY(cell) };",
+          "replace": "    f->nav = (CtFrameHand){ 1, MI_NAVX(cell), MI_NAVY(cell) - (cell == 0x0A || cell == 0x0B) };   // MUT",
           "why": "the label hand one line high -- the port's old hard-coded (40, 30)"
         },
         {
@@ -37866,9 +37866,9 @@
           "why": "the scrollbar task ticked only on the Item screen: the Equip panel's 113 ticks are lost and the blink is out of phase"
         },
         {
-          "file": "src/menu.c",
-          "find": "      if (h->vwfDraw) h->vwfDraw(fb, desc, 24, 60, ctLoaderVwfTone);",
-          "replace": "      if (h->vwfDraw) h->vwfDraw(fb, desc, 24, 52, ctLoaderVwfTone);",
+          "file": "src/menu_pic.c",
+          "find": "h->vwfDraw(fb, f->desc, 24, 60, ctLoaderVwfTone);",
+          "replace": "h->vwfDraw(fb, f->desc, 24, 52, ctLoaderVwfTone);",
           "why": "the description a tile row high (the port's old y 52)"
         }
       ],
@@ -38019,7 +38019,7 @@
           "why": "C2/AF42's two build frames lost: the overlay on the A frame itself"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_pic.c",
           "find": "      int mx = (x + 144) & 255, c = (mx >> 3) - 2;",
           "replace": "      int mx = (x + 136) & 255, c = (mx >> 3) - 2;   // MUT",
           "why": "C2/AFB5's H offset 0x90 misread: the window shifted a tile"
@@ -38078,8 +38078,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "    int itBlink = fm->s7[MR_HAND_BLINK_MASK] & 1;                                // C2/8B6E's phase, stepped by slot 6's task",
-          "replace": "          int itBlink = !((fm->menuT >> 2) & 1);   // MUT: the old menu-clock blink",
+          "find": "      .pinnedOn = fm->s7[MR_HAND_BLINK_MASK] & 1, ",
+          "replace": "      .pinnedOn = !((fm->menuT >> 2) & 1),   /* MUT: the old menu-clock blink */ ",
           "why": "the pinned hand blinking on the menu's own clock instead of C2/8B6E's counters (the port's old picture)"
         }
       ],
@@ -38753,14 +38753,14 @@
         },
         {
           "file": "src/menu.c",
-          "find": "  mNumR(h, fb, itemId < 148 ? ctEqPower[itemId] : 0, IIX(15), IIY(12));",
-          "replace": "  mNumR(h, fb, itemId < 148 ? ctEqPower[itemId] + 1 : 0, IIX(15), IIY(12));   // MUT",
+          "find": "  f->infoValue = itemId < 148 ? ctEqPower[itemId] : 0;",
+          "replace": "  f->infoValue = itemId < 148 ? ctEqPower[itemId] + 1 : 0;   // MUT\n ",
           "why": "the panel's value not $7C00[id] (C2/AF0B)"
         },
         {
-          "file": "src/menu.c",
-          "find": "    mCodeAt(h, fb, CtRomByte(h->rom, 0x400000L, (long)(0x0C0B5EL + 11L * id)), 40, y);  //   from x40 in the row's attr; byte 0 = the type icon",
-          "replace": "    (void)id;   // MUT: no icon",
+          "file": "src/menu_pic.c",
+          "find": "  if (r->icon >= 0) mCodeAt(h, fb, r->icon, 40, y);\n",
+          "replace": "  // MUT: no icon\n",
           "why": "the list row's record from byte 1: the weapon's sword icon missing (C2/B05A copies all 11 bytes)"
         }
       ],
@@ -38924,8 +38924,8 @@
         },
         {
           "file": "src/menu.c",
-          "find": "    lowHp = sc >= p->hp;",
-          "replace": "    lowHp = 0;   // MUT",
+          "find": "  const int lowHp = p->hpLow >= p->hp;",
+          "replace": "  const int lowHp = 0;   // MUT",
           "why": "C2/A1EF's $0D5D lost: a critical HP in the ordinary white"
         },
         {
@@ -39256,14 +39256,14 @@
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "      if ((multiBits >> k) & 1) continue;\n",
-          "replace": "      (void)multiBits;   // MUT\n",
+          "find": "    if (s->allHands >= 0 && !((s->allHands >> k) & 1)) o->hand",
+          "replace": "    if (s->allHands >= 0) o->hand",
           "why": "C2/8AFD's blink lost: all three hands always up"
         },
         {
           "file": "src/menu.c",
-          "find": "      mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, MI_NAVX(0x0C + k) + 2, MI_NAVY(0x0C + k));",
-          "replace": "      mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, MI_NAVX(0x0C + k) + 2, MI_NAVY(0x0C + k) - 1);   // MUT",
+          "find": "{ 1, MI_NAVX(0x0C + k) + 2, MI_NAVY(0x0C + k) };",
+          "replace": "{ 1, MI_NAVX(0x0C + k) + 2, MI_NAVY(0x0C + k) - 1 };   // MUT",
           "why": "C2/8B85's y - 1 read as if A were 8-bit (it is 16-bit: the LDA overwrites the DEC)"
         },
         {
@@ -39588,9 +39588,9 @@
           "why": "the A that opens the list keeps the gear panel's arrow on screen"
         },
         {
-          "file": "src/menu_config.c",
-          "find": "  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31\n  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);                  // 28C10 / 28C15: OAM 30\n",
-          "replace": "  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);   // MUT\n  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn);\n",
+          "file": "src/menu_pic.c",
+          "find": "  if (bar->down) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, bar->x, bar->yDown);\n  if (bar->up) mBlitRGBA(fb, ctMenuArrow, 16, 16, bar->x, bar->yUp);\n",
+          "replace": "  if (bar->up) mBlitRGBA(fb, ctMenuArrow, 16, 16, bar->x, bar->yUp);   // MUT\n  if (bar->down) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, bar->x, bar->yDown);\n",
           "why": "the down arrow in front where the two overlap (OAM 31 over 30)"
         }
       ],
@@ -39675,9 +39675,9 @@
       "note_pass": "the Item list over a 28-item bag on the cartridge's frames: the one-row slide both ways (C2/AC6E -> C2/EB9B, C2/ACC3's loop: the strip moved 3 / 6 / 9 px, cut where channel 4's TM turns BG1 on at line 88, the description restarting on the fourth frame), the L/R page (C2/AC42 -> C2/93BF, 10 rows, no description on its frame) and the ROM's blank names (ids 1B-1D draw none)",
       "mutations": [
         {
-          "file": "src/menu.c",
-          "find": "    mListStripBlit(fb, MI_LISTTOP, MI_BAND0 + MI_ROWS * MI_ROWH, slideO);\n",
-          "replace": "    mListStripBlit(fb, MI_BAND0, MI_BAND0 + MI_ROWS * MI_ROWH, slideO);   // MUT\n",
+          "file": "src/menu_pic.c",
+          "find": "mListStripBlit(fb, MI_LISTTOP, ",
+          "replace": "mListStripBlit(fb, MI_BAND0, ",
           "why": "the strip shown from the first band line (84) instead of where TM turns BG1 on (88)"
         },
         {
@@ -39694,8 +39694,8 @@
         },
         {
           "file": "src/menu.c",
-          "find": "  CtMenuItemName(h->rom, h->romLen, id, nm, sizeof nm);   // a blank record (ids 1B-1D ..) draws no name\n",
-          "replace": "  if (!CtMenuItemName(h->rom, h->romLen, id, nm, sizeof nm)) snprintf(nm, sizeof nm, \"Item %02X\", id);   // MUT\n",
+          "find": "  CtMenuItemName(h->rom, h->romLen, id, r->name, sizeof r->name);",
+          "replace": "  if (!CtMenuItemName(h->rom, h->romLen, id, r->name, sizeof r->name)) snprintf(r->name, sizeof r->name, \"Item %02X\", id);   // MUT\n ",
           "why": "the old invented fallback for a blank name"
         }
       ],
@@ -39724,8 +39724,8 @@
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "      int dy = slideO ? (slideO > 0 ? 12 - slideO : -12 - slideO) : 0;   // $0D9E: +-12 less $0D22 a step (C2/ACD0)\n",
-          "replace": "      int dy = 0;   // MUT\n",
+          "find": "    int dy = s->slideO ? (s->slideO > 0 ? 12 - s->slideO : -12 - s->slideO) : 0; ",
+          "replace": "    int dy = 0;   // MUT\n ",
           "why": "the pinned hand holds its row's new place through the slide instead of riding the strip"
         }
       ],
@@ -54166,8 +54166,8 @@
         },
         {
           "file": "src/menu.c",
-          "find": "            CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[MR_ITEM_LIST_SCROLL] <= 232) ? h->mem[MR_ITEM_LIST_SCROLL] : 0, -1, 0, 0, 1, 1, 0, 0, 0);",
-          "replace": "            CtMenuRenderItem(h, fb, -1, 0 /* MUT: the hover from the list's top */, -1, 0, 0, 1, 1, 0, 0, 0);",
+          "find": "s.scroll = h->mem[MR_ITEM_LIST_SCROLL] <= 232 ? h->mem[MR_ITEM_LIST_SCROLL] : 0;",
+          "replace": "s.scroll = 0;   /* MUT: the hover from the list's top */",
           "why": "the reopened menu's Item hover shows the list from its first row: 130d's picture differs"
         }
       ]
@@ -62984,8 +62984,8 @@
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "  } else if (!mItemNoRows) {",
-          "replace": "  } else {  /* MUT */",
+          "find": " : s->noRows ? 0 : CT_ITEM_ROWS;",
+          "replace": " : CT_ITEM_ROWS;   /* MUT */",
           "why": "the confiscated bag's preview draws the restored bag's rows under the ribbon"
         }
       ],

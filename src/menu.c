@@ -222,7 +222,7 @@ void CtMenuWindowColourLoad(const CtMenuHost* h, int v, int dimV) {
   mWinLoaded = 1; mWinColour = v;
 }
 // A chrome tile's pixels / a menu CGRAM colour, through the loaded window colour.
-static const uint8_t* mChromeGlyph(int ti) {
+const uint8_t* mChromeGlyph(int ti) {
   int w = ti - (0x3DC - CT_MENU_CHROME_TILE0);
   return (mWinLoaded && w >= 0 && w < 20) ? mWinTile[w] : ctMenuChromeTile[ti];
 }
@@ -432,6 +432,10 @@ void mChromeRowsTM(uint8_t* fb, const uint16_t* tm, int rowLo, int rowHi, int co
 }
 
 // ---------------------------------------------------------------- data layer
+// `$0D38[char]` (C2/813C: the effective max / 10): the HP at or under which a panel prints it red.
+int CtMenuHpLow(const uint8_t* mem, int charId) {
+  return mem[MR_HP_BAR_SCALE + 2 * (charId & 7)] | (mem[MR_HP_BAR_SCALE + 1 + 2 * (charId & 7)] << 8);
+}
 int CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out) {
   if (!mem || slot < 0 || slot > 8) return 0;
   int id = mem[BR_PARTY_CHAR_ID + slot];                       // $7E2980-82 active party, $2983-88 the reserve
@@ -445,6 +449,8 @@ int CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out) {
   out->mpMax = sh[9] | (sh[10] << 8);                // +9 maxMP
   out->lv    = sh[0x12];                             // +0x12 level
   out->name  = CtGetName(out->charId);
+  out->hpLow = CtMenuHpLow(mem, out->charId);
+  out->attack = sh[0x3D]; out->defense = sh[0x3E];
   return 1;
 }
 
@@ -469,10 +475,6 @@ static int mCode(char a) {
 // When mDim != 0 the text/number helpers draw through the dim glyph (non-focused party panel, pal4). Default 0
 // (bright pal0); mCharPanel sets and clears it around a panel.
 int mDim = 0;
-static int mItemNoRows = 0;  // C2/AD91-AD98: LDA $0D7E / BNE -> the ribbon's Item builder (C2/AD50) skips the row builder
-                             //   C2/AE43 while the bag is confiscated; the back-to-ribbon exit C2/ADC3 only restores the bag
-                             //   (C2/9121), so the rows stay as C2/ADD0's emptied list left them (leg 125, the Blackbird)
-static int mNavHandOk = 1;   // C2/E954's $0D9B gate for the Item screen's nav hand (CtMenuSetNavHandShown, below)
 // ---- C2/A5C3 / C2/A5E7: the candidate list's live preview (menu2_equip_change.md sec. 2.16) ----
 // The candidate's id is patched into the sheet copy's gear byte ($9A90 + $0D26), the copy recomputed (C2/916E) and each
 // row of C2/A642 compared with the current value: $0D4D+row = 00 unchanged / 08 higher (BG palette 2) / 1C lower
@@ -694,23 +696,12 @@ int CtMenuTechName(const uint8_t* rom, long romLen, int techId, char* out, int c
   return mMapName(rom, romLen, ROM_TECH_NAMES + (size_t)techId * ROM_ITEM_STRIDE, out, cap);
 }
 
-// The Item screen's layout: a full-width header window across the top ([Item icon] then "Use/Move"), then a tall
-// list window with one row per held item.
-#define MI_HX  8
-#define MI_HY  8
-#define MI_HW  240
-#define MI_HH  32
-#define MI_LY  72                                  /* item-list window top = BG2 tile row 10 (y72) */
-#define MI_ROW0 (MI_LY + 16)                       /* first item baseline y88 */
-#define MI_ROWH 12                                 /* row pitch = the nav graph's list pitch (Y = 87 + 12*row) */
-
 // The item list is direct-indexed (C2/AE43): row r = inventory slot ($0416 + r) for 10 rows, an empty slot a blank row
-// (C2/B04B). Returns the extent = 1 + the highest non-empty slot; ids[]/cnts[] are the raw $2400/$2500 slots. The
-// cursor graph is FF/B53E -> $7E:9380; C2/E964 places the hand at record[cell]'s first two bytes. menu2_item_rest.md.
+// (C2/B04B). The cursor graph is FF/B53E -> $7E:9380; C2/E964 places the hand at record[cell]'s first two bytes.
+// menu2_item_rest.md.
 #define ROM_ITEM_NAV 0x3FB53Eu                              /* FF/B53E -> $7E:9380 (menu_romdata.h) */
 #define MI_NAVX(c)  mnuRom((long)ROM_ITEM_NAV + (long)(c) * 6)
 #define MI_NAVY(c)  mnuRom((long)ROM_ITEM_NAV + (long)(c) * 6 + 1)
-#define MI_ROWS 10                                          /* visible list rows (window $0DDB=0..$0DDC=9) */
 // The one-row slide, shared by every list (C2/EB9B + C2/EB1F; menu2_equip_change.md sec. 11): the list is a layer of
 // 16 px slots shown 12 lines each per 12-line band of an HDMA V-scroll table, and each step moves every band $0DAB
 // lines, so the rows (the incoming one in its extra slot too) slide as one strip, cut to the list's band lines. The
@@ -734,16 +725,6 @@ static void mBlitSprAnchored(uint8_t* fb, const uint8_t* blob, int cx, int feetY
 static const uint8_t* mPartyBlob(const CtMenuHost* h, int charId);
 void mBlitPartySpr(const CtMenuHost* h, uint8_t* fb, int charId, int cx, int feetY, int dim);  // the blob at its animation pose, canvas-anchored
 static const uint8_t gen_opt0_icon_def[8 * 8];            // the shield/DEF icon
-static int mInventoryRaw(const uint8_t* mem, int* ids, int* cnts, int cap) {
-  int extent = 0;
-  for (int i = 0; i < cap && i < 0xF2; i++) {
-    ids[i] = mem ? mem[BR_INVENTORY_ID + i] : 0;
-    cnts[i] = mem ? mem[BR_INVENTORY_COUNT + i] : 0;
-    if (ids[i]) extent = i + 1;
-  }
-  return extent;
-}
-
 // The item description: C2/F2F3 stages the id ($020C) and the 24-bit source $CC:2EB1 ($020D-$020F), a table of 16-bit
 // pointers by item id; src/data/menu_desc.h is that table decoded. Returns 1 if a description was written.
 // disasm/notes/menu_item_descriptions.md.
@@ -776,188 +757,102 @@ void mBlitRGBAFlipV(uint8_t* fb, const unsigned char* rgba, int w, int hh, int x
     }
 }
 
-// One list row (C2/AE65): slot `slot`'s icon, name, ":" count and category at text line y; empty slots draw nothing.
-static void mItemRow(const CtMenuHost* h, uint8_t* fb, const int* ids, const int* cnts, int slot, int y) {
+// One list row (C2/AE65): a slot's icon, name, count and category; an empty slot is a blank row (C2/B04B BEQ).
+static void mItemRowFill(const CtMenuHost* h, const uint8_t* bag, int slot, CtFrameItemRow* r) {
+  memset(r, 0, sizeof *r); r->icon = -1;
   if (slot < 0 || slot >= 0xF2) return;
-  int id = ids[slot];
-  if (id == 0) return;                                    // empty slot -> blank row (C2/B04B BEQ)
-  char nm[16];
-  CtMenuItemName(h->rom, h->romLen, id, nm, sizeof nm);   // a blank record (ids 1B-1D ..) draws no name
-  // Field-usable items (Tonic, ...) draw yellow, the rest white ($7700[id] & 0x02 -> BG palette 2, C2/AE83). Only
-  // the name is coloured; the ":" and the count stay white.
-  mDim = CtMenuItemUsable(id) ? 3 : 0;
-  if (h->rom && h->romLen > 0x0C0B5EL + 11L * id)         // C2/B05A-B061: the whole 11-byte record $CC:0B5E + 11 id
-    mCodeAt(h, fb, CtRomByte(h->rom, 0x400000L, (long)(0x0C0B5EL + 11L * id)), 40, y);  //   from x40 in the row's attr; byte 0 = the type icon
-                                                          //   (a weapon's sword 0x20 ..; FF = a blank tile)
-  mText(h, fb, nm, 48, y);                                // name at x48 (yellow if usable)
-  mDim = 0;
-  if (h->drawGlyph) h->drawGlyph(fb, 0x2D, 128, y);       // ": count CATEGORY"; under target select the overlay
-  mNumR(h, fb, cnts[slot], 152, y);                       //   covers these columns (CtMenuRenderItemOverlay); on
-  char cat[16];                                           //   C2/AF42's two build frames they are still on screen
-  if (mCatName(h->rom, h->romLen, id, cat, sizeof cat)) mText(h, fb, cat, 160, y);  // category at x160
+  int id = bag[slot];
+  if (id == 0) return;
+  r->id = (uint8_t)id; r->count = bag[BR_INVENTORY_COUNT - BR_INVENTORY_ID + slot];
+  CtMenuItemName(h->rom, h->romLen, id, r->name, sizeof r->name);   // a blank record (ids 1B-1D ..) draws no name
+  r->usable = (uint8_t)(CtMenuItemUsable(id) != 0);       // $7700[id] & 0x02 -> BG palette 2, C2/AE83
+  if (h->rom && h->romLen > 0x0C0B5EL + 11L * id)         // C2/B05A-B061: the whole 11-byte record $CC:0B5E + 11 id;
+    r->icon = CtRomByte(h->rom, 0x400000L, (long)(0x0C0B5EL + 11L * id));   //   byte 0 = the type icon (a weapon's sword 0x20 ..;
+                                                          //   FF = a blank tile)
+  mCatName(h->rom, h->romLen, id, r->category, sizeof r->category);
 }
-#define MI_BAND0 84                                        /* the list's first band line (channel 3, BG1 V: 40 + 44) */
-#define MI_LISTTOP 88   /* but BG1 is on from line 88 only: channel 4's TM table ($212C) is 12 (BG2 + OBJ) on lines
-                          72-87 and 13 on 88-207, so the slide's first rows cut there */
-// The Item screen (C2/AA34); the parameters are described in menu.h.
-void CtMenuRenderItem(const CtMenuHost* h, uint8_t* fb, int cell, int scroll,
-                      int pickedSlot, int targetMode, int partyN, int pinnedBlinkOn, int barBlinkOn,
-                      int descId, int descN, int slideO) {
-  if (!h || !fb) return;
-  // the background (the BG2 chrome) is laid by the caller (CtMenuChrome)
-  // The header window: the Item ribbon icon and the two action labels, "Use/Move" (the list/move context) and
-  // "Organize" (the sort). Both labels stay white; the hand marks the selected one.
-  int onLabels = (cell == 0x0A || cell == 0x0B);
-  mBlitIcon(fb, ctMenuIconSel[1], MI_HX + 16, MI_HY + 16);  // the selected (orange) Item icon at (24,24)
-  mText(h, fb, "Use/Move", MI_HX + 48, MI_HY + 24);
-  mText(h, fb, "Organize", MI_HX + 144, MI_HY + 24);
-  if (onLabels && mNavHandOk)                              // the hand on the selected label (C2/AA4A), from nav
-    mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H,  // graph FF/B53E's record like the list rows
-              MI_NAVX(cell), MI_NAVY(cell));                // (0x0A = (40,31), 0x0B = (136,31))
-
-  // The description box: C2/F2F3's line -- item `descId` ($0D77), the first `descN` characters C2/FA49's string
-  // task has typed (one a frame from the C2/F2F3 frame on; the caller runs the task).
-  { char desc[48];                        // >= the ROM table's longest line (35 chars + NUL)
-    if (descN > 0 && mItemDesc(descId, desc, sizeof desc)) {
-      if (descN < (int)strlen(desc)) desc[descN] = 0;
-      if (h->vwfDraw) h->vwfDraw(fb, desc, 24, 60, ctLoaderVwfTone);   // C2/FA49 is a VWF render (the shop's too),
-                                                          // lines 60-67
-      else mText(h, fb, desc, 24, 60);
-    } }
-
-  int ids[0xF2], cnts[0xF2];
-  mInventoryRaw(h->mem, ids, cnts, 0xF2);
-  if (slideO) {                                             // C2/AC8A's slide (11 bands: 10 rows + the incoming one
-    mListStripClear();                                      //   drawn at $344A), `scroll` already the new window
-    int r0 = slideO > 0 ? scroll - 1 : scroll, k0 = slideO > 0 ? 0 : -1;
-    for (int k = 0; k < MI_ROWS + 1; k++) mItemRow(h, mListStrip, ids, cnts, r0 + k, MI_ROW0 + (k0 + k) * MI_ROWH);
-    mListStripBlit(fb, MI_LISTTOP, MI_BAND0 + MI_ROWS * MI_ROWH, slideO);
-  } else if (!mItemNoRows) {                                 // (the ribbon's preview with $0D7E set: no rows, C2/AD93)
-    int y = MI_ROW0;
-    for (int r = 0; r < MI_ROWS && y <= MH - MI_ROWH; r++, y += MI_ROWH)   // direct-indexed rows (C2/AE43)
-      mItemRow(h, fb, ids, cnts, scroll + r, y);
-  }
-  if (!targetMode) {
-    // The pinned hand first, then the nav hand on top, so the steady nav hand wins when both land on the same row.
-    // The pinned item's blinking hand (the Move source $0F00, a separate OAM sprite $0774, C2/89FA): anchored to
-    // the picked row, 4 on / 4 off, offset (+2,-1) from the nav hand.
-    if (pickedSlot >= 0 && pinnedBlinkOn) {
-      int prow = pickedSlot - scroll;
-      int dy = slideO ? (slideO > 0 ? 12 - slideO : -12 - slideO) : 0;   // $0D9E: +-12 less $0D22 a step (C2/ACD0)
-      if (prow >= 0 && prow < MI_ROWS)
-        mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H,
-                  MI_NAVX(prow) + 2, MI_NAVY(prow) - 1 + dy);
-    }
-    // the steady nav hand on the current list row: record[cell] of FF/B53E.
-    if (!onLabels && cell >= 0 && cell < MI_ROWS && mNavHandOk)
-      mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, MI_NAVX(cell), MI_NAVY(cell));
-    // The scrollbar (C2/8BB8, task slot 4): the up and down arrows are the thumb, at X $0D92 and Y $0D93 + (($0D95 *
-    // $0D98.w) >> 8), blinking 8 frames on / 8 off. C2/8C0B parks both when $0D94 is zero; the port does not stage
-    // $0D92..$0D9A, so `cell < 0` (the preview marker) stands in for that gate. menu2_item_rest.md.
-    if (barBlinkOn && cell >= 0) CtMenuRenderScrollbar(h, fb);
-  }
-
-  // Target select (C2/B17F): the hand on the target's nav record (cells 0x0C-0x0E: (120, 99 + 40k)) from the A on
-  // (C2/B18B $54 := 0C), through C2/AF42's two build frames too; the overlay itself is CtMenuRenderItemOverlay's.
-  if (targetMode && cell >= 0x0C && cell < 0x0C + 3 && mNavHandOk)
-    mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, MI_NAVX(cell), MI_NAVY(cell));
+// C2/B045's sprite word of target seat k: the centre in its high byte, the feet's line in its low one.
+static int mItemSprWord(const CtMenuHost* h, int k) {
+  if (!h->rom || h->romLen <= 0x2B045 + 6) return 0;
+  return CtRomByte(h->rom, 0x400000L, (long)(0x2B045 + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(0x2B046 + 2 * k)) << 8);
 }
-
-// ---- The target overlay (C2/B17F -> C2/AF42), offset-per-tile ----
-// C2/AFB5's BG3 rows (0x6090 H, 0x60AF V) put lines 80-207 in mode 2, so screen columns 16-28 show BG1/BG2 at (x + 144,
-// y + 176): the window $FF:C0A6 built and C2/AFED's three member panels. The party's sprites stand at C2:B045's words.
-// `shown` = the HP/MP C2/AFED last drew; `pop*` = C2/9016's digits. menu2_item_rest.md.
-static void mItemOverlayWindow(const CtMenuHost* h, uint8_t* fb);
-// C2/AFB5's offset-per-tile window ($FF:C0A6 at (2,32) 14 x 16, shown at map x = (x + 144) & 255, map y = y + 176 over
-// x 128..231, y 80..207): the target overlay's and the equipment info panel's (C2/AE91 starts with the same JSR).
-static void mItemOverlayWindow(const CtMenuHost* h, uint8_t* fb) {
-  const int8_t* d5 = mWinGrad(1);                           // the Item screen's window list (C2/86DD, option 1)
-  for (int y = 80; y < 208; y++) {
-    int my = y + 176, r = (my >> 3) - 32;
-    if (r < 0 || r >= 16) continue;
-    for (int x = 128; x < 232; x++) {
-      int mx = (x + 144) & 255, c = (mx >> 3) - 2;
-      if (c < 0 || c >= 14) continue;
-      uint16_t e = ctItemOverlayWinTM[r][c];
-      int ti = (e & 0x3FF) - CT_MENU_CHROME_TILE0;
-      if (ti < 0 || ti >= CT_MENU_CHROME_NTILE) continue;
-      int v = mChromeGlyph(ti)[(my & 7) * 8 + (mx & 7)];
-      const uint8_t* P = mChromeInk(ctMenuChromePal, (e >> 10) & 7, v);
-      int c0 = (P[0] >> 3) + d5[y], c1 = (P[1] >> 3) + d5[y], c2 = (P[2] >> 3) + d5[y];   // a window tile: the ramp
-      c0 = c0 < 0 ? 0 : c0 > 31 ? 31 : c0; c1 = c1 < 0 ? 0 : c1 > 31 ? 31 : c1; c2 = c2 < 0 ? 0 : c2 > 31 ? 31 : c2;
-      uint8_t* d = fb + ((size_t)y * MW + x) * 3;
-      d[0] = (uint8_t)mExp5(c0); d[1] = (uint8_t)mExp5(c1); d[2] = (uint8_t)mExp5(c2);
-    }
-  }
-}
-void CtMenuRenderItemOverlay(const CtMenuHost* h, uint8_t* fb, int tgt, const uint16_t shown[3][2],
-                             int popCurve, int popPool, const int popAmt[3][2], long popPal, int multiBits) {
-  if (!h || !fb || !h->mem) return;
-  mItemOverlayWindow(h, fb);
-  for (int k = 0; k < 3; k++) {                             // BG1: C2/AFED's panels
+// The target overlay's members (C2/AFED) and C2/9016's pop-up numbers.
+static void mItemOverlayFill(const CtMenuHost* h, const CtMenuItemState* s, CtFrameItemMenu* f) {
+  f->overlay = 1;
+  for (int k = 0; k < 3; k++) {
+    CtFrameItemMember* o = &f->member[k];
     CtMenuPanel p;
     if (!CtMenuPanelData(h->mem, k, &p)) continue;
-    if (shown) { p.hp = shown[k][0]; p.mp = shown[k][1]; }
-    mCharPanel(h, fb, MP_X + 112, 72 + 40 * k, &p, 8, 0);
-    mPanelAtkDefOne(h, fb, 120, 112 + 40 * k, p.charId, 0);
-  }
-  // OBJ: the party at C2:B045, prio 2. C2/F657 walks the blocks in their order ($1800 + 0x40 n, n = the character), and
-  // the first in the OAM lies on top: where two sprites overlap (a kneeling member over the next panel's) the lower
-  // character id covers the higher -- drawn here from the highest id down.
-  for (int c = 6; c >= 0; c--) for (int k = 0; k < 3; k++) {
-    CtMenuPanel p;
-    if (!CtMenuPanelData(h->mem, k, &p) || p.charId != c) continue;
-    int w = (h->rom && h->romLen > 0x2B045 + 6) ? (CtRomByte(h->rom, 0x400000L, (long)(0x2B045 + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(0x2B046 + 2 * k)) << 8)) : 0;
-    mBlitPartySpr(h, fb, p.charId, (w >> 8) & 0xFF, w & 0xFF, 0);
-  }
-  if (multiBits >= 0) {
+    int w = mItemSprWord(h, k);
+    o->on = 1; o->charId = p.charId; snprintf(o->name, sizeof o->name, "%s", p.name);
+    o->lv = p.lv; o->hp = s->shown[k][0]; o->hpMax = p.hpMax; o->mp = s->shown[k][1]; o->mpMax = p.mpMax; o->hpLow = p.hpLow;
+    o->attack = p.attack; o->defense = p.defense;
+    o->pose = CtMenuSprShown(p.charId); o->cx = (w >> 8) & 0xFF; o->feetY = w & 0xFF;
     // An all-party item: C2/8AD5's task (slot 6) and no nav hand. C2/8AFD steps three counters $0DA3-$0DA5 and toggles
     // bit k of $0DA0; a hand (tile 20, attr 30) is drawn for each member whose bit is clear, at its nav cell's x + 2
     // and the same y (C2/8B85 runs with A 16-bit, so C2/89FA's y - 1 is lost). menu2_item_rest.md.
-    for (int k = 0; k < 3; k++) {
-      CtMenuPanel p;
-      if ((multiBits >> k) & 1) continue;
-      if (!CtMenuPanelData(h->mem, k, &p)) continue;
-      mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, MI_NAVX(0x0C + k) + 2, MI_NAVY(0x0C + k));
-    }
+    if (s->allHands >= 0 && !((s->allHands >> k) & 1)) o->hand = (CtFrameHand){ 1, MI_NAVX(0x0C + k) + 2, MI_NAVY(0x0C + k) };
   }
-  if (tgt >= 0 && tgt < 3 && mNavHandOk)                    // the nav hand (prio 3)
-    mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, MI_NAVX(0x0C + tgt), MI_NAVY(0x0C + tgt));
   // C2/9016's pop-up: every member with an amount, the digits at the member's sprite word minus the curve FF/CEBA
-  if (popCurve >= 0 && popAmt && h->rom && h->romLen > 0x3FCEBA + 0x60) {
-    int dy = CtRomByte(h->rom, 0x400000L, (long)(0x3FCEBA + popCurve));
-    for (int k = 0; k < 3; k++) {
-      int amt = popAmt[k][popPool == 2 ? 1 : 0];
-      if (amt < 0) continue;
-      int w = CtRomByte(h->rom, 0x400000L, (long)(0x2B045 + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(0x2B046 + 2 * k)) << 8);
-      mItemPopDigits(h, fb, amt, popPool == 2 ? 1 : 3, (w >> 8) & 0xFF, (w & 0xFF) - dy, popPal);
-    }
+  if (s->popCurve < 0 || !h->rom || h->romLen <= 0x3FCEBA + 0x60) return;
+  int dy = CtRomByte(h->rom, 0x400000L, (long)(0x3FCEBA + s->popCurve));
+  f->popDigits = s->popPool == 2 ? 1 : 3; f->popPal = s->popPal;
+  for (int k = 0; k < 3; k++) {
+    int amt = s->popAmt[k][s->popPool == 2 ? 1 : 0], w = mItemSprWord(h, k);
+    if (amt < 0) continue;
+    f->member[k].pop = amt; f->member[k].popX = (w >> 8) & 0xFF; f->member[k].popY = (w & 0xFF) - dy;
   }
 }
-// The equipment info panel (Item substate 5: C2/AB2F -> C2/AE91): the overlay's window (C2/AFB5), string $22 of
-// $FF:C457, the users' names (C2/AEB6: $7A00[id] & $29AF), the value $7E:0D4D (C2/AF0B) and the label C2:AF3A[type]
-// (C2/8881). Map (col, row) shows at x = 8 col - 144, y = 8 row - 176 (mod 256). menu2_item_rest.md sec. 7.
-void CtMenuRenderItemInfo(const CtMenuHost* h, uint8_t* fb, int itemId) {
-  if (!h || !fb || !h->mem || itemId < 0 || itemId > 0xF1) return;
-  mItemOverlayWindow(h, fb);
-#define IIX(c) ((8 * (c) - 144) & 255)
-#define IIY(r) ((8 * (r) - 176) & 255)
-  mText(h, fb, "Can be used", IIX(4), IIY(2));
-  mText(h, fb, "by", IIX(4), IIY(3));
-  mGlyph(h, fb, 0x2D, IIX(6), IIY(3));
-  int mask = ctEqMask[itemId] & h->mem[BR_RECRUITED_CHARS_MASK], n = 0;       // C2/AEB6
-  for (int c = 0; c < 8 && n < 7; c++)
-    if (mask & (0x80 >> c)) {
-      mText(h, fb, CtGetName(c), IIX(4 + (n % 2) * 7), IIY(6 + n / 2));
-      n++;
-    }
-  int type = itemId < 0x5A ? 0 : itemId < 0x7B ? 1 : itemId < 0x94 ? 2 : 3;   // C2/8881
-  if (type == 0) { mText(h, fb, "Attack", IIX(4), IIY(12)); mGlyph(h, fb, 0x2D, IIX(10), IIY(12)); }
-  else if (type <= 2) { mText(h, fb, "Defense", IIX(4), IIY(12)); mGlyph(h, fb, 0x2D, IIX(11), IIY(12)); }
-  mNumR(h, fb, itemId < 148 ? ctEqPower[itemId] : 0, IIX(15), IIY(12));   // $0D4D, three digits at cols 12-14
-#undef IIX
-#undef IIY
+// The equipment info panel (Item substate 5: C2/AB2F -> C2/AE91): the users' names (C2/AEB6: $7A00[id] & $29AF), the
+// value $7E:0D4D (C2/AF0B) and the label's type (C2/8881). menu2_item_rest.md sec. 7.
+static void mItemInfoFill(const CtMenuHost* h, int itemId, CtFrameItemMenu* f) {
+  f->info = 1;
+  int mask = ctEqMask[itemId] & h->mem[BR_RECRUITED_CHARS_MASK];                 // C2/AEB6
+  for (int c = 0; c < 8 && f->userN < 7; c++)
+    if (mask & (0x80 >> c)) { snprintf(f->user[f->userN], sizeof f->user[0], "%s", CtGetName(c)); f->userN++; }
+  f->infoKind = itemId < 0x5A ? 0 : itemId < 0x7B ? 1 : itemId < 0x94 ? 2 : 3;   // C2/8881
+  f->infoValue = itemId < 148 ? ctEqPower[itemId] : 0;                           // $0D4D
 }
+// The Item screen (C2/AA34) as its widgets, drawn by menu_pic.c: the state is described in menu.h, the part in frame.h.
+void CtMenuItemFill(const CtMenuHost* h, const CtMenuItemState* s, CtFrameItemMenu* f) {
+  memset(f, 0, sizeof *f);
+  for (int k = 0; k < 3; k++) f->member[k].pop = -1;
+  if (!h || !h->mem) return;
+  const uint8_t* bag = s->bag ? s->bag : h->mem + BR_INVENTORY_ID;
+  const int cell = s->cell, target = cell >= 0x0C;
+
+  // The description box: C2/F2F3's line -- item `descId` ($0D77), the first `descN` characters C2/FA49's string
+  // task has typed (one a frame from the C2/F2F3 frame on; the caller runs the task).
+  if (s->descN > 0 && mItemDesc(s->descId, f->desc, sizeof f->desc) && s->descN < (int)strlen(f->desc)) f->desc[s->descN] = 0;
+
+  // The rows, direct-indexed (C2/AE43). C2/AC8A's slide has 11 bands (10 rows + the incoming one drawn at $344A),
+  // `scroll` already the new window.
+  f->slide = s->slideO;
+  f->row0 = s->slideO < 0 ? -1 : 0;
+  f->rowN = s->slideO ? CT_ITEM_ROWS + 1 : s->noRows ? 0 : CT_ITEM_ROWS;
+  int first = s->slideO > 0 ? s->scroll - 1 : s->scroll;
+  for (int k = 0; k < f->rowN; k++) mItemRowFill(h, bag, first + k, &f->row[k]);
+
+  // The pinned item's blinking hand (the Move source $0F00, a separate OAM sprite $0774, C2/89FA): anchored to the
+  // picked row, 4 on / 4 off, offset (+2,-1) from the nav hand.
+  if (!target && s->picked >= 0 && s->pinnedOn) {
+    int prow = s->picked - s->scroll;
+    int dy = s->slideO ? (s->slideO > 0 ? 12 - s->slideO : -12 - s->slideO) : 0;   // $0D9E: +-12 less $0D22 a step (C2/ACD0)
+    if (prow >= 0 && prow < CT_ITEM_ROWS) f->pinned = (CtFrameHand){ 1, MI_NAVX(prow) + 2, MI_NAVY(prow) - 1 + dy };
+  }
+  // The nav hand, record[cell] of FF/B53E: on a list row, on a label (C2/AA4A: 0x0A = (40,31), 0x0B = (136,31)) or on a
+  // target (C2/B17F: 0x0C-0x0E = (120, 99 + 40k), from the A on -- C2/B18B $54 := 0C -- through C2/AF42's two build
+  // frames too).
+  if (cell >= 0 && cell < 0x0C + 3 && s->navHand)
+    f->nav = (CtFrameHand){ 1, MI_NAVX(cell), MI_NAVY(cell) };
+  // The scrollbar (C2/8BB8, task slot 4). C2/8C0B parks both arrows when $0D94 is zero; the ribbon's preview does not
+  // stage $0D92..$0D9A, so `cell < 0` stands in for that gate. menu2_item_rest.md.
+  if (!target && cell >= 0) CtMenuScrollbarFill(h->mem, &f->bar);
+
+  if (s->info >= 0 && s->info <= 0xF1) mItemInfoFill(h, s->info, f);
+  if (s->overlay) mItemOverlayFill(h, s, f);
+}
+
 // C2/9093: one member's number as OBJ digits -- the BCD value's positions (C2/F13F), leading zeros skipped, the first
 // at the centre + C2:90F8[position], 8 px apart; tile 0x174 + digit, attr 31, in OBJ palette 0's colours 5-7. `palOff`
 // = the ROM offset of the caller's four colours: FF/CB9C (a restore, C2/8F55) or FF/CBAC (a Tab, C2/B2A7).
@@ -1412,11 +1307,6 @@ int CtMenuEquipDesc(int id, char* out, int cap) {
   return (int)strlen(out);
 }
 
-// C2/E92D, at the top of every frame: all OAM hidden, then `LDA #FF / TRB $0D9B / BNE` -- the nav hand ($0770 at $54's
-// record) is drawn only when $0D9B was 0, and $0D9B is cleared. C2/8AFD (an all-party item's hands) sets it to 20 on
-// each run, so the nav hand is gone on every frame after one, and back a frame late after the B, whose frame still ran
-// it.
-void CtMenuSetNavHandShown(int on) { mNavHandOk = on; }
 // $0DBD bit 3 (the item's scope, $CC:1BB5): an all-party item. C2/B19B `LDA $0DBD / AND #08 / BEQ / JSR C2/8AD5`.
 int CtMenuItemAllParty(const uint8_t* mem, int absSlot) {
   if (!mem || absSlot < 0 || absSlot >= 0xF2) return 0;
@@ -1635,11 +1525,7 @@ void mCharPanel(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtMenuPane
   // C2/A1EF (every panel builder: C2/A216, C2/AFED's B002, the Tech screen's BA32 / BEEF): `$0D5D` = 4 when
   // `$0D38[char]` (C2/813C: the effective max / 10) >= the current HP; string 06 prints the current HP in that
   // palette (BG1 palette 1, red; palette 5 when C2/9E76 dims the panel).
-  int lowHp = 0;
-  if (h->mem) {
-    int sc = h->mem[MR_HP_BAR_SCALE + 2 * (p->charId & 7)] | (h->mem[MR_HP_BAR_SCALE + 1 + 2 * (p->charId & 7)] << 8);
-    lowHp = sc >= p->hp;
-  }
+  const int lowHp = p->hpLow >= p->hp;
   mDim = dim;                                        // route mText/mNumR through the dim/bright glyph
   mText(h, fb, p->name, x0, y + 16);                 // row +16 (BG1 tile row 3): name ...... LV n
   mText(h, fb, "LV", x0 + 48, y + 16);
@@ -2065,12 +1951,17 @@ void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   int selCh = (g_charSelChar >= 0) ? g_charSelChar : lead;
   switch (menuOpt) {
     case 0: mPartyPanels(h, fb, 8, selCh); mPanelAtkDef(h, fb, 8, selCh); mTimeGoldOf(h, fb); mDetailRight(h, fb, selCh, -1); break;  // Equip/Status
-    case 1: mItemNoRows = h->mem && h->mem[MR_BAG_CONFISCATED];    // the confiscation gate of C2/AD50 (C2/AD93)
-            CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[MR_ITEM_LIST_SCROLL] <= 232) ? h->mem[MR_ITEM_LIST_SCROLL] : 0, -1, 0, 0, 1, 1, 0, 0, 0);
-            mItemNoRows = 0; break;   // Item preview: no cursor (not
-            // entered yet), the list at its kept scroll $0416 (C2/9A4D zeroes it on a ribbon move unless $0D88, the
-            // cursor memory, is set). The zeroing rebuilds nothing: a hover kept up while the next tab builds is the
-            // list as it was built. menu2_item_rest.md.
+    case 1: {   // Item preview: no cursor (not entered yet), the list at its kept scroll $0416 (C2/9A4D zeroes it on a
+            // ribbon move unless $0D88, the cursor memory, is set). The zeroing rebuilds nothing: a hover kept up while
+            // the next tab builds is the list as it was built. menu2_item_rest.md.
+            // No rows while the bag is confiscated: C2/AD91-AD98 `LDA $0D7E / BNE` -> the ribbon's Item builder (C2/AD50)
+            // skips the row builder C2/AE43, and the back-to-ribbon exit C2/ADC3 only restores the bag (C2/9121), so the
+            // rows stay as C2/ADD0's emptied list left them (leg 125, the Blackbird).
+            CtMenuItemState s = { .cell = -1, .picked = -1, .info = -1 };
+            if (h->mem) { s.scroll = h->mem[MR_ITEM_LIST_SCROLL] <= 232 ? h->mem[MR_ITEM_LIST_SCROLL] : 0;
+                          s.noRows = h->mem[MR_BAG_CONFISCATED]; }
+            CtFrameItemMenu f;
+            CtMenuItemFill(h, &s, &f); CtMenuDrawItem(h, fb, &f); break; }
     case 2: mPartyPanels(h, fb, 24, -1); mPartySprites(h, fb);
             mTechTabs(fb, (h->mem && h->mem[MR_TECH_TAB] < 3) ? h->mem[MR_TECH_TAB] : 0);   // $0418: 0 after a ribbon move (C2/9A5C),
             mTechMpUsed(h, fb, -1, -1); break;   // the screen's last tab after its B (C2/9B71 -> C2/B960 redraws no tab)

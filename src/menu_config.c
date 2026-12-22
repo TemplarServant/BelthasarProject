@@ -30,7 +30,6 @@
 #include "menu_ram.h"
 #include "battle_ram.h"
 
-#define MI_HX  8   /* the Item screen layout's header x (menu.c) */
 
 // ---------------------------------------------------------- Screen 4 = Config (menu2_config_toggles.md)
 // The bottom bar (C2/C4BC): name = masterTable[cursor], value = masterTable[$0D86[cellRam[cursor]] + cellBase[cursor]]
@@ -229,20 +228,24 @@ int CtMenuListPage(uint8_t* mem, int pageBits, int* cell) {
 // = $0D93 + hi($0D95 x $0D98) + lo($0D95 x $0D99) and the down one 8 below, on the blink's on phase ($0D97 bit 0) with
 // $0D9A clear and $0D94 != 0; no up arrow at scroll 0, no down arrow once $0D95 >= $0D94. The caller draws this while
 // the task lives. menu2_equip_change.md.
-void CtMenuRenderScrollbar(const CtMenuHost* h, uint8_t* fb) {
-  if (!h || !h->mem || !fb) return;
-  const uint8_t* m = h->mem;
-  if (!(m[MR_SCROLLBAR_BLINK_PHASE] & 1) || m[MR_SCROLLBAR_HIDE] || !m[MR_SCROLLBAR_MAX]) return;   // 28BD0 / 28BD6 / 28C0B
+void CtMenuScrollbarFill(const uint8_t* m, CtFrameScrollbar* f) {
+  memset(f, 0, sizeof *f);
+  if (!m || !(m[MR_SCROLLBAR_BLINK_PHASE] & 1) || m[MR_SCROLLBAR_HIDE] || !m[MR_SCROLLBAR_MAX]) return;   // 28BD0 / 28BD6 / 28C0B
   unsigned s = m[MR_SCROLLBAR_POS];
   unsigned a = ((s * m[MR_SCROLLBAR_STEP]) >> 8) & 0xFF;           // 28BF0 PLA: hi(scroll x step.lo)
   a += m[MR_SCROLLBAR_Y_BASE];                                      // 28BFC CLC / ADC $0D93
   unsigned c = a >> 8; a &= 0xFF;
   a += ((s * m[MR_SCROLLBAR_STEP + 1]) & 0xFF) + c;                    // ADC $4216: lo(scroll x step.hi)
   c = a >> 8; a &= 0xFF;
-  int x = m[MR_SCROLLBAR_X], yUp = (int)a, yDn = (int)((a + 8 + c) & 0xFF);   // 28C07 ADC #08
-  // OAM 30 (the up arrow) is in front of OAM 31 where the two overlap (the lower index wins), so it is painted last.
-  if (s < m[MR_SCROLLBAR_MAX]) mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, x, yDn); // 28C1A / 28C1F: OAM 31
-  if (s) mBlitRGBA(fb, ctMenuArrow, 16, 16, x, yUp);                  // 28C10 / 28C15: OAM 30
+  f->x = m[MR_SCROLLBAR_X]; f->yUp = (int)a; f->yDown = (int)((a + 8 + c) & 0xFF);   // 28C07 ADC #08
+  f->down = s < m[MR_SCROLLBAR_MAX];                                // 28C1A / 28C1F: OAM 31
+  f->up = s != 0;                                                   // 28C10 / 28C15: OAM 30
+}
+void CtMenuRenderScrollbar(const CtMenuHost* h, uint8_t* fb) {
+  if (!h || !h->mem || !fb) return;
+  CtFrameScrollbar bar;
+  CtMenuScrollbarFill(h->mem, &bar);
+  mScrollbar(fb, &bar);
 }
 
 void CtMenuRosterLists(uint8_t* mem) {
