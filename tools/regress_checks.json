@@ -37744,14 +37744,14 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "    } else if (fm->menuStatSub == 1 && fm->menuEqExit >= 2) {          // C2/A85C's setup and steps: the gear column sinks",
-          "replace": "          } else if (fm->menuStatSub == 1 && fm->menuEqExit >= 3) {   // MUT",
+          "find": "  if (fm->menuStatSub == 1 && fm->menuEqExit >= 2) return EQ_EXIT;",
+          "replace": "  if (fm->menuStatSub == 1 && fm->menuEqExit >= 3) return EQ_EXIT;   // MUT",
           "why": "C2/A85C's setup frame drawn as the gear panel: the hand the 16-bit DEC $0D9A hides is back, and the band's first frame is lost"
         },
         {
           "file": "src/field_menu.c",
-          "find": "    if (fm->menuStatSub == 0 || fm->menuEqSlide == 0) {                // (C2/A71E's setup frame still shows the select:",
-          "replace": "          if (fm->menuStatSub == 0) {   // MUT",
+          "find": "  if (fm->menuStatSub == 0 || fm->menuEqSlide == 0) return EQ_SELECT;",
+          "replace": "  if (fm->menuStatSub == 0) return EQ_SELECT;   // MUT",
           "why": "C2/A71E's setup frame (the A frame) drawn as the built panel instead of the member select with its hand"
         },
         {
@@ -39685,8 +39685,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "                            fm->menuEqSlideStep ? fm->menuEqPrevId : -1, fm->menuEqSlideO);   // C2/EB1F's strip\n      fm->menuEqListFresh = 0;",
-          "replace": "                            -1, fm->menuEqSlideO);   // MUT\n      fm->menuEqListFresh = 0;",
+          "find": "                            fm->menuEqSlideStep ? fm->menuEqPrevId : -1, fm->menuEqSlideO);   // C2/EB1F's strip",
+          "replace": "                            -1, fm->menuEqSlideO);   // MUT",
           "why": "the preview follows the cursor through the slide (C2/A5C3 is not reached until the loop ends)"
         },
         {
@@ -40010,8 +40010,8 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "                         : fm->menuScreen == 3 || (fm->menuScreen == 0 && ro == 2) ? fm->s7[MR_TECH_MEMBER_SCROLL] : -1); }\n  fieldMenuScreenDraw(fm, &mh, hoverOld, hoverNow);",
-          "replace": "                         : -1); }   // MUT\n  fieldMenuScreenDraw(fm, &mh, hoverOld, hoverNow);",
+          "find": "                         : fm->menuScreen == 3 || (fm->menuScreen == 0 && ro == 2) ? fm->s7[MR_TECH_MEMBER_SCROLL] : -1); }\n  fieldMenuDrawBegin(fm, &mh);",
+          "replace": "                         : -1); }   // MUT\n  fieldMenuDrawBegin(fm, &mh);",
           "why": "the Tech column draws the three active slots: Marle never shows"
         },
         {
@@ -63679,9 +63679,9 @@
       "notes": "THE EQUIP WAY BACK SLIDES THE TILEMAP BUILT BEFORE. C2/A85C (24 steps) slides the party column and the TIME / G box back; the cells are the tilemap built before the Equip panel opened, until C2/A2CD's rebuild of the member select on the landing frame. The port redrew the box from the live clock each step: 05:05 slid in where the cartridge's said 05:04 (leg 92 f31224-31229; the clock rolled 57 frames before). menu.c: the kept cells drawn on every frame without a C2/F28D call. On the cartridge's clock. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 92_slash`; with field-picture-last-pose-ships-after-the-script-vs-cartridge, field-picture-offset-reset-after-the-compose-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
       "mutations": [
         {
-          "file": "src/menu_equip.c",
-          "find": "  mTimeGoldOf(h, mSlideTxt, 1);",
-          "replace": "  mTimeGoldOf(h, mSlideTxt, 0);   /* MUT */",
+          "file": "src/field_menu.c",
+          "find": "pic == EQ_EXIT) CtMenuClockCells(mh->mem, 1);",
+          "replace": "pic == EQ_EXIT) CtMenuClockCells(mh->mem, 0);   /* MUT */",
           "why": "the way back's TIME cells are drawn from the live clock: 05:05 slides in where the cartridge's tilemap says 05:04"
         }
       ],

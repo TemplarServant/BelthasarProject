@@ -570,7 +570,7 @@ static void mShopEquipOpen1(CtMenuShop* s, const uint8_t* mem, const uint8_t* ro
   mShopEqPanels(s, mem, rom, romLen);                                            // C2:C309
   mShopGearRows(s, rom, romLen);                                                 // C2/A6F0 X=3664
 }
-static void mShopEquipOpen2(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long romLen) {
+static void mShopEquipOpen2(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long romLen) {
   s->cell = 0;                                                                   // STZ $54
   mShopEqList(s, mem, rom, romLen);                                              // C2/E0F1
   s->equipHdma = 1;                                                              // $0D13 = 55
