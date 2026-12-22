@@ -70,12 +70,15 @@ Down=0x20 Left=0x40 Right=0x80 A=0x100 X=0x200. Input script = `"hexbtn:frames,.
 - **Dossier tables can be wrong.** Before "fixing" code to match a dossier table,
   re-verify the table with fresh romdis.py at the cited address (an op-0x16 cmp table
   in a dossier had entries 3/4 swapped; the code was right).
-- **--vmdiff button injection forwards only A** to the oracle; other buttons are
-  asymmetric. Use --peek/--monitor for multi-button scenarios.
+- **--vmdiff takes its buttons from the environment**, not from `--input`: `CT_BTN` (one
+  held word) or `VMDIFF_BTNSCRIPT` (`hexbtn:frames,...`). Both sides get every button.
+  The layout is `$00F2`'s, not the LakeSnes one above: A=0x80 X=0x40 L=0x20 R=0x10
+  B=0x08 Y=0x04 Select=0x02 Start=0x01, d-pad Right=0x100 Left=0x200 Down=0x400 Up=0x800.
 - **Trust the render, not simulations.** If reconstructing graphics, compare real
   framebuffers (fb2png), not simulated layouts.
 - s9x-vs-lake state formats differ; `python tools/ct.py objs` auto-detects. To make
   a runnable oracle state from a snes9x save, use the `capture-oracle-state` skill.
-- The scheduler yields on the RASTER, not an op count; cadence defaults differ by
+- On the cartridge the scheduler yields on the raster, not an op count (under the rule,
+  `CT_ORACLE_LOGICAL=1`, the virtual beam is V = 0 there and it never stops early); cadence defaults differ by
   loader (disasm/notes/field_tick.md: the gate is `C0/5A46`'s, between actors) — do not
   infer timing from op counts.
