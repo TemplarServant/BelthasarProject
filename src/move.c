@@ -4974,14 +4974,16 @@ static void ctAnimAppend(uint8_t* r, int idx, int dstBOff, int srcBOff, int lenA
 // against #E8, classes 1 and 2 by piece index. g_ctAnimShown: `$0F01,X` as it stood when the template was last
 // written (FF = none since the scene's init), what CtAnimShownFrame returns. anim_drain_cad9.md.
 static uint8_t g_ctAnimShown[64];
-// ...and the frame a record set holds, [its offset `$1700,X` / 8]: `$0F01,X` of the last of its three writers -- the drain's
-// template, C0/CB0A's rebuild after a fight, C0/E12A's staging. By the records, not by the object: a scene's script may
-// put two enemies in one slot (`$1700,X` and `$0D00,X` equal), and both then show what the last one wrote. FF = none
-// since the scene's init. What an OAM entry's tag says (CtFieldOamTag).
+// ...and the frame a record set holds, [its offset `$1700,X` / 8]: `$0F01,X` of the last writer -- the drain's template or
+// C0/CB0A's rebuild after a fight. By the records, not by the object: a scene's script may put two enemies in one slot
+// (`$1700,X` and `$0D00,X` equal), and both then show what the last one wrote. FF = nobody has written them since the objects were set up or a snapshot was loaded: the tag then falls back on the object's own
+// `$0F01,X`. A 24-piece sprite (class 3) is not here: both writers leave it alone (C0/CAFF, C0/CB2F `CLC / RTS`), and the
+// one that is its own, C0/E12A, stages frame 0 only. What an OAM entry's tag says (CtFieldOamTag).
 static uint8_t g_ctRecordFrame[128];
 static uint8_t* ctRecordFrame(const uint8_t* r, int idx) {
   return &g_ctRecordFrame[((r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8)) >> 3) & 0x7F];
 }
+void CtObjRecordFramesForget(void) { memset(g_ctRecordFrame, 0xFF, sizeof g_ctRecordFrame); }
 uint8_t CtAnimShownFrame(int obj) { return (obj >= 0 && obj < 64) ? g_ctAnimShown[obj] : 0xFF; }
 // ...and the priority pair its pieces took: each record's attribute (+7) is written by the template alone -- `$0F81,Y |
 // $0D01,Y` and one of `$0C00,Y` / `$0C01,Y` (CD47.. / D4C6..) -- and the emitters store only the position (+0 / +1). So a
@@ -5375,7 +5377,7 @@ static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int h
     if (m >= 0x0700 && m < 0x0900 && k < 128) {
       g_ctOamTagObj[k] = (int16_t)(obj >> 1); g_ctOamTagPiece[k] = (uint8_t)e;
       const int held = *ctRecordFrame(r, obj);
-      g_ctOamTagFrame[k] = held != 0xFF ? (uint8_t)held : r[FV_OBJ_FRAME + obj];
+      g_ctOamTagFrame[k] = cls == 3 ? 0 : held != 0xFF ? (uint8_t)held : r[FV_OBJ_FRAME + obj];
     }
   }
   for (int g = 0; g < ent; g++) r[(hc + g) & 0xFFFF] = r[0x10000 + ((HIDST[cls][g] + obj) & 0xFFFF)];
@@ -5796,7 +5798,6 @@ void CtObjFightPoseTiles(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
 void CtObjStageBig(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   r[FV_OBJ_ARENA_BASE + idx] = 0x00; r[FV_OBJ_ARENA_BASE + 1 + idx] = 0x38;                // E140-E143
   r[FV_OBJ_FRAME + idx] = 0x00;                                         // E14A-E14C
-  *ctRecordFrame(r, idx) = 0;
   int rec = r[FV_OBJ_ASM_ADDR + idx] | (r[FV_OBJ_ASM_ADDR + 1 + idx] << 8), recBank = r[FV_OBJ_ASM_BANK + idx];
   CtBlitSeg seg = { 0, 0, 0x60, 0 };
   ctAnimBlit(r, rom, romLen, idx, rec, recBank, &seg);           // E16E-E194
@@ -5838,7 +5839,7 @@ int CtAnimUploadFlush(uint8_t* r, uint8_t* vram) {
 void CtObjSceneInit(uint8_t* r, int nobj) {
   int k;
   for (k = 0; k < 64; k++) { g_ctAnimShown[k] = 0xFF; g_ctAnimShownOk[k] = 0; }   // (no template yet: CtAnimShownFrame / Prio)
-  memset(g_ctRecordFrame, 0xFF, sizeof g_ctRecordFrame);
+  CtObjRecordFramesForget();
   for (k = 0; k < 128; k++) g_ctOamTagObj[k] = -1;   // (no OAM entry is anyone's yet: CtFieldOamTag)
   for (k = 0; k < 0x1E; k++) r[FV_OBJ_SLOT_OWNER + k] = 0x80;   // C0/6F79: 30 OBJ slots, all free
   for (k = 0; k < 8;    k++) r[FV_ARENA_OWNER + k] = 0x80;   // C0/E935: the arena owner table -- eight bytes

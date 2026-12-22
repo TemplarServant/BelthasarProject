@@ -32523,7 +32523,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "g_ctOamTagFrame[k] = held != 0xFF ? (uint8_t)held : r[FV_OBJ_FRAME + obj];",
+          "find": "g_ctOamTagFrame[k] = cls == 3 ? 0 : held != 0xFF ? (uint8_t)held : r[FV_OBJ_FRAME + obj];",
           "replace": "g_ctOamTagFrame[k] = g_ctAnimShown[obj >> 1] != 0xFF ? g_ctAnimShown[obj >> 1] : r[FV_OBJ_FRAME + obj];   /* MUT */",
           "why": "The live records of a party back from a fight come from C0/CB0A, not from the drain's template: the last template's frame is the one before the fight."
         },
@@ -32581,6 +32581,84 @@
           "find": "  return &g_ctRecordFrame[((r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8)) >> 3) & 0x7F];",
           "replace": "  return &g_ctRecordFrame[(idx >> 1) & 0x7F];   /* MUT: by object */",
           "why": "By object, objects 21 and 22 are tagged with their own frame while the records hold the frame of 17 and 18."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-a-big-sprite-after-the-menu",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "247",
+        "--play",
+        "w:120;m:60;w:120;b:60;w:300"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids3",
+        "CT_SHOTS_AT": "500",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 294 agree 294 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 588 agree 588 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "Scene 0F7 holds a 24-piece sprite (class 3, sheet 471). Neither writer of the live records touches one -- the drain's class switch and C0/CB0A's both end in `CLC / RTS` (C0/CAFF, C0/CB2F) -- and its own, C0/E12A, stages frame 0 only (C0/E14A `LDA #00 / STA $0F01,X`), so its id's frame is 0 whatever $0F01,X says. The menu's reload runs C0/A7E9 again, which sets $0F01,X to FF: with the frame taken from there the sprite had no id for the rest of the scene. The run opens the menu, closes it and goes on; every visible figure agrees. See field-sprite-ids-name-the-live-tiles.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "cls == 3 ? 0 : held != 0xFF",
+          "replace": "held != 0xFF",
+          "why": "After the menu's reload $0F01,X is FF and no template writes a 24-piece sprite's records again: the id is lost."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-after-a-snapshot-is-loaded",
+      "argv": [
+        "python",
+        "tools/field_ids_f9.py",
+        "1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/field_ids_f9.py"
+      ],
+      "expect": [
+        "idcheck: party   figures 601 agree 601 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: people  figures 1202 agree 1202 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "F5, a walk to the right, F9 (the debug snapshot): the WRAM, the OBJ tiles and the sprite records go back to the F5's, so what the port knows of the records' frames (move.c g_ctRecordFrame) is another moment's and must be forgotten; the tag then takes the object's own $0F01,X. Without it Crono, who stands still after the F9, kept the walk's frame: 301 figures of 601. See field-sprite-ids-name-the-live-tiles.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "  CtObjRecordFramesForget();                         // (the image's records are another moment's)\n",
+          "replace": "  /* MUT */\n",
+          "why": "The records the snapshot brings back hold other frames than the ones written just before it."
         }
       ]
     },

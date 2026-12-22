@@ -382,6 +382,7 @@ int CtAnimUploadFlush(uint8_t* ram, uint8_t* vram);
 void CtObjSceneInit(uint8_t* ram, int nobj);
 // The frame object `obj`'s OBJ template holds ($0F01,X when C0/CCB6.. last wrote it), FF if none since the scene's init:
 // what the cartridge draws while a class-1 / class-2 sprite is between its commit and its last staging pass.
+void CtObjRecordFramesForget(void);   // the frame each record set holds is no longer known (a snapshot was loaded)
 uint8_t CtAnimShownFrame(int obj);
 // ...and the priority pair (`$0C00,X`, `$0C01,X`) that template's pieces took; 0 if none was written since the init.
 int CtAnimShownPrio(int obj, uint8_t* p0, uint8_t* p1);

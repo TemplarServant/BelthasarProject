@@ -300,7 +300,7 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
       int pl, sp, ax, ay, fa; CtSceneActor(vm, obj, &pl, &sp, &ax, &ay, &fa);
       q->owner = (int16_t)obj; q->ownerX = (int16_t)ax; q->ownerY = (int16_t)ay;
       q->gated = CtSceneActorColorGated(vm, obj) != 0;
-      q->sheet = (int16_t)sp; q->frame = (uint8_t)frame; q->unit = (uint8_t)unit;
+      if (frame != 0xFF) { q->sheet = (int16_t)sp; q->frame = (uint8_t)frame; q->unit = (uint8_t)unit; }   // (FF: nobody knows)
     }
   }
   // The VRAM the NMI shows this mirror with: the NMI that ships the mirror (C0/EB8C -> C0/B1B2) first sends the upload
@@ -335,7 +335,6 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
     }
   }
 }
-// The reference backend's sprite pass: it reads the frame's sprite part (and its windows, fw) and nothing of the engine's state.
 // One 16x16 unit of a sprite sheet's frame as colour indexes, row by row (the blob: scene.c CtComposeSpriteHalves).
 // Returns the frame's number of units, 0 where the sheet has no such unit.
 int ctSheetUnitPixels(const uint8_t* blob, uint32_t len, int frame, int unit, uint8_t out[256]) {
@@ -389,10 +388,10 @@ void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene)
   uint8_t done[64] = { 0 };
   for (int e = 0; e < 128; e++) {
     const CtFrameObj* q = &fo->e[e];
-    if (q->owner < 0 || q->owner >= 64 || q->sheet < 0 || done[q->owner]) continue;
+    if (q->owner < 0 || q->owner >= 64 || done[q->owner]) continue;
     done[q->owner] = 1;
-    const int g = q->sheet < 7 ? 0 : q->sheet < 256 ? 1 : 2;
-    uint32_t sl = 0; const uint8_t* sb = CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)q->sheet, &sl);
+    const int g = q->sheet < 0 ? 1 : q->sheet < 7 ? 0 : q->sheet < 256 ? 1 : 2;       // (an unknown sheet: under people, "no sheet")
+    uint32_t sl = 0; const uint8_t* sb = q->sheet < 0 ? NULL : CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)q->sheet, &sl);
     int n, named, eq = idcUnitsEqual(fo, q->owner, sb, sl, -1, &n, &named), as = -1;
     const char* why;
     int seen = 0;
@@ -413,6 +412,7 @@ void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene)
   }
 }
 
+// The reference backend's sprite pass: it reads the frame's sprite part (and its windows, fw) and nothing of the engine's state.
 int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
                         const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw, CtObjCensus* cen) {
   static uint8_t idx[CT_SPR_W * CT_SPR_H];
