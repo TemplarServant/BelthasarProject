@@ -30,7 +30,6 @@
 #include "menu_ram.h"
 #include "battle_ram.h"
 
-#define MI_HX  8     /* the Item screen layout's header x (menu.c) */
 
 // ---------------------------------------------------- Screen 5 = Form / party exchange (C2/C621)
 // `cursor` = the slot the hand rests on ($0054); `picked` = the first-picked slot (-1 = none). C2/C649 starts the

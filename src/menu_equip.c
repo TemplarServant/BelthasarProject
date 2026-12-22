@@ -218,6 +218,9 @@ const uint32_t* mDimPal(const uint32_t* pal) {
 // (menu2_form_screen.md 4.4). The Form screen draws the same row at x0 = 72.
 void mPanelAtkDefOne(const CtMenuHost* h, uint8_t* fb, int textInset, int y, int charId, int dim) {
   const uint8_t* sh = h->mem + 0x2600 + (size_t)(charId & 7) * SH_STRIDE;
+  mPanelAtkDefRow(h, fb, textInset, y, charId, sh[0x3D], sh[0x3E], dim);   // attack +0x3D, defence +0x3E
+}
+void mPanelAtkDefRow(const CtMenuHost* h, uint8_t* fb, int textInset, int y, int charId, int attack, int defense, int dim) {
   int x0 = MP_X + textInset;
   mDim = dim;
   const uint32_t* ipal = mDim ? mDimPal(gen_opt0_pal0) : gen_opt0_pal0;  // icons dim with the text
@@ -226,9 +229,9 @@ void mPanelAtkDefOne(const CtMenuHost* h, uint8_t* fb, int textInset, int y, int
   // (the Blackbird, weapons confiscated: Marle 0021 and Lucca 0022 with weapon 00, leg 125 f67400).
   const uint8_t* wic = gen_opt0_icon_tiles[charId & 7];   // (the party panel's code 07 cell)
   if (wic) mBlitIndexed(fb, wic, 8, 8, x0 + 8, y, ipal);                 // weapon icon (attack)
-  mNumR(h, fb, sh[0x3D], x0 + 40, y);               // attack  (sheet +0x3D)
+  mNumR(h, fb, attack, x0 + 40, y);
   mBlitIndexed(fb, gen_opt0_icon_def, 8, 8, x0 + 48, y, ipal);           // shield icon (defence)
-  mNumR(h, fb, sh[0x3E], x0 + 80, y);               // defence (sheet +0x3E)
+  mNumR(h, fb, defense, x0 + 80, y);
   mDim = 0;
 }
 void mPanelAtkDef(const CtMenuHost* h, uint8_t* fb, int textInset, int focusChar) {
@@ -260,7 +263,7 @@ static void mEquipCharPanel(const CtMenuHost* h, uint8_t* fb, int charId, int yO
   CtMenuPanel p;                                       // build the panel from the char sheet
   p.charId = charId & 7; p.name = CtGetName(p.charId); p.lv = sh[0x12];
   p.hp = sh[3] | (sh[4] << 8); p.hpMax = sh[0x3F] | (sh[0x40] << 8);   // +0x3F (string 06)
-  p.mp = sh[7] | (sh[8] << 8); p.mpMax = sh[9] | (sh[10] << 8);
+  p.mp = sh[7] | (sh[8] << 8); p.mpMax = sh[9] | (sh[10] << 8); p.hpLow = CtMenuHpLow(h->mem, p.charId);
   // The candidate list's preview: string 09 `goto 0114 / PAL $0D57 / NUM $9B25 f22` -- the new effective max over
   // the panel's, in C2/A61F's colour ($9B25 against $9ACF, 16-bit: 00 same / 08 higher / 1C lower).
   if (mEqPrevOn && !dim) {

@@ -172,6 +172,7 @@ macOS integration's interface).
 | `menu_tech.c` | The Tech screen (menu screen 3): the tech lists, the MP-used line and the tabs' picture, moved out of `menu.c` unchanged. |
 | `menu_form.c` | The Form screen (menu screen 5, C2/C621) and the exchange with reserves (screen 7, C2/C7A6), moved out of `menu.c` unchanged. |
 | `menu_equip.c` | The Equip/Status screen (menu screen 1): the gear slots, the candidate list both gear substates draw, and the gear panel's entry slide and way back (C2/A71E, C2/A7B7, C2/A85C), moved out of `menu.c` unchanged. |
+| `menu_pic.c` | The menus' drawers that read a frame part alone (`frame.h`), no WRAM: the Item screen (filled by `menu.c` `CtMenuItemFill`) and the lists' scroll bar. |
 | `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
 | `title_intro.c` | The title sequence as the overlay's own machine (the `$C3` script interpreter and its NMI hooks), not a recording. |
 | `title_intro_mods.c` | The title sequence's picture at the host's options (wider, sharper, frames between: `CtTitleIntroRenderEx`). A mod, outside the ROM mandate; compiled as part of `title_intro.c`, whose static compositor it draws with. |

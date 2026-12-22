@@ -12,12 +12,15 @@
 #define CT_MENU_H
 
 #include <stdint.h>
+#include "frame.h"   // the menu's widgets (CtFrameItemMenu ..)
 
 typedef struct CtMenuPanel {
   int charId;                // $7E2980+slot (valid only when the slot is occupied)
   int lv;                    // sheet +0x12
   int hp, hpMax, mp, mpMax;  // sheet +3/+5/+7/+9 (16-bit LE words)
   const char* name;          // engine name table (the ROM's $7E2C23 name buffers)
+  int hpLow;                 // the HP at or under which it prints red (CtMenuHpLow)
+  int attack, defense;       // sheet +0x3D / +0x3E
 } CtMenuPanel;
 
 typedef struct CtMenuHost {
@@ -106,6 +109,7 @@ void CtMenuChromeEquip(uint8_t* fb);
 
 // Panel data for party slot 0-2 from the $7E image. Returns 1 when the slot is occupied ($2980+slot bit 7 clear).
 int  CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out);
+int  CtMenuHpLow(const uint8_t* mem, int charId);    // C2/813C's $0D38[char]
 
 // One 256x224 RGB frame of the mode-1 main screen: three PC panels (name, LV, HP, MP; an empty window for an empty
 // slot), the TIME/G box, the lead portrait, and the six-icon ribbon with option menuOpt (0..5) highlighted (+0x20
@@ -116,15 +120,31 @@ void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt);
 // $0067).
 
 // Screen 2 = Item (C2/AA34, builder C2/ADD0): the "Use/Move" header, then a row per held item [icon][name][xN].
-// Inventory = $7E2400 ids (packed, 0-terminated, cap 0xF2) + $7E2500 counts. Names come from $CC/0B5E ("Item xx"
-// without a ROM). `cell` = the cursor $0054 (rows 0x00-0x09, "Use/Move" 0x0A, "Organize" 0x0B, members 0x0C..0x0E);
-// `scroll` = $0416, the top slot; `pickedSlot` = the Move-lifted slot ($0F00, -1 none); `targetMode` = the Use target
-// overlay is up; `partyN` = active party size. `barBlinkOn` is the scrollbar's phase (C2/8BB8: 8 on / 8 off, $0D96),
-// separate from the pinned hand's 4/4 ($0DA3). `descId`/`descN` = the description line: item $0D77 and the characters
-// C2/FA49 has typed. `slideO` = the one-row slide's $0DAB (C2/AC8A: +3/6/9 Down, -3/6/9 Up; 0 = none).
-void CtMenuRenderItem(const CtMenuHost* h, uint8_t* fb, int cell, int scroll,
-                      int pickedSlot, int targetMode, int partyN, int pinnedBlinkOn, int barBlinkOn,
-                      int descId, int descN, int slideO);
+// Inventory = $7E2400 ids (packed, 0-terminated, cap 0xF2) + $7E2500 counts. The fill turns the menu's state and the
+// WRAM image into the frame's part (frame.h), the drawer (menu_pic.c) draws the part and reads no WRAM; the background
+// (the BG2 chrome) is laid by the caller (CtMenuChrome).
+typedef struct CtMenuItemState {
+  const uint8_t* bag;           // the ids and, 0x100 on, the counts of the rows on screen (NULL = $7E:2400)
+  int cell;                     // the cursor $0054: rows 0x00-0x09, "Use/Move" 0x0A, "Organize" 0x0B, members
+                                //   0x0C..0x0E (the target select); -1 = the ribbon's preview
+  int scroll;                   // $0416, the top slot
+  int noRows;                   // the list is not drawn
+  int navHand;                  // C2/E954's $0D9B gate of the cursor's hand
+  int picked, pinnedOn;         // the Move-lifted slot ($0F00, -1 none) and its hand's phase (4/4, $0DA3)
+  int descId, descN;            // the description line: item $0D77 and the characters C2/FA49 has typed
+  int slideO;                   // the one-row slide's $0DAB (C2/AC8A: +3/6/9 Down, -3/6/9 Up; 0 = none)
+  int info;                     // the equipment info panel's item (substate 5, C2/AE91), -1 = none
+  // The target overlay (C2/AF42's offset-per-tile window, C2/AFED's panels, the party) and C2/9016's pop-up digits:
+  int overlay;
+  uint16_t shown[3][2];         // each member's HP / MP as C2/AFED last drew them
+  int allHands;                 // an all-party item's $0DA0, -1 = none
+  int popCurve, popPool;        // the FF/CEBA index this frame (-1 none); 1 HP / 2 MP
+  int popAmt[3][2];
+  long popPal;                  // the digits' colours (a ROM offset)
+} CtMenuItemState;
+void CtMenuItemFill(const CtMenuHost* h, const CtMenuItemState* s, CtFrameItemMenu* f);
+void CtMenuDrawItem(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu* f);
+void CtMenuScrollbarFill(const uint8_t* mem, CtFrameScrollbar* f);   // C2/8BB8
 int  CtMenuItemDescLen(int id);                      // C2/FA49's steps for item id's line (decoded characters)
 int  CtMenuStrLen(int kind, int id);                 // the same for table kind 0 = items ($CC:2EB1), 1 = techs ($CC:3A09)
 
@@ -141,19 +161,12 @@ void CtMenuItemConsume(uint8_t* mem, int absSlot);
 int  CtMenuItemTabIndex(int id);
 int  CtMenuItemTabMask(const uint8_t* rom, long romLen, const uint8_t* mem, int absSlot, int tgtSlot);
 void CtMenuItemTabApply(const uint8_t* rom, long romLen, uint8_t* mem, int tgtSlot, int x);
-// The target overlay (C2/AF42's offset-per-tile window, C2/AFED's panels as `shown` HP/MP, the party, the hand) and
-// C2/9016's pop-up digits: popCurve = the FF/CEBA index this frame (-1 none), popPool 1 HP / 2 MP.
-// The equipment info panel (Item substate 5, C2/AE91): "Can be used by" + the names + the Attack/Defense value.
-void CtMenuRenderItemInfo(const CtMenuHost* h, uint8_t* fb, int itemId);
-void CtMenuRenderItemOverlay(const CtMenuHost* h, uint8_t* fb, int tgt, const uint16_t shown[3][2],
-                             int popCurve, int popPool, const int popAmt[3][2], long popPal, int multiBits);
 void CtMenuItemSwap(uint8_t* mem, int a, int b);     // Move: swap two slots (ids+counts), C2/AAE3
 // C2/B870: $7E:0DBC, the target overlay's validity mask, recomputed every frame: bit 1 = the target's HP can be
 // restored, bit 0 = its MP can. Zero means the A press buzzes (C2/B1BA) and nothing is consumed. All-party items
 // return on the first party member that would gain something.
 int  CtMenuItemTargetMask(const uint8_t* mem, int absSlot, int tgtSlot);
 int  CtMenuItemAllParty(const uint8_t* mem, int absSlot);   // $0DBD bit 3: C2/8AD5's three hands, not the nav one
-void CtMenuSetNavHandShown(int on);                          // C2/E954's $0D9B gate for the Item screen's nav hand
 void CtMenuItemOrganize(uint8_t* mem);               // Organize: sort/merge/compact, C2/AB62
 
 // Screen 1 = Equip/Status (C2/9C29):

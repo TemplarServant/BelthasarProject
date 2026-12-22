@@ -27,6 +27,9 @@ void mCodeAt(const CtMenuHost* h, uint8_t* fb, int code, int x, int y);
 void mBarVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y, const uint8_t tone[4][3]);
 
 void mBlitPartySprPose(const CtMenuHost* h, uint8_t* fb, int charId, int pose, int cx, int feetY, int dim);
+const uint8_t* mChromeGlyph(int ti);                               // a chrome tile's pixels, in the loaded window colour
+void mScrollbar(uint8_t* fb, const CtFrameScrollbar* bar);          // C2/8BB8's arrows (menu_pic.c)
+void mPanelAtkDefRow(const CtMenuHost* h, uint8_t* fb, int textInset, int y, int charId, int attack, int defense, int dim);
 void mCharPanel(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtMenuPanel* p, int textInset, int dim);
 void mItemPopDigits(const CtMenuHost* h, uint8_t* fb, int value, int positions, int cx, int y, long palOff);
 void mPartyPanels(const CtMenuHost* h, uint8_t* fb, int textInset, int focusChar);
@@ -82,5 +85,15 @@ extern int mEqPrevOn;
 extern uint8_t mListStrip[MH * MW * 3];   // the list strip the slides blit
 extern int mPanelHpMaxDim;
 extern int mPanelScroll;
+
+// The Item screen's layout: a full-width header window across the top ([Item icon] then "Use/Move"), then a tall
+// list window with one row per held item.
+#define MI_HX  8
+#define MI_HY  8
+#define MI_HW  240
+#define MI_HH  32
+#define MI_LY  72                                  /* item-list window top = BG2 tile row 10 (y72) */
+#define MI_ROW0 (MI_LY + 16)                       /* first item baseline y88 */
+#define MI_ROWH 12                                 /* row pitch = the nav graph's list pitch (Y = 87 + 12*row) */
 
 #endif

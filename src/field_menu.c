@@ -209,7 +209,6 @@ void fieldMenuShellFrame(FieldMain* fm) {
   mh.vwfWidth = mVwfWidth; mh.vwfDraw = mVwfDraw;
   mh.mem = fm->s7; mh.drawWin = NULL; mh.drawGlyph = drawMenuGlyph;   // chrome = the BG2
   mh.menuFont2bpp = menuFontC2;                        // C2/968D's font for the menu's own palette rows (BG1 red, dim red)
-  CtMenuSetNavHandShown(fm->menuScreen != 2 || fm->menuNavHandOk);   // (the Item screen's C2/E954 gate)
   mh.drawGlyphDim = drawMenuGlyphDim; mh.drawGlyphDim2 = drawMenuGlyphDim2;   //   tilemap (CtMenuChrome), not
   mh.drawGlyphYellow = drawMenuGlyphYellow;                        //   the reused field-dialogue window;
   mh.drawGlyphCyan = drawMenuGlyphCyan;                            //   (the equip preview's "raised")
@@ -509,28 +508,25 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld
   }
   else if (fm->menuScreen == 2) {                                  // Item (C2/AA34): Use/Move/Organize
     CtMenuChrome(fm->fb, 2, fm->menuOpt, 0);
-    int itPartyN = 0; for (int k = 0; k < 3; k++) if (!(fm->s7[BR_PARTY_CHAR_ID + k] & 0x80)) itPartyN++;
-    int itCell = (fm->menuItemTgt >= 0)   ? (0x0C + fm->menuItemTgt)     // unified $54: target member / label / list row
-               : (fm->menuItemLabel >= 0) ? (0x0A + fm->menuItemLabel)
-               : fm->menuItemRow;
-    int itBlink = fm->s7[MR_HAND_BLINK_MASK] & 1;                                // C2/8B6E's phase, stepped by slot 6's task
-    int itBar = (fm->s7[MR_SCROLLBAR_BLINK_PHASE] & 1) && !fm->s7[MR_SCROLLBAR_HIDE];                  // C2/8BB8's phase ($0D97 bit0, ticked above);
-                                                                   //   $0D9A != 0 draws nothing (C2/8BD6)
-    CtMenuHost ih = *mh;                                       // (the rows' own WRAM image)
-    if (fm->menuItemOrg == 2 || fm->menuItemAAFF) {   // C2/AB62's sort / C2/AAE0's swap frame: the bag moved but
-      static uint8_t itShow[0x10000];                            //   rows on screen are still the old ones
-      memcpy(itShow, fm->s7, 0x10000); memcpy(itShow + 0x2400, fm->menuItemShowBag, 0x200);
-      ih.mem = itShow;
-    }
-    CtMenuRenderItem(&ih, fm->fb, itCell, fm->menuItemScroll, fm->menuItemPinTask ? fm->menuItemPicked : -1,
-                     fm->menuItemTgt >= 0,
-                     itPartyN, itBlink, itBar,
-                     fm->s7[MR_DESC_DRAWN_ID], g_strKind == 0 ? g_strN : 0, fm->menuItemSlideO);
-    if (fm->menuItemInfo >= 0) CtMenuRenderItemInfo(mh, fm->fb, fm->menuItemInfo);   // C2/AE91's panel (substate 5)
-    if (fm->menuItemTgt >= 0 && !fm->menuItemTgtBuild)                   // C2/AF42 done: the offset-per-tile overlay
-      CtMenuRenderItemOverlay(mh, fm->fb, fm->menuItemTgt, (const uint16_t (*)[2])fm->menuItemShown,
-                              fm->menuItemPopCurve, fm->menuItemPopPool, (const int (*)[2])fm->menuItemPopAmt,
-                              fm->menuItemPopPal, fm->menuItemAllTask ? fm->s7[MR_HAND_BLINK_MASK] : -1);
+    CtMenuItemState it = {
+      // C2/AB62's sort / C2/AAE0's swap frame: the bag moved but the rows on screen are still the old ones
+      .bag = (fm->menuItemOrg == 2 || fm->menuItemAAFF) ? fm->menuItemShowBag : NULL,
+      .cell = (fm->menuItemTgt >= 0)   ? (0x0C + fm->menuItemTgt)     // unified $54: target member / label / list row
+            : (fm->menuItemLabel >= 0) ? (0x0A + fm->menuItemLabel)
+            : fm->menuItemRow,
+      .scroll = fm->menuItemScroll, .navHand = fm->menuNavHandOk,
+      .picked = fm->menuItemPinTask ? fm->menuItemPicked : -1,
+      .pinnedOn = fm->s7[MR_HAND_BLINK_MASK] & 1,                    // C2/8B6E's phase, stepped by slot 6's task
+      .descId = fm->s7[MR_DESC_DRAWN_ID], .descN = g_strKind == 0 ? g_strN : 0,
+      .slideO = fm->menuItemSlideO, .info = fm->menuItemInfo,        // C2/AE91's panel (substate 5)
+      .overlay = fm->menuItemTgt >= 0 && !fm->menuItemTgtBuild,      // C2/AF42 done: the offset-per-tile overlay
+      .allHands = fm->menuItemAllTask ? fm->s7[MR_HAND_BLINK_MASK] : -1,
+      .popCurve = fm->menuItemPopCurve, .popPool = fm->menuItemPopPool, .popPal = fm->menuItemPopPal };
+    memcpy(it.shown, fm->menuItemShown, sizeof it.shown);
+    memcpy(it.popAmt, fm->menuItemPopAmt, sizeof it.popAmt);
+    CtFrameItemMenu f;
+    CtMenuItemFill(mh, &it, &f);
+    CtMenuDrawItem(mh, fm->fb, &f);
   }
   else if (fm->menuScreen == 3) {                                  // Tech (screen 3, C2/B353)
     CtMenuChrome(fm->fb, 3, fm->menuOpt, 0);

@@ -333,4 +333,51 @@ typedef struct CtFramePieces {
   CtFramePiece e[CT_FRAME_PIECES_MAX];
 } CtFramePieces;
 
+// ---- The menu's widgets ----
+// The Item screen (C2/AA34) as what it shows, not how: the rows of its list, its line of text, its hands, its scroll
+// bar and, over them, the target overlay (C2/AF42) or the equipment's panel (C2/AE91). Filled once a frame by
+// CtMenuItemFill (menu.c) from the WRAM image and the menu's state; its drawer (menu_pic.c) reads it and no WRAM. The
+// ribbon's preview of the screen is the same part with no hand, no bar and no line. The screen's fixed words
+// ("Use/Move" ..), its windows and its art are the drawer's.
+typedef struct CtFrameHand { int on, x, y; } CtFrameHand;      // a hand cursor, its 16x16 picture's top-left
+typedef struct CtFrameScrollbar {                             // C2/8BB8's two arrows
+  int up, down;                 // each one shown (both 0 on the blink's off phase, or with nothing to scroll)
+  int x, yUp, yDown;
+} CtFrameScrollbar;
+typedef struct CtFrameItemRow {
+  uint8_t id;                   // the item, 0 = an empty slot: a blank row
+  uint8_t count;
+  uint8_t usable;               // usable here ($7700 bit 1): its name is yellow
+  int16_t icon;                 // the type icon's character code, -1 = none
+  char name[16], category[16];
+} CtFrameItemRow;
+typedef struct CtFrameItemMember {   // one of the target overlay's three members
+  int on;                       // the seat is taken
+  int charId;
+  char name[16];
+  int lv, hp, hpMax, mp, mpMax; // hp / mp as last drawn (C2/AFED), not the sheet's while a pop-up runs
+  int hpLow;                    // the HP at or under which it prints red (C2/813C's tenth)
+  int attack, defense;
+  int pose, cx, feetY;          // the sprite: its assembly frame, its centre and the line under its feet
+  CtFrameHand hand;             // an all-party item's blinking hand on it
+  int pop, popX, popY;          // the number floating over it (-1 = none)
+} CtFrameItemMember;
+#define CT_ITEM_ROWS 10         // the rows the list window shows
+typedef struct CtFrameItemMenu {
+  char desc[48];                // the description, as far as it is typed
+  int rowN, row0;               // the rows given (0: the list is not drawn) and the window row the first stands on: a
+  CtFrameItemRow row[CT_ITEM_ROWS + 1];   // slide has one row more, the one leaving or coming in (row0 = -1: above)
+  int slide;                    // the lines the list is moved up by this frame (0 = at rest)
+  CtFrameHand nav, pinned;      // the cursor's hand, and the blinking one on the item picked to be moved
+  CtFrameScrollbar bar;
+  int overlay;                  // the target overlay is up
+  CtFrameItemMember member[3];
+  int popDigits;                // the pop-ups' digit positions, less one, and where their colours are in the ROM
+  long popPal;
+  int info;                     // the equipment's panel is up:
+  int infoKind, infoValue;      // 0 a weapon, 1-2 armour, 3 an accessory; its attack or defense
+  int userN;                    // who can wear it
+  char user[7][16];
+} CtFrameItemMenu;
+
 #endif
