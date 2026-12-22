@@ -32928,8 +32928,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "  else { v4D = (W(0xCA5A) + W(0xCA5E) + W(0xCCAC)) & 0xFFFF; v4F = (W(0xCA5C) + W(0xCA60) + W(0xCCAE)) & 0xFFFF; }   // CD/079C-07B4",
-          "replace": "  else { v4D = (W(0xCA5A) + W(0xCCAC)) & 0xFFFF; v4F = (W(0xCA5C) + W(0xCA60) + W(0xCCAE)) & 0xFFFF; }   /* MUT: no offset */",
+          "find": "  else { v4D = (W(0xCA5A) + W(0xCA5E) + W(0xCCAC)) & 0xFFFF; v4F = (W(0xCA5C) + W(0xCA60) + W(0xCCAE)) & 0xFFFF;      // CD/079C-07B4",
+          "replace": "  else { v4D = (W(0xCA5A) + W(0xCCAC)) & 0xFFFF; v4F = (W(0xCA5C) + W(0xCA60) + W(0xCCAE)) & 0xFFFF;      /* MUT: no offset */",
           "why": "CD/079C-07A0 `LDA $CA5A / ADC $CA5E`: variant 1's BG3 H is the slot's anchor PLUS the offset op 82 steps"
         },
         {
@@ -50744,6 +50744,138 @@
       ]
     },
     {
+      "name": "wide-side-object-keeps-its-halves-priorities",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_sides_cmp.py",
+        "elder"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_sides_cmp.py"
+      ],
+      "expect": [
+        "wide-sides: elder: in the view at x 294, beside it at x 344: 0 px differ",
+        "wide-sides: glow: beside the view against the 256 picture: 0 px differ"
+      ],
+      "pin": [
+        "^wide-sides: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the widescreen (a mod): an object outside the ROM's view is drawn by the view's rules -- the Elder's head in front of his sofa, a glow under the table's book",
+      "notes": "2026-12-22 (issue #375; a MOD, outside the ROM mandate: the vanilla picture runs none of this). fieldWideLatchFrame kept each half's OBJ priority as a yes / no (`& 0x30 == 0x30`), and drawSprite takes the priority itself (0-3): a half of priority 3 was drawn as priority 1, never marked as in front, and the room's priority tiles covered it. The Elder's upper half (loc 032) is priority 3 over the sofa's back. Before: 144 px differ. The second line is the other end of the rule: a half of priority 0 or 1 lies behind BG1 / BG2 in the view, and the sides drew it over the map (no stencil was passed); before: 277 px differ.",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "      const int tp = (w7[FV_OBJ_PRIO + o * 2] >> 4) & 3, bp = (w7[FV_OBJ_PRIO + 1 + o * 2] >> 4) & 3;   // each half's OBJ priority\n",
+          "replace": "      const int tp = (w7[FV_OBJ_PRIO + o * 2] & 0x30) == 0x30, bp = (w7[FV_OBJ_PRIO + 1 + o * 2] & 0x30) == 0x30;   /* MUT: a yes / no */\n",
+          "why": "A half of OBJ priority 3 is drawn as priority 1: the sofa's priority tiles cover the Elder's head again (144 px)."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "NULL, NULL, edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);\n",
+          "replace": "NULL, NULL, edge->wrapX ? NULL : NULL, fw);   /* MUT: no map over a side object */\n",
+          "why": "A half of OBJ priority 0 / 1 is drawn over the map: loc 165's glow lies on the book instead of under it (277 px)."
+        }
+      ]
+    },
+    {
+      "name": "wide-battle-fx-figure-is-drawn-once",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_sides_cmp.py",
+        "figure"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/battle_ab.py",
+        "tools/wide_sides_cmp.py"
+      ],
+      "expect": [
+        "wide-sides: figure frog-squash: 64 pictures, 0 with the figure mirrored (most 0 blocks); f1138: 416 px of its own beside the view",
+        "wide-sides: figure iceberg: 22 pictures, 0 with the figure mirrored (most 0 blocks); f792: 6110 px of its own beside the view",
+        "wide-sides: figure frog-squash 21:9 522x224: f1072: 0 px right of column 384",
+        "wide-sides: figure frog-squash display 480x270: f1098: 17982 px above the view; f1170: 76 px above the view"
+      ],
+      "pin": [
+        "^wide-sides: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the widescreen and the taller picture (mods): a figure an effect's program places on BG3 is drawn once -- no second frog beside the first, none upside down above it, no end of it coming round the map",
+      "notes": "2026-12-22 (issue #374; a MOD, outside the ROM mandate: the vanilla picture runs none of this). The sides mirror BG3's columns at the view's edge on a line where BG3 has nothing of its own there: right for a picture of the screen (the Flare's fire), wrong for a figure. Told apart by program slot 0's point, BG3's scroll (CD/079C-07B4): the anchor `$CA5A` or the offset `$CA5E` moved since the slots were armed = a figure. disasm/notes/battle_effect_orbit.md sec. 13. Before: 61 of 64 pictures with a mirrored frog (110 blocks), 5 of 22 with a mirrored iceberg, 2970 px of the frog past column 384 at 21:9, 9972 px above the view at f1170. The 6110 px and the 416 px are the figure's own pixels past the view's edge, which must stay.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "         if (W(0xCA5A) || (W(0xCA5E) & 0xFF)) gBattleFxBg3Placed = 1; }\n",
+          "replace": "         if (W(0xCA5A)) gBattleFxBg3Placed = 1; }   /* MUT: the anchor alone */\n",
+          "why": "Frog Squash's anchor is 0: its frog is moved by the offset `$CA5E` alone, and comes back mirrored in the sides."
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "    if (dRow && (bg3Main || sub3) && !gBattleFxBg3Placed) {\n",
+          "replace": "    if (dRow && (bg3Main || sub3)) {   /* MUT: mirrored above the view */\n",
+          "why": "The taller picture's extra lines mirror the frog upside down above the view (f1170)."
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "      const int far3 = xs < -once || xs >= 256 + once;\n",
+          "replace": "      const int far3 = 0; (void)once;   /* MUT: every copy of the map */\n",
+          "why": "BG3's 512-column map comes round: the frog's left end shows again past column 384 of a 21:9 picture (f1072)."
+        }
+      ]
+    },
+    {
+      "name": "wide-flee-mosaic-covers-the-mods-arena",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_sides_cmp.py",
+        "flee"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/wide_sides_cmp.py"
+      ],
+      "expect": [
+        "wide-sides: flee 16:9 398x224: the arena beside the view 0 steps inside a block, block rows at 71 80 91 103 115 127 139; beside the band 0 steps inside a block, block rows at 163 175 184 195 207",
+        "wide-sides: flee display 480x270: above the view 0 steps inside a block, block rows at 10 22 34; beside the band 0 steps inside a block, block rows at 210 222 231 242 254",
+        "wide-sides: flee filled 256x224: over the lowered HUD 0 steps inside a block, block rows at 164"
+      ],
+      "pin": [
+        "^wide-sides: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "a flee's mosaic covers the arena the mods add: beside the HUD (widescreen), over a lowered HUD (the bottom lines filled), above the view (the taller picture)",
+      "notes": "2026-12-22 (issue #371; MODS, outside the ROM mandate: the vanilla picture runs none of this). The HUD band's rows read their own shadow in HDMA channel 6's table (`$C14F/$C150` = 00), so an arena drawn on them had block size 1 and stayed sharp. Such a row goes on with the block grid of the arena row nearest it, towards the middle first, as its scroll and colour math do; an extra line with the grid of the view's edge row. disasm/notes/battle_flee.md sec. 13. Before, neighbours that differ inside a 12-px block at f892: 4739 beside the band at 16:9; 15317 above the view and 7608 beside the band at 480x270; 2134 over the lowered HUD.",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "        battleMosaicApply(g_bwFb, bwW, bx0, bwAbove, g_bwPre, g_bMosArenaSize, g_bMosArenaSrc);\n",
+          "replace": "        battleMosaicApply(g_bwFb, bwW, bx0, bwAbove, g_bwPre, g_bMosSize, g_bMosSrc);   /* MUT: the band's own rows */\n",
+          "why": "The wide arena takes the band's own block size, 1: the strips beside the HUD stay sharp."
+        },
+        {
+          "file": "src/field_bcompose.c",
+          "find": "      if (gBattleFxArenaRows[y]) { g_bMosSize[y] = g_bMosArenaSize[y]; g_bMosSrc[y] = g_bMosArenaSrc[y]; }\n",
+          "replace": "      (void)y;   /* MUT: the lowered box's rows keep the band's */\n",
+          "why": "With the bottom lines filled, the rows the lowered HUD leaves show the arena sharp."
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "    if (g_bMosOn) fieldTallMosaic(fm, w, H, vy);\n",
+          "replace": "    (void)fieldTallMosaic;   /* MUT: the extra lines sharp */\n",
+          "why": "The taller picture's extra lines stay sharp above the arena's blocks."
+        }
+      ]
+    },
+    {
       "name": "wide-battle-fx-combo-73-sides-take-the-frames-fixed-colour",
       "tier": "full",
       "argv": [
@@ -60117,14 +60249,14 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "      if (doT) { val = mrd[(uint16_t)(ind + 1)]; ind += 2; start = line; }   // dma_doHdma: $2105, $2106",
-          "replace": "      if (doT) { val = mrd[(uint16_t)(ind + 1)]; ind += 2; start = 0; }   // dma_doHdma: $2105, $2106",
+          "find": "      if (doT) { val = mrd[(uint16_t)(ind + 1)]; inBand = ind == 0xC14F; ind += 2; start = line; }   // dma_doHdma: $2105, $2106",
+          "replace": "      if (doT) { val = mrd[(uint16_t)(ind + 1)]; inBand = ind == 0xC14F; ind += 2; start = 0; }   // dma_doHdma: $2105, $2106",
           "why": "snes/ppu.c:953 `mosaicStartLine = vPos` on every $2106 write: the run of line 80 anchors its own grid, so the 9-line blocks below start at line 80, not on a multiple of 9 from the top"
         },
         {
           "file": "src/battle_draw.c",
-          "find": "    const uint8_t* srow = g_bMosSrc[y] >= 0 ? pre + (size_t)g_bMosSrc[y] * W * 3 : above ? above : pre;",
-          "replace": "    const uint8_t* srow = g_bMosSrc[y] >= 0 ? pre + (size_t)g_bMosSrc[y] * W * 3 : pre;",
+          "find": "    const uint8_t* srow = src[y] >= 0 ? pre + (size_t)src[y] * W * 3 : above ? above : pre;",
+          "replace": "    const uint8_t* srow = src[y] >= 0 ? pre + (size_t)src[y] * W * 3 : pre;",
           "why": "the run of line 0 anchors the first row of blocks on PPU line 0, the BG line above the picture (ppu.c:425 `ly -= (ly - mosaicStartLine) % mosaicSize`): the top seven rows are that line's pixels, not the first visible row's"
         },
         {

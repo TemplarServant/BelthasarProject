@@ -337,6 +337,24 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
     }
   memcpy(g_tallPic + (size_t)top * w * 3, band, (size_t)w * rows * 3);
 }
+// The run-off's mosaic on a fight's extra lines, before its effect layer as in the arena (battleMosaicApply): the block
+// grid of the arena row at the view's edge goes on above and below it. A block that begins inside the view is that row's.
+static void fieldTallMosaic(const FieldMain* fm, int w, int H, int vy) {
+  for (int r = H - 1; r >= 0; r--) {                 // (upwards: a block's first line is read before it is written)
+    if (r == vy + CAMH - 1) { r = vy; continue; }
+    const int up = r < vy, y = r - vy - fm->bRaise, e = up ? 0 : CAMH - 1 - fm->bRaise;   // (the SNES's lines: bRaise)
+    const int sz = g_bMosArenaSize[e], v = y - g_bMosArenaSrc[e];
+    if (sz <= 1) continue;
+    int s = r - ((v % sz) + sz) % sz;
+    if (s < 0) s = 0;
+    uint8_t* o = g_tallPic + (size_t)r * w * 3;
+    const uint8_t* q = !up && s < vy + CAMH ? g_bMosWideLast : g_tallPic + (size_t)s * w * 3;
+    for (int x = 0; x < w; x++) {
+      const int c = x - ((((x - g_bwX) % sz) + sz) % sz);
+      memmove(o + (size_t)x * 3, q + (size_t)(c < 0 ? 0 : c) * 3, 3);
+    }
+  }
+}
 // The extra lines of this frame's picture (`shown`, w wide: the widescreen's assembly or the 256 view), into g_tallPic:
 // the room's map rows above and below the view from the baked canvas (the layers as composed) and the objects over them
 // (fieldTallSprites);
@@ -406,6 +424,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
     }
   }
   if (bt && bcvs && bright > 0 && !tallNoFx() && w == g_bwW) {   // a fight's own effects (a spell's window, its colour math, BG3):
+    if (g_bMosOn) fieldTallMosaic(fm, w, H, vy);
     for (int r = 0; r < H; r++) {                    //  the arena row nearest the band's edge, as the sides beside the HUD take it
       if (r == vy) { r += CAMH - 1; continue; }
       uint8_t* row = g_tallPic + (size_t)r * w * 3;

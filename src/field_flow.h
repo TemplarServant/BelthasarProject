@@ -8,7 +8,7 @@
 void fieldMenuOpenInput(FieldMain* fm);
 void fieldTextboxOpenFrame(FieldMain* fm);
 void fieldWideLatchFrame(FieldMain* fm);
-void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw);
+void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten);
 void fieldResumeEnd(FieldMain* fm);
 void fieldDoorFrame(FieldMain* fm);
 void fieldMoveFrame(FieldMain* fm);

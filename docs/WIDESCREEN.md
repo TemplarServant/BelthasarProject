@@ -110,7 +110,9 @@ animation stepped by the port's model of the ROM's ticker on a play state of its
 fight). The latch does not draw at once: it writes `$0F01,X` = FF (C0/A902) and the anim drain commits a frame later, or
 many frames later when its deadline defers the object, so an object the sides drew stays theirs past the latch until the
 ROM's draw list holds it, while its foot is outside the view (the attract's Zombor at 087: the torso a frame, the legs
-14). On the world map, an object killed by its own visibility test (C2/78A1: the view plus 16 px -- the new-game
+14). It is drawn by the view's rules: each half at its own OBJ priority (`$0C00,X` / `$0C01,X` bits 4-5), a half of
+priority 0 or 1 behind the map while the object stands in the room (`fieldWideObjsDraw`; the Elder of 032 lost his head
+behind his sofa before, issue #375). On the world map, an object killed by its own visibility test (C2/78A1: the view plus 16 px -- the new-game
 pan's gulls) is drawn on past the 256 columns until it leaves the wide picture: when its script stood on op 0x31 (move +
 animate, the gulls' whole flight) a copy of its block takes that op's steps -- its 16.16 velocity and its anim sub-VM,
 the flaps and the 30-frame glide at their own dwell (`owGhosts` in host_world.c, world.c `CtWorldGhostStep`); the game's state is not
@@ -123,7 +125,11 @@ The `$C3` stages (the race, the panoramas, the ending) draw their sides from the
 of repeated (`g_seqPicWideSkip`: the Black Omen panorama's machinery). A fight's arena is composed as wide as the
 picture round the battle's own 256 view, its colour math and the HUD's bands by line (`btFxCompose`). An effect that
 fills BG3's map only across the view (the Flare's fire) goes on in the sides with the view's own columns mirrored at its
-edges, on the lines where BG3 has no pixel of its own beside the view (`src/battle_effects.c`; the dual and triple
+edges, on the lines where BG3 has no pixel of its own beside the view -- unless the effect's program has placed or moved
+it: such a figure (Frog Squash's frog, an iceberg, a bolt) stands in one place and is drawn once
+(disasm/notes/battle_effect_orbit.md sec. 13). A flee's mosaic covers the arena beside the HUD, on the rows a lowered box
+leaves and on the extra lines with the block grid of the nearest arena row (battle_flee.md sec. 13)
+(`src/battle_effects.c`; the dual and triple
 techs, the enemies' techs and the row shakes are not surveyed yet: ROADMAP X5). A line record that
 moves the arena (a shake, a wave) shows the tilemap's own cells past the view (scene.c RingOv); in the wide fight they
 are kept only on the side the lines move the view towards, as the other side's are columns the tilemap has not streamed
@@ -401,6 +407,7 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/widescreen_check.py` | the 16:9 picture's middle against the 256 one (check `options-widescreen-view-equals-the-256-picture`) |
 | `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
 | `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`) |
+| `tools/wide_sides_cmp.py` | the sides by the view's rules: an off-view object's priorities, an effect's figure drawn once, a flee's mosaic beside the HUD and past the view (checks `wide-side-object-keeps-its-halves-priorities`, `wide-battle-fx-figure-is-drawn-once`, `wide-flee-mosaic-covers-the-mods-arena`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
 | `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (check `display-extra-lines-show-the-room`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |
