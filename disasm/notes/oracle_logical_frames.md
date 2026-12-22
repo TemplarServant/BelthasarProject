@@ -204,7 +204,7 @@ IDENTITY with the cartridge 8 frames earlier (f7047, f8891).
 
 **The rule.** CPU work done with the NMI enabled between two waits ends inside its frame on both sides, however long.
 snes.c holds the step into 225 until the main thread waits -- no one-frame valve (LF_VALVE), no rollback to real time.
-Rejected (recorded in CLAUDE.md): floor(C / 357,368) per stretch -- ordinary battle iterations run 370k-470k cycles on
+Rejected (recorded in docs/DECISIONS.md, 2026-09-30): floor(C / 357,368) per stretch -- ordinary battle iterations run 370k-470k cycles on
 GATO's turns (C1/8231's status clock, C1/0299's rebuild, C1/B223's sweep), so it brought the lag frames of the 2026-09-18
 rule back and needed the whole engine's cycle cost in the port; and pricing the NMI's cost per scene (the CPU-timing class).
 

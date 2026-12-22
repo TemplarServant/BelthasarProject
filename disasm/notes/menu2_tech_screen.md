@@ -839,14 +839,16 @@ n = 0;
 for (g = first; g < first+cnt; g++) {
    if (!(CC2963[g] & mask)) continue;
    bits = menuBits[g];
-   for (id = BD40[g]; id != BD40[g+1]; id++) {       // do/while: group 36 ends on BD40[37]==0
+   id = BD40[g];
+   do {                                             // on while id < BD40[g+1]; group 36's end is 0: one id
        if (bits & 0x80) { techId[n]=id; group[n]=g; n++; }
        bits = (bits << 1) & 0xFF;
-   }
+   } while (++id < BD40[g+1]);
 }
 ```
-(the `id != BD40[g+1]` form reproduces the ROM's `INC $03 / CMP $02 / BCC` do-while, which is what
-makes group 36 emit exactly one id).
+(the ROM's `INC $03 / CMP $02 / BCC` do-while, 2BD2B-2BD31. The port had `id != BD40[g+1]` until 2026-12-22: with a C int
+that is never met from `$74` on, so the Triple tab of Marle, Robo or Frog, the members of group 36, stalled the game for
+seconds a frame. Regress `field-menu-tech-triple-list-ends`; D2 below.)
 
 ### 5.3 MP
 

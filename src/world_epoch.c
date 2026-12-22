@@ -13,6 +13,7 @@
 #include "world_ram.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
+#include "bank7f_ram.h"
 
 // ---- The Epoch on the map: classes $309E, $42DD, $495E and the lead's modules 2/4/5 ----
 // disasm/notes/ow_vehicle.md. `$027E` is the lead's module (C2/3404's table C2:342D): 0 on foot (the host's mover), 1
@@ -59,7 +60,7 @@ int owBoxHit(unsigned ax, unsigned ay, unsigned abox, unsigned bx, unsigned by, 
 int obOmenMarker(uint8_t* ram) {
   if (ram[WR_LEAD_MODULE] != 0x02 || (ram[WR_EPOCH_FLAGS] & 0x10)) return 0;          // 49CF-49DB
   if (owBoxHit(ram[WR_EPOCH_X] | (ram[WR_EPOCH_X + 1] << 8), ram[WR_EPOCH_Y] | (ram[WR_EPOCH_Y + 1] << 8), 0x4946,
-               ram[0x02A2] | (ram[0x02A3] << 8), ram[0x02A4] | (ram[0x02A5] << 8), 0x4956)) {   // 49DD-4A08
+               ram[WR_OMEN_X] | (ram[WR_OMEN_X + 1] << 8), ram[WR_OMEN_Y] | (ram[WR_OMEN_Y + 1] << 8), 0x4956)) {   // 49DD-4A08
     ram[WR_EPOCH_FLAGS] |= 0x08; ram[WR_PLACE_NAME_ID] = 0x4C; ram[WR_CELL_SCAN_FLAGS] |= 0x02;      // 4A0A-4A16
   } else {
     ram[WR_EPOCH_FLAGS] &= (uint8_t)~0x08; ram[WR_PLACE_NAME_ID] = 0; ram[WR_CELL_SCAN_FLAGS] &= (uint8_t)~0x02;   // 4A1B-4A25
@@ -92,8 +93,8 @@ int obBoardManager(uint8_t* ram) {
       v = 3;
     if (!v) return 0;
     ram[WR_PLACE_NAME_ID] = 0; ram[WR_PLACE_NAME_REDRAW] = 0;                                  // 3130 / 3184
-    obPutW(ram + 0x1B32, 0xFFFF); obPutW(ram + 0x1B34, 0xFFFF); obPutW(ram + 0x1B36, 0xFFFF);
-    ram[0x1B44] = 0; ram[WR_CELL_SCAN_FLAGS] = 0;
+    obPutW(ram + WR_ENTRANCE_REC_OFFSET, 0xFFFF); obPutW(ram + WR_EVENT_CELL_REC_OFFSET, 0xFFFF); obPutW(ram + WR_TRANSITION_CELL_REC_OFFSET, 0xFFFF);
+    ram[WR_CELL_KINDS] = 0; ram[WR_CELL_SCAN_FLAGS] = 0;
     ram[WR_BOARDING_VEHICLE] = (uint8_t)v; ram[WR_LEAD_MODULE] = 0x04;                      // 3126-312D / 319C-31A3
     return 0;
   }
@@ -199,7 +200,7 @@ static void owEpochSong(uint8_t* ram) {
 // C2/2F4E: the region's song when the Epoch lands -- the cell under the screen's middle (`($E3 >> 1) + 8`, `(($E7 >> 1)
 // + 7) & 3F`, 8-bit), or the field song held in $7E29AE; no priority written (the last one stands).
 static void owRegionSong(uint8_t* ram) {
-  if (ram[0x101ED]) ram[WR_SOUND_REQ_CMD + 1] = ram[MR_FIELD_SONG_ID];
+  if (ram[B7_IMAGE(B7_SONG_HELD)]) ram[WR_SOUND_REQ_CMD + 1] = ram[MR_FIELD_SONG_ID];
   else ram[WR_SOUND_REQ_CMD + 1] = ram[WR_REGION_SONG + CtWorldRegion(ram, (uint8_t)((ram[0xE3] >> 1) + 8), ((ram[0xE7] >> 1) + 7) & 0x3F)];
   ram[WR_SOUND_REQ_CMD] = 0x10; ram[WR_SOUND_REQ_CMD + 2] = 0xFF; ram[WR_SOUND_REQ_CMD + 3] = 0x80;
   if (CtWorldSoundRequest(ram)) ram[MR_WORLD_SONG_PLAYING] = ram[WR_SOUND_REQ_CMD + 1];
