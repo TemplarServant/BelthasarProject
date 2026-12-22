@@ -774,8 +774,8 @@ The typed name is drawn by a display list, not letter by letter:
     C2/EF7E..EFBD  a byte >= $10 is the tile's number as it is; 0 ends the string
 
 So the keyboard's two quotes stay two characters: `$E1` opens (the key at $FF:C9F2, the glyph at $FF:9A70), `$E2` closes
-(the key at $FF:C9F3, the glyph at $FF:9A80; the font is $FF:8C60, 16 bytes a character). Measured on the cartridge from saves/crononame.state (Up, Right, A on the open name): `$0F00` = `E2 CB C8 C7 C8 00` and the picture shows
-tile `$E2`. The port kept a second copy of the name in ASCII, where both are one `"`, and drew `$E1` for it: 19 px of the
+(the key at $FF:C9F3, the glyph at $FF:9A80; the font is $FF:8C60, 16 bytes a character). Measured on the cartridge from
+saves/crononame.state (A, the prompt away; Up, Right, A): `$0F00` = `E2 CB C8 C7 C8 00` and the picture shows tile `$E2`. The port kept a second copy of the name in ASCII, where both are one `"`, and drew `$E1` for it: 19 px of the
 full picture (x 161-167, y 40-44). It draws `$0F00`'s bytes now (`menu_name_pic.c`), and the ASCII copy is gone. Check
 `menu-naming-quotes-and-full-name-vs-oracle` (0 of 151 frames; 75 before).
 

@@ -615,8 +615,8 @@ width by tools/textbox_window_cmp.py; the old x 8-247 window had hidden them). G
 the tent keeper's box frame 0 of 5600 px against the cartridge. Since 2026-12-16 `saves/ct_window.bin` itself is the
 cartridge's BG1 (tools/gen/ct_window.py no longer re-applies the lift's 41 pixels), so the other windows below draw from
 the cartridge's bytes too.
-**Open:** drawCtMsgWindow24 (the battle message band) and drawCtWindowRect (other rects) still derive from this picture
-with their own de-ramp / resampling; the battle's own window load is not traced.
+**Open:** drawCtMsgWindow24 (the battle message band) still derives from this picture with its own de-ramp / resampling;
+the battle's own window load is not traced.
 
 ## The gradient is the PPU's colour math, line by line (PORTED 2026-10-11)
 
@@ -643,8 +643,8 @@ the fixed colour (TS 00 on the box's lines), subtracted on bit 7, no half when C
 window with a clip / prevent mode, or a sub screen the math would add, is not modelled: the bitmap is kept and the case
 reported once (`tbwindow:`). Graded: tools/textbox_rule_cmp.py 0 frames differ on both drives (was 2 and 8), also at a
 0 threshold; on Marle's decision close (s439) each ramp frame changes exactly the band's last row, now equal to the
-cartridge's (the bitmap was 256 px off). The menus' 9-patch (drawCtWindowRect) and the battle's message band
-(drawCtMsgWindow24) still read the baked picture.
+cartridge's (the bitmap was 256 px off). The battle's message band (drawCtMsgWindow24) still reads the
+baked picture (so did the menus' 9-patch, drawCtWindowRect, gone since 2026-12-22).
 
 ## The treasure box against the cartridge (2026-11-15)
 

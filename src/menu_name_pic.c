@@ -28,7 +28,9 @@ static void nameBlitRgb(uint8_t* fb, const uint8_t* px, int w, int h, int x0, in
       if (dx >= 0 && dx < MW && dy >= 0 && dy < MH) memcpy(fb + ((size_t)dy * MW + dx) * 3, px + ((size_t)j * w + i) * 3, 3);
     }
 }
-void CtMenuDrawName(const CtMenuHost* h, uint8_t* fb, const CtFrameNaming* f) {
+void CtMenuDrawName(const CtMenuHost* host, uint8_t* fb, const CtFrameNaming* f) {
+  CtMenuHost art = *host; art.mem = NULL;                  // (the ROM's and the host's art alone)
+  const CtMenuHost* h = &art;
   memset(fb, 0, (size_t)MW * MH * 3);
   if (h->nameWin)                                          // the windows: BG2 under its gradient, black elsewhere
     nameBlitRgb(fb, h->nameWin + 4, h->nameWin[0] | (h->nameWin[1] << 8), h->nameWin[2] | (h->nameWin[3] << 8), 0, -NAME_HEAD);
