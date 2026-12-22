@@ -42862,19 +42862,10 @@
       "notes": "DERIVED 2026-09-28 (the lead half of audit item 5). The ROM draws the lead like any object, from $0F01,X; the battle's epilogue writes it straight (C0/08CB, the record's +4 = the fight's $9907) and zeroes the anim timer (C0/08FA STZ $1601), and afterwards only the drain changes it -- C0/CBDC commits a frame when the lookup differs (C0/CC04). The rule's cartridge keeps Crono in the fight's pose (4F) to c7316 and shows his 54 from c7317, the frame the Hench turn too (C0:CC17); the port's drain legs commit 54 at f7217 = c7317 on the same WRAM -- but the port draws the lead from its own ticker (pPlay) and wrote that frame over $0F01 every frame, so Crono stood in his pre-battle sword-up pose from the return. Now the epilogue's frame is held (and $0F01 left to the drain) until the drain commits another frame or the lead's own anim moves. The box is Crono on the real cartridge's f5212 (= rule c7310) against port f7210. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/attract.json): Vehicle L: the rule's f7155 thumbnail is the valve's f7210 (the lead still in the battle pose after the 07D's ack, before the drain). Port f7155 vs real-cartridge f5212 box (104,120)-(152,168): 2304 / 2304 identical. || MUTATION RE-ANCHORED 2026-10-01 (the post-flip mutation sweep): the hold alone SURVIVED -- the lead is drawn from $0F01,X like every object (field.c, the CtSceneFrameLegsOn arm), which the epilogue's C0/08CB wrote, so the hold is a second layer. The mutation removes both (1825 / 2304); without C0/08CB's store itself the box reads 1425 / 2304. f7155 is the moment the note describes (both layers off move it). RE-PINNED 2026-10-22 (disasm/notes/field_load_cost.md sec. 13: a clocked JSL debits the SPC cycles it ran; an op DF / E1 reboot's load posts before the frame's slice): port f7155 -> f7154: the lockstep vehicle's 07D visit now starts on the power-on cartridge's frame (its load 48 black frames, the cartridge's, for 49), so every port frame of the visit is one earlier; the content at the moved frame is the one pinned before, re-run green. RE-SEEDED 2026-10-22 (nothing on one machine only, docs/ROADMAP.md 1.1): the cartridge side is the rule's power-on, saves/attract_cena_inicial_rule.state (tools/fixtures/attract_rule.json: recipe fxa_attract_cena_inicial, power-on + 2159 under CT_ORACLE_LOGICAL / VIRTUAL_BEAM, the vehicle's own history; a --peek of q frames from it = --peek boot of 2159 + q), in place of the owner's real-time capture saves/attract_cena_inicial.state. The oracle frame was found by searching every frame within 4 of the vehicle's diagonal (port p = this state's p - 2067) against the same port frame f7154: f5087 is identical, so the frame 5212 -> 5087 and the port frame unchanged. ==== PIN 2026-10-24: its own rectangle's line (it was ^frame-region-cmp: ), the same line from its own run; the line of this check, not another rectangle's, when several share a port run. ==== SHARES ITS RUN (2026-10-24, tools/regress_share.py): argv and env are the group's (attract-01c-dragon-tank-tail-vs-oracle, attract-0ad-hud-close-no-blink-vs-oracle, attract-112-walk-vs-rule-cartridge, attract-1f7-no-lead-sprite-vs-oracle, attract-1f7-lavos-fragments-vs-oracle, attract-07d-frog-squash-colours-vs-oracle, attract-07d-frog-squash-bg3-priority-vs-oracle, attract-07d-hench-keep-the-frog-squash-pose-vs-oracle, attract-07d-field-objects-take-the-battle-pose-vs-oracle, attract-0e6-sprite-depth-is-the-rom-draw-list-vs-rule-cartridge, attract-0e6-robots-snap-onto-their-tile-vs-oracle, attract-087-ice-crystal-vs-oracle, attract-1b0-cockpit-pcs-behind-console-vs-oracle, attract-1f0-epoch-departure-vs-oracle, attract-1f0-epoch-return-vs-oracle), proved to grade this check exactly as its own run did (it was: python tools/frame_region_cmp.py saves/attract_cena_inicial_rule.state 5087 7154 104 120 152 168 -- --assets ct_assets.dat --scene 433); tools/regress.py runs the group once, its timeout the members' sum.",
       "mutations": [
         {
-          "edits": [
-            {
-              "file": "src/field_frameloop.c",
-              "find": "        if (bs) { fm->pLeadShown = bs[0x0F01 + (bs[FV_PARTY_LEAD] & 0x7E)]; fm->pLeadHold = 1; fm->pLeadHoldAf = -1; fm->pPlay.delay = 0; } }",
-              "replace": "        if (bs) { fm->pLeadShown = bs[0x0F01 + (bs[FV_PARTY_LEAD] & 0x7E)]; fm->pLeadHold = 0; fm->pLeadHoldAf = -1; fm->pPlay.delay = 0; } }   /* MUT: no hold */"
-            },
-            {
-              "file": "src/field_nmi.c",
-              "find": "    if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];",
-              "replace": "    (void)m7;   /* MUT: the lead drawn from its ticker */"
-            }
-          ],
-          "why": "without the hold and without the lead's $0F01 read -- the two layers that keep the epilogue's pose (field.c: pLeadHold, and the CtSceneFrameLegsOn arm that draws the lead from $0F01,X like every object, which C0/08CB wrote and only the drain changes) -- the lead's ticker frame (the pre-battle sword-up pose) is drawn from the return, where the cartridge still shows the fight's last pose (measured 1825 / 2304; either layer alone keeps 2304)."
+          "file": "src/field_battle.c",
+          "find": "  s[0x0F01 + X] = r[4];",
+          "replace": "  (void)r;   /* MUT: the fight's last pose is not handed over */",
+          "why": "C0/08CB's hand-over left out: the objects return with the $0F01 of before the fight (the sword-up pose), and C0/CB0A rebuilds their live records from it, where the cartridge still shows the fight's last pose"
         }
       ]
     },
@@ -43317,10 +43308,10 @@
           "why": "row y reads entry y+1: the circle is drawn a line high through the open and the close"
         },
         {
-          "file": "src/field_nmi.c",
-          "find": "    if (m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];",
-          "replace": "    if (0 && m7[0x0F01 + fm->pObj * 2] != 0xFF) af = m7[0x0F01 + fm->pObj * 2];   /* MUT: pPlay draws the lead */",
-          "why": "the lead is drawn from the host's walk/idle ticker again instead of the drain's $0F01,X: Crono's face through the open, 34 frames"
+          "file": "src/move.c",
+          "find": "  return ((r[FV_OBJ_ASM_ADDR + idx] | (r[FV_OBJ_ASM_ADDR + 1 + idx] << 8)) + r[FV_OBJ_FRAME + idx] * stride) & 0xFFFF;",
+          "replace": "  return ((r[FV_OBJ_ASM_ADDR + idx] | (r[FV_OBJ_ASM_ADDR + 1 + idx] << 8)) + (idx == (r[FV_PARTY_LEAD] & 0x7E) ? 0 : r[FV_OBJ_FRAME + idx]) * stride) & 0xFFFF;   /* MUT: the lead stands */",
+          "why": "the lead's tiles and template come from his frame 0 instead of the $0F01,X the drain committed: Crono stands where the cartridge has him fall out of the gate"
         },
         {
           "file": "src/field_flow.c",
@@ -47085,10 +47076,10 @@
           "why": "the lead is $0197's object (C0/426A): with Crono out of the party the op-0x57 scan picks his unloaded object and Marle walks undrawn"
         },
         {
-          "file": "src/field_nmi.c",
-          "find": "    if (q1 >= 0) leadSpr = q1;",
-          "replace": "    (void)q1;   /* MUT: the lead is drawn with Crono's sheet */",
-          "why": "the lead is $0197's object drawn with its own character's sheet: with sprite 0, Marle (the lead after the Ocean Palace) is Crono's frames in her palette row, the picture the old pin B35C88D9 held"
+          "file": "src/move.c",
+          "find": "  int rec = ctLoaderWalk(r, rom, romLen, idx, id, 0x24F000, 5);",
+          "replace": "  int rec = ctLoaderWalk(r, rom, romLen, idx, 0, 0x24F000, 5);   /* MUT: every PC takes Crono's record */",
+          "why": "C0/449B walks to the character's own record at $E4:F000: with record 0 Marle (the lead after the Ocean Palace) has Crono's graphics, frames and palette"
         }
       ],
       "note_pass": "real saves across the story load and play on: the world scripts that needed ops 24/44/45/4F and C2/7BC4 run clean, op 4F's map copy equals the cartridge's, and after the Ocean Palace the lead (Marle) is drawn",
