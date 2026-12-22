@@ -25225,8 +25225,8 @@
       "mutations": [
         {
           "file": "src/seq_pic.c",
-          "find": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);\n    drawLine(",
-          "replace": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line < 224 ? line + 1 : line]);   /* MUT */\n    drawLine(",
+          "find": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);\n    linePrep(",
+          "replace": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line < 224 ? line + 1 : line]);   /* MUT */\n    linePrep(",
           "why": "a line's record is its registers as that line was drawn, the HDMA's writes of the lines above in: a record a line off redraws another picture at t = 256"
         },
         {
@@ -25275,8 +25275,8 @@
       "mutations": [
         {
           "file": "src/seq_pic.c",
-          "find": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);\n    drawLine(",
-          "replace": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line < 224 ? line + 1 : line]);   /* MUT */\n    drawLine(",
+          "find": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);\n    linePrep(",
+          "replace": "    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line < 224 ? line + 1 : line]);   /* MUT */\n    linePrep(",
           "why": "a line's record is its registers as that line was drawn, the HDMA's writes of the lines above in: a record a line off redraws another picture at t = 256"
         },
         {
