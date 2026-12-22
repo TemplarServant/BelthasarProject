@@ -164,7 +164,7 @@ divergence (IP/prio; positions too with `--withpos`). Success is the printed lin
 a script-vs-`$7F2000` image check). It exits 1 on a divergence, but the suite grades the
 printed line, never the exit code.
 Per-object drilldown via `VMDIFF_TRACK`/`VMDIFF_MVFLAGS`/`VMDIFF_ANIM`, button
-injection via `CT_BTN` (oracle receives only the A bit — asymmetric by design).
+injection via `CT_BTN` (both sides get every button; layout in [DEBUG_SURFACE.md](DEBUG_SURFACE.md)).
 
 **`ct.exe --vm <dat>`** — the 512-scene check. Without `--scene`, cross-checks the C
 scene-VM's actor placement against the Python-packed actors for all 512 scenes and

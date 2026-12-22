@@ -29,7 +29,7 @@ void CtEntry4PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   // through WMDATA from $7F:0200, the low one first. (S at its TSX: $06FF at $7E:3000, the dispatch's JSR, 350E's JSR and PHD.)
   ww(w, 0x00FE, 0x06F9);
   for (unsigned i = 0, wm = 0x10200; i < n; i++) { uint8_t b = w[(0x0C00 + i) & 0x1FFFF]; w[wm++ & 0x1FFFF] = b & 0x0F; w[wm++ & 0x1FFFF] = b >> 4; }
-  w[WR_LZ_DEST_PTR + 2] = 0x7F; ww(w, 0x0303, 0x0200); w[0x00F0] = 0; w[0x00F2] = 0x19;
+  w[WR_LZ_DEST_PTR + 2] = 0x7F; ww(w, 0x0303, 0x0200); w[SR_DMA_DMAP] = 0; w[SR_DMA_BBAD] = 0x19;
   CtSeqPicDma38E7(sp, w);                                             // 53F7: the mode-7 characters, VRAM's high bytes
   w[WR_LZ_DEST_PTR + 2] = 0; w[0x00F1] = 0; w[0x00F0] = 0x60;
   CtSeqPicCopy36AA(w, io, 0x3F, 0x0C00);                                      // 540A: $60 tile numbers -> $7E:0C00
@@ -39,7 +39,7 @@ void CtEntry4PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   for (unsigned k = 0; k < 0x60; k++)                                 // 54EA: WMDATA from $7E:0C00 picks each tile; 16 words
     CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x10200 + ((unsigned)w[0x0C00 + k] << 5), 0x20);   //   to $2118 / $2119 (VMAIN $80)
   w[0x1FFFE] = 0; w[0x1FFFF] = 0;                                     // ($7F:FFFE, the count, run down)
-  w[0x00F0] = 0x01; w[0x00F2] = 0x18;
+  w[SR_DMA_DMAP] = 0x01; w[SR_DMA_BBAD] = 0x18;
   sp->vaddr = 0x4600;
   CtSeqPicUnpack(w, io, 0x33);                                        // 5437: packet $33 -> $7F:0200, then to VRAM $4600
   CtSeqPicDma38E7(sp, w);

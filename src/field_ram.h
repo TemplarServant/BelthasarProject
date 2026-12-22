@@ -1,8 +1,8 @@
 // The field engine's work-RAM bytes by name: offsets into the $7E plane, as bank C0's field code addresses them (the
 // field runs with D = $0100, so its direct-page $53 is $0153 here). Each name states what the notes in disasm/notes/
-// or the ROM routine derive for the byte. An address without a derived meaning, a scratch with several meanings, the
-// $7F plane's bytes and the per-object rows ($0A00-$1C81,X, named with the field VM: field_vm.h) keep their numbers
-// in the code. A byte the battle, the menus or the overworld name with the same meaning is read by that name
+// or the ROM routine derive for the byte. An address without a derived meaning, a scratch with several meanings and
+// the per-object rows ($0A00-$1C81,X, named with the field VM: field_vm.h) keep their numbers in the code; the $7F
+// plane's bytes are bank7f_ram.h's. A byte the battle, the menus or the overworld name with the same meaning is read by that name
 // (battle_ram.h, menu_ram.h, world_ram.h).
 #ifndef CT_FIELD_RAM_H
 #define CT_FIELD_RAM_H
