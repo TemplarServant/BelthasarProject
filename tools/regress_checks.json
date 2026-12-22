@@ -48809,7 +48809,7 @@
       ],
       "timeout_s": 300,
       "note_pass": "scene 057's credits: the letters over the lit rectangle and outside it, the people inside it alone, and both on the frame the cartridge shows them",
-      "notes": "An ending's credits with BG3 alone on the main screen (TM 04, TS 13, CGADSUB 24, CGWSEL 12: C0/A429, A44C, A415, 244B), the map and the sprites reaching the picture only through the sum the colour window allows (disasm/notes/field_caption_plane.md sec. 10). Both sides leave scene 05B by its own exit with the location byte changed, the port loading the scene itself; port f9-f900 against the cartridge's f+2, the whole picture, at that one alignment: five screens of credits, four of them to the end, the camera's scroll, the people.",
+      "notes": "An ending's credits with BG3 alone on the main screen (TM 04, TS 13, CGADSUB 24, CGWSEL 12: C0/A426, A449, A412, 2448), the map and the sprites reaching the picture only through the sum the colour window allows (disasm/notes/field_caption_plane.md sec. 10). Both sides leave scene 05B by its own exit with the location byte changed, the port loading the scene itself; port f9-f900 against the cartridge's f+2, the whole picture, at that one alignment: five screens of credits, four of them to the end, the camera's scroll, the people.",
       "mutations": [
         {
           "file": "src/field.c",

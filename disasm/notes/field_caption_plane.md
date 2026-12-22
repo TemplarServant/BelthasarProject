@@ -211,11 +211,11 @@ Scene 057 (87, an ending's credits; `29 85`) draws its map and its people throug
 
 | register | shadow | value | written by |
 |---|---|---|---|
-| TM `$212C` | `$0BD7` | 04, BG3 | the load, C0/A429 |
-| TS `$212D` | `$0BD8` | 13, BG1 BG2 OBJ | the load, C0/A44C |
-| CGADSUB `$2131` | `$0BE0` | 24, add, on BG3 and the backdrop | the load, C0/A415 |
-| WOBJSEL `$2125` | `$0BDB` | 20, window 1 is the colour window | C0/2446 (C0/21E1's entry 6, field_quad_window.md sec. 2) |
-| CGWSEL `$2130` | `$0BDE` | 12, the sum takes the sub screen, inside the window alone | C0/244B (the same) |
+| TM `$212C` | `$0BD7` | 04, BG3 | the load, C0/A426 |
+| TS `$212D` | `$0BD8` | 13, BG1 BG2 OBJ | the load, C0/A449 |
+| CGADSUB `$2131` | `$0BE0` | 24, add, on BG3 and the backdrop | the load, C0/A412 |
+| WOBJSEL `$2125` | `$0BDB` | 20, window 1 is the colour window | C0/2443 (C0/21E1's entry 6, field_quad_window.md sec. 2) |
+| CGWSEL `$2130` | `$0BDE` | 12, the sum takes the sub screen, inside the window alone | C0/2448 (the same) |
 
 The rectangle is C3/0EFA's table on HDMA channel 5 (`--hdma` at frame 300 of the teleported state: WH0 / WH1 = 55 / 200 on
 lines 28-90, 1 / 0 on the others). Three things follow, and the port had each wrong:
