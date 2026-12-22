@@ -22566,6 +22566,49 @@
       "notes": "A NON-EMPTY DUAL LIST, which nothing in this repo could reach before. saves/tech_double.state is a splice of com_jogo_salvo (party Crono/Marle/Lucca, $7E:2837[1] bit7 = Marle knows Aura, $2837[7] bit7 = the Crono+Marle PAIR knows Aura Whirl) and CT_TECHDEMO seeds the engine with the same thing, so the screen the ROM draws can finally be compared against ours. What the ROM does there, all of it measured on that state: the left column stops being the PARTY and becomes the tech's PARTICIPANTS -- Crono and Marle, the two set bits of CC/2963[7] -- each with its OWN \"MP Used\" (Crono 2, Marle 1, straight out of C2/BC22's per-character $7E:1607 index), while Lucca's panel stays blank despite being in the party; the list row carries the NAME only, no number; and the bottom bar carries the tech's own description, dictionary-decoded from CC/3A09 + id*2. Oracle: scratchpad/menu/tkD_list (X, Right, Right, A, Right, A out of saves/tech_double.state) reads $0F00 = 39, $0F30 = 07, $0F49 = 1 and renders exactly that. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_load.c; its find is there verbatim, the same edit. ==== MUTATIONS [1], [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_tech.c; the same edit."
     },
     {
+      "name": "field-menu-tech-triple-list-ends",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "8",
+        "--selftest",
+        "build/_tkt.raw",
+        "--frames",
+        "330",
+        "--play",
+        "wait:20; m:1; wait:39; r:1; w:4; r:1; w:8; a:1; wait:20; d:1; w:12; r:1; w:8; r:1; w:8; a:1; wait:20"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "TB_AUTOADV": "1",
+        "CT_TECHDEMO": "1",
+        "CT_MENUSFX_COUNT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "menutech: char=1 tab=2 row=0 scroll=0 n=0 [] desc=\"\""
+      ],
+      "pin": [
+        "^menutech: "
+      ],
+      "tier": "quick",
+      "timeout_s": 30,
+      "mutations": [
+        {
+          "file": "src/menu_tech.c",
+          "find": "      if (id >= ctTechBound[g + 1]) break;",
+          "replace": "      if (id == ctTechBound[g + 1]) break; /* MUT: the end of group 36 is never met */",
+          "why": "C2/BD00's loop goes on while the id is below BD40[g+1] (2BD2B-2BD31). Group 36 ends on 0, which an int counting up from 74 does not equal: the list then counts through four billion ids and the run times out"
+        }
+      ],
+      "notes": "THE TRIPLE TAB'S LIST ENDS. Marle (character 1) is in group 36, the last one, whose end in C2/BD40 is the table's closing 0. The ROM's do-while (INC $03 / CMP $02 / BCC, 2BD2B-2BD31) stops there after one id because 75 is not below 0; the port tested for equality and counted through the whole int range, about 3 s a list and several lists a frame, on the Triple tab of Marle, Robo and Frog. The run opens the Tech screen, moves to Marle and turns to the Triple tab: under a second, against a timeout for the old loop. disasm/notes/menu2_tech_screen.md 5.2."
+    },
+    {
       "name": "field-menu-party-reconcile",
       "argv": [
         "build/Belthasar.exe",
