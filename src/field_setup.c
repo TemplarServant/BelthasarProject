@@ -60,6 +60,7 @@
 #include "host_text.h"
 #include "field_host.h"
 #include "host_world.h"
+#include "world_pic.h"
 #include "field_canvas.h"  // the compositor's surface the other drawers plot through
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
 #include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
@@ -685,10 +686,12 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   for (int f = 0; f < nfr; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
                                   owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v); }
   owFrameLinesFill(&g_owFrameLines, &fm->wd);              // (the frame's line records, as the world frame fills them)
-  owWipeRowsFill(&g_frameWin, &fm->wd, &g_owFramePalette, &g_owFrameLines);
+  owFrameMapFill(&g_owFrameMap, &fm->wd);
+  owWipeRowsFill(&g_frameWin, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines);
   owFrameObjsFill(&g_owFrameObjs, &fm->wd, &g_owFramePalette);
   owLeadPoseFrame(&fm->wd);
-  worldCompose(&fm->wd, sfb);
+  { const CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
+    worldComposeAt(sfb, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); }
   FILE* of = fopen(getenv("CT_OWBOAT_SHOT"), "wb");
   if (of) { uint16_t wh[2] = { CAMW, CAMH }; fwrite(wh, 2, 2, of); fwrite(sfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }
   { uint32_t fnv = 2166136261u;                        // render canary over the composed OW view

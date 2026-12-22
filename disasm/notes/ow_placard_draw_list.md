@@ -164,7 +164,7 @@ end to end, graded by `ow-objlayer-2300ad-walkers-vs-oracle` (tools/ow_objlayer_
    two `$40` strips to `$7F:B000..`, `$1000` bytes to VRAM `$2000`; `C2/2882` the world palette (`$C6:FEA0`, id `[$ED+$0A]`)
    into `$7F:8C00` and the characters' into `$7F:8E00`, `C2/28ED` each member's first 8 colours into OBJ palettes 4/5/6,
    `C2/2D13` OBJ palette 0's first four. The captured world-2 blob had other members in palettes 5 and 6.
-5. **The picture:** host_world.c `worldObjLine` is `snes/ppu.c ppu_evaluateSprites` (32 in range, then backwards, 34 slivers,
+5. **The picture:** world_pic.c `worldObjLine` is `snes/ppu.c ppu_evaluateSprites` (32 in range, then backwards, 34 slivers,
    lowest index in front) over OBSEL `$60` (`C2/0048`), composited by `ppu.c layersPerMode[8]` (mode 1 + BG3 priority,
    `$1E = $09`): OBJ3 over BG1p1/BG2p1, OBJ2 under them, OBJ1/OBJ0 under every BG1/BG2 pixel, BG3's priority-1 clouds on
    top. Row phase: this compositor draws BG row y+V at fb row y where `ppu_runLine(L)` draws L+V at row L-1, so the OBJ

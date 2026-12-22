@@ -59,6 +59,7 @@
 #include "host_text.h"
 #include "field_host.h"
 #include "host_world.h"
+#include "world_pic.h"
 #include "field_canvas.h"  // the compositor's surface the other drawers plot through
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
 #include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
@@ -164,11 +165,10 @@ void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
   }
 }
 // The world's extra lines (a mod, R6): the map's rows above and below the view, composed by the world's own pass with
-// the picture moved by the band's lines (host_world.c g_owY0: the map's rows from a tilemap built round the moved
+// the picture moved by the band's lines (frame.h CtFrameWorldView.y0: the map's rows from a tilemap built round the moved
 // camera, each per-line table at its nearest view line, the objects from their uncut pieces), with the frame's
 // brightness and its nearest line's curtain. The world wraps: the view stands in the picture's middle. Not under the
 // mode-7 pictures (the time gauge, the world map) nor the menu's shell: black there.
-extern int g_owY0, g_owBand;
 int fieldTallWorldOn(const FieldMain* fm) {
   return g_hostInteractive && hostPicH() > CAMH && fm->wd.wram && fm->inWorld && !fm->battlePhase && !fm->gameOver &&
          fm->menuPhase != 2 && !fm->owGaugePh && !fm->owMapPh && !tallNoWorld();
@@ -209,9 +209,10 @@ int fieldTallWorldRows(FieldMain* fm, const CtFrameWindows* fw, const uint8_t* s
     CtWorldCam c2 = *cs; c2.bg1v = (uint16_t)(c2.bg1v + shift); c2.bg2v = (uint16_t)(c2.bg2v + shift);
     memset(&stm, 0, sizeof stm); stm.ext[0] = eg[0]; stm.ext[1] = eg[1];
     CtWorldTilemapViewInto(&stm, fm->wd.wram, &c2, viewMap);
-    g_owY0 = shift; g_owBand = 1;
-    worldComposeAt(&fm->wd, band, w, X0, &stm, &g_owFramePalette, &g_owFrameLines, fw, &g_owFrameObjs);
-    g_owY0 = 0; g_owBand = 0;
+    CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
+    if (stm.view) { vw.cell[0] = stm.view[0]; vw.cell[1] = stm.view[1]; vw.cols = CT_WORLD_VIEW_W; }
+    vw.W = w; vw.X0 = X0; vw.y0 = shift; vw.band = 1;
+    worldComposeAt(band, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, fw, &g_owFrameObjs);
     for (int r = 0; r < rows; r++) {                   // (the band's row r: the moved picture's row r - y0)
       const int my = r - y0, ty = side ? vy + CAMH + r : r;
       uint8_t* o = g_tallPic + (size_t)ty * w * 3;

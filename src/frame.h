@@ -222,6 +222,40 @@ typedef struct CtFrameLines {
   uint16_t bg3h[240];           // BG3's H on row y (owBg3HLine: the scroll latch, or the wave's word)
 } CtFrameLines;
 
+// The overworld's map this frame (host_world.c g_owFrameMap): the layers' scroll as the NMI latched it (the frame before
+// the pass's), the streamed tilemaps and the tiles' pixels. A cell is the SNES's tilemap word: the tile in bits 0-9, its
+// palette in 10-12, the priority in 13, the flips in 14-15. Filled once a frame after the world's pass, before the first
+// compose; the overworld's drawers (world_pic.c) read it through one sampler and no VRAM.
+typedef struct CtFrameWorldMap {
+  uint16_t bg1h, bg1v, bg2h, bg2v, bg3h, bg3v;   // the scrolls (a line's own word: CtFrameLines)
+  int haveBg3;                  // BG3's tiles are loaded
+  int wide;                     // the widescreen is on (a mod): the assembly draws the full-width curtains
+  uint16_t cell[2][32 * 64];    // BG1 / BG2, row by row
+  uint16_t cell3[32 * 64];      // BG3
+  uint8_t px[1024][64];         // BG1 / BG2's tiles as colour indexes (0 = clear), 4 bpp
+  uint8_t px3[1024][64];        // BG3's, 2 bpp
+} CtFrameWorldMap;
+
+// One picture of that map: its width, the column where the SNES's 256 stand, and the cells it is drawn from -- the map's
+// own 64 columns, or a wider build round the same camera (the widescreen, the taller picture's bands; mods).
+typedef struct CtFrameWorldView {
+  const uint16_t* cell[2]; int cols;   // BG1 / BG2's cells, 32 rows of `cols` (a power of two)
+  int W, X0;
+  int y0, band;                 // the picture moved y0 rows down the map, for the rows past the 224 (a band of the taller picture)
+} CtFrameWorldView;
+static inline CtFrameWorldView ctFrameWorldViewSnes(const CtFrameWorldMap* m) {
+  CtFrameWorldView v = { { m->cell[0], m->cell[1] }, 64, 256, 0, 0, 0 };
+  return v;
+}
+
+// The overworld's mode-7 screens (the time gauge, the world map): the plane, and the screen's own sprites. The matrix, the
+// scroll and the windows are the line records'.
+typedef struct CtFrameWorldM7 {
+  uint8_t cell[128 * 128];      // the tile of each cell, row by row
+  uint8_t px[256][64];          // the tiles as colour indexes (0 = clear)
+  CtFrameWorldObjs objs;        // its sprites (`o` alone)
+} CtFrameWorldM7;
+
 // The field's text box this frame. The box: its place, its open band, its lines of text, the decision's hand, its colours
 // (fieldTextBoxFill, field_frames.c). And the window as its HDMA hands it out line by line: channel 4's lines (TM's BG3
 // bit, and whether the line is the box's own record, not the map's block $7F:1520), channel 6's colour math (CGADSUB,
