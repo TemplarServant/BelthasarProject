@@ -22,6 +22,14 @@ enum {
   B7_FIELD_HDMA_BOX_END_MATH  = 0x1530,   // [2 * set] channel 6's one line under the box: CGADSUB, then COLDATA (E0, FD/C1A7-C1AA; the CGADSUB from $0BE0 every pass)
   B7_FIELD_HDMA_GRADIENT      = 0x1538,   // [2 * line] the box's colour-math gradient, set A: CGADSUB, COLDATA a line (FD/D52D)
   B7_FIELD_HDMA_GRADIENT_B    = 0x1600,   // the gradient's copy for set B (FD/D5C3 MVN of $1538-$1637)
+  B7_GW_HDMA_M7AB             = 0x6000,   // the gate warp's HDMA table of channel 1 (M7A / M7B, indirect): `F0 p F0 p 00` (FD/EE01-EE87)
+  B7_GW_HDMA_M7CD             = 0x6007,   // the gate warp's HDMA table of channel 2 (M7C / M7D): `F0 p F0 p 00`
+  B7_GW_HDMA_CENTER           = 0x600E,   // the gate warp's HDMA table of channel 3 (M7X / M7Y): `70 p 70 p 00`
+  B7_GW_HDMA_SCROLL           = 0x6015,   // the gate warp's HDMA table of channel 4 (BG1's scroll): `70 p 70 p 00`
+  B7_GW_CENTER                = 0x701C,   // [4 * band] the gate warp's mode-7 centre, X then Y a word each, two bands (FD/DCBD: X = 0080)
+  B7_GW_SCROLL                = 0x7024,   // [4 * band] the gate warp's BG1 scroll, H then V a word each, two bands (FD/DCC7-DCE3)
+  B7_GW_HDMA_WINDOW           = 0x74AC,   // the gate warp's HDMA table of channel 5 (WH0 / WH1): `F0 p F0 p 00`
+  B7_GW_STORY_SAVE            = 0x74B3,   // the story page $7F:0000-01FF while the gate warp uses it as scratch (FD/EAA6), put back at the end
 };
 
 #endif
