@@ -22566,6 +22566,49 @@
       "notes": "A NON-EMPTY DUAL LIST, which nothing in this repo could reach before. saves/tech_double.state is a splice of com_jogo_salvo (party Crono/Marle/Lucca, $7E:2837[1] bit7 = Marle knows Aura, $2837[7] bit7 = the Crono+Marle PAIR knows Aura Whirl) and CT_TECHDEMO seeds the engine with the same thing, so the screen the ROM draws can finally be compared against ours. What the ROM does there, all of it measured on that state: the left column stops being the PARTY and becomes the tech's PARTICIPANTS -- Crono and Marle, the two set bits of CC/2963[7] -- each with its OWN \"MP Used\" (Crono 2, Marle 1, straight out of C2/BC22's per-character $7E:1607 index), while Lucca's panel stays blank despite being in the party; the list row carries the NAME only, no number; and the bottom bar carries the tech's own description, dictionary-decoded from CC/3A09 + id*2. Oracle: scratchpad/menu/tkD_list (X, Right, Right, A, Right, A out of saves/tech_double.state) reads $0F00 = 39, $0F30 = 07, $0F49 = 1 and renders exactly that. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_load.c; its find is there verbatim, the same edit. ==== MUTATIONS [1], [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_tech.c; the same edit."
     },
     {
+      "name": "field-menu-tech-triple-list-ends",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "8",
+        "--selftest",
+        "build/_tkt.raw",
+        "--frames",
+        "330",
+        "--play",
+        "wait:20; m:1; wait:39; r:1; w:4; r:1; w:8; a:1; wait:20; d:1; w:12; r:1; w:8; r:1; w:8; a:1; wait:20"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "TB_AUTOADV": "1",
+        "CT_TECHDEMO": "1",
+        "CT_MENUSFX_COUNT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "menutech: char=1 tab=2 row=0 scroll=0 n=0 [] desc=\"\""
+      ],
+      "pin": [
+        "^menutech: "
+      ],
+      "tier": "quick",
+      "timeout_s": 30,
+      "mutations": [
+        {
+          "file": "src/menu_tech.c",
+          "find": "      if (id >= ctTechBound[g + 1]) break;",
+          "replace": "      if (id == ctTechBound[g + 1]) break; /* MUT: the end of group 36 is never met */",
+          "why": "C2/BD00's loop goes on while the id is below BD40[g+1] (2BD2B-2BD31). Group 36 ends on 0, which an int counting up from 74 does not equal: the list then counts through four billion ids and the run times out"
+        }
+      ],
+      "notes": "THE TRIPLE TAB'S LIST ENDS. Marle (character 1) is in group 36, the last one, whose end in C2/BD40 is the table's closing 0. The ROM's do-while (INC $03 / CMP $02 / BCC, 2BD2B-2BD31) stops there after one id because 75 is not below 0; the port tested for equality and counted through the whole int range, about 3 s a list and several lists a frame, on the Triple tab of Marle, Robo and Frog. The run opens the Tech screen, moves to Marle and turns to the Triple tab: under a second, against a timeout for the old loop. disasm/notes/menu2_tech_screen.md 5.2."
+    },
+    {
       "name": "field-menu-party-reconcile",
       "argv": [
         "build/Belthasar.exe",
@@ -25516,8 +25559,8 @@
         },
         {
           "file": "src/field_window.c",
-          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  g_frameWin.bgOn = 1;",
-          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  memmove(g_frameWin.bgL, g_frameWin.bgL + 1, 255 * sizeof g_frameWin.bgL[0]); memmove(g_frameWin.bgR, g_frameWin.bgR + 1, 255 * sizeof g_frameWin.bgR[0]);   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
+          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  g_frameWin.bgOn = 1;",
+          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  memmove(g_frameWin.bgL, g_frameWin.bgL + 1, 255 * sizeof g_frameWin.bgL[0]); memmove(g_frameWin.bgR, g_frameWin.bgR + 1, 255 * sizeof g_frameWin.bgR[0]);   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
           "why": "row y reads entry y+1 of the table: the circle rises a line, so the mid-ramp window's rows, its census and the rows of the open gate all move"
         }
       ],
@@ -43303,8 +43346,8 @@
         },
         {
           "file": "src/field_window.c",
-          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  g_frameWin.bgOn = 1;",
-          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  for (int y = 0; y < 255; y++) { g_frameWin.bgL[y] = g_frameWin.bgL[y + 1]; g_frameWin.bgR[y] = g_frameWin.bgR[y + 1]; }   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
+          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  g_frameWin.bgOn = 1;",
+          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  for (int y = 0; y < 255; y++) { g_frameWin.bgL[y] = g_frameWin.bgL[y + 1]; g_frameWin.bgR[y] = g_frameWin.bgR[y + 1]; }   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
           "why": "row y reads entry y+1: the circle is drawn a line high through the open and the close"
         },
         {
@@ -47884,6 +47927,40 @@
       ]
     },
     {
+      "name": "field-tutorial-line-fill-box-vs-rule-cartridge",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/tutorial_cmp_fill.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/scene254_tutorial.state"
+      ],
+      "expect": [
+        "tutorial-fill: line 3/3 frames identical"
+      ],
+      "timeout_s": 30,
+      "note_pass": "the combat tutorial's text box keeps its gradient under the yellow line with fill_bottom_lines on",
+      "notes": "The fill_bottom_lines mod lowers a bottom text box by dy=13 (host_text.c fillBoxBegin): the picture is drawn raised by dy, the box at its ROM lines, then both are lowered back. fieldCh5Rows substituted the box run's ch5 window ($1534/$1536) with the first run's buffer word for EVERY line of the run, so with the mod on the colour window (WOBJSEL $20, CGWSEL $12, prev=1) found no pixel inside and the gradient (HDMA ch6) was prevented on all lines -- a flat box under the yellow line, seen on the user's F5 capture (ct_debug_002). The box's own rows now keep the box's window; the picture's rows take the substitution on the whole run. The check compares the box band (mid +/- $0127, mid=171) of the port's fill frame against the oracle's band shifted down by dy, at k=28 (mid-open ramp), k=40 (full) and k=60 (settled), and the dy lines above the lowered box against the room's own colours (a first version of the fix left 12 solid yellow lines there at k=28).",
+      "mutations": [
+        {
+          "file": "src/field_window.c",
+          "find": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "replace": "      if ((g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "why": "the box's own rows take the picture's window again: the colour window prevents the gradient and the box goes flat"
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "replace": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212 && cnt >= TB_H) {",
+          "why": "the picture's rows keep the box's window while the band is not fully open: a solid yellow strip above the box at k=28"
+        }
+      ]
+    },
+    {
       "name": "field-power-tab-box-and-walk-after-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -49119,8 +49196,8 @@
       "mutations": [
         {
           "file": "src/field_window.c",
-          "find": "      if ((g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)",
-          "replace": "      if (0 && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)",
+          "find": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "replace": "      if (0 && sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
           "why": "the lines a lowered box uncovers keep the box's window: BG1/BG2 off across the whole line, the Telepod's swirl as a strip above the box (the owner's report)"
         },
         {
@@ -53364,7 +53441,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 697 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 698 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
