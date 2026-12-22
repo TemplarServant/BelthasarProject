@@ -455,7 +455,7 @@ void fieldStateInit(FieldMain* fm) {
   fm->tbNPause = 0; fm->tbPauseNext = 0; fm->tbAutoEnd = 0;   // code 03 (TB_PAUSE)
   fm->tbClose = 0; fm->tbWasActive = 0; fm->tbWasChoice = 0;   // the close ramp (C0/2032) + the edge that arms it
   fm->choiceSel = 0; fm->didSelect = 0;                    // selected option in a decision box
-  fm->nmLastId = -1; fm->nmRow = 0; fm->nmCol = 0; fm->nmPos = 0; memset(fm->nmBuf, 0, sizeof fm->nmBuf);  // name-entry screen state
+  fm->nmLastId = -1; fm->nmRow = 0; fm->nmCol = 0; fm->nmPos = 0;  // name-entry screen state
                                                                             // (5-slot buffer, nmPos = cursor)
   // nmCt = the ROM's working buffer $0F00..$0F05 in its own encoding: prefilled by a 6-byte MVN of the character's name
   // record (C2/E489-E49A); a typed key stores the raw grid byte (C2/E33D), a backspace $FF (C2/E302). The commit's trim

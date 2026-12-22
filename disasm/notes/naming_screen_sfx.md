@@ -760,9 +760,24 @@ The two arrows above and below the name take their x (`$0880` / `$0884`) from C2
 The arrows take min(`$0F06`, 4): over a full name they stay on its last letter.
 
 Measured: playthrough leg 130, Magus's name typed in full (the screen up f9500-f10800). The cartridge's arrows stand over
-the fifth letter; the port drew them at index 5, one letter further right: 292 px a picture. host_text.c drawNameScreen now
+the fifth letter; the port drew them at index 5, one letter further right: 292 px a picture. field_menu.c fieldNamingFill
 clamps the index the same way. Check `field-picture-full-name-keeps-the-arrows-on-its-last-letter-vs-cartridge` (0 px,
 292 without the clamp).
+
+## The name is printed as tile numbers (2026-12-22)
+
+The typed name is drawn by a display list, not letter by letter:
+
+    C2/E30D  JSR C2/EAC2 (the blip) / LDX #C41F / JMP C2/ED31       the list $FF:C41F
+    $FF:C41F  op 06, string 3D: table $FF:C457 -> $FF:C9A8 = `05 00 0F 00`   a sub-string: five characters at $7E:0F00
+    C2/F036..F041  op 05: the count and the source ($8005)          -> C2/EF7E, the characters
+    C2/EF7E..EFBD  a byte >= $10 is the tile's number as it is; 0 ends the string
+
+So the keyboard's two quotes stay two characters: `$E1` opens, `$E2` closes ($FF:C9AC's last row). Measured on the
+cartridge from saves/crononame.state (Up, Right, A on the open name): `$0F00` = `E2 CB C8 C7 C8 00` and the picture shows
+tile `$E2`. The port kept a second copy of the name in ASCII, where both are one `"`, and drew `$E1` for it: 19 px of the
+full picture (x 161-167, y 40-44). It draws `$0F00`'s bytes now (`menu_name_pic.c`), and the ASCII copy is gone. Check
+`menu-naming-quotes-and-full-name-vs-oracle` (0 of 151 frames; 75 before).
 
 ## Source notes (moved out of the source, 2026-12-10)
 

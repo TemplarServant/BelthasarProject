@@ -40207,13 +40207,48 @@
           "why": "the prompt's windows stay up after the dismiss ($0D13 = 1D not applied)"
         },
         {
-          "file": "src/host_text.h",
-          "find": "#define NS_HEAD 8\n",
-          "replace": "#define NS_HEAD 0   /* MUT: the oracle frame's lines as the picture's */\n",
+          "file": "src/menu_name_pic.c",
+          "find": "#define NAME_HEAD  8\n",
+          "replace": "#define NAME_HEAD  0   /* MUT: the oracle frame's lines as the picture's */\n",
           "why": "the picture's line y is the oracle frame's row 2y + 16 (snes/ppu.c ppu_putPixels centres 224 lines in its 239-line frame): drawn at the frame's lines the naming screen is 8 lines below the cartridge's (leg 49 f11160: ink on lines 16-222 for the cartridge's 8-214)"
         }
       ],
       "notes": "tools/naming_cmp.py drive type: the cartridge from saves/crononame.state (Crono's naming screen, settled, the prompt up), the port from --newgame joining at its frame 100 (its selector confirmed with A at f70; both screens are static there). The port's line y is the PICTURE's line y, as on every other screen. (Until 2026-11-13 the screen was drawn at the oracle FRAME's lines -- ct.exe --peek's buffer centres the 224-line picture in a 239-line frame, snes/ppu.c ppu_putPixels: line y at frame row 2y + 16 -- so the whole screen was 8 lines below the cartridge's, and this tool compared it four thumbnail rows off to fit. Measured on the rule's cartridge, playthrough leg 49, Robo's naming at f11160: the windows' ink on the picture's lines 8-214 where the port had 16-222, the screen identical 8 lines up. The bakes -- CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG, tables/atbsel.h -- still carry the frame's 8-line head; field.c draws them NS_HEAD lines up.) A (the prompt), Right x3, A (D), Down, A, B, Left, A, Start. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.h; its find is there verbatim, the same edit. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the same code, indented or with other comments, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+    },
+    {
+      "name": "menu-naming-quotes-and-full-name-vs-oracle",
+      "argv": [
+        "python",
+        "tools/naming_cmp.py",
+        "quotes"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/crononame.state"
+      ],
+      "expect": [
+        "naming-cmp: quotes f10-f160: 0 of 151 frame(s) differ"
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "the keyboard's two quotes stay two characters in the typed name, and a full name keeps the arrows over its fifth letter",
+      "mutations": [
+        {
+          "file": "src/menu_name_pic.c",
+          "find": "  for (int i = 0; i < 5 && f->name[i]; i++) h->drawGlyph(fb, f->name[i], NAME_X + i * 8, NAME_Y);\n",
+          "replace": "  for (int i = 0; i < 5 && f->name[i]; i++) h->drawGlyph(fb, f->name[i] == 0xE2 ? 0xE1 : f->name[i], NAME_X + i * 8, NAME_Y);   /* MUT: the ASCII round trip */\n",
+          "why": "the display list's string 3D prints $7E:0F00's bytes as tile numbers (C2/EF7E-EFBD): through ASCII and back the closing quote E2 became the opening one, E1"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  f->letter = fm->nmPos < 5 ? fm->nmPos : 4;\n",
+          "replace": "  f->letter = fm->nmPos;   /* MUT: no clamp */\n",
+          "why": "C2/E34A's CMP #05 / LDA #04: a full name keeps the arrows over its fifth letter"
+        }
+      ],
+      "notes": "tools/naming_cmp.py drive quotes, from saves/crononame.state like the drive type: the box away, Up to the keyboard's last row, E1 typed, Right, E2 typed four times. Until 2026-12-22 the port drew the name through ASCII, where both quotes are one character, so E2 showed as E1: 75 of the 151 frames differed (19 px in the full picture). The ROM prints the bytes as they are: C2/E30D-E313 -> C2/ED31, list $FF:C41F, op 06 string 3D (table $FF:C457 -> $FF:C9A8 = `05 00 0F 00`), C2/F036-F041 and C2/EF7E-EFBD. disasm/notes/naming_screen_sfx.md \"The name is printed as tile numbers\"."
     },
     {
       "name": "menu-naming-boot-selector-vs-oracle",
@@ -40267,9 +40302,9 @@
           "why": "the hand always at the graph's first node: WAIT's hand on ACTIVE"
         },
         {
-          "file": "src/host_text.h",
-          "find": "#define NS_HEAD 8\n",
-          "replace": "#define NS_HEAD 0   /* MUT: the oracle frame's lines as the picture's */\n",
+          "file": "src/menu_name_pic.c",
+          "find": "#define NAME_HEAD  8\n",
+          "replace": "#define NAME_HEAD  0   /* MUT: the oracle frame's lines as the picture's */\n",
           "why": "the naming's bakes are the oracle FRAME's lines (its 8-line head first): drawn row for line the keyboard and its prompt are 8 lines below the cartridge's"
         }
       ],
@@ -53386,7 +53421,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 697 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 698 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -56129,9 +56164,9 @@
       "notes": "C2/E34A PUTS THE ARROWS AT min($0F06, 4) (field.c drawNameScreen; disasm/notes/naming_screen_sfx.md, the 2026-11-15 section). `LDA $0F06 / CMP #05 / BCC / LDA #04 / ASL x3 / ADC #9C / STA $0880 / STA $0884`: the edit index, which C2/E341 lets reach 5 after the fifth letter, but the arrows never pass the last letter. MEASURED on the rule's cartridge, playthrough leg 130 (Magus's name typed in full): the arrows stand over the fifth letter f9500-f10800; the port drew them a letter further right, 292 px a picture. The case plays the leg from its start (the previous leg's last key first) and grades f10000. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/host_text.c",
-          "find": "  { int tx = NS_NX + (pos < 5 ? pos : 4) * 8 - 2;",
-          "replace": "  { int tx = NS_NX + pos * 8 - 2; /* MUT: no clamp */",
+          "file": "src/field_menu.c",
+          "find": "  f->letter = fm->nmPos < 5 ? fm->nmPos : 4;\n",
+          "replace": "  f->letter = fm->nmPos;   /* MUT: no clamp */\n",
           "why": "C2/E34A's CMP #05 / LDA #04: a full name keeps the arrows over its fifth letter"
         }
       ]
@@ -59869,9 +59904,9 @@
       "notes": "THE EIGHTH NAME ID (disasm/notes/naming_screen_sfx.md, 'The Epoch's portrait'). The naming screen's portrait frame is filled by C2/EC38 from the name id `$0D46`: 6x6 tile words counting up from the base tile `$FFCE70,X`, the 16 colours through the pointer `$FFCE78,X*2`. Ids 0-6 are the party, whose 36 tiles each stand in the set the screen loads; id 7, the Epoch, has base tile 01 like Crono, and its own tiles are sent over his: C2/E44D `CMP #07 / BCC C2/E457 / LDX #FC68 / JSR C2/8385` queues the transfer record C2:FC68 = `10 20 | 88 EB FF | 80 04 | 00` -- $0480 bytes from FF:EB88 to VRAM word $2010 -- and FF:CE78's eighth pointer is FF:CE50. The port's container packed seven portraits and the screen drew ids 0-6: on the Epoch's naming (playthrough leg 108, the screen up from f35404) the frame stood empty -- 2295 px of this frame, f35700. assets/extract_assets.py pack_portraits packs the eighth from the record itself; field.c loads and draws eight. The cut is in the field at f35300, 400 frames of the leg's own pad. Re-pin only against the cartridge. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/host_text.c",
-          "find": "  if (charId >= 0 && charId < 8 && nsPortrait[charId]) {\n",
-          "replace": "  if (charId >= 0 && charId < 7 && nsPortrait[charId]) {   /* MUT: the party's seven portraits only */\n",
+          "file": "src/menu_name_pic.c",
+          "find": "  if (f->charId >= 0 && f->charId < 8 && h->namePortrait && h->namePortrait[f->charId]) {\n",
+          "replace": "  if (f->charId >= 0 && f->charId < 7 && h->namePortrait && h->namePortrait[f->charId]) {   /* MUT: the party's seven portraits only */\n",
           "why": "C2/EC38 reads `$FFCE70,X` / `$FFCE78,X*2` for every name id, 7 included: the Epoch's naming shows the Epoch (its tiles sent by the record C2:FC68, C2/E44D)"
         }
       ]
