@@ -65343,8 +65343,8 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "  if (bright > 0 && !noObj && !bt) {",
-          "replace": "  if (0 && bright > 0 && !noObj && !bt) {   /* MUT */",
+          "find": "    for (int side = 0; side < 2; side++) fieldTallSprites(fm, map, fw, w, vy, side);",
+          "replace": "    for (int side = 0; side < 0; side++) fieldTallSprites(fm, map, fw, w, vy, side);   /* MUT */",
           "why": "the objects in the extra lines are drawn (R3): at the fair (scene 5) a girl at the view's top edge goes on whole above it and an NPC stands in the lines below"
         },
         {
@@ -65439,8 +65439,8 @@
         },
         {
           "file": "src/field.c",
-          "find": "      else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))",
-          "replace": "      else if (g_seqTallW && g_seqTallW == shownW && ((fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))   /* MUT */",
+          "find": "      } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))",
+          "replace": "      } else if (g_seqTallW && g_seqTallW == shownW && ((fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))   /* MUT */",
           "why": "the gate warp's extra lines go to the screen with its picture"
         },
         {

@@ -19,7 +19,8 @@ int fieldTallWorldOn(const FieldMain* fm);
 int fieldTallStageRows(const uint8_t* shown, int w);
 int fieldTallWorldRows(FieldMain* fm, const CtFrameWindows* fw, const uint8_t* shown, int w, int X0, int bright);
 int fieldTallViewY(const Field* f, int H, int camy);
-void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int w, int vy, int top, int rows);
+void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int w, int vy, int side);
+void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w);
 int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const uint8_t* shown, int w);
 void fieldWideSides(FieldMain* fm, const CtFrameMap* map);
 

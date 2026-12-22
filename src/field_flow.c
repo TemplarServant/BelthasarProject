@@ -249,7 +249,9 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
 }
 
 // main()'s frame loop: the widescreen's off-view anim latch (C0/A902). Moved out unchanged (D8).
-void fieldWideLatchFrame(FieldMain* fm, const CtFrameWindows* fw) {
+static CtFrameSheetObjs g_sideObjs;      // the objects the sides draw this frame
+void fieldWideLatchFrame(FieldMain* fm) {
+  g_sideObjs.n = 0;
   if (fm->wideW > CAMW && fm->f.vm && !fm->battleCompose) {
     int romList[64] = {0};
     for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64 && !fm->sten[k]) romList[o] = 1; }
@@ -271,10 +273,19 @@ void fieldWideLatchFrame(FieldMain* fm, const CtFrameWindows* fw) {
       int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
       uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
       int af = an ? animTickActor(&fm->sidePlay[o], an, al, am, ai, ail, alp, ast, agen, CtSceneActorMoving(fm->f.vm, o), 0,
-                                  CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : (fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);        g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
-      drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, sp, af, sx, sy, fm->front, tf, bf, 0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, fw);
+                                  CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : (fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);
+      g_sideObjs.e[g_sideObjs.n++] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay, (uint8_t)tf, (uint8_t)bf, -1 };
       fm->sideShown[o] = 1;
     }
+  }
+}
+// ...and their drawing, behind the ROM's own sprites.
+void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw) {
+  for (int k = 0; k < g_sideObjs.n; k++) {
+    const CtFrameSheetObj* q = &g_sideObjs.e[k];
+    g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
+    drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
+               0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, fw);
   }
 }
 
