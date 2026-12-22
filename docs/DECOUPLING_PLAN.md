@@ -33,6 +33,14 @@
 > arguments), 110 indexes in nine files. A byte the ROM only clears and never reads keeps its number (`$AE4F`, `$AE51`,
 > `$A869`, `$95D2`, ...), and so does the direct-page scratch `$80-$8D`. `battle_effects.c` and `battle_draw.c` follow
 > when the pull requests open on them are in.
+> The field's fight hand-over, its load and the overworld (2026-12-22): 21 more names (`WR_*` the circle builder C3/0008's
+> parameters, the Black Omen's place, the scanner's finds and the three cell tables; `B7_*` the field HDMA channels'
+> records and the held song) and the existing `FV_*` / `MR_*` ones over the enemies' staging, 190 indexes in twelve files.
+> `B7_IMAGE(o)` is a bank `$7F` byte's place in the flat 128 KB image. A story byte whose bits only the scripts read
+> (`$7F:00AA`, `$7F:00CD`, `$7F:019A`, ...) keeps its number, and so does a VRAM word address (`g_fieldVram[0x7100]`).
+> The stages (2026-12-22): 23 more names (`SR_*` entry 5's mosaic, the VRAM DMA helpers' parameters, the stars, the race's
+> result; `B7_GW_*` the gate warp's HDMA tables and the story page it puts aside), 95 indexes in eight files. The page
+> `$00F0-$00FB` is a scratch of every routine: only the DMA helpers' uses of it carry the names.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a

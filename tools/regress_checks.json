@@ -20129,13 +20129,13 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "      int survive = s[0x29C6 + slot * 12] != 0;               // C0/07ED BNE ->080D",
+          "find": "      int survive = s[BR_ENEMY_STAGE_CLASS + slot * 12] != 0;               // C0/07ED BNE ->080D",
           "replace": "      int survive = (s[0xAF02 + slot] != 0xFF) || h->deadStanding[slot];   // MUT: the invented axis",
           "why": "the mode-6 enemy is dead-marked again -- placed_enemies 1 -> 0, the pre-fix behaviour"
         },
         {
           "file": "src/field_battle.c",
-          "find": "    s[0x29C6 + slot * 12] &= 0x40;                           // 1B3C1 AND #40",
+          "find": "    s[BR_ENEMY_STAGE_CLASS + slot * 12] &= 0x40;                           // 1B3C1 AND #40",
           "replace": "    (void)slot;   // MUT: C1/B3BB never runs, so the staging byte keeps its low bits",
           "why": "$29C6's low bits ($1201 & 3 / $1A81 bit7) survive and decide the epilogue instead of mode-6"
         }
@@ -24170,7 +24170,7 @@
         },
         {
           "file": "src/field_collide.c",
-          "find": "int nx = vs[0x1800 + i * 2] | (vs[0x1801 + i * 2] << 8), ny = vs[0x1880 + i * 2] | (vs[0x1881 + i * 2] << 8);",
+          "find": "int nx = vs[MR_FIELD_OBJ_X + i * 2] | (vs[MR_FIELD_OBJ_X + 1 + i * 2] << 8), ny = vs[MR_FIELD_OBJ_Y + i * 2] | (vs[MR_FIELD_OBJ_Y + 1 + i * 2] << 8);",
           "replace": "int nx = ((int)(ax * 16)) & 0xFFFF, ny = ((int)(ay * 16)) & 0xFFFF;",
           "why": "C0/9975 `LDA $1800,X` reads the NPC's own 12.4 word, fraction included. Fed the INTEGER position instead, the pacing Diablos sits at 0x2200 rather than 0x2204 on the frame the lead's left feeler (probe = tentative x - 0x70, C0/8BD7) reaches it: dx = 0x2200 - 0x22E0 - 1 = -0xE1 -> 225 >= 0xE0, a miss where the ROM hits (221) -- the lead takes one more pixel (565 vs 566), the head one more push (69 vs 68) and both followers rest 1 px further (580/595)."
         }
@@ -30472,7 +30472,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "    case 0xC6E2AF:\n      ram[0x10062] = 0x00;\n      break;",
+          "find": "    case 0xC6E2AF:\n      ram[B7_IMAGE(B7_ATTRACT_STEP)] = 0x00;\n      break;",
           "replace": "    case 0xC6E2AF:\n      break;",
           "why": "C6:E2AF not run: $7F0062 keeps the attract's step 2C and loc 1B1 plays the credits instead of the title"
         },
@@ -32433,8 +32433,8 @@
         },
         {
           "file": "src/field_battle.c",
-          "find": "    if (s[BR_BATTLE_FLAGS_2] & 0x80) s[0x103FE] = 3;                    // 035D-035F, $7F is at +0x10000 in the flat image",
-          "replace": "    if (0) s[0x103FE] = 3;                                   /* MUT: every return regroups */",
+          "find": "    if (s[BR_BATTLE_FLAGS_2] & 0x80) s[FV_LOCAL_VARS + 0x1FE] = 3;                    // 035D-035F, $7F is at +0x10000 in the flat image",
+          "replace": "    if (0) s[FV_LOCAL_VARS + 0x1FE] = 3;                                   /* MUT: every return regroups */",
           "why": "C0/034B skips the C0/5B1F regroup for a scripted battle (D8 imm2 bit 7); with it the followers walk to the lead while obj9's call waits, ~50 frames."
         }
       ]
@@ -32680,8 +32680,8 @@
         },
         {
           "file": "src/wipe.c",
-          "find": "  if (!(w[0x0351] & 1)) t = (uint16_t)(t + 0x00E0);",
-          "replace": "  if (w[0x0351] & 1) t = (uint16_t)(t + 0x00E0);   /* MUT: the other half */",
+          "find": "  if (!(w[FV_WIPE_STEP] & 1)) t = (uint16_t)(t + 0x00E0);",
+          "replace": "  if (w[FV_WIPE_STEP] & 1) t = (uint16_t)(t + 0x00E0);   /* MUT: the other half */",
           "why": "C6/E287 `LDA $0351 / LSR / BCC`: an odd step points the entries at the half C3/01E4 just wrote ($52), an even one at +$E0 -- swapped, the window shows the previous call's table"
         }
       ]
@@ -34734,13 +34734,13 @@
       "mutations": [
         {
           "file": "src/wipe.c",
-          "find": "  a = adc8(a, b->w[0x0351], &c);                                       // ADC $213C: the virtual beam, $0351",
-          "replace": "  a = adc8(a, (uint8_t)(b->w[0x0351] + 1), &c);   /* MUT: another virtual H */",
+          "find": "  a = adc8(a, b->w[FV_WIPE_STEP], &c);                                       // ADC $213C: the virtual beam, $0351",
+          "replace": "  a = adc8(a, (uint8_t)(b->w[FV_WIPE_STEP] + 1), &c);   /* MUT: another virtual H */",
           "why": "the virtual H is the routine's own step $0351 -- any other value is another rule, and the pinned walk moves"
         },
         {
           "file": "src/wipe.c",
-          "find": "  a = adc8(a, b->w[0x0351], &c);                                       // ADC $213C: the virtual beam, $0351",
+          "find": "  a = adc8(a, b->w[FV_WIPE_STEP], &c);                                       // ADC $213C: the virtual beam, $0351",
           "replace": "  a = adc8(a, 0x00, &c);   /* MUT: a fixed H */",
           "why": "on a fixed H the seed loses the step counter and $0386 falls onto a fixed point: the rectangles come back"
         },
@@ -42534,8 +42534,8 @@
         },
         {
           "file": "src/field_battle.c",
-          "find": "  s[0x0F01 + X] = r[4];\n  s[0x0A00 + X]",
-          "replace": "  /* MUT: no C0/0837 */\n  s[0x0A00 + X]",
+          "find": "  s[FV_OBJ_FRAME + X] = r[4];\n  s[FV_OBJ_SCREEN_X + X]",
+          "replace": "  /* MUT: no C0/0837 */\n  s[FV_OBJ_SCREEN_X + X]",
           "why": "C0/0837 / C0/08CB `LDA +4 / STA $0F01,Y` is what puts the fight's pose on the field object; without it the restored page's pre-battle frame shows."
         }
       ]
@@ -42906,7 +42906,7 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "  s[0x0F01 + X] = r[4];",
+          "find": "  s[FV_OBJ_FRAME + X] = r[4];",
           "replace": "  (void)r;   /* MUT: the fight's last pose is not handed over */",
           "why": "C0/08CB's hand-over left out: the objects return with the $0F01 of before the fight (the sword-up pose), and C0/CB0A rebuilds their live records from it, where the cartridge still shows the fight's last pose"
         }
@@ -57149,7 +57149,7 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "    if (s[0x1A81 + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
+          "find": "    if (s[FV_OBJ_VISIBLE + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
           "replace": "    (void)o;   /* MUT: no palette for a hidden enemy */",
           "why": "05EE BPL ->05F9 / 05F4 JSR C0/72B4: only a hidden object's palette is allocated here"
         }
@@ -57183,13 +57183,13 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "    r[3] = (uint8_t)(s[0x0A80 + X] & 15);            // 059C `LDA $0A80,Y`: a hidden object's is its last one (THE STORED PIXEL)",
+          "find": "    r[3] = (uint8_t)(s[FV_OBJ_SCREEN_Y + X] & 15);            // 059C `LDA $0A80,Y`: a hidden object's is its last one (THE STORED PIXEL)",
           "replace": "    r[3] = (uint8_t)(ay & 15);   /* MUT: the world position's pixel */",
           "why": "059C LDA $0A80,Y / AND #0F: the stored on-screen pixel"
         },
         {
           "file": "src/field_battle.c",
-          "find": "    if (s[0x1A81 + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
+          "find": "    if (s[FV_OBJ_VISIBLE + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
           "replace": "    (void)o;   /* MUT: no palette for a hidden enemy */",
           "why": "the record's +8 is the palette C0/72B4 allocated"
         }
@@ -58551,8 +58551,8 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    ram[0x0350] = B[0x14]; ram[0x0352] = B[0x18]; ram[0x0354] = B[0x22];",
-          "replace": "    ram[0x0350] = B[0x14]; ram[0x0352] = B[0x18]; ram[0x0354] = 0;  /* MUT */",
+          "find": "    ram[WR_CIRCLE_X] = B[0x14]; ram[WR_CIRCLE_Y] = B[0x18]; ram[WR_CIRCLE_RADIUS] = B[0x22];",
+          "replace": "    ram[WR_CIRCLE_X] = B[0x14]; ram[WR_CIRCLE_Y] = B[0x18]; ram[WR_CIRCLE_RADIUS] = 0;  /* MUT */",
           "why": "the circle's radius is 0: no beam"
         }
       ]
