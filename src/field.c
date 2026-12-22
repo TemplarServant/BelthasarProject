@@ -3427,7 +3427,10 @@ int main(int argc, char** argv) {
       fieldObjIdCheck(&fo, &fm->assets, fm->frameNo, fm->scene);
       CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
       if (hd) {
-        fieldHdDecide(hd, &fo, &fm->assets, &g_frameWin, fm->fillHold - 1, fm->wideW == CAMW && fm->f.sd && fm->f.base && !fm->arenaShift && !hostInterp(fm->pr));
+        // (not with a caption under the colour window's math: field_caption_plane.md sec. 7, the map's pixel covers it there)
+        const int plain = fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd && fm->f.base && !fm->arenaShift && !hostInterp(fm->pr) &&
+                          !(g_frameCaption.on && fieldColPassOn(&g_frameWin));
+        fieldHdDecide(hd, &fo, &fm->assets, &g_frameWin, fm->fillHold - 1, plain);
         if (hd->on && !hd->ref) {                          // the picture with no sprite, through the same passes (nothing they
           uint8_t* const fb = fm->fb;                      //   mark outlives the ones below, which run again over the sprites)
           memcpy(hd->under, fb, sizeof hd->under); memset(hd->cover, 0, sizeof hd->cover);

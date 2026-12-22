@@ -2,7 +2,7 @@
 r"""Port against port: do two builds of Belthasar draw the same pictures?
 
     python tools/port_ab.py <A.exe> <B.exe> [--scene 433] [--frames 9000] [--every 2] [--keep DIR] [--mods]
-    python tools/port_ab.py <A.exe> [<B.exe>] --uploaded [--scale 4] [--ini 'sec.key=val' ..] [--env-a K=V ..] [--env-b K=V ..]
+    python tools/port_ab.py <A.exe> [<B.exe>] --uploaded [--scale 4] [--loadwram F] [--ini 'sec.key=val' ..] [--env-a K=V ..] [--env-b K=V ..]
 
 Runs both builds headless over the same scene (default: the attract, scene 433, which crosses the title, the
 overworld, the field and the demo's fights) with CT_SHOTS, and compares every dumped picture byte for byte. It is the
@@ -21,7 +21,7 @@ two minutes). The default run reads no options and covers no mod.
 the other two modes never see -- they take the frame before it is enlarged. CT_UPSHOTS writes each picture's size and
 hash (a 4x picture is 2.7 MB); the frames between are off, so the wall clock has no say. --ini adds options to both
 sides (`--ini video.widescreen=display`, whose size is the 1920 x 1080 screen's), --env-a / --env-b set a variable on one
-side: with one build given, both sides run it, and the variables are what differs. A picture that is not --scale times
+side: with one build given, both sides run it, and the variables are what differs. --loadwram seeds both from a WRAM image. A picture that is not --scale times
 as large fails the run. To look at one: the same run with CT_UPSHOTS_AT=<frame>.
 
 Prints `port-ab: <n> pictures, <k> on one side only, <d> differ` and the first differing frames; exit 0 when both
@@ -35,7 +35,7 @@ import sys
 import tempfile
 
 
-def run_uploaded(exe, scene, frames, every, out, scale, ini, extra):
+def run_uploaded(exe, scene, frames, every, out, scale, ini, extra, wram):
     opts = {'video': ['vsync=0', 'interpolation=0', 'render_scale=%d' % scale]}
     for o in ini:
         key, val = o.split('=', 1)
@@ -51,8 +51,9 @@ def run_uploaded(exe, scene, frames, every, out, scale, ini, extra):
                CT_UPSHOTS=os.path.join(out, 'up'), CT_UPSHOTS_EVERY=str(every), CT_SHOTS=os.path.join(out, 's'),
                CT_SHOTS_AT=str(frames), CT_SHOTS_EXIT='1', CT_SHOTS_LUMA='1')
     env.update(e.split('=', 1) for e in extra)
+    more = ['--loadwram', wram] if wram else []
     log = open(os.path.join(out, 'run.log'), 'wb')
-    return subprocess.Popen([exe, '--assets', 'ct_assets.dat', '--scene', str(scene)], env=env, stdout=log,
+    return subprocess.Popen([exe, '--assets', 'ct_assets.dat', '--scene', str(scene)] + more, env=env, stdout=log,
                             stderr=subprocess.STDOUT)
 
 
@@ -106,19 +107,20 @@ def main():
     ap.add_argument('--mods', action='store_true', help="with the display's picture on: the sides and the extra lines")
     ap.add_argument('--uploaded', action='store_true', help='the picture as uploaded, enlarged --scale times')
     ap.add_argument('--scale', type=int, default=4); ap.add_argument('--ini', action='append', default=[])
+    ap.add_argument('--loadwram')
     ap.add_argument('--env-a', action='append', default=[]); ap.add_argument('--env-b', action='append', default=[])
     ap.add_argument('--timeout', type=int, default=1800)
     o = ap.parse_args()
     if not o.b and not o.uploaded:
         ap.error('two builds, or --uploaded')
-    if not o.uploaded and (o.env_a or o.env_b or o.ini or o.scale != 4):
-        ap.error('--scale, --ini, --env-a and --env-b belong to --uploaded')
+    if not o.uploaded and (o.env_a or o.env_b or o.ini or o.loadwram or o.scale != 4):
+        ap.error('--scale, --ini, --loadwram, --env-a and --env-b belong to --uploaded')
     root = o.keep or tempfile.mkdtemp(prefix='port_ab_')
     dirs = [os.path.join(root, 'A'), os.path.join(root, 'B')]
     for d in dirs:
         shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
     if o.uploaded:
-        procs = [run_uploaded(os.path.abspath(e), o.scene, o.frames, o.every, d, o.scale, o.ini, x)
+        procs = [run_uploaded(os.path.abspath(e), o.scene, o.frames, o.every, d, o.scale, o.ini, x, o.loadwram)
                  for e, d, x in zip((o.a, o.b or o.a), dirs, (o.env_a, o.env_b))]
     else:
         procs = [run(os.path.abspath(e), o.scene, o.frames, o.every, d, o.mods) for e, d in zip((o.a, o.b), dirs)]

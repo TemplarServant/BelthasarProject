@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Replaced figures on the enlarged picture against the same art drawn by the vanilla pass -- a check.
 
-    python tools/hdart_check.py <scene>:<frames>:<same|inverted|clear>[:<lo>-<hi>] ...
+    python tools/hdart_check.py <scene>:<frames>:<same|inverted|clear>[:<lo>-<hi>][@<W>x<H>][+<WRAM image>] ...
 
 Each case runs build/Belthasar.exe twice through tools/port_ab.py --uploaded at 2x: once with the test art drawn on the
 enlarged picture (CT_HDART), once with it drawn at 256x224 by the sprite pass and then enlarged (CT_HDART_REF; for `same`,
 the sheets' own pixels, the plain game). `lo`-`hi`: only those sheets are replaced (CT_HDART_ONLY), so that they meet
-figures with the ROM's art. One line a case: the pictures, how many differ, and what the drawer met inside the figures' boxes
-(docs/DEBUG_SURFACE.md, CT_HDART) -- a case that meets nothing proves nothing.
+figures with the ROM's art. `W`x`H`: the display's picture (widescreen=display) on a screen of that size. A WRAM image
+seeds both runs (--loadwram).
+
+One line a case: the pictures and how many differ; the figures replaced, and those that kept the ROM's art and why (both runs
+decide alike, so the counts are the only thing that shows a figure wrongly left out); and what the drawer met inside the
+figures' boxes (docs/DEBUG_SURFACE.md, CT_HDART) -- a case that meets nothing proves nothing.
 """
 import os
 import re
@@ -15,23 +19,40 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-exe, bad = os.path.join(ROOT, 'build', 'Belthasar.exe'), 0
-for case in sys.argv[1:]:
-    scene, frames, art, only = (case.split(':') + [None])[:4]
-    cmd = [sys.executable, os.path.join(ROOT, 'tools', 'port_ab.py'), exe, '--uploaded', '--scale', '2', '--every', '5',
-           '--scene', scene, '--frames', frames, '--env-a', 'CT_HDART=' + art]
+CASE = re.compile(r'(\d+):(\d+):(same|inverted|clear)(?::(\d+-\d+))?(?:@(\d+x\d+))?(?:\+(.+))?$')
+
+
+def run(case):
+    m = CASE.match(case)
+    if not m:
+        sys.exit('hdart-check: not a case: ' + case)
+    scene, frames, art, only, screen, wram = m.groups()
+    cmd = [sys.executable, os.path.join(ROOT, 'tools', 'port_ab.py'), os.path.join(ROOT, 'build', 'Belthasar.exe'),
+           '--uploaded', '--scale', '2', '--every', '5', '--scene', scene, '--frames', frames, '--env-a', 'CT_HDART=' + art]
     if art != 'same':
         cmd += ['--env-b', 'CT_HDART_REF=' + art]
     if only:
         cmd += ['--env-a', 'CT_HDART_ONLY=' + only, '--env-b', 'CT_HDART_ONLY=' + only]
+    if screen:
+        cmd += ['--ini', 'video.widescreen=display', '--env-a', 'CT_OVERLAY_SHOT_SIZE=' + screen,
+                '--env-b', 'CT_OVERLAY_SHOT_SIZE=' + screen]
+    if wram:
+        cmd += ['--loadwram', wram]
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors='replace')
-    m = re.search(r'^port-ab: (\d+) uploaded pictures .* (\d+) differ', r.stdout, re.M)
+    n = re.search(r'^port-ab: (\d+) uploaded pictures .* (\d+) differ', r.stdout, re.M)
+    figs = re.search(r"^A hdart: .* figures (\d+) \| kept the ROM's art: (.*)$", r.stdout, re.M)
     px = re.search(r'^A hdart: pixels (.*)$', r.stdout, re.M)
-    met = [n for n, c in re.findall(r"([A-Za-z' ]+?) (\d+)(?:, |$)", px.group(1)) if int(c)] if px else []
-    ok = r.returncode == 0 and bool(m) and bool(met)
-    bad += not ok
-    print('hdart-check: %s %s: %s pictures, %s differ; met: %s' % (case, 'ok' if ok else 'FAILS', *(m.groups() if m else ('no', '?')),
-                                                                 ', '.join(met) or 'nothing'))
+
+    def counted(s):
+        return [(k, c) for k, c in re.findall(r"([A-Za-z' ]+?) (\d+)(?:, |$)", s) if int(c)]
+    met = [k for k, _ in counted(px.group(1))] if px else []
+    ok = r.returncode == 0 and bool(n) and bool(met)
+    print('hdart-check: %s %s: %s pictures, %s differ; %s figures; kept: %s; met: %s' % (
+        case, 'ok' if ok else 'FAILS', *(n.groups() if n else ('no', '?')), figs.group(1) if figs else 'no',
+        (figs and ', '.join('%s %s' % kc for kc in counted(figs.group(2)))) or 'none', ', '.join(met) or 'nothing'))
     if not ok:
-        print('\n'.join(l for l in (r.stdout + r.stderr).splitlines() if l.startswith('port-ab:'))[:2000])
-sys.exit(1 if bad else 0)
+        print('\n'.join((r.stdout + r.stderr).splitlines()[-12:])[:2000])
+    return ok
+
+
+sys.exit(0 if all([run(c) for c in sys.argv[1:]]) and sys.argv[1:] else 1)

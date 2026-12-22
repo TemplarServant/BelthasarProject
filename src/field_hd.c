@@ -25,7 +25,8 @@ static int hdIsUnit(const CtFrameObjs* fo, const CtFrameObj* q, const uint8_t* s
 
 // The figures replaced this frame, from the frame's parts alone, before a sprite is drawn. A figure -- all the entries of
 // one object -- is replaced whole or keeps the ROM's art: every entry has to show what its ids name, and the frame has to
-// be one CtHdDraw can follow. `plain`: a 256-wide field picture that is shown as it is (no frames between).
+// be one CtHdDraw can follow. `plain`: a field picture of 256x224 shown as it is (no frames between, no extra lines or
+// sides).
 void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, CtAssets* a, const CtFrameWindows* fw, int viewY, int plain) {
   uint8_t done[64] = { 0 };
   int shown = 0;

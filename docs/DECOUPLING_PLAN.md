@@ -282,7 +282,12 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
    unchanged, the result has to equal the plain enlargement; with opaque and clear swapped, or all clear, it has to equal
    the same art drawn by the vanilla pass and then enlarged. Those two prove the masks and the picture behind a figure,
    which an unedited pack never shows. In the attract demo and in the 512 scenes no picture differs. A probe only
-   (`CT_HDART`), at the picture's own 256 width and with no frames between. Checks `field-hd-art-*`.
+   (`CT_HDART`), on the 256x224 picture with no frames between. Checks `field-hd-art-*`.
+   What the comparison cannot say: both runs decide alike which figures are replaced, so a figure wrongly left out shows
+   only in the counts the checks pin; the test art is the sheets' own, so finer art and the pack's lookup are step 4's to
+   prove; and a figure may change between a pack's art and the ROM's from one frame to the next, as the reasons to refuse
+   it come and go. Under the colour window a caption's letters are wrong in the vanilla picture itself (scene 087,
+   disasm/notes/field_caption_plane.md sec. 7), so those frames keep the ROM's art.
 4. **The first pack:** one character in the field, exported from the player's own `ct_assets.dat`.
 5. **More than sixteen colours** in a pack's art.
 6. **The frames between and the picture's sides.**

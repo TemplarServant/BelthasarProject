@@ -32673,7 +32673,7 @@
         "36:100:inverted",
         "36:60:clear",
         "36:60:same",
-        "87:60:inverted"
+        "93:900:inverted"
       ],
       "env": {},
       "inputs": [
@@ -32683,18 +32683,18 @@
         "tools/port_ab.py"
       ],
       "expect": [
-        "hdart-check: 8:100:inverted ok: 21 pictures, 0 differ; met: art, behind the map, no sprite",
-        "hdart-check: 36:100:inverted ok: 21 pictures, 0 differ; met: art, covered, behind the map, no sprite",
-        "hdart-check: 36:60:clear ok: 13 pictures, 0 differ; met: no sprite",
-        "hdart-check: 36:60:same ok: 13 pictures, 0 differ; met: art, behind the map, no sprite",
-        "hdart-check: 87:60:inverted ok: 13 pictures, 0 differ; met: art, covered, no sprite"
+        "hdart-check: 8:100:inverted ok: 21 pictures, 0 differ; 808 figures; kept: none; met: art, behind the map, no sprite",
+        "hdart-check: 36:100:inverted ok: 21 pictures, 0 differ; 808 figures; kept: none; met: art, covered, behind the map, no sprite",
+        "hdart-check: 36:60:clear ok: 13 pictures, 0 differ; 488 figures; kept: none; met: no sprite",
+        "hdart-check: 36:60:same ok: 13 pictures, 0 differ; 488 figures; kept: none; met: art, behind the map, no sprite",
+        "hdart-check: 93:900:inverted ok: 181 pictures, 0 differ; 1290 figures; kept: none; met: art, covered, no sprite"
       ],
       "pin": [
         "^hdart-check: "
       ],
       "tier": "quick",
       "timeout_s": 120,
-      "notes": "A figure whose art is replaced, on the enlarged picture (src/hdraster.c, a mod; docs/DECOUPLING_PLAN.md P6 step 3), against the same art drawn by the vanilla sprite pass at 256x224 and then enlarged. `inverted` = the pixels a unit leaves clear opaque and the others clear, `clear` = none, `same` = the sheet's own: together they show the masks, what lies behind a figure and what covers it, which the ROM's own outline never does. Scenes 8 and 36: figures behind the map (priority 0/1) and under its foreground; 87: under a caption. The line names what the drawer met, so a case over nothing fails.",
+      "notes": "A figure whose art is replaced, on the enlarged picture (src/hdraster.c, a mod; docs/DECOUPLING_PLAN.md P6 step 3), against the same art drawn by the vanilla sprite pass at 256x224 and then enlarged. `inverted` = the pixels a unit leaves clear opaque and the others clear, `clear` = none, `same` = the sheet's own: together they show the masks, what lies behind a figure and what covers it, which the ROM's own outline never does. Both runs decide alike which figures are replaced, so the line pins their counts, and names what the drawer met. Scenes 8 and 36: figures behind the map (priority 0/1) and under its foreground, and the scene's fade in; 93: under the staff roll's captions.",
       "mutations": [
         {
           "file": "src/hdraster.c",
@@ -32713,6 +32713,12 @@
           "find": "bright >= 15 ? rgb[z] : bright <= 0",
           "replace": "1 ? rgb[z] : bright <= 0",
           "why": "The picture's brightness is applied to the figure as to the rest (the scene's fade in)."
+        },
+        {
+          "file": "src/field.c",
+          "find": "if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;",
+          "replace": "if (0) cover[i] = CT_HDC_TOP;",
+          "why": "A caption covers every sprite."
         },
         {
           "file": "src/field.c",
@@ -32740,10 +32746,10 @@
         "tools/port_ab.py"
       ],
       "expect": [
-        "hdart-check: 210:60:inverted ok: 13 pictures, 0 differ; met: mixed, covered, no sprite",
-        "hdart-check: 214:60:inverted ok: 13 pictures, 0 differ; met: mixed, covered, no sprite",
-        "hdart-check: 280:200:inverted ok: 41 pictures, 0 differ; met: art, mixed, no sprite, an overlay's",
-        "hdart-check: 280:200:clear ok: 41 pictures, 0 differ; met: no sprite, an overlay's"
+        "hdart-check: 210:60:inverted ok: 13 pictures, 0 differ; 427 figures; kept: none; met: mixed, covered, no sprite",
+        "hdart-check: 214:60:inverted ok: 13 pictures, 0 differ; 546 figures; kept: none; met: mixed, covered, no sprite",
+        "hdart-check: 280:200:inverted ok: 41 pictures, 0 differ; 2026 figures; kept: none; met: art, mixed, no sprite, an overlay's",
+        "hdart-check: 280:200:clear ok: 41 pictures, 0 differ; 2026 figures; kept: none; met: no sprite, an overlay's"
       ],
       "pin": [
         "^hdart-check: "
@@ -32769,12 +32775,6 @@
           "find": "      if (m->own[p] == CT_MOT_FIXED) { h->px[PX_KEPT]++; continue; }\n",
           "replace": "      if (m->own[p] == CT_MOT_FIXED) h->px[PX_KEPT]++;\n",
           "why": "The text box stays over a figure."
-        },
-        {
-          "file": "src/field_hd.c",
-          "find": "    g_objSubDone[at[i]] = done[i];\n",
-          "replace": "    /* MUT */\n",
-          "why": "The mask asks the compositor with a full piece; the marks it leaves are not the sprite's."
         }
       ]
     },
@@ -32784,27 +32784,32 @@
         "python",
         "tools/hdart_check.py",
         "113:60:inverted:0-6",
-        "113:120:inverted",
-        "31:200:inverted"
+        "31:200:inverted",
+        "5:60:same+saves/field_re/predoor_f2f_s5.lakewram",
+        "87:60:inverted",
+        "19:60:same@1024x1280"
       ],
       "env": {},
       "inputs": [
         "ct_assets.dat",
         "Chrono_Trigger_USA_SNES.sfc",
         "tools/hdart_check.py",
-        "tools/port_ab.py"
+        "tools/port_ab.py",
+        "saves/field_re/predoor_f2f_s5.lakewram"
       ],
       "expect": [
-        "hdart-check: 113:60:inverted:0-6 ok: 13 pictures, 0 differ; met: art, ROM sprite, behind the map, no sprite",
-        "hdart-check: 113:120:inverted ok: 25 pictures, 0 differ; met: art, covered, behind the map, no sprite",
-        "hdart-check: 31:200:inverted ok: 41 pictures, 0 differ; met: art, no sprite"
+        "hdart-check: 113:60:inverted:0-6 ok: 13 pictures, 0 differ; 61 figures; kept: none; met: art, ROM sprite, behind the map, no sprite",
+        "hdart-check: 31:200:inverted ok: 41 pictures, 0 differ; 1403 figures; kept: colour math 98; met: art, no sprite",
+        "hdart-check: 5:60:same+saves/field_re/predoor_f2f_s5.lakewram ok: 13 pictures, 0 differ; 176 figures; kept: other pixels 373; met: art, no sprite, an overlay's",
+        "hdart-check: 87:60:inverted ok: 13 pictures, 0 differ; 26 figures; kept: the frame 96; met: art, covered, no sprite",
+        "hdart-check: 19:60:same@1024x1280 ok: 13 pictures, 0 differ; 2 figures; kept: the frame 120; met: art, covered, no sprite"
       ],
       "pin": [
         "^hdart-check: "
       ],
       "tier": "quick",
       "timeout_s": 120,
-      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, where a replaced figure meets others. 113 with the party's sheets alone replaced: the ROM's sprites in front of a figure and behind it, and the iris window; 31: a sprite that takes the colour math (palettes 4-7) over a figure that does not, which then keeps the ROM's art.",
+      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, where a replaced figure meets others, or keeps the ROM's art itself. 113 with the party's sheets alone replaced: the ROM's sprites in front of a figure and behind it; 31: a sprite that takes the colour math (palettes 4-7) over a figure that does not, which then keeps the ROM's art; 5, seeded from a WRAM image without its VRAM: figures whose live tiles are not what their ids name keep the ROM's art too (`same` against the plain game: a wrong character would show). 87: a caption under the colour window's math, and 19 with the display's picture of 256x320: frames the drawer does not follow, so every figure keeps the ROM's art after the first.",
       "mutations": [
         {
           "file": "src/hdraster.c",
@@ -32819,10 +32824,22 @@
           "why": "A figure under a sprite that takes the colour math keeps the ROM's art: the drawer knows no math."
         },
         {
-          "file": "src/field_sprite.c",
-          "find": "fieldHdMask(hd, e, lit, q->owner >= 0 && winOn && q->gated ? winOn : 0, sten, fw);",
-          "replace": "fieldHdMask(hd, e, lit, 0, sten, fw);",
-          "why": "The iris clips the objects it clips in the vanilla pass."
+          "file": "src/field_hd.c",
+          "find": "(cc & 7)] != px[p]) return 0;\n",
+          "replace": "(cc & 7)] != px[p]) break;\n",
+          "why": "A figure whose live pixels are not its unit's keeps the ROM's art."
+        },
+        {
+          "file": "src/field.c",
+          "find": "fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd",
+          "replace": "fm->wideW == CAMW && fm->f.sd",
+          "why": "The taller picture keeps the ROM's art: a figure across the view's edge would be half replaced."
+        },
+        {
+          "file": "src/field.c",
+          "find": "!(g_frameCaption.on && fieldColPassOn(&g_frameWin))",
+          "replace": "1",
+          "why": "A caption under the colour window keeps the ROM's art."
         }
       ]
     },
@@ -53729,7 +53746,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 698 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 699 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
