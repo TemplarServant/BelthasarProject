@@ -254,67 +254,13 @@ int worldInit(CtAssets* a, World* w, int id) {
       if (b0 && l0 >= 6 + 2 * 6144 && b0[1] == k && k != 7) { w->extSrc[k][0] = b0 + 6; w->extSrc[k][1] = b0 + 6 + 6144; w->extOn = 1; }
     }
   }
-  uint32_t gl = 0;                                  // the gull frames (optional)
-  const uint8_t* gp = CtAssetGet(a, CT_ASSET_WORLDSPR, 1, &gl);
-  if (gp && gl > 1) {
-    int n = gp[0]; const uint8_t* q = gp + 1;
-    for (int k = 0; k < n && k < 4 && q + 7 <= gp + gl; k++) {
-      w->bird[k].w = q[3]; w->bird[k].h = q[4]; w->bird[k].ox = (int8_t)q[5]; w->bird[k].oy = (int8_t)q[6];
-      q += 7;
-      if (q + (size_t)w->bird[k].w * w->bird[k].h * 4 > gp + gl) break;
-      w->bird[k].px = q;
-      q += (size_t)w->bird[k].w * w->bird[k].h * 4;
-      w->birdN = k + 1;
-    }
-  }
-  uint32_t bl = 0;                                  // the coastal boat bob frames (id 2, optional)
-  const uint8_t* bp = CtAssetGet(a, CT_ASSET_WORLDSPR, 2, &bl);
-  if (bp && bl > 1) {
-    int n = bp[0]; const uint8_t* q = bp + 1;
-    for (int k = 0; k < n && k < 4 && q + 7 <= bp + bl; k++) {
-      w->boat[k].w = q[3]; w->boat[k].h = q[4]; w->boat[k].ox = (int8_t)q[5]; w->boat[k].oy = (int8_t)q[6];
-      q += 7;
-      if (q + (size_t)w->boat[k].w * w->boat[k].h * 4 > bp + bl) break;
-      w->boat[k].px = q;
-      q += (size_t)w->boat[k].w * w->boat[k].h * 4;
-      w->boatN = k + 1;
-    }
-  }
-  uint32_t kl = 0;                                  // the Leene fair balloon frames (id 3, optional)
-  const uint8_t* kp = CtAssetGet(a, CT_ASSET_WORLDSPR, 3, &kl);
-  if (kp && kl > 1) {
-    int n = kp[0]; const uint8_t* q = kp + 1;
-    for (int k = 0; k < n && k < 16 && q + 7 <= kp + kl; k++) {
-      w->balloon[k].tile = q[1]; w->balloon[k].pal = q[2];   // byte1=OAM tile, byte2=palette (for frame select)
-      w->balloon[k].w = q[3]; w->balloon[k].h = q[4]; w->balloon[k].ox = (int8_t)q[5]; w->balloon[k].oy = (int8_t)q[6];
-      q += 7;
-      if (q + (size_t)w->balloon[k].w * w->balloon[k].h * 4 > kp + kl) break;
-      w->balloon[k].px = q;
-      q += (size_t)w->balloon[k].w * w->balloon[k].h * 4;
-      w->balloonN = k + 1;
-    }
-  }
-  uint32_t sl = 0;                                  // the player sprite atlas (optional)
-  const uint8_t* sp = CtAssetGet(a, CT_ASSET_WORLDSPR, 0, &sl);
-  if (sp && sl > 1) {
-    int n = sp[0]; const uint8_t* q = sp + 1;
-    for (int k = 0; k < n && k < 16 && q + 7 <= sp + sl; k++) {
-      w->spr[k].fac = q[0]; w->spr[k].par = q[1]; w->spr[k].mov = q[2];
-      w->spr[k].w = q[3]; w->spr[k].h = q[4]; w->spr[k].ox = (int8_t)q[5]; w->spr[k].oy = (int8_t)q[6];
-      q += 7;
-      if (q + (size_t)w->spr[k].w * w->spr[k].h * 4 > sp + sl) break;
-      w->spr[k].px = q;
-      q += (size_t)w->spr[k].w * w->spr[k].h * 4;
-      w->sprN = k + 1;
-    }
-  }
   w->pfac = 1; w->ppar = 0; w->prevPhase = 1;
   w->have = 1;
   if (getenv("WORLD_DBG")) {
     int na = 0;                                         // objSnap, not wram: the blocks reach $0B30 only
     for (int bb = 0; bb < 0x1000; bb += OWOBJ_STRIDE)   // in worldEnterAt
       if ((w->objSnap[bb] | (w->objSnap[bb + 1] << 8)) == OWOBJ_CLASS_VM) na++;
-    printf("worldInit: world %d fmt %d, sprN=%d birdN=%d boatN=%d balloonN=%d, ambient objs=%d\n", b[1], b[0], w->sprN, w->birdN, w->boatN, w->balloonN, na);
+    printf("worldInit: world %d fmt %d, ambient objs=%d\n", b[1], b[0], na);
   }
   return 1;
 }
@@ -679,130 +625,7 @@ void worldOverlayIntroSeed(World* w) {
   if (w->haveIntroSnap) { w->wram[0x1C] = 0x00; w->wram[0x1D] = 0x03; w->wram[WR_FADE_MUTEX] = 0x01; }
 }
 
-int g_owNoMarker = 0;     // hide the player marker during the intro pan (the ROM moves/hides it)
-
-// Ambient OBJ sprites (coastal boats, gulls): OBJ priority 3 (OAM attr bits 5-4: boat +0F=0xB4, gull +0F=0xBA), so in
-// mode 1 with BG3 priority they draw above the BG1/BG2 priority-1 foreground and under the BG3 clouds. worldCompose
-// calls this after the foreground overlay (the player marker is OBJ priority 2 and stays under it).
-static void worldDrawAmbientSprites(World* w, uint8_t* fb) {
-  // the coastal boats: script at 0E04, +0F=0xB4, parked with zero velocity, bobbing through the anim sub-VM
-  // (the zero-velocity gate also excludes a +0F=0xB4 fair balloon, palette 2, which rises).
-  if (w->boatN)
-    for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-      const uint8_t* B = w->wram + b;
-      if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM) continue;
-      if (B[OWOBJ_ATTR] != 0xB4) continue;                              // 0xB4 = the boat's OBJ attribute byte
-      // The draw list is the visibility gate (C2/0C4D -> op 4 `JSR C2/0B53` enqueue -> C2/0CEA drain): an object
-      // whose anim sub-VM did not run this frame (a script parked on op 0x38, the wait without the C2/0E1D tick)
-      // emits no OAM, whatever its +0B pointer says. See CtWorldDrawListReset in world.c.
-      if (!CtWorldObjShown(b)) continue;
-      // The ferry boat is +0F=0xB4 too but moves (its sail script 0940-09D5): draw it as a boat. Other moving 0xB4
-      // objects (a rising fair balloon) are skipped here.
-      uint16_t bpc = (uint16_t)(B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8));
-      int isFerry = (bpc >= 0x0940 && bpc <= 0x09E0);
-      if (!isFerry && (B[OWOBJ_VELXF] | B[OWOBJ_VELXF + 1] | B[OWOBJ_VELXI] | B[OWOBJ_VELXI + 1] |
-                       B[OWOBJ_VELYF] | B[OWOBJ_VELYF + 1] | B[OWOBJ_VELYI] | B[OWOBJ_VELYI + 1])) continue;
-      int bx = (((B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8)) - w->cam.bg1h + 768) % 1536 + 1536) % 1536 - 768;
-      int by = (((B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8)) - w->cam.bg1v + 512) % 1024 + 1024) % 1024 - 512;
-      int fi = (B[OWOBJ_ANIMCTR] / 12) % (w->boatN ? w->boatN : 1);       // bob: advance a frame every 12 ticks = the ROM anim dwell ($0C at C3/F0F6)
-      const uint8_t* px = w->boat[fi].px;
-      int sw = w->boat[fi].w, sh = w->boat[fi].h;
-      int x0 = bx + w->boat[fi].ox, y0 = by + w->boat[fi].oy;
-      for (int y = 0; y < sh; y++)
-        for (int x = 0; x < sw; x++) {
-          if (!px[(y * sw + x) * 4 + 3]) continue;
-          int vx = x0 + x, vy = y0 + y;
-          if (vx < 0 || vx >= CAMW || vy < 0 || vy >= CAMH) continue;
-          memcpy(fb + ((size_t)vy * CAMW + vx) * 3, px + (y * sw + x) * 4, 3);
-        }
-    }
-  // gulls: $0F63 objects with a live velocity, except the fair balloons (+0F high nibble 0xB0, low nibble 0/2/4/6 =
-  // OBJ palette), which rise too; the gull is +0F=0xBA.
-  if (w->birdN)
-    for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-      const uint8_t* B = w->wram + b;
-      if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM) continue;
-      if (!B[OWOBJ_ATTR]) continue;                                      // +0F = OBJ attr; 0 = no sprite (invisible)
-      if (!CtWorldObjShown(b)) continue;                                 // the draw-list gate (see the boat loop)
-      if ((B[OWOBJ_ATTR] & 0xF0) == 0xB0 && (B[OWOBJ_ATTR] & 0x0F) <= 6) continue;  // a fair balloon (+0F 0xB0|pal*2), not a
-                                                                   // gull (+0F 0xBA, low nibble 0x0A > 6)
-      if (!(B[OWOBJ_VELXF] | B[OWOBJ_VELXF + 1] | B[OWOBJ_VELXI] | B[OWOBJ_VELXI + 1] |
-            B[OWOBJ_VELYF] | B[OWOBJ_VELYF + 1] | B[OWOBJ_VELYI] | B[OWOBJ_VELYI + 1]))
-        continue;                                                 // velocity 0 = not a flier
-      int bx = (((B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8)) - w->cam.bg1h + 768) % 1536 + 1536) % 1536 - 768;   // centered wrap
-      int by = (((B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8)) - w->cam.bg1v + 512) % 1024 + 1024) % 1024 - 512;   // [-768,768)/[-512,512):
-      // a sprite just off the left/top edge draws at negative x/y instead of wrapping to the far edge (as the boat loop).
-      // Frame: the tile the anim sub-VM's current op-4 descriptor names (C2/0D08), mapped to its atlas slot by
-      // ow_gullmap.h; only a one-piece frame whose tile is in the map is drawn. overworld.md, "Host drawing notes".
-      int fi = -1;
-      { int gdx0, gdy0, gnm0, gfl0;
-        if (CtWorldAnimFrame(B, &gdx0, &gdy0, &gnm0, &gfl0) == 1)
-          for (int m = 0; m < CT_OWGULLMAP_N; m++)
-            if (ctOwGullMap[m].name == gnm0) { fi = ctOwGullMap[m].slot; break; } }
-      if (fi < 0) continue;
-      if (fi >= w->birdN) fi = 0;
-      const uint8_t* px = w->bird[fi].px;
-      int sw = w->bird[fi].w, sh = w->bird[fi].h;
-      // Anchor: the ROM adds the current frame descriptor's signed dX/dY to the position (C2/0D82-0DB2, decoded by
-      // CtWorldAnimFrame). The captured atlas carries a flat (-8,-8) instead of the per-frame offsets, so the
-      // one-piece case is re-anchored; the boat's capture already applied its pieces' offsets.
-      int gdx, gdy, gname, gflip;
-      int gpieces = CtWorldAnimFrame(B, &gdx, &gdy, &gname, &gflip);
-      int x0 = bx + ((gpieces == 1) ? gdx : w->bird[fi].ox);
-      int y0 = by + ((gpieces == 1) ? gdy : w->bird[fi].oy);
-      for (int y = 0; y < sh; y++)
-        for (int x = 0; x < sw; x++) {
-          if (!px[(y * sw + x) * 4 + 3]) continue;
-          int vx = x0 + x, vy = y0 + y;
-          if (vx < 0 || vx >= CAMW || vy < 0 || vy >= CAMH) continue;
-          memcpy(fb + ((size_t)vy * CAMW + vx) * 3, px + (y * sw + x) * 4, 3);
-        }
-    }
-  // Leene's Square fair balloons (CT_ASSET_WORLDSPR id 3; OBJ priority 3, +0F=0xB0|pal*2). The class is the anim
-  // sub-script pointer +0B/+0C that op 0x30 sets from C3/E000: bunch = 0xE7B6/0xE7BA (char $0A, 16x16, coloured by
-  // the +0F nibble); explosion = 0xE671..0xE685 (the booth pop, 16x16, pal 1, chars $00-$08 by frame). Both frame
-  // sets come from tools/owbpal0.py on the settled fair state (the boat overwrites the explosion chars in the pan).
-  if (w->balloonN)
-    for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-      const uint8_t* B = w->wram + b;
-      if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM) continue;
-      if (!((B[OWOBJ_ATTR] & 0xF0) == 0xB0 && (B[OWOBJ_ATTR] & 0x0F) >= 2 && (B[OWOBJ_ATTR] & 0x0F) <= 6)) continue;  // a drawn fair
-      // balloon: +0F low nibble 2/4/6 = pal 1/2/3 (red/blue/yellow). Low nibble 0 is the spawner master, a controller
-      // that draws nothing; the gull (+0F=0xBA) is excluded too.
-      if ((B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8)) == 0x0E04) continue;              // not the coastal boat (+0F=0xB4 too, zero-vel)
-      if (!CtWorldObjShown(b)) continue;                                 // the draw-list gate (see the boat loop)
-      uint16_t anim = B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8);  // op-0x30 anim ptr = the class discriminator
-      int pal = (B[OWOBJ_ATTR] & 0x0F) >> 1;                          // +0F nibble 2/4/6 -> palette 1/2/3 (red/blue/yellow)
-      int isExpl = (anim >= 0xE671 && anim <= 0xE685);          // booth pop (C3/E000: $00..$08 frames)
-      int isBunch = (anim == 0xE7B6 || anim == 0xE7BA);         // rising bunch (char $0A)
-      if (!isExpl && !isBunch) continue;                        // render-class gate: the +0F=0xB0|pal*2 attribute is
-      // shared by non-fair static objects in the interactive seed (e.g. block 0CB0 anim=0xFA71), so the op 0x30 anim
-      // pointer must be a bunch or explosion class (C3/E000).
-      int wantTile;
-      if (isExpl) {                                              // explosion/pop: char $00,$02,$04,$06,$08
-        int fr = (anim - 0xE671) >> 2; if (fr > 4) fr = 4;
-        wantTile = fr * 2; pal = 1;                              // (the captured explosion strip is pal1)
-      } else {                                                   // bunch (0xE7B6/0xE7BA)
-        wantTile = 0x0A;                                         // (E6A2.. is the gull flap, excluded above by +0F=BA)
-      }
-      int fi = -1;
-      for (int k = 0; k < w->balloonN; k++) if (w->balloon[k].tile == wantTile && w->balloon[k].pal == pal) { fi = k; break; }
-      if (fi < 0) for (int k = 0; k < w->balloonN; k++) if (w->balloon[k].tile == wantTile) { fi = k; break; }  // any pal
-      if (fi < 0) continue;
-      int bx = (((B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8)) - w->cam.bg1h + 768) % 1536 + 1536) % 1536 - 768;   // centered wrap
-      int by = (((B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8)) - w->cam.bg1v + 512) % 1024 + 1024) % 1024 - 512;   // [-768,768)/[-512,512)
-      const uint8_t* px = w->balloon[fi].px;
-      int sw = w->balloon[fi].w, sh = w->balloon[fi].h;
-      int x0 = bx + w->balloon[fi].ox, y0 = by + w->balloon[fi].oy;
-      for (int y = 0; y < sh; y++)
-        for (int x = 0; x < sw; x++) {
-          if (!px[(y * sw + x) * 4 + 3]) continue;
-          int vx = x0 + x, vy = y0 + y;
-          if (vx < 0 || vx >= CAMW || vy < 0 || vy >= CAMH) continue;
-          memcpy(fb + ((size_t)vy * CAMW + vx) * 3, px + (y * sw + x) * 4, 3);
-        }
-    }
-}
+int g_owNoMarker = 0;     // 1 = the overworld runs as a cutscene (the intro pan): no lead object, $027C = 0
 
 // ---- The OBJ layer: snes/ppu.c's ppu_evaluateSprites over the OAM the raster shows ----
 // What C2/0CEA put in the OAM shadow one frame earlier, from the VRAM the loader filled, with OBSEL $60 (C2/0048).
@@ -1396,8 +1219,8 @@ void worldComposeMap(World* w, uint8_t* fb, const CtFramePalette* fp, const CtFr
 }
 // The lead's pose on this frame's picture, once a frame before the first compose: the lead block's own descriptor (C2/3404's
 // scripts through C2/1CDA, ticked by C2/0E1D), one 16x16 OBJ piece at (posX - HOFS + dX, posY - VOFS + dY), C2/0D08's
-// decoder; the raster shows the previous frame's (C2/0184 runs before C2/051D). It feeds the selftest's pose flips, CT_OWDBG
-// and CT_OW_ATLAS's drawing (the atlas is keyed by tile name); the default picture takes the sprite from the OAM.
+// decoder; the raster shows the previous frame's (C2/0184 runs before C2/051D). It feeds the selftest's pose flips and
+// CT_OWDBG; the picture takes the sprite from the OAM.
 // overworld.md, "Host drawing notes".
 void owLeadPoseFrame(World* w) {
   // No player object, no player: on the cartridge the lead is an object (class $3404) that the bootstrap spawns only on
@@ -1413,14 +1236,11 @@ void owLeadPoseFrame(World* w) {
     if (w->owComposeN > 1 && w->owFlipN < 8) { w->owFlipF[w->owFlipN] = w->owComposeN; w->owFlipD[w->owFlipN] = pdesc; w->owFlipN++; }
     w->owLastDesc = pdesc;
   }
-  OwLeadPose* lp = &w->owPose; int lname = 0;
-  *lp = (OwLeadPose){ .block = lb, .pick = -1 };
-  if (pdesc < 0 || CtWorldAnimDescPiece(pdesc, 0, &lp->dx, &lp->dy, &lname, &lp->flip) < 1) return;
-  for (int k = 0; k < w->sprN && lp->pick < 0; k++)
-    if (w->spr[k].fac == 0xFE && w->spr[k].par == (lname & 0xFF) && w->spr[k].mov == ((lname >> 8) & 0xFF)) lp->pick = k;
+  int dx, dy, lname = 0, flip;
+  if (pdesc < 0 || CtWorldAnimDescPiece(pdesc, 0, &dx, &dy, &lname, &flip) < 1) return;
   if (dbg.owDbg && w->owFlipN && w->owFlipF[w->owFlipN - 1] == w->owComposeN)
-    fprintf(stderr, "owpose f%d lead=%04X desc=%04X (block now %04X) tile=%03X flip=%d d=(%d,%d) pick=%d\n",
-            w->owComposeN, lb, pdesc & 0xFFFF, pnow & 0xFFFF, lname, lp->flip, lp->dx, lp->dy, lp->pick);
+    fprintf(stderr, "owpose f%d lead=%04X desc=%04X (block now %04X) tile=%03X flip=%d d=(%d,%d)\n",
+            w->owComposeN, lb, pdesc & 0xFFFF, pnow & 0xFFFF, lname, flip, dx, dy);
 }
 void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm, const CtFramePalette* fp, const CtFrameLines* fl,
                     const CtFrameWindows* fw, const CtFrameWorldObjs* fo) {
@@ -1441,16 +1261,11 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
   const int cgwsel   = zp ? fl->cgwsel : 0x02;
   const int mathFix  = !(cgwsel & 0x02);
   static uint8_t mlayer[CAMH * OW_WMAX];                   // ppu.c's mainLayer: 0-3 BG, 4 OBJ pal 4-7, 6 OBJ pal 0-3, 5 backdrop
-  // Per-pixel foreground colour index (BG1/BG2 priority-1 tiles): -1 = none. In mode 1 with BG3 priority the
-  // layer order is BG1p1 > BG2p1 > OBJ (p2 = player) > BG1p0 > BG2p0 > BG3p0, so priority-1 tiles
-  // (treetops, structures, arches) draw over the player: a second overlay pass after the sprites.
-  static int16_t fgci[CAMH * OW_WMAX];
   // Which BG1/BG2 pixels are opaque, and at which priority: bit0 BG1p1, bit1 BG2p1, bit2 BG1p0, bit3 BG2p0 -- what an OBJ
   // pixel is measured against (ppu.c layersPerMode[8], mode 1 with the BG3 priority bit, $1E = $09: BG3p1 / OBJ3 / BG1p1 /
   // BG2p1 / OBJ2 / BG1p0 / BG2p0 / OBJ1 / OBJ0 / BG3p0).
   static uint8_t bgCover[CAMH * OW_WMAX];
   const CtWorldCam* cs = w->haveShow ? &w->camShow : &w->cam;   // the NMI's latch (see the World struct)
-  const int showX = w->haveShow ? w->posShowX : w->mv.posX, showY = w->haveShow ? w->posShowY : w->mv.posY;
   const uint8_t hdmaEn = fl->hdmaen;
   const int subOwn = zp && ((fl->ts & 0x13) != (tmain & 0x13)) && mathBg3 && !mathFix;   // owComposeSub
   // ...and the sub screen as the operand of every other layer CGADSUB enables (BG1, BG2, OBJ palettes 4-7, the backdrop):
@@ -1470,7 +1285,7 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
       if (owLn(fl, CT_OWLN_BG2V, ly + OW_HDMA_LINE, &hv)) bg2vL = hv; }
     if (hdmaEn & 0x08) { uint16_t hv; if (owLn(fl, CT_OWLN_BG1V, ly + OW_HDMA_LINE, &hv)) bg1vL = hv; }
     for (int x = 0; x < W; x++) {
-      int p0 = -1, p1 = -1, p1bg1 = -1, p0bg = 5, p1bg = 5;
+      int p0 = -1, p1 = -1, p0bg = 5, p1bg = 5;
       bgCover[y * W + x] = 0;
       for (int bg = 0; bg < 2; bg++) {                 // BG1 over BG2 (both transparent at idx 0)
         if (!(tmain & (1 << bg))) continue;             // $212C bit0 BG1 / bit1 BG2
@@ -1496,13 +1311,9 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
                                (((w->vram[bi + 16] >> k) & 1) << 2) | (((w->vram[bi + 17] >> k) & 1) << 3));
         if (!v4) continue;
         bgCover[y * W + x] |= (uint8_t)((chip & 0x2000) ? (1 << bg) : (4 << bg));
-        if (chip & 0x2000) { if (p1 < 0) { p1 = pb + v4; p1bg = bg; }     // priority-1 = foreground
-                             if (bg == 0 && p1bg1 < 0) p1bg1 = pb + v4; }
+        if (chip & 0x2000) { if (p1 < 0) { p1 = pb + v4; p1bg = bg; } }   // priority-1 = foreground
         else if (p0 < 0) { p0 = pb + v4; p0bg = bg; }      // priority-0 = background
       }
-      // What occludes the player: only BG1's priority-1 pixels. The lead is an OBJ of priority 2 (attr $A8), and the
-      // oracle shows the whole sprite under a BG2 priority-1 canopy (saves/ow_w0), so BG2's p1 does not join this overlay.
-      fgci[y * W + x] = (int16_t)p1bg1;
       int ci = (p1 >= 0) ? p1 : p0;                    // background = topmost visible (p1 over p0)
       if (g_mot) g_mot->own[y * W + x] = (uint8_t)(p1 >= 0 ? (p1bg ? CT_MOT_BG2F : CT_MOT_BG1F) : p0 >= 0 ? (p0bg ? CT_MOT_BG2 : CT_MOT_BG1)
                                                     : CT_MOT_BG1);
@@ -1557,55 +1368,7 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
                  }
                  g_mot->canvas = owBgOnly; g_mot->cW = W; g_mot->cH = CAMH; g_mot->canvasX0 = 0; g_mot->canvasY0 = 0;
                  g_mot->mx0 = 0; g_mot->mx1 = W; } }
-  // (ambient boats and gulls are OBJ priority 3, drawn by worldDrawAmbientSprites after the foreground overlay
-  //  below, so they appear over treetops; the player is OBJ priority 2, under the overlay.)
-  int sxp = ((showX - cs->bg1h) % 1536 + 1536) % 1536 + X0;             // player anchor on screen
-  int syp = ((showY - cs->bg1v) % 1024 + 1024) % 1024;
-  const OwLeadPose* lp = &w->owPose;                                     // (owLeadPoseFrame's)
-  const uint8_t* px = NULL; int sw = 0, sh = 0, bx = 0, by = 0;
-  // +1: the PPU shows an OBJ one scanline below its OAM Y, as in the field compositor (saves/ow_w0.state idle:
-  // OAM Y = $5F = 95, the tile at BG-relative row 96 of the oracle's framebuffer).
-  if (lp->pick >= 0) { px = w->spr[lp->pick].px; sw = w->spr[lp->pick].w; sh = w->spr[lp->pick].h; bx = sxp + lp->dx; by = syp + lp->dy + 1; }
-  // `block < 0` joins g_owNoMarker: the branch below draws a marker box when no atlas sprite was picked, so with no
-  // player object nothing must be drawn at all.
-  // CT_OW_ATLAS=1: the captured-atlas sprites (the lead, gulls, boats, balloons) instead of the OBJ layer below, kept
-  // only to diff the two; the default draws every sprite from OAM.
-  static int owAtlas = -1; if (owAtlas < 0) owAtlas = getenv("CT_OW_ATLAS") != NULL;
-  if (g_owNoMarker || lp->block < 0 || !owAtlas) { /* new-game pan, or a cutscene with no class-$3404 object, or the OBJ layer */ }
-  else if (px) {                                                 // the descriptor's tile, flipped as its bits 14/15 say
-    for (int y = 0; y < sh; y++)
-      for (int x = 0; x < sw; x++) {
-        int sx = (lp->flip & 1) ? sw - 1 - x : x, sy = (lp->flip & 2) ? sh - 1 - y : y;
-        if (!px[(sy * sw + sx) * 4 + 3]) continue;
-        int vx = bx + x, vy = by + y;
-        if (vx < 0 || vx >= W || vy < 0 || vy >= CAMH) continue;
-        memcpy(fb + ((size_t)vy * W + vx) * 3, px + (sy * sw + sx) * 4, 3);
-        mlayer[vy * W + vx] = 4;                                // the lead's attr $A8: palette 4
-      }
-  } else {                                                       // no atlas: the marker box
-    for (int y = -14; y < 0; y++)
-      for (int x = -6; x < 6; x++) {
-        int vx = sxp + x, vy = syp + y;
-        if (vx < 0 || vx >= W || vy < 0 || vy >= CAMH) continue;
-        size_t o = ((size_t)vy * W + vx) * 3;
-        if (y == -14 || y == -1 || x == -6 || x == 5) { fb[o] = 255; fb[o + 1] = 32; fb[o + 2] = 32; }
-        else { fb[o] = (uint8_t)(fb[o] / 2 + 100); fb[o + 1] /= 2; fb[o + 2] /= 2; }
-      }
-  }
-  // Foreground overlay: re-draw the BG1/BG2 priority-1 pixels over the player and birds (treetops,
-  // structures, arches the player walks behind). These sit under the clouds (BG3 p1) drawn below.
-  for (int y = 0; y < CAMH && owAtlas; y++) {
-    uint8_t* dst = fb + (size_t)y * W * 3;
-    for (int x = 0; x < W; x++) {
-      int ci = fgci[y * W + x];
-      if (ci < 0) continue;
-      dst[x * 3] = fp->rgb[ci][0]; dst[x * 3 + 1] = fp->rgb[ci][1]; dst[x * 3 + 2] = fp->rgb[ci][2];
-      mlayer[y * W + x] = 0;
-    }
-  }
-  // OBJ priority-3 ambient sprites (boats, gulls) draw over the foreground overlay, under the clouds
-  if (owAtlas) { if (X0 == 0) worldDrawAmbientSprites(w, fb); }
-  else if (tmain & 0x10) {                             // $212C bit4: the OBJ layer, under BG3's priority-1 clouds
+  if (tmain & 0x10) {                             // $212C bit4: the OBJ layer, under BG3's priority-1 clouds
     uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX]; int16_t pidx[OW_WMAX];
     static int oamTag[CT_FRAME_FREE_MAX]; for (int i = 0; i < CT_FRAME_FREE_MAX; i++) oamTag[i] = -1;
     for (int y = 0; y < CAMH; y++) {

@@ -168,7 +168,7 @@ end to end, graded by `ow-objlayer-2300ad-walkers-vs-oracle` (tools/ow_objlayer_
    lowest index in front) over OBSEL `$60` (`C2/0048`), composited by `ppu.c layersPerMode[8]` (mode 1 + BG3 priority,
    `$1E = $09`): OBJ3 over BG1p1/BG2p1, OBJ2 under them, OBJ1/OBJ0 under every BG1/BG2 pixel, BG3's priority-1 clouds on
    top. Row phase: this compositor draws BG row y+V at fb row y where `ppu_runLine(L)` draws L+V at row L-1, so the OBJ
-   line for fb row y is y-1 -- the +1 the lead's atlas draw always carried. `CT_OW_ATLAS=1` draws the old way.
+   line for fb row y is y-1 -- the +1 the lead's atlas draw always carried. (The atlas drawer went 2026-12-22.)
 6. **A silent native was the walkers' route:** op 0x34 `34 6F 78` = `JSR C2/786F` (`$2980-$2982` -> `$1BA3-$1BA5`); the
    scripts read `$1BA4`/`$1BA5` (`17 22 A4 1B` / `1F 22 03 07`) to give Robo his own route (`$7F:0ADA/0AF6/0B12`). The port's
    obNative ignored unknown targets without a word; they are named now (C2/79E0 is one).

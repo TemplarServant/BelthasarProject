@@ -257,11 +257,9 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       // and C2/36E7 zeroes it on every player move. Only the show arm enqueues the object onto the draw list (C2/0B53).
       // ow_placard_draw_list.md.
       if (!CtWorldObjShown(b)) continue;
-      // Note: the baked stamp (CT_OW_ATLAS, below) draws after worldCompose, outside the world's colour math
-      // (ow_era_placard.md). Geometry from the ROM: the span the descriptor's piece list covers, from the object's own
-      // X ($0008 = 8, screen space); every shipped piece has dY = 0, and the left edge is clamped as the PPU clips it
-      // (a piece at dX -12 starts at screen -4). The baked row carries the same numbers and is checked against these
-      // below.
+      // Geometry from the ROM: the span the descriptor's piece list covers, from the object's own X ($0008 = 8, screen
+      // space); every shipped piece has dY = 0, and the left edge is clamped as the PPU clips it (a piece at dX -12
+      // starts at screen -4). The baked row carries the same numbers and is checked against these below.
       int lo = 9999, hi = -9999, np = 0, pdx, pdy, pnm, pfl;
       for (int q2 = 0; q2 < 8; q2++) {
         int n = CtWorldAnimPiece(B, q2, &pdx, &pdy, &pnm, &pfl);
@@ -276,13 +274,12 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       if (px0 != ctPlacardEra[row][1] || pw != ctPlacardEra[row][2]) break;   // bake vs ROM disagree
       g_placardEra = era; g_placardX = px0; g_placardW = pw; g_placardPx = 0;
       // The placard is an OBJ like any other: worldCompose's OBJ layer draws it from the OAM C2/0CEA built, out of
-      // the VRAM the world loader filled, inside the priority stack, for every era id ($77 included). The baked strip
-      // is stamped only on the CT_OW_ATLAS path; its pixels are still counted, so the geometry check above covers it.
-      static int plAtlas = -1; if (plAtlas < 0) plAtlas = getenv("CT_OW_ATLAS") != NULL;
+      // the VRAM the world loader filled, inside the priority stack, for every era id ($77 included). The baked strip's
+      // pixels are counted, not drawn, so the geometry check above covers it.
       for (int j = 0; j < CT_PLACARD_H; j++)
         for (int i = 0; i < pw; i++) {
           const unsigned char* q = ctPlacardPx[row] + (size_t)(j * CT_PLACARD_MAXW + i) * 4;
-          if (q[3]) { if (plAtlas) plot(fb, px0 + i, 192 + j, q[0], q[1], q[2]); g_placardPx++; }
+          if (q[3]) g_placardPx++;
         }
       break;
     }
