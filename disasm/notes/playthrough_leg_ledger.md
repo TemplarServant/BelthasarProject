@@ -987,23 +987,28 @@ the Displays with its first cast, Confuse does about 1200 a round, and she falls
 box, `$7F013B` bit 4, the Terra Arm and the Crisis Arm (ops CA 38 / CA 39), the lines of Robo and Magus, and op E1 at
 0x09F1 to 1F2 (2300 A.D.), the wrecked dome and the Epoch. 3000 G, Robo to level 38. **SAME** on both clocks, every
 change on the same frame, the end picture 0 px (port -1). The grade looks at the end picture only; a comparison of the
-pictures inside the leg (every 8th to 20th frame, the return from the fight frame by frame) found two port errors, both
-OPEN (reported 2026-12-22, not fixed here):
-- **The Displays' beam comes back after the fight** (loc 10C, from f11037 until the fade-out; 1900-9000 px a picture).
-  Before the fight op FE (C0/3F26) and `F1 68 00` (C0/3D07) leave the quad window on with `$0BE0` = 17 and `$0121` = 68.
-  The fight's return C0/0304 calls `JSR C0/A33B` at C0/0316, which decodes the whole map header again: C0/A40B-A412
-  stores the header's byte 5 (00 here) into `$0BDF` and `$0BE0` (f11036), FD/C6F6 and FD/C843 ship it into channel 6's
-  rows (`$7F:152C` / `152E` = 00), and the quad draws nothing. The port's `fieldResumeRebuild` part 1
-  (src/field_battle.c) runs only A33B's cells and exit plane: its `$0BE0` stays 17 at f11060 (the cartridge's is 00 at
-  f11050) and the beam is drawn again.
-- **The whole screen is yellow for 13 frames as the fight ends** (loc 10C, f11024-f11036; 50188 px), and the port draws
-  none of it. The fight's exit tail D1/F4C0 builds the field's HDMA tables (D1/F4E2 `JSL C0/0005`) and turns them on, so
-  channel 6 ships CGADSUB 17 and the colour (8,8,0) again, while WOBJSEL and CGWSEL still hold the fight's 00 and 02:
-  the math is not held to the window until the field's NMI writes them (C0/EC28, C0/EC3A; `--hdma`: 00 / 02 through
-  f11036, 20 / math prevented outside the window on f11037).
-
-One picture of the fight, f8112 (77 px): lines 80-85 hold 35 sprite tiles and the PPU draws 34 (snes/ppu.c drops the
-lowest OAM slot's, here slot 13, the damage number's first digit); the port drops the last digit.
+pictures inside the leg (every 8th to 20th frame, the return from the fight frame by frame) found three port errors, all
+OPEN (reported 2026-12-22, not fixed here). Picture N is the one after N frames; `--monitor`'s row for the same frame is
+N - 1:
+- **The Displays' beam comes back after the fight** (loc 10C, from the port's picture f11037 until the fade-out;
+  1900-9200 px a picture). Before the fight op FE (C0/3F26) and `F1 68 00` (C0/3D07) leave the quad window on with
+  `$0BE0` = 17 and `$0121` = 68. The fight's return C0/0304 calls `JSR C0/A33B` at C0/0316, which decodes the whole map
+  header again: C0/A40B-A412 stores the header's byte 5 (00 here) into `$0BDF` and `$0BE0` (picture f11037),
+  FD/C6F0-C6F3 and FD/C840-C843 ship it into channel 6's rows (`$7F:152C` / `152E` = 00), and the quad draws nothing.
+  The port's `fieldResumeRebuild` part 1 (src/field_battle.c) runs A33B's decompression, its cells and the exit plane,
+  not the header decode C0/A36A-A4FD: C0/0905's page copy brings the 17 back and nothing stores the 00.
+- **The whole screen is yellow for 14 pictures as the fight ends** (loc 10C, f11024-f11037; 50188 px), and the port
+  draws none of it. The fight's exit tail D1/F4C0 builds the field's HDMA tables (D1/F4E2 `JSL C0/0005`) and D1/F4E6
+  `STA $420C` turns them on, through the interrupted code's data bank: with DB 00, inside C0/1BE6's upload chain in C7
+  (f11024-f11036). Channel 6 then ships CGADSUB 17 and the colour (8,8,0) while WOBJSEL and CGWSEL still hold the
+  fight's 00 and 02, so the math is not held to the window. On f11037 the NMI comes with DB 7E, no HDMA runs and the
+  registers keep the last values; the field's NMI writes WOBJSEL and CGWSEL (C0/EC28, C0/EC3A) for f11038. The length is
+  the upload's; whether the tint is to be drawn is open.
+- **The damage number loses the wrong digit** on three pictures of the fight, f6321, f8112 and f9892 (78, 77 and 71 px).
+  Picture rows 80-85 hold 35 sprite tiles and the PPU draws 34: it fetches the sprites in range from the last slot found
+  to the first (snes/ppu.c), so the lowest slot's tile goes, here slot 13, the first digit. The port has the same rule
+  (src/field.c `battleObjCellLimits`) but takes the last recorded piece as the lowest slot, and `battleFxPopupRender`
+  (src/battle_draw.c) records the digits left to right: it loses the last digit.
 
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
