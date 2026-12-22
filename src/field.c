@@ -3273,7 +3273,7 @@ int main(int argc, char** argv) {
     fm->winOn = g_frameWin.bgOn;
     // The widescreen's own objects (a mod). The ROM latches an object ($0F00, C0/A88D) only inside the camera's window
     // plus two tiles each side. A live one ($1100 bit 7 clear, $1A81 shown: A88D's two gates) standing only in the extra
-    // columns is drawn here, behind the ROM's own, in the sprite's own colours, animated by animTickActor on a play state
+    // columns is drawn here, behind the ROM's own, in the colours it had there or its sheet's, animated by animTickActor on a play state
     // of its own. Picture only: nothing is written. Gated on the wide picture, not on the view's place in it.
     // An object the sides drew last frame stays theirs past the latch while the ROM's list does not draw it yet and its foot
     // is still outside the view: the latch writes $0F01,X = FF (C0/A902) and clears $1B00,X, so a latched object has no

@@ -247,8 +247,112 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
 
 // main()'s frame loop: the widescreen's off-view anim latch (C0/A902). Moved out unchanged (D8).
 static CtFrameSheetObjs g_sideObjs;      // the objects the sides draw this frame
+// The colours of an object the mods draw past the ROM's window: its OBJ palette row ($0F81,X), which a script may have
+// recoloured (op 0x88) and which holds what its sheet does not (C2/8358's weapon colours). The ROM frees the row as the
+// latch falls (C0/734C: another object may take it, a fight or a menu write over it) and gives the object its own colours
+// again as it rises (C0/7170), both past its picture's edge; here the object is still seen, so its picture keeps the row it
+// last had (ROW) until it is out of all that the mods draw. It comes back in its sheet's colours, those the ROM will give it.
+// One whose script's own loop recolours it at every pass (fieldWideSceneTint) has that op's colours, near and far (TINTED).
+enum { TINTED = 1, ROW };
+static struct { int have, spr, wait, level;               // level: the one a TINTED `row` is made at
+                int loop, ramp, rampRow; uint8_t row[32]; } g_objRow[64];   // loop: its picture has the loop's colours
+static uint8_t g_objRowRecs[8 * 12];                      // op 0x88's records as the last frame left them
+static void objRowsReset(void) { memset(g_objRow, 0, sizeof g_objRow); memset(g_objRowRecs, 0, sizeof g_objRowRecs); }
+void fieldWideReset(void) { fieldWideScenesReset(); objRowsReset(); }
+// The row the ROM would give object o if it latched now (C0/721C, its class's: one of the five it shares by its palette, else
+// the first free one); -1: none.
+static int objRowNext(const uint8_t* w, int o) {
+  int first = -1;
+  for (int r = 4; r >= 0; r--) if (w[FR_OBJPAL_SLOT_OWNER + r] & 0x80) first = r;
+  for (int r = 0; r < 5; r++) {
+    const int own = w[FR_OBJPAL_SLOT_OWNER + r];
+    if (!(own & 0x80) && !memcmp(w + FV_OBJ_PAL_OFFSET + own, w + FV_OBJ_PAL_OFFSET + o * 2, 2)) return r;
+  }
+  return first;
+}
+// The ramp a loop's op leaves on the object's row `slot` (operand 3's two ends differ): .ramp the level (0-FF) last written
+// there, .rampRow the row + 1. The loop arms a record at every pass on the row the object has then (C0/4970, the first free of
+// the first eight, C0/4B2C; the object keeps no reference to it: known by its operands), and the next one while the last still
+// runs: the row has what the last one to tick wrote (FD/E82C, in the records' order), or its own colours, level 0, where a fall
+// ran out (FD/E8AC).
+static void objRowRamp(const uint8_t* w, int o, const uint8_t* op, int slot) {
+  for (int k = 0; k < 8; k++) {
+    const uint8_t *was = g_objRowRecs + k * 12, *r = w + BR_OBJSLOT_REC + k * 12;
+    if (was[0] != (op[1] & 0xF0) || was[2] != (op[2] & 15) || was[5] != op[4] || was[6] != (op[1] & 15)) continue;
+    if (r[7] == was[7] && r[0]) continue;                              // (not this frame)
+    const int row = was[1] >> 4 & 7;
+    if (row != slot && g_objRow[o].rampRow == slot + 1) continue;      // (one on the row it had before still runs)
+    g_objRow[o].ramp = r[7] == was[7] ? 0 : r[7]; g_objRow[o].rampRow = row + 1;
+  }
+}
+static int objRowTinted(FieldMain* fm, const uint8_t* op, int spr, int level, uint8_t* row) {
+  static uint8_t page[BR_CGRAM_LIVE + 0x200], idx[CT_SPR_W * CT_SPR_H]; uint8_t pal[48]; uint32_t sl = 0;
+  uint8_t *base = page + BR_CGRAM_BASE + 0x100, *live = page + BR_CGRAM_LIVE + 0x100;   // the OBJ row 0 of both pages
+  const uint8_t* sb = spr >= 0 ? CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)spr, &sl) : NULL;
+  if (!sb || !CtComposeSprite(sb, sl, 0, idx, pal)) return 0;
+  for (int k = 0; k < 16; k++) {
+    const int c = (pal[k * 3] >> 3) | (pal[k * 3 + 1] >> 3) << 5 | (pal[k * 3 + 2] >> 3) << 10;
+    base[k * 2] = live[k * 2] = (uint8_t)c; base[k * 2 + 1] = live[k * 2 + 1] = (uint8_t)(c >> 8);
+  }
+  const uint8_t rec[9] = { op[1] & 0xF0, 0x80 | op[2] >> 4, op[2] & 15, 8, 0, 1, op[1] & 15, (uint8_t)level, (uint8_t)level };
+  memcpy(page + BR_OBJSLOT_REC, rec, sizeof rec);                          // the record C0/4970 arms, standing at the level
+  CtObjSlotIo io = { page }; CtObjSlotService(&io);                      // FD/E39C
+  memcpy(row, live, 32);
+  return 1;
+}
+static void objRowsStep(FieldMain* fm) {
+  const uint8_t* w = CtSceneMem7E(fm->f.vm);
+  const int H = hostPicH(), up = H > CAMH ? fieldTallViewYOf(fm, H) : 0, down = H > CAMH ? H - CAMH - up : 0;   // (the extra lines)
+  int put = 0;
+  for (int o = 0; o < fm->nact && o < 64; o++) {
+    int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+    if (sp != g_objRow[o].spr) { g_objRow[o].spr = sp; g_objRow[o].have = 0; }   // (another sprite loaded into it)
+    const int latched = w[FV_OBJ_ACTIVE + o * 2] >> 7, slot = (w[FV_OBJ_PALETTE + o * 2] >> 1) & 7;
+    const int sx = ax - fm->camx, sy = ay - fm->camy;
+    const int inView = sx > fm->wideX - 24 && sx < fm->wideX + CAMW + 24 && sy >= 0 && sy < CAMH + CT_SPR_H;
+    const int gone = sx < -56 || sx >= fm->wideW + 56 || sy < -up - 24 || sy >= CAMH + (down ? down + CT_SPR_H : 64) + 8;
+    const int seen = sx > -24 && sx < fm->wideW + 24 && sy >= -up && sy < CAMH + down + CT_SPR_H;   // (its sprite may reach the picture)
+    if (gone && !fieldWideScenePic(o)) g_objRow[o].have = 0;   // (past all that the sides, fieldWideLatchFrame, and the extra lines,
+    const uint8_t* op = fieldWideSceneTint(fm->f.loc, o);       //  fieldTallObjsFill, draw)
+    int level = 0, loop = 0;
+    if (op && op[3] >> 4 == (op[3] & 15)) { level = (op[3] & 15) * 0x11; loop = 1; }
+    else if (op) {
+      // A ramp is the object's as it latches if it is on the row the ROM gives it: another one has the sheet's colours until the
+      // op comes round (0BF's stone: a sparkle one row lower latches first). In sight, its picture goes from one to the other
+      // where they are the same, at level 0 (once the ramp is known: not after a load, F9 or the option turned on).
+      const int known = g_objRow[o].rampRow;
+      objRowRamp(w, o, op, slot);
+      level = g_objRow[o].ramp;
+      loop = g_objRow[o].rampRow && g_objRow[o].rampRow == (latched ? slot : objRowNext(w, o)) + 1;
+      if (!latched && seen && level && known) loop = g_objRow[o].loop;
+    }
+    g_objRow[o].loop = loop;
+    if (!loop) { if (g_objRow[o].have == TINTED) g_objRow[o].have = 0; }
+    else if ((g_objRow[o].have != TINTED || g_objRow[o].level != level) && objRowTinted(fm, op, sp, level, g_objRow[o].row)) {
+      g_objRow[o].have = TINTED; g_objRow[o].level = level;
+    }
+    if (g_objRow[o].have == TINTED) {
+      // As it latches the ROM's row has its own colours, until the loop comes round to the op or the record to its period. Still
+      // past the view, its picture has the op's: the picture's CGRAM alone, its 12 colours (C0/71BC).
+      uint8_t* live = g_fieldCgram + 0x100 + slot * 32 + 2; const uint8_t* tint = g_objRow[o].row + 2;
+      if (!latched) g_objRow[o].wait = 1;
+      else if (inView || !memcmp(live, tint, 24)) g_objRow[o].wait = 0;
+      else if (g_objRow[o].wait) { memcpy(live, tint, 24); put = 1; }
+    } else if (latched) {
+      g_objRow[o].have = ROW; g_objRow[o].wait = 0;
+      memcpy(g_objRow[o].row, w + BR_CGRAM_LIVE + 0x100 + slot * 32, 32);   // (the page the NMI ships)
+    }
+  }
+  memcpy(g_objRowRecs, w + BR_OBJSLOT_REC, sizeof g_objRowRecs);
+  if (put) fieldFramePaletteFill(&g_framePalette, g_fieldCgram);   // (the frame's palette part stays that image)
+}
+const uint8_t* fieldWideObjRow(int o) { return g_objRow[o].have ? g_objRow[o].row : NULL; }
 void fieldWideLatchFrame(FieldMain* fm) {
   g_sideObjs.n = 0;
+  static int mods;                                 // (an option was on: turned off, the rows are not followed. A fight only stops them)
+  if (hostWideW() <= CAMW && hostPicH() <= CAMH) { if (mods) objRowsReset(); mods = 0; }
+  else mods = 1;
+  if ((fm->wideW > CAMW || hostPicH() > CAMH) && fm->f.vm && !fm->battleCompose) objRowsStep(fm);
   if (fm->wideW > CAMW && fm->f.vm && !fm->battleCompose) {
     int romList[64] = {0};
     for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64 && !fm->sten[k]) romList[o] = 1; }
@@ -295,7 +399,7 @@ void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindow
     const CtFrameSheetObj* q = &g_sideObjs.e[k];
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
     drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
-               NULL, NULL, edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);
+               NULL, fieldWideObjRow(q->obj), edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);
   }
 }
 
@@ -636,7 +740,7 @@ void fieldFadeFrame(FieldMain* fm) {
           // scene load: fieldLoad seeded the new mask, and CtSceneLoadCameraEntry above seeds the camera from the
           // arrival tile.
           memset(fm->animPlay, 0, sizeof fm->animPlay); memset(&fm->pPlay, 0, sizeof fm->pPlay); memset(fm->sidePlay, 0, sizeof fm->sidePlay); memset(fm->tallPlay, 0, sizeof fm->tallPlay); memset(fm->sideShown, 0, sizeof fm->sideShown);
-          fieldWideScenesReset();
+          fieldWideReset();
           fm->pIdleCtr = 0; fm->pBlink = 0; fm->pAnimMode = 0;        // reset the field idle-blink timer on a scene change
           // C0/0103 / C0/01CC JSR C0/7F7E -> 7F87-7F95: the load clears the whole page $7E:1D00-1DFF by DMA (C0/2DF1), the
           // controller's momentum $1D2A/$1D2B with it; this host's controller page is that page (MEASURED, leg 134, loc 0F4 -> 0F5:

@@ -39,7 +39,7 @@ typedef struct CtFrameSheetObj {
   int16_t obj, spr, af;      // the object, its sheet, the frame it shows
   int16_t x, y;              // its foot in the map
   uint8_t topPrio, botPrio;  // each half's priority, as drawSprite takes it
-  int8_t pal;                // its OBJ palette row, or -1: the sheet's own colours
+  int8_t pal;                // its OBJ palette row, or -1: the colours the mod keeps for it (fieldWideObjRow), else the sheet's
 } CtFrameSheetObj;
 typedef struct CtFrameSheetObjs { CtFrameSheetObj e[64]; int n; } CtFrameSheetObjs;
 
