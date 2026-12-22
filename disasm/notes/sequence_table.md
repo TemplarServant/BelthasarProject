@@ -246,7 +246,7 @@ return and jumps to C0:0000 (v 231), and C0/0B4E stores `$2100 = 80` before line
 the rule's cartridge (`--monitor 7E038D:3,7E0000:1`, the page before 0A5): `$038D` 02 at c5587, 01
 at c5588, 00 with `$00` = 01 at c5589. c5588 shows level 2 and c5589 is black. The same holds on
 all five pages of the lap: the cartridge capture's last lit frame has max 31, then black. The port
-showed level 1 for one frame on each page (`ctTaskFadeOut` now blanks `t->l.bri` in that vblank).
+showed level 1 for one frame on each page (`ctTaskFadeOut` now blanks `t->pic.bri` in that vblank).
 
 ### 6.5 ⭐ The page counter survives the reboot
 
