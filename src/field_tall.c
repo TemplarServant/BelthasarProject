@@ -250,7 +250,7 @@ int fieldTallViewY(const Field* f, int H, int camy) {
 // written. Its colours are its OBJ palette row ($0F81,X), its halves' priorities the stored pair $0C00 / $0C01: a
 // priority-0/1 half loses to BG1/BG2 where the bake's level says so (the stencil), and BG1/BG2's priority tiles and
 // BG3's priority-1 pixels go back over a sprite after (the foreground pass) unless a priority-3 half is in front. The
-// order: the OAM priority group, then Y (the draw list of the view is the ROM's; past it this is the sheet drawer's).
+// order: the OAM priority group, then Y (the draw list of the view is the ROM's; past it this is the port's own).
 static CtFrameSheetObjs g_tallObjs[2];   // the objects of the lines above the view, and below it
 static int tallNoObj(void) {             // (CT_TALL_NOOBJ, measurement: the lines without them)
   static int no = -1; if (no < 0) no = getenv("CT_TALL_NOOBJ") ? 1 : 0;
@@ -319,7 +319,7 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   CtStencilSrc st = { map->rgb, map->W, map->H, cx, by, w, rows, ml };
   for (int q = 0; q < so->n; q++) {
     const CtFrameSheetObj* e = &so->e[q];
-    drawSprite(&fm->assets, band, fm->sidx, fm->spal, e->spr, e->af, e->x - cx, e->y - by, front, e->topPrio, e->botPrio, 0, 0, 0, 0, 0, NULL, 0,
+    drawSprite(&fm->assets, band, fm->sidx, fm->spal, e->spr, e->af, e->x - cx, e->y - by, front, e->topPrio, e->botPrio,
                drawn, g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
   }
   g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0;

@@ -112,7 +112,6 @@ void fieldStateInit(FieldMain* fm) {
                                                                 // not malloc garbage - deterministic canary
   fm->sidx = (uint8_t*)malloc(CT_SPR_W * CT_SPR_H); 
   fm->front = (uint8_t*)malloc((size_t)FIELD_WMAX * CAMH);   // per-frame: pixels a prio-3 sprite half covers
-  fm->pmask = (uint8_t*)malloc((size_t)FIELD_WMAX * CAMH);   // per-frame: every player pixel (stencil exclusion)
    memset(fm->animPlay, 0, sizeof fm->animPlay);   // per-actor scripted playback
   memset(fm->sidePlay, 0, sizeof fm->sidePlay);   // (the widescreen's side objects' own, picture only)
   memset(fm->tallPlay, 0, sizeof fm->tallPlay);   // (the extra lines' own, picture only)

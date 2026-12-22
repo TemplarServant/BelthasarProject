@@ -520,8 +520,7 @@ static void dbgInit(void) {
   dbg.posAll = getenv("CT_POSALL"); dbg.noNpc = getenv("CT_NONPC");
   dbg.hideObj = getenv("CT_HIDEOBJ"); dbg.stenDbg = getenv("CT_STENDBG");
   dbg.pdbg = getenv("CT_PDBG"); dbg.drawDbg = getenv("CT_DRAWDBG");
-  dbg.noSten = getenv("CT_NOSTEN"); dbg.stenDx = getenv("CT_STENDX");
-  dbg.stenDy = getenv("CT_STENDY"); dbg.stenViz = getenv("CT_STENVIZ");
+  dbg.noSten = getenv("CT_NOSTEN");
   dbg.noFg = getenv("CT_NOFG");
   dbg.atbSel = getenv("CT_ATBSEL"); dbg.atbSelShot = getenv("CT_ATBSELSHOT");
   dbg.atbSelShotAt = getenv("CT_ATBSELSHOT_AT");
@@ -1733,10 +1732,10 @@ int main(int argc, char** argv) {
   fm->wramSeeded = (fm->loadWramPath || fm->btWram || fm->loadStatePath) ? 1 : 0;
   fm->seedSpc = g_lockOracle;
   if (!fm->seedSpc && fm->wramSeeded && CtAudioRuleOn()) { const char* sp = getenv("CT_AUDIO_SEEDSTATE"); if (sp && *sp) fm->seedSpc = fieldSeedStateLoad(sp); }
-  // TEST SURFACE, the OAM renderer's (CT_OAMRENDER=1, stage 2): a WRAM seed carries no VRAM, and the OAM pass draws its
+  // TEST SURFACE: a WRAM seed carries no VRAM, and the OAM pass draws its
   // sprites' tiles from it. The state the harness names for the SPC holds the PPU's: its VRAM into the field's image,
   // unless the harness gave one itself (CT_SEED_VRAM). No word is marked known (the BG's picture is unchanged).
-  if (fm->seedSpc && fm->wramSeeded && fieldOamRenderOn() && !getenv("CT_SEED_VRAM") && fm->seedSpc->ppu) {
+  if (fm->seedSpc && fm->wramSeeded && !getenv("CT_SEED_VRAM") && fm->seedSpc->ppu) {
     memcpy(g_fieldVram, fm->seedSpc->ppu->vram, sizeof g_fieldVram); fieldLowKnown(0x1000, 0x1000, 1);
     fprintf(stderr, "[seedstate] VRAM from the state (the OAM renderer)\n");
   }
@@ -3102,7 +3101,6 @@ int main(int argc, char** argv) {
     if (fm->f.vm && !fm->battlePhase) CtMotEngine(fm->mot, CtSceneMem7E(fm->f.vm), fm->romCamX, fm->romCamY);   // (the engine's fractions)
     memset(fm->fb, 0, (size_t)g_fw * CAMH * 3);
     memset(fm->front, 0, (size_t)g_fw * CAMH);
-    memset(fm->pmask, 0, (size_t)g_fw * CAMH);
     if (fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);   // (a side installed this frame: the picture's tables, to the HUD)
     // In battle the arena's BG1/BG2 scroll is the battle HDMA's (channels 1/2, CtBattleArenaScrollDelta): the shake and any
     // line wave move each row of the field picture by that row's (dx, dy). The field picture is one canvas of both layers,
@@ -3316,15 +3314,11 @@ int main(int argc, char** argv) {
         }
         pLoc = loc; pFr = fm->frameNo; pBr = br;
       } }
-    // (the OAM pass draws the field's sprites: only the motion record takes the draw order then. The sheet drawer runs for
-    //  CT_OAMRENDER=0, and, plotting nothing, for its traces.)
     fieldWideObjsDraw(fm, map, &g_frameWin);
-    fm->oamPass = fieldOamRenderOn() && fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn();
-    g_drawSpriteOff = fm->oamPass;
-    if (fm->oamPass && !dbg.drawDbg && !dbg.pdbg && !dbg.actDbg) fieldSpriteOwners(fm);
-    else fieldSpriteGather(fm, &g_frameWin, map);   // the frame's sprite gather (moved out of main() unchanged, D8)
-    g_drawSpriteOff = 0;
-    if (fm->oamPass) {                                       // (stage 2) the OAM mirror, over the same BG and masks
+    // The field's sprites, from the OAM mirror over the map (a location with no script, or a run with no ROM image, has no
+    // OAM built: the map alone).
+    if (fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn()) {
+      fieldSpriteOwners(fm);
       CtStencilSrc oStenSrc = ctFrameMapStencil(map);
       if (map->cov && map->covW == map->W && map->covH == map->H && map->mainLvl)   // (the bake's own size: the level map is the base's)
         oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? map->subLvl : map->mainLvl;
@@ -3745,7 +3739,7 @@ int main(int argc, char** argv) {
       fieldSelftestEnd(fm, &g_frameWin);   // the self-test's end (moved out of main() unchanged, D8)
     }
   }
-  free(fm->fb); free(fm->sidx); free(fm->front); free(fm->pmask); free(fm->btWram); free(fm->menuFb);
+  free(fm->fb); free(fm->sidx); free(fm->front); free(fm->btWram); free(fm->menuFb);
   fieldFree(&fm->f);
   if (fm->audioDev) { SDL_PauseAudioDevice(fm->audioDev, 1); SDL_CloseAudioDevice(fm->audioDev); }
   CtAudioFree(fm->audio); free(fm->audioBuf);

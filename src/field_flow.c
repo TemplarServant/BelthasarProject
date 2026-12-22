@@ -285,7 +285,7 @@ void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindow
     const CtFrameSheetObj* q = &g_sideObjs.e[k];
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
     drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
-               0, 0, 0, 0, 0, NULL, 0, NULL, NULL, NULL, fw);
+               NULL, NULL, NULL, fw);
   }
 }
 

@@ -42110,8 +42110,7 @@
         "CT_NOPACE": "1",
         "CT_AUDIO_LOCKSTEP": "1",
         "CT_ORACLE_LOGICAL": "1",
-        "CT_ORACLE_VIRTUAL_BEAM": "1",
-        "CT_OAMRENDER": "1"
+        "CT_ORACLE_VIRTUAL_BEAM": "1"
       },
       "inputs": [
         "ct_assets.dat",
@@ -61737,7 +61736,7 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "  g_bObjVramOn = !off && g_fieldVramReal && fieldOamRenderOn();",
+          "find": "  g_bObjVramOn = !off && g_fieldVramReal;",
           "replace": "  g_bObjVramOn = 0; (void)off; /* MUT: sheets, not VRAM */",
           "why": "the enemies drawn from the sheets show the gathered pose at once"
         }
