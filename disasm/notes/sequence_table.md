@@ -446,6 +446,11 @@ both trig routines.
 
 ### 8.3 What landed: HDMA and the windows
 
+> 2026-12-22: history. Entries 0 and 3 have had stages and drawers of their own since (`seq_racepic.c`, `seq_entry3pic.c`,
+> over `seq_pic.c`), whose pictures are compared with the cartridge's. The title and the credits, all that this machine
+> still runs, use neither HDMA nor windows, so the walker, the windows and their check `seq-hdma-walker-vs-oracle` are
+> gone from it; the drawer is `src/title_pic.c`.
+
 `src/title_intro.c` now renders from a **per-line register file** seeded from the vblank latch, and
 the HDMA walker rewrites it exactly where the hardware would. Transliterated from `snes/dma.c`:
 `dma_initHdma` at line 0, `dma_doHdma` at the end of every visible line (so the line about to be

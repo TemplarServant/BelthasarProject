@@ -1233,7 +1233,6 @@ int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
     else if (!strcmp(argv[i], "--owwincall") && i + 3 < argc) return fieldModeOwWinCall(argc, argv, i);
     else if (!strcmp(argv[i], "--owwinmask") && i + 4 < argc) return fieldModeOwWinMask(argc, argv, i);
     else if (!strcmp(argv[i], "--wipemask") && i + 1 < argc) return fieldModeWipeMask(argc, argv, i);
-    else if (!strcmp(argv[i], "--seqhdma")) return fieldModeSeqHdma(argc, argv, i);
     else if (!strcmp(argv[i], "--seqtimeline")) return fieldModeSeqTimeline(argc, argv, i);
     else if (!strcmp(argv[i], "--sprtest")) fm->sprTest = 1;   // (printed after the assets load)
     else if (!strcmp(argv[i], "--desctest")) fm->descTest = 1;   // (printed after the assets load)
