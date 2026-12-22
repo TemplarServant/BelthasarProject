@@ -8,6 +8,7 @@
 #include "assets.h"
 #include "motion.h"
 #include "frame.h"
+#include "hdraster.h"
 
 typedef struct { int gen, ai, frame, delay, loops, lastFacing, half; } AnimPlay;
 typedef struct { const uint8_t* base; int W, H, camX, camY, cw, ch;   // (W x H: the map, which wraps)
@@ -47,7 +48,7 @@ void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene)
 typedef struct CtObjCensus { int lead; int cut, win, drawn; int leadShown, leadLow; } CtObjCensus;
 int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
                  const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw,
-                        CtObjCensus* cen);
+                 CtObjCensus* cen, CtHdFrame* hd);   // (hd: the replaced figures of field_hd.h, or NULL)
 void fieldDumpObjRow(CtScene* vm, int o, int frame);
 int fieldPrioLayer(int pv);
 #endif

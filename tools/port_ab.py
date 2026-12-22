@@ -69,6 +69,10 @@ def compare_uploaded(dirs, scale, last):
              if any(int(v) % scale for v in s[f][0].split('x')) or int(s[f][0].split('x')[1]) < 224 * scale]
     early = [n for n, s in zip('AB', sides) if last not in s]   # (a run that died or hung, on both sides alike)
     one = len(set(a) ^ set(b))
+    for n, d in zip('AB', dirs):                             # (what a side says of its own drawing: a pass over nothing shows)
+        for l in open(os.path.join(d, 'run.log'), errors='replace'):
+            if l.startswith('hdart:'):
+                print(n, l.rstrip())
     print('port-ab: %d uploaded pictures (%s), %d on one side only, %d differ%s'
           % (len(both), ', '.join(sorted({a[f][0] for f in both})) or 'none', one, len(differ),
              (': ' + ', '.join('f%d' % f for f in differ[:8])) if differ else ''))
