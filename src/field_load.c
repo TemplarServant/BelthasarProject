@@ -30,6 +30,7 @@
 #include "field_ram.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 
 #define FR(o) CtRomByte(rom, rl, (long)(o))   // (as field.c's: a byte of the location's ROM tables)
 
@@ -170,7 +171,7 @@ int fieldTreasureProbe(Field* f, int loc, double px, double py, int pfac) {
         return -1;                                             //   award nothing, and no box at all
       } else {
         itemId = pay & 0x01FF;                                 // 1E66 AND #01FF
-        glb[0x200] = (uint8_t)itemId; glb[0x201] = (uint8_t)(itemId >> 8);  // 1E69 STA $7F0200 = loc[0]
+        glb[B7_TEXT_ARGS] = (uint8_t)itemId; glb[B7_TEXT_ARGS + 1] = (uint8_t)(itemId >> 8);  // 1E69 STA $7F0200 = loc[0]
         fieldAddItem(s7, itemId);                              // 1E70 LDA #01 / JSL C1/8003
         result = 0;
       }

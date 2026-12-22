@@ -17,6 +17,7 @@
 #include "world_ram.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
+#include "bank7f_ram.h"
 
 // The anim sub-VM reads its bytecode through a (bank, pc) long pointer from the object's +0D/+0B. Op 0x30
 // stamps bank $C3, whose reachable region is baked in ow_anim.h; other banks read the ROM (the world map's
@@ -55,7 +56,7 @@ void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram) {
   c->bg2v = (uint16_t)(ram[0x28] | (ram[0x29] << 8));
   c->bg3h = (uint16_t)(ram[0x24] | (ram[0x25] << 8));
   c->bg3v = (uint16_t)(ram[0x2A] | (ram[0x2B] << 8));
-  c->bg3ctr = ram[0x0D12];
+  c->bg3ctr = ram[WR_BG3_ANIM_COUNT];
   c->pendDx = (int16_t)(ram[WR_CAM_STEP_X] | (ram[WR_CAM_STEP_X + 1] << 8));
   c->pendDy = (int16_t)(ram[WR_CAM_STEP_Y] | (ram[WR_CAM_STEP_Y + 1] << 8));
   // A world seeded mid-flight carries its drift and wave objects' state in their blocks (+2 visited, +12/+16 the
@@ -93,14 +94,15 @@ uint16_t stepWrap(uint16_t v, int dir, uint16_t limit) {
 }
 
 void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram) {
-  m->posX = (uint16_t)(ram[0x0D84] | (ram[0x0D85] << 8));
-  m->posY = (uint16_t)(ram[0x0D88] | (ram[0x0D89] << 8));
-  m->velX = (int16_t)(ram[0x0D8C] | (ram[0x0D8D] << 8));
-  m->velY = (int16_t)(ram[0x0D90] | (ram[0x0D91] << 8));
-  m->probeX = (uint16_t)(ram[0x0D9A] | (ram[0x0D9B] << 8));
-  m->probeY = (uint16_t)(ram[0x0D9C] | (ram[0x0D9D] << 8));
-  m->phase = ram[0x0D72];
-  m->moving = (uint8_t)(ram[0x0D98] & 0x80);
+  const uint8_t* B = ram + 0x0D70;                         // world 0's lead block (ct_owobj.h)
+  m->posX = (uint16_t)(B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8));
+  m->posY = (uint16_t)(B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8));
+  m->velX = (int16_t)(B[OWOBJ_VELXI] | (B[OWOBJ_VELXI + 1] << 8));
+  m->velY = (int16_t)(B[OWOBJ_VELYI] | (B[OWOBJ_VELYI + 1] << 8));
+  m->probeX = (uint16_t)(B[0x2A] | (B[0x2B] << 8));
+  m->probeY = (uint16_t)(B[0x2C] | (B[0x2D] << 8));
+  m->phase = B[2];
+  m->moving = (uint8_t)(B[0x28] & 0x80);
 }
 
 uint8_t CtWorldProp(const uint8_t* ram, int col8, int row8) {
@@ -148,7 +150,7 @@ int CtWorldSoundRequest(uint8_t* ram) {
 // plays its song with the hold set by C6/E63D).
 static void owPlaySong18F9(uint8_t* ram, uint8_t song);
 void CtWorldScriptPlaySong(uint8_t* ram, uint8_t song) {
-  if (ram[0x101ED]) return;                         // 218F3 LDA $7F01ED / BNE -> straight to the RTS
+  if (ram[B7_IMAGE(B7_SONG_HELD)]) return;                         // 218F3 LDA $7F01ED / BNE -> straight to the RTS
   owPlaySong18F9(ram, song);
 }
 static void owPlaySong18F9(uint8_t* ram, uint8_t song) {
@@ -178,7 +180,7 @@ int CtWorldMusicObj(uint8_t* ram, int b) {
   int st = ram[b + 2];
   if (st == 0) { ram[b + 2] = 1; ram[WR_MUSIC_REGION] = 0xFF; st = 1; }   // 2FA5-2FAC, then falls through
   if (st == 1) {
-    if (ram[0x101ED]) {                           // 2FAE: LDA $7F01ED / BNE -- keep the field song
+    if (ram[B7_IMAGE(B7_SONG_HELD)]) {                           // 2FAE: LDA $7F01ED / BNE -- keep the field song
       ram[WR_SOUND_REQ_CMD + 1] = ram[MR_FIELD_SONG_ID];                  // 2FB4-2FC7
       ram[WR_SOUND_REQ_CMD] = 0x10; ram[WR_SOUND_REQ_CMD + 2] = 0xFF; ram[WR_SOUND_REQ_CMD + 3] = 0x80;
       ram[WR_SOUND_REQ_PRIORITY] = 0x00;
@@ -1370,7 +1372,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     // direct page at zero): the attract's step counter := 0, by the world scripts' "a button was pressed" arm
     // (`23 F0 00 rr` -> ... -> `4E AF E2 C6` -> `05 B1 01 ..`). Loc 1B1 then reads $7F0062 = 0 as "back to the title".
     case 0xC6E2AF:
-      ram[0x10062] = 0x00;
+      ram[B7_IMAGE(B7_ATTRACT_STEP)] = 0x00;
       break;
     // $C6:E241 (install + the first C3/01E4 call) and $C6:E27E (a call a frame): native (wipe.h CtOwWindowObject, through
     // the host's hook) over this WRAM; E241's HDMA channel 2 over $2127 (DMAP $40, table $7E:8A42) is the registers here.
@@ -1387,14 +1389,14 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     case 0xC6E072: {
       ram[WR_HDMA_TABLE1] = 0xF0; ram[WR_HDMA_TABLE1 + 3] = 0xF0; ram[WR_HDMA_TABLE1 + 6] = 0x00;  // E074-E082
       CtWorldHdmaSet(1, 0x40, 0x32, 0x8A35); ram[0x4A] |= 0x02;    // E083-E099
-      obPutW(ram + 0x8A21, 0x8B56); obPutW(ram + 0x8A23, 0x8BC6);  // E09D-E0A7
+      obPutW(ram + WR_HDMA1_PTR_A, 0x8B56); obPutW(ram + WR_HDMA1_PTR_B, 0x8BC6);  // E09D-E0A7
       memset(ram + 0x8B56, 0xFF, 0xE0);                            // E0AC-E0BC
       for (int k = 0; k < 30; k++) memset(ram + 0x8C36 + k * 8, 0xFE - k, 8);   // E0BF-E0EA
       memset(ram + 0x8D26, 0xE0, 0xE0);                            // E0EC-E0FC
       break;
     }
     case 0xC6E568:
-      obPutW(ram + 0x8A21, (uint16_t)(obW(ram + 0x8A21) + 8)); obPutW(ram + 0x8A23, (uint16_t)(obW(ram + 0x8A23) + 8));
+      obPutW(ram + WR_HDMA1_PTR_A, (uint16_t)(obW(ram + WR_HDMA1_PTR_A) + 8)); obPutW(ram + WR_HDMA1_PTR_B, (uint16_t)(obW(ram + WR_HDMA1_PTR_B) + 8));
       break;
     // $C6:E694 -- a falling rock's random place over the world at Lavos's fall (playthrough leg 122): two bytes of the
     // C0/FE00 table at the 8-bit cursor $1B30 (E694-E6AB: SEP #30, the cursor stored back two on), `$08 = r0 & 7F`,
@@ -1478,15 +1480,15 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       unsigned par = ram[(X + 0x26) & 0xFFFF] & 1;
       unsigned buf = two ? (par ? 0x9416 : 0x9176) : (par ? 0x8DF6 : 0x8B56);   // E49C-E4A7 / E4C2-E4CD
       obPutW(ram + (two ? 0x8A25 : 0x8A21), (uint16_t)buf);         // E4AA / E4D0
-      obPutW(ram + 0x0356, (uint16_t)buf);                         // E4AE / E4D4
+      obPutW(ram + WR_CIRCLE_LINES_PTR, (uint16_t)buf);                         // E4AE / E4D4
       obPutW(ram + (two ? 0x8A27 : 0x8A23), (uint16_t)(buf + 0xE0));   // E4B5 / E4DB
       { unsigned c = (ram[(X + 0x26) & 0xFFFF] | (ram[(X + 0x27) & 0xFFFF] << 8)) + 1;    // E4B9 / E4DF INC $0026,X
         ram[(X + 0x26) & 0xFFFF] = (uint8_t)c; ram[(X + 0x27) & 0xFFFF] = (uint8_t)(c >> 8); }
       #define OBW(o) ((unsigned)(ram[(X + (o)) & 0xFFFF] | (ram[(X + (o) + 1) & 0xFFFF] << 8)))
-      obPutW(ram + 0x0350, (uint16_t)OBW(0x14)); obPutW(ram + 0x0352, (uint16_t)OBW(0x18));   // E4E2-E4EB
-      obPutW(ram + 0x0354, (uint16_t)OBW(0x22)); obPutW(ram + 0x0358, 0x007E);                 // E4EE-E4F7
+      obPutW(ram + WR_CIRCLE_X, (uint16_t)OBW(0x14)); obPutW(ram + WR_CIRCLE_Y, (uint16_t)OBW(0x18));   // E4E2-E4EB
+      obPutW(ram + WR_CIRCLE_RADIUS, (uint16_t)OBW(0x22)); obPutW(ram + WR_CIRCLE_LINES_PTR + 2, 0x007E);                 // E4EE-E4F7
       if (g_owIrisCircle) g_owIrisCircle(ram, 0x00);                                   // E4FA TDC / E4FB JSL C3/0008
-      unsigned b356 = ram[0x0356] | (ram[0x0357] << 8);
+      unsigned b356 = ram[WR_CIRCLE_LINES_PTR] | (ram[WR_CIRCLE_LINES_PTR + 1] << 8);
       if (!OBW(0x22)) {                                            // E50A LDA $0022,X / BNE
         // (Every ADC of the stretch follows an ASL with no CLC: the carry is the shifted word's bit 15.)
         unsigned n8 = OBW(0x24), Y = ((OBW(0x18) << 1) + b356 + (OBW(0x18) >> 15)) & 0xFFFF;   // E50F-E51B ASL / ADC
@@ -1494,11 +1496,11 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
         unsigned src = Y, dst = (Y + 1) & 0xFFFF, cnt = ((n8 << 1) - 2) & 0xFFFF;   // E522-E528
         for (unsigned k = 0; k <= cnt; k++) ram[(dst + k) & 0xFFFF] = ram[(src + k) & 0xFFFF];   // E529 MVN $7E,$7E
       } else {
-        unsigned r352 = ram[0x0352] | (ram[0x0353] << 8);
+        unsigned r352 = ram[WR_CIRCLE_Y] | (ram[WR_CIRCLE_Y + 1] << 8);
         // E52E-E536 `LDA $0352 / DEC A / ASL A / ADC $0356`: at centre line 0 the ASL of FFFF carries, so a8 = the buffer - 1.
         unsigned d352 = (r352 - 1) & 0xFFFF, a8 = ((d352 << 1) + b356 + (d352 >> 15)) & 0xFFFF;
         unsigned Y = a8, Xd = ((OBW(0x24) << 1) + a8 + (OBW(0x24) >> 15)) & 0xFFFF;   // E538-E541 ASL / ADC $08
-        unsigned n = ram[0x0354] | (ram[0x0355] << 8);             // E542-E545
+        unsigned n = ram[WR_CIRCLE_RADIUS] | (ram[WR_CIRCLE_RADIUS + 1] << 8);             // E542-E545
         do {                                                       // E547-E553
           ram[Xd & 0xFFFF] = ram[Y & 0xFFFF]; ram[(Xd + 1) & 0xFFFF] = ram[(Y + 1) & 0xFFFF];
           Y = (Y - 2) & 0xFFFF; Xd = (Xd + 2) & 0xFFFF; n = (n - 1) & 0xFFFF;
@@ -1521,7 +1523,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       unsigned X = ram[0x4E] | (ram[0x4F] << 8);
       if (!g_owRom || g_owRomLen < 0xFD00) break;
       unsigned buf = (ram[(X + 0x24) & 0xFFFF] & 1) ? 0x9796 : 0x9A36;   // E5CA-E5D9
-      obPutW(ram + 0x8A29, (uint16_t)buf); obPutW(ram + 0x8A2B, (uint16_t)(buf + 0xE0));   // E5DC-E5E7
+      obPutW(ram + WR_HDMA_TABLE3_PTRS, (uint16_t)buf); obPutW(ram + WR_HDMA_TABLE3_PTRS + 2, (uint16_t)(buf + 0xE0));   // E5DC-E5E7
       { unsigned c = (ram[(X + 0x24) & 0xFFFF] | (ram[(X + 0x25) & 0xFFFF] << 8)) + 1;     // E5EB INC $0024,X (16-bit)
         ram[(X + 0x24) & 0xFFFF] = (uint8_t)c; ram[(X + 0x25) & 0xFFFF] = (uint8_t)(c >> 8); }
       unsigned ph = ram[(X + 0x22) & 0xFFFF] | (ram[(X + 0x23) & 0xFFFF] << 8), base = ram[0x26] | (ram[0x27] << 8);
@@ -1544,7 +1546,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       if (tgt == 0xC6E170) {
         ram[WR_HDMA_TABLE2] = 0xF0; ram[WR_HDMA_TABLE2 + 3] = 0xF0; ram[WR_HDMA_TABLE2 + 6] = 0x00;
         CtWorldHdmaSet(2, 0x40, 0x32, 0x8A42); ram[0x4A] |= 0x04;
-        obPutW(ram + 0x8A25, 0x9176); obPutW(ram + 0x8A27, 0x91E6);
+        obPutW(ram + WR_HDMA_TABLE2_PTRS, 0x9176); obPutW(ram + WR_HDMA_TABLE2_PTRS + 2, 0x91E6);
         memset(ram + 0x9176, 0xFF, 0x71); ram[0x9177] = 0xFF;      // (the word's high byte 00 is the MVN's first target)
         memset(ram + 0x91E6, 0xE0, 0x71);
       } else {
@@ -1575,8 +1577,8 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     // The held song's flag: E63D `LDA #01 / STA $7F01ED / RTL`, E644 `TDC / STA $7F01ED / RTL` (M = 8, D = 0). While it is set
     // the loader's zoning arm C2/2F0F plays $7E:29AE instead of the cell's song (1F4's script stores 0D there just before,
     // `13 00 00 0D` / `34 D1 7B`).
-    case 0xC6E63D: ram[0x101ED] = 0x01; break;
-    case 0xC6E644: ram[0x101ED] = 0x00; break;
+    case 0xC6E63D: ram[B7_IMAGE(B7_SONG_HELD)] = 0x01; break;
+    case 0xC6E644: ram[B7_IMAGE(B7_SONG_HELD)] = 0x00; break;
     // $C6:EE23 `REP #20 / LDX $4E / CLC / LDA $08 / ADC $0022,X / STA $0022,X / RTL`: the word $08 added to the object's +22.
     case 0xC6EE23: {
       unsigned X = ram[0x4E] | (ram[0x4F] << 8);

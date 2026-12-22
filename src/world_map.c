@@ -151,7 +151,7 @@ void CtWorldMapEnter(uint8_t* ram, uint8_t* vram) {
     for (int i = 0; i < 256; i++) for (int k = 0; k < 7; k++) ram[o++] = (uint8_t)(((0x10 + i) & 0xFF) | 0x80);
     ram[0x00] = 0x10; }
   ram[WR_HDMA_TABLE1] = 0xF0; ram[WR_HDMA_TABLE1 + 3] = 0xF0; ram[WR_HDMA_TABLE1 + 6] = 0;
-  obPutW(ram + 0x8A21, 0x8B56); obPutW(ram + 0x8A23, 0x8BC6);
+  obPutW(ram + WR_HDMA1_PTR_A, 0x8B56); obPutW(ram + WR_HDMA1_PTR_B, 0x8BC6);
   CtWorldHdmaSet(1, 0x40, 0x32, 0x8A35); ram[0x4A] |= 0x02;
   // C2/63DF -> C2/27DE: the world's seven char packets (C6:FD00[world] -> [$ED], C6:FE20) into $7F:9000 + k x 1000
   { unsigned h = owRomW6(0xFD00 + 2 * w);
@@ -235,8 +235,8 @@ static void owMul6F33(uint8_t* ram) {
 // 0); `$1BB8..$1BBD` the turned vertices, `$1BC4..` the edges (active, slope, x 8.8, top, bottom, lines left).
 static void owGaugeNeedle(uint8_t* ram, uint8_t* B) {
   unsigned buf;
-  if (!(ram[WR_LINE_BUFFER_FLIP] & 1)) { ram[WR_LINE_BUFFER_FLIP] |= 1; obPutW(ram + 0x8A21, 0x8DF6); obPutW(ram + 0x8A23, 0x8ED6); buf = 0x8DF6; }
-  else { ram[WR_LINE_BUFFER_FLIP] &= (uint8_t)~1; obPutW(ram + 0x8A21, 0x8B56); obPutW(ram + 0x8A23, 0x8C36); buf = 0x8B56; }
+  if (!(ram[WR_LINE_BUFFER_FLIP] & 1)) { ram[WR_LINE_BUFFER_FLIP] |= 1; obPutW(ram + WR_HDMA1_PTR_A, 0x8DF6); obPutW(ram + WR_HDMA1_PTR_B, 0x8ED6); buf = 0x8DF6; }
+  else { ram[WR_LINE_BUFFER_FLIP] &= (uint8_t)~1; obPutW(ram + WR_HDMA1_PTR_A, 0x8B56); obPutW(ram + WR_HDMA1_PTR_B, 0x8C36); buf = 0x8B56; }
   obPutW(ram + 0x16, (uint16_t)buf);
   ram[0x00] = 0x84; ram[0x01] = 0x70;
   unsigned ang = obW(B + 0x18);
@@ -397,10 +397,10 @@ static int obGaugeSwirl(uint8_t* ram, uint8_t* B) {
     CtWorldHdmaSet(3, 0x42, 0x1C, 0x8A4F); CtWorldHdmaSet(4, 0x42, 0x1D, 0x8A4F);
     ram[0x4A] |= 0x3C;
     ram[WR_LINE_BUFFER_FLIP] &= (uint8_t)~0x02;
-    obPutW(ram + 0x8A25, 0x9176); obPutW(ram + 0x8A27, 0x9256);
+    obPutW(ram + WR_HDMA_TABLE2_PTRS, 0x9176); obPutW(ram + WR_HDMA_TABLE2_PTRS + 2, 0x9256);
     obPutW(ram + 0x10, 0x9176);
     ram[WR_LINE_BUFFER_FLIP] &= (uint8_t)~0x04;
-    obPutW(ram + 0x8A29, 0x9796); obPutW(ram + 0x8A2B, 0x9876);
+    obPutW(ram + WR_HDMA_TABLE3_PTRS, 0x9796); obPutW(ram + WR_HDMA_TABLE3_PTRS + 2, 0x9876);
     obPutW(ram + 0x13, 0x9796);
     unsigned t = obW(B + 0x18);
     obPutW(ram + 0x08, (uint16_t)t);
@@ -417,12 +417,12 @@ static int obGaugeSwirl(uint8_t* ram, uint8_t* B) {
   unsigned ad, bc;                                                     // C2/7087
   if (!(ram[WR_LINE_BUFFER_FLIP] & 0x02)) {
     ram[WR_LINE_BUFFER_FLIP] |= 0x02;
-    obPutW(ram + 0x8A25, 0x9416); obPutW(ram + 0x8A27, 0x94F6); obPutW(ram + 0x8A29, 0x9A36); obPutW(ram + 0x8A2B, 0x9B16);
+    obPutW(ram + WR_HDMA_TABLE2_PTRS, 0x9416); obPutW(ram + WR_HDMA_TABLE2_PTRS + 2, 0x94F6); obPutW(ram + WR_HDMA_TABLE3_PTRS, 0x9A36); obPutW(ram + WR_HDMA_TABLE3_PTRS + 2, 0x9B16);
     memmove(ram + 0x9416, ram + 0x9178, 0x1BF); memmove(ram + 0x9A36, ram + 0x9798, 0x1BF);
     ad = 0x9416; bc = 0x9A36;
   } else {
     ram[WR_LINE_BUFFER_FLIP] &= (uint8_t)~0x02;
-    obPutW(ram + 0x8A25, 0x9176); obPutW(ram + 0x8A27, 0x9256); obPutW(ram + 0x8A29, 0x9796); obPutW(ram + 0x8A2B, 0x9876);
+    obPutW(ram + WR_HDMA_TABLE2_PTRS, 0x9176); obPutW(ram + WR_HDMA_TABLE2_PTRS + 2, 0x9256); obPutW(ram + WR_HDMA_TABLE3_PTRS, 0x9796); obPutW(ram + WR_HDMA_TABLE3_PTRS + 2, 0x9876);
     memmove(ram + 0x9176, ram + 0x9418, 0x1BF); memmove(ram + 0x9796, ram + 0x9A38, 0x1BF);
     ad = 0x9176; bc = 0x9796;
   }
@@ -772,7 +772,7 @@ static void owScanTable(uint8_t* ram, uint16_t base, uint8_t count, unsigned rec
   } while (y);
   obPutW(ram + out, 0xFFFF);
 }
-static void owScanName(uint8_t* ram) { ram[WR_PLACE_NAME_ID] = ram[(0x7E02 + obW(ram + 0x1B32)) & 0xFFFF]; }   // C2/6263
+static void owScanName(uint8_t* ram) { ram[WR_PLACE_NAME_ID] = ram[(WR_ENTRANCE_REC + 2 + obW(ram + WR_ENTRANCE_REC_OFFSET)) & 0xFFFF]; }   // C2/6263
 // C2/3349: `$1B44` = what the scan found (bit 0 an entrance, bit 1 a transition cell, bit 2 an event cell), and C2:337E by it.
 static void owScanAct(uint8_t* ram, uint8_t* B) {
   ram[WR_PLACE_NAME_ID] = 0;                                                     // 334B STZ $1B58
@@ -780,22 +780,22 @@ static void owScanAct(uint8_t* ram, uint8_t* B) {
   if (!(ram[WR_ENTRANCE_REC_OFFSET + 1] & 0x80)) f |= 1;
   if (!(ram[WR_TRANSITION_CELL_REC_OFFSET + 1] & 0x80)) f |= 2;
   if (!(ram[WR_EVENT_CELL_REC_OFFSET + 1] & 0x80)) f |= 4;
-  ram[0x00] = f; ram[0x1B44] = f;
+  ram[0x00] = f; ram[WR_CELL_KINDS] = f;
   if (f == 1 || f == 3) { B[2] = 1; owScanName(ram); return; }         // 338F: an entrance -- its name for the banner
   if (f == 2) {                                                        // 339A: a transition cell -- C2/6286, module 4
     B[2] = 1;
-    ram[0x1B47] = ram[(0x8183 + obW(ram + 0x1B36)) & 0xFFFF];
+    ram[0x1B47] = ram[(WR_TRANSITION_CELL_REC + 3 + obW(ram + WR_TRANSITION_CELL_REC_OFFSET)) & 0xFFFF];
     ram[MR_WORLD_LOOP_STATE] = 0x04;
     { static int said = 0; if (!said) { said = 1; fprintf(stderr, "owscan: UNDERIVED a transition cell: `$027C = 4` (C2/250D) is not ported\n"); } }
     return;
   }
   if (f >= 4) {                                                        // 33AA / 33D4: an event cell
     if (f & 1) owScanName(ram);                                        // 33D4 JSR C2/6263
-    unsigned i = ((unsigned)ram[(0x8302 + obW(ram + 0x1B34)) & 0xFFFF] << 1) & 0xFF;   // C2/626E (ASL with M 8)
-    ram[WR_EVENT_SCRIPT_PTR] = ram[0x8480 + i]; ram[WR_EVENT_SCRIPT_PTR + 1] = ram[0x8481 + i];
-    CtWorldSpawnVm(ram, 0x7F, obW(ram + 0x1B45));                      // 33AD LDA #7F / LDX $1B45 / JSR C2/04D9
+    unsigned i = ((unsigned)ram[(WR_EVENT_CELL_REC + 2 + obW(ram + WR_EVENT_CELL_REC_OFFSET)) & 0xFFFF] << 1) & 0xFF;   // C2/626E (ASL with M 8)
+    ram[WR_EVENT_SCRIPT_PTR] = ram[WR_EVENT_SCRIPT_TABLE + i]; ram[WR_EVENT_SCRIPT_PTR + 1] = ram[WR_EVENT_SCRIPT_TABLE + 1 + i];
+    CtWorldSpawnVm(ram, 0x7F, obW(ram + WR_EVENT_SCRIPT_PTR));                      // 33AD LDA #7F / LDX $1B45 / JSR C2/04D9
     obPutW(ram + 0x1B3B, 0); obPutW(ram + 0x1B3D, 0); obPutW(ram + 0x1B3F, 0);
-    ram[(0x8300 + obW(ram + 0x1B34)) & 0xFFFF] &= 0x7F;               // 33C1-33CA: once
+    ram[(WR_EVENT_CELL_REC + obW(ram + WR_EVENT_CELL_REC_OFFSET)) & 0xFFFF] &= 0x7F;               // 33C1-33CA: once
     ram[WR_EVENT_MODE] = 0x01;
     if (f & 1) ram[WR_EVENT_SCRIPT_DONE] = 0;                                        // 3400 STZ $1B43 (33D4's arm only)
   }
@@ -815,12 +815,12 @@ int obEntryScan(uint8_t* ram, uint8_t* B) {
     }
     if (!(ram[WR_CELL_SCAN_FLAGS] & 0x02)) {                                       // 329F-32B2
       ram[WR_PLACE_NAME_ID] = 0;
-      obPutW(ram + 0x1B32, 0xFFFF); obPutW(ram + 0x1B34, 0xFFFF); obPutW(ram + 0x1B36, 0xFFFF);
+      obPutW(ram + WR_ENTRANCE_REC_OFFSET, 0xFFFF); obPutW(ram + WR_EVENT_CELL_REC_OFFSET, 0xFFFF); obPutW(ram + WR_TRANSITION_CELL_REC_OFFSET, 0xFFFF);
     }
   } else if (ram[WR_EVENT_MODE] == 1) {
     if (ram[WR_EVENT_SCRIPT_DONE]) {                                                 // 32B7-32C8
       ram[WR_EVENT_MODE] = 0;
-      obPutW(ram + 0x1B32, 0xFFFF); obPutW(ram + 0x1B34, 0xFFFF); obPutW(ram + 0x1B36, 0xFFFF);
+      obPutW(ram + WR_ENTRANCE_REC_OFFSET, 0xFFFF); obPutW(ram + WR_EVENT_CELL_REC_OFFSET, 0xFFFF); obPutW(ram + WR_TRANSITION_CELL_REC_OFFSET, 0xFFFF);
     }
   } else {
     static int said = 0;
@@ -892,7 +892,8 @@ size_t CtWorldLoadTriggers(uint8_t* ram, int world) {
   if (!plen) return 0;
   memcpy(ram + 0x10400, pk, plen);                                     // C3/0002 -> $7F:0400
   unsigned x = 1u + 7u * (pk[0] ? pk[0] : 0x10000u);                  // past the entrances (2A8B-2AC7)
-  static const struct { uint16_t at, cnt; uint8_t rec; } L[3] = { { 0x8300, 0x1B39, 3 }, { 0x8180, 0x1B3A, 3 }, { 0x8480, 0, 2 } };
+  static const struct { uint16_t at, cnt; uint8_t rec; } L[3] = { { WR_EVENT_CELL_REC, WR_EVENT_CELL_REC_COUNT, 3 }, { WR_TRANSITION_CELL_REC, WR_TRANSITION_CELL_REC_COUNT, 3 },
+                                                                     { WR_EVENT_SCRIPT_TABLE, 0, 2 } };
   for (int k = 0; k < 3; k++) {
     unsigned n = pk[x & 0xFFFF]; x++;
     if (L[k].cnt) ram[L[k].cnt] = (uint8_t)n;
