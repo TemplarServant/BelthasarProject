@@ -23,6 +23,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   above the view, as it does in the middle (#371).
 - A character standing outside the original view is no longer drawn behind the furniture in front of which they sit: the
   Elder of Porre had no head (#375). Nor is a glow the room covers drawn over it there.
+- In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
 
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own

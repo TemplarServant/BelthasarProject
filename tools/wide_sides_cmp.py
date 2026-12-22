@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-r"""The widescreen's sides follow the view's rules (a mod): three cases, one line each.
+r"""The widescreen's sides follow the view's rules (a mod): four cases.
 
-    python tools/wide_sides_cmp.py [elder] [figure] [flee]          # default: all three
+    python tools/wide_sides_cmp.py [elder] [corner] [figure] [flee]          # default: all four
 
 elder (issue #375): loc 032, the Elder on his sofa, once in the view and once past its right edge (Crono further left).
 His head is a half of OBJ priority 3 (`$0C00,X` bits 4-5) over the sofa's priority tiles. The two pictures of him, 28 x 40:
@@ -12,6 +12,16 @@ and loc 165, a book on a table left of the view with a glow of OBJ priority 1 un
 OBJ 0 and 1): the same 48 x 48 of the room in the sides and in the 256 view, Crono further left:
 
     wide-sides: glow: beside the view against the 256 picture: <d> px differ
+
+corner: two objects of loc 165 beside the view that the edge of "The display's" picture cuts -- a reader whose feet stand in the
+extra lines above, the Nu whose head reaches the lines below -- and that the ROM has not latched yet (C0/A88D: only near the 256
+view): the same piece of the room in the extra lines and in the 256 view, the camera elsewhere:
+
+    wide-sides: corner: <who>: in the extra lines against the 256 picture: <d> px differ
+
+and scene 8, whose script has an object with no place yet (it stands at the map's (0, 0)): what is drawn there, past the room:
+
+    wide-sides: corner: an object with no place: <d> px drawn
 
 figure (issue #374): a BG3 figure the effect's program places stands in one place. Frog Squash (Frog's tech 7) and
 Marle's iceberg (tech 5) in the forest's fight, whose view stands at the picture's left edge: over the effect's frames,
@@ -95,6 +105,24 @@ def elder(tmp):
         return out + ['wide-sides: glow: a picture is missing']
     return out + ['wide-sides: glow: beside the view against the 256 picture: %d px differ'
                   % int((side[40:88, 6:54] != view[136:184, 31:79]).any(2).sum())]
+
+
+def corner(tmp):
+    out = []
+    # who, Crono in the taller picture, the piece there (x, y, w, h), Crono in the 256 picture, the same piece's (x, y) there
+    for who, at, (x, y, w, h), at2, (x2, y2) in (('the reader', ('240', '270'), (44, 0, 24, 18), ('80', '180'), (44, 57)),
+                                                 ('the Nu', ('80', '100'), (190, 262, 28, 8), ('80', '250'), (190, 149))):
+        tag = 'corner%s' % at[0]
+        a = shots(tmp, tag, 'widescreen=display\n', [60], ['--scene', '357', '--at', *at], size='1920x1080').get(60)
+        b = shots(tmp, tag + 'v', 'widescreen=off\n', [60], ['--scene', '357', '--at', *at2]).get(60)
+        if a is None or b is None:
+            out.append('wide-sides: corner: %s: a picture is missing' % who)
+            continue
+        out.append('wide-sides: corner: %s: in the extra lines against the 256 picture: %d px differ'
+                   % (who, int((a[y:y + h, x:x + w] != b[y2:y2 + h, x2:x2 + w]).any(2).sum())))
+    a = shots(tmp, 'corner8', 'widescreen=display\n', [60], ['--scene', '8'], size='1920x1080').get(60)
+    return out + ['wide-sides: corner: an object with no place: %s'
+                  % ('a picture is missing' if a is None else '%d px drawn' % int((a[:23, 90:134] != 0).any(2).sum()))]
 
 
 def tech_shots(tmp, name, mod, frames):
@@ -183,7 +211,7 @@ def flee(tmp, mod):
 
 
 def main():
-    want = sys.argv[1:] or ['elder', 'figure', 'flee']
+    want = sys.argv[1:] or ['elder', 'corner', 'figure', 'flee']
     if ('figure' in want or 'flee' in want) and not os.path.exists(os.path.join(ROOT, SEED)):
         print('wide-sides: SKIP, no %s (tools/fixtures.py make %s)' % (SEED, SEED)); return
     tmp = tempfile.mkdtemp(prefix='wide_sides_')
@@ -192,6 +220,8 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("CT_WIDE_SIDES_JOBS", "4"))) as ex:
         if 'elder' in want:
             jobs.append(ex.submit(elder, tmp))
+        if 'corner' in want:
+            jobs.append(ex.submit(corner, tmp))
         if 'figure' in want:
             jobs += [ex.submit(figure, tmp, n) for n in FIGURES] + [ex.submit(frog, tmp, m) for m in ('21:9', 'display')]
         if 'flee' in want:

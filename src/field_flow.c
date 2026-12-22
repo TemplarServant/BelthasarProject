@@ -257,6 +257,7 @@ void fieldWideLatchFrame(FieldMain* fm) {
       int sx = ax - fm->camx, sy = ay - fm->camy;
       int held = pl && shown && !romList[o] && (sx < fm->wideX || sx >= fm->wideX + CAMW);
       if (pl && !held) { memset(&fm->sidePlay[o], 0, sizeof fm->sidePlay[o]); continue; }   // latched: the ROM's, in the list below
+      if (!CtSceneActorInRoom(fm->f.vm, o)) continue;        // (no place yet: it stands at the map's (0, 0))
       const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
       int cls = w7[FV_OBJ_STATE + o * 2], vis = w7[0x1A81 + o * 2];
       if (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80)) continue;
@@ -274,6 +275,11 @@ void fieldWideLatchFrame(FieldMain* fm) {
       fm->sideShown[o] = 1;
     }
   }
+}
+// The animation frame the sides show object `o` in this frame, or -1: not theirs.
+int fieldWideObjFrame(int o) {
+  for (int k = 0; k < g_sideObjs.n; k++) if (g_sideObjs.e[k].obj == o) return g_sideObjs.e[k].af;
+  return -1;
 }
 // ...and their drawing, behind the ROM's own sprites, by the view's rules: each half at its OBJ priority, a half of
 // priority 0 / 1 behind the map (`sten`, the view's) -- for an object standing in the room; past its edge there is no map.

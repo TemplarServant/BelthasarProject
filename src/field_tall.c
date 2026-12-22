@@ -95,6 +95,7 @@
 #include "field_bcompose.h"
 #include "field_worldloop.h"
 #include "field_tall.h"
+#include "field_flow.h"      // fieldWideObjFrame: the frame the sides show an object in
 
 // The field's extra lines (a mod: the display's picture, settings.h CT_WIDE_DISPLAY; docs/ROADMAP.md R2): a picture
 // taller than the 224 lines (hostPicH) shows the field's map above and below the game's view, as the widescreen's sides
@@ -272,8 +273,8 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
     int ord[64], key[64], n = 0;
     for (int o = 0; o < fm->nact && o < 64; o++) {
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-      if (!pl || sp < 0) continue;
-      if (o != fm->pObj) {
+      if (sp < 0 || !CtSceneActorInRoom(fm->f.vm, o)) continue;   // (latched or not: the ROM's latch ends near the 256
+      if (o != fm->pObj || !pl) {                        //  view, and these lines go past it at the corners and below)
         int cls = w7[0x1100 + o * 2], vis = w7[0x1A81 + o * 2];
         if (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80)) continue;
       } else if (CtSceneActorCount(fm->f.vm) > 1 && CtSceneActorHidden(fm->f.vm, o)) continue;
@@ -286,7 +287,10 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
     for (int q = 0; q < n; q++) {
       const int o = ord[q];
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-      int af = o == fm->pObj ? (w7[0x0F01 + o * 2] != 0xFF ? w7[0x0F01 + o * 2] : 0) : fm->actorAf[o];
+      int af = fieldWideObjFrame(o);                   // (beside the view too: the frame the sides show)
+      const int own = !pl || af >= 0;                  // (its palette row is allocated as it latches, C0/71BC: until then
+                                                       //  the sheet's colours, as in the sides)
+      if (af < 0 && pl) af = o == fm->pObj ? (w7[0x0F01 + o * 2] != 0xFF ? w7[0x0F01 + o * 2] : 0) : fm->actorAf[o];
       if (af < 0) {                                    // (outside the ROM's window: picture only)
         int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
         uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
@@ -295,7 +299,7 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
       } else memset(&fm->tallPlay[o], 0, sizeof fm->tallPlay[o]);
       const int tp = (w7[0x0C00 + o * 2] >> 4) & 3, bp = (w7[0x0C01 + o * 2] >> 4) & 3;
       g_tallObjs[side].e[g_tallObjs[side].n++] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay,
-                                                                  (uint8_t)tp, (uint8_t)bp, (int8_t)((w7[0x0F81 + o * 2] >> 1) & 7) };
+                                                                  (uint8_t)tp, (uint8_t)bp, (int8_t)(own ? -1 : (w7[0x0F81 + o * 2] >> 1) & 7) };
     }
   }
 }
@@ -321,7 +325,7 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   for (int q = 0; q < so->n; q++) {
     const CtFrameSheetObj* e = &so->e[q];
     drawSprite(&fm->assets, band, fm->sidx, fm->spal, e->spr, e->af, e->x - cx, e->y - by, front, e->topPrio, e->botPrio,
-               drawn, g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
+               drawn, e->pal < 0 ? NULL : g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
   }
   g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0;
   const CtFrameEdge* e = &map->edge;

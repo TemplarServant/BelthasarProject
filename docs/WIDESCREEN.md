@@ -299,7 +299,9 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
 - *The objects* (R3, 2026-12-13; `fieldTallSprites`): drawn over the extra lines from the sprite sheets, picture only, as
   the sides draw the objects past the view. An object the ROM draws this frame shows the frame the view shows, so a
   sprite crossing the view's edge goes on whole; one outside the ROM's window (C0/A88D latches only near the view) is
-  animated by its own playback, and nothing is written. Its halves' priorities ($0C00 / $0C01) meet the map as in the
+  animated by its own playback, and nothing is written -- or, where it stands beside the view too, shows the frame the
+  sides show. Until it latches it has no palette row of its own (C0/71BC allocates it then), so it takes its sheet's
+  colours, as in the sides (`tools/wide_sides_cmp.py corner`). An object no script has placed yet is not drawn. Its halves' priorities ($0C00 / $0C01) meet the map as in the
   view: a priority-0/1 half under BG1/BG2 where the bake's level says so, BG1/BG2's priority tiles and BG3's
   priority-1 pixels over a sprite unless a priority-3 half is in front. `CT_TALL_NOOBJ` (measurement) leaves them out.
 - *The per-line effects* (R4, 2026-12-13): each extra line takes the entry of the game's line nearest to it, as the
