@@ -3939,7 +3939,7 @@ static void battleBootHdmaInit(CtBattleHost* h) {
       } }
     #undef W16
     memset(h->fxBg3Map, 0, sizeof h->fxBg3Map); memset(h->fxBg3Chr, 0, sizeof h->fxBg3Chr);
-    memset(h->fxWinSel, 0, sizeof h->fxWinSel); h->fxWinTbl = 0xC9A2; }
+    memset(h->fxWinSel, 0, sizeof h->fxWinSel); h->fxWinTbl = 0xC9A2; gBattleTailHdma = 0; }
   // ...and the same routine's HDMA staging: D1/F1DF `$CCA1 / $CA21 / $CA22 := $EC & 01` (the band layout), D1/F1F1
   // `STZ $CA17`, D1/F3C4 both window buffers `$C161,X / $C4E1,X := 00FF` (X < $380), D1/F3D8 `STZ $BB05,X` (X < $180),
   // D1/F3E2 `$CCEE,X := $2030,X` (X < $10: CGRAM words 24-31), D1/F3F4 `LDA #08 / JSL CE:EE6E`, the boot preset.
@@ -4772,6 +4772,10 @@ void CtBattleTailFrame(CtBattleHost* h, int db0) {
   // it was), `TRB $53`, FD/C1EE: the field's tables are live again under the tail, and its STA $420C (absolute: the
   // interrupted code's bank) decides whether they run (CtAudioSetRuleHdma, the exit's chain).
   h->mem[FR_HDMA_BUILD_FLAGS] |= 0x80; CtHdmaTableBuild(h->mem); CtHdmaTableBuild(h->mem); h->mem[FR_HDMA_BUILD_FLAGS] &= 0x7F;
+  // ...and so does the picture (battle_effects.c btFxCompose): with DB = 0 the field's channels feed its registers, over the
+  // fight's CGWSEL and window selects, which no channel of the field's writes; once DB is $7E again HDMA is off (D1/F4CE)
+  // and they hold. battle_boot.md, "The tail's picture".
+  if (db0) gBattleTailHdma = 1; else if (gBattleTailHdma) gBattleTailHdma = 2;
   // D1/F4F5-F545: the six scroll registers take `$2C70..$2C7B` themselves -- no records any more -- with long stores,
   // BEFORE D1/F549's drift: the picture shows the counters as the last NMI left them (CtBattleArenaFillWords: these
   // words). battle_picture_lags.md.

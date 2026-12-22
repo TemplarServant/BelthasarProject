@@ -61355,6 +61355,46 @@
       ]
     },
     {
+      "name": "field-picture-exit-tail-has-the-fields-hdma-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "exit-tail-has-the-fields-hdma"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: exit-tail-has-the-fields-hdma leg 137v +11030 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: exit-tail-has-the-fields-hdma "
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "while a fight's exit uploads the field's song, the picture has the field's HDMA over the fight's window registers",
+      "notes": "THE EXIT TAIL'S PICTURE. CD/043E `JSL C0/000B` uploads the field's song with D1/F4C0 as the NMI: it builds the field's HDMA tables (C0/0005) and enables them with an absolute `STA $420C`, which is the register only when the interrupted code has DB = 0 -- inside C7, every frame of the upload. The field's channels write TM / TS, window 1's edges, CGADSUB and COLDATA, and none writes CGWSEL or WOBJSEL, so the fight's stay. Playthrough leg 137v f11030 (the Mother Brain, loc 10C): $0BE0 = 17 and COLDATA (8,8,0), which the field keeps inside the beam's window, tint the whole screen yellow; the port drew the fight's own registers (50188 px). 14 pictures on the cartridge (f11024-f11037, the last with no HDMA and the registers held): the number is the song upload's, which the port prices at a frame more, the colour is register state. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. disasm/notes/battle_boot.md, \"The tail's picture\".",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  if (db0) gBattleTailHdma = 1; else if (gBattleTailHdma) gBattleTailHdma = 2;",
+          "replace": "  /* MUT: the tail's picture keeps the fight's registers */",
+          "why": "D1/F4E6 `STA $420C` with DB = 0: the field's channels run while the song uploads"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  uint8_t reg[0x40]; if (tail) memcpy(reg, gBtRegHeld, sizeof reg); else memset(reg, 0, sizeof reg);",
+          "replace": "  uint8_t reg[0x40]; memset(reg, 0, sizeof reg); if (tail) reg[0x30] = 0x30; /* MUT: CGWSEL is not the fight's */",
+          "why": "no field channel writes CGWSEL: the fight's 02 stays, and nothing prevents the math"
+        }
+      ]
+    },
+    {
       "name": "field-picture-number-row-loses-its-first-digit-vs-cartridge",
       "argv": [
         "python",

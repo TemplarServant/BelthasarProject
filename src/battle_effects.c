@@ -5,6 +5,7 @@
 #include <string.h>
 #include <limits.h>
 #include "battle_ram.h"
+#include "field_ram.h"
 #include "romview.h"
 #include "battle.h"
 #include "rom_verify.h"
@@ -263,6 +264,10 @@ static void battleShakeFrame(CtBattleHost* h) {
 // `$2C74..$2C7A` after the fill in the same NMI, so the picture takes the layers' places from these.
 uint8_t gArenaFillWords[12];
 const uint8_t* gArenaFillMem;
+// The HDMA the picture has (btFxCompose): 0 the fight's program, 1 the FIELD's channels -- an exit-tail NMI whose
+// D1/F4E6 `STA $420C` found DB = 0 --, 2 none: the registers hold what the last line left.
+int gBattleTailHdma;
+int CtBattleTailHdma(void) { return gBattleTailHdma; }
 const uint8_t* CtBattleArenaFillWords(const uint8_t* mem) { return (mem && mem == gArenaFillMem) ? gArenaFillWords : NULL; }
 void battleScrollFill(CtBattleHost* h) {
   uint8_t* s = h->mem;
@@ -1139,23 +1144,37 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
   if (!wide) memset(gBattleFxArenaOff, 0, sizeof gBattleFxArenaOff);
   if (!wide) memset(gBattleFxRow, 0, sizeof gBattleFxRow);
   if (!fb || !cov || !mem || !h || !h->mvInited || W <= 0 || H <= 0) return;
-  static const uint16_t tbl[6] = { 0xC867, 0xC8EE, 0xC91B, 0xC948, 0xC975, 0 };
-  static const int unit[6] = { 4, 4, 4, 4, 2, 4 };
+  static const uint16_t tblFight[6] = { 0xC867, 0xC8EE, 0xC91B, 0xC948, 0xC975, 0 };
+  static const int unitFight[6] = { 4, 4, 4, 4, 2, 4 };
+  // The exit tail (gBattleTailHdma): the FIELD's program, FD/C1EE's channels over the table set `$0153 & 0F` names (FD/C264-C2BD:
+  // $7F:0F80 or $7F:1238, a channel every $57 bytes) -- 0 the map bases, 3 BG3's scroll, 4 TM / TS and their windows, 5
+  // window 1's edges ($2126, mode 1), 6 CGADSUB and COLDATA ($2131, mode 1), none for BGMODE. CGWSEL, BGMODE and window 2
+  // keep what the fight's last line left (gBtRegHeld); in the frame without HDMA every one does.
+  static const uint16_t tblField[6] = { 0 * 0x57, 3 * 0x57, 4 * 0x57, 6 * 0x57, 0, 5 * 0x57 };
+  static const int unitField[6] = { 4, 4, 4, 2, 0, 2 };
+  static const uint8_t onField[6] = { 0x01, 0x08, 0x10, 0x40, 0, 0x20 };   // (their bits of `$28`, the mask C0/0AFF returns)
+  static uint8_t gBtRegHeld[0x40]; static int gBtBg3Held[2];
+  const int tail = gBattleTailHdma;
+  const int* unit = tail ? unitField : unitFight;
+  const uint16_t setBase = (mem[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x1238 : 0x0F80;
+  const uint8_t hdmaen = tail == 1 ? mem[FR_HDMAEN_SHADOW] : 0;
+  if (tail) mem += 0x10000;                                        // (the tables and their records are bank $7F's)
   BtHdmaCh ch[6];
-  const uint8_t* early = gBattleFxCutN ? gBattleFxCutSnap[0] : mem;  // the tables the runs below the first cut read
+  const uint8_t* early = !tail && gBattleFxCutN ? gBattleFxCutSnap[0] : mem;  // the tables the runs below the first cut read
   for (int i = 0; i < 6; i++) {                                    // dma_initHdma (line 0: before the cut)
     BtHdmaCh* c = &ch[i];
-    c->mem = mem; c->unit = unit[i]; c->tbl = i == 5 ? h->fxWinTbl : tbl[i];
-    c->rep = early[c->tbl++]; c->term = c->rep == 0;
+    c->mem = mem; c->unit = unit[i];
+    c->tbl = tail ? (uint16_t)(setBase + tblField[i]) : i == 5 ? h->fxWinTbl : tblFight[i];
+    c->rep = early[c->tbl++]; c->term = c->rep == 0 || (tail && !(hdmaen & onField[i]));
     c->ind = c->base = (uint16_t)(early[c->tbl] | (early[(uint16_t)(c->tbl + 1)] << 8)); c->tbl += 2;
     c->doT = 1;
   }
-  uint8_t reg[0x40]; memset(reg, 0, sizeof reg);
+  uint8_t reg[0x40]; if (tail) memcpy(reg, gBtRegHeld, sizeof reg); else memset(reg, 0, sizeof reg);
   // The entry each channel's registers came from (its base, at the last transfer): the table steps to its NEXT entry a
   // line before that entry's first transfer, so `ch[i].base` on a band's last row is already the next band's.
   // battle_effect_orbit.md, source notes.
   uint16_t from[6]; for (int i = 0; i < 6; i++) from[i] = ch[i].base;
-  int hs3 = 0, vs3 = 0, sp = 0, sp2 = 0;
+  int hs3 = tail ? gBtBg3Held[0] : 0, vs3 = tail ? gBtBg3Held[1] : 0, sp = 0, sp2 = 0;
   const uint8_t* ws = h->fxWinSel;                                 // $2123 $2124 $2125 $212A $212B
   if (!wide) gBattleFxFixFrameStart = gBattleFxFixCarry;
   const int fix0 = wide ? gBattleFxFixFrameStart : gBattleFxFixCarry;
@@ -1163,7 +1182,8 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
   static int dbgF = -2; if (dbgF == -2) { const char* e = getenv("CT_BATTLE_FXLINES"); dbgF = e ? atoi(e) : -1; }
   for (int line = 0; line < H; line++) {
     const uint8_t* rd = mem;                                       // this run is line `line`'s (h 1104): the cuts
-    for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
+    for (int k = 0; k < gBattleFxCutN && !tail; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
+    if (tail && line == 211) for (int i = 0; i < 6; i++) ch[i].term = 1;   // (the V-IRQ D1/FE97: `STA $420C` = 0)
     for (int i = 0; i < 6; i++) {                                  // dma_doHdma: transfers
       BtHdmaCh* c = &ch[i];
       if (c->term || !c->doT) continue;
@@ -1175,8 +1195,8 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
           case 1: if (j < 2) { hs3 = ((v << 8) | (sp & 0xF8) | (sp2 & 7)) & 0x3FF; sp = sp2 = v; }   // ppu.c $2111
                   else { vs3 = ((v << 8) | sp) & 0x3FF; sp = v; } break;                              //       $2112
           case 2: reg[0x2C + j] = v; break;
-          case 3: reg[0x30 + j] = v;
-                  if (j == 2) { if (v & 0x80) fixB = v & 0x1F; if (v & 0x40) fixG = v & 0x1F; if (v & 0x20) fixR = v & 0x1F; }
+          case 3: reg[(tail ? 0x31 : 0x30) + j] = v;
+                  if (j == (tail ? 1 : 2)) { if (v & 0x80) fixB = v & 0x1F; if (v & 0x40) fixG = v & 0x1F; if (v & 0x20) fixR = v & 0x1F; }
                   break;
           case 4: reg[0x05 + j] = v; break;
           case 5: reg[0x26 + j] = v; break;
@@ -1208,6 +1228,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
     // Whose line this is: the effect's registers reach a line only through the shadow blocks: channel 4's entry at $BE8D
     // (D1/E7AF) and channel 5's at $BE95, or a per-line colour ramp's records $BB05..$BC84 (`80 00` / `80 10`, cleared by
     // CD/0CF7). The HUD band's lines ($C02B / $C02F) are CtBattleHudRender's. battle_effect_orbit.md sec. 9.
+    if (tail) { from[2] = 0xBE8D; from[3] = 0xBE95; }              // (the field's program has no band: every line is the arena's)
     gBattleFxRowModelled[line] = from[2] == 0xBE8D && (from[3] == 0xBE95 || (from[3] >= 0xBB05 && from[3] < 0xBB05 + 0x180))
                                  && !(cgwsel & 0x01) && (!(addSub && (TS & 0x1B) && (cgadsub & 0x3F)) || subRest
                                                          || battleFxSubObjOnly(TS, TSW, cgwsel, cgadsub, ws)
@@ -1289,7 +1310,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
     const uint8_t* rd = mem;
     for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
     BtHdmaCh* c = &ch[3];
-    if (c->term) break;
+    if (c->term || tail) break;
     if (c->doT)
       for (int j = 0; j < c->unit; j++) {
         uint8_t v = rd[c->ind++];
@@ -1304,7 +1325,8 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
       c->doT = 1;
     }
   }
-  if (!wide) gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);
+  if (!wide) { gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);
+               memcpy(gBtRegHeld, reg, sizeof gBtRegHeld); gBtBg3Held[0] = hs3; gBtBg3Held[1] = vs3; }
 }
 // BG3's front pixels, once the sprites are in `fb`. Marked 1: the compositor's pixel comes back (`atCompose`), in front
 // of every OBJ and BG1/BG2 priority tile. Marked 2: ppu_handlePixel's math against the sub screen, now the pixel under

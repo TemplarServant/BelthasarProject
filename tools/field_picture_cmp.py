@@ -289,6 +289,10 @@ PICTURES = {
     # the PPU fetches, and the lowest entry in range is the number's first digit (C1/5BFF-5CAB lays the row in ascending
     # entries from left to right): its rows are lost, not the last digit's.
     'number-row-loses-its-first-digit': dict(leg='137v_geno_dome_mother_brain', at=0, frames=6321, own=True, clock=True, lag=-1),
+    # The same fight's exit tail: C0/1BE6 uploads the field's song under D1/F4C0, whose `STA $420C` (DB = 0 inside C7) runs the
+    # FIELD's HDMA channels -- CGADSUB 17, COLDATA (8,8,0) -- over the fight's CGWSEL 02 and WOBJSEL 00: the whole screen
+    # takes the colour the field keeps inside the beam's window (50188 px).
+    'exit-tail-has-the-fields-hdma': dict(leg='137v_geno_dome_mother_brain', at=0, frames=11030, own=True, clock=True, lag=-1),
     # Leg 153 (the Black Omen, two Synchrites and a smoke over Magus): lines 50-61 hold 18 OBJ entries, 36 slivers; the
     # PPU fetches 34, last entry first, so the front enemy's first cell (OAM 12, x 207) is not drawn on them.
     'fight-obj-line-limit-drops-the-front-slivers': dict(leg='153_omen_circuit_j', at=0, frames=16200, own=True, clock=True),

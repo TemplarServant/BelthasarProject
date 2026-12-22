@@ -159,6 +159,29 @@ keeps the shipped page; only an NMI taken inside C7 (DB = 0, the chain's uploads
 later typed box revealed its halves on the other frames (leg 67 f16200 / f20100, leg 51 f3900). battle.c
 CtBattleTailFrame(h, db0) now does D1/F4C0 alone (field-picture-exit-tail-nmi-is-d1-f4c0-vs-cartridge).
 
+### The tail's picture (2026-12-22)
+
+What the tail's NMI does with the HDMA is on the screen too, not only in the SPC's clock (battle_ai_interp.md, "The exit's
+chain"). D1/F4CE clears it with a long store; D1/F4E2 `JSL C0/0005` builds the field's tables, points the channels at them
+(FD/C1EE, bank $7F, the set `$0153 & 0F` names) and returns `$28`, the field's mask; D1/F4E6 `STA $420C` is absolute:
+
+* **An NMI inside C7 (DB = 0, the chain's uploads): the field's channels run**, lines 0-210 (the V-IRQ D1/FE97 stores 0).
+  They write the map bases, the three scrolls, TM / TS / TMW / TSW, window 1's edges, CGADSUB and COLDATA ($2107, $210D,
+  $210F, $2111, $212C, $2126, $2131). **None writes CGWSEL, WOBJSEL or the other window selects**: the fight's stay.
+* **An NMI under CD/044A's wait (DB = $7E): no HDMA**, and every register holds what the last line left.
+* The ack follows; the next NMI is the field's, which writes $2125 and $2130 itself (C0/EC28, C0/EC3A).
+
+So a room whose colour math stands in a window gets it over the whole screen while the song uploads. MEASURED on the
+rule's cartridge, playthrough leg 137v (loc 10C, the Mother Brain): `$0BE0` = 17, COLDATA (8,8,0), the beam's shape in
+channel 5's edges; in the field CGWSEL and WOBJSEL keep it to the beam. After her fight f11024-f11037, 14 pictures, are
+yellow all over (50188 px against the port's): WOBJSEL = 00 and CGWSEL = 02 are the fight's. The first 13 are the upload's
+frames, the last the CD/044A wait's. Their NUMBER is the SPC handshake's (C0/1BE6; battle_exit_fade_poll.md: the port's
+upload is 14 frames on this exit, so its field comes back a frame later); the colour is register state.
+
+The port: CtBattleTailFrame sets `gBattleTailHdma` (1 with DB = 0, then 2); btFxCompose walks the field's tables through the
+bits of `$28` instead of the fight's, over the registers its last picture left, and the arena's bake takes TM / TS and
+CGADSUB from the same place (field_nmi.c). f11018-f11041 are the cartridge's, 0 px.
+
 ## The palette pages at the entry: two copies, each on its frame (2026-11-16)
 
 Entering a fight the base page `$7E:2000-$21FF` is copied onto the live page `$2200` twice.
