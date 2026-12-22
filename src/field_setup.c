@@ -709,8 +709,8 @@ int fieldModeOwBoatShot(FieldMain* fm) {
              b, B[OWOBJ_ATTR], (unsigned)(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8)), n, dx, dy, nm, fl, slot);
       shown++;
     } }
-  printf("owboat-shot: boat at world(%d,%d), %d ambient frames, boatN=%d -> %s\n",
-         bx, by, nfr, fm->wd.boatN, getenv("CT_OWBOAT_SHOT"));
+  printf("owboat-shot: boat at world(%d,%d), %d ambient frames -> %s\n",
+         bx, by, nfr, getenv("CT_OWBOAT_SHOT"));
   free(sfb); return 0;
 }
 
