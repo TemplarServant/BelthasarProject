@@ -1024,8 +1024,8 @@ def port_timeline(start, pad, first=0):
         env.pop('CT_AUDIO_SEEDSTATE', None)              # (the port's own power-on: its SPC boots as the cartridge's does)
     if not boot and seed_in_load_fade(start, w):
         env['CT_SEED_LOADFADE'] = '1'                    # (a leg cut inside C0/2848's ramp: the port goes on with it)
-    if not boot and os.environ.get('CT_OAMRENDER', '1') != '0':   # (the OAM renderer, stage 2: the seed's OBJ tiles,
-        env['CT_SEED_VRAM'] = os.path.join(TMP, 'seed.raw.vram')   #  which a WRAM image does not carry; test surface only)
+    if not boot:                                         # (the seed's OBJ tiles, which a WRAM image does not carry)
+        env['CT_SEED_VRAM'] = os.path.join(TMP, 'seed.raw.vram')
     where = ['--boot'] if boot else ['--scene', str(loc), '--loadwram', lw]   # (--boot: the port's own power-on)
     r = subprocess.run([FIELD, '--assets', 'ct_assets.dat'] + where +
                        ['--walkscript', walkscript(argpad(pad), first) if first else walkscript(argpad(pad))], cwd=ROOT, env=env,

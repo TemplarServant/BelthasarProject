@@ -320,7 +320,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // (CC/E1B0's sheet is in VRAM from the NMI at the head of the frame before the arm, and a fight's picture is the
   //  cartridge's of the frame after: the boot's last two pictures)
   if (fm->battlePhase && g_bootHave && fm->liveHost.frames >= CtBattleBootSheetFrame(&fm->liveHost) - 1) fieldBootObjSheet(bmem);   // (- 1: the fight picture is P + 1)
-  const int bFieldOamDraw = g_bFieldOam && g_bootHave && fieldOamRenderOn() && fq->vm;
+  const int bFieldOamDraw = g_bFieldOam && g_bootHave && fq->vm;
   if (bFieldOamDraw && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)
     // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
     //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)

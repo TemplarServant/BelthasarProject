@@ -204,7 +204,7 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False):
         if not os.path.exists(sv + '.vram'):
             subprocess.run([ct, '--peek', STATE, sv, '--btnscript', '0:1'], env=dict(os.environ, **RULE),
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        venv = {'CT_OAMRENDER': '1', 'CT_SEED_VRAM': os.path.abspath(sv + '.vram'), 'CT_SEED_VRAM_KNOWN': '1'}
+        venv = {'CT_SEED_VRAM': os.path.abspath(sv + '.vram'), 'CT_SEED_VRAM_KNOWN': '1'}
     for attempt in range(2):
         if os.path.exists(pth): os.remove(pth)
         # CT_AUDIO_SEEDSTATE: the port's SPC is the state's own (src/field.c fieldSeedStateLoad; read only under the rule,
