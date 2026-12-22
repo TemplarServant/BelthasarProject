@@ -975,17 +975,18 @@ boxes with A), 10D's east exit to 10C (16, 30) and the Full Ether at (19, 30); b
 the west wing's pods: A facing up at (4, 23) and (15, 23) set $7F013C bits 4 and 5 (the dolls). Graded SAME on both clocks.
 
 `137v_geno_dome_mother_brain` (12240 frames, from 137u's end, 2026-12-22): the dome's end. From the pods down to the
-save point obj36 at (44, 35) and a Shelter (Crono had 1 MP, Magus 5); back and through the north gate (row 19, cols 8-11).
-There is no exit record on the way: the hall north of the gate is the same location, and obj30's loop (0x0906) waits for
-the lead at x < 16 and y < 14. Its scene (obj31-33 the three Displays, three op FE shapes, op F1), 14 boxes with A, and
-op D8 82 C0: the Mother Brain BE (5000 HP) and three Displays B7 (1 HP each). While a Display stands she hardly attacks
-and the Displays heal her (up to 1000 a turn each): plain attacks never got ahead of it. With all three down the heals
-stop and her blows take 80-330 HP from each of the party a round. Seven pilot runs from the same frame: Confuse with
-Magus's magic won (two), Spincut or Confuse without his magic lost (three), plain attacks and the Displays left standing
-were stopped undecided (two). The leg keeps the shorter win: Lightning 2 takes the Displays with its first cast, Confuse
-does about 1200 a round, and she falls in the third round. After it her last box, `$7F013B` bit 4, the Terra Arm and the Crisis Arm (ops CA 38 / CA 39), the lines of Robo and Magus, and op E1 at
-0x09F1 to 1F2 (2300 A.D.), the wrecked dome and the Epoch. 3000 G, Robo to level 38. **SAME** on both clocks, every
-change on the same frame, the end picture 0 px (port -1). No port error.
+save point obj36 at (44, 35) and a Shelter (Crono had 1 MP, Magus 5); back and through the north gate (row 19, cols
+8-11). There is no exit record on the way: the hall north of the gate is the same location, and obj30's loop (0x0906)
+waits for the lead at x < 16 and y < 14. Its scene (obj31-33 the three Displays, three op FE shapes, op F1), 14 boxes
+with A, and op D8 82 C0: the Mother Brain BE (5000 HP) and three Displays B7 (1 HP each). While a Display stands she
+hardly attacks and the Displays heal her (up to 1000 a turn each): plain attacks never got ahead of it. With all three
+down the heals stop and her blows take 80-330 HP from each of the party a round. Seven pilot runs from the same frame:
+Confuse with Magus's magic won (two), Spincut or Confuse without his magic lost (three), plain attacks and the Displays
+left standing were stopped undecided (two). The leg keeps the shorter win: Lightning 2 takes the Displays with its first
+cast, Confuse does about 1200 a round, and she falls in the third round. After it her last box, `$7F013B` bit 4, the
+Terra Arm and the Crisis Arm (ops CA 38 / CA 39), the lines of Robo and Magus, and op E1 at 0x09F1 to 1F2 (2300 A.D.),
+the wrecked dome and the Epoch. 3000 G, Robo to level 38. **SAME** on both clocks, every change on the same frame, the
+end picture 0 px (port -1). No port error.
 
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
