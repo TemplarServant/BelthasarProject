@@ -10,6 +10,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Field
+- The ending's credits over a lit rectangle (scene 087) are the cartridge's: the letters show over the map as well as
+  over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
+- Frames between (a mod): the map no longer flashes outside that rectangle.
+
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).
