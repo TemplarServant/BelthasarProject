@@ -87,6 +87,7 @@
 #include "field_menubuf.h"
 #include "field_lock.h"
 #include "field_main.h"
+#include "field_frames.h"
 #include "field_menu.h"
 #include "field_setup.h"
 #define BTCHK(cond, ...) do { tot++; if (cond) ok++; else { printf("battletest: MISMATCH "); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -101,7 +102,7 @@
 // main()'s frame loop, the block under `if (fm->battleCompose)`: moved out unchanged (D8).
 // The arena's map -- the canvas, its priority tiles, the bake's coverage, level maps and screens -- is the frame's map part
 // (frame.h CtFrameMap), read at the fight's own crop: the 256 view's camera (fm->camx, the widescreen's shift undone by
-// fieldWideSides) and the rows' records (arenaD), raised by bRaise. A layer's own picture (CtFieldSceneBakeLayerAlone)
+// fieldWideSides) and the rows' records (arenaD), raised by bRaise. A layer's own pixels (map_layers.h CtMapLayersAlone)
 // and the six layers past the room's edge (CtFieldSceneLayers) are other pictures, not the map's.
 void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, const CtFrameMap* map, uint8_t* fb, int cw, int ch) {
   static uint8_t fxFrontFb[CAMW * CAMH * 3]; int fxFrontOn = 0;
@@ -158,7 +159,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // An arena layer's own picture under the view, at its own line records' place, with what the main screen has
   // there (battle_effects.c CtBattleFxLayerAlone): the layer the sub screen carries and the main screen does not -- the
   // sub pixel a BG3 pixel of the effect's layer adds (battleFxSubMore) -- and the one left where a window takes
-  // the other of the two away (W12SEL as CD/08B8 latched it). One layer's bake a frame, only while it is so.
+  // the other of the two away (W12SEL as CD/08B8 latched it). Only while it is so.
   static uint8_t bAlone[2][CAMW * CAMH * 4]; int bAloneOn = 0;
   { const int mt = map->mainT, st = map->subT;
     if (fq->sd && !fm->defeatHold) {
@@ -168,25 +169,24 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         if ((mt & 0x03) == 0x03 && w1 != w2) need |= w1 ? 2 : 1; }
       for (int ex = 1; ex <= 2; ex++) {
         if (!(need & ex)) continue;
-        int ew = 0, eh = 0; uint8_t* eprio = NULL; uint8_t* ecov = NULL;
-        uint8_t* e = CtFieldSceneBakeLayerAlone(fq->sd, ex, &ew, &eh, &eprio, &ecov);
+        const CtMapLayers* ml = fieldMapLayers(fm, map); CtMapLayers own;
+        if (ml) CtMapLayersAlone(ml, ex, &own);
         const uint8_t* mcov = map->cov;
-        if (e && eprio && ecov && mcov && ew == map->W && eh == map->H && map->covW == map->W && map->covH == map->H) {
+        if (ml && mcov && map->covW == map->W && map->covH == map->H) {
           const int k = ex == 2 ? 2 : 0;
           for (int y = 0; y < CAMH; y++) {
             const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
             for (int x = 0; x < CAMW; x++) {
               size_t pm = ctFrameMapWrap(map, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);
-              size_t pe = ctFrameMapWrap(map, fm->camx + x + arenaD[ry * 4 + k], bcamy + y + arenaD[ry * 4 + k + 1]);
+              CtMapPixel e; CtMapPixelAt(&own, 0, fm->camx + x + arenaD[ry * 4 + k], bcamy + y + arenaD[ry * 4 + k + 1], &e);
               uint8_t* o = bAlone[ex - 1] + ((size_t)y * CAMW + x) * 4;
-              memcpy(o, e + pe * 3, 3);
-              o[3] = (uint8_t)(((ecov[pe] & ex) ? 1 : 0) | (eprio[pe] ? 2 : 0) | ((mcov[pm] & 3) ? 4 : 0)
+              memcpy(o, e.rgb, 3);
+              o[3] = (uint8_t)(((e.cov & ex) ? 1 : 0) | (e.fgPrio ? 2 : 0) | ((mcov[pm] & 3) ? 4 : 0)
                                | ((map->fgPrio && map->fgPrio[pm]) ? 8 : 0) | (ex == 1 ? 16 : 0));
             }
           }
           bAloneOn |= ex;
         }
-        free(e); free(eprio); free(ecov);
       }
     } }
   CtBattleFxLayerAlone(1, (bAloneOn & 1) ? bAlone[0] : NULL); CtBattleFxLayerAlone(2, (bAloneOn & 2) ? bAlone[1] : NULL);

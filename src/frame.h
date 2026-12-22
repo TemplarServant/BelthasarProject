@@ -68,6 +68,11 @@ typedef struct CtFrameWindows {
   int bgOn;                     // it masks map layers on the main screen
   int bgMask;                   // which: TMW's bits 0 (BG1) and 1 (BG2)
   int bg3On;                    // it masks BG3 on the main screen
+  // The map inside it: its layers less the masked ones, one pixel at a time (map_layers.h CtMapPixelAt). Filled once a
+  // frame, before the passes that draw it (field_frames.c fieldWindowMapFill).
+  const struct CtMapLayers* map;    // NULL: no window on the map, or no bake
+  int mapOff;                   // the layers taken off there (BL1 1, BL2 2, BL3 4)
+  int mapPart;                  // BG1 or BG2 stands there: the sprites meet it, its priority tiles are drawn over them
   int16_t colL[256], colR[256]; // the colour window's edges per line
   int colOn;                    // the colour window is drawn (window 1, math inside it)
   int colHalf;                  // the math halves (CGADSUB bit 6, the sub screen not added)

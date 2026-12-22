@@ -77,6 +77,10 @@ void CtMapPixelAt(const CtMapLayers* m, int off, int x, int y, CtMapPixel* o) {
   if (o->cov ? (o->cov & m->s.blendEn) && sp : bdMath) mathPixel(m, o->cov ? mp : m->s.backdrop, sp, o->rgb);
   else memcpy(o->rgb, o->cov ? mp : m->s.backdrop, 3);
 }
+void CtMapLayersAlone(const CtMapLayers* m, int layer, CtMapLayers* out) {
+  *out = *m;
+  out->s.mainT = layer & ~m->vramOff; out->s.subT = 0; out->s.blendEn = 0; out->s.backEn = 0;
+}
 
 // ---- the check ----
 enum { CK_PLAIN, CK_ROWS, CK_CELLS, CK_LINES, CK_STILL, CK_GLOW, CK_N };

@@ -342,7 +342,7 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
 // past the room's left or right edge what the sides show there (fieldWideSides: a background going on, the Steam
 // margins, else black); past its top or bottom the same rule, or black (settings.h tallEdgeBlack). Under the frame's
 // brightness. The per-line effects (R4) take the nearest line's entry, as the sides take the nearest column's: window 1
-// on BG1/BG2 (the iris) or on BG3 -- inside it the compose without those layers, g_tallWinPic --, the colour window's
+// on BG1/BG2 (the iris) or on BG3 -- inside it the map without those layers, bgWinPixel --, the colour window's
 // math, the wipe's curtain (its columns scaled to the width, as fieldWideAssemble does), BG3's line scroll (the bake's
 // rows run over the extra lines, fieldPictureFrame). Returns 1 when the lines were drawn (the frame's g_tallNext).
 int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const uint8_t* shown, int w) {
@@ -358,7 +358,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
   g_tallW = w; g_tallH = H; g_tallVy = vy;
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
   const int bright = fieldTallBright(&g_frameScreen);
-  const int winOn = !bt && (fw->bgOn || fw->bg3On) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
+  const int winOn = !bt && fw->map && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
   int shk[2][2] = { { 0, 0 }, { 0, 0 } };            // (a fight's shake: the nearest arena row's scroll, each band its own)
   if (bt && fm->arenaShift)
     for (int side = 0; side < 2; side++)
@@ -385,7 +385,8 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
       uint8_t* d = o + (size_t)x * 3;
       if (bt) g_tallCov[(size_t)r * w + x] = (inX && inY && bcvs) ? bcvs[(size_t)((uy % bcvH + bcvH) % bcvH) * bcvW + (size_t)((ux % bcvW + bcvW) % bcvW)] : 0;
       if (inX && inY) { const size_t bo = ctFrameMapWrap(map, ux, uy); g_tallMap[(size_t)r * w + x] = 1;
-                        memcpy(d, (winOn && bgWinIn(fw, x, ny) ? g_tallWinPic : map->rgb) + bo * 3, 3); }
+                        CtMapPixel wp; const int win = winOn && bgWinIn(fw, x, ny); if (win) bgWinPixel(fw, bo, &wp);
+                        memcpy(d, win ? wp.rgb : map->rgb + bo * 3, 3); }
       else {
         const int dS = !inY ? detV : ux < wm0 ? detL : detR;
         uint8_t ext[3]; int el = 0;

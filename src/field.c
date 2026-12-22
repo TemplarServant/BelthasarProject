@@ -3217,14 +3217,12 @@ int main(int argc, char** argv) {
     if (g_frameWin.bgOn && !fm->battlePhase) fillWinRowsHold(g_frameWin.bgL, g_frameWin.bgR, fm->fillHold);   // (the mod's held origin: the rows move with the map)
     fieldHdmaTmRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL);   // the box text's BG3 lines (drawTbSlots)
     g_bgWinLayOn = 0;
-    free(g_bgWinPic); free(g_bgWinPrio); g_bgWinPic = g_bgWinPrio = NULL;
-    free(g_tallWinOwn); g_tallWinOwn = NULL; g_tallWinPic = NULL;
-    free(g_bg3WinPicCov); g_bg3WinPicCov = NULL;
-    fieldBgWindowFrame(fm, &g_frameWin, map);   // the BG1/BG2 window's picture.
-    // ...and window 1 on BG3 (fieldBg3WindowRows): the masked pixels are the compose without BG3, kept for the sprites'
+    // ...and window 1 on BG3 (fieldBg3WindowRows): the masked pixels are the map without BG3, for the sprites'
     // passes as the partial iris's (bgWinPart), and their layer for the colour math.
     fieldBg3WindowRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL, fm->cw, fm->ch);
-    fieldBg3WindowFrame(fm, map);   // the BG3 window's picture.
+    fieldWindowMapFill(&g_frameWin, fm, map);
+    fieldBgWindowFrame(fm, &g_frameWin, map);   // the BG1/BG2 window's picture.
+    fieldBg3WindowFrame(fm, &g_frameWin, map);   // the BG3 window's picture.
     // The colour window (fieldColWindowRows): its math needs each pixel's main layer, so while it is up the sprites stamp
     // their OBJ palette (plot's g_bObjPalMask) and the foreground pass below unstamps what it paints back.
     fieldColWindowRows(fm->f.vm ? CtWramSys(fieldWram()) : NULL);
@@ -3355,13 +3353,14 @@ int main(int argc, char** argv) {
         for (int x = 0; x < map->cw; x++) {
           size_t bo = ctFrameMapAt(map, x, y);
           // (inside a window that leaves one of BG1 / BG2, bgWinPart: that layer's priority tiles, from its compose)
-          const int part = g_bgWinPrio && bgWinPart(&g_frameWin, x, y, map->W, map->H);
-          if (!(part ? g_bgWinPrio[bo] : map->fgPrio[bo])) continue;
+          const int part = bgWinPart(&g_frameWin, x, y, map->W, map->H);
+          CtMapPixel wp; if (part) bgWinPixel(&g_frameWin, bo, &wp);
+          if (!(part ? wp.fgPrio : map->fgPrio[bo])) continue;
           if (fm->front[(size_t)y * g_fw + x]) { fm->fgSkipped++; continue; }  // a prio-3 sprite half is in front here
           if (bgWinAt(&g_frameWin, x, y)) continue;                     // inside the iris -> BG1/BG2 windowed off
           if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;   // the sprite under it is its sub pixel: mixed
           uint8_t* d = fm->fb + ((size_t)y * g_fw + x) * 3;
-          if (fm->showPrio) { d[0] = 255; d[1] = 0; d[2] = 0; } else memcpy(d, (part ? g_bgWinPic : map->rgb) + bo * 3, 3);
+          if (fm->showPrio) { d[0] = 255; d[1] = 0; d[2] = 0; } else memcpy(d, part ? wp.rgb : map->rgb + bo * 3, 3);
           fm->mot->own[(size_t)y * g_fw + x] = (uint8_t)CtMotMapOwner(map->motCov ? map->motCov[bo] : 1, 1);   // the map's foreground
           if (fieldColPassOn(&g_frameWin)) colObjPal[(size_t)y * g_fw + x] = 0xFF;   // a BG pixel again (the colour math)
         }
@@ -3387,15 +3386,15 @@ int main(int argc, char** argv) {
     // Where window 1 took BG3 off a main screen that has no OBJ, and no other main layer is left, the pixel is the
     // backdrop: with CGADSUB's bit 5 clear it takes no math, so no sprite of the sub screen shows through it (C0/2589's
     // disc: TM 04, TS 13, CGADSUB 04 -- CGRAM 0).
-    if (g_frameWin.bg3On && g_bgWinPic && g_bg3WinPicCov && fm->f.vm) {
+    if (g_frameWin.bg3On && g_frameWin.map && fm->f.vm) {
       const uint8_t* w128 = CtWramSys(fieldWram());
       if (!(CtVmHdmaAhead(w128, 0x1520) & 0x10) && !(g_frameWin.colMath & 0x20))
         for (int y = 0; y < map->ch && y < CAMH; y++)
           for (int x = 0; x < map->cw && x < g_fw; x++) {
             if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
-            const size_t bi = ctFrameMapWrap(map, map->camX + x, map->camY + y);   // (the window's compose, the map's crop)
-            if (g_bg3WinPicCov[bi]) continue;
-            memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, g_bgWinPic + bi * 3, 3);
+            CtMapPixel wp; bgWinPixel(&g_frameWin, ctFrameMapWrap(map, map->camX + x, map->camY + y), &wp);
+            if (wp.cov) continue;
+            memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, wp.rgb, 3);
             if (fieldColPassOn(&g_frameWin)) colObjPal[(size_t)y * g_fw + x] = 0xFF;
           }
     }

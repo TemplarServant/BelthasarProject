@@ -316,7 +316,10 @@ void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap
             size_t bo = ctFrameMapWrap(map, map->camX + px2, map->camY + py2);         // screen is not read OOB
             if (dbg.stenViz) { uint8_t* dd = fm->fb + ((size_t)py2 * g_fw + px2) * 3;
               dd[0] = 255; dd[1] = 0; dd[2] = 255; }
-            else memcpy(fm->fb + ((size_t)py2 * g_fw + px2) * 3, (bgWinPart(fw, px2, py2, map->W, map->H) ? g_bgWinPic : map->rgb) + bo * 3, 3);
+            else {
+              CtMapPixel wp; const int part = bgWinPart(fw, px2, py2, map->W, map->H); if (part) bgWinPixel(fw, bo, &wp);
+              memcpy(fm->fb + ((size_t)py2 * g_fw + px2) * 3, part ? wp.rgb : map->rgb + bo * 3, 3);
+            }
             fm->front[(size_t)py2 * g_fw + px2] = 0;
             CtMotTag(fm->mot, px2, py2, occTag ? occTag : CtMotMapOwner(map->motCov ? map->motCov[bo] : 1, 0));
             CtMotSpriteHole(fm->mot, px2, py2, occTag);
