@@ -7,7 +7,6 @@
 
 // ---- Overworld mode: a field 'world' exit switches here; talk on a location-entry record loads that field
 // scene. State from CT_ASSET_WORLD. ----
-typedef struct OwLeadPose { int block, pick, dx, dy, flip; } OwLeadPose;   // the lead's block (-1: none), its atlas sprite (-1), offset, flips
 typedef struct {
   uint8_t* wram; uint8_t* vram;      // synthetic views the world engine reads
   CtWorldCam cam; CtWorldMover mv;
@@ -22,21 +21,11 @@ typedef struct {
   uint8_t world;                     // world index (era tag)
   int extOn;                         // 1999 A.D. (world 7): the sides past its map show another era's geography (a mod)
   const uint8_t* extSrc[8][2];       // (each world's block grids in the assets, BG1 / BG2: the fill's possible sources)
-  // the player sprite atlas (CT_ASSET_WORLDSPR; zero-copy into the .dat)
-  struct { uint8_t fac, par, mov, w, h; int8_t ox, oy; const uint8_t* px; } spr[16];
-  int sprN;
-  struct { uint8_t w, h; int8_t ox, oy; const uint8_t* px; } bird[4];   // gull wing frames (id 1)
-  int birdN;
-  struct { uint8_t w, h; int8_t ox, oy; const uint8_t* px; } boat[4];   // coastal boat bob frames (id 2)
-  int boatN;
-  struct { uint8_t tile, pal, w, h; int8_t ox, oy; const uint8_t* px; } balloon[16];  // Leene fair balloons (id 3)
-  int balloonN;
   uint8_t pfac, ppar, prevPhase;     // viewer-side facing / step parity / arrival tracking
   int owLastDesc;                    // CT_OWDBG: the last pose descriptor printed
   int owDescPrev;                    // the lead block's descriptor one compose ago: C2/0CEA's OAM shadow built in NMI N
                                      //   is DMA'd at NMI N+1 (C2/0184 runs before the object pass), so the raster
                                      //   shows the previous frame's pose
-  OwLeadPose owPose;                 // the pose this frame's picture shows (owLeadPoseFrame)
   int owFlipF[8], owFlipD[8], owFlipN, owComposeN;   // the first visible pose changes (frame, descriptor)
   // the pristine flock snapshot, restored on each world entry (the spawner object then launches the birds, world.c
   // obNative 754D/7598)
