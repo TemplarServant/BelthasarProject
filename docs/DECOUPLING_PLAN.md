@@ -273,9 +273,10 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
 1. **Ids on the field's sprites -- in** (2026-12-22). A placed piece says which sheet (`CT_ASSET_SPRITE`'s id), which
    frame of it (the facing is part of the frame) and which 16x16 unit it is; -1 = nobody knows. `CT_IDCHECK` compares
    them with the live pixels: every visible figure agrees, in the attract demo (76,154) and in the first 120 frames of the
-   512 scenes (160,794). Checks
-   `field-sprite-ids-name-the-live-tiles` and `field-sprite-ids-two-enemies-in-one-slot`.
-2. **A gate that sees the enlarged picture.** `tools/port_ab.py` compares pictures at 1x; it needs the uploaded ones.
+   512 scenes (160,794). Checks `field-sprite-ids-*`.
+2. **A gate that sees the enlarged picture -- in** (2026-12-22). `tools/port_ab.py --uploaded` compares the pictures as
+   they go to the screen (`CT_UPSHOTS`), 4x by default, between two builds or between two settings of one. The other
+   modes take the frame before it is enlarged: a fault planted in the enlargement showed in this one only.
 3. **The HD drawer, proved without a pack.** Its texels come first from the sheets themselves: the result has to equal
    the plain enlargement. Two more test sources, opaque and clear swapped and all clear, prove the masks and the picture
    behind a figure, which an unedited pack never shows.
