@@ -56,7 +56,7 @@ def run_uploaded(exe, scene, frames, every, out, scale, ini, extra):
                             stderr=subprocess.STDOUT)
 
 
-def compare_uploaded(dirs, scale):
+def compare_uploaded(dirs, scale, last):
     sides = []
     for d in dirs:
         p = os.path.join(d, 'up.txt')
@@ -65,15 +65,18 @@ def compare_uploaded(dirs, scale):
     a, b = sides
     both = sorted(set(a) & set(b))
     differ = [f for f in both if a[f] != b[f]]
-    small = [f for f in both for s in (a, b)
+    small = [(f, s[f][0]) for f in both for s in (a, b)
              if any(int(v) % scale for v in s[f][0].split('x')) or int(s[f][0].split('x')[1]) < 224 * scale]
+    early = [n for n, s in zip('AB', sides) if last not in s]   # (a run that died or hung, on both sides alike)
     one = len(set(a) ^ set(b))
     print('port-ab: %d uploaded pictures (%s), %d on one side only, %d differ%s'
           % (len(both), ', '.join(sorted({a[f][0] for f in both})) or 'none', one, len(differ),
              (': ' + ', '.join('f%d' % f for f in differ[:8])) if differ else ''))
     if small:
-        print('port-ab: %d not %d times as large (f%d %s)' % (len(small), scale, small[0], a[small[0]][0]))
-    return bool(both) and not one and not differ and not small
+        print('port-ab: %d not %d times as large (f%d %s)' % (len(small), scale, *small[0]))
+    for n in early:
+        print('port-ab: side %s ended before f%d' % (n, last))
+    return bool(both) and not one and not differ and not small and not early
 
 
 def run(exe, scene, frames, every, out, mods=False):
@@ -104,6 +107,8 @@ def main():
     o = ap.parse_args()
     if not o.b and not o.uploaded:
         ap.error('two builds, or --uploaded')
+    if not o.uploaded and (o.env_a or o.env_b or o.ini or o.scale != 4):
+        ap.error('--scale, --ini, --env-a and --env-b belong to --uploaded')
     root = o.keep or tempfile.mkdtemp(prefix='port_ab_')
     dirs = [os.path.join(root, 'A'), os.path.join(root, 'B')]
     for d in dirs:
@@ -119,7 +124,7 @@ def main():
         except subprocess.TimeoutExpired:
             p.kill()
     if o.uploaded:
-        ok = compare_uploaded(dirs, o.scale)
+        ok = compare_uploaded(dirs, o.scale, o.frames // o.every * o.every)
         if not o.keep:
             shutil.rmtree(root, ignore_errors=True)
         sys.exit(0 if ok else 1)

@@ -936,7 +936,7 @@ static void hostUpShot(int frameNo) {
   }
   if (!out || !g_hostLastUp) return;
   const size_t n = (size_t)g_hostLastUpW * g_hostLastUpH * 3;
-  if (every > 0 && frameNo % every == 0) fprintf(out, "f%d %dx%d %08X\n", frameNo, g_hostLastUpW, g_hostLastUpH, ctFnv32(g_hostLastUp, n));
+  if (every > 0 && frameNo % every == 0) { fprintf(out, "f%d %dx%d %08X\n", frameNo, g_hostLastUpW, g_hostLastUpH, ctFnv32(g_hostLastUp, n)); fflush(out); }
   for (const char* q = at; q && *q; q = strchr(q, ','), q = q ? q + 1 : NULL)
     if (atoi(q) == frameNo) {
       char p[600]; snprintf(p, sizeof p, "%s_f%d.raw", pre, frameNo);

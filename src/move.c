@@ -4977,7 +4977,8 @@ static uint8_t g_ctAnimShown[64];
 // ...and the frame a record set holds, [its offset `$1700,X` / 8]: `$0F01,X` of the last writer -- the drain's template or
 // C0/CB0A's rebuild after a fight. By the records, not by the object: a scene's script may put two enemies in one slot
 // (`$1700,X` and `$0D00,X` equal), and both then show what the last one wrote. FF = nobody has written them since the objects were set up or a snapshot was loaded: the tag then falls back on the object's own
-// `$0F01,X`. A 24-piece sprite (class 3) is not here: both writers leave it alone (C0/CAFF, C0/CB2F `CLC / RTS`), and the
+// `$0F01,X`, which may be a template ahead of what is shown (after a snapshot, two enemies in one slot: 1 or 2 frames);
+// a reader compares the pixels before it trusts an id. A 24-piece sprite (class 3) is not here: both writers leave it alone (C0/CAFF, C0/CB2F `CLC / RTS`), and the
 // one that is its own, C0/E12A, stages frame 0 only. What an OAM entry's tag says (CtFieldOamTag).
 static uint8_t g_ctRecordFrame[128];
 static uint8_t* ctRecordFrame(const uint8_t* r, int idx) {

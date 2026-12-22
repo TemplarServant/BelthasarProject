@@ -32643,12 +32643,14 @@
         "tools/field_ids_f9.py"
       ],
       "expect": [
+        "field-ids-f9: loaded",
         "idcheck: party   figures 601 agree 601 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
         "idcheck: people  figures 1202 agree 1202 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
         "idcheck: enemies figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
       ],
       "pin": [
-        "^idcheck: "
+        "^idcheck: ",
+        "^field-ids-f9: "
       ],
       "tier": "quick",
       "timeout_s": 60,

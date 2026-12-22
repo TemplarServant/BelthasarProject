@@ -5,7 +5,8 @@
 
 Runs build/Belthasar.exe with CT_IDCHECK=1 (docs/DEBUG_SURFACE.md) and CT_DEBUG_KEYS: F5 on field frame 200, the lead
 walks right, F9 on frame 300, on to frame 600. The run stands in a folder of its own, because F5 writes its files
-(`ct_debug.state` among them, the one F9 reads) into the current one. Prints the `idcheck:` lines.
+(`ct_debug.state` among them, the one F9 reads) into the current one. Prints `field-ids-f9: loaded` once the snapshot was
+read back, and the `idcheck:` lines.
 """
 import os
 import subprocess
@@ -23,8 +24,7 @@ def main():
                    CT_ROM=os.environ.get('CT_ROM') or os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc'))
         r = subprocess.run([exe, '--assets', assets, '--scene', sys.argv[1], '--play', 'w:210;r:40;w:400'], cwd=d, env=env,
                            capture_output=True, text=True, errors='replace', timeout=100)
-    if 'F9' not in r.stderr:
-        print('field-ids-f9: no F9 in the run')
+    print('field-ids-f9: ' + ('loaded' if '[debug] F9: loaded ct_debug.state' in r.stderr else 'the snapshot was not read back'))
     print('\n'.join(l for l in r.stdout.splitlines() if l.startswith('idcheck:')))
 
 
