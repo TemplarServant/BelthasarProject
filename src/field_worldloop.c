@@ -195,6 +195,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       g_owPlacardDx = g_owWide ? -owWideX : 0;
       g_owPlacardDy = owTall ? hostPicH() - CAMH - (hostPicH() - CAMH) / 2 : 0;   // (the bottom band's lines)
     }
+  owFrameObjsFill(&g_owFrameObjs, &fm->wd, &g_owFramePalette);   // the frame's sprites (frame.h CtFrameWorldObjs)
   CtMotFrame* owMot = &g_motBuf[g_motIdx];
   CtMotBegin(owMot, owWideW); g_motViewX = owWideX;
   { const CtWorldCam* cs = fm->wd.haveShow ? &fm->wd.camShow : &fm->wd.cam;
@@ -212,7 +213,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       if (ext) owExtGrids(&fm->wd, eg);
       owViewStm.ext[0] = eg[0]; owViewStm.ext[1] = eg[1];
       CtWorldTilemapView(&owViewStm, fm->wd.wram, cs);
-      g_mot = owMot; g_owNatRec = nat; worldComposeAt(&fm->wd, g_wfb, owWideW, owWideX, &owViewStm, &g_owFramePalette, &g_owFrameLines, &g_frameWin); g_mot = NULL; g_owNatRec = NULL;
+      g_mot = owMot; g_owNatRec = nat; worldComposeAt(&fm->wd, g_wfb, owWideW, owWideX, &owViewStm, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); g_mot = NULL; g_owNatRec = NULL;
       memcpy(g_motPic, g_wfb, (size_t)owWideW * CAMH * 3);
     } }
   if (owWideW == CAMW) { g_mot = owMot; g_owNatRec = &g_owNat[g_motIdx]; }
