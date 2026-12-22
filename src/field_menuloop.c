@@ -652,7 +652,8 @@ void fieldMenuFrame(FieldMain* fm) {
     CtMenuOpenSheets(fm->s7);                            // C2/8139 -> C2/9875: the bag cleanup + the seven sheets
     CtMenuItemOpenGate(fm->s7, fm->glb);                     // ... and C2/9969: the Shelter's bit on a save point only
   }
-  // The ribbon's substate 0 (C2/9A10 JSR C2/9AAD, C2/9A13 JSR C2/9B54) at S0; the tab builder's tail at P.
+  // The ribbon's substate 0 (C2/99EA, C2/9A10 JSR C2/9AAD, C2/9A13 JSR C2/9B54) at S0; the tab builder's tail at P.
+  if (fm->menuScreen == 0 && fm->menuShellF == fm->menuShellS0) menuRibbonMembers(fm);
   if (g_mbOn && fm->menuScreen == 0 && fm->menuShellF == fm->menuShellS0) { mbMarble(); mbTabStart(fm->s7, fm->menuOpt); }
   if (g_mbOn && fm->menuScreen == 0 && fm->menuShellF == fm->menuShellP) mbTabEnd(fm->s7, fm->menuOpt);
   if (fm->menuNameOn && fm->menuShellF == fm->menuShellS0 - 1) fm->s7[0x0071] = (uint8_t)fm->menuNameId;   // C2/806B LDA $0A01 / STA $71

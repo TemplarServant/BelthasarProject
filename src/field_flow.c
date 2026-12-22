@@ -155,11 +155,7 @@ void fieldMenuOpenInput(FieldMain* fm) {
       fm->menuOpt = fm->s7[MR_RIBBON_OPTION] < 6 ? fm->s7[MR_RIBBON_OPTION] : 0;           // ribbon opens on $0411 (Equip/Status unless remembered)
       { const char* mo = getenv("CT_MENUOPT"); if (mo) fm->menuOpt = atoi(mo); }   // test only: force the initial option
       fm->menuScreen = 0;                                      // ...on the ribbon (C2/8076: mode-1 $0067=0)
-      fm->menuStatSlot = 0;                                    // char-select cursor defaults to the lead (slot 0);
-      for (int k = 0; k < 3; k++) if (!(fm->s7[BR_PARTY_CHAR_ID + k] & 0x80)) { fm->menuStatSlot = k; break; }  // it persists across
-      if (curMem) fm->menuStatSlot = (fm->s7[MR_EQUIP_MEMBER_ROW] + fm->s7[MR_EQUIP_MEMBER_SCROLL]) % 3;   // (remembered: C2/99EA `LDA $0412 / ADC $0413`)
-      fm->menuStat0412 = fm->menuStatDimSlot = fm->menuStatSlot;
-                                                           //   enter/back-out and only resets on a ribbon tab change
+      fm->menuStatSlot = fm->menuStat0412 = fm->menuStatDimSlot = 0;   // (the member cursor: menuRibbonMembers, at S0)
       if (fm->inWorld) {
         fm->s7[MR_WORLD_LOOP_STATE] = 5;                                    // C2/35F3 `LDA #05 / STA $027C` -- the poll's only
                                                            // effect. The overworld never writes $0407, so the

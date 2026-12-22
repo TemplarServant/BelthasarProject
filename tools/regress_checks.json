@@ -39942,6 +39942,102 @@
       "notes": "tools/menu_audit_cmp.py drive equiproster2 (the equiproster poke): X, A, Down x3, Up x3, Down, B, B. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit."
     },
     {
+      "name": "menu-remembered-member-past-the-party-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "rememberlast"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "menu-audit: rememberlast f20-f240: 0 of 221 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "the whole-roster member select scrolled a member down and back up (C2/9DAF, $0D22 +4 / -4): the member coming in above slides down into the column, every frame the cartridge's",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "  if (row >= n) row = n ? n - 1 : 0;\n",
+          "replace": "  if (0) row = n ? n - 1 : 0;   // MUT\n",
+          "why": "C2/A051's clamp of $0412 to $73 - 1 lost: the hand and the bright box on a row with no member"
+        }
+      ],
+      "notes": "THE REMEMBERED MEMBER AFTER THE PARTY SHRANK. With Config's cursor memory on ($2990 bit 5, $0D88) $0412 outlives the menu; the Equip tab's builder C2/A051 holds it below $73, the number of active members (2A06E-2A07A). The port clamped it only when the screen was entered, so the ribbon's preview, which is the first picture of the menu, toned every member dim and showed the details of a character who had left. Three members, the third's row remembered, the third then gone: every frame of the open, the preview built twice, the screen and the close. disasm/notes/menu2_equip_change.md 12."
+    },
+    {
+      "name": "menu-remembered-member-scrolled-window-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "rememberscroll"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "menu-audit: rememberscroll f20-f320: 0 of 301 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "the whole-roster member select scrolled a member down and back up (C2/9DAF, $0D22 +4 / -4): the member coming in above slides down into the column, every frame the cartridge's",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "  m[MR_EQUIP_MEMBER_ROW] = eq < 3 ? eq : 0; m[MR_EQUIP_MEMBER_SCROLL] = 0;\n",
+          "replace": "  (void)eq;   // MUT\n",
+          "why": "C2/99EA-99FA lost: the Equip window opens scrolled, as it was left"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  m[MR_TECH_MEMBER_ROW] = te < 3 ? te : 0; m[MR_TECH_MEMBER_SCROLL] = 0;\n",
+          "replace": "  (void)te;   // MUT\n",
+          "why": "C2/99FD-9A0D lost: the Tech window opens scrolled, as it was left"
+        }
+      ],
+      "notes": "THE REMEMBERED MEMBER OF A SCROLLED WINDOW. The ribbon's substate 0 folds the scroll into the row before anything is built (C2/99EA-9A0D): $0412 + $0413 becomes $0412 and $0413 is 0, or both are 0 when the sum is past the third row; $0419 / $041A alike. The port took the sum modulo 3 for its own cursor and left the four bytes as they were. The whole roster (the story byte 49, Marle in reserve), 1 + 1 on the Equip side and 2 + 1 on the Tech's. disasm/notes/menu2_equip_change.md 12."
+    },
+    {
+      "name": "menu-member-select-first-seat-empty-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "memberhole"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "menu-audit: memberhole f20-f240: 0 of 221 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "the whole-roster member select scrolled a member down and back up (C2/9DAF, $0D22 +4 / -4): the member coming in above slides down into the column, every frame the cartridge's",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "                               if (fm->menuOpt == 0) menuEquipWindow(fm); }",
+          "replace": "                               if (fm->menuOpt == 0) fm->menuStat0412 = fm->menuStatDimSlot = 1; }   // MUT: the seat",
+          "why": "the row taken from the seat's number: with the first seat empty the lead is on row 0 of the window but on seat 1"
+        }
+      ],
+      "notes": "THE MEMBER WINDOW'S FIRST ROW IS THE FIRST MEMBER, NOT THE FIRST SEAT. $0412 is a row of C2/816A's compacted list, so with $2980 empty (80) the lead stands on row 0. The port's ribbon preview used the seat's number: the bright box one row low. disasm/notes/menu2_equip_change.md 12."
+    },
+    {
       "name": "menu-tech-whole-roster-member-select-vs-oracle",
       "argv": [
         "python",
@@ -53424,7 +53520,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 698 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 701 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
