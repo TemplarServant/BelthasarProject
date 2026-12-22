@@ -31607,8 +31607,8 @@
         {
           "file": "src/move.c",
           "find": "    int pr = e8Test ? ((r[0x10000 + p + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])\n                    : ((e < 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16]);\n",
-          "replace": "    int pr = (e8Test ? r[0x10000 + p + 2] >= 0xE8 : e >= 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16];   /* MUT: the pair swapped */\n",
-          "why": "the pair's halves swapped, as the old cutscene branch read it: top behind, bottom FRONT -- Crono's legs over the console, the reported picture"
+          "replace": "    int pr = (e8Test ? r[0x10000 + p + 2] >= 0xE8 : e >= 4) ? (r[0x0F80 + y16] << 4) & 0x30 : r[0x0F80 + y16] & 0x30;   /* MUT: $0F80's nibbles swapped */\n",
+          "why": "$0F80 read with its nibbles swapped (the old cutscene branch): 2B -> top behind, bottom FRONT -- Crono's legs over the console, the reported picture"
         }
       ]
     },
