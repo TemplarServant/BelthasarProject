@@ -17725,7 +17725,7 @@
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
+          "find": "  const int cgadsub  = zp ? fl->cgadsub : 0x44;",
           "replace": "  const int cgadsub  = 0x44;   // MUT: world 0's colour math everywhere",
           "why": "600 A.D. composites half-bright again -- the dark mist/ocean the user reported"
         },
@@ -42169,8 +42169,8 @@
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "  const uint8_t* zp = w->wram ? owZp(w->wram) : NULL;\n  owFrameObjsFill(&g_owFo, w, g_owObsel, fp);                // (the frame's sprite part: what the OBJ lines below read)\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
-          "replace": "  const uint8_t* zp = w->wram;  /* MUT */\n  owFrameObjsFill(&g_owFo, w, g_owObsel, fp);                // (the frame's sprite part: what the OBJ lines below read)\n  const int cgadsub  = zp ? zp[WR_CGADSUB_SHADOW] : 0x44;",
+          "find": "  const uint8_t* wr = w->wram, *zp = owZp(wr);\n",
+          "replace": "  const uint8_t* wr = w->wram, *zp = wr;   /* MUT: the live page */\n",
           "why": "the compositor reads the live direct page: the flash lands a frame early on both edges"
         }
       ]
@@ -45994,7 +45994,7 @@
         },
         {
           "file": "src/host_world.c",
-          "find": "  const int subOwn = zp && ((zp[WR_TS_SHADOW] & 0x13) != (tmain & 0x13)) && mathBg3 && !mathFix;   // owComposeSub",
+          "find": "  const int subOwn = zp && ((fl->ts & 0x13) != (tmain & 0x13)) && mathBg3 && !mathFix;   // owComposeSub",
           "replace": "  const int subOwn = 0;   /* MUT */",
           "why": "with TS = 12 the BG3 silhouette adds BG2's waved sea, not the black backdrop"
         }

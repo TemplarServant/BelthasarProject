@@ -146,6 +146,33 @@ static inline void ctFramePaletteSet(CtFramePalette* p, int i, uint16_t bgr) {
   p->rgb[i][0] = (uint8_t)((r << 3) | (r >> 2)); p->rgb[i][1] = (uint8_t)((g << 3) | (g >> 2)); p->rgb[i][2] = (uint8_t)((b << 3) | (b >> 2));
 }
 
+// The overworld's line records this frame (host_world.c g_owFrameLines): the registers its NMI pushed (the direct page
+// as the last pass left it, C2/01D5-02AD, and HDMAEN / WH0 / WH1, C2/025F-0326) and, line by line, the words its HDMA
+// channels hand out from the tables in WRAM as the pass left them, decoded per B-bus target (an indirect channel's
+// `n ptr` records walked from the frame's top), with window 1's edges and BG3's per-line H. Filled once a frame after the
+// world's pass, before the first compose (owFrameLinesFill); every reader of the overworld's picture -- the 256 view, the
+// widescreen's wider pass, the taller picture's bands (their table lines clamp to the view's), the mode-7 pictures and
+// the frames between at the present -- reads it and not the WRAM. Still the raster program's records, not intents.
+enum { CT_OWLN_BG1H, CT_OWLN_BG1V, CT_OWLN_BG2H, CT_OWLN_BG2V,   // $210D / $210E / $210F / $2110, any channel HDMAEN enables
+       CT_OWLN_FIX,                                             // $2132 (the fixed colour's write: bits 5-7 pick R / G / B)
+       CT_OWLN_WIN2,                                            // $2128 as a pair (WH2 / WH3), channel 2 only
+       CT_OWLN_WIN1PAIR,                                        // $2126 as a pair (WH0 / WH1), any channel
+       CT_OWLN_M7A, CT_OWLN_M7B, CT_OWLN_M7C, CT_OWLN_M7D,      // $211B-$211E
+       CT_OWLN_N };
+typedef struct CtFrameLines {
+  int on;                       // the world had a WRAM image (else every reader takes its defaults and no line has a word)
+  // the registers as pushed: TM, TS, TMW, W12SEL, W34SEL, WOBJSEL, WOBJLOG, CGWSEL, CGADSUB, COLDATA's red / green / blue
+  // (5 bits), MOSAIC, WH2 / WH3; and HDMAEN, WH0 / WH1 as the NMI latched them
+  uint8_t tm, ts, tmw, w12sel, w34sel, wobjsel, wobjlog, cgwsel, cgadsub, fixR, fixG, fixB, mosaic, wh2, wh3;
+  uint8_t hdmaen, wh0, wh1;
+  uint16_t m7hofs, m7vofs, m7a, m7b, m7c, m7d, m7x, m7y;   // mode 7's shadows: BG1's scroll, the matrix, the centre
+  // per table line 0..223 (screen row y + OW_HDMA_LINE): word[k][line], valid where have[line] has bit k
+  uint16_t word[CT_OWLN_N][224];
+  uint16_t have[224];
+  int16_t win1L[224], win1R[224];   // window 1's edges on line i + 1 (1..224; host_world.c owWin1Line), when `on`
+  uint16_t bg3h[240];           // BG3's H on row y (owBg3HLine: the scroll latch, or the wave's word)
+} CtFrameLines;
+
 // The field's text box this frame, as the window's HDMA hands it out line by line: channel 4's lines (TM's BG3 bit, and
 // whether the line is the box's own record, not the map's block $7F:1520), channel 6's colour math (CGADSUB, COLDATA
 // as it stands on the line) with channel 4's TS, CGWSEL / WOBJSEL as the field NMI pushes them ($0BDE / $0BDB), and
