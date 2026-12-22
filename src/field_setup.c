@@ -393,7 +393,7 @@ void fieldStateInit(FieldMain* fm) {
   // Whose fade-in `fade == 2` is: C0/2848's ramp belongs to the location load and is clocked by the ROM's $0119; the
   // naming screen and the ATB selector fade the field back in through a different routine with no $0119 ramp behind it.
   // (The brightness is this frame's $0119: the NMI uploads INIDISP, OAM and CGRAM together. The wipe's first frame also
-  // takes the window the next C0/22D8 call writes: fieldWipeMask.)
+  // takes the window the next C0/22D8 call writes: fieldWipeFill.)
   fm->loadRamp = 0;
   // C0/2848 decides at its entry, not at its end. `2848 JSR C0/286C / 284B BNE ->2866` reads `$011E` (C0/286C ends
   // `LDA $1E / RTS`) on the frame the load finishes, and only the tail `2866 STZ $1E` clears it, after the ramp has

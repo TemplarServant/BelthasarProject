@@ -292,10 +292,11 @@ int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line,
 // before the lines are drawn). The shadows the gates read are this frame's. field_window_wipe.md;
 // gate_warp_fd_family.md sec. 10.
 uint8_t g_wipeNext[0x20000];
-// The wipe's window on each row (in the view's columns, before the clip) and its colour: the widescreen draws it across the
-// whole width (fieldWideAssemble).
-void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram, const CtFramePalette* pal) {
-  memset(g_frameWin.wipeOn, 0, sizeof g_frameWin.wipeOn);
+// The wipe's window on each row (in the view's columns, before the clip) and its colour, into the frame's windows: the
+// view draws it from there (fieldWipeDraw), the widescreen across the whole width (fieldWideAssemble), the extra lines
+// from their nearest row (fieldTallRows).
+void fieldWipeFill(CtFrameWindows* fw, const uint8_t* wram, const CtFramePalette* pal) {
+  memset(fw->wipeOn, 0, sizeof fw->wipeOn);
   int l, r;
   const uint8_t* tab = wram;
   if (wram && wram[FR_WINDOW_FX_STATE] == 3 && wram[0x0350]) {             // the next C0/22D8 steps C3/01E4 (22D8's first arm)
@@ -316,14 +317,19 @@ void fieldWipeMask(uint8_t* fb, int w, int h, const uint8_t* wram, const CtFrame
   if (!fieldWipeWindow(wram, tab, setA, 1, &l, &r)) return;
   uint16_t c0 = pal->cgram[0];                                                       // CGRAM 0, the backdrop
   int cr = c0 & 0x1F, cg = (c0 >> 5) & 0x1F, cb = (c0 >> 10) & 0x1F;
-  uint8_t bd[3] = { (uint8_t)((cr << 3) | (cr >> 2)), (uint8_t)((cg << 3) | (cg >> 2)), (uint8_t)((cb << 3) | (cb >> 2)) };
-  for (int y = 0; y < h; y++) {
+  fw->wipeBd[0] = (uint8_t)((cr << 3) | (cr >> 2)); fw->wipeBd[1] = (uint8_t)((cg << 3) | (cg >> 2)); fw->wipeBd[2] = (uint8_t)((cb << 3) | (cb >> 2));
+  for (int y = 0; y < CAMH; y++) {
     if (!fieldWipeWindow(wram, tab, setA, y + 1, &l, &r) || l > r) continue;
-    if (y < CAMH) { g_frameWin.wipeOn[y] = 1; g_frameWin.wipeL[y] = (int16_t)l; g_frameWin.wipeR[y] = (int16_t)r; memcpy(g_frameWin.wipeBd, bd, 3); }
-    if (r >= w) r = w - 1;
-    { CtMotFrame* m = &g_motBuf[g_motIdx];           // (the curtain is screen-fixed; a wide record is the assembly's)
-      if (m->w == w) for (int x = l < 0 ? 0 : l; x <= r; x++) m->own[y * w + x] = CT_MOT_FIXED; }
-    for (int x = l; x <= r; x++) memcpy(fb + ((size_t)y * w + x) * 3, bd, 3);
+    fw->wipeOn[y] = 1; fw->wipeL[y] = (int16_t)l; fw->wipeR[y] = (int16_t)r;
+  }
+}
+void fieldWipeDraw(const CtFrameWindows* fw, uint8_t* fb) {
+  CtMotFrame* m = &g_motBuf[g_motIdx];
+  for (int y = 0; y < CAMH; y++) {
+    if (!fw->wipeOn[y]) continue;
+    const int l = fw->wipeL[y], r = fw->wipeR[y] >= CAMW ? CAMW - 1 : fw->wipeR[y];
+    if (m->w == CAMW) for (int x = l; x <= r; x++) m->own[y * CAMW + x] = CT_MOT_FIXED;   // (the curtain is screen-fixed;
+    for (int x = l; x <= r; x++) memcpy(fb + ((size_t)y * CAMW + x) * 3, fw->wipeBd, 3);  //  a wide record: the assembly's)
   }
 }
 

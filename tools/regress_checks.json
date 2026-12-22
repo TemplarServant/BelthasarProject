@@ -65331,7 +65331,7 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "                        memcpy(d, (winOn && bgWinIn(&g_frameWin, x, ny) ? g_tallWinPic : map->rgb) + bo * 3, 3); }",
+          "find": "                        memcpy(d, (winOn && bgWinIn(fw, x, ny) ? g_tallWinPic : map->rgb) + bo * 3, 3); }",
           "replace": "                        memset(d, 0, 3); }   /* MUT */",
           "why": "inside the room the extra lines are the map's rows above and below the view, not black"
         },
