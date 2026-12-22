@@ -286,7 +286,7 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
    What the comparison cannot say: both runs decide alike which figures are replaced, so a figure wrongly left out shows
    only in the counts the checks pin; the test art is the sheets' own, so finer art and the pack's lookup are step 4's to
    prove; and a figure may change between a pack's art and the ROM's from one frame to the next, as the reasons to refuse
-   it come and go. Where a colour window decides which sub-screen sprites show (scene 087,
+   it come and go. Where a colour window decides which sub-screen sprites show (scene 057,
    disasm/notes/field_caption_plane.md sec. 10), the frame keeps the ROM's art.
 4. **The first pack:** one character in the field, exported from the player's own `ct_assets.dat`.
 5. **More than sixteen colours** in a pack's art.
