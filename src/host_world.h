@@ -7,6 +7,7 @@
 
 // ---- Overworld mode: a field 'world' exit switches here; talk on a location-entry record loads that field
 // scene. State from CT_ASSET_WORLD. ----
+typedef struct OwLeadPose { int block, pick, dx, dy, flip; } OwLeadPose;   // the lead's block (-1: none), its atlas sprite (-1), offset, flips
 typedef struct {
   uint8_t* wram; uint8_t* vram;      // synthetic views the world engine reads
   CtWorldCam cam; CtWorldMover mv;
@@ -35,6 +36,7 @@ typedef struct {
   int owDescPrev;                    // the lead block's descriptor one compose ago: C2/0CEA's OAM shadow built in NMI N
                                      //   is DMA'd at NMI N+1 (C2/0184 runs before the object pass), so the raster
                                      //   shows the previous frame's pose
+  OwLeadPose owPose;                 // the pose this frame's picture shows (owLeadPoseFrame)
   int owFlipF[8], owFlipD[8], owFlipN, owComposeN;   // the first visible pose changes (frame, descriptor)
   // the pristine flock snapshot, restored on each world entry (the spawner object then launches the birds, world.c
   // obNative 754D/7598)
@@ -126,6 +128,7 @@ extern CtFramePalette g_owFramePalette;
 extern CtFrameLines g_owFrameLines;
 // The overworld's sprite part (frame.h CtFrameWorldObjs), filled once a frame before the first compose.
 extern CtFrameWorldObjs g_owFrameObjs;
+void owLeadPoseFrame(World* w);
 void owFrameObjsFill(CtFrameWorldObjs* fo, const World* w, const CtFramePalette* fp);
 void owFrameLinesFill(CtFrameLines* fl, const World* w);
 void owWipeRowsFill(CtFrameWindows* fw, const World* w, const CtFramePalette* fp, const CtFrameLines* fl);   // (after it)
