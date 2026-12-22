@@ -1,4 +1,4 @@
-// png.c - PNG pictures of up to 16 colours, read and written. See png.h.
+// png.c - PNG pictures read, and those of up to 16 colours written. See png.h.
 #include "png.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -125,12 +125,11 @@ static int zlibInflate(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
 }
 
 // ---- The picture ----
-// A row's filter undone in place; `up` is the row above it, undone (NULL: the first). A pixel is at most a byte here, so the
-// neighbour on the left is the byte before.
-static int pngUnfilter(int type, uint8_t* row, const uint8_t* up, size_t n) {
+// A row's filter undone in place; `up` is the row above it, undone (NULL: the first), `bpp` the bytes of a pixel (1 for less).
+static int pngUnfilter(int type, uint8_t* row, const uint8_t* up, size_t n, size_t bpp) {
   if (type > 4) return 0;
   for (size_t i = 0; i < n; i++) {
-    const int a = i ? row[i - 1] : 0, b = up ? up[i] : 0, c = i && up ? up[i - 1] : 0;
+    const int a = i >= bpp ? row[i - bpp] : 0, b = up ? up[i] : 0, c = i >= bpp && up ? up[i - bpp] : 0;
     int add = 0;
     if (type == 1) add = a;
     if (type == 2) add = b;
@@ -143,58 +142,102 @@ static int pngUnfilter(int type, uint8_t* row, const uint8_t* up, size_t n) {
   }
   return 1;
 }
-static const char* pngDecode(const uint8_t* d, size_t n, int w, int h, uint8_t* px, int got[2]) {
+enum { PNG_GREY = 0, PNG_RGB = 2, PNG_INDEXED = 3, PNG_GREY_A = 4, PNG_RGBA = 6 };
+typedef struct { int kind, depth, samples, keyed; uint8_t alpha[256]; int key[3]; } PngHead;   // `key`: the clear colour of a kind with no alpha
+static int pngKind(PngHead* q, int kind, int depth) {
+  q->kind = kind; q->depth = depth;
+  q->samples = kind == PNG_RGB ? 3 : kind == PNG_GREY_A ? 2 : kind == PNG_RGBA ? 4 : 1;
+  if (kind != PNG_GREY && kind != PNG_RGB && kind != PNG_INDEXED && kind != PNG_GREY_A && kind != PNG_RGBA) return 0;
+  if (depth == 8 || (depth == 16 && kind != PNG_INDEXED)) return 1;
+  return (depth == 1 || depth == 2 || depth == 4) && q->samples == 1;
+}
+static void pngClear(PngHead* q, const uint8_t* p, size_t n) {   // the tRNS chunk
+  if (q->kind == PNG_INDEXED) memcpy(q->alpha, p, n < 256 ? n : 256);
+  if ((q->kind == PNG_GREY || q->kind == PNG_RGB) && n >= 2 * (size_t)q->samples) {
+    q->keyed = 1;
+    for (int z = 0; z < q->samples; z++) q->key[z] = p[z * 2] << 8 | p[z * 2 + 1];
+  }
+}
+// The row's pixel x as RGBA; 0 = an index its palette does not have.
+static int pngPixel(const PngHead* q, const CtPng* o, const uint8_t* row, int x, uint8_t rgba[4], uint8_t* index) {
+  int v[4], keyed = q->keyed;
+  for (int z = 0; z < q->samples; z++) {
+    const size_t at = (size_t)x * q->samples + z;
+    if (q->depth == 16) v[z] = row[at * 2] << 8 | row[at * 2 + 1];
+    else if (q->depth == 8) v[z] = row[at];
+    else v[z] = row[at * q->depth / 8] >> (8 - q->depth - at * q->depth % 8) & ((1 << q->depth) - 1);
+    if (keyed && v[z] != q->key[z]) keyed = 0;
+  }
+  if (q->kind == PNG_INDEXED) {
+    if (v[0] >= o->colours) return 0;
+    *index = (uint8_t)v[0];
+    memcpy(rgba, o->plte + v[0] * 3, 3); rgba[3] = q->alpha[v[0]];
+    return 1;
+  }
+  for (int z = 0; z < q->samples; z++) v[z] = q->depth == 16 ? v[z] >> 8 : v[z] * 255 / ((1 << q->depth) - 1);
+  const int grey = q->samples < 3;
+  for (int z = 0; z < 3; z++) rgba[z] = (uint8_t)v[grey ? 0 : z];
+  rgba[3] = q->kind == PNG_GREY_A ? (uint8_t)v[1] : q->kind == PNG_RGBA ? (uint8_t)v[3] : keyed ? 0 : 255;
+  return 1;
+}
+static const char* pngDecode(const uint8_t* d, size_t n, int w, int h, CtPng* o, int got[2]) {
   static const char* const DAMAGED = "a damaged PNG";
   if (n < 8 || memcmp(d, SIGNATURE, 8)) return "not a PNG";
   uint8_t* z = (uint8_t*)malloc(n);                        // the IDAT chunks' data, one stream
-  size_t zn = 0; int depth = 0, end = 0; const char* why = NULL;
+  PngHead q = { 0 }; size_t zn = 0; int end = 0; const char* why = NULL;
   if (!z) return "no memory";
+  memset(q.alpha, 255, sizeof q.alpha);
   for (size_t at = 8; !why && !end;) {
     if (n - at < 12) { why = DAMAGED; break; }
     const size_t l = rd32be(d + at); const uint8_t* id = d + at + 4, * p = id + 4;
     if (l > n - at - 12 || rd32be(p + l) != crc32of(0, id, l + 4)) { why = DAMAGED; break; }
     at += l + 12;
-    if (!depth) {                                          // IHDR is the first
+    if (!q.depth) {                                        // IHDR is the first
       if (memcmp(id, "IHDR", 4) || l != 13) { why = DAMAGED; break; }
       const uint32_t pw = rd32be(p), ph = rd32be(p + 4);
       if (pw != (uint32_t)w || ph != (uint32_t)h) {
         got[0] = pw > 99999 ? 99999 : (int)pw; got[1] = ph > 99999 ? 99999 : (int)ph;
         why = "another size"; break;
       }
-      if (p[9] != 3) { why = "not an indexed picture (it needs a palette of at most 16 colours)"; break; }
-      if (p[8] != 1 && p[8] != 2 && p[8] != 4 && p[8] != 8) { why = DAMAGED; break; }
-      if (p[10] || p[11]) { why = DAMAGED; break; }
+      if (!pngKind(&q, p[9], p[8]) || p[10] || p[11]) { why = DAMAGED; break; }
       if (p[12]) { why = "an interlaced PNG"; break; }
-      depth = p[8];
     } else if (!memcmp(id, "IDAT", 4)) { memcpy(z + zn, p, l); zn += l; }
     else if (!memcmp(id, "IEND", 4)) end = 1;
-    else if (!(id[0] & 0x20) && memcmp(id, "PLTE", 4)) why = DAMAGED;   // (a chunk a reader must know)
+    else if (!memcmp(id, "PLTE", 4)) {
+      if (l % 3 || l > sizeof o->plte) { why = DAMAGED; break; }
+      memcpy(o->plte, p, l); o->colours = (int)(l / 3);
+    } else if (!memcmp(id, "tRNS", 4)) pngClear(&q, p, l);
+    else if (!(id[0] & 0x20)) why = DAMAGED;               // (a chunk a reader must know)
   }
-  const size_t row = ((size_t)w * depth + 7) / 8, raw = (row + 1) * h;
-  uint8_t* r = why ? NULL : (uint8_t*)malloc(raw);
-  if (!why && !r) why = "no memory";
+  const size_t bits = (size_t)q.samples * q.depth, row = (w * bits + 7) / 8, raw = (row + 1) * h;
+  uint8_t* r = why ? NULL : (uint8_t*)malloc(raw), none;
+  if (!why) o->rgba = (uint8_t*)malloc((size_t)w * h * 4);
+  if (!why && q.kind == PNG_INDEXED) o->index = (uint8_t*)malloc((size_t)w * h);
+  if (!why && (!r || !o->rgba || (q.kind == PNG_INDEXED && !o->index))) why = "no memory";
   if (!why && !zlibInflate(z, zn, r, raw)) why = DAMAGED;
   for (int y = 0; !why && y < h; y++) {
     uint8_t* s = r + (row + 1) * y;
-    if (!pngUnfilter(s[0], s + 1, y ? s - row : NULL, row)) { why = DAMAGED; break; }
-    for (int x = 0; x < w; x++) {
-      const int bit = x * depth, v = s[1 + bit / 8] >> (8 - depth - bit % 8) & ((1 << depth) - 1);
-      if (v > 15) { why = "a colour past the 16th of its palette"; break; }
-      px[(size_t)y * w + x] = (uint8_t)v;
+    if (!pngUnfilter(s[0], s + 1, y ? s - row : NULL, row, bits < 8 ? 1 : bits / 8)) { why = DAMAGED; break; }
+    for (int x = 0; x < w && !why; x++) {
+      const size_t at = (size_t)y * w + x;
+      if (!pngPixel(&q, o, s + 1, x, o->rgba + at * 4, o->index ? o->index + at : &none)) why = "a colour its palette does not have";
     }
   }
   free(r); free(z);
   return why;
 }
-const char* CtPngRead(const char* path, int w, int h, uint8_t* px, int got[2]) {
+void CtPngFree(CtPng* p) { free(p->rgba); free(p->index); p->rgba = p->index = NULL; }
+const char* CtPngRead(const char* path, int w, int h, CtPng* out, int got[2]) {
   got[0] = got[1] = 0;
+  memset(out, 0, sizeof *out);
   FILE* f = fopen(path, "rb");
   if (!f) return "no such file";
   fseek(f, 0, SEEK_END); const long n = ftell(f); rewind(f);
   uint8_t* d = n > 0 && n <= PNG_MAX_FILE ? (uint8_t*)malloc((size_t)n) : NULL;
   const char* why = !d ? "an empty or too large file" : fread(d, 1, (size_t)n, f) != (size_t)n ? "a read error" : NULL;
   fclose(f);
-  if (!why) why = pngDecode(d, (size_t)n, w, h, px, got);
+  if (!why) why = pngDecode(d, (size_t)n, w, h, out, got);
+  if (why) CtPngFree(out);
   free(d);
   return why;
 }

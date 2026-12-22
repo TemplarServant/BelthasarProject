@@ -21,8 +21,15 @@ the choices of P6's first art pack. The mandate, the timing rule and the terms o
 - A folder of PNG files, one a frame of a sheet, named by the ids the frame gives a figure. No archive and no index: an
   artist opens, replaces or deletes a file and sees the result.
 - One pack at a time, one scale a pack (1 to 4, the internal resolution's range).
-- The first packs' pictures are indexed in the figure's own palette, so every fade, tint and palette change of the game
-  applies to them unasked. Full colour comes after (P6, step 5): it needs an answer for those.
+- The exported pictures are indexed in the figure's own palette, so every fade, tint and palette change of the game applies
+  to them unasked.
+- **Colours of a picture's own** (step 5, the same day). A picture that kept the sheet's palette says places in it; any other
+  shows its own colours, with as many levels of transparency as the file has. The file decides, not an option in
+  `pack.ini`, so a pack can mix the two and what an artist saves is what shows. A palette change of the game reaches such
+  a pixel through the nearest of the figure's twelve colours: a channel that went from `was` to `is` below it scales the
+  pixel's by `is / was`, one that went above scales its distance from white alike. Fades to black and to white come out
+  right, and a pixel of the figure's own colour comes out exact. Rejected: adding the difference (a fade to black leaves
+  the brighter shades grey), and showing the colours unchanged (a figure in a dark room would glow).
 - A picture has the frame's box and stays inside the game's 16x16 pieces, which is what says where it shows and what covers
   it. A file of another size is refused and named, never stretched.
 - A figure is drawn whole from the pack or whole from the game.

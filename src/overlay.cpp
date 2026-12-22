@@ -151,8 +151,8 @@ static void artPackRows(CtSettings* s) {
   }
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("A mod: pictures from a folder in \"packs\", next to the game's data, shown in place of the game's own\n"
-                      "art. For now the characters in the field, at up to 4x the original resolution and in the original\n"
-                      "colours, with the widescreen and the frames between off. What the pack does not have stays as it is.\n"
+                      "art. For now the characters in the field, at up to 4x the original resolution, with the widescreen\n"
+                      "and the frames between off. What the pack does not have stays as it is.\n"
                       "The internal resolution is at least the pack's. Nothing else in the game changes.");
   if (s->artPack[0]) {
     char st[256]; CtArtPackStatus(st, sizeof st);

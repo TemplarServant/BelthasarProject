@@ -295,7 +295,10 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
    (1,819 pictures) and the 512 scenes. A pack of random pixels at 2x gives, pixel by pixel, what the vanilla sprite pass
    draws when each of its four pixels in turn stands for the game's one: every place, mask and priority of finer art. Checks
    `art-pack-*`.
-5. **More than sixteen colours** in a pack's art.
+5. **More than sixteen colours -- in** (2026-12-22). A picture that did not keep the figure's palette shows the colours it
+   has, and may be part transparent. Its pixels still follow the game's changes of that palette, each as the nearest of the
+   figure's colours goes. Unedited art saved in full colour gives the plain game's picture over the attract demo and the
+   512 scenes, whose figures' palettes do change. Checks `art-pack-*`.
 6. **The frames between and the picture's sides.**
 7. **Fights.** Tiles follow once the map is metatile grids in the frame (P3).
 

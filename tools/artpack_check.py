@@ -2,24 +2,30 @@
 """An art pack's pictures on the screen (src/artpack.c, src/hdraster.c) -- a check.
 
     python tools/artpack_check.py <scene>:<frames>:<sheets>[+<WRAM image>] ...      (sheets: `0`, `0-6`)
-    python tools/artpack_check.py refusals
+    python tools/artpack_check.py unedited:<scene>:<frames>:<sheets> painted:<scene>:<frames>:<sheet> tinted:<scene>:<frames>:<sheet> refusals
 
-Two packs of the sheets a case names, written to a temporary folder from this tree's ct_assets.dat
-(build/Belthasar.exe --art-export), each shown for the case's frames of the scene:
+A case writes packs of its sheets to a temporary folder from this tree's ct_assets.dat (build/Belthasar.exe --art-export) and
+shows them for the first frames of the scene. The pictures are saved by this tool's own PNG writer, as an editor would:
+compressed, with every filter, 4, 8 and 16 bits.
 
-- `unedited`: the pack as exported, at 4x. Every picture has to equal the plain game's, enlarged.
-- `noise`: each picture replaced by random pixels at 2x, a third of them clear. The sprite pass of the 256x224 picture then draws the same art with one of its
-  four pixels standing for each of the game's (CT_HDART_REF=pack, CT_HDART_PHASE), four runs; a picture at 2x has to be
-  those four, pixel by pixel. It says that every pixel of finer art lands in its place, with the masks, the priorities and
-  the colours of the game's own drawing.
+A plain case takes two packs, `unedited:` the first alone, a line each: the pictures and how many differ, the figures drawn from it, on how many of the
+game's pixels (more for `noise`, whose outline is the whole piece), and what they met.
 
-Both are saved again by this tool's own PNG writer, as an editor would: compressed, with every filter, 4 and 8 bits a pixel.
+- `unedited`: the pack as exported, at 4x, a third of its pictures in the figure's palette and the rest in colours of their
+  own. Every picture has to equal the plain game's, enlarged.
+- `noise`: each picture replaced by random places of the palette at 2x, a third of them clear. The sprite pass of the 256x224
+  picture then draws the same art with one of its four pixels standing for each of the game's (CT_HDART_REF=pack,
+  CT_HDART_PHASE), four runs; a picture at 2x has to be those four, pixel by pixel. It says that every pixel of finer art
+  lands in its place, with the masks, the priorities and the colours of the game's own drawing. A scene that shows the
+  title does not fit: the title is drawn finer at 2x, with or without a pack.
 
-One line a pack: the pictures and how many differ, the figures drawn from it, on how many of the game's pixels (more for
-`noise`, whose outline is the whole piece), and what they met. A scene that shows the title
-does not fit `noise`: the title is drawn finer at 2x, with or without a pack.
-
-`refusals`: files a pack may hold by mistake (damaged, another size, more colours, ...), each named with its reason by
+`painted`: colours of the pictures' own that say their place in the file. On the screen each has to stand as far from it as the
+others, and the same colours part transparent have to be mixed that much with the picture without the figure. (One figure of
+the sheet, in its usual palette.)
+`tinted`: colours near four of the sheet's, in a scene that shows it with another palette. Each has to go darker or lighter
+as the one it is near (artpack.h), whose colour of the moment a pack in the figure's palette shows. (Not mixed with the
+sub screen.)
+`refusals`: files a pack may hold by mistake (damaged, another size, ...), each named with its reason by
 build/Belthasar.exe --art-check, the rest of the pack still good.
 """
 import importlib.util
@@ -50,25 +56,27 @@ def paeth(a, b, c):
     return a if pa <= pb and pa <= pc else b if pb <= pc else c
 
 
-def write_png(path, w, h, px, palette, rng):
-    depth = rng.choice((4, 8))
-    rows, up = [], bytes((w * depth + 7) // 8)
+def write_png(path, w, h, rows_of, kind, depth, extra, rng):
+    """`rows_of(y)`: row y's samples as bytes; `kind`, `depth`: the header's; `extra`: the chunks before the data."""
+    samples = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[kind]
+    back = max(1, samples * depth // 8)
+    rows, up = [], bytes((w * samples * depth + 7) // 8)
     for y in range(h):
-        r = px[y * w:y * w + w]
-        if depth == 4:
-            r += b'\0' * (w & 1)
-            r = bytes(r[i] << 4 | r[i + 1] for i in range(0, len(r), 2))
-        kind = rng.randrange(5)
-        left, corner = b'\0' + r[:-1], b'\0' + up[:-1]
-        guess = (lambda i: 0, lambda i: left[i], lambda i: up[i], lambda i: (left[i] + up[i]) // 2,
-                 lambda i: paeth(left[i], up[i], corner[i]))[kind]
-        rows.append(bytes([kind]) + bytes((r[i] - guess(i)) & 255 for i in range(len(r))))
+        r = rows_of(y)
+        how = rng.randrange(5)
+        left, corner = bytes(back) + r, bytes(back) + up       # (zip stops at the row's end)
+        rows.append(bytes([how]) + (
+            r if how == 0 else
+            bytes([(v - a) & 255 for v, a in zip(r, left)]) if how == 1 else
+            bytes([(v - b) & 255 for v, b in zip(r, up)]) if how == 2 else
+            bytes([(v - (a + b) // 2) & 255 for v, a, b in zip(r, left, up)]) if how == 3 else
+            bytes([(v - paeth(a, b, c)) & 255 for v, a, b, c in zip(r, left, up, corner)])))
         up = r
     c = zlib.compressobj(rng.randrange(10), zlib.DEFLATED, 15, 9, rng.choice((zlib.Z_DEFAULT_STRATEGY, zlib.Z_FIXED, zlib.Z_HUFFMAN_ONLY)))
     z = c.compress(b''.join(rows)) + c.flush()
     cut = rng.randrange(len(z))
     with open(path, 'wb') as f:
-        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, depth, 3, 0, 0, 0)) + chunk(b'PLTE', palette) +
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, depth, kind, 0, 0, 0)) + extra +
                 chunk(b'tEXt', b'Comment\0noise') + chunk(b'IDAT', z[:cut]) + chunk(b'IDAT', z[cut:]) + chunk(b'IEND', b''))
 
 
@@ -79,21 +87,73 @@ def export(folder, sheets, scale):
         sys.exit('artpack-check: ' + (r.stdout + r.stderr).strip())
 
 
-def save_again(folder, noise):
-    rng, art = random.Random(5), random.Random(7)            # (apart: how much the writer draws depends on its zlib)
+def places(path, w, h, px, pal, rng):
+    """`px`: places in the palette `pal`."""
+    depth = rng.choice((4, 8))
+
+    def row(y):
+        r = px[y * w:y * w + w]
+        if depth == 8:
+            return r
+        r += b'\0' * (w & 1)
+        return bytes(r[i] << 4 | r[i + 1] for i in range(0, len(r), 2))
+    write_png(path, w, h, row, 3, depth, chunk(b'PLTE', pal) + chunk(b'tRNS', b'\0'), rng)
+
+
+def colours(path, w, h, px, rng):
+    """`px`: (r, g, b, a) a pixel, in one of the ways an editor may save them."""
+    flat = set(px)
+    way = rng.choice(['rgba', 'rgba16'] + ['key', 'key16'] * (all(c[3] in (0, 255) for c in flat) and (255, 0, 255, 255) not in flat) +
+                     ['indexed'] * (len(flat) <= 256))
+    if way in ('key', 'key16'):                               # no alpha: one colour stands for clear
+        flat = {c: c[:3] if c[3] else (255, 0, 255) for c in flat}
+    wide = way.endswith('16')
+    kind, depth, extra = {'k': 2, 'r': 6, 'i': 3}[way[0]], 16 if wide else 8, b''
+    if way == 'indexed':
+        table = sorted(flat, key=lambda c: rng.random())
+        at = {c: i for i, c in enumerate(table)}
+        extra = chunk(b'PLTE', b''.join(bytes(c[:3]) for c in table)) + chunk(b'tRNS', bytes(c[3] for c in table))
+        flat = {c: (at[c],) for c in table}
+    if kind == 2:
+        extra = chunk(b'tRNS', bytes((255, 255, 0, 0, 255, 255) if wide else (0, 255, 0, 0, 0, 255)))
+
+    said = {c: bytes(v for v in (flat[c] if isinstance(flat, dict) else c) for _ in range(1 + wide)) for c in flat}
+
+    def row(y):
+        return b''.join([said[c] for c in px[y * w:y * w + w]])
+    write_png(path, w, h, row, kind, depth, extra, rng)
+
+
+def repaint(folder, draw):
+    """Every picture of an exported pack drawn again: draw(path, frame, w, h, places in the palette, the palette)."""
     for at, _, names in sorted(os.walk(folder)):
         for name in sorted(names):
             if not name.endswith('.png'):
                 continue
-            d = open(os.path.join(at, name), 'rb').read()     # (as the port writes it: four bits a pixel, no filter)
+            path = os.path.join(at, name)
+            d = open(path, 'rb').read()                       # (as the port writes it: four bits a pixel, no filter)
             w, h = struct.unpack('>II', d[16:24])
             plte, idat = d.index(b'PLTE') + 4, d.index(b'IDAT')
             rows = zlib.decompress(d[idat + 4:idat + 4 + int.from_bytes(d[idat - 4:idat], 'big')])
             n = 1 + (w + 1) // 2
             px = b''.join(bytes(v for b in rows[y * n + 1:y * n + n] for v in (b >> 4, b & 15))[:w] for y in range(h))
-            if noise:
-                px = bytes(art.choice((0, 0, 0, 0, 0, 0, 0, *range(1, 16))) for _ in px)
-            write_png(os.path.join(at, name), w, h, px, d[plte:plte + 48], rng)
+            draw(path, int(name[:3]), w, h, px, d[plte:plte + 48])
+
+
+def unedited(folder):
+    rng = random.Random(5)
+
+    def draw(path, frame, w, h, px, pal):
+        if frame % 3 == 1:
+            return places(path, w, h, px, pal, rng)
+        colours(path, w, h, [(*pal[v * 3:v * 3 + 3], 255) if v else (0, 0, 0, 0) for v in px], rng)
+    repaint(folder, draw)
+
+
+def noise(folder):
+    rng, art = random.Random(5), random.Random(7)             # (apart: how much the writer draws depends on its zlib)
+    repaint(folder, lambda path, frame, w, h, px, pal: places(
+        path, w, h, bytes(art.choice((0, 0, 0, 0, 0, 0, 0, *range(1, 16))) for _ in px), pal, rng))
 
 
 def refusals():
@@ -104,13 +164,15 @@ def refusals():
         def at(n):
             return os.path.join(tmp, 'field', '000', '%03d.png' % n)
 
-        def made(w, h, depth=8, kind=3, lace=0, row=None, rows=None):
+        def made(w, h, depth=8, kind=3, lace=0, row=None, rows=None, plte=b'\0' * 48):
             data = (row or b'\0' + b'\1' * w) * (h if rows is None else rows)
             return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, depth, kind, 0, 0, lace)) +
-                    chunk(b'PLTE', b'\0' * 48) + chunk(b'IDAT', zlib.compress(data)) + chunk(b'IEND', b''))
+                    chunk(b'PLTE', plte) + chunk(b'IDAT', zlib.compress(data)) + chunk(b'IEND', b''))
         bad = {'cut short': lambda d, w, h: d[:len(d) // 2], 'a bit flipped': lambda d, w, h: d[:60] + bytes([d[60] ^ 1]) + d[61:],
-               'twice as wide': lambda d, w, h: made(w * 2, h), 'true colour': lambda d, w, h: made(w, h, kind=2, row=bytes(1 + 3 * w)),
-               'interlaced': lambda d, w, h: made(w, h, lace=1), 'colour 16': lambda d, w, h: made(w, h, row=b'\0' + b'\x10' * w),
+               'twice as wide': lambda d, w, h: made(w * 2, h), 'a kind there is not': lambda d, w, h: made(w, h, kind=5),
+               'colours of 4 bits': lambda d, w, h: made(w, h, 4, 2, row=bytes(1 + (3 * w + 1) // 2)),
+               'a palette cut short': lambda d, w, h: made(w, h, plte=bytes(47)),
+               'interlaced': lambda d, w, h: made(w, h, lace=1), 'colour 16 of 0-15': lambda d, w, h: made(w, h, row=b'\0' + b'\x10' * w),
                'a text': lambda d, w, h: b'Crono', 'an unknown filter': lambda d, w, h: made(w, h, row=b'\5' + b'\1' * w),
                'a row missing': lambda d, w, h: made(w, h, rows=h - 1), 'a row too many': lambda d, w, h: made(w, h, rows=h + 1),
                'an empty file': lambda d, w, h: b''}
@@ -158,18 +220,17 @@ def report(d, case, pack, pictures, differ, first):
 PACKS = {}
 
 
-def packs(sheets, root):
-    if sheets not in PACKS:                                    # (the cases of the same sheets share them)
-        one, two = (os.path.join(root, '%s_%s' % (sheets, n)) for n in ('unedited', 'noise'))
-        export(one, sheets, 4)
-        export(two, sheets, 2)
-        save_again(one, False)
-        save_again(two, True)
-        PACKS[sheets] = one, two
-    return PACKS[sheets]
+def pack(sheets, root, draw, scale):
+    folder = os.path.join(root, '%s_%s' % (sheets, draw.__name__))
+    if folder not in PACKS:                                    # (the cases of the same sheets share them)
+        PACKS[folder] = export(folder, sheets, scale)
+        draw(folder)
+    return folder
 
 
 def run(case, root):
+    half = case.startswith('unedited:')
+    case = case.removeprefix('unedited:')
     m = CASE.match(case)
     if not m:
         sys.exit('artpack-check: not a case: ' + case)
@@ -184,17 +245,21 @@ def run(case, root):
             if at:
                 extra = extra + ['CT_UPSHOTS_AT=' + ','.join(map(str, at))]
             return d, port_ab.run_uploaded(EXE, scene, frames, every, d, scale, [], extra, wram)
-        one, two = packs(sheets, root)
         at = list(range(every, frames + 1, every))
         # (`own`: the option left at 1x -- the pack alone enlarges the picture)
-        sides = {'plain': go('plain', 4, []), 'own': go('own', 1, ['CT_ART_PACK=' + one]), 'noise': go('noise', 1, ['CT_ART_PACK=' + two], at)}
-        for p in range(4):
+        sides = {'plain': go('plain', 4, []), 'own': go('own', 1, ['CT_ART_PACK=' + pack(sheets, root, unedited, 4)])}
+        two = None if half else pack(sheets, root, noise, 2)
+        if two:
+            sides['noise'] = go('noise', 1, ['CT_ART_PACK=' + two], at)
+        for p in range(4 if two else 0):
             sides[p] = go('ref%d' % p, 1, ['CT_ART_PACK=' + two, 'CT_HDART_REF=pack', 'CT_HDART_PHASE=%d,%d' % (p & 1, p >> 1)], at)
         for _, proc in sides.values():
             proc.wait(1800)
         rows = [dict(l.rstrip().split(' ', 1) for l in open(os.path.join(sides[s][0], 'up.txt'))) for s in ('plain', 'own')]
         bad = [f for f in rows[0] if rows[0][f] != rows[1].get(f)]
         ok = report(sides['own'][0], case, 'unedited', len(rows[0]), len(bad), ': ' + ', '.join(bad[:6]) if bad else '')
+        if half:
+            return ok
         bad, seen = [], 0
         for f in at:
             try:
@@ -222,10 +287,118 @@ def run(case, root):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+def shown(folders, scene, frames, root):
+    """The pictures the packs give, a tuple a frame: `every` fifth of the scene's first `frames`."""
+    at = list(range(5, frames + 1, 5))
+    tmp = tempfile.mkdtemp(dir=root)
+    runs = []
+    for i, folder in enumerate(folders):
+        d = os.path.join(tmp, str(i))
+        os.makedirs(d)
+        runs.append((d, port_ab.run_uploaded(EXE, scene, frames, 5, d, 1, [], ['CT_ART_PACK=' + folder,
+                                             'CT_UPSHOTS_AT=' + ','.join(map(str, at))], None)))
+    for _, proc in runs:
+        proc.wait(1800)
+    for f in at:
+        got = [picture(os.path.join(d, 'up_f%d.raw' % f)) for d, _ in runs]
+        yield f, got[0][0], [[g[2][i:i + 3] for i in range(0, len(g[2]), 3)] for g in got]
+
+
+def flat_packs(root, sheet, scale, how):
+    """Packs of the sheet, one a function of how(frame, x, y): (r, g, b, a), or a place in the palette."""
+    folders = []
+    for fn in how:
+        folders.append(tempfile.mkdtemp(dir=root))
+        export(folders[-1], sheet, scale)
+        rng = random.Random(9)
+
+        def draw(path, frame, w, h, px, pal):
+            new = [fn(frame, x, y) for y in range(h) for x in range(w)]
+            places(path, w, h, bytes(new), pal, rng) if isinstance(new[0], int) else colours(path, w, h, new, rng)
+        repaint(folders[-1], draw)
+    return folders
+
+
+def painted(scene, frames, sheet, root):
+    def solid(f, x, y):
+        return x & 255, y & 255, 0x40 | x >> 8 | y >> 8 << 2, 255
+
+    def part(f, x, y):
+        return (*solid(f, x, y)[:3], (x * 5 + y * 3) & 255)
+    pictures = pixels = bad = 0
+    for f, w, (none, full, half) in shown(flat_packs(root, sheet, 2, [lambda f, x, y: (0, 0, 0, 0), solid, part]), scene, frames, root):
+        pictures += 1
+        places_seen = set()
+        for i, (n, s, p) in enumerate(zip(none, full, half)):
+            a = 0
+            if s != n:
+                x, y = s[0] | (s[2] & 3) << 8, s[1] | (s[2] >> 2 & 3) << 8
+                a = (x * 5 + y * 3) & 255
+                places_seen.add((i % w - x, i // w - y, s[2] >> 4))
+                pixels += 1
+            bad += p != bytes((s[z] * a + n[z] * (255 - a) + 127) // 255 for z in range(3))
+        bad += len(places_seen) != 1                          # (one figure: every pixel of it as far from its place in the file)
+    print('artpack-check: %s:%d:%s painted %s: %d pictures, %d pixels in their own colours, %d wrong' % (
+        scene, frames, sheet, 'FAILS' if bad or not pixels else 'ok', pictures, pixels, bad))
+    return pixels and not bad
+
+
+def tone(c, was, now):
+    if now <= was:
+        return (c * now + was // 2) // was if was else c
+    return 255 - ((255 - c) * (255 - now) + (255 - was) // 2) // (255 - was)
+
+
+def tinted(scene, frames, sheet, root):
+    """Four colours near four of the sheet's, which the scene shows changed."""
+    folder = tempfile.mkdtemp(dir=root)
+    export(folder, sheet, 1)
+    used, pals = {}, []
+    repaint(folder, lambda path, frame, w, h, px, pal: (used.update({frame: set(px) & set(range(1, 13))}), pals.append(pal)))
+    pal = [pals[0][i:i + 3] for i in range(0, 48, 3)]
+
+    def follows(c, u):
+        return min(sorted(u), key=lambda i: sum((a - b) ** 2 for a, b in zip(c, pal[i])))
+    chosen = {}                                               # a frame's: (place, a colour near it), up to four
+    for frame, u in used.items():
+        near = [(v, tuple(max(0, min(255, a + b)) for a, b in zip(pal[v], off)))
+                for v in sorted(u) for off in ((24, -20, 12), (-24, 16, -12), (9, 7, -8))]
+        chosen[frame] = list({v: (v, c) for v, c in reversed(near) if follows(c, u) == v}.values())[-4:] or [(0, (0, 0, 0))]
+    every = set(sum(chosen.values(), []))
+
+    def pick(f, x, y):
+        return chosen[f][(x + y) % len(chosen[f])]
+    pictures = pixels = bad = 0
+    met = set()
+    for f, w, (none, live, own) in shown(flat_packs(root, sheet, 1, [
+            lambda f, x, y: 0, lambda f, x, y: pick(f, x, y)[0],
+            lambda f, x, y: (*pick(f, x, y)[1], 255 * (pick(f, x, y)[0] > 0))]), scene, frames, root):
+        pictures += 1
+        for n, now, o in zip(none, live, own):
+            if now == n:
+                continue
+            pixels += 1
+            hits = {v for v, c in every if v and o == bytes(tone(c[z], pal[v][z], now[z]) for z in range(3))}
+            bad += not hits
+            met |= {v for v in hits if now != pal[v]}
+    print('artpack-check: %s:%d:%s tinted %s: %d pictures, %d pixels, %d wrong; changed colours met: %s' % (
+        scene, frames, sheet, 'FAILS' if bad or not met else 'ok', pictures, pixels, bad, ' '.join(map(str, sorted(met)))))
+    return met and not bad
+
+
+def one(case, root):
+    if case == 'refusals':
+        return refusals()
+    if case.startswith(('painted:', 'tinted:')):
+        what, scene, frames, sheet = case.split(':')
+        return {'painted': painted, 'tinted': tinted}[what](scene, int(frames), sheet, root)
+    return run(case, root)
+
+
 def main():
     root = tempfile.mkdtemp(prefix='artpack_')
     try:
-        return all([refusals() if c == 'refusals' else run(c, root) for c in sys.argv[1:]]) and bool(sys.argv[1:])
+        return all([one(c, root) for c in sys.argv[1:]]) and bool(sys.argv[1:])
     finally:
         if os.environ.get('ARTPACK_KEEP'):
             print('artpack-check: kept ' + root)

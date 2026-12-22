@@ -2,8 +2,8 @@
 
 An art pack is a folder of pictures that Belthasar shows in place of the game's own art. It is a mod: with no pack chosen
 nothing of it runs, and the game itself does not change with one. Today a pack can hold the **figures of the field**
-(the party, the townspeople, the enemies walking about), at up to four times the original resolution, in the
-original's sixteen colours.
+(the party, the townspeople, the enemies walking about), at up to four times the original resolution and in as many colours
+as you like.
 
 ## For players
 
@@ -43,12 +43,21 @@ packs/<name>/field/<sheet>/<frame>.png      e.g. field/000/012.png
 
 ### The pictures
 
-- **PNG, indexed** (a palette, 16 colours at most), not interlaced.
+- **PNG**, of any kind but interlaced.
 - **The size is the exported one.** It is the frame's box at the pack's scale; the figure does not move when it is redrawn, so
   keep the picture where it is on the canvas. A picture cannot reach past that box yet.
-- **The colours are places in the figure's palette, not colours.** The game changes that palette as it runs (a fade, a tint, the
-  same figure in other clothes), and the picture follows it. Keep the palette's sixteen entries in their order. Entry 0
-  is transparent.
+- **The colours**, in one of two ways, a choice for each picture:
+  - *The figure's own twelve.* The exported files are indexed: a palette, and each pixel a place in it. A picture that keeps
+    the palette's colours in their order is drawn in the figure's colours of the moment, exactly as the game's art is.
+    The game does change them as it runs: a fade, a tint, a townsperson in other clothes. Entry 0 is transparent.
+  - *Colours of your own.* Any other PNG: full colour, a palette of up to 256, soft edges (part-transparent pixels). They show
+    as you drew them. When the game changes the figure's palette, each pixel follows the nearest of the colours the
+    game's art of that pose has: where that one goes darker or lighter, so does the pixel. A fade or a tint comes out
+    right; other clothes come out close, not exact.
+- **The weapon.** The last three entries of the seven characters' palettes are the weapon's colours. The file has them black,
+  because the game takes them from the weapon in use. In the first way they are places like the others, and you may give them
+  any colour to see what you are doing. In the second, a pixel you leave black on the game's weapon takes the weapon's
+  colour; one you paint keeps yours.
 
 A refused picture is named with its reason under *Art pack* in the options, and by `--art-check`.
 
@@ -58,7 +67,7 @@ you drew.
 ## How it works
 
 `src/artpack.c` reads the packs (`src/png.c` the pictures), `src/field_hd.c` decides which figures of a frame take them and
-`src/hdraster.c` draws those on the enlarged picture. The plan behind it, and what comes next (more colours, the
-widescreen, fights), is [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step". `tools/artpack_check.py` is the check:
-a pack of the game's own art has to give the plain game's picture, and a pack of random pixels has to land each of them in
-its place.
+`src/hdraster.c` draws those on the enlarged picture. The plan behind it, and what comes next (the widescreen,
+the frames between, fights), is [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step". `tools/artpack_check.py` is the check:
+a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land
+each of them in its place; colours of their own, clear parts and changed palettes are held to the rules above.
