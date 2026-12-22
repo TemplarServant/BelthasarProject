@@ -117,6 +117,7 @@
 #include "field_tall.h"
 #include "field_frameloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "field_flow.h"
+#include "field_wide_scenes.h"
 #include "field_nmi.h"
 #include "field_sound.h"
 #include "field_scene.h"
@@ -3295,6 +3296,8 @@ int main(int argc, char** argv) {
         for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64) romDrawn[o] = 1; }
         for (int o = 0; o < fm->nact && o < 64; o++) {
           int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+          const WideScenePic* own = romDrawn[o] ? NULL : fieldWideScenePic(o);
+          if (own) { ax = own->x; ay = own->y; }   // (where its picture stands: field_wide_scenes.c)
           // (drawn: the ROM's list or the sides' own, which draw 48 px past the frame and 16 / 64 lines above / below it --
           //  one that crosses the frame's edge is drawn before it shows and is no pop; on the frame: its foot within 4 px
           //  of it across, and between the top line and 24 lines below the bottom, where its head still shows)
