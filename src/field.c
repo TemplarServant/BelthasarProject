@@ -3257,6 +3257,12 @@ int main(int argc, char** argv) {
     // while the frame legs run (ct_vm.c, C0/A810's legs). A port-side guard, not the ROM: a malformed chain keeps the
     // frame on the Y sort (CT_DRAWLISTDBG names both).
     fieldFrameLegsFrame(fm);   // the frame legs' check.
+    // Battle compose: the module wipes the field object arrays at boot (C1:CE04; battle_stance.md addendum (1)), so the
+    // field sprite draw and the occluder stencil pass are skipped and the stance is drawn instead -- in battlePhase and on
+    // the headless --battletest CT_BATTLESHOT frame. The defeat sequence C0/02A0 draws nothing of the field's either: the
+    // OAM is the battle's last, less the four entries C0/18C1's C0/B262 hides, over the field C0/0905 restored.
+    fm->defeatHold = fm->gameOver && !fm->battlePhase && fm->f.vm;
+    fm->battleCompose = fm->battlePhase || (fm->battleTest && fm->btBattleFrame && fm->btBattleFrame == fm->frameNo) || fm->defeatHold;
     // primary key = OAM priority group (gC sprites draw over the default layer, e.g. the save
     // sparkle over the NPC on it); secondary = the draw list's walk (above), else Y. insertion sort, stable for ties.
     for (int i = 1; i < fm->n; i++) { int ki = fm->order[i], ky = fm->oy[i], kl = fm->lay[i], ks = fm->sten[i], j = i - 1;
@@ -3264,12 +3270,6 @@ int main(int argc, char** argv) {
       fm->order[j + 1] = ki; fm->oy[j + 1] = ky; fm->lay[j + 1] = kl; fm->sten[j + 1] = ks; }
     // the iris window (fieldBgWindowRows) -- a priority-0/1 sprite shows only where it takes BG1/BG2 away.
     fm->winOn = g_frameWin.bgOn;
-    // Battle compose: the module wipes the field object arrays at boot (C1:CE04; battle_stance.md addendum (1)), so the
-    // field sprite draw and the occluder stencil pass are skipped and the stance is drawn instead -- in battlePhase and on
-    // the headless --battletest CT_BATTLESHOT frame. The defeat sequence C0/02A0 draws nothing of the field's either: the
-    // OAM is the battle's last, less the four entries C0/18C1's C0/B262 hides, over the field C0/0905 restored.
-    fm->defeatHold = fm->gameOver && !fm->battlePhase && fm->f.vm;
-    fm->battleCompose = fm->battlePhase || (fm->battleTest && fm->btBattleFrame && fm->btBattleFrame == fm->frameNo) || fm->defeatHold;
     // The widescreen's own objects (a mod). The ROM latches an object ($0F00, C0/A88D) only inside the camera's window
     // plus two tiles each side. A live one ($1100 bit 7 clear, $1A81 shown: A88D's two gates) standing only in the extra
     // columns is drawn here, behind the ROM's own, in the sprite's own colours, animated by animTickActor on a play state
@@ -3279,6 +3279,8 @@ int main(int argc, char** argv) {
     // frame until the anim drain commits one -- a frame later (Zombor's torso at 087), or many when the drain's deadline
     // defers it (his legs, 14 frames). Off the 256 view that gap is unseen; in the sides it blinked.
     fieldWideLatchFrame(fm, &g_frameWin);   // the widescreen's off-view anim latch (C0/A902).
+    fieldLeadAnimFrame(fm);   // the lead's animation, once the list says whether he is drawn (the sides' copy above has read the
+                              //   script's mode, which this resets on the frame control unlocks).
     // CT_WIDEPOP=1 (probe, the widescreen's census): an object the wide picture shows in its sides only (no part of it in
     // the 256 view) that appears there, vanishes there or jumps (more than 16 px in a frame) while the screen is at full
     // brightness two frames running in one location. One line each: `widepop: f<N> loc=<L> obj<o> appear|vanish|jump
@@ -3315,8 +3317,8 @@ int main(int argc, char** argv) {
         }
         pLoc = loc; pFr = fm->frameNo; pBr = br;
       } }
-    // (stage 2: with CT_OAMRENDER=1 the loop below keeps every side effect -- the lead's animation, the "finished"
-    //  reports -- and plots nothing; fieldOamDraw draws the OAM mirror after it.)
+    // (stage 2: with CT_OAMRENDER=1 the loop below keeps the motion records and the traces
+    //  and plots nothing; fieldOamDraw draws the OAM mirror after it.)
     fm->oamPass = fieldOamRenderOn() && fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn();
     g_drawSpriteOff = fm->oamPass;
     fieldSpriteGather(fm, &g_frameWin, map);   // the frame's sprite gather (moved out of main() unchanged, D8)
