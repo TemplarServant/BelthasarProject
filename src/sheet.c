@@ -47,3 +47,8 @@ int ctSheetFrameBox(const uint8_t* blob, uint32_t len, int frame, int box[4], ui
   box[0] = x0; box[1] = y0; box[2] = x1 - x0 + 16; box[3] = y1 - y0 + 16;
   return units;
 }
+
+int ctSheetUnitHalf(const uint8_t* blob, int unit, int y) {
+  const int size = blob[0] & 3;
+  return size == 3 ? 2 : size ? unit >= 4 : (uint8_t)y >= 0xE8;
+}

@@ -1536,8 +1536,8 @@ static int pkAt = -1;
 int arenaApartOk = 0;
 uint8_t fillArena[CAMH];                    // (...and the lines a lowered box of the fight's leaves: the arena's)
 static uint8_t colObjPal[FIELD_WMAX * CAMH];
-// What the PPU draws over the sprites, and the colour window's math, on fm->fb. `cover` (NULL: not kept; a 256-wide picture)
-// takes what lies over a sprite there (hdraster.h).
+// What the PPU draws over the sprites, and the colour window's math, on fm->fb. `cover` (NULL: not kept) takes
+// what lies over a sprite there (hdraster.h).
 static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
     // (In a fight the pixel under a screen position is the map's at that row's scroll records -- arenaD, the shake: the
     //  map above is drawn through it, and the priority tiles are the same layers' on the same lines.
@@ -1581,7 +1581,7 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
     if (g_frameCaption.on)                                 // the caption plane's priority-1 cells: the front layer
       for (int y = 0; y < fm->ch; y++) fieldBg3PlaneRow(fm->fb, y, 1, &g_frameCaption, &g_framePalette, NULL, 0, 0);
     if (cover && g_frameCaption.on)
-      for (int i = 0; i < CAMW * CAMH; i++) if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;
+      for (int i = 0; i < g_fw * CAMH; i++) if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;
     // Where window 1 took BG3 off a main screen that has no OBJ, and no other main layer is left, the pixel is the
     // backdrop: with CGADSUB's bit 5 clear it takes no math, so no sprite of the sub screen shows through it (C0/2589's
     // disc: TM 04, TS 13, CGADSUB 04 -- CGRAM 0).
@@ -1602,6 +1602,25 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
       if (map->cov && map->covW > 0 && map->covH > 0)
         fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map, map->camX, map->camY, &g_framePalette);
     }
+}
+
+// The replaced figures of this frame (hdraster.h, a mod), before a sprite is drawn: which they are, and the picture with no
+// sprite, through the passes that come after them. What those mark in the frame's record is put back.
+static void fieldHdFrame(FieldMain* fm, const CtFrameMap* map, CtHdFrame* hd, const CtFrameObjs* fo, int viewX) {
+  // (not with a caption under the colour window's math: field_caption_plane.md sec. 7, the map's pixel covers it there)
+  const int plain = !fieldTallOn(fm) && fm->f.sd && fm->f.base && !fm->arenaShift && !(g_frameCaption.on && fieldColPassOn(&g_frameWin));
+  fieldHdDecide(hd, fo, fieldWideObjs(), &fm->assets, map, &g_frameWin, viewX, fm->fillHold - 1, fm->n, plain);
+  if (!hd->on || hd->ref) return;
+  const size_t n = (size_t)g_fw * CAMH;
+  uint8_t* const fb = fm->fb, * const own = hd->plainOwn, * const world = hd->plainWorld;   // (free until CtHdWithout)
+  memcpy(own, fm->mot->own, n); memcpy(world, fm->mot->world, n);
+  memcpy(hd->under, fb, n * 3); memset(hd->cover, 0, n);
+  fm->fb = hd->under;
+  fieldOverSprites(fm, map, hd->cover);
+  if (fm->wideW > CAMW) fieldWideSides(fm, map, hd->cover);
+  fm->fb = fb;
+  memcpy(hd->own, fm->mot->own, n); memcpy(hd->world, fm->mot->world, n);
+  memcpy(fm->mot->own, own, n); memcpy(fm->mot->world, world, n);
 }
 
 // The crash report's snapshot (crash_report.h): the live scene, written the way F5 writes ct_debug.state.
@@ -3426,31 +3445,23 @@ int main(int argc, char** argv) {
         }
         pLoc = loc; pFr = fm->frameNo; pBr = br;
       } }
-    fieldWideObjsDraw(fm, map, &g_frameWin);
     // The field's sprites, from the OAM mirror over the map (a location with no script, or a run with no ROM image, has no
     // OAM built: the map alone).
-    if (fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn()) {
+    static CtFrameObjs fo;                                   // (the frame's sprite part: all the pass reads)
+    const int oamOn = fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn(), viewX = fm->wideW > CAMW ? fm->wideX : 0;
+    if (oamOn) {
+      fieldFrameObjsFill(&fo, fm->f.vm, NULL, NULL, NULL, 0);
+      if (hd) fieldHdFrame(fm, map, hd, &fo, viewX);
+    }
+    fieldWideObjsDraw(fm, map, &g_frameWin, hd);
+    if (oamOn) {
       fieldSpriteOwners(fm);
       CtStencilSrc oStenSrc = ctFrameMapStencil(map);
       if (map->cov && map->covW == map->W && map->covH == map->H && map->mainLvl)   // (the bake's own size: the level map is the base's)
         oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? map->subLvl : map->mainLvl;
-      static CtFrameObjs fo;                                 // (the frame's sprite part: all the pass reads)
-      fieldFrameObjsFill(&fo, fm->f.vm, NULL, NULL, NULL, 0);
       fieldObjIdCheck(&fo, &fm->assets, fm->frameNo, fm->scene);
       CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
-      if (hd) {
-        // (not with a caption under the colour window's math: field_caption_plane.md sec. 7, the map's pixel covers it there)
-        const int plain = fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd && fm->f.base && !fm->arenaShift &&
-                          !(g_frameCaption.on && fieldColPassOn(&g_frameWin));
-        fieldHdDecide(hd, &fo, &fm->assets, &g_frameWin, fm->fillHold - 1, plain);
-        if (hd->on && !hd->ref) {                          // the picture with no sprite, through the same passes (nothing they
-          uint8_t* const fb = fm->fb;                      //   mark outlives the ones below, which run again over the sprites)
-          memcpy(hd->under, fb, sizeof hd->under); memset(hd->cover, 0, sizeof hd->cover);
-          fm->fb = hd->under; fieldOverSprites(fm, map, hd->cover); fm->fb = fb;
-          memcpy(hd->own, fm->mot->own, sizeof hd->own);
-        }
-      }
-      fieldOamDraw(&fo, fm->fb, fm->front, fm->wideW > CAMW ? fm->wideX : 0, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
+      fieldOamDraw(&fo, fm->fb, fm->front, viewX, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
       fm->occlCut = cen.cut; fm->occlWin = cen.win; fm->occlDrawn = cen.drawn;
       if (dbg.actDbg && cen.lead >= 0) fieldLeadPrioTrace(fm, CtSceneActorPrio(fm->f.vm, fm->pObj), cen.leadLow, cen.leadShown > 0);
     }
@@ -3470,7 +3481,7 @@ int main(int argc, char** argv) {
     g_bObjPalMask = fm->colKeepMask;
     // The widescreen's sides end at the room's scroll mask when the map holds more than the room (fieldWideMask).
     if (fm->wideW > CAMW) {
-      fieldWideSides(fm, map);   // the widescreen's sides (a mod) (moved out of main() unchanged, D8)
+      fieldWideSides(fm, map, NULL);   // the widescreen's sides (a mod) (moved out of main() unchanged, D8)
     }
     g_fw = CAMW; g_fx = 0;
     // The picture is composed: its owners are recorded. What draws from here on (the box, the wipe, the battle's own

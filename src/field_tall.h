@@ -22,7 +22,7 @@ int fieldTallViewY(const Field* f, int H, int camy);
 void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int w, int vy, int side);
 void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w);
 int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const uint8_t* shown, int w);
-void fieldWideSides(FieldMain* fm, const CtFrameMap* map);
+void fieldWideSides(FieldMain* fm, const CtFrameMap* map, uint8_t* cover);
 
 // field.c's, used here
 extern uint8_t* g_tallPic;                 // the taller picture this frame, and its size and the view's row in it

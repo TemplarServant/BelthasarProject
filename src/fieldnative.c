@@ -39,18 +39,24 @@ static void planePut(void* to, const CtHdDot* d) {
   for (int z = 0; z < 3; z++) s->rgb[q * 3 + z] = (uint8_t)((d->rgb[z] * d->alpha + s->rgb[q * 3 + z] * behind + all / 2) / all);
   s->what[q] = (d->own & CT_MOT_FRONT) ? 2 : 1; s->alpha[q] = (uint8_t)all; s->pal[q] = (uint8_t)s->palNow;
 }
-static int planeArt(SprPlane* s, const CtMotFrame* cur, int from, int to, int k) {   // the other art of the sprites from..to
-  for (; from <= to && from < cur->nspr; from++) {
-    const int e = CtHdEntry(cur->hd, CT_MOT_SPR + from);
-    if (e >= 0) { s->palNow = cur->hd->fo->e[e].pal; CtHdEach(cur->hd, e, k, planePut, s); }
+// The other art of the sprites painted from the one at `at` (h->s, back to front) up to the owner `upTo`. Returns the next.
+static int planeArt(SprPlane* s, const CtHdFrame* h, int at, int upTo, int k) {
+  for (; at >= 0; at--) {
+    const CtHdSprite* q = &h->s[at];
+    if (!q->hd || !q->tag) continue;
+    if (q->tag > upTo) break;
+    s->palNow = q->palOf; CtHdEach(h, q, k, planePut, s);
   }
-  return from;
+  return at;
 }
 
 int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out) {
   const CtSceneLayers* L = (const CtSceneLayers*)cur->native;
   if (!L || !cur->valid || !prev || !prev->valid || cur->scene != prev->scene || cur->w != w || prev->w != w || k < 1) return 0;
-  if (cur->hd && cur->hd->mixed) return 0;
+  const uint8_t* owners = cur->own, * world = cur->world;
+  CtHdFrame* const hd = cur->hd;
+  if (hd && hd->mixed) return 0;
+  if (hd) { CtHdWithout(hd, cur, fb, k); fb = hd->plain; owners = hd->plainOwn; world = hd->plainWorld; }
   int dcx = cur->camX - prev->camX, dcy = cur->camY - prev->camY;
   if (abs(dcx) > 32 || abs(dcy) > 32) return 0;
   const double tt = t / 256.0, back = 1.0 - tt;
@@ -104,12 +110,12 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
   }
   if (!spN) return 0;
   memset(spf, 0, (size_t)W * H);
-  if (cur->hd) memset(spa, 255, (size_t)W * H);
+  if (hd) memset(spa, 255, (size_t)W * H);
   SprPlane plane = { sp, spf, spp, spa, W, H, 0, sx, sy };
-  int artAt = 0;                                           // (the next sprite whose other art is to be drawn)
+  int artAt = hd ? hd->n - 1 : -1;                         // (the next sprite whose other art is to be drawn)
   for (int n = 0; n < cur->nspx; n++) {
     int own = cur->spx[n].own, o = own & 0x7F;
-    if (cur->hd) { artAt = planeArt(&plane, cur, artAt, o - CT_MOT_SPR, k); if (CtHdEntry(cur->hd, own) >= 0) continue; }
+    if (hd) { artAt = planeArt(&plane, hd, artAt, o, k); if (CtHdTakes(hd, own)) continue; }
     int X0 = cur->spx[n].x * k + sx[o], Y0 = cur->spx[n].y * k + sy[o];
     uint8_t f = cur->spx[n].hole ? 0 : (own & CT_MOT_FRONT) ? 2 : 1;
     for (int j = 0; j < k; j++) {
@@ -121,11 +127,11 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
         // own priority, so a later priority-2 unit over a priority-3 one goes behind the foreground again; drawSprite)
         spf[q] = f;
         if (f) { sp[q * 3] = cur->spx[n].r; sp[q * 3 + 1] = cur->spx[n].g; sp[q * 3 + 2] = cur->spx[n].b; spp[q] = cur->spx[n].pal; }
-        if (cur->hd) spa[q] = 255;
+        if (hd) spa[q] = 255;
       }
     }
   }
-  if (cur->hd) planeArt(&plane, cur, artAt, cur->nspr - 1, k);
+  if (hd) planeArt(&plane, hd, artAt, CT_MOT_SPR + CT_MOT_MAXSPR, k);
   const int mainT = L->mainT, subT = L->subT, blend = L->blendEn, fgT = mainT | subT;
   static const uint8_t bitOf[6] = { BL3, BL2, BL1, BL2, BL1, BL3 };
   const int bright = cur->bright, wide = w > 256;
@@ -180,21 +186,21 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
   for (Y = 0; Y < H; Y++) {
     int y1 = Y / k;
     uint8_t* o = out + (size_t)Y * W * 3;
-    const uint8_t* ownRow = cur->own + (size_t)y1 * w; const uint8_t* fbRow = fb + (size_t)y1 * w * 3;
+    const uint8_t* ownRow = owners + (size_t)y1 * w; const uint8_t* fbRow = fb + (size_t)y1 * w * 3;
     const uint8_t* lrow[6]; const uint8_t* crow[6];
     for (int i = 0; i < 6; i++) {
       int ly = wrapi(fdiv(offYk[i] + Y, k), L->h[i]);
       lrow[i] = L->rgb[i] + (size_t)ly * L->w[i] * 3; crow[i] = L->cov[i] + (size_t)ly * L->w[i];
     }
     const uint8_t* spRow = sp + (size_t)Y * W * 3; const uint8_t* spfRow = spf + (size_t)Y * W; const uint8_t* sppRow = spp + (size_t)Y * W;
-    const uint8_t* spaRow = cur->hd ? spa + (size_t)Y * W : NULL;
+    const uint8_t* spaRow = hd ? spa + (size_t)Y * W : NULL;
     const int capY = fx && fx->capOn ? wrapi(fdiv(capYk + Y, k), fx->capH) : 0;
     const long ys = fdiv(camYk + Y, k) - cur->camY;    // (the frame's row showing this one's map row at t: the world pixels)
-    const uint8_t* worldRow = ys >= 0 && ys < CT_MOT_H ? cur->world + (size_t)ys * w : NULL;
+    const uint8_t* worldRow = ys >= 0 && ys < CT_MOT_H ? world + (size_t)ys * w : NULL;
     const uint8_t* fbWorld = worldRow ? fb + (size_t)ys * w * 3 : NULL;
-    const uint8_t* worldHere = cur->world + (size_t)y1 * w;
+    const uint8_t* worldHere = world + (size_t)y1 * w;
     const long ys2 = fdiv(offYk[1] + Y, k) - (cur->camY + cur->o2y);   // (...and BG2's row there: the margins' BG2 plane)
-    const uint8_t* world2Row = ys2 >= 0 && ys2 < CT_MOT_H ? cur->world + (size_t)ys2 * w : NULL;
+    const uint8_t* world2Row = ys2 >= 0 && ys2 < CT_MOT_H ? world + (size_t)ys2 * w : NULL;
     const uint8_t* fbWorld2 = world2Row ? fb + (size_t)ys2 * w * 3 : NULL;
     for (int X = 0; X < W; X++, o += 3) {
       int x1 = x1T[X];

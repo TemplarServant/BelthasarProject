@@ -83,6 +83,7 @@
 #include "field_collide.h"
 #include "field_wide.h"
 #include "field_sprite.h"
+#include "field_hd.h"
 #include "field_tilecopy.h"
 #include "field_load.h"
 #include "field_battle.h"
@@ -279,11 +280,13 @@ void fieldWideLatchFrame(FieldMain* fm) {
     }
   }
 }
-// ...and their drawing, behind the ROM's own sprites.
-void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw) {
+const CtFrameSheetObjs* fieldWideObjs(void) { return &g_sideObjs; }
+// ...and their drawing, behind the ROM's own sprites. `hd`: the replaced figures (field_hd.h), or NULL.
+void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, CtHdFrame* hd) {
   for (int k = 0; k < g_sideObjs.n; k++) {
     const CtFrameSheetObj* q = &g_sideObjs.e[k];
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
+    if (fieldHdSide(hd, k, fm->fb, fm->front, NULL, fw)) continue;
     drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
                NULL, NULL, NULL, fw);
   }

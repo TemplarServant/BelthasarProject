@@ -5,6 +5,9 @@
 #include "ct_vm.h"
 #include "field_sprite.h"
 
-void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, CtAssets* a, const CtFrameWindows* fw, int viewY, int plain);
-void fieldHdMask(CtHdFrame* h, int e, const uint8_t* lit, int winClip, const CtStencilSrc* sten, const CtFrameWindows* fw);
+void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, const CtFrameSheetObjs* side, CtAssets* a, const CtFrameMap* map,
+                   const CtFrameWindows* fw, int viewX, int viewY, int drawn, int plain);
+void fieldHdOwner(CtHdFrame* h, CtHdSprite* s);
+void fieldHdMask(CtHdFrame* h, CtHdSprite* s, const uint8_t* lit, int winClip, const CtStencilSrc* sten, const CtFrameWindows* fw);
+int fieldHdSide(CtHdFrame* h, int k, uint8_t* fb, uint8_t* front, const CtStencilSrc* sten, const CtFrameWindows* fw);
 #endif

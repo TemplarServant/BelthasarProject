@@ -95,6 +95,7 @@
 #include "field_bcompose.h"
 #include "field_worldloop.h"
 #include "field_tall.h"
+#include "hdraster.h"
 
 // The field's extra lines (a mod: the display's picture, settings.h CT_WIDE_DISPLAY; docs/ROADMAP.md R2): a picture
 // taller than the 224 lines (hostPicH) shows the field's map above and below the game's view, as the widescreen's sides
@@ -451,7 +452,9 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
 // main()'s frame loop, the block under `if (map->wideW > CAMW)`: moved out unchanged (D8). The crop (the camera, the wide
 // picture's width and the view's place in it) is the frame's map part's (frame.h CtFrameMap); past the room's edge the
 // pixels are the six layers' (fieldBeyondPixel; the map part's too) and the margins' (the part's CtFrameEdge).
-void fieldWideSides(FieldMain* fm, const CtFrameMap* map) {
+// `cover` (hdraster.h; else NULL): on the picture with no sprite, what they hide of a sprite; the 256 view stays as it was.
+void fieldWideSides(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
+  #define OVER(v) do { if (cover && (cover[p] & CT_HDC_LEVEL) < (v)) cover[p] = (v); } while (0)
   const CtFrameEdge* e = &map->edge; const int wm0 = e->x0, wm1 = e->x1;
   const FieldWideExtPic* wext = e->ext;          // (the Steam margins, a mod: they take the room's edge back)
   // A room as wide as its map (it wraps) keeps the map going where the margins draw nothing: their pixels go over it, as
@@ -469,17 +472,19 @@ void fieldWideSides(FieldMain* fm, const CtFrameMap* map) {
       if (x >= map->wideW) break;
       int ux = map->camX + x;
       if ((wrapRoom && !wext) || (ux >= wm0 && ux < wm1)) continue;
-      uint8_t* d = fm->fb + ((size_t)y * map->wideW + x) * 3;
+      const size_t p = (size_t)y * map->wideW + x;
+      uint8_t* d = fm->fb + p * 3;
       uint8_t ext[3]; int el = wext ? fieldWideExtPixel(wext, ux, map->camY + y, fm->mot->o2x, fm->mot->o2y, !(det & 2),
                                                         fm->mot->o3x, fm->mot->o3y, !(det & 4), ext) : 0;
       if (el && wext->fill) {                      // a fill: the room's own continuation first (FieldWideExtPic)
         if (wrapRoom) continue;
         if (det) { uint8_t bp[3]; int b = fieldBeyondPixel(L, det, ux, map->camY + y, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, bp);
-                   if (b) { memcpy(d, bp, 3); fm->mot->own[y * map->wideW + x] = (uint8_t)(b == 2 ? CT_MOT_BG2 : b == 4 ? CT_MOT_BG3 : CT_MOT_BG1); continue; } }
+                   if (b) { OVER(CT_HDC_TOP); memcpy(d, bp, 3); fm->mot->own[y * map->wideW + x] = (uint8_t)(b == 2 ? CT_MOT_BG2 : b == 4 ? CT_MOT_BG3 : CT_MOT_BG1); continue; } }
       }
       if (el) {                                    // a sprite stands over the margins' low layer, under the high one
         int own = fm->mot->own[y * map->wideW + x];
         if ((own & 0x7F) >= CT_MOT_SPR && ((el & 25) || (own & CT_MOT_FRONT))) continue;
+        if (!(el & 25)) OVER(CT_HDC_FG);
         if ((el & 3) && fieldWideExtGlowEnd(wext, ux, map->camY + y) &&   // (the glow's lowest row: the band's)
             fieldWideExtBg3Px(wext, ux, map->camY + y, fm->mot->o3x, fm->mot->o3y, ext)) el = 16;
         if (el == 16 && haveL) {                   // (the margins' BG3 alone: over what lies under it, as below)
@@ -495,6 +500,7 @@ void fieldWideSides(FieldMain* fm, const CtFrameMap* map) {
         fm->mot->own[y * map->wideW + x] = CT_MOT_FIXED; fm->mot->world[y * map->wideW + x] = (el & 8) ? 2 : 1; continue;
       }
       if (wrapRoom) continue;                      // (the map wrapping, as the composition drew it)
+      OVER(CT_HDC_TOP);
       const int detS = ux < wm0 ? (ux < cutL ? 0 : detL) : (ux >= cutR ? 0 : detR);
       if (detS) { int b = fieldBeyondPixel(L, detS, ux, map->camY + y, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, d);
                  fm->mot->own[y * map->wideW + x] = (uint8_t)(b == 2 ? CT_MOT_BG2 : b == 4 ? CT_MOT_BG3 : CT_MOT_BG1); }
@@ -508,6 +514,8 @@ void fieldWideSides(FieldMain* fm, const CtFrameMap* map) {
       }
       else { memset(d, 0, 3); fm->mot->own[y * map->wideW + x] = CT_MOT_BG1; }
     }
+  #undef OVER
+  if (cover) return;
   fm->mot->mx0 = wrapRoom ? -(1 << 30) : wm0; fm->mot->mx1 = wrapRoom ? 1 << 30 : wm1;   // (the frames between: no edge in a
                                                                                     //  wrapping room, the margins fixed)
   for (int y = 0; y < fm->ch; y++) memcpy(fm->fbView + (size_t)y * CAMW * 3, fm->fb + ((size_t)y * fm->wideW + fm->wideX) * 3, (size_t)CAMW * 3);

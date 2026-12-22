@@ -45,6 +45,7 @@ void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene)
 // What became of the pass's priority-0/1 pixels, for the traces (CT_ACTDBG): lost to BG1 / BG2, shown where the window
 // took them away, on the screen in all; and object `lead`'s own: his pixels shown, and whether every entry of his is 0/1.
 typedef struct CtObjCensus { int lead; int cut, win, drawn; int leadShown, leadLow; } CtObjCensus;
+int fieldOamX(const CtFrameObj* q, int viewX);
 int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
                  const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw,
                  CtObjCensus* cen, CtHdFrame* hd);   // (hd: the replaced figures of field_hd.h, or NULL)

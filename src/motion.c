@@ -403,7 +403,7 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   for (int n = 0; n < cur->nspx; n++) {
     if (cur->spx[n].hole) continue;                // (an occluder's hole: its own pixel, already in place)
     int own = cur->spx[n].own, o = own & 0x7F;
-    if (hd && CtHdEntry(hd, own) >= 0) continue;
+    if (hd && CtHdTakes(hd, own)) continue;
     int X0 = cur->spx[n].x * k + sx[o], Y0 = cur->spx[n].y * k + sy[o];
     uint8_t c[3] = { dim(cur->spx[n].r, cur->bright), dim(cur->spx[n].g, cur->bright), dim(cur->spx[n].b, cur->bright) };
     for (int j = 0; j < k; j++) {
@@ -440,6 +440,6 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   }
   if (hd) {
     MotPut to = { out, depth, W, H, cur->bright, sx, sy };
-    for (int e = 127; e >= 0; e--) if (hd->hd[e]) CtHdEach(hd, e, k, motPut, &to);
+    for (int e = hd->n - 1; e >= 0; e--) if (hd->s[e].hd) CtHdEach(hd, &hd->s[e], k, motPut, &to);
   }
 }
