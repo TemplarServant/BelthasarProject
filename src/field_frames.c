@@ -251,6 +251,21 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
   }
 }
 
+// The layers of the frame's map, for the passes that work a pixel out from them (map_layers.h); NULL when there is no
+// bake or it is not the map's size. Built when first asked for after a bake.
+const CtMapLayers* fieldMapLayers(const FieldMain* fm, const CtFrameMap* map) {
+  static CtMapLayers ml;
+  if (!fm->f.sd || !map->rgb || !CtFieldSceneMapLayers(fm->f.sd, &ml) || ml.W != map->W || ml.H != map->H) return NULL;
+  return &ml;
+}
+// The map inside window 1 (frame.h CtFrameWindows.map), once the window's rows are known: BG1 / BG2's window, or BG3's.
+void fieldWindowMapFill(CtFrameWindows* fw, const FieldMain* fm, const CtFrameMap* map) {
+  fw->map = (fw->bgOn || fw->bg3On) ? fieldMapLayers(fm, map) : NULL;
+  if (!fw->map) fw->bg3On = 0;
+  fw->mapOff = !fw->map ? 0 : fw->bg3On ? 0x04 : fw->bgMask;
+  fw->mapPart = fw->map && fw->mapOff != 0x03;
+}
+
 // The frame's screen level and palette parts (frame.h CtFrameScreen, CtFramePalette). The level is filled where main()'s
 // compose and the overworld's frame compute it; the palette wherever the field's CGRAM image (g_fieldCgram) is written --
 // the field NMI's upload C0/712E and a seed's page (fieldMapFromWram) -- so the part is that image, word for word.
@@ -262,8 +277,8 @@ void fieldFramePaletteFill(CtFramePalette* p, const uint8_t* cgram) {
 }
 
 // main()'s frame loop: the arena rows whose two layers move apart. Moved out unchanged (D8). The map, its planes, the math
-// the bake took and the rows' records are the frame's map part (frame.h CtFrameMap); BG2's own picture is a second
-// compose (CtFieldSceneBakeLayersOff / ...LayerAlone), not the frame's.
+// the bake took and the rows' records are the frame's map part (frame.h CtFrameMap); BG2's own pixel is the
+// map's without BG1 and BG3, or BG2 alone where only the sub screen has it (map_layers.h).
 void fieldArenaApartFrame(FieldMain* fm, const CtFrameMap* map) {
   if (map->lineShift && arenaApartOk) {                  // the rows whose two layers moved apart (above): mixed from each
     int any = 0;
@@ -271,14 +286,14 @@ void fieldArenaApartFrame(FieldMain* fm, const CtFrameMap* map) {
       any = map->lineRow[y] >= 3 && (map->lineD[y][0] != map->lineD[y][2] || map->lineD[y][1] != map->lineD[y][3]);
     if (any) {
       const int be = map->mathEn, so = (map->mathByte & 0x80) != 0, hf = (map->mathByte & 0x40) != 0;
-      int bw = 0, bh = 0;
       const uint8_t* mainPre = map->mainPre;
       const uint8_t* mcov = map->cov;
       const int apartTm = map->mainT;
       const int apartBk = map->mathByte & 0x20;                            // CGADSUB bit 5: the backdrop's math
-      uint8_t* b2 = (apartTm & 0x02) ? CtFieldSceneBakeLayersOff(fm->f.sd, 0x05, &bw, &bh)   // BG2 alone: on the main screen,
-                                     : CtFieldSceneBakeLayerAlone(fm->f.sd, 0x02, &bw, &bh, NULL, NULL);   //   or the sub's only
-      if (mainPre && mcov && map->covW == map->W && map->covH == map->H && bw == map->W && bh == map->H)
+      const CtMapLayers* ml = fieldMapLayers(fm, map); CtMapLayers sub;
+      const int apartOff = (apartTm & 0x02) ? 0x05 : 0;                    // BG2 alone: on the main screen,
+      if (ml && !apartOff) { CtMapLayersAlone(ml, 0x02, &sub); ml = &sub; }   //   or the sub's only
+      if (mainPre && mcov && ml && map->covW == map->W && map->covH == map->H)
         for (int y = 0; y < map->ch; y++) {
           const int16_t* ld = map->lineD[y];
           if (map->lineRow[y] < 3 || (ld[0] == ld[2] && ld[1] == ld[3])) continue;
@@ -286,7 +301,8 @@ void fieldArenaApartFrame(FieldMain* fm, const CtFrameMap* map) {
             size_t p1 = ctFrameMapWrap(map, map->camX + x + ld[0], map->camY + y + ld[1]);
             size_t p2 = ctFrameMapWrap(map, map->camX + x + ld[2], map->camY + y + ld[3]);
             uint8_t* d = fm->fb + ((size_t)y * g_fw + x) * 3;
-            const uint8_t* c2 = b2 + p2 * 3;
+            CtMapPixel bg2; CtMapPixelAt(ml, apartOff, (int)(p2 % (size_t)map->W), (int)(p2 / (size_t)map->W), &bg2);
+            const uint8_t* c2 = bg2.rgb;
             const uint8_t* c1 = mainPre + p1 * 3;
             int mb = 0x01;                                                     // the main pixel's layer: BG1's
             if (!(mcov[p1] & 1)) {                                             // BG1 clear here: the main screen's
@@ -302,7 +318,6 @@ void fieldArenaApartFrame(FieldMain* fm, const CtFrameMap* map) {
             }
           }
         }
-      free(b2);
     }
   }
 }
@@ -508,48 +523,30 @@ void fieldArenaScrollFrame(FieldMain* fm) {
   } else memset(arenaD, 0, sizeof arenaD);
 }
 
-// main()'s frame loop: the BG1/BG2 window's picture. Moved out unchanged (D8). The window's picture is a second compose
-// (the layers it takes off, CtFieldSceneBakeLayersOff*), cropped as the frame's map is (frame.h CtFrameMap).
+// main()'s frame loop: the BG1/BG2 window's picture. Moved out unchanged (D8). The map without the layers the window takes
+// off (CtFrameWindows.map), cropped as the frame's map is (frame.h CtFrameMap).
 void fieldBgWindowFrame(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map) {
-  if (fw->bgOn && fm->f.sd) {
-    int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
-    const int part = fw->bgMask != 0x03;              // (one of BG1 / BG2 stands inside the window: kept for the sprites' passes)
-    uint8_t* b3 = part ? CtFieldSceneBakeLayersOffPrio(fm->f.sd, fw->bgMask, &bw, &bh, &c3, &p3)
-                       : CtFieldSceneBakeLayersOffCov(fm->f.sd, 0x03, &bw, &bh, &c3);
-    const int same = b3 && bw == map->W && bh == map->H;   // (the map's size: its crop holds)
-    if (same)
-      for (int y = 0; y < map->ch; y++)
-        for (int x = fw->bgL[y] + g_fx; x <= fw->bgR[y] + g_fx && x < map->cw; x++) {
-          if (x < 0) continue;
-          const size_t bi = ctFrameMapWrap(map, map->camX + x, map->camY + y);
-          memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);
-          if (c3 && y < CAMH && x < FIELD_WMAX) { g_bgWinLay[(size_t)y * g_fw + x] = c3[bi]; g_bgWinLayOn = 1; }
-          CtMotTag(fm->mot, x, y, CT_MOT_BG3); }   // (BG1 and BG2 windowed off: BG3 or the backdrop)
-    if (part && same) { g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; g_tallWinPic = b3; }
-    else if (same && fieldTallOn(fm)) { g_tallWinOwn = b3; g_tallWinPic = b3; free(p3); }
-    else { free(b3); free(p3); }
-    free(c3);
-  }
+  if (!fw->bgOn || !fw->map) return;
+  for (int y = 0; y < map->ch; y++)
+    for (int x = fw->bgL[y] + g_fx; x <= fw->bgR[y] + g_fx && x < map->cw; x++) {
+      if (x < 0) continue;
+      CtMapPixel p; CtMapPixelAt(fw->map, fw->bgMask, map->camX + x, map->camY + y, &p);
+      memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, p.rgb, 3);
+      if (y < CAMH && x < FIELD_WMAX) { g_bgWinLay[(size_t)y * g_fw + x] = p.cov; g_bgWinLayOn = 1; }
+      CtMotTag(fm->mot, x, y, CT_MOT_BG3);   // (BG1 and BG2 windowed off: BG3 or the backdrop)
+    }
 }
 
-// main()'s frame loop: the BG3 window's picture. Moved out unchanged (D8). A second compose (without BG3), cropped as the
-// frame's map is.
-void fieldBg3WindowFrame(FieldMain* fm, const CtFrameMap* map) {
-  if (g_frameWin.bg3On && fm->f.sd) {
-    int bw = 0, bh = 0; uint8_t* c3 = NULL; uint8_t* p3 = NULL;
-    uint8_t* b3 = CtFieldSceneBakeLayersOffPrio(fm->f.sd, 0x04, &bw, &bh, &c3, &p3);
-    if (b3 && bw == map->W && bh == map->H) {
-      for (int y = 0; y < map->ch && y < CAMH; y++)
-        for (int x = 0; x < map->cw && x < g_fw; x++) {
-          if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
-          const size_t bi = ctFrameMapWrap(map, map->camX + x, map->camY + y);
-          memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, b3 + bi * 3, 3);
-          if (c3) { g_bgWinLay[(size_t)y * g_fw + x] = c3[bi]; g_bgWinLayOn = 1; }
-        }
-      g_bgWinPic = b3; g_bgWinPrio = p3; g_bgWinPicW = bw; g_bgWinPicH = bh; g_bg3WinPicCov = c3; c3 = NULL; g_tallWinPic = b3;
-    } else { free(b3); free(p3); g_frameWin.bg3On = 0; }
-    free(c3);
-  }
+// main()'s frame loop: the BG3 window's picture. Moved out unchanged (D8). The map without BG3, cropped as the frame's is.
+void fieldBg3WindowFrame(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map) {
+  if (!fw->bg3On || !fw->map) return;
+  for (int y = 0; y < map->ch && y < CAMH; y++)
+    for (int x = 0; x < map->cw && x < g_fw; x++) {
+      if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
+      CtMapPixel p; CtMapPixelAt(fw->map, 0x04, map->camX + x, map->camY + y, &p);
+      memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, p.rgb, 3);
+      g_bgWinLay[(size_t)y * g_fw + x] = p.cov; g_bgWinLayOn = 1;
+    }
 }
 
 // main()'s frame loop: the load's sound posts inside a walked load (field_load_cost.md sec. 17). Moved out unchanged (D8).

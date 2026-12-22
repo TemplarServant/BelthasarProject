@@ -162,8 +162,10 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
           // at priority 0 = 2, BG3 at priority 0 = 1, no BG pixel = 0), so a priority-1 pixel over BG3.0 or the backdrop,
           // and a priority-0 one over the backdrop, is the sprite's (field_obj_unit_priority.md).
           if (sten->lvl && sten->lvl[(size_t)my * sten->W + mx] <= p) goto shown;
-          // (inside a window that leaves one of BG1 / BG2: that compose's pixel, bgWinPart)
-          memcpy(fb + ((size_t)py * g_fw + px) * 3, (bgWinPart(fw, px, py, sten->W, sten->H) ? g_bgWinPic : sten->base) + ((size_t)my * sten->W + mx) * 3, 3);
+          // (inside a window that leaves one of BG1 / BG2: the map's pixel without the other, bgWinPart)
+          const size_t mi = (size_t)my * sten->W + mx;
+          CtMapPixel wp; const int part = bgWinPart(fw, px, py, sten->W, sten->H); if (part) bgWinPixel(fw, mi, &wp);
+          memcpy(fb + ((size_t)py * g_fw + px) * 3, part ? wp.rgb : sten->base + mi * 3, 3);
           if (front) front[(size_t)py * g_fw + px] = 0;
           CtMotTag(g_mot, px, py, g_motOwn);                         // (the map's pixel, the occluder's: it covers)
           CtMotSpriteHole(g_mot, px, py, g_motOwn);

@@ -5,12 +5,11 @@
 #include <stdint.h>
 #include "field_host.h"
 #include "frame.h"
+#include "map_layers.h"
 
 // (g_frameWin, field_host.h: this frame's windows, filled by the *Rows functions below)
-extern uint8_t* g_bgWinPic; extern uint8_t* g_bgWinPrio; extern int g_bgWinPicW, g_bgWinPicH;
-extern uint8_t* g_tallWinOwn; extern const uint8_t* g_tallWinPic;
 extern uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; extern int g_bgWinLayOn;
-extern uint8_t* g_bg3WinPicCov; extern uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
+extern uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
 
 // Window 1's edges, row by row, as channel 5's table hands them out this frame.
 void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R);
@@ -27,10 +26,14 @@ static inline int bgWinIn(const CtFrameWindows* fw, int x, int y) {
   return fw->bgOn && y >= 0 && y < CAMH && x >= fw->bgL[y] && x <= fw->bgR[y];
 }
 // ...where it takes BG1 AND BG2 away: nothing of them is left for a sprite to lose to.
-static inline int bgWinAt(const CtFrameWindows* fw, int x, int y) { return !g_bgWinPic && bgWinIn(fw, x, y); }
-// ...where it takes one of them and the other stands (g_bgWinPic): the map there is that compose.
-// (W x H: the map the caller reads, which the kept compose must be)
-static inline int bgWinPart(const CtFrameWindows* fw, int x, int y, int W, int H) { return g_bgWinPic && g_bgWinPicW == W && g_bgWinPicH == H && bgWinIn(fw, x, y); }
+static inline int bgWinAt(const CtFrameWindows* fw, int x, int y) { return !fw->mapPart && bgWinIn(fw, x, y); }
+// ...where it takes one of them and the other stands: the map there is bgWinPixel's.
+// (W x H: the map the caller reads, which the window's must be)
+static inline int bgWinPart(const CtFrameWindows* fw, int x, int y, int W, int H) { return fw->mapPart && fw->map->W == W && fw->map->H == H && bgWinIn(fw, x, y); }
+// The map inside the window at canvas pixel i (y * W + x): its layers less the ones the window takes.
+static inline void bgWinPixel(const CtFrameWindows* fw, size_t i, CtMapPixel* o) {
+  CtMapPixelAt(fw->map, fw->mapOff, (int)(i % (size_t)fw->map->W), (int)(i / (size_t)fw->map->W), o);
+}
 
 // ---- The colour window (C0/2409, ct_vm.c ctLineStep): window 1 as the colour math's window, CGWSEL / CGADSUB / COLDATA ----
 extern uint8_t g_fieldCgram[0x200];                  // (field.c: what C0/712E last uploaded)

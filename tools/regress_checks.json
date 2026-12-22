@@ -62222,8 +62222,8 @@
       "mutations": [
         {
           "file": "src/field_frames.c",
-          "find": "      uint8_t* b2 = (apartTm & 0x02) ? CtFieldSceneBakeLayersOff(fm->f.sd, 0x05, &bw, &bh)   // BG2 alone: on the main screen,",
-          "replace": "      uint8_t* b2 = 1 ? CtFieldSceneBakeLayersOff(fm->f.sd, 0x05, &bw, &bh)   /* MUT: the compose without BG1/BG3 */",
+          "find": "      const int apartOff = (apartTm & 0x02) ? 0x05 : 0;",
+          "replace": "      const int apartOff = 0x05;   /* MUT: the map without BG1/BG3 */",
           "why": "BG2's sample is the compose with BG1 and BG3 off: under TM 11 the backdrop, and the Core's scene vanishes from the waved rows"
         }
       ],
@@ -65331,7 +65331,7 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "                        memcpy(d, (winOn && bgWinIn(fw, x, ny) ? g_tallWinPic : map->rgb) + bo * 3, 3); }",
+          "find": "                        memcpy(d, win ? wp.rgb : map->rgb + bo * 3, 3); }",
           "replace": "                        memset(d, 0, 3); }   /* MUT */",
           "why": "inside the room the extra lines are the map's rows above and below the view, not black"
         },
