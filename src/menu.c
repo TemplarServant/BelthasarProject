@@ -2022,14 +2022,18 @@ void mTechMpUsed(const CtMenuHost* h, uint8_t* fb, int mpSlot, int mpUsed) {
 }
 // The TIME / G box, as C2/F28E: HH:MM from the digit pairs $0404-05 / $0402-03 (C2/F2CC), capped at 99:59 when $0406 !=
 // 0. The cells are tilemap: they show what the last C2/F28D wrote (callers C2/9A3A, A0B7, A238, D3AA), so mClockKept =
-// the pair the last build drew (hh * 100 + mm, -1 = none) and `kept` draws it. menu2_equip_change.md.
+// the pair the last build wrote (hh * 100 + mm, -1 = none), CtMenuClockCells is a frame's build (`kept` = a frame that
+// runs none) and the draw only reads. menu2_equip_change.md.
 static int mClockKept = -1;
-void mTimeGoldOf(const CtMenuHost* h, uint8_t* fb, int kept) {
-  const uint8_t* m = h->mem;
+static int mClockNow(const uint8_t* m) {
   int hh = m[MR_PLAY_CLOCK_HOUR_TENS] * 10 + m[MR_PLAY_CLOCK_HOUR_UNITS], mm = m[MR_PLAY_CLOCK_MINUTE_TENS] * 10 + m[MR_PLAY_CLOCK_MINUTE_UNITS];
   if (m[MR_PLAY_CLOCK_OVERFLOW]) { hh = 99; mm = 59; }                // overflow cap (C2/F290-F296 default 63/3B)
-  if (kept && mClockKept >= 0) { hh = mClockKept / 100; mm = mClockKept % 100; }
-  else mClockKept = hh * 100 + mm;
+  return hh * 100 + mm;
+}
+void CtMenuClockCells(const uint8_t* mem, int kept) { if (!kept || mClockKept < 0) mClockKept = mClockNow(mem); }
+void mTimeGoldOf(const CtMenuHost* h, uint8_t* fb) {
+  const uint8_t* m = h->mem;
+  int c = mClockKept >= 0 ? mClockKept : mClockNow(m), hh = c / 100, mm = c % 100;
   mText(h, fb, "TIME", MT_X + 8, MT_Y + 24);         // TIME row (y 176)
   // The separator is tile 0x2D, not the charset ':' (0xE3): C2/F28E builds the clock into the tilemap and writes the
   // middle cell itself (2F2B2 `LDA $7D / AND #FF00 / ORA #002D / STA $0000,X`). The two are different glyphs.
@@ -2049,8 +2053,6 @@ void mTimeGoldOf(const CtMenuHost* h, uint8_t* fb, int kept) {
 //   1) lay the BG2 chrome for this option (marble + that option's window panels), box skipped;
 //   2) draw the option's preview content between the panels;
 //   3) redraw the ribbon box on top, with the six icons and the two arrows.
-static int mHoverClockKept;                       // (CtMenuSetHoverClockKept)
-void CtMenuSetHoverClockKept(int kept) { mHoverClockKept = kept; }
 void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   if (!h || !fb) return;
   if (menuOpt < 0) menuOpt = 0; else if (menuOpt > 5) menuOpt = 5;
@@ -2062,7 +2064,7 @@ void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   // by the caller).
   int selCh = (g_charSelChar >= 0) ? g_charSelChar : lead;
   switch (menuOpt) {
-    case 0: mPartyPanels(h, fb, 8, selCh); mPanelAtkDef(h, fb, 8, selCh); mTimeGoldOf(h, fb, mHoverClockKept); mDetailRight(h, fb, selCh, -1); break;  // Equip/Status
+    case 0: mPartyPanels(h, fb, 8, selCh); mPanelAtkDef(h, fb, 8, selCh); mTimeGoldOf(h, fb); mDetailRight(h, fb, selCh, -1); break;  // Equip/Status
     case 1: mItemNoRows = h->mem && h->mem[MR_BAG_CONFISCATED];    // the confiscation gate of C2/AD50 (C2/AD93)
             CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[MR_ITEM_LIST_SCROLL] <= 232) ? h->mem[MR_ITEM_LIST_SCROLL] : 0, -1, 0, 0, 1, 1, 0, 0, 0);
             mItemNoRows = 0; break;   // Item preview: no cursor (not
