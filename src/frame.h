@@ -33,6 +33,16 @@ typedef struct CtFrameObjs {
   uint8_t boot;              // a fight's boot picture: the pieces stamp their priority for the fight's foreground pass
 } CtFrameObjs;
 
+// The field objects a mod draws past the 256 view (the widescreen's sides, the extra lines), where the ROM places no OAM
+// entry: from their sprite sheets, each on a frame of its own playback. In the order they are drawn.
+typedef struct CtFrameSheetObj {
+  int16_t obj, spr, af;      // the object, its sheet, the frame it shows
+  int16_t x, y;              // its foot in the map
+  uint8_t topPrio, botPrio;  // each half's priority, as drawSprite takes it
+  int8_t pal;                // its OBJ palette row, or -1: the sheet's own colours
+} CtFrameSheetObj;
+typedef struct CtFrameSheetObjs { CtFrameSheetObj e[64]; int n; } CtFrameSheetObjs;
+
 // The overworld's sprites this frame: the entries as the OAM holds them, and what the options read beside them -- whose
 // object each entry is (the frames between move it with that), and the same build's pieces without the 256 view's cut.
 #define CT_FRAME_FREE_MAX 256

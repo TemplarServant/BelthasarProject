@@ -251,7 +251,55 @@ int fieldTallViewY(const Field* f, int H, int camy) {
 // priority-0/1 half loses to BG1/BG2 where the bake's level says so (the stencil), and BG1/BG2's priority tiles and
 // BG3's priority-1 pixels go back over a sprite after (the foreground pass) unless a priority-3 half is in front. The
 // order: the OAM priority group, then Y (the draw list of the view is the ROM's; past it this is the sheet drawer's).
-void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int w, int vy, int top, int rows) {
+static CtFrameSheetObjs g_tallObjs[2];   // the objects of the lines above the view, and below it
+static int tallNoObj(void) {             // (CT_TALL_NOOBJ, measurement: the lines without them)
+  static int no = -1; if (no < 0) no = getenv("CT_TALL_NOOBJ") ? 1 : 0;
+  return no;
+}
+// The part of the objects in the extra lines, each band its own, just before the lines are drawn (fieldTallRows).
+void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
+  g_tallObjs[0].n = g_tallObjs[1].n = 0;
+  const int H = hostPicH();
+  if (H <= CAMH || w > FIELD_WMAX || !fm->f.sd || !fm->mot || !fm->f.vm || !map->rgb || !map->fgPrio || fm->battlePhase ||
+      fieldTallBright(&g_frameScreen) <= 0 || tallNoObj()) return;   // (a fight's: not yet)
+  const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
+  const int vy = fieldTallViewYOf(fm, H), cx = fm->mot->camX;
+  for (int side = 0; side < 2; side++) {
+    int rows = side ? H - vy - CAMH : vy; if (rows <= 0) continue;
+    if (rows > CAMH) rows = CAMH;
+    const int by = fm->mot->camY + (side ? CAMH : -vy);   // (the band's row 0 in the map)
+    int ord[64], key[64], n = 0;
+    for (int o = 0; o < fm->nact && o < 64; o++) {
+      int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+      if (!pl || sp < 0) continue;
+      if (o != fm->pObj) {
+        int cls = w7[0x1100 + o * 2], vis = w7[0x1A81 + o * 2];
+        if (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80)) continue;
+      } else if (CtSceneActorCount(fm->f.vm) > 1 && CtSceneActorHidden(fm->f.vm, o)) continue;
+      const int sx = ax - cx, sy = ay - by;
+      if (sx < -48 || sx >= w + 48 || sy < -8 || sy >= rows + CT_SPR_H) continue;   // (its sprite cannot reach the band)
+      int k = fieldPrioLayer(CtSceneActorPrio(fm->f.vm, o)) * 0x10000 + (ay & 0xFFFF), j = n++;
+      for (; j > 0 && key[j - 1] > k; j--) { ord[j] = ord[j - 1]; key[j] = key[j - 1]; }
+      ord[j] = o; key[j] = k;
+    }
+    for (int q = 0; q < n; q++) {
+      const int o = ord[q];
+      int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+      int af = o == fm->pObj ? (w7[0x0F01 + o * 2] != 0xFF ? w7[0x0F01 + o * 2] : 0) : fm->actorAf[o];
+      if (af < 0) {                                    // (outside the ROM's window: picture only)
+        int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
+        uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
+        af = an ? animTickActor(&fm->tallPlay[o], an, al, am, ai, ail, alp, ast, agen, CtSceneActorMoving(fm->f.vm, o), 0,
+                                CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : 0;
+      } else memset(&fm->tallPlay[o], 0, sizeof fm->tallPlay[o]);
+      const int tp = (w7[0x0C00 + o * 2] >> 4) & 3, bp = (w7[0x0C01 + o * 2] >> 4) & 3;
+      g_tallObjs[side].e[g_tallObjs[side].n++] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay,
+                                                                  (uint8_t)tp, (uint8_t)bp, (int8_t)((w7[0x0F81 + o * 2] >> 1) & 7) };
+    }
+  }
+}
+void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int w, int vy, int side) {
+  const int top = side ? vy + CAMH : 0; int rows = side ? g_tallH - vy - CAMH : vy;
   if (rows <= 0 || !fm->f.vm || !map->fgPrio) return;
   if (rows > CAMH) rows = CAMH;
   static uint8_t band[FIELD_WMAX * CAMH * 3], front[FIELD_WMAX * CAMH], drawn[FIELD_WMAX * CAMH];
@@ -259,22 +307,8 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   memset(band, 0, (size_t)w * CAMH * 3);
   memcpy(band, g_tallPic + (size_t)top * w * 3, (size_t)w * rows * 3);
   memset(front, 0, (size_t)w * CAMH); memset(drawn, 0, (size_t)w * CAMH);
-  const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
-  int ord[64], key[64], n = 0;
-  for (int o = 0; o < fm->nact && o < 64; o++) {
-    int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-    if (!pl || sp < 0) continue;
-    if (o != fm->pObj) {
-      int cls = w7[0x1100 + o * 2], vis = w7[0x1A81 + o * 2];
-      if (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80)) continue;
-    } else if (CtSceneActorCount(fm->f.vm) > 1 && CtSceneActorHidden(fm->f.vm, o)) continue;
-    const int sx = ax - cx, sy = ay - by;
-    if (sx < -48 || sx >= w + 48 || sy < -8 || sy >= rows + CT_SPR_H) continue;   // (its sprite cannot reach the band)
-    int k = fieldPrioLayer(CtSceneActorPrio(fm->f.vm, o)) * 0x10000 + (ay & 0xFFFF), j = n++;
-    for (; j > 0 && key[j - 1] > k; j--) { ord[j] = ord[j - 1]; key[j] = key[j - 1]; }
-    ord[j] = o; key[j] = k;
-  }
-  if (!n) return;
+  const CtFrameSheetObjs* so = &g_tallObjs[side];
+  if (!so->n) return;
   const int fw0 = g_fw; CtMotFrame* mot0 = g_mot; uint8_t* palMask0 = g_bObjPalMask;
   const int subOn0 = g_objSubOn;
   uint8_t* const pal = g_tallPal + (size_t)top * w;   // (the band's rows of the palette record)
@@ -283,20 +317,10 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   // (the frame's map part: the canvas, its priority tiles and the bake's level map -- frame.h CtFrameMap)
   const uint8_t* ml = (map->cov && map->covW == map->W && map->covH == map->H) ? map->mainLvl : NULL;
   CtStencilSrc st = { map->rgb, map->W, map->H, cx, by, w, rows, ml };
-  for (int q = 0; q < n; q++) {
-    const int o = ord[q];
-    int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-    int af = o == fm->pObj ? (w7[0x0F01 + o * 2] != 0xFF ? w7[0x0F01 + o * 2] : 0) : fm->actorAf[o];
-    if (af < 0) {                                    // (outside the ROM's window: picture only)
-      int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
-      uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
-      af = an ? animTickActor(&fm->tallPlay[o], an, al, am, ai, ail, alp, ast, agen, CtSceneActorMoving(fm->f.vm, o), 0,
-                              CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : 0;
-    } else memset(&fm->tallPlay[o], 0, sizeof fm->tallPlay[o]);
-    const int tp = (w7[0x0C00 + o * 2] >> 4) & 3, bp = (w7[0x0C01 + o * 2] >> 4) & 3;
-    const uint8_t* shadow = g_fieldCgram + 0x100 + ((w7[0x0F81 + o * 2] >> 1) & 7) * 32;
-    drawSprite(&fm->assets, band, fm->sidx, fm->spal, sp, af, ax - cx, ay - by, front, tp, bp, 0, 0, 0, 0, 0, NULL, 0,
-               drawn, shadow, &st, &bw);
+  for (int q = 0; q < so->n; q++) {
+    const CtFrameSheetObj* e = &so->e[q];
+    drawSprite(&fm->assets, band, fm->sidx, fm->spal, e->spr, e->af, e->x - cx, e->y - by, front, e->topPrio, e->botPrio, 0, 0, 0, 0, 0, NULL, 0,
+               drawn, g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
   }
   g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0;
   int wm0, wm1; fieldWideMask(&fm->f, w, &wm0, &wm1);
@@ -390,11 +414,8 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
       CtBattleFxBandRow(row, w, g_tallCov + (size_t)r * w, &fm->liveHost, g_bwX, r - vy, r > vy);
     }
   }
-  static int noObj = -1; if (noObj < 0) noObj = getenv("CT_TALL_NOOBJ") ? 1 : 0;   // (measurement: the lines without them)
-  if (bright > 0 && !noObj && !bt) {                // the objects over them (R3), before the brightness (a fight's: not yet)
-    fieldTallSprites(fm, map, fw, w, vy, 0, vy);
-    fieldTallSprites(fm, map, fw, w, vy, vy + CAMH, H - vy - CAMH);
-  }
+  if (bright > 0 && !bt)                            // the objects over them (R3), before the brightness (a fight's: not yet)
+    for (int side = 0; side < 2; side++) fieldTallSprites(fm, map, fw, w, vy, side);
   const int cvW = map->covW, cvH = map->covH; const uint8_t* cvs = fieldColPassOn(fw) ? map->cov : NULL;
   if (cvs && cvW > 0 && cvH > 0 && bright > 0 && !tallNoFx() && !bt) {   // the colour math, a line at a time on its nearest
                                                     //   line's window, on the map's pixels and the objects over them

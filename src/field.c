@@ -3278,7 +3278,7 @@ int main(int argc, char** argv) {
     // is still outside the view: the latch writes $0F01,X = FF (C0/A902) and clears $1B00,X, so a latched object has no
     // frame until the anim drain commits one -- a frame later (Zombor's torso at 087), or many when the drain's deadline
     // defers it (his legs, 14 frames). Off the 256 view that gap is unseen; in the sides it blinked.
-    fieldWideLatchFrame(fm, &g_frameWin);   // the widescreen's off-view anim latch (C0/A902).
+    fieldWideLatchFrame(fm);   // the widescreen's off-view anim latch (C0/A902).
     fieldLeadAnimFrame(fm);   // the lead's animation, once the list says whether he is drawn (the sides' copy above has read the
                               //   script's mode, which this resets on the frame control unlocks).
     // CT_WIDEPOP=1 (probe, the widescreen's census): an object the wide picture shows in its sides only (no part of it in
@@ -3319,6 +3319,7 @@ int main(int argc, char** argv) {
       } }
     // (the OAM pass draws the field's sprites: only the motion record takes the draw order then. The sheet drawer runs for
     //  CT_OAMRENDER=0, and, plotting nothing, for its traces.)
+    fieldWideObjsDraw(fm, map, &g_frameWin);
     fm->oamPass = fieldOamRenderOn() && fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn();
     g_drawSpriteOff = fm->oamPass;
     if (fm->oamPass && !dbg.drawDbg && !dbg.pdbg && !dbg.actDbg) fieldSpriteOwners(fm);
@@ -3704,9 +3705,10 @@ int main(int argc, char** argv) {
       }
       fieldTallBoxPlace(fm, (uint8_t*)shown, shownW, 0);   // (a box taken out of the view: its place, R5 -- before the settle)
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, g_frameScreen.motLevel);
-      if (fieldTallPresented(fm) && shownW == hostWideW())   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
+      if (fieldTallPresented(fm) && shownW == hostWideW()) {   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
+        fieldTallObjsFill(fm, &g_frameMap, shownW);
         g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
-      else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
+      } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
         g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
       hostPresentMot(fm->pr, shown, shownW, fm->mot->valid); }
     // The overlay machine's end, in its own frame. The title's exit fade $7E:34C2 and every other entry's plain fade
