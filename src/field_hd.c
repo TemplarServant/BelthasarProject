@@ -3,6 +3,7 @@
 #include "audio.h"
 #include "field_host.h"
 #include "field_window.h"
+#include "sheet.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -42,7 +43,7 @@ void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, CtAssets* a, const CtFra
     const int owner = fo->e[first].owner, sheet = fo->e[first].sheet;
     if (owner < 0 || owner >= 64 || done[owner]) continue;
     done[owner] = 1;
-    if (sheet >= 0 && (sheet < h->lo || sheet > h->hi)) continue;
+    if (sheet >= 0 && !CtHdHasSheet(h, sheet)) continue;
     int seen = 0, why = !frameOk ? CT_HDR_FRAME : sheet < 0 ? CT_HDR_SHEET : CT_HDR_NONE;
     uint32_t len = 0;
     const uint8_t* blob = why ? NULL : CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)sheet, &len);
@@ -55,14 +56,15 @@ void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, CtAssets* a, const CtFra
       if (!why && math)
         for (int o = 0; o < 128 && !why; o++)
           if (fo->e[o].pal >= 4 && hdOnPicture(&fo->e[o]) && hdOverlap(q, &fo->e[o])) why = CT_HDR_MATH;   // (itself too)
+      if (!why && !CtHdArt(h, e, blob, len)) why = CT_HDR_ART;
     }
     if (!seen) continue;
     if (why) { h->refused[why]++; continue; }
     h->figures++; h->on = 1;
     for (int e = first; e < 128; e++)
-      if (fo->e[e].owner == owner) { h->hd[e] = 1; CtHdArt(h->source, e, h->art[e]); }
+      if (fo->e[e].owner == owner) h->hd[e] = 1;
   }
-  h->framesOn += h->on;
+  h->framesOn += h->on; h->live = h->on;
   if (h->on && !h->ref) memset(h->vis, 0, sizeof h->vis);
 }
 

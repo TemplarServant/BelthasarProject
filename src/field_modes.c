@@ -28,6 +28,7 @@
 #include "motion.h"      // internal scale and frames between (mods)
 #include "fieldnative.h" // frames between, drawn from the map layers and sprites
 #include "widext.h"      // widescreen margins from ct_wide.dat (a mod)
+#include "artpack.h"     // art packs (a mod)
 #include "tileanim.h"    // FD/DE98, FD/E022: animated BG tiles
 #include "datapack.h"    // data-free build: the tables below come from the pack
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
@@ -361,6 +362,19 @@ int fieldModeTechTest(int argc, char** argv, int i) {
            kCase[k].dbf, kCase[k].dc0, kCase[k].cur, a6[0], a6[1], a6[2], a6[3], a6[4], a6[5]);
   }
   return 0;
+}
+
+// The --art-export and --art-check modes: an art pack written from the game's own art, and a pack's pictures read (artpack.h).
+int fieldModeArt(const char* datpath, int argc, char** argv, int i) {
+  const char* folder = argv[i + 1]; int lo = 0, hi = 6, scale = 4;
+  if (!datpath) datpath = "ct_assets.dat";                 // (else --assets <file>, before this option)
+  if (!strcmp(argv[i], "--art-check")) return CtArtCheck(datpath, folder) != 0;
+  if (i + 2 < argc) { const int n = sscanf(argv[i + 2], "%d-%d", &lo, &hi); if (n == 1) hi = lo; }
+  if (i + 3 < argc) scale = atoi(argv[i + 3]);
+  if (scale < 1 || scale > 4) { printf("art pack: the scale is 1 to 4\n"); return 2; }
+  const int n = CtArtExport(datpath, folder, lo, hi, scale);
+  if (n >= 0) printf("art pack: %s: %d pictures of the sheets %d-%d written at %dx\n", folder, n, lo, hi, scale);
+  return n < 0;
 }
 
 // The --equiptest mode.

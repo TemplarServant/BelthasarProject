@@ -9,37 +9,68 @@ enum { PX_ART, PX_ROM, PX_MIXED, PX_COVER, PX_HOLE, PX_CLEAR, PX_KEPT };   // Ct
 static CtHdFrame* s_hd;
 static void hdReport(void) {
   const CtHdFrame* h = s_hd;
-  printf("hdart: frames %ld, with a replaced figure %ld | figures %ld | kept the ROM's art: no sheet %ld, other pixels %ld, colour math %ld, the frame %ld\n",
-         h->frames, h->framesOn, h->figures, h->refused[CT_HDR_SHEET], h->refused[CT_HDR_PIXELS], h->refused[CT_HDR_MATH], h->refused[CT_HDR_FRAME]);
+  printf("hdart: frames %ld, with a replaced figure %ld | figures %ld | kept the ROM's art: no sheet %ld, other pixels %ld, colour math %ld, no art %ld, the frame %ld\n",
+         h->frames, h->framesOn, h->figures, h->refused[CT_HDR_SHEET], h->refused[CT_HDR_PIXELS], h->refused[CT_HDR_MATH],
+         h->refused[CT_HDR_ART], h->refused[CT_HDR_FRAME]);
   printf("hdart: pixels art %ld, ROM sprite %ld, mixed %ld, covered %ld, behind the map %ld, no sprite %ld, an overlay's %ld\n",
          h->px[PX_ART], h->px[PX_ROM], h->px[PX_MIXED], h->px[PX_COVER], h->px[PX_HOLE], h->px[PX_CLEAR], h->px[PX_KEPT]);
 }
-// CT_HDART=<source> draws it on the enlarged picture, CT_HDART_REF=<source> in the vanilla pass; CT_HDART_ONLY=<lo>-<hi>
-// replaces those sheets alone.
-CtHdFrame* CtHdGet(void) {
-  static int asked;
-  if (asked) return s_hd;
-  asked = 1;
-  static const char* NAME[4] = { "", "same", "inverted", "clear" };
-  const char* draw = getenv("CT_HDART"), * ref = getenv("CT_HDART_REF"), * only = getenv("CT_HDART_ONLY");
-  const char* v = draw && *draw ? draw : ref;
-  if (!v || !*v) return NULL;
-  int s = 1;
-  while (s < 4 && strcmp(v, NAME[s])) s++;
-  if (s == 4) { fprintf(stderr, "hdart: no source '%s' (same, inverted, clear)\n", v); return NULL; }
+static CtHdFrame* hdNew(CtHdSource s, int ref) {
   if (!(s_hd = (CtHdFrame*)calloc(1, sizeof *s_hd))) return NULL;
-  s_hd->source = (CtHdSource)s; s_hd->ref = v == ref;
-  s_hd->lo = 0; s_hd->hi = 0x7FFF;
-  if (only) sscanf(only, "%d-%d", &s_hd->lo, &s_hd->hi);
-  atexit(hdReport);
+  s_hd->source = s; s_hd->ref = ref; s_hd->hi = 0x7FFF;
   return s_hd;
 }
+// The probe: CT_HDART=<source> draws it on the enlarged picture, CT_HDART_REF=<source> in the vanilla pass (`pack`: with the
+// pixel CT_HDART_PHASE=<x>,<y> of the art's for each of the game's); CT_HDART_ONLY=<lo>-<hi> replaces those sheets alone.
+static void hdProbe(void) {
+  static const char* const NAME[5] = { "", "same", "inverted", "clear", "pack" };
+  const char* draw = getenv("CT_HDART"), * ref = getenv("CT_HDART_REF"), * only = getenv("CT_HDART_ONLY"), * at = getenv("CT_HDART_PHASE");
+  const char* v = draw && *draw ? draw : ref;
+  if (!v || !*v) return;
+  int s = 1;
+  while (s < 5 && strcmp(v, NAME[s])) s++;
+  if (s == 5) { fprintf(stderr, "hdart: no source '%s' (same, inverted, clear, pack)\n", v); return; }
+  if (!hdNew((CtHdSource)s, v == ref)) return;
+  if (only) sscanf(only, "%d-%d", &s_hd->lo, &s_hd->hi);
+  if (at) sscanf(at, "%d,%d", &s_hd->phaseX, &s_hd->phaseY);
+  atexit(hdReport);
+}
+CtHdFrame* CtHdGet(void) {
+  static int asked, pack;
+  if (!asked) { asked = 1; hdProbe(); }
+  if (s_hd && s_hd->source != CT_HD_PACK) return s_hd;
+  const int now = CtArtPackSync();
+  if (now != pack) { pack = now; if (s_hd) s_hd->live = 0; }   // (the pictures its pieces point to are gone)
+  if (!CtArtPackScale()) return NULL;
+  if (!s_hd && hdNew(CT_HD_PACK, 0) && getenv("CT_ART_PACK")) atexit(hdReport);
+  return s_hd;
+}
+int CtHdScale(void) {
+  const CtHdFrame* h = CtHdGet();
+  return h && h->source == CT_HD_PACK && !h->ref ? CtArtPackScale() : 1;
+}
 
-// (inverted: a colour that differs from pixel to pixel and from entry to entry, so that a swapped row, column or unit shows)
-void CtHdArt(CtHdSource s, int e, uint8_t px[256]) {
-  if (s == CT_HD_CLEAR) memset(px, 0, 256);
-  if (s == CT_HD_INVERTED)
+int CtHdHasSheet(const CtHdFrame* h, int sheet) {
+  return sheet >= h->lo && sheet <= h->hi && (h->source != CT_HD_PACK || CtArtPackHas(sheet));
+}
+int CtHdArt(CtHdFrame* h, int e, const uint8_t* blob, uint32_t len) {
+  uint8_t* px = h->art[e]; CtHdPiece* p = &h->piece[e];
+  *p = (CtHdPiece){ px, 16, 1, NULL };
+  if (h->source == CT_HD_PACK) {
+    const CtFrameObj* q = &h->fo->e[e];
+    const CtArt* a = CtArtFrame(q->sheet, q->frame, blob, len);
+    if (!a || q->unit < 0 || q->unit >= a->units) return 0;
+    const int s = CtArtPackScale();
+    *p = (CtHdPiece){ a->px + (a->at[q->unit][1] * a->stride + a->at[q->unit][0]) * s, a->stride, s, a->cell[q->unit] };
+    if (h->ref)
+      for (int i = 0; i < 256; i++)
+        px[i] = p->cell[i] ? p->px[((i >> 4) * s + h->phaseY % s) * p->stride + (i & 15) * s + h->phaseX % s] : 0;
+  }
+  if (h->source == CT_HD_CLEAR) memset(px, 0, 256);
+  // (a colour that differs from pixel to pixel and from entry to entry, so that a swapped row, column or unit shows)
+  if (h->source == CT_HD_INVERTED)
     for (int i = 0; i < 256; i++) px[i] = px[i] ? 0 : (uint8_t)(1 + ((i >> 4) * 5 + (i & 15) * 3 + e) % 15);
+  return 1;
 }
 
 // The entry's live pixel (r, c) as it stands on the screen.
@@ -70,13 +101,30 @@ static const uint8_t* hdShown(const CtHdFrame* h, int e, int vis, int p, const u
   *kind = PX_MIXED;
   return mixed;
 }
+// Picture pixel p's k x k block, at row j and column i of it; and all of it.
+static void hdDot(uint8_t* out, int k, int p, int j, int i, const uint8_t* rgb, int bright) {
+  uint8_t* d = out + ((size_t)((p >> 8) * k + j) * 256 * k + (p & 255) * k + i) * 3;
+  for (int z = 0; z < 3; z++) d[z] = bright >= 15 ? rgb[z] : bright <= 0 ? 0 : (uint8_t)(rgb[z] * bright / 15);
+}
 static void hdBlock(uint8_t* out, int k, int p, const uint8_t* rgb, int bright) {
-  uint8_t c[3];
-  for (int z = 0; z < 3; z++) c[z] = bright >= 15 ? rgb[z] : bright <= 0 ? 0 : (uint8_t)(rgb[z] * bright / 15);
-  for (int j = 0; j < k; j++) {
-    uint8_t* d = out + ((size_t)((p >> 8) * k + j) * 256 * k + (p & 255) * k) * 3;
-    for (int i = 0; i < k; i++, d += 3) { d[0] = c[0]; d[1] = c[1]; d[2] = c[2]; }
-  }
+  for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) hdDot(out, k, p, j, i, rgb, bright);
+}
+// Entry e's art on its pixel i, at picture pixel p: each of the block's pixels takes the art's nearest one. -1: all clear.
+static int hdArtBlock(const CtHdFrame* h, uint8_t* out, int k, int e, int i, int vis, int p, int bright) {
+  const CtHdPiece* a = &h->piece[e]; const uint8_t* pal = h->fo->pal[h->fo->e[e].pal];
+  int what = -1;
+  if (a->cell && !a->cell[i]) return -1;
+  for (int y = 0; y < k; y++)
+    for (int x = 0; x < k; x++) {
+      const int ay = (2 * y + 1) * a->scale / (2 * k), ax = (2 * x + 1) * a->scale / (2 * k);
+      const int v = a->px[((i >> 4) * a->scale + ay) * a->stride + (i & 15) * a->scale + ax];
+      if (!v) continue;
+      uint8_t mixed[3];
+      what = PX_ART;
+      const uint8_t* c = hdShown(h, e, vis, p, pal + v * 3, mixed, &what);
+      hdDot(out, k, p, y, x, c, bright);
+    }
+  return what;
 }
 // The entry's cell i on the picture, or -1.
 static int hdPixel(const CtHdFrame* h, const CtFrameObj* q, int i) {
@@ -85,6 +133,7 @@ static int hdPixel(const CtHdFrame* h, const CtFrameObj* q, int i) {
 }
 void CtHdDraw(CtHdFrame* h, const CtMotFrame* m, int k, uint8_t* out) {
   static uint8_t kind[256 * 224];                          // 0xFF: outside the figures' boxes
+  if (!h->live) return;
   memset(kind, 0xFF, sizeof kind);
   for (int e = 0; e < 128; e++) {                          // the boxes first: what is behind the sprites
     if (!h->hd[e]) continue;
@@ -101,9 +150,14 @@ void CtHdDraw(CtHdFrame* h, const CtMotFrame* m, int k, uint8_t* out) {
     for (int i = 0; i < 256; i++) {
       const int vis = h->vis[e][i], p = vis ? hdPixel(h, q, i) : -1;
       if (p < 0 || kind[p] == 0xFF) continue;
-      const int v = h->hd[e] ? h->art[e][i] : hdTile(h->fo, q, i >> 4, i & 15);
+      if (h->hd[e]) {
+        const int what = hdArtBlock(h, out, k, e, i, vis, p, m->bright);
+        if (what >= 0) kind[p] = (uint8_t)what;
+        continue;
+      }
+      const int v = hdTile(h->fo, q, i >> 4, i & 15);
       if (!v) continue;
-      uint8_t mixed[3]; int what = h->hd[e] ? PX_ART : PX_ROM;
+      uint8_t mixed[3]; int what = PX_ROM;
       const uint8_t* c = hdShown(h, e, vis, p, h->fo->pal[q->pal] + v * 3, mixed, &what);
       kind[p] = (uint8_t)what;
       hdBlock(out, k, p, c, m->bright);

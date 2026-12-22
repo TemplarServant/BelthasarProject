@@ -751,7 +751,8 @@ int g_bObjPalCur = -1;
 CtMotFrame* g_mot;
 int g_motOwn;
 CtMotFrame g_motBuf[2];                   // this frame's record and the previous one's (hostPresent swaps them)
-static CtHdFrame* g_hostHd;               // the replaced figures of the frame being presented (a mod), or NULL
+static CtHdFrame* g_hostHd;               // the replaced figures of the frame last presented (a mod), or NULL...
+static const CtMotFrame* g_hostHdMot;     // ...and its owners
 static CtFrameMap g_frameMap;             // the frame's map part (frame.h): fieldFrameMapFill, once a frame
 int g_motIdx;
 int g_motViewX;                           // the 256-wide view's left in this frame's picture (the widescreen's sides)
@@ -876,6 +877,7 @@ static struct CtTiLatch g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
 static int tallNoTitle(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOTITLE") ? 1 : 0; return v; }
 static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t, int interp) {
   int k = g_hostInteractive ? CtSettingsGet()->renderScale : 1;
+  if (CtHdScale() > k) k = CtHdScale();            // (an art pack, a mod: a picture that can show its art)
   if (k < 1) k = 1; if (k > 4) k = 4;
   if (interp && k == 1) k = 4;                     // (between two frames a whole pixel is too coarse a step)
   const int tallH = hostPicH() > CAMH && hostPicH() - CAMH <= CAMH && !tallNoTitle() ? hostPicH() : CAMH;
@@ -911,7 +913,8 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
     fb = g_hostSeqBuf; w = CAMW + 2 * g_seqRecs[g_seqRecIdx].side;
   }
   fb = hostFitWidth(fb, &w);
-  if (k == 1) { hostUpload(pr, fb, w, CAMH); return; }
+  const int hd = g_hostHd && !interp && t >= 256 && w == CAMW;
+  if (k == 1 && !hd) { hostUpload(pr, fb, w, CAMH); return; }
   size_t n = (size_t)w * k * CAMH * k * 3;
   if (g_hostPicN < n) { free(g_hostPic); g_hostPic = (uint8_t*)malloc(n); g_hostPicN = g_hostPic ? n : 0; }
   if (!g_hostPic) { hostUpload(pr, fb, w, CAMH); return; }
@@ -923,7 +926,7 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
                                                            owRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic))))
     CtMotRaster(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic);
   g_ctMotNoFrac = noFrac;
-  if (g_hostHd && !interp && t >= 256 && w == CAMW) CtHdDraw(g_hostHd, &g_motBuf[g_motIdx], k, g_hostPic);
+  if (hd) CtHdDraw(g_hostHd, g_hostHdMot, k, g_hostPic);
   hostUpload(pr, g_hostPic, w * k, CAMH * k);
 }
 static void hostUploadPicture(CtPresenter* pr, const uint8_t* fb) { hostUploadPictureAt(pr, fb, CAMW, 256, 0); }
@@ -1177,10 +1180,10 @@ static void hostSeqNext(int interp) {
   g_seqRecIdx ^= 1; g_seqRecs[g_seqRecIdx].valid = 0;
   g_seqPicRec = (interp || g_seqChk > 0) ? &g_seqRecs[g_seqRecIdx] : NULL;
 }
-// The frame is presented: the next one records into the other buffers, and this one's replaced figures go with it.
+// The frame is presented: the next one records into the other buffers. (This one's replaced figures stay until then: the
+// F1 overlay shows the same picture again.)
 static void hostFrameDone(int interp) {
   g_motIdx ^= 1;
-  g_hostHd = NULL;
   hostSeqNext(interp);
 }
 void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
@@ -1272,7 +1275,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
     }
     if (nc) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
-  { CtHdFrame* hd = CtHdGet(); g_hostHd = hd && hd->on && !hd->ref && cur->valid ? hd : NULL; if (hd) hd->on = 0; }
+  { CtHdFrame* hd = CtHdGet(); g_hostHd = hd && hd->on && !hd->ref && cur->valid ? hd : NULL; g_hostHdMot = cur; if (hd) hd->on = 0; }
   int interp = hostInterp(pr), presents = 0;
   hostSeqFrame(cur, fb, w, interp, frameNo - 1);
   if (g_hostSkipPresent) { g_hostPresentSkips++; hostUploadPictureAt(pr, fb, w, 256, 0); hostUpShot(frameNo - 1); hostFrameDone(interp); return; }

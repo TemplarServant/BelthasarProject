@@ -10,6 +10,28 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-22: The order of the roadmap is delegated; the art packs' format
+
+**Decision (owner).** "You may decide the order in which the project is implemented, asking me only when the current
+roadmap is complete." It releases the steps of [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md) that waited for a word: the typed
+storage (P5), the field and the fights drawn straight from the frame's layers, the object list above the OAM placement, and
+the choices of P6's first art pack. The mandate, the timing rule and the terms of a mod are unchanged.
+
+**Decision (delegated): the format of an art pack** ([ART_PACKS.md](ART_PACKS.md)).
+- A folder of PNG files, one a frame of a sheet, named by the ids the frame gives a figure. No archive and no index: an
+  artist opens, replaces or deletes a file and sees the result.
+- One pack at a time, one scale a pack (1 to 4, the internal resolution's range).
+- The first packs' pictures are indexed in the figure's own palette, so every fade, tint and palette change of the game
+  applies to them unasked. Full colour comes after (P6, step 5): it needs an answer for those.
+- A picture has the frame's box and stays inside the game's 16x16 pieces, which is what says where it shows and what covers
+  it. A file of another size is refused and named, never stretched.
+- A figure is drawn whole from the pack or whole from the game.
+- The PNG reader and writer are the project's own (250 lines, `src/png.c`): no library on any of the five platforms.
+- The game's art is exported from the player's own data file, on the player's machine. The project ships no pack made from
+  it.
+
+**Where.** `src/artpack.c`, `src/hdraster.c`; [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step".
+
 ## 2026-12-15: Decouple the engine from the SNES, all the way, before 1.0
 
 **Decision (owner).** The engine moves to the layered shape of [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md) (ports and
