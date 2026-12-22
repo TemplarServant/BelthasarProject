@@ -1394,6 +1394,34 @@ void worldComposeMap(World* w, uint8_t* fb, const CtFramePalette* fp, const CtFr
     }
   }
 }
+// The lead's pose on this frame's picture, once a frame before the first compose: the lead block's own descriptor (C2/3404's
+// scripts through C2/1CDA, ticked by C2/0E1D), one 16x16 OBJ piece at (posX - HOFS + dX, posY - VOFS + dY), C2/0D08's
+// decoder; the raster shows the previous frame's (C2/0184 runs before C2/051D). It feeds the selftest's pose flips, CT_OWDBG
+// and CT_OW_ATLAS's drawing (the atlas is keyed by tile name); the default picture takes the sprite from the OAM.
+// overworld.md, "Host drawing notes".
+void owLeadPoseFrame(World* w) {
+  // No player object, no player: on the cartridge the lead is an object (class $3404) that the bootstrap spawns only on
+  // its interactive branch, so a cutscene entry (the attract's world-5 leg) has none. CtWorldLeadBlock falls back to
+  // $0D70 when nothing is tagged, which suits the mover's seed but not this test. Gated on owBootstrapObjects(): only
+  // the bootstrap spawns the $3404 (9.14).
+  int lb = w->wram ? CtWorldLeadBlock(w->wram) : -1;
+  if (w->wram && owBootstrapObjects() && !CtWorldHasLead(w->wram)) lb = -1;
+  int pnow = (lb >= 0) ? CtWorldAnimDesc(w->wram + lb) : -1;
+  int pdesc = w->owComposeN >= 1 ? w->owDescPrev : pnow;
+  w->owDescPrev = pnow; w->owComposeN++;
+  if (pdesc != w->owLastDesc) {
+    if (w->owComposeN > 1 && w->owFlipN < 8) { w->owFlipF[w->owFlipN] = w->owComposeN; w->owFlipD[w->owFlipN] = pdesc; w->owFlipN++; }
+    w->owLastDesc = pdesc;
+  }
+  OwLeadPose* lp = &w->owPose; int lname = 0;
+  *lp = (OwLeadPose){ .block = lb, .pick = -1 };
+  if (pdesc < 0 || CtWorldAnimDescPiece(pdesc, 0, &lp->dx, &lp->dy, &lname, &lp->flip) < 1) return;
+  for (int k = 0; k < w->sprN && lp->pick < 0; k++)
+    if (w->spr[k].fac == 0xFE && w->spr[k].par == (lname & 0xFF) && w->spr[k].mov == ((lname >> 8) & 0xFF)) lp->pick = k;
+  if (dbg.owDbg && w->owFlipN && w->owFlipF[w->owFlipN - 1] == w->owComposeN)
+    fprintf(stderr, "owpose f%d lead=%04X desc=%04X (block now %04X) tile=%03X flip=%d d=(%d,%d) pick=%d\n",
+            w->owComposeN, lb, pdesc & 0xFFFF, pnow & 0xFFFF, lname, lp->flip, lp->dx, lp->dy, lp->pick);
+}
 void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm, const CtFramePalette* fp, const CtFrameLines* fl,
                     const CtFrameWindows* fw, const CtFrameWorldObjs* fo) {
   // The colour math is per world: the CGADSUB shadow $0046, pushed to $2131 every frame (C2/0296) and set by each
@@ -1533,45 +1561,21 @@ void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* s
   //  below, so they appear over treetops; the player is OBJ priority 2, under the overlay.)
   int sxp = ((showX - cs->bg1h) % 1536 + 1536) % 1536 + X0;             // player anchor on screen
   int syp = ((showY - cs->bg1v) % 1024 + 1024) % 1024;
-  // The pose is the lead block's own descriptor (C2/3404's scripts through C2/1CDA, ticked by C2/0E1D): one 16x16 OBJ
-  // piece at (posX - HOFS + dX, posY - VOFS + dY), C2/0D08's decoder; the raster shows the previous compose's pose
-  // (C2/0184 runs before C2/051D). The atlas is keyed by tile name. overworld.md, "Host drawing notes".
-  const uint8_t* px = NULL; int sw = 0, sh = 0, bx = 0, by = 0, pick = -1, pflip = 0;
-  // No player object, no player: on the cartridge the lead is an object (class $3404) that the bootstrap spawns only on
-  // its interactive branch, so a cutscene entry (the attract's world-5 leg) has none. CtWorldLeadBlock falls back to
-  // $0D70 when nothing is tagged, which suits the mover's seed but not this test. Gated on owBootstrapObjects(): only
-  // the bootstrap spawns the $3404 (9.14).
-  int lb = w->wram ? CtWorldLeadBlock(w->wram) : -1;
-  if (w->wram && owBootstrapObjects() && !CtWorldHasLead(w->wram)) lb = -1;
-  int pnow = (lb >= 0) ? CtWorldAnimDesc(w->wram + lb) : -1;
-  int pdesc = w->owComposeN >= 1 ? w->owDescPrev : pnow;
-  if (X0 == 0 && !g_owBand) { w->owDescPrev = pnow; w->owComposeN++; }
-  if (X0 == 0 && !g_owBand && pdesc != w->owLastDesc) {
-    if (w->owComposeN > 1 && w->owFlipN < 8) { w->owFlipF[w->owFlipN] = w->owComposeN; w->owFlipD[w->owFlipN] = pdesc; w->owFlipN++; }
-    w->owLastDesc = pdesc;
-  }
-  { int ldx = 0, ldy = 0, lname = 0;
-    if (pdesc >= 0 && CtWorldAnimDescPiece(pdesc, 0, &ldx, &ldy, &lname, &pflip) >= 1) {
-      for (int k = 0; k < w->sprN && pick < 0; k++)
-        if (w->spr[k].fac == 0xFE && w->spr[k].par == (lname & 0xFF) && w->spr[k].mov == ((lname >> 8) & 0xFF)) pick = k;
-      // +1: the PPU shows an OBJ one scanline below its OAM Y, as in the field compositor (saves/ow_w0.state idle:
-      // OAM Y = $5F = 95, the tile at BG-relative row 96 of the oracle's framebuffer).
-      if (pick >= 0) { px = w->spr[pick].px; sw = w->spr[pick].w; sh = w->spr[pick].h; bx = sxp + ldx; by = syp + ldy + 1; }
-      if (dbg.owDbg && w->owFlipN && w->owFlipF[w->owFlipN - 1] == w->owComposeN)
-        fprintf(stderr, "owpose f%d lead=%04X desc=%04X (block now %04X) tile=%03X flip=%d d=(%d,%d) pick=%d\n",
-                w->owComposeN, lb, pdesc & 0xFFFF, pnow & 0xFFFF, lname, pflip, ldx, ldy, pick);
-    }
-  }
-  // `lb < 0` joins g_owNoMarker: the branch below draws a marker box when no atlas sprite was picked, so with no
+  const OwLeadPose* lp = &w->owPose;                                     // (owLeadPoseFrame's)
+  const uint8_t* px = NULL; int sw = 0, sh = 0, bx = 0, by = 0;
+  // +1: the PPU shows an OBJ one scanline below its OAM Y, as in the field compositor (saves/ow_w0.state idle:
+  // OAM Y = $5F = 95, the tile at BG-relative row 96 of the oracle's framebuffer).
+  if (lp->pick >= 0) { px = w->spr[lp->pick].px; sw = w->spr[lp->pick].w; sh = w->spr[lp->pick].h; bx = sxp + lp->dx; by = syp + lp->dy + 1; }
+  // `block < 0` joins g_owNoMarker: the branch below draws a marker box when no atlas sprite was picked, so with no
   // player object nothing must be drawn at all.
   // CT_OW_ATLAS=1: the captured-atlas sprites (the lead, gulls, boats, balloons) instead of the OBJ layer below, kept
   // only to diff the two; the default draws every sprite from OAM.
   static int owAtlas = -1; if (owAtlas < 0) owAtlas = getenv("CT_OW_ATLAS") != NULL;
-  if (g_owNoMarker || lb < 0 || !owAtlas) { /* new-game pan, or a cutscene with no class-$3404 object, or the OBJ layer */ }
+  if (g_owNoMarker || lp->block < 0 || !owAtlas) { /* new-game pan, or a cutscene with no class-$3404 object, or the OBJ layer */ }
   else if (px) {                                                 // the descriptor's tile, flipped as its bits 14/15 say
     for (int y = 0; y < sh; y++)
       for (int x = 0; x < sw; x++) {
-        int sx = (pflip & 1) ? sw - 1 - x : x, sy = (pflip & 2) ? sh - 1 - y : y;
+        int sx = (lp->flip & 1) ? sw - 1 - x : x, sy = (lp->flip & 2) ? sh - 1 - y : y;
         if (!px[(sy * sw + sx) * 4 + 3]) continue;
         int vx = bx + x, vy = by + y;
         if (vx < 0 || vx >= W || vy < 0 || vy >= CAMH) continue;

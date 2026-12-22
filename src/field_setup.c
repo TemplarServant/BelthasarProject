@@ -688,6 +688,7 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   owFrameLinesFill(&g_owFrameLines, &fm->wd);              // (the frame's line records, as the world frame fills them)
   owWipeRowsFill(&g_frameWin, &fm->wd, &g_owFramePalette, &g_owFrameLines);
   owFrameObjsFill(&g_owFrameObjs, &fm->wd, &g_owFramePalette);
+  owLeadPoseFrame(&fm->wd);
   worldCompose(&fm->wd, sfb);
   FILE* of = fopen(getenv("CT_OWBOAT_SHOT"), "wb");
   if (of) { uint16_t wh[2] = { CAMW, CAMH }; fwrite(wh, 2, 2, of); fwrite(sfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }

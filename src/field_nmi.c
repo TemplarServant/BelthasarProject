@@ -276,6 +276,18 @@ void fieldLeadAnimFrame(FieldMain* fm) {
             fm->f.vm ? CtSceneActorScripted(fm->f.vm, fm->pObj) : -1, am, ai, agen, pfa, af, fm->ctlLocked, fm->nSten);
 }
 
+// A frame the OAM pass draws (fieldOamDraw): all it needs of the draw order is the motion record's objects, in the order the
+// sheet drawer below would register them. (That drawer's own traces, CT_DRAWDBG / CT_PDBG / CT_ACTDBG, still walk it.)
+void fieldSpriteOwners(FieldMain* fm) {
+  for (int i = 0; i < fm->n; i++) {
+    const int o = fm->order[i];
+    if (fm->sten[i] && !fm->winOn) continue;
+    if (o < 0) { g_motOwn = CtMotSprite(fm->mot, fm->pObj, (int)fm->px, (int)fm->py); continue; }
+    int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+    g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
+  }
+}
+
 // main()'s frame loop, the block under `for (int i = 0; !fm->battleCompose && i < fm->n; i++)`: moved out unchanged (D8).
 void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map) {
   for (int i = 0; !fm->battleCompose && i < fm->n; i++) {

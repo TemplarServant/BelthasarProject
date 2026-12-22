@@ -196,6 +196,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       g_owPlacardDy = owTall ? hostPicH() - CAMH - (hostPicH() - CAMH) / 2 : 0;   // (the bottom band's lines)
     }
   owFrameObjsFill(&g_owFrameObjs, &fm->wd, &g_owFramePalette);   // the frame's sprites (frame.h CtFrameWorldObjs)
+  owLeadPoseFrame(&fm->wd);
   CtMotFrame* owMot = &g_motBuf[g_motIdx];
   CtMotBegin(owMot, owWideW); g_motViewX = owWideX;
   { const CtWorldCam* cs = fm->wd.haveShow ? &fm->wd.camShow : &fm->wd.cam;
