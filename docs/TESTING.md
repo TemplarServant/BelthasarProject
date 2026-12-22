@@ -4028,6 +4028,7 @@ class, disasm/notes/playthrough_leg_ledger.md). Six more checks pin what the end
   OBJ (HDMA channel 2's TM record FF/BBDA): a cast pose's rows above the windows are not drawn.
 * `field-picture-effect-sub-backdrop-follows-the-arena-rows-vs-cartridge` (leg 150 f7500): the effect layer's sub-screen backdrop follows the arena's rows (Spekkio's sweep, the white rim).
 * `field-picture-orbit-depth-is-the-movers-on-its-own-picture-vs-cartridge` (leg 150 f27600): an orbiting effect object's depth is the mover's on its own picture (the flames round Magus).
+* `field-picture-number-row-loses-its-first-digit-vs-cartridge` (leg 137v f6321): on a line with 35 slivers a damage number loses its first digit, the row's lowest OAM entry (C1/5BFF-5CAB).
 * `field-picture-fight-obj-line-limit-drops-the-front-slivers-vs-cartridge` (leg 153 f16200): a fight's line with more than 34 OBJ slivers loses the front entries' (two Synchrites and a smoke).
 * `field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge` (leg 160 f10800): inside the Gate's iris the bare rim is the backdrop, outside the colour math.
 * `field-picture-corpse-packets-follow-the-cells-names-vs-cartridge` (leg 143 f12600): a corpse's dissolve level

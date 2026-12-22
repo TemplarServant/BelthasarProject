@@ -285,6 +285,10 @@ PICTURES = {
     # The same leg, f27600 (two flames round Magus, mover mode 5): the depth the orbit's mover writes is the compose's
     # on the same picture, like the point it moves -- the second flame's first step is behind him.
     'orbit-depth-is-the-movers-on-its-own-picture': dict(leg='150_omen_restock_e', at=0, frames=27600, own=True, clock=True),
+    # Leg 137v (loc 10C, the Mother Brain and her three Displays): a line under a damage number holds 35 slivers, one more than
+    # the PPU fetches, and the lowest entry in range is the number's first digit (C1/5BFF-5CAB lays the row in ascending
+    # entries from left to right): its rows are lost, not the last digit's.
+    'number-row-loses-its-first-digit': dict(leg='137v_geno_dome_mother_brain', at=0, frames=6321, own=True, clock=True, lag=-1),
     # Leg 153 (the Black Omen, two Synchrites and a smoke over Magus): lines 50-61 hold 18 OBJ entries, 36 slivers; the
     # PPU fetches 34, last entry first, so the front enemy's first cell (OAM 12, x 207) is not drawn on them.
     'fight-obj-line-limit-drops-the-front-slivers': dict(leg='153_omen_circuit_j', at=0, frames=16200, own=True, clock=True),

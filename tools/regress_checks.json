@@ -61355,6 +61355,40 @@
       ]
     },
     {
+      "name": "field-picture-number-row-loses-its-first-digit-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "number-row-loses-its-first-digit"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: number-row-loses-its-first-digit leg 137v +6321 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: number-row-loses-its-first-digit "
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "on a full line a damage number loses its first digit, the row's lowest OAM entry",
+      "notes": "A NUMBER ROW'S PLACE IN THE OAM. The PPU fetches at most 34 slivers a line, from the last entry in range back to the first, so the lowest entries lose theirs (field-picture-fight-obj-line-limit-drops-the-front-slivers has the rule). C1/5BFF-5CAB lays a number's glyphs in ascending entries from left to right (`$922D + 16 * cmb + 4k`, the X offset CC:F5C4) and CF/EEC3-EEE6 copies them in that order: the first digit is the row's lowest entry. The painter, which goes back to front, laid the row from left to right, and the port's line lost the last digit. Playthrough leg 137v f6321 (the Mother Brain and three Displays, a three-digit number at x 116-139): rows 80-85 hold 35 slivers; the cartridge has no first digit there (x 116-123), the port had it and lost the third (x 132-139), 78 px; f8112 and f9892 the same (77 and 71 px). MISS is the same writer's row (90 90 9A 9B) and is laid the same way; no fixture has one on a full line. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. disasm/notes/battle_enemy_cells.md.",
+      "mutations": [
+        {
+          "file": "src/battle_draw.c",
+          "find": "    for (int k = nd - 1; k >= 0; k--)\n      battleFxBlitTile(fp, battleFxGlyph(digits[k]),",
+          "replace": "    for (int k = 0; k < nd; k++) /* MUT: the last digit is the row's lowest entry */\n      battleFxBlitTile(fp, battleFxGlyph(digits[k]),",
+          "why": "C1/5BFF-5CAB: the entries go up from the first digit to the last"
+        }
+      ]
+    },
+    {
       "name": "field-picture-fight-obj-line-limit-drops-the-front-slivers-vs-cartridge",
       "argv": [
         "python",
