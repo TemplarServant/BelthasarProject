@@ -28,6 +28,11 @@
 > `$0F00-$0F01`, `$1580`, `$1D24`, `$1D37`, `$C800`, ...), checked against the disassembly; two medium rows stay in
 > `field_vm_held.json`. `move.c`'s `$7F` base `0x10000 + ...`, the script heap `sc->raw[...]` and `ctLoaderTbl`'s
 > direct-page base keep their numbers.
+> The battle's leftovers (2026-12-22): 27 more `BR_*` names, each from the ROM's own accesses to the byte, and the first
+> names of the `$7F` plane (`src/bank7f_ram.h`, `B7_*`: the fight's outcome, the killed slots, the magic flags, the text
+> arguments), 110 indexes in nine files. A byte the ROM only clears and never reads keeps its number (`$AE4F`, `$AE51`,
+> `$A869`, `$95D2`, ...), and so does the direct-page scratch `$80-$8D`. `battle_effects.c` and `battle_draw.c` follow
+> when the pull requests open on them are in.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a
@@ -40,7 +45,8 @@
 > - the UI lifted to widgets;
 > - the frame's module order as proposed.
 >
-> Each phase still goes PR by PR, each one left for review.
+> Each phase still goes PR by PR. Since 2026-12-22 the order of the work is the agent's to decide, and the owner is asked
+> again when this plan is complete ([DECISIONS.md](DECISIONS.md)).
 
 ## The goal
 
