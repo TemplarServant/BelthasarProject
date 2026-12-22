@@ -66010,6 +66010,65 @@
           "why": "the source switch undone: the corpse's 344 pieces are left the painter's (the pieces line reads 0 from the OAM)"
         }
       ]
+    },
+    {
+      "name": "field-map-from-its-layers-equals-the-canvas",
+      "argv": [
+        "python",
+        "tools/map_layers_check.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/map_layers_check.py"
+      ],
+      "expect": [
+        "map-layers attract: plain 4663, cells 24; 0 px differ, 0 frames with another canvas",
+        "map-layers waves: bg3rows 501, cells 301, bg2lines 104; 0 px differ, 0 frames with another canvas",
+        "map-layers backdrop: plain 61; 0 px differ, 0 frames with another canvas",
+        "map-layers still 087: plain 1, still 200; 0 px differ, 0 frames with another canvas",
+        "map-layers still 107: bg3rows 201, still 200; 0 px differ, 0 frames with another canvas"
+      ],
+      "pin": [
+        "^map-layers "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "a pixel of the field's map worked out from its layers alone (src/map_layers.c) is the composed canvas's, in nine planes",
+      "notes": "docs/DECOUPLING_PLAN.md, P3. Port against port: the resolver against scene.c's bake over the visible crop (the picture, the main screen before the math, the sub screen, both coverages, both levels against the sprites, the priority mask, the motion's layer). The frame counts are pinned so a case that stops happening shows. Not covered: the glow's row, which needs a ct_wide.dat.",
+      "mutations": [
+        {
+          "file": "src/map_layers.c",
+          "find": "static const uint8_t kLvl[6] = { 1, 2, 2, 3, 3, 4 };",
+          "replace": "static const uint8_t kLvl[6] = { 1, 2, 2, 3, 3, 1 };   /* MUT: BG3 priority 1 under the sprites */",
+          "why": "BG3's priority tiles stand over every sprite (scene.c BG_OBJ_LVL): with level 1 the level planes differ wherever one shows."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "x += m->rowDx[y - m->rowY0];",
+          "replace": "x += 0;   /* MUT: one scroll for BG3 */",
+          "why": "Location 0F6's BG3 has its own scroll on each line; the waves case differs without it."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "return m->ringCov[i][q] ? m->ringRgb[i] + q * 3 : NULL;",
+          "replace": "if (m->ringCov[i][q]) return m->ringRgb[i] + q * 3;   /* MUT: a clear cell shows the map */",
+          "why": "A tilemap cell replaces the map's whole cell, its clear pixels included; showing the map through them changes the frames with cells."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "return wrap(m->stillVx + (s >= 256 ? 511 - s : s), m->W);",
+          "replace": "return wrap(m->stillVx + s, m->W);   /* MUT: repeated, not mirrored */",
+          "why": "The still backdrop is mirrored past the 256 view; repeated instead, the sides of the two still cases differ."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "const int bdMath = !o->cov && sp && m->s.backEn;",
+          "replace": "const int bdMath = 0;   /* MUT: the backdrop out of the math */",
+          "why": "CGADSUB bit 5 puts the backdrop in the math: a pixel with no main layer takes the sub screen's (locations 039, 057, 081, 082, 084 and 097)."
+        }
+      ]
     }
   ],
   "excluded": [

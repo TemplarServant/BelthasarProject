@@ -16,6 +16,7 @@
 #include "lz.h"
 #include "assets.h"
 #include "widext.h"
+#include "map_layers.h"
 #include "field_ram.h"
 
 #define SCENE_HDR 0x360000
@@ -1357,6 +1358,38 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
   o->mainT = main_t; o->subT = sub_t; o->blendEn = blend_en; o->subOp = sub_op; o->half = half; o->backEn = back_en;
   o->objMain = sd->scrOn ? sd->scrObjM != 0 : (sceneScreen(sd) & 0x08) != 0;
   memcpy(o->backdrop, sd->pal[0], 3);
+  return 1;
+}
+// The last bake's layers, whole (map_layers.h): the six pictures, and what else decided each pixel. The tilemap's cells
+// are drawn apart, on the screen and its margin (draw_ring on a canvas of that size), when a bake changed them.
+int CtFieldSceneMapLayers(void* h, CtMapLayers* o) {
+  SceneData* sd = (SceneData*)h;
+  static uint8_t ringPx[6][CT_MAP_RING_W * CT_MAP_RING_H * 3], ringCv[6][CT_MAP_RING_W * CT_MAP_RING_H];
+  static const SceneData* ringOf; static uint32_t ringGen;
+  if (!sd || !o || !sd->bakeGen) return 0;
+  memset(o, 0, sizeof *o);
+  if (!CtFieldSceneLayers(h, &o->s)) return 0;
+  int CW, CH; sceneCanvasCells(sd, &CW, &CH);
+  o->W = CW * 16; o->H = CH * 16;
+  o->ox[1] = sd->l2ox; o->oy[1] = sd->l2oy; o->ox[2] = sd->l3ox; o->oy[2] = sd->l3oy;
+  o->rowDx = sd->l3RowDx; o->rowN = sd->l3RowN; o->rowY0 = sd->l3RowY0;
+  o->still = sd->stillBits; o->stillVx = sd->stillVx; o->stillVw = sd->stillVw; o->glow = sd->glowBand;
+  o->ringCx = sd->rovCx; o->ringCy = sd->rovCy; o->ringLines = sd->rov[1].n && sd->rov[1].lines;
+  static const int ordLay[6] = { 2, 1, 0, 1, 0, 2 }, ordPri[6] = { 0, 0, 0, 1, 1, 1 };
+  const int fresh = ringOf != sd || ringGen != sd->bakeGen;
+  uint8_t palc[128][3]; memcpy(palc, sd->pal, sizeof palc);
+  for (int i = 0; i < 6; i++) {
+    const int L = ordLay[i];
+    if (!sd->rov[L].n || !sd->rovMask[L] || sd->rovW != o->W || sd->rovH != o->H) continue;
+    if (fresh) {
+      memset(ringCv[i], 0, sizeof ringCv[i]);
+      draw_ring(ringPx[i], ringCv[i], CT_MAP_RING_W, CT_MAP_RING_H, &sd->rov[L], CT_MAP_RING_M, CT_MAP_RING_M,
+                L == 2 ? sd->chips3 : sd->chips12, L == 2 ? sd->pres3 : sd->pres12, L == 2 ? sd->nchips3 : 768, palc,
+                ordPri[i], (uint8_t)(1 << L), NULL);
+    }
+    o->ringMask[L] = sd->rovMask[L]; o->ringRgb[i] = ringPx[i]; o->ringCov[i] = ringCv[i];
+  }
+  ringOf = sd; ringGen = sd->bakeGen;
   return 1;
 }
 // The layer each pixel of the last bake moves with (SceneData.bakeMotCov), the coverage's size; NULL before the first.

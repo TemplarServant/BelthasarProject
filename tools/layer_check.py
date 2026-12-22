@@ -65,7 +65,7 @@ LAYERS = {
     'render': [
         'scene', 'oam', 'hdma_table', 'wipe', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
         'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'host_world',
-        'field_canvas',
+        'field_canvas', 'map_layers',
     ],
     'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/machine', 'sound/mixer', 'sound/timing'],
     'mod': ['widext', 'fieldnative', 'motion', 'scene_art', 'title_intro_mods', 'art/*'],
