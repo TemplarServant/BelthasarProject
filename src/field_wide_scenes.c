@@ -120,6 +120,7 @@ void fieldWideScenesStep(const CtScene* vm, const WideSceneView* v, const int* r
     const SideScene* s = &kSideScenes[k];
     if (s->loc != v->loc || s->obj >= CtSceneActorCount(vm)) continue;
     WideScenePic q;
-    if (sideSceneStep(vm, v, s, &g_state[k], rom[s->obj], &q)) { g_has[s->obj] = 1; g_pic[s->obj] = q; }
+    if (!sideSceneStep(vm, v, s, &g_state[k], rom[s->obj], &q) || (rom[s->obj] && !q.out)) continue;   // (never beside the ROM's own)
+    g_has[s->obj] = 1; g_pic[s->obj] = q;
   }
 }
