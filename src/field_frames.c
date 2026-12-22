@@ -196,6 +196,23 @@ void fieldTalkFrame(FieldMain* fm) {
   }
 }
 
+// The map part's edge (frame.h CtFrameEdge), from the room, the margins (a mod) and the frame's backgrounds.
+static void fieldFrameEdgeFill(CtFrameEdge* e, const Field* f, int haveLayers) {
+  int a, b; fieldWideMask(f, 0, &a, &b);
+  e->x0 = f->mx0; e->x1 = f->mx1; e->y0 = f->my0; e->y1 = f->my1;
+  e->wrapX = a < -(1 << 29); e->wrapY = f->my1 - f->my0 > f->H;
+  e->ext = hostWideW() > CAMW ? fieldWideExtPic(f) : NULL;
+  e->bg = haveLayers ? fieldBeyondLayers() : 0;
+  e->bgX = e->wrapX ? 0 : e->bg;
+  const int cv = fieldSteamCovers(f->loc);
+  e->bgL = !e->ext && (cv & 1) ? 0 : e->bgX; e->bgR = !e->ext && (cv & 2) ? 0 : e->bgX;
+  e->cutL = -(1 << 30); e->cutR = 1 << 30;
+  if (e->ext) {
+    int lo, hi; fieldWideExtCols(e->ext, &lo, &hi);
+    e->cut = cv & 3; if (cv & 1) e->cutL = lo; if (cv & 2) e->cutR = hi;
+  }
+}
+
 // The frame's map part (frame.h CtFrameMap): the bake's planes, borrowed from the scene handle, and the crop's state as
 // main()'s compose has them -- once a frame, after the last bake (field.c's main site, after the tile copies' and the
 // loads') and after the crop's inputs (the camera, the widescreen's shift, the fight's line records). A pure read: it
@@ -220,8 +237,10 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
     // The six layers apart are built on demand, after each bake: only when a mod's picture takes them -- the field's sides or
     // a fight's (whose wideW stays 256), the extra lines, the frames between.
     static CtSceneLayers layers;
-    if ((fm->wideW > CAMW || (fm->battlePhase && hostWideW() > CAMW) || hostPicH() > CAMH || hostInterp(fm->pr) || getenv("CT_NATIVECHECK")) &&
-        CtFieldSceneLayers(sd, &layers)) m->layers = &layers;
+    if (fm->wideW > CAMW || (fm->battlePhase && hostWideW() > CAMW) || hostPicH() > CAMH || hostInterp(fm->pr) || getenv("CT_NATIVECHECK")) {
+      if (CtFieldSceneLayers(sd, &layers)) m->layers = &layers;
+      fieldFrameEdgeFill(&m->edge, &fm->f, m->layers != NULL);
+    }
   }
   m->camX = fm->camx; m->camY = fm->camy; m->cw = fm->cw; m->ch = fm->ch;
   m->wideW = fm->wideW; m->wideX = fm->wideX; m->fillHold = fm->fillHold; m->bRaise = fm->bRaise;

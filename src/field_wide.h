@@ -18,7 +18,7 @@ static inline size_t fieldBaseAt(const Field* f, int x, int y) {
   return (size_t)y * (size_t)f->W + (size_t)x;
 }
 
-typedef struct { void* sd; int loc, w, h, xo, fill, mx0, mx1; uint8_t* rgb; uint8_t* cov; uint8_t* rgb2; uint8_t* cov2;
+typedef struct FieldWideExtPic { void* sd; int loc, w, h, xo, fill, mx0, mx1; uint8_t* rgb; uint8_t* cov; uint8_t* rgb2; uint8_t* cov2;
                  uint8_t* rgb3; uint8_t* cov3; int bg3Flags; } FieldWideExtPic;
 
 extern int g_wideStill, g_wideStillVx, g_wideStillVw;   // this frame's still layers, the 256 view's map
