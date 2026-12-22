@@ -12530,7 +12530,7 @@
         "CT_BATTLESHOT": "build/techpanel_check.raw",
         "CT_NOPACE": "1",
         "SDL_AUDIODRIVER": "dummy",
-        "CT_BATTLESHOT_ON": "act-end#1+15"
+        "CT_BATTLESHOT_ON": "act-end#1+60"
       },
       "inputs": [
         "ct_assets.dat",
@@ -12538,9 +12538,9 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "battleshot: f382 fnv=A39CD54B",
-        "battleshot: on act-end#1+15 fnv=A39CD54B",
-        "battleshot: anchor 'act-end'#1 fired f367, shooting f382 (+15)",
+        "battleshot: f427 fnv=46FE1819",
+        "battleshot: on act-end#1+60 fnv=46FE1819",
+        "battleshot: anchor 'act-end'#1 fired f367, shooting f427 (+60)",
         "battletest: PASS (staging 18/18, stats OK (Gato HP 76), points 0F)"
       ],
       "pin": [
@@ -12550,7 +12550,7 @@
       "tier": "quick",
       "timeout_s": 60,
       "exclusive": true,
-      "notes": "The battle Tech/Item SUBMENU PANEL render (battle_ai_interp.md sec 15; user report 'in battle, the Tech and Item selector menu is not being shown'): while $95DB==1/2 (and $9609==0) the strip text is replaced by the list panel -- tech names from the staged $94D0 display list (col 5) + the party MP column ('curMP - cost' on the chooser's row, col 23+); item rows from the $1580 staged records (name col 3, ':' col 14, count col 16, 'Item' label cols 21-24) -- all positions/codes derived from the oracle strip tilemap (map 0xF000, tile 0x100+CT-code) captured on the Cyclone/inventory-poked gato state (the fixture saves/battle_re/gato_t0_techitem.raw.wram = gato_t0 + $2837|=0x80 + inventory D6/BD/C6/C8 x 1/3/2/1; the ROM's own battle staging populates $1A80/$94D0/$1580 from it). The oracle layout references: build/techlist.raw / build/itemlist2.raw (strip renders read via the tilemap; the fb itself is interlace-doubled on these states). CHROME BOUNDARY: the panel draws over the phase-1 command chrome (per-box bevels + the cmd HP/MP headers show); the oracle's single-wide-window submenu chrome re-bake is the documented follow-up (ISO-BG1 capture build/techiso.raw saved). The ':' (0xE3) and '-' (0xEB) CT codes were added to battleHudCtEncode from the same tilemap. RE-PIN (SESSION-23, the unified-box chrome): the submenu strip chrome swaps from the 3-box command bake to ctBattleHudBg1Sub (battle_hud_sub.h) -- ONE wide window assembled from the cmd bake's own oracle pixels (outer frames verbatim; interior = the body texture on its measured 32px period, 1.000 exact) per the p600 ISO-BG1 submenu structure (ITEM window = frame dips x6-7/x248-249 only). The baked map text pass is fully suppressed under the panel (the HP/MP header glyph cells 0x164-166 are map-side); the tech 'MP' header is drawn by the panel pass at the oracle tilemap position (cols 21-22). Verified visually (both shots). The oracle tech panel also carries a list|MP divider whose exact column is unresolved between the two capture geometries -- omitted, documented residual. RE-PIN (SESSION-23b, the user's structural pointer 'for TECH it is not unified, there is a smaller one to show the MP' + the hires-decode): the submenu fb dumps are 2x-HORIZONTAL LEFT-HALF (hires+interlace -- Cyclone's 'C' at dump x96 = real x48 = map col 6), so the dump x248 dark dip = the REAL x~124 junction: TECH = the list window (x0-127) + the SMALLER MP window (x128-255, ctBattleHudBg1SubTech), ITEM = one unified window (SubItem). Panel text re-anchored to the map-authoritative columns: tech name c6+, leaders [0xEF] to c16, MP header c24-25, curMP right-aligned ending c25, dash c27, cost c29 (chooser row); item name c3+, leaders to c12, ':' = glyph 0x5F at c14, count c16, 'Item' label c22-25. Verified visually (both shots). ORACLE PIXEL VERIFICATION 2026-09-07 (the first time this panel was pixel-compared, and it found three defects). Method: drive the ORACLE into the same submenu -- build/ct.exe --peek saves/gato_inbattle.state --btnscript '0:600,20:2,0:20,100:2,0:60' for Tech (Down, A) and '0:600,20:2,0:12,20:2,0:20,100:2,0:60' for Item -- and diff our CT_BATTLESHOT_HUD strip (y160..207) against it. Both submenus are now 0 DIFFERING PX, as is the COMMAND phase. (1) THE SUBMENU CHROME WAS ASSEMBLED, AND ITS WINDOW JUNCTION WAS 48 PX OFF. battle_hud_sub.h was built out of the COMMAND phase's own pixels with the structure read off captures believed to be hires/2x (its header said 'the left window's right frame at real x~124 = dump 248-249 dark dip'). Measured on a proper capture, the Tech submenu's junction is at columns 172/175 -- TWO dark columns, not the four at 124/127/128/131 the assembly produced. It is now CAPTURED with PEEK_ISOBG=0 (the strip chrome is 100% BG1, so that is the chrome with no text and no OBJ); regenerate with tools/_gen_battlehud_sub.py. Item is one unified window on both. (2) THE ITEM LIST'S SCROLL ARROW IS V-FLIPPED. Its map word is A97F: tile 0x17F = CT code 0x7F, the menu font's UP triangle, palette 2, priority 1, VFLIP 1. We drew it unflipped, so the arrow pointed the wrong way. (The battle font IS the menu font -- the oracle's battle VRAM at char base 0xA000 holds CT_ASSET_MENUFONT byte for byte -- which is what ruled out a different glyph and left the flip.) (3) THE STRIP'S NUMBERS USE 0x73 + digit, NOT the name charset's 0xD4 + digit. Decoded off the oracle's tilemap: COMMAND row 2/4 cols 20-24 read 179 174 15F 17B ('61' ':' '8') and the TECH MP column reads 17B ('8') and 174 175 ('12'). The two ranges hold the SAME digit shapes ONE PIXEL APART in the menu font, which is why the HP/MP readout (already on 0x73 + d) was exact while the submenu columns, which went through the NAME encoder, were 62 px out. || RE-PINNED 2026-09-17 (fnv only; old/new frames diffed pixel by pixel, every difference inside the selection bracket's 24x40 box): the bracket is the ROM's now (C1/1115 + C1/17DD, disasm/notes/battle_bracket.md) -- its grey band follows $A4EF from the band's arm (CF/E5AA, D1:5980; the bake ran it 12 frames off, from the port's combat frame), it is rebuilt every fourth frame from the chooser's LIVE foot, and after GATO's attack A Crono's live foot is 147, not the staged 144 (oracle gato_inbattle.state f0: $1D23 = 93, OAM 0 = 7A 6F 06 32, C1:1144). ==== 2026-09-18, RE-PINNED (the battle opening, disasm/notes/battle_boot_turns.md): its content moved with the fight: a fixed frame now falls where GATO / the Hetakes stand at another point of their wander, or where the actions came in another order, and the HUD's gauges read other values. Sampled against the old binary at the same event (the song: same spotlight, GATO displaced; the Ice shot's strike#2 is now GATO's song), NOT re-graded against the cartridge one by one. the ROM's turn machinery replaced the port's -- C1/8231's timer pass on the $B03A flags, C1/82A2's cursor on odd $0027, C1/8461's handler, the main loop after the 64-frame entrance loop (arm + 75 + k), #08 on the band's seed - 1, the demo's synchronous C1/B967. Anchors measured against the cartridge: GATO's first chime at #08 + 82 both sides, GATO's first action #08 + 180 (cartridge + 181), the forest's first Hetake action #08 + 205 (+ 207), the 0AD demo turn / $A013 +1. ==== 2026-09-18 (c), RE-PINNED (an enemy action closes at its script's op 01, disasm/notes/battle_boot_turns.md sec. 5): An enemy action now ends as every action does in the ROM -- C1/40CE's `$9876` test after the script's op 01 (C1/4CF7 -> C1/4D00) plus C1/40D3-41BA's tail -- instead of on a stored span (CT_SPAN_ENEMY_AVG 202 for every non-GATO enemy, GATO's 157 / 224 / 311). Measured on the cartridge: every enemy action closes `$9876 = 1` + 5 frames with a PC victim; the forest Hetake's six spans are now the cartridge's (177 202 188 189 192 187, were 202 each). GATO's attack A is 153 (cartridge 157), attack B 213 (222 / 226), the song 300 (311): the difference is the cartridge's LAG frames -- the action loop's every-8th-frame job (C1/10FA -> C1/0C2D, C1/1C3A's 384-byte copy) overrunning the NMI through his flurry, the C0/C4 pre-roll's decompressions -- a CPU overrun the port has no clock for (named, not fitted). The close then exposed the EFFECT TEARDOWN the main loop runs (C1/10A0 JSL CD/0009 -> CD/04AA -> CD/0453, ported): after an action whose programs ran (`$CCEA` set), 21 frames with no main-loop iteration, `$CCEA` / `$CCA2` cleared, the colours and layer shadows put back -- the port had never cleared `$CCEA` (a second program held its action forever) and lost none of those frames. Song end -> GATO's next attack is 281 frames against the cartridge's 279 (was 257). So the fight after each GATO action runs 4 / 11 frames earlier, and where that changes which ATB fills first, the order of later actions and the RNG draws that ride on it. PHOTO MOVED f420 -> f416: the same moment, found by the action's identity with the OLD binary reproducing the pinned hash through the anchor (act-end cur=0 9877=31 #1, anchor act-end#1+15); the only pixels that differ are the target bracket's four corners (52 px) -- its pulse phase, a global counter. ==== 2026-09-18, THE MAIN LOOP'S TWO-FRAME ITERATION (the zelda3 model; disasm/notes/oracle_logical_frames.md §4). The battle's idle loop waits twice per iteration (C1/109D, C1/10BD): frame A runs the walk dispatch and C1/10BB STZ $E5, frame B C1/10C4 INC $E5 and the tail (timers, cursors, handlers), then the next head's C1/8121 INC $0027. The three rates this file carried -- the logic tick at 2.5 frames, the $A4 INC at 3 of 5, the mode pass at 4 of 5 -- were fits of the REAL cartridge's lagging iterations; the logical oracle runs every iteration in two frames, and the port now does: $A4 is the NMI's CF/E3F8 INC on $A013 = 0 and $E5 != 0, an enemy turn is C1/4058's two waits (CT_BATTLE_ENEMY_THINK 3 -> 2, the demo's C1/4058 3 -> 2), the first head is the entrance loop's end + CT_BATTLE_BOOT_CPU 0. battle-gato-fight-vs-logical-oracle grades the whole GATO fight against the logical oracle frame for frame; the ATB fills ~20% faster than on the lagging cartridge (song end -> attack A 231 against 279). This check moved with it and was re-pinned. The shot moved from f416 to the event it was taken after, act-end#1+15 (the old binary reproduces the pinned picture through it): the anchor is the same action; the picture changed where the fight did (ATB bars, the others' poses). ==== 2026-09-30, RE-PINNED (THE MENU PASS, disasm/notes/battle_menu_pass.md): the battle takes its keys the ROM's way -- CD/0340's edge latch in the NMI ($EE/$EF: the new presses, the 15-frame auto-repeat), consumed ONE key per pass on the 4-frame $993A request (C1/10C6 in the idle loop's frame B, before the timers; C1/10FA in the action loops), every handler leaving through C1/179C. A key now acts 1-4 frames after its press instead of on its frame, so a PC's command lands a pass later and the fight's later events move with it; at a fixed event anchor the picture differs only where GATO's idle cycle / the spotlight / a gauge is at another phase (old/new frames diffed). Graded on the rule's oracle: the latch, $9931 and $993A and the pass's effects frame for frame (gato_wait Lucca: Down f640 -> $EF f641 -> cursor f644; A f652 -> $EE f653 -> the list f656; A f676 -> confirm f680). The drive is now `d:1,n:7,a:1` (was `n:3`): the Down and the A reached the latch between the same two passes after GATO's action (f377 / f381, no C1/10FA pass in the action's tail) and the ROM takes ONE key per pass -- the Down -- and drops the A. Spaced a pass apart, the list opens and the shot is the old picture exactly (fnv unchanged). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now): the same lines, SHIFT -11 (the battle fixtures' boot is 11 frames shorter -- the song upload's CPU side is free; the attract / world legs move with the song loads priced on SPC time). ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_hud.c; its find is there verbatim, the same edit. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_hud.c; its find is there verbatim, the same edit."
+      "notes": "The battle Tech/Item SUBMENU PANEL render (battle_ai_interp.md sec 15; user report 'in battle, the Tech and Item selector menu is not being shown'): while $95DB==1/2 (and $9609==0) the strip text is replaced by the list panel -- tech names from the staged $94D0 display list (col 5) + the party MP column ('curMP - cost' on the chooser's row, col 23+); item rows from the $1580 staged records (name col 3, ':' col 14, count col 16, 'Item' label cols 21-24) -- all positions/codes derived from the oracle strip tilemap (map 0xF000, tile 0x100+CT-code) captured on the Cyclone/inventory-poked gato state (the fixture saves/battle_re/gato_t0_techitem.raw.wram = gato_t0 + $2837|=0x80 + inventory D6/BD/C6/C8 x 1/3/2/1; the ROM's own battle staging populates $1A80/$94D0/$1580 from it). The oracle layout references: build/techlist.raw / build/itemlist2.raw (strip renders read via the tilemap; the fb itself is interlace-doubled on these states). CHROME BOUNDARY: the panel draws over the phase-1 command chrome (per-box bevels + the cmd HP/MP headers show); the oracle's single-wide-window submenu chrome re-bake is the documented follow-up (ISO-BG1 capture build/techiso.raw saved). The ':' (0xE3) and '-' (0xEB) CT codes were added to battleHudCtEncode from the same tilemap. RE-PIN (SESSION-23, the unified-box chrome): the submenu strip chrome swaps from the 3-box command bake to ctBattleHudBg1Sub (battle_hud_sub.h) -- ONE wide window assembled from the cmd bake's own oracle pixels (outer frames verbatim; interior = the body texture on its measured 32px period, 1.000 exact) per the p600 ISO-BG1 submenu structure (ITEM window = frame dips x6-7/x248-249 only). The baked map text pass is fully suppressed under the panel (the HP/MP header glyph cells 0x164-166 are map-side); the tech 'MP' header is drawn by the panel pass at the oracle tilemap position (cols 21-22). Verified visually (both shots). The oracle tech panel also carries a list|MP divider whose exact column is unresolved between the two capture geometries -- omitted, documented residual. RE-PIN (SESSION-23b, the user's structural pointer 'for TECH it is not unified, there is a smaller one to show the MP' + the hires-decode): the submenu fb dumps are 2x-HORIZONTAL LEFT-HALF (hires+interlace -- Cyclone's 'C' at dump x96 = real x48 = map col 6), so the dump x248 dark dip = the REAL x~124 junction: TECH = the list window (x0-127) + the SMALLER MP window (x128-255, ctBattleHudBg1SubTech), ITEM = one unified window (SubItem). Panel text re-anchored to the map-authoritative columns: tech name c6+, leaders [0xEF] to c16, MP header c24-25, curMP right-aligned ending c25, dash c27, cost c29 (chooser row); item name c3+, leaders to c12, ':' = glyph 0x5F at c14, count c16, 'Item' label c22-25. Verified visually (both shots). ORACLE PIXEL VERIFICATION 2026-09-07 (the first time this panel was pixel-compared, and it found three defects). Method: drive the ORACLE into the same submenu -- build/ct.exe --peek saves/gato_inbattle.state --btnscript '0:600,20:2,0:20,100:2,0:60' for Tech (Down, A) and '0:600,20:2,0:12,20:2,0:20,100:2,0:60' for Item -- and diff our CT_BATTLESHOT_HUD strip (y160..207) against it. Both submenus are now 0 DIFFERING PX, as is the COMMAND phase. (1) THE SUBMENU CHROME WAS ASSEMBLED, AND ITS WINDOW JUNCTION WAS 48 PX OFF. battle_hud_sub.h was built out of the COMMAND phase's own pixels with the structure read off captures believed to be hires/2x (its header said 'the left window's right frame at real x~124 = dump 248-249 dark dip'). Measured on a proper capture, the Tech submenu's junction is at columns 172/175 -- TWO dark columns, not the four at 124/127/128/131 the assembly produced. It is now CAPTURED with PEEK_ISOBG=0 (the strip chrome is 100% BG1, so that is the chrome with no text and no OBJ); regenerate with tools/_gen_battlehud_sub.py. Item is one unified window on both. (2) THE ITEM LIST'S SCROLL ARROW IS V-FLIPPED. Its map word is A97F: tile 0x17F = CT code 0x7F, the menu font's UP triangle, palette 2, priority 1, VFLIP 1. We drew it unflipped, so the arrow pointed the wrong way. (The battle font IS the menu font -- the oracle's battle VRAM at char base 0xA000 holds CT_ASSET_MENUFONT byte for byte -- which is what ruled out a different glyph and left the flip.) (3) THE STRIP'S NUMBERS USE 0x73 + digit, NOT the name charset's 0xD4 + digit. Decoded off the oracle's tilemap: COMMAND row 2/4 cols 20-24 read 179 174 15F 17B ('61' ':' '8') and the TECH MP column reads 17B ('8') and 174 175 ('12'). The two ranges hold the SAME digit shapes ONE PIXEL APART in the menu font, which is why the HP/MP readout (already on 0x73 + d) was exact while the submenu columns, which went through the NAME encoder, were 62 px out. || RE-PINNED 2026-09-17 (fnv only; old/new frames diffed pixel by pixel, every difference inside the selection bracket's 24x40 box): the bracket is the ROM's now (C1/1115 + C1/17DD, disasm/notes/battle_bracket.md) -- its grey band follows $A4EF from the band's arm (CF/E5AA, D1:5980; the bake ran it 12 frames off, from the port's combat frame), it is rebuilt every fourth frame from the chooser's LIVE foot, and after GATO's attack A Crono's live foot is 147, not the staged 144 (oracle gato_inbattle.state f0: $1D23 = 93, OAM 0 = 7A 6F 06 32, C1:1144). ==== 2026-09-18, RE-PINNED (the battle opening, disasm/notes/battle_boot_turns.md): its content moved with the fight: a fixed frame now falls where GATO / the Hetakes stand at another point of their wander, or where the actions came in another order, and the HUD's gauges read other values. Sampled against the old binary at the same event (the song: same spotlight, GATO displaced; the Ice shot's strike#2 is now GATO's song), NOT re-graded against the cartridge one by one. the ROM's turn machinery replaced the port's -- C1/8231's timer pass on the $B03A flags, C1/82A2's cursor on odd $0027, C1/8461's handler, the main loop after the 64-frame entrance loop (arm + 75 + k), #08 on the band's seed - 1, the demo's synchronous C1/B967. Anchors measured against the cartridge: GATO's first chime at #08 + 82 both sides, GATO's first action #08 + 180 (cartridge + 181), the forest's first Hetake action #08 + 205 (+ 207), the 0AD demo turn / $A013 +1. ==== 2026-09-18 (c), RE-PINNED (an enemy action closes at its script's op 01, disasm/notes/battle_boot_turns.md sec. 5): An enemy action now ends as every action does in the ROM -- C1/40CE's `$9876` test after the script's op 01 (C1/4CF7 -> C1/4D00) plus C1/40D3-41BA's tail -- instead of on a stored span (CT_SPAN_ENEMY_AVG 202 for every non-GATO enemy, GATO's 157 / 224 / 311). Measured on the cartridge: every enemy action closes `$9876 = 1` + 5 frames with a PC victim; the forest Hetake's six spans are now the cartridge's (177 202 188 189 192 187, were 202 each). GATO's attack A is 153 (cartridge 157), attack B 213 (222 / 226), the song 300 (311): the difference is the cartridge's LAG frames -- the action loop's every-8th-frame job (C1/10FA -> C1/0C2D, C1/1C3A's 384-byte copy) overrunning the NMI through his flurry, the C0/C4 pre-roll's decompressions -- a CPU overrun the port has no clock for (named, not fitted). The close then exposed the EFFECT TEARDOWN the main loop runs (C1/10A0 JSL CD/0009 -> CD/04AA -> CD/0453, ported): after an action whose programs ran (`$CCEA` set), 21 frames with no main-loop iteration, `$CCEA` / `$CCA2` cleared, the colours and layer shadows put back -- the port had never cleared `$CCEA` (a second program held its action forever) and lost none of those frames. Song end -> GATO's next attack is 281 frames against the cartridge's 279 (was 257). So the fight after each GATO action runs 4 / 11 frames earlier, and where that changes which ATB fills first, the order of later actions and the RNG draws that ride on it. PHOTO MOVED f420 -> f416: the same moment, found by the action's identity with the OLD binary reproducing the pinned hash through the anchor (act-end cur=0 9877=31 #1, anchor act-end#1+15); the only pixels that differ are the target bracket's four corners (52 px) -- its pulse phase, a global counter. ==== 2026-09-18, THE MAIN LOOP'S TWO-FRAME ITERATION (the zelda3 model; disasm/notes/oracle_logical_frames.md §4). The battle's idle loop waits twice per iteration (C1/109D, C1/10BD): frame A runs the walk dispatch and C1/10BB STZ $E5, frame B C1/10C4 INC $E5 and the tail (timers, cursors, handlers), then the next head's C1/8121 INC $0027. The three rates this file carried -- the logic tick at 2.5 frames, the $A4 INC at 3 of 5, the mode pass at 4 of 5 -- were fits of the REAL cartridge's lagging iterations; the logical oracle runs every iteration in two frames, and the port now does: $A4 is the NMI's CF/E3F8 INC on $A013 = 0 and $E5 != 0, an enemy turn is C1/4058's two waits (CT_BATTLE_ENEMY_THINK 3 -> 2, the demo's C1/4058 3 -> 2), the first head is the entrance loop's end + CT_BATTLE_BOOT_CPU 0. battle-gato-fight-vs-logical-oracle grades the whole GATO fight against the logical oracle frame for frame; the ATB fills ~20% faster than on the lagging cartridge (song end -> attack A 231 against 279). This check moved with it and was re-pinned. The shot moved from f416 to the event it was taken after, act-end#1+15 (the old binary reproduces the pinned picture through it): the anchor is the same action; the picture changed where the fight did (ATB bars, the others' poses). ==== 2026-09-30, RE-PINNED (THE MENU PASS, disasm/notes/battle_menu_pass.md): the battle takes its keys the ROM's way -- CD/0340's edge latch in the NMI ($EE/$EF: the new presses, the 15-frame auto-repeat), consumed ONE key per pass on the 4-frame $993A request (C1/10C6 in the idle loop's frame B, before the timers; C1/10FA in the action loops), every handler leaving through C1/179C. A key now acts 1-4 frames after its press instead of on its frame, so a PC's command lands a pass later and the fight's later events move with it; at a fixed event anchor the picture differs only where GATO's idle cycle / the spotlight / a gauge is at another phase (old/new frames diffed). Graded on the rule's oracle: the latch, $9931 and $993A and the pass's effects frame for frame (gato_wait Lucca: Down f640 -> $EF f641 -> cursor f644; A f652 -> $EE f653 -> the list f656; A f676 -> confirm f680). The drive is now `d:1,n:7,a:1` (was `n:3`): the Down and the A reached the latch between the same two passes after GATO's action (f377 / f381, no C1/10FA pass in the action's tail) and the ROM takes ONE key per pass -- the Down -- and drops the A. Spaced a pass apart, the list opens and the shot is the old picture exactly (fnv unchanged). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now): the same lines, SHIFT -11 (the battle fixtures' boot is 11 frames shorter -- the song upload's CPU side is free; the attract / world legs move with the song loads priced on SPC time). ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_hud.c; its find is there verbatim, the same edit. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_hud.c; its find is there verbatim, the same edit. ==== SHOT MOVED 2026-12-22: act-end#1+15 (f382) had become the frame BEFORE the description's box opens (f383-f502 of this run), so mutation [0], which needs the box's $BE9B entry above the strip's, no longer changed the picture. act-end#1+60 is inside the box's time; the panel is the same one. CT_BATTLESHOT_RANGE=235:640 with and without the mutation finds the span."
     },
     {
       "name": "field-battle-itemmenu-panel",
@@ -20138,13 +20138,13 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "      int survive = s[0x29C6 + slot * 12] != 0;               // C0/07ED BNE ->080D",
+          "find": "      int survive = s[BR_ENEMY_STAGE_CLASS + slot * 12] != 0;               // C0/07ED BNE ->080D",
           "replace": "      int survive = (s[0xAF02 + slot] != 0xFF) || h->deadStanding[slot];   // MUT: the invented axis",
           "why": "the mode-6 enemy is dead-marked again -- placed_enemies 1 -> 0, the pre-fix behaviour"
         },
         {
           "file": "src/field_battle.c",
-          "find": "    s[0x29C6 + slot * 12] &= 0x40;                           // 1B3C1 AND #40",
+          "find": "    s[BR_ENEMY_STAGE_CLASS + slot * 12] &= 0x40;                           // 1B3C1 AND #40",
           "replace": "    (void)slot;   // MUT: C1/B3BB never runs, so the staging byte keeps its low bits",
           "why": "$29C6's low bits ($1201 & 3 / $1A81 bit7) survive and decide the epilogue instead of mode-6"
         }
@@ -22575,6 +22575,49 @@
       "notes": "A NON-EMPTY DUAL LIST, which nothing in this repo could reach before. saves/tech_double.state is a splice of com_jogo_salvo (party Crono/Marle/Lucca, $7E:2837[1] bit7 = Marle knows Aura, $2837[7] bit7 = the Crono+Marle PAIR knows Aura Whirl) and CT_TECHDEMO seeds the engine with the same thing, so the screen the ROM draws can finally be compared against ours. What the ROM does there, all of it measured on that state: the left column stops being the PARTY and becomes the tech's PARTICIPANTS -- Crono and Marle, the two set bits of CC/2963[7] -- each with its OWN \"MP Used\" (Crono 2, Marle 1, straight out of C2/BC22's per-character $7E:1607 index), while Lucca's panel stays blank despite being in the party; the list row carries the NAME only, no number; and the bottom bar carries the tech's own description, dictionary-decoded from CC/3A09 + id*2. Oracle: scratchpad/menu/tkD_list (X, Right, Right, A, Right, A out of saves/tech_double.state) reads $0F00 = 39, $0F30 = 07, $0F49 = 1 and renders exactly that. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_load.c; its find is there verbatim, the same edit. ==== MUTATIONS [1], [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_tech.c; the same edit."
     },
     {
+      "name": "field-menu-tech-triple-list-ends",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "8",
+        "--selftest",
+        "build/_tkt.raw",
+        "--frames",
+        "330",
+        "--play",
+        "wait:20; m:1; wait:39; r:1; w:4; r:1; w:8; a:1; wait:20; d:1; w:12; r:1; w:8; r:1; w:8; a:1; wait:20"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "TB_AUTOADV": "1",
+        "CT_TECHDEMO": "1",
+        "CT_MENUSFX_COUNT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "menutech: char=1 tab=2 row=0 scroll=0 n=0 [] desc=\"\""
+      ],
+      "pin": [
+        "^menutech: "
+      ],
+      "tier": "quick",
+      "timeout_s": 30,
+      "mutations": [
+        {
+          "file": "src/menu_tech.c",
+          "find": "      if (id >= ctTechBound[g + 1]) break;",
+          "replace": "      if (id == ctTechBound[g + 1]) break; /* MUT: the end of group 36 is never met */",
+          "why": "C2/BD00's loop goes on while the id is below BD40[g+1] (2BD2B-2BD31). Group 36 ends on 0, which an int counting up from 74 does not equal: the list then counts through four billion ids and the run times out"
+        }
+      ],
+      "notes": "THE TRIPLE TAB'S LIST ENDS. Marle (character 1) is in group 36, the last one, whose end in C2/BD40 is the table's closing 0. The ROM's do-while (INC $03 / CMP $02 / BCC, 2BD2B-2BD31) stops there after one id because 75 is not below 0; the port tested for equality and counted through the whole int range, about 3 s a list and several lists a frame, on the Triple tab of Marle, Robo and Frog. The run opens the Tech screen, moves to Marle and turns to the Triple tab: under a second, against a timeout for the old loop. disasm/notes/menu2_tech_screen.md 5.2."
+    },
+    {
       "name": "field-menu-party-reconcile",
       "argv": [
         "build/Belthasar.exe",
@@ -24136,7 +24179,7 @@
         },
         {
           "file": "src/field_collide.c",
-          "find": "int nx = vs[0x1800 + i * 2] | (vs[0x1801 + i * 2] << 8), ny = vs[0x1880 + i * 2] | (vs[0x1881 + i * 2] << 8);",
+          "find": "int nx = vs[MR_FIELD_OBJ_X + i * 2] | (vs[MR_FIELD_OBJ_X + 1 + i * 2] << 8), ny = vs[MR_FIELD_OBJ_Y + i * 2] | (vs[MR_FIELD_OBJ_Y + 1 + i * 2] << 8);",
           "replace": "int nx = ((int)(ax * 16)) & 0xFFFF, ny = ((int)(ay * 16)) & 0xFFFF;",
           "why": "C0/9975 `LDA $1800,X` reads the NPC's own 12.4 word, fraction included. Fed the INTEGER position instead, the pacing Diablos sits at 0x2200 rather than 0x2204 on the frame the lead's left feeler (probe = tentative x - 0x70, C0/8BD7) reaches it: dx = 0x2200 - 0x22E0 - 1 = -0xE1 -> 225 >= 0xE0, a miss where the ROM hits (221) -- the lead takes one more pixel (565 vs 566), the head one more push (69 vs 68) and both followers rest 1 px further (580/595)."
         }
@@ -25525,8 +25568,8 @@
         },
         {
           "file": "src/field_window.c",
-          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  g_frameWin.bgOn = 1;",
-          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  memmove(g_frameWin.bgL, g_frameWin.bgL + 1, 255 * sizeof g_frameWin.bgL[0]); memmove(g_frameWin.bgR, g_frameWin.bgR + 1, 255 * sizeof g_frameWin.bgR[0]);   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
+          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  g_frameWin.bgOn = 1;",
+          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  memmove(g_frameWin.bgL, g_frameWin.bgL + 1, 255 * sizeof g_frameWin.bgL[0]); memmove(g_frameWin.bgR, g_frameWin.bgR + 1, 255 * sizeof g_frameWin.bgR[0]);   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
           "why": "row y reads entry y+1 of the table: the circle rises a line, so the mid-ramp window's rows, its census and the rows of the open gate all move"
         }
       ],
@@ -30438,7 +30481,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "    case 0xC6E2AF:\n      ram[0x10062] = 0x00;\n      break;",
+          "find": "    case 0xC6E2AF:\n      ram[B7_IMAGE(B7_ATTRACT_STEP)] = 0x00;\n      break;",
           "replace": "    case 0xC6E2AF:\n      break;",
           "why": "C6:E2AF not run: $7F0062 keeps the attract's step 2C and loc 1B1 plays the credits instead of the title"
         },
@@ -32399,8 +32442,8 @@
         },
         {
           "file": "src/field_battle.c",
-          "find": "    if (s[BR_BATTLE_FLAGS_2] & 0x80) s[0x103FE] = 3;                    // 035D-035F, $7F is at +0x10000 in the flat image",
-          "replace": "    if (0) s[0x103FE] = 3;                                   /* MUT: every return regroups */",
+          "find": "    if (s[BR_BATTLE_FLAGS_2] & 0x80) s[FV_LOCAL_VARS + 0x1FE] = 3;                    // 035D-035F, $7F is at +0x10000 in the flat image",
+          "replace": "    if (0) s[FV_LOCAL_VARS + 0x1FE] = 3;                                   /* MUT: every return regroups */",
           "why": "C0/034B skips the C0/5B1F regroup for a scripted battle (D8 imm2 bit 7); with it the followers walk to the lead while obj9's call waits, ~50 frames."
         }
       ]
@@ -32646,8 +32689,8 @@
         },
         {
           "file": "src/wipe.c",
-          "find": "  if (!(w[0x0351] & 1)) t = (uint16_t)(t + 0x00E0);",
-          "replace": "  if (w[0x0351] & 1) t = (uint16_t)(t + 0x00E0);   /* MUT: the other half */",
+          "find": "  if (!(w[FV_WIPE_STEP] & 1)) t = (uint16_t)(t + 0x00E0);",
+          "replace": "  if (w[FV_WIPE_STEP] & 1) t = (uint16_t)(t + 0x00E0);   /* MUT: the other half */",
           "why": "C6/E287 `LDA $0351 / LSR / BCC`: an odd step points the entries at the half C3/01E4 just wrote ($52), an even one at +$E0 -- swapped, the window shows the previous call's table"
         }
       ]
@@ -34700,13 +34743,13 @@
       "mutations": [
         {
           "file": "src/wipe.c",
-          "find": "  a = adc8(a, b->w[0x0351], &c);                                       // ADC $213C: the virtual beam, $0351",
-          "replace": "  a = adc8(a, (uint8_t)(b->w[0x0351] + 1), &c);   /* MUT: another virtual H */",
+          "find": "  a = adc8(a, b->w[FV_WIPE_STEP], &c);                                       // ADC $213C: the virtual beam, $0351",
+          "replace": "  a = adc8(a, (uint8_t)(b->w[FV_WIPE_STEP] + 1), &c);   /* MUT: another virtual H */",
           "why": "the virtual H is the routine's own step $0351 -- any other value is another rule, and the pinned walk moves"
         },
         {
           "file": "src/wipe.c",
-          "find": "  a = adc8(a, b->w[0x0351], &c);                                       // ADC $213C: the virtual beam, $0351",
+          "find": "  a = adc8(a, b->w[FV_WIPE_STEP], &c);                                       // ADC $213C: the virtual beam, $0351",
           "replace": "  a = adc8(a, 0x00, &c);   /* MUT: a fixed H */",
           "why": "on a fixed H the seed loses the step counter and $0386 falls onto a fixed point: the rectangles come back"
         },
@@ -41697,8 +41740,8 @@
       "mutations": [
         {
           "file": "src/battle_victory.c",
-          "find": "            s[0xB2B3 + tpW(s, 0xB1F4)] |= 0x04;",
-          "replace": "            s[0xB2B3] |= 0x04;  /* MUT */",
+          "find": "            s[BR_RESULT_SEAT_TECHS + tpW(s, BR_ATTACKER_BLOCK_OFS)] |= 0x04;",
+          "replace": "            s[BR_RESULT_SEAT_TECHS] |= 0x04;  /* MUT */",
           "why": "C1/F5DD marks the seat $B1F4 the single-tech loop LEFT (the last present seat), not seat 0"
         },
         {
@@ -42513,8 +42556,8 @@
         },
         {
           "file": "src/field_battle.c",
-          "find": "  s[0x0F01 + X] = r[4];\n  s[0x0A00 + X]",
-          "replace": "  /* MUT: no C0/0837 */\n  s[0x0A00 + X]",
+          "find": "  s[FV_OBJ_FRAME + X] = r[4];\n  s[FV_OBJ_SCREEN_X + X]",
+          "replace": "  /* MUT: no C0/0837 */\n  s[FV_OBJ_SCREEN_X + X]",
           "why": "C0/0837 / C0/08CB `LDA +4 / STA $0F01,Y` is what puts the fight's pose on the field object; without it the restored page's pre-battle frame shows."
         }
       ]
@@ -42885,7 +42928,7 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "  s[0x0F01 + X] = r[4];",
+          "find": "  s[FV_OBJ_FRAME + X] = r[4];",
           "replace": "  (void)r;   /* MUT: the fight's last pose is not handed over */",
           "why": "C0/08CB's hand-over left out: the objects return with the $0F01 of before the fight (the sword-up pose), and C0/CB0A rebuilds their live records from it, where the cartridge still shows the fight's last pose"
         }
@@ -43325,8 +43368,8 @@
         },
         {
           "file": "src/field_window.c",
-          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  g_frameWin.bgOn = 1;",
-          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);\n  for (int y = 0; y < 255; y++) { g_frameWin.bgL[y] = g_frameWin.bgL[y + 1]; g_frameWin.bgR[y] = g_frameWin.bgR[y + 1]; }   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
+          "find": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  g_frameWin.bgOn = 1;",
+          "replace": "  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);\n  for (int y = 0; y < 255; y++) { g_frameWin.bgL[y] = g_frameWin.bgL[y + 1]; g_frameWin.bgR[y] = g_frameWin.bgR[y + 1]; }   /* MUT: one entry late */\n  g_frameWin.bgOn = 1;",
           "why": "row y reads entry y+1: the circle is drawn a line high through the open and the close"
         },
         {
@@ -43802,14 +43845,14 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "    if (s[BR_TARGET_HIGHLIGHT] == s[0xA0D7]) return;                               // C1/0551-0557",
+          "find": "    if (s[BR_TARGET_HIGHLIGHT] == s[BR_TARGET_ROW_DRAWN]) return;                               // C1/0551-0557",
           "replace": "    return;",
           "why": "the stashed rebuild no longer re-marks $A6DF = FE (C1/054C-055E): $A6DF takes $A6DD's 1 on the next pass"
         },
         {
           "file": "src/battle_command.c",
-          "find": "    s[BR_MENU_SUBMODE] = (uint8_t)(s[BR_MENU_SUBMODE_STASH] - 1); s[0xA09A] = 0; s[BR_MENU_SUBMODE_STASH] = 0;\n    if (s[BR_MENU_SUBMODE] != 1) {",
-          "replace": "    s[0xA09A] = 0; s[BR_MENU_SUBMODE_STASH] = 0;\n    if (s[BR_MENU_SUBMODE] != 1) {",
+          "find": "    s[BR_MENU_SUBMODE] = (uint8_t)(s[BR_MENU_SUBMODE_STASH] - 1); s[BR_PARTY_WINDOW_SHOWN] = 0; s[BR_MENU_SUBMODE_STASH] = 0;\n    if (s[BR_MENU_SUBMODE] != 1) {",
+          "replace": "    s[BR_PARTY_WINDOW_SHOWN] = 0; s[BR_MENU_SUBMODE_STASH] = 0;\n    if (s[BR_MENU_SUBMODE] != 1) {",
           "why": "B out of a stashed target select does not bring the Tech list back ($95DB := $A86B - 1, C1/1580-1586)"
         }
       ],
@@ -44705,8 +44748,8 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "  s[BR_ITEM_SCROLL_DRAWN] = 0xFF;\n  for (int x = 0; x <= 6; x++) s[0x9919 + x] = 0xFF;",
-          "replace": "  for (int x = 0; x <= 6; x++) s[0x9919 + x] = 0xFF;",
+          "find": "  s[BR_ITEM_SCROLL_DRAWN] = 0xFF;\n  for (int x = 0; x <= 6; x++) s[BR_ITEM_ROW_DRAWN - 6 + x] = 0xFF;",
+          "replace": "  for (int x = 0; x <= 6; x++) s[BR_ITEM_ROW_DRAWN - 6 + x] = 0xFF;",
           "why": "the boot's `$9920 := FF` (CC/E31E) dropped: the list's first open finds its top already drawn and puts up no down arrow"
         },
         {
@@ -47906,6 +47949,40 @@
       ]
     },
     {
+      "name": "field-tutorial-line-fill-box-vs-rule-cartridge",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/tutorial_cmp_fill.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/scene254_tutorial.state"
+      ],
+      "expect": [
+        "tutorial-fill: line 3/3 frames identical"
+      ],
+      "timeout_s": 30,
+      "note_pass": "the combat tutorial's text box keeps its gradient under the yellow line with fill_bottom_lines on",
+      "notes": "The fill_bottom_lines mod lowers a bottom text box by dy=13 (host_text.c fillBoxBegin): the picture is drawn raised by dy, the box at its ROM lines, then both are lowered back. fieldCh5Rows substituted the box run's ch5 window ($1534/$1536) with the first run's buffer word for EVERY line of the run, so with the mod on the colour window (WOBJSEL $20, CGWSEL $12, prev=1) found no pixel inside and the gradient (HDMA ch6) was prevented on all lines -- a flat box under the yellow line, seen on the user's F5 capture (ct_debug_002). The box's own rows now keep the box's window; the picture's rows take the substitution on the whole run. The check compares the box band (mid +/- $0127, mid=171) of the port's fill frame against the oracle's band shifted down by dy, at k=28 (mid-open ramp), k=40 (full) and k=60 (settled), and the dy lines above the lowered box against the room's own colours (a first version of the fix left 12 solid yellow lines there at k=28).",
+      "mutations": [
+        {
+          "file": "src/field_window.c",
+          "find": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "replace": "      if ((g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "why": "the box's own rows take the picture's window again: the colour window prevents the gradient and the box goes flat"
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "replace": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212 && cnt >= TB_H) {",
+          "why": "the picture's rows keep the box's window while the band is not fully open: a solid yellow strip above the box at k=28"
+        }
+      ]
+    },
+    {
       "name": "field-power-tab-box-and-walk-after-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -49141,8 +49218,8 @@
       "mutations": [
         {
           "file": "src/field_window.c",
-          "find": "      if ((g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)",
-          "replace": "      if (0 && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)",
+          "find": "      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
+          "replace": "      if (0 && sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {",
           "why": "the lines a lowered box uncovers keep the box's window: BG1/BG2 off across the whole line, the Telepod's swirl as a strip above the box (the owner's report)"
         },
         {
@@ -51563,8 +51640,8 @@
         },
         {
           "file": "src/battle_victory.c",
-          "find": "  if (h->glb[0x1EC] == 0 && h->endReason != 3 && !(s[BR_BATTLE_FLAGS] & 0x20) && s[0x2880] == 0) {",
-          "replace": "  if (h->glb[0x1EC] == 0 && h->endReason != 3 && !(s[BR_BATTLE_FLAGS] & 0x20) && s[0x2880] == 0 && (h->rewXp || h->rewTp || h->rewGp || h->rewDropN)) {   /* MUT */",
+          "find": "  if (h->glb[B7_BATTLE_OUTCOME] == 0 && h->endReason != 3 && !(s[BR_BATTLE_FLAGS] & 0x20) && s[BR_REWARDS_OFF] == 0) {",
+          "replace": "  if (h->glb[B7_BATTLE_OUTCOME] == 0 && h->endReason != 3 && !(s[BR_BATTLE_FLAGS] & 0x20) && s[BR_REWARDS_OFF] == 0 && (h->rewXp || h->rewTp || h->rewGp || h->rewDropN)) {   /* MUT */",
           "why": "a fight with no rewards skips the tech pass: the triple is never learned ($284D stays 0) and the next fight shows its line again"
         }
       ],
@@ -52599,7 +52676,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "snd-machine: quick: 410 runs (58 with sound), PCM identical in 410 / 410 (27368034 samples), stdout identical in 410 / 410"
+        "snd-machine: quick: every run identical, none left out, at least 50 with sound"
       ],
       "pin": [
         "^snd-machine: "
@@ -52607,7 +52684,7 @@
       "timeout_s": 1800,
       "exclusive": true,
       "note_pass": "every Belthasar run of the quick tier sounds sample for sample and prints line for line the same on the game's sound machine as on the vendored SPC700 it replaced",
-      "notes": "tools/snd_machine_cmp.py quick: each quick-tier check whose argv is build/Belthasar.exe, run twice (CT_AUDIO_SPC=ref / =machine) with CT_AUDIO_PCM, CT_NOPACE and CT_AUDIO_LOCKSTEP (the sound's own clock: a run paced by the wall clock plays as many frames as the host had time for, the reference's against itself neither); its own output files moved apart. The stdout compared but the engine's name, the sound RAM's hash (the machine keeps no code and no stack in it: the driver is C) and the wall-clock pacing line. A difference is the machine's defect: never re-pin it. RE-PINNED 2026-10-19 (the results' cadence, the rule's cartridge): every results line's dwell takes a held A from its post + 19 (CD/01B3: the post on frame 0, CD/027F's two waits -- `$CCEC = 10` on frame 2 --, CD/020A's 16, the dwell from 19; under the rule the VWF build costs no frame). MEASURED on the playthrough's leg 20 (the forest ambushes: posts 3074 / 8424, boxes +2, an A held at 8443 closing line 0, the next post 16 later) and on the GATO fight of this check family (post 2549, box 2551, close 2569). The port tested from post + 21 (the first line) / + 20 (the rest: CT_BATTLE_RESULT_BUILD 3 -> 2). The fight ends 3-5 frames earlier with it; battle_module_tail_cmp (Black Hole on GATO) went from +3 to +0 on every quantity. And no C1/8120 head after the victory or the defeat (`$0027` stops on the victory's frame on the cartridge). RE-PINNED 2026-10-21 (ce84bdb..014bb4e, run on Windows; the sample total only): +17088 = 32 x 534 -- the two cold --scene 433 runs +27 frames each (the attract vehicle's power-on), five runs that end on an event -3 each and title-sequence-sound-reaches-driver -7 (the loads' cost); PCM and stdout identical in 412 / 412 as before. RE-PINNED 2026-10-22 (404971a; the total only): since b838ae4 +289 frames, run by run -- the two cold --scene 433 runs +91 each (the power-on, f-91..f-1), boot-load-save-sound-sequence +65 and title-sequence-sound-reaches-driver +57 (their argv +65), five runs that end on a load -3 each; PCM and stdout identical in 412 / 412. ==== RE-PINNED 2026-10-22 (the party3 fixtures became recipe twins, tools/fixtures/party3.json): the total moved by -7476 samples = 14 frames x 534, field-battle-bat9-return's fight on the twin ending 14 frames earlier (f2254 -> f2240); every run's PCM and stdout still identical. After the rebase onto ec5d0a9 (4bdb397, the sound timing) the total is 26952048 (-534, one frame of that commit's own); PCM and stdout still identical in 412 / 412. RE-PINNED 2026-10-22 (the five recipe families merged with 4bdb397, graded in a clean-room clone -- setup from the ROM, the public saves fetched, every fixture made by its recipe): the sample total only: the quick tier now has 410 Belthasar runs (the families moved checks onto other tools), every one PCM- and stdout-identical between the machine and the vendored SPC700. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (tools/snd_machine_cmp.py quick runs each quick Belthasar check with CT_AUDIO_SPC=ref (the vendored SPC700 running the ROM's driver) and =machine (src/sound/machine.c + the native driver src/sound/driver.c) and requires identical PCM. pitchOf (driver.c line 481-) feeds every key-on's pitch registers ). ==== RE-PINNED 2026-10-24, 410 -> 409 runs: field-battle-cyclone-fx-not-replayed, a quick-tier Belthasar check with no sound, was removed (the samples are the same 27246282).",
+      "notes": "tools/snd_machine_cmp.py quick: each quick-tier check whose argv is build/Belthasar.exe, run twice (CT_AUDIO_SPC=ref / =machine) with CT_AUDIO_PCM, CT_NOPACE and CT_AUDIO_LOCKSTEP (the sound's own clock: a run paced by the wall clock plays as many frames as the host had time for, the reference's against itself neither); its own output files moved apart. The stdout compared but the engine's name, the sound RAM's hash (the machine keeps no code and no stack in it: the driver is C) and the wall-clock pacing line. A difference is the machine's defect: never re-pin it. RE-PINNED 2026-10-19 (the results' cadence, the rule's cartridge): every results line's dwell takes a held A from its post + 19 (CD/01B3: the post on frame 0, CD/027F's two waits -- `$CCEC = 10` on frame 2 --, CD/020A's 16, the dwell from 19; under the rule the VWF build costs no frame). MEASURED on the playthrough's leg 20 (the forest ambushes: posts 3074 / 8424, boxes +2, an A held at 8443 closing line 0, the next post 16 later) and on the GATO fight of this check family (post 2549, box 2551, close 2569). The port tested from post + 21 (the first line) / + 20 (the rest: CT_BATTLE_RESULT_BUILD 3 -> 2). The fight ends 3-5 frames earlier with it; battle_module_tail_cmp (Black Hole on GATO) went from +3 to +0 on every quantity. And no C1/8120 head after the victory or the defeat (`$0027` stops on the victory's frame on the cartridge). RE-PINNED 2026-10-21 (ce84bdb..014bb4e, run on Windows; the sample total only): +17088 = 32 x 534 -- the two cold --scene 433 runs +27 frames each (the attract vehicle's power-on), five runs that end on an event -3 each and title-sequence-sound-reaches-driver -7 (the loads' cost); PCM and stdout identical in 412 / 412 as before. RE-PINNED 2026-10-22 (404971a; the total only): since b838ae4 +289 frames, run by run -- the two cold --scene 433 runs +91 each (the power-on, f-91..f-1), boot-load-save-sound-sequence +65 and title-sequence-sound-reaches-driver +57 (their argv +65), five runs that end on a load -3 each; PCM and stdout identical in 412 / 412. ==== RE-PINNED 2026-10-22 (the party3 fixtures became recipe twins, tools/fixtures/party3.json): the total moved by -7476 samples = 14 frames x 534, field-battle-bat9-return's fight on the twin ending 14 frames earlier (f2254 -> f2240); every run's PCM and stdout still identical. After the rebase onto ec5d0a9 (4bdb397, the sound timing) the total is 26952048 (-534, one frame of that commit's own); PCM and stdout still identical in 412 / 412. RE-PINNED 2026-10-22 (the five recipe families merged with 4bdb397, graded in a clean-room clone -- setup from the ROM, the public saves fetched, every fixture made by its recipe): the sample total only: the quick tier now has 410 Belthasar runs (the families moved checks onto other tools), every one PCM- and stdout-identical between the machine and the vendored SPC700. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (tools/snd_machine_cmp.py quick runs each quick Belthasar check with CT_AUDIO_SPC=ref (the vendored SPC700 running the ROM's driver) and =machine (src/sound/machine.c + the native driver src/sound/driver.c) and requires identical PCM. pitchOf (driver.c line 481-) feeds every key-on's pitch registers ). ==== RE-PINNED 2026-10-24, 410 -> 409 runs: field-battle-cyclone-fx-not-replayed, a quick-tier Belthasar check with no sound, was removed (the samples are the same 27246282). ==== 2026-12-22: the counts are no longer pinned. They moved with every quick check added (411 since field-menu-tech-triple-list-ends, which left this check red), and never told a defect of the sound; the tool now names a check it leaves out.",
       "mutations": [
         {
           "file": "src/sound/driver.c",
@@ -53386,7 +53463,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 697 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 698 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -57094,7 +57171,7 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "    if (s[0x1A81 + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
+          "find": "    if (s[FV_OBJ_VISIBLE + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
           "replace": "    (void)o;   /* MUT: no palette for a hidden enemy */",
           "why": "05EE BPL ->05F9 / 05F4 JSR C0/72B4: only a hidden object's palette is allocated here"
         }
@@ -57128,13 +57205,13 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "    r[3] = (uint8_t)(s[0x0A80 + X] & 15);            // 059C `LDA $0A80,Y`: a hidden object's is its last one (THE STORED PIXEL)",
+          "find": "    r[3] = (uint8_t)(s[FV_OBJ_SCREEN_Y + X] & 15);            // 059C `LDA $0A80,Y`: a hidden object's is its last one (THE STORED PIXEL)",
           "replace": "    r[3] = (uint8_t)(ay & 15);   /* MUT: the world position's pixel */",
           "why": "059C LDA $0A80,Y / AND #0F: the stored on-screen pixel"
         },
         {
           "file": "src/field_battle.c",
-          "find": "    if (s[0x1A81 + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
+          "find": "    if (s[FV_OBJ_VISIBLE + X] & 0x80) { s[FR_CURRENT_OBJECT] = (uint8_t)X; CtScenePalAlloc72B4(vm, o); }   // (THE HIDDEN ENEMY'S PALETTE)",
           "replace": "    (void)o;   /* MUT: no palette for a hidden enemy */",
           "why": "the record's +8 is the palette C0/72B4 allocated"
         }
@@ -58496,8 +58573,8 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    ram[0x0350] = B[0x14]; ram[0x0352] = B[0x18]; ram[0x0354] = B[0x22];",
-          "replace": "    ram[0x0350] = B[0x14]; ram[0x0352] = B[0x18]; ram[0x0354] = 0;  /* MUT */",
+          "find": "    ram[WR_CIRCLE_X] = B[0x14]; ram[WR_CIRCLE_Y] = B[0x18]; ram[WR_CIRCLE_RADIUS] = B[0x22];",
+          "replace": "    ram[WR_CIRCLE_X] = B[0x14]; ram[WR_CIRCLE_Y] = B[0x18]; ram[WR_CIRCLE_RADIUS] = 0;  /* MUT */",
           "why": "the circle's radius is 0: no beam"
         }
       ]
