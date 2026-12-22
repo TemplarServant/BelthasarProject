@@ -30,8 +30,7 @@ typedef struct {
   int sprPrio;    // op 0x8E sprite priority byte, the old mirror (the live byte is $0F80,X, see
                   // CtSceneActorPrio; kept for v3 snapshots)
   int moveAnim;   // op 0x87: $1000,X, the script cadence period (0 -> 1, C0/42D7)
-  int moveSpeed;  // op 0x89: $1A00 move speed (default 0x10). Set in fn0, which then returns, so the
-                  // init runner captures it
+  int moveSpeed;  // unused ($1A00,X is the speed); kept so the debug scene states keep their layout
   int moveMode;   // $1100,X move mode, set once at object load by the load op (C0/426A PC slot match,
                   // C0/447A/4559 NPC); no move op writes it. C0/A819 dispatches on it: < 3 -> C0/AAFD
                   // smooth add (lead 0, followers 1/2); 3..6 -> C0/AA07 $7F0B00 lifecycle (op 0x81 = 3,
@@ -39,14 +38,11 @@ typedef struct {
                   // (character not in the party, op 0x0A). Default 0x80 until a load op sets it.
   int solid;      // $1B01,X bit 0, the player-collision solidity (C0/9923). Default 0; the load-sprite
                   // ops (0x80-0x83) set 1, op 0x84 overrides ('84 00': the player walks through)
-  int coll;       // $1C80 bit 1, object collision (C0/5B95), op 0x0D. The loaders do not write $1C80
-                  // (except the lead PC's STZ at C0/42A1); default 1, the cold leftover 0x03
-  int collMap;    // $1C80 bit 0, map collision (C0/ACFD, $7E7040 bit 7), op 0x0D. Default 1 (0x03);
-                  // a seeded scene takes $1C80 from the seed
+  int coll;       // unused, with collMap: $1C80,X holds both gates (bit 1 the objects', C0/5B95; bit 0 the map's,
+  int collMap;    // C0/ACFD); kept for the debug scene states' layout
   int cadPause;   // $1000,X bit 7 (C0/6275 ORA / C0/6290 AND): 1 = cadence paused. Op 0x0B sets, 0x0C
                   // clears. A request (C0/5FD0 BMI) refuses a paused target.
-  int snap;       // $1C81 bit 0, op 0x0E: op 0x96's arrival snap to the tile centre (C0/305D); copied to
-                  // sc->c1C81
+  int snap;       // unused ($1C81,X holds op 0x0E's byte); kept for the debug scene states' layout
   int colorFx;    // op 0x88 colour effect active (C0/4892, $7F0B80,X != 0xFFFF): set by cmd 0x20-0x5F
                   // (allocate an effect slot), cleared by cmd 0 (close)
   int px16, py16; // the 1/16 px words the placement op stores into $1800/$1880,X, or -1 if never placed.
@@ -64,7 +60,6 @@ int CtVmResolveActors(const uint8_t* raw, int rawLen, const uint8_t* gmem, CtVmA
 // ---- The live scene scheduler ----
 // Runs the objects' init, then each frame the queue build and runner (C0/00BF) and the movement integrate.
 typedef struct CtScene CtScene;
-void CtSceneSetMoverTables(const uint8_t* blob, int len);
 
 // ---- $7E / $7F ownership (disasm/notes/wram_lifetime.md, wram_load_census.md) ----
 // In the ROM these bytes live for the whole process: a location change never wipes $7E; only C0/000E does,
@@ -140,18 +135,6 @@ int  CtSceneScriptDiffWram(const CtScene* sc, const uint8_t* wram, int* firstDif
 int  CtSceneDiffWram(CtScene* sc, const uint8_t* wram, int withPos, CtVmDiff* out, int cap); // per-obj divergences
 // VMDIFF_DRAW coverage: objects the draw compare grades (C0/B0F3's class guard passes) out of nobj.
 int  CtSceneDrawGraded(const CtScene* sc, const uint8_t* wram, int* total);
-// C0/5B95's gate chain, the one copy (--sweepsolid checks these against the ROM).
-int  CtVmSolidMoverGate(const uint8_t* ram, int mover2);          // 5B99 $0F00 + 5BA0 $1C80 bit1
-int  CtVmSolidCandGate(const uint8_t* ram, int mover2, int cand2);// 5BC3 $0F00, 5BD5 $1100.7, 5BD7 self, 5BDB $1B01.0
-// C0/5BFA/5C20/5C47/5C6D: the per-heading 16 px distance box on $1800/$1880 (heading = $1600,X).
-int  CtVmSolidBox(const uint8_t* ram, int mover2, int cand2, int heading);
-int  CtVmSolidBoxAt(int mx, int my, int cx, int cy, int carry0, int heading);  // the coordinate core
-// C0/5B95's complete scan. `pos` supplies 12.4 coordinates per object index (NULL = read $1800/$1880 from
-// `ram`). The scan starts at nobj*2, one past the last object (5BBD), and 5BC8's `DEX DEX / BNE` exits at 0,
-// so index 0 is never tested.
-typedef void (*CtSolidPosFn)(void* ctx, int idx, int* x12, int* y12);
-int  CtVmSolidScan(const uint8_t* ram, int nobj, int mover2, int heading,
-                   CtSolidPosFn pos, void* ctx);
 // Liveness of the object-solid path: entries, how many the C0/5B95 head gated, how many deflected.
 int  CtSceneSolidLive(int* gated, int* deflected);
 int  CtSceneObjIp(const CtScene* sc, int obj, int* prio);  // the projected $1180 IP for one obj (-1 = idle)
@@ -276,7 +259,6 @@ int  CtSceneDiffWramMaskedW(CtWram* w7e, const uint8_t* w, int frame,
                             CtVmByteDiff* out, int cap);
 void CtVmWmaskStats(int* masked, int* excluded, int* oracleChanged, int* unmodelled, int* dropped);
 void CtVmWmaskCensusReport(int toStdout);   // the unmodelled bytes, folded into runs
-void CtSceneSetTileSolid(CtScene* sc, int (*fn)(void*, int, int), void* ctx);  // NPC map-collision hook (C0/ACFD walls)
 int CtScenePlayerLoaded(const CtScene* sc);              // 0 = the scene loads no PC ($0197 stays the 0x80
                                                          // "none" sentinel): draw no player
 // The one-byte PC loaders' op -> char-id map (the C0:5D6E table and each handler's immediate). Exposed so --vm

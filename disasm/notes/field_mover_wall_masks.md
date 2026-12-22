@@ -63,6 +63,9 @@ alone).
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
 
+(Since 2026-12-22 the test is `CtBuildVelocityPriority`'s, src/move.c, on the image's `$7E7040` plane and `$1D1E` masks; an
+image with no masks reads cell 0. live_vm_op_gaps.md "The movers".)
+
 * **ACFD's solid-tile test (mvCrossesSolid)** (`src/ct_vm.c`, above `static int mvCrossesSolid(const CtScene* sc, int obj, double staleX) {`):
 
   ```
@@ -97,7 +100,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   ticket's countdown); it is drawn, touched and collided as before: not at all.
   ```
 
-* **The AF27 stall keeps the ticket** (`src/ct_vm.c`, above `sc->mx[obj] = 0; sc->my[obj] = 0;`):
+* **The AF27 stall keeps the ticket** (`src/move.c`, `CtBuildVelocityPriority`'s AF29 line):
 
   ```
   $1600 write). AF27 stall: `STZ $DB / STZ $DD` -> AF18, zero velocity published, then 5614 -> idle. That is all it

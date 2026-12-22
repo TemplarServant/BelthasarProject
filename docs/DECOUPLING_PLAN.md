@@ -3,8 +3,8 @@
 > **Status (2026-12-15): approved by the owner, P0 in progress.** P0's ratchet is in: `tools/layer_check.py`
 > (check `layer-check-ratchet`). Baseline: 186 files in layers, 132 rule crossings, 12,960 raw WRAM offsets.
 >
-> **P1 began with the battle (2026-12-17)**, ahead of F11's last 16 mover ops (they wait on P2's slice of the field
-> objects, which is worked in parallel; the battle does not touch the field VM). The battle's 1,485 offsets were
+> **P1 began with the battle (2026-12-17)**, ahead of F11's last 16 mover ops (they waited on P2's slice of the field
+> objects and moved with it, 2026-12-22; the battle does not touch the field VM). The battle's 1,485 offsets were
 > derived from the notes and the ROM; 696 got a `BR_*` name in `src/battle_ram.h` (the others are bytes of a named
 > word, record or array) and 4,755 indexes in `src/battle*.c` now read by name (raw offsets 12,851 -> 8,102; 442 are
 > left in the battle). A byte with two meanings, a scratch, a `$7F` byte or one without a derived meaning keeps its
@@ -79,7 +79,7 @@ against.
 
 | Style | Where | Example |
 |---|---|---|
-| **Two copies of one truth** | the live field VM, `struct CtScene` (`src/ct_vm_priv.h`) | `fx[]/fy[]` (a `double` built from the 12.4 position, `ct_vm.c:591,616,1719`) next to the WRAM position. `mode[]` mirrors `$1100,X`, `b00[]` mirrors `$7F0B00,X`, `coll[]/collMap[]` mirror `$1C80,X`, `c1C81[]`, `mspd[]` (`$1A00`), `cycles[]` (`$1A01`). F11's work keeps finding bugs where the two copies disagree. |
+| **Two copies of one truth** | the live field VM, `struct CtScene` (`src/ct_vm_priv.h`) | `fx[]/fy[]` (a `double` built from the 12.4 position, `ct_vm.c:591,616,1719`) next to the WRAM position. `mode[]` mirrors `$1100,X`, `b00[]` mirrors `$7F0B00,X`, `coll[]/collMap[]` mirror `$1C80,X`, `c1C81[]`, `mspd[]` (`$1A00`), `cycles[]` (`$1A01`). F11's work keeps finding bugs where the two copies disagree. (Gone since 2026-12-22: `mspd`, `coll/collMap`, `c1C81`, `cycles`, `b00` and the step's velocity; left: `fx/fy` and `mode`.) |
 | **Named offsets into the image** | the battle (`src/battle_ram.h`, `BR_*`) | `BR_READY_QUEUE = 0xA6D9`. About 1,400 named uses, but still about 340 raw `mem[0x....]` in `src/battle*.c`. |
 | **Raw offsets** | everywhere else | About 16,000 hex indexes in brackets in `src/*.c`, most of them WRAM, in 99 files. The most: `move.c` 1,123, `battle.c` 757, `battle_effects.c` 698, `world.c` 551. |
 

@@ -52,16 +52,6 @@ int fieldTileWalkable(const Coll* c, int tx, int ty, int pz) {
   if (!c->shp || tx < 0 || ty < 0 || tx >= c->cw || ty >= c->ch) return 0;
   return c->shp[ty * c->cw + tx] != 1;
 }
-// NPC/mover map-collision hook for the VM (CtSceneSetTileSolid): the ROM's mover test at C0/ACFD (also C0/31E5 and op
-// 0x96's C0/4FE0), `LDA $7E7040,X / BMI`: prop2 bit 7 = mover-solid, the asset's mover plane c->mv. The player path
-// (C0/9C5C) reads the shape plane instead. An asset without the mover plane is never solid here.
-// disasm/notes/field_mover_wall_masks.md.
-int fieldNpcTileSolid(void* ctx, int tx, int ty) {
-  const Coll* c = (const Coll*)ctx;
-  if (!c || !c->mv || tx < 0 || ty < 0 || tx >= c->cw || ty >= c->ch) return 0;
-  return (c->mv[ty * c->cw + tx] & 1) != 0;   // ROM $7E7040,X bit7 = mover-solid
-}
-
 // ---- Player collision: the engine's feeler path (C0/8A6D CtPlayerCollide). The prop bytes come from the scene's
 // WRAM planes, or are rebuilt from the asset's packed planes; the dispatch, the eight directional feeler/slide
 // handlers and the 9C5C commit run on a scratch WRAM, and the clamped velocity moves the sub-pixel position. ----

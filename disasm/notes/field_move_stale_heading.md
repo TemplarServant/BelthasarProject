@@ -578,6 +578,9 @@ stores un-ported and the facing leak unfixed), "reproduced" DOWNGRADED to `parti
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
 
+(`mvAngle` is gone since 2026-12-22: the live movers run `CtMoveDirAngle` on the bytes they stage at $01F0-$01F3.
+live_vm_op_gaps.md "The movers".)
+
 * **mvAngle, the second port of C0/ABA2** (`src/ct_vm.c`, above `static int mvAngle(int dx, int dy) {               // C0/ABA2: quadrant split + `):
 
   ```

@@ -1089,12 +1089,12 @@ int runSweepA88d(const char* romPath) {
 //   Phase 1, the six gates against the ROM's carry:
 //     5B99 mover $0F00 | 5BA0 mover $1C80 bit1 | 5BC3 cand $0F00 | 5BD5 cand $1100 bit7
 //     5BD7 cand == mover | 5BDB cand $1B01 bit0
-//   The port side is CtVmSolidMoverGate/CtVmSolidCandGate, the functions npcSolidTile calls (not a copy).
+//   The port side is CtCollisionActorMovable, the test every move op calls, in all three phases.
 //   Geometry is held constant and passing (the candidate 8 px along the heading, inside the 16 px box).
 //   Phase 2, the distance box: C0/5BFA / 5C20 / 5C47 / 5C6D compare $1800/$1880 against #0100 = 16.0 px
-//   in 12.4, directional and half-open, selected by $1600,X; the port compares the destination tile.
+//   in 12.4, directional and half-open, selected by $1600,X.
 //   Phase 3, the scan range: 5BBD starts at X = $7F2000*2, one past the last object, and 5BC8's `DEX DEX /
-//   BNE` exits at 0, so the ROM probes index N and never index 0, while the port walks N-1..0.
+//   BNE` exits at 0, so index N is probed and index 0 never.
 int runSweepSolid(const char* romPath) {
   int len = 0;
   uint8_t* rom = CtReadFile(romPath, &len);
@@ -1152,10 +1152,7 @@ int runSweepSolid(const char* romPath) {
             r[FV_OBJ_VISIBLE + cand * 2] = (uint8_t)(CACT[ca] ? 0x00 : 0x01);
             if (CACT[ca] == 0) nInv++;
           }
-          int mine = 0;                                  // ours: the functions npcSolidTile calls
-          if (CtVmSolidMoverGate(r, MOVER * 2))
-            for (int i = NOBJ - 1; i >= 0 && !mine; i--)
-              if (i == cand && CtVmSolidCandGate(r, MOVER * 2, i * 2)) mine = 1;
+          int mine = CtCollisionActorMovable(r, MOVER * 2);
           if (mine) nBlock++; else nPass++;
           s->cpu->e = false; s->cpu->mf = true; s->cpu->xf = true; s->cpu->d = false; s->cpu->i = true;
           s->cpu->dp = 0x0100; s->cpu->db = 0x00; s->cpu->a = 0; s->cpu->x = 0; s->cpu->y = 0;
@@ -1172,7 +1169,7 @@ int runSweepSolid(const char* romPath) {
               printf("  sweepsolid MISMATCH: mAct=%02X mCol=%02X cAct=%02X cCls=%02X cSol=%02X cand=%d head=%d -> C=%d ROM=%d\n",
                      MACT[ma], MCOL[mc], CACT[ca], CCLS[cc], CSOL[cs], cand, h, mine, romBlk); }
         }
-  printf("sweepsolid: C0/5B95 gate chain vs CtVmSolidMoverGate/CtVmSolidCandGate -> %d/%d exact "
+  printf("sweepsolid: C0/5B95 gate chain vs CtCollisionActorMovable -> %d/%d exact "
          "(%d mismatch, %d lost); %d seeds BLOCK and %d PASS, so both verdicts are exercised\n",
          ok, ok + bad, bad, lost, nBlock, nPass);
   printf("sweepsolid: %d seeds carry $1A81 as the exact INVERSE of $0F00, so reading the script-"
@@ -1210,7 +1207,7 @@ int runSweepSolid(const char* romPath) {
        r[0x0F00 + cand * 2] = 0x80; r[FV_OBJ_STATE + cand * 2] = 0x04; r[FV_OBJ_SOLID + cand * 2] = 0x01;
        r[MR_FIELD_OBJ_X + cand * 2] = (uint8_t)cx; r[MR_FIELD_OBJ_X + 1 + cand * 2] = (uint8_t)(cx >> 8);
        r[MR_FIELD_OBJ_Y + cand * 2] = (uint8_t)cy; r[MR_FIELD_OBJ_Y + 1 + cand * 2] = (uint8_t)(cy >> 8);
-       int mine = CtVmSolidBox(r, mover * 2, cand * 2, h);
+       int mine = CtCollisionActorMovable(r, mover * 2);
        if (mine) bBlock++; else bPass++;
        if (lo) bOrderLo++; else bOrderHi++;
        s2->cpu->e = false; s2->cpu->mf = true; s2->cpu->xf = true; s2->cpu->d = false; s2->cpu->i = true;
@@ -1228,7 +1225,7 @@ int runSweepSolid(const char* romPath) {
            printf("  sweepsolid BOX MISMATCH: head=%d d=(%d,%d) candIdx=%d moverIdx=%d -> C=%d ROM=%d\n",
                   h, dx, dy, cand, mover, mine, romBlk); }
      }
-  printf("sweepsolid: C0/5BFA/5C20/5C47/5C6D distance box vs CtVmSolidBox -> %d/%d exact "
+  printf("sweepsolid: C0/5BFA/5C20/5C47/5C6D distance box vs CtCollisionActorMovable -> %d/%d exact "
          "(%d mismatch, %d lost); %d BLOCK / %d PASS, and %d/%d seeds run the candidate BELOW/ABOVE the "
          "mover's index, so 5BD7's carry into the first SBC is graded\n",
          bok, bok + bbad, bbad, blost, bBlock, bPass, bOrderLo, bOrderHi);
@@ -1236,7 +1233,7 @@ int runSweepSolid(const char* romPath) {
     printf("  sweepsolid WARNING: the box sweep never produced one of its verdicts or index orders\n");
   // ---- Phase 3: the scan range (5BBD start, 5BC8 exit at zero), driven end to end ----
   // The phases above evaluate one candidate the caller already chose, so the loop bounds never enter
-  // their verdict. This runs the whole scan (CtVmSolidScan, the function npcSolidTile calls) with one
+  // their verdict. This runs the whole scan with one
   // qualifying blocker walked across every slot from 0 to nobj inclusive. Two slots decide it:
   //   index 0     the ROM never tests it (5BC8's `DEX DEX / BNE` exits at zero) -> must not block
   //   index nobj  the ROM probes it (5BBD starts at $7F2000*2, one past the last object) -> blocks
@@ -1267,7 +1264,7 @@ int runSweepSolid(const char* romPath) {
        r[MR_FIELD_OBJ_Y + slot * 2] = (uint8_t)cy; r[MR_FIELD_OBJ_Y + 1 + slot * 2] = (uint8_t)(cy >> 8);
        if (slot == 0) sZero++;
        if (slot == nb) sPast++;
-       int mine = CtVmSolidScan(r, nb, mv * 2, h, NULL, NULL);    // the scan npcSolidTile calls
+       int mine = CtCollisionActorMovable(r, mv * 2);
        if (mine) sBlock++; else sPass++;
        s2->cpu->e = false; s2->cpu->mf = true; s2->cpu->xf = true; s2->cpu->d = false; s2->cpu->i = true;
        s2->cpu->dp = 0x0100; s2->cpu->db = 0x00; s2->cpu->a = 0; s2->cpu->x = 0; s2->cpu->y = 0;
@@ -1284,13 +1281,12 @@ int runSweepSolid(const char* romPath) {
            printf("  sweepsolid SCAN MISMATCH: nobj=%d mover=%d blockerSlot=%d head=%d -> C=%d ROM=%d\n",
                   nb, mv, slot, h, mine, romBlk); }
      }
-  printf("sweepsolid: C0/5BBD/5BC8 scan RANGE vs CtVmSolidScan -> %d/%d exact (%d mismatch, %d lost); "
+  printf("sweepsolid: C0/5BBD/5BC8 scan RANGE vs CtCollisionActorMovable -> %d/%d exact (%d mismatch, %d lost); "
          "%d BLOCK / %d PASS, with %d seeds putting the ONLY blocker at index 0 (never tested) and %d "
          "at index nobj (the one-past probe) -- the two slots the range is about\n",
          sok, sok + sbad, sbad, slost, sBlock, sPass, sZero, sPast);
   if (!sZero || !sPast || !sBlock || !sPass)
     printf("  sweepsolid WARNING: the scan sweep never reached index 0, index nobj, or one verdict\n");
-  // Gates, distance box and scan range are all graded above; npcSolidTile calls the same functions.
   printf("sweepsolid: nothing of C0/5B95 is left unported -- gates, distance box and scan range "
          "are all graded against micro-execution above\n");
   if (!nBlock || !nPass)

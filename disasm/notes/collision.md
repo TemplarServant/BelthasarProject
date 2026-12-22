@@ -430,6 +430,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
 
+(Since 2026-12-22 the live movers run `CtCollisionActorMovable`, src/collision.c, and --sweepsolid grades that; the names
+`CtVmSolid...` and `npcSolidTile` in the four items below are the copies it replaced. live_vm_op_gaps.md "The movers".)
+
 * **C0/5B95, the object-solid test: the gates** (`src/ct_vm.c`, above `int CtVmSolidMoverGate(const uint8_t* ram, int mover2) {`):
 
   ```

@@ -291,7 +291,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   // ---- the mover neighbourhood. All eight park on their own opcode and only one arm of each
   // consumes the bytes, so the grid has to reach every arm through per-object state.
   if (OPS[oi].op == 0x97 || OPS[oi].op == 0xA1 || OPS[oi].op == 0x9D ||
-      OPS[oi].op == 0x9E || OPS[oi].op == 0x9F || OPS[oi].op == 0x98 ||
+      OPS[oi].op == 0x9A || OPS[oi].op == 0xA0 || OPS[oi].op == 0x9E || OPS[oi].op == 0x9F || OPS[oi].op == 0x98 ||
       OPS[oi].op == 0x99 || OPS[oi].op == 0x8F ||
       OPS[oi].op == 0x94 || OPS[oi].op == 0x95 ||
       OPS[oi].op == 0xB5 || OPS[oi].op == 0xB6) {
@@ -394,6 +394,14 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(0x02 + ov * 2);
     r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x03 + ov * 2);
   }
+  if (OPS[oi].op == 0x9A || OPS[oi].op == 0xA0) {
+    // The literal target tile: self's own (arrived) on one column, else far on X, on Y or on both. The ticket, the leg
+    // latch and the snap gate are set after the generic lines below.
+    static const uint8_t DX[4] = { 0, 5, 0, 0xF9 }, DY[4] = { 0, 0, 0xFC, 6 };
+    r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)(0x14 + DX[ov & 3]);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(0x1A + DY[ov & 3]);
+    r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(0x0B + ov);   // op 0x9A's duration
+  }
   if (OPS[oi].op == 0x92 || OPS[oi].op == 0x96 || OPS[oi].op == 0x97 || OPS[oi].op == 0x9C)
     r[FV_OBJ_ANIM_PLAY + idx] = (uint8_t)(ov & 1);
   r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(sv & 1);                      // op 0x92's in-progress flag
@@ -411,6 +419,11 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // non-legged callers. The ticket is driven from sv so the two are independent.
     r[FV_OBJ_STEP_TICKET + idx] = (uint8_t)((sv == 0) ? 0x07 : 0x00);
     r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)((sv == 0 || sv == 1) ? 0x03 : 0x00);
+  }
+  if (OPS[oi].op == 0x9A || OPS[oi].op == 0xA0) {   // busy ticket / leg drain / start, and the snap on the arrived rows
+    r[FV_OBJ_STEP_TICKET + idx] = (uint8_t)((sv == 0) ? 0x07 : 0x00);
+    r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)((sv == 0 || sv == 1) ? 0x03 : 0x00);
+    r[FV_OBJ_SNAP_FLAGS + idx] = (uint8_t)((sv & 1) ? 0x01 : 0x00);
   }
   r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;                       // poison the STY $C7 IP spill
   r[0x01EE] = 0x5A; r[0x01DA] = 0x5A;                       // ...and the heading / tile-Y scratch
