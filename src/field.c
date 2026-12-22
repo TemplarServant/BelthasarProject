@@ -3417,7 +3417,8 @@ int main(int argc, char** argv) {
     { static CtSceneLayers motLayers[2]; static CtFieldNativeFx motFx[2];
       if (fm->mot->valid && !g_bg3RowOn && !g_objSubMixed && !g_frameWin.colFixMap && !CtFieldSceneRingCells(fm->f.sd, NULL) &&
           (hostInterp(fm->pr) || getenv("CT_NATIVECHECK")) &&
-          CtFieldSceneLayers(fm->f.sd, &motLayers[g_motIdx])) {
+          map->layers) {
+        motLayers[g_motIdx] = *map->layers;            // (its own copy: the host's fields below, and the last frame's kept)
         fm->mot->native = &motLayers[g_motIdx];
         motLayers[g_motIdx].beyond = fm->wideW > CAMW ? g_wideBeyond : 0;
         motLayers[g_motIdx].cut = fm->wideW > CAMW ? g_wideCut : 0;

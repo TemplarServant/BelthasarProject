@@ -217,6 +217,11 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
     CtFieldSceneScreenLayers(sd, &m->mainT, &m->subT, &m->mathEn);
     m->mathByte = CtFieldSceneMathByte(sd);
     m->objSubPre = CtFieldSceneMainScreen(sd, &m->objSubBlend, &m->objSubOp, &m->objSubHalf, &m->objSubBoth);
+    // The six layers apart are built on demand, after each bake: only when a mod's picture takes them -- the field's sides or
+    // a fight's (whose wideW stays 256), the extra lines, the frames between.
+    static CtSceneLayers layers;
+    if ((fm->wideW > CAMW || (fm->battlePhase && hostWideW() > CAMW) || hostPicH() > CAMH || hostInterp(fm->pr) || getenv("CT_NATIVECHECK")) &&
+        CtFieldSceneLayers(sd, &layers)) m->layers = &layers;
   }
   m->camX = fm->camx; m->camY = fm->camy; m->cw = fm->cw; m->ch = fm->ch;
   m->wideW = fm->wideW; m->wideX = fm->wideX; m->fillHold = fm->fillHold; m->bRaise = fm->bRaise;

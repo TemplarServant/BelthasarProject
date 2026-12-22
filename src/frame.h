@@ -83,6 +83,8 @@ typedef struct CtFrameMap {
   const uint8_t* subCov;        //   and the math the bake applied everywhere with it:
   int bakeBlend, bakeSubOp, bakeHalf;
   int o2x, o2y, o3x, o3y;       // BG2's / BG3's offsets from BG1 the bake drew at
+  const struct CtSceneLayers* layers;   // the map's six layers apart (scene.h), back to front, of the same bake; NULL unless
+                                //   a mod asks for them (the sides, the extra lines, the frames between)
   // The colour math as the picture takes it: one value for the whole picture (the per-line screens of HDMA channels 4
   // and 6 reach the sprites only, CtFrameWindows.objOffRow).
   int mainT, subT, mathEn;      // TM / TS / the math's layer enables (BL1 1, BL2 2, BL3 4)
