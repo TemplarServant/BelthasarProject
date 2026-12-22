@@ -32,13 +32,17 @@ report the boundary — do NOT approximate.
    canonical trigger fires (so existing baselines cannot move).
 3. **Build honestly:** `tools\build.bat` — it prints a per-target table and
    `Build OK` only when every target verified. If it says a build/ct*.exe is
-   RUNNING, close it (ask the user if it's theirs) — never test a stale exe.
-4. **Quick tier after every stage:** `python tools/regress.py --quick` (~2 min after a
-   port edit, measured 2026-10-16; ~3 min cold after an edit to the oracle itself --
-   snes/*.c, src/main.c, ct_cpu_infra.c -- which the oracle cache cannot replay).
-   Must stay `N pass, 0 fail`.
-5. **Full suite before finishing:** `python tools/regress.py` (~12 min after a port
-   edit, measured 2026-10-16). The pass
+   RUNNING, close it only if you started it; otherwise ask (it may be the player's game
+   or another session's run). Never test a stale exe.
+4. **Quick tier after every stage:** `python tools/regress.py --quick` (8 to 15 min
+   after a port edit, measured 2026-12; longer after an edit to the oracle itself --
+   snes/*.c and the src/ files of the `ct_oracle` target in CMakeLists.txt -- which the
+   oracle cache cannot replay).
+   Must stay `N pass, 0 fail`. To answer one question, run only the affected checks
+   (`--only NAME`, or `--only-from FILE` with a list).
+5. **Full suite before finishing:** `python tools/regress.py` (about 1 h 50, measured
+   2026-12; the two playthrough checks set the floor). Run it once, on the finished
+   change, and tell the user the estimate before starting it. The pass
    count must equal the previous count (+ any check you added), 0 fail. The fnv32
    render canaries must be UNCHANGED unless your change intentionally altered
    pixels (then see re-pin rules below).
@@ -58,7 +62,8 @@ report the boundary — do NOT approximate.
 
 - The runner prints the missed expectation + nearby actual output. For vmdiff
   checks, an EARLIER first-divergence frame = regression in VM/mover land.
-- Bisect YOUR hunks (git stash / selective revert), not the check.
+- Bisect your hunks, not the check (selective revert, as in the `triage-regression`
+  skill, step 2; no `git stash` in the shared checkout).
 - If the failing scene is unrelated to your target scene → forbidden pattern #4:
   find the shared mechanism.
 
