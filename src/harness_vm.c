@@ -493,10 +493,10 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
       // CtVmJumpCmpFamily, and their boundary value is the frame's last writer's.
       CtVmWmaskExclude(0x7E01DA, 4); CtVmWmaskExclude(0x7E01C3, 2);
       // ...and the rest of C0/ACFD's staging that the draw rewrites every frame: $DE-$E0 (C0/B2A3 / B292) and $E5 (the OAM
-      // emitters, C0/B7C5 / B90A). $EE, the heading, is the drain's staged frame too (C0/CC0B): no drain runs here without
-      // VMDIFF_ANIM.
+      // emitters, C0/B7C5 / B90A). $EE, the heading, holds the drain's staged frame once an object's frame changes (C0/CC0B):
+      // with the frame legs off no drain runs here, so the byte is compared only with them on.
       CtVmWmaskExclude(0x7E01DE, 3); CtVmWmaskExclude(0x7E01E5, 1);
-      if (!animTick) CtVmWmaskExclude(0x7E01EE, 1);
+      if (!CtSceneFrameLegsOn()) CtVmWmaskExclude(0x7E01EE, 1);
     }
     CtVmWmaskFramePre(sc);       // shadow := our image, after every harness injection
     CtSceneTick(sc);

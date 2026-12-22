@@ -113,7 +113,8 @@ differently; the fight itself is unchanged — same victory frame, same pcAttack
 - The **candy-move jitter** the held-heading branch was added for is not reproduced by anything in the
   suite today. If it returns, the cause is upstream of this handler (the note it left behind blamed
   "recomputing every frame"; the ROM recomputes every STEP, which is not the same thing).
-- `C0/5B95`'s +0x30 sidestep is modelled by `npcMoveAngle` but was not re-derived in this pass.
+- `C0/5B95`'s +0x30 sidestep (4FBD-4FC7, src/move.c `CtVmMoverFamily`; --sweepops and --sweepsolid grade it) was not
+  re-derived in this pass.
 - The user's own reading — "I think the original does it too" — is **refuted for these two captures**;
   nothing here says a scripted NPC never crosses a solid tile (op 0x96 is not tile-collided at all: the ROM
   walks the heading and only `C0/ACFD`'s own wall test can bounce it).

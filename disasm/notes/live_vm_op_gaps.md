@@ -317,7 +317,8 @@ of the script's own (92 C0/4E73, 9C 4EC7, 9D 4F0A), toward an object or a party 
   $EE`), so on the cartridge `$01EE` is the last heading only until the next frame change. The drain stores it now.
 
 * **Op 7A's distance takes its sign from the borrow** (4D55 / 4DA8 `BCS`), not from bit 7 of the difference: a target 128
-  tiles or more ahead divides the difference as it is. The port asked bit 7; the grid now holds both cases.
+  tiles or more ahead divides the difference as it is. The port asked bit 7. The grid holds a borrow with bit 7 clear and no
+  borrow with bit 7 set on each axis, so bit 7, "always negate" and "never" each fail it on X and on Y.
 
 MEASURED: --sweepops 215 opcodes, 12900 / 12900 (9A and A0 joined the grid: 60 cases each over the ticket, `$1A80`, the
 snap bit and the arrival; C0/ACFD's wall arm is --sweepacfd's, the grid never sets `$1C80` bit 0). The attract (scene 433,
@@ -325,10 +326,13 @@ snap bit and the arrival; C0/ACFD's wall arm is --sweepacfd's, the grid never se
 demo, 10,009 mover visits: every per-object byte but `$1A80` the same. The cartridge's own calls (`shadow-attract`): C0/5129
 (A0) 92 of 92, C0/ACFD 3150 of 3150, and `$01EE` out of the drain's dead scratch in the three shadow checks.
 
-The write mask: the step's staging is in the image now, so its bytes are claimed; `$DE-$E0`, `$E5` and `$EE` are excluded in
-`--vmdiff` as `$D9` is, because the draw (C0/B2A3, B292, B7C5, B90A) and the drain (CC0B) rewrite them after the VM.
-`vmdiff-wmask-party3` has no divergence left (2 before) on a wider mask, Manoria's nuns and Frog lose their `$01E1` residual
-(19 -> 18 and 4 -> 3 addresses).
+The write mask: the step's staging is in the image now, so its bytes are claimed. `$DE-$E0` and `$E5` are excluded in
+`--vmdiff` as `$D9` is: the draw (C0/B2A3, B292, B7C5, B90A) rewrites them after the VM in every frame. `$EE` is excluded only
+with the frame legs off: the drain rewrites it when an object's frame changes (CC04-CC07 skip CC0B otherwise), and with no
+drain nothing here does. With them on it is compared, and `vmdiff-framelegs-party3` differs first at f2: the cartridge's 0B is
+the frame of the lead (`$0F03`), who walks under the held pad there and stands here, where no player layer runs; the movers'
+own headings agree at f6, f8 and f10. `vmdiff-wmask-party3` has no divergence left (2 before) on a wider mask: `$01E1` agrees
+now, `$01DF` left with the exclusion. Manoria's nuns and Frog lose their `$01E1` residual (19 -> 18 and 4 -> 3 addresses).
 
 ## Source notes (moved out of the source, 2026-12-10)
 

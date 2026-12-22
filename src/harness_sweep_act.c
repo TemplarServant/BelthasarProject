@@ -643,19 +643,24 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   // three ticket sources (X divide / Y divide / the literal) do not all run. Its speed feeds C0/AC69,
   // so that must vary too.
   if (OPS[oi].op == 0x7A) {
-    r[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(sv == 2 ? 0xF8 : 0x20); r[MR_FIELD_OBJ_Y + 1 + idx] = 0x30;   // this object's tile
-    // One row puts the target behind the object ($10 against a tile of $F8): without a borrow the `EOR #FF / INC A`
-    // magnitude step is never taken. The borrow decides (4D55 / 4DA8 BCS), not bit 7 of the difference: that row's
-    // difference is $18, and rows 0 (X, $90) and 1 (Y, $98) have bit 7 set with no borrow.
-    { static const uint8_t TX[5] = { 0xB0, 0x20, 0x10, 0x20, 0x35 };
-      r[FV_SCRIPT_IMAGE + 1 + IP + 1] = TX[sv]; }                                     // target X
-    // The target must sometimes sit above the object: C0/AC69's velocity sign comes from the heading,
-    // which C0/ABA2 recomputes from these tiles at 4D46 (seeding $01EE directly is pointless), and only
-    // a negative Y velocity grades AC69's sign extension of $1981.
-    { static const uint8_t TY[5] = { 0x48, 0xC8, 0x18, 0x30, 0x48 };
-      r[FV_SCRIPT_IMAGE + 1 + IP + 2] = TY[sv]; }                                     // target Y
+    // The armed exit (4D0B-4D21) hides the rest of the arm: two cases of six in every row take it, no whole row does.
+    r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)((ov >> 1) & 1);
+    // Rows 0 and 2 divide on X, row 1 on Y (no X distance), row 3 has no distance and row 4 no speed (both the literal).
+    // The borrow decides the `EOR #FF / INC A` magnitude step (4D55 / 4DA8 BCS), not bit 7 of the difference: row 0
+    // ($20 -> $B0) and row 1's first cases ($30 -> $C8) have bit 7 set and no borrow, row 2 ($F8 -> $10) and row 1's
+    // last ($F8 -> $10) a borrow and bit 7 clear.
+    // Row 2's target sits above the object: C0/AC69's velocity sign comes from the heading, which C0/ABA2 recomputes
+    // from these tiles at 4D46 (seeding $01EE directly is pointless), and only a negative Y velocity grades AC69's
+    // sign extension of $1981.
+    { static const uint8_t OX[5] = { 0x20, 0x20, 0xF8, 0x20, 0x20 }, TX[5] = { 0xB0, 0x20, 0x10, 0x20, 0x35 };
+      static const uint8_t TY[5] = { 0x48, 0xC8, 0x18, 0x30, 0x48 };
+      int up = sv == 1 && ov >= 3;
+      r[MR_FIELD_OBJ_X + 1 + idx] = OX[sv]; r[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(up ? 0xF8 : 0x30);   // its own tile
+      r[FV_SCRIPT_IMAGE + 1 + IP + 1] = TX[sv];                                       // target X
+      r[FV_SCRIPT_IMAGE + 1 + IP + 2] = (uint8_t)(up ? 0x10 : TY[sv]); }               // target Y
     r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(0x03 + sv);                           // operand 3
-    r[FV_OBJ_SPEED + idx] = (uint8_t)(sv == 4 ? 0x00 : 0x20 + sv * 8);          // speed -> AC69
+    // The speed feeds C0/AC69. These are speeds whose tickets (one byte of the quotient) differ under a wrong sign.
+    r[FV_OBJ_SPEED + idx] = (uint8_t)(sv == 4 ? 0x00 : 0x2C + sv * 8);
     r[0x01EE] = 0x5A;   // an output here: C0/ABA2 at 4D46 recomputes it before AC69 reads it
     r[FV_OBJ_VEL_X + idx] = 0x5A; r[FV_OBJ_VEL_X + 1 + idx] = 0x5A;
     r[FV_OBJ_VEL_Y + idx] = 0x5A; r[FV_OBJ_VEL_Y + 1 + idx] = 0x5A;

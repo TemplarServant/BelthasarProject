@@ -1232,9 +1232,8 @@ int runSweepSolid(const char* romPath) {
   if (!bBlock || !bPass || !bOrderLo || !bOrderHi)
     printf("  sweepsolid WARNING: the box sweep never produced one of its verdicts or index orders\n");
   // ---- Phase 3: the scan range (5BBD start, 5BC8 exit at zero), driven end to end ----
-  // The phases above evaluate one candidate the caller already chose, so the loop bounds never enter
-  // their verdict. This runs the whole scan with one
-  // qualifying blocker walked across every slot from 0 to nobj inclusive. Two slots decide it:
+  // The phases above run the whole scan too, but keep their one candidate in a slot the bounds always reach. Here one
+  // qualifying blocker walks across every slot from 0 to nobj inclusive. Two slots decide it:
   //   index 0     the ROM never tests it (5BC8's `DEX DEX / BNE` exits at zero) -> must not block
   //   index nobj  the ROM probes it (5BBD starts at $7F2000*2, one past the last object) -> blocks
   // A port that walks nobj-1..0 gets both backwards.

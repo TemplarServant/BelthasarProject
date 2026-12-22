@@ -331,7 +331,7 @@ be pinned — `.:0` passes today and would grade nothing.
   deleting the cache, re-run it: if we still jitter with the cache gone, our re-issue cadence
   (`cycles` vs `$1A01`/`$1000,X`) is wrong and that is the real defect.
 * **`C0/5B95` / `C0/ACFD` interaction.** 4FBD's object-solid sidestep adds `+0x30` to `$EE`
-  *after* ABA2 and *before* the velocity issue; our `npcMoveAngle` does the same, but I did not
+  *after* ABA2 and *before* the velocity issue; the port does the same (src/move.c `CtVmMoverFamily`), but I did not
   grade it in this scenario (obj25 runs `0D 00`, so the map-collision arm never fires here).
 * **Phase coverage.** I sampled 7 approach delays in ours (2 hang) and 6 in the oracle (0 hang).
   I did not enumerate every patrol phase, nor the other three ambush groups (obj18-20 /
