@@ -9,7 +9,6 @@ void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst)
 void fieldLeadAnimFrame(FieldMain* fm);
 void fieldSpriteOwners(FieldMain* fm);
 void fieldLeadPrioTrace(const FieldMain* fm, int pv, int occl, int vis);
-void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map);
 void fieldPollEvents(FieldMain* fm);
 void fieldDecisionFrame(FieldMain* fm);
 void fieldWalkPipeFrame(FieldMain* fm);

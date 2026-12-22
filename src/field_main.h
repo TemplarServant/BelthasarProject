@@ -82,7 +82,6 @@ typedef struct FieldMain {
   uint8_t *sidx;
   uint8_t spal[48];
   uint8_t *front;
-  uint8_t *pmask;
   AnimPlay animPlay[64];
   AnimPlay pPlay;
   int pIdleCtr;
@@ -492,7 +491,6 @@ typedef struct FieldMain {
   int winOn;
   int defeatHold;
   int battleCompose;
-  int oamPass;
   int fgSkipped;
   int endFeetSwap;
   double px;

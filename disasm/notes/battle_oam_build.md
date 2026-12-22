@@ -603,7 +603,7 @@ left to right, the OAM right to left) no two share a place. On every picture mea
 **Where the painter stays.**
 
 * **No image.** A fight with no OBJ VRAM image (a WRAM seed without `CT_SEED_VRAM`: `--loadwram` / `--battletest`
-  fixtures, tools/battle_picture_seq_cmp.py; `CT_BATTLE_OBJVRAM=0`; `CT_OAMRENDER=0`) draws the painter's pieces, as
+  fixtures, tools/battle_picture_seq_cmp.py; `CT_BATTLE_OBJVRAM=0`) draws the painter's pieces, as
   do the battle-shot (field_battle.c) and the render test (field_tests.c), which have no NMI.
 * **A corpse's dissolve: MEASURED, the OAM path is wrong.** tools/roly_dissolve_cmp.py with the image seeded
   (`CT_SEED_VRAM` = roly_rider_battle.state) and `CT_BATTLE_PIECES_OAMALL=1`: the corpse stays whole from the OAM

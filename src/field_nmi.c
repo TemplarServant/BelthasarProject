@@ -201,8 +201,8 @@ static int fieldLeadSprite(const FieldMain* fm) {
 }
 
 // The lead's animation this frame, on every frame he is drawn (his entry is in the draw order): the mode, the frame
-// (fm->pLastAf, which fieldSpriteGather draws), the end of a play-once and his $0F01,X. Game state, so apart from the
-// sprites' drawing (fieldSpriteGather) and before it.
+// (fm->pLastAf), the end of a play-once and his $0F01,X. Game state, so apart from the sprites' drawing (fieldOamDraw)
+// and before it.
 void fieldLeadAnimFrame(FieldMain* fm) {
   int drawn = 0;
   for (int i = 0; i < fm->n; i++) if (fm->order[i] < 0) drawn = 1;
@@ -276,13 +276,33 @@ void fieldLeadAnimFrame(FieldMain* fm) {
             fm->f.vm ? CtSceneActorScripted(fm->f.vm, fm->pObj) : -1, am, ai, agen, pfa, af, fm->ctlLocked, fm->nSten);
 }
 
-// A frame the OAM pass draws (fieldOamDraw): all it needs of the draw order is the motion record's objects, in the order the
-// sheet drawer below would register them. (That drawer's own traces, CT_DRAWDBG / CT_PDBG / CT_ACTDBG, still walk it.)
+// The draw order's objects in the frame's motion record, before fieldOamDraw draws them from the OAM; and the order's own
+// traces, CT_DRAWDBG and CT_PDBG. (An occluder -- $0F80's priority 0 / 1 -- shows only where a window is open.)
 void fieldSpriteOwners(FieldMain* fm) {
+  const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
   for (int i = 0; i < fm->n; i++) {
-    const int o = fm->order[i];
+    const int lead = fm->order[i] < 0, o = lead ? fm->pObj : fm->order[i];
     if (fm->sten[i] && !fm->winOn) continue;
-    if (o < 0) { g_motOwn = CtMotSprite(fm->mot, fm->pObj, (int)fm->px, (int)fm->py); continue; }
+    if (dbg.pdbg || dbg.drawDbg) {
+      // The pair $0C00 / $0C01,X (top, bottom), as the object's template took it (move.c CtAnimShownPrio): a pair the mover
+      // changed since is on the screen only from the next template. field_obj_priority_pair.md.
+      uint8_t p0 = w7[FV_OBJ_PRIO + o * 2], p1 = w7[FV_OBJ_PRIO + 1 + o * 2];
+      CtAnimShownPrio(o, &p0, &p1);
+      const int tf = ((p0 >> 4) & 3) == 3, bf = ((p1 >> 4) & 3) == 3;
+      if (lead) { if (dbg.pdbg) fprintf(stderr, "  player pos(%d,%d) footY=%d foottile=(%d,%d) tf=%d bf=%d\n",
+                                        (int)fm->px, (int)fm->py, (int)fm->py, (int)fm->px / 16, (int)fm->py / 16, tf, bf); }
+      else if (dbg.drawDbg) {
+        int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+        const int pv = CtSceneActorPrio(fm->f.vm, o);
+        int rstart = 0, rspan = 0, rphase = 0;               // op-0x88 palette rotation (the Telepod swirl)
+        int rot = CtSceneActorPalRot(fm->f.vm, o, &rstart, &rspan, &rphase);
+        int bstart = 0; uint16_t bbgr[16];                   // op-0x88 blob (the contour ring)
+        int bn = CtSceneActorPalBlob(fm->f.vm, o, &bstart, bbgr);
+        fprintf(stderr, "[draw f%d] obj%d spr=%d af=%d at(%d,%d) foot(%d,%d) prio=%02X mode=%02X topF=%d botF=%d layer=%d solid=%d rot=%d/%d/%d blob=%d@%d\n",
+                fm->frameNo, o, sp, fm->actorAf[o], ax, ay, ax/16, ay/16, pv, CtSceneActorMode(fm->f.vm, o) & 0xFF, tf, bf, fieldPrioLayer(pv), CtSceneActorSolid(fm->f.vm, o), rstart, rspan, rphase, bn, bstart);
+      }
+    }
+    if (lead) { g_motOwn = CtMotSprite(fm->mot, o, (int)fm->px, (int)fm->py); continue; }
     int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
     g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
   }
@@ -296,152 +316,6 @@ void fieldLeadPrioTrace(const FieldMain* fm, int pv, int occl, int vis) {
   if (pv == lastPv && occl == lastOccl && win == lastWin && vis == lastVis) return;
   fprintf(stderr, "[pcprio f%d] $0F80=%02X occl=%d win=%d vis=%d\n", fm->frameNo, pv & 0xFF, occl, win, vis);
   lastPv = pv; lastOccl = occl; lastWin = win; lastVis = vis;
-}
-
-// main()'s frame loop, the block under `for (int i = 0; !fm->battleCompose && i < fm->n; i++)`: moved out unchanged (D8).
-void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map) {
-  for (int i = 0; !fm->battleCompose && i < fm->n; i++) {
-    if (fm->sten[i] && fm->oamPass) { if (!fm->winOn) continue; }
-    else if (fm->sten[i]) {                                // a $0F80 prio-0/1 occluder, cutting at its
-      // own turn in the OAM order: its low index wins the overlap against everything painted
-      // before it, and its priority 0/1 then loses to the opaque room BG, so the net effect is a
-      // stencil back to the map (sleeping Crono's body under the blanket). Sprites drawn after it
-      // are in front of it and paint over the hole. The order alone decides; it is the ROM's.
-      int o = fm->order[i], pl, sp, ax, ay, fa;
-      CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-      int occTag = CtMotSprite(fm->mot, o, ax, ay);        // (its stencil is the map's colour, the occluder's place in depth)
-      uint32_t sl2 = 0;
-      const uint8_t* sb2 = pl ? CtAssetGet(&fm->assets, CT_ASSET_SPRITE, (uint32_t)sp, &sl2) : NULL;
-      int sbx[4];
-      if (sb2 && CtComposeSpriteBox(sb2, sl2, fm->actorAf[o], fm->sidx, fm->spal, sbx))
-        for (int y = sbx[1]; y <= sbx[3]; y++)
-          for (int x = sbx[0]; x <= sbx[2]; x++) {
-            if (!fm->sidx[y * CT_SPR_W + x]) continue;
-            const char* sdy = dbg.stenDy; const char* sdx = dbg.stenDx;
-            int px2 = ax - fm->camx - CT_SPR_OX + x + (sdx ? atoi(sdx) : 0);
-            int py2 = ay - fm->camy - CT_SPR_OY + y + (sdy ? atoi(sdy) : 1);   // SNES OBJ renders 1 scanline
-            if (px2 < 0 || px2 >= fm->cw || py2 < 0 || py2 >= fm->ch) continue;    // below OAM y; clip to the
-            if (fm->winOn && bgWinAt(fw, px2, py2)) { fm->occlWin++; continue; }       // map region (cw/ch), so a room smaller
-            fm->occlCut++;                                                     // than the
-            size_t bo = ctFrameMapWrap(map, map->camX + px2, map->camY + py2);         // screen is not read OOB
-            if (dbg.stenViz) { uint8_t* dd = fm->fb + ((size_t)py2 * g_fw + px2) * 3;
-              dd[0] = 255; dd[1] = 0; dd[2] = 255; }
-            else {
-              CtMapPixel wp; const int part = bgWinPart(fw, px2, py2, map->W, map->H); if (part) bgWinPixel(fw, bo, &wp);
-              memcpy(fm->fb + ((size_t)py2 * g_fw + px2) * 3, part ? wp.rgb : map->rgb + bo * 3, 3);
-            }
-            fm->front[(size_t)py2 * g_fw + px2] = 0;
-            CtMotTag(fm->mot, px2, py2, occTag ? occTag : CtMotMapOwner(map->motCov ? map->motCov[bo] : 1, 0));
-            CtMotSpriteHole(fm->mot, px2, py2, occTag);
-          }
-      // An occluder only loses where BG1/BG2 are on screen, and a window can take them off it. The field's layer order is
-      // mode 1 with BG3's priority bit (BGMODE 09, C0/EA7D): BG3.1, OBJ3, BG1.1, BG2.1, OBJ2, BG1.0, BG2.0, OBJ1, BG3.0,
-      // OBJ0, backdrop; a layer a window masks off a pixel is not in the list (the Telepod iris: W12SEL=0x22). So the
-      // pixels the BG still owns are stencilled above and the ones the window took are drawn, through the ordinary sprite
-      // path and its clip. field_iris_window.md.
-      if (!fm->winOn) continue;
-    }
-    if (fm->order[i] < 0) {                                // player (Crono, sprite 0): fieldLeadAnimFrame's frame
-      const int leadSpr = fieldLeadSprite(fm), af = fm->pLastAf;
-      // Foot tile for priority = the high byte of the lead's own $1880 (py = word/16, the word the collision
-      // probes): pressed against a solid foreground tile from above, the stored $1881 is T-1 (sub $FF), so the
-      // sprite keeps tile T-1's behind priority and draws behind it, not on top.
-      int footY = (int)fm->py;
-      // The lead's OAM priority is its stored pair, $0C00/$0C01,X, as the OAM builder reads it (C0/CE84 / CE8F;
-      // src/oam.c). Writers: the loader (C0/453B), op 0x8E (C0/4C74), the placement ops (C0/4B98..), C0/9DC3 at the load,
-      // the step commit C0/9D62, the mover's tile change (C0/ADB6) and the restores (C0/A2BD). Priority 3 ($30) = in
-      // front of the BG priority-1 foreground; below it, behind. field_obj_priority_pair.md.
-      int tf, bf, tp, bp;                               // tp/bp = the OBJ priority 0-3 of each byte
-      { const uint8_t* w7 = fm->f.vm ? CtSceneMem7E(fm->f.vm) : NULL;
-        if (w7 && CtSceneActorCount(fm->f.vm) > 1) { tp = (w7[FV_OBJ_PRIO + fm->pObj * 2] >> 4) & 3; bp = (w7[FV_OBJ_PRIO + 1 + fm->pObj * 2] >> 4) & 3;
-          // ...as the lead's template took them, like every object's below (move.c CtAnimShownPrio): the step commit's
-          // store (C0/9D62) is on the screen only from his next template. field_obj_priority_pair.md.
-          { uint8_t lp0, lp1;
-            if (CtSceneFrameLegsOn() && CtAnimShownPrio(fm->pObj, &lp0, &lp1)) { tp = (lp0 >> 4) & 3; bp = (lp1 >> 4) & 3; } } }   // (THE LEAD'S TEMPLATE TOO)
-        else { footPrio(&fm->f.C, (int)fm->px, footY, &tf, &bf); tp = tf ? 3 : 2; bp = bf ? 3 : 2; }
-        tf = tp == 3; bf = bp == 3; }
-      // The step commit's rule (C0/9B41: $0C00/$0C01 = 0x20 | (footTileBit << 4)): base priority 2, behind the
-      // priority-1 room foreground, promoted to 3 only by a front foot tile. Through the bed intro the pair stays
-      // 0x20, so the bed frame cuts Crono's legs while the blanket sprite (the stencil pass) hides his upper body.
-      if (dbg.pdbg) fprintf(stderr, "  player pos(%d,%d) footY=%d foottile=(%d,%d) tf=%d bf=%d\n",
-                                     (int)fm->px, (int)fm->py, footY, (int)fm->px / 16, footY / 16, tf, bf);
-      // The lead PC is drawn here, not in the actor loop, so it also needs the lead's own op-0x88 effects and
-      // the window clip the actor loop applies (e.g. the scene-8 gate-entry warp, obj3 fn11 `88 20 1E 08`,
-      // cycles Crono's own palette, and the closing gate clips him).
-      int prstart = 0, prspan = 0, prphase = 0;
-      int prot = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorPalRot(fm->f.vm, fm->pObj, &prstart, &prspan, &prphase) : 0;
-      int pbstart = 0; uint16_t pbbgr[16];
-      int pbn = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorPalBlob(fm->f.vm, fm->pObj, &pbstart, pbbgr) : 0;
-      // The lead PC is not exempt from his own priority pair: the ROM parks the PC at OBJ priority 0 and lets the window
-      // decide (around the Telepod: $0F80 = 00, pair 00/00; the script promotes him to $0F80 33, pair 30/30 after). The
-      // pair is read per unit: drawSprite stencils a priority-0/1 pixel back to the map wherever the window has not taken
-      // BG1/BG2 off it. pOccl is the trace's "both halves".
-      int pPv = (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1) ? CtSceneActorPrio(fm->f.vm, fm->pObj) : 0x80;
-      int pOccl = tp < 2 && bp < 2;
-      CtStencilSrc pStenSrc = ctFrameMapStencil(map);
-      const uint8_t* pShadow = NULL;                     // the lead's OBJ palette slot row ($0F81,X >> 1)
-      if (fm->f.vm && fm->pObj >= 0) { const uint8_t* m7e = CtSceneMem7E(fm->f.vm);
-        pShadow = g_fieldCgram + 0x100 + ((m7e[0x0F81 + fm->pObj * 2] >> 1) & 7) * 32; }   // (the uploaded rows, C0/712E)
-      if (fm->f.vm && fm->pObj >= 0) g_bObjPalCur = (CtSceneMem7E(fm->f.vm)[0x0F81 + fm->pObj * 2] >> 1) & 7;   // its OAM palette
-      g_motOwn = CtMotSprite(fm->mot, fm->pObj, (int)fm->px, (int)fm->py);
-      // A frame whose main loop stops in a sound upload never reaches its integrate (the lead's `$1800/$1880 +=
-      // velocity`, C0/AAFD from C0/A810 at C0/00D3, comes after the event pass a script's `JSL C7/0004` holds). The
-      // host's (px, py) took the step on the first frame and the VM commits it on the resume, so the picture is drawn
-      // from the words.
-      double dpx = fm->px, dpy = fm->py;
-      if (fm->f.vm && fm->pObj >= 0 && CtSceneMainLoopParked(fm->f.vm) && CtSceneActorCount(fm->f.vm) > 1) {
-        const uint8_t* lw = CtSceneMem7E(fm->f.vm);
-        dpx = (lw[0x1800 + fm->pObj * 2] | (lw[0x1801 + fm->pObj * 2] << 8)) / 16.0;
-        dpy = (lw[0x1880 + fm->pObj * 2] | (lw[0x1881 + fm->pObj * 2] << 8)) / 16.0;
-      }
-      int pnp = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, leadSpr, af, (int)dpx - fm->camx, (int)dpy - fm->camy, fm->front, tp, bp,
-                 prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,
-                 0, fm->pmask, pShadow, &pStenSrc, fw);
-      g_bObjPalCur = -1;
-      if (dbg.actDbg && !g_drawSpriteOff) fieldLeadPrioTrace(fm, pPv, pOccl, pnp > 0);   // (else the OAM pass's, field.c)
-      // (post-control the player walks behind room foreground tiles normally, via footPrio)
-    } else {
-      int o = fm->order[i], pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-      int pv = CtSceneActorPrio(fm->f.vm, o), tf, bf;
-      // The op-0x8E byte is the auto switch: $0F80 bit 7 chooses what fills $0C00/$0C01 in the three routines that write
-      // the pair (C0/4C74 the op, C0/4C42 the loader's re-derive, C0/AD90 + C0/ADFA the mover's). Set -> auto, the foot
-      // tile's prop bit 6 (C0/4C8B-4CA8: 0x20 | (prop & 0x40) >> 2); clear -> fixed: $0C01 (bottom) = pv & 0x30, $0C00
-      // (top) = (pv << 4) & 0x30 (C0/4CB7-4CC8, C0/ADD7-ADE8). The render reads the stored pair, since other writers
-      // (C0/9DC3, the restores) can change it after these. field_obj_priority_pair.md.
-      int tp, bp;                                            // each byte's OBJ priority 0-3 (drawSprite, per unit)
-      { const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
-        tp = (w7[FV_OBJ_PRIO + o * 2] >> 4) & 3;                     // $0C00, the top half
-        bp = (w7[FV_OBJ_PRIO + 1 + o * 2] >> 4) & 3;                     // $0C01, the bottom half
-        // ...as the object's template took them: the pieces' attributes are the template's (C0/CD47..), so a pair the
-        // mover changed since is on the screen only from the next template (move.c CtAnimShownPrio).
-        { uint8_t tp0, tp1;
-          if (CtSceneFrameLegsOn() && CtAnimShownPrio(o, &tp0, &tp1)) { tp = (tp0 >> 4) & 3; bp = (tp1 >> 4) & 3; } }   // (THE TEMPLATE'S PRIORITY)
-        tf = tp == 3; bf = bp == 3; }
-      int rstart = 0, rspan = 0, rphase = 0;                 // op-0x88 palette rotation (the Telepod swirl)
-      int rot = CtSceneActorPalRot(fm->f.vm, o, &rstart, &rspan, &rphase);
-      int bstart = 0; uint16_t bbgr[16];                     // op-0x88 blob (the contour ring)
-      int bn = CtSceneActorPalBlob(fm->f.vm, o, &bstart, bbgr);
-      if (dbg.drawDbg)
-        fprintf(stderr, "[draw f%d] obj%d spr=%d af=%d at(%d,%d) foot(%d,%d) prio=%02X mode=%02X topF=%d botF=%d layer=%d solid=%d rot=%d/%d/%d blob=%d@%d\n",
-                fm->frameNo, o, sp, fm->actorAf[o], ax, ay, ax/16, ay/16, pv, CtSceneActorMode(fm->f.vm, o) & 0xFF, tf, bf, fieldPrioLayer(pv), CtSceneActorSolid(fm->f.vm, o), rstart, rspan, rphase, bn, bstart);
-      // A PC revealed inside the gate shares the gate's priority through $0F80/$0C00/$0C01: the draw list reads it
-      // (a fixed prio-0/1 object is an occluder), and an occluder carries the window clip through `sten[i]`.
-      const uint8_t* aShadow = NULL;                     // the object's OBJ palette slot row ($0F81,X >> 1)
-      { const uint8_t* m7e = CtSceneMem7E(fm->f.vm);
-        aShadow = g_fieldCgram + 0x100 + ((m7e[0x0F81 + o * 2] >> 1) & 7) * 32; }
-      g_bObjPalCur = (CtSceneMem7E(fm->f.vm)[0x0F81 + o * 2] >> 1) & 7;   // its OAM palette (the colour window's math)
-      // A whole-object occluder (sten[i]) was already stencilled above and draws only inside the window here; any
-      // other object may still carry a priority-0/1 unit, which drawSprite stencils itself from the same map.
-      CtStencilSrc aStenSrc = ctFrameMapStencil(map);
-      g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
-      int np = drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, sp, fm->actorAf[o], ax - fm->camx, ay - fm->camy, fm->front, tp, bp,
-                 rot ? rstart : 0, rot ? rspan : 0, rphase, bstart, bn, bbgr,
-                 (fm->winOn && (fm->sten[i] || CtSceneActorColorGated(fm->f.vm, o))) ? fm->winOn : 0, NULL, aShadow,
-                 fm->sten[i] ? NULL : &aStenSrc, fw);
-      g_bObjPalCur = -1;
-      if (fm->sten[i]) fm->occlDrawn += np;
-    }
-  }
 }
 
 // main()'s frame loop, the block under `while (SDL_PollEvent(&fm->e))`: moved out unchanged (D8).

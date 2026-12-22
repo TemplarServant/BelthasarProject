@@ -1336,7 +1336,7 @@ void battleObjVramEnter(void) {                            // C0/0918's save: th
   g_ctBattleObjUploadHook = battleObjUpload;
   memcpy(g_bObjVram, g_fieldVram, sizeof g_bObjVram); memset(g_bObjVramDirty, 0, sizeof g_bObjVramDirty);
   for (int c = 0; c < 11; c++) g_bObjBlankGen[c] = ~0u;
-  g_bObjVramOn = !off && g_fieldVramReal && fieldOamRenderOn();
+  g_bObjVramOn = !off && g_fieldVramReal;
 }
 const uint16_t* CtBattleObjVramImage(void) { return g_bObjVramOn ? g_bObjVram : NULL; }   // (the pieces check)
 void battleObjVramLeave(void) {                            // the return: those words are the field's again
