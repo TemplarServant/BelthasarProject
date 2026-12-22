@@ -546,7 +546,8 @@ its left edge, 6 and 112: the 16:9 picture equal on both paths, sides included. 
 The suite with the switch on (lab, 2026-11-17, before the fixes above): 1084 pass, 10 fail -- the ending, the Day of
 Lavos, the menu shell, the chest, the forest glide and GATO's won sequence are fixed since; the two checks that print
 the sheet drawer's own counters (`[iris]` / `[pcprio]`: field-scene8-gate-portal-draws-inside-window,
-field-gate-lead-pc-obeys-its-priority-byte) run it explicitly (CT_OAMRENDER=0) -- the OAM path's window and priority at
+field-gate-lead-pc-obeys-its-priority-byte) ran it explicitly (CT_OAMRENDER=0) until 2026-12-22, when fieldOamDraw got
+its own census (CtObjCensus) and they moved to it -- the OAM path's window and priority at
 the Telepod are graded by the transition and arrival checks against the cartridge; rom-free-no-dump-gate pins the
 demo's picture hash, which changes at the flip (f4217); the playthrough legs with the switch on: every leg read so far
 equals its pin.

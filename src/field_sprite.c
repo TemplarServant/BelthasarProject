@@ -130,6 +130,7 @@ uint8_t* fieldReadLakeWram(const char* path) {
 // (fieldOamDraw): `idx` (stride CT_SPR_W) inside `box` the colour indices, `pal` the 16 colours (RGB), `half` per pixel
 // the unit (0 top -> topPrio, 1 bottom -> botPrio, 2 a fixed priority 2; NULL: every pixel topPrio); pixel (x, y) lands
 // on the frame at (ox + x, oy + y). Returns the pixels it put on screen.
+static int g_lowCut, g_lowWin;   // (fieldOamDraw's census: priority-0/1 pixels a BG pixel beat, and drawn inside the window)
 int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t* pal, const uint8_t* half,
                         int topPrio, int botPrio, int ox, int oy, uint8_t* front, int winClip, uint8_t* allMask,
                         const CtStencilSrc* sten, const CtFrameWindows* fw) {
@@ -166,6 +167,7 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
           const size_t mi = (size_t)my * sten->W + mx;
           CtMapPixel wp; const int part = bgWinPart(fw, px, py, sten->W, sten->H); if (part) bgWinPixel(fw, mi, &wp);
           memcpy(fb + ((size_t)py * g_fw + px) * 3, part ? wp.rgb : sten->base + mi * 3, 3);
+          g_lowCut++;
           if (front) front[(size_t)py * g_fw + px] = 0;
           CtMotTag(g_mot, px, py, g_motOwn);                         // (the map's pixel, the occluder's: it covers)
           CtMotSpriteHole(g_mot, px, py, g_motOwn);
@@ -197,6 +199,7 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
       plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]);
       if (px >= 0 && px < g_fw && py >= 0 && py < CAMH) {
         nplot++;
+        if (p < 2 && win) g_lowWin++;
         // The pixel that wins OBJ-vs-OBJ carries its priority against the BG: a priority-2 unit drawn over an
         // earlier priority-3 one goes behind the foreground again (the mask is per pixel, not a latch).
         if (front) {
@@ -370,9 +373,10 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
 }
 // The reference backend's sprite pass: it reads the frame's sprite part (and its windows, fw) and nothing of the engine's state.
 int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
-                        const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw) {
+                        const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw, CtObjCensus* cen) {
   static uint8_t idx[CT_SPR_W * CT_SPR_H];
-  int nplot = 0;
+  int nplot = 0, leadN = 0, leadLowN = 0;
+  g_lowCut = g_lowWin = 0;
   static uint8_t keep[128][16];                            // per entry and sprite row: the slivers drawn (bit per 8 px)
   memset(keep, 0, sizeof keep);
   for (int p = 1; p <= 224; p++) {                        // the PPU's lines 1-224 = the picture's rows 0-223
@@ -426,11 +430,17 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
     int box[4] = { 0, 0, size - 1, size - 1 }, pr = q->prio;
     // An entry whose Y is 224 or more shows only its rows that wrap past line 255 onto the top: it stands at Y - 256.
     if (fo->boot) g_bObjSubPrio = pr;                      // (a fight's boot: its foreground pass reads the priority)
-    nplot += spritePixels(fb, idx, box, fo->pal[q->pal], NULL, pr, pr, viewX + x, viewY + (y >= 224 ? y - 256 : y) + 1, front, winClip,
+    const int np = spritePixels(fb, idx, box, fo->pal[q->pal], NULL, pr, pr, viewX + x, viewY + (y >= 224 ? y - 256 : y) + 1, front, winClip,
                           NULL, sten, fw);
+    nplot += np;
+    if (cen) {
+      if (pr < 2) cen->drawn += np;
+      if (q->owner >= 0 && q->owner == cen->lead) { cen->leadShown += np; leadN++; leadLowN += pr < 2; }
+    }
     if (fo->boot) g_bObjSubPrio = -1;
     g_bObjPalCur = -1;
   }
+  if (cen) { cen->cut = g_lowCut; cen->win = g_lowWin; cen->leadLow = leadN && leadLowN == leadN; }
   return nplot;
 }
 
