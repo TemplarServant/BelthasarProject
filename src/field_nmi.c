@@ -288,6 +288,16 @@ void fieldSpriteOwners(FieldMain* fm) {
   }
 }
 
+// CT_ACTDBG: the lead PC's own depth answer, printed only when it changes: his $0F80 byte, whether his priorities make him
+// an occluder (0/1), whether a window is open, and whether he ended up on screen.
+void fieldLeadPrioTrace(const FieldMain* fm, int pv, int occl, int vis) {
+  static int lastPv = -1, lastOccl = -1, lastWin = -1, lastVis = -1;
+  const int win = fm->winOn;
+  if (pv == lastPv && occl == lastOccl && win == lastWin && vis == lastVis) return;
+  fprintf(stderr, "[pcprio f%d] $0F80=%02X occl=%d win=%d vis=%d\n", fm->frameNo, pv & 0xFF, occl, win, vis);
+  lastPv = pv; lastOccl = occl; lastWin = win; lastVis = vis;
+}
+
 // main()'s frame loop, the block under `for (int i = 0; !fm->battleCompose && i < fm->n; i++)`: moved out unchanged (D8).
 void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map) {
   for (int i = 0; !fm->battleCompose && i < fm->n; i++) {
@@ -388,14 +398,7 @@ void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap
                  prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,
                  0, fm->pmask, pShadow, &pStenSrc, fw);
       g_bObjPalCur = -1;
-      // CT_ACTDBG: the lead PC's own depth answer, printed only when it changes: the byte, whether
-      // that makes him an occluder, whether a window is open, and whether he ended up on screen.
-      { static int lastPv = -1, lastOccl = -1, lastWin = -1, lastVis = -1;
-        int win = fm->winOn, vis = pnp > 0;
-        if (dbg.actDbg && (pPv != lastPv || pOccl != lastOccl || win != lastWin || vis != lastVis)) {
-          fprintf(stderr, "[pcprio f%d] $0F80=%02X occl=%d win=%d vis=%d\n", fm->frameNo, pPv & 0xFF, pOccl, win, vis);
-          lastPv = pPv; lastOccl = pOccl; lastWin = win; lastVis = vis;
-        } }
+      if (dbg.actDbg && !g_drawSpriteOff) fieldLeadPrioTrace(fm, pPv, pOccl, pnp > 0);   // (else the OAM pass's, field.c)
       // (post-control the player walks behind room foreground tiles normally, via footPrio)
     } else {
       int o = fm->order[i], pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
