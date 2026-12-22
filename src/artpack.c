@@ -64,25 +64,25 @@ static int folderPackScale(const char* folder) {           // pack.ini's scale; 
   return scale >= 1 && scale <= 4 ? scale : 0;
 }
 static int nameCmp(const void* a, const void* b) { return strcmp((const char*)a, (const char*)b); }
+static int listAdd(char names[][CT_ART_NAME], int n, const char* name) {
+  char path[ART_PATH];
+  if (name[0] == '.' || strlen(name) >= CT_ART_NAME) return n;
+  snprintf(path, sizeof path, "packs/%s", name);
+  if (folderPackScale(path)) snprintf(names[n++], CT_ART_NAME, "%s", name);
+  return n;
+}
 int CtArtPackList(char names[][CT_ART_NAME], int max) {
-  int n = 0; char path[ART_PATH];
+  int n = 0;
 #ifdef _WIN32
   WIN32_FIND_DATAA fd;
-  HANDLE h = FindFirstFileA("packs/*", &fd);
-  for (int more = h != INVALID_HANDLE_VALUE; more && n < max; more = FindNextFileA(h, &fd)) {
-    const char* name = fd.cFileName;
-#else
-  DIR* d = opendir("packs");
-  for (struct dirent* e; d && n < max && (e = readdir(d));) {
-    const char* name = e->d_name;
-#endif
-    if (name[0] == '.' || strlen(name) >= CT_ART_NAME) continue;
-    snprintf(path, sizeof path, "packs/%s", name);
-    if (folderPackScale(path)) snprintf(names[n++], CT_ART_NAME, "%s", name);
-  }
-#ifdef _WIN32
+  const HANDLE h = FindFirstFileA("packs/*", &fd);
+  int more = h != INVALID_HANDLE_VALUE;
+  while (more && n < max) { n = listAdd(names, n, fd.cFileName); more = FindNextFileA(h, &fd); }
   if (h != INVALID_HANDLE_VALUE) FindClose(h);
 #else
+  DIR* d = opendir("packs");
+  const struct dirent* e;
+  while (d && n < max && (e = readdir(d))) n = listAdd(names, n, e->d_name);
   if (d) closedir(d);
 #endif
   qsort(names, (size_t)n, CT_ART_NAME, nameCmp);
