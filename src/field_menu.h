@@ -6,6 +6,7 @@
 
 void fieldMenuShellFrame(FieldMain* fm);
 void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld);
+void fieldMenuExchDraw(const FieldMain* fm, const CtMenuHost* mh, uint8_t* fb);
 void fieldMenuInput(FieldMain* fm);
 void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);
 void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);

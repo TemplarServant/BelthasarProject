@@ -505,7 +505,7 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   op is stepped over at its park with the RAM the screen would leave ($2990 bit 6 from `CT_ATBSEL` when the router
   would run the selector, $299F, the name record) and no frame of the screen is drawn.
 
-The selector's picture is the menu engine's (`CtMenuRenderAtbSel`, src/menu.c; the bake src/data/atbsel.h is retired,
+The selector's picture is the menu engine's (`CtMenuDrawAtbSel`, src/menu_config_pic.c; the bake src/data/atbsel.h is retired,
 2026-12-14): C2/E576's display list `$FF:C429` (BG1's string 0x24 over the title characters `$FF:F008` and `$FF:F488`,
 its VOFS HDMA `$FF:BA1B`; BG2's window, op 04, with window list 9's gradient), the hand at the row's node of `$FF:B7FA`,
 and the description typed into BG3 by the task C2/FA49 / C2/FAA8 (the shell's typewriter, two characters a call from

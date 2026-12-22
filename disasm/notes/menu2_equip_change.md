@@ -1799,10 +1799,11 @@ roster (`$85 = $75`): the reserve members join the Equip screen. MEASURED with t
   after one), and C2/9D3D: the dim (C2/9E76, `$0412` unchanged), `$71`, the blip, the detail. MEASURED: Frog bright and
   Marle coming in dim through f171-f181, Marle bright with her detail at f182.
 
-The port: `CtMenuSetPanelWindow` (the window the panel column draws, `$0413` on the Equip screen and its ribbon hover;
-the Tech screen keeps the three active slots -- its own window `$0419` / `$041A`, C2/BA4F, is not ported),
+The port: `mWindowSlot` (menu.c: the `$2980` slot on a row of the member window, from `$0413` on the Equip screen and its
+ribbon hover and from `$041A`, C2/BA4F, on the Tech screen),
 `CtMenuPanelData` over all nine `$2980` slots, the member select's rows in `$0412` / `$0413` / `$71` (menuStatSlot the
-`$2980` slot of `$71`), C2/9E76's bright box by the window's row (`mCharSelSlot`), `CtMenuRenderEquipMemberSlide`.
+`$2980` slot of `$71`), C2/9E76's bright box by the window's row, the member's slide.
+(Since 2026-12-22 the screen is `CtMenuEquipFill` in menu_equip.c and `CtMenuDrawEquip` in menu_equip_pic.c.)
 `tools/menu_audit_cmp.py equiproster` 0 of 477 frames and `equiproster2` (down a member and back up) 0 of 377 (regress
 `menu-equip-whole-roster-member-select-vs-oracle`, `menu-equip-member-scroll-both-ways-vs-oracle`).
 
