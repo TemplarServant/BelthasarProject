@@ -316,6 +316,8 @@ of the script's own (92 C0/4E73, 9C 4EC7, 9D 4F0A), toward an object or a party 
   drain stores the frame it is about to stage in `$EE` before it asks for the arena slots (CC0B, CF2B, D297, D553, D615 `STA
   $EE`), so on the cartridge `$01EE` is the last heading only until the next frame change. The drain stores it now.
 
+* **Op 7A's distance takes its sign from the borrow** (4D55 / 4DA8 `BCS`), not from bit 7 of the difference: a target 128
+  tiles or more ahead divides the difference as it is. The port asked bit 7; the grid now holds both cases.
 
 MEASURED: --sweepops 215 opcodes, 12900 / 12900 (9A and A0 joined the grid: 60 cases each over the ticket, `$1A80`, the
 snap bit and the arrival; C0/ACFD's wall arm is --sweepacfd's, the grid never sets `$1C80` bit 0). The attract (scene 433,

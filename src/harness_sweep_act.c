@@ -643,15 +643,16 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
   // three ticket sources (X divide / Y divide / the literal) do not all run. Its speed feeds C0/AC69,
   // so that must vary too.
   if (OPS[oi].op == 0x7A) {
-    r[MR_FIELD_OBJ_X + 1 + idx] = 0x20; r[MR_FIELD_OBJ_Y + 1 + idx] = 0x30;      // this object's tile
-    // One row puts the target behind the object ($10 against a tile of $20): without a negative delta
-    // the `EOR #FF / INC A` magnitude step is never taken.
-    { static const uint8_t TX[5] = { 0x35, 0x20, 0x10, 0x20, 0x35 };
+    r[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(sv == 2 ? 0xF8 : 0x20); r[MR_FIELD_OBJ_Y + 1 + idx] = 0x30;   // this object's tile
+    // One row puts the target behind the object ($10 against a tile of $F8): without a borrow the `EOR #FF / INC A`
+    // magnitude step is never taken. The borrow decides (4D55 / 4DA8 BCS), not bit 7 of the difference: that row's
+    // difference is $18, and rows 0 (X, $90) and 1 (Y, $98) have bit 7 set with no borrow.
+    { static const uint8_t TX[5] = { 0xB0, 0x20, 0x10, 0x20, 0x35 };
       r[FV_SCRIPT_IMAGE + 1 + IP + 1] = TX[sv]; }                                     // target X
     // The target must sometimes sit above the object: C0/AC69's velocity sign comes from the heading,
     // which C0/ABA2 recomputes from these tiles at 4D46 (seeding $01EE directly is pointless), and only
     // a negative Y velocity grades AC69's sign extension of $1981.
-    { static const uint8_t TY[5] = { 0x48, 0x48, 0x18, 0x30, 0x48 };
+    { static const uint8_t TY[5] = { 0x48, 0xC8, 0x18, 0x30, 0x48 };
       r[FV_SCRIPT_IMAGE + 1 + IP + 2] = TY[sv]; }                                     // target Y
     r[FV_SCRIPT_IMAGE + 1 + IP + 3] = (uint8_t)(0x03 + sv);                           // operand 3
     r[FV_OBJ_SPEED + idx] = (uint8_t)(sv == 4 ? 0x00 : 0x20 + sv * 8);          // speed -> AC69

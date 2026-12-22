@@ -2803,11 +2803,11 @@ int CtVmOp7A(uint8_t* r, const uint8_t* rom, const uint8_t* script, int ip, int 
       int dx = (r[FV_HEADING_TARGET_X] - r[FV_HEADING_FROM_X]) & 0xFF, vx = r[FV_OBJ_VEL_X + idx];   // 4D4E-4D51 / 4D64
       int dy = (r[FV_HEADING_TARGET_Y] - r[FV_HEADING_FROM_Y]) & 0xFF, vy = r[FV_OBJ_VEL_Y + idx];   // 4DA1-4DA4 / 4DB7
       if (dx != 0 && vx != 0) {
-        int a = (dx & 0x80) ? ((-dx) & 0xFF) : dx;       // 4D55-4D59 -- magnitude, not a signed int
+        int a = (r[FV_HEADING_TARGET_X] < r[FV_HEADING_FROM_X]) ? ((-dx) & 0xFF) : dx;   // 4D55 BCS -- the borrow, not bit 7
         int b = (vx & 0x80) ? ((-vx) & 0xFF) : vx;       // 4D69-4D6D
         tick = ((a << 8) / b) & 0xFF;                    // 4D5F $4204 / 4D6E $4206 / 4D79 $4214
       } else if (dy != 0 && vy != 0) {
-        int a = (dy & 0x80) ? ((-dy) & 0xFF) : dy;       // 4DA8-4DAC
+        int a = (r[FV_HEADING_TARGET_Y] < r[FV_HEADING_FROM_Y]) ? ((-dy) & 0xFF) : dy;   // 4DA8 BCS
         int b = (vy & 0x80) ? ((-vy) & 0xFF) : vy;       // 4DBC-4DC0
         tick = ((a << 8) / b) & 0xFF;                    // 4DB2 / 4DC1 / 4DCC
       } else {
