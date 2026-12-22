@@ -751,8 +751,6 @@ int g_bObjPalCur = -1;
 CtMotFrame* g_mot;
 int g_motOwn;
 CtMotFrame g_motBuf[2];                   // this frame's record and the previous one's (hostPresent swaps them)
-static CtHdFrame* g_hostHd;               // the replaced figures of the frame last presented (a mod), or NULL...
-static const CtMotFrame* g_hostHdMot;     // ...and its owners
 static CtFrameMap g_frameMap;             // the frame's map part (frame.h): fieldFrameMapFill, once a frame
 int g_motIdx;
 int g_motViewX;                           // the 256-wide view's left in this frame's picture (the widescreen's sides)
@@ -913,7 +911,9 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
     fb = g_hostSeqBuf; w = CAMW + 2 * g_seqRecs[g_seqRecIdx].side;
   }
   fb = hostFitWidth(fb, &w);
-  const int hd = g_hostHd && !interp && t >= 256 && w == CAMW;
+  CtMotFrame* const mcur = &g_motBuf[g_motIdx];
+  if (mcur->hd && !mcur->hd->live) mcur->hd = NULL;                // (another pack since: its art is gone)
+  const int hd = mcur->hd && w == mcur->w;
   if (k == 1 && !hd) { hostUpload(pr, fb, w, CAMH); return; }
   size_t n = (size_t)w * k * CAMH * k * 3;
   if (g_hostPicN < n) { free(g_hostPic); g_hostPic = (uint8_t*)malloc(n); g_hostPicN = g_hostPic ? n : 0; }
@@ -926,7 +926,6 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
                                                            owRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic))))
     CtMotRaster(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic);
   g_ctMotNoFrac = noFrac;
-  if (hd) CtHdDraw(g_hostHd, g_hostHdMot, k, g_hostPic);
   hostUpload(pr, g_hostPic, w * k, CAMH * k);
 }
 static void hostUploadPicture(CtPresenter* pr, const uint8_t* fb) { hostUploadPictureAt(pr, fb, CAMW, 256, 0); }
@@ -1012,6 +1011,15 @@ int hostInterp(CtPresenter* pr) {
   if (!g_hostInteractive || g_noPace || !st->interpolate || getenv("CT_OVERLAY_SHOT")) return 0;
   return !st->vsync || hostRefreshHz(pr) > 61;
 }
+// CT_UPSHOTS_T=<0..256> (probe): each frame's picture is the one between it and the last at that moment, in a run with no
+// frames between; -1: not asked for.
+static int hostProbeAt(void) {
+  static int t = -2;
+  if (t == -2) { const char* v = getenv("CT_UPSHOTS_T"); t = v && *v ? atoi(v) : -1; if (t > 256) t = 256; }
+  return t;
+}
+// Will frames between be asked of the frame being composed? (What draws them is kept only then.)
+int hostBetween(CtPresenter* pr) { return hostInterp(pr) || hostProbeAt() >= 0 || getenv("CT_NATIVECHECK"); }
 // CT_INTERP_TRACE=1: every 300 frames, the presents a frame got and the redraw's cost
 static long g_interpPresents, g_interpFrames; static double g_interpMs;
 // CT_MOTCHECK=1 (=2: every frame): the owners against the game itself. Each frame that moved is put back where the
@@ -1275,10 +1283,10 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
     }
     if (nc) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
-  { CtHdFrame* hd = CtHdGet(); g_hostHd = hd && hd->on && !hd->ref && cur->valid ? hd : NULL; g_hostHdMot = cur; if (hd) hd->on = 0; }
+  { CtHdFrame* hd = CtHdGet(); cur->hd = hd && hd->on && !hd->ref && cur->valid ? hd : NULL; if (hd) hd->on = 0; }
   int interp = hostInterp(pr), presents = 0;
   hostSeqFrame(cur, fb, w, interp, frameNo - 1);
-  if (g_hostSkipPresent) { g_hostPresentSkips++; hostUploadPictureAt(pr, fb, w, 256, 0); hostUpShot(frameNo - 1); hostFrameDone(interp); return; }
+  if (g_hostSkipPresent) { g_hostPresentSkips++; { const int at = hostProbeAt(); hostUploadPictureAt(pr, fb, w, at < 0 ? 256 : at, at >= 0); } hostUpShot(frameNo - 1); hostFrameDone(interp); return; }
   if (getenv("CT_INTERP_TRACE") && atoi(getenv("CT_INTERP_TRACE")) > 1)
     fprintf(stderr, "interp: f%d valid %d t0 %.0f slot+%.1f ms\n", frameNo, cur->valid, g_hostT0,
             g_hostT0 >= 0 ? hostNowMs() - (g_hostT0 + (double)g_hostFrames * HOST_FRAME_MS) : 0.0);
@@ -1299,7 +1307,8 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
       if (!st->vsync) SDL_Delay(1);
     }
   }
-  if (!presents) { hostUploadPictureAt(pr, fb, w, 256, interp); hostDrawPicture(pr); hostSwap(pr); presents = 1; }
+  if (!presents) { const int at = hostProbeAt();
+    hostUploadPictureAt(pr, fb, w, at < 0 ? 256 : at, at < 0 ? interp : 1); hostDrawPicture(pr); hostSwap(pr); presents = 1; }
   g_interpPresents += presents;
   if (++g_interpFrames % 300 == 0 && getenv("CT_INTERP_TRACE")) {
     fprintf(stderr, "interp: %.2f presents/frame, redraw %.2f ms/present (%d Hz, interp %d)\n",
@@ -3431,13 +3440,14 @@ int main(int argc, char** argv) {
       CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
       if (hd) {
         // (not with a caption under the colour window's math: field_caption_plane.md sec. 7, the map's pixel covers it there)
-        const int plain = fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd && fm->f.base && !fm->arenaShift && !hostInterp(fm->pr) &&
+        const int plain = fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd && fm->f.base && !fm->arenaShift &&
                           !(g_frameCaption.on && fieldColPassOn(&g_frameWin));
         fieldHdDecide(hd, &fo, &fm->assets, &g_frameWin, fm->fillHold - 1, plain);
         if (hd->on && !hd->ref) {                          // the picture with no sprite, through the same passes (nothing they
           uint8_t* const fb = fm->fb;                      //   mark outlives the ones below, which run again over the sprites)
           memcpy(hd->under, fb, sizeof hd->under); memset(hd->cover, 0, sizeof hd->cover);
           fm->fb = hd->under; fieldOverSprites(fm, map, hd->cover); fm->fb = fb;
+          memcpy(hd->own, fm->mot->own, sizeof hd->own);
         }
       }
       fieldOamDraw(&fo, fm->fb, fm->front, fm->wideW > CAMW ? fm->wideX : 0, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
@@ -3473,7 +3483,7 @@ int main(int argc, char** argv) {
     // are the reprojection's (CtMotRaster), from the frame's own picture.
     { static CtSceneLayers motLayers[2]; static CtFieldNativeFx motFx[2];
       if (fm->mot->valid && !g_bg3RowOn && !g_objSubMixed && !g_frameWin.colFixMap && !CtFieldSceneRingCells(fm->f.sd, NULL) &&
-          (hostInterp(fm->pr) || getenv("CT_NATIVECHECK")) &&
+          hostBetween(fm->pr) &&
           map->layers) {
         motLayers[g_motIdx] = *map->layers;            // (its own copy: the host's fields below, and the last frame's kept)
         fm->mot->native = &motLayers[g_motIdx];

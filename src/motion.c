@@ -1,13 +1,14 @@
 // motion.c -- see motion.h.
 #include "motion.h"
 #include "field_ram.h"
+#include "hdraster.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
 
 void CtMotBegin(CtMotFrame* m, int w) {
-  m->nspx = 0; m->native = NULL; m->owNative = NULL; m->nativeFx = NULL;
+  m->nspx = 0; m->native = NULL; m->owNative = NULL; m->nativeFx = NULL; m->hd = NULL;
   m->valid = 0; m->w = w < 1 ? 1 : w > CT_MOT_W ? CT_MOT_W : w; m->mx0 = -(1 << 30); m->mx1 = 1 << 30; m->nspr = 0; m->canvas = NULL; m->cW = m->cH = 0; m->bright = 15;
   m->camX = m->camY = m->bg3X = m->bg3Y = 0; m->o2x = m->o2y = m->o3x = m->o3y = 0; m->canvasX0 = m->canvasY0 = 0;
   m->camE = 0; m->w7 = NULL;
@@ -267,6 +268,12 @@ static void upscale(const uint8_t* fb, int w, int k, uint8_t* out) {
   }
 }
 
+// The frame as it was composed, at k x, its figures' other art included.
+static void still(const CtMotFrame* cur, const uint8_t* fb, int w, int k, uint8_t* out) {
+  upscale(fb, w, k, out);
+  if (cur && cur->hd && w == cur->w) CtHdDraw(cur->hd, cur, k, out);
+}
+
 // Who is in front where two owners' blocks meet, pairwise, as the picture was composed: screen-fixed pixels over all,
 // then the caption plane in front; between two sprites the one painted later (OBJ against OBJ is draw order); a sprite
 // against the map's priority-1 foreground by its front bit; any sprite over the map behind it; then BG1 > BG2 > BG3 /
@@ -289,15 +296,28 @@ static int wins(int a, int b) {                    // does owner `a` cover owner
   return bgRank(ao) >= bgRank(bo);
 }
 
+// A pixel of a figure's other art, at its sprite's shift, where its owner wins (hdraster.h CtHdEach).
+typedef struct { uint8_t* out, * depth; int W, H, bright; const int* sx, * sy; } MotPut;
+static void motPut(void* to, const CtHdDot* d) {
+  const MotPut* m = (const MotPut*)to;
+  const int X = d->X + m->sx[d->own & 0x7F], Y = d->Y + m->sy[d->own & 0x7F];
+  if ((unsigned)X >= (unsigned)m->W || (unsigned)Y >= (unsigned)m->H) return;
+  const size_t q = (size_t)Y * m->W + X;
+  if (!wins(d->own, m->depth[q])) return;
+  m->depth[q] = (uint8_t)d->own;
+  for (int z = 0; z < 3; z++)
+    m->out[q * 3 + z] = (uint8_t)((dim(d->rgb[z], m->bright) * d->alpha + m->out[q * 3 + z] * (255 - d->alpha) + 127) / 255);
+}
+
 #define JUMP 32                                          // a step this long is a cut, not a motion
 
 void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out) {
   if (k < 1) k = 1;
   if (!cur || !prev || !cur->valid || !prev->valid || cur->scene != prev->scene || cur->w != w || prev->w != w ||
       (t >= 256 && (!cur->qFrac || !prev->qFrac || g_ctMotNoFrac))) {   // (at 256 the frame itself, but for the continuous places)
-    upscale(fb, w, k, out); return; }
+    still(cur, fb, w, k, out); return; }
   int dcx = cur->camX - prev->camX, dcy = cur->camY - prev->camY;
-  if (abs(dcx) > JUMP || abs(dcy) > JUMP) { upscale(fb, w, k, out); return; }
+  if (abs(dcx) > JUMP || abs(dcy) > JUMP) { still(cur, fb, w, k, out); return; }
   // each owner's shift from where this frame drew it, in 1/k pixels: the screen moved D between the frames
   int sx[128], sy[128], any = 0;
   memset(sx, 0, sizeof sx); memset(sy, 0, sizeof sy);
@@ -348,19 +368,23 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   }
   #undef RK
   for (int i = 0; i < 128; i++) any |= sx[i] | sy[i];
-  if (!any) { upscale(fb, w, k, out); return; }
+  if (!any) { still(cur, fb, w, k, out); return; }
 
   int W = w * k, H = CT_MOT_H * k;
   static uint8_t* depth; static size_t depthN;
   if (depthN < (size_t)W * H) { free(depth); depth = (uint8_t*)malloc((size_t)W * H); depthN = depth ? (size_t)W * H : 0; }
-  if (!depth) { upscale(fb, w, k, out); return; }
+  if (!depth) { still(cur, fb, w, k, out); return; }
   memset(depth, OWN_EMPTY, (size_t)W * H);
+  // (with other art: the frame without those figures, and their art over it last)
+  CtHdFrame* const hd = cur->hd; const uint8_t* owners = cur->own;
+  if (hd) { CtHdWithout(hd, cur, fb, k); fb = hd->plain; owners = hd->plainOwn; }
   // every pixel of the frame as a k x k block at its owner's shift; the nearer owner wins an overlap (wins(), above)
   for (int y = 0; y < CT_MOT_H; y++) {
-    const uint8_t* orow = cur->own + y * w;
+    const uint8_t* orow = owners + y * w;
     const uint8_t* srow = fb + (size_t)y * w * 3;
     for (int x = 0; x < w; x++) {
       int own = orow[x], o = own & 0x7F;
+      if (own == CT_HD_AWAY) continue;             // (a figure's other art covers it: what it uncovers is the map canvas)
       int X0 = x * k + sx[o], Y0 = y * k + sy[o];
       int i0 = X0 < 0 ? -X0 : 0, i1 = X0 + k > W ? W - X0 : k;
       if (i0 >= i1) continue;
@@ -379,6 +403,7 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   for (int n = 0; n < cur->nspx; n++) {
     if (cur->spx[n].hole) continue;                // (an occluder's hole: its own pixel, already in place)
     int own = cur->spx[n].own, o = own & 0x7F;
+    if (hd && CtHdEntry(hd, own) >= 0) continue;
     int X0 = cur->spx[n].x * k + sx[o], Y0 = cur->spx[n].y * k + sy[o];
     uint8_t c[3] = { dim(cur->spx[n].r, cur->bright), dim(cur->spx[n].g, cur->bright), dim(cur->spx[n].b, cur->bright) };
     for (int j = 0; j < k; j++) {
@@ -412,5 +437,9 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
       const uint8_t* s = crow + (size_t)cx * 3;
       q[0] = dim(s[0], cur->bright); q[1] = dim(s[1], cur->bright); q[2] = dim(s[2], cur->bright);
     }
+  }
+  if (hd) {
+    MotPut to = { out, depth, W, H, cur->bright, sx, sy };
+    for (int e = 127; e >= 0; e--) if (hd->hd[e]) CtHdEach(hd, e, k, motPut, &to);
   }
 }

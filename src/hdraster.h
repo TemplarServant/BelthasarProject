@@ -6,6 +6,9 @@
 // each sprite entry would show if all its pixels were opaque (`vis`). Once the picture is enlarged, CtHdDraw paints the
 // figures' boxes again at its scale: per block the top opaque sprite pixel, by those three, or what is behind.
 //
+// Between two frames each figure stands where its object is at that moment. The two drawers of those frames (fieldnative.c, the
+// map from its layers; motion.c, the picture moved about) take the art from CtHdEach, a pixel at a time.
+//
 // The art comes from the player's art pack (artpack.h), or from one of three test sources. Each is checked against the same
 // art drawn by the vanilla pass at 256x224 (CT_HDART / CT_HDART_REF; tools/hdart_check.py, tools/artpack_check.py).
 #ifndef CT_HDRASTER_H
@@ -44,6 +47,11 @@ typedef struct CtHdFrame {
   uint8_t vis[128][256];
   uint8_t under[256 * 224 * 3], cover[256 * 224];
   CtHdMix mix;
+  uint8_t own[256 * 224];                  // what each pixel of `under` moves with (motion.h)
+  uint8_t tag[128];                        // the entry's own owner in the picture's record
+  int8_t of[CT_MOT_MAXSPR];                // ...and by draw index, the replaced entry (-1: none)
+  int mixed;                               // art is mixed into the main screen's pixels
+  uint8_t plain[256 * 224 * 3], plainOwn[256 * 224]; int plainK;          // CtHdWithout's
   uint8_t tryFb[256 * 224 * 3], tryFront[256 * 224], tryAll[256 * 224];   // (fieldHdMask's scratch picture)
   long frames, framesOn, figures, refused[CT_HDR_N], px[7];               // the census
 } CtHdFrame;
@@ -53,6 +61,21 @@ int CtHdScale(void);                       // the enlargement the art asks for (
 int CtHdHasSheet(const CtHdFrame* h, int sheet);           // the source has art for the sheet
 // The art of entry e, which shows (sheet, frame, unit) and whose own pixels are in h->art[e]. 0: the source has none.
 int CtHdArt(CtHdFrame* h, int e, const uint8_t* blob, uint32_t len);
+int CtHdOpaque(const CtHdFrame* h, int e, int i);          // does the entry's art draw anything on its pixel i?
 // The replaced figures of the frame `m` over its enlarged picture `out` (RGB, 256k x 224k). A pixel an overlay owns stays.
 void CtHdDraw(CtHdFrame* h, const CtMotFrame* m, int k, uint8_t* out);
+
+// ---- for the frames between ----
+static inline int CtHdEntry(const CtHdFrame* h, int own) {   // the replaced entry whose pixel it is, or -1
+  const int i = (own & 0x7F) - CT_MOT_SPR;
+  return i >= 0 && i < CT_MOT_MAXSPR ? h->of[i] : -1;
+}
+// The frame `fb` (256 wide) without the replaced figures, and its owners: h->plain, h->plainOwn. CT_HD_AWAY: nothing is known to
+// be there, as their art covers the whole pixel.
+enum { CT_HD_AWAY = 0xFE };
+void CtHdWithout(CtHdFrame* h, const CtMotFrame* m, const uint8_t* fb, int k);
+// Every pixel of a replaced entry's art, covered or not, on the picture k times the size, where the frame has it. `hole`: the
+// map's pixel, which wins over the entry and over the sprites behind it.
+typedef struct CtHdDot { int X, Y, alpha, own, hole; const uint8_t* rgb; } CtHdDot;
+void CtHdEach(const CtHdFrame* h, int e, int k, void (*put)(void* to, const CtHdDot* d), void* to);
 #endif

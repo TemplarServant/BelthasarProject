@@ -6,10 +6,12 @@
 //     and colour math, per output pixel;
 //   - every pixel each sprite put down this frame (CtMotFrame.spx, in paint order; an occluder's hole clears what is
 //     under it), at its object's place at t, hidden by the priority-1 foreground unless the pixel is in front of it;
+//   - a figure that takes other art (hdraster.h, a mod): that art in the place of its sprites' pixels;
 //   - screen-fixed pixels (the box, the curtain, blank lines: CtMotSettle's FIXED) from the composed frame;
 //   - the iris, the colour window and the caption plane when cur->nativeFx carries them (fieldnative.h).
 #include "fieldnative.h"
 #include "motion.h"
+#include "hdraster.h"
 #include "scene.h"
 #include <stdlib.h>
 #include <string.h>
@@ -23,9 +25,32 @@ static long fdiv(long a, long b) { long q = a / b; if ((a % b) && ((a < 0) != (b
 static int wrapi(long v, int n) { long r = v % n; if (r < 0) r += n; return (int)r; }
 static uint8_t dimc(uint8_t c, int bright) { return bright >= 15 ? c : bright <= 0 ? 0 : (uint8_t)(c * bright / 15); }
 
+// The sprites' own plane: a pixel's colour, 0 none / 1 a sprite's / 2 one in front of the foreground, its OBJ palette, and how
+// much of it shows (all of it but for other art).
+typedef struct { uint8_t* rgb, * what, * pal, * alpha; int W, H, palNow; const int* sx, * sy; } SprPlane;
+static void planePut(void* to, const CtHdDot* d) {
+  const SprPlane* s = (const SprPlane*)to;
+  const int X = d->X + s->sx[d->own & 0x7F], Y = d->Y + s->sy[d->own & 0x7F];
+  if ((unsigned)X >= (unsigned)s->W || (unsigned)Y >= (unsigned)s->H) return;
+  const size_t q = (size_t)Y * s->W + X;
+  const int behind = (s->what[q] ? s->alpha[q] : 0) * (255 - d->alpha) / 255;   // (what still shows of the sprite there)
+  if (d->hole) { s->alpha[q] = (uint8_t)behind; if (!behind) s->what[q] = 0; return; }
+  const int all = d->alpha + behind;
+  for (int z = 0; z < 3; z++) s->rgb[q * 3 + z] = (uint8_t)((d->rgb[z] * d->alpha + s->rgb[q * 3 + z] * behind + all / 2) / all);
+  s->what[q] = (d->own & CT_MOT_FRONT) ? 2 : 1; s->alpha[q] = (uint8_t)all; s->pal[q] = (uint8_t)s->palNow;
+}
+static int planeArt(SprPlane* s, const CtMotFrame* cur, int from, int to, int k) {   // the other art of the sprites from..to
+  for (; from <= to && from < cur->nspr; from++) {
+    const int e = CtHdEntry(cur->hd, CT_MOT_SPR + from);
+    if (e >= 0) { s->palNow = cur->hd->fo->e[e].pal; CtHdEach(cur->hd, e, k, planePut, s); }
+  }
+  return from;
+}
+
 int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out) {
   const CtSceneLayers* L = (const CtSceneLayers*)cur->native;
   if (!L || !cur->valid || !prev || !prev->valid || cur->scene != prev->scene || cur->w != w || prev->w != w || k < 1) return 0;
+  if (cur->hd && cur->hd->mixed) return 0;
   int dcx = cur->camX - prev->camX, dcy = cur->camY - prev->camY;
   if (abs(dcx) > 32 || abs(dcy) > 32) return 0;
   const double tt = t / 256.0, back = 1.0 - tt;
@@ -70,16 +95,21 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
   }
   #undef FLK
   // the sprites, in paint order, into their own plane: 0 none, 1 a sprite pixel, 2 one in front of the foreground
-  static uint8_t* sp; static uint8_t* spf; static uint8_t* spp; static size_t spN;
+  static uint8_t* sp; static uint8_t* spf; static uint8_t* spp; static uint8_t* spa; static size_t spN;
   if (spN < (size_t)W * H) {
-    free(sp); free(spf); free(spp);
+    free(sp); free(spf); free(spp); free(spa);
     sp = (uint8_t*)malloc((size_t)W * H * 3); spf = (uint8_t*)malloc((size_t)W * H); spp = (uint8_t*)malloc((size_t)W * H);
-    spN = (sp && spf && spp) ? (size_t)W * H : 0;
+    spa = (uint8_t*)malloc((size_t)W * H);
+    spN = (sp && spf && spp && spa) ? (size_t)W * H : 0;
   }
   if (!spN) return 0;
   memset(spf, 0, (size_t)W * H);
+  if (cur->hd) memset(spa, 255, (size_t)W * H);
+  SprPlane plane = { sp, spf, spp, spa, W, H, 0, sx, sy };
+  int artAt = 0;                                           // (the next sprite whose other art is to be drawn)
   for (int n = 0; n < cur->nspx; n++) {
     int own = cur->spx[n].own, o = own & 0x7F;
+    if (cur->hd) { artAt = planeArt(&plane, cur, artAt, o - CT_MOT_SPR, k); if (CtHdEntry(cur->hd, own) >= 0) continue; }
     int X0 = cur->spx[n].x * k + sx[o], Y0 = cur->spx[n].y * k + sy[o];
     uint8_t f = cur->spx[n].hole ? 0 : (own & CT_MOT_FRONT) ? 2 : 1;
     for (int j = 0; j < k; j++) {
@@ -91,9 +121,11 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
         // own priority, so a later priority-2 unit over a priority-3 one goes behind the foreground again; drawSprite)
         spf[q] = f;
         if (f) { sp[q * 3] = cur->spx[n].r; sp[q * 3 + 1] = cur->spx[n].g; sp[q * 3 + 2] = cur->spx[n].b; spp[q] = cur->spx[n].pal; }
+        if (cur->hd) spa[q] = 255;
       }
     }
   }
+  if (cur->hd) planeArt(&plane, cur, artAt, cur->nspr - 1, k);
   const int mainT = L->mainT, subT = L->subT, blend = L->blendEn, fgT = mainT | subT;
   static const uint8_t bitOf[6] = { BL3, BL2, BL1, BL2, BL1, BL3 };
   const int bright = cur->bright, wide = w > 256;
@@ -155,6 +187,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       lrow[i] = L->rgb[i] + (size_t)ly * L->w[i] * 3; crow[i] = L->cov[i] + (size_t)ly * L->w[i];
     }
     const uint8_t* spRow = sp + (size_t)Y * W * 3; const uint8_t* spfRow = spf + (size_t)Y * W; const uint8_t* sppRow = spp + (size_t)Y * W;
+    const uint8_t* spaRow = cur->hd ? spa + (size_t)Y * W : NULL;
     const int capY = fx && fx->capOn ? wrapi(fdiv(capYk + Y, k), fx->capH) : 0;
     const long ys = fdiv(camYk + Y, k) - cur->camY;    // (the frame's row showing this one's map row at t: the world pixels)
     const uint8_t* worldRow = ys >= 0 && ys < CT_MOT_H ? cur->world + (size_t)ys * w : NULL;
@@ -228,14 +261,17 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       // a sprite, unless the priority-1 foreground (BG1 / BG2) is here and the pixel is not in front of it -- and, with
       // OBJ on the main screen, never over BG3's priority-1 pixel there, which is above every OBJ (BGMODE 09; field.c's
       // foreground pass). With OBJ on the sub screen alone the recorded pixel is already the mix the frame drew.
-      int sprPal = 0xFF;
+      int sprPal = 0xFF, part = 0;                       // (part: a pixel of other art that lets some of the map show)
       if (spfRow[X] && !(L->objMain && (mT & BL3) && cv[5])) {
         int fg = !iris && (((fgT & BL1) && cv[4]) || ((fgT & BL2) && cv[3]));
-        if (spfRow[X] == 2 || !fg) { memcpy(c, spRow + X * 3, 3); sprPal = sppRow[X]; }
+        if (spfRow[X] == 2 || !fg) {
+          if (spaRow && spaRow[X] < 255) part = spaRow[X];
+          else { memcpy(c, spRow + X * 3, 3); sprPal = sppRow[X]; }
+        }
       }
       if (fx && fx->capOn && inView) {                   // ...its front cells over everything
         size_t ci = (size_t)capY * fx->capW + capX;
-        if (fx->capOpq[1][ci]) memcpy(c, fx->capRgb[1] + ci * 3, 3);
+        if (fx->capOpq[1][ci]) { memcpy(c, fx->capRgb[1] + ci * 3, 3); part = 0; }
       }
       // the colour window: inside its row, the fixed colour added / subtracted where the pixel's layer has its math bit
       if (fx && fx->colOn && y1 < 224 && xv >= (fx->colL[y1] < 0 ? 0 : fx->colL[y1]) && xv <= (fx->colR[y1] > 255 ? 255 : fx->colR[y1])) {
@@ -251,6 +287,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
             c[ch] = (uint8_t)((r << 3) | (r >> 2));
           }
       }
+      if (part) for (int z = 0; z < 3; z++) c[z] = (uint8_t)((spRow[X * 3 + z] * part + c[z] * (255 - part) + 127) / 255);
       o[0] = dimc(c[0], bright); o[1] = dimc(c[1], bright); o[2] = dimc(c[2], bright);
     }
   }

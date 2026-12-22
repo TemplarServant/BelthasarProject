@@ -26,12 +26,12 @@ static int hdIsUnit(const CtFrameObjs* fo, const CtFrameObj* q, const uint8_t* s
 
 // The figures replaced this frame, from the frame's parts alone, before a sprite is drawn. A figure -- all the entries of
 // one object -- is replaced whole or keeps the ROM's art: every entry has to show what its ids name, and the frame has to
-// be one CtHdDraw can follow. `plain`: a field picture of 256x224 shown as it is (no frames between, no extra lines or
-// sides).
+// be one CtHdDraw can follow. `plain`: a field picture of 256x224 (no extra lines or sides).
 void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, CtAssets* a, const CtFrameWindows* fw, int viewY, int plain) {
   uint8_t done[64] = { 0 };
   int shown = 0;
-  memset(h->hd, 0, sizeof h->hd);
+  memset(h->hd, 0, sizeof h->hd); memset(h->tag, 0, sizeof h->tag); memset(h->of, -1, sizeof h->of);
+  h->mixed = h->plainK = 0;
   h->fo = fo; h->viewY = viewY; h->frames++;
   h->mix = (CtHdMix){ g_objSubRgb, g_objSubBoth, g_objSubSub, g_objSubHalf };
   for (int e = 0; e < 128; e++) shown += hdOnPicture(&fo->e[e]);
@@ -89,6 +89,7 @@ void fieldHdMask(CtHdFrame* h, int e, const uint8_t* lit, int winClip, const CtS
     if (at[i] < 0) continue;
     h->vis[e][i] = h->tryAll[at[i]] ? (g_objSubOn && g_objSubDone[at[i]] ? CT_HDV_MIXED : CT_HDV_SHOWS)
                                     : h->tryFront[at[i]] == 0 ? CT_HDV_HOLE : CT_HDV_NONE;
+    if (h->vis[e][i] == CT_HDV_MIXED && h->mix.both && h->hd[e] && CtHdOpaque(h, e, i)) h->mixed = 1;
     g_objSubDone[at[i]] = done[i];
   }
 }

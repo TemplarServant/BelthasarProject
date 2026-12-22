@@ -451,12 +451,16 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
       fieldHdMask(hd, e, lit, q->owner >= 0 && winOn && q->gated ? winOn : 0, sten, fw);
       g_lowCut = cut; g_lowWin = win;
     }
-    if (!any) continue;
+    const int art = hd && !hd->ref && hd->hd[e];           // (other art may show where the ROM's is clear)
+    if (!any && !art) continue;
     int winClip = 0;
     if (q->owner >= 0) {
       g_motOwn = CtMotSprite(mot, q->owner, q->ownerX, q->ownerY);
       winClip = winOn && q->gated ? winOn : 0;
     } else g_motOwn = CtMotSprite(mot, 0x10000 + e, x, y);
+    if (hd) hd->tag[e] = (uint8_t)g_motOwn;
+    if (art && g_motOwn >= CT_MOT_SPR) hd->of[g_motOwn - CT_MOT_SPR] = (int8_t)e;
+    if (!any) continue;
     g_bObjPalCur = q->pal;                                 // its palette (the colour window's math)
     int box[4] = { 0, 0, size - 1, size - 1 }, pr = q->prio;
     // An entry whose Y is 224 or more shows only its rows that wrap past line 255 onto the top: it stands at Y - 256.
