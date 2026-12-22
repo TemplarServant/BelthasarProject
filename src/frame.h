@@ -173,12 +173,12 @@ typedef struct CtFrameLines {
   uint16_t bg3h[240];           // BG3's H on row y (owBg3HLine: the scroll latch, or the wave's word)
 } CtFrameLines;
 
-// The field's text box this frame, as the window's HDMA hands it out line by line: channel 4's lines (TM's BG3 bit, and
-// whether the line is the box's own record, not the map's block $7F:1520), channel 6's colour math (CGADSUB, COLDATA
-// as it stands on the line) with channel 4's TS, CGWSEL / WOBJSEL as the field NMI pushes them ($0BDE / $0BDB), and
-// channel 5's window 1 edges. Filled by fieldHdmaTmRows / fieldHdmaMathRows (field_window.c); read by the box's draw
-// (host_text.c: the window's PPU draw, the BG3 clip of the text and the hand). Still the per-line rows, not the box as
-// an intent (its place, its band, its text): those are the box machine's state (FieldMain's tb*), not moved here.
+// The field's text box this frame. The box: its place, its open band, its lines of text, the decision's hand, its colours
+// (fieldTextBoxFill, field_frames.c). And the window as its HDMA hands it out line by line: channel 4's lines (TM's BG3
+// bit, and whether the line is the box's own record, not the map's block $7F:1520), channel 6's colour math (CGADSUB,
+// COLDATA as it stands on the line) with channel 4's TS, CGWSEL / WOBJSEL as the field NMI pushes them ($0BDE / $0BDB),
+// and channel 5's window 1 edges (fieldHdmaTmRows / fieldHdmaMathRows, field_window.c): the raster's records, which the
+// reference backend needs and another one would not. Read by drawTextBox (host_text.c).
 typedef struct CtFrameTextBox {
   uint8_t bg3Row[224];      // per line: BG3 is on the main screen (channel 4's TM bit 2)
   uint8_t boxRow[224];      // per line: the line is one of the box's records (not the map's block)
@@ -190,7 +190,17 @@ typedef struct CtFrameTextBox {
   int16_t winL[256], winR[256];   // channel 5's window 1 edges per line, when winOn
   int winOn;                // channel 5 is on
   int mathOn;               // channel 6 was walked (math / ts / fix / cgwsel / wobjsel hold)
+  // The box itself (fieldTextBoxFill, field_frames.c), a dialogue's or a decision's: what is on the screen, not how the
+  // SNES draws it.
+  int on;                   // a box is shown (its close ramp included)
+  int top;                  // its first line (TB_TOPY / TB_BOTY), before the "fill the bottom lines" mod lowers it
+  int band;                 // the half-height open around its middle, in lines ($0127 while a ramp runs; CT_TB_OPEN = whole)
+  const char* str; int len; // the string its lines are cut from (NULL = no text)
+  int linePos[4], lineN[4]; // per line of the window, as VRAM holds it: where it starts in str (-1 = blank), characters typed
+  int handLine;             // the line the decision's hand points at (C0/F05E's), -1 = no hand
+  const CtFramePalette* pal;   // the colours of the window, the text and the hand (NULL: a host without the field's VM)
 } CtFrameTextBox;
+#define CT_TB_OPEN (1 << 20)
 
 // The field's caption plane this frame (BG3 drawn from the VRAM image the staff roll and the captions write,
 // field_caption.c): whether the compose draws it, its scroll, and BG3SC as channel 0 ships it ($7F:14F2). The tiles and

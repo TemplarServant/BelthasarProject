@@ -19,7 +19,7 @@ void fieldLoadPostsWalked(FieldMain* fm);
 void fieldLoadPostsFrame(FieldMain* fm);
 void fieldLoaderFrame(FieldMain* fm);
 void fieldBg3PlaneFrame(FieldMain* fm);
-void fieldChoiceBoxDraw(FieldMain* fm);
+void fieldTextBoxDraw(FieldMain* fm);
 void fieldBattleHudFrame(FieldMain* fm);
 void fieldBattleTestShot(FieldMain* fm);
 void fieldStageEndReboot(FieldMain* fm);

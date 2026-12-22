@@ -3449,7 +3449,7 @@ int main(int argc, char** argv) {
     // window clip it. `isChoice` is 0 whenever tbActive is 0, and tbActive drops on the first frame of the close
     // ramp, so the latch tbWasChoice keeps a closing choice box out of the plain-text arm below (which draws from
     // `tbLine`; a choice box pages with tbPage instead).
-    fieldChoiceBoxDraw(fm);   // the choice box's page.
+    fieldTextBoxDraw(fm);   // the text box.
 
     // The "no PC loaded" check: non-black pixels counted on the composed field frame before the brightness fade,
     // once per scene load (the reboot re-enters the same scene 0). The oracle has none at location 0. The visit

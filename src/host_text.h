@@ -55,10 +55,7 @@ extern const uint8_t* tbWinPx;
 extern int tbWinH;
 extern int tbWinGen;
 extern const uint8_t* g_font;
-extern int tbCream;
-extern const CtFramePalette* g_tbTextCgram;   // (frame.h: the field box's colours, or NULL)
 extern int g_tbBoxes, g_tbWindows, g_tbReopen;
-extern int tbAnimBand;
 extern uint8_t g_winIdx[256 * 80];
 extern int g_winIdxOk;
 extern const uint8_t* nsPortrait[8];
@@ -87,12 +84,10 @@ extern int g_tallBoxOn, g_tallBoxN;                 //   at fillBoxEnd: per box 
 extern int g_tallBoxTop[], g_tallBoxH[], g_tallBoxAt[], g_tallBoxAtH[];   //   (At, AtH); its pixels and number (1..) per
 extern uint8_t g_tallBoxPx[], g_tallBoxM[];         //   pixel, CAMW x CAMH
 void tallBoxReset(void);
-void drawCtWindow(uint8_t* fb, int top, int h);
 int pageChars(const char* s, int start, int end);
 int layoutLines(const uint8_t* font, const char* s, int len, int* lineStart, uint8_t* lineBrk, int maxLines);
-void drawTbSlots(uint8_t* fb, const uint8_t* font, const char* s, int len, const int* pos, const int* n, int top);
 int choiceOptions(const char* s, int start, int end);
-void drawChoiceBox(uint8_t* fb, const uint8_t* font, const char* s, int len, const int* slotPos, const int* slotN, int start, int end, int sel, int full, int atTop, int optFirst);
+void drawTextBox(uint8_t* fb, const uint8_t* font, const CtFrameTextBox* tb);
 int nameBuildFrames(void);
 char ctToAscii(uint8_t c);
 const uint8_t* mnPartySprFrame(int charId, int asmFrame, int* cropX, int* cropY);

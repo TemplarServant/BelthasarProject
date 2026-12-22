@@ -645,35 +645,33 @@ void fieldBg3PlaneFrame(FieldMain* fm) {
   }
 }
 
-// main()'s frame loop: the choice box's page. Moved out unchanged (D8).
-void fieldChoiceBoxDraw(FieldMain* fm) {
-  if ((fm->tbActive && fm->isChoice) || (!fm->tbActive && fm->tbClose && fm->tbWasChoice)) {
-    int ss = fm->tbPageStart[fm->tbPage], se = (fm->tbPage + 1 < fm->tbN) ? fm->tbPageStart[fm->tbPage + 1] : fm->tbStrLen;
-    int pl = (fm->tbStr) ? pageChars(fm->tbStr, ss, se) : 0;
-    int oF = -1, oL = -1;                            // cursor only on the option page (last \f-page), via operand2
-    int onOpt = (fm->f.vm && fm->tbPage == fm->tbN - 1 && CtSceneTextboxOptLines(fm->f.vm, &oF, &oL));
-    tbCream = 1; g_tbTextCgram = fm->f.vm ? &g_framePalette : NULL;
-    tbAnimBand = fm->tbAnim >= 40 ? (1 << 20) : fm->tbAnim;
-    // ...and it keeps its text while it shrinks, clipped by the window band (tbAnimBand), as the oracle shows.
-    // The hand is the one C0/F05E last put into BG3 from the field's IRQ (fieldIrqHand): at window line $0163 once
-    // C0/2029-202F arm the cursor ($0163 = $0164, $0162 = 2, state 7's first tick), gone after C0/1AFE retires it.
-    (void)pl; (void)fm->choiceSel;
-    int fdy = fillBoxBegin(fm->fb, fm->tbTop, TB_H);
-    drawChoiceBox(fm->fb, fm->font, fm->tbStr, fm->tbStrLen, fm->tbSlotPos, fm->tbSlotN, ss, se, onOpt ? g_dlgHandRow - oF : 0,
-                  onOpt && g_dlgHandRow >= 0, fm->tbTop <= TB_TOPY, onOpt ? oF : -1);
-    fillBoxEnd(fm->fb, fdy);
-    tbCream = 0; g_tbTextCgram = NULL;
-    tbAnimBand = 1 << 20;
-  } else if (fm->tbActive || fm->tbClose) {          // tbClose: the window survives the VM's flag for the ramp.
-    tbCream = 1; g_tbTextCgram = fm->f.vm ? &g_framePalette : NULL;   // isChoice is 0 whenever tbActive is 0, so a closing choice
-    tbAnimBand = fm->tbAnim >= 40 ? (1 << 20) : fm->tbAnim;   // box lands here too and shrinks as a plain window
-    int fdy = fillBoxBegin(fm->fb, fm->tbTop, TB_H);
-    drawCtWindow(fm->fb, fm->tbTop, TB_H);           // the text is what VRAM holds, clipped by the band (as a decision
-    drawTbSlots(fm->fb, fm->font, fm->tbStr, fm->tbStrLen, fm->tbSlotPos, fm->tbSlotN, fm->tbTop);   // box's always was)
-    fillBoxEnd(fm->fb, fdy);
-    tbCream = 0; g_tbTextCgram = NULL;
-    tbAnimBand = 1 << 20;
-  }
+// The frame's text box (frame.h CtFrameTextBox) from the box machine's state: the side, the open band, the window's four
+// lines as VRAM holds them (the text shrinks away with the window on the close: its slots stay) and the decision's hand.
+static void fieldTextBoxFill(const FieldMain* fm, CtFrameTextBox* tb) {
+  tb->on = fm->tbActive || fm->tbClose;              // tbClose: the window survives the VM's flag for the ramp
+  if (!tb->on) return;
+  tb->top = fm->tbTop;
+  tb->band = fm->tbAnim >= 40 ? CT_TB_OPEN : fm->tbAnim;
+  tb->str = fm->tbStr; tb->len = fm->tbStrLen;
+  for (int k = 0; k < 4; k++) { tb->linePos[k] = fm->tbSlotPos[k]; tb->lineN[k] = fm->tbSlotN[k]; }
+  tb->pal = fm->f.vm ? &g_framePalette : NULL;
+  // The hand is the one C0/F05E last put into BG3 from the field's IRQ (fieldIrqHand): at window line $0163 once
+  // C0/2029-202F arm the cursor ($0163 = $0164, $0162 = 2, state 7's first tick), gone after C0/1AFE retires it. Only a
+  // decision's last page has one (isChoice is 0 whenever tbActive is 0: a closing decision is tbWasChoice).
+  const int choice = fm->tbActive ? fm->isChoice : fm->tbWasChoice;
+  int oF = -1, oL = -1;
+  tb->handLine = (choice && fm->f.vm && fm->tbPage == fm->tbN - 1 && CtSceneTextboxOptLines(fm->f.vm, &oF, &oL) && oF >= 0)
+                 ? g_dlgHandRow : -1;
+}
+
+// main()'s frame loop: the text box, a dialogue's or a decision's.
+void fieldTextBoxDraw(FieldMain* fm) {
+  CtFrameTextBox* tb = &g_frameTextBox;
+  fieldTextBoxFill(fm, tb);
+  if (!tb->on) return;
+  int fdy = fillBoxBegin(fm->fb, tb->top, TB_H);
+  drawTextBox(fm->fb, fm->font, tb);
+  fillBoxEnd(fm->fb, fdy);
 }
 
 // main()'s frame loop: the battle HUD's strip and band. Moved out unchanged (D8).
