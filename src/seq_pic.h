@@ -3,8 +3,8 @@
 //
 // A $C3 stage draws by writing the display registers ($2100-$213F) in its NMI and per line through HDMA, and by filling
 // VRAM, CGRAM and OAM. Its port fills a CtSeqPic the same way (the arrays directly, the registers through CtSeqPicWrite
-// with the hardware's latches), and CtSeqPicFrame draws a line at a time, the HDMA tables rewriting the registers between
-// lines. The composition follows snes/ppu.c, the oracle's PPU (layer order by mode, 2/4/8 bpp, offset per tile, mode 7,
+// with the hardware's latches), and CtSeqPicFrame walks the lines, the HDMA tables rewriting the registers between
+// them, then draws them from what the walk recorded. The composition follows snes/ppu.c, the oracle's PPU (layer order by mode, 2/4/8 bpp, offset per tile, mode 7,
 // windows, colour math, the sprites' 32 / 34 limits), over the register bytes with no bus and no clock.
 #ifndef CT_SEQ_PIC_H
 #define CT_SEQ_PIC_H
@@ -47,8 +47,9 @@ void CtSeqPicWrite(CtSeqPic* p, uint8_t adr, uint8_t val, int line);
 // A register read the stage's code makes ($2138 OAM data, $213E STAT77): the PPU's answer, its side effects (the OAM address, the
 // open bus) kept.
 uint8_t CtSeqPicReg(CtSeqPic* p, uint8_t adr);
-// The frame: the HDMA's init and first transfer, then lines 1..224 each drawn and followed by its HDMA transfer. rgb is
-// 256 x 224 RGB888 (may be NULL).
+// The frame: the walk (the HDMA's init and first transfer, then lines 1..224 each evaluated and followed by its HDMA
+// transfer), which leaves p as the stage's code reads it; then the pixels, which change nothing in p. rgb is 256 x 224
+// RGB888 (may be NULL).
 void CtSeqPicFrame(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t hdmaen, CtSeqPicRead rd, void* ctx, uint8_t* rgb);
 // The widescreen (a host mod, src/settings.h; never set by a grading harness): g_seqPicWideSide > 0 draws that many
 // columns each side of the 256 into g_seqPicWideOut (RGB, 256 + 2 * side wide, row = line - 1; its middle is left to the

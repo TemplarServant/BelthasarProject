@@ -373,7 +373,7 @@ static int pixel(const CtSeqPic* p, const Line* L, int x, int y, int sub, int* r
 static void shade(CtSeqPic* p, Line* L, int x, int line, uint8_t* o);
 // A line in two halves: what it takes from the registers as they stand (the layers' setup, the sprites' evaluation -- which
 // advances the OAM address and the overflow flags --, mode 7's start), in the line's order; then its pixels, which read only
-// the registers and the memories, so lines can be drawn at once (CtSeqPicFrame, the widescreen's sides).
+// the registers and the memories, so the pixels can wait for the whole frame's walk (frameWalk, linesDraw).
 static void linePrep(CtSeqPic* p, Line* L, int line) {
   decode(p, L);
   L->m7Fine = 0; L->fixFine = 0;
@@ -383,11 +383,6 @@ static void linePrep(CtSeqPic* p, Line* L, int line) {
   }
   sprites(p, L, line - 1);
   if (L->mode == 7) m7Start(p, L, line);
-}
-static void linePixels(CtSeqPic* p, Line* L, int line, uint8_t* out);
-static void drawLine(CtSeqPic* p, Line* L, int line, uint8_t* out) {
-  linePrep(p, L, line);
-  linePixels(p, L, line, out);
 }
 // The taller picture's extra lines (a mod, the display's picture: seq_pic.h g_seqPicTallTop): above line 1 and below line
 // 224, the layers at their own place past the screen's top and bottom, under the nearest line's registers (its scroll, mode,
@@ -524,25 +519,40 @@ static void regsPut(CtSeqPic* q, const CtSeqPicRecLine* g) {
   memcpy(q->vofs, g->vofs, sizeof q->vofs); memcpy(q->m7, g->m7, sizeof q->m7);
   memcpy(q->fix, g->fix, sizeof q->fix); q->mosaicStart = g->mosaicStart;
 }
-// The pixels of all the lines at once, each worker on its own copy of the picture (the memories copied once, a line's
-// registers before its pixels): the lines' setup (Ls) and registers (regs) were taken in line order.
-static void linesAtOnce(CtSeqPic* p, Line* Ls, const CtSeqPicRecLine* regs, uint8_t* rgb) {
+// The frame's walk, the stage's own side of it: the HDMA's init and first transfer, then per line its setup (the sprites
+// evaluated) and registers, kept for the drawing (Ls, regs), and the transfer at its end. It leaves in p what the stage's code reads later (the sprite flags of STAT77, the OAM address, the
+// registers as the last transfer left them) and draws nothing.
+static void frameWalk(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRead rd, void* ctx, Line* Ls, CtSeqPicRecLine* regs) {
+  Walk w[8];
+  memset(w, 0, sizeof w);
+  p->mosaicStart = 1;                                                  // (the frame's start: a vblank write counts from line 1)
+  p->rangeOver = p->timeOver = 0;                                      // (and the sprite flags cleared: ppu.c handleFrameStart)
+  if (rd) { hdmaInit(ch, en, w, rd, ctx); hdmaRun(p, ch, en, w, rd, ctx, 0); }
+  for (int line = 1; line <= 224; line++) {
+    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);
+    linePrep(p, &Ls[line], line);
+    recLine(p, &regs[line]);
+    if (g_seqPicArt && g_seqPicWideSide > 0) { int z = line; g_seqPicArt(p, -2, &z, 0, 0); }  // (the art sees the line's registers in order)
+    if (rd) hdmaRun(p, ch, en, w, rd, ctx, line);
+  }
+  if (!(p->r[0x00] & 0x80)) { p->oamAdr = p->oamAdrWritten; p->oamInHigh = p->oamInHighWritten; p->oamSecond = 0; }   // the vblank
+}
+// The pixels of the walked lines, up to `workers` lines at once, each worker on its own copy of the picture (the memories
+// copied once a frame, a line's registers before its pixels). HDMA writes registers only (no data port), so the memories
+// after the walk are every line's. rgb NULL: only the mods' own buffers are written.
+static void linesDraw(const CtSeqPic* p, Line* Ls, const CtSeqPicRecLine* regs, uint8_t* rgb, int workers) {
   enum { kMaxWorkers = 64 };
   static CtSeqPic* copies[kMaxWorkers];
-  int workers = 1;
-#ifdef _OPENMP
-  workers = omp_get_max_threads();
+  static CtSeqPic one;                                                 // (the first worker's: always there)
+  static uint8_t scratch[256 * 3];
   if (workers > kMaxWorkers) workers = kMaxWorkers;
-#endif
+  copies[0] = &one;
   for (int k = 0; k < workers; k++) {
     if (!copies[k] && !(copies[k] = (CtSeqPic*)malloc(sizeof(CtSeqPic)))) { workers = k; break; }
     memcpy(copies[k], p, sizeof(CtSeqPic));
-}
-if (workers < 1) {                                                 // (no memory for a copy: the picture as it stands)
-  for (int line = 1; line <= 224; line++) linePixels(p, &Ls[line], line, rgb + (size_t)(line - 1) * 256 * 3);
-} else {
+  }
   int line;
-  #pragma omp parallel for schedule(dynamic, 4) num_threads(workers)
+  #pragma omp parallel for schedule(dynamic, 4) num_threads(workers) if(workers > 1)
   for (line = 1; line <= 224; line++) {
     int k = 0;
 #ifdef _OPENMP
@@ -550,51 +560,31 @@ if (workers < 1) {                                                 // (no memory
 #endif
     CtSeqPic* q = copies[k];
     regsPut(q, &regs[line]);
-    linePixels(q, &Ls[line], line, rgb + (size_t)(line - 1) * 256 * 3);
+    linePixels(q, &Ls[line], line, rgb ? rgb + (size_t)(line - 1) * 256 * 3 : scratch);
   }
 }
+
+static int everyCore(void) {
+#ifdef _OPENMP
+  return omp_get_max_threads();
+#else
+  return 1;
+#endif
 }
 
 void CtSeqPicFrame(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRead rd, void* ctx, uint8_t* rgb) {
-  static uint8_t scratch[256 * 3];
-  Line L;
-  Walk w[8];
-  memset(w, 0, sizeof w);
-  p->mosaicStart = 1;                                                  // (the frame's start: a vblank write counts from line 1)
-  p->rangeOver = p->timeOver = 0;                                      // (and the sprite flags cleared: ppu.c handleFrameStart)
+  static Line Ls[225]; static CtSeqPicRecLine regs[225];
   if (g_seqPicArt && g_seqPicWideSide > 0) { int z = 0; g_seqPicArt(p, -1, &z, 0, 0); } // (the scene adjustments' art: a new frame, a mod)
-  if (rd) { hdmaInit(ch, en, w, rd, ctx); hdmaRun(p, ch, en, w, rd, ctx, 0); }
   if (g_seqPicRec) {                                                   // (the frames between, a mod: what this frame drew from)
     CtSeqPicRec* rc = g_seqPicRec;
     rc->valid = rgb != NULL; rc->side = g_seqPicWideOut ? g_seqPicWideSide : 0; rc->skip = g_seqPicWideSkip;
     rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = g_seqPicArt && g_seqPicWideSide > 0;
     memcpy(rc->oam, p->oam, sizeof p->oam); memcpy(rc->highOam, p->highOam, sizeof p->highOam);
   }
-  if (g_seqPicWideSide > 0 && g_seqPicWideOut && rgb) {
-    // The widescreen's picture on every core (a mod; the vanilla picture is drawn below, a line at a time). The lines'
-    // setup and the HDMA walk run in line order and keep each line's registers; the pixels of all the lines are then drawn
-    // in parallel, each worker on its own copy of the picture (the memories copied once a frame, a line's registers before
-    // its pixels). HDMA writes registers only (no data port), so the copies hold the frame.
-    static Line Ls[225];
-    static CtSeqPicRecLine regs[225];
-    for (int line = 1; line <= 224; line++) {
-      if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);
-      linePrep(p, &Ls[line], line);
-      recLine(p, &regs[line]);
-      if (g_seqPicArt) { int z = line; g_seqPicArt(p, -2, &z, 0, 0); }  // (the art sees the line's registers in order)
-      if (rd) hdmaRun(p, ch, en, w, rd, ctx, line);
-    }
-    linesAtOnce(p, Ls, regs, rgb);
-    if (!(p->r[0x00] & 0x80)) { p->oamAdr = p->oamAdrWritten; p->oamInHigh = p->oamInHighWritten; p->oamSecond = 0; }   // the vblank
-    return;
-  }
-  for (int line = 1; line <= 224; line++) {
-    if (g_seqPicArt && g_seqPicWideSide > 0) { int z = line; g_seqPicArt(p, -2, &z, 0, 0); }
-    if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);
-    drawLine(p, &L, line, rgb ? rgb + (size_t)(line - 1) * 256 * 3 : scratch);
-    if (rd) hdmaRun(p, ch, en, w, rd, ctx, line);
-  }
-  if (!(p->r[0x00] & 0x80)) { p->oamAdr = p->oamAdrWritten; p->oamInHigh = p->oamInHighWritten; p->oamSecond = 0; }   // the vblank
+  frameWalk(p, ch, en, rd, ctx, Ls, regs);
+  const int sides = g_seqPicWideSide > 0 && g_seqPicWideOut;
+  if (rgb || sides || g_seqPicTallOut)
+    linesDraw(p, Ls, regs, rgb, sides && rgb ? everyCore() : 1);       // (every core for the widescreen's picture, a mod)
 }
 
 // ---- The frames between (a mod; seq_pic.h) ----
@@ -711,7 +701,7 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
     *sig = hsh;
   }
   if (out) {
-    linesAtOnce(q, Ls, regs, mid);
+    linesDraw(q, Ls, regs, mid, everyCore());
     const int W = 256 + 2 * cur->side;
     for (int y = 0; y < 224; y++) memcpy(out + ((size_t)y * W + cur->side) * 3, mid + (size_t)y * 256 * 3, 256 * 3);
   }
