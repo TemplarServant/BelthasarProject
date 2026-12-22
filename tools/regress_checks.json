@@ -41717,8 +41717,8 @@
       "mutations": [
         {
           "file": "src/battle_victory.c",
-          "find": "            s[0xB2B3 + tpW(s, 0xB1F4)] |= 0x04;",
-          "replace": "            s[0xB2B3] |= 0x04;  /* MUT */",
+          "find": "            s[BR_RESULT_SEAT_TECHS + tpW(s, BR_ATTACKER_BLOCK_OFS)] |= 0x04;",
+          "replace": "            s[BR_RESULT_SEAT_TECHS] |= 0x04;  /* MUT */",
           "why": "C1/F5DD marks the seat $B1F4 the single-tech loop LEFT (the last present seat), not seat 0"
         },
         {
@@ -43823,14 +43823,14 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "    if (s[BR_TARGET_HIGHLIGHT] == s[0xA0D7]) return;                               // C1/0551-0557",
+          "find": "    if (s[BR_TARGET_HIGHLIGHT] == s[BR_TARGET_ROW_DRAWN]) return;                               // C1/0551-0557",
           "replace": "    return;",
           "why": "the stashed rebuild no longer re-marks $A6DF = FE (C1/054C-055E): $A6DF takes $A6DD's 1 on the next pass"
         },
         {
           "file": "src/battle_command.c",
-          "find": "    s[BR_MENU_SUBMODE] = (uint8_t)(s[BR_MENU_SUBMODE_STASH] - 1); s[0xA09A] = 0; s[BR_MENU_SUBMODE_STASH] = 0;\n    if (s[BR_MENU_SUBMODE] != 1) {",
-          "replace": "    s[0xA09A] = 0; s[BR_MENU_SUBMODE_STASH] = 0;\n    if (s[BR_MENU_SUBMODE] != 1) {",
+          "find": "    s[BR_MENU_SUBMODE] = (uint8_t)(s[BR_MENU_SUBMODE_STASH] - 1); s[BR_PARTY_WINDOW_SHOWN] = 0; s[BR_MENU_SUBMODE_STASH] = 0;\n    if (s[BR_MENU_SUBMODE] != 1) {",
+          "replace": "    s[BR_PARTY_WINDOW_SHOWN] = 0; s[BR_MENU_SUBMODE_STASH] = 0;\n    if (s[BR_MENU_SUBMODE] != 1) {",
           "why": "B out of a stashed target select does not bring the Tech list back ($95DB := $A86B - 1, C1/1580-1586)"
         }
       ],
@@ -44726,8 +44726,8 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "  s[BR_ITEM_SCROLL_DRAWN] = 0xFF;\n  for (int x = 0; x <= 6; x++) s[0x9919 + x] = 0xFF;",
-          "replace": "  for (int x = 0; x <= 6; x++) s[0x9919 + x] = 0xFF;",
+          "find": "  s[BR_ITEM_SCROLL_DRAWN] = 0xFF;\n  for (int x = 0; x <= 6; x++) s[BR_ITEM_ROW_DRAWN - 6 + x] = 0xFF;",
+          "replace": "  for (int x = 0; x <= 6; x++) s[BR_ITEM_ROW_DRAWN - 6 + x] = 0xFF;",
           "why": "the boot's `$9920 := FF` (CC/E31E) dropped: the list's first open finds its top already drawn and puts up no down arrow"
         },
         {
@@ -51618,8 +51618,8 @@
         },
         {
           "file": "src/battle_victory.c",
-          "find": "  if (h->glb[0x1EC] == 0 && h->endReason != 3 && !(s[BR_BATTLE_FLAGS] & 0x20) && s[0x2880] == 0) {",
-          "replace": "  if (h->glb[0x1EC] == 0 && h->endReason != 3 && !(s[BR_BATTLE_FLAGS] & 0x20) && s[0x2880] == 0 && (h->rewXp || h->rewTp || h->rewGp || h->rewDropN)) {   /* MUT */",
+          "find": "  if (h->glb[B7_BATTLE_OUTCOME] == 0 && h->endReason != 3 && !(s[BR_BATTLE_FLAGS] & 0x20) && s[BR_REWARDS_OFF] == 0) {",
+          "replace": "  if (h->glb[B7_BATTLE_OUTCOME] == 0 && h->endReason != 3 && !(s[BR_BATTLE_FLAGS] & 0x20) && s[BR_REWARDS_OFF] == 0 && (h->rewXp || h->rewTp || h->rewGp || h->rewDropN)) {   /* MUT */",
           "why": "a fight with no rewards skips the tech pass: the triple is never learned ($284D stays 0) and the next fight shows its line again"
         }
       ],

@@ -4,6 +4,7 @@
 #include <string.h>
 #include <limits.h>
 #include "battle_ram.h"
+#include "bank7f_ram.h"
 #include "romview.h"
 #include "battle.h"
 #include "rom_verify.h"
@@ -89,7 +90,7 @@ static void techF4DF(uint8_t* s, const uint8_t* rom) {
   s[0x0A] = 0x80;
   for (int a = c; a != 0; a = (a - 1) & 0xFF) s[0x0A] >>= 1;      // F4E3-F4ED
   s[(p + 7) & 0xFFFF] |= s[0x0A];                                 // F4EF LDA $0007,X / ORA $0A / STA
-  s[0xB2B3 + tpW(s, 0xB1F4)] |= 0x08;                             // F4F9-F501
+  s[BR_RESULT_SEAT_TECHS + tpW(s, BR_ATTACKER_BLOCK_OFS)] |= 0x08;                             // F4F9-F501
   int id = s[BR_TECHPASS_CHAR_ID];
   s[BR_LEARNED_SINGLE_TECHS + tpW(s, 0xB3CC)] = (uint8_t)(s[BR_TECH_LEARN_COUNT + id] + s[0x3B]);   // F504-F511
   s[BR_LEARNED_TECH_CURSOR]++;                                                    // F514 INC $B3CC (8-bit)
@@ -129,19 +130,19 @@ static void techF39A(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
 }
 // C1/F2DB
 static void techF2DB(uint8_t* s) {
-  s[0xB2D3] = 0; s[0xB2D4] = 0; s[0xB2D5] = 0;
+  s[BR_TECHPASS_MEMBER_BITS] = 0; s[BR_TECHPASS_MEMBER_BITS + 1] = 0; s[BR_TECHPASS_MEMBER_BITS + 2] = 0;
   for (int i = 0; i < 3; i++) {                                   // F2E5-F32D, one arm per seat
     s[0x0A] = 0x80;
     int a = s[BR_ROSTER_ID + i];
     if (a == 0xFF) continue;
     for (; a != 0; a = (a - 1) & 0xFF) s[0x0A] >>= 1;
-    s[0xB2D3 + i] = s[0x0A];
+    s[BR_TECHPASS_MEMBER_BITS + i] = s[0x0A];
   }
   #define TPSWAP(p, q) do { if (!(s[p] < s[q])) { uint8_t t_ = s[p]; s[p] = s[q]; s[q] = t_; } } while (0)
   TPSWAP(0xB2D3, 0xB2D4); TPSWAP(0xB2D3, 0xB2D5); TPSWAP(0xB2D4, 0xB2D5);   // F330-F36F (CMP / BCC: swap when >=)
   #undef TPSWAP
-  s[BR_TECHPASS_COMBO_MASK] = s[0xB2D3] | s[0xB2D4]; s[BR_TECHPASS_COMBO_MASK + 1] = s[0xB2D3] | s[0xB2D5];
-  s[BR_TECHPASS_COMBO_MASK + 2] = s[0xB2D4] | s[0xB2D5]; s[BR_TECHPASS_COMBO_MASK + 3] = s[0xB2D3] | s[0xB2D4] | s[0xB2D5];
+  s[BR_TECHPASS_COMBO_MASK] = s[BR_TECHPASS_MEMBER_BITS] | s[BR_TECHPASS_MEMBER_BITS + 1]; s[BR_TECHPASS_COMBO_MASK + 1] = s[BR_TECHPASS_MEMBER_BITS] | s[BR_TECHPASS_MEMBER_BITS + 2];
+  s[BR_TECHPASS_COMBO_MASK + 2] = s[BR_TECHPASS_MEMBER_BITS + 1] | s[BR_TECHPASS_MEMBER_BITS + 2]; s[BR_TECHPASS_COMBO_MASK + 3] = s[BR_TECHPASS_MEMBER_BITS] | s[BR_TECHPASS_MEMBER_BITS + 1] | s[BR_TECHPASS_MEMBER_BITS + 2];
 }
 // C1/F533
 static void techF533(uint8_t* s, const uint8_t* rom) {
@@ -173,10 +174,10 @@ static void techF533(uint8_t* s, const uint8_t* rom) {
           s[tpW(s, 0x00)] |= s[BR_TECHPASS_COMBO_BIT];                           // F5BF-F5C7
           if (s[0x10] == 2) {
             s[BR_LEARNED_DUAL_TECHS + s[BR_LEARNED_DUAL_CURSOR]] = s[BR_TECHPASS_COMBO_TECH]; s[BR_LEARNED_DUAL_CURSOR]++;       // F5D0-F5DA
-            s[0xB2B3 + tpW(s, 0xB1F4)] |= 0x04;
+            s[BR_RESULT_SEAT_TECHS + tpW(s, BR_ATTACKER_BLOCK_OFS)] |= 0x04;
           } else if (s[0x10] == 3) {
             s[BR_LEARNED_TRIPLE_TECH] = s[BR_TECHPASS_COMBO_TECH];
-            s[0xB2B3 + tpW(s, 0xB1F4)] |= 0x02;
+            s[BR_RESULT_SEAT_TECHS + tpW(s, BR_ATTACKER_BLOCK_OFS)] |= 0x02;
           }
         }
       }
@@ -192,9 +193,9 @@ static void techF533(uint8_t* s, const uint8_t* rom) {
 static void battleTechPass(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
   for (int x = 0; x < 0x0A; x++) s[BR_LEARNED_DUAL_TECHS + x] = 0xFF;            // F205-F210
   s[BR_LEARNED_TRIPLE_TECH] = 0xFF; s[BR_LEARNED_DUAL_CURSOR] = 0;
-  s[0xB2D0] = 0;
+  s[BR_ACTION_LOOP_COUNT] = 0;
   do {                                                            // F21C
-    int k = s[0xB2D0];
+    int k = s[BR_ACTION_LOOP_COUNT];
     if (s[BR_ROSTER_ID + k] != 0xFF) {
       tpWs(s, 0xB3CC, (k << 3) & 0xFF);                           // F224-F22B (8-bit ASLs, STX)
       tpWs(s, 0xB1F4, k);                                         // F231 REP / STA $B1F4
@@ -204,20 +205,20 @@ static void battleTechPass(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
         techF39A(s, rom, m7f);
       }
     }
-    s[0xB2D0]++;
-  } while (s[0xB2D0] < 3);
+    s[BR_ACTION_LOOP_COUNT]++;
+  } while (s[BR_ACTION_LOOP_COUNT] < 3);
   techF2DB(s);
-  s[0xB2D0] = 0;
+  s[BR_ACTION_LOOP_COUNT] = 0;
   do {                                                            // F25F
     tpWs(s, 0x02, 0x2778); s[BR_TECHPASS_COMBO_ROW] = 0;
     for (;;) {                                                    // F268
       int x = tpW(s, 0x02), m = tpCC(rom, x);
       if (m == 0xFF) break;
       s[0x08] = (uint8_t)m;
-      if (m == s[BR_TECHPASS_COMBO_MASK + s[0xB2D0]]) {                          // F277-F27D
+      if (m == s[BR_TECHPASS_COMBO_MASK + s[BR_ACTION_LOOP_COUNT]]) {                          // F277-F27D
         if (tpCC(rom, x + 1) != 0xFF) {                           // F28D
           tpWs(s, 0x00, 0x283E + s[BR_TECHPASS_COMBO_ROW]);                      // F295-F29F
-          s[BR_TECHPASS_ROW_MASK] = s[BR_TECHPASS_COMBO_MASK + s[0xB2D0]];
+          s[BR_TECHPASS_ROW_MASK] = s[BR_TECHPASS_COMBO_MASK + s[BR_ACTION_LOOP_COUNT]];
           s[BR_TECHPASS_COMBO_TECH] = tpCC(rom, x + 1); s[BR_TECHPASS_COMBO_LEFT] = tpCC(rom, x + 2);
           tpWs(s, 0x04, tpCC(rom, x + 3) | (tpCC(rom, x + 4) << 8));
           techF533(s, rom);
@@ -226,8 +227,8 @@ static void battleTechPass(uint8_t* s, const uint8_t* rom, uint8_t m7f) {
       }
       tpWs(s, 0x02, (x + 5) & 0xFFFF); s[BR_TECHPASS_COMBO_ROW]++;              // F27F-F286
     }
-    s[0xB2D0]++;
-  } while (s[0xB2D0] < 4);
+    s[BR_ACTION_LOOP_COUNT]++;
+  } while (s[BR_ACTION_LOOP_COUNT] < 4);
 }
 void CtBattleTechPass(uint8_t* mem, const uint8_t* rom, uint8_t m7f01e0) { battleTechPass(mem, rom, m7f01e0); }
 // The victory's call: the pool $B2DB-$B2DD = the TP the battle earned (FD/ABF6's per-kill sum = the port's rewTp), then
@@ -294,7 +295,7 @@ void battleBuildResults(CtBattleHost* h) {
   long rl = 0; const uint8_t* rr = CtBattleRom(&rl);
   static uint8_t tpv[0x10000];
   memcpy(tpv, h->mem, sizeof tpv);
-  if (rr) CtBattleVictoryTechPass(tpv, rr, h->rewTp, h->glb ? h->glb[0x1E0] : 0);
+  if (rr) CtBattleVictoryTechPass(tpv, rr, h->rewTp, h->glb ? h->glb[B7_MAGIC_LEARNED_CHARS] : 0);
   if (h->rewXp > 0) { h->resultKind[h->resultN] = 0; h->resultVal[h->resultN] = h->rewXp; h->resultN++; }  // XP
   // The TP line is FD/AD32's: `LDA $B2AF / BIT #10 / BEQ` before the total's own test (AD39-AD41), and bit 4 has one
   // writer, C1/F4A2 -- in the tech pass's C1/F45F, past `CC/1BEB[tech*11] bit 7 -> AND $7F01E0 / BNE` for each present
@@ -328,11 +329,11 @@ void battleBuildResults(CtBattleHost* h) {
       }
       // Messages 6 and 7 (FD/AE05 / AE2D): the dual techs $B305[..] and the triple $B310, under the seat C1/F533 marked
       // (`$B2B3,X` bits 2 / 1 -- the last present seat, the $B1F4 its seat loop left).
-      if (tpv[0xB2B3 + seat] & 0x04)
+      if (tpv[BR_RESULT_SEAT_TECHS + seat] & 0x04)
         for (int i = 0; i < 10 && tpv[BR_LEARNED_DUAL_TECHS + i] != 0xFF && h->resultN < CT_BATTLE_RESULT_MAX; i++) {
           h->resultKind[h->resultN] = 6; h->resultVal[h->resultN] = tpv[BR_LEARNED_DUAL_TECHS + i]; h->resultN++;
         }
-      if ((tpv[0xB2B3 + seat] & 0x02) && h->resultN < CT_BATTLE_RESULT_MAX) {
+      if ((tpv[BR_RESULT_SEAT_TECHS + seat] & 0x02) && h->resultN < CT_BATTLE_RESULT_MAX) {
         h->resultKind[h->resultN] = 7; h->resultVal[h->resultN] = tpv[BR_LEARNED_TRIPLE_TECH]; h->resultN++;
       }
     }
@@ -397,7 +398,7 @@ static void battleResultLinePost(CtBattleHost* h, int line) {
   switch (kind) {
     case 0: case 2: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = (uint8_t)(val >> 8); s[BR_MSG_ARGS + 2] = 0; break;
     case 1: s[BR_MSG_ARGS] = (uint8_t)val; s[BR_MSG_ARGS + 1] = (uint8_t)(val >> 8); s[BR_MSG_ARGS + 2] = (uint8_t)(val >> 16); break;
-    case 3: g_btMsg7F[0x200] = (uint8_t)val; break;
+    case 3: g_btMsg7F[B7_TEXT_ARGS] = (uint8_t)val; break;
     case 5: s[BR_MSG_ARGS] = (uint8_t)(val >> 8); s[BR_MSG_ARGS + 1] = (uint8_t)val; break;
     case 4: case 6: case 7: s[BR_MSG_ARGS] = (uint8_t)val; break;
     default: return;
@@ -543,7 +544,7 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
   // (endReason 3, battleFleeStageTick). A demo battle (C1/83D2, $2989 bit 5) takes no reward, and $2880 != 0 (C1/83D9)
   // skips the items, gold, XP, TP and techs. No gate on the rewards themselves: C1/83E0-83F2 (`JSL FD/B201 / ... / JSR
   // C1/F93E`) runs whatever they are, so a fight with no reward still makes its tech pass. battle_module_tail.md.
-  if (h->glb[0x1EC] == 0 && h->endReason != 3 && !(s[BR_BATTLE_FLAGS] & 0x20) && s[0x2880] == 0) {
+  if (h->glb[B7_BATTLE_OUTCOME] == 0 && h->endReason != 3 && !(s[BR_BATTLE_FLAGS] & 0x20) && s[BR_REWARDS_OFF] == 0) {
     long rl = 0; const uint8_t* rr = CtBattleRom(&rl);   // ROM growth tables for the level-up (CC bank)
     for (int seat = 0; seat < 3; seat++) {
       // C1/F945 / F97B / F9B1 `LDA $AEFF,seat / BMI`: the seated characters only -- an empty seat, or one C1/FB06 left
@@ -563,7 +564,7 @@ void CtBattleVictoryRewards(CtBattleHost* h) {      // C1/83D2-83F2
     // `base + the level before`).
     { uint8_t lc0[7]; memcpy(lc0, s + 0x2830, 7);
       const uint8_t* g7f = h->glb;
-      if (rr) CtBattleVictoryTechPass(s, rr, h->rewTp, g7f ? g7f[0x1E0] : 0);
+      if (rr) CtBattleVictoryTechPass(s, rr, h->rewTp, g7f ? g7f[B7_MAGIC_LEARNED_CHARS] : 0);
       for (int seat = 0; seat < 3; seat++) {
         uint8_t id = s[BR_PARTY_CHAR_ID + seat];
         if (id >= 7) continue;

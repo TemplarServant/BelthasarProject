@@ -10,6 +10,18 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-22: The order of the work is delegated until the roadmap is complete
+
+**Decision (owner).** "You can decide the project's order of implementation, only asking me when the current roadmap is
+complete."
+
+**Consequences.**
+- The choices [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md) still left open (the field and the battle drawn straight from the
+  layers, the object list recorded before the OAM placement, typed storage in P5, the shape of the first HD pack in P6)
+  are made by the agents and written down here or in the plan as they are made.
+- The mandate, the timing rule and the mods' terms (off by default, vanilla byte-identical) are unchanged: this
+  delegates the order and the design, not the game's behaviour.
+
 ## 2026-12-15: Decouple the engine from the SNES, all the way, before 1.0
 
 **Decision (owner).** The engine moves to the layered shape of [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md) (ports and
