@@ -769,8 +769,6 @@ uint8_t g_bWorld[CAMW * CAMH * 3];         // the battle's view before its scree
 uint8_t g_bBoxRow[CAMH];                   // (the view's rows those boxes drew, whole: 256 columns each)
 uint8_t g_bMotCanvas[CAMW * CAMH * 3];     // the battle's frames between: the arena before the combatants
 uint8_t g_bwBand[CAMH];                    // (the rows whose wide arena borrows an arena row's scroll: the HUD band's)
-int g_wideBeyond;                          // (this frame's fieldBeyondLayers past the room's edge, for the native drawer)
-int g_wideCut, g_wideCutL, g_wideCutR;     // (...and where it ends on each side: CtSceneLayers.cut)
 uint8_t g_seqWide[FIELD_WMAX * CAMH * 3];  // a translated stage's picture, wide (its PPU's side columns); 0 = none
 int g_seqWideW;
 uint8_t g_seqTall[FIELD_WMAX * CAMH * 3];  // ...its extra lines in the taller picture (seq_pic.h g_seqPicTallOut, R6)
@@ -3422,9 +3420,9 @@ int main(int argc, char** argv) {
           map->layers) {
         motLayers[g_motIdx] = *map->layers;            // (its own copy: the host's fields below, and the last frame's kept)
         fm->mot->native = &motLayers[g_motIdx];
-        motLayers[g_motIdx].beyond = fm->wideW > CAMW ? g_wideBeyond : 0;
-        motLayers[g_motIdx].cut = fm->wideW > CAMW ? g_wideCut : 0;
-        motLayers[g_motIdx].cutL = g_wideCutL; motLayers[g_motIdx].cutR = g_wideCutR;
+        motLayers[g_motIdx].beyond = fm->wideW > CAMW ? map->edge.bgL | (map->edge.bgR << 8) : 0;
+        motLayers[g_motIdx].cut = fm->wideW > CAMW ? map->edge.cut : 0;
+        motLayers[g_motIdx].cutL = map->edge.cutL; motLayers[g_motIdx].cutR = map->edge.cutR;
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;
         if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.colOn) {     // ...and what is composed over them: the iris, the colour window, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];

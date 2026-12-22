@@ -208,14 +208,14 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     const int cvW = map->covW, cvH = map->covH; const uint8_t* cvs = map->cov;
     if (bwW > CAMW && bwW <= FIELD_WMAX && map->rgb) {
       int bx0 = (bwW - CAMW) / 2;
-      int bwm0, bwm1; fieldWideMask(fq, bwW, &bwm0, &bwm1);
+      const CtFrameEdge* edge = &map->edge;
       g_bwXc = bx0;
       bx0 = fieldWideViewX(fq, bwW, fm->camx);          // (the widescreen's camera, as the field's: inside the room)
       static uint8_t bcov[FIELD_WMAX * CAMH];
       static const CtSceneLayers noL;                    // (no layers: nothing of theirs is drawn)
       const CtSceneLayers* L = map->layers ? map->layers : &noL;
-      const FieldWideExtPic* bext = fieldWideExtPic(fq);   // (the Steam margins, a mod: the fight's sides as the field's)
-      const int bdet = bwm0 > -(1 << 29) && map->layers ? fieldBeyondLayers() : 0;
+      const FieldWideExtPic* bext = edge->ext;   // (the Steam margins, a mod: the fight's sides as the field's)
+      const int bdet = edge->bgX;                        // (both sides: the fight's do not ask what Steam covers)
       // The row's battle scroll (the shake, a line wave). The HUD band's rows carry no arena records (arenaRow != 3: the
       // view's HUD covers them), but their sides are the arena: they take the nearest arena row's, towards the screen's
       // middle first -- as their colour math does (btFxCompose's band rows) -- so the sides beside the HUD shake with the rest.
@@ -234,7 +234,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         for (int x = 0; x < bwW; x++) {
           int ux = fm->camx - bx0 + x, sy = fm->camy + y; size_t i = (size_t)y * bwW + x;
           int ax = ux + bwD[y * 2], ay = sy + bwD[y * 2 + 1];   // (the map moves under the room's edge with the shake)
-          if (bext && (ax < fq->mx0 || ax >= fq->mx1) && !(bext->fill && bwm0 < -(1 << 29))) {   // (the Steam margins
+          if (bext && (ax < edge->x0 || ax >= edge->x1) && !(bext->fill && edge->wrapX)) {   // (the Steam margins
             uint8_t bp[3]; int b = (bdet & 2) ?                                               //  past the room's edge:
               fieldBeyondPixel(L, bdet & 2, ax, ay, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, bp) : 0;   // a BG2 background
             if (b) { memcpy(g_bwFb + i * 3, bp, 3); bcov[i] = (uint8_t)b; continue; }   // first -- its layer takes the fight's
@@ -244,12 +244,12 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
               fieldWideExtBg3(L, ax, ay, fm->mot->o3x, fm->mot->o3y, g_bwFb + i * 3);   //  the arena's fq->base)
             if (bel) {
                                                      // (its layer for the fight's colour math: the room's own at its
-              int ex = ax < fq->mx0 ? fq->mx0 : fq->mx1 - 1;   //  edge on that row -- the margins go on from it)
+              int ex = ax < edge->x0 ? edge->x0 : edge->x1 - 1;   //  edge on that row -- the margins go on from it)
               bcov[i] = (cvs && cvW > 0 && cvH > 0)
                 ? cvs[(size_t)((sy % cvH + cvH) % cvH) * cvW + (size_t)((ex % cvW + cvW) % cvW)] : (uint8_t)(bel == 8 ? 2 : bel == 16 ? 4 : 1);
               continue; } }
             // (colour math as in the view)
-          if (ax < bwm0 || ax >= bwm1) {             // the room's end (its self-scrolling layers go on: fieldBeyondPixel)
+          if (!edge->wrapX && (ax < edge->x0 || ax >= edge->x1)) {             // the room's end (its self-scrolling layers go on: fieldBeyondPixel)
             // ...and its coverage is the layer drawn there (1 BG1, 2 BG2, 4 BG3, 0 the backdrop), so the fight's colour
             // math reaches it as it reaches that layer in the view.
             if (bdet) bcov[i] = (uint8_t)fieldBeyondPixel(L, bdet, ax, ay, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, g_bwFb + i * 3);
