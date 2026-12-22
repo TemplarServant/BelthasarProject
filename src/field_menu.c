@@ -88,6 +88,95 @@
 #include "menu_ram.h"
 #include "battle_ram.h"
 
+// The pictures of the Equip/Status screen (C2/9C29), one a frame: the draw and the frame's own steps around it pick the same.
+typedef enum { EQ_MEMBER_SLIDE, EQ_SELECT, EQ_ENTRY, EQ_EXIT, EQ_LIST_FALL, EQ_LIST_RISE, EQ_LIST, EQ_GEAR } EquipPic;
+static EquipPic equipPic(const FieldMain* fm) {
+  if (fm->menuStatSub == 0 && fm->menuMemSlide > 0) return EQ_MEMBER_SLIDE;
+  if (fm->menuStatSub == 0 || fm->menuEqSlide == 0) return EQ_SELECT;
+  if (fm->menuStatSub == 1 && fm->menuEqSlide > 0 && fm->menuEqSlide < 24) return EQ_ENTRY;
+  if (fm->menuStatSub == 1 && fm->menuEqExit >= 2) return EQ_EXIT;
+  if (fm->menuStatSub == 2 && fm->menuEqListFall > 0 && fm->menuEqListFall < CT_MENU_EQ_LIST_RISE_PX) return EQ_LIST_FALL;
+  if (fm->menuStatSub == 2 && fm->menuEqListRise > 0) return EQ_LIST_RISE;
+  return fm->menuStatSub == 2 ? EQ_LIST : EQ_GEAR;
+}
+
+// The menu frame's own steps before its picture: the TIME cells (C2/F28D writes them, or the last ones stay) and the
+// exchange's wave, whose task may step next frame.
+static void fieldMenuDrawBegin(FieldMain* fm, const CtMenuHost* mh) {
+  if (fm->menuScreen == 0 && (fm->menuRibbonWait > 0 ? fm->menuOptShown : fm->menuOpt) <= 0)
+    CtMenuClockCells(mh->mem, fm->menuClockKept);
+  else if (fm->menuScreen == 1) {
+    const EquipPic pic = equipPic(fm);
+    if (pic == EQ_SELECT)                                          // no C2/A22F: the build C2/9C31, the A frame C2/9C4C,
+      CtMenuClockCells(mh->mem, fm->menuClockKept || fm->menuEqExit == 26 || fm->menuEqSlide == 0);   // C2/A2CD's landing
+    else if (pic == EQ_MEMBER_SLIDE || pic == EQ_ENTRY || pic == EQ_EXIT) CtMenuClockCells(mh->mem, 1);
+  }
+  else if (fm->menuScreen == 0x07 && fm->menuExchOn)
+      CtMenuExchWaveNext(fm->menuExchWaveP >= 0 && !((fm->frameNo + 1 - fm->menuExchWaveP) & 1) &&
+                         fm->menuExchSong != 2 && !fm->menuExchHold);   // (the task's next step)
+}
+
+// ...and after it: the one-frame holds this picture used up, the host the exchange's close redraws with, and the
+// signatures the checks read.
+static void fieldMenuDrawDone(FieldMain* fm, const CtMenuHost* mh) {
+  if (fm->menuScreen == 0x0E) {
+    // the composed list's signature, on the first frame each cursor row is drawn (the undimmed picture;
+    // the hash catches the row geometry, a per-scanline scroll)
+    if (fm->selftest && fm->ldrShot != fm->ldrCur) { fm->ldrShot = fm->ldrCur;
+      uint32_t lf = 2166136261u;
+      for (size_t k = 0; k < (size_t)CAMW * CAMH * 3; k++) lf = (lf ^ fm->fb[k]) * 16777619u;
+      printf("loader: row %d drawn %dx%d fnv32=%08X\n", fm->ldrCur, CAMW, CAMH, lf); }
+  }
+  else if (fm->menuScreen == 0) fm->menuClockKept = 0;
+  else if (fm->menuScreen == 1) {
+    const EquipPic pic = equipPic(fm);
+    if (pic == EQ_SELECT) fm->menuClockKept = 0;
+    else if (pic == EQ_LIST) fm->menuEqListFresh = 0;
+    else if (pic == EQ_GEAR) fm->menuEqRowsHold = 0;
+  }
+  else if (fm->menuScreen == 0x07 && fm->menuExchOn) { menuExchMh = *mh; fm->menuExchMhOk = 1; }   // (the close's fade draws with it)
+  else if (fm->menuScreen == 5) {
+    uint8_t fp9[9]; CtMenuFormPanels(fm->s7, fm->glb, fp9);
+    // The Form screen's layout, printed whenever it changes: C2/CD2B's compacted panel array (value = the
+    // roster slot, position = the count of occupied slots so far) and, per panel row, the character shown
+    // and whether C2/CC4F dims it (entry & 0xC0: locked or empty). A leading empty active slot (field-VM
+    // op 0xD6, C0/3A07, makes one) separates the compacted list from an index-aligned one.
+    if (getenv("CT_MENUSFX")) {
+      char line[256]; int n = 0;
+      n += snprintf(line + n, sizeof line - n, "party=%02X%02X%02X lock=%02X panels=%02X%02X%02X rows=",
+                    fm->s7[BR_PARTY_CHAR_ID], fm->s7[BR_PARTY_CHAR_ID + 1], fm->s7[BR_PARTY_CHAR_ID + 2], fm->glb ? fm->glb[0x01DF] : 0, fp9[0], fp9[1], fp9[2]);
+      for (int r = 0; r < 3; r++) {
+        if (fp9[r] & 0x80) { n += snprintf(line + n, sizeof line - n, "%s-:empty", r ? "," : ""); continue; }
+        n += snprintf(line + n, sizeof line - n, "%sslot%d:%s:%s", r ? "," : "", fp9[r] & 0x3F,
+                      CtGetName(fm->s7[BR_PARTY_CHAR_ID + (fp9[r] & 0x3F)] & 7), (fp9[r] & 0x40) ? "dim" : "bright");
+      }
+      int tx, fy0, fy1, fy2, cx;
+      CtMenuFormGeom(0, &tx, &fy0, &cx); CtMenuFormGeom(1, NULL, &fy1, NULL);
+      CtMenuFormGeom(2, NULL, &fy2, NULL);
+      // The composed frame's hash rides along so the line grades the pixels too. The string alone is
+      // the change key, so a cursor move by itself does not print a line.
+      uint32_t ffnv = 2166136261u;
+      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) ffnv = (ffnv ^ fm->fb[i]) * 16777619u;
+      n += snprintf(line + n, sizeof line - n, " textx=%d feetY=%d,%d,%d cx=%d", tx, fy0, fy1, fy2, cx);
+      // Where each standing sprite lands: the assembly frame the host composed, its crop and the
+      // centre/feet anchor, against boxes taken from oracle --peek captures (see menu.c).
+      n += snprintf(line + n, sizeof line - n, " spr=");
+      for (int r = 0; r < 3; r++) {
+        if (fp9[r] & 0x80) { n += snprintf(line + n, sizeof line - n, "%s-", r ? "," : ""); continue; }
+        int cid = fm->s7[BR_PARTY_CHAR_ID + (fp9[r] & 0x3F)] & 7, fy, fx, a0, a1, b0, b1;
+        CtMenuFormGeom(r, NULL, &fy, &fx);
+        if (CtMenuSprBox(mh, cid, fx, fy, &a0, &a1, &b0, &b1))
+          n += snprintf(line + n, sizeof line - n, "%s%s:%d..%d,%d..%d", r ? "," : "",
+                        CtGetName(cid), a0, a1, b0, b1);
+        else n += snprintf(line + n, sizeof line - n, "%s%s:none", r ? "," : "", CtGetName(cid));
+      }
+      if (strcmp(line, g_mnFormLine)) {
+        snprintf(g_mnFormLine, sizeof g_mnFormLine, "%s", line);
+        printf("menuformlayout: %s fnv=%08X\n", line, ffnv);
+      }
+    } }
+}
+
 // The menu's phase 2 (the mode-1 main screen, the module-owned frame): moved out of fieldMenuPhaseFrame unchanged (D8).
 void fieldMenuShellFrame(FieldMain* fm) {
   fm->menuT++;
@@ -243,7 +332,10 @@ void fieldMenuShellFrame(FieldMain* fm) {
   { int ro = fm->menuRibbonWait > 0 ? fm->menuOptShown : fm->menuOpt;   // the member window: Equip $0413, Tech $041A
     CtMenuSetPanelWindow(fm->menuScreen == 1 || (fm->menuScreen == 0 && ro == 0) ? fm->s7[MR_EQUIP_MEMBER_SCROLL]
                          : fm->menuScreen == 3 || (fm->menuScreen == 0 && ro == 2) ? fm->s7[MR_TECH_MEMBER_SCROLL] : -1); }
-  fieldMenuScreenDraw(fm, &mh, hoverOld, hoverNow);
+  fieldMenuDrawBegin(fm, &mh);
+  fieldMenuScreenDraw(fm, &mh, hoverOld);
+  if (hoverOld) memcpy(fm->s7 + 0x0412, hoverNow, 9);
+  fieldMenuDrawDone(fm, &mh);
   if (fm->menuSaveRowsHold > 0) fm->menuSaveRowsHold--;        // the frames C2/CF37's yields keep the old picture (above)
   if (fm->menuSavePanelHold > 0) fm->menuSavePanelHold--;
   if (fm->menuSavePromptHold > 0) fm->menuSavePromptHold--;
@@ -344,18 +436,13 @@ void fieldMenuShellFrame(FieldMain* fm) {
 }
 
 // fieldMenuShellFrame's draw of the open screen: the load list, the selector, the shop, the ribbon, Equip/Status,
-// Item, Tech, Config, Exchange, Form, Save and the placeholders, over the host mh the frame set up. Moved out unchanged (D8).
-void fieldMenuScreenDraw(FieldMain* fm, CtMenuHost* mh, int hoverOld, const uint8_t* hoverNow) {
+// Item, Tech, Config, Exchange, Form, Save and the placeholders, over the host mh the frame set up. It reads and draws:
+// what a frame of the menu leaves for the next one is fieldMenuDrawBegin's and fieldMenuDrawDone's.
+void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld) {
   if (fm->menuScreen == 0x0E) {                                    // screen $0E: the load list
     CtMenuHost lh2; fieldLoaderHost(&lh2);
     memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
     CtMenuRenderLoader(&lh2, fm->fb, fm->ldrCur);
-    // the composed list's signature, on the first frame each cursor row is drawn (the undimmed picture;
-    // the hash catches the row geometry, a per-scanline scroll)
-    if (fm->selftest && fm->ldrShot != fm->ldrCur) { fm->ldrShot = fm->ldrCur;
-      uint32_t lf = 2166136261u;
-      for (size_t k = 0; k < (size_t)CAMW * CAMH * 3; k++) lf = (lf ^ fm->fb[k]) * 16777619u;
-      printf("loader: row %d drawn %dx%d fnv32=%08X\n", fm->ldrCur, CAMW, CAMH, lf); }
   } else
   if (fm->menuScreen == 0x0D) {                                    // screen $0D: the selector ($68 = 2, and C2/83CA's
     if (fm->menuName68 == 2)                                       //   fade-out over it), the naming ($68 = 4 / 1)
@@ -370,36 +457,34 @@ void fieldMenuScreenDraw(FieldMain* fm, CtMenuHost* mh, int hoverOld, const uint
   }
   else if (fm->menuScreen == 0) { CtMenuSetCharSel(fm->s7, fm->s7[MR_ROSTER_CHAR + ((fm->s7[MR_EQUIP_MEMBER_SCROLL] + (hoverOld ? fm->menuHoverStat0412 : fm->menuStat0412)) % 9)] & 7);  // opt0: $0412 + $0413's member
                          CtMenuSetSaveHoverPanel(hoverOld ? fm->menuHoverSavePanel : fm->menuSaveHoverPanel);
-                         CtMenuSetHoverClockKept(fm->menuClockKept); fm->menuClockKept = 0;
-                         CtMenuRender(mh, fm->fb, fm->menuRibbonWait > 0 ? fm->menuOptShown : fm->menuOpt);     // (the old hover
-                         if (hoverOld) memcpy(fm->s7 + 0x0412, hoverNow, 9); }                       //  while C2/9B54 builds the new)
+                         CtMenuRender(mh, fm->fb, fm->menuRibbonWait > 0 ? fm->menuOptShown : fm->menuOpt); }   // (the old hover
+                                                                                                 //  while C2/9B54 builds the new)
   else if (fm->menuScreen == 1) {                                  // EQUIP/STATUS (screen 1, C2/9C29)
-    if (fm->menuStatSub == 0 && fm->menuMemSlide > 0) {                // C2/9DAF: the column sliding over the old window
+    const EquipPic pic = equipPic(fm);
+    if (pic == EQ_MEMBER_SLIDE) {                                      // C2/9DAF: the column sliding over the old window
       CtMenuChrome(fm->fb, 1, fm->menuOpt, 0);
       CtMenuRenderEquipMemberSlide(mh, fm->fb, fm->s7[MR_EQUIP_MEMBER_SCROLL] - fm->menuMemDir, fm->menuMemDir, 4 * fm->menuMemSlide,
                                    fm->menuStatDimSlot, fm->s7[MR_EQUIP_MEMBER_ROW], fm->s7[BR_PARTY_CHAR_ID + fm->menuStatSlot] & 7);
     } else
-    if (fm->menuStatSub == 0 || fm->menuEqSlide == 0) {                // (C2/A71E's setup frame still shows the select:
+    if (pic == EQ_SELECT) {                                            // (C2/A71E's setup frame still shows the select:
                             CtMenuSetCharSel(fm->s7, fm->s7[MR_ROSTER_CHAR + ((fm->s7[MR_EQUIP_MEMBER_SCROLL] + fm->menuStatDimSlot) % 9)] & 7);  //  its boxes are off-screen)
                             CtMenuChrome(fm->fb, 1, fm->menuOpt, 0);    // char select: party stat-panel chrome
                             CtMenuRenderCharSelect(mh, fm->fb, fm->s7[MR_EQUIP_MEMBER_ROW], fm->menuStatDimSlot,     // hand on a party panel
-                                                   fm->menuEqExit != 26,      // (not on C2/A2CD's frame: $0D9B)
-                                                   fm->menuClockKept || fm->menuEqExit == 26 || fm->menuEqSlide == 0);   // no C2/A22F:
-                            fm->menuClockKept = 0; }       //   the build C2/9C31, the A frame C2/9C4C, C2/A2CD's landing
-    else if (fm->menuStatSub == 1 && fm->menuEqSlide > 0 && fm->menuEqSlide < 24) {   // C2/A7B7's steps: the member select
+                                                   fm->menuEqExit != 26); }   // (not on C2/A2CD's frame: $0D9B)
+    else if (pic == EQ_ENTRY) {                                        // C2/A7B7's steps: the member select
       CtMenuSetCharSel(fm->s7, fm->s7[MR_ROSTER_CHAR + ((fm->s7[MR_EQUIP_MEMBER_SCROLL] + fm->menuStatDimSlot) % 9)] & 7);  //   under the offset-per-tile band
       CtMenuChrome(fm->fb, 1, fm->menuOpt, 0);
       CtMenuRenderEquipEntry(mh, fm->fb, fm->s7[MR_EQUIP_MEMBER_ROW], fm->menuStatDimSlot, fm->menuEqSlide);
-    } else if (fm->menuStatSub == 1 && fm->menuEqExit >= 2) {          // C2/A85C's setup and steps: the gear column sinks
+    } else if (pic == EQ_EXIT) {                                       // C2/A85C's setup and steps: the gear column sinks
       CtMenuChromeEquip(fm->fb);                                   //   through the same band
       CtMenuRenderEquipExit(mh, fm->fb, fm->menuStatChar, fm->menuEquipSlot, fm->s7[MR_EQUIP_MEMBER_ROW], fm->menuEqExit - 2);
-    } else if (fm->menuStatSub == 2 && fm->menuEqListFall > 0 && fm->menuEqListFall < CT_MENU_EQ_LIST_RISE_PX) {
+    } else if (pic == EQ_LIST_FALL) {
       CtMenuChromeEquip(fm->fb);                                   // C2/A697: the column comes back down, 4 px a frame
       CtMenuRenderEquipListRise(mh, fm->fb, fm->menuStatChar, fm->menuEquipSlot, fm->menuEqListFall, 1);
-    } else if (fm->menuStatSub == 2 && fm->menuEqListRise > 0) {       // C2/A4AF: the column climbs 4 px a frame
+    } else if (pic == EQ_LIST_RISE) {                                  // C2/A4AF: the column climbs 4 px a frame
       CtMenuChromeEquip(fm->fb);
       CtMenuRenderEquipListRise(mh, fm->fb, fm->menuStatChar, fm->menuEquipSlot, fm->menuEqListRise, 1);
-    } else if (fm->menuStatSub == 2) {                             // candidate list (ROM substate 3)
+    } else if (pic == EQ_LIST) {                                   // candidate list (ROM substate 3)
       // the settled list is the climb's last pass (s = 32): the gear panel's chrome with the column risen and
       // the bar in place, the window tiles on the ramp of their destination line (a flat capture of the list
       // chrome gets the box and bar borders wrong)
@@ -415,12 +500,11 @@ void fieldMenuScreenDraw(FieldMain* fm, CtMenuHost* mh, int hoverOld, const uint
                             fm->menuEqListFall != 32, fm->menuEqListFall != 32 && !fm->menuEqListFresh,
                             g_strKind == 0 ? g_strN : 0,
                             fm->menuEqSlideStep ? fm->menuEqPrevId : -1, fm->menuEqSlideO);   // C2/EB1F's strip
-      fm->menuEqListFresh = 0;
     } else                { CtMenuChromeEquip(fm->fb);              // detail, settled: the 3-box equip chrome
                             CtMenuRenderEquip(mh, fm->fb, fm->menuStatChar, fm->menuEquipSlot,        // slot-select (or
                                               fm->menuEqSlide == 24 ? 1 : fm->menuEqSlide == 25 ? 2 : 0,   //  its build):
-                                              fm->menuEqCand, fm->menuEqCnt, fm->menuEqRowsHold ? 0 : fm->menuEqCount);   //  + its list
-                            fm->menuEqRowsHold = 0; }   // (after the descent the list is the next frame's, C2/A45D)
+                                              fm->menuEqCand, fm->menuEqCnt, fm->menuEqRowsHold ? 0 : fm->menuEqCount); }   //  + its list
+                                                                   //  (after the descent it is the next frame's, C2/A45D)
     if (fm->menuSbTask) CtMenuRenderScrollbar(mh, fm->fb);            // C2/8BB8 (task slot 4): OAM 30 / 31
   }
   else if (fm->menuScreen == 2) {                                  // Item (C2/AA34): Use/Move/Organize
@@ -432,16 +516,16 @@ void fieldMenuScreenDraw(FieldMain* fm, CtMenuHost* mh, int hoverOld, const uint
     int itBlink = fm->s7[MR_HAND_BLINK_MASK] & 1;                                // C2/8B6E's phase, stepped by slot 6's task
     int itBar = (fm->s7[MR_SCROLLBAR_BLINK_PHASE] & 1) && !fm->s7[MR_SCROLLBAR_HIDE];                  // C2/8BB8's phase ($0D97 bit0, ticked above);
                                                                    //   $0D9A != 0 draws nothing (C2/8BD6)
+    CtMenuHost ih = *mh;                                       // (the rows' own WRAM image)
     if (fm->menuItemOrg == 2 || fm->menuItemAAFF) {   // C2/AB62's sort / C2/AAE0's swap frame: the bag moved but
       static uint8_t itShow[0x10000];                            //   rows on screen are still the old ones
       memcpy(itShow, fm->s7, 0x10000); memcpy(itShow + 0x2400, fm->menuItemShowBag, 0x200);
-      mh->mem = itShow;
+      ih.mem = itShow;
     }
-    CtMenuRenderItem(mh, fm->fb, itCell, fm->menuItemScroll, fm->menuItemPinTask ? fm->menuItemPicked : -1,
+    CtMenuRenderItem(&ih, fm->fb, itCell, fm->menuItemScroll, fm->menuItemPinTask ? fm->menuItemPicked : -1,
                      fm->menuItemTgt >= 0,
                      itPartyN, itBlink, itBar,
                      fm->s7[MR_DESC_DRAWN_ID], g_strKind == 0 ? g_strN : 0, fm->menuItemSlideO);
-    mh->mem = fm->s7;
     if (fm->menuItemInfo >= 0) CtMenuRenderItemInfo(mh, fm->fb, fm->menuItemInfo);   // C2/AE91's panel (substate 5)
     if (fm->menuItemTgt >= 0 && !fm->menuItemTgtBuild)                   // C2/AF42 done: the offset-per-tile overlay
       CtMenuRenderItemOverlay(mh, fm->fb, fm->menuItemTgt, (const uint16_t (*)[2])fm->menuItemShown,
@@ -476,54 +560,14 @@ void fieldMenuScreenDraw(FieldMain* fm, CtMenuHost* mh, int hoverOld, const uint
                               CtMenuChrome(fm->fb, 4, fm->menuOpt, 0); CtMenuChromeRibbonWindow(mh, 0);
                               CtMenuRenderConfig(mh, fm->fb, fm->menuCfgCur, fm->menuCfgSub, fm->menuCfgFresh, g_cfgNameN, g_cfgValN); }
   else if (fm->menuScreen == 0x07 && fm->menuExchOn) {       // Exchange (screen $07)
-                              CtMenuExchWaveNext(fm->menuExchWaveP >= 0 && !((fm->frameNo + 1 - fm->menuExchWaveP) & 1) &&
-                                                 fm->menuExchSong != 2 && !fm->menuExchHold);   // (the task's next step)
-                              CtMenuRenderExchange(mh, fm->fb, !(fm->s7[MR_HAND_BLINK_MASK] & 1));
-                              menuExchMh = *mh; fm->menuExchMhOk = 1; }   // (the close's fade draws with it)
+                              CtMenuRenderExchange(mh, fm->fb, !(fm->s7[MR_HAND_BLINK_MASK] & 1)); }
   else if (fm->menuScreen == 5) { CtMenuChrome(fm->fb, 5, fm->menuOpt, 0);
                               uint8_t fp9[9]; CtMenuFormPanels(fm->s7, fm->glb, fp9);
                               // the picked hand: C2/8A45 shows it while C2/8B6E's $0DA0 bit 0 is clear
                               // (`BCS` skips the draw); the Item's pinned hand shows while it is set
                               CtMenuRenderForm(mh, fm->fb, fm->menuFormSlot, fm->menuFormPick, fp9,
                                                !(fm->s7[MR_HAND_BLINK_MASK] & 1));                        // Form
-    // The Form screen's layout, printed whenever it changes: C2/CD2B's compacted panel array (value = the
-    // roster slot, position = the count of occupied slots so far) and, per panel row, the character shown
-    // and whether C2/CC4F dims it (entry & 0xC0: locked or empty). A leading empty active slot (field-VM
-    // op 0xD6, C0/3A07, makes one) separates the compacted list from an index-aligned one.
-    if (getenv("CT_MENUSFX")) {
-      char line[256]; int n = 0;
-      n += snprintf(line + n, sizeof line - n, "party=%02X%02X%02X lock=%02X panels=%02X%02X%02X rows=",
-                    fm->s7[BR_PARTY_CHAR_ID], fm->s7[BR_PARTY_CHAR_ID + 1], fm->s7[BR_PARTY_CHAR_ID + 2], fm->glb ? fm->glb[0x01DF] : 0, fp9[0], fp9[1], fp9[2]);
-      for (int r = 0; r < 3; r++) {
-        if (fp9[r] & 0x80) { n += snprintf(line + n, sizeof line - n, "%s-:empty", r ? "," : ""); continue; }
-        n += snprintf(line + n, sizeof line - n, "%sslot%d:%s:%s", r ? "," : "", fp9[r] & 0x3F,
-                      CtGetName(fm->s7[BR_PARTY_CHAR_ID + (fp9[r] & 0x3F)] & 7), (fp9[r] & 0x40) ? "dim" : "bright");
-      }
-      int tx, fy0, fy1, fy2, cx;
-      CtMenuFormGeom(0, &tx, &fy0, &cx); CtMenuFormGeom(1, NULL, &fy1, NULL);
-      CtMenuFormGeom(2, NULL, &fy2, NULL);
-      // The composed frame's hash rides along so the line grades the pixels too. The string alone is
-      // the change key, so a cursor move by itself does not print a line.
-      uint32_t ffnv = 2166136261u;
-      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) ffnv = (ffnv ^ fm->fb[i]) * 16777619u;
-      n += snprintf(line + n, sizeof line - n, " textx=%d feetY=%d,%d,%d cx=%d", tx, fy0, fy1, fy2, cx);
-      // Where each standing sprite lands: the assembly frame the host composed, its crop and the
-      // centre/feet anchor, against boxes taken from oracle --peek captures (see menu.c).
-      n += snprintf(line + n, sizeof line - n, " spr=");
-      for (int r = 0; r < 3; r++) {
-        if (fp9[r] & 0x80) { n += snprintf(line + n, sizeof line - n, "%s-", r ? "," : ""); continue; }
-        int cid = fm->s7[BR_PARTY_CHAR_ID + (fp9[r] & 0x3F)] & 7, fy, fx, a0, a1, b0, b1;
-        CtMenuFormGeom(r, NULL, &fy, &fx);
-        if (CtMenuSprBox(mh, cid, fx, fy, &a0, &a1, &b0, &b1))
-          n += snprintf(line + n, sizeof line - n, "%s%s:%d..%d,%d..%d", r ? "," : "",
-                        CtGetName(cid), a0, a1, b0, b1);
-        else n += snprintf(line + n, sizeof line - n, "%s%s:none", r ? "," : "", CtGetName(cid));
-      }
-      if (strcmp(line, g_mnFormLine)) {
-        snprintf(g_mnFormLine, sizeof g_mnFormLine, "%s", line);
-        printf("menuformlayout: %s fnv=%08X\n", line, ffnv);
-      }
-    } }
+  }
   else if (fm->menuScreen == 6 || fm->menuScreen == 0x0B) { CtMenuChrome(fm->fb, 6, 5, 0);
                               CtMenuSavePromptUp(fm->menuSavePrompt || fm->menuSavePromptHold > 0);
                               CtMenuRenderSave(mh, fm->fb, fm->menuSaveCur);

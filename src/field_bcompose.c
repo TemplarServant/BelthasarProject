@@ -87,6 +87,7 @@
 #include "field_menubuf.h"
 #include "field_lock.h"
 #include "field_main.h"
+#include "field_frames.h"
 #include "field_menu.h"
 #include "field_setup.h"
 #define BTCHK(cond, ...) do { tot++; if (cond) ok++; else { printf("battletest: MISMATCH "); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -101,7 +102,7 @@
 // main()'s frame loop, the block under `if (fm->battleCompose)`: moved out unchanged (D8).
 // The arena's map -- the canvas, its priority tiles, the bake's coverage, level maps and screens -- is the frame's map part
 // (frame.h CtFrameMap), read at the fight's own crop: the 256 view's camera (fm->camx, the widescreen's shift undone by
-// fieldWideSides) and the rows' records (arenaD), raised by bRaise. A layer's own picture (CtFieldSceneBakeLayerAlone)
+// fieldWideSides) and the rows' records (arenaD), raised by bRaise. A layer's own pixels (map_layers.h CtMapLayersAlone)
 // and the six layers past the room's edge (CtFieldSceneLayers) are other pictures, not the map's.
 void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, const CtFrameMap* map, uint8_t* fb, int cw, int ch) {
   static uint8_t fxFrontFb[CAMW * CAMH * 3]; int fxFrontOn = 0;
@@ -158,7 +159,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // An arena layer's own picture under the view, at its own line records' place, with what the main screen has
   // there (battle_effects.c CtBattleFxLayerAlone): the layer the sub screen carries and the main screen does not -- the
   // sub pixel a BG3 pixel of the effect's layer adds (battleFxSubMore) -- and the one left where a window takes
-  // the other of the two away (W12SEL as CD/08B8 latched it). One layer's bake a frame, only while it is so.
+  // the other of the two away (W12SEL as CD/08B8 latched it). Only while it is so.
   static uint8_t bAlone[2][CAMW * CAMH * 4]; int bAloneOn = 0;
   { const int mt = map->mainT, st = map->subT;
     if (fq->sd && !fm->defeatHold) {
@@ -168,25 +169,24 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         if ((mt & 0x03) == 0x03 && w1 != w2) need |= w1 ? 2 : 1; }
       for (int ex = 1; ex <= 2; ex++) {
         if (!(need & ex)) continue;
-        int ew = 0, eh = 0; uint8_t* eprio = NULL; uint8_t* ecov = NULL;
-        uint8_t* e = CtFieldSceneBakeLayerAlone(fq->sd, ex, &ew, &eh, &eprio, &ecov);
+        const CtMapLayers* ml = fieldMapLayers(fm, map); CtMapLayers own;
+        if (ml) CtMapLayersAlone(ml, ex, &own);
         const uint8_t* mcov = map->cov;
-        if (e && eprio && ecov && mcov && ew == map->W && eh == map->H && map->covW == map->W && map->covH == map->H) {
+        if (ml && mcov && map->covW == map->W && map->covH == map->H) {
           const int k = ex == 2 ? 2 : 0;
           for (int y = 0; y < CAMH; y++) {
             const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
             for (int x = 0; x < CAMW; x++) {
               size_t pm = ctFrameMapWrap(map, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);
-              size_t pe = ctFrameMapWrap(map, fm->camx + x + arenaD[ry * 4 + k], bcamy + y + arenaD[ry * 4 + k + 1]);
+              CtMapPixel e; CtMapPixelAt(&own, 0, fm->camx + x + arenaD[ry * 4 + k], bcamy + y + arenaD[ry * 4 + k + 1], &e);
               uint8_t* o = bAlone[ex - 1] + ((size_t)y * CAMW + x) * 4;
-              memcpy(o, e + pe * 3, 3);
-              o[3] = (uint8_t)(((ecov[pe] & ex) ? 1 : 0) | (eprio[pe] ? 2 : 0) | ((mcov[pm] & 3) ? 4 : 0)
+              memcpy(o, e.rgb, 3);
+              o[3] = (uint8_t)(((e.cov & ex) ? 1 : 0) | (e.fgPrio ? 2 : 0) | ((mcov[pm] & 3) ? 4 : 0)
                                | ((map->fgPrio && map->fgPrio[pm]) ? 8 : 0) | (ex == 1 ? 16 : 0));
             }
           }
           bAloneOn |= ex;
         }
-        free(e); free(eprio); free(ecov);
       }
     } }
   CtBattleFxLayerAlone(1, (bAloneOn & 1) ? bAlone[0] : NULL); CtBattleFxLayerAlone(2, (bAloneOn & 2) ? bAlone[1] : NULL);
@@ -208,14 +208,14 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     const int cvW = map->covW, cvH = map->covH; const uint8_t* cvs = map->cov;
     if (bwW > CAMW && bwW <= FIELD_WMAX && map->rgb) {
       int bx0 = (bwW - CAMW) / 2;
-      int bwm0, bwm1; fieldWideMask(fq, bwW, &bwm0, &bwm1);
+      const CtFrameEdge* edge = &map->edge;
       g_bwXc = bx0;
       bx0 = fieldWideViewX(fq, bwW, fm->camx);          // (the widescreen's camera, as the field's: inside the room)
       static uint8_t bcov[FIELD_WMAX * CAMH];
       static const CtSceneLayers noL;                    // (no layers: nothing of theirs is drawn)
       const CtSceneLayers* L = map->layers ? map->layers : &noL;
-      const FieldWideExtPic* bext = fieldWideExtPic(fq);   // (the Steam margins, a mod: the fight's sides as the field's)
-      const int bdet = bwm0 > -(1 << 29) && map->layers ? fieldBeyondLayers() : 0;
+      const FieldWideExtPic* bext = edge->ext;   // (the Steam margins, a mod: the fight's sides as the field's)
+      const int bdet = edge->bgX;                        // (both sides: the fight's do not ask what Steam covers)
       // The row's battle scroll (the shake, a line wave). The HUD band's rows carry no arena records (arenaRow != 3: the
       // view's HUD covers them), but their sides are the arena: they take the nearest arena row's, towards the screen's
       // middle first -- as their colour math does (btFxCompose's band rows) -- so the sides beside the HUD shake with the rest.
@@ -234,7 +234,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         for (int x = 0; x < bwW; x++) {
           int ux = fm->camx - bx0 + x, sy = fm->camy + y; size_t i = (size_t)y * bwW + x;
           int ax = ux + bwD[y * 2], ay = sy + bwD[y * 2 + 1];   // (the map moves under the room's edge with the shake)
-          if (bext && (ax < fq->mx0 || ax >= fq->mx1) && !(bext->fill && bwm0 < -(1 << 29))) {   // (the Steam margins
+          if (bext && (ax < edge->x0 || ax >= edge->x1) && !(bext->fill && edge->wrapX)) {   // (the Steam margins
             uint8_t bp[3]; int b = (bdet & 2) ?                                               //  past the room's edge:
               fieldBeyondPixel(L, bdet & 2, ax, ay, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, bp) : 0;   // a BG2 background
             if (b) { memcpy(g_bwFb + i * 3, bp, 3); bcov[i] = (uint8_t)b; continue; }   // first -- its layer takes the fight's
@@ -244,12 +244,12 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
               fieldWideExtBg3(L, ax, ay, fm->mot->o3x, fm->mot->o3y, g_bwFb + i * 3);   //  the arena's fq->base)
             if (bel) {
                                                      // (its layer for the fight's colour math: the room's own at its
-              int ex = ax < fq->mx0 ? fq->mx0 : fq->mx1 - 1;   //  edge on that row -- the margins go on from it)
+              int ex = ax < edge->x0 ? edge->x0 : edge->x1 - 1;   //  edge on that row -- the margins go on from it)
               bcov[i] = (cvs && cvW > 0 && cvH > 0)
                 ? cvs[(size_t)((sy % cvH + cvH) % cvH) * cvW + (size_t)((ex % cvW + cvW) % cvW)] : (uint8_t)(bel == 8 ? 2 : bel == 16 ? 4 : 1);
               continue; } }
             // (colour math as in the view)
-          if (ax < bwm0 || ax >= bwm1) {             // the room's end (its self-scrolling layers go on: fieldBeyondPixel)
+          if (!edge->wrapX && (ax < edge->x0 || ax >= edge->x1)) {             // the room's end (its self-scrolling layers go on: fieldBeyondPixel)
             // ...and its coverage is the layer drawn there (1 BG1, 2 BG2, 4 BG3, 0 the backdrop), so the fight's colour
             // math reaches it as it reaches that layer in the view.
             if (bdet) bcov[i] = (uint8_t)fieldBeyondPixel(L, bdet, ax, ay, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, g_bwFb + i * 3);
@@ -326,7 +326,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)
     static CtFrameObjs fo;
     fieldFrameObjsFill(&fo, fq->vm, g_bootOam, g_bootVram, fm->liveHost.fxCgram, 1);
-    fieldOamDraw(&fo, fb, NULL, 0, -1, 0, NULL, bMot ? fm->mot : NULL, fw);
+    fieldOamDraw(&fo, fb, NULL, 0, -1, 0, NULL, bMot ? fm->mot : NULL, fw, NULL);
   } else
   battleCombatantsRender(&bPieces, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
   const int nCmbPieces = bPieces.n;

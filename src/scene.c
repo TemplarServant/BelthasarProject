@@ -16,6 +16,7 @@
 #include "lz.h"
 #include "assets.h"
 #include "widext.h"
+#include "map_layers.h"
 #include "field_ram.h"
 
 #define SCENE_HDR 0x360000
@@ -736,8 +737,6 @@ static int sceneEffect(const SceneData* sd) { return sd->fxLiveOn ? sd->fxLive :
 // themselves (C0/67D7: loc 15B's `4A D7 0B 7E 17` / `4A D8 0B 7E 13` put BG1 / BG2 / OBJ on the sub screen under Lavos's
 // shell, the ending route's e13 f993). CtFieldSceneSetScreenLive hands the bake the live pair in the header byte's shape.
 static int sceneScreen(const SceneData* sd) { return sd->scrLiveOn ? sd->scrLive : sd->screen_flags; }
-static int gSceneLayersOff = 0;   // BL1/BL2/BL3 bits removed from both screens for one compose (see below)
-static int gSceneOnlyMain = 0;    // ...or these layers alone, on the main screen, with no math (CtFieldSceneBakeLayerAlone)
 static uint8_t* gSceneMotCov;     // CtComposeScene's motion coverage, when it is asked for the coverage (CtFieldSceneBake)
 static uint8_t* gSceneMainPre;    // ...and its main screen before the colour math (the same crop)
 static uint8_t* gSceneMainLvl;    // ...and the two screens' top BG pixels against the sprites (BG_OBJ_LVL, the same crop)
@@ -760,8 +759,6 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
     back_en = (sd->scrCGADSUB & 0x20) != 0;
   }
   if (!blend) { main_t |= sub_t; sub_t = 0; }
-  main_t &= ~gSceneLayersOff; sub_t &= ~gSceneLayersOff;   // CtFieldSceneBakeLayersOff: layers a window takes away
-  if (gSceneOnlyMain) { main_t = gSceneOnlyMain; sub_t = 0; blend_en = 0; back_en = 0; }
   main_t &= ~sd->vramOff; sub_t &= ~sd->vramOff;           // CtFieldSceneSetVramLayers: the host draws them from VRAM
   // CT_SCENEDBG=1: the scene's layer setup, once per compose. main_t/sub_t are the TM/TS
   // designations the screen_flags byte carries (bits 0-2 main, 4-6 sub; BL1=1 BL2=2 BL3=4), and
@@ -1092,33 +1089,6 @@ uint8_t* CtFieldSceneBake(void* h, int* outW, int* outH, uint8_t** outPrioMask) 
   else free(cov);
   return out;
 }
-// The same compose with `layersOff` (BL1 1 / BL2 2 / BL3 4) taken off both screens -- what a pixel shows where a window
-// masks those layers on the main and the sub screen (TMW/TSW): the field's iris hands window 1 to BG1 and BG2 (W12SEL $22,
-// TMW = TSW = $17), and inside it the pixel is whatever the other layers make of it. Leaves the bake's coverage alone.
-uint8_t* CtFieldSceneBakeLayersOff(void* h, int layersOff, int* outW, int* outH) {
-  return CtFieldSceneBakeLayersOffCov(h, layersOff, outW, outH, NULL);
-}
-// ...and, with `outCov`, that compose's own main-screen coverage (the caller's to free): the layer each of its pixels
-// is, 0 where it is the backdrop -- what the colour math asks of a pixel inside the window (field.c fieldColWindowApply).
-uint8_t* CtFieldSceneBakeLayersOffCov(void* h, int layersOff, int* outW, int* outH, uint8_t** outCov) {
-  SceneData* sd = (SceneData*)h;
-  if (!sd) return NULL;
-  gSceneLayersOff = layersOff & 0x07;
-  uint8_t* out = CtComposeScene(sd, 1, 1, outW, outH, NULL, outCov);
-  gSceneLayersOff = 0;
-  return out;
-}
-// One layer's own picture (`layer` = BL1 / BL2 / BL3), whatever the screens carry: its pixels over the backdrop, with no
-// math; *outCov = the layer's bit where it has a pixel, *outPrio = 1 on its priority tiles' pixels. All three are the
-// caller's to free. For a layer the sub screen has and the main screen has not (the battle compositor's sub pixel).
-uint8_t* CtFieldSceneBakeLayerAlone(void* h, int layer, int* outW, int* outH, uint8_t** outPrio, uint8_t** outCov) {
-  SceneData* sd = (SceneData*)h;
-  if (!sd || !(layer & 0x07)) return NULL;
-  gSceneOnlyMain = layer & 0x07;
-  uint8_t* out = CtComposeScene(sd, 1, 1, outW, outH, outPrio, outCov);
-  gSceneOnlyMain = 0;
-  return out;
-}
 // The last bake's main screen before the colour math (same size as the bake), for a sprite that is the SUB pixel under
 // a main pixel with colour math. The bake holds both screens already mixed, which is right for a sprite only where the
 // sprite is the main pixel. Two setups make it the sub pixel:
@@ -1357,6 +1327,38 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
   o->mainT = main_t; o->subT = sub_t; o->blendEn = blend_en; o->subOp = sub_op; o->half = half; o->backEn = back_en;
   o->objMain = sd->scrOn ? sd->scrObjM != 0 : (sceneScreen(sd) & 0x08) != 0;
   memcpy(o->backdrop, sd->pal[0], 3);
+  return 1;
+}
+// The last bake's layers, whole (map_layers.h): the six pictures, and what else decided each pixel. The tilemap's cells
+// are drawn apart, on the screen and its margin (draw_ring on a canvas of that size), when a bake changed them.
+int CtFieldSceneMapLayers(void* h, CtMapLayers* o) {
+  SceneData* sd = (SceneData*)h;
+  static uint8_t ringPx[6][CT_MAP_RING_W * CT_MAP_RING_H * 3], ringCv[6][CT_MAP_RING_W * CT_MAP_RING_H];
+  static const SceneData* ringOf; static uint32_t ringGen;
+  if (!sd || !o || !sd->bakeGen) return 0;
+  memset(o, 0, sizeof *o);
+  if (!CtFieldSceneLayers(h, &o->s)) return 0;
+  int CW, CH; sceneCanvasCells(sd, &CW, &CH);
+  o->W = CW * 16; o->H = CH * 16;
+  o->ox[1] = sd->l2ox; o->oy[1] = sd->l2oy; o->ox[2] = sd->l3ox; o->oy[2] = sd->l3oy;
+  o->rowDx = sd->l3RowDx; o->rowN = sd->l3RowN; o->rowY0 = sd->l3RowY0;
+  o->still = sd->stillBits; o->stillVx = sd->stillVx; o->stillVw = sd->stillVw; o->glow = sd->glowBand; o->vramOff = sd->vramOff;
+  o->ringCx = sd->rovCx; o->ringCy = sd->rovCy; o->ringLines = sd->rov[1].n && sd->rov[1].lines;
+  static const int ordLay[6] = { 2, 1, 0, 1, 0, 2 }, ordPri[6] = { 0, 0, 0, 1, 1, 1 };
+  const int fresh = ringOf != sd || ringGen != sd->bakeGen;
+  uint8_t palc[128][3]; memcpy(palc, sd->pal, sizeof palc);
+  for (int i = 0; i < 6; i++) {
+    const int L = ordLay[i];
+    if (!sd->rov[L].n || !sd->rovMask[L] || sd->rovW != o->W || sd->rovH != o->H) continue;
+    if (fresh) {
+      memset(ringCv[i], 0, sizeof ringCv[i]);
+      draw_ring(ringPx[i], ringCv[i], CT_MAP_RING_W, CT_MAP_RING_H, &sd->rov[L], CT_MAP_RING_M, CT_MAP_RING_M,
+                L == 2 ? sd->chips3 : sd->chips12, L == 2 ? sd->pres3 : sd->pres12, L == 2 ? sd->nchips3 : 768, palc,
+                ordPri[i], (uint8_t)(1 << L), NULL);
+    }
+    o->ringMask[L] = sd->rovMask[L]; o->ringRgb[i] = ringPx[i]; o->ringCov[i] = ringCv[i];
+  }
+  ringOf = sd; ringGen = sd->bakeGen;
   return 1;
 }
 // The layer each pixel of the last bake moves with (SceneData.bakeMotCov), the coverage's size; NULL before the first.
@@ -1602,16 +1604,6 @@ int CtFieldSceneSetBg2Lines(void* h, const int16_t* hofs, const int16_t* vofs, i
   memcpy(sd->l2LineH, hofs, sizeof sd->l2LineH); memcpy(sd->l2LineV, vofs, sizeof sd->l2LineV);
   sd->l2LineOn = 1; sd->l2Narrow = narrow != 0;
   return 1;
-}
-// ...and the compose with `layersOff` taken away, with its own priority mask too (1 = a BG1 / BG2 priority tile's pixel
-// in THAT compose) -- for a window that takes one of BG1 / BG2 off and leaves the other under the sprites.
-uint8_t* CtFieldSceneBakeLayersOffPrio(void* h, int layersOff, int* outW, int* outH, uint8_t** outCov, uint8_t** outPrio) {
-  SceneData* sd = (SceneData*)h;
-  if (!sd) return NULL;
-  gSceneLayersOff = layersOff & 0x07;
-  uint8_t* out = CtComposeScene(sd, 1, 1, outW, outH, outPrio, outCov);
-  gSceneLayersOff = 0;
-  return out;
 }
 // BG3's horizontal scroll a line at a time, as HDMA channel 3 hands it out (field.c reads the channel's table): canvas
 // row y0 + r shows BG3 `dx[r]` pixels further along than its offset (CtFieldSceneSetLayerOffsets), r < n. n = 0: one

@@ -5,7 +5,7 @@
 #define CT_FIELD_MENU_H
 
 void fieldMenuShellFrame(FieldMain* fm);
-void fieldMenuScreenDraw(FieldMain* fm, CtMenuHost* mh, int hoverOld, const uint8_t* hoverNow);
+void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld);
 void fieldMenuInput(FieldMain* fm);
 void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);
 void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld, int aHeld, int bHeld);

@@ -288,6 +288,16 @@ void fieldSpriteOwners(FieldMain* fm) {
   }
 }
 
+// CT_ACTDBG: the lead PC's own depth answer, printed only when it changes: his $0F80 byte, whether his priorities make him
+// an occluder (0/1), whether a window is open, and whether he ended up on screen.
+void fieldLeadPrioTrace(const FieldMain* fm, int pv, int occl, int vis) {
+  static int lastPv = -1, lastOccl = -1, lastWin = -1, lastVis = -1;
+  const int win = fm->winOn;
+  if (pv == lastPv && occl == lastOccl && win == lastWin && vis == lastVis) return;
+  fprintf(stderr, "[pcprio f%d] $0F80=%02X occl=%d win=%d vis=%d\n", fm->frameNo, pv & 0xFF, occl, win, vis);
+  lastPv = pv; lastOccl = occl; lastWin = win; lastVis = vis;
+}
+
 // main()'s frame loop, the block under `for (int i = 0; !fm->battleCompose && i < fm->n; i++)`: moved out unchanged (D8).
 void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map) {
   for (int i = 0; !fm->battleCompose && i < fm->n; i++) {
@@ -316,7 +326,10 @@ void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap
             size_t bo = ctFrameMapWrap(map, map->camX + px2, map->camY + py2);         // screen is not read OOB
             if (dbg.stenViz) { uint8_t* dd = fm->fb + ((size_t)py2 * g_fw + px2) * 3;
               dd[0] = 255; dd[1] = 0; dd[2] = 255; }
-            else memcpy(fm->fb + ((size_t)py2 * g_fw + px2) * 3, (bgWinPart(fw, px2, py2, map->W, map->H) ? g_bgWinPic : map->rgb) + bo * 3, 3);
+            else {
+              CtMapPixel wp; const int part = bgWinPart(fw, px2, py2, map->W, map->H); if (part) bgWinPixel(fw, bo, &wp);
+              memcpy(fm->fb + ((size_t)py2 * g_fw + px2) * 3, part ? wp.rgb : map->rgb + bo * 3, 3);
+            }
             fm->front[(size_t)py2 * g_fw + px2] = 0;
             CtMotTag(fm->mot, px2, py2, occTag ? occTag : CtMotMapOwner(map->motCov ? map->motCov[bo] : 1, 0));
             CtMotSpriteHole(fm->mot, px2, py2, occTag);
@@ -385,14 +398,7 @@ void fieldSpriteGather(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap
                  prot ? prstart : 0, prot ? prspan : 0, prphase, pbstart, pbn, pbbgr,
                  0, fm->pmask, pShadow, &pStenSrc, fw);
       g_bObjPalCur = -1;
-      // CT_ACTDBG: the lead PC's own depth answer, printed only when it changes: the byte, whether
-      // that makes him an occluder, whether a window is open, and whether he ended up on screen.
-      { static int lastPv = -1, lastOccl = -1, lastWin = -1, lastVis = -1;
-        int win = fm->winOn, vis = pnp > 0;
-        if (dbg.actDbg && (pPv != lastPv || pOccl != lastOccl || win != lastWin || vis != lastVis)) {
-          fprintf(stderr, "[pcprio f%d] $0F80=%02X occl=%d win=%d vis=%d\n", fm->frameNo, pPv & 0xFF, pOccl, win, vis);
-          lastPv = pPv; lastOccl = pOccl; lastWin = win; lastVis = vis;
-        } }
+      if (dbg.actDbg && !g_drawSpriteOff) fieldLeadPrioTrace(fm, pPv, pOccl, pnp > 0);   // (else the OAM pass's, field.c)
       // (post-control the player walks behind room foreground tiles normally, via footPrio)
     } else {
       int o = fm->order[i], pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);

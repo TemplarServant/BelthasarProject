@@ -79,7 +79,7 @@ void mHandCursor(const CtMenuHost* h, uint8_t* fb, int x, int y) {
 // (a) Character select (the entered Equip/Status screen): the opt0 layout without the ribbon box -- party panels,
 // ATK/DEF, TIME/G and the selected member's full right detail (element plaque, portrait, name/level, 4 equips, 7
 // stats, EXP/NEXT) -- plus the hand on the selected active-party slot (0..2). The cursor is $0054/$0412.
-void CtMenuRenderCharSelect(const CtMenuHost* h, uint8_t* fb, int selSlot, int dimSlot, int hand, int kept) {
+void CtMenuRenderCharSelect(const CtMenuHost* h, uint8_t* fb, int selSlot, int dimSlot, int hand) {
   if (!h || !fb) return;
   // the background (the BG2 chrome) is laid by the caller (CtMenuChrome)
   // selSlot / dimSlot are window ROWS ($0412): the member is the window's (mPanelRowSlot)
@@ -89,11 +89,11 @@ void CtMenuRenderCharSelect(const CtMenuHost* h, uint8_t* fb, int selSlot, int d
   int dimChar = (h->mem && dimSlot >= 0 && dimSlot < 3) ? mRowChar(h->mem, dimSlot, selChar) : selChar;
   mPartyPanels(h, fb, 8, dimChar);                     // $0412's member is bright, the others dim
   mPanelAtkDef(h, fb, 8, dimChar);                     // the ATK/DEF 4th panel row (Equip main screen)
-  // The select's own frames end in C2/9D58 `JMP C2/A22F`, whose first call is C2/F28D: the clock of this frame. `kept`
-  // = a frame that does not get there: C2/A2CD's (C2/9C9F `JSR C2/A85C / JMP C2/A2CD`, the way back's landing; the next
+  // The select's own frames end in C2/9D58 `JMP C2/A22F`, whose first call is C2/F28D: the clock of this frame. The
+  // frames that keep the last one (CtMenuClockCells) do not get there: C2/A2CD's (C2/9C9F `JSR C2/A85C / JMP C2/A2CD`, the way back's landing; the next
   // frame's handler draws the minute, leg 92 f31229 / f31230), the A frame (C2/9C4C -> C2/A71E's setup) and the
   // screen's build frame (C2/9C31 -> C2/A11A).
-  mTimeGoldOf(h, fb, kept);
+  mTimeGoldOf(h, fb);
   mDetailRight(h, fb, selChar, -1);                    // the selected member's full detail (all equips bright)
   if (hand && selSlot >= 0 && selSlot < 3)             // the hand at (8,35) for slot 0, pitch 48
     mHandCursor(h, fb, 8, 8 + selSlot * MP_PITCH + 27);
@@ -460,7 +460,7 @@ void CtMenuRenderEquipMemberSlide(const CtMenuHost* h, uint8_t* fb, int oldScrol
   }
   mSlideTxtBlit(fb, d + base, 16, 160);
   mPanelScroll = keep;
-  mTimeGoldOf(h, fb, 1);                                // (C2/9DAF's loop 29E06-29E3F yields inside the handler: C2/A22F
+  mTimeGoldOf(h, fb);                                   // (C2/9DAF's loop 29E06-29E3F yields inside the handler: C2/A22F
                                                         //  is the twelfth frame's, after the loop)
   mDetailRight(h, fb, detailChar, -1);
   if (handRow >= 0 && handRow < 3) mHandCursor(h, fb, 8, 8 + handRow * MP_PITCH + 27);
@@ -514,7 +514,7 @@ void CtMenuRenderEquipEntry(const CtMenuHost* h, uint8_t* fb, int selSlot, int d
   // the member select as it stands, without its hand
   mPartyPanels(h, fb, 8, dimChar);
   mPanelAtkDef(h, fb, 8, dimChar);
-  mTimeGoldOf(h, fb, 1);                                // (C2/A71E's steps run no C2/F28D: the cells of the last select frame)
+  mTimeGoldOf(h, fb);                                   // (C2/A71E's steps run no C2/F28D: the cells of the last select frame)
   mDetailRight(h, fb, selChar, -1);
   if (d > 0) {                                          // the party column, lines 16 .. 16+$22: its own map d lines down
     static uint16_t scratch[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
@@ -562,7 +562,7 @@ void CtMenuRenderEquipExit(const CtMenuHost* h, uint8_t* fb, int charId, int slo
   mSlideTxtClear();
   mPartyPanels(h, mSlideTxt, 8, selChar);
   mPanelAtkDef(h, mSlideTxt, 8, selChar);
-  mTimeGoldOf(h, mSlideTxt, 1);                         // (the cells of before the gear panel: C2/A85C runs no C2/F28D.
+  mTimeGoldOf(h, mSlideTxt);                            // (the cells of before the gear panel: C2/A85C runs no C2/F28D.
                                                         //  Playthrough leg 92 f31224-31229: 05:04 slides up 57 frames
                                                         //  after the clock's 05:05, which the landing's rebuild draws)
   mSlideTxtBlit(fb, d, 16, topA);

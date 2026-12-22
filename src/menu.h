@@ -21,7 +21,7 @@ typedef struct CtMenuPanel {
 } CtMenuPanel;
 
 typedef struct CtMenuHost {
-  uint8_t* mem;              // the engine's $7E image (sheets/party/gold/clock live here)
+  const uint8_t* mem;        // the engine's $7E image (sheets/party/gold/clock live here); the renderers only read it
   const uint8_t* glb;        // the engine's $7F image: the Form screen reads $7F:01DF, the locked-member mask
                              //   (FF/F9BB[id] = 0x80 >> id), to build C2/CD2B's panel array. NULL = no locks.
   // Renderer hooks: the field's window chrome and font.
@@ -164,7 +164,7 @@ void CtMenuItemOrganize(uint8_t* mem);               // Organize: sort/merge/com
 // `selSlot` (0..2).
 // `kept` = a frame whose handler runs no C2/A22F (the build, the A frame, C2/A2CD's landing): the TIME cells of the last
 // C2/F28D, not this frame's clock.
-void CtMenuRenderCharSelect(const CtMenuHost* h, uint8_t* fb, int selSlot, int dimSlot, int hand, int kept);   // dimSlot = $0412 (C2/9E76)
+void CtMenuRenderCharSelect(const CtMenuHost* h, uint8_t* fb, int selSlot, int dimSlot, int hand);   // dimSlot = $0412 (C2/9E76)
 // C2/A85C: the gear panel's way back, step `j` (0 = the setup frame .. 23) -- see menu.c.
 void CtMenuRenderEquipExit(const CtMenuHost* h, uint8_t* fb, int charId, int slot, int selSlot, int j);
 
@@ -560,9 +560,10 @@ void CtMenuSavePromptUp(int on);
 // The ribbon's Save preview after B off the Save screen keeps that screen's summary panel (C2/D0DB redraws nothing):
 // `slot` = the slot the cursor left, -1 = a preview the ribbon built (no panel).
 void CtMenuSetSaveHoverPanel(int slot);
-// The ribbon's Equip hover on a frame that runs no C2/F28D (C2/9A3A is skipped by A, B and a move; the builder's yields
-// and a screen's B back run none): 1 = the TIME cells of the last build, 0 = this frame's clock.
-void CtMenuSetHoverClockKept(int kept);
+// The TIME cells of the ribbon's Equip hover and of the Equip screen's select, before the frame is drawn: C2/F28D writes
+// this frame's clock, and a frame that runs none (C2/9A3A is skipped by A, B and a move; the builder's yields and a
+// screen's B back run none) is `kept` = 1, the cells of the last build.
+void CtMenuClockCells(const uint8_t* mem, int kept);
 // Screen 6's overwrite prompt (sub-state 2, opened by C2/CF19 when A lands on an occupied slot). `sel` is $0054 over
 // the slot list's $7E:9380 node graph: 3 = Yes (OAM 184,63), 4 = No (OAM 184,79), seeded to 3; anything else draws
 // nothing. A saves only on 3.

@@ -71,7 +71,7 @@ void mListStripBlit(uint8_t* fb, int y0, int y1, int o);
 void mListStripClear(void);
 int mPanelRowSlot(const uint8_t* mem, int row);
 int mRowChar(const uint8_t* mem, int row, int fallback);
-void mTimeGoldOf(const CtMenuHost* h, uint8_t* fb, int kept);
+void mTimeGoldOf(const CtMenuHost* h, uint8_t* fb);
 const int8_t* mWinGradEquipList(void);
 extern const uint8_t kStatCap[7];
 extern const int8_t* mChromeRowsGrad;   // the window ramp mChromeRowsTM paints with

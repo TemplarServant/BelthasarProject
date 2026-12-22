@@ -31,8 +31,6 @@ extern int g_tallW, g_tallH, g_tallVy;
 extern uint8_t g_tallPal[CT_MOT_W * 448];  // per extra-line pixel: the OBJ palette on top (0xFF = the map)
 extern uint8_t g_tallCov[CT_MOT_W * 448];  // a fight's: the arena's layer under each pixel
 extern uint8_t g_tallMap[CT_MOT_W * 448];  // 1 where it is the room's map
-extern int g_wideCut, g_wideCutL, g_wideCutR;
-extern int g_wideBeyond;
 extern uint8_t g_seqTall[FIELD_WMAX * CAMH * 3];   // a stage's extra lines in the taller picture
 extern int g_seqTallW, g_seqTallTop, g_seqTallBottom;
 int wideWipeEdge(int e, int w);

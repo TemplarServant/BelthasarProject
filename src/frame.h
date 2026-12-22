@@ -68,6 +68,11 @@ typedef struct CtFrameWindows {
   int bgOn;                     // it masks map layers on the main screen
   int bgMask;                   // which: TMW's bits 0 (BG1) and 1 (BG2)
   int bg3On;                    // it masks BG3 on the main screen
+  // The map inside it: its layers less the masked ones, one pixel at a time (map_layers.h CtMapPixelAt). Filled once a
+  // frame, before the passes that draw it (field_frames.c fieldWindowMapFill).
+  const struct CtMapLayers* map;    // NULL: no window on the map, or no bake
+  int mapOff;                   // the layers taken off there (BL1 1, BL2 2, BL3 4)
+  int mapPart;                  // BG1 or BG2 stands there: the sprites meet it, its priority tiles are drawn over them
   int16_t colL[256], colR[256]; // the colour window's edges per line
   int colOn;                    // the colour window is drawn (window 1, math inside it)
   int colHalf;                  // the math halves (CGADSUB bit 6, the sub screen not added)
@@ -95,6 +100,20 @@ typedef struct CtFrameWindows {
 // frame, after the frame's last bake and the crop's inputs, and nothing in it is written by its readers.
 // Some mods are baked INTO the canvas (the widescreen's still backdrop and glow band, the taller picture's BG3 rows),
 // so with a mod on the canvas is the mod's picture, not the 256 view's.
+// What lies past the room's edge, for the mods that show it (the widescreen's sides, the extra lines, a fight's sides, the
+// frames between): decided once a frame, read by each. The room ends at its scroll mask; past it are other rooms of the
+// same map, so what goes on there is a background, the Steam margins, or nothing (field_wide.c, docs/WIDESCREEN.md).
+typedef struct CtFrameEdge {
+  int x0, x1, y0, y1;           // the room's scroll mask, in canvas pixels
+  int wrapX, wrapY;             // the mask is wider / taller than the map: the camera wraps it, no edge there
+  const struct FieldWideExtPic* ext;    // the Steam margins' picture (field_wide.h), or NULL
+  // Layer bits (BG2 2, BG3 4) of the backgrounds, which go on past an edge:
+  int bg;                       // the frame's, past the top or the bottom
+  int bgX;                      // past a side: 0 where the room wraps
+  int bgL, bgR;                 // ...each side's: without the margins, none on a side the Steam release draws over
+  int cut, cutL, cutR;          // with them, such a side's (bit 0 left, 1 right) end at the margins' own columns
+} CtFrameEdge;
+
 typedef struct CtFrameMap {
   uint32_t gen;                 // the bake the planes are (0: none, the planes NULL)
   int W, H;                     // the canvas, in pixels; it wraps (the tilemaps repeat the map)
@@ -112,6 +131,7 @@ typedef struct CtFrameMap {
   int o2x, o2y, o3x, o3y;       // BG2's / BG3's offsets from BG1 the bake drew at
   const struct CtSceneLayers* layers;   // the map's six layers apart (scene.h), back to front, of the same bake; NULL unless
                                 //   a mod asks for them (the sides, the extra lines, the frames between)
+  CtFrameEdge edge;             // what lies past the room's edge; filled under the same condition, else all 0
   // The colour math as the picture takes it: one value for the whole picture (the per-line screens of HDMA channels 4
   // and 6 reach the sprites only, CtFrameWindows.objOffRow).
   int mainT, subT, mathEn;      // TM / TS / the math's layer enables (BL1 1, BL2 2, BL3 4)

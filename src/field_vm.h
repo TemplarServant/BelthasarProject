@@ -14,7 +14,6 @@ int  CtSceneEntry0CHold(const CtScene* sc);      // before the tick: the main lo
 void CtSceneHdmaAheadFrame(CtScene* sc);
 int  CtVmHdmaAhead(const uint8_t* w128, int off7f);
 const uint8_t* CtVmHdmaAheadBank(const uint8_t* w128);   // the whole bank $7F so (its +0 is $7F:0000)
-uint8_t* CtFieldSceneBakeLayersOffPrio(void* h, int layersOff, int* outW, int* outH, uint8_t** outCov, uint8_t** outPrio);   // the bake without BL bits, with that compose's own priority mask
 int   CtFieldSceneSetBg2Lines(void* h, const int16_t* hofs, const int16_t* vofs, int narrow);   // BG2's scroll, a pair a line (HDMA channel 2); NULL = one scroll
 
 // battle.c: the boot's timeline, for the field's picture of a fight's first frames.
