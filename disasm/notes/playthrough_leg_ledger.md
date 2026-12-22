@@ -981,12 +981,29 @@ waits for the lead at x < 16 and y < 14. Its scene (obj31-33 the three Displays,
 with A, and op D8 82 C0: the Mother Brain BE (5000 HP) and three Displays B7 (1 HP each). While a Display stands she
 hardly attacks and the Displays heal her (up to 1000 a turn each): plain attacks never got ahead of it. With all three
 down the heals stop and her blows take 80-330 HP from each of the party a round. Seven pilot runs from the same frame:
-Confuse with Magus's magic won (two), Spincut or Confuse without his magic lost (three), plain attacks and the Displays
-left standing were stopped undecided (two). The leg keeps the shorter win: Lightning 2 takes the Displays with its first
-cast, Confuse does about 1200 a round, and she falls in the third round. After it her last box, `$7F013B` bit 4, the
-Terra Arm and the Crisis Arm (ops CA 38 / CA 39), the lines of Robo and Magus, and op E1 at 0x09F1 to 1F2 (2300 A.D.),
-the wrecked dome and the Epoch. 3000 G, Robo to level 38. **SAME** on both clocks, every change on the same frame, the
-end picture 0 px (port -1). No port error.
+Crono's Confuse with Magus's magic won (two), Spincut with his magic lost (two), Confuse without it lost (one), plain
+attacks and the Displays left standing were stopped undecided (two). The leg keeps the shorter win: Lightning 2 takes
+the Displays with its first cast, Confuse does about 1200 a round, and she falls in the third round. After it her last
+box, `$7F013B` bit 4, the Terra Arm and the Crisis Arm (ops CA 38 / CA 39), the lines of Robo and Magus, and op E1 at
+0x09F1 to 1F2 (2300 A.D.), the wrecked dome and the Epoch. 3000 G, Robo to level 38. **SAME** on both clocks, every
+change on the same frame, the end picture 0 px (port -1). The grade looks at the end picture only; a comparison of the
+pictures inside the leg (every 8th to 20th frame, the return from the fight frame by frame) found two port errors, both
+OPEN (reported 2026-12-22, not fixed here):
+- **The Displays' beam comes back after the fight** (loc 10C, from f11037 until the fade-out; 1900-9000 px a picture).
+  Before the fight op FE (C0/3F26) and `F1 68 00` (C0/3D07) leave the quad window on with `$0BE0` = 17 and `$0121` = 68.
+  The fight's return C0/0304 calls `JSR C0/A33B` at C0/0316, which decodes the whole map header again: C0/A40B-A412
+  stores the header's byte 5 (00 here) into `$0BDF` and `$0BE0` (f11036), FD/C6F6 and FD/C843 ship it into channel 6's
+  rows (`$7F:152C` / `152E` = 00), and the quad draws nothing. The port's `fieldResumeRebuild` part 1
+  (src/field_battle.c) runs only A33B's cells and exit plane: its `$0BE0` stays 17 at f11060 (the cartridge's is 00 at
+  f11050) and the beam is drawn again.
+- **The whole screen is yellow for 13 frames as the fight ends** (loc 10C, f11024-f11036; 50188 px), and the port draws
+  none of it. The fight's exit tail D1/F4C0 builds the field's HDMA tables (D1/F4E2 `JSL C0/0005`) and turns them on, so
+  channel 6 ships CGADSUB 17 and the colour (8,8,0) again, while WOBJSEL and CGWSEL still hold the fight's 00 and 02:
+  the math is not held to the window until the field's NMI writes them (C0/EC28, C0/EC3A; `--hdma`: 00 / 02 through
+  f11036, 20 / math prevented outside the window on f11037).
+
+One picture of the fight, f8112 (77 px): lines 80-85 hold 35 sprite tiles and the PPU draws 34 (snes/ppu.c drops the
+lowest OAM slot's, here slot 13, the damage number's first digit); the port drops the last digit.
 
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
