@@ -294,11 +294,13 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
     q->hflip = (attr & 0x40) != 0; q->vflip = (attr & 0x80) != 0;
     q->pal = (uint8_t)((attr >> 1) & 7); q->prio = (uint8_t)((attr >> 4) & 3);
     q->owner = -1; q->ownerX = q->ownerY = 0; q->gated = 0;
-    int obj = -1;
-    if (!boot && CtFieldOamTag(e, &obj, NULL, NULL) && obj >= 0 && obj < CtSceneActorCount(vm)) {
+    q->sheet = -1; q->frame = q->unit = 0;
+    int obj = -1, frame = 0, unit = 0;
+    if (!boot && CtFieldOamTag(e, &obj, &frame, &unit) && obj >= 0 && obj < CtSceneActorCount(vm)) {
       int pl, sp, ax, ay, fa; CtSceneActor(vm, obj, &pl, &sp, &ax, &ay, &fa);
       q->owner = (int16_t)obj; q->ownerX = (int16_t)ax; q->ownerY = (int16_t)ay;
       q->gated = CtSceneActorColorGated(vm, obj) != 0;
+      q->sheet = (int16_t)sp; q->frame = (uint8_t)frame; q->unit = (uint8_t)unit;
     }
   }
   // The VRAM the NMI shows this mirror with: the NMI that ships the mirror (C0/EB8C -> C0/B1B2) first sends the upload
@@ -334,6 +336,83 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
   }
 }
 // The reference backend's sprite pass: it reads the frame's sprite part (and its windows, fw) and nothing of the engine's state.
+// One 16x16 unit of a sprite sheet's frame as colour indexes, row by row (the blob: scene.c CtComposeSpriteHalves).
+// Returns the frame's number of units, 0 where the sheet has no such unit.
+int ctSheetUnitPixels(const uint8_t* blob, uint32_t len, int frame, int unit, uint8_t out[256]) {
+  static const int UNITS[4] = { 4, 8, 12, 24 };
+  memset(out, 0, 256);
+  if (!blob || len < 4 + 48) return 0;
+  const int units = UNITS[blob[0] & 3], ntiles = blob[2] | (blob[3] << 8);
+  const uint32_t tiles = 4 + 48, frames = tiles + (uint32_t)ntiles * 64, framesz = (uint32_t)units * 10;
+  if (frame < 0 || frame >= blob[1] || unit < 0 || unit >= units || len < frames + framesz * (uint32_t)(frame + 1)) return 0;
+  const uint8_t* chips = blob + frames + (uint32_t)frame * framesz + (uint32_t)unit * 8;
+  for (int q = 0; q < 4; q++) {                            // TL, TR, BL, BR
+    const int chip = chips[q * 2] | (chips[q * 2 + 1] << 8), src = chip & 0x7FF;
+    if (src >= ntiles) continue;
+    const uint8_t* t = blob + tiles + (uint32_t)src * 64;
+    for (int y = 0; y < 8; y++)
+      for (int x = 0; x < 8; x++)
+        out[((q >> 1) * 8 + y) * 16 + (q & 1) * 8 + x] = t[((chip & 0x8000) ? 7 - y : y) * 8 + ((chip & 0x4000) ? 7 - x : x)];
+  }
+  return units;
+}
+// CT_IDCHECK: do a figure's pieces show what their ids name? A figure = all the entries of one object; it agrees when
+// every entry's live 16x16 pixels equal its (sheet, frame, unit). One with no entry on the picture is only counted
+// (`hidden`: the emitters park it at Y 224, and its tiles need not be there). 2 prints each figure that does not. Reads only.
+static struct { long figs, hidden, ok, other, part, none, nosheet; } g_idc[3];
+static void fieldObjIdReport(void) {
+  static const char* NAME[3] = { "party", "people", "enemies" };
+  for (int k = 0; k < 3; k++)
+    printf("idcheck: %-7s figures %ld agree %ld | another frame %ld, some units %ld, no unit %ld, no sheet %ld | hidden %ld\n", NAME[k],
+           g_idc[k].figs, g_idc[k].ok, g_idc[k].other, g_idc[k].part, g_idc[k].none, g_idc[k].nosheet, g_idc[k].hidden);
+}
+static int idcUnitsEqual(const CtFrameObjs* fo, int owner, const uint8_t* sb, uint32_t sl, int frame, int* n, int* named) {
+  int eq = 0; *n = 0; *named = 1;
+  for (int e = 0; e < 128; e++) {
+    const CtFrameObj* q = &fo->e[e];
+    if (q->owner != owner) continue;
+    uint8_t want[256]; int same = q->size == 16;
+    if (!ctSheetUnitPixels(sb, sl, frame < 0 ? q->frame : frame, q->unit, want)) *named = 0;
+    for (int p = 0; same && p < 256; p++) {
+      const int rr = q->vflip ? 15 - (p >> 4) : p >> 4, cc = q->hflip ? 15 - (p & 15) : p & 15, t9 = q->tile;
+      const int tile = (t9 & 0x100) | ((((t9 >> 4) + (rr >> 3)) & 0x0F) << 4) | (((t9 & 0x0F) + (cc >> 3)) & 0x0F);
+      same = fo->tilePx[tile][(rr & 7) * 8 + (cc & 7)] == want[p];
+    }
+    eq += same; ++*n;
+  }
+  return eq;
+}
+void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene) {
+  static int on = -1;
+  if (on < 0) { const char* v = getenv("CT_IDCHECK"); on = v && *v ? atoi(v) : 0; if (on) atexit(fieldObjIdReport); }
+  if (!on) return;
+  uint8_t done[64] = { 0 };
+  for (int e = 0; e < 128; e++) {
+    const CtFrameObj* q = &fo->e[e];
+    if (q->owner < 0 || q->owner >= 64 || q->sheet < 0 || done[q->owner]) continue;
+    done[q->owner] = 1;
+    const int g = q->sheet < 7 ? 0 : q->sheet < 256 ? 1 : 2;
+    uint32_t sl = 0; const uint8_t* sb = CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)q->sheet, &sl);
+    int n, named, eq = idcUnitsEqual(fo, q->owner, sb, sl, -1, &n, &named), as = -1;
+    const char* why;
+    int seen = 0;
+    for (int k = e; k < 128 && !seen; k++) {
+      const CtFrameObj* p = &fo->e[k];
+      seen = p->owner == q->owner && p->x > -16 && p->x < 256 && (p->y < 224 || p->y > 256 - 16);
+    }
+    if (!seen) { g_idc[g].hidden++; continue; }
+    g_idc[g].figs++;
+    if (named && eq == n) { g_idc[g].ok++; continue; }
+    for (int f = 0; sb && f < sb[1] && as < 0; f++) { int m, nm; if (idcUnitsEqual(fo, q->owner, sb, sl, f, &m, &nm) == m && nm) as = f; }
+    if (as >= 0) { g_idc[g].other++; why = "another frame"; }
+    else if (!named) { g_idc[g].nosheet++; why = "no sheet"; }
+    else if (eq) { g_idc[g].part++; why = "some units"; }
+    else { g_idc[g].none++; why = "no unit"; }
+    if (on == 2) printf("idcheck: f%d scene %03X obj %d sheet %d frame %d: %s (%d of %d, shows %d) at %d,%d tile %X\n", frameNo, scene, q->owner, q->sheet,
+                        q->frame, why, eq, n, as, q->x, q->y, q->tile);
+  }
+}
+
 int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
                         const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw, CtObjCensus* cen) {
   static uint8_t idx[CT_SPR_W * CT_SPR_H];

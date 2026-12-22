@@ -7,6 +7,7 @@
 // CtAnimDrawPass). That is the hardware's list, not yet the plan's object list (cut before C0/B276): the walk, the
 // release gate C0/B701 and the copy run inside the tick and write bytes the oracle compares, so lifting the cut above
 // them is its own step. Until then the list is the 128 entries the ROM placed, in its order.
+// The ids (sheet, frame, unit) say what a piece shows, for an override to be keyed by (P6). No drawer here reads them.
 #ifndef CT_FRAME_H
 #define CT_FRAME_H
 #include <stddef.h>
@@ -24,6 +25,8 @@ typedef struct CtFrameObj {
   int16_t owner;        // the field object it belongs to, or -1 (no tag, or a fight's boot)
   int16_t ownerX, ownerY;   // that object's position (the frames between follow it)
   uint8_t gated;        // the object takes the colour window's clip
+  int16_t sheet;        // what it shows: a sprite sheet (CT_ASSET_SPRITE's id), or -1 where nobody knows (sheet 0 is Crono's)
+  uint8_t frame, unit;  // ...the sheet's frame (the facing is in it) and which of the frame's 16x16 units
 } CtFrameObj;
 
 typedef struct CtFrameObjs {
