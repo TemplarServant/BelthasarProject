@@ -116,9 +116,18 @@ flagged -- all killed.
 - **05D's missing NPC** -- closed: sprite 186 was not in the dat (sec. 9).
 - **C0/2758 (`$54` bit 5)** -- ported (sec. 8).
 - **Not exercised by a capture:** the 64x32 size (`$0BE9` = 1, operand bit 7 clear: scenes 002, 00C, 024 ...), rows
-  >= 32, a scrolled BG3 (`2C a b`, `E6` -- scene 002's obj17 fn3 alternates `E6 10 / E6 00`), BG3 on the sub screen or
-  under colour math (the port prints a one-time note and draws it plain), the plane in scene 002 over a location's own
-  BG3 (its fn0 `29 02` without `2A/2B`: the lines land on the map's tilemap).
+  >= 32, a scrolled BG3 (`2C a b`, `E6` -- scene 002's obj17 fn3 alternates `E6 10 / E6 00`), the plane in scene 002 over
+  a location's own BG3 (its fn0 `29 02` without `2A/2B`: the lines land on the map's tilemap).
+- **Captions with BG3 alone on the main screen -- the port is WRONG** (measured 2026-12-22, not fixed). Scene 057 (87,
+  `29 85`; an ending's credits). The cartridge, taken there by `--teleport 87 8 8 0 --from
+  saves/field_re/s19_power_tab.state` under the rule: `$212C` = 04, `$212D` = 13, CGADSUB 24, `$2130` = 12 (the sum
+  takes the sub screen, inside the window alone), `$2125` = 20, and WH0 / WH1 a rectangle by lines (f300: 55..200 on
+  lines 28-90, 1..0 elsewhere). BG1, BG2 and the sprites reach the picture only through the sum with the sub screen,
+  which the window allows inside the rectangle; outside it the picture is BG3 over black. So the letters show
+  everywhere, over the map too, and a sprite outside the rectangle does not show. The port prints its note ("BG3 is on
+  the sub screen or under colour math here (TS 13, math 4)"), draws the letters before the window's pass, which covers
+  them with the map, and shows the sprites outside the rectangle: 546-4,747 pixels a frame on the six frames compared
+  (port f40 to f1200, cartridge f + 2). Both runs start from the teleport's WRAM, not from a played ending.
 - **One flag for two halves.** A map build through C0/7F62 rewrites only `$7000`; the port drops the plane for both.
 - **A seed has no VRAM.** A state taken mid-roll seeds the port without the plane (the first frames of the check are the
   seed's); the check starts after the port's own load.

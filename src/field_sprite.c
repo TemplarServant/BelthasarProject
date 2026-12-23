@@ -16,6 +16,7 @@
 #include "field_host.h"
 #include "field_collide.h"
 #include "field_window.h"
+#include "field_hd.h"
 #include "field_sprite.h"
 #include "field_ram.h"
 
@@ -414,8 +415,9 @@ void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene)
 
 // The reference backend's sprite pass: it reads the frame's sprite part (and its windows, fw) and nothing of the engine's state.
 int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
-                        const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw, CtObjCensus* cen) {
-  static uint8_t idx[CT_SPR_W * CT_SPR_H];
+                        const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw, CtObjCensus* cen, CtHdFrame* hd) {
+  static uint8_t idx[CT_SPR_W * CT_SPR_H], lit[CT_SPR_W * 16];   // (lit: the pixels the line limits leave an entry)
+  if (hd && !hd->on) hd = NULL;                            // (a mod: no replaced figure this frame)
   int nplot = 0, leadN = 0, leadLowN = 0;
   g_lowCut = g_lowWin = 0;
   static uint8_t keep[128][16];                            // per entry and sprite row: the slivers drawn (bit per 8 px)
@@ -448,6 +450,7 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
     int x = q->x, y = q->y, size = q->size;
     if (wide && x + size <= -sideL && x + 512 < CAMW + sideR) x += 512;   // (the mod: the right side's piece)
     int t9 = q->tile, any = 0;
+    if (hd) memset(lit, 0, sizeof lit);
     for (int r = 0; r < size; r++) {
       int line = (y + 1 + r) & 0xFF;                       // the PPU shows an entry from the line after its Y (row line - 1)
       for (int c = 0; c < size; c++) {
@@ -457,9 +460,15 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
           int rr = q->vflip ? size - 1 - r : r, cc = q->hflip ? size - 1 - c : c;   // V / H flip
           int tile = (t9 & 0x100) | ((((t9 >> 4) + (rr >> 3)) & 0x0F) << 4) | (((t9 & 0x0F) + (cc >> 3)) & 0x0F);
           v = fo->tilePx[tile][(rr & 7) * 8 + (cc & 7)];
+          if (hd) { lit[r * CT_SPR_W + c] = 1; if (hd->ref && hd->hd[e]) v = hd->art[e][r * 16 + c]; }
         }
         idx[r * CT_SPR_W + c] = (uint8_t)v; any |= v;
       }
+    }
+    if (hd && !hd->ref) {
+      const int cut = g_lowCut, win = g_lowWin;            // (the census below counts the ROM's sprites)
+      fieldHdMask(hd, e, lit, q->owner >= 0 && winOn && q->gated ? winOn : 0, sten, fw);
+      g_lowCut = cut; g_lowWin = win;
     }
     if (!any) continue;
     int winClip = 0;

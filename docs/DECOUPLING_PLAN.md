@@ -273,7 +273,7 @@ is the check that keeps the phase's progress from going back.
 | P3 | **The frame, field first** | `Frame` + the reference backend for the field; then the battle, the overworld, the stages, the title, the menus; the mods move onto it. **Begun** (2026-12-18, `src/frame.h`): the field's sprite pass reads `CtFrameObjs` only (the pieces after the OAM placement, the OBJ tiles and palettes), and the field's window rows live in `CtFrameWindows`; the map's composed canvas and its crop in `CtFrameMap` (2026-12-19, still a raster). Left in the field: the cut above the OAM placement (the object list), the map's layers (the six-layer form), the windows as intents. The text box is in as an intent (2026-12-21), the caption plane and the palette storage-only (2026-12-19) | pixel-identical on every picture check and every leg's end picture; mod checks (widescreen, frames between) unchanged | compositors left, raster share, down only | XL |
 | P4 | **The sound seam** | `SoundCmd` at the 59 post sites; `audio.c` as its backend. **First step in** (2026-12-18): one `CtSoundPort` (`src/sound_port.h`) replaces the four per-engine sink types (the field VM's, the battle's, the title's, the overworld's JSL hook), with the engine's timing context in `CtSoundAt` and the staged command readable as `CtSoundCmd`. The post sites still stage their command in the mailbox (`$1E00`), and that stays until P5: the mailbox is the first four bytes of the driver's own direct page (`$1E00-$1FFF`, which `audio.c` reads and writes as C7 does and the oracle compares), so a command passed by value beside it would be a second copy of the same bytes | the sound checks and the playthrough identical | -- | S |
 | P5 | **Typed storage, where needed** | a subsystem's storage leaves the image only when an extension needs it (more than 64 objects, sub-pixel or HD coordinates, larger maps, more party members). The codec carries it to and from the 128 KB | `decode(encode(s)) == s` and `encode(decode(w)) == w` on every recipe state and every route leg (the scratch bytes excepted by proof); the shadow and the sweeps through the codec, identical | bytes typed vs total | L per subsystem |
-| P6 | **The extension surface** | asset overrides keyed by the frame's ids (a sheet and frame, a metatile, a palette): HD sprite and tile packs from the player's own files, as the Steam margins are; a proof-of-concept HD backend as a mod. **Begun** (2026-12-22): the field's sprites carry their ids; the steps are below | vanilla untouched (`settings` absent = today's bytes) | -- | M |
+| P6 | **The extension surface** | asset overrides keyed by the frame's ids (a sheet and frame, a metatile, a palette): HD sprite and tile packs from the player's own files, as the Steam margins are; a proof-of-concept HD backend as a mod. **Begun** (2026-12-22): the field's sprites carry their ids, and a figure can be drawn from other art on the enlarged picture; the steps are below | vanilla untouched (`settings` absent = today's bytes) | -- | M |
 
 **P1 and P2 are worth doing on their own.** They give readability and remove the "two copies" bugs even if nothing
 after them is built. P3 is where the modding benefit starts. P5 is only needed for remakes that change the game's
@@ -291,16 +291,25 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
 2. **A gate that sees the enlarged picture -- in** (2026-12-22). `tools/port_ab.py --uploaded` compares the pictures as
    they go to the screen (`CT_UPSHOTS`), 4x by default, between two builds or between two settings of one. The other
    modes take the frame before it is enlarged: a fault planted in the enlargement showed in this one only.
-3. **The HD drawer, proved without a pack.** Its texels come first from the sheets themselves: the result has to equal
-   the plain enlargement. Two more test sources, opaque and clear swapped and all clear, prove the masks and the picture
-   behind a figure, which an unedited pack never shows.
+3. **The HD drawer, proved without a pack -- in** (2026-12-22). `src/hdraster.c` draws the replaced figures again on the
+   enlarged picture; `src/field_hd.c` says which they are and where they show. Its art comes from the sheets themselves:
+   unchanged, the result has to equal the plain enlargement; with opaque and clear swapped, or all clear, it has to equal
+   the same art drawn by the vanilla pass and then enlarged. Those two prove the masks and the picture behind a figure,
+   which an unedited pack never shows. In the attract demo and in the 512 scenes no picture differs. A probe only
+   (`CT_HDART`), on the 256x224 picture with no frames between. Checks `field-hd-art-*`.
+   What the comparison cannot say: both runs decide alike which figures are replaced, so a figure wrongly left out shows
+   only in the counts the checks pin; the test art is the sheets' own, so finer art and the pack's lookup are step 4's to
+   prove; and a figure may change between a pack's art and the ROM's from one frame to the next, as the reasons to refuse
+   it come and go. Under the colour window a caption's letters are wrong in the vanilla picture itself (scene 087,
+   disasm/notes/field_caption_plane.md sec. 7), so those frames keep the ROM's art.
 4. **The first pack:** one character in the field, exported from the player's own `ct_assets.dat`.
 5. **More than sixteen colours** in a pack's art.
 6. **The frames between and the picture's sides.**
 7. **Fights.** Tiles follow once the map is metatile grids in the frame (P3).
 
 A figure is drawn from a pack whole or not at all: every piece's live pixels must equal its unit first, so a wrong id
-shows the ROM's art, never a wrong character. Art outside a frame's 16x16 units needs the object list above the OAM
+shows the ROM's art, never a wrong character. One that takes the colour math (palettes 4-7), or lies under a sprite that
+does, keeps the ROM's art too. Art outside a frame's 16x16 units needs the object list above the OAM
 placement (P3).
 
 ## What stays SNES-shaped on purpose
