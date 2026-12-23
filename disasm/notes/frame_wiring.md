@@ -3296,6 +3296,12 @@ oracle=3F` included. The `$16xx` anim timers are a separate defect and still ope
   which stores `$1100,X`, and since 2026-12-23 there is no mirror (`vmMode` reads the byte). Before it was taken out the
   two were compared at every read: equal over the attract demo (9,000 frames) and the 512 scenes (240 frames each).
 
+**The lead's step is the exception to "the word is the position".** The host moves the lead before the tick, in C0/881E's slot,
+where the ROM only computes the step (`$1D32 / $1D33`); C0/A810 adds it to `$1800 / $1880,X` after the event pass. So the step is
+held (`g_leadHeld`, src/ct_vm.c) and reaches his words at A810's place. It shows when a song's upload parks the pass: on the
+Telepod capture his word stands for 39 frames and then takes the step (check
+`field-lead-walks-only-on-his-b0-ticket-vs-rule-cartridge`, case `song`).
+
 ## The plumbing bug that came with it, and why the suite caught it and the oracle did not
 
 Moving a counter from a C field into WRAM means EVERY writer has to be converted, and one was missed:

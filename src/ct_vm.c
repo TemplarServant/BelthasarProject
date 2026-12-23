@@ -273,6 +273,9 @@ static void vmShowOp(Mem* m, CtVmActor* actors, int nobj, const uint8_t* B, int 
 static int g_initLastOp = -1;   // C0/5906 TXY: the offset of the last op the init runner dispatched (C0/56CB's Y)
 // A script op wrote the lead's words $1800/$1880 at run time (8B C0/4B74, 8C C0/4BC3, 8D C0/4C31 / 4C3D): counted, so the
 // host's copy of his position (field.c's px / py) follows the ROM's only storage before its next step.
+// The lead's step not yet in his words: C0/881E leaves it in $1D32 / $1D33 and C0/A810 adds it after the event pass, so all
+// that runs between, a pass parked in a song's upload for frames included, reads $1800 / $1880,X without it.
+static int g_leadHeld /* his object + 1; 0 = none */; static double g_leadHeldX, g_leadHeldY;
 static int g_leadPlaceSeq = 0;
 int CtSceneLeadPlaceSeq(void) { return g_leadPlaceSeq; }
 // The object pass's CPU time: while a location load runs its scripts' init (C0/5709) and obj0's slot 1 (C0/595C), every
@@ -546,7 +549,7 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   // ($1880 low = 0xFF = anchor - 1/16); op 0x8D (C0/4C27) stores the script's raw words, with no foot anchor (a -1/16
   // there would cross a tile boundary on a tile-aligned word, which the C0/A947 camera-window test reads).
   else if (op == 0x8B || op == 0x8C || op == 0x8D) { vmPlaceOp(m, a, B, sc->header, addr, obj);   // see vmPlaceOp
-    if (obj == sc->playerObj) g_leadPlaceSeq++; }
+    if (obj == sc->playerObj) { g_leadPlaceSeq++; if (g_leadHeld == obj + 1) g_leadHeld = 0; } }
   else if (op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D || op == 0xA6 || op == 0xA7 ||   // C0/5535..5593 -> the
            op == 0x1E || op == 0x1F || op == 0x25 || op == 0x26) {                                  //   554B tail (move.c)
     int ni, tg; CtVmFacingFamily(m->s, B - sc->header, addr + sc->header, obj * 2, &ni, &tg);
@@ -691,6 +694,7 @@ static int vmPartyWalkOp(CtScene* sc, CtSS* s, const uint8_t* B, int addr, int o
 void CtSceneLeadStepFrom(CtScene* sc, double x, double y) {
   (void)sc; g_leadFromOk = 1; g_leadFromTick = gVmTick; g_leadFromX = x; g_leadFromY = y;   // this frame's, the tick to come
   g_leadFromLocked = 0;
+  if (!g_leadHeld) { g_leadHeld = sc->playerObj + 1; g_leadHeldX = x; g_leadHeldY = y; }   // (the stepped place follows: CtSceneSetActorPosF)
 }
 // The same origin for the step C0/881E makes with $011F = 0 (field.c's locked path, the conveyor's momentum): its B0 visit is
 // read from the last pass (CtSceneActorAtB0, CtSceneLeadInstalled), and only a drop later in this pass takes it back.
@@ -723,6 +727,7 @@ int CtSceneLeadStepDropped(const CtScene* sc) { (void)sc; return g_leadTakenTick
 // B0 zeroed $1A01 (vmTicketStop); taken back after the trail (9E29 pushed). call_wait_latch_preempt.md.
 static void vmLeadStepAtA810(CtScene* sc, int dropped) {
   if (sc->playerObj < 0 || sc->playerObj >= sc->nobj) return;
+  if (g_leadHeld) { const int o = g_leadHeld - 1; g_leadHeld = 0; CtSceneSetActorPosF(sc, o, g_leadHeldX, g_leadHeldY); }   // C0/A810 integrates
   if (g_leadTk != (dropped ? 0 : -1) || !g_leadFromOk || g_leadFromTick != gVmTick - 1) return;
   if (!dropped && g_leadFromLocked) return;        // the locked-control step: only an invoke's drop takes it back (below)
   CtSceneSetActorPosF(sc, sc->playerObj, g_leadFromX, g_leadFromY); g_leadTakenTick = gVmTick; g_leadFromOk = 0;
@@ -847,7 +852,7 @@ static void vmPcCtlLead(void* c, int idx) {
     if (leadDefer) {                                         // the step, as the host would have taken it (CtSceneLeadStepFrom)
       g_leadDefer = 0;
       g_leadFromOk = 1; g_leadFromTick = gVmTick - 1; g_leadFromX = vmPosX(sc, obj); g_leadFromY = vmPosY(sc, obj);
-      CtSceneSetActorPosF(sc, obj, g_leadDeferX, g_leadDeferY);
+      g_leadHeld = obj + 1; CtSceneSetActorPosF(sc, obj, g_leadDeferX, g_leadDeferY);
     }
     if (obj == sc->playerObj)
       g_leadTk = 1, g_leadInstalled = 0;                     // 3040 LDA #01 / STA $1A01,X: the lead's step armed
@@ -1451,6 +1456,7 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
     memInit(sc->mem, NULL);                          // gmem is copied in below
   }
   memset(gUnplMover, 0, sizeof gUnplMover);          // no object of this scene has moved yet
+  g_leadHeld = 0;
   sc->tbTable = -1; sc->tbTableAtShow = -1;
   sc->tbPendChoice = -1;            // no decision pending (0 is a valid option LINE)
   sc->rgBase = -1; sc->d9Base = -1;
@@ -2174,7 +2180,7 @@ static size_t ctAheadStatics(uint8_t* buf, int save) {
     AV(g_folPushed), AV(g_folInl), AV(g_daRingPend), AV(g_daObj), AV(g_daPreAC), AV(g_daPreAD),
     AV(g_daSaveIdx), AV(g_daSave), AV(g_leadDefer), AV(g_leadDeferTick), AV(g_leadDeferX), AV(g_leadDeferY),
     AV(g_leadFromOk), AV(g_leadFromTick), AV(g_leadFromX), AV(g_leadFromY), AV(gVmTick), AV(g_leadInstalled),
-    AV(g_leadFromLocked), AV(g_leadAnimPend), AV(g_leadAnimPendTick), AV(g_vmBodyLeg), AV(g_leadAnimRanTick),
+    AV(g_leadFromLocked), AV(g_leadHeld), AV(g_leadHeldX), AV(g_leadHeldY), AV(g_leadAnimPend), AV(g_leadAnimPendTick), AV(g_vmBodyLeg), AV(g_leadAnimRanTick),
     AV(g_leadHostTick), AV(g_leadHostGateOff), AV(g_leadTakenTick), AV(g_carrySong), AV(g_loadSongPrice), AV(gDrawGraded),
     AV(gDrawTotal), AV(gTbResumeArmed), AV(gObjSlotCalls), AV(g_ctLzSpriteCycles)
 #undef AV
@@ -2318,6 +2324,7 @@ void CtSceneActor(const CtScene* sc, int obj, int* placed, int* sprite, int* x, 
   // $1A81,X in 1..7F and the camera window. A colour-gated swirl is hidden by the PPU window (field.c's iris
   // clip, keyed on CtSceneActorColorGated).
   *sprite = a->sprite; *x = a->hasPos ? (int)vmPosX(sc, obj) : 0; *y = a->hasPos ? (int)vmPosY(sc, obj) : 0; *facing = a->facing;
+  if (g_leadHeld == obj + 1) { *x = (int)g_leadHeldX; *y = (int)g_leadHeldY; }   // (where the host has him)
 }
 // Op 0x88 palette rotation for actor `obj`. Returns 1 and fills the rotation (start colour index, span,
 // current phase) if active; a colour-gated object with no rotation of its own inherits the scene's active one.
@@ -2359,7 +2366,8 @@ void CtSceneSetActorPos(CtScene* sc, int obj, int x, int y) {
 // that takes over (e.g. the D9 staging walk's step count).
 void CtSceneSetActorPosF(CtScene* sc, int obj, double x, double y) {
   if (obj < 0 || obj >= sc->nobj) return;
-  vmPosSetX(sc, obj, x); vmPosSetY(sc, obj, y);
+  if (g_leadHeld == obj + 1) { g_leadHeldX = x; g_leadHeldY = y; }
+  else { vmPosSetX(sc, obj, x); vmPosSetY(sc, obj, y); }
   sc->actors[obj].x = (int)x; sc->actors[obj].y = (int)y; sc->actors[obj].hasPos = 1;
 }
 // Right after CtSceneCreate: did the lead's own fn0 write $1800/$1880 after its arrival arm (pcLeadInitArm)?
