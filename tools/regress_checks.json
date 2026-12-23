@@ -32500,6 +32500,187 @@
       ]
     },
     {
+      "name": "field-sprite-ids-name-the-live-tiles",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "173",
+        "--loadwram",
+        "saves/attract_demo_battle_pre.lakewram"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids",
+        "CT_SHOTS_AT": "700",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "saves/attract_demo_battle_pre.lakewram",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 531 agree 522 | another frame 9, some units 0, no unit 0, no sheet 0 | hidden 273",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 177 agree 169 | another frame 0, some units 8, no unit 0, no sheet 0 | hidden 91"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "THE IDS OF THE FIELD'S SPRITES (frame.h CtFrameObj sheet / frame / unit, what an HD pack replaces a figure by; docs/DECOUPLING_PLAN.md, P6). CT_IDCHECK compares every visible figure's live 16x16 pixels (the OAM entry's tiles in the VRAM the NMI shows it with) with the unit its ids name in ct_assets.dat. The run is the attract demo's fight of scene 0AD and the return from it: C0/CB0A rebuilds the live records from the frame the fight left in $0F01,X without a template, so a tag taken from the last template (g_ctAnimShown) names the wrong frame until each member moves -- 104 figures of 531.\n\nTHE 17 THAT DO NOT AGREE are all in the first 8 frames (Crono and the enemy, and Frog in frame 0): the seed is a WRAM page, which carries no VRAM, so the tiles are what the arena holds until each object's first template. A run that boots its scene has none: over the attract demo 76,154 visible figures of 76,154 agree (2026-12-22).",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "g_ctOamTagFrame[k] = cls == 3 ? 0 : held != 0xFF ? (uint8_t)held : r[FV_OBJ_FRAME + obj];",
+          "replace": "g_ctOamTagFrame[k] = g_ctAnimShown[obj >> 1] != 0xFF ? g_ctAnimShown[obj >> 1] : r[FV_OBJ_FRAME + obj];   /* MUT */",
+          "why": "The live records of a party back from a fight come from C0/CB0A, not from the drain's template: the last template's frame is the one before the fight."
+        },
+        {
+          "file": "src/move.c",
+          "find": "*ctRecordFrame(r, idx) = r[FV_OBJ_FRAME + idx];",
+          "replace": "*ctRecordFrame(r, idx) = 0xFF;   /* MUT */",
+          "why": "$0F01,X is not always what is on the screen: at f489, back from the fight, the enemy's reads 0 while its records and tiles are frame 4's."
+        },
+        {
+          "file": "src/field_sprite.c",
+          "find": "q->unit = (uint8_t)unit;",
+          "replace": "q->unit = (uint8_t)(unit ^ 1);   /* MUT */",
+          "why": "The OAM copy takes an object's records in order, so an entry's unit is its record's number."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-two-enemies-in-one-slot",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "226"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids2",
+        "CT_SHOTS_AT": "120",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 79 agree 79 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 12",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 598 agree 598 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 22"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "Scene 0E2's script puts two pairs of enemies in the same slot: objects 17 and 21, and 18 and 22, have one $1700,X and one $0D00,X, so both show the frame the last one wrote to the records and the tiles. The id of a sprite's frame therefore belongs to the record set, not to the object. With it every visible figure agrees, here and in all 512 scenes entered cold (160,794 figures in their first 120 frames, 2026-12-22). See field-sprite-ids-name-the-live-tiles.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "  return &g_ctRecordFrame[((r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8)) >> 3) & 0x7F];",
+          "replace": "  return &g_ctRecordFrame[(idx >> 1) & 0x7F];   /* MUT: by object */",
+          "why": "By object, objects 21 and 22 are tagged with their own frame while the records hold the frame of 17 and 18."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-a-big-sprite-after-the-menu",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "247",
+        "--play",
+        "w:120;m:60;w:120;b:60;w:300"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids3",
+        "CT_SHOTS_AT": "500",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 294 agree 294 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 588 agree 588 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "Scene 0F7 holds a 24-piece sprite (class 3, sheet 471). Neither writer of the live records touches one -- the drain's class switch and C0/CB0A's both end in `CLC / RTS` (C0/CAFF, C0/CB2F) -- and its own, C0/E12A, stages frame 0 only (C0/E14A `LDA #00 / STA $0F01,X`), so its id's frame is 0 whatever $0F01,X says. The menu's reload runs C0/A7E9 again, which sets $0F01,X to FF: with the frame taken from there the sprite had no id for the rest of the scene. The run opens the menu, closes it and goes on; every visible figure agrees. See field-sprite-ids-name-the-live-tiles.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "cls == 3 ? 0 : held != 0xFF",
+          "replace": "held != 0xFF",
+          "why": "After the menu's reload $0F01,X is FF and no template writes a 24-piece sprite's records again: the id is lost."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-after-a-snapshot-is-loaded",
+      "argv": [
+        "python",
+        "tools/field_ids_f9.py",
+        "1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/field_ids_f9.py"
+      ],
+      "expect": [
+        "field-ids-f9: loaded",
+        "idcheck: party   figures 601 agree 601 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: people  figures 1202 agree 1202 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
+      ],
+      "pin": [
+        "^idcheck: ",
+        "^field-ids-f9: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "F5, a walk to the right, F9 (the debug snapshot): the WRAM, the OBJ tiles and the sprite records go back to the F5's, so what the port knows of the records' frames (move.c g_ctRecordFrame) is another moment's and must be forgotten; the tag then takes the object's own $0F01,X. Without it Crono, who stands still after the F9, kept the walk's frame: 301 figures of 601. See field-sprite-ids-name-the-live-tiles.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "  CtObjRecordFramesForget();                         // (the image's records are another moment's)\n",
+          "replace": "  /* MUT */\n",
+          "why": "The records the snapshot brings back hold other frames than the ones written just before it."
+        }
+      ]
+    },
+    {
       "name": "attract-entry3-stage-picture-vs-oracle",
       "argv": [
         "python",
@@ -53930,7 +54111,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 704 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 705 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

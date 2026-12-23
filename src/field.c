@@ -926,6 +926,26 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
   hostUpload(pr, g_hostPic, w * k, CAMH * k);
 }
 static void hostUploadPicture(CtPresenter* pr, const uint8_t* fb) { hostUploadPictureAt(pr, fb, CAMW, 256, 0); }
+// CT_UPSHOTS=<prefix> (probe): the picture as uploaded, at the internal scale -- every CT_UPSHOTS_EVERY (60) presented
+// frames a line `f<n> <w>x<h> <FNV-1a>` in <prefix>.txt, and the picture itself (raw like CT_SHOTS) at CT_UPSHOTS_AT's
+// frames. At 4x a picture is 2.7 MB, so the hash is what a whole run is compared by (tools/port_ab.py --uploaded).
+static void hostUpShot(int frameNo) {
+  static const char* pre = (const char*)1; static const char* at; static int every; static FILE* out;
+  if (pre == (const char*)1) {
+    pre = getenv("CT_UPSHOTS"); at = getenv("CT_UPSHOTS_AT");
+    every = getenv("CT_UPSHOTS_EVERY") ? atoi(getenv("CT_UPSHOTS_EVERY")) : 60;
+    if (pre) { char p[600]; snprintf(p, sizeof p, "%s.txt", pre); out = fopen(p, "w"); }
+  }
+  if (!out || !g_hostLastUp) return;
+  const size_t n = (size_t)g_hostLastUpW * g_hostLastUpH * 3;
+  if (every > 0 && frameNo % every == 0) { fprintf(out, "f%d %dx%d %08X\n", frameNo, g_hostLastUpW, g_hostLastUpH, ctFnv32(g_hostLastUp, n)); fflush(out); }
+  for (const char* q = at; q && *q; q = strchr(q, ','), q = q ? q + 1 : NULL)
+    if (atoi(q) == frameNo) {
+      char p[600]; snprintf(p, sizeof p, "%s_f%d.raw", pre, frameNo);
+      FILE* f = fopen(p, "wb");
+      if (f) { uint32_t wh[2] = { (uint32_t)g_hostLastUpW, (uint32_t)g_hostLastUpH }; fwrite(wh, 4, 2, f); fwrite(g_hostLastUp, 1, n, f); fclose(f); }
+    }
+}
 // This frame's picture is the title machine's: the part it was drawn from, and the places of the one before it (if that
 // frame drew it too).
 void hostTitleDrew(const CtFrameTitle* ti) {
@@ -1248,7 +1268,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
   int interp = hostInterp(pr), presents = 0;
   hostSeqFrame(cur, fb, w, interp, frameNo - 1);
-  if (g_hostSkipPresent) { g_hostPresentSkips++; hostUploadPictureAt(pr, fb, w, 256, 0); g_motIdx ^= 1; hostSeqNext(interp); return; }
+  if (g_hostSkipPresent) { g_hostPresentSkips++; hostUploadPictureAt(pr, fb, w, 256, 0); hostUpShot(frameNo - 1); g_motIdx ^= 1; hostSeqNext(interp); return; }
   if (getenv("CT_INTERP_TRACE") && atoi(getenv("CT_INTERP_TRACE")) > 1)
     fprintf(stderr, "interp: f%d valid %d t0 %.0f slot+%.1f ms\n", frameNo, cur->valid, g_hostT0,
             g_hostT0 >= 0 ? hostNowMs() - (g_hostT0 + (double)g_hostFrames * HOST_FRAME_MS) : 0.0);
@@ -1275,6 +1295,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
     fprintf(stderr, "interp: %.2f presents/frame, redraw %.2f ms/present (%d Hz, interp %d)\n",
             (double)g_interpPresents / 300.0, g_interpMs / (double)g_interpPresents, hostRefreshHz(pr), interp);
     g_interpPresents = 0; g_interpMs = 0; }
+  hostUpShot(frameNo - 1);
   g_motIdx ^= 1;                                   // the next frame records into the other one
   hostSeqNext(interp);
 }
@@ -3330,6 +3351,7 @@ int main(int argc, char** argv) {
       fieldSpriteOwners(fm);
       static CtFrameObjs fo;                                 // (the frame's sprite part: all the pass reads)
       fieldFrameObjsFill(&fo, fm->f.vm, NULL, NULL, NULL, 0);
+      fieldObjIdCheck(&fo, &fm->assets, fm->frameNo, fm->scene);
       CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
       fieldOamDraw(&fo, fm->fb, fm->front, fm->wideW > CAMW ? fm->wideX : 0, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen);
       fm->occlCut = cen.cut; fm->occlWin = cen.win; fm->occlDrawn = cen.drawn;
