@@ -70,3 +70,80 @@ It had three rooms (070, 087, 091) and was reverted the same day, by the owner's
 `tools/wide_side_scenes_cmp.py` (checks `wide-side-scenes-short`, `-cave`, `-bones`, `-first-bridge`): each scene at 16:9 and with the option
 off. No pop in the location; the game's own 256 columns stand whole in every wide picture; the cells the playthrough grades are the
 same on every frame of both runs. Before the table: 1 pop in 070, 2 on the bridge, 1 in 091, 4 in 015, 4 in 02F, 4 of the bones, 1 for Ozzie, 1 on the first visit.
+
+## 6. Colours past the picture (issue #404)
+
+**The ROM.** An object has an OBJ palette row only near the picture. The window is C0/A88D's (about 32 px past the 256 columns, 16
+above, 40 below). As the latch `$0F00,X` rises, C0/7170 claims a row (`$0F81,X`; the owners are `$0B80[row]`, bit 7 = free) and uploads the
+object's own 12 colours; objects of the same key `$1400,X` share one (C0/7324). As it falls, C0/734C frees the row and leaves its colours
+there. A script recolours the row, not the object: op 0x88 arms the record at `$7E:0520` that FD/E39C ticks (`CtObjSlotService`), so
+an object that comes back has its own colours until its script runs the op again.
+
+**What the mods did.** They drew an object outside the window from its sprite sheet. One the script had recoloured changed colour as it left
+the window, in the sides or in the extra lines, where it is seen.
+
+**What they do** (`objRowsStep`, `fieldWideObjRow`: src/field_flow.c; read by the sides and by `fieldTallSprites`). Every object is in one of
+three states:
+
+- *Its sheet's colours.* It has not been near the view, or it has been out of all that the mods draw since. They are the colours the ROM
+  will give it as it latches.
+- *The row it last had.* While it is latched the picture copies its row from the live page. Once the latch has fallen the copy stays as it
+  is: the row is no longer the object's.
+- *Its loop's colours*, for an object whose own script recolours it at every pass (`kTinted`, src/field_wide_scenes.c): near or far, computed from its sheet
+  by the ROM's own service. Of the loops in the scripts, those that can be seen to cross the view's edge are Mt. Woe's two sparkles, 188 object 15 (0219-0242)
+  and 189 object 12 (011D-0146), both `88 44 0F FF 01`, blue at full; and the Sun Keep's stone, object 8 of 040, 0BF, 0FD and 0FF, which goes up and down (`88 40 0F 0F 08`,
+  then `88 40 0F F0 08`).
+
+A ramp's level (`objRowRamp`) comes from the records the op arms at `$7E:0520`, known by their operands, as the object keeps no reference to them. In 040 and 0FF,
+and for 6 frames of the cycle in 0FD, the loop arms the next one while the last still runs. The row then has what the last one to tick wrote (FD/E82C, in the records' order), and its own colours, level 0,
+where a fall ran out (FD/E8AC). So the records are compared with the last frame's to see which one ticked.
+
+The op recolours the row the object has at that moment (`$0F81,X`). If the ROM gives the object another one as it latches, that one has the sheet's
+colours until the op comes round, up to 96 frames later. So the picture has the loop's colours only while the ramp is on the row the object has, or would get now, as
+C0/721C chooses it (`objRowNext`): 0BF's stone, first time up, as the sparkle of what lies there (object 10, three tiles to its left and one row lower) latches first and takes row 0; and after that sparkle is taken,
+when row 0 is free and the fade is on row 1. In sight, the picture goes from the one to the other at level 0, where they are the same. If the object latches
+before that, the change is still seen. So is one that is the ROM's own: the latch gives the row its sheet's colours until a record ticks, and in 0BF none does for 31 frames
+between a rise and the next fall (7 in 0FD). A party that comes up a second time just then sees the stone go dark at the line and light up again.
+
+Another sprite in the object, a location load, a state restored (F9) or both options turned off drops the copy.
+
+As the ROM gives an object of the third kind its row, the row has the sheet's colours until the loop comes round to the op, or the record to its period:
+1 to 4 frames for the sparkle of 189 by where the loop stands (f23 with the lead started at x 262-264, f24-f27 at 265, f25-f27 at 267 and 268). It is 32 px past the
+view then (16 above it) and in the open. The picture's CGRAM (`g_fieldCgram`, never `$7E:2200`) takes the op's colours until the live row has them, and never while the object
+can reach the ROM's view.
+
+**Tried and dropped.** Review found four faults in the versions before this one, and the game showed each. The first followed the row after the latch had
+fallen, so that a fade under way would go on; the next never dropped the copy; the third took a loop's level whatever row it was on, and
+from the last record that ran:
+
+- A row that is free again has the colours of whoever used it last. With the row allocator modelled over the standing objects of 332 rooms: 12E object 15 (lead at
+  400,216 walks left, then back right) turned teal from brown in the right side, 745 pixels; 087 object 19, a bridge skeleton, 469 pixels. A fight
+  leaves its own colours in the page too (legs 65 and 66: 091 objects 9, 12, 13; 097 objects 12, 13).
+- A copy kept for good is wrong on the way back: the castle's sparkle came in white and turned green at the latch, at 1BF f522.
+- A fade on a row that will not be the object's is not its colours: 0BF's stone pulsed in the extra lines and went dark at the view's top line.
+- With two records running, the last that runs is not the last to tick: 0FF's stone was up to half a fade (80 of FF) off the row in 15 frames of each cycle of 264 (f391-f398, f400-f406).
+
+What the fade costs now: an object that leaves the view in the middle of a fade that is not a loop of `kTinted` stands at the level it left with. None was seen.
+
+**Seen changing** (measured on the port with a probe that compares the row and the sheet at both edges of the window):
+
+| Loc | Object | Where | Before |
+|---|---|---|---|
+| 1BF Magus's castle (leg 95) | 8, a sparkle left white | right side, f159 | 34 of its 42 pixels turn greenish |
+| 189 Mt. Woe | 12, a sparkle | right side, coming and going | green <-> blue. The chain it stands by is on the way through |
+| 188 Mt. Woe | 15, a sparkle | left side and right side | the same |
+| 0FF Sun Keep (and 040, 0BF, 0FD: the same script shape) | 8, the stone, pulsing white | the extra lines above, up to 10 rows of it | the stone goes dark at the line; coming up to it, it is dark until the record's next step after the latch (0FF: f142-f150) |
+
+The castle's party is whitened on arrival, over OBJ row 0, which is the sparkle's: no op of its own. Its stairs can be climbed again only in part, on the
+cartridge too, and far enough to bring the sparkle back.
+
+How it was looked for: the scripts of the 55 rooms whose camera is free, or can move by a picture or more, that have a recolour that stays, read one by one; and the
+probe over some thirty legs or parts of legs. Not looked at: the rooms one picture wide with a camera that moves less than that, for the extra lines (01F's
+statue was tried: it stays grey), op 0x2E's recolours of the whole OBJ half of CGRAM (194, 18E), and the weapon colours 13-15 (C2/8358),
+which the kept row now carries too.
+
+**Graded** by `tools/wide_side_colours_cmp.py` (check `wide-side-colours`): 163 pictures in twelve runs, each with the object in the colours it has in the view and none in others.
+The recoloured objects as they leave or come (castle, chain, chain-back, island, stone): 74 pictures, before all in the sheet's colours; the stone on the way in (near): 5 of 10 before; on the way out in 0BF (item-out): 1 of 6.
+Every frame over the overlap of two fades is compared with the row in the game's memory (pulse: 29 of 29); the same by hand over 190 frames in 040, 0BF and 0FD, and 280 in 0FF.
+The traps above (taken, back, near-600 and item, pulse): 16 of 16, 8 of 13, 9 of 9 and 6 of 6, and 15 of 29 pictures wrong with the versions dropped. The leg's graded cells are
+the same with the option on and off, and so are the 128 KB of the game's memory on one of the frames in which the picture's CGRAM is written (189 f26).

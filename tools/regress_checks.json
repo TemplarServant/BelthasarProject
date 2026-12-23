@@ -51690,8 +51690,8 @@
         },
         {
           "file": "src/field_flow.c",
-          "find": "NULL, NULL, edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);\n",
-          "replace": "NULL, NULL, edge->wrapX ? NULL : NULL, fw);   /* MUT: no map over a side object */\n",
+          "find": "fieldWideObjRow(q->obj), edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);\n",
+          "replace": "fieldWideObjRow(q->obj), edge->wrapX ? NULL : NULL, fw);   /* MUT: no map over a side object */\n",
           "why": "A half of OBJ priority 0 / 1 is drawn over the map: loc 165's glow lies on the book instead of under it (277 px)."
         }
       ]
@@ -51924,6 +51924,115 @@
           "find": "way > 16 && ax == s->tx",
           "replace": "way > 999 && ax == s->tx",
           "why": "The knight vanishes midway across the side."
+        }
+      ]
+    },
+    {
+      "name": "wide-side-colours",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_colours_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_colours_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-colours: castle loc 1BF: 11 pictures past the view, 11 in the colours of the view, 0 in others; the game's run: same",
+        "wide-colours: chain loc 189: 14 pictures past the view, 14 in the colours of the view, 0 in others; the game's memory: same",
+        "wide-colours: chain-back loc 189: 14 pictures past the view, 14 in the colours of the view, 0 in others",
+        "wide-colours: island loc 188: 11 pictures past the view, 11 in the colours of the view, 0 in others",
+        "wide-colours: stone loc 0FF: 24 pictures past the view, 24 in the colours of the view, 0 in others; its colour goes from 161 to 104",
+        "wide-colours: pulse loc 0FF: 29 pictures past the view, 29 in the colours of the view, 0 in others",
+        "wide-colours: near loc 0FF: 10 pictures past the view, 10 in the colours of the view, 0 in others",
+        "wide-colours: near-600 loc 0BF: 9 pictures past the view, 9 in the colours of the view, 0 in others",
+        "wide-colours: item-out loc 0BF: 6 pictures past the view, 6 in the colours of the view, 0 in others",
+        "wide-colours: item loc 0BF: 6 pictures past the view, 6 in the colours of the view, 0 in others",
+        "wide-colours: taken loc 12E: 16 pictures past the view, 16 in the colours of the view, 0 in others",
+        "wide-colours: back loc 1BF: 13 pictures past the view, 13 in the colours of the view, 0 in others"
+      ],
+      "pin": [
+        "^wide-colours: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the widescreen and the taller picture (mods): an object a script recolours keeps its colours past the game's own picture, and nothing is written to the game's memory",
+      "notes": "2026-12-22 (issue #404; a MOD, outside the ROM mandate: the vanilla picture runs none of this). The ROM frees an object's OBJ palette row as it leaves its picture (C0/734C) and gives it its own colours again as it comes back (C0/7170); the mods, which still show it, drew it from its sheet. Before: the 74 pictures of the first five cases all in the sheet's own colours. `near` (the stone on the way in): 5 of 10 before; `item-out`: 1 of 6. `pulse` compares every frame with the ROM's row in memory over the overlap of two fades. `taken`, `back`, `near-600`, `pulse` and `item` are traps of the change's own first versions, found in review: a row another object took and freed has that object's colours (16 of 16 pictures wrong), an object that comes back must have its sheet's colours, those the ROM will give it (8 of 13 wrong), a loop's fade on a row that will not be the object's is not its colours (9 of 9 and 6 of 6 wrong), and of two fades that overlap the row has what the last one to tick wrote (15 of 29 wrong). disasm/notes/wide_side_scenes.md sec. 6.",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "               NULL, fieldWideObjRow(q->obj), edge->wrapX ||",
+          "replace": "               NULL, NULL, edge->wrapX ||",
+          "why": "The sides draw every object from its sheet again (castle, chain, island)."
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "e->pal < 0 ? fieldWideObjRow(e->obj) :",
+          "replace": "e->pal < 0 ? NULL :",
+          "why": "The taller picture's lines do: the stone goes dark."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "} else if (latched) {",
+          "replace": "} else if (latched || g_objRow[o].have) {",
+          "why": "The row is followed after the ROM has taken it back: the monster of 12E turns teal once another object has used it."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "if (gone && !fieldWideScenePic(o)) g_objRow[o].have = 0;",
+          "replace": "if (0 && !fieldWideScenePic(o)) g_objRow[o].have = 0;",
+          "why": "The row is kept for good: the castle's sparkle comes back white and turns green at the latch, in the open side."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "      if (!latched) g_objRow[o].wait = 1;",
+          "replace": "      if (!latched) g_objRow[o].wait = 0;",
+          "why": "The sparkle by the chain shows its sheet's colours for the frames between the row and its loop's next op 0x88 (f24-f27)."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "  { 0x189, 12, { 0x88, 0x44, 0x0F, 0xFF, 0x01 } },",
+          "replace": "  { 0x189, 12, { 0x88, 0x44, 0x0F, 0x00, 0x01 } },",
+          "why": "The sparkle by the chain comes near in its sheet's colours and turns blue at the view's edge."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "g_objRow[o].ramp = r[7] == was[7] ? 0 : r[7];",
+          "replace": "g_objRow[o].ramp = 0xFF;",
+          "why": "The ramp's level is not read: the stone's fade stops past the view."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "  { 0x0FF, 8, {",
+          "replace": "  { 0x0FF, 63, {",
+          "why": "The stone has no colours of its own before the ROM's first latch: dark in the extra lines as the party comes up to it."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "loop = g_objRow[o].rampRow && g_objRow[o].rampRow == (latched ? slot : objRowNext(w, o)) + 1;",
+          "replace": "loop = g_objRow[o].rampRow != 0;",
+          "why": "The fade is taken whatever row it is on: 0BF's stone pulses over the line and goes dark in the view."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "uint8_t* live = g_fieldCgram + 0x100 + slot * 32 + 2;",
+          "replace": "uint8_t* live = (uint8_t*)w + BR_CGRAM_LIVE + 0x100 + slot * 32 + 2;",
+          "why": "The mod writes the game's own palette page: the memory differs at 189 f26."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "if (r[7] == was[7] && r[0]) continue;",
+          "replace": "if (!r[0]) continue; else if (r[7] == was[7]) { g_objRow[o].ramp = r[7]; g_objRow[o].rampRow = (was[1] >> 4 & 7) + 1; continue; }",
+          "why": "The level is that of the last record that runs, not what the last one to tick wrote: wrong while two fades overlap (0FF f391-f406)."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "if (!latched && seen && level && known) loop = g_objRow[o].loop;",
+          "replace": "if (0 && level) loop = g_objRow[o].loop;",
+          "why": "In sight the picture leaves the fade at once when the ROM would give the stone another row: 0BF's goes dark as it leaves the view."
         }
       ]
     },

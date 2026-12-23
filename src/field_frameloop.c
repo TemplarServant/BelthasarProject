@@ -91,6 +91,7 @@
 #include "field_menuloop.h"
 #include "field_worldloop.h"
 #include "field_audioloop.h"
+#include "field_flow.h"
 #include "field_wide.h"
 #include "field_bcompose.h"
 #include "field_worldloop.h"
@@ -646,7 +647,7 @@ void fieldDebugSaveKeys(FieldMain* fm) {
   }
   if (f9Now) {
     double plr[4]; int r = fieldStateLoad(fm->f.vm, "ct_debug.state", plr);
-    if (r) fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "F9");
+    if (r) { fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "F9"); fieldWideReset(); }
     // The sound processor goes back with the WRAM: the restored WRAM holds the CPU's side of the APU protocol (the
     // token it echoes, the song it believes is loaded), so against an SPC that kept running every later handshake
     // would be out of step. A snapshot without the .apu sidecar restores without it.
