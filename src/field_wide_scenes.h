@@ -1,6 +1,7 @@
 // field_wide_scenes.h - the widescreen's adjustments scene by scene (field_wide_scenes.c, a mod, picture only). A script that
 // places, shows or hides an object just past the 256 columns does it off the original screen; in the widescreen's sides it
-// is seen, and the object popped. (The extra lines of "The display's" do not read it: no scene here reaches them.)
+// is seen, and the object popped. (The extra lines of "The display's" do not read the scenes: none here reaches them. They do
+// read the recoloured objects, fieldWideSceneTint, by way of fieldWideObjRow.)
 #ifndef CT_FIELD_WIDE_SCENES_H
 #define CT_FIELD_WIDE_SCENES_H
 #include "ct_vm.h"
@@ -17,5 +18,6 @@ typedef struct {
 void fieldWideScenesReset(void);                              // a location's load
 // Every frame, before the sides (`rom[o]`: the ROM draws the object this frame).
 void fieldWideScenesStep(const CtScene* vm, const WideSceneView* v, const int* rom);
+const uint8_t* fieldWideSceneTint(int loc, int o);            // the op 0x88 (its five bytes) of object `o`'s own loop, or NULL
 const WideScenePic* fieldWideScenePic(int o);                 // object `o` this frame; NULL: its own state is its picture
 #endif
