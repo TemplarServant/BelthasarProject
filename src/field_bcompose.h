@@ -10,6 +10,9 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
 extern int g_bwW, g_bwX, g_bwXc;                  // a fight's wide picture: its width, where the 256 view stands, the middle
 extern uint8_t g_bwFb[FIELD_WMAX * CAMH * 3], g_bwPre[FIELD_WMAX * CAMH * 3];   // (Pre: before the brightness)
 extern uint8_t g_bwBand[CAMH];                    // the rows whose wide arena borrows an arena row's scroll
+// The frames between's record of a fight's view (m, 256 wide), as wide as the picture `wide` (w columns, no sprites, before
+// the brightness) in which it stands at x0. `band`: the rows that show the wide picture's arena, or NULL.
+void battleMotWiden(CtMotFrame* m, const uint8_t* wide, int w, int x0, const uint8_t* band);
 extern uint8_t g_bWorld[CAMW * CAMH * 3];         // the battle's view before its screen-fixed boxes
 extern uint8_t* g_bObjPalMask;
 extern uint8_t g_bMotCanvas[CAMW * CAMH * 3];     // the battle's frames between: the arena before the combatants

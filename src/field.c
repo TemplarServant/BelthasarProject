@@ -3784,33 +3784,8 @@ int main(int argc, char** argv) {
         }
         shown = g_wide; shownW = g_bwW;
         if (g_frameScreen.blankFrom < CAMH) memset(g_wide + (size_t)g_frameScreen.blankFrom * g_bwW * 3, 0, (size_t)(CAMH - g_frameScreen.blankFrom) * g_bwW * 3);   // (the IRQ's blank lines)
-        if (fm->mot->valid && fm->mot->w == CAMW && g_bwW <= CT_MOT_W) {   // ...and its owners, as wide: the sides are the arena
-          static uint8_t bwCanvas[FIELD_WMAX * CAMH * 3], ownV[CAMW * CAMH];
-          memcpy(ownV, fm->mot->own, sizeof ownV);
-          for (int y = 0; y < CAMH; y++) {
-            memcpy(bwCanvas + (size_t)y * g_bwW * 3, g_bwPre + (size_t)y * g_bwW * 3, (size_t)g_bwW * 3);
-            if (!(g_bwBand[y] && g_bwX != g_bwXc))         // (the HUD band beside a stopped camera: the wide arena's, as shown)
-              memcpy(bwCanvas + ((size_t)y * g_bwW + g_bwX) * 3, g_bMotCanvas + (size_t)y * CAMW * 3, (size_t)CAMW * 3);
-          }
-          static uint8_t picV[CAMW * CAMH * 3]; memcpy(picV, g_motPic, sizeof picV);
-          for (int y = 0; y < CAMH; y++) {
-            memcpy(g_motPic + (size_t)y * g_bwW * 3, g_bwPre + (size_t)y * g_bwW * 3, (size_t)g_bwW * 3);
-            const int band = g_bwBand[y] && g_bwX != g_bwXc;
-            for (int vx = 0; vx < CAMW; vx++) {
-              const uint8_t* p = picV + ((size_t)y * CAMW + vx) * 3;
-              if (band && !memcmp(p, g_bMotCanvas + ((size_t)y * CAMW + vx) * 3, 3)) continue;
-              memcpy(g_motPic + ((size_t)y * g_bwW + g_bwX + vx) * 3, p, 3);
-            }
-          }
-          fm->mot->w = g_bwW;
-          for (int y = 0; y < CAMH; y++)
-            for (int x = 0; x < g_bwW; x++) {
-              int xv = x - g_bwX;
-              fm->mot->own[y * g_bwW + x] = (xv >= 0 && xv < CAMW) ? ownV[y * CAMW + xv] : (uint8_t)CT_MOT_BG1;
-            }
-          for (int i = 0; i < fm->mot->nspx; i++) fm->mot->spx[i].x = (int16_t)(fm->mot->spx[i].x + g_bwX);
-          fm->mot->canvas = bwCanvas; fm->mot->cW = g_bwW; fm->mot->cH = CAMH;
-        }
+        if (fm->mot->valid && fm->mot->w == CAMW && g_bwW <= CT_MOT_W)   // ...and its owners, as wide: the sides are the arena
+          battleMotWiden(fm->mot, g_bwPre, g_bwW, g_bwX, g_bwX != g_bwXc ? g_bwBand : NULL);
       }
       fieldTallBoxPlace(fm, (uint8_t*)shown, shownW, 0);   // (a box taken out of the view: its place, R5 -- before the settle)
       if (fm->mot->valid && fm->battlePhase)         // (a fight's boxes stand on the screen, a pixel of the colour under it too)
