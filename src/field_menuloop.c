@@ -659,6 +659,7 @@ void fieldMenuFrame(FieldMain* fm) {
   if (fm->menuLoaderOn && fm->menuShellF == fm->menuShellS0) {                  // S0: C2/E613 -> C2/E7C3 (C2/E7CF: the cursor on
     CtMenuHost lh; fieldLoaderHost(&lh);                   //   $30:7FE0's slot, else New Game)
     fm->ldrCur = CtMenuLoaderDefaultRow(&lh);
+    CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);          // C2/E7E8 JSR C2/D36C
     if (fm->selftest) printf("loader: screen $0E open, %d slot(s), cursor row %d\n",
                          CtMenuLoaderOccupancy(&lh, NULL), fm->ldrCur);
   }

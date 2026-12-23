@@ -42,8 +42,9 @@
                                     //   V-flipped to point down). Both [w u8][h u8] + w*h*4 RGBA.
 #define CT_ASSET_MENUFONT       24  // id 0: the 8x8 menu font, raw 2bpp 256 tiles x 16 B, tile =
                                     //   char code (ROM $FF:8C60); rendered with the menu text palette
-#define CT_ASSET_NAMEWIN        25  // id 0: name-screen window background = BG2 rendered in isolation
-                                    //   (the weave + HDMA gradient): [w u16][h u16]+RGB
+#define CT_ASSET_NAMEWIN        25  // id 0: name-screen window background = BG2 rendered in isolation, colour 0
+                                    //   (the weave + HDMA gradient): [w u16][h u16]+RGB. Not read:
+                                    //   menu_name_pic.c lays the windows from the ROM's list
 #define CT_ASSET_NAMEMSG        26  // id 0: "Enter a name..." prompt box (new-game Crono naming):
                                     //   [x0 u16][y0 u16][w u16][h u16] + w*h*3 RGB (overlay)
 #define CT_ASSET_WORLDINTROSEED 27  // id = world; the new-game intro object blocks (0x1000 = 64 x 0x40).

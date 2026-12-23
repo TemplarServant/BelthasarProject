@@ -883,12 +883,10 @@ void fieldRestoreLoadState(FieldMain* fm) {
   }
 }
 
-// main()'s reads of the naming screen's cursor, window and message box and the menu font (D8).
+// main()'s reads of the naming screen's cursor and message box and the menu font (D8).
 void fieldLoadNamingAssets(FieldMain* fm) {
   { uint32_t tl = 0; const uint8_t* tb = CtAssetGet(&fm->assets, CT_ASSET_NAMESPRITES, 1, &tl);  // cursor triangle
     if (tb && tl >= 2 + (uint32_t)tb[0] * tb[1] * 4) nsTri = tb; }
-  { uint32_t nl = 0; const uint8_t* nb = CtAssetGet(&fm->assets, CT_ASSET_NAMEWIN, 0, &nl);       // window background
-    if (nb && nl >= 4) nsWin = nb; }
   { uint32_t gl = 0; const uint8_t* gb = CtAssetGet(&fm->assets, CT_ASSET_NAMEMSG, 0, &gl);       // "Enter a name" box
     if (gb && gl >= 8) nsMsg = gb; }
   { uint32_t ml = 0; const uint8_t* mb = CtAssetGet(&fm->assets, CT_ASSET_MENUFONT, 0, &ml);     // menu font

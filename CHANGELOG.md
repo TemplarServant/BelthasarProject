@@ -32,6 +32,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   went a few frames further with every menu. The sea starts again from its first colours when the menu closes, as on the
   cartridge.
 - The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
+- The naming screen's windows take the window colour chosen in Config; they were always in the first colour.
+- The Load screen leaves the era's line blank for a save made in a place without an era until a save of another era has
+  been shown, as on the cartridge; it showed "???" at once.
 
 ### Widescreen and larger pictures (options)
 - A spell's figure is drawn once: Frog Squash showed a second frog beside the first and another upside down above it,

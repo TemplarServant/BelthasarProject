@@ -58,7 +58,6 @@ extern const uint8_t* mnSprAnim[7];
 extern uint32_t mnSprAnimLen[7];
 extern CtAssets* mnAssets;
 extern const uint8_t* nsTri;
-extern const uint8_t* nsWin;
 extern const uint8_t* nsMsg;
 extern uint8_t menuFontC2Buf[256 * 16];
 extern const uint8_t* menuFontC2;

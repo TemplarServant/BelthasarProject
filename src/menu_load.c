@@ -25,7 +25,7 @@
 #include "tables/menu_equip.h"   // baked equip data: the $7A00/$7B00/$7C00 item pages + the bonus/stat tables
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
-#include "menu_priv.h"
+#include "menu_ram.h"
 
 
 // ---- The load screen: menu mode 0, screen $0E (C2/E60B, builder C2/E7C3; disasm/notes/boot_loader.md) ----
@@ -104,6 +104,20 @@ const char* CtMenuLoaderChapter(int storyline, int used) {
 const char* CtMenuLoaderEra(int locId) {
   return ctLoaderEra[ctLoaderEraOf[locId & 0x1FF] & 7];
 }
+// C2/D36C's era line for the row `row`, in the two cells the ROM keeps it in. C2/D3C3 draws a name into $7E:5E00 only when it
+// is not the one drawn last ($0D77), and C2/D3E2 keeps its width in $26; C2/D3E7 lays the line's cells from that width,
+// none when it is 0. The shell's open clears both (C2/94F7, C2/9503), so the line stays blank on saves of era 0 until a
+// save of another era is shown; after it era 0 draws its own "???". New Game and an empty slot leave before it (C2/D374,
+// C2/D37E). The Save screen's builder puts FF in $0D77 (C2/D092): there every name is drawn. boot_loader.md.
+void CtMenuLoaderEraStep(const CtMenuHost* h, int row, unsigned char* wram) {
+  CtMenuSaveSummary s;
+  if (!wram || !CtMenuSaveSlot(h, row, &s)) return;
+  const int era = ctLoaderEraOf[s.locId];                            // C2/D22C's $98C2, C2/D3AD-D3C2
+  if (era == wram[MR_DESC_DRAWN_ID]) return;                         // C2/D3C3 CMP $0D77 / BEQ
+  wram[MR_DESC_DRAWN_ID] = (unsigned char)era;                       // C2/D3C8
+  const char* name = CtMenuLoaderEra(s.locId);
+  wram[MR_ERA_WIDTH] = (unsigned char)(h->vwfWidth ? h->vwfWidth(name) : 8 * (int)strlen(name));   // C2/D3E2 LDA $0234 / STA $26
+}
 
 // Draw one glyph by its raw CT font index. Two cells on this screen do not use the code the ASCII mapping would pick:
 // the clock's separator is tile 0x2D (not ':' = 0xE3) and the Save line's hash is 0xEE (not '#' = 0xF3), as in the
@@ -121,6 +135,9 @@ void CtMenuLoaderFill(const CtMenuHost* h, int cursor, CtFrameSaveMenu* f) {
   // The bottom-left summary window and the party window are the cursor slot's, blank while the cursor sits on New
   // Game or an empty slot.
   mSaveSummaryFill(h, cursor, &f->sum);
+  // ...and its era line is what C2/D36C has drawn so far, not the slot's own (CtMenuLoaderEraStep).
+  if (f->sum.on) snprintf(f->sum.era, sizeof f->sum.era, "%s",
+                          h->mem && h->mem[MR_ERA_WIDTH] ? ctLoaderEra[h->mem[MR_DESC_DRAWN_ID] & 7] : "");
   // The hand, from the node table: OAM (8, 53/85/117/21). An OBJ renders one line below its OAM Y
   // (ct-field-sprite-pos), so the top left is OAM_Y + 1.
   f->hand.on = 1;

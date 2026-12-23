@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 r"""The naming screen (op C8 -> C2/8000 mode 3, screen $0D) against the cartridge, every frame of a drive.
 
-    python tools/naming_cmp.py <drive> [--peek F ...]
+    python tools/naming_cmp.py <drive> [--colour N] [--peek F ...]
 
 Two kinds of drive.
 
@@ -22,6 +22,9 @@ are listed in the cartridge's frames (from the f120 state). The load list sits 7
 scroll: tools/boot_loader_cmp.py grades its settled picture), so `loadlist` grades its timing, not its pixels.
 
 `marle` -- a later naming (C8 C1) from a live scene, park-aligned the same way (run_park).
+
+`--colour N` (`marle` alone: the others' cartridge starts past C2/983F or before New Game's wipe) sets Config's window colour,
+$2991 & 7, in the state both sides start from (PEEK_POKE, CT_POKEWRAM).
 
 Same output as tools/menu_audit_cmp.py:
 
@@ -75,6 +78,7 @@ DRIVES = {
 # name: (cartridge state, port WRAM seed, port scene, the last frame the cartridge's dialog is mashed on)
 # boot drives: (battery, the op whose park aligns the two sides); a drive not listed is (None, 'naming')
 BOOT = {'bootldr': (None, 'loader'), 'loadlist': ('saves/field_re/colsave3.srm', 'loader')}
+TAG = ''                                      # --colour's: its own output directory (the suite runs the colours at once)
 PARK = {'marle': ('saves/field_re/s439_marle_choice_lake.state', 'saves/field_re/s439_marle_choice.lakewram', 439, 610)}
 
 
@@ -85,7 +89,7 @@ def run(name, peeks):
         return run_park(name, peeks)
     presses, f0, f1 = DRIVES[name]
     end = f1 + 10
-    out = os.path.join(ROOT, 'build', '_namingcmp', name)
+    out = os.path.join(ROOT, 'build', '_namingcmp', name + TAG)
     os.makedirs(out, exist_ok=True)
     ot, pt = os.path.join(out, 'o.thumbs'), os.path.join(out, 'p.thumbs')
     for f in (ot, pt):
@@ -192,7 +196,7 @@ def run_boot(name, peeks):
     presses, f0, f1 = DRIVES[name]
     battery, anchor = BOOT.get(name, (None, 'naming'))
     end = f1 + 10
-    out = os.path.join(ROOT, 'build', '_namingcmp', name)
+    out = os.path.join(ROOT, 'build', '_namingcmp', name + TAG)
     os.makedirs(out, exist_ok=True)
     st = boot_state(out, battery)
     ot, pt = os.path.join(out, 'o.thumbs'), os.path.join(out, 'p.thumbs')
@@ -259,7 +263,7 @@ def run_park(name, peeks):
     presses, f0, f1 = DRIVES[name]
     ost, seed, scene, mash_end = PARK[name]
     end = f1 + 10
-    out = os.path.join(ROOT, 'build', '_namingcmp', name)
+    out = os.path.join(ROOT, 'build', '_namingcmp', name + TAG)
     os.makedirs(out, exist_ok=True)
     om = mash(mash_end)
     mon = subprocess.run([M.CT, '--monitor', '7E0125:1,7E0117:1', '--from', ost, '--btnscript',
@@ -325,6 +329,14 @@ def run_park(name, peeks):
 if __name__ == '__main__':
     name = sys.argv[1] if len(sys.argv) > 1 else 'type'
     peeks = []
+    if '--colour' in sys.argv:
+        i = sys.argv.index('--colour')
+        colour = int(sys.argv[i + 1]) & 7
+        del sys.argv[i:i + 2]
+        if name not in PARK:
+            sys.exit('naming-cmp: --colour is for %s' % ', '.join(PARK))
+        TAG = '_colour%d' % colour
+        os.environ['PEEK_POKE'] = os.environ['CT_POKEWRAM'] = '7E2991=%02X' % colour
     if '--peek' in sys.argv:
         peeks = [int(a) for a in sys.argv[sys.argv.index('--peek') + 1:]]
     run(name, peeks)

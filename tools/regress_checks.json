@@ -40510,6 +40510,12 @@
           "find": "      if (fm->shot && !fm->menuTest) { FILE* fp = fopen(fm->shot, \"wb\"); if (fp) { uint32_t w = CAMW, h = CAMH; fwrite(&w, 4, 1, fp); fwrite(&h, 4, 1, fp); fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); } }",
           "replace": "      if (0) {   /* MUT */ FILE* fp = fopen(fm->shot, \"wb\"); if (fp) { uint32_t w = CAMW, h = CAMH; fwrite(&w, 4, 1, fp); fwrite(&h, 4, 1, fp); fwrite(fm->fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); } }",
           "why": "the run ends on the shell's screen $0E (the menu path's `continue`), so without the menu path's own --selftest dump no port frame is written at all (d9ef0da .. the fix): the tool clears its outputs first, so this reads as no line, not as the last run's frames"
+        },
+        {
+          "file": "src/field_menuloop.c",
+          "find": "    CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);          // C2/E7E8 JSR C2/D36C",
+          "replace": "    /* MUT */",
+          "why": "the build's own C2/D36C gone: the opening row's era (here not 0) is not drawn"
         }
       ],
       "notes": "tools/boot_loader_cmp.py: the cartridge boots from power-on with CT_ORACLE_SRAM = saves/field_re/colsave3.srm (the logical oracle's own battery after menu_audit_cmp.py's owsavecol drive -- slot 1 saved on the overworld in window colour 3 -- cut out of its PEEK_SAVE state: the 8 KB block whose slot 0 carries $E41B at +0x1FF8 and +0x0591 = A3), Start x3 to the Load screen; the port boots with CT_SRAM = the same file. Compared at the screen's own 7-line offset (boot_loader.md). The real save (saves/ct_real_save.srm, colour 0) reads 57344 / 57344 too. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). ==== MUTATION(S) [1, 2] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code."
@@ -40594,6 +40600,131 @@
         }
       ],
       "notes": "tools/boot_loader_cmp.py over a public battery with three saves, edited to hold what no public battery has, one opening per row ($30:7FE0): row 0 = three names out of the naming screen's keys (both quotes, a typed space EF, an erased letter FF, digits and signs) and $0406 = 1; row 1 = bit 7 of +0x0793 and hours 99; row 2 = a one-letter name, 12:34, and the save made in window colour 2. The slots' checksums are computed again (FF/FBE7): the cartridge accepts the three. Before 2026-12-23 the port showed the new game's names and the hours' units alone: 21 of the 51 public batteries differed there, 48 pixels for a save past ten hours. disasm/notes/boot_loader.md sec. 5.4 and 5.1."
+    },
+    {
+      "name": "menu-boot-loader-era-drawn-last-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/zophar/chrono-1.srm",
+        "--walk",
+        "u,d,d,d,d,u"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/zophar/chrono-1.srm"
+      ],
+      "expect": [
+        "boot-loader: chrono-1-walk walk u,d,d,d,d,u: 70 frame(s), era line 0 differ,"
+      ],
+      "pin": [
+        "^boot-loader: chrono-1-walk walk u,d,d,d,d,u: \\d+ frame\\(s\\), era line \\d+ differ,"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "note_pass": "the Load screen's era line on a public battery whose slot 0 stands at 1DA (era 0): blank on the opening, blank after New Game and back, \"???\" once slot 1's era has been drawn",
+      "mutations": [
+        {
+          "file": "src/menu_load.c",
+          "find": "  if (f->sum.on) snprintf(f->sum.era, sizeof f->sum.era, \"%s\",",
+          "replace": "  if (0) snprintf(f->sum.era, sizeof f->sum.era, \"%s\",   /* MUT */",
+          "why": "the line is the slot's own era again: \"???\" on the opening, where the cartridge has drawn nothing yet"
+        },
+        {
+          "file": "src/menu_load.c",
+          "find": "h->mem && h->mem[MR_ERA_WIDTH] ? ctLoaderEra",
+          "replace": "h->mem && h->mem[MR_ERA_WIDTH] && h->mem[MR_DESC_DRAWN_ID]   /* MUT */ ? ctLoaderEra",
+          "why": "era 0 always blank: the way back from slot 1 shows no \"???\""
+        },
+        {
+          "file": "src/menu_load.c",
+          "find": "  if (era == wram[MR_DESC_DRAWN_ID]) return;                         // C2/D3C3 CMP $0D77 / BEQ",
+          "replace": "  /* MUT */",
+          "why": "every name drawn: \"???\" as the cursor comes back from New Game, before any other era (and on the opening)"
+        }
+      ],
+      "notes": "tools/boot_loader_cmp.py --walk: every frame from the settled opening, a press every 10 frames on both sides. Graded: the era line alone (x 32-103, y 149-164 of the port's picture), because this battery's hours past ten and its renamed characters are other parts of the summary (the line's last number, the whole picture's, is not in the pin). disasm/notes/boot_loader.md 5.3: C2/D3C3 CMP $0D77 / BEQ, C2/D3E2 $26, both zero from the shell's open (C2/94F7, C2/9503). Measured on the cartridge: $0D77 / $26 = 00 / 00, 05 / 3E on slot 1, 00 / 29 back on slot 0; the port the same."
+    },
+    {
+      "name": "menu-boot-loader-era-walk-whole-picture-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave02-future.srm",
+        "--loc",
+        "2:1DA",
+        "--walk",
+        "d,u,u,u,u,u"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave02-future.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave02-future-2-1DA-walk screen $0E $0D79=00 00 00 -- port vs cartridge 57344 / 57344 identical",
+        "boot-loader: ctsave02-future-2-1DA-walk walk d,u,u,u,u,u: 70 frame(s), era line 0 differ, picture 0 differ"
+      ],
+      "pin": [
+        "^boot-loader: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "note_pass": "the Load screen, every pixel of 70 frames, on a battery whose slot 2 is put at 1DA (era 0): the opening blank, New Game and back blank, two saves of other eras, New Game, then \"???\"",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "      CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);      // C2/E7AC JSR C2/D36C: the new row's summary",
+          "replace": "      /* MUT */",
+          "why": "C2/D36C not run on a move: the line stays blank on every save"
+        },
+        {
+          "file": "src/menu_load.c",
+          "find": "  if (!wram || !CtMenuSaveSlot(h, row, &s)) return;",
+          "replace": "  if (!wram || !CtMenuSaveSlot(h, row % 3   /* MUT */, &s)) return;",
+          "why": "New Game's row draws slot 0's era (C2/D374's early leave gone): the way back from it shows \"???\" too soon"
+        },
+        {
+          "file": "src/menu_load.c",
+          "find": "  wram[MR_DESC_DRAWN_ID] = (unsigned char)era;                       // C2/D3C8",
+          "replace": "  /* MUT */",
+          "why": "$0D77 never set: every line drawn reads era 0's name"
+        }
+      ],
+      "notes": "tools/boot_loader_cmp.py --loc 2:1DA: both sides boot a copy of the public battery with slot 2's location word ($05F3) at 1DA and FF/FBE7's checksum made again (tools/vwf_cost_proto.py slot_sum); its hours are below ten and its names the game's, so the whole picture is graded. disasm/notes/boot_loader.md 5.3."
+    },
+    {
+      "name": "menu-save-screen-era-unknown-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave16-lavos.srm",
+        "--save"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave16-lavos.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave16-lavos-save save screen: 3 picture(s), era line 0 px,"
+      ],
+      "pin": [
+        "^boot-loader: ctsave16-lavos-save save screen: \\d+ picture\\(s\\), era line \\d+ px,"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "note_pass": "the game's own Save screen on a save of era 0 (1DA): \"???\" from the opening on, the name of slot 1's era on Down, \"???\" on the way back",
+      "mutations": [
+        {
+          "file": "src/menu_save.c",
+          "find": "  mSaveSummaryFill(&hp, panelSlot, &f->sum);",
+          "replace": "  mSaveSummaryFill(&hp, panelSlot, &f->sum); if (h->mem && !h->mem[MR_ERA_WIDTH]) f->sum.era[0] = 0;   /* MUT */",
+          "why": "the Load screen's state on the Save screen: its line would open blank (C2/D092 leaves FF in $0D77)"
+        }
+      ],
+      "notes": "tools/boot_loader_cmp.py --save: A on the slot the list opens on, X, Left (the Save tab), A, Down, Up on both sides, three settled pictures of the screen. Graded: the era line alone (x 32-103, y 140-155): the battery's hours are past ten. The tab's own preview is printed and not graded: the cartridge draws $0414's summary there (C2/D097), the port none -- open, disasm/notes/boot_loader.md 5.3. Measured on the cartridge: $0D77 = FF from the tab's builder, then 00 with $26 = 29."
     },
     {
       "name": "menu-config-pad-editor-and-option-row-vs-oracle",
@@ -41638,6 +41769,103 @@
         }
       ],
       "notes": "tools/naming_cmp.py drive marle: both sides mash the dialog from saves/field_re/s439_marle_choice(_lake) until the op parks (the dialogs need not keep step: the port's is slower from this seed) and are aligned on the parks. The window is f579-722: before it the fade dims two different field pictures; after it the field's return is one frame early in the port (the reload window after the menu, the known open item). MEASURED: $0125 = C1 at f572, $0119 0E .. 00 f573-587, $0A00 = 0301 f588, $0067 = 0D f603, $00BE = 01 f608, $0D10 = 02 f610. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). Parks: cartridge f564, port f663 (D = -100), 0 of 144 frames differ. || MOVED 2026-10-22 TO THE RECIPE TWIN (saves/field_re/s439_marle_choice* = tools/recipes/fxr_s439_marle_choice.json; the owner's capture is retired): the cartridge's mash now parks C8 C1 at f603 (the capture's f572 plus the join's 45-frame song load the capture's sound processor did not need), so tools/naming_cmp.py's marle drive mashes to f610, presses Right / Down / Start at f661 / f681 / f711 (the capture's 630 / 650 / 680 + 31) and compares f619-f753: from the fade's last step (C0/0CC7: $0119 0E .. 00 at f604-f618) -- under the fade the two sides dim different field pictures (the port's dialogue is 100 frames slower from this seed, a difference the comparison leaves out by design) -- to the field's return. The port's SPC is seeded from the state (CT_AUDIO_SEEDSTATE). 0 of 135 frames differ. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC."
+    },
+    {
+      "name": "menu-naming-window-colour-3-vs-oracle",
+      "argv": [
+        "python",
+        "tools/naming_cmp.py",
+        "marle",
+        "--colour",
+        "3",
+        "--peek",
+        "650"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/s439_marle_choice_lake.state",
+        "saves/field_re/s439_marle_choice.lakewram"
+      ],
+      "expect": [
+        "naming-cmp: marle f619-f753: 0 of 135 frame(s) differ",
+        "naming-cmp: peek f650 -> 0 px differ"
+      ],
+      "pin": [
+        "^naming-cmp: marle f619",
+        "^naming-cmp: peek"
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "note_pass": "Marle's naming with Config's window colour at 3 ($2991 poked on both sides): the windows in that colour's tiles and inks through the opening, the keyboard and the close",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "  f->windowColour = fm->menuWinColour;                     // C2/983F: $2991 & 7 at the screen's init",
+          "replace": "  f->windowColour = 0;   /* MUT */",
+          "why": "the windows always in colour 0"
+        },
+        {
+          "file": "src/menu_name_pic.c",
+          "find": "#define NAME_RAMP  7 ",
+          "replace": "#define NAME_RAMP  8   /* MUT */ ",
+          "why": "another screen's ramp list (C2/86DD's $9D99)"
+        },
+        {
+          "file": "src/menu_name_pic.c",
+          "find": "i < NAME_WIN_N; i++",
+          "replace": "i < NAME_WIN_N - 1; i++",
+          "why": "the keyboard's window not laid"
+        }
+      ],
+      "notes": "tools/naming_cmp.py marle --colour 3 (see menu-naming-marle-direct-vs-oracle): $2991 = 03 in both seeds: C2/983F `LDA $2991 / AND #07 / STA $0D8C / JMP C2/C511`, the windows $FF:C3BC lays (C2/E413). 135 frames as thumbnails, f650 at full size. Before the windows came from the ROM: 82 of 135. All eight colours read 0 of 135 when the check was made. disasm/notes/naming_screen_sfx.md."
+    },
+    {
+      "name": "menu-naming-window-colour-6-vs-oracle",
+      "argv": [
+        "python",
+        "tools/naming_cmp.py",
+        "marle",
+        "--colour",
+        "6",
+        "--peek",
+        "650"
+      ],
+      "env": {
+        "CT_NO_ROM": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/s439_marle_choice_lake.state",
+        "saves/field_re/s439_marle_choice.lakewram"
+      ],
+      "expect": [
+        "naming-cmp: marle f619-f753: 0 of 135 frame(s) differ",
+        "naming-cmp: peek f650 -> 0 px differ"
+      ],
+      "pin": [
+        "^naming-cmp: marle f619",
+        "^naming-cmp: peek"
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "note_pass": "Marle's naming with Config's window colour at 6 ($2991 poked on both sides): the windows in that colour's tiles and inks through the opening, the keyboard and the close, and without the ROM file (CT_NO_ROM: ct_assets.dat alone)",
+      "mutations": [
+        {
+          "file": "src/menu_name_pic.c",
+          "find": "  CtMenuWindowColourLoad(h, f->windowColour, -1); ",
+          "replace": "  CtMenuWindowColourLoad(h, f->windowColour & 3, -1);   /* MUT */ ",
+          "why": "the colour cut to two bits: 6 drawn as 2 (3 would not see it)"
+        },
+        {
+          "file": "src/menu_name_pic.c",
+          "find": "    mRomWindowCells(h, tm, nameWin[i], f->windowColour);",
+          "replace": "    mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC3C8L + 7 * i, 6), f->windowColour);   /* MUT */",
+          "why": "the windows read out of the ROM file: a copy that has ct_assets.dat alone (Android, Switch) draws the naming without windows"
+        }
+      ],
+      "notes": "tools/naming_cmp.py marle --colour 6 (see menu-naming-marle-direct-vs-oracle): $2991 = 06 in both seeds: C2/983F `LDA $2991 / AND #07 / STA $0D8C / JMP C2/C511`, the windows $FF:C3BC lays (C2/E413). 135 frames as thumbnails, f650 at full size. The second colour: a colour past 3, and the port runs without the ROM file (CT_NO_ROM), as on Android and Switch. All eight colours read 0 of 135 when the check was made. disasm/notes/naming_screen_sfx.md."
     },
     {
       "name": "menu-open-slot-scan-cycles-vs-oracle",
@@ -55438,14 +55666,14 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 714 check(s) read 254 state file(s): 242 made by recipes, 12 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 719 check(s) read 257 state file(s): 242 made by recipes, 15 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
       ],
       "timeout_s": 60,
       "note_pass": "every state file a check reads comes from a recipe (tools/fixtures/, made from the ROM), a public source (tools/third_party_saves.json, verified by SHA-256) or the shrinking list of the owner's captures still waiting for their recipes (tools/private_captures.json): no check depends on a file that exists on one machine only and is not on that list",
-      "notes": "2026-10-22, the owner: nothing may depend exclusively on one machine. The suite on a fresh clone (the cloud sessions) SKIPs every check whose input is not there -- before this, 336 of 952 checks, and the number grew because nothing stopped a new check pinned on a local capture. This check fails on such a check (UNCLASSIFIED: give it a recipe or a public source) and on a list entry no check reads (STALE). Re-pin only when the private count goes DOWN (a check moved onto a recipe-made twin, docs/ROADMAP.md 1.1) or the recipe / third-party counts change with it. RE-PINNED 2026-10-22 (the attract family): saves/attract_cena_inicial.state, attract_loc0AD_flea.state, attract_race_handoff_rule_f8247.state and attract_entry3_handoff_rule_f8859.state are off the private list -- their checks read the recipe-made twins of tools/fixtures/attract_rule.json (and attract.json's attract_entry3_handoff_f6750.state) -- so 115 -> 119 recipe files, 113 -> 109 private captures, 324 -> 277 checks still on one (47 checks read no private capture any more; slot1-runner and the HDMA census keep other families' captures). || RE-PINNED 2026-10-22 (recipes-rest): saves/field_re/magus_scene.lakewram and magus_scene_lake.state made by tools/recipes/fxr_magus_scene.json and taken off tools/private_captures.json -- the rest family has no private capture left; on the merged main: 225 made by recipes, 3 private (other families' catedral_party3 and pre_scene_19f) read by 3 checks. RE-PINNED 2026-10-22 (the five recipe families merged with 4bdb397, graded in a clean-room clone -- setup from the ROM, the public saves fetched, every fixture made by its recipe): after all five families: 2 private captures left (pre_scene_19f, read by 2 checks), 226 states made by recipes, 11 public battery saves. ==== 2026-10-23, RE-PINNED DOWN TO ZERO (the late game's last two): saves/field_re/pre_scene_19f.* is made by the recipe lg_ocean_palace_19f (Jackie's ch22 played through the Ocean Palace to the aftermath; ocean-palace-aftermath-chain-vs-oracle and ow-1f5-wave-and-light-vs-oracle pass on it with their pins unchanged). No check reads a private capture any more: tools/private_captures.json is empty, and any new check on a local capture fails here as UNCLASSIFIED. ==== RE-PINNED 2026-10-24 (629 -> 632 checks): the 16 attract frame_region_cmp checks share one port run (tools/regress_share.py), so the three that start the oracle from `boot` carry the group's argv, which names saves/attract_cena_inicial_rule.state for the other rectangles; the same 239 files, 0 unclassified, 0 stale. ==== RE-PINNED 2026-10-24 (632 -> 628 checks): four of the eight checks the owner removed (docs/MUTATION_AUDIT.md) read state files; the same 239 files, 0 unclassified, 0 stale. Re-pinned 628 -> 627 on 2026-10-24: field-battle-cyclone-fx-not-replayed removed (its state file is still read by 13 checks). (646 on 2026-11-14: attract-07d-effect-reaches-the-row-above-the-hud-vs-rule-cartridge reads the attract's recipe state.) (693 on 2026-12-19: battle-oam-attract-fights-front-flags-and-afterimage-steps-vs-rule-cartridge reads the attract's recipe state.) (714 on 2026-12-23: the four menu checks and the box check on renamed characters; ctsave10-ocean_palace.srm is the twelfth public battery read.)"
+      "notes": "2026-10-22, the owner: nothing may depend exclusively on one machine. The suite on a fresh clone (the cloud sessions) SKIPs every check whose input is not there -- before this, 336 of 952 checks, and the number grew because nothing stopped a new check pinned on a local capture. This check fails on such a check (UNCLASSIFIED: give it a recipe or a public source) and on a list entry no check reads (STALE). Re-pin only when the private count goes DOWN (a check moved onto a recipe-made twin, docs/ROADMAP.md 1.1) or the recipe / third-party counts change with it. RE-PINNED 2026-10-22 (the attract family): saves/attract_cena_inicial.state, attract_loc0AD_flea.state, attract_race_handoff_rule_f8247.state and attract_entry3_handoff_rule_f8859.state are off the private list -- their checks read the recipe-made twins of tools/fixtures/attract_rule.json (and attract.json's attract_entry3_handoff_f6750.state) -- so 115 -> 119 recipe files, 113 -> 109 private captures, 324 -> 277 checks still on one (47 checks read no private capture any more; slot1-runner and the HDMA census keep other families' captures). || RE-PINNED 2026-10-22 (recipes-rest): saves/field_re/magus_scene.lakewram and magus_scene_lake.state made by tools/recipes/fxr_magus_scene.json and taken off tools/private_captures.json -- the rest family has no private capture left; on the merged main: 225 made by recipes, 3 private (other families' catedral_party3 and pre_scene_19f) read by 3 checks. RE-PINNED 2026-10-22 (the five recipe families merged with 4bdb397, graded in a clean-room clone -- setup from the ROM, the public saves fetched, every fixture made by its recipe): after all five families: 2 private captures left (pre_scene_19f, read by 2 checks), 226 states made by recipes, 11 public battery saves. ==== 2026-10-23, RE-PINNED DOWN TO ZERO (the late game's last two): saves/field_re/pre_scene_19f.* is made by the recipe lg_ocean_palace_19f (Jackie's ch22 played through the Ocean Palace to the aftermath; ocean-palace-aftermath-chain-vs-oracle and ow-1f5-wave-and-light-vs-oracle pass on it with their pins unchanged). No check reads a private capture any more: tools/private_captures.json is empty, and any new check on a local capture fails here as UNCLASSIFIED. ==== RE-PINNED 2026-10-24 (629 -> 632 checks): the 16 attract frame_region_cmp checks share one port run (tools/regress_share.py), so the three that start the oracle from `boot` carry the group's argv, which names saves/attract_cena_inicial_rule.state for the other rectangles; the same 239 files, 0 unclassified, 0 stale. ==== RE-PINNED 2026-10-24 (632 -> 628 checks): four of the eight checks the owner removed (docs/MUTATION_AUDIT.md) read state files; the same 239 files, 0 unclassified, 0 stale. Re-pinned 628 -> 627 on 2026-10-24: field-battle-cyclone-fx-not-replayed removed (its state file is still read by 13 checks). (646 on 2026-11-14: attract-07d-effect-reaches-the-row-above-the-hud-vs-rule-cartridge reads the attract's recipe state.) (693 on 2026-12-19: battle-oam-attract-fights-front-flags-and-afterimage-steps-vs-rule-cartridge reads the attract's recipe state.) (714 on 2026-12-23: the four menu checks and the box check on renamed characters; ctsave10-ocean_palace.srm is the twelfth public battery read.) (719 on 2026-12-23: the three era checks of tools/boot_loader_cmp.py read three more public batteries; the two window colour checks of tools/naming_cmp.py read Marle's recipe state.)"
     },
     {
       "name": "no-script-shadows-the-stdlib",

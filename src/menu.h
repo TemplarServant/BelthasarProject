@@ -75,9 +75,9 @@ typedef struct CtMenuHost {
   const uint8_t* menuFont2bpp; // the raw menu font (CT_ASSET_MENUFONT: 2bpp, 16 B per tile, tile = char code),
                              //   for screens that compose BG1 line by line (the shop: its HDMA bands show 8-line
                              //   tile rows at 12-line pitch). NULL = those screens draw no text.
-  // The naming screen's art (menu_name_pic.c), NULL = not drawn: the two windows ([w u16][h u16] + RGB, CT_ASSET_NAMEWIN),
-  // the prompt's box ([x][y][w][h] u16 + RGB, CT_ASSET_NAMEMSG) and the eight portraits by naming id ([w u8][h u8] + RGB).
-  const uint8_t* nameWin; const uint8_t* nameMsg; const uint8_t* const* namePortrait;
+  // The naming screen's art (menu_name_pic.c), NULL = not drawn: the prompt's box ([x][y][w][h] u16 + RGB,
+  // CT_ASSET_NAMEMSG) and the eight portraits by naming id ([w u8][h u8] + RGB).
+  const uint8_t* nameMsg; const uint8_t* const* namePortrait;
 } CtMenuHost;
 
 // Ribbon cursor step. C2/E9E5 reads the neighbour graph at $7E9380 (+2 Up, +3 Dn, +4 Lf, +5 Rt); for the six-in-a-
@@ -543,6 +543,7 @@ void CtMenuLoaderHandOam(int row, int* x, int* y);                    // node +0
 int  CtMenuLoaderDefaultRow(const CtMenuHost* h);                      // C2/E7CF ($30:7FE0, else 3)
 const char* CtMenuLoaderChapter(int storyline, int used);              // C2/D266 -> $FF:D024/$FF:D03E
 const char* CtMenuLoaderEra(int locId);                                // C2/D3AD -> $FF:D296/$FF:D396
+void CtMenuLoaderEraStep(const CtMenuHost* h, int row, unsigned char* wram);   // C2/D3AD-D3E5: the era drawn last ($0D77, $26)
 void CtMenuLoaderFill(const CtMenuHost* h, int cursor, CtFrameSaveMenu* f);
 void CtMenuDrawLoader(const CtMenuHost* h, uint8_t* fb, const CtFrameSaveMenu* f);   // menu_save_pic.c: its chrome included
 // Screen $0D's battle-mode selector (C2/E576), drawn from the ROM: the title and the labels (string $24 of $FF:C457 over

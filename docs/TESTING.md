@@ -488,10 +488,10 @@ to press through it -- the selector no longer auto-resolves under `--selftest`. 
 f13, the selector's P is f45 (first call, A dropped, f46), and an A at f60 puts the prompt up from f74: that is why
 every `field-naming-*` drive starts `wait:60; a:1;`.
 
-* The screen is drawn at the PICTURE's lines. The naming's bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG) were
+* The screen is drawn at the PICTURE's lines. The naming's prompt box (the bake CT_ASSET_NAMEMSG) was
   cut from the oracle's FRAME, which centres the 224-line picture in a 239-line frame (snes/ppu.c ppu_putPixels:
-  line y at frame row 2y + 16), and keep its 8-line head: src/menu_name_pic.c draws them `NAME_HEAD` lines up (the selector,
-  drawn from the ROM since 2026-12-14, is at the picture's lines by construction). Until 2026-11-13 the
+  line y at frame row 2y + 16), and keeps its 8-line head: src/menu_name_pic.c draws it `NAME_HEAD` lines up (the selector
+  and the naming's windows, drawn from the ROM, are at the picture's lines by construction). Until 2026-11-13 the
   whole screen was 8 lines below the cartridge's (leg 49, Robo's naming: ink on lines 16-222 for the cartridge's
   8-214) and `tools/naming_cmp.py` compared it four thumbnail rows off to fit; it compares row for row now. The
   mutation `NAME_HEAD 0` turns the keyboard's and the selector's checks red.
@@ -499,7 +499,9 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   (the keyboard), `menu-naming-quotes-and-full-name-vs-oracle` (the two quotes, the arrows over a full name),
   `menu-naming-boot-selector-vs-oracle` (a blank cart from power-on through the selector, the prompt,
   the keyboard and the close), `menu-naming-boot-confirm-in-fade-vs-oracle` (A inside the fade-in),
-  `menu-naming-marle-direct-vs-oracle` (a later naming: no selector, no prompt). These replaced the own-reference
+  `menu-naming-marle-direct-vs-oracle` (a later naming: no selector, no prompt),
+  `menu-naming-window-colour-3-vs-oracle` / `-6-` (`marle --colour N`: the same one with the window colour
+  set in Config, `$2991`, on both sides: the opening, the screen and the close). These replaced the own-reference
   `field-atbsel-shot-*` / `field-atbsel-typewriter-step*` pins (CT_ATBSELSHOT is gone).
 * `field-atbsel-flag-*` drive the real selector (Down or not, then A) and pin the `atbselcfg:` line C2/E24C's
   confirm prints; `field-atbsel-cursor-sfx*` its row blip and the $0D76 throttle; `field-naming-*` the keyboard's
@@ -1556,6 +1558,16 @@ A headless run that starts in a scene (`--scene N`) without a new game or a stat
 nothing for such a name, so the text after it moves. No game reaches a box that way: the new game's op 0x4E writes the names
 before the first scene (the cartridge's engine would print 256 glyphs, C2/5C17's count from 00). A drive that grades such text or
 its timing pokes the new game's names (CT_POKEWRAM `2C23=A2,...`, `tools/ctlib/newgame_names.py`).
+
+### menu-boot-loader-era-* , menu-save-screen-era-unknown-vs-oracle (`tools/boot_loader_cmp.py --walk / --loc / --save`)
+
+The era line of the summary keeps the name drawn last (C2/D3C3 against `$0D77`; disasm/notes/boot_loader.md 5.3): blank on the
+Load screen for a save of era 0 until another era has been shown, "???" after it, and always "???" on the Save screen.
+`menu-boot-loader-era-drawn-last-vs-oracle` walks the cursor of a public battery as it is (saves/public/zophar/chrono-1.srm, slot
+0 at 1DA) and grades the era line alone (x 32-103, y 149-164) on 70 frames; `menu-boot-loader-era-walk-whole-picture-vs-oracle`
+puts slot 2 of ctsave02-future.srm at 1DA (`--loc`, the checksum made again) and grades every pixel of 70 frames;
+`menu-save-screen-era-unknown-vs-oracle` loads ctsave16-lavos.srm's slot 0 and goes to the menu's Save screen. Re-pin only
+with the cartridge's evidence: the lines count differences, and 0 is the only right number.
 
 ### menu-exchange-vs-oracle (`tools/menu_exchange_cmp.py`)
 

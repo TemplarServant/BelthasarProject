@@ -228,7 +228,7 @@ void fieldMenuShellFrame(FieldMain* fm) {
     portChar = fm->s7[BR_PARTY_CHAR_ID + fs] & 7; portOk = !(fpp[fm->menuFormSlot] & 0x80) && !(fm->s7[BR_PARTY_CHAR_ID + fs] & 0x80);
   }
   mh.portrait = (portOk && portChar < 7) ? nsPortrait[portChar] : NULL;
-  mh.nameWin = nsWin; mh.nameMsg = nsMsg; mh.namePortrait = nsPortrait;
+  mh.nameMsg = nsMsg; mh.namePortrait = nsPortrait;
   mh.arrowTri = nsTri;                                 // ribbon selection arrow = ROM $FF/9D70 (reused)
   mh.handCursor = nsHand;                              // party-panel selection hand = ROM $FF/9CF0 (reused)
   for (int c = 0; c < 7; c++) mh.partySpr[c] = mnPartySpr[c];   // the seven standing sprites
@@ -443,6 +443,7 @@ void fieldMenuExchDraw(const FieldMain* fm, const CtMenuHost* mh, uint8_t* fb) {
 // $0884`: the edit index, but never past the last letter -- a full name ($0F06 = 5, C2/E341) keeps them over its fifth.
 // Measured on the rule's cartridge, playthrough leg 130 (Magus's name, five letters typed), f9500 to f10800.
 static void fieldNamingFill(const FieldMain* fm, CtFrameNaming* f) {
+  f->windowColour = fm->menuWinColour;                     // C2/983F: $2991 & 7 at the screen's init
   f->charId = fm->menuNameId;
   memcpy(f->name, fm->nmCt, sizeof f->name);
   f->letter = fm->nmPos < 5 ? fm->nmPos : 4;
@@ -748,6 +749,7 @@ void fieldMenuInput(FieldMain* fm) {
         int was = fm->ldrCur;                              //   E9E7 `STA $81` snapshots the row first
         int moved = CtMenuLoaderNeighbour(fm->ldrCur, uE ? 3 : 2);   // dir 3 = Up, 2 = Down
         fm->ldrCur = CtMenuLoaderStep(&lh, moved, uE);     // $005A bit3 = the press was Up
+        CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);      // C2/E7AC JSR C2/D36C: the new row's summary
         if (fm->ldrCur != was) fieldMenuSfx(fm->s7, 0x00);     // C2/E641 CMP $54 / BEQ -> silent
         if (fm->selftest) printf("loader: %s row %d -> %d\n", uE ? "Up" : "Down", was, fm->ldrCur);
       }

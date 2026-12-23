@@ -587,6 +587,36 @@ E2 20 / 29 0F SEP #20 / AND #0F
 "Black Omen" / "End of Time"`. Verified: loc `$1F1` → nibble 2 → **"Middle Ages"**, which is what the
 oracle draws for the reference save.
 
+**The line keeps the era drawn last.** C2/D36C does not draw the name every time:
+
+```
+2D374  CPX #03 / BNE / JMP D45D      New Game's row: no summary
+2D37E  BNE / JMP D45D                ... nor an empty slot's ($0D49,X)
+2D3C3  CMP $0D77 / BEQ -> D3E7       the era of the last name drawn: nothing to draw again
+2D3C8  STA $0D77 ... JSR C2/F90C     the name into $7E:5E00 through the VWF
+2D3E2  LDA $0234 / STA $26           its width in pixels
+2D3E7  LDA $26 / BEQ -> D3FE         0: no cells
+       C2/FB97 at $5248              ceil(width / 8) cells on rows 17 and 18
+```
+
+* **The Load screen opens with both cells zero**: the shell's open clears $0C00-$1DFF (C2/94F7) and $0000-$00FF
+  (C2/9503). The build C2/E7E8 draws the opening row's summary; the list's frame C2/E743 blanks the line's nine cells and
+  calls C2/D36C again (C2/E7AC). So a save whose location is of era 0 leaves the line BLANK until a save of another era
+  has been shown; from then on era 0 prints its own "???". New Game and an empty slot blank the cells and keep the pair.
+* Measured (ctsave16-lavos.srm, slots 1DA / 145 / 1C2, eras 0 / 6 / 6; `$0D77` / `$26` after each move): opening 00 / 00,
+  Down 06 / 42, Down 06 / 42 (not drawn again), Down (New Game) 06 / 42, Down (slot 0) 00 / 29. chrono-1.srm (1DA, 173, none):
+  New Game and back before any other era: still 00 / 00, blank.
+* **The Save screen always prints the name**: its builder C2/D065 leaves `$0D77` = `$0D78` = FF (C2/D092, the MVN's last A)
+  and FF is no era. Measured, ctsave16-lavos.srm's slot 0 loaded and the menu opened: the pair 00 00 at the open, 00 FF
+  after the Save tab's build with `$26` = 29: "???" on the tab and on the screen.
+* `$0D77` is shared with the other description lines (src/menu_ram.h lists them); C2/F2F3 keeps the item's id there and in
+  `$0D78`. None of them runs on the Load screen.
+* Port: `CtMenuLoaderEraStep` (menu_load.c), at the build and at each move; `CtMenuLoaderFill` reads the pair. Measured, the
+  same values as above. Check `menu-boot-loader-era-drawn-last-vs-oracle` and its two neighbours.
+* OPEN, the Save tab: C2/D097 takes `$0414`, the slot last loaded or saved, as the cursor, so the cartridge's tab shows that
+  slot's summary and the screen opens on it (measured, ctsave12-side_quests1.srm: slot 2). The port's tab shows no summary
+  and its screen opens on slot 0.
+
 ### 5.4 The rest of the summary — `C2/D19F` (already in `menu.h`)
 
 leader `slot+0x0580`, char sheet `slot+0x0200 + id*0x50` (`+0x12` LEVEL, `+3` curHP, `+7` curMP),

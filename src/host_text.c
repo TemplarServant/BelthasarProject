@@ -533,7 +533,6 @@ const uint8_t* mnAnySprFrame(int sprId, int asmFrame, int* cropX, int* cropY) {
   return b;
 }
 const uint8_t* nsTri = NULL;              // name-cursor triangle (11x12 RGBA; V-flip for the down arrow)
-const uint8_t* nsWin = NULL;              // CT_ASSET_NAMEWIN: window bg (BG2 isolated), [w][h]u16+RGB
 const uint8_t* nsMsg = NULL;              // CT_ASSET_NAMEMSG: "Enter a name..." box [x0,y0,w,h]u16+RGB
 const uint8_t* menuFont = NULL;           // CT_ASSET_MENUFONT: raw 2bpp, tile = char code
 // The menu program's font (every C2:8000 entry: the X-menu, the naming screen, the loader, the shops): C2/8096's

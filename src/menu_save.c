@@ -323,7 +323,7 @@ void CtMenuSaveFill(const CtMenuHost* h, const CtMenuSaveState* s, CtFrameSaveMe
   // The bottom panels are the cursor slot's, as on the boot Load screen, and stay blank while the cursor sits on an
   // empty one. The panel is the one C2/D32C last drew: after a save it is a frame behind the rows (sramPanel).
   CtMenuHost hp = *h; if (h->sramPanel) hp.sram = h->sramPanel;
-  mSaveSummaryFill(&hp, panelSlot, &f->sum);
+  mSaveSummaryFill(&hp, panelSlot, &f->sum);   // (its era always drawn: C2/D092 leaves $0D77 = FF, CtMenuLoaderEraStep)
   // The hand's ink box lands at (x8..23, y31..42 + 32*i): the sprite's opaque pixels sit at local (x0..15, y2..13)
   // in the FF/9CF0 tile, so the top left is (MI_HX, y+13), y = 16 + 32*i the button's top (menu_open_items.md 4.2).
   if (f->cursor >= 0 && !s->prompt) f->hand = (CtFrameHand){ 1, MI_HX, 16 + f->cursor * 32 + 13 };   // (the prompt holds
