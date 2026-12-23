@@ -47,6 +47,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - When a line holds more sprites than the console can draw, a damage number loses its first digit there, not its last.
 - The screen takes the room's tint for the moment the fight's exit loads the field's song, as on the cartridge.
 
+### Mods
+- Art packs: a folder of PNG pictures shown in place of the field's figures, at up to four times the original resolution
+  (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
+  copy as a pack to draw on. In as many colours as you like, soft edges included. For now with the widescreen and the frames between off
+  ([docs/ART_PACKS.md](docs/ART_PACKS.md)).
+
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).

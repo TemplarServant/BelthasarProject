@@ -298,12 +298,21 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
    which an unedited pack never shows. In the attract demo and in the 512 scenes no picture differs. A probe only
    (`CT_HDART`), on the 256x224 picture with no frames between. Checks `field-hd-art-*`.
    What the comparison cannot say: both runs decide alike which figures are replaced, so a figure wrongly left out shows
-   only in the counts the checks pin; the test art is the sheets' own, so finer art and the pack's lookup are step 4's to
+   only in the counts the checks pin; the test art is the sheets' own, so finer art and the pack's lookup were step 4's to
    prove; and a figure may change between a pack's art and the ROM's from one frame to the next, as the reasons to refuse
    it come and go. Where a colour window decides which sub-screen sprites show (scene 057,
    disasm/notes/field_caption_plane.md sec. 10), the frame keeps the ROM's art.
-4. **The first pack:** one character in the field, exported from the player's own `ct_assets.dat`.
-5. **More than sixteen colours** in a pack's art.
+4. **The first pack -- in** (2026-12-22). A folder of pictures, one a frame of a sheet, stands for the figures of the field
+   ([ART_PACKS.md](ART_PACKS.md); `src/artpack.c`, `src/png.c`): up to four times the resolution, indexed in the figure's own
+   sixteen colours, so its fades and tints apply. The game writes the player a pack of its own art to start from. The proof
+   has two halves (`tools/artpack_check.py`). A pack of the unedited art gives the plain game's picture: the attract demo
+   (1,819 pictures) and the 512 scenes. A pack of random pixels at 2x gives, pixel by pixel, what the vanilla sprite pass
+   draws when each of its four pixels in turn stands for the game's one: every place, mask and priority of finer art. Checks
+   `art-pack-*`.
+5. **More than sixteen colours -- in** (2026-12-22). A picture that did not keep the figure's palette shows the colours it
+   has, and may be part transparent. Its pixels still follow the game's changes of that palette, each as the nearest of the
+   figure's colours goes. Unedited art saved in full colour gives the plain game's picture over the attract demo and the
+   512 scenes, whose figures' palettes do change. Checks `art-pack-*`.
 6. **The frames between and the picture's sides.**
 7. **Fights.** Tiles follow once the map is metatile grids in the frame (P3).
 
