@@ -33567,6 +33567,244 @@
       ]
     },
     {
+      "name": "field-sprite-ids-in-a-fight",
+      "tier": "quick",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "135",
+        "--loadwram",
+        "saves/attract_zombor_pre.lakewram"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids4",
+        "CT_SHOTS_AT": "1000",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "saves/attract_zombor_pre.lakewram",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party in fights figures 1889 agree 1889 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies in fights figures 1182 agree 1182 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
+      ],
+      "pin": [
+        "^idcheck: .*in fights"
+      ],
+      "timeout_s": 60,
+      "note_pass": "every visible piece of a combatant shows the pixels its sheet, frame and unit name",
+      "notes": "2026-12-23. The attract's fight on Zenan Bridge, 1000 frames: the pieces of a fight's picture (frame.h CtFramePiece) carry their figure's sheet, the frame whose tiles were uploaded last (g_bObjPoseUp) and the unit. The field figures that do not agree are the first frames': the seed is a WRAM page and carries no VRAM.",
+      "mutations": []
+    },
+    {
+      "name": "field-hd-art-in-fights",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "173:2600/40:inverted+saves/attract_demo_battle_pre.lakewram",
+        "135:1000/5:inverted+saves/attract_zombor_pre.lakewram",
+        "135:600/7:clear",
+        "173:400/12:same"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py",
+        "saves/attract_demo_battle_pre.lakewram",
+        "saves/attract_zombor_pre.lakewram"
+      ],
+      "expect": [
+        "hdart-check: 173:2600/40:inverted+saves/attract_demo_battle_pre.lakewram ok: 66 pictures, 0 differ; 11588 figures (0 in the sides); kept: other pixels 51; met: art, ROM sprite, covered, no sprite, an overlay's",
+        "hdart-check: 135:1000/5:inverted+saves/attract_zombor_pre.lakewram ok: 201 pictures, 0 differ; 3257 figures (0 in the sides); kept: other pixels 17; met: art, ROM sprite, mixed, covered, no sprite, an overlay's",
+        "hdart-check: 135:600/7:clear ok: 86 pictures, 0 differ; 3606 figures (0 in the sides); kept: none; met: no sprite",
+        "hdart-check: 173:400/12:same ok: 34 pictures, 0 differ; 802 figures (0 in the sides); kept: none; met: art, no sprite"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "timeout_s": 240,
+      "note_pass": "a fight's combatants take the art where the ROM's sprites show: under the arena's foreground, mixed with the sub screen, beside sprites that keep the ROM's",
+      "notes": "2026-12-23 (docs/DECOUPLING_PLAN.md, P6 step 7; a MOD). The test art is the ROM's own with its colours inverted (or cleared, or the same) against a run whose sprites' pixels were changed before the ROM's drawing: 0 px may differ. 'other pixels' are the corpses that dissolve and the poses the seed has no tiles for.",
+      "mutations": [
+        {
+          "file": "src/battle_hd.c",
+          "find": "shows = s->prio >= ar->level[p] && !s_front[p];",
+          "replace": "shows = !s_front[p];",
+          "why": "the art stands over the arena's foreground"
+        },
+        {
+          "file": "src/battle_hd.c",
+          "find": "s->prio >= ar->level[p] && !s_front[p];",
+          "replace": "s->prio >= ar->level[p];",
+          "why": "the art stands over BG3's front pixels"
+        },
+        {
+          "file": "src/battle_hd.c",
+          "find": "if (g_bCellKeep && !((g_bCellKeep[r] >> (c >> 3)) & 1)) continue;",
+          "replace": "",
+          "why": "the slivers past the line's limit show"
+        },
+        {
+          "file": "src/battle_hd.c",
+          "find": "(uint8_t)pieceShowsAt(fp, at[j], under)",
+          "replace": "(uint8_t)(res[j].prio < 0 ? 2 : res[j].prio)",
+          "why": "a sprite of no priority of its own is not the one its STAMP says"
+        },
+        {
+          "file": "src/battle_hd.c",
+          "find": "if (level == CT_HDC_TOP) h->own[at + x] = CT_MOT_CAPF; else ",
+          "replace": "",
+          "why": "what stands before every sprite is not the front layer's"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "if (fxFrontMix(i, 1, prio, cov, out)) return 1;",
+          "replace": "",
+          "why": "an effect's light in front of the figures does not reach the art"
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-in-fights-wide-and-between-frames",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "173:1300/12:inverted:0-6",
+        "173:1300/12:inverted~128@16:9",
+        "19:300/5:inverted@21:9+saves/battle_re/forest_pre_wrapped.lakewram",
+        "433:3860/20:inverted"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py",
+        "saves/battle_re/forest_pre_wrapped.lakewram"
+      ],
+      "expect": [
+        "hdart-check: 173:1300/12:inverted:0-6 ok: 109 pictures, 0 differ; 1301 figures (0 in the sides); kept: none; met: art, ROM sprite, no sprite",
+        "hdart-check: 173:1300/12:inverted~128@16:9 ok: 109 pictures, 0 differ; 2602 figures (0 in the sides); kept: none; met: art, no sprite, between frames",
+        "hdart-check: 19:300/5:inverted@21:9+saves/battle_re/forest_pre_wrapped.lakewram ok: 61 pictures, 0 differ; 1170 figures (0 in the sides); kept: other pixels 335; met: art, ROM sprite, covered, no sprite",
+        "hdart-check: 433:3860/20:inverted ok: 198 pictures, 0 differ; 3977 figures (0 in the sides); kept: colour math 178; met: art, covered, behind the map, no sprite, an overlay's"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the same on the wide picture and between the ROM's frames, with the party's art alone, and from a fight's first picture",
+      "notes": "2026-12-23 (P6 step 7; a MOD). 433 is the attract demo to f3860: a fight begins in it, and its boot's pictures are the field's last sprites (battleBootPieces). A case between frames under an effect's light is left out: there the reference itself is short of a pixel (issue #444).",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "battleBootPieces(&bPieces, &bObjs, bMot ? fm->mot : NULL);",
+          "replace": "battleBootPieces(&bPieces, &bObjs, NULL);",
+          "why": "the boot's sprites have no owner"
+        },
+        {
+          "file": "src/battle_hd.c",
+          "find": "const int x = h->s[j].x - x0 + (i & 15)",
+          "replace": "const int x = h->s[j].x + (i & 15)",
+          "why": "the settled picture is read off the view's place"
+        },
+        {
+          "file": "src/battle_hd.c",
+          "find": "h->s[j].x = (int16_t)(h->s[j].x + ar->x);",
+          "replace": "",
+          "why": "the figures stay at the wide picture's left"
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-in-a-lost-fight",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "19:800/9:inverted+saves/battle_re/forest_pre_wrapped.lakewram",
+        "19:800/9:inverted@16:9+saves/battle_re/forest_pre_wrapped.lakewram"
+      ],
+      "env": {
+        "CT_POKEWRAM": "5E30=01,5E31=00,5EB0=01,5EB1=00,5F30=01,5F31=00",
+        "CT_POKEWRAM_AT": "80"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py",
+        "saves/battle_re/forest_pre_wrapped.lakewram"
+      ],
+      "expect": [
+        "hdart-check: 19:800/9:inverted+saves/battle_re/forest_pre_wrapped.lakewram ok: 89 pictures, 0 differ; 3670 figures (0 in the sides); kept: other pixels 335; met: art, ROM sprite, covered, no sprite",
+        "hdart-check: 19:800/9:inverted@16:9+saves/battle_re/forest_pre_wrapped.lakewram ok: 89 pictures, 0 differ; 3670 figures (0 in the sides); kept: other pixels 335; met: art, ROM sprite, covered, no sprite"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "timeout_s": 240,
+      "note_pass": "a lost fight's held picture keeps the art",
+      "notes": "2026-12-23 (P6 step 7; a MOD). The party at 1 HP from f80, lost at f736; the picture is held after it. Between frames 18 of 800 pictures differ, by 1-9 px: a bracket or a number over a figure, in a colour the figure has too; the reference takes that pixel for the figure's.",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "(fm->battlePhase || fm->defeatHold) && fq->vm",
+          "replace": "fm->battlePhase && fq->vm",
+          "why": "the held picture has no owners, and the figures turn back to the ROM's art"
+        },
+        {
+          "file": "src/field_bcompose.c",
+          "find": "if (bMot) battleMotWiden(fm->mot, wide, wideW, wideX, NULL);",
+          "replace": "",
+          "why": "the held picture's owners are the 256 view's"
+        }
+      ]
+    },
+    {
+      "name": "art-pack-in-fights",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "135:60:0-6+saves/attract_zombor_pre.lakewram",
+        "173:120:0-6"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artpack_check.py",
+        "tools/port_ab.py",
+        "saves/attract_zombor_pre.lakewram"
+      ],
+      "expect": [
+        "artpack-check: 135:60:0-6+saves/attract_zombor_pre.lakewram unedited ok: 13 pictures, 0 differ; 176 figures (0 in the sides) on 64743 pixels; kept: other pixels 7; met: art, covered, no sprite, an overlay's",
+        "artpack-check: 135:60:0-6+saves/attract_zombor_pre.lakewram noise ok: 12 pictures, 0 differ; 176 figures (0 in the sides) on 164390 pixels; kept: other pixels 7; met: art, covered, no sprite, an overlay's",
+        "artpack-check: 173:120:0-6 unedited ok: 25 pictures, 0 differ; 121 figures (0 in the sides) on 48763 pixels; kept: none; met: art, ROM sprite, no sprite",
+        "artpack-check: 173:120:0-6 noise ok: 24 pictures, 0 differ; 121 figures (0 in the sides) on 120436 pixels; kept: none; met: art, ROM sprite, no sprite"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "timeout_s": 400,
+      "note_pass": "a pack's pictures land on a fight's combatants",
+      "notes": "2026-12-23 (P6 step 7; a MOD). The pack the port writes itself (--art-export), unedited and with noise painted on it.",
+      "mutations": []
+    },
+    {
       "name": "field-hd-art-between-frames",
       "argv": [
         "python",
@@ -55893,7 +56131,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 717 check(s) read 256 state file(s): 245 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 722 check(s) read 256 state file(s): 245 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
