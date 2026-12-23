@@ -3490,3 +3490,9 @@ words.
 * Compared after it, against main: the demo (4,546 pictures, plain) and, with the mods on, the demo's first 3,200 frames (641
   pictures) and the 512 scenes (240 frames, every 20th): 0 differ. `--vmdiff`'s write mask still claims a placed object's
   position on every frame.
+
+**The lead's step is the exception to "the word is the position".** The host moves the lead before the tick, in C0/881E's slot,
+where the ROM only computes the step (`$1D32 / $1D33`); C0/A810 adds it to `$1800 / $1880,X` after the event pass. So the step is
+held (`g_leadHeld`, src/ct_vm.c) and reaches his words at A810's place. It shows when a song's upload parks the pass: on the
+Telepod capture his word stands for 39 frames and then takes the step (check
+`field-lead-walks-only-on-his-b0-ticket-vs-rule-cartridge`, case `song`).
