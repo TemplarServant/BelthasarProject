@@ -20,9 +20,14 @@ void fillWinRowsHold(int16_t* L, int16_t* R, int hold);
 // This frame's window on BG1/BG2 (g_frameWin.bgOn, g_frameWin.bgL/R, g_frameWin.bgMask) and on BG3 (g_frameWin.bg3On, g_bg3WinM).
 void fieldBgWindowRows(const uint8_t* w128);
 void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold);
+// Where window 1 took BG3 off a main screen that has no OBJ, and no other main layer is left, the pixel is the backdrop:
+// with CGADSUB's bit 5 clear it takes no math, so no sprite of the sub screen shows through it (C0/2589's disc: TM 04,
+// TS 13, CGADSUB 04 -- CGRAM 0). 1 = this frame's window does that.
+int fieldBg3WindowBare(const CtFrameWindows* fw, const uint8_t* w128);
 
 // (fw: the frame's windows the pass reads, the caller's &g_frameWin)
 static inline int bgWinIn(const CtFrameWindows* fw, int x, int y) {
+  if (fw->line) y = fw->line - 1;
   if (!fw->bgOn && fw->bg3On) return y >= 0 && y < CAMH && x >= 0 && x < g_fw && g_bg3WinM[(size_t)y * g_fw + x];
   x -= g_fx;                                     // (the widescreen picture's x -> the view's)
   return fw->bgOn && y >= 0 && y < CAMH && x >= fw->bgL[y] && x <= fw->bgR[y];

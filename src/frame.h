@@ -76,6 +76,7 @@ typedef struct CtFrameWindows {
   const struct CtMapLayers* map;    // NULL: no window on the map, or no bake
   int mapOff;                   // the layers taken off there (BL1 1, BL2 2, BL3 4)
   int mapPart;                  // BG1 or BG2 stands there: the sprites meet it, its priority tiles are drawn over them
+  int line;                     // 0: a row is the view's; n: every row takes the view's line n - 1 (the extra lines, a mod)
   int16_t colL[256], colR[256]; // the colour window's edges per line
   int colOn;                    // the colour window is drawn (window 1, math inside it)
   int colHalf;                  // the math halves (CGADSUB bit 6, the sub screen not added)

@@ -114,6 +114,9 @@ void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold) {
     }
   g_frameWin.bg3On = 1;
 }
+int fieldBg3WindowBare(const CtFrameWindows* fw, const uint8_t* w128) {
+  return fw->bg3On && fw->map && !(CtVmHdmaAhead(w128, 0x1520) & 0x10) && !(fw->colMath & 0x20);
+}
 
 // ---- The colour window: window 1 as the colour math's window (C0/2409, ct_vm.c ctLineStep) ----
 // C0/21E1's entry 6 builds a quad into window 1's table through C3/0EFA (the buffer $0350/$0352 names) and makes it the

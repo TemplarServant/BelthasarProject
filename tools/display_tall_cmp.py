@@ -32,7 +32,11 @@ By name only (WINDOW_CASES), window 1 poked in a room taller than the picture ($
 scene 5 (entry 1), against the same run without the poke -- the columns it takes in the extra lines are those of the view's
 line next to them; disc, on BG3 in scene 423 (entry 9, C0/2589: inside its circle the main screen is the backdrop), against
 the same poke with the window alone taken away (W34SEL's shadow $0BDA cleared at frame 110) -- the same columns above the
-view as on its first line, and no pixel lit there.
+view as on its first line, and no pixel lit there; figure, the iris in scene 129 (issue #440), where a figure stands across
+the view's last line behind BG1 / BG2's priority tiles -- in the extra lines the window takes those tiles off it too: how
+many pixels the objects drew there (against CT_TALL_NOOBJ), with the window and without it; behind, the same count for the
+disc in scene 5 from tools/field_colcircle_cmp.py's state at frame 400 (OBJ on the sub screen alone), where a soldier stands
+across the view's first line: the disc's backdrop hides him there, so in the lines above it too.
 
 Prints, per case:
     display-tall: <case> <W>x<H>: the view from row <vy>, its lines 0-210 == the 256 picture (<d> px differ);
@@ -324,10 +328,31 @@ def title(case, tmp):
 
 
 # Window 1 in the extra lines: the scene and C0/21E1's entry poked ($0139).
-WINDOW_CASES = {'iris': ('5', '01'), 'disc': ('423', '09')}
+WINDOW_CASES = {'iris': ('5', '01'), 'disc': ('423', '09'), 'figure': ('129', '01'), 'behind': ('5', '09')}
+
+
+def figures(case, tmp):
+    scene, entry = WINDOW_CASES[case]
+    args, at, poked, env = ['--scene', scene, '--walkscript', '.:200'], 149, 100, {'CT_NOPACE': '1'}
+    if case == 'behind':
+        import field_colcircle_cmp as R
+        args, at, poked = ['--scene', R.SCENE, '--loadwram', R.LAKEWRAM, '--walkscript', '.:460'], 400, R.AT
+        env['CT_AUDIO_SEEDSTATE'] = R.STATE
+    px = []
+    for k, poke in enumerate(({'CT_POKEWRAM': '7E0139=' + entry, 'CT_POKEWRAM_AT': str(poked)}, {})):
+        a, b = (run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, '%s%d%s' % (case, k, t), dict(env, **poke, **e))
+                for t, e in (('a', {}), ('b', {'CT_TALL_NOOBJ': '1'})))
+        if a is None or b is None:
+            return 'display-tall: %s: a picture is missing' % case
+        H, W = a.shape[:2]
+        d, vy = (a != b).any(2), (H - 224) // 2
+        px.append(int(d[:vy].sum() + d[vy + 224:].sum()))
+    return 'display-tall: %s %dx%d: the objects drew %d px of the extra lines with the window, %d without it' % (case, W, H, *px)
 
 
 def window(case, tmp):
+    if case in ('figure', 'behind'):
+        return figures(case, tmp)
     scene, entry = WINDOW_CASES[case]
     args = ['--scene', scene, '--walkscript', '.:200']
     on = run(args, 150, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case,
