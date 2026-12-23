@@ -1046,7 +1046,7 @@ picture 0 px (port -1). Pictures sampled along the four legs with both fixes in 
 131, all 0 px but one -- f3810 of 137z, 4004 px, the walk after the exchange, whose return is two frames late in the port
 (the song's upload, the timing class). No port error in 137x-137z.
 
-**The Northern Ruins with Frog** (137ba-137bc, 2026-12-23, #36), from 137z's end, written on the rule's cartridge.
+**The Northern Ruins with Frog** (137ba-137bg, 2026-12-23, #36), from 137z's end, written on the rule's cartridge.
 
 `137ba_choras_tools` (12173 frames): Frog for Lucca with Y in Choras, 600 A.D. The carpenter (0BC) has lost his tools
 (`$7F019E` bit 4); in 1000 A.D. his descendant (03E, bit 5) lends his own, the wife (03D) hands them over (item DA, bit 7);
@@ -1061,12 +1061,32 @@ end picture 0 px (port -2).
 `137bc_cyrus_grave` (16975 frames): a Shelter outside; 2000 G to the carpenter for the stairs (`$7F019F` bit 2) and the scene in
 041; up the stairs to Cyrus's grave (049): with Frog in the party the ghost speaks, the Masamune takes its true form
 (`$7F01A3` bit 6, `$7F01F4` bit 6) and the epitaph changes; out to 1F1. **SAME** on both clocks, the
-end picture 0 px (port -1). Left for later: the east wing (043-046, repaired for
-another 2000 G) and the ruins of 1000 A.D.
+end picture 0 px (port -1).
+
+`137bd_ruins_east_wing` (12216 frames): through 043 to the broken east wing (044) and its three fights (Magus's second tech
+on all, Frog's heal); the wing cleared, `$7F019F` bit 6. **SAME** on both clocks, the end picture 0 px (port +0).
+
+`137be_ruins_east_wing_repaired` (22441 frames): a Shelter outside; 2000 G more to the carpenter (0BA, `$7F019F` bit 3) and
+his men's scene in 041; the mended 044, the fight of 045 (`$7F019F` bit 7) and the two of 046 (`$7F01A6` bit 6). The
+pendant's three sealed boxes (044 at (58,11), 046 at (23,40) and (25,40)) ask "Take out the contents?": No, so that they
+grow (`$7F01A6` bits 3, 4 and 5). Out to 1F1. **SAME** on both clocks, the end picture 0 px (port -1).
+
+`137bf_ruins_1000_ad` (14014 frames): the Epoch one era up, the ruins from 1F0 (`$7F01A3` bit 3). The grown boxes: the Moon
+Armor (6D), the Shiva Edge (0E) and the Valkerye (19), `$7F01A9` bits 5, 6 and 7; the Power Tab of 043 (`$7F01A9` bit 4),
+the Elixir of 044 and the HyperEther of 042 (`$7F01AC` bits 2 and 0), the Magic Tab by Cyrus's grave (049, `$7F01A4`
+bit 7). Out to 1F0. **SAME** on both clocks, the end picture 0 px (port -1). 045's script places a Magic Tab too
+(`$7F01A9` bit 3) at tile (37,39), which on the ruins' shared map is the grave's room: 045 has no way there, so it is not
+taken.
+
+`137bg_ruins_600_ad_again` (11547 frames): back to 600 A.D. The same boxes give their plain items without asking: the Nova
+Armor (6B), the Kali Blade (0D) and the Siren (1A), `$7F01A6` bits 0, 1 and 2; the two chests give a second Elixir and
+HyperEther (`$7F01AC` bits 3 and 1). Out to 1F1. **SAME** on both clocks, the end picture 0 px (port -1).
 
 Pictures every 120-200 frames inside the legs, on the cartridge's clock: 0 px but on 600 A.D.'s map after a menu (137ba f2520;
 137bc f2100, f2250, f2400: 26,000-28,000 px), a port error, issue 451: the mist's wave window `$7E:A916` was not put back at
 A925 (C2/2C9E). The four are 0 px with its fix, which is in a branch of its own.
+In 137bd-137bg, every 120-150 frames: 442 pictures, 0 px but three, 137be f2400, f2550 and f2700 (27,000-29,000 px), the
+same mist on 600 A.D.'s map after the Shelter's menu: 0 px with the fix of issue 451 applied to this tree.
 
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
