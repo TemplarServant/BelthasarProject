@@ -25421,6 +25421,98 @@
       ]
     },
     {
+      "name": "seq-frames-between-entry3-with-its-art-past-the-edge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/seq_between_art.py",
+        "entry3"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/blackbird_re/ff23_story_f18.lakewram",
+        "saves/blackbird_re/ff23_story_f18.state"
+      ],
+      "expect": [
+        "seqbetween: 581 stage frames, 0 differ at t=256; 454 moved between (116 of them back on the previous frame at t=0); lines still 30030, moved 98994, past the reach 0",
+        "seqbetween at 4x: 0 differ at t=256 from the frame's pixels 4 x 4; 296 of the moved finer than a pixel at t=128 (694 whole-pixel pictures drawn for them)",
+        "seq-between-art: entry3 701 pictures 398 wide, 0 differ with the frames between drawn"
+      ],
+      "pin": [
+        "^seqbetween: ",
+        "^seqbetween at 4x: ",
+        "^seq-between-art: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the sequence stages' frames between (a mod, X1) with the stage's own art past the edge: the Blackbird's 581 frames at 16:9 redrawn at t = 256 are the frames, sides and all, and nothing else on the screen changes",
+      "notes": "docs/ROADMAP.md X1 (#43), 2026-12-23; disasm/notes/seq_picture.md 'The art past the edge'. A mod (settings.h interpolate and the widescreen): nothing of it runs in the vanilla game. tools/seq_between_art.py plays the story's run into the stage at 16:9 twice through the port's own present, with CT_SEQBETWEENCHECK and without: every stage frame redrawn at t = 256 is the frame shown, sides included, and the pictures of the two runs are the same (asking the art between leaves nothing behind). Entry 3 (`FF 23`), with the scene adjustments. The Steam margins are not graded: they need the player's own ct_wide.dat (--steam).",
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = g_seqPicWideSide > 0 ? g_seqPicArt : NULL;",
+          "replace": "    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = NULL;",
+          "why": "the frame between asks the art the frame drew its sides with; without it the sides are the repeated layers"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "  if (!cur || !cur->valid || (!out && !sig)) return 0;",
+          "replace": "  if (!cur || !cur->valid || cur->art || (!out && !sig)) return 0;",
+          "why": "a stage with its own art past the edge is drawn between, not shown still (as it was before 2026-12-23)"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "    for (int line = 1; line <= 224; line++) { int z = line; regsPut(q, &cur->line[line]); cur->art(q, -2, &z, 0, 0); }",
+          "replace": "    ;   /* MUT: the art keeps what the frame between showed it */",
+          "why": "what the art keeps from the lines is the frame's again when the call returns"
+        }
+      ]
+    },
+    {
+      "name": "seq-frames-between-entry6-with-its-art-past-the-edge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/seq_between_art.py",
+        "entry6"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/lavos_re/cockpit_1b0_f1700.lakewram",
+        "saves/lavos_re/cockpit_1b0_f1700.state"
+      ],
+      "expect": [
+        "seqbetween: 697 stage frames, 0 differ at t=256; 690 moved between (282 of them back on the previous frame at t=0); lines still 21374, moved 130845, past the reach 2968",
+        "seqbetween at 4x: 0 differ at t=256 from the frame's pixels 4 x 4; 418 of the moved finer than a pixel at t=128 (866 whole-pixel pictures drawn for them)",
+        "seqbetween mode 7: 430 of the moved drawn otherwise at t=128 with the centre and scroll finer than a step",
+        "seqbetween fixed colour: 1 of the moved drawn otherwise at t=128 with the fixed colour part of the way",
+        "seq-between-art: entry6 801 pictures 398 wide, 0 differ with the frames between drawn"
+      ],
+      "pin": [
+        "^seqbetween: ",
+        "^seqbetween at 4x: ",
+        "^seqbetween mode 7: ",
+        "^seqbetween fixed colour: ",
+        "^seq-between-art: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the same for entry 6 (the Epoch into Lavos's shell): 697 frames at 16:9, 0 different at t = 256",
+      "notes": "docs/ROADMAP.md X1 (#43), 2026-12-23; disasm/notes/seq_picture.md 'The art past the edge'. A mod (settings.h interpolate and the widescreen): nothing of it runs in the vanilla game. tools/seq_between_art.py plays the story's run into the stage at 16:9 twice through the port's own present, with CT_SEQBETWEENCHECK and without: every stage frame redrawn at t = 256 is the frame shown, sides included, and the pictures of the two runs are the same (asking the art between leaves nothing behind). Entry 6 (`FF 26`), whose sides ask the art in any widescreen. The first stage run whose fixed colour changes from one frame to the next (one frame).",
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = g_seqPicWideSide > 0 ? g_seqPicArt : NULL;",
+          "replace": "    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = NULL;",
+          "why": "the frame between asks the art the frame drew its sides with; without it the sides are the repeated layers"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "  if (!cur || !cur->valid || (!out && !sig)) return 0;",
+          "replace": "  if (!cur || !cur->valid || cur->art || (!out && !sig)) return 0;",
+          "why": "a stage with its own art past the edge is drawn between, not shown still (as it was before 2026-12-23)"
+        }
+      ]
+    },
+    {
       "name": "seq-frames-between-fixed-colour-part-of-the-way",
       "tier": "quick",
       "argv": [

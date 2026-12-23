@@ -331,5 +331,8 @@ Not the cartridge's: a player option (settings.h `interpolate`, off in every hea
   the maps and tiles) is not asked again: what it built for the frame still stands.
 - **Measured** (`CT_SEQBETWEENCHECK=1`, headless): the gate warp (scene 8) 879 / 879 frames reproduced at t = 256, 701 moving
   at t = 128; the attract's race and panorama 656 / 656, 608 moving, 347 of them exactly the frame before at t = 0 (the
-  others: the art, the colours or a sprite's cell changed between the two frames, which is not movement). About 1.7 ms a
+  others: the art, the colours or a sprite's cell changed between the two frames, which is not movement). With the art past
+  the edge, at 16:9 (`tools/seq_between_art.py`, 2026-12-23): entry 3 581 / 581 reproduced, 454 moving; entry 6 697 / 697,
+  690 moving, one of them by its fixed colour; the pictures of a run with the frames between drawn and one without are the
+  same. About 1.7 ms a
   draw on four cores.

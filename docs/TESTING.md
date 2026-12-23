@@ -4047,3 +4047,13 @@ of 40,000 frames on the port's own clock drifts three or four frames (the SPC's 
 layers' phases with it -- 470-593 px on these pictures, none of them behaviour. Each case plays leg 159 from its start
 (a seed inside a fight does not start the port's), so the last one is a replay of 103,900 frames: timeouts 5400-7200 s.
 Mutations: each rule's own line (nine in all).
+
+### seq-frames-between-entry3-with-its-art-past-the-edge / seq-frames-between-entry6-with-its-art-past-the-edge (`python tools/seq_between_art.py entry3|entry6`)
+
+The frames between (a mod) of the two sequence stages that draw their own art past the 256 columns: the Blackbird's
+(`FF 23`, with the scene adjustments) and the Epoch's (`FF 26`), the story's run into each at 16:9 through the port's own
+present. Pinned: every stage frame redrawn at t = 256 is the frame shown, sides and all; how many move between; and that
+the pictures of a run with the frames between drawn are those of a run without. Seeded by the recipes behind
+`saves/blackbird_re/ff23_story_f18` and `saves/lavos_re/cockpit_1b0_f1700`. The `0 differ` counts never move; the others
+move with a deliberate change of what counts as movement or of the art, and only then is a re-pin right. Mutations: the
+record without its art, the drawer refusing a frame with art, and the art left with the lines of the frame between.
