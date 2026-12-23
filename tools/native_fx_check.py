@@ -2,7 +2,7 @@
 r"""The field's native frames between over what is composed on the map: the iris, the colour window, the caption plane, the
 sprites' colour math.
 
-    python tools/native_fx_check.py [roll] [line] [gate] [lit] [fair] [burrow] [sunkeep] [epoch] [square]     # default: all
+    python tools/native_fx_check.py [roll] [line] [gate] [lit] [moon] [disc] [fair] [burrow] [sunkeep] [epoch] [square]     # default: all
 
 The native drawer (src/fieldnative.c, a mod: the frames between at 60+ fps) redraws a field frame from the map's layers,
 the sprites' own pixels, and the window and the captions composed over them (CtFieldNativeFx). At t = 256 and 1x it must
@@ -13,6 +13,10 @@ be the composed frame (CT_NATIVECHECK). The runs:
   gate  the Telepod's gate and the arrival's iris: field-scene8-gate-warp-flow's own drive, 400 frames past it
   lit   the captions and the colour window at once, the map and the sprites on the sub screen alone: scene 057's credits
         (tools/caption_plane_cmp.py 057), 900 frames
+  moon  window 1 on BG3 (issue #429), C0/2514's circle: BG3 stands inside it alone. `$0139` = 07 poked in loc 109, whose
+        script does the same (`FF 99`), 200 frames; the player stands on the part of the moon the window hides
+  disc  the same window from C0/2589 (`$0139` = 09, `FF 9A`): BG3 stands outside it alone, the rest on the sub screen.
+        Poked in loc 005 from tools/field_colcircle_cmp.py's state, 500 frames: a figure walks through the circle late
 
 and the light over the figures (issue #422), each from the start of a leg of the playthrough's route (LEGS):
 
@@ -74,9 +78,9 @@ def run(argv, extra):
 
 
 def counts(out):
-    fx = re.findall(r'nativecheck-fx: (\d+) frames \(iris (\d) colour (\d) caption (\d) sprites (\d) now\), (\d+) differ, (\d+) px', out)
+    fx = re.findall(r'nativecheck-fx: (\d+) frames \(iris (\d) bg3 (\d) colour (\d) caption (\d) sprites (\d) now\), (\d+) differ, (\d+) px', out)
     al = re.findall(r'nativecheck: (\d+) frames, (\d+) differ, (\d+) px', out)
-    kinds = [k for i, k in enumerate(('iris', 'colour', 'caption', 'sprites'), 1) if any(m[i] == '1' for m in fx)]
+    kinds = [k for i, k in enumerate(('iris', 'BG3 window', 'colour', 'caption', 'sprites'), 1) if any(m[i] == '1' for m in fx)]
     return (fx[-1], ', '.join(kinds)) if fx else None, al[-1] if al else None
 
 
@@ -91,6 +95,14 @@ def case(name):
         return (['--assets', 'ct_assets.dat', '--scene', '91', '--loadwram', C.ensure_seed(0x57), '--walkscript', '.:1000'],
                 {'CT_AUDIO_SEEDSTATE': C.STATE, 'CT_SHOTS': os.path.join(ROOT, 'build', '_nfx'), 'CT_SHOTS_AT': '950',
                  'CT_SHOTS_EXIT': '1'})
+    if name in ('moon', 'disc'):
+        import field_colcircle_cmp as R
+        env = {'CT_POKEWRAM': '7E0139=07' if name == 'moon' else '7E0139=09', 'CT_POKEWRAM_AT': str(R.AT),
+               'CT_SHOTS': os.path.join(ROOT, 'build', '_nfx'), 'CT_SHOTS_AT': '380' if name == 'moon' else '700', 'CT_SHOTS_EXIT': '1'}
+        if name == 'moon':
+            return ['--assets', 'ct_assets.dat', '--scene', '265', '--at', '45', '40', '--walkscript', '.:400'], env
+        return (['--assets', 'ct_assets.dat', '--scene', R.SCENE, '--loadwram', R.LAKEWRAM, '--walkscript', '.:760'],
+                dict(env, CT_AUDIO_SEEDSTATE=R.STATE))
     if name == 'line':
         import tutorial_cmp as T
         _, lw = T.ensure_seed('line')
@@ -104,7 +116,7 @@ def case(name):
 
 
 def main():
-    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', *LEGS]:
+    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'moon', 'disc', *LEGS]:
         fx, al = counts(leg(name)) if name in LEGS else run(*case(name))
         tail = '; every field frame %s, %s differ, %s px' % al if al else ''
         if not fx:

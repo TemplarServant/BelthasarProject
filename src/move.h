@@ -76,7 +76,7 @@ extern uint8_t g_ctApuOut[4];
 
 // C0/ACFD: the field velocity + priority builder (the two components through the hardware multiplier, the $1C80,X
 // bit-0 gate, the $FE00 bounce retry and the DP staging $01D9/$01DB-$01E1/$01E5). It reads the heading from $01EE
-// because the bounce arm rewrites that byte (AE31 STA $EE); callers stage $01EE first. `ct.exe --sweepacfd` checks it.
+// because the bounce arm rewrites that byte (AE30 STA $EE); callers stage $01EE first. `ct.exe --sweepacfd` checks it.
 void CtBuildVelocityPriority(uint8_t* ram, const uint8_t* rom, int idx);
 
 // C0/5FB6, op 0x02: the priority call, the only op here that writes another object's state. Operand 1 is the target
@@ -108,7 +108,7 @@ int CtFieldRunner(uint8_t* ram, const uint8_t* rom, int romLen, int idx);
 // JSR ($5D6E,X) at C0/5AB1, entered with X = op*2 and Y = the IP). One table for --sweepops and the routine-level
 // shadow (ct_shadow.c).
 typedef struct { int op; uint16_t addr; const char* name; } CtVmOpInfo;
-#define CT_VM_NOPS 213
+#define CT_VM_NOPS 215
 extern const CtVmOpInfo g_ctVmOps[CT_VM_NOPS];
 
 // C1/8003 -> JMP C1/CFC2 -> JSR ($D126,X): the six-leaf inventory/gold gate that ops 0xC7/0xC9/0xCA/0xCB/0xCC/0xCD/
@@ -171,6 +171,7 @@ int CtVmObjQueryFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8
 int CtVmShowFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 90 91 7C 7D 7E
 int CtVmPlaceFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 8B 8C 8D 8E
 int CtVmObjByteFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 08 09 84 87 E3 0D 0E
+int CtVmMoverFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // 8F 92 94-9A 9C-A1 B5 B6
 int CtVmFaceToFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // A8 A9
 int CtVmMenuReqFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // C8
 int CtVmChangeLocNow(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out);   // DD DE
@@ -294,8 +295,6 @@ void CtAnimTimerTick(uint8_t* ram, const uint8_t* rom, int romLen, int idx);
 // 0x240000 + $D6). $1780 == 3 returns the static frame $1301. On the $FF sentinel it rewinds and re-fetches (phase
 // $FF), or for $1780 == 2 returns -1 (CLC, do not commit). Returns the candidate byte.
 int CtFieldFrameLookup(uint8_t* ram, const uint8_t* rom, int romLen, int idx);
-// C0/5614, the move family's step-issue anim selector (idle / walk / run from |$1900|+|$1980|), on the image.
-void CtVmMoveStepAnim(uint8_t* ram, int idx);
 
 // C0/30B3: the one-pixel walk onto the target that the move-toward-actor body (C0/5228 and siblings) takes when the
 // mover is adjacent and $1C81,X bit 1 is set (the party join's `0E 02`, so the actor does not stop a tile short).

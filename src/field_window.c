@@ -90,7 +90,7 @@ void fieldBgWindowRows(const uint8_t* w128) {
 // there is the map without BG3 (bgWinPixel), per picture pixel g_bg3WinM. disasm/notes/field_iris_window.md.
 // (.bg3On)
 uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
-void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
+void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold) {
   g_frameWin.bg3On = 0;
   if (!w128 || g_frameWin.bgOn) return;
   const uint8_t w34 = w128[FR_W34SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522), tsw = (uint8_t)CtVmHdmaAhead(w128, 0x1523);
@@ -104,6 +104,7 @@ void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
   }
   int16_t L[256], Rr[256];
   fieldCh5Rows(w128, L, Rr, 1);
+  fillWinRowsHold(L, Rr, hold);
   const int inv = w34 & 0x01;
   memset(g_bg3WinM, 0, sizeof g_bg3WinM);
   for (int y = 0; y < ch && y < CAMH; y++)

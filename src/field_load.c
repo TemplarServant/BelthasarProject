@@ -321,8 +321,6 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   }
   uint32_t rl = 0;
   const uint8_t* raw = CtAssetGet(a, CT_ASSET_SCRIPT, (uint32_t)si, &rl);
-  { uint32_t ml = 0; const uint8_t* mv = CtAssetGet(a, CT_ASSET_MOVER, 0, &ml);
-    CtSceneSetMoverTables(mv, (int)ml); }
   CtSceneSetCarrySong(fieldLocationSong(scene));      // C0/1B53 runs before C0/0960 loads the script
   // The location load's own clears, and only those (wram_load_census.md 1); everything else in $7E carries over, as in
   // the ROM. It runs before the scene is built so the init pass writes on top of it, matching C0/5709's order.
@@ -452,7 +450,6 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
     // Seed once: later loads keep the live sheet in $7E, so post-battle HP and menu heals ride forward.
     g_sheetSeeded = 1;
   }
-  if (f->vm && !getenv("CT_NOCATWALL")) CtSceneSetTileSolid(f->vm, fieldNpcTileSolid, &f->C);  // cat/NPCs stop at walls
   f->exits = CtAssetGet(a, CT_ASSET_EXITS, (uint32_t)scene, &ln);
   f->nexits = f->exits ? f->exits[0] : 0;
   if (f->exits && ln < (uint32_t)(1 + f->nexits * 16)) { f->nexits = 0; f->exits = NULL; }  // guard short/corrupt blob

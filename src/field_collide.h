@@ -32,7 +32,6 @@ extern int g_touchLatchSeq;            // the touch latch was written by this ho
 int fieldCollFromWramRect(Coll* c, const uint8_t* s, int x0, int y0, int x1, int y1);
 int fieldCollFromWram(Coll* c, const uint8_t* s);
 int fieldTileWalkable(const Coll* c, int tx, int ty, int pz);
-int fieldNpcTileSolid(void* ctx, int tx, int ty);
 int fieldDumpAt(int frameNo);
 int fieldMenuFadeT0(CtScene* vm, int inWorld);
 void fieldCollMasks(uint8_t* d, const Coll* c);
