@@ -24,6 +24,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A character standing outside the original view is no longer drawn behind the furniture in front of which they sit: the
   Elder of Porre had no head (#375). Nor is a glow the room covers drawn over it there.
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
+- On a display faster than 60 Hz, a scene's light no longer blinks over the figures: the lights of the fair at night,
+  those of Frog's Burrow and of the mouth of the Tyrano Lair. The frames between left it out (#422).
 
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own

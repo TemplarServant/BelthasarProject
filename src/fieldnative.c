@@ -238,11 +238,23 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
         if (fx->capOpq[1][ci]) memcpy(c, fx->capRgb[1] + ci * 3, 3);
       }
       // the colour window: inside its row, the fixed colour added / subtracted where the pixel's layer has its math bit
-      if (fx && fx->colOn && y1 < 224 && xv >= (fx->colL[y1] < 0 ? 0 : fx->colL[y1]) && xv <= (fx->colR[y1] > 255 ? 255 : fx->colR[y1])) {
-        int on;
-        if (sprPal != 0xFF) on = (fx->colMath & 0x10) && sprPal >= 4;
-        else { int lay = mtFull >= 0 ? bitOf[mtFull] : 0; on = lay ? (fx->colMath & lay) != 0 : (fx->colMath & 0x20) != 0; }
-        if (on)
+      const int inCol = fx && fx->colOn && y1 < 224 && xv >= (fx->colL[y1] < 0 ? 0 : fx->colL[y1]) && xv <= (fx->colR[y1] > 255 ? 255 : fx->colR[y1]);
+      if (sprPal != 0xFF) {                              // (a sprite's, as fieldColWindowApply: palettes 4-7, window or not,
+        if (fx && fx->objMath && sprPal >= 4 && !(fx->objPrevent == 3 || (fx->objPrevent == 1 && !inCol) || (fx->objPrevent == 2 && inCol))) {
+          int su = -1;                                   //  with the sub screen's pixel where there is one)
+          if (fx->objSub) for (int i = 5; i >= 0; i--) if ((subT & bitOf[i]) && cv[i]) { su = i; break; }
+          const uint8_t* s = su >= 0 ? lrow[su] + tab[su * W + X] * 3 : NULL;
+          for (int ch = 0; ch < 3; ch++) {
+            int c5 = c[ch] >> 3, v = fx->objSelf ? c5 : s ? s[ch] >> 3 : fx->colFix[ch], r = (fx->colMath & 0x80) ? c5 - v : c5 + v;
+            if (fx->objSelf || s ? fx->colMath & 0x40 : fx->colHalf) r >>= 1;
+            if (r > 31) r = 31;
+            if (r < 0) r = 0;
+            c[ch] = (uint8_t)((r << 3) | (r >> 2));
+          }
+        }
+      } else if (inCol) {
+        const int lay = mtFull >= 0 ? bitOf[mtFull] : 0;
+        if (lay ? (fx->colMath & lay) != 0 : (fx->colMath & 0x20) != 0)
           for (int ch = 0; ch < 3; ch++) {
             int c5 = c[ch] >> 3, r = (fx->colMath & 0x80) ? c5 - fx->colFix[ch] : c5 + fx->colFix[ch];
             if (fx->colHalf) r >>= 1;

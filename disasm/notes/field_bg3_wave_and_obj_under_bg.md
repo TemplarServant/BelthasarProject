@@ -125,6 +125,11 @@ all killed. In the playthrough check ten legs' end pictures moved with secs. 1-3
   scrolls and knows neither BG3's rows nor a sprite mixed in as a sub pixel. On a frame that has either (`g_bg3RowOn`,
   `g_objSubMixed`) the field hands it no layers, and that frame's in-betweens are the reprojection's (`CtMotRaster`),
   from the frame's own picture. Teaching the native drawer both is open.
+- **A sprite's colour math in the frames between** (issue #422) is the frame's own, `fieldColWindowApply`: an OBJ pixel of palettes
+  4-7 takes the sub screen's pixel where there is one, else the fixed colour, with or without a colour window. The native drawer used
+  to add the fixed colour alone, and only inside a window, so the light of a sub screen blinked over the figures at 60+ fps: loc 050 at the
+  end of the game (`$0BE0` = 17), 08D, Frog's Burrow (52, halved), and
+  147, the Tyrano Lair's mouth (13).
 - **Death Peak's frame rate in the port:** a BG3 that moves every frame re-bakes the room every frame (about 20-30
   frames a second headless on a loaded efficiency core against 90-120 in other rooms). The picture is right; the cost
   is the bake's.

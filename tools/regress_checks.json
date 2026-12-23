@@ -49480,7 +49480,10 @@
       "tier": "full",
       "argv": [
         "python",
-        "tools/native_fx_check.py"
+        "tools/native_fx_check.py",
+        "roll",
+        "line",
+        "gate"
       ],
       "env": {},
       "inputs": [
@@ -49492,9 +49495,9 @@
         "saves/field_re/telepod_entry09.flags"
       ],
       "expect": [
-        "native-fx: roll: effects 1300 frames, 0 differ, 0 px (caption now); every field frame 1000, 0 differ, 0 px",
-        "native-fx: line: effects 200 frames, 0 differ, 0 px (colour now)",
-        "native-fx: gate: effects 700 frames, 0 differ, 0 px (iris now); every field frame 3000, 0 differ, 0 px"
+        "native-fx: roll: effects 1300 frames, 0 differ, 0 px (caption); every field frame 1000, 0 differ, 0 px",
+        "native-fx: line: effects 300 frames, 0 differ, 0 px (colour, sprites)",
+        "native-fx: gate: effects 700 frames, 0 differ, 0 px (iris); every field frame 3000, 0 differ, 0 px"
       ],
       "pin": [
         "^native-fx: "
@@ -49508,6 +49511,76 @@
           "find": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];",
           "replace": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv < fx->irisR[y1];   /* MUT: the iris row's right edge exclusive */",
           "why": "window 1's span is inclusive of both edges (the PPU's x >= left && x <= right); the native drawer's iris row excluding its right edge leaves BG1/BG2 on at one column of every iris row the composed frame masks"
+        }
+      ]
+    },
+    {
+      "name": "field-native-frames-between-light-over-the-figures",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/native_fx_check.py",
+        "fair",
+        "burrow",
+        "lair",
+        "epoch"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/native_fx_check.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "native-fx: fair: effects 600 frames, 0 differ, 0 px (sprites); every field frame 500, 0 differ, 0 px",
+        "native-fx: burrow: effects 500 frames, 0 differ, 0 px (sprites); every field frame 1000, 0 differ, 0 px",
+        "native-fx: lair: effects 600 frames, 0 differ, 0 px (sprites); every field frame 500, 0 differ, 0 px",
+        "native-fx: epoch: effects 100 frames, 0 differ, 0 px (colour, sprites)"
+      ],
+      "pin": [
+        "^native-fx: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the native frames-between drawer (a mod) gives the figures the scene's colour math exactly as the frame itself has it, in four rooms: the sub screen, halved or not, and a colour window",
+      "notes": "2026-12-23 (issue #422; a MOD, outside the ROM mandate: only the frames between at 60+ fps use this drawer). An OBJ pixel of palettes 4-7 takes the PPU's one colour math (fieldColWindowApply), but the drawer added only the fixed colour, and only inside a colour window, so the light of a sub screen blinked over the figures. Before: fair 942 of the first 1000 frames differ, 20746 px; lair 153, 38273 px; burrow 79, 416 px. The start of all 196 legs of the route, 240 frames each, was run through the same comparison: 0 differ. Two arms mirror the frame's and are reached by no leg's start: the half with the fixed colour, and a sprite as its own sub pixel. The amount of the fixed colour, added or taken, is not graded apart: in these runs no sprite of palettes 4-7 stands inside a window that has one.",
+      "mutations": [
+        {
+          "file": "src/fieldnative.c",
+          "find": "if (fx->objSub) for",
+          "replace": "if (0) for",
+          "why": "the drawer of before: the sub screen's pixel is not added (fair, burrow and lair)"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "if (fx && fx->objMath && sprPal >= 4",
+          "replace": "if (fx && inCol && fx->objMath && sprPal >= 4",
+          "why": "the light only inside a colour window (the three that have none)"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "fx->objMath && sprPal >= 4",
+          "replace": "fx->objMath && sprPal >= 0",
+          "why": "palettes 0-3 take it too (fair)"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "|| s ? fx->colMath & 0x40 : fx->colHalf",
+          "replace": "|| s ? 0 : fx->colHalf",
+          "why": "never halved (burrow)"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "(fx->objPrevent == 1 && !inCol)",
+          "replace": "(0 && !inCol)",
+          "why": "the math outside a window that keeps it inside (epoch)"
+        },
+        {
+          "file": "src/field.c",
+          "find": "|| g_frameWin.colOn || g_frameWin.colObjMath) {",
+          "replace": "|| g_frameWin.colOn) {",
+          "why": "the drawer is told of the light only where there is a colour window"
         }
       ]
     },
