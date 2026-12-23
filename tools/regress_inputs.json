@@ -1903,6 +1903,24 @@
       "present_when_recorded": true
     },
     {
+      "path": "saves/ending_re/ending_052_f1745.state",
+      "kind": "lake_state",
+      "regenerable": true,
+      "how": "python tools/fixtures.py make lg_end_core_defeated (tools/fixtures/lategame.json): the rule's cartridge after Lavos's core, inside scene 052's load, 1745 frames past the chapter's hand-off.",
+      "used_by": [
+        "other-endings-0ef-picture-vs-rule-cartridge",
+        "other-endings-190-picture-vs-rule-cartridge",
+        "other-endings-05b-picture-vs-rule-cartridge",
+        "other-endings-10f-picture-vs-rule-cartridge",
+        "other-endings-159-picture-vs-rule-cartridge",
+        "other-endings-025a-picture-vs-rule-cartridge",
+        "other-endings-025b-picture-vs-rule-cartridge"
+      ],
+      "sha256": "860b585f32cbae3fde977082553151588c6e01c8f894bed4ff37653f2c80cf9e",
+      "size": 273125,
+      "present_when_recorded": true
+    },
+    {
       "path": "saves/battle_re/bat3crit.state",
       "used_by": [
         "battle-pc-crit-vs-logical-oracle",

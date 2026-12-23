@@ -1237,6 +1237,18 @@ control f11888, 051 f13474, 055 f13986, control f28650, 051 f44407). (The cartri
 at its start, the fn0's `E3 00` at its end -- is not on screen; the port writes both on one frame.) Untiered (full run
 only, ~70 s). Input made by recipe `lg_end_core_defeated` (tools/fixtures/lategame.json).
 
+### other-endings-<name>-picture-vs-rule-cartridge (`python tools/endings_cmp.py <name>`)
+
+The picture of the endings before the last one (disasm/notes/other_endings_picture.md), seven checks: 0ef, 190, 05b (the
+whole staff roll), 10f, 159, 025a and 025b. Both sides start in scene 052 from saves/ending_re/ending_052_f1745.state
+(recipe `lg_end_core_defeated`) with the story's counter `$7F0000` changed, choose the ending themselves and play it alone;
+every frame of the port is set beside the cartridge's, the whole 256x224. 0ef, 190 and 05b pin the whole ending; the others
+pin the scenes that match, by name, and leave out the ones with a known difference (002, 0AC, 024, 02C, 02E: the note's
+section 4). 025b pins no count and no d, because the gate op's frame (section 4 B) moves every scene after it. Re-pin when a
+fix moves a scene by a frame and its line still reads 0 frame(s) differ; never when frames differ. The cartridge's hashes
+are kept in build/_endings/cart, by the state, the pad and ct.exe. Full tier, 1-3 minutes each. Mutations: one each -- the text box's side, op 2F's row,
+op F0's rate (05b and 10f), op E6's drift (025b), op F4's shake, op 33's palette slot.
+
 ### tyranno-ff24-chain-plays-through-in-the-port (Belthasar, scene 301 from Jackie's ch17)
 
 The Tyranno Lair's top from the ROM's own load (saves/tyranno_re/tele301_req.*: ch17 brought in by `--teleport 301 8 30 0
