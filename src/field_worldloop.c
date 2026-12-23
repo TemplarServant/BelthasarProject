@@ -412,22 +412,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       }
     }
   }
-  // C2/031B's latch met C2/851B's combo this frame: the cold init, then location 0 as on the field (below).
-  if (g_padSoftReset) {
-    g_padSoftReset = 0;
-    if (!fm->coldResetHold && fm->fade != 3 && !fm->loadAtTop) {
-      uint8_t* cw = fieldColdInit(fm->audio, "C2/851B L+R+Select+Start JML C0:FF00", fm->frameNo, &fm->coldResetCyc, &fm->coldResetWall);
-      fm->coldResetHold = 1; fm->fadeBri = 0;
-      int rl = cw[0x0100] | (cw[0x0101] << 8), rtx = cw[0x0102], rty = cw[0x0103], rb = cw[0x0104];
-      fm->pendKind = 1; fm->pendDest = rl;
-      fm->pendX = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0;
-      fm->pendY = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0;
-      fm->pendTileX = rtx; fm->pendTileY = rty; fm->pendFac = rb & 3;
-      fm->pendHasFlags = 1; memcpy(fm->pendFlags, cw + 0x10000, 0x200);
-      fm->fade = 1;
-      printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb);
-    }
-  }
+  fieldSoftReset(fm, 0);                             // C2/031B's latch met C2/851B's combo this frame
   fieldLockGrade(fm->frameNo);                       // same close-the-window grading as the field path
   fieldByteWatch(fm->frameNo); fm->frameNo++; g_sndTraceFrame = g_ctAudioTraceFrame = fm->frameNo;
   if (fm->worldTest && fm->wtStage == 3) {               // returned to the overworld: the loop is closed

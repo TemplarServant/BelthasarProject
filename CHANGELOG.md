@@ -18,6 +18,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Opening the menu on the overworld no longer moves the map on: the clouds, the dust of 2300 A.D., the sea and the walkers
   went a few frames further with every menu. The sea starts again from its first colours when the menu closes, as on the
   cartridge.
+- L+R+Select+Start resets the game from inside the menus and the shop too, and during the fade into them.
 - On the overworld, the party exchange screen no longer starts one frame early after the menu was closed on its third or
   fourth tab, and its cursor's member walks even when nobody can be exchanged.
 - Closing the menu inside the flying Epoch no longer shows one frame with wrong tiles.

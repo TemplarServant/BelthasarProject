@@ -65690,7 +65690,9 @@
         "tools/playthrough.py",
         "saves/field_re/s19_power_tab.state",
         "saves/ow_w0.state",
-        "saves/battle_re/gato_press_action.state"
+        "saves/battle_re/gato_press_action.state",
+        "saves/battle_re/party3_field.state",
+        "saves/field_re/shop90_lake.state"
       ],
       "expect": [
         "soft-reset: field tap: resets (C0/FF00): cartridge f51 port f51",
@@ -65705,13 +65707,31 @@
         "soft-reset: battle tap: the boot's first location ($0100 = 01B1): cartridge f362 port f362",
         "soft-reset: battle hold: resets (C0/FF00): cartridge f309 f346 f384 f422 f460 f498 f536 port f309 f346 f384 f422 f460 f498 f536",
         "soft-reset: battle hold: the boot's first location ($0100 = 01B1): cartridge f590 port f590",
+        "soft-reset: field X menu: resets (C0/FF00): cartridge f113 port f113",
+        "soft-reset: field X menu: the boot's first location ($0100 = 01B1): cartridge f168 port f168",
+        "soft-reset: field, the light going down to the menu: resets (C0/FF00): cartridge f39 port f39",
+        "soft-reset: field, the light going down to the menu: the boot's first location ($0100 = 01B1): cartridge f94 port f94",
+        "soft-reset: field, the menu's NMI-off init: resets (C0/FF00): cartridge none port none",
+        "soft-reset: field, lit again after the menu: resets (C0/FF00): cartridge f170 port f170",
+        "soft-reset: field, lit again after the menu: the boot's first location ($0100 = 01B1): cartridge f225 port f225",
+        "soft-reset: world X menu: resets (C0/FF00): cartridge f113 port f113",
+        "soft-reset: world X menu: the boot's first location ($0100 = 01B1): cartridge f174 port f174",
+        "soft-reset: world, the light going down to the menu: resets (C0/FF00): cartridge f39 port f39",
+        "soft-reset: world, the light going down to the menu: the boot's first location ($0100 = 01B1): cartridge f100 port f100",
+        "soft-reset: world, the menu's NMI-off stash: resets (C0/FF00): cartridge none port none",
+        "soft-reset: world, lit again after the menu: resets (C0/FF00): cartridge f170 port f170",
+        "soft-reset: world, lit again after the menu: the boot's first location ($0100 = 01B1): cartridge f231 port f231",
+        "soft-reset: shop: resets (C0/FF00): cartridge f164 port f164",
+        "soft-reset: shop: the boot's first location ($0100 = 01B1): cartridge f218 port f218",
+        "soft-reset: shop, the light going down to it: resets (C0/FF00): cartridge f22 port f22",
+        "soft-reset: shop, the light going down to it: the boot's first location ($0100 = 01B1): cartridge f76 port f76",
         "soft-reset: picture f40 (the forest before the press): 0 px differ at port +0",
         "soft-reset: picture f700 (the attract after the reboot): 0 px differ at port +0"
       ],
       "pin": "^soft-reset: ",
       "tier": "full",
       "timeout_s": 1800,
-      "notes": "THE SOFT RESET (C2/851B, from the pad latch C2/84F0 every module's NMI calls): exactly L+R+Select+Start held -> JML C0:FF00 -> FD:C000 -> the cold init C0/000E -> the boot to 01B1. In the field, on the overworld and in GATO's fight, a 3-frame tap and a 240-frame hold (re-resets every ~38 frames: the cold init and the location load run with the NMI off, so no latch until the boot's first NMI). The reset frames, the boot's first location and two pictures are the cartridge's. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
+      "notes": "THE SOFT RESET (C2/851B, from the pad latch C2/84F0 every module's NMI calls): exactly L+R+Select+Start held -> JML C0:FF00 -> FD:C000 -> the cold init C0/000E -> the boot to 01B1. In the field, on the overworld and in GATO's fight, a 3-frame tap and a 240-frame hold (re-resets every ~38 frames: the cold init and the location load run with the NMI off, so no latch until the boot's first NMI). The reset frames, the boot's first location and two pictures are the cartridge's. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== 2026-12-23 (issue 425, points 3 and 4): the menus' NMI runs the same latch (C2/8420 -> C2/8473), so ten taps more -- the X menu on the field and on the overworld, the shop, each on its screen, with the light going down before it, lit again after it, and inside the NMI-off stretches, where nothing resets. The port's menu frame had no reset at all, and one taken in the entry fade left the menu to come up over the boot. Mutations [1, 2] follow the code into fieldSoftReset.",
       "mutations": [
         {
           "file": "src/player.c",
@@ -65720,16 +65740,34 @@
           "why": "C2/851B `CMP #3030 / BNE`: without it the combo does nothing"
         },
         {
-          "file": "src/field.c",
-          "find": "      if (!fm->coldResetReq && !fm->coldResetHold && fm->fade != 3 && !fm->loadAtTop) {",
-          "replace": "      if (!fm->coldResetReq && !fm->coldResetHold && fm->fade != 3) {   /* MUT: latch in a load's last fm->frame */",
+          "file": "src/field_flow.c",
+          "find": "  if (nmiOff || fm->coldResetReq || fm->coldResetHold || fm->fade == 3 || fm->loadAtTop) return 0;",
+          "replace": "  if (nmiOff || fm->coldResetReq || fm->coldResetHold || fm->fade == 3) return 0;   /* MUT: latch in a load's last frame */",
           "why": "the location load runs with the NMI off to its last frame; a held combo re-resets a frame early"
         },
         {
-          "file": "src/field.c",
-          "find": "        fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = \"C2/851B L+R+Select+Start JML C0:FF00\";",
-          "replace": "        fm->coldResetReq = 1; fm->coldResetWhy = \"C2/851B L+R+Select+Start JML C0:FF00\";   /* MUT: the fight keeps fm->running */",
+          "file": "src/field_flow.c",
+          "find": "  fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = \"C2/851B L+R+Select+Start JML C0:FF00\";",
+          "replace": "  fm->coldResetReq = 1; fm->coldResetWhy = \"C2/851B L+R+Select+Start JML C0:FF00\";   /* MUT: the fight keeps running */",
           "why": "CD/091A's latch jumps out of the battle module; the port's fight kept running (the tap never booted)"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "    if (fieldSoftReset(fm, (fm->menuPhase == 2 && fm->menuShellF + 1 < fm->menuShellS0) || fm->menuPhase == 5)) {",
+          "replace": "    if (0) {   /* MUT: the menu's frame does not look */",
+          "why": "C2/8473 is the menu NMI's latch too: the combo on a menu's screen resets"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "    if (fieldSoftReset(fm, (fm->menuPhase == 2 && fm->menuShellF + 1 < fm->menuShellS0) || fm->menuPhase == 5)) {",
+          "replace": "    if (fieldSoftReset(fm, 0)) {   /* MUT: a latch with the NMI off */",
+          "why": "no NMI, no latch: the init chain and the reload"
+        },
+        {
+          "file": "src/field_frames.c",
+          "find": "    fieldMenuAbandon(fm);                              // (the reset left a menu: its visit does not come back)",
+          "replace": "    /* MUT: the menu's visit goes on over the boot */",
+          "why": "C0/FF00 leaves the menu for good, from its fade down as from its screen"
         }
       ]
     },

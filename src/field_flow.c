@@ -101,6 +101,7 @@
 #include "field_frameloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "crash_report.h"
 #include "field_flow.h"
+#include "field_frames.h"
 #include "field_sound.h"
 #include "field_state.h"
 #include "field_ram.h"
@@ -284,6 +285,33 @@ void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindow
 void fieldMenuExchDone(FieldMain* fm) {
   fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0;
   fm->menuExchWaveP = -1; CtMenuExchFigure(0); fm->menuScreen = 0;
+}
+
+// A menu's visit cut short by the machine's reset (C0/FF00, from any of its frames): the cold init has cleared the WRAM and the
+// boot goes on from location 0, so nothing of the visit -- the block to put back, the parked op's screen, the bag hidden by
+// C2/90FC -- may reach a later frame.
+void fieldMenuAbandon(FieldMain* fm) {
+  if (!fm->menuPhase) return;
+  if (getenv("CT_MENUSHELL")) printf("menushell: f%d the reset ends the visit (phase %d, screen %d)\n", fm->frameNo, fm->menuPhase, fm->menuScreen);
+  fm->menuPhase = 0; fm->menuT = 0; mbClose();
+  fm->menuStashOw = -1; fm->menuOwStashT = -1; fm->menuBagHidden = 0;
+  fm->menuShopOn = 0; fm->menuSavePtOn = 0; fm->menuNameOn = 0; fm->menuNameOut = 0; fm->menuLoaderOn = 0; fm->ldrRebootPend = -2;
+  fieldMenuExchDone(fm);
+  mSave.valid = 0;
+}
+
+// C2/851B, from this frame's pad latch: L+R+Select+Start alone -> `JML C0:FF00`, in whatever module the NMI found (the field,
+// the world, the menus' C2/8420, the fight's CD/091A). `nmiOff`: no NMI ran in this frame, so no latch looked. Returns 1 when
+// the machine was reset.
+int fieldSoftReset(FieldMain* fm, int nmiOff) {
+  if (!g_padSoftReset) return 0;
+  g_padSoftReset = 0;
+  // (no latch while the NMI is off: the reset's own C0/000E and a location's load, to the load's last frame)
+  if (nmiOff || fm->coldResetReq || fm->coldResetHold || fm->fade == 3 || fm->loadAtTop) return 0;
+  // (in a fight the battle NMI's latch, CD/091A -> C2/84D2, jumps out of the module as CF/E702 does)
+  fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = "C2/851B L+R+Select+Start JML C0:FF00";
+  fieldColdResetFrame(fm);
+  return 1;
 }
 
 // main()'s frame loop: C0/2824's end of the field's return from the menu (C0/2842-2844). Moved out unchanged (D8).
@@ -1041,6 +1069,7 @@ void fieldSequenceFrame(FieldMain* fm) {
 
 // The frame loop's menu block (D8): one frame of the field menu, the shop, the naming, the save point, the exchange
 // and the loader shell while menuPhase is up and the field is not held.
+static void fieldMenuFrameEnd(FieldMain* fm);
 void fieldMenuPhaseFrame(FieldMain* fm) {
     if (g_mbOn) mbDrain();                               // the menu NMI's C2/8663: the records the last frame queued
     mbDumpAt(fm->frameNo);                                   // CT_MENUBUF_DUMP (docs/DEBUG_SURFACE.md)
@@ -1048,6 +1077,13 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
                                                            // (fieldFree ran at the hop) but the menu program is
                                                            // the same one -- s7/glb were hoisted above the
                                                            // module split for this reason.
+    // The menu NMI's own latch (C2/8420 -> C2/8473): the reset, from any screen. The NMI is off through the init chain
+    // (C .. C+15) and the caller's reload (phase 5).
+    if (fieldSoftReset(fm, (fm->menuPhase == 2 && fm->menuShellF + 1 < fm->menuShellS0) || fm->menuPhase == 5)) {
+      memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
+      fieldMenuFrameEnd(fm);
+      return;
+    }
     if (fm->menuPhase == 2) {                                  // the shell's frame count (see menuShellF)
       fm->menuShellF++;
       if (fm->menuShellF == fm->menuShellS0 - 1 && !fm->inWorld) fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;   // C2/8073 `STZ $0407` (the overworld never set it)
@@ -1071,11 +1107,10 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
     // C2/ADD0 `JSR C2/90FC` -- `$2400-$25FF -> $7E:9B96` (MVN, $200 bytes), then the ids `$2400-$24FF` zeroed (STZ / MVN
     // $FD) -- and their exits C2/A101 / C2/ADC3 (C2/9B71's dispatch by $0411) `JSR C2/9121`, the $200 bytes back. Here a frame
     // after the screen's entry (the cartridge: $67 = 2 at f67421, the clear at f67422; leg 125) and at its exit.
-    { static int bagHidden = 0;
-      int inBag = fm->menuPhase == 2 && (fm->menuScreen == 1 || fm->menuScreen == 2);
-      if (inBag && !bagHidden && fm->s7[MR_BAG_CONFISCATED]) {
-        memcpy(fm->s7 + 0x9B96, fm->s7 + 0x2400, 0x200); memset(fm->s7 + 0x2400, 0, 0x100); bagHidden = 1;
-      } else if (!inBag && bagHidden) { memcpy(fm->s7 + 0x2400, fm->s7 + 0x9B96, 0x200); bagHidden = 0; } }
+    { int inBag = fm->menuPhase == 2 && (fm->menuScreen == 1 || fm->menuScreen == 2);
+      if (inBag && !fm->menuBagHidden && fm->s7[MR_BAG_CONFISCATED]) {
+        memcpy(fm->s7 + 0x9B96, fm->s7 + 0x2400, 0x200); memset(fm->s7 + 0x2400, 0, 0x100); fm->menuBagHidden = 1;
+      } else if (!inBag && fm->menuBagHidden) { memcpy(fm->s7 + 0x2400, fm->s7 + 0x9B96, 0x200); fm->menuBagHidden = 0; } }
     // The exchange's BG3 wave task (C2/CECE -> FF/F716): every second frame from P, through the close's fade and its
     // `$2141` wait, until the `11` post's JSLs hold the CPU (no step on the frame the close posts `11`). The task is the
     // menu's: after C2/82B2's RTL nothing steps it, and `$0D0C` / `$0D0E` / `$0F10` / `$0F11` are the caller's again
@@ -1175,6 +1210,11 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
         }
       }
     }
+    fieldMenuFrameEnd(fm);
+}
+
+// The end of a menu's frame: its picture out, the frame count on, the headless run's stop.
+static void fieldMenuFrameEnd(FieldMain* fm) {
     presentShot(fm->fb, CAMW, CAMH, fm->frameNo, (CtWramSys(fieldWram())[0x100] | (CtWramSys(fieldWram())[0x101] << 8)), "menu");
     hostPresentMot(fm->pr, fm->fb, CAMW, 0);
     if (!fm->selftest && !g_noPace) hostPace();

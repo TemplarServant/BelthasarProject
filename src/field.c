@@ -2822,15 +2822,7 @@ int main(int argc, char** argv) {
     fieldTransferConsumer(fm);   // the $0117 transfer consumer (C0/1770-18D6).
     // The cold init (C0/000E) a running game jumped into this frame -- see the demo battle's CF/E702 and the defeat's
     // C0/02CA above. Here, below both, so each reaches it in the frame it jumps.
-    if (g_padSoftReset) {                              // C2/851B, from this frame's pad latch (fieldPadNmi)
-      g_padSoftReset = 0;
-      // (no latch while the NMI is off: the reset's own C0/000E and a location's load, to the load's last frame)
-      if (!fm->coldResetReq && !fm->coldResetHold && fm->fade != 3 && !fm->loadAtTop) {
-        // (in a fight the battle NMI's latch, CD/091A -> C2/84D2, jumps out of the module as CF/E702 does)
-        fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = "C2/851B L+R+Select+Start JML C0:FF00";
-      }
-    }
-    fieldColdResetFrame(fm);   // the cold reset (C0/000E).
+    if (!fieldSoftReset(fm, 0)) fieldColdResetFrame(fm);   // C2/851B's, or the reset another path asked for (C0/000E)
     if (fm->battleTest && fm->f.vm) {                            // --battletest: verify the pinned oracle bytes once the
       uint8_t* s = CtSceneMem7E(fm->f.vm);                   // post-battle script persisted the Silver Points
       uint8_t* g = CtSceneMemGlb(fm->f.vm);

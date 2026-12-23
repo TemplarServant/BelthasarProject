@@ -17,6 +17,8 @@ void fieldTransferConsumer(FieldMain* fm);
 void fieldFadeFrame(FieldMain* fm);
 void fieldSequenceFrame(FieldMain* fm);
 void fieldMenuPhaseFrame(FieldMain* fm);
+void fieldMenuAbandon(FieldMain* fm);
+int fieldSoftReset(FieldMain* fm, int nmiOff);
 
 // The loads' and the title's SPC leads (field.c and here)
 #define LOAD_SPC_LEAD (5751L + 3060L)   // master cycles from the vblank to C0/1B73's JSL C7:0004 (the traces' mean)

@@ -164,6 +164,7 @@ typedef struct FieldMain {
   int menuExchHold;
   int prevYBtn;
   int menuExchTail;
+  int menuBagHidden;                    // C2/90FC hid the bag at $7E:9B96 (the items are confiscated); C2/9121 puts it back
   int menuExchWaveP;
   int menuNameOn;
   int menuName68;
