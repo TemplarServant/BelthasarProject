@@ -33,7 +33,6 @@ typedef struct CtFrameObjs {
   CtFrameObj e[128];
   uint8_t tilePx[512][64];   // the OBJ tiles as colour indexes (0 = clear), row by row
   uint8_t pal[8][16 * 3];    // the OBJ palettes as RGB888
-  uint8_t boot;              // a fight's boot picture: the pieces stamp their priority for the fight's foreground pass
 } CtFrameObjs;
 
 // The field objects a mod draws past the 256 view (the widescreen's sides, the extra lines), where the ROM places no OAM

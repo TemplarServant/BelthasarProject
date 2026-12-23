@@ -562,8 +562,8 @@ From `src/field.c` (the sprite drawers).
   HUD's lines, so a fight's sprites are the same OBJ layer under the same screens. MEASURED, the rule's cartridge,
   Magus's castle loc 1BF (playthrough leg 95: TM 1D, TS 19, half-add of the sub screen): the Vamps and Marle's head are
   seen THROUGH the mist, BG3's priority tiles.
-* **A fight's boot draw is mixed once.** A boot draw's pixel (fieldOamDraw's `g_oamOvBattle`) goes to plot(), which makes
-  it the sub pixel itself. Mixed in spritePixels too, the sprite under BG3's priority tiles took the main pixel twice --
+* **A fight's boot draw is mixed once.** A boot draw's pixel goes to plot(), which makes it the sub pixel itself (since
+  2026-12-23 the boot's entries are the fight's pieces, which know no other way). Mixed in spritePixels too, the sprite under BG3's priority tiles took the main pixel twice --
   (BG3 + (BG3 + OBJ) / 2) / 2. MEASURED on the rule's cartridge, playthrough leg 65 (loc 091's ambush, the upload
   f253-f312): the girl's cells (OAM 28 / 30, palette 6, priority 2) under the mist are (OBJ + BG3) / 2 -- (90, 41, 24) at
   (125, 150) from OBJ (132, 24, 0) and BG3 (49, 57, 57) -- where the port drew (66, 49, 41); Lucca's cells the same (342

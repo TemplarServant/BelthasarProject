@@ -2,7 +2,8 @@
 
 An art pack is a folder of pictures that Belthasar shows in place of the game's own art. It is a mod: with no pack chosen
 nothing of it runs, and the game itself does not change with one. Today a pack can hold the **figures of the field**
-(the party, the townspeople, the enemies walking about), at up to four times the original resolution and in as many colours
+(the party, the townspeople, the enemies walking about) and the **combatants of a fight**, which are the same figures,
+at up to four times the original resolution and in as many colours
 as you like.
 
 ## For players
@@ -18,8 +19,9 @@ so do those in the lines *The display's* widescreen adds above and below. Betwee
 in steps of the enlarged picture's pixels.
 
 What the pack does not have shows the game's art. So does a figure the port cannot draw from a pack yet: one that the scene
-tints with the colour math (past the original view, every one in such a scene), one under a caption in a tinted scene, and
-everything in a fight. A figure is always drawn whole from one or the other.
+tints with the colour math (past the original view, every one in such a scene), one under a caption in a tinted scene, and in a
+fight a defeated enemy while it dissolves and a figure under two lights at once. A fight's spell effects, shadows, numbers
+and cursors are the game's own. A figure is always drawn whole from one or the other.
 
 ## For artists
 
@@ -84,8 +86,8 @@ you drew.
 
 ## How it works
 
-`src/artpack.c` reads the packs (`src/png.c` the pictures), `src/field_hd.c` decides which figures of a frame take them and
-`src/hdraster.c` draws those on the enlarged picture. The plan behind it, and what comes next (fights), is
+`src/artpack.c` reads the packs (`src/png.c` the pictures), `src/field_hd.c` (`src/battle_hd.c` in a fight) decides which
+figures of a frame take them and `src/hdraster.c` draws those on the enlarged picture. The plan behind it is
 [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step". `tools/artpack_check.py` is the check:
 a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land
 each of them in its place; colours of their own, clear parts and changed palettes are held to the rules above.

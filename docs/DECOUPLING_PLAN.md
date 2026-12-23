@@ -324,7 +324,15 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
    on three taller screens, one of them between frames: 13,878 pictures and 184,492 figures (30,590 in those lines), none
    differs. Checks `field-hd-art-in-the-widescreen-s-sides`, `field-hd-art-in-the-extra-lines`,
    `field-hd-art-between-frames`, `art-pack-*`.
-7. **Fights.** Tiles follow once the map is metatile grids in the frame (P3).
+7. **Fights -- in** (2026-12-23). A combatant's cells are the field's own units, so a pack drawn for the field serves here.
+   Each piece of a fight's picture names its sheet, frame and unit, on the boot's pictures and on a lost fight's held one
+   too; `src/battle_hd.c` says which figures are replaced, what stands before them and the light they stand under
+   (disasm/notes/battle_oam_build.md sec. 10). The gate is step 3's: 190 runs over the fights at hand, 18,966 pictures, and the
+   attract demo, 256 wide and 16:9, between frames too. What differs is the reference's (issue #444, and the brackets and
+   numbers of a lost fight between frames), and is pinned by nothing. Left with the ROM's art: a corpse that dissolves, two
+   colour maths on one pixel; effects, shadows, numbers and cursors have no art of their own in a pack. Checks
+   `field-hd-art-in-fights*`, `field-hd-art-in-a-lost-fight`, `art-pack-in-fights`, `field-sprite-ids-in-a-fight`.
+8. **Tiles** follow once the map is metatile grids in the frame (P3).
 
 A figure is drawn from a pack whole or not at all: every piece's live pixels must equal its unit first, so a wrong id
 shows the ROM's art, never a wrong character. One that takes the colour math (palettes 4-7), or lies under a sprite that

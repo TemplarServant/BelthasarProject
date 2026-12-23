@@ -64223,10 +64223,10 @@
       "notes": "A FIGHT'S BOOT MIXES A SPRITE'S PIXEL ONCE. Through the song's upload the boot shows the field's last OAM (fieldOamDraw on a boot frame, CtFrameObjs.boot); its entries are battle sprites to plot(), which makes a pixel the sub pixel of a main-screen BG pixel that beats it and has the math. The draw mixed it too, so a sprite under BG3's priority tiles took BG3 twice: (BG3 + (BG3 + OBJ) / 2) / 2. Playthrough leg 65 f300 (loc 091's ambush, the sub screen half-added; the upload f253-f312): the girl's cells (OAM 28 / 30, palette 6, priority 2) and Lucca's (OAM 39, priority 3) are (OBJ + BG3) / 2 on the cartridge -- (90, 41, 24) at (125, 150) from OBJ (132, 24, 0) and BG3 (49, 57, 57) -- where the port drew (66, 49, 41): 342 px a picture through the boot. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 65_denadoro`; with field-picture-counter-open-behind-a-close-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
       "mutations": [
         {
-          "file": "src/field_sprite.c",
-          "find": "        if (g_bObjSubPrio >= 0) { plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]); }",
-          "replace": "        if (0) { /* MUT: the draw mixes too */ }",
-          "why": "plot() alone mixes a battle sprite's pixel"
+          "file": "src/field_bcompose.c",
+          "find": "    battleBootPieces(&bPieces, &bObjs, bMot ? fm->mot : NULL);",
+          "replace": "    for (int e = 0; e < 128; e++) bObjs.e[e].prio = -1; battleBootPieces(&bPieces, &bObjs, bMot ? fm->mot : NULL);",
+          "why": "the boot's sprites have no priority of their own, so the mist does not mix with them (the second mixing is gone with the field's drawer: 2026-12-23)"
         }
       ]
     },

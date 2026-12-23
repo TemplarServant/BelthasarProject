@@ -189,10 +189,6 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
         const uint8_t* m = g_objSubRgb + ((size_t)py * g_fw + px) * 3;
         g_objSubDone[(size_t)py * g_fw + px] = 1;
         if (g_objSubBoth) g_objSubMixed++;
-        // A fight's boot draw (fieldOamDraw on a boot frame: g_bObjSubPrio is the entry's priority) is a battle sprite's
-        // pixel to plot(), which makes it the sub pixel itself: the PPU mixes a pixel once. disasm/notes/oam.md.
-        if (g_bObjSubPrio >= 0) { plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]); }
-        else {
         uint8_t c[3];
         for (int k = 0; k < 3; k++) {                       // ppu_handlePixel: main5 +/- sub5, halved, clamped
           int d = m[k] >> 3, sv = pal[v * 3 + k] >> 3, r5 = g_objSubSub ? d - sv : d + sv;
@@ -200,7 +196,7 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
           if (r5 < 0) r5 = 0; if (r5 > 31) r5 = 31;
           c[k] = (uint8_t)((r5 << 3) | (r5 >> 2));
         }
-        plot(fb, px, py, c[0], c[1], c[2]); }
+        plot(fb, px, py, c[0], c[1], c[2]);
       } else
       plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]);
       if (px >= 0 && px < g_fw && py >= 0 && py < CAMH) {
@@ -256,8 +252,8 @@ int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, in
 // fetched from the last kept back, at most 34.
 // A fight's boot shows the field's last OAM upload: the boot's NMI uploads no OAM (`$7E` = 0, CD/09F1) until the band's
 // seed (CF:EB60's first store), so the PPU keeps the OAM, OBJ tiles and OBJ palettes the field's NMI last shipped. The
-// entry keeps them (fieldBootOamSnapshot, at C0/0918's save) and the boot's pictures draw them through this pass
-// (fieldFrameObjsFill's overrides), stamping each entry's OBJ priority for the fight's foreground pass. disasm/notes/battle_picture_lags.md.
+// entry keeps them (fieldBootOamSnapshot, at C0/0918's save) and the boot's pictures draw them as the fight's pieces
+// (fieldFrameObjsFill's overrides; field_bcompose.c battleBootPieces). disasm/notes/battle_picture_lags.md.
 uint8_t g_bootOam[0x220]; uint16_t g_bootVram[0x8000]; int g_bootHave;
 // ...but the OBJ tiles 180-1DF: the boot NMI's step machine (`$98CA`, CC/E000) ships the fight's common OBJ sheet in
 // its step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 -- while the field's OAM still stands, and the words
@@ -289,7 +285,6 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
                         const uint8_t* cgramOv, int boot) {
   const uint8_t* m7 = CtSceneMem7E(vm);
   const uint8_t* oam = oamOv ? oamOv : m7 + 0x0700;
-  fo->boot = (uint8_t)(boot != 0);
   for (int e = 0; e < 128; e++) {
     CtFrameObj* q = &fo->e[e];
     int x = oam[e * 4], y = oam[e * 4 + 1], name = oam[e * 4 + 2], attr = oam[e * 4 + 3];
@@ -516,7 +511,6 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
     g_bObjPalCur = q->pal;                                 // its palette (the colour window's math)
     int box[4] = { 0, 0, size - 1, size - 1 }, pr = q->prio;
     // An entry whose Y is 224 or more shows only its rows that wrap past line 255 onto the top: it stands at Y - 256.
-    if (fo->boot) g_bObjSubPrio = pr;                      // (a fight's boot: its foreground pass reads the priority)
     const int np = spritePixels(fb, idx, box, fo->pal[q->pal], NULL, pr, pr, viewX + x, viewY + (y >= 224 ? y - 256 : y) + 1, front, winClip,
                           NULL, sten, fw);
     nplot += np;
@@ -524,7 +518,6 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
       if (pr < 2) cen->drawn += np;
       if (q->owner >= 0 && q->owner == cen->lead) { cen->leadShown += np; leadN++; leadLowN += pr < 2; }
     }
-    if (fo->boot) g_bObjSubPrio = -1;
     g_bObjPalCur = -1;
   }
   if (cen) { cen->cut = g_lowCut; cen->win = g_lowWin; cen->leadLow = leadN && leadLowN == leadN; }
