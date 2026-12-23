@@ -10,6 +10,8 @@ void fieldTextboxOpenFrame(FieldMain* fm);
 void fieldWideLatchFrame(FieldMain* fm);
 int fieldWideObjFrame(int o);
 const uint8_t* fieldWideObjRow(int o);
+int fieldWideObjPal(const FieldMain* fm, int o);
+int fieldWidePaintKey(const FieldMain* fm, int o, int ay);
 void fieldWideReset(void);                               // another scene or a restored state: what the sides remember goes
 void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten);
 void fieldResumeEnd(FieldMain* fm);

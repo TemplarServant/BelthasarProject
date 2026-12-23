@@ -421,6 +421,8 @@ def run(name, d, verbose):
     start, n, cells = d['start'], d['frames'], d['cells']
     free = [(a - start, b - start) for a, b in d.get('free', [])]
     tail = TAIL if free else 0                                # the port's frames past the window (it may come back late)
+    if i > 0:
+        P.ensure_states(legs, i - 1)                          # (the route's states up to this leg, where one is missing)
     state = cart_state(legs, i, start)
     mon = [('c%d' % k, a, port_key(a), b) for k, (a, b) in enumerate(cells)]
     cart = [(f, tuple(kv['c%d' % k] for k in range(len(cells))))

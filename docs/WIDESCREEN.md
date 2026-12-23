@@ -130,6 +130,9 @@ sheet's colours, so it changed colour at the crossing: a sparkle of Magus's cast
 object keeps the row it last had until it is out of the whole picture (`fieldWideObjRow` in field_flow.c), and one whose own loop recolours it at
 every pass has the loop's colours near and far (`fieldWideSceneTint` in field_wide_scenes.c). Section 6 of the same notes.
 
+The figures past the 256 columns take the scene's light and cover one another as in the view (issues #421 and #423): the colour math goes by the
+number of the palette row they had or would get (`fieldWideObjPal`), and they are painted in the order the ROM's draw list would have them (`fieldWidePaintKey`). Section 7.
+
 ## The special sequences and fights
 
 The `$C3` stages (the race, the panoramas, the ending) draw their sides from their own layers at their own scroll
@@ -374,11 +377,14 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
 
 On a display faster than 60 Hz, Belthasar draws pictures between two game frames at `t` (0-256): the field natively
 from its layers (`fieldnative.c`), the world map natively (`owRasterNative`), a sequence stage (checked on the gate warp and
-the attract's race and panorama) from its compositor's record of each line (`seq_pic.c` `CtSeqPicBetween`; a stage frame it does not
+the attract's race and panorama, the Blackbird and the Epoch with their art past the edge) from its compositor's record of each line (`seq_pic.c` `CtSeqPicBetween`; a stage frame it does not
 redraw byte for byte at t = 256 is shown still, check with `CT_SEQBETWEENCHECK`), anything else by reprojecting the
 frame's owners (`motion.c` `CtMotRaster`). Every moving thing is placed at a **continuous place** fitted over the last 32 frames
 (`CtMotFit`): the camera, each object, each self-scrolling layer -- so a pan of 0.75 px a frame (the Blackbird) moves
 0.75 px a frame instead of 1, 1, 1, 0.
+
+What the field composes over the layers is redrawn too: the iris, the colour window, the caption plane, and the scene's light over the
+figures (`CtFieldNativeFx`; `tools/native_fx_check.py`).
 
 - **The rate comes from the engine where it keeps one** (`CtMotEngine`, 2026-10-24). The field's camera carries the
   remainder C0/92CA leaves in `$1D3B/$1D3C` (sixteenths, cut toward zero) and every object its 12.4 words
@@ -428,6 +434,7 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_sides_cmp.py` | the sides by the view's rules: an off-view object's priorities, an effect's figure drawn once, a flee's mosaic beside the HUD and past the view (checks `wide-side-object-keeps-its-halves-priorities`, `wide-battle-fx-figure-is-drawn-once`, `wide-flee-mosaic-covers-the-mods-arena`) |
 | `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`) |
 | `tools/wide_side_colours_cmp.py` | an object a script recolours keeps its colours past the game's own picture (check `wide-side-colours`) |
+| `tools/wide_side_light_cmp.py` | a figure past the game's own picture takes the scene's light, and stands before or behind another, as in it (check `wide-side-light`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
 | `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (check `display-extra-lines-show-the-room`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |
