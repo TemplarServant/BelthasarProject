@@ -62,7 +62,8 @@ packs/<name>/field/<sheet>/<frame>.png      e.g. field/000/012.png
 - **The colours**, in one of two ways, a choice for each picture:
   - *The figure's own twelve.* The exported files are indexed: a palette, and each pixel a place in it. A picture that keeps
     the palette's colours in their order is drawn in the figure's colours of the moment, exactly as the game's art is.
-    The game does change them as it runs: a fade, a tint, a townsperson in other clothes. Entry 0 is transparent. (An
+    The game does change them as it runs: a fade, a tint, a townsperson in other clothes. Entry 0 is transparent, as in
+    any indexed file that says nothing of transparency. (An
     editor that fills the palette up to 256 entries does no harm, as long as the pixels use the first ones.)
   - *Colours of your own.* Any other PNG: full colour, a palette of up to 256, soft edges (part-transparent pixels). They show
     as you drew them. When the game changes the figure's palette, each pixel follows the nearest of the colours the
@@ -72,8 +73,8 @@ packs/<name>/field/<sheet>/<frame>.png      e.g. field/000/012.png
 - **The weapon.** The last three entries of the palettes of Crono, Marle, Lucca, Frog and Magus are the weapon's colours.
   The file has them black, because the game takes them from the weapon in use. In the first way they are places like the
   others, and you may give them any colour to see what you are doing. In the second, a pixel you leave black on the game's
-  weapon takes the weapon's colour; one you paint keeps yours. Everywhere else those entries are nobody's: a picture that uses them is in colours of
-  its own.
+  weapon takes the weapon's colour; one you paint keeps yours. (Sheets 94, 95, 505 and 506 use them too.) Everywhere else
+  they are nobody's: a picture that uses them is in colours of its own.
 
 A refused picture is named with its reason under *Art pack* in the options, and by `--art-check`, which also names the
 files the game never looks for (a folder `0` in place of `000`, a file `12.png`).

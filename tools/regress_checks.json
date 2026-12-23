@@ -33078,9 +33078,9 @@
       "expect": [
         "artpack-check: 36:30:268 painted ok: 6 pictures, 24204 pixels in their own colours, 0 wrong",
         "artpack-check: 164:20:391~128@16:9 painted ok: 4 pictures, 65536 pixels in their own colours, 0 wrong",
-        "artpack-check: 33:30:422 tinted ok: 6 pictures, 12288 pixels, 0 wrong, 0 nearer by the change; changed colours met: 2 3",
-        "artpack-check: 85:30:94 tinted ok: 6 pictures, 3404 pixels, 0 wrong, 3404 nearer by the change; changed colours met: 1 7 8 9 10",
-        "artpack-check: 475:60:460 tinted ok: 12 pictures, 6381 pixels, 0 wrong, 6381 nearer by the change; changed colours met: 1 2 3 4 5 6 7 8 9 10 11 12",
+        "artpack-check: 33:30:422 tinted ok: 6 pictures, 12288 pixels, 0 wrong, 0 nearer by the change; under an all black palette 0, not black 0; changed colours met: 2 3",
+        "artpack-check: 85:30:94 tinted ok: 6 pictures, 3404 pixels, 0 wrong, 3404 nearer by the change; under an all black palette 0, not black 0; changed colours met: 1 7 8 9 10",
+        "artpack-check: 475:60:460 tinted ok: 12 pictures, 6381 pixels, 0 wrong, 6381 nearer by the change; under an all black palette 6381, not black 0; changed colours met: 1 2 3 4 5 6 7 8 9 10 11 12",
         "artpack-check: 85:30:94 unedited ok: 7 pictures, 0 differ; 31 figures (0 in the sides) on 14123 pixels; kept: none; met: art, behind the map, no sprite"
       ],
       "pin": [
@@ -33168,8 +33168,9 @@
         "artpack-check: a row too many: a damaged PNG",
         "artpack-check: an empty file: an empty or too large file",
         "artpack-check: blocks that hold nothing: more data than a picture of its size has",
+        "artpack-check: empty chunks without end: an empty or too large file",
         "artpack-check: a frame past the last: the sheet has no such frame",
-        "artpack-check: refusals: art pack: <pack>: 1x art, 241 pictures good (0 in colours of their own), 15 refused; others refused: 0; exit 1",
+        "artpack-check: refusals: art pack: <pack>: 1x art, 240 pictures good (0 in colours of their own), 16 refused; others refused: 0; exit 1",
         "artpack-check: another scale: art pack: <pack> is a pack at 1x: export at that scale, or to another folder; exit 1",
         "artpack-check: over a pack: art pack: <pack>: 1 pictures of the sheets 9-9 written, 23 already there left as they are; exit 0",
         "artpack-check: painted all over: art pack: <pack>: 1x art, 24 pictures good (0 in colours of their own), 0 refused | art pack: 1 good ones with paint where the figure has no piece, which never shows. The first: field/009/014.png, 96 pixels; exit 0",
@@ -33182,6 +33183,10 @@
         "artpack-check: a colour in a place that is nobody's: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
         "artpack-check: a place part transparent: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
         "artpack-check: another palette: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: the same, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: another palette, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: no pictures: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: no picture in it: they go in field/<sheet>/<frame>.png; exit 1",
+        "artpack-check: something else in a picture's place: art pack: cannot write <pack>/field/009/000.png; exit 1",
         "artpack-check: pack.ini not a file: art pack: <pack>: it has no pack.ini; exit 1",
         "artpack-check: --art-export <pack> 0-1,3: exit 2",
         "artpack-check: --art-export <pack> 5-2: exit 2",
@@ -33215,6 +33220,12 @@
           "why": "A picture of blocks that hold nothing is refused before it is unpacked: it could take half a minute of a frame."
         },
         {
+          "file": "src/png.c",
+          "find": "n <= PNG_MORE + (long)w * h * 8 ?",
+          "replace": "1 ?",
+          "why": "A file far larger than its picture can need is not read."
+        },
+        {
           "file": "src/artpack.c",
           "find": "      if (pathIs(path, 0)) { ++*kept; continue; }",
           "replace": "      if (0) { ++*kept; continue; }",
@@ -33246,9 +33257,27 @@
         },
         {
           "file": "src/artpack.c",
-          "find": "(p->clears && p->rgba[i * 4 + 3] != (v ? 255 : 0))",
-          "replace": "p->rgba[i * 4 + 3] != (v ? 255 : 0)",
-          "why": "A picture that keeps the palette and says nothing of transparency has its first colour clear."
+          "find": "png.rgba[i * 4 + 3] = 0;",
+          "replace": "{ }",
+          "why": "An indexed picture that says nothing of transparency has its first colour clear, whichever way it is drawn."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": " || p->rgba[i * 4 + 3] != (v ? 255 : 0)",
+          "replace": "",
+          "why": "A picture with soft edges is not one of places: a place is there or it is not."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "fopen(path, \"wbx\")",
+          "replace": "fopen(path, \"wb\")",
+          "why": "An export makes new files only: a pipe in the place of one would stop the game for good."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "&& !s_check.odd;",
+          "replace": "&& 0;",
+          "why": "A pack with no picture where the game looks is said to have none."
         },
         {
           "file": "src/artpack.c",

@@ -187,13 +187,14 @@ def refusals():
                'a row missing': lambda d, w, h: made(w, h, rows=h - 1), 'a row too many': lambda d, w, h: made(w, h, rows=h + 1),
                'an empty file': lambda d, w, h: b'',
                'blocks that hold nothing': lambda d, w, h: (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 3, 0, 0, 0)) +
-                                                            chunk(b'PLTE', b'\0' * 48) + chunk(b'IDAT', b'\x78\1' + b'\2\x08\x20\x80\0' * 1000000) + chunk(b'IEND', b''))}
+                                                            chunk(b'PLTE', b'\0' * 48) + chunk(b'IDAT', b'\x78\1' + b'\2\x08\x20\x80\0' * 200000) + chunk(b'IEND', b'')),
+               'empty chunks without end': lambda d, w, h: d[:33] + chunk(b'tEXt', b'') * 100000 + d[33:]}
         for n, wrong in enumerate(bad.values()):
             d = open(at(n), 'rb').read()
             open(at(n), 'wb').write(wrong(d, *struct.unpack('>II', d[16:24])))
         shutil.copy(at(20), at(255))
         def port(*args):
-            r = subprocess.run([EXE, '--assets', 'ct_assets.dat', *args], cwd=ROOT, capture_output=True, text=True, errors='replace')
+            r = subprocess.run([EXE, '--assets', 'ct_assets.dat', *args], cwd=ROOT, capture_output=True, text=True, errors='replace', timeout=20)
             return r, '%s; exit %d' % ((r.stdout + r.stderr).strip().replace(tmp, '<pack>').replace('\n', ' | '), r.returncode)
         r = port('--art-check', tmp)[0]
         said = dict(re.findall(r'field/000/(\d+)\.png refused: (.*)', r.stderr))
@@ -204,6 +205,7 @@ def refusals():
         ini = os.path.join(tmp, 'pack.ini')
         print('artpack-check: another scale: %s' % port('--art-export', tmp, '9', '2')[1])
         export(tmp, '9', 1)
+        first = open(os.path.join(tmp, 'field', '009', '001.png'), 'rb').read()
         for n in (1, 14):
             d = open(os.path.join(tmp, 'field', '009', '%03d.png' % n), 'rb').read()
             w, h = struct.unpack('>II', d[16:24])
@@ -223,7 +225,7 @@ def refusals():
         open(ini, 'wb').write(b'scales=1\n\nscale=5\n')
         print('artpack-check: no scale of 1 to 4: %s' % port('--art-check', tmp)[1])
         open(ini, 'w').write('scale=1\n')
-        d = open(os.path.join(tmp, 'field', '009', '004.png'), 'rb').read()
+        d = open(os.path.join(tmp, 'field', '009', '004.png'), 'rb').read()   # (`first`: frame 1's, which has a corner with no piece)
         size, plte = struct.unpack('>II', d[16:24]), d[d.index(b'PLTE') + 4:][:48]
         for name, pal, clear, v in (('the palette kept, nothing said of transparency', plte, b'', 1), ('the palette padded to 256', plte + b'\1' * 720, b'\0', 1),
                                     ("a colour in a place that is nobody's", plte[:39] + b'\0\xff\0' + bytes(6), b'\0', 13),
@@ -233,6 +235,18 @@ def refusals():
             write_png(os.path.join(tmp, 'field', '009', '004.png'), *size, lambda y: bytes([0]) + bytes([v]) * (size[0] - 1), 3, 8,
                       chunk(b'PLTE', pal) + (chunk(b'tRNS', clear) if clear else b''), random.Random(5))
             print('artpack-check: %s: %s' % (name, port('--art-check', tmp)[1]))
+        os.remove(os.path.join(tmp, 'field', '009', '004.png'))
+        size = struct.unpack('>II', first[16:24])
+        for name, pal, v in (('the same, nothing said of transparency', plte, 13), ('another palette, nothing said of transparency', plte[:3] + b'\xff' * 45, 1)):
+            write_png(os.path.join(tmp, 'field', '009', '001.png'), *size, lambda y: (bytes(size[0] // 2) + bytes([v if y == size[1] // 2 else 0])).ljust(size[0], b'\0'), 3, 8,
+                      chunk(b'PLTE', pal), random.Random(5))
+            print('artpack-check: %s: %s' % (name, port('--art-check', tmp)[1]))
+        shutil.rmtree(os.path.join(tmp, 'field'))
+        print('artpack-check: no pictures: %s' % port('--art-check', tmp)[1])
+        blocked = os.path.join(tmp, 'field', '009', '000.png')   # (no file, and in the way: writing to a pipe would wait for ever)
+        os.makedirs(os.path.dirname(blocked))
+        os.mkfifo(blocked) if hasattr(os, 'mkfifo') else os.mkdir(blocked)
+        print("artpack-check: something else in a picture's place: %s" % port('--art-export', tmp, '9')[1])
         os.remove(ini)
         if hasattr(os, 'mkfifo'):                            # (a pipe is no file, and nobody would write to it)
             os.mkfifo(ini)
@@ -435,7 +449,7 @@ def tinted(scene, frames, sheet, root):
         return chosen[f][(x + y) % len(chosen[f])]
     every = {e for u in chosen.values() for e in u if e[0]}
     twins = {v: [t for t in range(1, 13) if pal[t] == pal[v]] for v in range(1, 13)}   # (as near: the place's own colour decides)
-    pictures = pixels = bad = dark = 0
+    pictures = pixels = bad = dark = black = grey = 0
     met = set()
     for f, w, (none, live, own, *row) in shown(flat_packs(root, sheet, 1, [
             0, lambda f, x, y: pick(f, x, y)[0], lambda f, x, y: (*pick(f, x, y)[1], 255 * (pick(f, x, y)[0] > 0)), *range(1, 13)]), scene, frames, root):
@@ -450,10 +464,12 @@ def tinted(scene, frames, sheet, root):
                     if o == bytes(tone(c[z], pal[t][z], now[t][z], keep[t]) for z in range(3))}
             bad += not hits
             dark += keep[1] < 4096
+            black += not any(map(any, now[1:]))
+            grey += any(o) and not any(map(any, now[1:]))
             met |= {v for v in hits if now[v] != pal[v]}
-    print('artpack-check: %s:%d:%s%s tinted %s: %d pictures, %d pixels, %d wrong, %d nearer by the change; changed colours met: %s' % (
-        scene, frames, sheet, AT[0], 'FAILS' if bad or not met else 'ok', pictures, pixels, bad, dark, ' '.join(map(str, sorted(met)))))
-    return met and not bad
+    print('artpack-check: %s:%d:%s%s tinted %s: %d pictures, %d pixels, %d wrong, %d nearer by the change; under an all black palette %d, not black %d; changed colours met: %s' % (
+        scene, frames, sheet, AT[0], 'FAILS' if bad or grey or not met else 'ok', pictures, pixels, bad, dark, black, grey, ' '.join(map(str, sorted(met)))))
+    return met and not bad and not grey
 
 
 def one(case, root):
