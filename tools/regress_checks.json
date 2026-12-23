@@ -32825,7 +32825,7 @@
       ],
       "tier": "quick",
       "timeout_s": 120,
-      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, where a replaced figure meets others, or keeps the ROM's art itself. 113 with the party's sheets alone replaced: the ROM's sprites in front of a figure and behind it; 31: a sprite that takes the colour math (palettes 4-7) over a figure that does not, which then keeps the ROM's art; 5, seeded from a WRAM image without its VRAM: figures whose live tiles are not what their ids name keep the ROM's art too (`same` against the plain game: a wrong character would show). 87: a caption under the colour window's math, and 19 with the display's picture of 256x320: frames the drawer does not follow, so every figure keeps the ROM's art after the first.",
+      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, where a replaced figure meets others, or keeps the ROM's art itself. 113 with the party's sheets alone replaced: the ROM's sprites in front of a figure and behind it; 31: a sprite that takes the colour math (palettes 4-7) over a figure that does not, which then keeps the ROM's art; 5, seeded from a WRAM image without its VRAM: figures whose live tiles are not what their ids name keep the ROM's art too (`same` against the plain game: a wrong character would show). 87: sub-screen sprites under a colour window, and 19 with the display's picture of 256x320: frames the drawer does not follow, so every figure keeps the ROM's art after the first.",
       "mutations": [
         {
           "file": "src/hdraster.c",
@@ -32852,10 +32852,10 @@
           "why": "The taller picture keeps the ROM's art: a figure across the view's edge would be half replaced."
         },
         {
-          "file": "src/field.c",
-          "find": "!(g_frameCaption.on && fieldColPassOn(&g_frameWin))",
-          "replace": "1",
-          "why": "A caption under the colour window keeps the ROM's art."
+          "file": "src/field_hd.c",
+          "find": " && !(fw->colOn && (!fw->colObjMain || g_objSubOn));",
+          "replace": ";",
+          "why": "Under a colour window the sub screen's sprites show inside it alone: the frame keeps the ROM's art."
         }
       ]
     },
@@ -48969,6 +48969,56 @@
       ]
     },
     {
+      "name": "field-caption-under-the-colour-window-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/caption_plane_cmp.py",
+        "057"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/s5b_roll_f2280.state"
+      ],
+      "expect": [
+        "caption-window: 057 892/892 frames identical at d=+0"
+      ],
+      "pin": [
+        "^caption-window: 057"
+      ],
+      "timeout_s": 300,
+      "note_pass": "scene 057's credits: the letters over the lit rectangle and outside it, the people inside it alone, and both on the frame the cartridge shows them",
+      "notes": "An ending's credits with BG3 alone on the main screen (TM 04, TS 13, CGADSUB 24, CGWSEL 12: C0/A426, A449, A412, 2448), the map and the sprites reaching the picture only through the sum the colour window allows (disasm/notes/field_caption_plane.md sec. 10). Both sides leave scene 05B by its own exit with the location byte changed, the port loading the scene itself; port f9-f900 against the cartridge's f+2, the whole picture, at that one alignment: five screens of credits, four of them to the end, the camera's scroll, the people.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "colObjPal[i] = FIELD_COL_CAPTION;",
+          "replace": "colObjPal[i] = 0xFF;",
+          "why": "the letters are the map's pixels to the window's pass: the map covers them"
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "      if (subObj) op = 0xFF;\n",
+          "replace": "      if (0) op = 0xFF;\n",
+          "why": "a sub-screen sprite shows outside the window too"
+        },
+        {
+          "file": "src/field.c",
+          "find": "CtVmCaptionNmi(nm); nm[FR_NMI_TILEMAP_JOB] = job;",
+          "replace": "nm[FR_NMI_TILEMAP_JOB] = job;",
+          "why": "the uploads reach the picture one frame late"
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "int lay = cap ? 4 : cov ? cov[bi] : 0;",
+          "replace": "int lay = cap ? 0x40 : cov ? cov[bi] : 0;",
+          "why": "a letter takes no colour math inside the rectangle"
+        }
+      ]
+    },
+    {
       "name": "field-chest-box-closed-by-camera-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -49889,20 +49939,39 @@
       "expect": [
         "native-fx: roll: effects 1300 frames, 0 differ, 0 px (caption now); every field frame 1000, 0 differ, 0 px",
         "native-fx: line: effects 200 frames, 0 differ, 0 px (colour now)",
-        "native-fx: gate: effects 700 frames, 0 differ, 0 px (iris now); every field frame 3000, 0 differ, 0 px"
+        "native-fx: gate: effects 700 frames, 0 differ, 0 px (iris now); every field frame 3000, 0 differ, 0 px",
+        "native-fx: lit: effects 800 frames, 0 differ, 0 px (colour, caption now); every field frame 500, 0 differ, 0 px"
       ],
       "pin": [
         "^native-fx: "
       ],
       "timeout_s": 1200,
       "note_pass": "the native frames-between drawer redraws the field frames with the staff roll's caption plane, the tutorial's colour window and the gate's iris exactly as the compositor did (t = 256, 1x): 0 px",
-      "notes": "2026-10-10 (the plan the user approved: the field natively, then the overworld, then the field's three cases left on the reprojection). fieldnative.c now takes CtFieldNativeFx (field.c fills it at the compose): the iris rows (window 1 takes BG1/BG2 off main and sub inside them, and with them the foreground), the colour window's rows and math (the pixel's layer: the sprite on top by its OBJ palette -- CtMotFrame.spx.pal -- else the map's top main layer, else the backdrop), and the caption plane pre-rendered per priority over one period of its map (back cells where the map shows its backdrop, front cells over everything), at its scroll at t. On the way the gate's scene 8 showed 28 frames off by 1-3 px with no effect at all: the compositor's 'in front of the foreground' is the PIXEL's (front[]), so a later non-front sprite over a front one stays over the foreground -- the drawer took the last sprite's flag. Fixed (spf keeps 2). Since the merge of the per-unit priority (2026-10-10) the compositor's mask is the WINNING pixel's priority (a priority-2 unit over a priority-3 one goes behind the foreground again), and the drawer follows it (spf = f). ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (tools/native_fx_check.py runs Belthasar with CT_NATIVECHECK=1 (fieldnative.c CtFieldNativeFx vs the composed frame at t = 256). The gate case is the Telepod's iris ('effects 700 frames ... (iris now)'); fieldnative.c line 153 is the only iris test, so every effect frame with a nonempty iris row diff).",
+      "notes": "2026-10-10 (the plan the user approved: the field natively, then the overworld, then the field's three cases left on the reprojection). fieldnative.c now takes CtFieldNativeFx (field.c fills it at the compose): the iris rows (window 1 takes BG1/BG2 off main and sub inside them, and with them the foreground), the colour window's rows and math (the pixel's layer: the sprite on top by its OBJ palette -- CtMotFrame.spx.pal -- else the map's top main layer, else the backdrop), and the caption plane pre-rendered per priority over one period of its map (back cells where the map shows its backdrop, front cells over everything), at its scroll at t. On the way the gate's scene 8 showed 28 frames off by 1-3 px with no effect at all: the compositor's 'in front of the foreground' is the PIXEL's (front[]), so a later non-front sprite over a front one stays over the foreground -- the drawer took the last sprite's flag. Fixed (spf keeps 2). Since the merge of the per-unit priority (2026-10-10) the compositor's mask is the WINNING pixel's priority (a priority-2 unit over a priority-3 one goes behind the foreground again), and the drawer follows it (spf = f). ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (tools/native_fx_check.py runs Belthasar with CT_NATIVECHECK=1 (fieldnative.c CtFieldNativeFx vs the composed frame at t = 256). The gate case is the Telepod's iris ('effects 700 frames ... (iris now)'); fieldnative.c line 153 is the only iris test, so every effect frame with a nonempty iris row diff). | 2026-12-22: a fourth run, scene 057's credits (field_caption_plane.md sec. 10): captions and the colour window at once, the map and the sprites on the sub screen alone. The drawer added the sub screen outside the window too: 1,297 of 1,300 frames differed, 49.6 M px.",
       "mutations": [
         {
           "file": "src/fieldnative.c",
           "find": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];",
           "replace": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv < fx->irisR[y1];   /* MUT: the iris row's right edge exclusive */",
           "why": "window 1's span is inclusive of both edges (the PPU's x >= left && x <= right); the native drawer's iris row excluding its right edge leaves BG1/BG2 on at one column of every iris row the composed frame masks"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "      if (sT && !colOut) {\n",
+          "replace": "      if (sT) {\n",
+          "why": "the map of the sub screen shows outside the colour window"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": " && !(colOut && !L->objMain)) {",
+          "replace": ") {",
+          "why": "the sub screen's sprites show outside the colour window"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "if (colIn && (fx->colMath & BL3) && sT && sc) {",
+          "replace": "if (0) {",
+          "why": "a letter inside the window takes no sub pixel"
         }
       ]
     },
@@ -54290,7 +54359,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 706 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 707 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -65713,7 +65782,7 @@
       "mutations": [
         {
           "file": "src/field_window.c",
-          "find": "      if (g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)",
+          "find": "      if (!cap && g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)",
           "replace": "      /* MUT: the map's own coverage inside the iris */",
           "why": "inside the iris the pixel's layer is the compose's without BG1 / BG2"
         }

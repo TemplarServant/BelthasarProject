@@ -86,6 +86,7 @@ typedef struct CtFrameWindows {
   int colObjMath;               // sprites on the main screen take the math
   int colFixMap;                // the map's pixels take the fixed colour where no sub layer covers them
   int colObjOnSub;              // a sprite pixel is its own sub pixel
+  int colObjMain;               // the main screen holds OBJ (TM bit 4)
   uint8_t objOffRow[224];       // per line: the sprites are on neither screen (TM / TS / CGADSUB as HDMA hands them out)
   int objOff;                   // ...on some line
   uint8_t wipeOn[224];          // per line: the screen wipe (C3/01E4) is drawn on it

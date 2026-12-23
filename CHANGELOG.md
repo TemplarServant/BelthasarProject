@@ -10,6 +10,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Field
+- The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
+  over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
+- Frames between (a mod): the map no longer flashes outside that rectangle.
+
 ### Menu
 - With the cursor memory on, the menu opens on a member who is still there: after the party changed, the Equip preview
   could show nobody selected and the gear of someone who had left.

@@ -2887,6 +2887,16 @@ checking the identical counts stay whole. A count below the whole with captions 
 without, look at the fades and sprites first (05D after f905 has an NPC the port does not draw, which is why the span
 stops there). Mutations: no 274D leg, the attribute's palette, the plane never flagged.
 
+### field-caption-under-the-colour-window-vs-rule-cartridge (`python tools/caption_plane_cmp.py 057`)
+
+An ending's credits over a lit rectangle, scene 057 (disasm/notes/field_caption_plane.md sec. 10): BG3 alone on the main
+screen, the map and the people reaching the picture only through the sum the colour window allows. The same state as the
+check above, with the location byte of 05B's exit changed on both sides (`E1 57`), so the port loads the scene itself. Port
+f9-f900 must be the cartridge's f+2, the whole picture, at that one alignment. Letters missing over the rectangle: the
+window's pass took them for the map (FIELD_COL_CAPTION). People outside the rectangle: the sub-screen sprite's arm is gone.
+Letters alone one frame late: the upload before the picture is gone (CtVmCaptionNmi on the job left in `$46`). Mutations: each of the three,
+and the letters' own colour math. The same rule in the frames between: `tools/native_fx_check.py lit`.
+
 ### field-chest-box-closed-by-camera-vs-rule-cartridge (`python tools/chest_box_close_cmp.py`)
 
 A chest's message box closed by the camera -- C0/274D's bit-5 arm C0/2758 (disasm/notes/field_caption_plane.md sec. 8):
