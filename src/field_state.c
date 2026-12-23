@@ -355,7 +355,7 @@ void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, i
       uint8_t bdd[3]; for (int c = 0; c < 3; c++) bdd[c] = (uint8_t)(bright >= 15 ? fw->wipeBd[c] : fw->wipeBd[c] * bright / 15);
       for (int x = 0; x < w; x++) {
         int masked = x >= L && x <= R, vx = x - x0;
-        if (masked) { memcpy(o + x * 3, bdd, 3); if (m && m->w == w) m->own[y * w + x] = CT_MOT_FIXED; }
+        if (masked) { memcpy(o + x * 3, bdd, 3); if (m && m->w == w) { m->own[y * w + x] = CT_MOT_FIXED; m->world[y * w + x] = 0; } }
         else if (vx >= 0 && vx < CAMW && !(vx >= l && vx <= r)) memcpy(o + x * 3, view + ((size_t)y * CAMW + vx) * 3, 3);
         // (else: the picture's own pixel, already in o -- a side, or a view pixel the view had masked)
       }
@@ -379,7 +379,7 @@ void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, i
       for (int c = 0; c < 3 && same; c++) { int e = bright >= 15 ? p[vx * 3 + c] : bright <= 0 ? 0 : p[vx * 3 + c] * bright / 15;
                                             if (e != v[vx * 3 + c]) same = 0; }
       if (!same) { memcpy(o + ((size_t)xc + vx) * 3, v + vx * 3, 3);
-                   if (m && m->w == w) m->own[y * w + xc + vx] = CT_MOT_FIXED; }
+                   if (m && m->w == w) { m->own[y * w + xc + vx] = CT_MOT_FIXED; m->world[y * w + xc + vx] = 0; } }
     }
   }
 }

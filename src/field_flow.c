@@ -83,6 +83,7 @@
 #include "field_collide.h"
 #include "field_wide.h"
 #include "field_sprite.h"
+#include "field_hd.h"
 #include "field_tilecopy.h"
 #include "field_load.h"
 #include "field_battle.h"
@@ -419,6 +420,7 @@ void fieldWideLatchFrame(FieldMain* fm) {
     }
   }
 }
+const CtFrameSheetObjs* fieldWideObjs(void) { return &g_sideObjs; }
 // The animation frame the sides show object `o` in this frame, or -1: not theirs.
 int fieldWideObjFrame(int o) {
   for (int k = 0; k < g_sideObjs.n; k++) if (g_sideObjs.e[k].obj == o) return g_sideObjs.e[k].af;
@@ -426,14 +428,17 @@ int fieldWideObjFrame(int o) {
 }
 // ...and their drawing, behind the ROM's own sprites, by the view's rules: each half at its OBJ priority, a half of
 // priority 0 / 1 behind the map (`sten`, the view's) -- for an object standing in the room; past its edge there is no map.
-void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten) {
+// `hd`: the replaced figures (field_hd.h), or NULL.
+void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten, CtHdFrame* hd) {
   const CtFrameEdge* edge = &map->edge;
   for (int k = 0; k < g_sideObjs.n; k++) {
     const CtFrameSheetObj* q = &g_sideObjs.e[k];
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
+    const CtStencilSrc* st = edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL;
     g_bObjPalCur = fieldWideObjPal(fm, q->obj);
-    drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
-               NULL, fieldWideObjRow(q->obj), edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);
+    if (!fieldHdSide(hd, k, fm->fb, fm->front, NULL, st, fw))
+      drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
+                 NULL, fieldWideObjRow(q->obj), st, fw);
     g_bObjPalCur = -1;
   }
 }

@@ -8,12 +8,13 @@
 void fieldMenuOpenInput(FieldMain* fm);
 void fieldTextboxOpenFrame(FieldMain* fm);
 void fieldWideLatchFrame(FieldMain* fm);
+const CtFrameSheetObjs* fieldWideObjs(void);
 int fieldWideObjFrame(int o);
 const uint8_t* fieldWideObjRow(int o);
 int fieldWideObjPal(const FieldMain* fm, int o);
 int fieldWidePaintKey(const FieldMain* fm, int o, int ay);
 void fieldWideReset(void);                               // another scene or a restored state: what the sides remember goes
-void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten);
+void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten, CtHdFrame* hd);
 void fieldResumeEnd(FieldMain* fm);
 void fieldMenuExchDone(FieldMain* fm);   // a mode-5 visit (the party exchange) is over
 void fieldDoorFrame(FieldMain* fm);
