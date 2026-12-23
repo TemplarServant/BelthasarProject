@@ -1324,8 +1324,8 @@ with the state cached, ~4 min the first time). Re-pin only when leg 118's pad ch
 
 L+R+Select+Start alone resets the machine from any module's pad latch (C2/851B): the field, the overworld and a fight, a tap and
 a long hold each; and ten taps around the menus, whose NMI runs the same latch -- on the X menu's screen, on the shop's, while
-the light goes down before them, lit again after, and inside the stretches with the NMI off, where nothing resets. The
-frames of C0/FF00 and of the boot's first location are the cartridge's.
+the light goes down before them, lit again after, and inside the stretches with the NMI off, where nothing resets; and one
+with the world map up, followed into the demo. The frames of C0/FF00 and of the boot's first location are the cartridge's.
 
 ### ow-party-exchange-comes-up-as-the-cartridges (`tools/ow_exch_open_cmp.py`)
 

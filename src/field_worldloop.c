@@ -460,6 +460,15 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
 }
 
 // fieldWorldFrame's pass while no load holds the overworld (`!owLoading`): moved out unchanged (D8).
+// The world's own sub-programs cut short by the machine's reset (C0/FF00): the world map (C2/258D), the time gauge (C2/261D), the
+// exit's fade (C2/2452), a post's JSL. The next world starts in its free roam, with none of their waits or stashes left.
+void fieldWorldAbandon(FieldMain* fm) {
+  fm->owMapPh = 0; fm->owMapT = 0; fm->owMapEarly = 0;
+  fm->owGaugePh = 0; fm->owGaugeT = 0; fm->owGaugeN = 0; fm->owGaugeEarly = 0; fm->owGaugeTrip = 0;
+  fm->owExitWait = 0; fm->owExitOff = 0; fm->owExit3Pend = 0;
+  fm->owMainStall = 0; fm->owMainBusy = 0; fm->owPassHold = 0; fm->owPassResume = 0;
+}
+
 void fieldWorldPassFrame(FieldMain* fm, int owLoading, int owResumeFrame) {
 if (!owResumeFrame) {
 fieldPokeList(fm->frameNo);                        // (a test hook: CT_POKEWRAM_LIST)

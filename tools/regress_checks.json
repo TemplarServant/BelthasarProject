@@ -65725,13 +65725,15 @@
         "soft-reset: shop: the boot's first location ($0100 = 01B1): cartridge f218 port f218",
         "soft-reset: shop, the light going down to it: resets (C0/FF00): cartridge f22 port f22",
         "soft-reset: shop, the light going down to it: the boot's first location ($0100 = 01B1): cartridge f76 port f76",
+        "soft-reset: world map: resets (C0/FF00): cartridge f211 port f211",
+        "soft-reset: world map: the boot's locations: the same -- 01B1@f272 01F5@f2447 016E@f2714",
         "soft-reset: picture f40 (the forest before the press): 0 px differ at port +0",
         "soft-reset: picture f700 (the attract after the reboot): 0 px differ at port +0"
       ],
       "pin": "^soft-reset: ",
       "tier": "full",
       "timeout_s": 1800,
-      "notes": "THE SOFT RESET (C2/851B, from the pad latch C2/84F0 every module's NMI calls): exactly L+R+Select+Start held -> JML C0:FF00 -> FD:C000 -> the cold init C0/000E -> the boot to 01B1. In the field, on the overworld and in GATO's fight, a 3-frame tap and a 240-frame hold (re-resets every ~38 frames: the cold init and the location load run with the NMI off, so no latch until the boot's first NMI). The reset frames, the boot's first location and two pictures are the cartridge's. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== 2026-12-23 (issue 425, points 3 and 4): the menus' NMI runs the same latch (C2/8420 -> C2/8473), so ten taps more -- the X menu on the field and on the overworld, the shop, each on its screen, with the light going down before it, lit again after it, and inside the NMI-off stretches, where nothing resets. The port's menu frame had no reset at all, and one taken in the entry fade left the menu to come up over the boot. Mutations [1, 2] follow the code into fieldSoftReset.",
+      "notes": "THE SOFT RESET (C2/851B, from the pad latch C2/84F0 every module's NMI calls): exactly L+R+Select+Start held -> JML C0:FF00 -> FD:C000 -> the cold init C0/000E -> the boot to 01B1. In the field, on the overworld and in GATO's fight, a 3-frame tap and a 240-frame hold (re-resets every ~38 frames: the cold init and the location load run with the NMI off, so no latch until the boot's first NMI). The reset frames, the boot's first location and two pictures are the cartridge's. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== 2026-12-23 (issue 425, points 3 and 4): the menus' NMI runs the same latch (C2/8420 -> C2/8473), so ten taps more -- the X menu on the field and on the overworld, the shop, each on its screen, with the light going down before it, lit again after it, and inside the NMI-off stretches, where nothing resets. The port's menu frame had no reset at all, and one taken in the entry fade left the menu to come up over the boot. Mutations [1, 2] follow the code into fieldSoftReset. The world map's case is followed into the demo: the port's map phases stood over the boot, and on the demo's 1F5 it made the map's way back over the live world and lost the demo's route (fieldWorldAbandon).",
       "mutations": [
         {
           "file": "src/player.c",
@@ -65768,6 +65770,12 @@
           "find": "    fieldMenuAbandon(fm);                              // (the reset left a menu: its visit does not come back)",
           "replace": "    /* MUT: the menu's visit goes on over the boot */",
           "why": "C0/FF00 leaves the menu for good, from its fade down as from its screen"
+        },
+        {
+          "file": "src/field_frames.c",
+          "find": "    fieldWorldAbandon(fm);                             // (...nor the world map's, the time gauge's, an exit's)",
+          "replace": "    /* MUT: the world map's phases stand over the boot */",
+          "why": "C2/631F's program is gone with the reset: the demo's overworld is not its way back"
         }
       ]
     },
