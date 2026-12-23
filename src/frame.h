@@ -94,14 +94,14 @@ typedef struct CtFrameWindows {
   uint8_t wipeBd[3];            // ...and the colour outside it (RGB)
 } CtFrameWindows;
 
-// The field's map this frame, as the compositor crops it: the COMPOSED canvas of the SNES lowering (the bake,
-// scene.c CtComposeScene through CtFieldSceneBake: BG1-BG3 in BGMODE 09's order, both screens and the colour math
-// already mixed, one picture of the whole map), its side planes, and the crop's state (where the screen sits on it,
-// line by line). Not yet the plan's map (the layers' metatile grids, their scroll, the z-planes): that is a later,
-// not storage-only, step -- this part is still a raster.
-// The planes are BORROWED from the scene handle's last bake (SceneData.bake*, never the compose's file statics) and
-// valid for that bake only: `gen` names it (CtFieldSceneBakeGen); the next bake frees them. The part is filled once a
-// frame, after the frame's last bake and the crop's inputs, and nothing in it is written by its readers.
+// The field's map this frame, as the compositor crops it: a canvas of the whole room's size (map_layers.h CtMapCanvas:
+// BG1-BG3 in BGMODE 09's order, both screens and the colour math already mixed), its side planes, and the crop's state
+// (where the screen sits on it, line by line). The canvas is composed from the layers' grids of cells, a block at a time,
+// only where the frame reads it: what a pass reads outside fieldMapNeed's rectangle (field_frames.c) must be asked for
+// with CtMapCanvasNeed first (CT_MAPPOISON shows a pass that did not).
+// The planes are BORROWED from the canvas and valid for the scene's last bake only: `gen` names it (CtFieldSceneBakeGen);
+// the next bake empties them. The part is filled once a frame, after the frame's last bake and the crop's inputs, and
+// nothing in it is written by its readers.
 // Some mods are baked INTO the canvas (the widescreen's still backdrop and glow band, the taller picture's BG3 rows),
 // so with a mod on the canvas is the mod's picture, not the 256 view's.
 // What lies past the room's edge, for the mods that show it (the widescreen's sides, the extra lines, a fight's sides, the
