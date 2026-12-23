@@ -116,6 +116,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 
+### World map
+- After Heckran, Confirm on the whirlpool in 1000 A.D.'s sea takes the party back into the cave, as on the cartridge; it did
+  nothing.
+
 ### Under the hood
 - field: the draw pass writes down which object each sprite piece belongs to, as a list of its own (no picture change).
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own

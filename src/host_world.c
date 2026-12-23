@@ -973,7 +973,7 @@ void owLeadSlotVisit(void* ctx) {
     // ...and the store is the handler's own: `$027C` reads 3 from the lead's slot on, so the blocks after it in this pass
     // (the followers, C2/3B1B) take no step, and the lead idles (35F1 BRA ->35B3). overworld.md, "Host drawing notes".
     if (aArm && L->enterOk) { CtWorldEntry en;
-      if (CtWorldEntryDecode(ram, w->entryLatch, &en) && en.destLoc < 0x1F0) {
+      if (CtWorldEntryDecode(ram, w->entryLatch, &en) && (en.destLoc < 0x1F0 || en.destLoc == OW_ENTRY_EVENT)) {
         ram[MR_WORLD_LOOP_STATE] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)
     if (f8 && !aArm) {
       uint8_t to = (f8 & 0x0040) ? 0x05                                              // 357F / 35F3: X, the menu

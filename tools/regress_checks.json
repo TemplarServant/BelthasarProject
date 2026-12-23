@@ -49492,6 +49492,53 @@
       "notes": "THE OVERWORLD'S EVENT CELLS (disasm/notes/ow_event_cells.md; ROADMAP G1a item 3, `$0280 != 0`). The world's packet C6:FFC0[header +15] holds, after the entrances, the event cells ($7E:8300: a cell word whose bit 7 arms it and a script index), the transition cells ($7E:8180) and the event scripts ($7E:8480) -- C2/2A44. The scanner (class $3264, C2/3264) looks at the cell the lead reaches (`$0282`, set by C2/34F8 / 3766 when C2/39AE finds bit 2 on its top pair) and C2/3349 acts: an armed event cell spawns its script in bank $7F and sets `$0280 = 1`; the lead (C2:345D's second row) and each follower (C2:3B58's) then run the sub-script op 08 names them (`$1B3B` + 2 x slot) INLINE on their own block, until the script sets `$1B43` and the scanner puts `$0280` back to 0 -- the lead's phase is then 0 and C2/34F8 runs again. Only two cells are ever armed: world 0's (1B, 19) by its bootstrap when `$7F:01F0` bit 0 is set (scene 02F, Heckran's cave: the whirlpool exits onto it) and world 1's (1A, 1F) when `$7F:01F3` bit 4 is (scene 097). No save stands there: the tool edits Jackie's battery slot 0 (place and story bit, the sum recomputed) and loads it on both sides. PINNED RESIDUAL: `$027C = 1` a frame early relative to the event (+31 against +32) -- the world's entry from the load, the cartridge's first NMI raised at once inside the vblank (C2:23CF, V=258) and not counted (the load clock, ROADMAP F1); the world's own clocks (the sea's palette cycle, 600 A.D.'s BG3 mist, the gulls) stand a frame apart from the event with it, so the pictures differ there while the party's sprites match. | RE-PINNED 2026-10-22 (the power-on, disasm/notes/boot_loader.md sec. 10 and field_load_cost.md sec. 12): --boot and a cold --scene 433 start at the reset now -- the SPC in its boot ROM, C0/0053's driver upload on the loader clock, the cartridge's 33 black frames before loc 0, the title's opening priced (74 frames), the overlay's END in its own frame; --scene 433 numbers the power-on run from frame 91 (ATTRACT_FRAME0). UNVERIFIED HERE (its saves are not in this checkout): the Start press moves to the power-on's title (n:133 -> n:198) and every port frame after it +65 (the tools' port offsets with it); to be confirmed on a machine with the inputs. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): the +65 of the power-on's title holds; the world-0 load is the ROM's walk (14,266,940 cycles, the cartridge's 14,266,312; 40 black frames, was 43): the event comes 60 frames after the commit against the cartridge's 59 (was 63), port f387 -> f384; timeline and pictures unchanged. RE-PIN 2026-11-11 (disasm/notes/ow_event_cells.md sec. 5): the lead's init C2/34F8 runs in its block's slot of the pass that spawns it, so the scanner reads `$0282` in that pass and the event starts there, as on the cartridge. The residual this check carried (`$027C = 1` at +31 for +32, the world's clocks a frame apart from the event in every picture -- filed as the load clock) was that pass: `$027C = 1` at +32 on both sides and every pinned picture 0 px. ==== MUTATION [2] FILE MOVED 2026-12-15 (D8, world.c's split): src/world.c -> src/world_map.c; the same edit. ==== MUTATION [1] FILE MOVED 2026-12-15 (D8, world.c's split): src/world.c -> src/world_vehicle.c; the same edit."
     },
     {
+      "name": "ow-entrance-heckran-whirlpool-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ow_whirlpool_cmp.py"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "saves/downloaded/ctjackie/srm/ch04.srm",
+        "tools/button_map_cmp.py",
+        "tools/ow_whirlpool_cmp.py",
+        "tools/vwf_cost_proto.py"
+      ],
+      "expect": [
+        "ow-whirlpool: open: `$0280` = 1 at f471, loc 031 at f742, control at f913; 544 frames, 0 differ, 61 pictures, 0 differ",
+        "ow-whirlpool: remapped: `$0280` = 1 at f471, loc 031 at f742, control at f913; 544 frames, 0 differ, 61 pictures, 0 differ",
+        "ow-whirlpool: closed: `$0280` stays 0; 108 frames, 0 differ, 12 pictures, 0 differ"
+      ],
+      "pin": [
+        "^ow-whirlpool: "
+      ],
+      "timeout_s": 400,
+      "note_pass": "Confirm on Heckran's whirlpool from outside walks the party into the water and back to the cave, frame for frame with the cartridge from the press to a step in 031, with Confirm on A or on B; before Heckran it does nothing",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "&en) && en.destLoc == OW_ENTRY_EVENT)",
+          "replace": "&en) && 0)",
+          "why": "C2/2412: destination 1FF is a script of this world's, not an exit."
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "ram[(WR_ENTRANCE_REC + 5 + off) & 0xFFFF] << 1",
+          "replace": "ram[(WR_ENTRANCE_REC + 6 + off) & 0xFFFF] << 1",
+          "why": "C2/2417 LDA $7E7E05,X: the place byte is the script's index."
+        },
+        {
+          "file": "src/host_world.c",
+          "find": " || en.destLoc == OW_ENTRY_EVENT)",
+          "replace": ")",
+          "why": "C2/35EA stores $027C = 3 for any armed entrance and branches past the d-pad: Left held with Confirm takes no step (open)."
+        }
+      ],
+      "notes": "disasm/notes/ow_event_cells.md sec. 6. The record is world 0's first (cell 16,19, destination 1FF), armed by the bootstrap when $7F:01F0 bit 0 is set. No save stands there: the tool edits the place and the bit in a public battery slot, sum recomputed. A re-pin is right only when a drive changes."
+    },
+    {
       "name": "ending-story-plays-through-in-the-port",
       "argv": [
         "build/Belthasar.exe",

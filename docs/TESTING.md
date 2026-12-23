@@ -4266,3 +4266,11 @@ load brings it to `$2993`; the field also makes one on the Config screen (party3
 (s439_marle_choice); the fight is GATO's (gato_wait). Field and overworld: 0 frames differ in the watched bytes. Fight: the same
 changes in the same order, within a menu pass, which is the port's offset under the factory's map too. A re-pin is right only
 when a drive changes. The table of readers: disasm/notes/pad_readers.md.
+
+### ow-entrance-heckran-whirlpool-vs-rule-cartridge (`python tools/ow_whirlpool_cmp.py`)
+
+Confirm on the overworld's one entrance whose destination is 1FF (C2/2417: a script of the world's, not an exit), port against
+the rule's cartridge from the press to a step taken in the cave: the watched bytes on every frame, a picture every ninth. The
+state is a public battery save (Jackie's ch04) edited by the tool -- the saved place and the story bit `$7F:01F0`. Three drives:
+the bit set, the bit set with Confirm on B, the bit clear (nothing happens). A re-pin is right only when a drive changes.
+disasm/notes/ow_event_cells.md sec. 6.
