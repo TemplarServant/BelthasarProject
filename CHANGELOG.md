@@ -10,6 +10,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Mods
+- Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
+  are drawn past the SNES's edge; until now they were shown at the game's own rate.
+
 ### Menu
 - The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
   past the last tech.

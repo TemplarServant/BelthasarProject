@@ -321,7 +321,14 @@ Not the cartridge's: a player option (settings.h `interpolate`, off in every hea
   value. Whole pixels; the brightness, the fixed colour and the memories are the frame's.
 - **The gate.** The host (`hostSeqFrame`, src/field.c) redraws each stage frame at t = 256 and draws between only when
   that is the frame shown, byte for byte: a picture something else finished (entry 5's line-211 IRQ, a frame the gate
-  warp held) is shown still, as before. A stage with its own art past the edge (`g_seqPicArt`) is not drawn between.
+  warp held) is shown still, as before.
+- **The art past the edge** (2026-12-23). Entry 3 (the Blackbird, with the scene adjustments or the Steam margins) and entry 6
+  (the Epoch, in any widescreen) draw their sides from `src/scene_art.c` through `g_seqPicArt`; until then such a frame was
+  shown still. The record keeps which art the frame drew with, and the frame between asks it as the frame did: each line in
+  order (layer -2, under the registers between), then the pixels, so a side stands with the layer it belongs to. The art keeps
+  a few values from the lines (entry 3: the sky lines' and the planet's V scroll), so the frame's own lines are shown to it
+  again before the call returns. The frame's start (layer -1: the machine read from
+  the maps and tiles) is not asked again: what it built for the frame still stands.
 - **Measured** (`CT_SEQBETWEENCHECK=1`, headless): the gate warp (scene 8) 879 / 879 frames reproduced at t = 256, 701 moving
   at t = 128; the attract's race and panorama 656 / 656, 608 moving, 347 of them exactly the frame before at t = 0 (the
   others: the art, the colours or a sprite's cell changed between the two frames, which is not movement). About 1.7 ms a
