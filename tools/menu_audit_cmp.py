@@ -48,7 +48,7 @@ SHIFT = int(os.environ.get('MENUAUDIT_SHIFT', '2'))
 MENU_PRESS = int(os.environ.get('MENUAUDIT_PRESS', '1'))
 
 
-PADWORD = ('openheld', 'itemkeys', 'techkeys')           # drives whose masks go to the port as they are (walkscript H), two keys at once included
+PADWORD = ('openheld', 'itemkeys', 'techkeys', 'techmembers')           # drives whose masks go to the port as they are (walkscript H), two keys at once included
 
 
 def P(*pairs):                                          # (mask, frame) = a tap; (mask, frame, n) = held n frames
@@ -315,6 +315,11 @@ DRIVES = {
                    *([(0x20, 270 + 20 * i) for i in range(7)]
                      + [(0xA0, 450, 60), (0x30, 530, 40), (0x820, 600), (0x820, 630), (0x410, 660), (0x410, 690), (0x420, 720)])),
                  130, 750, 790),
+    # The Tech screen's member column over the whole roster ($7F:0000 = 49), Down held 150 frames and Up held 150: after each
+    # member's slide the arrow repeats at once (C2/B6AA). (The scroll bar's arrow is a line off on f158, f159 and f204.)
+    'techmembers': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,
+                    {0x10000: 0x49, 0x2984: 3, 0x2985: 5, 0x2986: 6},
+                    P((0x200, 4), (0x80, 50), (0x80, 60), (0x100, 90), (0x20, 120, 150), (0x10, 290, 150)), 205, 460, 500),
     # The Custom control pad: the live map's Confirm ($2993) is Y and its Cancel ($2994) Select, poked on both sides. X, Right
     # (Item), Y (in), Down, A (nothing), Y (the row picked up), B (nothing), Select x3 (back out).
     'remap': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,

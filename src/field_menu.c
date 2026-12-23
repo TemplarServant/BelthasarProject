@@ -1145,6 +1145,7 @@ void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHe
                                fm->s7[MR_SLIDE_COUNTER] = (uint8_t)(12 - fm->menuMemSlide); }
     else {
       fm->menuMemSlide = 0; fm->s7[MR_SLIDE_COUNTER] = 0; fm->s7[MR_SLIDE_STEP] = 0; fm->s7[MR_PARTY_SPRITE_Y_OFS] = 0;
+      fm->s7[MR_FAST_SCROLL_REQ]--;                                                     // 2B6AA DEC $0D18
       int was71 = fm->s7[0x0071];
       fm->s7[0x0071] = (uint8_t)(fm->s7[MR_TECH_MEMBER_ROW] + fm->s7[MR_TECH_MEMBER_SCROLL]);
       fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[0x0071]];
