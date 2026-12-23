@@ -42,6 +42,9 @@ static inline int owMapPx3(const CtFrameWorldMap* mp, int wx, int wy, int* prio)
   *prio = (e >> 13) & 1;
   return v ? ((e >> 10) & 7) * 4 + v : 0;
 }
+// The row of an OAM entry a line shows: the PPU's 8-bit difference, so an entry near line 255 comes in at the top. A placard's
+// piece moved placardDy lower has its place in the picture, not in the OAM: no wrap (issue #446).
+static inline int owObjRow(int oamY, int line, int plc, int placardDy) { return plc ? line - oamY - placardDy : (uint8_t)(line - oamY); }
 // ---- The OBJ layer: snes/ppu.c's ppu_evaluateSprites over the OAM the raster shows ----
 // What C2/0CEA put in the OAM shadow one frame earlier, from the VRAM the loader filled, with OBSEL $60 (C2/0048).
 // An OAM y of N first shows on fb row N. The widescreen draws the era placard's pieces placardDx further left; the
@@ -59,8 +62,8 @@ static void worldObjLine(const CtFrameWorldObjs* fw, int y, uint8_t* pix, uint8_
     const CtFrameObj* q = &fo->e[i];
     int size = q->size;
     const int plc = fw->placard[i];
-    uint8_t row = (uint8_t)(line - q->y - (plc ? fw->placardDy : 0));
-    if (row >= size) continue;
+    int row = owObjRow(q->y, line, plc, fw->placardDy);
+    if (row < 0 || row >= size) continue;
     int x = q->x < 0 ? q->x + 512 : q->x;
     if (x > 255 && !(X0 > 0 && x < W - X0 + 32)) x -= 512;
     if (plc) x += fw->placardDx;
@@ -73,12 +76,12 @@ static void worldObjLine(const CtFrameWorldObjs* fw, int y, uint8_t* pix, uint8_
     const CtFrameObj* q = &fo->e[i];
     int size = q->size;
     const int plc = fw->placard[i];
-    uint8_t row = (uint8_t)(line - q->y - (plc ? fw->placardDy : 0));
+    int row = owObjRow(q->y, line, plc, fw->placardDy);
     int x = q->x < 0 ? q->x + 512 : q->x;
     if (x > 255 && !(X0 > 0 && x < W - X0 + 32)) x -= 512;
     if (plc) x += fw->placardDx;
     int tile = q->tile & 0xFF, palette = q->pal, prio = q->prio, hflip = q->hflip;
-    if (q->vflip) row = (uint8_t)(size - 1 - row);
+    if (q->vflip) row = size - 1 - row;
     for (int col = 0; col < size; col += 8) {
       if (!(col + x + X0 > -8 && col + x + X0 < W)) continue;
       if (++tiles > 34) break;
@@ -120,12 +123,11 @@ static void worldObjLinePieces(const CtFrameWorldObjs* fw, int y, uint8_t* pix, 
 }
 
 // An OBJ line of the picture: the 224 lines' row y + y0 (R6). The widescreen's main pass draws the uncut pieces
-// (`pieces`), the rest the OAM -- which past the view's lines draws nothing: there the pieces, or none.
+// (`pieces`), the rest the OAM -- which past the view's lines draws nothing: there the pieces, at any width.
 static void owObjLineAt(const CtFrameWorldObjs* fo, const CtFrameWorldView* vw, int y, uint8_t* pix, uint8_t* pri, uint8_t* oi, int16_t* pi, int pieces) {
   const int W = vw->W, X0 = vw->X0, line = y + vw->y0, out = line < 0 || line >= CAMH;
   static int16_t pscratch[OW_WMAX];
-  if (X0 > 0 && (pieces || out)) { worldObjLinePieces(fo, line, pix, pri, pi ? pi : pscratch, W, X0); return; }
-  if (out) { memset(pix, 0, (size_t)W); return; }
+  if (out || (pieces && X0 > 0)) { worldObjLinePieces(fo, line, pix, pri, pi ? pi : pscratch, W, X0); return; }
   worldObjLine(fo, line, pix, pri, oi, W, X0);
 }
 #define OW_HDMA_LINE 0

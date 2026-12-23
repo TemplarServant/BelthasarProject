@@ -48,6 +48,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
 - In the extra lines of that picture, the circles and windows that cover part of a scene stand where they do in the lines next
   to them. "Fill the bottom lines" moves the black disc over the sun with the rest of the picture (#435).
+- With that picture on in a window taller than wide, the world map shows the era's name ("1000 A.D.") once, at the bottom left; it
+  could show twice, only near the top, or not at all. A bird that crosses the edge of the game's own lines is no longer cut
+  there (#446).
 - With the frames between on, on a display faster than 60 Hz, a scene's light falls on the figures too: the lights of the fair
   at night, those of Frog's Burrow and of the Sun Keep of 65,000,000 B.C. They were left out of it. In the last talk at
   Leene Square the background no longer takes the light twice (#422). Where Lavos wakes, the moon shows only inside its
