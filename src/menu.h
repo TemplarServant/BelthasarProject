@@ -254,6 +254,9 @@ typedef struct CtMenuTechState {
   int noList;                   // no list and no bar yet (the build frame, C2/B979; the ribbon's preview)
   int listRan;                  // the list's own handler has run since the A that opened it (C2/B724 JSR C2/BDEB)
   int slideDir, slideO;         // the member column's one-member scroll (C2/B5C8): +1 / -1 and its lines, 0 = at rest
+  int listO;                    // the list's one-row slide ($0DAB: +-3, 6, 9 lines up, 0 = at rest), `scroll` the new window's
+  int pageTop;                  // a page's yield: the list's top the rows on the screen still have, -1 = `scroll`
+  int colRow;                   // the row whose participants the column still shows (the slide's, a page's yield), -1 = `row`
   int barId, barX, barN;        // C2/FA49's line: $0D77, where it types, how many characters it has typed
   int scrollbar;                // C2/8BB8's task is on
   int tgt;                      // the target select's member ($54 - 8), -1 = not in it
@@ -366,6 +369,10 @@ void CtMenuListWindow(uint8_t* mem, int page, int count, unsigned dividend);
 // the caller staged in $0DD9; a clamp at either end also puts the cursor (*cell = $54) on $0DDB / $0DDC. Returns 1
 // when the scroll moved ($0DD9 / $0D95 = the new scroll, $81 = FF).
 int CtMenuListPage(uint8_t* mem, int pageBits, int* cell);
+// C2/EB9B's words of a list's one-row slide (Equip, Item, Tech, the shop's buy and sell lists), `dir` +1 = the rows go up:
+// $0D22 = +-3 lines a step, $0D24 = 4 steps -- and the arrow's repeat, if it has just fired at its fast rate, a frame
+// shorter, so that a held arrow starts the next row on the frame the slide ends.
+void CtMenuListSlideSeed(uint8_t* mem, int dir);
 // C2/8BB8's picture: the scrollbar task's two arrows from $0D92-$0D9A (see menu.c).
 void CtMenuRenderScrollbar(const CtMenuHost* h, uint8_t* fb);
 // C2/E9E2 + the nav records at $7E:9380 (6 bytes per cell: [x, y, up, down, left, right]).

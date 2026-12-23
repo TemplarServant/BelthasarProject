@@ -42,12 +42,13 @@ REC = 6 + 128 * 112 * 3
 KEY = {0x100: 'a', 0x1: 'b', 0x10: 'u', 0x20: 'd', 0x40: 'l', 0x80: 'r', 0x200: 'm', 0x1100: 'a'}
 # 0x1100 = a field A (a talk that opens a shop): the field reads it on its own frame on both sides, so it is not shifted
 # (the menu's presses are, a frame -- MENU_PRESS); the oracle gets A (0x100).
-HOLD = {0x400: 0x20, 0x800: 0x10}
+HOLD = {0x400: 0x20, 0x800: 0x10, 0x2: 0x04, 0x4: 0x02}   # L, R, Y, Select: no walkscript letter, so CT_HOLDBTN's $00F2 bits
+START = 0x8                                             # (with another key: held under it, the lists' fast scroll)
 SHIFT = int(os.environ.get('MENUAUDIT_SHIFT', '2'))
 MENU_PRESS = int(os.environ.get('MENUAUDIT_PRESS', '1'))
 
 
-def P(*pairs):
+def P(*pairs):                                          # (mask, frame) = a tap; (mask, frame, n) = held n frames
     return list(pairs)
 
 
@@ -150,6 +151,18 @@ DRIVES = {
                   P((0x200, 80), (0x80, 130), (0x80, 140), (0x100, 180), (0x80, 210), (0x100, 240),
                     *[(0x20, 270 + 20 * i) for i in range(7)], (0x1, 450), (0x1, 480)),
                   130, 510, 580),
+    # ...and past the window's edge: Down on the last visible row (C2/B72F: the rows slide three frames, C2/B78D's loop), the
+    # same at the list's end (nothing), R (a page back, C2/93BF), L (a page on), R, Down, Up x8 (the last at the first cell),
+    # B; the list again, Down x7, and with START held a Down past the edge (C2/EA53's DEC $0D18: no slide), Up x8, B.
+    'techscroll': ('saves/tech_double.state', 'saves/field_re/tech_double.lakewram', 1,
+                   {0x2980: 0x00, 0x2981: 0x03, 0x2837: 0xFF, 0x283A: 0xFF, 0x283E: 0xE0, 0x283F: 0xE0, 0x2840: 0xE0,
+                    0x2841: 0xE0},
+                   P((0x200, 80), (0x80, 130), (0x80, 140), (0x100, 180), (0x80, 210), (0x100, 240),
+                     *[(0x20, 270 + 20 * i) for i in range(7)], (0x20, 450), (0x20, 480), (0x800, 510), (0x400, 540),
+                     (0x800, 570), (0x20, 600), *[(0x10, 620 + 20 * i) for i in range(8)], (0x1, 800),
+                     (0x100, 830), *[(0x20, 860 + 20 * i) for i in range(7)], (0x28, 1010),
+                     *[(0x10, 1030 + 20 * i) for i in range(8)], (0x1, 1200)),
+                   130, 1230, 1300),
     # ...and the Dual tech cast from the menu: A on Aura Whirl at 270 (both casters pay, everyone is healed), then B out.
     'techdualcast': ('saves/tech_double.state', 'saves/field_re/tech_double.lakewram', 1, {},
                      P((0x200, 80), (0x80, 130), (0x80, 140), (0x100, 180), (0x80, 210), (0x100, 240), (0x100, 270),
@@ -275,6 +288,27 @@ DRIVES = {
                            + [(0x10, 330 + 12 * i) for i in range(12)]
                            + [(0x1, 490), (0x1, 520), (0x1, 550), (0x1, 580)])),
                        20, 610, 670),
+    # The arrows' repeat (C2/84EC-8544 with C2/8473's rate): Down held 90 frames in the Item list (32 frames, then every 5),
+    # Up straight after it, START held under Up (C2/EA53's $0D18: a row a frame, no slide), Down with START, then a plain Down.
+    'itemhold': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,
+                 dict([(0x2403 + i, 0x02 + i) for i in range(28)] + [(0x2503 + i, 0x01) for i in range(28)]),
+                 P((0x200, 4), (0x80, 50), (0x100, 80), (0x20, 130, 90), (0x10, 220, 60), (0x18, 300, 40), (0x28, 360, 50),
+                   (0x20, 440, 20), (0x1, 490), (0x1, 520), (0x1, 550)),
+                 20, 580, 640),
+    # The Custom control pad: the live map's Confirm ($2993) is Y and its Cancel ($2994) Select, poked on both sides. X, Right
+    # (Item), Y (in), Down, A (nothing), Y (the row picked up), B (nothing), Select x3 (back out).
+    'remap': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,
+              dict([(0x2403 + i, 0x02 + i) for i in range(12)] + [(0x2503 + i, 0x01) for i in range(12)]
+                   + [(0x2993, 0x04), (0x2994, 0x02)]),
+              P((0x200, 4), (0x80, 50), (0x2, 80), (0x20, 110), (0x100, 130), (0x2, 150), (0x1, 180), (0x4, 210), (0x4, 240),
+                (0x4, 270)),
+              20, 330, 380),
+    # The shop's lists under held keys: 'shopscroll''s 16 items; Buy, Down held 110 frames, Up 90, START + Down, START + Up,
+    # L held 60 (the page buttons repeat too: C2/E9B5 reads $F4), R held 60, B, B.
+    'shophold': ('saves/field_re/shop90_lake.state', 'saves/field_re/shop90.lakewram', 5, {0x12866: 0x89},
+                 P((0x1100, 10), (0x100, 162), (0x20, 230, 110), (0x10, 345, 90), (0x28, 450, 60), (0x18, 520, 60),
+                   (0x400, 590, 60), (0x800, 660, 60), (0x1, 740), (0x1, 770)),
+                 20, 800, 850),
     # A shop's buy list scrolled: the fair merchant (loc 5) turned into shop $09 (16 items: its script byte $7F:2866 = 89,
     # shop_screen.md), the talk (a field A), Buy, Down x10 (the list's one-row slide C2/D84F), Up x10, L, R (C2/93BF),
     # B, B.
@@ -348,6 +382,12 @@ DRIVES = {
                  (0x10, 465), (0x100, 490), (0x80, 515), (0x80, 535), (0x20, 560), (0x40, 585), (0x100, 610),
                  (0x20, 640), (0x100, 665), (0x80, 690), (0x100, 715), (0x1, 745), (0x1, 780)),
                20, 820, 880),
+    # The Config's Battle Gauge Speed strip (cell 10, C2/C164) with Right held 40 frames: 4 -> 5 on the press, 6 at +32, 7 at
+    # +37; then Left held 80 frames, B, B.
+    'cfghold': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130, {},
+                P((0x200, 4), (0x80, 50), (0x80, 60), (0x80, 70), (0x100, 100), (0x80, 140), (0x100, 165), (0x80, 190, 40),
+                  (0x40, 250, 80), (0x1, 350), (0x1, 380), (0x1, 410)),
+                20, 440, 500),
     # The Config's cursor memory ($0D88, cell 2): X, R x3 (Config), A, Down x2, A (on), B (packed: $2990 bit 5), B (the
     # menu closes on the Config tab), X at 340 (C2/99D9: the ribbon reopens on $0411 = 3), B.
     'cursormem': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130, {},
@@ -466,12 +506,12 @@ PORT_ENV = {'shopscroll': {'CT_SHOPNO': '09'}}
 
 def oracle_script(presses, total):
     parts, t = [], 0
-    for m, f in presses:
+    for m, f, *n in presses:
         if f >= total:
             break
         if f > t:
             parts.append('0:%d' % (f - t))
-        n = min(2, total - f)
+        n = min(n[0] if n else 2, total - f)
         parts.append('%X:%d' % (m & 0xFFF, n))              # (0x1100, the field A, is A to the oracle)
         t = f + n
     if total > t:
@@ -499,16 +539,20 @@ def run_port(d, outdir, thumbs, shots=(), dump_at=None, name=None):
     sp = os.path.join(outdir, '_seed.lakewram')
     open(sp, 'wb').write(bytes(b))
     walk, t, hold = [], 0, []
-    for m, f in presses:
+    for m, f, *n in presses:
+        n = n[0] if n else 1
+        if m & START:
+            hold.append('1@%d:%d' % (f + MENU_PRESS, n))
+            m &= ~START
         if m in HOLD:
-            hold.append('%X@%d:1' % (HOLD[m], f + MENU_PRESS))
+            hold.append('%X@%d:%d' % (HOLD[m], f + MENU_PRESS, n))
             continue
         pf = f + (1 if m in (0x1100, 0x200) else MENU_PRESS)   # the cartridge reads it a frame later (the menu: see
         # MENU_PRESS); a field talk too, as every field key (docs/TESTING.md, the alignment)
         if pf > t:
             walk.append('n:%d' % (pf - t))
-        walk.append('%s:1' % KEY[m])
-        t = pf + 1
+        walk.append('%s:%d' % (KEY[m], n))
+        t = pf + n
     walk.append('n:%d' % max(1, end - t))
     # the port's battery: an erased cart in the drive's own file (CT_SRAM_FRESH ignores what is on disk) -- a drive that
     # saves (owsavecol) must neither read nor overwrite the player's ct_sram.srm in the repo root, and must be repeatable

@@ -26,6 +26,7 @@
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
 #include "menu_ram.h"
+#include "field_ram.h"
 #include "battle_ram.h"
 
 
@@ -222,6 +223,12 @@ int CtMenuListPage(uint8_t* mem, int pageBits, int* cell) {
   return 1;
 }
 
+void CtMenuListSlideSeed(uint8_t* mem, int dir) {
+  mem[MR_SLIDE_STEP] = (uint8_t)(3 * dir);                                     // 2EC1E STX $0D22
+  mem[MR_SLIDE_COUNTER] = 4;                                                   // 2EC27 STX $0D24
+  if (mem[FR_PAD_REPEAT_COUNT] == 5) mem[FR_PAD_REPEAT_COUNT] = 4;             // 2EC2A-2EC33
+}
+
 // C2/8BB8, the scrollbar task (slot 4): the up and down triangles (tile 22, attr 30 / B0) at X = $0D92, the up one at Y
 // = $0D93 + hi($0D95 x $0D98) + lo($0D95 x $0D99) and the down one 8 below, on the blink's on phase ($0D97 bit 0) with
 // $0D9A clear and $0D94 != 0; no up arrow at scroll 0, no down arrow once $0D95 >= $0D94. The caller draws this while
@@ -300,7 +307,7 @@ void CtMenuConfigBuild(uint8_t* mem) {                  // C2/C3B5 (nav copy) + 
   mem[CFG_MIRROR + 4] = 0; mem[CFG_MIRROR + 5] = 0; mem[CFG_MIRROR + 6] = 0;  // the three sub-mode flags
   mem[MR_NAV_FREEZE] = 0;                                      // the cursor freeze (cell 6's edit mode) starts clear
   cfgCheckboxes(mem);                                   // C2/C340 JSR C2/C3E4
-  CtMenuConfigRebuildLive(mem);
+  cfgLabels(mem);                                       // C2/C349 JSR C2/C57A: the labels alone, the live map as it stands
 }
 
 int CtMenuConfigNav(const uint8_t* mem, int cell, int dir) {

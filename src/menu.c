@@ -1773,7 +1773,7 @@ void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt, int memberRow, 
             CtFrameItemMenu f;
             CtMenuItemFill(h, &s, &f); CtMenuDrawItem(h, fb, &f); break; }
     case 2: {   // Tech preview: the party and the tabs alone
-            CtMenuTechState s = { .row = -1, .selSlot = -1, .noList = 1, .tgt = -1 };
+            CtMenuTechState s = { .row = -1, .selSlot = -1, .noList = 1, .tgt = -1, .colRow = -1, .pageTop = -1 };
             // $0418: 0 after a ribbon move (C2/9A5C), the screen's last tab after its B (C2/9B71 -> C2/B960 redraws no
             // tab)
             s.tab = (h->mem && h->mem[MR_TECH_TAB] < 3) ? h->mem[MR_TECH_TAB] : 0;

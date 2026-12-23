@@ -1319,6 +1319,21 @@ written by `C2/84B8`, and `$FD` counts down one per frame (`f168 051F`, `f169 05
 - the cursor mover and `C2/C164` read `$F5`/`$5A` (**repeating**); Confirm/Cancel read `$F0`
   (**never repeating**).
 
+`$18` / `$19` here are `$0D18` / `$0D19` (the direct page is `$0D00`). In the port the machine is the ROM's own words: CtJoypadPoll
+(C2/84EC) between C2/8473's head and tail, `fieldPadMenuNmi` (src/field_pad.c), on every frame the menu's NMI is installed (from the
+shell's first NMI to the end of the close); the screens read `$F3` / `$F5`. `$0D19` steps down on the press itself, so the second
+repeat comes 5 frames after the first. `$0D18` is a request of one frame: C2/EA5E makes it while START is held in a list that
+scrolls ("a repeat every frame" for what is held with it) and C2/84BB clears it. And C2/EB9B, a list's one-row slide, turns a
+countdown of 5 into 4 (2EC2A): an arrow held in a scrolling list starts the next row on the frame the slide of the last ends.
+Checks `field-menu-dpad-autorepeat`, `menu-item-held-arrow-vs-oracle`, `menu-config-held-arrow-vs-oracle`.
+
+Which buttons those are is the map's: C2/E984 builds `$0D1D` from `$F0 & $2993` (80, Confirm), `$F0 & $2994` (40, Cancel) -- the
+new presses, no repeat -- and `$F4 & $2999` (02), `$F4 & $299A` (01), the page buttons, which repeat (a held L or R turns a page
+more 32 frames on). Every menu screen reads it, the shop and the naming included (the naming's Start is `$F0 & 01`, C2/E224). The
+port's `aNew` / `bNew` and page bits are the same expressions (`fieldMenuInput`). The Config's build (C2/C349) only lays the pad's
+labels (C2/C57A); `$2993-$299B` is rebuilt by C2/C54F, from the Control Pad cell and the pad editor alone. Checks
+`menu-remapped-confirm-and-cancel-vs-oracle`, `menu-shop-held-keys-vs-oracle`.
+
 This is a general machine that belongs to the whole menu, not to screen 4 - every screen that calls
 `C2/E984` (37 sites, ROM scan of `20 84 E9`) inherits it.
 
@@ -1547,12 +1562,8 @@ exactly the eleven defaults 2.10 lists.
 ### AV-15. NEW OPEN / BLOCKED items this pass raises
 
 1. **The `$18` fast path in `C2/8473`** (`$18 != 0` -> `$FC = $FD = 1`, i.e. a repeat on *every*
-   frame) is derived but never observed: `$7E:0018` reads `$C2` at every frame boundary because
-   `C2/8273` uses the same direct-page byte as the bank of the `[$16]` screen-handler pointer, and
-   `C2/84BB` `STZ $18` clears it inside `C2/8473`. Whichever menu screen sets `$18` deliberately
-   (candidates: `C2/0A76`, `C2/6AF5`, `C2/F578`, `C2/94D3`, `C2/77EF`) was not identified.
-   *Unblocked by:* a `--hookpc`-style trace of bank `C2` (the existing `--hookpc` is bank-`C0`
-   only, the same wall 6.2 hit).
+   frame) -- CLOSED: the byte is `$0D18`, and its writers are C2/EA5E (START held in a list that scrolls) and
+   the ends of the member slides (C2/9E72, C2/B6AA). Observed in `menu-item-held-arrow-vs-oracle`.
 2. **`$7E:0083`.** `C2/84C4..84CB` sets it when Cancel **and** Start are held together
    (`LDA $7E2994 / ORA #01 / AND $00F2 / CMP`). I did not find its reader, and it is *not* the
    `$0D83` forced-B of `C2/E9CD` (different address). It is the obvious candidate for 6.8's

@@ -1204,10 +1204,7 @@ void fieldSequenceFrame(FieldMain* fm) {
 void fieldMenuPhaseFrame(FieldMain* fm) {
     if (g_mbOn) mbDrain();                               // the menu NMI's C2/8663: the records the last frame queued
     mbDumpAt(fm->frameNo);                                   // CT_MENUBUF_DUMP (docs/DEBUG_SURFACE.md)
-    fieldPadNmi(fm->padSerial);                              // the NMI's pad latch runs under the menu too (no other path reached this frame)
-                                                           // (fieldFree ran at the hop) but the menu program is
-                                                           // the same one -- s7/glb were hoisted above the
-                                                           // module split for this reason.
+    // (Over the world map too: fieldFree ran at the hop, but the menu program is the same one, on the same s7 / glb.)
     if (fm->menuPhase == 2) {                                  // the shell's frame count (see menuShellF)
       fm->menuShellF++;
       if (fm->menuShellF == fm->menuShellS0 - 1 && !fm->inWorld) fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;   // C2/8073 `STZ $0407` (the overworld never set it)
@@ -1216,10 +1213,13 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
       // port keeps no $7E:4E00: those words are not known (fieldRingMenuOpen).
       if (!fm->inWorld && (fm->menuScreen == 4 || (fm->menuScreen == 0 && fm->menuOpt == 3))) fieldRingSpan(0x6E00, 0x6FFF, 0);
     }
+    // The pad latch: the menu's NMI (C2/844D JSR C2/8473), or the field's under the entry fade and the resume.
+    const int menuNmi = (fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4;
+    if (menuNmi) fieldPadMenuNmi(fm->padSerial); else fieldPadNmi(fm->padSerial);
     // $7E:0D00, C2/8ECC's RNG cursor: C2/842F increments it in the menu's NMI, so once per frame from the first menu
     // NMI (S0 = C+16) through the close's fade-out; C2/940D's WRAM fill zeroed it at the switch (after the RTL C0/0905
     // puts the field's byte back).
-    if ((fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4) {
+    if (menuNmi) {
       fm->menuRngCur = (fm->menuRngCur + 1) & 0xFF;
       fm->s7[0x0D00] = (uint8_t)fm->menuRngCur;
     }

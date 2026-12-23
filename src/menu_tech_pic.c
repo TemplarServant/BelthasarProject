@@ -134,7 +134,10 @@ void CtMenuDrawTech(const CtMenuHost* host, uint8_t* fb, const CtFrameTechMenu* 
     mNumR(h, fb, f->need, 120, 88);
   }
   mTechTabs(fb, f->tab);
-  for (int i = 0; i < f->rowN; i++) mTechRow(h, fb, &f->row[i], 60 + i * 12);
+  uint8_t* list = f->listSlide ? mListStrip : fb;                  // (a slide moves the rows as one strip, cut to the bands:
+  if (f->listSlide) mListStripClear();                             //   $7E:9300's eight of 12 lines from line 56)
+  for (int i = 0; i < f->rowN; i++) mTechRow(h, list, &f->row[i], 60 + (f->row0 + i) * 12);
+  if (f->listSlide) mListStripBlit(fb, 56, 56 + 12 * CT_TECH_ROWS, f->listSlide);
   for (int k = 0; k < 3; k++)                                      // the target overlay, in the list's window
     if (f->target[k].panel.on) mPanelDraw(h, fb, MP_X + 112, 48 + 32 * k, &f->target[k].panel, 8, 0);
   // the sprites, the OAM's order (C2/F657: the lowest character id on top, as the Item overlay's)

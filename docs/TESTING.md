@@ -1569,6 +1569,16 @@ puts slot 2 of ctsave02-future.srm at 1DA (`--loc`, the checksum made again) and
 `menu-save-screen-era-unknown-vs-oracle` loads ctsave16-lavos.srm's slot 0 and goes to the menu's Save screen. Re-pin only
 with the cartridge's evidence: the lines count differences, and 0 is the only right number.
 
+### The menus' pad: held arrows, START, L / R and a Custom control pad
+
+Five `tools/menu_audit_cmp.py` drives, every frame against the rule's cartridge: `itemhold` (`menu-item-held-arrow-vs-oracle`: an
+arrow held in a list that scrolls, START under it), `cfghold` (`menu-config-held-arrow-vs-oracle`: the plain repeat, 32 frames
+then every 5), `techscroll` (`menu-tech-list-scroll-vs-oracle`: the Tech list's slide and pages), `shophold`
+(`menu-shop-held-keys-vs-oracle`: the same in a shop, L and R held) and `remap` (`menu-remapped-confirm-and-cancel-vs-oracle`:
+`$2993` / `$2994` poked to Y and Select on both sides). `field-menu-dpad-autorepeat` is the port alone, in the quick tier. In a drive a
+press is `(mask, frame)` or `(mask, frame, n)`, held n frames; START, L, R, Y and Select go through CT_HOLDBTN, so they combine
+with an arrow.
+
 ### menu-exchange-vs-oracle (`tools/menu_exchange_cmp.py`)
 
 The party exchange (menu mode 5, screen `$07`): the field's Y at storyline 0x49 opens it, the song task posts `14 3E` and

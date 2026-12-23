@@ -464,8 +464,9 @@ typedef struct CtFrameTechMenu {
   int slide;                    // the lines the column is moved up by this frame (0 = at rest). A slide has a fourth
                                 //   member: the first one is leaving (slide > 0) or coming in (slide < 0)
   int need;                     // the "Skill Pts Need" block's TP, -1 = none
-  int rowN;                     // the list's rows (0: not drawn)
-  CtFrameTechRow row[CT_TECH_ROWS];
+  int rowN, row0;               // the list's rows (0: not drawn) and the window's row the first stands on: a slide has one
+  CtFrameTechRow row[CT_TECH_ROWS + 1];   // row more, the one leaving or coming in (row0 = -1: above)
+  int listSlide;                // the lines the list is moved up by this frame (0 = at rest)
   CtFrameHand hand;
   char bar[40]; int barX;       // the bottom bar's line, as far as it is typed, and where it starts
   CtFrameScrollbar scrollbar;

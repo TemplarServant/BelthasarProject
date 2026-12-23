@@ -266,10 +266,7 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   else { fieldRingMenuOpen(fm->menuExchOn != 0, fm->menuLoaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
                            MENU_RIBBON() && !fm->menuTest);   // (the ribbon's mode: mb*; not the --menutest tour)
          g_ringForeign = 0; fieldMapVouchForget(); }
-  fm->menuPhase = 2; fm->menuT = 0; fm->prevBBtn = 1; fm->menuSprBuiltAtP = 0;   // require a fresh B press to close ($00F6 is an
-                                                     // edge byte - a key held across the open must not
-                                                     // instantly dismiss the screen)
-  fm->prevLBtn = fm->prevRBtn = fm->prevABtn = 1;                // same edge guard for the ribbon L/R/A keys
+  fm->menuPhase = 2; fm->menuT = 0; fm->menuSprBuiltAtP = 0;
 
   // $0407 is released by C2/8073 at C+15 (menuShellF == 15 below), the frame before the first menu NMI.
   fm->menuShellF = 0; fm->menuBri = 0; fm->menuRngCur = 0;   // C2/940D's fill zeroes $0D00 / $0D10

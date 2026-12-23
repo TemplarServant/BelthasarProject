@@ -20,6 +20,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   the game's own names again (a fight already showed the right one). Names with quotes print right in all of them, and so
   do the six tech descriptions that begin with a name.
 - The list of who can use an item has its second column in place; it stood 8 pixels to the right.
+- An arrow held down in any menu repeats at the cartridge's pace: the second step came 32 frames after the first instead of 5.
+- START held with an arrow runs through a long list a row a frame, and only while it is held; the lists went on jumping
+  without their slide after it was released.
+- The menus and shops obey a Custom control pad (Config): they always took A as Confirm and B as Cancel. A held L or R goes on
+  turning pages in the shop too.
+- The Tech list slides when it scrolls, L and R turn its page, and its scroll arrow points the way there is more.
 - The Load and Save screens show the tens of the hours (a save of 16:19 read 06:19) and 99:59 past a hundred hours.
 - The last line of the Load screen's third save is drawn in window colours other than the first.
 - With the cursor memory on, the menu opens on a member who is still there: after the party changed, the Equip preview

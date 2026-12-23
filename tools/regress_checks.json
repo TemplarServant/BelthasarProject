@@ -17188,8 +17188,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "    if (aHeld && !fm->prevABtn) {                        // A / confirm (C2/9A77-9A81): $0067 := opt+1, $68 := 0,",
-          "replace": "    if (aHeld && !fm->prevABtn) { menuSfx(fm->s7, 0x00, \"ribbon-a\");   /* MUT: sound the A press itself */",
+          "find": "    if (aNew) {                        // A / confirm (C2/9A77-9A81): $0067 := opt+1, $68 := 0,",
+          "replace": "    if (aNew) { menuSfx(fm->s7, 0x00, \"ribbon-a\");   /* MUT: sound the A press itself */",
           "why": "C2/9A77 posts NOTHING -- measured: on the frame $0067 changes there is no C7:0196 consume and $0D76 stays 00. Sounding the press adds an event the ROM does not have"
         }
       ]
@@ -22361,7 +22361,7 @@
         "ct_assets.dat"
       ],
       "expect": [
-        "menucfg: cell=10 sub=1 work=000000000106000001010400 packed=84A001"
+        "menucfg: cell=10 sub=1 work=000000000107000001010400 packed=84A001"
       ],
       "pin": [
         "^menucfg: "
@@ -22370,19 +22370,25 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/field_sfx.c",
-          "find": "  if (!r->prev) { r->prev = 1; r->idx = 1; r->ctr = reload[1]; return 1; }   // the edge itself\n  if (--r->ctr <= 0) { r->ctr = reload[r->idx]; if (r->idx) r->idx--; return 1; }",
-          "replace": "  if (!r->prev) { r->prev = 1; return 1; }   /* MUT: edge only, no repeat */",
-          "why": "restores the pure-edge model: a held direction moves the cursor ONCE and stops, which is what the port did on every menu screen before $00F4's countdown was ported"
+          "file": "src/field_menu.c",
+          "find": "dirNav = fm->s7[MR_PAD_NAV + 1];",
+          "replace": "dirNav = fm->s7[MR_PAD_NEW + 1];   /* MUT: edge only, no repeat */",
+          "why": "$F1 instead of $F5: a held direction moves the cursor once and stops"
         },
         {
-          "file": "src/field_sfx.c",
-          "find": "  static const int reload[2] = { 5, 0x20 };          // C2/84D0",
-          "replace": "  static const int reload[2] = { 5, 5 };  /* MUT: no initial delay before the repeat */",
-          "why": "C2/84D0 is { 05, 20 }: the FIRST repeat waits 32 frames and only then does it settle to every 5 (measured: press at f167, next at f199, then f204/f209/f214). Collapsing the delay makes a deliberate single tap run away"
+          "file": "src/field_pad.c",
+          "find": "  static const uint8_t period[2] = { 0x05, 0x20 };                      // C2/84D0\n",
+          "replace": "  static const uint8_t period[2] = { 0x05, 0x05 };                      /* MUT */\n",
+          "why": "C2/84D0 is { 05, 20 }: the first repeat waits 32 frames and only then does it settle to every 5; without the delay the 40 frames run eight steps"
+        },
+        {
+          "file": "src/field_pad.c",
+          "find": "m[MR_PAD_REPEAT_RATE] = 0;             // 2849E-284A7: DEC, floor 0\n",
+          "replace": "(void)0;   /* MUT */\n",
+          "why": "$0D19 steps down on the press itself (C2/84A3), so the period after the first repeat is 5; left at 1, the second repeat comes 32 frames after the first and the strip ends on 6"
         }
       ],
-      "notes": "THE MENU D-PAD REPEATS, and it took an adversarial re-derivation to notice: this port was pure-edge on every menu screen, so holding a direction moved the cursor once and stopped. C2/84EC-C2/8544 builds three joypad words per frame -- $00F0 the pure EDGE, $00F2 HELD, and $00F4 that edge OR the WHOLE held mask on the frames a countdown expires -- and the countdown $FD reloads from C2/84D0[$19] = { 05, 20 }, with $19 (1 while nothing is held) decremented every time $F4 fires. The cursor mover C2/E9E2 reads $F5 and the config cycle C2/C164 reads its copy $5A, so DIRECTIONS repeat; the action decode C2/E984 reads $F0, so Confirm/Cancel do NOT. Oracle measurement: press at f167, next step at f199 (+32), then f204/f209/f214/f219 (+5). The run holds RIGHT for 40 frames on the Battle Gauge Speed STRIP, whose value is an 8-step ring ($0D8B, C2/C164 `AND #07`): the edge plus two repeats take it 4 -> 6. The strip is what grades the 32-frame FIRST delay -- on the 5-cell grid ring a { 05, 05 } reload lands on the same cell by coincidence, while here it would run 4 -> 4 (eight fires). A 2-frame tap still moves exactly one step. All 37 JSR C2/E984 sites share this machine, so the fix is one helper in front of the whole menu block rather than a per-screen change. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_sfx.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_sfx.c; its find is there verbatim, the same edit."
+      "notes": "A HELD DIRECTION REPEATS IN EVERY MENU: 32 frames after the press, then every 5. C2/84EC-C2/8544 builds $00F0 (the new presses), $00F2 (held) and $00F4 (the new presses, plus all that is held when the countdown $FD ends); the menu NMI's C2/8473 sets the countdown's reload from C2/84D0[$0D19] = { 05, 20 }, $0D19 being 1 while nothing but START is held and stepping down on each frame $F4 has something -- the press included. The cursor mover C2/E9E2 reads $F5, the action decode C2/E984 reads $F0 (A and B do not repeat). The run holds RIGHT for 40 frames on the Battle Gauge Speed strip ($0D8B, C2/C164, a ring of 8): 4 -> 5 on the press, 6 at +32, 7 at +37. MEASURED on the cartridge with the same keys (tools/menu_audit_cmp.py drive cfghold, --monitor 7E0D8B): 05 at f191, 06 at f223, 07 at f228. disasm/notes/menu2_config_toggles.md, AV-4."
     },
     {
       "name": "field-menu-form-exchange",
@@ -23597,7 +23603,7 @@
         },
         {
           "file": "src/field_flow.c",
-          "find": "    if ((fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4) {",
+          "find": "    if (menuNmi) {",
           "replace": "      if (fm->menuPhase == 2 && fm->menuShellF > fm->menuShellP) {   // MUT: the RNG only in the screen's frames",
           "why": "$0D00 starts three frames late and stops at the close"
         },
@@ -39844,6 +39850,204 @@
       "notes": "tools/menu_audit_cmp.py drive technames: saves/tech_double.state with the eight records poked on both sides and Crono's and Robo's duals learned, the Dual list walked down to Max Cyclone, every frame. Six of the 118 descriptions of CC:3A09 hold a name code; the port printed them from a table decoded with the new game's names. disasm/notes/menu2_tech_screen.md, after the list of CC:3A09's strings."
     },
     {
+      "name": "menu-item-held-arrow-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "itemhold"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "menu-audit: itemhold f20-f580: 0 of 561 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "an arrow held in the Item list repeats on the cartridge's frames (32, then every 5, every 4 while the list slides), and START held under it moves a row a frame without the slide",
+      "mutations": [
+        {
+          "file": "src/field_pad.c",
+          "find": "  m[MR_FAST_SCROLL_REQ] = 0;                                            // 284BB STZ $18\n",
+          "replace": "  (void)0;   /* MUT */\n",
+          "why": "the request stands for one frame: left set, the list never slides again after START is released"
+        },
+        {
+          "file": "src/field_pad.c",
+          "find": "  if (m[MR_FAST_SCROLL_REQ]) m[FR_PAD_REPEAT_RELOAD] = m[FR_PAD_REPEAT_COUNT] = 1;   // 28476-2847F\n",
+          "replace": "  (void)0;   /* MUT */\n",
+          "why": "C2/8476: START held makes what is held repeat every frame"
+        },
+        {
+          "file": "src/menu_config.c",
+          "find": "  if (mem[FR_PAD_REPEAT_COUNT] == 5) mem[FR_PAD_REPEAT_COUNT] = 4;             // 2EC2A-2EC33\n",
+          "replace": "  (void)0;   /* MUT */\n",
+          "why": "C2/EC2A: a slide shortens the countdown to its own four frames; without it a held arrow stops a frame between rows"
+        }
+      ],
+      "notes": "tools/menu_audit_cmp.py drive itemhold: 28 kinds of item in the bag; Down held 90 frames, Up straight after it, START + Up 40 frames, START + Down 50 frames, a plain Down of 20; every frame. The repeat is C2/84EC-8544 under the menu NMI's C2/8473 (src/field_pad.c, fieldPadMenuNmi); $0D18 is C2/EA5E's request, one frame long (C2/84BB). disasm/notes/menu2_config_toggles.md, AV-4."
+    },
+    {
+      "name": "menu-tech-list-scroll-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "techscroll"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/tech_double.state",
+        "saves/field_re/tech_double.lakewram"
+      ],
+      "expect": [
+        "menu-audit: techscroll f130-f1230: 0 of 1101 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "the Tech list past its window's edges: the rows slide three frames, the old participants and description staying, L and R turn the page, START skips the slide",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "      if (!(fm->s7[MR_FAST_SCROLL_REQ] & 0x80)) {             // 2B783 LDA $0D18 / BMI ->2B7AC\n",
+          "replace": "      if (0) {   /* MUT */\n",
+          "why": "no slide: the list jumps a row at once"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "        fm->menuTechSlide = dir; fm->menuTechColRow = was;\n",
+          "replace": "        fm->menuTechSlide = dir; fm->menuTechColRow = -1;   /* MUT */\n",
+          "why": "C2/BB1F runs after the loop: the column shows the new tech's participants three frames early"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "        fm->menuTechColRow = row0; fm->menuTechPageTop = fm->menuTechScroll;\n",
+          "replace": "        fm->menuTechColRow = row0; fm->menuTechPageTop = -1;   /* MUT */\n",
+          "why": "C2/B705: the page's rows reach VRAM only after its yield"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "        fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(scWas * 4 + dir);\n        return;\n",
+          "replace": "        return;   /* MUT */\n",
+          "why": "C2/B799 INC / B79F DEC $0D95: the scroll bar's arrow moves a quarter row a frame"
+        },
+        {
+          "file": "src/menu_tech_pic.c",
+          "find": "  if (f->listSlide) mListStripBlit(fb, 56, 56 + 12 * CT_TECH_ROWS, f->listSlide);\n",
+          "replace": "  if (f->listSlide) mListStripBlit(fb, 56, 56 + 12 * CT_TECH_ROWS + 4, f->listSlide);   /* MUT */\n",
+          "why": "the table's eight bands end at line 152: rows drawn below the window"
+        }
+      ],
+      "notes": "tools/menu_audit_cmp.py drive techscroll: saves/tech_double.state with Crono's and Robo's duals learned, a list of nine; Down past the edge, at the end, R (a page back), L (a page on), Up past the top, then the same with START held; every frame. C2/B6D3-B7CB, C2/93BF, C2/EB9B. disasm/notes/menu2_tech_screen.md sec. 2.10."
+    },
+    {
+      "name": "menu-config-held-arrow-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "cfghold"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "menu-audit: cfghold f20-f440: 0 of 421 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "an arrow held on a Config strip steps it on the cartridge's frames: the press, +32, then every 5",
+      "mutations": [
+        {
+          "file": "src/field_pad.c",
+          "find": "  if (!((m[MR_PAD_HELD] & 0xFE) | m[MR_PAD_HELD + 1])) m[MR_PAD_REPEAT_RATE] = 1;",
+          "replace": "  if (0) m[MR_PAD_REPEAT_RATE] = 1;   /* MUT */",
+          "why": "C2/84AB: with nothing held the rate goes back to 32 frames; without it every press after the first repeats after 5"
+        }
+      ],
+      "notes": "tools/menu_audit_cmp.py drive cfghold: Right held 40 frames and Left 80 on the Battle Gauge Speed strip ($0D8B: 4, 5, 6 at +32, 7 at +37; 6, 5 at +32, then one every 5), every frame. src/field_pad.c, fieldPadMenuNmi."
+    },
+    {
+      "name": "menu-remapped-confirm-and-cancel-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "remap"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "menu-audit: remap f20-f330: 0 of 311 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "with the Config's Custom control pad the menus take the player's own Confirm and Cancel, and A and B do nothing",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "int aNew = (fm->s7[MR_PAD_NEW] & fm->s7[MR_BUTTON_MAP]) != 0,",
+          "replace": "int aNew = (fm->s7[MR_PAD_NEW] & 0x80) != 0,   /* MUT: A itself */",
+          "why": "C2/E9A2 `LDA $2993,Y / AND $F0`: Confirm is the map's, not A"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "bNew = (fm->s7[MR_PAD_NEW] & fm->s7[MR_BUTTON_MAP + 1]) != 0;",
+          "replace": "bNew = (fm->s7[MR_PAD_NEW] & 0x08) != 0;   /* MUT: B itself */",
+          "why": "the same for Cancel, $2994"
+        },
+        {
+          "file": "src/menu_config.c",
+          "find": "  cfgLabels(mem);                                       // C2/C349 JSR C2/C57A: the labels alone, the live map as it stands\n",
+          "replace": "  CtMenuConfigRebuildLive(mem);   /* MUT */\n",
+          "why": "the Config's build lays the labels (C2/C57A) and leaves $2993-$299B; C2/C54F runs only from the Control Pad cell and the pad editor"
+        }
+      ],
+      "notes": "tools/menu_audit_cmp.py drive remap: $2993 = 04 (Y) and $2994 = 02 (Select) poked on both sides; X, Right, Y, Down, A, Y, B, Select x3; every frame. C2/E984 builds $0D1D from `$F0 & $2993`, `$F0 & $2994`, `$F4 & $2999`, `$F4 & $299A`. disasm/notes/menu2_config_toggles.md."
+    },
+    {
+      "name": "menu-shop-held-keys-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "shophold"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/shop90_lake.state",
+        "saves/field_re/shop90.lakewram"
+      ],
+      "expect": [
+        "menu-audit: shophold f20-f800: 0 of 781 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "the shop's list under held arrows, START and held L / R moves on the cartridge's frames",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "      si.r = !fm->menuShellFirst && (fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 6]) != 0;",
+          "replace": "      si.r = !fm->menuShellFirst && (fm->s7[MR_PAD_NEW] & 0x10) != 0;   /* MUT */",
+          "why": "C2/E9B5 reads $F4: a held R turns a second page 32 frames on"
+        }
+      ],
+      "notes": "tools/menu_audit_cmp.py drive shophold: the fair merchant as shop $09 (16 items); Down 110 frames, Up 90, START + Down 60, START + Up 60, L 60, R 60; every frame. C2/E984, C2/93BF, src/field_pad.c fieldPadMenuNmi."
+    },
+    {
       "name": "menu-save-summary-renamed-characters-vs-oracle",
       "argv": [
         "python",
@@ -40952,8 +41156,8 @@
           "edits": [
             {
               "file": "src/field_menu.c",
-              "find": "      fm->s7[0x0DAB] = (uint8_t)fm->menuEqSlideO; fm->s7[MR_SLIDE_COUNTER] = (uint8_t)(4 - fm->menuEqSlideStep);\n      fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] + dir);",
-              "replace": "      fm->s7[0x0DAB] = (uint8_t)fm->menuEqSlideO; fm->s7[MR_SLIDE_COUNTER] = (uint8_t)(4 - fm->menuEqSlideStep);\n      (void)0;   // MUT"
+              "find": "      fm->s7[MR_SLIDE_OFFSET] = (uint8_t)fm->menuEqSlideO; fm->s7[MR_SLIDE_COUNTER] = (uint8_t)(4 - fm->menuEqSlideStep);\n      fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] + dir);",
+              "replace": "      fm->s7[MR_SLIDE_OFFSET] = (uint8_t)fm->menuEqSlideO; fm->s7[MR_SLIDE_COUNTER] = (uint8_t)(4 - fm->menuEqSlideStep);\n      (void)0;   // MUT"
             },
             {
               "file": "src/field_menu.c",
@@ -41170,8 +41374,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "        fm->menuMemSlide = 1; fm->menuMemDir = dir;\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[0x0DAB] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
-          "replace": "        fm->menuMemSlide = 0; fm->menuMemDir = dir;   // MUT\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[0x0DAB] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
+          "find": "        fm->menuMemSlide = 1; fm->menuMemDir = dir;\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[MR_SLIDE_OFFSET] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
+          "replace": "        fm->menuMemSlide = 0; fm->menuMemDir = dir;   // MUT\n        fm->s7[MR_SLIDE_STEP] = (uint8_t)(4 * dir); fm->s7[MR_SLIDE_OFFSET] = fm->s7[MR_SLIDE_STEP];    //   ($0D22 +-4, $0D24 12 - 1)",
           "why": "no C2/9DAF slide: the window jumps a member and $71 never settles"
         },
         {
@@ -41184,8 +41388,8 @@
           "edits": [
             {
               "file": "src/field_menu.c",
-              "find": "    fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] + fm->menuMemDir);\n    if (++fm->menuMemSlide < 12) { fm->s7[0x0DAB] = (uint8_t)(4 * fm->menuMemDir * fm->menuMemSlide); fm->s7[MR_SLIDE_COUNTER]",
-              "replace": "    (void)0;   // MUT\n    if (++fm->menuMemSlide < 12) { fm->s7[0x0DAB] = (uint8_t)(4 * fm->menuMemDir * fm->menuMemSlide); fm->s7[MR_SLIDE_COUNTER]"
+              "find": "    fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] + fm->menuMemDir);\n    if (++fm->menuMemSlide < 12) { fm->s7[MR_SLIDE_OFFSET] = (uint8_t)(4 * fm->menuMemDir * fm->menuMemSlide); fm->s7[MR_SLIDE_COUNTER]",
+              "replace": "    (void)0;   // MUT\n    if (++fm->menuMemSlide < 12) { fm->s7[MR_SLIDE_OFFSET] = (uint8_t)(4 * fm->menuMemDir * fm->menuMemSlide); fm->s7[MR_SLIDE_COUNTER]"
             },
             {
               "file": "src/field_menu.c",
@@ -41422,14 +41626,14 @@
       "mutations": [
         {
           "file": "src/menu_tech.c",
-          "find": "  if (!s->overlay && tab == 0 && rowOk && dim[s->row] && s->listRan) {\n",
+          "find": "  if (!s->overlay && tab == 0 && rowOk && dim[col] && s->listRan) {\n",
           "replace": "  if (0) {   // MUT\n",
           "why": "no C2/BDEB block"
         },
         {
           "file": "src/menu_tech.c",
-          "find": "  if (!s->overlay && tab == 0 && rowOk && dim[s->row] && s->listRan) {\n",
-          "replace": "  if (!s->overlay && tab == 0 && rowOk && dim[s->row]) {   // MUT\n",
+          "find": "  if (!s->overlay && tab == 0 && rowOk && dim[col] && s->listRan) {\n",
+          "replace": "  if (!s->overlay && tab == 0 && rowOk && dim[col]) {   // MUT\n",
           "why": "the block on the A's frame, before the list's handler has run"
         }
       ],
@@ -48922,9 +49126,9 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "    fm->prevABtn = aPad; fm->prevBBtn = bPad;                   // A/B: the pure edge word $00F0, against the raw pad ($FE)",
-          "replace": "          fm->prevABtn = aHeld; fm->prevBBtn = bHeld; /* MUT */",
-          "why": "the edge memory takes the masked A: the held A selects Crono and opens his gear list (Wood Sword) -- the user's report"
+          "find": "int aNew = (fm->s7[MR_PAD_NEW] & fm->s7[MR_BUTTON_MAP]) != 0,",
+          "replace": "int aNew = (fm->s7[MR_PAD_HELD] & fm->s7[MR_BUTTON_MAP]) != 0,   /* MUT */",
+          "why": "C2/E984 reads $F0, the new presses: with $F2 the held A selects Crono and opens his gear list (Wood Sword) -- the user's report"
         }
       ],
       "tier": "quick",
@@ -55666,14 +55870,14 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 719 check(s) read 257 state file(s): 242 made by recipes, 15 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 724 check(s) read 257 state file(s): 242 made by recipes, 15 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
       ],
       "timeout_s": 60,
       "note_pass": "every state file a check reads comes from a recipe (tools/fixtures/, made from the ROM), a public source (tools/third_party_saves.json, verified by SHA-256) or the shrinking list of the owner's captures still waiting for their recipes (tools/private_captures.json): no check depends on a file that exists on one machine only and is not on that list",
-      "notes": "2026-10-22, the owner: nothing may depend exclusively on one machine. The suite on a fresh clone (the cloud sessions) SKIPs every check whose input is not there -- before this, 336 of 952 checks, and the number grew because nothing stopped a new check pinned on a local capture. This check fails on such a check (UNCLASSIFIED: give it a recipe or a public source) and on a list entry no check reads (STALE). Re-pin only when the private count goes DOWN (a check moved onto a recipe-made twin, docs/ROADMAP.md 1.1) or the recipe / third-party counts change with it. RE-PINNED 2026-10-22 (the attract family): saves/attract_cena_inicial.state, attract_loc0AD_flea.state, attract_race_handoff_rule_f8247.state and attract_entry3_handoff_rule_f8859.state are off the private list -- their checks read the recipe-made twins of tools/fixtures/attract_rule.json (and attract.json's attract_entry3_handoff_f6750.state) -- so 115 -> 119 recipe files, 113 -> 109 private captures, 324 -> 277 checks still on one (47 checks read no private capture any more; slot1-runner and the HDMA census keep other families' captures). || RE-PINNED 2026-10-22 (recipes-rest): saves/field_re/magus_scene.lakewram and magus_scene_lake.state made by tools/recipes/fxr_magus_scene.json and taken off tools/private_captures.json -- the rest family has no private capture left; on the merged main: 225 made by recipes, 3 private (other families' catedral_party3 and pre_scene_19f) read by 3 checks. RE-PINNED 2026-10-22 (the five recipe families merged with 4bdb397, graded in a clean-room clone -- setup from the ROM, the public saves fetched, every fixture made by its recipe): after all five families: 2 private captures left (pre_scene_19f, read by 2 checks), 226 states made by recipes, 11 public battery saves. ==== 2026-10-23, RE-PINNED DOWN TO ZERO (the late game's last two): saves/field_re/pre_scene_19f.* is made by the recipe lg_ocean_palace_19f (Jackie's ch22 played through the Ocean Palace to the aftermath; ocean-palace-aftermath-chain-vs-oracle and ow-1f5-wave-and-light-vs-oracle pass on it with their pins unchanged). No check reads a private capture any more: tools/private_captures.json is empty, and any new check on a local capture fails here as UNCLASSIFIED. ==== RE-PINNED 2026-10-24 (629 -> 632 checks): the 16 attract frame_region_cmp checks share one port run (tools/regress_share.py), so the three that start the oracle from `boot` carry the group's argv, which names saves/attract_cena_inicial_rule.state for the other rectangles; the same 239 files, 0 unclassified, 0 stale. ==== RE-PINNED 2026-10-24 (632 -> 628 checks): four of the eight checks the owner removed (docs/MUTATION_AUDIT.md) read state files; the same 239 files, 0 unclassified, 0 stale. Re-pinned 628 -> 627 on 2026-10-24: field-battle-cyclone-fx-not-replayed removed (its state file is still read by 13 checks). (646 on 2026-11-14: attract-07d-effect-reaches-the-row-above-the-hud-vs-rule-cartridge reads the attract's recipe state.) (693 on 2026-12-19: battle-oam-attract-fights-front-flags-and-afterimage-steps-vs-rule-cartridge reads the attract's recipe state.) (714 on 2026-12-23: the four menu checks and the box check on renamed characters; ctsave10-ocean_palace.srm is the twelfth public battery read.) (719 on 2026-12-23: the three era checks of tools/boot_loader_cmp.py read three more public batteries; the two window colour checks of tools/naming_cmp.py read Marle's recipe state.)"
+      "notes": "2026-10-22, the owner: nothing may depend exclusively on one machine. The suite on a fresh clone (the cloud sessions) SKIPs every check whose input is not there -- before this, 336 of 952 checks, and the number grew because nothing stopped a new check pinned on a local capture. This check fails on such a check (UNCLASSIFIED: give it a recipe or a public source) and on a list entry no check reads (STALE). Re-pin only when the private count goes DOWN (a check moved onto a recipe-made twin, docs/ROADMAP.md 1.1) or the recipe / third-party counts change with it. RE-PINNED 2026-10-22 (the attract family): saves/attract_cena_inicial.state, attract_loc0AD_flea.state, attract_race_handoff_rule_f8247.state and attract_entry3_handoff_rule_f8859.state are off the private list -- their checks read the recipe-made twins of tools/fixtures/attract_rule.json (and attract.json's attract_entry3_handoff_f6750.state) -- so 115 -> 119 recipe files, 113 -> 109 private captures, 324 -> 277 checks still on one (47 checks read no private capture any more; slot1-runner and the HDMA census keep other families' captures). || RE-PINNED 2026-10-22 (recipes-rest): saves/field_re/magus_scene.lakewram and magus_scene_lake.state made by tools/recipes/fxr_magus_scene.json and taken off tools/private_captures.json -- the rest family has no private capture left; on the merged main: 225 made by recipes, 3 private (other families' catedral_party3 and pre_scene_19f) read by 3 checks. RE-PINNED 2026-10-22 (the five recipe families merged with 4bdb397, graded in a clean-room clone -- setup from the ROM, the public saves fetched, every fixture made by its recipe): after all five families: 2 private captures left (pre_scene_19f, read by 2 checks), 226 states made by recipes, 11 public battery saves. ==== 2026-10-23, RE-PINNED DOWN TO ZERO (the late game's last two): saves/field_re/pre_scene_19f.* is made by the recipe lg_ocean_palace_19f (Jackie's ch22 played through the Ocean Palace to the aftermath; ocean-palace-aftermath-chain-vs-oracle and ow-1f5-wave-and-light-vs-oracle pass on it with their pins unchanged). No check reads a private capture any more: tools/private_captures.json is empty, and any new check on a local capture fails here as UNCLASSIFIED. ==== RE-PINNED 2026-10-24 (629 -> 632 checks): the 16 attract frame_region_cmp checks share one port run (tools/regress_share.py), so the three that start the oracle from `boot` carry the group's argv, which names saves/attract_cena_inicial_rule.state for the other rectangles; the same 239 files, 0 unclassified, 0 stale. ==== RE-PINNED 2026-10-24 (632 -> 628 checks): four of the eight checks the owner removed (docs/MUTATION_AUDIT.md) read state files; the same 239 files, 0 unclassified, 0 stale. Re-pinned 628 -> 627 on 2026-10-24: field-battle-cyclone-fx-not-replayed removed (its state file is still read by 13 checks). (646 on 2026-11-14: attract-07d-effect-reaches-the-row-above-the-hud-vs-rule-cartridge reads the attract's recipe state.) (693 on 2026-12-19: battle-oam-attract-fights-front-flags-and-afterimage-steps-vs-rule-cartridge reads the attract's recipe state.) (714 on 2026-12-23: the four menu checks and the box check on renamed characters; ctsave10-ocean_palace.srm is the twelfth public battery read.) (719 on 2026-12-23: the three era checks of tools/boot_loader_cmp.py read three more public batteries; the two window colour checks of tools/naming_cmp.py read Marle's recipe state.) (724 on 2026-12-23: the five checks of the menus' pad, all on states already read.)"
     },
     {
       "name": "no-script-shadows-the-stdlib",

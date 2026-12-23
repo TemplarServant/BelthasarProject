@@ -247,22 +247,27 @@ void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMe
   int tids[64], grp[64], dim[64];
   int n = CtMenuTechList(h, s->charId, tab, tids, NULL, grp, dim, 64);
   const int rowOk = s->row >= 0 && s->row < n;
+  const int col = s->colRow >= 0 && s->colRow < n ? s->colRow : s->row;   // (C2/BB1F has not run for `row` yet)
   if (s->overlay) mTechOverlayFill(h, s, rowOk ? tids[s->row] : -1, tab, f);
-  else if (rowOk) mTechParticipantsFill(h, s->charId, tab, tids[s->row], grp[s->row], f);
+  else if (rowOk) mTechParticipantsFill(h, s->charId, tab, tids[col], grp[col], f);
   else mTechPartyFill(h, s, f);
   // C2/BDEB (every frame of the list, C2/B724; none on the A's frame): on the Single tab, with the highlighted tech the
   // not-learned one ($7700 bit 6, the list's dim entry), C2/ED31 FF:C026 prints string #$21 at (5,9): "Skill Pts", a
   // line down "Need " and the word at the caster's sheet + $2D (C2/F011 -> C2/F114 fmt $42: five cells, right-aligned),
   // the TP still needed.
-  if (!s->overlay && tab == 0 && rowOk && dim[s->row] && s->listRan) {
+  if (!s->overlay && tab == 0 && rowOk && dim[col] && s->listRan) {
     const uint8_t* sh = h->mem + 0x2600 + (size_t)(s->charId & 7) * 0x50;
     f->need = sh[0x2D] | (sh[0x2E] << 8);
   }
   // The list is eight rows (C2/BD73 `LDA #0008`), scrolled by $7E:0F4A; a row past the end draws blank (C2/BDA6). The
   // build frame, C2/B979, has no list yet: C2/BC6F draws it on substate 2's first frame, the $84 = FF it left.
-  for (int i = 0; i < CT_TECH_ROWS && !s->noList && !s->overlay && s->scroll + i < n; i++) {
+  // C2/B742's slide has nine bands, `scroll` already the new window.
+  f->listSlide = s->listO;
+  f->row0 = s->listO < 0 ? -1 : 0;
+  const int first = s->pageTop >= 0 ? s->pageTop : s->listO > 0 ? s->scroll - 1 : s->scroll, rows = s->listO ? CT_TECH_ROWS + 1 : CT_TECH_ROWS;
+  for (int i = 0; i < rows && !s->noList && !s->overlay && first + i < n; i++) {
     CtFrameTechRow* r = &f->row[f->rowN++];
-    int k = s->scroll + i;
+    int k = first + i;
     // C2/BDB2 picks the row's attribute from $7E7700 + techId (2BDC0-2BDCF): 0x0C when bit 6 is set (the next-to-learn
     // tech, FF/F8AE: `dim[k]`), 0x00 when bit 7 is clear, else 0x08 (usable outside battle, FF/F830-F84B) unless DP $78
     // has bit 7 (a reserve caster). menu2_tech_screen.md.

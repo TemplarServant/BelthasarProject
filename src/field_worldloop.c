@@ -393,7 +393,6 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
                                                  // runs after that increment), so C = this frame = 0 there too
         fm->menuShellS0 = 16;                                   // (the overworld's stretch is its own: not priced here)
         fm->menuShellP = 16 + ((fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2);
-        fm->prevBBtn = fm->prevLBtn = fm->prevRBtn = fm->prevABtn = 1;   // same fresh-press edge guard as the field
         mSave.valid = 0;                         // C0/011B is field-only: there are no PC objects to
                                                  // restore out here, and a stale save from an earlier
                                                  // field open must never be replayed on the way out.

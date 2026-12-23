@@ -2096,7 +2096,7 @@ int main(int argc, char** argv) {
     }
     // The frame's controller word -- the one the oracle is handed below, on either side of the hop -- and the
     // NMI's pad latch made from it (fieldPadNmi: C2/84D2, one frame behind, as on the console).
-    fm->padSerial = (uint16_t)(fieldLockInputBits(fm->walkScript || fm->playScript, fm->wsDx, fm->wsDy, fm->talkPressed, fm->wsB, fm->wsStart, fm->wsMenu, fm->frameNo)
+    fm->padSerial = (uint16_t)(fieldLockInputBits(fm->walkScript || fm->playScript, fm->wsDx, fm->wsDy, fm->talkPressed || fm->wsAHeld, fm->wsB, fm->wsStart, fm->wsMenu, fm->frameNo)
                                           | fm->wsMask);
 
     // ---- X-button menu entry: two polls, one menu program (`JSL $C2:8000` with A = 1; C2/808F[mode] picks the opening
