@@ -290,6 +290,50 @@ reached C0/02A0 -- the check failed; the same state through the translation pass
 (`FV_CALL_LATCH`, 1 where `waitObj >= 0`, else 0), and `tools/fixtures.py` remakes a `ctfs` fixture whose header names
 another version, as it does one of another size (`Belthasar --statesize` prints both).
 
+## The movers 8F / 92 / 94-9A / 9C-A1 / B5 / B6 (2026-12-22, docs/ROADMAP.md F11; census 218 / 0)
+
+The last sixteen private arms, and 9A, which only the live VM had. The body is `CtVmMoverFamily` in `src/move.c`: a heading
+of the script's own (92 C0/4E73, 9C 4EC7, 9D 4F0A), toward an object or a party slot until adjacent (94 5215, 95 5410, 9E
+52C0, 9F 54F5, 98 534A, 99 550E, 8F 5429, and the perpetual B5 3546 / B6 354F around 94 / 95), toward a tile (96 4F61, 97
+5084, 9A 4FEA, A0 5129, A1 5191). `src/ct_vm_mover.c` keeps the C side alone (`moveOp`).
+
+* **It waited on one truth per byte** (docs/DECOUPLING_PLAN.md P2): the live mover ran on C copies of the speed `$1A00,X`, the
+  ticket `$1A01,X`, the step's velocity `$1900,X` / `$1980,X`, the latch `$7F0B00,X`, the collision byte `$1C80,X` and the snap
+  byte `$1C81,X`. The copies are gone; what the body stores is what C0/A810 integrates.
+* **`$1A80,X`, the leg in progress** (92 / 98 / 99 / 9A / 9C / 9D: `INC` at the issue, `STZ` at the leg's end) was never
+  stored by the movers: the port asked its walk mark `hasTask`. (7A's jump stored it, C0/4E1B, and asked `hasTask` too.) The
+  mark stays, for the picture alone. A state saved before (CTFS v3-v5) gets the byte from the mark, and 0 off a leg op.
+* **The walls are the image's plane.** C0/ACFD reads `$7E7000` / `$7E7040` under `$1D1E`; the port asked a host hook
+  (`CtSceneSetTileSolid`) that read the collision module's own copy, and an image without the hook had no walls. The hook,
+  its two implementations, the switch `CT_NOCATWALL` and the harness's copy of the plane are gone.
+* **One port of each routine.** The live VM had its own C0/ABA2 (`mvAngle`), C0/ACFD, C0/305D and C0/5B95 (`CtVmSolid...`),
+  with the ROM's tables read from an asset. It now runs `CtMoveDirAngle` (--sweepaba2), `CtBuildVelocityPriority`
+  (--sweepacfd), `ctArriveSnap305D` (--sweepsnap) and `CtCollisionActorMovable` (--sweepsolid's three phases, --sweepactor).
+* **B6 passes the inner carry through.** 354F has no `CLC` before its `RTS` (3546's B5 has): with the target adjacent, C0/5410
+  returns SEC with the IP put back, and C0/5A93 dispatches the op again until the visit's budget is spent. The port ended the
+  visit. The repeat finds the same tiles and writes the same bytes.
+* **The scratch is written.** `$C7`, `$D9-$E5`, `$E9`, `$EE-$F7` now hold what the ROM leaves. It showed one more writer: the
+  drain stores the frame it is about to stage in `$EE` before it asks for the arena slots (CC0B, CF2B, D297, D553, D615 `STA
+  $EE`), so on the cartridge `$01EE` is the last heading only until the next frame change. The drain stores it now.
+
+* **Op 7A's distance takes its sign from the borrow** (4D55 / 4DA8 `BCS`), not from bit 7 of the difference: a target 128
+  tiles or more ahead divides the difference as it is. The port asked bit 7. The grid holds a borrow with bit 7 clear and no
+  borrow with bit 7 set on each axis, so bit 7, "always negate" and "never" each fail it on X and on Y.
+
+MEASURED: --sweepops 215 opcodes, 12900 / 12900 (9A and A0 joined the grid: 60 cases each over the ticket, `$1A80`, the
+snap bit and the arrival; C0/ACFD's wall arm is --sweepacfd's, the grid never sets `$1C80` bit 0). The attract (scene 433,
+9000 frames, tools/port_ab.py against the build before): 4546 pictures, 0 differ. Both bodies side by side over the same
+demo, 10,009 mover visits: every per-object byte but `$1A80` the same. The cartridge's own calls (`shadow-attract`): C0/5129
+(A0) 92 of 92, C0/ACFD 3150 of 3150, and `$01EE` out of the drain's dead scratch in the three shadow checks.
+
+The write mask: the step's staging is in the image now, so its bytes are claimed. `$DE-$E0` and `$E5` are excluded in
+`--vmdiff` as `$D9` is: the draw (C0/B2A3, B292, B7C5, B90A) rewrites them after the VM in every frame. `$EE` is excluded only
+with the frame legs off: the drain rewrites it when an object's frame changes (CC04-CC07 skip CC0B otherwise), and with no
+drain nothing here does. With them on it is compared, and `vmdiff-framelegs-party3` differs first at f2: the cartridge's 0B is
+the frame of the lead (`$0F03`), who walks under the held pad there and stands here, where no player layer runs; the movers'
+own headings agree at f6, f8 and f10. `vmdiff-wmask-party3` has no divergence left (2 before) on a wider mask: `$01E1` agrees
+now, `$01DF` left with the exclusion. Manoria's nuns and Frog lose their `$01E1` residual (19 -> 18 and 4 -> 3 addresses).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.

@@ -104,10 +104,12 @@ static int collActorBox(int facing, int candX, int candY, int moverX, int moverY
   return 1;
 }
 static int rd16(const uint8_t* p, int off);
+int g_solidCalls, g_solidGated, g_solidHits;               // liveness: see collision.h
 int CtCollisionActorMovable(uint8_t* r, int moverIdx) {   // C0/5B95; 1 = blocked
+  g_solidCalls++;
   r[0x01EA] = 0x00;                                       // 5B95 STZ $EA (DP = $0100), on every path
-  if (r[FV_OBJ_ACTIVE + moverIdx] == 0) return 0;                // 5B99 mover inactive -> movable
-  if (!(r[FV_OBJ_COLLISION_FLAGS + moverIdx] & 0x02)) return 0;           // 5BA0/5BA3 GATE clear -> movable
+  if (r[FV_OBJ_ACTIVE + moverIdx] == 0) { g_solidGated++; return 0; }                // 5B99 mover inactive -> movable
+  if (!(r[FV_OBJ_COLLISION_FLAGS + moverIdx] & 0x02)) { g_solidGated++; return 0; }   // 5BA0/5BA3 gate clear -> movable
   // 5BA7-5BB9 spill the facing and position to DP. 5BA7 `STY $C7` is omitted: every caller writes
   // $01C7 = its own ip right after, so the spill is never observed.
   // Note: 5BAC's `ASL A` runs on the unmasked facing byte, so the spill keeps the unmasked product.
@@ -124,7 +126,7 @@ int CtCollisionActorMovable(uint8_t* r, int moverIdx) {   // C0/5B95; 1 = blocke
         && (r[FV_OBJ_SOLID + X] & 0x01)) {                      // 5BDB solid
       r[0x01E9] = (uint8_t)X;                             // 5BE2 STX $E9 (the dispatch at 5BE6 clobbers X)
       int carryIn = (X >= moverIdx) ? 1 : 0;              // carry from CPX $6D into the box handler's 1st SBC
-      if (collActorBox(facing, rd16(r, 0x1800 + X), rd16(r, 0x1880 + X), moverX, moverY, carryIn)) return 1;
+      if (collActorBox(facing, rd16(r, 0x1800 + X), rd16(r, 0x1880 + X), moverX, moverY, carryIn)) { g_solidHits++; return 1; }
     }
     X = (X - 2) & 0xFF;
   }

@@ -37,7 +37,7 @@ static int acfdMul(const uint8_t* rom, int sp, int ang) {
 static void ctMoveVelAC69(uint8_t* r, const uint8_t* rom, int idx) {
   r[FV_OBJ_VEL_X + idx] = 0x00; r[FV_OBJ_VEL_Y + idx] = 0x00;          // AC6B / AC6E
   int sp = r[FV_OBJ_SPEED + idx];                                 // AC71 -> $4202
-  int ang = r[0x01EE];                                      // AC77 LDX $EE
+  int ang = r[FV_HEADING];                                      // AC77 LDX $EE
   int vy = acfdMul(rom, sp, ang);                           // AC79-ACA9
   r[0x01DB] = (uint8_t)vy;                                  // AC8C / ACA5 STA $DB
   r[FV_OBJ_VEL_Y + idx] = (uint8_t)vy;
@@ -57,7 +57,7 @@ void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {
   int sp = r[FV_OBJ_SPEED + idx];                               // AD05 LDA $1A00,X / AD08 STA $4202
   for (int pass = 0; ; pass++) {
     // The two components: $DB = Y (angle), $DD = X (angle + $40).
-    int ang = r[0x01EE];                                  // AD0B LDX $EE   |  AE3F on the retry
+    int ang = r[FV_HEADING];                                  // AD0B LDX $EE   |  AE3F on the retry
     r[0x01DB] = (uint8_t)acfdMul(rom, sp, ang);            // AD0D..AD32    |  AE41..AE6A
     r[0x01DD] = (uint8_t)acfdMul(rom, sp, (ang + 0x40) & 0xFF);  // AD34..AD5D  |  AE6B..AE96
     // Sign-extension bytes for the 16-bit adds below.
@@ -84,7 +84,7 @@ void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {
       // the priority the same way.
       if ((r[FV_OBJ_COLLISION_FLAGS + idx] & 1) && (r[0x01E5] & 0x80)) {  // ADB4 BMI ->AE27
         r[FR_RANDOM_CURSOR] = (uint8_t)(r[FR_RANDOM_CURSOR] + 1);             // AE29 INC $F8
-        r[0x01EE] = CtRomByte(rom, 0x10000, 0xFE00 + r[FR_RANDOM_CURSOR]);   // AE2D LDA $FE00,X / AE31 STA $EE
+        r[FV_HEADING] = CtRomByte(rom, 0x10000, 0xFE00 + r[FR_RANDOM_CURSOR]);   // AE2D LDA $FE00,X / AE30 STA $EE
         continue;                                          // AE34 BRL ->AE37 -- run the second copy
       }
     } else if (r[0x01E5] & 0x80) {
@@ -170,36 +170,36 @@ static int ctArriveSnap305D(uint8_t* r, int idx) {
 
 int ctSweepSnapCall(uint8_t* r, int idx) { return ctArriveSnap305D(r, idx); }
 
-int CtActorMoveStep(uint8_t* r, const uint8_t* rom, int idx) {
-  if (r[FV_OBJ_STEP_TICKET + idx] != 0) return 0;                     // counter still running -> yield (C0/5129)
-  int ip = r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8);      // 16-bit event-script IP
-  int oa = 0x12001 + ip;                                  // $7F2001 + IP
-  int tgtX = r[oa + 1], tgtY = r[oa + 2];                 // the move target (tile coords, operands)
+// Op 0xA0, C0/5129: returns 1 = arrived (5164 TYX / INX x3 / SEC), 0 = the visit ends on the op.
+static int ctMoveStepA0(uint8_t* r, const uint8_t* rom, const uint8_t* script, int idx, int ip) {
+  if (r[FV_OBJ_STEP_TICKET + idx] != 0) return 0;                     // 512B / 512E: counter still running -> yield
+  // 5135-514C stage the bytes C0/ABA2 reads ($F0/$F1 = the current tile, $F2/$F3 = the target), before the arrival test;
+  // ABA2 does its own unsigned subtraction on them.
+  int tgtX = script[(ip + 1) & 0xFFFF], tgtY = script[(ip + 2) & 0xFFFF];   // the target tile, the operands
   int curX = r[MR_FIELD_OBJ_X + 1 + idx], curY = r[MR_FIELD_OBJ_Y + 1 + idx];     // current tile (world hi-byte)
+  r[FV_HEADING_TARGET_X] = (uint8_t)tgtX; r[FV_HEADING_TARGET_Y] = (uint8_t)tgtY;   // 5139 / 5140
+  r[FV_HEADING_FROM_X] = (uint8_t)curX; r[FV_HEADING_FROM_Y] = (uint8_t)curY;   // 5147 / 514C
   if (curX == tgtX && curY == tgtY) {                     // 514E-5156: tile-index equality
     // 5158 LDA $1C81,X / BIT #01: with bit 0 set (op 0x0E sets it) the arrival runs the snap and yields
     // (515F JSR C0/305D / 5162 BCS) until the object is in place.
     if ((r[FV_OBJ_SNAP_FLAGS + idx] & 1) && ctArriveSnap305D(r, idx)) return 0;        // 515F/5162 -> yield
     return 1;                                             // 5164 TYX/INX x3/SEC: complete, IP += 3
   }
-  // 5140-514C stage the bytes C0/ABA2 reads ($F0/$F1 = the current tile, $F2/$F3 = the target); ABA2 does its
-  // own unsigned subtraction on them.
-  r[0x01F0] = (uint8_t)curX; r[0x01F1] = (uint8_t)curY;   // 5147 / 514C
-  r[FV_HEADING_TARGET_X] = (uint8_t)tgtX; r[FV_HEADING_TARGET_Y] = (uint8_t)tgtY;   // 5140 and its sibling
   int ee = CtMoveDirAngle(r, rom);                        // 516D JSR C0/ABA2 -- writes $01EE itself
   // ABA2 wrote $01EE (DP = $0100); only the collision nudge re-writes it.
-  if (CtCollisionActorMovable(r, idx)) { ee = (ee + 0x30) & 0xFF; r[0x01EE] = (uint8_t)ee; }  // C0/5170: actor-collision heading nudge
+  if (CtCollisionActorMovable(r, idx)) { ee = (ee + 0x30) & 0xFF; r[FV_HEADING] = (uint8_t)ee; }  // C0/5170: actor-collision heading nudge
   r[FV_OBJ_STEP_TICKET + idx] = r[FV_OBJ_SCHED_PERIOD + idx];                      // reload the move counter from the move-duration
   r[FV_OBJ_STEP_FREE + idx] = r[FV_OBJ_SCHED_PERIOD + idx];                     // mirror to $7F0B00
   r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8); // 5188 STY $C7 (16-bit; ACFD clobbers Y, 518D LDX $C7)
   CtBuildVelocityPriority(r, rom, idx);
   return 0;                                               // yield (the step now runs)
 }
+int CtActorMoveStep(uint8_t* r, const uint8_t* rom, int idx) {   // the harness's form: the op at $7F:2001 + $1180,X
+  return ctMoveStepA0(r, rom, r + 0x12001, idx, r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8));
+}
 
 // C0/5614: the scripted mover's anim-mode selector, run at step issue (op 0x96 at 4FA5 and 4FE3), keyed on $1780,X
 // and the speed |$1900,X| + |$1980,X|; every arm ends in C0/9E84's CMP-guarded tail. anim_rate_c98a_5614.md.
-static void ctMoveStepAnim5614(uint8_t* r, int idx);
-void CtVmMoveStepAnim(uint8_t* ram, int idx) { ctMoveStepAnim5614(ram, idx); }   // the live VM's step-issue (ct_vm.c mvStartStep)
 static void ctMoveStepAnim5614(uint8_t* r, int idx) {
   int cfg = r[FV_OBJ_ANIM_PLAY + idx];                              // 5616
   if (cfg != 0) {                                         // 5619 BEQ ->5630
@@ -1266,7 +1266,7 @@ int ctVmPartySlotTarget(const uint8_t* r, int slot) { return r[(0x0197 + slot) &
 // C0/5228, C0/52D3 and C0/536B: one move-toward-an-actor body in three variants. `anim` = writes the facing $1600 and
 // calls C0/5614 / C0/568B (ops 0x94/0x95, 0x98/0x99; not 0x9E/0x9F); `legged` = keeps the $1A80 leg counter, ticket
 // from the script byte at ip+2 (ops 0x98/0x99). field_moveto_reaim_and_snap.md.
-static void ctVmMoveActorOp(uint8_t* r, const uint8_t* rom, int idx, int ip,
+static void ctVmMoveActorOp(uint8_t* r, const uint8_t* rom, const uint8_t* script, int idx, int ip,
                             int viaSlot, int anim, int legged, int adv, CtHRet* h) {
   if (legged) {                                       // 534C -- op 0x92's $1A80 head
     if (r[FV_OBJ_LEG_ARMED + idx] != 0) {
@@ -1277,7 +1277,7 @@ static void ctVmMoveActorOp(uint8_t* r, const uint8_t* rom, int idx, int ip,
   } else if (r[FV_OBJ_STEP_TICKET + idx] != 0) {                  // 5217 / 52C2
     h->ip = ip; h->carry = 0; h->ok = 1; return;      // 521C / 52C7 TYX / CLC
   }
-  int tgt = r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)];         // 5223 / 52CE / 5366
+  int tgt = script[(ip + 1) & 0xFFFF];         // 5223 / 52CE / 5366
   if (viaSlot) tgt = ctVmPartySlotTarget(r, tgt);     // 5423 / 5508 / 552F LDA $97,X
   // The target-inactive branch lands on a different instruction in each variant: 0x9E/0x9F's 52D6 -> 531E is a
   // bare TYX; 0x94/0x95's 522B -> 5273 is JSR C0/568B; 0x98/0x99's 536E -> 53B6 is LDX $6D first, which also
@@ -1290,8 +1290,8 @@ static void ctVmMoveActorOp(uint8_t* r, const uint8_t* rom, int idx, int ip,
   r[FV_HEADING_TARGET_X] = r[MR_FIELD_OBJ_X + 1 + tgt];                        // 522D / 52D8 / 5370
   r[FV_HEADING_TARGET_Y] = r[MR_FIELD_OBJ_Y + 1 + tgt];                        // 5232 / 52DD / 5375
   r[0x01E9] = (uint8_t)tgt; r[0x01EA] = (uint8_t)(tgt >> 8);   // 5237 STX $E9 -- 16-bit
-  r[0x01F0] = r[MR_FIELD_OBJ_X + 1 + idx];                        // 523B / 52E6 / 537E
-  r[0x01F1] = r[MR_FIELD_OBJ_Y + 1 + idx];                        // 5240 / 52EB / 5383
+  r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx];                        // 523B / 52E6 / 537E
+  r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];                        // 5240 / 52EB / 5383
   // Adjacency is wrap-exact on each axis (CMP / INC A / CMP / DEC A DEC A / CMP, 8-bit), not a signed |d| <= 1.
   int sy = r[MR_FIELD_OBJ_Y + 1 + idx], sx = r[MR_FIELD_OBJ_X + 1 + idx];
   int yAdj = (sy == r[FV_HEADING_TARGET_Y]) || (((sy + 1) & 0xFF) == r[FV_HEADING_TARGET_Y]) ||
@@ -1309,15 +1309,15 @@ static void ctVmMoveActorOp(uint8_t* r, const uint8_t* rom, int idx, int ip,
     h->ip = (ip + adv) & 0xFFFF; h->carry = 1; h->ok = 1; return;   // 5276 / 531E / 53BE
   }
   int ee = CtMoveDirAngle(r, rom);                    // 5281 / 5326 / 53CA JSR C0/ABA2
-  r[0x01EE] = (uint8_t)ee;
+  r[FV_HEADING] = (uint8_t)ee;
   if (anim) r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));          // 528B/5290 / 53D4/53D9
   if (CtCollisionActorMovable(r, idx)) {              // 5293 / 5329 / 53DC JSR C0/5B95
-    ee = (ee + 0x30) & 0xFF; r[0x01EE] = (uint8_t)ee;             // 5298-529D / 532E / 53E1
+    ee = (ee + 0x30) & 0xFF; r[FV_HEADING] = (uint8_t)ee;             // 5298-529D / 532E / 53E1
     if (anim) r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));        // 52A0/52A5 -- the second write
   }
   // The ticket: the legged pair takes the script byte at ip+2, the others $1000; $7F0B00 always gets the same
   // byte as $1A01.
-  int tk = legged ? r[FV_SCRIPT_IMAGE + 1 + ((ip + 2) & 0xFFFF)] : r[FV_OBJ_SCHED_PERIOD + idx];   // 52AA / 5337 / 53F4
+  int tk = legged ? script[(ip + 2) & 0xFFFF] : r[FV_OBJ_SCHED_PERIOD + idx];   // 52AA / 5337 / 53F4
   r[FV_OBJ_STEP_TICKET + idx] = (uint8_t)tk;                      // 52AD / 533A / 53FA
   r[FV_OBJ_STEP_FREE + idx] = (uint8_t)tk;                     // 52B0 / 533D / 53FD
   if (legged) r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1);   // 5401 INC $1A80,X
@@ -1325,6 +1325,272 @@ static void ctVmMoveActorOp(uint8_t* r, const uint8_t* rom, int idx, int ip,
   CtBuildVelocityPriority(r, rom, idx);               // 52B6 / 5343 / 5406 JSR C0/ACFD
   if (anim) ctMoveStepAnim5614(r, idx);               // 52B9 / 5409 JSR C0/5614
   h->ip = ip; h->carry = 0; h->ok = 1;                // 52BC / 5346 / 540C LDX $C7 / CLC
+}
+
+// The mover family, C0/4E73-5534 and the chase wrappers C0/3546 / 354F: 0x92 / 0x9C / 0x9D along a heading, 0x94 / 0x95 /
+// 0x98 / 0x99 / 0x9E / 0x9F / 0x8F / 0xB5 / 0xB6 toward an object, 0x96 / 0x97 / 0x9A / 0xA0 / 0xA1 toward a tile. One body
+// for the graded runner and the live VM (F11; ct_vm_mover.c moveOp). They park on their own byte: the position is C0/A810's,
+// later in the frame. Returns 0 if the op is not one of them. field_moveto_reaim_and_snap.md, live_vm_op_gaps.md.
+int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
+  int op = script[ip];
+  CtHRet h; h.ip = ip; h.carry = 0; h.ok = 1;
+  (void)romLen;
+  switch (op) {
+      case 0x92: {
+        // C0/4E73: move along a fixed heading for a duration. Three bytes (heading, duration). It aims once (op 0x96
+        // re-aims each visit) and runs the clock down, with $1A80,X as its progress flag. It parks on the op; only
+        // the arrival visit consumes the bytes.
+        if (r[FV_OBJ_LEG_ARMED + idx] != 0) {                       // 4E75 LDA $1A80,X / 4E78 BEQ ->4E8E
+          if (r[FV_OBJ_STEP_TICKET + idx] != 0) {                     // 4E7A LDA $1A01,X / 4E7D BEQ ->4E82
+            h.ip = ip; h.carry = 0; h.ok = 1; break;      // 4E7F TYX / 4E80 CLC -- ticket still running
+          }
+          r[FV_OBJ_LEG_ARMED + idx] = 0x00;                         // 4E82 STZ $1A80,X -- the leg is over
+          moveArriveAnim(r, idx);                         // 4E85 JSR C0/568B
+          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 4E88 TYX/INX x3 / 4E8C SEC
+        }
+        // 4E8E: start. The heading comes from the operand as is (no C0/ABA2).
+        int ee = script[(ip + 1) & 0xFFFF];        // 4E8E TYX/INX / 4E90 LDA $7F2001,X
+        // 4E94 REP #20 makes 4E99 STA $EE 16-bit ($01EE and $01EF), the high byte cleared by 4E96 AND #00FF.
+        r[FV_HEADING] = (uint8_t)ee; r[0x01EF] = 0x00;        // 4E99 STA $EE -- DP = $0100, so $01EE
+        r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));      // 4E9E LDA $F700,X / 4EA3 STA $1600,X
+        r[FV_OBJ_STEP_FREE + idx] = 0x80;                          // 4EA6 LDA #80 / 4EA8 STA $7F0B00,X --
+                                                          //   a literal here; op 0x96 mirrors $1000
+        r[FV_OBJ_STEP_TICKET + idx] = script[(ip + 2) & 0xFFFF];   // 4EAF operand 2 = duration -> ticket
+        r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1);     // 4EB8 INC $1A80,X -- an increment,
+                                                          //   8-bit (M still set from 4E9C SEP #20)
+        // 4EBB STY $C7 spills the IP (C0/ACFD clobbers Y) and 4EC3 LDX $C7 reloads it; 16-bit: $01C7 and $01C8.
+        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);
+        CtBuildVelocityPriority(r, rom, idx);               // 4EBD JSR C0/ACFD (reads $01EE itself)
+        ctMoveStepAnim5614(r, idx);                       // 4EC0 JSR C0/5614
+        h.ip = ip; h.carry = 0; h.ok = 1; break;          // 4EC3 LDX $C7 / 4EC5 CLC -- park and yield
+      }
+      case 0x9C: {
+        // C0/4EC7: move along a heading without turning. Three bytes; op 0x92's twin ($1A80 progress flag, $1A01
+        // ticket, park on the op, three arms) minus three things: no LDA $F700,X / STA $1600,X (the facing is kept),
+        // no JSR C0/5614 after the velocity build (the animation is kept), and no JSR C0/568B on arrival (4ED6 only
+        // clears the flag). A pure translation; the script owns the animation.
+        if (r[FV_OBJ_LEG_ARMED + idx] != 0) {                        // 4EC9 / 4ECC BEQ ->4EDF
+          if (r[FV_OBJ_STEP_TICKET + idx] != 0) {                      // 4ECE / 4ED1 BEQ ->4ED6
+            h.ip = ip; h.carry = 0; h.ok = 1; break;       // 4ED3 TYX / CLC -- ticket still running
+          }
+          r[FV_OBJ_LEG_ARMED + idx] = 0x00;                          // 4ED6 STZ $1A80,X -- and nothing else
+          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 4ED9 TYX/INX x3 / SEC
+        }
+        int ee = script[(ip + 1) & 0xFFFF];         // 4EE1
+        r[FV_HEADING] = (uint8_t)ee; r[0x01EF] = 0x00;         // 4EEA STA $EE -- 16-bit, so $01EF zeroed
+        r[FV_OBJ_STEP_TICKET + idx] = script[(ip + 2) & 0xFFFF];// 4EEF / 4EF5 the ticket
+        r[FV_OBJ_STEP_FREE + idx] = 0x80;                           // 4EFA STA $7F0B00,X -- a literal, as 0x92
+        r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1);  // 4EFE INC $1A80,X -- increment, not set
+        // 4F01 STY $C7 with Y = the op's own IP (the handler walks operands with TYX/INX), so 4F06 LDX $C7 parks here.
+        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);
+        CtBuildVelocityPriority(r, rom, idx);              // 4F03 JSR C0/ACFD (reads $01EE itself)
+        h.ip = ip; h.carry = 0; h.ok = 1; break;           // 4F08 CLC -- the arm visit parks too
+      }
+      case 0x9D: {
+        // C0/4F0A -- op 0x92 with both operands read through the scene-var array and the anim layer
+        // removed: no `JSR C0/568B` on the drain arm (4F19 is `9E 80 1A BB ...` where 0x92 has
+        // `9E 80 1A 20 8B 56`), no $1600 write, and no `JSR C0/5614`.
+        if (r[FV_OBJ_LEG_ARMED + idx] != 0) {                       // 4F0C / 4F0F BEQ ->4F22
+          if (r[FV_OBJ_STEP_TICKET + idx] != 0) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 4F14 / 4F16
+          r[FV_OBJ_LEG_ARMED + idx] = 0x00;                         // 4F19 STZ $1A80,X -- and no 568B
+          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 4F1C TYX / INX x3
+        }
+        // The heading load is 16-bit (4F2F) and the duration load 8-bit (4F46; SEP #20 at 4F44 between them). The
+        // heading's AND #00FF drops the high half, so STA $EE zeroes $01EF.
+        int ee = r[FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF)];   // 4F2D / 4F2F
+        r[FV_HEADING] = (uint8_t)ee; r[0x01EF] = 0x00;        // 4F36 STA $EE (16-bit)
+        r[FV_OBJ_STEP_TICKET + idx] = r[FV_LOCAL_VARS + ((script[(ip + 2) & 0xFFFF] * 2) & 0xFFFF)];  // 4F46/4F4C
+        r[FV_OBJ_STEP_FREE + idx] = 0x80;                          // 4F4F/4F51 -- a literal, like 0x92's
+        r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1); // 4F55 INC $1A80,X (8-bit)
+        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);   // 4F58 STY $C7
+        CtBuildVelocityPriority(r, rom, idx);             // 4F5A JSR C0/ACFD -- reads $01EE itself
+        h.ip = ip; h.carry = 0; h.ok = 1; break;          // 4F5D LDX $C7 -- no 5614, no $1600
+      }
+      case 0x94: case 0x95: case 0x9E: case 0x9F: case 0x98: case 0x99: {
+        // C0/5215 / 5410 (0x94/0x95), C0/52C0 / 54F5 (0x9E/0x9F) and C0/534A / 550E (0x98/0x99).
+        // The odd member of each pair resolves its operand through the party-slot table -- three
+        // inserted bytes, `B5 97 AA` (LDA $97,X / TAX) -- and everything downstream is shared.
+        int legged = (op == 0x98 || op == 0x99);
+        int anim   = (op == 0x94 || op == 0x95 || op == 0x98 || op == 0x99);
+        int viaSlot = (op == 0x95 || op == 0x9F || op == 0x99);
+        ctVmMoveActorOp(r, rom, script, idx, ip, viaSlot, anim, legged, legged ? 3 : 2, &h);
+        break;
+      }
+      case 0x8F: {
+        // C0/5429: move toward a party member until adjacent or well inside the camera window. Two bytes. No $1C81
+        // test and no snap call (neither 89 01 / C0/305D nor 89 02 / C0/30B3 occurs in 5429-54F4); instead it runs
+        // op 0x28's box test on the same halved camera bytes.
+        if (r[FV_OBJ_STEP_TICKET + idx] != 0) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 542B / 5430
+        int tgt = ctVmPartySlotTarget(r, script[(ip + 1) & 0xFFFF]);      // 543C LDA $97,X
+        if (r[FV_OBJ_STATE + tgt] & 0x80) {                     // 543F / 5442 BMI ->54A8
+          // 5442 BMI ->54A8 skips 54A6 LDX $6D, leaving X = the target, but C0/568B starts with LDX $6D and acts on
+          // self anyway.
+          moveArriveAnim(r, idx);                         // 54A8 JSR C0/568B -- self, via its own LDX
+          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 54AB TYX / INX INX
+        }
+        r[FV_HEADING_TARGET_X] = r[MR_FIELD_OBJ_X + 1 + tgt];                      // 5444 / 5447
+        r[FV_HEADING_TARGET_Y] = r[MR_FIELD_OBJ_Y + 1 + tgt];                      // 5449 / 544C
+        // 544E STX $E9 is written although this op never calls C0/30B3.
+        r[0x01E9] = (uint8_t)tgt; r[0x01EA] = (uint8_t)(tgt >> 8);
+        r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx];                      // 5452 / 5455
+        r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];                      // 5457 / 545A
+        int sy = r[MR_FIELD_OBJ_Y + 1 + idx], sx2 = r[MR_FIELD_OBJ_X + 1 + idx];
+        int yAdj = (sy == r[FV_HEADING_TARGET_Y]) || (((sy + 1) & 0xFF) == r[FV_HEADING_TARGET_Y]) ||
+                   (((sy - 1) & 0xFF) == r[FV_HEADING_TARGET_Y]);      // 545C-546F
+        int xAdj = (sx2 == r[FV_HEADING_TARGET_X]) || (((sx2 + 1) & 0xFF) == r[FV_HEADING_TARGET_X]) ||
+                   (((sx2 - 1) & 0xFF) == r[FV_HEADING_TARGET_X]);     // 5471-547A
+        if (yAdj && xAdj) {
+          moveArriveAnim(r, idx);                         // 54A6 LDX $6D / 54A8 -- self
+          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+        }
+        // Not adjacent: the camera-window test. These two writes happen on both remaining arms; on the step arm
+        // C0/ACFD overwrites them.
+        r[0x01DB] = (uint8_t)(r[FR_CAM_LEFT] >> 1);            // 547C LDA $1D0A (8-bit) / 547F LSR / 5480
+        r[0x01DD] = (uint8_t)(r[FR_CAM_TOP] >> 1);            // 5482 / 5485 / 5486
+        int dx = (r[FV_HEADING_FROM_X] - r[0x01DB]) & 0xFF;
+        int dy = (r[FV_HEADING_FROM_Y] - r[0x01DD]) & 0xFF;
+        if (dx >= 0x02 && dx <= 0x0D && dy >= 0x02 && dy <= 0x0C) {   // the same asymmetric box op
+          moveArriveAnim(r, idx);                         // 0x28 uses -- 548D..54A4 all -> 54B6
+          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
+        }
+        int ee = CtMoveDirAngle(r, rom);                  // 54B6 JSR C0/ABA2
+        r[FV_HEADING] = (uint8_t)ee;
+        r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));      // 54C0 / 54C5
+        if (CtCollisionActorMovable(r, idx)) {            // 54C8 JSR C0/5B95
+          ee = (ee + 0x30) & 0xFF; r[FV_HEADING] = (uint8_t)ee;          // 54CD-54D2
+          r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));               // 54D5 / 54DA
+        }
+        r[FV_OBJ_STEP_TICKET + idx] = r[FV_OBJ_SCHED_PERIOD + idx];                // 54DF / 54E2
+        r[FV_OBJ_STEP_FREE + idx] = r[FV_OBJ_SCHED_PERIOD + idx];               // 54E5
+        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);     // 54E9 STY $C7
+        CtBuildVelocityPriority(r, rom, idx);             // 54EB JSR C0/ACFD
+        ctMoveStepAnim5614(r, idx);                       // 54EE JSR C0/5614
+        h.ip = ip; h.carry = 0; h.ok = 1; break;          // 54F1 LDX $C7
+      }
+      case 0x96: case 0x97: {
+        // C0/4F61: move to an absolute tile. Park-on-op: it consumes its three bytes only on the visit that declares
+        // arrival. C0/5084 (op 0x97) is the same routine with each operand read from the scene-var array $7F0200 (stride
+        // 2); from 50B9 on its bytes equal op 0x96's from 4F7A. field_moveto_reaim_and_snap.md.
+        if (r[FV_OBJ_STEP_TICKET + idx] != 0) {                       // 4F63 LDA $1A01,X / 4F66 BEQ ->4F6B
+          h.ip = ip; h.carry = 0; h.ok = 1; break;        // 4F68 TYX / CLC: mid-step, yield
+        }
+        int t1 = script[(ip + 1) & 0xFFFF];        // 4F6D operand 1 = target tile X
+        int t2 = script[(ip + 2) & 0xFFFF];        // 4F74 operand 2 = target tile Y
+        if (op == 0x97) {                                 // 5099/509D and 50AF/50B3
+          t1 = r[FV_LOCAL_VARS + ((t1 * 2) & 0xFFFF)];
+          t2 = r[FV_LOCAL_VARS + ((t2 * 2) & 0xFFFF)];
+        }
+        // 4F71/4F78/4F7F/4F84 stage the four bytes C0/ABA2 reads ($01F0-$01F3).
+        r[FV_HEADING_TARGET_X] = (uint8_t)t1; r[FV_HEADING_TARGET_Y] = (uint8_t)t2;
+        r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx]; r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];
+        if (r[MR_FIELD_OBJ_Y + 1 + idx] == t2 && r[MR_FIELD_OBJ_X + 1 + idx] == t1) {          // 4F86/4F88 then 4F8A/4F8C
+          // Arrived. $1C81,X bit 0 is the snap-to-centre opt-in (set by op 0x0E, default 0); C0/305D returns SEC only
+          // when it had to move.
+          if ((r[FV_OBJ_SNAP_FLAGS + idx] & 1) && ctArriveSnap305D(r, idx)) {     // 4F90/4F93 BIT #01 / 4F97 JSR
+            ctMoveStepAnim5614(r, idx);                   // 4FA5 -- the snap is a step, so re-select
+            h.ip = ip; h.carry = 0; h.ok = 1; break;      // 4FA8 TYX / CLC: still parked
+          }
+          moveArriveAnim(r, idx);                         // 4F9C JSR C0/568B
+          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 4F9F TYX/INX x3 / 4FA3 SEC
+        }
+        // 4FAB: not arrived: issue a fresh step (C0/ABA2 subtracts the staged bytes itself, unsigned).
+        int ee = CtMoveDirAngle(r, rom);                  // 4FAB JSR C0/ABA2 -- writes $01EE
+        r[FV_HEADING] = (uint8_t)ee;                          // ABB6/ABC7/... -- $EE is DP, so $01EE
+        r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));      // 4FB5 LDA $F700,X / 4FBA STA $1600,X
+        if (CtCollisionActorMovable(r, idx)) {            // 4FBD JSR C0/5B95 / 4FC0 BCC ->4FD2
+          ee = (ee + 0x30) & 0xFF;                        // 4FC2-4FC5: the +$30 sidestep
+          r[FV_HEADING] = (uint8_t)ee;                        // 4FC7
+          r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));    // 4FCA/4FCF -- the facing is rewritten too
+        }
+        r[FV_OBJ_STEP_TICKET + idx] = r[FV_OBJ_SCHED_PERIOD + idx];                // 4FD4/4FD7 arm the ticket
+        r[FV_OBJ_STEP_FREE + idx] = r[FV_OBJ_SCHED_PERIOD + idx];               // 4FDA mirror to $7F0B00
+        // 4FDE STY $C7 spills the IP (C0/ACFD clobbers Y) for 4FE6 LDX $C7; 16-bit: $01C7 and $01C8.
+        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);
+        CtBuildVelocityPriority(r, rom, idx);               // 4FE0 JSR C0/ACFD (reads $01EE itself)
+        ctMoveStepAnim5614(r, idx);                       // 4FE3 JSR C0/5614
+        h.ip = ip; h.carry = 0; h.ok = 1; break;          // 4FE6 LDX $C7 / 4FE8 CLC
+      }
+      case 0x9A: {
+        // C0/4FEA: one aimed step toward an absolute tile, of the script's own length: op 0x96's body under op 0x92's
+        // $1A80 head. Four bytes (tile X, tile Y, duration); no re-aim, the arrival is the leg's end or the tile itself.
+        int there = 0;
+        if (r[FV_OBJ_LEG_ARMED + idx] != 0) {             // 4FEC LDA $1A80,X / 4FEF BEQ ->4FF9
+          if (r[FV_OBJ_STEP_TICKET + idx] != 0) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 4FF1 / 4FF4 BEQ ->502A
+          there = 1;
+        } else {
+          r[FV_HEADING_TARGET_X] = script[(ip + 1) & 0xFFFF];   // 4FFB / 4FFF
+          r[FV_HEADING_TARGET_Y] = script[(ip + 2) & 0xFFFF];   // 5002 / 5006
+          r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx]; r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];   // 500A-5012
+          there = r[FV_HEADING_FROM_Y] == r[FV_HEADING_TARGET_Y] && r[FV_HEADING_FROM_X] == r[FV_HEADING_TARGET_X];   // 5014 / 501A
+          if (there && (r[FV_OBJ_SNAP_FLAGS + idx] & 1) && ctArriveSnap305D(r, idx)) {   // 501E BIT #01 / 5025
+            ctMoveStepAnim5614(r, idx);                   // 5028 BCS ->5037: $1A80 stays 0, so the next visit tests again
+            h.ip = ip; h.carry = 0; h.ok = 1; break;      // 503A TYX / CLC
+          }
+        }
+        if (there) {
+          r[FV_OBJ_LEG_ARMED + idx] = 0x00;               // 502A STZ $1A80,X
+          moveArriveAnim(r, idx);                         // 502D JSR C0/568B
+          h.ip = (ip + 4) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 5030 TYX / INX x4 / SEC
+        }
+        int ee = CtMoveDirAngle(r, rom);                  // 503D JSR C0/ABA2
+        r[FV_HEADING] = (uint8_t)ee;
+        r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));      // 5047 / 504C
+        if (CtCollisionActorMovable(r, idx)) {            // 504F JSR C0/5B95
+          ee = (ee + 0x30) & 0xFF; r[FV_HEADING] = (uint8_t)ee;     // 5054-5059
+          r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));    // 505C / 5061
+        }
+        r[FV_OBJ_STEP_TICKET + idx] = script[(ip + 3) & 0xFFFF];   // 5068 / 506E the duration
+        r[FV_OBJ_STEP_FREE + idx] = script[(ip + 3) & 0xFFFF];     // 5071
+        r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1);   // 5075 INC $1A80,X
+        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);   // 5078 STY $C7
+        CtBuildVelocityPriority(r, rom, idx);             // 507A JSR C0/ACFD
+        ctMoveStepAnim5614(r, idx);                       // 507D JSR C0/5614
+        h.ip = ip; h.carry = 0; h.ok = 1; break;          // 5080 LDX $C7 / CLC
+      }
+      case 0xA0:                                          // MOVE_TO_TILE (C0/5129) -- ctMoveStepA0
+        h.ip = ctMoveStepA0(r, rom, script, idx, ip) ? ((ip + 3) & 0xFFFF) : ip;   // arrived -> IP+3 + continue
+        h.carry = (h.ip != ip); h.ok = 1; break;          // arrived -> carry set; yield/issue -> clear
+      case 0xA1: {
+        // C0/5191: op 0x97 without the anim/facing layer. 51F1 JSR C0/ABA2 is followed directly by 51F4 JSR C0/5B95
+        // (no F700 lookup, no STA $1600,X), so the collision test uses the old facing, the +$30 nudge writes only
+        // $01EE, the arrival has no JSR C0/568B, and nothing calls C0/5614. Otherwise op 0x97's three-byte
+        // park-on-op shape.
+        if (r[FV_OBJ_STEP_TICKET + idx] != 0) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 5193/5196/5198
+        int t1 = r[FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF)]; // 51AA / 51AE
+        int t2 = r[FV_LOCAL_VARS + ((script[(ip + 2) & 0xFFFF] * 2) & 0xFFFF)]; // 51C0 / 51C4
+        r[FV_HEADING_TARGET_X] = (uint8_t)t1; r[FV_HEADING_TARGET_Y] = (uint8_t)t2;
+        r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx]; r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];                // 51C8 / 51CD
+        if (r[MR_FIELD_OBJ_Y + 1 + idx] == t2 && r[MR_FIELD_OBJ_X + 1 + idx] == t1) {                    // 51D4 / 51DA
+          if ((r[FV_OBJ_SNAP_FLAGS + idx] & 1) && ctArriveSnap305D(r, idx)) {               // 51DF BIT #01 / 51E3
+            h.ip = ip; h.carry = 0; h.ok = 1; break;                             // 51EE -- no 5614
+          }
+          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;                // 51E8 -- no 568B
+        }
+        int ee = CtMoveDirAngle(r, rom);                  // 51F1 JSR C0/ABA2
+        r[FV_HEADING] = (uint8_t)ee;
+        if (CtCollisionActorMovable(r, idx)) {            // 51F4 -- against the old facing
+          ee = (ee + 0x30) & 0xFF; r[FV_HEADING] = (uint8_t)ee;   // 51F9-51FE -- and no F700 write
+        }
+        r[FV_OBJ_STEP_TICKET + idx] = r[FV_OBJ_SCHED_PERIOD + idx];                // 5202 / 5205
+        r[FV_OBJ_STEP_FREE + idx] = r[FV_OBJ_SCHED_PERIOD + idx];               // 5208
+        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);   // 520C STY $C7 (16-bit)
+        CtBuildVelocityPriority(r, rom, idx);             // 520E JSR C0/ACFD
+        h.ip = ip; h.carry = 0; h.ok = 1; break;          // 5211 LDX $C7 -- no 5614
+      }
+      case 0xB5: case 0xB6: {
+        // C0/3546 (0xB5) and C0/354F (0xB6): perpetual wrappers around op 0x94 / op 0x95 (JSR C0/5215 / C0/5410): STY
+        // $E3 (16-bit) / LDX $E3 discards the inner handler's IP, but its writes stand. 0xB5 always yields (CLC); 0xB6
+        // passes the inner carry through. field_moveto_reaim_and_snap.md.
+        r[0x01E3] = (uint8_t)ip; r[0x01E4] = (uint8_t)(ip >> 8);      // 3546 / 354F STY $E3
+        ctVmMoveActorOp(r, rom, script, idx, ip, op == 0xB6, 1, 0, 2, &h);    // 3548 / 3551 JSR
+        h.ip = ip;                                                    // 354B / 3554 LDX $E3
+        if (op == 0xB5) h.carry = 0;                                  // 354D CLC -- 0xB6 has none
+        h.ok = 1; break;
+      }
+      default: return 0;
+  }
+  *out = h;
+  return 1;
 }
 
 // C0/32C8 and its four copies (ops 0xD9 / 0xDA): release one party slot's object. `xr` = the index the reads use
@@ -2529,19 +2795,19 @@ int CtVmOp7A(uint8_t* r, const uint8_t* rom, const uint8_t* script, int ip, int 
       r[FV_HEADING_TARGET_Y] = script[((ip + 2) & 0xFFFF)];      // 4D2D / 4D31 -- target tile Y
       int o3 = script[((ip + 3) & 0xFFFF)];
       r[0x01C1] = (uint8_t)o3;                           // 4D34 / 4D38 STA $C1
-      r[0x01F0] = r[MR_FIELD_OBJ_X + 1 + idx];                       // 4D3C / 4D3F -- this object's tile X
-      r[0x01F1] = r[MR_FIELD_OBJ_Y + 1 + idx];                       // 4D41 / 4D44 -- ...and tile Y
+      r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx];                       // 4D3C / 4D3F -- this object's tile X
+      r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];                       // 4D41 / 4D44 -- ...and tile Y
       CtMoveDirAngle(r, rom);                            // 4D46 JSR C0/ABA2 -- writes $01EE itself
       ctMoveVelAC69(r, rom, idx);                        // 4D4B JSR C0/AC69
       int tick;
-      int dx = (r[FV_HEADING_TARGET_X] - r[0x01F0]) & 0xFF, vx = r[FV_OBJ_VEL_X + idx];   // 4D4E-4D51 / 4D64
-      int dy = (r[FV_HEADING_TARGET_Y] - r[0x01F1]) & 0xFF, vy = r[FV_OBJ_VEL_Y + idx];   // 4DA1-4DA4 / 4DB7
+      int dx = (r[FV_HEADING_TARGET_X] - r[FV_HEADING_FROM_X]) & 0xFF, vx = r[FV_OBJ_VEL_X + idx];   // 4D4E-4D51 / 4D64
+      int dy = (r[FV_HEADING_TARGET_Y] - r[FV_HEADING_FROM_Y]) & 0xFF, vy = r[FV_OBJ_VEL_Y + idx];   // 4DA1-4DA4 / 4DB7
       if (dx != 0 && vx != 0) {
-        int a = (dx & 0x80) ? ((-dx) & 0xFF) : dx;       // 4D55-4D59 -- magnitude, not a signed int
+        int a = (r[FV_HEADING_TARGET_X] < r[FV_HEADING_FROM_X]) ? ((-dx) & 0xFF) : dx;   // 4D55 BCS -- the borrow, not bit 7
         int b = (vx & 0x80) ? ((-vx) & 0xFF) : vx;       // 4D69-4D6D
         tick = ((a << 8) / b) & 0xFF;                    // 4D5F $4204 / 4D6E $4206 / 4D79 $4214
       } else if (dy != 0 && vy != 0) {
-        int a = (dy & 0x80) ? ((-dy) & 0xFF) : dy;       // 4DA8-4DAC
+        int a = (r[FV_HEADING_TARGET_Y] < r[FV_HEADING_FROM_Y]) ? ((-dy) & 0xFF) : dy;   // 4DA8 BCS
         int b = (vy & 0x80) ? ((-vy) & 0xFF) : vy;       // 4DBC-4DC0
         tick = ((a << 8) / b) & 0xFF;                    // 4DB2 / 4DC1 / 4DCC
       } else {
@@ -2924,12 +3190,12 @@ int CtVmFaceToFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         r[FV_HEADING_TARGET_X] = r[MR_FIELD_OBJ_X + 1 + tgt];                                   // 55AE the target's tile X
         r[FV_HEADING_TARGET_Y] = r[MR_FIELD_OBJ_Y + 1 + tgt];                                   // 55B3 ...and tile Y
         r[0x01D9] = (uint8_t)tgt; r[0x01DA] = 0x00;                    // 55B8 STX $D9 -- X is 16-bit
-        r[0x01F0] = r[MR_FIELD_OBJ_X + 1 + idx];                                   // 55BC this object's tile X
-        r[0x01F1] = r[MR_FIELD_OBJ_Y + 1 + idx];                                   // 55C1 ...and tile Y
+        r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx];                                   // 55BC this object's tile X
+        r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];                                   // 55C1 ...and tile Y
         // 55C6-55CE: when both tiles match, the routine re-stages the sub-tile positions and aims with those (self
         // into $F0/$F1 from $1800/$1880, target into $F2/$F3).
-        if (r[0x01F1] == r[FV_HEADING_TARGET_Y] && r[0x01F0] == r[FV_HEADING_TARGET_X]) {
-          r[0x01F0] = r[MR_FIELD_OBJ_X + idx]; r[0x01F1] = r[MR_FIELD_OBJ_Y + idx];    // 55D0 / 55D5
+        if (r[FV_HEADING_FROM_Y] == r[FV_HEADING_TARGET_Y] && r[FV_HEADING_FROM_X] == r[FV_HEADING_TARGET_X]) {
+          r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + idx]; r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + idx];    // 55D0 / 55D5
           r[FV_HEADING_TARGET_X] = r[MR_FIELD_OBJ_X + tgt]; r[FV_HEADING_TARGET_Y] = r[MR_FIELD_OBJ_Y + tgt];    // 55DC / 55E1
         }
         int ee = CtMoveDirAngle(r, rom);                               // 55E6 JSR C0/ABA2
@@ -4065,6 +4331,7 @@ const CtVmOpInfo g_ctVmOps[CT_VM_NOPS] = {
   { 0x8B, 0x4B74, "placetile" }, { 0x92, 0x4E73, "movehdg"  }, { 0xB4, 0x2E8B, "animeset1" },
   { 0xEE, 0x3CC5, "waitsound" }, { 0x0A, 0x6254, "despawn"  }, { 0x91, 0x4CE0, "hide"      },
   { 0x96, 0x4F61, "movetile"  }, { 0x8E, 0x4C74, "setprio"  },
+  { 0x9A, 0x4FEA, "steptile"  }, { 0xA0, 0x5129, "paceto"   },
   { 0x10, 0x62B5, "jmpfwd"   }, { 0x11, 0x62CB, "jmpback"  },
   { 0x0D, 0x6295, "collgate" }, { 0x0E, 0x62A4, "snapopt"  }, { 0xAC, 0x2F71, "animasm"  },
   { 0x90, 0x4CD5, "show"     }, { 0x7E, 0x4CE6, "hide80"   },
@@ -4499,28 +4766,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       }
       case 0xA8: case 0xA9:
         CtVmFaceToFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x9C: {
-        // C0/4EC7: move along a heading without turning. Three bytes; op 0x92's twin ($1A80 progress flag, $1A01
-        // ticket, park on the op, three arms) minus three things: no LDA $F700,X / STA $1600,X (the facing is kept),
-        // no JSR C0/5614 after the velocity build (the animation is kept), and no JSR C0/568B on arrival (4ED6 only
-        // clears the flag). A pure translation; the script owns the animation.
-        if (r[FV_OBJ_LEG_ARMED + idx] != 0) {                        // 4EC9 / 4ECC BEQ ->4EDF
-          if (r[FV_OBJ_STEP_TICKET + idx] != 0) {                      // 4ECE / 4ED1 BEQ ->4ED6
-            h.ip = ip; h.carry = 0; h.ok = 1; break;       // 4ED3 TYX / CLC -- ticket still running
-          }
-          r[FV_OBJ_LEG_ARMED + idx] = 0x00;                          // 4ED6 STZ $1A80,X -- and nothing else
-          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 4ED9 TYX/INX x3 / SEC
-        }
-        int ee = r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)];         // 4EE1
-        r[0x01EE] = (uint8_t)ee; r[0x01EF] = 0x00;         // 4EEA STA $EE -- 16-bit, so $01EF zeroed
-        r[FV_OBJ_STEP_TICKET + idx] = r[FV_SCRIPT_IMAGE + 1 + ((ip + 2) & 0xFFFF)];// 4EEF / 4EF5 the ticket
-        r[FV_OBJ_STEP_FREE + idx] = 0x80;                           // 4EFA STA $7F0B00,X -- a literal, as 0x92
-        r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1);  // 4EFE INC $1A80,X -- increment, not set
-        // 4F01 STY $C7 with Y = the op's own IP (the handler walks operands with TYX/INX), so 4F06 LDX $C7 parks here.
-        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);
-        CtBuildVelocityPriority(r, rom, idx);              // 4F03 JSR C0/ACFD (reads $01EE itself)
-        h.ip = ip; h.carry = 0; h.ok = 1; break;           // 4F08 CLC -- the arm visit parks too
-      }
       case 0xED: case 0xEE:
         CtVmApuPollFamily(r + 0x12001, ip, ctVmApuPortHost, NULL, &h); break;   // one body, shared with ct_vm.c step()
       case 0x4F:
@@ -4560,188 +4805,6 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         CtVmAnimFamily(r, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
       case 0x90: case 0x91: case 0x7C: case 0x7D: case 0x7E:
         CtVmShowFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0x92: {
-        // C0/4E73: move along a fixed heading for a duration. Three bytes (heading, duration). It aims once (op 0x96
-        // re-aims each visit) and runs the clock down, with $1A80,X as its progress flag. It parks on the op; only
-        // the arrival visit consumes the bytes.
-        if (r[FV_OBJ_LEG_ARMED + idx] != 0) {                       // 4E75 LDA $1A80,X / 4E78 BEQ ->4E8E
-          if (r[FV_OBJ_STEP_TICKET + idx] != 0) {                     // 4E7A LDA $1A01,X / 4E7D BEQ ->4E82
-            h.ip = ip; h.carry = 0; h.ok = 1; break;      // 4E7F TYX / 4E80 CLC -- ticket still running
-          }
-          r[FV_OBJ_LEG_ARMED + idx] = 0x00;                         // 4E82 STZ $1A80,X -- the leg is over
-          moveArriveAnim(r, idx);                         // 4E85 JSR C0/568B
-          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 4E88 TYX/INX x3 / 4E8C SEC
-        }
-        // 4E8E: start. The heading comes from the operand as is (no C0/ABA2).
-        int ee = r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)];        // 4E8E TYX/INX / 4E90 LDA $7F2001,X
-        // 4E94 REP #20 makes 4E99 STA $EE 16-bit ($01EE and $01EF), the high byte cleared by 4E96 AND #00FF.
-        r[0x01EE] = (uint8_t)ee; r[0x01EF] = 0x00;        // 4E99 STA $EE -- DP = $0100, so $01EE
-        r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));      // 4E9E LDA $F700,X / 4EA3 STA $1600,X
-        r[FV_OBJ_STEP_FREE + idx] = 0x80;                          // 4EA6 LDA #80 / 4EA8 STA $7F0B00,X --
-                                                          //   a literal here; op 0x96 mirrors $1000
-        r[FV_OBJ_STEP_TICKET + idx] = r[FV_SCRIPT_IMAGE + 1 + ((ip + 2) & 0xFFFF)];   // 4EAF operand 2 = duration -> ticket
-        r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1);     // 4EB8 INC $1A80,X -- an increment,
-                                                          //   8-bit (M still set from 4E9C SEP #20)
-        // 4EBB STY $C7 spills the IP (C0/ACFD clobbers Y) and 4EC3 LDX $C7 reloads it; 16-bit: $01C7 and $01C8.
-        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);
-        CtBuildVelocityPriority(r, rom, idx);               // 4EBD JSR C0/ACFD (reads $01EE itself)
-        ctMoveStepAnim5614(r, idx);                       // 4EC0 JSR C0/5614
-        h.ip = ip; h.carry = 0; h.ok = 1; break;          // 4EC3 LDX $C7 / 4EC5 CLC -- park and yield
-      }
-      case 0xA1: {
-        // C0/5191: op 0x97 without the anim/facing layer. 51F1 JSR C0/ABA2 is followed directly by 51F4 JSR C0/5B95
-        // (no F700 lookup, no STA $1600,X), so the collision test uses the old facing, the +$30 nudge writes only
-        // $01EE, the arrival has no JSR C0/568B, and nothing calls C0/5614. Otherwise op 0x97's three-byte
-        // park-on-op shape.
-        if (r[FV_OBJ_STEP_TICKET + idx] != 0) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 5193/5196/5198
-        int t1 = r[FV_LOCAL_VARS + ((r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)] * 2) & 0xFFFF)]; // 51AA / 51AE
-        int t2 = r[FV_LOCAL_VARS + ((r[FV_SCRIPT_IMAGE + 1 + ((ip + 2) & 0xFFFF)] * 2) & 0xFFFF)]; // 51C0 / 51C4
-        r[FV_HEADING_TARGET_X] = (uint8_t)t1; r[FV_HEADING_TARGET_Y] = (uint8_t)t2;
-        r[0x01F0] = r[MR_FIELD_OBJ_X + 1 + idx]; r[0x01F1] = r[MR_FIELD_OBJ_Y + 1 + idx];                // 51C8 / 51CD
-        if (r[MR_FIELD_OBJ_Y + 1 + idx] == t2 && r[MR_FIELD_OBJ_X + 1 + idx] == t1) {                    // 51D4 / 51DA
-          if ((r[FV_OBJ_SNAP_FLAGS + idx] & 1) && ctArriveSnap305D(r, idx)) {               // 51DF BIT #01 / 51E3
-            h.ip = ip; h.carry = 0; h.ok = 1; break;                             // 51EE -- no 5614
-          }
-          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;                // 51E8 -- no 568B
-        }
-        int ee = CtMoveDirAngle(r, rom);                  // 51F1 JSR C0/ABA2
-        r[0x01EE] = (uint8_t)ee;
-        if (CtCollisionActorMovable(r, idx)) {            // 51F4 -- against the old facing
-          ee = (ee + 0x30) & 0xFF; r[0x01EE] = (uint8_t)ee;   // 51F9-51FE -- and no F700 write
-        }
-        r[FV_OBJ_STEP_TICKET + idx] = r[FV_OBJ_SCHED_PERIOD + idx];                // 5202 / 5205
-        r[FV_OBJ_STEP_FREE + idx] = r[FV_OBJ_SCHED_PERIOD + idx];               // 5208
-        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);   // 520C STY $C7 (16-bit)
-        CtBuildVelocityPriority(r, rom, idx);             // 520E JSR C0/ACFD
-        h.ip = ip; h.carry = 0; h.ok = 1; break;          // 5211 LDX $C7 -- no 5614
-      }
-      case 0x9D: {
-        // C0/4F0A -- op 0x92 with both operands read through the scene-var array and the anim layer
-        // removed: no `JSR C0/568B` on the drain arm (4F19 is `9E 80 1A BB ...` where 0x92 has
-        // `9E 80 1A 20 8B 56`), no $1600 write, and no `JSR C0/5614`.
-        if (r[FV_OBJ_LEG_ARMED + idx] != 0) {                       // 4F0C / 4F0F BEQ ->4F22
-          if (r[FV_OBJ_STEP_TICKET + idx] != 0) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 4F14 / 4F16
-          r[FV_OBJ_LEG_ARMED + idx] = 0x00;                         // 4F19 STZ $1A80,X -- and no 568B
-          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 4F1C TYX / INX x3
-        }
-        // The heading load is 16-bit (4F2F) and the duration load 8-bit (4F46; SEP #20 at 4F44 between them). The
-        // heading's AND #00FF drops the high half, so STA $EE zeroes $01EF.
-        int ee = r[FV_LOCAL_VARS + ((r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)] * 2) & 0xFFFF)];   // 4F2D / 4F2F
-        r[0x01EE] = (uint8_t)ee; r[0x01EF] = 0x00;        // 4F37 STA $EE (16-bit)
-        r[FV_OBJ_STEP_TICKET + idx] = r[FV_LOCAL_VARS + ((r[FV_SCRIPT_IMAGE + 1 + ((ip + 2) & 0xFFFF)] * 2) & 0xFFFF)];  // 4F46/4F4C
-        r[FV_OBJ_STEP_FREE + idx] = 0x80;                          // 4F4F/4F51 -- a literal, like 0x92's
-        r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1); // 4F55 INC $1A80,X (8-bit)
-        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);   // 4F58 STY $C7
-        CtBuildVelocityPriority(r, rom, idx);             // 4F5A JSR C0/ACFD -- reads $01EE itself
-        h.ip = ip; h.carry = 0; h.ok = 1; break;          // 4F5D LDX $C7 -- no 5614, no $1600
-      }
-      case 0x94: case 0x95: case 0x9E: case 0x9F: case 0x98: case 0x99: {
-        // C0/5215 / 5410 (0x94/0x95), C0/52C0 / 54F5 (0x9E/0x9F) and C0/534A / 550E (0x98/0x99).
-        // The odd member of each pair resolves its operand through the party-slot table -- three
-        // inserted bytes, `B5 97 AA` (LDA $97,X / TAX) -- and everything downstream is shared.
-        int legged = (op == 0x98 || op == 0x99);
-        int anim   = (op == 0x94 || op == 0x95 || op == 0x98 || op == 0x99);
-        int viaSlot = (op == 0x95 || op == 0x9F || op == 0x99);
-        ctVmMoveActorOp(r, rom, idx, ip, viaSlot, anim, legged, legged ? 3 : 2, &h);
-        break;
-      }
-      case 0x8F: {
-        // C0/5429: move toward a party member until adjacent or well inside the camera window. Two bytes. No $1C81
-        // test and no snap call (neither 89 01 / C0/305D nor 89 02 / C0/30B3 occurs in 5429-54F4); instead it runs
-        // op 0x28's box test on the same halved camera bytes.
-        if (r[FV_OBJ_STEP_TICKET + idx] != 0) { h.ip = ip; h.carry = 0; h.ok = 1; break; }   // 542B / 5430
-        int tgt = ctVmPartySlotTarget(r, r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)]);      // 543C LDA $97,X
-        if (r[FV_OBJ_STATE + tgt] & 0x80) {                     // 543F / 5442 BMI ->54A8
-          // 5442 BMI ->54A8 skips 54A6 LDX $6D, leaving X = the target, but C0/568B starts with LDX $6D and acts on
-          // self anyway.
-          moveArriveAnim(r, idx);                         // 54A8 JSR C0/568B -- self, via its own LDX
-          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 54AB TYX / INX INX
-        }
-        r[FV_HEADING_TARGET_X] = r[MR_FIELD_OBJ_X + 1 + tgt];                      // 5444 / 5447
-        r[FV_HEADING_TARGET_Y] = r[MR_FIELD_OBJ_Y + 1 + tgt];                      // 5449 / 544C
-        // 544E STX $E9 is written although this op never calls C0/30B3.
-        r[0x01E9] = (uint8_t)tgt; r[0x01EA] = (uint8_t)(tgt >> 8);
-        r[0x01F0] = r[MR_FIELD_OBJ_X + 1 + idx];                      // 5452 / 5455
-        r[0x01F1] = r[MR_FIELD_OBJ_Y + 1 + idx];                      // 5457 / 545A
-        int sy = r[MR_FIELD_OBJ_Y + 1 + idx], sx2 = r[MR_FIELD_OBJ_X + 1 + idx];
-        int yAdj = (sy == r[FV_HEADING_TARGET_Y]) || (((sy + 1) & 0xFF) == r[FV_HEADING_TARGET_Y]) ||
-                   (((sy - 1) & 0xFF) == r[FV_HEADING_TARGET_Y]);      // 545C-546F
-        int xAdj = (sx2 == r[FV_HEADING_TARGET_X]) || (((sx2 + 1) & 0xFF) == r[FV_HEADING_TARGET_X]) ||
-                   (((sx2 - 1) & 0xFF) == r[FV_HEADING_TARGET_X]);     // 5471-547A
-        if (yAdj && xAdj) {
-          moveArriveAnim(r, idx);                         // 54A6 LDX $6D / 54A8 -- self
-          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-        }
-        // Not adjacent: the camera-window test. These two writes happen on both remaining arms; on the step arm
-        // C0/ACFD overwrites them.
-        r[0x01DB] = (uint8_t)(r[FR_CAM_LEFT] >> 1);            // 547C LDA $1D0A (8-bit) / 547F LSR / 5480
-        r[0x01DD] = (uint8_t)(r[FR_CAM_TOP] >> 1);            // 5482 / 5485 / 5486
-        int dx = (r[0x01F0] - r[0x01DB]) & 0xFF;
-        int dy = (r[0x01F1] - r[0x01DD]) & 0xFF;
-        if (dx >= 0x02 && dx <= 0x0D && dy >= 0x02 && dy <= 0x0C) {   // the same asymmetric box op
-          moveArriveAnim(r, idx);                         // 0x28 uses -- 548D..54A4 all -> 54B6
-          h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
-        }
-        int ee = CtMoveDirAngle(r, rom);                  // 54B6 JSR C0/ABA2
-        r[0x01EE] = (uint8_t)ee;
-        r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));      // 54C0 / 54C5
-        if (CtCollisionActorMovable(r, idx)) {            // 54C8 JSR C0/5B95
-          ee = (ee + 0x30) & 0xFF; r[0x01EE] = (uint8_t)ee;          // 54CD-54D2
-          r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));               // 54D5 / 54DA
-        }
-        r[FV_OBJ_STEP_TICKET + idx] = r[FV_OBJ_SCHED_PERIOD + idx];                // 54DF / 54E2
-        r[FV_OBJ_STEP_FREE + idx] = r[FV_OBJ_SCHED_PERIOD + idx];               // 54E5
-        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);     // 54E9 STY $C7
-        CtBuildVelocityPriority(r, rom, idx);             // 54EB JSR C0/ACFD
-        ctMoveStepAnim5614(r, idx);                       // 54EE JSR C0/5614
-        h.ip = ip; h.carry = 0; h.ok = 1; break;          // 54F1 LDX $C7
-      }
-      case 0x96: case 0x97: {
-        // C0/4F61: move to an absolute tile. Park-on-op: it consumes its three bytes only on the visit that declares
-        // arrival. C0/5084 (op 0x97) is the same routine with each operand read from the scene-var array $7F0200 (stride
-        // 2); from 50B9 on its bytes equal op 0x96's from 4F7A. field_moveto_reaim_and_snap.md.
-        if (r[FV_OBJ_STEP_TICKET + idx] != 0) {                       // 4F63 LDA $1A01,X / 4F66 BEQ ->4F6B
-          h.ip = ip; h.carry = 0; h.ok = 1; break;        // 4F68 TYX / CLC: mid-step, yield
-        }
-        int t1 = r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)];        // 4F6D operand 1 = target tile X
-        int t2 = r[FV_SCRIPT_IMAGE + 1 + ((ip + 2) & 0xFFFF)];        // 4F74 operand 2 = target tile Y
-        if (op == 0x97) {                                 // 5099/509D and 50AF/50B3
-          t1 = r[FV_LOCAL_VARS + ((t1 * 2) & 0xFFFF)];
-          t2 = r[FV_LOCAL_VARS + ((t2 * 2) & 0xFFFF)];
-        }
-        // 4F71/4F78/4F7F/4F84 stage the four bytes C0/ABA2 reads ($01F0-$01F3).
-        r[FV_HEADING_TARGET_X] = (uint8_t)t1; r[FV_HEADING_TARGET_Y] = (uint8_t)t2;
-        r[0x01F0] = r[MR_FIELD_OBJ_X + 1 + idx]; r[0x01F1] = r[MR_FIELD_OBJ_Y + 1 + idx];
-        if (r[MR_FIELD_OBJ_Y + 1 + idx] == t2 && r[MR_FIELD_OBJ_X + 1 + idx] == t1) {          // 4F86/4F88 then 4F8A/4F8C
-          // Arrived. $1C81,X bit 0 is the snap-to-centre opt-in (set by op 0x0E, default 0); C0/305D returns SEC only
-          // when it had to move.
-          if ((r[FV_OBJ_SNAP_FLAGS + idx] & 1) && ctArriveSnap305D(r, idx)) {     // 4F90/4F93 BIT #01 / 4F97 JSR
-            ctMoveStepAnim5614(r, idx);                   // 4FA5 -- the snap is a step, so re-select
-            h.ip = ip; h.carry = 0; h.ok = 1; break;      // 4FA8 TYX / CLC: still parked
-          }
-          moveArriveAnim(r, idx);                         // 4F9C JSR C0/568B
-          h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 4F9F TYX/INX x3 / 4FA3 SEC
-        }
-        // 4FAB: not arrived: issue a fresh step (C0/ABA2 subtracts the staged bytes itself, unsigned).
-        int ee = CtMoveDirAngle(r, rom);                  // 4FAB JSR C0/ABA2 -- writes $01EE
-        r[0x01EE] = (uint8_t)ee;                          // ABB6/ABC7/... -- $EE is DP, so $01EE
-        r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));      // 4FB5 LDA $F700,X / 4FBA STA $1600,X
-        if (CtCollisionActorMovable(r, idx)) {            // 4FBD JSR C0/5B95 / 4FC0 BCC ->4FD2
-          ee = (ee + 0x30) & 0xFF;                        // 4FC2-4FC5: the +$30 sidestep
-          r[0x01EE] = (uint8_t)ee;                        // 4FC7
-          r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));    // 4FCA/4FCF -- the facing is rewritten too
-        }
-        r[FV_OBJ_STEP_TICKET + idx] = r[FV_OBJ_SCHED_PERIOD + idx];                // 4FD4/4FD7 arm the ticket
-        r[FV_OBJ_STEP_FREE + idx] = r[FV_OBJ_SCHED_PERIOD + idx];               // 4FDA mirror to $7F0B00
-        // 4FDE STY $C7 spills the IP (C0/ACFD clobbers Y) for 4FE6 LDX $C7; 16-bit: $01C7 and $01C8.
-        r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);
-        CtBuildVelocityPriority(r, rom, idx);               // 4FE0 JSR C0/ACFD (reads $01EE itself)
-        ctMoveStepAnim5614(r, idx);                       // 4FE3 JSR C0/5614
-        h.ip = ip; h.carry = 0; h.ok = 1; break;          // 4FE6 LDX $C7 / 4FE8 CLC
-      }
-      case 0xA0:                                          // MOVE_TO_TILE (C0/5129) -- CtActorMoveStep
-        h.ip = CtActorMoveStep(r, rom, idx) ? ((ip + 3) & 0xFFFF) : ip;   // arrived -> IP+3 + continue
-        h.carry = (h.ip != ip); h.ok = 1; break;          // arrived -> carry set; yield/issue -> clear
       case 0xA6:                                           // SET_FACING (C0/5545) -- CtVmFacingFamily, with its nine
       case 0x0F: case 0x17: case 0x1B: case 0x1D:          //   siblings: one tail, C0/554B-5556, which also zeroes
       case 0x1E: case 0x1F: case 0x25: case 0x26: case 0xA7: {   // the anim timer $1601,X
@@ -4791,16 +4854,9 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       }
       case 0xB1: case 0xB2:
         CtVmYieldFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
-      case 0xB5: case 0xB6: {
-        // C0/3546 (0xB5) and C0/354F (0xB6): perpetual wrappers around op 0x94 / op 0x95 (JSR C0/5215 / C0/5410): STY
-        // $E3 (16-bit) / LDX $E3 discards the inner handler's IP, but its writes stand. 0xB5 always yields (CLC); 0xB6
-        // passes the inner carry through. field_moveto_reaim_and_snap.md.
-        r[0x01E3] = (uint8_t)ip; r[0x01E4] = (uint8_t)(ip >> 8);      // 3546 / 354F STY $E3
-        ctVmMoveActorOp(r, rom, idx, ip, op == 0xB6, 1, 0, 2, &h);    // 3548 / 3551 JSR
-        h.ip = ip;                                                    // 354B / 3554 LDX $E3
-        if (op == 0xB5) h.carry = 0;                                  // 354D CLC -- 0xB6 has none
-        h.ok = 1; break;
-      }
+      case 0x8F: case 0x92: case 0x94: case 0x95: case 0x96: case 0x97: case 0x98: case 0x99: case 0x9A:
+      case 0x9C: case 0x9D: case 0x9E: case 0x9F: case 0xA0: case 0xA1: case 0xB5: case 0xB6:
+        CtVmMoverFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0xAF: case 0xB0:                                // C0/2FFD / C0/3002, the PC controller
         CtVmPlayerCtlFamily(r, rom, romLen, r + 0x12001, ip, idx, NULL, &h); break;
       default:                                             // not ported -> trap
@@ -5040,6 +5096,7 @@ static int ctAnimClass0(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int fb = CtFieldFrameLookup(r, rom, romLen, idx);
   if (fb < 0) return 0;                                   // CC01 BCS not taken -> CC03 RTS, C clear
   if (fb == r[FV_OBJ_FRAME + idx]) return 0;                    // CC04 CMP / CC07 BNE -> CC09 CLC/RTS
+  r[0x01EE] = (uint8_t)fb;                                // CC0B STA $EE (DP = $0100)
   if (!CtArenaAlloc(r, idx, 1)) return 0;                 // CC0D JSR E952 / CC10 BCC -> CC09:
                                                           //   pool full -> the frame is dropped and
                                                           //   $0F01 keeps its old value
@@ -5075,6 +5132,7 @@ static int ctAnimClass1(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int fb = CtFieldFrameLookup(r, rom, romLen, idx);       // CF21 / D28A JSR C0/CB3A
   if (fb < 0) return 0;                                   // D28D BCS not taken -> D28F RTS
   if (fb == r[FV_OBJ_FRAME + idx]) return 0;                    // CF24-CF2A / D290-D296
+  r[0x01EE] = (uint8_t)fb;                                // CF2B / D297 STA $EE
   if (!CtArenaAlloc(r, idx, 2)) return 0;                 // CF2D / D299 JSR C0/E97A -- two slots;
                                                           //   CF30 / D29C BCC -> drop the frame
   r[FV_OBJ_FRAME + idx] = (uint8_t)fb;                          // CF32-CF34 / D29E-D2A0
@@ -5118,6 +5176,7 @@ static int ctAnimClass2(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
     int fb = CtFieldFrameLookup(r, rom, romLen, idx);     // D546 / D608 JSR C0/CB3A
     if (fb < 0) return 0;                                 // D549 BCS not taken -> D54B RTS
     if (fb == r[FV_OBJ_FRAME + idx]) return 0;                  // D54C-D552 the equality guard
+    r[0x01EE] = (uint8_t)fb;                              // D553 / D615 STA $EE
     if (!CtArenaAlloc(r, idx, 3)) return 0;               // D555 / D617 JSR C0/E9AA -- three slots
     r[FV_OBJ_FRAME + idx] = (uint8_t)fb;                        // D55A-D55C / D61C-D61E
     rec = ctAnimRec(r, idx, 0x78);                        // the commit moved $0F01, so re-resolve

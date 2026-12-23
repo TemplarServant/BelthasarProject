@@ -816,6 +816,8 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
 
+(Since 2026-12-22 both are the shared body's: `CtBuildVelocityPriority` and `ctMoveStepAnim5614`, src/move.c.)
+
 * **The step issue's registers and ACFD's priority pair (mvIssuePrio)** (`src/ct_vm.c`, above `static void mvIssuePrio(CtScene* sc, int obj, int vx, int vy) {`):
 
   ```

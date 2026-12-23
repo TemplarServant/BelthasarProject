@@ -54,6 +54,7 @@ void CtPlayerCollide(uint8_t* ram);
 // the one-tile box ahead of `moverIdx` in its facing $1600), 0 = movable. Gated by $1C80[moverIdx] & 0x02.
 // The move step answers a block by turning the heading ($EE += 0x30).
 int CtCollisionActorMovable(uint8_t* ram, int moverIdx);
+extern int g_solidCalls, g_solidGated, g_solidHits;   // its entries, those its head (5B99 / 5BA0) turned away, the blocks
 
 extern int g_collPairCommit;   // collision.c: the commit C0/9D54 wrote $0155 and the lead's $0C00/$0C01
 #endif
