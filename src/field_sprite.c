@@ -400,6 +400,11 @@ void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene)
   }
 }
 
+// Where an entry stands from the 256 view's left edge. In a wide picture (viewX: the view's place in it) one left of the left
+// side is the right side's (fieldOamDraw).
+int fieldOamX(const CtFrameObj* q, int viewX) {
+  return g_fw > CAMW && q->x + q->size <= -viewX && q->x + 512 < g_fw - viewX ? q->x + 512 : q->x;
+}
 // The reference backend's sprite pass: it reads the frame's sprite part (and its windows, fw) and nothing of the engine's state.
 int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
                         const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw, CtObjCensus* cen, CtHdFrame* hd) {
@@ -434,8 +439,7 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
   const int sideL = viewX, sideR = g_fw - viewX - CAMW, wide = g_fw > CAMW;
   for (int e = 127; e >= 0; e--) {
     const CtFrameObj* q = &fo->e[e];
-    int x = q->x, y = q->y, size = q->size;
-    if (wide && x + size <= -sideL && x + 512 < CAMW + sideR) x += 512;   // (the mod: the right side's piece)
+    int x = fieldOamX(q, viewX), y = q->y, size = q->size;
     int t9 = q->tile, any = 0;
     if (hd) memset(lit, 0, sizeof lit);
     for (int r = 0; r < size; r++) {
@@ -447,22 +451,25 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
           int rr = q->vflip ? size - 1 - r : r, cc = q->hflip ? size - 1 - c : c;   // V / H flip
           int tile = (t9 & 0x100) | ((((t9 >> 4) + (rr >> 3)) & 0x0F) << 4) | (((t9 & 0x0F) + (cc >> 3)) & 0x0F);
           v = fo->tilePx[tile][(rr & 7) * 8 + (cc & 7)];
-          if (hd) { lit[r * CT_SPR_W + c] = 1; if (hd->ref && hd->hd[e]) v = hd->art[e][r * 16 + c]; }
+          if (hd) { lit[r * CT_SPR_W + c] = 1; if (hd->ref && hd->s[e].hd) v = hd->s[e].px[r * 16 + c]; }
         }
         idx[r * CT_SPR_W + c] = (uint8_t)v; any |= v;
       }
     }
     if (hd && !hd->ref) {
       const int cut = g_lowCut, win = g_lowWin;            // (the census below counts the ROM's sprites)
-      fieldHdMask(hd, e, lit, q->owner >= 0 && winOn && q->gated ? winOn : 0, sten, fw);
+      fieldHdMask(hd, &hd->s[e], lit, q->owner >= 0 && winOn && q->gated ? winOn : 0, sten, fw);
       g_lowCut = cut; g_lowWin = win;
     }
-    if (!any) continue;
+    const int art = hd && !hd->ref && hd->s[e].hd;         // (other art may show where the ROM's is clear)
+    if (!any && !art) continue;
     int winClip = 0;
     if (q->owner >= 0) {
       g_motOwn = CtMotSprite(mot, q->owner, q->ownerX, q->ownerY);
       winClip = winOn && q->gated ? winOn : 0;
     } else g_motOwn = CtMotSprite(mot, 0x10000 + e, x, y);
+    if (hd) fieldHdOwner(hd, &hd->s[e]);
+    if (!any) continue;
     g_bObjPalCur = q->pal;                                 // its palette (the colour window's math)
     int box[4] = { 0, 0, size - 1, size - 1 }, pr = q->prio;
     // An entry whose Y is 224 or more shows only its rows that wrap past line 255 onto the top: it stands at Y - 256.

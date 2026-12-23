@@ -30,6 +30,9 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 - A picture has the frame's box and stays inside the game's 16x16 pieces, which is what says where it shows and what covers
   it. A file of another size is refused and named, never stretched.
 - A figure is drawn whole from the pack or whole from the game.
+- **Between frames** (step 6, 2026-12-23) a figure's art is laid once, at the figure's place at that moment, in whole
+  pixels of the enlarged picture, over a frame made without it. Rejected: moving the finished picture's pixels, art and all
+  (what a figure uncovers behind it would be a guess at the art's finer edges).
 - The PNG reader and writer are the project's own (250 lines, `src/png.c`): no library on any of the five platforms.
 - The game's art is exported from the player's own data file, on the player's machine. The project ships no pack made from
   it.

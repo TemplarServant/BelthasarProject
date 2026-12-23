@@ -13,4 +13,7 @@ int ctSheetUnitPixels(const uint8_t* blob, uint32_t len, int frame, int unit, ui
 // Returns the number of units, 0 where the sheet has no such frame.
 enum { CT_SHEET_UNITS = 24 };
 int ctSheetFrameBox(const uint8_t* blob, uint32_t len, int frame, int box[4], uint8_t at[CT_SHEET_UNITS][2]);
+// Whose priority a unit `y` below the object's position takes (scene.c CtComposeSpriteHalves): 0 the upper half's, 1 the
+// lower's, 2 always priority 2.
+int ctSheetUnitHalf(const uint8_t* blob, int unit, int y);
 #endif

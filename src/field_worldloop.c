@@ -245,7 +245,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   g_mot = NULL; g_owNatRec = NULL;
   if (owWideW == CAMW) memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3);
   owMot->valid = fm->wd.wram != NULL && !owLoading;
-  if (owMot->valid && (hostInterp(pr) || getenv("CT_NATIVECHECK"))) owMot->owNative = &g_owNat[g_motIdx];
+  if (owMot->valid && hostBetween(pr)) owMot->owNative = &g_owNat[g_motIdx];
   // ---- The era placard (disasm/notes/ow_era_placard.md) ----
   // An ordinary ambient-VM object (class $0F63, attr $31) at (8,192) in screen space whose per-world script does `op
   // 0x30 <era id>`; op 0x30 indexes $C3:E000, whose entry points at a one-op `04 <descriptor> 00` anim script, the

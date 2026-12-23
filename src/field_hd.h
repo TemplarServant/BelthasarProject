@@ -5,6 +5,12 @@
 #include "ct_vm.h"
 #include "field_sprite.h"
 
-void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, CtAssets* a, const CtFrameWindows* fw, int viewY, int plain);
-void fieldHdMask(CtHdFrame* h, int e, const uint8_t* lit, int winClip, const CtStencilSrc* sten, const CtFrameWindows* fw);
+// The display's picture past the game's lines, above them or below: its sprites, how many lines, the map row of its first one.
+typedef struct CtHdLines { const CtFrameSheetObjs* objs; int rows, camY; } CtHdLines;
+
+void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, const CtFrameSheetObjs* side, const CtHdLines lines[2], const uint8_t* const kept[64], CtAssets* a,
+                   const CtFrameMap* map, const CtFrameWindows* fw, int viewX, int viewY, int drawn, int plain);
+void fieldHdOwner(CtHdFrame* h, CtHdSprite* s);
+void fieldHdMask(CtHdFrame* h, CtHdSprite* s, const uint8_t* lit, int winClip, const CtStencilSrc* sten, const CtFrameWindows* fw);
+int fieldHdSide(CtHdFrame* h, int k, uint8_t* fb, uint8_t* front, uint8_t* all, const CtStencilSrc* sten, const CtFrameWindows* fw);
 #endif

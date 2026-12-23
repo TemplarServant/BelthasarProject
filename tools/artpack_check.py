@@ -8,8 +8,9 @@ A case writes packs of its sheets to a temporary folder from this tree's ct_asse
 shows them for the first frames of the scene. The pictures are saved by this tool's own PNG writer, as an editor would:
 compressed, with every filter, 4, 8 and 16 bits.
 
-A plain case takes two packs, `unedited:` the first alone, a line each: the pictures and how many differ, the figures drawn from it, on how many of the
-game's pixels (more for `noise`, whose outline is the whole piece), and what they met.
+A plain case takes two packs, `unedited:` the first alone, a line each: the pictures and how many differ, the figures drawn from it, on how many
+pixels (more for `noise`, whose outline is the whole piece), and what they met. The pixels are the game's; those of a frame between two (`~<t>`)
+the enlarged picture's, 16 to one of the game's at 4x.
 
 - `unedited`: the pack as exported, at 4x, a third of its pictures in the figure's palette and the rest in colours of their
   own. Every picture has to equal the plain game's, enlarged.
@@ -25,6 +26,10 @@ the sheet, in its usual palette.)
 `tinted`: colours far from four of the sheet's, in a scene that shows it with another palette. Each has to stay as far from the
 one it follows as the change of the palette leaves it (hdraster.c hdKeeps), the twelve colours of the moment read from packs
 in the figure's palette, a colour each. (Not mixed with the sub screen.)
+`~<t>` after a case takes the picture between each frame and the last at that moment (of 256) instead of the frame's own (a run that
+drew no such picture fails); `~<t>!` has it made by moving the frame's pixels (motion.c), as where the map's layers are not at hand;
+`@16:9` or `@21:9` after it shows the case in that widescreen. (Not `~<t>` in a plain case: the enlarged picture places a
+moving figure finer than the 256x224 one its `noise` is held to.)
 `refusals`: files a pack may hold by mistake (damaged, another size, ...), each named with its reason by
 build/Belthasar.exe --art-check, the rest of the pack still good. Then the folder itself: files whose names the game never
 looks for, paint where the figure has no piece, a pack.ini as Windows' Notepad may save it and one that is no file, an
@@ -44,6 +49,8 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'build', 'Belthasar.exe')
 CASE = re.compile(r'(\d+):(\d+):(\d+(?:-\d+)?)(?:\+(.+))?$')
+MOMENT = re.compile(r'(.*?)(?:~(\d+)(!)?)?(?:@(16:9|21:9))?$')
+INI, ENV, AT = [], [], ['']                                    # what every run of the case at hand takes, and how it was written
 spec = importlib.util.spec_from_file_location('port_ab', os.path.join(ROOT, 'tools', 'port_ab.py'))
 port_ab = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(port_ab)
@@ -154,8 +161,11 @@ def unedited(folder):
 
 def noise(folder):
     rng, art = random.Random(5), random.Random(7)             # (apart: how much the writer draws depends on its zlib)
-    repaint(folder, lambda path, frame, w, h, px, pal: places(
-        path, w, h, bytes(art.choice((0, 0, 0, 0, 0, 0, 0, *range(1, 16))) for _ in px), pal, rng))
+
+    def draw(path, frame, w, h, px, pal):                     # (the weapon's three colours where the game's art has them)
+        new = [art.choice((0, 0, 0, 0, 0, 0, 0, *range(1, 16))) for _ in px]
+        places(path, w, h, bytes(v if v < 13 or max(px) > 12 else v - 12 for v in new), pal, rng)
+    repaint(folder, draw)
 
 
 def refusals():
@@ -258,17 +268,17 @@ def picture(path):
 
 def report(d, case, pack, pictures, differ, first):
     log = open(os.path.join(d, 'run.log'), errors='replace').read()
-    figs = re.search(r"^hdart: .* figures (\d+) \| kept the ROM's art: (.*)$", log, re.M)
+    figs = re.search(r"^hdart: .* figures (\d+), the sides' (\d+) \| kept the ROM's art: (.*)$", log, re.M)
     px = re.search(r'^hdart: pixels (.*)$', log, re.M)
 
     def counted(s):
         return [(k, c) for k, c in re.findall(r"([A-Za-z' ]+?) (\d+)(?:, |$)", s) if int(c)]
     met = [k for k, _ in counted(px.group(1))] if px else []
-    ok = pictures > 0 and not differ and bool({'art', 'mixed'} & set(met)) and 'refused' not in log
-    print('artpack-check: %s %s %s: %d pictures, %d differ%s; %s figures on %d pixels; kept: %s; met: %s' % (
-        case, pack, 'ok' if ok else 'FAILS', pictures, differ, first, figs.group(1) if figs else 'no',
-        sum(int(c) for k, c in (counted(px.group(1)) if px else []) if k in ('art', 'mixed')),
-        (figs and ', '.join('%s %s' % kc for kc in counted(figs.group(2)))) or 'none', ', '.join(met) or 'nothing'))
+    ok = pictures > 0 and not differ and bool({'art', 'mixed', 'between frames'} & set(met)) and ('between frames' in met) == bool(ENV) and 'refused' not in log
+    print('artpack-check: %s%s %s %s: %d pictures, %d differ%s; %s figures (%s in the sides) on %d pixels; kept: %s; met: %s' % (
+        case, AT[0], pack, 'ok' if ok else 'FAILS', pictures, differ, first, *(figs.group(1, 2) if figs else ('no', '?')),
+        sum(int(c) for k, c in (counted(px.group(1)) if px else []) if k in ('art', 'mixed', 'between frames')),
+        (figs and ', '.join('%s %s' % kc for kc in counted(figs.group(3)))) or 'none', ', '.join(met) or 'nothing'))
     if not ok:
         print('\n'.join(l for l in log.splitlines() if 'art' in l)[:1500])
     return ok
@@ -301,7 +311,7 @@ def run(case, root):
             os.makedirs(d)
             if at:
                 extra = extra + ['CT_UPSHOTS_AT=' + ','.join(map(str, at))]
-            return d, port_ab.run_uploaded(EXE, scene, frames, every, d, scale, [], extra, wram)
+            return d, port_ab.run_uploaded(EXE, scene, frames, every, d, scale, INI, extra + ENV, wram)
         at = list(range(every, frames + 1, every))
         # (`own`: the option left at 1x -- the pack alone enlarges the picture)
         sides = {'plain': go('plain', 4, []), 'own': go('own', 1, ['CT_ART_PACK=' + pack(sheets, root, unedited, 4)])}
@@ -352,10 +362,13 @@ def shown(folders, scene, frames, root):
     for i, folder in enumerate(folders):
         d = os.path.join(tmp, str(i))
         os.makedirs(d)
-        runs.append((d, port_ab.run_uploaded(EXE, scene, frames, 5, d, 1, [], ['CT_ART_PACK=' + folder,
-                                             'CT_UPSHOTS_AT=' + ','.join(map(str, at))], None)))
+        runs.append((d, port_ab.run_uploaded(EXE, scene, frames, 5, d, 1, INI, ENV + ['CT_ART_PACK=' + folder,
+                                              'CT_UPSHOTS_AT=' + ','.join(map(str, at))], None)))
     for _, proc in runs:
         proc.wait(1800)
+    if ENV and not re.search(r'^hdart: pixels .*between frames [1-9]', open(os.path.join(runs[1][0], 'run.log'), errors='replace').read(), re.M):
+        print('artpack-check: %s: no picture between two frames was drawn' % scene)
+        return
     for f in at:
         got = [picture(os.path.join(d, 'up_f%d.raw' % f)) for d, _ in runs]
         yield f, got[0][0], [[g[2][i:i + 3] for i in range(0, len(g[2]), 3)] for g in got]
@@ -385,18 +398,19 @@ def painted(scene, frames, sheet, root):
     pictures = pixels = bad = 0
     for f, w, (none, full, half) in shown(flat_packs(root, sheet, 2, [lambda f, x, y: (0, 0, 0, 0), solid, part]), scene, frames, root):
         pictures += 1
-        places_seen = set()
+        places_seen, k = set(), len(none) // w // 224 // 2    # (k: the enlarged picture's pixels to one of the pack's)
         for i, (n, s, p) in enumerate(zip(none, full, half)):
             a = 0
             if s != n:
                 x, y = s[0] | (s[2] & 3) << 8, s[1] | (s[2] >> 2 & 3) << 8
                 a = (x * 5 + y * 3) & 255
-                places_seen.add((i % w - x, i // w - y, s[2] >> 4))
+                places_seen.add((i % w - x * k, i // w - y * k, s[2] >> 4))
                 pixels += 1
             bad += p != bytes((s[z] * a + n[z] * (255 - a) + 127) // 255 for z in range(3))
-        bad += len(places_seen) != 1                          # (one figure: every pixel of it as far from its place in the file)
-    print('artpack-check: %s:%d:%s painted %s: %d pictures, %d pixels in their own colours, %d wrong' % (
-        scene, frames, sheet, 'FAILS' if bad or not pixels else 'ok', pictures, pixels, bad))
+        # (one figure: every pixel of the file as far from its place there, k x k on the picture)
+        bad += any(max(v) - min(v) >= n for v, n in zip(zip(*places_seen), (k, k, 1)))
+    print('artpack-check: %s:%d:%s%s painted %s: %d pictures, %d pixels in their own colours, %d wrong' % (
+        scene, frames, sheet, AT[0], 'FAILS' if bad or not pixels else 'ok', pictures, pixels, bad))
     return pixels and not bad
 
 
@@ -458,14 +472,18 @@ def tinted(scene, frames, sheet, root):
             black += not any(map(any, now[1:]))
             grey += any(o) and not any(map(any, now[1:]))
             met |= {v for v in hits if now[v] != pal[v]}
-    print('artpack-check: %s:%d:%s tinted %s: %d pictures, %d pixels, %d wrong, %d nearer by the change; under an all black palette %d, not black %d; changed colours met: %s' % (
-        scene, frames, sheet, 'FAILS' if bad or grey or not met else 'ok', pictures, pixels, bad, dark, black, grey, ' '.join(map(str, sorted(met)))))
+    print('artpack-check: %s:%d:%s%s tinted %s: %d pictures, %d pixels, %d wrong, %d nearer by the change; under an all black palette %d, not black %d; changed colours met: %s' % (
+        scene, frames, sheet, AT[0], 'FAILS' if bad or grey or not met else 'ok', pictures, pixels, bad, dark, black, grey, ' '.join(map(str, sorted(met)))))
     return met and not bad and not grey
 
 
 def one(case, root):
     if case == 'refusals':
         return refusals()
+    case, at, moved, wide = MOMENT.match(case).groups()
+    INI[:] = ['video.widescreen=' + wide] if wide else []
+    ENV[:] = ['CT_UPSHOTS_T=' + at] + (['CT_NATIVE_OFF=1'] if moved else []) if at else []
+    AT[:] = [('~' + at + (moved or '') if at else '') + ('@' + wide if wide else '')]
     if case.startswith(('painted:', 'tinted:')):
         what, scene, frames, sheet = case.split(':')
         return {'painted': painted, 'tinted': tinted}[what](scene, int(frames), sheet, root)

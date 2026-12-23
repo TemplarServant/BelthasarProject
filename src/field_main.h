@@ -526,6 +526,7 @@ typedef struct FieldMain {
   uint8_t sideShown[64];                      // ...and which of them the sides drew last frame
   int objsFrame, objsHeld;                    // the last frame drawn with g_fieldObjs; its sprites are the frame before's
   int modObjsHeld, objsRestored;              // ...and what the mods place too, unless a snapshot was just restored
+  struct CtHdFrame* hd;                       // the figures that take an art pack's pictures (hdraster.h), or NULL
   uint8_t menuHoverCells[9];
   int menuStat0412, menuStatDimSlot;
   uint8_t menuSaveShowSram[0x2000];

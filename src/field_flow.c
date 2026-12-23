@@ -83,6 +83,7 @@
 #include "field_collide.h"
 #include "field_wide.h"
 #include "field_sprite.h"
+#include "field_hd.h"
 #include "field_tilecopy.h"
 #include "field_load.h"
 #include "field_battle.h"
@@ -249,6 +250,7 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
 
 // main()'s frame loop: the widescreen's off-view anim latch (C0/A902). Moved out unchanged (D8).
 static CtFrameSheetObjs g_sideObjs;      // the objects the sides draw this frame
+static CtFrameSheetObjs g_sideShown;     // ...and those the picture shows (fieldWideObjsPlace)
 // The colours of an object the mods draw past the ROM's window: its OBJ palette row ($0F81,X), which a script may have
 // recoloured (op 0x88) and which holds what its sheet does not (C2/8358's weapon colours). The ROM frees the row as the
 // latch falls (C0/734C: another object may take it, a fight or a menu write over it) and gives the object its own colours
@@ -420,6 +422,9 @@ void fieldWideLatchFrame(FieldMain* fm) {
     }
   }
 }
+const CtFrameSheetObjs* fieldWideObjs(void) { return &g_sideShown; }
+// This picture's: the last one's where the ROM's own sprites are kept (fieldNmiObjs).
+void fieldWideObjsPlace(const FieldMain* fm) { if (!fm->modObjsHeld) g_sideShown = g_sideObjs; }
 // The animation frame the sides show object `o` in this frame, or -1: not theirs.
 int fieldWideObjFrame(int o) {
   for (int k = 0; k < g_sideObjs.n; k++) if (g_sideObjs.e[k].obj == o) return g_sideObjs.e[k].af;
@@ -427,15 +432,17 @@ int fieldWideObjFrame(int o) {
 }
 // ...and their drawing, behind the ROM's own sprites, by the view's rules: each half at its OBJ priority, a half of
 // priority 0 / 1 behind the map (`sten`, the view's) -- for an object standing in the room; past its edge there is no map.
-void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten) {
-  static CtFrameSheetObjs drawn; if (!fm->modObjsHeld) drawn = g_sideObjs;   // (the ROM's own kept: the last ones, fieldNmiObjs)
+// `hd`: the replaced figures (field_hd.h), or NULL.
+void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten, CtHdFrame* hd) {
   const CtFrameEdge* edge = &map->edge;
-  for (int k = 0; k < drawn.n; k++) {
-    const CtFrameSheetObj* q = &drawn.e[k];
+  for (int k = 0; k < g_sideShown.n; k++) {
+    const CtFrameSheetObj* q = &g_sideShown.e[k];
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
+    const CtStencilSrc* st = edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL;
     g_bObjPalCur = fieldWideObjPal(fm, q->obj);
-    drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
-               NULL, fieldWideObjRow(q->obj), edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);
+    if (!fieldHdSide(hd, k, fm->fb, fm->front, NULL, st, fw))
+      drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
+                 NULL, fieldWideObjRow(q->obj), st, fw);
     g_bObjPalCur = -1;
   }
 }

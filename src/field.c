@@ -754,8 +754,6 @@ int g_bObjPalCur = -1;
 CtMotFrame* g_mot;
 int g_motOwn;
 CtMotFrame g_motBuf[2];                   // this frame's record and the previous one's (hostPresent swaps them)
-static CtHdFrame* g_hostHd;               // the replaced figures of the frame last presented (a mod), or NULL...
-static const CtMotFrame* g_hostHdMot;     // ...and its owners
 static CtFrameMap g_frameMap;             // the frame's map part (frame.h): fieldFrameMapFill, once a frame
 int g_motIdx;
 int g_motViewX;                           // the 256-wide view's left in this frame's picture (the widescreen's sides)
@@ -854,6 +852,11 @@ static const uint8_t* hostPadH(const uint8_t* pic, int w, int* h) {
     else { for (int x = 0; x < g_tallW; x++) for (int i = 0; i < k; i++) memcpy(d + ((size_t)x * k + i) * 3, s + (size_t)x * 3, 3);
            for (int i = 1; i < k; i++) memcpy(d + (size_t)i * row, d, row); }
   }
+  const CtMotFrame* const m = &g_motBuf[g_motIdx];
+  for (int side = 0; rows && m->hd && side < 2; side++) {   // (...and an art pack's figures on them)
+    CtHdFrame* const e = m->hd->extra[side];
+    if (e && e->live && e->w * k == w) CtHdDraw(e, e->own, e->world, m->bright, k, tall + (side ? top + (size_t)*h : 0) * row);
+  }
   memcpy(tall + top * row, pic, (size_t)*h * row);
   *h = H * k;
   return tall;
@@ -916,7 +919,9 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
     fb = g_hostSeqBuf; w = CAMW + 2 * g_seqRecs[g_seqRecIdx].side;
   }
   fb = hostFitWidth(fb, &w);
-  const int hd = g_hostHd && !interp && t >= 256 && w == CAMW;
+  CtMotFrame* const mcur = &g_motBuf[g_motIdx];
+  if (mcur->hd && !mcur->hd->live) mcur->hd = NULL;                // (another pack since: its art is gone)
+  const int hd = mcur->hd && w == mcur->w;
   if (k == 1 && !hd) { hostUpload(pr, fb, w, CAMH); return; }
   size_t n = (size_t)w * k * CAMH * k * 3;
   if (g_hostPicN < n) { free(g_hostPic); g_hostPic = (uint8_t*)malloc(n); g_hostPicN = g_hostPic ? n : 0; }
@@ -929,7 +934,6 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
                                                            owRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic))))
     CtMotRaster(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic);
   g_ctMotNoFrac = noFrac;
-  if (hd) CtHdDraw(g_hostHd, g_hostHdMot, k, g_hostPic);
   hostUpload(pr, g_hostPic, w * k, CAMH * k);
 }
 static void hostUploadPicture(CtPresenter* pr, const uint8_t* fb) { hostUploadPictureAt(pr, fb, CAMW, 256, 0); }
@@ -1016,6 +1020,15 @@ int hostInterp(CtPresenter* pr) {
   if (!g_hostInteractive || g_noPace || !st->interpolate || getenv("CT_OVERLAY_SHOT")) return 0;
   return !st->vsync || hostRefreshHz(pr) > 61;
 }
+// CT_UPSHOTS_T=<0..256> (probe): each frame's picture is the one between it and the last at that moment, in a run with no
+// frames between; -1: not asked for.
+static int hostProbeAt(void) {
+  static int t = -2;
+  if (t == -2) { const char* v = getenv("CT_UPSHOTS_T"); t = v && *v ? atoi(v) : -1; if (t > 256) t = 256; }
+  return t;
+}
+// Will frames between be asked of the frame being composed? (What draws them is kept only then.)
+int hostBetween(CtPresenter* pr) { return hostInterp(pr) || hostProbeAt() >= 0 || getenv("CT_NATIVECHECK"); }
 // CT_INTERP_TRACE=1: every 300 frames, the presents a frame got and the redraw's cost
 static long g_interpPresents, g_interpFrames; static double g_interpMs;
 // CT_MOTCHECK=1 (=2: every frame): the owners against the game itself. Each frame that moved is put back where the
@@ -1281,10 +1294,10 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
     }
     if (ncOn) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
-  { CtHdFrame* hd = CtHdGet(); g_hostHd = hd && hd->on && !hd->ref && cur->valid ? hd : NULL; g_hostHdMot = cur; if (hd) hd->on = 0; }
+  { CtHdFrame* hd = CtHdGet(); cur->hd = hd && hd->on && !hd->ref && cur->valid ? hd : NULL; if (hd) hd->on = 0; }
   int interp = hostInterp(pr), presents = 0;
   hostSeqFrame(cur, fb, w, interp, frameNo - 1);
-  if (g_hostSkipPresent) { g_hostPresentSkips++; hostUploadPictureAt(pr, fb, w, 256, 0); hostUpShot(frameNo - 1); hostFrameDone(interp); return; }
+  if (g_hostSkipPresent) { g_hostPresentSkips++; { const int at = hostProbeAt(); hostUploadPictureAt(pr, fb, w, at < 0 ? 256 : at, at >= 0); } hostUpShot(frameNo - 1); hostFrameDone(interp); return; }
   if (getenv("CT_INTERP_TRACE") && atoi(getenv("CT_INTERP_TRACE")) > 1)
     fprintf(stderr, "interp: f%d valid %d t0 %.0f slot+%.1f ms\n", frameNo, cur->valid, g_hostT0,
             g_hostT0 >= 0 ? hostNowMs() - (g_hostT0 + (double)g_hostFrames * HOST_FRAME_MS) : 0.0);
@@ -1305,7 +1318,8 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
       if (!st->vsync) SDL_Delay(1);
     }
   }
-  if (!presents) { hostUploadPictureAt(pr, fb, w, 256, interp); hostDrawPicture(pr); hostSwap(pr); presents = 1; }
+  if (!presents) { const int at = hostProbeAt();
+    hostUploadPictureAt(pr, fb, w, at < 0 ? 256 : at, at < 0 ? interp : 1); hostDrawPicture(pr); hostSwap(pr); presents = 1; }
   g_interpPresents += presents;
   if (++g_interpFrames % 300 == 0 && getenv("CT_INTERP_TRACE")) {
     fprintf(stderr, "interp: %.2f presents/frame, redraw %.2f ms/present (%d Hz, interp %d)\n",
@@ -1533,8 +1547,8 @@ static int pkAt = -1;
 int arenaApartOk = 0;
 uint8_t fillArena[CAMH];                    // (...and the lines a lowered box of the fight's leaves: the arena's)
 static uint8_t colObjPal[FIELD_WMAX * CAMH];
-// What the PPU draws over the sprites, and the colour window's math, on fm->fb. `cover` (NULL: not kept; a 256-wide picture)
-// takes what lies over a sprite there (hdraster.h).
+// What the PPU draws over the sprites, and the colour window's math, on fm->fb. `cover` (NULL: not kept) takes
+// what lies over a sprite there (hdraster.h).
 static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
     // (In a fight the pixel under a screen position is the map's at that row's scroll records -- arenaD, the shake: the
     //  map above is drawn through it, and the priority tiles are the same layers' on the same lines.
@@ -1581,7 +1595,7 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
       for (size_t i = 0; i < (size_t)g_fw * fm->ch; i++)
         if (fm->mot->own[i] == CT_MOT_CAPF || (fm->mot->own[i] == CT_MOT_CAPB && colObjPal[i] == 0xFF)) colObjPal[i] = FIELD_COL_CAPTION;
     if (cover && g_frameCaption.on)
-      for (int i = 0; i < CAMW * CAMH; i++) if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;
+      for (int i = 0; i < g_fw * CAMH; i++) if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;
     // Where window 1 took BG3 off a main screen that has no OBJ, and no other main layer is left, the pixel is the
     // backdrop: with CGADSUB's bit 5 clear it takes no math, so no sprite of the sub screen shows through it (C0/2589's
     // disc: TM 04, TS 13, CGADSUB 04 -- CGRAM 0).
@@ -1602,6 +1616,27 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
       if (map->cov && map->covW > 0 && map->covH > 0)
         fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map, map->camX, map->camY, &g_framePalette);
     }
+}
+
+// The replaced figures of this frame (hdraster.h, a mod), before a sprite is drawn: which they are, and the picture with no
+// sprite, through the passes that come after them. What those mark in the frame's record is put back.
+static void fieldHdFrame(FieldMain* fm, const CtFrameMap* map, CtHdFrame* hd, const CtFrameObjs* fo, int viewX) {
+  // (not with a caption under the colour window's math: field_caption_plane.md sec. 7, the map's pixel covers it there)
+  const int plain = fm->f.sd && fm->f.base && !fm->arenaShift && !(g_frameCaption.on && fieldColPassOn(&g_frameWin));
+  const uint8_t* kept[64];
+  for (int o = 0; o < 64; o++) kept[o] = fieldWideObjRow(o);
+  fieldHdDecide(hd, fo, fieldWideObjs(), g_tallLines, kept, &fm->assets, map, &g_frameWin, viewX, fm->fillHold - 1, fm->n, plain);
+  if (!hd->on || hd->ref) return;
+  const size_t n = (size_t)g_fw * CAMH;
+  uint8_t* const fb = fm->fb, * const own = hd->plainOwn, * const world = hd->plainWorld;   // (free until CtHdWithout)
+  memcpy(own, fm->mot->own, n); memcpy(world, fm->mot->world, n);
+  memcpy(hd->under, fb, n * 3); memset(hd->cover, 0, n);
+  fm->fb = hd->under;
+  fieldOverSprites(fm, map, hd->cover);
+  if (fm->wideW > CAMW) fieldWideSides(fm, map, hd->cover);
+  fm->fb = fb;
+  memcpy(hd->own, fm->mot->own, n); memcpy(hd->world, fm->mot->world, n);
+  memcpy(fm->mot->own, own, n); memcpy(fm->mot->world, world, n);
 }
 
 // The crash report's snapshot (crash_report.h): the live scene, written the way F5 writes ct_debug.state.
@@ -1923,7 +1958,9 @@ int main(int argc, char** argv) {
         int at = 60, tab = 0; char* q = strrchr(path, ':'); if (q && q > path + 1) { tab = atoi(q + 1); *q = 0; }
         q = strrchr(path, '@'); if (q) { at = atoi(q + 1); *q = 0; }
         if (fm->frameNo == at) {
-          if (g_lastShown) hostUploadPictureAt(fm->pr, g_lastShown, g_lastShownW, 256, 0); else hostUploadPicture(fm->pr, fm->fb);
+          if (g_lastShown) {                                 // (with its own record: hostFrameDone went on to the next one's)
+            g_motIdx ^= 1; hostUploadPictureAt(fm->pr, g_lastShown, g_lastShownW, 256, 0); g_motIdx ^= 1;
+          } else hostUploadPicture(fm->pr, fm->fb);
           if (tab == 9) hostDrawPicture(fm->pr);             // (:9 -- the picture alone, no overlay)
           else for (int i = 0; i < 3; i++) { CtOverlaySelectTab(tab); CtOverlayFrame(); hostDrawPicture(fm->pr); CtOverlayRender(); }
           int ow, oh; CtPresentOutputSize(fm->pr, &ow, &oh);
@@ -3220,7 +3257,7 @@ int main(int argc, char** argv) {
     memset(fm->fb, 0, (size_t)g_fw * CAMH * 3);
     memset(fm->front, 0, (size_t)g_fw * CAMH);
     CtArtPackTrim();
-    CtHdFrame* const hd = CtHdGet();                       // (the replaced figures, a mod: NULL when off)
+    CtHdFrame* const hd = fm->hd = CtHdGet();              // (the replaced figures, a mod: NULL when off)
     if (hd) hd->on = 0;
     if (fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);   // (a side installed this frame: the picture's tables, to the HUD)
     // In battle the arena's BG1/BG2 scroll is the battle HDMA's (channels 1/2, CtBattleArenaScrollDelta): the shake and any
@@ -3440,27 +3477,21 @@ int main(int argc, char** argv) {
     CtStencilSrc oStenSrc = ctFrameMapStencil(map);
     if (map->cov && map->covW == map->W && map->covH == map->H && map->mainLvl)   // (the bake's own size: the level map is the base's)
       oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? map->subLvl : map->mainLvl;
-    const int objs = fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn();
+    const int oamOn = fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn(), viewX = fm->wideW > CAMW ? fm->wideX : 0;
     fm->objsHeld = fm->modObjsHeld = 0;
-    if (objs) fieldNmiObjs(fm);
-    fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc);
+    if (oamOn) fieldNmiObjs(fm);
+    fieldWideObjsPlace(fm);
+    fieldTallObjsFill(fm, map, fm->wideW);                   // (the extra lines' objects, a mod)
     // The field's sprites, from the OAM mirror over the map (a location with no script, or a run with no ROM image, has no
     // OAM built: the map alone).
-    if (objs) {
+    const CtFrameObjs* const fo = &g_fieldObjs;              // (the frame's sprite part: all the pass reads)
+    if (oamOn && hd) fieldHdFrame(fm, map, hd, fo, viewX);
+    fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc, hd);
+    if (oamOn) {
       fieldSpriteOwners(fm);
-      const CtFrameObjs* const fo = &g_fieldObjs;             // (the frame's sprite part: all the pass reads)
       fieldObjIdCheck(fo, &fm->assets, fm->frameNo, fm->scene);
       CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
-      if (hd) {
-        const int plain = fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd && fm->f.base && !fm->arenaShift && !hostInterp(fm->pr);
-        fieldHdDecide(hd, fo, &fm->assets, &g_frameWin, fm->fillHold - 1, plain);
-        if (hd->on && !hd->ref) {                          // the picture with no sprite, through the same passes (nothing they
-          uint8_t* const fb = fm->fb;                      //   mark outlives the ones below, which run again over the sprites)
-          memcpy(hd->under, fb, sizeof hd->under); memset(hd->cover, 0, sizeof hd->cover);
-          fm->fb = hd->under; fieldOverSprites(fm, map, hd->cover); fm->fb = fb;
-        }
-      }
-      fieldOamDraw(fo, fm->fb, fm->front, fm->wideW > CAMW ? fm->wideX : 0, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
+      fieldOamDraw(fo, fm->fb, fm->front, viewX, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
       fm->occlCut = cen.cut; fm->occlWin = cen.win; fm->occlDrawn = cen.drawn;
       if (dbg.actDbg && cen.lead >= 0) fieldLeadPrioTrace(fm, CtSceneActorPrio(fm->f.vm, fm->pObj), cen.leadLow, cen.leadShown > 0);
     }
@@ -3480,7 +3511,7 @@ int main(int argc, char** argv) {
     g_bObjPalMask = fm->colKeepMask;
     // The widescreen's sides end at the room's scroll mask when the map holds more than the room (fieldWideMask).
     if (fm->wideW > CAMW) {
-      fieldWideSides(fm, map);   // the widescreen's sides (a mod) (moved out of main() unchanged, D8)
+      fieldWideSides(fm, map, NULL);   // the widescreen's sides (a mod) (moved out of main() unchanged, D8)
     }
     g_fw = CAMW; g_fx = 0;
     // The picture is composed: its owners are recorded. What draws from here on (the box, the wipe, the battle's own
@@ -3493,7 +3524,7 @@ int main(int argc, char** argv) {
     // are the reprojection's (CtMotRaster), from the frame's own picture.
     { static CtSceneLayers motLayers[2]; static CtFieldNativeFx motFx[2];
       if (fm->mot->valid && !g_bg3RowOn && !g_objSubMixed && !g_frameWin.colFixMap && !CtFieldSceneRingCells(fm->f.sd, NULL) &&
-          (hostInterp(fm->pr) || getenv("CT_NATIVECHECK")) &&
+          hostBetween(fm->pr) &&
           map->layers) {
         motLayers[g_motIdx] = *map->layers;            // (its own copy: the host's fields below, and the last frame's kept)
         fm->mot->native = &motLayers[g_motIdx];
@@ -3784,7 +3815,6 @@ int main(int argc, char** argv) {
       fieldTallBoxPlace(fm, (uint8_t*)shown, shownW, 0);   // (a box taken out of the view: its place, R5 -- before the settle)
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, g_frameScreen.motLevel);
       if (fieldTallPresented(fm) && shownW == hostWideW()) {   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
-        fieldTallObjsFill(fm, &g_frameMap, shownW);
         g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
       } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
         g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
