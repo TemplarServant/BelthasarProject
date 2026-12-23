@@ -144,7 +144,7 @@ macOS integration's interface).
 | `field_sprite.c` | The field's sprites: the sprite-animation player (`animTickActor`), the sprite pixel plot with priority halves, window clip and stencil (`spritePixels`, `drawSprite`), the boot OBJ sheet and the OAM pass (`fieldOamDraw`), moved out of `field.c` unchanged. |
 | `host_world.c` | The overworld in the Belthasar program: the world loader (C2/2C1D and its OBJ half), the placement on entry, the frame's parts its picture is drawn from and the load costs. The overworld engine itself is `world.c`; `host_world.h` is what `field.c` calls, `field_host.h` what the host's parts use of `field.c`. |
 | `world_pic.c` | The overworld's drawers: the map's view (BG1-BG3, the OBJ layer, window 1, the colour math), the time gauge, the world map and the frames between. They read the frame's parts (`frame.h`) alone: no `World`, no WRAM, no VRAM. |
-| `host_text.c` | The text the Belthasar program draws: the dialogue font and its glyphs, the field's text box and its window, the decision box, the menu font, and the name-entry screen. `host_text.h` is its interface. |
+| `host_text.c` | The text the Belthasar program draws: the dialogue font and its glyphs, the field's text box and its window, the decision box and the menu font. `host_text.h` is its interface. |
 | `battle_draw.c` | The battle's picture, drawn over the host's composed frame: the HUD strip, the combatants (stance, pose engines, enemy sheets), the effects' sprites, the popups, the results box and the target hand. `battle_draw.h` is what the host calls; `field_canvas.h` is what a drawer in its own file uses from the host's compositor (the plot, the per-pixel records, the field's VRAM image). |
 | `field_cost.c` | What the field's reload after a menu costs, priced from the ROM's control flow (`C0/01A5`, `C0/286C`). |
 | `world.c` | The overworld: camera and scroll engine (bank `$C2`), mover, tilemap streaming, the ambient-object VM, party followers. |
@@ -180,6 +180,7 @@ macOS integration's interface).
 | `menu_equip_pic.c` | The drawer of that part, `CtMenuDrawEquip`: no WRAM. Also the shared pieces of the party's column (the hand, the ATK/DEF row, the text layer the slides move). |
 | `menu_pic.c` | The menus' drawers that read a frame part alone (`frame.h`), no WRAM: the Item screen (filled by `menu.c` `CtMenuItemFill`) and the lists' scroll bar. |
 | `menu_config_pic.c` | The drawers of the Config screen (filled by `menu_config.c` `CtMenuConfigFill`) and of the battle-mode selector (`menu.c` `CtMenuAtbSelFill`), from their frame parts alone, no WRAM. |
+| `menu_name_pic.c` | The naming screen's drawer: it reads `CtFrameNaming` (`frame.h`, filled by `field_menu.c`) alone, no WRAM. |
 | `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
 | `title_intro.c` | The title sequence as the overlay's own machine (the `$C3` script interpreter and its NMI hooks), not a recording; the credits run on it too. What it shows is a frame part, `CtFrameTitle` (`frame.h`). |
 | `title_pic.c` | The drawer of the title and the credits: reads that part alone, nothing of the machine. |

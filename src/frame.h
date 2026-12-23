@@ -528,6 +528,17 @@ typedef struct CtFrameAtbSel {
   uint8_t chars[256 * 16];      // 2bpp characters, 16 bytes each
 } CtFrameAtbSel;
 
+// The naming screen (C2/E21E) as what it shows: whose name, its letters, where the hand and the arrows stand and the
+// prompt box. Filled once a frame by field_menu.c; drawn by menu_name_pic.c, which reads no WRAM. The keyboard, the
+// windows and the words are the drawer's.
+typedef struct CtFrameNaming {
+  int charId;                   // the portrait: 0-6 the party, 7 the Epoch
+  uint8_t name[5];              // the letters typed ($0F00), as characters of the menu font; 0 ends the name
+  int letter;                   // the letter the arrows stand at (0-4)
+  CtFrameHand hand;             // on the keyboard
+  int prompt;                   // "Enter a name, then push the Start Button." is up
+} CtFrameNaming;
+
 // The Save screen (C2/CED4) and the boot's Load screen (C2/E60B) as what they show: the three saves, the bottom windows'
 // summary of one of them, the hand, and the Save screen's overwrite prompt (C2/D4BB). Filled once a frame from the
 // cart's SRAM image by CtMenuSaveFill (menu_save.c) / CtMenuLoaderFill (menu_load.c); drawn by menu_save_pic.c, which

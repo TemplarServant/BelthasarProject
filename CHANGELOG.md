@@ -15,6 +15,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   could show nobody selected and the gear of someone who had left.
 - The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
   past the last tech.
+- The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
 
 ### Widescreen and larger pictures (options)
 - A spell's figure is drawn once: Frog Squash showed a second frog beside the first and another upside down above it,
