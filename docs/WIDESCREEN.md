@@ -130,6 +130,9 @@ sheet's colours, so it changed colour at the crossing: a sparkle of Magus's cast
 object keeps the row it last had until it is out of the whole picture (`fieldWideObjRow` in field_flow.c), and one whose own loop recolours it at
 every pass has the loop's colours near and far (`fieldWideSceneTint` in field_wide_scenes.c). Section 6 of the same notes.
 
+The figures past the 256 columns take the scene's light and cover one another as in the view (issues #421 and #423): the colour math goes by the
+number of the palette row they had or would get (`fieldWideObjPal`), and they are painted in the order the ROM's draw list would have them (`fieldWidePaintKey`). Section 7.
+
 ## The special sequences and fights
 
 The `$C3` stages (the race, the panoramas, the ending) draw their sides from their own layers at their own scroll
@@ -433,6 +436,7 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_sides_cmp.py` | the sides by the view's rules: an off-view object's priorities, an effect's figure drawn once, a flee's mosaic beside the HUD and past the view (checks `wide-side-object-keeps-its-halves-priorities`, `wide-battle-fx-figure-is-drawn-once`, `wide-flee-mosaic-covers-the-mods-arena`) |
 | `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`) |
 | `tools/wide_side_colours_cmp.py` | an object a script recolours keeps its colours past the game's own picture (check `wide-side-colours`) |
+| `tools/wide_side_light_cmp.py` | a figure past the game's own picture takes the scene's light, and stands before or behind another, as in it (check `wide-side-light`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
 | `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (checks `display-extra-lines-show-the-room`, `display-extra-lines-take-the-windows-of-the-picture`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |
