@@ -3491,7 +3491,7 @@ int main(int argc, char** argv) {
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;
         if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.bg3On || g_frameWin.colOn || g_frameWin.colObjMath) {   // ...and what is composed over them: the iris, BG3's window, the colour window, the sprites' colour math, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];
-          fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->colOn = g_frameWin.colOn; fx->capOn = g_frameCaption.on;
+          fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->irisOff = g_frameWin.bgMask; fx->colOn = g_frameWin.colOn; fx->capOn = g_frameCaption.on;
           fx->bg3M = g_frameWin.bg3On ? g_bg3WinM : NULL;
           if (g_frameWin.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frameWin.bgL[y]; fx->irisR[y] = g_frameWin.bgR[y]; }
           if (g_frameWin.colOn) for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }

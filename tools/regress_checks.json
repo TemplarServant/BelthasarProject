@@ -50096,7 +50096,8 @@
         "python",
         "tools/native_fx_check.py",
         "moon",
-        "disc"
+        "disc",
+        "circle"
       ],
       "env": {},
       "inputs": [
@@ -50109,14 +50110,15 @@
       ],
       "expect": [
         "native-fx: moon: effects 200 frames, 0 differ, 0 px (BG3 window)",
-        "native-fx: disc: effects 500 frames, 0 differ, 0 px (BG3 window); every field frame 500, 0 differ, 0 px"
+        "native-fx: disc: effects 500 frames, 0 differ, 0 px (BG3 window); every field frame 500, 0 differ, 0 px",
+        "native-fx: circle: effects 200 frames, 0 differ, 0 px (iris); every field frame 500, 0 differ, 0 px"
       ],
       "pin": [
         "^native-fx: "
       ],
       "timeout_s": 300,
-      "note_pass": "the native frames-between drawer (a mod) takes BG3 off where window 1 does: the fixed circles of FF 99 and FF 9A (C0/2514, C0/2589)",
-      "notes": "2026-12-23 (issue #429; a MOD, outside the ROM mandate). The frame masks BG3 (field.c fieldBg3WindowRows, graded against the cartridge by field-picture-fixed-circle-masks-bg3-vs-cartridge and field-picture-ff9a-first-picture-reads-the-next-pass-vs-cartridge); the frames between did not. moon: $0139 = 07 poked in loc 109, the room of FF 99, whose BG3 has priority 1; the player stands (--at 45 40) where the window hides it. Before: 2866 px on every frame, the leg's own number. disc: $0139 = 09 in loc 005, whose BG3 has priority 0 alone. The scenes themselves, leg 137 compared from f60000 (natively drawn, 10000 frames): before, loc 109 f60193-62418 2226 frames 4515706 px and loc 1AD f66868-69272 2405 frames 5720900 px; now 0 (that run was made before the two tests on the caption cells; no caption is up there). Not graded: a colour window or a caption plane at the same time as this one (no room of the route is known to have either).",
+      "note_pass": "the native frames-between drawer (a mod) takes BG3 off where window 1 does: the fixed circles of FF 99 and FF 9A (C0/2514, C0/2589); and BG1 alone inside FF 9E's circle (C0/264F)",
+      "notes": "2026-12-23 (issue #429; a MOD, outside the ROM mandate). The frame masks BG3 (field.c fieldBg3WindowRows, graded against the cartridge by field-picture-fixed-circle-masks-bg3-vs-cartridge and field-picture-ff9a-first-picture-reads-the-next-pass-vs-cartridge); the frames between did not. moon: $0139 = 07 poked in loc 109, the room of FF 99, whose BG3 has priority 1; the player stands (--at 45 40) where the window hides it. Before: 2866 px on every frame, the leg's own number. disc: $0139 = 09 in loc 005, whose BG3 has priority 0 alone. The scenes themselves, leg 137 compared from f60000 (natively drawn, 10000 frames): before, loc 109 f60193-62418 2226 frames 4515706 px and loc 1AD f66868-69272 2405 frames 5720900 px; now 0 (that run was made before the two tests on the caption cells; no caption is up there). Not graded: a colour window or a caption plane at the same time as this one (no room of the route is known to have either). ==== circle (issue #438): C0/264F masks BG1 alone (W12SEL 22, TMW 11) and the drawer took BG2 off with it; it shows in the widescreen only. Before: 284 of 500 frames, 1040402 px. Not graded: a sprite below priority 3 inside the circle over a priority-1 BG2 tile (no state has one there), and FF 9E's wave of BG2, which the widescreen does not draw.",
       "mutations": [
         {
           "file": "src/fieldnative.c",
@@ -50141,6 +50143,18 @@
           "find": "g_frameWin.bgOn || g_frameWin.bg3On || g_frameWin.colOn",
           "replace": "g_frameWin.bgOn || g_frameWin.colOn",
           "why": "the drawer is told of BG3's window only where something else is composed"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "const int off = iris ? fx->irisOff : ",
+          "replace": "const int off = iris ? BL1 | BL2 : ",
+          "why": "the drawer of before: the iris takes BG2 off with BG1 (circle)"
+        },
+        {
+          "file": "src/field.c",
+          "find": "fx->irisOff = g_frameWin.bgMask;",
+          "replace": "fx->irisOff = 0;",
+          "why": "the drawer is told which layer the window takes: BG1's tiles come back inside the circle"
         }
       ]
     },

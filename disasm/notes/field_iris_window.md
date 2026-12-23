@@ -234,6 +234,11 @@ From `src/field.c` (the window rows).
   sprites as the map is everywhere else. The host keeps the compose without the masked layer for the frame: `g_bgWinPic`
   its pixels, `g_bgWinPrio` its own priority tiles' (both as the bake: f.W x f.H; NULL with both layers off -- nothing of
   BG1 / BG2 is left to order).
+  The frames between (a mod, src/fieldnative.c) take the same mask (`CtFieldNativeFx.irisOff`, TMW's bits 0 and 1). They
+  took both layers off until issue #438. It shows in the widescreen only: at 256 columns BG2's line scroll goes through the
+  tilemap ring, where that drawer is not used. Loc 0AC itself shows nothing of it (BG2 has the backdrop's colour under the
+  circle, and the text box covers most of it); `$0139` = 0C poked in loc 005 does. Case `circle` of
+  `field-native-frames-between-under-bg3s-window`.
 * **Window 1 on BG3 (W34SEL $0BDA's low nibble), C0/21E1's fixed circles (C0/2514 / 2589).** Entry 7 (W34SEL 03, TM 17 /
   TS 00): BG3 stands only inside the circle; entry 9 (W34SEL 02, TM 04 / TS 13): inside it the main screen is the
   backdrop. MEASURED on the rule's cartridge, playthrough leg 137 (loc 109 after `FF 99`, f60196: the moon only inside

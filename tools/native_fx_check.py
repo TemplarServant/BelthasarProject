@@ -2,7 +2,7 @@
 r"""The field's native frames between over what is composed on the map: the iris, the colour window, the caption plane, the
 sprites' colour math.
 
-    python tools/native_fx_check.py [roll] [line] [gate] [lit] [moon] [disc] [fair] [burrow] [sunkeep] [epoch] [square]     # default: all
+    python tools/native_fx_check.py [roll] [line] [gate] [lit] [moon] [disc] [circle] [fair] [burrow] [sunkeep] [epoch] [square]     # default: all
 
 The native drawer (src/fieldnative.c, a mod: the frames between at 60+ fps) redraws a field frame from the map's layers,
 the sprites' own pixels, and the window and the captions composed over them (CtFieldNativeFx). At t = 256 and 1x it must
@@ -17,6 +17,9 @@ be the composed frame (CT_NATIVECHECK). The runs:
         script does the same (`FF 99`), 200 frames; the player stands on the part of the moon the window hides
   disc  the same window from C0/2589 (`$0139` = 09, `FF 9A`): BG3 stands outside it alone, the rest on the sub screen.
         Poked in loc 005 from tools/field_colcircle_cmp.py's state, 500 frames: a figure walks through the circle late
+  circle  window 1 on BG1 alone (issue #438), C0/264F's circle (`$0139` = 0C, `FF 9E`): BG2 stands inside it. Poked four times
+        in loc 005 from the same state, 540 frames, in the widescreen: at 256 columns this drawer is not used there (BG2
+        scrolls a line at a time). `FF 9E`'s own room, loc 0AC, cannot show it: its BG2 has the backdrop's colour there
 
 and the light over the figures (issue #422), each from the start of a leg of the playthrough's route (LEGS):
 
@@ -103,6 +106,16 @@ def case(name):
             return ['--assets', 'ct_assets.dat', '--scene', '265', '--at', '45', '40', '--walkscript', '.:400'], env
         return (['--assets', 'ct_assets.dat', '--scene', R.SCENE, '--loadwram', R.LAKEWRAM, '--walkscript', '.:760'],
                 dict(env, CT_AUDIO_SEEDSTATE=R.STATE))
+    if name == 'circle':
+        import field_colcircle_cmp as R
+        d = os.path.join(ROOT, 'build', '_nfx_wide'); ini = os.path.join(d, 'wide.ini')
+        os.makedirs(d, exist_ok=True)
+        open(ini, 'w').write('[video]\nvsync=0\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nwidescreen=16:9\n')
+        # (CT_OVERLAY_SHOT lets a hidden run take the options; its frame is never reached)
+        return (['--assets', 'ct_assets.dat', '--scene', R.SCENE, '--loadwram', R.LAKEWRAM, '--walkscript', '.:560'],
+                {'CT_AUDIO_SEEDSTATE': R.STATE, 'CT_SETTINGS': ini, 'CT_OVERLAY_SHOT': os.path.join(d, 'end.bmp') + '@99999:9',
+                 'CT_POKEWRAM_LIST': ';'.join('%d:7E0139=0C' % f for f in (30, 150, 270, 390)),
+                 'CT_SHOTS': os.path.join(ROOT, 'build', '_nfx'), 'CT_SHOTS_AT': '540', 'CT_SHOTS_EXIT': '1'})
     if name == 'line':
         import tutorial_cmp as T
         _, lw = T.ensure_seed('line')
@@ -116,7 +129,7 @@ def case(name):
 
 
 def main():
-    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'moon', 'disc', *LEGS]:
+    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'moon', 'disc', 'circle', *LEGS]:
         fx, al = counts(leg(name)) if name in LEGS else run(*case(name))
         tail = '; every field frame %s, %s differ, %s px' % al if al else ''
         if not fx:
