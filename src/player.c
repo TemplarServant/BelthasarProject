@@ -87,8 +87,8 @@ uint16_t CtJoypadNewWord(const uint8_t* r, uint16_t hw) {
 // The main loop's head C0/0097-009F: `LDA $00F0 / TSB $51 / LDA $00F6 / TSB $50` of the frame whose controller word is
 // `hw`. For the press that opens a menu at that same head (C0/18D9): the loop latches it before it polls it.
 void CtJoypadLatchNew(uint8_t* r, uint16_t hw) {
-  r[0x0151] |= (uint8_t)(ctJoyPack(hw) & ~r[MR_PAD_HELD]);
-  r[0x0150] |= (uint8_t)CtJoypadNewWord(r, hw);
+  r[FV_PAD_RAW_EDGE_LATCH] |= (uint8_t)(ctJoyPack(hw) & ~r[MR_PAD_HELD]);
+  r[FV_PAD_DECODED_EDGE_LATCH] |= (uint8_t)CtJoypadNewWord(r, hw);
 }
 
 // C2/85AE, the play clock: the third routine of C2/84D2 (`JSR 85AE` after 84EC and 8545, which are
