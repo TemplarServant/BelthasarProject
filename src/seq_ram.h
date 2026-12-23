@@ -86,6 +86,8 @@ enum {
   SR_OVL_ENDING_WINDOW_HDMA   = 0x9070,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the ending's window HDMA table (WH0 / WH1, direct: count / left / right an entry), this byte the lines above the sprite: its y / 2 (the planet's 885F `LSR A`, entry 10's 9C95)
   SR_OVL_ENTRY10_FRAME_WIDTH  = 0x9D29,   // [8 * frame] the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 10's sprite frame table $9D25, 8 bytes a frame (`$A3` & 3): +0 the frame's source in $7F (word), +2 its sprite list (word, for $A03D), this +4 its width -> `$AB` (hook $9CE2, 9D09), which $9C58 adds to the window's left edge
   SR_OVL_ENTRY10_FRAME_HEIGHT = 0x9D2B,   // [8 * frame] the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 10's sprite frame table $9D25, +6: the frame's height -> `$AC` (hook $9CE2, 9D0F), halved by $9C58 into the window table's counts
+  SR_OVL_TEXT_SCROLL_REG_LO   = 0x9F23,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand's low byte of 9F22 `STA $2110` in the rolling text's hook $9EFC (the scroll `$46`, BG2's): entry 13's setup writes 12, BG3's (8F99 `LDA #12 / STA $9F23 / STA $9F28`)
+  SR_OVL_TEXT_SCROLL_REG_HI   = 0x9F28,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the same of 9F27 `STA $2110`, the scroll's high byte `$47`
   SR_OVL_LIST_A03D_CLIP_OP    = 0xA074,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the opcode at $A074 in the ending's list drawer $A03D, `BCS` (B0) after A071 `CMP #00E0`: a sprite at y >= E0 goes back to A04E with A still 16-bit (the `SEP #20` at A076 skipped); the port follows that arm only while the byte is B0
 };
 

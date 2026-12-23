@@ -1,12 +1,12 @@
 // seq_ending.h -- the ending's $C3 stage (sequence entries 10, 11, 14, 15: `FF 2A` / `FF 2B` / `FF 2E` / `FF 2F`), native.
-// See seq_ending.c.
+// See seq_ending.c. Entry 13 (`FF 2D`), an ending with a setup of its own, is opened and run through here too (seq_entry13.c).
 #ifndef CT_SEQ_ENDING_H
 #define CT_SEQ_ENDING_H
 #include <stdint.h>
 #include "seq_race.h"   // CtRaceIo and the shared $C3 machine (CtSeqStageBegin / CtSeqStageNmi / CtSeqScript)
 
 // 1 if `operand` (the `FF` op's byte, $0384) is one of the ending's entries -- 10, 11, 14 or 15 ($7E:3043's table points all
-// four at $7E:8538) -- called from the story (bit 6 clear).
+// four at $7E:8538), or 13 ($7E:8EA8) -- called from the story (bit 6 clear).
 int CtEndingStageHas(uint8_t operand);
 
 // The setup's own cost in master cycles, NMI off (`CT_CALLROM_NONMI=1 ct.exe --callrom 7E8538 --pokewram 0384=<op>` from the
@@ -24,5 +24,9 @@ int  CtEndingStageFrame(uint8_t* w, uint16_t joy, const CtRaceIo* io);
 void CtEndingStageClose(uint8_t* w, const CtRaceIo* io);
 // $7E:33D6 -- the signed product `$F0` x `$F2` into `$F4-$F7` on the direct page `d` (the overlay's; the picture's hooks use it).
 void CtSeqMul33D6(uint8_t* w, unsigned d);
+// The last screens' tasks entry 13 runs too: $7E:9E7B, the rolling text (returns what its slot holds afterwards), and $7E:37FA, the
+// object slots.
+unsigned CtEndingTask9E7B(uint8_t* w, unsigned t, const CtRaceIo* io);
+void CtEndingTask37FA(uint8_t* w, const CtRaceIo* io);
 
 #endif

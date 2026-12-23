@@ -234,6 +234,8 @@ screen -- a scene, not a background -- would show the same picture again in each
   dashboard's edge at row 168; drawn in their own colours, under the scene's colour math and brightness);
 - **the endings** (`FF 2A` / `2B` / `2E` / `2F`): the world in mode 7 and the clouds in mode 1 go on; in mode 4 the
   planet (BG1) and the credits (BG2) stay out -- "The End" stood three times;
+- **the developers' room's ending** (`FF 2D`): "The End" (BG1) and the names (BG3), both in mode 1, stay out; its stars are
+  sprites, so the sides are black;
 - **entry 3**: above.
 
 Sprites only on the sub screen were repeated 256 columns along (snes/ppu.c's rule for the gate warp's tunnel texture);

@@ -1,0 +1,10 @@
+{
+  "name": "lg_dev_room_talks_done",
+  "from": "fair_entrance",
+  "doc": "The developers' room (scene 343 = loc 157, the ending of the storyline below 27), its five talks made: obj0 opens the box that ends in `FF 2D` ($C3 entry 13). A forced state: the room by --teleport, and $7F0077 = 1F, one bit a talk.",
+  "steps": [
+    ["teleport", 343, 7, 12, 0, 120],
+    ["poke", "10077=1F"]
+  ],
+  "expect": {"loc": "0x157", "wram": {"0x10077": "0x1F"}}
+}

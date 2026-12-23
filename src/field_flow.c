@@ -892,7 +892,9 @@ void fieldSequenceFrame(FieldMain* fm) {
   // reboots into (disasm/notes/load_ramp_gate.md). The ramp stops itself on the frame after the op; this is the same
   // stop for a request that meets no ramp.
   if (fm->loadRamp) { fm->loadRamp = 0; fm->fade = 0; }
-  if (!CtEntry5StageHas((uint8_t)fm->seqId)) w[FR_SEQUENCE_ENTRY] = (uint8_t)fm->seqId;   // C3/0038 STA $0384 (entry 5's: after C0/260E's waits)
+  // C3/0038 STA $0384, once, at the jump (entry 5's: after C0/260E's waits). The byte is the overlay's from there: the
+  // endings' script clears it (`F1 84 03 00`, $7E:9307) so that C3/09AB lets its last song be posted.
+  if (!fm->seqOpen && !CtEntry5StageHas((uint8_t)fm->seqId)) w[FR_SEQUENCE_ENTRY] = (uint8_t)fm->seqId;
   // $7E:3003 `AND #$1F / ASL A / TAX / JSR ($3043,X)`: the operand is masked to a table index, so `FF 61` is
   // entry 1 (the staff credits) and `FF 02` entry 2 (the title); sequence_table.md is the map.
   int seqEntry = fm->seqId & 0x1F;
