@@ -459,8 +459,7 @@ void fieldColdResetFrame(FieldMain* fm) {
   if (fm->coldResetReq) {
     uint8_t* cw = fieldColdInit(fm->audio, fm->coldResetWhy, fm->frameNo, &fm->coldResetCyc, &fm->coldResetWall);
     fm->coldResetHold = 1; fm->fadeBri = 0;
-    fieldMenuAbandon(fm);                              // (the reset left a menu: its visit does not come back)
-    fieldWorldAbandon(fm);                             // (...nor the world map's, the time gauge's, an exit's)
+    fieldVisitsAbandon(fm);
     // C0/0066 `LDX $0100` -- a field location, since the clear left it 0: the reboot handler's own field arm
     // (`if (rebootReq)`), taken here because that handler has already run this frame. The reset's CPU time is owed
     // as the load's black frames (coldResetCyc), so no host frame may sit between the JML and the load.
@@ -472,7 +471,6 @@ void fieldColdResetFrame(FieldMain* fm) {
       fm->pendHasFlags = 1; memcpy(fm->pendFlags, cw + 0x10000, 0x200);
       fm->fade = 1;
       printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb); }
-    fm->gameOver = 0; fm->goPhase = 0;
   }
 }
 
@@ -754,13 +752,15 @@ void fieldBattleTestShot(FieldMain* fm) {
   }
 }
 
-// main()'s frame loop: a stage that ended (race / ending): the reboot through C0/0066. Moved out unchanged (D8).
+// main()'s frame loop: a stage that ended (race / ending). By itself (`$7E:0000` = 1) the overlay tears down and 7E:303F
+// `JML $C0:0000` reboots through C0/0066; by L+R+Select+Start, C3/0AB5 `JML $00FF00` resets the machine, no teardown run.
 void fieldStageEndReboot(FieldMain* fm) {
   if (fm->seqOpen > 0 && ((fm->raceOn && fm->raceEnded) || (fm->endOn && fm->endOn != 4 && fm->endEnded))) {
     uint8_t* w = CtWramSys(fieldWram());
     CtRaceIo rio = raceIoFor(w);
-    int st = fm->raceOn ? fm->raceEnded : fm->endEnded;
-    if (fm->raceOn) CtRaceStageClose(w, &rio);
+    const int reset = (fm->raceOn ? fm->raceEnded : fm->endEnded) == 2;
+    if (reset) fm->coldResetReq = 1;
+    else if (fm->raceOn) CtRaceStageClose(w, &rio);
     else if (fm->endOn == 2) CtEntry3StageClose(w, &rio); else if (fm->endOn == 3) CtEntry4StageClose(w, &rio);
     else if (fm->endOn == 5) CtEntry6StageClose(w, &rio);
     else if (fm->endOn == 6) CtEntry5StageClose(w, &rio);
@@ -772,8 +772,14 @@ void fieldStageEndReboot(FieldMain* fm) {
       { memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldLowKnown(0x1000, 0x1000, 1); }
     fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                          // (a stage's VRAM is not the field's tilemaps)
     printf("sequence: entry %d (native) ended after %d frames from C3:0000\n", w[FR_SEQUENCE_ENTRY] & 0x1F, fm->frameNo - fm->seqOpenFrame + 1);
-    printf("sequence: the %s ended (%s) -> reboot into loc %03X\n", fm->raceOn ? "race" : fm->endOn == 2 ? "panorama" : fm->endOn == 3 ? "fall"
-           : fm->endOn == 5 ? "Epoch's dive" : "ending", st == 2 ? "soft reset" : "$7E:0000=1", w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8));
+    const char* what = fm->raceOn ? "race" : fm->endOn == 2 ? "panorama" : fm->endOn == 3 ? "fall" : fm->endOn == 5 ? "Epoch's dive" : "ending";
+    if (reset) {
+      printf("sequence: the %s ended (soft reset)\n", what);
+      fm->coldResetWhy = "C3/0AB5 L+R+Select+Start JML 00:FF00";
+      fieldColdResetFrame(fm);
+      return;
+    }
+    printf("sequence: the %s ended ($7E:0000=1) -> reboot into loc %03X\n", what, w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8));
     fm->seqOpen = 0; fm->raceOn = 0; fm->raceEnded = 0; fm->endOn = 0; fm->endEnded = 0;
     FIELD_REBOOT_PEND(w);                                          // 7E:303F JML $C0:0000
   }

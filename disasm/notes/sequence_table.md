@@ -2949,9 +2949,9 @@ Detail that stood as comments in `src/field.c`; the code keeps the ROM reference
   that script's op $09s spawn the rest (`09 DB 04 7F / 09 00 05 7F / 09 C3 04 7F` at the head of the blob). This
   runs the bootstrap on the port's VM and compares what it builds with the capture.
 
-* **The pad latch under a native $C3 stage (`src/field.c`).** C0/EC15's pad latch: after the compare, before the
+* **The pad latch under a native $C3 stage (`fieldPadFrame`, `src/field_flow.c`).** C0/EC15's pad latch: after the compare, before the
   field's tick -- the field's NMI. A native $C3 stage has its own (C3/08D0: the pad into `$02` alone, C3/0A99), so
-  while one is open the field's latch does not run and `$00F0-$00FF` are the stage's scratch: entry 5's RNG C3/02DD
+  while one is open the field's latch does not write (through C0/260E's waits it still tests for the reset) and `$00F0-$00FF` are the stage's scratch: entry 5's RNG C3/02DD
   folds `$F0` / `$F2` / `$F4` in, which its records' step $77E7 and its setup's $5872 leave there. MEASURED on the
   rule's cartridge, playthrough leg 95: `$F0-$F5` 00 00 F0 00 B0 AF on row f84226, where the port's latch had zeroed
   them every frame and the vortex's flashes were other draws.

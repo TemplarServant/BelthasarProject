@@ -2334,12 +2334,7 @@ int main(int argc, char** argv) {
     }
 
     fieldLockOracleFrame(fm);   // the lockstep oracle's frame.
-    // C0/EC15's pad latch (the field's NMI): after the compare, before the field's tick. A native $C3 stage has its own
-    // (C3/08D0: the pad into `$02` alone, C3/0A99), so while one is open the field's latch does not run and
-    // `$00F0-$00FF` are the stage's scratch (entry 5's RNG C3/02DD folds `$F0` / `$F2` / `$F4` in). sequence_table.md
-    // sec. 17.
-    if (!(fm->seqOpen > 0 && (fm->raceOn || fm->endOn)))
-      fieldPadNmi(fm->padSerial);
+    fieldPadFrame(fm);                                     // the pad at this frame's NMI: after the compare, before the field's tick
     // The $0117 bit-5 service (ct_vm.c, CtSceneXferFrame): while C0/1770 holds the main loop (ENTER, ALIGN, STYLE) the
     // legs C0/00A7-00B4 do not run: no player controller (881E), no A handler (1AAC), no box machine (1F87).
     // C0/0097-00A4 run on the dispatch's own frame but not on the one the branch returns into (RESUME). The ROM
@@ -3769,8 +3764,8 @@ int main(int argc, char** argv) {
     // The native stage's end, in its own frame: the NMI that ended (the race's page A `FF` after the finish; `FF 2B`'s fade
     // $7E:34E3; entries 3 / 4 / 6's) set $7E:0000 = 1, and the main loop at $7E:3026 (free under the rule's CPU) leaves
     // for $302A (NMI off, the driver reset $3177 unless $0384 bit 5) and `JML $C0:0000` before its next wait, so C0/0066
-    // reads $0100 in the same frame. A soft reset, L+R+Select+Start, is C3/0AB5's `JML $00FF00`: the same reboot here.
-    fieldStageEndReboot(fm);   // a stage that ended (race / ending): the reboot through C0/0066.
+    // reads $0100 in the same frame. L+R+Select+Start is C3/0AB5's `JML $00FF00`: the machine's reset, not that reboot.
+    fieldStageEndReboot(fm);   // a stage that ended (race / ending): the reboot through C0/0066, or the cold init.
     // The gate warp's exit, in its own frame too: FD's tail (FD/EAB7's restore, FD/EAC8's blank) ends in `JML $C0:0000`
     // inside the frame its program reached it (CtGwarpFrame above), and C0/0066 reads $0100 straight after.
     if (fm->gwN && fm->gwNState != 0) {

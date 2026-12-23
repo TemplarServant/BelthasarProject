@@ -1329,6 +1329,16 @@ a long hold each; and ten taps around the menus, whose NMI runs the same latch -
 the light goes down before them, lit again after, and inside the stretches with the NMI off, where nothing resets; and one
 with the world map up, followed into the demo. The frames of C0/FF00 and of the boot's first location are the cartridge's.
 
+### soft-reset-ends-every-visit-vs-cartridge (`tools/soft_reset_cmp.py visits`)
+
+One tap of the four buttons in 16 more places, and whether the machine resets: the reload after a menu (no), the frame a door's
+change of room commits (yes, and the room is not entered), the race's opening with the NMI off (no), the race (yes), the title
+before and after its script lets it (`$0396`), a fight's entry, boot (no), first latch and exit tail (no), the field after
+it, a gate warp's fade and the warp (no), the Load list of a cartridge with a saved game. Two other taps on the title: Start with
+L and R held goes to the demo, Up alone to a new game. Then the boot's locations (one frame
+allowed, and printed) and the picture 300-2600 frames later: 0 px, so nothing of what was interrupted is left. Re-pin only when
+a state's recipe changes.
+
 ### ow-party-exchange-comes-up-as-the-cartridges (`tools/ow_exch_open_cmp.py`)
 
 The overworld's exchange screen, the 14 pictures around its build and fade against the cartridge's: opened afresh, and after

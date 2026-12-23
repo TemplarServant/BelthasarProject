@@ -27,6 +27,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cartridge.
 - L+R+Select+Start resets the game from inside the menus and the shop too, and during the fade into them. After a reset with
   the world map open, the demo no longer goes astray.
+- L+R+Select+Start during the race goes to the title, not back into the race. As on the cartridge, nothing resets during the
+  title's first second, while a fight starts or ends, or inside a gate; and a reset taken while going through a door boots
+  the game instead of leaving it on a broken map.
+- Any button leaves the title screen, not only Start and A, and with L or R held it goes to the demo, as on the cartridge.
 - On the overworld, the party exchange screen no longer starts one frame early after the menu was closed on its third or
   fourth tab, and its cursor's member walks even when nobody can be exchanged.
 - Closing the menu inside the flying Epoch no longer shows one frame with wrong tiles.

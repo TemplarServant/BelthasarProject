@@ -54917,7 +54917,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 711 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 712 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -66934,7 +66934,7 @@
       "pin": "^soft-reset: ",
       "tier": "full",
       "timeout_s": 1800,
-      "notes": "THE SOFT RESET (C2/851B, from the pad latch C2/84F0 every module's NMI calls): exactly L+R+Select+Start held -> JML C0:FF00 -> FD:C000 -> the cold init C0/000E -> the boot to 01B1. In the field, on the overworld and in GATO's fight, a 3-frame tap and a 240-frame hold (re-resets every ~38 frames: the cold init and the location load run with the NMI off, so no latch until the boot's first NMI). The reset frames, the boot's first location and two pictures are the cartridge's. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== 2026-12-23 (issue 425, points 3 and 4): the menus' NMI runs the same latch (C2/8420 -> C2/8473), so ten taps more -- the X menu on the field and on the overworld, the shop, each on its screen, with the light going down before it, lit again after it, and inside the NMI-off stretches, where nothing resets. The port's menu frame had no reset at all, and one taken in the entry fade left the menu to come up over the boot. Mutations [1, 2] follow the code into fieldSoftReset. The world map's case is followed into the demo: the port's map phases stood over the boot, and on the demo's 1F5 it made the map's way back over the live world and lost the demo's route (fieldWorldAbandon).",
+      "notes": "THE SOFT RESET (C2/851B, from the pad latch C2/84F0 every module's NMI calls): exactly L+R+Select+Start held -> JML C0:FF00 -> FD:C000 -> the cold init C0/000E -> the boot to 01B1. In the field, on the overworld and in GATO's fight, a 3-frame tap and a 240-frame hold (re-resets every ~38 frames: the cold init and the location load run with the NMI off, so no latch until the boot's first NMI). The reset frames, the boot's first location and two pictures are the cartridge's. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== 2026-12-23 (issue 425, points 3 and 4): the menus' NMI runs the same latch (C2/8420 -> C2/8473), so ten taps more -- the X menu on the field and on the overworld, the shop, each on its screen, with the light going down before it, lit again after it, and inside the NMI-off stretches, where nothing resets. The port's menu frame had no reset at all, and one taken in the entry fade left the menu to come up over the boot. Mutations [1, 2] follow the code into fieldSoftReset. The world map's case is followed into the demo: the port's map phases stood over the boot, and on the demo's 1F5 it made the map's way back over the live world and lost the demo's route (fieldWorldAbandon). ==== 2026-12-23: mutations [2, 5, 6] follow the code into fieldVisitsAbandon; the visits with no pad latch and the $C3 stages are soft-reset-ends-every-visit-vs-cartridge.",
       "mutations": [
         {
           "file": "src/player.c",
@@ -66950,8 +66950,8 @@
         },
         {
           "file": "src/field_flow.c",
-          "find": "  fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = \"C2/851B L+R+Select+Start JML C0:FF00\";",
-          "replace": "  fm->coldResetReq = 1; fm->coldResetWhy = \"C2/851B L+R+Select+Start JML C0:FF00\";   /* MUT: the fight keeps running */",
+          "find": "  fm->battlePhase = 0; fm->battleExitPoll = 0; fm->battleTailLeft = 0;\n",
+          "replace": "  fm->battleExitPoll = 0; fm->battleTailLeft = 0;   /* MUT: the fight keeps running */\n",
           "why": "CD/091A's latch jumps out of the battle module; the port's fight kept running (the tap never booted)"
         },
         {
@@ -66967,16 +66967,130 @@
           "why": "no NMI, no latch: the init chain and the reload"
         },
         {
-          "file": "src/field_frames.c",
-          "find": "    fieldMenuAbandon(fm);                              // (the reset left a menu: its visit does not come back)",
-          "replace": "    /* MUT: the menu's visit goes on over the boot */",
+          "file": "src/field_flow.c",
+          "find": "  fieldMenuAbandon(fm);\n  fieldWorldAbandon(fm);\n",
+          "replace": "  /* MUT: the menu's visit goes on over the boot */\n  fieldWorldAbandon(fm);\n",
           "why": "C0/FF00 leaves the menu for good, from its fade down as from its screen"
         },
         {
-          "file": "src/field_frames.c",
-          "find": "    fieldWorldAbandon(fm);                             // (...nor the world map's, the time gauge's, an exit's)",
-          "replace": "    /* MUT: the world map's phases stand over the boot */",
+          "file": "src/field_flow.c",
+          "find": "  fieldMenuAbandon(fm);\n  fieldWorldAbandon(fm);\n",
+          "replace": "  fieldMenuAbandon(fm);\n  /* MUT: the world map's phases stand over the boot */\n",
           "why": "C2/631F's program is gone with the reset: the demo's overworld is not its way back"
+        }
+      ]
+    },
+    {
+      "name": "soft-reset-ends-every-visit-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/soft_reset_cmp.py",
+        "visits"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/soft_reset_cmp.py",
+        "tools/playthrough.py",
+        "saves/ow_w0.state",
+        "saves/battle_re/gato_press_action.state",
+        "saves/battle_re/gato_wait.state",
+        "saves/battle_re/party3_field.state",
+        "saves/race_re/race_user.state",
+        "saves/field_re/scene8_gate_c2200.state",
+        "saves/field_re/scene468_stairs_to_120.state",
+        "saves/ct_real_save.srm"
+      ],
+      "expect": [
+        "soft-reset visit: field, the reload after the menu, tap f106: no reset on both -- the visit goes on; f409: 0 px differ at port +0",
+        "soft-reset visit: world, the reload after the menu, tap f106: no reset on both -- the visit goes on; f409: 0 px differ at port +0",
+        "soft-reset visit: a door, the frame its change of room commits, tap f163: reset on both -- 01B1@f221; f466: 0 px differ at port -1",
+        "soft-reset visit: the race, the op's jump with the NMI off, tap f66: no reset on both -- the visit goes on; f369: 0 px differ at port -1",
+        "soft-reset visit: the race, tap f432: reset on both -- 01B1@f485; f1135: 0 px differ at port +0",
+        "soft-reset visit: the title, $0396 set, tap f150: no reset on both -- the visit goes on; f453: 0 px differ at port -1",
+        "soft-reset visit: the title, its last closed frame, tap f185: no reset on both -- the visit goes on; f488: 0 px differ at port -1",
+        "soft-reset visit: the title, $0396 clear, tap f188: reset on both -- 01B1@f244; f591: 0 px differ at port +0",
+        "soft-reset visit: the title, Start with L and R held, tap f256: no reset on both -- 01F5@f344; f559: 0 px differ at port -1",
+        "soft-reset visit: the title, Up alone, tap f250: no reset on both -- the visit goes on; f553: 0 px differ at port +0",
+        "soft-reset visit: a fight's entry, the field's NMI, tap f218: reset on both -- 01B1@f273; f521: 0 px differ at port +0",
+        "soft-reset visit: a fight's boot, tap f248: no reset on both -- the visit goes on; f551: 0 px differ at port -1",
+        "soft-reset visit: a fight, its first latch, tap f278: reset on both -- 01B1@f332; f581: 0 px differ at port -1",
+        "soft-reset visit: a fight's exit tail, tap f2190: no reset on both -- the visit goes on; f2493: 0 px differ at port +0",
+        "soft-reset visit: the field after the fight, tap f2202: reset on both -- 01B1@f2258 (port +1); f2505: 0 px differ at port +0",
+        "soft-reset visit: a gate warp, the op's fade, tap f100: reset on both -- 01B1@f156; f403: 0 px differ at port -1",
+        "soft-reset visit: a gate warp, tap f180: no reset on both -- the visit goes on; f483: 0 px differ at port -1",
+        "soft-reset visit: the Load list, into the demo, tap f360: reset on both -- 01B1@f415 01F5@f2590 (port +1) 016E@f2857 (port +1); f2963: 0 px differ at port -1"
+      ],
+      "pin": "^soft-reset visit: ",
+      "tier": "full",
+      "timeout_s": 1800,
+      "notes": "WHERE L+R+Select+Start RESETS AND WHERE NOTHING LOOKS (issue 425). One 3-frame tap in 18 places, both sides. The latch C2/84D2 runs in the field's, the world's, the menus' and the fight's NMI; a fight's boot ($7E = 0, CD/09F1), its exit tail (D1/F4C0) and a gate warp (FD/DE15) read no pad; a $C3 stage has its own test, C3/0AA5-0AB5, behind $0396, which the title's script sets (7E:5B11) and 7E:5D4A clears 50 frames in. The reset is the machine's (`JML $00FF00` too), and the NMI jumps out before the frame's work, so a room change that frame commits is not made (the door). From the op's C0/0B4E to the stage's own NMI none runs (the race's opening). The title's exit is no reset: 7E:5B99 leaves on any button and L or R keeps $7F0060 clear, so L+R+Start goes to the demo. The port rebooted a race into the location it came from, let the title's first frames, the boot, the tail and the warp reset, and left what it interrupted over the boot. Graded: reset or not, the boot's locations after it (one frame allowed, printed: the cold init's driver upload ends on the SPC's clock) and the picture 300-2600 frames later, 0 px -- on the demo's scene 016E for the Load list, whose stale row kept lines 211-223 lit.",
+      "mutations": [
+        {
+          "file": "src/field_frames.c",
+          "find": "    const int reset = (fm->raceOn ? fm->raceEnded : fm->endEnded) == 2;",
+          "replace": "    const int reset = 0;   /* MUT: the stage's reset is its normal end */",
+          "why": "C3/0AB5 is `JML $00FF00`, not 7E:303F's `JML $C0:0000`: the race rebooted into the fair"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": " && fm->seqHold <= 0 && !titleIntro.resetLock))) g_padSoftReset = 1;",
+          "replace": " && fm->seqHold <= 0))) g_padSoftReset = 1;   /* MUT: $0396 not read */",
+          "why": "C3/0AA5 `LDA $0396 / BNE`: the title's first 50 frames do not reset"
+        },
+        {
+          "file": "src/title_intro.c",
+          "find": "listAdd(t->task, 16, T_START); t->resetLock = 0; }",
+          "replace": "listAdd(t->task, 16, T_START); }   /* MUT: the lock stays */",
+          "why": "7E:5D4A's STZ $0396: from there on the title resets"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "  } else if (jumped || fm->gwPhase == 3 || (fm->battlePhase",
+          "replace": "  } else if (jumped || (fm->battlePhase",
+          "why": "a gate warp's NMI FD/DE15 reads no pad"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "(fm->battleExitPoll || fm->battleTailLeft > 0 || !CtBattleNmiHasLatch(&fm->liveHost))",
+          "replace": "(!CtBattleNmiHasLatch(&fm->liveHost))",
+          "why": "D1/F4C0, the fight's exit tail, reads no pad"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "(fm->battleExitPoll || fm->battleTailLeft > 0 || !CtBattleNmiHasLatch(&fm->liveHost))",
+          "replace": "(fm->battleExitPoll || fm->battleTailLeft > 0)",
+          "why": "the fight's boot: $7E = 0, CD/09F1"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "|| fm->menuPhase == 5)) {",
+          "replace": ")) {   /* MUT: a latch in the reload */",
+          "why": "the caller's reload after the menu runs with the NMI off"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "  fm->ldrCur = -1; fm->ldrPendSlot = -1;                 // (the save list)\n",
+          "replace": "  /* MUT: the save list's row stays */\n",
+          "why": "the demo's scenes lost the V-IRQ's black lines 211-223"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "  if (fm->f.vm) CtScenePollLocChange(fm->f.vm, NULL, NULL, NULL, NULL, NULL);\n",
+          "replace": "  /* MUT: the frame's room change stays queued */\n",
+          "why": "the NMI jumped out at the frame's head: the port went on into the next room with its WRAM cleared"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "  } else if (jumped || fm->gwPhase",
+          "replace": "  } else if (fm->gwPhase",
+          "why": "C0/3FD3 JSR C0/0B4E: no NMI from the op's jump on"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "CtTitleIntroInput(&titleIntro, g_padNow);",
+          "replace": "CtTitleIntroInput(&titleIntro, g_padNow & 0x1080);",
+          "why": "7E:5B99 reads the whole word: any button leaves, L or R means the demo"
         }
       ]
     },

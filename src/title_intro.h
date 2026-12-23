@@ -56,6 +56,7 @@ typedef struct CtTitleIntro {
   uint16_t joy;                    // $0002 -- the frame's auto-read joypad, as C3/0A8E leaves it
   uint8_t  exitFlag;               // $7F0060, as $7E:5B99 leaves it (cleared by holding L or R)
   uint8_t  done;                   // $7E:0000 -- the sequence's done flag: the stage is over
+  uint8_t  resetLock;              // $0396 -- non-zero: L+R+Select+Start does not reset (C3/0AA5); the title's first 50 frames
   CtSoundPort snd;                 // where $7E:34AB's and $34C2's commands go
 
   // The picture. The tasks write the layer setup straight into it, as they write the PPU's registers; the vblank hooks

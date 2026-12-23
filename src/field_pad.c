@@ -133,11 +133,10 @@ uint16_t g_padNow = 0;
 // cold init C0/000E in the latch's own frame, the way CF/E702's `JML C0:FF00` is taken.
 int g_padSoftReset = 0;
 
-void fieldPadNmi(uint16_t serial) {
-  static uint16_t prevPort = 0;
+uint16_t fieldPadAuto(uint16_t serial) {
   uint16_t port = 0;                               // snes_doAutoJoypad: bit N of the serial word -> bit 15-N
   for (int i = 0; i < 16; i++) if (serial & (1u << i)) port |= (uint16_t)(1u << (15 - i));
-  g_padAutoRead = prevPort; g_padNow = port;
-  if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;
-  prevPort = port;
+  g_padAutoRead = g_padNow; g_padNow = port;
+  return port;
 }
+void fieldPadNmi(uint16_t serial) { if (CtJoypadPoll(CtWramSys(fieldWram()), fieldPadAuto(serial))) g_padSoftReset = 1; }
