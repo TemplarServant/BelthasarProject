@@ -30,8 +30,9 @@ boxes, against CT_TALL_NOBOX). DISPLAY_TALL_DUMP=<dir> writes the pictures as PN
 
 By name only (WINDOW_CASES), window 1 poked in a room taller than the picture ($0139 at frame 100): iris, on BG1 / BG2 in
 scene 5 (entry 1), against the same run without the poke -- the columns it takes in the extra lines are those of the view's
-line next to them; disc, on BG3 in scene 423 (entry 9, C0/2589: inside its circle the main screen is the backdrop) -- no
-pixel is lit above the circle's columns on the view's first line.
+line next to them; disc, on BG3 in scene 423 (entry 9, C0/2589: inside its circle the main screen is the backdrop), against
+the same poke with the window alone taken away (W34SEL's shadow $0BDA cleared at frame 110) -- the same columns above the
+view as on its first line, and no pixel lit there.
 
 Prints, per case:
     display-tall: <case> <W>x<H>: the view from row <vy>, its lines 0-210 == the 256 picture (<d> px differ);
@@ -324,7 +325,6 @@ def title(case, tmp):
 
 # Window 1 in the extra lines: the scene and C0/21E1's entry poked ($0139).
 WINDOW_CASES = {'iris': ('5', '01'), 'disc': ('423', '09')}
-DISC = (0x7C, 0x06, 0x27)       # C0/2589's circle: its centre on the 256 view and its radius
 
 
 def window(case, tmp):
@@ -332,7 +332,8 @@ def window(case, tmp):
     args = ['--scene', scene, '--walkscript', '.:200']
     on = run(args, 150, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case,
              {'CT_NOPACE': '1', 'CT_POKEWRAM': '7E0139=' + entry, 'CT_POKEWRAM_AT': '100'})
-    off = run(args, 150, ini(tmp, 'd', 'display', 'sides'), tmp, 'o' + case, {'CT_NOPACE': '1'})
+    bare = {'CT_POKEWRAM': '7E0139=' + entry, 'CT_POKEWRAM_AT': '100', 'CT_POKEWRAM_LIST': '110:7E0BDA=00'} if case == 'disc' else {}
+    off = run(args, 150, ini(tmp, 'd', 'display', 'sides'), tmp, 'o' + case, dict(bare, CT_NOPACE='1'))
     if on is None or off is None:
         return 'display-tall: %s: a picture is missing' % case
     dump = os.environ.get('DISPLAY_TALL_DUMP')
@@ -343,14 +344,13 @@ def window(case, tmp):
             Image.fromarray(np.ascontiguousarray(a)).save(os.path.join(dump, '%s_%s.png' % (case, nm)))
     H, W = on.shape[:2]
     vy = (H - 224) // 2
-    if case == 'disc':
-        r = int((DISC[2] ** 2 - DISC[1] ** 2) ** .5)    # (its half width on the view's first line)
-        a, b = (W - 256) // 2 + DISC[0] - r, (W - 256) // 2 + DISC[0] + r + 1
-        return ('display-tall: disc %dx%d: columns %d-%d of the %d lines above the view: %d lit px (without the window %d)'
-                % (W, H, a, b - 1, vy, int(on[:vy, a:b].any(2).sum()), int(off[:vy, a:b].any(2).sum())))
     def cols(y0, y1):
         c = np.nonzero((on[y0:y1] != off[y0:y1]).any(2).any(0))[0]
         return '%d-%d' % (c.min(), c.max()) if len(c) else 'none'
+    if case == 'disc':
+        dark = (on[:vy] != off[:vy]).any(2)
+        return ('display-tall: disc %dx%d: columns %s above the view, %s on its first line; %d px of the %d lines above it, %d of them lit'
+                % (W, H, cols(0, vy), cols(vy, vy + 1), int(dark.sum()), vy, int((on[:vy].any(2) & dark).sum())))
     return ('display-tall: iris %dx%d: columns %s above the view, %s on its first line; %s on its last line, %s below it'
             % (W, H, cols(0, vy), cols(vy, vy + 1), cols(vy + 223, vy + 224), cols(vy + 224, H)))
 
