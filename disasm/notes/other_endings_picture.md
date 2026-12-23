@@ -2,7 +2,8 @@
 
 2026-12-22. Read-only pass (issue #36, ROADMAP G1): the picture of every ending the story reaches before the last one,
 port against the rule's cartridge (`CT_ORACLE_LOGICAL=1`), every frame, the whole 256x224. Tool: `tools/endings_cmp.py`.
-The port measured is PR 410's head (its caption fix is what makes 05F match); nothing in `src/` was changed here.
+The port measured was PR #410's head (its caption fix is what makes 05F match), since merged; nothing in `src/` was changed
+here.
 
 ## 1. The dispatcher: scene 052, object 0 (script 9)
 

@@ -1245,8 +1245,7 @@ every frame of the port is set beside the cartridge's, the whole 256x224. 0ef, 1
 pin the scenes that match, by name, and leave out the ones with a known difference (002, 0AC, 024, 02C, 02E: the note's
 section 4). 025b pins no count and no d, because the gate op's frame (section 4 B) moves every scene after it. Re-pin when a
 fix moves a scene by a frame and its line still reads 0 frame(s) differ; never when frames differ. The cartridge's hashes
-are kept in build/_endings/cart, by the state, the pad and ct.exe. All but 0ef and 10f need PR 410's captions (scene 057's
-rectangle): red on a tree without it. Full tier, 1-3 minutes each. Mutations: one each -- the text box's side, op 2F's row,
+are kept in build/_endings/cart, by the state, the pad and ct.exe. Full tier, 1-3 minutes each. Mutations: one each -- the text box's side, op 2F's row,
 op F0's rate (05b and 10f), op E6's drift (025b), op F4's shake, op 33's palette slot.
 
 ### tyranno-ff24-chain-plays-through-in-the-port (Belthasar, scene 301 from Jackie's ch17)
