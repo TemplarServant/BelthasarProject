@@ -189,7 +189,9 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       const int xv = fx ? x1 - fx->viewX : 0, inView = xv >= 0 && xv < 256;
       // the iris: window 1 takes BG1 and BG2 off the screen inside its row
       const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];
-      const int mT = iris ? mainT & ~(BL1 | BL2) : mainT, sT = iris ? subT & ~(BL1 | BL2) : subT;
+      // ...or BG3 (the fixed circles, C0/2514 and C0/2589)
+      const int noBg3 = fx && fx->bg3M && y1 < 224 && fx->bg3M[(size_t)y1 * w + x1];
+      const int off = iris ? BL1 | BL2 : noBg3 ? BL3 : 0, mT = mainT & ~off, sT = subT & ~off;
       // the colour window: the math, the sum with the sub screen included, inside its row alone (field_window.c)
       const int colIn = fx && fx->colOn && y1 < 224 && xv >= (fx->colL[y1] < 0 ? 0 : fx->colL[y1]) && xv <= (fx->colR[y1] > 255 ? 255 : fx->colR[y1]);
       const int colOut = fx && fx->colOn && !colIn;
@@ -223,26 +225,28 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
         }
       }
       if (!mc && !subMixed) memcpy(c, L->backdrop, 3);
-      // the caption plane's back cells, where the map shows its backdrop (not inside the iris: the window's picture is
-      // the map without BG1 / BG2)
+      // the caption plane's back cells, where the map shows its backdrop (not inside the iris, nor where BG3's window is
+      // off: the window's picture there is the map without its layers)
       int capX = 0;
       if (fx && fx->capOn && inView) {
         capX = wrapi(fdiv(capXk + X, k), fx->capW);
         size_t ci = (size_t)capY * fx->capW + capX;
-        if (!iris && mtFull < 0 && fx->capOpq[0][ci]) memcpy(c, fx->capRgb[0] + ci * 3, 3);
+        if (!iris && !noBg3 && mtFull < 0 && fx->capOpq[0][ci]) memcpy(c, fx->capRgb[0] + ci * 3, 3);
       }
       // a sprite, unless the priority-1 foreground (BG1 / BG2) is here and the pixel is not in front of it -- and, with
       // OBJ on the main screen, never over BG3's priority-1 pixel there, which is above every OBJ (BGMODE 09; field.c's
       // foreground pass). With OBJ on the sub screen alone the recorded pixel is already the mix the frame drew.
-      // Outside a colour window a sprite of the sub screen does not show at all.
+      // Outside a colour window a sprite of the sub screen does not show at all, nor where BG3's window left the main screen
+      // its backdrop alone and that takes no math (field.c, C0/2589's disc).
+      const int bare = noBg3 && !L->objMain && !mc && !(fx->colMath & 0x20);
       int sprPal = 0xFF, capFront = 0;
-      if (spfRow[X] && !(L->objMain && (mT & BL3) && cv[5]) && !(colOut && !L->objMain)) {
+      if (spfRow[X] && !bare && !(L->objMain && (mT & BL3) && cv[5]) && !(colOut && !L->objMain)) {
         int fg = !iris && (((fgT & BL1) && cv[4]) || ((fgT & BL2) && cv[3]));
         if (spfRow[X] == 2 || !fg) { memcpy(c, spRow + X * 3, 3); sprPal = sppRow[X]; }
       }
       if (fx && fx->capOn && inView) {                   // ...its front cells over everything
         size_t ci = (size_t)capY * fx->capW + capX;
-        if (fx->capOpq[1][ci]) { memcpy(c, fx->capRgb[1] + ci * 3, 3); capFront = 1; sprPal = 0xFF; subMixed = 0;
+        if (!bare && fx->capOpq[1][ci]) { memcpy(c, fx->capRgb[1] + ci * 3, 3); capFront = 1; sprPal = 0xFF; subMixed = 0;
           if (colIn && (fx->colMath & BL3) && sT && sc) {   // (a letter is BG3 on the main screen: plus the sub pixel)
             const uint8_t* s = lrow[st] + tab[st * W + X] * 3; subMixed = 1;
             for (int ch = 0; ch < 3; ch++) {
@@ -270,7 +274,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
           }
         }
       } else if (colIn && !subMixed) {
-        const int lay = capFront ? BL3 : mtFull >= 0 ? bitOf[mtFull] : 0;
+        const int lay = capFront ? BL3 : noBg3 ? mc : mtFull >= 0 ? bitOf[mtFull] : 0;
         if (lay ? (fx->colMath & lay) != 0 : (fx->colMath & 0x20) != 0)
           for (int ch = 0; ch < 3; ch++) {
             int c5 = c[ch] >> 3, r = (fx->colMath & 0x80) ? c5 - fx->colFix[ch] : c5 + fx->colFix[ch];

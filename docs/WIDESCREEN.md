@@ -370,8 +370,8 @@ frame's owners (`motion.c` `CtMotRaster`). Every moving thing is placed at a **c
 (`CtMotFit`): the camera, each object, each self-scrolling layer -- so a pan of 0.75 px a frame (the Blackbird) moves
 0.75 px a frame instead of 1, 1, 1, 0.
 
-What the field composes over the layers is redrawn too: the iris, the colour window, the caption plane, and the scene's light over the
-figures (`CtFieldNativeFx`; `tools/native_fx_check.py`).
+What the field composes over the layers is redrawn too: the iris, the window over BG3, the colour window, the caption plane, and the
+scene's light over the figures (`CtFieldNativeFx`; `tools/native_fx_check.py`).
 
 - **The rate comes from the engine where it keeps one** (`CtMotEngine`, 2026-10-24). The field's camera carries the
   remainder C0/92CA leaves in `$1D3B/$1D3C` (sixteenths, cut toward zero) and every object its 12.4 words
