@@ -92,12 +92,16 @@ extern CtSeqPicArtFn g_seqPicArt;
 // layers' scroll, mode 7's matrix, centre and scroll and the windows' edges stand between the two frames' values, and a
 // sprite that kept its entry and its cell stands between its two places -- whole pixels; a change past g_seqPicBetweenReach
 // (a cut, a wrap) is not a movement and takes the frame's value. t = 256 is the frame as drawn, byte for byte. `out` is
-// (256 + 2 * cur->side) x 224 RGB. Returns 0 when it cannot draw the frame (no record, a stage's art past the edge).
+// (256 + 2 * cur->side) x 224 RGB. A stage's art past the edge (g_seqPicArt) is asked as the frame asked it -- each line in
+// order, then the pixels -- under the registers between, so it stands with the layer it belongs to; what it keeps from the
+// lines is the frame's again when the call returns (the next frame may have no line that sets it). Returns 0 when it cannot
+// draw the frame (no record).
 typedef struct CtSeqPicRecLine {
   uint8_t r[0x40]; uint16_t hofs[4], vofs[4]; int16_t m7[8]; uint8_t fix[3], mosaicStart, oamAdr;
 } CtSeqPicRecLine;
 typedef struct CtSeqPicRec {
-  int valid, side, skip, skipModes, subTexture, art;
+  int valid, side, skip, skipModes, subTexture;
+  CtSeqPicArtFn art;                                                   // (the art the frame drew with, NULL = none)
   CtSeqPicRecLine line[225];
   uint16_t oam[256]; uint8_t highOam[32];
 } CtSeqPicRec;
