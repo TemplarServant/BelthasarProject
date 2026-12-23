@@ -75,6 +75,7 @@ typedef struct CtMotFrame {
   const void* native;                     // the map's layers when the frame can be drawn natively (fieldnative.c), else NULL
   const void* nativeFx;                   // the field's iris / colour window / caption plane for the native drawer (fieldnative.h)
   const void* owNative;                   // the overworld's own (field.c OwNat) when it can be drawn natively, else NULL
+  struct CtHdFrame* hd;                   // the figures that take other art (hdraster.h, a mod), or NULL
 } CtMotFrame;
 
 void CtMotBegin(CtMotFrame* m, int w);    // a new frame `w` pixels wide: every pixel screen-fixed, no objects
@@ -116,7 +117,7 @@ static inline void CtMotSpriteHole(CtMotFrame* m, int x, int y, int own) {   // 
 void CtMotSettle(CtMotFrame* m, const uint8_t* pic, const uint8_t* fb, int bright);
 // Draw `fb` (this frame, RGB w x 224) at scale k (1..8) into `out` (RGB, wk x 224k) at position t (0..256) between
 // `prev` and `cur`. With no usable motion (either frame invalid or of another width, another location, a jump) it is
-// the plain upscale.
+// the plain upscale. The figures of `cur->hd` show their other art, at their own places.
 void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out);
 
 #ifdef __cplusplus

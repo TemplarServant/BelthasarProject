@@ -13,10 +13,13 @@ as you like.
    reason (most often a folder inside the folder, from the way it was unpacked).
 
 The internal resolution is at least the pack's while one is on. A pack at 3x looks best at 3x: at 4x some of its columns
-are drawn twice. What the pack does not have shows the game's art. So does a
-figure the port cannot draw from a pack yet: one that the scene tints with the colour math, one under a caption in a
-tinted scene, and everything while the widescreen or the frames between are on. A figure is always drawn whole from
-one or the other.
+are drawn twice. The widescreen and the frames between work with a pack: the figures beside the view take its art too, and
+so do those in the lines *The display's* widescreen adds above and below. Between two frames the art moves with its figure,
+in steps of the enlarged picture's pixels.
+
+What the pack does not have shows the game's art. So does a figure the port cannot draw from a pack yet: one that the scene
+tints with the colour math (past the original view, every one in such a scene), one under a caption in a tinted scene, and
+everything in a fight. A figure is always drawn whole from one or the other.
 
 ## For artists
 
@@ -82,7 +85,7 @@ you drew.
 ## How it works
 
 `src/artpack.c` reads the packs (`src/png.c` the pictures), `src/field_hd.c` decides which figures of a frame take them and
-`src/hdraster.c` draws those on the enlarged picture. The plan behind it, and what comes next (the widescreen,
-the frames between, fights), is [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step". `tools/artpack_check.py` is the check:
+`src/hdraster.c` draws those on the enlarged picture. The plan behind it, and what comes next (fights), is
+[DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step". `tools/artpack_check.py` is the check:
 a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land
 each of them in its place; colours of their own, clear parts and changed palettes are held to the rules above.

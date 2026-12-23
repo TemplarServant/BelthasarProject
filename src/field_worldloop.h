@@ -22,6 +22,7 @@ void presentShot(const uint8_t* fb, int w, int h, int frameNo, int loc, const ch
 void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion);
 void hostPace(void);
 int hostInterp(CtPresenter* pr);
+int hostBetween(CtPresenter* pr);
 int hostPicH(void);
 uint8_t* fieldColdInit(CtAudio* audio, const char* why, int frameNo, long* cyc, long* wall);
 void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc,
