@@ -1,7 +1,9 @@
 // seq_entry13pic.c -- the picture of sequence entry 13 (`FF 2D`: the developers' room's fast credits; its logic is
 // seq_entry13.c): the text of the credits on BG3 and "The End" on BG1 over entry 4's stars.
 // disasm/notes/entry13_fast_credits.md sec. 3.
-#include "seq_entry13pic.h"
+#include "seq_entry13.h"     // CtEntry13Pic, what the logic asks of this file
+#include "seq_endingpic.h"   // the rolling text's hook $9EFC and the overlay's shared ones
+#include "seq_entry6pic.h"   // C3/02DD with a 16-bit A
 #include "seq_racepic.h"   // the overlay's packets $3691, the DMA $38E7, the tables $36AA and $36CC
 #include <string.h>
 #include "seq_wram.h"      // CT_SEQ_W16_PUT: the WRAM word helper
@@ -15,7 +17,7 @@ static void packet(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io, unsigned v
   CtSeqPicDma38E7(sp, w);
 }
 
-void CtEntry13PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
+static void setupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   ww(w, 0x0304, 0x0000);                                              // 8EC5: bank $7E
   ww(w, 0x00F0, 0x0020); CtSeqPicCopy36AA(w, io, 0xA8, 0x2020);       // 8ECB
   ww(w, 0x0304, 0x7F00); ww(w, 0x0303, 0x0200);                       // 8ED9 $89ED: $7F:0200
@@ -36,9 +38,11 @@ void CtEntry13PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   CtSeqPicHdma36CC(sp, w, 0x9023);                                    // 8F7A LDY #9023 / JSR $36CC
 }
 
-void CtEntry13PicSetupB(CtSeqStagePic* sp) {                          // (D = $2100)
+static void setupB(CtSeqStagePic* sp) {                          // (D = $2100)
   reg(sp, 0x0D, 0x90); reg(sp, 0x0D, 0x00); reg(sp, 0x0E, 0x48); reg(sp, 0x0E, 0x00);   // 8FA6: "The End"'s place
   reg(sp, 0x0B, 0x05); reg(sp, 0x0C, 0x04); reg(sp, 0x07, 0x60); reg(sp, 0x09, 0x48);   // 8FB2
   reg(sp, 0x05, 0x01); reg(sp, 0x31, 0x84);                           // 8FC2
   reg(sp, 0x2C, 0x14); reg(sp, 0x2D, 0x00); reg(sp, 0x2E, 0x00); reg(sp, 0x2F, 0x00);   // 8FCA (STX, 16-bit)
 }
+
+const CtEntry13Pic g_ctEntry13Pic = { setupA, setupB, CtRacePicCgram, CtEndingPicHook, CtSeqRng02DD16 };

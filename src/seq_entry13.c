@@ -5,12 +5,8 @@
 // text ($9E7B, the hook $9EFC) and the object slots ($37FA) are the last screens' of `FF 2E` (seq_ending.c), the stars entry
 // 4's ($5777 / $579B). The picture's loads are seq_entry13pic.c.
 #include "seq_entry13.h"
-#include "seq_entry13pic.h"
 #include "seq_ending.h"      // $9E7B, $37FA
-#include "seq_endingpic.h"   // the hook $9EFC
 #include "seq_entry4.h"      // the stars $5777 / $579B
-#include "seq_entry6pic.h"   // C3/02DD with a 16-bit A
-#include "seq_racepic.h"     // the CGRAM's upload $388B
 #include <string.h>
 #include "seq_wram.h"        // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
 #include "seq_ram.h"
@@ -41,9 +37,9 @@ static int entry13Call(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* 
 typedef struct { unsigned a, x; int c; } Draw;
 static void draw98E3(uint8_t* w, Draw* d, const CtRaceIo* io) {
   CtSeqStagePic* pic = io ? io->pic : NULL;
-  d->a = CtSeqRng02DD16(pic, w, d->a, &d->c, d->x) & 0x0007;          // 98E3 JSR $3443 / AND #0007
+  d->a = g_ctEntry13Pic.rng16(pic, w, d->a, &d->c, d->x) & 0x0007;          // 98E3 JSR $3443 / AND #0007
   d->c = d->a >= 4; d->x = d->a = (d->a - 4) & 0xFFFF;                // 98E9 SEC / SBC #0004 / TAX
-  d->a = ((CtSeqRng02DD16(pic, w, d->a, &d->c, d->x) & 0x03FF) + 1) & 0xFFFF;   // 98EE JSR $3443 / AND #03FF / INC A
+  d->a = ((g_ctEntry13Pic.rng16(pic, w, d->a, &d->c, d->x) & 0x03FF) + 1) & 0xFFFF;   // 98EE JSR $3443 / AND #03FF / INC A
 }
 // $7E:9897, then $98AC in its slot -- the stars' speed drifts once "The End" stands: `$58` / `$5A` / `$5C` count down the frames of
 // page B's r1 / r2 / r0, each drawn again at 0; never all three still. The dispatcher (398F) enters with A = the task's own
@@ -67,7 +63,7 @@ static void task98AC(uint8_t* w, unsigned slot, const CtRaceIo* io) {
 
 static unsigned entry13Hook(uint8_t* w, unsigned slot, unsigned h, const CtRaceIo* io) {
   if (h == 0x8C05) { memset(w + 0x0900, 0, 0x20); return h; }         // 8C05 MVN $00,$D2: the OAM's high table cleared
-  return io && io->pic ? CtEndingPicHook(io->pic, w, slot, h, io) : h;   // 380B 3843 388B 9EFC: the picture's
+  return io && io->pic ? g_ctEntry13Pic.hook(io->pic, w, slot, h, io) : h;   // 380B 3843 388B 9EFC: the picture's
 }
 static unsigned entry13Task(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo* io) {
   switch (t) {
@@ -97,19 +93,19 @@ int CtEntry13StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   wr(w, 0x0B00, 0xFFF9);                                              // 8EB8: the stars' speed
   CtSeqStars5777(w, 0xF6, 1);                                         // 8EBE JSR $5777: A = the echo $377E compared, the carry its CMP's
   for (unsigned y = 0; y < 0x90; y += 0x0C) w[BR_OBJSLOT_REC + y] = 0;   // 8EC1 JSL $FD:FFEE -> FD/E275: the colour animations off
-  if (io && io->pic) CtEntry13PicSetupA(io->pic, w, io);              // 8EC5-8F7D: the picture's loads
+  if (io && io->pic) g_ctEntry13Pic.setupA(io->pic, w, io);              // 8EC5-8F7D: the picture's loads
   w[SR_HDMAEN_SHADOW] = 0x01;                                         // 8F80 LDA #01 / STA $038C
   wr(w, SR_OVL_STARS_FAR_BRANCH_OP, 0x0080);                          // 8F8B JSR $5640: the far stars' `BMI` a `BRA`
   wr(w, 0x0A20, 0x93E3);                                              // 8F8E LDX #93E3 / STX $0A20
   if (CtSeqScript(w, 0x0A00, io, entry13Call) < 0) return -1;         // 8F94 JSR $3749: page A's first visit
   w[SR_OVL_TEXT_SCROLL_REG_LO] = w[SR_OVL_TEXT_SCROLL_REG_HI] = 0x12; // 8F99 LDA #12: the hook $9EFC scrolls BG3, not BG2
-  if (io && io->pic) CtEntry13PicSetupB(io->pic);                     // 8FA2-8FD2: the layers
+  if (io && io->pic) g_ctEntry13Pic.setupB(io->pic);                     // 8FA2-8FD2: the layers
   wr(w, 0x4A, 0xAB1A); wr(w, 0x48, 0xFFE0);                           // 8FD8: the text, and the map's row before its first
   w[FR_SEQUENCE_SONG] = 0x1B; w[SR_SONG_POSTED] = 0x1B;               // 8FE4 LDA #1B / JSR $375F: the song
   w[BR_SOUND_CMD + 1] = 0x1B; w[BR_SOUND_CMD] = 0x10; w[BR_SOUND_CMD + 2] = 0xFF; w[BR_SOUND_CMD + 3] = 0xFF;
   if (io && io->post) io->post(io->ctx);
   // $7E:300D .. 301E, as every entry (seq_ending.c)
-  if (io && io->pic) CtRacePicCgram(io->pic, w);                      // 300D JSR $388B
+  if (io && io->pic) g_ctEntry13Pic.cgram(io->pic, w);                      // 300D JSR $388B
   g_ctRaceOpenNmi = 1;
   CtSeqStageNmiHooks(w, 0, io, entry13Hook, entry13Task);
   g_ctRaceOpenNmi = 0;
