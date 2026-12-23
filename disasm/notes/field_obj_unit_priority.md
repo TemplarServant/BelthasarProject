@@ -133,7 +133,18 @@ sums are the same, and nothing shows.
 whose last sprite had been drawn there ("overlaps"), and how many of them still carried a palette in the mask (only while
 the colour pass is on).
 
-(The counts are being taken; the table follows in the next commit.)
+| run | frames | overlaps (px, frames) | palette left in the mask |
+|---|---|---|---|
+| 512 scenes from their own load, 500 frames each | 248,573 | 257,933 px, 1,006 frames | 0 |
+| the same on the story page of `lavos_1d3_wait` | 247,813 | 397,000 px, 1,000 frames | 0 |
+| the same on the story page of `pre_scene_19f` | 249,119 | 397,000 px, 1,000 frames | 0 |
+| 59 `.lakewram` seeds, 3000 frames each at most | 163,429 | 170,776 px, 643 frames | 0 |
+| the attract demo | 12,165 | 0 | 0 |
+| a new game, nobody at the pad | 7,405 | 282,434 px, 1,057 frames | 0 |
+
+(504 of the 512 scenes draw the field's sprites; the other eight do not load one.) The overlaps are in locs 002 (someone in
+the bed), 00C (the inn's night), 081 (the Cathedral), 0E3, 14F and 19C. None has a colour pass on while they are there.
+Locs 055 and 06B, the rooms the issue names first, had no overlap in these runs.
 
 The playthrough's legs were not counted: their states are the cartridge's play from power-on (4.9 million frames).
 
