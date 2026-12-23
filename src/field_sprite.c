@@ -19,6 +19,7 @@
 #include "field_hd.h"
 #include "field_sprite.h"
 #include "sheet.h"
+#include "battle_pieces.h"
 #include "field_ram.h"
 
 // ---- Sprite animation: the packed CT_ASSET_SPRITEANIM blob is the full anim set ([nAnims u8] then per anim [n u8] +
@@ -343,10 +344,11 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
 // CT_IDCHECK: do a figure's pieces show what their ids name? A figure = all the entries of one object; it agrees when
 // every entry's live 16x16 pixels equal its (sheet, frame, unit). One with no entry on the picture is only counted
 // (`hidden`: the emitters park it at Y 224, and its tiles need not be there). 2 prints each figure that does not. Reads only.
-static struct { long figs, hidden, ok, other, part, none, nosheet; } g_idc[3];
+static struct { long figs, hidden, ok, other, part, none, nosheet; } g_idc[5];   // (3, 4: a fight's)
 static void fieldObjIdReport(void) {
-  static const char* NAME[3] = { "party", "people", "enemies" };
-  for (int k = 0; k < 3; k++)
+  static const char* NAME[5] = { "party", "people", "enemies", "party in fights", "enemies in fights" };
+  for (int k = 0; k < 5; k++)
+   if (k < 3 || g_idc[k].figs || g_idc[k].hidden)
     printf("idcheck: %-7s figures %ld agree %ld | another frame %ld, some units %ld, no unit %ld, no sheet %ld | hidden %ld\n", NAME[k],
            g_idc[k].figs, g_idc[k].ok, g_idc[k].other, g_idc[k].part, g_idc[k].none, g_idc[k].nosheet, g_idc[k].hidden);
 }
@@ -366,9 +368,51 @@ static int idcUnitsEqual(const CtFrameObjs* fo, int owner, const uint8_t* sb, ui
   }
   return eq;
 }
-void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene) {
+static int idcOn(void) {
   static int on = -1;
   if (on < 0) { const char* v = getenv("CT_IDCHECK"); on = v && *v ? atoi(v) : 0; if (on) atexit(fieldObjIdReport); }
+  return on;
+}
+// ...and a fight's pieces. A figure = the pieces of one pose in a row, its units counted down.
+static int idcPiecesEqual(const CtFramePieces* fp, const CtFrameObjs* fo, int from, int to, const uint8_t* sb, uint32_t sl, int frame, int* named) {
+  static CtFramePiece q;
+  int eq = 0; *named = 1;
+  for (int i = from; i < to; i++) {
+    const CtFramePiece* p = &fp->e[i];
+    uint8_t want[256]; int same = p->size == 16;
+    if (!ctSheetUnitPixels(sb, sl, frame < 0 ? p->frame : frame, p->unit, want)) *named = 0;
+    CtFramePieceResolve(&q, p, fo);
+    for (int k = 0; same && k < 256; k++) same = q.px[q.vflip ? 15 - (k >> 4) : k >> 4][q.hflip ? 15 - (k & 15) : k & 15] == want[k];
+    eq += same;
+  }
+  return eq;
+}
+void fieldPieceIdCheck(const CtFramePieces* fp, const CtFrameObjs* fo, CtAssets* a, int frameNo) {
+  const int on = idcOn();
+  if (!on) return;
+  for (int i = 0, j; i < fp->n; i = j) {
+    const CtFramePiece* p = &fp->e[i];
+    int seen = 0;
+    for (j = i; j < fp->n && (j == i || (fp->e[j].sheet == p->sheet && fp->e[j].frame == p->frame && fp->e[j].unit < fp->e[j - 1].unit)); j++)
+      seen |= fp->e[j].x > -16 && fp->e[j].x < 256 && fp->e[j].y > -16 && fp->e[j].y < 224;
+    if (p->kind != CT_PIECE_OBJ || p->sheet < 0) { j = i + 1; continue; }
+    const int g = p->sheet < 7 ? 3 : 4;
+    if (!seen) { g_idc[g].hidden++; continue; }
+    g_idc[g].figs++;
+    uint32_t sl = 0; const uint8_t* sb = CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)p->sheet, &sl);
+    int named, nm, as = -1; const char* why;
+    const int eq = idcPiecesEqual(fp, fo, i, j, sb, sl, -1, &named);
+    if (named && eq == j - i) { g_idc[g].ok++; continue; }
+    for (int f = 0; sb && f < sb[1] && as < 0; f++) if (idcPiecesEqual(fp, fo, i, j, sb, sl, f, &nm) == j - i && nm) as = f;
+    if (as >= 0) { g_idc[g].other++; why = "another frame"; }
+    else if (!named) { g_idc[g].nosheet++; why = sb ? "no such frame" : "no sheet"; }
+    else if (eq) { g_idc[g].part++; why = "some units"; }
+    else { g_idc[g].none++; why = "no unit"; }
+    if (on == 2) printf("idcheck: f%d fight piece %d sheet %d frame %d: %s (%d of %d, shows %d) at %d,%d\n", frameNo, i, p->sheet, p->frame, why, eq, j - i, as, p->x, p->y);
+  }
+}
+void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene) {
+  const int on = idcOn();
   if (!on) return;
   uint8_t done[64] = { 0 };
   for (int e = 0; e < 128; e++) {

@@ -325,6 +325,8 @@ typedef struct CtFramePiece {
   int8_t pal;                // its OBJ palette (0..7; -1: none)
   int16_t x, y;              // the entry's top-left on screen (rows already wrapped at 256)
   int32_t owner;             // the frames between's owner of its pixels
+  int16_t sheet;             // the sheet whose art it is, as CtFrameObj.sheet (-1: not a combatant's cell) ...
+  uint8_t frame, unit;       // ...the frame and the unit of it that its tiles hold
   uint8_t src;               // CT_PIECE_SRC_*: where its pixels are
   uint8_t obj;               // ...CT_PIECE_SRC_OBJS: its entry in the fight's CtFrameObjs.e
   uint8_t px[16][16];        // CT_PIECE_SRC_OWN: colour indexes in screen layout (flips and clips applied), 0 = no pixel

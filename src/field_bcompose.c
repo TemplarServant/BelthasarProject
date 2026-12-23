@@ -372,6 +372,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       CtBattlePiecesCmp(&bPainter, &bDrawn, sw, kept, &fm->liveHost, &g_bOamHost);
     }
   }
+  fieldPieceIdCheck(&bPieces, bFo, &fm->assets, fm->frameNo);
   // (THE LINE LIMITS: the entries' list, plot's note)
   if (fm->battlePhase && g_fw == CAMW && !bFieldOamDraw) CtFramePiecesLimits(&bPieces);
   CtFramePiecesDraw(&bPieces, bFo, 0, nCmbPieces, fb);
