@@ -110,19 +110,17 @@ void CtHdTake(const CtHdFrame* h, CtHdSprite* s, int salt) {
     for (int i = 0; i < 256; i++) s->px[i] = s->px[i] ? 0 : (uint8_t)(1 + ((i >> 4) * 5 + (i & 15) * 3 + salt) % 15);
 }
 
-// The colour `rgb` mixed into the screen at picture pixel p: main5 +/- sub5, halved, clamped (field_sprite.c spritePixels).
-static void hdMix(const CtHdFrame* h, int p, const uint8_t* rgb, uint8_t mixed[3]) {
-  for (int z = 0; z < 3; z++) {
-    const int m = h->mix.rgb[p * 3 + z] >> 3, s = rgb[z] >> 3;
-    int v = h->mix.sub ? m - s : m + s;
-    if (h->mix.half) v >>= 1;
-    v = v < 0 ? 0 : v > 31 ? 31 : v;
-    mixed[z] = (uint8_t)((v << 3) | (v >> 2));
-  }
+// The colour `rgb` of the sprite's pixel i mixed into the screen at picture pixel p: main5 +/- sub5, halved, clamped
+// (field_sprite.c spritePixels).
+static void hdMix(const CtHdFrame* h, const CtHdSprite* s, int i, int p, const uint8_t* rgb, uint8_t mixed[3]) {
+  if (h->math) { ctFrameMixApply(&h->math[s - h->s][i], rgb, mixed); return; }
+  const uint8_t* m = h->mix.rgb + p * 3;
+  const CtFrameMix x = { (int8_t)(h->mix.sub ? -1 : 1), { (int8_t)(m[0] >> 3), (int8_t)(m[1] >> 3), (int8_t)(m[2] >> 3) }, (uint8_t)(h->mix.half != 0) };
+  ctFrameMixApply(&x, rgb, mixed);
 }
-// What shows at picture pixel p where the sprite's colour `rgb` is the top sprite pixel.
-static const uint8_t* hdShown(const CtHdFrame* h, const CtHdSprite* s, int vis, int p, const uint8_t* rgb, uint8_t mixed[3], int* kind) {
-  const int prio = s->prio, cover = h->cover[p], level = cover & CT_HDC_LEVEL;
+// What shows at picture pixel p where the colour `rgb` of the sprite's pixel i is the top sprite pixel.
+static const uint8_t* hdShown(const CtHdFrame* h, const CtHdSprite* s, int i, int p, const uint8_t* rgb, uint8_t mixed[3], int* kind) {
+  const int vis = s->vis[i], prio = s->prio, cover = h->cover[p], level = cover & CT_HDC_LEVEL;
   const uint8_t* under = h->under + p * 3;
   if (vis == CT_HDV_HOLE) { *kind = PX_HOLE; return under; }
   if (vis == CT_HDV_SHOWS) {
@@ -132,7 +130,7 @@ static const uint8_t* hdShown(const CtHdFrame* h, const CtHdSprite* s, int vis, 
   // The sprite is the sub pixel of the map's one, BG3's priority tiles included. With OBJ on the sub screen alone BG1 / BG2's
   // are still drawn over it.
   if (level == CT_HDC_TOP || (!h->mix.both && prio != 3 && (level == CT_HDC_FG || (cover & CT_HDC_FG_UNDER)))) { *kind = PX_COVER; return under; }
-  hdMix(h, p, rgb, mixed);
+  hdMix(h, s, i, p, rgb, mixed);
   *kind = PX_MIXED;
   return mixed;
 }
@@ -168,7 +166,7 @@ static int hdArtBlock(const CtHdFrame* h, uint8_t* out, int k, const CtHdSprite*
       const int alpha = hdSample(s, i, k, y, x, rgb);
       if (!alpha) continue;
       what = PX_ART;
-      hdDot(out, h->w, k, p, y, x, hdShown(h, s, s->vis[i], p, rgb, mixed, &what), alpha, bright);
+      hdDot(out, h->w, k, p, y, x, hdShown(h, s, i, p, rgb, mixed, &what), alpha, bright);
     }
   return what;
 }
@@ -203,7 +201,7 @@ void CtHdDraw(CtHdFrame* h, const uint8_t* own, const uint8_t* world, int bright
       }
       if (!s->px[i]) continue;
       uint8_t mixed[3]; int what = PX_ROM;
-      const uint8_t* c = hdShown(h, s, s->vis[i], p, s->pal + s->px[i] * 3, mixed, &what);
+      const uint8_t* c = hdShown(h, s, i, p, s->pal + s->px[i] * 3, mixed, &what);
       kind[p] = (uint8_t)what;
       hdBlock(out, h->w, k, p, c, bright);
     }
@@ -244,7 +242,7 @@ void CtHdWithout(CtHdFrame* h, const CtMotFrame* m, const uint8_t* fb, int k) {
       uint8_t mixed[3]; int what = PX_ART;
       const int full = s->hd ? hdCovers(s, i, k) : s->px[i] ? 2 : 0;
       if (!full) continue;
-      const uint8_t* c = hdShown(h, s, s->vis[i], p, s->pal + s->px[i] * 3, mixed, &what);
+      const uint8_t* c = hdShown(h, s, i, p, s->pal + s->px[i] * 3, mixed, &what);
       if (what == PX_COVER || (what == PX_HOLE && (h->cover[p] & CT_HDC_LEVEL)))
         hdPlain(h, p, h->under + p * 3, h->own[p], h->world[p], m->bright);
       else if (!s->hd) hdPlain(h, p, c, s->tag | (what != PX_HOLE && s->prio == 3 ? CT_MOT_FRONT : 0), 0, m->bright);
@@ -264,7 +262,7 @@ void CtHdEach(CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, co
         if (!d.alpha) continue;
         if (d.hole) d.rgb = h->under + p * 3;
         else if (s->prio == 3) d.own |= CT_MOT_FRONT;
-        if (vis == CT_HDV_MIXED) { hdMix(h, p, rgb, mixed); d.rgb = mixed; }
+        if (vis == CT_HDV_MIXED) { hdMix(h, s, i, p, rgb, mixed); d.rgb = mixed; }
         put(to, &d); h->dots++;
       }
   }

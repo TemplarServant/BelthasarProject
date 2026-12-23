@@ -62,6 +62,7 @@
 #include "host_world.h"
 #include "field_canvas.h"  // the compositor's surface the other drawers plot through
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
+#include "battle_hd.h"     // ...the figures that take other art (a mod)
 #include "battle_pieces.h" // ...its sprites drawn from the pieces the painter recorded
 #include "battle_pieces_cmp.h" // (the pieces check, CT_BATTLE_PIECESCMP)
 #include "field_bpieces_oam.h" // ...their tiles and colours from the OAM the NMI shipped
@@ -99,12 +100,39 @@
 #include "field_bcompose.h"
 #include "battle_ram.h"
 
+// How far the arena stands over the fight's sprites: per pixel, the OBJ priority a sprite needs to show over it (0: any).
+// Mode 1's order is OBJ3 > BG1H > BG2H > OBJ2 > BG1L > BG2L > OBJ1 > BG3H > OBJ0 > BG3L. So a priority tile (the foreground:
+// battle_scenario2.md T1) needs 3. The battle's priority is one byte per fight, $A5E3 = ($2989 & 10) | 20 (CF/FBAE), copied to
+// every combatant (CC/E3F9): 2 in the forest ($2989 bit 4 clear: the canopy covers the fighters), 3 at GATO and in Manoria's
+// cathedral. And a low-priority tile needs 2: a cell of OBJ priority 0 or 1 shows only where the main screen has neither BG1
+// nor BG2. With OBJ on the sub screen ALONE (TM without OBJ, the math on) it is the SUB screen's BG pixel that beats it: an
+// OBJ of priority p loses where the sub screen's top BG pixel is above it (CtFieldSceneObjLevels' level > p).
+// battle_sprite_zorder.md. `fx`: the effect layer ran (its windows may have taken BG1 / BG2 away).
+static void battleArenaLevels(uint8_t level[CAMW * CAMH], const FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map, int fx) {
+  const uint8_t* const lcov = map->covW == map->W && map->covH == map->H ? map->cov : NULL;
+  const uint8_t* const osl = lcov && g_objSubOn && !g_objSubBoth && map->mainLvl ? map->subLvl : NULL;
+  memset(level, 0, (size_t)CAMW * CAMH);
+  if (dbg.noFg) return;
+  for (int y = 0; y < fm->ch; y++) {
+    const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;   // (raised: the SNES's line y is the held row y + bRaise)
+    const int mz = g_bMosOn ? g_bMosSize[y] : 1;     // (under the mosaic the tile on top of a block is its first pixel's, on
+    const int sy = mz > 1 ? g_bMosSrc[y] : y;        //  the anchored row: battleMosaicApply)
+    for (int x = 0; x < fm->cw; x++) {
+      const size_t bo = ctFrameMapWrap(map, fm->camx + x - (mz > 1 ? x % mz : 0) + arenaD[ry * 4],   // the row's battle scroll
+                                       fm->camy + fm->bRaise + sy + arenaD[ry * 4 + 1]);
+      if (bgWinAt(fw, x, y) || (fx && gBattleFxArenaOff[y * 256 + x])) continue;   // the effect's windows took BG1 / BG2 away
+      const int low = osl ? osl[bo] : lcov && (lcov[bo] & 0x03) ? 2 : 0;
+      level[y * CAMW + x] = (uint8_t)(map->fgPrio && map->fgPrio[bo] ? 3 : low > 2 ? 2 : low);
+    }
+  }
+}
+
 // main()'s frame loop, the block under `if (fm->battleCompose)`: moved out unchanged (D8).
 // The arena's map -- the canvas, its priority tiles, the bake's coverage, level maps and screens -- is the frame's map part
 // (frame.h CtFrameMap), read at the fight's own crop: the 256 view's camera (fm->camx, the widescreen's shift undone by
 // fieldWideSides) and the rows' records (arenaD), raised by bRaise. A layer's own pixels (map_layers.h CtMapLayersAlone)
 // and the six layers past the room's edge (CtFieldSceneLayers) are other pictures, not the map's.
-void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, const CtFrameMap* map, uint8_t* fb, int cw, int ch) {
+void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, const CtFrameMap* map, uint8_t* fb) {
   static uint8_t fxFrontFb[CAMW * CAMH * 3]; int fxFrontOn = 0;
   static uint8_t cvwin[CAMW * CAMH];               // the arena composite's main-screen layer under the camera window
   const uint8_t* bmem = CtSceneMem7E(fq->vm);
@@ -320,6 +348,8 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   //  BG1 / BG2 priority tile shows where it covers a sprite, below)
   static uint8_t bArenaFb[CAMW * CAMH * 3];
   memcpy(bArenaFb, fb, sizeof bArenaFb);
+  static uint8_t bLevel[CAMW * CAMH];
+  battleArenaLevels(bLevel, fm, fw, map, fxFrontOn);
   // (the rising numbers are OAM too, each in its combatant's entry: CF/E781 animates them in the frame service,
   //  ahead of the compose -- the mirror's)
   g_bNoPopups = fm->defeatHold;
@@ -375,66 +405,31 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   fieldPieceIdCheck(&bPieces, bFo, &fm->assets, fm->frameNo);
   // (THE LINE LIMITS: the entries' list, plot's note)
   if (fm->battlePhase && g_fw == CAMW && !bFieldOamDraw) CtFramePiecesLimits(&bPieces);
+  if (fm->hd && !bFieldOamDraw) {
+    const BattleHdArena ar = { bArenaFb, cvwin, bLevel, &fm->liveHost, fxFrontOn, fm->bRaise, bRaiseTop,
+                               g_bwW ? g_bwPre : NULL, g_bwW, g_bwW ? g_bwX : 0, g_bwX != g_bwXc, g_bwBand };
+    battleHdFrame(fm->hd, &bPieces, nCmbPieces, bFo, &fm->assets, &ar);
+  }
   CtFramePiecesDraw(&bPieces, bFo, 0, nCmbPieces, fb);
   g_bFieldOam = NULL;
   g_bNoPopups = 0;
   if (bMot) { g_mot = NULL; g_motOwn = CT_MOT_FIXED; memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3); fm->mot->valid = 1; }
   g_bObjPrioMask = NULL;
-  // Foliage occlusion (battle_scenario2.md T1): the field foreground (prio-2/foot-tile) tiles draw over the
-  // combatant OBJs, over the whole combatant pass: PC and enemy cells carry the same OBJ priority (the fight's
-  // $A5E3, below), so whatever a BG prio-1 foreground tile does to one it does to the other. Being uniform inside
-  // a fight it cannot order combatants against each other; the Y sort does that.
+  // The arena over its sprites (battleArenaLevels, above): every combatant's pixel is under it alike, PC or enemy, so it cannot
+  // order them against each other; the Y sort does that.
   int prioKept = 0, prioCovered = 0;               // CT_BATTLE_PRIOTRACE: cell pixels over a priority tile
-  if (map->fgPrio && !dbg.noFg)
-    for (int y = 0; y < ch; y++)
-      for (int x = 0; x < cw; x++) {
-        const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;   // (raised: the SNES's line y is the held row y + bRaise)
-        // (under the mosaic the tile on top of a block is its first pixel's, on the anchored row: battleMosaicApply)
-        const int mz = g_bMosOn ? g_bMosSize[y] : 1;
-        size_t bo = mz > 1 ? ctFrameMapWrap(map, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1])
-                           : ctFrameMapWrap(map, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);   // the row's battle scroll
-        if (!map->fgPrio[bo]) continue;
-        if (objPrio[y * CAMW + x] != 0xFF) { if (objPrio[y * CAMW + x] == 3) prioKept++; else prioCovered++; }
-        // ...but only over a cell of OBJ priority 0-2. Mode 1's order is OBJ3 > BG1H > BG2H > OBJ2 > ...: a
-        // priority-3 cell is in front of every BG1/BG2 priority tile. The battle's priority is one byte per fight,
-        // $A5E3 = ($2989 & 10) | 20 (CF/FBAE), copied to every combatant (CC/E3F9): 2 in the forest ($2989 bit 4
-        // clear: the canopy covers the fighters), 3 at GATO and in Manoria's cathedral.
-        if (objPrio[y * CAMW + x] == 3) continue;
-        if (bgWinAt(fw, x, y)) continue;
-        if (fxFrontOn && y < 256 && x < 256 && gBattleFxArenaOff[y * 256 + x]) continue;   // the effect's windows took BG1 / BG2 away
-        // (the sprite under it is its sub pixel, mixed -- with OBJ on BOTH screens: the tile is the main screen's and
-        //  the sprite showed through it. With OBJ on the sub screen ALONE the tile is on the sub screen with the sprite
-        //  and beats it there like anywhere: the sub pixel is the tile's. battle_sprite_zorder.md.)
-        if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;
-        // The tile's pixel is the arena's as composed, not the raw tile: a priority tile is a BG1 / BG2 pixel like any
-        // other to the rows' colour math (e.g. GATO's song: the beam, BG3 on the sub screen added to BG1 / BG2, CGADSUB
-        // 03, tints the tree's canopy). battle_sprite_zorder.md.
-        memcpy(fb + ((size_t)y * CAMW + x) * 3, bArenaFb + ((size_t)y * CAMW + x) * 3, 3);
-        objPal[y * CAMW + x] = 0xFF;                 // the BG tile is on top here, not the sprite
-      }
-  // ...and a cell of OBJ priority 0 or 1 is behind EVERY BG1 / BG2 pixel, the low-priority tiles' too (mode 1: OBJ3 >
-  // BG1H > BG2H > OBJ2 > BG1L > BG2L > OBJ1 > BG3H > OBJ0 > BG3L): it shows only where the main screen has neither.
-  // With OBJ on the sub screen ALONE (TM without OBJ, the math on) it is the SUB screen's BG pixel that beats it: an
-  // OBJ of priority p loses where the sub screen's top BG pixel is above it (CtFieldSceneObjLevels' level > p).
-  // battle_sprite_zorder.md.
-  { const uint8_t* lcov = !dbg.noFg ? map->cov : NULL;
-    const uint8_t* osl = map->subLvl;
-    const int objSubAlone = lcov && g_objSubOn && !g_objSubBoth && map->mainLvl && osl;
-    if (lcov && map->covW == map->W && map->covH == map->H)
-      for (int y = 0; y < ch; y++)
-        for (int x = 0; x < cw; x++) {
-          if (objPrio[y * CAMW + x] > 1) continue;         // (0xFF: no sprite; 2, 3: before the low tiles)
-          const int ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;
-          const int mz = g_bMosOn ? g_bMosSize[y] : 1;
-          size_t bo = mz > 1 ? ctFrameMapWrap(map, fm->camx + x - x % mz + arenaD[ry * 4], bcamy + g_bMosSrc[y] + arenaD[ry * 4 + 1])
-                             : ctFrameMapWrap(map, fm->camx + x + arenaD[ry * 4], bcamy + y + arenaD[ry * 4 + 1]);
-          if (objSubAlone ? objPrio[y * CAMW + x] >= osl[bo] : !(lcov[bo] & 0x03)) continue;   // (the backdrop or BG3 there)
-          if (bgWinAt(fw, x, y)) continue;
-          if (fxFrontOn && y < 256 && x < 256 && gBattleFxArenaOff[y * 256 + x]) continue;
-          if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;
-          memcpy(fb + ((size_t)y * CAMW + x) * 3, bArenaFb + ((size_t)y * CAMW + x) * 3, 3);
-          objPal[y * CAMW + x] = 0xFF; objPrio[y * CAMW + x] = 0xFF;
-        }
+  for (int i = 0; i < CAMW * CAMH; i++) {
+    const int p = objPrio[i] == 0xFF ? 2 : objPrio[i];   // (0xFF: a pixel with no priority kept, or no sprite)
+    if (bLevel[i] == 3 && objPrio[i] != 0xFF) { if (p == 3) prioKept++; else prioCovered++; }
+    // (the sprite under it is its sub pixel, mixed -- with OBJ on BOTH screens: the tile is the main screen's and
+    //  the sprite showed through it. With OBJ on the sub screen ALONE the tile is on the sub screen with the sprite
+    //  and beats it there like anywhere: the sub pixel is the tile's. battle_sprite_zorder.md.)
+    if (p >= bLevel[i] || (g_objSubBoth && g_objSubDone[i])) continue;
+    // The tile's pixel is the arena's as composed, not the raw tile: a priority tile is a BG1 / BG2 pixel like any
+    // other to the rows' colour math (e.g. GATO's song: the beam, BG3 on the sub screen added to BG1 / BG2, CGADSUB
+    // 03, tints the tree's canopy). battle_sprite_zorder.md.
+    memcpy(fb + (size_t)i * 3, bArenaFb + (size_t)i * 3, 3);
+    objPal[i] = 0xFF;                              // the BG tile is on top here, not the sprite
   }
   if ((prioKept || prioCovered) && getenv("CT_BATTLE_PRIOTRACE"))
     fprintf(stderr, "battleprio f%d $A5E3=%02X cells over priority tiles: %d in front (OBJ 3), %d covered\n",
@@ -468,6 +463,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       for (int i = 0; i < fm->mot->nspr; i++) fm->mot->sprY[i] += fm->bRaise;
     }
   }
+  if (bMot && fm->hd) battleHdSettle(fm->hd, fb, g_motPic, g_bwW ? g_bwX : 0);
   memcpy(g_bWorld, fb, sizeof g_bWorld);           // (the widescreen: what the screen-fixed boxes below cover)
   memset(g_bBoxRow, 0, sizeof g_bBoxRow);
   { long rl = 0; const uint8_t* rr = CtBattleRom(&rl);

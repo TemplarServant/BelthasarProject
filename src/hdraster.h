@@ -66,6 +66,7 @@ typedef struct CtHdFrame {
   struct CtHdFrame* extra[2];              // the extra lines above and below (NULL: there were none yet)
   uint8_t under[CT_HD_PIXELS * 3], cover[CT_HD_PIXELS];
   CtHdMix mix;
+  CtFrameMix (*math)[256];                 // a fight: the math per sprite and pixel instead, where vis is CT_HDV_MIXED (NULL: `mix`)
   uint8_t own[CT_HD_PIXELS], world[CT_HD_PIXELS];   // what each pixel of `under` moves with (motion.h)
   uint8_t of[CT_MOT_MAXSPR];               // by draw index: the sprite is a replaced figure's
   int mixed;                               // art is mixed into the main screen's pixels

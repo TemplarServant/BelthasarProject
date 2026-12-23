@@ -1267,7 +1267,8 @@ static void battleObjDissolveLevels(const uint8_t* mem, int cmb, int levels, int
     }
   }
 }
-static uint8_t g_bObjPoseUp[11];                           // the pose whose tiles the image holds, per combatant (an enemy's)
+static int16_t g_bObjPoseUp[11];                           // the pose whose tiles the image holds, per combatant (an enemy's); -1: the fight's
+                                                           //  opening one, whose tiles the field had left there
 static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
   if (!g_bObjVramOn || !mem) return;
   { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_OBJVRAMTRACE"); tr = (e && *e) ? 1 : 0; }
@@ -1363,7 +1364,7 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
       int b = vt[i] * 32;
       if (b < 0 || b + 32 > (int)sizeof g_bObjVram) continue;
       if (group >= 0 && !((b >= lo[0] && b < hi[0]) || (nr > 1 && b >= lo[1] && b < hi[1]))) continue;
-      g_bObjPoseUp[c] = (uint8_t)pose;
+      g_bObjPoseUp[c] = (int16_t)pose;
       uint8_t t[32]; memset(t, 0, sizeof t);
       int src = wd[i] & 0x07FF;
       const uint8_t* p = src ? battleEnemySheetTile(slot, id, src) : NULL;
@@ -1377,7 +1378,7 @@ void battleObjVramEnter(void) {                            // C0/0918's save: th
   static int off = -1; if (off < 0) { const char* e = getenv("CT_BATTLE_OBJVRAM"); off = (e && *e == '0') ? 1 : 0; }
   g_ctBattleObjUploadHook = battleObjUpload;
   memcpy(g_bObjVram, g_fieldVram, sizeof g_bObjVram); memset(g_bObjVramDirty, 0, sizeof g_bObjVramDirty);
-  for (int c = 0; c < 11; c++) g_bObjBlankGen[c] = ~0u;
+  for (int c = 0; c < 11; c++) { g_bObjBlankGen[c] = ~0u; g_bObjPoseUp[c] = -1; }
   g_bObjVramOn = !off && g_fieldVramReal;
 }
 const uint16_t* CtBattleObjVramImage(void) { return g_bObjVramOn ? g_bObjVram : NULL; }   // (the pieces check)
@@ -1423,7 +1424,7 @@ static int battleEnemyPoseBlitT(CtFramePieces* fp, int slot, int id, int poseIdx
         for (int k = 0; k < 16; k++) { uint16_t v = g_bObjVram[nm * 16 + k]; cellw[vtb[i]][2 * k] = (uint8_t)v; cellw[vtb[i]][2 * k + 1] = (uint8_t)(v >> 8); }
       }
       battleBlitCellEB60(fp, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw);
-      bpFigure(fp, 0x100 + id, g_bObjPoseUp[3 + slot], c);
+      bpFigure(fp, 0x100 + id, g_bObjPoseUp[3 + slot] < 0 ? poseIdx : g_bObjPoseUp[3 + slot], c);
       continue;
     }
     for (int i = 0; i < 4; i++) {

@@ -3613,7 +3613,7 @@ int main(int argc, char** argv) {
     if (fm->endFeetSwap) { uint8_t* ew = CtSceneMem7E(fm->f.vm);
       memcpy(endFeetField, ew + 0x1D0C, sizeof endFeetField); memcpy(ew + 0x1D0C, g_battleEndFeet, sizeof g_battleEndFeet); }
     if (fm->battleCompose) {
-      fieldBattleCompose(fm, &g_frameWin, &fm->f, map, fm->fb, fm->cw, fm->ch);   // the fight's picture (moved out of main() unchanged, D8)
+      fieldBattleCompose(fm, &g_frameWin, &fm->f, map, fm->fb);   // the fight's picture (moved out of main() unchanged, D8)
     }
     if (fm->endFeetSwap) memcpy(CtSceneMem7E(fm->f.vm) + 0x1D0C, endFeetField, sizeof endFeetField);
 

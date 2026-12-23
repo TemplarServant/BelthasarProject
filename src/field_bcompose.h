@@ -4,7 +4,7 @@
 #ifndef CT_FIELD_BCOMPOSE_H
 #define CT_FIELD_BCOMPOSE_H
 
-void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, const CtFrameMap* map, uint8_t* fb, int cw, int ch);
+void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, const CtFrameMap* map, uint8_t* fb);
 
 // field.c's, used here
 extern int g_bwW, g_bwX, g_bwXc;                  // a fight's wide picture: its width, where the 256 view stands, the middle
@@ -13,7 +13,6 @@ extern uint8_t g_bwBand[CAMH];                    // the rows whose wide arena b
 extern uint8_t g_bWorld[CAMW * CAMH * 3];         // the battle's view before its screen-fixed boxes
 extern uint8_t* g_bObjPalMask;
 extern uint8_t g_bMotCanvas[CAMW * CAMH * 3];     // the battle's frames between: the arena before the combatants
-extern const uint8_t* g_bCellKeep;
 extern int16_t arenaD[CAMH * 4];                  // the fight's per-row scroll records
 extern uint8_t arenaRow[CAMH];
 #endif

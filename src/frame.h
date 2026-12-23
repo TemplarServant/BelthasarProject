@@ -333,6 +333,18 @@ typedef struct CtFramePiece {
   uint8_t rgb[16][3];        // ...and its colours as RGB888
 } CtFramePiece;
 
+// What the screens' colour math makes of a sprite's pixel where it stands: each of its 5-bit channels v becomes
+// (a * v + b) >> half, kept within 0-31.
+typedef struct CtFrameMix { int8_t a, b[3]; uint8_t half; } CtFrameMix;
+static inline void ctFrameMixApply(const CtFrameMix* m, const uint8_t rgb[3], uint8_t out[3]) {
+  for (int z = 0; z < 3; z++) {
+    int v = m->a * (rgb[z] >> 3) + m->b[z];
+    if (m->half) v >>= 1;
+    v = v < 0 ? 0 : v > 31 ? 31 : v;
+    out[z] = (uint8_t)((v << 3) | (v >> 2));
+  }
+}
+
 #define CT_FRAME_PIECES_MAX 1024
 typedef struct CtFramePieces {
   int n;
