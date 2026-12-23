@@ -21666,15 +21666,24 @@
       "mutations": [
         {
           "file": "src/field_worldloop.c",
-          "find": "        fm->menuPhase = 0; fm->menuT = 0;\n        s7[MR_WORLD_LOOP_STATE] = 1;",
-          "replace": "        fm->menuT = 0; fm->/* MUT: the overworld resume never completes */\n        s7[MR_WORLD_LOOP_STATE] = 1;",
+          "find": "        fm->menuPhase = 0; fm->menuT = 0;\n        if (fm->menuExchOn) fieldMenuExchDone(fm);",
+          "replace": "        fm->menuT = 0;   /* MUT: the overworld resume never completes */\n        if (fm->menuExchOn) fieldMenuExchDone(fm);",
           "why": "the exit fade never hands the frame back to the world: the run keeps drawing a full-brightness overworld but stays in menuPhase 3 forever, so the module state the line reports reads menu=3 instead of menu=0 -- which is exactly what 'the menu closed and the overworld came back' means here"
         },
         {
-          "file": "src/field_worldloop.c",
-          "find": "if (fm->fade || !owPad || fm->menuPhase || fm->owExitWait || fm->owExit3Pend) { wUp = wDown = wLeft = wRight = 0; }   // frozen during a scene-transition",
-          "replace": "if (fm->fade || fm->owExitWait || fm->owExit3Pend) { wUp = wDown = wLeft = wRight = 0; }   /* MUT: the mover runs under the menu fades */ // frozen during a scene-transition",
-          "why": "lets the player mover run under the two 17-frame menu fades; the ROM's C2/356C sends every $027C != 1 frame to `JSR C2/0E1D / CLC / RTS` (anim only, no input) and the measured player position is inert across the whole window, so the mover pin must move (Re-derived 2026-09-17: the line had drifted and the mutation read STALE.) (2026-09-29: the pad is now also gated by the ROM's own C2/3567 `$027C != 1` test (field.c owPad), which the menu's $027C = 5 already closes, so the mutation lifts both.)"
+          "why": "lets the player mover run under the two 17-frame menu fades; the ROM's C2/356C sends every $027C != 1 frame to `JSR C2/0E1D / CLC / RTS` (anim only, no input) and the measured player position is inert across the whole window, so the mover pin must move (Re-derived 2026-09-17: the line had drifted and the mutation read STALE.) (2026-09-29: the pad is now also gated by the ROM's own C2/3567 `$027C != 1` test (field.c owPad), which the menu's $027C = 5 already closes, so the mutation lifts both.) (2026-12-23: it had stopped biting: the lead reads its pad in its own slot of the pass now, and the old line only stops the placard's counter. The two gates it aims at are the ROM's: C2/3439's `$027C` > 1 -> the tick alone, and C2/3567's `$027C` == 1.)",
+          "edits": [
+            {
+              "file": "src/host_world.c",
+              "find": "  const int gate = ram[MR_WORLD_LOOP_STATE] == 1 && !L->fade && !L->menuPhase && !L->exitWait;",
+              "replace": "  const int gate = !L->fade && !L->exitWait;   /* MUT: the mover runs under the menu fades */"
+            },
+            {
+              "file": "src/world_map.c",
+              "find": "      if (ram[MR_WORLD_LOOP_STATE] > 1) obAnimTick(ram, B);                             // 3439-3448: neither 0 nor 1 -- the tick alone",
+              "replace": "      if (0) obAnimTick(ram, B);                             /* MUT: the lead's handler runs in every module */"
+            }
+          ]
         },
         {
           "file": "src/field_menuloop.c",
