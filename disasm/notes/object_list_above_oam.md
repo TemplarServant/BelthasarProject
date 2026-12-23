@@ -195,7 +195,45 @@ Pictures: `tools/port_ab.py` main (f87a9db4) against it over the attract, 4,546 
 167, 1,500 frames, the best of five runs: 7.60 s against 7.59 s). Checks: `field-draw-list-rebuilds-the-oam-mirror` (quick),
 `field-draw-list-rebuilds-the-oam-mirror-over-the-attract`.
 
+## 7. Step 3, on paper: the fight's list against the matching by place (2026-12-23)
+
+No game code. A throwaway build (branch `claude/o5-step3-measure-wip`, not to be merged) answered, for every piece of a fight's
+picture, whether the entry a list would name is the one the matching by place takes. The list's answer: the n-th entry, from
+127 down, that this build laid for the piece's kind and combatant, where the piece is the n-th of them the painter records.
+
+| run | pictures | with a difference |
+|---|---|---|
+| the attract demo | 1,025 | 0 |
+| `forest_wait_ambush_active`, `m81_nuns_lake`, `l1df_lost`, A pressed | 4,553 | 0 |
+| the playthrough's legs 00-39 and 41, their first 14,000 frames (12 of them with a fight) | 71,878 | 37 |
+
+PC cells, enemy cells, dissolving corpses, numbers, shadows, the cloud, the bracket and the hand: the same entry every time. All
+the differences are effect objects, 75 pieces of 22,367 on the route (legs 26 and 35). In the cases printed, the builder had laid
+a cell off the picture (x -134, y 236; x -247) that the painter does not record, so the count slips by one.
+
+**What step 3 has to do, then.**
+
+- **A list made new by each build.** The builder's tags are not cleared: an entry the last build used and this one did not stays
+  tagged, parked at Y F0. Counting by them gave a wrong entry on 171 of the attract's 1,025 pictures. (The matching by place
+  never lands on them, so nothing shows today.)
+- **An effect piece carries its cell's number**, or the painter records the cells it skips: a count alone is not enough there.
+- The list outlives a build on the frames without one (`$A028` held), as the image does, and moves 16 on with a cloud.
+
+**The art pack's fields** (branch `claude/pack-fights-179801599023866`, unfinished when read: `CtFramePiece.sheet`, `frame`, `unit`).
+
+| Field | From the list? |
+|---|---|
+| `sheet` | yes: it follows from the combatant (a member's id, or `$100` + the enemy's) |
+| `unit` | yes: a cell's place in its run |
+| `frame` | **no**: it is the pose whose tiles the OBJ image holds. The builder lays places and names; the tiles come with an upload, which can be a picture older or newer (`g_bObjPoseUp` in that branch). It stays with the upload |
+
+The figure itself (`first`, `count`) also comes from the list; that branch finds it by looking for runs of one sheet and frame
+with the units counting down.
+
 ## Not measured
+
+- Step 3 on the afterimage and on the status icon: no fight above drew one. Nor on the route's legs after 41, nor on GATO's six
+  cases of tools/battle_pieces_cmp.py.
 
 - An overflow of a run on the cartridge: none was met, so what it draws is read from the listing only.
 - The fight's cursor past entry 127 (`$902D / $8E2D` past `$200`): the most seen on screen was 51 entries, the highest index 55.
