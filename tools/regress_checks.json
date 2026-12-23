@@ -49721,7 +49721,7 @@
         "fill-win: f2000 (008, the gate's iris): rows 1-210 of the mod-on picture against the mod-off one a line lower: 0 px differ",
         "fill-win: f2250 (008, the lowered box: the lines above it): rows 1-130 of the mod-on picture against the mod-off one a line lower: 0 px differ",
         "fill-win: f3500 (071, the arrival's iris): rows 1-210 of the mod-on picture against the mod-off one a line lower: 0 px differ",
-        "fill-win: f260 (001, the disc over BG3): rows 1-210 of the mod-on picture against the mod-off one a line lower: 0 px differ",
+        "fill-win: f260 (001, the disc over BG3): rows 1-210 of the mod-on picture against the mod-off one a line lower: 0 px differ (the disc hides 294 px)",
         "fill-win: f2250 (008, the lines the lowered box uncovers): rows 131-143 against f2310's, the box closed: 0 px differ"
       ],
       "pin": [
@@ -49729,13 +49729,19 @@
       ],
       "timeout_s": 300,
       "note_pass": "the mod \"Fill the bottom lines\": the window rows follow the picture -- the lines a lowered dialogue box uncovers take the picture's window, not the box's (no strip of the Telepod's swirl above the box), and the iris moves down with the held origin (008's gate, 071's arrival)",
-      "notes": "2026-10-26 (the owner's report of 2026-10-25, scene 8; first written on claude/quirky-davinci-10q60a without the ROM, ported onto main and seen here). A MOD check (outside the ROM mandate; the mod-off run is the SNES's placement, graded elsewhere). src/field.c fieldCh5Rows: with g_fillBoxOn, channel 5's box word ($1534 / set B $1536) gives way to the line's own word of the table's first buffer; fillWinRowsHold: the iris's and the colour window's rows move down fillHold lines. Measured before the fix (main 647a659): the lines 131-143 the lowered box uncovers 3228 px (the swirl's strip above the box), f2000 / f2250 / f3500 126 px (the iris a line above its gate); the mod off byte-identical before and after (365 frames of the same drive). tools/fill_window_rows_check.py: two interactive runs (CT_OVERLAY_SHOT, CT_SETTINGS) of field-scene8-gate-portal-draws-inside-window's drive; the state is the recipe fxf_scene8_taban_moving's. ==== FIXED 2026-12-10: 2c39b38 (2026-12-09; found by bisect) made OBJ follow channel 4's TM / TS per line (g_frameWin.objOffRow: a text box's lines take OBJ off), and the lines a lowered box uncovers kept the box's: three NPCs' heads cut on rows 138-143 at f2250 (100 px; the check was red on main from then). src/field.c: with the mod on the rows move down with the box (fillBoxDyOf) and the uncovered lines take the picture's. The mod-off picture does not change. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== ADDED 2026-12-23 (issue #435): the third case, scene 1 with $0139 = 09 poked: fieldBg3WindowRows takes the hold as the other two windows do; before, 14 px.",
+      "notes": "2026-10-26 (the owner's report of 2026-10-25, scene 8; first written on claude/quirky-davinci-10q60a without the ROM, ported onto main and seen here). A MOD check (outside the ROM mandate; the mod-off run is the SNES's placement, graded elsewhere). src/field.c fieldCh5Rows: with g_fillBoxOn, channel 5's box word ($1534 / set B $1536) gives way to the line's own word of the table's first buffer; fillWinRowsHold: the iris's and the colour window's rows move down fillHold lines. Measured before the fix (main 647a659): the lines 131-143 the lowered box uncovers 3228 px (the swirl's strip above the box), f2000 / f2250 / f3500 126 px (the iris a line above its gate); the mod off byte-identical before and after (365 frames of the same drive). tools/fill_window_rows_check.py: two interactive runs (CT_OVERLAY_SHOT, CT_SETTINGS) of field-scene8-gate-portal-draws-inside-window's drive; the state is the recipe fxf_scene8_taban_moving's. ==== FIXED 2026-12-10: 2c39b38 (2026-12-09; found by bisect) made OBJ follow channel 4's TM / TS per line (g_frameWin.objOffRow: a text box's lines take OBJ off), and the lines a lowered box uncovers kept the box's: three NPCs' heads cut on rows 138-143 at f2250 (100 px; the check was red on main from then). src/field.c: with the mod on the rows move down with the box (fillBoxDyOf) and the uncovered lines take the picture's. The mod-off picture does not change. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== ADDED 2026-12-23 (issue #435): the third case, scene 1 with $0139 = 09 poked: fieldBg3WindowRows takes the hold as the other two windows do; before, 14 px. A third run of that case takes the window alone away ($0BDA cleared at frame 160): the 294 px the disc hides are the proof that it is there.",
       "mutations": [
         {
           "file": "src/field_window.c",
           "find": "  fillWinRowsHold(L, Rr, hold);",
           "replace": "  (void)hold;   /* MUT */",
           "why": "the window on BG3 stays on the SNES's lines while the map is held a line lower: FF 9A's disc a line above its place (loc 001, 14 px, issue #435)"
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "  if (!(w128[FR_HDMAEN_SHADOW] & 0x20) || !(w34 & 0x02) || !(tmw & 0x04)) return;",
+          "replace": "  return;   /* MUT */",
+          "why": "no window on BG3 at all: the two pictures of loc 001 still agree, the disc hides 0 px"
         },
         {
           "file": "src/field_window.c",
@@ -66456,14 +66462,14 @@
       ],
       "expect": [
         "display-tall: iris 480x270: columns 112-367 above the view, 112-367 on its first line; 112-254 on its last line, 112-254 below it",
-        "display-tall: disc 480x270: columns 198-274 of the 23 lines above the view: 0 lit px (without the window 1771)"
+        "display-tall: disc 480x270: columns 197-275 above the view, 197-275 on its first line; 1817 px of the 23 lines above it, 0 of them lit"
       ],
       "pin": [
         "^display-tall: "
       ],
       "timeout_s": 300,
       "note_pass": "window 1 in the extra lines of \"The display's\" picture (a mod) stands on the columns it has in the view's line next to them: the iris on BG1 / BG2, FF 9A's disc on BG3",
-      "notes": "2026-12-23 (issue #435, found by the review of #429; a MOD, outside the ROM mandate). fieldTallRows runs after the compose has put g_fw / g_fx back to 256 / 0, while the windows' rows are the 256 view's and g_bg3WinM has the wide picture's rows: in 480 x 270 the iris stood 112 columns to the left of its place (0-255 above, 0-142 below) and BG3's mask was read with rows of 256 (437 lit px above the disc). The states are poked ($0139 at frame 100) in two rooms taller than the picture; of the scenes that run these ops only loc 1AD was looked at (11 px: the sun's line above the disc). Not graded: the colour window in these lines (it takes the same g_fx; $0139 = 04 in scene 423 moved 366-384 px).",
+      "notes": "2026-12-23 (issue #435, found by the review of #429; a MOD, outside the ROM mandate). fieldTallRows runs after the compose has put g_fw / g_fx back to 256 / 0, while the windows' rows are the 256 view's and g_bg3WinM has the wide picture's rows: in 480 x 270 the iris stood 112 columns to the left of its place (0-255 above, 0-142 below) and BG3's mask was read with rows of 256 (437 lit px above the disc). The disc is graded against the same poke with the window alone taken away ($0BDA cleared at frame 110): its columns above the view are those of the view's first line, 79 x 23 = 1817 px. The states are poked ($0139 at frame 100) in two rooms taller than the picture; of the scenes that run these ops only loc 1AD was looked at (11 px: the sun's line above the disc). Not graded: the colour window in these lines (it takes the same g_fx; $0139 = 04 in scene 423 moved 366-384 px).",
       "mutations": [
         {
           "file": "src/field_tall.c",
@@ -66476,6 +66482,12 @@
           "find": "  g_fw = w; g_fx = w > CAMW ? map->wideX : 0;",
           "replace": "  g_fx = w > CAMW ? map->wideX : 0;",
           "why": "BG3's mask has the picture's rows: read with rows of 256 it leaves the columns from 256 up (disc)"
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "const int win = winOn && bgWinIn(fw, x, ny);",
+          "replace": "const int win = winOn && (fw->bg3On || bgWinIn(fw, x, ny));",
+          "why": "BG3 off the whole width of the extra lines: no pixel is lit above the disc, and its columns are no longer the disc's (disc)"
         }
       ]
     },
