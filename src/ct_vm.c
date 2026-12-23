@@ -544,10 +544,8 @@ static void applyEffect(CtScene* sc, int obj, int addr, uint8_t op) {
   else if (pcSprite(op) >= 0 || (op >= 0x80 && op <= 0x83)) vmLoaderOp(sc, m, a, B, sc->header, addr, obj);
   // The ROM stores X at the tile centre ($1800 low = 0x80, e.g. tile 26 -> 0x1A80 = 424.0) and Y at the foot
   // ($1880 low = 0xFF = anchor - 1/16); op 0x8D (C0/4C27) stores the script's raw words, with no foot anchor (a -1/16
-  // there would cross a tile boundary on a tile-aligned word, which the C0/A947 camera-window test reads). The live
-  // float position is the stored word.
+  // there would cross a tile boundary on a tile-aligned word, which the C0/A947 camera-window test reads).
   else if (op == 0x8B || op == 0x8C || op == 0x8D) { vmPlaceOp(m, a, B, sc->header, addr, obj);   // see vmPlaceOp
-    sc->fx[obj] = a->px16 / 16.0; sc->fy[obj] = a->py16 / 16.0;
     if (obj == sc->playerObj) g_leadPlaceSeq++; }
   else if (op == 0x0F || op == 0x17 || op == 0x1B || op == 0x1D || op == 0xA6 || op == 0xA7 ||   // C0/5535..5593 -> the
            op == 0x1E || op == 0x1F || op == 0x25 || op == 0x26) {                                  //   554B tail (move.c)
@@ -848,7 +846,7 @@ static void vmPcCtlLead(void* c, int idx) {
     if (leadPend) g_leadAnimPend = 0;
     if (leadDefer) {                                         // the step, as the host would have taken it (CtSceneLeadStepFrom)
       g_leadDefer = 0;
-      g_leadFromOk = 1; g_leadFromTick = gVmTick - 1; g_leadFromX = sc->fx[obj]; g_leadFromY = sc->fy[obj];
+      g_leadFromOk = 1; g_leadFromTick = gVmTick - 1; g_leadFromX = vmPosX(sc, obj); g_leadFromY = vmPosY(sc, obj);
       CtSceneSetActorPosF(sc, obj, g_leadDeferX, g_leadDeferY);
     }
     if (obj == sc->playerObj)
@@ -1594,11 +1592,6 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
     if (s->addr >= 0) { uint32_t ipw0 = (uint32_t)(s->addr + sc->header);   // = CTW_IPOFF (ct_vm_priv.h)
       w8(sc->mem, 0x7E1180 + (uint32_t)n * 2, ipw0 & 0xFF);
       w8(sc->mem, 0x7E1181 + (uint32_t)n * 2, (ipw0 >> 8) & 0xFF); }
-    // The live position is the $1800/$1880 word / 16 whenever the init pass captured one. `y - 1/16` is
-    // right only for op 0x8B's synthesised 0xFF low byte; op 0x8D stores the script's raw words, and
-    // C0/A947's window test reads the tile they give.
-    sc->fx[n] = sc->actors[n].px16 >= 0 ? sc->actors[n].px16 / 16.0 : (double)sc->actors[n].x;
-    sc->fy[n] = sc->actors[n].py16 >= 0 ? sc->actors[n].py16 / 16.0 : sc->actors[n].y - 0.0625;
     sc->hasTask[n] = 0;
     sc->folRoamPrev[n] = 1;                  // conga: "was roaming" so f0 is not treated as a resume
   }
@@ -1626,10 +1619,10 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
     }
     if (emit && sc->actors[n].defined && sc->actors[n].hasPos && sc->actors[n].sprite >= 7) {
       sc->actors[n].colorGated = 1;
-      int tx = (int)sc->fx[n] >> 4, ty = (int)sc->fy[n] >> 4;     // pair the co-located effect sprite
+      int tx = (int)vmPosX(sc, n) >> 4, ty = (int)vmPosY(sc, n) >> 4;     // pair the co-located effect sprite
       for (int j = 0; j < count; j++)                            // (vortex spr 94 + 95 at the same tile)
         if (sc->actors[j].defined && sc->actors[j].hasPos && sc->actors[j].sprite >= 7 &&
-            ((int)sc->fx[j] >> 4) == tx && ((int)sc->fy[j] >> 4) == ty)
+            ((int)vmPosX(sc, j) >> 4) == tx && ((int)vmPosY(sc, j) >> 4) == ty)
           sc->actors[j].colorGated = 1;
     }
   }
@@ -1945,8 +1938,8 @@ void CtSceneTick(CtScene* sc) {
     if (vmMode(sc, n) != 7 || !sc->actors[n].hasPos) continue;
     int c3 = (sc->mem->s[FR_CAM_LEFT] - 4) & 0xFF, c4 = (sc->mem->s[FR_CAM_RIGHT] + 4) & 0xFF;
     int c5 = sc->mem->s[FR_CAM_TOP] & 0xFF,       c6 = (sc->mem->s[FR_CAM_BOTTOM] + 5) & 0xFF;
-    int tx = (vmTileByte(sc->fx[n]) * 2) & 0xFF;     // A966 LDA $1801,X / ASL A: the tile, doubled
-    int ty = (vmTileByte(sc->fy[n]) * 2) & 0xFF;     // A972 LDA $1881,X / ASL A
+    int tx = (vmTileByte(vmPosX(sc, n)) * 2) & 0xFF;     // A966 LDA $1801,X / ASL A: the tile, doubled
+    int ty = (vmTileByte(vmPosY(sc, n)) * 2) & 0xFF;     // A972 LDA $1881,X / ASL A
     // A947's four compares are signed (A96A-A97C, BMI/BPL on the 8-bit difference) and unclamped, unlike A88D's
     // unsigned BCC/BCS over saturated edges (A8A3-A8E3); `$1D0A - 4` wrapping to 0xFC still works.
     // field_trigger_latch_a947.md.
@@ -1962,7 +1955,7 @@ void CtSceneTick(CtScene* sc) {
     int go = tk && !(n < 64 && g_ranB0[n] && ob[FV_OBJ_STATE] < 3) && (sc->actors[n].hasPos || (n < 64 && gUnplMover[n]));
     CtVmMoveTrace(sc, n, 0xFF, 0, go ? "INTEG" : "skip");
     if (go) {
-      double nfx = sc->fx[n] + (int8_t)ob[FV_OBJ_VEL_X] / 16.0, nfy = sc->fy[n] + (int8_t)ob[FV_OBJ_VEL_Y] / 16.0;
+      double nfx = vmPosX(sc, n) + (int8_t)ob[FV_OBJ_VEL_X] / 16.0, nfy = vmPosY(sc, n) + (int8_t)ob[FV_OBJ_VEL_Y] / 16.0;
       // The tile the step would move into, as the BYTE the ROM's clamp carries into (vmTileByte): AA7E-AAC3 add the
       // velocity to the position's low byte and a carry or borrow holds the axis. field_tick.md.
       int ntx = vmTileByte(nfx), nty = vmTileByte(nfy);
@@ -1977,27 +1970,20 @@ void CtSceneTick(CtScene* sc) {
         if (r8(sc->mem, 0x7E1B80 + X2)) {
           // C0/AAC7: both integrators open with `LDA $1B80,X / BEQ` (AA09 in AA07, AAFF in AAFD) and take this arm when
           // it is set (op 0x7A's jump). The ticket counts down, X += the 16-bit $1900, the 8-bit $1980 takes $1B81 with
-          // its carry into $1981 (the gravity), and Y += the 16-bit $1980. Done on the bytes; the C position follows.
-          int wx = (int)(sc->fx[n] * 16.0) & 0xFFFF, wy = (int)(sc->fy[n] * 16.0) & 0xFFFF;
+          // its carry into $1981 (the gravity), and Y += the 16-bit $1980. Done on the bytes.
+          int wx = r16(sc->mem, 0x7E1800 + X2), wy = r16(sc->mem, 0x7E1880 + X2);
           vmTicketSet(sc->mem, n, tk - 1);                                             // AACD DEC A / STA $1A01,X
           wx = (wx + r16(sc->mem, 0x7E1900 + X2)) & 0xFFFF;                            // AAD1-AADA (16-bit)
           int yf = r8(sc->mem, 0x7E1980 + X2) + r8(sc->mem, 0x7E1B81 + X2);             // AADF-AAE3
           if (yf > 0xFF) w8(sc->mem, 0x7E1981 + X2, r8(sc->mem, 0x7E1981 + X2) + 1);   // AAE6 BCC / AAE8 INC $1981,X
           w8(sc->mem, 0x7E1980 + X2, yf & 0xFF);                                       // AAEB
           wy = (wy + r16(sc->mem, 0x7E1980 + X2)) & 0xFFFF;                            // AAEE-AAF7 (16-bit)
-          sc->fx[n] = wx / 16.0; sc->fy[n] = wy / 16.0;
+          w16(sc->mem, 0x7E1800 + X2, wx); w16(sc->mem, 0x7E1880 + X2, wy);
           continue;
         } }
       if (st < 3) {                                    // C0/AAFD smooth add: advance both axes unconditionally
-        sc->fx[n] = nfx; sc->fy[n] = nfy;
+        vmPosSetX(sc, n, nfx); vmPosSetY(sc, n, nfy);
         vmTicketSet(sc->mem, n, tk - 1);               // AB0C DEC A / AB0D STA $1A01,X
-        // C0/AAFD's 16-bit add writes $1800/$1880,X directly, so a PC-mode mover is always live in WRAM
-        // (battle_entry_camera.md Part D.3; field.c's D8 staging reads $1801/$1881,X as C0/041A does).
-        // Mirror both subpixel words here (the reverse of CtSceneSeedFromWram's conversion).
-        uint32_t X2 = (uint32_t)n * 2;
-        int wx = (int)(sc->fx[n] * 16.0) & 0xFFFF, wy = (int)(sc->fy[n] * 16.0) & 0xFFFF;
-        w8(sc->mem, 0x7E1800 + X2, wx); w8(sc->mem, 0x7E1801 + X2, wx >> 8);
-        w8(sc->mem, 0x7E1880 + X2, wy); w8(sc->mem, 0x7E1881 + X2, wy >> 8);
         continue;
       }
       // C0/AA07 lifecycle (AA1B-AA27, as move.c): the latch $7F0B00,X.
@@ -2005,16 +1991,16 @@ void CtSceneTick(CtScene* sc) {
       if (b == 0) clamp = 1;                           // AA1F: == 0 -> per-axis tile-edge clamp this frame
       else { if (b > 0) w8(sc->mem, 0x7F0B00 + (uint32_t)n * 2, 0); clamp = 0; }   // AA23: > 0 -> clear to 0, free; < 0 -> leave, free
       if (clamp) {                                     // the clamp is per axis (aa07Axis X then Y):
-        int xc = (ntx != vmTileByte(sc->fx[n]));       // a crossing axis is held and kills the ticket
-        int yc = (nty != vmTileByte(sc->fy[n]));       // ($1A01 := 0); the non-crossing axis still advances
+        int xc = (ntx != vmTileByte(vmPosX(sc, n)));       // a crossing axis is held and kills the ticket
+        int yc = (nty != vmTileByte(vmPosY(sc, n)));       // ($1A01 := 0); the non-crossing axis still advances
         if (xc || yc) {                                // this same frame
-          if (!xc) sc->fx[n] = nfx;                     // X did not cross -> advance X
-          if (!yc) sc->fy[n] = nfy;                     // Y did not cross -> advance Y
+          if (!xc) vmPosSetX(sc, n, nfx);                     // X did not cross -> advance X
+          if (!yc) vmPosSetY(sc, n, nfy);                     // Y did not cross -> advance Y
           vmTicketSet(sc->mem, n, 0);                  // either crossing zeroes the ticket (1-tile pause):
           continue;                                    //   AA90 / AAA0 / AAB5 / AAC3 STZ $1A01,X
         }
       }
-      sc->fx[n] = nfx; sc->fy[n] = nfy;                // free (mode >= 3, b != 0) or no crossing: advance both
+      vmPosSetX(sc, n, nfx); vmPosSetY(sc, n, nfy);                // free (mode >= 3, b != 0) or no crossing: advance both
       vmTicketSet(sc->mem, n, tk - 1);                 // AA17 DEC A / AA18 STA $1A01,X
     }
   }
@@ -2027,20 +2013,14 @@ void CtSceneTick(CtScene* sc) {
     if (!g_ranB0[n] || sc->mem->s[FV_OBJ_STATE + X2] >= 3) continue;
     if (sc->mem->s[FV_OBJ_STEP_TICKET + X2]) sc->mem->s[FV_OBJ_STEP_TICKET + X2]--;
   }
-  // ---- Position commit (C0/AB25 inside AAFD, aa07Axis inside AA07) ----
-  // The ROM's one position storage is $1800/$1880,X; the port keeps the live value in sc->fx/fy and commits every
-  // positioned object here, before the legs (C0/AB45 reads it). frame_wiring.md.
-  for (int n = 0; n < sc->nobj; n++) {
-    if (!sc->actors[n].hasPos && !(n < 64 && gUnplMover[n])) continue;   // never placed and never moved: its init's words stand
-    uint32_t X2 = (uint32_t)n * 2;
-    int wx = (int)(sc->fx[n] * 16.0) & 0xFFFF, wy = (int)(sc->fy[n] * 16.0) & 0xFFFF;
-    w8(sc->mem, 0x7E1800 + X2, wx); w8(sc->mem, 0x7E1801 + X2, wx >> 8);
-    w8(sc->mem, 0x7E1880 + X2, wy); w8(sc->mem, 0x7E1881 + X2, wy >> 8);
-  }
+  if (gWm)                                             // (--vmdiff's write mask: a placed object's position is this VM's, moved or not)
+    for (int n = 0; n < sc->nobj; n++)
+      if (sc->actors[n].hasPos || (n < 64 && gUnplMover[n]))
+        for (uint32_t a = 0x7E1800u; a <= 0x7E1880u; a += 0x80) w16(sc->mem, a + (uint32_t)n * 2, r16(sc->mem, a + (uint32_t)n * 2));
   dbgFlags();
   if (gEnvRaceMv) { static int last[64]; static int init9; if(!init9){init9=1;for(int o=0;o<64;o++)last[o]=-1;}
     for (int o = 8; o <= 11 && o < sc->nobj; o++) { int s = sc->mem->s[FV_OBJ_SPEED + o * 2];   // TEST: log racer speed changes
-      if (s != last[o]) { fprintf(stderr, "RACE f%d obj%d mspd=%02X pos(%d,%d)\n", gVmTick, o, s & 0xFF, (int)sc->fx[o], (int)sc->fy[o]); last[o] = s; } } }
+      if (s != last[o]) { fprintf(stderr, "RACE f%d obj%d mspd=%02X pos(%d,%d)\n", gVmTick, o, s & 0xFF, (int)vmPosX(sc, o), (int)vmPosY(sc, o)); last[o] = s; } } }
   for (int n = 0; n < sc->nobj; n++)                     // op 0x88 palette rotation: advance the phase
     if (sc->palRot[n].active && ++sc->palRot[n].ctr >= sc->palRot[n].rate) {   // one step every `rate` frames
       sc->palRot[n].ctr = 0;                              // ROM FD/E532 cyclic-shifts span+1 colours
@@ -2323,6 +2303,7 @@ const uint8_t* CtVmHdmaAheadBank(const uint8_t* w128) {
 int CtSceneActorCount(const CtScene* sc) { return sc->nobj; }
 int CtSceneActorInRoom(const CtScene* sc, int obj) {
   const CtVmActor* a = &sc->actors[obj];
+  if (vmPosX(sc, obj) < 0 && vmPosY(sc, obj) < 0) return 0;   // (parked: the scripts' `8B FF FF` puts an object off the map)
   return a->defined && !a->dead && a->hasPos;
 }
 void CtSceneActor(const CtScene* sc, int obj, int* placed, int* sprite, int* x, int* y, int* facing) {
@@ -2336,7 +2317,7 @@ void CtSceneActor(const CtScene* sc, int obj, int* placed, int* sprite, int* x, 
   // The ROM's gate has no palette-op term: C0/A88D, C0/B127 and the OAM drain C0/CAD9 test only $1100,X bit 7,
   // $1A81,X in 1..7F and the camera window. A colour-gated swirl is hidden by the PPU window (field.c's iris
   // clip, keyed on CtSceneActorColorGated).
-  *sprite = a->sprite; *x = (int)sc->fx[obj]; *y = (int)sc->fy[obj]; *facing = a->facing;
+  *sprite = a->sprite; *x = a->hasPos ? (int)vmPosX(sc, obj) : 0; *y = a->hasPos ? (int)vmPosY(sc, obj) : 0; *facing = a->facing;
 }
 // Op 0x88 palette rotation for actor `obj`. Returns 1 and fills the rotation (start colour index, span,
 // current phase) if active; a colour-gated object with no rotation of its own inherits the scene's active one.
@@ -2370,7 +2351,7 @@ int CtSceneActorColorGated(const CtScene* sc, int obj) {   // 1 = an op 0x88 col
 // object tracks the input-driven player and a later script that drives it starts from there.
 void CtSceneSetActorPos(CtScene* sc, int obj, int x, int y) {
   if (obj < 0 || obj >= sc->nobj) return;
-  sc->fx[obj] = x; sc->fy[obj] = y;
+  vmPosSetX(sc, obj, x); vmPosSetY(sc, obj, y);
   sc->actors[obj].x = x; sc->actors[obj].y = y; sc->actors[obj].hasPos = 1;
 }
 // Subpixel variant (battle_ai_interp.md sec. 12): the per-frame lead sync must not floor. The ROM has one
@@ -2378,14 +2359,14 @@ void CtSceneSetActorPos(CtScene* sc, int obj, int x, int y) {
 // that takes over (e.g. the D9 staging walk's step count).
 void CtSceneSetActorPosF(CtScene* sc, int obj, double x, double y) {
   if (obj < 0 || obj >= sc->nobj) return;
-  sc->fx[obj] = x; sc->fy[obj] = y;
+  vmPosSetX(sc, obj, x); vmPosSetY(sc, obj, y);
   sc->actors[obj].x = (int)x; sc->actors[obj].y = (int)y; sc->actors[obj].hasPos = 1;
 }
 // Right after CtSceneCreate: did the lead's own fn0 write $1800/$1880 after its arrival arm (pcLeadInitArm)?
 int CtSceneLeadScriptPlaced(const CtScene* sc, int obj, double* x, double* y) {
   if (!sc || obj < 0 || obj >= sc->nobj || !sc->actors[obj].hasPos) return 0;
-  if (x) *x = sc->fx[obj];
-  if (y) *y = sc->fy[obj];
+  if (x) *x = vmPosX(sc, obj);
+  if (y) *y = vmPosY(sc, obj);
   return 1;
 }
 
@@ -2399,7 +2380,7 @@ void CtSceneDebugMakeFollower(CtScene* sc, int obj, int member, int charId) {
                                                        // collision excludes followers
   int lead = sc->playerObj;                             // place it on the lead (the join start) if unplaced
   if (!sc->actors[obj].hasPos && lead >= 0 && lead < sc->nobj && sc->actors[lead].hasPos)
-    CtSceneSetActorPos(sc, obj, (int)sc->fx[lead], (int)sc->fy[lead]);
+    CtSceneSetActorPos(sc, obj, (int)vmPosX(sc, lead), (int)vmPosY(sc, lead));
   sc->actors[obj].hasPos = 1;
 }
 

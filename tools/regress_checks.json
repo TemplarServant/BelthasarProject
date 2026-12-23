@@ -17766,9 +17766,9 @@
           "why": "class-7 objects go back to falling outside the window whenever the camera sits at the map origin, so obj13 stops being an action candidate"
         },
         {
-          "file": "src/ct_vm.c",
-          "find": "    sc->fy[n] = sc->actors[n].py16 >= 0 ? sc->actors[n].py16 / 16.0 : sc->actors[n].y - 0.0625;",
-          "replace": "    sc->fy[n] = sc->actors[n].y - 0.0625;   // MUT: op 0x8B's foot anchor applied to every setter",
+          "file": "src/ct_vm_objload.c",
+          "find": "  a->x = a->px16 >> 4; a->hasPos = 1;",
+          "replace": "  a->x = a->px16 >> 4; a->hasPos = 1; if (op == 0x8D) w16(m, 0x7E1880u + X, a->py16 - 1);   // MUT: op 0x8B's foot anchor applied to op 0x8D's word",
           "why": "obj13's 0x8D word 0x0800 goes back to y 127.9375 = tile 7, one row above the C0/A947 window"
         },
         {
@@ -55947,8 +55947,8 @@
         },
         {
           "file": "src/ct_vm.c",
-          "find": "int xc = (ntx != vmTileByte(sc->fx[n]));",
-          "replace": "int xc = (ntx != (((int)sc->fx[n] >> 4) & 0xFF));   /* MUT: the truncated pixel's tile */",
+          "find": "int xc = (ntx != vmTileByte(vmPosX(sc, n)));",
+          "replace": "int xc = (ntx != (((int)vmPosX(sc, n) >> 4) & 0xFF));   /* MUT: the truncated pixel's tile */",
           "why": "C0/AA07's clamp holds an axis on a carry out of the position's low byte: past the wrap the port's double is negative and a truncated pixel puts the tile's edge one pixel off, so the hold lands on another frame of the flight"
         },
         {

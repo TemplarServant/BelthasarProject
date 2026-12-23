@@ -201,7 +201,6 @@ void vmLoaderOp(CtScene* sc, Mem* m, CtVmActor* a, const uint8_t* B, int hdr, in
   a->px16 = m->s[MR_FIELD_OBJ_X + X] | (m->s[MR_FIELD_OBJ_X + 1 + X] << 8);   // C0/4356-4386 (or the default placement 438A)
   a->py16 = m->s[MR_FIELD_OBJ_Y + X] | (m->s[MR_FIELD_OBJ_Y + 1 + X] << 8);
   a->x = a->px16 >> 4; a->y = a->py16 >> 4; a->hasPos = 1;
-  if (sc) { sc->fx[obj] = a->px16 / 16.0; sc->fy[obj] = a->py16 / 16.0; }
   if (getenv("CT_FOLDBG")) {                          // the arm's own leader byte, C0/435C LDA $97
     int lead = m->s[FV_PARTY_LEAD];
     if (lead & 0x80)

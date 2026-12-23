@@ -72,7 +72,8 @@ struct CtScene {
   int ownMem;
   CtVmActor actors[64];
   CtSS st[64];
-  double fx[64], fy[64], mxUnused[64], myUnused[64];   // the position (px); the step's velocity is $1900 / $1980,X
+  double fxUnused[64], fyUnused[64], mxUnused[64], myUnused[64];   // (the position is $1800 / $1880,X: vmPosX / vmPosY; the
+                                              // step's velocity is $1900 / $1980,X)
   int mspd[64], coll[64], collMap[64], c1C81[64];  // unused: the speed is $1A00,X, the collision gates $1C80,X and
                                               // the snap byte $1C81,X, in `mem`; kept so the debug scene states
                                               // (CtSceneSaveState) keep their layout
@@ -214,6 +215,13 @@ struct CtScene {
 // The move mode `$1100,X`, the key of the per-frame dispatch C0/A819: 0 the lead, 1 / 2 the followers, 3..6 scripted (AA07),
 // 7 the camera's window only (A947), bit 7 removed or not in the party. (CtVmActor.moveMode is unused.)
 static inline int vmMode(const CtScene* sc, int n) { return sc->mem->s[FV_OBJ_STATE + n * 2]; }
+// The position `$1800,X` / `$1880,X` (12.4), in pixels: signed, since a figure that walks out past the room's first tile has
+// the word FFxx. What a caller sets is
+// cut to sixteenths.
+static inline double vmPosX(const CtScene* sc, int n) { const uint8_t* p = sc->mem->s + 0x1800 + n * 2; return (int16_t)(p[0] | p[1] << 8) / 16.0; }
+static inline double vmPosY(const CtScene* sc, int n) { const uint8_t* p = sc->mem->s + 0x1880 + n * 2; return (int16_t)(p[0] | p[1] << 8) / 16.0; }
+static inline void vmPosSetX(CtScene* sc, int n, double x) { w16(sc->mem, 0x7E1800u + (uint32_t)n * 2, (int)(x * 16.0) & 0xFFFF); }
+static inline void vmPosSetY(CtScene* sc, int n, double y) { w16(sc->mem, 0x7E1880u + (uint32_t)n * 2, (int)(y * 16.0) & 0xFFFF); }
 
 // ---- ct_vm.c's per-pass state the ct_vm*.c files share ----
 extern uint8_t g_ranB0[64], g_landedB0[64];   // op 0xB0 / 0xAF dispatched / landed on in this frame's pass

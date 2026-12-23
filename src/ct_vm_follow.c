@@ -38,8 +38,8 @@ void CtSceneUpdateFollowers(CtScene* sc) {
   // no position yet: it spawns on the lead, then spreads as the lead walks.
   for (int o = 0; o < sc->nobj; o++)
     if ((vmMode(sc, o) == 1 || vmMode(sc, o) == 2) && o != lead && !sc->actors[o].dead && !sc->actors[o].hasPos) {
-      sc->fx[o] = sc->fx[lead]; sc->fy[o] = sc->fy[lead];
-      sc->actors[o].x = (int)sc->fx[o]; sc->actors[o].y = (int)sc->fy[o]; sc->actors[o].hasPos = 1;
+      vmPosSetX(sc, o, vmPosX(sc, lead)); vmPosSetY(sc, o, vmPosY(sc, lead));
+      sc->actors[o].x = (int)vmPosX(sc, o); sc->actors[o].y = (int)vmPosY(sc, o); sc->actors[o].hasPos = 1;
       sc->folRoamPrev[o] = 1;
     }
   // The gate is the follower's own script op: C0/A26B and C0/A2CE are called only from C0/3002 = op 0xB0 (and op
@@ -59,7 +59,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
   // The push's gate: C0/3040 (the lead's op B0) -> C0/9E29, which pushes when $1D32 or $1D33 is nonzero (9E2C /
   // 9E31), i.e. on the velocity at the lead's B0 visit, not on whether he moved this frame. The lead's B0 this pass =
   // g_leadTk. party_follower_ring.md.
-  int lp0 = (int)(sc->fx[lead] * 16.0), lp1 = (int)(sc->fy[lead] * 16.0);
+  int lp0 = (int)(vmPosX(sc, lead) * 16.0), lp1 = (int)(vmPosY(sc, lead) * 16.0);
   sc->folLeadP[0] = lp0; sc->folLeadP[1] = lp1; sc->folLeadSeen = 1;
   if (leadMoving && g_leadTk != -1 && !g_folPushed) {   // (not already made at the end of his visit: ctFolInline)
     int h = (w[FV_RING_HEAD] + 1) & 0x7F;                     // 9E42 INC A / AND #7F
@@ -112,8 +112,8 @@ void CtSceneUpdateFollowers(CtScene* sc) {
       sc->folRoamPrev[o] = 1;
       if (g_ranB0[o] && !CT_FOL_ON_B0(o)) { sc->folMoving[o] = 0; continue; }   // called off later in the pass
       int ivx = (int8_t)w[FV_OBJ_VEL_X + o * 2], ivy = (int8_t)w[FV_OBJ_VEL_Y + o * 2];
-      sc->fx[o] += ivx / 16.0; sc->fy[o] += ivy / 16.0;
-      sc->actors[o].x = (int)sc->fx[o]; sc->actors[o].y = (int)sc->fy[o];
+      vmPosSetX(sc, o, vmPosX(sc, o) + ivx / 16.0); vmPosSetY(sc, o, vmPosY(sc, o) + ivy / 16.0);
+      sc->actors[o].x = (int)vmPosX(sc, o); sc->actors[o].y = (int)vmPosY(sc, o);
       sc->folMoving[o] = (ivx || ivy);
       sc->hasTask[o] = sc->folMoving[o];
       continue;
@@ -147,8 +147,8 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     // C0/AAFD, the ordinary mover integrate: `$1800,X += sign-extend($1900,X)` in 12.4; adding sixteenths to the
     // double keeps the subpixel fraction.
     if (ranThenCalled) { sc->folMoving[o] = 0; continue; }   // the call's STZ $1A01: nothing for A810 (above)
-    sc->fx[o] += vx / 16.0; sc->fy[o] += vy / 16.0;
-    sc->actors[o].x = (int)sc->fx[o]; sc->actors[o].y = (int)sc->fy[o];
+    vmPosSetX(sc, o, vmPosX(sc, o) + vx / 16.0); vmPosSetY(sc, o, vmPosY(sc, o) + vy / 16.0);
+    sc->actors[o].x = (int)vmPosX(sc, o); sc->actors[o].y = (int)vmPosY(sc, o);
     sc->folMoving[o] = (vx || vy);
     sc->hasTask[o] = sc->folMoving[o];                  // drive the walk cycle
     if (getenv("CT_FOLDBG"))
@@ -161,8 +161,8 @@ void CtSceneUpdateFollowers(CtScene* sc) {
   #undef CT_DA_UNDO
   #undef CT_DA_REDO
   if (getenv("CT_RINGDBG")) fprintf(stderr, "[ring] f%d lead=(%.4f,%.4f) 1D32=%02X%02X head=%02X cur=%02X/%02X f1=(%.4f,%.4f) fac=%02X,%02X\n",
-      gVmTick, sc->fx[lead], sc->fy[lead], w[FV_LEAD_VEL_X], w[FV_LEAD_VEL_X + 1], w[FV_RING_HEAD], w[MR_FIELD_FOLLOW_RING_CURSOR], w[MR_FIELD_FOLLOW_RING_CURSOR + 1],
-      sc->nobj>3?sc->fx[3]:0.0, sc->nobj>3?sc->fy[3]:0.0, w[FV_OBJ_FACING + 6], w[FV_OBJ_FACING + 8]);
+      gVmTick, vmPosX(sc, lead), vmPosY(sc, lead), w[FV_LEAD_VEL_X], w[FV_LEAD_VEL_X + 1], w[FV_RING_HEAD], w[MR_FIELD_FOLLOW_RING_CURSOR], w[MR_FIELD_FOLLOW_RING_CURSOR + 1],
+      sc->nobj>3?vmPosX(sc, 3):0.0, sc->nobj>3?vmPosY(sc, 3):0.0, w[FV_OBJ_FACING + 6], w[FV_OBJ_FACING + 8]);
 }
 // The party trail in the runner's order (C0/3002, op B0): the push at the end of the lead's visit, a follower's
 // conga (A26B / A2CE and its arm C0/9ED1 / 9F20 / 9F6F, whose idle chain rolls $01F8 at A231) at the end of its own;

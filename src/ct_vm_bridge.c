@@ -134,11 +134,9 @@ void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
                                                      // paced NPC runs its mover at prio 7
     // An in-flight CALL+WAIT (op 0x04/0x07) needs no bridge: the ROM parks $1180 ON the call op with the latch
     // $7F0980,X set, and this runner does the same (the latch is WRAM's; vmSchedOp).
-    // Units: WRAM $1800/$1880 are subpixels (1/16 px); fx/fy and actors[].x/.y are pixels. The fraction is
-    // kept in the fx double, so the conversion is lossless.
+    // Units: WRAM $1800/$1880 are subpixels (1/16 px); actors[].x/.y are pixels.
     sc->actors[o].x = px >> 4; sc->actors[o].y = py >> 4; sc->actors[o].hasPos = 1;
     sc->actors[o].facing = w[FV_OBJ_FACING + x];            // $1600,X facing (read by op 0x24/branches)
-    sc->fx[o] = px / 16.0; sc->fy[o] = py / 16.0;
     // `dead` is $1100,X bit 7: the byte op 0x0A stores (C0/625F `LDA #80 / STA $1100,X`) and the first test of
     // the draw-list gate (C0/A88F BMI), the rebuild (C0/B0F3) and the OAM drain (C0/CAD9). Taken from the
     // seed, not from the create-time prescan, which ran fn0 with whatever story flags the host passed.
@@ -231,8 +229,8 @@ int CtSceneDiffWram(CtScene* sc, const uint8_t* w, int withPos, CtVmDiff* out, i
     if (withPos) {                                   // pixels -> subpixels for the oracle compare (rounded, lossless)
       int oPx = w[MR_FIELD_OBJ_X + x] | (w[MR_FIELD_OBJ_X + 1 + x] << 8);
       int oPy = w[MR_FIELD_OBJ_Y + x] | (w[MR_FIELD_OBJ_Y + 1 + x] << 8);
-      int myPx = ((int)lround(sc->fx[o] * 16.0)) & 0xFFFF;
-      int myPy = ((int)lround(sc->fy[o] * 16.0)) & 0xFFFF;
+      int myPx = r16((Mem*)sc->mem, 0x7E1800 + (uint32_t)o * 2);
+      int myPy = r16((Mem*)sc->mem, 0x7E1880 + (uint32_t)o * 2);
       if (myPx != oPx && n < cap) out[n++] = (CtVmDiff){ o, "posX", myPx, oPx };
       if (myPy != oPy && n < cap) out[n++] = (CtVmDiff){ o, "posY", myPy, oPy };
     }
