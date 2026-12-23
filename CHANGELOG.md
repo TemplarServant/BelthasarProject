@@ -51,7 +51,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - With the frames between on, on a display faster than 60 Hz, a scene's light falls on the figures too: the lights of the fair
   at night, those of Frog's Burrow and of the Sun Keep of 65,000,000 B.C. They were left out of it. In the last talk at
   Leene Square the background no longer takes the light twice (#422). Where Lavos wakes, the moon shows only inside its
-  circle, and the black disc covers the sun (#429).
+  circle, and the black disc covers the sun (#429). In the widescreen the circle that opens in Magus's hall no longer takes
+  away the layer behind the one it hides (#438).
 
 ### Endings
 - The developers' room now ends: once everyone in its last room has talked, the fast credits roll and "The End" stays,
