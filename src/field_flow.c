@@ -252,19 +252,24 @@ static CtFrameSheetObjs g_sideObjs;      // the objects the sides draw this fram
 // latch falls (C0/734C: another object may take it, a fight or a menu write over it) and gives the object its own colours
 // again as it rises (C0/7170), both past its picture's edge; here the object is still seen, so its picture keeps the row it
 // last had (ROW) until it is out of all that the mods draw. It comes back in its sheet's colours, those the ROM will give it.
+// Where a script gives out the rows itself (op 0x33: $0154 bit 7, and C0/7170 and C0/734C do nothing), an object's row is its own
+// near and far.
 // One whose script's own loop recolours it at every pass (fieldWideSceneTint) has that op's colours, near and far (TINTED).
 enum { TINTED = 1, ROW };
 static struct { int have, spr, wait, level;               // level: the one a TINTED `row` is made at
+                int slot;                                 // the OBJ row the ROM last gave it + 1 (0: none since it was out of sight)
                 int loop, ramp, rampRow; uint8_t row[32]; } g_objRow[64];   // loop: its picture has the loop's colours
 static uint8_t g_objRowRecs[8 * 12];                      // op 0x88's records as the last frame left them
 static void objRowsReset(void) { memset(g_objRow, 0, sizeof g_objRow); memset(g_objRowRecs, 0, sizeof g_objRowRecs); }
 void fieldWideReset(void) { fieldWideScenesReset(); objRowsReset(); }
-// The row the ROM would give object o if it latched now (C0/721C, its class's: one of the five it shares by its palette, else
-// the first free one); -1: none.
+// The row the ROM would give object o if it latched now (C0/7170, by its class: a party place's own, C0/7199; else one of the
+// five, C0/721C, or of 1-3 for the classes 5 and 6, C0/72B4, that it shares by its palette, or the first free one); -1: none.
 static int objRowNext(const uint8_t* w, int o) {
+  const int cls = w[FV_OBJ_STATE + o * 2], few = cls == 5 || cls == 6, lo = few ? 1 : 0, end = few ? 4 : 5;
+  if (cls < 3) return 5 + cls;
   int first = -1;
-  for (int r = 4; r >= 0; r--) if (w[FR_OBJPAL_SLOT_OWNER + r] & 0x80) first = r;
-  for (int r = 0; r < 5; r++) {
+  for (int r = end - 1; r >= lo; r--) if (w[FR_OBJPAL_SLOT_OWNER + r] & 0x80) first = r;
+  for (int r = lo; r < end; r++) {
     const int own = w[FR_OBJPAL_SLOT_OWNER + r];
     if (!(own & 0x80) && !memcmp(w + FV_OBJ_PAL_OFFSET + own, w + FV_OBJ_PAL_OFFSET + o * 2, 2)) return r;
   }
@@ -303,17 +308,19 @@ static int objRowTinted(FieldMain* fm, const uint8_t* op, int spr, int level, ui
 static void objRowsStep(FieldMain* fm) {
   const uint8_t* w = CtSceneMem7E(fm->f.vm);
   const int H = hostPicH(), up = H > CAMH ? fieldTallViewYOf(fm, H) : 0, down = H > CAMH ? H - CAMH - up : 0;   // (the extra lines)
+  const int script = w[FR_SCRIPT_REQUEST_FLAGS] & 0x80;
   int put = 0;
   for (int o = 0; o < fm->nact && o < 64; o++) {
     int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-    if (sp != g_objRow[o].spr) { g_objRow[o].spr = sp; g_objRow[o].have = 0; }   // (another sprite loaded into it)
+    if (sp != g_objRow[o].spr) { g_objRow[o].spr = sp; g_objRow[o].have = g_objRow[o].slot = 0; }   // (another sprite loaded into it)
     const int latched = w[FV_OBJ_ACTIVE + o * 2] >> 7, slot = (w[FV_OBJ_PALETTE + o * 2] >> 1) & 7;
     const int sx = ax - fm->camx, sy = ay - fm->camy;
     const int inView = sx > fm->wideX - 24 && sx < fm->wideX + CAMW + 24 && sy >= 0 && sy < CAMH + CT_SPR_H;
     const int gone = sx < -56 || sx >= fm->wideW + 56 || sy < -up - 24 || sy >= CAMH + (down ? down + CT_SPR_H : 64) + 8;
     const int seen = sx > -24 && sx < fm->wideW + 24 && sy >= -up && sy < CAMH + down + CT_SPR_H;   // (its sprite may reach the picture)
-    if (gone && !fieldWideScenePic(o)) g_objRow[o].have = 0;   // (past all that the sides, fieldWideLatchFrame, and the extra lines,
+    if (gone && !fieldWideScenePic(o)) g_objRow[o].have = g_objRow[o].slot = 0;   // (past all that the sides, fieldWideLatchFrame, and the extra lines,
     const uint8_t* op = fieldWideSceneTint(fm->f.loc, o);       //  fieldTallObjsFill, draw)
+    if (latched || script) g_objRow[o].slot = slot + 1;
     int level = 0, loop = 0;
     if (op && op[3] >> 4 == (op[3] & 15)) { level = (op[3] & 15) * 0x11; loop = 1; }
     else if (op) {
@@ -338,7 +345,7 @@ static void objRowsStep(FieldMain* fm) {
       if (!latched) g_objRow[o].wait = 1;
       else if (inView || !memcmp(live, tint, 24)) g_objRow[o].wait = 0;
       else if (g_objRow[o].wait) { memcpy(live, tint, 24); put = 1; }
-    } else if (latched) {
+    } else if (latched || script) {
       g_objRow[o].have = ROW; g_objRow[o].wait = 0;
       memcpy(g_objRow[o].row, w + BR_CGRAM_LIVE + 0x100 + slot * 32, 32);   // (the page the NMI ships)
     }
@@ -347,6 +354,26 @@ static void objRowsStep(FieldMain* fm) {
   if (put) fieldFramePaletteFill(&g_framePalette, g_fieldCgram);   // (the frame's palette part stays that image)
 }
 const uint8_t* fieldWideObjRow(int o) { return g_objRow[o].have ? g_objRow[o].row : NULL; }
+// The number of that row, 0-7: the one the object had, else the one it would get now; with none free, the one $0F81,X still says
+// (C0/72B2 writes nothing). The PPU's colour math takes the sprites of rows 4-7 alone, and a sprite's pixel is never the map's
+// (fieldColWindowApply).
+int fieldWideObjPal(const FieldMain* fm, int o) {
+  const uint8_t* w = CtSceneMem7E(fm->f.vm);
+  const int r = g_objRow[o].slot ? g_objRow[o].slot - 1 : objRowNext(w, o);
+  return r < 0 ? (w[FV_OBJ_PALETTE + o * 2] >> 1) & 7 : r;
+}
+// Where an object past the view comes in the paint order: where the ROM's draw list would have it (field_draw_list_order.md).
+// First the OAM priority group; then the band of four lines its foot is on ($0A80,X, eight bits: C0/A9D6); inside a band the
+// one linked last is in front: by number, then the party's $0199 and $0197 -- C0/A846's tail, which the ROM passes by where the
+// room's last object is a party member (C0/A870). The taller picture's lines go on past the eight bits.
+int fieldWidePaintKey(const FieldMain* fm, int o, int ay) {
+  const uint8_t* w = CtSceneMem7E(fm->f.vm);
+  const int top = w[FR_CAM_TOP] * 8 + (w[FV_CAM_STEPS_Y] & 7);   // the camera as C0/AB45 takes it: in most rooms a line above camy
+  const int sy = ay - fm->camy + (int8_t)(fm->camy - top), band = (hostPicH() > CAMH ? sy + 1024 : sy & 0xFF) >> 2;
+  const int last = CtSceneActorCount(fm->f.vm) - 1, tail = last >= 0 && w[FV_OBJ_STATE + last * 2] >= 3;
+  const int link = tail && o * 2 == w[FV_PARTY_LEAD] ? 65 : tail && o * 2 == w[FV_PARTY_MEMBER2] ? 64 : o;
+  return (fieldPrioLayer(CtSceneActorPrio(fm->f.vm, o)) * 1024 + band) * 128 + link;
+}
 void fieldWideLatchFrame(FieldMain* fm) {
   g_sideObjs.n = 0;
   static int mods;                                 // (an option was on: turned off, the rows are not followed. A fight only stops them)
@@ -358,6 +385,7 @@ void fieldWideLatchFrame(FieldMain* fm) {
     for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64 && !fm->sten[k]) romList[o] = 1; }
     const WideSceneView view = { fm->f.loc, fm->frameNo, fm->camx, fm->wideX, fm->wideW };
     fieldWideScenesStep(fm->f.vm, &view, romList);
+    int key[64];                                   // (their paint order)
     for (int o = 0; o < fm->nact && o < 64; o++) {   // (the lead too: a scene walks it out of the window like any object --
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);   //  Crono in 0BA's attract, gone in the left side)
       int shown = fm->sideShown[o]; fm->sideShown[o] = 0;
@@ -381,7 +409,11 @@ void fieldWideLatchFrame(FieldMain* fm) {
       uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
       int af = an ? animTickActor(&fm->sidePlay[o], an, al, am, ai, ail, alp, ast, agen, own ? own->moving : CtSceneActorMoving(fm->f.vm, o), 0,
                                   CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : (fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);
-      g_sideObjs.e[g_sideObjs.n++] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay, (uint8_t)tp, (uint8_t)bp, -1 };
+      int j = g_sideObjs.n++;
+      const int k = fieldWidePaintKey(fm, o, ay);
+      for (; j > 0 && key[j - 1] > k; j--) { g_sideObjs.e[j] = g_sideObjs.e[j - 1]; key[j] = key[j - 1]; }
+      key[j] = k;
+      g_sideObjs.e[j] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay, (uint8_t)tp, (uint8_t)bp, -1 };
       fm->sideShown[o] = 1;
     }
   }
@@ -398,8 +430,10 @@ void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindow
   for (int k = 0; k < g_sideObjs.n; k++) {
     const CtFrameSheetObj* q = &g_sideObjs.e[k];
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
+    g_bObjPalCur = fieldWideObjPal(fm, q->obj);
     drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
                NULL, fieldWideObjRow(q->obj), edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);
+    g_bObjPalCur = -1;
   }
 }
 

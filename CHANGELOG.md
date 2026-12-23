@@ -28,6 +28,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   and a figure in the Denadoro Mountains walk out of it instead of vanishing, and Truce Canyon's bird is there from the start (#50).
 - Something a scene has recoloured no longer changes colour at the edge of the original view: a sparkle in Magus's castle, two on Mt. Woe,
   and the Sun Keep's stone (#404).
+- Figures beside the original view take the scene's light, as in the middle: the coloured lights of the fair at night stopped at them
+  (#421). Two that overlap there are no longer drawn in the wrong order (#423).
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
 
 ### Under the hood
