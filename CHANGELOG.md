@@ -59,6 +59,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - "The End" of the main ending plays its last song, half a minute in: it stayed silent.
 
 ### Battle
+- A character felled by the blow that ends the fight lies down whole; the body was drawn in pieces, with the tiles of the
+  pose before the fall, until the victory pose.
 - After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
   the cartridge; it stayed on until the party left the room.
 - When a line holds more sprites than the console can draw, a damage number loses its first digit there, not its last.

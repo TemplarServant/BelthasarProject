@@ -3766,7 +3766,9 @@ not the compose's sort (162 px before, 54 pictures). `0 px`; one mutation.
 Playthrough leg 29, a window of 1000 frames from the field at f700 through the ball's hit on Lucca (1 HP): her published
 pose `$9908`, her HP `$5EB0` and the action's freeze `$A013`, step for step. The close's C1/41BE flags the seat the shown
 damage fells and C1/416A publishes the fallen pose two rows before the HP is written (`$9908` 40 on f1656, the HP on
-f1658). `10 steps compared, 0 differing`; one mutation (the pose with the HP write: 4 steps differ).
+f1658). The fourth cell is `$A118`, which the close sets to 2 and the NMI (CF/E510) counts
+down to the seats' tile upload. `13 steps compared, 0 differing`; two mutations (the pose with the HP write; no
+countdown).
 
 `field-picture-marle-keeps-her-published-pose-in-the-close-vs-cartridge` and
 `field-picture-script-hop-reaches-the-mirror-a-frame-later-vs-cartridge`: playthrough leg 29's fight, played from the
