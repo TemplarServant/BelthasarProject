@@ -20,6 +20,7 @@ extern int gBattleLineCutOn, gBattleLineAt;
 extern int gBattleFxCutN;
 extern uint8_t gArenaFillWords[12];        // the fill's words (battleScrollFill), also staged by the boot
 extern const uint8_t* gArenaFillMem;
+extern int gBattleTailHdma;
 
 void battleFxStageCfg(CtBattleHost* h);
 void battleFxActionLoad(CtBattleHost* h, int fx);

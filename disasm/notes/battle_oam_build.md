@@ -597,8 +597,8 @@ The list stays the painter's: its order (the walk's, back to front), the frames 
 priority pass's SNAP / STAMP marks, the line limits' listing -- so `battle_pieces.c` and `plot()` run as before. A
 piece is paired with the first entry, 127 down to 0, not yet paired, of its class (the builder's tag: cell PC /
 enemy, number, icon, effect, shadow, trail, cloud; entries 0-3 the host's bracket / hand latch) at its place (x mod
-512, y mod 256, size, flips). The walk lays entries in that order; where it does not (a number row's digits, painted
-left to right, the OAM right to left) no two share a place. On every picture measured every piece found its entry.
+512, y mod 256, size, flips). The walk lays entries in that order (a number row's digits too, since 2026-12-22:
+battle_enemy_cells.md, "A number row's own order"). On every picture measured every piece found its entry.
 
 **Where the painter stays.**
 

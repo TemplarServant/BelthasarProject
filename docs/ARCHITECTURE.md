@@ -142,9 +142,11 @@ macOS integration's interface).
 | `map_layers.c` | a pixel of the field's map worked out from its layers (the rules of scene.c's bake, one pixel at a time); checked against the canvas by CT_LAYERCHECK; draws what window 1 shows, the split arena rows and a fight's layer alone |
 | `field_menubuf.c` | The menu's tilemap buffers ($7E:3E00-$5DFF) as the field host models them: C2's writers it follows (window programs, tabs, equip and list screens), the four records into VRAM and their drain C2/8663, moved out of `field.c` unchanged. |
 | `field_sprite.c` | The field's sprites: the sprite-animation player (`animTickActor`), the sprite pixel plot with priority halves, window clip and stencil (`spritePixels`, `drawSprite`), the boot OBJ sheet and the OAM pass (`fieldOamDraw`), moved out of `field.c` unchanged. |
+| `sheet.c` | A sprite sheet's frames as the ROM packs them: a unit's pixels, a frame's box and its units' places in it. |
+| `field_hd.c` | Which of the field's figures take other art on the enlarged picture (every piece has to show what its ids name) and where each sprite entry shows. The drawing is `hdraster.c`'s. |
 | `host_world.c` | The overworld in the Belthasar program: the world loader (C2/2C1D and its OBJ half), the placement on entry, the frame's parts its picture is drawn from and the load costs. The overworld engine itself is `world.c`; `host_world.h` is what `field.c` calls, `field_host.h` what the host's parts use of `field.c`. |
 | `world_pic.c` | The overworld's drawers: the map's view (BG1-BG3, the OBJ layer, window 1, the colour math), the time gauge, the world map and the frames between. They read the frame's parts (`frame.h`) alone: no `World`, no WRAM, no VRAM. |
-| `host_text.c` | The text the Belthasar program draws: the dialogue font and its glyphs, the field's text box and its window, the decision box, the menu font, and the name-entry screen. `host_text.h` is its interface. |
+| `host_text.c` | The text the Belthasar program draws: the dialogue font and its glyphs, the field's text box and its window, the decision box and the menu font. `host_text.h` is its interface. |
 | `battle_draw.c` | The battle's picture, drawn over the host's composed frame: the HUD strip, the combatants (stance, pose engines, enemy sheets), the effects' sprites, the popups, the results box and the target hand. `battle_draw.h` is what the host calls; `field_canvas.h` is what a drawer in its own file uses from the host's compositor (the plot, the per-pixel records, the field's VRAM image). |
 | `field_cost.c` | What the field's reload after a menu costs, priced from the ROM's control flow (`C0/01A5`, `C0/286C`). |
 | `world.c` | The overworld: camera and scroll engine (bank `$C2`), mover, tilemap streaming, the ambient-object VM, party followers. |
@@ -180,6 +182,7 @@ macOS integration's interface).
 | `menu_equip_pic.c` | The drawer of that part, `CtMenuDrawEquip`: no WRAM. Also the shared pieces of the party's column (the hand, the ATK/DEF row, the text layer the slides move). |
 | `menu_pic.c` | The menus' drawers that read a frame part alone (`frame.h`), no WRAM: the Item screen (filled by `menu.c` `CtMenuItemFill`) and the lists' scroll bar. |
 | `menu_config_pic.c` | The drawers of the Config screen (filled by `menu_config.c` `CtMenuConfigFill`) and of the battle-mode selector (`menu.c` `CtMenuAtbSelFill`), from their frame parts alone, no WRAM. |
+| `menu_name_pic.c` | The naming screen's drawer: it reads `CtFrameNaming` (`frame.h`, filled by `field_menu.c`) alone, no WRAM. |
 | `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
 | `title_intro.c` | The title sequence as the overlay's own machine (the `$C3` script interpreter and its NMI hooks), not a recording; the credits run on it too. What it shows is a frame part, `CtFrameTitle` (`frame.h`). |
 | `title_pic.c` | The drawer of the title and the credits: reads that part alone, nothing of the machine. |
@@ -209,6 +212,9 @@ macOS integration's interface).
 | `present.c` | The presenter: the window and its backend behind one interface; the SDL_Renderer and OpenGL 3.3 backends. |
 | `present_vk.c` | The Vulkan backend (headers only; the driver's loader is reached through SDL at run time). |
 | `motion.c` | Mods: what each pixel of the picture moves with (its owner), and the redraw at a higher internal scale or between two frames. |
+| `hdraster.c` | Mods: a field figure drawn from other art than its tiles, on the enlarged picture: the player's art pack or one of three test sources, what shows at each pixel, the census (docs/DECOUPLING_PLAN.md, P6). |
+| `artpack.c` | Mods: the art packs, folders of pictures shown in place of the game's own: the packs there are, the pictures of the one that is on, and the export of the game's art as a pack ([ART_PACKS.md](ART_PACKS.md)). |
+| `png.c` | The art packs' pictures: PNG files read, those of up to 16 colours written, with no library. |
 | `fieldnative.c` | Mods: the field's frames between drawn natively from the map's layers and the sprites' own pixels. |
 | `widext.c` | Mods: the loader of `ct_wide.dat`, the Steam release's widescreen margins, read from the player's own copy by `tools/steam_wide.py` ([WIDESCREEN.md](WIDESCREEN.md)). |
 | `scene_art.c`, `art/entry3_sides.h` | Mods: the scene adjustments' new art for the special scenes; `art/entry3_sides.h` is generated by `tools/scene_art_entry3.py` and holds no ROM pixel ([WIDESCREEN.md](WIDESCREEN.md)). |

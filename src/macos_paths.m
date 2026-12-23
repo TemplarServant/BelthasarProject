@@ -96,6 +96,7 @@ int CtMacConfigure(int* outArgc, char*** outArgv) {
         // which repackaging replaces. A launch with arguments keeps the game-data folder for the legacy loaders that
         // still use the canonical relative ROM filename.
         NSString* work = argc == 1 ? support : data;
+        NSString* from = [[NSFileManager defaultManager] currentDirectoryPath];   // where the command line's folders are from
         if (chdir(work.fileSystemRepresentation) != 0) {
             showError([NSString stringWithFormat:@"Cannot open %@: %s", work, strerror(errno)]);
             return 1;
@@ -112,6 +113,11 @@ int CtMacConfigure(int* outArgc, char*** outArgv) {
         for (int i = 1; i < argc; i++) {
             if (!strcmp(argv[i], "--assets")) assetsGiven = YES;
             args[count++] = argv[i];
+            // (an art pack's folder: seen from here it would be one inside the game data)
+            if (i > 1 && (!strcmp(argv[i - 1], "--art-export") || !strcmp(argv[i - 1], "--art-check")) && argv[i][0] && argv[i][0] != '/') {
+                args[count - 1] = strdup([from stringByAppendingPathComponent:@(argv[i])].fileSystemRepresentation);
+                if (!args[count - 1]) { free(args); return 1; }
+            }
         }
         if (!assetsGiven) {
             args[count++] = "--assets";

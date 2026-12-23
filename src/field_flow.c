@@ -146,7 +146,8 @@ void fieldMenuOpenInput(FieldMain* fm) {
     if (fm->menuPhase == 0 && !fm->battlePhase && (xFire || owEpochMenu) && !fm->gameOver && fm->menuFb
         && (modGate || owEpochMenu)
         && !fm->fade && !fm->pendKind) {                           // engine transfer boundary (see above)
-      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld);
+      fm->menuPhase = 1; fm->menuT = owEpochMenu ? 1 : fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld);
+      if (owEpochMenu) CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);   // C2/2522-2527, after the pass that stored the 5
       fm->menuSaveHoverPanel = -1;
       // C2/99D9 `LDA $0D88 / BNE`: the Config's cursor memory ($0D88, bit 5 of the packed $2990 as C2/9350 packs it;
       // C2/8133 unpacks it at C+15, but the ribbon's option already sets the builder's yields at the switch). Off,
@@ -437,6 +438,13 @@ void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindow
   }
 }
 
+// The exchange's visit is over. C2/8000 takes its mode in A from each caller (C0/19CC and C8 00's `LDA #05`; the overworld's
+// C2/2545-2550, by `$027C`), so nothing of a mode-5 visit -- the song task's `$0F0F`, its waits, screen $07 -- reaches the next.
+void fieldMenuExchDone(FieldMain* fm) {
+  fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0;
+  fm->menuExchWaveP = -1; fm->menuExchFig = 0; fm->menuScreen = 0;
+}
+
 // main()'s frame loop: C0/2824's end of the field's return from the menu (C0/2842-2844). Moved out unchanged (D8).
 void fieldResumeEnd(FieldMain* fm) {
   if (fm->fieldResume && fm->menuT >= 15) {
@@ -458,7 +466,7 @@ void fieldResumeEnd(FieldMain* fm) {
       if (fm->menuExchOn == 2) CtSceneShopDone(fm->f.vm);          //   bit6 -> $0118 bit6, so a parked `C8 00` steps over
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d closed, party %02X %02X %02X\n", fm->frameNo,
                                          s7r[BR_PARTY_CHAR_ID], s7r[BR_PARTY_CHAR_ID + 1], s7r[BR_PARTY_CHAR_ID + 2]);
-      fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0; fm->menuExchWaveP = -1; fm->menuExchFig = 0; fm->menuScreen = 0;
+      fieldMenuExchDone(fm);
     }
     if (fm->menuTest) {
       printf("menutest: %s (panels %d, hp %d/%d %d/%d, resume %s)\n",
@@ -1316,7 +1324,7 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
           if (fm->menuExchOn == 2 && fm->f.vm) CtSceneShopDone(fm->f.vm);   //   bit6 -> $0118 bit6, so a parked `C8 00` steps over
           if (getenv("CT_SHOPTRACE")) printf("exchange: f%d closed, party %02X %02X %02X\n", fm->frameNo,
                                              fm->s7[BR_PARTY_CHAR_ID], fm->s7[BR_PARTY_CHAR_ID + 1], fm->s7[BR_PARTY_CHAR_ID + 2]);
-          fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0; fm->menuExchWaveP = -1; fm->menuExchFig = 0; fm->menuScreen = 0;
+          fieldMenuExchDone(fm);
         }
         if (fm->menuTest) {
           printf("menutest: %s (panels %d, hp %d/%d %d/%d, resume %s)\n",
