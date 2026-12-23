@@ -12,14 +12,14 @@
 // 16x16, flips applied), colours, palette and priority from there. The list's order, its marks and its line limits are
 // untouched, so the compositor runs as it did.
 //
-// A piece is paired with the first entry, back to front (127 down to 0: the order the walk paints), not yet paired, of
-// the same class and the same place (x mod 512, y mod 256, size, flips). The walk lays the entries in that order. A piece
-// with no such entry keeps the painter's pixels.
+// A piece's entry is the one the fight's list names (fight_list.h: recorded by the builder as it lays the entries) for its
+// combatant, its kind and its place in the run. A piece the list does not name keeps the painter's pixels.
 //
 // A corpse's dissolve is the OAM's since the image takes CD/3ED2's level packets (battle_draw.c battleObjDissolveLevels):
 // MEASURED, tools/roly_dissolve_cmp.py --oam, every picture -2..+45 the cartridge's (battle_oam_build.md sec. 9).
 // Left the painter's (battle_oam_build.md sec. 8):
-//   * the status icon -- not measured (no fixture with a VRAM image draws one): HYPOTHESIS that its names are in the image;
+//   * the status icon -- its names are in the image (the nuns' fight with every hit putting to sleep, 409 icons, 0 unlike the
+//     painter's: object_list_above_oam.md sec. 8.1), not switched yet;
 //   * a combatant whose hurt flash the port raises itself (no parsed script, battle.c's fallback route): no OAM
 //     attribute carries it, the painter draws op 69's ROM row (battle_draw.c battleFlashPalFor(h, -1)).
 // A run-off's fade (h->palK, which the painter applies to an enemy's E4 record) is the OAM's too: the objslot service
@@ -175,7 +175,9 @@ static int entryListed(int cls, const CtFightKey* key) {
   return CtFightListEntry(CtFightDraws(), key->cmb, kind, key->slot, key->at);
 }
 
-// ---- CT_FIGHTLISTCHECK: the entry the list names beside the one the search by place finds, piece by piece ----
+// ---- CT_FIGHTLISTCHECK: the entry the list names beside the one a search by place finds, piece by piece ----
+// The search: the first entry, back to front (127 down to 0: the order the walk paints), not yet paired, of the piece's
+// class at its place (x mod 512, y mod 256, size, flips).
 // ...and the list against the image: each entry of a run was laid as the run says (the builder's tag), and no entry stands
 // on the picture outside the runs. One line at exit; a line per difference, the first 40. object_list_above_oam.md sec. 8.
 static struct {
@@ -195,7 +197,21 @@ static int checkOn(void) {
   if (s_chk.on < 0) { const char* v = getenv("CT_FIGHTLISTCHECK"); s_chk.on = v && *v && *v != '0'; if (s_chk.on) atexit(checkReport); }
   return s_chk.on;
 }
-static int checkPiece(int frame, const CtFramePiece* p, int cls, const CtFightKey* key, int placed, int listed) {   // entries; -1: none
+static struct { CtBattleOamEnt e; int idx, used; } s_ent[128];
+static int s_nent;
+static int entryPlaced(const CtFramePiece* p, int cls) {
+  const int ecls = cls == CT_BPCLS_DISSOLVE ? CT_BPCLS_ENEMY : cls;   // (a corpse's cells are its enemy's entries)
+  for (int j = 0; j < s_nent; j++) {
+    const CtBattleOamEnt* en = &s_ent[j].e;
+    if (s_ent[j].used || en->cls != ecls || en->size != p->size || ((en->x - p->x) & 0x1FF) || ((en->y - p->y) & 0xFF)
+        || ((en->attr >> 6) & 1) != p->hflip || ((en->attr >> 7) & 1) != p->vflip) continue;
+    s_ent[j].used = 1;
+    return s_ent[j].idx;
+  }
+  return -1;
+}
+static int checkPiece(int frame, const CtFramePiece* p, int cls, const CtFightKey* key, int listed) {   // (-1: none)
+  const int placed = entryPlaced(p, cls);
   s_chk.pieces++; s_chk.cls[cls]++;
   if (placed == listed && placed >= 0) return 0;
   if (placed < 0) s_chk.unplaced++; else if (listed < 0) s_chk.unlisted++; else s_chk.other++;
@@ -204,7 +220,7 @@ static int checkPiece(int frame, const CtFramePiece* p, int cls, const CtFightKe
            key->slot, key->at, p->x, p->y, p->size, placed, listed);
   return 1;
 }
-static void checkImage(const uint8_t* img, const uint8_t* tags) {
+static void checkImage(const CtBattleHost* live, const uint8_t* img, const uint8_t* tags) {
   const CtFightDrawList* l = CtFightDraws(); uint8_t in[128] = { 0 };
   for (int i = 0; i < l->n; i++)
     for (int k = 0; k < l->e[i].count; k++) {
@@ -212,6 +228,9 @@ static void checkImage(const uint8_t* img, const uint8_t* tags) {
       s_chk.laid++; s_chk.badTag += in[e] || tags[e] != (l->e[i].kind | cmb << 4); in[e] = 1;
     }
   for (int e = 4; e < 128; e++) s_chk.outside += !in[e] && img[4 * e + 1] != 0xF0;
+  s_nent = 0;
+  for (int e = 127; e >= 0; e--)
+    if (CtBattleOamEntryAt(live, img, tags, e, &s_ent[s_nent].e)) { s_ent[s_nent].idx = e; s_ent[s_nent++].used = 0; }
 }
 
 int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcls, const CtBattleHost* live,
@@ -226,31 +245,21 @@ int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcl
   if (trace < 0) { const char* t = getenv("CT_BATTLE_PIECES_SRCTRACE"); trace = (t && *t) ? atoi(t) : 0; }
   int dPx[CT_BPCLS_N] = { 0 }, dRgb[CT_BPCLS_N] = { 0 }, dPal[CT_BPCLS_N] = { 0 }, dPr[CT_BPCLS_N] = { 0 }, nCls[CT_BPCLS_N] = { 0 },
       kCls[CT_BPCLS_N] = { 0 };
-  CtBattleOamEnt ent[128]; uint8_t used[128], entIdx[128]; int ne = 0;
-  for (int e = 127; e >= 0; e--) if (CtBattleOamEntryAt(live, img, tags, e, &ent[ne])) entIdx[ne++] = (uint8_t)e;
-  memset(used, 0, sizeof used);
   int nsw = 0, nkeep = 0, nDiff = 0;
   const int check = checkOn();
-  if (check) checkImage(img, tags);
+  if (check) checkImage(live, img, tags);
   for (int i = 0; i < fp->n; i++) {
     CtFramePiece* p = &fp->e[i];
     if (p->kind != CT_PIECE_OBJ) continue;
     const int cls = pcls[i] < CT_BPCLS_N ? pcls[i] : CT_BPCLS_NONE;
-    int k = -1;
-    const int ecls = cls == CT_BPCLS_DISSOLVE ? CT_BPCLS_ENEMY : cls;   // (a corpse's cells are its enemy's entries)
-    for (int j = 0; j < ne && k < 0; j++) {
-      const CtBattleOamEnt* en = &ent[j];
-      if (used[j] || en->cls != ecls || en->size != p->size || ((en->x - p->x) & 0x1FF) || ((en->y - p->y) & 0xFF)
-          || ((en->attr >> 6) & 1) != p->hflip || ((en->attr >> 7) & 1) != p->vflip) continue;
-      k = j;
-    }
-    if (check) { const CtFightKey* key = &CtBattlePieceKeys()[i];
-                 nDiff += checkPiece(live->frames, p, cls, key, k < 0 ? -1 : entIdx[k], entryListed(cls, key)); }
-    if (k < 0 || painterOnly(cls, &ent[k], shown)) { nkeep++; kCls[cls]++; continue; }
-    used[k] = 1;
+    const CtFightKey* key = &CtBattlePieceKeys()[i];
+    const int e = entryListed(cls, key);
+    CtBattleOamEnt en;
+    if (check) nDiff += checkPiece(live->frames, p, cls, key, e);
+    if (e < 0 || !CtBattleOamEntryAt(live, img, tags, e, &en) || painterOnly(cls, &en, shown)) { nkeep++; kCls[cls]++; continue; }
     if (trace) {                                           // (the painter's piece against the entry's: what moves)
       static CtFramePiece q; q = *p;
-      pieceOfEntry(&q, &ent[k], obj, live->fxCgram);
+      pieceOfEntry(&q, &en, obj, live->fxCgram);
       int px = 0, rgb = 0;
       for (int y = 0; y < p->size; y++)
         for (int x = 0; x < p->size; x++) {
@@ -259,10 +268,10 @@ int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcl
           else if (v && memcmp(p->rgb[v], q.rgb[v], 3)) rgb++;
         }
       if (trace > 1 && (px || rgb)) printf("piecesrc b%d piece %d cls %d at %d,%d size %d: entry name %03X attr %02X, %d px\n",
-                                           live->frames, i, cls, p->x, p->y, p->size, ent[k].name, ent[k].attr, px);
+                                           live->frames, i, cls, p->x, p->y, p->size, en.name, en.attr, px);
       nCls[cls]++; dPx[cls] += px != 0; dRgb[cls] += rgb != 0; dPal[cls] += q.pal != p->pal; dPr[cls] += q.prio != p->prio;
     }
-    p->src = CT_PIECE_SRC_OBJS; p->obj = entIdx[k];       // (its pixels, palette and priority: fo's entry)
+    p->src = CT_PIECE_SRC_OBJS; p->obj = (uint8_t)e;      // (its pixels, palette and priority: fo's entry)
     nsw++;
   }
   if (check) { s_chk.pictures++; s_chk.badPictures += nDiff != 0; }
