@@ -70863,7 +70863,7 @@
       "pin": [
         "^button-map: "
       ],
-      "timeout_s": 420,
+      "timeout_s": 900,
       "note_pass": "with a Custom control pad, loaded from a save or made on the Config screen, the field runs, opens the menu and the party exchange, talks, takes a choice and moves the window on the buttons the map gives, frame for frame with the cartridge",
       "mutations": [
         {
@@ -70911,14 +70911,16 @@
       "expect": [
         "button-map: world foot swap: `$2993` 0880408002041020, 556 frames, 0 differ",
         "button-map: world foot all: `$2993` 1020020408408008, 556 frames, 0 differ",
+        "button-map: world enter swap: `$2993` 0880408002041020, 88 frames, 0 differ",
+        "button-map: world enter all: `$2993` 1020020408408008, 88 frames, 0 differ",
         "button-map: world epoch swap: `$2993` 0880408002041020, 750 frames, 0 differ",
         "button-map: world epoch all: `$2993` 1020020408408008, 750 frames, 0 differ"
       ],
       "pin": [
         "^button-map: "
       ],
-      "timeout_s": 420,
-      "note_pass": "with a Custom control pad in the save, the overworld's menu, party exchange and map, and the Epoch's boarding, time gauge, pages and map, answer to the buttons the map gives, frame for frame with the cartridge",
+      "timeout_s": 900,
+      "note_pass": "with a Custom control pad in the save, the overworld's menu, party exchange, map and entrances, and the Epoch's boarding, time gauge, pages and map, answer to the buttons the map gives, frame for frame with the cartridge",
       "mutations": [
         {
           "file": "src/player.c",
@@ -70958,12 +70960,14 @@
       ],
       "expect": [
         "button-map: fight gato swap: `$2993` 0880408002041020, 49 changes, same within a pass",
-        "button-map: fight gato all: `$2993` 1020020408408008, 49 changes, same within a pass"
+        "button-map: fight gato all: `$2993` 1020020408408008, 49 changes, same within a pass",
+        "button-map: fight attack swap: `$2993` 0880408002041020, 5 changes, same within a pass",
+        "button-map: fight attack all: `$2993` 1020020408408008, 4 changes, same within a pass"
       ],
       "pin": [
         "^button-map: "
       ],
-      "timeout_s": 300,
+      "timeout_s": 600,
       "note_pass": "with a Custom control pad, a fight's commands, item list and pages, target and windows' side answer to the buttons the map gives, and running away stays on L + R",
       "mutations": [
         {

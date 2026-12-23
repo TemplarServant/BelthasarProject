@@ -15,17 +15,19 @@ assignments (C2/C20F):
          and the Custom one at +5EB, `$2990` bit 4), loaded by the game on both sides: Dash, Menu, Cancel, Party, Party and
          Menu on one frame (C0/1916 is polled first). `box`: Marle's pendant dialogue (scene 439): Confirm turns the
          pages and takes the choice, Party moves the window. `config`: the map made on the Config screen itself.
-  world  `foot` (ch09, loc 1F0): Menu, Party, Map and Cancel. `epoch` (ch24 with the story byte past the Black Omen's
-         rising, so that Confirm boards into free flight): the time gauge and its pages, Map, Menu, Confirm.
+  world  `foot` (ch09, loc 1F0): Menu, Party, Map and Cancel. `enter` (the same save): Confirm takes the entrance the party
+         stands on. `epoch` (ch24 with the story byte past the Black Omen's rising, so that Confirm boards into free
+         flight): the time gauge and its pages, Map, Menu, Confirm.
   fight  GATO's fight (tools/battle_ab.py's fixture): the command row, the Item list and its pages, the target by Menu,
-         Party (the windows' side) and L + R held, which run away under any map (CF/E70B).
+         Party (the windows' side) and L + R held, which run away under any map (CF/E70B). `attack`: with Save Battle
+         Cursor on ($2991 bit 6), Menu on the command row picks Attack at once (C1/1198).
 
 field and world compare the watched bytes on every frame from the loaded place lit to the end, but for what a menu makes its own
 while it is up and on the frame it hands back: the cartridge keeps its window tables on $1800 / $1880, its NMI decodes no $F6
 (C2/8487 calls C2/84EC alone), and the port is a frame late with the `$027C` that ends the overworld's party exchange. All
-three are so with the factory's map too (--map factory). The menu's screen id $67 is compared while it is up. In a fight the port's menu pass (one
-frame in four, $993A) is up to a pass off the cartridge's with any map, the factory's too: there the changes of each
-byte have to be the same ones in the same order, each within 4 frames.
+three are so with the factory's map too (--map factory). The menu's screen id $67 is compared while it is up.
+In a fight the port's menu pass (one frame in four, $993A) is up to a pass off the cartridge's with any map, the factory's
+too: there the changes of each byte have to be the same ones in the same order, each within 4 frames.
 
     button-map: <place> <drive> <map>: `$2993` <map bytes>, <n> frames, 0 differ | <n> changes, same within a pass
 """
@@ -73,6 +75,8 @@ BATTLE = [('confirm', 8), ('-', 640), ('party', 4), ('-', 40), ('Y', 4), ('-', 4
           ('cancel', 2), ('-', 14), ('B', 2), ('-', 14), ('A', 2), ('-', 20), ('cancel', 2), ('-', 20), ('up', 2), ('-', 10),
           ('up', 2), ('-', 10), ('confirm', 2), ('-', 20), ('cancel', 2), ('-', 20), ('L+R', 30), ('-', 30), ('confirm', 2),
           ('-', 20), ('menu', 2), ('-', 40)]
+ENTER = [('-', 110), ('A', 2), ('-', 10), ('confirm', 6), ('-', 50)]
+ATTACK = [('confirm', 8), ('-', 640), ('X', 2), ('-', 20), ('menu', 2), ('-', 20), ('cancel', 2), ('-', 30)]
 BAG = dict([(0x2400 + i, 0xBD + i) for i in range(10)] + [(0x2500 + i, 5) for i in range(10)])
 
 # place: {drive: (kind, source, presses, watched)}; kind 'save' = a battery save booted, 'state' = a state and its WRAM
@@ -83,9 +87,13 @@ PLACES = {
               'config': ('config', ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130, {}),
                          CONFIG, FIELD)},
     'world': {'foot': ('save', ('ch09', {}), FOOT, WORLD),
+              'enter': ('save', ('ch09', {}), ENTER, WORLD),
               'epoch': ('save', ('ch24', {0x603: 0xD5}), EPOCH, WORLD)},
     'fight': {'gato': ('state', ('saves/battle_re/gato_wait.state', None, 6, {**BAG, **battle_ab.pokes_for([0, 1, 2])}),
-                       BATTLE, FIGHT)},
+                       BATTLE, FIGHT),
+              'attack': ('state', ('saves/battle_re/gato_wait.state', None, 6,
+                          {**battle_ab.pokes_for([0, 1, 2]), 0x2991: 0xE0}), ATTACK,
+                         FIGHT + [(0xA0D4, 1), (0xA114, 1)])},
 }
 LOAD = 324            # the port's frame of the A on the Load list (--boot); the cartridge's is BOOT_SHIFT later
 BOOT_SHIFT = 99
@@ -228,11 +236,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('place', choices=sorted(PLACES))
     ap.add_argument('--map', nargs='+', default=['swap', 'all'], choices=sorted(MAPS))
+    ap.add_argument('--drive', nargs='+', help='only these drives')
     ap.add_argument('-v', action='store_true', help="the cartridge's changes, byte by byte")
     a = ap.parse_args()
     os.chdir(ROOT)
     os.makedirs(OUT, exist_ok=True)
-    jobs = [(a.place, d, m) for d in PLACES[a.place] for m in (['screen'] if d == 'config' else a.map)]
+    jobs = [(a.place, d, m) for d in PLACES[a.place] if not a.drive or d in a.drive for m in (['screen'] if d == 'config' else a.map)]
     with ThreadPoolExecutor(3) as x:
         for s in x.map(lambda j: one(*j, a.v), jobs):
             print(s, flush=True)

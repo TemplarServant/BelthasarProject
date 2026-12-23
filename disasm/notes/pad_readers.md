@@ -104,11 +104,12 @@ none of the eight uses on its own button. The map comes from a battery save (rec
 it, on both sides) or from the Config screen itself; for the boxes and the fight it is written in WRAM.
 
 - Field (Dash, Menu, Cancel, Party, Party with Menu, Confirm in a box and on a choice, the box's side) and overworld (Menu,
-  Party, Map, Cancel, the Epoch's boarding, its time gauge with the pages and a journey): 0 frames differ in the bytes watched.
-- Fight (Confirm, Cancel, Menu on a target, both pages, the windows' side, L and R held): the same changes in the same order,
-  each within one menu pass (four frames). The offset is there with the factory's map as well.
-- Not measured: the pterodactyl, CD/01F2's message cut short, C1/1198's Attack at once, taking an entrance on the overworld, and
-  the script ops that read the pad (30, 31, 34-39, 3B-44) under another map.
+  Party, Map, Cancel, an entrance, the Epoch's boarding, its time gauge with the pages and a journey): 0 frames differ in the
+  bytes watched.
+- Fight (Confirm, Cancel, Menu on a target and on the command row, both pages, the windows' side, L and R held): the same
+  changes in the same order, each within one menu pass (four frames). The offset is there with the factory's map as well.
+- Not measured: the pterodactyl, CD/01F2's message cut short, and the script ops that read the pad (30, 31, 34-39, 3B-44) under
+  another map.
 
 Checks: `button-map-on-the-field-vs-rule-cartridge`, `button-map-on-the-overworld-vs-rule-cartridge`,
 `button-map-in-a-fight-vs-rule-cartridge`.
