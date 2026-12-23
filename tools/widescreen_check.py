@@ -19,7 +19,8 @@ the battle's own 256 view. A room as wide as its map ends at its edge like any o
 background layer. The widescreen's camera is the Steam release's clamped one: at a room's edge the room's edge stands
 at the wide screen's edge and the view slides off the middle (`5-edge`, the fair with Crono at its left edge: the view
 at x 0; the forest's fight at f300). When the view stands off the middle the line says where (the screen-fixed boxes
-stay at the middle: what still differs there).
+stay at the middle: what still differs there). `defeat`: that fight lost, f780, the picture held after
+it: the fighters stand on the arena.
 """
 import atexit
 import os
@@ -46,6 +47,9 @@ def case(scene):
     if scene == 'forest':                          # a live battle (the arena wide: the field map, BG3 and its math)
         return (['--scene', '19', '--loadwram', 'saves/battle_re/forest_pre_wrapped.lakewram'], 300,
                 {'CT_BATTLE_MASHA': '1', 'CT_NOPACE': '1'})
+    if scene == 'defeat':                          # the same fight lost (the party at 1 HP from f80): the picture held after it
+        return (['--scene', '19', '--loadwram', 'saves/battle_re/forest_pre_wrapped.lakewram'], 780,
+                {'CT_POKEWRAM': '5E30=01,5E31=00,5EB0=01,5EB1=00,5F30=01,5F31=00', 'CT_POKEWRAM_AT': '80', 'CT_NOPACE': '1'})
     if scene == '5-edge':                          # the fair (768 wide) with Crono at its left edge: the camera stops
         return (['--scene', '5', '--at', '40', '500'], 120, {})
     return (['--scene', str(scene)], 150, {})
@@ -63,7 +67,7 @@ def shot(scene, wide, d):
 
 
 def main():
-    scenes = sys.argv[1:] or ['5', '5-edge', '6', '112', 'roll', 'line', 'forest']
+    scenes = sys.argv[1:] or ['5', '5-edge', '6', '112', 'roll', 'line', 'forest', 'defeat']
     d = tempfile.mkdtemp(prefix='ct_wide_')
     atexit.register(shutil.rmtree, d, True)   # the pictures and settings are read here, never kept
     for sc in scenes:
