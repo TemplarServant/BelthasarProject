@@ -1,0 +1,183 @@
+# The object list above the OAM placement: a survey (P3)
+
+2026-12-23. Reading and measuring only; no game code changed. It answers five questions for the cut
+docs/DECOUPLING_PLAN.md leaves open in P3 ("the cut above the OAM placement (the object list)"): where the lists are built,
+who reads the OAM back, what the ROM decides while it places, what a list would hold, and what is not worth changing.
+File:line are those of main at 73016708.
+
+**In short.** The field's OAM is a copy: given the draw list, the objects' records and the refusals, it comes out byte for
+byte. So a list can be recorded beside the placement, checked against the mirror, and handed to the readers that today ask an
+entry "whose are you?". The drawers themselves should go on reading the OAM: they are the reference picture. Four small steps,
+sec. 4; the third (the fight) is the one that removes a guess.
+
+## 1. Where the lists are built, and where an object becomes entries
+
+### The field
+
+| Step | ROM | Port |
+|---|---|---|
+| An object enters the draw list: a bucket of four lines of its screen Y (`$0A80 >> 1 & FE`), linked at the head | C0/A9CD-AA06 (`$0E00,Y` heads, `$0E81,X` next) | `CtObjListLink`, src/move.c:5890 |
+| Only objects in the window are linked: camera -4 / +4 half-tiles across, -2 / +5 down | C0/A88D-A8E3; out: C0/A910-A921 -> A98A | ct_vm.c, the frame legs |
+| The frame's tiles and offsets are staged (class 0 / 1 / 2: 1 / 2 / 3 visits) | C0/CAD9 | `CtAnimDrainVisit`, src/move.c:5148 |
+| **The walk**: buckets `$7E` down to 0, each chain from its head | C0/B2A5-B2C2 | `CtAnimDrawPass`, src/move.c:5386 |
+| The gate and the placement: refuse, or write each piece's X, Y and high bits to its record (`$7F:4BC0 + $1700,X`) | C0/B309 -> C0/B701 -> B788 / B8CA (class 0), C0/C73A (class 3) | `CtAnimRelease` 5304, `ctOamEmit` 5196, `ctOamEmitClass3` 5266 |
+| **The object becomes entries**: its records are copied to its group's cursor | C0/B30F-B3DE (class 0), B3DF, B4B8, B5AF | `ctOamStage2Copy`, src/move.c:5368 |
+| The entries the last frame used and this one did not are hidden (Y = E0) | C0/B2C4-B306 | end of `CtAnimDrawPass` |
+| Shipped, `$0220` bytes | C0/ECA3 (the NMI) | the picture reads the mirror: `fieldFrameObjsFill`, src/field_sprite.c:284 |
+
+`CtBuildFieldOAM` (src/oam.c) is not this path: it is a model the harness runs. It does not know the refusals
+(disasm/notes/oam.md).
+
+### The fight
+
+| Step | ROM | Port |
+|---|---|---|
+| The park: Y = F0 on entries 4-127, high table AA | CE/F066 | `CtBattleOamBuild`, src/battle_oam.c:253 |
+| **The list**: present combatants by foot Y, descending; one flagged "front" (`$A5CD`) gets a second entry with key FE | CF/E83F-E8A1 | the same function |
+| **The combatant becomes entries**, at the cursor `$1DC9` from entry 4: [number row, icon or front effect objects] -> cells -> [rear effect objects] -> shadow -> afterimages | CF/E8B4-E923 | `entryHead`, `cellsLay` 123, `fxObject` 143, `numberRow` 198, `groundShadow` 213, `afterimage` 232 |
+| A program's cloud pushes everything 16 entries back | CD/2BFC | src/battle.c, `battleOamBuildCheck` |
+| Entries 0-3, the hand and the bracket | bank C1, the main loop | the host's latches (`handOamShown`, `brkOamShown`) |
+| Shipped | CF/E300 | `CtBattleOamShipped`, src/battle.c:5549 |
+
+The fight has a second list in the port. The painter (`battleCombatantsRender`, src/battle_draw.c) walks the same order and
+records `CtFramePieces`; each piece then looks for its OAM entry (sec. 2).
+
+### Elsewhere
+
+The overworld's placement is C2/0CEA (a linked list from `$B500`) -> C2/0D08; the port keeps each entry's object and the pieces
+before the cut (`CtWorldOamKeys`, `CtWorldOamWide`, src/world.c:820). **The overworld already has the list this survey is
+about.** The `$C3` stages and the title write their own OAM shadow from the overlay's code.
+
+## 2. Who reads the OAM back
+
+"Asks for" is the information wanted; **identity** means a thing the ROM knew before placing and the OAM does not carry.
+
+| Reader | Where | Asks for |
+|---|---|---|
+| The field's sprite part | src/field_sprite.c:284 `fieldFrameObjsFill` | the 128 entries, tiles, palettes; **identity** by a side table: `CtFieldOamTag` (src/move.c:5341) gives entry -> object, frame, unit |
+| The field's drawer | src/field_sprite.c:398 `fieldOamDraw` | place, tile, flips, palette, priority, the line limits; the owner, for the frames between and the iris's clip |
+| A fight's boot pictures | src/field_bcompose.c:343 | the same, on the last OAM the field shipped; no owner |
+| Frames between, the field | src/field_sprite.c:457-459 -> src/motion.c:26 | **identity**: the object and its place in the map; an entry with no tag moves by its own slot |
+| Frames between, the draw order | src/field_nmi.c:282 `fieldSpriteOwners` | not the OAM: `fm->order`, the port's own walk of the draw list |
+| The widescreen's sides | src/field_flow.c:359 | not the OAM: `fm->order`, "does the ROM draw this one?" |
+| Pieces past X 255 in the wide picture | src/field_sprite.c:432 | X bit 8, read as +512 instead of -256 |
+| The extra lines | src/field_tall.c:263 | not the OAM: the objects and their sheets |
+| Art packs | src/field_hd.c:31 `fieldHdDecide`, src/hdraster.c | **identity**: it regroups the entries by owner (a loop of 128 inside 128), then proves each one shows the unit it names |
+| `CT_IDCHECK` | src/field_sprite.c:366 | **identity**, the same regrouping |
+| The fight's sprite part | src/field_bpieces_oam.c:133 `frameObjsFill` | the entries, tiles, palettes |
+| The fight's pieces | src/field_bpieces_oam.c:162 `CtBattlePiecesFromOam` | **identity, guessed back**: a piece takes the first free entry of its class at the same place, size and flips (line 187) |
+| The fight's drawer | src/battle_pieces.c:51 | tiles, colours, palette, priority of the entry; the order and the owner from the piece |
+| The overworld | src/host_world.c:618, src/world_pic.c:54 and :100 | the entries; **identity** and uncut pieces from the lists the build kept |
+| The `$C3` stages | src/seq_pic.c:178-211 | the entries, as the PPU; the frames between match entry i with entry i of the frame before (src/seq_pic.c:613) |
+| The title | src/title_pic.c:122, src/title_intro_mods.c:18 | the entries, as the PPU |
+| The menus | none | their hands and icons are widgets (`src/menu_pic.c`), no OAM is read |
+
+The harness reads it too (`--checkoam`, `--vmdiff`, the sweeps): it compares bytes and stays as it is.
+
+So four readers want identity and get it from a side table, one gets it by matching places, and two walk the draw list a second
+time on their own (`fm->order`).
+
+## 3. What the ROM decides while it places
+
+Each must come out the same. "Seen" is on the cartridge under the rule: 67 states of the recipes, taken 61 frames in; 230 states
+for 240 frames each (104 of them the playthrough's, legs 00 to 103) for the line limits and the rotation, 20 frames for the
+runs; and the attract demo, 9,800 frames. The programs were throwaway (a counting oracle build and a script over `--peek`'s
+WRAM); the port's own counts are over 504 scenes, 150 frames each.
+
+1. **The mirror is a copy.** Walking `$0E00 / $0E81`, taking the group from `$0F80 & 0C`, the count from `$1201 & 3` and the
+   bytes from the records gives the cartridge's `$0700-$091F`, byte for byte, on 65 of the 67 states (320 objects). One of the
+   other two is item 8; the last is the gate warp, a stage that writes the mirror itself.
+2. **Three runs, no bound.** Group by `$0F80 & 0C` (C0/B334-B33F): C at entries 4-27, main at 28-103, B at 104-127, from
+   constant cursors (C0/B28F-B2A3). The emit loop never tests a limit; only the hiding does (C0/B2D3 `CPX #08A0`, B2E9
+   `#0900`, B2FF `#0770`). An overflow would write on into the next run, or into the high table. *Seen,* by the cursors: main 56 of 76
+   (attract, loc 01B), B 24 of 24 (the same), C 24 of 24 (loc 1DC): two runs filled to the last entry, none passed. The port's
+   scenes: main 60 (scene 167), B 24 (scene 263), C 8, none passed. (The marks `$017B / 7D / 7F` are no measure: every load
+   starts them at the limits, C0/0BAB-0BB8, so that the first pass hides all.)
+3. **Who disappears when room runs out: nobody, at the placement.** There is no eviction to preserve. What drops sprites is
+   the PPU, by line: 32 sprites, then 34 slivers, the lowest index kept in range and the highest losing its slivers. *Seen:*
+   over 34 slivers on the Dragon Tank's fight (11 frames of 240, 51 entries on screen), on loc 087 in the attract (f7473,
+   f7476) and in the Telepod demo (51 frames); over 32 sprites only on the gate warp.
+4. **The order.** The bucket (four lines), then the chain: linked at the head, so the last relinked is in front; the party
+   relinks last (C0/A846-A867). *Seen:* `m81_nuns_lake`, bucket `$78`: objects 1, 3, 18, 16, 11 in that order, 18 and 16 in
+   group B at entries 104 and 108. The fight's is the foot Y with a selection sort whose ties keep the lower object.
+5. **No rotation of priority, in the field, the fights and the overworld.** Their NMIs write `$2102 = $2103 = 0` (C0/ECA5-ECA8;
+   C2/0187, 16-bit; CF/E300). **The `$C3` stages do turn it on**: the hook at `$7E:380B` leaves `$2103` = 80 and the address at
+   10, so the PPU starts at entry 8, the same entry every frame. *Seen:* on the title and on every stage met, from that hook's first
+   frame, and on no line of the field or of a fight. The port has it (src/seq_pic.c:114). A search of the ROM does not
+   find it: the store is in the compressed overlay.
+6. **The cut in Y** depends on the object's screen Y (C0/B7D9-B8C7): three paths, and a piece that would wrap back onto the
+   picture gets Y = E0 (`ctOamClamp`, move.c:5171; class 2 keeps everything on the middle path). *Seen:* 57 pieces at E0 in the
+   67 states.
+7. **The cut in X** is none: X is 9 bits, bit 8 to the high table (`ORA #AA`). *Seen:* 20 pieces with bit 8 set. The fight is
+   different (CF/EB60-EB7C): bit 8 is set when the Y left the screen, too, which is how it hides a cell. Its park is Y = F0.
+8. **The refusal, and one neighbour's byte.** An object whose frame is not all staged emits nothing (C0/B701 SEC -> B30E). The
+   next one takes the place it would have had. In the port: 14 of 504 scenes refuse at least once, scene 167 35 times. And
+   class 0 on the "Y >= 100" path writes a fifth record (B7DD's loop, 5 / 4 / 4), whose Y belongs to the next object's first
+   piece. *Seen:* `S5_mvfix`, object 25 at screen Y 271 leaves E0 in object 20's record, which had already been copied as 7F.
+   So the list has to be taken at the copy, not read from the records at the end of the pass.
+9. **What is shown is a frame older than the state.** The NMI ships the last mirror, after sending the tiles the drain queued
+   (C0/B1B2). A record holds the frame its last completed drain staged, not `$0F01,X`: the port keeps that beside the pass
+   (`ctRecordFrame`).
+10. **The shadow takes four entries for one** (CF/EAB6-EABD), and the cloud moves the rest 16 back (CD/2BFC). Both change who
+    is inside the 32 a line.
+
+## 4. The proposal
+
+**One struct, written where the object becomes entries.** Kept outside the WRAM, as the tags are, and carried with them in
+`CtVmMoveStatics`: the pass also runs on a copy of the WRAM (`CtSceneHdmaAheadFrame`), and a list that is not put back would
+be the wrong frame's.
+
+```c
+typedef struct CtFrameDraw {     // one object as the ROM's walk met it, in that order
+  int16_t obj;                   // the field object, or the combatant
+  uint8_t kind;                  // field: 0. fight: cells, number, icon, effect, shadow, afterimage (today's builder tags)
+  uint8_t group, bucket;         // the OAM run; the band of the walk
+  uint8_t first, count;          // its entries; count 0 = refused
+  int16_t sx, sy;                // the object's screen place, 9 bits, before any cut
+  int16_t sheet; uint8_t frame;  // what the records hold
+  uint8_t pal, prioTop, prioBottom;   // as its template took them
+} CtFrameDraw;
+```
+
+It is a recording: the walk, the gate and the copy do not read it. It adds to the OAM what the OAM cannot say. It does not
+replace `CtFrameObjs`; an entry's `owner`, `sheet`, `frame` and `unit` become a lookup in it.
+
+| Step | What moves | Proof, with the checks that exist |
+|---|---|---|
+| 1. Record the field's list; a debug check rebuilds the mirror from it | nothing reads it | the new check itself (sec. 3 item 1's comparison, on the port's own pass, every frame); `sweepdraw-b271-gate`, `sweepstage2-oam-copy`, `field-oam-party-walk-game-vs-cartridge`, `vmdiff-oam-lockstep` unchanged |
+| 2. The field's identity from the list: the tag table goes; `fieldHdDecide` and `CT_IDCHECK` take a figure as one record and its entries as a range | who an entry belongs to | `field-sprite-ids-*` (4), `field-hd-art-*` (3), `art-pack-lands-pixel-by-pixel`, `art-pack-own-colours-*`, `field-motion-owners-explain-the-attract-motion`, `field-native-frames-between-*`; `tools/port_ab.py` over the attract, 0 differ |
+| 3. The fight's builder records its list; the pieces take their entries by (combatant, kind, position in the run) instead of by place | the matching at field_bpieces_oam.c:187 | `battle-pieces-vs-built-oam-through-vram-and-cgram`, `battle-pieces-marle-heal-*`, `battle-pieces-roly-dissolve-*`, `battle-oam-builder-on-the-cartridges-wram-vs-oracle`, `battle-motion-owners-explain-the-fight`; `CT_BATTLE_PIECES_SRCTRACE=1`: the same pieces switched, none kept that was not |
+| 4. "Does the ROM draw this one?" from the list, for the widescreen's sides | src/field_flow.c:359 | `wide-side-object-keeps-its-halves-priorities`, `wide-side-scenes-*` (4), `wide-side-colours` |
+
+Each is one PR and leaves the picture as it is. Step 1 can go first and alone; 2 and 3 do not depend on each other. Step 4 is
+last because `fm->order` also decides the lead's animation and the occluders: only the question above moves, not the array.
+HYPOTHESIS, to measure in step 4: that the list and `fm->order` name the same objects on every frame. The order is taken from
+the draw list, but the refusals are not in it, so on a refused frame they should differ.
+
+What it opens, and nothing does today: a figure drawn from art larger than its 16x16 units (P6) needs the object's own place and
+its whole frame, `sx / sy`, `sheet`, `frame`. The entries give them only when every piece is on screen.
+
+**Risk.** Low for 1, 2 and 4. In 3 the painter's order must agree with the builder's, class by class; today a place that is
+wrong falls back to the painter's pixels without a word, and after the step it would draw the wrong entry. So step 3 should first
+print, beside today's match, the entry the list names, and switch only when no picture of the attract and the recipes' fights
+differs.
+
+## 5. What is not worth changing
+
+- **The drawers stay on the OAM** (`fieldOamDraw`, `battle_pieces.c`, `worldObjLine`). The line limits, the order between
+  groups, the cut pieces and the fifth record live there. Drawing from the list would mean placing again.
+- **The placement itself.** `CtAnimDrawPass` and `CtBattleOamBuild` are byte-exact ports with sweeps on them.
+- **The `$C3` stages and the title.** Their sprites come from the overlay's tables: no object to name, and each already draws from
+  a part of its own. The match by index in the frames between works because an entry keeps its slot there.
+- **The overworld.** It has its list; at most it takes the struct's name one day.
+- **The menus.** They read no OAM.
+- **A single list for the field and the fight.** One struct, two recorders. Their orders, cuts and hiding differ (items 2, 4, 7),
+  and a common walk would have to branch on all of them.
+- **More than 128 entries, or no line limits.** That changes the picture: a mod, for P5 or later.
+
+## Not measured
+
+- An overflow of a run on the cartridge: none was met, so what it draws is read from the listing only.
+- The fight's cursor past entry 127 (`$902D / $8E2D` past `$200`): the most seen on screen was 51 entries, the highest index 55.
+- The route past leg 103, whose states this clone does not have, and the middle of the legs before it (only their first frames
+  were counted).
