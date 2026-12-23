@@ -69046,9 +69046,9 @@
         },
         {
           "file": "src/map_layers.c",
-          "find": "return m->ringCov[i][q] ? m->ringRgb[i] + q * 3 : NULL;",
-          "replace": "if (m->ringCov[i][q]) return m->ringRgb[i] + q * 3;   /* MUT: a clear cell shows the map */",
-          "why": "A tilemap cell replaces the map's whole cell, its clear pixels included; showing the map through them changes the frames with cells."
+          "find": "      return ringCell(r, screenAt(x - m->ringCx, m->W, 256), screenAt(y - m->ringCy, m->H, 224), px, py);",
+          "replace": "      { const uint32_t c = ringCell(r, screenAt(x - m->ringCx, m->W, 256), screenAt(y - m->ringCy, m->H, 224), px, py); if (c) return c; }   /* MUT: a cell with nothing shows the map */",
+          "why": "A tilemap cell replaces the map's whole cell, one that draws nothing included; showing the map there changes the frames with cells."
         },
         {
           "file": "src/map_layers.c",

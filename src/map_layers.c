@@ -17,29 +17,45 @@ static int stillColumn(const CtMapLayers* m, int c) {
   s = wrap(s, 512);
   return wrap(m->stillVx + (s >= 256 ? 511 - s : s), m->W);
 }
-// The cells' picture's column (row) for canvas distance d from the screen's first pixel: the margin before the screen is
-// the canvas's end, unless the canvas is no wider than the screen.
-static int ringAt(int d, int canvas, int screen) {
+// The screen's column (row) for canvas distance d from the screen's first pixel: the margin before the screen is the
+// canvas's end, unless the canvas is no wider than the screen.
+static int screenAt(int d, int canvas, int screen) {
   d = wrap(d, canvas);
-  if (d >= screen && d >= canvas - CT_MAP_RING_M) d -= canvas;
-  return d + CT_MAP_RING_M;
+  return d >= screen && d >= canvas - 16 ? d - canvas : d;
 }
-// Layer picture i's pixel at canvas (x, y), both inside the canvas; NULL = nothing there. rows = BG3's line scroll counts.
-static const uint8_t* layerAt(const CtMapLayers* m, int i, int x, int y, int rows) {
-  const int L = kLay[i];
-  if (!m->s.rgb[i] || !m->s.cov[i] || m->s.w[i] <= 0 || m->s.h[i] <= 0) return NULL;
-  if ((m->still & kBit[i]) && m->W > 256) x = stillColumn(m, x);    // (draw_pass: drawn apart -- no rows, no cells)
+// The cell of the tilemap at screen pixel (qx, qy), and the pixel inside it.
+static uint32_t ringCell(const CtMapRing* r, int qx, int qy, int* px, int* py) {
+  int tx, ty;
+  if (r->lh) {
+    if (qx < 0 || qx >= 256 || qy < 0 || qy >= 224) return 0;
+    tx = (qx + r->lh[qy]) & (r->narrow ? 255 : 511); ty = (qy + r->lv[qy]) & 255;
+  } else { tx = (qx + r->hx) & (r->tall || r->narrow ? 255 : 511); ty = (qy + r->vy) & (r->tall ? 511 : 255); }
+  *px = tx & 7; *py = ty & 7;
+  return r->cell[((ty >> 3) & 31) * 64 + (tx >> 3) + (ty >= 256 ? 32 : 0)];
+}
+// Layer L's cell at canvas (x, y), both inside the canvas, whatever its priority, and the pixel inside it; 0 = nothing
+// there. rows = BG3's line scroll counts.
+static uint32_t cellAt(const CtMapLayers* m, int L, int x, int y, int rows, int* px, int* py) {
+  if (!m->grid[L]) return 0;
+  if ((m->still & (1 << L)) && m->W > 256) x = stillColumn(m, x);   // (draw_pass: drawn apart -- no rows, no cells)
   else {
-    if (m->ringMask[L] && m->ringMask[L][(size_t)y * m->W + x]) {   // the tilemap's cell, not the map's (draw_ring)
-      const int rx = ringAt(x - m->ringCx, m->W, 256), ry = ringAt(y - m->ringCy, m->H, 224);
-      if (rx >= CT_MAP_RING_W || ry >= CT_MAP_RING_H) return NULL;
-      const size_t q = (size_t)ry * CT_MAP_RING_W + rx;
-      return m->ringCov[i][q] ? m->ringRgb[i] + q * 3 : NULL;
-    }
+    const CtMapRing* r = &m->ring[L];
+    if (r->mask && r->mask[(size_t)y * m->W + x])                   // the tilemap's cell, not the map's (draw_ring)
+      return ringCell(r, screenAt(x - m->ringCx, m->W, 256), screenAt(y - m->ringCy, m->H, 224), px, py);
     if (rows && L == 2 && y >= m->rowY0 && y - m->rowY0 < m->rowN) x += m->rowDx[y - m->rowY0];
   }
-  const size_t q = (size_t)wrap(y + m->oy[L], m->s.h[i]) * m->s.w[i] + wrap(x + m->ox[L], m->s.w[i]);
-  return m->s.cov[i][q] ? m->s.rgb[i] + q * 3 : NULL;
+  x = wrap(x + m->ox[L], m->gw[L] * 8); y = wrap(y + m->oy[L], m->gh[L] * 8);
+  *px = x & 7; *py = y & 7;
+  return m->grid[L][(size_t)(y >> 3) * m->gw[L] + (x >> 3)];
+}
+// Layer picture i's pixel (a layer at one priority) at canvas (x, y); NULL = nothing there.
+static const uint8_t* layerAt(const CtMapLayers* m, int i, int x, int y, int rows) {
+  int px, py;
+  const uint32_t c = cellAt(m, kLay[i], x, y, rows, &px, &py);
+  if (!(c & CT_CELL_ON) || ((c & CT_CELL_PRIO) != 0) != (i >= 3)) return NULL;
+  const uint8_t* chr = (c & CT_CELL_LOW ? m->ring[kLay[i]].low : m->chr[kLay[i]]) + (size_t)CT_CELL_CHAR(c) * 64;
+  const int v = chr[(c & CT_CELL_FY ? 7 - py : py) * 8 + (c & CT_CELL_FX ? 7 - px : px)];
+  return v ? m->pal[CT_CELL_BASE(c) + v] : NULL;
 }
 // A screen's top layer picture at (x, y), -1 = none.
 static int screenTop(const CtMapLayers* m, int targets, int x, int y, int rows, const uint8_t** px) {
@@ -100,7 +116,7 @@ void CtMapLayersCheck(const CtMapLayers* m, const CtFrameMap* map, int frameNo, 
   static int once; if (!once) { once = 1; atexit(checkTotals); }
   if (!map->rgb || m->W != map->W || m->H != map->H || map->covW != m->W || map->covH != m->H) { skipped++; return; }
   // A frame counts under every case it has; "plain" is a frame with none of them.
-  const int has[CK_N] = { 0, m->rowN > 0, m->ringMask[0] || m->ringMask[1] || m->ringMask[2], m->ringLines, m->still != 0, m->glow };
+  const int has[CK_N] = { 0, m->rowN > 0, m->ring[0].mask || m->ring[1].mask || m->ring[2].mask, m->ring[1].lh != NULL, m->still != 0, m->glow };
   const int plain = !has[CK_ROWS] && !has[CK_CELLS] && !has[CK_STILL] && !has[CK_GLOW];
   long nb = 0, pb[PL_N] = { 0 };
   for (int y = 0; y < map->ch; y++)

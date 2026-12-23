@@ -585,6 +585,7 @@ typedef struct {
   uint8_t* bakeCov; int bakeCovW, bakeCovH; // the last CtFieldSceneBake's main-screen coverage: per pixel the layer bit
                                            //   (L1 1, L2 2, L3 4) of the pixel on top, 0 = backdrop
   uint8_t* layRgb[6]; uint8_t* layCov[6]; int layW[6], layH[6], layDirty;   // CtFieldSceneLayers, built on demand
+  uint32_t* grid[3]; int gridW[3], gridH[3]; uint8_t gridOk[3];   // CtFieldSceneMapLayers' cells, built on demand
   int bakedO[4];                           // the layer offsets the last bake drew at (l2ox l2oy l3ox l3oy then)
   uint32_t bakeGen;                        // which bake the bake* planes are (CtFieldSceneBakeGen): 0 before the first
   uint8_t* bakeMotCov;                     // ...and the layer the pixel's picture comes from: the main screen's, else the
@@ -623,6 +624,7 @@ static void CtFreeSceneData(SceneData* sd) {
   for (int i = 0; i < 3; i++) { free(sd->rovMask[i]); sd->rovMask[i] = NULL; sd->rov[i].n = 0; }
   free(sd->animChips); free(sd->chipAnimDesc); free(sd->palAnimDesc); free(sd->prevChips); free(sd->bakeCov); free(sd->bakeMotCov); free(sd->bakeMain); free(sd->bakeMainLvl); free(sd->bakeSubLvl); free(sd->bakeSub); free(sd->bakeSubCov);
   for (int i = 0; i < 6; i++) { free(sd->layRgb[i]); free(sd->layCov[i]); sd->layRgb[i] = sd->layCov[i] = NULL; }
+  for (int i = 0; i < 3; i++) { free(sd->grid[i]); sd->grid[i] = NULL; }
 }
 
 // Build a scene's render data from the ROM (decode tilesets/map/palette, bake the
@@ -1283,10 +1285,8 @@ int CtFieldSceneLayerOffsetsBaked(void* h, int* o2x, int* o2y, int* o3x, int* o3
   *o2x = sd->bakedO[0]; *o2y = sd->bakedO[1]; *o3x = sd->bakedO[2]; *o3y = sd->bakedO[3];
   return 1;
 }
-int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
-  SceneData* sd = (SceneData*)h;
-  if (!sd || !o) return 0;
-  // the bake's own setup (CtComposeScene's head, blend on)
+// The bake's own setup (CtComposeScene's head, blend on).
+static void sceneSetup(const SceneData* sd, CtSceneLayers* o) {
   int main_t = sceneScreen(sd) & 0x07, sub_t = (sceneScreen(sd) >> 4) & 0x07;
   int ef = sceneEffect(sd);
   int blend_en = ef & 0x07, sub_op = (ef & 0x80) != 0, half = (ef & 0x40) != 0, back_en = (ef & 0x20) != 0;
@@ -1297,6 +1297,13 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
     back_en = (sd->scrCGADSUB & 0x20) != 0;
   }
   main_t &= ~sd->vramOff; sub_t &= ~sd->vramOff;
+  o->mainT = main_t; o->subT = sub_t; o->blendEn = blend_en; o->subOp = sub_op; o->half = half; o->backEn = back_en;
+  o->objMain = sd->scrOn ? sd->scrObjM != 0 : (sceneScreen(sd) & 0x08) != 0;
+  memcpy(o->backdrop, sd->pal[0], 3);
+}
+int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
+  SceneData* sd = (SceneData*)h;
+  if (!sd || !o) return 0;
   if (sd->layDirty || !sd->layRgb[0]) {
     uint8_t palc[128][3]; memcpy(palc, sd->pal, sizeof palc);
     LInfo li[3] = {
@@ -1324,41 +1331,69 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
     sd->layDirty = 0;
   }
   for (int i = 0; i < 6; i++) { o->rgb[i] = sd->layRgb[i]; o->cov[i] = sd->layCov[i]; o->w[i] = sd->layW[i]; o->h[i] = sd->layH[i]; }
-  o->mainT = main_t; o->subT = sub_t; o->blendEn = blend_en; o->subOp = sub_op; o->half = half; o->backEn = back_en;
-  o->objMain = sd->scrOn ? sd->scrObjM != 0 : (sceneScreen(sd) & 0x08) != 0;
-  memcpy(o->backdrop, sd->pal[0], 3);
+  sceneSetup(sd, o);
   return 1;
 }
-// The last bake's layers, whole (map_layers.h): the six pictures, and what else decided each pixel. The tilemap's cells
-// are drawn apart, on the screen and its margin (draw_ring on a canvas of that size), when a bake changed them.
+// One period of layer L in cells (map_layers.h): what draw_layer reads at each 8x8 corner.
+static uint32_t cornerCell(const Corner* c, const uint8_t* present, int nchips) {
+  if (c->chip >= nchips || !present[c->chip]) return 0;
+  return CT_CELL_ON | c->chip | (uint32_t)c->base << 10 | (c->fx ? CT_CELL_FX : 0) | (c->fy ? CT_CELL_FY : 0) | (c->prio ? CT_CELL_PRIO : 0);
+}
+static int sceneGrid(SceneData* sd, int L) {
+  const uint16_t* tiles = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t;
+  const int lw = L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, lh = L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3;
+  const Meta* metas = L == 2 ? sd->meta3 : sd->meta12; const uint8_t* present = L == 2 ? sd->pres3 : sd->pres12;
+  const int nmeta = L == 2 ? 256 : 512, nchips = L == 2 ? sd->nchips3 : 768, mapRing = L && (sd->mapBuilt & (1 << L));
+  if (!tiles || !metas || !present || lw <= 0 || lh <= 0 || (L == 2 && !sd->has_l3)) return 0;
+  int LW = lw * 16, LH = lh * 16;
+  if (mapRing) mapRingDims(lw, lh, &LW, &LH);
+  const int gw = LW / 8, gh = LH / 8;
+  if (sd->gridW[L] != gw || sd->gridH[L] != gh || !sd->grid[L]) {
+    free(sd->grid[L]); sd->grid[L] = (uint32_t*)malloc((size_t)gw * gh * sizeof(uint32_t)); sd->gridW[L] = gw; sd->gridH[L] = gh;
+    if (!sd->grid[L]) return 0;
+  }
+  for (int y = 0; y < gh; y++)
+    for (int x = 0; x < gw; x++) {
+      int mr = y / 2, mc = x / 2; const int k = (y & 1) * 2 + (x & 1);
+      if (mapRing) mapRingCell(lw, lh, mc, mr, &mr, &mc);
+      int tk = tiles[mr * lw + mc];
+      if (sd->held[L]) { const uint16_t hv = sd->held[L][(mr * 2 + k / 2) * (lw * 2) + mc * 2 + (k & 1)]; if (hv != 0xFFFF) tk = hv; }
+      sd->grid[L][(size_t)y * gw + x] = tk < nmeta ? cornerCell(&metas[tk].c[k], present, nchips) : 0;
+    }
+  return 1;
+}
+// The last bake's layers (map_layers.h): the three grids, the tilemap's own cells, and what else decided each pixel.
 int CtFieldSceneMapLayers(void* h, CtMapLayers* o) {
   SceneData* sd = (SceneData*)h;
-  static uint8_t ringPx[6][CT_MAP_RING_W * CT_MAP_RING_H * 3], ringCv[6][CT_MAP_RING_W * CT_MAP_RING_H];
-  static const SceneData* ringOf; static uint32_t ringGen;
+  static uint32_t ringCells[3][64 * 32];
+  static const SceneData* builtOf; static uint32_t builtGen;
   if (!sd || !o || !sd->bakeGen) return 0;
   memset(o, 0, sizeof *o);
-  if (!CtFieldSceneLayers(h, &o->s)) return 0;
+  sceneSetup(sd, &o->s);
   int CW, CH; sceneCanvasCells(sd, &CW, &CH);
   o->W = CW * 16; o->H = CH * 16;
   o->ox[1] = sd->l2ox; o->oy[1] = sd->l2oy; o->ox[2] = sd->l3ox; o->oy[2] = sd->l3oy;
   o->rowDx = sd->l3RowDx; o->rowN = sd->l3RowN; o->rowY0 = sd->l3RowY0;
   o->still = sd->stillBits; o->stillVx = sd->stillVx; o->stillVw = sd->stillVw; o->glow = sd->glowBand; o->vramOff = sd->vramOff;
-  o->ringCx = sd->rovCx; o->ringCy = sd->rovCy; o->ringLines = sd->rov[1].n && sd->rov[1].lines;
-  static const int ordLay[6] = { 2, 1, 0, 1, 0, 2 }, ordPri[6] = { 0, 0, 0, 1, 1, 1 };
-  const int fresh = ringOf != sd || ringGen != sd->bakeGen;
-  uint8_t palc[128][3]; memcpy(palc, sd->pal, sizeof palc);
-  for (int i = 0; i < 6; i++) {
-    const int L = ordLay[i];
-    if (!sd->rov[L].n || !sd->rovMask[L] || sd->rovW != o->W || sd->rovH != o->H) continue;
-    if (fresh) {
-      memset(ringCv[i], 0, sizeof ringCv[i]);
-      draw_ring(ringPx[i], ringCv[i], CT_MAP_RING_W, CT_MAP_RING_H, &sd->rov[L], CT_MAP_RING_M, CT_MAP_RING_M,
-                L == 2 ? sd->chips3 : sd->chips12, L == 2 ? sd->pres3 : sd->pres12, L == 2 ? sd->nchips3 : 768, palc,
-                ordPri[i], (uint8_t)(1 << L), NULL);
-    }
-    o->ringMask[L] = sd->rovMask[L]; o->ringRgb[i] = ringPx[i]; o->ringCov[i] = ringCv[i];
+  o->ringCx = sd->rovCx; o->ringCy = sd->rovCy; o->pal = (const uint8_t (*)[3])sd->pal;
+  const int fresh = builtOf != sd || builtGen != sd->bakeGen;
+  for (int L = 0; L < 3; L++) {
+    const uint8_t* present = L == 2 ? sd->pres3 : sd->pres12; const int nchips = L == 2 ? sd->nchips3 : 768;
+    if (fresh) sd->gridOk[L] = (uint8_t)sceneGrid(sd, L);
+    if (!sd->gridOk[L]) continue;
+    o->grid[L] = sd->grid[L]; o->gw[L] = sd->gridW[L]; o->gh[L] = sd->gridH[L]; o->chr[L] = L == 2 ? sd->chips3 : sd->chips12;
+    const RingOv* rv = &sd->rov[L];
+    if (!rv->n || !sd->rovMask[L] || sd->rovW != o->W || sd->rovH != o->H) continue;
+    if (fresh)
+      for (int i = 0; i < 64 * 32; i++) {
+        Corner c; ring_corner(rv->w[i], L == 2, &c);
+        ringCells[L][i] = !rv->on[i] ? 0 : !ring_low(rv->w[i], L == 2) ? cornerCell(&c, present, nchips) : !rv->lowOn ? 0 :
+          CT_CELL_ON | CT_CELL_LOW | (rv->w[i] & 0xFFu) | (uint32_t)c.base << 10 | (c.fx ? CT_CELL_FX : 0) | (c.fy ? CT_CELL_FY : 0) | (c.prio ? CT_CELL_PRIO : 0);
+      }
+    o->ring[L] = (CtMapRing){ sd->rovMask[L], ringCells[L], rv->lowOn ? rv->low : NULL, rv->hx, rv->vy, rv->tall, rv->narrow,
+                              rv->lines ? rv->lh : NULL, rv->lines ? rv->lv : NULL };
   }
-  ringOf = sd; ringGen = sd->bakeGen;
+  builtOf = sd; builtGen = sd->bakeGen;
   return 1;
 }
 // The layer each pixel of the last bake moves with (SceneData.bakeMotCov), the coverage's size; NULL before the first.
