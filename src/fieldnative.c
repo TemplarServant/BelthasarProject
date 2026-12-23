@@ -226,11 +226,11 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       int cv[6];
       for (int i = 0; i < 6; i++) cv[i] = act[i] ? crow[i][tab[i * W + X]] : 0;
       const int xv = fx ? x1 - fx->viewX : 0, inView = xv >= 0 && xv < 256;
-      // the iris: window 1 takes BG1 and BG2 off the screen inside its row
+      // the iris: window 1 takes BG1 and BG2 off the screen inside its row, or one of them (C0/264F's circle: BG1)
       const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];
       // ...or BG3 (the fixed circles, C0/2514 and C0/2589)
       const int noBg3 = fx && fx->bg3M && y1 < 224 && fx->bg3M[(size_t)y1 * w + x1];
-      const int off = iris ? BL1 | BL2 : noBg3 ? BL3 : 0, mT = mainT & ~off, sT = subT & ~off;
+      const int off = iris ? fx->irisOff : noBg3 ? BL3 : 0, mT = mainT & ~off, sT = subT & ~off;
       // the colour window: the math, the sum with the sub screen included, inside its row alone (field_window.c)
       const int colIn = fx && fx->colOn && y1 < 224 && xv >= (fx->colL[y1] < 0 ? 0 : fx->colL[y1]) && xv <= (fx->colR[y1] > 255 ? 255 : fx->colR[y1]);
       const int colOut = fx && fx->colOn && !colIn;
@@ -280,7 +280,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       const int bare = noBg3 && !L->objMain && !mc && !(fx->colMath & 0x20);
       int sprPal = 0xFF, capFront = 0, part = 0;         // (part: a pixel of other art that lets some of the map show)
       if (spfRow[X] && !bare && !(L->objMain && (mT & BL3) && cv[5]) && !(colOut && !L->objMain)) {
-        int fg = !iris && (((fgT & BL1) && cv[4]) || ((fgT & BL2) && cv[3]));
+        const int fgN = fgT & ~off, fg = ((fgN & BL1) && cv[4]) || ((fgN & BL2) && cv[3]);
         if (spfRow[X] == 2 || !fg) {
           if (spaRow && spaRow[X] < 255) part = spaRow[X];
           else { memcpy(c, spRow + X * 3, 3); sprPal = sppRow[X]; }
