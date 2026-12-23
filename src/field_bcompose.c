@@ -119,8 +119,12 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // The run-off's mosaic (battleMosaicApply), before the effect layer and the sprites. The line above the picture is
   // the arena's own, as the rows below were drawn: the canvas at the row's scroll, under the frame's brightness.
   static uint8_t mosFb[CAMW * CAMH * 3];           // (the mosaic's picture: the foreground pass puts its blocks back)
-  g_bMosOn = !fm->defeatHold && CtBattleMosaicRows(bmem, CAMH, g_bMosSize, g_bMosSrc) > 0;
+  uint8_t mosBand[CAMH];
+  g_bMosOn = !fm->defeatHold && CtBattleMosaicRows(bmem, CAMH, g_bMosSize, g_bMosSrc, mosBand) > 0;
   if (g_bMosOn) {
+    battleMosaicArenaRows(mosBand);
+    for (int y = 0; y < CAMH; y++)                 // (the band rows the view shows as arena, a mod: gBattleFxArenaRows)
+      if (gBattleFxArenaRows[y]) { g_bMosSize[y] = g_bMosArenaSize[y]; g_bMosSrc[y] = g_bMosArenaSrc[y]; }
     static uint8_t mosPre[CAMW * CAMH * 3]; uint8_t mosAbove[CAMW * 3];
     if (fm->bRaise) memcpy(mosAbove, bRaiseTop + bRow * (size_t)(fm->bRaise - 1), bRow);
     else if (!map->rgb) memcpy(mosAbove, fb, bRow);
@@ -129,7 +133,8 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         const uint8_t* c = map->rgb + ctFrameMapWrap(map, fm->camx + x + arenaD[0], fm->camy - 1 + arenaD[1]) * 3;
         for (int k = 0; k < 3; k++) mosAbove[x * 3 + k] = (uint8_t)(g_frameScreen.level <= 0 ? 0 : g_frameScreen.level < 15 ? c[k] * g_frameScreen.level / 15 : c[k]);
       }
-    battleMosaicApply(fb, CAMW, 0, mosAbove, mosPre);
+    battleMosaicApply(fb, CAMW, 0, mosAbove, mosPre, g_bMosSize, g_bMosSrc);
+    battleMosaicTop(bRaiseTop, fm->bRaise, CAMW, 0);
     memcpy(mosFb, fb, sizeof mosFb);
     // ...and the BG pixel a sprite is the sub pixel of (g_objSubMask, built above from each pixel's own place) is the
     // block's too: the PPU applies the mosaic per BG before priority, so the pixel on top of a block's every column is
@@ -268,8 +273,18 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         memmove(g_bwFb, g_bwFb + bwRow * (size_t)fm->bRaise, bwRow * (size_t)(CAMH - fm->bRaise));
         memmove(bcov, bcov + (size_t)bwW * fm->bRaise, (size_t)bwW * (CAMH - fm->bRaise));
       }
-      if (g_bMosOn)                                // the flee's mosaic, on the view's own block grid
-        battleMosaicApply(g_bwFb, bwW, bx0, fm->bRaise ? bwRaiseTop + bwRow * (size_t)(fm->bRaise - 1) : NULL, g_bwPre);
+      if (g_bMosOn) {                              // the flee's mosaic, on the view's own block grid -- beside the HUD too
+        static uint8_t bwAbove[FIELD_WMAX * 3];    // (the line above the picture: the map's, as the view's mosAbove; past
+        memcpy(bwAbove, fm->bRaise ? bwRaiseTop + bwRow * (size_t)(fm->bRaise - 1) : g_bwFb, bwRow);   //  the room's edge the top row)
+        for (int x = 0; !fm->bRaise && x < bwW; x++) {
+          const int ax = fm->camx - bx0 + x + bwD[0];
+          if ((ax < edge->x0 || ax >= edge->x1) && (!edge->wrapX || (bext && !bext->fill))) continue;
+          memcpy(bwAbove + (size_t)x * 3, map->rgb + ctFrameMapWrap(map, ax, fm->camy - 1 + bwD[1]) * 3, 3);
+        }
+        battleMosaicApply(g_bwFb, bwW, bx0, bwAbove, g_bwPre, g_bMosArenaSize, g_bMosArenaSrc);
+        battleMosaicTop(bwRaiseTop, fm->bRaise, bwW, bx0);
+        memcpy(g_bMosWideLast, g_bwFb + bwRow * (size_t)(CAMH - 1 - fm->bRaise), bwRow);   // (for the lines below: fieldTallMosaic)
+      }
       if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, bmem, &fm->liveHost, bx0);
       if (fm->bRaise) {
         memmove(g_bwFb + bwRow * (size_t)fm->bRaise, g_bwFb, bwRow * (size_t)(CAMH - fm->bRaise));

@@ -390,16 +390,47 @@ static const uint16_t* battleFleeObjPal(const CtBattleHost* h, int cmb, const ui
 // shadow, and HDMA channel 6 feeds it on the arena's lines (CtBattleMosaicRows -> g_bMosSize / g_bMosSrc). `fb` is W
 // wide with the view's column 0 at vx; `above` = the composite's line above the picture, or NULL. battle_flee.md.
 uint8_t g_bMosSize[CAMH]; int16_t g_bMosSrc[CAMH]; int g_bMosOn;
+uint8_t g_bMosArenaSize[CAMH]; int16_t g_bMosArenaSrc[CAMH]; uint8_t g_bMosWideLast[CT_MOT_W * 3];
+// The same for an arena drawn on the HUD band's rows (the mods: the widescreen's columns beside the HUD, the rows a
+// lowered box leaves): the band reads its own shadow (no mosaic), so such a row goes on with the block grid of the
+// arena row nearest it, towards the screen's middle first -- the rule of its scroll and its colour math.
+void battleMosaicArenaRows(const uint8_t* band) {
+  memcpy(g_bMosArenaSize, g_bMosSize, sizeof g_bMosArenaSize); memcpy(g_bMosArenaSrc, g_bMosSrc, sizeof g_bMosArenaSrc);
+  for (int y = 0; y < CAMH; y++) {
+    if (!band[y]) continue;
+    int best = -1;
+    for (int d = 1, dir = y < CAMH / 2 ? 1 : -1; d < CAMH && best < 0; d++) {
+      const int a = y + dir * d, b = y - dir * d;
+      if (a >= 0 && a < CAMH && !band[a]) best = a;
+      else if (b >= 0 && b < CAMH && !band[b]) best = b;
+    }
+    if (best < 0 || g_bMosSize[best] <= 1) continue;
+    const int sz = g_bMosSize[best], v = y - g_bMosSrc[best];
+    g_bMosArenaSize[y] = (uint8_t)sz; g_bMosArenaSrc[y] = (int16_t)(y - ((v % sz) + sz) % sz);
+  }
+}
 // The fight's sprites and strip as the NMI uploaded them, a frame after they were computed: the compose's OAM mirror
 // (battle.c CtBattleOamShown) and the strip's posted image (CF/E334-E3C0: g_bStripShown). The registers HDMA feeds
 // from the line-64 shadows are read in the frame itself. disasm/notes/battle_picture_lags.md.
 CtBattleHost g_bOamHost; uint8_t g_bStripShown[sizeof ((CtBattleHost*)0)->stripVram]; int g_bStripOn;
-void battleMosaicApply(uint8_t* fb, int W, int vx, const uint8_t* above, uint8_t* pre) {
+// ...and on the `n` lines a held picture (a mod: fieldBattleCompose's bRaise) shows above the SNES's line 0: the same grid.
+void battleMosaicTop(uint8_t* top, int n, int W, int vx) {
+  const int sz = g_bMosArenaSize[0];
+  for (int r = n - 1; r >= 0 && sz > 1; r--) {                     // (upwards: a block's first line is read before it is written)
+    const int v = r - n - g_bMosArenaSrc[0], s = r - ((v % sz) + sz) % sz;
+    const uint8_t* q = top + (size_t)(s < 0 ? 0 : s) * W * 3;
+    for (int x = 0; x < W; x++) {
+      const int o = x - (((x - vx) % sz) + sz) % sz;
+      memmove(top + ((size_t)r * W + x) * 3, q + (size_t)(o < 0 ? 0 : o) * 3, 3);
+    }
+  }
+}
+void battleMosaicApply(uint8_t* fb, int W, int vx, const uint8_t* above, uint8_t* pre, const uint8_t* size, const int16_t* src) {
   memcpy(pre, fb, (size_t)W * CAMH * 3);
   for (int y = 0; y < CAMH; y++) {
-    int sz = g_bMosSize[y];
+    int sz = size[y];
     if (sz <= 1) continue;
-    const uint8_t* srow = g_bMosSrc[y] >= 0 ? pre + (size_t)g_bMosSrc[y] * W * 3 : above ? above : pre;
+    const uint8_t* srow = src[y] >= 0 ? pre + (size_t)src[y] * W * 3 : above ? above : pre;
     for (int x = 0; x < W; x++) {
       int v = x - vx, o = v - ((v % sz) + sz) % sz + vx;           // ppu.c:424 `lx -= lx % mosaicSize`
       if (o < 0) o = 0;

@@ -155,11 +155,7 @@ void fieldMenuOpenInput(FieldMain* fm) {
       fm->menuOpt = fm->s7[MR_RIBBON_OPTION] < 6 ? fm->s7[MR_RIBBON_OPTION] : 0;           // ribbon opens on $0411 (Equip/Status unless remembered)
       { const char* mo = getenv("CT_MENUOPT"); if (mo) fm->menuOpt = atoi(mo); }   // test only: force the initial option
       fm->menuScreen = 0;                                      // ...on the ribbon (C2/8076: mode-1 $0067=0)
-      fm->menuStatSlot = 0;                                    // char-select cursor defaults to the lead (slot 0);
-      for (int k = 0; k < 3; k++) if (!(fm->s7[BR_PARTY_CHAR_ID + k] & 0x80)) { fm->menuStatSlot = k; break; }  // it persists across
-      if (curMem) fm->menuStatSlot = (fm->s7[MR_EQUIP_MEMBER_ROW] + fm->s7[MR_EQUIP_MEMBER_SCROLL]) % 3;   // (remembered: C2/99EA `LDA $0412 / ADC $0413`)
-      fm->menuStat0412 = fm->menuStatDimSlot = fm->menuStatSlot;
-                                                           //   enter/back-out and only resets on a ribbon tab change
+      fm->menuStatSlot = fm->menuStat0412 = fm->menuStatDimSlot = 0;   // (the member cursor: menuRibbonMembers, at S0)
       if (fm->inWorld) {
         fm->s7[MR_WORLD_LOOP_STATE] = 5;                                    // C2/35F3 `LDA #05 / STA $027C` -- the poll's only
                                                            // effect. The overworld never writes $0407, so the
@@ -261,6 +257,7 @@ void fieldWideLatchFrame(FieldMain* fm) {
       int sx = ax - fm->camx, sy = ay - fm->camy;
       int held = pl && shown && !romList[o] && (sx < fm->wideX || sx >= fm->wideX + CAMW);
       if (pl && !held) { memset(&fm->sidePlay[o], 0, sizeof fm->sidePlay[o]); continue; }   // latched: the ROM's, in the list below
+      if (!CtSceneActorInRoom(fm->f.vm, o)) continue;        // (no place yet: it stands at the map's (0, 0))
       const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
       int cls = w7[FV_OBJ_STATE + o * 2], vis = w7[0x1A81 + o * 2];
       if (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80)) continue;
@@ -269,23 +266,30 @@ void fieldWideLatchFrame(FieldMain* fm) {
       // reach the 256 view (24 px either side of its foot) is the sides' whatever the band says.
       if (sx > fm->wideX - 24 && sx < fm->wideX + CAMW + 24 && !shown) continue;
       if (sx < -48 || sx >= fm->wideW + 48 || sy < -16 || sy >= CAMH + 64) continue;
-      int tf = (w7[FV_OBJ_PRIO + o * 2] & 0x30) == 0x30, bf = (w7[FV_OBJ_PRIO + 1 + o * 2] & 0x30) == 0x30;
+      const int tp = (w7[FV_OBJ_PRIO + o * 2] >> 4) & 3, bp = (w7[FV_OBJ_PRIO + 1 + o * 2] >> 4) & 3;   // each half's OBJ priority
       int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
       uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
       int af = an ? animTickActor(&fm->sidePlay[o], an, al, am, ai, ail, alp, ast, agen, CtSceneActorMoving(fm->f.vm, o), 0,
                                   CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : (fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);
-      g_sideObjs.e[g_sideObjs.n++] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay, (uint8_t)tf, (uint8_t)bf, -1 };
+      g_sideObjs.e[g_sideObjs.n++] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay, (uint8_t)tp, (uint8_t)bp, -1 };
       fm->sideShown[o] = 1;
     }
   }
 }
-// ...and their drawing, behind the ROM's own sprites.
-void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw) {
+// The animation frame the sides show object `o` in this frame, or -1: not theirs.
+int fieldWideObjFrame(int o) {
+  for (int k = 0; k < g_sideObjs.n; k++) if (g_sideObjs.e[k].obj == o) return g_sideObjs.e[k].af;
+  return -1;
+}
+// ...and their drawing, behind the ROM's own sprites, by the view's rules: each half at its OBJ priority, a half of
+// priority 0 / 1 behind the map (`sten`, the view's) -- for an object standing in the room; past its edge there is no map.
+void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten) {
+  const CtFrameEdge* edge = &map->edge;
   for (int k = 0; k < g_sideObjs.n; k++) {
     const CtFrameSheetObj* q = &g_sideObjs.e[k];
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
     drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
-               NULL, NULL, NULL, fw);
+               NULL, NULL, edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);
   }
 }
 
