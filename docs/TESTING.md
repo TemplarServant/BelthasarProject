@@ -489,13 +489,14 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
 
 * The screen is drawn at the PICTURE's lines. The naming's bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG) were
   cut from the oracle's FRAME, which centres the 224-line picture in a 239-line frame (snes/ppu.c ppu_putPixels:
-  line y at frame row 2y + 16), and keep its 8-line head: field.c draws them `NS_HEAD` lines up (the selector,
+  line y at frame row 2y + 16), and keep its 8-line head: src/menu_name_pic.c draws them `NAME_HEAD` lines up (the selector,
   drawn from the ROM since 2026-12-14, is at the picture's lines by construction). Until 2026-11-13 the
   whole screen was 8 lines below the cartridge's (leg 49, Robo's naming: ink on lines 16-222 for the cartridge's
   8-214) and `tools/naming_cmp.py` compared it four thumbnail rows off to fit; it compares row for row now. The
-  mutation `NS_HEAD 0` turns the keyboard's and the selector's checks red.
+  mutation `NAME_HEAD 0` turns the keyboard's and the selector's checks red.
 * The PICTURE is graded against the cartridge frame by frame by `tools/naming_cmp.py`: `menu-naming-screen-vs-oracle`
-  (the keyboard), `menu-naming-boot-selector-vs-oracle` (a blank cart from power-on through the selector, the prompt,
+  (the keyboard), `menu-naming-quotes-and-full-name-vs-oracle` (the two quotes, the arrows over a full name),
+  `menu-naming-boot-selector-vs-oracle` (a blank cart from power-on through the selector, the prompt,
   the keyboard and the close), `menu-naming-boot-confirm-in-fade-vs-oracle` (A inside the fade-in),
   `menu-naming-marle-direct-vs-oracle` (a later naming: no selector, no prompt). These replaced the own-reference
   `field-atbsel-shot-*` / `field-atbsel-typewriter-step*` pins (CT_ATBSELSHOT is gone).
@@ -2885,6 +2886,16 @@ cartridge, the port's next vblank; OPEN, the CPU-timing class): if it is ever po
 checking the identical counts stay whole. A count below the whole with captions in the differing frames is the plane;
 without, look at the fades and sprites first (05D after f905 has an NPC the port does not draw, which is why the span
 stops there). Mutations: no 274D leg, the attribute's palette, the plane never flagged.
+
+### field-caption-under-the-colour-window-vs-rule-cartridge (`python tools/caption_plane_cmp.py 057`)
+
+An ending's credits over a lit rectangle, scene 057 (disasm/notes/field_caption_plane.md sec. 10): BG3 alone on the main
+screen, the map and the people reaching the picture only through the sum the colour window allows. The same state as the
+check above, with the location byte of 05B's exit changed on both sides (`E1 57`), so the port loads the scene itself. Port
+f9-f900 must be the cartridge's f+2, the whole picture, at that one alignment. Letters missing over the rectangle: the
+window's pass took them for the map (FIELD_COL_CAPTION). People outside the rectangle: the sub-screen sprite's arm is gone.
+Letters alone one frame late: the upload before the picture is gone (CtVmCaptionNmi on the job left in `$46`). Mutations: each of the three,
+and the letters' own colour math. The same rule in the frames between: `tools/native_fx_check.py lit`.
 
 ### field-chest-box-closed-by-camera-vs-rule-cartridge (`python tools/chest_box_close_cmp.py`)
 

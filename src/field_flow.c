@@ -101,6 +101,7 @@
 #include "field_frameloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "crash_report.h"
 #include "field_flow.h"
+#include "field_wide_scenes.h"
 #include "field_sound.h"
 #include "field_state.h"
 #include "field_ram.h"
@@ -251,25 +252,30 @@ void fieldWideLatchFrame(FieldMain* fm) {
   if (fm->wideW > CAMW && fm->f.vm && !fm->battleCompose) {
     int romList[64] = {0};
     for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64 && !fm->sten[k]) romList[o] = 1; }
+    const WideSceneView view = { fm->f.loc, fm->frameNo, fm->camx, fm->wideX, fm->wideW };
+    fieldWideScenesStep(fm->f.vm, &view, romList);
     for (int o = 0; o < fm->nact && o < 64; o++) {   // (the lead too: a scene walks it out of the window like any object --
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);   //  Crono in 0BA's attract, gone in the left side)
       int shown = fm->sideShown[o]; fm->sideShown[o] = 0;
+      const WideScenePic* own = fieldWideScenePic(o);        // (the scenes the mod adjusts: a picture that is not its state)
+      if (own && own->out) continue;
+      if (own) { ax = own->x; ay = own->y; fa = own->facing; }
       int sx = ax - fm->camx, sy = ay - fm->camy;
       int held = pl && shown && !romList[o] && (sx < fm->wideX || sx >= fm->wideX + CAMW);
-      if (pl && !held) { memset(&fm->sidePlay[o], 0, sizeof fm->sidePlay[o]); continue; }   // latched: the ROM's, in the list below
-      if (!CtSceneActorInRoom(fm->f.vm, o)) continue;        // (no place yet: it stands at the map's (0, 0))
+      if (pl && !held && !own) { memset(&fm->sidePlay[o], 0, sizeof fm->sidePlay[o]); continue; }   // latched: the ROM's, in the list below
+      if (!own && !CtSceneActorInRoom(fm->f.vm, o)) continue;   // (no place yet: it stands at the map's (0, 0))
       const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
       int cls = w7[FV_OBJ_STATE + o * 2], vis = w7[0x1A81 + o * 2];
-      if (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80)) continue;
+      if (!own && (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80))) continue;
       // The window's own band is the ROM's, by its latch (C0/B127 latches by tiles, a frame after the crossing): an
       // object the sides drew last frame stays theirs until the ROM latches it, and an unlatched one whose sprite cannot
       // reach the 256 view (24 px either side of its foot) is the sides' whatever the band says.
-      if (sx > fm->wideX - 24 && sx < fm->wideX + CAMW + 24 && !shown) continue;
+      if (sx > fm->wideX - 24 && sx < fm->wideX + CAMW + 24 && !shown && !own) continue;
       if (sx < -48 || sx >= fm->wideW + 48 || sy < -16 || sy >= CAMH + 64) continue;
       const int tp = (w7[FV_OBJ_PRIO + o * 2] >> 4) & 3, bp = (w7[FV_OBJ_PRIO + 1 + o * 2] >> 4) & 3;   // each half's OBJ priority
       int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
       uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
-      int af = an ? animTickActor(&fm->sidePlay[o], an, al, am, ai, ail, alp, ast, agen, CtSceneActorMoving(fm->f.vm, o), 0,
+      int af = an ? animTickActor(&fm->sidePlay[o], an, al, am, ai, ail, alp, ast, agen, own ? own->moving : CtSceneActorMoving(fm->f.vm, o), 0,
                                   CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : (fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);
       g_sideObjs.e[g_sideObjs.n++] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay, (uint8_t)tp, (uint8_t)bp, -1 };
       fm->sideShown[o] = 1;
@@ -630,6 +636,7 @@ void fieldFadeFrame(FieldMain* fm) {
           // scene load: fieldLoad seeded the new mask, and CtSceneLoadCameraEntry above seeds the camera from the
           // arrival tile.
           memset(fm->animPlay, 0, sizeof fm->animPlay); memset(&fm->pPlay, 0, sizeof fm->pPlay); memset(fm->sidePlay, 0, sizeof fm->sidePlay); memset(fm->tallPlay, 0, sizeof fm->tallPlay); memset(fm->sideShown, 0, sizeof fm->sideShown);
+          fieldWideScenesReset();
           fm->pIdleCtr = 0; fm->pBlink = 0; fm->pAnimMode = 0;        // reset the field idle-blink timer on a scene change
           // C0/0103 / C0/01CC JSR C0/7F7E -> 7F87-7F95: the load clears the whole page $7E:1D00-1DFF by DMA (C0/2DF1), the
           // controller's momentum $1D2A/$1D2B with it; this host's controller page is that page (MEASURED, leg 134, loc 0F4 -> 0F5:

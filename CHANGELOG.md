@@ -10,11 +10,17 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Field
+- The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
+  over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
+- Frames between (a mod): the map no longer flashes outside that rectangle.
+
 ### Menu
 - With the cursor memory on, the menu opens on a member who is still there: after the party changed, the Equip preview
   could show nobody selected and the gear of someone who had left.
 - The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
   past the last tech.
+- The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
 
 ### Widescreen and larger pictures (options)
 - A spell's figure is drawn once: Frog Squash showed a second frog beside the first and another upside down above it,
@@ -23,6 +29,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   above the view, as it does in the middle (#371).
 - A character standing outside the original view is no longer drawn behind the furniture in front of which they sit: the
   Elder of Porre had no head (#375). Nor is a glow the room covers drawn over it there.
+- Scenes that count on the original screen's edge no longer show it beside the view: the soldiers who arrest Crono, the enemies
+  of Heckran's cave and the bones on Zenan Bridge come in from the edge of the picture instead of appearing, a knight, Ozzie
+  and a figure in the Denadoro Mountains walk out of it instead of vanishing, and Truce Canyon's bird is there from the start (#50).
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
 - With the frames between on, on a display faster than 60 Hz, a scene's light falls on the figures too: the lights of the fair
   at night, those of Frog's Burrow and of the Sun Keep of 65,000,000 B.C. They were left out of it. In the last talk at

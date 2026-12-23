@@ -629,6 +629,7 @@ static void owObjsDecode(CtFrameObjs* fo, const World* w, uint8_t obsel, const C
     q->tile = (uint16_t)(word & 0x1FF); q->hflip = (word & 0x4000) != 0; q->vflip = (word & 0x8000) != 0;
     q->pal = (uint8_t)((word & 0x0E00) >> 9); q->prio = (uint8_t)((word & 0x3000) >> 12);
     q->owner = -1; q->ownerX = q->ownerY = 0; q->gated = 0;
+    q->sheet = -1; q->frame = q->unit = 0;
   }
   for (int t = 0; t < 512; t++) {
     unsigned objAdr = ((unsigned)(obsel & 7) << 13) + ((t & 0x100) ? (((unsigned)((obsel >> 3) & 3) + 1) << 12) : 0u);

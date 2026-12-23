@@ -4,6 +4,7 @@ whole picture.
 
     python tools/caption_plane_cmp.py                 the graded segments (below)
     python tools/caption_plane_cmp.py <first> <last>  one span at the plain alignment, every differing frame listed
+    python tools/caption_plane_cmp.py 057 [<first> <last>]   scene 057's credits, by the same exit (default 9 900)
 
 The roll is scenes 05B-05F: each fn0 runs `29 xx` (C0/3E84: the caption font to BG3's characters, $0BE9 -> BG3SC's size
 at the load's C0/0AFE), obj1's function `2C 00 00 / 2A / 2B` clears BG3's two tilemap halves (C0/274D -> C0/75A0 ->
@@ -24,9 +25,18 @@ are 0; the tool still finds d per scene (-5..9, the most identical frames) and p
 05D is graded to its exit (the port leaves it after f1348): its NPCs are loaded hidden and shown by obj1's `7C`; obj6's
 sprite 186 (`82 B3`) comes from the extractor's sweep of every scene's loads (sec. 9).
 
-Regression check: field-caption-plane-staff-roll-vs-rule-cartridge.
+057 (scene 87, an ending's credits): BG3 alone is on the main screen (`$212C` 04), and the map and the sprites reach the
+picture only through the sum with the sub screen (`$212D` 13), which the colour window allows inside a rectangle. Both
+sides get there through 05B's own exit with one byte of it changed, the location (`E1 5C 00 08 08` -> `E1 57 ..`,
+$7F:22D6): PEEK_POKE on the cartridge, the same byte in the port's seed. The port loads the scene itself. Prints
+  caption-window: 057 <k>/<n> frames identical at d=+0
+at that one alignment, so a caption that comes or goes a frame apart from the rest is a differing frame. Sec. 10.
+
+Regression checks: field-caption-plane-staff-roll-vs-rule-cartridge, field-caption-under-the-colour-window-vs-rule-cartridge.
 """
+import atexit
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -37,17 +47,19 @@ from ctlib import peekshots  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CT = os.path.join(ROOT, 'build', 'ct.exe')
 FIELD = os.path.join(ROOT, 'build', 'Belthasar.exe')
-OUT = os.path.join(ROOT, 'build', '_caption_plane')
+OUT = os.path.join(ROOT, 'build', '_caption_plane', str(os.getpid()))   # (its own: three checks run at once)
 STATE = os.path.join(ROOT, 'saves', 'field_re', 's5b_roll_f2280.state')
 BASE = os.path.join(ROOT, 'saves', 'field_re', 's19_power_tab.state')
 RULE = dict(os.environ, CT_ORACLE_LOGICAL='1')
 W, H = 256, 224
 SEGMENTS = [('05C', 40, 500), ('05D', 560, 1348)]     # port frames; 05B's are the seed's (its VRAM is not in a seed)
 SHIFTS = range(-5, 10)
+EXIT_LOC = 0x122D6                                     # the location byte of 05B's exit `E1 5C 00 08 08`, $7F:22D6
 
 
-def ensure_seed():
+def ensure_seed(loc=None):
     os.makedirs(OUT, exist_ok=True)
+    atexit.register(shutil.rmtree, OUT, True)
     if not os.path.exists(STATE):
         tp = os.path.join(OUT, '_tp.state')
         subprocess.run([CT, '--teleport', '91', '8', '8', '0', '--from', BASE, '--frames', '200', '--out', tp],
@@ -56,8 +68,13 @@ def ensure_seed():
                        env=dict(RULE, PEEK_SAVE=STATE), capture_output=True)
     raw = os.path.join(OUT, '_seed.raw')
     subprocess.run([CT, '--peek', STATE, raw, '--btnscript', '0:0'], cwd=ROOT, env=RULE, capture_output=True)
-    lw = os.path.join(OUT, '_seed.lakewram')
-    open(lw, 'wb').write(b'#lakewram\nRAM:131072:' + open(raw + '.wram', 'rb').read())
+    lw = os.path.join(OUT, '_seed.lakewram' if loc is None else '_seed_%03X.lakewram' % loc)
+    w = bytearray(open(raw + '.wram', 'rb').read())
+    if loc is not None:
+        if w[EXIT_LOC - 1:EXIT_LOC + 4] != b'\xe1\x5c\x00\x08\x08':
+            sys.exit('caption-window: the exit is not at $%05X' % EXIT_LOC)
+        w[EXIT_LOC] = loc
+    open(lw, 'wb').write(b'#lakewram\nRAM:131072:' + w)
     return lw
 
 
@@ -76,8 +93,8 @@ def port(lw, frames):
     return out
 
 
-def oracle(ks):
-    got = peekshots.shots(STATE, '0:%d' % max(ks), ks, env=RULE, prefix=os.path.join(OUT, 'c'))
+def oracle(ks, env=RULE):
+    got = peekshots.shots(STATE, '0:%d' % max(ks), ks, env=env, prefix=os.path.join(OUT, 'c'))
     out = {}
     for k in ks:
         fb = open(got[k], 'rb').read()
@@ -95,7 +112,20 @@ def same_px(p, c):
     return sum(1 for i in range(W * H) if p[3 * i:3 * i + 3] == c[3 * i:3 * i + 3])
 
 
+def credits_057(first=9, last=900):
+    frames = list(range(first, last + 1))
+    pp = port(ensure_seed(0x57), frames)
+    cc = oracle([k + 2 for k in frames], dict(RULE, PEEK_POKE='%X=57' % EXIT_LOC))
+    bad = [k for k in frames if pp[k] != cc[k + 2]]
+    for k in bad[:8]:
+        print('caption-window: f%d %d/%d identical' % (k, same_px(pp[k], cc[k + 2]), W * H))
+    print('caption-window: 057 %d/%d frames identical at d=+0' % (len(frames) - len(bad), len(frames)))
+    return 0
+
+
 def main():
+    if sys.argv[1:2] == ['057']:
+        return credits_057(*map(int, sys.argv[2:4]))
     lw = ensure_seed()
     if len(sys.argv) > 2:
         a, b = int(sys.argv[1]), int(sys.argv[2])

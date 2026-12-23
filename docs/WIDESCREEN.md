@@ -118,6 +118,12 @@ animate, the gulls' whole flight) a copy of its block takes that op's steps -- i
 the flaps and the 30-frame glide at their own dwell (`owGhosts` in host_world.c, world.c `CtWorldGhostStep`); the game's state is not
 changed.
 
+Some scripts count on the 256 columns: they place an object just past them and walk it in, or walk it out and hide it there. In
+the sides it appeared or vanished in the open. Those scenes have a row each in `src/field_wide_scenes.c` (issue #50): the soldiers
+of the arrest and the enemies of Heckran's cave and Zenan Bridge come in from the picture's edge; a knight and Ozzie on
+the bridge and the figure on Denadoro's ledge walk out of it; Truce Canyon's bird stands there from the start. Picture only, on
+with the widescreen; the scenes and their numbers are in disasm/notes/wide_side_scenes.md.
+
 ## The special sequences and fights
 
 The `$C3` stages (the race, the panoramas, the ending) draw their sides from their own layers at their own scroll
@@ -413,6 +419,7 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
 | `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`) |
 | `tools/wide_sides_cmp.py` | the sides by the view's rules: an off-view object's priorities, an effect's figure drawn once, a flee's mosaic beside the HUD and past the view (checks `wide-side-object-keeps-its-halves-priorities`, `wide-battle-fx-figure-is-drawn-once`, `wide-flee-mosaic-covers-the-mods-arena`) |
+| `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
 | `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (check `display-extra-lines-show-the-room`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |

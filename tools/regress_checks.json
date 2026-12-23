@@ -32500,6 +32500,366 @@
       ]
     },
     {
+      "name": "field-sprite-ids-name-the-live-tiles",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "173",
+        "--loadwram",
+        "saves/attract_demo_battle_pre.lakewram"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids",
+        "CT_SHOTS_AT": "700",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "saves/attract_demo_battle_pre.lakewram",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 531 agree 522 | another frame 9, some units 0, no unit 0, no sheet 0 | hidden 273",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 177 agree 169 | another frame 0, some units 8, no unit 0, no sheet 0 | hidden 91"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "THE IDS OF THE FIELD'S SPRITES (frame.h CtFrameObj sheet / frame / unit, what an HD pack replaces a figure by; docs/DECOUPLING_PLAN.md, P6). CT_IDCHECK compares every visible figure's live 16x16 pixels (the OAM entry's tiles in the VRAM the NMI shows it with) with the unit its ids name in ct_assets.dat. The run is the attract demo's fight of scene 0AD and the return from it: C0/CB0A rebuilds the live records from the frame the fight left in $0F01,X without a template, so a tag taken from the last template (g_ctAnimShown) names the wrong frame until each member moves -- 104 figures of 531.\n\nTHE 17 THAT DO NOT AGREE are all in the first 8 frames (Crono and the enemy, and Frog in frame 0): the seed is a WRAM page, which carries no VRAM, so the tiles are what the arena holds until each object's first template. A run that boots its scene has none: over the attract demo 76,154 visible figures of 76,154 agree (2026-12-22).",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "g_ctOamTagFrame[k] = cls == 3 ? 0 : held != 0xFF ? (uint8_t)held : r[FV_OBJ_FRAME + obj];",
+          "replace": "g_ctOamTagFrame[k] = g_ctAnimShown[obj >> 1] != 0xFF ? g_ctAnimShown[obj >> 1] : r[FV_OBJ_FRAME + obj];   /* MUT */",
+          "why": "The live records of a party back from a fight come from C0/CB0A, not from the drain's template: the last template's frame is the one before the fight."
+        },
+        {
+          "file": "src/move.c",
+          "find": "*ctRecordFrame(r, idx) = r[FV_OBJ_FRAME + idx];",
+          "replace": "*ctRecordFrame(r, idx) = 0xFF;   /* MUT */",
+          "why": "$0F01,X is not always what is on the screen: at f489, back from the fight, the enemy's reads 0 while its records and tiles are frame 4's."
+        },
+        {
+          "file": "src/field_sprite.c",
+          "find": "q->unit = (uint8_t)unit;",
+          "replace": "q->unit = (uint8_t)(unit ^ 1);   /* MUT */",
+          "why": "The OAM copy takes an object's records in order, so an entry's unit is its record's number."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-two-enemies-in-one-slot",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "226"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids2",
+        "CT_SHOTS_AT": "120",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 79 agree 79 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 12",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 598 agree 598 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 22"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "Scene 0E2's script puts two pairs of enemies in the same slot: objects 17 and 21, and 18 and 22, have one $1700,X and one $0D00,X, so both show the frame the last one wrote to the records and the tiles. The id of a sprite's frame therefore belongs to the record set, not to the object. With it every visible figure agrees, here and in all 512 scenes entered cold (160,794 figures in their first 120 frames, 2026-12-22). See field-sprite-ids-name-the-live-tiles.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "  return &g_ctRecordFrame[((r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8)) >> 3) & 0x7F];",
+          "replace": "  return &g_ctRecordFrame[(idx >> 1) & 0x7F];   /* MUT: by object */",
+          "why": "By object, objects 21 and 22 are tagged with their own frame while the records hold the frame of 17 and 18."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-a-big-sprite-after-the-menu",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "247",
+        "--play",
+        "w:120;m:60;w:120;b:60;w:300"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids3",
+        "CT_SHOTS_AT": "500",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 294 agree 294 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 588 agree 588 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "Scene 0F7 holds a 24-piece sprite (class 3, sheet 471). Neither writer of the live records touches one -- the drain's class switch and C0/CB0A's both end in `CLC / RTS` (C0/CAFF, C0/CB2F) -- and its own, C0/E12A, stages frame 0 only (C0/E14A `LDA #00 / STA $0F01,X`), so its id's frame is 0 whatever $0F01,X says. The menu's reload runs C0/A7E9 again, which sets $0F01,X to FF: with the frame taken from there the sprite had no id for the rest of the scene. The run opens the menu, closes it and goes on; every visible figure agrees. See field-sprite-ids-name-the-live-tiles.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "cls == 3 ? 0 : held != 0xFF",
+          "replace": "held != 0xFF",
+          "why": "After the menu's reload $0F01,X is FF and no template writes a 24-piece sprite's records again: the id is lost."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-after-a-snapshot-is-loaded",
+      "argv": [
+        "python",
+        "tools/field_ids_f9.py",
+        "1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/field_ids_f9.py"
+      ],
+      "expect": [
+        "field-ids-f9: loaded",
+        "idcheck: party   figures 601 agree 601 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: people  figures 1202 agree 1202 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
+      ],
+      "pin": [
+        "^idcheck: ",
+        "^field-ids-f9: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "F5, a walk to the right, F9 (the debug snapshot): the WRAM, the OBJ tiles and the sprite records go back to the F5's, so what the port knows of the records' frames (move.c g_ctRecordFrame) is another moment's and must be forgotten; the tag then takes the object's own $0F01,X. Without it Crono, who stands still after the F9, kept the walk's frame: 301 figures of 601. See field-sprite-ids-name-the-live-tiles.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "  CtObjRecordFramesForget();                         // (the image's records are another moment's)\n",
+          "replace": "  /* MUT */\n",
+          "why": "The records the snapshot brings back hold other frames than the ones written just before it."
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-behind-the-map-and-under-its-foreground",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "8:100:inverted",
+        "36:100:inverted",
+        "36:60:clear",
+        "36:60:same",
+        "93:900:inverted"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "hdart-check: 8:100:inverted ok: 21 pictures, 0 differ; 808 figures; kept: none; met: art, behind the map, no sprite",
+        "hdart-check: 36:100:inverted ok: 21 pictures, 0 differ; 808 figures; kept: none; met: art, covered, behind the map, no sprite",
+        "hdart-check: 36:60:clear ok: 13 pictures, 0 differ; 488 figures; kept: none; met: no sprite",
+        "hdart-check: 36:60:same ok: 13 pictures, 0 differ; 488 figures; kept: none; met: art, behind the map, no sprite",
+        "hdart-check: 93:900:inverted ok: 181 pictures, 0 differ; 1290 figures; kept: none; met: art, covered, no sprite"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "notes": "A figure whose art is replaced, on the enlarged picture (src/hdraster.c, a mod; docs/DECOUPLING_PLAN.md P6 step 3), against the same art drawn by the vanilla sprite pass at 256x224 and then enlarged. `inverted` = the pixels a unit leaves clear opaque and the others clear, `clear` = none, `same` = the sheet's own: together they show the masks, what lies behind a figure and what covers it, which the ROM's own outline never does. Both runs decide alike which figures are replaced, so the line pins their counts, and names what the drawer met. Scenes 8 and 36: figures behind the map (priority 0/1) and under its foreground, and the scene's fade in; 93: under the staff roll's captions.",
+      "mutations": [
+        {
+          "file": "src/hdraster.c",
+          "find": "  if (vis == CT_HDV_HOLE) { *kind = PX_HOLE; return under; }\n",
+          "replace": "  if (vis == CT_HDV_HOLE) { *kind = PX_HOLE; return rgb; }\n",
+          "why": "A pixel a map layer wins shows the map, not the sprite."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "    if (prio >= level) return rgb;\n",
+          "replace": "    if (prio >= level - 1) return rgb;\n",
+          "why": "A priority-2 sprite goes behind BG1 / BG2's priority tiles."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "bright >= 15 ? rgb[z] : bright <= 0",
+          "replace": "1 ? rgb[z] : bright <= 0",
+          "why": "The picture's brightness is applied to the figure as to the rest (the scene's fade in)."
+        },
+        {
+          "file": "src/field.c",
+          "find": "if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;",
+          "replace": "if (0) cover[i] = CT_HDC_TOP;",
+          "why": "A caption covers every sprite."
+        },
+        {
+          "file": "src/field.c",
+          "find": "          fm->fb = hd->under; fieldOverSprites(fm, map, hd->cover); fm->fb = fb;\n",
+          "replace": "          fm->fb = hd->under; memset(hd->cover, 0, sizeof hd->cover); fm->fb = fb;\n",
+          "why": "What is behind a figure, and what covers it, comes from the passes over the sprites."
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-mixed-with-the-sub-screen",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "210:60:inverted",
+        "214:60:inverted",
+        "280:200:inverted",
+        "280:200:clear"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "hdart-check: 210:60:inverted ok: 13 pictures, 0 differ; 427 figures; kept: none; met: mixed, covered, no sprite",
+        "hdart-check: 214:60:inverted ok: 13 pictures, 0 differ; 546 figures; kept: none; met: mixed, covered, no sprite",
+        "hdart-check: 280:200:inverted ok: 41 pictures, 0 differ; 2026 figures; kept: none; met: art, mixed, no sprite, an overlay's",
+        "hdart-check: 280:200:clear ok: 41 pictures, 0 differ; 2026 figures; kept: none; met: no sprite, an overlay's"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, where the sprites are the sub screen's pixels mixed into the map's (TM / TS / CGADSUB). 210 and 214: the sprites on the sub screen alone, BG1 / BG2's priority tiles over them, also under BG3's; 280: on both screens, and a text box over them.",
+      "mutations": [
+        {
+          "file": "src/hdraster.c",
+          "find": " || (cover & CT_HDC_FG_UNDER))))",
+          "replace": ")))",
+          "why": "With the sprites on the sub screen alone BG1 / BG2's priority tiles cover them, under BG3's too."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "    if (h->mix.half) v >>= 1;\n",
+          "replace": "    /* MUT */\n",
+          "why": "The mix halves where CGADSUB says so."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "      if (m->own[p] == CT_MOT_FIXED) { h->px[PX_KEPT]++; continue; }\n",
+          "replace": "      if (m->own[p] == CT_MOT_FIXED) h->px[PX_KEPT]++;\n",
+          "why": "The text box stays over a figure."
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-beside-the-rom-s-sprites",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "113:60:inverted:0-6",
+        "31:200:inverted",
+        "5:60:same+saves/field_re/predoor_f2f_s5.lakewram",
+        "87:60:inverted",
+        "19:60:same@1024x1280"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py",
+        "saves/field_re/predoor_f2f_s5.lakewram"
+      ],
+      "expect": [
+        "hdart-check: 113:60:inverted:0-6 ok: 13 pictures, 0 differ; 61 figures; kept: none; met: art, ROM sprite, behind the map, no sprite",
+        "hdart-check: 31:200:inverted ok: 41 pictures, 0 differ; 1403 figures; kept: colour math 98; met: art, no sprite",
+        "hdart-check: 5:60:same+saves/field_re/predoor_f2f_s5.lakewram ok: 13 pictures, 0 differ; 176 figures; kept: other pixels 373; met: art, no sprite, an overlay's",
+        "hdart-check: 87:60:inverted ok: 13 pictures, 0 differ; 26 figures; kept: the frame 96; met: art, covered, no sprite",
+        "hdart-check: 19:60:same@1024x1280 ok: 13 pictures, 0 differ; 2 figures; kept: the frame 120; met: art, covered, no sprite"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, where a replaced figure meets others, or keeps the ROM's art itself. 113 with the party's sheets alone replaced: the ROM's sprites in front of a figure and behind it; 31: a sprite that takes the colour math (palettes 4-7) over a figure that does not, which then keeps the ROM's art; 5, seeded from a WRAM image without its VRAM: figures whose live tiles are not what their ids name keep the ROM's art too (`same` against the plain game: a wrong character would show). 87: sub-screen sprites under a colour window, and 19 with the display's picture of 256x320: frames the drawer does not follow, so every figure keeps the ROM's art after the first.",
+      "mutations": [
+        {
+          "file": "src/hdraster.c",
+          "find": "  for (int e = 127; e >= 0; e--) {                         // ...then",
+          "replace": "  for (int e = 0; e < 128; e++) {                          // ...then",
+          "why": "The entry with the lower index is in front."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": "hdOnPicture(&fo->e[o]) && hdOverlap(q, &fo->e[o])",
+          "replace": "hdOnPicture(&fo->e[o]) && o == e",
+          "why": "A figure under a sprite that takes the colour math keeps the ROM's art: the drawer knows no math."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": "(cc & 7)] != px[p]) return 0;\n",
+          "replace": "(cc & 7)] != px[p]) break;\n",
+          "why": "A figure whose live pixels are not its unit's keeps the ROM's art."
+        },
+        {
+          "file": "src/field.c",
+          "find": "fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd",
+          "replace": "fm->wideW == CAMW && fm->f.sd",
+          "why": "The taller picture keeps the ROM's art: a figure across the view's edge would be half replaced."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": " && !(fw->colOn && (!fw->colObjMain || g_objSubOn));",
+          "replace": ";",
+          "why": "Under a colour window the sub screen's sprites show inside it alone: the frame keeps the ROM's art."
+        }
+      ]
+    },
+    {
       "name": "attract-entry3-stage-picture-vs-oracle",
       "argv": [
         "python",
@@ -40319,13 +40679,48 @@
           "why": "the prompt's windows stay up after the dismiss ($0D13 = 1D not applied)"
         },
         {
-          "file": "src/host_text.h",
-          "find": "#define NS_HEAD 8\n",
-          "replace": "#define NS_HEAD 0   /* MUT: the oracle frame's lines as the picture's */\n",
+          "file": "src/menu_name_pic.c",
+          "find": "#define NAME_HEAD  8\n",
+          "replace": "#define NAME_HEAD  0   /* MUT: the oracle frame's lines as the picture's */\n",
           "why": "the picture's line y is the oracle frame's row 2y + 16 (snes/ppu.c ppu_putPixels centres 224 lines in its 239-line frame): drawn at the frame's lines the naming screen is 8 lines below the cartridge's (leg 49 f11160: ink on lines 16-222 for the cartridge's 8-214)"
         }
       ],
-      "notes": "tools/naming_cmp.py drive type: the cartridge from saves/crononame.state (Crono's naming screen, settled, the prompt up), the port from --newgame joining at its frame 100 (its selector confirmed with A at f70; both screens are static there). The port's line y is the PICTURE's line y, as on every other screen. (Until 2026-11-13 the screen was drawn at the oracle FRAME's lines -- ct.exe --peek's buffer centres the 224-line picture in a 239-line frame, snes/ppu.c ppu_putPixels: line y at frame row 2y + 16 -- so the whole screen was 8 lines below the cartridge's, and this tool compared it four thumbnail rows off to fit. Measured on the rule's cartridge, playthrough leg 49, Robo's naming at f11160: the windows' ink on the picture's lines 8-214 where the port had 16-222, the screen identical 8 lines up. The bakes -- CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG, tables/atbsel.h -- still carry the frame's 8-line head; field.c draws them NS_HEAD lines up.) A (the prompt), Right x3, A (D), Down, A, B, Left, A, Start. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.h; its find is there verbatim, the same edit. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the same code, indented or with other comments, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "tools/naming_cmp.py drive type: the cartridge from saves/crononame.state (Crono's naming screen, settled, the prompt up), the port from --newgame joining at its frame 100 (its selector confirmed with A at f70; both screens are static there). The port's line y is the PICTURE's line y, as on every other screen. (Until 2026-11-13 the screen was drawn at the oracle FRAME's lines -- ct.exe --peek's buffer centres the 224-line picture in a 239-line frame, snes/ppu.c ppu_putPixels: line y at frame row 2y + 16 -- so the whole screen was 8 lines below the cartridge's, and this tool compared it four thumbnail rows off to fit. Measured on the rule's cartridge, playthrough leg 49, Robo's naming at f11160: the windows' ink on the picture's lines 8-214 where the port had 16-222, the screen identical 8 lines up. The bakes -- CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG, tables/atbsel.h -- still carry the frame's 8-line head; menu_name_pic.c draws them NAME_HEAD lines up.) A (the prompt), Right x3, A (D), Down, A, B, Left, A, Start. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.h; its find is there verbatim, the same edit. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the same code, indented or with other comments, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+    },
+    {
+      "name": "menu-naming-quotes-and-full-name-vs-oracle",
+      "argv": [
+        "python",
+        "tools/naming_cmp.py",
+        "quotes"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/crononame.state"
+      ],
+      "expect": [
+        "naming-cmp: quotes f10-f160: 0 of 151 frame(s) differ"
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "the keyboard's two quotes stay two characters in the typed name, and a full name keeps the arrows over its fifth letter",
+      "mutations": [
+        {
+          "file": "src/menu_name_pic.c",
+          "find": "  for (int i = 0; i < 5 && f->name[i]; i++) h->drawGlyph(fb, f->name[i], NAME_X + i * 8, NAME_Y);\n",
+          "replace": "  for (int i = 0; i < 5 && f->name[i]; i++) h->drawGlyph(fb, f->name[i] == 0xE2 ? 0xE1 : f->name[i], NAME_X + i * 8, NAME_Y);   /* MUT: the ASCII round trip */\n",
+          "why": "the display list's string 3D prints $7E:0F00's bytes as tile numbers (C2/EF7E-EFBD): through ASCII and back the closing quote E2 became the opening one, E1"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  f->letter = fm->nmPos < 5 ? fm->nmPos : 4;\n",
+          "replace": "  f->letter = fm->nmPos;   /* MUT: no clamp */\n",
+          "why": "C2/E34A's CMP #05 / LDA #04: a full name keeps the arrows over its fifth letter"
+        }
+      ],
+      "notes": "tools/naming_cmp.py drive quotes, from saves/crononame.state like the drive type: the box away, Up to the keyboard's last row, E1 typed, Right, E2 typed four times. Until 2026-12-22 the port drew the name through ASCII, where both quotes are one character, so E2 showed as E1: 75 of the 151 frames differed (19 px in the full picture). The ROM prints the bytes as they are: C2/E30D-E313 -> C2/ED31, list $FF:C41F, op 06 string 3D (table $FF:C457 -> $FF:C9A8 = `05 00 0F 00`), C2/F036-F041 and C2/EF7E-EFBD. disasm/notes/naming_screen_sfx.md \"The name is printed as tile numbers\"."
     },
     {
       "name": "menu-naming-boot-selector-vs-oracle",
@@ -40379,13 +40774,13 @@
           "why": "the hand always at the graph's first node: WAIT's hand on ACTIVE"
         },
         {
-          "file": "src/host_text.h",
-          "find": "#define NS_HEAD 8\n",
-          "replace": "#define NS_HEAD 0   /* MUT: the oracle frame's lines as the picture's */\n",
+          "file": "src/menu_name_pic.c",
+          "find": "#define NAME_HEAD  8\n",
+          "replace": "#define NAME_HEAD  0   /* MUT: the oracle frame's lines as the picture's */\n",
           "why": "the naming's bakes are the oracle FRAME's lines (its 8-line head first): drawn row for line the keyboard and its prompt are 8 lines below the cartridge's"
         }
       ],
-      "notes": "tools/naming_cmp.py drive boot: the cartridge boots from a zeroed battery (ct.exe --fb to f120, Start at +13 and +115), the port --boot with a fresh one (Start at 133); aligned on the op's park (cartridge f217, port f207; the port's field VM runs a frame ahead of its menu pictures, as the shop's park shows: D = 9). MEASURED on the logical oracle: `C8 C0` parks at f217 with $0119 still climbing (0F at f219), the first DEC $19 at f220, C ($0A00 = 3) f235, $0067 = 0D f250, $00BE = 02 at S0 f251, $0D10 2 .. 15 over f253-260; A at f318: $0D10 0D .. 01, 00 at f325, $00BE = 04 and $0D13 = 7F at f331, $0D10 2 .. 15 over f333-340; the prompt dismissed at f399 ($00BE = 01, $0D13 = 1D). The selector picture is still src/data/atbsel.h's bake (its empty box now held to the description window, FF:C429 op 04 at tile row 16, and its x = 53 column taken from the ACTIVE reveal). ==== 2026-09-30, THE f120 POWER-ON STATE IS THIS ORACLE'S, made on every run in the drive's own directory (build/_namingcmp/<drive>/boot_f120.state, ~0.5 s; a cached oracle state outlives the oracle that made it -- ow-window-object-routine-and-mask-vs-oracle sat green three days on a 2026-09-18 state; field_window_wipe.md \"The virtual beam\", 2026-09-30). tools/naming_cmp.py kept one build/_namingcmp/boot_f120.state from its first run (the main checkout's: 2026-09-25), shared by boot and bootfast -- which the suite runs in parallel, so a shared file rebuilt on every run would race. MEASURED in a fresh worktree at 863a18f: the current oracle's state is byte-identical to the 2026-09-25 one, and both checks pass on it. Graded parts untouched. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). Parks: the rule's cartridge f217, port f240 (D = -24), 0 of 429 frames differ. ==== 2026-11-13: the selector and the naming are drawn at the PICTURE's lines (see menu-naming-screen-vs-oracle); the bake src/data/atbsel.h is the oracle frame's first 224 lines, its row y the picture's line y - 8 (the selector's ink: the frame's lines 32-214, the picture's 24-206), and drawAtbSelScreen draws it NS_HEAD lines up. ==== MUTATION [4] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.h; its find is there verbatim, the same edit. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC."
+      "notes": "tools/naming_cmp.py drive boot: the cartridge boots from a zeroed battery (ct.exe --fb to f120, Start at +13 and +115), the port --boot with a fresh one (Start at 133); aligned on the op's park (cartridge f217, port f207; the port's field VM runs a frame ahead of its menu pictures, as the shop's park shows: D = 9). MEASURED on the logical oracle: `C8 C0` parks at f217 with $0119 still climbing (0F at f219), the first DEC $19 at f220, C ($0A00 = 3) f235, $0067 = 0D f250, $00BE = 02 at S0 f251, $0D10 2 .. 15 over f253-260; A at f318: $0D10 0D .. 01, 00 at f325, $00BE = 04 and $0D13 = 7F at f331, $0D10 2 .. 15 over f333-340; the prompt dismissed at f399 ($00BE = 01, $0D13 = 1D). The selector picture is still src/data/atbsel.h's bake (its empty box now held to the description window, FF:C429 op 04 at tile row 16, and its x = 53 column taken from the ACTIVE reveal). ==== 2026-09-30, THE f120 POWER-ON STATE IS THIS ORACLE'S, made on every run in the drive's own directory (build/_namingcmp/<drive>/boot_f120.state, ~0.5 s; a cached oracle state outlives the oracle that made it -- ow-window-object-routine-and-mask-vs-oracle sat green three days on a 2026-09-18 state; field_window_wipe.md \"The virtual beam\", 2026-09-30). tools/naming_cmp.py kept one build/_namingcmp/boot_f120.state from its first run (the main checkout's: 2026-09-25), shared by boot and bootfast -- which the suite runs in parallel, so a shared file rebuilt on every run would race. MEASURED in a fresh worktree at 863a18f: the current oracle's state is byte-identical to the 2026-09-25 one, and both checks pass on it. Graded parts untouched. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). Parks: the rule's cartridge f217, port f240 (D = -24), 0 of 429 frames differ. ==== 2026-11-13: the selector and the naming are drawn at the PICTURE's lines (see menu-naming-screen-vs-oracle); the bake src/data/atbsel.h is the oracle frame's first 224 lines, its row y the picture's line y - 8 (the selector's ink: the frame's lines 32-214, the picture's 24-206), and it is drawn 8 lines up. ==== MUTATION [4] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.h; its find is there verbatim, the same edit. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC."
     },
     {
       "name": "menu-naming-boot-confirm-in-fade-vs-oracle",
@@ -48574,6 +48969,56 @@
       ]
     },
     {
+      "name": "field-caption-under-the-colour-window-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/caption_plane_cmp.py",
+        "057"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/s5b_roll_f2280.state"
+      ],
+      "expect": [
+        "caption-window: 057 892/892 frames identical at d=+0"
+      ],
+      "pin": [
+        "^caption-window: 057"
+      ],
+      "timeout_s": 300,
+      "note_pass": "scene 057's credits: the letters over the lit rectangle and outside it, the people inside it alone, and both on the frame the cartridge shows them",
+      "notes": "An ending's credits with BG3 alone on the main screen (TM 04, TS 13, CGADSUB 24, CGWSEL 12: C0/A426, A449, A412, 2448), the map and the sprites reaching the picture only through the sum the colour window allows (disasm/notes/field_caption_plane.md sec. 10). Both sides leave scene 05B by its own exit with the location byte changed, the port loading the scene itself; port f9-f900 against the cartridge's f+2, the whole picture, at that one alignment: five screens of credits, four of them to the end, the camera's scroll, the people.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "colObjPal[i] = FIELD_COL_CAPTION;",
+          "replace": "colObjPal[i] = 0xFF;",
+          "why": "the letters are the map's pixels to the window's pass: the map covers them"
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "      if (subObj) op = 0xFF;\n",
+          "replace": "      if (0) op = 0xFF;\n",
+          "why": "a sub-screen sprite shows outside the window too"
+        },
+        {
+          "file": "src/field.c",
+          "find": "CtVmCaptionNmi(nm); nm[FR_NMI_TILEMAP_JOB] = job;",
+          "replace": "nm[FR_NMI_TILEMAP_JOB] = job;",
+          "why": "the uploads reach the picture one frame late"
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "int lay = cap ? 4 : cov ? cov[bi] : 0;",
+          "replace": "int lay = cap ? 0x40 : cov ? cov[bi] : 0;",
+          "why": "a letter takes no colour math inside the rectangle"
+        }
+      ]
+    },
+    {
       "name": "field-chest-box-closed-by-camera-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -49483,7 +49928,8 @@
         "tools/native_fx_check.py",
         "roll",
         "line",
-        "gate"
+        "gate",
+        "lit"
       ],
       "env": {},
       "inputs": [
@@ -49497,20 +49943,39 @@
       "expect": [
         "native-fx: roll: effects 1300 frames, 0 differ, 0 px (caption); every field frame 1000, 0 differ, 0 px",
         "native-fx: line: effects 300 frames, 0 differ, 0 px (colour, sprites)",
-        "native-fx: gate: effects 700 frames, 0 differ, 0 px (iris); every field frame 3000, 0 differ, 0 px"
+        "native-fx: gate: effects 700 frames, 0 differ, 0 px (iris); every field frame 3000, 0 differ, 0 px",
+        "native-fx: lit: effects 800 frames, 0 differ, 0 px (colour, caption); every field frame 500, 0 differ, 0 px"
       ],
       "pin": [
         "^native-fx: "
       ],
       "timeout_s": 1200,
       "note_pass": "the native frames-between drawer redraws the field frames with the staff roll's caption plane, the tutorial's colour window and the gate's iris exactly as the compositor did (t = 256, 1x): 0 px",
-      "notes": "2026-10-10 (the plan the user approved: the field natively, then the overworld, then the field's three cases left on the reprojection). fieldnative.c now takes CtFieldNativeFx (field.c fills it at the compose): the iris rows (window 1 takes BG1/BG2 off main and sub inside them, and with them the foreground), the colour window's rows and math (the pixel's layer: the sprite on top by its OBJ palette -- CtMotFrame.spx.pal -- else the map's top main layer, else the backdrop), and the caption plane pre-rendered per priority over one period of its map (back cells where the map shows its backdrop, front cells over everything), at its scroll at t. On the way the gate's scene 8 showed 28 frames off by 1-3 px with no effect at all: the compositor's 'in front of the foreground' is the PIXEL's (front[]), so a later non-front sprite over a front one stays over the foreground -- the drawer took the last sprite's flag. Fixed (spf keeps 2). Since the merge of the per-unit priority (2026-10-10) the compositor's mask is the WINNING pixel's priority (a priority-2 unit over a priority-3 one goes behind the foreground again), and the drawer follows it (spf = f). ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (tools/native_fx_check.py runs Belthasar with CT_NATIVECHECK=1 (fieldnative.c CtFieldNativeFx vs the composed frame at t = 256). The gate case is the Telepod's iris ('effects 700 frames ... (iris now)'); fieldnative.c line 153 is the only iris test, so every effect frame with a nonempty iris row diff).",
+      "notes": "2026-10-10 (the plan the user approved: the field natively, then the overworld, then the field's three cases left on the reprojection). fieldnative.c now takes CtFieldNativeFx (field.c fills it at the compose): the iris rows (window 1 takes BG1/BG2 off main and sub inside them, and with them the foreground), the colour window's rows and math (the pixel's layer: the sprite on top by its OBJ palette -- CtMotFrame.spx.pal -- else the map's top main layer, else the backdrop), and the caption plane pre-rendered per priority over one period of its map (back cells where the map shows its backdrop, front cells over everything), at its scroll at t. On the way the gate's scene 8 showed 28 frames off by 1-3 px with no effect at all: the compositor's 'in front of the foreground' is the PIXEL's (front[]), so a later non-front sprite over a front one stays over the foreground -- the drawer took the last sprite's flag. Fixed (spf keeps 2). Since the merge of the per-unit priority (2026-10-10) the compositor's mask is the WINNING pixel's priority (a priority-2 unit over a priority-3 one goes behind the foreground again), and the drawer follows it (spf = f). ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (tools/native_fx_check.py runs Belthasar with CT_NATIVECHECK=1 (fieldnative.c CtFieldNativeFx vs the composed frame at t = 256). The gate case is the Telepod's iris ('effects 700 frames ... (iris now)'); fieldnative.c line 153 is the only iris test, so every effect frame with a nonempty iris row diff). | 2026-12-22: a fourth run, scene 057's credits (field_caption_plane.md sec. 10): captions and the colour window at once, the map and the sprites on the sub screen alone. The drawer added the sub screen outside the window too: 1,297 of 1,300 frames differed, 49.6 M px.",
       "mutations": [
         {
           "file": "src/fieldnative.c",
           "find": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];",
           "replace": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv < fx->irisR[y1];   /* MUT: the iris row's right edge exclusive */",
           "why": "window 1's span is inclusive of both edges (the PPU's x >= left && x <= right); the native drawer's iris row excluding its right edge leaves BG1/BG2 on at one column of every iris row the composed frame masks"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "      if (sT && !colOut) {\n",
+          "replace": "      if (sT) {\n",
+          "why": "the map of the sub screen shows outside the colour window"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": " && !(colOut && !L->objMain)) {",
+          "replace": ") {",
+          "why": "the sub screen's sprites show outside the colour window"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "if (colIn && (fx->colMath & BL3) && sT && sc) {",
+          "replace": "if (0) {",
+          "why": "a letter inside the window takes no sub pixel"
         }
       ]
     },
@@ -49555,7 +50020,7 @@
         {
           "file": "src/fieldnative.c",
           "find": "if (fx && fx->objMath && sprPal >= 4",
-          "replace": "if (fx && inCol && fx->objMath && sprPal >= 4",
+          "replace": "if (fx && colIn && fx->objMath && sprPal >= 4",
           "why": "the light only inside a colour window (the three that have none)"
         },
         {
@@ -49572,8 +50037,8 @@
         },
         {
           "file": "src/fieldnative.c",
-          "find": "(fx->objPrevent == 1 && !inCol)",
-          "replace": "(0 && !inCol)",
+          "find": "(fx->objPrevent == 1 && !colIn)",
+          "replace": "(0 && !colIn)",
           "why": "the math outside a window that keeps it inside (epoch)"
         },
         {
@@ -49608,18 +50073,18 @@
       ],
       "timeout_s": 600,
       "note_pass": "the native frames-between drawer (a mod) gives the map one colour math under a colour window that adds the sub screen: the sub screen's pixel or the fixed colour inside the window, nothing past it",
-      "notes": "2026-12-23 (issue #422's drawer; a MOD, outside the ROM mandate). Loc 051, the last talk before the ending: op FF 97's circle with F1 9F 00 (CGWSEL 12, $0BE0 = 17, BG3 on the sub screen), presents 15450-15598 of leg 160. The drawer added the sub screen all over the map and, inside the circle, the fixed colour on top of it; the frame (fieldColWindowApply) prevents the math past the window and takes one operand inside. Before: 149 frames, 178623 px; over the first 20000 frames of the leg no other frame differs. CT_NATIVECHECK=1@15300 starts the comparison there. Not reached: a map pixel with no layer on it under such a window, and one whose only operand is the fixed colour.",
+      "notes": "2026-12-23 (issue #422's drawer; a MOD, outside the ROM mandate). Loc 051, the last talk before the ending: op FF 97's circle with F1 9F 00 (CGWSEL 12, $0BE0 = 17, BG3 on the sub screen), presents 15450-15598 of leg 160. The drawer added the sub screen all over the map and, inside the circle, the fixed colour on top of it; the frame (fieldColWindowApply) prevents the math past the window and takes one operand inside. Before (#410 mended the same fault at scene 057's credits, and this room with it): 149 frames, 178623 px; over the first 20000 frames of the leg no other frame differs. CT_NATIVECHECK=1@15300 starts the comparison there. Not reached: a map pixel with no layer on it under such a window, and one whose only operand is the fixed colour.",
       "mutations": [
         {
           "file": "src/fieldnative.c",
-          "find": "const int subMath = sT && !(fx && fx->colOn && fx->objSub && !inCol);",
-          "replace": "const int subMath = sT != 0;",
+          "find": "      if (sT && !colOut) {\n",
+          "replace": "      if (sT) {\n",
           "why": "the sub screen's light past the circle too"
         },
         {
           "file": "src/fieldnative.c",
-          "find": "} else if (inCol && !(fx->objSub && sc)) {",
-          "replace": "} else if (inCol) {",
+          "find": "} else if (colIn && !subMixed) {",
+          "replace": "} else if (colIn) {",
           "why": "the fixed colour on top of the sub screen's pixel, inside the circle"
         }
       ]
@@ -50909,6 +51374,192 @@
           "find": "      if (sp < 0 || !CtSceneActorInRoom(fm->f.vm, o)) continue; ",
           "replace": "      if (sp < 0) continue; /* MUT */ ",
           "why": "An object no script has placed yet is drawn at the map's (0, 0)."
+        }
+      ]
+    },
+    {
+      "name": "wide-side-scenes-short",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_scenes_cmp.py",
+        "bird",
+        "bridge",
+        "ledge",
+        "arrest"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_scenes_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-scenes: bird loc 070: 0 pops; 22 pictures, 0 without the game's own 256 columns; the game's run: same",
+        "wide-scenes: bridge loc 087: 0 pops; 21 pictures, 0 without the game's own 256 columns; the game's run: same",
+        "wide-scenes: ledge loc 091: 0 pops; 18 pictures, 0 without the game's own 256 columns; the game's run: same",
+        "wide-scenes: arrest loc 015: 0 pops; 19 pictures, 0 without the game's own 256 columns; the game's run: same"
+      ],
+      "pin": [
+        "^wide-scenes: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the widescreen (a mod): what a script shows, hides or places beside the 256 view does not pop there -- Truce Canyon's bird, Zenan Bridge's fallen knights, Denadoro's figure, the arrest's soldiers -- and the game's run is the same",
+      "notes": "2026-12-22 (issue #50, the owner's decision: scene by scene, as the Steam release does; a MOD, outside the ROM mandate: the vanilla picture runs none of this). Each scene is played from its leg's start at 16:9 and with the option off: CT_WIDEPOP's lines for the location, the game's own 256 columns whole in every wide picture, and the playthrough's cells the same on every frame. Before the table: 1, 2, 1 and 4 pops. disasm/notes/wide_side_scenes.md.",
+      "mutations": [
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "      if (now) { st->on = 1; st->t = 0; }\n      if (!st->on) return 0;\n      const int x =",
+          "replace": "      if (now) { st->on = 0; st->t = 0; }   /* MUT: no entrance */\n      if (!st->on) return 0;\n      const int x =",
+          "why": "The arrest's soldiers appear in the open again."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "if (now && beside) {",
+          "replace": "if (0 && beside) {",
+          "why": "Denadoro's figure vanishes where its script hides it."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "      return alive && !vis;",
+          "replace": "      return 0;   /* MUT: no standing picture */",
+          "why": "The bird appears when the lead comes near."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "      q->out = 1;",
+          "replace": "      q->out = 0;",
+          "why": "Two of the fallen knights appear in the left side before the fight."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "  if (ip < 0) ip = 1 + (",
+          "replace": "  if (0) ip = 1 + (",
+          "why": "The caller's own loop has no address by CtSceneObjIp: the soldiers' cue never comes."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "      if (!own && (cls == 7",
+          "replace": "      if ((cls == 7",
+          "why": "A placed picture is refused by its object's hidden state: the bird and the figure pop."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "      if (own) { ax = own->x; ay = own->y; fa = own->facing; }\n",
+          "replace": "      if (own) { fa = own->facing; }   /* MUT: drawn at the object's own place */\n",
+          "why": "The picture stands where the script keeps the hidden object, and jumps to the place."
+        }
+      ]
+    },
+    {
+      "name": "wide-side-scenes-cave",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_scenes_cmp.py",
+        "cave"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_scenes_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-scenes: cave loc 02F: 0 pops; 19 pictures, 0 without the game's own 256 columns; the game's run: same"
+      ],
+      "pin": [
+        "^wide-scenes: "
+      ],
+      "timeout_s": 1200,
+      "note_pass": "the widescreen (a mod): the four enemies of Heckran's cave come in from the picture's edge, one after another, and the game's run is the same",
+      "notes": "2026-12-22 (issue #50, the owner's decision: scene by scene, as the Steam release does; a MOD, outside the ROM mandate: the vanilla picture runs none of this). The first one's cue is the party's walk (op D9), the others' the script's waits (op BA). Before the table: 4 pops. disasm/notes/wide_side_scenes.md.",
+      "mutations": [
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "0x03C7, TO_RIGHT, 32, 68, 0x28, 0x32",
+          "replace": "0x03C7, TO_RIGHT, 32, 140, 0x28, 0x32",
+          "why": "The first picture comes too late and jumps to its object."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "15, SIDE_ENTERS, 0, 0x03D1,",
+          "replace": "15, SIDE_ENTERS, 0, 0x03D2,",
+          "why": "The second enemy's cue is the call itself, which places it: it appears in the open."
+        }
+      ]
+    },
+    {
+      "name": "wide-side-scenes-bones",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_scenes_cmp.py",
+        "bones"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_scenes_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-scenes: bones loc 087: 0 pops; 31 pictures, 0 without the game's own 256 columns; the game's run: same"
+      ],
+      "pin": [
+        "^wide-scenes: "
+      ],
+      "timeout_s": 1500,
+      "note_pass": "the widescreen (a mod): Zombor's bones come flying in from the picture's right edge, one after another, Ozzie runs out of its left edge, and the game's run is the same",
+      "notes": "2026-12-22 (issue #50, the owner's decision: scene by scene, as the Steam release does; a MOD, outside the ROM mandate: the vanilla picture runs none of this). The first one's cue is the camera's move (op E7), the others' the script's waits (ops AD, BA). Ozzie is removed by object 1 (op 0A) on the room's first tile. Before the table: 5 pops. disasm/notes/wide_side_scenes.md.",
+      "mutations": [
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "25, SIDE_ENTERS, 1, 0x0493, TO_LEFT",
+          "replace": "25, SIDE_ENTERS, 1, 0x0493, TO_RIGHT",
+          "why": "The first bones come from the wrong side and jump to their place."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "10, SIDE_LEAVES, 1, 0x04C9,",
+          "replace": "10, SIDE_LEAVES, 1, 0x04C7,",
+          "why": "The cue is an op that takes no frame: Ozzie vanishes 9 px inside the picture."
+        }
+      ]
+    },
+    {
+      "name": "wide-side-scenes-first-bridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_scenes_cmp.py",
+        "visit"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_scenes_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-scenes: visit loc 087: 0 pops; 16 pictures, 0 without the game's own 256 columns; the game's run: same"
+      ],
+      "pin": [
+        "^wide-scenes: "
+      ],
+      "timeout_s": 1500,
+      "note_pass": "the widescreen (a mod): a knight that Zenan Bridge's script sets 83 px farther along beside the view walks there, and the game's run is the same",
+      "notes": "2026-12-22 (issue #50, the owner's decision: scene by scene, as the Steam release does; a MOD, outside the ROM mandate: the vanilla picture runs none of this). Its script walks it to a tile and sets it on another in the same visit. Before the table: 1 pop. disasm/notes/wide_side_scenes.md.",
+      "mutations": [
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "way > 16 && ax == s->tx",
+          "replace": "way > 999 && ax == s->tx",
+          "why": "The knight vanishes midway across the side."
         }
       ]
     },
@@ -53822,7 +54473,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 703 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 707 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -56562,12 +57213,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a full name keeps the naming screen's arrows over its last letter",
-      "notes": "C2/E34A PUTS THE ARROWS AT min($0F06, 4) (field.c drawNameScreen; disasm/notes/naming_screen_sfx.md, the 2026-11-15 section). `LDA $0F06 / CMP #05 / BCC / LDA #04 / ASL x3 / ADC #9C / STA $0880 / STA $0884`: the edit index, which C2/E341 lets reach 5 after the fifth letter, but the arrows never pass the last letter. MEASURED on the rule's cartridge, playthrough leg 130 (Magus's name typed in full): the arrows stand over the fifth letter f9500-f10800; the port drew them a letter further right, 292 px a picture. The case plays the leg from its start (the previous leg's last key first) and grades f10000. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.c; its find is there verbatim, the same edit.",
+      "notes": "C2/E34A PUTS THE ARROWS AT min($0F06, 4) (field_menu.c fieldNamingFill; disasm/notes/naming_screen_sfx.md, the 2026-11-15 section). `LDA $0F06 / CMP #05 / BCC / LDA #04 / ASL x3 / ADC #9C / STA $0880 / STA $0884`: the edit index, which C2/E341 lets reach 5 after the fifth letter, but the arrows never pass the last letter. MEASURED on the rule's cartridge, playthrough leg 130 (Magus's name typed in full): the arrows stand over the fifth letter f9500-f10800; the port drew them a letter further right, 292 px a picture. The case plays the leg from its start (the previous leg's last key first) and grades f10000. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/host_text.c",
-          "find": "  { int tx = NS_NX + (pos < 5 ? pos : 4) * 8 - 2;",
-          "replace": "  { int tx = NS_NX + pos * 8 - 2; /* MUT: no clamp */",
+          "file": "src/field_menu.c",
+          "find": "  f->letter = fm->nmPos < 5 ? fm->nmPos : 4;\n",
+          "replace": "  f->letter = fm->nmPos;   /* MUT: no clamp */\n",
           "why": "C2/E34A's CMP #05 / LDA #04: a full name keeps the arrows over its fifth letter"
         }
       ]
@@ -60305,9 +60956,9 @@
       "notes": "THE EIGHTH NAME ID (disasm/notes/naming_screen_sfx.md, 'The Epoch's portrait'). The naming screen's portrait frame is filled by C2/EC38 from the name id `$0D46`: 6x6 tile words counting up from the base tile `$FFCE70,X`, the 16 colours through the pointer `$FFCE78,X*2`. Ids 0-6 are the party, whose 36 tiles each stand in the set the screen loads; id 7, the Epoch, has base tile 01 like Crono, and its own tiles are sent over his: C2/E44D `CMP #07 / BCC C2/E457 / LDX #FC68 / JSR C2/8385` queues the transfer record C2:FC68 = `10 20 | 88 EB FF | 80 04 | 00` -- $0480 bytes from FF:EB88 to VRAM word $2010 -- and FF:CE78's eighth pointer is FF:CE50. The port's container packed seven portraits and the screen drew ids 0-6: on the Epoch's naming (playthrough leg 108, the screen up from f35404) the frame stood empty -- 2295 px of this frame, f35700. assets/extract_assets.py pack_portraits packs the eighth from the record itself; field.c loads and draws eight. The cut is in the field at f35300, 400 frames of the leg's own pad. Re-pin only against the cartridge. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/host_text.c",
-          "find": "  if (charId >= 0 && charId < 8 && nsPortrait[charId]) {\n",
-          "replace": "  if (charId >= 0 && charId < 7 && nsPortrait[charId]) {   /* MUT: the party's seven portraits only */\n",
+          "file": "src/menu_name_pic.c",
+          "find": "  if (f->charId >= 0 && f->charId < 8 && h->namePortrait && h->namePortrait[f->charId]) {\n",
+          "replace": "  if (f->charId >= 0 && f->charId < 7 && h->namePortrait && h->namePortrait[f->charId]) {   /* MUT: the party's seven portraits only */\n",
           "why": "C2/EC38 reads `$FFCE70,X` / `$FFCE78,X*2` for every name id, 7 included: the Epoch's naming shows the Epoch (its tiles sent by the record C2:FC68, C2/E44D)"
         }
       ]
@@ -65245,7 +65896,7 @@
       "mutations": [
         {
           "file": "src/field_window.c",
-          "find": "      if (g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)",
+          "find": "      if (!cap && g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)",
           "replace": "      /* MUT: the map's own coverage inside the iris */",
           "why": "inside the iris the pixel's layer is the compose's without BG1 / BG2"
         }
