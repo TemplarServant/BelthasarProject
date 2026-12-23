@@ -24,6 +24,7 @@ typedef struct FieldMain {
   const char *flagsPath;
   int sprTest;
   int descTest;
+  int returnTest;
   const char *walkScript;
   int walkPipe;
   const char *playScript;

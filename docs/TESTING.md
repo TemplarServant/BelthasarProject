@@ -1293,11 +1293,14 @@ RNG folds in. The drive's two states are made from the playthrough route (leg 95
 song post (25 frames on the logical cartridge, whose main loop never waits there, 14 on the port's SPC); re-pin only with that
 residual measured away.
 
-### map-build-a33b-vs-rom (`Belthasar --mapbuildtest`), leg-window-fight-return-decodes-the-map-header-vs-cartridge
+### map-build-a33b-vs-rom (`Belthasar --mapbuildtest`), fight-return-at-once-equals-its-legs, leg-window-fight-return-decodes-the-map-header-vs-cartridge
 
 `C0/A33B` puts a location's map in WRAM and decodes its header (sizes, colour math `$0BDF` / `$0BE0`, TM / TS, the layers'
 own scroll, the masks and the bounds). The first check runs the ROM's routine on the oracle's CPU and `fieldMapBuildA33B` on
-the 512 locations, over an object page filled with A5, and compares WRAM from `$0700` on: it needs the ROM only. The second
+the 512 locations, over an object page and a `$7E:3000-$FFFF` filled with A5 (nine locations' streams read on past their
+image), and compares WRAM from `$0700` on: it needs the ROM only. `fight-return-at-once-equals-its-legs` (`Belthasar
+--returntest`) then runs a fight's return both ways the port has, all at once and one wait at a time, on every location, and
+compares the header's cells: the decode (`C0/0316`) comes before obj0's slot 1 (`C0/0330`), which writes some of them. The window
 grades the call a fight's return makes (`C0/0316`): leg 137v's script leaves `$0BE0` = 17 before the Mother Brain's fight,
 and the return stores the header's 00 over it. disasm/notes/battle_forest_return.md.
 

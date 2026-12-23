@@ -1240,6 +1240,7 @@ int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
     else if (!strcmp(argv[i], "--wingradtest")) return fieldModeWinGradTest(argc, argv, i);
     else if (!strcmp(argv[i], "--techtest")) return fieldModeTechTest(argc, argv, i);
     else if (!strcmp(argv[i], "--mapbuildtest")) return fieldModeMapBuildTest();
+    else if (!strcmp(argv[i], "--returntest")) fm->returnTest = 1;   // (run after the assets load)
     else if (!strcmp(argv[i], "--equiptest") && i + 1 < argc) return fieldModeEquipTest(argc, argv, i);
     else if (!strcmp(argv[i], "--itemtest") && i + 2 < argc) return fieldModeItemTest(argc, argv, i);   // headless item Use/Move/Organize logic check
   }

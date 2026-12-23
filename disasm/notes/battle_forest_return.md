@@ -647,7 +647,7 @@ Detail that stood as comments in `src/field.c` (the battle's return to the field
 
       A373-A408  $0BCB-$0BD6   the six layer sizes
       A385-A3BF  $0BCA, $0BC9, $1D36   BG3 present, BG2 at half the camera, the detached layers
-      A40B-A412  $0BDF, $0BE0  header byte 5: the colour math (CGADSUB) and its shadow, which op F1 changes (C0/3CFD)
+      A40B-A412  $0BDF, $0BE0  header byte 5: the colour math (CGADSUB) and its shadow, which op F1 changes (C0/3D07, C0/3D4A)
       A415-A456  $0BD7, $0BD8  TM / TS, `AND #13` when $01BB (no BG3 tileset)
       A459-A4FB  $1D35, $1D37-$1D3A   the layers built whole and their own speeds; a zero header byte leaves the speeds
       A4FD       C0/7399: $1D1E-$1D23 the masks, $1D1A-$1D1D the bounds (C0/7477-74A5)
@@ -658,6 +658,17 @@ Detail that stood as comments in `src/field.c` (the battle's return to the field
   (1900-9200 px) until the party left. The port runs all of C0/A33B in one function now (fieldMapBuildA33B, field_scene.c),
   called by the load, the menus' reload and the fight's return; `Belthasar --mapbuildtest` grades it against the ROM's
   routine on the 512 locations (check `map-build-a33b-vs-rom`).
+* **The order, 0316 before 0330, in the return that runs all at once (2026-12-23).** The headless fights (`--battletest`,
+  `--selftest`) and `CT_ORACLE_NMION_HOLD=0` run the tail in one go (fieldBattleResume(-1)) and leave the map's WRAM for the
+  next field frame. The header's decode went with it, over what obj0's slot 1 had just written: 28 locations' slot 1 writes
+  one of the header's cells itself (1A0 `4A 1C 1D 7E 05 / 4A 1D 1D 7E 10`, 14E, 123). The decode now runs first
+  (fieldMapBuildPart 1) and only the image, the cells, the exit plane and the assemblies wait. Check
+  `fight-return-at-once-equals-its-legs` (`--returntest`).
+* **The property stream has no end test (2026-12-23).** C0/A521 and C0/A5F0-A636 read the image through `LDA $2180`, whose
+  address only counts up. On nine locations (149 14A 151 162 164 17A 182 185 1BF) the stream ends before the map's rows do and
+  the ROM goes on into what stood in WRAM past the image; loc 1BF's such cells, row 31 columns 49-63, are inside the room's
+  bounds. ct_lz_map_to_wram gave 0 there; it reads on now, as the load's price already did (field_load_cost.md), and those
+  cells are not vouched for (move.c g_ctMapVouch). The check's page is A5 from `$7E:3000` up, so a 0 shows.
 
 Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.

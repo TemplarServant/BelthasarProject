@@ -26,6 +26,7 @@ extern int g_sheetSeeded;              // the base sheets are seeded once
 extern int g_itemDemo;                 // --itemdemo / CT_ITEMDEMO
 int fieldLocationSong(int loc);
 void fieldMapBuildA33B(uint8_t* s, int loc);
+void fieldMapBuildPart(uint8_t* s, int loc, int part);
 void fieldMapHeaderStage(uint8_t* s, int loc);
 void fieldBgAnimLoad(uint8_t* s, int loc);
 #endif

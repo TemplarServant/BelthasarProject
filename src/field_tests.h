@@ -9,4 +9,5 @@ int fieldModeSprTest(FieldMain* fm);
 int fieldModeRenderWram(FieldMain* fm, const char* rw);
 int fieldModeOwBootstrap(FieldMain* fm);
 int fieldModeMapBuildTest(void);
+int fieldModeReturnTest(CtAssets* a);
 #endif
