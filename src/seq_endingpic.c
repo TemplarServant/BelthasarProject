@@ -398,7 +398,8 @@ unsigned CtEndingPicHook(CtSeqStagePic* sp, uint8_t* w, unsigned slot, unsigned 
     case 0x9EFC:                                                      // the rolling text's line: $1414 (32 bytes) to `$48`'s row
       sp->vaddr = (uint16_t)rw(w, 0x48); sp->vmain = 0x00;            //   (the low bytes), BG2's scroll `$46`
       CtSeqStagePicDma(sp, w, 0x00, 0x18, 0x1414, 0x0020);
-      reg(sp, 0x10, w[0x46]); reg(sp, 0x10, w[0x47]);
+      reg(sp, w[SR_OVL_TEXT_SCROLL_REG_LO], w[0x46]);                 //   -- the register its two `STA $2110` name (entry 13
+      reg(sp, w[SR_OVL_TEXT_SCROLL_REG_HI], w[0x47]);                 //   writes BG3's, $2112, over them)
       return hook;
     case 0x9F2B: sp->vaddr = 0x5000; sp->vmain = 0x80; CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x10400, 0x0A00); return 0;   // $9F59
     case 0x9F39: sp->vaddr = 0x4C00; sp->vmain = 0x80; CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x11000, 0x0800); return 0;
