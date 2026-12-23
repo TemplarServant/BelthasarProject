@@ -313,7 +313,7 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
   }
   printf("racepiccmp: the stage's setup made its NMI %d frame(s) after the hand-off\n", waited);
   CtSeqStagePicFrame(&sp, w, NULL);                                   // (the frame the setup's NMI drew: its HDMA's last writes)
-  int firstState = -1, firstPic = -1, firstWram = -1, stateFrames = 0, lastState = -1; long picBad = 0;
+  int firstState = -1, firstPic = -1, firstWram = -1, stateFrames = 0, lastState = -1, wramFrames = 0, lastWram = -1; long picBad = 0;
   int firstRulePic = -1, rulePicFrames = 0, e5MemFrames = 0; long rulePicBad = 0; uint8_t q5en = 0; static uint8_t q5w[0x20000];   // (entry 5's)
   // Entry 5: the port's frame takes the map the cartridge's hook $783C sends -- `$3B` and $1400-$1BFF as they stand when the
   // vblank begins (the warp's pace is the cartridge's CPU's; rpc5Op grades the passes themselves) -- and the cartridge's NMI
@@ -376,6 +376,7 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
     int wb = 0, rwb = 0;
     for (int i = 0; i < 0x20000; i++) if (s->ram[i] != w[i]) { wb++;
       if (!((i >= 0x0100 && i < 0x0700) || (i >= 0x1E00 && i < 0x2000))) rwb++; }   // the race's own (not the field's pages, the stack, the sound queue)
+    if (rwb) { wramFrames++; lastWram = k; }
     if (rwb && firstWram < 0) { firstWram = k; printf("racepiccmp: frame %d: the race's WRAM differs in %d bytes%c", k, rwb, 10); }
     if (getenv("RACEPICCMP_PEEK")) {                                    // RACEPICCMP_PEEK=addr:len,... : both sides every frame
       const char* q = getenv("RACEPICCMP_PEEK");
@@ -508,6 +509,7 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
   if (g_rpc5On) printf("racepiccmp: entry 5's VRAM / CGRAM / OAM differ on %d frame(s)\n", e5MemFrames);
   printf("racepiccmp: %d frames -- first state difference %d, first race-WRAM difference %d, first picture difference %d (%ld px)\n", frames, firstState, firstWram, firstPic, picBad);
   printf("racepiccmp: the state differs on %d frame(s), the last %d\n", stateFrames, lastState);   // (a pin of the first alone hides the rest)
+  printf("racepiccmp: the race's WRAM differs on %d frame(s), the last %d\n", wramFrames, lastWram);
   CtOracleDestroy(s); free(rom);
   return 0;
 }

@@ -29561,7 +29561,7 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
           "replace": "      int stagePic = fm->endOn >= 2 && fm->endOn <= 6;   /* MUT */",
           "why": "the field gives the ending its picture"
         }
@@ -29616,7 +29616,7 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
           "replace": "      int stagePic = fm->endOn >= 2 && fm->endOn <= 6;   /* MUT */",
           "why": "the field gives the ending its picture"
         },
@@ -29697,6 +29697,261 @@
           "find": "    case 0x9C58: task9C58(w, io); return t;",
           "replace": "    case 0x9C58: return t;   /* MUT */",
           "why": "$9C58 re-adds the hook $9CE2 when `$A3` changes"
+        }
+      ]
+    },
+    {
+      "name": "ending-ff2d-sounds-on-their-frames-vs-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/sound_post_cmp.py",
+        "saves/ending_re/dev_room_talks_done.state",
+        "343",
+        "n:9,n:38,a:2,n:38,a:2,n:38,a:2,n:38,a:2,n:38,a:2,n:38,a:2,n:38,a:2,n:700",
+        "1000"
+      ],
+      "env": {
+        "SNDPOST_SPC": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/dev_room_talks_done.state",
+        "saves/ending_re/dev_room_talks_done.lakewram",
+        "tools/sound_post_cmp.py"
+      ],
+      "expect": [
+        "soundpost   0: cartridge F6 01 f297     port F6 01 f281     spc -0.0",
+        "soundpost   1: cartridge 10 1B f300     port 10 1B f300     spc +0.3",
+        "soundpost   2: cartridge 81 80 f602     port 81 80 f601     spc +0.0",
+        "soundpost   6: cartridge 10 03 f858     port 10 03 f857     spc +0.1",
+        "soundposts: 7 commands, cartridge = port"
+      ],
+      "pin": [
+        "^soundpost"
+      ],
+      "timeout_s": 600,
+      "note_pass": "FF 2D's sounds: the setup's F6 and its song 1B are heard where the cartridge's are, inside the black frames, and the script's five after them",
+      "notes": "disasm/notes/entry13_fast_credits.md sec. 6 (PR #428's review). The opening's posts were flushed as the stage opened, the song 19 frames early. The displayed frame of the F6 is still the opening's (f281), as for every stage: the SPC runs the lead first and the black frames owe it, so the check grades the two sound processors' cycle counts at each store.",
+      "mutations": [
+        {
+          "file": "src/field_sound.c",
+          "find": "  if ((seqId & 0xA0) && !CtEntry13StageHas((uint8_t)seqId)) return;",
+          "replace": "  if (seqId & 0xA0) return;   /* MUT */",
+          "why": "the overlay's decompression comes before $7E:8EA8's F6"
+        },
+        {
+          "file": "src/seq_entry13.c",
+          "find": "  g_ctRaceOpenNmi = 1;                                                // (sent at the stretch's end, with the last NMI's posts)\n",
+          "replace": "",
+          "why": "$8FE4's song comes after the setup's loads"
+        }
+      ]
+    },
+    {
+      "name": "ending-ff2e-last-song-posted-vs-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/sound_post_cmp.py",
+        "saves/ending_re/ending_pre_ff2b.state",
+        "81",
+        "n:17400",
+        "17400"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_pre_ff2b.state",
+        "saves/ending_re/ending_pre_ff2b.lakewram",
+        "tools/sound_post_cmp.py"
+      ],
+      "expect": [
+        "soundpost   3: cartridge 10 3F f6286    port 10 3F f6286",
+        "soundpost   4: cartridge 10 07 f17266   port 10 07 f17265",
+        "soundposts: 5 commands, cartridge = port"
+      ],
+      "pin": [
+        "^soundpost"
+      ],
+      "timeout_s": 900,
+      "note_pass": "the main ending from Leene's Square to \"The End\": its last song (7), 1,800 frames after the script clears $0384, is posted as on the cartridge",
+      "notes": "C3/0038 stores $0384 once, at the jump; the endings' script clears it ($7E:9307 `F1 84 03 00`) and C3/09AB, which posts no song while bit 5 is set, then takes $038A = 07 (9310). The host wrote the operand back every frame, so the song was never posted (the port's list had four commands, the cartridge's five).",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "  if (!fm->seqOpen && !CtEntry5StageHas((uint8_t)fm->seqId)) w[FR_SEQUENCE_ENTRY]",
+          "replace": "  if (!CtEntry5StageHas((uint8_t)fm->seqId)) w[FR_SEQUENCE_ENTRY]",
+          "why": "C3/0038's store is made once, at the jump"
+        }
+      ]
+    },
+    {
+      "name": "options-widescreen-ff2d-names-and-the-end-stand-once",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/widescreen_check.py",
+        "fast-credits"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/dev_room_talks_done.lakewram",
+        "tools/widescreen_check.py"
+      ],
+      "expect": [
+        "widescreen: scene fast-credits 398x224: the middle 256 == the 256 picture (0 px differ); sides 31808 px, 29962 black"
+      ],
+      "pin": [
+        "^widescreen: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "FF 2D in the widescreen: the names and \"The End\" (one screen wide each) stand once, the sides are black and the middle is the 256 picture",
+      "notes": "A mod's check (the widescreen, off by default). BG1 (\"The End\") and BG3 (the names) are 32x32 maps in mode 1 (7E:8FBA-8FC2) and wrapped into the sides (1,181 px at f700); the stars are sprites, which the sides do not show. 29962 = every counted side pixel (lines 0-210).",
+      "mutations": [
+        {
+          "file": "src/field_frameloop.c",
+          "find": "e13 ? 0x05 :",
+          "replace": "",
+          "why": "BG1 and BG3 of entry 13 are one screen, not a background"
+        }
+      ]
+    },
+    {
+      "name": "ending-ff2d-picture-native-vs-oracle",
+      "tier": "full",
+      "argv": [
+        "build/ct.exe",
+        "--racepiccmp",
+        "saves/ending_re/dev_room_ff2d_handoff.state",
+        "0:3100",
+        "0",
+        "2D",
+        "2600"
+      ],
+      "env": {
+        "CT_ORACLE_LOGICAL": "1",
+        "RACEPICCMP_SEEDVRAM": "1",
+        "RACEPICCMP_CELL": "0384:1"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/dev_room_ff2d_handoff.state"
+      ],
+      "expect": [
+        "racepiccmp: the stage's setup made its NMI 22 frame(s) after the hand-off",
+        "racepiccmp: 2600 frames -- first state difference -1, first race-WRAM difference 557, first picture difference -1 (0 px)",
+        "racepiccmp: the state differs on 0 frame(s), the last -1",
+        "racepiccmp: the race's WRAM differs on 1 frame(s), the last 557",
+        "racepiccmp: cell f558 (oracle frame 8612) cart/port 00/00"
+      ],
+      "pin": [
+        "^racepiccmp: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the developers' room's ending (FF 2D, $C3 entry 13: the fast credits, \"The End\", the drifting stars), native: 2600 NMIs, VRAM / CGRAM / OAM / the registers / HDMA and every pixel the cartridge's",
+      "notes": "disasm/notes/entry13_fast_credits.md. src/seq_entry13.c / seq_entry13pic.c. Frame 557 is the one the cartridge is sampled inside the script's sound posts (942F-943C, the SPC's time inside the NMI): the next frame's picture and memory are equal again, and every one after it (the line of the WRAM frames: that one is the only one, outside $0100-$06FF and $1E00-$1FFF, which the comparison leaves out). $0384, in the pages left out, is printed on its own: the script clears it at 9445. The hand-off is a forced state (--teleport and $7F0077 = 1F).",
+      "mutations": [
+        {
+          "file": "src/seq_entry13.c",
+          "find": "  CtSeqStars5777(w, 0xF6, 1);",
+          "replace": "  CtSeqStars5777(w, 0x00, 0);",
+          "why": "the stars' first draw takes A = F6 and the carry $377E's compare left"
+        },
+        {
+          "file": "src/seq_entry13.c",
+          "find": "  Draw d = { 0x98AC, slot, 0 };",
+          "replace": "  Draw d = { 0, slot, 0 };",
+          "why": "the dispatcher enters the task with A = its address"
+        },
+        {
+          "file": "src/seq_entry13.c",
+          "find": "  wr(w, SR_OVL_STARS_FAR_BRANCH_OP, 0x0080);",
+          "replace": "  ;   /* MUT */",
+          "why": "$5640: the far stars take the near ones' attributes"
+        },
+        {
+          "file": "src/seq_entry13.c",
+          "find": "SR_OVL_TEXT_SCROLL_REG_HI] = 0x12;",
+          "replace": "SR_OVL_TEXT_SCROLL_REG_HI] = 0x10;",
+          "why": "the text's hook scrolls BG3"
+        },
+        {
+          "file": "src/seq_entry13pic.c",
+          "find": "  ww(w, 0x0306, 0x0200); CtSeqPicDma38E7(sp, w);",
+          "replace": "  CtSeqPicDma38E7(sp, w);",
+          "why": "packet $AE sends its first $200 bytes alone"
+        },
+        {
+          "file": "src/seq_entry13pic.c",
+          "find": "reg(sp, 0x31, 0x84);",
+          "replace": "reg(sp, 0x31, 0x04);",
+          "why": "CGADSUB 84: the fixed colour is subtracted from BG3, the text"
+        }
+      ]
+    },
+    {
+      "name": "ending-ff2d-plays-to-the-end-in-the-port-vs-oracle",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/frame_region_cmp.py",
+        "saves/ending_re/dev_room_talks_done.state",
+        "2501",
+        "2500",
+        "0",
+        "0",
+        "256",
+        "224",
+        "--",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "343",
+        "--loadwram",
+        "saves/ending_re/dev_room_talks_done.lakewram",
+        "--walkscript",
+        "n:10,n:38,a:2,n:38,a:2,n:38,a:2,n:38,a:2,n:38,a:2,n:38,a:2,n:38,a:2,n:3000"
+      ],
+      "env": {
+        "CT_AUDIO_LOCKSTEP": "1",
+        "CT_AUDIO_SEEDSTATE": "saves/ending_re/dev_room_talks_done.state",
+        "CT_ORACLE_LOGICAL": "1",
+        "CT_SEED_VRAM": "saves/ending_re/dev_room_talks_done.state",
+        "FRAME_CMP_ORACLE_ARGS": "--btnscript 0:9,0:38,100:2,0:38,100:2,0:38,100:2,0:38,100:2,0:38,100:2,0:38,100:2,0:38,100:2,0:2212"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/dev_room_talks_done.state",
+        "saves/ending_re/dev_room_talks_done.lakewram",
+        "tools/frame_region_cmp.py"
+      ],
+      "expect": [
+        "frame-region-cmp: port f2500 vs oracle f2501 box (0,0)-(256,224) -> 57344 / 57344 identical"
+      ],
+      "pin": [
+        "^frame-region-cmp: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the developers' room's box, FF 2D, the credits and \"The End\" as the port plays them: 2219 frames after the op the whole picture is the cartridge's",
+      "notes": "disasm/notes/entry13_fast_credits.md sec. 5. Before, the port held at `overlay not ported: holding`. The op runs at the port's f281, the cartridge's f280, 20 black frames priced from the setup's 1154284 cycles; f305-f330, f500, f600, f900 and f1500 were 0 px too.",
+      "mutations": [
+        {
+          "file": "src/seq_ending.c",
+          "find": "(e == 10 || e == 11 || e == 13 || e == 14 || e == 15);",
+          "replace": "(e == 10 || e == 11 || e == 14 || e == 15);",
+          "why": "entry 13 is one of the endings the host opens"
+        },
+        {
+          "file": "src/seq_entry13.c",
+          "find": "return 1154284L;",
+          "replace": "return 354284L;",
+          "why": "the opening's black frames come from the setup's cycles"
         }
       ]
     },
@@ -30223,8 +30478,8 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
-          "replace": "      int stagePic = (fm->endOn == 2 || (fm->endOn >= 4 && fm->endOn <= 6))   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
+          "replace": "      int stagePic = (fm->endOn == 2 || (fm->endOn >= 4 && fm->endOn <= 6))   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
           "why": "the field gives entry 4 its picture"
         }
       ],
@@ -30355,8 +30610,8 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
-          "replace": "      int stagePic = (fm->endOn == 2 || fm->endOn == 3 || fm->endOn == 5 || fm->endOn == 6)   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
+          "replace": "      int stagePic = (fm->endOn == 2 || fm->endOn == 3 || fm->endOn == 5 || fm->endOn == 6)   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
           "why": "the field gives entry 7 its picture"
         }
       ],
@@ -30481,8 +30736,8 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
-          "replace": "      int stagePic = ((fm->endOn >= 2 && fm->endOn <= 4) || fm->endOn == 6)   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
+          "replace": "      int stagePic = ((fm->endOn >= 2 && fm->endOn <= 4) || fm->endOn == 6)   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
           "why": "the field gives entry 6 its picture"
         }
       ],
@@ -54210,6 +54465,43 @@
       "notes": "WORLD 1F5 AFTER THE OCEAN PALACE (disasm/notes/ocean_palace_aftermath.md sec. 2). From the user's pre-scene capture, no input: the cartridge reaches 1F5 at f869; C6/E595 installs the wave (indirect table $8A4F, channel 3 DMAP 42 over BG1VOFS) and C6/E5C5 writes its 224-line buffer a frame ($9A36 / $9796 by +$24's parity, line k = $26 + the signed sine at phase + 8k); C6/E448 / E470 install channels 1 / 2 (DMAP 41 over $2126 / $2128) and E498 / E4BE write the windows' buffers with C3/0077's circle stretched +$24 lines; CGWSEL 10 keeps the fixed colour inside the colour window (window 1 / 2 per WOBJSEL, WOBJLOG's join). The world's WRAM runs 6 frames behind the cartridge until 1EE and 10 after the way back (the world entry's load clock, a known item), so the pictures are graded at d = +5 and +9 -- P + 1 on that clock. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): the world loads are the ROM's walk -- 1F4 39 black frames like the cartridge's (was 42), the locations change on the cartridge's frames to 1F5 (f869) and a frame early after it -- so the world's WRAM runs 1 frame AHEAD (install f992 / f993; was 6 and 10 behind) and every picture is graded at d = -2, still pixel for pixel; the frame left is the 1F4 -> 1F5 stretch's C2/24DA head (35 frames on the cartridge, 34 in the port). RE-PINNED 2026-11-19 (the in-load sound JSLs' fixes and the world exit's NMI-off stretch, field_load_cost.md sec. 18): the frames moved with the loads' lengths; what is graded is unchanged. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.c; its find is there verbatim, the same edit. ==== MUTATION [5] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.c; its find is there verbatim, the same edit."
     },
     {
+      "name": "field-sprite-given-back-to-the-map-takes-its-math-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/given_back_pixel_cmp.py"
+      ],
+      "env": {},
+      "expect": [
+        "givenback: cartridge f346 best port f344 (-2): 0 px differ",
+        "givenback: cartridge f352 best port f349 (-3): 0 px differ",
+        "givenback: cartridge f364 best port f362 (-2): 0 px differ",
+        "givenback: cartridge f376 best port f374 (-2): 0 px differ"
+      ],
+      "pin": [
+        "^givenback: "
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/inn_sleep_10f.state",
+        "saves/field_re/inn_sleep_10f.lakewram",
+        "tools/given_back_pixel_cmp.py",
+        "tools/field_colcircle_cmp.py"
+      ],
+      "note_pass": "a priority-0/1 sprite that hides another and is itself behind BG1 / BG2 leaves a pixel of the map to the colour math too: the inn's night (loc 00C) under a forced fixed colour is the cartridge's, pixel for pixel, on four frames",
+      "mutations": [
+        {
+          "file": "src/field_sprite.c",
+          "find": "          if (g_bObjPalMask) g_bObjPalMask[(size_t)py * g_fw + px] = 0xFF;",
+          "replace": "          /* MUT: the hidden sprite's palette stays */",
+          "why": "the pixel is the background's: the hidden sprite's palette number must not keep it out of the map's math (239 / 261 / 263 / 147 px)"
+        }
+      ],
+      "notes": "GIVEN BACK TO THE MAP (issue #430). The PPU picks the OBJ pixel by OAM index alone (snes/ppu.c ppu_evaluateSprites), then a BG pixel of a higher priority beats it (ppu_getPixel): the pixel is the background's, colour math included. spritePixels painted the map back and left the hidden sprite's palette in g_bObjPalMask, which fieldColWindowApply reads. FORCED: COLDATA's shadows $0121 / $0122 = 9F poked on both sides at frame 340; the room's own CGADSUB (03) stays. No room met so far shows it unforced (disasm/notes/field_obj_unit_priority.md sec. 7)."
+    },
+    {
       "name": "field-colour-circle-c0-232a-238a-vs-rule-cartridge",
       "argv": [
         "python",
@@ -55333,7 +55625,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 710 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 716 check(s) read 256 state file(s): 245 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

@@ -14,6 +14,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
   over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
 - Frames between (a mod): the map no longer flashes outside that rectangle.
+- Where one character hides another and the scenery hides both, the scenery takes a flash's colour like the rest of the
+  map (#430). No room is known to show the difference.
 - A scripted jump whose target is 128 tiles or more away goes the right way, and objects in four scenes move as on the
   cartridge.
 
@@ -50,6 +52,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   at night, those of Frog's Burrow and of the Sun Keep of 65,000,000 B.C. They were left out of it. In the last talk at
   Leene Square the background no longer takes the light twice (#422). Where Lavos wakes, the moon shows only inside its
   circle, and the black disc covers the sun (#429).
+
+### Endings
+- The developers' room now ends: once everyone in its last room has talked, the fast credits roll and "The End" stays,
+  as on the cartridge. The game stopped on a held screen there.
+- "The End" of the main ending plays its last song, half a minute in: it stayed silent.
 
 ### Battle
 - After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on

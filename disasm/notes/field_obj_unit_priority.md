@@ -112,6 +112,49 @@ a class-0 object whose two bytes differ). Not met: an offset in -28..-17.
 no `ORA $0C00,Y`) does. No check: the object is off screen in that state and its store runs at the object's
 load, before the seed (two mutations tried, both survived).
 
+## 7. Given back: the pixel is the map's to the colour math too (issue #430)
+
+**The rule.** The PPU settles OBJ against OBJ first, by OAM index alone: the lowest index with an opaque pixel is the
+line's OBJ pixel (snes/ppu.c `ppu_evaluateSprites`), whatever its priority. That one pixel then meets the BGs by its own
+priority (`ppu_getPixel`). So a priority-0/1 sprite over a priority-2/3 one, with a BG1 / BG2 tile over it, leaves the
+BACKGROUND's pixel on screen, and the colour math takes it by the background layer's CGADSUB bit.
+
+**What the port did.** `spritePixels` (src/field_sprite.c) painted the map back and cleared `front`, but left the hidden
+sprite's palette in `g_bObjPalMask`, which `fieldColWindowApply` (src/field_window.c) reads as "a sprite is on top here".
+It now writes FF, as the foreground pass does for the pixels it paints back. That pass already cleaned the pixels under a
+priority-1 tile, so only those under a priority-0 tile were wrong.
+
+**When it shows.** The colour pass must be on, and the map's math must differ from the hidden sprite's: a fixed colour on
+the map (CGADSUB 01-07 and a COLDATA that is not black) with CGADSUB bit 4 clear or a hidden palette of 0-3, or palettes
+4-7 with bit 4 over a pixel the sub screen covers (added twice). With `CGADSUB` 17 and a hidden palette of 5 or 6 the two
+sums are the same, and nothing shows.
+
+**Has a room shown it? No.** Counted with a throwaway build: each frame, the given-back pixels under a priority-0 tile
+whose last sprite had been drawn there ("overlaps"), and how many of them still carried a palette in the mask (only while
+the colour pass is on).
+
+| run | frames | overlaps (px, frames) | palette left in the mask |
+|---|---|---|---|
+| 512 scenes from their own load, 500 frames each | 248,573 | 257,933 px, 1,006 frames | 0 |
+| the same on the story page of `lavos_1d3_wait` | 247,813 | 397,000 px, 1,000 frames | 0 |
+| the same on the story page of `pre_scene_19f` | 249,119 | 397,000 px, 1,000 frames | 0 |
+| 59 `.lakewram` seeds, 3000 frames each at most | 163,429 | 170,776 px, 643 frames | 0 |
+| the attract demo | 12,165 | 0 | 0 |
+| a new game, nobody at the pad | 7,405 | 282,434 px, 1,057 frames | 0 |
+
+(504 of the 512 scenes reach the field's sprite pass in that time; the other eight do not.) The overlaps are in locs 002 (someone in
+the bed), 00C (the inn's night), 081 (the Cathedral), 0E3, 14F and 19C. None has a colour pass on while they are there.
+Locs 055 and 06B, the rooms the issue names first, had no overlap in these runs.
+
+The playthrough's legs were not counted: their states are the cartridge's play from power-on (4.9 million frames).
+
+**Measured, forced.** `saves/field_re/inn_sleep_10f` (loc 10F, then the night in loc 00C: palettes 5 and 6 under the bed's
+sheet; the room's CGADSUB is 03), with COLDATA's shadows `$0121 / $0122` = 9F written on both sides at frame 340. The
+rule's cartridge against the port, whole picture: 239 / 261 / 263 / 147 px differed at the cartridge's f346 / f352 / f364 /
+f376; 0 on all four now. `tools/given_back_pixel_cmp.py`, check
+`field-sprite-given-back-to-the-map-takes-its-math-vs-cartridge` (mutation: the line taken out). The double sum
+(palettes 4-7 over the sub screen) follows from the same rule and was not forced.
+
 ## Open questions
 
 * A priority-0/1 unit over a pixel with no BG above it: not met in any state or scene start (6a).
