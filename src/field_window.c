@@ -38,8 +38,11 @@ uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; int g_bgWinLayOn;
 //  set B's $1536 (field_hdma_tables.md) -- the box's own window, which takes BG1 and BG2 off the whole line under the box.
 //  A lowered box (fillBoxBegin) leaves the top of its band to the picture, so with the mod on those lines take the
 //  picture's window there: the line's own word of the buffer the table's first run hands out (`E4 $17C8 | 9D $1890 |
-//  .. $18CA`), as every line of mode 0's table does.)
-void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R) {
+//  .. $18CA`), as every line of mode 0's table does. The picture's rows (`sub` = 1) take it on the whole run: the lines
+//  the lowered box covers again are hidden under it. The box's own rows (`sub` = 0) keep the box's window: it draws at
+//  its ROM lines before fillBoxEnd lowers it, and with the picture's window the colour window's prevent mode (CGWSEL
+//  0x12, prev=1) would take its gradient away (textbox.md, "Host drawing notes").)
+void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R, int sub) {
   const uint8_t* b7f = w128 + 0x10000;
   const int setB = (w128[FR_HDMA_BUILD_FLAGS] & 0x01) != 0;
   unsigned t = setB ? 0x13EB : 0x1133, line = 0, l = 0, r = 0, buf = 0;
@@ -53,7 +56,7 @@ void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R) {
     unsigned cnt = n == 0x80 ? 128 : (n & 0x7F), rep = n > 0x80;
     for (unsigned k = 0; k < cnt && line < 256; k++, line++) {
       if (rep || k == 0) { unsigned q = a + (rep ? 2 * k : 0); l = b7f[q & 0xFFFF]; r = b7f[(q + 1) & 0xFFFF]; }
-      if ((g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)
+      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)
         unsigned q = buf + 2 * line; L[line] = b7f[q & 0xFFFF]; R[line] = b7f[(q + 1) & 0xFFFF]; continue; }
       L[line] = (int16_t)l; R[line] = (int16_t)r;
     }
@@ -79,7 +82,7 @@ void fieldBgWindowRows(const uint8_t* w128) {
     if (!said) { said = 1; fprintf(stderr, "bgwindow: W12SEL=%02X TMW=%02X -- not window 1 on BG1 and BG2, not drawn\n", w12, tmw); }
     return;
   }
-  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);
+  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);
   g_frameWin.bgOn = 1; g_frameWin.bgMask = tmw & 0x03;
 }
 // ...and window 1 on BG3 (W34SEL $0BDA's low nibble), C0/21E1's fixed circles (C0/2514 / 2589): it takes BG3 off the
@@ -100,7 +103,7 @@ void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
     return;
   }
   int16_t L[256], Rr[256];
-  fieldCh5Rows(w128, L, Rr);
+  fieldCh5Rows(w128, L, Rr, 1);
   const int inv = w34 & 0x01;
   memset(g_bg3WinM, 0, sizeof g_bg3WinM);
   for (int y = 0; y < ch && y < CAMH; y++)
@@ -176,7 +179,7 @@ void fieldColWindowRows(const uint8_t* w128) {
                                            "inside, no clip), not drawn\n", wobj, cgw, w128[0x11521]); }
     return;
   }
-  fieldCh5Rows(w128, g_frameWin.colL, g_frameWin.colR);   // (the quad's C3/0EFA buffer and C0/232A's circle alike: channel 5's table)
+  fieldCh5Rows(w128, g_frameWin.colL, g_frameWin.colR, 1);   // (the quad's C3/0EFA buffer and C0/232A's circle alike: channel 5's table)
   g_frameWin.colOn = 1;
 }
 // The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows);
@@ -311,7 +314,7 @@ void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4) {
   }
   tb->cgwsel = w128[FR_CGWSEL_SHADOW]; tb->wobjsel = w128[FR_WOBJSEL_SHADOW];
   tb->winOn = (w128[FR_HDMAEN_SHADOW] & 0x20) != 0;                         // HDMAEN's shadow: channel 5, the window edges
-  if (tb->winOn) fieldCh5Rows(w128, tb->winL, tb->winR);
+  if (tb->winOn) fieldCh5Rows(w128, tb->winL, tb->winR, 0);   // (the box's own rows: no substitution, see the header)
   tb->mathOn = 1;
 }
 void fieldHdmaTmRows(const uint8_t* w128) {

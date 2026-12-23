@@ -157,6 +157,7 @@ int  CtSceneSolidLive(int* gated, int* deflected);
 int  CtSceneObjIp(const CtScene* sc, int obj, int* prio);  // the projected $1180 IP for one obj (-1 = idle)
 // Per-object live state: placed = 1 if drawn ($0F00 latch), the floored pixel position and facing.
 void CtSceneActor(const CtScene* sc, int obj, int* placed, int* sprite, int* x, int* y, int* facing);
+int  CtSceneActorInRoom(const CtScene* sc, int obj);   // its script gave it a place and has not removed it, latched or not
 void CtSceneSetActorPos(CtScene* sc, int obj, int x, int y);  // set an actor's pos (the lead = the player)
 void CtSceneSetActorPosF(CtScene* sc, int obj, double x, double y);  // subpixel variant (the per-frame lead
                                                               // sync; $1800/$1880 keep the fraction)

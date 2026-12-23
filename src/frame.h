@@ -532,6 +532,17 @@ typedef struct CtFrameAtbSel {
   uint8_t chars[256 * 16];      // 2bpp characters, 16 bytes each
 } CtFrameAtbSel;
 
+// The naming screen (C2/E21E) as what it shows: whose name, its letters, where the hand and the arrows stand and the
+// prompt box. Filled once a frame by field_menu.c; drawn by menu_name_pic.c, which reads no WRAM. The keyboard, the
+// windows and the words are the drawer's.
+typedef struct CtFrameNaming {
+  int charId;                   // the portrait: 0-6 the party, 7 the Epoch
+  uint8_t name[5];              // the letters typed ($0F00), as characters of the menu font; 0 ends the name
+  int letter;                   // the letter the arrows stand at (0-4)
+  CtFrameHand hand;             // on the keyboard
+  int prompt;                   // "Enter a name, then push the Start Button." is up
+} CtFrameNaming;
+
 // The Save screen (C2/CED4) and the boot's Load screen (C2/E60B) as what they show: the three saves, the bottom windows'
 // summary of one of them, the hand, and the Save screen's overwrite prompt (C2/D4BB). Filled once a frame from the
 // cart's SRAM image by CtMenuSaveFill (menu_save.c) / CtMenuLoaderFill (menu_load.c); drawn by menu_save_pic.c, which
@@ -588,5 +599,30 @@ typedef struct CtFrameShop {
   const uint16_t (*bg1)[32];    // tilemap rows as VRAM holds them: 2 (the "E" marks), 24-25 (the panels), 32-47 (the gear)
   const uint16_t (*bg3)[32];    // the candidate list's
 } CtFrameShop;
+
+// The title sequence's picture and the credits' (title_intro.c, the $C3 machine; drawn by title_pic.c, which reads this
+// and nothing else of the machine): the layer setup its tasks write, what its vblank hooks latched for this frame, and
+// the tiles. One value of each per frame: neither sequence changes a register between two lines.
+typedef struct CtFrameTitleMove {    // what moves between two frames (the frames between go from one to the next)
+  int16_t  m7[4];                    // $211B-$211E, the pendulum's matrix
+  uint16_t bg1h, bg1v;               // $210D / $210E: BG1's scroll, or mode 7's
+} CtFrameTitleMove;
+enum { CT_FRAME_OAM_BYTES = 544, CT_FRAME_VRAM_WORDS = 32768 };   // the PPU's OAM (512 + 32 bytes) and VRAM, whole
+typedef struct CtFrameTitle {
+  uint8_t  mode, tm, ts;             // $2105 (7 the pendulum, 2 the logo, 0 the credits) / $212C / $212D
+  uint8_t  bg1sc, bg2sc, bg12nba, obsel;   // $2107 / $2108 / $210B / $2101
+  uint8_t  mathOn, addSub;           // $2131: the layers the sub screen is added to; $2130 bit 1
+  uint8_t  bri;                      // $2100: the level, or $80 (forced blank)
+  CtFrameTitleMove at;
+  uint16_t bg3h;                     // $2111: where the offset table is read from
+  uint16_t offs[64];                 // BG3's tilemap words: mode 2's offset per column (the logo's ripple)
+  uint8_t  oam[CT_FRAME_OAM_BYTES];
+  uint16_t cgram[256];
+  uint16_t vram[CT_FRAME_VRAM_WORDS];
+  // What the options (mods) read beside it:
+  uint16_t offsTail[64];             // the ripple past the table's 32nd column
+  uint8_t  anchorLo, anchorHi;       // the OAM slots [lo, hi) of the copyright block, which the widescreen moves to its edge
+  int16_t  slideFrom, slideEnd; uint8_t slideOn;   // BG1's slide (the logo coming in): from where to where
+} CtFrameTitle;
 
 #endif

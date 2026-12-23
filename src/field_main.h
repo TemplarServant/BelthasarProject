@@ -516,7 +516,6 @@ typedef struct FieldMain {
   int nact;
   int tbBufPos;
   int tbBufN;
-  char nmBuf[8];
   uint8_t nmCt[6];
   int actorAf[64];
   // main()'s former locals and statics, read by the frame loop (D8):

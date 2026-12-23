@@ -1147,7 +1147,7 @@ static void battleFxObjArm(CtBattleHost* h, int o, int k, int mode) {
   s[BR_FX_OBJ_ANIM_BASE + 1 + o * 2] = s[(0xA281 + k * 2) & 0xFFFF];
   s[BR_FX_OBJ_ANIM_MODE + o] = (uint8_t)mode;                                   // C1/4E03
   s[BR_FX_OBJ_DWELL + o] = 0;                                               // C1/4E08
-  s[BR_FX_OBJ_FRAME_CURSOR + o] = 0xFF; s[0xA2B8 + o] = 0xFF;                      // C1/4E0C-4E10
+  s[BR_FX_OBJ_FRAME_CURSOR + o] = 0xFF; s[BR_FX_OBJ_FACING_LAST + o] = 0xFF;                      // C1/4E0C-4E10
 }
 // CC/F2A9: object o's next record, X = cursor*4 + facing * (groupLength*4) + base (CC/F365's product through
 // $4202/$4203): the dwell into $A1B0, dx/dy into $A260/$A270; a latched object ($A1C8) stops at the cursor's wrap, an

@@ -36,6 +36,7 @@
 #include "menu_cost.h"         // the menu open's NMI-off stretch, priced
 #include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
+#include "title_pic.h"          // the title's drawer
 #include "audio.h"       // sound: driver upload, $2140-43 ports
 #include "seq_xlat.h"    // $C3 stages translated from the ROM
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
@@ -147,7 +148,7 @@ int fieldModeSeqStage(int argc, char** argv, int i) {
              return 1; }
   static unsigned char sfb[CAMW * CAMH * 3];
   for (int k = 0; k < nf; k++) CtTitleIntroTick(&m);
-  CtTitleIntroRender(&m, sfb, CAMW, CAMH);
+  CtTitleIntroRender(&m.pic, sfb, CAMW, CAMH);
   uint32_t af = 2166136261u;
   for (size_t k = 0; k < (size_t)CAMW * CAMH * 3; k++) af = (af ^ sfb[k]) * 16777619u;
   printf("seqstage: entry %d page %d frame %d bri=%02X tasks=%04X,%04X done=%d fnv32=%08X\n",
@@ -156,8 +157,8 @@ int fieldModeSeqStage(int argc, char** argv, int i) {
   // sidecar: a parked sprite can be invisible on screen.
   { uint32_t of = 2166136261u;
     int live = 0;
-    for (size_t k = 0; k < sizeof m.l.oam; k++) of = (of ^ m.l.oam[k]) * 16777619u;
-    for (int s2 = 0; s2 < 128; s2++) if (m.l.oam[s2 * 4 + 1] != 0xE0) live++;
+    for (size_t k = 0; k < sizeof m.pic.oam; k++) of = (of ^ m.pic.oam[k]) * 16777619u;
+    for (int s2 = 0; s2 < 128; s2++) if (m.pic.oam[s2 * 4 + 1] != 0xE0) live++;
     printf("seqoam: entry %d page %d sprites=%d fnv32=%08X\n", st, m.page, live, of); }
   { const char* sp = getenv("CT_SEQSHOT");
     if (sp) { FILE* so = fopen(sp, "wb");
@@ -256,46 +257,6 @@ int fieldModeWipeMask(int argc, char** argv, int i) {
   for (int ln = 1; ln <= 224; ln++) { int l = 0, r = 0;
     if (fieldWipeWindow(wr, wr, (wr[FR_HDMA_BUILD_FLAGS] & 1) != 0, ln, &l, &r)) printf("wipemask: line %d W2=%d..%d\n", ln, l, r);
     else printf("wipemask: line %d none\n", ln); }
-  return 0;
-}
-
-// The --seqhdma mode.
-int fieldModeSeqHdma(int argc, char** argv, int i) {
-  // --seqhdma <page.wram>: check the HDMA walker against the cartridge. The six channels are sequence-table
-  // entry 0's (`ct.exe --hdma` 8600 frames into a plain boot); their tables span $7E, hence the 64 KB page
-  // image. The output bands match --hdma's scanline trace line for line (sequence_table.md 7.1).
-  const char* wp = (i + 1 < argc) ? argv[++i] : "";
-  static unsigned char page[0x10000];
-  FILE* wf = fopen(wp, "rb");
-  if (!wf) { printf("seqhdma: cannot open %s\n", wp); return 1; }
-  size_t got = fread(page, 1, sizeof page, wf); fclose(wf);
-  if (got < sizeof page) { printf("seqhdma: %s is %u bytes, need 65536\n", wp, (unsigned)got);
-                           return 1; }
-  CtSeqSetOverlayImage(page);
-  static CtTitleIntro m;
-  memset(&m, 0, sizeof m);
-  struct { uint8_t dmap, b; uint16_t adr; } ch[6] = {
-    { 0x40, 0x26, 0x3D6B }, { 0x43, 0x1B, 0x355F }, { 0x43, 0x1D, 0x356D },
-    { 0x43, 0x0D, 0x45A6 }, { 0x41, 0x31, 0x452B }, { 0x40, 0x05, 0x451F },
-  };
-  for (int c = 0; c < 6; c++) {
-    m.hdma[c].dmap = ch[c].dmap; m.hdma[c].bAdr = ch[c].b;
-    m.hdma[c].aAdr = ch[c].adr; m.hdma[c].aBank = 0x7E; m.hdma[c].indBank = 0x7E;
-  }
-  m.hdmaEnable = 0x3F;                                  // $038C, as the stage's setup leaves it
-  m.cgadsub = 0x10; m.halfColor = 1; m.subtract = 0;    // $2131 = $50 before the first transfer
-  m.tm = 0x17; m.ts = 0x04; m.mode = 7;
-  static CtSeqLineMath tr[224];
-  int n = CtSeqHdmaTrace(&m, tr, 224);
-  for (int a = 0; a < n; ) {
-    int e = a;
-    while (e + 1 < n && !memcmp(&tr[e + 1], &tr[a], sizeof tr[0])) e++;
-    printf("seqhdma: lines %3d..%3d math=%02X half=%d sub=%d fixed=(%2d,%2d,%2d) TM=%02X TS=%02X\n",
-           a + 1, e + 1, tr[a].cgadsub, tr[a].half, tr[a].sub, tr[a].fr, tr[a].fg, tr[a].fb,
-           tr[a].tm, tr[a].ts);
-    a = e + 1;
-  }
-  CtSeqSetOverlayImage(0);
   return 0;
 }
 

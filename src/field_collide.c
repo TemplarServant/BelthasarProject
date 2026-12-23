@@ -17,6 +17,7 @@
 #include "field_collide.h"
 #include "field_ram.h"
 #include "battle_ram.h"
+#include "menu_ram.h"
 
 // ---- Field collision data (per-tile shape and z/flags, from CT_ASSET_COLLISION). The player's collision is the
 // engine's feeler path (fieldPlayerCollide, below). ----
@@ -194,16 +195,16 @@ int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz, doubl
   // populate the actor list so 9923 (player-vs-actor) blocks on the live VM NPCs: each placed actor is a
   // solid actor at its slot; the player (slot 2) is skipped (self). 9923 blocks if a solid actor is within
   // ~$E0 (14px) of the feeler probe point.
-  for (int i = 0; i <= 0x7E; i += 2) ram[0x0F00 + i] = 0;   // clear stale active flags
-  ram[0x0F00 + idx] = 1;                                    // player active (self-skipped)
+  for (int i = 0; i <= 0x7E; i += 2) ram[FV_OBJ_ACTIVE + i] = 0;   // clear stale active flags
+  ram[FV_OBJ_ACTIVE + idx] = 1;                                    // player active (self-skipped)
   int maxoff = idx, nact = vm ? CtSceneActorCount(vm) : 0;
   if (vsw) {                                                // the scene's tables as they stand (C0/992D-9975)
     for (int x = 0; x <= 0x7E; x += 2) {
-      ram[0x0F00 + x] = vsw[0x0F00 + x]; ram[FV_OBJ_STATE + x] = vsw[FV_OBJ_STATE + x]; ram[0x1B01 + x] = vsw[0x1B01 + x];
-      ram[0x1800 + x] = vsw[0x1800 + x]; ram[0x1801 + x] = vsw[0x1801 + x];
-      ram[0x1880 + x] = vsw[0x1880 + x]; ram[0x1881 + x] = vsw[0x1881 + x];
+      ram[FV_OBJ_ACTIVE + x] = vsw[FV_OBJ_ACTIVE + x]; ram[FV_OBJ_STATE + x] = vsw[FV_OBJ_STATE + x]; ram[FV_OBJ_SOLID + x] = vsw[FV_OBJ_SOLID + x];
+      ram[MR_FIELD_OBJ_X + x] = vsw[MR_FIELD_OBJ_X + x]; ram[MR_FIELD_OBJ_X + 1 + x] = vsw[MR_FIELD_OBJ_X + 1 + x];
+      ram[MR_FIELD_OBJ_Y + x] = vsw[MR_FIELD_OBJ_Y + x]; ram[MR_FIELD_OBJ_Y + 1 + x] = vsw[MR_FIELD_OBJ_Y + 1 + x];
     }
-    ram[0x12000] = vsw[0x12000];
+    ram[FV_SCRIPT_IMAGE] = vsw[FV_SCRIPT_IMAGE];
     nact = 0;                                               // (the synthetic list below is the world map's)
   }
   for (int i = 0; i < nact; i++) {
@@ -217,27 +218,27 @@ int fieldPlayerCollide(const Coll* c, CtScene* vm, int playerObj, int* pz, doubl
     // C0/9933's gate is $0F00,X, the camera-window activation latch the VM maintains (C0/A810 pass, 0/3770), not
     // CtSceneActor's render `placed`.
     const uint8_t* vs = CtSceneMem7E(vm);
-    if (off > 0x7E || !vs || !vs[0x0F00 + i * 2]) continue;
+    if (off > 0x7E || !vs || !vs[FV_OBJ_ACTIVE + i * 2]) continue;
     // $1B01 = the 9923 solidity bit0: op 0x84 clears it for walk-through NPCs (the fair's
     // wandering green-haired kid runs '84 00' in its patrol loop). Default 1 = blocks.
-    ram[0x0F00 + off] = 1; ram[FV_OBJ_STATE + off] = 0;
-    ram[0x1B01 + off] = CtSceneActorSolid(vm, i) ? 0x01 : 0x00;
+    ram[FV_OBJ_ACTIVE + off] = 1; ram[FV_OBJ_STATE + off] = 0;
+    ram[FV_OBJ_SOLID + off] = CtSceneActorSolid(vm, i) ? 0x01 : 0x00;
     // C0/9965 `LDA $1880,X` / C0/9975 `LDA $1800,X` read the object's own 12.4 words, fraction included, against the
     // probe ($66/$68) with `CMP #00E0`. The VM mirrors each positioned object's word at the end of its tick (ct_vm.c,
     // the A810 commit), i.e. the previous frame's integrate, which is what the ROM's 881E (00A7) sees.
-    int nx = vs[0x1800 + i * 2] | (vs[0x1801 + i * 2] << 8), ny = vs[0x1880 + i * 2] | (vs[0x1881 + i * 2] << 8);
+    int nx = vs[MR_FIELD_OBJ_X + i * 2] | (vs[MR_FIELD_OBJ_X + 1 + i * 2] << 8), ny = vs[MR_FIELD_OBJ_Y + i * 2] | (vs[MR_FIELD_OBJ_Y + 1 + i * 2] << 8);
     (void)ax; (void)ay;
-    ram[0x1800 + off] = (uint8_t)nx; ram[0x1801 + off] = (uint8_t)(nx >> 8);
-    ram[0x1880 + off] = (uint8_t)ny; ram[0x1881 + off] = (uint8_t)(ny >> 8);
+    ram[MR_FIELD_OBJ_X + off] = (uint8_t)nx; ram[MR_FIELD_OBJ_X + 1 + off] = (uint8_t)(nx >> 8);
+    ram[MR_FIELD_OBJ_Y + off] = (uint8_t)ny; ram[MR_FIELD_OBJ_Y + 1 + off] = (uint8_t)(ny >> 8);
     if (off > maxoff) maxoff = off;
   }
-  if (!vsw) ram[0x12000] = (uint8_t)(maxoff / 2 + 1);       // $7F2000 actor count -> scan covers all slots
+  if (!vsw) ram[FV_SCRIPT_IMAGE] = (uint8_t)(maxoff / 2 + 1);       // $7F2000 actor count -> scan covers all slots
   // The lead's own words: C0/8AB5.. load `$1800,X` / `$1880,X` into $62/$64, and C0/9C5E-9C85 build the step's
   // cell and the door cell ($70/$72, C0/9D35) from them, so the probe sees the word itself, (px, py) * 16, with no
   // foot-anchor offset. disasm/notes/field_door_list.md sec. 5.
   int X = ((int)(*px * 16.0 + 0.5)) & 0xFFFF, Y = ((int)(*py * 16.0 + 0.5)) & 0xFFFF;
-  ram[0x1800 + idx] = (uint8_t)X; ram[0x1801 + idx] = (uint8_t)(X >> 8);
-  ram[0x1880 + idx] = (uint8_t)Y; ram[0x1881 + idx] = (uint8_t)(Y >> 8);
+  ram[MR_FIELD_OBJ_X + idx] = (uint8_t)X; ram[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)(X >> 8);
+  ram[MR_FIELD_OBJ_Y + idx] = (uint8_t)Y; ram[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)(Y >> 8);
   ram[FR_DECISION_STATE] = 0; ram[FR_PLAYER_CONTROL] = 1; ram[FV_CAMERA_ALIGN_BUSY] = 0; ram[FR_LEAD_COLLISION_ON] = 1;         // control gates (free-roam)
   ram[BR_JOYPAD_HELD_WORD + 1] = (uint8_t)((dy < 0 ? 0x8 : 0) | (dy > 0 ? 0x4 : 0) | (dx < 0 ? 0x2 : 0) | (dx > 0 ? 0x1 : 0));
   ram[BR_JOYPAD_HELD_WORD] = run ? 0x02 : 0;                            // $F8 bit1 = the Dash row ($2996) of the latched held

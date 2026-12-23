@@ -11,8 +11,10 @@
 extern uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; extern int g_bgWinLayOn;
 extern uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
 
-// Window 1's edges, row by row, as channel 5's table hands them out this frame.
-void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R);
+// Window 1's edges, row by row, as channel 5's table hands them out this frame. `sub` = the fill_bottom_lines
+// mod's box-run substitution (the picture's window on the `dy` lines the lowered box leaves): 0 for the box's own
+// rows, which it draws at ROM lines before fillBoxEnd lowers them.
+void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R, int sub);
 // ...moved `hold` lines down (the bottom lines' hold, a mod).
 void fillWinRowsHold(int16_t* L, int16_t* R, int hold);
 // This frame's window on BG1/BG2 (g_frameWin.bgOn, g_frameWin.bgL/R, g_frameWin.bgMask) and on BG3 (g_frameWin.bg3On, g_bg3WinM).
