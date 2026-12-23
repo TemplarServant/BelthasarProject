@@ -309,8 +309,10 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
     fo->fig[fo->nfig++] = (CtFrameFigure){ d->obj, (int16_t)sp, d->first, d->count };
     for (int k = 0; k < d->count; k++) {
       CtFrameObj* q = &fo->e[d->first + k];
-      q->owner = d->obj; q->ownerX = (int16_t)ax; q->ownerY = (int16_t)ay;
-      q->gated = CtSceneActorColorGated(vm, d->obj) != 0;
+      if (!boot) {
+        q->owner = d->obj; q->ownerX = (int16_t)ax; q->ownerY = (int16_t)ay;
+        q->gated = CtSceneActorColorGated(vm, d->obj) != 0;
+      }
       if (sp >= 0) { q->sheet = (int16_t)sp; q->frame = d->frame; q->unit = (uint8_t)(d->unit + k); }
     }
   }

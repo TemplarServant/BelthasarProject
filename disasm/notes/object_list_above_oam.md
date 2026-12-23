@@ -257,8 +257,13 @@ Three faults of the ids went with it (review_406_407_409_410.md, 407-1, 407-2, 4
   whose records are said to be nobody's until its template comes. Scene 0x82, F5 at f60 and F9 at f120: the review had 120 of
   261 party figures; all agree.
 - **A chip's bit 15 flips nothing** (`ctSheetUnitPixels`, and the composer of src/scene.c that draws the figures past the view).
-  The drain tests `BIT #4000` alone (C0/CC5F and 14 other places). NOT YET SEEN HERE: no location entered cold shows such a frame
-  in its first 900 frames; Frog's walk does (sheet 4, frames 29, 30, 33), and the review's case (playthrough leg 26 from f4692,
-  `--play d:120`: 355 of 363 with the flip, 363 without) needs the route's states.
+  The drain tests `BIT #4000` alone (C0/CC5F and 14 other places). Frog's walk shows such frames (sheet 4,
+  frames 29, 30, 33): scene 0x84 with him in front (`CT_CARRYPARTY=4,128,128`), `--play 'w:20;d:120'`: 161 of 161 figures agree,
+  149 with the flip. The review's case (playthrough leg 26 from f4692) proves nothing here: the same with the flip and without.
+
+What a loaded image does not say: which of two objects in one slot wrote the records last. The one with the higher number is taken,
+until the next template. Scene 0xE2, F5 at f73 and F9 at f200 (`tools/field_ids_f9.py 226 w:700 73 200`): 1,853 of 2,021 enemy
+figures agree (1,769 with the tag table); f30 / f61: 1,585 of 1,593 (1,589). An art pack is not misled: it compares the pixels
+first (`hdIsUnit`) and leaves the ROM's figure.
 
 Measured: the attract to f9000, 24,750 figures (6,880 of them in fights), all agree; the 512 locations' first 120 frames, all agree.

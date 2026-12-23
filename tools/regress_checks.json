@@ -13884,12 +13884,12 @@
       ],
       "timeout_s": 120,
       "note_pass": "the field's draw list, recorded at the copy, gives back the OAM mirror byte for byte on every pass, refused objects and rewritten records included",
-      "notes": "disasm/notes/object_list_above_oam.md sec. 6. CT_DRAWLISTCHECK rebuilds $0700-$091F after every draw pass from the mirror before it, the pieces as they stood at each object's copy, and the list; and compares each entry's object, frame and piece with the tag table the drawer reads today. The port's own pass against itself: that the pass is the cartridge's is sweepdraw-b271-gate's and field-oam-party-walk-game-vs-cartridge's. Re-pin the counts when the scene's play moves; the two last numbers are 0 or the list is wrong. Scene 167 because it has both hard cases: objects C0/B701 refuses, and records a later object's fifth piece rewrites (C0/B7DD).",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 6. CT_DRAWLISTCHECK rebuilds $0700-$091F after every draw pass from the mirror before it, the pieces as they stood at each object's copy, and the list. The port's own pass against itself: that the pass is the cartridge's is sweepdraw-b271-gate's and field-oam-party-walk-game-vs-cartridge's. Re-pin the counts when the scene's play moves; the last number is 0 or the list is wrong. Scene 167 because it has both hard cases: objects C0/B701 refuses, and records a later object's fifth piece rewrites (C0/B7DD).",
       "mutations": [
         {
           "file": "src/move.c",
           "find": "CtDrawListRefused(obj >> 1); }",
-          "replace": "CtDrawListPlaced(r, obj >> 1, 0, r[0x01DB] | (r[0x01DC] << 8), 4); }   /* MUT */",
+          "replace": "CtDrawListPlaced(r, (CtFieldDraw){ (int16_t)(obj >> 1), (int16_t)(obj >> 1), 0, 0, (uint8_t)(((r[0x01DB] | (r[0x01DC] << 8)) - 0x0700) >> 2), 4 }); }   /* MUT */",
           "why": "C0/B701 SEC -> B30E: a refused object has no entry; recorded with four, it would own the next object's"
         },
         {
@@ -13932,7 +13932,7 @@
       ],
       "timeout_s": 300,
       "note_pass": "the same over the whole attract demo: 5,707 draw passes",
-      "notes": "disasm/notes/object_list_above_oam.md sec. 6. CT_DRAWLISTCHECK rebuilds $0700-$091F after every draw pass from the mirror before it, the pieces as they stood at each object's copy, and the list; and compares each entry's object, frame and piece with the tag table the drawer reads today. The port's own pass against itself: that the pass is the cartridge's is sweepdraw-b271-gate's and field-oam-party-walk-game-vs-cartridge's. Re-pin the counts when the scene's play moves; the two last numbers are 0 or the list is wrong."
+      "notes": "disasm/notes/object_list_above_oam.md sec. 6. CT_DRAWLISTCHECK rebuilds $0700-$091F after every draw pass from the mirror before it, the pieces as they stood at each object's copy, and the list. The port's own pass against itself: that the pass is the cartridge's is sweepdraw-b271-gate's and field-oam-party-walk-game-vs-cartridge's. Re-pin the counts when the scene's play moves; the last number is 0 or the list is wrong."
     },
     {
       "name": "sweepdraw-b271-gate",
@@ -33224,13 +33224,13 @@
           "file": "src/move.c",
           "find": "  if (of.by < 0) of = (CtRecordOf){ -1, 0xFF, 0 };",
           "replace": "  if (of.by < 0) of = (CtRecordOf){ -1, 0xFF, 0 };\n  of.frame = r[FV_OBJ_FRAME + obj];   /* MUT: the frame committed, not the one the records hold */",
-          "why": "The live records of a party back from a fight come from C0/CB0A, not from the drain's template: the last template's frame is the one before the fight."
+          "why": "$0F01,X is not always what is on the screen: at f489, back from the fight, the enemy's reads 0 while its records and tiles are frame 4's."
         },
         {
           "file": "src/move.c",
           "find": "(CtRecordOf){ (int16_t)(idx >> 1), r[FV_OBJ_FRAME + idx], (uint8_t)e };        // (THE RECORD'S WRITER)",
           "replace": "(CtRecordOf){ -1, 0xFF, 0 };   /* MUT */",
-          "why": "$0F01,X is not always what is on the screen: at f489, back from the fight, the enemy's reads 0 while its records and tiles are frame 4's."
+          "why": "The live records of a party back from a fight come from C0/CB0A, not from the drain's template: unrecorded, nobody knows whose picture they show."
         },
         {
           "file": "src/field_sprite.c",
@@ -33325,6 +33325,50 @@
           "find": "if (d->by != d->obj) { sp = -1;",
           "replace": "if (0) { sp = -1;   /* MUT: the sheet is the object's own */",
           "why": "The sheet taken from the object, not from who wrote its records: the figures over another's records name a wrong sheet."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-a-chips-bit-15-flips-nothing",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "132",
+        "--play",
+        "w:20;d:120"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids_frog",
+        "CT_SHOTS_AT": "160",
+        "CT_SHOTS_EXIT": "1",
+        "CT_CARRYPARTY": "4,128,128"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 161 agree 161 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "Frog walks down in loc 0x84, alone in the party: his sheet's frames 29, 30 and 33 have chips with bit 15 set, which the drain never reads (`BIT #4000` alone, C0/CC5F). disasm/notes/object_list_above_oam.md sec. 8.",
+      "mutations": [
+        {
+          "file": "src/sheet.c",
+          "find": "t[y * 8 + ((chip & 0x4000)",
+          "replace": "t[/* MUT */ ((chip & 0x8000) ? 7 - y : y) * 8 + ((chip & 0x4000)",
+          "why": "Bit 15 taken for a vertical flip: 12 of Frog's 161 figures no longer show the unit their ids name."
         }
       ]
     },
@@ -33436,8 +33480,15 @@
       ],
       "tier": "quick",
       "timeout_s": 60,
-      "notes": "Scene 0x82: between the F5 and the F9 other objects come into the picture, so the draw list of the moment before the load names entries the snapshot's objects do not have. The load clears it (move.c CtObjRecordsFromImage). disasm/notes/object_list_above_oam.md sec. 8.",
-      "mutations": []
+      "notes": "Scene 0x82: between the F5 and the F9 other objects come into the picture, so the draw list of the moment before the load names entries the snapshot's objects do not have. The load works the records out again from the image (move.c CtObjRecordsFromImage). disasm/notes/object_list_above_oam.md sec. 8.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "  if (sc->mem) CtObjRecordsFromImage(sc->mem->s);     // (the image's records are another moment's)\n",
+          "replace": "  /* MUT */\n",
+          "why": "The records still name what the objects showed just before the load."
+        }
+      ]
     },
     {
       "name": "field-hd-art-behind-the-map-and-under-its-foreground",
