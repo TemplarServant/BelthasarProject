@@ -270,11 +270,11 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   VM's completion test is the byte, in CtVmAnimFamily (C0/2EA2).
   ```
 
-* **A RETURN leaves the animation alone (leg 121)** (`src/ct_vm.c`, above `if (s->prio == 7) { s->addr = -1; sc->hasTask[obj] = 0; sc->cycles[obj] = 0;`):
+* **A RETURN leaves the animation alone (leg 121)** (`src/ct_vm.c`, `vmSchedOp`'s op 0x00 arm):
 
   ```
-  A RETURN to idle clears the object's move state (hasTask/cycles), so its next function starts its moves
-  fresh. A RETURN that resumes a lower priority keeps it.
+  A RETURN to idle ends the port's walk mark (hasTask) and writes no byte of the move: `$1A01,X`, `$1900,X` and
+  `$7F0B00,X` stand, as C0/5F75-5FB4 leaves them. A RETURN that resumes a lower priority keeps the mark too.
   It leaves the animation alone. A PC's RETURN onto its op 0xB0 / 0xAF goes on in the same visit (5FB1 SEC) to
   C0/3002, whose arms decide the pose: the lead's 3040 -> 9E29 -> 9E84 (CtPlayerAnimSelect), the followers'
   A26B / A2CE -> 9ED1 / 9F20 / 9F6F -> ($9FF7) (ctFolInline). On a hold the followers' arm is the idle chain

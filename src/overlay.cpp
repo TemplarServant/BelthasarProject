@@ -3,6 +3,7 @@
 #include "overlay.h"
 #include "settings.h"
 #include "widext.h"
+#include "artpack.h"
 #include "touchpad.h"
 #include "imgui.h"
 #include "backends/imgui_impl_sdl2.h"
@@ -136,6 +137,48 @@ static void bindCell(int btn, int slot, const char* label) {
   }
 }
 
+// The art packs (artpack.h): the one shown, what became of its pictures, and the game's own art written out as a pack.
+static void artPackRows(CtSettings* s) {
+  static char names[64][CT_ART_NAME]; static int n = -1;
+  static char wrote[96], note[320];
+  if (n < 0) n = CtArtPackList(names, 64, note, sizeof note);
+  if (ImGui::BeginCombo("Art pack", s->artPack[0] ? s->artPack : "None (the game's own art)")) {
+    if (ImGui::IsWindowAppearing()) n = CtArtPackList(names, 64, note, sizeof note);
+    if (ImGui::Selectable("None (the game's own art)", !s->artPack[0])) s->artPack[0] = 0;
+    for (int i = 0; i < n; i++)
+      if (ImGui::Selectable(names[i], !strcmp(s->artPack, names[i]))) {   // (the one that is on too: its files are read again)
+        snprintf(s->artPack, sizeof s->artPack, "%s", names[i]);
+        CtArtPackAgain();
+      }
+    ImGui::EndCombo();
+  }
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("A mod: pictures from a folder in \"packs\", next to ct_settings.ini, shown in place of the game's own art.\n"
+                      "For now the characters in the field, at up to 4x the original resolution, with the widescreen and the\n"
+                      "frames between off. What the pack does not have stays as it is. Pick a pack again to read files you\n"
+                      "have changed. The internal resolution is at least the pack's. Nothing else in the game changes.");
+  ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+  if (s->artPack[0]) {
+    char st[256]; CtArtPackStatus(st, sizeof st);
+    if (st[0]) ImGui::TextWrapped("%s", st);
+    if (s->widescreen != CT_WIDE_OFF || s->interpolate) ImGui::TextWrapped("Not shown in the widescreen and in the frames between.");
+  }
+  if (note[0]) ImGui::TextWrapped("%s", note);
+  ImGui::PopStyleColor();
+  if (ImGui::Button("Export the party's art")) {
+    int kept; const int k = CtArtExport("packs/original", 0, 6, 0, &kept);
+    if (k < 0) snprintf(wrote, sizeof wrote, "The pictures could not be written.");
+    else if (kept) snprintf(wrote, sizeof wrote, "%d written, %d were there already.", k, kept);
+    else snprintf(wrote, sizeof wrote, "%d written to packs/original.", k);
+    n = -1;
+  }
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("For artists: the seven characters' field pictures from your own copy of the game, at 4x, written to\n"
+                      "\"packs/original\" as a pack to start from (docs/ART_PACKS.md). A picture that is there already is\n"
+                      "left as it is.");
+  if (wrote[0]) { ImGui::SameLine(); ImGui::TextDisabled("%s", wrote); }
+}
+
 extern "C" int CtOverlayFrame(void) {
   if (!g_ok) return CT_OVL_CLOSE;
   int ch = 0;
@@ -259,6 +302,7 @@ extern "C" int CtOverlayFrame(void) {
       if (ImGui::IsItemHovered())
         ImGui::SetTooltip("The field's picture drawn at %dx%d: objects and the camera get positions between the SNES's\n"
                           "pixels. With frames between, 1x uses 4x.", 256 * s->renderScale, 224 * s->renderScale);
+      artPackRows(s);
       bool vs = s->vsync != 0;
       if (ImGui::Checkbox("VSync", &vs)) { s->vsync = vs; ch |= CT_OVL_VIDEO; }
       bool ds = s->displaySync != 0;

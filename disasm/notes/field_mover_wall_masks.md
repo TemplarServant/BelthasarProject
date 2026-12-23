@@ -45,17 +45,19 @@ frame 758 -- its function 1 ran (`AB 03 / E8 4E`) and it meowed.
 
 ## 3. The port
 
-ct_vm.c `mvCrossesSolid` masks the landing cell with `$1D1E` / `$1D1F` before it asks the host (an image with no masks
-keeps the cell as it is). Leg 03 from frame 2, 236 frames: `$01F8` and the two cats' position words are the
-cartridge's step for step (112 steps, 0 differing; 111 before), and the leg's sound posts are the cartridge's.
+The test is `CtBuildVelocityPriority`'s (src/move.c), which masks the landing cell with `$1D1E` / `$1D1F` and reads the
+image's `$7E7000` / `$7E7040` there, as C0/ACFD does; no host is asked (live_vm_op_gaps.md "The movers"). An image with no
+masks reads cell 0. Measured when the masks went in, 2026-11-12 (then ct_vm.c `mvCrossesSolid`, asking a host's hook), leg 03
+from frame 2, 236 frames: `$01F8` and the two cats' position words are the cartridge's step for step (112 steps, 0
+differing; 111 before), and the leg's sound posts are the cartridge's.
 
 Check `leg-window-offmap-mover-walls-under-the-masks-vs-cartridge` (two mutations: the unmasked cell, the columns' mask
 alone).
 
 ## 4. Open
 
-- A cell inside the masks' range but outside the map's own size (a 48-wide map under mask 3F) is read from WRAM by the
-  cartridge, whatever the load left there; the host's hook answers "free" for it.
+- A cell inside the masks' range but outside the map's own size (a 48-wide map under mask 3F) is read from WRAM on both
+  sides, whatever the loads left there. That the port's loads leave the cartridge's bytes outside the map is not measured.
 - The room's reload at leg frame 245 leaves the object arrays zero in the port for two frames (257-258) where the
   cartridge has the new values.
 
@@ -97,7 +99,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   ticket's countdown); it is drawn, touched and collided as before: not at all.
   ```
 
-* **The AF27 stall keeps the ticket** (`src/ct_vm.c`, above `sc->mx[obj] = 0; sc->my[obj] = 0;`):
+* **The AF27 stall keeps the ticket** (`src/move.c`, `CtBuildVelocityPriority`'s AF29 line):
 
   ```
   $1600 write). AF27 stall: `STZ $DB / STZ $DD` -> AF18, zero velocity published, then 5614 -> idle. That is all it

@@ -124,6 +124,15 @@ of the arrest and the enemies of Heckran's cave and Zenan Bridge come in from th
 the bridge and the figure on Denadoro's ledge walk out of it; Truce Canyon's bird stands there from the start. Picture only, on
 with the widescreen; the scenes and their numbers are in disasm/notes/wide_side_scenes.md.
 
+An object a script recolours (op 0x88) keeps its colours past the 256 columns (issue #404). The ROM gives an object an OBJ palette
+row as it comes near its picture and takes it back as it leaves (C0/7170, C0/734C), and the sides drew an object without one in its
+sheet's colours, so it changed colour at the crossing: a sparkle of Magus's castle, Mt. Woe's two, the Sun Keep's stone in the extra lines. Now the
+object keeps the row it last had until it is out of the whole picture (`fieldWideObjRow` in field_flow.c), and one whose own loop recolours it at
+every pass has the loop's colours near and far (`fieldWideSceneTint` in field_wide_scenes.c). Section 6 of the same notes.
+
+The figures past the 256 columns take the scene's light and cover one another as in the view (issues #421 and #423): the colour math goes by the
+number of the palette row they had or would get (`fieldWideObjPal`), and they are painted in the order the ROM's draw list would have them (`fieldWidePaintKey`). Section 7.
+
 ## The special sequences and fights
 
 The `$C3` stages (the race, the panoramas, the ending) draw their sides from their own layers at their own scroll
@@ -307,7 +316,9 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   sprite crossing the view's edge goes on whole; one outside the ROM's window (C0/A88D latches only near the view) is
   animated by its own playback, and nothing is written -- or, where it stands beside the view too, shows the frame the
   sides show. Until it latches it has no palette row of its own (C0/71BC allocates it then), so it takes its sheet's
-  colours, as in the sides (`tools/wide_sides_cmp.py corner`). An object no script has placed yet is not drawn. Its halves' priorities ($0C00 / $0C01) meet the map as in the
+  colours (`tools/wide_sides_cmp.py corner`), and after it leaves the window the ones it last had, as in the sides (`fieldWideObjRow`). One
+  whose own loop recolours it at every pass, the Sun Keep's stone, has the loop's colours before and after (`fieldWideSceneTint`;
+  `tools/wide_side_colours_cmp.py stone near`). An object no script has placed yet is not drawn. Its halves' priorities ($0C00 / $0C01) meet the map as in the
   view: a priority-0/1 half under BG1/BG2 where the bake's level says so, BG1/BG2's priority tiles and BG3's
   priority-1 pixels over a sprite unless a priority-3 half is in front. `CT_TALL_NOOBJ` (measurement) leaves them out.
 - *The per-line effects* (R4, 2026-12-13): each extra line takes the entry of the game's line nearest to it, as the
@@ -366,7 +377,7 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
 
 On a display faster than 60 Hz, Belthasar draws pictures between two game frames at `t` (0-256): the field natively
 from its layers (`fieldnative.c`), the world map natively (`owRasterNative`), a sequence stage (checked on the gate warp and
-the attract's race and panorama) from its compositor's record of each line (`seq_pic.c` `CtSeqPicBetween`; a stage frame it does not
+the attract's race and panorama, the Blackbird and the Epoch with their art past the edge) from its compositor's record of each line (`seq_pic.c` `CtSeqPicBetween`; a stage frame it does not
 redraw byte for byte at t = 256 is shown still, check with `CT_SEQBETWEENCHECK`), anything else by reprojecting the
 frame's owners (`motion.c` `CtMotRaster`). Every moving thing is placed at a **continuous place** fitted over the last 32 frames
 (`CtMotFit`): the camera, each object, each self-scrolling layer -- so a pan of 0.75 px a frame (the Blackbird) moves
@@ -422,6 +433,8 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`) |
 | `tools/wide_sides_cmp.py` | the sides by the view's rules: an off-view object's priorities, an effect's figure drawn once, a flee's mosaic beside the HUD and past the view (checks `wide-side-object-keeps-its-halves-priorities`, `wide-battle-fx-figure-is-drawn-once`, `wide-flee-mosaic-covers-the-mods-arena`) |
 | `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`) |
+| `tools/wide_side_colours_cmp.py` | an object a script recolours keeps its colours past the game's own picture (check `wide-side-colours`) |
+| `tools/wide_side_light_cmp.py` | a figure past the game's own picture takes the scene's light, and stands before or behind another, as in it (check `wide-side-light`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
 | `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (checks `display-extra-lines-show-the-room`, `display-extra-lines-take-the-windows-of-the-picture`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |

@@ -113,7 +113,8 @@ differently; the fight itself is unchanged — same victory frame, same pcAttack
 - The **candy-move jitter** the held-heading branch was added for is not reproduced by anything in the
   suite today. If it returns, the cause is upstream of this handler (the note it left behind blamed
   "recomputing every frame"; the ROM recomputes every STEP, which is not the same thing).
-- `C0/5B95`'s +0x30 sidestep is modelled by `npcMoveAngle` but was not re-derived in this pass.
+- `C0/5B95`'s +0x30 sidestep (4FBD-4FC7, src/move.c `CtVmMoverFamily`; --sweepops and --sweepsolid grade it) was not
+  re-derived in this pass.
 - The user's own reading — "I think the original does it too" — is **refuted for these two captures**;
   nothing here says a scripted NPC never crosses a solid tile (op 0x96 is not tile-collided at all: the ROM
   walks the heading and only `C0/ACFD`'s own wall test can bounce it).
@@ -161,7 +162,7 @@ target's `$1800`/`$1880`, and on a mismatch publishes **1 px on BOTH axes in the
 3. **no `JSR C0/5614` at all** — so the actor kept whatever `$1680,X` the previous op left (0, idle, after
    `C0/568B`). *That* is the user's report: Marle slid onto Crono in her idle pose.
 
-The arm now calls the graded `move.c` routines (`CtVmMoveSnap30B3` = `C0/30B3`, `CtVmMoveStepAnim` =
+The arm now runs the graded `move.c` body (`CtVmMoveSnap30B3` = `C0/30B3`, `ctMoveStepAnim5614` =
 `C0/5614`), which is why this is a MECHANISM fix: the same `5265` arm serves ops 0x94/0x95/0xB5/0xB6.
 
 ### 5.3 The measurement
@@ -270,8 +271,8 @@ a walk again.
 MEASURED on the rule's cartridge, playthrough leg 08, loc 1B7, Marle's `96 19 07` (object 3): `$1906` / `$1986` = 00 1F
 to f1184 (the walk's last issue), 10 10 on f1185-f1192, 00 10 from f1193; `$1686` = 06 by C0:5684 on f1185 with the
 phase 01 then 02 (C0:CA09, C0:C9CE), 01 by C0:5657 on f1193; `$0F07` 21, 9A, 0B. The port moved her on the same pixels
-(its mover's own velocity) with the pair stale and the walk's frames. ct_vm.c mvArriveSnap305D writes the pair and,
-for the three ops, runs CtVmMoveStepAnim. Checks field-picture-tile-snap-reselects-the-animation-vs-cartridge and
+(its mover's own velocity) with the pair stale and the walk's frames. The body (move.c ctArriveSnap305D, one for the graded
+runner and the live VM since 2026-12-22) writes the pair; the three ops run C0/5614 after it. Checks field-picture-tile-snap-reselects-the-animation-vs-cartridge and
 leg-window-tile-snap-anim-vs-cartridge.
 
 ## Source notes (moved out of the source, 2026-12-10)
@@ -331,16 +332,16 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
 
 Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference and points here.
 
-* **The step ticket's byte (vmTicketPublish)** (`src/ct_vm.c`, above `static void vmTicketPublish(CtScene* sc, int obj) {`):
+* **The step ticket's byte (vmTicketSet)** (`src/ct_vm_mover.c`, above `void vmTicketSet(Mem* m, int obj, int ticket) {`):
 
   ```
-  The step ticket's byte. The live ticket is `sc->cycles`; the ROM's is `$1A01,X`, stored by the arms (4FD2 / 5113 /
+  The step ticket is the byte `$1A01,X`, on both sides: stored by the arms (4FD2 / 5113 /
   52AD ... `STA $1A01,X`, C0/305D's 3092 / 30A2), the stops (`STZ $1A01,X`: 3529, 32FE, 5B5C, 6034 ...) and C0/A810's
-  integrators (AA18 / AB0D the decremented ticket, AACE the jump's, AA90 / AAA0 / AAB5 / AAC3 the clamp's zero). The port's
-  logic reads `sc->cycles`, never the byte (the ROM's readers 4D0D, 4FF1, 5217, AA11, AB06 ... are ported on it); the byte
-  is published at the same stores so the WRAM holds the ROM's value on every frame. MEASURED, playthrough leg 121 (loc
+  integrators (AA18 / AB0D the decremented ticket, AACE the jump's, AA90 / AAA0 / AAB5 / AAC3 the clamp's zero), and read
+  where the ROM reads it (4D0D, 4FF1, 5217, AA11, AB06 ...). The velocity is the pair `$1900,X` / `$1980,X` and the step's
+  latch `$7F0B00,X`, in the image too; `struct CtScene` keeps no copy of any of them. MEASURED, playthrough leg 121 (loc
   196, f2735-): Lucca's `95` toward a party slot snaps through C0/30B3 (`$1A07` := 01, 314B) and C0/AAFD takes it back to
-  00 on the same frame (writer C0/AB10 on the cartridge); the port's integrate left the 01 in WRAM to the next load.
+  00 on the same frame (writer C0/AB10 on the cartridge).
   ```
 
 * **The $1C81 snaps: C0/30B3 (bit 1) and C0/305D (bit 0)** (`src/ct_vm.c`, above `static int mvArriveSnap305D(CtScene* sc, int obj, int anim) {`):
@@ -352,8 +353,6 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   both axes at once toward the target's exact pixel and arms `$1A01` = `$7F0B00` = 1, and on its SEC return
   runs `527B JSR C0/5614` (the idle/walk/run selector) before yielding with the IP unchanged.
   Returns 1 = still snapping (yield, IP unchanged), 0 = aligned (the caller takes the 5273 arrive arm).
-  Note: the live ticket is `sc->cycles`; the $1A01,X that 30B3 stores is read back here and not maintained
-  afterwards.
   C0/305D, the $1C81 bit-0 arrival snap. One gate, five handlers: `LDA $1C81,X / BIT #01 / BEQ / JSR C0/305D / BCS`
   at C0/4F90 (0x96), C0/50CF (0x97), C0/501E (0x9A), C0/5158 (0xA0) and C0/51DC (0xA1). It tests the sub-tile nibbles
   and sets both velocities in one call:
@@ -409,7 +408,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   and the block runs on every visit whose ticket has expired.
   ```
 
-* **The step issue arms $7F0B00** (`src/ct_vm.c`, above `sc->b00[obj] = (op == 0x94 || op == 0x95 || op == 0x96 || op == 0x97 || op == 0x`):
+* **The step issue arms $7F0B00** (`src/move.c`, `CtVmMoverFamily`):
 
   ```
   The step issue arms $7F0B00 with the ticket: op 0x96 C0/4FDA, op 0x97 C0/5071 (fresh, the script operand) /

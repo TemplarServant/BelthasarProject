@@ -18,6 +18,7 @@
 #include "field_window.h"
 #include "field_hd.h"
 #include "field_sprite.h"
+#include "sheet.h"
 #include "field_ram.h"
 
 // ---- Sprite animation: the packed CT_ASSET_SPRITEANIM blob is the full anim set ([nAnims u8] then per anim [n u8] +
@@ -335,26 +336,6 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
       fo->pal[pr][k * 3 + 2] = (uint8_t)((b5 << 3) | (b5 >> 2));
     }
   }
-}
-// One 16x16 unit of a sprite sheet's frame as colour indexes, row by row (the blob: scene.c CtComposeSpriteHalves).
-// Returns the frame's number of units, 0 where the sheet has no such unit.
-int ctSheetUnitPixels(const uint8_t* blob, uint32_t len, int frame, int unit, uint8_t out[256]) {
-  static const int UNITS[4] = { 4, 8, 12, 24 };
-  memset(out, 0, 256);
-  if (!blob || len < 4 + 48) return 0;
-  const int units = UNITS[blob[0] & 3], ntiles = blob[2] | (blob[3] << 8);
-  const uint32_t tiles = 4 + 48, frames = tiles + (uint32_t)ntiles * 64, framesz = (uint32_t)units * 10;
-  if (frame < 0 || frame >= blob[1] || unit < 0 || unit >= units || len < frames + framesz * (uint32_t)(frame + 1)) return 0;
-  const uint8_t* chips = blob + frames + (uint32_t)frame * framesz + (uint32_t)unit * 8;
-  for (int q = 0; q < 4; q++) {                            // TL, TR, BL, BR
-    const int chip = chips[q * 2] | (chips[q * 2 + 1] << 8), src = chip & 0x7FF;
-    if (src >= ntiles) continue;
-    const uint8_t* t = blob + tiles + (uint32_t)src * 64;
-    for (int y = 0; y < 8; y++)
-      for (int x = 0; x < 8; x++)
-        out[((q >> 1) * 8 + y) * 16 + (q & 1) * 8 + x] = t[((chip & 0x8000) ? 7 - y : y) * 8 + ((chip & 0x4000) ? 7 - x : x)];
-  }
-  return units;
 }
 // CT_IDCHECK: do a figure's pieces show what their ids name? A figure = all the entries of one object; it agrees when
 // every entry's live 16x16 pixels equal its (sheet, frame, unit). One with no entry on the picture is only counted

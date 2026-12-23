@@ -49,6 +49,8 @@ typedef struct CtSettings {
                                 //   blanks to upload VRAM, drawn like the rest; off = black, as on the SNES
   int sceneAdjust;              // a mod, with the widescreen: art direction for the wide picture -- new art past the edge of
                                 //   a scene drawn for 256 columns (scene_art.h), Magus's castle's sky drawn higher
+  char artPack[64];             // a mod: the art pack shown in place of the game's own art, a folder of packs/ (artpack.h);
+                                //   "" = the game's art
   int vsync;
   int displaySync;              // a mod: with VSync on a screen of about 60 Hz, the game's frames follow the screen's refresh
                                 //   (one frame a refresh; the game and its sound run at the screen's exact rate, a fraction of

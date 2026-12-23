@@ -1703,6 +1703,9 @@ static void battleFxBlitTile(CtFramePieces* fp, const uint8_t* t, int x, int y, 
 // One number is one combatant's: the compose lays its row at the head of that combatant's entry (CF/E8D4 `JSR
 // CF/EDB8` -> CF/EE9F, the four OAM entries of `$922D + 16 * cmb`), in front of its own combatant and behind every
 // one before it in the sorted list. battleCombatantsRender calls this one slot at a time. battle_picture_lags.md.
+// Within the row the entries go up from left to right: C1/5BFF-5CAB writes digit k to `$922D + 16 * cmb + 4k`, MISS the same
+// (9A 9B are k = 2, 3), and CF/EEC3-EEE6 copies the four in that order. The walk paints back to front, so the last glyph
+// first: the leftmost is the row's lowest entry, and the one a full line drops (battleObjCellLimits).
 int g_bNoPopups;                                  // (the defeat's hold draws none)
 static void battleFxPopupRender(CtFramePieces* fp, const CtBattleHost* h, int i) {
   if (!h || i < 0 || i >= CT_BATTLE_FX_POOL || g_bNoPopups) return;
@@ -1719,7 +1722,7 @@ static void battleFxPopupRender(CtFramePieces* fp, const CtBattleHost* h, int i)
       if (getenv("CT_FX_DEBUG")) fprintf(stderr, "[fxpopup] slot=%d MISS age=%d dy=%d centerX=%d restY=%d leftX=%d y=%d\n",
                                           i, p->age, dy, p->centerX, p->restY, leftX, y);
       g_bObjPalCur = 0;                                         // attr 0x31: OBJ palette 0 (the sprites' colour math)
-      for (int k = 0; k < 2; k++)
+      for (int k = 1; k >= 0; k--)
         battleFxBlitTile(fp, battleFxGlyph(FX_GLYPH_MISS + k), leftX + k * FX_GLYPH_W, y, battleFxObjRow(h, 0));
       g_bObjPalCur = -1;
       g_motOwn = CT_MOT_FIXED;
@@ -1744,7 +1747,7 @@ static void battleFxPopupRender(CtFramePieces* fp, const CtBattleHost* h, int i)
     // CGRAM the NMI uploaded.
     const uint16_t* dpal = battleFxObjRow(h, (p->romKind == 1 || p->romKind == 2) ? 4 : 0);
     g_bObjPalCur = (p->romKind == 1 || p->romKind == 2) ? 4 : 0;   // attr 0x39 / 0x31 (the sprites' colour math)
-    for (int k = 0; k < nd; k++)
+    for (int k = nd - 1; k >= 0; k--)
       battleFxBlitTile(fp, battleFxGlyph(digits[k]), leftX + k * FX_GLYPH_W, y, dpal);
     g_bObjPalCur = -1;
   }

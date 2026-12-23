@@ -17,7 +17,7 @@ python tools/regress.py --check-inputs          # presence + sha256 vs tools/reg
 python tools/regress.py --refresh-input-hashes  # rewrite sha256/size pins from disk
 python tools/regress.py --mutate NAME           # prove NAME actually GRADES something
 python tools/regress.py --mutate NAME@0,2       # only those of its mutations (the ones a change touched)
-python tools/mutation_retarget.py [--write]     # list STALE mutations, re-target the ones a refactor only moved
+python tools/mutation_retarget.py [--write]     # list STALE mutations, re-target the ones a refactor only moved (the check every-mutation-names-one-place runs it)
 python tools/regress.py --mutate-all            # every check that declares mutations
 python tools/regress.py --mutate NAME --mutate-jobs 4   # mutants at once, each in a lab (default max(2, min(8, CPUs/2)); 0 = in place)
 
@@ -244,7 +244,8 @@ of an untiered check.
 The repository is public and the ROM never comes near it, so GitHub's runners test what needs no ROM. On every push to
 `main` and every pull request:
 
-- **No game file in the tree** (`tools/release/check_tracked.py`, also the quick check `tree-tracks-no-game-file`): no
+- **No game file in the tree** (`tools/release/check_tracked.py`, also the quick check `tree-tracks-no-game-file`, which asks
+  git for the tracked files and so fails in a copy that is no checkout, such as a mutation lab): no
   tracked file is one `tools/release/export_public.py` keeps out of the public tree (the ROM, `ct_assets.dat`,
   savestates, captures, battery saves, `src/data/*.h`, `src/xlat/*.c`, ...), and no tracked file is a binary but the
   README's pictures in `docs/media/` and the upstream files the script names. Gradle's own action checks the Gradle
@@ -1295,6 +1296,17 @@ RNG folds in. The drive's two states are made from the playthrough route (leg 95
 song post (25 frames on the logical cartridge, whose main loop never waits there, 14 on the port's SPC); re-pin only with that
 residual measured away.
 
+### map-build-a33b-vs-rom (`Belthasar --mapbuildtest`), fight-return-at-once-equals-its-legs, leg-window-fight-return-decodes-the-map-header-vs-cartridge
+
+`C0/A33B` puts a location's map in WRAM and decodes its header (sizes, colour math `$0BDF` / `$0BE0`, TM / TS, the layers'
+own scroll, the masks and the bounds). The first check runs the ROM's routine on the oracle's CPU and `fieldMapBuildA33B` on
+the 512 locations, over an object page and a `$7E:3000-$FFFF` filled with A5 (nine locations' streams read on past their
+image), and compares WRAM from `$0700` on: it needs the ROM only. `fight-return-at-once-equals-its-legs` (`Belthasar
+--returntest`) then runs a fight's return both ways the port has, all at once and one wait at a time, on every location, and
+compares the header's cells: the decode (`C0/0316`) comes before obj0's slot 1 (`C0/0330`), which writes some of them. The window
+grades the call a fight's return makes (`C0/0316`): leg 137v's script leaves `$0BE0` = 17 before the Mother Brain's fight,
+and the return stores the header's 00 over it. disasm/notes/battle_forest_return.md.
+
 ### leg-window-hazard-wrap-vs-cartridge (`tools/leg_window_cmp.py hazard-wrap`)
 
 A WINDOW of a playthrough leg: where the legs grade the bytes that say the story went the same way, a window grades one
@@ -1310,6 +1322,20 @@ same pixel-for-byte confusion. Graded: the event PC and the two position words o
 The fight itself (cartridge f35351-f39421) is not graded -- its exit's length is the playthrough's timing class -- only
 that both come back on the same value (the `free:` line, outside the pin, says how many frames apart). Full tier (~45 s
 with the state cached, ~4 min the first time). Re-pin only when leg 118's pad changes in the route.
+
+### leg-window-overworld-menu-after-the-exchange-vs-cartridge (`tools/leg_window_cmp.py overworld-menu-after-the-exchange`)
+
+Leg 137w, 2300 A.D., f700 + 600: the party exchange with Y (f842), then the menu with X (f1184). Graded: `$027C` (05 at the
+press) and the menu's brightness `$0D10`, step by step from the press on: 40 frames of black, then the fade-in. The mode is
+the call's (C2/2545-2550), so nothing of the exchange may reach the next visit. disasm/notes/menu2_form_screen.md 2.14.
+
+### leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge (`tools/leg_window_cmp.py overworld-menu-fades-are-the-worlds-objects`)
+
+The same leg, f700 + 480: the overworld menu block C2/251E around the exchange. Graded, frame for frame: `$1C` / `$1D` (the
+fade objects C2:2EC1 and C2:2EC4), the dust's `$24` and its wave's phase `$01E2` (one step per pass of the map's objects),
+and the sea's four colours in the CGRAM shadow (`$0968`). 17 passes on the way in, none while the NMI is off, 17 on the way
+back, the sea from its first colours. The menu between them (f864-f1138) is not graded; its `free:` line says the port comes
+back a frame later (the exchange's song), outside the pin. disasm/notes/menu2_overworld_entry.md, "The two waits".
 
 ### leg-window-menu-return-vs-cartridge (`tools/leg_window_cmp.py menu-return`)
 
@@ -2352,6 +2378,17 @@ falsify:
 `python tools/regress.py --mutate NAME` (or `--mutate-all`) runs the baseline, then for each
 mutation applies every edit, rebuilds, re-runs the check, and **requires it to FAIL**. The source is
 always restored and rebuilt (`finally`). Exit status is 1 if any mutation SURVIVED.
+
+**TIMED OUT is not KILLED** (2026-12-22). A mutant's run cut by the check's `timeout_s` proves nothing on a busy machine,
+so it counts as a survivor. Give the check a longer limit; only a mutation whose fault is an endless loop declares
+`"hang": true`, and then the cut is its kill.
+
+**A fault in code only one system builds** says so with `"os": "posix"` or `"os": "nt"` (`os.name`'s words): elsewhere it
+is listed as NOT HERE and counts neither way.
+
+**Every mutation must name one place** (quick check `every-mutation-names-one-place`, 2026-12-22). `--mutate` refuses a
+`find` that occurs twice or not at all (STALE), and nobody sees it until that check is mutated again. Red: make the
+`find` longer, or name every site under `edits`.
 
 **In parallel, in mutation labs** (`--mutate-jobs N`, default max(2, min(8, CPUs/2)); 2026-10-16). Each mutant runs in a
 LAB, `build/_mutlabs/<k>` (`tools/ctlib/mutlabs.py`): a copy of the working tree -- its uncommitted
@@ -4035,6 +4072,8 @@ class, disasm/notes/playthrough_leg_ledger.md). Six more checks pin what the end
   OBJ (HDMA channel 2's TM record FF/BBDA): a cast pose's rows above the windows are not drawn.
 * `field-picture-effect-sub-backdrop-follows-the-arena-rows-vs-cartridge` (leg 150 f7500): the effect layer's sub-screen backdrop follows the arena's rows (Spekkio's sweep, the white rim).
 * `field-picture-orbit-depth-is-the-movers-on-its-own-picture-vs-cartridge` (leg 150 f27600): an orbiting effect object's depth is the mover's on its own picture (the flames round Magus).
+* `field-picture-exit-tail-has-the-fields-hdma-vs-cartridge` (leg 137v f11030): while a fight's exit uploads the field's song the field's HDMA channels run over the fight's CGWSEL and WOBJSEL.
+* `field-picture-number-row-loses-its-first-digit-vs-cartridge` (leg 137v f6321): on a line with 35 slivers a damage number loses its first digit, the row's lowest OAM entry (C1/5BFF-5CAB).
 * `field-picture-fight-obj-line-limit-drops-the-front-slivers-vs-cartridge` (leg 153 f16200): a fight's line with more than 34 OBJ slivers loses the front entries' (two Synchrites and a smoke).
 * `field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge` (leg 160 f10800): inside the Gate's iris the bare rim is the backdrop, outside the colour math.
 * `field-picture-corpse-packets-follow-the-cells-names-vs-cartridge` (leg 143 f12600): a corpse's dissolve level
@@ -4062,3 +4101,15 @@ of 40,000 frames on the port's own clock drifts three or four frames (the SPC's 
 layers' phases with it -- 470-593 px on these pictures, none of them behaviour. Each case plays leg 159 from its start
 (a seed inside a fight does not start the port's), so the last one is a replay of 103,900 frames: timeouts 5400-7200 s.
 Mutations: each rule's own line (nine in all).
+
+### seq-frames-between-entry3-with-its-art-past-the-edge / seq-frames-between-entry6-with-its-art-past-the-edge (`python tools/seq_between_art.py entry3|entry6`)
+
+The frames between (a mod) of the two sequence stages that draw their own art past the 256 columns: the Blackbird's
+(`FF 23`, with the scene adjustments) and the Epoch's (`FF 26`), the story's run into each at 16:9 through the port's own
+present. Pinned: every stage frame redrawn at t = 256 is the frame shown, sides and all; how many move between; and that
+the pictures of a run with the frames between drawn are those of a run without. Seeded by the recipes behind
+`saves/blackbird_re/ff23_story_f18` and `saves/lavos_re/cockpit_1b0_f1700`. The `0 differ` counts never move; the others
+move with a deliberate change of what counts as movement or of the art, and only then is a re-pin right. Mutations: the
+record without its art, and the drawer refusing a frame with art. Not graded: the art given the frame's own lines again
+after a draw between (seq_pic.c, the end of `betweenAt`) -- without it every picture of both runs is the same, so it is a guard
+for a frame that sets none of the lines the art keeps.
