@@ -1,11 +1,14 @@
-// battle_fxmix.h - the fight's effect layer asked about a sprite that is not drawn yet (battle_effects.c). For the figures that take
-// other art (battle_hd.c). Both answer for the last compose's 256-wide picture, before CtBattleFxFrontApply finishes it.
+// battle_fxmix.h - the fight's effect layer asked about a sprite that is not on the picture (battle_effects.c). For the figures
+// that take other art (battle_hd.c) and for what the frames between uncover (field_bcompose.c). Both answer for the last
+// compose's 256-wide picture, before CtBattleFxFrontApply finishes it.
 #ifndef CT_BATTLE_FXMIX_H
 #define CT_BATTLE_FXMIX_H
 #include "battle.h"
 #include "frame.h"
 // The math a sprite's pixel takes at (x, y), by CtBattleFxFrontApply and CtBattleFxObjMath: `prio` and `pal` are the sprite's,
-// `cov` the arena's layers. 0: none (its own colour shows, or BG3 stands in front of every sprite there).
+// `cov` the arena's layers. `pal` 0xFF: a pixel with no palette of its own (its colours are the sheet's, or already mixed).
+// 0: none (its own colour shows, or BG3 stands in front of every sprite there). 1: CtBattleFxFrontApply's (with `out->a` 0
+// nothing of the sprite is left: the layer hides it). 2: CtBattleFxObjMath's.
 int CtBattleFxSpriteMix(int x, int y, int prio, int pal, const uint8_t* cov, const CtBattleHost* h, CtFrameMix* out);
 // The 256x224 picture `fb` with no sprite on it, finished as CtBattleFxFrontApply does (which still runs later, unchanged).
 // `front`: 1 where BG3 stands in front of every sprite.

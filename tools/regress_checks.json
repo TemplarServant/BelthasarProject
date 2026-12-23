@@ -70869,6 +70869,89 @@
           "why": "the first painted of an owner's covered pixels stays"
         }
       ]
+    },
+    {
+      "name": "battle-between-frames-uncovered-pixels-take-the-effect-light",
+      "argv": [
+        "python",
+        "tools/fight_light_check.py",
+        "uncovered",
+        "zombor"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/fight_light_check.py",
+        "saves/attract_zombor_pre.lakewram"
+      ],
+      "expect": [
+        "fight-light: uncovered: zombor: 141 pictures between frames, 62 of them moved; darker than all around: 3 px in 2 pictures"
+      ],
+      "pin": [
+        "^fight-light: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "note_pass": "between the ROM's frames, what a combatant uncovers under an effect's light is lit as what is around it",
+      "notes": "2026-12-23 (a MOD; issue #444, first part). Before: 1579 px in 38 pictures. The 3 px left are right, and the same with the figures drawn apart: 2 (one game pixel, f444) are a combatant's own dark outline, lit, hidden on both frames by another figure; 1 (f461) is a dark pixel of the arena the effect does not touch, uncovered. Red: battleMotLight (src/field_bcompose.c).",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "CtBattleFxNoSprites(canvas, cov, front);",
+          "replace": "{ static uint8_t dark[CAMW * CAMH * 3]; memcpy(dark, canvas, sizeof dark); CtBattleFxNoSprites(dark, cov, front); }",
+          "why": "the arena a combatant uncovers has no light"
+        },
+        {
+          "file": "src/field_bcompose.c",
+          "find": "    ctFrameMixApply(&mix, c, c);\n    m->spx[n].r",
+          "replace": "    m->spx[n].r",
+          "why": "the figure a combatant uncovers has no light"
+        }
+      ]
+    },
+    {
+      "name": "battle-between-frames-lit-combatants-keep-their-owner",
+      "argv": [
+        "python",
+        "tools/fight_light_check.py",
+        "owners",
+        "zombor"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/fight_light_check.py",
+        "saves/attract_zombor_pre.lakewram"
+      ],
+      "expect": [
+        "fight-light: owners: zombor: 141 pictures between frames, 62 of them moved; differ from the figures drawn apart: 0 px in 0 pictures"
+      ],
+      "pin": [
+        "^fight-light: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "note_pass": "between the ROM's frames, a combatant under an effect's light moves with its owner, pixel for pixel as its figure drawn apart",
+      "notes": "2026-12-23 (a MOD; issue #444, second part). Before: 27932 px in 45 pictures. CtMotSettle takes for the screen's every pixel that changed after g_motPic; that copy is now the finished fight, light included. Red: where fieldBattleCompose copies g_motPic (src/field_bcompose.c).",
+      "mutations": [
+        {
+          "edits": [
+            {
+              "file": "src/field_bcompose.c",
+              "find": "g_motOwn = CT_MOT_FIXED; fm->mot->valid = 1; }",
+              "replace": "g_motOwn = CT_MOT_FIXED; fm->mot->valid = 1; memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3); }"
+            },
+            {
+              "file": "src/field_bcompose.c",
+              "find": "  if (bMot) memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3);",
+              "replace": "  "
+            }
+          ],
+          "why": "the picture is recorded before the effect: every lit pixel is taken for the screen's"
+        }
+      ]
     }
   ],
   "excluded": [

@@ -105,6 +105,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The screen takes the room's tint for the moment the fight's exit loads the field's song, as on the cartridge.
 
 ### Mods
+- Frames between: in a fight with an effect over the fighters, the pixels a fighter moves off are no longer dark, and the
+  fighters under the effect's light move between two frames too (#444).
 - Frames between: where a fighter moves off two overlapping pixels of another one, the upper one shows.
 - Art packs: a folder of PNG pictures shown in place of the figures of the field and of the fights, at up to four times the original resolution
   (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
