@@ -537,9 +537,8 @@ path all 8 records copy — but *why* it is a variable, and whether anything els
 non-zero cursor, is NOT DERIVED. A port that hardcodes "8 records from index 0" is right for the save
 path and is dropping a real ROM input.
 
-**4.5 The play-clock sub-fields.** `out->hh = +0x05E7`, `out->mm = +0x05E6*10 + +0x05E5` was matched
-against **one** saved game (screen "TIME 08:43"). That is a MATCH, not a derivation; `+0x05E3/+0x05E4`
-are still unidentified. Likewise the reader's `if (leader & 0x80) return 0;` is **not** the ROM's rule
+**4.5 The play-clock sub-fields.** Record 2 is `$0400-$040F`, so `+0x05E3-+0x05E9` are the clock's frames, seconds,
+minute digits, hour digits and overflow. How the summary prints them (C2/F28D) is in boot_loader.md sec. 5.4. The reader's `if (leader & 0x80) return 0;` is **not** the ROM's rule
 — FF/F9C4 never consults the party byte for the used/empty verdict (in the ROM a `$FF` party slot only
 suppresses that member's *line* in `C2/D19F`).
 
@@ -660,8 +659,8 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
       summary on 0 (sets $0D49,X, C2/D19F), else draws the no-data marker (LDA #1A / STA $020C / JSR C2/D296).
     Summary (C2/D19F, slot base $7B): party $+0x0580 (bit 7 = empty member); level at +0x0200+id*0x50+0x12 (C2/D1D3
       `LDA #$0200 / ADC $7B / ADC $4216`, C2/D1DD `LDA $300012,X`); leader name +0x05B0+id*6 (C2/D1F4); the save
-      number +0x059C (C2/D21B, capped at 0x3E7); location +0x05F3 & 0x1FF (C2/D22C); play time +0x05E0 (C2/D23F). Not
-      modelled in CtMenuSaveSummary: the words +0x059E (C2/D247) and +0x0793 (C2/D24E) the ROM also copies.
+      number +0x059C (C2/D21B, capped at 0x3E7); location +0x05F3 & 0x1FF (C2/D22C); play time +0x05E0 (C2/D23F). The
+      words +0x059E (C2/D247) and +0x0793 (C2/D24E): boot_loader.md sec. 5.4.
   ```
 
   The slot bases are a ROM table: FF/FBD3 `LDA $79 / AND #0003 / ASL A / TAX / LDA $FFFBE1,X / STA $7B / RTS`, and

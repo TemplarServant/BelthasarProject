@@ -129,7 +129,6 @@ typedef struct FieldMain {
   int menuPhase;
   int menuT;
   int prevXBtn;
-  int prevBBtn;
   int menuShellF;
   int menuShellP;
   int menuBri;
@@ -141,12 +140,9 @@ typedef struct FieldMain {
   uint8_t *menuStash;
   int menuStashOw;
   int menuOwStashT;
-  int menuPrevDx;
-  int menuPrevDy;
   int menuOpt;
   int prevLBtn;
   int prevRBtn;
-  int prevABtn;
   int menuEnterPending;
   int menuEnterFirst;
   int menuOptShown;
@@ -191,6 +187,8 @@ typedef struct FieldMain {
   int menuItemSlideStep;
   int menuItemSlideO;
   int menuTechListRan;
+  int menuTechListIn;                         // the A that opens the list: its first C2/E984 call reads no button
+  int menuPageBits;                           // $0D1D's page bits as the screen's input call gives them: 2 R, 1 L
   int menuMemSlide;
   int menuMemDir;
   int menuSbTask;
@@ -205,6 +203,9 @@ typedef struct FieldMain {
   int menuTechTab;
   int menuTechRow;
   int menuTechScroll;
+  int menuTechSlide;
+  int menuTechPageTop;
+  int menuTechColRow;
   int menuTechTgt;
   int menuTechPre;
   int menuTechOvBuild;
@@ -525,11 +526,12 @@ typedef struct FieldMain {
   AnimPlay sidePlay[64];                      // the widescreen's side objects' own playback (picture only)
   AnimPlay tallPlay[64];                      // the extra lines' objects the ROM does not draw: their own playback (R3)
   uint8_t sideShown[64];                      // ...and which of them the sides drew last frame
+  int objsFrame, objsHeld;                    // the last frame drawn with g_fieldObjs; its sprites are the frame before's
+  int modObjsHeld, objsRestored;              // ...and what the mods place too, unless a snapshot was just restored
   struct CtHdFrame* hd;                       // the figures that take an art pack's pictures (hdraster.h), or NULL
   uint8_t menuHoverCells[9];
   int menuStat0412, menuStatDimSlot;
   uint8_t menuSaveShowSram[0x2000];
-  CtMenuRepeat menuRepU, menuRepD, menuRepL, menuRepR;   // the d-pad repeat machine, one per direction ($00F4/$00F5)
   uint16_t menuTechShown[3][2];               // the HP/MP C2/BEDC last drew into the party panels
   uint8_t mtSprSeq[CT_MSPRSEQ_N];             // --menutest: the animating member's pose, one per menu frame
   uint8_t menuItemShowBag[0x200];             // the rows on screen until C2/AE43 + FBE3 redraw them

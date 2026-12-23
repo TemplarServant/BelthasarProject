@@ -107,6 +107,7 @@
 #include "field_sound.h"
 #include "field_state.h"
 #include "field_ram.h"
+#include "field_nmi.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
@@ -182,8 +183,8 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
       if (fm->tbStr) { fm->tbStrLen = tbConvert(fm->tbStr, fm->tbStrLen, tbConvBuf, sizeof tbConvBuf); fm->tbStr = tbConvBuf; }
       // Substitute the character-name variables before layout: the dialogue carries name
       // markers ('\x01'+code, see assets/text.py) for the control codes 0x13-0x20; expand
-      // them to the live names from the engine's name table (party codes 0x1B-0x1D read the
-      // active party), as the ROM's text decoder does at render time.
+      // them to the records at $7E:2C23 (party codes 0x1B-0x1D read the active party), as the
+      // ROM's text decoder does at render time.
       static char tbNameBuf[4096];
       if (fm->tbStr) { fm->tbStrLen = CtResolveNames(tbConvBuf, fm->tbStrLen, tbNameBuf, sizeof tbNameBuf, fm->f.vm); fm->tbStr = tbNameBuf; }
       fm->tbNPause = 0; fm->tbPauseNext = 0; fm->tbAutoEnd = 0;
@@ -239,6 +240,7 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
 
 // main()'s frame loop: the widescreen's off-view anim latch (C0/A902). Moved out unchanged (D8).
 static CtFrameSheetObjs g_sideObjs;      // the objects the sides draw this frame
+static CtFrameSheetObjs g_sideShown;     // ...and those the picture shows (fieldWideObjsPlace)
 // The colours of an object the mods draw past the ROM's window: its OBJ palette row ($0F81,X), which a script may have
 // recoloured (op 0x88) and which holds what its sheet does not (C2/8358's weapon colours). The ROM frees the row as the
 // latch falls (C0/734C: another object may take it, a fight or a menu write over it) and gives the object its own colours
@@ -410,7 +412,9 @@ void fieldWideLatchFrame(FieldMain* fm) {
     }
   }
 }
-const CtFrameSheetObjs* fieldWideObjs(void) { return &g_sideObjs; }
+const CtFrameSheetObjs* fieldWideObjs(void) { return &g_sideShown; }
+// This picture's: the last one's where the ROM's own sprites are kept (fieldNmiObjs).
+void fieldWideObjsPlace(const FieldMain* fm) { if (!fm->modObjsHeld) g_sideShown = g_sideObjs; }
 // The animation frame the sides show object `o` in this frame, or -1: not theirs.
 int fieldWideObjFrame(int o) {
   for (int k = 0; k < g_sideObjs.n; k++) if (g_sideObjs.e[k].obj == o) return g_sideObjs.e[k].af;
@@ -421,8 +425,8 @@ int fieldWideObjFrame(int o) {
 // `hd`: the replaced figures (field_hd.h), or NULL.
 void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten, CtHdFrame* hd) {
   const CtFrameEdge* edge = &map->edge;
-  for (int k = 0; k < g_sideObjs.n; k++) {
-    const CtFrameSheetObj* q = &g_sideObjs.e[k];
+  for (int k = 0; k < g_sideShown.n; k++) {
+    const CtFrameSheetObj* q = &g_sideShown.e[k];
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
     const CtStencilSrc* st = edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL;
     g_bObjPalCur = fieldWideObjPal(fm, q->obj);
@@ -892,7 +896,9 @@ void fieldFadeFrame(FieldMain* fm) {
       else { fm->fade = 2; fm->fadeBri = 0; fm->loadFadeEntry = 1; fm->loadRamp = 1; fm->loadFadeF0 = fm->frameNo; }
     }
   } else if (fm->fade == 2) {                             // fading in
+    const int landed = fm->entrySweepPend && fm->f.vm;
     if (fm->entrySweepPend && fm->f.vm) { CtScenePalSweepEntry(fm->f.vm); CtSceneOamHideLow(fm->f.vm); fm->entrySweepPend = 0; }   // C0/2848 JSR C0/286C -> C0/B0E6, B262
+    if (landed) fieldNmiObjsLoad(fm);                     // ...and C0/28A4's NMI
     // C0/2848, the load's own ramp, is a loop inside the loader (C0/0094 calls it once): `JSR C0/286C / BNE ->2866`
     // ($011E != 0 skips the ramp), then 284D `INC $19`, C0/881E with $1F = 0, C0/00BF, C0/EC60 while $0119 < $0F, and
     // 2866 `STZ $1E / STZ $0407`. The counter is $0119 itself; the main loop resumes on the frame after the $0F
@@ -1229,17 +1235,7 @@ static void fieldMenuFrameEnd(FieldMain* fm);
 void fieldMenuPhaseFrame(FieldMain* fm) {
     if (g_mbOn) mbDrain();                               // the menu NMI's C2/8663: the records the last frame queued
     mbDumpAt(fm->frameNo);                                   // CT_MENUBUF_DUMP (docs/DEBUG_SURFACE.md)
-    fieldPadNmi(fm->padSerial);                              // the NMI's pad latch runs under the menu too (no other path reached this frame)
-                                                           // (fieldFree ran at the hop) but the menu program is
-                                                           // the same one -- s7/glb were hoisted above the
-                                                           // module split for this reason.
-    // The menu NMI's own latch (C2/8420 -> C2/8473): the reset, from any screen. The NMI is off through the init chain
-    // (C .. C+15) and the caller's reload (phase 5).
-    if (fieldSoftReset(fm, (fm->menuPhase == 2 && fm->menuShellF + 1 < fm->menuShellS0) || fm->menuPhase == 5)) {
-      memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
-      fieldMenuFrameEnd(fm);
-      return;
-    }
+    // (Over the world map too: fieldFree ran at the hop, but the menu program is the same one, on the same s7 / glb.)
     if (fm->menuPhase == 2) {                                  // the shell's frame count (see menuShellF)
       fm->menuShellF++;
       if (fm->menuShellF == fm->menuShellS0 - 1 && !fm->inWorld) fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;   // C2/8073 `STZ $0407` (the overworld never set it)
@@ -1248,10 +1244,26 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
       // port keeps no $7E:4E00: those words are not known (fieldRingMenuOpen).
       if (!fm->inWorld && (fm->menuScreen == 4 || (fm->menuScreen == 0 && fm->menuOpt == 3))) fieldRingSpan(0x6E00, 0x6FFF, 0);
     }
+    // The pad latch: the menu's NMI (C2/844D JSR C2/8473), or the field's under the entry fade and the resume.
+    const int menuNmi = (fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4;
+    // The init chain (C .. C+15) has the NMI off: no latch, and C2/807F-8083 leaves 1 in both repeat counters as it ends, so what
+    // is held then repeats at the menu's first latch. (C2/940D's fill cleared $0D18 and $0D19.)
+    if (menuNmi) fieldPadMenuNmi(fm->padSerial);
+    else if (fm->menuPhase != 2) fieldPadNmi(fm->padSerial);
+    else if (fm->menuShellF == fm->menuShellS0 - 1) {
+      fm->s7[FR_PAD_REPEAT_RELOAD] = fm->s7[FR_PAD_REPEAT_COUNT] = 1;
+      fm->s7[MR_FAST_SCROLL_REQ] = fm->s7[MR_PAD_REPEAT_RATE] = 0;
+    }
+    // C2/8473 polls the reset on every screen. The NMI is off through the init chain (C .. C+15) and the caller's reload (phase 5).
+    if (fieldSoftReset(fm, (fm->menuPhase == 2 && fm->menuShellF < fm->menuShellS0) || fm->menuPhase == 5)) {
+      memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
+      fieldMenuFrameEnd(fm);
+      return;
+    }
     // $7E:0D00, C2/8ECC's RNG cursor: C2/842F increments it in the menu's NMI, so once per frame from the first menu
     // NMI (S0 = C+16) through the close's fade-out; C2/940D's WRAM fill zeroed it at the switch (after the RTL C0/0905
     // puts the field's byte back).
-    if ((fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4) {
+    if (menuNmi) {
       fm->menuRngCur = (fm->menuRngCur + 1) & 0xFF;
       fm->s7[0x0D00] = (uint8_t)fm->menuRngCur;
     }
@@ -1387,8 +1399,11 @@ static void fieldMenuFrameEnd(FieldMain* fm) {
           printf("namesfx-count: %d post(s) from %d event(s), %d silent\n",
                  g_nameSfxPosts, g_nameSfxEvents, g_nameSfxSilent);
           // a reject does not close the screen (C2/E231 BNE ->E22B RTS): its other half is the screen still up
-          if (fm->menuPhase == 2)
-            printf("namesfx-open: screen STILL OPEN at the last frame, committed name '%s'\n", CtGetName(fm->menuNameId));
+          if (fm->menuPhase == 2) {
+            const uint8_t* nr = fm->s7 + BR_CHAR_NAME + (fm->menuNameId & 7) * 6;
+            printf("namesfx-open: screen STILL OPEN at the last frame, record %02X%02X%02X%02X%02X%02X\n",
+                   nr[0], nr[1], nr[2], nr[3], nr[4], nr[5]);
+          }
         }
       }
       // The menu block ends in `continue`, so the run's selftest summary is not reached while the menu is

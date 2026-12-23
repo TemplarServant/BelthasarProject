@@ -24,7 +24,7 @@
 #include "tables/menu_itemuse.h" // baked item-menu Use/Organize data ($7700 props + $CC effect tables)
 #include "tables/menu_equip.h"   // baked equip data: the $7A00/$7B00/$7C00 item pages + the bonus/stat tables
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
-#include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
+#include "ct_vm.h"   // CtNameText
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_ram.h"
 #include "battle_ram.h"
@@ -219,10 +219,15 @@ int CtMenuSaveSlot(const CtMenuHost* h, int slot, CtMenuSaveSummary* out) {
     out->saveNo   = sr[base + 0x059C] | (sr[base + 0x059D] << 8);  // C2/D21B, capped at 999
     if (out->saveNo > 0x3E7) out->saveNo = 0x3E7;                  //   (CMP #$03E8 / BCC / LDA #$03E7)
     out->locId    = (sr[base + 0x05F3] | (sr[base + 0x05F4] << 8)) & 0x1FF;  // C2/D22C $30:05F3 & 0x1FF
-    // The play clock: the digits after gold in the same MVN block (+0x05E7 hours, +0x05E6/+0x05E5 minute digits),
-    // matched against one saved game only; +0x05E3/+0x05E4 are not identified.
-    out->hh       = sr[base + 0x05E7];
-    out->mm       = sr[base + 0x05E6] * 10 + sr[base + 0x05E5];
+    if (sr[base + 0x0793] & 0x80) out->gold = 0;                   // C2/D24E-D25E: $7F:0190 bit 7 -> `LDA $51` (0) over
+                                                                   //   the panel's three gold bytes
+    // The play clock follows the gold ($0400-$0406 at +0x05E3-05E9). C2/F28D prints two digits each of tens * 10 + units
+    // (C2/F2CC, 8 bits), and 63:3B = 99:59 when $0406, the hours' overflow, is not 0.
+    if (sr[base + 0x05E9]) { out->hh = 0x63; out->mm = 0x3B; }
+    else {
+      out->mm = (uint8_t)(sr[base + 0x05E6] * 10 + sr[base + 0x05E5]);
+      out->hh = (uint8_t)(sr[base + 0x05E8] * 10 + sr[base + 0x05E7]);
+    }
   }
   return 1;
 }
@@ -304,7 +309,7 @@ void mSaveSummaryFill(const CtMenuHost* h, int slot, CtFrameSaveSummary* o) {
     if (id & 0x80) continue;
     const uint8_t* sheet = sr + base + 0x0200 + (size_t)(id & 7) * 0x50;
     c->on = 1; c->charId = id & 7;
-    snprintf(c->name, sizeof c->name, "%s", CtGetName(id & 7));
+    CtNameText(sr + base + 0x05B0 + (id & 7) * 6, c->name);          // C2/D1F4: the slot's own records
     c->lv = sheet[0x12]; c->hp = sheet[3] | (sheet[4] << 8); c->mp = sheet[7] | (sheet[8] << 8);
   }
 }
@@ -318,7 +323,7 @@ void CtMenuSaveFill(const CtMenuHost* h, const CtMenuSaveState* s, CtFrameSaveMe
   // The bottom panels are the cursor slot's, as on the boot Load screen, and stay blank while the cursor sits on an
   // empty one. The panel is the one C2/D32C last drew: after a save it is a frame behind the rows (sramPanel).
   CtMenuHost hp = *h; if (h->sramPanel) hp.sram = h->sramPanel;
-  mSaveSummaryFill(&hp, panelSlot, &f->sum);
+  mSaveSummaryFill(&hp, panelSlot, &f->sum);   // (its era always drawn: C2/D092 leaves $0D77 = FF, CtMenuLoaderEraStep)
   // The hand's ink box lands at (x8..23, y31..42 + 32*i): the sprite's opaque pixels sit at local (x0..15, y2..13)
   // in the FF/9CF0 tile, so the top left is (MI_HX, y+13), y = 16 + 32*i the button's top (menu_open_items.md 4.2).
   if (f->cursor >= 0 && !s->prompt) f->hand = (CtFrameHand){ 1, MI_HX, 16 + f->cursor * 32 + 13 };   // (the prompt holds

@@ -431,8 +431,8 @@ C2/D1FE  LDA #$0005 / MVN $7E,$30                    ; NAME = $30:05B0 + slot*0x
 C2/D21B  LDA $30059C,X / CMP #$03E8 / BCC / LDA #$03E7 ; ★ value at +0x059C is CAPPED at 999
 C2/D22C  LDA $3005F3,X / AND #$01FF                  ; LOCATION, 9-bit                                ✔
 C2/D238  LDA $7B / ADC #$05E0 / TAX / LDA #$0009 / MVN $7E,$30 ; CLOCK = +0x05E0, 10 bytes
-C2/D247  LDA $30059E,X / STA $0000,Y                 ; ★ a further word at +0x059E   (menu.h omits)
-C2/D24E  LDA $300793,X ...                           ; ★ a further word at +0x0793   (menu.h omits)
+C2/D247  LDA $30059E,X / STA $0000,Y                 ; ★ a further word at +0x059E
+C2/D24E  LDA $300793,X ...                           ; ★ a further word at +0x0793
 ```
 
 1. **CHAR-SHEET BASE IS `+0x0200`, NOT `+0x0000`.** `menu.h:227` says "char sheet `$+0x0000+id*0x50`
@@ -450,14 +450,14 @@ C2/D24E  LDA $300793,X ...                           ; ★ a further word at +0x
    > equals the live WRAM gold `$7E2C53`. So `+0x059C` is the **SAVE NUMBER** (the 999 cap fits a
    > save counter) and **GOLD is the 24-bit head of the 10-byte block at `+0x05E0`** that C2/D238
    > MVNs -- the block `menu.h` called "play-time". The clock digits follow gold inside that same
-   > block: `+0x05E7` = hours, `+0x05E6`/`+0x05E5` = minute tens/ones (screen "TIME 08:43" ->
-   > 8 / 4 / 3). One sample, so the clock is a MATCH, not a derivation; `+0x05E3/+0x05E4` are still
-   > unidentified. **Also validated by the same render: the char-sheet base +0x0200** -- the levels
+   > block: `+0x05E7` = the hours' units, `+0x05E6`/`+0x05E5` = minute tens/ones (screen "TIME 08:43" ->
+   > 8 / 4 / 3); derived whole in boot_loader.md sec. 5.4. **Also validated by the same render: the char-sheet base +0x0200** -- the levels
    > read at `+0x0200 + id*0x50 + 0x12` are 3/3/5 and the screen shows Crono LV3 / Lucca LV3 /
    > Frog LV5, confirming against pixels what §4.4.1 had derived from the disassembly alone.
    > The used slot's 128x16 BG3 summary block shows the **event name** ("The Queen is Gone"),
    > not the leader's name.
-3. The summary also copies words from **+0x059E** and **+0x0793** that `menu.h` does not mention.
+3. The word at **+0x059E** is copied and shown nowhere; bit 7 of **+0x0793** zeroes the gold shown; the clock's hours
+   have a tens digit, `+0x05E8`, and an overflow, `+0x05E9` (boot_loader.md sec. 5.4).
 
 ---
 
@@ -629,3 +629,20 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   head of C2/9875 (A 16-bit): `STZ $0D32 / STZ $0D34`, `$0D36 = FFFF`, then on a field map ($0100 < $01F0) `DEC $0D32`
   -- FFFF -- and, off a save point ($7F01CE bit 15 clear), `DEC $0D34` too. $0D32 picks the song screen $07's C2/CB96
   keeps (the field's $29AE, the overworld's $02AE); $0D36 is the Form's reserve gate (screen $07 sets it to $71).
+
+## Open, found by the reviews of 2026-12-23 (none fixed)
+
+Handed over by the session that reviewed the menus' keys; each is a pointer, to be confirmed in the ROM before a change.
+
+- START pressed with Cancel should leave the whole menu (C2/84BD, `$0D83`).
+- An arrow and Confirm on one frame: on the Save screen the port writes to another slot. The two reviews disagree on which
+  cell counts.
+- The first read of a screen still takes buttons in Equip, Form, the overwrite prompt and a tech's target.
+- The Tech list forgets its place on the way back (C2/BC6F).
+- START does not bring the default buttons back in Config (C2/C186).
+- The arrow of the members' scroll bar is wrong for 3 frames.
+- On the Load screen Up + Down moves the cursor; on the cartridge it does not.
+- The "New Game +" button is missing.
+- The Save tab ignores `$0414` (C2/D097).
+- Buttons swapped in Config, outside the menus: unfinished on claude/happy-rubin-5icb6d (b2d6d2c3). In the field the menu
+  opens on Y as on the cartridge; the overworld and the fight are not measured, and six planted faults lost their place.

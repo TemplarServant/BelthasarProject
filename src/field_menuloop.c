@@ -133,7 +133,9 @@ void fieldMenuSfxCount(FieldMain* fm) {
       tw += snprintf(tb + tw, sizeof tb - tw, "%s%02X:%d%s", q ? "," : "", ti[q], tm[q], td[q] ? "d" : "");
     char tdesc[40] = "";                           // ... and the bottom bar's own string, so the
     if (fm->menuStatSub == 1 && fm->menuTechRow < tnn)     // description table CC/3A09 is graded too
-      CtMenuTechDesc(ti[fm->menuTechRow], tdesc, sizeof tdesc);
+      CtMenuTechDesc(fm->s7, ti[fm->menuTechRow], tdesc, sizeof tdesc);
+    for (char* q = tdesc; *q; q++) { const int c = (uint8_t)*q;   // (the signs' glyph codes, DE-EF, as text)
+      if (c >= 0xDE && c <= 0xEF) *q = "!?/\"\":&()'.,=-+%  "[c - 0xDE]; }
     printf("menutech: char=%d tab=%d row=%d scroll=%d n=%d [%s] desc=\"%s\"\n",
            tcid, fm->menuTechTab, fm->menuTechRow, fm->menuTechScroll, tnn, tb, tdesc); }
   // The party's live pools: what an Item use or a tech cast actually did.
@@ -264,10 +266,7 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   else { fieldRingMenuOpen(fm->menuExchOn != 0, fm->menuLoaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
                            MENU_RIBBON() && !fm->menuTest);   // (the ribbon's mode: mb*; not the --menutest tour)
          g_ringForeign = 0; fieldMapVouchForget(); }
-  fm->menuPhase = 2; fm->menuT = 0; fm->prevBBtn = 1; fm->menuSprBuiltAtP = 0;   // require a fresh B press to close ($00F6 is an
-                                                     // edge byte - a key held across the open must not
-                                                     // instantly dismiss the screen)
-  fm->prevLBtn = fm->prevRBtn = fm->prevABtn = 1;                // same edge guard for the ribbon L/R/A keys
+  fm->menuPhase = 2; fm->menuT = 0; fm->menuSprBuiltAtP = 0;
 
   // $0407 is released by C2/8073 at C+15 (menuShellF == 15 below), the frame before the first menu NMI.
   fm->menuShellF = 0; fm->menuBri = 0; fm->menuRngCur = 0;   // C2/940D's fill zeroes $0D00 / $0D10
@@ -658,6 +657,7 @@ void fieldMenuFrame(FieldMain* fm) {
   if (fm->menuLoaderOn && fm->menuShellF == fm->menuShellS0) {                  // S0: C2/E613 -> C2/E7C3 (C2/E7CF: the cursor on
     CtMenuHost lh; fieldLoaderHost(&lh);                   //   $30:7FE0's slot, else New Game)
     fm->ldrCur = CtMenuLoaderDefaultRow(&lh);
+    CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);          // C2/E7E8 JSR C2/D36C
     if (fm->selftest) printf("loader: screen $0E open, %d slot(s), cursor row %d\n",
                          CtMenuLoaderOccupancy(&lh, NULL), fm->ldrCur);
   }

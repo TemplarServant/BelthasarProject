@@ -38,7 +38,7 @@
 // ---- character name-entry screen (event op 0xC8 operand 0xC0+id; ROM C2/E40E) ----
 // The on-screen keyboard: the 8-row x 10-col grid from ROM table $FF:C9AC (file 0x3FC9AC), index = row*10 + col, in
 // CT charset bytes (cGlyph maps 0xA0+ directly). A types a character (max 5), B backspaces, accept writes the name to
-// the character's $7E:2C23 buffer (CtSetName).
+// the character's $7E:2C23 record (C2/E381).
 // the ROM's own naming grid (FF:C9AC, 80 bytes): the container's (CT_ASSET_TABLE), else the user's dump
 #define NAME_GRID (CtRomViewHas(0x3FC9AC) ? CtRomPtr(NULL, 0, 0x3FC9AC, 80) : CtRomImage(NULL) + 0x3FC9AC)
 
@@ -58,7 +58,6 @@ extern const uint8_t* mnSprAnim[7];
 extern uint32_t mnSprAnimLen[7];
 extern CtAssets* mnAssets;
 extern const uint8_t* nsTri;
-extern const uint8_t* nsWin;
 extern const uint8_t* nsMsg;
 extern uint8_t menuFontC2Buf[256 * 16];
 extern const uint8_t* menuFontC2;
@@ -79,7 +78,6 @@ int layoutLines(const uint8_t* font, const char* s, int len, int* lineStart, uin
 int choiceOptions(const char* s, int start, int end);
 void drawTextBox(uint8_t* fb, const uint8_t* font, const CtFrameTextBox* tb);
 int nameBuildFrames(void);
-char ctToAscii(uint8_t c);
 const uint8_t* mnPartySprFrame(int charId, int asmFrame, int* cropX, int* cropY);
 const uint8_t* mnAnySprFrame(int sprId, int asmFrame, int* cropX, int* cropY);
 void drawMenuGlyph(uint8_t* fb, int code, int x, int y);

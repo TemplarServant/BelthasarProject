@@ -118,6 +118,7 @@ void fieldStateInit(FieldMain* fm) {
   memset(fm->sidePlay, 0, sizeof fm->sidePlay);   // (the widescreen's side objects' own, picture only)
   memset(fm->tallPlay, 0, sizeof fm->tallPlay);   // (the extra lines' own, picture only)
   memset(fm->sideShown, 0, sizeof fm->sideShown);   // ...and which of them the sides drew last frame
+  fm->objsFrame = -2; fm->objsHeld = fm->modObjsHeld = fm->objsRestored = 0;   // (no picture yet)
    memset(&fm->pPlay, 0, sizeof fm->pPlay);                // the player (idle/walk/run + idle-blink/headshake)
   fm->pIdleCtr = 0; fm->pBlink = 0;     // field idle-anim timer (C0/A1FD $58, threshold 0x2FF) + the blink-armed flag
   fm->pAnimMode = 0;                // the lead's live $1680 anim mode -- what C0/9E84's 9EA4 arm holds
@@ -165,7 +166,7 @@ void fieldStateInit(FieldMain* fm) {
   // menuPhase: 0 off; 1 = entry fade (15 frames, C0/1949 DEC $19 1/frame); 2 = the menu screen (the module owns the
   // frame); 3 = resume fade-in (C0/2824, 15 frames). During phases 1 and 3 the field is frozen (both ROM fades are
   // synchronous EC60 loops). menu_entry.md.
-  fm->menuPhase = 0; fm->menuT = 0; fm->prevXBtn = 0; fm->prevBBtn = 0;
+  fm->menuPhase = 0; fm->menuT = 0; fm->prevXBtn = 0;
   // The menu shell's clock (disasm/notes/menu_shell_timing.md). menuShellF counts the frames since the switch C (the `JSL
   // $C2:8000` of C0/1960 / C0/0D18 / C2/2552): C..C+15 the NMI-off init chain, S0 = C+16 the first scheduler scan, P =
   // where C2/83B2 spawns the fade-in ($0D10 climbs over P+2..P+9, C2/83D0); the close is phases 4 (C2/83CA's fade-out) and
@@ -188,8 +189,7 @@ void fieldStateInit(FieldMain* fm) {
   // master cycles, the WRAM read and write at 8, two internal at 6 = 46 master cycles): 1,141,904 cycles, 3.29 of a
   // load frame's CPU (CT_LOAD_FRAME_CYCLES), so three whole black frames, C2/8000 in the fourth.
   fm->menuOwStashT = -1;
-  fm->menuPrevDx = 0; fm->menuPrevDy = 0;   // headless drive: last script direction, so a new one is a new press
-  fm->menuOpt = 0; fm->prevLBtn = 0; fm->prevRBtn = 0; fm->prevABtn = 0;   // the ribbon: selected option 0..5
+  fm->menuOpt = 0; fm->prevLBtn = 0; fm->prevRBtn = 0;   // the ribbon: selected option 0..5
   fm->menuEnterPending = 0; fm->menuEnterFirst = 0;              // C2/9A77's screen (built next frame) / its first E984 call
   fm->menuOptShown = 0; fm->menuRibbonWait = 0;                  // the hover on screen while C2/9B54 builds the new tab
   // ...and what that hover was BUILT from: the screens' cursor cells $0412-$041A as they stood at the move, before
@@ -244,6 +244,7 @@ void fieldStateInit(FieldMain* fm) {
   fm->menuEqSlideStep = 0; fm->menuEqSlideO = 0;   // C2/9F90's one-row slide: the step on screen (1..3) and its $0DAB
   fm->menuEqPrevId = -1;     // the candidate C2/A5C3 last previewed (the slide's frames skip it)
   fm->menuItemSlideStep = 0; fm->menuItemSlideO = 0;   // the Item list's one-row slide (C2/ACC3's loop), as the Equip's
+  fm->menuTechListIn = fm->menuPageBits = 0;
   fm->menuTechListRan = 0;   // the Tech list's handler has run since its A (C2/BDEB's "Skill Pts" block is that handler's)
   fm->menuMemSlide = 0; fm->menuMemDir = 0;            // C2/9DAF, the member select's scroll: steps done (1..11) and its way
   fm->menuSbTask = 0;        // task slot 4 = C2/8BB8, the scrollbar (spawned by C2/8B93, killed by C2/8255 masks with 0x10;
@@ -263,9 +264,10 @@ void fieldStateInit(FieldMain* fm) {
   fm->menuSavePrompt = 0;                                     // screen 6 sub-state 2: the overwrite prompt.
                                                               //   0 = down; 3 = Yes, 4 = No (the ROM's $0054
                                                               //   over the same $7E:9380 node graph).
-  { const CtMenuRepeat r0 = { 0, 0, 1 }; fm->menuRepU = r0; fm->menuRepD = r0;   // the d-pad repeat machine, one per
-    fm->menuRepL = r0; fm->menuRepR = r0; }   //   direction ($00F4/$00F5)
   fm->menuTechTab = 0; fm->menuTechRow = 0; fm->menuTechScroll = 0;
+  fm->menuTechSlide = 0;       // the Tech list's one-row slide (C2/B78D's loop): +-1..3 = its step and way, 0 = at rest
+  fm->menuTechPageTop = -1;    // ...the yield after a page (C2/B705): the old $0F4A, whose rows are still in VRAM, -1 = none
+  fm->menuTechColRow = -1;     // ...the row whose participants the column still shows meanwhile, -1 = the highlighted one
   fm->menuTechTgt = 0;          // the target overlay's cursor (ROM $0054 - $0DBB)
   fm->menuTechPre = 0;          // C2/B4F7 LDA #0A / JSR C2/822B: the cast's 10-frame sleep, then C2/8F55
   fm->menuTechOvBuild = 0;      // C2/BE79 yielded after its first half (C2/BA2F): its second (C2/BEDC) runs next frame
@@ -884,12 +886,10 @@ void fieldRestoreLoadState(FieldMain* fm) {
   }
 }
 
-// main()'s reads of the naming screen's cursor, window and message box and the menu font (D8).
+// main()'s reads of the naming screen's cursor and message box and the menu font (D8).
 void fieldLoadNamingAssets(FieldMain* fm) {
   { uint32_t tl = 0; const uint8_t* tb = CtAssetGet(&fm->assets, CT_ASSET_NAMESPRITES, 1, &tl);  // cursor triangle
     if (tb && tl >= 2 + (uint32_t)tb[0] * tb[1] * 4) nsTri = tb; }
-  { uint32_t nl = 0; const uint8_t* nb = CtAssetGet(&fm->assets, CT_ASSET_NAMEWIN, 0, &nl);       // window background
-    if (nb && nl >= 4) nsWin = nb; }
   { uint32_t gl = 0; const uint8_t* gb = CtAssetGet(&fm->assets, CT_ASSET_NAMEMSG, 0, &gl);       // "Enter a name" box
     if (gb && gl >= 8) nsMsg = gb; }
   { uint32_t ml = 0; const uint8_t* mb = CtAssetGet(&fm->assets, CT_ASSET_MENUFONT, 0, &ml);     // menu font

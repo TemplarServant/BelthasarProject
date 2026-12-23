@@ -9,6 +9,7 @@ void fieldMenuOpenInput(FieldMain* fm);
 void fieldTextboxOpenFrame(FieldMain* fm);
 void fieldWideLatchFrame(FieldMain* fm);
 const CtFrameSheetObjs* fieldWideObjs(void);
+void fieldWideObjsPlace(const FieldMain* fm);
 int fieldWideObjFrame(int o);
 const uint8_t* fieldWideObjRow(int o);
 int fieldWideObjPal(const FieldMain* fm, int o);

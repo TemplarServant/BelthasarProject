@@ -509,7 +509,7 @@ grades nothing — the trap `field-newgame-pan`'s notes already warn about).
 | `field-naming-type-sfx-when-full` | seven type presses in a row (spaced ≥4 f) | `7 post(s)` while the buffer signature stays 5 chars | put the P4 call inside the `nmPos < 5` guard → `5 post(s)`. Anchored on the **event** (posts vs presses), not on a frame number |
 | `field-naming-backspace-silent-at-0` | B, B, B with `nmPos == 0`, then one type + one B | `1 post(s) from 4 backspace-attempt(s)` — an invariant plus a **liveness counter**, per `[[grade-invariant-when-no-behavior]]` | move the P5 call outside the `nmPos > 0` guard → `4 post(s)`. A bare "0 posts" check would rot green the moment the naming arm stops running at all; the liveness attempt-count is what prevents that |
 | `field-naming-reject-sfx` | type a name equal to another party member's (`CT_NAMEAS` unset; spell it with the drive script), then Start | `menusfx: cmd=18 id=01 pan=80 posted` **and** the screen still open at the last frame (`nmPhase == 3`) | delete P6 → no id=01. Use id `$00` → the expect string fails. Let the screen close on a duplicate → the still-open assertion fails |
-| `field-naming-accept-silent` | type a unique name, Start | `0 post(s)` on the confirm frame + the name committed (`CtGetName`) | add any post to P7 → non-zero. Guarded by the same liveness pattern: the commit assertion proves the path ran |
+| `field-naming-accept-silent` | type a unique name, Start | `0 post(s)` on the confirm frame + the name committed (the record at `$7E:2C23 + 6 id`) | add any post to P7 → non-zero. Guarded by the same liveness pattern: the commit assertion proves the path ran |
 
 Suite discipline: `python tools/regress.py --quick` before **and** after, and every new check must be
 proved with `--mutate` (a surviving mutation is an obligation of proof, not a verdict —
@@ -778,6 +778,32 @@ So the keyboard's two quotes stay two characters: `$E1` opens (the key at $FF:C9
 saves/crononame.state (A, the prompt away; Up, Right, A): `$0F00` = `E2 CB C8 C7 C8 00` and the picture shows tile `$E2`. The port kept a second copy of the name in ASCII, where both are one `"`, and drew `$E1` for it: 19 px of the
 full picture (x 161-167, y 40-44). It draws `$0F00`'s bytes now (`menu_name_pic.c`), and the ASCII copy is gone. Check
 `menu-naming-quotes-and-full-name-vs-oracle` (0 of 151 frames; 75 before).
+
+## The windows are the ROM's list, in the window colour
+
+C2/E413 runs the display list $FF:C3BC through C2/ED31. Its three op 04s are windows, six bytes each:
+
+    FF:C3C8  8B 03 0A 01 12 08    (10, 1) 18 x 8     the name
+    FF:C3CF  8B 03 04 09 18 12    (4, 9) 24 x 18     the keyboard
+    FF:C3D6  8B 23 02 2C 1C 06    (2, 44) 28 x 6     the prompt, shown by the V scroll of $0D13 = 7F
+
+Bit 7 of the first byte makes the base tile 3DC (C2/EDD3): the window colour's own twenty tiles. The colour is set at the
+shell's init, C2/983F `LDA $2991 / AND #07 / STA $0D8C / JMP C2/C511` (the tiles from FF/9E10 + colour x $0280, the inks
+from FF/B210 + colour x 16). The ramp is the list's `$9D99` = FF:BC48 through C2/86DD (C2/E4CD): lines 8-71 and 72-215.
+
+The port draws the first two with the menu's own drawers (`mRomWindowCells`, `mChromeTMPal2L`, menu_name_pic.c), their six bytes
+written out there: ct_assets.dat does not hold the list, and a copy without the ROM file has nothing else to read it from; `CtFrameNaming.windowColour` is `$2991 & 7` as C2/983F read it. The baked picture of them
+(CT_ASSET_NAMEWIN, colour 0) stays in ct_assets.dat and is not read.
+
+The prompt's box is a bake in colour 0 (CT_ASSET_NAMEMSG), and 0 is the only colour the game can show it in: C2/E52A opens it
+when `$299F` is zero; the code that zeroes `$299F` is C2/95BB, New Game's wipe, which writes `$2991` = A0 with it (C2:FCA6); New
+Game + copies $2400-$297F and the names back from the save (FF/FAED, the records FF:FBC1), not those two; and nothing between
+the wipe and Crono's naming opens Config. Measured from power-on: `$2990`/`$2991` = C4 A0 and `$0D8C` = 00 on the prompt's
+frame (`$0D13` = 7F).
+
+Measured: Marle's naming with `$2991` set on both sides (tools/naming_cmp.py marle --colour N), every frame from the fade to the field's
+return: 0 of 135 frames in each of the eight colours, frames 650 and 700 0 px at full size. Checks
+`menu-naming-window-colour-3-vs-oracle` and `menu-naming-window-colour-6-vs-oracle`.
 
 ## Source notes (moved out of the source, 2026-12-10)
 

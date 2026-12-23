@@ -168,8 +168,8 @@ void CtMenuDrawSave(const CtMenuHost* host, uint8_t* fb, const CtFrameSaveMenu* 
 
 // ---- The load screen (menu mode 0, screen $0E) ----
 // The per-line chrome composer (disasm/notes/boot_loader.md).
-// BG2VOFS ($2110) runs in three bands, map line = (y + vofs(y)) & 0x1FF: y 0..39 vofs 0x00FF (the "New Game" bar),
-// 40..135 vofs 0x01E7 (the three slots), 136..215 vofs 0x01F7 (the two bottom windows). The colour math is C2/86DD's
+// BG2VOFS ($2110) runs in three bands, map line = (y + vofs(y)) & 0x1FF: y 1..40 vofs 0x00FF (the "New Game" bar),
+// 41..136 vofs 0x01E7 (the three slots), 137..216 vofs 0x01F7 (the two bottom windows). The colour math is C2/86DD's
 // ramp per bar; the non-cursor rows also halve (`math=07 half=1`), applied over the whole band afterwards so the text
 // picks it up.
 #define CT_LDR_WIN0   9      /* the first row's top; the four rows are 32 lines each */
@@ -195,8 +195,8 @@ static void mChromeTMScroll(uint8_t* fb, const uint16_t* tm, const uint8_t (*pal
   memset(fb, 0, (size_t)MW * MH * 3);                  // index 0 / unmapped tiles = backdrop black
   for (int py = 0; py < MH; py++) {
     int v = ctMenuLoaderBand[CT_MENU_LOADER_NBAND - 1].vofs;   // past the table the register holds
-    for (int b = 0; b < CT_MENU_LOADER_NBAND; b++)
-      if (py >= ctMenuLoaderBand[b].y0 && py <= ctMenuLoaderBand[b].y1) { v = ctMenuLoaderBand[b].vofs; break; }
+    for (int b = 0; b < CT_MENU_LOADER_NBAND; b++)      // (py is the scanline; the table's first is line 1)
+      if (py - 1 >= ctMenuLoaderBand[b].y0 && py - 1 <= ctMenuLoaderBand[b].y1) { v = ctMenuLoaderBand[b].vofs; break; }
     int ml = (py + v) & 0x1FF;                         // 32x64 map = 512 lines, second screen at +32 rows
     int dim = ldrRowOfLine(py) >= 0 && ldrRowOfLine(py) != cursor;   // `math=07 half=1`
     const uint16_t* row = tm + (ml >> 3) * 32;
