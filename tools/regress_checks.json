@@ -48596,6 +48596,260 @@
       "notes": "Roadmap G1a. From the oracle's own run (saves/ending_re/ending_052_f1745.*: Jackie's ch27, the core beaten). The cartridge under the same pad: 10F f82, 002 f1040, 04F f2038, 050 f8054, control f11888, 051 f13474, 055 f13986, control f28650, 051 f44407. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): the loads are the cartridge's NMI-off stretches (10F 7, 002 40, 04F 40, 051 46/45, 055 34; 050 54 against 55, was 52), so 002 f1039 -> f1038, 050 f8051 -> f8052 (04F's fade-in a frame later, the cartridge's 0F f2137 against the port's f2135, was f2134), 055 f13983 -> f13985 (its resume f14020 = the cartridge's); control backs f11885 / f28652 ride the A grid (from the cartridge's f14100 state every binary returns 055's control at f28653, the cartridge's f28650). RE-PINNED 2026-10-22 (disasm/notes/field_load_cost.md sec. 13: a clocked JSL debits the SPC cycles it ran; an op DF / E1 reboot's load posts before the frame's slice): 050 f8052 -> f8051 (the cartridge's f8054, i.e. the port's f8052: one frame early again). 04F's init posts `10 48` 40 frames after the load's posts on the port, 41 on the cartridge (peek f2039 -> f2080), and its upload ends on the cartridge 20 master cycles before a vblank (the last token on f2103 line 224 h 1344): 24 frames crossed. The port's upload is shorter than the cartridge's in APU cycles (409,528 against 410,014 from the $2143 store to the E0; the old binary's 409,702) and now returns on line 223 for 229 -- 23 NMIs: the fade-in a frame earlier. OPEN: the post's frame and the upload's ~0.1%. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (src/field.c:12805 (the walked-load branch of the pendKind hold); the chain loads 10F, 002, 04F, 050, 051, 055 as field locations, each priced here; CT_FIELD_MEMMON prints $0100/$011F with the frame of every change). RE-PINNED 2026-11-19 (the in-load sound JSLs' fixes and the world exit's NMI-off stretch, field_load_cost.md sec. 18): the frames moved with the loads' lengths; what is graded is unchanged. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
     },
     {
+      "name": "other-endings-0ef-picture-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/endings_cmp.py",
+        "0ef"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending: 0ef 7500/7500 frames identical over 2 scene(s)"
+      ],
+      "pin": [
+        "^ending: 0ef \\d+/\\d+ "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the ending of story A2..AA (scene 0EF): 7500 frames to its last picture, pixel for pixel the cartridge's, its fifty text boxes turned with A",
+      "notes": "THE OTHER ENDINGS' PICTURE (issue #36; disasm/notes/other_endings_picture.md): both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story counter $7F0000 at A2, and each chooses the ending, takes the exits, loads and plays alone; tools/endings_cmp.py sets every frame of the port beside the cartridge's f + 2 + d, the whole 256x224. A every 60 frames turns its text; the last picture change is f7282 and 12000 frames were identical when it was made.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "if (sd == 1) fm->tbTop = TB_TOPY;",
+          "replace": "if (sd == 1) fm->tbTop = TB_BOTY; /* MUT */",
+          "why": "op C1's window is at the top ($0126 = 1, C0/1FCD): the ending's fifty boxes drawn at the bottom"
+        }
+      ]
+    },
+    {
+      "name": "other-endings-190-picture-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/endings_cmp.py",
+        "190"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending: 190 13500/13500 frames identical over 12 scene(s)"
+      ],
+      "pin": [
+        "^ending: 190 \\d+/\\d+ "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the ending of story 99 (190 0CB 14E 09B 192 194 18E 1A0 18F 19E 190): 13500 frames to its last picture, pixel for pixel the cartridge's",
+      "notes": "THE OTHER ENDINGS' PICTURE (issue #36; disasm/notes/other_endings_picture.md): both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story counter $7F0000 at 99, and each chooses the ending, takes the exits, loads and plays alone; tools/endings_cmp.py sets every frame of the port beside the cartridge's f + 2 + d, the whole 256x224. The last picture change is f13311; 22000 frames were identical when it was made. d is not pinned: three of its loads are 1-2 frames short in the port (the note, sec. 5), and the picture is the cartridge's on each side of them. PR 410 (the captions over a lit rectangle) is part of what this pins.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "        r[FV_CAPTION_ROW] = script[ip + 2];",
+          "replace": "        r[FV_CAPTION_ROW] = (uint8_t)(script[ip + 2] + 1);   /* MUT */",
+          "why": "op 2F's row (C0/3F1C -> $0BE4): the captions a line lower"
+        }
+      ]
+    },
+    {
+      "name": "other-endings-05b-picture-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/endings_cmp.py",
+        "05b"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending: 05b 8500/8500 frames identical over 6 scene(s)"
+      ],
+      "pin": [
+        "^ending: 05b \\d+/\\d+ "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the staff roll reached through the ending of story 75..83 (05B 05C 05D 05E 05F), whole: 8500 frames, pixel for pixel the cartridge's",
+      "notes": "THE OTHER ENDINGS' PICTURE (issue #36; disasm/notes/other_endings_picture.md): both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story counter $7F0000 at 75, and each chooses the ending, takes the exits, loads and plays alone; tools/endings_cmp.py sets every frame of the port beside the cartridge's f + 2 + d, the whole 256x224. field-caption-plane-staff-roll-vs-rule-cartridge grades 05C and 05D; this is the whole roll to its last picture (f8232). PR 410 (the captions over a lit rectangle) is part of what this pins.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "          r[FV_BRIGHT_FADE_RATE] = (uint8_t)lo;",
+          "replace": "          r[FV_BRIGHT_FADE_RATE] = (uint8_t)(lo + 1);   /* MUT */",
+          "why": "op F0's rate (C0/3CDD -> $011C): each page's fade a step slower than the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "other-endings-10f-picture-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/endings_cmp.py",
+        "10f",
+        "--scenes",
+        "10F,113"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending: 10f scene 10F: 1 visit(s), 0 frame(s) differ of 1301, d +0",
+        "ending: 10f scene 113: 1 visit(s), 0 frame(s) differ of 2525, d +0"
+      ],
+      "pin": [
+        "^ending: 10f scene "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the ending of story 8A..98: scenes 10F and 113, pixel for pixel the cartridge's",
+      "notes": "THE OTHER ENDINGS' PICTURE (issue #36; disasm/notes/other_endings_picture.md): both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story counter $7F0000 at 8A, and each chooses the ending, takes the exits, loads and plays alone; tools/endings_cmp.py sets every frame of the port beside the cartridge's f + 2 + d, the whole 256x224. The expected lines name only the scenes that match: 002 differs (its BG3 characters under op 29's font, sec. 4 C) -- so a fix there turns nothing red here.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "          r[FV_BRIGHT_FADE_RATE] = (uint8_t)lo;",
+          "replace": "          r[FV_BRIGHT_FADE_RATE] = (uint8_t)(lo + 1);   /* MUT */",
+          "why": "op F0's rate (C0/3CDD -> $011C): 113's fades a step slower than the cartridge's"
+        }
+      ]
+    },
+    {
+      "name": "other-endings-159-picture-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/endings_cmp.py",
+        "159",
+        "--scenes",
+        "159,1CC,0A5,0A9,0AD,0B0,0AE,1BF"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending: 159 scene 159: 1 visit(s), 0 frame(s) differ of 4508, d +0",
+        "ending: 159 scene 1CC: 8 visit(s), 0 frame(s) differ of 2120, d +0",
+        "ending: 159 scene 0A5: 1 visit(s), 0 frame(s) differ of 849, d +0",
+        "ending: 159 scene 0A9: 1 visit(s), 0 frame(s) differ of 1314, d +0",
+        "ending: 159 scene 0AD: 1 visit(s), 0 frame(s) differ of 708, d +0",
+        "ending: 159 scene 0B0: 1 visit(s), 0 frame(s) differ of 823, d +0",
+        "ending: 159 scene 0AE: 1 visit(s), 0 frame(s) differ of 594, d +0",
+        "ending: 159 scene 1BF: 1 visit(s), 0 frame(s) differ of 668, d +0"
+      ],
+      "pin": [
+        "^ending: 159 scene "
+      ],
+      "timeout_s": 1200,
+      "note_pass": "the ending of story 84..89: scenes 159, 1CC (eight visits), 0A5, 0A9, 0AD, 0B0, 0AE and 1BF, pixel for pixel the cartridge's",
+      "notes": "THE OTHER ENDINGS' PICTURE (issue #36; disasm/notes/other_endings_picture.md): both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story counter $7F0000 at 84, and each chooses the ending, takes the exits, loads and plays alone; tools/endings_cmp.py sets every frame of the port beside the cartridge's f + 2 + d, the whole 256x224. The expected lines name only the scenes that match: 0AC's flames are a step out of phase (sec. 4 D) -- so a fix there turns nothing red here. PR 410 (the captions over a lit rectangle) is part of what this pins.",
+      "mutations": [
+        {
+          "file": "src/ct_vm_camera.c",
+          "find": "    int f = s[FR_PLAY_CLOCK_FRAMES], neg = f & 1;",
+          "replace": "    int f = s[FR_PLAY_CLOCK_FRAMES], neg = 0;   /* MUT */",
+          "why": "op F4's shake (C0/91F8): the play clock's bit 0 turns it back, without it the camera walks away"
+        }
+      ]
+    },
+    {
+      "name": "other-endings-025a-picture-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/endings_cmp.py",
+        "025a",
+        "--scenes",
+        "025,11A,03F,026,02B"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending: 025a scene 025: 6 visit(s), 0 frame(s) differ of 7148, d +0",
+        "ending: 025a scene 11A: 1 visit(s), 0 frame(s) differ of 2089, d +0",
+        "ending: 025a scene 03F: 1 visit(s), 0 frame(s) differ of 485, d +0",
+        "ending: 025a scene 026: 1 visit(s), 0 frame(s) differ of 513, d +0",
+        "ending: 025a scene 02B: 1 visit(s), 0 frame(s) differ of 656, d +0"
+      ],
+      "pin": [
+        "^ending: 025a scene "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the ending of story 66..74: scenes 025 (six visits), 11A, 03F, 026 and 02B, pixel for pixel the cartridge's",
+      "notes": "THE OTHER ENDINGS' PICTURE (issue #36; disasm/notes/other_endings_picture.md): both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story counter $7F0000 at 66, and each chooses the ending, takes the exits, loads and plays alone; tools/endings_cmp.py sets every frame of the port beside the cartridge's f + 2 + d, the whole 256x224. The expected lines name only the scenes that match: 024 has two frames whose sprites the caption NMI holds (sec. 4 A) -- so a fix there turns nothing red here. PR 410 (the captions over a lit rectangle) is part of what this pins.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "        int pal33 = (script[ip + 1] << 1) & 0x0E;",
+          "replace": "        int pal33 = (script[ip + 1] << 1) & 0x06;   /* MUT */",
+          "why": "op 33's palette slot (C0/371F AND #0E): 026's fourteen objects lose bit 2 of it"
+        }
+      ]
+    },
+    {
+      "name": "other-endings-025b-picture-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/endings_cmp.py",
+        "025b",
+        "--scenes",
+        "025,02D,026,03C"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending: 025b scene 025: 6 visit(s), 0 frame(s) differ of ",
+        "ending: 025b scene 02D: 1 visit(s), 0 frame(s) differ of ",
+        "ending: 025b scene 026: 1 visit(s), 0 frame(s) differ of ",
+        "ending: 025b scene 03C: 1 visit(s), 0 frame(s) differ of "
+      ],
+      "pin": [
+        "^ending: 025b scene "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the ending of story 54..65: scenes 025 (six visits), 02D, 026 and 03C, pixel for pixel the cartridge's",
+      "notes": "THE OTHER ENDINGS' PICTURE (issue #36; disasm/notes/other_endings_picture.md): both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story counter $7F0000 at 54, and each chooses the ending, takes the exits, loads and plays alone; tools/endings_cmp.py sets every frame of the port beside the cartridge's f + 2 + d, the whole 256x224. The counts and d are left out: the gate op's frame (sec. 4 B) moves every scene after it. The expected lines name only the scenes that match: 02C (sec. 4 A, B) and 02E (A) -- so a fix there turns nothing red here. PR 410 (the captions over a lit rectangle) is part of what this pins.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "        if (mask & 0x04) { r[FV_SCROLL_DRIFT + 4]",
+          "replace": "        if (0) { /* MUT: op E6 never drifts BG3 */ r[FV_SCROLL_DRIFT + 4]",
+          "why": "op E6 (C0/3E2A, mask bit 2) sets BG3's drift $1D28: without it the captions stand still instead of rolling"
+        }
+      ]
+    },
+    {
       "name": "battle-lavos-mimic-fight-vs-rule-cartridge",
       "argv": [
         "build/Belthasar.exe",
@@ -56177,7 +56431,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 722 check(s) read 256 state file(s): 245 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 729 check(s) read 256 state file(s): 245 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
