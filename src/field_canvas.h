@@ -38,6 +38,7 @@ extern uint8_t g_bBoxRow[CAMH];     // the view's rows the battle's screen-fixed
 
 // The PPU's per-line OBJ limits in a fight: every OAM entry the painter recorded is opened and closed through these (the
 // listing walk and the drawing walk are the pieces' backend's, battle_pieces.c; see the comment in field.c).
+extern const uint8_t* g_bCellKeep;   // (between Begin and End: per row of the entry, the 8-pixel slivers drawn; NULL: all)
 int battleObjCellBegin(int x, int y, int size);   // 0 = listing walk: draw nothing
 void battleObjCellEnd(void);
 extern int g_bCellMode;                           // 0 = off, 1 = the listing walk, 2 = the drawing walk

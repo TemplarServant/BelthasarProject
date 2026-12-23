@@ -7844,8 +7844,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "        // clear: the canopy covers the fighters), 3 at GATO and in Manoria's cathedral.\n        if (objPrio[y * CAMW + x] == 3) continue;",
-          "replace": "",
+          "find": "map->fgPrio[bo] ? 3 : low > 2 ? 2 : low);",
+          "replace": "map->fgPrio[bo] ? 4 : low > 2 ? 2 : low);   /* MUT */",
           "why": "every priority tile over every cell again: the Naga-ettes behind the table (the reported defect)"
         },
         {
@@ -33404,8 +33404,8 @@
         },
         {
           "file": "src/hdraster.c",
-          "find": "    if (h->mix.half) v >>= 1;\n",
-          "replace": "    /* MUT */\n",
+          "find": "(uint8_t)(h->mix.half != 0) };",
+          "replace": "0 };   /* MUT */",
           "why": "The mix halves where CGADSUB says so."
         },
         {
@@ -33647,6 +33647,234 @@
           "why": "Each band's figures count from its own first line."
         }
       ]
+    },
+    {
+      "name": "field-sprite-ids-in-a-fight",
+      "tier": "quick",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "135",
+        "--loadwram",
+        "saves/attract_zombor_pre.lakewram"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids4",
+        "CT_SHOTS_AT": "1000",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "saves/attract_zombor_pre.lakewram",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party in fights figures 1889 agree 1889 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies in fights figures 1182 agree 1182 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
+      ],
+      "pin": [
+        "^idcheck: .*in fights"
+      ],
+      "timeout_s": 60,
+      "note_pass": "every visible piece of a combatant shows the pixels its sheet, frame and unit name",
+      "notes": "2026-12-23. The attract's fight on Zenan Bridge, 1000 frames: the pieces of a fight's picture (frame.h CtFramePiece) carry their figure's sheet, the frame whose tiles were uploaded last (g_bObjPoseUp) and the unit. The field figures that do not agree are the first frames': the seed is a WRAM page and carries no VRAM.",
+      "mutations": []
+    },
+    {
+      "name": "field-hd-art-in-fights",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "173:2600/40:inverted+saves/attract_demo_battle_pre.lakewram",
+        "135:1000/5:inverted+saves/attract_zombor_pre.lakewram",
+        "135:600/7:clear",
+        "173:400/12:same"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py",
+        "saves/attract_demo_battle_pre.lakewram",
+        "saves/attract_zombor_pre.lakewram"
+      ],
+      "expect": [
+        "hdart-check: 173:2600/40:inverted+saves/attract_demo_battle_pre.lakewram ok: 66 pictures, 0 differ; 11588 figures (0 in the sides); kept: other pixels 51; met: art, ROM sprite, covered, no sprite, an overlay's",
+        "hdart-check: 135:1000/5:inverted+saves/attract_zombor_pre.lakewram ok: 201 pictures, 0 differ; 3257 figures (0 in the sides); kept: other pixels 17; met: art, ROM sprite, mixed, covered, no sprite, an overlay's",
+        "hdart-check: 135:600/7:clear ok: 86 pictures, 0 differ; 3606 figures (0 in the sides); kept: none; met: no sprite",
+        "hdart-check: 173:400/12:same ok: 34 pictures, 0 differ; 802 figures (0 in the sides); kept: none; met: art, no sprite"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "timeout_s": 240,
+      "note_pass": "a fight's combatants take the art where the ROM's sprites show: under the arena's foreground, mixed with the sub screen, beside sprites that keep the ROM's",
+      "notes": "2026-12-23 (docs/DECOUPLING_PLAN.md, P6 step 7; a MOD). The test art is the ROM's own with its colours inverted (or cleared, or the same) against a run whose sprites' pixels were changed before the ROM's drawing: 0 px may differ. 'other pixels' are the corpses that dissolve and the poses the seed has no tiles for. No picture at hand tells apart: the priority a STAMP gives a sprite that has none, the math of a pixel the foreground hides, and the frames between's mark for what stands before every sprite (each was taken out in turn over the attract demo, 0 px).",
+      "mutations": [
+        {
+          "file": "src/battle_hd.c",
+          "find": "h->cover[at + x] = (uint8_t)level;",
+          "replace": "h->cover[at + x] = 0;",
+          "why": "the art stands over the arena's foreground"
+        },
+        {
+          "file": "src/battle_hd.c",
+          "find": "if (g_bCellKeep && !((g_bCellKeep[r] >> (c >> 3)) & 1)) continue;",
+          "replace": "",
+          "why": "the slivers past the line's limit show"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "if (fxFrontMix(i, 1, prio, cov, out)) return 1;",
+          "replace": "",
+          "why": "an effect's light in front of the figures does not reach the art"
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-in-fights-wide-and-between-frames",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "173:1300/12:inverted:0-6",
+        "173:1300/12:inverted~128@16:9",
+        "19:300/5:inverted@21:9+saves/battle_re/forest_pre_wrapped.lakewram",
+        "135:385/11:inverted~128@16:9+saves/attract_zombor_pre.lakewram",
+        "433:6832/28:inverted"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py",
+        "saves/battle_re/forest_pre_wrapped.lakewram"
+      ],
+      "expect": [
+        "hdart-check: 173:1300/12:inverted:0-6 ok: 109 pictures, 0 differ; 1301 figures (0 in the sides); kept: none; met: art, ROM sprite, no sprite",
+        "hdart-check: 173:1300/12:inverted~128@16:9 ok: 109 pictures, 0 differ; 2602 figures (0 in the sides); kept: none; met: art, no sprite, between frames",
+        "hdart-check: 19:300/5:inverted@21:9+saves/battle_re/forest_pre_wrapped.lakewram ok: 61 pictures, 0 differ; 1170 figures (0 in the sides); kept: other pixels 335; met: art, ROM sprite, covered, no sprite",
+        "hdart-check: 135:385/11:inverted~128@16:9+saves/attract_zombor_pre.lakewram ok: 36 pictures, 0 differ; 2045 figures (16 in the sides); kept: other pixels 17; met: art, ROM sprite, mixed, covered, no sprite, an overlay's, between frames",
+        "hdart-check: 433:6832/28:inverted ok: 248 pictures, 0 differ; 18733 figures (0 in the sides); kept: colour math 178; met: art, ROM sprite, covered, behind the map, no sprite, an overlay's"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the same on the wide picture and between the ROM's frames, with the party's art alone, and from a fight's first picture",
+      "notes": "2026-12-23 (P6 step 7; a MOD). 433 is the attract demo to f6832: the boot's pictures of its fights are the field's last sprites (battleBootPieces), and from f6776 BG3 stands in front of a fight's figures. 135 ends at f385, inside the first effect over a figure (battleHdSettle); from f388 on, and at f350, the reference itself is short of a pixel between frames (issue #444).",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "battleBootPieces(&bPieces, &bObjs, bMot ? fm->mot : NULL);",
+          "replace": "battleBootPieces(&bPieces, &bObjs, NULL);",
+          "why": "the boot's sprites have no owner"
+        },
+        {
+          "file": "src/battle_hd.c",
+          "find": "const int x = h->s[j].x - x0 + (i & 15)",
+          "replace": "const int x = h->s[j].x + (i & 15)",
+          "why": "the settled picture is read off the view's place"
+        },
+        {
+          "file": "src/battle_hd.c",
+          "find": "h->s[j].x = (int16_t)(h->s[j].x + ar->x);",
+          "replace": "",
+          "why": "the figures stay at the wide picture's left"
+        },
+        {
+          "file": "src/battle_hd.c",
+          "find": "s_front[p] ? CT_HDC_TOP",
+          "replace": "0 ? CT_HDC_TOP",
+          "why": "the art stands over BG3's front pixels"
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-in-a-lost-fight",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "19:800/9:inverted+saves/battle_re/forest_pre_wrapped.lakewram",
+        "19:800/9:inverted@16:9+saves/battle_re/forest_pre_wrapped.lakewram"
+      ],
+      "env": {
+        "CT_POKEWRAM": "5E30=01,5E31=00,5EB0=01,5EB1=00,5F30=01,5F31=00",
+        "CT_POKEWRAM_AT": "80"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py",
+        "saves/battle_re/forest_pre_wrapped.lakewram"
+      ],
+      "expect": [
+        "hdart-check: 19:800/9:inverted+saves/battle_re/forest_pre_wrapped.lakewram ok: 89 pictures, 0 differ; 3670 figures (0 in the sides); kept: other pixels 335; met: art, ROM sprite, covered, no sprite",
+        "hdart-check: 19:800/9:inverted@16:9+saves/battle_re/forest_pre_wrapped.lakewram ok: 89 pictures, 0 differ; 3670 figures (0 in the sides); kept: other pixels 335; met: art, ROM sprite, covered, no sprite"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "timeout_s": 240,
+      "note_pass": "a lost fight's held picture keeps the art",
+      "notes": "2026-12-23 (P6 step 7; a MOD). The party at 1 HP from f80, lost at f736; the picture is held after it. Between frames 18 of 800 pictures differ, by 1-9 px: a bracket or a number over a figure, in a colour the figure has too; the reference takes that pixel for the figure's.",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "(fm->battlePhase || fm->defeatHold) && fq->vm",
+          "replace": "fm->battlePhase && fq->vm",
+          "why": "the held picture has no owners, and the figures turn back to the ROM's art"
+        },
+        {
+          "file": "src/field_bcompose.c",
+          "find": "if (bMot) battleMotWiden(fm->mot, wide, wideW, wideX, NULL);",
+          "replace": "",
+          "why": "the held picture's owners are the 256 view's"
+        }
+      ]
+    },
+    {
+      "name": "art-pack-in-fights",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "135:60:0-6+saves/attract_zombor_pre.lakewram",
+        "173:120:0-6"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artpack_check.py",
+        "tools/port_ab.py",
+        "saves/attract_zombor_pre.lakewram"
+      ],
+      "expect": [
+        "artpack-check: 135:60:0-6+saves/attract_zombor_pre.lakewram unedited ok: 13 pictures, 0 differ; 176 figures (0 in the sides) on 64743 pixels; kept: other pixels 7; met: art, covered, no sprite, an overlay's",
+        "artpack-check: 135:60:0-6+saves/attract_zombor_pre.lakewram noise ok: 12 pictures, 0 differ; 176 figures (0 in the sides) on 164390 pixels; kept: other pixels 7; met: art, covered, no sprite, an overlay's",
+        "artpack-check: 173:120:0-6 unedited ok: 25 pictures, 0 differ; 121 figures (0 in the sides) on 48763 pixels; kept: none; met: art, ROM sprite, no sprite",
+        "artpack-check: 173:120:0-6 noise ok: 24 pictures, 0 differ; 121 figures (0 in the sides) on 120436 pixels; kept: none; met: art, ROM sprite, no sprite"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "timeout_s": 400,
+      "note_pass": "a pack's pictures land on a fight's combatants",
+      "notes": "2026-12-23 (P6 step 7; a MOD). The pack the port writes itself (--art-export), unedited and with noise painted on it.",
+      "mutations": []
     },
     {
       "name": "field-hd-art-between-frames",
@@ -34723,8 +34951,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "    if (gBattleFxFront[i] == 1) { memcpy(d, c, 3); continue; }",
-          "replace": "    if (gBattleFxFront[i] == 1) { continue; }   /* MUT: sprites win */",
+          "find": "    if (mark == 1) { memcpy(d, c, 3); continue; }",
+          "replace": "    if (mark == 1) { continue; }   /* MUT: sprites win */",
           "why": "BG3's priority pixels are in front of every OBJ in actMode 8: the party behind the frog must stay covered (Re-derived 2026-09-23: the copy moved from field.c into battle.c's CtBattleFxFrontApply with the Ice Sword crystal, 6b526a4.)"
         }
       ]
@@ -37669,8 +37897,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "             : cov && !(cov[i] & 3) && d[0] == c[0] && d[1] == c[1] && d[2] == c[2];",
-          "replace": "             : 1;   /* MUT: the sub screen read as the backdrop */",
+          "find": "    const int back = !obj && !extra && (mark == 3 || (mark == 2 ? cov && !(cov[i] & 3) : !mb));",
+          "replace": "    const int back = 1;   /* MUT: the sub screen read as the backdrop */",
           "why": "the sub-screen pixel is the arena (and the sprites) under the crystal; the fixed colour (0 here) leaves the crystal opaque"
         },
         {
@@ -46108,14 +46336,14 @@
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "      if (objMath && (pal & 7) >= 4 && !(prevent == 3 || (prevent == 2 && cw) || (prevent == 1 && !cw))) {",
-          "replace": "      if (objMath && !(prevent == 3 || (prevent == 2 && cw) || (prevent == 1 && !cw))) {   /* MUT: every palette */",
+          "find": "objMath = (rw->cgadsub & 0x10) != 0 && (pal & 7) >= 4;",
+          "replace": "objMath = (rw->cgadsub & 0x10) != 0;   /* MUT: every palette */",
           "why": "only OBJ palettes 4-7 are layer 4; Crono on palette 1 inside the wedge must stay untinted"
         },
         {
           "file": "src/battle_effects.c",
-          "find": "      if (objMath && (pal & 7) >= 4 && !(prevent == 3 || (prevent == 2 && cw) || (prevent == 1 && !cw))) {",
-          "replace": "      if (objMath && (pal & 7) >= 4) {   /* MUT: the colour window ignored */",
+          "find": "  const int math = objMath && !(prevent == 3 || (prevent == 2 && cw) || (prevent == 1 && !cw));",
+          "replace": "  const int math = objMath;   /* MUT: the colour window ignored */",
           "why": "CGWSEL 10 prevents the math outside the colour window: GATO outside the wedge would be tinted"
         }
       ]
@@ -46150,8 +46378,8 @@
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "        if (addSub && sub3) {\n          int w3 = battleFxWinState(e31, i31, e32, i32, l3, x, rw->w[0], rw->w[1], rw->w[2], rw->w[3]);",
-          "replace": "        if (0 && addSub && sub3) {   /* MUT: the sub screen read as the backdrop */\n          int w3 = battleFxWinState(e31, i31, e32, i32, l3, x, rw->w[0], rw->w[1], rw->w[2], rw->w[3]);",
+          "find": "  if (addSub && (rw->ts & 0x04)) {",
+          "replace": "  if (0 && addSub && (rw->ts & 0x04)) {   /* MUT: the sub screen read as the backdrop */",
           "why": "the sub screen is BG3 (TS 04): reading the fixed colour (0) instead leaves Frog untinted"
         }
       ]
@@ -51304,8 +51532,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "  if (fm->defeatHold && fm->wideW > CAMW)  ",
-          "replace": "  if (0)  ",
+          "find": "    for (int y = 0; y < CAMH; y++) memcpy(wide + ((size_t)y * wideW + wideX) * 3,",
+          "replace": "    for (int y = 0; y < 0; y++) memcpy(wide + ((size_t)y * wideW + wideX) * 3,",
           "why": "a defeat held, wide: the fight's last sprites stay at the middle while the arena stands at the room's edge (defeat)"
         },
         {
@@ -56513,7 +56741,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 729 check(s) read 256 state file(s): 245 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 734 check(s) read 256 state file(s): 245 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -59144,8 +59372,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "\n        if (g_objSubBoth && g_objSubDone[(size_t)y * g_fw + x]) continue;\n",
-          "replace": "\n        if (g_objSubOn && g_objSubDone[(size_t)y * g_fw + x]) continue;   /* MUT: a mixed sprite pixel is never covered */\n",
+          "find": "(g_objSubBoth && g_objSubDone[i])) continue;",
+          "replace": "(g_objSubOn && g_objSubDone[i])) continue;   /* MUT: a mixed sprite pixel is never covered */",
           "why": "TS 13 with TM 04: BG1's priority-1 tiles are on the sub screen with OBJ and beat an OBJ of priority 2 there (Marle's OAM 4-7 are attribute 2E and she is not on the cartridge's f600)"
         }
       ]
@@ -61310,8 +61538,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "  if (bFieldOamDraw && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)",
-          "replace": "  if (0 && bFieldOamDraw && g_fw == CAMW) {  /* MUT */   // (fieldOamDraw: the boot's pictures)",
+          "find": "  if (bBoot) {",
+          "replace": "  if (0 && bBoot) {  /* MUT */",
           "why": "the boot redraws the combatants in their staged poses"
         }
       ]
@@ -63208,8 +63436,8 @@
         },
         {
           "file": "src/field_bcompose.c",
-          "find": "        // (under the mosaic the tile on top of a block is its first pixel's, on the anchored row: battleMosaicApply)\n        const int mz = g_bMosOn ? g_bMosSize[y] : 1;",
-          "replace": "        // (under the mosaic the tile on top of a block is its first pixel's, on the anchored row: battleMosaicApply)\n        const int mz = 1;   /* MUT: the priority tiles sharp over the mosaic */",
+          "find": "    const int mz = g_bMosOn ? g_bMosSize[y] : 1;     // (under",
+          "replace": "    const int mz = 1;   /* MUT: the priority tiles sharp over the mosaic */     // (under",
           "why": "`$BE9A` = 87 enables BG1, BG2 and BG3, and the PPU applies the mosaic per BG before priority (ppu.c:423): a canopy's pixels are its block's first pixel like any other BG pixel"
         },
         {
@@ -63438,8 +63666,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "\n        memcpy(fb + ((size_t)y * CAMW + x) * 3, bArenaFb + ((size_t)y * CAMW + x) * 3, 3);\n",
-          "replace": "\n        memcpy(fb + ((size_t)y * CAMW + x) * 3, fq->base + bo * 3, 3);   /* MUT: the raw tile */\n",
+          "find": "    memcpy(fb + (size_t)i * 3, bArenaFb + (size_t)i * 3, 3);",
+          "replace": "    { const int x = i % CAMW, y = i / CAMW, ry = y + fm->bRaise < CAMH ? y + fm->bRaise : CAMH - 1;   /* MUT: the raw tile */\n      memcpy(fb + (size_t)i * 3, fq->base + ctFrameMapWrap(map, fm->camx + x + arenaD[ry * 4], fm->camy + fm->bRaise + y + arenaD[ry * 4 + 1]) * 3, 3); }",
           "why": "a BG1 / BG2 priority tile is a BG1 / BG2 pixel to CGADSUB like any other: under the beam (TS 04 added, CGADSUB 03) the canopy and the tent's edge are tinted on the cartridge"
         },
         {
@@ -64605,10 +64833,10 @@
       "notes": "A FIGHT'S BOOT MIXES A SPRITE'S PIXEL ONCE. Through the song's upload the boot shows the field's last OAM (fieldOamDraw on a boot frame, CtFrameObjs.boot); its entries are battle sprites to plot(), which makes a pixel the sub pixel of a main-screen BG pixel that beats it and has the math. The draw mixed it too, so a sprite under BG3's priority tiles took BG3 twice: (BG3 + (BG3 + OBJ) / 2) / 2. Playthrough leg 65 f300 (loc 091's ambush, the sub screen half-added; the upload f253-f312): the girl's cells (OAM 28 / 30, palette 6, priority 2) and Lucca's (OAM 39, priority 3) are (OBJ + BG3) / 2 on the cartridge -- (90, 41, 24) at (125, 150) from OBJ (132, 24, 0) and BG3 (49, 57, 57) -- where the port drew (66, 49, 41): 342 px a picture through the boot. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 65_denadoro`; with field-picture-counter-open-behind-a-close-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
       "mutations": [
         {
-          "file": "src/field_sprite.c",
-          "find": "        if (g_bObjSubPrio >= 0) { plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]); }",
-          "replace": "        if (0) { /* MUT: the draw mixes too */ }",
-          "why": "plot() alone mixes a battle sprite's pixel"
+          "file": "src/field_bcompose.c",
+          "find": "    battleBootPieces(&bPieces, &bObjs, bMot ? fm->mot : NULL);",
+          "replace": "    for (int e = 0; e < 128; e++) bObjs.e[e].prio = -1; battleBootPieces(&bPieces, &bObjs, bMot ? fm->mot : NULL);",
+          "why": "the boot's sprites have no priority of their own, so the mist does not mix with them (the second mixing is gone with the field's drawer: 2026-12-23)"
         }
       ]
     },
@@ -65403,8 +65631,8 @@
             },
             {
               "file": "src/field_bcompose.c",
-              "find": "fieldFrameObjsFill(&fo, fq->vm, g_bootOam, g_bootVram, fm->liveHost.fxCgram, 1);",
-              "replace": "{ extern uint8_t g_mutBootCg[0x200]; fieldFrameObjsFill(&fo, fq->vm, g_bootOam, g_bootVram, g_mutBootCg, 1); }  /* MUT */"
+              "find": "fieldFrameObjsFill(&bObjs, fq->vm, g_bootOam, g_bootVram, fm->liveHost.fxCgram, 1);",
+              "replace": "{ extern uint8_t g_mutBootCg[0x200]; fieldFrameObjsFill(&bObjs, fq->vm, g_bootOam, g_bootVram, g_mutBootCg, 1); }  /* MUT */"
             }
           ],
           "why": "the boot's sprites keep a copy of the CGRAM taken at the entry (the field's last NMI before the fight): the statue dim"
@@ -66229,8 +66457,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "          if (objSubAlone ? objPrio[y * CAMW + x] >= osl[bo] : !(lcov[bo] & 0x03)) continue;   // (the backdrop or BG3 there)",
-          "replace": "          if (!(lcov[bo] & 0x03)) continue;   /* MUT */",
+          "find": "const int low = osl ? osl[bo] : lcov",
+          "replace": "const int low = lcov   /* MUT */",
           "why": "the main screen's coverage alone: the boot's priority-0 Naga-ette shows over the sub screen's carpet"
         }
       ],
@@ -68321,8 +68549,8 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "          if (objPrio[y * CAMW + x] > 1) continue;         // (0xFF: no sprite; 2, 3: before the low tiles)",
-          "replace": "          continue; /* MUT: every sprite before the low tiles */",
+          "find": "      const int low = osl ? osl[bo] : lcov && (lcov[bo] & 0x03) ? 2 : 0;",
+          "replace": "      const int low = 0;   /* MUT: every sprite before the low tiles */",
           "why": "OBJ priority 0 / 1 is behind BG1 / BG2's low-priority tiles"
         }
       ]

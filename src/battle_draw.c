@@ -238,8 +238,15 @@ static CtFramePiece* bpNew(CtFramePieces* fp, int kind) {
   g_bPieceClsOf[fp->n] = (uint8_t)g_bPieceCls;
   CtFramePiece* p = &fp->e[fp->n++];
   memset(p, 0, sizeof *p);
-  p->kind = (uint8_t)kind;
+  p->kind = (uint8_t)kind; p->sheet = -1;
   return p;
+}
+// The last piece's art: a combatant's sheet is the field's (a member's E4:F000 record, an enemy's E4:F600), and so are the
+// frames of its assembly table E4:2300 -- a pose of the fight is a frame of the field's sheet, its cell a unit.
+static void bpFigure(CtFramePieces* fp, int sheet, int frame, int unit) {
+  if (!fp || fp->n < 1) return;
+  CtFramePiece* p = &fp->e[fp->n - 1];
+  p->sheet = (int16_t)sheet; p->frame = (uint8_t)frame; p->unit = (uint8_t)unit;
 }
 static void bpBegin(CtFramePieces* fp, int x, int y, int size, int order, int hf, int vf, const uint16_t* palw) {
   CtFramePiece* p = g_bRecCur = bpNew(fp, CT_PIECE_OBJ);
@@ -959,8 +966,10 @@ static void ctAnimengPcBlitOn(CtFramePieces* fp, int charId, int idx, int lay, i
     else            memcpy(win[vt], t, 32);
   }
   const uint16_t order[4] = { (uint16_t)b.vt0, (uint16_t)(b.vt0+2), (uint16_t)(b.vt0+4), (uint16_t)(b.vt0+6) };
-  for (int j = 3; j >= 0; j--)                           // high oidx first (SNES low index = on top)
+  for (int j = 3; j >= 0; j--) {                         // high oidx first (SNES low index = on top)
     battleBlitCellEB60(fp, win, 0x40, order[j], footX + rl->pos[j].dx, footY + rl->pos[j].dy, palw);
+    bpFigure(fp, charId, idx, j);
+  }
 }
 static void ctAnimengPcBlit(CtFramePieces* fp, int charId, int idx, int footX, int footY, const uint16_t* palw) {
   ctAnimengPcBlitOn(fp, charId, idx, idx, footX, footY, palw);
@@ -1258,6 +1267,8 @@ static void battleObjDissolveLevels(const uint8_t* mem, int cmb, int levels, int
     }
   }
 }
+static int16_t g_bObjPoseUp[11];                           // the pose whose tiles the image holds, per combatant (an enemy's); -1: the fight's
+                                                           //  opening one, whose tiles the field had left there
 static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
   if (!g_bObjVramOn || !mem) return;
   { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_OBJVRAMTRACE"); tr = (e && *e) ? 1 : 0; }
@@ -1353,6 +1364,7 @@ static void battleObjUpload(const uint8_t* mem, int group, int cmb) {
       int b = vt[i] * 32;
       if (b < 0 || b + 32 > (int)sizeof g_bObjVram) continue;
       if (group >= 0 && !((b >= lo[0] && b < hi[0]) || (nr > 1 && b >= lo[1] && b < hi[1]))) continue;
+      g_bObjPoseUp[c] = (int16_t)pose;
       uint8_t t[32]; memset(t, 0, sizeof t);
       int src = wd[i] & 0x07FF;
       const uint8_t* p = src ? battleEnemySheetTile(slot, id, src) : NULL;
@@ -1366,7 +1378,7 @@ void battleObjVramEnter(void) {                            // C0/0918's save: th
   static int off = -1; if (off < 0) { const char* e = getenv("CT_BATTLE_OBJVRAM"); off = (e && *e == '0') ? 1 : 0; }
   g_ctBattleObjUploadHook = battleObjUpload;
   memcpy(g_bObjVram, g_fieldVram, sizeof g_bObjVram); memset(g_bObjVramDirty, 0, sizeof g_bObjVramDirty);
-  for (int c = 0; c < 11; c++) g_bObjBlankGen[c] = ~0u;
+  for (int c = 0; c < 11; c++) { g_bObjBlankGen[c] = ~0u; g_bObjPoseUp[c] = -1; }
   g_bObjVramOn = !off && g_fieldVramReal;
 }
 const uint16_t* CtBattleObjVramImage(void) { return g_bObjVramOn ? g_bObjVram : NULL; }   // (the pieces check)
@@ -1412,6 +1424,7 @@ static int battleEnemyPoseBlitT(CtFramePieces* fp, int slot, int id, int poseIdx
         for (int k = 0; k < 16; k++) { uint16_t v = g_bObjVram[nm * 16 + k]; cellw[vtb[i]][2 * k] = (uint8_t)v; cellw[vtb[i]][2 * k + 1] = (uint8_t)(v >> 8); }
       }
       battleBlitCellEB60(fp, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw);
+      bpFigure(fp, 0x100 + id, g_bObjPoseUp[3 + slot] < 0 ? poseIdx : g_bObjPoseUp[3 + slot], c);
       continue;
     }
     for (int i = 0; i < 4; i++) {
@@ -1428,6 +1441,7 @@ static int battleEnemyPoseBlitT(CtFramePieces* fp, int slot, int id, int poseIdx
       else            memcpy(cellw[vtb[i]], t, 32);
     }
     battleBlitCellEB60(fp, cellw, 0x22, 0, footX + cells[c].dx, footY + cells[c].dy, palw);
+    bpFigure(fp, 0x100 + id, poseIdx, c);
   }
   return 1;
 }

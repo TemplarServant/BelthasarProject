@@ -66,6 +66,7 @@ typedef struct CtHdFrame {
   struct CtHdFrame* extra[2];              // the extra lines above and below (NULL: there were none yet)
   uint8_t under[CT_HD_PIXELS * 3], cover[CT_HD_PIXELS];
   CtHdMix mix;
+  CtFrameMix (*math)[256];                 // a fight: the math per sprite and pixel instead, where vis is CT_HDV_MIXED (NULL: `mix`)
   uint8_t own[CT_HD_PIXELS], world[CT_HD_PIXELS];   // what each pixel of `under` moves with (motion.h)
   uint8_t of[CT_MOT_MAXSPR];               // by draw index: the sprite is a replaced figure's
   int mixed;                               // art is mixed into the main screen's pixels
@@ -97,7 +98,7 @@ static inline int CtHdTakes(const CtHdFrame* h, int own) {   // is it a pixel of
 // CT_HD_AWAY: nothing is known to be there, as their art covers the whole pixel.
 enum { CT_HD_AWAY = 0xFE };
 void CtHdWithout(CtHdFrame* h, const CtMotFrame* m, const uint8_t* fb, int k);
-// Every pixel of a replaced sprite's art, covered or not, on the picture k times the size, where the frame has it. `hole`: the
+// Every pixel of a sprite's art (a replaced one's; the ROM's of another), covered or not, on the picture k times the size, where the frame has it. `hole`: the
 // map's pixel, which wins over the sprite and over those behind it (2: where the priority foreground covers it too).
 typedef struct CtHdDot { int X, Y, alpha, own, hole; const uint8_t* rgb; } CtHdDot;
 void CtHdEach(CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, const CtHdDot* d), void* to);

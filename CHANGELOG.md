@@ -67,6 +67,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   circle, and the black disc covers the sun (#429). In the widescreen the circle that opens in Magus's hall no longer takes
   away the layer behind the one it hides (#438). With the Steam margins, a character at the edge of a room is no longer
   cut where the margin begins, and the Black Omen's sky has no dark line at the horizon (#441).
+  circle, and the black disc covers the sun (#429).
 
 ### Endings
 - The developers' room now ends: once everyone in its last room has talked, the fast credits roll and "The End" stays,
@@ -80,7 +81,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The screen takes the room's tint for the moment the fight's exit loads the field's song, as on the cartridge.
 
 ### Mods
-- Art packs: a folder of PNG pictures shown in place of the field's figures, at up to four times the original resolution
+- Art packs: a folder of PNG pictures shown in place of the figures of the field and of the fights, at up to four times the original resolution
   (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
   copy as a pack to draw on. In as many colours as you like, soft edges included; in every widescreen and in the frames between too
   ([docs/ART_PACKS.md](docs/ART_PACKS.md)).

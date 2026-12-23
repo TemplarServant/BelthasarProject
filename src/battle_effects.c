@@ -8,6 +8,7 @@
 #include "field_ram.h"
 #include "romview.h"
 #include "battle.h"
+#include "battle_fxmix.h"
 #include "rom_verify.h"
 #include "rom_census.h"
 #include "lz.h"          // ct_lz_decompress: the effect sheets and the swapped backgrounds
@@ -1345,117 +1346,110 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
 }
 // BG3's front pixels, once the sprites are in `fb`. Marked 1: the compositor's pixel comes back (`atCompose`), in front
 // of every OBJ and BG1/BG2 priority tile. Marked 2: ppu_handlePixel's math against the sub screen, now the pixel under
-// it. A sub-screen pixel that is the backdrop (no BG1/BG2 there in `cov`, and nothing drawn over it since the
-// compositor) is layer 5: the fixed colour is added instead, without halving.
+// it. A sub-screen pixel that is the backdrop (no BG1/BG2 there in `cov`, and no sprite) is layer 5: the fixed colour is
+// added instead, without halving.
+// fxFrontMix: what becomes of the pixel the compositor marked 2-8, as math on the colour that stands there now. `obj`: a
+// sprite's, of OBJ priority `prio`. 0: it stays.
+static int fxFrontMix(int i, int obj, int prio, const uint8_t* cov, CtFrameMix* o) {
+  const int mark = gBattleFxFront[i];
+  if (mark < 2 || mark > 8) return 0;
+  const uint32_t m = gBattleFxFrontMath[i];
+  const int main[3] = { m & 0x1F, (m >> 5) & 0x1F, (m >> 10) & 0x1F }, minus = (m >> 15) & 1;
+  const int fix[3] = { (m >> 17) & 0x1F, (m >> 22) & 0x1F, (m >> 27) & 0x1F };
+  int sub[3] = { 0, 0, 0 }, under = 0;                             // the sub screen's pixel: `under`, the one there now, or this
+  int half = (m >> 16) & 1;
+  if (mark >= 6) {                                                 // BG3's priority tile over a sprite of OBJ priority 0
+    if (!obj || prio != 0) return 0;                               // (any other sprite is in front of it: its own pixel)
+    if (mark == 6) half = 0; else if (mark == 8) under = 1; else memcpy(sub, fix, sizeof sub);
+  } else {
+    const uint8_t* al = mark >= 4 ? gBattleFxAlone[mark - 4] : NULL;   // the sub screen has one BG layer more (battleFxSubMore)
+    const uint8_t* e = al ? al + (size_t)i * 4 : NULL;
+    const int ec = e && (e[3] & 1), ep = e ? (e[3] >> 1) & 1 : 0, mb = e ? (e[3] >> 2) & 1 : (cov && (cov[i] & 3)),
+              mp = e ? (e[3] >> 3) & 1 : 0, e1 = e ? (e[3] >> 4) & 1 : 0;
+    // (a sprite on the main screen is on the sub screen too, unless the extra layer is in front of it. 3: the sub screen is
+    //  the sprites alone)
+    const int extra = ec && (obj ? (ep ? prio <= 2 : prio <= 1) : !mb || ep > mp || (ep == mp && e1));
+    const int back = !obj && !extra && (mark == 3 || (mark == 2 ? cov && !(cov[i] & 3) : !mb));
+    if (back) { memcpy(sub, fix, sizeof sub); half = 0; }
+    else if (extra) for (int z = 0; z < 3; z++) sub[z] = e[z] >> 3;
+    else under = 1;
+  }
+  o->a = (int8_t)(under ? minus ? -1 : 1 : 0); o->half = (uint8_t)half;
+  for (int z = 0; z < 3; z++) o->b[z] = (int8_t)(mark == 6 ? main[z] : minus ? main[z] - sub[z] : main[z] + sub[z]);
+  return 1;
+}
 void CtBattleFxFrontApply(uint8_t* fb, int W, int H, const uint8_t* atCompose, const uint8_t* cov, const uint8_t* objPal) {
-  if (!fb || !atCompose || W <= 0 || H <= 0 || W > 256 || H > 256) return;
+  if (!fb || !atCompose || W != 256 || H <= 0 || H > 256) return;
   for (int i = 0; i < W * H; i++) {
+    const int mark = gBattleFxFront[i], obj = objPal && objPal[i] != 0xFF;
     uint8_t* d = fb + (size_t)i * 3;
+    CtFrameMix m;
     const uint8_t* c = atCompose + (size_t)i * 3;
-    if (gBattleFxFront[i] == 1) { memcpy(d, c, 3); continue; }
-    if (gBattleFxFront[i] >= 6 && gBattleFxFront[i] <= 8) {         // BG3's priority tile over a sprite of OBJ priority 0
-      const int mk = gBattleFxFront[i];
-      gBattleFxFront[i] = 0;                                       // (any other sprite is in front of it: its own pixel)
-      if (!objPal || objPal[i] == 0xFF || !gBattleFxSubEObjPrio || (gBattleFxSubEObjPrio[i] & 3) != 0) continue;
-      uint32_t m6 = gBattleFxFrontMath[i];
-      int r = m6 & 0x1F, g = (m6 >> 5) & 0x1F, b = (m6 >> 10) & 0x1F;
-      if (mk != 6) {
-        const int sb6 = (m6 >> 15) & 1, hf6 = (m6 >> 16) & 1;
-        int sr = mk == 8 ? d[0] >> 3 : (int)((m6 >> 17) & 0x1F), sg = mk == 8 ? d[1] >> 3 : (int)((m6 >> 22) & 0x1F),
-            sbl = mk == 8 ? d[2] >> 3 : (int)((m6 >> 27) & 0x1F);
-        if (sb6) { r -= sr; g -= sg; b -= sbl; } else { r += sr; g += sg; b += sbl; }
-        if (hf6) { r >>= 1; g >>= 1; b >>= 1; }
-        if (r > 31) r = 31; if (g > 31) g = 31; if (b > 31) b = 31;
-        if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
-      }
-      d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
-      gBattleFxFront[i] = 1;                                       // (BG3's pixel now: not the sprite's for its own math)
-      continue;
-    }
-    if (gBattleFxFront[i] < 2 || gBattleFxFront[i] > 5) continue;
-    uint32_t m = gBattleFxFrontMath[i];
-    int r = m & 0x1F, g = (m >> 5) & 0x1F, b = (m >> 10) & 0x1F, sub = (m >> 15) & 1, half = (m >> 16) & 1;
-    if (gBattleFxFront[i] >= 4) {                                  // the sub screen has one BG layer more (battleFxSubMore)
-      const uint8_t* al = gBattleFxAlone[gBattleFxFront[i] - 4];
-      const uint8_t* e = (al && W == 256) ? al + (size_t)i * 4 : NULL;
-      const int ec = e && (e[3] & 1), ep = e ? (e[3] >> 1) & 1 : 0, mb = e ? (e[3] >> 2) & 1 : (cov && (cov[i] & 3)),
-                mp = e ? (e[3] >> 3) & 1 : 0, e1 = e ? (e[3] >> 4) & 1 : 0;
-      int useE, back = 0;
-      if (objPal && objPal[i] != 0xFF) {                           // a sprite on the main screen: on the sub screen too,
-        const int op = gBattleFxSubEObjPrio ? gBattleFxSubEObjPrio[i] & 3 : 3;   // unless the extra layer is in front of it
-        useE = ec && (ep ? op <= 2 : op <= 1);
-      } else {
-        useE = ec && (!mb || ep > mp || (ep == mp && e1));
-        if (!useE && !mb) back = 1;                                // neither: the sub screen's backdrop, the fixed colour
-      }
-      int sr = back ? (int)((m >> 17) & 0x1F) : useE ? e[0] >> 3 : d[0] >> 3,
-          sg = back ? (int)((m >> 22) & 0x1F) : useE ? e[1] >> 3 : d[1] >> 3,
-          sb = back ? (int)((m >> 27) & 0x1F) : useE ? e[2] >> 3 : d[2] >> 3;
-      if (sub) { r -= sr; g -= sg; b -= sb; } else { r += sr; g += sg; b += sb; }
-      if (half && !back) { r >>= 1; g >>= 1; b >>= 1; }
-      if (r > 31) r = 31; if (g > 31) g = 31; if (b > 31) b = 31;
-      if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
-      d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
-      continue;
-    }
-    int back = gBattleFxFront[i] == 3 ? !(objPal && objPal[i] != 0xFF)   // (3: the sub screen is the sprites alone)
-             : cov && !(cov[i] & 3) && d[0] == c[0] && d[1] == c[1] && d[2] == c[2];
-    int sr = back ? (int)((m >> 17) & 0x1F) : d[0] >> 3, sg = back ? (int)((m >> 22) & 0x1F) : d[1] >> 3,
-        sb = back ? (int)((m >> 27) & 0x1F) : d[2] >> 3;
-    if (sub) { r -= sr; g -= sg; b -= sb; } else { r += sr; g += sg; b += sb; }
-    if (half && !back) { r >>= 1; g >>= 1; b >>= 1; }
-    if (r > 31) r = 31; if (g > 31) g = 31; if (b > 31) b = 31;
-    if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
-    d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
+    if (mark == 1) { memcpy(d, c, 3); continue; }
+    // (2: a sprite with no palette of its own -- objPal has none of it -- is told by its colour)
+    const int mixed = fxFrontMix(i, obj || (mark == 2 && memcmp(d, c, 3)), gBattleFxSubEObjPrio ? gBattleFxSubEObjPrio[i] & 3 : 3, cov, &m);
+    if (mixed) ctFrameMixApply(&m, d, d);
+    if (mark >= 6 && mark <= 8) gBattleFxFront[i] = (uint8_t)mixed;   // (BG3's pixel now: not the sprite's for its own math)
+  }
+}
+void CtBattleFxNoSprites(uint8_t* fb, const uint8_t* cov, uint8_t* front) {
+  CtFrameMix m;
+  for (int i = 0; i < 256 * 224; i++) {
+    if (fxFrontMix(i, 0, 3, cov, &m)) ctFrameMixApply(&m, fb + (size_t)i * 3, fb + (size_t)i * 3);
+    front[i] = gBattleFxFront[i] == 1;
   }
 }
 // ---- The sprites under the colour math (disasm/notes/battle_effect_orbit.md sec. 11) ----
 // ppu_handlePixel's rule for an OBJ pixel (clip, math for palettes 4-7 with CGADSUB bit 4, sub pixel or fixed colour),
 // applied after the port's sprite pass. `objPal` = per pixel the OBJ palette (0-7) of the sprite drawn on top, 0xFF =
 // none; pixels BG3 took back in front (gBattleFxFront) are not the sprite's. Returns the pixels it changed.
+// fxObjMix: what it makes of a sprite's pixel of palette `pal` at column x of row y. 0: nothing.
+static int fxObjMix(const CtBattleHost* h, int x, int y, int pal, CtFrameMix* o) {
+  const uint8_t* ws = h->fxWinSel;                                 // $2123 $2124 $2125 $212A $212B
+  const BtFxRow* rw = &gBattleFxRow[y];
+  if (!rw->on) return 0;
+  const int clip = (rw->cgwsel >> 6) & 3, prevent = (rw->cgwsel >> 4) & 3, addSub = (rw->cgwsel & 0x02) != 0;
+  const int minus = (rw->cgadsub & 0x80) != 0, objMath = (rw->cgadsub & 0x10) != 0 && (pal & 7) >= 4;
+  if (!clip && !objMath) return 0;                                 // nothing an OBJ pixel of this row takes
+  const int cw = battleFxWinState((ws[2] >> 5) & 1, (ws[2] >> 4) & 1, (ws[2] >> 7) & 1, (ws[2] >> 6) & 1, (ws[4] >> 2) & 3,
+                                  x, rw->w[0], rw->w[1], rw->w[2], rw->w[3]);
+  const int black = clip == 3 || (clip == 2 && cw) || (clip == 1 && !cw);
+  const int math = objMath && !(prevent == 3 || (prevent == 2 && cw) || (prevent == 1 && !cw));
+  if (!black && !math) return 0;
+  memset(o, 0, sizeof *o); o->a = (int8_t)!black;
+  if (!math) return 1;
+  int sub[3] = { rw->fix[0], rw->fix[1], rw->fix[2] }, back = 1;
+  if (addSub && (rw->ts & 0x04)) {
+    const int w3 = battleFxWinState((ws[1] >> 1) & 1, ws[1] & 1, (ws[1] >> 3) & 1, (ws[1] >> 2) & 1, (ws[3] >> 4) & 3,
+                                    x, rw->w[0], rw->w[1], rw->w[2], rw->w[3]);
+    const int p = (rw->tsw & 0x04) && w3 ? 0 : battleFxBg3Pixel(h, x, y + 1, rw->bg3sc, rw->hs3, rw->vs3, rw->big3);
+    if (p) { const int wv = h->fxCgram[p * 2] | (h->fxCgram[p * 2 + 1] << 8);
+             sub[0] = wv & 0x1F; sub[1] = (wv >> 5) & 0x1F; sub[2] = (wv >> 10) & 0x1F; back = 0; }
+  }
+  for (int z = 0; z < 3; z++) o->b[z] = (int8_t)(minus ? -sub[z] : sub[z]);
+  o->half = (rw->cgadsub & 0x40) && (!back || !addSub);
+  return 1;
+}
 long CtBattleFxObjMath(uint8_t* fb, int W, int H, const uint8_t* objPal, const CtBattleHost* h) {
   if (!fb || !objPal || !h || W <= 0 || H <= 0 || W > 256 || H > 256) return 0;
-  const uint8_t* ws = h->fxWinSel;                                 // $2123 $2124 $2125 $212A $212B
-  int e31 = (ws[1] >> 1) & 1, i31 = ws[1] & 1, e32 = (ws[1] >> 3) & 1, i32 = (ws[1] >> 2) & 1, l3 = (ws[3] >> 4) & 3;
-  int e51 = (ws[2] >> 5) & 1, i51 = (ws[2] >> 4) & 1, e52 = (ws[2] >> 7) & 1, i52 = (ws[2] >> 6) & 1, l5 = (ws[4] >> 2) & 3;
   long changed = 0;
   for (int y = 0; y < H; y++) {
-    const BtFxRow* rw = &gBattleFxRow[y];
-    if (!rw->on) continue;
-    int cgwsel = rw->cgwsel, cgadsub = rw->cgadsub;
-    int clip = (cgwsel >> 6) & 3, prevent = (cgwsel >> 4) & 3, addSub = (cgwsel & 0x02) != 0;
-    int half = (cgadsub & 0x40) != 0, subtract = (cgadsub & 0x80) != 0, objMath = (cgadsub & 0x10) != 0;
-    if (!clip && !objMath) continue;                               // nothing an OBJ pixel of this row takes
-    int sub3 = (rw->ts & 0x04) != 0, win3S = (rw->tsw & 0x04) != 0;
+    if (!gBattleFxRow[y].on) continue;
     for (int x = 0; x < W; x++) {
-      int i = y * W + x, pal = objPal[i];
-      if (pal == 0xFF || gBattleFxFront[i]) continue;
-      uint8_t* d = fb + (size_t)i * 3;
-      int r = d[0] >> 3, g = d[1] >> 3, b = d[2] >> 3;             // the 5-bit colour the drawer put there
-      int cw = battleFxWinState(e51, i51, e52, i52, l5, x, rw->w[0], rw->w[1], rw->w[2], rw->w[3]);
-      int r0 = r, g0 = g, b0 = b;
-      if (clip == 3 || (clip == 2 && cw) || (clip == 1 && !cw)) r = g = b = 0;
-      if (objMath && (pal & 7) >= 4 && !(prevent == 3 || (prevent == 2 && cw) || (prevent == 1 && !cw))) {
-        int sr = rw->fix[0], sg = rw->fix[1], sb = rw->fix[2], back = 1;
-        if (addSub && sub3) {
-          int w3 = battleFxWinState(e31, i31, e32, i32, l3, x, rw->w[0], rw->w[1], rw->w[2], rw->w[3]);
-          if (!(win3S && w3)) {
-            int p = battleFxBg3Pixel(h, x, y + 1, rw->bg3sc, rw->hs3, rw->vs3, rw->big3);
-            if (p) { int wv = h->fxCgram[p * 2] | (h->fxCgram[p * 2 + 1] << 8);
-                     sr = wv & 0x1F; sg = (wv >> 5) & 0x1F; sb = (wv >> 10) & 0x1F; back = 0; }
-          }
-        }
-        if (subtract) { r -= sr; g -= sg; b -= sb; } else { r += sr; g += sg; b += sb; }
-        if (half && (!back || !addSub)) { r >>= 1; g >>= 1; b >>= 1; }
-        if (r > 31) r = 31; if (g > 31) g = 31; if (b > 31) b = 31;
-        if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
-      }
-      if (r == r0 && g == g0 && b == b0) continue;
-      d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
-      changed++;
+      const int i = y * W + x;
+      uint8_t* d = fb + (size_t)i * 3; uint8_t was[3]; CtFrameMix m;
+      if (objPal[i] == 0xFF || gBattleFxFront[i] || !fxObjMix(h, x, y, objPal[i], &m)) continue;
+      memcpy(was, d, 3); ctFrameMixApply(&m, d, d);
+      if (was[0] >> 3 == d[0] >> 3 && was[1] >> 3 == d[1] >> 3 && was[2] >> 3 == d[2] >> 3) memcpy(d, was, 3);
+      else changed++;
     }
   }
   return changed;
+}
+int CtBattleFxSpriteMix(int x, int y, int prio, int pal, const uint8_t* cov, const CtBattleHost* h, CtFrameMix* out) {
+  const int i = y * 256 + x, mark = gBattleFxFront[i];
+  if (fxFrontMix(i, 1, prio, cov, out)) return 1;
+  return mark && mark < 6 ? 0 : fxObjMix(h, x, y, pal, out);
 }
 // The colour registers the last compose evaluated for fb row y (1 = the row is the compositor's): ct --sweepfxcompose
 // sets them beside the PPU's own per-line fields.

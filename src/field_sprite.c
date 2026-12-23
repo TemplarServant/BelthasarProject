@@ -19,6 +19,7 @@
 #include "field_hd.h"
 #include "field_sprite.h"
 #include "sheet.h"
+#include "battle_pieces.h"
 #include "field_ram.h"
 
 // ---- Sprite animation: the packed CT_ASSET_SPRITEANIM blob is the full anim set ([nAnims u8] then per anim [n u8] +
@@ -188,10 +189,6 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
         const uint8_t* m = g_objSubRgb + ((size_t)py * g_fw + px) * 3;
         g_objSubDone[(size_t)py * g_fw + px] = 1;
         if (g_objSubBoth) g_objSubMixed++;
-        // A fight's boot draw (fieldOamDraw on a boot frame: g_bObjSubPrio is the entry's priority) is a battle sprite's
-        // pixel to plot(), which makes it the sub pixel itself: the PPU mixes a pixel once. disasm/notes/oam.md.
-        if (g_bObjSubPrio >= 0) { plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]); }
-        else {
         uint8_t c[3];
         for (int k = 0; k < 3; k++) {                       // ppu_handlePixel: main5 +/- sub5, halved, clamped
           int d = m[k] >> 3, sv = pal[v * 3 + k] >> 3, r5 = g_objSubSub ? d - sv : d + sv;
@@ -199,7 +196,7 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
           if (r5 < 0) r5 = 0; if (r5 > 31) r5 = 31;
           c[k] = (uint8_t)((r5 << 3) | (r5 >> 2));
         }
-        plot(fb, px, py, c[0], c[1], c[2]); }
+        plot(fb, px, py, c[0], c[1], c[2]);
       } else
       plot(fb, px, py, pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2]);
       if (px >= 0 && px < g_fw && py >= 0 && py < CAMH) {
@@ -255,8 +252,8 @@ int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, in
 // fetched from the last kept back, at most 34.
 // A fight's boot shows the field's last OAM upload: the boot's NMI uploads no OAM (`$7E` = 0, CD/09F1) until the band's
 // seed (CF:EB60's first store), so the PPU keeps the OAM, OBJ tiles and OBJ palettes the field's NMI last shipped. The
-// entry keeps them (fieldBootOamSnapshot, at C0/0918's save) and the boot's pictures draw them through this pass
-// (fieldFrameObjsFill's overrides), stamping each entry's OBJ priority for the fight's foreground pass. disasm/notes/battle_picture_lags.md.
+// entry keeps them (fieldBootOamSnapshot, at C0/0918's save) and the boot's pictures draw them as the fight's pieces
+// (fieldFrameObjsFill's overrides; field_bcompose.c battleBootPieces). disasm/notes/battle_picture_lags.md.
 uint8_t g_bootOam[0x220]; uint16_t g_bootVram[0x8000]; int g_bootHave;
 // ...but the OBJ tiles 180-1DF: the boot NMI's step machine (`$98CA`, CC/E000) ships the fight's common OBJ sheet in
 // its step 3, CC/E1B0 -- `$7E:2D00` x $0C00 to VRAM word $1800 -- while the field's OAM still stands, and the words
@@ -283,12 +280,11 @@ void fieldBootObjSheet(const uint8_t* s) {
 }
 // The frame's sprite part (frame.h), filled from what the NMI ships: the OAM mirror, the OBJ tiles and the OBJ
 // palettes. `oam` / `vram` / `cgram` NULL = the field's live ones; a fight's boot passes the ones the field last
-// shipped (`boot`), and its pieces carry no owner.
+// shipped (`boot`): its pieces carry no owner, but say what they show as the field's last did (nothing is emitted meanwhile).
 void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, const uint16_t* vramOv,
                         const uint8_t* cgramOv, int boot) {
   const uint8_t* m7 = CtSceneMem7E(vm);
   const uint8_t* oam = oamOv ? oamOv : m7 + 0x0700;
-  fo->boot = (uint8_t)(boot != 0);
   for (int e = 0; e < 128; e++) {
     CtFrameObj* q = &fo->e[e];
     int x = oam[e * 4], y = oam[e * 4 + 1], name = oam[e * 4 + 2], attr = oam[e * 4 + 3];
@@ -301,10 +297,12 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
     q->owner = -1; q->ownerX = q->ownerY = 0; q->gated = 0;
     q->sheet = -1; q->frame = q->unit = 0;
     int obj = -1, frame = 0, unit = 0;
-    if (!boot && CtFieldOamTag(e, &obj, &frame, &unit) && obj >= 0 && obj < CtSceneActorCount(vm)) {
+    if (CtFieldOamTag(e, &obj, &frame, &unit) && obj >= 0 && obj < CtSceneActorCount(vm)) {
       int pl, sp, ax, ay, fa; CtSceneActor(vm, obj, &pl, &sp, &ax, &ay, &fa);
-      q->owner = (int16_t)obj; q->ownerX = (int16_t)ax; q->ownerY = (int16_t)ay;
-      q->gated = CtSceneActorColorGated(vm, obj) != 0;
+      if (!boot) {
+        q->owner = (int16_t)obj; q->ownerX = (int16_t)ax; q->ownerY = (int16_t)ay;
+        q->gated = CtSceneActorColorGated(vm, obj) != 0;
+      }
       if (frame != 0xFF) { q->sheet = (int16_t)sp; q->frame = (uint8_t)frame; q->unit = (uint8_t)unit; }   // (FF: nobody knows)
     }
   }
@@ -343,10 +341,11 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
 // CT_IDCHECK: do a figure's pieces show what their ids name? A figure = all the entries of one object; it agrees when
 // every entry's live 16x16 pixels equal its (sheet, frame, unit). One with no entry on the picture is only counted
 // (`hidden`: the emitters park it at Y 224, and its tiles need not be there). 2 prints each figure that does not. Reads only.
-static struct { long figs, hidden, ok, other, part, none, nosheet; } g_idc[3];
+static struct { long figs, hidden, ok, other, part, none, nosheet; } g_idc[5];   // (3, 4: a fight's)
 static void fieldObjIdReport(void) {
-  static const char* NAME[3] = { "party", "people", "enemies" };
-  for (int k = 0; k < 3; k++)
+  static const char* NAME[5] = { "party", "people", "enemies", "party in fights", "enemies in fights" };
+  for (int k = 0; k < 5; k++)
+   if (k < 3 || g_idc[k].figs || g_idc[k].hidden)
     printf("idcheck: %-7s figures %ld agree %ld | another frame %ld, some units %ld, no unit %ld, no sheet %ld | hidden %ld\n", NAME[k],
            g_idc[k].figs, g_idc[k].ok, g_idc[k].other, g_idc[k].part, g_idc[k].none, g_idc[k].nosheet, g_idc[k].hidden);
 }
@@ -366,9 +365,51 @@ static int idcUnitsEqual(const CtFrameObjs* fo, int owner, const uint8_t* sb, ui
   }
   return eq;
 }
-void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene) {
+static int idcOn(void) {
   static int on = -1;
   if (on < 0) { const char* v = getenv("CT_IDCHECK"); on = v && *v ? atoi(v) : 0; if (on) atexit(fieldObjIdReport); }
+  return on;
+}
+// ...and a fight's pieces. A figure = the pieces of one pose in a row, its units counted down.
+static int idcPiecesEqual(const CtFramePieces* fp, const CtFrameObjs* fo, int from, int to, const uint8_t* sb, uint32_t sl, int frame, int* named) {
+  static CtFramePiece q;
+  int eq = 0; *named = 1;
+  for (int i = from; i < to; i++) {
+    const CtFramePiece* p = &fp->e[i];
+    uint8_t want[256]; int same = p->size == 16;
+    if (!ctSheetUnitPixels(sb, sl, frame < 0 ? p->frame : frame, p->unit, want)) *named = 0;
+    CtFramePieceResolve(&q, p, fo);
+    for (int k = 0; same && k < 256; k++) same = q.px[q.vflip ? 15 - (k >> 4) : k >> 4][q.hflip ? 15 - (k & 15) : k & 15] == want[k];
+    eq += same;
+  }
+  return eq;
+}
+void fieldPieceIdCheck(const CtFramePieces* fp, const CtFrameObjs* fo, CtAssets* a, int frameNo) {
+  const int on = idcOn();
+  if (!on) return;
+  for (int i = 0, j; i < fp->n; i = j) {
+    const CtFramePiece* p = &fp->e[i];
+    int seen = 0;
+    for (j = i; j < fp->n && (j == i || (fp->e[j].sheet == p->sheet && fp->e[j].frame == p->frame && fp->e[j].unit < fp->e[j - 1].unit)); j++)
+      seen |= fp->e[j].x > -16 && fp->e[j].x < 256 && fp->e[j].y > -16 && fp->e[j].y < 224;
+    if (p->kind != CT_PIECE_OBJ || p->sheet < 0) { j = i + 1; continue; }
+    const int g = p->sheet < 7 ? 3 : 4;
+    if (!seen) { g_idc[g].hidden++; continue; }
+    g_idc[g].figs++;
+    uint32_t sl = 0; const uint8_t* sb = CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)p->sheet, &sl);
+    int named, nm, as = -1; const char* why;
+    const int eq = idcPiecesEqual(fp, fo, i, j, sb, sl, -1, &named);
+    if (named && eq == j - i) { g_idc[g].ok++; continue; }
+    for (int f = 0; sb && f < sb[1] && as < 0; f++) if (idcPiecesEqual(fp, fo, i, j, sb, sl, f, &nm) == j - i && nm) as = f;
+    if (as >= 0) { g_idc[g].other++; why = "another frame"; }
+    else if (!named) { g_idc[g].nosheet++; why = sb ? "no such frame" : "no sheet"; }
+    else if (eq) { g_idc[g].part++; why = "some units"; }
+    else { g_idc[g].none++; why = "no unit"; }
+    if (on == 2) printf("idcheck: f%d fight piece %d sheet %d frame %d: %s (%d of %d, shows %d) at %d,%d\n", frameNo, i, p->sheet, p->frame, why, eq, j - i, as, p->x, p->y);
+  }
+}
+void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene) {
+  const int on = idcOn();
   if (!on) return;
   uint8_t done[64] = { 0 };
   for (int e = 0; e < 128; e++) {
@@ -470,7 +511,6 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
     g_bObjPalCur = q->pal;                                 // its palette (the colour window's math)
     int box[4] = { 0, 0, size - 1, size - 1 }, pr = q->prio;
     // An entry whose Y is 224 or more shows only its rows that wrap past line 255 onto the top: it stands at Y - 256.
-    if (fo->boot) g_bObjSubPrio = pr;                      // (a fight's boot: its foreground pass reads the priority)
     const int np = spritePixels(fb, idx, box, fo->pal[q->pal], NULL, pr, pr, viewX + x, viewY + (y >= 224 ? y - 256 : y) + 1, front, winClip,
                           NULL, sten, fw);
     nplot += np;
@@ -478,7 +518,6 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
       if (pr < 2) cen->drawn += np;
       if (q->owner >= 0 && q->owner == cen->lead) { cen->leadShown += np; leadN++; leadLowN += pr < 2; }
     }
-    if (fo->boot) g_bObjSubPrio = -1;
     g_bObjPalCur = -1;
   }
   if (cen) { cen->cut = g_lowCut; cen->win = g_lowWin; cen->leadLow = leadN && leadLowN == leadN; }

@@ -132,7 +132,6 @@ static void pieceOfEntry(CtFramePiece* p, const CtBattleOamEnt* en, const uint16
 // hand or the bracket (else the image's bytes); the 512 names through the OBJ VRAM image; the shipped CGRAM's OBJ rows.
 static void frameObjsFill(CtFrameObjs* fo, const CtBattleHost* live, const uint8_t* img, const uint8_t* tags,
                           const uint16_t* obj, const uint8_t* cg) {
-  fo->boot = 0;
   for (int e = 0; e < 128; e++) {
     CtFrameObj* q = &fo->e[e];
     CtBattleOamEnt en;
