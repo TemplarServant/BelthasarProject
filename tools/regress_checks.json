@@ -17854,9 +17854,9 @@
           "why": "obj13's 0x8D word 0x0800 goes back to y 127.9375 = tile 7, one row above the C0/A947 window"
         },
         {
-          "file": "src/scene.c",
-          "find": "  draw_pass(sub_px, sub_cov, W, H, sub_t, palc, &li1, &li2, &li3, priomask, sd->stillBits, sd->stillVx, sd->stillVw);",
-          "replace": "  draw_pass(sub_px, sub_cov, W, H, sub_t, palc, &li1, &li2, &li3, NULL, sd->stillBits, sd->stillVx, sd->stillVw);   // MUT",
+          "file": "src/map_layers.c",
+          "find": "cv.prio[q] = ((all & 1) && r[0] == 5) || ((all & 2) && r[1] == 4);",
+          "replace": "cv.prio[q] = ((mt & 1) && r[0] == 5) || ((mt & 2) && r[1] == 4);   /* MUT: the main screen alone */",
           "why": "a scene whose BG1/BG2 live on the SUB screen loses every foreground pixel again (fgpx back to 0)"
         }
       ]
@@ -27646,9 +27646,9 @@
           "why": "A498 BIT #80 negates the Y speed; without it 16E's clouds climb instead of falling (off2 = (0,+1))."
         },
         {
-          "file": "src/scene.c",
-          "find": "  int ox = ((sox % LW) + LW) % LW, oy = ((soy % LH) + LH) % LH;",
-          "replace": "  int ox = 0, oy = 0; (void)LW; (void)LH;   /* MUT: offsets computed but never drawn */",
+          "file": "src/map_layers.c",
+          "find": "  int sx = x0 + m->ox[L];",
+          "replace": "  int sx = x0;   /* MUT: offsets computed but never drawn */",
           "why": "The VM steps the counters but the compositor ignores them: every scenedbg line still reads right while the picture does not move. Only the frame hash sees it."
         },
         {
@@ -40691,9 +40691,9 @@
       "note_pass": "the tent keeper's field, 90 frames against the logical oracle: the shadows half-added in 5 bits, the tent flags waving on FD/E022's steps from the seed's own accumulators -- every background pixel the cartridge's",
       "mutations": [
         {
-          "file": "src/scene.c",
-          "find": "          main_px[o + k] = (uint8_t)((r << 3) | (r >> 2));\n        }\n      } else if (mc == 0 && sc && back_en) {",
-          "replace": "          main_px[o + k] = (uint8_t)(((main_px[o + k] >> 1) + (inp[k] >> 1)) > 255 ? 255 : ((main_px[o + k] >> 1) + (inp[k] >> 1)));   // MUT: the 8-bit average\n        }\n      } else if (mc == 0 && sc && back_en) {",
+          "file": "src/map_layers.c",
+          "find": "    out[k] = (uint8_t)((r << 3) | (r >> 2));",
+          "replace": "    const int a = (d[k] >> 1) + (s[k] >> 1); out[k] = (uint8_t)(a > 255 ? 255 : a);   /* MUT: the 8-bit average */",
           "why": "The report's own defect: the colour math averaged 8-bit colours ((d >> 1) + (s >> 1)) where the PPU sums 5-bit ones, halves and clamps (snes/ppu.c ppu_handlePixel); every shadow BG2 half-adds over BG3 is off by up to 4 per channel -- 2353 px of f2."
         },
         {
@@ -51100,9 +51100,9 @@
       "notes": "The user, 2026-10-07 (F5 ct_debug_011, the Truce mayor's manor 2F, loc 00E; the tutor obj11 -> loc 0FE): 'the circle in the example battle ... has the wrong colour (it is black, it should be magenta); the yellow indication of the line attack is missing; at the end, the imps did not move to the damage area'. disasm/notes/field_quad_window.md. (1) THE CIRCLE IS THE BACKDROP: obj0's `4B 00 22 7E D8 5C` makes CGRAM 0 magenta and the iris (`FF 90 98 2C 25`) takes BG1/BG2 off inside it; the field compose left uncovered pixels black -- now palc[0] (scene.c CtComposeScene). (2) THE LINE IS C0/21E1 ENTRY 6: `FE 30 ..` (C0/3F26) and `F1 7F 00` (C0/3D07) were stepped over by the live VM (now move.c CtVmScreenFxOp, the --sweepops body); C0/2409 builds the quad through C3/0EFA (sweeppoly-c3-0efa-byte-exact) as the COLOUR window (WOBJSEL 20, CGWSEL 12) and the fixed colour $0121 = 7F (31,31,0) is added to BG1-3 and OBJ palettes 4-7 there (field.c fieldColWindowApply, the PPU rule); `FF 9C` -> C0/23E2 takes it down. (3) THE CALL'S COMPLETION SPENDS A DISPATCH: obj0's `04 18 11` before the FE -- the visit that finds the call complete re-dispatches the 04 (61E0 SEC, 5AB6 DEC $67), so the cartridge runs the FE at f15, the port ran it at f11 (four frames early). (4) THE JUMP IS OP 0x7A + C0/AAC7: the live VM had no 0x7A (now move.c CtVmOp7A) and its integration no $1B80 arm (X += $1900, $1980 += $1B81 with carry, Y += $1980). Each moment from a cartridge state under the rule (CT_ORACLE_LOGICAL=1) a few frames before it, the port from its WRAM, the same presses: WRAM with --peek k+1, picture with --peek k+2, rows 0-130 -- every frame identical (circle: $0139-$013D; line: $0139, $7F:1CE8-1CF8, $0360-$0367 and window 1's table; jump: obj7-11 $1800/$1880/$1A01). ⚠ Off the rule the cartridge's runner is cut at $69 while the box types and the imps' blink looks out of phase -- that is the CPU-time class the rule removes. ==== MUTATION [1] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:20120: fieldColWindowApply gained an `f.sd` argument (the sub screen); same call inside `if (g_frameWin.colOn || g_frameWin.colObjMath)`, dropped by the mutation (the casts keep cvs/cvW/cvH used)). ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION RE-TARGETED 2026-12-16 (F11, the scheduler in one body, PR #280): the code it edited is gone -- the poll's completion is one runner dispatch now (ctVmCall04's 61E0 exit, 5AB6 DEC $67); releasing it for free is the budget loop not counting it. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
       "mutations": [
         {
-          "file": "src/scene.c",
-          "find": "    if (!main_cov[i] && !(sub_t && sub_cov[i] && back_en)) memcpy(main_px + (size_t)i * 3, palc[0], 3);",
-          "replace": "    if (0)   /* MUT: backdrop black */ memcpy(main_px + (size_t)i * 3, palc[0], 3);",
+          "file": "src/map_layers.c",
+          "find": "  else memcpy(o->rgb, o->cov ? mp : m->s.backdrop, 3);",
+          "replace": "  else if (o->cov) memcpy(o->rgb, mp, 3);   /* MUT: backdrop black */",
           "why": "the circle is black again (the iris shows the compose's calloc black, not CGRAM 0)"
         },
         {
@@ -59638,9 +59638,9 @@
           "why": "C0/975F `DEC $FB` x4 a pixel: the snow climbs two pixels a frame, so the phase goes -8 + 1 a frame (DB -> D4 -> CD); without it the port steps +1 and the wave runs the other way"
         },
         {
-          "file": "src/scene.c",
-          "find": "#define BG_OBJ_LVL(bit, prio) ((uint8_t)((bit) == BL3 ? ((prio) ? 4 : 1) : ((prio) ? 3 : 2)))",
-          "replace": "#define BG_OBJ_LVL(bit, prio) ((uint8_t)((bit) == BL3 ? 1 : ((prio) ? 3 : 2)))   /* MUT: BG3's priority tiles under the sprites */",
+          "file": "src/map_layers.c",
+          "find": "lvlOf[7] = { 0, 1, 2, 2, 3, 3, 4 };",
+          "replace": "lvlOf[7] = { 0, 1, 2, 2, 3, 3, 1 };   /* MUT: BG3's priority tiles under the sprites */",
           "why": "BGMODE 09 (C0/EA7B): a BG3 priority-1 pixel is above every OBJ, so the snow's pixel is the main one and the sprite under it the sub pixel it half-adds; as a background pixel the sprites are drawn raw over the snow"
         },
         {
@@ -70786,12 +70786,14 @@
       "inputs": [
         "ct_assets.dat",
         "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/forest_battle_3hetake.state",
         "tools/map_layers_check.py"
       ],
       "expect": [
         "map-layers attract: plain 4663, cells 24; 0 px differ, 0 frames with another canvas",
         "map-layers waves: bg3rows 501, cells 301, bg2lines 104; 0 px differ, 0 frames with another canvas",
         "map-layers backdrop: plain 61; 0 px differ, 0 frames with another canvas",
+        "map-layers fight: cells 61; 0 px differ, 0 frames with another canvas",
         "map-layers still 087: plain 1, still 200; 0 px differ, 0 frames with another canvas",
         "map-layers still 107: bg3rows 201, still 200; 0 px differ, 0 frames with another canvas"
       ],
@@ -70801,7 +70803,7 @@
       "tier": "full",
       "timeout_s": 600,
       "note_pass": "a pixel of the field's map worked out from its layers alone (src/map_layers.c) is the composed canvas's, in nine planes",
-      "notes": "docs/DECOUPLING_PLAN.md, P3. Port against port: the resolver against scene.c's bake over the visible crop (the picture, the main screen before the math, the sub screen, both coverages, both levels against the sprites, the priority mask, the motion's layer). The frame counts are pinned so a case that stops happening shows. Not covered: the glow's row, which needs a ct_wide.dat.",
+      "notes": "docs/DECOUPLING_PLAN.md, P3. Port against port: the resolver against scene.c's bake over the visible crop (the picture, the main screen before the math, the sub screen, both coverages, both levels against the sprites, the priority mask, the motion's layer). The frame counts are pinned so a case that stops happening shows. The fight case seeds the port with a cartridge state and its own tilemaps: they have empty cells where the map would draw a tile, which the demo has only over tiles that draw nothing. Not covered: the glow's row, which needs a ct_wide.dat.",
       "mutations": [
         {
           "file": "src/map_layers.c",
@@ -70819,7 +70821,7 @@
           "file": "src/map_layers.c",
           "find": "      return ringCell(r, screenAt(x - m->ringCx, m->W, 256), screenAt(y - m->ringCy, m->H, 224), px, py);",
           "replace": "      { const uint32_t c = ringCell(r, screenAt(x - m->ringCx, m->W, 256), screenAt(y - m->ringCy, m->H, 224), px, py); if (c) return c; }   /* MUT: a cell with nothing shows the map */",
-          "why": "A tilemap cell replaces the map's whole cell, one that draws nothing included; showing the map there changes the frames with cells."
+          "why": "A tilemap cell replaces the map's whole cell, one that draws nothing included; showing the map there changes the fight's frames."
         },
         {
           "file": "src/map_layers.c",
@@ -70832,6 +70834,12 @@
           "find": "const int bdMath = !o->cov && sp && m->s.backEn;",
           "replace": "const int bdMath = 0;   /* MUT: the backdrop out of the math */",
           "why": "CGADSUB bit 5 puts the backdrop in the math: a pixel with no main layer takes the sub screen's (locations 039, 057, 081, 082, 084 and 097)."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "      return ringCell(r, screenAt(x - m->ringCx, m->W, 256), screenAt(y - m->ringCy, m->H, 224), px, py);",
+          "replace": "      { const uint32_t c = ringCell(r, screenAt(x - m->ringCx, m->W, 256), screenAt(y - m->ringCy, m->H, 224), px, py);   /* MUT: a cell's clear pixel shows the map */\n        const uint8_t* t = (c & CT_CELL_LOW ? r->low : m->chr[L]) + (size_t)CT_CELL_CHAR(c) * 64;\n        if (c && t[(c & CT_CELL_FY ? 7 - *py : *py) * 8 + (c & CT_CELL_FX ? 7 - *px : *px)]) return c; }",
+          "why": "...and so do its clear pixels; showing the map under them changes the frames with cells."
         }
       ]
     },
