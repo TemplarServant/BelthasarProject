@@ -55096,7 +55096,10 @@
         "playthrough: 137x_moon_stone_left SAME -- locs 1F2 1F3 147 1F3 1F0 040 1F0 | story D5 | party 030506 | gold 152874 | hp 269 (1) | ctrl 5 | end picture 0 px at port -1",
         "playthrough: 137y_moon_stone_back SAME -- locs 1F0 035 1F0 1F1 09A 1F1 1F0 032 1F0 | story D5 | party 030506 | gold 142974 | hp 269 (1) | ctrl 5 | end picture 0 px at port -1",
         "playthrough: 137z_sun_stone SAME -- locs 1F0 040 1F0 1F2 0FF 004 1F0 | story D5 | party 030506 030206 | gold 142974 | hp 269 (1) | ctrl 2 | end picture 0 px at port -1",
-        "playthrough: 172/201 legs SAME"
+        "playthrough: 137ba_choras_tools SAME -- locs 1F0 1F1 0BC 1F1 1F0 03E 1F0 03D 1F0 1F1 0BC 1F1 0BA 1F1 | story D5 | party 030206 030406 | gold 142974 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 137bb_ruins_west_wing SAME -- locs 1F1 041 042 | story D5 | party 030406 | gold 146174 | hp 269 (1) | ctrl 8 | end picture 0 px at port -2",
+        "playthrough: 137bc_cyrus_grave SAME -- locs 042 041 1F1 0BA 1F1 041 042 049 042 041 1F1 | story D5 | party 030406 | gold 144174 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 175/204 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -55332,7 +55335,10 @@
         "playthrough: 137x_moon_stone_left SAME -- locs 1F2 1F3 147 1F3 1F0 040 1F0 | story D5 | party 030506 | gold 152874 | hp 269 (1) | ctrl 5 | end picture 0 px at port -1",
         "playthrough: 137y_moon_stone_back SAME -- locs 1F0 035 1F0 1F1 09A 1F1 1F0 032 1F0 | story D5 | party 030506 | gold 142974 | hp 269 (1) | ctrl 5 | end picture 0 px at port -1",
         "playthrough: 137z_sun_stone SAME -- locs 1F0 040 1F0 1F2 0FF 004 1F0 | story D5 | party 030506 030206 | gold 142974 | hp 269 (1) | ctrl 2 | end picture 0 px at port -1",
-        "playthrough: 201/201 legs SAME"
+        "playthrough: 137ba_choras_tools SAME -- locs 1F0 1F1 0BC 1F1 1F0 03E 1F0 03D 1F0 1F1 0BC 1F1 0BA 1F1 | story D5 | party 030206 030406 | gold 142974 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 137bb_ruins_west_wing SAME -- locs 1F1 041 042 | story D5 | party 030406 | gold 146174 | hp 269 (1) | ctrl 8 | end picture 0 px at port -2",
+        "playthrough: 137bc_cyrus_grave SAME -- locs 042 041 1F1 0BA 1F1 041 042 049 042 041 1F1 | story D5 | party 030406 | gold 144174 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 204/204 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
