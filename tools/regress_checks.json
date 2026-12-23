@@ -70834,6 +70834,41 @@
           "why": "CGADSUB bit 5 puts the backdrop in the math: a pixel with no main layer takes the sub screen's (locations 039, 057, 081, 082, 084 and 097)."
         }
       ]
+    },
+    {
+      "name": "battle-between-frames-later-of-two-covered-pixels-shows",
+      "argv": [
+        "python",
+        "tools/fight_light_check.py",
+        "owners",
+        "flametoss"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/fight_light_check.py",
+        "saves/field_re/m81_nuns_lake.lakewram",
+        "saves/field_re/m81_nuns_lake.state"
+      ],
+      "expect": [
+        "fight-light: owners: flametoss: 61 pictures between frames, 28 of them moved; differ from the figures drawn apart: 0 px in 0 pictures"
+      ],
+      "pin": [
+        "^fight-light: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "note_pass": "between the ROM's frames, where a combatant uncovers two pixels of another one, the one painted later shows, as on a frame",
+      "notes": "2026-12-23 (a MOD; found with issue #444). CtMotRaster kept the first painted of an owner's covered pixels: 28 px in 10 pictures of this fight, 12 px in 2 of the attract demo's Zombor. No picture of the field or the overworld has two of them (the PR's measurement), so only a fight shows it. Red: src/motion.c, the covered pixels' loop.",
+      "mutations": [
+        {
+          "file": "src/motion.c",
+          "find": "if ((depth[q] == own && !covered[q]) || !wins(own, depth[q])) continue;",
+          "replace": "if (depth[q] == own || !wins(own, depth[q])) continue;",
+          "why": "the first painted of an owner's covered pixels stays"
+        }
+      ]
     }
   ],
   "excluded": [
