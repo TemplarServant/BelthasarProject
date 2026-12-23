@@ -11,7 +11,6 @@ int fieldModeWipeCall(int argc, char** argv, int i);
 int fieldModeOwWinCall(int argc, char** argv, int i);
 int fieldModeOwWinMask(int argc, char** argv, int i);
 int fieldModeWipeMask(int argc, char** argv, int i);
-int fieldModeSeqHdma(int argc, char** argv, int i);
 int fieldModeSeqTimeline(int argc, char** argv, int i);
 int fieldModeWinGradTest(int argc, char** argv, int i);
 int fieldModeTechTest(int argc, char** argv, int i);

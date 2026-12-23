@@ -30,6 +30,7 @@
 #include "field_ram.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 
 #define FR(o) CtRomByte(rom, rl, (long)(o))   // (as field.c's: a byte of the location's ROM tables)
 
@@ -170,7 +171,7 @@ int fieldTreasureProbe(Field* f, int loc, double px, double py, int pfac) {
         return -1;                                             //   award nothing, and no box at all
       } else {
         itemId = pay & 0x01FF;                                 // 1E66 AND #01FF
-        glb[0x200] = (uint8_t)itemId; glb[0x201] = (uint8_t)(itemId >> 8);  // 1E69 STA $7F0200 = loc[0]
+        glb[B7_TEXT_ARGS] = (uint8_t)itemId; glb[B7_TEXT_ARGS + 1] = (uint8_t)(itemId >> 8);  // 1E69 STA $7F0200 = loc[0]
         fieldAddItem(s7, itemId);                              // 1E70 LDA #01 / JSL C1/8003
         result = 0;
       }
@@ -240,15 +241,6 @@ void fieldByteWatch(int frameNo) {
       if (last[k] >= 0) printf("bytewatch f%d $%05X %02X -> %02X\n", frameNo, adr[k], last[k], w[adr[k]]);
       last[k] = w[adr[k]];
     }
-}
-// C0/7477-74A5, the tail of C0/7399 (C0/A33B's `A4FD JSR C0/7399`): the location's scroll-mask bounds into $1D1A-$1D1D in
-// 16-px tiles, from the record fieldLoad decoded into f->mx0..my1 (the camera law C0/7506 / 7553 and the edge tests C0/9175,
-// C0/99DE read them). Run by every leg that runs C0/A33B: the location load (C0/0106) and the menus' reload C0/01A5 (C0/01CF),
-// each after its C0/7F7E cleared the page.
-void fieldMaskBounds7477(const Field* f, uint8_t* s7c) {
-  if (!s7c) return;
-  s7c[FR_SCROLL_BOUND_LEFT] = (uint8_t)(f->mx0 / 16); s7c[FR_SCROLL_BOUND_RIGHT] = (uint8_t)(f->mx1 / 16 - 1);
-  s7c[FR_SCROLL_BOUND_TOP] = (uint8_t)(f->my0 / 16); s7c[FR_SCROLL_BOUND_BOTTOM] = (uint8_t)(f->my1 / 16 - 1);
 }
 int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   memset(f, 0, sizeof *f);
@@ -389,12 +381,10 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   // scripts may already write into what they laid (loc 01B's `4A` pokes to $7F:0401.. stop its six animations on their
   // first frame).
   fieldBgAnimLoad(CtWramSys(fieldWram()), scene);
-  // C0/A33B's layer-scroll decode (C0/A385-A4FB: $0BCA, $0BC9, $1D36, $1D35, the speeds) is the same leg, over the $1D
-  // page C0/7F7E cleared (CtWramLocationLoad above), and before the init, whose ops may write the page (fn0's `29 xx`,
-  // C0/3E84, `TSB $1D36 / $1D35`, which the C0/286C pass then reads). The host's entry after the init
-  // (CtSceneLoadCameraEntry) places the camera only.
-  { uint8_t m1, m2, m3; CtFieldSceneMapHeader(f->sd, &m1, &m2, &m3);
-    CtWramLayerScrollDecode(CtWramSys(fieldWram()), m1, m2, m3); }
+  // (C0/A33B's header decode is in that leg, over the $1D page C0/7F7E cleared (CtWramLocationLoad above), and before the
+  // init, whose ops may write the page: fn0's `29 xx`, C0/3E84 `TSB $1D36 / $1D35`, which the C0/286C pass then reads, or loc
+  // 1A0's `4A 1C 1D 7E 05 / 4A 1D 1D 7E 10` over the bounds. The host's entry after the init (CtSceneLoadCameraEntry) places
+  // the camera only.)
   // Camera bounds = the scroll mask (header bytes 10-13, metatiles, inclusive), as C0/7477-74A5 sets them, nothing
   // clamped: bit 7 of byte 10 selects the whole map ($1A = $1C = 0, $1B / $1D = $0BCB - 1 / $0BCD - 1), otherwise
   // bytes 10, 12, 11, 13 go to $1A, $1B, $1C, $1D. Rows past the map wrap (C0/7612 `AND $1F`), and so does the frame
@@ -407,9 +397,6 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
     f->mx0 = hdr[10] * 16; f->my0 = hdr[11] * 16;
     f->mx1 = (hdr[12] + 1) * 16; f->my1 = (hdr[13] + 1) * 16;
   }
-  // field_camera_unification.md: seed the scroll-mask bounds into the VM ($1D1A-$1D1D, 16 px tiles) before the init, as
-  // C0/7477 is: fn0's ops may write the page after it (loc 1A0's `4A 1C 1D 7E 05 / 4A 1D 1D 7E 10`).
-  fieldMaskBounds7477(f, CtWramSys(fieldWram()));
   f->vm = raw ? CtSceneCreateIn(fieldWram(), raw, (int)rl, gmem, scene) : NULL;
   if (g_fieldAudio) CtAudioSetEngineMode(g_fieldAudio, 0);
   // Character-sheet init ($7E2600): the ROM seeds the 8 records once at new game (C2/956E: `MVN $7E,$CC` of $CC:0000..

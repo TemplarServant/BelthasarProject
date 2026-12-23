@@ -5,6 +5,7 @@
 #include <string.h>
 #include <limits.h>
 #include "battle_ram.h"
+#include "field_ram.h"
 #include "romview.h"
 #include "battle.h"
 #include "rom_verify.h"
@@ -263,7 +264,17 @@ static void battleShakeFrame(CtBattleHost* h) {
 // `$2C74..$2C7A` after the fill in the same NMI, so the picture takes the layers' places from these.
 uint8_t gArenaFillWords[12];
 const uint8_t* gArenaFillMem;
+// The HDMA the picture has (btFxCompose): 0 the fight's program; in the exit tail, 1 the FIELD's channels -- an NMI whose
+// D1/F4E6 `STA $420C` found DB = 0 --, 2 none (DB = $7E: CD/0428's poll). With none the registers hold what the last line
+// left, but for what D1/F4C0 stores itself with long addresses: INIDISP (D1/F4ED, `$45`) and the six scrolls (F4F8-F545).
+int gBattleTailHdma;
+int CtBattleTailHdma(void) { return gBattleTailHdma; }
 const uint8_t* CtBattleArenaFillWords(const uint8_t* mem) { return (mem && mem == gArenaFillMem) ? gArenaFillWords : NULL; }
+// What BG3 holds, for the mods that show more than the screen (btFxRowPixels): 0 = a picture of the screen, its column 0
+// on the screen's (slot 0's anchor X `$CA5A` is 0 and its offset X `$CA5E` 0, or 0100: the map's other page); 1 = a
+// figure the effect's program has placed or moved since it was armed. The shake `$CCAC` is not the program's.
+// battle_effect_orbit.md sec. 13.
+static int gBattleFxBg3Placed;
 void battleScrollFill(CtBattleHost* h) {
   uint8_t* s = h->mem;
   memcpy(gArenaFillWords, s + 0x2C70, sizeof gArenaFillWords); gArenaFillMem = s;
@@ -273,7 +284,8 @@ void battleScrollFill(CtBattleHost* h) {
   unsigned v49 = (W(0x2C74) + W(0xCCA8)) & 0xFFFF, v4B = (W(0x2C76) + W(0xCCAA)) & 0xFFFF;
   unsigned v4D, v4F;
   if (var == 0) { v4D = (W(0x2C78) + W(0xCCAC)) & 0xFFFF; v4F = (W(0x2C7A) + W(0xCCAE)) & 0xFFFF; }   // CD/06F4-0704
-  else { v4D = (W(0xCA5A) + W(0xCA5E) + W(0xCCAC)) & 0xFFFF; v4F = (W(0xCA5C) + W(0xCA60) + W(0xCCAE)) & 0xFFFF; }   // CD/079C-07B4
+  else { v4D = (W(0xCA5A) + W(0xCA5E) + W(0xCCAC)) & 0xFFFF; v4F = (W(0xCA5C) + W(0xCA60) + W(0xCCAE)) & 0xFFFF;      // CD/079C-07B4
+         if (W(0xCA5A) || (W(0xCA5E) & 0xFF)) gBattleFxBg3Placed = 1; }
   #define PUT(a, v) do { s[a] = (uint8_t)(v); s[(a) + 1] = (uint8_t)((v) >> 8); } while (0)
   // Note: every variant leaves the six words in the direct page ($45..$4F, 16-bit), and they outlive the NMI (D1/E7A9
   // saves and restores only $00-$2A): the program runner, later in the same service, meets $46 as the high byte of op
@@ -587,6 +599,7 @@ void battleFxArmSlots(CtBattleHost* h, int fx) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom || fx == 0xFF) return;
   memset(s + 0xCA32, 0, 0x60);                                     // CD/0D33-0D46
+  gBattleFxBg3Placed = 0;                                          // (a new program: slot 0's point is 0 again)
   for (int slot = 0; slot < 2; slot++) {
     int id = s[BR_FX_SLOT_PROGRAM_ID + slot]; if (id == 0xFF) continue;           // CD/0D53
     int X = slot * 0x10;
@@ -853,10 +866,10 @@ static int gBattleFxFixFrameStart = 0;
 // `$C150`). A run on line L sets the lines after it and anchors the blocks' rows there; runs above a line cut read that
 // cut's copy. battle_flee.md, "The MOSAIC" and its source notes.
 // size[r]: the block size on fb row r (1 = no mosaic); src[r]: the fb row its BG pixels come from (-1 = the line above
-// the picture). Returns the number of rows with a mosaic.
-int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src) {
-  int n = 0, val = 0, start = 0, term = 0, doT = 1;
-  for (int r = 0; r < H; r++) { size[r] = 1; src[r] = (int16_t)r; }
+// the picture); band[r]: the row reads the HUD band's shadow. Returns the number of rows with a mosaic.
+int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src, uint8_t* band) {
+  int n = 0, val = 0, start = 0, term = 0, doT = 1, inBand = 0;
+  for (int r = 0; r < H; r++) { size[r] = 1; src[r] = (int16_t)r; band[r] = 0; }
   if (!mem) return 0;
   const uint8_t* mrd = gBattleFxCutN ? gBattleFxCutSnap[0] : mem; // dma_initHdma (line 0: before the cut)
   uint16_t tbl = 0xC975, ind = 0;
@@ -867,7 +880,7 @@ int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src) {
     mrd = mem;                                                     // this run is line `line`'s (h 1104): the cuts
     for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { mrd = gBattleFxCutSnap[k]; break; }
     if (!term) {
-      if (doT) { val = mrd[(uint16_t)(ind + 1)]; ind += 2; start = line; }   // dma_doHdma: $2105, $2106
+      if (doT) { val = mrd[(uint16_t)(ind + 1)]; inBand = ind == 0xC14F; ind += 2; start = line; }   // dma_doHdma: $2105, $2106
       rep--; doT = (rep & 0x80) != 0;
       if ((rep & 0x7F) == 0) {
         rep = mrd[tbl++];
@@ -876,6 +889,7 @@ int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src) {
         doT = 1;
       }
     }
+    band[line] = (uint8_t)inBand;
     int sz = (val >> 4) + 1;                                       // row `line` of the fb = PPU line line + 1
     if (sz > 1 && (val & 0x0F)) { size[line] = (uint8_t)sz; src[line] = (int16_t)(line + 1 - (line + 1 - start) % sz - 1); n++; }
   }
@@ -976,17 +990,20 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
     // The widescreen's sides (a mod): an effect that fills only the view's 256 columns of BG3's map (the Flare's fire:
     // 16-pixel tiles, a 512-wide map, its other half blank) has nothing of its own beside the view. On such a line the
     // sides go on with the view's own columns mirrored at its edges, so the layer has no seam there; a line with BG3
-    // pixels of its own outside the view keeps them.
+    // pixels of its own outside the view keeps them. A figure the program placed (gBattleFxBg3Placed: Frog Squash's
+    // frog, Ice 2's iceberg) stands in one place: nothing of it goes on past the view but its own pixels, and of the
+    // map's repeats (every 256, 512 or 1024 columns) only the one nearest the view (`once`: the columns on each side).
     // ...and the taller picture's lines past the screen (dRow): a line of BG3's map with nothing of its own across the row
     // takes the screen's own line mirrored at its edge (line -1 is line 0, line 224 is line 223), as the sides do.
     int ly = line;
-    if (dRow && (bg3Main || sub3)) {
+    if (dRow && (bg3Main || sub3) && !gBattleFxBg3Placed) {
       int own = 0;
       for (int x = 0; x < W && !own; x++) if (battleFxBg3Pixel(h, x - x0, line + 1, reg[0x09], hs3, vs3, big3)) own = 1;
       if (!own) ly = line < 0 ? -1 - line : 447 - line;
     }
+    const int once = !gBattleFxBg3Placed ? 1 << 20 : (((big3 ? 0x200 : 0x100) << (reg[0x09] & 1)) - 256) / 2;
     int mir3 = 0;
-    if (wide && (bg3Main || sub3)) {
+    if (wide && (bg3Main || sub3) && !gBattleFxBg3Placed) {
       mir3 = 1;
       for (int x = 0; x < W && mir3; x++) {
         const int xs = x - x0;
@@ -996,6 +1013,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
     for (int x = 0; x < W; x++, d += 3) {
       const int xs = x - x0, xw = xs < 0 ? 0 : xs > 255 ? 255 : xs;   // (the view's column; its nearest, for a window)
       const int xb = !mir3 ? xs : xs < 0 ? (-1 - xs) & 0xFF : xs > 255 ? (511 - xs) & 0xFF : xs;   // (BG3's column: mirrored beside the view)
+      const int far3 = xs < -once || xs >= 256 + once;
       int layer = (cv[x] & 1) ? 0 : (cv[x] & 2) ? 1 : (cv[x] & 4) ? 2 : 5;   // ppu_getPixel's returned layer
       int r = d[0] >> 3, g = d[1] >> 3, b = d[2] >> 3;
       const int ar = r, ag = g, ab = b;                            // (the arena's own pixel: the sides' sub screen below)
@@ -1025,7 +1043,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
       }
       if ((layer == 5 || bg3Top) && bg3Main) {                     // the backdrop: BG3 shows through on the main screen --
         w3 = battleFxWinState(e31, i31, e32, i32, l3, xw, w1l, w1r, w2l, w2r);   // or, in actMode 8, its priority tiles
-        if (!(win3M && w3)) {                                      //   in front of the arena's BG1/BG2
+        if (!(win3M && w3) && !far3) {                             //   in front of the arena's BG1/BG2
           int pri3 = 0;
           px3 = battleFxBg3PixelP(h, xb, ly + 1, reg[0x09], hs3, vs3, big3, &pri3);
           if (px3 && (layer == 5 || pri3)) {
@@ -1103,7 +1121,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
         int sr = fixR, sg = fixG, sb = fixB, subLayer = 5;
         if (addSub && sub3) {
           if (w3 < 0) w3 = battleFxWinState(e31, i31, e32, i32, l3, xw, w1l, w1r, w2l, w2r);
-          if (!(win3S && w3)) {
+          if (!(win3S && w3) && !far3) {
             int p = battleFxBg3Pixel(h, xb, ly + 1, reg[0x09], hs3, vs3, big3);
             if (p) { int wv = h->fxCgram[p * 2] | (h->fxCgram[p * 2 + 1] << 8);
                      sr = wv & 0x1F; sg = (wv >> 5) & 0x1F; sb = (wv >> 10) & 0x1F; subLayer = 2; }
@@ -1139,23 +1157,39 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
   if (!wide) memset(gBattleFxArenaOff, 0, sizeof gBattleFxArenaOff);
   if (!wide) memset(gBattleFxRow, 0, sizeof gBattleFxRow);
   if (!fb || !cov || !mem || !h || !h->mvInited || W <= 0 || H <= 0) return;
-  static const uint16_t tbl[6] = { 0xC867, 0xC8EE, 0xC91B, 0xC948, 0xC975, 0 };
-  static const int unit[6] = { 4, 4, 4, 4, 2, 4 };
+  static const uint16_t tblFight[6] = { 0xC867, 0xC8EE, 0xC91B, 0xC948, 0xC975, 0 };
+  static const int unitFight[6] = { 4, 4, 4, 4, 2, 4 };
+  // The exit tail (gBattleTailHdma): the FIELD's program, FD/C1EE's channels over the table set `$0153 & 0F` names (FD/C264-C2BD:
+  // $7F:0F80 or $7F:1238, a channel every $57 bytes) -- 0 the map bases, 3 BG3's scroll, 4 TM / TS and their windows, 5
+  // window 1's edges ($2126, mode 1), 6 CGADSUB and COLDATA ($2131, mode 1), none for BGMODE. CGWSEL, BGMODE and window 2
+  // keep what the fight's last line left (gBtRegHeld); in the frames without HDMA every one of these does. BG3's scroll
+  // does not: D1/F52D-F545 store `$2C78` / `$2C7A` into it on every tail NMI (long stores), and channel 3 goes on from there.
+  static const uint16_t tblField[6] = { 0 * 0x57, 3 * 0x57, 4 * 0x57, 6 * 0x57, 0, 5 * 0x57 };
+  static const int unitField[6] = { 4, 4, 4, 2, 0, 2 };
+  static const uint8_t onField[6] = { 0x01, 0x08, 0x10, 0x40, 0, 0x20 };   // (their bits of `$28`, the mask C0/0AFF returns)
+  static uint8_t gBtRegHeld[0x40];
+  const int tail = gBattleTailHdma;
+  const int* unit = tail ? unitField : unitFight;
+  const uint16_t setBase = (mem[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x1238 : 0x0F80;
+  const uint8_t hdmaen = tail == 1 ? mem[FR_HDMAEN_SHADOW] : 0;
+  const uint8_t* fw = tail ? CtBattleArenaFillWords(mem) : NULL;    // ($2C70-$2C7B as this NMI stored them, before its drift)
+  if (tail) mem += 0x10000;                                        // (the tables and their records are bank $7F's)
   BtHdmaCh ch[6];
-  const uint8_t* early = gBattleFxCutN ? gBattleFxCutSnap[0] : mem;  // the tables the runs below the first cut read
+  const uint8_t* early = !tail && gBattleFxCutN ? gBattleFxCutSnap[0] : mem;  // the tables the runs below the first cut read
   for (int i = 0; i < 6; i++) {                                    // dma_initHdma (line 0: before the cut)
     BtHdmaCh* c = &ch[i];
-    c->mem = mem; c->unit = unit[i]; c->tbl = i == 5 ? h->fxWinTbl : tbl[i];
-    c->rep = early[c->tbl++]; c->term = c->rep == 0;
+    c->mem = mem; c->unit = unit[i];
+    c->tbl = tail ? (uint16_t)(setBase + tblField[i]) : i == 5 ? h->fxWinTbl : tblFight[i];
+    c->rep = early[c->tbl++]; c->term = c->rep == 0 || (tail && !(hdmaen & onField[i]));
     c->ind = c->base = (uint16_t)(early[c->tbl] | (early[(uint16_t)(c->tbl + 1)] << 8)); c->tbl += 2;
     c->doT = 1;
   }
-  uint8_t reg[0x40]; memset(reg, 0, sizeof reg);
+  uint8_t reg[0x40]; if (tail) memcpy(reg, gBtRegHeld, sizeof reg); else memset(reg, 0, sizeof reg);
   // The entry each channel's registers came from (its base, at the last transfer): the table steps to its NEXT entry a
   // line before that entry's first transfer, so `ch[i].base` on a band's last row is already the next band's.
   // battle_effect_orbit.md, source notes.
   uint16_t from[6]; for (int i = 0; i < 6; i++) from[i] = ch[i].base;
-  int hs3 = 0, vs3 = 0, sp = 0, sp2 = 0;
+  int hs3 = fw ? (fw[8] | (fw[9] << 8)) & 0x3FF : 0, vs3 = fw ? (fw[10] | (fw[11] << 8)) & 0x3FF : 0, sp = 0, sp2 = 0;
   const uint8_t* ws = h->fxWinSel;                                 // $2123 $2124 $2125 $212A $212B
   if (!wide) gBattleFxFixFrameStart = gBattleFxFixCarry;
   const int fix0 = wide ? gBattleFxFixFrameStart : gBattleFxFixCarry;
@@ -1163,7 +1197,8 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
   static int dbgF = -2; if (dbgF == -2) { const char* e = getenv("CT_BATTLE_FXLINES"); dbgF = e ? atoi(e) : -1; }
   for (int line = 0; line < H; line++) {
     const uint8_t* rd = mem;                                       // this run is line `line`'s (h 1104): the cuts
-    for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
+    for (int k = 0; k < gBattleFxCutN && !tail; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
+    if (tail && line == 211) for (int i = 0; i < 6; i++) ch[i].term = 1;   // (the V-IRQ D1/FE97: `STA $420C` = 0)
     for (int i = 0; i < 6; i++) {                                  // dma_doHdma: transfers
       BtHdmaCh* c = &ch[i];
       if (c->term || !c->doT) continue;
@@ -1175,8 +1210,8 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
           case 1: if (j < 2) { hs3 = ((v << 8) | (sp & 0xF8) | (sp2 & 7)) & 0x3FF; sp = sp2 = v; }   // ppu.c $2111
                   else { vs3 = ((v << 8) | sp) & 0x3FF; sp = v; } break;                              //       $2112
           case 2: reg[0x2C + j] = v; break;
-          case 3: reg[0x30 + j] = v;
-                  if (j == 2) { if (v & 0x80) fixB = v & 0x1F; if (v & 0x40) fixG = v & 0x1F; if (v & 0x20) fixR = v & 0x1F; }
+          case 3: reg[(tail ? 0x31 : 0x30) + j] = v;
+                  if (j == (tail ? 1 : 2)) { if (v & 0x80) fixB = v & 0x1F; if (v & 0x40) fixG = v & 0x1F; if (v & 0x20) fixR = v & 0x1F; }
                   break;
           case 4: reg[0x05 + j] = v; break;
           case 5: reg[0x26 + j] = v; break;
@@ -1208,6 +1243,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
     // Whose line this is: the effect's registers reach a line only through the shadow blocks: channel 4's entry at $BE8D
     // (D1/E7AF) and channel 5's at $BE95, or a per-line colour ramp's records $BB05..$BC84 (`80 00` / `80 10`, cleared by
     // CD/0CF7). The HUD band's lines ($C02B / $C02F) are CtBattleHudRender's. battle_effect_orbit.md sec. 9.
+    if (tail) { from[2] = 0xBE8D; from[3] = 0xBE95; }              // (the field's program has no band: every line is the arena's)
     gBattleFxRowModelled[line] = from[2] == 0xBE8D && (from[3] == 0xBE95 || (from[3] >= 0xBB05 && from[3] < 0xBB05 + 0x180))
                                  && !(cgwsel & 0x01) && (!(addSub && (TS & 0x1B) && (cgadsub & 0x3F)) || subRest
                                                          || battleFxSubObjOnly(TS, TSW, cgwsel, cgadsub, ws)
@@ -1289,7 +1325,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
     const uint8_t* rd = mem;
     for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
     BtHdmaCh* c = &ch[3];
-    if (c->term) break;
+    if (c->term || tail) break;
     if (c->doT)
       for (int j = 0; j < c->unit; j++) {
         uint8_t v = rd[c->ind++];
@@ -1304,7 +1340,8 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
       c->doT = 1;
     }
   }
-  if (!wide) gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);
+  if (!wide) { gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);
+               memcpy(gBtRegHeld, reg, sizeof gBtRegHeld); }
 }
 // BG3's front pixels, once the sprites are in `fb`. Marked 1: the compositor's pixel comes back (`atCompose`), in front
 // of every OBJ and BG1/BG2 priority tile. Marked 2: ppu_handlePixel's math against the sub screen, now the pixel under

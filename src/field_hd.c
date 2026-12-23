@@ -35,8 +35,9 @@ void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, CtAssets* a, const CtFra
   h->fo = fo; h->viewY = viewY; h->frames++;
   h->mix = (CtHdMix){ g_objSubRgb, g_objSubBoth, g_objSubSub, g_objSubHalf };
   for (int e = 0; e < 128; e++) shown += hdOnPicture(&fo->e[e]);
-  // (past CT_MOT_MAXSPR entries a sprite's pixels carry no owner; a window that takes BG3 off was never met with a figure)
-  const int frameOk = plain && shown <= CT_MOT_MAXSPR && !fw->bg3On;
+  // (past CT_MOT_MAXSPR entries a sprite's pixels carry no owner; a window that takes BG3 off was never met with a figure;
+  //  under a colour window a sprite of the sub screen shows inside it alone, which CtHdDraw does not know)
+  const int frameOk = plain && shown <= CT_MOT_MAXSPR && !fw->bg3On && !(fw->colOn && (!fw->colObjMain || g_objSubOn));
   // The colour math of a sprite's pixel (field_window.c fieldColWindowApply): the palettes 4-7.
   const int math = fw->colObjMath && (fw->colAddSub || fw->colHalf || fw->colObjOnSub || fw->colFix[0] || fw->colFix[1] || fw->colFix[2]);
   for (int first = 0; first < 128; first++) {

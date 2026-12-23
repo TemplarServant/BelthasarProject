@@ -59,6 +59,7 @@
 #include "menu_cost.h"         // the menu open's NMI-off stretch, priced
 #include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
+#include "title_pic.h"          // the title's drawer
 #include "audio.h"       // sound: driver upload, $2140-43 ports
 #include "seq_xlat.h"    // $C3 stages translated from the ROM
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
@@ -118,6 +119,7 @@
 #include "field_tall.h"
 #include "field_frameloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "field_flow.h"
+#include "field_wide_scenes.h"
 #include "field_nmi.h"
 #include "field_sound.h"
 #include "field_scene.h"
@@ -861,10 +863,10 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
   CtPresentSetPicSize(pr, w, h); CtPresentUpload(pr, pic);
   g_hostLastUp = pic; g_hostLastUpW = w; g_hostLastUpH = h;
 }
-// The title sequence's own picture (title_intro.h CtTitleIntroRenderEx): when a frame was the $C3 machine's, the host
+// The title sequence's own picture (title_pic.h CtTitleIntroRenderEx): when a frame was the $C3 machine's, the host
 // draws it itself at the options -- the mode-7 pendulum past the 256 columns (the widescreen), at k x, and between two
-// frames with the matrix interpolated. g_hostTi is that frame's machine; g_hostTiPrev the latch the frame before it drew.
-static const CtTitleIntro* g_hostTi;
+// frames with the matrix interpolated. g_hostTi is that frame's part; g_hostTiPrev the places the frame before it had.
+static const CtFrameTitle* g_hostTi;
 // A sequence stage's picture between two frames (the frames between, a mod; seq_pic.h CtSeqPicBetween): the records of this
 // frame and the one before, the stage's memories, and whether this frame's picture is one the drawer reproduces (it redrew
 // it at t = 256 and got the frame, byte for byte -- else the frame is shown still, as before).
@@ -873,7 +875,7 @@ const CtSeqPic* g_hostSeqMem; static int g_hostSeqOk;
 static uint8_t g_hostSeqBuf[FIELD_WMAX * CAMH * 3];
 static uint8_t* g_hostSeqK; static size_t g_hostSeqKN;   // (the picture at k x, CtSeqPicBetweenK)
 static const CtSeqPicRec* hostSeqPrev(void) { return &g_seqRecs[g_seqRecIdx ^ 1]; }   // (not valid when that present drew no stage)
-static struct CtTiLatch g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
+static CtFrameTitleMove g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
 // CT_TALL_NOTITLE (measurement): the title's taller picture with black bands, as before R6.
 static int tallNoTitle(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOTITLE") ? 1 : 0; return v; }
 static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t, int interp) {
@@ -951,15 +953,16 @@ static void hostUpShot(int frameNo) {
       if (f) { uint32_t wh[2] = { (uint32_t)g_hostLastUpW, (uint32_t)g_hostLastUpH }; fwrite(wh, 4, 2, f); fwrite(g_hostLastUp, 1, n, f); fclose(f); }
     }
 }
-// This frame's picture is the title machine's: the latch it drew from, and the one before it (if that frame drew it too).
-void hostTitleDrew(const CtTitleIntro* ti) {
-  static struct CtTiLatch last; static int lastOk;
+// This frame's picture is the title machine's: the part it was drawn from, and the places of the one before it (if that
+// frame drew it too).
+void hostTitleDrew(const CtFrameTitle* ti) {
+  static CtFrameTitleMove last; static int lastOk;
   if (!g_hostTiChain) lastOk = 0;                  // (the chain broke: the frame before drew no title)
   { static int lastMode = -1;                      // ...or another BG mode: the pendulum's mode 7 -> the logo's mode 2 --
     if (ti->mode != lastMode) lastOk = 0;          //   its BG1 scroll is another layer's, and a frame between drew the
     lastMode = ti->mode; }                         //   parked TRIGGER halfway onto the screen (a flash)
   g_hostTiPrev = last; g_hostTiPrevOk = lastOk;
-  last = ti->l; lastOk = 1;
+  last = ti->at; lastOk = 1;
   g_hostTi = ti;
   if (getenv("CT_TITLEEX_CHECK")) {                // (check) the host's render at 1x, no shift, no motion == the ROM's picture
     static uint8_t a[CAMW * CAMH * 3], b[CAMW * CAMH * 3]; static long frames, bad, px;
@@ -983,7 +986,7 @@ void hostTitleDrew(const CtTitleIntro* ti) {
         if (memcmp(cur + i * 3, last + i * 3, 3)) moved++;
       }
     }
-    printf("titletrace: %d mode %d bg1h %d bg1v %d tm %02X moved %ld half-odd %ld\n", n++, ti->mode, ti->l.bg1h, ti->l.bg1v, ti->tm, moved, odd); }
+    printf("titletrace: %d mode %d bg1h %d bg1v %d tm %02X moved %ld half-odd %ld\n", n++, ti->mode, ti->at.bg1h, ti->at.bg1v, ti->tm, moved, odd); }
   if (getenv("CT_TITLEEX_BENCH")) {                // (probe) the host's render at 4x, 16:9 wide, between two frames: ms a render
     static uint8_t* big; static double ms[8]; static int n[8];
     const int W = 398, k = 4, md = ti->mode & 7;
@@ -1572,6 +1575,9 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
     }
     if (g_frameCaption.on)                                 // the caption plane's priority-1 cells: the front layer
       for (int y = 0; y < fm->ch; y++) fieldBg3PlaneRow(fm->fb, y, 1, &g_frameCaption, &g_framePalette, NULL, 0, 0);
+    if (g_frameCaption.on && fieldColPassOn(&g_frameWin))  // ...a pixel of BG3 for the colour math, as the priority-0 ones
+      for (size_t i = 0; i < (size_t)g_fw * fm->ch; i++)
+        if (fm->mot->own[i] == CT_MOT_CAPF || (fm->mot->own[i] == CT_MOT_CAPB && colObjPal[i] == 0xFF)) colObjPal[i] = FIELD_COL_CAPTION;
     if (cover && g_frameCaption.on)
       for (int i = 0; i < CAMW * CAMH; i++) if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;
     // Where window 1 took BG3 off a main screen that has no OBJ, and no other main layer is left, the pixel is the
@@ -1673,6 +1679,7 @@ int main(int argc, char** argv) {
   fm->datpath = NULL; fm->shot = NULL; fm->flagsPath = NULL;
   fm->sprTest = 0;   // --sprtest: dump every character's menu standing sprite + its placement
   fm->descTest = 0;  // --desctest: dump the ROM's stored item/equip DESCRIPTION for a set of ids
+  fm->returnTest = 0;  // --returntest: a fight's return at once against its legs, on the 512 locations
   fm->walkScript = NULL;
   fm->walkPipe = 0;   // --walkpipe: each frame's key asked for on stdout (`wk <frame>`), read from stdin (`<hex mask> <first>`)
   fm->playScript = NULL;         // --play: the goal-directed driver (see the runner below)
@@ -1693,6 +1700,7 @@ int main(int argc, char** argv) {
     return fieldModeSprTest(fm);   // the --sprtest headless mode (moved out of main() unchanged, D8)
   }
   if (fm->descTest) return fieldModeDescTest(fm);   // the --desctest headless mode (D8)
+  if (fm->returnTest) return fieldModeReturnTest(&fm->assets);   // --returntest
   fieldLoadNamingAssets(fm);                      // the naming cursor, window, message box and menu font (D8)
 
   fieldLoadRomTables(fm);                         // the ROM (or the ROM-free container) and its tables (D8)
@@ -2108,7 +2116,8 @@ int main(int argc, char** argv) {
     // (C2/3605-3614) and the dispatch C2/23DB sends 9 to C2/251E, whose C2/2545-2552 picks mode 5 for it: the overworld's
     // fade and stash, no C0/011B and no $0407 (menuExchOn 3). menu2_form_screen.md.
     if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {
-      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(NULL, fm->inWorld); fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;
+      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)
+      CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);                    // C2/2522-2527, after that pass
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d overworld Y ($027C = 9) -> mode 5, screen $07\n", fm->frameNo);
     }
     {
@@ -3103,6 +3112,9 @@ int main(int argc, char** argv) {
     // The caption plane (fieldVramSink): op 0xE5's style 4 rebuilds BG3 from the map and this NMI uploads it to $1D80
     // (C0/EB2F `CMP #04` -> C0/7F62), so BG3's tilemap is the map's again; while the plane holds, the bake leaves BG3 out.
     if (fm->fieldNmi && fm->f.vm && CtSceneMem7E(fm->f.vm)[0x0146] == 4) g_bg3Plane = 0;
+    // ...and the caption's clears and lines the tick left in $46 (C0/EB46-EB77): the NMI that shows this picture uploads
+    // them first. The flag stays for the tick's own NMI, which sends the same bytes again. field_caption_plane.md sec. 10.
+    if (fm->fieldNmi && fm->f.vm) { uint8_t* nm = CtSceneMem7E(fm->f.vm); const uint8_t job = nm[FR_NMI_TILEMAP_JOB]; CtVmCaptionNmi(nm); nm[FR_NMI_TILEMAP_JOB] = job; }
     if (fm->f.sd) fm->bgDirty |= CtFieldSceneSetVramLayers(fm->f.sd, (g_bg3Plane && !fm->battlePhase) ? 0x04 : 0);
 
     // ---- compose: camera crop + Y-sorted live NPCs (animated) + the player ----
@@ -3398,6 +3410,8 @@ int main(int argc, char** argv) {
         for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64) romDrawn[o] = 1; }
         for (int o = 0; o < fm->nact && o < 64; o++) {
           int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+          const WideScenePic* own = romDrawn[o] ? NULL : fieldWideScenePic(o);
+          if (own) { ax = own->x; ay = own->y; }   // (where its picture stands: field_wide_scenes.c)
           // (drawn: the ROM's list or the sides' own, which draw 48 px past the frame and 16 / 64 lines above / below it --
           //  one that crosses the frame's edge is drawn before it shows and is no pop; on the frame: its foot within 4 px
           //  of it across, and between the top line and 24 lines below the bottom, where its head still shows)
@@ -3420,22 +3434,20 @@ int main(int argc, char** argv) {
         }
         pLoc = loc; pFr = fm->frameNo; pBr = br;
       } }
-    fieldWideObjsDraw(fm, map, &g_frameWin);
+    CtStencilSrc oStenSrc = ctFrameMapStencil(map);
+    if (map->cov && map->covW == map->W && map->covH == map->H && map->mainLvl)   // (the bake's own size: the level map is the base's)
+      oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? map->subLvl : map->mainLvl;
+    fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc);
     // The field's sprites, from the OAM mirror over the map (a location with no script, or a run with no ROM image, has no
     // OAM built: the map alone).
     if (fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn()) {
       fieldSpriteOwners(fm);
-      CtStencilSrc oStenSrc = ctFrameMapStencil(map);
-      if (map->cov && map->covW == map->W && map->covH == map->H && map->mainLvl)   // (the bake's own size: the level map is the base's)
-        oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? map->subLvl : map->mainLvl;
       static CtFrameObjs fo;                                 // (the frame's sprite part: all the pass reads)
       fieldFrameObjsFill(&fo, fm->f.vm, NULL, NULL, NULL, 0);
       fieldObjIdCheck(&fo, &fm->assets, fm->frameNo, fm->scene);
       CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
       if (hd) {
-        // (not with a caption under the colour window's math: field_caption_plane.md sec. 7, the map's pixel covers it there)
-        const int plain = fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd && fm->f.base && !fm->arenaShift && !hostInterp(fm->pr) &&
-                          !(g_frameCaption.on && fieldColPassOn(&g_frameWin));
+        const int plain = fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd && fm->f.base && !fm->arenaShift && !hostInterp(fm->pr);
         fieldHdDecide(hd, &fo, &fm->assets, &g_frameWin, fm->fillHold - 1, plain);
         if (hd->on && !hd->ref) {                          // the picture with no sprite, through the same passes (nothing they
           uint8_t* const fb = fm->fb;                      //   mark outlives the ones below, which run again over the sprites)

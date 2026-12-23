@@ -30,7 +30,7 @@ void stagePicOpen(void);
 void seqNmiCount(void);
 void raceSndDeferredFlush(uint8_t* w);
 CtRaceIo raceIoFor(uint8_t* w);
-void hostTitleDrew(const CtTitleIntro* ti);
+void hostTitleDrew(const CtFrameTitle* ti);
 void hostDebugPictures(int n);
 void footPrio(const Coll* c, int wx, int wy, int* topF, int* botF);
 void fieldWaitEC60(uint8_t* w);

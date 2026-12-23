@@ -933,7 +933,7 @@ int CtBattleNmiUploads(const CtBattleHost* h);
 int CtBattleBootArmFrame(const CtBattleHost* h);   // the frame the fight's own NMI / frame service start on (the band's arm)
 // The MOSAIC register per fb row (HDMA channel 6's table $7E:C975, the line cuts): size[r] the block size (1 = none),
 // src[r] the fb row the row's BG pixels are taken from (-1 = the line above the picture). Returns the rows with one.
-int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src);
+int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src, uint8_t* band);
 // The battle effect layer over an arena composite `fb` (W x H RGB888, row y = PPU line y+1): the HDMA tables in `mem`,
 // BG3 from h->fxBg3Map/fxBg3Chr, windows + colour math. field.c draws it before the sprites; ct --sweepfxcompose grades it.
 void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h);
@@ -1109,6 +1109,7 @@ void CtBattleStagerRecords(CtBattleHost* h);
 // One frame of the exit tail (CD/043E's C0/1BE6 upload, CD/0444): only the battle's NMI runs -- D1/E7AF's head and
 // D1/E7DE's tail, whose C0/2C41 keeps drifting the field's layers on the stash.
 void CtBattleTailFrame(CtBattleHost* h, int db0);   // D1/F4C0; db0 = the NMI came inside C7 (DB = 0)
+int  CtBattleTailHdma(void);   // the HDMA this frame's picture has: 0 the fight's, 1 the field's channels, 2 none (the registers hold; the scrolls are the NMI's)
 // The mover from a mid-battle seed (the --renderwram sweep CT_BATTLE_MVSWEEP): seed every mover byte the ROM keeps
 // per slot ($974A/$9752/$9786/$98AF/$98B7/$9737/$98A7/$9791/$9819/$9742/$98C2/$9897/$A5E4/$A5EC/$9829/$5E1D/
 // $9831/$9839, the live feet $1D0C/$1D23 and the record extents) and step the mode machine + mover one frame.

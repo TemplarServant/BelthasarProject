@@ -42,18 +42,8 @@
 // the ROM's own naming grid (FF:C9AC, 80 bytes): the container's (CT_ASSET_TABLE), else the user's dump
 #define NAME_GRID (CtRomViewHas(0x3FC9AC) ? CtRomPtr(NULL, 0, 0x3FC9AC, 80) : CtRomImage(NULL) + 0x3FC9AC)
 
-// The shell's screen $0D (the selector, the naming) was measured on, and its bakes cut from, the oracle's FRAME
-// (ct.exe --peek's buffer), which centres the 224-line picture in a 239-line frame: snes/ppu.c ppu_putPixels puts the
-// picture's line y at frame row 2y + 16, eight frame lines down. The bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG)
-// keep that 8-line head; the positions below are the PICTURE's lines (the frame's minus NS_HEAD), and
-// the bakes are drawn NS_HEAD lines up. Measured on the rule's cartridge, playthrough leg 49 (Robo's naming, f11160):
-// the windows' ink on the picture's lines 8-214 (BG2's V scroll 1023: the name window is tile rows 1-8), where the
-// port, drawing the frame's lines as the picture's, had 16-222 -- the whole screen identical 8 lines up.
-#define NS_HEAD 8
-
 extern const uint8_t* tbWinPx;
 extern int tbWinH;
-extern int tbWinGen;
 extern const uint8_t* g_font;
 extern int g_tbBoxes, g_tbWindows, g_tbReopen;
 extern uint8_t g_winIdx[256 * 80];
@@ -100,6 +90,5 @@ void drawMenuGlyphYellow(uint8_t* fb, int code, int x, int y);
 void drawMenuGlyphSave(uint8_t* fb, int code, int x, int y);
 int mVwfWidth(const char* s);
 void mVwfDraw(uint8_t* fb, const char* s, int x, int y, const uint8_t tone[4][3]);
-void drawNameScreen(uint8_t* fb, const uint8_t* font, int charId, const char* buf, int pos, int curRow, int curCol, int fade, int msg);
 
 #endif
