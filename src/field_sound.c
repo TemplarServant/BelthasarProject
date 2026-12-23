@@ -70,6 +70,7 @@
 #include "collision.h"   // CtCollisionShapeSolid (C0/9AD3)
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
 #include "move.h"        // CtPlayerAnimSelect, the lead's facing/anim (C0/9E84)
+#include "draw_list.h"
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "world.h"       // the overworld engine
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
@@ -162,6 +163,7 @@ int g_loadSpcBaseOn = 0, g_loadSpcBaseF = 0;
 // WRAM; *cyc is the CPU time owed as the load's black frames, *wall the driver upload's. reset.md.
 uint8_t* fieldColdInit(CtAudio* audio, const char* why, int frameNo, long* cyc, long* wall) {
   uint8_t* cw = CtWramSys(fieldWram());
+  CtDrawListClear();                                       // ($0E00-$0EFF, the field's list page, goes with the clears below)
   memset(cw + 0x0000, 0, 0x0500); memset(cw + 0x0700, 0, 0xE900); memset(cw + 0x15080, 0, 0x5080);
   // The DMA's own time (dma.c dma_doDma: a transfer's 8-cycle overhead, 8 per channel, 8 per byte).
   *cyc = 8L * (0x0500 + 0xE900 + 0x5080) + 3L * 16 + RESET_SRAM_SCAN;

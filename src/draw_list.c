@@ -9,6 +9,10 @@
 
 static CtFieldDrawList s_list;
 const CtFieldDrawList* CtFieldDraws(void) { return &s_list; }
+int CtFieldDrawn(int obj) {
+  for (int i = 0; i < s_list.n; i++) if (s_list.e[i].obj == obj) return s_list.e[i].count != 0;
+  return 0;
+}
 
 // ---- CT_DRAWLISTCHECK: the OAM mirror rebuilt from the list, every pass ----
 // The mirror before the pass, each object's pieces as they stood at its copy, and the list say what the pass leaves in
@@ -79,3 +83,26 @@ void CtDrawListRefused(int obj) {
 }
 void CtDrawListEnd(const uint8_t* r) { if (checkOn()) checkEnd(r); }
 void CtDrawListClear(void) { s_list.n = 0; }
+
+// ---- CT_DRAWLISTASK: may the list still answer? ----
+// Between two passes the page $0E00-$0EFF is the walk's own, so the list and a walk of the page name the same objects in the
+// same order -- until something wipes the page. A page that is no list (a head of 0 leads to a chain without an end) holds none.
+static struct { int on; long frames, objects, stale; } s_ask = { -1 };
+static void askReport(void) {
+  printf("drawlist-ask: %ld frames, %ld objects: the list is not the page's on %ld\n", s_ask.frames, s_ask.objects, s_ask.stale);
+}
+void CtDrawListAskCheck(const uint8_t* r, int frame) {
+  if (s_ask.on < 0) { const char* v = getenv("CT_DRAWLISTASK"); s_ask.on = v && *v && *v != '0'; if (s_ask.on) atexit(askReport); }
+  if (!s_ask.on) return;
+  int n = 0, page[CT_FIELD_DRAWS];
+  for (int y = 0x7E; r && y >= 0 && n >= 0; y -= 2)                               // C0/B2A5-B2C2
+    for (int x = r[FV_DRAW_BUCKET_HEAD + y]; !(x & 0x80); x = r[FV_DRAW_BUCKET_HEAD + 0x81 + x]) {
+      if (n == CT_FIELD_DRAWS) { n = -1; break; }
+      page[n++] = x >> 1;
+    }
+  if (n < 0) n = 0;
+  int same = n == s_list.n;
+  for (int i = 0; same && i < n; i++) same = page[i] == s_list.e[i].obj;
+  s_ask.frames++; s_ask.objects += s_list.n; s_ask.stale += !same;
+  if (!same && s_ask.stale <= 8) printf("drawlist-ask: f%d the list has %d object(s), the page %d\n", frame, s_list.n, n);
+}

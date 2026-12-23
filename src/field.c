@@ -86,6 +86,7 @@
 #include "collision.h"   // CtCollisionShapeSolid (C0/9AD3)
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
 #include "move.h"        // CtPlayerAnimSelect, the lead's facing/anim (C0/9E84)
+#include "draw_list.h"   // CtDrawListClear, CtFieldDrawn
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "world.h"       // the overworld engine
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
@@ -698,6 +699,7 @@ void seqCommonInitWram(uint8_t* w, uint8_t seq) {
   w[FR_SEQUENCE_FADE_PERIOD] = 0x04; w[FR_SEQUENCE_FADE_TIMER] = 0x04;
   for (size_t i = 0; i < sizeof Z / sizeof Z[0]; i++) w[Z[i]] = 0;
   memset(w + 0x0000, 0, 0x0100);
+  CtDrawListClear();                    // (either clear below takes the field's list page $0E00)
   if (seq & 0x80) { memset(w + 0x0920, 0, 0x14E0); return; }
   memset(w + 0x0900, 0, 0x1500);
   if (!(seq & 0x20)) w[FR_SEQUENCE_SONG] = 0;
@@ -3425,7 +3427,7 @@ int main(int argc, char** argv) {
         const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
         int loc = w7[MR_FIELD_LOCATION] | (w7[MR_FIELD_LOCATION + 1] << 8), vb = CtSceneBright(fm->f.vm), br = vb < fm->fadeBri ? vb : fm->fadeBri;
         int live = !fm->battleCompose && br >= 15 && pBr >= 15 && loc == pLoc && fm->frameNo == pFr + 1, romDrawn[64] = {0};
-        for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64) romDrawn[o] = 1; }
+        for (int o = 0; o < 64; o++) romDrawn[o] = CtFieldDrawn(o);
         for (int o = 0; o < fm->nact && o < 64; o++) {
           int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
           const WideScenePic* own = romDrawn[o] ? NULL : fieldWideScenePic(o);

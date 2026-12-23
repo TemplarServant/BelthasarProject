@@ -146,12 +146,13 @@ replace `CtFrameObjs`; an entry's `owner`, `sheet`, `frame` and `unit` become a 
 | 1. Record the field's list; a debug check rebuilds the mirror from it. **In** (2026-12-23), sec. 6 | nothing reads it | the new checks `field-draw-list-*` (sec. 3 item 1's comparison, on the port's own pass, every frame); `sweepdraw-b271-gate`, `sweepstage2-oam-copy`, `field-oam-party-walk-game-vs-cartridge`, `vmdiff-oam-lockstep` unchanged |
 | 2. **In** (2026-12-23), sec. 8. The field's identity from the list: the tag table goes; `fieldHdDecide` and `CT_IDCHECK` take a figure as one record and its entries as a range | who an entry belongs to | `field-sprite-ids-*` (4), `field-hd-art-*` (3), `art-pack-lands-pixel-by-pixel`, `art-pack-own-colours-*`, `field-motion-owners-explain-the-attract-motion`, `field-native-frames-between-*`; `tools/port_ab.py` over the attract, 0 differ |
 | 3. The fight's builder records its list; the pieces take their entries by (combatant, kind, position in the run) instead of by place | the matching at field_bpieces_oam.c:187 | `battle-pieces-vs-built-oam-through-vram-and-cgram`, `battle-pieces-marle-heal-*`, `battle-pieces-roly-dissolve-*`, `battle-oam-builder-on-the-cartridges-wram-vs-oracle`, `battle-motion-owners-explain-the-fight`; `CT_BATTLE_PIECES_SRCTRACE=1`: the same pieces switched, none kept that was not |
-| 4. "Does the ROM draw this one?" from the list, for the widescreen's sides | src/field_flow.c:359 | `wide-side-object-keeps-its-halves-priorities`, `wide-side-scenes-*` (4), `wide-side-colours` |
+| 4. **In** (2026-12-23), sec. 9. "Does the ROM draw this one?" from the list, for the widescreen's sides | `romList` in `fieldWideLatchFrame` | `wide-side-object-keeps-its-halves-priorities`, `wide-side-scenes-*` (4), `wide-side-colours` |
 
 Each is one PR and leaves the picture as it is. Step 1 can go first and alone; 2 and 3 do not depend on each other. Step 4 is
 last because `fm->order` also decides the lead's animation and the occluders: only the question above moves, not the array.
-HYPOTHESIS, to measure in step 4: that the list and `fm->order` name the same objects on every frame. The order is taken from
-the draw list, but the refusals are not in it, so on a refused frame they should differ.
+Measured in step 4 (sec. 9): the list and `fm->order` do not name the same objects on every frame, but the refusals are not where
+they part. This survey expected them to be, and they are not: the draw gate (field_frames.c, "THE DRAW GATE") already leaves out of
+`fm->order` whoever has `$1B00,X` bit 7 clear, and a refused object is one of those. Only the lead is not gated; no run met him refused.
 
 What it opens, and nothing does today: a figure drawn from art larger than its 16x16 units (P6) needs the object's own place and
 its whole frame, `sx / sy`, `sheet`, `frame`. The entries give them only when every piece is on screen.
@@ -267,3 +268,80 @@ figures agree (1,769 with the tag table); f30 / f61: 1,585 of 1,593 (1,589). An 
 first (`hdIsUnit`) and leaves the ROM's figure.
 
 Measured: the attract to f9000, 24,750 figures (6,880 of them in fights), all agree; the 512 locations' first 120 frames, all agree.
+
+## 9. Step 4: what the ROM draws, for the widescreen's sides (2026-12-23)
+
+The sides (a mod) draw the objects the ROM does not. They keep one they drew on the frame before while the ROM does not draw it
+yet, and they never draw one beside the ROM's own. That question was answered from `fm->order`, the port's paint order; it is
+now `CtFieldDrawn(obj)`: the last pass copied the object's records. `fm->order` still decides the lead's animation and the
+occluders. No vanilla run asks.
+
+**Where the two answers part.** The attract (8,353 field frames, 794 with a difference) and the 512 locations' first 301
+frames (150,797, 15,749 with one: 63 of the 512, which play in 66 locations):
+
+| | object-frames | where | who is right |
+|---|---|---|---|
+| refused by C0/B701 | 0 | 55 refusals in the attract, none in the 512 | the same answer, see below |
+| an occluder (priority 0 or 1: `fm->sten`) in the list | 19,877, and 4 in the attract (0AD) | 41 locations | left out, as before: see below |
+| the lead with `$0197` = 80 | 2,357 | 059 105 15A 15C 15E 1B4 1C8 1CB 1D3 1DC 1ED 1EE | the list |
+| the lead, the list empty | 1,967, and 370 in the attract | 01C 030 04C 04D 04E 07F 0BA 0CC 0CD 0EF 1D3 1DA 1DD 1F6 | the list |
+| a list of the room before | 962, all in the attract | the black screens before 112 and 1B1 | neither: it had to go |
+
+- **The refusals.** C0/B701 refuses (SEC) an object of class 0, 1 or 2 whose staging is not complete and whose `$1B00,X` has bit 7
+  clear: the latch C0/A88D zeroes the counter (A8FD), and the arm that draws sets the bit (B729, B74E, B775). The port's paint order
+  already leaves out every such object but the lead (field_frames.c, "THE DRAW GATE"; class 3 passes ahead of it and is never refused,
+  B785). So the expected difference (sec. 4) does not exist for them. A refused lead would be one: the paint order does not gate
+  him, the list says no. None was met.
+- **The lead is an ordinary object of the walk.** C0/B2A5-B2C2 follows `$0E00,Y` and `$0E81,X` and calls C0/B309 for each; it
+  never reads `$0197`. The objects are linked by class: C0/A870-A881, the party's arm, is `AAFD / A88D / C98A / A98A / AB45 /
+  A9CD` for any `$1100,X` below 3. Between C0/A7E9 and C0/B310 `$0197` is read at A858 alone, and a negative one only skips the party tail's
+  second relink, which moves the lead to the head of its band. So with `$0197` = 80 a party member in the window is linked, walked and drawn, and `fm->order`,
+  which has no lead then (`CtScenePlayerLoaded`), was wrong.
+- **An empty list draws nobody.** With every head at 80, C0/B2AB branches past C0/B309 for all 64 buckets: a lead outside the
+  window was unlinked by C0/A921 (`JSR C0/A98A`). `fieldFrameLegsFrame` drops who is not in the list only when the paint order
+  has two or more, so a lead alone stayed.
+
+**The occluders stay out, as before.** The ROM does draw them, so the list has them; the sides treat them as not the ROM's. What
+following the list there would do is change the mod's behaviour, with no case that asks for it: with the list alone as the answer the
+attract's 5,746 pictures in 16:9 and 37,926 of 126 of the 512 (the 63 with a difference among them) did not change. A possibility, not
+taken. The locations where it could show: 002 008 012 024 02C 046 050 053 055 061 062 071 076 081 083 0A1 0C8 0C9 0CB 0E3
+0EB 0F6 107 108 10D 121 133 137 13F 149 14F 15F 165 191 196 197 198 19B 19C 19E 1BF.
+
+**A list may not outlive its page.** The list is the port's, outside the WRAM, so whatever wipes the page `$0E00-$0EFF` has to empty
+it too. C0/56B0 (a room's load), C0/286C (the menu's reload, through the same `CtObjSceneInit`) and a snapshot's load did. Two more wipe it, and the last room's objects went on answering:
+
+- `$7E:3063`, the opening of every `JML $C3:0000`: a DMA clears `$0900-$1DFF` (with bit 7 of `$0384`, `$0920-$1DFF`). 546 frames
+  of the attract's 12,165 (`--selftest`, 14,000 frames), the 962 object-frames above.
+- C0/000E, the cold reset: `$0700-$EFFF`. One frame.
+
+The frame's sprite part (`fieldFrameObjsFill`) reads the same list, so under a sequence it carried the old room's figures, all
+hidden; it now has none (`field-sprite-ids-name-the-live-tiles`: 364 hidden figures over 91 frames before, 0 now).
+
+Both now call `CtDrawListClear`. **Until the first pass after that the answer is: the ROM draws nobody**, for every object. It
+cannot make the sides keep someone of the room before: a load clears `sideShown`, and under a sequence the objects' own cells are
+zero (`$1A81,X` = 0: not shown). From the commit C0/0C9A to the load, a frame or two at black, `$0100` already names the new room
+while the page, the objects and the OAM are still the old one's, in the ROM too; the list answers for those objects, and the
+load empties it.
+
+`CT_DRAWLISTASK=1` walks the page as C0/B2A5-B2C2 does, once a field frame, and compares it with the list, object by object: 0 of the
+attract's 12,165 frames, 0 on the
+first 101 frames of the 512 locations (50,930 frames, 141,081 objects), 0 on the playthrough's legs 01-29 (their first
+3,500 frames: rooms, fights and the way back, menus, the overworld), 0 on five soft resets (the field, the overworld, a fight,
+a menu, a shop). Checks `field-draw-list-answers-for-no-room-but-its-own` and `field-draw-list-is-empty-after-a-cold-reset`, three planted
+faults: each of the three new calls taken out.
+
+**The pictures did not change.** The step-2 build against this one, every picture compared byte for byte:
+
+| what ran | picture | pictures | differ |
+|---|---|---|---|
+| the attract, no mods (`tools/port_ab.py`) | 256 | 4,546 | 0 |
+| the attract | 16:9 | 11,492 | 0 |
+| the 512 locations, 101 frames each | 16:9 | 51,803 | 0 |
+| the 57 scenes where the old and the new answer had been counted apart, 301 each | 16:9 | 17,157 | 0 |
+| the playthrough's legs 01-29, up to 3,500 frames each | 16:9 | every frame shot | 0 |
+
+So the cases counted above are real answers that no picture of these runs shows.
+
+**Not measured here.** `wide-side-scenes-*`, `wide-side-colours` and `wide-side-light` need the playthrough's later states: of the first only `bird`
+ran in this clone, of the others nothing. `bridge`, `ledge`, `arrest`, `cave`, `bones` and `visit` are the ones
+where a scene of the mod asks the question, so where the change can show.

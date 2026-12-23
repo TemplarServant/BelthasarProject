@@ -121,6 +121,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   is gone (#30).
 - Tests: a planted fault whose text is no longer in one place of its file turns the quick tier red, one cut by the time limit
   no longer counts as caught, and the Windows build checks the SDL2 download before it unpacks it.
+- The widescreen's sides ask the field's draw list which objects the game itself draws, no longer the port's own paint order;
+  the list is emptied wherever the game wipes it. No picture changed in what was measured.
 
 ## [0.37.0-preview] - 2026-12-20
 

@@ -69,6 +69,7 @@
 #include "collision.h"   // CtCollisionShapeSolid (C0/9AD3)
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
 #include "move.h"        // CtPlayerAnimSelect, the lead's facing/anim (C0/9E84)
+#include "draw_list.h"   // CtFieldDrawn, what the ROM draws
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "world.h"       // the overworld engine
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
@@ -369,14 +370,18 @@ int fieldWidePaintKey(const FieldMain* fm, int o, int ay) {
   return (fieldPrioLayer(CtSceneActorPrio(fm->f.vm, o)) * 1024 + band) * 128 + link;
 }
 void fieldWideLatchFrame(FieldMain* fm) {
+  if (fm->f.vm && !fm->battleCompose) CtDrawListAskCheck(fm->seqOpen > 0 ? NULL : CtSceneMem7E(fm->f.vm), fm->frameNo);   // (a sequence has the page for its own data)
   g_sideObjs.n = 0;
   static int mods;                                 // (an option was on: turned off, the rows are not followed. A fight only stops them)
   if (hostWideW() <= CAMW && hostPicH() <= CAMH) { if (mods) objRowsReset(); mods = 0; }
   else mods = 1;
   if ((fm->wideW > CAMW || hostPicH() > CAMH) && fm->f.vm && !fm->battleCompose) objRowsStep(fm);
   if (fm->wideW > CAMW && fm->f.vm && !fm->battleCompose) {
-    int romList[64] = {0};
-    for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64 && !fm->sten[k]) romList[o] = 1; }
+    // What the ROM draws is what its walk copied (C0/B2A5-B2C2, C0/B309): the draw list says it, the lead like the others. An
+    // occluder's silhouette (`sten`) is left out, as before the list: object_list_above_oam.md sec. 9.
+    int romList[64];
+    for (int o = 0; o < 64; o++) romList[o] = CtFieldDrawn(o);
+    for (int k = 0; k < fm->n; k++) if (fm->sten[k] && fm->order[k] >= 0 && fm->order[k] < 64) romList[fm->order[k]] = 0;
     const WideSceneView view = { fm->f.loc, fm->frameNo, fm->camx, fm->wideX, fm->wideW };
     fieldWideScenesStep(fm->f.vm, &view, romList);
     int key[64];                                   // (their paint order)
