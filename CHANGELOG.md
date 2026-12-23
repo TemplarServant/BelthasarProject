@@ -49,11 +49,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   (#421). Two that overlap there are no longer drawn in the wrong order (#423).
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
 - In the extra lines of that picture, the circles and windows that cover part of a scene stand where they do in the lines next
-  to them. "Fill the bottom lines" moves the black disc over the sun with the rest of the picture (#435).
-- With that picture on, a window much taller than wide (700 x 1400, say) no longer crashes the game: the picture stops at 448
-  lines, black above and below it (#439). Nor is the title sequence flattened to half its height in windows of some sizes.
   to them. "Fill the bottom lines" moves the black disc over the sun with the rest of the picture (#435). A character who
   stands across the first or the last line of the original view is whole inside a circle, and hidden by the disc (#440).
+- With that picture on, a window much taller than wide (700 x 1400, say) no longer crashes the game: the picture stops at 448
+  lines, black above and below it (#439). Nor is the title sequence flattened to half its height in windows of some sizes.
 - With the frames between on, on a display faster than 60 Hz, a scene's light falls on the figures too: the lights of the fair
   at night, those of Frog's Burrow and of the Sun Keep of 65,000,000 B.C. They were left out of it. In the last talk at
   Leene Square the background no longer takes the light twice (#422). Where Lavos wakes, the moon shows only inside its
