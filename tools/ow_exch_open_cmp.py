@@ -14,29 +14,17 @@ around the build and the fade against the cartridge's --peek P + 2 (the menus' o
 
     ow-exch-open: <case>: <n> of <m> pictures differ: f<P> <px>, ...
 """
-import concurrent.futures as cf
 import glob
 import os
 import subprocess
 
+from ctlib import peekshots
 from epoch_board_cmp import ROOT, raw_rgb
 
 OUT = os.path.join(ROOT, 'build', '_owexch')
 POKE = '20:7F0000=80,7F01CF=40'
 CASES = (('fresh', '0:40,2:2,0:60', 78), ('tab 2', '0:40,200:2,0:70,80:2,0:10,80:2,0:20,1:2,0:80,2:2,0:60', 266))
 SPAN = 14
-
-
-def peek(tag, pad, n):
-    o = os.path.join(OUT, '%s_o%d.raw' % (tag, n))
-    bs, t = [], 0
-    for it in pad.split(','):
-        b, k = it.split(':'); k = int(k)
-        if t + k >= n: bs.append('%s:%d' % (b, n - t)); break
-        bs.append(it); t += k
-    subprocess.run([os.path.join(ROOT, 'build', 'ct.exe'), '--peek', 'saves/ow_w0.state', o, '--btnscript', ','.join(bs)],
-                   cwd=ROOT, capture_output=True, env=dict(os.environ, CT_ORACLE_LOGICAL='1', PEEK_POKE_AT=POKE))
-    return raw_rgb(o, True)
 
 
 def main():
@@ -52,10 +40,11 @@ def main():
         subprocess.run([os.path.join(ROOT, 'build', 'Belthasar.exe'), '--assets', 'ct_assets.dat', '--loadwram',
                         'saves/field_re/ow_w0.lakewram', '--walkscript', ','.join(walk) + ',n:200'], cwd=ROOT, env=env,
                        capture_output=True)
-        with cf.ThreadPoolExecutor(4) as ex:
-            oo = list(ex.map(lambda f: peek('c%d' % i, pad, f + 2), fs))
+        got = peekshots.shots('saves/ow_w0.state', pad, [f + 2 for f in fs], prefix=os.path.join(OUT, 'c%d' % i),
+                              env=dict(os.environ, CT_ORACLE_LOGICAL='1', PEEK_POKE_AT=POKE))
         bad = []
-        for f, o in zip(fs, oo):
+        for f in fs:
+            o = raw_rgb(got[f + 2], True)
             pp = os.path.join(OUT, 'p%d_f%d.raw' % (i, f))
             if not os.path.exists(pp): bad.append('f%d MISSING' % f); continue
             p = raw_rgb(pp, False)

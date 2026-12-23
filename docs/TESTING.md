@@ -1320,6 +1320,13 @@ The fight itself (cartridge f35351-f39421) is not graded -- its exit's length is
 that both come back on the same value (the `free:` line, outside the pin, says how many frames apart). Full tier (~45 s
 with the state cached, ~4 min the first time). Re-pin only when leg 118's pad changes in the route.
 
+### field-soft-reset-lrselstart-vs-cartridge (`tools/soft_reset_cmp.py`)
+
+L+R+Select+Start alone resets the machine from any module's pad latch (C2/851B): the field, the overworld and a fight, a tap and
+a long hold each; and ten taps around the menus, whose NMI runs the same latch -- on the X menu's screen, on the shop's, while
+the light goes down before them, lit again after, and inside the stretches with the NMI off, where nothing resets. The
+frames of C0/FF00 and of the boot's first location are the cartridge's.
+
 ### ow-party-exchange-comes-up-as-the-cartridges (`tools/ow_exch_open_cmp.py`)
 
 The overworld's exchange screen, the 14 pictures around its build and fade against the cartridge's: opened afresh, and after

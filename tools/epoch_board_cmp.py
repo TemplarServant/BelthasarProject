@@ -27,6 +27,8 @@ import struct
 import subprocess
 import sys
 
+from ctlib import peekshots
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JK = os.path.join(ROOT, 'saves', 'downloaded', 'ctjackie')
 OUT = os.path.join(ROOT, 'build', '_epoch_board')
@@ -582,18 +584,6 @@ def fly_menu():
     cart = subprocess.Popen([os.path.join(ROOT, 'build', 'ct.exe'), '--monitor', '7E027C:1,7E005F:1', '--from', st, '--btnscript',
                              ','.join(FLYMENU_O), '--frames', str(frames), '--diff'], cwd=ROOT, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, env=dict(os.environ, CT_ORACLE_LOGICAL='1'), text=True, errors='replace')
-    peeks = []
-    for f in FLYMENU_SHOTS:
-        bs, t = [], 0
-        for it in FLYMENU_O:
-            b, n = it.split(':'); n = int(n)
-            if t + n >= f + 1: bs.append('%s:%d' % (b, f + 1 - t)); break
-            bs.append(it); t += n
-        o = os.path.join(OUT, 'flymenu_o%d.raw' % f)
-        if os.path.exists(o): os.remove(o)
-        peeks.append((o, subprocess.Popen([os.path.join(ROOT, 'build', 'ct.exe'), '--peek', st, o, '--btnscript', ','.join(bs)],
-                                          cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                          env=dict(os.environ, CT_ORACLE_LOGICAL='1'))))
     lead = FLYMENU_X + shift + 1 - sum(int(x.split(':')[1]) for x in FLYMENU_P)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_FIELD_MEMMON='027C:1,005F:1',
                CT_SRAM=os.path.join(JK, 'srm', 'ch24.srm'), CT_SHOTS=os.path.join(OUT, 'flymenu'), CT_SHOTS_EXIT='1',
@@ -609,6 +599,8 @@ def fly_menu():
             if f >= FLYMENU_X and m[2] != last and f < frames: out.append((f - FLYMENU_X, m[2]))
             last = m[2]
         return out
+    got = peekshots.shots(st, ','.join(FLYMENU_O), [f + 1 for f in FLYMENU_SHOTS], prefix=os.path.join(OUT, 'flymenu_o'),
+                          env=dict(os.environ, CT_ORACLE_LOGICAL='1'))
     ct = cart.communicate()[0]
     o = rows(ct, r'^\s+f(\d+)\s+7E027C=(..)', 0)
     p = rows(r.stdout, r'^fmemmon f(\d+) .*?027C=(..)', shift)
@@ -623,9 +615,8 @@ def fly_menu():
         'same' if o == p and o else 'DIFFERENT', ' '.join('+%d:%s' % e for e in o),
         '' if o == p else ', port ' + ' '.join('+%d:%s' % e for e in p),
         fill(ct, r'^\s+f(\d+)\s.*?7E005F=(..)', 0, at), fill(r.stdout, r'^fmemmon f(\d+) .*?005F=(..)', shift, at)))
-    for f, (o_raw, pr) in zip(FLYMENU_SHOTS, peeks):
-        pr.wait()
-        po, oo = raw_rgb(os.path.join(OUT, 'flymenu_f%d.raw' % (f + shift)), False), raw_rgb(o_raw, True)
+    for f in FLYMENU_SHOTS:
+        po, oo = raw_rgb(os.path.join(OUT, 'flymenu_f%d.raw' % (f + shift)), False), raw_rgb(got[f + 1], True)
         print('flymenu: picture X+%d %d px differ' % (f - FLYMENU_X, sum(po(x, y) != oo(x, y) for y in range(224) for x in range(256))))
     return 0
 

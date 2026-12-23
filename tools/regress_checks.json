@@ -53730,7 +53730,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 698 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 702 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -53988,7 +53988,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the overworld menu's fades are the world's two fade objects, 17 passes each way, and the rebuild resets the sea's colours",
-      "notes": "THE OVERWORLD MENU'S TWO WAITS. Playthrough leg 137w, 2300 A.D. (1F2), the party exchange opened with Y at f842. C2/251E: NMI off, C2/04D9 spawns the script C2:2EC1 (op 28 -> class $20A2), NMI on, `LDX #0011 / JSR C2/0454` (17 NMIs, 17 object passes), then SEI and the NMI off for the stash C2/2E23 and the menu; on the way back C2/2E72, C2/2C93, C2:2EC4 (op 29 -> class $2105), NMI on, 17 NMIs again, `$027C = 1`. The port faded by a clock of its own and ran the passes on through the stash's black frames and one before the return's NMI: 19 or 20 passes on the way in and 18 on the way back, so every object of the map (2300 A.D.'s dust, the sea, the walkers) was three or four visits further on after each menu -- 3,500 to 4,000 px of dust in every picture from there on -- and its fade was a frame off where the object's slot falls before its script's. And C2/2C93's palette half (C2/2D2D: $7F:8C00 -> the CGRAM shadow $0920) was not run after the menu: the sea went on from its last colours until its next step (21,000-29,000 px on the first ten frames). With both: 137w's pictures f840-f866 and f1138-f1186 0 px, and a plain X menu's 0 px in 2300 A.D. and in 1000 A.D. (50 + 50 pictures, both fades included). The return is one frame later in the port (the `free:` line, outside the pin): the exchange's own song upload, the timing class. RE-PIN only with the cartridge's steps in hand. disasm/notes/menu2_overworld_entry.md, \"The two waits\".",
+      "notes": "THE OVERWORLD MENU'S TWO WAITS. Playthrough leg 137w, 2300 A.D. (1F2), the party exchange opened with Y at f842. C2/251E: NMI off, C2/04D9 spawns the script C2:2EC1 (op 28 -> class $20A2), NMI on, `LDX #0011 / JSR C2/0454` (17 NMIs, 17 object passes), then SEI and the NMI off for the stash C2/2E23 and the menu; on the way back C2/2E72, C2/2C93, C2:2EC4 (op 29 -> class $2105), NMI on, 17 NMIs again, `$027C = 1`. The port faded by a clock of its own and ran the passes on through the stash's black frames and one before the return's NMI: 19 or 20 passes on the way in and 18 on the way back, so every object of the map (2300 A.D.'s dust, the sea, the walkers) was three or four visits further on after each menu -- 3,500 to 4,000 px of dust in every picture from there on -- and its fade was a frame off where the object's slot falls before its script's. And C2/2C93's palette half (C2/2D2D: $7F:8C00 -> the CGRAM shadow $0920) was not run after the menu: the sea went on from its last colours until its next step (21,000-29,000 px on the first ten frames). With both: 137w's pictures f840-f866 and f1138-f1186 0 px, and a plain X menu's 0 px in 2300 A.D. and in 1000 A.D. (50 + 50 pictures, both fades included). The return is one frame later in the port (the `free:` line, outside the pin): the exchange's own song upload, the timing class. RE-PIN only with the cartridge's steps in hand. disasm/notes/menu2_overworld_entry.md, \"The two waits\". ==== MUTATION [2] REWRITTEN 2026-12-23: the whole open a frame late (issue 425). Before, only the wait's count changed: an 18th pass under the same fade.",
       "mutations": [
         {
           "file": "src/field_worldloop.c",
@@ -54004,8 +54004,8 @@
         },
         {
           "file": "src/field.c",
-          "find": "      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)",
-          "replace": "      fm->menuPhase = 1; fm->menuT = 0; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   /* MUT: a frame late */",
+          "find": "    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->owMainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {",
+          "replace": "    static int mutLate; if (!(fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->owMainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind)) mutLate = 0; else if (mutLate++ == 1) {   /* MUT: a frame late, the fade object with it */",
           "why": "the dispatch C2/23DB follows the pass that stored `$027C = 9`"
         }
       ]
