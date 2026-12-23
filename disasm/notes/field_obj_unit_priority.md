@@ -142,7 +142,7 @@ the colour pass is on).
 | the attract demo | 12,165 | 0 | 0 |
 | a new game, nobody at the pad | 7,405 | 282,434 px, 1,057 frames | 0 |
 
-(504 of the 512 scenes draw the field's sprites; the other eight do not load one.) The overlaps are in locs 002 (someone in
+(504 of the 512 scenes reach the field's sprite pass in that time; the other eight do not.) The overlaps are in locs 002 (someone in
 the bed), 00C (the inn's night), 081 (the Cathedral), 0E3, 14F and 19C. None has a colour pass on while they are there.
 Locs 055 and 06B, the rooms the issue names first, had no overlap in these runs.
 
