@@ -310,7 +310,7 @@ void fieldResumeEnd(FieldMain* fm) {
       if (fm->menuExchOn == 2) CtSceneShopDone(fm->f.vm);          //   bit6 -> $0118 bit6, so a parked `C8 00` steps over
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d closed, party %02X %02X %02X\n", fm->frameNo,
                                          s7r[BR_PARTY_CHAR_ID], s7r[BR_PARTY_CHAR_ID + 1], s7r[BR_PARTY_CHAR_ID + 2]);
-      fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0; fm->menuExchWaveP = -1; CtMenuExchFigure(0); fm->menuScreen = 0;
+      fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0; fm->menuExchWaveP = -1; fm->menuExchFig = 0; fm->menuScreen = 0;
     }
     if (fm->menuTest) {
       printf("menutest: %s (panels %d, hp %d/%d %d/%d, resume %s)\n",
@@ -1167,7 +1167,7 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
           if (fm->menuExchOn == 2 && fm->f.vm) CtSceneShopDone(fm->f.vm);   //   bit6 -> $0118 bit6, so a parked `C8 00` steps over
           if (getenv("CT_SHOPTRACE")) printf("exchange: f%d closed, party %02X %02X %02X\n", fm->frameNo,
                                              fm->s7[BR_PARTY_CHAR_ID], fm->s7[BR_PARTY_CHAR_ID + 1], fm->s7[BR_PARTY_CHAR_ID + 2]);
-          fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0; fm->menuExchWaveP = -1; CtMenuExchFigure(0); fm->menuScreen = 0;
+          fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0; fm->menuExchWaveP = -1; fm->menuExchFig = 0; fm->menuScreen = 0;
         }
         if (fm->menuTest) {
           printf("menutest: %s (panels %d, hp %d/%d %d/%d, resume %s)\n",

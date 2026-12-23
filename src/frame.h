@@ -340,6 +340,15 @@ typedef struct CtFramePieces {
 // ribbon's preview of the screen is the same part with no hand, no bar and no line. The screen's fixed words
 // ("Use/Move" ..), its windows and its art are the drawer's.
 typedef struct CtFrameHand { int on, x, y; } CtFrameHand;      // a hand cursor, its 16x16 picture's top-left
+typedef struct CtFrameMenuPanel {                             // one member's panel: name, LV, HP, MP, attack, defense
+  int on;                       // the seat is taken (0: nothing is drawn)
+  int charId;
+  char name[16];
+  int lv, hp, hpMax, mp, mpMax;
+  int hpLow;                    // the HP at or under which it prints red (C2/813C's tenth)
+  int attack, defense;
+  int hpMaxTone, attackTone, defenseTone;   // a preview's value against the current one: 0 same, 1 higher, -1 lower
+} CtFrameMenuPanel;
 typedef struct CtFrameScrollbar {                             // C2/8BB8's two arrows
   int up, down;                 // each one shown (both 0 on the blink's off phase, or with nothing to scroll)
   int x, yUp, yDown;
@@ -352,12 +361,7 @@ typedef struct CtFrameItemRow {
   char name[16], category[16];
 } CtFrameItemRow;
 typedef struct CtFrameItemMember {   // one of the target overlay's three members
-  int on;                       // the seat is taken
-  int charId;
-  char name[16];
-  int lv, hp, hpMax, mp, mpMax; // hp / mp as last drawn (C2/AFED), not the sheet's while a pop-up runs
-  int hpLow;                    // the HP at or under which it prints red (C2/813C's tenth)
-  int attack, defense;
+  CtFrameMenuPanel panel;       // its hp / mp as last drawn (C2/AFED), not the sheet's while a pop-up runs
   int pose, cx, feetY;          // the sprite: its assembly frame, its centre and the line under its feet
   CtFrameHand hand;             // an all-party item's blinking hand on it
   int pop, popX, popY;          // the number floating over it (-1 = none)
@@ -379,5 +383,206 @@ typedef struct CtFrameItemMenu {
   int userN;                    // who can wear it
   char user[7][16];
 } CtFrameItemMenu;
+
+// The Equip/Status screen (C2/9C29), its slides and the ribbon's preview of it. Three pieces: the party's column (the
+// member window, the TIME / G box), the gear's column that takes its place (the slot's name, the list of what fits it)
+// and, on the right, one member's detail. Filled by CtMenuEquipFill (menu_equip.c), drawn by CtMenuDrawEquip
+// (menu_equip_pic.c).
+typedef enum CtFrameEquipView {
+  CT_EQUIP_SELECT,              // the party's column and the detail
+  CT_EQUIP_MEMBER_SLIDE,        // ..its window scrolling one member (C2/9DAF)
+  CT_EQUIP_ENTRY,               // ..the gear's column rising over it (C2/A71E)
+  CT_EQUIP_EXIT,                // the gear's column sinking again (C2/A85C)
+  CT_EQUIP_GEAR,                // the picked member's panel, the gear's column and the detail
+  CT_EQUIP_LIST                 // the same with the list risen, or on its way there or back (C2/A4AF, C2/A697)
+} CtFrameEquipView;
+typedef struct CtFrameEquipDetail {
+  int charId;
+  char name[16];
+  int lv;
+  uint8_t gearId[4];            // weapon, helmet, armor, accessory (0 = none); the id gives the type icon
+  char gear[4][16];
+  int brightGear;               // the row the cursor is on, the others are dim (-1 = all bright)
+  int stat[7], statTone[7];     // Power, Stamina, Speed, Magic, Hit, Evade, M.Def; the tones as CtFrameMenuPanel's
+  int exp, next;
+} CtFrameEquipDetail;
+#define CT_EQUIP_ROWS 8         // the rows the list box shows
+typedef struct CtFrameEquipMenu {
+  int view;                     // CtFrameEquipView
+  int preview;                  // the ribbon is on: its layout of the windows
+  // the party's column
+  CtFrameMenuPanel member[3];
+  int brightRow;                // the member that is not dim
+  int hours, minutes, gold;
+  CtFrameMenuPanel incoming;    // the member the window scrolls to, on row 3 (below) or -1 (above)
+  int incomingRow;
+  int columnUp;                 // the lines the column is moved up by
+  // the gear's column
+  CtFrameMenuPanel picked;      // the member's panel over it
+  int slot;                     // the gear slot it names, 0-3
+  int gearTop;                  // the line its top is on: 64 in place, 32 with the list risen
+  int rowN, row0;               // the list's rows and the box's row the first stands on: a slide has one row more, the
+  char row[CT_EQUIP_ROWS + 1][16];   // one leaving or coming in (row0 = -1: above)
+  int slide;                    // the lines the list is moved up by this frame (0 = at rest)
+  char desc[48];                // the candidate's description, as far as it is typed
+  CtFrameEquipDetail detail;
+  CtFrameHand hand;             // on a member, a gear row or a row of the list
+  CtFrameScrollbar bar;
+} CtFrameEquipMenu;
+
+// The Tech screen (C2/B353) as what it shows: the column of members, the tab, the list's rows, the hand, the bar's
+// line, the scroll bar and, in place of the list, the target overlay (C2/BE79). Filled once a frame by CtMenuTechFill
+// (menu_tech.c), drawn by CtMenuDrawTech (menu_tech_pic.c). The ribbon's preview of the screen is the same part with no
+// list, no hand and no line. The words ("MP Used" ..), the tabs' and the windows' art are the drawer's.
+typedef struct CtFrameTechSprite { int on, charId, pose, cx, feetY; } CtFrameTechSprite;   // a standing member: its
+                                // assembly frame, its centre and the line under its feet
+typedef struct CtFrameTechMember {   // a panel of the column
+  CtFrameMenuPanel panel;
+  int mpUsed;                   // the highlighted tech's cost for this member (-1: the label alone)
+  CtFrameTechSprite spr;
+} CtFrameTechMember;
+typedef struct CtFrameTechTarget {   // one of the target overlay's three members
+  CtFrameMenuPanel panel;       // its hp / mp as last drawn (C2/BEDC), not the sheet's while a pop-up runs
+  CtFrameTechSprite spr;
+  int pop, popX, popY;          // the number floating over it (-1 = none)
+} CtFrameTechTarget;
+typedef struct CtFrameTechRow {
+  char name[12];
+  uint8_t magic;                // a magic tech: a star stands before its name
+  uint8_t dim;                  // the next to learn, not learned yet
+  uint8_t usable;               // castable from the menu: its name is yellow
+} CtFrameTechRow;
+#define CT_TECH_ROWS 8          // the rows the list window shows
+typedef struct CtFrameTechMenu {
+  int tab;                      // 0 Single, 1 Dual, 2 Triple
+  int entered;                  // the list or the target overlay is entered: the column is the highlighted tech's
+  CtFrameTechMember member[4];  //   participants (the caster alone under the overlay), not the party
+  int slide;                    // the lines the column is moved up by this frame (0 = at rest). A slide has a fourth
+                                //   member: the first one is leaving (slide > 0) or coming in (slide < 0)
+  int need;                     // the "Skill Pts Need" block's TP, -1 = none
+  int rowN;                     // the list's rows (0: not drawn)
+  CtFrameTechRow row[CT_TECH_ROWS];
+  CtFrameHand hand;
+  char bar[40]; int barX;       // the bottom bar's line, as far as it is typed, and where it starts
+  CtFrameScrollbar scrollbar;
+  int overlay;                  // the target overlay is up, in the list's window
+  CtFrameTechTarget target[3];
+  int popDigits;                // the pop-ups' digit positions, less one
+} CtFrameTechMenu;
+
+// The Form screen (C2/C621) and the exchange with the reserves (screen $07, C2/C7A6): their members' panels and hands.
+// Filled once a frame by CtMenuFormFill / CtMenuExchFill (menu_form.c), drawn by menu_form_pic.c, which reads no WRAM
+// and lays the screens' windows itself (a panel's window dims with its member).
+typedef struct CtFrameFormMember {
+  CtFrameMenuPanel panel;
+  int dim;                      // C2/CC4F: the seat is locked or empty: its window is dim, a locked member too
+  int pose;                     // the standing sprite's assembly frame
+} CtFrameFormMember;
+typedef struct CtFrameFormMenu {
+  int preview;                  // shown behind the ribbon's command box, not entered
+  CtFrameFormMember member[3];
+  CtFrameHand nav, picked;      // the cursor's hand, and the blinking one on the member picked first
+} CtFrameFormMenu;
+typedef struct CtFrameExchMenu {
+  CtFrameFormMember active[3], reserve[4];   // the party's column and the reserves' rows in view
+  CtFrameHand nav, picked;      // as the Form's; on the reserves' column a hand is drawn mirrored
+  int navFlip, pickedFlip;
+  int figure;                   // the hooded figure beside the prompt is up
+  // The wave behind the windows (BG3): the tilemap and the 2bpp characters are the menu's buffers, borrowed for the
+  // frame.
+  int wave;                     // it is set up
+  int waveV, waveH[16];         // its V scroll, and its H scroll on the picture's line y, [y & 15]
+  const uint8_t* waveMap;       // 32 x 32 cells, a little-endian word each
+  const uint8_t* waveChr;       // 0x5000 bytes, 16 a tile
+  uint16_t wavePal[8][4];       // its palettes' colours, BGR555
+  // The prompt's text, typed by the VWF: 4 rows of 8 cells whose tiles (0x100 on) are in the strip, borrowed as well.
+  uint16_t promptCell[4][8];
+  const uint8_t* promptChr;     // 0x40 4bpp tiles, 32 bytes each
+} CtFrameExchMenu;
+
+// The Config screen (menu screen 4): every setting's place on it, the hand, and the bar that names one of them. Filled
+// by CtMenuConfigFill (menu_config.c), drawn by CtMenuDrawConfig (menu_config_pic.c). The ribbon's preview of the
+// screen is the same part with no hand and no bar.
+typedef struct CtFrameConfigMenu {
+  uint8_t box[10];              // the grid's checkboxes, 1 = ticked: the left column from the top, then the right one
+  int gaugeSpeed, messageSpeed; // the lit digit of each row of eight (1-8, 0 = none)
+  int windowColour;
+  int gauge;                    // the battle gauge: 0 Off, 1, 2
+  uint8_t button[6][3];         // each button-map row's characters: its button, then the arrow and the new button of an
+                                //   assignment (FF = a blank)
+  CtFrameHand hand;
+  int bar;                      // the bottom bar is up:
+  int barIcon;                  // the grid setting whose icon it shows, -1 = none
+  char barName[24], barValue[12];   // the setting's name and value, as far as they are typed
+  int barValueX;                // where the value starts, after the whole name
+} CtFrameConfigMenu;
+// Screen $0D's battle-mode selector (C2/E576): the hand on one of its two rows and the description under them. The
+// title, the labels and the window are the drawer's. The description is typed into tiles of its own by a proportional
+// typewriter (menu.c), so it is given as those: the map rows that hold it and the characters typed so far.
+#define CT_ATBSEL_ROW0 17       // the description's first map row, and how many it has
+#define CT_ATBSEL_ROWS 8
+typedef struct CtFrameAtbSel {
+  int windowColour;             // the window's colour ($0D8C)
+  CtFrameHand hand;
+  uint16_t cell[CT_ATBSEL_ROWS][32];   // tile words, the characters from tile 100 on
+  uint8_t chars[256 * 16];      // 2bpp characters, 16 bytes each
+} CtFrameAtbSel;
+
+// The Save screen (C2/CED4) and the boot's Load screen (C2/E60B) as what they show: the three saves, the bottom windows'
+// summary of one of them, the hand, and the Save screen's overwrite prompt (C2/D4BB). Filled once a frame from the
+// cart's SRAM image by CtMenuSaveFill (menu_save.c) / CtMenuLoaderFill (menu_load.c); drawn by menu_save_pic.c, which
+// reads neither WRAM nor SRAM. The ribbon's preview of the Save screen is the same part with no cursor and no hand.
+typedef struct CtFrameSaveSlot {
+  char title[32];               // the chapter's title, or "No data" (its leading spaces are its place)
+  int colour;                   // the window colour it was saved with (0-7): its button's
+} CtFrameSaveSlot;
+typedef struct CtFrameSaveMember { int on, charId; char name[16]; int lv, hp, mp; } CtFrameSaveMember;
+typedef struct CtFrameSaveSummary {   // the bottom windows: one save's era, play time, gold, number and party
+  int on;                       // 0: both windows are blank
+  char era[32];
+  int hh, mm, gold, saveNo;
+  CtFrameSaveMember member[3];
+} CtFrameSaveSummary;
+typedef struct CtFrameSaveMenu {
+  int cursor;                   // the row that stays bright: a save 0-2, the Load screen's "New Game" 3; -1 = every row
+  CtFrameSaveSlot slot[3];
+  CtFrameSaveSummary sum;
+  CtFrameHand hand;             // the hand on the cursor's row
+  int prompt;                   // the Save screen's "Erase old save?" is up:
+  int promptColour;             // its window's colour (0-7)
+  CtFrameHand promptHand;       // the hand on its Yes or No
+} CtFrameSaveMenu;
+
+// The shop (screen $0C, C2/D52B) as what it shows. Filled once a frame by CtMenuShopFill (menu_shop.c) from the shop's
+// machine and the WRAM image; drawn by menu_shop_pic.c, which reads neither. The party's panels, the equip sub-mode's
+// gear, stat and candidate rows are not told as values: the machine writes them once into its two text buffers and reads
+// them back, as the ROM does, so for those the part is the machine's own copy of what VRAM shows (bg1 / bg3, not copied).
+enum { CT_SHOP_CHOOSE = 0, CT_SHOP_BUY = 1, CT_SHOP_SELL = 2, CT_SHOP_EQUIP = 3 };
+typedef struct CtFrameShopRow { uint8_t id; int price; } CtFrameShopRow;   // id 0 = a blank row
+typedef struct CtFrameShopMember {
+  int on, charId, pose;         // the sprite, and its assembly frame
+  int dim;                      // its palette halved (FF/F628)
+  int weaponOn;                 // its weapon's three colours (BGR555, C2/F5ED) are loaded
+  uint16_t weapon[3];
+} CtFrameShopMember;
+typedef struct CtFrameShop {
+  int mode;                     // the label: Buy and Sell, one of the two, or Equip
+  int gold;
+  int equipWindows, equipLines; // the equip sub-mode's windows are up; its bands place the text (it changes them apart)
+  int box, owned, equipped;     // the "# Owned" / "# Equipped" numbers are shown
+  int rowN;                     // the list's rows given: 0 none, 8 the window's, 9 in a slide (the last one the incoming)
+  CtFrameShopRow row[9];
+  int slide, equipSlide;        // the lines the list / the candidate list is moved by this frame (0 = at rest)
+  int qtyOpen, qtyId, qty;      // the quantity window: its item, how many,
+  uint32_t total;               //   the price of them all,
+  int statKind, stat;           //   and its attack (0) or defense (1), -1 = neither
+  char desc[48];                // the description, as far as it is typed
+  CtFrameShopMember member[7];
+  CtFrameScrollbar bar;
+  CtFrameHand hand;
+  CtFrameHand arrow;            // the down arrow under the list, on its blink
+  const uint16_t (*bg1)[32];    // tilemap rows as VRAM holds them: 2 (the "E" marks), 24-25 (the panels), 32-47 (the gear)
+  const uint16_t (*bg3)[32];    // the candidate list's
+} CtFrameShop;
 
 #endif

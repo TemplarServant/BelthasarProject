@@ -1447,9 +1447,9 @@ HDMA channel 2 hands $212C (TM) a byte a band from $7E:9100. The menu's bank-FF 
 (BG2 + BG3) to line 208 and 02 below. MEASURED on the rule's cartridge, playthrough leg 155: the Tech screen is entered
 on f28555 (`$9100..$910A` written by C2:F376) and `--hdma` on f28800 reads those bands. The target overlay's caster is
 block 7 in his cast pose, OAM 93 at (16,8) for Marle's `Heal`: the six rows of her hair above line 16 are not on the
-picture. The port plotted them (20 px; leg 143 f55500, 16 px). menu.c mTechObjRows reads the record through the ROM
-view (the pack's table `tech screen TM lines`) and CtMenuRenderTechTarget plots its sprites on the rows whose TM has
-bit 4. The record after it, FF/BBE6 (`18 02 | 70 17 | 10 17 | 38 06 | 10 02 | 00`), is another screen's and not read.
+picture. The port plotted them (20 px; leg 143 f55500, 16 px). menu_tech_pic.c mTechObjRows reads the record
+through the ROM view (the pack's table `tech screen TM lines`) and CtMenuDrawTech plots the target overlay's sprites on
+the rows whose TM has bit 4. The record after it, FF/BBE6 (`18 02 | 70 17 | 10 17 | 38 06 | 10 02 | 00`), is another screen's and not read.
 
 ## Source notes (moved out of the source, 2026-12-10)
 

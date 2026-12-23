@@ -15,8 +15,14 @@
 #define MI_LISTTOP 88   /* but BG1 is on from line 88 only: channel 4's TM table ($212C) is 12 (BG2 + OBJ) on lines
                           72-87 and 13 on 88-207, so the slide's first rows cut there */
 
-static void mHand(uint8_t* fb, const CtFrameHand* o) {
+void mHand(uint8_t* fb, const CtFrameHand* o) {
   if (o->on) mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, o->x, o->y);
+}
+// One member's panel at (x, y): name, LV, HP, MP (the attack / defense row is mPanelAtkDefRow's).
+void mPanelDraw(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtFrameMenuPanel* o, int textInset, int dim) {
+  const CtMenuPanel p = { .charId = o->charId, .hp = o->hp, .hpMax = o->hpMax, .mp = o->mp, .mpMax = o->mpMax, .lv = o->lv,
+                          .name = o->name, .hpLow = o->hpLow, .hpMaxDim = mToneDim(o->hpMaxTone) };
+  mCharPanel(h, fb, x, y, &p, textInset, dim);
 }
 void mScrollbar(uint8_t* fb, const CtFrameScrollbar* bar) {
   // OAM 30 (the up arrow) is in front of OAM 31 where the two overlap (the lower index wins), so it is painted last.
@@ -78,11 +84,9 @@ static void mItemInfo(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu* f
 static void mItemOverlay(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu* f) {
   mItemOverlayWindow(fb);
   for (int k = 0; k < 3; k++) {                             // BG1: C2/AFED's panels
-    const CtFrameItemMember* o = &f->member[k];
+    const CtFrameMenuPanel* o = &f->member[k].panel;
     if (!o->on) continue;
-    const CtMenuPanel p = { .charId = o->charId, .hp = o->hp, .hpMax = o->hpMax, .mp = o->mp, .mpMax = o->mpMax, .lv = o->lv,
-                            .name = o->name, .hpLow = o->hpLow };
-    mCharPanel(h, fb, MP_X + 112, 72 + 40 * k, &p, 8, 0);
+    mPanelDraw(h, fb, MP_X + 112, 72 + 40 * k, o, 8, 0);
     mPanelAtkDefRow(h, fb, 120, 112 + 40 * k, o->charId, o->attack, o->defense, 0);
   }
   // OBJ: the party at C2:B045, prio 2. C2/F657 walks the blocks in their order ($1800 + 0x40 n, n = the character), and
@@ -90,7 +94,7 @@ static void mItemOverlay(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu
   // character id covers the higher -- drawn here from the highest id down.
   for (int c = 6; c >= 0; c--) for (int k = 0; k < 3; k++) {
     const CtFrameItemMember* o = &f->member[k];
-    if (o->on && o->charId == c) mBlitPartySprPose(h, fb, c, o->pose, o->cx, o->feetY, 0);
+    if (o->panel.on && o->panel.charId == c) mBlitPartySprPose(h, fb, c, o->pose, o->cx, o->feetY, 0);
   }
   for (int k = 0; k < 3; k++) mHand(fb, &f->member[k].hand);
   mHand(fb, &f->nav);                                       // the nav hand (prio 3)

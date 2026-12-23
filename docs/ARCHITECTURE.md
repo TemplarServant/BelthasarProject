@@ -165,14 +165,20 @@ macOS integration's interface).
 | `battle_pc.c` | A PC's physical: the walk to the target, the bank-CE engage choreography on mvLive, and the linear slide every move op shares (C1/6299, CF/F113). |
 | `battle_ai.c` | The enemy AI interpreter (CC/8B08's scripts: conditions, the action cursor, targeting and its redirects, the counter turn). `battle_ai.h` is what `battle.c` calls; `battle_internal.h` is what the module's files use of `battle.c`; `battle_rom.h` holds the offsets of the ROM tables the module reads. |
 | `menu.c` | The X-menu screens. `menu_priv.h` declares what it shares with the `menu_*.c` files split out of it. |
-| `menu_shop.c` | The shop (menu mode 2, screen `$0C`): buy, sell, the quantity windows and the equip sub-mode's picture, moved out of `menu.c` unchanged. |
-| `menu_load.c` | The load screen (menu mode 0, screen `$0E`): the slot rows, the faces and the cursor, moved out of `menu.c` unchanged. |
-| `menu_config.c` | The Config screen (menu screen 4) and its toggle machine, moved out of `menu.c` unchanged. |
-| `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu.c` unchanged. |
-| `menu_tech.c` | The Tech screen (menu screen 3): the tech lists, the MP-used line and the tabs' picture, moved out of `menu.c` unchanged. |
-| `menu_form.c` | The Form screen (menu screen 5, C2/C621) and the exchange with reserves (screen 7, C2/C7A6), moved out of `menu.c` unchanged. |
-| `menu_equip.c` | The Equip/Status screen (menu screen 1): the gear slots, the candidate list both gear substates draw, and the gear panel's entry slide and way back (C2/A71E, C2/A7B7, C2/A85C), moved out of `menu.c` unchanged. |
+| `menu_shop.c` | The shop (menu mode 2, screen `$0C`): buy, sell, the quantity windows and the equip sub-mode, and the fill of its frame part (`CtMenuShopFill`). |
+| `menu_shop_pic.c` | The shop's drawer: it reads `CtFrameShop` (`frame.h`) alone, no WRAM. That part borrows the shop's two tilemaps for the frame. |
+| `menu_load.c` | The load screen (menu mode 0, screen `$0E`): the cursor and its graph, and the fill of its frame part (`CtMenuLoaderFill`). |
+| `menu_config.c` | The Config screen (menu screen 4): its toggle machine, and the fill of its frame part (`CtMenuConfigFill`). |
+| `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu.c` unchanged; and the fill of the Save screen's frame part (`CtMenuSaveFill`). |
+| `menu_save_pic.c` | The drawer of the save and load screens and the overwrite prompt: it reads `CtFrameSaveMenu` (`frame.h`) alone, no WRAM or SRAM. |
+| `menu_tech.c` | The Tech screen (menu screen 3): the tech lists and their costs, and `CtMenuTechFill`, which describes the screen as a frame part (`CtFrameTechMenu`). |
+| `menu_tech_pic.c` | The Tech screen's drawer: reads that part alone, no WRAM. |
+| `menu_form.c` | The Form screen (menu screen 5, C2/C621) and the exchange with reserves (screen 7, C2/C7A6): their rosters and cursor, and the fills of their frame parts (`CtMenuFormFill`, `CtMenuExchFill`). |
+| `menu_form_pic.c` | The drawers of the Form screen (its ribbon preview too) and of the exchange, windows included: they read `CtFrameFormMenu` / `CtFrameExchMenu` (`frame.h`) alone. The exchange's part borrows the wave's and the prompt's tile buffers for the frame. |
+| `menu_equip.c` | The Equip/Status screen (menu screen 1) as a frame part: `CtMenuEquipFill` fills `CtFrameEquipMenu` from the WRAM image and a `CtMenuEquipState` (the gear slots, the candidate list and its preview, the entry slide and way back C2/A71E, C2/A7B7, C2/A85C). |
+| `menu_equip_pic.c` | The drawer of that part, `CtMenuDrawEquip`: no WRAM. Also the shared pieces of the party's column (the hand, the ATK/DEF row, the text layer the slides move). |
 | `menu_pic.c` | The menus' drawers that read a frame part alone (`frame.h`), no WRAM: the Item screen (filled by `menu.c` `CtMenuItemFill`) and the lists' scroll bar. |
+| `menu_config_pic.c` | The drawers of the Config screen (filled by `menu_config.c` `CtMenuConfigFill`) and of the battle-mode selector (`menu.c` `CtMenuAtbSelFill`), from their frame parts alone, no WRAM. |
 | `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
 | `title_intro.c` | The title sequence as the overlay's own machine (the `$C3` script interpreter and its NMI hooks), not a recording. |
 | `title_intro_mods.c` | The title sequence's picture at the host's options (wider, sharper, frames between: `CtTitleIntroRenderEx`). A mod, outside the ROM mandate; compiled as part of `title_intro.c`, whose static compositor it draws with. |

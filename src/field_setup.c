@@ -357,6 +357,7 @@ void fieldStateInit(FieldMain* fm) {
                                                              //   -1 = C2/C6E7's STZ $1811 for all seven (all still)
   fm->menuSprBuiltAtP = 0;                                  // the exchange's build played the blocks at P (C2/F643)
   fm->menuExchMhOk = 0;      // the exchange's last host (its close's fade redraws with it)
+  fm->menuExchFig = 0;       // the exchange prompt's figure on screen (from P, when the task C2/F657 uploads its tiles)
   fm->menuItemAAFF = 0;                                      // C2/AAFF yielded: the next frame redraws the rows, $68 := 2
   fm->menuFb = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);
   fieldMSaveClear();

@@ -571,31 +571,31 @@
           "why": "C2/E743 steps MINUS ONE on an UP press (E751 BNE skips the INX INX) and PLUS ONE otherwise. With one save on the cart the valid rows are {slot 0, New Game}, and the wrong sign makes Up-from-New-Game and Down-from-slot-0 both dead ends -- the cursor can leave the save row and never come back. Measured on the oracle: 0-Up->3, 3-Up->0, 0-Down->3, 3-Down->0, a toggle in BOTH directions."
         },
         {
-          "file": "src/menu_load.c",
+          "file": "src/menu_save_pic.c",
           "find": "    int ml = (py + v) & 0x1FF;                         // 32x64 map = 512 lines, second screen at +32 rows",
           "replace": "    int ml = py & 0x1FF;  /* MUT */",
           "why": "this screen is NOT a flat tilemap -- BG2VOFS ($2110) is HDMA-d in three bands and the map line a scanline shows is (y + vofs) & 0x1FF, which is what draws FOUR bars out of three button blocks. Dropping the scroll replays it flat: three bars, no New Game row, the bottom windows 16 px high, and the hand on the wrong bar. The composed-frame hash is the only thing that catches it."
         },
         {
-          "file": "src/menu_load.c",
+          "file": "src/menu_save_pic.c",
           "find": "          if (dim) { c0 >>= 1; c1 >>= 1; c2 >>= 1; }",
           "replace": "          if (dim) { c0 = c0 > 31 ? 31 : c0; c1 = c1 > 31 ? 31 : c1; c2 = c2 > 31 ? 31 : c2; c0 >>= 1; c1 >>= 1; c2 >>= 1; }  /* MUT */",
           "why": "the ORDER of the colour math: --hdma shows the non-cursor rows run `math=07 half=1`, and the halve is part of the SAME ALU pass -- the sum is clamped at ZERO, halved, and only then capped at 31. Capping at 31 first (the obvious reading) is measurably too dark: on the top line of each dimmed row the oracle reads (156,156,148) where that order gives 123. With it the chrome is byte-exact on every band; without it three of the four rows are wrong."
         },
         {
-          "file": "src/menu_load.c",
-          "find": "      mBlit16(fb, ctLoaderIcon[id & 7], 120, y);                     // BG1 cols 15-16",
-          "replace": "      mBlit16(fb, ctLoaderIcon[0], 120, y);  /* MUT */",
+          "file": "src/menu_save_pic.c",
+          "find": "    saveBlit16(fb, ctLoaderIcon[c->charId], 120, py);                // BG1 cols 15-16",
+          "replace": "    saveBlit16(fb, ctLoaderIcon[0], 120, py);  /* MUT */",
           "why": "the face icons are PER CHARACTER: four 4bpp tiles at $FF:E55C + charId * 0x80 with a sixteen-colour palette of their own at $FF:CC84 + charId * 0x20 (the three party rows' cells carry CGRAM rows 4/5/6). Pinning them all to Crono's draws three Cronos."
         },
         {
-          "file": "src/menu_load.c",
+          "file": "src/menu_save_pic.c",
           "find": "    int y = 49 + i * 32;",
           "replace": "    int y = 48 + i * 32;  /* MUT */",
           "why": "BG3 rows 3/7/11 inverted through band 2 are (24 - 487) & 0x1FF = 49, not 48 -- the modulo, not the subtraction. One pixel high on every slot row, and it is what stood between 1.94% and 0.00%."
         },
         {
-          "file": "src/menu_load.c",
+          "file": "src/menu_save_pic.c",
           "find": "  h->vwfDraw(fb, s, x0, y, ctLoaderVwfTone);",
           "replace": "  mText(h, fb, s, x0, y);  /* MUT */",
           "why": "the slot descriptions and the era are the DIALOGUE VWF (measured: the tiles the ROM renders them into are the same glyphs and the same advances as CT_ASSET_FONT), drawn VERBATIM at the block's left edge -- the ROM string's own leading spaces position it. Drawing them in the 8x8 menu font is what they looked like before."
@@ -8369,10 +8369,19 @@
       "note_pass": "selected ribbon icon shows its real per-icon palette",
       "mutations": [
         {
-          "file": "src/menu.c",
-          "find": "    mChromeTMPal2L(fb, use, mode, pal, mWinGrad(li), 0); }",
-          "replace": "    mChromeTMPal2L(fb, use, mode, pal, mWinGrad(0), 0); }   /* MUT: every screen gets the STATUS list */",
-          "why": "THE DEFECT THIS CHECK EXISTS FOR: painting every screen with option 0's single 192-line ramp. It is what the three baked tables amounted to, and it is why the Form screen's lower windows went black."
+          "why": "THE DEFECT THIS CHECK EXISTS FOR: painting every screen with option 0's single 192-line ramp. It is what the three baked tables amounted to, and it is why the Form screen's lower windows went black.",
+          "edits": [
+            {
+              "file": "src/menu.c",
+              "find": "  mChromeTMPal2L(fb, tm, mode, pal, mWinGrad(li), 0);",
+              "replace": "  mChromeTMPal2L(fb, tm, mode, pal, mWinGrad(0), 0);   /* MUT: every screen gets the STATUS list */"
+            },
+            {
+              "file": "src/menu_form_pic.c",
+              "find": "  mChromeTMPal2L(fb, scratch, 0, ctMenuChromePal, mWinGrad(4), 0);",
+              "replace": "  mChromeTMPal2L(fb, scratch, 0, ctMenuChromePal, mWinGrad(0), 0);"
+            }
+          ]
         }
       ]
     },
@@ -8410,15 +8419,15 @@
       "note_pass": "entered Save screen with a real save file: 0 differing px vs the oracle, whole frame",
       "mutations": [
         {
-          "file": "src/menu.c",
-          "find": "    { int nw = h->vwfWidth ? h->vwfWidth(num) : (int)strlen(num) * 8;\n      svVwf(h, fb, num, 16 + (32 - nw) / 2, y + 12); }",
+          "file": "src/menu_save_pic.c",
+          "find": "    { int nw = h->vwfWidth ? h->vwfWidth(num) : (int)strlen(num) * 8;\n      saveVwf(h, fb, num, 16 + (32 - nw) / 2, y + 12); }",
           "replace": "    mText(h, fb, num, MI_HX + 16, y + 12);",
           "why": "puts the slot number back on the 8x8 menu font at a fixed x24, where the ROM draws it through the VWF centred in x[16,48)"
         },
         {
-          "file": "src/menu.c",
-          "find": "      svVwf(h, fb, num, 16 + (32 - nw) / 2, y + 12); }",
-          "replace": "      svVwf(h, fb, num, 16 + (32 - nw) / 2 + 2, y + 12); }",
+          "file": "src/menu_save_pic.c",
+          "find": "      saveVwf(h, fb, num, 16 + (32 - nw) / 2, y + 12); }",
+          "replace": "      saveVwf(h, fb, num, 16 + (32 - nw) / 2 + 2, y + 12); }",
           "why": "shifts the centred slot number two pixels right of the oracle's measured ink"
         },
         {
@@ -8462,19 +8471,19 @@
       "note_pass": "Save overwrite prompt: 0 differing px vs the oracle in both cursor states (three-line message, nav-record hand, captured window)",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_save_pic.c",
           "find": "  mText(h, fb, \"old\",   188, 40);\n  mText(h, fb, \"save?\", 188, 52);",
           "replace": "  mText(h, fb, \"old save?\", 188, 40);",
           "why": "re-wraps the ROM's three-line question into two, which is the defect this check exists for -- $FF:C787's 01 breaks after `old`"
         },
         {
-          "file": "src/menu.c",
-          "find": "  mHandCursor(h, fb, 184, (sel == 3) ? 63 : 79);       // $7E:9380 records 3 / 4",
-          "replace": "  mHandCursor(h, fb, 176, (sel == 3) ? 55 : 71);       // $7E:9380 records 3 / 4",
+          "file": "src/menu_save.c",
+          "find": "    f->promptHand = (CtFrameHand){ 1, 184, (s->prompt == 3) ? 63 : 79 };",
+          "replace": "    f->promptHand = (CtFrameHand){ 1, 176, (s->prompt == 3) ? 55 : 71 };",
           "why": "puts the hand back at (176, 55) where the SAVE screen's own nav records say (184, 63)"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_save_pic.c",
           "find": "  mText(h, fb, \"Yes\",   200, 64);\n  mText(h, fb, \"No\",    200, 80);",
           "replace": "  mText(h, fb, \"Yes\",   192, 56);\n  mText(h, fb, \"No\",    192, 72);",
           "why": "restores the old Yes/No column and 16-px rows, against the oracle's measured (200,64) / (200,80)"
@@ -8486,9 +8495,9 @@
           "why": "slides the window off the tile (22,2) origin the ROM's $FF:C16F display list draws it at"
         },
         {
-          "file": "src/menu.c",
-          "find": "    if (cursor >= 0 && i == cursor && !mSavePromptOn) mHandCursor(h, fb, MI_HX, y + 13);",
-          "replace": "    if (cursor >= 0 && i == cursor) mHandCursor(h, fb, MI_HX, y + 13);   // MUT",
+          "file": "src/menu_save.c",
+          "find": "  if (f->cursor >= 0 && !s->prompt) f->hand =",
+          "replace": "  if (f->cursor >= 0) f->hand =",
           "why": "the slot list's hand left on screen under the prompt (the ROM has one nav hand, and the prompt holds it)"
         }
       ]
@@ -8524,9 +8533,9 @@
       "note_pass": "entered Save screen: chrome/palette/gradient/half-math-dim/hand byte-exact vs oracle; the VWF fields land on its ink exactly",
       "mutations": [
         {
-          "file": "src/menu.c",
-          "find": "            int v = (fb[o + c] >> 3) + d5[yy];",
-          "replace": "            int v = (fb[o + c] >> 3);   /* MUT: the fixed colour not added before the halve */",
+          "file": "src/menu_save_pic.c",
+          "find": "        int v = (fb[o + c] >> 3) + d5[yy];",
+          "replace": "        int v = (fb[o + c] >> 3);   /* MUT: the fixed colour not added before the halve */",
           "why": "A non-cursor slot row's text is in the windowed half colour math band (`math=07 half=1`): the PPU adds the list's fixed-colour ramp (mWinGrad(5)), clamps at 0, halves, caps -- one ALU pass ('No data' 28+3 -> 15). A bare halve gives 14 and changes the dimmed text, so the Save screen's fnv moves."
         }
       ]
@@ -8607,9 +8616,9 @@
       "note_pass": "Tech hover: 0 px vs the oracle (no panel dim)",
       "mutations": [
         {
-          "file": "src/menu.c",
-          "find": "    mCharPanel(h, fb, MP_X, y, &p, textInset, focusChar >= 0 && p.charId != focusChar);",
-          "replace": "    mCharPanel(h, fb, MP_X, y, &p, textInset, p.charId != focusChar);",
+          "file": "src/menu_tech_pic.c",
+          "find": "  if (o->panel.on) mPanelDraw(h, fb, MP_X, y, &o->panel, 24, 0);",
+          "replace": "  if (o->panel.on) mPanelDraw(h, fb, MP_X, y, &o->panel, 24, 1);",
           "why": "restores the dim on every non-focus panel, which is what the Tech screen must NOT do"
         }
       ]
@@ -8645,8 +8654,8 @@
       "mutations": [
         {
           "file": "src/menu_config.c",
-          "find": "  if (hover || fresh) return;                         // the hover and the build frame (C2/C3B5): bare bar row",
-          "replace": "  if (fresh) return;   /* mutation: the hover draws the bottom bar */",
+          "find": "  if (hover || s->fresh) return;                      // the hover and the build frame (C2/C3B5): bare bar row",
+          "replace": "  if (s->fresh) return;   /* mutation: the hover draws the bottom bar */",
           "why": "draws the entered screen's bottom bar on the ribbon hover, where the ROM leaves it bare"
         }
       ]
@@ -8681,9 +8690,9 @@
       "note_pass": "Form hover: 0 px vs the oracle (C2/CC4F's panel dim from the LIVE roster, not the captured one)",
       "mutations": [
         {
-          "file": "src/menu.c",
-          "find": "    int dim = (g_formPanelDim[r] & 0xC0) != 0;                 // 2CC7B AND #00C0",
-          "replace": "    int dim = 0;                                               // 2CC7B AND #00C0",
+          "file": "src/menu_form_pic.c",
+          "find": "    int dim = o[r].dim;",
+          "replace": "    int dim = 0;",
           "why": "stops re-applying C2/CC4F from the live roster, leaving the capture's own dim frozen into the chrome"
         }
       ]
@@ -8719,15 +8728,15 @@
       "note_pass": "entered Tech with three members: 0 px vs the oracle",
       "mutations": [
         {
-          "file": "src/menu_tech.c",
-          "find": "    mPartyPanels(h, fb, 24, -1);                     // char select: the Tech screen dims no panel",
-          "replace": "    mPartyPanels(h, fb, 24, charId & 7);             // char select: the Tech screen dims no panel",
+          "file": "src/menu_tech_pic.c",
+          "find": "mPanelDraw(h, fb, MP_X, y, &o->panel, 24, 0);",
+          "replace": "mPanelDraw(h, fb, MP_X, y, &o->panel, 24, y != 8);   /* MUT: the cursor's panel alone is bright */",
           "why": "restores the Tech char-select's invented panel dim"
         },
         {
-          "file": "src/menu.c",
-          "find": "    mText(h, fb, \"MP Used\", 40, y);\n    if (slot == mpSlot && mpUsed >= 0) mNumR(h, fb, mpUsed, 120, y);\n  }",
-          "replace": "    mDim = (slot != 0);\n    mText(h, fb, \"MP Used\", 40, y);\n    if (slot == mpSlot && mpUsed >= 0) mNumR(h, fb, mpUsed, 120, y);\n    mDim = 0;\n  }",
+          "file": "src/menu_tech_pic.c",
+          "find": "  mText(h, fb, \"MP Used\", 40, y + 40);\n",
+          "replace": "  mDim = (y != 8);\n  mText(h, fb, \"MP Used\", 40, y + 40);\n  mDim = 0;\n",
           "why": "restores the dim on the non-lead panels' `MP Used` rows"
         }
       ]
@@ -8771,18 +8780,18 @@
         },
         {
           "file": "src/menu_form.c",
-          "find": "  if (cursor >= 0 && cursor < 3) mHandCursor(h, fb, 56, 35 + cursor * 48);",
-          "replace": "  if (cursor >= 0 && cursor < 3) mHandCursor(h, fb, 56, 36 + cursor * 48);",
+          "find": "f->nav = (CtFrameHand){ 1, 56, 35 + s->cursor * 48 };",
+          "replace": "f->nav = (CtFrameHand){ 1, 56, 36 + s->cursor * 48 };",
           "why": "restores the one-row-low hand base, against the oracle's own $7E:9380 records (56, 35 + 48*r)"
         },
         {
-          "file": "src/menu_form.c",
+          "file": "src/menu_form_pic.c",
           "find": "  mBlitIcon(fb, ctMenuIconSel[4], MI_HX + 80, 176);",
           "replace": "  mBlitIcon(fb, ctMenuIconBase[4], MI_HX + 80, 176);",
           "why": "puts the GREY unselected ribbon face back where the ROM draws the coloured highlight variant"
         },
         {
-          "file": "src/menu_form.c",
+          "file": "src/menu_form_pic.c",
           "find": "  mBlitIcon(fb, ctMenuIconSel[4], MI_HX + 80, 176);",
           "replace": "  mBlitIcon(fb, ctMenuIconSel[4], MI_HX + 64, 176);",
           "why": "moves the Exchange icon back 16 px left of the ROM's column"
@@ -8850,7 +8859,7 @@
       "note_pass": "Equip/Status screen render: 0 differing pixels vs the oracle (TIME separator = font tile 0x2D, C2/F2B7)",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_equip_pic.c",
           "find": "    mGlyph(h, fb, 0x2D, MT_X + 64, MT_Y + 24);",
           "replace": "    mGlyph(h, fb, 0xE3, MT_X + 64, MT_Y + 24);",
           "why": "restores the charset colon 0xE3 where C2/F2B7 writes tile 0x2D"
@@ -8938,21 +8947,21 @@
       "note_pass": "Tech screen render: 0 differing pixels vs the oracle (bar VWF at the ROM's two columns, preview row on the Dim2 ramp)",
       "mutations": [
         {
-          "file": "src/menu_tech.c",
-          "find": "  if (!fresh && barN > 0 && barId >= 0 && barId < (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) {\n    char line[40]; int k = 0;\n    for (const char* p = ctTechDesc[barId]; *p && k < barN && k < (int)sizeof line - 1; p++) line[k++] = *p;\n    line[k] = 0;\n    if (line[0]) mBarVwf(h, fb, line, barX, 180, ctLoaderVwfTone);",
-          "replace": "  if (!fresh && barN > 0 && barId >= 0 && barId < (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) {\n    char line[40]; int k = 0;\n    for (const char* p = ctTechDesc[barId]; *p && k < barN && k < (int)sizeof line - 1; p++) line[k++] = *p;\n    line[k] = 0;\n    if (line[0]) mText(h, fb, line, 24, 180);   // MUT: the 8x8 font at the description's column",
+          "file": "src/menu_tech_pic.c",
+          "find": "  if (f->bar[0]) mBarVwf(h, fb, f->bar, f->barX, 180, ctLoaderVwfTone);",
+          "replace": "  if (f->bar[0]) mText(h, fb, f->bar, 24, 180);   // MUT: the 8x8 font at the description's column",
           "why": "puts the bottom bar back on the 8x8 menu font at the description's column, dropping C2/BE16's own $0DC5 and the C2/FA49 VWF"
         },
         {
-          "file": "src/menu_tech.c",
-          "find": "  if (!fresh && barN > 0 && barId >= 0 && barId < (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) {\n    char line[40]; int k = 0;\n    for (const char* p = ctTechDesc[barId]; *p && k < barN && k < (int)sizeof line - 1; p++) line[k++] = *p;\n    line[k] = 0;\n    if (line[0]) mBarVwf(h, fb, line, barX, 180, ctLoaderVwfTone);",
-          "replace": "  if (!fresh && barN > 0 && barId >= 0 && barId < (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) {\n    char line[40]; int k = 0;\n    for (const char* p = ctTechDesc[barId]; *p && k < barN && k < (int)sizeof line - 1; p++) line[k++] = *p;\n    line[k] = 0;\n    if (line[0]) mBarVwf(h, fb, line, 24, 180, ctLoaderVwfTone);   // MUT: every line at C2/BE33's column",
+          "file": "src/menu_tech_pic.c",
+          "find": "  if (f->bar[0]) mBarVwf(h, fb, f->bar, f->barX, 180, ctLoaderVwfTone);",
+          "replace": "  if (f->bar[0]) mBarVwf(h, fb, f->bar, 24, 180, ctLoaderVwfTone);   // MUT: every line at C2/BE33's column",
           "why": "keeps the VWF but draws the TAB NAME at C2/BE33's column instead of C2/BE16's ($0DC5 5344 vs 5356 -> x 24 vs 96)"
         },
         {
-          "file": "src/menu_tech.c",
-          "find": "    mDim = dim[k] ? 2 : (h->mem && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]",
-          "replace": "    mDim = dim[k] ? 1 /* MUT */ : (h->mem && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]",
+          "file": "src/menu_tech_pic.c",
+          "find": "  mDim = r->dim ? 2 : r->usable ? 3 : 0;",
+          "replace": "  mDim = r->dim ? 1 /* MUT */ : r->usable ? 3 : 0;",
           "why": "restores the dark drawGlyphDim ramp on the next-to-learn row where C2/BDB2's attribute 0x0C inks drawGlyphDim2"
         }
       ]
@@ -8988,19 +8997,19 @@
       "note_pass": "Config screen render: 0 differing pixels vs the oracle (bar VWF + tile-boundary value, Dim2 ramp, Off/1/2 row at y80)",
       "mutations": [
         {
-          "file": "src/menu_config.c",
-          "find": "  if (nm[0]) mBarVwf(h, fb, nm, MI_HX + 40, 188, ctLoaderVwfTone);\n  if (vl[0]) mBarVwf(h, fb, vl, (pen & ~7) + 16, 188, ctMenuVwfYellow);",
-          "replace": "  (void)pen;   // MUT: the 8x8 font, the value right-aligned\n  if (nm[0]) mText(h, fb, nm, MI_HX + 40, 188);\n  if (vl[0]) mTextR(h, fb, vl, MI_HX + 230, 188);",
+          "file": "src/menu_config_pic.c",
+          "find": "  if (f->barName[0]) mBarVwf(h, fb, f->barName, MI_HX + 40, 188, ctLoaderVwfTone);\n  if (f->barValue[0]) mBarVwf(h, fb, f->barValue, f->barValueX, 188, ctMenuVwfYellow);",
+          "replace": "  // MUT: the 8x8 font, the value right-aligned\n  if (f->barName[0]) mText(h, fb, f->barName, MI_HX + 40, 188);\n  if (f->barValue[0]) mText(h, fb, f->barValue, MI_HX + 230 - 8 * (int)strlen(f->barValue), 188);",
           "why": "puts the bottom bar back on the 8x8 font with the value right-aligned at MI_HX+230, i.e. drops C2/F943's VWF name + (pen & ~7) + 16 value placement and the yellow ramp"
         },
         {
-          "file": "src/menu_config.c",
+          "file": "src/menu_config_pic.c",
           "find": "static void mCfgStrip(const CtMenuHost* h, uint8_t* fb, int sx, int sy, int cv, int n) {\n  mDim = 2;",
           "replace": "static void mCfgStrip(const CtMenuHost* h, uint8_t* fb, int sx, int sy, int cv, int n) {\n  mDim = 1;",
           "why": "restores the dark drawGlyphDim ramp (123/8,16,16) on the value strips where the oracle inks drawGlyphDim2 (140,148,148 / 49,66,74)"
         },
         {
-          "file": "src/menu_config.c",
+          "file": "src/menu_config_pic.c",
           "find": "    mDim = (bg != 0) ? 2 : 0; mText(h, fb, \"Off\", 144, 80); mDim = 0;   // same light dim ramp as\n    mDim = (bg != 1) ? 2 : 0; mText(h, fb, \"1\", 184, 80); mDim = 0;     //   mCfgStrip above\n    mDim = (bg != 2) ? 2 : 0; mText(h, fb, \"2\", 208, 80); mDim = 0; }",
           "replace": "    mDim = (bg != 0) ? 2 : 0; mText(h, fb, \"Off\", 144, 72); mDim = 0;   // same light dim ramp as\n    mDim = (bg != 1) ? 2 : 0; mText(h, fb, \"1\", 184, 72); mDim = 0;     //   mCfgStrip above\n    mDim = (bg != 2) ? 2 : 0; mText(h, fb, \"2\", 208, 72); mDim = 0; }",
           "why": "puts the Battle Gauge Off/1/2 row back at y72, the uniform 8-row offset the oracle comparison measured"
@@ -21941,15 +21950,15 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/menu_equip.c",
-          "find": "  if (stage == 0) mEquipCandRows(h, fb, cand, cnt, n, -1, 0, CT_MENU_EQ_LIST_RISE, 0);",
-          "replace": "  if (stage == 0) mEquipCandRows(h, fb, cand, cnt, n, -1, 0, 0, 0); /* MUT: no 32px drop */",
+          "file": "src/menu_equip_pic.c",
+          "find": "mText(h, list, f->row[k], 24, f->gearTop + 44 + (f->row0 + k) * 12);",
+          "replace": "mText(h, list, f->row[k], 24, 32 + 44 + (f->row0 + k) * 12); /* MUT: no 32px drop */",
           "why": "The gear panel's list sits 32 px BELOW the candidate list's ($FF:BEA4's 4-tile-row block copy; $0D93 0x62 vs 0x42). Dropping the offset draws the rows at 76/88/100 -- inside the slot-type box, which is exactly the defect this check pins."
         },
         {
           "file": "src/menu_equip.c",
-          "find": "  if (stage == 0) mEquipCandRows(h, fb, cand, cnt, n, -1, 0, CT_MENU_EQ_LIST_RISE, 0);",
-          "replace": "  (void)cand; (void)cnt; (void)n; /* MUT: gear panel draws no list */",
+          "find": "    if (s->stage == 0) mRowsFill(h, s, f);",
+          "replace": "    /* MUT: gear panel draws no list */",
           "why": "C2/9C61 is `JSR C2/8953 / JSR C2/A569` -- the ROM BUILDS and DRAWS the list while the cursor is still on the gear rows. Not drawing it loses rows 108/120/132."
         }
       ],
@@ -21991,21 +22000,21 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/field_menu.c",
-          "find": "      CtMenuRenderEquipListRise(mh, fm->fb, fm->menuStatChar, fm->menuEquipSlot, CT_MENU_EQ_LIST_RISE_PX, fm->menuEqListFall == 32);",
-          "replace": "      CtMenuRenderEquipListRise(mh, fm->fb, fm->menuStatChar, fm->menuEquipSlot, 0, fm->menuEqListFall == 32);   /* MUT: reuse the gear-panel chrome */",
+          "file": "src/menu_equip_pic.c",
+          "find": "  mGearColumn(h, fb, f->gearTop, f->slot);\n  if (open) mListBar(fb, rise);\n",
+          "replace": "  mGearColumn(h, fb, open ? EQ_GEAR_TOP : f->gearTop, f->slot);\n  if (open) mListBar(fb, 0);   /* MUT: reuse the gear-panel chrome */\n",
           "why": "Substate 3 lays a DIFFERENT BG2 map ($FF:BEA4 copies (col2,row12) 12x14 -> (col2,row8); $FF:BEEC restores the description bar) -- the port draws it as the climb's last pass (s = 32) over the gear chrome. Drawn at s = 0 it is the gear chrome reused: the slot-type box back, the y176 description bar lost and EXP/NEXT un-masked -- the original defect."
         },
         {
-          "file": "src/menu_equip.c",
-          "find": "  mClipBot = CT_MENU_EQ_LIST_DETAIL_BOT;",
-          "replace": "  mClipBot = MH; /* MUT: right box not shortened */",
+          "file": "src/menu_equip_pic.c",
+          "find": "  if (open) mClipBot = CT_MENU_EQ_LIST_DETAIL_BOT;",
+          "replace": "  if (open) mClipBot = MH; /* MUT: right box not shortened */",
           "why": "The ROM leaves \"EXP\"/\"NEXT\" in the BG1 buffer ($7E:0345E/$7E:0349E in BOTH oracle WRAMs) and lets the shortened substate-3 window mask them. Without the clip they draw at y184/192 and reappear in `rules`."
         },
         {
-          "file": "src/menu_equip.c",
-          "find": "  } else mEquipCandRows(h, fb, cand, cnt, n, cell, scroll, 0, hand);",
-          "replace": "  } else mEquipCandRows(h, fb, cand, cnt, n, cell, scroll, CT_MENU_EQ_LIST_RISE, hand); /* MUT: rows not risen */",
+          "file": "src/menu_equip_pic.c",
+          "find": "  if (!open) mListBar(fb, rise);                         // (climbing, it goes over the detail's last rows)\n  mEquipRows(h, fb, f);",
+          "replace": "  if (!open) mListBar(fb, rise);\n  { CtFrameEquipMenu low = *f; low.gearTop = EQ_GEAR_TOP; mEquipRows(h, fb, &low); } /* MUT: rows not risen */",
           "why": "In substate 3 the rows are at the list box's own y76+row*12 (the user capture and both oracle renders); risen by 32 they fall out of the box."
         }
       ],
@@ -22356,15 +22365,15 @@
       "notes": "tools/menu_exchange_pic_cmp.py (menu_exchange_cmp's recipe and drive; the port's shot N - 1 against the cartridge's peek N). Ported 2026-10-18: BG3 (C2/CE86's FF/F677: FF:E8DC decompressed to the 2bpp characters, the six-row map, palettes 6-7; HOFS by the HDMA $9200 -> $9240[y & 15], VOFS $0D0E + 1; BG3 shows where BG2 leaves colour 0 -- TMW masks it by window 2, empty here); BG1 the prompt (C2/C9E5: string 4 of $FF:CF3B through C2/F905 = C2/57DF / 5823, laid by C2/FBB4); OBJ the figure (C2/F422's block 7: the $E4:F000 header 0x4F at (32, 202), C2/F871's units); and the picked reserve panel stays (C2/EF05 is a copy, not a blank). 2026-10-18 (later): the hand on the reserve column is H-flipped ($56, C2/E964-E977: the cartridge's OAM attr 70) and the pick runs the Form's blink task (C2/C6B0 JMP C2/8A31; $0DA0 now frame for frame, menu_exchange_cmp) -- f130, f150, f158, f190 exact. Left: a ONE-FRAME transient at every cursor move, pick and blink edge (f125-126, f148, f152, f169-170, f184, f214): the cartridge shows the HDMA-fed BG3 HOFS ($9240) the frame its main thread writes it, but the NMI-fed parts -- the OAM (hands, poses) and the double-buffered colour-math tables ($A01E: $9E19 / $9F19) -- a frame later; the port draws all from one frame's state. And the fades a brightness step apart (f94, f238). | 2026-10-18 (later): graded at the menus' P + 2 (the port's N - 2 against the peek N: the same WRAM frame), and BG3's HOFS from the task's NEXT step when one is due (menu.c mExchWaveTable): the cartridge's NMI uploads the OAM, INIDISP, VOFS and the double-buffered colour tables from the frame before, but its HDMA reads $9240 after the frame's own main thread stepped the task. Exact now through the fade-in (f92-96) and the poses (f184, f214); left: the two frames after each press (f125-126, f147-148, f169-170, f191-192) and the close's fade (f234-240), where the harness's --peek / --monitor frame mapping of the presses is not settled -- a display frame, no game state (menu_exchange_cmp: 0 differing). ==== MUTATIONS [0], [1], [2], [3], [4] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_form.c; the same edit.",
       "mutations": [
         {
-          "file": "src/menu_form.c",
-          "find": "        int by = (y + 1 + vofs) & 0xFF;",
-          "replace": "        int by = (y + vofs) & 0xFF;   /* MUT */",
+          "file": "src/menu_form_pic.c",
+          "find": "    int by = (y + 1 + f->waveV) & 0xFF;",
+          "replace": "    int by = (y + f->waveV) & 0xFF;   /* MUT */",
           "why": "the PPU fetches BG line y + 1"
         },
         {
-          "file": "src/menu_form.c",
-          "find": "    int cx = 0, cy = 0; const uint8_t* b = h->anySprFrame(MEXCH_FIG_SPR, 0, &cx, &cy);",
-          "replace": "    int cx = 0, cy = 0; const uint8_t* b = NULL;   /* MUT */",
+          "file": "src/menu_form_pic.c",
+          "find": "  int cx = 0, cy = 0; const uint8_t* b = h->anySprFrame(MEXCH_FIG_SPR, 0, &cx, &cy);",
+          "replace": "  int cx = 0, cy = 0; const uint8_t* b = NULL;   /* MUT */",
           "why": "the prompt's figure is C2/F422's block 7"
         },
         {
@@ -22375,13 +22384,13 @@
         },
         {
           "file": "src/menu_form.c",
-          "find": "  mHandFlip = m[0x56] != 0;",
-          "replace": "  mHandFlip = 0;   /* MUT */",
+          "find": "  f->navFlip = m[0x56] != 0;",
+          "replace": "  f->navFlip = 0;   /* MUT */",
           "why": "the hand is H-flipped on the reserve column ($56)"
         },
         {
           "file": "src/menu_form.c",
-          "find": "  if (!mExchWaveNext || !rom || romLen < 0x3FF7D8) return;",
+          "find": "  if (!due || !rom || romLen < 0x3FF7D8) return;",
           "replace": "  if (1) return;   /* MUT */",
           "why": "the HDMA reads the table the next main-thread step writes"
         }
@@ -22934,9 +22943,9 @@
           "why": "C2/CD43-CD6A runs TWO cursors -- $00 is the roster slot and Y the PANEL POSITION, and C2/CD4F's BMI skips the STA/INY for an empty slot -- so the array is COMPACTED. Writing entry i at index i is the same thing ONLY when the empty slots are trailing, which is why no capture in this repo caught it"
         },
         {
-          "file": "src/menu.c",
-          "find": "    int cid = h->mem[BR_PARTY_CHAR_ID + (pan[r] & 0x3F)] & 7;",
-          "replace": "    int cid = h->mem[BR_PARTY_CHAR_ID + r] & 7; /* MUT: the sprite reads the ROW, not the entry */",
+          "file": "src/menu_form_pic.c",
+          "find": "    mBlitPartySprPose(h, fb, o->panel.charId, o->pose, cx, feet, o->dim);",
+          "replace": "    mBlitPartySprPose(h, fb, r, -1, cx, feet, o->dim); /* MUT: the sprite reads the ROW, not the entry */",
           "why": "under compaction the panel ROW is not the roster SLOT, so a sprite that indexes $2980 by row draws the wrong character (here row 0 would read the EMPTY slot 0x80 and give Crono)"
         },
         {
@@ -22986,9 +22995,9 @@
       "timeout_s": 60,
       "mutations": [
         {
-          "file": "src/menu_form.c",
-          "find": "      int y = 8 + r * MP_PITCH, dim = (pan[r] & 0x40) ? 1 : 0;            // C2/CC4F: locked -> palette 4",
-          "replace": "      int y = 8 + r * MP_PITCH, dim = (r != 0); /* MUT: only the first panel is bright */",
+          "file": "src/menu_form_pic.c",
+          "find": "    mFormPanel(h, fb, &f->member[r], r, tx);",
+          "replace": "    { CtFrameFormMember q = f->member[r]; q.dim = (r != 0); mFormPanel(h, fb, &q, r, tx); } /* MUT: only the first panel is bright */",
           "why": "THE DEFECT THIS CHECK EXISTS FOR: the old renderer picked the first selectable member and dimmed every other panel, so a full three-member party showed two greyed-out members. C2/CC4F acts ONLY where $0F02,X & 0xC0 -- locked or empty"
         },
         {
@@ -23182,15 +23191,15 @@
       "notes": "The shop's picture, graded whole-frame against the oracle (tools/shop_screen_cmp.py; its docstring states the measured alignment: the port opens the shop 22 frames sooner, the peek picture lags one frame, a menu press is read one frame later on the cartridge). What it took, all measured: BG2 = one captured tilemap (identical on every state, menu_shop.h) under the window list FF/BC53 (C2:F376 copies it to $9D99); BG1 = the ROM's $2E00 buffer written at the ROM's own addresses from the ROM's own strings ($FF:C457 $33-$3C) and composed per scanline -- 12-line HDMA bands with +4 scroll steps, mode 2 offset-per-tile columns 2-12 (C2/DB49, 61FF) and 14-29 under the quantity window (C2/DF8C, 216F; entry e applies to column e+1), H scroll 252 from line 193, and the priority bit (OBJ prio 2 sits between BG1 prio 0 and 1); the narrow panel digits (tiles 0x100-0x187, captured) coloured 0/2/7 by C2/DE62; the description is PROPORTIONAL (C2/FA49 -> BG3 tiles 0x101.., the load screen's VWF); the menu sprite machine shows a new pose one frame after it sets it and takes at most one new pose per frame (the $0D73/$0D75 budget); $7A00 is zeroed for ids BC-F1 (C2/9906), so a consumable animates no one; and the OBJ mid grey of the hand and the arrow is 107,99,99, not the baked 106,98,98. RE-ALIGNED 2026-09-24: the port now runs the menu shell's canonical open (menu_shell_timing.md), i.e. the LOGICAL oracle's clock; against the real-time oracle this tool peeks it is one frame earlier (the lag frame inside C2/DACA), so OPEN = 1 and a press lands on the same frame on both sides. All eleven moments stay at 0 px. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (menu.c:6303, shopHdma (the shop's HDMA scroll tables $FF:B8A4.. ): h->rom[] became CtRomByte; the 2-byte value read +1 as before). ==== MUTATION [2].1 RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATIONS [0], [1], [4], [5], [6] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_shop.c; the same edit.",
       "mutations": [
         {
-          "file": "src/menu_shop.c",
+          "file": "src/menu_shop_pic.c",
           "find": "    v = (bytes == 2) ? (CtRomByte(h->rom, 0x400000L, (long)(a + 1)) | (CtRomByte(h->rom, 0x400000L, (long)(a + 2)) << 8)) : CtRomByte(h->rom, 0x400000L, (long)(a + 1));",
           "replace": "    v = (bytes == 2) ? ((CtRomByte(h->rom, 0x400000L, (long)(a + 1)) | (CtRomByte(h->rom, 0x400000L, (long)(a + 2)) << 8)) + 1) : CtRomByte(h->rom, 0x400000L, (long)(a + 1));   // MUT",
           "why": "every scroll band read one line off: all the band-scrolled text (label, gold, list rows, panel) moves a line"
         },
         {
-          "file": "src/menu_shop.c",
-          "find": "    if (qtyOpen && e >= 13 && e <= 28) return 0x16F;",
-          "replace": "    if (qtyOpen && e >= 13 && e <= 27) return 0x16F;   // MUT: C2/DF8C's MVN one word short",
+          "file": "src/menu_shop_pic.c",
+          "find": "    if (f->qtyOpen && e >= 13 && e <= 28) return 0x16F;",
+          "replace": "    if (f->qtyOpen && e >= 13 && e <= 27) return 0x16F;   // MUT: C2/DF8C's MVN one word short",
           "why": "column 29 keeps the list's last price digit beside the quantity window"
         },
         {
@@ -23221,14 +23230,14 @@
           "why": "Crono cheers over a Tonic (anim 0x0B) where the cartridge stands still"
         },
         {
-          "file": "src/menu_shop.c",
-          "find": "      if (h->vwfDraw) h->vwfDraw(fb, desc, SHOP_DESC_X, SHOP_DESC_Y, ctLoaderVwfTone);   // C2/FA49 is a VWF render",
-          "replace": "      if (0) h->vwfDraw(fb, desc, SHOP_DESC_X, SHOP_DESC_Y, ctLoaderVwfTone);   // MUT: the fixed-pitch font",
+          "file": "src/menu_shop_pic.c",
+          "find": "    if (h->vwfDraw) h->vwfDraw(fb, f->desc, SHOP_DESC_X, SHOP_DESC_Y, ctLoaderVwfTone);   // C2/FA49 is a VWF render",
+          "replace": "    if (0) h->vwfDraw(fb, f->desc, SHOP_DESC_X, SHOP_DESC_Y, ctLoaderVwfTone);   // MUT: the fixed-pitch font",
           "why": "the description drawn monospaced: 'Restores 50 HP' is the wrong width and the wrong glyphs"
         },
         {
-          "file": "src/menu_shop.c",
-          "find": "  shopDrawBg1(h, fb, s, &b, qtyOpen, 1);\n",
+          "file": "src/menu_shop_pic.c",
+          "find": "  shopDrawBg1(h, fb, f, &b, 1);\n",
           "replace": "  (void)0;   // MUT: BG1 prio 1 never drawn\n",
           "why": "every text cell vanishes"
         }
@@ -23523,15 +23532,15 @@
           "why": "the settled bar is dark (the climb's ramp) where the cartridge's is light"
         },
         {
-          "file": "src/menu_equip.c",
-          "find": "  else if (prev && cell >= 0 && cell < n) mEqPrevSet(h, charId, gearSlot, cand[cell]);   // C2/A5C3 (the cursor is live)",
-          "replace": "  else (void)prev;   // MUT: no live preview",
+          "file": "src/field_menu.c",
+          "find": "                    : s.cell >= 0 && s.cell < s.candN ? s.cand[s.cell] : -1;   // C2/A5C3 (the cursor is live)",
+          "replace": "                    : -1;   // MUT: no live preview",
           "why": "the Attack stays 11 in white under the Iron Blade"
         },
         {
-          "file": "src/menu.c",
-          "find": "  return mEqPrevNew[k] > mEqPrevOld[k] ? 5 : 2;                    // palette 2 (cyan) / palette 7 (= dim2's tones)",
-          "replace": "  return 5;   // MUT: a lowered stat in the raised colour",
+          "file": "src/menu_equip.c",
+          "find": "  return now == was ? 0 : now > was ? 1 : -1;",
+          "replace": "  return now != was;   // MUT: a lowered stat in the raised colour",
           "why": "the Wood Sword's lower Attack drawn cyan"
         },
         {
@@ -37726,25 +37735,25 @@
       "note_pass": "the X menu from the open to the Item screen, every frame against the logical oracle: the ribbon, the member select, the Equip gear panel's entry slide (C2/A71E), the gear select, the list's refusal and the way back (C2/A85C) for the lead",
       "mutations": [
         {
-          "file": "src/menu_equip.c",
-          "find": "  mChromeRowsTM(fb, ctMenuChromeEquipTM, 8, 25, 2, 13, topA - 64, -1, topA, topA + b26);",
-          "replace": "  mChromeRowsTM(fb, ctMenuChromeEquipTM, 8, 25, 2, 13, topA - 63, -1, topA, topA + b26);   // MUT",
+          "file": "src/menu_equip_pic.c",
+          "find": "  mChromeRowsTM(fb, ctMenuChromeEquipTM, 8, 25, 2, 13, gearTop - EQ_GEAR_TOP, -1, top, CT_MENU_EQUIP_MARBLE_Y);",
+          "replace": "  mChromeRowsTM(fb, ctMenuChromeEquipTM, 8, 25, 2, 13, gearTop - EQ_GEAR_TOP + 1, -1, top, CT_MENU_EQUIP_MARBLE_Y);   // MUT",
           "why": "the new column's band shows map line 319 at its top instead of 320 (row 40): the offset-per-tile arithmetic one line off"
         },
         {
           "file": "src/field_menu.c",
-          "find": "  if (fm->menuStatSub == 1 && fm->menuEqExit >= 2) return EQ_EXIT;",
-          "replace": "  if (fm->menuStatSub == 1 && fm->menuEqExit >= 3) return EQ_EXIT;   // MUT",
+          "find": "  if (fm->menuStatSub == 1 && fm->menuEqExit >= 2) return CT_EQUIP_EXIT;",
+          "replace": "  if (fm->menuStatSub == 1 && fm->menuEqExit >= 3) return CT_EQUIP_EXIT;   // MUT",
           "why": "C2/A85C's setup frame drawn as the gear panel: the hand the 16-bit DEC $0D9A hides is back, and the band's first frame is lost"
         },
         {
           "file": "src/field_menu.c",
-          "find": "  if (fm->menuStatSub == 0 || fm->menuEqSlide == 0) return EQ_SELECT;",
-          "replace": "  if (fm->menuStatSub == 0) return EQ_SELECT;   // MUT",
+          "find": "  if (fm->menuStatSub == 0 || fm->menuEqSlide == 0) return CT_EQUIP_SELECT;",
+          "replace": "  if (fm->menuStatSub == 0) return CT_EQUIP_SELECT;   // MUT",
           "why": "C2/A71E's setup frame (the A frame) drawn as the built panel instead of the member select with its hand"
         },
         {
-          "file": "src/menu_equip.c",
+          "file": "src/menu_equip_pic.c",
           "find": "  mRomTiles4(fb, h, FF + 32L * (tile - 1), 6, 6, 120, 24, FF + pp);",
           "replace": "  mRomTiles4(fb, h, FF + 32L * (tile - 1), 6, 6, 120, 24, FF + pp + 32);   // MUT",
           "why": "the portrait takes the next character's palette (FF:CE78 misread)"
@@ -37778,26 +37787,26 @@
       "mutations": [
         {
           "file": "src/menu_equip.c",
-          "find": "  int d = k > push ? 6 * (k - push) : 0;                // $5D42 - 0x61FF",
-          "replace": "  int d = 0;   // MUT: the party column never moves",
+          "find": "    f->columnUp = k > push ? 6 * (k - push) : 0;          // $5D42 - 0x61FF",
+          "replace": "    (void)push; f->columnUp = 0;   // MUT: the party column never moves",
           "why": "the entry without $0DAB: the picked member's box stays where it was and the new column rises over it"
         },
         {
           "file": "src/menu_equip.c",
-          "find": "  int d = selSlot ? 48 * selSlot - 6 * (j < push ? j : push) : 0;   // ($5D42 & 0x1FF) + 1",
-          "replace": "  int d = 0;   // MUT",
+          "find": "    f->columnUp = s->row ? 48 * s->row - 6 * (j < push ? j : push) : 0;   // ($5D42 & 0x1FF) + 1",
+          "replace": "    (void)push; f->columnUp = 0;   // MUT",
           "why": "the exit without C2/A85C's $5D42 = 48 * $0412 - 1: the party column shows from the top at once"
         },
         {
-          "file": "src/menu_equip.c",
+          "file": "src/menu_equip_pic.c",
           "find": "  int x = CtRomByte(h->rom, 0x400000L, (long)(0x2A2C6 + id));",
           "replace": "  int x = 0;   // MUT: everyone is Lightning",
           "why": "C2:A2C6 ignored: Lucca's Fire plaque becomes Crono's Lightning"
         },
         {
           "file": "src/menu.c",
-          "find": "    if (screen == 0 && use == scratch)",
-          "replace": "    if (0)   // MUT: the box toned with the panels",
+          "find": "  CtMenuChrome(fb, 0, menuOpt, 1);\n",
+          "replace": "  { static uint16_t t[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];   // MUT: the box toned with the panels\n    if (menuOpt) CtMenuChrome(fb, 0, menuOpt, 1);\n    else mChromeTMPal2L(fb, mChromeApplyCharSel(ctMenuChromeRibbonTM[0], t, h->mem[MR_EQUIP_MEMBER_ROW]), 1, ctMenuChromePal, mWinGrad(0), 0); }\n",
           "why": "$FF:BD2E's box copy after C2/9E76 lost: the box cells in the selected member's rows turn orange"
         }
       ],
@@ -37829,20 +37838,20 @@
       "mutations": [
         {
           "file": "src/menu_equip.c",
-          "find": "  int push = (3 - selSlot) * 8;                         // $0D25",
-          "replace": "  int push = 16;   // MUT: every member pushes like the second",
+          "find": "    int push = (3 - s->row) * 8;                          // $0D25",
+          "replace": "    int push = 16;   // MUT: every member pushes like the second",
           "why": "$0D25 fixed: the third member's column starts moving eight steps late"
         },
         {
-          "file": "src/menu_equip.c",
+          "file": "src/menu_equip_pic.c",
           "find": "  long ep = CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE92 + x)) | (CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE93 + x)) << 8);",
           "replace": "  long ep = CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE92)) | (CtRomByte(h->rom, 0x400000L, (long)(FF + 0xCE93)) << 8);   // MUT",
           "why": "every plaque takes the Lightning palette"
         },
         {
           "file": "src/menu.c",
-          "find": "    if (screen == 0 && use == scratch)",
-          "replace": "    if (0)   // MUT: the box toned with the panels",
+          "find": "  CtMenuChrome(fb, 0, menuOpt, 1);\n",
+          "replace": "  { static uint16_t t[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];   // MUT: the box toned with the panels\n    if (menuOpt) CtMenuChrome(fb, 0, menuOpt, 1);\n    else mChromeTMPal2L(fb, mChromeApplyCharSel(ctMenuChromeRibbonTM[0], t, h->mem[MR_EQUIP_MEMBER_ROW]), 1, ctMenuChromePal, mWinGrad(0), 0); }\n",
           "why": "$FF:BD2E's box copy after C2/9E76 lost: the box cells in the selected member's rows turn orange"
         }
       ],
@@ -37955,8 +37964,8 @@
         },
         {
           "file": "src/menu_tech.c",
-          "find": "                         && CtMenuTechFieldUsable(h->mem, charId, tids[k])) ? 3 : 0;",
-          "replace": "                         && CtMenuTechFieldUsable(h->mem, charId, tids[k])) ? 0 : 0;   // MUT: no bright colour",
+          "find": "                && CtMenuTechFieldUsable(h->mem, s->charId, tids[k]);",
+          "replace": "                && 0;   // MUT: no bright colour",
           "why": "C2/BDD3's $08 lost: Slurp (field-usable, $7700 bit 7) drawn white like Cyclone"
         }
       ],
@@ -37994,7 +38003,7 @@
         },
         {
           "file": "src/menu_config.c",
-          "find": "  if (hover || fresh) return;                         // the hover and the build frame (C2/C3B5): bare bar row",
+          "find": "  if (hover || s->fresh) return;                      // the hover and the build frame (C2/C3B5): bare bar row",
           "replace": "  if (hover) return;   // MUT",
           "why": "C2/C3B5's frame drawn with the bar C2/C4BC only stages from the next"
         },
@@ -38166,8 +38175,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "                                               !(fm->s7[MR_HAND_BLINK_MASK] & 1));                        // Form",
-          "replace": "                                                     !((fm->menuT >> 2) & 1));   // MUT",
+          "find": "      .pickBlink = !(fm->s7[MR_HAND_BLINK_MASK] & 1) };",
+          "replace": "      .pickBlink = !((fm->menuT >> 2) & 1) };   // MUT",
           "why": "the pick's hand on the menu clock instead of C2/8B6E"
         }
       ],
@@ -38264,10 +38273,24 @@
           "why": "the open's Equip builder (C2/A0E2) not halving: the first hover's dim panels in the captured colour"
         },
         {
-          "file": "src/field_menu.c",
-          "find": "    int optOnScreen = fm->menuRibbonWait > 0 ? fm->menuOptShown : fm->menuOpt;",
-          "replace": "          int optOnScreen = fm->menuOpt;   // MUT: the new tab",
-          "why": "the Form hover redrawn through the Save tab's build without C2/CC4F's map (the captured roster's dim)"
+          "why": "the Form hover redrawn through the Save tab's build without C2/CC4F's map (the captured roster's dim)",
+          "edits": [
+            {
+              "file": "src/field_menu.c",
+              "find": "    CtMenuRender(mh, fm->fb, fm->menuRibbonWait > 0 ? fm->menuOptShown : fm->menuOpt,",
+              "replace": "    { extern int g_mutTabBuilds; g_mutTabBuilds = fm->menuRibbonWait > 0 && fm->menuOpt != 4; }   // MUT: the new tab\n    CtMenuRender(mh, fm->fb, fm->menuRibbonWait > 0 ? fm->menuOptShown : fm->menuOpt,"
+            },
+            {
+              "file": "src/menu_form_pic.c",
+              "find": "static void mFormChrome(uint8_t* fb, const CtFrameFormMenu* f) {",
+              "replace": "int g_mutTabBuilds;\nstatic void mFormChrome(uint8_t* fb, const CtFrameFormMenu* f) {"
+            },
+            {
+              "file": "src/menu_form_pic.c",
+              "find": "  mFormWindows(tm, scratch, f->member, 8, 23);",
+              "replace": "  if (f->preview && g_mutTabBuilds) memcpy(scratch, tm, sizeof scratch); else mFormWindows(tm, scratch, f->member, 8, 23);"
+            }
+          ]
         }
       ],
       "notes": "tools/menu_audit_cmp.py's wincolour drive: $2991 = A3 poked on both sides (colour 3); X, R x5 over every tab, B. MEASURED on the logical oracle: row 0's colours 8-15 = FF/B210 + 48 from the open; row 4 = row 0 >> 1 & 3DEF from the open's Equip build (zero before it: C2/940D's fill); f171-172 (Form -> Save) the Form hover unchanged. ==== MUTATION(S) [0, 3, 4] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
@@ -38339,26 +38362,26 @@
       "mutations": [
         {
           "file": "src/menu_equip.c",
-          "find": "  if (stage == 0) mEquipCandRows(h, fb, cand, cnt, n, -1, 0, CT_MENU_EQ_LIST_RISE, 0);",
-          "replace": "  if (stage != 1) mEquipCandRows(h, fb, cand, cnt, n, -1, 0, CT_MENU_EQ_LIST_RISE, 0);   // MUT",
+          "find": "    if (s->stage == 0) mRowsFill(h, s, f);",
+          "replace": "    if (s->stage != 1) mRowsFill(h, s, f);   // MUT",
           "why": "the list drawn on C2/9C5E's frame, while its BG3 layer is still off (the port's old picture, f116)"
         },
         {
           "file": "src/menu_equip.c",
-          "find": "                               mHandCursor(h, fb, CtRomByte(rom, 0x400000L, (long)(r)), CtRomByte(rom, 0x400000L, (long)(r + 1)) + yOff); } }",
-          "replace": "                               (void)r; mHandCursor(h, fb, 8, CT_MENU_EQ_LIST_Y + yOff + row * 12); } }   // MUT",
+          "find": "        f->hand = (CtFrameHand){ 1, CtRomByte(h->rom, 0x400000L, r), CtRomByte(h->rom, 0x400000L, r + 1) };",
+          "replace": "        (void)r; f->hand = (CtFrameHand){ 1, 8, 76 + row * 12 };   // MUT",
           "why": "the list hand placed from the text's origin, a line below its nav record"
         },
         {
-          "file": "src/menu_equip.c",
-          "find": "  mSlideTxtClear(); mSlotLabel(h, mSlideTxt, slot, 80); mSlideTxtBlit(fb, s, 64, CT_MENU_EQUIP_MARBLE_Y);",
-          "replace": "  mClipTop = 64; mSlotLabel(h, fb, slot, 80 - s); mClipTop = 0;   // MUT",
+          "file": "src/menu_equip_pic.c",
+          "find": "  mSlideTxtClear();\n  mSlotLabel(h, mSlideTxt, slot, 80);\n  mSlideTxtBlit(fb, EQ_GEAR_TOP - gearTop, top, CT_MENU_EQUIP_MARBLE_Y);",
+          "replace": "  if (gearTop < EQ_GEAR_TOP) { mClipTop = top; mSlotLabel(h, fb, slot, 80 + gearTop - EQ_GEAR_TOP); mClipTop = 0; return; }   // MUT\n  mSlideTxtClear();\n  mSlotLabel(h, mSlideTxt, slot, 80);\n  mSlideTxtBlit(fb, EQ_GEAR_TOP - gearTop, top, CT_MENU_EQUIP_MARBLE_Y);",
           "why": "the label clipped by whole text rows: gone a frame early in the climb, back a frame late in the descent"
         },
         {
           "file": "src/field_menu.c",
-          "find": "                            fm->menuEqListFall == 32 ? fm->menuEqShowCand : fm->menuEqCand,",
-          "replace": "                                  fm->menuEqCand,   // MUT",
+          "find": "      if (back) { s.cand = fm->menuEqShowCand; s.candN = fm->menuEqShowCount; }",
+          "replace": "      if (back) { s.candN = fm->menuEqShowCount; }   // MUT",
           "why": "C2/A64D's frame drawing the committed bag's list: the new rows a frame before C2/A45D writes them"
         }
       ],
@@ -38448,8 +38471,8 @@
         },
         {
           "file": "src/menu_tech.c",
-          "find": "      mHandCursor(h, fb, CtRomByte(h->rom, 0x400000L, (long)(0x3FB7A6L + i * 6)), CtRomByte(h->rom, 0x400000L, (long)(0x3FB7A6L + i * 6 + 1))); }",
-          "replace": "      mHandCursor(h, fb, 128, 60 + i * 12); }   // MUT",
+          "find": "f->hand = mTechNavHand(h, s->tgt >= 0 ? 8 + s->tgt : s->row - s->scroll);",
+          "replace": "{ int i = s->tgt >= 0 ? 8 + s->tgt : s->row - s->scroll;\n    f->hand = s->overlay ? mTechNavHand(h, i) : (CtFrameHand){ 1, 128, 60 + i * 12 }; }   // MUT",
           "why": "the list hand placed from the text, a line below its nav record ($FF:B7A5), and blind to C2/B471's cell 8"
         },
         {
@@ -38460,8 +38483,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "                                                   fm->menuTechTgt, (const uint16_t (*)[2])fm->menuTechShown, fm->menuTechShownMp,",
-          "replace": "                                                         fm->menuTechTgt, (const uint16_t (*)[2])fm->menuTechShown, -1,   // MUT",
+          "find": ".casterMp = fm->menuTechShownMp,",
+          "replace": ".casterMp = -1,   // MUT",
           "why": "the caster panel reading the live MP: the paid MP on screen a frame before C2/BE79 redraws it"
         },
         {
@@ -38522,15 +38545,15 @@
           "why": "the overworld's switch counted as the shell's first step (it runs before the menu block's increment): the ramp a frame early"
         },
         {
-          "file": "src/menu.c",
-          "find": "      if (i != cursor) for (int yy = 16 + i * 32; yy < 48 + i * 32; yy++) mHalfBand[yy] = 1;",
-          "replace": "      (void)0;   // MUT: no band",
+          "file": "src/menu_save_pic.c",
+          "find": "    saveHalfBand(f->cursor);\n    CtMenuChrome(fb, 6, 5, 0);",
+          "replace": "    CtMenuChrome(fb, 6, 5, 0);   // MUT: no band",
           "why": "the chrome's half band lost: the empty slots' frames halved from the capped sum instead"
         },
         {
-          "file": "src/menu.c",
-          "find": "            int v = (fb[o + c] >> 3) + d5[yy];\n            if (v < 0) v = 0;\n            v >>= 1;",
-          "replace": "            int v = (fb[o + c] >> 3);\n            v >>= 1;   // MUT: a bare halve",
+          "file": "src/menu_save_pic.c",
+          "find": "        int v = (fb[o + c] >> 3) + d5[yy];\n        if (v < 0) v = 0;\n        v >>= 1;",
+          "replace": "        int v = (fb[o + c] >> 3);\n        v >>= 1;   // MUT: a bare halve",
           "why": "the band's text halved without the fixed colour: \"No data\" at 14 where the PPU gives 15"
         }
       ],
@@ -39009,14 +39032,14 @@
       "mutations": [
         {
           "file": "src/menu_equip.c",
-          "find": "    p.hpMax = nw;",
-          "replace": "    (void)nw;   // MUT",
+          "find": "  f->picked.hpMax = nw;",
+          "replace": "  (void)nw;   // MUT",
           "why": "the preview's max HP not drawn: the panel keeps 96"
         },
         {
           "file": "src/menu_equip.c",
-          "find": "    mPanelHpMaxDim = (nw == od) ? 0 : (nw > od) ? 5 : 2;",
-          "replace": "    mPanelHpMaxDim = 0;   // MUT",
+          "find": "  f->picked.hpMaxTone = mTone(nw, od);",
+          "replace": "  f->picked.hpMaxTone = 0; (void)od;   // MUT",
           "why": "the preview's max HP in white, not C2/A61F's $0D57 colour"
         },
         {
@@ -39041,9 +39064,9 @@
           "why": "the string task not stepped on the Equip screen: the description never types"
         },
         {
-          "file": "src/menu_equip.c",
-          "find": "      if (h->vwfDraw) h->vwfDraw(fb, d, 24, 188, ctLoaderVwfTone);",
-          "replace": "      if (0) ;   // MUT",
+          "file": "src/menu_equip_pic.c",
+          "find": "    if (h->vwfDraw) h->vwfDraw(fb, f->desc, 24, 188, ctLoaderVwfTone);",
+          "replace": "    if (0) ;   // MUT",
           "why": "the bar in the 8x8 font (the port's old line), not C2/FA49's VWF"
         }
       ],
@@ -39074,9 +39097,9 @@
       "note_pass": "the Tech list's caster panel with too little MP: string 0x20's `MP Used` in C2/BA2F's $0D5E palette (red, the 8-bit MP below $9890's cost), every frame the cartridge's",
       "mutations": [
         {
-          "file": "src/menu.c",
-          "find": "    if ((curMp & 0xFF) < (mpUsed & 0xFF)) mDim = 6;",
-          "replace": "    (void)curMp;   // MUT",
+          "file": "src/menu_tech_pic.c",
+          "find": "    if ((o->panel.mp & 0xFF) < (o->mpUsed & 0xFF)) mDim = 6;",
+          "replace": "    ;   // MUT",
           "why": "C2/BA2F's $0D5E lost: the unaffordable cost in white"
         }
       ],
@@ -39152,7 +39175,7 @@
       "note_pass": "the overwrite prompt on a coloured save, every frame the cartridge's: C2/ED31 op 04's window in the window colour, out of the colour math under its W2 (HDMA ch5, FF/BAE3), the slot hand gone, and the Yes writing in its own frame with the prompt up through C2/CF37's two yields",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_save_pic.c",
           "find": "    mRibbonW2On = 1;",
           "replace": "    mRibbonW2On = 0;   // MUT",
           "why": "the prompt's W2 lost: the Save ramp and band drawn over the prompt"
@@ -39238,14 +39261,14 @@
       "mutations": [
         {
           "file": "src/menu_tech.c",
-          "find": "        else if (i > 0)\n",
-          "replace": "        else if (0)   // MUT\n",
+          "find": "    else if (i > 0)\n",
+          "replace": "    else if (0)   // MUT\n",
           "why": "the partner's own block not drawn (the port's old Dual list: only the caster's sprite)"
         },
         {
           "file": "src/menu.c",
-          "find": "            mTechTabs(fb, (h->mem && h->mem[MR_TECH_TAB] < 3) ? h->mem[MR_TECH_TAB] : 0);",
-          "replace": "            mTechTabs(fb, 0);   // MUT",
+          "find": "            s.tab = (h->mem && h->mem[MR_TECH_TAB] < 3) ? h->mem[MR_TECH_TAB] : 0;",
+          "replace": "            s.tab = 0;   // MUT",
           "why": "the ribbon's Tech preview on tab 0 after B (the port's old hard-coded tab)"
         },
         {
@@ -39436,10 +39459,10 @@
       "note_pass": "the boot Load screen (screen $0E) with a save made in window colour 3: the slot drawn in its own colour (C2/D266 $0D79 = 03, tiles 0x300 + 20 v, row slot + 1), the whole screen the cartridge's",
       "mutations": [
         {
-          "file": "src/menu.c",
-          "find": "v = h->sram[CtMenuSaveSlotBase(i) + 0x0591] & 7;",
-          "replace": "v = 0;   /* MUT */",
-          "why": "the loader reads no slot colour: the saved slot in the default colour (the port's old screen). The read itself, C2/D266's $0591 & 7: since d9ef0da the list draws inside the shell, whose per-frame CtMenuSaveSlotColours call (field.c) reads the same battery, so dropping CtMenuRenderLoader's own call changed nothing and survived"
+          "file": "src/menu_save.c",
+          "find": "    o->colour = valid ? h->sram[CtMenuSaveSlotBase(i) + 0x0591] & 7 : 0;",
+          "replace": "    o->colour = 0;   /* MUT */",
+          "why": "the loader reads no slot colour: the saved slot in the default colour (the port's old screen). The read itself, C2/D266's $0591 & 7: mSaveSlotColours in CtMenuDrawLoader is the only place the colours are set for this screen, since 2026-12-22"
         },
         {
           "file": "src/menu.c",
@@ -39668,14 +39691,14 @@
         },
         {
           "file": "src/menu_equip.c",
-          "find": "  int r0 = slideO > 0 ? scroll - 1 : scroll, k0 = slideO > 0 ? 0 : -1;   // Down: the old window + the new bottom row;\n",
-          "replace": "  int r0 = slideO > 0 ? scroll - 1 : scroll - 1, k0 = 0;   // MUT\n",
+          "find": "  f->row0 = s->slideO < 0 ? -1 : 0;\n  f->rowN = s->slideO ? CT_EQUIP_ROWS + 1 : CT_EQUIP_ROWS;\n  const int first = s->slideO > 0 ? s->scroll - 1 : s->scroll;\n",
+          "replace": "  f->row0 = 0;   // MUT\n  f->rowN = s->slideO ? CT_EQUIP_ROWS + 1 : CT_EQUIP_ROWS;\n  const int first = s->slideO ? s->scroll - 1 : s->scroll;\n",
           "why": "an Up drawn like a Down: the strip without the incoming top row"
         },
         {
           "file": "src/field_menu.c",
-          "find": "                            fm->menuEqSlideStep ? fm->menuEqPrevId : -1, fm->menuEqSlideO);   // C2/EB1F's strip",
-          "replace": "                            -1, fm->menuEqSlideO);   // MUT",
+          "find": "        s.previewId = fm->menuEqSlideStep && fm->menuEqPrevId >= 0 ? fm->menuEqPrevId\n                    : s.cell",
+          "replace": "        s.previewId = /* MUT */ s.cell",
           "why": "the preview follows the cursor through the slide (C2/A5C3 is not reached until the loop ends)"
         },
         {
@@ -39801,7 +39824,7 @@
       "note_pass": "a 16-item buy list (shop $09) on the cartridge's frames: C2/8BB8's arrows on C2/DC7B's seeds (2AF0, 5400 over the count) with the backdrop black past the chrome, C2/D82B's one-row slide over BG1's bands (lines 48-143, the incoming row in slot 8), and the L/R page whose rows show a frame late (C2/D7E7's yield: the upload is the next frame's C2/D7F1)",
       "mutations": [
         {
-          "file": "src/menu_shop.c",
+          "file": "src/menu_shop_pic.c",
           "find": "  memset(fb, 0, (size_t)MW * MH * 3);\n",
           "replace": "  (void)0;   // MUT\n",
           "why": "no backdrop: the arrow's pixels past the chrome stay on its off frames"
@@ -39813,8 +39836,8 @@
           "why": "the buy list spawns no scrollbar"
         },
         {
-          "file": "src/menu_shop.c",
-          "find": "  if (s->slideO && !s->equipHdma && L - 1 >= 48 && L - 1 < 144) {\n",
+          "file": "src/menu_shop_pic.c",
+          "find": "  if (f->slide && !f->equipLines && L - 1 >= 48 && L - 1 < 144) {\n",
           "replace": "  if (0) {   // MUT\n",
           "why": "the bands never move: the buffer's old rows shown still through the slide"
         },
@@ -39826,8 +39849,8 @@
         },
         {
           "file": "src/menu_shop.c",
-          "find": "      int x = r + (sdir ? (showSell ? s->sellScroll : s->buyScroll) : (showSell ? s->shownSellScroll : s->shownBuyScroll)) - sdir;\n",
-          "replace": "      int x = r + (showSell ? s->sellScroll : s->buyScroll) - sdir;   // MUT\n",
+          "find": "      int x = r + (sdir ? (sell ? s->sellScroll : s->buyScroll) : (sell ? s->shownSellScroll : s->shownBuyScroll)) - sdir;\n",
+          "replace": "      int x = r + (sell ? s->sellScroll : s->buyScroll) - sdir;   // MUT\n",
           "why": "the rows from the live scroll: a page's new rows on its own frame"
         }
       ],
@@ -39894,8 +39917,8 @@
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "  if (mPanelScroll < 0) return row;\n",
-          "replace": "  return row;   // MUT\n",
+          "find": "int mWindowSlot(const uint8_t* mem, int scroll, int row) {\n",
+          "replace": "int mWindowSlot(const uint8_t* mem, int scroll, int row) {\n  return row;   // MUT\n",
           "why": "the window ignored: the panels are always the three active slots, Marle never shows"
         },
         {
@@ -39905,9 +39928,9 @@
           "why": "no C2/9DAF slide: the window jumps a member and $71 never settles"
         },
         {
-          "file": "src/menu_equip.c",
-          "find": "  mChromeRowsTM(fb, cs, 2, 7, 2, 13, (dir > 0 ? 144 : -48) - d, 1, 16, 160);\n",
-          "replace": "  mChromeRowsTM(fb, cs, 2, 7, 2, 13, (dir > 0 ? 144 : -48) - d, 0, 16, 160);   // MUT\n",
+          "file": "src/menu_equip_pic.c",
+          "find": "(below ? 144 : -48) - d, 1, 16, 160);",
+          "replace": "(below ? 144 : -48) - d, 0, 16, 160);   // MUT",
           "why": "the incoming box bright instead of C2/9EB0's dim (Y = 100C)"
         },
         {
@@ -39959,15 +39982,15 @@
       "note_pass": "the whole-roster member select scrolled a member down and back up (C2/9DAF, $0D22 +4 / -4): the member coming in above slides down into the column, every frame the cartridge's",
       "mutations": [
         {
-          "file": "src/menu_equip.c",
-          "find": "  int base = dir > 0 ? 0 : MP_PITCH;                     // (an Up's row -1 would sit above the layer: all one row lower)\n",
+          "file": "src/menu_equip_pic.c",
+          "find": "  int base = below ? 0 : MP_PITCH;                     // (an Up's row -1 would sit above the layer: all one row lower)\n",
           "replace": "  int base = 0;   // MUT\n",
           "why": "an Up's incoming panel drawn above the layer and lost"
         },
         {
-          "file": "src/menu.c",
-          "find": "static int mCharSelSlot(void) {\n  if (!g_charSelMem) return -1;\n  for (int k = 0; k < 3; k++) {\n    int sl = mPanelRowSlot(g_charSelMem, k);\n",
-          "replace": "static int mCharSelSlot(void) {\n  if (!g_charSelMem) return -1;\n  for (int k = 0; k < 3; k++) {\n    int sl = k;   // MUT\n",
+          "file": "src/menu_equip.c",
+          "find": "  f->brightRow = brightRow;\n",
+          "replace": "  { const int c = mRowChar(m, scroll, brightRow, -1);   // MUT: by the $2980 slot\n    f->brightRow = -1; for (int k = 0; k < 3; k++) if (m[BR_PARTY_CHAR_ID + k] == c) f->brightRow = k; }\n",
           "why": "C2/9E76's bright box found by $2980 slot, not by the window's row: a reserve member's box stays dark"
         }
       ],
@@ -39998,9 +40021,9 @@
       "note_pass": "the Tech screen's member column over the whole roster on the cartridge's frames: its OWN window ($0419 / $041A over $85, C2/BA4F's scrollbar 1278), C2/EA53 over cells 0B-0D, C2/B568's scroll and C2/B5C8's slide -- BG1 and the sprites 4 px a frame inside the band the slide's TM table narrows to lines 24-151, the boxes still",
       "mutations": [
         {
-          "file": "src/field_menu.c",
-          "find": "                         : fm->menuScreen == 3 || (fm->menuScreen == 0 && ro == 2) ? fm->s7[MR_TECH_MEMBER_SCROLL] : -1); }\n  fieldMenuDrawBegin(fm, &mh);",
-          "replace": "                         : -1); }   // MUT\n  fieldMenuDrawBegin(fm, &mh);",
+          "file": "src/menu_tech.c",
+          "find": "mWindowSlot(h->mem, h->mem[MR_TECH_MEMBER_SCROLL], f->slide > 0 ? k - 1 : k)",
+          "replace": "(f->slide > 0 ? k - 1 : k)",
           "why": "the Tech column draws the three active slots: Marle never shows"
         },
         {
@@ -40010,13 +40033,13 @@
           "why": "no C2/B5C8 slide: the column jumps a member"
         },
         {
-          "file": "src/menu_equip.c",
-          "find": "  mSlideTxtBlitX(fb, d + base, 24, 152, 16, 120);\n",
-          "replace": "  mSlideTxtBlitX(fb, d + base, 16, 160, 16, 120);   // MUT\n",
+          "file": "src/menu_tech_pic.c",
+          "find": "  for (int y = 24; y < 152; y++)\n",
+          "replace": "  for (int y = 16; y < 160; y++)   // MUT\n",
           "why": "the slide's text and sprites shown over lines 16-159 (the settled band), not the slide's 24-151"
         },
         {
-          "file": "src/menu_equip.c",
+          "file": "src/menu_tech_pic.c",
           "find": "  const int8_t* gk = mChromeRowsGrad; mChromeRowsGrad = mWinGrad(2);   // (the Tech screen's window ramp: option 2's)\n",
           "replace": "  const int8_t* gk = mChromeRowsGrad; mChromeRowsGrad = 0;   // MUT\n",
           "why": "the column's boxes redrawn on option 0's window ramp"
@@ -40056,14 +40079,14 @@
       "mutations": [
         {
           "file": "src/menu_tech.c",
-          "find": "    if (tab == 0 && row >= 0 && row < n && dim[row] && h->mem && g_techListRan) {\n",
-          "replace": "    if (0) {   // MUT\n",
+          "find": "  if (!s->overlay && tab == 0 && rowOk && dim[s->row] && s->listRan) {\n",
+          "replace": "  if (0) {   // MUT\n",
           "why": "no C2/BDEB block"
         },
         {
           "file": "src/menu_tech.c",
-          "find": "    if (tab == 0 && row >= 0 && row < n && dim[row] && h->mem && g_techListRan) {\n",
-          "replace": "    if (tab == 0 && row >= 0 && row < n && dim[row] && h->mem) {   // MUT\n",
+          "find": "  if (!s->overlay && tab == 0 && rowOk && dim[s->row] && s->listRan) {\n",
+          "replace": "  if (!s->overlay && tab == 0 && rowOk && dim[s->row]) {   // MUT\n",
           "why": "the block on the A's frame, before the list's handler has run"
         }
       ],
@@ -40095,8 +40118,8 @@
       "mutations": [
         {
           "file": "src/menu_tech.c",
-          "find": "    mDim = dim[k] ? 2 : (h->mem && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]                     // 2BDCF BIT $78 / BMI\n",
-          "replace": "    mDim = dim[k] ? 2 : (h->mem   // MUT\n",
+          "find": "    r->usable = !dim[k] && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]                       // 2BDCF BIT $78 / BMI\n",
+          "replace": "    r->usable = !dim[k]   // MUT\n",
           "why": "a reserve caster's field-usable techs in their bright colour"
         },
         {
@@ -40180,8 +40203,8 @@
           "why": "no slide: the list jumps a row"
         },
         {
-          "file": "src/menu_shop.c",
-          "find": "    if (s->eqSlideO && s->equipHdma && y >= 48 && y < 144) {                    // C2/EB1F's table over the list's\n",
+          "file": "src/menu_shop_pic.c",
+          "find": "    if (f->equipSlide && f->equipLines && y >= 48 && y < 144) {                    // C2/EB1F's table over the list's\n",
           "replace": "    if (0) {   // MUT\n",
           "why": "the bands never move: the old window shown still through the slide"
         },
@@ -40275,15 +40298,15 @@
           "why": "C2/E40E one frame cheaper"
         },
         {
-          "file": "src/menu.c",
+          "file": "src/menu_config_pic.c",
           "find": "    int L = y + 1, line = (L + (L < 80 ? -1 : 3)) & 0xFF;",
           "replace": "    int L = y + 1, line = (L + (L < 80 ? -1 : -1)) & 0xFF;   /* MUT */",
           "why": "BG1's V scroll without $FF:BA1B's second record (3 from line 0x50): the row words and the description window's title band 4 lines off"
         },
         {
           "file": "src/menu.c",
-          "find": "  { long nd = 0x3FB7FBL + 6L * (row & 1);",
-          "replace": "  { long nd = 0x3FB7FBL;   /* MUT */",
+          "find": "  long nd = 0x3FB7FBL + 6L * (row & 1);",
+          "replace": "  long nd = 0x3FB7FBL;   /* MUT */",
           "why": "the hand always at the graph's first node: WAIT's hand on ACTIVE"
         },
         {
@@ -49591,8 +49614,8 @@
       "mutations": [
         {
           "file": "src/menu_equip.c",
-          "find": "    mText(h, fb, nm, 24, CT_MENU_EQ_LIST_Y + yOff + row * 12);   // the name only: C2/A59A draws no count ($0F62,\n",
-          "replace": "    mText(h, fb, nm, 24, CT_MENU_EQ_LIST_Y + yOff + row * 12);   // MUT\n    if (cnt[i] > 1) mNumR(h, fb, cnt[i], 116, CT_MENU_EQ_LIST_Y + yOff + row * 12);\n",
+          "find": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], sizeof f->row[k]);\n",
+          "replace": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], sizeof f->row[k]);\n    if (i >= 0 && i < s->candN) { int id = s->cand[i], n = 0; for (int q = 0; q < 0xF2; q++) if (h->mem[BR_INVENTORY_ID + q] == id) n = h->mem[BR_INVENTORY_COUNT + q];\n                                         size_t l = strlen(f->row[k]); if (n > 1 && !s->slideO) snprintf(f->row[k] + l, sizeof f->row[k] - l, \" %d\", n); }   // MUT\n",
           "why": "the count C2/8953 keeps in $0F62 drawn after the name (the port's old row, the user's report 2026-10-09)"
         }
       ],
@@ -49621,8 +49644,8 @@
       "mutations": [
         {
           "file": "src/menu_equip.c",
-          "find": "    mText(h, mListStrip, nm, 24, y);                                   // (C2/9F84's A59A: the name only)\n",
-          "replace": "    mText(h, mListStrip, nm, 24, y);   // MUT\n    if (cnt[i] > 1) mNumR(h, mListStrip, cnt[i], 116, y);\n",
+          "find": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], sizeof f->row[k]);\n",
+          "replace": "    if (i >= 0 && i < s->candN) CtMenuItemName(h->rom, h->romLen, s->cand[i], f->row[k], sizeof f->row[k]);\n    if (i >= 0 && i < s->candN) { int id = s->cand[i], n = 0; for (int q = 0; q < 0xF2; q++) if (h->mem[BR_INVENTORY_ID + q] == id) n = h->mem[BR_INVENTORY_COUNT + q];\n                                         size_t l = strlen(f->row[k]); if (n > 1 && s->slideO) snprintf(f->row[k] + l, sizeof f->row[k] - l, \" %d\", n); }   // MUT\n",
           "why": "the count drawn on the sliding strip's rows (C2/9F84 stages it in $04CA, A59A never reads it)"
         }
       ],
@@ -54225,8 +54248,8 @@
       "mutations": [
         {
           "file": "src/menu_tech.c",
-          "find": "    if (tids[k] >= 0 && tids[k] <= 0xFF && nm[0]) {",
-          "replace": "    if (0) {   /* MUT: the name without its first cell */",
+          "find": "    r->magic = mnuRom((long)ROM_TECH_NAMES + (long)tids[k] * ROM_ITEM_STRIDE) == 0x2F;",
+          "replace": "    r->magic = 0;   /* MUT: the name without its first cell */",
           "why": "the star is gone and every magic tech's name starts a cell early: 130b's picture differs"
         },
         {
@@ -56254,12 +56277,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the exchange's cursor hand is in front of the picked cell's second hand, as on the cartridge",
-      "notes": "THE PICKED CELL'S SECOND HAND IS BEHIND THE CURSOR'S (menu.c CtMenuRenderExchange; disasm/notes/menu2_form_screen.md, the 2026-11-15 section). C2/8A45 lays the second hand in `$0774` (x + 2, y - 1, the word `$0DA1` the first had at the pick) on the blink's visible half (`JSR C2/8B6E / BCS`: `$0DA0` bit 0 clear); the cursor's is `$0770`, the entry before it, so where they overlap the cursor's is in front -- as the port already drew the Form and Item screens. MEASURED on the rule's cartridge, playthrough leg 130 (Lucca picked on f11634, the cursor still on her): `$0DA0/$0DA3` step alike on both sides and the cursor's hand shows whole; the port drew the second on top (70 px, four frames in eight, f11641-f11668). RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_form.c; the same edit.",
+      "notes": "THE PICKED CELL'S SECOND HAND IS BEHIND THE CURSOR'S (menu_form_pic.c CtMenuDrawExch; disasm/notes/menu2_form_screen.md, the 2026-11-15 section). C2/8A45 lays the second hand in `$0774` (x + 2, y - 1, the word `$0DA1` the first had at the pick) on the blink's visible half (`JSR C2/8B6E / BCS`: `$0DA0` bit 0 clear); the cursor's is `$0770`, the entry before it, so where they overlap the cursor's is in front -- as the port already drew the Form and Item screens. MEASURED on the rule's cartridge, playthrough leg 130 (Lucca picked on f11634, the cursor still on her): `$0DA0/$0DA3` step alike on both sides and the cursor's hand shows whole; the port drew the second on top (70 px, four frames in eight, f11641-f11668). RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_form.c; the same edit.",
       "mutations": [
         {
-          "file": "src/menu_form.c",
-          "find": "  mHandCursor(h, fb, m[MR_NAV_NODE + c * 6], m[MR_NAV_NODE + 1 + c * 6]);",
-          "replace": "  mHandCursor(h, fb, m[MR_NAV_NODE + c * 6], m[MR_NAV_NODE + 1 + c * 6]); if (m[MR_FORM_PICK_FIRST] != 0xFF && pickBlink) { int pc = m[MR_PIN_HAND_CELL] & 0x0F; if (pc > 6) pc = 6; mHandFlip = pc >= 3; mHandCursor(h, fb, m[MR_NAV_NODE + pc * 6] + 2, m[MR_NAV_NODE + 1 + pc * 6] - 1); } /* MUT: the second hand on top */",
+          "file": "src/menu_form_pic.c",
+          "find": "  mExchHand(h, fb, &f->nav, f->navFlip);",
+          "replace": "  mExchHand(h, fb, &f->nav, f->navFlip); mExchHand(h, fb, &f->picked, f->pickedFlip);   /* MUT: the second hand over the cursor's */",
           "why": "the second hand is $0774, the OAM entry after the cursor's $0770"
         }
       ]
@@ -61127,8 +61150,8 @@
       "mutations": [
         {
           "file": "src/menu_tech.c",
-          "find": "    if (casterHp >= 0) pp.hp = casterHp;                           // (THE CASTER'S HP AS LAST DRAWN)",
-          "replace": "    (void)casterHp; /* MUT: the sheet's HP */",
+          "find": "    if (s->casterHp >= 0) c->panel.hp = s->casterHp;               // (THE CASTER'S HP AS LAST DRAWN)",
+          "replace": "    /* MUT: the sheet's HP */",
           "why": "the caster panel keeps the HP it was drawn with"
         }
       ]
@@ -61157,10 +61180,10 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the Tech screen's TM lines come from the pack without the dump",
-      "notes": "THE TECH SCREEN'S TM LINES IN THE PACK. menu.c mTechObjRows reads the record FF/BBDA (HDMA channel 2's TM bands, field-picture-tech-screen-lines-without-obj) through the ROM view; assets/rom_closure.py's menu_tables packs it ('tech screen TM lines ($FF:BBDA)', 12 bytes). Playthrough leg 155 f28800, the port with and without the dump: 0 px. A table missing from the pack reads 0 with no dump (the record's length 0: no line hides OBJ).",
+      "notes": "THE TECH SCREEN'S TM LINES IN THE PACK. menu_tech_pic.c mTechObjRows reads the record FF/BBDA (HDMA channel 2's TM bands, field-picture-tech-screen-lines-without-obj) through the ROM view; assets/rom_closure.py's menu_tables packs it ('tech screen TM lines ($FF:BBDA)', 12 bytes). Playthrough leg 155 f28800, the port with and without the dump: 0 px. A table missing from the pack reads 0 with no dump (the record's length 0: no line hides OBJ).",
       "mutations": [
         {
-          "file": "src/menu.c",
+          "file": "src/menu_tech_pic.c",
           "find": "    const int n = CtRomByte(h->rom, 0x400000L, ROM_TECH_TM_F);",
           "replace": "    const int n = h->rom[ROM_TECH_TM_F]; /* MUT: the image, not the ROM view */",
           "why": "the record is read through the ROM view, whose pack serves it with no dump"
@@ -61191,11 +61214,11 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the Tech screen's lines 1-16 carry no OBJ: a cast pose's rows above the windows are not drawn",
-      "notes": "THE TECH SCREEN'S TM LINES. HDMA channel 2 writes $212C a band at a time from $7E:9100, which the menu's copier C2/F362 fills with the record at FF/BBDA (length 0B; `10 02 | 70 17 | 20 17 | 30 06 | 10 02 | 00`): TM 02 on lines 1-16, 17 to line 160, 06 to 208, 02 below. Playthrough leg 155 (the screen entered on f28555, `$9100..` written by C2:F376; `--hdma` on f28800 reads the bands): the target overlay of Marle's `Heal` -- her cast pose, block 7, OAM 93 at (16,8) attribute 24 -- has no pixel above line 16 on the cartridge; the port drew the six rows of her hair (20 px; leg 143 f55500 16 px). menu.c mTechObjRows reads the record through the ROM view (the pack's `tech screen TM lines`, assets/rom_closure.py). On the cartridge's clock; a still screen, graded at the fight-free lag -1. RE-PIN only with the cartridge's picture in hand.",
+      "notes": "THE TECH SCREEN'S TM LINES. HDMA channel 2 writes $212C a band at a time from $7E:9100, which the menu's copier C2/F362 fills with the record at FF/BBDA (length 0B; `10 02 | 70 17 | 20 17 | 30 06 | 10 02 | 00`): TM 02 on lines 1-16, 17 to line 160, 06 to 208, 02 below. Playthrough leg 155 (the screen entered on f28555, `$9100..` written by C2:F376; `--hdma` on f28800 reads the bands): the target overlay of Marle's `Heal` -- her cast pose, block 7, OAM 93 at (16,8) attribute 24 -- has no pixel above line 16 on the cartridge; the port drew the six rows of her hair (20 px; leg 143 f55500 16 px). menu_tech_pic.c mTechObjRows reads the record through the ROM view (the pack's `tech screen TM lines`, assets/rom_closure.py). On the cartridge's clock; a still screen, graded at the fight-free lag -1. RE-PIN only with the cartridge's picture in hand.",
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "      if (mSprRowsOn && !mSprRowsOn[dy]) continue;                // (a line whose TM has no OBJ: mTechObjRows)",
+          "find": "      if (mSprRowsOn && !mSprRowsOn[dy]) continue;                // (a line whose TM has no OBJ: menu_tech_pic.c)",
           "replace": "      /* MUT: a party sprite is plotted on every row */",
           "why": "TM has no OBJ on lines 1-16 of the Tech screen"
         }
@@ -63095,15 +63118,29 @@
       "notes": "THE PANEL'S ATK ICON IS THE CHARACTER'S; AN EMPTY SLOT'S NAME IS ITS BLANK RECORD. MEASURED on the rule's cartridge, playthrough leg 125 (the Blackbird, $0D7E = FF, the weapons confiscated: Marle's and Lucca's weapon id 00, Ayla's 45; derived by a subagent, the routine read with romdis): the panel builder C2/A216 calls C2/A1EF (`LDA $9A90 / AND #0007 / STA $0D4D / ... LDA #0020 / TSB $0D4D`, $9A90 = C2/8820's copy of the sheet, byte 0 the character id) and its display list FF:BE0E's string 0 writes the ATK row with code 07 (C2/F071): the cell is the word at $0D4D, tile 0x20 | id -- the weapon id (+0x29) is never read. The cartridge's BG1 map at f67400: 0021 (Marle), 1022 (Lucca), 1025 (Ayla). The port took the icon from the weapon's $CC:0B5E record byte 0, all EF for id 00: no icon. And the detail's equipment rows (C2/A22F -> C2/A6F0 -> C2/F2DC) write each slot's 11-byte name record as it is; the empty slots' ids (00 / 5A / 7B / 94) are all EF, blank cells; the port printed the id in hex (`7B` under LEVEL35). Before the confiscation the two icon sources agreed (each member equips only his own weapon type). menu.c mPanelAtkDefOne / mEquipCharPanel / mDetailRight. f67400: 137 px -> 0 px at port -2 (the other offsets are the fade-in's brightness). On the cartridge's clock. ==== MUTATIONS [0], [1] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 125_blackbird_wing`; with field-picture-confiscated-bag-item-preview-has-no-rows-vs-cartridge, field-picture-fx-object-keeps-its-own-priority-vs-cartridge, field-picture-fight-ships-whole-runs-of-the-zeroed-mirror-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
       "mutations": [
         {
-          "file": "src/menu_equip.c",
-          "find": "  const uint8_t* wic = gen_opt0_icon_tiles[charId & 7];   // (the party panel's code 07 cell)",
-          "replace": "  const uint8_t* wic = mEquipIcon(sh[SH_WEAPON]);   /* MUT */",
+          "edits": [
+            {
+              "file": "src/menu.c",
+              "find": "int CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out) {\n",
+              "replace": "int mMutWeapon[8];   /* MUT */\nint CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out) {\n"
+            },
+            {
+              "file": "src/menu.c",
+              "find": "  out->hpMaxDim = 0;\n",
+              "replace": "  out->hpMaxDim = 0;\n  mMutWeapon[out->charId] = sh[0x29];   /* MUT */\n"
+            },
+            {
+              "file": "src/menu_equip_pic.c",
+              "find": "  const uint8_t* wic = gen_opt0_icon_tiles[charId & 7];   // (the party panel's code 07 cell)",
+              "replace": "  extern int mMutWeapon[8]; const uint8_t* wic = mEquipIcon(mMutWeapon[charId & 7]);   /* MUT */"
+            }
+          ],
           "why": "the panel's icon from the weapon: none with the weapon confiscated"
         },
         {
           "file": "src/menu_equip.c",
-          "find": "    if (eq[i]) CtMenuItemName(h->rom, h->romLen, eq[i], nm, sizeof nm);",
-          "replace": "    if (eq[i] && !CtMenuItemName(h->rom, h->romLen, eq[i], nm, sizeof nm)) snprintf(nm, sizeof nm, \"%02X\", eq[i]);  /* MUT */",
+          "find": "    if (eq[i]) CtMenuItemName(h->rom, h->romLen, eq[i], o->gear[i], sizeof o->gear[i]);",
+          "replace": "    if (eq[i] && !CtMenuItemName(h->rom, h->romLen, eq[i], o->gear[i], sizeof o->gear[i])) snprintf(o->gear[i], sizeof o->gear[i], \"%02X\", eq[i]);  /* MUT */",
           "why": "an empty slot's blank name printed as its id in hex"
         }
       ],
@@ -63653,8 +63690,8 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "pic == EQ_EXIT) CtMenuClockCells(mh->mem, 1);",
-          "replace": "pic == EQ_EXIT) CtMenuClockCells(mh->mem, 0);   /* MUT */",
+          "find": "view == CT_EQUIP_EXIT) CtMenuClockCells(mh->mem, 1);",
+          "replace": "view == CT_EQUIP_EXIT) CtMenuClockCells(mh->mem, 0);   /* MUT */",
           "why": "the way back's TIME cells are drawn from the live clock: 05:05 slides in where the cartridge's tilemap says 05:04"
         }
       ],

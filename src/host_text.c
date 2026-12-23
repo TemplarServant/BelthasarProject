@@ -621,7 +621,7 @@ void drawMenuGlyphSave(uint8_t* fb, int code, int x, int y) {
   drawMenuGlyphP(fb, code, x, y, PAL);
 }
 // (The non-cursor rows' 115/24/8 dim is not a palette but the PPU's windowed half colour math, applied by
-//  CtMenuRenderSave as a band halve.)
+//  CtMenuDrawSave as a band halve.)
 // The two VWF hooks the load screen needs (menu.h): the dialogue font (host approximations; bank C2's own engine is vwf.c).
 // A space is 4 px there and here -- cGlyphW has no entry for it.
 int mVwfWidth(const char* s) {
