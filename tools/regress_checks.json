@@ -59153,8 +59153,13 @@
           "edits": [
             {
               "file": "src/battle.c",
-              "find": "  if (!wasFrozen) battleMoveStepper(h);                            // CF/EFAF: the NMI's, whatever the main loop is doing\n  battleLinkParts(h);                                              // CF/E75C -> CF/F9D3, every frame\n  // ...and the compose, the service's last step (CF/E778 JSR CF/E83A): everything above this line is the service's in\n  // the ROM too -- the action's engines CF/EC78 / CF/ECC2 / CF/E781 (battleAdvanceAction), the stepper, the link --\n  // and what follows is the main loop's iteration, whose poses the next frame's compose reads.\n  if (!h->composeHeld) { battleOamCompose(h); battleOamPosesKeep(h); }   // CF/E778 JSR CF/E83A: the service's last step\n  if (h->schedWalk && !battleDeathHold(h) && h->demoDispatchAt < 0) battleWalkDispatch(h);",
+              "find": "  if (!wasFrozen) battleMoveStepper(h);                            // CF/EFAF: the NMI's, whatever the main loop is doing\n  battleLinkParts(h);                                              // CF/E75C -> CF/F9D3, every frame\n  // ...and the compose, the service's last step (CF/E778 JSR CF/E83A): everything above this line is the service's in\n  // the ROM too -- the action's engines CF/EC78 / CF/ECC2 / CF/E781 (battleAdvanceAction), the stepper, the link --\n  // and what follows is the main loop's iteration, whose poses the next frame's compose reads.\n  if (!h->composeHeld) { battleOamCompose(h); battleOamPosesKeep(h); }   // CF/E778 JSR CF/E83A: the service's last step",
               "replace": "  if (h->schedWalk && !battleDeathHold(h) && h->demoDispatchAt < 0) battleWalkDispatch(h);   /* MUT: the walk ahead of the NMI's stepper */\n  if (!wasFrozen) battleMoveStepper(h);\n  battleLinkParts(h);\n  if (!h->composeHeld) { battleOamCompose(h); battleOamPosesKeep(h); }   // CF/E778 JSR CF/E83A: the service's last step"
+            },
+            {
+              "file": "src/battle.c",
+              "find": "  if (h->schedWalk && !battleDeathHold(h) && h->demoDispatchAt < 0) battleWalkDispatch(h);\n",
+              "replace": ""
             }
           ],
           "why": "a frame is its NMI and then the main loop: the re-aim at f20016 reads enemy seat 6's foot of that frame, (9C,96), and stores facing 02; ahead of the stepper it reads (9B,97) and stores 01"
@@ -70984,6 +70989,130 @@
         }
       ],
       "notes": "disasm/notes/pad_readers.md. GATO's fight through the field's own start (tools/battle_ab.py's fixture, the map in $2993). The port's menu pass is up to four frames off the cartridge's with the factory's map as well, so the changes are compared in order and within a pass. A re-pin is right only when the drive changes."
+    },
+    {
+      "name": "start-pause-on-the-field-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/start_pause_cmp.py",
+        "field"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram",
+        "saves/field_re/s439_marle_choice_lake.state",
+        "saves/field_re/s439_marle_choice.lakewram",
+        "saves/field_re/scene7_talk_obj13.state",
+        "saves/field_re/scene7_talk_obj13.lakewram",
+        "saves/field_re/scene468_stairs_to_120.state",
+        "tools/battle_ab.py",
+        "tools/button_map_cmp.py",
+        "tools/start_pause_cmp.py"
+      ],
+      "expect": [
+        "start-pause: field walk: paused f29-90, 129 frames, 0 differ, 28 pictures, 0 differ, music in the pause: 62 frames, 0 off by 5%",
+        "start-pause: field scene: paused never, 173 frames, 0 differ, 23 pictures, 0 differ",
+        "start-pause: field text: paused f41-72, 111 frames, 0 differ, 24 pictures, 0 differ",
+        "start-pause: field door: paused f21-52, 111 frames, 0 differ, 20 pictures, 0 differ",
+        "start-pause: field black: paused f29-60, 119 frames, 0 differ"
+      ],
+      "pin": [
+        "^start-pause: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "Start on the field halves the brightness and holds the map, the scripts, the boxes, the fades, the clock and the rolls until Start again, with the music going on, frame for frame with the cartridge; a scene that holds the control refuses it",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "  if (fm->s7[0x0111] || !CtSceneExplore(fm->f.vm)) return;   // C0/18E0 / 18E4",
+          "replace": "  if (fm->s7[0x0111]) return;   // MUT: $011F not asked",
+          "why": "C0/18E4 refuses the pause while $011F = 0 (scene)."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "      fm->s7[FR_HDMA_BUILD_FLAGS] = 0;                       // C0/1908 STZ $53\n",
+          "replace": "",
+          "why": "C0/1909 keeps $0153 at 0 while the pause stands (walk, text)."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "      CtSceneSkipPadLatch(fm->f.vm);                         // (C0/0097 ran before the pause)\n",
+          "replace": "",
+          "why": "C0/0097-009F ran before the pause: the Start that ends it is not latched into $0151 (walk, text: $0150)."
+        },
+        {
+          "file": "src/field.c",
+          "find": "    if (fm->menuPhase != MENU_PHASE_PAUSE && !exitDue) fieldFadeFrame(fm);",
+          "replace": "    fieldFadeFrame(fm);",
+          "why": "C0/0C76 is not called inside C0/18D9: an exit's fade waits (door), and its commit comes after the poll (black)."
+        }
+      ],
+      "notes": "disasm/notes/start_pause.md. Memory on every frame, pictures every third one. The music's 5% is each side's voices starting on their own sample; a silent or restarted song is far outside. A re-pin is right only when a drive changes."
+    },
+    {
+      "name": "start-pause-in-a-fight-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/start_pause_cmp.py",
+        "fight"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_ab.py",
+        "tools/button_map_cmp.py",
+        "tools/start_pause_cmp.py"
+      ],
+      "expect": [
+        "start-pause: fight idle: paused f669-730, 475 frames, 0 differ, 20 pictures, 0 differ",
+        "start-pause: fight action: paused f747-788, 529 frames, 0 differ, 16 pictures, 0 differ",
+        "start-pause: fight held: paused f669-738, 459 frames, 0 differ",
+        "start-pause: fight boot: paused f311-331 f353-373 f395-415 f437-456, 146 frames, 0 differ",
+        "start-pause: fight demo: paused never, 231 frames, 0 differ"
+      ],
+      "pin": [
+        "^start-pause: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "Start in a fight halves the brightness and holds the bars, the commands, the blow under way and the clock until Start again, keeps the buttons pressed meanwhile for the resume, is refused until the windows are up and in a demo, and pauses once while it is held, frame for frame with the cartridge",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  if (gBattleTickCut) { gBattleMainDue = 1;",
+          "replace": "  if (0) { gBattleMainDue = 1;",
+          "why": "CD/3E44 holds the main loop's iteration: run on the press's frame it is a frame early for the whole pause."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if ((s[BR_BATTLE_FLAGS_BOOT_COPY] & 0x20) || s[BR_PAUSE_LOCK]) now",
+          "replace": "  if (s[BR_PAUSE_LOCK]) now",
+          "why": "D1/E812: bit 5 of $CD27 refuses Start (demo)."
+        },
+        {
+          "file": "src/battle_hud.c",
+          "find": "  if (s[BR_HUD_BAND_STEPS] == 0) { s[BR_PAUSE_LOCK] = 0; ",
+          "replace": "  if (s[BR_HUD_BAND_STEPS] == 0) { ",
+          "why": "CD/05F8 STZ $CE16: without it no fight can be paused."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  battlePadLatch(h, CtJoypadHeldWord(s, battlePadWord(h, 0, 0)));  // CD/091A-091E, the paused NMI's only work\n",
+          "replace": "",
+          "why": "CD/091A-091E go on in the pause: Down pressed inside it reaches $EE and moves the cursor on the resume (idle)."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "now = (was + 1) & 1; s[BR_PAUSE_KEY_LATCH] = 1; }",
+          "replace": "now = (was + 1) & 1; }",
+          "why": "D1/E829: $CD03 makes a held Start one press (held)."
+        }
+      ],
+      "notes": "disasm/notes/start_pause.md. GATO's fight (tools/battle_ab.py's fixture), the pad a frame ahead (CT_WS_BATTLE_LEAD). A re-pin is right only when a drive changes."
     }
   ],
   "excluded": [

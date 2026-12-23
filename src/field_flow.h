@@ -6,6 +6,7 @@
 #define CT_FIELD_FLOW_H
 
 void fieldMenuOpenInput(FieldMain* fm);
+void fieldPauseInput(FieldMain* fm);
 void fieldTextboxOpenFrame(FieldMain* fm);
 void fieldWideLatchFrame(FieldMain* fm);
 const CtFrameSheetObjs* fieldWideObjs(void);

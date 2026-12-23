@@ -1985,8 +1985,10 @@ int main(int argc, char** argv) {
     { uint8_t* rw = CtWramSys(fieldWram());
       // ...but not while a gate warp owns the screen: C0/3FAF ramps $0119 itself (3FBB) and leaves the field main
       // loop for good, so the drain never drives this fade or commits; the warp's own reboot delivers the location.
-      if (rw && (rw[FR_TRANSFER_REQ] & 0x80) && !fm->inWorld && fm->f.vm && !fm->gwPhase) { fm->romFade = 1; fm->fade = 1; fm->fadeBri = rw[FR_INIDISP_SHADOW]; } }
-    fieldFadeFrame(fm);                             // the location change's fade out, load and fade in (D8: fieldFadeFrame)
+      if (rw && (rw[FR_TRANSFER_REQ] & 0x80) && !fm->inWorld && fm->f.vm && !fm->gwPhase && fm->menuPhase != MENU_PHASE_PAUSE) { fm->romFade = 1; fm->fade = 1; fm->fadeBri = rw[FR_INIDISP_SHADOW]; } }
+    // (the exit's commit, C0/0C91 on a black screen, comes after the Start poll of the same pass, C0/00A1: below)
+    const int exitDue = fm->fade == 1 && fm->fadeBri <= 0 && (fm->romFade || fm->menuPhase == MENU_PHASE_PAUSE);
+    if (fm->menuPhase != MENU_PHASE_PAUSE && !exitDue) fieldFadeFrame(fm);   // the location change's fade out, load and fade in (D8: fieldFadeFrame)
     // This frame belongs to C0/2848, not to C0/0097: no joypad (C0/881E with $011F forced to 0), no box machine, no menu
     // check, no C0/0C76; the entry frame runs no C0/00BF either. The entry frame flips the table-set bit once: its `JSR
     // C0/286C` ends in C0/0B28 (`JSL FD/C124 / JSL FD/C2C1 / JSL FD/C1EE` and a vblank wait), and FD/C2C1 flips $0153 bit 0
@@ -2009,7 +2011,8 @@ int main(int argc, char** argv) {
     // shipping the live page `$7E:2200` to CGRAM and its IRQ steps the tiles on `$0153`. The edge frame (menuT's first)
     // joins them after the arms below. Measured on playthrough legs 156 and 144: menu_shell_timing.md.
     fm->fieldEntry = (fm->menuPhase == 1 && fm->menuT < 15 && !fm->inWorld && fm->f.vm != NULL);
-    fm->fieldHeld = fm->fieldResume || fm->fieldEntry;
+    fm->fieldHeld = fm->fieldResume || fm->fieldEntry || fm->menuPhase == MENU_PHASE_PAUSE;
+    fm->pauseEnd = 0;
     fm->fieldHeldPre = fm->fieldHeld;                    // ...before the edge frame joins: the loop's later iterations
     if (dbg.fadeTrace && (fm->fade || fm->fadeBri < 15))
       fprintf(stderr, "fade=%d bri=%2d inWorld=%d kind=%d f%d\n", fm->fade, fm->fadeBri, fm->inWorld, fm->pendKind, fm->frameNo);
@@ -2109,6 +2112,11 @@ int main(int argc, char** argv) {
     // The $7E image is the host's on both sides, so s7/glb below serve the overworld too (f.vm is NULL out there).
     fm->s7 = CtWramSys(fieldWram());
     fm->glb = CtWramGlb(fieldWram());
+    fieldPauseInput(fm);                             // C0/18D9's own head: Start, ahead of the Party and Menu polls
+    if (exitDue && fm->menuPhase != MENU_PHASE_PAUSE) {   // ...and C0/0C76 after it: the exit held back above
+      fm->romFade = 1; fieldFadeFrame(fm); fieldLoadPostsWalked(fm); fieldLoadPostsFrame(fm);
+      fm->inLoadFade = fm->fade == 3 && !fm->inWorld && fm->f.vm != NULL;
+    }
     // ---- The Party button (Y): the party exchange (C0/18D9's C0/1916 `LDA $00F6 / BIT #01` -> C0/1985) ----
     // With a message window up C0/1985 only moves it to the other side; with none, C0/198E-19A5's gates (the storyline
     // $7F0000 >= 0x49, $011F != 0, $0162 == 0, $0110 == 0), the X path's own fade (C0/19A7-19BF), C0/0B4E, C0/011B and
@@ -2814,6 +2822,7 @@ int main(int argc, char** argv) {
       uint8_t* ew = CtSceneMem7E(fm->f.vm); ew[FR_IRQ_SERVICE_OFF] = 0x80; ew[FR_SEQUENCE_ENTRY] = (uint8_t)fm->e5Seq; }
     if (!fm->battlePhase && fm->f.vm && fm->fade != 3 && !fm->coldResetHold && (fm->seqOpen <= 0 || fm->e5Tick) && (fm->gwPhase != 3 || fm->gwOpenF == fm->frameNo) && !fm->loadFadeEntry && !fm->stageExit)
       CtMenuClockTick(fm->gwPhase == 3 ? g_gwWram : CtSceneMem7E(fm->f.vm));   // (the warp's own image from its hand-off on)
+    if (fm->pauseEnd) fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;           // C0/1913 STZ $0407, after this frame's NMI
     // The field's legs do not run on the overworld: the world owns $7E:0B30..$1B2F (its 64 object blocks), which holds
     // the field's $0E00..$0EFF draw list, so the VM tick below is gated rather than the world relocated. (worldInit writes
     // the blocks at worldEnterAt, one frame after the location flip.)

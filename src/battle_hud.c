@@ -86,7 +86,8 @@ static void battleHudAnimTick(CtBattleHost* h) {
     }                                                          //   so $CE16 is not cleared on this arm)
     return;
   }
-  if (s[BR_HUD_BAND_STEPS] == 0) { s[BR_HUD_BAND_MODE] = 0; return; }               // CD/05BC BEQ -> 05F3: the open is over
+  if (s[BR_HUD_BAND_STEPS] == 0) { s[BR_PAUSE_LOCK] = 0; s[BR_HUD_BAND_MODE] = 0; return; }   // CD/05BC BEQ -> 05F3: the open is over,
+                                                               //   and the Start pause is allowed (CD/05F8 STZ $CE16)
   battleHdmaBandStep(s, +1);                                   // CD/05BE JSR CD/053C
   if (--s[BR_HUD_BAND_STEPS] == 0) { s[BR_HDMA_PRESET_BASE] = 2; s[BR_TILEMAP_UPLOAD_REQ]++; }        // CD/05BE one open step; CD/05C6 on the last:
 }                                                              //   request preset 2 (the settled tables)

@@ -3887,11 +3887,12 @@ int gPcTileHeld[3];                                         // (the ladder's, be
 static void battleBootHdmaInit(CtBattleHost* h) {
   // D1/F210-F29E, the module's HDMA/window init at the field-to-battle transition: the bytes the system-message box
   // reads, cleared of the field's leftovers -- `STZ $CCEA / STZ $CCEB / STX $CCEC` (16-bit), `STX $CD02`, `STZ $CD05`,
-  // `STX $CD1D`, `LDA #FF / STA $CD06 / STA $CE16 / STA $CE17`. Its band bytes ($CA25, $CD27, $CE0C..$CE19) are the
+  // `STX $CD1D`, `LDA #FF / STA $CD06 / STA $CE16 / STA $CE17`. Its band bytes ($CA25, $CE0C..$CE19) are the
   // HUD band's own staging, elsewhere.
   { uint8_t* m = h->mem;
     m[BR_FX_PROGRAM_ENDED] = 0; m[BR_MSG_DWELL_COUNT] = 0; m[BR_MSG_WINDOW_PRESET] = 0; m[BR_MSG_DWELL_ON] = 0; m[BR_PAUSED] = 0; m[BR_PAUSE_KEY_LATCH] = 0;
     m[BR_MSG_DRAW_STATE] = 0; m[BR_MSG_LAST_ID] = 0xFF; m[BR_NAME_BOX_UP] = 0; m[BR_NAME_BOX_UP + 1] = 0;
+    m[BR_BATTLE_FLAGS_BOOT_COPY] = m[BR_BATTLE_FLAGS];           // D1/F27F LDA $2989 / STA $CD27: bit 5, the demo, refuses Y's side and Start
     m[BR_PAUSE_LOCK] = 0xFF; m[BR_NAME_BOX_ID] = 0xFF;                             // D1/F28A-F28D: the same `LDA #FF` -- $CE17 is the name
                                                                     //   box's shown id (CD/02A5's dedup, battleNameBoxPost)
     // D1/F290 `LDA #08 / STA $CA25`: the preset base of the V-IRQ's service (D1/FE5E `LDA $CA25 / ADC $CA22 / ADC
@@ -3952,7 +3953,7 @@ static void battleBootHdmaInit(CtBattleHost* h) {
     m[BR_HUD_SIDE_BOOT] = m[BR_HUD_SIDE_WANTED] = m[BR_HUD_SIDE_INSTALLED] = (uint8_t)(m[BR_BAND_SIDE_REQ] & 1);
     m[BR_FX_BLOCK_UPLOAD_REQ] = 0;
     // D1/F1EE-F244, the same run's effect-machine clears: the bytes zeroed below ($7C/$7D: the NMI counter CD/0AEE and
-    // the window buffers' parity count from here). The band's and the NMI's own bytes of the run ($7E $7F $CA25 $CD27
+    // the window buffers' parity count from here). The band's and the NMI's own bytes of the run ($7E $7F $CA25
     // $CE0A..$CE19) are not taken: the port's band keeps its own staging. battle_boot.md.
     m[BR_FX_BLOCK_UPLOAD_QUADRANT] = 0; m[BR_HUD_SIDE_KEY_LATCH] = 0; m[BR_SFX_STAGED] = 0; m[BR_SHAKE_X_ON] = 0; m[BR_FX_FREEZE_REQ] = 0; m[BR_FX_OAM_CLEAR_OFF] = 0; m[BR_SHAKE_Y_ON] = 0; m[BR_SHAKE_LAYER_MASK] = 0;
     memset(m + 0xCCA4, 0, 12);
@@ -5290,9 +5291,48 @@ int CtBattleExitPoll(CtBattleHost* h) {
 }
 
 static void battleOamPrioBefore(const CtBattleHost* h);       // (below, with the mirror)
+// The fight's Start pause (disasm/notes/start_pause.md). The NMI's tail, D1/E80C-E83E, toggles $CD02 on a Start press
+// ($4219 bit 4, raw; $CD03 the held latch) unless the fight is a demo ($CD27 bit 5) or no turn runs yet or any more
+// ($CE16). The main thread meets it in its frame wait (CD/3E81 -> CD/3E44): it posts F5 F5, stops the play clock
+// ($0407 = F5) and spins until $CD02 is 0 again, then STZ $0407, posts F5 00 and goes on where it stood. Meanwhile the
+// NMI writes $BB00 >> 1 to $2100 (CD/0912), latches the pad (CD/091A, CD/0340: $EE keeps the presses for the resume)
+// and leaves the scrolls, $7C, the uploads, the compose and the program runner alone (CD/08B2, CD/0921 RTS, D1/E7E1).
+// So the press's frame is its NMI service without the main loop's iteration (battleTickBody stops at the compose:
+// gBattleTickCut), and the iteration it owes is run by the frame the pause ends on (gBattleMainDue).
+static int gBattleTickCut, gBattleMainDue, gBattleMainFxTd, gBattleMainFrozen, gBattleCutResult;
+static int battleTickMain(CtBattleHost* h, int fxTd, int wasFrozen);
+// Returns 1 for a frame the pause begins on or holds, 2 for the one it ends on.
+static int battlePauseFrame(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  if (h->frames < battleBootBandArm(h)) return 0;                  // `$7E` = 0 (CD/0399 makes it 1): D1/E80E
+  const int was = s[BR_PAUSED];
+  int now = was;
+  if ((s[BR_BATTLE_FLAGS_BOOT_COPY] & 0x20) || s[BR_PAUSE_LOCK]) now = s[BR_PAUSE_KEY_LATCH] = 0;         // D1/E812-E81C -> E83B
+  else if (!(h->joyAutoRead & 0x1000)) s[BR_PAUSE_KEY_LATCH] = 0;                                         // D1/E81E-E824 -> E83E
+  else if (!s[BR_PAUSE_KEY_LATCH]) { now = (was + 1) & 1; s[BR_PAUSE_KEY_LATCH] = 1; }                    // D1/E826-E836
+  if (!was && !now) { s[BR_PAUSED] = 0; return 0; }
+  if (!was) {                                                      // the NMI's service, then the toggle at its tail
+    gBattleTickCut = 1; gBattleMainDue = 0;
+    gBattleCutResult = battleTickBody(h, 0);                       // (a tick that left before the cut is whole: its result waits)
+    gBattleTickCut = 0;
+    s[BR_PAUSED] = 1;
+    if (gBattleSndOn) { s[BR_SOUND_CMD] = s[BR_SOUND_CMD + 1] = 0xF5; battleSndPostJsl(h, s); }
+    s[FR_PLAY_CLOCK_PAUSE] = 0xF5;                                 // CD/3E49-3E54
+    return 1;
+  }
+  battlePadLatch(h, CtJoypadHeldWord(s, battlePadWord(h, 0, 0)));  // CD/091A-091E, the paused NMI's only work
+  h->padF8Prev = (uint16_t)(s[BR_JOYPAD_HELD_WORD] | (s[BR_JOYPAD_HELD_WORD + 1] << 8));
+  s[BR_PAUSED] = (uint8_t)now;
+  if (now) return 1;
+  s[FR_PLAY_CLOCK_PAUSE] = 0;                                      // CD/3E65-3E70, and the main thread is out of its wait
+  if (gBattleSndOn) { gBattleNmiLine = 0; s[BR_SOUND_CMD] = 0xF5; s[BR_SOUND_CMD + 1] = 0; battleSndPostJsl(h, s); }
+  return 2;
+}
 int CtBattleTick(CtBattleHost* h, int endRequest) {
   CtBattlePictureTables(h, 0);                                  // (a compose that did not hand the page back)
-  int r = battleTickBody(h, endRequest);
+  const int pause = h && h->mem && h->glb ? battlePauseFrame(h) : 0;
+  if (pause == 1) return 0;
+  int r = pause ? (gBattleMainDue ? battleTickMain(h, gBattleMainFxTd, gBattleMainFrozen) : gBattleCutResult) : battleTickBody(h, endRequest);
   if (h && h->mem) battleTypeStepAfterPass(h);                 // (a frame that left before its pass: the step all the same)
   if (h && h->mem && gDeathSfxN) battleDeathSfxFlush(h);       // (...and a death's post: this frame's, pass or no pass)
   // The head (below) is the main thread's: it runs before the V-IRQ D1/FE97 of the same NMI-to-NMI interval, so a band the
@@ -5949,7 +5989,6 @@ static int battleIterAfterSweep(CtBattleHost* h) {
 }
 
 static int battleTickBody(CtBattleHost* h, int endRequest) {
-  int mvDefer = -1;                                               // the frame-B C1/3714 kept for after the menu pass (below)
   if (!h || !h->mem || !h->glb) return 1;
   uint8_t* s = h->mem;
   // No cap of the game's own: the ROM's fight runs until it resolves (a boss grind past 36000 frames, leg 122's Golem
@@ -6219,6 +6258,16 @@ static int battleTickBody(CtBattleHost* h, int endRequest) {
   // the ROM too -- the action's engines CF/EC78 / CF/ECC2 / CF/E781 (battleAdvanceAction), the stepper, the link --
   // and what follows is the main loop's iteration, whose poses the next frame's compose reads.
   if (!h->composeHeld) { battleOamCompose(h); battleOamPosesKeep(h); }   // CF/E778 JSR CF/E83A: the service's last step
+  if (gBattleTickCut) { gBattleMainDue = 1; gBattleMainFxTd = fxTd; gBattleMainFrozen = wasFrozen; return 0; }   // (Start: battlePauseFrame)
+  return battleTickMain(h, fxTd, wasFrozen);
+}
+// The tick's second half: the main loop's iteration, from the service's end to the next wait.
+static int battleTickMain(CtBattleHost* h, int fxTd, int wasFrozen) {
+  uint8_t* s = h->mem;
+  int mvDefer = -1;                                               // the frame-B C1/3714 kept for after the menu pass (below)
+  static int masha = -1;
+  if (masha < 0) { const char* m = getenv("CT_BATTLE_MASHA"); masha = (m && *m) ? 1 : 0; }
+  const int confirm = (s[BR_PAD_HELD] & CT_PAD_CONFIRM) != 0 || masha;   // (as above)
   if (h->schedWalk && !battleDeathHold(h) && h->demoDispatchAt < 0) battleWalkDispatch(h);
   // C1/106E-1099 is the main loop's iteration head: it runs in the same frame as the previous iteration's tail, after
   // that frame's service (the INC) and its walk dispatch, before `JSR C1/007E` waits for the next NMI (the port's marker

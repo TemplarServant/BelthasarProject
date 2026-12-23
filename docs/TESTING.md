@@ -4266,3 +4266,12 @@ load brings it to `$2993`; the field also makes one on the Config screen (party3
 (s439_marle_choice); the fight is GATO's (gato_wait). Field and overworld: 0 frames differ in the watched bytes. Fight: the same
 changes in the same order, within a menu pass, which is the port's offset under the factory's map too. A re-pin is right only
 when a drive changes. The table of readers: disasm/notes/pad_readers.md.
+
+### start-pause-on-the-field / -in-a-fight-vs-rule-cartridge (`python tools/start_pause_cmp.py field|fight`)
+
+Start's pause, port against the rule's cartridge: the watched bytes on every frame and the pictures on the frames sampled, from
+before the pause to after it. Field: standing and walking (with the music's level), a box writing its text, a scene that holds
+the control (no pause), an exit's fade and its black frame. Fight: the command row with a cursor press inside and Party held
+across the end, a blow with its damage number moving, Start held down, Start pressed over and over from the boot, a demo's flag.
+The states are recipes' (party3_field, s439_marle_choice, scene7_talk_obj13, scene468_stairs_to_120, gato_wait). Not graded: Start
+over the victory's boxes. A re-pin is right only when a drive changes. disasm/notes/start_pause.md.

@@ -28,7 +28,7 @@ bit when all of its mask is held, so one button may set two (B: Cancel and Dash)
 | C0/0097 | `$F0` raw, new | all | ORed into `$0151` | ct_vm.c CtSceneTick |
 | C0/009C | `$F6` decoded, new | all | ORed into `$0150` | ct_vm.c CtSceneTick |
 | C0/02A0, 02A5 | `$F6`, then `$F0` | any | the game over's wait | field.c (goPhase) |
-| C0/18D9, 18F7 | `$F0` raw, new | Start | the pause | **not ported** |
+| C0/18D9, 18F7 | `$F0` raw, new | Start | the pause (start_pause.md) | field_flow.c fieldPauseInput |
 | C0/1916 | `$F6` decoded, new | Party | the box to the other side, or the party exchange | field.c |
 | C0/1920 | `$F6` decoded, new | Menu | the menu | field_flow.c fieldMenuOpenInput |
 | C0/1AAC | `$F6` decoded, new | Confirm | the box's wait, talk, chests | field_frames.c fieldTalkFrame |
@@ -74,7 +74,7 @@ the repeat out of it into `$CC97`, ORed into `$EE/$EF`, which the menu pass C1/1
 | CD/0953 | `$F8` decoded, held | Party | the windows to the other side (battle_effects.c battleWindowSideFrame) |
 | CF/E70B | `$4218` **raw**, held | L and R | the run away (battle_hud.c battleFleeCounterFrame) |
 | CF/E6E0 | `$4218/$4219` **raw** | any | the demo fight's abort |
-| D1/E81E | `$4219` **raw** | Start | the pause: **not ported** |
+| D1/E81E | `$4219` **raw** | Start | the pause (start_pause.md; battle.c battlePauseFrame) |
 
 Running away stays on L and R under every map. D1/E84B, E86A (R and L in the pause) and C1/834B (controller 2) sit behind
 developer bytes that are 00 in the ROM (CD/3FFF, C1/FFFF).
@@ -89,7 +89,6 @@ menus' own Confirm, Cancel and pages go through the masks (menu2_config_toggles.
 
 Read in the code on both sides, not measured; each exists with the factory map.
 
-- The Start pauses, C0/18D9 on the field and D1/E81E in a fight, are not ported.
 - C2/2408: Confirm on an entrance whose destination is 1FF starts a world script; the port asks for a destination below 1F0.
 - The fight's pad latch and its window side run in the port from the fight's first frame; the cartridge starts them at the band's
   arm (`$7E` = 1). CD/0953 reads the word one NMI older than CD/0348's, and the port's is a frame early.

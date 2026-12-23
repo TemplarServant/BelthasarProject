@@ -84,6 +84,9 @@ uint16_t CtJoypadNewWord(const uint8_t* r, uint16_t hw) {
   return (uint16_t)(ctJoyDecode(r, (uint8_t)edge) | (edge & 0x0F00));
 }
 
+// $F0 as that latch would make it: the raw new presses, Start (bit 0) and Select (bit 1) among them.
+uint8_t CtJoypadRawNew(const uint8_t* r, uint16_t hw) { return (uint8_t)(ctJoyPack(hw) & ~r[MR_PAD_HELD]); }
+
 // The main loop's head C0/0097-009F: `LDA $00F0 / TSB $51 / LDA $00F6 / TSB $50` of the frame whose controller word is
 // `hw`. For the press that opens a menu at that same head (C0/18D9): the loop latches it before it polls it.
 void CtJoypadLatchNew(uint8_t* r, uint16_t hw) {

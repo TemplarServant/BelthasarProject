@@ -23,6 +23,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The buttons chosen in Config (Control Pad: Custom) hold outside the menus too: running, talking, the menu, the party and the
   map on the field, on the overworld and in the Epoch, and every command of a fight. Running from a fight stays on L and R, and
   a few scenes ask for a button by name, as on the cartridge.
+- Start pauses the game, on the field and in a fight, as on the cartridge: the picture darkens and everything stops until Start
+  is pressed again. On the field the music plays on; in a fight it fades out and comes back.
 - Party and Menu pressed on the same frame open the party screen, as on the cartridge.
 - A scripted jump whose target is 128 tiles or more away goes the right way, and objects in four scenes move as on the
   cartridge.
