@@ -128,7 +128,6 @@ typedef struct FieldMain {
   int menuPhase;
   int menuT;
   int prevXBtn;
-  int prevBBtn;
   int menuShellF;
   int menuShellP;
   int menuBri;
@@ -140,12 +139,9 @@ typedef struct FieldMain {
   uint8_t *menuStash;
   int menuStashOw;
   int menuOwStashT;
-  int menuPrevDx;
-  int menuPrevDy;
   int menuOpt;
   int prevLBtn;
   int prevRBtn;
-  int prevABtn;
   int menuEnterPending;
   int menuEnterFirst;
   int menuOptShown;
@@ -203,6 +199,9 @@ typedef struct FieldMain {
   int menuTechTab;
   int menuTechRow;
   int menuTechScroll;
+  int menuTechSlide;
+  int menuTechPageTop;
+  int menuTechColRow;
   int menuTechTgt;
   int menuTechPre;
   int menuTechOvBuild;
@@ -526,7 +525,6 @@ typedef struct FieldMain {
   uint8_t menuHoverCells[9];
   int menuStat0412, menuStatDimSlot;
   uint8_t menuSaveShowSram[0x2000];
-  CtMenuRepeat menuRepU, menuRepD, menuRepL, menuRepR;   // the d-pad repeat machine, one per direction ($00F4/$00F5)
   uint16_t menuTechShown[3][2];               // the HP/MP C2/BEDC last drew into the party panels
   uint8_t mtSprSeq[CT_MSPRSEQ_N];             // --menutest: the animating member's pose, one per menu frame
   uint8_t menuItemShowBag[0x200];             // the rows on screen until C2/AE43 + FBE3 redraw them

@@ -2,6 +2,7 @@
 // describes the screen as a frame part (frame.h). The picture is menu_tech_pic.c's.
 #include <string.h>
 #include "romview.h"
+#include "rom_verify.h"   // CtRomImage
 #include <stdio.h>
 #include <stdlib.h>   // atoi (config number-strip values)
 #include "menu.h"
@@ -24,9 +25,8 @@
 #include "tables/menu_itemuse.h" // baked item-menu Use/Organize data ($7700 props + $CC effect tables)
 #include "tables/menu_equip.h"   // baked equip data: the $7A00/$7B00/$7C00 item pages + the bonus/stat tables
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
-#include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
+#include "ct_vm.h"   // CtNameText
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
-#include "menu_priv.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
 
@@ -72,13 +72,27 @@ void CtMenuTechBits(const uint8_t* mem, uint8_t* bits37, uint8_t* nextIdx7) {
   for (int k = 0; k < 5; k++) bits37[32 + k] = mem[BR_TECH_LEARNED_BITS + 0x20 + k];        // C2/B979's MVN (the rock triples)
 }
 
-// CC/3A09 + id*2: the tech's description, decoded at bake time. Returns the length written; ids 0x76..0x78 are the
-// Single/Double/Triple tab names, which the bar shows when no row is highlighted.
-int CtMenuTechDesc(int techId, char* out, int cap) {
+// String `techId` of the pointer table CC:3A09, as the string engine reads it (C2/58B2): a glyph (A0 up), a dictionary
+// entry (21-9F: DE:FA00, a length and its glyphs) or a member's name (13-19, C2/5B15: the record at $7E:2C23), up to the 00.
+// Ids 0x76..0x78 are the Single/Double/Triple tab names, which the bar shows when no row is highlighted. Returns the length.
+int CtMenuTechDesc(const uint8_t* mem, int techId, char* out, int cap) {
   if (out && cap > 0) out[0] = 0;
-  if (!out || cap < 2 || techId < 0 || techId >= (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) return 0;
+  if (!out || cap < 2 || techId < 0 || techId > 0x78) return 0;
+  long romLen = 0; const uint8_t* rom = CtRomImage(&romLen);
+  #define TECH_RB(off) CtRomByte(rom, romLen, (long)(off))
+  long a = 0x0C0000L + (TECH_RB(0x0C3A09L + techId * 2) | (TECH_RB(0x0C3A0AL + techId * 2) << 8));
   int n = 0;
-  for (const char* s = ctTechDesc[techId]; *s && n < cap - 1; s++) out[n++] = *s;
+  for (uint8_t v; n < cap - 1 && (v = TECH_RB(a)) >= 0x13; a++) {
+    if (v <= 0x19) {
+      char nm[8];
+      for (const char* p = CtNameText(mem + BR_CHAR_NAME + (v - 0x13) * 6, nm); *p && n < cap - 1; p++) out[n++] = *p;
+    } else if (v < 0xA0) {
+      if (v < 0x21) break;
+      long d = 0x1E0000L + (TECH_RB(0x1EFA00L + (v - 0x21) * 2) | (TECH_RB(0x1EFA01L + (v - 0x21) * 2) << 8));
+      for (int k = TECH_RB(d); k > 0 && n < cap - 1; k--) out[n++] = CtCodeChar(TECH_RB(++d));
+    } else out[n++] = CtCodeChar(v);
+  }
+  #undef TECH_RB
   out[n] = 0;
   return n;
 }
@@ -233,22 +247,27 @@ void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMe
   int tids[64], grp[64], dim[64];
   int n = CtMenuTechList(h, s->charId, tab, tids, NULL, grp, dim, 64);
   const int rowOk = s->row >= 0 && s->row < n;
+  const int col = s->colRow >= 0 && s->colRow < n ? s->colRow : s->row;   // (C2/BB1F has not run for `row` yet)
   if (s->overlay) mTechOverlayFill(h, s, rowOk ? tids[s->row] : -1, tab, f);
-  else if (rowOk) mTechParticipantsFill(h, s->charId, tab, tids[s->row], grp[s->row], f);
+  else if (rowOk) mTechParticipantsFill(h, s->charId, tab, tids[col], grp[col], f);
   else mTechPartyFill(h, s, f);
   // C2/BDEB (every frame of the list, C2/B724; none on the A's frame): on the Single tab, with the highlighted tech the
   // not-learned one ($7700 bit 6, the list's dim entry), C2/ED31 FF:C026 prints string #$21 at (5,9): "Skill Pts", a
   // line down "Need " and the word at the caster's sheet + $2D (C2/F011 -> C2/F114 fmt $42: five cells, right-aligned),
   // the TP still needed.
-  if (!s->overlay && tab == 0 && rowOk && dim[s->row] && s->listRan) {
+  if (!s->overlay && tab == 0 && rowOk && dim[col] && s->listRan) {
     const uint8_t* sh = h->mem + 0x2600 + (size_t)(s->charId & 7) * 0x50;
     f->need = sh[0x2D] | (sh[0x2E] << 8);
   }
   // The list is eight rows (C2/BD73 `LDA #0008`), scrolled by $7E:0F4A; a row past the end draws blank (C2/BDA6). The
   // build frame, C2/B979, has no list yet: C2/BC6F draws it on substate 2's first frame, the $84 = FF it left.
-  for (int i = 0; i < CT_TECH_ROWS && !s->noList && !s->overlay && s->scroll + i < n; i++) {
+  // C2/B742's slide has nine bands, `scroll` already the new window.
+  f->listSlide = s->listO;
+  f->row0 = s->listO < 0 ? -1 : 0;
+  const int first = s->pageTop >= 0 ? s->pageTop : s->listO > 0 ? s->scroll - 1 : s->scroll, rows = s->listO ? CT_TECH_ROWS + 1 : CT_TECH_ROWS;
+  for (int i = 0; i < rows && !s->noList && !s->overlay && first + i < n; i++) {
     CtFrameTechRow* r = &f->row[f->rowN++];
-    int k = s->scroll + i;
+    int k = first + i;
     // C2/BDB2 picks the row's attribute from $7E7700 + techId (2BDC0-2BDCF): 0x0C when bit 6 is set (the next-to-learn
     // tech, FF/F8AE: `dim[k]`), 0x00 when bit 7 is clear, else 0x08 (usable outside battle, FF/F830-F84B) unless DP $78
     // has bit 7 (a reserve caster). menu2_tech_screen.md.
@@ -268,9 +287,8 @@ void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMe
   // The description bar: C2/BE33 (the tech's string, $0DC5 = 5344, one character a step) or C2/BE16 (the tab name $76 +
   // tab, $0DC5 = 5356, ten a step: $0DC9), both through the VWF (C2/FA49). The ink lands at x = ($0DC5 - ($0DC5 &
   // FFC0)) * 4 + 8: 24 and 96. `barId` = $0D77, `barN` = the characters typed so far. menu2_tech_screen.md.
-  if (!s->noList && s->barN > 0 && s->barId >= 0 && s->barId < (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) {
-    int k = 0;
-    for (const char* p = ctTechDesc[s->barId]; *p && k < s->barN && k < (int)sizeof f->bar - 1; p++) f->bar[k++] = *p;
+  if (!s->noList && s->barN > 0 && CtMenuTechDesc(h->mem, s->barId, f->bar, sizeof f->bar)) {
+    if (s->barN < (int)sizeof f->bar) f->bar[s->barN] = 0;
     f->barX = s->barX;
   }
   if (s->scrollbar) CtMenuScrollbarFill(h->mem, &f->scrollbar);

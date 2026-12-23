@@ -345,11 +345,14 @@ int  CtSceneOffMainLoop(const CtScene* sc);
 int  CtSceneReboot(const CtScene* sc);
 int  CtSceneColdReset(const CtScene* sc);
 void CtSceneRebootDone(CtScene* sc);
-const char* CtGetName(int id);                 // current name text (ASCII) for char-id 0-7
-void CtSetName(int id, const char* name);      // set char-id's name (<=5 chars) -- the naming screen
+const char* CtNewGameName(int id);             // char-id 0-7's name in a new game (7 = the Epoch), ASCII
+// A name record ($7E:2C23 + 6 * char-id, or a save's +0x05B0 + 6 * id) as text: ASCII for the letters and digits, the CT
+// charset code itself (>= 0x80, which the box's and the menus' drawers take as it is) for the rest. Returns `out`.
+char* CtNameText(const uint8_t* rec, char out[8]);
+char CtCodeChar(uint8_t c);                    // one CT charset code of such a text
 // Resolve the dialogue substitution markers ('\x01' + code, emitted by assets/text.py): the name codes
-// 0x13-0x20 into the current name text (ASCII), as the ROM's decoder copies the RAM name buffers at $7E:2C23
-// (C2/5B15); party codes 0x1B-0x1D through `sc`'s active party (NULL = the new-game default, Crono only);
+// 0x13-0x20 into the text of the records at $7E:2C23 (C2/5B15), CtNameText;
+// party codes 0x1B-0x1D through `sc`'s active party (NULL = the new game's names and party, Crono only);
 // {num} (0x0D-0x0F) and {item} (0x1F) from the scene's RAM. Other bytes copy through.
 // Returns the written length; `out` is NUL-terminated. `in` and `out` must not overlap.
 int  CtResolveNames(const char* in, int len, char* out, int cap, const CtScene* sc);

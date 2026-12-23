@@ -464,8 +464,9 @@ typedef struct CtFrameTechMenu {
   int slide;                    // the lines the column is moved up by this frame (0 = at rest). A slide has a fourth
                                 //   member: the first one is leaving (slide > 0) or coming in (slide < 0)
   int need;                     // the "Skill Pts Need" block's TP, -1 = none
-  int rowN;                     // the list's rows (0: not drawn)
-  CtFrameTechRow row[CT_TECH_ROWS];
+  int rowN, row0;               // the list's rows (0: not drawn) and the window's row the first stands on: a slide has one
+  CtFrameTechRow row[CT_TECH_ROWS + 1];   // row more, the one leaving or coming in (row0 = -1: above)
+  int listSlide;                // the lines the list is moved up by this frame (0 = at rest)
   CtFrameHand hand;
   char bar[40]; int barX;       // the bottom bar's line, as far as it is typed, and where it starts
   CtFrameScrollbar scrollbar;
@@ -533,9 +534,10 @@ typedef struct CtFrameAtbSel {
 } CtFrameAtbSel;
 
 // The naming screen (C2/E21E) as what it shows: whose name, its letters, where the hand and the arrows stand and the
-// prompt box. Filled once a frame by field_menu.c; drawn by menu_name_pic.c, which reads no WRAM. The keyboard, the
-// windows and the words are the drawer's.
+// prompt box. Filled once a frame by field_menu.c; drawn by menu_name_pic.c, which reads no WRAM. The keyboard and the
+// words are the drawer's, the windows the ROM's in the window colour set in Config.
 typedef struct CtFrameNaming {
+  int windowColour;             // 0-7 ($0D8C, C2/983F)
   int charId;                   // the portrait: 0-6 the party, 7 the Epoch
   uint8_t name[5];              // the letters typed ($0F00), as characters of the menu font; 0 ends the name
   int letter;                   // the letter the arrows stand at (0-4)

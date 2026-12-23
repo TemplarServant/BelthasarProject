@@ -28,6 +28,8 @@ import tempfile
 
 import numpy as np  # noqa: E402
 
+from ctlib import newgame_names  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIELD = os.path.join(ROOT, 'build', 'Belthasar.exe')
 FLAGS = 'saves/field_re/telepod_entry09.flags'
@@ -45,7 +47,7 @@ def run(tmp, tag, fill):
     with open(ini, 'w') as fh:
         fh.write('[video]\nwidescreen=off\nfill_bottom_lines=%d\ninterpolation=0\n' % fill)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', TB_AUTOADV='1',
-               CT_CALLFN='11:1:2:100', CT_SETTINGS=ini, CT_SHOTS=os.path.join(tmp, tag),
+               CT_CALLFN='11:1:2:100', CT_POKEWRAM=newgame_names.POKE, CT_SETTINGS=ini, CT_SHOTS=os.path.join(tmp, tag),
                CT_SHOTS_AT=','.join(str(f) for f in sorted({f for f, _, _ in AT} | set(UNCOVER[:2]))), CT_SHOTS_EXIT='1',
                CT_OVERLAY_SHOT=os.path.join(tmp, tag + '_end.bmp') + '@%d:9' % (LAST + 30))
     return subprocess.Popen([FIELD, '--assets', 'ct_assets.dat', '--scene', '8', '--loadflags', FLAGS,

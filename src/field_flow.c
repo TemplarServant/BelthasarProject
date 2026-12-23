@@ -191,8 +191,8 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
       if (fm->tbStr) { fm->tbStrLen = tbConvert(fm->tbStr, fm->tbStrLen, tbConvBuf, sizeof tbConvBuf); fm->tbStr = tbConvBuf; }
       // Substitute the character-name variables before layout: the dialogue carries name
       // markers ('\x01'+code, see assets/text.py) for the control codes 0x13-0x20; expand
-      // them to the live names from the engine's name table (party codes 0x1B-0x1D read the
-      // active party), as the ROM's text decoder does at render time.
+      // them to the records at $7E:2C23 (party codes 0x1B-0x1D read the active party), as the
+      // ROM's text decoder does at render time.
       static char tbNameBuf[4096];
       if (fm->tbStr) { fm->tbStrLen = CtResolveNames(tbConvBuf, fm->tbStrLen, tbNameBuf, sizeof tbNameBuf, fm->f.vm); fm->tbStr = tbNameBuf; }
       fm->tbNPause = 0; fm->tbPauseNext = 0; fm->tbAutoEnd = 0;
@@ -1204,10 +1204,7 @@ void fieldSequenceFrame(FieldMain* fm) {
 void fieldMenuPhaseFrame(FieldMain* fm) {
     if (g_mbOn) mbDrain();                               // the menu NMI's C2/8663: the records the last frame queued
     mbDumpAt(fm->frameNo);                                   // CT_MENUBUF_DUMP (docs/DEBUG_SURFACE.md)
-    fieldPadNmi(fm->padSerial);                              // the NMI's pad latch runs under the menu too (no other path reached this frame)
-                                                           // (fieldFree ran at the hop) but the menu program is
-                                                           // the same one -- s7/glb were hoisted above the
-                                                           // module split for this reason.
+    // (Over the world map too: fieldFree ran at the hop, but the menu program is the same one, on the same s7 / glb.)
     if (fm->menuPhase == 2) {                                  // the shell's frame count (see menuShellF)
       fm->menuShellF++;
       if (fm->menuShellF == fm->menuShellS0 - 1 && !fm->inWorld) fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;   // C2/8073 `STZ $0407` (the overworld never set it)
@@ -1216,10 +1213,13 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
       // port keeps no $7E:4E00: those words are not known (fieldRingMenuOpen).
       if (!fm->inWorld && (fm->menuScreen == 4 || (fm->menuScreen == 0 && fm->menuOpt == 3))) fieldRingSpan(0x6E00, 0x6FFF, 0);
     }
+    // The pad latch: the menu's NMI (C2/844D JSR C2/8473), or the field's under the entry fade and the resume.
+    const int menuNmi = (fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4;
+    if (menuNmi) fieldPadMenuNmi(fm->padSerial); else fieldPadNmi(fm->padSerial);
     // $7E:0D00, C2/8ECC's RNG cursor: C2/842F increments it in the menu's NMI, so once per frame from the first menu
     // NMI (S0 = C+16) through the close's fade-out; C2/940D's WRAM fill zeroed it at the switch (after the RTL C0/0905
     // puts the field's byte back).
-    if ((fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4) {
+    if (menuNmi) {
       fm->menuRngCur = (fm->menuRngCur + 1) & 0xFF;
       fm->s7[0x0D00] = (uint8_t)fm->menuRngCur;
     }
@@ -1351,8 +1351,11 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
           printf("namesfx-count: %d post(s) from %d event(s), %d silent\n",
                  g_nameSfxPosts, g_nameSfxEvents, g_nameSfxSilent);
           // a reject does not close the screen (C2/E231 BNE ->E22B RTS): its other half is the screen still up
-          if (fm->menuPhase == 2)
-            printf("namesfx-open: screen STILL OPEN at the last frame, committed name '%s'\n", CtGetName(fm->menuNameId));
+          if (fm->menuPhase == 2) {
+            const uint8_t* nr = fm->s7 + BR_CHAR_NAME + (fm->menuNameId & 7) * 6;
+            printf("namesfx-open: screen STILL OPEN at the last frame, record %02X%02X%02X%02X%02X%02X\n",
+                   nr[0], nr[1], nr[2], nr[3], nr[4], nr[5]);
+          }
         }
       }
       // The menu block ends in `continue`, so the run's selftest summary is not reached while the menu is

@@ -5,7 +5,7 @@
 #include "romview.h"
 #include "menu.h"
 #include "tables/menu_chrome.h"  // BG2 chrome: marble desktop + dark-blue window panels + ribbon box
-#include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
+#include "ct_vm.h"   // CtNameText
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_ram.h"
 #include "battle_ram.h"
@@ -55,7 +55,7 @@ static void mColumnFill(const uint8_t* m, int scroll, int brightRow, CtFrameEqui
 static void mDetailFill(const CtMenuHost* h, int charId, int brightGear, CtFrameEquipDetail* o) {
   const uint8_t* sh = h->mem + 0x2600 + (size_t)(charId & 7) * SH_STRIDE;
   const uint8_t eq[4] = { sh[SH_WEAPON], sh[SH_HELM], sh[SH_ARMOR], sh[SH_ACCESSORY] };
-  o->charId = charId & 7; snprintf(o->name, sizeof o->name, "%s", CtGetName(charId & 7));
+  o->charId = charId & 7; CtNameText(h->mem + BR_CHAR_NAME + (charId & 7) * 6, o->name);
   o->lv = sh[SH_LEVEL]; o->brightGear = brightGear;
   for (int i = 0; i < 4; i++) {
     o->gearId[i] = eq[i];
@@ -70,7 +70,7 @@ static void mDetailFill(const CtMenuHost* h, int charId, int brightGear, CtFrame
 // The picked member's panel over the gear's column (the Equip screen shows only this member, not the party column).
 static void mPickedFill(const uint8_t* m, int charId, CtFrameMenuPanel* o) {
   const uint8_t* sh = m + 0x2600 + (size_t)(charId & 7) * SH_STRIDE;
-  o->on = 1; o->charId = charId & 7; snprintf(o->name, sizeof o->name, "%s", CtGetName(charId & 7));
+  o->on = 1; o->charId = charId & 7; CtNameText(m + BR_CHAR_NAME + (charId & 7) * 6, o->name);
   o->lv = sh[0x12];
   o->hp = sh[3] | (sh[4] << 8); o->hpMax = sh[0x3F] | (sh[0x40] << 8);   // +0x3F (string 06)
   o->mp = sh[7] | (sh[8] << 8); o->mpMax = sh[9] | (sh[10] << 8); o->hpLow = CtMenuHpLow(m, charId & 7);

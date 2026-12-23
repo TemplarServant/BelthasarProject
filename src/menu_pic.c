@@ -20,8 +20,9 @@ void mHand(uint8_t* fb, const CtFrameHand* o) {
 }
 // One member's panel at (x, y): name, LV, HP, MP (the attack / defense row is mPanelAtkDefRow's).
 void mPanelDraw(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtFrameMenuPanel* o, int textInset, int dim) {
-  const CtMenuPanel p = { .charId = o->charId, .hp = o->hp, .hpMax = o->hpMax, .mp = o->mp, .mpMax = o->mpMax, .lv = o->lv,
-                          .name = o->name, .hpLow = o->hpLow, .hpMaxDim = mToneDim(o->hpMaxTone) };
+  CtMenuPanel p = { .charId = o->charId, .hp = o->hp, .hpMax = o->hpMax, .mp = o->mp, .mpMax = o->mpMax, .lv = o->lv,
+                    .hpLow = o->hpLow, .hpMaxDim = mToneDim(o->hpMaxTone) };
+  memcpy(p.name, o->name, sizeof p.name - 1);
   mCharPanel(h, fb, x, y, &p, textInset, dim);
 }
 void mScrollbar(uint8_t* fb, const CtFrameScrollbar* bar) {
@@ -72,7 +73,7 @@ static void mItemInfo(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu* f
   mText(h, fb, "Can be used", IIX(4), IIY(2));
   mText(h, fb, "by", IIX(4), IIY(3));
   mGlyph(h, fb, 0x2D, IIX(6), IIY(3));
-  for (int n = 0; n < f->userN; n++) mText(h, fb, f->user[n], IIX(4 + (n % 2) * 7), IIY(6 + n / 2));
+  for (int n = 0; n < f->userN; n++) mText(h, fb, f->user[n], IIX(4 + (n % 2) * 6), IIY(6 + n / 2));   // (05 .. FF 05: five cells and one)
   if (f->infoKind == 0) { mText(h, fb, "Attack", IIX(4), IIY(12)); mGlyph(h, fb, 0x2D, IIX(10), IIY(12)); }
   else if (f->infoKind <= 2) { mText(h, fb, "Defense", IIX(4), IIY(12)); mGlyph(h, fb, 0x2D, IIX(11), IIY(12)); }
   mNumR(h, fb, f->infoValue, IIX(15), IIY(12));           // three digits at cols 12-14

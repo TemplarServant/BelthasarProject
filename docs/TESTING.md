@@ -488,10 +488,10 @@ to press through it -- the selector no longer auto-resolves under `--selftest`. 
 f13, the selector's P is f45 (first call, A dropped, f46), and an A at f60 puts the prompt up from f74: that is why
 every `field-naming-*` drive starts `wait:60; a:1;`.
 
-* The screen is drawn at the PICTURE's lines. The naming's bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG) were
+* The screen is drawn at the PICTURE's lines. The naming's prompt box (the bake CT_ASSET_NAMEMSG) was
   cut from the oracle's FRAME, which centres the 224-line picture in a 239-line frame (snes/ppu.c ppu_putPixels:
-  line y at frame row 2y + 16), and keep its 8-line head: src/menu_name_pic.c draws them `NAME_HEAD` lines up (the selector,
-  drawn from the ROM since 2026-12-14, is at the picture's lines by construction). Until 2026-11-13 the
+  line y at frame row 2y + 16), and keeps its 8-line head: src/menu_name_pic.c draws it `NAME_HEAD` lines up (the selector
+  and the naming's windows, drawn from the ROM, are at the picture's lines by construction). Until 2026-11-13 the
   whole screen was 8 lines below the cartridge's (leg 49, Robo's naming: ink on lines 16-222 for the cartridge's
   8-214) and `tools/naming_cmp.py` compared it four thumbnail rows off to fit; it compares row for row now. The
   mutation `NAME_HEAD 0` turns the keyboard's and the selector's checks red.
@@ -499,7 +499,9 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   (the keyboard), `menu-naming-quotes-and-full-name-vs-oracle` (the two quotes, the arrows over a full name),
   `menu-naming-boot-selector-vs-oracle` (a blank cart from power-on through the selector, the prompt,
   the keyboard and the close), `menu-naming-boot-confirm-in-fade-vs-oracle` (A inside the fade-in),
-  `menu-naming-marle-direct-vs-oracle` (a later naming: no selector, no prompt). These replaced the own-reference
+  `menu-naming-marle-direct-vs-oracle` (a later naming: no selector, no prompt),
+  `menu-naming-window-colour-3-vs-oracle` / `-6-` (`marle --colour N`: the same one with the window colour
+  set in Config, `$2991`, on both sides: the opening, the screen and the close). These replaced the own-reference
   `field-atbsel-shot-*` / `field-atbsel-typewriter-step*` pins (CT_ATBSELSHOT is gone).
 * `field-atbsel-flag-*` drive the real selector (Down or not, then A) and pin the `atbselcfg:` line C2/E24C's
   confirm prints; `field-atbsel-cursor-sfx*` its row blip and the $0D76 throttle; `field-naming-*` the keyboard's
@@ -1539,6 +1541,43 @@ the lead is `$0197`'s object, not the first fn0 with op 0x57 (Crono's own load).
 The `lead ch23` hash is the port's own picture (a render canary): re-pinned 2026-11-11 when the lead took its own
 character's sheet -- the old picture had Marle's object drawn with Crono's frames in her palette row. Its mutation puts
 sprite 0 back.
+
+### menu-load-screen-saved-names-and-clock-vs-oracle, the renamed-characters checks
+
+A name is the record at `$7E:2C23 + 6 * char-id` and nothing else (the port has no copy of its own), and a save's summary
+prints the slot's records, `+0x05B0`. Five checks poke or save names out of the naming screen's keys -- both quotes (E1, E2),
+a typed space (EF), an erased letter (FF), digits and signs -- and compare whole pictures or text rows with the cartridge:
+`menu-load-screen-saved-names-and-clock-vs-oracle` (`tools/boot_loader_cmp.py --edit ... --open 0..2`: also the hours' tens,
+99:59 past `$0406`, the gold hidden by `$7F:0190` bit 7, a save in window colour 2), `menu-renamed-characters-vs-oracle` (Equip,
+Item with an item's seven users, Form), `menu-tech-description-renamed-characters-vs-oracle` (a dual tech whose description
+begins with Crono's name, typed letter by letter), `menu-save-summary-renamed-characters-vs-oracle` (a save made on the overworld) and
+`field-textbox-renamed-character-vs-oracle` (`tools/textbox_window_cmp.py names`, a line that names Lucca, typed letter by
+letter).
+
+A headless run that starts in a scene (`--scene N`) without a new game or a state has zeros in the records, and the port prints
+nothing for such a name, so the text after it moves. No game reaches a box that way: the new game's op 0x4E writes the names
+before the first scene (the cartridge's engine would print 256 glyphs, C2/5C17's count from 00). A drive that grades such text or
+its timing pokes the new game's names (CT_POKEWRAM `2C23=A2,...`, `tools/ctlib/newgame_names.py`).
+
+### menu-boot-loader-era-* , menu-save-screen-era-unknown-vs-oracle (`tools/boot_loader_cmp.py --walk / --loc / --save`)
+
+The era line of the summary keeps the name drawn last (C2/D3C3 against `$0D77`; disasm/notes/boot_loader.md 5.3): blank on the
+Load screen for a save of era 0 until another era has been shown, "???" after it, and always "???" on the Save screen.
+`menu-boot-loader-era-drawn-last-vs-oracle` walks the cursor of a public battery as it is (saves/public/zophar/chrono-1.srm, slot
+0 at 1DA) and grades the era line alone (x 32-103, y 149-164) on 70 frames; `menu-boot-loader-era-walk-whole-picture-vs-oracle`
+puts slot 2 of ctsave02-future.srm at 1DA (`--loc`, the checksum made again) and grades every pixel of 70 frames;
+`menu-save-screen-era-unknown-vs-oracle` loads ctsave16-lavos.srm's slot 0 and goes to the menu's Save screen. Re-pin only
+with the cartridge's evidence: the lines count differences, and 0 is the only right number.
+
+### The menus' pad: held arrows, START, L / R and a Custom control pad
+
+Five `tools/menu_audit_cmp.py` drives, every frame against the rule's cartridge: `itemhold` (`menu-item-held-arrow-vs-oracle`: an
+arrow held in a list that scrolls, START under it), `cfghold` (`menu-config-held-arrow-vs-oracle`: the plain repeat, 32 frames
+then every 5), `techscroll` (`menu-tech-list-scroll-vs-oracle`: the Tech list's slide and pages), `shophold`
+(`menu-shop-held-keys-vs-oracle`: the same in a shop, L and R held) and `remap` (`menu-remapped-confirm-and-cancel-vs-oracle`:
+`$2993` / `$2994` poked to Y and Select on both sides). `field-menu-dpad-autorepeat` is the port alone, in the quick tier. In a drive a
+press is `(mask, frame)` or `(mask, frame, n)`, held n frames; START, L, R, Y and Select go through CT_HOLDBTN, so they combine
+with an arrow.
 
 ### menu-exchange-vs-oracle (`tools/menu_exchange_cmp.py`)
 

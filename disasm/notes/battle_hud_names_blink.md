@@ -266,3 +266,6 @@ them. The attract never runs the new game: the cartridge's demo battles hold `$2
 (saves/attract_cena_inicial.state --peek f7740). The port's live VM already ran op 0x4E, so --newgame gets saves/crononame.state's
 bytes exactly; the seed is gone (commit 0804a5b), and a `--scene` entry that skips the new game shows the zeros a cartridge that
 never started one holds. Checks: newgame-names-from-event-script-vs-oracle, attract-names-zero-vs-oracle.
+
+The records are the only copy in the port: the naming screen writes them (C2/E381), and the box, the menus and the save
+summary read them. The table `g_ctName` and `CtSetName` of A3 and C1 are gone (vwf_engine.md, "The character names").
