@@ -372,7 +372,7 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
 
 On a display faster than 60 Hz, Belthasar draws pictures between two game frames at `t` (0-256): the field natively
 from its layers (`fieldnative.c`), the world map natively (`owRasterNative`), a sequence stage (checked on the gate warp and
-the attract's race and panorama) from its compositor's record of each line (`seq_pic.c` `CtSeqPicBetween`; a stage frame it does not
+the attract's race and panorama, the Blackbird and the Epoch with their art past the edge) from its compositor's record of each line (`seq_pic.c` `CtSeqPicBetween`; a stage frame it does not
 redraw byte for byte at t = 256 is shown still, check with `CT_SEQBETWEENCHECK`), anything else by reprojecting the
 frame's owners (`motion.c` `CtMotRaster`). Every moving thing is placed at a **continuous place** fitted over the last 32 frames
 (`CtMotFit`): the camera, each object, each self-scrolling layer -- so a pan of 0.75 px a frame (the Blackbird) moves
