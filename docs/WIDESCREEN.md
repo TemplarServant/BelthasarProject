@@ -330,7 +330,10 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   the map's pixels and the objects over them (none past a room's edge); BG3's line scroll: the scene's table extended
   past 224 (`CtFieldSceneSetBg3Rows`, up to 448 lines), so a wave goes on; the wipe's curtain: its nearest line's
   columns. The windows' rows are the 256 view's and BG3's mask the whole picture's, so `fieldTallRows` works at the picture's
-  width with the view's place in it (`g_fw`, `g_fx`; check `display-extra-lines-take-the-windows-of-the-picture`).
+  width with the view's place in it (`g_fw`, `g_fx`; check `display-extra-lines-take-the-windows-of-the-picture`). The
+  objects there meet the map as the window leaves it (`CtFrameWindows.line`, `tallCover`): the priority tiles window 1 takes
+  off do not cover them, and the disc's backdrop does where the main screen has no OBJ (`fieldBg3WindowBare`; check
+  `display-extra-lines-figures-meet-the-windows`).
   `CT_TALL_NOFX` (measurement) draws the extra lines without these rules.
 - *The boxes* (R5, 2026-12-13; `fieldTallBoxPlace`): the dialogue window and the choice box stand in proportion of the
   taller picture, as "Fill the bottom lines" places them in 224 (`fillBoxDyOf`): a box at line `top` of the 211 lines a
@@ -406,7 +409,11 @@ scene's light over the figures (`CtFieldNativeFx`; `tools/native_fx_check.py`).
 - A layer that moves on its own while the camera moves the other way (the 1000 A.D. intro's clouds, 1F0: the camera
   climbing a pixel every 4 frames, the clouds' drift going down one every 8) is no steady line on the map; its own
   offset is, so it is placed at its offset's continuous place plus the camera's.
-- The Steam margins are world pixels (`CtMotFrame.world`): plane 3 at BG2's place at `t`, the rest at the camera's.
+- The Steam margins are world pixels (`CtMotFrame.world`): plane 3 at BG2's place at `t`, the rest at the camera's. Where
+  a figure stands past the room's edge, over their low layers, the frame keeps the margin's own colour under it
+  (`CT_MOT_UNDER`, `CtMotFrame.under`), so the figure is drawn whole at `t` and the margin where it leaves; under the high
+  layer it is hidden (`CT_MOT_HIGH`), as in the frame. In 06B the glow's lowest row is the band's here too
+  (`CtMotFrame.glow`). Check `field-native-frames-between-over-the-steam-margins`, with a margins file of its own.
 - `CT_NATIVECHECK=1` grades the drawers at the frame's whole places (`g_ctMotNoFrac`): the native picture at t = 256
   equals the composed frame, 0 px, through the attract, widescreen included.
 
@@ -439,5 +446,5 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_side_colours_cmp.py` | an object a script recolours keeps its colours past the game's own picture (check `wide-side-colours`) |
 | `tools/wide_side_light_cmp.py` | a figure past the game's own picture takes the scene's light, and stands before or behind another, as in it (check `wide-side-light`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
-| `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (checks `display-extra-lines-show-the-room`, `display-extra-lines-take-the-windows-of-the-picture`) |
+| `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (checks `display-extra-lines-show-the-room`, `display-extra-lines-take-the-windows-of-the-picture`, `display-extra-lines-figures-meet-the-windows`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |

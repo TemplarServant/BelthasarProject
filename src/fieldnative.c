@@ -50,6 +50,8 @@ static int planeArt(SprPlane* s, CtHdFrame* h, int at, int upTo, int k) {
   return at;
 }
 
+static int marginsUnder(const uint8_t* world, int n) { for (int i = 0; i < n; i++) if (world[i] & CT_MOT_UNDER) return 1; return 0; }
+
 int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out) {
   const CtSceneLayers* L = (const CtSceneLayers*)cur->native;
   if (!L || !cur->valid || !prev || !prev->valid || cur->scene != prev->scene || cur->w != w || prev->w != w || k < 1) return 0;
@@ -137,6 +139,17 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
   const int bright = cur->bright, wide = w > 256;
   int act[6];
   for (int i = 0; i < 6; i++) act[i] = ((mainT | subT) & bitOf[i]) != 0;
+  // the widescreen margins of this frame with no sprite over them (CtMotFrame.world): their colours as shown
+  static uint8_t* mar; static size_t marN;
+  const uint8_t* margins = fb;
+  if (wide && marginsUnder(world, w * CT_MOT_H)) {
+    const uint8_t* under = hd ? hd->under : cur->under;
+    if (marN < (size_t)w * CT_MOT_H * 3) { free(mar); marN = (size_t)w * CT_MOT_H * 3; mar = (uint8_t*)malloc(marN); if (!mar) marN = 0; }
+    if (!marN) return 0;
+    memcpy(mar, fb, (size_t)w * CT_MOT_H * 3); margins = mar;
+    for (int i = 0; i < w * CT_MOT_H; i++)
+      if (world[i] & CT_MOT_UNDER) for (int z = 0; z < 3; z++) mar[i * 3 + z] = dimc(under[i * 3 + z], bright);
+  }
   // a still backdrop (field.c fieldWideStill): held to the picture -- its layer column at the view's column 0 (stillK) shown
   // at the picture's middle 256 (from stillA), in 1/k pixels -- and mirrored past them
   long stillK[6], stillA[6]; int still[6];
@@ -187,30 +200,37 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
     int y1 = Y / k;
     uint8_t* o = out + (size_t)Y * W * 3;
     const uint8_t* ownRow = owners + (size_t)y1 * w; const uint8_t* fbRow = fb + (size_t)y1 * w * 3;
-    const uint8_t* lrow[6]; const uint8_t* crow[6];
+    const uint8_t* lrow[6]; const uint8_t* crow[6]; const uint8_t* below[6] = { 0 };   // (below: BG1's next row, for cur->glow)
     for (int i = 0; i < 6; i++) {
       int ly = wrapi(fdiv(offYk[i] + Y, k), L->h[i]);
       lrow[i] = L->rgb[i] + (size_t)ly * L->w[i] * 3; crow[i] = L->cov[i] + (size_t)ly * L->w[i];
+      if (cur->glow && bitOf[i] == BL1 && ly + 1 < L->h[i]) below[i] = crow[i] + L->w[i];
     }
     const uint8_t* spRow = sp + (size_t)Y * W * 3; const uint8_t* spfRow = spf + (size_t)Y * W; const uint8_t* sppRow = spp + (size_t)Y * W;
     const uint8_t* spaRow = hd ? spa + (size_t)Y * W : NULL;
     const int capY = fx && fx->capOn ? wrapi(fdiv(capYk + Y, k), fx->capH) : 0;
     const long ys = fdiv(camYk + Y, k) - cur->camY;    // (the frame's row showing this one's map row at t: the world pixels)
     const uint8_t* worldRow = ys >= 0 && ys < CT_MOT_H ? world + (size_t)ys * w : NULL;
-    const uint8_t* fbWorld = worldRow ? fb + (size_t)ys * w * 3 : NULL;
-    const uint8_t* worldHere = world + (size_t)y1 * w;
+    const uint8_t* fbWorld = worldRow ? margins + (size_t)ys * w * 3 : NULL;
+    const uint8_t* worldHere = world + (size_t)y1 * w; const uint8_t* marRow = margins + (size_t)y1 * w * 3;
     const long ys2 = fdiv(offYk[1] + Y, k) - (cur->camY + cur->o2y);   // (...and BG2's row there: the margins' BG2 plane)
     const uint8_t* world2Row = ys2 >= 0 && ys2 < CT_MOT_H ? world + (size_t)ys2 * w : NULL;
-    const uint8_t* fbWorld2 = world2Row ? fb + (size_t)ys2 * w * 3 : NULL;
+    const uint8_t* fbWorld2 = world2Row ? margins + (size_t)ys2 * w * 3 : NULL;
     for (int X = 0; X < W; X++, o += 3) {
       int x1 = x1T[X];
-      if (worldRow && fxT[X] >= 0 && worldRow[fxT[X]] == 1) { memcpy(o, fbWorld + fxT[X] * 3, 3); continue; }
-      if (world2Row && fx2T[X] >= 0 && world2Row[fx2T[X]] == 2) { memcpy(o, fbWorld2 + fx2T[X] * 3, 3); continue; }
-      if (ownRow[x1] == CT_MOT_FIXED && !worldHere[x1]) { memcpy(o, fbRow + x1 * 3, 3); continue; }
-      if (!inT[X] && worldRow && fxT[X] < 0 && worldRow[fcT[X]] == 1) { memcpy(o, fbWorld + fcT[X] * 3, 3); continue; }
-      if (!inT[X] && world2Row && (fx2T[X] < 0 || world2Row[fx2T[X]] != 2) && world2Row[fc2T[X]] == 2) { memcpy(o, fbWorld2 + fc2T[X] * 3, 3); continue; }
-      if (!inT[X] && worldHere[x1]) { memcpy(o, fbRow + x1 * 3, 3); continue; }   // (where the two planes meet: the frame's own)
-      if (!inT[X]) {                                     // the widescreen's sides end at the scroll mask -- but for the layers
+      // the widescreen's margins: their pixel here, and what of them (CtMotFrame.world) decides against a sprite
+      const uint8_t* mp = NULL; int mw = 0;
+      #define PLACE(row, x) ((row)[x] & CT_MOT_PLACE)
+      if (worldRow && fxT[X] >= 0 && PLACE(worldRow, fxT[X]) == 1) { mp = fbWorld + fxT[X] * 3; mw = worldRow[fxT[X]]; }
+      else if (world2Row && fx2T[X] >= 0 && PLACE(world2Row, fx2T[X]) == 2) { mp = fbWorld2 + fx2T[X] * 3; mw = world2Row[fx2T[X]]; }
+      else if (ownRow[x1] == CT_MOT_FIXED && !worldHere[x1]) { memcpy(o, fbRow + x1 * 3, 3); continue; }
+      else if (inT[X]) ;
+      else if (worldRow && fxT[X] < 0 && PLACE(worldRow, fcT[X]) == 1) { mp = fbWorld + fcT[X] * 3; mw = worldRow[fcT[X]]; }
+      else if (world2Row && (fx2T[X] < 0 || PLACE(world2Row, fx2T[X]) != 2) && PLACE(world2Row, fc2T[X]) == 2) { mp = fbWorld2 + fc2T[X] * 3; mw = world2Row[fc2T[X]]; }
+      else if (worldHere[x1]) { mp = marRow + x1 * 3; mw = worldHere[x1]; }   // (where the two planes meet: the frame's own)
+      #undef PLACE
+      if (mp && (!spfRow[X] || (mw & CT_MOT_TOP) || ((mw & CT_MOT_HIGH) && spfRow[X] != 2))) { memcpy(o, mp, 3); continue; }
+      if (!mp && !inT[X]) {                              // the widescreen's sides end at the scroll mask -- but for the layers
         uint8_t c[3] = { 0, 0, 0 };                      //   scrolling on their own (field.c fieldBeyondPixel)
         const long mx = fdiv(camXk + X, k);           // (left side's, right's -- none past the margins it ends at: L->cut)
         const int bey = mx < cur->mx0 ? ((L->cut & 1) && mx < L->cutL ? 0 : L->beyond & 0xFF)
@@ -239,7 +259,12 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       for (int i = 5; i >= 0; i--) if ((mainT & bitOf[i]) && cv[i]) { mtFull = i; break; }
       for (int i = 5; i >= 0; i--) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }
       if (sT) for (int i = 5; i >= 0; i--) if ((sT & bitOf[i]) && cv[i]) { st = i; break; }
-      int mc = mt >= 0 ? bitOf[mt] : 0, sc = st >= 0 ? bitOf[st] : 0;
+      int mc = mt >= 0 ? bitOf[mt] : 0, sc = st >= 0 ? bitOf[st] : 0, glow = 0;
+      if (mc == BL1 && sc == BL3 && below[2] && below[4] && !below[2][tab[2 * W + X]] && !below[4][tab[4 * W + X]]) {
+        glow = 1;                                        // (the glow's lowest row: what the main screen holds under it, as the bake)
+        for (mt = 5; mt >= 0; mt--) if ((mT & ~BL1 & bitOf[mt]) && cv[mt]) break;
+        mc = mt >= 0 ? bitOf[mt] : 0;
+      }
       uint8_t c[3];
       if (mt >= 0) memcpy(c, lrow[mt] + tab[mt * W + X] * 3, 3);
       if (sT && !colOut) {
@@ -278,14 +303,16 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       // Outside a colour window a sprite of the sub screen does not show at all, nor where BG3's window left the main screen
       // its backdrop alone and that takes no math (field.c, C0/2589's disc).
       const int bare = noBg3 && !L->objMain && !mc && !(fx->colMath & 0x20);
-      int sprPal = 0xFF, capFront = 0, part = 0;         // (part: a pixel of other art that lets some of the map show)
+      int sprPal = 0xFF, capFront = 0, part = 0, spr = 0;   // (part: a pixel of other art that lets some of the map show)
       if (spfRow[X] && !bare && !(L->objMain && (mT & BL3) && cv[5]) && !(colOut && !L->objMain)) {
-        const int fgN = fgT & ~off, fg = ((fgN & BL1) && cv[4]) || ((fgN & BL2) && cv[3]);
+        const int fgN = fgT & ~off, fg = !glow && (((fgN & BL1) && cv[4]) || ((fgN & BL2) && cv[3]));
         if (spfRow[X] == 2 || !fg) {
+          spr = 1;
           if (spaRow && spaRow[X] < 255) part = spaRow[X];
           else { memcpy(c, spRow + X * 3, 3); sprPal = sppRow[X]; }
         }
       }
+      if (mp && !spr) { memcpy(o, mp, 3); continue; }     // (the map past the room's edge hides it there, as in the frame)
       if (fx && fx->capOn && inView) {                   // ...its front cells over everything
         size_t ci = (size_t)capY * fx->capW + capX;
         if (!bare && fx->capOpq[1][ci]) { memcpy(c, fx->capRgb[1] + ci * 3, 3); capFront = 1; sprPal = 0xFF; subMixed = part = 0;
@@ -326,6 +353,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
             c[ch] = (uint8_t)((r << 3) | (r >> 2));
           }
       }
+      if (mp && part) { for (int z = 0; z < 3; z++) o[z] = (uint8_t)((dimc(spRow[X * 3 + z], bright) * part + mp[z] * (255 - part) + 127) / 255); continue; }
       if (part) for (int z = 0; z < 3; z++) c[z] = (uint8_t)((spRow[X * 3 + z] * part + c[z] * (255 - part) + 127) / 255);
       o[0] = dimc(c[0], bright); o[1] = dimc(c[1], bright); o[2] = dimc(c[2], bright);
     }

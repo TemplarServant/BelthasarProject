@@ -325,6 +325,11 @@ int fieldWideExtGlowEnd(const FieldWideExtPic* p, int mx, int my) {
   size_t q = (size_t)my * W + ex;
   return p->cov[q] == 2 && !p->cov[q + (size_t)W];
 }
+// ...and the room's own picture and its frames between (CtFieldSceneSetGlowBand, CtMotFrame.glow) do the same there.
+int fieldWideGlowBand(const Field* f) {
+  const FieldWideExtPic* p = fieldWideExtPic(f);
+  return p && (p->bg3Flags & CT_WIDEXT_BG3_PLANE2);
+}
 // The widescreen's still backdrop (a mod): a layer the ROM detaches from the camera ($1D36 bit 1 BG2 / bit 2 BG3: the map
 // header's md[1] bits 4/5, C0/A3A9-A3BF) and moves neither at a speed of its own ($1D37/$1D38, $1D39/$1D3A: md[2]/md[3])
 // nor by op E6's drift ($1D26-$1D29) never moves on the screen: its 256 columns are all of it, painted for them (the

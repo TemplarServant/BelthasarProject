@@ -323,13 +323,18 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
     }
   }
 }
-// What of the map covers the sprites at its pixel (ux, uy) (hdraster.h CT_HDC_*): BG3's priority-1 pixels all of them, BG1 /
-// BG2's priority tiles those under OBJ priority 3; nothing past the room's edge.
-static int tallCover(const CtFrameMap* map, const uint8_t* ml, int ux, int uy) {
+// What of the map covers the sprites at its pixel (ux, uy), column x of the picture (hdraster.h CT_HDC_*): BG3's priority-1
+// pixels all of them, BG1 / BG2's priority tiles those under OBJ priority 3; nothing past the room's edge, and no layer the
+// window took off there (`bw`: the band's; `bare`: fieldBg3WindowBare), as in the view (fieldOverSprites).
+static int tallCover(const CtFrameMap* map, const CtFrameWindows* bw, int bare, const uint8_t* ml, int x, int ux, int uy) {
   const CtFrameEdge* e = &map->edge;
   if (uy < e->y0 || uy >= e->y1 || (!e->wrapX && (ux < e->x0 || ux >= e->x1))) return 0;
   const size_t bo = ctFrameMapWrap(map, ux, uy);
-  return ml && ml[bo] == 4 ? CT_HDC_BG3 : map->fgPrio[bo] ? CT_HDC_FG : 0;
+  const int in = bgWinIn(bw, x, 0);
+  if (ml && ml[bo] == 4 && !(in && bw->bg3On)) return CT_HDC_BG3;
+  if (!in || bw->map->W != map->W || bw->map->H != map->H) return map->fgPrio[bo] ? CT_HDC_FG : 0;
+  CtMapPixel wp; bgWinPixel(bw, bo, &wp);
+  return bare && !wp.cov ? CT_HDC_TOP : bw->mapPart && wp.fgPrio ? CT_HDC_FG : 0;
 }
 void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int w, int vy, int side) {
   const int top = side ? vy + CAMH : 0; int rows = side ? g_tallH - vy - CAMH : vy;
@@ -346,7 +351,9 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   const int subOn0 = g_objSubOn;
   uint8_t* const pal = g_tallPal + (size_t)top * w;   // (the band's rows of the palette record)
   g_fw = w; g_mot = NULL; g_bObjPalMask = pal; g_objSubOn = 0;
-  CtFrameWindows bw = *fw; bw.objOff = 0; bw.bgOn = 0; bw.bg3On = 0;   // (the windows' lines are the view's: the band's map took its nearest)
+  CtFrameWindows bw = *fw; bw.objOff = 0;            // (window 1 on the map's layers: the view's nearest line's, as the band's map)
+  if (fw->map && !tallNoFx()) bw.line = side ? CAMH : 1; else bw.bgOn = bw.bg3On = 0;
+  const int bare = fieldBg3WindowBare(&bw, CtWramSys(fieldWram()));
   // (the frame's map part: the canvas, its priority tiles and the bake's level map -- frame.h CtFrameMap)
   const uint8_t* ml = (map->cov && map->covW == map->W && map->covH == map->H) ? map->mainLvl : NULL;
   CtStencilSrc st = { map->rgb, map->W, map->H, cx, by, w, rows, ml };
@@ -354,7 +361,7 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   if (hd && !hd->ref) {                              // (the band with no sprite, and what goes back over them)
     memcpy(hd->under, band, (size_t)w * rows * 3);
     for (int y = 0; y < rows; y++)
-      for (int x = 0; x < w; x++) hd->cover[(size_t)y * w + x] = (uint8_t)tallCover(map, ml, cx + x, by + y);
+      for (int x = 0; x < w; x++) hd->cover[(size_t)y * w + x] = (uint8_t)tallCover(map, &bw, bare, ml, x, cx + x, by + y);
   }
   for (int q = 0; q < so->n; q++) {
     const CtFrameSheetObj* e = &so->e[q];
@@ -368,8 +375,8 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   for (int y = 0; y < rows; y++)                     // the foreground pass over the sprites, then the band back
     for (int x = 0; x < w; x++) {
       const size_t i = (size_t)y * w + x;
-      const int c = drawn[i] ? tallCover(map, ml, cx + x, by + y) : 0;
-      if (c == CT_HDC_BG3 || (c && !front[i])) { memcpy(band + i * 3, g_tallPic + ((size_t)top * w + i) * 3, 3); pal[i] = 0xFF; }
+      const int c = drawn[i] ? tallCover(map, &bw, bare, ml, x, cx + x, by + y) : 0;
+      if (c == CT_HDC_BG3 || c == CT_HDC_TOP || (c && !front[i])) { memcpy(band + i * 3, g_tallPic + ((size_t)top * w + i) * 3, 3); pal[i] = 0xFF; }
     }
   memcpy(g_tallPic + (size_t)top * w * 3, band, (size_t)w * rows * 3);
 }
@@ -547,9 +554,9 @@ void fieldWideSides(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
                    if (b) { OVER(CT_HDC_TOP); memcpy(d, bp, 3); fm->mot->own[y * map->wideW + x] = (uint8_t)(b == 2 ? CT_MOT_BG2 : b == 4 ? CT_MOT_BG3 : CT_MOT_BG1); continue; } }
       }
       if (el) {                                    // a sprite stands over the margins' low layer, under the high one
-        int own = fm->mot->own[y * map->wideW + x];
-        if ((own & 0x7F) >= CT_MOT_SPR && ((el & 25) || (own & CT_MOT_FRONT))) continue;
-        if (!(el & 25)) OVER(CT_HDC_FG);
+        const int own = fm->mot->own[p], high = !(el & 25), spr = (own & 0x7F) >= CT_MOT_SPR && (!high || (own & CT_MOT_FRONT));
+        if (high) OVER(CT_HDC_FG);
+        if (spr) d = fm->mot->under + p * 3;       // (the sprite stays: the margin under it is kept for the frames between)
         if ((el & 3) && fieldWideExtGlowEnd(wext, ux, map->camY + y) &&   // (the glow's lowest row: the band's)
             fieldWideExtBg3Px(wext, ux, map->camY + y, fm->mot->o3x, fm->mot->o3y, ext)) el = 16;
         if (el == 16 && haveL) {                   // (the margins' BG3 alone: over what lies under it, as below)
@@ -562,7 +569,9 @@ void fieldWideSides(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
             fieldWideExtBg3Under(L, ext, (el & 8) ? 2 : 1, b3, d);
           else memcpy(d, ext, 3); }
         if (wextL) fieldWideExtBg3(L, ux, map->camY + y, fm->mot->o3x, fm->mot->o3y, d);
-        fm->mot->own[y * map->wideW + x] = CT_MOT_FIXED; fm->mot->world[y * map->wideW + x] = (el & 8) ? 2 : 1; continue;
+        fm->mot->world[p] = (uint8_t)(((el & 8) ? 2 : 1) | (high ? CT_MOT_HIGH : 0) | (spr ? CT_MOT_UNDER : 0));
+        if (!spr) fm->mot->own[p] = CT_MOT_FIXED;
+        continue;
       }
       if (wrapRoom) continue;                      // (the map wrapping, as the composition drew it)
       OVER(CT_HDC_TOP);
@@ -575,7 +584,7 @@ void fieldWideSides(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
         int b = haveL ? fieldBeyondPixel(L, 2, ux, map->camY + y, fm->mot->o2x, fm->mot->o2y, fm->mot->o3x, fm->mot->o3y, d) : 0;   //  else
         if (!b) fieldBackdropRgb(d);                //  the backdrop. The frames between take the BG2 pixel at BG2's
         //  place at t and the backdrop where it is)
-        fm->mot->own[y * map->wideW + x] = CT_MOT_FIXED; fm->mot->world[y * map->wideW + x] = b ? 2 : 0;
+        fm->mot->own[p] = CT_MOT_FIXED; fm->mot->world[p] = b ? 2 | CT_MOT_TOP : 0;
       }
       else { memset(d, 0, 3); fm->mot->own[y * map->wideW + x] = CT_MOT_BG1; }
     }
