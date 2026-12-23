@@ -1,7 +1,7 @@
 # The ROM-free CI (docs/TESTING.md, "The GitHub CI"). The repository is public and the ROM never comes near it, so a
 # runner here builds from the shapes (tools/gen/shapes.py: every generated file's declarations, every array zero) and
-# runs what needs no ROM: the build on three systems, the suite's ROM-free checks, the host-tool tests, the data-free
-# Belthasar, and the tree's leak check by name and kind. Everything that grades the game SKIPs here: the suite with the
+# runs what needs no ROM: the build on Linux and Windows (and on macOS when the run is started by hand), the suite's
+# ROM-free checks, the host-tool tests, the data-free Belthasar, and the tree's leak check by name and kind. Everything that grades the game SKIPs here: the suite with the
 # ROM (tools/regress.py after tools/setup.py) stays the gate for behaviour.
 name: CI
 
@@ -48,7 +48,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15]
+        # macOS only on a run started by hand (gh workflow run ci.yml --ref <branch>): GitHub has too few macOS arm64
+        # runners and cancels a job no runner took in 15 minutes, which left pull requests red with nothing tested.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-24.04", "windows-2022", "macos-15"]' || '["ubuntu-24.04", "windows-2022"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

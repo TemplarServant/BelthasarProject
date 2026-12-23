@@ -254,7 +254,7 @@ No tooling item is open. One standing rule:
 
 Closed:
 
-- T1, continuous integration: `.github/workflows/ci.yml` builds on Linux, Windows and macOS and runs the ROM-free suite
+- T1, continuous integration: `.github/workflows/ci.yml` builds on Linux and Windows (macOS by hand) and runs the ROM-free suite
   ([TESTING.md](TESTING.md#the-github-ci-githubworkflowsciyml)). Left: the Android build runs only in the release
   workflow (`release.yml`), and `tools/release/scan_rom_leaks.py` needs the ROM, so it stays a local step.
 - T2, Linux parity (2026-12-11, #58; [INFRA.md](INFRA.md#build)). Left: the option pictures' OpenMP speed not measured in
