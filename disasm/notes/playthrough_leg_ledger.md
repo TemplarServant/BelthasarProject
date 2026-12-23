@@ -1064,6 +1064,10 @@ end picture 0 px (port -2).
 end picture 0 px (port -1). Left for later: the east wing (043-046, repaired for
 another 2000 G) and the ruins of 1000 A.D.
 
+Pictures every 120-200 frames inside the legs, on the cartridge's clock: 0 px but on 600 A.D.'s map after a menu (137ba f2520;
+137bc f2100, f2250, f2400: 26,000-28,000 px), a port error, issue 451: the mist's wave window `$7E:A916` was not put back at
+A925 (C2/2C9E). The four are 0 px with its fix, which is in a branch of its own.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
