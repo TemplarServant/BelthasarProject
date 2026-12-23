@@ -61,6 +61,7 @@ void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
   // ...and $7F:0400-FFFF (Mem is a flat 128 KB image, see ct_wram_layout_assert), which holds the sprite
   // templates at $7F:4800 and the staged OAM records at $7F:4BC0 read by C0/CAD9 and C0/B309.
   memcpy(sc->mem->hi, w + 0x10400, 0xFC00);         // $7F0400..$7FFFFF
+  CtObjRecordsFromImage(sc->mem->s);
   // ...and the engine's programs at $7F3700-3785 (C0/5CEC's copies), which this VM executes from sc->raw.
   // They change while a scene runs: op 0xD9 writes each walk's destination and facing into its `96 x y` /
   // `A6 f` (C0/3311-333C), so a mid-walk state carries them only in WRAM.
