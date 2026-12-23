@@ -96,6 +96,7 @@ typedef struct FieldMain {
   int owExitWait;
   int owExitOff;
   int owMainStall;
+  int owMainBusy;             // the world's main loop was inside a post's JSL at the NMI before this frame (owMainStall then)
   int owExit3Pend;
   int owEnterCd;
   int running;

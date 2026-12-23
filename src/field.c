@@ -2006,7 +2006,7 @@ int main(int argc, char** argv) {
     // C0/19C7-19CE `LDA #05 / JSL C2/8000`: mode 5, screen $07. On the overworld the lead's poll writes `$027C = 9`
     // (C2/3605-3614) and the dispatch C2/23DB sends 9 to C2/251E, whose C2/2545-2552 picks mode 5 for it: the overworld's
     // fade and stash, no C0/011B and no $0407 (menuExchOn 3). menu2_form_screen.md.
-    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {
+    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->owMainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {
       fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)
       CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);                    // C2/2522-2527, after that pass
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d overworld Y ($027C = 9) -> mode 5, screen $07\n", fm->frameNo);
@@ -2187,19 +2187,7 @@ int main(int argc, char** argv) {
     // offsets, a 7E/7F bank folded), e.g. $7F01EC, the lost-battle byte scene 0AC reads before its op FF 96.
     // CT_POKEWRAM_AT=<frame> picks the frame; CT_POKEWRAM_LIST="N:ADDR=HH,...[;M:ADDR=HH,...]" pokes on several frames
     // (PEEK_POKE_AT's grammar). docs/DEBUG_SURFACE.md.
-    { static const char* pl; static int plRead; if (!plRead) { plRead = 1; pl = getenv("CT_POKEWRAM_LIST"); }
-      for (const char* q = pl; q && *q; ) {
-        char* e; long at = strtol(q, &e, 10); const char* seg = e;
-        q = strchr(q, ';'); if (q) q++;
-        if (*seg != ':' || at != fm->frameNo) continue;
-        uint8_t* pw = CtWramSys(fieldWram());
-        for (seg++; *seg && *seg != ';'; ) {
-          long adr = strtol(seg, &e, 16); if (e == seg) break;
-          if (adr >= 0x7E0000 && adr <= 0x7FFFFF) adr -= 0x7E0000;
-          if (*e == '=') { long v = strtol(e + 1, &e, 16); if (adr >= 0 && adr < 0x20000) pw[adr] = (uint8_t)v; }
-          seg = e; if (*seg == ',') seg++;
-        }
-      } }
+    fieldPokeList(fm->frameNo);
     if (pkAt < 0) { const char* pa = getenv("CT_POKEWRAM_AT"); pkAt = pa ? atoi(pa) : 1; }
     if (fm->frameNo == pkAt) {
       static const char* pk; static int pkRead;

@@ -88,6 +88,7 @@
 #include "field_menubuf.h"
 #include "field_lock.h"
 #include "field_main.h"
+#include "field_frameloop.h"
 #include "field_menu.h"
 #include "tables/ct_charbase.h"
 #include "field_setup.h"
@@ -144,7 +145,8 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   }
   // The menu block C2/251E's own: its two waits are 17 NMIs each (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`), menuT 1..17;
   // between them the NMI is off -- C2/2536 to the menu (the stash C2/2E23), and the rebuild up to C2/257C -- and no pass runs.
-  const int owMenuBlack = (fm->menuPhase == 1 && fm->menuT > 0x11) || (fm->menuPhase == 3 && fm->menuT == 0);
+  // (a post after one of the waits, C2/0462's JSL, holds the count while the passes go on: owMainStall)
+  const int owMenuBlack = (fm->menuPhase == 1 && fm->menuT > 0x11 && !fm->owMainStall) || (fm->menuPhase == 3 && fm->menuT == 0);
   if (fm->menuPhase == 3 && fm->menuT == 0) {
     CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC4);                                              // C2/2566-256B: the fade-in object
     if (fm->wd.wram[WR_PLACE_NAME_ID]) fm->wd.wram[WR_PLACE_NAME_REDRAW]++;                 // C2/256E-2573: the place's name again
@@ -375,7 +377,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fm, &g_frameWin, shown, shownW, owWideW > CAMW ? owWideX : 0, scr->motLevel);   // (R6)
     hostPresentMot(pr, shown, shownW, owMot->valid); }
   if (!fm->selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
-  if (fm->menuPhase == 1 || fm->menuPhase == 3) {       // the overworld's own menu clock: the NMIs of its two waits
+  if ((fm->menuPhase == 1 || fm->menuPhase == 3) && !fm->owMainStall) {   // the overworld's own menu clock: the NMIs of its two waits
     fm->menuT++;                                     // (C2/252F / C2/257F `LDX #0011`; 0 = the frame before the first)
     if (fm->menuT >= 17 && fm->menuPhase == 1 && fm->menuOwStashT != 0) {   // C2/2535 / C2/2E23: the stash's black frames
       if (fm->menuOwStashT < 0) {
@@ -474,6 +476,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
 // fieldWorldFrame's pass while no load holds the overworld (`!owLoading`): moved out unchanged (D8).
 void fieldWorldPassFrame(FieldMain* fm, int owLoading, int owResumeFrame) {
 if (!owResumeFrame) {
+fieldPokeList(fm->frameNo);                        // (a test hook: CT_POKEWRAM_LIST)
 fieldPadNmi(fm->padSerial);                        // C2/031B's pad latch: after the compare, before the world's tick
 CtMenuClockTick(CtWramSys(fieldWram()));       // ...and its third routine, C2/85AE, the play clock (see the field's)
 }

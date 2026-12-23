@@ -5,6 +5,7 @@
 #ifndef CT_FIELD_FRAMELOOP_H
 #define CT_FIELD_FRAMELOOP_H
 
+void fieldPokeList(int frameNo);           // CT_POKEWRAM_LIST (a test hook)
 void fieldBattleFrame(FieldMain* fm);
 void fieldTextRevealFrame(FieldMain* fm);
 void fieldPictureFrame(FieldMain* fm);

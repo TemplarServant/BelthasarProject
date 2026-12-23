@@ -1320,6 +1320,13 @@ The fight itself (cartridge f35351-f39421) is not graded -- its exit's length is
 that both come back on the same value (the `free:` line, outside the pin, says how many frames apart). Full tier (~45 s
 with the state cached, ~4 min the first time). Re-pin only when leg 118's pad changes in the route.
 
+### ow-menu-keeps-the-regions-song-vs-cartridge (`tools/ow_menu_music_cmp.py`)
+
+The menu opened just after a music region's border: the region object's requests are posted in the menu block's two waits of
+17 NMIs (C2/0454), whose count stands while a song goes up. 17 presses around the three posts, the menu's prelude and the
+return on the cartridge's frames, the posted commands in its order. The port served no request there and the song was lost.
+Notes: disasm/notes/menu2_overworld_entry.md, "The two waits post the region's song".
+
 ### ow-menu-opens-on-the-leads-input-frame-vs-cartridge (`tools/ow_menu_press_cmp.py`)
 
 X on the overworld is read by the lead, on its input frame only (C2/3567, phase 1 of C2:345D): 16 two-frame taps over two

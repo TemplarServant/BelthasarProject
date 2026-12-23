@@ -124,7 +124,7 @@ void fieldMenuOpenInput(FieldMain* fm) {
     fm->prevXBtn = xHeld;
     int xFire = !fm->inWorld && xEdge;                         // C0/1920
     int modGate = fm->inWorld
-        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5)                                // C2/23DB
+        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back
         : (fm->f.vm && CtSceneExplore(fm->f.vm)                    // C0/192F: $011F != 0
            && fm->s7[FR_DECISION_STATE] == 0                               // $0162 == 0
            && fm->s7[0x110] == 0                               // $0110 == 0

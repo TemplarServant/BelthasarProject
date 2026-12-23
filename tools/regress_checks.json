@@ -21614,7 +21614,7 @@
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5)                                // C2/23DB",
+          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back",
           "replace": "        ? 0 /* MUT: `$027C` = 5 opens nothing */",
           "why": "kills the OVERWORLD arm of the entry gate (C2/23DB's dispatch on the 5 the lead's poll stored) -- the menu must stop opening out there, which is the defect this check pins"
         },
@@ -23156,11 +23156,11 @@
       ],
       "timeout_s": 120,
       "note_pass": "buying the Karate Gi plays the whole trade sound (sample 02 keyed twice, two frames apart), as on the cartridge",
-      "notes": "The user, 2026-10-07: 'when buying or selling a piece of equipment/a sword, it makes no sound'. The buy / sell commit (C2/D618 / C2/D690) posts the trade, `LDA #55 / JSR C2/EABA` -> C2/EB03: `18 55 80` and C2/EB1A `JSL C7/0004`, $0D76 := 3; the tail's blip (C2/EAC2) in the same frame meets the throttle (C2/EB0E BNE): it stages `18 00` in $1E00/$1E01 and ships nothing. MEASURED, the rule's cartridge, the fair merchant (saves/field_re/shop90_lake.state, A f10/162/204/246): PEEK_WRITEWATCH 1E00 at f248 = 18 55 80 (consumed by C7/0196) then 18 00 (never consumed); CT_DSP_KONTRACE keys sample 02 on voice 7 at f249 and f251, sample 05 on voice 6 at f253. The port's per-frame mailbox catch-all (field.c, the SOUND block) serviced the staged blip on the next frame and cut the trade after its first note; it is now off while the menu program runs (menuPhase) -- the C2 program posts inline and its NMI only drains the throttle. With the cartridge's SPC seeded (CT_AUDIO_SEEDSTATE) the port keys sample 02 at +0 and +2 and sample 05 at +4, the cartridge's spacing (the stamps are the process's own DSP sample count). | 2026-10-10 re-pinned on the recipe-made fixture (menu_shop): the same keys on the same frames, f268/270/272, at the new state's DSP sample stamps (its SPC seed is the new state's). Re-validated on the rule's cartridge from the same state (CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 CT_DSP_KONTRACE=1, A at f10/162/204/246): sample 02 on voice 7 at s=133032 and s=133865, sample 05 on voice 6 at s=134873 -- +833 and +1841 samples; the port keys them +839 and +1848 samples after its first (the capture's cartridge: +1009 / +2017, the port then +996 / +2003). ==== MUTATION [0] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
+      "notes": "The user, 2026-10-07: 'when buying or selling a piece of equipment/a sword, it makes no sound'. The buy / sell commit (C2/D618 / C2/D690) posts the trade, `LDA #55 / JSR C2/EABA` -> C2/EB03: `18 55 80` and C2/EB1A `JSL C7/0004`, $0D76 := 3; the tail's blip (C2/EAC2) in the same frame meets the throttle (C2/EB0E BNE): it stages `18 00` in $1E00/$1E01 and ships nothing. MEASURED, the rule's cartridge, the fair merchant (saves/field_re/shop90_lake.state, A f10/162/204/246): PEEK_WRITEWATCH 1E00 at f248 = 18 55 80 (consumed by C7/0196) then 18 00 (never consumed); CT_DSP_KONTRACE keys sample 02 on voice 7 at f249 and f251, sample 05 on voice 6 at f253. The port's per-frame mailbox catch-all (field.c, the SOUND block) serviced the staged blip on the next frame and cut the trade after its first note; it is now off while the menu program runs (menuPhase) -- the C2 program posts inline and its NMI only drains the throttle. With the cartridge's SPC seeded (CT_AUDIO_SEEDSTATE) the port keys sample 02 at +0 and +2 and sample 05 at +4, the cartridge's spacing (the stamps are the process's own DSP sample count). | 2026-10-10 re-pinned on the recipe-made fixture (menu_shop): the same keys on the same frames, f268/270/272, at the new state's DSP sample stamps (its SPC seed is the new state's). Re-validated on the rule's cartridge from the same state (CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 CT_DSP_KONTRACE=1, A at f10/162/204/246): sample 02 on voice 7 at s=133032 and s=133865, sample 05 on voice 6 at s=134873 -- +833 and +1841 samples; the port keys them +839 and +1848 samples after its first (the capture's cartridge: +1009 / +2017, the port then +996 / +2003). ==== MUTATION [0] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION RE-TARGETED 2026-12-23: the same line, which now also lets the overworld menu's two waits through (issue 425).",
       "mutations": [
         {
           "file": "src/field_audioloop.c",
-          "find": "  if (!fm->gwN && !fm->menuPhase)",
+          "find": "  if (!fm->gwN && (!fm->menuPhase || owMenuWait))",
           "replace": "      if (!fm->gwN)   /* MUT: the catch-all services the menu's staged posts again */",
           "why": "the throttled blip is shipped the frame after the trade and cuts it after one note (the user's report)"
         }
@@ -38640,6 +38640,64 @@
       "notes": "tools/menu_audit_cmp.py's owsave drive: X at 80 (the port's --loadwram seed enters the world through a 44-frame load the cartridge's state is past), L (the ribbon wraps to Save), A, B, B. MEASURED on the logical oracle: `$027C` = 5 at f81, the fade object's force blank (`$001C` = 80) at f97, C2/8000 (`$0A00` = 01, C2:8020) at f101, the first menu NMI (`$0D00` = 1) at f117, `$0D10` 02 at f121 .. 0F at f128; --hdma on the Save screen: `math=07 half=1` over the two non-cursor rows' 32 lines, W1 = 16..239. The close (f302 on) is not graded: the overworld's return (C2/2E72 restore + C2/2C93 rebuild) is still unmodelled (menu_shell_timing.md). ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
     },
     {
+      "name": "ow-menu-keeps-the-regions-song-vs-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ow_menu_music_cmp.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ow_w0.state",
+        "saves/field_re/ow_w0.lakewram"
+      ],
+      "expect": [
+        "ow-menu-music: X f18: same -- $027C=05@19 $02AE=05@20 menu@39 posts 01FF0D",
+        "ow-menu-music: X f19: same -- $027C=05@20 $02AE=05@20 menu@40 posts 01FF0D",
+        "ow-menu-music: X f22: same -- $02AE=05@20 $027C=05@23 menu@43 posts 0C00FF 01FFFF",
+        "ow-menu-music: X f62: same -- $02AE=05@20 $027C=05@63 $02AE=1E@80 menu@85 posts 0C00FF 1EE80D 01FF0D",
+        "ow-menu-music: X f63: same -- $02AE=05@20 $027C=05@64 $02AE=1E@80 menu@86 posts 0C00FF 1EE80D 00FFFF 01FFFF",
+        "ow-menu-music: X f65: same -- $02AE=05@20 $027C=05@66 $02AE=1E@80 menu@88 posts 0C00FF 1EE80D 00FFFF 01FFFF",
+        "ow-menu-music: X f77: same -- $02AE=05@20 $027C=05@78 $02AE=1E@80 menu@100 posts 0C00FF 1EE80D 00FFFF 01FFFF",
+        "ow-menu-music: X f79: same -- $02AE=05@20 $027C=05@80 $02AE=1E@80 menu@100 posts 0C00FF 00FFFF 01FFFF",
+        "ow-menu-music: X f80: same -- $02AE=05@20 $02AE=1E@80 $027C=05@81 menu@103 posts 0C00FF 1EE80D 00FFFF 01FFFF",
+        "ow-menu-music: X f81: same -- $02AE=05@20 $02AE=1E@80 $027C=05@82 menu@103 posts 0C00FF 1EE80D 00FFFF 01FFFF",
+        "ow-menu-music: X f82: same -- $02AE=05@20 $02AE=1E@80 $027C=05@83 menu@103 posts 0C00FF 1EE80D 00FFFF 01FFFF",
+        "ow-menu-music: X f83: same -- $02AE=05@20 $02AE=1E@80 $027C=05@84 menu@104 posts 0C00FF 1EE80D 00FFFF 01FFFF",
+        "ow-menu-music: X f44: same -- $02AE=05@20 $027C=05@45 $027C=01@167 $02AE=1E@168 menu@65 posts 0C00FF 01FFFF 1EE80D 00FFFF",
+        "ow-menu-music: X f48: same -- $02AE=05@20 $027C=05@49 $02AE=1E@168 $027C=01@173 menu@69 posts 0C00FF 01FFFF 1EE80D 00FFFF",
+        "ow-menu-music: X f52: same -- $02AE=05@20 $027C=05@53 $02AE=1E@168 $027C=01@177 menu@73 posts 0C00FF 01FFFF 1EE80D 00FFFF",
+        "ow-menu-music: X f56: same -- $02AE=05@20 $027C=05@57 $02AE=1E@168 $027C=01@181 menu@77 posts 0C00FF 01FFFF 1EE80D 00FFFF",
+        "ow-menu-music: X f58: same -- $02AE=05@20 $027C=05@59 $02AE=1E@168 $027C=01@183 menu@79 posts 0C00FF 01FFFF 1EE80D 00FFFF",
+        "ow-menu-music: 0 of 17 presses differ"
+      ],
+      "timeout_s": 600,
+      "note_pass": "the menu opened just after a music region's border keeps the new song: the region's requests are posted in the menu's two waits, whose count stands while a song goes up",
+      "notes": "Issue 425, point 2. C2/0454 looks at `$1BEC` after each NMI of the menu block's two waits (C2/252F, C2/257F) and posts the request (C2/0462 `JSL C7/0004`); the port's service stood while menuPhase was not 0, the region's object went on, and its third request `81 00 FF FF` took the place of `10 <song> FF 80`, with `$02AE` already naming the new song: the song was never sent. Now the two waits are served (src/field_audioloop.c), a post's vblanks hold their count (src/field_worldloop.c), and `$027C` = 5 or 9 stored while the main loop is inside a post is met on its return (owMainBusy). On X f79 the cartridge itself loses the song: the pass that stores 5 also makes the request, C2/23CF leaves for C2/251E without C2/23EF's look, and the next pass's third request overwrites it; the port has the same. The border is `$02AE` poked on frame 20 of saves/ow_w0.state on both sides, the byte C2/3009-300F compares.",
+      "mutations": [
+        {
+          "file": "src/field_audioloop.c",
+          "find": "  const int owMenuWait = fm->inWorld && (fm->menuPhase == 1 || fm->menuPhase == 3) && fm->menuT >= 2 && fm->menuT <= 0x12;",
+          "replace": "  const int owMenuWait = 0;   /* MUT: no post in the menu's waits */",
+          "why": "C2/0458's look after each NMI of the two waits: without it the song's request is overwritten"
+        },
+        {
+          "file": "src/field_worldloop.c",
+          "find": "  if ((fm->menuPhase == 1 || fm->menuPhase == 3) && !fm->owMainStall) {",
+          "replace": "  if (fm->menuPhase == 1 || fm->menuPhase == 3) {   /* MUT: the count goes on */",
+          "why": "the main loop is inside the JSL while the song goes up: the wait's count stands"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back",
+          "replace": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5)             /* MUT: met inside the JSL */",
+          "why": "C2/23CF dispatches only once the post in free roam has returned"
+        }
+      ]
+    },
+    {
       "name": "ow-menu-opens-on-the-leads-input-frame-vs-cartridge",
       "tier": "full",
       "argv": [
@@ -38679,7 +38737,7 @@
         },
         {
           "file": "src/field_flow.c",
-          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5)                                // C2/23DB",
+          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back",
           "replace": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 || (fm->s7[MR_WORLD_LOOP_STATE] == 1 && xHeld && (fm->s7[MR_WORLD_LOOP_STATE] = 5)))   /* MUT: the host's own poll */",
           "why": "the poll as it was, before the pass and on any frame: it opens inside a step and inside the event"
         }

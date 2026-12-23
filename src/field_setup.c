@@ -128,7 +128,7 @@ void fieldStateInit(FieldMain* fm) {
   // The world's main loop inside C2/0462's `JSL C7/0004`: the NMIs go on (the object pass, the lead), but `$1BEC` stands
   // at FF (C2/045D), so C2/2ED9 refuses every request (C2/2EDE BMI), and a `$027C` = 3 the pass sets (C2/35E5) is taken up
   // only when the JSL returns. Measured on playthrough leg 72: audio_commands.md.
-  fm->owMainStall = 0; fm->owExit3Pend = 0;
+  fm->owMainStall = 0; fm->owMainBusy = 0; fm->owExit3Pend = 0;
   fm->owEnterCd = 0; fm->running = 1; fm->frameNo = fm->vehicleFrameBase;   // the overworld entry debounce (an A press held across an
   fm->gameOver = 0;                // battle outcome-1 with $2A1F bit5 clear -> the C0/02A0 defeat sequence
   fm->goPhase = 0;                 //   0 = not in it; 1 = (a) awaiting a button edge, world still

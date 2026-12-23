@@ -116,9 +116,15 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
   // `JSL C7/0004`, C2/0466 `STZ $1BEC`; CtWorldSoundRequest, C2/2ED9, sets it to 1), so the gate applies only while
   // inWorld. Not while a stage program owns the SPC (gwN), nor while the menu program runs: its posts are inline
   // (C2/EB03, C2/EB1A) and a throttled one (C2/EB0E BNE) ships nothing. audio_commands.md.
-  if (!fm->gwN && !fm->menuPhase)
+  // The menu block's two waits on the overworld (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`) are that same loop: a look
+  // after each of their 17 NMIs, menuT 2..18 here (the pass before this frame's was the wait's 1..17).
+  const int owMenuWait = fm->inWorld && (fm->menuPhase == 1 || fm->menuPhase == 3) && fm->menuT >= 2 && fm->menuT <= 0x12;
+  fm->owMainBusy = fm->owMainStall > 0;
+  if (!fm->gwN && (!fm->menuPhase || owMenuWait))
   { uint8_t* mm = CtWramSys(fieldWram());
     int gated = fm->inWorld;
+    // (the NMI that ended with a 5 or a 9 in `$027C`: C2/23CF goes to C2/251E, past C2/23EF's look)
+    if (gated && !fm->menuPhase && (mm[MR_WORLD_LOOP_STATE] == 5 || mm[MR_WORLD_LOOP_STATE] == 9)) gated = 2;
     // the main loop's C2/0454 does not run while the world's NMI is held in its pass's JSL (owPassHold / owPassResume)
     if (gated && (fm->owPassHold > 0 || fm->owPassResume)) gated = 2;
     // ...nor while the main loop is still inside an earlier post's JSL (owMainStall), nor in its state 3, whose

@@ -197,6 +197,17 @@ frame of free roam: 16 of 16 opened. It is an arm of the lead's visit now (host_
 reads `$027C` = 5 alone (field_flow.c fieldMenuOpenInput), the Epoch's `C2/45BD` and the pterodactyl's `C2/4EBE` included.
 Check: `ow-menu-opens-on-the-leads-input-frame-vs-cartridge` (tools/ow_menu_press_cmp.py).
 
+**The two waits post the region's song (2026-12-23, issue 425).** `C2/0454` is `JSR C2/0346` (the NMI), then `LDA $1BEC /
+BEQ`, else `$1BEC` = FF, `JSL C7/0004`, `STZ $1BEC`, then `DEX / BNE`: a request the music region's object (`C2/2F94`) makes
+during one of the 17 NMIs is posted in the wait, and the wait's count stands while the JSL is in a song's upload (2 frames
+here), the passes going on. `C2/23CF` dispatches on `$027C` after its own NMI: a 5 stored by the pass that also made a
+request leaves for `C2/251E` without `C2/23EF`'s look, so that request waits for the first of the 17; one stored while a
+post is out is met on the NMI after it returns. Measured with `$02AE` poked on frame 20 of saves/ow_w0.state (the byte
+`C2/3009` compares) and X on 17 frames around the object's three posts (+0, +60, +63): the menu's prelude comes 20 frames
+after the 5, 22 when the song falls in the way in; the return's 1 is 2 frames later when it falls in the way back. X on
+f79 (the 5 on the frame of the song's request) loses the song on the cartridge: the next pass's `81 00 FF FF` overwrites
+it. The port served none of the waits. Check: `ow-menu-keeps-the-regions-song-vs-cartridge` (tools/ow_menu_music_cmp.py).
+
 **Joypad word layout** (measured, §4.3). `$00F0`/`$00F6`/`$00FA` are EDGE words (cleared on the second
 frame of a hold); `$00F2` (CT layout) and `$00F8` (config-REMAPPED layout) are HELD:
 
