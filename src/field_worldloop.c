@@ -88,6 +88,7 @@
 #include "field_menubuf.h"
 #include "field_lock.h"
 #include "field_main.h"
+#include "field_frameloop.h"
 #include "field_menu.h"
 #include "tables/ct_charbase.h"
 #include "field_setup.h"
@@ -144,7 +145,8 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   }
   // The menu block C2/251E's own: its two waits are 17 NMIs each (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`), menuT 1..17;
   // between them the NMI is off -- C2/2536 to the menu (the stash C2/2E23), and the rebuild up to C2/257C -- and no pass runs.
-  const int owMenuBlack = (fm->menuPhase == 1 && fm->menuT > 0x11) || (fm->menuPhase == 3 && fm->menuT == 0);
+  // (a post after one of the waits, C2/0462's JSL, holds the count while the passes go on: owMainStall)
+  const int owMenuBlack = (fm->menuPhase == 1 && fm->menuT > 0x11 && !fm->owMainStall) || (fm->menuPhase == 3 && fm->menuT == 0);
   if (fm->menuPhase == 3 && fm->menuT == 0) {
     CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC4);                                              // C2/2566-256B: the fade-in object
     if (fm->wd.wram[WR_PLACE_NAME_ID]) fm->wd.wram[WR_PLACE_NAME_REDRAW]++;                 // C2/256E-2573: the place's name again
@@ -375,7 +377,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fm, &g_frameWin, shown, shownW, owWideW > CAMW ? owWideX : 0, scr->motLevel);   // (R6)
     hostPresentMot(pr, shown, shownW, owMot->valid); }
   if (!fm->selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
-  if (fm->menuPhase == 1 || fm->menuPhase == 3) {       // the overworld's own menu clock: the NMIs of its two waits
+  if ((fm->menuPhase == 1 || fm->menuPhase == 3) && !fm->owMainStall) {   // the overworld's own menu clock: the NMIs of its two waits
     fm->menuT++;                                     // (C2/252F / C2/257F `LDX #0011`; 0 = the frame before the first)
     if (fm->menuT >= 17 && fm->menuPhase == 1 && fm->menuOwStashT != 0) {   // C2/2535 / C2/2E23: the stash's black frames
       if (fm->menuOwStashT < 0) {
@@ -392,7 +394,8 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
                                                  // menu block below advances it this frame (the field's switch
                                                  // runs after that increment), so C = this frame = 0 there too
         fm->menuShellS0 = 16;                                   // (the overworld's stretch is its own: not priced here)
-        fm->menuShellP = 16 + ((fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2);
+        // (the exchange's build always yields twice, C2/CA2D and C2/CA33: the ribbon's tab is the X menu's own)
+        fm->menuShellP = 16 + (!fm->menuExchOn && (fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2);
         mSave.valid = 0;                         // C0/011B is field-only: there are no PC objects to
                                                  // restore out here, and a stale save from an earlier
                                                  // field open must never be replayed on the way out.
@@ -408,22 +411,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       }
     }
   }
-  // C2/031B's latch met C2/851B's combo this frame: the cold init, then location 0 as on the field (below).
-  if (g_padSoftReset) {
-    g_padSoftReset = 0;
-    if (!fm->coldResetHold && fm->fade != 3 && !fm->loadAtTop) {
-      uint8_t* cw = fieldColdInit(fm->audio, "C2/851B L+R+Select+Start JML C0:FF00", fm->frameNo, &fm->coldResetCyc, &fm->coldResetWall);
-      fm->coldResetHold = 1; fm->fadeBri = 0;
-      int rl = cw[0x0100] | (cw[0x0101] << 8), rtx = cw[0x0102], rty = cw[0x0103], rb = cw[0x0104];
-      fm->pendKind = 1; fm->pendDest = rl;
-      fm->pendX = (rtx * 256 + ((rb & 0x04) ? 0x00 : 0x80)) / 16.0;
-      fm->pendY = (rty * 256 + ((rb & 0x08) ? 0x7F : 0xFF)) / 16.0;
-      fm->pendTileX = rtx; fm->pendTileY = rty; fm->pendFac = rb & 3;
-      fm->pendHasFlags = 1; memcpy(fm->pendFlags, cw + 0x10000, 0x200);
-      fm->fade = 1;
-      printf("reboot: JML C0:0000 -> loc %03X tile(%d,%d) bits%02X\n", rl, rtx, rty, rb);
-    }
-  }
+  fieldSoftReset(fm, 0);                             // C2/031B's latch met C2/851B's combo this frame
   fieldLockGrade(fm->frameNo);                       // same close-the-window grading as the field path
   fieldByteWatch(fm->frameNo); fm->frameNo++; g_sndTraceFrame = g_ctAudioTraceFrame = fm->frameNo;
   if (fm->worldTest && fm->wtStage == 3) {               // returned to the overworld: the loop is closed
@@ -471,8 +459,19 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
 }
 
 // fieldWorldFrame's pass while no load holds the overworld (`!owLoading`): moved out unchanged (D8).
+// The world's own sub-programs cut short by the machine's reset (C0/FF00): the world map (C2/258D), the time gauge (C2/261D), the
+// exit's fade (C2/2452), a post's JSL. The next world starts in its free roam, with none of their waits or stashes left.
+void fieldWorldAbandon(FieldMain* fm) {
+  fm->owMapPh = 0; fm->owMapT = 0; fm->owMapEarly = 0;
+  fm->owGaugePh = 0; fm->owGaugeT = 0; fm->owGaugeN = 0; fm->owGaugeEarly = 0; fm->owGaugeTrip = 0;
+  fm->owExitWait = 0; fm->owExitOff = 0; fm->owExit3Pend = 0;
+  fm->owMainStall = 0; fm->owMainBusy = 0; fm->owPassHold = 0; fm->owPassResume = 0;
+  fm->owVehicleModule = 0; fm->owEventModule = 0;        // ($027E / $0280, cleared: no module to step out of on the next world)
+}
+
 void fieldWorldPassFrame(FieldMain* fm, int owLoading, int owResumeFrame) {
 if (!owResumeFrame) {
+fieldPokeList(fm->frameNo);                        // (a test hook: CT_POKEWRAM_LIST)
 fieldPadNmi(fm->padSerial);                        // C2/031B's pad latch: after the compare, before the world's tick
 CtMenuClockTick(CtWramSys(fieldWram()));       // ...and its third routine, C2/85AE, the play clock (see the field's)
 }
@@ -589,17 +588,18 @@ if (owResumeFrame) {
   }
   uint8_t ph0 = fm->wd.mv.phase;
   // C2/3567's other arms (disasm/notes/menu2_overworld_entry.md sec. 2.3): on the input frame (phase 1) of free roam
-  // the lead reads the held word $00F8: A (0x0080, unless `$1B32` is negative: C2/35E5) and X (0x0040, C2/35F3)
-  // first, then Y (0x0001, storyline >= 0x49 -> `$027C = 9`, C2/3605-3614), Select (0x0004 -> `$027C = 6`, C2/35FC),
-  // then the d-pad. Both stores branch to the idle path C2/35B3: no step that frame.
+  // the lead reads the held word $00F8: A (0x0080, unless `$1B32` is negative: C2/35E5) first, then X (0x0040 -> `$027C
+  // = 5`, C2/35F3), Y (0x0001, storyline >= 0x49 -> `$027C = 9`, C2/3605-3614), Select (0x0004 -> `$027C = 6`, C2/35FC),
+  // then the d-pad. The stores branch to the idle path C2/35B3: no step that frame.
   if (ph0 == 1 && fm->wd.wram[MR_WORLD_LOOP_STATE] == 1 && !fm->fade && !fm->menuPhase && !fm->owExitWait) {
     uint16_t f8 = (uint16_t)(fm->wd.wram[BR_JOYPAD_HELD_WORD] | (fm->wd.wram[BR_JOYPAD_HELD_WORD + 1] << 8));
     int aArm = (f8 & 0x0080) && !(fm->wd.entryLatch & 0x8000);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
     // C2/35EA-35F1 `LDA #03 / STA $027C`: the entrance is taken here, on the lead's input frame, with A held in $00F8
     // (the level, not a fresh press). Measured on playthrough leg 105: menu2_overworld_entry.md.
     if (aArm) fm->owEnterReq = 1;
-    if (f8 && !aArm && !(f8 & 0x0040)) {
-      uint8_t to = ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49
+    if (f8 && !aArm) {
+      uint8_t to = (f8 & 0x0040) ? 0x05                                              // 357F / 35F3: X, the menu
+                 : ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49
                  : (f8 & 0x0004) ? 0x06 : 0;                                          // 358E BIT #0004
       if (to) { fm->wd.wram[MR_WORLD_LOOP_STATE] = to; wUp = wDown = wLeft = wRight = 0; }
     }
@@ -698,10 +698,7 @@ if (owResumeFrame) {
   CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v);
   wr[0x4C] |= 0x01;                             // C2/033B: the pass is complete, the next NMI may upload
     } }
-  // The main thread after this NMI (C2/23CF: `JSR C2/046E` then the module of `$027C`): the menu's fade-out object, on the
-  // frame the poll stored 5 (C2/23DB -> C2/251E, 2522-2527). An open the port takes a frame after the store (the Y, the
-  // Epoch's X) spawns it there, before the next pass.
-  if (fm->menuPhase == 1 && fm->menuT == 0) CtWorldSpawnVm(wr, 0xC2, 0x2EC1);
+  // (The menu's fade-out object, C2/23DB -> C2/251E, 2522-2527, is spawned after this pass, at the open: fieldMenuOpenInput.)
   if (fm->menuPhase == 3 && fm->menuT == 0x11) wr[MR_WORLD_LOOP_STATE] = 0x01;             // C2/2585, after the 17th NMI of the way back
   // ...and for the time gauge.
   if (fm->owGaugePh == 0 && wr[MR_WORLD_LOOP_STATE] == 0x08) {                        // C2/261D: the fade object, then 18 NMIs
@@ -729,7 +726,7 @@ if (owResumeFrame) {
     // or `$7F01F5 & 02`, C2/2C93 rebuilds the world: the stash's bytes at 46 cycles, then owRebuildCycles.
     wr[0x1E] = 0x09;
     { size_t o = 0; for (int k = 0; k < 6; k++) { memcpy(wr + kOwStash[k].at, fm->menuStash + o, kOwStash[k].len); o += kOwStash[k].len; } }
-    wr[0x5E] = 0; wr[0x5F] = 0; wr[0xE0] = 0x00; wr[0xE1] = 0xF0; wr[0xE2] = 0x7E; memset(wr + 0x60, 0, 0x80);
+    worldUploadQueueEmpty(wr);
     // C2/265E-266C: with `$7F01F4 & 0A` or `$7F01F5 & 02` (the Epoch's trip: $7F01F5 bit 1 is set by the time the gauge
     // returns on another era) the ROM branches to C2/2681 -- no C2/2C93, no C2:2EC4 fade-in, no 0x11 NMIs, no
     // `$027C = 1`: only `LDA #03 / TSB $4C` and the NMI back on, the trip's `$027C = 7` kept for the Epoch's state 6.
@@ -767,7 +764,7 @@ if (owResumeFrame) {
     // rebuilt); C2:2ED0 the way back, `$1B58` -> `INC $1B59`, `TSB $4C #03`, the NMI on. Priced: the MVNs, owRebuildCycles.
     wr[0x1E] = 0x09; wr[0x4A] = 0;
     memcpy(wr, owMapStash, 0xF0); memcpy(wr + 0x0B30, owMapStash + 0xF0, 0x1000);
-    wr[0x5E] = 0; wr[0x5F] = 0; wr[0xE0] = 0x00; wr[0xE1] = 0xF0; wr[0xE2] = 0x7E; memset(wr + 0x60, 0, 0x80);
+    worldUploadQueueEmpty(wr);
     if (fm->haveWorld) { worldReloadMenuScratch(&fm->assets, &fm->wd); worldReloadVram(&fm->assets, &fm->wd); }
     CtWorldSpawnVm(wr, 0xC2, 0x2ED0);
     if (wr[WR_PLACE_NAME_ID]) wr[WR_PLACE_NAME_REDRAW]++;

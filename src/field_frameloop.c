@@ -101,6 +101,25 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 
+// CT_POKEWRAM_LIST="N:ADDR=HH,...[;M:ADDR=HH,...]": WRAM bytes written on frame N, on the field and on the overworld
+// (before the pass, as ct.exe's PEEK_POKE_AT writes them before the frame runs). docs/DEBUG_SURFACE.md.
+void fieldPokeList(int frameNo) {
+  static const char* pl; static int plRead;
+  if (!plRead) { plRead = 1; pl = getenv("CT_POKEWRAM_LIST"); }
+  for (const char* q = pl; q && *q; ) {
+    char* e; long at = strtol(q, &e, 10); const char* seg = e;
+    q = strchr(q, ';'); if (q) q++;
+    if (*seg != ':' || at != frameNo) continue;
+    uint8_t* pw = CtWramSys(fieldWram());
+    for (seg++; *seg && *seg != ';'; ) {
+      long adr = strtol(seg, &e, 16); if (e == seg) break;
+      if (adr >= 0x7E0000 && adr <= 0x7FFFFF) adr -= 0x7E0000;
+      if (*e == '=') { long v = strtol(e + 1, &e, 16); if (adr >= 0 && adr < 0x20000) pw[adr] = (uint8_t)v; }
+      seg = e; if (*seg == ',') seg++;
+    }
+  }
+}
+
 // main()'s frame loop, the block under `if (fm->battlePhase)`: moved out unchanged (D8).
 void fieldBattleFrame(FieldMain* fm) {
   // A battle frame: the field is frozen above, the compose still runs below. Advance the live host one module frame;

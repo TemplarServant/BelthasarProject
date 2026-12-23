@@ -481,6 +481,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     if (fm->menuStashOw == 0) memcpy(fm->s7 + 0x0920, fm->menuStash, 0x14E0);          // C0/01A5 -> C0/0905
     else if (fm->menuStashOw == 1) { size_t o = 0; for (int k = 0; k < 6; k++) {  // C2/2E72
            memcpy(fm->s7 + kOwStash[k].at, fm->menuStash + o, kOwStash[k].len); o += kOwStash[k].len; }
+           worldUploadQueueEmpty(fm->s7);                                       // C2/2560 JSR C2/03EF
            if (fm->haveWorld) { worldReloadMenuScratch(&fm->assets, &fm->wd);   // ...and C2/2C93: its decompressions into WRAM,
              worldReloadVram(&fm->assets, &fm->wd); } }                        // the sheets and palettes (C2/2CC1, the shadow $0920 too)
     fm->menuStashOw = -1;
@@ -774,7 +775,7 @@ void fieldMenuFrame(FieldMain* fm) {
     { CtMenuHost sh; memset(&sh, 0, sizeof sh); sh.mem = fm->s7;
       for (int c = 0; c < 7; c++) { sh.spriteAnim[c] = mnSprAnim[c]; sh.spriteAnimLen[c] = mnSprAnimLen[c]; }
       CtMenuSprReset(&sh); fm->menuSprBuiltAtP = 1;
-      CtMenuSprFormAnims(&sh, fm->s7[MR_FORM_CURSOR_ENTRY] < 9 ? fm->s7[MR_FORM_CURSOR_ENTRY] : -1, fm->s7[MR_FORM_PICK_FIRST] < 9 ? fm->s7[MR_FORM_PICK_FIRST] : -1);
+      CtMenuSprFormAnims(&sh, fm->s7[MR_FORM_CURSOR_ENTRY], fm->s7[MR_FORM_PICK_FIRST] < 0x80 ? fm->s7[MR_FORM_PICK_FIRST] : -1);
       CtMenuSprTick(&sh); }
   }
   // P: C2/8A98's task steps now, after the build above: C2/D52B spawns it at the end of C2/DACA, so on the frame

@@ -33,6 +33,7 @@ uint16_t fieldKeyPadOf(SDL_Scancode sc);
 uint16_t fieldPadButtonOf(int button);
 void fieldPadOpen(void);
 uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, int st, int x, int frameNo);
+uint16_t fieldPadAuto(uint16_t serial);   // the frame's auto-read ($4218 | $4219 << 8), no latch
 void fieldPadNmi(uint16_t serial);
 void fieldPadMenuNmi(uint16_t serial);    // ...under the menu's NMI, which sets the repeat's rate
 

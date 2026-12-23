@@ -1640,10 +1640,10 @@ int CtMenuSprShown7(void) { return g_mspr[7].shown; }
 // C2/C997: `LDA $2980,X / BMI ->rts / ... TAX / TYA / STA $1811,X` -- the roster byte for cell x names the character
 // whose block gets the request; bit 7 (an empty cell) writes nothing.
 static void msprRequestCell(const CtMenuHost* h, int cell, int animId) {
-  if (!h || !h->mem || cell < 0 || cell > 8) return;
+  if (!h || !h->mem || cell < 0) return;
   int e = h->mem[BR_PARTY_CHAR_ID + cell];
   if (e & 0x80) return;                                          // 2C99B BMI
-  g_mspr[e & 7].want = (uint8_t)animId;
+  if (e < 8) g_mspr[e].want = (uint8_t)animId;                   // (`$1811 + e * 0x40`: past block 7 it is no block's)
 }
 // C2/C973: everyone still (anim 0), the cursor's member ($0F0D) walking (1), the picked member ($0F00, FF = none) on
 // anim 0x0B. Indexed by the cell, not the panel row (C2/C997 reads $2980 with the cell): on a party with a leading hole

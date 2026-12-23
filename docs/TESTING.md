@@ -1325,6 +1325,48 @@ The fight itself (cartridge f35351-f39421) is not graded -- its exit's length is
 that both come back on the same value (the `free:` line, outside the pin, says how many frames apart). Full tier (~45 s
 with the state cached, ~4 min the first time). Re-pin only when leg 118's pad changes in the route.
 
+### field-soft-reset-lrselstart-vs-cartridge (`tools/soft_reset_cmp.py`)
+
+L+R+Select+Start alone resets the machine from any module's pad latch (C2/851B): the field, the overworld and a fight, a tap and
+a long hold each; and ten taps around the menus, whose NMI runs the same latch -- on the X menu's screen, on the shop's, while
+the light goes down before them, lit again after, and inside the stretches with the NMI off, where nothing resets; and one
+with the world map up, followed into the demo. The frames of C0/FF00 and of the boot's first location are the cartridge's.
+
+### soft-reset-ends-every-visit-vs-cartridge (`tools/soft_reset_cmp.py visits`)
+
+One tap of the four buttons in 16 more places, and whether the machine resets: the reload after a menu (no), the frame a door's
+change of room commits (yes, and the room is not entered), the race's opening with the NMI off (no), the race (yes), the title
+before and after its script lets it (`$0396`), a fight's entry, boot (no), first latch and exit tail (no), the field after
+it, a gate warp's fade and the warp (no), the Load list of a cartridge with a saved game. Two other taps on the title: Start with
+L and R held goes to the demo, Up alone to a new game. Then the boot's locations (one frame
+allowed, and printed) and the picture 300-2600 frames later: 0 px, so nothing of what was interrupted is left. Re-pin only when
+a state's recipe changes.
+
+### ow-party-exchange-comes-up-as-the-cartridges (`tools/ow_exch_open_cmp.py`)
+
+The overworld's exchange screen, the 14 pictures around its build and fade against the cartridge's: opened afresh, and after
+the X menu was closed on its third tab. The build yields twice on every visit; the port took one after such a menu, a frame
+early. The song is left alone (`$7F01CF` bit 6) or its wait would hide the frame.
+
+### ow-menu-in-the-flying-epoch-drops-the-waiting-upload-vs-cartridge (`tools/epoch_board_cmp.py --fly-menu`)
+
+X inside the flying Epoch on the one pass in four that leaves an upload in the NMI's queue: the menu's way back empties the
+queue (C2/2560 `JSR C2/03EF`), so the first lit frames are the rebuilt world's. The port made the old upload: 337 px of one frame.
+
+### ow-menu-keeps-the-regions-song-vs-cartridge (`tools/ow_menu_music_cmp.py`)
+
+The menu opened just after a music region's border: the region object's requests are posted in the menu block's two waits of
+17 NMIs (C2/0454), whose count stands while a song goes up. 17 presses around the three posts, the menu's prelude and the
+return on the cartridge's frames, the posted commands in its order. The port served no request there and the song was lost.
+Notes: disasm/notes/menu2_overworld_entry.md, "The two waits post the region's song".
+
+### ow-menu-opens-on-the-leads-input-frame-vs-cartridge (`tools/ow_menu_press_cmp.py`)
+
+X on the overworld is read by the lead, on its input frame only (C2/3567, phase 1 of C2:345D): 16 two-frame taps over two
+steps, X held from inside a step through the menu's close, and two taps while an event cell walks the party. The port read
+it in its host on every frame: the menu opened with the lead between two cells, and inside the event. Notes:
+disasm/notes/menu2_overworld_entry.md, "Measured (2026-12-23, issue 425)".
+
 ### leg-window-overworld-menu-after-the-exchange-vs-cartridge (`tools/leg_window_cmp.py overworld-menu-after-the-exchange`)
 
 Leg 137w, 2300 A.D., f700 + 600: the party exchange with Y (f842), then the menu with X (f1184). Graded: `$027C` (05 at the

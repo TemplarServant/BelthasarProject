@@ -267,7 +267,7 @@ static void ctTaskHands(CtTitleIntro* t) {           // $7E:5D20 -- the clock ha
 
 // $7E:5D32 -- the copyright block: fourteen 16x16 sprites, and the sequence's own opening timer.
 // It counts $0072 (seeded 110 by the script) down, installs the START handler when the count
-// reaches 60, and deletes itself at zero, so the block shows for the first 110 frames.
+// reaches 60 (and lets the soft reset through, $0396), and deletes itself at zero, so the block shows for the first 110 frames.
 static void ctTaskCopyright(CtTitleIntro* t) {
   t->cell[CT_TI_C15] = 0x90;
   t->cell[CT_TI_C17] = 0xB0;
@@ -276,7 +276,7 @@ static void ctTaskCopyright(CtTitleIntro* t) {
   t->anchorHi = (uint8_t)(((t->cell[CT_TI_C11] - 1) & 0x1FF) >> 2) + 1;   // (host mod: the slots it drew)
   t->cell[CT_TI_C72]--;
   if (!t->cell[CT_TI_C72]) { listDel(t->task, 16, T_COPY); return; }
-  if (t->cell[CT_TI_C72] == 0x3C) listAdd(t->task, 16, T_START);
+  if (t->cell[CT_TI_C72] == 0x3C) { listAdd(t->task, 16, T_START); t->resetLock = 0; }   // 5D4A: $5B99 installed, STZ $0396
 }
 
 // $7E:5D71 -- the five CHRONO letters, each sliding right at its own speed until it reaches its own
@@ -610,6 +610,7 @@ void CtTitleIntroReset(CtTitleIntro* t) {
   t->bri = CT_TITLE_SEED_BRI;
   t->briPeriod = CT_TITLE_SEED_BRIPER;
   t->briCnt = CT_TITLE_SEED_BRICNT;
+  t->resetLock = 1;                                  // (the script's first run, in the seed: 5B11 `F1 0396 01`)
   // (host mod) The seed's OAM is the buffer as the copyright task left it (its block in the slots up to the OAM pointer,
   // cell C11), so the anchor slots are seeded with it and the first latch (frame 0) carries the block's anchoring.
   for (int i = 0; i < 16; i++)

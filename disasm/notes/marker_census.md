@@ -76,8 +76,10 @@ Grouped by the item that owns them. Each was checked to be still absent.
   field op EC, the battle's C1/61A4, and every constant post were all counted. Only the world's op 4B and the `$C3` op 6
   scripts were not counted.
 - **Input.** The joypad's `BIT $4212` wait (a timing artefact, not portable by the 2026-10-09 rule). ~~The field's
-  L+R+Select+Start soft reset at C2/851B~~ **ported 2026-12-12** in the field, on the overworld and in a fight
-  (`field-soft-reset-lrselstart-vs-cartridge`, tools/soft_reset_cmp.py; the sequence stages have theirs, seq_stage.c).
+  L+R+Select+Start soft reset at C2/851B~~ **ported 2026-12-12** in the field, on the overworld and in a fight,
+  2026-12-23 in the menus (their NMI's latch, C2/8420 -> C2/8473; nothing looks while their callers hold the NMI off)
+  and on the title, with the stages' own test C3/0A9E; the NMIs that have none are in [reset.md](reset.md)
+  (`field-soft-reset-lrselstart-vs-cartridge`, `soft-reset-ends-every-visit-vs-cartridge`).
 - **Tools only.** main.c's `--vmdiff` mover reads the collision asset, not the planes ops E4 / E5 move (the field does
   move them); main.c C1/D65C's `LDX #0003 / LDA #0B` in a sweep; `--checkowobj` does not spawn native-handler children; oam.c's
   model (for `--checkoam`) ignores C0/B701's refusal.

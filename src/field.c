@@ -2117,7 +2117,7 @@ int main(int argc, char** argv) {
     // C0/19C7-19CE `LDA #05 / JSL C2/8000`: mode 5, screen $07. On the overworld the lead's poll writes `$027C = 9`
     // (C2/3605-3614) and the dispatch C2/23DB sends 9 to C2/251E, whose C2/2545-2552 picks mode 5 for it: the overworld's
     // fade and stash, no C0/011B and no $0407 (menuExchOn 3). menu2_form_screen.md.
-    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {
+    if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && !fm->owMainBusy && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {
       fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)
       CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);                    // C2/2522-2527, after that pass
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d overworld Y ($027C = 9) -> mode 5, screen $07\n", fm->frameNo);
@@ -2298,19 +2298,7 @@ int main(int argc, char** argv) {
     // offsets, a 7E/7F bank folded), e.g. $7F01EC, the lost-battle byte scene 0AC reads before its op FF 96.
     // CT_POKEWRAM_AT=<frame> picks the frame; CT_POKEWRAM_LIST="N:ADDR=HH,...[;M:ADDR=HH,...]" pokes on several frames
     // (PEEK_POKE_AT's grammar). docs/DEBUG_SURFACE.md.
-    { static const char* pl; static int plRead; if (!plRead) { plRead = 1; pl = getenv("CT_POKEWRAM_LIST"); }
-      for (const char* q = pl; q && *q; ) {
-        char* e; long at = strtol(q, &e, 10); const char* seg = e;
-        q = strchr(q, ';'); if (q) q++;
-        if (*seg != ':' || at != fm->frameNo) continue;
-        uint8_t* pw = CtWramSys(fieldWram());
-        for (seg++; *seg && *seg != ';'; ) {
-          long adr = strtol(seg, &e, 16); if (e == seg) break;
-          if (adr >= 0x7E0000 && adr <= 0x7FFFFF) adr -= 0x7E0000;
-          if (*e == '=') { long v = strtol(e + 1, &e, 16); if (adr >= 0 && adr < 0x20000) pw[adr] = (uint8_t)v; }
-          seg = e; if (*seg == ',') seg++;
-        }
-      } }
+    fieldPokeList(fm->frameNo);
     if (pkAt < 0) { const char* pa = getenv("CT_POKEWRAM_AT"); pkAt = pa ? atoi(pa) : 1; }
     if (fm->frameNo == pkAt) {
       static const char* pk; static int pkRead;
@@ -2348,12 +2336,7 @@ int main(int argc, char** argv) {
     }
 
     fieldLockOracleFrame(fm);   // the lockstep oracle's frame.
-    // C0/EC15's pad latch (the field's NMI): after the compare, before the field's tick. A native $C3 stage has its own
-    // (C3/08D0: the pad into `$02` alone, C3/0A99), so while one is open the field's latch does not run and
-    // `$00F0-$00FF` are the stage's scratch (entry 5's RNG C3/02DD folds `$F0` / `$F2` / `$F4` in). sequence_table.md
-    // sec. 17.
-    if (!(fm->seqOpen > 0 && (fm->raceOn || fm->endOn)))
-      fieldPadNmi(fm->padSerial);
+    fieldPadFrame(fm);                                     // the pad at this frame's NMI: after the compare, before the field's tick
     // The $0117 bit-5 service (ct_vm.c, CtSceneXferFrame): while C0/1770 holds the main loop (ENTER, ALIGN, STYLE) the
     // legs C0/00A7-00B4 do not run: no player controller (881E), no A handler (1AAC), no box machine (1F87).
     // C0/0097-00A4 run on the dispatch's own frame but not on the one the branch returns into (RESUME). The ROM
@@ -2945,15 +2928,7 @@ int main(int argc, char** argv) {
     fieldTransferConsumer(fm);   // the $0117 transfer consumer (C0/1770-18D6).
     // The cold init (C0/000E) a running game jumped into this frame -- see the demo battle's CF/E702 and the defeat's
     // C0/02CA above. Here, below both, so each reaches it in the frame it jumps.
-    if (g_padSoftReset) {                              // C2/851B, from this frame's pad latch (fieldPadNmi)
-      g_padSoftReset = 0;
-      // (no latch while the NMI is off: the reset's own C0/000E and a location's load, to the load's last frame)
-      if (!fm->coldResetReq && !fm->coldResetHold && fm->fade != 3 && !fm->loadAtTop) {
-        // (in a fight the battle NMI's latch, CD/091A -> C2/84D2, jumps out of the module as CF/E702 does)
-        fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = "C2/851B L+R+Select+Start JML C0:FF00";
-      }
-    }
-    fieldColdResetFrame(fm);   // the cold reset (C0/000E).
+    if (!fieldSoftReset(fm, 0)) fieldColdResetFrame(fm);   // C2/851B's, or the reset another path asked for (C0/000E)
     if (fm->battleTest && fm->f.vm) {                            // --battletest: verify the pinned oracle bytes once the
       uint8_t* s = CtSceneMem7E(fm->f.vm);                   // post-battle script persisted the Silver Points
       uint8_t* g = CtSceneMemGlb(fm->f.vm);
@@ -3796,8 +3771,8 @@ int main(int argc, char** argv) {
     // The native stage's end, in its own frame: the NMI that ended (the race's page A `FF` after the finish; `FF 2B`'s fade
     // $7E:34E3; entries 3 / 4 / 6's) set $7E:0000 = 1, and the main loop at $7E:3026 (free under the rule's CPU) leaves
     // for $302A (NMI off, the driver reset $3177 unless $0384 bit 5) and `JML $C0:0000` before its next wait, so C0/0066
-    // reads $0100 in the same frame. A soft reset, L+R+Select+Start, is C3/0AB5's `JML $00FF00`: the same reboot here.
-    fieldStageEndReboot(fm);   // a stage that ended (race / ending): the reboot through C0/0066.
+    // reads $0100 in the same frame. L+R+Select+Start is C3/0AB5's `JML $00FF00`: the machine's reset, not that reboot.
+    fieldStageEndReboot(fm);   // a stage that ended (race / ending): the reboot through C0/0066, or the cold init.
     // The gate warp's exit, in its own frame too: FD's tail (FD/EAB7's restore, FD/EAC8's blank) ends in `JML $C0:0000`
     // inside the frame its program reached it (CtGwarpFrame above), and C0/0066 reads $0100 straight after.
     if (fm->gwN && fm->gwNState != 0) {

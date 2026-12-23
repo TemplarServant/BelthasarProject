@@ -43,6 +43,18 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Opening the menu on the overworld no longer moves the map on: the clouds, the dust of 2300 A.D., the sea and the walkers
   went a few frames further with every menu. The sea starts again from its first colours when the menu closes, as on the
   cartridge.
+- L+R+Select+Start resets the game from inside the menus and the shop too, and during the fade into them. After a reset with
+  the world map open, the demo no longer goes astray.
+- L+R+Select+Start during the race goes to the title, not back into the race. As on the cartridge, nothing resets during the
+  title's first second, while a fight starts or ends, or inside a gate; and a reset taken while going through a door boots
+  the game instead of leaving it on a broken map.
+- Any button leaves the title screen, not only Start and A, and with L or R held it goes to the demo, as on the cartridge.
+- On the overworld, the party exchange screen no longer starts one frame early after the menu was closed on its third or
+  fourth tab, and its cursor's member walks even when nobody can be exchanged.
+- Closing the menu inside the flying Epoch no longer shows one frame with wrong tiles.
+- On the overworld, the menu opened just after the music changes from one region to the next no longer loses the new song.
+- On the overworld, X opens the menu only when the party stands on a step of the map's grid, as on the cartridge. It used
+  to stop the party between two steps, walking on the spot, and to open the menu in the middle of a scene.
 - The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
 - The naming screen's windows take the window colour chosen in Config; they were always in the first colour.
 - The Load screen leaves the era's line blank for a save made in a place without an era until a save of another era has

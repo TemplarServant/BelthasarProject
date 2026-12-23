@@ -4722,6 +4722,12 @@ static void battleFieldScrollTick(uint8_t* s) {
 int battleFightNmiOn(const CtBattleHost* h) { return h->frames >= 3; }
 void CtMenuClockTick(uint8_t* mem);   // player.c: C2/85AE, the play clock
 static int battleBootBandArm(const CtBattleHost* h);   // (below, with the boot)
+// Does tick `t`'s NMI run `JSL C2/8002` (the pad latch and the play clock)? The field's (C0/EC15) does. The fight's is
+// D1/E7DA `JSL CD/0C95` = `LDA $7E / ASL / TAX / JSR ($0C83,X)`: with $7E = 1 or 2 that is CD/088D, the service that ends in
+// it. $7E is 0 (CD/09F1, no latch) until the boot's C1/0034 `JSL CD/0003` (CD/0399 `LDA #01 / STA $7E`), which lands the
+// frame before the band's seed (CD:0512).
+static int battleNmiLatches(const CtBattleHost* h, int t) { return t < 3 || t >= battleBootBandArm(h); }
+int CtBattleNmiHasLatch(const CtBattleHost* h) { return battleNmiLatches(h, h->frames + 1); }
 static void battleNmiTail(CtBattleHost* h) {
   uint8_t* s = h->mem;
   if (!battleFightNmiOn(h)) {
@@ -4743,10 +4749,7 @@ static void battleNmiTail(CtBattleHost* h) {
     CtMenuClockTick(s);                                            // C0/EC15 `JSL C2/8002` -> C2/85AE
     return;
   }
-  // D1/E7DA `JSL CD/0C95` = `LDA $7E / ASL / TAX / JSR ($0C83,X)`: with $7E = 1 or 2 that is CD/088D, the service that
-  // ends in `JSL C2/8002` (the pad latch and the play clock). $7E is 0 (CD/09F1, no latch) until the boot's C1/0034
-  // `JSL CD/0003` (CD/0399 `LDA #01 / STA $7E`), which lands the frame before the band's seed (CD:0512).
-  if (h->frames >= battleBootBandArm(h)) CtMenuClockTick(s);
+  if (battleNmiLatches(h, h->frames)) CtMenuClockTick(s);
   if (s[BR_PAUSED]) return;                                           // D1/E7DE
   battleFieldScrollTick(s);                                        // D1/E7E3 JSL CD/0C89 -> C0/0002 -> C0/2C41
   int v = ((s[0x7C] | (s[0x7D] << 8)) + 1) & 0xFFFF;               // D1/E7E7 `LDX $7C / INX / STX $7C`
