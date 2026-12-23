@@ -119,6 +119,7 @@ void owExtGrids(const World* w, const uint8_t* out[2]);
 int worldInit(CtAssets* a, World* w, int id);
 void worldReloadVram(CtAssets* a, World* w);
 void worldReloadMenuScratch(CtAssets* a, World* w);
+void worldUploadQueueEmpty(uint8_t* wr);   // C2/03EF
 int owBootstrapObjects(void);
 long owBlackOmenCyc(World* w);
 void worldEnterAt(World* w, int px, int py);

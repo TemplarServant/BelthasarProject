@@ -93,6 +93,9 @@ def port_frames(seed, scene, walk, frames, tag, state=None):
     # the seed's VRAM, which its WRAM image does not carry (the sprites drawn from OAM take their tiles from it)
     if state:
         env.update(lake.seed_vram_env(os.path.join(ROOT, state), os.path.join(ROOT, 'build', '_mshell_seed_%s.vram' % tag)))
+    for f in frames:                                       # an earlier run's pictures: a port that stops early has none
+        old = os.path.join(ROOT, 'build', '_mshell_p_%s_f%d.raw' % (tag, f))
+        if os.path.exists(old): os.remove(old)
     last = max(frames) + 2
     subprocess.run([FIELD, '--assets', 'ct_assets.dat', '--scene', str(scene), '--loadwram', seed, '--selftest',
                     os.path.join(ROOT, 'build', '_mshell.raw'), '--frames', str(last), '--walkscript', walk],
