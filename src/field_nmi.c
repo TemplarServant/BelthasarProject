@@ -475,9 +475,9 @@ void fieldBattleNmiFrame(FieldMain* fm) {
     int tm = bm[BR_PPU_HDMA_TM] & (fxBg3 ? 0x13 : 0x17), ts = bm[BR_PPU_HDMA_TM + 1] & (fxBg3 ? 0x13 : 0x17);   // (OBJ, bit 4: CtFieldSceneMainScreen)
     fm->bgDirty |= CtFieldSceneSetScreen(fm->f.sd, 1, bm[BR_PPU_HDMA_CGWSEL], bm[BR_PPU_HDMA_CGWSEL + 1], tm, ts); }
   // ...and in the exit tail's HDMA frames from the FIELD's channels -- CGWSEL alone stays the fight's, no channel of theirs
-  // writes it; once they stop the registers hold (CtBattleTailFrame). battle_boot.md, "The tail's picture".
+  // writes it; on its frames without HDMA the registers hold (CtBattleTailFrame). battle_boot.md, "The tail's picture".
   else if (CtBattleTailHdma() == 1) { const uint8_t* bm = CtSceneMem7E(fm->f.vm); const uint8_t* b7 = bm + 0x10000; uint8_t fx[3];
-    const int m3 = ((b7[0x14F2] & 0xFC) << 8) >= 0x7C00 ? 0x13 : 0x17;   // (channel 0's BG3SC)
+    const int m3 = ((b7[B7_FIELD_HDMA_BGSC + 2] & 0xFC) << 8) >= 0x7C00 ? 0x13 : 0x17;   // (channel 0's BG3SC)
     const int math = (bm[FR_HDMAEN_SHADOW] & 0x40) ? fieldShippedMath(bm, fx) : bm[BR_PPU_HDMA_CGWSEL + 1];
     fm->bgDirty |= CtFieldSceneSetScreen(fm->f.sd, 1, bm[BR_PPU_HDMA_CGWSEL], math, b7[B7_FIELD_HDMA_TM] & m3, b7[B7_FIELD_HDMA_TM + 1] & m3); }
 }

@@ -168,7 +168,10 @@ chain"). D1/F4CE clears it with a long store; D1/F4E2 `JSL C0/0005` builds the f
 * **An NMI inside C7 (DB = 0, the chain's uploads): the field's channels run**, lines 0-210 (the V-IRQ D1/FE97 stores 0).
   They write the map bases, the three scrolls, TM / TS / TMW / TSW, window 1's edges, CGADSUB and COLDATA ($2107, $210D,
   $210F, $2111, $212C, $2126, $2131). **None writes CGWSEL, WOBJSEL or the other window selects**: the fight's stay.
-* **An NMI under CD/044A's wait (DB = $7E): no HDMA**, and every register holds what the last line left.
+* **An NMI under CD/044A's wait (DB = $7E): no HDMA**, and the registers hold what the last line left -- the HDMA's own.
+  INIDISP (D1/F4ED, `$45`) and the six scrolls (D1/F4F8-F545, `$2C70-$2C7B`) are the NMI's long stores: they reach the PPU
+  on every tail frame, whatever DB is, and BG3's scroll starts each picture from `$2C78` / `$2C7A`. That is the poll's
+  frames before the song (CD/0428-0436) and one frame after it (CD/0446).
 * The ack follows; the next NMI is the field's, which writes $2125 and $2130 itself (C0/EC28, C0/EC3A).
 
 So a room whose colour math stands in a window gets it over the whole screen while the song uploads. MEASURED on the
@@ -178,9 +181,13 @@ yellow all over (50188 px against the port's): WOBJSEL = 00 and CGWSEL = 02 are 
 frames, the last the CD/044A wait's. Their NUMBER is the SPC handshake's (C0/1BE6; battle_exit_fade_poll.md: the port's
 upload is 14 frames on this exit, so its field comes back a frame later); the colour is register state.
 
-The port: CtBattleTailFrame sets `gBattleTailHdma` (1 with DB = 0, then 2); btFxCompose walks the field's tables through the
-bits of `$28` instead of the fight's, over the registers its last picture left, and the arena's bake takes TM / TS and
-CGADSUB from the same place (field_nmi.c). f11018-f11041 are the cartridge's, 0 px.
+The port: CtBattleTailFrame sets `gBattleTailHdma`: 2 on the poll's frames (btFxCompose runs no channel: the registers its
+last picture left, BG3's scroll from the words the NMI stored), 1 with DB = 0 (it walks the field's tables through the bits
+of `$28` instead of the fight's, and the arena's bake takes TM / TS and CGADSUB from the same place, field_nmi.c). Leg 137v
+f11004-f11042 are the cartridge's, 0 px. **The port draws no picture of the one CD/0446 wait after the song**: its upload is a
+frame longer than the cartridge's here, and the frame that would show the wait is the ack's, drawn as the field
+(field_frameloop.c). So the f11030 check proves the frames inside C7, and the last yellow picture of the cartridge falls on
+the port's last upload frame.
 
 ## The palette pages at the entry: two copies, each on its frame (2026-11-16)
 

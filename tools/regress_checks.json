@@ -61425,12 +61425,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "while a fight's exit uploads the field's song, the picture has the field's HDMA over the fight's window registers",
-      "notes": "THE EXIT TAIL'S PICTURE. CD/043E `JSL C0/000B` uploads the field's song with D1/F4C0 as the NMI: it builds the field's HDMA tables (C0/0005) and enables them with an absolute `STA $420C`, which is the register only when the interrupted code has DB = 0 -- inside C7, every frame of the upload. The field's channels write TM / TS, window 1's edges, CGADSUB and COLDATA, and none writes CGWSEL or WOBJSEL, so the fight's stay. Playthrough leg 137v f11030 (the Mother Brain, loc 10C): $0BE0 = 17 and COLDATA (8,8,0), which the field keeps inside the beam's window, tint the whole screen yellow; the port drew the fight's own registers (50188 px). 14 pictures on the cartridge (f11024-f11037, the last with no HDMA and the registers held): the number is the song upload's, which the port prices at a frame more, the colour is register state. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. disasm/notes/battle_boot.md, \"The tail's picture\".",
+      "notes": "THE EXIT TAIL'S PICTURE. CD/043E `JSL C0/000B` uploads the field's song with D1/F4C0 as the NMI: it builds the field's HDMA tables (C0/0005) and enables them with an absolute `STA $420C`, which is the register only when the interrupted code has DB = 0 -- inside C7, every frame of the upload. The field's channels write TM / TS, window 1's edges, CGADSUB and COLDATA, and none writes CGWSEL or WOBJSEL, so the fight's stay. Playthrough leg 137v f11030 (the Mother Brain, loc 10C): $0BE0 = 17 and COLDATA (8,8,0), which the field keeps inside the beam's window, tint the whole screen yellow; the port drew the fight's own registers (50188 px). 14 pictures on the cartridge (f11024-f11037): 13 of the upload and one under CD/0446's CD/044A wait, no HDMA, the registers held. This check proves the frames inside C7 (DB = 0) only: the port's upload is a frame longer and it draws no picture of that wait. The colour is register state. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. disasm/notes/battle_boot.md, \"The tail's picture\".",
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "  if (db0) gBattleTailHdma = 1; else if (gBattleTailHdma) gBattleTailHdma = 2;",
-          "replace": "  /* MUT: the tail's picture keeps the fight's registers */",
+          "find": "  gBattleTailHdma = db0 ? 1 : 2;",
+          "replace": "  gBattleTailHdma = 0;   /* MUT: the tail's picture keeps the fight's registers */",
           "why": "D1/F4E6 `STA $420C` with DB = 0: the field's channels run while the song uploads"
         },
         {
