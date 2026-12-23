@@ -16,6 +16,7 @@
 #include "world_ram.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
+#include "bank7f_ram.h"
 
 // ---- Boarding and leaving a vehicle ($027E 4 / 5) ----
 // `$028F` names the vehicle: 2 = the Epoch (record $0290 x, $0292 y, $0294 flags -- bits 0-1 the members aboard, 5 the
@@ -262,7 +263,7 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     // or $7E29AE when a field song is held, $7F01ED) to $1E01 / $02AE, the command 10 .. FF 80, posted inline (2F49 JSL
     // C7/0004). disasm/notes/overworld_music.md.
     uint8_t song;
-    if (ram[0x101ED]) song = ram[MR_FIELD_SONG_ID];
+    if (ram[B7_IMAGE(B7_SONG_HELD)]) song = ram[MR_FIELD_SONG_ID];
     else song = ram[WR_REGION_SONG + CtWorldRegion(ram, ram[MR_FIELD_LEAD_TILE_X] >> 1, ram[MR_FIELD_LEAD_TILE_Y] >> 1)];
     ram[BR_SOUND_CMD + 1] = song; ram[MR_WORLD_SONG_PLAYING] = song;
     ram[BR_SOUND_CMD] = 0x10; ram[BR_SOUND_CMD + 2] = 0xFF; ram[BR_SOUND_CMD + 3] = 0x80;
@@ -410,20 +411,20 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     }
   } else if (addr == 0x7ADA) {
     // C2/7ADA -- `$8A21 = 8B56`, `$8A23 = 8C36`: the table reads buffer A (the static).
-    obPutW(ram + 0x8A21, 0x8B56); obPutW(ram + 0x8A23, 0x8C36);
+    obPutW(ram + WR_HDMA1_PTR_A, 0x8B56); obPutW(ram + WR_HDMA1_PTR_B, 0x8C36);
   } else if (addr == 0x7AEB) {
     // C2/7AEB -- `$8A21 = 8DF6`, `$8A23 = 8ED6`: buffer B (the plain scroll).
-    obPutW(ram + 0x8A21, 0x8DF6); obPutW(ram + 0x8A23, 0x8ED6);
+    obPutW(ram + WR_HDMA1_PTR_A, 0x8DF6); obPutW(ram + WR_HDMA1_PTR_B, 0x8ED6);
   } else if (addr == 0x7911) {
     // C2/7911 -- a window circle a frame into the double buffer (1F3's Magic Cave: the pulsing disc): the buffer by +24
     // bit 0 to $8A21 / $0356 and the other half to $8A23, the low bytes of +14 / +18 / +22 to $0350 / $0352 / $0354,
     // JSL C3/0008. disasm/notes/ow_objvm.md, "The natives of 2026-11-18".
     unsigned buf = (B[0x24] & 1) ? 0x8DF6 : 0x8B56;
-    obPutW(ram + 0x8A21, (uint16_t)buf); obPutW(ram + 0x0356, (uint16_t)buf);
-    obPutW(ram + 0x8A23, (uint16_t)(buf + 0xE0));
+    obPutW(ram + WR_HDMA1_PTR_A, (uint16_t)buf); obPutW(ram + WR_CIRCLE_LINES_PTR, (uint16_t)buf);
+    obPutW(ram + WR_HDMA1_PTR_B, (uint16_t)(buf + 0xE0));
     B[0x24]++;
-    ram[0x0350] = B[0x14]; ram[0x0352] = B[0x18]; ram[0x0354] = B[0x22];
-    ram[0x0358] = 0x7E;
+    ram[WR_CIRCLE_X] = B[0x14]; ram[WR_CIRCLE_Y] = B[0x18]; ram[WR_CIRCLE_RADIUS] = B[0x22];
+    ram[WR_CIRCLE_LINES_PTR + 2] = 0x7E;
     if (g_owIrisCircle) g_owIrisCircle(ram, 0x00);
   } else if (addr == 0x7957) {
     // C2/7957 -- channel 2 on the window (65,000,000 B.C., the impact's white disc over the 1F3 hill, playthrough leg 104):
@@ -437,11 +438,11 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     // JSL C3/0008 with A = 01; then $8A25 = the buffer and $8A27 = it + E0. disasm/notes/ow_objvm.md, "Source notes".
     B[0x24]++;
     unsigned buf = (B[0x24] & 1) ? 0x9416 : 0x9176;
-    obPutW(ram + 0x0356, (uint16_t)buf); ram[0x0358] = 0x7E;
-    ram[0x0350] = B[0x14]; ram[0x0352] = B[0x18]; ram[0x0354] = B[0x22];
+    obPutW(ram + WR_CIRCLE_LINES_PTR, (uint16_t)buf); ram[WR_CIRCLE_LINES_PTR + 2] = 0x7E;
+    ram[WR_CIRCLE_X] = B[0x14]; ram[WR_CIRCLE_Y] = B[0x18]; ram[WR_CIRCLE_RADIUS] = B[0x22];
     if (g_owIrisCircle) g_owIrisCircle(ram, 0x01);
-    unsigned b356 = ram[0x0356] | (ram[0x0357] << 8);
-    obPutW(ram + 0x8A25, (uint16_t)b356); obPutW(ram + 0x8A27, (uint16_t)(b356 + 0xE0));
+    unsigned b356 = ram[WR_CIRCLE_LINES_PTR] | (ram[WR_CIRCLE_LINES_PTR + 1] << 8);
+    obPutW(ram + WR_HDMA_TABLE2_PTRS, (uint16_t)b356); obPutW(ram + WR_HDMA_TABLE2_PTRS + 2, (uint16_t)(b356 + 0xE0));
   } else {
     // An op-0x34 target this port does not have: C2/1807 `JMP ($005B)` runs whatever C2 routine the script names,
     // so skipping it silently changes what the script branches on later. Name it (once per address).

@@ -325,6 +325,24 @@ DRIVES = {
                   P((0x200, 4), (0x80, 50), (0x80, 60), (0x80, 70), (0x100, 100), (0x20, 150), (0x20, 170),
                     (0x100, 200), (0x1, 240), (0x1, 270), (0x200, 340), (0x1, 400)),
                   20, 460, 500),
+    # The remembered member (Config's cursor memory, $2990 bit 5) after the party changed. Two of three members left and the
+    # third's row kept: the ribbon's preview and the screen stand on the last member there is (C2/A051's clamp to $73 - 1);
+    # X, R, L (the preview built again), A, Down, B, B.
+    'rememberlast': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,
+                     {0x2990: 0x20, 0x0411: 0, 0x0412: 2, 0x0413: 0, 0x2982: 0x80},
+                     P((0x200, 4), (0x80, 60), (0x40, 90), (0x100, 120), (0x20, 150), (0x1, 180), (0x1, 220)),
+                     20, 240, 280),
+    # ...over the whole roster (the story byte, as `equiproster`), the window left scrolled by one: the row + the scroll is
+    # 2, a row of a window at its top (C2/99EA-99FA); the Tech's pair, 2 + 1, is past the third and forgotten (29A08).
+    'rememberscroll': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,
+                       {0x10000: 0x49, 0x2983: 0x01, 0x2990: 0x20, 0x0411: 0, 0x0412: 1, 0x0413: 1, 0x0419: 2, 0x041A: 1},
+                       P((0x200, 4), (0x80, 60), (0x80, 80), (0x100, 110), (0x1, 150), (0x40, 180), (0x40, 200),
+                         (0x100, 230), (0x1, 260), (0x1, 300)),
+                       20, 320, 360),
+    # ...and with no memory, the first active seat empty: the lead's row is the window's first, not his seat's number.
+    'memberhole': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130, {0x2980: 0x80},
+                   P((0x200, 4), (0x80, 60), (0x40, 90), (0x100, 120), (0x20, 150), (0x1, 180), (0x1, 220)),
+                   20, 240, 280),
     # An all-party item: a Lapis (CA, $0DBD bit 3) poked into bag slot 1; X, R (Item), A, Down, A (pick), A (the overlay:
     # C2/B19B `AND #08` -> C2/8AD5), A (used on everyone), then B out of every level.
     'itemall': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,

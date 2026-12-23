@@ -1,20 +1,16 @@
-// title_intro.c -- the title sequence's machine and its render (disasm/notes/title_intro.md).
+// title_intro.c -- the title sequence's machine (disasm/notes/title_intro.md); its picture is drawn by title_pic.c.
 // The sequence engine's main loop (`$7E:3023 JSR $3176`) is a bare RTS; the NMI runs two WRAM hook lists: eight
 // vblank slots at $7E:0940 (dispatcher $39BE) and sixteen tasks at $7E:0920/$0950 (dispatcher $398A, double-buffered
 // by the NMI's MVN). A byte-code script (C3/0B03) installs and removes the tasks; its sixteen registers are the PPU
-// shadow cells (reg0 mode-7 scale, reg1 BG1HOFS, reg2 BG1VOFS, reg6 ripple amplitude). This file holds that machine
-// and a renderer that follows LakeSnes's PPU fetch for mode 7 (the swing) and mode 2 with offset-per-tile (the logo).
-// The options' renderer CtTitleIntroRenderEx lives in title_intro_mods.c, included at the end of this file.
-// Note (title_intro.md sec. 3): the scanline is 1-based (lines 1..224 enter the mode-7 matrix), and frame N renders
-// the state the vblank hooks latched at N, so CtTitleIntroTick latches first and runs the tasks after.
+// shadow cells (reg0 mode-7 scale, reg1 BG1HOFS, reg2 BG1VOFS, reg6 ripple amplitude). This file holds that machine;
+// what it shows is the frame part CtTitleIntro.pic (frame.h CtFrameTitle).
+// Note (title_intro.md sec. 3): frame N shows the state the vblank hooks latched at N, so CtTitleIntroTick latches first
+// and runs the tasks after.
 #include <string.h>
-#include <stdlib.h>
 #include "title_intro.h"
 #include "tables/title_intro.h"
 #include "tables/seq_credits.h"
 
-#define CT_M7_FIELD 1024                 // the mode-7 field is 128 tiles x 8 px on each axis
-#define CT_TI_HOFS  0xFF40               // $210F/$210D's constant during the swing ($7E:5A94)
 #define CT_TI_SEQ_ID 2                   // $7E:0384 -- sequence 2 ($7E:3003 dispatches on it)
 
 // ---- the overlay routines the machine dispatches on, by their $7E address ------------------------
@@ -237,7 +233,7 @@ static void ctTaskWave(CtTitleIntro* t) {
 static void ctTaskSpiral(CtTitleIntro* t) {
   uint16_t a = (uint16_t)(t->cell[CT_TI_C68] - 2);
   if ((int16_t)a < 0x70) {
-    t->tm = 0x13; t->ts = 0x00;                      // one 16-bit store to $212C
+    t->pic.tm = 0x13; t->pic.ts = 0x00;                      // one 16-bit store to $212C
     t->scr[0].ip = 0x5B51;
     t->cell[CT_TI_C62] = 0x38;
     t->cell[CT_TI_C64] = 0x3A;
@@ -383,7 +379,7 @@ static void ctTaskFadeOut(CtTitleIntro* t) {
   t->briCnt = t->briPeriod;
   if (--t->bri) return;
   t->done = 1;
-  t->l.bri = 0x80;                                   // C0/0B4E `LDA #80 / STA $2100`, in this same vblank
+  t->pic.bri = 0x80;                                   // C0/0B4E `LDA #80 / STA $2100`, in this same vblank
   listDel(t->task, 16, T_FADEOUT);
 }
 
@@ -417,7 +413,7 @@ static void ctCredBgText(CtTitleIntro* t, uint16_t a) {
       uint8_t c = ctCredByte(a++);
       if (!c) break;
       if (c == 0x20) c = 0x40;
-      t->vram[adr++ & 0x7FFF] = (uint8_t)(c - 0x40);  // `STA $18 / STZ $19`: the high byte is 0
+      t->pic.vram[adr++ & 0x7FFF] = (uint8_t)(c - 0x40);  // `STA $18 / STZ $19`: the high byte is 0
     }
   }
 }
@@ -437,10 +433,10 @@ static void ctCredOamText(CtTitleIntro* t, uint16_t a) {
       uint8_t c = ctCredByte(a++);
       if (!c) break;
       if (c != 0x20 && slot < 128) {
-        t->l.oam[slot * 4 + 0] = x;
-        t->l.oam[slot * 4 + 1] = y;
-        t->l.oam[slot * 4 + 2] = (uint8_t)(c - 0x21);
-        t->l.oam[slot * 4 + 3] = 0;
+        t->pic.oam[slot * 4 + 0] = x;
+        t->pic.oam[slot * 4 + 1] = y;
+        t->pic.oam[slot * 4 + 2] = (uint8_t)(c - 0x21);
+        t->pic.oam[slot * 4 + 3] = 0;
         slot++;
       }
       x = (uint8_t)(x + 5);                          // `LDA $0015 / CLC / ADC #05` -- eight bits
@@ -457,13 +453,13 @@ static void ctSetupCredits(CtTitleIntro* t) {        // $7E:6B04
   // word $0000, and $66B0 expands a 2bpp source at $7F:0300 into word $0100, padding each tile's
   // upper two planes with zeroes so the sprites can use the same glyphs at 4bpp. Both are the
   // boot's work, so they are captured (tools/gen/seq_credits.py), like the title's chr.
-  memcpy(t->vram, ctCredFont, sizeof ctCredFont);
+  memcpy(t->pic.vram, ctCredFont, sizeof ctCredFont);
   // $6B1F: a fixed-source DMA of $0800 bytes out of $D2:0000 (which is zero) -- the 32x32
   // BG1 tilemap, cleared. Then the same trick twice on OAM: 32 bytes of $00 over the high table,
   // and 512 of the $E0 at $7E:4565 over the low one, which parks every sprite off screen.
-  memset(&t->vram[0x0400], 0, 0x0400 * sizeof t->vram[0]);
-  memset(t->l.oam, 0xE0, 0x200);
-  memset(t->l.oam + 0x200, 0x00, 0x20);
+  memset(&t->pic.vram[0x0400], 0, 0x0400 * sizeof t->pic.vram[0]);
+  memset(t->pic.oam, 0xE0, 0x200);
+  memset(t->pic.oam + 0x200, 0x00, 0x20);
   // $6B8A: `LDA $0382 / INC A / CMP #6 / BNE / LDA #1`. The common init does not clear $0382, so the
   // counter survives the overlay's reboot and each of the attract's five visits shows the next page.
   int page = t->page + 1;
@@ -471,9 +467,9 @@ static void ctSetupCredits(CtTitleIntro* t) {        // $7E:6B04
   t->page = (uint8_t)page;
   ctCredBgText(t, ctCredBgPtr[page - 1]);
   ctCredOamText(t, ctCredOamPtr[page - 1]);
-  t->tm = 0x11;                                      // $212C: BG1 + OBJ
-  t->bg1sc = 0x04;                                   // $2107: the map at word $0400, 32x32
-  t->obsel = 0x00;                                   // $2101: OBJ tiles at word $0000, 8x8/16x16
+  t->pic.tm = 0x11;                                      // $212C: BG1 + OBJ
+  t->pic.bg1sc = 0x04;                                   // $2107: the map at word $0400, 32x32
+  t->pic.obsel = 0x00;                                   // $2101: OBJ tiles at word $0000, 8x8/16x16
   // $6BD2: `LDX #0101 / STX $038E` -- period 1, counter 1, so both fades step every frame.
   t->briPeriod = 1;
   t->briCnt = 1;
@@ -489,7 +485,7 @@ static void ctScriptCall(CtTitleIntro* t, int pg, uint16_t a) {
   static const uint8_t hands[9] = { 0x40, 0xB0, 0x0B, 0x02, 0x00, 0x01, 0x03, 0x80, 0x00 };
   static const uint8_t fade[9]  = { 0x50, 0xC0, 0x10, 0x04, 0x00, 0x01, 0x00, 0x00, 0xFF };
   if (a == 0x5DA7) {                                 // $7E:5DA7: BG mode 2, and BG1VOFS = $FFB9
-    t->mode = 2;
+    t->pic.mode = 2;
     t->scr[pg].reg[2] = 0xFFB9;
   } else if (a == 0x5DE9) {                          // the clock hands' white flash (kind 4, mode 3)
     memcpy(t->job[0], hands, sizeof hands);
@@ -528,8 +524,8 @@ static void ctScriptRun(CtTitleIntro* t, int pg) {
                  a = (uint16_t)(a + 3); }
         }
         if (ok && add) {
-          t->slideFrom = (int16_t)(t->scr[pg].reg[1] - add);
-          t->slideEnd = (int16_t)(t->scr[pg].reg[1] + add * lim); t->slideOn = 1;
+          t->pic.slideFrom = (int16_t)(t->scr[pg].reg[1] - add);
+          t->pic.slideEnd = (int16_t)(t->scr[pg].reg[1] + add * lim); t->pic.slideOn = 1;
         }
       }
       if (t->scr[pg].ctr[n] && t->scr[pg].ctr[n] >= lim) {
@@ -600,14 +596,14 @@ void CtTitleIntroReset(CtTitleIntro* t) {
   memcpy(t->oam, ctTitleSeedOam, sizeof t->oam);
   memcpy(t->f, ctTitleSeedScratch, sizeof t->f);
   memcpy(t->palShadow, ctTitleSeedPalShadow, sizeof t->palShadow);
-  t->mode = 7; t->tm = 0x01; t->ts = 0x10;
+  t->pic.mode = 7; t->pic.tm = 0x01; t->pic.ts = 0x10;
   // The title's layer registers as the oracle's `--ppuregs` reads them (map 6400/6000, chr 5000 both,
   // OBJ tiles 4000/5000).
-  t->bg1sc = 0x65; t->bg2sc = 0x60; t->bg12nba = 0x55; t->obsel = 0x02; t->cgadsub = 0x21;
+  t->pic.bg1sc = 0x65; t->pic.bg2sc = 0x60; t->pic.bg12nba = 0x55; t->pic.obsel = 0x02; t->pic.mathOn = 0x21;
   // CGWSEL = $02: no clipping, no prevent-math, and bit 1 = add the subscreen rather than the fixed colour.
-  t->addSub = 1;
+  t->pic.addSub = 1;
   t->stage = 2;
-  memcpy(&t->vram[CT_TITLE_VRAM_BASE], ctTitleVram, sizeof ctTitleVram);
+  memcpy(&t->pic.vram[CT_TITLE_VRAM_BASE], ctTitleVram, sizeof ctTitleVram);
   t->sndBusy = CT_TITLE_SEED_SNDBUSY;
   t->sndCur = CT_TITLE_SEED_SNDCUR;
   t->sndReq = CT_TITLE_SEED_SNDREQ;
@@ -663,12 +659,12 @@ int CtTitleIntroResetStage(CtTitleIntro* t, int stage) {
   t->snd = snd;
   t->stage = (uint8_t)(stage & 0x1F);
   t->briPeriod = 4; t->briCnt = 4;                   // $3063: `LDA #04 / STA $038E / STA $038F`
-  t->obsel = 0x02;                                   // $3102's PPU reset -- everything else is 0
+  t->pic.obsel = 0x02;                                   // $3102's PPU reset -- everything else is 0
   t->frame = -1;
   setup(t);
   // $7E:300D `JSR $388B` -- the same CGRAM DMA the title installs as a vblank hook, here run once
   // from the main dispatch, right after the setup and before the first NMI.
-  memcpy(t->l.cgram, t->palShadow, sizeof t->l.cgram);
+  memcpy(t->pic.cgram, t->palShadow, sizeof t->pic.cgram);
   return 1;
 }
 
@@ -751,7 +747,7 @@ int CtTitleIntroTick(CtTitleIntro* t) {
   for (int i = 0; i < 8; i++) {
     switch (t->vbl[i]) {
       case V_CGRAM:                                  // $388B: DMA $7E:2200 -> CGRAM
-        memcpy(t->l.cgram, t->palShadow, sizeof t->l.cgram);
+        memcpy(t->pic.cgram, t->palShadow, sizeof t->pic.cgram);
         break;
       case V_OAM: {                                  // $380B: $3870 finishes the last high byte,
         int hi = 0x200 + ((t->cell[CT_TI_C13] - 0x900) & 0x1F);   // then DMA $0700 -> OAM
@@ -759,8 +755,8 @@ int CtTitleIntroTick(CtTitleIntro* t) {
         for (int k = (t->cell[CT_TI_C11] >> 2) & 3; k != 4; k++)
           b = (uint8_t)((b >> 2) | 0x40);            // unused slots: x-high 1 -> off screen
         t->oam[hi] = b;
-        memcpy(t->l.oam, t->oam, sizeof t->l.oam);
-        t->l.anchorLo = t->anchorLo; t->l.anchorHi = t->anchorHi; t->anchorLo = t->anchorHi = 0;
+        memcpy(t->pic.oam, t->oam, sizeof t->pic.oam);
+        t->pic.anchorLo = t->anchorLo; t->pic.anchorHi = t->anchorHi; t->anchorLo = t->anchorHi = 0;
         t->cell[CT_TI_C11] = 0;
         t->cell[CT_TI_C13] = 0x900;
         break;
@@ -769,17 +765,17 @@ int CtTitleIntroTick(CtTitleIntro* t) {
         memset(t->oam, 0xE0, 0x200);
         break;
       case V_M7:                                     // $5C57: the matrix + BG1's scroll
-        t->l.m7[0] = (int16_t)t->cell[CT_TI_C5A];
-        t->l.m7[1] = (int16_t)t->cell[CT_TI_C5C];
-        t->l.m7[2] = (int16_t)t->cell[CT_TI_C5E];
-        t->l.m7[3] = (int16_t)t->cell[CT_TI_C60];
-        t->l.bg1h = t->scr[0].reg[1];
-        t->l.bg1v = t->scr[0].reg[2];
+        t->pic.at.m7[0] = (int16_t)t->cell[CT_TI_C5A];
+        t->pic.at.m7[1] = (int16_t)t->cell[CT_TI_C5C];
+        t->pic.at.m7[2] = (int16_t)t->cell[CT_TI_C5E];
+        t->pic.at.m7[3] = (int16_t)t->cell[CT_TI_C60];
+        t->pic.at.bg1h = t->scr[0].reg[1];
+        t->pic.at.bg1v = t->scr[0].reg[2];
         break;
       case V_OFFS:                                   // $6212: the offset table -> VRAM, BG3HOFS
-        memcpy(t->l.offs, t->wave, sizeof t->l.offs);
-        memcpy(t->l.offsTail, t->waveTail, sizeof t->l.offsTail);
-        t->l.bg3h = t->cell[CT_TI_C44];
+        memcpy(t->pic.offs, t->wave, sizeof t->pic.offs);
+        memcpy(t->pic.offsTail, t->waveTail, sizeof t->pic.offsTail);
+        t->pic.bg3h = t->cell[CT_TI_C44];
         break;
       default: break;
     }
@@ -787,7 +783,7 @@ int CtTitleIntroTick(CtTitleIntro* t) {
   // C3/08D0 at 30903, between the hook list and the tasks: `LDA $038D / BNE / LDA #80 / STA $2100`.
   // So the brightness belongs to the same latch as the shadows -- what is on screen this frame is
   // the value the tasks left last frame.
-  t->l.bri = t->bri ? t->bri : 0x80;
+  t->pic.bri = t->bri ? t->bri : 0x80;
   t->cell[CT_TI_C08]++;                              // the NMI's own frame counter ($7E:0008)
   uint16_t live[16];
   memcpy(live, t->task, sizeof live);                // the NMI's MVN: tasks run off a snapshot
@@ -820,485 +816,3 @@ int CtTitleIntroTick(CtTitleIntro* t) {
   t->frame++;
   return !t->done;
 }
-
-// ---- the render: LakeSnes' own fetch for the two configurations the sequence uses ----------------
-static uint16_t tiVram(const CtTitleIntro* t, int word) {
-  word &= 0x7FFF;
-  if (word >= 0x7000 && word < 0x7040) return t->l.offs[word - 0x7000];  // BG3's map lives in WRAM
-  return t->vram[word];
-}
-
-static int tiM7Tile(int row, int col) {
-  row -= CT_TITLE_M7_MAP_R0; col -= CT_TITLE_M7_MAP_C0;
-  if (row < 0 || row >= CT_TITLE_M7_MAP_H || col < 0 || col >= CT_TITLE_M7_MAP_W) return 0;
-  return ctTitleM7Map[row * CT_TITLE_M7_MAP_W + col];
-}
-
-typedef struct { int sx, sy; } TiM7Start;
-
-// ---- the PPU's live register file, and the HDMA that rewrites it per scanline -------------------
-// The title never changes a register mid-frame, but entries 0 and 3 do: entry 3 moves a window edge and BG1's
-// scroll on every line and swaps BG2's tilemap base at line 70; entry 0 rewrites the mode-7 matrix per line and
-// changes $2105 (sequence_table.md 7.1/7.2). So the frame is drawn from this, seeded from the latch and changed
-// where HDMA writes.
-typedef struct TiLine {
-  uint8_t  mode, tm, ts, tmw, tsw, cgadsub, bg1sc, bg2sc, bg12nba, obsel;
-  uint8_t  clipMode, preventMath, addSub, subtract, halfColor;
-  uint8_t  win1l, win1r, win2l, win2r;
-  CtSeqWin win[6];
-  uint16_t bg1h, bg1v, bg3h;
-  int bg1Wide, bg1WinLo;                 // (host mod) BG1 in the widescreen's sides (a slide): only its 512 columns from WinLo
-                                         // (unwrapped) -- the period around the slide's end, so the logo never wraps round
-  int16_t  m7[4];
-  uint8_t  scrollPrev, scrollPrev2;                  // the write-twice latch $210D..$2114 share
-  uint8_t  fixedR, fixedG, fixedB;                   // $2132 COLDATA -- entry 0 walks it per line
-  int      y;                                        // (CtTitleIntroRenderEx: the line being drawn)
-} TiLine;
-
-// One channel's live walk. dma.c keeps this in the channel; here it is per frame, so the render can
-// stay const -- it never writes back into the machine.
-typedef struct TiHdmaRun {
-  uint16_t tableAdr, size;
-  uint8_t  repCount, doTransfer, terminated;
-} TiHdmaRun;
-
-// The overlay's static bytes an HDMA channel can point at: its descriptor tables, decompressed once at boot and
-// never written again (unlike $F000..$F3FF). Only the region a ported stage uses is carried; anywhere else reads
-// 0, and a 0 repeat count terminates the channel.
-static const uint8_t* g_seqPage7E = 0;             // see CtSeqSetOverlayImage
-static uint8_t ctSeqOverlay(uint16_t a) {
-  return g_seqPage7E ? g_seqPage7E[a] : 0;
-}
-
-// Debug/test hook. An HDMA channel's descriptor table can point anywhere in $7E, so grading
-// the walker against the cartridge means letting it read a real page. Point this at a 64 KB
-// $7E image (a `--peek` .wram sidecar) and tiRead resolves everything outside $F000..$F3FF
-// through it. A ported stage carries its own captured tables instead and leaves this null.
-void CtSeqSetOverlayImage(const unsigned char* page7E) { g_seqPage7E = page7E; }
-
-// A byte of $7E as the HDMA sees it: the per-line data the tasks rebuild lives at $F000..$F3FF, and
-// everything else a channel can point at is the overlay's own static data.
-static uint8_t tiRead(const CtTitleIntro* t, uint32_t adr) {
-  uint16_t a = (uint16_t)adr;
-  if (g_seqPage7E) return g_seqPage7E[a];          // a real page: everything resolves in it
-  if (a >= 0xF000 && a < 0xF400) return t->hram[a - 0xF000];
-  return ctSeqOverlay(a);
-}
-
-// snes/ppu.c ppu_write, for the registers a sequence's HDMA targets. Note: $210D/$210F/$2111 and
-// $210E/$2110/$2112 are write-twice and share one latch pair, so the ROM programs a scroll channel in
-// mode 2 (one register written twice).
-static void tiWriteReg(TiLine* L, int adr, uint8_t val) {
-  switch (adr & 0xFF) {
-    case 0x05: L->mode = (uint8_t)(val & 7); break;
-    case 0x07: L->bg1sc = val; break;
-    case 0x08: L->bg2sc = val; break;
-    case 0x0B: L->bg12nba = val; break;
-    case 0x0D: L->bg1h = (uint16_t)(((val << 8) | (L->scrollPrev & 0xF8) | (L->scrollPrev2 & 7)));
-               L->scrollPrev2 = L->scrollPrev; L->scrollPrev = val; break;
-    case 0x0E: L->bg1v = (uint16_t)((val << 8) | L->scrollPrev); L->scrollPrev = val; break;
-    case 0x10: /* BG2VOFS -- entry 3 drives it, but no ported stage reads BG2's v-scroll */
-               L->scrollPrev = val; break;
-    case 0x11: L->bg3h = (uint16_t)(((val << 8) | (L->scrollPrev & 0xF8) | (L->scrollPrev2 & 7)));
-               L->scrollPrev2 = L->scrollPrev; L->scrollPrev = val; break;
-    case 0x1B: L->m7[0] = (int16_t)((val << 8) | (uint8_t)L->m7[0]); break;
-    case 0x1C: L->m7[1] = (int16_t)((val << 8) | (uint8_t)L->m7[1]); break;
-    case 0x1D: L->m7[2] = (int16_t)((val << 8) | (uint8_t)L->m7[2]); break;
-    case 0x1E: L->m7[3] = (int16_t)((val << 8) | (uint8_t)L->m7[3]); break;
-    case 0x23: for (int i = 0; i < 2; i++) {
-                 L->win[i].w1inv = (val >> (i * 4)) & 1; L->win[i].w1en = (val >> (i * 4 + 1)) & 1;
-                 L->win[i].w2inv = (val >> (i * 4 + 2)) & 1; L->win[i].w2en = (val >> (i * 4 + 3)) & 1; }
-               break;
-    case 0x24: for (int i = 2; i < 4; i++) {
-                 int s = (i - 2) * 4;
-                 L->win[i].w1inv = (val >> s) & 1; L->win[i].w1en = (val >> (s + 1)) & 1;
-                 L->win[i].w2inv = (val >> (s + 2)) & 1; L->win[i].w2en = (val >> (s + 3)) & 1; }
-               break;
-    case 0x25: for (int i = 4; i < 6; i++) {
-                 int s = (i - 4) * 4;
-                 L->win[i].w1inv = (val >> s) & 1; L->win[i].w1en = (val >> (s + 1)) & 1;
-                 L->win[i].w2inv = (val >> (s + 2)) & 1; L->win[i].w2en = (val >> (s + 3)) & 1; }
-               break;
-    case 0x26: L->win1l = val; break;
-    case 0x27: L->win1r = val; break;
-    case 0x28: L->win2l = val; break;
-    case 0x29: L->win2r = val; break;
-    case 0x2A: for (int i = 0; i < 4; i++) L->win[i].logic = (val >> (i * 2)) & 3; break;
-    case 0x2B: for (int i = 4; i < 6; i++) L->win[i].logic = (val >> ((i - 4) * 2)) & 3; break;
-    case 0x2C: L->tm = val; break;
-    case 0x2D: L->ts = val; break;
-    case 0x2E: L->tmw = val; break;
-    case 0x2F: L->tsw = val; break;
-    case 0x30: L->clipMode = (uint8_t)((val >> 6) & 3); L->preventMath = (uint8_t)((val >> 4) & 3);
-               L->addSub = (uint8_t)((val >> 1) & 1); break;
-    case 0x31: L->cgadsub = (uint8_t)(val & 0x3F);
-               L->halfColor = (uint8_t)((val >> 6) & 1); L->subtract = (uint8_t)((val >> 7) & 1);
-               break;
-    // $2132: bits 7-5 say which of blue/green/red the low five bits are for, and one write can
-    // set more than one of them -- entry 0's $EE is all three at once.
-    case 0x32: if (val & 0x20) L->fixedR = (uint8_t)(val & 0x1F);
-               if (val & 0x40) L->fixedG = (uint8_t)(val & 0x1F);
-               if (val & 0x80) L->fixedB = (uint8_t)(val & 0x1F);
-               break;
-    default: break;                                  // a register no ported stage's HDMA targets
-  }
-}
-
-// dma.c's bAdrOffsets / transferLength, verbatim.
-static const int tiHdmaOff[8][4] = {
-  {0,0,0,0}, {0,1,0,1}, {0,0,0,0}, {0,0,1,1}, {0,1,2,3}, {0,1,0,1}, {0,0,0,0}, {0,0,1,1}
-};
-static const int tiHdmaLen[8] = { 1, 2, 2, 4, 4, 4, 2, 4 };
-
-// dma_initHdma: at hPos 16 of line 0. Loads each enabled channel's first repeat count and, for an
-// indirect channel, its first data pointer.
-static void tiHdmaInit(const CtTitleIntro* t, TiHdmaRun* run) {
-  for (int i = 0; i < 8; i++) {
-    run[i].doTransfer = 0; run[i].terminated = 0; run[i].tableAdr = 0; run[i].size = 0;
-    run[i].repCount = 0;
-    if (!((t->hdmaEnable >> i) & 1)) continue;
-    const CtSeqHdmaCh* c = &t->hdma[i];
-    run[i].tableAdr = c->aAdr;
-    run[i].repCount = tiRead(t, ((uint32_t)c->aBank << 16) | run[i].tableAdr++);
-    if (run[i].repCount == 0) run[i].terminated = 1;
-    if (c->dmap & 0x40) {                            // indirect: the entry carries a pointer
-      run[i].size = tiRead(t, ((uint32_t)c->aBank << 16) | run[i].tableAdr++);
-      run[i].size |= (uint16_t)(tiRead(t, ((uint32_t)c->aBank << 16) | run[i].tableAdr++) << 8);
-    }
-    run[i].doTransfer = 1;
-  }
-}
-
-// dma_doHdma: at hPos 1104 of every visible line, i.e. after that line is drawn -- so the line the
-// render is about to draw has already had one run per line above it.
-static void tiHdmaRun(const CtTitleIntro* t, TiHdmaRun* run, TiLine* L) {
-  int lastActive = 0;
-  for (int i = 0; i < 8; i++)
-    if (((t->hdmaEnable >> i) & 1) && !run[i].terminated) lastActive = i;
-  for (int i = 0; i < 8; i++) {                      // all the copies first...
-    if (!((t->hdmaEnable >> i) & 1) || run[i].terminated || !run[i].doTransfer) continue;
-    const CtSeqHdmaCh* c = &t->hdma[i];
-    int mode = c->dmap & 7;
-    for (int j = 0; j < tiHdmaLen[mode]; j++) {
-      uint8_t v;
-      if (c->dmap & 0x40) v = tiRead(t, ((uint32_t)c->indBank << 16) | run[i].size++);
-      else                v = tiRead(t, ((uint32_t)c->aBank << 16) | run[i].tableAdr++);
-      tiWriteReg(L, c->bAdr + tiHdmaOff[mode][j], v);
-    }
-  }
-  for (int i = 0; i < 8; i++) {                      // ...then all the updates
-    if (!((t->hdmaEnable >> i) & 1) || run[i].terminated) continue;
-    const CtSeqHdmaCh* c = &t->hdma[i];
-    run[i].repCount--;
-    run[i].doTransfer = (uint8_t)(run[i].repCount & 0x80);
-    uint8_t next = tiRead(t, ((uint32_t)c->aBank << 16) | run[i].tableAdr);
-    if ((run[i].repCount & 0x7F) == 0) {
-      run[i].repCount = next;
-      run[i].tableAdr++;
-      if (c->dmap & 0x40) {
-        if (run[i].repCount == 0 && i == lastActive) run[i].size = 0;  // last channel: low byte is 0
-        else run[i].size = tiRead(t, ((uint32_t)c->aBank << 16) | run[i].tableAdr++);
-        run[i].size |= (uint16_t)(tiRead(t, ((uint32_t)c->aBank << 16) | run[i].tableAdr++) << 8);
-      }
-      if (run[i].repCount == 0) run[i].terminated = 1;
-      run[i].doTransfer = 1;
-    }
-  }
-}
-
-// ppu_getWindowState, verbatim.
-static int tiWinState(const TiLine* L, int layer, int x) {
-  const CtSeqWin* w = &L->win[layer];
-  if (!w->w1en && !w->w2en) return 0;
-  int t1 = x >= L->win1l && x <= L->win1r;
-  int t2 = x >= L->win2l && x <= L->win2r;
-  if (w->w1en && !w->w2en) return w->w1inv ? !t1 : t1;
-  if (!w->w1en && w->w2en) return w->w2inv ? !t2 : t2;
-  if (w->w1inv) t1 = !t1;
-  if (w->w2inv) t2 = !t2;
-  switch (w->logic) {
-    case 0: return t1 || t2;
-    case 1: return t1 && t2;
-    case 2: return t1 != t2;
-    default: return t1 == t2;
-  }
-}
-
-// $210D/$210E feed both the mode-7 scroll (13 bits, signed) and the BG layer scroll (10 bits), from
-// the same latched word -- so the two readings below are two views of one register, not two sources.
-static int s13(uint16_t v) { return ((int16_t)((v & 0x1FFF) << 3)) >> 3; }
-
-static TiM7Start tiM7Starts(const TiLine* L, int y) {
-  int A = L->m7[0], B = L->m7[1], C = L->m7[2], D = L->m7[3];
-  int cH = s13(L->bg1h) - CT_TITLE_M7_X, cV = s13(L->bg1v) - CT_TITLE_M7_Y;
-  cH = (cH & 0x2000) ? (cH | ~1023) : (cH & 1023);
-  cV = (cV & 0x2000) ? (cV | ~1023) : (cV & 1023);
-  TiM7Start s;
-  s.sx = ((A * cH) & ~63) + ((B * y) & ~63) + ((B * cV) & ~63) + (CT_TITLE_M7_X << 8);
-  s.sy = ((C * cH) & ~63) + ((D * y) & ~63) + ((D * cV) & ~63) + (CT_TITLE_M7_Y << 8);
-  return s;
-}
-
-static int tiM7Pixel(const CtTitleIntro* t, const TiLine* L, const TiM7Start* s, int x) {
-  int xp = (s->sx + L->m7[0] * x) >> 8, yp = (s->sy + L->m7[2] * x) >> 8;
-  // M7SEL = $80 -> largeField: outside the 1024x1024 field the layer is transparent.
-  int outside = xp < 0 || xp >= CT_M7_FIELD || yp < 0 || yp >= CT_M7_FIELD;
-  if (outside) return 0;
-  xp &= 0x3FF; yp &= 0x3FF;
-  int tile = tiM7Tile(yp >> 3, xp >> 3);
-  if (tile >= CT_TITLE_M7_TILES) return 0;
-  return ctTitleM7Chr[tile * 64 + (yp & 7) * 8 + (xp & 7)];
-}
-
-// BG1 is the only layer the offset table applies to (its entries carry bit 13); BG2 never does.
-static uint16_t tiOffsetValue(const CtTitleIntro* t, const TiLine* L, int col, int row) {
-  int ox = col * 8 + (L->bg3h & 0x3FF);            // BG3SC = $70: a 32x32 map at word $7000
-  int oy = row * 8;                                  // BG3VOFS is never written by this sequence
-  return tiVram(t, 0x7000 + ((((oy >> 3) & 0x1F) << 5) | ((ox >> 3) & 0x1F)));
-}
-
-static void tiOPT(const CtTitleIntro* t, const TiLine* L, int layer, int* lx, int* ly) {
-  int x = *lx, y = *ly;
-  int hScroll = (layer == 0 ? L->bg1h : CT_TI_HOFS) & 0x3FF;
-  int column = ((x - (x & 7)) - (hScroll & ~7)) >> 3;
-  if (column <= 0) return;
-  int valid = layer == 0 ? 0x2000 : 0x4000;          // bit 13 = "for BG1", bit 14 = "for BG2"
-  uint16_t hOff = tiOffsetValue(t, L, column - 1, 0);
-  uint16_t vOff = tiOffsetValue(t, L, column - 1, 1);
-  if (hOff & valid) *lx = ((hOff & 0x3F8) + (column * 8)) | (x & 7);
-  if (vOff & valid) *ly = (vOff & 0x3FF) + (y - ((layer == 0 ? L->bg1v : 0) & 0x3FF));
-}
-
-// BG fetch, transliterated from snes/ppu.c ppu_getPixelForBgLayer for the two bit depths the
-// sequences use: bitDepthsPerMode says mode 2 is 4bpp on BG1/BG2 and mode 0 is 2bpp on all four --
-// and mode 0 alone shifts each layer's palette block by eight (`paletteNum += 8 * layer`).
-// Not ported: BG3/BG4's registers ($2109/$210A/$210C). Mode 0 puts them in the layer order, but no ported
-// stage enables them in $212C; a stage that does needs them read off its own setup.
-static int tiBgPixel(const CtTitleIntro* t, const TiLine* L, int x, int y, int layer, int priority) {
-  int sc = layer == 0 ? L->bg1sc : L->bg2sc;
-  int adr = ((sc & 0xFC) << 8) + (((y >> 3) & 0x1F) << 5 | ((x >> 3) & 0x1F));
-  if ((x & 0x100) && (sc & 1)) adr += 0x400;         // BG1SC = $65: a 64x32 map
-  if ((y & 0x100) && (sc & 2)) adr += (sc & 1) ? 0x800 : 0x400;
-  uint16_t tile = tiVram(t, adr);
-  if (((tile & 0x2000) != 0) != priority) return 0;
-  int pal = (tile & 0x1C00) >> 10;
-  int row = (tile & 0x8000) ? 7 - (y & 7) : (y & 7);
-  int col = (tile & 0x4000) ? (x & 7) : 7 - (x & 7);
-  int num = tile & 0x3FF;
-  int depth = L->mode == 0 ? 2 : 4;
-  int chr = (layer == 0 ? (L->bg12nba & 0x0F) : (L->bg12nba >> 4)) << 12;
-  if (L->mode == 0) pal += 8 * layer;
-  uint16_t p1 = tiVram(t, chr + num * 4 * depth + row);
-  int px = ((p1 >> col) & 1) | (((p1 >> (8 + col)) & 1) << 1);
-  if (depth == 2) return px ? 4 * pal + px : 0;
-  uint16_t p2 = tiVram(t, chr + num * 4 * depth + 8 + row);
-  px |= (((p2 >> col) & 1) << 2) | (((p2 >> (8 + col)) & 1) << 3);
-  return px ? 16 * pal + px : 0;
-}
-
-// ppu_evaluateSprites: 8x8/16x16 (OBSEL = 0), name base $4000, and both hardware limits -- 32
-// sprites and 34 8x1 slivers per line (the title never reaches them: at most 20 sprites a line).
-static void tiEvalSprites(const CtTitleIntro* t, int line, uint8_t* pix, uint8_t* prio) {
-  const uint8_t* o = t->l.oam;
-  const uint8_t* hi = t->l.oam + 0x200;
-  uint8_t found[32];
-  int nfound = 0, ntiles = 0;
-  memset(pix, 0, 256);
-  for (int i = 0; i < 128; i++) {
-    int y = o[i * 4 + 1];
-    int size = ((hi[i >> 2] >> ((i & 3) * 2 + 1)) & 1) ? 16 : 8;
-    uint8_t row = (uint8_t)(line - y);
-    if (row < size) {
-      int x = o[i * 4] | (((hi[i >> 2] >> ((i & 3) * 2)) & 1) << 8);
-      if (x > 255) x -= 512;
-      if (x > -size) {
-        if (++nfound > 32) { nfound = 32; break; }
-        found[nfound - 1] = (uint8_t)i;
-      }
-    }
-  }
-  for (int k = nfound; k > 0; k--) {
-    int i = found[k - 1];
-    int y = o[i * 4 + 1];
-    int size = ((hi[i >> 2] >> ((i & 3) * 2 + 1)) & 1) ? 16 : 8;
-    uint8_t row = (uint8_t)(line - y);
-    int x = o[i * 4] | (((hi[i >> 2] >> ((i & 3) * 2)) & 1) << 8);
-    if (x > 255) x -= 512;
-    if (x <= -size) continue;
-    int tile = o[i * 4 + 2];
-    int attr = o[i * 4 + 3];
-    int pal = (attr >> 1) & 7;
-    int hFlip = attr & 0x40;
-    if (attr & 0x80) row = (uint8_t)(size - 1 - row);
-    for (int c = 0; c < size; c += 8) {
-      if (c + x <= -8 || c + x >= 256) continue;
-      if (++ntiles > 34) break;
-      int usedCol = hFlip ? size - 1 - c : c;
-      uint8_t used = (uint8_t)((((tile >> 4) + (row / 8)) << 4) | (((tile & 0xF) + (usedCol / 8)) & 0xF));
-      // OBSEL: `objTileAdr1 = (val & 7) << 13` and `objTileAdr2 = objTileAdr1 + (((val & 0x18) +
-      // 8) << 9)` -- $02 for the title ($4000 / $5000), $00 for the credits ($0000 / $1000).
-      int adr1 = (t->obsel & 7) << 13;
-      int base = (attr & 1) ? adr1 + (((t->obsel & 0x18) + 8) << 9) : adr1;
-      uint16_t p1 = tiVram(t, base + used * 16 + (row & 7));
-      uint16_t p2 = tiVram(t, base + used * 16 + 8 + (row & 7));
-      for (int px = 0; px < 8; px++) {
-        int sh = hFlip ? px : 7 - px;
-        int v = ((p1 >> sh) & 1) | (((p1 >> (8 + sh)) & 1) << 1) |
-                (((p2 >> sh) & 1) << 2) | (((p2 >> (8 + sh)) & 1) << 3);
-        int sc = c + x + px;
-        if (v > 0 && sc >= 0 && sc < 256) {
-          pix[sc] = (uint8_t)(0x80 + 16 * pal + v);
-          prio[sc] = (uint8_t)((attr & 0x30) >> 4);
-        }
-      }
-    }
-    if (ntiles > 34) break;
-  }
-}
-
-// ppu_getPixel for the sequence's two modes. Returns the LakeSnes layer id (0-3 BG, 4/6 OBJ,
-// 5 backdrop) so the colour math below can ask whether $2131 enables it.
-static int tiGetPixel(const CtTitleIntro* t, const TiLine* L, int x, int y, int sub,
-                      const TiM7Start* m7, const uint8_t* objPix, const uint8_t* objPrio,
-                      int* r, int* g, int* b) {
-  // snes/ppu.c layersPerMode / prioritysPerMode / layerCountPerMode, the three rows the sequences
-  // use. Mode 0 puts BG3 and BG4 in the order too; the credits leave them off in $212C.
-  static const int lay0[12] = { 4, 0, 1, 4, 0, 1, 4, 2, 3, 4, 2, 3 };
-  static const int pri0[12] = { 3, 1, 1, 2, 0, 0, 1, 1, 1, 0, 0, 0 };
-  static const int lay2[8] = { 4, 0, 4, 1, 4, 0, 4, 1 }, pri2[8] = { 3, 1, 2, 1, 1, 0, 0, 0 };
-  static const int lay7[5] = { 4, 4, 4, 0, 4 }, pri7[5] = { 3, 2, 1, 0, 0 };
-  const int* lay = L->mode == 7 ? lay7 : L->mode == 0 ? lay0 : lay2;
-  const int* pri = L->mode == 7 ? pri7 : L->mode == 0 ? pri0 : pri2;
-  int n = L->mode == 7 ? 5 : L->mode == 0 ? 12 : 8;
-  int screen = sub ? L->ts : L->tm;
-  int clipped = sub ? L->tsw : L->tmw;         // $212E/$212F: which layers the window may clip
-  int layer = 5, pixel = 0;
-  for (int i = 0; i < n; i++) {
-    int cur = lay[i], curPri = pri[i];
-    int bit = cur == 4 ? 0x10 : (1 << cur);
-    // ppu_getPixel: a layer draws if $212C/$212D enables it and it is not window-clipped here.
-    if (!(screen & bit)) continue;
-    if ((clipped & bit) && tiWinState(L, cur, x)) continue;
-    if (cur < 4) {
-      if (L->mode == 7) {
-        pixel = tiM7Pixel(t, L, m7, x);
-      } else {
-        if (cur > 1) continue;                       // see tiBgPixel: BG3/BG4 have no registers here
-        int lx = x + ((cur == 0 ? L->bg1h : CT_TI_HOFS) & 0x3FF);
-        int ly = y + ((cur == 0 ? L->bg1v : 0) & 0x3FF);
-        if (L->mode == 2) tiOPT(t, L, cur, &lx, &ly);  // offset-per-tile is modes 2/4/6, not 0
-        pixel = tiBgPixel(t, L, lx & 0x3FF, ly & 0x3FF, cur, curPri);
-      }
-    } else {
-      pixel = (objPrio[x] == curPri) ? objPix[x] : 0;
-    }
-    if (pixel > 0) { layer = cur; break; }
-  }
-  uint16_t c = t->l.cgram[pixel & 0xFF];
-  *r = c & 31; *g = (c >> 5) & 31; *b = (c >> 10) & 31;
-  if (layer == 4 && pixel < 0xC0) layer = 6;
-  return layer;
-}
-
-void CtTitleIntroRender(const CtTitleIntro* t, unsigned char* fb, int w, int h) {
-  // CGWSEL = $02 / CGADSUB = $21 for the title: no clipping, add, no halving, fixed colour (0,0,0), and the
-  // math enabled for BG1 and the backdrop. During the swing TS = OBJ, so the copyright block and the clock are
-  // added onto the mode-7 pendulum in 5-bit space; once $5C98 writes $212C the subscreen is empty and the add
-  // is a no-op. $2131's low six bits are the per-layer enables, so the credits' $00 turns the math off.
-  uint8_t objPix[256], objPrio[256];
-  memset(objPrio, 0, sizeof objPrio);
-  memset(fb, 0, (size_t)w * h * 3);
-  // $2100: bit 7 is forced blank (the whole screen is black, sprites are not evaluated) and the low
-  // nibble scales every component on the way out -- `* brightness / 15`, after the 5->8 expansion,
-  // where snes/ppu.c ppu_putPixels does it. This is the fade $7E:34C2 walks down.
-  int bri = t->l.bri & 0x0F;
-  if (t->l.bri & 0x80) return;
-  // The line's register file, seeded from the vblank latch. For the title and the credits it stays
-  // this for all 224 lines; for a stage with HDMA it is rewritten below, per line.
-  TiLine L;
-  memset(&L, 0, sizeof L);
-  L.mode = t->mode; L.tm = t->tm; L.ts = t->ts; L.tmw = t->tmw; L.tsw = t->tsw;
-  L.cgadsub = (uint8_t)(t->cgadsub & 0x3F);
-  L.halfColor = t->halfColor; L.subtract = t->subtract; L.addSub = t->addSub;
-  L.clipMode = t->clipMode; L.preventMath = t->preventMath;
-  L.bg1sc = t->bg1sc; L.bg2sc = t->bg2sc; L.bg12nba = t->bg12nba; L.obsel = t->obsel;
-  L.win1l = t->win1l; L.win1r = t->win1r; L.win2l = t->win2l; L.win2r = t->win2r;
-  memcpy(L.win, t->win, sizeof L.win);
-  L.bg1h = t->l.bg1h; L.bg1v = t->l.bg1v; L.bg3h = t->l.bg3h;
-  for (int k = 0; k < 4; k++) L.m7[k] = t->l.m7[k];
-  TiHdmaRun run[8];
-  tiHdmaInit(t, run);                                // hPos 16 of line 0
-  for (int y = 0; y < h; y++) {
-    int line = y + 1;                                // the SNES renders scanlines 1..224
-    // dma_doHdma fires after each visible line is drawn (see tiHdmaRun).
-    tiHdmaRun(t, run, &L);
-    const int mathEnabled[6] = { L.cgadsub & 1, (L.cgadsub >> 1) & 1, (L.cgadsub >> 2) & 1,
-                                 (L.cgadsub >> 3) & 1, (L.cgadsub >> 4) & 1, (L.cgadsub >> 5) & 1 };
-    tiEvalSprites(t, line - 1, objPix, objPrio);
-    TiM7Start m7 = tiM7Starts(&L, line & 0xFF);
-    unsigned char* row = fb + (size_t)y * w * 3;
-    for (int x = 0; x < w; x++) {
-      int r, g, b, r2 = 0, g2 = 0, b2 = 0;
-      int main = tiGetPixel(t, &L, x, line, 0, &m7, objPix, objPrio, &r, &g, &b);
-      // ppu_handlePixel: the colour window ($2130's clip/prevent-math modes test window layer 5).
-      int cw = tiWinState(&L, 5, x);
-      if (L.clipMode == 3 || (L.clipMode == 2 && cw) || (L.clipMode == 1 && !cw)) r = g = b = 0;
-      int me = main < 6 && mathEnabled[main] &&
-               !(L.preventMath == 3 || (L.preventMath == 2 && cw) || (L.preventMath == 1 && !cw));
-      if (me) {
-        int second = 5;
-        if (L.addSub) second = tiGetPixel(t, &L, x, line, 1, &m7, objPix, objPrio, &r2, &g2, &b2);
-        int useSub = L.addSub && second != 5;
-        if (L.subtract) {
-          r -= useSub ? r2 : L.fixedR; g -= useSub ? g2 : L.fixedG; b -= useSub ? b2 : L.fixedB;
-        } else {
-          r += useSub ? r2 : L.fixedR; g += useSub ? g2 : L.fixedG; b += useSub ? b2 : L.fixedB;
-        }
-        if (L.halfColor && (second == 5 || !L.addSub)) { r >>= 1; g >>= 1; b >>= 1; }
-        if (r > 31) r = 31;
-        if (g > 31) g = 31;
-        if (b > 31) b = 31;
-        if (r < 0) r = 0;
-        if (g < 0) g = 0;
-        if (b < 0) b = 0;
-      }
-      // 5-bit -> 8-bit last, as the PPU does it on the way out, then the brightness.
-      row[x * 3 + 0] = (unsigned char)((((r << 3) | (r >> 2)) * bri) / 15);
-      row[x * 3 + 1] = (unsigned char)((((g << 3) | (g >> 2)) * bri) / 15);
-      row[x * 3 + 2] = (unsigned char)((((b << 3) | (b >> 2)) * bri) / 15);
-    }
-  }
-}
-
-// ---- Debug/test: the HDMA walker, reported the way ct.exe --hdma reports the cartridge ---------
-// Runs one frame of HDMA over the channels in `t` and returns the colour-math state each scanline
-// is drawn with, so the walker can be graded against the oracle's per-line trace. Line k of the
-// output is scanline k+1, the first line the SNES draws.
-int CtSeqHdmaTrace(const CtTitleIntro* t, CtSeqLineMath* out, int maxLines) {
-  if (!t || !out || maxLines <= 0) return 0;
-  TiLine L;
-  memset(&L, 0, sizeof L);
-  L.mode = t->mode; L.tm = t->tm; L.ts = t->ts; L.tmw = t->tmw; L.tsw = t->tsw;
-  L.cgadsub = (uint8_t)(t->cgadsub & 0x3F);
-  L.halfColor = t->halfColor; L.subtract = t->subtract; L.addSub = t->addSub;
-  L.clipMode = t->clipMode; L.preventMath = t->preventMath;
-  L.bg1sc = t->bg1sc; L.bg2sc = t->bg2sc; L.bg12nba = t->bg12nba; L.obsel = t->obsel;
-  L.win1l = t->win1l; L.win1r = t->win1r; L.win2l = t->win2l; L.win2r = t->win2r;
-  memcpy(L.win, t->win, sizeof L.win);
-  L.bg1h = t->l.bg1h; L.bg1v = t->l.bg1v; L.bg3h = t->l.bg3h;
-  for (int k = 0; k < 4; k++) L.m7[k] = t->l.m7[k];
-  TiHdmaRun run[8];
-  tiHdmaInit(t, run);
-  for (int i = 0; i < maxLines; i++) {
-    tiHdmaRun(t, run, &L);
-    out[i].cgadsub = L.cgadsub; out[i].half = L.halfColor; out[i].sub = L.subtract;
-    out[i].fr = L.fixedR; out[i].fg = L.fixedG; out[i].fb = L.fixedB;
-    out[i].tm = L.tm; out[i].ts = L.ts; out[i].mode = L.mode;
-  }
-  return maxLines;
-}
-
-// ---- The host's options (mods): wider, sharper, between two frames -- title_intro_mods.c ----
-// Compiled here, as part of this file: the mod's renderer draws with the static compositor above.
-#define CT_TITLE_INTRO_MODS_HOST
-#include "title_intro_mods.c"

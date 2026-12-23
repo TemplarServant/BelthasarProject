@@ -110,7 +110,8 @@ int CtMenuTechList(const CtMenuHost* h, int charId, int tab, int* techId, int* m
   for (int g = first; g < first + cnt && g < 37; g++) {               // C2/BCCD: only the groups this
     if (!(ctTechGroupMask[g] & mask)) continue;                       //   character belongs to
     int b = bits[g];
-    // C2/BD00's do-while: `id != BD40[g+1]` is what makes group 36 emit exactly one id (BD40[37] = 0).
+    // C2/BD00's do-while: `INC $03 / CMP $02 / BCC` (2BD2B-2BD31), on while the id is BELOW the next group's first. Group
+    // 36 emits exactly one id: its end is BD40[37] = 0, and 75 is not below it.
     for (int id = ctTechBound[g]; ; ) {
       if (b & 0x80) {
         if (n < cap) {
@@ -123,7 +124,7 @@ int CtMenuTechList(const CtMenuHost* h, int charId, int tab, int* techId, int* m
       }
       b = (b << 1) & 0xFF;
       id++;
-      if (id == ctTechBound[g + 1]) break;
+      if (id >= ctTechBound[g + 1]) break;
     }
   }
   return n;

@@ -46,14 +46,14 @@ static void battleCellGatherAt(uint8_t* s, int cmb, int typeGate) {
   s[BR_GATHER_SHEET_PTR] = (uint8_t)sheet; s[BR_GATHER_SHEET_PTR + 1] = (uint8_t)(sheet >> 8);
   int layout = (type == 2 && cmb != 3) ? 5 : type;                   // 1CA6-1CB8
   int lo = layout * 0x0E;                                            // C1/0089: $AF = $AD * $AE, $77/$78 = the operands
-  s[0x00AD] = (uint8_t)layout; s[0x00AE] = 0x0E; s[BR_WRMPYA_SHADOW] = (uint8_t)layout; s[BR_WRMPYB_SHADOW] = 0x0E;
-  s[0x00AF] = (uint8_t)lo; s[0x00B0] = (uint8_t)(lo >> 8);
+  s[BR_MUL8X8_FACTORS] = (uint8_t)layout; s[BR_MUL8X8_FACTORS + 1] = 0x0E; s[BR_WRMPYA_SHADOW] = (uint8_t)layout; s[BR_WRMPYB_SHADOW] = 0x0E;
+  s[BR_MUL8X8_PRODUCT] = (uint8_t)lo; s[BR_MUL8X8_PRODUCT + 1] = (uint8_t)(lo >> 8);
   int perRow = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF3C2 + lo)), rows = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF3C3 + lo));              // 1CC3-1CCF
   int rowPtr = 0xF3B6 + lo;
   s[0x0080] = s[0x0081] = (uint8_t)perRow; s[0x0085] = (uint8_t)rows;
   s[0x0082] = (uint8_t)rowPtr; s[0x0083] = (uint8_t)(rowPtr >> 8); s[0x0084] = 0xCC;
   s[0x0088] = (uint8_t)(cmb * 2); s[0x0089] = 0;                     // 1CD9 ASL $88
-  s[0x00AF] = 0x7E;                                                  // 1CE2-1CE4
+  s[BR_MUL8X8_PRODUCT] = 0x7E;                                                  // 1CE2-1CE4
   int base = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF941 + cmb * 2)) | (CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)(0xF942 + cmb * 2)) << 8);
   for (int row = 0; row < rows; row++) {                             // 1CE7: per row
     int off = CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)((rowPtr + row * 2) & 0xFFFF)) | (CtRomByte(gRom, gRomLen, (long)(0x0C0000) + (long)((rowPtr + row * 2 + 1) & 0xFFFF)) << 8);
@@ -68,7 +68,7 @@ static void battleCellGatherAt(uint8_t* s, int cmb, int typeGate) {
           for (int b = 0; b < 32; b++) s[(dst + b) & 0xFFFF] = btBus(s, sheetBank, src + b);
         else {                                                       // 1DD3-1F1A, through C0:FD00
           s[0x008C] = (uint8_t)src; s[0x008D] = (uint8_t)(src >> 8);
-          s[0x00AD] = (uint8_t)dst; s[0x00AE] = (uint8_t)(dst >> 8);
+          s[BR_MUL8X8_FACTORS] = (uint8_t)dst; s[BR_MUL8X8_FACTORS + 1] = (uint8_t)(dst >> 8);
           for (int b = 0; b < 32; b++) s[(dst + b) & 0xFFFF] = CtRomByte(gRom, 0x400000L, (long)(0x00FD00 + btBus(s, sheetBank, src + b)));
         }
       }
@@ -164,8 +164,8 @@ static void battlePcWalk(CtBattleHost* h) {
     CtBattlePcPoseStage(charId, 0, 0, &pa, &pb, &stride);
     int wofs = (win * 4) & 0xFFFF;                               // C1/2E6B-2E72 ASL / ASL / STA $82
     int ptrA = (int)((pa + wofs) & 0xFFFF), ptrB = (int)((pb + wofs) & 0xFFFF);   // C1/2E74-2E81
-    s[0xA1E8] = (uint8_t)ptrA; s[0xA1E9] = (uint8_t)(ptrA >> 8);
-    s[0xA1FE] = (uint8_t)ptrB; s[0xA1FF] = (uint8_t)(ptrB >> 8);
+    s[BR_ASC_POSE_PTR] = (uint8_t)ptrA; s[BR_ASC_POSE_PTR + 1] = (uint8_t)(ptrA >> 8);
+    s[BR_ASC_DWELL_PTR] = (uint8_t)ptrB; s[BR_ASC_DWELL_PTR + 1] = (uint8_t)(ptrB >> 8);
     int fac = BT_PCFACING(h, seat);                              // C1/2E89-2E96: $A5 / $A7 / $A8, C1/00A7
     long prod = (long)fac * (stride & 0xFFFF);
     s[0xA5] = (uint8_t)fac; s[0xA7] = (uint8_t)stride; s[0xA8] = (uint8_t)(stride >> 8);
