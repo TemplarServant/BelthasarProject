@@ -27,6 +27,8 @@ import struct
 import subprocess
 import sys
 
+from ctlib import peekshots
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JK = os.path.join(ROOT, 'saves', 'downloaded', 'ctjackie')
 OUT = os.path.join(ROOT, 'build', '_epoch_board')
@@ -564,7 +566,64 @@ def dactyl():
     return 0
 
 
+# X inside the flying Epoch (issue 425): the free flight as MAP_O's, X held 2 frames from FLYMENU_X, B 120 frames on. The
+# flight queues an animated-tile upload one pass in four (`$5F` = 20: four rows of 64 bytes from $7E:C880.. or $7E:C9C0.. to VRAM
+# $1800..); at this X the menu's stash C2/2E23 takes one still waiting.
+FLYMENU_X = MAP_SEL + 1
+FLYMENU_O = MAP_O[:-5] + ['0:45', '200:2', '0:120', '1:2', '0:160']
+FLYMENU_P = MAP_P[:-1]
+FLYMENU_SHOTS = [FLYMENU_X + 168, FLYMENU_X + 169, FLYMENU_X + 170]     # the first lit frames of the way back
+
+
+def fly_menu():
+    """`$027C` and the upload queue's fill `$5F` through the menu, both sides, and the way back's first pictures (P + 1). C2/2560
+    `JSR C2/03EF` empties the queue after the stash is back: the waiting upload is not made (its rows are another frame's)."""
+    os.makedirs(OUT, exist_ok=True)
+    shift, frames = WORLD_D4_SHIFT, FLYMENU_X + 200
+    st = os.path.join(JK, 'states', 'ch24.state')
+    cart = subprocess.Popen([os.path.join(ROOT, 'build', 'ct.exe'), '--monitor', '7E027C:1,7E005F:1', '--from', st, '--btnscript',
+                             ','.join(FLYMENU_O), '--frames', str(frames), '--diff'], cwd=ROOT, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, env=dict(os.environ, CT_ORACLE_LOGICAL='1'), text=True, errors='replace')
+    lead = FLYMENU_X + shift + 1 - sum(int(x.split(':')[1]) for x in FLYMENU_P)
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_FIELD_MEMMON='027C:1,005F:1',
+               CT_SRAM=os.path.join(JK, 'srm', 'ch24.srm'), CT_SHOTS=os.path.join(OUT, 'flymenu'), CT_SHOTS_EXIT='1',
+               CT_SHOTS_AT=','.join(str(f + shift) for f in FLYMENU_SHOTS + [frames]))
+    r = subprocess.run([os.path.join(ROOT, 'build', 'Belthasar.exe'), '--assets', 'ct_assets.dat', '--boot', '--walkscript',
+                        ','.join(FLYMENU_P + ['n:%d' % lead, 'H200:2', 'n:120', 'H1:2', 'n:400'])], cwd=ROOT, env=env,
+                       capture_output=True, text=True, errors='replace')
+
+    def rows(text, rx, sh):
+        out, last = [], None
+        for m in re.finditer(rx, text, re.M):
+            f = int(m[1]) - sh
+            if f >= FLYMENU_X and m[2] != last and f < frames: out.append((f - FLYMENU_X, m[2]))
+            last = m[2]
+        return out
+    got = peekshots.shots(st, ','.join(FLYMENU_O), [f + 1 for f in FLYMENU_SHOTS], prefix=os.path.join(OUT, 'flymenu_o'),
+                          env=dict(os.environ, CT_ORACLE_LOGICAL='1'))
+    ct = cart.communicate()[0]
+    o = rows(ct, r'^\s+f(\d+)\s+7E027C=(..)', 0)
+    p = rows(r.stdout, r'^fmemmon f(\d+) .*?027C=(..)', shift)
+
+    def fill(text, rx, sh, at):
+        v = None
+        for m in re.finditer(rx, text, re.M):
+            if int(m[1]) - sh <= at: v = m[2]
+        return v
+    at = FLYMENU_X + 18                                          # the last frame of the wait before the stash
+    print('flymenu: `$027C` from X %s -- cartridge %s%s; `$5F` at the stash %s on the cartridge, %s in the port' % (
+        'same' if o == p and o else 'DIFFERENT', ' '.join('+%d:%s' % e for e in o),
+        '' if o == p else ', port ' + ' '.join('+%d:%s' % e for e in p),
+        fill(ct, r'^\s+f(\d+)\s.*?7E005F=(..)', 0, at), fill(r.stdout, r'^fmemmon f(\d+) .*?005F=(..)', shift, at)))
+    for f in FLYMENU_SHOTS:
+        po, oo = raw_rgb(os.path.join(OUT, 'flymenu_f%d.raw' % (f + shift)), False), raw_rgb(got[f + 1], True)
+        print('flymenu: picture X+%d %d px differ' % (f - FLYMENU_X, sum(po(x, y) != oo(x, y) for y in range(224) for x in range(256))))
+    return 0
+
+
 def main():
+    if '--fly-menu' in sys.argv:
+        return fly_menu()
     if '--map' in sys.argv:
         return world_map()
     if '--walk-exchange' in sys.argv:

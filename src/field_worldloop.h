@@ -6,6 +6,7 @@
 
 void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7);
 void fieldWorldPassFrame(FieldMain* fm, int owLoading, int owResumeFrame);
+void fieldWorldAbandon(FieldMain* fm);
 
 // field.c's, used here
 #define NG_PAN_END NG_PAN_FRAMES

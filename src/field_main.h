@@ -96,6 +96,7 @@ typedef struct FieldMain {
   int owExitWait;
   int owExitOff;
   int owMainStall;
+  int owMainBusy;             // the world's main loop was inside a post's JSL at the NMI before this frame (owMainStall then)
   int owExit3Pend;
   int owEnterCd;
   int running;
@@ -163,6 +164,7 @@ typedef struct FieldMain {
   int menuExchHold;
   int prevYBtn;
   int menuExchTail;
+  int menuBagHidden;                    // C2/90FC hid the bag at $7E:9B96 (the items are confiscated); C2/9121 puts it back
   int menuExchWaveP;
   int menuNameOn;
   int menuName68;

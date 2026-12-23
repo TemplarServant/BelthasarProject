@@ -266,6 +266,12 @@ void worldReloadVram(CtAssets* a, World* w) {
 // four `STA $80`): the HDMA effects' pointer words $8A21-$8A34, their indirect tables $8A35.. and the window buffers
 // $8B56-$8E20.
 static void worldClearHdmaArea(uint8_t* wram) { if (wram) memset(wram + 0x8621, 0, 0x800); }
+// C2/03EF: the NMI's VRAM queue emptied (`STZ $5E / STZ $5F`, `$60-$DF` = 0) and the staging pointer back at $7E:F000. The
+// world's three ways back call it after their blocks (C2/2560 the menu's, C2/265B the gauge's, C2/25F0 the map's): an upload
+// that was waiting when they left is not made.
+void worldUploadQueueEmpty(uint8_t* wr) {
+  wr[0x5E] = 0; wr[0x5F] = 0; wr[0xE0] = 0x00; wr[0xE1] = 0xF0; wr[0xE2] = 0x7E; memset(wr + 0x60, 0, 0x80);
+}
 void worldReloadMenuScratch(CtAssets* a, World* w) {
   uint32_t blen = 0;
   worldClearHdmaArea(w->wram);                            // C2/2C96 JSR C2/2BFB
@@ -513,7 +519,7 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
   // C2/003A JSR C2/03EF, between the direct-page init and C2/1DB5: the NMI's VRAM queue starts empty and the staging
   // pointer at $7E:F000 -- `STZ $5E / STZ $5F / LDX #F000 / STX $E0 / LDA #7E / STA $E2`. The streaming stages through
   // ($E0) and appends to the queue at $60 + $5F (world.c owStreamCol / owStreamRow).
-  w->wram[0x5E] = 0; w->wram[0x5F] = 0; w->wram[0xE0] = 0x00; w->wram[0xE1] = 0xF0; w->wram[0xE2] = 0x7E;
+  worldUploadQueueEmpty(w->wram);
   // C2/003D JSR C2/1DB5, the last step before the loader (C2/23A8): `STZ $0920,X` over $0920-$0B1F and `STZ $0B20,X` over
   // $0B20-$0B2F, 16-bit stores. The CGRAM shadow and the palette rows' object counts start from zero (a count left by
   // the field would end the 1000 A.D. row-8 fade on its first step).
@@ -955,9 +961,10 @@ void owLeadSlotVisit(void* ctx) {
   int up = gate && L->up, down = gate && L->down, left = gate && L->left, right = gate && L->right;
   L->gate = gate;
   // C2/3567's other arms (menu2_overworld_entry.md sec. 2.3): on the input frame (the mover's phase 1) of free roam the
-  // lead reads the held word $00F8 -- A (0x0080, unless `$1B32` is negative: C2/35E5) and X (0x0040, C2/35F3) first,
-  // then Y (0x0001) with the storyline >= 0x49 -> `$027C = 9` (C2/3605-3614), then Select (0x0004) -> `$027C = 6`
-  // (C2/35FC), then the d-pad. Both stores branch to the idle path C2/35B3.
+  // lead reads the held word $00F8 -- A (0x0080, unless `$1B32` is negative: C2/35E5) first, then X (0x0040) -> `$027C =
+  // 5` (C2/35F3), then Y (0x0001) with the storyline >= 0x49 -> `$027C = 9` (C2/3605-3614), then Select (0x0004) ->
+  // `$027C = 6` (C2/35FC), then the d-pad. The three stores branch to the idle path C2/35B3. Inside a step (phase 2)
+  // nothing is read: a press that ends there is lost, one still held is met on the next cell.
   if (ph0 == 1 && gate) {
     uint16_t f8 = (uint16_t)(ram[BR_JOYPAD_HELD_WORD] | (ram[BR_JOYPAD_HELD_WORD + 1] << 8));
     int aArm = (f8 & 0x0080) && !(w->entryLatch & 0x8000);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
@@ -969,8 +976,9 @@ void owLeadSlotVisit(void* ctx) {
     if (aArm && L->enterOk) { CtWorldEntry en;
       if (CtWorldEntryDecode(ram, w->entryLatch, &en) && en.destLoc < 0x1F0) {
         ram[MR_WORLD_LOOP_STATE] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)
-    if (f8 && !aArm && !(f8 & 0x0040)) {
-      uint8_t to = ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49
+    if (f8 && !aArm) {
+      uint8_t to = (f8 & 0x0040) ? 0x05                                              // 357F / 35F3: X, the menu
+                 : ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49
                  : (f8 & 0x0004) ? 0x06 : 0;                                          // 358E BIT #0004
       if (to) { ram[MR_WORLD_LOOP_STATE] = to; up = down = left = right = 0; }
     }
