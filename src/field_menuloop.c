@@ -482,7 +482,8 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     if (fm->menuStashOw == 0) memcpy(fm->s7 + 0x0920, fm->menuStash, 0x14E0);          // C0/01A5 -> C0/0905
     else if (fm->menuStashOw == 1) { size_t o = 0; for (int k = 0; k < 6; k++) {  // C2/2E72
            memcpy(fm->s7 + kOwStash[k].at, fm->menuStash + o, kOwStash[k].len); o += kOwStash[k].len; }
-           if (fm->haveWorld) worldReloadMenuScratch(&fm->assets, &fm->wd); }   // ...and C2/2C93's decompressions into WRAM
+           if (fm->haveWorld) { worldReloadMenuScratch(&fm->assets, &fm->wd);   // ...and C2/2C93: its decompressions into WRAM,
+             worldReloadVram(&fm->assets, &fm->wd); } }                        // the sheets and palettes (C2/2CC1, the shadow $0920 too)
     fm->menuStashOw = -1;
     // Menu exit (C2/82B4 RTL -> field resume C0/1964-1984). The ROM re-runs the field load chain
     // (C0/01A5: VRAM rebuild + $7F2000 script re-decompress) because the menu overwrote them. The port
@@ -503,9 +504,6 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       if (fm->f.sd) { static uint8_t vb[0x6000];
         for (int i = 0; i < 0x3000; i++) { vb[2 * i] = (uint8_t)g_fieldVram[0x2000 + i]; vb[2 * i + 1] = (uint8_t)(g_fieldVram[0x2000 + i] >> 8); }
         if (CtFieldSceneTileDma(fm->f.sd, 0x2000, vb, 0x6000)) g_irqMapDirty = 1; }   // (the flag re-bakes the BG)
-      { uint8_t m1, m2, m3; CtFieldSceneMapHeader(fm->f.sd, &m1, &m2, &m3);
-        CtWramLayerScrollDecode(fm->s7, m1, m2, m3); }
-      fieldMaskBounds7477(&fm->f, fm->s7);                     // A4FD -> C0/7477-74A5 (MEASURED, leg 55: $1D1A-1D1D by C0:74A5)
       fm->s7[MR_FIELD_WINDOW_WAVE_ON] = fm->s7[0x11D26];
       // Then C0/0206 `JSR C0/595C`: obj0's slot 1 run to its terminator over the fresh script, before the
       // reconcile (C0/1975 then C0/1978), the same trail the battle return (C0/0330) runs. A location whose

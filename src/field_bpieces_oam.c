@@ -13,9 +13,8 @@
 // untouched, so the compositor runs as it did.
 //
 // A piece is paired with the first entry, back to front (127 down to 0: the order the walk paints), not yet paired, of
-// the same class and the same place (x mod 512, y mod 256, size, flips). The walk lays the entries in that order; the
-// one place it does not (a number row's digits, painted left to right where the OAM has them right to left) has no two
-// digits at one place, so the pairing is the same either way. A piece with no such entry keeps the painter's pixels.
+// the same class and the same place (x mod 512, y mod 256, size, flips). The walk lays the entries in that order. A piece
+// with no such entry keeps the painter's pixels.
 //
 // A corpse's dissolve is the OAM's since the image takes CD/3ED2's level packets (battle_draw.c battleObjDissolveLevels):
 // MEASURED, tools/roly_dissolve_cmp.py --oam, every picture -2..+45 the cartridge's (battle_oam_build.md sec. 9).
