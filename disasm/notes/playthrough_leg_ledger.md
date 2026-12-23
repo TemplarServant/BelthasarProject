@@ -1090,6 +1090,8 @@ Pictures every 120-250 frames inside the legs, on the cartridge's clock; what wa
   137ac's start the pictures are 0 px (137ac's f28984, f29024 and f29054, past its end).
 - 137ad f5280 (2,998 px): timing, the return from the overworld's menu one frame short in 1000 A.D. (menu2_overworld_entry.md,
   "Open"): `$24` and the sea are a pass ahead under a fade that stands on the same frame.
+- 137af f21900-f22460 (574 px each): a port error, issue 456. Yakra XIII's last blow fells Marle and he dies on it; the port
+  drew her fallen cells with the tiles of the pose before, CF/E510's upload (`$A118`) missing. 0 px with its fix (its own branch).
 - 137ag f5280-f5880 (1-110 px) and f9000, f9240 (82 px): timing, the torches: `$051D` is two to five runs ahead in the port.
 
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
