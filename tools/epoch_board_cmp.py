@@ -429,12 +429,14 @@ WALKMAP_P = ['n:198', 's:1', 'n:125', 'a:1', 'n:130', 'd:8', 'n:900']
 WALKEX_O = ['0:30', '20:8', '0:22', '2:2', '0:120', '1:2', '0:200']
 WALKEX_Y, WALKEX_B = 60, 182
 WALKEX_SHOTS = [70, 80, 100, 130, 170, 190, 210, 240, 300, 380]
+WALKEX_MENU = (80, 245)      # the frames the screen is the menu's: the stash (f77) to the rebuild (f245)
 WALKEX_P = ['n:198', 's:1', 'n:125', 'a:1', 'n:130', 'd:8', 'n:144', 'b:2', 'n:900']   # (the menu reads the drive, not CT_HOLDBTN)
 
 
 def walk_exchange():
     """`$027C` and the menu's screen byte `$0067` from the frame `$027C` becomes 9, both sides, and pictures at WALKEX_SHOTS
-    (the port's P + PRESS_P - PRESS_O against the cartridge's --peek P + 1, walk_map's alignment)."""
+    (the port's P + PRESS_P - PRESS_O against the cartridge's --peek P + 1 on the world, walk_map's alignment, and P + 2 in
+    the menu, the menus' own: disasm/notes/menu2_form_screen.md, "The frame the picture shows")."""
     os.makedirs(OUT, exist_ok=True)
     shift = PRESS_P - PRESS_O
     frames = WALKEX_SHOTS[-1] + 2
@@ -467,11 +469,12 @@ def walk_exchange():
         'same' if o == p and o else 'DIFFERENT', ' '.join('+%d:%s' % e for e in o), ot,
         ' '.join('+%d:%s' % e for e in p), pt))
     for f in WALKEX_SHOTS:
+        to = f + (2 if WALKEX_MENU[0] <= f < WALKEX_MENU[1] else 1)
         o_raw = os.path.join(OUT, 'walkex_o%d.raw' % f)
         bs, t = [], 0
         for it in WALKEX_O:
             b, n = it.split(':'); n = int(n)
-            if t + n >= f + 1: bs.append('%s:%d' % (b, f + 1 - t)); break
+            if t + n >= to: bs.append('%s:%d' % (b, to - t)); break
             bs.append(it); t += n
         subprocess.run([os.path.join(ROOT, 'build', 'ct.exe'), '--peek', os.path.join(JK, 'states', 'ch24.state'), o_raw,
                         '--btnscript', ','.join(bs)], cwd=ROOT, env=dict(os.environ, CT_ORACLE_LOGICAL='1'), capture_output=True)
@@ -480,7 +483,7 @@ def walk_exchange():
             print('walkex: picture port f%d MISSING' % (f + shift)); continue
         po, oo = raw_rgb(pp, False), raw_rgb(o_raw, True)
         n = sum(po(x, y) != oo(x, y) for y in range(0, 224) for x in range(256))
-        print('walkex: picture port f%d / cartridge f%d %d px differ' % (f + shift, f + 1, n))
+        print('walkex: picture port f%d / cartridge f%d %d px differ' % (f + shift, to, n))
     return 0
 
 

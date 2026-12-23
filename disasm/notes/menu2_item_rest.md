@@ -799,6 +799,7 @@ the MP test is an **8-bit** compare of `+7` against `+9`.
 with bit7 set and that branch was not decoded — see §6.)
 
 ### 5.4 `menu.c` — `CtMenuRenderItem`, the scrollbar
+(Since 2026-12-22 the screen is `CtMenuItemFill` in menu.c and `CtMenuDrawItem` in menu_pic.c.)
 Replace the two fixed blits with the ROM's moving pair:
 ```c
 /* C2/8BB8 with the Item screen's seeds (C2/ADD0 + C2/EA81) */
@@ -1323,8 +1324,8 @@ identical at the end (checks `menu-item-info-panel-vs-oracle`, `menu-item-power-
   `C2:AF3A[type]` (`C2/8881`, thresholds `C2:88A8` = 5A / 7B / 94 / BC): "Attack" + 2D, "Defense" + 2D twice, eleven
   blanks for an accessory. `C2/AEB6`'s names: `$7A00[id] & $29AF` (bit 7 = character 0), each from `$2C23 + 6 c`.
   `C2/AF0B`'s value: `$7C00[id]` (0 for ids from 0x94). The text shows at x = 8 col - 144, y = 8 row - 176 (mod 256).
-  A or B dismisses (`C2/AC1D`), one blip, back to the LIST, `$0D9A` = 0. Port: menu.c `CtMenuRenderItemInfo` +
-  `mItemOverlayWindow` (shared with the target overlay), field.c `menuItemInfo`.
+  A or B dismisses (`C2/AC1D`), one blip, back to the LIST, `$0D9A` = 0. Port: menu.c `mItemInfoFill` + menu_pic.c
+  `mItemInfo` / `mItemOverlayWindow` (shared with the target overlay), field.c `menuItemInfo`.
 * **The list's type icon.** `C2/B05A-B061` copies the WHOLE 11-byte name record (`$CC:0B5E + 11 id`) from the row's
   first column, x 40, in the row's attr: byte 0 is the icon tile (0x20 sword .. 0x29), FF on a consumable (a blank
   tile in `$FF:8C60`). The port drew bytes 1-10 from x 48 and so had never shown a weapon's icon in the bag.

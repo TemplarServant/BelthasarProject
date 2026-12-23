@@ -326,13 +326,14 @@ leg, and every leg added is a stretch of the game the port is graded on from the
 
 The oracle's key (tools/playthrough.py `oracle_source_sha`, since 2026-12-18) is the text of the files ct_oracle is built
 from and the headers they include, without comments and blank runs, plus only the enumerator values that code uses and
-without the one-line prototypes of names nothing else in it has: a comment, a reindent, a name added to a header
-(field_vm.h, battle_ram.h, ... are in the closure through harness_probe.c) or a port-only function declared in one (scene.h,
-lz.h, romview.h ...) leaves every state and cartridge run valid; a used value, a prototype of a function the closure uses,
-or any code change replays them. A key made under an earlier form (the src2 form that kept every prototype, the closure's
-bytes, or the binary's) is accepted once and rewritten, so a change of form replays nothing; and
-build/_playthrough_oracle_keys.json remembers the src2 keys this clone saw under each key, so a state a branch made
-under its own src2 key (a prototype the src2 form counted) is good on main and the other way round.
+without the headers' declarations of names nothing else in it has (prototypes on one line or more, `extern` variables,
+types of pointers to functions, `CT_` macros): a comment, a reindent, a name added to a header (field_vm.h, battle_ram.h,
+... are in the closure through harness_probe.c) or something of the port's declared in one (scene.h, ct_vm.h, move.h ...)
+leaves every state and cartridge run valid; a used value, a declaration of a name the closure uses, or any code change
+replays them. A key made under an earlier form (src3, which dropped only the one-line prototypes; src2, which kept every
+prototype; the closure's bytes, or the binary's) is accepted once and rewritten, so a change of form replays nothing; and
+build/_playthrough_oracle_keys.json remembers the src3 and src2 keys this clone saw under each key, so a state a branch
+made under its own older key is good on main and the other way round.
 
 Every leg's line is pinned (01-137 since 2026-11-11; 123-137 were in the count alone until then), and
 disasm/notes/playthrough_leg_ledger.md says, leg by leg, why a DIFFERENT one differs: timing in a named class, or a port
@@ -488,13 +489,14 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
 
 * The screen is drawn at the PICTURE's lines. The naming's bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG) were
   cut from the oracle's FRAME, which centres the 224-line picture in a 239-line frame (snes/ppu.c ppu_putPixels:
-  line y at frame row 2y + 16), and keep its 8-line head: field.c draws them `NS_HEAD` lines up (the selector,
+  line y at frame row 2y + 16), and keep its 8-line head: src/menu_name_pic.c draws them `NAME_HEAD` lines up (the selector,
   drawn from the ROM since 2026-12-14, is at the picture's lines by construction). Until 2026-11-13 the
   whole screen was 8 lines below the cartridge's (leg 49, Robo's naming: ink on lines 16-222 for the cartridge's
   8-214) and `tools/naming_cmp.py` compared it four thumbnail rows off to fit; it compares row for row now. The
-  mutation `NS_HEAD 0` turns the keyboard's and the selector's checks red.
+  mutation `NAME_HEAD 0` turns the keyboard's and the selector's checks red.
 * The PICTURE is graded against the cartridge frame by frame by `tools/naming_cmp.py`: `menu-naming-screen-vs-oracle`
-  (the keyboard), `menu-naming-boot-selector-vs-oracle` (a blank cart from power-on through the selector, the prompt,
+  (the keyboard), `menu-naming-quotes-and-full-name-vs-oracle` (the two quotes, the arrows over a full name),
+  `menu-naming-boot-selector-vs-oracle` (a blank cart from power-on through the selector, the prompt,
   the keyboard and the close), `menu-naming-boot-confirm-in-fade-vs-oracle` (A inside the fade-in),
   `menu-naming-marle-direct-vs-oracle` (a later naming: no selector, no prompt). These replaced the own-reference
   `field-atbsel-shot-*` / `field-atbsel-typewriter-step*` pins (CT_ATBSELSHOT is gone).
@@ -505,7 +507,7 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   op is stepped over at its park with the RAM the screen would leave ($2990 bit 6 from `CT_ATBSEL` when the router
   would run the selector, $299F, the name record) and no frame of the screen is drawn.
 
-The selector's picture is the menu engine's (`CtMenuRenderAtbSel`, src/menu.c; the bake src/data/atbsel.h is retired,
+The selector's picture is the menu engine's (`CtMenuDrawAtbSel`, src/menu_config_pic.c; the bake src/data/atbsel.h is retired,
 2026-12-14): C2/E576's display list `$FF:C429` (BG1's string 0x24 over the title characters `$FF:F008` and `$FF:F488`,
 its VOFS HDMA `$FF:BA1B`; BG2's window, op 04, with window list 9's gradient), the hand at the row's node of `$FF:B7FA`,
 and the description typed into BG3 by the task C2/FA49 / C2/FAA8 (the shell's typewriter, two characters a call from
@@ -1306,6 +1308,17 @@ RNG folds in. The drive's two states are made from the playthrough route (leg 95
 song post (25 frames on the logical cartridge, whose main loop never waits there, 14 on the port's SPC); re-pin only with that
 residual measured away.
 
+### map-build-a33b-vs-rom (`Belthasar --mapbuildtest`), fight-return-at-once-equals-its-legs, leg-window-fight-return-decodes-the-map-header-vs-cartridge
+
+`C0/A33B` puts a location's map in WRAM and decodes its header (sizes, colour math `$0BDF` / `$0BE0`, TM / TS, the layers'
+own scroll, the masks and the bounds). The first check runs the ROM's routine on the oracle's CPU and `fieldMapBuildA33B` on
+the 512 locations, over an object page and a `$7E:3000-$FFFF` filled with A5 (nine locations' streams read on past their
+image), and compares WRAM from `$0700` on: it needs the ROM only. `fight-return-at-once-equals-its-legs` (`Belthasar
+--returntest`) then runs a fight's return both ways the port has, all at once and one wait at a time, on every location, and
+compares the header's cells: the decode (`C0/0316`) comes before obj0's slot 1 (`C0/0330`), which writes some of them. The window
+grades the call a fight's return makes (`C0/0316`): leg 137v's script leaves `$0BE0` = 17 before the Mother Brain's fight,
+and the return stores the header's 00 over it. disasm/notes/battle_forest_return.md.
+
 ### leg-window-hazard-wrap-vs-cartridge (`tools/leg_window_cmp.py hazard-wrap`)
 
 A WINDOW of a playthrough leg: where the legs grade the bytes that say the story went the same way, a window grades one
@@ -1321,6 +1334,20 @@ same pixel-for-byte confusion. Graded: the event PC and the two position words o
 The fight itself (cartridge f35351-f39421) is not graded -- its exit's length is the playthrough's timing class -- only
 that both come back on the same value (the `free:` line, outside the pin, says how many frames apart). Full tier (~45 s
 with the state cached, ~4 min the first time). Re-pin only when leg 118's pad changes in the route.
+
+### leg-window-overworld-menu-after-the-exchange-vs-cartridge (`tools/leg_window_cmp.py overworld-menu-after-the-exchange`)
+
+Leg 137w, 2300 A.D., f700 + 600: the party exchange with Y (f842), then the menu with X (f1184). Graded: `$027C` (05 at the
+press) and the menu's brightness `$0D10`, step by step from the press on: 40 frames of black, then the fade-in. The mode is
+the call's (C2/2545-2550), so nothing of the exchange may reach the next visit. disasm/notes/menu2_form_screen.md 2.14.
+
+### leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge (`tools/leg_window_cmp.py overworld-menu-fades-are-the-worlds-objects`)
+
+The same leg, f700 + 480: the overworld menu block C2/251E around the exchange. Graded, frame for frame: `$1C` / `$1D` (the
+fade objects C2:2EC1 and C2:2EC4), the dust's `$24` and its wave's phase `$01E2` (one step per pass of the map's objects),
+and the sea's four colours in the CGRAM shadow (`$0968`). 17 passes on the way in, none while the NMI is off, 17 on the way
+back, the sea from its first colours. The menu between them (f864-f1138) is not graded; its `free:` line says the port comes
+back a frame later (the exchange's song), outside the pin. disasm/notes/menu2_overworld_entry.md, "The two waits".
 
 ### leg-window-menu-return-vs-cartridge (`tools/leg_window_cmp.py menu-return`)
 
@@ -2898,6 +2925,16 @@ checking the identical counts stay whole. A count below the whole with captions 
 without, look at the fades and sprites first (05D after f905 has an NPC the port does not draw, which is why the span
 stops there). Mutations: no 274D leg, the attribute's palette, the plane never flagged.
 
+### field-caption-under-the-colour-window-vs-rule-cartridge (`python tools/caption_plane_cmp.py 057`)
+
+An ending's credits over a lit rectangle, scene 057 (disasm/notes/field_caption_plane.md sec. 10): BG3 alone on the main
+screen, the map and the people reaching the picture only through the sum the colour window allows. The same state as the
+check above, with the location byte of 05B's exit changed on both sides (`E1 57`), so the port loads the scene itself. Port
+f9-f900 must be the cartridge's f+2, the whole picture, at that one alignment. Letters missing over the rectangle: the
+window's pass took them for the map (FIELD_COL_CAPTION). People outside the rectangle: the sub-screen sprite's arm is gone.
+Letters alone one frame late: the upload before the picture is gone (CtVmCaptionNmi on the job left in `$46`). Mutations: each of the three,
+and the letters' own colour math. The same rule in the frames between: `tools/native_fx_check.py lit`.
+
 ### field-chest-box-closed-by-camera-vs-rule-cartridge (`python tools/chest_box_close_cmp.py`)
 
 A chest's message box closed by the camera -- C0/274D's bit-5 arm C0/2758 (disasm/notes/field_caption_plane.md sec. 8):
@@ -3648,7 +3685,7 @@ iterations, as the cartridge's); the second that the closing A only stores `$012
 machine's next frame. `0 px` each; two mutations. disasm/notes/textbox.md, the 2026-11-15 section.
 
 `ow-epoch-time-gauge-vs-oracle` (re-pinned 2026-11-15): the gauge's pictures pair at P + 1 and are 0 px, the last line too,
-since the mode-7 matrix tables are read at entry y for screen row y (host_world.c OW_M7_HDMA_LINE, derived from the oracle's
+since the mode-7 matrix tables are read at entry y for screen row y (world_pic.c OW_M7_HDMA_LINE, derived from the oracle's
 HDMA timing; disasm/notes/ow_time_gauge.md sec. 6). One mutation (entry y + 1).
 
 `field-picture-held-key-is-one-press-vs-cartridge`: playthrough leg 17, played from the leg's start and graded on f3000. A
@@ -3987,11 +4024,10 @@ One mutation.
 frame -- the OAM mirror `$7E:0700-$091F` and the OBJ tiles the visible entries use -- on four windows: leg 12's sparkles
 (f2080-f2110), leg 26's door (from f7200), leg 127's boss fade-in (from f380) and leg 63 just after a load (f594-f605).
 The gate of drawing the field's sprites from OAM + VRAM (stage 1). Mutations: the draw pass's stage-2 copy, C0/B262 on
-a load, the object loader's sheet in the `$7F` heap. disasm/notes/oam.md "Stage 1 of the OAM renderer". The tool runs
-its port with CT_OAMRENDER=1 (Belthasar reads the seed's CT_SEED_VRAM only then; the switch changes no data).
+a load, the object loader's sheet in the `$7F` heap. disasm/notes/oam.md "Stage 1 of the OAM renderer".
 
 `attract-087-fight-return-shows-the-fights-last-pose-vs-oracle`: the attract's 087 fight returns with Lucca in the
-fight's last pose, the field's sprites drawn from OAM + VRAM (CT_OAMRENDER=1): three frames of her box against the
+fight's last pose, the field's sprites drawn from OAM + VRAM: three frames of her box against the
 cartridge's (port = cartridge + 2066). It pins the fight's entry shipping the OBJ upload queue before C0/0918 saves the
 object page (the field NMI of C0/038F's frame waits, C0/B1B2) -- without it C0/0905 restored a stale upload and the
 pre-fight pose went up on the return (13 / 256 px for 11 frames). One mutation. disasm/notes/oam.md.
@@ -4034,6 +4070,8 @@ class, disasm/notes/playthrough_leg_ledger.md). Six more checks pin what the end
   OBJ (HDMA channel 2's TM record FF/BBDA): a cast pose's rows above the windows are not drawn.
 * `field-picture-effect-sub-backdrop-follows-the-arena-rows-vs-cartridge` (leg 150 f7500): the effect layer's sub-screen backdrop follows the arena's rows (Spekkio's sweep, the white rim).
 * `field-picture-orbit-depth-is-the-movers-on-its-own-picture-vs-cartridge` (leg 150 f27600): an orbiting effect object's depth is the mover's on its own picture (the flames round Magus).
+* `field-picture-exit-tail-has-the-fields-hdma-vs-cartridge` (leg 137v f11030): while a fight's exit uploads the field's song the field's HDMA channels run over the fight's CGWSEL and WOBJSEL.
+* `field-picture-number-row-loses-its-first-digit-vs-cartridge` (leg 137v f6321): on a line with 35 slivers a damage number loses its first digit, the row's lowest OAM entry (C1/5BFF-5CAB).
 * `field-picture-fight-obj-line-limit-drops-the-front-slivers-vs-cartridge` (leg 153 f16200): a fight's line with more than 34 OBJ slivers loses the front entries' (two Synchrites and a smoke).
 * `field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge` (leg 160 f10800): inside the Gate's iris the bare rim is the backdrop, outside the colour math.
 * `field-picture-corpse-packets-follow-the-cells-names-vs-cartridge` (leg 143 f12600): a corpse's dissolve level

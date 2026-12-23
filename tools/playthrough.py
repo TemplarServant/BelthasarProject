@@ -277,25 +277,74 @@ def oracle_source_sha(root=ROOT):
     """What the oracle is made of, as SOURCE -- the same on Windows, Linux and macOS and in every clone, where the
     binary's bytes differ by compiler and path: the closure's files (_oracle_closure) without their comments and blank
     runs (_strip_c); of the enumerators the closure defines one per line (`NAME = value,` inside an enum body), only the
-    values the code uses; and without the one-line prototypes of names nothing else in the closure has (a header the
-    oracle includes declares port functions it never calls) -- a name added to a header, or a comment, stales no state;
-    a used value, a value a used one is built from, a prototype of a function the closure uses or defines, or any code
-    does. An enumerator an implicit one follows (its value + 1) stays in the text."""
-    return _oracle_source_key(root, True)
+    values the code uses; and without the declarations of names nothing else in the closure has (_drop_unused: a header
+    the oracle includes declares port functions, variables and types it never uses) -- a name added to a header, or a
+    comment, stales no state; a used value, a value a used one is built from, a declaration of a name the closure uses
+    or defines, or any code does. An enumerator an implicit one follows (its value + 1) stays in the text."""
+    return _oracle_source_key(root, 4)
+
+
+def oracle_source_sha_v3(root=ROOT):
+    """The key of 2026-12-19 to 2026-12-22: oracle_source_sha with only the one-line prototypes dropped -- a prototype on
+    two lines, an `extern` variable or a CT_ macro of the port's staled every state. Accepted once and re-keyed
+    (_legacy_oracle_shas)."""
+    return _oracle_source_key(root, 3)
 
 
 def oracle_source_sha_v2(root=ROOT):
     """The key of 2026-12-18 to 2026-12-19: oracle_source_sha with every prototype kept -- a port-only declaration in a
     header the oracle includes (scene.h, lz.h ...) staled every state. Accepted once and re-keyed (_legacy_oracle_shas)."""
-    return _oracle_source_key(root, False)
+    return _oracle_source_key(root, 2)
 
 
 # a one-line prototype once _strip_c ran: a type, then the name, its parameters and `;` (a statement that calls a
 # function begins with no type, or with one of these words)
 _PROTO = r'^(?!(?:return|else|do|case|goto|typedef|sizeof)\b)(?:[A-Za-z_]\w*[ *]+)+\**([A-Za-z_]\w*) ?\([^;{}=]*\) ?;$'
+# In a header, a declaration that makes no code: a prototype on one line or more, `extern` variables, a pointer to
+# functions (an extern one, or a type), and an object of the preprocessor whose name is the tree's own (CT_...: any
+# other name may be one a system header reads, `#define WIN32_LEAN_AND_MEAN`).
+_DECLS = (r'^(?!(?:return|else|do|case|goto|typedef|sizeof|extern)\b)(?:[A-Za-z_]\w*[ *]+)+\**([A-Za-z_]\w*) ?\([^;{}=#]*\) ?;$',
+          r'^extern (?!")([^;{}()=#]*) ?;$',
+          r'^(?:extern|typedef) (?!")[^;{}()=#]*\( ?\* ?([A-Za-z_]\w*) ?\) ?\([^;{}=#]*\) ?;$',
+          r'^#define (CT_[A-Z0-9_]+)(?:\([^)\n]*\))?(?: [^\n]*[^\\\n])?$')
 
 
-def _oracle_source_key(root, drop_protos):
+def _drop_unused(texts):
+    """The closure's texts ({file: _strip_c text}) without the declarations (_DECLS) in its headers of names that occur
+    nowhere else in it, over and over until none is left (a type only a dropped prototype named goes with it). A
+    declaration of several variables goes only when none of them is used."""
+    import re as _re
+    decls = [_re.compile(p, _re.M) for p in _DECLS]
+    ident = _re.compile(r'\b[A-Za-z_][A-Za-z0-9_]*\b')
+    array = _re.compile(r'(?: ?\[[^\]]*\])+ ?$')
+
+    def names(k, m):
+        if k != 1:
+            return [m.group(1)]
+        return [(ident.findall(array.sub('', d)) or [''])[-1] for d in m.group(1).split(',')]
+    while True:
+        count = {}
+        for t in texts.values():
+            for x in ident.findall(t):
+                count[x] = count.get(x, 0) + 1
+        dropped = 0
+        for rel in texts:
+            if not rel.endswith('.h'):
+                continue
+            for k, d in enumerate(decls):
+                def one(m, k=k):
+                    nonlocal dropped
+                    if any(count.get(n) != 1 for n in names(k, m)):
+                        return m.group(0)
+                    dropped += 1
+                    return ''
+                texts[rel] = d.sub(one, texts[rel])
+            texts[rel] = '\n'.join(l for l in texts[rel].split('\n') if l)
+        if not dropped:
+            return
+
+
+def _oracle_source_key(root, form):
     import re as _re
     enum_line = _re.compile(r'^([A-Z][A-Z0-9_]*) ?= ?([^,;{}]+?) ?,?$')
     bare = _re.compile(r'^[A-Za-z_][A-Za-z0-9_]*,?$')
@@ -316,7 +365,7 @@ def _oracle_source_key(root, drop_protos):
 
     for rel in files:
         texts[rel] = enum_body.sub(body, _strip_c(raw[rel].decode('utf-8', 'replace')))
-    if drop_protos:
+    if form >= 3:
         proto, count = _re.compile(_PROTO), {}
         for t in texts.values():
             for x in ident.findall(t):
@@ -324,6 +373,8 @@ def _oracle_source_key(root, drop_protos):
         for rel in files:
             texts[rel] = '\n'.join(l for l in texts[rel].split('\n')
                                    if not ((lambda m: m and count.get(m.group(1)) == 1)(proto.match(l))))
+    if form >= 4:
+        _drop_unused(texts)
     todo = [x for t in texts.values() for x in ident.findall(t) if x in pairs]
     need = set()
     while todo:
@@ -331,17 +382,17 @@ def _oracle_source_key(root, drop_protos):
         if x not in need:
             need.add(x)
             todo += [y for y in ident.findall(pairs[x]) if y in pairs]
-    h = hashlib.sha1(('ct_oracle|%s|' % ('v3' if drop_protos else 'v2') + block).encode())
+    h = hashlib.sha1(('ct_oracle|v%d|' % form + block).encode())
     for rel in files:
         h.update(rel.encode() + b'|' + hashlib.sha1(texts[rel].encode()).digest())
     for x in sorted(need):
         h.update(('%s=%s|' % (x, pairs[x])).encode())
-    return ('src3:' if drop_protos else 'src2:') + h.hexdigest()
+    return 'src%d:' % form + h.hexdigest()
 
 
 # The earlier-form keys this clone has seen under each oracle_source_sha: a state keyed under one of them was made from
-# a source whose key is the same now, so it is accepted (a branch that adds a port-only prototype to a header keyed every
-# state anew under the src2 form; what it made is good on main, and main's on it, once either side ran here).
+# a source whose key is the same now, so it is accepted (a branch that adds a port-only declaration to a header keyed
+# every state anew under the src2 or src3 form; what it made is good on main, and main's on it, once either side ran here).
 ORACLE_KEYS = os.path.join(ROOT, 'build', '_playthrough_oracle_keys.json')
 
 
@@ -366,13 +417,15 @@ def _seen_keys(sha, also=None):
 
 
 def _legacy_oracle_shas():
-    """The keys the states had before oracle_source_sha: its src2 form (oracle_source_sha_v2) -- this source's, and every
-    one this clone saw with the same key now (_seen_keys) -- the closure's bytes (oracle_source_sha_v1) and, before that,
+    """The keys the states had before oracle_source_sha: its src3 and src2 forms (oracle_source_sha_v3, _v2) -- this
+    source's, and every one this clone saw with the same key now (_seen_keys) -- the closure's bytes (_v1) and, before that,
     build/ct_oracle.exe's bytes. A state or a cartridge run made under one is accepted once and re-keyed (key_fresh,
     _cart_key), so a clone's existing states are not played again."""
     if 'legacy' not in _SHA:
-        v2 = oracle_source_sha_v2()
-        shas = [v2] + [x for x in _seen_keys(_oracle_sha(), v2) if x != v2] + [oracle_source_sha_v1()]
+        own = [oracle_source_sha_v3(), oracle_source_sha_v2()]
+        for x in own:
+            seen = _seen_keys(_oracle_sha(), x)
+        shas = own + [x for x in seen if x not in own] + [oracle_source_sha_v1()]
         try:
             import importlib.util
             spec = importlib.util.spec_from_file_location('_pt_oracle_cache',
@@ -419,7 +472,7 @@ def _oracle_sha():
 
 
 def key_selftest():
-    """Prove oracle_source_sha's rules (src3:) and the src2 migration, on a temporary copy of the oracle's closure."""
+    """Prove oracle_source_sha's rules (src4:) and the older forms' migration, on a temporary copy of the oracle's closure."""
     global ORACLE_KEYS
     import json
     import tempfile
@@ -437,26 +490,38 @@ def key_selftest():
                 copy_rel('snes/' + name)
         for rel in _oracle_closure(ROOT)[1]:
             copy_rel(rel)
-        base3, base2 = oracle_source_sha(tmp), oracle_source_sha_v2(tmp)
-        # (name, file, old, new, src3 stays the same?, src2 stays the same?)
+        forms = (oracle_source_sha, oracle_source_sha_v3, oracle_source_sha_v2)
+        base = [form(tmp) for form in forms]
+        verify, setp = 'src/rom_verify.h', 'void CtRomSetPath(const char* path);'
+        layers = 'int CtFieldSceneLayers(void* h, CtSceneLayers* out);'
+        # (name, file, old, new, stays the same under src4, src3, src2?)
         cases = [
-            ('a comment added', 'src/rom_verify.h', 'void CtRomSetPath(const char* path);',
-             'void CtRomSetPath(const char* path);   // a comment', True, True),
-            ('an unused prototype', 'src/scene.h', 'int CtFieldSceneLayers(void* h, CtSceneLayers* out);',
-             'int CtFieldSceneLayers(void* h, CtSceneLayers* out);\nuint32_t CtFieldSceneBakeGenX(void* h);', True, False),
-            ('two unused prototypes', 'src/scene.h', 'int CtFieldSceneLayers(void* h, CtSceneLayers* out);',
-             'int CtFieldSceneLayers(void* h, CtSceneLayers* out);\nint Aaa1(void);\nstatic long* Bbb2(int x, const char* y);',
-             True, False),
-            ("a used prototype's signature", 'src/rom_verify.h', 'void CtRomSetPath(const char* path);',
-             'void CtRomSetPath(char* path);', False, False),
-            ('a second prototype of a used function', 'src/rom_verify.h', 'void CtRomSetPath(const char* path);',
-             'void CtRomSetPath(const char* path);\nvoid CtRomSetPath(const char* path);', False, False),
-            ('a call statement', 'src/rom_verify.h', 'void CtRomSetPath(const char* path);',
-             'void CtRomSetPath(const char* path);\nCtRomSetPathX(path);', False, False),
-            ('a return of a call', 'src/rom_verify.h', 'void CtRomSetPath(const char* path);',
-             'void CtRomSetPath(const char* path);\nreturn Zzz9(path);', False, False),
+            ('a comment added', verify, setp, setp + '   // a comment', (True, True, True)),
+            ('an unused prototype', 'src/scene.h', layers, layers + '\nuint32_t CtFieldSceneBakeGenX(void* h);',
+             (True, True, False)),
+            ('two unused prototypes', 'src/scene.h', layers,
+             layers + '\nint Aaa1(void);\nstatic long* Bbb2(int x, const char* y);', (True, True, False)),
+            ('an unused prototype on two lines', 'src/scene.h', layers,
+             layers + '\nint Aaa1(int x,\n         const char* y);', (True, False, False)),
+            ('unused extern variables', 'src/scene.h', layers,
+             layers + '\nextern int g_aaa1, *g_bbb2;\nextern const uint8_t g_ccc3[4][2];', (True, False, False)),
+            ('an unused type of functions and the prototype that names it', 'src/scene.h', layers,
+             layers + '\ntypedef void (*AaaFn1)(void* c, int* x);\nint Bbb2(AaaFn1 f,\n         void* c);', (True, False, False)),
+            ('an unused macro of the tree', 'src/scene.h', layers, layers + '\n#define CT_AAA1 7', (True, False, False)),
+            ('an unused macro and the variable it sizes', 'src/scene.h', layers,
+             layers + '\n#define CT_AAA1 7\nextern int g_bbb2[CT_AAA1];', (True, False, False)),
+            ('a macro a system header may read', 'src/scene.h', layers, layers + '\n#define WIN32_AAA1 7', (False,) * 3),
+            ('extern variables, one of them used', verify, setp, setp + '\nextern int g_aaa1, CtRomSetPath;', (False,) * 3),
+            ('a macro the code uses', verify, setp, setp + '\n#define CT_AAA1 7\nstatic int b(void) { return CT_AAA1; }',
+             (False,) * 3),
+            ("a variable's definition", verify, setp, setp + '\nint g_aaa1;', (False,) * 3),
+            ("a used prototype's signature", verify, setp, 'void CtRomSetPath(char* path);', (False,) * 3),
+            ('a second prototype of a used function', verify, setp, setp + '\n' + setp, (False,) * 3),
+            ('a call statement', verify, setp, setp + '\nCtRomSetPathX(path);', (False,) * 3),
+            ('a return of a call', verify, setp, setp + '\nreturn Zzz9(path);', (False,) * 3),
         ]
-        for name, rel, old, new, want3, want2 in cases:
+        word = lambda same: ', '.join('src%d %s' % (4 - k, 'same' if x else 'changed') for k, x in enumerate(same))
+        for name, rel, old, new, want in cases:
             path = os.path.join(tmp, rel)
             with open(path, encoding='utf-8', newline='') as f:
                 text = f.read()
@@ -465,31 +530,29 @@ def key_selftest():
             with open(path, 'w', encoding='utf-8', newline='') as f:
                 f.write(text.replace(old, new))
             try:
-                got3, got2 = oracle_source_sha(tmp), oracle_source_sha_v2(tmp)
+                got = tuple(form(tmp) == b for form, b in zip(forms, base))
             finally:
                 with open(path, 'w', encoding='utf-8', newline='') as f:
                     f.write(text)
-            same3, same2 = got3 == base3, got2 == base2
-            if same3 == want3 and same2 == want2:
-                print('PASS %s: src3 %s, src2 %s' % (name, 'same' if same3 else 'changed', 'same' if same2 else 'changed'))
+            if got == want:
+                print('PASS %s: %s' % (name, word(got)))
             else:
-                print('FAIL %s: src3 %s (want %s), src2 %s (want %s)' % (
-                    name, 'same' if same3 else 'changed', 'same' if want3 else 'changed',
-                    'same' if same2 else 'changed', 'same' if want2 else 'changed')); fails += 1
-        # The src2 migration, on the real tree's key but with a temp record file.
+                print('FAIL %s: %s (want %s)' % (name, word(got), word(want))); fails += 1
+        # The older forms' migration, on the real tree's key but with a temp record file.
         saved_keys, saved_legacy, saved_src = ORACLE_KEYS, _SHA.get('legacy', _ABSENT), _SHA.get('src', _ABSENT)
         make = lambda sha: 'leg|' + sha
         keyfile = os.path.join(tmp, 'key-selftest.key')
         record = os.path.join(tmp, '_playthrough_oracle_keys.json')
         try:
             ORACLE_KEYS = record
-            _SHA.pop('legacy', None)
-            with open(keyfile, 'w', encoding='utf-8', newline='') as f:
-                f.write(make(oracle_source_sha_v2()))
-            if key_fresh(keyfile, make) and open(keyfile).read().strip() == make(_oracle_sha()):
-                print('PASS a src2 key is accepted and rewritten')
-            else:
-                print('FAIL a src2 key is accepted and rewritten'); fails += 1
+            for form, sha in (('src3', oracle_source_sha_v3), ('src2', oracle_source_sha_v2)):
+                _SHA.pop('legacy', None)
+                with open(keyfile, 'w', encoding='utf-8', newline='') as f:
+                    f.write(make(sha()))
+                if key_fresh(keyfile, make) and open(keyfile).read().strip() == make(_oracle_sha()):
+                    print('PASS a %s key is accepted and rewritten' % form)
+                else:
+                    print('FAIL a %s key is accepted and rewritten' % form); fails += 1
             seen = {}
             if os.path.exists(record):
                 try:
@@ -1024,8 +1087,8 @@ def port_timeline(start, pad, first=0):
         env.pop('CT_AUDIO_SEEDSTATE', None)              # (the port's own power-on: its SPC boots as the cartridge's does)
     if not boot and seed_in_load_fade(start, w):
         env['CT_SEED_LOADFADE'] = '1'                    # (a leg cut inside C0/2848's ramp: the port goes on with it)
-    if not boot and os.environ.get('CT_OAMRENDER', '1') != '0':   # (the OAM renderer, stage 2: the seed's OBJ tiles,
-        env['CT_SEED_VRAM'] = os.path.join(TMP, 'seed.raw.vram')   #  which a WRAM image does not carry; test surface only)
+    if not boot:                                         # (the seed's OBJ tiles, which a WRAM image does not carry)
+        env['CT_SEED_VRAM'] = os.path.join(TMP, 'seed.raw.vram')
     where = ['--boot'] if boot else ['--scene', str(loc), '--loadwram', lw]   # (--boot: the port's own power-on)
     r = subprocess.run([FIELD, '--assets', 'ct_assets.dat'] + where +
                        ['--walkscript', walkscript(argpad(pad), first) if first else walkscript(argpad(pad))], cwd=ROOT, env=env,

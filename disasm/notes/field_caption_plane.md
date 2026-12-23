@@ -116,9 +116,10 @@ flagged -- all killed.
 - **05D's missing NPC** -- closed: sprite 186 was not in the dat (sec. 9).
 - **C0/2758 (`$54` bit 5)** -- ported (sec. 8).
 - **Not exercised by a capture:** the 64x32 size (`$0BE9` = 1, operand bit 7 clear: scenes 002, 00C, 024 ...), rows
-  >= 32, a scrolled BG3 (`2C a b`, `E6` -- scene 002's obj17 fn3 alternates `E6 10 / E6 00`), BG3 on the sub screen or
-  under colour math (the port prints a one-time note and draws it plain), the plane in scene 002 over a location's own
-  BG3 (its fn0 `29 02` without `2A/2B`: the lines land on the map's tilemap).
+  >= 32, a scrolled BG3 (`2C a b`, `E6` -- scene 002's obj17 fn3 alternates `E6 10 / E6 00`), the plane in scene 002 over
+  a location's own BG3 (its fn0 `29 02` without `2A/2B`: the lines land on the map's tilemap).
+- **A sprite under a letter, with BG3 alone on the main screen** (sec. 10): the letter's sub pixel would be the
+  sprite's; the port adds the map's. Never met: in scene 057 no letter lies over a sprite the window shows.
 - **One flag for two halves.** A map build through C0/7F62 rewrites only `$7000`; the port drops the plane for both.
 - **A seed has no VRAM.** A state taken mid-roll seeds the port without the plane (the first frames of the check are the
   seed's); the check starts after the port's own load.
@@ -202,6 +203,45 @@ Measured after (tools/caption_plane_cmp.py at d = +7): port f880-f1400 all ident
 f560-f1348 789/789. obj6's box (x 80-95, y 79-110) is black on both sides through f905 and lit from f906, though
 `CT_DRAWDBG` lists obj6 from f896 (obj7 from f900); what keeps it dark those ten frames was not traced -- the two sides
 agree pixel for pixel there.
+
+## 10. Credits over a lit rectangle: BG3 alone on the main screen (scene 057, closed 2026-12-22)
+
+Scene 057 (87, an ending's credits; `29 85`) draws its map and its people through the colour math alone. The writers
+(`ct.exe --monitor 0BD7:1,0BD8:1,0BDB:1,0BDE:1,0BE0:1 --writer` across the load and the first frames):
+
+| register | shadow | value | written by |
+|---|---|---|---|
+| TM `$212C` | `$0BD7` | 04, BG3 | the load, C0/A426 |
+| TS `$212D` | `$0BD8` | 13, BG1 BG2 OBJ | the load, C0/A449 |
+| CGADSUB `$2131` | `$0BE0` | 24, add, on BG3 and the backdrop | the load, C0/A412 |
+| WOBJSEL `$2125` | `$0BDB` | 20, window 1 is the colour window | C0/2443 (C0/21E1's entry 6, field_quad_window.md sec. 2) |
+| CGWSEL `$2130` | `$0BDE` | 12, the sum takes the sub screen, inside the window alone | C0/2448 (the same) |
+
+The rectangle is C3/0EFA's table on HDMA channel 5 (`--hdma` at frame 300 of the teleported state: WH0 / WH1 = 55 / 200 on
+lines 28-90, 1 / 0 on the others). Three things follow, and the port had each wrong:
+
+- **A letter is BG3, on the main screen, so it always shows:** alone outside the rectangle, plus the sub pixel inside it.
+  Its palette there is 6BBD, not white, so the sum shows. The port drew the letters and then ran the window's pass, which
+  took their pixels for the map's and restored the map (fieldColWindowApply). They now carry FIELD_COL_CAPTION: main layer
+  BG3, already drawn.
+- **A sprite of the sub screen shows only through the sum:** outside the rectangle the pixel is the main screen's, here
+  black. The port kept the sprite. The same holds for a sprite under a BG pixel on both screens (g_objSubDone).
+- **The upload and the picture are the same vblank's.** The main loop's C0/274D leaves the job in `$46`, and the next NMI
+  uploads it (C0/EB46-EB77) before the picture it starts, which is also the first to show that pass's camera and OAM. The
+  port ran the upload at the head of its next tick, after drawing: every letter and every clear came one frame late beside
+  the rest. In 05B-05D the lines are written while the screen is black, so nothing showed it. The compose now runs the
+  arm on the job it finds in `$46`, as it already did for style 4's map (C0/EB2F).
+
+Measured: both sides leave 05B by its own exit with the location byte changed (`E1 5C 00 08 08` -> `E1 57 ..`), so the port
+loads the scene itself. Port f9-f2300 against the cartridge's f+2, at that one alignment: 2,292 of 2,292 pictures identical, eleven
+screens of credits coming and going, the camera's scroll and the scene's people included. The first eight frames are the
+seed's, which has no VRAM. `python tools/caption_plane_cmp.py 057`, check
+`field-caption-under-the-colour-window-vs-rule-cartridge`.
+
+The frames between (a mod, src/fieldnative.c) had the second point wrong too: they added the sub screen outside the
+rectangle, so with the mod on the whole map lit up between two right frames (1,297 of 1,300 frames differed at rest).
+They now follow the same rule: `native_fx_check.py lit`, 0 of 800 differ.
+
 
 ## The walk's frozen 42 frames: a sound upload inside the event pass (2026-10-18, ROADMAP F14 closed)
 

@@ -24,7 +24,6 @@
 #include "tables/menu_configgrid.h" // Config screen icon grid: 10 setting icons + checkboxes + speed faces (RGBA)
 #include "tables/menu_itemoverlay.h" // the Item target overlay's BG2 window cells ($FF:C0A6, captured from VRAM)
 #include "tables/menu_itemdetail.h" // Item screen: the grey selection hand cursor (OBJ tile 0x20, pal0, RGBA)
-#include "tables/menu_tech.h"     // Tech screen Single/Dual/Triple category tabs (BG1 tiles 0x164-0x16F)
 #include "tables/menu_romdata.h" // baked menu ROM data (item/tech names, tech tables, config, categories)
 #include "tables/menu_itemuse.h" // baked item-menu Use/Organize data ($7700 props + $CC effect tables)
 #include "tables/menu_equip.h"   // baked equip data: the $7A00/$7B00/$7C00 item pages + the bonus/stat tables
@@ -61,38 +60,14 @@ void mBlitRGBA(uint8_t* fb, const unsigned char* rgba, int w, int hh, int x0, in
 
 // ---- BG2 chrome (menu_chrome.h) ----
 // The mode-1 BG2 layer captured from the oracle (tiles 0x300-0x3EF, CGRAM palettes, the per-screen tilemaps). mode: 0 =
-// marble + panels without the ribbon-box tiles, 1 = only the ribbon box, 2 = everything. The char-select context (the
-// party $2980 and the selected char) tones the party boxes (C2/9E76, mChromeApplyCharSel); (NULL, -1) = none.
-static const uint8_t* g_charSelMem = NULL;
-static int g_charSelChar = -1;
-void CtMenuSetCharSel(const uint8_t* mem, int selChar) { g_charSelMem = mem; g_charSelChar = selChar; }
+// marble + panels without the ribbon-box tiles, 1 = only the ribbon box, 2 = everything.
 // The member window (the Equip screen, C2/A051 / C2/A1B2): its three panels are C2/816A's roster list from the scroll
 // $0413 on -- $0D5F[$0413 + row] the charId, $0D68[..] its $2980 slot -- over the list's length $85 (FF/F813: the
-// active party, or the whole roster from storyline 49). -1 = the three active slots in order (the screens whose own
-// window is not ported: the Tech screen's $041A).
-int mPanelScroll = -1;
-void CtMenuSetPanelWindow(int scroll) { mPanelScroll = scroll; }
-int mPanelRowSlot(const uint8_t* mem, int row) {
-  if (mPanelScroll < 0) return row;
-  int i = mPanelScroll + row;
+// active party, or the whole roster from storyline 49). -1 = an empty row.
+int mWindowSlot(const uint8_t* mem, int scroll, int row) {
+  int i = scroll + row;
   if (!mem || i < 0 || i >= mem[MR_MEMBER_LIST_COUNT] || i >= 9 || mem[MR_ROSTER_CHAR + i] == 0xFF) return -1;
   return mem[MR_ROSTER_SLOT + i];
-}
-int mRowChar(const uint8_t* mem, int row, int fallback) {
-  int sl = mPanelRowSlot(mem, row);
-  return (mem && sl >= 0 && sl < 9) ? (mem[BR_PARTY_CHAR_ID + sl] & 7) : fallback;
-}
-// The member panel the cursor is on ($0412): the window row holding the selected character (with no window, the first
-// of $2980..$2982).
-static int mCharSelSlot(void) {
-  if (!g_charSelMem) return -1;
-  for (int k = 0; k < 3; k++) {
-    int sl = mPanelRowSlot(g_charSelMem, k);
-    if (sl < 0 || sl > 8) continue;
-    int e = g_charSelMem[0x2980 + sl];
-    if (!(e & 0x80) && (e & 7) == g_charSelChar) return k;
-  }
-  return -1;
 }
 // C2/9E76, the member column's selection: for panels k = 0..2, C2/EC93 over six rows from 2 + 6k and twelve columns
 // from 2, on BG1 ($2E84 + 0x180k) and BG2 (+$1000): attr = (attr & 0F) | (k == $0412 ? 00 : 10). The cursor's panel
@@ -145,34 +120,11 @@ const int8_t* mWinGrad(int opt) {
 }
 // Public, for --wingradtest (graded against the bands `ct.exe --hdma` reads off the oracle).
 const int8_t* CtMenuWinGradRamp(int opt) { return mWinGrad(opt); }
-// C2/CC4F's per-panel dim (2CC78 `LDA $0F02,X / AND #00C0`: locked 0x40 or empty 0x80): C2/ECC2 rewrites only the
-// attribute byte, the palette nibble, of panel r's tile rows 2 + 6r .. 7 + 6r, columns 8..23. The live array decides,
-// not the capture; only the Form views run it (C2/CA3F). menu2_form_screen.md.
-static const uint8_t* g_formPanelDim = 0;   /* C2/CD2B's $7E:0F02 array, or NULL = leave the map alone */
-void CtMenuSetFormPanelDim(const uint8_t* panel9) { g_formPanelDim = panel9; }
-// Rewrite the three panel blocks' palette from the live entries. Returns `tm` unchanged when there is nothing to do.
-static const uint16_t* mChromeApplyPanelDim(const uint16_t* tm, uint16_t* scratch) {
-  if (!g_formPanelDim) return tm;
-  memcpy(scratch, tm, sizeof(uint16_t) * CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH);
-  for (int r = 0; r < 3; r++) {
-    int dim = (g_formPanelDim[r] & 0xC0) != 0;                 // 2CC7B AND #00C0
-    for (int ty = 2 + 6 * r; ty < 8 + 6 * r && ty < CT_MENU_CHROME_TMH; ty++)
-      for (int tx = 8; tx <= 23; tx++) {
-        uint16_t* e = &scratch[ty * CT_MENU_CHROME_TMW + tx];
-        int t = *e & 0x3FF;
-        // Only the window's own tiles: the ribbon box (0x3A4-0x3AC) and the marble are laid over this map afterwards
-        // and keep their palettes (C2/ECC2 writes the attribute blindly; the ROM restores the box on top).
-        if (!((t >= 0x3DC && t <= 0x3EF) || (t >= 0x300 && t <= 0x313))) continue;
-        *e = (uint16_t)((*e & ~0x1C00) | (dim ? (4 << 10) : 0));
-      }
-  }
-  return scratch;
-}
 // The ribbon's colour window 2 (C2/9B92, the table at FF/BAAA): colour math is off inside the command box, x 64..191 on
 // lines 96..143. A screen whose build leaves $0D13 alone (Config) keeps that channel for its build frame.
 // menu2_config_toggles.md.
-static int mRibbonW2On;
-static int16_t mRibbonW2[MH][2];
+int mRibbonW2On;
+int16_t mRibbonW2[MH][2];
 void CtMenuChromeRibbonWindow(const CtMenuHost* h, int on) {
   mRibbonW2On = 0;
   if (!on || !h || !h->rom || h->romLen < 0x3FBAAAL + 64) return;
@@ -222,7 +174,7 @@ void CtMenuWindowColourLoad(const CtMenuHost* h, int v, int dimV) {
   mWinLoaded = 1; mWinColour = v;
 }
 // A chrome tile's pixels / a menu CGRAM colour, through the loaded window colour.
-static const uint8_t* mChromeGlyph(int ti) {
+const uint8_t* mChromeGlyph(int ti) {
   int w = ti - (0x3DC - CT_MENU_CHROME_TILE0);
   return (mWinLoaded && w >= 0 && w < 20) ? mWinTile[w] : ctMenuChromeTile[ti];
 }
@@ -252,13 +204,10 @@ static void mSlotSetLoad(const CtMenuHost* h, int v) {
   }
   mSlotSetOk[v] = 1;
 }
-void CtMenuSaveSlotColours(const CtMenuHost* h, const int* colour3) {
+void mSaveSlotColours(const CtMenuHost* h, const CtFrameSaveSlot slot[3]) {
   for (int i = 0; i < 3; i++) {
-    int v = 0;
-    if (colour3) v = colour3[i] & 7;
-    else if (h && h->sram && CtMenuSaveSlotValid(h->sram, h->sramLen, i)) v = h->sram[CtMenuSaveSlotBase(i) + 0x0591] & 7;
-    mSlotColour[i] = v;
-    mSlotSetLoad(h, v);
+    mSlotColour[i] = slot[i].colour;
+    mSlotSetLoad(h, slot[i].colour);
   }
 }
 // Which palette a caller passed. The palettes are `static const` in the tables headers, so every menu*.c holds its own
@@ -289,7 +238,7 @@ const uint8_t* mChromeInk(const uint8_t (*pal)[16][3], int pl, int v) {
 // colour to the layer's colour, clamps at 0, halves, and only then caps at 31 -- one ALU pass, so a white border (31)
 // + 8 reads 19, not the 15 that halving the capped sum gives. The boot Load screen's scroll chrome and the X menu's
 // Save list use it.
-static uint8_t mHalfBand[MH];
+uint8_t mHalfBand[MH];
 uint8_t* mChromeZero;   // when set, mChromeTMPal2L marks the pixels its tiles leave at colour 0 (the layers below show)
 void mChromeTMPal2L(uint8_t* fb, const uint16_t* tm, int mode, const uint8_t (*pal)[16][3],
                            const int8_t* d5, int csTone) {
@@ -344,7 +293,7 @@ void mChromeTMPal2(uint8_t* fb, const uint16_t* tm, int mode, const uint8_t (*pa
 static void mChromeTMPal(uint8_t* fb, const uint16_t* tm, int mode, const uint8_t (*pal)[16][3]) { mChromeTMPal2(fb, tm, mode, pal, NULL); }
 // Draw the chrome for a menu screen. screen 0 = the ribbon (opt picks the per-option layout); 1..6 = the entered
 // sub-screen; mode as in mChromeTMPal. The Save screen (opt 5) uses ctMenuChromeSavePal, the grey-marble palettes of
-// its slot buttons (pal1/2/3). The char-select boxes are toned by C2/9E76's palette rows (mChromeApplyCharSel).
+// its slot buttons (pal1/2/3). The Equip/Status screen and its preview tone the member boxes: mChromeMembers, below.
 void CtMenuChrome(uint8_t* fb, int screen, int opt, int mode) {
   if (!fb) return;
   if (opt < 0) opt = 0; else if (opt > 5) opt = 5;
@@ -354,21 +303,17 @@ void CtMenuChrome(uint8_t* fb, int screen, int opt, int mode) {
   // The window list: the ROM sets $7E:9D99 from the ribbon hover and does not rewrite it on entry, so an entered
   // screen N uses option N-1's list.
   int li = (screen > 0) ? (screen - 1) : opt;
-  // The char select (entered screen 1 and its ribbon opt-0 preview) tones its party-column boxes by selection; both
-  // views use the same list.
-  int charSel = (screen == 1) || (screen == 0 && opt == 0);
-  // The Form views re-apply C2/CC4F over the captured map (mChromeApplyPanelDim); the member select and its ribbon
-  // preview re-apply C2/9E76 (mChromeApplyCharSel); every other map passes through.
-  { static uint16_t scratch[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
-    const uint16_t* use = ((screen == 5) || (screen == 0 && opt == 4)) ? mChromeApplyPanelDim(tm, scratch)
-                        : (charSel && g_charSelMem) ? mChromeApplyCharSel(tm, scratch, mCharSelSlot()) : tm;
-    // The ribbon's builder lays its command box after the member panels are toned: $FF:BD2E's `02` copies the box
-    // (16 x 6 cells) into (8,12) over the map C2/9E76 recoloured, so the box keeps its own palette even inside the
-    // selected panel's rows (where C2/9E76 clears palette bit 2).
-    if (screen == 0 && use == scratch)
-      for (int r = 12; r < 18; r++)
-        for (int c = 8; c < 24; c++) scratch[r * CT_MENU_CHROME_TMW + c] = tm[r * CT_MENU_CHROME_TMW + c];
-    mChromeTMPal2L(fb, use, mode, pal, mWinGrad(li), 0); }
+  // The map goes through as captured: the member select's re-tone (C2/9E76, mChromeMembers) and the Form's (C2/CC4F) are
+  // their drawers' (menu_equip_pic.c, menu_form_pic.c).
+  mChromeTMPal2L(fb, tm, mode, pal, mWinGrad(li), 0);
+}
+// The member select's windows (screen 1; `preview` = the ribbon's opt 0) with C2/9E76 over the member boxes: row
+// `brightRow` keeps its palette, the others are dim. Both views use the same window list. Mode 0.
+void mChromeMembers(uint8_t* fb, int preview, int brightRow) {
+  static uint16_t scratch[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
+  const uint16_t* tm = preview ? ctMenuChromeRibbonTM[0] : ctMenuChromeEnteredTM[0];
+  mChromeApplyCharSel(tm, scratch, brightRow);
+  mChromeTMPal2L(fb, scratch, 0, ctMenuChromePal, mWinGrad(0), 0);
 }
 
 // The entered Equip/Status detail chrome: after A on a character the left column becomes three boxes -- [char stat]
@@ -432,6 +377,10 @@ void mChromeRowsTM(uint8_t* fb, const uint16_t* tm, int rowLo, int rowHi, int co
 }
 
 // ---------------------------------------------------------------- data layer
+// `$0D38[char]` (C2/813C: the effective max / 10): the HP at or under which a panel prints it red.
+int CtMenuHpLow(const uint8_t* mem, int charId) {
+  return mem[MR_HP_BAR_SCALE + 2 * (charId & 7)] | (mem[MR_HP_BAR_SCALE + 1 + 2 * (charId & 7)] << 8);
+}
 int CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out) {
   if (!mem || slot < 0 || slot > 8) return 0;
   int id = mem[BR_PARTY_CHAR_ID + slot];                       // $7E2980-82 active party, $2983-88 the reserve
@@ -445,6 +394,20 @@ int CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out) {
   out->mpMax = sh[9] | (sh[10] << 8);                // +9 maxMP
   out->lv    = sh[0x12];                             // +0x12 level
   out->name  = CtGetName(out->charId);
+  out->hpLow = CtMenuHpLow(mem, out->charId);
+  out->attack = sh[0x3D]; out->defense = sh[0x3E];
+  out->hpMaxDim = 0;
+  return 1;
+}
+
+// Roster slot `slot`'s panel as a frame part; 0 = an empty slot (the part is cleared).
+int mPanelFill(const uint8_t* mem, int slot, CtFrameMenuPanel* o) {
+  CtMenuPanel p;
+  memset(o, 0, sizeof *o);
+  if (!CtMenuPanelData(mem, slot, &p)) return 0;
+  o->on = 1; o->charId = p.charId; snprintf(o->name, sizeof o->name, "%s", p.name);
+  o->lv = p.lv; o->hp = p.hp; o->hpMax = p.hpMax; o->mp = p.mp; o->mpMax = p.mpMax; o->hpLow = p.hpLow;
+  o->attack = p.attack; o->defense = p.defense;
   return 1;
 }
 
@@ -469,31 +432,6 @@ static int mCode(char a) {
 // When mDim != 0 the text/number helpers draw through the dim glyph (non-focused party panel, pal4). Default 0
 // (bright pal0); mCharPanel sets and clears it around a panel.
 int mDim = 0;
-static int mItemNoRows = 0;  // C2/AD91-AD98: LDA $0D7E / BNE -> the ribbon's Item builder (C2/AD50) skips the row builder
-                             //   C2/AE43 while the bag is confiscated; the back-to-ribbon exit C2/ADC3 only restores the bag
-                             //   (C2/9121), so the rows stay as C2/ADD0's emptied list left them (leg 125, the Blackbird)
-static int mNavHandOk = 1;   // C2/E954's $0D9B gate for the Item screen's nav hand (CtMenuSetNavHandShown, below)
-// ---- C2/A5C3 / C2/A5E7: the candidate list's live preview (menu2_equip_change.md sec. 2.16) ----
-// The candidate's id is patched into the sheet copy's gear byte ($9A90 + $0D26), the copy recomputed (C2/916E) and each
-// row of C2/A642 compared with the current value: $0D4D+row = 00 unchanged / 08 higher (BG palette 2) / 1C lower
-// (palette 7).
-int mEqPrevOn = 0;
-uint8_t mEqPrevNew[11], mEqPrevOld[11];   // CtMenuRecalcDerived's 11 bytes: +36..+3C, +3D, +3E, +3F/+40
-void mEqPrevSet(const CtMenuHost* h, int charId, int gearSlot, int candId) {
-  static const uint8_t kSheetOff[4] = { 0x29, 0x27, 0x28, 0x2A };   // C2/A4AB by slot: weapon helm armor accessory
-  const uint8_t* sh = h->mem + 0x2600 + (size_t)(charId & 7) * 0x50;
-  uint8_t tmp[0x50];
-  for (int i = 0; i < 0x50; i++) tmp[i] = sh[i];
-  for (int i = 0; i < 11; i++) mEqPrevOld[i] = sh[0x36 + i];       // the committed values (C2/A600 LDA $9A90,X)
-  tmp[kSheetOff[gearSlot & 3]] = (uint8_t)candId;                   // C2/A5D6 STA $9A90,X
-  CtMenuRecalcDerived(tmp, mEqPrevNew);                             // C2/A5EA JSR C2/916E (+ the $A8 doubling)
-  mEqPrevOn = 1;
-}
-int mEqPrevDim(int k) {                                      // C2/A609: 00 / 08 higher / 1C lower
-  if (!mEqPrevOn || mEqPrevNew[k] == mEqPrevOld[k]) return 0;
-  return mEqPrevNew[k] > mEqPrevOld[k] ? 5 : 2;                    // palette 2 (cyan) / palette 7 (= dim2's tones)
-}
-int mEqPrevVal(const uint8_t* sh, int k) { return mEqPrevOn ? mEqPrevNew[k] : sh[0x36 + k]; }
 // A top clip line: mText/mNumR/mBlitIndexed skip glyphs and blits whose top is above it (the equip entry push, so a
 // stat box scrolled off the window's top does not draw over the marble). 0 = no clip.
 int mClipTop = 0;
@@ -563,10 +501,6 @@ void mNumR(const CtMenuHost* h, uint8_t* fb, int v, int xRight, int y) {
 #define MP_W   96                                    /* 12 tiles */
 #define MP_H   48                                    /* 6 tiles */
 #define MP_PITCH 48
-#define MT_X   16                                    /* TIME/G box: tile rows 20-25, cols 2-13 */
-#define MT_Y   152
-#define MT_W   96
-#define MT_H   48
 
 // ---------------------------------------------------------------- ribbon
 // The six-icon command row and its selection marker, at the ROM's OAM: icons in slots 0-5 at X = 80+i*16, Y = 112,
@@ -602,7 +536,10 @@ static void mBlitTri(uint8_t* fb, const uint8_t* spr, int x0, int y0, int vflip)
 // preview content); this lays the six command icons (the selected one the +0x20 variant) and the two arrows.
 static void mDrawRibbon(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
   if (menuOpt < 0) menuOpt = 0; else if (menuOpt >= RIB_N) menuOpt = RIB_N - 1;
-  CtMenuChrome(fb, 0, menuOpt, 1);                   // the ribbon box, on top of content
+  // The ribbon box, on top of content, from the captured map: the ribbon's builder lays it after the member panels are
+  // toned ($FF:BD2E's `02` copies the box, 16 x 6 cells, into (8,12) over the map C2/9E76 or C2/CC4F recoloured), so it
+  // keeps its own palette even inside the selected panel's rows.
+  CtMenuChrome(fb, 0, menuOpt, 1);
   // (A) the six command icons (selected = highlight tile base+0x20 = ctMenuIconSel[i]).
   for (int i = 0; i < RIB_N; i++)
     mBlitIcon(fb, (i == menuOpt ? ctMenuIconSel[i] : ctMenuIconBase[i]), RIB_X0 + i * RIB_PITCH, RIB_Y);
@@ -632,7 +569,7 @@ static void mDrawRibbon(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
                                       = 0xF2 entries) and the fetch C2/F2E2 (`LDA #$CC0B` = bank $CC, 11-byte
                                       record). One uniform table, key items included. */
 #define ROM_ITEM_STRIDE 11         /* fixed record width (items and techs) */
-// Tech tables (screen 3, see CtMenuRenderTech):
+// Tech tables (screen 3, see CtMenuTechFill):
 #define ROM_TECH_NAMES  0x0C15C4u  /* SNES $CC/15C4, the single-tech name table; name = base + techId*11
                                       (1 = Cyclone .. 8 = Luminaire), the item table continued
                                       (0xC0B5E + 242*11 == 0xC15C4). C2/BDD9 LDA #15C4. */
@@ -694,23 +631,12 @@ int CtMenuTechName(const uint8_t* rom, long romLen, int techId, char* out, int c
   return mMapName(rom, romLen, ROM_TECH_NAMES + (size_t)techId * ROM_ITEM_STRIDE, out, cap);
 }
 
-// The Item screen's layout: a full-width header window across the top ([Item icon] then "Use/Move"), then a tall
-// list window with one row per held item.
-#define MI_HX  8
-#define MI_HY  8
-#define MI_HW  240
-#define MI_HH  32
-#define MI_LY  72                                  /* item-list window top = BG2 tile row 10 (y72) */
-#define MI_ROW0 (MI_LY + 16)                       /* first item baseline y88 */
-#define MI_ROWH 12                                 /* row pitch = the nav graph's list pitch (Y = 87 + 12*row) */
-
 // The item list is direct-indexed (C2/AE43): row r = inventory slot ($0416 + r) for 10 rows, an empty slot a blank row
-// (C2/B04B). Returns the extent = 1 + the highest non-empty slot; ids[]/cnts[] are the raw $2400/$2500 slots. The
-// cursor graph is FF/B53E -> $7E:9380; C2/E964 places the hand at record[cell]'s first two bytes. menu2_item_rest.md.
+// (C2/B04B). The cursor graph is FF/B53E -> $7E:9380; C2/E964 places the hand at record[cell]'s first two bytes.
+// menu2_item_rest.md.
 #define ROM_ITEM_NAV 0x3FB53Eu                              /* FF/B53E -> $7E:9380 (menu_romdata.h) */
 #define MI_NAVX(c)  mnuRom((long)ROM_ITEM_NAV + (long)(c) * 6)
 #define MI_NAVY(c)  mnuRom((long)ROM_ITEM_NAV + (long)(c) * 6 + 1)
-#define MI_ROWS 10                                          /* visible list rows (window $0DDB=0..$0DDC=9) */
 // The one-row slide, shared by every list (C2/EB9B + C2/EB1F; menu2_equip_change.md sec. 11): the list is a layer of
 // 16 px slots shown 12 lines each per 12-line band of an HDMA V-scroll table, and each step moves every band $0DAB
 // lines, so the rows (the incoming one in its extra slot too) slide as one strip, cut to the list's band lines. The
@@ -734,16 +660,6 @@ static void mBlitSprAnchored(uint8_t* fb, const uint8_t* blob, int cx, int feetY
 static const uint8_t* mPartyBlob(const CtMenuHost* h, int charId);
 void mBlitPartySpr(const CtMenuHost* h, uint8_t* fb, int charId, int cx, int feetY, int dim);  // the blob at its animation pose, canvas-anchored
 static const uint8_t gen_opt0_icon_def[8 * 8];            // the shield/DEF icon
-static int mInventoryRaw(const uint8_t* mem, int* ids, int* cnts, int cap) {
-  int extent = 0;
-  for (int i = 0; i < cap && i < 0xF2; i++) {
-    ids[i] = mem ? mem[BR_INVENTORY_ID + i] : 0;
-    cnts[i] = mem ? mem[BR_INVENTORY_COUNT + i] : 0;
-    if (ids[i]) extent = i + 1;
-  }
-  return extent;
-}
-
 // The item description: C2/F2F3 stages the id ($020C) and the 24-bit source $CC:2EB1 ($020D-$020F), a table of 16-bit
 // pointers by item id; src/data/menu_desc.h is that table decoded. Returns 1 if a description was written.
 // disasm/notes/menu_item_descriptions.md.
@@ -776,188 +692,99 @@ void mBlitRGBAFlipV(uint8_t* fb, const unsigned char* rgba, int w, int hh, int x
     }
 }
 
-// One list row (C2/AE65): slot `slot`'s icon, name, ":" count and category at text line y; empty slots draw nothing.
-static void mItemRow(const CtMenuHost* h, uint8_t* fb, const int* ids, const int* cnts, int slot, int y) {
+// One list row (C2/AE65): a slot's icon, name, count and category; an empty slot is a blank row (C2/B04B BEQ).
+static void mItemRowFill(const CtMenuHost* h, const uint8_t* bag, int slot, CtFrameItemRow* r) {
+  memset(r, 0, sizeof *r); r->icon = -1;
   if (slot < 0 || slot >= 0xF2) return;
-  int id = ids[slot];
-  if (id == 0) return;                                    // empty slot -> blank row (C2/B04B BEQ)
-  char nm[16];
-  CtMenuItemName(h->rom, h->romLen, id, nm, sizeof nm);   // a blank record (ids 1B-1D ..) draws no name
-  // Field-usable items (Tonic, ...) draw yellow, the rest white ($7700[id] & 0x02 -> BG palette 2, C2/AE83). Only
-  // the name is coloured; the ":" and the count stay white.
-  mDim = CtMenuItemUsable(id) ? 3 : 0;
-  if (h->rom && h->romLen > 0x0C0B5EL + 11L * id)         // C2/B05A-B061: the whole 11-byte record $CC:0B5E + 11 id
-    mCodeAt(h, fb, CtRomByte(h->rom, 0x400000L, (long)(0x0C0B5EL + 11L * id)), 40, y);  //   from x40 in the row's attr; byte 0 = the type icon
-                                                          //   (a weapon's sword 0x20 ..; FF = a blank tile)
-  mText(h, fb, nm, 48, y);                                // name at x48 (yellow if usable)
-  mDim = 0;
-  if (h->drawGlyph) h->drawGlyph(fb, 0x2D, 128, y);       // ": count CATEGORY"; under target select the overlay
-  mNumR(h, fb, cnts[slot], 152, y);                       //   covers these columns (CtMenuRenderItemOverlay); on
-  char cat[16];                                           //   C2/AF42's two build frames they are still on screen
-  if (mCatName(h->rom, h->romLen, id, cat, sizeof cat)) mText(h, fb, cat, 160, y);  // category at x160
+  int id = bag[slot];
+  if (id == 0) return;
+  r->id = (uint8_t)id; r->count = bag[BR_INVENTORY_COUNT - BR_INVENTORY_ID + slot];
+  CtMenuItemName(h->rom, h->romLen, id, r->name, sizeof r->name);   // a blank record (ids 1B-1D ..) draws no name
+  r->usable = (uint8_t)(CtMenuItemUsable(id) != 0);       // $7700[id] & 0x02 -> BG palette 2, C2/AE83
+  if (h->rom && h->romLen > 0x0C0B5EL + 11L * id)         // C2/B05A-B061: the whole 11-byte record $CC:0B5E + 11 id;
+    r->icon = CtRomByte(h->rom, 0x400000L, (long)(0x0C0B5EL + 11L * id));   //   byte 0 = the type icon (a weapon's sword 0x20 ..;
+                                                          //   FF = a blank tile)
+  mCatName(h->rom, h->romLen, id, r->category, sizeof r->category);
 }
-#define MI_BAND0 84                                        /* the list's first band line (channel 3, BG1 V: 40 + 44) */
-#define MI_LISTTOP 88   /* but BG1 is on from line 88 only: channel 4's TM table ($212C) is 12 (BG2 + OBJ) on lines
-                          72-87 and 13 on 88-207, so the slide's first rows cut there */
-// The Item screen (C2/AA34); the parameters are described in menu.h.
-void CtMenuRenderItem(const CtMenuHost* h, uint8_t* fb, int cell, int scroll,
-                      int pickedSlot, int targetMode, int partyN, int pinnedBlinkOn, int barBlinkOn,
-                      int descId, int descN, int slideO) {
-  if (!h || !fb) return;
-  // the background (the BG2 chrome) is laid by the caller (CtMenuChrome)
-  // The header window: the Item ribbon icon and the two action labels, "Use/Move" (the list/move context) and
-  // "Organize" (the sort). Both labels stay white; the hand marks the selected one.
-  int onLabels = (cell == 0x0A || cell == 0x0B);
-  mBlitIcon(fb, ctMenuIconSel[1], MI_HX + 16, MI_HY + 16);  // the selected (orange) Item icon at (24,24)
-  mText(h, fb, "Use/Move", MI_HX + 48, MI_HY + 24);
-  mText(h, fb, "Organize", MI_HX + 144, MI_HY + 24);
-  if (onLabels && mNavHandOk)                              // the hand on the selected label (C2/AA4A), from nav
-    mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H,  // graph FF/B53E's record like the list rows
-              MI_NAVX(cell), MI_NAVY(cell));                // (0x0A = (40,31), 0x0B = (136,31))
-
-  // The description box: C2/F2F3's line -- item `descId` ($0D77), the first `descN` characters C2/FA49's string
-  // task has typed (one a frame from the C2/F2F3 frame on; the caller runs the task).
-  { char desc[48];                        // >= the ROM table's longest line (35 chars + NUL)
-    if (descN > 0 && mItemDesc(descId, desc, sizeof desc)) {
-      if (descN < (int)strlen(desc)) desc[descN] = 0;
-      if (h->vwfDraw) h->vwfDraw(fb, desc, 24, 60, ctLoaderVwfTone);   // C2/FA49 is a VWF render (the shop's too),
-                                                          // lines 60-67
-      else mText(h, fb, desc, 24, 60);
-    } }
-
-  int ids[0xF2], cnts[0xF2];
-  mInventoryRaw(h->mem, ids, cnts, 0xF2);
-  if (slideO) {                                             // C2/AC8A's slide (11 bands: 10 rows + the incoming one
-    mListStripClear();                                      //   drawn at $344A), `scroll` already the new window
-    int r0 = slideO > 0 ? scroll - 1 : scroll, k0 = slideO > 0 ? 0 : -1;
-    for (int k = 0; k < MI_ROWS + 1; k++) mItemRow(h, mListStrip, ids, cnts, r0 + k, MI_ROW0 + (k0 + k) * MI_ROWH);
-    mListStripBlit(fb, MI_LISTTOP, MI_BAND0 + MI_ROWS * MI_ROWH, slideO);
-  } else if (!mItemNoRows) {                                 // (the ribbon's preview with $0D7E set: no rows, C2/AD93)
-    int y = MI_ROW0;
-    for (int r = 0; r < MI_ROWS && y <= MH - MI_ROWH; r++, y += MI_ROWH)   // direct-indexed rows (C2/AE43)
-      mItemRow(h, fb, ids, cnts, scroll + r, y);
-  }
-  if (!targetMode) {
-    // The pinned hand first, then the nav hand on top, so the steady nav hand wins when both land on the same row.
-    // The pinned item's blinking hand (the Move source $0F00, a separate OAM sprite $0774, C2/89FA): anchored to
-    // the picked row, 4 on / 4 off, offset (+2,-1) from the nav hand.
-    if (pickedSlot >= 0 && pinnedBlinkOn) {
-      int prow = pickedSlot - scroll;
-      int dy = slideO ? (slideO > 0 ? 12 - slideO : -12 - slideO) : 0;   // $0D9E: +-12 less $0D22 a step (C2/ACD0)
-      if (prow >= 0 && prow < MI_ROWS)
-        mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H,
-                  MI_NAVX(prow) + 2, MI_NAVY(prow) - 1 + dy);
-    }
-    // the steady nav hand on the current list row: record[cell] of FF/B53E.
-    if (!onLabels && cell >= 0 && cell < MI_ROWS && mNavHandOk)
-      mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, MI_NAVX(cell), MI_NAVY(cell));
-    // The scrollbar (C2/8BB8, task slot 4): the up and down arrows are the thumb, at X $0D92 and Y $0D93 + (($0D95 *
-    // $0D98.w) >> 8), blinking 8 frames on / 8 off. C2/8C0B parks both when $0D94 is zero; the port does not stage
-    // $0D92..$0D9A, so `cell < 0` (the preview marker) stands in for that gate. menu2_item_rest.md.
-    if (barBlinkOn && cell >= 0) CtMenuRenderScrollbar(h, fb);
-  }
-
-  // Target select (C2/B17F): the hand on the target's nav record (cells 0x0C-0x0E: (120, 99 + 40k)) from the A on
-  // (C2/B18B $54 := 0C), through C2/AF42's two build frames too; the overlay itself is CtMenuRenderItemOverlay's.
-  if (targetMode && cell >= 0x0C && cell < 0x0C + 3 && mNavHandOk)
-    mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, MI_NAVX(cell), MI_NAVY(cell));
+// C2/B045's sprite word of target seat k: the centre in its high byte, the feet's line in its low one.
+static int mItemSprWord(const CtMenuHost* h, int k) {
+  if (!h->rom || h->romLen <= 0x2B045 + 6) return 0;
+  return CtRomByte(h->rom, 0x400000L, (long)(0x2B045 + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(0x2B046 + 2 * k)) << 8);
 }
-
-// ---- The target overlay (C2/B17F -> C2/AF42), offset-per-tile ----
-// C2/AFB5's BG3 rows (0x6090 H, 0x60AF V) put lines 80-207 in mode 2, so screen columns 16-28 show BG1/BG2 at (x + 144,
-// y + 176): the window $FF:C0A6 built and C2/AFED's three member panels. The party's sprites stand at C2:B045's words.
-// `shown` = the HP/MP C2/AFED last drew; `pop*` = C2/9016's digits. menu2_item_rest.md.
-static void mItemOverlayWindow(const CtMenuHost* h, uint8_t* fb);
-// C2/AFB5's offset-per-tile window ($FF:C0A6 at (2,32) 14 x 16, shown at map x = (x + 144) & 255, map y = y + 176 over
-// x 128..231, y 80..207): the target overlay's and the equipment info panel's (C2/AE91 starts with the same JSR).
-static void mItemOverlayWindow(const CtMenuHost* h, uint8_t* fb) {
-  const int8_t* d5 = mWinGrad(1);                           // the Item screen's window list (C2/86DD, option 1)
-  for (int y = 80; y < 208; y++) {
-    int my = y + 176, r = (my >> 3) - 32;
-    if (r < 0 || r >= 16) continue;
-    for (int x = 128; x < 232; x++) {
-      int mx = (x + 144) & 255, c = (mx >> 3) - 2;
-      if (c < 0 || c >= 14) continue;
-      uint16_t e = ctItemOverlayWinTM[r][c];
-      int ti = (e & 0x3FF) - CT_MENU_CHROME_TILE0;
-      if (ti < 0 || ti >= CT_MENU_CHROME_NTILE) continue;
-      int v = mChromeGlyph(ti)[(my & 7) * 8 + (mx & 7)];
-      const uint8_t* P = mChromeInk(ctMenuChromePal, (e >> 10) & 7, v);
-      int c0 = (P[0] >> 3) + d5[y], c1 = (P[1] >> 3) + d5[y], c2 = (P[2] >> 3) + d5[y];   // a window tile: the ramp
-      c0 = c0 < 0 ? 0 : c0 > 31 ? 31 : c0; c1 = c1 < 0 ? 0 : c1 > 31 ? 31 : c1; c2 = c2 < 0 ? 0 : c2 > 31 ? 31 : c2;
-      uint8_t* d = fb + ((size_t)y * MW + x) * 3;
-      d[0] = (uint8_t)mExp5(c0); d[1] = (uint8_t)mExp5(c1); d[2] = (uint8_t)mExp5(c2);
-    }
-  }
-}
-void CtMenuRenderItemOverlay(const CtMenuHost* h, uint8_t* fb, int tgt, const uint16_t shown[3][2],
-                             int popCurve, int popPool, const int popAmt[3][2], long popPal, int multiBits) {
-  if (!h || !fb || !h->mem) return;
-  mItemOverlayWindow(h, fb);
-  for (int k = 0; k < 3; k++) {                             // BG1: C2/AFED's panels
-    CtMenuPanel p;
-    if (!CtMenuPanelData(h->mem, k, &p)) continue;
-    if (shown) { p.hp = shown[k][0]; p.mp = shown[k][1]; }
-    mCharPanel(h, fb, MP_X + 112, 72 + 40 * k, &p, 8, 0);
-    mPanelAtkDefOne(h, fb, 120, 112 + 40 * k, p.charId, 0);
-  }
-  // OBJ: the party at C2:B045, prio 2. C2/F657 walks the blocks in their order ($1800 + 0x40 n, n = the character), and
-  // the first in the OAM lies on top: where two sprites overlap (a kneeling member over the next panel's) the lower
-  // character id covers the higher -- drawn here from the highest id down.
-  for (int c = 6; c >= 0; c--) for (int k = 0; k < 3; k++) {
-    CtMenuPanel p;
-    if (!CtMenuPanelData(h->mem, k, &p) || p.charId != c) continue;
-    int w = (h->rom && h->romLen > 0x2B045 + 6) ? (CtRomByte(h->rom, 0x400000L, (long)(0x2B045 + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(0x2B046 + 2 * k)) << 8)) : 0;
-    mBlitPartySpr(h, fb, p.charId, (w >> 8) & 0xFF, w & 0xFF, 0);
-  }
-  if (multiBits >= 0) {
+// The target overlay's members (C2/AFED) and C2/9016's pop-up numbers.
+static void mItemOverlayFill(const CtMenuHost* h, const CtMenuItemState* s, CtFrameItemMenu* f) {
+  f->overlay = 1;
+  for (int k = 0; k < 3; k++) {
+    CtFrameItemMember* o = &f->member[k];
+    if (!mPanelFill(h->mem, k, &o->panel)) continue;
+    int w = mItemSprWord(h, k);
+    o->panel.hp = s->shown[k][0]; o->panel.mp = s->shown[k][1];
+    o->pose = CtMenuSprShown(o->panel.charId); o->cx = (w >> 8) & 0xFF; o->feetY = w & 0xFF;
     // An all-party item: C2/8AD5's task (slot 6) and no nav hand. C2/8AFD steps three counters $0DA3-$0DA5 and toggles
     // bit k of $0DA0; a hand (tile 20, attr 30) is drawn for each member whose bit is clear, at its nav cell's x + 2
     // and the same y (C2/8B85 runs with A 16-bit, so C2/89FA's y - 1 is lost). menu2_item_rest.md.
-    for (int k = 0; k < 3; k++) {
-      CtMenuPanel p;
-      if ((multiBits >> k) & 1) continue;
-      if (!CtMenuPanelData(h->mem, k, &p)) continue;
-      mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, MI_NAVX(0x0C + k) + 2, MI_NAVY(0x0C + k));
-    }
+    if (s->allHands >= 0 && !((s->allHands >> k) & 1)) o->hand = (CtFrameHand){ 1, MI_NAVX(0x0C + k) + 2, MI_NAVY(0x0C + k) };
   }
-  if (tgt >= 0 && tgt < 3 && mNavHandOk)                    // the nav hand (prio 3)
-    mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, MI_NAVX(0x0C + tgt), MI_NAVY(0x0C + tgt));
   // C2/9016's pop-up: every member with an amount, the digits at the member's sprite word minus the curve FF/CEBA
-  if (popCurve >= 0 && popAmt && h->rom && h->romLen > 0x3FCEBA + 0x60) {
-    int dy = CtRomByte(h->rom, 0x400000L, (long)(0x3FCEBA + popCurve));
-    for (int k = 0; k < 3; k++) {
-      int amt = popAmt[k][popPool == 2 ? 1 : 0];
-      if (amt < 0) continue;
-      int w = CtRomByte(h->rom, 0x400000L, (long)(0x2B045 + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(0x2B046 + 2 * k)) << 8);
-      mItemPopDigits(h, fb, amt, popPool == 2 ? 1 : 3, (w >> 8) & 0xFF, (w & 0xFF) - dy, popPal);
-    }
+  if (s->popCurve < 0 || !h->rom || h->romLen <= 0x3FCEBA + 0x60) return;
+  int dy = CtRomByte(h->rom, 0x400000L, (long)(0x3FCEBA + s->popCurve));
+  f->popDigits = s->popPool == 2 ? 1 : 3; f->popPal = s->popPal;
+  for (int k = 0; k < 3; k++) {
+    int amt = s->popAmt[k][s->popPool == 2 ? 1 : 0], w = mItemSprWord(h, k);
+    if (amt < 0) continue;
+    f->member[k].pop = amt; f->member[k].popX = (w >> 8) & 0xFF; f->member[k].popY = (w & 0xFF) - dy;
   }
 }
-// The equipment info panel (Item substate 5: C2/AB2F -> C2/AE91): the overlay's window (C2/AFB5), string $22 of
-// $FF:C457, the users' names (C2/AEB6: $7A00[id] & $29AF), the value $7E:0D4D (C2/AF0B) and the label C2:AF3A[type]
-// (C2/8881). Map (col, row) shows at x = 8 col - 144, y = 8 row - 176 (mod 256). menu2_item_rest.md sec. 7.
-void CtMenuRenderItemInfo(const CtMenuHost* h, uint8_t* fb, int itemId) {
-  if (!h || !fb || !h->mem || itemId < 0 || itemId > 0xF1) return;
-  mItemOverlayWindow(h, fb);
-#define IIX(c) ((8 * (c) - 144) & 255)
-#define IIY(r) ((8 * (r) - 176) & 255)
-  mText(h, fb, "Can be used", IIX(4), IIY(2));
-  mText(h, fb, "by", IIX(4), IIY(3));
-  mGlyph(h, fb, 0x2D, IIX(6), IIY(3));
-  int mask = ctEqMask[itemId] & h->mem[BR_RECRUITED_CHARS_MASK], n = 0;       // C2/AEB6
-  for (int c = 0; c < 8 && n < 7; c++)
-    if (mask & (0x80 >> c)) {
-      mText(h, fb, CtGetName(c), IIX(4 + (n % 2) * 7), IIY(6 + n / 2));
-      n++;
-    }
-  int type = itemId < 0x5A ? 0 : itemId < 0x7B ? 1 : itemId < 0x94 ? 2 : 3;   // C2/8881
-  if (type == 0) { mText(h, fb, "Attack", IIX(4), IIY(12)); mGlyph(h, fb, 0x2D, IIX(10), IIY(12)); }
-  else if (type <= 2) { mText(h, fb, "Defense", IIX(4), IIY(12)); mGlyph(h, fb, 0x2D, IIX(11), IIY(12)); }
-  mNumR(h, fb, itemId < 148 ? ctEqPower[itemId] : 0, IIX(15), IIY(12));   // $0D4D, three digits at cols 12-14
-#undef IIX
-#undef IIY
+// The equipment info panel (Item substate 5: C2/AB2F -> C2/AE91): the users' names (C2/AEB6: $7A00[id] & $29AF), the
+// value $7E:0D4D (C2/AF0B) and the label's type (C2/8881). menu2_item_rest.md sec. 7.
+static void mItemInfoFill(const CtMenuHost* h, int itemId, CtFrameItemMenu* f) {
+  f->info = 1;
+  int mask = ctEqMask[itemId] & h->mem[BR_RECRUITED_CHARS_MASK];                 // C2/AEB6
+  for (int c = 0; c < 8 && f->userN < 7; c++)
+    if (mask & (0x80 >> c)) { snprintf(f->user[f->userN], sizeof f->user[0], "%s", CtGetName(c)); f->userN++; }
+  f->infoKind = itemId < 0x5A ? 0 : itemId < 0x7B ? 1 : itemId < 0x94 ? 2 : 3;   // C2/8881
+  f->infoValue = itemId < 148 ? ctEqPower[itemId] : 0;                           // $0D4D
 }
+// The Item screen (C2/AA34) as its widgets, drawn by menu_pic.c: the state is described in menu.h, the part in frame.h.
+void CtMenuItemFill(const CtMenuHost* h, const CtMenuItemState* s, CtFrameItemMenu* f) {
+  memset(f, 0, sizeof *f);
+  for (int k = 0; k < 3; k++) f->member[k].pop = -1;
+  if (!h || !h->mem) return;
+  const uint8_t* bag = s->bag ? s->bag : h->mem + BR_INVENTORY_ID;
+  const int cell = s->cell, target = cell >= 0x0C;
+
+  // The description box: C2/F2F3's line -- item `descId` ($0D77), the first `descN` characters C2/FA49's string
+  // task has typed (one a frame from the C2/F2F3 frame on; the caller runs the task).
+  if (s->descN > 0 && mItemDesc(s->descId, f->desc, sizeof f->desc) && s->descN < (int)strlen(f->desc)) f->desc[s->descN] = 0;
+
+  // The rows, direct-indexed (C2/AE43). C2/AC8A's slide has 11 bands (10 rows + the incoming one drawn at $344A),
+  // `scroll` already the new window.
+  f->slide = s->slideO;
+  f->row0 = s->slideO < 0 ? -1 : 0;
+  f->rowN = s->slideO ? CT_ITEM_ROWS + 1 : s->noRows ? 0 : CT_ITEM_ROWS;
+  int first = s->slideO > 0 ? s->scroll - 1 : s->scroll;
+  for (int k = 0; k < f->rowN; k++) mItemRowFill(h, bag, first + k, &f->row[k]);
+
+  // The pinned item's blinking hand (the Move source $0F00, a separate OAM sprite $0774, C2/89FA): anchored to the
+  // picked row, 4 on / 4 off, offset (+2,-1) from the nav hand.
+  if (!target && s->picked >= 0 && s->pinnedOn) {
+    int prow = s->picked - s->scroll;
+    int dy = s->slideO ? (s->slideO > 0 ? 12 - s->slideO : -12 - s->slideO) : 0;   // $0D9E: +-12 less $0D22 a step (C2/ACD0)
+    if (prow >= 0 && prow < CT_ITEM_ROWS) f->pinned = (CtFrameHand){ 1, MI_NAVX(prow) + 2, MI_NAVY(prow) - 1 + dy };
+  }
+  // The nav hand, record[cell] of FF/B53E: on a list row, on a label (C2/AA4A: 0x0A = (40,31), 0x0B = (136,31)) or on a
+  // target (C2/B17F: 0x0C-0x0E = (120, 99 + 40k), from the A on -- C2/B18B $54 := 0C -- through C2/AF42's two build
+  // frames too).
+  if (cell >= 0 && cell < 0x0C + 3 && s->navHand)
+    f->nav = (CtFrameHand){ 1, MI_NAVX(cell), MI_NAVY(cell) };
+  // The scrollbar (C2/8BB8, task slot 4). C2/8C0B parks both arrows when $0D94 is zero; the ribbon's preview does not
+  // stage $0D92..$0D9A, so `cell < 0` stands in for that gate. menu2_item_rest.md.
+  if (!target && cell >= 0) CtMenuScrollbarFill(h->mem, &f->bar);
+
+  if (s->info >= 0 && s->info <= 0xF1) mItemInfoFill(h, s->info, f);
+  if (s->overlay) mItemOverlayFill(h, s, f);
+}
+
 // C2/9093: one member's number as OBJ digits -- the BCD value's positions (C2/F13F), leading zeros skipped, the first
 // at the centre + C2:90F8[position], 8 px apart; tile 0x174 + digit, attr 31, in OBJ palette 0's colours 5-7. `palOff`
 // = the ROM offset of the caller's four colours: FF/CB9C (a restore, C2/8F55) or FF/CBAC (a Tab, C2/B2A7).
@@ -1412,11 +1239,6 @@ int CtMenuEquipDesc(int id, char* out, int cap) {
   return (int)strlen(out);
 }
 
-// C2/E92D, at the top of every frame: all OAM hidden, then `LDA #FF / TRB $0D9B / BNE` -- the nav hand ($0770 at $54's
-// record) is drawn only when $0D9B was 0, and $0D9B is cleared. C2/8AFD (an all-party item's hands) sets it to 20 on
-// each run, so the nav hand is gone on every frame after one, and back a frame late after the B, whose frame still ran
-// it.
-void CtMenuSetNavHandShown(int on) { mNavHandOk = on; }
 // $0DBD bit 3 (the item's scope, $CC:1BB5): an all-party item. C2/B19B `LDA $0DBD / AND #08 / BEQ / JSR C2/8AD5`.
 int CtMenuItemAllParty(const uint8_t* mem, int absSlot) {
   if (!mem || absSlot < 0 || absSlot >= 0xF2) return 0;
@@ -1629,17 +1451,12 @@ void CtMenuRenderPlaceholder(const CtMenuHost* h, uint8_t* fb, int screen) {
 // (CtMenuRender / char select) and the status detail header, so they draw the same geometry.
 // `textInset` = px from the panel x to the text column (8 on the main screen; 24 on Tech, where the standing sprite
 // takes the panel's left 16 px). `dim` = draw the panel dim (non-focused member).
-int mPanelHpMaxDim = -1;                      // >= 0: the max HP's own palette (the Equip preview's $0D57)
 void mCharPanel(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtMenuPanel* p, int textInset, int dim) {
   int x0 = x + textInset;
   // C2/A1EF (every panel builder: C2/A216, C2/AFED's B002, the Tech screen's BA32 / BEEF): `$0D5D` = 4 when
   // `$0D38[char]` (C2/813C: the effective max / 10) >= the current HP; string 06 prints the current HP in that
   // palette (BG1 palette 1, red; palette 5 when C2/9E76 dims the panel).
-  int lowHp = 0;
-  if (h->mem) {
-    int sc = h->mem[MR_HP_BAR_SCALE + 2 * (p->charId & 7)] | (h->mem[MR_HP_BAR_SCALE + 1 + 2 * (p->charId & 7)] << 8);
-    lowHp = sc >= p->hp;
-  }
+  const int lowHp = p->hpLow >= p->hp;
   mDim = dim;                                        // route mText/mNumR through the dim/bright glyph
   mText(h, fb, p->name, x0, y + 16);                 // row +16 (BG1 tile row 3): name ...... LV n
   mText(h, fb, "LV", x0 + 48, y + 16);
@@ -1651,7 +1468,7 @@ void mCharPanel(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtMenuPane
   mNumR(h, fb, p->hp, x0 + 48, y + 24);
   mDim = dim;                                        //   .. `PAL $0051` after it
   mText(h, fb, "/", x0 + 48, y + 24);
-  if (mPanelHpMaxDim >= 0) mDim = mPanelHpMaxDim;
+  if (p->hpMaxDim) mDim = p->hpMaxDim;                // (the Equip preview's $0D57)
   mNumR(h, fb, p->hpMax, x0 + 80, y + 24);
   mDim = dim;
   mText(h, fb, "MP", x0, y + 32);                    // row +32: MP cur / max
@@ -1661,17 +1478,6 @@ void mCharPanel(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtMenuPane
   mDim = 0;
 }
 
-// The three party panels down the left column. The TIME/G box (mTimeGold) is drawn separately, since not every screen
-// has it. `focusChar` < 0 dims no panel: the dim belongs to the Equip/Status char select, which tones every panel but
-// the one it stands on. The Tech screen has a char-select cursor too and dims nothing.
-void mPartyPanels(const CtMenuHost* h, uint8_t* fb, int textInset, int focusChar) {
-  for (int row = 0; row < 3; row++) {              // focus = the ribbon lead, or the char-select cursor's char:
-    int y = 8 + row * MP_PITCH;                     //   it stays bright, the others dim (pal4)
-    CtMenuPanel p;
-    if (!CtMenuPanelData(h->mem, mPanelRowSlot(h->mem, row), &p)) continue;
-    mCharPanel(h, fb, MP_X, y, &p, textInset, focusChar >= 0 && p.charId != focusChar);
-  }
-}
 // Alpha-blit a [w x hh] RGBA8888 (bytes R,G,B,A; A==0 = transparent) bitmap at (x0,y0).
 void mBlitRGBA(uint8_t* fb, const unsigned char* rgba, int w, int hh, int x0, int y0) {
   for (int j = 0; j < hh; j++)
@@ -1727,28 +1533,8 @@ void CtMenuWeaponPal(const CtMenuHost* h, int on) {
   }
   g_menuWpnOn = 1;
 }
-// The Tech screen's lines without OBJ: HDMA channel 2 writes TM from $7E:9100, the record at FF/BBDA ([lines, TM]: `10
-// 02 | 70 17 | 20 17 | 30 06 | 10 02 | 00`), so a sprite's rows above line 16 or under the list are not on the main
-// screen. mSprRowsOn = the rows a party sprite is plotted on (NULL: every row). menu2_tech_screen.md.
-#define ROM_TECH_TM_F 0x3FBBDAL
+// The rows a party sprite is plotted on (NULL: every row): the Tech screen's lines without OBJ, menu_tech_pic.c.
 const uint8_t* mSprRowsOn;
-const uint8_t* mTechObjRows(const CtMenuHost* h) {
-  static uint8_t on[MH]; static int built;
-  if (!h || !h->rom || h->romLen <= ROM_TECH_TM_F + 12) return NULL;
-  if (!built) {
-    const int n = CtRomByte(h->rom, 0x400000L, ROM_TECH_TM_F);
-    int y = 0;
-    for (int i = 0; i + 1 < n && y < MH; i += 2) {             // a direct table: `lines` of one byte
-      const int cnt = CtRomByte(h->rom, 0x400000L, ROM_TECH_TM_F + 1 + i), tm = CtRomByte(h->rom, 0x400000L, ROM_TECH_TM_F + 2 + i);
-      if (!cnt) break;
-      for (int k = 0; k < (cnt & 0x7F) && y < MH; k++) on[y++] = (uint8_t)((tm & 0x10) != 0);
-    }
-    const uint8_t last = y ? on[y - 1] : 1;                    // (past the end the register keeps its last byte)
-    while (y < MH) on[y++] = last;
-    built = 1;
-  }
-  return on;
-}
 static void mBlitSprAnchored(uint8_t* fb, const uint8_t* blob, int cx, int feetY, int dim) {
   int w, hh, x0, y0;
   if (!mSprPlace(blob, cx, feetY, &x0, &y0, NULL, NULL, NULL, NULL)) return;
@@ -1760,7 +1546,7 @@ static void mBlitSprAnchored(uint8_t* fb, const uint8_t* blob, int cx, int feetY
       if (!s[3]) continue;
       int dx = x0 + i, dy = y0 + j;
       if (dx < 0 || dx >= MW || dy < 0 || dy >= MH) continue;
-      if (mSprRowsOn && !mSprRowsOn[dy]) continue;                // (a line whose TM has no OBJ: mTechObjRows)
+      if (mSprRowsOn && !mSprRowsOn[dy]) continue;                // (a line whose TM has no OBJ: menu_tech_pic.c)
       uint8_t* d = fb + ((size_t)dy * MW + dx) * 3;
       int idx = s[3] & 0x0F;
       if (mSprWpn && idx >= 13) {                                  // C2/F5ED's weapon colours (never dimmed)
@@ -1958,130 +1744,55 @@ void CtMenuFormGeom(int panel, int* textX, int* feetY, int* centreX) {
   if (feetY)   *feetY   = 56 + panel * MP_PITCH;     // C2/CE6E[$12 + 2*panel] low byte: 56 / 104 / 152
   if (centreX) *centreX = 168;                       //   ... high byte, 0xA8, the same for all three
 }
-// The Form screen's three panels: the panel array is compacted, so row r shows roster slot pan[r]&0x3F, and a locked
-// entry (bit 6) is dim.
-void mFormSprites(const CtMenuHost* h, uint8_t* fb, const uint8_t* pan) {
-  if (!h || !h->mem) return;
-  for (int r = 0; r < 3; r++) {
-    if (pan[r] & 0x80) continue;
-    int cid = h->mem[BR_PARTY_CHAR_ID + (pan[r] & 0x3F)] & 7;
-    int feet, cx; CtMenuFormGeom(r, NULL, &feet, &cx);
-    mBlitPartySpr(h, fb, cid, cx, feet, (pan[r] & 0x40) ? 1 : 0);
-  }
-}
-// The Tech screen's three panels (the sprite sits left of the text there, centre x 28).
-void mPartySprites(const CtMenuHost* h, uint8_t* fb) {
-  for (int row = 0; row < 3; row++) {                   // (the window's rows: $041A on the Tech screen)
-    CtMenuPanel p;
-    if (!CtMenuPanelData(h->mem, mPanelRowSlot(h->mem, row), &p)) continue;
-    mBlitPartySpr(h, fb, p.charId, MP_SPR_CX_TECH, 56 + row * MP_PITCH, 0);
-  }
-}
-// The Tech screen's Single/Dual/Triple tabs (top right, BG1 tiles 0x164-0x16F). Tab `active` (0/1/2) is drawn in the
-// cream selected palette, the others grey. Each tab is a 2x2 group of 8x8 tiles.
-void mTechTabs(uint8_t* fb, int active) {
-  for (int t = 0; t < 3; t++) {
-    int sel = (t == active) ? 0 : 1;
-    for (int q = 0; q < 4; q++) {                    // TL,TR,BL,BR
-      const uint8_t* g = techTabTiles[t * 4 + q];
-      int ox = (q & 1) * 8, oy = (q >> 1) * 8;
-      for (int yy = 0; yy < 8; yy++)
-        for (int xx = 0; xx < 8; xx++) {
-          int v = g[yy * 8 + xx]; if (!v) continue;  // index 0 transparent
-          const uint8_t* c = techTabPal[sel][v & 15];
-          int dx = techTabX[t] + ox + xx, dy = TECH_TAB_Y + oy + yy;
-          if (dx >= 0 && dx < MW && dy >= 0 && dy < MH) {
-            uint8_t* d = fb + ((size_t)dy * MW + dx) * 3; d[0] = c[0]; d[1] = c[1]; d[2] = c[2];
-          }
-        }
-    }
-  }
-}
-// One panel's "MP Used" row (Tech; string 0x20's last row): the label and, when mpUsed >= 0, that participant's own
-// cost $9890 (C2/BC22, per panel). C2/BA2F sets $0D5E = 4 (BG1 palette 1, red) when the member's MP $9A97 is below the
-// cost. menu2_tech_screen.md.
-void mTechMpUsedOne(const CtMenuHost* h, uint8_t* fb, int panel, int mpUsed, int curMp) {
-  int y = 8 + panel * MP_PITCH + 40;                 // the 4th text row (name/HP/MP at +16/+24/+32)
-  mText(h, fb, "MP Used", 40, y);
-  if (mpUsed >= 0) {
-    if ((curMp & 0xFF) < (mpUsed & 0xFF)) mDim = 6;
-    mNumR(h, fb, mpUsed, 120, y);
-    mDim = 0;
-  }
-}
-
-// The Tech screen's "MP Used" rows draw undimmed for every panel, lead or not.
-void mTechMpUsed(const CtMenuHost* h, uint8_t* fb, int mpSlot, int mpUsed) {
-  for (int slot = 0; slot < 3; slot++) {                 // (rows of the window)
-    CtMenuPanel p;
-    if (!CtMenuPanelData(h->mem, mPanelRowSlot(h->mem, slot), &p)) continue;
-    int y = 8 + slot * MP_PITCH + 40;                // the 4th text row (name/HP/MP at +16/+24/+32)
-    mText(h, fb, "MP Used", 40, y);
-    if (slot == mpSlot && mpUsed >= 0) mNumR(h, fb, mpUsed, 120, y);
-  }
-}
-// The TIME / G box, as C2/F28E: HH:MM from the digit pairs $0404-05 / $0402-03 (C2/F2CC), capped at 99:59 when $0406 !=
-// 0. The cells are tilemap: they show what the last C2/F28D wrote (callers C2/9A3A, A0B7, A238, D3AA), so mClockKept =
-// the pair the last build wrote (hh * 100 + mm, -1 = none), CtMenuClockCells is a frame's build (`kept` = a frame that
-// runs none) and the draw only reads. menu2_equip_change.md.
-static int mClockKept = -1;
-static int mClockNow(const uint8_t* m) {
-  int hh = m[MR_PLAY_CLOCK_HOUR_TENS] * 10 + m[MR_PLAY_CLOCK_HOUR_UNITS], mm = m[MR_PLAY_CLOCK_MINUTE_TENS] * 10 + m[MR_PLAY_CLOCK_MINUTE_UNITS];
-  if (m[MR_PLAY_CLOCK_OVERFLOW]) { hh = 99; mm = 59; }                // overflow cap (C2/F290-F296 default 63/3B)
-  return hh * 100 + mm;
-}
-void CtMenuClockCells(const uint8_t* mem, int kept) { if (!kept || mClockKept < 0) mClockKept = mClockNow(mem); }
-void mTimeGoldOf(const CtMenuHost* h, uint8_t* fb) {
-  const uint8_t* m = h->mem;
-  int c = mClockKept >= 0 ? mClockKept : mClockNow(m), hh = c / 100, mm = c % 100;
-  mText(h, fb, "TIME", MT_X + 8, MT_Y + 24);         // TIME row (y 176)
-  // The separator is tile 0x2D, not the charset ':' (0xE3): C2/F28E builds the clock into the tilemap and writes the
-  // middle cell itself (2F2B2 `LDA $7D / AND #FF00 / ORA #002D / STA $0000,X`). The two are different glyphs.
-  { char t[3]; t[2] = 0;
-    t[0] = (char)('0' + hh / 10); t[1] = (char)('0' + hh % 10);
-    mText(h, fb, t, MT_X + 48, MT_Y + 24);
-    mGlyph(h, fb, 0x2D, MT_X + 64, MT_Y + 24);
-    t[0] = (char)('0' + mm / 10); t[1] = (char)('0' + mm % 10);
-    mText(h, fb, t, MT_X + 72, MT_Y + 24); }
-  int gold = m[BR_GOLD] | (m[BR_GOLD + 1] << 8) | (m[BR_GOLD + 2] << 16);   // $7E2C53 24-bit LE
-  mNumR(h, fb, gold, MT_X + 80, MT_Y + 40);          // gold row (y 192), the value then G on the right
-  mText(h, fb, "G", MT_X + 80, MT_Y + 40);
-}
-
-
 // The ribbon main screen. The ROM shows the selected option's own screen live behind the floating icon box, so:
 //   1) lay the BG2 chrome for this option (marble + that option's window panels), box skipped;
 //   2) draw the option's preview content between the panels;
 //   3) redraw the ribbon box on top, with the six icons and the two arrows.
-void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt) {
+void CtMenuRender(const CtMenuHost* h, uint8_t* fb, int menuOpt, int memberRow, int savePanel) {
   if (!h || !fb) return;
   if (menuOpt < 0) menuOpt = 0; else if (menuOpt > 5) menuOpt = 5;
-  int lead = h->mem ? (h->mem[BR_PARTY_CHAR_ID] & 7) : 0;      // (2) the selected option's screen, live:
-  CtMenuChrome(fb, 0, menuOpt, 0);                   // (1) marble + this option's panels (ribbon box later)
-                                                     //   (the caller sets the char-select context, so the opt-0
-                                                     //    preview's bright box follows the kept cursor)
-  // opt0 (Equip/Status) is a full sub-screen behind the ribbon and follows the kept cursor member (g_charSelChar, set
-  // by the caller).
-  int selCh = (g_charSelChar >= 0) ? g_charSelChar : lead;
+  // (1) marble + this option's panels (ribbon box later); the drawers of Equip, Form and Save lay their own
+  if (menuOpt != 0 && menuOpt != 4 && menuOpt != 5) CtMenuChrome(fb, 0, menuOpt, 0);
   switch (menuOpt) {
-    case 0: mPartyPanels(h, fb, 8, selCh); mPanelAtkDef(h, fb, 8, selCh); mTimeGoldOf(h, fb); mDetailRight(h, fb, selCh, -1); break;  // Equip/Status
-    case 1: mItemNoRows = h->mem && h->mem[MR_BAG_CONFISCATED];    // the confiscation gate of C2/AD50 (C2/AD93)
-            CtMenuRenderItem(h, fb, -1, (h->mem && h->mem[MR_ITEM_LIST_SCROLL] <= 232) ? h->mem[MR_ITEM_LIST_SCROLL] : 0, -1, 0, 0, 1, 1, 0, 0, 0);
-            mItemNoRows = 0; break;   // Item preview: no cursor (not
-            // entered yet), the list at its kept scroll $0416 (C2/9A4D zeroes it on a ribbon move unless $0D88, the
-            // cursor memory, is set). The zeroing rebuilds nothing: a hover kept up while the next tab builds is the
-            // list as it was built. menu2_item_rest.md.
-    case 2: mPartyPanels(h, fb, 24, -1); mPartySprites(h, fb);
-            mTechTabs(fb, (h->mem && h->mem[MR_TECH_TAB] < 3) ? h->mem[MR_TECH_TAB] : 0);   // $0418: 0 after a ribbon move (C2/9A5C),
-            mTechMpUsed(h, fb, -1, -1); break;   // the screen's last tab after its B (C2/9B71 -> C2/B960 redraws no tab)
-    case 3: CtMenuRenderConfig(h, fb, -1, 1, 0, -1, -1); break;   // Config preview: no hand, no bottom bar
+    case 0: {   // (2) the selected option's screen, live. Equip/Status: a full sub-screen behind the ribbon that
+            // follows the kept cursor member ($0412), with no hand
+            const CtMenuEquipState s = { .view = CT_EQUIP_SELECT, .preview = 1, .row = memberRow,
+                                         .brightRow = memberRow };
+            CtFrameEquipMenu f;
+            CtMenuEquipFill(h, &s, &f); CtMenuDrawEquip(h, fb, &f); break; }
+    case 1: {   // Item preview: no cursor (not entered yet), the list at its kept scroll $0416 (C2/9A4D zeroes it on a
+            // ribbon move unless $0D88, the cursor memory, is set). The zeroing rebuilds nothing: a hover kept up while
+            // the next tab builds is the list as it was built. menu2_item_rest.md.
+            // No rows while the bag is confiscated: C2/AD91-AD98 `LDA $0D7E / BNE` -> the ribbon's Item builder (C2/AD50)
+            // skips the row builder C2/AE43, and the back-to-ribbon exit C2/ADC3 only restores the bag (C2/9121), so the
+            // rows stay as C2/ADD0's emptied list left them (leg 125, the Blackbird).
+            CtMenuItemState s = { .cell = -1, .picked = -1, .info = -1 };
+            if (h->mem) { s.scroll = h->mem[MR_ITEM_LIST_SCROLL] <= 232 ? h->mem[MR_ITEM_LIST_SCROLL] : 0;
+                          s.noRows = h->mem[MR_BAG_CONFISCATED]; }
+            CtFrameItemMenu f;
+            CtMenuItemFill(h, &s, &f); CtMenuDrawItem(h, fb, &f); break; }
+    case 2: {   // Tech preview: the party and the tabs alone
+            CtMenuTechState s = { .row = -1, .selSlot = -1, .noList = 1, .tgt = -1 };
+            // $0418: 0 after a ribbon move (C2/9A5C), the screen's last tab after its B (C2/9B71 -> C2/B960 redraws no
+            // tab)
+            s.tab = (h->mem && h->mem[MR_TECH_TAB] < 3) ? h->mem[MR_TECH_TAB] : 0;
+            CtFrameTechMenu f;
+            CtMenuTechFill(h, &s, &f); CtMenuDrawTech(h, fb, &f); break; }
+    case 3: {                                        // Config preview: no hand, no bottom bar
+            CtMenuConfigState s = { .cell = -1, .nameN = -1, .valN = -1 };
+            CtFrameConfigMenu f;
+            CtMenuConfigFill(h, &s, &f); CtMenuDrawConfig(h, fb, &f); break; }
     // Form: the ribbon hover has no hand (the entered screen is this frame plus one hand sprite; cell = -1 as for the
     // Item preview).
-    case 4: CtMenuRenderForm(h, fb, -1, -1, NULL, 0); break;
-    case 5: CtMenuRenderSave(h, fb, -1); break;              // Save preview: no cursor -- the hover draws every row
-                                                             //   bright and no hand
+    case 4: { CtMenuFormState s = { .preview = 1, .cursor = -1, .picked = -1 };
+              CtFrameFormMenu f;
+              CtMenuFormFill(h, &s, &f); CtMenuDrawForm(h, fb, &f); break; }
+    case 5: {   // Save preview: no cursor -- the hover draws every row bright and no hand (CtMenuDrawSave lays its chrome:
+            // the slots' own colours are in it)
+            CtMenuSaveState s = { .cursor = -1, .hoverPanel = savePanel };
+            CtFrameSaveMenu f;
+            CtMenuSaveFill(h, &s, &f); CtMenuDrawSave(h, fb, &f); break; }
   }
-  (void)lead;
   mDrawRibbon(h, fb, menuOpt);                       // (3) ribbon box + icons + arrows
 }
 
@@ -2159,257 +1870,20 @@ int CtMenuAtbSelTick(const uint8_t* rom, long romLen) {
 }
 void CtMenuAtbSelKill(void) { asTask = 0; }                       // C2/E25F `LDA #74 / JSR C2/8255`: slot 2
 int CtMenuAtbSelTyping(void) { return asTask; }
-// BG1's string (C2/EF48 -> C2/EF7E as $FF:C429's op 06 runs it, $5F = 80): 01 a row down, 02 goto ($2E00 + word), 0A the
-// attribute byte, a code >= 10 a cell.
-static void asBg1Map(const CtMenuHost* h, uint16_t map[32][32]) {
-  memset(map, 0, sizeof(uint16_t) * 32 * 32);
-  int idx = CtRomByte(h->rom, h->romLen, 0x3FC42DL) | (CtRomByte(h->rom, h->romLen, 0x3FC42EL) << 8);
-  int x0 = CtRomByte(h->rom, h->romLen, 0x3FC42FL), y0 = CtRomByte(h->rom, h->romLen, 0x3FC430L);
-  int f88 = CtRomByte(h->rom, h->romLen, 0x3FC431L);
-  long a = 0x3F0000L + (CtRomByte(h->rom, h->romLen, 0x3FC457L + 2L * idx) | (CtRomByte(h->rom, h->romLen, 0x3FC458L + 2L * idx) << 8));
-  int pos = y0 * 32 + x0, line = pos, attr = 0;
-  for (int guard = 0; guard < 256; guard++) {
-    int c = CtRomByte(h->rom, h->romLen, a++);
-    if (c == 0x00) break;
-    if (c >= 0x10) { if (pos >= 0 && pos < 32 * 32) map[pos / 32][pos % 32] = (uint16_t)((attr << 8) | c); pos++; continue; }
-    if (c == 0x01) { line += (f88 & 0x80) ? 32 : 64; pos = line; }
-    else if (c == 0x02) { int w = CtRomByte(h->rom, h->romLen, a) | (CtRomByte(h->rom, h->romLen, a + 1) << 8); a += 2; line = pos = w / 2; }
-    else if (c == 0x0A) attr = CtRomByte(h->rom, h->romLen, a++);
-    else break;                                                   // (codes this string does not use)
-  }
-}
-static void asRgb(const CtMenuHost* h, long pal, int ci, uint8_t* d) {   // a BGR555 colour of the ROM, 8-bit per channel
-  int cw = CtRomByte(h->rom, h->romLen, pal + 2L * ci) | (CtRomByte(h->rom, h->romLen, pal + 2L * ci + 1) << 8);
-  int r = cw & 31, g = (cw >> 5) & 31, b = (cw >> 10) & 31;
-  d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
-}
-void CtMenuRenderAtbSel(const CtMenuHost* h, uint8_t* fb, int row) {
-  if (!h || !fb) return;
-  memset(fb, 0, (size_t)MW * MH * 3);                            // the backdrop, CGRAM 0
-  if (!h->rom || h->romLen < 0x400000L) return;
-  // BG2: $FF:C429's op 04 window, in the window colour's cells and the list's ramp (C2/86DD over $FF:BC5E).
-  static uint16_t tm[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
-  memset(tm, 0, sizeof tm);
-  mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC436L, 6), h->mem ? h->mem[MR_CFG_WORK + 6] : 0);
-  mChromeTMPal2L(fb, tm, 2, ctMenuChromePal, mWinGrad(9), 0);
-  // BG1: the string's cells at the VOFS of $FF:BA1B's HDMA (lines 0-79 FFFF, then 0003).
-  static uint16_t map[32][32];
-  asBg1Map(h, map);
-  for (int y = 0; y < MH; y++) {
-    int L = y + 1, line = (L + (L < 80 ? -1 : 3)) & 0xFF;
-    for (int col = 0; col < 32; col++) {
-      uint16_t e = map[line >> 3][col];
-      int t = e & 0x3FF, pl = (e >> 10) & 7, gy = (e & 0x8000) ? 7 - (line & 7) : (line & 7);
-      if (!t) continue;
-      for (int xx = 0; xx < 8; xx++) {
-        int gx = (e & 0x4000) ? 7 - xx : xx, v = 0;
-        if (t >= 0x180 && t < 0x1A4) {                            // $FF:F008, 4bpp
-          long g = 0x3FF008L + 32L * (t - 0x180);
-          int p0 = CtRomByte(h->rom, h->romLen, g + 2 * gy), p1 = CtRomByte(h->rom, h->romLen, g + 2 * gy + 1);
-          int p2 = CtRomByte(h->rom, h->romLen, g + 16 + 2 * gy), p3 = CtRomByte(h->rom, h->romLen, g + 17 + 2 * gy);
-          int bit = 7 - gx;
-          v = ((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1) | (((p2 >> bit) & 1) << 2) | (((p3 >> bit) & 1) << 3);
-        } else if (t >= 0x1A4 && t < 0x1B0) {                     // $FF:F488, the low planes
-          long g = 0x3FF488L + 16L * (t - 0x1A4);
-          int p0 = CtRomByte(h->rom, h->romLen, g + 2 * gy), p1 = CtRomByte(h->rom, h->romLen, g + 2 * gy + 1), bit = 7 - gx;
-          v = ((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1);
-        } else if (t < 0x100 && h->menuFont2bpp) {                // the menu font (C2/968D), the low planes
-          const uint8_t* g = h->menuFont2bpp + t * 16;
-          int bit = 7 - gx;
-          v = ((g[2 * gy] >> bit) & 1) | (((g[2 * gy + 1] >> bit) & 1) << 1);
-        }
-        if (!v) continue;
-        int px = col * 8 + xx;
-        if (px >= MW) continue;
-        long pal = (pl == 4) ? 0x3FCE9AL : 0x3F9C68L;             // CGRAM rows 4 ($9500 <- $FF:CE9A) and 0
-        asRgb(h, pal, v, fb + ((size_t)y * MW + px) * 3);
-      }
-    }
-  }
-  // OBJ: the hand at the row's node of $FF:B7FA's graph ($9380: x, y per six-byte record).
-  { long nd = 0x3FB7FBL + 6L * (row & 1);
-    mHandCursor(h, fb, CtRomByte(h->rom, h->romLen, nd), CtRomByte(h->rom, h->romLen, nd + 1)); }
-  // BG3 (priority 1): the description's map rows ($5240-$543F) at VOFS 1, its characters as C2/FAE9 sent them.
-  for (int y = 0; y < MH; y++) {
-    int line = (y + 2) & 0xFF, r = line >> 3;
-    if (r < 17 || r > 24) continue;
-    for (int col = 0; col < 32; col++) {
-      int e = asW16(0x4E00 + r * 64 + col * 2), t = e & 0x3FF;
-      long o = 16L * (t - 0x100);
-      if (t < 0x100 || o + 16 > (long)sizeof asV3) continue;
-      int gy = (e & 0x8000) ? 7 - (line & 7) : (line & 7);
-      for (int xx = 0; xx < 8; xx++) {
-        int gx = (e & 0x4000) ? 7 - xx : xx, bit = 7 - gx;
-        int v = ((asV3[o + 2 * gy] >> bit) & 1) | (((asV3[o + 2 * gy + 1] >> bit) & 1) << 1);
-        if (!v) continue;
-        asRgb(h, 0x3F9C78L, v, fb + ((size_t)y * MW + col * 8 + xx) * 3);   // BG3 palette 4: $FF:9C78
-      }
-    }
-  }
+// The selector this frame, the cursor on `row`: its hand at the row's node of $FF:B7FA's graph ($9380: x, y per
+// six-byte record) and the description as the typewriter has left it in BG3 (its map rows $5240-$543F, its characters as
+// C2/FAE9 sent them).
+void CtMenuAtbSelFill(const CtMenuHost* h, int row, CtFrameAtbSel* f) {
+  f->windowColour = h->mem ? h->mem[MR_CFG_WORK + 6] : 0;
+  long nd = 0x3FB7FBL + 6L * (row & 1);
+  f->hand.on = 1;
+  f->hand.x = CtRomByte(h->rom, h->romLen, nd); f->hand.y = CtRomByte(h->rom, h->romLen, nd + 1);
+  for (int r = 0; r < CT_ATBSEL_ROWS; r++)
+    for (int col = 0; col < 32; col++) f->cell[r][col] = (uint16_t)asW16(0x4E00 + (CT_ATBSEL_ROW0 + r) * 64 + col * 2);
+  memcpy(f->chars, asV3, sizeof f->chars);
 }
 
-static int mSavePromptOn = 0, svLastCursor = -1, mSaveHoverPanel = -1;
-void CtMenuSavePromptUp(int on) { mSavePromptOn = on; }
-// B off the Save screen (C2/9A98 -> C2/9B71 -> C2:9B83[5] = C2/D0DB) only sets $0D13 = 19: nothing is redrawn, so the
-// ribbon's Save preview is the screen's last picture -- the rows (bright: the preview's HDMA has no band channel), no
-// hand, and the summary panel of the slot the cursor left. A preview built by the ribbon (its row loop C2/D10D leaves
-// `$79` = 3, which C2/D36C draws as no panel) has none. `slot` = that panel's slot, -1 = a built preview.
-void CtMenuSetSaveHoverPanel(int slot) { mSaveHoverPanel = slot; }
-void CtMenuRenderSavePrompt(const CtMenuHost* h, uint8_t* fb, int sel) {
-  if (!h || !fb || (sel != 3 && sel != 4)) return;
-  // $FF:C16F through C2/ED31 (C2/D4BB): op 08 (C2/F332, the BG2 buffer $3E00), op 02 (the backup of (2, 2) 28 x 12), op 04,
-  // the window. It is BG2, like the Save chrome, so it takes the chrome's ramp and, on the non-cursor rows' lines, the
-  // band's half colour math (C2/D4BB leaves the band where the list's cursor put it); its cells are the window
-  // colour's (C2/C511 / C2/ED08).
-  static uint16_t tm[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
-  memset(tm, 0, sizeof tm);
-  if (h->rom && h->romLen > 0x3FC16FL + 17 && CtRomByte(h->rom, 0x400000L, (long)(0x3FC16FL + 10)) == 0x04)
-    mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC16FL + 11, 6), h->mem ? h->mem[MR_CFG_WORK + 6] : 0);
-  memset(mHalfBand, 0, sizeof mHalfBand);
-  if (svLastCursor >= 0)
-    for (int i = 0; i < CT_MENU_SAVE_SLOTS; i++)
-      if (i != svLastCursor) for (int yy = 16 + i * 32; yy < 48 + i * 32; yy++) mHalfBand[yy] = 1;
-  // ...but not under the prompt: C2/D4BB sets $0D13 = 75 (C2/D4D5 puts back 59), switching on HDMA channel 5 ->
-  // $2129 (window 2's right edge) from FF/BAE3's table (`10 00 50 EF 01 00`: lines 16-95 = 0xEF), and the Save screen's
-  // register record (FF:BCE6 = $2123..$212F: W1 16..239, W2 left FF:BCEB = 0xB0, $212B = 08 -> the colour window is W1
-  // XOR W2) takes x 176..239 of those lines out of the colour math, the ramp and the band.
-  int w2On = mRibbonW2On; int16_t w2Save[MH][2]; memcpy(w2Save, mRibbonW2, sizeof w2Save);
-  if (h->rom && h->romLen > 0x3FBCEBL) {
-    for (int y = 0; y < MH; y++) { mRibbonW2[y][0] = 1; mRibbonW2[y][1] = 0; }
-    long t = 0x3FBAE3L; int line = 0;
-    for (int g = 0; g < 16 && CtRomByte(h->rom, 0x400000L, (long)(t)) && line < MH; g++, t += 2) {
-      int n = CtRomByte(h->rom, 0x400000L, (long)(t)) & 0x7F, r = CtRomByte(h->rom, 0x400000L, (long)(t + 1));
-      for (int k = 0; k < n && line < MH; k++, line++) { mRibbonW2[line][0] = CtRomByte(h->rom, 0x400000L, (long)(0x3FBCEBL)); mRibbonW2[line][1] = (int16_t)r; }
-    }
-    mRibbonW2On = 1;
-  }
-  mChromeTMPal2L(fb, tm, 2, ctMenuChromeSavePal, mWinGrad(5), 0);
-  mRibbonW2On = w2On; memcpy(mRibbonW2, w2Save, sizeof w2Save);
-  memset(mHalfBand, 0, sizeof mHalfBand);
-  mText(h, fb, "Erase", 188, 28);
-  mText(h, fb, "old",   188, 40);
-  mText(h, fb, "save?", 188, 52);
-  mText(h, fb, "Yes",   200, 64);
-  mText(h, fb, "No",    200, 80);
-  mHandCursor(h, fb, 184, (sel == 3) ? 63 : 79);       // $7E:9380 records 3 / 4
-}
-
-// Forward declarations: both live with the boot Load screen further down, and this screen draws the same glyphs.
-// The Save screen's VWF fields (C2/D296 the slot rows, C2/D3AD the era caption): C2/F90C -> the glyph emitter C2/5DC4,
-// advance = C2/60E6[code - 0xA0], over the 12 px glyphs at C2/2060 + code*24. The ROM's strings are pre-padded and the
-// padding is the centring, so they are drawn left-aligned (spaces advance 4 px). vwf_engine.md.
-static void svVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x0, int y) {
-  if (!s || !*s) return;
-  if (h->vwfWidth && h->vwfDraw) { h->vwfDraw(fb, s, x0, y, ctLoaderVwfTone); return; }
-  mText(h, fb, s, x0, y);        // no VWF on this host -> the 8x8 menu font
-}
-static uint8_t svSnap[MH * MW * 3];
-void CtMenuRenderSave(const CtMenuHost* h, uint8_t* fb, int cursor) {
-  if (!h || !fb) return;
-  svLastCursor = cursor;
-  int panelSlot = cursor >= 0 ? cursor : mSaveHoverPanel;   // the summary panel's slot (the hover's: the one left)
-  // the background (the BG2 chrome) is laid by the caller (CtMenuChrome)
-  // cursor < 0 = the ribbon's hover preview: every row bright, no hand
-  if (cursor >= CT_MENU_SAVE_SLOTS) cursor = CT_MENU_SAVE_SLOTS - 1;
-  // The two non-cursor slot rows are in the ROM's windowed half colour math band, which it moves with the cursor
-  // (`math=07 half=1` on the non-cursor rows' 32 lines, W1 = 16..239), so the chrome is laid again with the band
-  // (mChromeTMPal2L), and the text below takes the same math.
-  if (cursor >= 0) {
-    memset(mHalfBand, 0, sizeof mHalfBand);
-    for (int i = 0; i < CT_MENU_SAVE_SLOTS; i++)
-      if (i != cursor) for (int yy = 16 + i * 32; yy < 48 + i * 32; yy++) mHalfBand[yy] = 1;
-    CtMenuChrome(fb, 6, 5, 0);
-    memset(mHalfBand, 0, sizeof mHalfBand);
-    memcpy(svSnap, fb, sizeof svSnap);
-  }
-  // The three slot buttons are the BG2 chrome (beveled tiles 0x300-0x313 at tile rows 2-5/6-9/10-13 = y 8/40/72, each
-  // 32 px tall, cols 2-29), laid by CtMenuChrome; only the per-slot text is drawn here: the slot number and the chapter
-  // title or "No data". The bottom panels are the cursor slot's, as on the boot Load screen, and stay blank while the
-  // cursor sits on an empty one.
-  CtMenuSaveSummary cur; int curUsed = 0; memset(&cur, 0, sizeof cur);
-  for (int i = 0; i < CT_MENU_SAVE_SLOTS; i++) {
-    int y = 16 + i * 32;                                  // slot i button top = BG2 tile rows 2/6/10 (y16/48/80)
-    mDim = 4;                                             // Save text = the entered-Save BG3 palette 4 (231 body)
-    char num[2] = { (char)('1' + i), 0 };
-    // The slot number is VWF too, centred in the button's first four tiles, x[16,48), with the expression the row text
-    // uses in x[80,208) (the advances are C2/60E6's).
-    { int nw = h->vwfWidth ? h->vwfWidth(num) : (int)strlen(num) * 8;
-      svVwf(h, fb, num, 16 + (32 - nw) / 2, y + 12); }
-    CtMenuSaveSummary s;
-    // The slot row is the chapter title: `C2/D26D-D288` reads the save file's storyline byte (slot+0x0603 = record 4 =
-    // $7F:0000), walks the threshold table FF/D024 for the largest index whose entry it is >=, and draws string
-    // FF/D03E[X] (index 0x1A = "No data"), the pair CtMenuLoaderChapter ports for the boot Load screen. `C2/D296`
-    // renders it through the VWF (C2/F90C) into the buffer at $0DC5, at y+12, in the x[80,208) field.
-    int used = CtMenuSaveSlot(h, i, &s) && CtMenuSaveSlotValid(h->sram, h->sramLen, i);
-    int story = used ? h->sram[CtMenuSaveSlotBase(i) + 0x0603] : 0;   // C2/D276 LDA $300603,X
-    svVwf(h, fb, CtMenuLoaderChapter(story, used), 80, y + 12);
-    if (used && i == panelSlot) { cur = s; curUsed = 1; }
-    mDim = 0;
-    // The hand's ink box lands at (x8..23, y31..42 + 32*i): the sprite's opaque pixels sit at local (x0..15, y2..13)
-    // in the FF/9CF0 tile, so the top left is (MI_HX, y+13) (menu_open_items.md 4.2).
-    if (cursor >= 0 && i == cursor && !mSavePromptOn) mHandCursor(h, fb, MI_HX, y + 13);   // (the prompt holds the
-                                                                                            //  nav hand: $54 = 3 / 4)
-  }
-  // The two bottom panels: the boot Load screen's fields (CtMenuRenderLoader), same offsets and x, nine pixels higher
-  // (era 140, TIME 160, gold 176, Save # 192, party rows 136 / 160 / 184). The era caption is C2/D3AD: $98C2 =
-  // savefile+0x05F3 & 0x1FF -> the FF/D296 nibble table -> FF/D396[era] (CtMenuLoaderEra). boot_loader.md.
-  if (h->sramPanel && panelSlot >= 0) {       // the panel C2/D32C last drew: after a save it is a frame behind the rows
-    CtMenuHost hp = *h; hp.sram = h->sramPanel;
-    memset(&cur, 0, sizeof cur);
-    curUsed = CtMenuSaveSlot(&hp, panelSlot, &cur) && CtMenuSaveSlotValid(hp.sram, hp.sramLen, panelSlot);
-  }
-  if (curUsed) {
-    mDim = 0;
-    svVwf(h, fb, CtMenuLoaderEra(cur.locId), 32, 140);
-    mText(h, fb, "TIME", 24, 160);
-    { char t[3]; t[2] = 0;
-      t[0] = (char)('0' + cur.hh / 10); t[1] = (char)('0' + cur.hh % 10);
-      mText(h, fb, t, 64, 160);
-      mGlyph(h, fb, 0x2D, 80, 160);                                  // the ROM's ':' separator tile
-      t[0] = (char)('0' + cur.mm / 10); t[1] = (char)('0' + cur.mm % 10);
-      mText(h, fb, t, 88, 160); }
-    mNumR(h, fb, cur.gold, 96, 176);
-    mText(h, fb, "G", 96, 176);
-    mText(h, fb, "Save", 24, 192);
-    mGlyph(h, fb, 0xEE, 64, 192);                                    // the ROM's '#' tile
-    mNumR(h, fb, cur.saveNo, 104, 192);
-    // ...and the saved party (C2/D1C1 reads slot+0x0580, C2/D1D3 the sheet at slot+0x0200 + id*0x50).
-    { const uint8_t* sr = h->sramPanel ? h->sramPanel : h->sram; unsigned base = CtMenuSaveSlotBase(panelSlot);
-      static const int PY[3] = { 136, 160, 184 };
-      for (int j = 0; j < 3; j++) {
-        int id = sr[base + 0x0580 + j];
-        if (id & 0x80) continue;
-        const uint8_t* sheet = sr + base + 0x0200 + (size_t)(id & 7) * 0x50;
-        int py = PY[j];
-        mBlit16(fb, ctLoaderIcon[id & 7], 120, py);
-        mText(h, fb, CtGetName(id & 7), 144, py);
-        mText(h, fb, "LV", 192, py);       mStatCap(h, fb, sheet[0x12], 7, 232, py);   // string 17: cap 7
-        mText(h, fb, "HP", 144, py + 8);   mNumR(h, fb, sheet[3] | (sheet[4] << 8), 184, py + 8);
-        mText(h, fb, "MP", 192, py + 8);   mNumR(h, fb, sheet[7] | (sheet[8] << 8), 232, py + 8);
-      } }
-  }
-  // The band's text: `math=07` has BG3 in the mask, so a non-cursor row's text takes the fixed colour (the list's
-  // ramp, mWinGrad(5)) before the halve, in the Load screen's order (clamp at 0, halve, cap). The text is what differs
-  // from the chrome laid above.
-  if (cursor >= 0) {
-    const int8_t* d5 = mWinGrad(5);
-    for (int i = 0; i < CT_MENU_SAVE_SLOTS; i++) {
-      if (i == cursor) continue;
-      for (int yy = 16 + i * 32; yy < 48 + i * 32; yy++)
-        for (int xx = 16; xx <= 239; xx++) {
-          size_t o = ((size_t)yy * MW + xx) * 3;
-          if (!memcmp(fb + o, svSnap + o, 3)) continue;
-          for (int c = 0; c < 3; c++) {
-            int v = (fb[o + c] >> 3) + d5[yy];
-            if (v < 0) v = 0;
-            v >>= 1;
-            if (v > 31) v = 31;
-            fb[o + c] = (uint8_t)((v << 3) | (v >> 2));
-          }
-        }
-    }
-  }
-}
+// (the Save screen and its overwrite prompt: menu_save.c, menu_save_pic.c)
 
 // (the load screen: menu mode 0, screen $0E: menu_load.c)
 

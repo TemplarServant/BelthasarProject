@@ -1372,8 +1372,8 @@ Yes -- f100-f730 0 differ); checks `menu-save-slot-colours-and-post-save-frames-
 * **Each slot in its own colour.** C2/D266 reads every VALID save's colour (`LDA $300591,X / AND #07 / STA $0D79,Y`, the
   save's own $2991); C2/D329 draws the slot with `$0D8C` = that colour: C2/ECDB -> C2/EDD3 `$0D47` = colour * 20 (the open's
   C2/9724 lays all eight colour sets as tiles 0x300 + 20 v), the palette row slot + 1, C2/ED08 putting FF/B210 + 16 v on
-  its colours 8-15. MEASURED: `$0D79` 00 -> 03 after the save. Port: menu.c `CtMenuSaveSlotColours` (from the SRAM image
-  each frame), `mSlotGlyph` / `mChromeInk`.
+  its colours 8-15. MEASURED: `$0D79` 00 -> 03 after the save. Port: menu_save.c `mSaveSlotsFill` (from the SRAM
+  image each frame, into the screen's part), menu.c `mSaveSlotColours`, `mSlotGlyph` / `mChromeInk`.
 * **The save's frames.** C2/CF37 = the jingle, `$0D49,X` = FF, `JSL FF/F9FB` (the write), `JSR C2/821E` (a frame),
   C2/D19F, `JMP C2/821E` (another); then C2/CF21 queues the rows' uploads (FC0D: BG2 rows, CF30: BG3 glyphs) and C2/D32C
   redraws the summary panel. MEASURED: the A at 520 -> the row (title and colour) at f523, the panel at f524 -- two and
@@ -1390,12 +1390,12 @@ Yes -- f100-f730 0 differ); checks `menu-save-slot-colours-and-post-save-frames-
   x 176..239 of lines 16-95 leave the colour math -- no ramp, no band under the prompt (--hdma: `W2=176..239` lines
   17-96). The prompt holds the screen's ONE nav hand, so the slot list shows none. MEASURED (owsave2): the prompt in
   colour 3's bricks; and on com_jogo_salvo (colour 0) the generated window is 0 px against the oracle over all 64 x 80.
-  Port: menu.c `mRomWindowCells`, `CtMenuRenderSavePrompt`, `CtMenuSavePromptUp`; src/data/menu_saveprompt.h removed.
+  Port: `mRomWindowCells`, menu_save_pic.c `savePrompt`, `CtMenuSaveState.prompt`; src/data/menu_saveprompt.h removed.
 * **The ribbon's Save preview after B** is the screen's last picture: C2/9A98 -> C2/9B71 -> C2:9B83[5] = C2/D0DB only sets
   `$0D13` = 19 (the preview's HDMA, no band channel), so the rows show bright, no hand, and the summary panel of the slot
   the cursor left stays. A preview the ribbon BUILDS (moving onto the tab) ends C2/D10D's row loop with `$79` = 3, which
   C2/D36C draws as no panel. MEASURED (owsavecol, B at 640): "Present / TIME 00:02 / 600G / Save # 1" and the party.
-  Port: `CtMenuSetSaveHoverPanel`, field.c `menuSaveHoverPanel` (reset when the ribbon moves or the menu opens).
+  Port: `CtMenuSaveState.hoverPanel`, field.c `menuSaveHoverPanel` (reset when the ribbon moves or the menu opens).
 * Found on the way: tools/menu_audit_cmp.py ran the port on the repo's own `ct_sram.srm`, so the save drive wrote a test
   save there (restored to an erased cart; the drive now gets its own erased battery, CT_SRAM + CT_SRAM_FRESH), and
   `menu-save-overwrite-prompt` had been pinned on whatever that file held (now CT_SRAM_FRESH=1).

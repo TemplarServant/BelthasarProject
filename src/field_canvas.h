@@ -49,7 +49,6 @@ extern int g_fillBoxDy;
 // The field's VRAM image (word-addressed) and what is known of it.
 extern uint16_t g_fieldVram[0x8000];
 void fieldLowKnown(int lo, int n, int known);     // words lo..lo+n-1 of the image: (not) known
-int fieldOamRenderOn(void);
 int fieldPrioLayer(int pv);
 
 extern const uint8_t* menuFont;     // CT_ASSET_MENUFONT: raw 2bpp, tile = char code

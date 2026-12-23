@@ -118,6 +118,7 @@ macOS integration's interface).
 | `field_winrom.c` | The field window from the ROM: its tiles and map in the saved colour (C0/6E5C, C0/29F7, C0/2B78) and the field NMI's map uploads, moved out of `field.c` unchanged. |
 | `field_collide.c` | The field's collision: the per-tile planes (from WRAM or CT_ASSET_COLLISION), the tile fetch and the player's feeler path C0/8A6D (`fieldPlayerCollide`), moved out of `field.c` unchanged. |
 | `field_wide.c` | The field's picture past the game's view (the widescreen and the taller picture, mods): the map's wrap (`fieldBaseAt`), the wide view's mask and place, the hidden layers, the Steam data's art past a room's edge, the still layers, the BG3 row scroll and `fieldBeyondPixel`, moved out of `field.c` unchanged. |
+| `field_wide_scenes.c` | The widescreen's adjustments scene by scene (a mod): a table of the objects a script places, shows or hides beside the 256 view, and where their picture stands meanwhile; and the objects whose own loop recolours them at every pass. It reads the scene and writes nothing to it (disasm/notes/wide_side_scenes.md). |
 | `field_tall.c` | The field's extra lines and the widescreen's sides (mods): which pictures get the taller picture's bands, their rows from the map, the world and the stages, the boxes and sprites past the view (`fieldTallRows`), and `fieldWideSides`, moved out of `field.c` unchanged. |
 | `field_tilecopy.c` | The field's tile DMAs (FD/E022's, a fight's held a frame) and its picture following the ROM's tilemap uploads: the streamed windows, the tile-copy drain, the field IRQ's tile and map jobs and the tile animation pass, moved out of `field.c` unchanged. |
 | `field_load.c` | The field's location load (`fieldLoad`), the exit staging C0/9CF5 and exit plane C0/A66B, the treasure probe, the $7E lifetime probe and the debug captures that sat with them, moved out of `field.c` unchanged. |
@@ -141,8 +142,10 @@ macOS integration's interface).
 | `map_layers.c` | a pixel of the field's map worked out from its layers (the rules of scene.c's bake, one pixel at a time); checked against the canvas by CT_LAYERCHECK; draws what window 1 shows, the split arena rows and a fight's layer alone |
 | `field_menubuf.c` | The menu's tilemap buffers ($7E:3E00-$5DFF) as the field host models them: C2's writers it follows (window programs, tabs, equip and list screens), the four records into VRAM and their drain C2/8663, moved out of `field.c` unchanged. |
 | `field_sprite.c` | The field's sprites: the sprite-animation player (`animTickActor`), the sprite pixel plot with priority halves, window clip and stencil (`spritePixels`, `drawSprite`), the boot OBJ sheet and the OAM pass (`fieldOamDraw`), moved out of `field.c` unchanged. |
-| `host_world.c` | The overworld in the Belthasar program: the world loader (C2/2C1D and its OBJ half), the placement on entry, the compositor (mode 7 map, BG3, the OBJ layer, window 1, the gauge and the world map) and the load costs. The overworld engine itself is `world.c`; `host_world.h` is what `field.c` calls, `field_host.h` what the host's parts use of `field.c`. |
-| `host_text.c` | The text the Belthasar program draws: the dialogue font and its glyphs, the field's text box and its window, the decision box, the menu font, and the name-entry screen. `host_text.h` is its interface. |
+| `field_hd.c` | Which of the field's figures take other art on the enlarged picture (every piece has to show what its ids name) and where each sprite entry shows. The drawing is `hdraster.c`'s. |
+| `host_world.c` | The overworld in the Belthasar program: the world loader (C2/2C1D and its OBJ half), the placement on entry, the frame's parts its picture is drawn from and the load costs. The overworld engine itself is `world.c`; `host_world.h` is what `field.c` calls, `field_host.h` what the host's parts use of `field.c`. |
+| `world_pic.c` | The overworld's drawers: the map's view (BG1-BG3, the OBJ layer, window 1, the colour math), the time gauge, the world map and the frames between. They read the frame's parts (`frame.h`) alone: no `World`, no WRAM, no VRAM. |
+| `host_text.c` | The text the Belthasar program draws: the dialogue font and its glyphs, the field's text box and its window, the decision box and the menu font. `host_text.h` is its interface. |
 | `battle_draw.c` | The battle's picture, drawn over the host's composed frame: the HUD strip, the combatants (stance, pose engines, enemy sheets), the effects' sprites, the popups, the results box and the target hand. `battle_draw.h` is what the host calls; `field_canvas.h` is what a drawer in its own file uses from the host's compositor (the plot, the per-pixel records, the field's VRAM image). |
 | `field_cost.c` | What the field's reload after a menu costs, priced from the ROM's control flow (`C0/01A5`, `C0/286C`). |
 | `world.c` | The overworld: camera and scroll engine (bank `$C2`), mover, tilemap streaming, the ambient-object VM, party followers. |
@@ -164,16 +167,25 @@ macOS integration's interface).
 | `battle_pc.c` | A PC's physical: the walk to the target, the bank-CE engage choreography on mvLive, and the linear slide every move op shares (C1/6299, CF/F113). |
 | `battle_ai.c` | The enemy AI interpreter (CC/8B08's scripts: conditions, the action cursor, targeting and its redirects, the counter turn). `battle_ai.h` is what `battle.c` calls; `battle_internal.h` is what the module's files use of `battle.c`; `battle_rom.h` holds the offsets of the ROM tables the module reads. |
 | `menu.c` | The X-menu screens. `menu_priv.h` declares what it shares with the `menu_*.c` files split out of it. |
-| `menu_shop.c` | The shop (menu mode 2, screen `$0C`): buy, sell, the quantity windows and the equip sub-mode's picture, moved out of `menu.c` unchanged. |
-| `menu_load.c` | The load screen (menu mode 0, screen `$0E`): the slot rows, the faces and the cursor, moved out of `menu.c` unchanged. |
-| `menu_config.c` | The Config screen (menu screen 4) and its toggle machine, moved out of `menu.c` unchanged. |
-| `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu.c` unchanged. |
-| `menu_tech.c` | The Tech screen (menu screen 3): the tech lists, the MP-used line and the tabs' picture, moved out of `menu.c` unchanged. |
-| `menu_form.c` | The Form screen (menu screen 5, C2/C621) and the exchange with reserves (screen 7, C2/C7A6), moved out of `menu.c` unchanged. |
-| `menu_equip.c` | The Equip/Status screen (menu screen 1): the gear slots, the candidate list both gear substates draw, and the gear panel's entry slide and way back (C2/A71E, C2/A7B7, C2/A85C), moved out of `menu.c` unchanged. |
+| `menu_shop.c` | The shop (menu mode 2, screen `$0C`): buy, sell, the quantity windows and the equip sub-mode, and the fill of its frame part (`CtMenuShopFill`). |
+| `menu_shop_pic.c` | The shop's drawer: it reads `CtFrameShop` (`frame.h`) alone, no WRAM. That part borrows the shop's two tilemaps for the frame. |
+| `menu_load.c` | The load screen (menu mode 0, screen `$0E`): the cursor and its graph, and the fill of its frame part (`CtMenuLoaderFill`). |
+| `menu_config.c` | The Config screen (menu screen 4): its toggle machine, and the fill of its frame part (`CtMenuConfigFill`). |
+| `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu.c` unchanged; and the fill of the Save screen's frame part (`CtMenuSaveFill`). |
+| `menu_save_pic.c` | The drawer of the save and load screens and the overwrite prompt: it reads `CtFrameSaveMenu` (`frame.h`) alone, no WRAM or SRAM. |
+| `menu_tech.c` | The Tech screen (menu screen 3): the tech lists and their costs, and `CtMenuTechFill`, which describes the screen as a frame part (`CtFrameTechMenu`). |
+| `menu_tech_pic.c` | The Tech screen's drawer: reads that part alone, no WRAM. |
+| `menu_form.c` | The Form screen (menu screen 5, C2/C621) and the exchange with reserves (screen 7, C2/C7A6): their rosters and cursor, and the fills of their frame parts (`CtMenuFormFill`, `CtMenuExchFill`). |
+| `menu_form_pic.c` | The drawers of the Form screen (its ribbon preview too) and of the exchange, windows included: they read `CtFrameFormMenu` / `CtFrameExchMenu` (`frame.h`) alone. The exchange's part borrows the wave's and the prompt's tile buffers for the frame. |
+| `menu_equip.c` | The Equip/Status screen (menu screen 1) as a frame part: `CtMenuEquipFill` fills `CtFrameEquipMenu` from the WRAM image and a `CtMenuEquipState` (the gear slots, the candidate list and its preview, the entry slide and way back C2/A71E, C2/A7B7, C2/A85C). |
+| `menu_equip_pic.c` | The drawer of that part, `CtMenuDrawEquip`: no WRAM. Also the shared pieces of the party's column (the hand, the ATK/DEF row, the text layer the slides move). |
+| `menu_pic.c` | The menus' drawers that read a frame part alone (`frame.h`), no WRAM: the Item screen (filled by `menu.c` `CtMenuItemFill`) and the lists' scroll bar. |
+| `menu_config_pic.c` | The drawers of the Config screen (filled by `menu_config.c` `CtMenuConfigFill`) and of the battle-mode selector (`menu.c` `CtMenuAtbSelFill`), from their frame parts alone, no WRAM. |
+| `menu_name_pic.c` | The naming screen's drawer: it reads `CtFrameNaming` (`frame.h`, filled by `field_menu.c`) alone, no WRAM. |
 | `menu_cost.c` | What the menu's open costs, priced instruction by instruction. |
-| `title_intro.c` | The title sequence as the overlay's own machine (the `$C3` script interpreter and its NMI hooks), not a recording. |
-| `title_intro_mods.c` | The title sequence's picture at the host's options (wider, sharper, frames between: `CtTitleIntroRenderEx`). A mod, outside the ROM mandate; compiled as part of `title_intro.c`, whose static compositor it draws with. |
+| `title_intro.c` | The title sequence as the overlay's own machine (the `$C3` script interpreter and its NMI hooks), not a recording; the credits run on it too. What it shows is a frame part, `CtFrameTitle` (`frame.h`). |
+| `title_pic.c` | The drawer of the title and the credits: reads that part alone, nothing of the machine. |
+| `title_intro_mods.c` | The title sequence's picture at the host's options (wider, sharper, frames between: `CtTitleIntroRenderEx`). A mod, outside the ROM mandate; compiled as part of `title_pic.c`, whose static compositor it draws with. |
 | `audio.c` | The sound system: the bank `$C7` driver upload, the song loader, the command channel, and pricing of each transfer on SPC time. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead. |
 | `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; the references and tests `lockstep.c`, `fuzz.c`, `mixer_replay.c`, `mixer_dsp.c`, `timing_build.c`. |
 | `seq_stage.c`, `seq_stagelib.c` | The `$C3` stage machine every sequence stage shares (declared in `seq_race.h`): the script interpreter `C3/0AFF`, the overlay and common init, the stage NMI and its song check, the fades, the curtain `C3/01E4`; and the overlay's routines several entries call (the RNG `C3/02DD`, the stars, the mode-7 matrix). |
@@ -199,6 +211,7 @@ macOS integration's interface).
 | `present.c` | The presenter: the window and its backend behind one interface; the SDL_Renderer and OpenGL 3.3 backends. |
 | `present_vk.c` | The Vulkan backend (headers only; the driver's loader is reached through SDL at run time). |
 | `motion.c` | Mods: what each pixel of the picture moves with (its owner), and the redraw at a higher internal scale or between two frames. |
+| `hdraster.c` | Mods: a field figure drawn from other art than its tiles, on the enlarged picture: the three test sources, what shows at each pixel, the census. No pack yet (docs/DECOUPLING_PLAN.md, P6). |
 | `fieldnative.c` | Mods: the field's frames between drawn natively from the map's layers and the sprites' own pixels. |
 | `widext.c` | Mods: the loader of `ct_wide.dat`, the Steam release's widescreen margins, read from the player's own copy by `tools/steam_wide.py` ([WIDESCREEN.md](WIDESCREEN.md)). |
 | `scene_art.c`, `art/entry3_sides.h` | Mods: the scene adjustments' new art for the special scenes; `art/entry3_sides.h` is generated by `tools/scene_art_entry3.py` and holds no ROM pixel ([WIDESCREEN.md](WIDESCREEN.md)). |

@@ -8,6 +8,7 @@
 #include "assets.h"
 #include "motion.h"
 #include "frame.h"
+#include "hdraster.h"
 
 typedef struct { int gen, ai, frame, delay, loops, lastFacing, half; } AnimPlay;
 typedef struct { const uint8_t* base; int W, H, camX, camY, cw, ch;   // (W x H: the map, which wraps)
@@ -18,7 +19,6 @@ static inline CtStencilSrc ctFrameMapStencil(const CtFrameMap* m) {
   return s;
 }
 
-extern int g_drawSpriteOff;            // the OAM pass draws this frame: drawSprite plots nothing
 extern uint8_t g_bootOam[0x220];
 extern uint16_t g_bootVram[0x8000];
 extern int g_bootHave;
@@ -35,20 +35,20 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
                  int topPrio, int botPrio, int ox, int oy, uint8_t* front, int winClip, uint8_t* allMask,
                  const CtStencilSrc* sten, const CtFrameWindows* fw);
 int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, int af, int sx, int sy,
-               uint8_t* front, int topPrio, int botPrio, int rotStart, int rotSpan, int rotPhase,
-               int blobStart, int blobN, const uint16_t* blobBGR, int winClip, uint8_t* allMask,
-               const uint8_t* shadowRow, const CtStencilSrc* sten, const CtFrameWindows* fw);
-int fieldOamRenderOn(void);
+               uint8_t* front, int topPrio, int botPrio, uint8_t* allMask, const uint8_t* shadowRow, const CtStencilSrc* sten,
+               const CtFrameWindows* fw);
 void fieldLowKnown(int lo, int n, int known);
 void fieldBootObjSheet(const uint8_t* s);
 void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, const uint16_t* vramOv,
                         const uint8_t* cgramOv, int boot);
+int ctSheetUnitPixels(const uint8_t* blob, uint32_t len, int frame, int unit, uint8_t out[256]);
+void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene);
 // What became of the pass's priority-0/1 pixels, for the traces (CT_ACTDBG): lost to BG1 / BG2, shown where the window
 // took them away, on the screen in all; and object `lead`'s own: his pixels shown, and whether every entry of his is 0/1.
 typedef struct CtObjCensus { int lead; int cut, win, drawn; int leadShown, leadLow; } CtObjCensus;
 int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, int viewY, int winOn,
                  const CtStencilSrc* sten, CtMotFrame* mot, const CtFrameWindows* fw,
-                        CtObjCensus* cen);
+                 CtObjCensus* cen, CtHdFrame* hd);   // (hd: the replaced figures of field_hd.h, or NULL)
 void fieldDumpObjRow(CtScene* vm, int o, int frame);
 int fieldPrioLayer(int pv);
 #endif

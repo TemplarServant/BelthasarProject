@@ -652,7 +652,6 @@
         "seq-gwarp-82-xlat-lockstep",
         "seq-gwarp-83-xlat-lockstep",
         "seq-gwarp-xlat-lockstep",
-        "seq-hdma-walker-vs-oracle",
         "seq-ppu-race-vs-oracle",
         "seq-race-xlat-lockstep",
         "seq-race-xlat-stage-handoff",
@@ -1479,7 +1478,6 @@
         "seq-credits-pages-vs-oracle",
         "seq-credits-timeline",
         "seq-credits-vs-oracle",
-        "seq-hdma-walker-vs-oracle",
         "shop-buy-sell-ram-vs-oracle",
         "shop-equip-mode-vs-oracle",
         "shop-screens-vs-oracle",
@@ -4478,12 +4476,25 @@
         "seq-credits-pages-vs-oracle",
         "seq-credits-timeline",
         "seq-credits-vs-oracle",
-        "seq-hdma-walker-vs-oracle",
         "title-intro-logo-vs-oracle",
         "title-intro-swing-vs-oracle"
       ],
       "sha256": "f194a21c61be0011cc2b7d2472a94f4629169dfeaab007bb1ee45ede32c86d51",
       "size": 89793,
+      "present_when_recorded": true
+    },
+    {
+      "path": "src/title_pic.c",
+      "kind": "unknown",
+      "regenerable": false,
+      "how": "The title's drawer, in the repository.",
+      "used_by": [
+        "seq-credits-vs-oracle",
+        "title-intro-logo-vs-oracle",
+        "title-intro-swing-vs-oracle"
+      ],
+      "sha256": null,
+      "size": 13583,
       "present_when_recorded": true
     },
     {
@@ -5136,18 +5147,6 @@
       ],
       "sha256": "bd290954eaecdecf5bba15a68871b95002fdf5ec222304a94bc6f5147ab6544b",
       "size": 6675,
-      "present_when_recorded": true
-    },
-    {
-      "path": "tools/seq_hdma_cmp.py",
-      "kind": "unknown",
-      "regenerable": false,
-      "how": "Auto-added from regress_checks.json; fill in provenance.",
-      "used_by": [
-        "seq-hdma-walker-vs-oracle"
-      ],
-      "sha256": "a98b5cc0335aa6b86839354b36e7846469283b3b1b7a7891b643d5593d00369d",
-      "size": 4098,
       "present_when_recorded": true
     },
     {
