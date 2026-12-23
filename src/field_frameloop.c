@@ -49,6 +49,7 @@
 #include "seq_race.h"    // the race (entry 0, `FF 00` / `FF 09`): logic
 #include "seq_pic.h"     // the race's picture (src/seq_racepic.c)
 #include "seq_ending.h"   // the ending's $C3 stage (FF 2A/2B/2E/2F)
+#include "seq_entry13.h"  // FF 2D's own opening and layers
 #include "seq_endingpic.h"   // its picture (entries 11, 14, 15)
 #include "seq_entry3.h"   // entry 3 (FF 23, after the Blackbird)
 #include "seq_entry4.h"   // entry 4 (FF 24, the Tyranno Lair: Lavos falls)
@@ -858,8 +859,10 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
     // (The widescreen sides leave out each stage's one-screen layers: entry 3's BG1 (or the stage's art draws it);
     //  entry 7's BG1 planet and its sub-screen text sprites (the sides are space); entry 6's BG1 dashboard (the
     //  Steam cockpit walls with the margins); the endings' mode-4 planet (BG1) and credits (BG2). The world
-    //  (mode 7) and the clouds (mode 1) go on.)
-    stageWideBegin(fm->endOn == 2 ? 1 : fm->endOn == 4 ? 0x11 : fm->endOn == 1 ? 0x03 : 0, fm->endOn == 1 ? 1 << 4 : 0,
+    //  (mode 7) and the clouds (mode 1) go on. Entry 13's mode-1 "The End" (BG1) and names (BG3): its stars are sprites.)
+    const int e13 = fm->endOn == 1 && CtEntry13StageHas((uint8_t)fm->seqId);
+    stageWideBegin(fm->endOn == 2 ? 1 : fm->endOn == 4 ? 0x11 : e13 ? 0x05 : fm->endOn == 1 ? 0x03 : 0,
+                   e13 ? 1 << 1 : fm->endOn == 1 ? 1 << 4 : 0,
                    fm->endOn == 2 ? CtSceneArtEntry3 : fm->endOn == 5 ? CtSceneArtEntry6 : NULL);
     if (fm->seqHold > 0) { if (--fm->seqHold == 0) raceSndDeferredFlush(CtWramSys(fieldWram()));    // still inside C3:0000's opening: no NMI
                        if (fm->endOn == 6) memcpy(fb, g_e5Hold, sizeof g_e5Hold); }   // (entry 5's: the room stays on)
@@ -870,7 +873,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
       uint16_t joy = 0;
       for (int b = 0; b < 12; b++) if (fm->padSerial & (1u << b)) joy |= map[b];
       CtRaceIo rio = raceIoFor(CtWramSys(fieldWram()));
-      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));
+      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));
       if (stagePic) rio.pic = &g_stagePic;                      // entries 3, 4, 7, 6, 5 and the ending's 11 / 14 / 15
       int st = fm->endOn == 2 ? CtEntry3StageFrame(CtWramSys(fieldWram()), joy, &rio)
              : fm->endOn == 3 ? CtEntry4StageFrame(CtWramSys(fieldWram()), joy, &rio)

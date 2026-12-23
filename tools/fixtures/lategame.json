@@ -161,6 +161,24 @@
       "doc": "the same, as Belthasar --loadwram reads it"
     },
     {
+      "path": "saves/ending_re/dev_room_talks_done.state",
+      "recipe": "lg_dev_room_talks_done",
+      "kind": "state",
+      "doc": "the developers' room (loc 157), its five talks made: obj0's box opens, then `FF 2D`"
+    },
+    {
+      "path": "saves/ending_re/dev_room_talks_done.lakewram",
+      "recipe": "lg_dev_room_talks_done",
+      "kind": "lakewram",
+      "doc": "the same, as Belthasar --loadwram reads it"
+    },
+    {
+      "path": "saves/ending_re/dev_room_ff2d_handoff.state",
+      "recipe": "lg_dev_room_ff2d_handoff",
+      "kind": "state",
+      "doc": "the frame before `FF 2D` ($C3 entry 13, the fast credits)"
+    },
+    {
       "path": "saves/lavos_re/cockpit_1b0_f1700.state",
       "recipe": "lg_epoch_1f0",
       "pad": "0:30,2:2,0:60,10:2,0:100,(100:2,0:30)*47,100:2",
