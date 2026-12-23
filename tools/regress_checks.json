@@ -70898,8 +70898,8 @@
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "        CtFieldSceneTileFrom(fm->f.sd, 0x2000, 0x6000, -1); }",
-          "replace": "        }   /* MUT */",
+          "find": "      if (fm->f.sd) CtFieldSceneTileFrom(fm->f.sd, 0x2000, 0x6000, -1);",
+          "replace": "      /* MUT */",
           "why": "The menu's exit loads the location's packets again (C0/0960): without that every character of BG1 and BG2 has no id for the rest of the scene."
         },
         {

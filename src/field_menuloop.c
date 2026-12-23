@@ -503,8 +503,8 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // graphics there. menu_shell_timing.md section 10.
       if (fm->f.sd) { static uint8_t vb[0x6000];
         for (int i = 0; i < 0x3000; i++) { vb[2 * i] = (uint8_t)g_fieldVram[0x2000 + i]; vb[2 * i + 1] = (uint8_t)(g_fieldVram[0x2000 + i] >> 8); }
-        if (CtFieldSceneTileDma(fm->f.sd, 0x2000, vb, 0x6000)) g_irqMapDirty = 1;     // (the flag re-bakes the BG)
-        CtFieldSceneTileFrom(fm->f.sd, 0x2000, 0x6000, -1); }
+        if (CtFieldSceneTileDma(fm->f.sd, 0x2000, vb, 0x6000)) g_irqMapDirty = 1; }   // (the flag re-bakes the BG)
+      if (fm->f.sd) CtFieldSceneTileFrom(fm->f.sd, 0x2000, 0x6000, -1);   // ...and they are the load's again
       fm->s7[MR_FIELD_WINDOW_WAVE_ON] = fm->s7[0x11D26];
       // Then C0/0206 `JSR C0/595C`: obj0's slot 1 run to its terminator over the fresh script, before the
       // reconcile (C0/1975 then C0/1978), the same trail the battle return (C0/0330) runs. A location whose

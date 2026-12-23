@@ -77,8 +77,8 @@ void CtTileIdCheck(const CtMapLayers* m, const CtFrameMap* map, int frameNo, int
       CtMapPixel p; CtMapPixelAt(&r, 0, cx, cy, &p);
       bad += memcmp(p.rgb, map->rgb + ctFrameMapWrap(map, cx, cy) * 3, 3) != 0;
       for (int L = 0; L < 3; L++) {
-        int ix, iy, t; uint32_t c;
-        if (!((shown | m->vramOff) & (1 << L)) || !((c = CtMapCellAt(m, L, cx, cy, &ix, &iy, &t)) & CT_CELL_ON)) continue;
+        int ix, iy, t, k; uint32_t c;
+        if (!((shown | m->vramOff) & (1 << L)) || !((c = CtMapCellAt(m, L, cx, cy, &ix, &iy, &t, &k)) & CT_CELL_ON)) continue;
         if ((ix && x) || (iy && y)) continue;                      // (a cell counts once, at its first pixel in the view)
         const int ch = (int)CT_CELL_CHAR(c); const int32_t id = CtMapCellId(m, L, c);
         tot[L].cells++;
@@ -92,10 +92,8 @@ void CtTileIdCheck(const CtMapLayers* m, const CtFrameMap* map, int frameNo, int
           if (told++ < 20) printf("tilecheck: f%d scene %03X BG%d character %d is not packet %d's %d, at %d,%d\n", frameNo, loc, L + 1, ch, CT_TILE_PACKET(id), CT_TILE_PLACE(id), x, y);
         }
         if (t < 0) continue;
-        // (the cell's corner: its place in the grid, whose cells go two by two)
         tot[L].meta++;
-        int k = 0; while (k < 4 && !metaHolds(m->ids, L, t, k, c)) k++;
-        if (k == 4) { tot[L].metaBad++; if (told++ < 20) printf("tilecheck: f%d scene %03X BG%d metatile %d has no such corner, at %d,%d\n", frameNo, loc, L + 1, t, x, y); }
+        if (!metaHolds(m->ids, L, t, k, c)) { tot[L].metaBad++; if (told++ < 20) printf("tilecheck: f%d scene %03X BG%d metatile %d has another corner %d, at %d,%d\n", frameNo, loc, L + 1, t, k, x, y); }
       }
     }
   pixels += bad; px += bad != 0;
