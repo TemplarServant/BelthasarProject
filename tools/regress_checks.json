@@ -53458,6 +53458,43 @@
       "notes": "WORLD 1F5 AFTER THE OCEAN PALACE (disasm/notes/ocean_palace_aftermath.md sec. 2). From the user's pre-scene capture, no input: the cartridge reaches 1F5 at f869; C6/E595 installs the wave (indirect table $8A4F, channel 3 DMAP 42 over BG1VOFS) and C6/E5C5 writes its 224-line buffer a frame ($9A36 / $9796 by +$24's parity, line k = $26 + the signed sine at phase + 8k); C6/E448 / E470 install channels 1 / 2 (DMAP 41 over $2126 / $2128) and E498 / E4BE write the windows' buffers with C3/0077's circle stretched +$24 lines; CGWSEL 10 keeps the fixed colour inside the colour window (window 1 / 2 per WOBJSEL, WOBJLOG's join). The world's WRAM runs 6 frames behind the cartridge until 1EE and 10 after the way back (the world entry's load clock, a known item), so the pictures are graded at d = +5 and +9 -- P + 1 on that clock. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): the world loads are the ROM's walk -- 1F4 39 black frames like the cartridge's (was 42), the locations change on the cartridge's frames to 1F5 (f869) and a frame early after it -- so the world's WRAM runs 1 frame AHEAD (install f992 / f993; was 6 and 10 behind) and every picture is graded at d = -2, still pixel for pixel; the frame left is the 1F4 -> 1F5 stretch's C2/24DA head (35 frames on the cartridge, 34 in the port). RE-PINNED 2026-11-19 (the in-load sound JSLs' fixes and the world exit's NMI-off stretch, field_load_cost.md sec. 18): the frames moved with the loads' lengths; what is graded is unchanged. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.c; its find is there verbatim, the same edit. ==== MUTATION [5] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.c; its find is there verbatim, the same edit."
     },
     {
+      "name": "field-sprite-given-back-to-the-map-takes-its-math-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/given_back_pixel_cmp.py"
+      ],
+      "env": {},
+      "expect": [
+        "givenback: cartridge f346 best port f344 (-2): 0 px differ",
+        "givenback: cartridge f352 best port f349 (-3): 0 px differ",
+        "givenback: cartridge f364 best port f362 (-2): 0 px differ",
+        "givenback: cartridge f376 best port f374 (-2): 0 px differ"
+      ],
+      "pin": [
+        "^givenback: "
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/inn_sleep_10f.state",
+        "saves/field_re/inn_sleep_10f.lakewram",
+        "tools/given_back_pixel_cmp.py",
+        "tools/field_colcircle_cmp.py"
+      ],
+      "note_pass": "a priority-0/1 sprite that hides another and is itself behind BG1 / BG2 leaves a pixel of the map to the colour math too: the inn's night (loc 00C) under a forced fixed colour is the cartridge's, pixel for pixel, on four frames",
+      "mutations": [
+        {
+          "file": "src/field_sprite.c",
+          "find": "          if (g_bObjPalMask) g_bObjPalMask[(size_t)py * g_fw + px] = 0xFF;",
+          "replace": "          /* MUT: the hidden sprite's palette stays */",
+          "why": "the pixel is the background's: the hidden sprite's palette number must not keep it out of the map's math (239 / 261 / 263 / 147 px)"
+        }
+      ],
+      "notes": "GIVEN BACK TO THE MAP (issue #430). The PPU picks the OBJ pixel by OAM index alone (snes/ppu.c ppu_evaluateSprites), then a BG pixel of a higher priority beats it (ppu_getPixel): the pixel is the background's, colour math included. spritePixels painted the map back and left the hidden sprite's palette in g_bObjPalMask, which fieldColWindowApply reads. FORCED: COLDATA's shadows $0121 / $0122 = 9F poked on both sides at frame 340; the room's own CGADSUB (03) stays. No room met so far shows it unforced (disasm/notes/field_obj_unit_priority.md sec. 7)."
+    },
+    {
       "name": "field-colour-circle-c0-232a-238a-vs-rule-cartridge",
       "argv": [
         "python",
