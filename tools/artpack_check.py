@@ -20,7 +20,9 @@ One line a pack: the pictures and how many differ, the figures drawn from it, on
 does not fit `noise`: the title is drawn finer at 2x, with or without a pack.
 
 `refusals`: files a pack may hold by mistake (damaged, another size, more colours, ...), each named with its reason by
-build/Belthasar.exe --art-check, the rest of the pack still good.
+build/Belthasar.exe --art-check, the rest of the pack still good. Then the folder itself: files whose names the game never
+looks for, paint where the figure has no piece, a pack.ini as Windows' Notepad may save it and one that is no file, an
+export over a pack (what is there stays) and the command lines it does not take.
 """
 import importlib.util
 import os
@@ -113,19 +115,49 @@ def refusals():
                'interlaced': lambda d, w, h: made(w, h, lace=1), 'colour 16': lambda d, w, h: made(w, h, row=b'\0' + b'\x10' * w),
                'a text': lambda d, w, h: b'Crono', 'an unknown filter': lambda d, w, h: made(w, h, row=b'\5' + b'\1' * w),
                'a row missing': lambda d, w, h: made(w, h, rows=h - 1), 'a row too many': lambda d, w, h: made(w, h, rows=h + 1),
-               'an empty file': lambda d, w, h: b''}
+               'an empty file': lambda d, w, h: b'',
+               'blocks that hold nothing': lambda d, w, h: (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 3, 0, 0, 0)) +
+                                                            chunk(b'PLTE', b'\0' * 48) + chunk(b'IDAT', b'\x78\1' + b'\2\x08\x20\x80\0' * 1000000) + chunk(b'IEND', b''))}
         for n, wrong in enumerate(bad.values()):
             d = open(at(n), 'rb').read()
             open(at(n), 'wb').write(wrong(d, *struct.unpack('>II', d[16:24])))
         shutil.copy(at(20), at(255))
-        r = subprocess.run([EXE, '--assets', 'ct_assets.dat', '--art-check', tmp], cwd=ROOT, capture_output=True, text=True, errors='replace')
+        def port(*args):
+            r = subprocess.run([EXE, '--assets', 'ct_assets.dat', *args], cwd=ROOT, capture_output=True, text=True, errors='replace')
+            return r, '%s; exit %d' % ((r.stdout + r.stderr).strip().replace(tmp, '<pack>').replace('\n', ' | '), r.returncode)
+        r = port('--art-check', tmp)[0]
         said = dict(re.findall(r'field/000/(\d+)\.png refused: (.*)', r.stderr))
         for n, name in [*enumerate(bad), (255, 'a frame past the last')]:
             print('artpack-check: %s: %s' % (name, said.pop('%03d' % n, 'NOT REFUSED')))
         print('artpack-check: refusals: %s; others refused: %d; exit %d' % (r.stdout.strip().replace(tmp, '<pack>'), len(said), r.returncode))
-        os.remove(os.path.join(tmp, 'pack.ini'))
-        r = subprocess.run([EXE, '--assets', 'ct_assets.dat', '--art-check', tmp], cwd=ROOT, capture_output=True, text=True, errors='replace')
-        print('artpack-check: no pack.ini: %s; exit %d' % (r.stderr.strip().replace(tmp, '<pack>'), r.returncode))
+        shutil.rmtree(os.path.join(tmp, 'field'))
+        ini = os.path.join(tmp, 'pack.ini')
+        print('artpack-check: another scale: %s' % port('--art-export', tmp, '9', '2')[1])
+        export(tmp, '9', 1)
+        for n in (1, 14):
+            d = open(os.path.join(tmp, 'field', '009', '%03d.png' % n), 'rb').read()
+            w, h = struct.unpack('>II', d[16:24])
+            write_png(os.path.join(tmp, 'field', '009', '%03d.png' % n), w, h, b'\1' * (w * h), b'\0' * 48, random.Random(5))
+        os.remove(os.path.join(tmp, 'field', '009', '002.png'))
+        print('artpack-check: over a pack: %s' % port('--art-export', tmp, '9')[1])
+        print('artpack-check: painted all over: %s' % port('--art-check', tmp)[1])
+        os.rename(os.path.join(tmp, 'field', '009', '001.png'), os.path.join(tmp, 'field', '009', '1.png'))
+        os.remove(os.path.join(tmp, 'field', '009', '014.png'))
+        print('artpack-check: a name the game never looks for: %s' % port('--art-check', tmp)[1])
+        os.rename(os.path.join(tmp, 'field', '009'), os.path.join(tmp, 'field', '9'))
+        print('artpack-check: a folder it never looks for: %s' % port('--art-check', tmp)[1])
+        os.rename(os.path.join(tmp, 'field', '9'), os.path.join(tmp, 'field', '009'))
+        os.remove(os.path.join(tmp, 'field', '009', '1.png'))
+        open(ini, 'wb').write(b'\xef\xbb\xbfScale = 1\r\n')
+        print("artpack-check: pack.ini as an editor may save it: %s" % port('--art-check', tmp)[1])
+        open(ini, 'wb').write(b'scales=1\n\nscale=5\n')
+        print('artpack-check: no scale of 1 to 4: %s' % port('--art-check', tmp)[1])
+        os.remove(ini)
+        if hasattr(os, 'mkfifo'):                            # (a pipe is no file, and nobody would write to it)
+            os.mkfifo(ini)
+        print('artpack-check: pack.ini not a file: %s' % port('--art-check', tmp)[1])
+        for args in (['0-1,3'], ['5-2'], ['4', '5'], ['0-99999999999'], ['Crono']):
+            print('artpack-check: --art-export <pack> %s: exit %d' % (' '.join(args), port('--art-export', tmp, *args)[0].returncode))
         return True                                        # (the suite holds the lines)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

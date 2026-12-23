@@ -104,11 +104,15 @@ static int infDynamic(Inflate* s) {
   return huffBuild(&dst, len + nl, nd) && huffBuild(&lit, len, nl) && infCodes(s, &lit, &dst);
 }
 static int infFixed(Inflate* s) {
-  Huffman lit, dst; uint8_t len[288];
-  for (int i = 0; i < 288; i++) len[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
-  huffBuild(&lit, len, 288);
-  memset(len, 5, 30);
-  huffBuild(&dst, len, 30);
+  static Huffman lit, dst; static int made;                // (once: a stream may be nothing but the ends of such blocks)
+  if (!made) {
+    uint8_t len[288];
+    for (int i = 0; i < 288; i++) len[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+    huffBuild(&lit, len, 288);
+    memset(len, 5, 30);
+    huffBuild(&dst, len, 30);
+    made = 1;
+  }
   return infCodes(s, &lit, &dst);
 }
 // A zlib stream that inflates to exactly `cap` bytes.
@@ -171,6 +175,7 @@ static const char* pngDecode(const uint8_t* d, size_t n, int w, int h, uint8_t* 
     else if (!(id[0] & 0x20) && memcmp(id, "PLTE", 4)) why = DAMAGED;   // (a chunk a reader must know)
   }
   const size_t row = ((size_t)w * depth + 7) / 8, raw = (row + 1) * h;
+  if (!why && zn > raw + raw / 8 + 1024) why = "more data than a picture of its size has";   // (blocks that hold nothing)
   uint8_t* r = why ? NULL : (uint8_t*)malloc(raw);
   if (!why && !r) why = "no memory";
   if (!why && !zlibInflate(z, zn, r, raw)) why = DAMAGED;
@@ -186,14 +191,11 @@ static const char* pngDecode(const uint8_t* d, size_t n, int w, int h, uint8_t* 
   free(r); free(z);
   return why;
 }
-const char* CtPngRead(const char* path, int w, int h, uint8_t* px, int got[2]) {
+const char* CtPngRead(FILE* f, int w, int h, uint8_t* px, int got[2]) {
   got[0] = got[1] = 0;
-  FILE* f = fopen(path, "rb");
-  if (!f) return "no such file";
   fseek(f, 0, SEEK_END); const long n = ftell(f); rewind(f);
   uint8_t* d = n > 0 && n <= PNG_MAX_FILE ? (uint8_t*)malloc((size_t)n) : NULL;
   const char* why = !d ? "an empty or too large file" : fread(d, 1, (size_t)n, f) != (size_t)n ? "a read error" : NULL;
-  fclose(f);
   if (!why) why = pngDecode(d, (size_t)n, w, h, px, got);
   free(d);
   return why;
@@ -205,7 +207,7 @@ static int pngChunk(FILE* f, const char* id, const uint8_t* p, size_t n) {
   wr32be(c, crc32of(crc32of(0, b + 4, 4), p, n));
   return fwrite(b, 1, 8, f) == 8 && fwrite(p, 1, n, f) == n && fwrite(c, 1, 4, f) == 4;
 }
-int CtPngWrite(const char* path, int w, int h, const uint8_t* px, const uint8_t rgb[48]) {
+int CtPngWrite(FILE* f, int w, int h, const uint8_t* px, const uint8_t rgb[48]) {
   const size_t row = 1 + ((size_t)w + 1) / 2, raw = row * h, blocks = (raw + 65534) / 65535;
   uint8_t* z = (uint8_t*)calloc(1, 2 + raw + blocks * 5 + 4), * p = z;
   if (!z) return 0;
@@ -224,10 +226,8 @@ int CtPngWrite(const char* path, int w, int h, const uint8_t* px, const uint8_t 
   wr32be(p, b << 16 | a); p += 4;
   uint8_t head[13] = { 0 }; const uint8_t clear = 0;
   wr32be(head, (uint32_t)w); wr32be(head + 4, (uint32_t)h); head[8] = 4; head[9] = 3;
-  FILE* f = fopen(path, "wb");
-  int ok = f && fwrite(SIGNATURE, 1, 8, f) == 8 && pngChunk(f, "IHDR", head, 13) && pngChunk(f, "PLTE", rgb, 48) &&
+  const int ok = fwrite(SIGNATURE, 1, 8, f) == 8 && pngChunk(f, "IHDR", head, 13) && pngChunk(f, "PLTE", rgb, 48) &&
            pngChunk(f, "tRNS", &clear, 1) && pngChunk(f, "IDAT", z, (size_t)(p - z)) && pngChunk(f, "IEND", head, 0);
-  if (f && fclose(f)) ok = 0;
   free(z);
   return ok;
 }

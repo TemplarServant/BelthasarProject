@@ -90,6 +90,7 @@
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "ct_owobj.h"        // (the placard is an overworld object)
+#include "artpack.h"        // CtArtData: the data the packs' export reads (a mod)
 #include "field_modes.h"
 #include "field_treasure.h"
 #include "field_window.h"
@@ -877,9 +878,9 @@ static struct CtTiLatch g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
 static int tallNoTitle(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOTITLE") ? 1 : 0; return v; }
 static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t, int interp) {
   int k = g_hostInteractive ? CtSettingsGet()->renderScale : 1;
-  if (CtHdScale() > k) k = CtHdScale();            // (an art pack, a mod: a picture that can show its art)
   if (k < 1) k = 1; if (k > 4) k = 4;
   if (interp && k == 1) k = 4;                     // (between two frames a whole pixel is too coarse a step)
+  if (CtHdScale() > k) k = CtHdScale();            // (an art pack, a mod: a picture that can show its art)
   const int tallH = hostPicH() > CAMH && hostPicH() - CAMH <= CAMH && !tallNoTitle() ? hostPicH() : CAMH;
   if (g_hostTi && (k > 1 || hostWideW() > CAMW || t < 256 || tallH > CAMH)) {
     int W = hostWideW();
@@ -1648,6 +1649,7 @@ int main(int argc, char** argv) {
     if (launcherStatus) return launcherStatus == 2 ? 0 : launcherStatus; }
 #endif
   dbgInit();                                     // cache the debug env flags (hot loops read dbg.*)
+  { const int art = fieldModeArt(argc, argv); if (art >= 0) return art; }   // (an art pack's files: they need no tables)
 #ifdef CT_DATAFREE
   // A data-free build holds the generated tables as zeroed storage: fill them from the pack made from the player's
   // ROM before anything reads one (src/datapack.h, docs/ROM.md). A pack that does not match this build is refused.
@@ -1685,6 +1687,7 @@ int main(int argc, char** argv) {
   uint8_t gmem[0x200] = {0}; fm->haveFlags = 0;
   fieldStoryFlagsSetup(fm, gmem);                 // the story flags and the start (D8: fieldStoryFlagsSetup)
   if (!fm->datpath || !CtAssetsOpen(&fm->assets, fm->datpath)) { printf("FAIL: cannot open assets '%s'\n", fm->datpath ? fm->datpath : "(none)"); return 2; }
+  CtArtData(fm->datpath);
   fieldLoadUiAssets(fm);                          // the font, windows, naming and menu sprites (D8: fieldLoadUiAssets)
   if (fm->sprTest) {
     return fieldModeSprTest(fm);   // the --sprtest headless mode (moved out of main() unchanged, D8)

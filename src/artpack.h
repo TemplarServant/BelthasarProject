@@ -24,19 +24,24 @@ typedef struct CtArt {                     // a frame's picture
 // Takes the pack the options name (settings.h artPack; CT_ART_PACK=<folder> over it). Returns a number that changes with
 // the pack: the pictures of the one before are freed then.
 int  CtArtPackSync(void);
+void CtArtPackAgain(void);                 // the pack was picked (again): its files are read anew
 int  CtArtPackScale(void);                 // the scale of the pack that is on; 0 = none
 int  CtArtPackHas(int sheet);              // the pack has a folder for the sheet
 const CtArt* CtArtFrame(int sheet, int frame, const uint8_t* blob, uint32_t len);   // `blob`: the sheet; NULL = no picture
 // What the F1 overlay shows: the packs there are, and what became of the pictures of the one that is on.
 enum { CT_ART_NAME = 64 };
-int  CtArtPackList(char names[][CT_ART_NAME], int max);
+int  CtArtPackList(char names[][CT_ART_NAME], int max, char* note, size_t noteN);   // `note`: what of packs/ is not listed, and why
 void CtArtPackStatus(char* out, size_t n);
 
-// The game's own art of the sheets lo..hi (0-6: the party), from the player's data file `dat`, enlarged `scale` times and
-// written to `folder` as a pack: what an artist starts from. Returns the pictures written, -1 on an error.
-int  CtArtExport(const char* dat, const char* folder, int lo, int hi, int scale);
-// Every picture of a pack read, the refused ones named. Returns the number refused, -1: no such data file or pack.
-int  CtArtCheck(const char* dat, const char* folder);
+// The player's data file, which the two below read ("ct_assets.dat" until it is said).
+void CtArtData(const char* dat);
+// The game's own art of the sheets lo..hi (0-6: the party), enlarged `scale` times and written to `folder` as a pack: what an
+// artist starts from. `scale` 0: that of the pack already there, else 4. A picture that is there already is left as it is
+// (`kept` counts them). Returns the pictures written, -1 on an error.
+int  CtArtExport(const char* folder, int lo, int hi, int scale, int* kept);
+// Every picture of a pack read, the refused ones named, and the files the game never looks for. Returns the number of both,
+// -1: no such data file or pack.
+int  CtArtCheck(const char* folder);
 #ifdef __cplusplus
 }
 #endif

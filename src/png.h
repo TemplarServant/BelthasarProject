@@ -4,10 +4,11 @@
 #ifndef CT_PNG_H
 #define CT_PNG_H
 #include <stdint.h>
+#include <stdio.h>
 
 // Reads an indexed picture of exactly w x h into `px`, a colour index a byte. NULL, or why the file is refused; `got`
 // receives the picture's own size where that is the reason (else 0 x 0).
-const char* CtPngRead(const char* path, int w, int h, uint8_t* px, int got[2]);
+const char* CtPngRead(FILE* f, int w, int h, uint8_t* px, int got[2]);
 // Writes `px` (indexes 0-15) with the palette `rgb` (16 RGB); index 0 is transparent. 1 = written.
-int CtPngWrite(const char* path, int w, int h, const uint8_t* px, const uint8_t rgb[48]);
+int CtPngWrite(FILE* f, int w, int h, const uint8_t* px, const uint8_t rgb[48]);
 #endif
