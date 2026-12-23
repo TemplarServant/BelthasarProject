@@ -14,6 +14,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
   over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
 - Frames between (a mod): the map no longer flashes outside that rectangle.
+- Where one character hides another and the scenery hides both, the scenery takes a flash's colour like the rest of the
+  map (#430). No room is known to show the difference.
 - A scripted jump whose target is 128 tiles or more away goes the right way, and objects in four scenes move as on the
   cartridge.
 
