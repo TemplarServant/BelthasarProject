@@ -1219,7 +1219,14 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
     }
     // The pad latch: the menu's NMI (C2/844D JSR C2/8473), or the field's under the entry fade and the resume.
     const int menuNmi = (fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4;
-    if (menuNmi) fieldPadMenuNmi(fm->padSerial); else fieldPadNmi(fm->padSerial);
+    // The init chain (C .. C+15) has the NMI off: no latch, and C2/807F-8083 leaves 1 in both repeat counters as it ends, so what
+    // is held then repeats at the menu's first latch. (C2/940D's fill cleared $0D18 and $0D19.)
+    if (menuNmi) fieldPadMenuNmi(fm->padSerial);
+    else if (fm->menuPhase != 2) fieldPadNmi(fm->padSerial);
+    else if (fm->menuShellF == fm->menuShellS0 - 1) {
+      fm->s7[FR_PAD_REPEAT_RELOAD] = fm->s7[FR_PAD_REPEAT_COUNT] = 1;
+      fm->s7[MR_FAST_SCROLL_REQ] = fm->s7[MR_PAD_REPEAT_RATE] = 0;
+    }
     // $7E:0D00, C2/8ECC's RNG cursor: C2/842F increments it in the menu's NMI, so once per frame from the first menu
     // NMI (S0 = C+16) through the close's fade-out; C2/940D's WRAM fill zeroed it at the switch (after the RTL C0/0905
     // puts the field's byte back).

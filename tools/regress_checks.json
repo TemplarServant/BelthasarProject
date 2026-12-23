@@ -40034,6 +40034,123 @@
       "notes": "tools/menu_audit_cmp.py drive techscroll: saves/tech_double.state with Crono's and Robo's duals learned, a list of nine; Down past the edge, at the end, R (a page back), L (a page on), Up past the top, then the same with START held; every frame. C2/B6D3-B7CB, C2/93BF, C2/EB9B. disasm/notes/menu2_tech_screen.md sec. 2.10."
     },
     {
+      "name": "menu-arrow-held-through-the-opening-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "openheld"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "menu-audit: openheld f20-f160: 0 of 141 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "an arrow held while the menu opens moves the cursor from the menu's first latch, C2/807F's 1 in both repeat counters",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "      fm->s7[FR_PAD_REPEAT_RELOAD] = fm->s7[FR_PAD_REPEAT_COUNT] = 1;\n",
+          "replace": "      (void)0;   /* MUT */\n",
+          "why": "C2/807F-8083 left out: the countdown is the field's"
+        }
+      ]
+    },
+    {
+      "name": "menu-item-two-keys-at-once-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "itemkeys"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "menu-audit: itemkeys f20-f390: 0 of 371 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "two keys on one frame in the Item list: Confirm over Cancel, the first call's drop, a page with an arrow, one arrow of two",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "    if (aNew) bNew = 0;  ",
+          "replace": "    (void)0;   /* MUT */  ",
+          "why": "A and B together open the screen and close the menu"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "          cell = menuArrowCell(fm, uHeld, dHeld, cell);\n",
+          "replace": "",
+          "why": "the arrow is lost under a page that turns"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "          else fm->prevUBtn = fm->prevDBtn = 1;           // (293D9",
+          "replace": "          // (293D9",
+          "why": "the arrow moves the cursor off the clamped row"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "    if (fm->menuItemSub != fm->menuItemSubSeen) aNew = bNew = fm->menuPageBits = 0;\n",
+          "replace": "    if (fm->menuItemSub != fm->menuItemSubSeen) aNew = bNew = 0;   /* MUT */\n",
+          "why": "L on the list's first call turns a page"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "    const int dir1 = dirNav & 1 ? 0 : dirNav & 2 ? 1 : dirNav & 4 ? 2 : dirNav & 8 ? 3 : -1;",
+          "replace": "    const int dir1 = dirNav & 8 ? 3 : dirNav & 4 ? 2 : dirNav & 2 ? 1 : dirNav & 1 ? 0 : -1;   /* MUT */",
+          "why": "the other end first: Up over Down, Down over Left"
+        }
+      ]
+    },
+    {
+      "name": "menu-tech-two-keys-at-once-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "techkeys"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/tech_double.state",
+        "saves/field_re/tech_double.lakewram"
+      ],
+      "expect": [
+        "menu-audit: techkeys f130-f750: 0 of 621 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "the same pairs in the Tech list, and L on the frame after the A that opens it",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "  if (fm->menuTechListIn) {",
+          "replace": "  if (0) {   /* MUT */",
+          "why": "L on the list's first call turns its page"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "      fm->prevUBtn = fm->prevDBtn = 1;                       // (2E9E2",
+          "replace": "      // (2E9E2",
+          "why": "the arrow moves the cursor off the clamped row"
+        }
+      ]
+    },
+    {
       "name": "menu-config-held-arrow-vs-oracle",
       "argv": [
         "python",
@@ -56115,7 +56232,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 727 check(s) read 257 state file(s): 242 made by recipes, 15 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 730 check(s) read 257 state file(s): 242 made by recipes, 15 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

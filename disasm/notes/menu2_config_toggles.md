@@ -1223,6 +1223,20 @@ and `0x28`==`0x1B`=='On', `0x29`==`0x1A`=='Off', so Stereo 0='On'/1='Off' while 
 
 ### AV-4. DEFECT (FATAL for the port): "edge-triggered, no auto-repeat" is REFUTED
 
+What the port does at the edges of the latch (src/field_flow.c fieldMenuPhaseFrame, src/field_menu.c fieldMenuInput):
+
+- **The opening.** The init chain has the NMI off, so no latch runs. C2/807F `LDA #01 / STA $FC / STA $FD` precedes the NMI's
+  return (C2/8085), and C2/940D's fill left `$0D18` = `$0D19` = 0: an arrow already held repeats at the first latch.
+- **One arrow a call.** C2/E9EE-E9FE shifts `$F5` right and leaves at the first set bit: Right, Left, Down, Up.
+- **A substate's first call** (C2/E98D-E995) drops Confirm, Cancel and both page bits, not the arrows.
+- **Confirm before Cancel**: `BIT $0D1D / BMI / BVS` (C2/9A23, C2/AA8F, C2/B3B6).
+- **An arrow with a page**: C2/E9E2 runs first, so the arrow moves `$54` inside the window; C2/93BF then turns the page and leaves
+  `$54`, or at an end puts it on `$0DDB` / `$0DDC` (C2/93D9, C2/93F0).
+- **Not ported**: C2/84BD-84CD, START held with Cancel sets `$0D83`, which makes Cancel true on every later call (C2/E9CD) and
+  leaves the menu at once. The port goes one level back.
+- **Not ported**: the first call's drop in the Equip slots and list, the Form pick, the overwrite prompt and the Tech target;
+  and Confirm on the frame of an arrow, which acts on the cell stored before the move (C2/9A77 `$0411`, C2/AA99, C2/CF0A `$79`).
+
 4.8 ends with:
 
 > holding a direction for 30 frames [...] only the **first** frame shows a non-zero `$F0/$F1` and

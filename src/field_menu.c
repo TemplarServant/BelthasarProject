@@ -616,6 +616,13 @@ void menuRibbonMembers(FieldMain* fm) {
   if (fm->menuOpt == 0) menuEquipWindow(fm);             // C2/9A13 JSR C2/9B54 -> C2/A051
 }
 
+// C2/E9E2 before a list's page (C2/93BF): an arrow of this frame has moved $54 inside the window ($0DDB .. $0DDC) by then.
+static int menuArrowCell(const FieldMain* fm, int uHeld, int dHeld, int cell) {
+  if (uHeld && !fm->prevUBtn && cell > fm->s7[MR_LIST_FIRST_CELL]) return cell - 1;
+  if (dHeld && !fm->prevDBtn && cell < fm->s7[MR_LIST_LAST_CELL]) return cell + 1;
+  return cell;
+}
+
 // the menu's input: the ribbon and every screen's cursor. Moved out of fieldMenuShellFrame unchanged (D8).
 void fieldMenuInput(FieldMain* fm) {
   {                                                    // ribbon input. L/R move the cursor
@@ -626,8 +633,13 @@ void fieldMenuInput(FieldMain* fm) {
     // `X && !prevXBtn`.
     const uint8_t dirHeld = fm->s7[MR_PAD_HELD + 1], dirNav = fm->s7[MR_PAD_NAV + 1];
     int rHeld = dirHeld & 1, lHeld = dirHeld >> 1 & 1, dHeld = dirHeld >> 2 & 1, uHeld = dirHeld >> 3 & 1;
-    fm->prevRBtn = !(dirNav & 1); fm->prevLBtn = !(dirNav >> 1 & 1); fm->prevDBtn = !(dirNav >> 2 & 1); fm->prevUBtn = !(dirNav >> 3 & 1);
+    const int dir1 = dirNav & 1 ? 0 : dirNav & 2 ? 1 : dirNav & 4 ? 2 : dirNav & 8 ? 3 : -1;   // C2/E9EE-E9FE: the first bit of $F5 alone
+    fm->prevRBtn = dir1 != 0; fm->prevLBtn = dir1 != 1; fm->prevDBtn = dir1 != 2; fm->prevUBtn = dir1 != 3;
     int aNew = (fm->s7[MR_PAD_NEW] & fm->s7[MR_BUTTON_MAP]) != 0, bNew = (fm->s7[MR_PAD_NEW] & fm->s7[MR_BUTTON_MAP + 1]) != 0;
+    if (aNew) bNew = 0;                                    // `BIT $0D1D / BMI confirm / BVS cancel` (C2/9A23, C2/AA8F, C2/B3B6)
+    // $0D1D's page bits, C2/E9B5-E9CA: 2 = `$F4 & $2999` (R), 1 = `$F4 & $299A` (L).
+    fm->menuPageBits = ((fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 6]) ? 2 : 0) | ((fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 7]) ? 1 : 0);
+    if (fm->menuShellFirst) fm->menuPageBits = 0;
     if (fm->menuShellFirst) aNew = bNew = 0;                // C2/E984: the first call's A/B edges are lost
     // C2/9A91's poisoned $0D17: the screen's (or, after a gate's refusal, the ribbon's) first C2/E984 call
     // reads no A/B -- the frame after the build.
@@ -1241,11 +1253,12 @@ void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHe
     // returns (C2/9F26), and the $0D95 it wrote becomes quarter rows (C2/9F14 JSR C2/8BA6); a clamp alone
     // only moves the cursor to the first / last cell ($0DDB 4 / $0DDC) and falls through to the Up/Down.
     int eqPaged = 0;
-    { int pg = ((fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 6]) ? 2 : 0) | ((fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 7]) ? 1 : 0);
+    { const int pg = fm->menuPageBits;
       if (pg) {
         int cell = 4 + fm->menuEqCell - fm->menuEqScroll, wasCell = cell;
         fm->s7[MR_LIST_PAGE_SCROLL] = (uint8_t)fm->menuEqScroll;                        // 29F07 LDA $0FC8 / STA $0DD9
         fm->s7[MR_CURSOR_CELL_BEFORE] = (uint8_t)cell;                                // ($81 = the cell before, C2/E9E5)
+        cell = menuArrowCell(fm, uHeld, dHeld, cell);
         if (CtMenuListPage(fm->s7, pg, &cell)) {
           fm->menuEqScroll = fm->s7[MR_LIST_PAGE_SCROLL]; fm->s7[MR_EQUIP_LIST_SCROLL] = (uint8_t)fm->menuEqScroll;   // 29F1D STA $0FC8
           fm->s7[MR_SCROLLBAR_POS] = (uint8_t)(fm->s7[MR_SCROLLBAR_POS] * 4);                  // 29F14 JSR C2/8BA6
@@ -1256,6 +1269,7 @@ void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHe
           fm->menuEqCell = fm->menuEqScroll + cell - 4;
           menuSfx(fm->s7, 0x00, "equip-cand");                        // 29CBD: the clamp moved $54
         }
+        if (!eqPaged) fm->prevUBtn = fm->prevDBtn = 1;               // (293D9 / 293F0 overwrote the arrow's $54)
       } }
     // C2/EA53's head: with a scroll range ($57), Start held ($00F2 bit0) counts $0D18 down -- negative, it
     // skips every later slide (29F90 LDA $0D18 / BMI).
@@ -1330,7 +1344,7 @@ void fieldMenuEquipSlotSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, in
     // $F4 & $299A -> bit0, the previous), X = $71 stepped over the list length $85 with wrap; a change
     // stores $71 / $0412 / $0413 (the 3-wide window), blips, redraws the panel for the member (C2/A21F:
     // $0D68 / C2/8820 / C2/9137 / the portrait) and yields -- C2/9ED6 onwards runs the next frame.
-    int pg = ((fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 6]) ? 2 : 0) | ((fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 7]) ? 1 : 0);
+    const int pg = fm->menuPageBits;
     if (pg) {
       int x = fm->s7[0x0071], n = fm->s7[MR_MEMBER_LIST_COUNT];
       if (pg & 2) { if (++x >= n) x = 0; }                     // 2A022 INX / CPX $85 / BCC / LDX #00
@@ -1494,16 +1508,18 @@ void fieldMenuTechList(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld
     if (fm->menuTechRow < tn) menuStrF2F3(fm->s7, tt[fm->menuTechRow], 1, 24, 1);   // C2/BE01
     return;
   }
+  if (fm->menuTechListIn) { aNew = bNew = fm->menuPageBits = 0; fm->menuTechListIn = 0; }   // the substate's first C2/E984 (2E98D-2E995)
   const int key = aNew || bNew;   // 2B3B6 BIT $0D1D: A and B are read before the cursor
   int row0 = fm->menuTechRow;
   if (!key) {
     // C2/93BF on $0DD9 = $0F4A: R a page back, L a page on. Moved: $0D95 x 4, the eight rows redrawn in WRAM and a yield --
     // C2/B727's FC1B sends them to VRAM only after it; at an end the cursor alone goes to the first or the last cell, and
     // C2/EA53 goes on.
-    int pg = ((fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 6]) ? 2 : 0) | ((fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 7]) ? 1 : 0);
+    const int pg = fm->menuPageBits;
     if (pg) {
       int cell = fm->menuTechRow - fm->menuTechScroll;
       fm->s7[MR_LIST_PAGE_SCROLL] = (uint8_t)fm->menuTechScroll; fm->s7[MR_CURSOR_CELL_BEFORE] = (uint8_t)cell;
+      cell = menuArrowCell(fm, uHeld, dHeld, cell);
       if (CtMenuListPage(fm->s7, pg, &cell)) {
         fm->menuTechColRow = row0; fm->menuTechPageTop = fm->menuTechScroll;
         fm->menuTechScroll = fm->s7[MR_LIST_PAGE_SCROLL]; fm->menuTechRow = fm->menuTechScroll + cell;
@@ -1512,6 +1528,7 @@ void fieldMenuTechList(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld
       }
       fm->menuTechRow = fm->menuTechScroll + cell;
       if (fm->menuTechRow != row0) menuSfx(fm->s7, 0x00, "tech-page-end");   // 2B717: the clamp moved $54
+      fm->prevUBtn = fm->prevDBtn = 1;                       // (2E9E2 moved $54 before; the clamp, 293D9 / 293F0, overwrote it)
     }
     if (fm->s7[MR_LIST_SCROLL_RANGE] && (fm->s7[MR_PAD_HELD] & 1)) fm->s7[MR_FAST_SCROLL_REQ]--;   // C2/EA53's head (START held)
   }
@@ -1681,7 +1698,7 @@ void fieldMenuEquipCharSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, in
       fm->menuTechRow = 0; fm->menuTechScroll = 0;      // C2/BC87 STZ $0F48
       fm->menuTechSlide = 0; fm->menuTechPageTop = -1; fm->menuTechColRow = -1;
       fm->s7[MR_SPRITE_ADVANCE_BUDGET] = 2;                           // C2/B39F JSR C2/B9E1: $0D75 = 2 (C2/B9E6)
-      fm->menuTechListRan = 0;
+      fm->menuTechListRan = 0; fm->menuTechListIn = 1;
       fm->s7[MR_SCROLLBAR_POS] = 0; fm->s7[MR_LIST_FIRST_CELL] = 0;           // C2/B3A2 JSR C2/BB50: $0D95 = $0F4A x 4, $0DDB 0,
       CtMenuListWindow(fm->s7, 8, tn, 0x1500);      //   8 a page over $0F49, $4204 = 1500, $0D94 x 4,
       fm->s7[MR_SCROLLBAR_MAX] = (uint8_t)(fm->s7[MR_SCROLLBAR_MAX] * 4);   //   X/Y E8/32
@@ -1729,7 +1746,7 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
   // C2/E984: a frame whose $68 differs from the one its last call saw ($0D17) takes no A or B -- the edge is
   // lost, not deferred. C2/AB4A (the organize) makes no call, so the labels it hands back to are not deaf.
   if (fm->menuItemSub != 4) {
-    if (fm->menuItemSub != fm->menuItemSubSeen) aNew = bNew = 0;
+    if (fm->menuItemSub != fm->menuItemSubSeen) aNew = bNew = fm->menuPageBits = 0;
     fm->menuItemSubSeen = fm->menuItemSub;
   }
   if (fm->menuItemOrg == 1) {                           // -- Organize (C2/AB4A), frame 1: C2/AB62 sorts the bag and
@@ -1915,11 +1932,13 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
       // (C2/AE43) and C2/AC5C blips for $81 = FF, skipping C2/EA53 and the description (BRA ->2AC5C); a
       // clamp alone puts the cursor on row 0 / 9 and falls through
       int itPaged = 0, itSlid = 0;
-      { int pg = ((fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 6]) ? 2 : 0) | ((fm->s7[MR_PAD_NAV] & fm->s7[MR_BUTTON_MAP + 7]) ? 1 : 0);
+      { const int pg = fm->menuPageBits;
         if (pg) {
           int cell = fm->menuItemRow;
           fm->s7[MR_LIST_PAGE_SCROLL] = (uint8_t)fm->menuItemScroll; fm->s7[MR_CURSOR_CELL_BEFORE] = (uint8_t)cell;
+          cell = menuArrowCell(fm, uHeld, dHeld, cell);
           if (CtMenuListPage(fm->s7, pg, &cell)) { fm->menuItemScroll = fm->s7[MR_LIST_PAGE_SCROLL]; itPaged = 1; }
+          else fm->prevUBtn = fm->prevDBtn = 1;           // (293D9 / 293F0 overwrote the arrow's $54)
           fm->menuItemRow = cell;
         } }
       if (!itPaged && fm->s7[MR_LIST_SCROLL_RANGE] && (fm->s7[MR_PAD_HELD] & 1)) fm->s7[MR_FAST_SCROLL_REQ]--;   // C2/EA53's head (START held)
