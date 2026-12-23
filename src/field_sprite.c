@@ -284,7 +284,7 @@ void fieldBootObjSheet(const uint8_t* s) {
 }
 // The frame's sprite part (frame.h), filled from what the NMI ships: the OAM mirror, the OBJ tiles and the OBJ
 // palettes. `oam` / `vram` / `cgram` NULL = the field's live ones; a fight's boot passes the ones the field last
-// shipped (`boot`), and its pieces carry no owner.
+// shipped (`boot`): its pieces carry no owner, but say what they show as the field's last did (nothing is emitted meanwhile).
 void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, const uint16_t* vramOv,
                         const uint8_t* cgramOv, int boot) {
   const uint8_t* m7 = CtSceneMem7E(vm);
@@ -302,10 +302,12 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
     q->owner = -1; q->ownerX = q->ownerY = 0; q->gated = 0;
     q->sheet = -1; q->frame = q->unit = 0;
     int obj = -1, frame = 0, unit = 0;
-    if (!boot && CtFieldOamTag(e, &obj, &frame, &unit) && obj >= 0 && obj < CtSceneActorCount(vm)) {
+    if (CtFieldOamTag(e, &obj, &frame, &unit) && obj >= 0 && obj < CtSceneActorCount(vm)) {
       int pl, sp, ax, ay, fa; CtSceneActor(vm, obj, &pl, &sp, &ax, &ay, &fa);
-      q->owner = (int16_t)obj; q->ownerX = (int16_t)ax; q->ownerY = (int16_t)ay;
-      q->gated = CtSceneActorColorGated(vm, obj) != 0;
+      if (!boot) {
+        q->owner = (int16_t)obj; q->ownerX = (int16_t)ax; q->ownerY = (int16_t)ay;
+        q->gated = CtSceneActorColorGated(vm, obj) != 0;
+      }
       if (frame != 0xFF) { q->sheet = (int16_t)sp; q->frame = (uint8_t)frame; q->unit = (uint8_t)unit; }   // (FF: nobody knows)
     }
   }

@@ -127,6 +127,23 @@ static void battleArenaLevels(uint8_t level[CAMW * CAMH], const FieldMain* fm, c
   }
 }
 
+// The fight's boot shows the field's last OAM (below): its entries as pieces, the last one first, as the PPU has them. Those
+// off the picture stay out: the record holds CT_MOT_MAXSPR owners.
+static void battleBootPieces(CtFramePieces* fp, const CtFrameObjs* fo, CtMotFrame* mot) {
+  for (int e = 127; e >= 0; e--) {
+    const CtFrameObj* q = &fo->e[e];
+    const int y = q->y >= 224 ? q->y - 256 : q->y;
+    if (q->x <= -q->size || y <= -q->size) continue;
+    CtFramePiece* p = &fp->e[fp->n++];
+    memset(p, 0, sizeof *p);
+    p->size = (uint8_t)q->size; p->prio = (int8_t)q->prio; p->pal = (int8_t)q->pal;
+    p->x = q->x; p->y = (int16_t)y;
+    p->owner = q->owner >= 0 ? CtMotSprite(mot, q->owner, q->ownerX, q->ownerY) : CtMotSprite(mot, 0x10000 + e, q->x, q->y);
+    p->sheet = q->sheet; p->frame = q->frame; p->unit = q->unit;
+    p->src = CT_PIECE_SRC_OBJS; p->obj = (uint8_t)e;
+  }
+}
+
 // main()'s frame loop, the block under `if (fm->battleCompose)`: moved out unchanged (D8).
 // The arena's map -- the canvas, its priority tiles, the bake's coverage, level maps and screens -- is the frame's map part
 // (frame.h CtFrameMap), read at the fight's own crop: the 256 view's camera (fm->camx, the widescreen's shift undone by
@@ -365,13 +382,15 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // (CC/E1B0's sheet is in VRAM from the NMI at the head of the frame before the arm, and a fight's picture is the
   //  cartridge's of the frame after: the boot's last two pictures)
   if (fm->battlePhase && g_bootHave && fm->liveHost.frames >= CtBattleBootSheetFrame(&fm->liveHost) - 1) fieldBootObjSheet(bmem);   // (- 1: the fight picture is P + 1)
-  const int bFieldOamDraw = g_bFieldOam && g_bootHave && fq->vm;
-  if (bFieldOamDraw && g_fw == CAMW) {   // (fieldOamDraw: the boot's pictures)
+  const int bBoot = g_bFieldOam && g_bootHave && fq->vm;   // (the boot's pictures)
+  static CtFrameObjs bObjs;
+  const CtFrameObjs* bFo = NULL;
+  if (bBoot) {
     // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
     //  the field's C0/712E on ticks 1-2, the fight's CD/08B4 -> CF/E3C0 from tick 3, the arena's own colours)
-    static CtFrameObjs fo;
-    fieldFrameObjsFill(&fo, fq->vm, g_bootOam, g_bootVram, fm->liveHost.fxCgram, 1);
-    fieldOamDraw(&fo, fb, NULL, 0, -1, 0, NULL, bMot ? fm->mot : NULL, fw, NULL, NULL);
+    fieldFrameObjsFill(&bObjs, fq->vm, g_bootOam, g_bootVram, fm->liveHost.fxCgram, 1);
+    battleBootPieces(&bPieces, &bObjs, bMot ? fm->mot : NULL);
+    bFo = &bObjs;
   } else
   battleCombatantsRender(&bPieces, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
   const int nCmbPieces = bPieces.n;
@@ -387,9 +406,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // at its entry there (field_bpieces_oam.c; battle_oam_build.md sec. 8): the list's order, marks and owners stay the
   // painter's. (A check, CT_BATTLE_PIECESCMP: the painter's own pieces against that OAM, and the pieces drawn --
   // battle_pieces_cmp.h.)
-  static CtFrameObjs bObjs;
-  const CtFrameObjs* bFo = NULL;
-  if (fm->battlePhase && bOam && !g_bFieldOam && !bFieldOamDraw) {
+  if (fm->battlePhase && bOam && !g_bFieldOam) {
     static CtFramePieces bPainter, bDrawn;
     const int cmp = CtBattlePiecesCmpOn();
     if (cmp) { bPainter.n = bPieces.n; memcpy(bPainter.e, bPieces.e, sizeof bPieces.e[0] * (size_t)bPieces.n); }
@@ -404,8 +421,8 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   }
   fieldPieceIdCheck(&bPieces, bFo, &fm->assets, fm->frameNo);
   // (THE LINE LIMITS: the entries' list, plot's note)
-  if (fm->battlePhase && g_fw == CAMW && !bFieldOamDraw) CtFramePiecesLimits(&bPieces);
-  if (fm->hd && !bFieldOamDraw) {
+  if (fm->battlePhase && g_fw == CAMW) CtFramePiecesLimits(&bPieces);
+  if (fm->hd) {
     const BattleHdArena ar = { bArenaFb, cvwin, bLevel, &fm->liveHost, fxFrontOn, fm->bRaise, bRaiseTop,
                                g_bwW ? g_bwPre : NULL, g_bwW, g_bwW ? g_bwX : 0, g_bwX != g_bwXc, g_bwBand };
     battleHdFrame(fm->hd, &bPieces, nCmbPieces, bFo, &fm->assets, &ar);
