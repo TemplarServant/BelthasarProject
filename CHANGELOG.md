@@ -14,6 +14,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
   past the last tech.
 
+### Battle
+- After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
+  the cartridge; it stayed on until the party left the room.
+- When a line holds more sprites than the console can draw, a damage number loses its first digit there, not its last.
+- The screen takes the room's tint for the moment the fight's exit loads the field's song, as on the cartridge.
+
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).
