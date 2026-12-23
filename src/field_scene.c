@@ -437,14 +437,27 @@ void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t* s) {
 // from there, C0/7399 the masks and bounds, C0/A521 the cells and C0/A66B the exit plane. The location load (C0/0106), the
 // menus' reload (C0/01CF) and a fight's return (C0/0316) each run all of it, so each writes over what the location's scripts
 // put in the same cells: op F1's colour math ($0BE0), op 29's detached BG3 ($1D35 / $1D36). battle_forest_return.md.
-void fieldMapBuildA33B(uint8_t* s, int loc) {
+// Its two halves, for the return that runs all at once (fieldBattleResume): `part` 1 the header's decode, with the masks and
+// the bounds; 2 the image, the cells and the exit plane; 3 the routine.
+void fieldMapBuildA33B(uint8_t* s, int loc) { fieldMapBuildPart(s, loc, 3); }
+static void fieldMapHeaderA36A(uint8_t* s, int loc, const uint8_t* rimg, long rl, const uint8_t* h);
+void fieldMapBuildPart(uint8_t* s, int loc, int part) {
   long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
   if (!s || !rimg) return;
-  g_ctLzMapVouch = g_ctMapVouch; g_ctLzMapImageHook = fieldLzImageKnown;
-  int ok = ct_lz_map_to_wram(rimg, (size_t)rl, loc, s);                         // the image, and C0/A521's cells
-  g_ctLzMapVouch = NULL; g_ctLzMapImageHook = NULL;
-  if (!ok) return;
-  const uint8_t* h = s + 0xB500;
+  if (part & 2) {
+    g_ctLzMapVouch = g_ctMapVouch; g_ctLzMapImageHook = fieldLzImageKnown;
+    int ok = ct_lz_map_to_wram(rimg, (size_t)rl, loc, s);                       // the image, and C0/A521's cells
+    g_ctLzMapVouch = NULL; g_ctLzMapImageHook = NULL;
+    if (!ok) return;
+    if (part & 1) fieldMapHeaderA36A(s, loc, rimg, rl, s + 0xB500);
+    fieldExitPlaneWram(s, loc);                                                // A503 JSR C0/A66B
+  } else {
+    uint8_t h[6];
+    for (int i = 0; i < 6; i++) { int b = ct_lz_map_header_byte(rimg, (size_t)rl, loc, i); if (b < 0) return; h[i] = (uint8_t)b; }
+    fieldMapHeaderA36A(s, loc, rimg, rl, h);
+  }
+}
+static void fieldMapHeaderA36A(uint8_t* s, int loc, const uint8_t* rimg, long rl, const uint8_t* h) {
   s[FR_MAP_BG1_WIDTH + 1] = s[FR_MAP_BG1_HEIGHT + 1] = s[FR_MAP_BG2_WIDTH + 1] =
     s[FR_MAP_BG2_HEIGHT + 1] = s[FR_MAP_BG3_WIDTH + 1] = s[FR_MAP_BG3_HEIGHT + 1] = 0;   // A373-A382
   s[FR_MAP_BG3_WIDTH] = (uint8_t)(((h[1] & 0x03) + 1) << 4);                   // A3C1-A3CA
@@ -475,7 +488,6 @@ void fieldMapBuildA33B(uint8_t* s, int loc) {
   s[FR_SCROLL_BOUND_TOP] = whole ? 0 : CtRomByte(rimg, rl, rec + 11);
   s[FR_SCROLL_BOUND_RIGHT] = whole ? (uint8_t)(s[FR_MAP_BG1_WIDTH] - 1) : CtRomByte(rimg, rl, rec + 12);
   s[FR_SCROLL_BOUND_BOTTOM] = whole ? (uint8_t)(s[FR_MAP_BG1_HEIGHT] - 1) : CtRomByte(rimg, rl, rec + 13);
-  fieldExitPlaneWram(s, loc);                                                  // A503 JSR C0/A66B
 }
 void fieldMapHeaderStage(uint8_t* s, int loc) {
   long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);

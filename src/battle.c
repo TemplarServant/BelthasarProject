@@ -4773,9 +4773,9 @@ void CtBattleTailFrame(CtBattleHost* h, int db0) {
   // interrupted code's bank) decides whether they run (CtAudioSetRuleHdma, the exit's chain).
   h->mem[FR_HDMA_BUILD_FLAGS] |= 0x80; CtHdmaTableBuild(h->mem); CtHdmaTableBuild(h->mem); h->mem[FR_HDMA_BUILD_FLAGS] &= 0x7F;
   // ...and so does the picture (battle_effects.c btFxCompose): with DB = 0 the field's channels feed its registers, over the
-  // fight's CGWSEL and window selects, which no channel of the field's writes; once DB is $7E again HDMA is off (D1/F4CE)
-  // and they hold. battle_boot.md, "The tail's picture".
-  if (db0) gBattleTailHdma = 1; else if (gBattleTailHdma) gBattleTailHdma = 2;
+  // fight's CGWSEL and window selects, which no channel of the field's writes; with DB = $7E (CD/0428-0436's poll, before
+  // the song) HDMA is off (D1/F4CE) and they all hold. battle_boot.md, "The tail's picture".
+  gBattleTailHdma = db0 ? 1 : 2;
   // D1/F4F5-F545: the six scroll registers take `$2C70..$2C7B` themselves -- no records any more -- with long stores,
   // BEFORE D1/F549's drift: the picture shows the counters as the last NMI left them (CtBattleArenaFillWords: these
   // words). battle_picture_lags.md.

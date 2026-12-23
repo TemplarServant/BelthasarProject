@@ -264,8 +264,9 @@ static void battleShakeFrame(CtBattleHost* h) {
 // `$2C74..$2C7A` after the fill in the same NMI, so the picture takes the layers' places from these.
 uint8_t gArenaFillWords[12];
 const uint8_t* gArenaFillMem;
-// The HDMA the picture has (btFxCompose): 0 the fight's program, 1 the FIELD's channels -- an exit-tail NMI whose
-// D1/F4E6 `STA $420C` found DB = 0 --, 2 none: the registers hold what the last line left.
+// The HDMA the picture has (btFxCompose): 0 the fight's program; in the exit tail, 1 the FIELD's channels -- an NMI whose
+// D1/F4E6 `STA $420C` found DB = 0 --, 2 none (DB = $7E: CD/0428's poll). With none the registers hold what the last line
+// left, but for what D1/F4C0 stores itself with long addresses: INIDISP (D1/F4ED, `$45`) and the six scrolls (F4F8-F545).
 int gBattleTailHdma;
 int CtBattleTailHdma(void) { return gBattleTailHdma; }
 const uint8_t* CtBattleArenaFillWords(const uint8_t* mem) { return (mem && mem == gArenaFillMem) ? gArenaFillWords : NULL; }
@@ -1149,15 +1150,17 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
   // The exit tail (gBattleTailHdma): the FIELD's program, FD/C1EE's channels over the table set `$0153 & 0F` names (FD/C264-C2BD:
   // $7F:0F80 or $7F:1238, a channel every $57 bytes) -- 0 the map bases, 3 BG3's scroll, 4 TM / TS and their windows, 5
   // window 1's edges ($2126, mode 1), 6 CGADSUB and COLDATA ($2131, mode 1), none for BGMODE. CGWSEL, BGMODE and window 2
-  // keep what the fight's last line left (gBtRegHeld); in the frame without HDMA every one does.
+  // keep what the fight's last line left (gBtRegHeld); in the frames without HDMA every one of these does. BG3's scroll
+  // does not: D1/F52D-F545 store `$2C78` / `$2C7A` into it on every tail NMI (long stores), and channel 3 goes on from there.
   static const uint16_t tblField[6] = { 0 * 0x57, 3 * 0x57, 4 * 0x57, 6 * 0x57, 0, 5 * 0x57 };
   static const int unitField[6] = { 4, 4, 4, 2, 0, 2 };
   static const uint8_t onField[6] = { 0x01, 0x08, 0x10, 0x40, 0, 0x20 };   // (their bits of `$28`, the mask C0/0AFF returns)
-  static uint8_t gBtRegHeld[0x40]; static int gBtBg3Held[2];
+  static uint8_t gBtRegHeld[0x40];
   const int tail = gBattleTailHdma;
   const int* unit = tail ? unitField : unitFight;
   const uint16_t setBase = (mem[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x1238 : 0x0F80;
   const uint8_t hdmaen = tail == 1 ? mem[FR_HDMAEN_SHADOW] : 0;
+  const uint8_t* fw = tail ? CtBattleArenaFillWords(mem) : NULL;    // ($2C70-$2C7B as this NMI stored them, before its drift)
   if (tail) mem += 0x10000;                                        // (the tables and their records are bank $7F's)
   BtHdmaCh ch[6];
   const uint8_t* early = !tail && gBattleFxCutN ? gBattleFxCutSnap[0] : mem;  // the tables the runs below the first cut read
@@ -1174,7 +1177,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
   // line before that entry's first transfer, so `ch[i].base` on a band's last row is already the next band's.
   // battle_effect_orbit.md, source notes.
   uint16_t from[6]; for (int i = 0; i < 6; i++) from[i] = ch[i].base;
-  int hs3 = tail ? gBtBg3Held[0] : 0, vs3 = tail ? gBtBg3Held[1] : 0, sp = 0, sp2 = 0;
+  int hs3 = fw ? (fw[8] | (fw[9] << 8)) & 0x3FF : 0, vs3 = fw ? (fw[10] | (fw[11] << 8)) & 0x3FF : 0, sp = 0, sp2 = 0;
   const uint8_t* ws = h->fxWinSel;                                 // $2123 $2124 $2125 $212A $212B
   if (!wide) gBattleFxFixFrameStart = gBattleFxFixCarry;
   const int fix0 = wide ? gBattleFxFixFrameStart : gBattleFxFixCarry;
@@ -1326,7 +1329,7 @@ static void btFxCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uin
     }
   }
   if (!wide) { gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);
-               memcpy(gBtRegHeld, reg, sizeof gBtRegHeld); gBtBg3Held[0] = hs3; gBtBg3Held[1] = vs3; }
+               memcpy(gBtRegHeld, reg, sizeof gBtRegHeld); }
 }
 // BG3's front pixels, once the sprites are in `fb`. Marked 1: the compositor's pixel comes back (`atCompose`), in front
 // of every OBJ and BG1/BG2 priority tile. Marked 2: ppu_handlePixel's math against the sub screen, now the pixel under

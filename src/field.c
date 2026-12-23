@@ -1571,6 +1571,7 @@ int main(int argc, char** argv) {
   fm->datpath = NULL; fm->shot = NULL; fm->flagsPath = NULL;
   fm->sprTest = 0;   // --sprtest: dump every character's menu standing sprite + its placement
   fm->descTest = 0;  // --desctest: dump the ROM's stored item/equip DESCRIPTION for a set of ids
+  fm->returnTest = 0;  // --returntest: a fight's return at once against its legs, on the 512 locations
   fm->walkScript = NULL;
   fm->walkPipe = 0;   // --walkpipe: each frame's key asked for on stdout (`wk <frame>`), read from stdin (`<hex mask> <first>`)
   fm->playScript = NULL;         // --play: the goal-directed driver (see the runner below)
@@ -1590,6 +1591,7 @@ int main(int argc, char** argv) {
     return fieldModeSprTest(fm);   // the --sprtest headless mode (moved out of main() unchanged, D8)
   }
   if (fm->descTest) return fieldModeDescTest(fm);   // the --desctest headless mode (D8)
+  if (fm->returnTest) return fieldModeReturnTest(&fm->assets);   // --returntest
   fieldLoadNamingAssets(fm);                      // the naming cursor, window, message box and menu font (D8)
 
   fieldLoadRomTables(fm);                         // the ROM (or the ROM-free container) and its tables (D8)
