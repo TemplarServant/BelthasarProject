@@ -1,17 +1,20 @@
 // menu_name_pic.c - the drawer of the naming screen (docs/DECOUPLING_PLAN.md, phase P3). It reads its frame part (frame.h
-// CtFrameNaming) alone, filled once a frame by field_menu.c; no WRAM is read here. The windows, the keyboard, the
-// portraits, the arrows and the hand are the ROM's own art, from the asset container through the menu's host.
+// CtFrameNaming) alone, filled once a frame by field_menu.c; no WRAM is read here. The windows' tiles and inks, the
+// keyboard, the portraits, the arrows and the hand are the ROM's own art, from the asset container through the menu's host.
 #include <string.h>
 #include "romview.h"
 #include "menu.h"
 #include "menu_priv.h"
+#include "tables/menu_chrome.h"  // ctMenuChromePal, the tilemap's size
 
-// The two bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG) are cut from the oracle's FRAME (ct.exe --peek's buffer), which
-// centres the 224-line picture in a 239-line frame: snes/ppu.c ppu_putPixels puts the picture's line y at frame row
-// 2y + 16, eight frame lines down. They are drawn that many lines up; the positions below are the PICTURE's. Measured on
-// the rule's cartridge, playthrough leg 49 (Robo's naming, f11160): the windows' ink on the picture's lines 8-214 (BG2's
-// V scroll 1023: the name window is tile rows 1-8).
+// The prompt's bake (CT_ASSET_NAMEMSG) is cut from the oracle's FRAME (ct.exe --peek's buffer), which centres the
+// 224-line picture in a 239-line frame: snes/ppu.c ppu_putPixels puts the picture's line y at frame row 2y + 16, eight
+// frame lines down. It is drawn that many lines up; the positions below are the PICTURE's. The box shows only at the
+// game's first naming ($299F = 0, C2/E52A), and what leaves $299F zero -- New Game's wipe C2/95BB -- also sets the
+// window colour to 0 ($2991 = A0, C2:FCA7), so the bake's colour 0 is its only one.
 #define NAME_HEAD  8
+#define NAME_WIN_N 2           // the windows of the list $FF:C3BC (C2/E413) drawn here; the third is the prompt's
+#define NAME_RAMP  7           // the list's $9D99 = $FF:BC48: the ramps of lines 8-71 and 72-215 (C2/86DD)
 #define NAME_KEY_X 52          // the keyboard's first key, and the keys' pitch both ways
 #define NAME_KEY_Y 84
 #define NAME_PITCH 16
@@ -20,6 +23,11 @@
 #define NAME_FACE_X 88         // the portrait
 #define NAME_FACE_Y 16
 #define NAME_KEYS  0x3FC9ACL   // the keyboard's 8 rows of 10 characters (C2/E330 `LDA $FFC9AC,X`)
+
+// The list's op 04s at $FF:C3C8 and $FF:C3CF, as C2/ED31 reads them: map, column, row, width, height. Written out because
+// ct_assets.dat, all that a copy without the ROM file has, does not hold the list.
+static const uint8_t nameWin[NAME_WIN_N][6] = { { 0x8B, 0x03, 10, 1, 18, 8 },      // the name's
+                                                { 0x8B, 0x03, 4, 9, 24, 18 } };    // the keyboard's
 
 static void nameBlitRgb(uint8_t* fb, const uint8_t* px, int w, int h, int x0, int y0) {   // opaque RGB, clipped
   for (int j = 0; j < h; j++)
@@ -32,8 +40,12 @@ void CtMenuDrawName(const CtMenuHost* host, uint8_t* fb, const CtFrameNaming* f)
   CtMenuHost art = *host; art.mem = NULL;                  // (the ROM's and the host's art alone)
   const CtMenuHost* h = &art;
   memset(fb, 0, (size_t)MW * MH * 3);
-  if (h->nameWin)                                          // the windows: BG2 under its gradient, black elsewhere
-    nameBlitRgb(fb, h->nameWin + 4, h->nameWin[0] | (h->nameWin[1] << 8), h->nameWin[2] | (h->nameWin[3] << 8), 0, -NAME_HEAD);
+  static uint16_t tm[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
+  memset(tm, 0, sizeof tm);
+  CtMenuWindowColourLoad(h, f->windowColour, -1);          // C2/C511: the colour's 20 tiles and eight inks
+  for (int i = 0; i < NAME_WIN_N; i++)
+    mRomWindowCells(h, tm, nameWin[i], f->windowColour);
+  mChromeTMPal2L(fb, tm, 2, ctMenuChromePal, mWinGrad(NAME_RAMP), 0);
   const uint8_t* keys = CtRomPtr(h->rom, h->romLen, NAME_KEYS, 80);
   for (int k = 0; k < 80; k++) h->drawGlyph(fb, keys[k], NAME_KEY_X + k % 10 * NAME_PITCH, NAME_KEY_Y + k / 10 * NAME_PITCH);
   // The portrait, C2/EC38 on the id `$0D46`: the seven party members' and, for id 7, the Epoch's -- its own 36 tiles

@@ -396,7 +396,6 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
         fm->menuShellS0 = 16;                                   // (the overworld's stretch is its own: not priced here)
         // (the exchange's build always yields twice, C2/CA2D and C2/CA33: the ribbon's tab is the X menu's own)
         fm->menuShellP = 16 + (!fm->menuExchOn && (fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2);
-        fm->prevBBtn = fm->prevLBtn = fm->prevRBtn = fm->prevABtn = 1;   // same fresh-press edge guard as the field
         mSave.valid = 0;                         // C0/011B is field-only: there are no PC objects to
                                                  // restore out here, and a stale save from an earlier
                                                  // field open must never be replayed on the way out.

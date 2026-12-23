@@ -56,18 +56,6 @@ void fieldSfxPost(uint8_t* m, uint32_t idAddr, const char* what) {
            what, m[BR_SOUND_CMD + 1], m[BR_SOUND_CMD + 2]);
 }
 
-// The menu d-pad repeats; all 37 `JSR C2/E984` sites share the machine. C2/84EC-C2/8544 builds $00F0/$00F1 = the edge,
-// $00F2/$00F3 = held, and $00F4/$00F5 = the edge OR the held mask when the countdown $FD expires (`TSB $F4` at
-// C2/853E); $FD reloads from C2/84D0[$19] = { 05, 20 }. The cursor mover C2/E9E2 reads $F5 (directions repeat), the
-// action decode C2/E984 $F0 (Confirm/Cancel do not). disasm/notes/menu2_config_toggles.md.
-int menuRepeatEdge(CtMenuRepeat* r, int held) {
-  static const int reload[2] = { 5, 0x20 };          // C2/84D0
-  if (!held) { r->prev = 0; r->ctr = 0; r->idx = 1; return 0; }
-  if (!r->prev) { r->prev = 1; r->idx = 1; r->ctr = reload[1]; return 1; }   // the edge itself
-  if (--r->ctr <= 0) { r->ctr = reload[r->idx]; if (r->idx) r->idx--; return 1; }
-  return 0;
-}
-
 void fieldMenuSfxTick(uint8_t* m) {            // C2/845E-8463, once per menu frame
   if (m && m[MR_SFX_THROTTLE]) m[MR_SFX_THROTTLE]--;
 }

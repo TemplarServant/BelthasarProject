@@ -156,7 +156,7 @@ int CtSceneOffMainLoop(const CtScene* sc) {
 // the return frame resumes after the VM, at C0/A810. song_load_freeze.md.
 int  CtSceneMainLoopParked(const CtScene* sc) { return sc ? (sc->sndPostResumeFreeze || sc->sndWait > 0 || gE0CWait != 0) : 0; }
 int  CtSceneFrameLegsOn(void) { return legsOn() && gRomImg != NULL; }   // the drain (C0/CA76) writes $0F01,X every tick
-// Field calls this after the player confirms a name (after CtSetName): the blocked 0xC8 op resumes the
+// Field calls this after the player confirms a name (its record written): the blocked 0xC8 op resumes the
 // script on the next tick (like CtSceneAdvance for textboxes).
 void CtSceneNameDone(CtScene* sc) { c8Return(sc); }
 
@@ -169,20 +169,26 @@ int CtSceneParty(const CtScene* sc, int slot) {
   return sc->mem->s[BR_PARTY_CHAR_ID + slot];
 }
 
-// The character names: the field's copy of the RAM buffers at $7E:2C23 (6-byte records by char-id, 7 = Epoch at
-// $7E:2C4D; token handler C2/5B15, pointer table C2/5FD8). New-game defaults, as ASCII; mutable for the name-entry
-// screen (op 0xC8), max 5 chars. vwf_engine.md.
-static char g_ctName[8][8] = {
-  "Crono", "Marle", "Lucca", "Robo", "Frog", "Ayla", "Magus", "Epoch"
-};
-#define CT_NAME_VAR g_ctName
-
-const char* CtGetName(int id) { return (id >= 0 && id < 8) ? g_ctName[id] : ""; }
-void CtSetName(int id, const char* name) {
-  if (id < 0 || id >= 8 || !name) return;
-  int i = 0;
-  for (; i < 5 && name[i]; i++) g_ctName[id][i] = name[i];  // the buffer holds up to 5 chars
-  g_ctName[id][i] = 0;
+// The names the new game's op 0x4E writes to $7E:2C23, as ASCII: the labels of the headless reports and the text of a
+// caller without a scene.
+const char* CtNewGameName(int id) {
+  static const char* const n[8] = { "Crono", "Marle", "Lucca", "Robo", "Frog", "Ayla", "Magus", "Epoch" };
+  return (id >= 0 && id < 8) ? n[id] : "";
+}
+// A name record: up to five CT charset codes, ended by a 00 (C2/5D45; the menus' string engine, C2/EF7E, ends at the 00
+// too). The naming screen writes A0-F3 (its keys, FF/C9AC) and FF (a letter erased with B, C2/E300). FF draws what the
+// typed space EF does: nothing, 4 px wide in the box (C2/60E6 + 4F and + 5F), one empty cell in the menus.
+char CtCodeChar(uint8_t c) {
+  if (c >= 0xA0 && c <= 0xB9) return (char)('A' + (c - 0xA0));
+  if (c >= 0xBA && c <= 0xD3) return (char)('a' + (c - 0xBA));
+  if (c >= 0xD4 && c <= 0xDD) return (char)('0' + (c - 0xD4));
+  return (char)(c >= 0x80 && c <= 0xF3 ? c : 0xEF);
+}
+char* CtNameText(const uint8_t* rec, char out[8]) {
+  int o = 0;
+  for (; rec && o < 5 && rec[o]; o++) out[o] = CtCodeChar(rec[o]);
+  out[o] = 0;
+  return out;
 }
 
 int CtResolveNames(const char* in, int len, char* out, int cap, const CtScene* sc) {
@@ -228,8 +234,11 @@ int CtResolveNames(const char* in, int len, char* out, int cap, const CtScene* s
         int cid = CtSceneParty(sc, code - 0x1B);            // sc==NULL -> 0x80 -> empty (nothing)
         rec = (cid >= 0 && cid <= 6) ? cid : -1;            // empty/invalid slot prints nothing
       }
-      if (rec >= 0)
-        for (const char* p = CT_NAME_VAR[rec]; *p && o < cap - 1; p++) out[o++] = *p;
+      if (rec >= 0) {                                       // the record in RAM (C2/5FD8 = $7E:2C23 + 6 * id)
+        char nm[8];
+        const char* p = sc && sc->mem ? CtNameText(sc->mem->s + BR_CHAR_NAME + rec * 6, nm) : CtNewGameName(rec);
+        for (; *p && o < cap - 1; p++) out[o++] = *p;
+      }
       continue;
     }
     out[o++] = in[i];

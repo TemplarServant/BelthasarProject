@@ -338,6 +338,9 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
     }
   }
 }
+// The field's sprite part as the PPU holds it: what the field's last whole NMI shipped (fieldNmiObjs, field_nmi.c).
+CtFrameObjs g_fieldObjs;
+void fieldObjsShip(CtScene* vm) { fieldFrameObjsFill(&g_fieldObjs, vm, NULL, NULL, NULL, 0); }
 // CT_IDCHECK: do a figure's pieces show what their ids name? A figure = all the entries of one object; it agrees when
 // every entry's live 16x16 pixels equal its (sheet, frame, unit). One with no entry on the picture is only counted
 // (`hidden`: the emitters park it at Y 224, and its tiles need not be there). 2 prints each figure that does not. Reads only.

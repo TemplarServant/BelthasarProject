@@ -41,7 +41,7 @@ def parse_character(v):
 # the RAM character-name buffers at $7E:2C23 (token handler C2/5B15, pointer table C2/5FD8;
 # party slots 0x1B-0x1D via the active party at $7E:2980, C2/5B70). So that the names stay
 # variables, the asset packer emits a marker '\x01'+<code> that the field engine resolves from
-# its own name table. The standalone CLI dumps (namesub=False) print the default names.
+# the same records when it draws the text. The standalone CLI dumps (namesub=False) print the default names.
 _NAME_CODES = {0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x20}
 _NAME_DEFAULT = {0x13: 'Crono', 0x14: 'Marle', 0x15: 'Lucca', 0x16: 'Robo', 0x17: 'Frog',
                  0x18: 'Ayla', 0x19: 'Magus', 0x1A: 'Crono', 0x1B: '{pt1}', 0x1C: '{pt2}',

@@ -136,6 +136,7 @@ void fieldMapFromWram(Field* f, const uint8_t* sw, const char* tag) {
   int md = CtFieldSceneMapFromWram(f->sd, sw), td = fieldTileAnimSeedShown(f->sd, sw);
   memcpy(g_fieldCgram, sw + 0x2200, sizeof g_fieldCgram);   // (a seed's CGRAM is not in the image: its page)
   fieldFramePaletteFill(&g_framePalette, g_fieldCgram);     // (...and the frame's palette part with it)
+  if (f->vm) fieldObjsShip(f->vm);                          // (...nor its OAM: its mirror)
   int cd = CtFieldSceneSetCgram(f->sd, g_fieldCgram);
   if (md | td | cd) {
     int nw = 0, nh = 0; uint8_t* nprio = NULL;

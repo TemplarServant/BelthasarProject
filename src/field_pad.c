@@ -10,6 +10,8 @@
 #include "move.h"
 #include "collision.h"
 #include "player.h"
+#include "field_ram.h"
+#include "menu_ram.h"
 #include "motion.h"
 #include "tileanim.h"
 #include "objslot.h"
@@ -140,4 +142,19 @@ void fieldPadNmi(uint16_t serial) {
   g_padAutoRead = prevPort; g_padNow = port;
   if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;
   prevPort = port;
+}
+
+// C2/8473, the menu NMI's step around the same latch: the rate of the repeat. A fast-scroll request ($0D18, C2/EA5E: START held
+// in a list that scrolls) makes this frame's countdown 1, so what is held repeats at once; after the latch $0D19 is 1 while
+// nothing but START is held and steps down to 0 on each frame `$F4` has something, and picks the reload of C2/84D0: 32 frames
+// before the first repeat, then 5. The request stands for one frame (C2/84BB). menu2_config_toggles.md, AV-4.
+void fieldPadMenuNmi(uint16_t serial) {
+  static const uint8_t period[2] = { 0x05, 0x20 };                      // C2/84D0
+  uint8_t* m = CtWramSys(fieldWram());
+  if (m[MR_FAST_SCROLL_REQ]) m[FR_PAD_REPEAT_RELOAD] = m[FR_PAD_REPEAT_COUNT] = 1;   // 28476-2847F
+  fieldPadNmi(serial);                                                  // 28487 JSR C2/84EC
+  if (!((m[MR_PAD_HELD] & 0xFE) | m[MR_PAD_HELD + 1])) m[MR_PAD_REPEAT_RATE] = 1;    // 28496 AND #FFFE / BEQ; 284AB
+  else if (m[MR_PAD_NAV] | m[MR_PAD_NAV + 1]) m[MR_PAD_REPEAT_RATE] = 0;             // 2849E-284A7: DEC, floor 0
+  m[FR_PAD_REPEAT_RELOAD] = period[m[MR_PAD_REPEAT_RATE] & 1];          // 284B2-284B8
+  m[MR_FAST_SCROLL_REQ] = 0;                                            // 284BB STZ $18
 }

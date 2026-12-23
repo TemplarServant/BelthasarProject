@@ -3724,7 +3724,9 @@
         "field-textbox-typewriter-vs-oracle",
         "field-textbox-window-vs-oracle",
         "field-vm-script-pointer-mirror",
-        "menu-naming-marle-direct-vs-oracle"
+        "menu-naming-marle-direct-vs-oracle",
+        "menu-naming-window-colour-3-vs-oracle",
+        "menu-naming-window-colour-6-vs-oracle"
       ],
       "sha256": "c79d7c0a5cac94d1bdc2409b697093fadf07de9ddc22161a26645932dcc43e28",
       "size": 131093,
@@ -3738,7 +3740,9 @@
       "used_by": [
         "field-textbox-typewriter-vs-oracle",
         "field-textbox-window-vs-oracle",
-        "menu-naming-marle-direct-vs-oracle"
+        "menu-naming-marle-direct-vs-oracle",
+        "menu-naming-window-colour-3-vs-oracle",
+        "menu-naming-window-colour-6-vs-oracle"
       ],
       "sha256": "1af64b017b2650ad2f24721b73cfbf0c5a7558a8d8cddb5e3cd8a9f8dfa022cd",
       "size": 273125,
@@ -4312,6 +4316,42 @@
         "shadow-route-menu-items-equip"
       ],
       "sha256": "54940340fbaa8679c168c54c68a02a3070b6051242552787b3efa68917ff6ce6",
+      "size": 8192,
+      "present_when_recorded": true
+    },
+    {
+      "path": "saves/public/fantasyanime/ctsave02-future.srm",
+      "kind": "cart_sram",
+      "regenerable": true,
+      "how": "a public battery save (fantasyanime.com, archive ctsave02-future): tools/third_party_saves.json, python tools/fetch_saves.py",
+      "used_by": [
+        "menu-boot-loader-era-walk-whole-picture-vs-oracle"
+      ],
+      "sha256": "f0c389d7d68cafacffc8d80c6232866f957fa4031945627a0932fbd0b880cae4",
+      "size": 8192,
+      "present_when_recorded": true
+    },
+    {
+      "path": "saves/public/fantasyanime/ctsave16-lavos.srm",
+      "kind": "cart_sram",
+      "regenerable": true,
+      "how": "a public battery save (fantasyanime.com, archive ctsave16-lavos): tools/third_party_saves.json, python tools/fetch_saves.py",
+      "used_by": [
+        "menu-save-screen-era-unknown-vs-oracle"
+      ],
+      "sha256": "cc5fa36da8185128e510c63f637842c77cf09dde413a196c3ab770656abff203",
+      "size": 8192,
+      "present_when_recorded": true
+    },
+    {
+      "path": "saves/public/zophar/chrono-1.srm",
+      "kind": "cart_sram",
+      "regenerable": true,
+      "how": "a public battery save (zophar.net, chrono-1): tools/third_party_saves.json, python tools/fetch_saves.py",
+      "used_by": [
+        "menu-boot-loader-era-drawn-last-vs-oracle"
+      ],
+      "sha256": "6456c3b5d9c062b7db91a9a3481e35e0e41e3cd6491113b487ce5325f0e53341",
       "size": 8192,
       "present_when_recorded": true
     },

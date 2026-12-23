@@ -6,8 +6,6 @@
 #define CT_FIELD_SFX_H
 #include <stdint.h>
 
-typedef struct CtMenuRepeat { int prev, ctr, idx; } CtMenuRepeat;
-
 extern int g_menuSfxPosts, g_menuSfxMoves;
 extern int g_fieldSfxPosts;
 extern int g_nameSfxPosts, g_nameSfxEvents, g_nameSfxSilent, g_nameSfxSeen;
@@ -19,7 +17,6 @@ extern int g_cfgPhase, g_cfgNameN, g_cfgValN;
 
 int fieldMenuSfx(uint8_t* m, uint8_t id);
 void fieldSfxPost(uint8_t* m, uint32_t idAddr, const char* what);
-int menuRepeatEdge(CtMenuRepeat* r, int held);
 void fieldMenuSfxTick(uint8_t* m);
 void nameSfx(uint8_t* m, uint8_t id, const char* what);
 void nameSfxSilent(const char* what);

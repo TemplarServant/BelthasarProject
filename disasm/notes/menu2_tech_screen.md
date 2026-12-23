@@ -400,6 +400,27 @@ Decoded: id `$01` = `"Spin-cut nearby enemies"`, id `$02` = `"Slash attack"`, id
 `"Restore ally's HP (Some)"`, id **`$76` = "Single Tech", `$77` = "Dual Tech", `$78` = "Triple Tech"** —
 all four confirmed on-screen (§4.2/§4.3/§4.4).
 
+Six of them begin with a member's name, the engine's codes 13-19 (C2/5B15, the record at `$7E:2C23 + 6 * id`), so a renamed
+character changes the line and its length: `$40`, `$47` and `$6A` (13, Crono), `$56` and `$5B` (16, Robo), `$5A` (17, Frog). The
+port reads the string from its bytes at the build (`CtMenuTechDesc`, menu_tech.c); the container's decoded table `ctTechDesc`
+holds the new game's names and is not read. Check `menu-tech-description-renamed-characters-vs-oracle` (drive `technames`).
+
+**The list's scroll is a slide, and L / R turn its page.** One call of C2/B6D3 is a frame unless it yields:
+
+- *The page* (2B6E8 `JSR C2/93BF` on `$0DD9 = $0F4A`: R back, L on, eight rows, held to the ends). A page that moves: `$0D95` x 4,
+  the eight rows redrawn in WRAM (C2/BD6B), `$81` = FF, a yield (2B705) -- and only then the blip, C2/BB1F's participants, the
+  description and the FC1B record that sends the rows to VRAM. So for one frame the old rows and the old column stand with the
+  hand on the new row and the arrow at the new place. At an end the scroll does not move: the hand alone goes to the first or the
+  last row and C2/EA53 goes on in the same frame.
+- *The edge* (C2/B72F, Down on the last visible row or Up on the first, unless the list is at that end): C2/EB9B (`$0DAA` = 9
+  bands of the table `$7E:9303`, lines 56-151; `$0D22` = +-3, `$0D24` = 4), `$0F4A` +-1, the incoming row drawn in the ninth
+  slot, the blip, then the loop: `$0DAB += $0D22`, `$0D95` +-1, `DEC $0D24`, C2/EB1F's table and a yield. Three frames at 3, 6 and
+  9 lines with the old participants and description; on the fourth the rows move a slot (C2/B7CC), `$0D95 = $0F4A` x 4 and
+  the function goes on to the new tech's. No input is read meanwhile.
+- *START held* (C2/EA53's `DEC $0D18`): `$0D18` < 0 skips the loop (2B783), a row a frame.
+
+A and B are read before all this (2B3B6 `BIT $0D1D`). Check `menu-tech-list-scroll-vs-oracle` (drive `techscroll`).
+
 ### 2.11 The PANEL set: `C2/BB50` + `C2/BBD6` — "MP Used" is PER PARTICIPANT
 
 In char-select (`C2/BA4F`) the three panels are the three *roster* entries from `$041A` on, and the
@@ -1393,7 +1414,8 @@ three-row window, separate from the Equip screen's: `$0419` the row (`$54 = $041
 * **The seeds** (`C2/BA4F`, run by the ribbon's Tech build and on B back from the list): the panels from `$71 =
   $041A`, `min(3, $85)` of them, blank boxes (FF:C030) for the rest; C2/EA81 over `$85` (3 a page, first cell 0B,
   `$4204` = 09AA), `$0D95 = 12 x $041A`, `$0D92` = 1278, `$0D94 = 12 x` the range. The list (`C2/BB50`, the A) re-seeds
-  it for the tech list (E8/32, 1500 over `$0F49` - 8, x 4) -- always range 0 in practice (no list passes 8).
+  it for the tech list (E8/32, 1500 over `$0F49` - 8, x 4): no range up to eight techs (every Single list), a range past
+  them (the Dual lists: Crono takes part in fifteen).
 * **The cursor** (`C2/B520`): the tab (L/R), then `C2/EA53` over cells 0B-0D (FF/B7A6: an edge Up from 0B, Down from
   0D) -- no range: the edge wraps (Down -> `$0DDB`, Up -> `$0DDC`), a cell past `$0DDC` -> `$0DDB`; a range: `C2/B568`
   (Up while `$041A > 0`; Down while `$041A + 3 < $85`, 2B599 ADC #03 / CMP $85). `STZ $0D18` every frame (C2/B545).

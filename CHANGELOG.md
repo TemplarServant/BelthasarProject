@@ -13,6 +13,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Field
 - The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
   over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
+  The same holds for the captions of scenes 026, 03C, 056, 05F, 0F0, 0FC, 10E and 1CC, which came and went a frame late, and
+  for the layer over the map that 02E, 18E and 18F wipe as they open.
+- On the frame a caption is wiped, the figures on the screen stand still for that frame, as on the cartridge; they moved on a
+  frame early.
 - Frames between (a mod): the map no longer flashes outside that rectangle.
 - Where one character hides another and the scenery hides both, the scenery takes a flash's colour like the rest of the
   map (#430). No room is known to show the difference.
@@ -20,6 +24,21 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cartridge.
 
 ### Menu
+- A renamed character keeps the name after a saved game is loaded: the menus, the save's summary and the dialogue showed
+  the game's own names again (a fight already showed the right one). Names with quotes print right in all of them, and so
+  do the six tech descriptions that begin with a name.
+- The list of who can use an item has its second column in place; it stood 8 pixels to the right.
+- An arrow held down in any menu repeats at the cartridge's pace: the second step came 32 frames after the first instead of 5.
+- An arrow held while a menu, a shop or the Load list opens moves its cursor from the first frame, as on the cartridge.
+- Two buttons on one frame in the menus do what they do on the cartridge: Confirm wins over Cancel, one arrow of two counts,
+  and a page with an arrow leaves the cursor on the right row.
+- START held with an arrow runs through a long list a row a frame, and only while it is held; the lists went on jumping
+  without their slide after it was released.
+- The menus and shops obey a Custom control pad (Config): they always took A as Confirm and B as Cancel. A held L or R goes on
+  turning pages in the shop too.
+- The Tech list slides when it scrolls, L and R turn its page, and its scroll arrow points the way there is more.
+- The Load and Save screens show the tens of the hours (a save of 16:19 read 06:19) and 99:59 past a hundred hours.
+- The last line of the Load screen's third save is drawn in window colours other than the first.
 - With the cursor memory on, the menu opens on a member who is still there: after the party changed, the Equip preview
   could show nobody selected and the gear of someone who had left.
 - The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
@@ -38,6 +57,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - On the overworld, X opens the menu only when the party stands on a step of the map's grid, as on the cartridge. It used
   to stop the party between two steps, walking on the spot, and to open the menu in the middle of a scene.
 - The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
+- The naming screen's windows take the window colour chosen in Config; they were always in the first colour.
+- The Load screen leaves the era's line blank for a save made in a place without an era until a save of another era has
+  been shown, as on the cartridge; it showed "???" at once.
 
 ### Widescreen and larger pictures (options)
 - Losing a fight with the widescreen on no longer writes outside the picture's memory, which could freeze or close the game,

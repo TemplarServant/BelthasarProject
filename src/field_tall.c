@@ -278,7 +278,9 @@ static int tallNoObj(void) {             // (CT_TALL_NOOBJ, measurement: the lin
 // The part of the objects in the extra lines, each band its own: before the view's sprites are drawn (which figures take
 // other art is settled there for all of the picture), or, where the view was not drawn again, before the lines are.
 void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
-  g_tallObjs[0].n = g_tallObjs[1].n = g_tallLines[0].rows = g_tallLines[1].rows = 0; g_tallReady = 0;
+  const int held = fm->modObjsHeld;                   // (the ROM's own are the last picture's: so are these, fieldNmiObjs)
+  if (!held) g_tallObjs[0].n = g_tallObjs[1].n = 0;
+  g_tallLines[0].rows = g_tallLines[1].rows = 0; g_tallReady = 0;
   const int H = hostPicH();
   if (H <= CAMH || w > FIELD_WMAX || !fm->f.sd || !fm->mot || !fm->f.vm || !map->rgb || !map->fgPrio || fm->battlePhase ||
       !fieldTallPresented(fm) || tallNoObj()) return;                               // (a fight's: not yet)
@@ -290,6 +292,7 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
     if (rows > CAMH) rows = CAMH;
     const int by = fm->mot->camY + (side ? CAMH : -vy);   // (the band's row 0 in the map)
     g_tallLines[side].rows = rows; g_tallLines[side].camY = by;
+    if (held) continue;
     int ord[64], key[64], n = 0;
     for (int o = 0; o < fm->nact && o < 64; o++) {
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);

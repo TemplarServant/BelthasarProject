@@ -2132,7 +2132,7 @@ int main(int argc, char** argv) {
     }
     // The frame's controller word -- the one the oracle is handed below, on either side of the hop -- and the
     // NMI's pad latch made from it (fieldPadNmi: C2/84D2, one frame behind, as on the console).
-    fm->padSerial = (uint16_t)(fieldLockInputBits(fm->walkScript || fm->playScript, fm->wsDx, fm->wsDy, fm->talkPressed, fm->wsB, fm->wsStart, fm->wsMenu, fm->frameNo)
+    fm->padSerial = (uint16_t)(fieldLockInputBits(fm->walkScript || fm->playScript, fm->wsDx, fm->wsDy, fm->talkPressed || fm->wsAHeld, fm->wsB, fm->wsStart, fm->wsMenu, fm->frameNo)
                                           | fm->wsMask);
 
     // ---- X-button menu entry: two polls, one menu program (`JSL $C2:8000` with A = 1; C2/808F[mode] picks the opening
@@ -2569,7 +2569,7 @@ int main(int argc, char** argv) {
         for (int i = 0; forced[i] && i < 5; i++) nm[e++] = forced[i];
         while (e > 0 && nm[e - 1] == ' ') e--;
         nm[e] = 0;
-        if (e > 0) { CtSetName(id, nm); battleHudSeedName7E(n7, id, nm); }
+        if (e > 0) battleHudSeedName7E(n7, id, nm);
         CtSceneNameDone(fm->f.vm);
       } }
     fm->tbPageEnd = (fm->tbPage + 1 < fm->tbN) ? fm->tbPageStart[fm->tbPage + 1] : fm->tbStrLen;
@@ -3455,21 +3455,21 @@ int main(int argc, char** argv) {
     CtStencilSrc oStenSrc = ctFrameMapStencil(map);
     if (map->cov && map->covW == map->W && map->covH == map->H && map->mainLvl)   // (the bake's own size: the level map is the base's)
       oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? map->subLvl : map->mainLvl;
+    const int oamOn = fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn(), viewX = fm->wideW > CAMW ? fm->wideX : 0;
+    fm->objsHeld = fm->modObjsHeld = 0;
+    if (oamOn) fieldNmiObjs(fm);
+    fieldWideObjsPlace(fm);
+    fieldTallObjsFill(fm, map, fm->wideW);                   // (the extra lines' objects, a mod)
     // The field's sprites, from the OAM mirror over the map (a location with no script, or a run with no ROM image, has no
     // OAM built: the map alone).
-    fieldTallObjsFill(fm, map, fm->wideW);                   // (the extra lines' objects, a mod)
-    static CtFrameObjs fo;                                   // (the frame's sprite part: all the pass reads)
-    const int oamOn = fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn(), viewX = fm->wideW > CAMW ? fm->wideX : 0;
-    if (oamOn) {
-      fieldFrameObjsFill(&fo, fm->f.vm, NULL, NULL, NULL, 0);
-      if (hd) fieldHdFrame(fm, map, hd, &fo, viewX);
-    }
+    const CtFrameObjs* const fo = &g_fieldObjs;              // (the frame's sprite part: all the pass reads)
+    if (oamOn && hd) fieldHdFrame(fm, map, hd, fo, viewX);
     fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc, hd);
     if (oamOn) {
       fieldSpriteOwners(fm);
-      fieldObjIdCheck(&fo, &fm->assets, fm->frameNo, fm->scene);
+      fieldObjIdCheck(fo, &fm->assets, fm->frameNo, fm->scene);
       CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
-      fieldOamDraw(&fo, fm->fb, fm->front, viewX, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
+      fieldOamDraw(fo, fm->fb, fm->front, viewX, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
       fm->occlCut = cen.cut; fm->occlWin = cen.win; fm->occlDrawn = cen.drawn;
       if (dbg.actDbg && cen.lead >= 0) fieldLeadPrioTrace(fm, CtSceneActorPrio(fm->f.vm, fm->pObj), cen.leadLow, cen.leadShown > 0);
     }
