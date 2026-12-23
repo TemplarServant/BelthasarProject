@@ -859,10 +859,13 @@ static const uint8_t* hostPadH(const uint8_t* pic, int w, int* h) {
   *h = H * k;
   return tall;
 }
-static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
-  pic = hostPadH(pic, w, &h);
+static void hostUploadWhole(CtPresenter* pr, const uint8_t* pic, int w, int h) {   // (a picture of all its lines already)
   CtPresentSetPicSize(pr, w, h); CtPresentUpload(pr, pic);
   g_hostLastUp = pic; g_hostLastUpW = w; g_hostLastUpH = h;
+}
+static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {   // (the game's 224 lines, h / 224 times larger)
+  pic = hostPadH(pic, w, &h);
+  hostUploadWhole(pr, pic, w, h);
 }
 // The title sequence's own picture (title_pic.h CtTitleIntroRenderEx): when a frame was the $C3 machine's, the host
 // draws it itself at the options -- the mode-7 pendulum past the 256 columns (the widescreen), at k x, and between two
@@ -892,7 +895,8 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
     if (g_hostPic) {                               // (the taller picture: the pendulum's plane past the top and bottom, R6)
       const int top = (tallH - CAMH) / 2;
       CtTitleIntroRenderTall(g_hostTi, g_hostTiPrevOk ? &g_hostTiPrev : NULL, t, g_hostPic, W, (W - CAMW) / 2, k, top, tallH - CAMH - top);
-      hostUpload(pr, g_hostPic, W * k, tallH * k);
+      if (tallH > CAMH) hostUploadWhole(pr, g_hostPic, W * k, tallH * k);   // (tallH k can be a multiple of 224: 448 lines)
+      else hostUpload(pr, g_hostPic, W * k, CAMH * k);
       return;
     }
   }

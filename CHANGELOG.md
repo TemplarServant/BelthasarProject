@@ -41,7 +41,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   and the Sun Keep's stone (#404).
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
 - With that picture on, a window much taller than wide (700 x 1400, say) no longer crashes the game: the picture stops at 448
-  lines, black above and below it (#439).
+  lines, black above and below it (#439). Nor is the title sequence flattened to half its height in windows of some sizes.
 - With the frames between on, on a display faster than 60 Hz, a scene's light falls on the figures too: the lights of the fair
   at night, those of Frog's Burrow and of the Sun Keep of 65,000,000 B.C. They were left out of it. In the last talk at
   Leene Square the background no longer takes the light twice (#422).
