@@ -72,22 +72,18 @@ struct CtScene {
   int ownMem;
   CtVmActor actors[64];
   CtSS st[64];
-  double fx[64], fy[64], mx[64], my[64];     // float position + step velocity (px/frame)
-  int mspd[64];                               // $1A00 move speed (op 0x89; engine default 0x10)
-  int coll[64];                               // $1C80,X bit1 = object-collision gate (op 0x0D; C0/5B95):
-                                              // a mover with it set is blocked by other solid objects
-  int collMap[64];                            // $1C80,X bit0 = map-collision gate (op 0x0D; ACFD $7E7040)
-  int c1C81[64];                              // $1C81,X (op 0x0E): when != 0, op 0x96 snaps to the tile
-                                              // (C0/305D). Default 0.
+  double fx[64], fy[64], mxUnused[64], myUnused[64];   // the position (px); the step's velocity is $1900 / $1980,X
+  int mspd[64], coll[64], collMap[64], c1C81[64];  // unused: the speed is $1A00,X, the collision gates $1C80,X and
+                                              // the snap byte $1C81,X, in `mem`; kept so the debug scene states
+                                              // (CtSceneSaveState) keep their layout
   int touchHit;                               // $01EB, the touch hit latch: C0/881E resets it to 0x80 every
                                               // frame, the C0/9923 proximity scan stores the hit actor's index,
                                               // op 0xB0's lead branch (C0/3054) consumes it and fires C0/3154.
                                               // -1 = 0x80. Set by the host (CtSceneSetTouchHit): the scan runs
                                               // on the player side before the event VM, as in C0/881E.
-  int blockCtr_UNUSED;                        // unused; the ROM's $F8 lives at $7E01F8 (mvRandAngle)
-  int (*tileSolid)(void* ctx, int tx, int ty);// map solidity hook (field.c): 1 = (tx,ty) is a solid wall
-  void* tileCtx;
-  int cycles[64], hasTask[64];                // cycles = the $1A01 step ticket (frames left)
+  int blockCtr_UNUSED;                        // unused; the ROM's $F8 lives at $7E01F8 (C0/ACFD draws it)
+  void* tileHookUnused[2];                    // unused (the walls are $7E7040's, C0/ACFD)
+  int cyclesUnused[64], hasTask[64];          // (the step ticket is $1A01,X)
                                               // hasTask = a per-PC walk target, checked every frame by
                                               // run_tasks (as the ROM's walk blocks on $7F03FC every frame),
                                               // so a follower stops the moment it enters the target tile.
@@ -102,18 +98,13 @@ struct CtScene {
                                               // AAFD smooth (lead/follower PCs), 3..6 -> AA07 $7F0B00 lifecycle
                                               // (scripted NPCs/sparkles), 7 camera, 0x80 idle. Seeded from
                                               // actors[].moveMode at create, overridden from WRAM in the seed.
-  int b00[64];                                // $7F0B00,X mirror (signed; C0/AA07 lifecycle, AA1B-AA27):
-                                              // ==0 -> clamp this frame (per-axis tile-edge stall, zero the
-                                              // ticket); >0 -> clear to 0 + free-integrate (the step-issue
-                                              // frame, 4FDA/5071/52B0/54E5); <0 (0x80) -> leave + free (vector
-                                              // ops, 4EFA arms #80). Re-armed by moveOp on each step issue.
+  int b00[64];                                // unused: the step's latch is $7F0B00,X; read only to load a debug
+                                              // state older than v6 (CtSceneLoadState)
   int vecMove[64];                            // 1 = the active move is a vector move (op 0x9C/0x9D): the ROM
                                               // handler has no C0/5614 re-anim, so the actor slides in its
                                               // current pose and the renderer must not play the walk cycle
-  int moveAngle[64];                          // op 0x96's stored heading: the ROM (C0/4F61, cadence 1) re-issues
-                                              // the step every frame but keeps the velocity until an axis
-                                              // reaches its target tile, then re-aims for the remaining axis.
-                                              // -1 = no heading yet (recompute).
+  int moveAngleUnused[64];                    // unused, as the other *Unused members: kept for the debug scene
+                                              // states' layout
   // Party conga line: the ROM's velocity ring at the ROM's addresses (disasm/notes/party_follower_ring.md): the rows
   // $7F:0C00-0F00, write head $7E:01AB, read cursors $7E:01AC (member 2) and $7E:01AD (member 3), chained. The PC loader
   // clears all three. The host fields below are what the ROM keeps elsewhere or render state:
@@ -226,7 +217,7 @@ struct CtScene {
 // ---- ct_vm.c's per-pass state the ct_vm*.c files share ----
 extern uint8_t g_ranB0[64], g_landedB0[64];   // op 0xB0 / 0xAF dispatched / landed on in this frame's pass
 extern int g_leadTk;                          // the lead's step ticket (C0/3040)
-extern int g_folPushed; extern uint8_t g_folInl[64]; extern int8_t g_folVx[64], g_folVy[64];   // the followers' ring
+extern int g_folPushed; extern uint8_t g_folInl[64];   // the followers' ring
 extern int g_daRingPend, g_daObj, g_daSaveIdx; extern uint8_t g_daPreAC, g_daPreAD, g_daSave[3];   // op 0xDA's ring reset
 void ctAnimSyncActor(CtVmActor* a, const uint8_t* w, int x);
 extern int gHdmaBuilt;                        // the tables in $7F are a builder's (CtScenePubCounter)
@@ -238,7 +229,6 @@ extern int gTbResumeArmed;                  // the box machine's resume
 int palAllocScan(Mem* m, int objX, int lo, int end);   // C0/7170's scan
 extern const uint8_t* gEnemyRecTab; extern int gEnemyRecLen;   // the enemy records (CtSceneSetEnemyRecTable)
 int vmSlotTarget(Mem* m, int op, int n);    // the party-slot indirection (ctVmPartySlotTarget)
-extern int gMvaCalls, gMvaGated, gSolidHit; // (ct_vm_mover.c) the solid test's liveness
 extern uint8_t gUnplMover[64];              // (ct_vm_mover.c) a mover no script placed
 void ctTileCopyQueue(CtScene* sc, int sl, int st, int el, int eb, int dl, int dt, int flags);   // op E4/E5's copy queue
 extern int gObjSlotCalls;                   // (ct_vm_frame.c) obj0 slot-1 runner calls

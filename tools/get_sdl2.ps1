@@ -8,10 +8,19 @@ $root = Split-Path -Parent $PSScriptRoot
 $dest = Join-Path $root 'third_party\SDL2'
 if (Test-Path (Join-Path $dest 'include\SDL.h')) { Write-Output "SDL2 already present at $dest"; exit 0 }
 $zip = Join-Path $env:TEMP "SDL2-devel-$ver-VC.zip"
-if (-not (Test-Path $zip)) {
-  $url = "https://github.com/libsdl-org/SDL/releases/download/release-$ver/SDL2-devel-$ver-VC.zip"
-  Write-Output "Downloading $url"
-  curl.exe -sL $url -o $zip
+$url = "https://github.com/libsdl-org/SDL/releases/download/release-$ver/SDL2-devel-$ver-VC.zip"
+# The release's own SHA-256 (change it with $ver): a cut or replaced file is not unpacked, nor kept for the next run.
+$sha = 'af347939395a58b365846aaea27391e69f9ec9d4dd650d6ac40802159b418a6e'
+function Test-SdlZip { (Test-Path $zip) -and ((Get-FileHash $zip -Algorithm SHA256).Hash -eq $sha) }
+for ($try = 1; $try -le 4 -and -not (Test-SdlZip); $try++) {
+  if ($try -gt 1) { Start-Sleep -Seconds (5 * $try) }
+  Write-Output "Downloading $url (try $try)"
+  curl.exe -fsSL $url -o $zip
+}
+if (-not (Test-SdlZip)) {
+  if (Test-Path $zip) { Remove-Item $zip -Force }
+  Write-Output "SDL2 ${ver}: the download failed or is not the release's file. Run this again."
+  exit 1
 }
 $tmp = Join-Path $env:TEMP "sdl2x_$(Get-Random)"
 Expand-Archive -Path $zip -DestinationPath $tmp -Force

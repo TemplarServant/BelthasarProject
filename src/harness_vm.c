@@ -73,12 +73,13 @@ int runVm(const char* datPath, int scene, int frames) {
   CtVmActor acts[64];
   uint32_t ln, rl;
   if (scene >= 0) {
+    CtRomViewUse(&a);                                // the movers read bank C0's tables ($F300, $F700, $F800, $FE00)
     const uint8_t* hdr = CtAssetGet(&a, CT_ASSET_SCENE_HEADER, (uint32_t)scene, &ln);
     int si = hdr ? (hdr[8] | (hdr[9] << 8)) : 0;
     const uint8_t* raw = CtAssetGet(&a, CT_ASSET_SCRIPT, (uint32_t)si, &rl);
     // Live scheduler: build the scene, tick `frames`, dump the placed actors.
     CtScene* sc = raw ? CtSceneCreate(raw, (int)rl, NULL, scene) : 0;
-    if (!sc) { printf("scene %d: no script\n", scene); CtAssetsClose(&a); return 0; }
+    if (!sc) { printf("scene %d: no script\n", scene); CtRomViewUse(NULL); CtAssetsClose(&a); return 0; }
     int prevMv[64], tog[64]; for (int i = 0; i < 64; i++) { prevMv[i] = 0; tog[i] = 0; }
     for (int f = 0; f < frames; f++) {
       CtSceneTick(sc);
@@ -97,7 +98,7 @@ int runVm(const char* datPath, int scene, int frames) {
     { int po = CtScenePlayerObj(sc); printf("  playerObj=obj%d hidden=%d (1 = field hides the lead PC sprite)\n",
                                             po, CtSceneActorHidden(sc, po)); }
     CtSceneFree(sc);
-    CtAssetsClose(&a);
+    CtRomViewUse(NULL); CtAssetsClose(&a);
     return 0;
   }
   int okScenes = 0, mismatch = 0, totC = 0, totP = 0;
@@ -151,8 +152,9 @@ int runVmDemo(const char* datPath, int scene) {
   uint8_t gmem[0x200] = {0}; const uint8_t* gp = NULL;          // story flags: demo gate IFFLAG glb[86]
   { const char* fp = getenv("VMDEMO_FLAGS"); FILE* gf = fp ? fopen(fp, "rb") : NULL;
     if (gf) { if (fread(gmem, 1, 0x200, gf) == 0x200) gp = gmem; fclose(gf); } }
+  CtRomViewUse(&a);                                              // the movers read bank C0's tables
   CtScene* sc = raw ? CtSceneCreate(raw, (int)rl, gp, scene) : 0;  // gp = the player's $7F0000 (demo available)
-  if (!sc) { printf("scene %d: no script\n", scene); CtAssetsClose(&a); return 0; }
+  if (!sc) { printf("scene %d: no script\n", scene); CtRomViewUse(NULL); CtAssetsClose(&a); return 0; }
   for (int f = 0; f < 10; f++) CtSceneTick(sc);                  // settle
   int pObj = CtScenePlayerObj(sc);
   CtSceneTouch(sc, 12);                                          // fire the demo touch (obj12 fn2)
@@ -202,7 +204,7 @@ int runVmDemo(const char* datPath, int scene) {
   printf("  reappear=%d  anim9(open-arms)=%d(+%d)  anim29(hand-down)=%d(+%d)  ohwow=%d(+%d)\n",
          r, anim9F, anim9F - r, anim29F, anim29F - r, owF, owF - r);
   printf("  (oracle ref, offsets from reappear: anim9=+83 anim29=+116 sparkle-vanish=+86..+110 ohwow=~+110)\n");
-  CtSceneFree(sc); CtAssetsClose(&a);
+  CtSceneFree(sc); CtRomViewUse(NULL); CtAssetsClose(&a);
   return 0;
 }
 
@@ -253,18 +255,6 @@ static int vdAnimTick(VdAnim* ap, const uint8_t* an, uint32_t al,
   return 0;
 }
 
-// The NPC map-collision hook (C0/ACFD), the one field.c gives the VM. `mv` is CT_ASSET_COLLISION's third
-// plane, prop byte 2, whose bit 7 the ROM streams to $7E7040,X (C0/A630) and tests at C0/AEE1 (`LDA
-// $7E7040,X / BMI`): when taken the step's velocity is zeroed (AF29/AF2B) and republished at AF18, so a mover
-// aimed into a wall stands still for its whole ticket. The asset packs that bit into bit 0
-// (extract_assets.pack_collision).
-typedef struct { const uint8_t* mv; int cw, ch; } VdMoverPlane;
-static int vdTileSolid(void* ctx, int tx, int ty) {
-  const VdMoverPlane* p = (const VdMoverPlane*)ctx;
-  if (!p || !p->mv || tx < 0 || ty < 0 || tx >= p->cw || ty >= p->ch) return 0;
-  return (p->mv[ty * p->cw + tx] & 1) != 0;
-}
-
 // --vmdiff's sound sink: a CtAudio seeded from the savestate's APU (SPC, DSP, ARAM), so the VM's sound ops
 // run the transfer the oracle is about to run and the loader clock prices it; the VM then loses the frames
 // the ROM's parked main loop does. VMDIFF_NOAUDIO=1 installs the unpriced sink.
@@ -301,24 +291,11 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
     if (!getenv("VMDIFF_NOAUDIO")) { vdAudio = CtAudioInit(rom, rlv);
       if (vdAudio) { CtAudioSeedFromApu(vdAudio, s->apu);
         vsink.ctx = vdAudio; vsink.post = vdSoundPost; vsink.port = vdSoundPort; } } }
-  // The mover tables, for the same reason: without CT_ASSET_MOVER ct_vm.c falls back to formula tables
-  // within 1 LSB of the ROM, and one LSB of velocity becomes a position divergence a few frames later.
-  { uint32_t ml = 0; const uint8_t* mv = CtAssetGet(&a, CT_ASSET_MOVER, 0, &ml);
-    CtSceneSetMoverTables(mv, (int)ml); }
   CtScene* sc = raw ? CtSceneCreate(raw, (int)rl, w + 0x10000, scene) : 0;
   if (!sc) { printf("FAIL: scene %d (loc %03X) has no script\n", scene, loc); CtAssetsClose(&a); CtOracleDestroy(s); free(rom); return 2; }
   // The sink is installed only after the seed scene exists: CtSceneCreate (C0/1B53) posts the location
   // load's `81 00 FF FF` (C0/1B77), which the APU seeded from the state has already consumed.
   if (vdAudio) CtSceneSetSoundSink(&vsink);
-  // ...and the map-collision hook: without it sc->tileSolid is NULL, ct_vm.c's ACFD test is skipped and
-  // movers walk through walls the oracle stops them at.
-  // Not modelled: the runtime plane mutation ops 0xE4/0xE5 (C0/AF4E bits 3-5); this reads the asset.
-  static VdMoverPlane vdmv; vdmv.mv = NULL; vdmv.cw = vdmv.ch = 0;
-  { uint32_t cl = 0; int mi = hdr ? (hdr[4] | (hdr[5] << 8)) : 0;
-    const uint8_t* col = CtAssetGet(&a, CT_ASSET_COLLISION, (uint32_t)mi, &cl);
-    if (col) { int cw = col[0], ch = col[1], plane = cw * ch;
-      if (cl >= (uint32_t)(2 + 3 * plane)) { vdmv.mv = col + 2 + 2 * plane; vdmv.cw = cw; vdmv.ch = ch; } } }
-  CtSceneSetTileSolid(sc, vdTileSolid, &vdmv);
   printf("vmdiff: loc=%03X scene=%d script=%d, %d objects | storyline $7F0000=%02X\n", loc, scene, si, CtSceneActorCount(sc), w[0x10000]);
   int fd = -1, sdiff = CtSceneScriptDiffWram(sc, w, &fd);   // [sanity] our script == oracle $7F2000?
   printf("  script vs $7F2000 image: %s (%d byte diffs)\n", sdiff ? "MISMATCH" : "identical", sdiff);
@@ -515,6 +492,11 @@ int runVmDiff(const char* romPath, const char* statePath, const char* datPath,
       // OAM emitters C0/B7AF / C750 rewrite with the screen X every frame): the live VM writes them since
       // CtVmJumpCmpFamily, and their boundary value is the frame's last writer's.
       CtVmWmaskExclude(0x7E01DA, 4); CtVmWmaskExclude(0x7E01C3, 2);
+      // ...and the rest of C0/ACFD's staging that the draw rewrites every frame: $DE-$E0 (C0/B2A3 / B292) and $E5 (the OAM
+      // emitters, C0/B7C5 / B90A). $EE, the heading, holds the drain's staged frame once an object's frame changes (C0/CC0B):
+      // with the frame legs off no drain runs here, so the byte is compared only with them on.
+      CtVmWmaskExclude(0x7E01DE, 3); CtVmWmaskExclude(0x7E01E5, 1);
+      if (!CtSceneFrameLegsOn()) CtVmWmaskExclude(0x7E01EE, 1);
     }
     CtVmWmaskFramePre(sc);       // shadow := our image, after every harness injection
     CtSceneTick(sc);

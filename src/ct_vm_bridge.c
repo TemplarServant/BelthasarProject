@@ -139,7 +139,6 @@ void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
     sc->actors[o].x = px >> 4; sc->actors[o].y = py >> 4; sc->actors[o].hasPos = 1;
     sc->actors[o].facing = w[FV_OBJ_FACING + x];            // $1600,X facing (read by op 0x24/branches)
     sc->fx[o] = px / 16.0; sc->fy[o] = py / 16.0;
-    sc->mspd[o] = sc->actors[o].moveSpeed = w[FV_OBJ_SPEED + x];   // $1A00,X move speed (op 0x89): drives mvComp velocity
     sc->mode[o] = w[FV_OBJ_STATE + x];                    // $1100,X move mode, the C0/A819 dispatch key (lead PC 0,
                                                     // scripted NPC 4, empty 0x80); set at load only
     // `dead` is $1100,X bit 7: the byte op 0x0A stores (C0/625F `LDA #80 / STA $1100,X`) and the first test of
@@ -156,28 +155,19 @@ void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
     sc->actors[o].solid = w[FV_OBJ_SOLID + x] & 1;        // $1B01,X bit 0 = solid: a loaded NPC blocks and touch-triggers
     // `draw` is $1A81, the script-visibility byte the ops write (C0/4CD5 #01 shown, 4CE0 #00 hidden, 4CE6 #80
     // removed, all into the tail C0/4CD9). $0F00 is a different quantity: C0/A810 derives it from $1A81 and
-    // the camera window. Consumers that mean "this frame" read $0F00 directly (npcSolidTile /
+    // the camera window. Consumers that mean "this frame" read $0F00 directly (the solid test C0/5B95 /
     // CtSceneActorTouchable).
     sc->actors[o].draw = (w[FV_OBJ_VISIBLE + x] & 0x80) ? 2 : (w[FV_OBJ_VISIBLE + x] ? 0 : 1);
     if (w[FV_OBJ_ACTIVE + x] != 0) sc->actors[o].defined = 1;        // an active/placed NPC -> defined (so it counts as placed)
-    sc->b00[o] = (int8_t)w[FV_OBJ_STEP_FREE + x];            // $7F0B00,X signed: a mid-step mover resumes its lifecycle
-                                                    // phase (> 0 issue frame, 0 clamp, 0x80 vector)
-    sc->c1C81[o] = w[FV_OBJ_SNAP_FLAGS + x];   // $1C81,X snap enable (op 0x0E): op 0x96 walks to the tile centre via
-                                    // C0/305D (1 px per visit)
-    // $1C80,X collision gates (op 0x0D). Field enemies often have 0 (no map bounce).
-    { uint8_t c80 = w[FV_OBJ_COLLISION_FLAGS + x];
-      sc->coll[o] = (c80 >> 1) & 1; sc->collMap[o] = c80 & 1;
-      sc->actors[o].coll = sc->coll[o]; sc->actors[o].collMap = sc->collMap[o]; }
     sc->actors[o].cadPause = (w[FV_OBJ_SCHED_PERIOD + x] & 0x80) ? 1 : 0;  // $1000 bit 7 pause (op 0x0B/0x0C)
     // $1A81, the script visibility flag the activation pass reads, copied from the seed.
     w8(sc->mem, 0x7E1A81 + (uint32_t)x, w[FV_OBJ_VISIBLE + x]);
-    // In-flight move: the per-frame velocity is $1900/$1980 (signed 8-bit subpx per frame) and the step
-    // ticket $1A01. A mover caught mid-step resumes with that velocity this frame.
+    // In-flight move: the velocity $1900/$1980, the step ticket $1A01 and the latch $7F0B00 are the image's, so a mover
+    // caught mid-step goes on from them this frame.
     int vx = (int8_t)w[FV_OBJ_VEL_X + x], vy = (int8_t)w[FV_OBJ_VEL_Y + x], tk = w[FV_OBJ_STEP_TICKET + x];
-    if ((vx || vy) && tk > 0) {                            // active mid-step = a nonzero ticket, at any prio
-      sc->mx[o] = vx / 16.0; sc->my[o] = vy / 16.0;        // (a paced NPC whose autorun returned to prio 7
-      sc->cycles[o] = tk; sc->hasTask[o] = 1;              // still drains its mover); with tk == 0 the
-    }                                                      // velocity is stale
+    if ((vx || vy) && tk > 0) sc->hasTask[o] = 1;          // active mid-step = a nonzero ticket, at any prio (a paced
+                                                           // NPC whose autorun returned to prio 7 still drains its
+                                                           // mover); with tk == 0 the velocity is stale
     // In-flight blocking anim (op 0xAB/0xB7): C0/2E9A parks the IP on the op with $1780 = 2 (once), $1781 =
     // anim id, $7F0B01,X = 2 while C0/CA4B plays it and 1 = "complete on next visit". CtVmAnimFamily tests
     // that byte on every visit, so a seeded 2 parks and a seeded 1 completes. See ctAnimSyncActor.

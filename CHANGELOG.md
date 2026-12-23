@@ -14,12 +14,19 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
   over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
 - Frames between (a mod): the map no longer flashes outside that rectangle.
+- A scripted jump whose target is 128 tiles or more away goes the right way, and objects in four scenes move as on the
+  cartridge.
 
 ### Menu
 - With the cursor memory on, the menu opens on a member who is still there: after the party changed, the Equip preview
   could show nobody selected and the gear of someone who had left.
 - The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
   past the last tech.
+- On the overworld, the menu opened after changing the party (Y, then X) no longer plays the party screen's song nor stays
+  black for half a second more.
+- Opening the menu on the overworld no longer moves the map on: the clouds, the dust of 2300 A.D., the sea and the walkers
+  went a few frames further with every menu. The sea starts again from its first colours when the menu closes, as on the
+  cartridge.
 - The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
 
 ### Widescreen and larger pictures (options)
@@ -32,16 +39,40 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Scenes that count on the original screen's edge no longer show it beside the view: the soldiers who arrest Crono, the enemies
   of Heckran's cave and the bones on Zenan Bridge come in from the edge of the picture instead of appearing, a knight, Ozzie
   and a figure in the Denadoro Mountains walk out of it instead of vanishing, and Truce Canyon's bird is there from the start (#50).
+- Something a scene has recoloured no longer changes colour at the edge of the original view: a sparkle in Magus's castle, two on Mt. Woe,
+  and the Sun Keep's stone (#404).
+- Figures beside the original view take the scene's light, as in the middle: the coloured lights of the fair at night stopped at them
+  (#421). Two that overlap there are no longer drawn in the wrong order (#423).
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
+- In the extra lines of that picture, the circles and windows that cover part of a scene stand where they do in the lines next
+  to them. "Fill the bottom lines" moves the black disc over the sun with the rest of the picture (#435).
 - With the frames between on, on a display faster than 60 Hz, a scene's light falls on the figures too: the lights of the fair
   at night, those of Frog's Burrow and of the Sun Keep of 65,000,000 B.C. They were left out of it. In the last talk at
   Leene Square the background no longer takes the light twice (#422). Where Lavos wakes, the moon shows only inside its
   circle, and the black disc covers the sun (#429). In the widescreen the circle that opens in Magus's hall no longer takes
   away the layer behind the one it hides (#438).
 
+### Battle
+- After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
+  the cartridge; it stayed on until the party left the room.
+- When a line holds more sprites than the console can draw, a damage number loses its first digit there, not its last.
+- The screen takes the room's tint for the moment the fight's exit loads the field's song, as on the cartridge.
+
+### Mods
+- Art packs: a folder of PNG pictures shown in place of the field's figures, at up to four times the original resolution
+  (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
+  copy as a pack to draw on. In as many colours as you like, soft edges included. For now with the widescreen and the frames between off
+  ([docs/ART_PACKS.md](docs/ART_PACKS.md)).
+- Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
+  are drawn past the SNES's edge; until now they were shown at the game's own rate.
+
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).
+- field: the script's move commands run one body, the one the tests grade against the ROM; the second copy of their state
+  is gone (#30).
+- Tests: a planted fault whose text is no longer in one place of its file turns the quick tier red, one cut by the time limit
+  no longer counts as caught, and the Windows build checks the SDL2 download before it unpacks it.
 
 ## [0.37.0-preview] - 2026-12-20
 

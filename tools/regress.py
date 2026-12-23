@@ -489,6 +489,10 @@ def _verdict_lines(mi, m, v):
         return ["  [%d] STALE -- %s. The mutation text drifted from the source; re-derive it." % (mi, x)]
     if kind == "BUILD":
         return ["  [%d] BUILD FAILED under the mutation -- inconclusive" % mi]
+    if _timed_out(m, x):
+        return ["  [%d] TIMED OUT %s -- the run was cut by its limit (%s), which proves nothing. Give the check a longer "
+                "timeout_s, or mark the mutation \"hang\": true when the fault is an endless loop."
+                % (mi, m.get("why", ""), x.get("note", ""))]
     if x["status"] == "FAIL":
         lines = ["  [%d] KILLED   %s" % (mi, m.get("why", ""))]
         if x.get("first_miss"):
@@ -497,8 +501,22 @@ def _verdict_lines(mi, m, v):
     return ["  [%d] SURVIVED %s  <-- the check does NOT grade this" % (mi, m.get("why", ""))]
 
 
-def _killed(v):
-    return v[0] == "RUN" and v[1]["status"] == "FAIL"
+def _timed_out(m, x):
+    """The mutant's run hit the check's time limit and the mutation does not declare an endless loop ("hang": true)."""
+    return x.get("note", "").startswith("TIMEOUT") and not m.get("hang")
+
+
+def _killed(m, v):
+    return v[0] == "RUN" and v[1]["status"] == "FAIL" and not _timed_out(m, v[1])
+
+
+def _pick(check, only):
+    """The mutations to run (`only`: NAME@i,j's), and a line for each whose code this system does not build ("os": "posix" or
+    "nt", as os.name says it)."""
+    ms = [(i, m) for i, m in enumerate(check["mutations"]) if only is None or i in only]
+    return [i for i, m in ms if m.get("os", os.name) == os.name], [
+        "  [%d] NOT HERE %s -- that code is built where os.name is \"%s\": run it there" % (i, m.get("why", ""), m["os"])
+        for i, m in ms if m.get("os", os.name) != os.name]
 
 
 def do_mutate(data, names, jobs=0):
@@ -547,9 +565,11 @@ def do_mutate(data, names, jobs=0):
             continue
         print("mutate: %s -- baseline PASS, %d mutation(s)%s" % (name, len(check["mutations"]),
               " (only %s)" % ",".join(map(str, sorted(only))) if only else ""))
-        for mi, m in enumerate(check["mutations"]):
-            if only is not None and mi not in only:
-                continue
+        here, away = _pick(check, only)
+        for l in away:
+            print(l)
+        for mi in here:
+            m = check["mutations"][mi]
             stale, originals, resolved = _resolve_mutation(ROOT, m)
             if stale:
                 v = ("STALE", stale)
@@ -562,7 +582,7 @@ def do_mutate(data, names, jobs=0):
                         _write_exact(path, s)
             for l in _verdict_lines(mi, m, v):
                 print(l)
-            if _killed(v):
+            if _killed(m, v):
                 killed += 1
             else:
                 survived += 1
@@ -621,7 +641,7 @@ def _mutate_in_labs(todo, jobs):
     except (OSError, ValueError):
         times = {}
     verdicts = {c["name"]: {} for c, _ in todo}
-    picked = {c["name"]: [i for i in range(len(c["mutations"])) if only is None or i in only] for c, only in todo}
+    picked = {c["name"]: _pick(c, only)[0] for c, only in todo}
     base_bad = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as ex:
         pending = {}
@@ -665,11 +685,13 @@ def _mutate_in_labs(todo, jobs):
             continue
         print("mutate: %s -- baseline PASS, %d mutation(s)%s" % (name, len(check["mutations"]),
               " (only %s)" % ",".join(map(str, sorted(only))) if only else ""))
+        for l in _pick(check, only)[1]:
+            print(l)
         for mi in picked[name]:
             m, v = check["mutations"][mi], verdicts[name][mi]
             for l in _verdict_lines(mi, m, v):
                 print(l)
-            if _killed(v):
+            if _killed(m, v):
                 killed += 1
             else:
                 survived += 1

@@ -3,8 +3,8 @@
 > **Status (2026-12-15): approved by the owner, P0 in progress.** P0's ratchet is in: `tools/layer_check.py`
 > (check `layer-check-ratchet`). Baseline: 186 files in layers, 132 rule crossings, 12,960 raw WRAM offsets.
 >
-> **P1 began with the battle (2026-12-17)**, ahead of F11's last 16 mover ops (they wait on P2's slice of the field
-> objects, which is worked in parallel; the battle does not touch the field VM). The battle's 1,485 offsets were
+> **P1 began with the battle (2026-12-17)**, ahead of F11's last 16 mover ops (they waited on P2's slice of the field
+> objects and moved with it, 2026-12-22; the battle does not touch the field VM). The battle's 1,485 offsets were
 > derived from the notes and the ROM; 696 got a `BR_*` name in `src/battle_ram.h` (the others are bytes of a named
 > word, record or array) and 4,755 indexes in `src/battle*.c` now read by name (raw offsets 12,851 -> 8,102; 442 are
 > left in the battle). A byte with two meanings, a scratch, a `$7F` byte or one without a derived meaning keeps its
@@ -79,7 +79,7 @@ against.
 
 | Style | Where | Example |
 |---|---|---|
-| **Two copies of one truth** | the live field VM, `struct CtScene` (`src/ct_vm_priv.h`) | `fx[]/fy[]` (a `double` built from the 12.4 position, `ct_vm.c:591,616,1719`) next to the WRAM position. `mode[]` mirrors `$1100,X`, `b00[]` mirrors `$7F0B00,X`, `coll[]/collMap[]` mirror `$1C80,X`, `c1C81[]`, `mspd[]` (`$1A00`), `cycles[]` (`$1A01`). F11's work keeps finding bugs where the two copies disagree. |
+| **Two copies of one truth** | the live field VM, `struct CtScene` (`src/ct_vm_priv.h`) | `fx[]/fy[]` (a `double` built from the 12.4 position, `ct_vm.c:591,616,1719`) next to the WRAM position. `mode[]` mirrors `$1100,X`, `b00[]` mirrors `$7F0B00,X`, `coll[]/collMap[]` mirror `$1C80,X`, `c1C81[]`, `mspd[]` (`$1A00`), `cycles[]` (`$1A01`). F11's work keeps finding bugs where the two copies disagree. (Gone since 2026-12-22: `mspd`, `coll/collMap`, `c1C81`, `cycles`, `b00` and the step's velocity; left: `fx/fy` and `mode`.) |
 | **Named offsets into the image** | the battle (`src/battle_ram.h`, `BR_*`) | `BR_READY_QUEUE = 0xA6D9`. About 1,400 named uses, but still about 340 raw `mem[0x....]` in `src/battle*.c`. |
 | **Raw offsets** | everywhere else | About 16,000 hex indexes in brackets in `src/*.c`, most of them WRAM, in 99 files. The most: `move.c` 1,123, `battle.c` 757, `battle_effects.c` 698, `world.c` 551. |
 
@@ -298,12 +298,21 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
    which an unedited pack never shows. In the attract demo and in the 512 scenes no picture differs. A probe only
    (`CT_HDART`), on the 256x224 picture with no frames between. Checks `field-hd-art-*`.
    What the comparison cannot say: both runs decide alike which figures are replaced, so a figure wrongly left out shows
-   only in the counts the checks pin; the test art is the sheets' own, so finer art and the pack's lookup are step 4's to
+   only in the counts the checks pin; the test art is the sheets' own, so finer art and the pack's lookup were step 4's to
    prove; and a figure may change between a pack's art and the ROM's from one frame to the next, as the reasons to refuse
    it come and go. Where a colour window decides which sub-screen sprites show (scene 057,
    disasm/notes/field_caption_plane.md sec. 10), the frame keeps the ROM's art.
-4. **The first pack:** one character in the field, exported from the player's own `ct_assets.dat`.
-5. **More than sixteen colours** in a pack's art.
+4. **The first pack -- in** (2026-12-22). A folder of pictures, one a frame of a sheet, stands for the figures of the field
+   ([ART_PACKS.md](ART_PACKS.md); `src/artpack.c`, `src/png.c`): up to four times the resolution, indexed in the figure's own
+   sixteen colours, so its fades and tints apply. The game writes the player a pack of its own art to start from. The proof
+   has two halves (`tools/artpack_check.py`). A pack of the unedited art gives the plain game's picture: the attract demo
+   (1,819 pictures) and the 512 scenes. A pack of random pixels at 2x gives, pixel by pixel, what the vanilla sprite pass
+   draws when each of its four pixels in turn stands for the game's one: every place, mask and priority of finer art. Checks
+   `art-pack-*`.
+5. **More than sixteen colours -- in** (2026-12-22). A picture that did not keep the figure's palette shows the colours it
+   has, and may be part transparent. Its pixels still follow the game's changes of that palette, each as the nearest of the
+   figure's colours goes. Unedited art saved in full colour gives the plain game's picture over the attract demo and the
+   512 scenes, whose figures' palettes do change. Checks `art-pack-*`.
 6. **The frames between and the picture's sides.**
 7. **Fights.** Tiles follow once the map is metatile grids in the frame (P3).
 

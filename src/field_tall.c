@@ -249,10 +249,11 @@ int fieldTallViewY(const Field* f, int H, int camy) {
 // sheets, picture only. An object the ROM draws this frame (its draw gate, actorAf; the lead's $0F01) shows the frame
 // the view shows, so a sprite crossing the view's edge goes on whole; one outside the ROM's window ($1B00 bit 7 clear:
 // C0/A88D latches only near the view) is animated by its own playback (tallPlay), as the sides' are, and nothing is
-// written. Its colours are its OBJ palette row ($0F81,X), its halves' priorities the stored pair $0C00 / $0C01: a
+// written. Its colours are its OBJ palette row ($0F81,X), or outside that window those the mods keep for it (fieldWideObjRow);
+// its halves' priorities the stored pair $0C00 / $0C01: a
 // priority-0/1 half loses to BG1/BG2 where the bake's level says so (the stencil), and BG1/BG2's priority tiles and
 // BG3's priority-1 pixels go back over a sprite after (the foreground pass) unless a priority-3 half is in front. The
-// order: the OAM priority group, then Y (the draw list of the view is the ROM's; past it this is the port's own).
+// order: the ROM's draw list's, as in the view (fieldWidePaintKey).
 static CtFrameSheetObjs g_tallObjs[2];   // the objects of the lines above the view, and below it
 static int tallNoObj(void) {             // (CT_TALL_NOOBJ, measurement: the lines without them)
   static int no = -1; if (no < 0) no = getenv("CT_TALL_NOOBJ") ? 1 : 0;
@@ -280,7 +281,7 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
       } else if (CtSceneActorCount(fm->f.vm) > 1 && CtSceneActorHidden(fm->f.vm, o)) continue;
       const int sx = ax - cx, sy = ay - by;
       if (sx < -48 || sx >= w + 48 || sy < -8 || sy >= rows + CT_SPR_H) continue;   // (its sprite cannot reach the band)
-      int k = fieldPrioLayer(CtSceneActorPrio(fm->f.vm, o)) * 0x10000 + (ay & 0xFFFF), j = n++;
+      int k = fieldWidePaintKey(fm, o, ay), j = n++;
       for (; j > 0 && key[j - 1] > k; j--) { ord[j] = ord[j - 1]; key[j] = key[j - 1]; }
       ord[j] = o; key[j] = k;
     }
@@ -288,8 +289,8 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
       const int o = ord[q];
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
       int af = fieldWideObjFrame(o);                   // (beside the view too: the frame the sides show)
-      const int own = !pl || af >= 0;                  // (its palette row is allocated as it latches, C0/71BC: until then
-                                                       //  the sheet's colours, as in the sides)
+      const int own = !pl || af >= 0;                  // (outside the ROM's window its palette row is not its own: the
+                                                       //  colours the sides draw it in, fieldWideObjRow)
       if (af < 0 && pl) af = o == fm->pObj ? (w7[0x0F01 + o * 2] != 0xFF ? w7[0x0F01 + o * 2] : 0) : fm->actorAf[o];
       if (af < 0) {                                    // (outside the ROM's window: picture only)
         int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
@@ -324,8 +325,10 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   CtStencilSrc st = { map->rgb, map->W, map->H, cx, by, w, rows, ml };
   for (int q = 0; q < so->n; q++) {
     const CtFrameSheetObj* e = &so->e[q];
+    g_bObjPalCur = e->pal < 0 ? fieldWideObjPal(fm, e->obj) : e->pal;
     drawSprite(&fm->assets, band, fm->sidx, fm->spal, e->spr, e->af, e->x - cx, e->y - by, front, e->topPrio, e->botPrio,
-               drawn, e->pal < 0 ? NULL : g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
+               drawn, e->pal < 0 ? fieldWideObjRow(e->obj) : g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
+    g_bObjPalCur = -1;
   }
   g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0;
   const CtFrameEdge* e = &map->edge;
@@ -382,6 +385,8 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
   const int bright = fieldTallBright(&g_frameScreen);
   const int winOn = !bt && fw->map && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
+  const int fw0 = g_fw, fx0 = g_fx;
+  g_fw = w; g_fx = w > CAMW ? map->wideX : 0;        // (the picture the windows were made for: its width, the view's left)
   int shk[2][2] = { { 0, 0 }, { 0, 0 } };            // (a fight's shake: the nearest arena row's scroll, each band its own)
   if (bt && fm->arenaShift)
     for (int side = 0; side < 2; side++)
@@ -441,8 +446,8 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
   if (cvs && cvW > 0 && cvH > 0 && bright > 0 && !tallNoFx() && !bt) {   // the colour math, a line at a time on its nearest
                                                     //   line's window, on the map's pixels and the objects over them
     CtFrameWindows lw = *fw;                          // (a picture of one line: its window is the nearest line's)
-    const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn, fw0 = g_fw;
-    g_objSubOn = 0; g_bgWinLayOn = 0; g_fw = w;
+    const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn;
+    g_objSubOn = 0; g_bgWinLayOn = 0;
     for (int r = 0; r < H; r++) {
       if (r == vy) { r += CAMH - 1; continue; }
       const int ny = r < vy ? 0 : CAMH - 1;
@@ -453,8 +458,9 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
       for (int x = 0; x < w; x++)                    // (past an edge: no map, so none of its math)
         if (!g_tallMap[(size_t)r * w + x] && g_tallPal[(size_t)r * w + x] == 0xFF) memcpy(row + (size_t)x * 3, keep + (size_t)x * 3, 3);
     }
-    g_objSubOn = subOn0; g_bgWinLayOn = layOn0; g_fw = fw0;
+    g_objSubOn = subOn0; g_bgWinLayOn = layOn0;
   }
+  g_fw = fw0; g_fx = fx0;
   for (int r = 0; r < H; r++) {
     if (r == vy) { r += CAMH - 1; continue; }
     uint8_t* o = g_tallPic + (size_t)r * w * 3;

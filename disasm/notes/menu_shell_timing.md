@@ -631,7 +631,7 @@ Time, Gaspar's `C8 00` exchange screen; leg 49, Robo's naming `C8 C3`) and measu
   $1DF9` puts back the wave switch C0/0138 stashed -- all before C0/0206's slot-1 run. Leg 55: `$1DFB` (BG3's wave phase,
   FD/C5E2's `$1DFB & 3E`) reads 0F (C0/01AA's build), 00 at f2965 (the DMA: no CPU writer), 01 at f2983. The port kept
   the stash's page: the wave 0x12 phases off for the rest of the room (1280-11892 px a picture, f3000-f4800). The port
-  now clears the page there and runs the location load's legs over it (fieldMaskBounds7477, CtWramLayerScrollDecode,
+  now clears the page there and runs the location load's legs over it (C0/A33B whole, header and bounds: fieldMapBuildA33B,
   `$1DF9`, then CtSceneLoadCameraEntry after the run, as the location load does).
 - **C0/0B28's `JSL FD/C2C1`** (C0/286C's tail, before the vblank wait C0/0B38): one table build with `$0119` still 00 --
   `$1DFB` 00 -> 01 at f2983 line 24, the set bit flipped. The port's reload tail only counted C0/EC60's idle frame.

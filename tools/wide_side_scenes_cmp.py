@@ -87,6 +87,14 @@ def holds(wide, own):
     return wide.shape[0] == own.shape[0] and any(np.array_equal(wide[:, x:x + w], own) for x in range(wide.shape[1] - w + 1))
 
 
+def first_difference(a, b):
+    """Where two runs' graded cells ([(frame, {cell: value})] on change) part: a line for a check that fails."""
+    for (f, x), (g, y) in zip(a, b):
+        if (f, x) != (g, y):
+            return 'f%d %s | f%d %s' % (f, x, g, y)
+    return 'one ends sooner: %d and %d changes, the last %s | %s' % (len(a), len(b), a[-1:], b[-1:])
+
+
 def main():
     names = [a for a in sys.argv[1:] if not a.startswith('-j')] or list(CASES)
     jobs = ([int(a[2:]) for a in sys.argv[1:] if a.startswith('-j')] or [2])[0]
@@ -105,6 +113,8 @@ def main():
             same = bool(tl) and tl == tl0
             print('wide-scenes: %s loc %s: %d pops; %d pictures, %d without the game\'s own 256 columns; the game\'s run: %s' % (
                 n, CASES[n][1], len(pops), len(off), len(lost), 'same' if same else 'differs'), flush=True)
+            if not same:
+                print('  the cells, on | off: ' + first_difference(tl, tl0))
             for s in pops[:4]:
                 print('  ' + s)
             if lost:
