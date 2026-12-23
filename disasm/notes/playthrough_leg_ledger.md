@@ -1046,6 +1046,21 @@ picture 0 px (port -1). Pictures sampled along the four legs with both fixes in 
 131, all 0 px but one -- f3810 of 137z, 4004 px, the walk after the exchange, whose return is two frames late in the port
 (the song's upload, the timing class). No port error in 137x-137z.
 
+**The Northern Ruins with Frog** (137ba-137bc, 2026-12-23, #36), from 137z's end, written on the rule's cartridge.
+
+`137ba_choras_tools` (12173 frames): Frog for Lucca with Y in Choras, 600 A.D. The carpenter (0BC) has lost his tools
+(`$7F019E` bit 4); in 1000 A.D. his descendant (03E, bit 5) lends his own, the wife (03D) hands them over (item DA, bit 7);
+back in 600 A.D. the carpenter takes them (bit 6) and, at home (0BA), starts on the ruins (`$7F019F` bits 1 and 0). Not graded yet.
+
+`137bb_ruins_west_wing` (19477 frames): the ruins (041) and the carpenters' scene; the west wing (042): the Sentries (enemy 32,
+1280 HP) two, two and four at a time (op D8 90 40), with two Lapis and a Full Ether between the second fight and the third;
+the wing cleared, `$7F019F` bit 5. Not graded yet.
+
+`137bc_cyrus_grave` (16975 frames): a Shelter outside; 2000 G to the carpenter for the stairs (`$7F019F` bit 2) and the scene in
+041; up the stairs to Cyrus's grave (049): with Frog in the party the ghost speaks, the Masamune takes its true form
+(`$7F01A3` bit 6, `$7F01F4` bit 6) and the epitaph changes; out to 1F1. Not graded yet. Left for later: the east wing (043-046, repaired for
+another 2000 G) and the ruins of 1000 A.D.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
