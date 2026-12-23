@@ -1070,14 +1070,17 @@ clocks, the end picture 0 px (port -2).
 
 `137ae_shell_in_the_basement` (18431 frames): the treasury (01A): the guards' ambush (`$7F0050` bit 3), the Naga-ettes' fights
 and three chests; the basement (1B8): three chests, its ambush, the shell and Queen Leene's letter, the Prism Shard (item D8,
-`$7F00A2` bit 7); back up to the court's door. Not graded yet.
+`$7F00A2` bit 7); back up to the court's door. **SAME** on both clocks, the
+end picture 0 px (port +0).
 
 `137af_yakra_xiii` (29495 frames): the court again: the Chancellor is Yakra XIII (op D8 94 C0), beaten; the King and Marle
-(`$7F0050` bit 6), then Melchior in the throne room (015, `$7F00A7` bit 6). Not graded yet.
+(`$7F0050` bit 6), then Melchior in the throne room (015, `$7F00A7` bit 6). **SAME** on both clocks, the
+end picture 0 px (port +0).
 
 `137ag_prism_dress` (11304 frames): Melchior in the basement: the Prism Dress of the shell (`$7F006D` bit 5), the Prism Specs and
 the Rainbow of the Sun Stone; the Yakra Key off the court's floor (item E1, `$7F0050` bit 7) and the true Chancellor out of the
-chest in 1E8 (`$7F00A7` bit 7); out to 1F0. Not graded yet.
+chest in 1E8 (`$7F00A7` bit 7); out to 1F0. **SAME** on both clocks, the
+end picture 0 px (port +0).
 
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
