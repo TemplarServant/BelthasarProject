@@ -1911,7 +1911,7 @@ int battleCounterTurn(CtBattleHost* h, int k, int v, int by, int* tgt) {
     for (int g = 0; g < 0x2000 && aiCC(&c, p) != 0xFF; g++) p = (p + 1) & 0xFFFF;
     aiWs(s, 0xB1D2, (p + 1) & 0xFFFF); }
   aiWs(s, 0xB273, aiW(s, 0xB1D2)); aiWs(s, 0xB1D0, aiW(s, 0xB1D2));   // 86DB-86E1
-  s[0xB2D5] = s[BR_ENEMY_MOVE_REQ + slot];                                        // 86E4-86EC
+  s[BR_AI_MOVE_REQ_SAVED] = s[BR_ENEMY_MOVE_REQ + slot];                                        // 86E4-86EC
   int act = 0;
   for (int guard = 0; guard < 16; guard++) {
     s[BR_AI_COND_PAIR] = 0; s[BR_AI_COMMIT_STATE] = 0;                                      // 8706-870A
@@ -1950,7 +1950,7 @@ int battleCounterTurn(CtBattleHost* h, int k, int v, int by, int* tgt) {
     s[BR_AI_SECTION_WALK + k]++;                                                   // 87E7-87EB
     s[BR_AI_STORED_TARGET + slot] = s[BR_AI_STORED_TARGET_PARKED];                                      // 87F1-87F8
   }
-  s[BR_ENEMY_MOVE_REQ + slot] = s[0xB2D5];                                        // 87FE-8806
+  s[BR_ENEMY_MOVE_REQ + slot] = s[BR_AI_MOVE_REQ_SAVED];                                        // 87FE-8806
   if (getenv("CT_BATTLE_TRACE"))
     fprintf(stderr, "counter f%d victim %d (k%d) by %d: act %02X tgt %d list n%d %d %d %d $AD8D=%02X $AE93=%02X\n", h->frames,
             v, k, by, act, *tgt, h->aiTurnTgtN, h->aiTurnTgtList[0], h->aiTurnTgtList[1], h->aiTurnTgtList[2], s[BR_RESOLVED_TARGET_COUNT], s[BR_ACTION_ID]);

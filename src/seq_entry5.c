@@ -16,6 +16,7 @@
 #include <string.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
 #include "seq_ram.h"
+#include "world_ram.h"
 
 static int s_songHold;   // the song post's handshake frames left (page B's `$038A = 3A`: C3/09A4's JSL C7/0004)
 int g_ctEntry5NoRender;  // a harness's switch (ct.exe --racepiccmp): 1 = it runs the warp's passes itself, on the cartridge's
@@ -40,7 +41,7 @@ static uint8_t rng3448(uint8_t* w, const CtRaceIo* io) {
 static int entry5Call(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* io) {
   (void)page;
   if (tgt != 0x7286) return -1;
-  if (!w[0x004B]) return 0;                                           // 7286 LDA $004B / AND #00FF / BEQ -> RTS
+  if (!w[SR_E5_RANDOM_SCRIPT]) return 0;                                           // 7286 LDA $004B / AND #00FF / BEQ -> RTS
   unsigned x = rng3448(w, io) & 0x06;                                 // 728E JSR $3448 / AND #0006 / TAX
   wr(w, 0x0A20, rd(w, 0x729C + x));                                   // 7295 LDA $729C,X / STA $0A20
   return 0;
@@ -48,9 +49,9 @@ static int entry5Call(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* i
 
 // $7E:7193 (8-bit A): `DEC $4A / BNE -> RTS`, then `$4A = $49` and `$4C = ($4C + 1) & 7`.
 static void entry5Spin(uint8_t* w) {
-  if (--w[0x004A]) return;                                            // 7195 DEC $4A / BNE
-  w[0x004A] = w[0x0049];                                              // 7199 LDA $49 / STA $4A
-  w[0x004C] = (uint8_t)((w[0x004C] + 1) & 7);                         // 719D LDA $4C / INC A / AND #07 / STA $4C
+  if (--w[SR_E5_MOSAIC_TIMER]) return;                                            // 7195 DEC $4A / BNE
+  w[SR_E5_MOSAIC_TIMER] = w[SR_E5_MOSAIC_PERIOD];                                              // 7199 LDA $49 / STA $4A
+  w[SR_E5_MOSAIC_STEP] = (uint8_t)((w[SR_E5_MOSAIC_STEP] + 1) & 7);                         // 719D LDA $4C / INC A / AND #07 / STA $4C
 }
 
 // $7E:737E (8-bit A, X = the task's slot): `$4C` != FF -> the mosaic `$2106 = $4C << 4 | 1` (the picture's); else every
@@ -58,8 +59,8 @@ static void entry5Spin(uint8_t* w) {
 // again while it equals `$4D`; then the mosaic `$4D | 1`. The carry: `CMP #FF` (equal: set) into the first draw, the
 // `CMP $4D` (equal: set) into each redraw; A into each redraw is the value just compared.
 static void entry5Flash(uint8_t* w, unsigned slot, const CtRaceIo* io) {
-  if (w[0x004C] != 0xFF) {                                            // 7380 LDA $4C / CMP #FF / BEQ -> 7391
-    if (io && io->pic) CtEntry5PicMosaic(io->pic, (uint8_t)((w[0x004C] << 4) | 0x01));   // 7386 ASL x4 / ORA #01 / STA $2106
+  if (w[SR_E5_MOSAIC_STEP] != 0xFF) {                                            // 7380 LDA $4C / CMP #FF / BEQ -> 7391
+    if (io && io->pic) CtEntry5PicMosaic(io->pic, (uint8_t)((w[SR_E5_MOSAIC_STEP] << 4) | 0x01));   // 7386 ASL x4 / ORA #01 / STA $2106
     return;
   }
   if (w[SR_FRAME_COUNT] & 0x03) return;                                       // 7391 LDA $08 / AND #03 / BNE -> RTS
@@ -68,10 +69,10 @@ static void entry5Flash(uint8_t* w, unsigned slot, const CtRaceIo* io) {
     a = CtSeqRng02DD8(w, a, &c, slot);                                // 7397 JSR $3443
     a &= 0x30;                                                        // 739A AND #30
     unsigned t = (unsigned)a + 0x20 + (unsigned)c; a = (uint8_t)t; c = t > 0xFF;   // 739C ADC #20
-    c = a >= w[0x004D];                                               // 739E CMP $4D
-    if (a != w[0x004D]) break;                                        //   BEQ -> 7397
+    c = a >= w[SR_E5_MOSAIC_DRAWN];                                               // 739E CMP $4D
+    if (a != w[SR_E5_MOSAIC_DRAWN]) break;                                        //   BEQ -> 7397
   }
-  w[0x004D] = a;                                                      // 73A2 STA $4D
+  w[SR_E5_MOSAIC_DRAWN] = a;                                                      // 73A2 STA $4D
   if (io && io->pic) CtEntry5PicMosaic(io->pic, (uint8_t)(a | 0x01)); // 73A4 ORA #01 / STA $2106
 }
 
@@ -223,7 +224,7 @@ int CtEntry5StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   if (!CtEntry5StageHas(operand)) return -1;
   if (CtSeqStageBegin(w, operand, io) < 0) return -1;
   // $7E:7092 -- the setup (8-bit A, 16-bit X)
-  w[0x0350] = 0x80; w[0x0352] = 0x70; w[0x0358] = 0x7E;               // 7092-709E
+  w[WR_CIRCLE_X] = 0x80; w[WR_CIRCLE_Y] = 0x70; w[WR_CIRCLE_LINES_PTR + 2] = 0x7E;               // 7092-709E
   memmove(w + 0x0C00, w + 0xC800, 0x800);                             // 70A3 LDX #C800 / LDY #0C00 / LDA #07FF / MVN $00,$7E
   memmove(w + 0x1400, w + 0xC800, 0x800);                             // 70AF LDX #C800 / LDY #1400 / MVN
   wr(w, 0x038E, 0x0202);                                              // 70BB LDX #0202 / STX $038E
