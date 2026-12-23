@@ -32683,11 +32683,11 @@
         "tools/port_ab.py"
       ],
       "expect": [
-        "hdart-check: 8:100:inverted ok: 21 pictures, 0 differ; 808 figures; kept: none; met: art, behind the map, no sprite",
-        "hdart-check: 36:100:inverted ok: 21 pictures, 0 differ; 808 figures; kept: none; met: art, covered, behind the map, no sprite",
-        "hdart-check: 36:60:clear ok: 13 pictures, 0 differ; 488 figures; kept: none; met: no sprite",
-        "hdart-check: 36:60:same ok: 13 pictures, 0 differ; 488 figures; kept: none; met: art, behind the map, no sprite",
-        "hdart-check: 93:900:inverted ok: 181 pictures, 0 differ; 1290 figures; kept: none; met: art, covered, no sprite"
+        "hdart-check: 8:100:inverted ok: 21 pictures, 0 differ; 808 figures (0 in the sides); kept: none; met: art, behind the map, no sprite",
+        "hdart-check: 36:100:inverted ok: 21 pictures, 0 differ; 808 figures (0 in the sides); kept: none; met: art, covered, behind the map, no sprite",
+        "hdart-check: 36:60:clear ok: 13 pictures, 0 differ; 488 figures (0 in the sides); kept: none; met: no sprite",
+        "hdart-check: 36:60:same ok: 13 pictures, 0 differ; 488 figures (0 in the sides); kept: none; met: art, behind the map, no sprite",
+        "hdart-check: 93:900:inverted ok: 181 pictures, 0 differ; 1290 figures (0 in the sides); kept: none; met: art, covered, no sprite"
       ],
       "pin": [
         "^hdart-check: "
@@ -32746,10 +32746,10 @@
         "tools/port_ab.py"
       ],
       "expect": [
-        "hdart-check: 210:60:inverted ok: 13 pictures, 0 differ; 427 figures; kept: none; met: mixed, covered, no sprite",
-        "hdart-check: 214:60:inverted ok: 13 pictures, 0 differ; 546 figures; kept: none; met: mixed, covered, no sprite",
-        "hdart-check: 280:200:inverted ok: 41 pictures, 0 differ; 2026 figures; kept: none; met: art, mixed, no sprite, an overlay's",
-        "hdart-check: 280:200:clear ok: 41 pictures, 0 differ; 2026 figures; kept: none; met: no sprite, an overlay's"
+        "hdart-check: 210:60:inverted ok: 13 pictures, 0 differ; 427 figures (0 in the sides); kept: none; met: mixed, covered, no sprite",
+        "hdart-check: 214:60:inverted ok: 13 pictures, 0 differ; 546 figures (0 in the sides); kept: none; met: mixed, covered, no sprite",
+        "hdart-check: 280:200:inverted ok: 41 pictures, 0 differ; 2026 figures (0 in the sides); kept: none; met: art, mixed, no sprite, an overlay's",
+        "hdart-check: 280:200:clear ok: 41 pictures, 0 differ; 2026 figures (0 in the sides); kept: none; met: no sprite, an overlay's"
       ],
       "pin": [
         "^hdart-check: "
@@ -32798,11 +32798,11 @@
         "saves/field_re/predoor_f2f_s5.lakewram"
       ],
       "expect": [
-        "hdart-check: 113:60:inverted:0-6 ok: 13 pictures, 0 differ; 61 figures; kept: none; met: art, ROM sprite, behind the map, no sprite",
-        "hdart-check: 31:200:inverted ok: 41 pictures, 0 differ; 1403 figures; kept: colour math 98; met: art, no sprite",
-        "hdart-check: 5:60:same+saves/field_re/predoor_f2f_s5.lakewram ok: 13 pictures, 0 differ; 176 figures; kept: other pixels 373; met: art, no sprite, an overlay's",
-        "hdart-check: 87:60:inverted ok: 13 pictures, 0 differ; 26 figures; kept: the frame 96; met: art, covered, no sprite",
-        "hdart-check: 19:60:same@1024x1280 ok: 13 pictures, 0 differ; 2 figures; kept: the frame 120; met: art, covered, no sprite"
+        "hdart-check: 113:60:inverted:0-6 ok: 13 pictures, 0 differ; 61 figures (0 in the sides); kept: none; met: art, ROM sprite, behind the map, no sprite",
+        "hdart-check: 31:200:inverted ok: 41 pictures, 0 differ; 1423 figures (0 in the sides); kept: colour math 78; met: art, no sprite",
+        "hdart-check: 5:60:same+saves/field_re/predoor_f2f_s5.lakewram ok: 13 pictures, 0 differ; 176 figures (0 in the sides); kept: other pixels 373; met: art, no sprite, an overlay's",
+        "hdart-check: 87:60:inverted ok: 13 pictures, 0 differ; 26 figures (0 in the sides); kept: the frame 96; met: art, covered, no sprite",
+        "hdart-check: 19:60:same@1024x1280 ok: 13 pictures, 0 differ; 2 figures (0 in the sides); kept: the frame 120; met: art, covered, no sprite"
       ],
       "pin": [
         "^hdart-check: "
@@ -32861,14 +32861,14 @@
         "tools/port_ab.py"
       ],
       "expect": [
-        "artpack-check: 36:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 25254 pixels; kept: none; met: art, behind the map, no sprite",
-        "artpack-check: 36:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 61854 pixels; kept: none; met: art, behind the map, no sprite",
-        "artpack-check: 19:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 488 pixels; kept: none; met: art, covered, no sprite",
-        "artpack-check: 19:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 15433 pixels; kept: none; met: art, covered, no sprite",
-        "artpack-check: 113:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 25254 pixels; kept: none; met: art, ROM sprite, behind the map, no sprite",
-        "artpack-check: 113:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 61854 pixels; kept: none; met: art, ROM sprite, behind the map, no sprite",
-        "artpack-check: 280:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 25254 pixels; kept: none; met: art, mixed, no sprite",
-        "artpack-check: 280:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 60878 pixels; kept: none; met: art, mixed, no sprite"
+        "artpack-check: 36:60:0 unedited ok: 13 pictures, 0 differ; 61 figures (0 in the sides) on 25254 pixels; kept: none; met: art, behind the map, no sprite",
+        "artpack-check: 36:60:0 noise ok: 12 pictures, 0 differ; 61 figures (0 in the sides) on 61854 pixels; kept: none; met: art, behind the map, no sprite",
+        "artpack-check: 19:60:0 unedited ok: 13 pictures, 0 differ; 61 figures (0 in the sides) on 488 pixels; kept: none; met: art, covered, no sprite",
+        "artpack-check: 19:60:0 noise ok: 12 pictures, 0 differ; 61 figures (0 in the sides) on 15433 pixels; kept: none; met: art, covered, no sprite",
+        "artpack-check: 113:60:0 unedited ok: 13 pictures, 0 differ; 61 figures (0 in the sides) on 25254 pixels; kept: none; met: art, ROM sprite, behind the map, no sprite",
+        "artpack-check: 113:60:0 noise ok: 12 pictures, 0 differ; 61 figures (0 in the sides) on 61854 pixels; kept: none; met: art, ROM sprite, behind the map, no sprite",
+        "artpack-check: 280:60:0 unedited ok: 13 pictures, 0 differ; 61 figures (0 in the sides) on 25254 pixels; kept: none; met: art, mixed, no sprite",
+        "artpack-check: 280:60:0 noise ok: 12 pictures, 0 differ; 61 figures (0 in the sides) on 60878 pixels; kept: none; met: art, mixed, no sprite"
       ],
       "pin": [
         "^artpack-check: "
@@ -32922,7 +32922,7 @@
       "expect": [
         "artpack-check: 36:30:268 painted ok: 6 pictures, 24204 pixels in their own colours, 0 wrong",
         "artpack-check: 33:30:422 tinted ok: 6 pictures, 12288 pixels, 0 wrong; changed colours met: 2 3 4",
-        "artpack-check: 85:30:94 unedited ok: 7 pictures, 0 differ; 31 figures on 14123 pixels; kept: none; met: art, behind the map, no sprite"
+        "artpack-check: 85:30:94 unedited ok: 7 pictures, 0 differ; 31 figures (0 in the sides) on 14123 pixels; kept: none; met: art, behind the map, no sprite"
       ],
       "pin": [
         "^artpack-check: "
