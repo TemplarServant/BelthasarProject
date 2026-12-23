@@ -236,7 +236,7 @@ Other top-level directories:
 | `docs/` | This documentation. |
 | `android/` | The Android app's Gradle project and `CMakeLists.cmake` ([ANDROID.md](ANDROID.md)). |
 | `platform/macos/` | The macOS bundle's `Info.plist` ([MACOS.md](MACOS.md)). |
-| `.github/` | The CI (`workflows/ci.yml`: the ROM-free build and suite on Linux, Windows and macOS; [TESTING.md](TESTING.md#the-github-ci-githubworkflowsciyml)), the release workflow, the issue and pull request templates. |
+| `.github/` | The CI (`workflows/ci.yml`: the ROM-free build and suite on Linux and Windows, and on macOS by hand; [TESTING.md](TESTING.md#the-github-ci-githubworkflowsciyml)), the release workflow, the issue and pull request templates. |
 | `.claude/` | The playbooks (`skills/`), the attract audit agent (`agents/`), the no-invention mandate and the cloud session hook, for the coding agents and for humans ([CONTRIBUTING.md](../CONTRIBUTING.md#workflow)). |
 
 Not tracked, made on your machine: `build/` (the CMake output; `CT_BUILD_DIR` names another tree), `third_party/` (SDL2,

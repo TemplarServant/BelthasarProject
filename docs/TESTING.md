@@ -252,7 +252,9 @@ The repository is public and the ROM never comes near it, so GitHub's runners te
   wrapper's jar: Gradle's published checksums, plus the one pinned in the workflow -- the jar is SDL2 2.32.10's
   `android-project` copy byte for byte, an old wrapper that is not on Gradle's list. This is the half of the leak check that needs no ROM: the byte
   search, `tools/release/scan_rom_leaks.py`, needs the ROM and stays CONTRIBUTING.md's step before a pull request.
-- **The build on Linux, Windows and macOS** (`ubuntu-24.04` gcc, `windows-2022` MSVC, `macos-15` clang): the shapes
+- **The build on Linux and Windows** (`ubuntu-24.04` gcc, `windows-2022` MSVC), **and on macOS by hand** (`macos-15`
+  clang, only on a run started with `gh workflow run ci.yml --ref <branch>`; GitHub cancels a macOS job no runner took in
+  15 minutes, so it is not a condition for a merge; run it after a change to `src/macos_*.m` or the build): the shapes
   (`tools/gen/shapes.py install`) in place of the generated files, then `tools/build.py` (every target, its artifact
   check), and last the data-free `Belthasar` (`CT_DATAFREE=1`), the game a release ships.
 - **The suite without the ROM**: `tools/regress.py` (the few ROM-free checks pass, every other one SKIPs) and
