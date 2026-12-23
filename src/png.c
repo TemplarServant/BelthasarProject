@@ -5,7 +5,7 @@
 #include <string.h>
 
 static const uint8_t SIGNATURE[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
-enum { PNG_MAX_FILE = 16 << 20 };
+enum { PNG_MORE = 1 << 20 };                               // what a file may have besides its pixels (a profile, notes)
 
 static uint32_t rd32be(const uint8_t* p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
 static void wr32be(uint8_t* p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
@@ -236,7 +236,7 @@ const char* CtPngRead(FILE* f, int w, int h, CtPng* out, int got[2]) {
   got[0] = got[1] = 0;
   memset(out, 0, sizeof *out);
   fseek(f, 0, SEEK_END); const long n = ftell(f); rewind(f);
-  uint8_t* d = n > 0 && n <= PNG_MAX_FILE ? (uint8_t*)malloc((size_t)n) : NULL;
+  uint8_t* d = n > 0 && n <= PNG_MORE + (long)w * h * 8 ? (uint8_t*)malloc((size_t)n) : NULL;
   const char* why = !d ? "an empty or too large file" : fread(d, 1, (size_t)n, f) != (size_t)n ? "a read error" : NULL;
   if (!why) why = pngDecode(d, (size_t)n, w, h, out, got);
   if (why) CtPngFree(out);
