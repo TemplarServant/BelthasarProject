@@ -1572,6 +1572,10 @@ void battleTechCoReloadBDB3(CtBattleHost* h, int techId) {
   uint8_t* s = h->mem; const uint8_t* rr = CtBattleRom(NULL);
   if (!rr) return;
   int grp = CtRomByte(rr, 0x400000L, (long)(ROM_TECH_META + (unsigned)techId * 11)) & 0x7F;
+  // Participant 0's record and latch (C1/BDB4-BDE3), whoever confirmed; his timer is the caller's.
+  { int p0 = s[BR_CHAR_SEAT + (CtRomByte(rr, 0x400000L, (long)(0x0C249F + grp * 3)) & 0x7F)];
+    if (p0 < 3) { uint8_t* r = s + BR_CMD_RECORD + p0 * 7;
+      r[0] = r[1] = r[2] = r[3] = r[6] = 0; s[BR_CMD_PENDING + p0] = 0; } }
   for (int k = 1; k < 3; k++) {
     int ch = CtRomByte(rr, 0x400000L, (long)(0x0C249F + grp * 3 + k));
     if (ch == 0xFF) break;                                      // C1/BE4B-BE52 / the k=2 twin: FF ends the list

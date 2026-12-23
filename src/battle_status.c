@@ -533,7 +533,8 @@ void battleCloseRecordsBCF8(CtBattleHost* h, int seat) {
     if ((co & 0x0F) != 0x0F) { int c = BCF8_REC(co & 0x0F); s[c + 1] = 0; s[c + 5] = 0xFF; }          // BD1E-BD33
     if (((co >> 4) & 0x0F) != 0x0F) { int c = BCF8_REC((co >> 4) & 0x0F); s[c + 1] = 0; s[c + 5] = 0xFF; }   // BD36-BD53
   }
-  s[BCF8_REC(s[BR_CURRENT_ACTOR] < 3 ? s[BR_CURRENT_ACTOR] : seat) + 5] = 0xFF;          // BD56-BD68 ($B18B's record)
+  s[BR_CURRENT_ACTOR] = (uint8_t)seat;                              // BCFC STA $B18B (= $B3F4)
+  s[r + 5] = 0xFF;                                                  // BD56-BD68 ($B18B's record)
   #undef BCF8_REC
   s[BR_PC_ACTION_OPEN] = 0;                                                    // BD6B
 }

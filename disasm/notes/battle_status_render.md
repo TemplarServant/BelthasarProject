@@ -900,10 +900,20 @@ A berserk seat attacks by himself (FD/AB30), often with his window still open an
 - **The frame around the chooser** follows a chooser who walks: the step CF/EC9C-ECAF is the NMI's, before the menu pass C1/40B6. The port steps in the
   track's visit, after it had copied the feet for the pass (battle_menu_pass.md); the copy now takes the step (164 px, 8 frames).
 
-Pinned: `fight-berserk-colours-vs-rule-cartridge` (`tools/berserk_colour_cmp.py`), eight cases, one to three seats, 0 px. Six planted
-faults. No case tells these apart; they are the listing's: C1/852F's sweep (C1/8809 repeats it on the same close), the whole C1/883D item, the sweep before a
-counterer further down the list, the lifeline's order, and the upload when nobody falls.
+- **A dual tech** also clears participant 0's record and latch by itself (C1/BDC7-BDE3), whoever confirmed: without that his window never
+  opens again.
+
+**The cases, on the cartridge.** Crono (seat 2) confirms Aura Whirl, Marle (seat 0) its first participant, Lucca berserk with a turn waiting:
+she loses it on the close's frame. The status landing on the frame a command is popped (f622-f624): the turn stays to the action's end.
+Crono falls to a counter and gets up by his lifeline: Marle, berserk, keeps her turn to f1354, after the revive and its message, not f966. A
+spell fells the first of its list and the second counters: the turn goes on f1420, before the counter.
+
+Pinned: `fight-berserk-colours-vs-rule-cartridge` (`tools/berserk_colour_cmp.py`), eleven cases, one to three seats, 0 px, eleven planted
+faults; `battle-sim-sweep-before-a-counter-down-the-list-vs-rule-cartridge`, two; `$A118` counted twice, `leg-window-doomed-pc-pose-vs-cartridge`.
+Not provable by a picture: C1/852F's own C1/B575. C1/853E goes on to C1/860A on the same frame, whose C1/883D runs C1/B575 again.
 
 **Seen and not changed.** After Magus fells the whole party the scenery's flames differ, 152-342 px, without the status too and in the
 build before. In GATO's fight his facing `$96E1` turns back 20 frames early at one action's opening (f950 for f970), with the old rule too, 0 px.
 After GATO's fall the pictures part from about f2185, at the exit; it was taken for the exit's known 1-2 frames and not looked into.
+A corpse whose routine ran before the counters (C1/B762) is drawn once more, for one frame, as the counter opens (a Hetake at f1421 of the
+last fight above, 174 px of the half-size picture), with or without the status.

@@ -1347,9 +1347,15 @@ also repaints the character). Two planted faults: the icon left to the painter, 
 ### fight-berserk-colours-vs-rule-cartridge
 
 A berserk character turns red (C1/3107-313D) and attacks alone. `tools/berserk_colour_cmp.py` writes the status on both sides on the same
-frame and lets both play: one, two and three seats, as it comes, lasts and goes, with one of them felled, landing during a blow, and under a
-spell. Every picture sampled is the cartridge's (disasm/notes/battle_status_render.md, last section). Six planted faults: the colours, the
-palette row left in `$80`, C1/8809's sweep, the sweep before the enemy's counter, CF/E510's upload, and the walker's step missing from the menu pass's feet.
+frame and lets both play: one, two and three seats, as it comes, lasts and goes, with one of them felled, landing during a blow, under a
+spell, as a command is popped, across a lifeline's revive, and under a dual tech another seat confirmed. Every picture sampled is the
+cartridge's (disasm/notes/battle_status_render.md, last section). Eleven planted faults.
+
+### battle-sim-sweep-before-a-counter-down-the-list-vs-rule-cartridge
+
+The same status, waiting while a spell fells the first enemy of its list and the second one counters: the turn goes before the counter
+(C1/8809 of the first entry), and `$A118` counts down at every close with a PC among the victims. Pins the monitored bytes, their frames and
+the deaths, not the pictures: one frame draws the dead enemy again (same note). Two planted faults.
 
 ### magus-vortex-entry5-stage-logic-vs-oracle (`tools/ending_stage_cmp.py --drives 85`)
 
@@ -3907,7 +3913,9 @@ not the compose's sort (162 px before, 54 pictures). `0 px`; one mutation.
 Playthrough leg 29, a window of 1000 frames from the field at f700 through the ball's hit on Lucca (1 HP): her published
 pose `$9908`, her HP `$5EB0` and the action's freeze `$A013`, step for step. The close's C1/41BE flags the seat the shown
 damage fells and C1/416A publishes the fallen pose two rows before the HP is written (`$9908` 40 on f1656, the HP on
-f1658). `10 steps compared, 0 differing`; one mutation (the pose with the HP write: 4 steps differ).
+f1658). The fourth cell is `$A118`, which the close sets to 2 and the NMI (CF/E510) counts
+down to the seats' tile upload. `13 steps compared, 0 differing`; two mutations (the pose with the HP write; no
+countdown).
 
 `field-picture-marle-keeps-her-published-pose-in-the-close-vs-cartridge` and
 `field-picture-script-hop-reaches-the-mirror-a-frame-later-vs-cartridge`: playthrough leg 29's fight, played from the

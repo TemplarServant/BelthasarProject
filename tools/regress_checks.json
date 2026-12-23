@@ -59177,8 +59177,8 @@
       ],
       "env": {},
       "expect": [
-        "legwindow: doomed-pc-pose leg 29 f700+1000: 10 steps compared, 0 differing",
-        "free:  cartridge f701-f940: both come back on 61 0100 01, the port +0 frame(s)"
+        "legwindow: doomed-pc-pose leg 29 f700+1000: 13 steps compared, 0 differing",
+        "free:  cartridge f701-f940: both come back on 61 0100 01 00, the port +0 frame(s)"
       ],
       "pin": [
         "^legwindow: doomed-pc-pose ",
@@ -59194,13 +59194,25 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a PC the action's shown damage fells is down two rows before its HP is written: the close's C1/41BE flag and C1/416A publish, step for step as the cartridge's",
-      "notes": "THE ACTION'S CLOSE, WITH A PC AMONG THE VICTIMS (C1/4138's walk of `$AC5C`): C1/4148 `JSR C1/41BE` flags each seat whose set-0 record shows damage (`$AD9E + 4k` = 3) that fells it (HP - value zero or a borrow) in `$A119,k`, on the frame of the CC/F06B wipe; after C1/414B's wait C1/414E-41AC publish each flagged seat's fallen pose D1:5F42[char * 4 + facing] through C1/1C4A, clear the flag and store `$A118` = 2 (the NMI's countdown to the seats' tile upload, CF/E510); then C1/41B4 / C1/41B7 and `STZ $A013`, where C1/ED12 writes the HP. Playthrough leg 29 (the fight from f778): the ball's hit on Lucca, 1 HP -- `$9876` 01 on f1653, the wipe on f1655 (CC:F0EC), `$9908` 40 by C1:1C69 on f1656, `$5EB0` 0000 and `$A013` 00 on f1658; her fallen picture from f1659. The port published the pose with the HP write, two pictures late (503 px each; the picture check's best lag cannot see it, the scene is still). battle.c battleCloseDoomed41BE and the close's frame after the wipe. The cells: her pose, her HP, the freeze; started on the field at f700, the fight's boot free. RE-PIN only with the cartridge's rows in hand.",
+      "notes": "THE ACTION'S CLOSE, WITH A PC AMONG THE VICTIMS (C1/4138's walk of `$AC5C`): C1/4148 `JSR C1/41BE` flags each seat whose set-0 record shows damage (`$AD9E + 4k` = 3) that fells it (HP - value zero or a borrow) in `$A119,k`, on the frame of the CC/F06B wipe; after C1/414B's wait C1/414E-41AC publish each flagged seat's fallen pose D1:5F42[char * 4 + facing] through C1/1C4A, clear the flag and store `$A118` = 2 (the NMI's countdown to the seats' tile upload, CF/E510); then C1/41B4 / C1/41B7 and `STZ $A013`, where C1/ED12 writes the HP. Playthrough leg 29 (the fight from f778): the ball's hit on Lucca, 1 HP -- `$9876` 01 on f1653, the wipe on f1655 (CC:F0EC), `$9908` 40 by C1:1C69 on f1656, `$5EB0` 0000 and `$A013` 00 on f1658; her fallen picture from f1659. The port published the pose with the HP write, two pictures late (503 px each; the picture check's best lag cannot see it, the scene is still). battle.c battleCloseDoomed41BE and the close's frame after the wipe. The cells: her pose, her HP, the freeze; started on the field at f700, the fight's boot free. RE-PIN only with the cartridge's rows in hand. RE-PINNED 2026-12-23 (a fourth cell, `$A118`: 10 steps -> 13): CF/E510-E589, the tail of the NMI's upload service, takes it 02 -> 01 -> 00 and ships group 0's runs at 0; the port stored the 2 and nothing read it, so 10 of the 13 steps differed. It shows where the fight ends on the action that fells a PC and no group upload follows: playthrough leg 137af (Yakra XIII) f21900-f22440, Marle's fallen cells filled with her last pose's tiles, 574 px, 0 px since.",
       "mutations": [
         {
           "file": "src/battle.c",
           "find": "          if (s[BR_PC_DOOMED + k]) { s[BR_PC_DOOMED + k] = 0; CtBattlePcLadderFallen(h, k); }   // (THE DOOMED SEAT'S POSE)",
           "replace": "          if (s[BR_PC_DOOMED + k]) { s[BR_PC_DOOMED + k] = 0; } /* MUT: the doomed seat's pose waits for the HP write */",
           "why": "C1/416A publishes the fallen pose two rows before C1/ED12"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if (!s[BR_SEAT_TILES_UPLOAD_COUNT] || --s[BR_SEAT_TILES_UPLOAD_COUNT]) return;",
+          "replace": "  return;   /* MUT: no countdown */",
+          "why": "CF/E510-E518 `LDA $A118 / BEQ / DEC $A118 / BNE`: the NMI counts the close's 2 down and uploads the seats' tiles"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if (!s[BR_SEAT_TILES_UPLOAD_COUNT] || --s[BR_SEAT_TILES_UPLOAD_COUNT]) return;",
+          "replace": "  if (s[BR_SEAT_TILES_UPLOAD_COUNT] > 1) s[BR_SEAT_TILES_UPLOAD_COUNT]--;   /* MUT: twice a frame */\n  if (!s[BR_SEAT_TILES_UPLOAD_COUNT] || --s[BR_SEAT_TILES_UPLOAD_COUNT]) return;",
+          "why": "$A118 counted down twice a frame (the routine called twice, as when two branches both bring it): the 01 is never seen"
         }
       ]
     },
@@ -70945,7 +70957,10 @@
         "berserk: three: 231 of 231 pictures are the cartridge's",
         "berserk: three-during-a-blow: 137 of 137 pictures are the cartridge's",
         "berserk: two-during-a-blow: 162 of 162 pictures are the cartridge's",
-        "berserk: one-under-a-spell: 111 of 111 pictures are the cartridge's"
+        "berserk: one-under-a-spell: 111 of 111 pictures are the cartridge's",
+        "berserk: one-as-a-command-goes: 96 of 96 pictures are the cartridge's",
+        "berserk: one-and-a-lifeline: 158 of 158 pictures are the cartridge's",
+        "berserk: one-under-a-dual: 142 of 142 pictures are the cartridge's"
       ],
       "pin": [
         "^berserk: "
@@ -70981,8 +70996,8 @@
         },
         {
           "file": "src/battle.c",
-          "find": "{ battleUploadE3F8(h); battleSeatTilesE510(h); }",
-          "replace": "{ battleUploadE3F8(h); }",
+          "find": "  if (!s[BR_SEAT_TILES_UPLOAD_COUNT] || --s[BR_SEAT_TILES_UPLOAD_COUNT]) return;",
+          "replace": "  return;   /* MUT: no countdown */",
           "why": "CF/E510 ships nothing: a felled seat's pose over the old tiles (case two-one-falls)"
         },
         {
@@ -70990,6 +71005,86 @@
           "find": "if (gPassFeetHost == h && gPassFeetFrame == h->frames) {",
           "replace": "if (0) {",
           "why": "the menu pass reads the feet before the NMI's step: the frame trails a walking chooser (case three)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "battleTurnReturn85D1(h, s[BR_CMD_OWNER_SEAT]);",
+          "replace": "battleTurnReturn85D1(h, atk);",
+          "why": "a dual's return takes participant 0's arm, not the seat that confirmed (C1/85B1; case one-under-a-dual)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if (seat == 2) battleDisabledSweep883D(h);",
+          "replace": "  (void)seat;",
+          "why": "seat 2's arm does not fall into C1/883D (C1/8607; case one-under-a-dual)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "else if (!pcCmd && ((cmbSeen",
+          "replace": "else if (((cmbSeen",
+          "why": "C1/883D on the pass that pops a command, before its action (case one-as-a-command-goes)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "h->ctrLoopDue = 2; tailWaits = 1; }",
+          "replace": "battleLoopSweep8809(h); tailWaits = 1; }",
+          "why": "C1/8809 before the revive the sweep C1/8787 stopped on (case one-and-a-lifeline)"
+        },
+        {
+          "file": "src/battle_formula.c",
+          "find": "r[0] = r[1] = r[2] = r[3] = r[6] = 0; s[BR_CMD_PENDING + p0] = 0; }",
+          "replace": "(void)r; }",
+          "why": "participant 0 keeps his record and latch (C1/BDC7-BDE3): his window never opens again (case one-under-a-dual)"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-sweep-before-a-counter-down-the-list-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "5E,92",
+        "party=2,1,0",
+        "drive=640:r,652:d,664:a,676:d,688:d,700:d,712:d,724:d,736:d,748:d,760:a,776:a",
+        "hpat=800",
+        "poke=5FB0:01,5FB1:00,5ECE:80,6130:FF,6131:03,6132:FF,6133:03",
+        "mon=B188:3,95D5:1,A013:1,A118:1",
+        "frames=1900",
+        "from=700"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e5E_92 [5E Hetake 92 Gato]: wram same values in the same order on both sides",
+        "sim e5E_92 [5E Hetake 92 Gato]: port frame - cartridge frame per change: +0 x124",
+        "sim e5E_92 [5E Hetake 92 Gato]: deaths cartridge [1356] port [1356]"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|deaths)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "a spell fells the first of its list and the second counters: the berserk seat's turn goes before the counter, on the cartridge's frame; the seats' tile countdown runs at every close with a PC hit",
+      "notes": "disasm/notes/battle_status_render.md, last section. Lucca's Flare on a Hetake (1 HP) and GATO; Marle, berserk, waits. The cartridge clears $B188 on f1420, before GATO's counter (f1422-f1635). The picture line is not pinned: f1421 differs (the dead Hetake drawn once more), with or without the status.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "if (h->enCounterDelay[k] > 0 && h->enCounterK[k] == 0) return;",
+          "replace": "if (h->enCounterDelay[k] > 0) return;",
+          "why": "C1/8809 only after the counter, though an entry before the counterer has swept (f1635 for f1420)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "h->actCloseWiped && battleClosePcVictim(h)) {   //",
+          "replace": "h->actCloseWiped && (s[BR_PC_DOOMED] | s[BR_PC_DOOMED + 1] | s[BR_PC_DOOMED + 2])) {   //",
+          "why": "$A118 only when a seat falls: C1/41AF sets it for every PC in the list"
         }
       ]
     },

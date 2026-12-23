@@ -20,10 +20,16 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import playthrough as P  # noqa: E402
+import battle_ab  # noqa: E402
 import status_icon_cmp as I  # noqa: E402  (its port seed and cartridge run, and the picture readers)
 
 GATO, MAGUS = I.STATE, os.path.join(I.ROOT, 'saves', 'field_re', 'magus_fight_before.state')
 ALONE = [(0x100, 8)]                                          # (A: 0x100, right: 0x80, down: 0x20)
+
+
+BLOW = ALONE + [(0, 592), (0x100, 4), (0, 16), (0x100, 4)]        # Crono attacks
+# the party Marle, Lucca, Crono, every single tech and the one dual Aura Whirl (39), 99 MP (battle_ab.py's pokes_for)
+AURA = ','.join('%X=%02X' % kv for kv in sorted(battle_ab.pokes_for([1, 2, 0], extra={0x283E: 0x80}).items()))
 
 
 def on(*seats):
@@ -46,9 +52,16 @@ CASES = {
     # the status lands while Crono's own attack plays: at its close the turns of the seats that can no longer choose go (C1/8809),
     # and with an enemy that counters only after the counter
     'three-during-a-blow': (MAGUS, [(0, 300), (0x100, 4), (0, 20), (0x100, 4)], '360:%s' % on(0, 1, 2), 356, 900, 4),
-    'two-during-a-blow': (GATO, ALONE + [(0, 592), (0x100, 4), (0, 16), (0x100, 4)], '660:%s' % on(0, 1), 656, 1300, 4),
+    'two-during-a-blow': (GATO, BLOW, '660:%s' % on(0, 1), 656, 1300, 4),
     # Crono red while Magus's lightning works the fight's palettes, to the party's fall
     'one-under-a-spell': (MAGUS, [], '300:%s' % on(0), 620, 1060, 4),
+    # Marle's turn waits and she turns berserk on the frame Crono's command is popped: she keeps the turn to the action's end
+    'one-as-a-command-goes': (GATO, BLOW, '623:%s' % on(1), 618, 1000, 4),
+    # Crono, 1 HP and a lifeline, falls to the counter to his own blow and gets up: Marle, berserk, loses her turn after that
+    'one-and-a-lifeline': (GATO, BLOW, '660:5E4F=80,5E30=01,5E31=00,%s' % on(1), 656, 1600, 6),
+    # Marle, Lucca, Crono; Crono (seat 2) confirms Aura Whirl, whose first participant is Marle (seat 0); Lucca turns berserk
+    'one-under-a-dual': (GATO, ALONE + [(0, 632), (0x20, 4), (0, 12), (0x100, 4), (0, 12)] + [(0x20, 4), (0, 12)] * 8 +
+                         [(0x100, 4), (0, 16), (0x100, 4)], '1:%s;860:%s' % (AURA, on(1)), 850, 1700, 6),
 }
 
 
