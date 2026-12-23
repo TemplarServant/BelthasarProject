@@ -3338,7 +3338,7 @@ int main(int argc, char** argv) {
     g_bgWinLayOn = 0;
     // ...and window 1 on BG3 (fieldBg3WindowRows): the masked pixels are the map without BG3, for the sprites'
     // passes as the partial iris's (bgWinPart), and their layer for the colour math.
-    fieldBg3WindowRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL, fm->cw, fm->ch);
+    fieldBg3WindowRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL, fm->cw, fm->ch, fm->fillHold);
     fieldWindowMapFill(&g_frameWin, fm, map);
     fieldBgWindowFrame(fm, &g_frameWin, map);   // the BG1/BG2 window's picture.
     fieldBg3WindowFrame(fm, &g_frameWin, map);   // the BG3 window's picture.
