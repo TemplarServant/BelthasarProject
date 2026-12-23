@@ -52090,14 +52090,14 @@
         },
         {
           "file": "src/field_flow.c",
-          "find": "} else if (latched) {",
-          "replace": "} else if (latched || g_objRow[o].have) {",
+          "find": "} else if (latched || script) {",
+          "replace": "} else if (latched || script || g_objRow[o].have) {",
           "why": "The row is followed after the ROM has taken it back: the monster of 12E turns teal once another object has used it."
         },
         {
           "file": "src/field_flow.c",
-          "find": "if (gone && !fieldWideScenePic(o)) g_objRow[o].have = 0;",
-          "replace": "if (0 && !fieldWideScenePic(o)) g_objRow[o].have = 0;",
+          "find": "if (gone && !fieldWideScenePic(o)) g_objRow[o].have = g_objRow[o].slot = 0;",
+          "replace": "if (0 && !fieldWideScenePic(o)) g_objRow[o].have = g_objRow[o].slot = 0;",
           "why": "The row is kept for good: the castle's sparkle comes back white and turns green at the latch, in the open side."
         },
         {
@@ -52147,6 +52147,67 @@
           "find": "if (!latched && seen && level && known) loop = g_objRow[o].loop;",
           "replace": "if (0 && level) loop = g_objRow[o].loop;",
           "why": "In sight the picture leaves the fade at once when the ROM would give the stone another row: 0BF's goes dark as it leaves the view."
+        }
+      ]
+    },
+    {
+      "name": "wide-side-light",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_light_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_light_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-light: sides: 12 pictures, 0 px differ from the view",
+        "wide-light: corner: 1 pictures, 0 px differ from the view",
+        "wide-light: left: 1 pictures, 0 px differ from the view",
+        "wide-light: rows: 8 pictures, 0 px differ from the view",
+        "wide-light: lines: 8 pictures, 0 px differ from the view",
+        "wide-light: pair: 1 pictures, 0 px differ from the view"
+      ],
+      "pin": [
+        "^wide-light: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the widescreen and the taller picture (mods): a figure past the game's own picture takes the scene's light, and covers another, as it does in it",
+      "notes": "2026-12-23 (issues #421 and #423; a MOD, outside the ROM mandate: the vanilla picture draws no figure there). The PPU's colour math takes OBJ palettes 4-7 alone; the mods drew the figures past the view with no palette number, so the light passed them by, or the map's lit pixel was drawn over them. Before: sides 156 px, corner 13, left 12, rows 312, lines 123, pair 121 (98 of them the order: the sides painted by object number, the ROM by its draw list: priority group, then the band of four lines the foot is on, then the last one linked in front). Each compares the same pixels round a figure past the view and in it, 96 or 192 frames earlier (the lights come round every 96), or on the same frame of a run whose lead walked or started elsewhere (rows, lines, pair). Not graded: the row foreseen for a figure that was never near the view where the ROM gives out the rows (objRowNext); no such room of the route lights one. Nor the order inside a band of four lines: none of 1724 pictures of this scene, four walks, changes with it (fieldWidePaintKey was compared with the ROM's own list instead, 162858 pairs of objects in the view, ten legs: the same but for a room's first frames). disasm/notes/wide_side_scenes.md sec. 7.",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "g_bObjPalCur = fieldWideObjPal(fm, q->obj);",
+          "replace": "g_bObjPalCur = -1;",
+          "why": "the sides' figures pass for the map again (sides, left, pair)"
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "g_bObjPalCur = e->pal < 0 ? fieldWideObjPal(fm, e->obj) : e->pal;",
+          "replace": "g_bObjPalCur = -1;",
+          "why": "those of the taller picture's lines do (lines)"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "  return r < 0 ? (w[FV_OBJ_PALETTE + o * 2] >> 1) & 7 : r;",
+          "replace": "  return 0;",
+          "why": "every one on a palette that takes no light"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "if (latched || script) g_objRow[o].slot = slot + 1;",
+          "replace": "if (latched) g_objRow[o].slot = slot + 1;",
+          "why": "a figure never near the view has not the row its script gave it (rows)"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "for (; j > 0 && key[j - 1] > k; j--)",
+          "replace": "for (; 0 && key[j - 1] > k; j--)",
+          "why": "the sides paint by object number (pair)"
         }
       ]
     },
