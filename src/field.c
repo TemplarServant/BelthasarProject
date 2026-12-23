@@ -2094,7 +2094,7 @@ int main(int argc, char** argv) {
     // The frame's controller word, the physical buttons that are down -- the one the oracle is handed below, on either
     // side of the hop -- and the NMI's pad latch is made from it (fieldPadNmi: C2/84D2, one frame behind, as on the
     // console). Nothing past this line asks for a button: the game's readers take the latch's words, decoded through the
-    // button map ($2993-$299A) or raw where the ROM reads them raw (menu2_config_toggles.md has the table).
+    // button map ($2993-$299A) or raw where the ROM reads them raw (pad_readers.md has the table).
     fm->padSerial = (uint16_t)(fieldLockInputBits(fm->walkScript || fm->playScript, fm->wsDx, fm->wsDy, fm->wsA, fm->wsB, fm->wsStart, fm->wsX, fm->frameNo)
                                           | fm->wsMask | fm->padTap);
 
@@ -2109,8 +2109,7 @@ int main(int argc, char** argv) {
     // The $7E image is the host's on both sides, so s7/glb below serve the overworld too (f.vm is NULL out there).
     fm->s7 = CtWramSys(fieldWram());
     fm->glb = CtWramGlb(fieldWram());
-    fieldMenuOpenInput(fm);   // the X press that opens the menu (C2/3567, C0/2783).
-    // ---- The Y button: the party exchange (C0/18D9's C0/1916 `LDA $00F6 / BIT #01` -> C0/1985) ----
+    // ---- The Party button (Y): the party exchange (C0/18D9's C0/1916 `LDA $00F6 / BIT #01` -> C0/1985) ----
     // With a message window up C0/1985 only moves it to the other side; with none, C0/198E-19A5's gates (the storyline
     // $7F0000 >= 0x49, $011F != 0, $0162 == 0, $0110 == 0), the X path's own fade (C0/19A7-19BF), C0/0B4E, C0/011B and
     // C0/19C7-19CE `LDA #05 / JSL C2/8000`: mode 5, screen $07. On the overworld the lead's poll writes `$027C = 9`
@@ -2136,6 +2135,7 @@ int main(int argc, char** argv) {
         if (getenv("CT_SHOPTRACE")) printf("exchange: f%d Y -> mode 5, screen $07\n", fm->frameNo);
       }
     }
+    fieldMenuOpenInput(fm);   // the Menu press (X), polled after the Party one (C0/1916 before C0/1920); C2/2522 on the overworld
     // ---- The shop (op 0xC8 $80-$BF, parked by the VM: C0/3757 armed $0117 bit 6) ----
     // The main loop's C0/0CC7 arm fades (C0/0CCE: DEC $19 per frame with only C0/881E ($1F = 0), FD/E39C and the NMI wait;
     // the field picture is frozen, as under the X menu's C0/193E), C0/0CEA saves the field state (C0/011B) and C0/0D18 `JSL
