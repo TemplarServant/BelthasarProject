@@ -18,8 +18,8 @@ so do those in the lines *The display's* widescreen adds above and below. Betwee
 in steps of the enlarged picture's pixels.
 
 What the pack does not have shows the game's art. So does a figure the port cannot draw from a pack yet: one that the scene
-tints with the colour math, one under a caption in a tinted scene, and everything in a fight. A figure is always drawn whole
-from one or the other.
+tints with the colour math (past the original view, every one in such a scene), one under a caption in a tinted scene, and
+everything in a fight. A figure is always drawn whole from one or the other.
 
 ## For artists
 

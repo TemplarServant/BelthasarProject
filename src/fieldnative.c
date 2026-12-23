@@ -228,7 +228,13 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       const int xv = fx ? x1 - fx->viewX : 0, inView = xv >= 0 && xv < 256;
       // the iris: window 1 takes BG1 and BG2 off the screen inside its row
       const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];
-      const int mT = iris ? mainT & ~(BL1 | BL2) : mainT, sT = iris ? subT & ~(BL1 | BL2) : subT;
+      // ...or BG3 (the fixed circles, C0/2514 and C0/2589)
+      const int noBg3 = fx && fx->bg3M && y1 < 224 && fx->bg3M[(size_t)y1 * w + x1];
+      const int off = iris ? BL1 | BL2 : noBg3 ? BL3 : 0, mT = mainT & ~off, sT = subT & ~off;
+      // the colour window: the math, the sum with the sub screen included, inside its row alone (field_window.c)
+      const int colIn = fx && fx->colOn && y1 < 224 && xv >= (fx->colL[y1] < 0 ? 0 : fx->colL[y1]) && xv <= (fx->colR[y1] > 255 ? 255 : fx->colR[y1]);
+      const int colOut = fx && fx->colOn && !colIn;
+      int subMixed = 0;                                  // (the sub pixel was the operand: the fixed colour is not)
       int mt = -1, st = -1, mtFull = -1;
       for (int i = 5; i >= 0; i--) if ((mainT & bitOf[i]) && cv[i]) { mtFull = i; break; }
       for (int i = 5; i >= 0; i--) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }
@@ -236,8 +242,9 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       int mc = mt >= 0 ? bitOf[mt] : 0, sc = st >= 0 ? bitOf[st] : 0;
       uint8_t c[3];
       if (mt >= 0) memcpy(c, lrow[mt] + tab[mt * W + X] * 3, 3);
-      if (sT) {
+      if (sT && !colOut) {
         if ((mc & blend) && sc) {
+          subMixed = 1;
           const uint8_t* s = lrow[st] + tab[st * W + X] * 3;
           for (int ch = 0; ch < 3; ch++) {
             int d = c[ch] >> 3, v = s[ch] >> 3, r = L->subOp ? d - v : d + v;
@@ -246,6 +253,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
             c[ch] = (uint8_t)((r << 3) | (r >> 2));
           }
         } else if (!mc && sc && L->backEn) {             // the backdrop in the math takes the sub pixel (scene.c)
+          subMixed = 1;
           const uint8_t* s = lrow[st] + tab[st * W + X] * 3;
           for (int ch = 0; ch < 3; ch++) {
             int d = L->backdrop[ch] >> 3, v = s[ch] >> 3, r = L->subOp ? d - v : d + v;
@@ -255,20 +263,23 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
           }
         }
       }
-      if (!mc && !(sT && sc && L->backEn)) memcpy(c, L->backdrop, 3);
-      // the caption plane's back cells, where the map shows its backdrop (not inside the iris: the window's picture is
-      // the map without BG1 / BG2)
+      if (!mc && !subMixed) memcpy(c, L->backdrop, 3);
+      // the caption plane's back cells, where the map shows its backdrop (not inside the iris, nor where BG3's window is
+      // off: the window's picture there is the map without its layers)
       int capX = 0;
       if (fx && fx->capOn && inView) {
         capX = wrapi(fdiv(capXk + X, k), fx->capW);
         size_t ci = (size_t)capY * fx->capW + capX;
-        if (!iris && mtFull < 0 && fx->capOpq[0][ci]) memcpy(c, fx->capRgb[0] + ci * 3, 3);
+        if (!iris && !noBg3 && mtFull < 0 && fx->capOpq[0][ci]) memcpy(c, fx->capRgb[0] + ci * 3, 3);
       }
       // a sprite, unless the priority-1 foreground (BG1 / BG2) is here and the pixel is not in front of it -- and, with
       // OBJ on the main screen, never over BG3's priority-1 pixel there, which is above every OBJ (BGMODE 09; field.c's
       // foreground pass). With OBJ on the sub screen alone the recorded pixel is already the mix the frame drew.
-      int sprPal = 0xFF, part = 0;                       // (part: a pixel of other art that lets some of the map show)
-      if (spfRow[X] && !(L->objMain && (mT & BL3) && cv[5])) {
+      // Outside a colour window a sprite of the sub screen does not show at all, nor where BG3's window left the main screen
+      // its backdrop alone and that takes no math (field.c, C0/2589's disc).
+      const int bare = noBg3 && !L->objMain && !mc && !(fx->colMath & 0x20);
+      int sprPal = 0xFF, capFront = 0, part = 0;         // (part: a pixel of other art that lets some of the map show)
+      if (spfRow[X] && !bare && !(L->objMain && (mT & BL3) && cv[5]) && !(colOut && !L->objMain)) {
         int fg = !iris && (((fgT & BL1) && cv[4]) || ((fgT & BL2) && cv[3]));
         if (spfRow[X] == 2 || !fg) {
           if (spaRow && spaRow[X] < 255) part = spaRow[X];
@@ -277,14 +288,36 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       }
       if (fx && fx->capOn && inView) {                   // ...its front cells over everything
         size_t ci = (size_t)capY * fx->capW + capX;
-        if (fx->capOpq[1][ci]) { memcpy(c, fx->capRgb[1] + ci * 3, 3); part = 0; }
+        if (!bare && fx->capOpq[1][ci]) { memcpy(c, fx->capRgb[1] + ci * 3, 3); capFront = 1; sprPal = 0xFF; subMixed = part = 0;
+          if (colIn && (fx->colMath & BL3) && sT && sc) {   // (a letter is BG3 on the main screen: plus the sub pixel)
+            const uint8_t* s = lrow[st] + tab[st * W + X] * 3; subMixed = 1;
+            for (int ch = 0; ch < 3; ch++) {
+              int d = c[ch] >> 3, v = s[ch] >> 3, r = L->subOp ? d - v : d + v;
+              if (L->half) r >>= 1;
+              if (r < 0) r = 0; if (r > 31) r = 31;
+              c[ch] = (uint8_t)((r << 3) | (r >> 2));
+            }
+          }
+        }
       }
-      // the colour window: inside its row, the fixed colour added / subtracted where the pixel's layer has its math bit
-      if (fx && fx->colOn && y1 < 224 && xv >= (fx->colL[y1] < 0 ? 0 : fx->colL[y1]) && xv <= (fx->colR[y1] > 255 ? 255 : fx->colR[y1])) {
-        int on;
-        if (sprPal != 0xFF) on = (fx->colMath & 0x10) && sprPal >= 4;
-        else { int lay = mtFull >= 0 ? bitOf[mtFull] : 0; on = lay ? (fx->colMath & lay) != 0 : (fx->colMath & 0x20) != 0; }
-        if (on)
+      // the sprites' math, as fieldColWindowApply: palettes 4-7, window or not, with the sub screen's pixel where there is one;
+      // the map's, inside the window: where no sub pixel was the operand, the fixed colour if the layer has its math bit
+      if (sprPal != 0xFF) {
+        if (fx && fx->objMath && sprPal >= 4 && !(fx->objPrevent == 3 || (fx->objPrevent == 1 && !colIn) || (fx->objPrevent == 2 && colIn))) {
+          int su = -1;
+          if (fx->objSub) for (int i = 5; i >= 0; i--) if ((subT & bitOf[i]) && cv[i]) { su = i; break; }
+          const uint8_t* s = su >= 0 ? lrow[su] + tab[su * W + X] * 3 : NULL;
+          for (int ch = 0; ch < 3; ch++) {
+            int c5 = c[ch] >> 3, v = fx->objSelf ? c5 : s ? s[ch] >> 3 : fx->colFix[ch], r = (fx->colMath & 0x80) ? c5 - v : c5 + v;
+            if (fx->objSelf || s ? fx->colMath & 0x40 : fx->colHalf) r >>= 1;
+            if (r > 31) r = 31;
+            if (r < 0) r = 0;
+            c[ch] = (uint8_t)((r << 3) | (r >> 2));
+          }
+        }
+      } else if (colIn && !subMixed) {
+        const int lay = capFront ? BL3 : noBg3 ? mc : mtFull >= 0 ? bitOf[mtFull] : 0;
+        if (lay ? (fx->colMath & lay) != 0 : (fx->colMath & 0x20) != 0)
           for (int ch = 0; ch < 3; ch++) {
             int c5 = c[ch] >> 3, r = (fx->colMath & 0x80) ? c5 - fx->colFix[ch] : c5 + fx->colFix[ch];
             if (fx->colHalf) r >>= 1;

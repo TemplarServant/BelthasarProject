@@ -1,0 +1,9 @@
+{
+  "name": "lg_dev_room_ff2d_handoff",
+  "from": "lg_dev_room_talks_done",
+  "doc": "lg_dev_room_talks_done taken to the hand-off to $C3 entry 13: `FF 2D` runs on the next frame. 9 frames, then A every 40 through the two boxes (the 9 put the hand-off on a frame whose NMI sends none of the room's animated tiles, so nothing of the field moves between it and the jump).",
+  "steps": [
+    ["pad", "0:9,(0:38,100:2)*6,0:30"]
+  ],
+  "expect": {"loc": "0x157", "wram": {"0x10077": "0x1F"}}
+}

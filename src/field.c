@@ -119,6 +119,7 @@
 #include "field_tall.h"
 #include "field_frameloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "field_flow.h"
+#include "field_wide_scenes.h"
 #include "field_nmi.h"
 #include "field_sound.h"
 #include "field_scene.h"
@@ -1222,7 +1223,9 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   if (!motion || cur->w != w) cur->valid = 0;
   CtMotFit(cur);                                   // the self-scrolling layers' continuous offsets
   { static int nc = -1; static long ncFrames, ncBad, ncPx; static int ncDumped;   // CT_NATIVECHECK=1 (check): the native
-    if (nc < 0) nc = getenv("CT_NATIVECHECK") ? 1 : 0;                         //   drawer at t = 256, 1x == the frame
+    static int ncFrom;                                                         //   drawer at t = 256, 1x == the frame
+    if (nc < 0) { const char* e = getenv("CT_NATIVECHECK"); nc = e != NULL; e = e ? strchr(e, '@') : NULL; ncFrom = e ? atoi(e + 1) : 0; }
+    const int ncOn = nc && frameNo >= ncFrom;      // (1@N: from the present N on)
     static uint8_t nb[FIELD_WMAX * CAMH * 3];
     { static int cen = -1; if (cen < 0) cen = getenv("CT_NATIVE_CENSUS") ? 1 : 0;   // (probe) how each frame's in-betweens
       if (cen) {                                                                     //   would be drawn, per scene, at exit
@@ -1249,8 +1252,8 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
       if (kind >= 0) { ms[kind] += hostNowMs() - t0;
         if (++n[kind] % 200 == 0) printf("native-bench: %s %d wide, %.2f ms a draw (%ld draws)\n", kind ? "overworld" : "field", w, ms[kind] / n[kind], n[kind]); }
     }
-    if (nc) g_ctMotNoFrac = 1;                      // (the drawers' own fidelity: the frame's whole places, no continuous ones)
-    if (nc && cur->valid && !cur->native && cur->owNative && owRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
+    if (ncOn) g_ctMotNoFrac = 1;                    // (the drawers' own fidelity: the frame's whole places, no continuous ones)
+    if (ncOn && cur->valid && !cur->native && cur->owNative && owRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
       static long owFrames, owBad, owPx;              // (the overworld's, apart: the field's line keeps its own count)
       long d = 0; for (int i = 0; i < w * CAMH; i++) if (memcmp(nb + i * 3, fb + i * 3, 3)) d++;
       owFrames++; if (d) { owBad++; owPx += d; }
@@ -1261,14 +1264,14 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
         if (pf) { fprintf(pf, "P6 %d %d 255 ", w, CAMH); fwrite(fb, 1, (size_t)w * CAMH * 3, pf); fclose(pf); } }
       if (owFrames % 100 == 0) printf("nativecheck-ow: %ld frames, %ld differ, %ld px\n", owFrames, owBad, owPx);
     }
-    if (nc && cur->valid && cur->native && CtFieldRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
+    if (ncOn && cur->valid && cur->native && CtFieldRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
       long d = 0; for (int i = 0; i < w * CAMH; i++) if (memcmp(nb + i * 3, fb + i * 3, 3)) d++;
       ncFrames++; if (d) { ncBad++; ncPx += d; }
       if (cur->nativeFx) {                             // (the frames with the iris / colour window / caption plane, apart too)
         static long fxFrames, fxBad, fxPx; const CtFieldNativeFx* fx = (const CtFieldNativeFx*)cur->nativeFx;
         fxFrames++; if (d) { fxBad++; fxPx += d; }
-        if (fxFrames % 100 == 0) printf("nativecheck-fx: %ld frames (iris %d colour %d caption %d now), %ld differ, %ld px\n",
-                                        fxFrames, fx->irisOn, fx->colOn, fx->capOn, fxBad, fxPx); }
+        if (fxFrames % 100 == 0) printf("nativecheck-fx: %ld frames (iris %d bg3 %d colour %d caption %d sprites %d now), %ld differ, %ld px\n",
+                                        fxFrames, fx->irisOn, fx->bg3M != NULL, fx->colOn, fx->capOn, fx->objMath, fxBad, fxPx); }
       if (d && nc && getenv("CT_NATIVECHECK")[0] == '2') printf("nativediff: f%d scene %X px %ld\n", frameNo, cur->scene, d);
       { const char* ds = getenv("CT_NATIVEDUMP_SCENE"); if (ds && (int)strtol(ds, NULL, 16) != cur->scene) d = d ? -d : 0; }
       if (d > 0 && !ncDumped && ncBad >= 1) { ncDumped = 1;
@@ -1289,7 +1292,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
           printf("\n"); } }
       if (ncFrames % 500 == 0) printf("nativecheck: %ld frames, %ld differ, %ld px\n", ncFrames, ncBad, ncPx);
     }
-    if (nc) g_ctMotNoFrac = 0; }
+    if (ncOn) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
   { CtHdFrame* hd = CtHdGet(); cur->hd = hd && hd->on && !hd->ref && cur->valid ? hd : NULL; if (hd) hd->on = 0; }
   int interp = hostInterp(pr), presents = 0;
@@ -1588,6 +1591,9 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
     }
     if (g_frameCaption.on)                                 // the caption plane's priority-1 cells: the front layer
       for (int y = 0; y < fm->ch; y++) fieldBg3PlaneRow(fm->fb, y, 1, &g_frameCaption, &g_framePalette, NULL, 0, 0);
+    if (g_frameCaption.on && fieldColPassOn(&g_frameWin))  // ...a pixel of BG3 for the colour math, as the priority-0 ones
+      for (size_t i = 0; i < (size_t)g_fw * fm->ch; i++)
+        if (fm->mot->own[i] == CT_MOT_CAPF || (fm->mot->own[i] == CT_MOT_CAPB && colObjPal[i] == 0xFF)) colObjPal[i] = FIELD_COL_CAPTION;
     if (cover && g_frameCaption.on)
       for (int i = 0; i < g_fw * CAMH; i++) if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;
     // Where window 1 took BG3 off a main screen that has no OBJ, and no other main layer is left, the pixel is the
@@ -1617,7 +1623,9 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
 static void fieldHdFrame(FieldMain* fm, const CtFrameMap* map, CtHdFrame* hd, const CtFrameObjs* fo, int viewX) {
   // (not with a caption under the colour window's math: field_caption_plane.md sec. 7, the map's pixel covers it there)
   const int plain = fm->f.sd && fm->f.base && !fm->arenaShift && !(g_frameCaption.on && fieldColPassOn(&g_frameWin));
-  fieldHdDecide(hd, fo, fieldWideObjs(), g_tallLines, &fm->assets, map, &g_frameWin, viewX, fm->fillHold - 1, fm->n, plain);
+  const uint8_t* kept[64];
+  for (int o = 0; o < 64; o++) kept[o] = fieldWideObjRow(o);
+  fieldHdDecide(hd, fo, fieldWideObjs(), g_tallLines, kept, &fm->assets, map, &g_frameWin, viewX, fm->fillHold - 1, fm->n, plain);
   if (!hd->on || hd->ref) return;
   const size_t n = (size_t)g_fw * CAMH;
   uint8_t* const fb = fm->fb, * const own = hd->plainOwn, * const world = hd->plainWorld;   // (free until CtHdWithout)
@@ -1708,6 +1716,7 @@ int main(int argc, char** argv) {
   fm->datpath = NULL; fm->shot = NULL; fm->flagsPath = NULL;
   fm->sprTest = 0;   // --sprtest: dump every character's menu standing sprite + its placement
   fm->descTest = 0;  // --desctest: dump the ROM's stored item/equip DESCRIPTION for a set of ids
+  fm->returnTest = 0;  // --returntest: a fight's return at once against its legs, on the 512 locations
   fm->walkScript = NULL;
   fm->walkPipe = 0;   // --walkpipe: each frame's key asked for on stdout (`wk <frame>`), read from stdin (`<hex mask> <first>`)
   fm->playScript = NULL;         // --play: the goal-directed driver (see the runner below)
@@ -1728,6 +1737,7 @@ int main(int argc, char** argv) {
     return fieldModeSprTest(fm);   // the --sprtest headless mode (moved out of main() unchanged, D8)
   }
   if (fm->descTest) return fieldModeDescTest(fm);   // the --desctest headless mode (D8)
+  if (fm->returnTest) return fieldModeReturnTest(&fm->assets);   // --returntest
   fieldLoadNamingAssets(fm);                      // the naming cursor, window, message box and menu font (D8)
 
   fieldLoadRomTables(fm);                         // the ROM (or the ROM-free container) and its tables (D8)
@@ -2143,7 +2153,8 @@ int main(int argc, char** argv) {
     // (C2/3605-3614) and the dispatch C2/23DB sends 9 to C2/251E, whose C2/2545-2552 picks mode 5 for it: the overworld's
     // fade and stash, no C0/011B and no $0407 (menuExchOn 3). menu2_form_screen.md.
     if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {
-      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(NULL, fm->inWorld); fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;
+      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)
+      CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);                    // C2/2522-2527, after that pass
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d overworld Y ($027C = 9) -> mode 5, screen $07\n", fm->frameNo);
     }
     {
@@ -3138,6 +3149,9 @@ int main(int argc, char** argv) {
     // The caption plane (fieldVramSink): op 0xE5's style 4 rebuilds BG3 from the map and this NMI uploads it to $1D80
     // (C0/EB2F `CMP #04` -> C0/7F62), so BG3's tilemap is the map's again; while the plane holds, the bake leaves BG3 out.
     if (fm->fieldNmi && fm->f.vm && CtSceneMem7E(fm->f.vm)[0x0146] == 4) g_bg3Plane = 0;
+    // ...and the caption's clears and lines the tick left in $46 (C0/EB46-EB77): the NMI that shows this picture uploads
+    // them first. The flag stays for the tick's own NMI, which sends the same bytes again. field_caption_plane.md sec. 10.
+    if (fm->fieldNmi && fm->f.vm) { uint8_t* nm = CtSceneMem7E(fm->f.vm); const uint8_t job = nm[FR_NMI_TILEMAP_JOB]; CtVmCaptionNmi(nm); nm[FR_NMI_TILEMAP_JOB] = job; }
     if (fm->f.sd) fm->bgDirty |= CtFieldSceneSetVramLayers(fm->f.sd, (g_bg3Plane && !fm->battlePhase) ? 0x04 : 0);
 
     // ---- compose: camera crop + Y-sorted live NPCs (animated) + the player ----
@@ -3359,7 +3373,7 @@ int main(int argc, char** argv) {
     g_bgWinLayOn = 0;
     // ...and window 1 on BG3 (fieldBg3WindowRows): the masked pixels are the map without BG3, for the sprites'
     // passes as the partial iris's (bgWinPart), and their layer for the colour math.
-    fieldBg3WindowRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL, fm->cw, fm->ch);
+    fieldBg3WindowRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL, fm->cw, fm->ch, fm->fillHold);
     fieldWindowMapFill(&g_frameWin, fm, map);
     fieldBgWindowFrame(fm, &g_frameWin, map);   // the BG1/BG2 window's picture.
     fieldBg3WindowFrame(fm, &g_frameWin, map);   // the BG3 window's picture.
@@ -3411,7 +3425,7 @@ int main(int argc, char** argv) {
     fm->winOn = g_frameWin.bgOn;
     // The widescreen's own objects (a mod). The ROM latches an object ($0F00, C0/A88D) only inside the camera's window
     // plus two tiles each side. A live one ($1100 bit 7 clear, $1A81 shown: A88D's two gates) standing only in the extra
-    // columns is drawn here, behind the ROM's own, in the sprite's own colours, animated by animTickActor on a play state
+    // columns is drawn here, behind the ROM's own, in the colours it had there or its sheet's, animated by animTickActor on a play state
     // of its own. Picture only: nothing is written. Gated on the wide picture, not on the view's place in it.
     // An object the sides drew last frame stays theirs past the latch while the ROM's list does not draw it yet and its foot
     // is still outside the view: the latch writes $0F01,X = FF (C0/A902) and clears $1B00,X, so a latched object has no
@@ -3434,6 +3448,8 @@ int main(int argc, char** argv) {
         for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64) romDrawn[o] = 1; }
         for (int o = 0; o < fm->nact && o < 64; o++) {
           int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
+          const WideScenePic* own = romDrawn[o] ? NULL : fieldWideScenePic(o);
+          if (own) { ax = own->x; ay = own->y; }   // (where its picture stands: field_wide_scenes.c)
           // (drawn: the ROM's list or the sides' own, which draw 48 px past the frame and 16 / 64 lines above / below it --
           //  one that crosses the frame's edge is drawn before it shows and is no pop; on the frame: its foot within 4 px
           //  of it across, and between the top line and 24 lines below the bottom, where its head still shows)
@@ -3514,12 +3530,15 @@ int main(int argc, char** argv) {
         motLayers[g_motIdx].cut = fm->wideW > CAMW ? map->edge.cut : 0;
         motLayers[g_motIdx].cutL = map->edge.cutL; motLayers[g_motIdx].cutR = map->edge.cutR;
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;
-        if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.colOn) {     // ...and what is composed over them: the iris, the colour window, the captions
+        if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.bg3On || g_frameWin.colOn || g_frameWin.colObjMath) {   // ...and what is composed over them: the iris, BG3's window, the colour window, the sprites' colour math, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];
           fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->colOn = g_frameWin.colOn; fx->capOn = g_frameCaption.on;
+          fx->bg3M = g_frameWin.bg3On ? g_bg3WinM : NULL;
           if (g_frameWin.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frameWin.bgL[y]; fx->irisR[y] = g_frameWin.bgR[y]; }
-          if (g_frameWin.colOn) { for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
-                            fx->colMath = g_frameWin.colMath; fx->colHalf = g_frameWin.colHalf; memcpy(fx->colFix, g_frameWin.colFix, 3); }
+          if (g_frameWin.colOn) for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
+          fx->colMath = g_frameWin.colMath; fx->colHalf = g_frameWin.colHalf; memcpy(fx->colFix, g_frameWin.colFix, 3);
+          fx->objMath = g_frameWin.colObjMath; fx->objPrevent = g_frameWin.colPrevent;
+          fx->objSub = g_frameWin.colAddSub; fx->objSelf = g_frameWin.colAddSub && g_frameWin.colObjOnSub;
           if (g_frameCaption.on) fieldCaptionPlaneImage(&g_frameCaption, &g_framePalette, fx);
           fm->mot->nativeFx = fx;
         } } }

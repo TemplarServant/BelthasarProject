@@ -62,6 +62,7 @@ typedef struct CtHdFrame {
   int w, rows;                             // the picture's size (rows: CT_MOT_H, or the extra lines')
   CtHdSprite s[CT_HD_SPRITES]; int n;
   int16_t sideAt[64]; uint8_t sideN[64];   // figure k of the sides (of the extra lines): its first sprite, and how many
+  uint8_t row[64][48];                     // ...its colours, where a script gave it others than its sheet's
   struct CtHdFrame* extra[2];              // the extra lines above and below (NULL: there were none yet)
   uint8_t under[CT_HD_PIXELS * 3], cover[CT_HD_PIXELS];
   CtHdMix mix;

@@ -51,6 +51,7 @@
 #include "seq_race.h"    // the race (entry 0, `FF 00` / `FF 09`): logic
 #include "seq_pic.h"     // the race's picture (src/seq_racepic.c)
 #include "seq_ending.h"   // the ending's $C3 stage (FF 2A/2B/2E/2F)
+#include "seq_entry13.h"  // FF 2D's own opening and layers
 #include "seq_endingpic.h"   // its picture (entries 11, 14, 15)
 #include "seq_entry3.h"   // entry 3 (FF 23, after the Blackbird)
 #include "seq_entry4.h"   // entry 4 (FF 24, the Tyranno Lair: Lavos falls)
@@ -248,7 +249,9 @@ int g_raceOpening = 0; long long g_raceOpenPostMaster = 0;
 #define STAGE_OPEN_RESET_LEAD (TITLE_OPEN_AT + TITLE_RESET_LEAD - LD_FRAME_MASTER)
 void stageOpenSpcLead(CtAudio* audio, int seqId) {
   if (!audio || !g_ruleAudio || hostSyncFree() || hostSoundInstant()) return;
-  if (seqId & 0xA0) return;                       // $0384 bit 5 / bit 7: no driver reset in the init (30BD / 30E9)
+  // ($0384 bit 5 / bit 7: no driver reset in the init, 30BD / 30E9 -- and no post before the last NMI but entry 13's own:
+  //  its setup opens on `F6 01`, $7E:8EA8-8EB2, where the others' reset stands)
+  if ((seqId & 0xA0) && !CtEntry13StageHas((uint8_t)seqId)) return;
   CtAudioAdvance(audio, STAGE_OPEN_RESET_LEAD);
 }
 // ...but the posts of the setup's last NMI ($7E:3013 JSL C3/08D0, seq_race.h g_ctRaceOpenNmi) the cartridge sends at the

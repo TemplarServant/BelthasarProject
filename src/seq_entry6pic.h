@@ -15,6 +15,9 @@ int CtEntry6PicTask(CtSeqStagePic* sp, uint8_t* w, unsigned slot, unsigned task,
 void CtEntry6Pic357B(uint8_t* w, const CtRaceIo* io);
 // $7E:3A97, a list of sprites at `$15` / `$17` (the ending's planet takes it too).
 void CtSeqPicList3A97(uint8_t* w, unsigned list);
+// $7E:3443 -> C3/02DD with a 16-bit A, the data bank $00 (entry 13's draws too): A, X and the carry in, A and the carry out. It
+// reads OAM data ($2138) and STAT77 ($213E) off the picture.
+unsigned CtSeqRng02DD16(CtSeqStagePic* sp, uint8_t* w, unsigned a, int* c, unsigned x);
 // The main thread's pass $7E:8278, after each NMI.
 void CtEntry6PicThread(uint8_t* w);
 

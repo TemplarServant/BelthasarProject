@@ -12,7 +12,7 @@
 #include "motion.h"
 #include "audio.h"
 #include "field_host.h"
-#include "host_text.h"   // tbWinPx / tbWinH / tbWinGen, g_winIdx
+#include "host_text.h"   // tbWinPx / tbWinH, g_winIdx
 #include "field_winrom.h"
 #include "field_ram.h"
 #include "battle_ram.h"
@@ -87,5 +87,5 @@ void fieldWindowFromRom(const uint8_t* s) {
       }
     }
   }
-  tbWinPx = g_winRom; tbWinH = 80; tbWinGen++; g_winRomColour = v; g_winIdxOk = 1;
+  tbWinPx = g_winRom; tbWinH = 80; g_winRomColour = v; g_winIdxOk = 1;
 }

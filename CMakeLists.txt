@@ -37,13 +37,14 @@ endif()
 # Plain lists, not OBJECT libraries: each target's own defines (CT_DATAFREE, CT_XLAT_NO_GWARP, CT_AUDIO_SPC_DEFAULT)
 # change how the shared files preprocess, so every target compiles them itself.
 # The sequence stages, native (disasm/notes/sequence_table.md): the $C3 stage machine they share, the race, the ending,
-# entries 3 / 4 / 5 / 6 / 7, the gate warp, and the compositor that draws their pictures.
+# entries 3 / 4 / 5 / 6 / 7 / 13, the gate warp, and the compositor that draws their pictures.
 set(CT_SRC_SEQ src/seq_stage.c src/seq_stagelib.c src/seq_race.c src/seq_racepic.c src/seq_pic.c src/seq_ending.c
                src/seq_endingpic.c src/seq_entry3.c src/seq_entry3pic.c src/seq_entry4.c src/seq_entry4pic.c src/seq_entry6.c
-               src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c src/seq_gwarp.c)
+               src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c
+               src/seq_entry13.c src/seq_entry13pic.c src/seq_gwarp.c)
 # The engine: the scene renderer and its data, the field VM, the overworld, the battle, the menus.
 set(CT_SRC_ENGINE src/scene.c src/lz.c src/assets.c src/ct_vm.c src/ct_vm_window.c src/ct_vm_follow.c src/ct_vm_camera.c src/ct_vm_bridge.c src/ct_vm_textbox.c src/ct_vm_objload.c src/ct_vm_wram.c src/ct_vm_mover.c src/ct_vm_frame.c src/collision.c src/player.c src/world.c src/world_epoch.c src/world_dactyl.c src/world_map.c src/world_vehicle.c src/vwf.c
-                  src/battle.c src/battle_ai.c src/battle_effects.c src/battle_move.c src/battle_formula.c src/battle_hud.c src/battle_script.c src/battle_command.c src/battle_status.c src/battle_victory.c src/battle_timing.c src/battle_walk.c src/battle_pc.c src/battle_oam.c src/objslot.c src/tileanim.c src/menu.c src/menu_shop.c src/menu_load.c src/menu_save.c src/menu_config.c src/menu_tech.c src/menu_form.c src/menu_equip.c src/menu_cost.c src/menu_pic.c src/menu_equip_pic.c src/menu_tech_pic.c src/menu_form_pic.c src/menu_config_pic.c src/menu_save_pic.c src/menu_shop_pic.c src/field_cost.c src/oam.c
+                  src/battle.c src/battle_ai.c src/battle_effects.c src/battle_move.c src/battle_formula.c src/battle_hud.c src/battle_script.c src/battle_command.c src/battle_status.c src/battle_victory.c src/battle_timing.c src/battle_walk.c src/battle_pc.c src/battle_oam.c src/objslot.c src/tileanim.c src/menu.c src/menu_shop.c src/menu_load.c src/menu_save.c src/menu_config.c src/menu_tech.c src/menu_form.c src/menu_equip.c src/menu_cost.c src/menu_pic.c src/menu_equip_pic.c src/menu_tech_pic.c src/menu_form_pic.c src/menu_config_pic.c src/menu_save_pic.c src/menu_shop_pic.c src/menu_name_pic.c src/field_cost.c src/oam.c
                   src/debug_sections.c)
 # The host's presentation: the options, the picture (SDL_Renderer / OpenGL / Vulkan), the frames between, the
 # widescreen and its art.
@@ -57,7 +58,7 @@ set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.
 # The link order is the order below (it lays out the image): the files between the lists (move.c, title_intro.c,
 # seq_ppu.c, seq_xlat.c, hdma_table.c, wipe.c, touchpad.c) stand where they always stood, outside the named lists, so
 # grouping them by subsystem would move code in the image.
-set(CT_FIELD_SRC src/field.c src/map_layers.c src/field_modes.c src/field_treasure.c src/field_window.c src/field_sfx.c src/field_caption.c src/field_winrom.c src/field_collide.c src/field_wide.c src/field_sprite.c src/field_hd.c src/sheet.c src/field_tilecopy.c src/field_load.c src/field_battle.c src/field_pad.c src/field_lock.c src/field_menu.c src/field_setup.c src/field_tests.c src/field_menuloop.c src/field_worldloop.c src/field_audioloop.c src/field_bcompose.c src/field_bpieces_cmp.c src/field_bpieces_oam.c src/field_tall.c src/field_frameloop.c src/field_flow.c src/field_nmi.c src/field_sound.c src/field_scene.c src/field_state.c src/field_frames.c src/field_menubuf.c src/battle_draw.c src/battle_pieces.c src/host_world.c src/world_pic.c src/host_text.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
+set(CT_FIELD_SRC src/field.c src/map_layers.c src/field_modes.c src/field_treasure.c src/field_window.c src/field_sfx.c src/field_caption.c src/field_winrom.c src/field_collide.c src/field_wide.c src/field_wide_scenes.c src/field_sprite.c src/field_hd.c src/sheet.c src/field_tilecopy.c src/field_load.c src/field_battle.c src/field_pad.c src/field_lock.c src/field_menu.c src/field_setup.c src/field_tests.c src/field_menuloop.c src/field_worldloop.c src/field_audioloop.c src/field_bcompose.c src/field_bpieces_cmp.c src/field_bpieces_oam.c src/field_tall.c src/field_frameloop.c src/field_flow.c src/field_nmi.c src/field_sound.c src/field_scene.c src/field_state.c src/field_frames.c src/field_menubuf.c src/battle_draw.c src/battle_pieces.c src/host_world.c src/world_pic.c src/host_text.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
                  src/title_intro.c src/title_pic.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
                  src/touchpad.c ${SNES_SRC} src/crash_report.c)
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
@@ -164,6 +165,7 @@ add_executable(ct
   src/seq_stage.c src/seq_stagelib.c # the $C3 stage machine every entry shares (seq_race.h: CtRaceIo, CtSeq*)
   src/seq_race.c src/seq_racepic.c # --racestep: the race's tasks, native (sequence_table.md sec. 12)
   src/seq_ending.c src/seq_endingpic.c # --seqstage: the ending's stage, native (sequence_table.md sec. 13)
+  src/seq_entry13.c src/seq_entry13pic.c # --seqstage: entry 13 (FF 2D, the developers' room), native (entry13_fast_credits.md)
   src/seq_entry3.c src/seq_entry3pic.c # --seqstage: entry 3 from the story (FF 23), native (sequence_table.md sec. 14)
   src/seq_entry4.c src/seq_entry4pic.c src/seq_entry6.c src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c # --seqstage: entry 4 (FF 24, the Tyranno Lair: Lavos falls), native (sequence_table.md sec. 15)
   src/seq_ppu.c  # --seqppucmp: the sequence stages' vendored-PPU picture, graded against the oracle's own frame

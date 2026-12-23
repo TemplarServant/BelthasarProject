@@ -94,6 +94,7 @@
 #define BTCHK(cond, ...) do { tot++; if (cond) ok++; else { printf("battletest: MISMATCH "); printf(__VA_ARGS__); printf("\n"); } } while (0)
 #undef BTCHK
 #include "field_menuloop.h"
+#include "field_flow.h"
 #include "tables/ct_ng_pan.h"
 #include "tables/ow_era_placard.h"
 #include "field_worldloop.h"
@@ -141,7 +142,15 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     else if (fm->owMapPh == 2) fm->owMapPh = 3;
     else { fm->owMapPh = 6; fm->owMapT = 0x29 + fm->owMapEarly; }
   }
-  const int owLoading = (fm->fade == 3) || owPassFrozen || owGaugeBlack;
+  // The menu block C2/251E's own: its two waits are 17 NMIs each (C2/252F, C2/257F `LDX #0011 / JSR C2/0454`), menuT 1..17;
+  // between them the NMI is off -- C2/2536 to the menu (the stash C2/2E23), and the rebuild up to C2/257C -- and no pass runs.
+  const int owMenuBlack = (fm->menuPhase == 1 && fm->menuT > 0x11) || (fm->menuPhase == 3 && fm->menuT == 0);
+  if (fm->menuPhase == 3 && fm->menuT == 0) {
+    CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC4);                                              // C2/2566-256B: the fade-in object
+    if (fm->wd.wram[WR_PLACE_NAME_ID]) fm->wd.wram[WR_PLACE_NAME_REDRAW]++;                 // C2/256E-2573: the place's name again
+    fm->wd.wram[0x4C] |= 0x03;                                                              // C2/2576 `LDA #03 / TSB $4C`
+  }
+  const int owLoading = (fm->fade == 3) || owPassFrozen || owGaugeBlack || owMenuBlack;
   CtWorldTraceFrame(fm->frameNo);
   { static int at = -2; if (at == -2) { const char* e = getenv("CT_OWDUMPWRAM_AT"); at = e ? atoi(e) : -1; }   // CT_OWDUMPWRAM(_AT):
     if (at >= 0 && fm->frameNo == at && fm->wd.wram) {                    //   the world's 128 KB at the START of that frame
@@ -325,16 +334,8 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   int owBri = fm->fadeBri;                          // scene-transition fade dims the overworld too
   { int ib = (owIni & 0x80) ? 0 : (owIni & 0x0F);   // ...and the world's own INIDISP ($1C force blank, $1D level)
     if (ib < owBri) owBri = ib; }
-  if (fm->menuPhase == 1 || fm->menuPhase == 3) {
-    // The two fade objects. Entry = script C2/2EC1 (`28 01 52`) -> op 0x28 -> C2/20A2: it claims $1BF6 bit 1, DECs
-    // $001D one step a frame from 0x0F and at 0 sets $001C = 0x80 (C2/20FA). Exit = C2/2EC4 (`29 01 52`) -> op 0x29 ->
-    // C2/2105: it clears $001C, sets $001D = 1 (C2/2152) and INCs it to 0x0F (C2/216F). Inside the 17-frame wait
-    // (menu2_overworld_entry.md sec. 4.4) the entry shows 16 - menuT and the exit menuT - 1.
-    owBri = (fm->menuPhase == 1) ? (16 - fm->menuT) : (fm->menuT - 1);
-    if (owBri < 0) owBri = 0; if (owBri > 15) owBri = 15;
-    s7[WR_BRIGHTNESS] = (uint8_t)owBri;                // the ROM's bytes, so a probe can read them
-    s7[WR_FORCE_BLANK] = (uint8_t)(owBri == 0 ? 0x80 : 0x00);
-  }
+  // (The menu's two fades are the world's own objects: C2/2EC1 -> class $20A2, C2/2EC4 -> class $2105, world.c obFade; the
+  // level is theirs, $1C / $1D as this frame's NMI took them.)
   // The frame's screen part (frame.h CtFrameScreen): the overworld's level as drawn, one stage, no blank lines.
   g_frameScreen = (CtFrameScreen){ .level = owBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = owBri };
   const CtFrameScreen* scr = &g_frameScreen;
@@ -374,8 +375,8 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fm, &g_frameWin, shown, shownW, owWideW > CAMW ? owWideX : 0, scr->motLevel);   // (R6)
     hostPresentMot(pr, shown, shownW, owMot->valid); }
   if (!fm->selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
-  if (fm->menuPhase == 1 || fm->menuPhase == 3) {       // the overworld's own 17-frame menu fade clock
-    fm->menuT++;                                     // (C2/252F / C2/257F `LDX #0011`)
+  if (fm->menuPhase == 1 || fm->menuPhase == 3) {       // the overworld's own menu clock: the NMIs of its two waits
+    fm->menuT++;                                     // (C2/252F / C2/257F `LDX #0011`; 0 = the frame before the first)
     if (fm->menuT >= 17 && fm->menuPhase == 1 && fm->menuOwStashT != 0) {   // C2/2535 / C2/2E23: the stash's black frames
       if (fm->menuOwStashT < 0) {
         long cyc = 0; for (int k = 0; k < 6; k++) cyc += (long)kOwStash[k].len * 46;
@@ -383,7 +384,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       }
       fm->menuOwStashT--;
     }
-    if (fm->menuT >= 17 && !(fm->menuPhase == 1 && fm->menuOwStashT > 0)) {
+    if (fm->menuT >= (fm->menuPhase == 3 ? 18 : 17) && !(fm->menuPhase == 1 && fm->menuOwStashT > 0)) {
       fm->menuOwStashT = -1;
       if (fm->menuPhase == 1) {                      // black -> the mode-3 shell comes up (C2/8000)
         fm->menuPhase = 2; fm->menuT = 0; fm->menuSprBuiltAtP = 0;
@@ -402,9 +403,9 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
         // (C2/8133 / C2/8139 run inside the shell, at C+15 -- the shared menu block)
         menuShellPrelude(s7, "menu");            // C2/8068 JSR C2/8096 -- the same five-command
                                                  // prelude the field open posts (one C2/8000).
-      } else {                                   // the fade-in is done: C2/2585 STA $027C = 1
+      } else {                                   // the fade-in is done (C2/2585 stored `$027C` = 1 above, after its pass)
         fm->menuPhase = 0; fm->menuT = 0;
-        s7[MR_WORLD_LOOP_STATE] = 1;
+        if (fm->menuExchOn) fieldMenuExchDone(fm);   // ($027C = 9's visit: the next X opens mode 1)
       }
     }
   }
@@ -698,7 +699,12 @@ if (owResumeFrame) {
   CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v);
   wr[0x4C] |= 0x01;                             // C2/033B: the pass is complete, the next NMI may upload
     } }
-  // The main thread after this NMI (C2/23CF: `JSR C2/046E` then the module of `$027C`), for the time gauge.
+  // The main thread after this NMI (C2/23CF: `JSR C2/046E` then the module of `$027C`): the menu's fade-out object, on the
+  // frame the poll stored 5 (C2/23DB -> C2/251E, 2522-2527). An open the port takes a frame after the store (the Y, the
+  // Epoch's X) spawns it there, before the next pass.
+  if (fm->menuPhase == 1 && fm->menuT == 0) CtWorldSpawnVm(wr, 0xC2, 0x2EC1);
+  if (fm->menuPhase == 3 && fm->menuT == 0x11) wr[MR_WORLD_LOOP_STATE] = 0x01;             // C2/2585, after the 17th NMI of the way back
+  // ...and for the time gauge.
   if (fm->owGaugePh == 0 && wr[MR_WORLD_LOOP_STATE] == 0x08) {                        // C2/261D: the fade object, then 18 NMIs
     CtWorldSpawnVm(wr, 0xC2, 0x2EC1);
     fm->owGaugePh = 1; fm->owGaugeT = 0x12;

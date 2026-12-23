@@ -55,7 +55,7 @@ warp (`ct-gate-warp-fd-family`) and `$90+` the iris (`ct-field-iris-statemachine
 | `FF 09` | 9 | 2 | 223, 225 |
 | `FF 2A` | 10 | 1 | 81 |
 | `FF 2B` | 11 | 2 | 81, 261 |
-| `FF 2D` | 13 | 1 | 261 |
+| `FF 2D` | 13 | 1 | 343 (loc 157, the developers' room: MEASURED running, endings_inventory.md sec. 2); 261's is operand bytes (sec. 16) |
 | `FF 2E` | 14 | 1 | 90 |
 | `FF 2F` | 15 | 1 | 90 |
 | `FF 7F` | 31 ⚠ | 3 | 79 — past the table, see §1 |
@@ -2483,7 +2483,8 @@ cartridge holds it during the race and lists what the race can install, played o
 (3F14, 400A, 404D, 40C3, 415E, 4211, 41A6, and `$3F59`'s 3F6A / 3FAC) --: 20 tasks and 8 hooks, each with a case.
 The same scan over the whole overlay names tasks of the other entries; all are in their own sources except `$9897` /
 `$98AC` (with the calls `$996F` / `$9FA9`), which belong to the script at $93E3 -- the setup $7E:8E95 / $7E:8EA8 of
-entries 12 / 13, which no scene calls (sec. 2: scene 261's `FF 2D` is operand bytes).
+entries 12 / 13. Entry 13 is called (corrected 2026-12-23: scene 343's `FF 2D`, the developers' room;
+entry13_fast_credits.md) and is native since then; no call site of entry 12 was found.
 
 ---
 
@@ -2551,6 +2552,7 @@ markers 6, 7, 8, 9 pass at 115, 2037, 4192, 7788 frames after the hand-off (save
 - the NMI's song change C3/09A4 (after C3/08D0, the real NMI only): `$0384` = 0 and `$038A` = 7 at `$9303`/`$9310` post
   song 7 (`10 07 FF FF`, JSL C7/0004) -- and the upload keeps the NMI 14 frames on the cartridge (`$0388` = 1 through them,
   no task runs); the port holds the stage for the frames its own SPC's handshake takes (CtAudioLastPostRaster): 14.
+  (In play the host wrote `$0384` back every frame until 2026-12-23, so the song never came: entry13_fast_credits.md sec. 6.)
 Native: **`FF 2E` 10948 frames, 0 differing** (the hooks' scratch, the HDMA shadow `$038C`, the beam RNG `$0386` and the
 overlay RNG `$039B` aside), the markers on the same frames. The story run: `FF 2B` -> 02D -> 105 -> 059 -> 05A -> `FF 2E`.
 

@@ -653,7 +653,9 @@ void fieldBg3PlaneFrame(FieldMain* fm) {
                fm->frameNo, s7p[0x114F2], mt, cap->hofs, cap->vofs, fm->camx, fm->camy, g_fieldVram[0x7000 + 0x0E * 32 + 0x0B],
                g_framePalette.cgram[13] >> 8, g_framePalette.cgram[13] & 0xFF);
       static int mathSaid = 0;
-      if (((st | me) & 0x04) && !mathSaid) { mathSaid = 1;
+      const uint8_t* wr = CtWramSys(fieldWram());                              // (under a colour window it is: fieldColWindowApply)
+      const int win = (wr[FR_HDMAEN_SHADOW] & 0x20) && (wr[FR_WOBJSEL_SHADOW] & 0xF0);
+      if (((st & 0x04) || ((me & 0x04) && !win)) && !mathSaid) { mathSaid = 1;
         fprintf(stderr, "caption plane: BG3 is on the sub screen or under colour math here (TS %X, math %X) -- drawn "
                         "as a plain main-screen layer, the math is not modelled\n", st, me); }
       int cvW = 0, cvH = 0; const uint8_t* cvs = CtFieldSceneCoverage(fm->f.sd, &cvW, &cvH);
@@ -764,10 +766,10 @@ void fieldStageEndReboot(FieldMain* fm) {
     CtSceneSequenceDone(fm->f.vm);
     // One VRAM: what the stage left in the PPU is what the field's next load finds (sequence_table.md 11.11: the credits'
     // text tilemap under 06B's second BG1 half), so a stage that drew takes its image back to the field's.
-    if (fm->raceOn || (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(w[FR_SEQUENCE_ENTRY])))
+    if (fm->raceOn || (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId)))
       { memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldLowKnown(0x1000, 0x1000, 1); }
     fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                          // (a stage's VRAM is not the field's tilemaps)
-    printf("sequence: entry %d (native) ended after %d frames from C3:0000\n", w[FR_SEQUENCE_ENTRY] & 0x1F, fm->frameNo - fm->seqOpenFrame + 1);
+    printf("sequence: entry %d (native) ended after %d frames from C3:0000\n", fm->seqId & 0x1F, fm->frameNo - fm->seqOpenFrame + 1);
     printf("sequence: the %s ended (%s) -> reboot into loc %03X\n", fm->raceOn ? "race" : fm->endOn == 2 ? "panorama" : fm->endOn == 3 ? "fall"
            : fm->endOn == 5 ? "Epoch's dive" : "ending", st == 2 ? "soft reset" : "$7E:0000=1", w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8));
     fm->seqOpen = 0; fm->raceOn = 0; fm->raceEnded = 0; fm->endOn = 0; fm->endEnded = 0;

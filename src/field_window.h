@@ -19,7 +19,7 @@ void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R, int sub);
 void fillWinRowsHold(int16_t* L, int16_t* R, int hold);
 // This frame's window on BG1/BG2 (g_frameWin.bgOn, g_frameWin.bgL/R, g_frameWin.bgMask) and on BG3 (g_frameWin.bg3On, g_bg3WinM).
 void fieldBgWindowRows(const uint8_t* w128);
-void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch);
+void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold);
 
 // (fw: the frame's windows the pass reads, the caller's &g_frameWin)
 static inline int bgWinIn(const CtFrameWindows* fw, int x, int y) {
@@ -48,6 +48,7 @@ uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix);
 void fieldColWindowRows(const uint8_t* w128);
 // (map: the frame's map part -- its coverage, the bake's sub screen and its math; (camx, camy): the canvas pixel under the
 //  rows' (0, 0), the map's crop or a band's own; pal: the frame's palette, for the backdrop)
+#define FIELD_COL_CAPTION 0xFE   // `objPal`: a letter of the caption plane (BG3, not in the bake)
 void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const CtFrameMap* map,
                          int camx, int camy, const CtFramePalette* pal);
 

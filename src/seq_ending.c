@@ -15,6 +15,7 @@
 #include "seq_entry7.h"      // the overlay's palette fade $6439
 #include "seq_entry7pic.h"   // the overlay's text drawer $64CA (the credits' pages)
 #include "seq_entry6pic.h"   // the overlay's sprite lists $3A97 (the last planet)
+#include "seq_entry13.h"     // entry 13, handed over
 #include "seq_entry4.h"      // the overlay's stars $5777 / $579B (the star screen)
 #include "ct_vm.h"           // C3/0EFA, the quad window (CtPolyQuadImage)
 #include "objslot.h"
@@ -27,13 +28,14 @@
 
 // The frames a song's post is still inside C3/09A4's JSL C7/0004 (`$0388` set; the NMIs run on over it: CtSeqStageSongTick).
 static int s_songHold;
+static int s_entry13;                       // the open stage is entry 13 (its `$0384` is 0 once "The End" stands)
 
 static unsigned rd(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void wr(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
 
 int CtEndingStageHas(uint8_t operand) {
   unsigned e = operand & 0x1F;
-  return !(operand & 0x40) && (e == 10 || e == 11 || e == 14 || e == 15);
+  return !(operand & 0x40) && (e == 10 || e == 11 || e == 13 || e == 14 || e == 15);
 }
 
 // The scripts' inline calls (op `F0`, C3/0C51 -> JSL $7E:37F3 -> JSR ($00F0)). Most only draw: 8790 / 87CC load the world
@@ -195,7 +197,7 @@ static void task9C58(uint8_t* w, const CtRaceIo* io) {
 // $7E:891B -- the main thread's `$004E` from page A's r5: ((r5 + $10) & $3E0) << 5, + $1200 (the dispatcher's carry clear).
 static void task891B(uint8_t* w) { wr(w, 0x004E, ((((rd(w, 0x0A0A) + 0x0010) & 0x03E0) << 5) + 0x1200) & 0xFFFF); }
 // $7E:37FA -- the object slots' service (FD/FFF7: the colour animations $0520..), `LDX $4202 / STX $F0` the open bus around it.
-static void task37FA(uint8_t* w, const CtRaceIo* io) {
+void CtEndingTask37FA(uint8_t* w, const CtRaceIo* io) {
   wr(w, 0x00F0, 0x4242);
   CtObjSlotIo o; memset(&o, 0, sizeof o);
   o.s = w; o.colourModes = 1; o.rom = io ? io->rom : NULL; o.romLen = io ? io->romLen : 0;
@@ -273,7 +275,7 @@ static void scroll9ED6(uint8_t* w, const CtRaceIo* io) {
   if (w[0xAD]) wr(w, 0x46, rd(w, 0x46) + 0x0008);                     // 9ED8 LDA $AD / AND #00FF / BNE; 9EE8 CLC / ADC #0008
   else if (io && io->field && io->field(io->ctx)) wr(w, 0x46, rd(w, 0x46) + 1);   // 9EDF LDA $213E (16-bit) / ASL A / BCC / INC $46
 }
-static unsigned task9E7B(uint8_t* w, unsigned t, const CtRaceIo* io) {
+unsigned CtEndingTask9E7B(uint8_t* w, unsigned t, const CtRaceIo* io) {
   if (!rd(w, 0xAD) && (rd(w, 0x08) & 0x000F)) { scroll9ED6(w, io); return t; }   // 9E7B LDA $AD / BNE; LDA $08 / AND #000F / BNE
   memset(w + 0x1414, 0, 0x20);                                        // 9E86 MVN $00,$D2: 32 zeros into $1414
   unsigned x = rd(w, 0x4A), o = 0x141C;                               // 9E99 $2181 = $141C, 9E9F LDX $4A
@@ -363,9 +365,9 @@ static unsigned endingTask(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo
     case 0x992A: task992A(w, io); return t;
     case 0x997D: task997D(w, io); return t;
     case 0x9B4F: return task9B4F(w, t, io);
-    case 0x9E7B: return task9E7B(w, t, io);
+    case 0x9E7B: return CtEndingTask9E7B(w, t, io);
     case 0x9A0C: return task9A0C(w, t, io);
-    case 0x37FA: task37FA(w, io); return t;
+    case 0x37FA: CtEndingTask37FA(w, io); return t;
     case 0x6439: CtSeqPalFade6439(w); return t;
     case 0x99B5: task99B5(w, io); return t;
     case 0x9D48: task9D48(w); return t;
@@ -382,6 +384,7 @@ static unsigned endingTask(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo
 long CtEndingStageSetupCycles(uint8_t operand) {
   if (!CtEndingStageHas(operand)) return 0;
   switch (operand & 0x0F) {
+    case 0x0D: return CtEntry13StageSetupCycles();
     case 0x0A: return 9736808L;                                       // entry 10: its own backdrop, page A's `F0 8A01`..
     case 0x0B: return 10986252L;                                      // entry 11: page A's `F0 87CC` loads the world
     default:   return 12460664L;                                      // entries 14 / 15: page A's `F0 8790`, `F0 9702`
@@ -390,6 +393,8 @@ long CtEndingStageSetupCycles(uint8_t operand) {
 
 int CtEndingStageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   if (!CtEndingStageHas(operand)) return -1;
+  s_entry13 = CtEntry13StageHas(operand);                             // (entry 13 has a setup of its own, $7E:8EA8)
+  if (s_entry13) return CtEntry13StageOpen(w, operand, io);
   s_songHold = 0;
   if (CtSeqStageBegin(w, operand, io) < 0) return -1;
   unsigned e = operand & 0x0F;                                        // 85D4 / 86B5 LDA $0384 / AND #0F
@@ -425,6 +430,7 @@ int CtEndingStageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
 }
 
 int CtEndingStageFrame(uint8_t* w, uint16_t joy, const CtRaceIo* io) {
+  if (s_entry13) return CtEntry13StageFrame(w, joy, io);
   int st = CtSeqStageNmiHooks(w, joy, io, endingHook, endingTask);   // (the NMIs run on over a song's post: CtSeqStageSongTick)
   if (st != 2) s_songHold = CtSeqStageSongTick(w, io, s_songHold);
   if (st != 2 && io && io->pic) CtEndingPicThread(io->pic, w);        // the main loop's pass after the NMI

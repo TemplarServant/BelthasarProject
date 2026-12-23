@@ -31,20 +31,26 @@ static int hdIsUnit(const CtFrameObj* q, const uint8_t* sheet, uint32_t len, con
   return q->size == 16 && ctSheetUnitPixels(sheet, len, q->frame, q->unit, want) && !memcmp(want, px, 256);
 }
 // Figures drawn from their sheets (the sides', the extra lines'), unit by unit: h->s from h->n on, the last one drawn first.
-// `row0`: the map row of the picture's first; `fo`: the frame's palettes. Returns 0 where they do not fit.
-static int hdUnits(CtHdFrame* h, const CtFrameSheetObjs* objs, CtAssets* a, const CtFrameObjs* fo, int camX, int row0) {
+// `row0`: the map row of the picture's first; `fo`: the frame's palettes; `kept`: by object, the colours kept for it past the
+// view (a CGRAM row; NULL: its sheet's). Returns 0 where they do not fit.
+static int hdUnits(CtHdFrame* h, const CtFrameSheetObjs* objs, CtAssets* a, const CtFrameObjs* fo, const uint8_t* const kept[64], int camX, int row0) {
   for (int k = objs->n - 1; k >= 0; k--) {
     const CtFrameSheetObj* q = &objs->e[k];
     uint32_t len = 0; const uint8_t* blob = q->spr < 0 ? NULL : CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)q->spr, &len);
     int box[4]; uint8_t at[CT_SHEET_UNITS][2];
     const int units = ctSheetFrameBox(blob, len, q->af, box, at);
+    const uint8_t* const row = q->pal < 0 && q->obj >= 0 && q->obj < 64 ? kept[q->obj] : NULL;
+    for (int c = 0; row && c < 16; c++) {
+      const int v = row[c * 2] | (row[c * 2 + 1] << 8);
+      for (int z = 0; z < 3; z++) { const int l = (v >> (z * 5)) & 31; h->row[k][c * 3 + z] = (uint8_t)((l << 3) | (l >> 2)); }
+    }
     if (h->n + units > CT_HD_SPRITES) return 0;
     h->sideAt[k] = (int16_t)h->n; h->sideN[k] = (uint8_t)units;
     for (int u = 0; u < units; u++) {
       const int y = box[1] + at[u][1], half = ctSheetUnitHalf(blob, u, y);
       CtHdSprite* s = &h->s[h->n++];
       hdPlace(s, q->x - camX + box[0] + at[u][0], q->y - row0 + y + 1, half == 0 ? q->topPrio : half == 1 ? q->botPrio : 2,
-              q->pal < 0 ? 0xFF : q->pal, q->pal < 0 ? blob + 4 : fo->pal[q->pal]);
+              q->pal < 0 ? 0xFF : q->pal, q->pal >= 0 ? fo->pal[q->pal] : row ? h->row[k] : blob + 4);
       ctSheetUnitPixels(blob, len, q->af, u, s->px);
     }
   }
@@ -78,8 +84,8 @@ static void hdTakeFigures(CtHdFrame* h, const HdFigures* f, const CtFrameSheetOb
 // The figures replaced this frame, from the frame's parts alone, before a sprite is drawn. A figure -- all the entries of
 // one object, in the view, the sides and the extra lines -- is replaced whole or keeps the ROM's art: every entry has to show
 // what its ids name, and the frame has to be one CtHdDraw can follow. `plain`: a field picture. `drawn`: the objects of the
-// frame's draw list. `lines`: the extra lines above and below, with none where their `rows` is 0.
-void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, const CtFrameSheetObjs* side, const CtHdLines lines[2], CtAssets* a,
+// frame's draw list. `lines`: the extra lines above and below, with none where their `rows` is 0. `kept`: hdUnits'.
+void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, const CtFrameSheetObjs* side, const CtHdLines lines[2], const uint8_t* const kept[64], CtAssets* a,
                    const CtFrameMap* map, const CtFrameWindows* fw, int viewX, int viewY, int drawn, int plain) {
   static HdFigures f;
   uint8_t done[64] = { 0 };
@@ -95,17 +101,18 @@ void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, const CtFrameSheetObjs* 
     shown += hdOnPicture(h, &h->s[e]);
   }
   h->n = CT_HD_OAM;
-  int fit = hdUnits(h, side, a, fo, map->camX, map->camY);
+  int fit = hdUnits(h, side, a, fo, kept, map->camX, map->camY);
   CtHdFrame* ex[2] = { NULL, NULL };
   for (int b = 0; b < 2; b++) {
     if (h->extra[b]) h->extra[b]->on = h->extra[b]->live = 0;
     if (!lines[b].rows || !lines[b].objs->n) continue;
     if (!(ex[b] = CtHdExtra(h, b))) { fit = 0; continue; }
     ex[b]->w = h->w; ex[b]->rows = lines[b].rows; ex[b]->n = 0;
-    fit &= hdUnits(ex[b], lines[b].objs, a, fo, map->camX, lines[b].camY);
+    fit &= hdUnits(ex[b], lines[b].objs, a, fo, kept, map->camX, lines[b].camY);
   }
-  // (past CT_MOT_MAXSPR of them a sprite's pixels carry no owner; a window that takes BG3 off was never met with a figure)
-  const int frameOk = plain && fit && shown <= CT_MOT_MAXSPR && !fw->bg3On;
+  // (past CT_MOT_MAXSPR of them a sprite's pixels carry no owner; a window that takes BG3 off was never met with a figure;
+  //  under a colour window a sprite of the sub screen shows inside it alone, which CtHdDraw does not know)
+  const int frameOk = plain && fit && shown <= CT_MOT_MAXSPR && !fw->bg3On && !(fw->colOn && (!fw->colObjMain || g_objSubOn));
   // The colour math of a sprite's pixel (field_window.c fieldColWindowApply): the palettes 4-7.
   const int math = fw->colObjMath && (fw->colAddSub || fw->colHalf || fw->colObjOnSub || fw->colFix[0] || fw->colFix[1] || fw->colFix[2]);
   for (int e0 = 0; e0 < CT_HD_OAM; e0++) {
@@ -129,8 +136,7 @@ void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, const CtFrameSheetObjs* 
     }
     if (seen) hdSay(&f, owner, HD_IN_VIEW, why);
   }
-  // (the sides': a pixel of theirs has no OBJ palette, and a colour window takes it for the map's. The extra lines have the
-  // window's math a line at a time, after their sprites)
+  // (the sides and the extra lines: the colour pass goes over their sprites as it does the view's, and is not followed there)
   const int why0 = !frameOk ? CT_HDR_FRAME : fieldColPassOn(fw) ? CT_HDR_MATH : CT_HDR_NONE;
   if (fit) {
     hdSheetFigures(h, &f, side, a, HD_IN_SIDES, why0);

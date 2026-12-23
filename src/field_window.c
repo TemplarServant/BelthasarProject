@@ -90,7 +90,7 @@ void fieldBgWindowRows(const uint8_t* w128) {
 // there is the map without BG3 (bgWinPixel), per picture pixel g_bg3WinM. disasm/notes/field_iris_window.md.
 // (.bg3On)
 uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
-void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
+void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold) {
   g_frameWin.bg3On = 0;
   if (!w128 || g_frameWin.bgOn) return;
   const uint8_t w34 = w128[FR_W34SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522), tsw = (uint8_t)CtVmHdmaAhead(w128, 0x1523);
@@ -104,6 +104,7 @@ void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
   }
   int16_t L[256], Rr[256];
   fieldCh5Rows(w128, L, Rr, 1);
+  fillWinRowsHold(L, Rr, hold);
   const int inv = w34 & 0x01;
   memset(g_bg3WinM, 0, sizeof g_bg3WinM);
   for (int y = 0; y < ch && y < CAMH; y++)
@@ -161,6 +162,7 @@ void fieldColWindowRows(const uint8_t* w128) {
   if (!w128) return;
   const uint8_t tm = (uint8_t)CtVmHdmaAhead(w128, 0x1520), ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);   // (channel 4's, live)
   g_frameWin.colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);
+  g_frameWin.colObjMain = (tm & 0x10) != 0;
   uint8_t wobj = w128[FR_WOBJSEL_SHADOW], cgw = w128[FR_CGWSEL_SHADOW];
   g_frameWin.colMath = fieldShippedMath(w128, g_frameWin.colFix);             // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
   g_frameWin.colHalf = (g_frameWin.colMath & 0x40) && !(cgw & 0x02);
@@ -182,6 +184,7 @@ void fieldColWindowRows(const uint8_t* w128) {
   g_frameWin.colOn = 1;
 }
 // The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows);
+// FIELD_COL_CAPTION where a caption's letter does: BG3, already drawn;
 // the map's part (frame.h CtFrameMap): `cov` = the bake's main-layer bit per map pixel (0 = the backdrop), the bake's sub
 // screen, its layer bits and the main screen before the math.
 void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const CtFrameMap* map,
@@ -212,6 +215,14 @@ void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, 
     }
     for (int x = 0; x < cw; x++) {
       uint8_t op = objPal[(size_t)y * g_fw + x];
+      const int cap = op == FIELD_COL_CAPTION; if (cap) op = 0xFF;
+      const int inside = x >= L && x <= R;
+      const int prevented = fw->colPrevent == 3 || (fw->colPrevent == 1 && !inside) || (fw->colPrevent == 2 && inside);
+      // A sprite the main screen does not hold here (TM without OBJ, or a BG pixel over it) shows only through the sum with
+      // the sub screen: where the window prevents the math, the pixel is the map's. field_caption_plane.md sec. 10.
+      const int subObj = op != 0xFF && fw->colOn && prevented && map->rgb && covW == map->W && covH == map->H &&
+                         (!fw->colObjMain || (g_objSubOn && g_objSubDone[(size_t)y * g_fw + x]));
+      if (subObj) op = 0xFF;
       if (op == 0xFF ? !(fw->colOn || fixMap) : !fw->colObjMath) continue;
       // A sprite pixel drawSprite already mixed in as the SUB operand of the main BG pixel above it (g_objSubDone: BG3.1
       // over the sprite, ppu_handlePixel's main = BG3, sub = OBJ) has had the PPU's one colour math. MEASURED, the rule's
@@ -220,15 +231,17 @@ void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, 
       if (op != 0xFF && g_objSubOn && g_objSubDone[(size_t)y * g_fw + x]) continue;
       int sx = (camx + x) % covW, sy = (camy + y) % covH; if (sx < 0) sx += covW; if (sy < 0) sy += covH;
       size_t bi = (size_t)sy * covW + sx;
-      int lay = cov ? cov[bi] : 0, inside = x >= L && x <= R;
-      if (g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)
+      int lay = cap ? 4 : cov ? cov[bi] : 0;
+      if (!cap && g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)
       uint8_t* d = fb + ((size_t)y * g_fw + x) * 3;
-      if (bgSub && op == 0xFF) {                                  // a map pixel: start from the main screen before the math
+      if (subObj) { CtMapPixel wp; const int part = bgWinPart(fw, x, y, covW, covH); if (part) bgWinPixel(fw, bi, &wp);
+        memcpy(d, part ? wp.rgb : map->rgb + bi * 3, 3); }
+      if (bgSub && op == 0xFF && !cap) {                                  // a map pixel: start from the main screen before the math
         int baked = (lay & bBlend) && subCov[bi];                 //   (outside the window that is all it shows: the
         if (baked) memcpy(d, pre + bi * 3, 3);                    //   math is prevented there; with no layer on top the
         else if (!lay && subCov[bi]) memcpy(d, bd, 3);           //   bake showed the sub pixel, the PPU the backdrop)
       }
-      if (fw->colPrevent == 3 || (fw->colPrevent == 1 && !inside) || (fw->colPrevent == 2 && inside)) continue;
+      if (prevented) continue;
       int on;
       if (op != 0xFF) on = (fw->colMath & 0x10) && op >= 4;              // mainLayer 4 (palettes 4-7) / 6 (0-3, never)
       else on = lay ? (fw->colMath & lay) != 0 : (fw->colMath & 0x20) != 0;

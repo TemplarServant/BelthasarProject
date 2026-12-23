@@ -185,6 +185,12 @@ static void rng16(Cpu6* k) {
   a = sbc16(k, a, k->dbr7e ? rngW(k, 0x213D, 1) : (unsigned)CtSeqPicReg(&k->sp->p, 0x3E) << 8);   // SBC $213D
   ww(w, 0x0386, a); k->a = a;
 }
+unsigned CtSeqRng02DD16(CtSeqStagePic* sp, uint8_t* w, unsigned a, int* c, unsigned x) {
+  static CtSeqStagePic none;                                          // (no picture: OAM's and STAT77's bytes are not known)
+  Cpu6 k = { sp ? sp : &none, w, a, *c, x, 0 };
+  rng16(&k); *c = k.c;
+  return k.a;
+}
 // The same with an 8-bit A (`$7E:3443` from 8-bit code), in the data bank $7E: the three reads are WRAM's bytes.
 static uint8_t rng8w(Cpu6* k, uint8_t a) {
   uint8_t* w = k->w; unsigned t;
