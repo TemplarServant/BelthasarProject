@@ -4,6 +4,7 @@
 // Private to the Belthasar program; needs field_main.h (FieldMain) before it.
 #ifndef CT_FIELD_TALL_H
 #define CT_FIELD_TALL_H
+#include "field_hd.h"
 
 int fieldTallOn(const FieldMain* fm);
 int tallNoBattle(void);
@@ -20,6 +21,7 @@ int fieldTallStageRows(const uint8_t* shown, int w);
 int fieldTallWorldRows(FieldMain* fm, const CtFrameWindows* fw, const uint8_t* shown, int w, int X0, int bright);
 int fieldTallViewY(const Field* f, int H, int camy);
 void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int w, int vy, int side);
+extern CtHdLines g_tallLines[2];           // the lines above the view and below it, with the objects they show
 void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w);
 int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const uint8_t* shown, int w);
 void fieldWideSides(FieldMain* fm, const CtFrameMap* map, uint8_t* cover);

@@ -9,6 +9,10 @@
 // Between two frames each figure stands where its object is at that moment. The two drawers of those frames (fieldnative.c, the
 // map from its layers; motion.c, the picture moved about) take the art from CtHdEach, a pixel at a time.
 //
+// The display's picture has lines above and below the game's 224 (field_tall.c). Each of the two is a picture of its own here
+// (`extra`), drawn from the sheets, with what is behind and in front of its sprites; its figures are the frame's, and a figure
+// takes its art in all of the picture's parts or in none.
+//
 // The art comes from the player's art pack (artpack.h), or from one of three test sources. Each is checked against the same
 // art drawn by the vanilla pass at 256x224 (CT_HDART / CT_HDART_REF; tools/hdart_check.py, tools/artpack_check.py).
 #ifndef CT_HDRASTER_H
@@ -55,9 +59,10 @@ typedef struct CtHdFrame {
   int phaseX, phaseY;                      // (the reference of a pack: which pixel of its art stands for the game's one)
   int on;                                  // this frame shows a replaced figure
   int live;                                // ...and its art is still there (a change of pack drops it)
-  int w;                                   // the picture's width
+  int w, rows;                             // the picture's size (rows: CT_MOT_H, or the extra lines')
   CtHdSprite s[CT_HD_SPRITES]; int n;
-  int16_t sideAt[64]; uint8_t sideN[64];   // the sides' figure k: its first sprite, and how many
+  int16_t sideAt[64]; uint8_t sideN[64];   // figure k of the sides (of the extra lines): its first sprite, and how many
+  struct CtHdFrame* extra[2];              // the extra lines above and below (NULL: there were none yet)
   uint8_t under[CT_HD_PIXELS * 3], cover[CT_HD_PIXELS];
   CtHdMix mix;
   uint8_t own[CT_HD_PIXELS], world[CT_HD_PIXELS];   // what each pixel of `under` moves with (motion.h)
@@ -65,7 +70,8 @@ typedef struct CtHdFrame {
   int mixed;                               // art is mixed into the main screen's pixels
   uint8_t plain[CT_HD_PIXELS * 3], plainOwn[CT_HD_PIXELS], plainWorld[CT_HD_PIXELS]; int plainK;   // CtHdWithout's
   uint8_t tryFb[CT_HD_PIXELS * 3], tryFront[CT_HD_PIXELS], tryAll[CT_HD_PIXELS];   // (fieldHdMask's scratch picture)
-  long frames, framesOn, figures, sides, refused[CT_HDR_N], px[7], dots;   // the census (sides: figures the sides draw; dots: CtHdEach's)
+  long frames, framesOn, figures, sides, lines, refused[CT_HDR_N], px[7], dots;   // the census (sides, lines: figures the sides
+                                           //  and the extra lines draw; dots: CtHdEach's)
 } CtHdFrame;
 
 CtHdFrame* CtHdGet(void);                  // NULL: off. It follows the options: a change of pack is taken here
@@ -75,8 +81,11 @@ int CtHdHasSheet(const CtHdFrame* h, int sheet);           // the source has art
 int CtHdArt(const CtHdFrame* h, CtHdSprite* s, int sheet, int frame, int unit, const uint8_t* blob, uint32_t len);
 void CtHdTake(const CtHdFrame* h, CtHdSprite* s, int salt);   // its figure takes it: a test source's art, the reference's, into s->px
 int CtHdOpaque(const CtHdSprite* s, int i);                // does its art draw anything on its pixel i?
-// The replaced figures of the frame `m` over its enlarged picture `out` (RGB, k times its size). A pixel an overlay owns stays.
-void CtHdDraw(CtHdFrame* h, const CtMotFrame* m, int k, uint8_t* out);
+// The replaced figures over the frame's enlarged picture `out` (RGB, k times its size), at its brightness (0-15). `own`, `world`:
+// what each of its pixels moves with (CtMotFrame.own, .world). A pixel an overlay owns stays.
+void CtHdDraw(CtHdFrame* h, const uint8_t* own, const uint8_t* world, int bright, int k, uint8_t* out);
+// The extra lines' part of `h`, made where it is asked for the first time (NULL: no memory).
+CtHdFrame* CtHdExtra(CtHdFrame* h, int below);
 
 // ---- for the frames between ----
 static inline int CtHdTakes(const CtHdFrame* h, int own) {   // is it a pixel of a replaced figure's sprite?

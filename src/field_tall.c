@@ -129,6 +129,17 @@ int fieldTallShown(const FieldMain* fm) {
 int tallNoBox(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOBOX") ? 1 : 0; return v; }
 // CT_TALL_NOWORLD (measurement): the world map's extra lines black (before R6).
 int tallNoWorld(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOWORLD") ? 1 : 0; return v; }
+// The band's part of the figures that take other art (hdraster.h), for a frame that shows any there, and its pixel in the
+// taller picture's row r and column x, which something stands over: that art stays under it.
+static CtHdFrame* tallHd(const FieldMain* fm, int side) {
+  CtHdFrame* const h = fm->hd && fm->hd->on ? fm->hd->extra[side] : NULL;
+  return h && h->on ? h : NULL;
+}
+static void tallHdOver(const FieldMain* fm, int r, int x) {
+  const int side = r > g_tallVy, y = side ? r - g_tallVy - CAMH : r;
+  CtHdFrame* const h = tallHd(fm, side);
+  if (h && h->live && y < h->rows) h->own[(size_t)y * h->w + x] = CT_MOT_FIXED;
+}
 // The boxes in the taller picture (a mod, R5): a screen-fixed box (the dialogue window, the choice box), taken out of the
 // view as it was drawn (fillBoxEnd: g_tallBoxPx / g_tallBoxM), stands in proportion of the H lines as "Fill the bottom
 // lines" places it in 224 (fillBoxDyOf): the SNES's box at `top` of the 211 lines a box shares, h lines tall, goes to
@@ -162,6 +173,8 @@ void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
         const uint8_t* q = g_tallBoxPx + ((size_t)y * CAMW + x) * 3;
         uint8_t* d = o + (size_t)(xc + x) * 3;
         for (int c = 0; c < 3; c++) d[c] = (uint8_t)(bright >= 15 ? q[c] : bright <= 0 ? 0 : q[c] * bright / 15);
+        if (band) tallHdOver(fm, r, xc + x);
+        else if (fm->mot && fm->mot->w == w) { const size_t i = (size_t)(r - vy) * w + xc + x; fm->mot->own[i] = CT_MOT_FIXED; fm->mot->world[i] = 0; }
       }
     }
   }
@@ -255,22 +268,27 @@ int fieldTallViewY(const Field* f, int H, int camy) {
 // BG3's priority-1 pixels go back over a sprite after (the foreground pass) unless a priority-3 half is in front. The
 // order: the OAM priority group, then Y (the draw list of the view is the ROM's; past it this is the port's own).
 static CtFrameSheetObjs g_tallObjs[2];   // the objects of the lines above the view, and below it
+CtHdLines g_tallLines[2] = { { &g_tallObjs[0], 0, 0 }, { &g_tallObjs[1], 0, 0 } };
+static int g_tallReady;                  // ...filled for lines not drawn yet
 static int tallNoObj(void) {             // (CT_TALL_NOOBJ, measurement: the lines without them)
   static int no = -1; if (no < 0) no = getenv("CT_TALL_NOOBJ") ? 1 : 0;
   return no;
 }
-// The part of the objects in the extra lines, each band its own, just before the lines are drawn (fieldTallRows).
+// The part of the objects in the extra lines, each band its own: before the view's sprites are drawn (which figures take
+// other art is settled there for all of the picture), or, where the view was not drawn again, before the lines are.
 void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
-  g_tallObjs[0].n = g_tallObjs[1].n = 0;
+  g_tallObjs[0].n = g_tallObjs[1].n = g_tallLines[0].rows = g_tallLines[1].rows = 0; g_tallReady = 0;
   const int H = hostPicH();
   if (H <= CAMH || w > FIELD_WMAX || !fm->f.sd || !fm->mot || !fm->f.vm || !map->rgb || !map->fgPrio || fm->battlePhase ||
-      fieldTallBright(&g_frameScreen) <= 0 || tallNoObj()) return;   // (a fight's: not yet)
+      !fieldTallPresented(fm) || tallNoObj()) return;                               // (a fight's: not yet)
   const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
   const int vy = fieldTallViewYOf(fm, H), cx = fm->mot->camX;
+  g_tallReady = 1;
   for (int side = 0; side < 2; side++) {
     int rows = side ? H - vy - CAMH : vy; if (rows <= 0) continue;
     if (rows > CAMH) rows = CAMH;
     const int by = fm->mot->camY + (side ? CAMH : -vy);   // (the band's row 0 in the map)
+    g_tallLines[side].rows = rows; g_tallLines[side].camY = by;
     int ord[64], key[64], n = 0;
     for (int o = 0; o < fm->nact && o < 64; o++) {
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
@@ -304,6 +322,14 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
     }
   }
 }
+// What of the map covers the sprites at its pixel (ux, uy) (hdraster.h CT_HDC_*): BG3's priority-1 pixels all of them, BG1 /
+// BG2's priority tiles those under OBJ priority 3; nothing past the room's edge.
+static int tallCover(const CtFrameMap* map, const uint8_t* ml, int ux, int uy) {
+  const CtFrameEdge* e = &map->edge;
+  if (uy < e->y0 || uy >= e->y1 || (!e->wrapX && (ux < e->x0 || ux >= e->x1))) return 0;
+  const size_t bo = ctFrameMapWrap(map, ux, uy);
+  return ml && ml[bo] == 4 ? CT_HDC_BG3 : map->fgPrio[bo] ? CT_HDC_FG : 0;
+}
 void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int w, int vy, int side) {
   const int top = side ? vy + CAMH : 0; int rows = side ? g_tallH - vy - CAMH : vy;
   if (rows <= 0 || !fm->f.vm || !map->fgPrio) return;
@@ -323,22 +349,24 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   // (the frame's map part: the canvas, its priority tiles and the bake's level map -- frame.h CtFrameMap)
   const uint8_t* ml = (map->cov && map->covW == map->W && map->covH == map->H) ? map->mainLvl : NULL;
   CtStencilSrc st = { map->rgb, map->W, map->H, cx, by, w, rows, ml };
+  CtHdFrame* const hd = tallHd(fm, side);
+  if (hd && !hd->ref) {                              // (the band with no sprite, and what goes back over them)
+    memcpy(hd->under, band, (size_t)w * rows * 3);
+    for (int y = 0; y < rows; y++)
+      for (int x = 0; x < w; x++) hd->cover[(size_t)y * w + x] = (uint8_t)tallCover(map, ml, cx + x, by + y);
+  }
   for (int q = 0; q < so->n; q++) {
     const CtFrameSheetObj* e = &so->e[q];
+    if (fieldHdSide(hd, q, band, front, drawn, &st, &bw)) continue;
     drawSprite(&fm->assets, band, fm->sidx, fm->spal, e->spr, e->af, e->x - cx, e->y - by, front, e->topPrio, e->botPrio,
                drawn, e->pal < 0 ? NULL : g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
   }
   g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0;
-  const CtFrameEdge* e = &map->edge;
   for (int y = 0; y < rows; y++)                     // the foreground pass over the sprites, then the band back
     for (int x = 0; x < w; x++) {
       const size_t i = (size_t)y * w + x;
-      if (!drawn[i]) continue;
-      const int ux = cx + x, uy = by + y;
-      if (uy < e->y0 || uy >= e->y1) continue;   // (past the room's edge: no map there)
-      if (!e->wrapX && (ux < e->x0 || ux >= e->x1)) continue;
-      const size_t bo = ctFrameMapWrap(map, ux, uy);
-      if ((map->fgPrio[bo] && !front[i]) || (ml && ml[bo] == 4)) { memcpy(band + i * 3, map->rgb + bo * 3, 3); pal[i] = 0xFF; }
+      const int c = drawn[i] ? tallCover(map, ml, cx + x, by + y) : 0;
+      if (c == CT_HDC_BG3 || (c && !front[i])) { memcpy(band + i * 3, g_tallPic + ((size_t)top * w + i) * 3, 3); pal[i] = 0xFF; }
     }
   memcpy(g_tallPic + (size_t)top * w * 3, band, (size_t)w * rows * 3);
 }
@@ -372,6 +400,8 @@ static void fieldTallMosaic(const FieldMain* fm, int w, int H, int vy) {
 int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const uint8_t* shown, int w) {
   const int H = hostPicH();
   if (H <= CAMH || w > FIELD_WMAX || !map->rgb || !fm->f.sd || !fm->mot || map->W <= 0 || map->H <= 0) return 0;
+  if (!g_tallReady) fieldTallObjsFill(fm, map, w);
+  g_tallReady = 0;
   const size_t n = (size_t)w * H * 3;
   if (g_tallN < n) { free(g_tallPic); g_tallPic = (uint8_t*)malloc(n); g_tallN = g_tallPic ? n : 0; }
   if (!g_tallPic) return 0;
@@ -456,6 +486,12 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
     }
     g_objSubOn = subOn0; g_bgWinLayOn = layOn0; g_fw = fw0;
   }
+  for (int side = 0; side < 2; side++) {            // (the figures in other art: nothing is over the lines yet)
+    CtHdFrame* const hd = tallHd(fm, side);
+    if (!hd || hd->ref || bright <= 0 || hd->w != w) continue;
+    memset(hd->own, CT_MOT_BG1, (size_t)w * hd->rows); memset(hd->world, 0, (size_t)w * hd->rows);
+    hd->live = 1;
+  }
   for (int r = 0; r < H; r++) {
     if (r == vy) { r += CAMH - 1; continue; }
     uint8_t* o = g_tallPic + (size_t)r * w * 3;
@@ -465,7 +501,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
     if (fw->wipeOn[ny]) {
       int L0 = wideWipeEdge(fw->wipeL[ny], w), R0 = wideWipeEdge(fw->wipeR[ny], w);
       if (w == CAMW) { L0 = fw->wipeL[ny]; R0 = fw->wipeR[ny]; }
-      for (int x = L0 < 0 ? 0 : L0; x <= R0 && x < w; x++) memcpy(o + (size_t)x * 3, bd, 3);
+      for (int x = L0 < 0 ? 0 : L0; x <= R0 && x < w; x++) { memcpy(o + (size_t)x * 3, bd, 3); tallHdOver(fm, r, x); }
     }
   }
   fieldTallBoxPlace(fm, g_tallPic, w, 1);           // (a box's lines that stand in the extra lines, R5)

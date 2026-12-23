@@ -523,6 +523,7 @@ typedef struct FieldMain {
   AnimPlay sidePlay[64];                      // the widescreen's side objects' own playback (picture only)
   AnimPlay tallPlay[64];                      // the extra lines' objects the ROM does not draw: their own playback (R3)
   uint8_t sideShown[64];                      // ...and which of them the sides drew last frame
+  struct CtHdFrame* hd;                       // the figures that take an art pack's pictures (hdraster.h), or NULL
   uint8_t menuHoverCells[9];
   int menuStat0412, menuStatDimSlot;
   uint8_t menuSaveShowSram[0x2000];

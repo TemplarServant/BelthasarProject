@@ -851,6 +851,11 @@ static const uint8_t* hostPadH(const uint8_t* pic, int w, int* h) {
     else { for (int x = 0; x < g_tallW; x++) for (int i = 0; i < k; i++) memcpy(d + ((size_t)x * k + i) * 3, s + (size_t)x * 3, 3);
            for (int i = 1; i < k; i++) memcpy(d + (size_t)i * row, d, row); }
   }
+  const CtMotFrame* const m = &g_motBuf[g_motIdx];
+  for (int side = 0; rows && m->hd && side < 2; side++) {   // (...and an art pack's figures on them)
+    CtHdFrame* const e = m->hd->extra[side];
+    if (e && e->live && e->w * k == w) CtHdDraw(e, e->own, e->world, m->bright, k, tall + (side ? top + (size_t)*h : 0) * row);
+  }
   memcpy(tall + top * row, pic, (size_t)*h * row);
   *h = H * k;
   return tall;
@@ -1611,8 +1616,8 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
 // sprite, through the passes that come after them. What those mark in the frame's record is put back.
 static void fieldHdFrame(FieldMain* fm, const CtFrameMap* map, CtHdFrame* hd, const CtFrameObjs* fo, int viewX) {
   // (not with a caption under the colour window's math: field_caption_plane.md sec. 7, the map's pixel covers it there)
-  const int plain = !fieldTallOn(fm) && fm->f.sd && fm->f.base && !fm->arenaShift && !(g_frameCaption.on && fieldColPassOn(&g_frameWin));
-  fieldHdDecide(hd, fo, fieldWideObjs(), &fm->assets, map, &g_frameWin, viewX, fm->fillHold - 1, fm->n, plain);
+  const int plain = fm->f.sd && fm->f.base && !fm->arenaShift && !(g_frameCaption.on && fieldColPassOn(&g_frameWin));
+  fieldHdDecide(hd, fo, fieldWideObjs(), g_tallLines, &fm->assets, map, &g_frameWin, viewX, fm->fillHold - 1, fm->n, plain);
   if (!hd->on || hd->ref) return;
   const size_t n = (size_t)g_fw * CAMH;
   uint8_t* const fb = fm->fb, * const own = hd->plainOwn, * const world = hd->plainWorld;   // (free until CtHdWithout)
@@ -3236,7 +3241,7 @@ int main(int argc, char** argv) {
     memset(fm->fb, 0, (size_t)g_fw * CAMH * 3);
     memset(fm->front, 0, (size_t)g_fw * CAMH);
     CtArtPackTrim();
-    CtHdFrame* const hd = CtHdGet();                       // (the replaced figures, a mod: NULL when off)
+    CtHdFrame* const hd = fm->hd = CtHdGet();              // (the replaced figures, a mod: NULL when off)
     if (hd) hd->on = 0;
     if (fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);   // (a side installed this frame: the picture's tables, to the HUD)
     // In battle the arena's BG1/BG2 scroll is the battle HDMA's (channels 1/2, CtBattleArenaScrollDelta): the shake and any
@@ -3456,6 +3461,7 @@ int main(int argc, char** argv) {
       oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? map->subLvl : map->mainLvl;
     // The field's sprites, from the OAM mirror over the map (a location with no script, or a run with no ROM image, has no
     // OAM built: the map alone).
+    fieldTallObjsFill(fm, map, fm->wideW);                   // (the extra lines' objects, a mod)
     static CtFrameObjs fo;                                   // (the frame's sprite part: all the pass reads)
     const int oamOn = fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn(), viewX = fm->wideW > CAMW ? fm->wideX : 0;
     if (oamOn) {
@@ -3788,7 +3794,6 @@ int main(int argc, char** argv) {
       fieldTallBoxPlace(fm, (uint8_t*)shown, shownW, 0);   // (a box taken out of the view: its place, R5 -- before the settle)
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, g_frameScreen.motLevel);
       if (fieldTallPresented(fm) && shownW == hostWideW()) {   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
-        fieldTallObjsFill(fm, &g_frameMap, shownW);
         g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
       } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
         g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)

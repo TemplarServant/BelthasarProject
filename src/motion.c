@@ -272,7 +272,7 @@ static void upscale(const uint8_t* fb, int w, int k, uint8_t* out) {
 // The frame as it was composed, at k x, its figures' other art included.
 static void still(const CtMotFrame* cur, const uint8_t* fb, int w, int k, uint8_t* out) {
   upscale(fb, w, k, out);
-  if (cur && cur->hd && w == cur->w) CtHdDraw(cur->hd, cur, k, out);
+  if (cur && cur->hd && w == cur->w && w == cur->hd->w) CtHdDraw(cur->hd, cur->own, cur->world, cur->bright, k, out);
 }
 
 // Who is in front where two owners' blocks meet, pairwise, as the picture was composed: screen-fixed pixels over all,

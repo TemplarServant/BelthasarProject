@@ -292,7 +292,7 @@ void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindow
     const CtFrameSheetObj* q = &g_sideObjs.e[k];
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
     const CtStencilSrc* st = edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL;
-    if (fieldHdSide(hd, k, fm->fb, fm->front, st, fw)) continue;
+    if (fieldHdSide(hd, k, fm->fb, fm->front, NULL, st, fw)) continue;
     drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
                NULL, NULL, st, fw);
   }

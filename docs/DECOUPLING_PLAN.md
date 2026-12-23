@@ -318,8 +318,12 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
    made once without its replaced figures, and their art is laid at each figure's place at that moment, over what is behind
    them; that holds for both ways a frame between is made (from the map's layers, and by moving the picture's pixels).
    The gate is step 3's with a moment and a widescreen in the case: the 512 scenes between frames, at 16:9 and at 21:9, 20,022
-   pictures and 257,198 figures (15,784 in the sides), none differs. Still the ROM's art: the extra lines of the
-   display's picture. Checks `field-hd-art-in-the-widescreen-s-sides`, `field-hd-art-between-frames`, `art-pack-*`.
+   pictures and 257,198 figures (15,784 in the sides), none differs. The lines *The display's* picture adds above and below
+   the view are two pictures of their own, drawn from the sheets with what is behind and in front of their sprites; one
+   decision covers the view, the sides and these lines, so a figure across the view's edge is replaced whole. The same gate
+   on three taller screens, one of them between frames: 13,878 pictures and 184,492 figures (30,590 in those lines), none
+   differs. Checks `field-hd-art-in-the-widescreen-s-sides`, `field-hd-art-in-the-extra-lines`,
+   `field-hd-art-between-frames`, `art-pack-*`.
 7. **Fights.** Tiles follow once the map is metatile grids in the frame (P3).
 
 A figure is drawn from a pack whole or not at all: every piece's live pixels must equal its unit first, so a wrong id

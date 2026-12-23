@@ -8,7 +8,9 @@ enum { PX_ART, PX_ROM, PX_MIXED, PX_COVER, PX_HOLE, PX_CLEAR, PX_KEPT };   // Ct
 
 static CtHdFrame* s_hd;
 static void hdReport(void) {
-  const CtHdFrame* h = s_hd;
+  CtHdFrame* const h = s_hd;
+  for (int b = 0; b < 2; b++) for (int i = 0; h->extra[b] && i < 7; i++) h->px[i] += h->extra[b]->px[i];
+  if (h->lines) printf("hdart: figures in the extra lines %ld\n", h->lines);
   printf("hdart: frames %ld, with a replaced figure %ld | figures %ld, the sides' %ld | kept the ROM's art: no sheet %ld, other pixels %ld, colour math %ld, no art %ld, the frame %ld\n",
          h->frames, h->framesOn, h->figures, h->sides, h->refused[CT_HDR_SHEET], h->refused[CT_HDR_PIXELS], h->refused[CT_HDR_MATH],
          h->refused[CT_HDR_ART], h->refused[CT_HDR_FRAME]);
@@ -17,8 +19,13 @@ static void hdReport(void) {
 }
 static CtHdFrame* hdNew(CtHdSource s, int ref) {
   if (!(s_hd = (CtHdFrame*)calloc(1, sizeof *s_hd))) return NULL;
-  s_hd->source = s; s_hd->ref = ref; s_hd->hi = 0x7FFF;
+  s_hd->source = s; s_hd->ref = ref; s_hd->hi = 0x7FFF; s_hd->rows = CT_MOT_H;
   return s_hd;
+}
+CtHdFrame* CtHdExtra(CtHdFrame* h, int below) {
+  CtHdFrame* const e = h->extra[below] ? h->extra[below] : (h->extra[below] = (CtHdFrame*)calloc(1, sizeof *e));
+  if (e) { e->source = h->source; e->ref = h->ref; e->lo = h->lo; e->hi = h->hi; e->phaseX = h->phaseX; e->phaseY = h->phaseY; }
+  return e;
 }
 // The probe: CT_HDART=<source> draws it on the enlarged picture, CT_HDART_REF=<source> in the vanilla pass (`pack`: with the
 // pixel CT_HDART_PHASE=<x>,<y> of the art's for each of the game's); CT_HDART_ONLY=<lo>-<hi> replaces those sheets alone.
@@ -168,20 +175,20 @@ static int hdArtBlock(const CtHdFrame* h, uint8_t* out, int k, const CtHdSprite*
 // The sprite's pixel i on the picture where something of it may show, or -1.
 static int hdPixel(const CtHdFrame* h, const CtHdSprite* s, int i) {
   const int x = s->x + (i & 15), y = s->y + (i >> 4);
-  return s->vis[i] && (unsigned)x < (unsigned)h->w && (unsigned)y < CT_MOT_H ? y * h->w + x : -1;
+  return s->vis[i] && (unsigned)x < (unsigned)h->w && (unsigned)y < (unsigned)h->rows ? y * h->w + x : -1;
 }
-void CtHdDraw(CtHdFrame* h, const CtMotFrame* m, int k, uint8_t* out) {
+void CtHdDraw(CtHdFrame* h, const uint8_t* own, const uint8_t* world, int bright, int k, uint8_t* out) {
   static uint8_t kind[CT_HD_PIXELS];                       // 0xFF: outside the figures' boxes
-  if (!h->live || m->w != h->w) return;
+  if (!h->live) return;
   memset(kind, 0xFF, sizeof kind);
   for (int e = 0; e < h->n; e++) {                         // the boxes first: what is behind the sprites
     const CtHdSprite* s = &h->s[e];
     for (int i = 0; s->hd && i < 256; i++) {
       const int p = hdPixel(h, s, i);
       if (p < 0 || kind[p] != 0xFF) continue;
-      if (m->own[p] == CT_MOT_FIXED && !m->world[p]) { h->px[PX_KEPT]++; continue; }
+      if (own[p] == CT_MOT_FIXED && !world[p]) { h->px[PX_KEPT]++; continue; }
       kind[p] = PX_CLEAR;
-      hdBlock(out, h->w, k, p, h->under + p * 3, m->bright);
+      hdBlock(out, h->w, k, p, h->under + p * 3, bright);
     }
   }
   for (int e = h->n - 1; e >= 0; e--) {                    // ...then every sprite on them, the front one last
@@ -190,7 +197,7 @@ void CtHdDraw(CtHdFrame* h, const CtMotFrame* m, int k, uint8_t* out) {
       const int p = hdPixel(h, s, i);
       if (p < 0 || kind[p] == 0xFF) continue;
       if (s->hd) {
-        const int what = hdArtBlock(h, out, k, s, i, p, m->bright);
+        const int what = hdArtBlock(h, out, k, s, i, p, bright);
         if (what >= 0) kind[p] = (uint8_t)what;
         continue;
       }
@@ -198,10 +205,10 @@ void CtHdDraw(CtHdFrame* h, const CtMotFrame* m, int k, uint8_t* out) {
       uint8_t mixed[3]; int what = PX_ROM;
       const uint8_t* c = hdShown(h, s, s->vis[i], p, s->pal + s->px[i] * 3, mixed, &what);
       kind[p] = (uint8_t)what;
-      hdBlock(out, h->w, k, p, c, m->bright);
+      hdBlock(out, h->w, k, p, c, bright);
     }
   }
-  for (int p = 0; p < h->w * CT_MOT_H; p++) if (kind[p] != 0xFF) h->px[kind[p]]++;
+  for (int p = 0; p < h->w * h->rows; p++) if (kind[p] != 0xFF) h->px[kind[p]]++;
 }
 
 // ---- the frames between ----------------------------------------------------------------------------------------------------

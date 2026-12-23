@@ -32776,8 +32776,8 @@
         },
         {
           "file": "src/hdraster.c",
-          "find": "      if (m->own[p] == CT_MOT_FIXED && !m->world[p]) { h->px[PX_KEPT]++; continue; }\n",
-          "replace": "      if (m->own[p] == CT_MOT_FIXED && !m->world[p]) h->px[PX_KEPT]++;\n",
+          "find": "      if (own[p] == CT_MOT_FIXED && !world[p]) { h->px[PX_KEPT]++; continue; }\n",
+          "replace": "      if (own[p] == CT_MOT_FIXED && !world[p]) h->px[PX_KEPT]++;\n",
           "why": "The text box stays over a figure."
         }
       ]
@@ -32790,8 +32790,7 @@
         "113:60:inverted:0-6",
         "31:200:inverted",
         "5:60:same+saves/field_re/predoor_f2f_s5.lakewram",
-        "87:60:inverted",
-        "19:60:same@1024x1280"
+        "87:60:inverted"
       ],
       "env": {},
       "inputs": [
@@ -32805,15 +32804,14 @@
         "hdart-check: 113:60:inverted:0-6 ok: 13 pictures, 0 differ; 61 figures (0 in the sides); kept: none; met: art, ROM sprite, behind the map, no sprite",
         "hdart-check: 31:200:inverted ok: 41 pictures, 0 differ; 1423 figures (0 in the sides); kept: colour math 78; met: art, no sprite",
         "hdart-check: 5:60:same+saves/field_re/predoor_f2f_s5.lakewram ok: 13 pictures, 0 differ; 176 figures (0 in the sides); kept: other pixels 373; met: art, no sprite, an overlay's",
-        "hdart-check: 87:60:inverted ok: 13 pictures, 0 differ; 26 figures (0 in the sides); kept: the frame 96; met: art, covered, no sprite",
-        "hdart-check: 19:60:same@1024x1280 ok: 13 pictures, 0 differ; 2 figures (0 in the sides); kept: the frame 120; met: art, covered, no sprite"
+        "hdart-check: 87:60:inverted ok: 13 pictures, 0 differ; 26 figures (0 in the sides); kept: the frame 96; met: art, covered, no sprite"
       ],
       "pin": [
         "^hdart-check: "
       ],
       "tier": "quick",
       "timeout_s": 120,
-      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, where a replaced figure meets others, or keeps the ROM's art itself. 113 with the party's sheets alone replaced: the ROM's sprites in front of a figure and behind it; 31: a sprite that takes the colour math (palettes 4-7) over a figure that does not, which then keeps the ROM's art; 5, seeded from a WRAM image without its VRAM: figures whose live tiles are not what their ids name keep the ROM's art too (`same` against the plain game: a wrong character would show). 87: a caption under the colour window's math, and 19 with the display's picture of 256x320: frames the drawer does not follow, so every figure keeps the ROM's art after the first.",
+      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, where a replaced figure meets others, or keeps the ROM's art itself. 113 with the party's sheets alone replaced: the ROM's sprites in front of a figure and behind it; 31: a sprite that takes the colour math (palettes 4-7) over a figure that does not, which then keeps the ROM's art; 5, seeded from a WRAM image without its VRAM: figures whose live tiles are not what their ids name keep the ROM's art too (`same` against the plain game: a wrong character would show). 87: a caption under the colour window's math, a frame the drawer does not follow: every figure keeps the ROM's art there.",
       "mutations": [
         {
           "file": "src/hdraster.c",
@@ -32832,12 +32830,6 @@
           "find": "ctSheetUnitPixels(sheet, len, q->frame, q->unit, want) && !memcmp(want, px, 256)",
           "replace": "ctSheetUnitPixels(sheet, len, q->frame, q->unit, want)",
           "why": "A figure whose live pixels are not its unit's keeps the ROM's art."
-        },
-        {
-          "file": "src/field.c",
-          "find": "const int plain = !fieldTallOn(fm) && fm->f.sd",
-          "replace": "const int plain = fm->f.sd",
-          "why": "The taller picture keeps the ROM's art: a figure across the view's edge would be half replaced."
         },
         {
           "file": "src/field.c",
@@ -32883,8 +32875,8 @@
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "fieldHdSide(hd, k, fm->fb, fm->front, st, fw)",
-          "replace": "fieldHdSide(hd, k, fm->fb, fm->front, NULL, fw)",
+          "find": "fieldHdSide(hd, k, fm->fb, fm->front, NULL, st, fw)",
+          "replace": "fieldHdSide(hd, k, fm->fb, fm->front, NULL, NULL, fw)",
           "why": "A side figure with other art stands behind the map as the ROM's does."
         },
         {
@@ -32907,9 +32899,93 @@
         },
         {
           "file": "src/field_hd.c",
-          "find": "  for (int k = side->n - 1; k >= 0; k--) {\n    const CtFrameSheetObj* q = &side->e[k];\n    uint32_t len",
-          "replace": "  for (int k = 0; k < side->n; k++) {\n    const CtFrameSheetObj* q = &side->e[k];\n    uint32_t len",
+          "find": "  for (int k = objs->n - 1; k >= 0; k--) {\n    const CtFrameSheetObj* q = &objs->e[k];\n    uint32_t len",
+          "replace": "  for (int k = 0; k < objs->n; k++) {\n    const CtFrameSheetObj* q = &objs->e[k];\n    uint32_t len",
           "why": "Of two side figures the one drawn last is in front."
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-in-the-extra-lines",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "355:40:same@1280x1024",
+        "129:40:same@1280x1024",
+        "87:12/6:same@1280x1024",
+        "214:40:inverted@1280x1024",
+        "167:40:inverted@1280x1024",
+        "291:40:inverted~128@1080x1920"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "hdart-check: 355:40:same@1280x1024 ok: 9 pictures, 0 differ; 604 figures (285 in the sides, 240 in the extra lines); kept: none; met: art, no sprite",
+        "hdart-check: 129:40:same@1280x1024 ok: 9 pictures, 0 differ; 369 figures (0 in the sides, 120 in the extra lines); kept: none; met: art, covered, behind the map, no sprite, an overlay's",
+        "hdart-check: 87:12/6:same@1280x1024 ok: 3 pictures, 0 differ; 26 figures (0 in the sides, 12 in the extra lines); kept: none; met: art, covered, no sprite",
+        "hdart-check: 214:40:inverted@1280x1024 ok: 9 pictures, 0 differ; 448 figures (0 in the sides, 200 in the extra lines); kept: none; met: mixed, covered, no sprite",
+        "hdart-check: 167:40:inverted@1280x1024 ok: 9 pictures, 0 differ; 599 figures (0 in the sides, 289 in the extra lines); kept: none; met: art, covered, no sprite, an overlay's",
+        "hdart-check: 291:40:inverted~128@1080x1920 ok: 9 pictures, 0 differ; 148 figures (33 in the sides, 33 in the extra lines); kept: colour math 14; met: art, covered, no sprite, between frames"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "notes": "As field-hd-art-in-the-widescreen-s-sides, for the lines the display's picture adds above and below the game's 224 (src/field_tall.c). `same` holds them to the plain game: 355, figures of the view, the sides and the lines; 129, some behind the map's priority tiles; 87 at frame 12, a figure whose palette in CGRAM is not the sheet's. 214: other art mixed with what is behind it, under BG3's priority tiles, an OBJ-priority-3 half included; 167: under a dialogue box that stands across the view's last line; 291: a tall screen, between two frames, beside figures the colour math keeps. Not met in any of the 512 scenes' first 40 frames: a curtain over a figure in those lines.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "if (e && e->live && e->w * k == w) CtHdDraw(e,",
+          "replace": "if (e && e->live && !side && e->w * k == w) CtHdDraw(e,",
+          "why": "The lines below the view have the figures' other art too."
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "        if (band) tallHdOver(fm, r, xc + x);\n        else if",
+          "replace": "        if (!band)\n        if",
+          "why": "A box's lines past the view stand over a figure's other art."
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": " fm->mot->own[i] = CT_MOT_FIXED; fm->mot->world[i] = 0; }",
+          "replace": " (void)i; }",
+          "why": "A box put back into the view stands over a figure there, where its colour is the one below it too."
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "  return ml && ml[bo] == 4 ? CT_HDC_BG3 : map->fgPrio[bo] ? CT_HDC_FG : 0;",
+          "replace": "  return (ml && ml[bo] == 4) || map->fgPrio[bo] ? CT_HDC_FG : 0;",
+          "why": "BG3's priority tiles cover a sprite of OBJ priority 3 too."
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "hd->cover[(size_t)y * w + x] = (uint8_t)tallCover(map, ml, cx + x, by + y);",
+          "replace": "hd->cover[(size_t)y * w + x] = 0;",
+          "why": "The map's priority tiles stand over other art in the extra lines."
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "    memcpy(hd->under, band, (size_t)w * rows * 3);\n",
+          "replace": "",
+          "why": "Where the other art leaves a pixel clear, the map behind the figure shows."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": "q->pal < 0 ? 0xFF : q->pal, q->pal < 0 ? blob + 4 : fo->pal[q->pal]);",
+          "replace": "0xFF, blob + 4);",
+          "why": "A figure in a palette of the script's keeps it in the extra lines."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": "fit &= hdUnits(ex[b], lines[b].objs, a, fo, map->camX, lines[b].camY);",
+          "replace": "fit &= hdUnits(ex[b], lines[b].objs, a, fo, map->camX, lines[0].camY);",
+          "why": "Each band's figures count from its own first line."
         }
       ]
     },

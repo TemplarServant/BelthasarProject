@@ -14,12 +14,12 @@ as you like.
 
 The internal resolution is at least the pack's while one is on. A pack at 3x looks best at 3x: at 4x some of its columns
 are drawn twice. The widescreen and the frames between work with a pack: the figures beside the view take its art too, and
-between two frames it moves with them, in steps of the enlarged picture's pixels.
+so do those in the lines *The display's* widescreen adds above and below. Between two frames the art moves with its figure,
+in steps of the enlarged picture's pixels.
 
 What the pack does not have shows the game's art. So does a figure the port cannot draw from a pack yet: one that the scene
-tints with the colour math, one under a caption in a tinted scene, everything in a fight, and everything while the picture
-shows more lines than the game's (the widescreen *The display's*, on a screen that leaves room for them). A figure is
-always drawn whole from one or the other.
+tints with the colour math, one under a caption in a tinted scene, and everything in a fight. A figure is always drawn whole
+from one or the other.
 
 ## For artists
 
