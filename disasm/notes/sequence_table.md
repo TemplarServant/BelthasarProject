@@ -2552,6 +2552,7 @@ markers 6, 7, 8, 9 pass at 115, 2037, 4192, 7788 frames after the hand-off (save
 - the NMI's song change C3/09A4 (after C3/08D0, the real NMI only): `$0384` = 0 and `$038A` = 7 at `$9303`/`$9310` post
   song 7 (`10 07 FF FF`, JSL C7/0004) -- and the upload keeps the NMI 14 frames on the cartridge (`$0388` = 1 through them,
   no task runs); the port holds the stage for the frames its own SPC's handshake takes (CtAudioLastPostRaster): 14.
+  (In play the host wrote `$0384` back every frame until 2026-12-23, so the song never came: entry13_fast_credits.md sec. 6.)
 Native: **`FF 2E` 10948 frames, 0 differing** (the hooks' scratch, the HDMA shadow `$038C`, the beam RNG `$0386` and the
 overlay RNG `$039B` aside), the markers on the same frames. The story run: `FF 2B` -> 02D -> 105 -> 059 -> 05A -> `FF 2E`.
 

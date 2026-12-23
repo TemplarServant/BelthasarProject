@@ -1290,7 +1290,20 @@ disasm/notes/entry13_fast_credits.md). The first runs the native stage beside th
 557" is the one frame the cartridge is sampled inside the script's sound posts. The second plays the room's last box in the
 port and compares its frame 2500 with the cartridge. Seeded by the recipes `lg_dev_room_talks_done` and
 `lg_dev_room_ff2d_handoff`: forced states (the room by `--teleport`, the five talks' byte set). A re-pin is right only if the
-recipes move the op's frame; the 0 px and the 0 state frames never move.
+recipes move the op's frame; the 0 px and the 0 state frames never move. "the race's WRAM differs on 1 frame(s), the last 557"
+is the line that sees a memory difference after that frame (outside $0100-$06FF and $1E00-$1FFF).
+
+### ending-ff2d-sounds-on-their-frames-vs-cartridge / ending-ff2e-last-song-posted-vs-cartridge
+
+The sound commands of two endings against the cartridge's (`tools/sound_post_cmp.py`). FF 2D with `SNDPOST_SPC=1`: the `spc`
+figure is how far apart the two sound processors were at the store, in frames; the F6's displayed frame (f281 against f297) is the
+opening's, by design. FF 2E from Leene's Square: song 7 is posted 1,800 frames after the script clears `$0384`. About three
+minutes. Re-pin a port frame that moves with a stage's opening; never a missing command.
+
+### options-widescreen-ff2d-names-and-the-end-stand-once
+
+A mod's check: FF 2D's last screen in 16:9 has black sides and the 256 picture in the middle (`tools/widescreen_check.py
+fast-credits`). 29962 black is all of them.
 
 ### magus-vortex-entry5-stage-logic-vs-oracle (`tools/ending_stage_cmp.py --drives 85`)
 

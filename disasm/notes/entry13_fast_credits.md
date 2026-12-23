@@ -76,7 +76,8 @@ The states are forced: the recipe `lg_dev_room_talks_done` puts the lead in 157 
 
 - `ct.exe --racepiccmp` from the hand-off: **2600 frames, 0 px**; VRAM, CGRAM, OAM, the registers and HDMA equal on every one.
   Frame 557's WRAM differs: the cartridge is sampled inside the script's sound posts (942F-943C), which wait on the SPC inside
-  the NMI; the pictures there and after are equal.
+  the NMI; the pictures there and after are equal, and it is the only frame whose WRAM differs (outside $0100-$06FF and
+  $1E00-$1FFF, which the comparison leaves out). `$0384` goes to 0 by f558 on both sides.
 - The port from the room itself, the same pad: the op at its f281 (the cartridge's f280), 20 black frames; f305, 310, 315, 320,
   330, 500, 600, 900, 1500 and 2500 against the cartridge's frame + 1: 0 px each.
 - A hand-off on a frame whose NMI sends the room's animated tiles leaves 80-99 words of VRAM `$4E05..` apart: the field's, one
@@ -84,8 +85,30 @@ The states are forced: the recipe `lg_dev_room_talks_done` puts the lead in 157 
 
 Checks: `ending-ff2d-picture-native-vs-oracle`, `ending-ff2d-plays-to-the-end-in-the-port-vs-oracle`.
 
+## 6. The sound and the sides (PR #428's review, 2026-12-23)
+
+**The opening's posts.** The setup opens on `F6 01` ($7E:8EA8-8EB2) and closes on song 1B ($8FE4 `JSR $375F`). On the cartridge the
+op is on f280, the F6 on f297 line 138 (`$2140 = F6 at 7E/379B`) and the song on f300 line 147. The port flushed both as the stage
+opened: the song came 19 frames early, over the black frames. Now `stageOpenSpcLead` runs the overlay's lead for this entry too
+(the F6 stands where the others' driver reset does: the init's $30E9 skips that for bit 5), and the song waits with the setup's
+last NMI's posts (`g_ctRaceOpenNmi`), sent as the black frames run out. By the two sound processors' cycle counts at the stores
+the F6 is 75 cycles off and the song 5,307 (0.3 frame); the script's five posts after them are within 0.1 frame. Check
+`ending-ff2d-sounds-on-their-frames-vs-cartridge`.
+
+**The widescreen (a mod).** BG1 ("The End") and BG3 (the names) are one screen wide (`$07` = 60, `$09` = 48, mode 1) and wrapped into
+the sides: 1,181 px at f700. They stay out of the sides, as the other endings' mode-4 text does; the stars are sprites, which
+the sides do not show. Check `options-widescreen-ff2d-names-and-the-end-stand-once`.
+
+**`$0384` is the overlay's after the jump.** C3/0038 stores it once; the scripts clear it (here at 9445). The host wrote the
+operand back every frame. Here nothing was lost (9445 and 9449 run in one visit, before the frame's C3/09A4), but FF 2E's last
+song never came: the port posted four songs on the way from Leene's
+Square, the cartridge five (song 7 on f17266; the port now on f17265). Check `ending-ff2e-last-song-posted-vs-cartridge`;
+`sequence_table.md`, `$9303` / `$9310`.
+
 ## Open
 
 - The walk itself, from Lavos to the fifth talk, has not been played on either side (`endings_inventory.md` sec. 7, item 1).
 - Entry 12 (`$7E:8E95`: r0 = FFFE, `$2133` = 1, `$9EE3` = B0): no call site found, not ported.
-- The sound was not compared; the song and the posts go through the same calls as the other entries'.
+- Heard, the sound was not compared: only the commands and when they are sent.
+- The soft reset from this screen (and from every native stage) comes back to the room instead of the title: read in the
+  code (PR #428's review, item 5), not measured, and the reset's own work.

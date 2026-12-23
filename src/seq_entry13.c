@@ -103,10 +103,10 @@ int CtEntry13StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   wr(w, 0x4A, 0xAB1A); wr(w, 0x48, 0xFFE0);                           // 8FD8: the text, and the map's row before its first
   w[FR_SEQUENCE_SONG] = 0x1B; w[SR_SONG_POSTED] = 0x1B;               // 8FE4 LDA #1B / JSR $375F: the song
   w[BR_SOUND_CMD + 1] = 0x1B; w[BR_SOUND_CMD] = 0x10; w[BR_SOUND_CMD + 2] = 0xFF; w[BR_SOUND_CMD + 3] = 0xFF;
+  g_ctRaceOpenNmi = 1;                                                // (sent at the stretch's end, with the last NMI's posts)
   if (io && io->post) io->post(io->ctx);
   // $7E:300D .. 301E, as every entry (seq_ending.c)
   if (io && io->pic) g_ctEntry13Pic.cgram(io->pic, w);                      // 300D JSR $388B
-  g_ctRaceOpenNmi = 1;
   CtSeqStageNmiHooks(w, 0, io, entry13Hook, entry13Task);
   g_ctRaceOpenNmi = 0;
   wr(w, 0x0000, 0); wr(w, 0x0392, 0);

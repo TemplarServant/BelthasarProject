@@ -31,6 +31,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Endings
 - The developers' room now ends: once everyone in its last room has talked, the fast credits roll and "The End" stays,
   as on the cartridge. The game stopped on a held screen there.
+- "The End" of the main ending plays its last song, half a minute in: it stayed silent.
 
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own

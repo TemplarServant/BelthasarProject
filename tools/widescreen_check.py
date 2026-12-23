@@ -19,7 +19,8 @@ the battle's own 256 view. A room as wide as its map ends at its edge like any o
 background layer. The widescreen's camera is the Steam release's clamped one: at a room's edge the room's edge stands
 at the wide screen's edge and the view slides off the middle (`5-edge`, the fair with Crono at its left edge: the view
 at x 0; the forest's fight at f300). When the view stands off the middle the line says where (the screen-fixed boxes
-stay at the middle: what still differs there).
+stay at the middle: what still differs there). `fast-credits` (not in the default set) is $C3 entry 13's last screen (loc
+157's `FF 2D`), f700: its names and its closing words are one screen wide and its stars are sprites, so the sides are black.
 """
 import atexit
 import os
@@ -46,6 +47,9 @@ def case(scene):
     if scene == 'forest':                          # a live battle (the arena wide: the field map, BG3 and its math)
         return (['--scene', '19', '--loadwram', 'saves/battle_re/forest_pre_wrapped.lakewram'], 300,
                 {'CT_BATTLE_MASHA': '1', 'CT_NOPACE': '1'})
+    if scene == 'fast-credits':                    # FF 2D's last screen: "The End" and the names, one screen wide each
+        return (['--scene', '343', '--loadwram', 'saves/ending_re/dev_room_talks_done.lakewram', '--walkscript',
+                 'n:10' + ',n:38,a:2' * 7 + ',n:1000'], 700, {'CT_NOPACE': '1'})
     if scene == '5-edge':                          # the fair (768 wide) with Crono at its left edge: the camera stops
         return (['--scene', '5', '--at', '40', '500'], 120, {})
     return (['--scene', str(scene)], 150, {})
