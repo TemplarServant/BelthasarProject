@@ -974,6 +974,42 @@ the Magic Tab obj38 ($7F014B bit 1). The west column: 15000 G at (2, 41); its do
 boxes with A), 10D's east exit to 10C (16, 30) and the Full Ether at (19, 30); back through 10D, the ladder at col 13 and
 the west wing's pods: A facing up at (4, 23) and (15, 23) set $7F013C bits 4 and 5 (the dolls). Graded SAME on both clocks.
 
+`137v_geno_dome_mother_brain` (12240 frames, from 137u's end, 2026-12-22): the dome's end. From the pods down to the
+save point obj36 at (44, 35) and a Shelter (Crono had 1 MP, Magus 5); back and through the north gate (row 19, cols
+8-11). There is no exit record on the way: the hall north of the gate is the same location, and obj30's loop (0x0906)
+waits for the lead at x < 16 and y < 14. Its scene (obj31-33 the three Displays, three op FE shapes, op F1), 14 boxes
+with A, and op D8 82 C0: the Mother Brain BE (5000 HP) and three Displays B7 (1 HP each). While a Display stands she
+hardly attacks and the Displays heal her (up to 1000 a turn each): plain attacks never got ahead of it. With all three
+down the heals stop and her blows take 80-330 HP from each of the party a round. Seven pilot runs from the same frame:
+Crono's Confuse with Magus's magic won (two), Spincut with his magic lost (two), Confuse without it lost (one), plain
+attacks and the Displays left standing were stopped undecided (two). The leg keeps the shorter win: Lightning 2 takes
+the Displays with its first cast, Confuse does about 1200 a round, and she falls in the third round. After it her last
+box, `$7F013B` bit 4, the Terra Arm and the Crisis Arm (ops CA 38 / CA 39), the lines of Robo and Magus, and op E1 at
+0x09F1 to 1F2 (2300 A.D.), the wrecked dome and the Epoch. 3000 G, Robo to level 38. **SAME** on both clocks, every
+change on the same frame, the end picture 0 px (port -1). The grade looks at the end picture only; a comparison of the
+pictures inside the leg (every 8th to 20th frame, the return from the fight frame by frame) found three port errors, all
+OPEN (reported 2026-12-22, not fixed here). Picture N is the one after N frames; `--monitor`'s row for the same frame is
+N - 1:
+- **The Displays' beam comes back after the fight** (loc 10C, from the port's picture f11037 until the fade-out;
+  1900-9200 px a picture). Before the fight op FE (C0/3F26) and `F1 68 00` (C0/3D07) leave the quad window on with
+  `$0BE0` = 17 and `$0121` = 68. The fight's return C0/0304 calls `JSR C0/A33B` at C0/0316, which decodes the whole map
+  header again: C0/A40B-A412 stores the header's byte 5 (00 here) into `$0BDF` and `$0BE0` (picture f11037),
+  FD/C6F0-C6F3 and FD/C840-C843 ship it into channel 6's rows (`$7F:152C` / `152E` = 00), and the quad draws nothing.
+  The port's `fieldResumeRebuild` part 1 (src/field_battle.c) runs A33B's decompression, its cells and the exit plane,
+  not the header decode C0/A36A-A4FD: C0/0905's page copy brings the 17 back and nothing stores the 00.
+- **The whole screen is yellow for 14 pictures as the fight ends** (loc 10C, f11024-f11037; 50188 px), and the port
+  draws none of it. The fight's exit tail D1/F4C0 builds the field's HDMA tables (D1/F4E2 `JSL C0/0005`) and D1/F4E6
+  `STA $420C` turns them on, through the interrupted code's data bank: with DB 00, inside C0/1BE6's upload chain in C7
+  (f11024-f11036). Channel 6 then ships CGADSUB 17 and the colour (8,8,0) while WOBJSEL and CGWSEL still hold the
+  fight's 00 and 02, so the math is not held to the window. On f11037 the NMI comes with DB 7E, no HDMA runs and the
+  registers keep the last values; the field's NMI writes WOBJSEL and CGWSEL (C0/EC28, C0/EC3A) for f11038. The length is
+  the upload's; whether the tint is to be drawn is open.
+- **The damage number loses the wrong digit** on three pictures of the fight, f6321, f8112 and f9892 (78, 77 and 71 px).
+  Picture rows 80-85 hold 35 sprite tiles and the PPU draws 34: it fetches the sprites in range from the last slot found
+  to the first (snes/ppu.c), so the lowest slot's tile goes, here slot 13, the first digit. The port has the same rule
+  (src/field.c `battleObjCellLimits`) but takes the last recorded piece as the lowest slot, and `battleFxPopupRender`
+  (src/battle_draw.c) records the digits left to right: it loses the last digit.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
