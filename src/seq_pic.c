@@ -578,7 +578,7 @@ void CtSeqPicFrame(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRe
   if (g_seqPicRec) {                                                   // (the frames between, a mod: what this frame drew from)
     CtSeqPicRec* rc = g_seqPicRec;
     rc->valid = rgb != NULL; rc->side = g_seqPicWideOut ? g_seqPicWideSide : 0; rc->skip = g_seqPicWideSkip;
-    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = g_seqPicArt && g_seqPicWideSide > 0;
+    rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = g_seqPicWideSide > 0 ? g_seqPicArt : NULL;
     memcpy(rc->oam, p->oam, sizeof p->oam); memcpy(rc->highOam, p->highOam, sizeof p->highOam);
   }
   frameWalk(p, ch, en, rd, ctx, Ls, regs);
@@ -602,9 +602,9 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
                      uint8_t* out, uint64_t* sig) {
   static CtSeqPic* q; static Line Ls[225]; static CtSeqPicRecLine regs[225];
   static uint8_t mid[224 * 256 * 3];
-  if (!cur || !cur->valid || cur->art || (!out && !sig)) return 0;
+  if (!cur || !cur->valid || (!out && !sig)) return 0;
   if (!q && !(q = (CtSeqPic*)malloc(sizeof *q))) return 0;
-  if (!prev || !prev->valid || prev->side != cur->side) prev = NULL;
+  if (!prev || !prev->valid || prev->side != cur->side || prev->art != cur->art) prev = NULL;
   if (t < 0) t = 0; if (t > 256) t = 256;
   const int reach = g_seqPicBetweenReach;
   memcpy(q, p, sizeof *q);
@@ -629,7 +629,7 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
   uint8_t* const saveOut = g_seqPicWideOut; const CtSeqPicArtFn saveArt = g_seqPicArt; CtSeqPicRec* const saveRec = g_seqPicRec;
   uint8_t* const saveTall = g_seqPicTallOut; g_seqPicTallOut = NULL;   // (the extra lines stay the drawn frame's)
   g_seqPicWideSide = cur->side; g_seqPicWideSkip = cur->skip; g_seqPicWideSkipModes = cur->skipModes;
-  g_seqPicWideSubTexture = cur->subTexture; g_seqPicWideOut = cur->side > 0 ? out : NULL; g_seqPicArt = NULL; g_seqPicRec = NULL;
+  g_seqPicWideSubTexture = cur->subTexture; g_seqPicWideOut = cur->side > 0 ? out : NULL; g_seqPicArt = cur->art; g_seqPicRec = NULL;
   for (int line = 1; line <= 224; line++) {
     CtSeqPicRecLine g = cur->line[line];
     const CtSeqPicRecLine* h = prev ? &prev->line[line] : NULL;
@@ -692,6 +692,7 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
       Ls[line].m7Fine = 1; memcpy(Ls[line].m7Part, m7Part, sizeof m7Part);
       if (Ls[line].mode == 7) m7Start(q, &Ls[line], line);
     }
+    if (cur->art) { int z = line; cur->art(q, -2, &z, 0, 0); }         // (the art past the edge sees the line's registers, as in frameWalk)
   }
   if (sig) {                                                          // (FNV-1a over the places)
     uint64_t hsh = 1469598103934665603ull;
@@ -705,6 +706,8 @@ static int betweenAt(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRe
     const int W = 256 + 2 * cur->side;
     for (int y = 0; y < 224; y++) memcpy(out + ((size_t)y * W + cur->side) * 3, mid + (size_t)y * 256 * 3, 256 * 3);
   }
+  if (cur->art)                                                        // (what the art keeps from the lines: the frame's again)
+    for (int line = 1; line <= 224; line++) { int z = line; regsPut(q, &cur->line[line]); cur->art(q, -2, &z, 0, 0); }
   g_seqPicWideSide = saveSide; g_seqPicWideSkip = saveSkip; g_seqPicWideSkipModes = saveModes; g_seqPicWideSubTexture = saveTex;
   g_seqPicWideOut = saveOut; g_seqPicArt = saveArt; g_seqPicRec = saveRec; g_seqPicTallOut = saveTall;
   return 1;
@@ -715,7 +718,7 @@ int CtSeqPicBetween(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec
 int CtSeqPicBetweenK(const CtSeqPic* p, const CtSeqPicRec* cur, const CtSeqPicRec* prev, int t, int k, uint8_t* out) {
   enum { KMAX = 4 };
   static uint8_t* pics[KMAX * KMAX]; static size_t picN;
-  if (!cur || !cur->valid || cur->art || !out || k < 1 || k > KMAX) return 0;
+  if (!cur || !cur->valid || !out || k < 1 || k > KMAX) return 0;
   const int W = 256 + 2 * cur->side; const size_t n = (size_t)W * 224 * 3;
   if (picN < n) {
     picN = 0;

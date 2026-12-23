@@ -147,3 +147,44 @@ The recoloured objects as they leave or come (castle, chain, chain-back, island,
 Every frame over the overlap of two fades is compared with the row in the game's memory (pulse: 29 of 29); the same by hand over 190 frames in 040, 0BF and 0FD, and 280 in 0FF.
 The traps above (taken, back, near-600 and item, pulse): 16 of 16, 8 of 13, 9 of 9 and 6 of 6, and 15 of 29 pictures wrong with the versions dropped. The leg's graded cells are
 the same with the option on and off, and so are the 128 KB of the game's memory on one of the frames in which the picture's CGRAM is written (189 f26).
+
+## 7. The light over the figures, and their order (issues #421 and #423)
+
+**The light.** The PPU does its colour math on an OBJ pixel only when its palette is 4-7. The port keeps each sprite pixel's palette as it is
+drawn (`g_bObjPalCur`, FF where the pixel is the map's), and `fieldColWindowApply` reads it. The figures the mods draw past the view were
+drawn without one, so their pixels passed for the map's:
+
+- they never took the light. Loc 050 at the end of the game (leg 160): `$0BE0` = 17, the coloured lights on the sub screen;
+- where the map has a light, the map's pixel was drawn over the figure. This needs no math on the sprites: 050 opened by itself has `$0BE0` = 03.
+
+Now they have the number of the row the object last had, or, when it has not been near the view, the one it would get as it latches
+(`fieldWideObjPal`, src/field_flow.c). There are two ways to a row:
+
+- *The allocator's.* `objRowNext` follows C0/7170's dispatch: classes 0-2 have a row of their own, 5-7 (C0/7199); 5 and 6 take one of rows 1-3
+  (C0/72B4); the others, of rows 0-4 (C0/721C). With none free the object keeps the number it had (C0/72B2 writes nothing).
+- *The script's.* Op 0x33 (C0/3711) writes `$0F81,X` itself, uploads the object's colours to that row and sets `$0154` bit 7, with which C0/7170 and C0/734C do nothing. The object's row is then its own near
+  and far, so the picture has its number and its live colours wherever it stands (`objRowsStep`). The scripts of 026, 050 and the End
+  of Time (1D0) use it: in 050 nearly every figure is on row 7, where the allocator would have given it a row that takes no light.
+
+Compared as each object latched, over 65 legs of the route (1500 frames each) and 515 objects, before the script's rows were read: the row foreseen was the one given in 442, and
+on the same side of 4 in 504. The rows differ where several objects latch on one frame, each foreseen alone.
+
+**The order.** The ROM paints by its draw list (field_draw_list_order.md): the OAM priority group; then the band of four lines the foot is on (`$0A80,X` >> 2,
+C0/A9D6); inside a band, the object linked last in front, by number and then the party's `$0199` and `$0197` (C0/A846), these two only where the
+room's last object is not a party member (C0/A870). The sides painted by object number: in 050 a man's legs were drawn over the head of
+the girl who stands before him. The extra lines painted by group and exact Y, which is wrong inside a band. Both now paint in the list's
+order (`fieldWidePaintKey`). Its screen Y is C0/AB45's, from `$1D0E` and `$1D89`: in most rooms one more than the port's `ay - camy`. Compared
+with the walk of the list itself (`$0E00` / `$0E81`), 162858 pairs of latched objects of one group in ten legs, 18588 of them in one band (35 without
+the party's tail, 1DE): the same order, but for the first two to six frames of a room, whose list is still the entry sweep's
+(C0/B0E6, no tail). The order inside a band has not been seen on a picture: none of 1724 pictures of 050, four walks, changes with it.
+The figures of the sides are still painted behind those the ROM draws.
+
+**Measured.** Leg 160's start walked four ways in the display's picture (the leg's own pad, left, down, none), 431 frames each. A place past the view
+in one walk is in the view of another on the same frame, so the picture can be held against the one with the options off. The fix changed 68208
+pixels past the view. 31828 of them are in another walk's view with the figure in the same pose, and all now have the colour they have there.
+At 16:9, frames 200-700: 126 of 501 pictures had wrong pixels, 2504 in all. In the view itself nothing changes, in either format.
+
+**Graded** by `tools/wide_side_light_cmp.py` (check `wide-side-light`): the same pixels round a figure, past the view and in it, in six cases. Before: 156 px over
+twelve pictures of a figure of the left side; 13 and 12 for two of the taller picture's; 312 over eight pictures of figures the view never comes near; 123
+over eight of the lines above the view; 121 for the pair in 050 opened by itself. Not graded: the row foreseen for a figure that was never near the view where the ROM
+gives out the rows. No such room of the route lights one.

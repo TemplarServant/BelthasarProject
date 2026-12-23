@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-r"""The field's native frames between over what is composed on the map: the iris, the colour window, the caption plane.
+r"""The field's native frames between over what is composed on the map: the iris, the colour window, the caption plane, the
+sprites' colour math.
 
-    python tools/native_fx_check.py [roll] [line] [gate] [lit]
+    python tools/native_fx_check.py [roll] [line] [gate] [lit] [fair] [burrow] [sunkeep] [epoch] [square]     # default: all
 
 The native drawer (src/fieldnative.c, a mod: the frames between at 60+ fps) redraws a field frame from the map's layers,
 the sprites' own pixels, and the window and the captions composed over them (CtFieldNativeFx). At t = 256 and 1x it must
-be the composed frame (CT_NATIVECHECK). Four runs reach the three:
+be the composed frame (CT_NATIVECHECK). The runs:
 
   roll  the staff roll's caption plane: 05B's roll from tools/caption_plane_cmp.py's seed, 1400 frames
   line  the tutorial's colour window: scene 254's line from tools/tutorial_cmp.py's seed, 380 frames
@@ -13,20 +14,55 @@ be the composed frame (CT_NATIVECHECK). Four runs reach the three:
   lit   the captions and the colour window at once, the map and the sprites on the sub screen alone: scene 057's credits
         (tools/caption_plane_cmp.py 057), 900 frames
 
+and the light over the figures (issue #422), each from the start of a leg of the playthrough's route (LEGS):
+
+  fair      050, the fair at the end of the game: the sub screen added to them and to the map (`$0BE0` = 17), no window
+  burrow    08D, Frog's Burrow: the same, halved (52)
+  sunkeep   147, the Sun Keep of 65,000,000 B.C.: the sub screen on them and on part of the map (13)
+  epoch     179, the Epoch: a colour window, and nothing outside it (97)
+  square    051, the last talk: a colour window that adds the sub screen (17), so the map takes it inside the window only
+
 and each prints the drawer's own counts:
 
-  native-fx: roll: effects 1300 frames, 0 differ, 0 px (caption now); every field frame 1000, 0 differ, 0 px
+  native-fx: roll: effects 1300 frames, 0 differ, 0 px (caption); every field frame 1000, 0 differ, 0 px
 
 (the counts are printed every 100 effect frames / every 500 field frames: a run shorter than 500 has no field line)
 """
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+# case: the leg, how many of its frames, the present the comparison starts at
+LEGS = {'fair': ('160_fair_farewells_the_end', 620, 0), 'burrow': ('71_melchior', 1020, 0), 'sunkeep': ('98_tyrano_lair_door', 720, 0),
+        'epoch': ('128_epoch_d2', 320, 0), 'square': ('160_fair_farewells_the_end', 15720, 15300)}
+
+
+def leg(name):
+    """The drawer's lines over the first frames of a leg."""
+    import playthrough as P
+    legs = P.route()
+    i = P.find(legs, LEGS[name][0])
+    pad, left = [], LEGS[name][1]
+    for b, n in legs[i]['pad']:
+        if left <= 0:
+            break
+        pad.append((b, min(n, left)))
+        left -= n
+    P.TMP = tempfile.mkdtemp(prefix='native_fx_')
+    os.environ['CT_NATIVECHECK'] = '1@%d' % LEGS[name][2]
+    try:
+        P.port_timeline(P.start_of(legs, i), pad, P.last_key(legs, i))
+        return P.PORT_STDOUT
+    finally:
+        shutil.rmtree(P.TMP, ignore_errors=True)
 
 
 def run(argv, extra):
@@ -34,9 +70,14 @@ def run(argv, extra):
     env.update(SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_NATIVECHECK='1')
     out = subprocess.run([os.path.join(ROOT, 'build', 'Belthasar.exe')] + argv, cwd=ROOT, env=env, capture_output=True,
                          text=True, errors='replace', timeout=1200).stdout
-    fx = re.findall(r'nativecheck-fx: (\d+) frames \(iris (\d) colour (\d) caption (\d) now\), (\d+) differ, (\d+) px', out)
+    return counts(out)
+
+
+def counts(out):
+    fx = re.findall(r'nativecheck-fx: (\d+) frames \(iris (\d) colour (\d) caption (\d) sprites (\d) now\), (\d+) differ, (\d+) px', out)
     al = re.findall(r'nativecheck: (\d+) frames, (\d+) differ, (\d+) px', out)
-    return fx[-1] if fx else None, al[-1] if al else None
+    kinds = [k for i, k in enumerate(('iris', 'colour', 'caption', 'sprites'), 1) if any(m[i] == '1' for m in fx)]
+    return (fx[-1], ', '.join(kinds)) if fx else None, al[-1] if al else None
 
 
 def case(name):
@@ -63,13 +104,13 @@ def case(name):
 
 
 def main():
-    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit']:
-        fx, al = run(*case(name))
-        if not fx:
-            print('native-fx: %s: no native frame with an effect was checked' % name); continue
-        kinds = ', '.join(k for k, on in zip(('iris', 'colour', 'caption'), fx[1:4]) if on == '1')
+    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', *LEGS]:
+        fx, al = counts(leg(name)) if name in LEGS else run(*case(name))
         tail = '; every field frame %s, %s differ, %s px' % al if al else ''
-        print('native-fx: %s: effects %s frames, %s differ, %s px (%s now)%s' % (name, fx[0], fx[4], fx[5], kinds, tail))
+        if not fx:
+            print('native-fx: %s: no native frame with an effect was checked%s' % (name, tail)); continue
+        (n, *_, bad, px), kinds = fx
+        print('native-fx: %s: effects %s frames, %s differ, %s px (%s)%s' % (name, n, bad, px, kinds, tail))
     return 0
 
 
