@@ -2,8 +2,8 @@
 // scroll, characters and palette, and what a canvas pixel of the bake is, worked out from them instead of read from the
 // composed canvas -- with some layers taken away, or one alone. The rules are the bake's own (scene.c CtComposeScene:
 // draw_layer, draw_ring, the still backdrop, the glow band, the PPU's colour math), one pixel at a time. The windows'
-// pixels, the split rows and the fight's layer alone are drawn from it; the map itself is still the bake's canvas, and
-// CT_LAYERCHECK compares every plane with it (CtMapLayersCheck).
+// pixels, the split rows and the fight's layer alone are drawn from it, and so is the map: a canvas of the room's size,
+// composed a block at a time where the frame needs it. CT_LAYERCHECK compares both with the bake (CtMapLayersCheck).
 #ifndef CT_MAP_LAYERS_H
 #define CT_MAP_LAYERS_H
 #include <stdint.h>
@@ -57,7 +57,28 @@ void CtMapPixelAt(const CtMapLayers* m, int off, int x, int y, CtMapPixel* out);
 // One layer's own picture (its bit), whatever the screens carry: no other layer, no math, over the backdrop.
 void CtMapLayersAlone(const CtMapLayers* m, int layer, CtMapLayers* out);
 
-// CT_LAYERCHECK: the frame's visible crop, every plane against the bake's; a line for each of the first frames that
-// differ, the totals at the run's end (docs/DEBUG_SURFACE.md).
-void CtMapLayersCheck(const CtMapLayers* m, const CtFrameMap* map, int frameNo, int scene);
+// The map's canvas: the room's pictures (CtFrameMap's planes), composed in blocks of 32 x 32 from the layers when a frame
+// first needs them. There is one, the field's.
+typedef struct CtMapCanvas {
+  CtMapLayers m; uint32_t gen;                  // what it is composed from: the scene's last bake
+  int W, H;
+  uint8_t* rgb; uint8_t* pre; uint8_t* sub;     // the picture; the main screen before the math; the sub screen
+  uint8_t* cov; uint8_t* subCov; uint8_t* mainLvl; uint8_t* subLvl; uint8_t* prio; uint8_t* mot;
+  uint8_t* done;                                // a block each
+} CtMapCanvas;
+int CtMapCanvasBake(void* scene);               // the scene as it stands is the map from here on (1 = it is; no pixel yet)
+const CtMapCanvas* CtMapCanvasOf(void* scene);  // the canvas of that scene's last bake, or NULL
+void CtMapCanvasNeed(int x, int y, int w, int h);   // canvas pixels (x, y) to (x + w, y + h), wrapped, are about to be read
+void CtMapCanvasNeedAll(void);
+void CtMapCanvasForget(void);                   // the scene is about to close: its cells are gone
+
+// scene.c's own part of a bake, and what a sprite on the sub screen takes (CtFieldSceneMainScreen's decision).
+uint32_t CtFieldSceneCommit(void* scene);
+uint32_t CtFieldSceneBakeGen(void* scene);
+int CtFieldSceneObjSub(void* scene, int* blendEn, int* subOp, int* half, int* objBoth);
+
+// CT_LAYERCHECK: the frame's visible crop, every plane of the canvas and of CtMapPixelAt against the whole map composed
+// layer over layer (scene.c CtFieldSceneBake); a line for each of the first frames that differ, the totals at the run's
+// end (docs/DEBUG_SURFACE.md).
+void CtMapLayersCheck(void* scene, const CtMapLayers* m, const CtFrameMap* map, int frameNo, int loc);
 #endif

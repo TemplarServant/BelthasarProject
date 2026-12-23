@@ -58149,8 +58149,8 @@
       "mutations": [
         {
           "file": "src/scene.c",
-          "find": "  int back_en = (ef & 0x20) != 0;                    // CGADSUB bit 5: the backdrop is in the math",
-          "replace": "  int back_en = 1;   /* MUT: the backdrop always takes the sub pixel */",
+          "find": "  o->backEn = (ef & 0x20) != 0;                            // CGADSUB bit 5: the backdrop is in the math",
+          "replace": "  o->backEn = 1;   /* MUT: the backdrop always takes the sub pixel */",
           "why": "with the backdrop always in the math the disc shows BG3's plasma through it, where the cartridge's is black"
         },
         {
@@ -69040,8 +69040,8 @@
         },
         {
           "file": "src/map_layers.c",
-          "find": "x += m->rowDx[y - m->rowY0];",
-          "replace": "x += 0;   /* MUT: one scroll for BG3 */",
+          "find": "sx += m->rowDx[y - m->rowY0];",
+          "replace": "sx += 0;   /* MUT: one scroll for BG3 */",
           "why": "Location 0F6's BG3 has its own scroll on each line; the waves case differs without it."
         },
         {

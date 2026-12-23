@@ -21,6 +21,7 @@
 #include "field_window.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"
+#include "map_layers.h"
 #include "field_ram.h"
 #include "battle_ram.h"
 
@@ -124,6 +125,11 @@ int fieldTileCopyDrain(Field* f, const uint8_t* pg, int frameNo, int hold) {
   }
   return dirty;
 }
+void fieldMapBake(Field* f) {
+  if (!CtMapCanvasBake(f->sd)) return;
+  const CtMapCanvas* c = CtMapCanvasOf(f->sd);
+  f->base = c->rgb; f->prio = c->prio; f->W = c->W; f->H = c->H;   // (the canvas's own: fieldFree leaves them)
+}
 // A state's map is its WRAM's. A seed or a restored F5 snapshot carries the location's map as the ROM left it at
 // $7E:3000 (an open door is a bumped or copied cell there, C0/0D4C / C0/AF4E) and its prop planes ($30C0 / $7000 /
 // $7040), while the host's picture (f->sd's layers, the bake) and collision (f->C) still hold the location's load. Read
@@ -138,9 +144,7 @@ void fieldMapFromWram(Field* f, const uint8_t* sw, const char* tag) {
   fieldFramePaletteFill(&g_framePalette, g_fieldCgram);     // (...and the frame's palette part with it)
   int cd = CtFieldSceneSetCgram(f->sd, g_fieldCgram);
   if (md | td | cd) {
-    int nw = 0, nh = 0; uint8_t* nprio = NULL;
-    uint8_t* nb = CtFieldSceneBake(f->sd, &nw, &nh, &nprio);
-    if (nb) { free(f->base); free(f->prio); f->base = nb; f->prio = nprio; f->W = nw; f->H = nh; } else free(nprio);
+    fieldMapBake(f);
   }
   int cc = fieldCollFromWram(&f->C, sw);
   fprintf(stderr, "[%s] BG from the WRAM: maps %s, animated tiles %s, collision %d cells\n", tag, md ? "CHANGED" : "same",

@@ -10,6 +10,20 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-23: The field's map is drawn from its cells, where the frame looks
+
+**Decision (delegated).** The field no longer composes the whole map at every change of it. The map's three layers are
+grids of cells, and the picture is composed from them a 32x32 block at a time, for the part a frame reads.
+- **Why.** The whole map was composed again on every palette or tile change: about 2,200 times in the demo's 9,000 frames,
+  a quarter of the port's processor time, for a picture of which the screen shows a small part. The grids are also what a
+  mod of the scenery needs: a cell knows its tile, a composed pixel does not.
+- **Kept.** The passes still read a canvas of the room's size, so none of them changed. A pass that reads outside the
+  frame's rectangle asks for it first.
+- **Rejected.** Drawing each screen pixel from the cells directly: every pass that asks what lies under a pixel (the
+  sprites, the windows, the frames between) would work it out again.
+
+**Where.** `src/map_layers.c` (`CtMapCanvas`), `src/field_frames.c` (`fieldMapNeed`); [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), P3.
+
 ## 2026-12-22: The art packs' format
 
 **Decision (delegated, the entry below): the format of an art pack** ([ART_PACKS.md](ART_PACKS.md)).
