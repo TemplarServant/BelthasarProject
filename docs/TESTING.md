@@ -17,7 +17,7 @@ python tools/regress.py --check-inputs          # presence + sha256 vs tools/reg
 python tools/regress.py --refresh-input-hashes  # rewrite sha256/size pins from disk
 python tools/regress.py --mutate NAME           # prove NAME actually GRADES something
 python tools/regress.py --mutate NAME@0,2       # only those of its mutations (the ones a change touched)
-python tools/mutation_retarget.py [--write]     # list STALE mutations, re-target the ones a refactor only moved
+python tools/mutation_retarget.py [--write]     # list STALE mutations, re-target the ones a refactor only moved (the check every-mutation-names-one-place runs it)
 python tools/regress.py --mutate-all            # every check that declares mutations
 python tools/regress.py --mutate NAME --mutate-jobs 4   # mutants at once, each in a lab (default max(2, min(8, CPUs/2)); 0 = in place)
 
@@ -244,7 +244,8 @@ of an untiered check.
 The repository is public and the ROM never comes near it, so GitHub's runners test what needs no ROM. On every push to
 `main` and every pull request:
 
-- **No game file in the tree** (`tools/release/check_tracked.py`, also the quick check `tree-tracks-no-game-file`): no
+- **No game file in the tree** (`tools/release/check_tracked.py`, also the quick check `tree-tracks-no-game-file`, which asks
+  git for the tracked files and so fails in a copy that is no checkout, such as a mutation lab): no
   tracked file is one `tools/release/export_public.py` keeps out of the public tree (the ROM, `ct_assets.dat`,
   savestates, captures, battery saves, `src/data/*.h`, `src/xlat/*.c`, ...), and no tracked file is a binary but the
   README's pictures in `docs/media/` and the upstream files the script names. Gradle's own action checks the Gradle
@@ -2377,6 +2378,17 @@ falsify:
 `python tools/regress.py --mutate NAME` (or `--mutate-all`) runs the baseline, then for each
 mutation applies every edit, rebuilds, re-runs the check, and **requires it to FAIL**. The source is
 always restored and rebuilt (`finally`). Exit status is 1 if any mutation SURVIVED.
+
+**TIMED OUT is not KILLED** (2026-12-22). A mutant's run cut by the check's `timeout_s` proves nothing on a busy machine,
+so it counts as a survivor. Give the check a longer limit; only a mutation whose fault is an endless loop declares
+`"hang": true`, and then the cut is its kill.
+
+**A fault in code only one system builds** says so with `"os": "posix"` or `"os": "nt"` (`os.name`'s words): elsewhere it
+is listed as NOT HERE and counts neither way.
+
+**Every mutation must name one place** (quick check `every-mutation-names-one-place`, 2026-12-22). `--mutate` refuses a
+`find` that occurs twice or not at all (STALE), and nobody sees it until that check is mutated again. Red: make the
+`find` longer, or name every site under `edits`.
 
 **In parallel, in mutation labs** (`--mutate-jobs N`, default max(2, min(8, CPUs/2)); 2026-10-16). Each mutant runs in a
 LAB, `build/_mutlabs/<k>` (`tools/ctlib/mutlabs.py`): a copy of the working tree -- its uncommitted
