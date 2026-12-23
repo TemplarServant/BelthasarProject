@@ -33636,37 +33636,19 @@
       ],
       "timeout_s": 240,
       "note_pass": "a fight's combatants take the art where the ROM's sprites show: under the arena's foreground, mixed with the sub screen, beside sprites that keep the ROM's",
-      "notes": "2026-12-23 (docs/DECOUPLING_PLAN.md, P6 step 7; a MOD). The test art is the ROM's own with its colours inverted (or cleared, or the same) against a run whose sprites' pixels were changed before the ROM's drawing: 0 px may differ. 'other pixels' are the corpses that dissolve and the poses the seed has no tiles for.",
+      "notes": "2026-12-23 (docs/DECOUPLING_PLAN.md, P6 step 7; a MOD). The test art is the ROM's own with its colours inverted (or cleared, or the same) against a run whose sprites' pixels were changed before the ROM's drawing: 0 px may differ. 'other pixels' are the corpses that dissolve and the poses the seed has no tiles for. No picture at hand tells apart: the priority a STAMP gives a sprite that has none, the math of a pixel the foreground hides, and the frames between's mark for what stands before every sprite (each was taken out in turn over the attract demo, 0 px).",
       "mutations": [
         {
           "file": "src/battle_hd.c",
-          "find": "shows = s->prio >= ar->level[p] && !s_front[p];",
-          "replace": "shows = !s_front[p];",
+          "find": "h->cover[at + x] = (uint8_t)level;",
+          "replace": "h->cover[at + x] = 0;",
           "why": "the art stands over the arena's foreground"
-        },
-        {
-          "file": "src/battle_hd.c",
-          "find": "s->prio >= ar->level[p] && !s_front[p];",
-          "replace": "s->prio >= ar->level[p];",
-          "why": "the art stands over BG3's front pixels"
         },
         {
           "file": "src/battle_hd.c",
           "find": "if (g_bCellKeep && !((g_bCellKeep[r] >> (c >> 3)) & 1)) continue;",
           "replace": "",
           "why": "the slivers past the line's limit show"
-        },
-        {
-          "file": "src/battle_hd.c",
-          "find": "(uint8_t)pieceShowsAt(fp, at[j], under)",
-          "replace": "(uint8_t)(res[j].prio < 0 ? 2 : res[j].prio)",
-          "why": "a sprite of no priority of its own is not the one its STAMP says"
-        },
-        {
-          "file": "src/battle_hd.c",
-          "find": "if (level == CT_HDC_TOP) h->own[at + x] = CT_MOT_CAPF; else ",
-          "replace": "",
-          "why": "what stands before every sprite is not the front layer's"
         },
         {
           "file": "src/battle_effects.c",
@@ -33685,7 +33667,8 @@
         "173:1300/12:inverted:0-6",
         "173:1300/12:inverted~128@16:9",
         "19:300/5:inverted@21:9+saves/battle_re/forest_pre_wrapped.lakewram",
-        "433:3860/20:inverted"
+        "135:385/11:inverted~128@16:9+saves/attract_zombor_pre.lakewram",
+        "433:6832/28:inverted"
       ],
       "env": {},
       "inputs": [
@@ -33699,14 +33682,15 @@
         "hdart-check: 173:1300/12:inverted:0-6 ok: 109 pictures, 0 differ; 1301 figures (0 in the sides); kept: none; met: art, ROM sprite, no sprite",
         "hdart-check: 173:1300/12:inverted~128@16:9 ok: 109 pictures, 0 differ; 2602 figures (0 in the sides); kept: none; met: art, no sprite, between frames",
         "hdart-check: 19:300/5:inverted@21:9+saves/battle_re/forest_pre_wrapped.lakewram ok: 61 pictures, 0 differ; 1170 figures (0 in the sides); kept: other pixels 335; met: art, ROM sprite, covered, no sprite",
-        "hdart-check: 433:3860/20:inverted ok: 198 pictures, 0 differ; 3977 figures (0 in the sides); kept: colour math 178; met: art, covered, behind the map, no sprite, an overlay's"
+        "hdart-check: 135:385/11:inverted~128@16:9+saves/attract_zombor_pre.lakewram ok: 36 pictures, 0 differ; 2045 figures (16 in the sides); kept: other pixels 17; met: art, ROM sprite, mixed, covered, no sprite, an overlay's, between frames",
+        "hdart-check: 433:6832/28:inverted ok: 248 pictures, 0 differ; 18733 figures (0 in the sides); kept: colour math 178; met: art, ROM sprite, covered, behind the map, no sprite, an overlay's"
       ],
       "pin": [
         "^hdart-check: "
       ],
       "timeout_s": 600,
       "note_pass": "the same on the wide picture and between the ROM's frames, with the party's art alone, and from a fight's first picture",
-      "notes": "2026-12-23 (P6 step 7; a MOD). 433 is the attract demo to f3860: a fight begins in it, and its boot's pictures are the field's last sprites (battleBootPieces). A case between frames under an effect's light is left out: there the reference itself is short of a pixel (issue #444).",
+      "notes": "2026-12-23 (P6 step 7; a MOD). 433 is the attract demo to f6832: the boot's pictures of its fights are the field's last sprites (battleBootPieces), and from f6776 BG3 stands in front of a fight's figures. 135 ends at f385, inside the first effect over a figure (battleHdSettle); from f388 on, and at f350, the reference itself is short of a pixel between frames (issue #444).",
       "mutations": [
         {
           "file": "src/field_bcompose.c",
@@ -33725,6 +33709,12 @@
           "find": "h->s[j].x = (int16_t)(h->s[j].x + ar->x);",
           "replace": "",
           "why": "the figures stay at the wide picture's left"
+        },
+        {
+          "file": "src/battle_hd.c",
+          "find": "s_front[p] ? CT_HDC_TOP",
+          "replace": "0 ? CT_HDC_TOP",
+          "why": "the art stands over BG3's front pixels"
         }
       ]
     },
