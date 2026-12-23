@@ -195,9 +195,13 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       for (int i = 5; i >= 0; i--) if ((mT & bitOf[i]) && cv[i]) { mt = i; break; }
       if (sT) for (int i = 5; i >= 0; i--) if ((sT & bitOf[i]) && cv[i]) { st = i; break; }
       int mc = mt >= 0 ? bitOf[mt] : 0, sc = st >= 0 ? bitOf[st] : 0;
+      // the colour window's row: past it the math is prevented (CGWSEL's mode 1, the one fieldColWindowRows takes), the sub
+      // screen's too where CGWSEL adds it -- the map shows its main screen alone, as fieldColWindowApply leaves it
+      const int inCol = fx && fx->colOn && y1 < 224 && xv >= (fx->colL[y1] < 0 ? 0 : fx->colL[y1]) && xv <= (fx->colR[y1] > 255 ? 255 : fx->colR[y1]);
+      const int subMath = sT && !(fx && fx->colOn && fx->objSub && !inCol);
       uint8_t c[3];
       if (mt >= 0) memcpy(c, lrow[mt] + tab[mt * W + X] * 3, 3);
-      if (sT) {
+      if (subMath) {
         if ((mc & blend) && sc) {
           const uint8_t* s = lrow[st] + tab[st * W + X] * 3;
           for (int ch = 0; ch < 3; ch++) {
@@ -216,7 +220,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
           }
         }
       }
-      if (!mc && !(sT && sc && L->backEn)) memcpy(c, L->backdrop, 3);
+      if (!mc && !(subMath && sc && L->backEn)) memcpy(c, L->backdrop, 3);
       // the caption plane's back cells, where the map shows its backdrop (not inside the iris: the window's picture is
       // the map without BG1 / BG2)
       int capX = 0;
@@ -237,8 +241,8 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
         size_t ci = (size_t)capY * fx->capW + capX;
         if (fx->capOpq[1][ci]) memcpy(c, fx->capRgb[1] + ci * 3, 3);
       }
-      // the colour window: inside its row, the fixed colour added / subtracted where the pixel's layer has its math bit
-      const int inCol = fx && fx->colOn && y1 < 224 && xv >= (fx->colL[y1] < 0 ? 0 : fx->colL[y1]) && xv <= (fx->colR[y1] > 255 ? 255 : fx->colR[y1]);
+      // the colour window: inside its row, the fixed colour added / subtracted where the pixel's layer has its math bit --
+      // and no sub pixel was its operand (above)
       if (sprPal != 0xFF) {                              // (a sprite's, as fieldColWindowApply: palettes 4-7, window or not,
         if (fx && fx->objMath && sprPal >= 4 && !(fx->objPrevent == 3 || (fx->objPrevent == 1 && !inCol) || (fx->objPrevent == 2 && inCol))) {
           int su = -1;                                   //  with the sub screen's pixel where there is one)
@@ -252,7 +256,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
             c[ch] = (uint8_t)((r << 3) | (r >> 2));
           }
         }
-      } else if (inCol) {
+      } else if (inCol && !(fx->objSub && sc)) {
         const int lay = mtFull >= 0 ? bitOf[mtFull] : 0;
         if (lay ? (fx->colMath & lay) != 0 : (fx->colMath & 0x20) != 0)
           for (int ch = 0; ch < 3; ch++) {

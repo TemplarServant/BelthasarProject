@@ -1176,7 +1176,9 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   if (!motion || cur->w != w) cur->valid = 0;
   CtMotFit(cur);                                   // the self-scrolling layers' continuous offsets
   { static int nc = -1; static long ncFrames, ncBad, ncPx; static int ncDumped;   // CT_NATIVECHECK=1 (check): the native
-    if (nc < 0) nc = getenv("CT_NATIVECHECK") ? 1 : 0;                         //   drawer at t = 256, 1x == the frame
+    static int ncFrom;                                                         //   drawer at t = 256, 1x == the frame
+    if (nc < 0) { const char* e = getenv("CT_NATIVECHECK"); nc = e != NULL; e = e ? strchr(e, '@') : NULL; ncFrom = e ? atoi(e + 1) : 0; }
+    const int ncOn = nc && frameNo >= ncFrom;      // (1@N: from the present N on)
     static uint8_t nb[FIELD_WMAX * CAMH * 3];
     { static int cen = -1; if (cen < 0) cen = getenv("CT_NATIVE_CENSUS") ? 1 : 0;   // (probe) how each frame's in-betweens
       if (cen) {                                                                     //   would be drawn, per scene, at exit
@@ -1203,8 +1205,8 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
       if (kind >= 0) { ms[kind] += hostNowMs() - t0;
         if (++n[kind] % 200 == 0) printf("native-bench: %s %d wide, %.2f ms a draw (%ld draws)\n", kind ? "overworld" : "field", w, ms[kind] / n[kind], n[kind]); }
     }
-    if (nc) g_ctMotNoFrac = 1;                      // (the drawers' own fidelity: the frame's whole places, no continuous ones)
-    if (nc && cur->valid && !cur->native && cur->owNative && owRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
+    if (ncOn) g_ctMotNoFrac = 1;                    // (the drawers' own fidelity: the frame's whole places, no continuous ones)
+    if (ncOn && cur->valid && !cur->native && cur->owNative && owRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
       static long owFrames, owBad, owPx;              // (the overworld's, apart: the field's line keeps its own count)
       long d = 0; for (int i = 0; i < w * CAMH; i++) if (memcmp(nb + i * 3, fb + i * 3, 3)) d++;
       owFrames++; if (d) { owBad++; owPx += d; }
@@ -1215,7 +1217,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
         if (pf) { fprintf(pf, "P6 %d %d 255 ", w, CAMH); fwrite(fb, 1, (size_t)w * CAMH * 3, pf); fclose(pf); } }
       if (owFrames % 100 == 0) printf("nativecheck-ow: %ld frames, %ld differ, %ld px\n", owFrames, owBad, owPx);
     }
-    if (nc && cur->valid && cur->native && CtFieldRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
+    if (ncOn && cur->valid && cur->native && CtFieldRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
       long d = 0; for (int i = 0; i < w * CAMH; i++) if (memcmp(nb + i * 3, fb + i * 3, 3)) d++;
       ncFrames++; if (d) { ncBad++; ncPx += d; }
       if (cur->nativeFx) {                             // (the frames with the iris / colour window / caption plane, apart too)
@@ -1243,7 +1245,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
           printf("\n"); } }
       if (ncFrames % 500 == 0) printf("nativecheck: %ld frames, %ld differ, %ld px\n", ncFrames, ncBad, ncPx);
     }
-    if (nc) g_ctMotNoFrac = 0; }
+    if (ncOn) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
   int interp = hostInterp(pr), presents = 0;
   hostSeqFrame(cur, fb, w, interp, frameNo - 1);

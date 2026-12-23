@@ -2,7 +2,7 @@
 r"""The field's native frames between over what is composed on the map: the iris, the colour window, the caption plane, the
 sprites' colour math.
 
-    python tools/native_fx_check.py [roll] [line] [gate] [fair] [burrow] [lair] [epoch]        # default: all
+    python tools/native_fx_check.py [roll] [line] [gate] [fair] [burrow] [sunkeep] [epoch] [square]     # default: all
 
 The native drawer (src/fieldnative.c, a mod: the frames between at 60+ fps) redraws a field frame from the map's layers,
 the sprites' own pixels, and the window and the captions composed over them (CtFieldNativeFx). At t = 256 and 1x it must
@@ -16,8 +16,9 @@ and the light over the figures (issue #422), each from the start of a leg of the
 
   fair      050, the fair at the end of the game: the sub screen added to them and to the map (`$0BE0` = 17), no window
   burrow    08D, Frog's Burrow: the same, halved (52)
-  lair      147, the Tyrano Lair's mouth: the sub screen on them and on part of the map (13)
+  sunkeep   147, the Sun Keep of 65,000,000 B.C.: the sub screen on them and on part of the map (13)
   epoch     179, the Epoch: a colour window, and nothing outside it (97)
+  square    051, the last talk: a colour window that adds the sub screen (17), so the map takes it inside the window only
 
 and each prints the drawer's own counts:
 
@@ -37,9 +38,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-# case: the leg, how many of its frames
-LEGS = {'fair': ('160_fair_farewells_the_end', 620), 'burrow': ('71_melchior', 1020), 'lair': ('98_tyrano_lair_door', 720),
-        'epoch': ('128_epoch_d2', 320)}
+# case: the leg, how many of its frames, the present the comparison starts at
+LEGS = {'fair': ('160_fair_farewells_the_end', 620, 0), 'burrow': ('71_melchior', 1020, 0), 'sunkeep': ('98_tyrano_lair_door', 720, 0),
+        'epoch': ('128_epoch_d2', 320, 0), 'square': ('160_fair_farewells_the_end', 15720, 15300)}
 
 
 def leg(name):
@@ -54,7 +55,7 @@ def leg(name):
         pad.append((b, min(n, left)))
         left -= n
     P.TMP = tempfile.mkdtemp(prefix='native_fx_')
-    os.environ['CT_NATIVECHECK'] = '1'
+    os.environ['CT_NATIVECHECK'] = '1@%d' % LEGS[name][2]
     try:
         P.port_timeline(P.start_of(legs, i), pad, P.last_key(legs, i))
         return P.PORT_STDOUT

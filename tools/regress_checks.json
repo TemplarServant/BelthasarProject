@@ -49522,7 +49522,7 @@
         "tools/native_fx_check.py",
         "fair",
         "burrow",
-        "lair",
+        "sunkeep",
         "epoch"
       ],
       "env": {},
@@ -49536,7 +49536,7 @@
       "expect": [
         "native-fx: fair: effects 600 frames, 0 differ, 0 px (sprites); every field frame 500, 0 differ, 0 px",
         "native-fx: burrow: effects 500 frames, 0 differ, 0 px (sprites); every field frame 1000, 0 differ, 0 px",
-        "native-fx: lair: effects 600 frames, 0 differ, 0 px (sprites); every field frame 500, 0 differ, 0 px",
+        "native-fx: sunkeep: effects 600 frames, 0 differ, 0 px (sprites); every field frame 500, 0 differ, 0 px",
         "native-fx: epoch: effects 100 frames, 0 differ, 0 px (colour, sprites)"
       ],
       "pin": [
@@ -49544,13 +49544,13 @@
       ],
       "timeout_s": 600,
       "note_pass": "the native frames-between drawer (a mod) gives the figures the scene's colour math exactly as the frame itself has it, in four rooms: the sub screen, halved or not, and a colour window",
-      "notes": "2026-12-23 (issue #422; a MOD, outside the ROM mandate: only the frames between at 60+ fps use this drawer). An OBJ pixel of palettes 4-7 takes the PPU's one colour math (fieldColWindowApply), but the drawer added only the fixed colour, and only inside a colour window, so the light of a sub screen blinked over the figures. Before: fair 942 of the first 1000 frames differ, 20746 px; lair 153, 38273 px; burrow 79, 416 px. The start of all 196 legs of the route, 240 frames each, was run through the same comparison: 0 differ. Two arms mirror the frame's and are reached by no leg's start: the half with the fixed colour, and a sprite as its own sub pixel. The amount of the fixed colour, added or taken, is not graded apart: in these runs no sprite of palettes 4-7 stands inside a window that has one.",
+      "notes": "2026-12-23 (issue #422; a MOD, outside the ROM mandate: only the frames between at 60+ fps use this drawer). An OBJ pixel of palettes 4-7 takes the PPU's one colour math (fieldColWindowApply), but the drawer added only the fixed colour, and only inside a colour window, so with the option on the light of a sub screen was missing from the figures. Before: fair 942 of the first 1000 frames differ, 20746 px; sunkeep 153, 38273 px; burrow 79, 416 px. The start of all 196 legs of the route, 240 frames each, was run through the same comparison: 0 differ. Two arms mirror the frame's and are reached by no leg's start: the half with the fixed colour, and a sprite as its own sub pixel. The amount of the fixed colour, added or taken, is not graded apart: in these runs no sprite of palettes 4-7 stands inside a window that has one.",
       "mutations": [
         {
           "file": "src/fieldnative.c",
           "find": "if (fx->objSub) for",
           "replace": "if (0) for",
-          "why": "the drawer of before: the sub screen's pixel is not added (fair, burrow and lair)"
+          "why": "the drawer of before: the sub screen's pixel is not added (fair, burrow and sunkeep)"
         },
         {
           "file": "src/fieldnative.c",
@@ -49581,6 +49581,46 @@
           "find": "|| g_frameWin.colOn || g_frameWin.colObjMath) {",
           "replace": "|| g_frameWin.colOn) {",
           "why": "the drawer is told of the light only where there is a colour window"
+        }
+      ]
+    },
+    {
+      "name": "field-native-frames-between-under-a-window-with-the-sub-screen",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/native_fx_check.py",
+        "square"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/native_fx_check.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "native-fx: square: effects 100 frames, 0 differ, 0 px (colour, sprites)"
+      ],
+      "pin": [
+        "^native-fx: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the native frames-between drawer (a mod) gives the map one colour math under a colour window that adds the sub screen: the sub screen's pixel or the fixed colour inside the window, nothing past it",
+      "notes": "2026-12-23 (issue #422's drawer; a MOD, outside the ROM mandate). Loc 051, the last talk before the ending: op FF 97's circle with F1 9F 00 (CGWSEL 12, $0BE0 = 17, BG3 on the sub screen), presents 15450-15598 of leg 160. The drawer added the sub screen all over the map and, inside the circle, the fixed colour on top of it; the frame (fieldColWindowApply) prevents the math past the window and takes one operand inside. Before: 149 frames, 178623 px; over the first 20000 frames of the leg no other frame differs. CT_NATIVECHECK=1@15300 starts the comparison there. Not reached: a map pixel with no layer on it under such a window, and one whose only operand is the fixed colour.",
+      "mutations": [
+        {
+          "file": "src/fieldnative.c",
+          "find": "const int subMath = sT && !(fx && fx->colOn && fx->objSub && !inCol);",
+          "replace": "const int subMath = sT != 0;",
+          "why": "the sub screen's light past the circle too"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "} else if (inCol && !(fx->objSub && sc)) {",
+          "replace": "} else if (inCol) {",
+          "why": "the fixed colour on top of the sub screen's pixel, inside the circle"
         }
       ]
     },
