@@ -28,6 +28,11 @@ below the view, against CT_TALL_NOWORLD's black bands; the extra lines pinned by
 the forest fight (R6: the arena past the view against CT_TALL_NOBATTLE's black bands, the HUD strip placed as R5's
 boxes, against CT_TALL_NOBOX). DISPLAY_TALL_DUMP=<dir> writes the pictures as PNG.
 
+By name only (WINDOW_CASES), window 1 poked in a room taller than the picture ($0139 at frame 100): iris, on BG1 / BG2 in
+scene 5 (entry 1), against the same run without the poke -- the columns it takes in the extra lines are those of the view's
+line next to them; disc, on BG3 in scene 423 (entry 9, C0/2589: inside its circle the main screen is the backdrop) -- no
+pixel is lit above the circle's columns on the view's first line.
+
 Prints, per case:
     display-tall: <case> <W>x<H>: the view from row <vy>, its lines 0-210 == the 256 picture (<d> px differ);
                   its lines 211-223 <l> black px; extra <n> lines, <b> black px, objects <o> px, effects <e> px | past the edge black: <b2> black px
@@ -317,7 +322,42 @@ def title(case, tmp):
             % (case, W, H, vy, view, len(rows), int(tall[rows].any(2).sum()), int(bare[rows].any(2).sum()), fnv(tall[rows])))
 
 
+# Window 1 in the extra lines: the scene and C0/21E1's entry poked ($0139).
+WINDOW_CASES = {'iris': ('5', '01'), 'disc': ('423', '09')}
+DISC = (0x7C, 0x06, 0x27)       # C0/2589's circle: its centre on the 256 view and its radius
+
+
+def window(case, tmp):
+    scene, entry = WINDOW_CASES[case]
+    args = ['--scene', scene, '--walkscript', '.:200']
+    on = run(args, 150, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case,
+             {'CT_NOPACE': '1', 'CT_POKEWRAM': '7E0139=' + entry, 'CT_POKEWRAM_AT': '100'})
+    off = run(args, 150, ini(tmp, 'd', 'display', 'sides'), tmp, 'o' + case, {'CT_NOPACE': '1'})
+    if on is None or off is None:
+        return 'display-tall: %s: a picture is missing' % case
+    dump = os.environ.get('DISPLAY_TALL_DUMP')
+    if dump:
+        from PIL import Image
+        os.makedirs(dump, exist_ok=True)
+        for nm, a in (('window', on), ('none', off)):
+            Image.fromarray(np.ascontiguousarray(a)).save(os.path.join(dump, '%s_%s.png' % (case, nm)))
+    H, W = on.shape[:2]
+    vy = (H - 224) // 2
+    if case == 'disc':
+        r = int((DISC[2] ** 2 - DISC[1] ** 2) ** .5)    # (its half width on the view's first line)
+        a, b = (W - 256) // 2 + DISC[0] - r, (W - 256) // 2 + DISC[0] + r + 1
+        return ('display-tall: disc %dx%d: columns %d-%d of the %d lines above the view: %d lit px (without the window %d)'
+                % (W, H, a, b - 1, vy, int(on[:vy, a:b].any(2).sum()), int(off[:vy, a:b].any(2).sum())))
+    def cols(y0, y1):
+        c = np.nonzero((on[y0:y1] != off[y0:y1]).any(2).any(0))[0]
+        return '%d-%d' % (c.min(), c.max()) if len(c) else 'none'
+    return ('display-tall: iris %dx%d: columns %s above the view, %s on its first line; %s on its last line, %s below it'
+            % (W, H, cols(0, vy), cols(vy, vy + 1), cols(vy + 223, vy + 224), cols(vy + 224, H)))
+
+
 def one(case, tmp):
+    if case in WINDOW_CASES:
+        return window(case, tmp)
     if case in TITLE_CASES:
         return title(case, tmp)
     if case in STAGE_CASES:

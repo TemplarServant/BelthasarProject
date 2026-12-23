@@ -11,6 +11,9 @@ the picture; (2) the gate's iris stays on its gate where the field holds its ori
 line lower than the SNES's, which would leave the window rows on the SNES's lines). src/field.c fieldCh5Rows /
 fillWinRowsHold. Regression check: options-fill-bottom-lines-window-rows-follow-the-picture.
 
+And (3), scene 1 with `FF 9A`'s circle armed ($0139 = 09 poked at frame 150; loc 001's own script uses the op): the window on
+BG3 moves with the held origin too (issue #435).
+
 Two interactive runs of scene 8's gate show (CT_OVERLAY_SHOT forces the interactive presentation the mod needs; --selftest
 lets CT_CALLFN start Taban's show; the state is the recipe fxf_scene8_taban_moving's), the mod on and the mod off. Printed:
 
@@ -37,6 +40,7 @@ AT = [(2000, '008, the gate\'s iris', 210),
       (3500, '071, the arrival\'s iris', 210)]
 UNCOVER = (2250, 2310, 131, 144)                # (the box up, the box closed, the lines the lowered box uncovers)
 LAST = max(f for f, _, _ in AT)
+DISC = (260, '001, the disc over BG3', 210)     # (its own pair of runs)
 WALK = 'i:110,' + ','.join(['a:1,i:29'] * 120)   # (field-scene8-gate-portal-draws-inside-window's drive)
 
 
@@ -54,6 +58,17 @@ def run(tmp, tag, fill):
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def run_disc(tmp, tag, fill):
+    ini = os.path.join(tmp, tag + '.ini')
+    with open(ini, 'w') as fh:
+        fh.write('[video]\nwidescreen=off\nfill_bottom_lines=%d\ninterpolation=0\n' % fill)
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_POKEWRAM='7E0139=09',
+               CT_POKEWRAM_AT='150', CT_SETTINGS=ini, CT_SHOTS=os.path.join(tmp, tag), CT_SHOTS_AT=str(DISC[0]), CT_SHOTS_EXIT='1',
+               CT_OVERLAY_SHOT=os.path.join(tmp, tag + '_end.bmp') + '@%d:9' % (DISC[0] + 30))
+    return subprocess.Popen([FIELD, '--assets', 'ct_assets.dat', '--scene', '1', '--walkscript', '.:400'], cwd=ROOT, env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def load(tmp, tag, f):
     d = open(os.path.join(tmp, '%s_f%d.raw' % (tag, f)), 'rb').read()
     w, h = (int(v) for v in np.frombuffer(d[:8], np.uint32))
@@ -65,8 +80,12 @@ def main():
         procs = [run(tmp, 'on', 1), run(tmp, 'off', 0)]
         for p in procs:
             p.wait()
-        for f, what, k in AT:
-            on, off = load(tmp, 'on', f), load(tmp, 'off', f)
+        procs = [run_disc(tmp, 'don', 1), run_disc(tmp, 'doff', 0)]
+        for p in procs:
+            p.wait()
+        for f, what, k in AT + [DISC]:
+            pre = 'd' if (f, what, k) == DISC else ''
+            on, off = load(tmp, pre + 'on', f), load(tmp, pre + 'off', f)
             n = int((on[1:k + 1] != off[0:k]).any(axis=2).sum())
             print('fill-win: f%d (%s): rows 1-%d of the mod-on picture against the mod-off one a line lower: %d px differ'
                   % (f, what, k, n))
