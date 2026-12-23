@@ -19,6 +19,7 @@
 #include "field_hd.h"
 #include "field_sprite.h"
 #include "sheet.h"
+#include "draw_list.h"
 #include "battle_pieces.h"
 #include "field_ram.h"
 
@@ -247,7 +248,7 @@ int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, in
 // Stage 2 of the OAM renderer (disasm/notes/oam.md): the field's sprites drawn from what the PPU draws them from -- the
 // OAM mirror ($7E:0700-$091F, move.c ctOamStage2Copy), the OBJ tiles in the VRAM image (g_fieldVram; OBSEL 00, tile t
 // at word t * 16) and the OBJ palettes in CGRAM (row 8 + the attribute's bits 1-3). Entries go from 127 to 0; each
-// pixel meets the BG by its entry's priority (bits 4-5) through spritePixels; each entry's tag (CtFieldOamTag) names
+// pixel meets the BG by its entry's priority (bits 4-5) through spritePixels; the draw list (draw_list.h) names
 // its object. The per-line limits are the PPU's (ppu_evaluateSprites): the first 32 entries in range, their slivers
 // fetched from the last kept back, at most 34.
 // A fight's boot shows the field's last OAM upload: the boot's NMI uploads no OAM (`$7E` = 0, CD/09F1) until the band's
@@ -296,14 +297,21 @@ void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, cons
     q->pal = (uint8_t)((attr >> 1) & 7); q->prio = (uint8_t)((attr >> 4) & 3);
     q->owner = -1; q->ownerX = q->ownerY = 0; q->gated = 0;
     q->sheet = -1; q->frame = q->unit = 0;
-    int obj = -1, frame = 0, unit = 0;
-    if (CtFieldOamTag(e, &obj, &frame, &unit) && obj >= 0 && obj < CtSceneActorCount(vm)) {
-      int pl, sp, ax, ay, fa; CtSceneActor(vm, obj, &pl, &sp, &ax, &ay, &fa);
-      if (!boot) {
-        q->owner = (int16_t)obj; q->ownerX = (int16_t)ax; q->ownerY = (int16_t)ay;
-        q->gated = CtSceneActorColorGated(vm, obj) != 0;
-      }
-      if (frame != 0xFF) { q->sheet = (int16_t)sp; q->frame = (uint8_t)frame; q->unit = (uint8_t)unit; }   // (FF: nobody knows)
+  }
+  fo->nfig = 0;
+  const CtFieldDrawList* const list = CtFieldDraws();
+  for (int i = 0; i < list->n; i++) {
+    const CtFieldDraw* d = &list->e[i];
+    if (!d->count || d->first + d->count > 128 || d->obj >= CtSceneActorCount(vm)) continue;
+    int pl, sp = -1, ax, ay, fa, x, y;
+    CtSceneActor(vm, d->obj, &pl, &sp, &ax, &ay, &fa);
+    if (d->by != d->obj) { sp = -1; if (d->by >= 0 && d->by < CtSceneActorCount(vm)) CtSceneActor(vm, d->by, &pl, &sp, &x, &y, &fa); }
+    fo->fig[fo->nfig++] = (CtFrameFigure){ d->obj, (int16_t)sp, d->first, d->count };
+    for (int k = 0; k < d->count; k++) {
+      CtFrameObj* q = &fo->e[d->first + k];
+      q->owner = d->obj; q->ownerX = (int16_t)ax; q->ownerY = (int16_t)ay;
+      q->gated = CtSceneActorColorGated(vm, d->obj) != 0;
+      if (sp >= 0) { q->sheet = (int16_t)sp; q->frame = d->frame; q->unit = (uint8_t)(d->unit + k); }
     }
   }
   // The VRAM the NMI shows this mirror with: the NMI that ships the mirror (C0/EB8C -> C0/B1B2) first sends the upload
@@ -352,11 +360,10 @@ static void fieldObjIdReport(void) {
     printf("idcheck: %-7s figures %ld agree %ld | another frame %ld, some units %ld, no unit %ld, no sheet %ld | hidden %ld\n", NAME[k],
            g_idc[k].figs, g_idc[k].ok, g_idc[k].other, g_idc[k].part, g_idc[k].none, g_idc[k].nosheet, g_idc[k].hidden);
 }
-static int idcUnitsEqual(const CtFrameObjs* fo, int owner, const uint8_t* sb, uint32_t sl, int frame, int* n, int* named) {
+static int idcUnitsEqual(const CtFrameObjs* fo, const CtFrameFigure* g, const uint8_t* sb, uint32_t sl, int frame, int* n, int* named) {
   int eq = 0; *n = 0; *named = 1;
-  for (int e = 0; e < 128; e++) {
+  for (int e = g->first; e < g->first + g->count; e++) {
     const CtFrameObj* q = &fo->e[e];
-    if (q->owner != owner) continue;
     uint8_t want[256]; int same = q->size == 16;
     if (!ctSheetUnitPixels(sb, sl, frame < 0 ? q->frame : frame, q->unit, want)) *named = 0;
     for (int p = 0; same && p < 256; p++) {
@@ -414,24 +421,21 @@ void fieldPieceIdCheck(const CtFramePieces* fp, const CtFrameObjs* fo, CtAssets*
 void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene) {
   const int on = idcOn();
   if (!on) return;
-  uint8_t done[64] = { 0 };
-  for (int e = 0; e < 128; e++) {
-    const CtFrameObj* q = &fo->e[e];
-    if (q->owner < 0 || q->owner >= 64 || done[q->owner]) continue;
-    done[q->owner] = 1;
+  for (int i = 0; i < fo->nfig; i++) {
+    const CtFrameFigure* const fig = &fo->fig[i]; const CtFrameObj* const q = &fo->e[fig->first];
     const int g = q->sheet < 0 ? 1 : q->sheet < 7 ? 0 : q->sheet < 256 ? 1 : 2;       // (an unknown sheet: under people, "no sheet")
     uint32_t sl = 0; const uint8_t* sb = q->sheet < 0 ? NULL : CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)q->sheet, &sl);
-    int n, named, eq = idcUnitsEqual(fo, q->owner, sb, sl, -1, &n, &named), as = -1;
+    int n, named, eq = idcUnitsEqual(fo, fig, sb, sl, -1, &n, &named), as = -1;
     const char* why;
     int seen = 0;
-    for (int k = e; k < 128 && !seen; k++) {
+    for (int k = fig->first; k < fig->first + fig->count && !seen; k++) {
       const CtFrameObj* p = &fo->e[k];
-      seen = p->owner == q->owner && p->x > -16 && p->x < 256 && (p->y < 224 || p->y > 256 - 16);
+      seen = p->x > -16 && p->x < 256 && (p->y < 224 || p->y > 256 - 16);
     }
     if (!seen) { g_idc[g].hidden++; continue; }
     g_idc[g].figs++;
     if (named && eq == n) { g_idc[g].ok++; continue; }
-    for (int f = 0; sb && f < sb[1] && as < 0; f++) { int m, nm; if (idcUnitsEqual(fo, q->owner, sb, sl, f, &m, &nm) == m && nm) as = f; }
+    for (int f = 0; sb && f < sb[1] && as < 0; f++) { int m, nm; if (idcUnitsEqual(fo, fig, sb, sl, f, &m, &nm) == m && nm) as = f; }
     if (as >= 0) { g_idc[g].other++; why = "another frame"; }
     else if (!named) { g_idc[g].nosheet++; why = "no sheet"; }
     else if (eq) { g_idc[g].part++; why = "some units"; }

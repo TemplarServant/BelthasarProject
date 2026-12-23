@@ -1898,7 +1898,8 @@ void CtFieldSceneCopyTiles(void* h, int sl, int st, int el, int eb, int dl, int 
 // Sprite compositor: ports assets/sprites.py compose_frame. The packed blob is
 // [size u8][nframes u8][ntiles u16] palette(16*RGB) tiles(ntiles*64) then per frame
 // units*4 chip u16 + units*2 signed offset bytes. Each of the 4 chips per unit is a
-// quadrant (TL/TR/BL/BR); chip low 11 bits = source tile, 0x4000 flip-x, 0x8000 flip-y.
+// quadrant (TL/TR/BL/BR); chip low 11 bits = source tile, 0x4000 flip-x. (Bit 15,
+// set in some frames' records, is read by nobody: the drain tests `BIT #4000` alone, C0/CC5F and 14 other places.)
 // (Eleven: the anim drain's two copiers mask the record's word with `AND #07FF`, C0/E687 and C0/E534, and take the
 // tile from $CF:($CD + tile*32). Ayla's pack has 1120 tiles and 29 of her frames use tiles $400-$45F; with ten bits they
 // were drawn from the tiles 1024 below -- playthrough leg 126's end, her frames 1D / 1E.)
@@ -1941,7 +1942,7 @@ int CtComposeSpriteHalves(const uint8_t* blob, uint32_t blobLen, int frame, uint
     int chip = fr[k * 2] | (fr[k * 2 + 1] << 8);
     int src = chip & 0x7FF;
     if (src >= ntiles) continue;
-    int fx = chip & 0x4000, fy = chip & 0x8000;
+    int fx = chip & 0x4000;
     int lx = (k & 1) ? 8 : 0, ly = (k & 2) ? 8 : 0;      // k%4: 0 TL,1 TR,2 BL,3 BR
     int ox = (int8_t)offs[(k / 4) * 2], oy = (int8_t)offs[(k / 4) * 2 + 1];
     int u = k / 4;                                       // the unit = the ROM's OBJ tile t
@@ -1949,7 +1950,7 @@ int CtComposeSpriteHalves(const uint8_t* blob, uint32_t blobLen, int frame, uint
     const uint8_t* tile = tiles + (uint32_t)src * 64;
     for (int y = 0; y < 8; y++)
       for (int x = 0; x < 8; x++) {
-        uint8_t v = tile[(fy ? 7 - y : y) * 8 + (fx ? 7 - x : x)];
+        uint8_t v = tile[y * 8 + (fx ? 7 - x : x)];
         if (!v) continue;
         int px = ox + lx + x + CT_SPR_OX, py = oy + ly + y + CT_SPR_OY;
         // The first unit is in front: unit k is the ROM's OBJ tile t = k, the OAM build copies the tiles in t order

@@ -13877,7 +13877,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "drawlist: 301 passes, 4478 objects, 78 refused, 18804 entries (335 changed after their copy): the mirror differs on 0, an owner on 0"
+        "drawlist: 301 passes, 4478 objects, 78 refused, 18804 entries (335 changed after their copy): the mirror differs on 0"
       ],
       "pin": [
         "^drawlist: "
@@ -13925,7 +13925,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "drawlist: 5707 passes, 28320 objects, 93 refused, 131664 entries (230 changed after their copy): the mirror differs on 0, an owner on 0"
+        "drawlist: 5707 passes, 28320 objects, 93 refused, 131664 entries (230 changed after their copy): the mirror differs on 0"
       ],
       "pin": [
         "^drawlist: "
@@ -33222,20 +33222,20 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "frame = cls == 3 ? 0 : held != 0xFF ? held : r[FV_OBJ_FRAME + obj];",
-          "replace": "frame = g_ctAnimShown[obj >> 1] != 0xFF ? g_ctAnimShown[obj >> 1] : r[FV_OBJ_FRAME + obj];   /* MUT */",
+          "find": "  if (of.by < 0) of = (CtRecordOf){ -1, 0xFF, 0 };",
+          "replace": "  if (of.by < 0) of = (CtRecordOf){ -1, 0xFF, 0 };\n  of.frame = r[FV_OBJ_FRAME + obj];   /* MUT: the frame committed, not the one the records hold */",
           "why": "The live records of a party back from a fight come from C0/CB0A, not from the drain's template: the last template's frame is the one before the fight."
         },
         {
           "file": "src/move.c",
-          "find": "*ctRecordFrame(r, idx) = r[FV_OBJ_FRAME + idx];",
-          "replace": "*ctRecordFrame(r, idx) = 0xFF;   /* MUT */",
+          "find": "(CtRecordOf){ (int16_t)(idx >> 1), r[FV_OBJ_FRAME + idx], (uint8_t)e };        // (THE RECORD'S WRITER)",
+          "replace": "(CtRecordOf){ -1, 0xFF, 0 };   /* MUT */",
           "why": "$0F01,X is not always what is on the screen: at f489, back from the fight, the enemy's reads 0 while its records and tiles are frame 4's."
         },
         {
           "file": "src/field_sprite.c",
-          "find": "q->unit = (uint8_t)unit;",
-          "replace": "q->unit = (uint8_t)(unit ^ 1);   /* MUT */",
+          "find": "q->unit = (uint8_t)(d->unit + k);",
+          "replace": "q->unit = (uint8_t)((d->unit + k) ^ 1);   /* MUT */",
           "why": "The OAM copy takes an object's records in order, so an entry's unit is its record's number."
         }
       ]
@@ -33273,13 +33273,58 @@
       ],
       "tier": "quick",
       "timeout_s": 60,
-      "notes": "Scene 0E2's script puts two pairs of enemies in the same slot: objects 17 and 21, and 18 and 22, have one $1700,X and one $0D00,X, so both show the frame the last one wrote to the records and the tiles. The id of a sprite's frame therefore belongs to the record set, not to the object. With it every visible figure agrees, here and in all 512 scenes entered cold (160,794 figures in their first 120 frames, 2026-12-22). See field-sprite-ids-name-the-live-tiles.",
+      "notes": "Scene 0E2's script puts two pairs of enemies in the same slot: objects 17 and 21, and 18 and 22, have one $1700,X and one $0D00,X, so both show the frame the last one wrote to the records and the tiles. The id of a sprite's frame therefore belongs to the record set, not to the object. With it every visible figure agrees, here and in all 512 scenes entered cold (160,794 figures in their first 120 frames, 2026-12-22). See field-sprite-ids-name-the-live-tiles. ==== MUTATION [0] RE-TARGETED 2026-12-23 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "  return &g_ctRecordFrame[((r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8)) >> 3) & 0x7F];",
-          "replace": "  return &g_ctRecordFrame[(idx >> 1) & 0x7F];   /* MUT: by object */",
+          "find": "  return &g_ctRecord[(((r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8)) >> 3) + e) & 0x7F];",
+          "replace": "  return &g_ctRecord[((idx >> 1) + e) & 0x7F];   /* MUT: by object */",
           "why": "By object, objects 21 and 22 are tagged with their own frame while the records hold the frame of 17 and 18."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-records-over-the-next-sets",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "325",
+        "--play",
+        "w:20;u:120;w:100"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids4",
+        "CT_SHOTS_AT": "300",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 301 agree 301 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 1468 agree 1468 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 264"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "Scene 0x145: a 12-piece sprite's records ($7F:4BC0 + $1700,X, 12 * 8 bytes) run over the next two sets, so the objects of those sets show another object's sheet. Whose picture an entry shows is therefore kept by the record: its writer, that writer's frame, the piece (move.c g_ctRecord). disasm/notes/object_list_above_oam.md sec. 8.",
+      "mutations": [
+        {
+          "file": "src/field_sprite.c",
+          "find": "if (d->by != d->obj) { sp = -1;",
+          "replace": "if (0) { sp = -1;   /* MUT: the sheet is the object's own */",
+          "why": "The sheet taken from the object, not from who wrote its records: the figures over another's records name a wrong sheet."
         }
       ]
     },
@@ -33322,8 +33367,8 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "cls == 3 ? 0 : held != 0xFF",
-          "replace": "held != 0xFF",
+          "find": "cls == 3 ? (CtRecordOf){ (int16_t)(obj >> 1), 0, 0 } : *ctRecord(r, obj, 0);",
+          "replace": "*ctRecord(r, obj, 0);   /* MUT */",
           "why": "After the menu's reload $0F01,X is FF and no template writes a 24-piece sprite's records again: the id is lost."
         }
       ]
@@ -33353,15 +33398,46 @@
       ],
       "tier": "quick",
       "timeout_s": 60,
-      "notes": "F5, a walk to the right, F9 (the debug snapshot): the WRAM, the OBJ tiles and the sprite records go back to the F5's, so what the port knows of the records' frames (move.c g_ctRecordFrame) is another moment's and must be forgotten; the tag then takes the object's own $0F01,X. Without it Crono, who stands still after the F9, kept the walk's frame: 301 figures of 601. See field-sprite-ids-name-the-live-tiles.",
+      "notes": "F5, a walk to the right, F9 (the debug snapshot): the WRAM, the OBJ tiles and the sprite records go back to the F5's, so what the port knows of the records (move.c g_ctRecord) is another moment's: it is worked out again from the image (CtObjRecordsFromImage). Without it Crono, who stands still after the F9, kept the walk's frame: 301 figures of 601. See field-sprite-ids-name-the-live-tiles.",
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "  CtObjRecordFramesForget();                         // (the image's records are another moment's)\n",
+          "find": "  if (sc->mem) CtObjRecordsFromImage(sc->mem->s);     // (the image's records are another moment's)\n",
           "replace": "  /* MUT */\n",
           "why": "The records the snapshot brings back hold other frames than the ones written just before it."
         }
       ]
+    },
+    {
+      "name": "field-sprite-ids-after-a-snapshot-with-fewer-objects",
+      "argv": [
+        "python",
+        "tools/field_ids_f9.py",
+        "130",
+        "w:50;u:50;r:40;w:400",
+        "60",
+        "120"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/field_ids_f9.py"
+      ],
+      "expect": [
+        "field-ids-f9: loaded",
+        "idcheck: party   figures 601 agree 601 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 1202 agree 1202 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 62"
+      ],
+      "pin": [
+        "^idcheck: ",
+        "^field-ids-f9: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "Scene 0x82: between the F5 and the F9 other objects come into the picture, so the draw list of the moment before the load names entries the snapshot's objects do not have. The load clears it (move.c CtObjRecordsFromImage). disasm/notes/object_list_above_oam.md sec. 8.",
+      "mutations": []
     },
     {
       "name": "field-hd-art-behind-the-map-and-under-its-foreground",
@@ -61396,12 +61472,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a standing sprite keeps the priority its template took, as on the cartridge: the guard stays in front of the arch the scroll brings over him",
-      "notes": "A SPRITE'S PRIORITY ON THE SCREEN IS ITS TEMPLATE'S. Each piece's OAM attribute (the record's +7) is written by the anim drain's template alone -- `$0F81,Y | $0D01,Y` ORed with `$0C00,Y` or `$0C01,Y` (C0/CD47.., D4C6..: anim_drain_cad9.md sec. 10, 13) -- and the draw pass's emitters store only the position (+0 / +1). So when the mover (C0/AD90) or an op 0x8E changes an object's pair, the screen keeps the old priority until that object's next template: the next animation frame the drain serves. The port read the live pair at every draw. MEASURED on the rule's cartridge, playthrough leg 32 (the cell block), f7495-f7504: object 5's pair `$0C0A` / `$0C0B` reads 20 20 (behind the BG's priority tiles) while its four OAM pieces (tiles 168-16E, at (118,94) (122,78) (122,110) (134,94)) carry priority 3; nothing re-templates it (its frame stands), and as the camera follows the lead the arch scrolls down over his head -- he stays in front of it. The port drew him behind (16 px growing to 81 over ten frames). Graded on f7504 at the field's lag (`lag=-2`). RE-PIN only with the cartridge's picture in hand.",
+      "notes": "A SPRITE'S PRIORITY ON THE SCREEN IS ITS TEMPLATE'S. Each piece's OAM attribute (the record's +7) is written by the anim drain's template alone -- `$0F81,Y | $0D01,Y` ORed with `$0C00,Y` or `$0C01,Y` (C0/CD47.., D4C6..: anim_drain_cad9.md sec. 10, 13) -- and the draw pass's emitters store only the position (+0 / +1). So when the mover (C0/AD90) or an op 0x8E changes an object's pair, the screen keeps the old priority until that object's next template: the next animation frame the drain serves. The port read the live pair at every draw. MEASURED on the rule's cartridge, playthrough leg 32 (the cell block), f7495-f7504: object 5's pair `$0C0A` / `$0C0B` reads 20 20 (behind the BG's priority tiles) while its four OAM pieces (tiles 168-16E, at (118,94) (122,78) (122,110) (134,94)) carry priority 3; nothing re-templates it (its frame stands), and as the camera follows the lead the arch scrolls down over his head -- he stays in front of it. The port drew him behind (16 px growing to 81 over ten frames). Graded on f7504 at the field's lag (`lag=-2`). RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] RE-TARGETED 2026-12-23 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/field_sprite.c",
-          "find": "      q->gated = CtSceneActorColorGated(vm, obj) != 0;",
-          "replace": "      q->gated = CtSceneActorColorGated(vm, obj) != 0;\n      q->prio = (uint8_t)((m7[FV_OBJ_PRIO + obj * 2] >> 4) & 3);   /* MUT: the live pair */",
+          "find": "      q->gated = CtSceneActorColorGated(vm, d->obj) != 0;",
+          "replace": "      q->gated = CtSceneActorColorGated(vm, d->obj) != 0;\n      q->prio = (uint8_t)((m7[FV_OBJ_PRIO + d->obj * 2] >> 4) & 3);   /* MUT: the live pair */",
           "why": "the pieces' attributes are the template's; the emitters do not rewrite them"
         }
       ]
@@ -61430,12 +61506,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a walking follower keeps the priority its template took until its next animation frame, as on the cartridge",
-      "notes": "A SPRITE'S PRIORITY ON THE SCREEN IS ITS TEMPLATE'S. Each piece's OAM attribute (the record's +7) is written by the anim drain's template alone -- `$0F81,Y | $0D01,Y` ORed with `$0C00,Y` or `$0C01,Y` (C0/CD47.., D4C6..: anim_drain_cad9.md sec. 10, 13) -- and the draw pass's emitters store only the position (+0 / +1). So when the mover (C0/AD90) or an op 0x8E changes an object's pair, the screen keeps the old priority until that object's next template: the next animation frame the drain serves. The port read the live pair at every draw. Playthrough leg 21 (the Truce Inn), f1500-f1503: Lucca, following, has walked off a tile whose pair puts her feet's pieces behind the floor's edge; on the cartridge the row of her feet at y 191 stays hidden until her next animation frame is staged, in the port it showed at once (10 px on four pictures). Graded on f1500 at the field's lag (`lag=-2`). RE-PIN only with the cartridge's picture in hand.",
+      "notes": "A SPRITE'S PRIORITY ON THE SCREEN IS ITS TEMPLATE'S. Each piece's OAM attribute (the record's +7) is written by the anim drain's template alone -- `$0F81,Y | $0D01,Y` ORed with `$0C00,Y` or `$0C01,Y` (C0/CD47.., D4C6..: anim_drain_cad9.md sec. 10, 13) -- and the draw pass's emitters store only the position (+0 / +1). So when the mover (C0/AD90) or an op 0x8E changes an object's pair, the screen keeps the old priority until that object's next template: the next animation frame the drain serves. The port read the live pair at every draw. Playthrough leg 21 (the Truce Inn), f1500-f1503: Lucca, following, has walked off a tile whose pair puts her feet's pieces behind the floor's edge; on the cartridge the row of her feet at y 191 stays hidden until her next animation frame is staged, in the port it showed at once (10 px on four pictures). Graded on f1500 at the field's lag (`lag=-2`). RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] RE-TARGETED 2026-12-23 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/field_sprite.c",
-          "find": "      q->gated = CtSceneActorColorGated(vm, obj) != 0;",
-          "replace": "      q->gated = CtSceneActorColorGated(vm, obj) != 0;\n      q->prio = (uint8_t)((m7[FV_OBJ_PRIO + obj * 2] >> 4) & 3);   /* MUT: the live pair */",
+          "find": "      q->gated = CtSceneActorColorGated(vm, d->obj) != 0;",
+          "replace": "      q->gated = CtSceneActorColorGated(vm, d->obj) != 0;\n      q->prio = (uint8_t)((m7[FV_OBJ_PRIO + d->obj * 2] >> 4) & 3);   /* MUT: the live pair */",
           "why": "the pieces' attributes are the template's; the emitters do not rewrite them"
         }
       ]
@@ -62190,12 +62266,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the lead's pieces keep the OBJ priority his template took, like every other object's",
-      "notes": "THE LEAD'S PIECES KEEP THEIR TEMPLATE'S PRIORITY TOO. A piece's attribute is written by the template alone (C0/CD47..: `$0F81,Y | $0D01,Y` and one of `$0C00,Y` / `$0C01,Y`); the emitters store positions. The actor loop already drew every object with the pair its last template took (move.c CtAnimShownPrio); the lead's own draw read `$0C00,X` live. MEASURED on the rule's cartridge, playthrough leg 26 (walking up into the door before loc 0C6; from the state cut on f7200): the step commit's `$0C02` / `$0C03` = 20 20 on f7270 (C0/9D62) while his four pieces, OAM 36-39, still carry attribute 3A -- priority 3, in front of the door frame's priority tiles (BG1 words 71xx / 31xx) -- on pictures f7272-f7275; the port put his outline behind them (23 px each, columns 119-121 and 134-135). Graded on f7272: 0 px. RE-PIN only with the cartridge's picture in hand.",
+      "notes": "THE LEAD'S PIECES KEEP THEIR TEMPLATE'S PRIORITY TOO. A piece's attribute is written by the template alone (C0/CD47..: `$0F81,Y | $0D01,Y` and one of `$0C00,Y` / `$0C01,Y`); the emitters store positions. The actor loop already drew every object with the pair its last template took (move.c CtAnimShownPrio); the lead's own draw read `$0C00,X` live. MEASURED on the rule's cartridge, playthrough leg 26 (walking up into the door before loc 0C6; from the state cut on f7200): the step commit's `$0C02` / `$0C03` = 20 20 on f7270 (C0/9D62) while his four pieces, OAM 36-39, still carry attribute 3A -- priority 3, in front of the door frame's priority tiles (BG1 words 71xx / 31xx) -- on pictures f7272-f7275; the port put his outline behind them (23 px each, columns 119-121 and 134-135). Graded on f7272: 0 px. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] RE-TARGETED 2026-12-23 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/field_sprite.c",
-          "find": "      q->gated = CtSceneActorColorGated(vm, obj) != 0;",
-          "replace": "      q->gated = CtSceneActorColorGated(vm, obj) != 0;\n      q->prio = (uint8_t)((m7[FV_OBJ_PRIO + obj * 2] >> 4) & 3);   /* MUT: the live pair */",
+          "find": "      q->gated = CtSceneActorColorGated(vm, d->obj) != 0;",
+          "replace": "      q->gated = CtSceneActorColorGated(vm, d->obj) != 0;\n      q->prio = (uint8_t)((m7[FV_OBJ_PRIO + d->obj * 2] >> 4) & 3);   /* MUT: the live pair */",
           "why": "a piece's attribute is written by the template alone (C0/CD47..): $0C00,X reaches the screen at the next template"
         }
       ]

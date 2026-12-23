@@ -22,15 +22,22 @@ typedef struct CtFrameObj {
   uint8_t hflip, vflip;
   uint8_t pal;          // row of CtFrameObjs.pal (0..7)
   uint8_t prio;         // 0..3 against the map's layers
-  int16_t owner;        // the field object it belongs to, or -1 (no tag, or a fight's boot)
+  int16_t owner;        // the field object it belongs to, or -1 (none, or a fight's)
   int16_t ownerX, ownerY;   // that object's position (the frames between follow it)
   uint8_t gated;        // the object takes the colour window's clip
   int16_t sheet;        // what it shows: a sprite sheet (CT_ASSET_SPRITE's id), or -1 where nobody knows (sheet 0 is Crono's)
   uint8_t frame, unit;  // ...the sheet's frame (the facing is in it) and which of the frame's 16x16 units
 } CtFrameObj;
 
+// One of the field's figures: a run of the entries, from the draw list (draw_list.h).
+typedef struct CtFrameFigure {
+  int16_t obj, sheet;        // the object, and the sheet its pieces show (-1: nobody knows)
+  uint8_t first, count;      // its entries
+} CtFrameFigure;
+
 typedef struct CtFrameObjs {
   CtFrameObj e[128];
+  CtFrameFigure fig[64]; int nfig;   // (none in a fight nor on the overworld)
   uint8_t tilePx[512][64];   // the OBJ tiles as colour indexes (0 = clear), row by row
   uint8_t pal[8][16 * 3];    // the OBJ palettes as RGB888
 } CtFrameObjs;
