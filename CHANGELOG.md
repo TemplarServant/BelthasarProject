@@ -16,6 +16,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Frames between (a mod): the map no longer flashes outside that rectangle.
 - Where one character hides another and the scenery hides both, the scenery takes a flash's colour like the rest of the
   map (#430). No room is known to show the difference.
+- A scripted jump whose target is 128 tiles or more away goes the right way, and objects in four scenes move as on the
+  cartridge.
 
 ### Menu
 - With the cursor memory on, the menu opens on a member who is still there: after the party changed, the Equip preview
@@ -73,6 +75,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).
+- field: the script's move commands run one body, the one the tests grade against the ROM; the second copy of their state
+  is gone (#30).
 - Tests: a planted fault whose text is no longer in one place of its file turns the quick tier red, one cut by the time limit
   no longer counts as caught, and the Windows build checks the SDL2 download before it unpacks it.
 

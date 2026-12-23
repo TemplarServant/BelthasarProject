@@ -111,9 +111,10 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     if (g_folInl[o]) {                                  // A26B / A2CE ran in its own op 0xB0 (CtVmPlayerCtlFamily): C0/AAFD only
       sc->folRoamPrev[o] = 1;
       if (g_ranB0[o] && !CT_FOL_ON_B0(o)) { sc->folMoving[o] = 0; continue; }   // called off later in the pass
-      sc->fx[o] += g_folVx[o] / 16.0; sc->fy[o] += g_folVy[o] / 16.0;
+      int ivx = (int8_t)w[FV_OBJ_VEL_X + o * 2], ivy = (int8_t)w[FV_OBJ_VEL_Y + o * 2];
+      sc->fx[o] += ivx / 16.0; sc->fy[o] += ivy / 16.0;
       sc->actors[o].x = (int)sc->fx[o]; sc->actors[o].y = (int)sc->fy[o];
-      sc->folMoving[o] = (g_folVx[o] || g_folVy[o]);
+      sc->folMoving[o] = (ivx || ivy);
       sc->hasTask[o] = sc->folMoving[o];
       continue;
     }
@@ -127,12 +128,9 @@ void CtSceneUpdateFollowers(CtScene* sc) {
     int ranThenCalled = g_ranB0[o] && !CT_FOL_ON_B0(o);
     int roaming = ((CT_FOL_ON_B0(o) && !g_landedB0[o]) || ranThenCalled) && w[FV_CAMERA_ALIGN_BUSY] == 0;   // C0/3002 ran, $0138 let it through
     // ...but not a ticket the new function has already issued (the preempt arm C0/6031+6034 cleared $1A80/$1A01
-    // before its visit): a live `cycles` here is the new function's. field_touch_preempt.md.
-    if (sc->folRoamPrev[o] && !roaming && sc->cycles[o] == 0) {   // script/cutscene takes over: release the walk cycle
-      // `hasTask` and `cycles` are one unit, the ROM's $1A80,X (velocity/task) and $1A01,X (step ticket), and are
-      // cleared together (3526 STZ $1A80,X / 3529 STZ $1A01,X). Note: `cycles > 0` with `hasTask == 0` deadlocks
-      // the mover (moveOp yields on `cycles > 0`, the integrator needs `hasTask`).
-      sc->hasTask[o] = 0; sc->cycles[o] = 0;            // 3526 STZ $1A80,X / 3529 STZ $1A01,X
+    // before its visit): a live ticket here is the new function's. field_touch_preempt.md.
+    if (sc->folRoamPrev[o] && !roaming && !w[FV_OBJ_STEP_TICKET + o * 2]) {   // script/cutscene takes over: release the walk cycle
+      sc->hasTask[o] = 0;                               // 3526 STZ $1A80,X / 3529 STZ $1A01,X (already 0 here)
       if (sc->actors[o].animMode == 1) { sc->actors[o].animMode = 0; sc->actors[o].animIndex = 0; sc->actors[o].animGen++; }
     }
     sc->folRoamPrev[o] = roaming;
