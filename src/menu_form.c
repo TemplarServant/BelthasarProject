@@ -1,36 +1,14 @@
 // menu_form.c -- the Form screen (menu screen 5) and the exchange with reserves (screen 7), out of menu.c (D8).
 #include <string.h>
 #include "romview.h"
-#include <stdio.h>
-#include <stdlib.h>   // atoi (config number-strip values)
 #include "menu.h"
 #include "lz.h"            // ct_lz_decompress_bounded: the exchange's BG3 characters (FF/F677's C3/0002)
-#include "scene.h"         // CT_SPR_OX / CT_SPR_OY: the sprite composer's canvas origin (the exchange's figure)
 #include "vwf.h"           // CtVwfBegin / CtVwfRun: C2/57DF / C2/5823, the exchange prompt's proportional text
-#include "tables/menu_icons.h"   // captured OBJ ribbon icons (6 base + 6 selected-highlight, 16x16 RGBA)
-#include "tables/menu_chrome.h"  // BG2 chrome: marble desktop + dark-blue window panels + ribbon box
-#include "tables/menu_shop.h"    // the SHOP screen ($0C): its BG2 chrome, narrow digits and text palettes (captured)
-#include "tables/menu_loader.h"  // the LOAD screen (mode 0 / screen 0x0E): its BG2 plane + the two ROM
-#include "tables/menu_wingrad.h"  // the ROM's window-gradient lists ($FF:BBF2), run through C2/86DD below
-#include "tables/menu_desc.h"   // the ROM's stored item/equip description strings (CC/2EB1, C2/F2F3)
-#include "tables/menu_arrow.h"   // the ribbon selection cursor arrow (OBJ tile 0x22, 16x16, pal7)
-#include "tables/menu_saveform.h" // Save-screen (opt5) BG palette: the slot buttons' grey-marble CGRAM
-#include "tables/menu_opt0.h"     // opt0 Equip/Status detail: element plaques + 48x48 portrait + equip icons
-#include "tables/menu_configgrid.h" // Config screen icon grid: 10 setting icons + checkboxes + speed faces (RGBA)
-#include "tables/menu_itemoverlay.h" // the Item target overlay's BG2 window cells ($FF:C0A6, captured from VRAM)
-#include "tables/menu_itemdetail.h" // Item screen: the grey selection hand cursor (OBJ tile 0x20, pal0, RGBA)
-#include "tables/menu_tech.h"     // Tech screen Single/Dual/Triple category tabs (BG1 tiles 0x164-0x16F)
-#include "tables/menu_romdata.h" // baked menu ROM data (item/tech names, tech tables, config, categories)
-#include "tables/menu_itemuse.h" // baked item-menu Use/Organize data ($7700 props + $CC effect tables)
-#include "tables/menu_equip.h"   // baked equip data: the $7A00/$7B00/$7C00 item pages + the bonus/stat tables
-#include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
 #include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
-#include "menu_priv.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
 
-#define MI_HX  8     /* the Item screen layout's header x (menu.c) */
 
 // ---------------------------------------------------- Screen 5 = Form / party exchange (C2/C621)
 // `cursor` = the slot the hand rests on ($0054); `picked` = the first-picked slot (-1 = none). C2/C649 starts the
@@ -113,9 +91,6 @@ void CtMenuExchWaveInit(uint8_t* m, const uint8_t* rom, long romLen) {
 // VWF (C2/57DF / C2/5823) into the strip $7E:5E00 and laid by C2/FBB4 at BG1 (6, 21) and (6, 23). The prompt's figure:
 // C2/F422 record 0x48 of the type-1 table ($E4:F000 header index 0x4F) at y 202, x 32, attr 20 (C2/F871).
 // menu2_form_screen.md.
-#define MEXCH_FIG_SPR 0x4F
-static int mExchFigOn;
-void CtMenuExchFigure(int on) { mExchFigOn = on; }
 void CtMenuExchPrompt(uint8_t* m, const uint8_t* rom, long romLen) {
   if (!m || !rom || romLen < 0x3FD010) return;
   memset(m + 0x5E00, 0, 0x800);                                    // (the strip as the init left it: zero)
@@ -160,12 +135,10 @@ void CtMenuExchWaveTick(uint8_t* m, const uint8_t* rom, long romLen) {
 }
 // The table the picture reads: the HDMA reads $9240 while the frame is drawn, after this frame's main thread has
 // stepped the task; the rest of the picture is what its NMI uploaded. So BG3's HOFS comes from the step the next frame
-// makes when one is due (CtMenuExchWaveNext, from field.c's schedule of the task). menu2_form_screen.md.
-static int mExchWaveNext;
-void CtMenuExchWaveNext(int due) { mExchWaveNext = due; }
-static void mExchWaveTable(const uint8_t* m, const uint8_t* rom, long romLen, uint8_t* out) {
+// makes when one is due (`due`, from field_menu.c's schedule of the task). menu2_form_screen.md.
+static void mExchWaveTable(const uint8_t* m, const uint8_t* rom, long romLen, int due, uint8_t* out) {
   memcpy(out, m + 0x9240, 32);
-  if (!mExchWaveNext || !rom || romLen < 0x3FF7D8) return;
+  if (!due || !rom || romLen < 0x3FF7D8) return;
   uint8_t f10 = (uint8_t)(m[MR_FORM_WAVE_PHASE] + 1), f11 = (uint8_t)(m[MR_FORM_WAVE_TICK] + 1), d0c = m[MR_BG3_HOFS];   // FF/F716 on copies
   if (!(f11 & 3)) { d0c++; f10 -= 2; }
   int base = d0c | (m[MR_BG3_HOFS + 1] << 8), w = f10 | (f11 << 8), c = (w >> 15) & 1;
@@ -268,158 +241,75 @@ int CtMenuExchSecond(uint8_t* m, const uint8_t* glb, int a) {
   return swapped;
 }
 
-// Screen $07's picture, from the menu's WRAM: BG2 the captured chrome (ctMenuChromeExchTM) under the ramp of list 0
-// with C2/CC4F's dim on the three active panels; BG1 each panel at C2/C784's (column, row); OBJ the members at
-// C2/CDE3's places (C2/CE6E), the hand at cell $54 and the picked cell's second hand ($0D9C); BG3 the wave; the
-// prompt's text and figure. menu2_form_screen.md; tools/menu_exchange_pic_cmp.py compares it with the oracle's.
-void CtMenuRenderExchange(const CtMenuHost* h, uint8_t* fb, int pickBlink) {
-  if (!h || !fb || !h->mem) return;
+// One panel of either screen: C2/CD2B's entry `e` (bit 7 empty, bit 6 locked, else the roster slot).
+static void mFormMemberFill(const uint8_t* mem, uint8_t e, CtFrameFormMember* o) {
+  o->dim = (e & 0xC0) != 0;                                           // 2CC7B AND #00C0
+  if (!(e & 0x80) && mPanelFill(mem, e & 0x3F, &o->panel)) o->pose = CtMenuSprShown(o->panel.charId);
+}
+// Screen $07's picture as its widgets (menu_form_pic.c draws them), from the menu's WRAM: the state is described in
+// menu.h, the part in frame.h. menu2_form_screen.md; tools/menu_exchange_pic_cmp.py compares it with the oracle's.
+void CtMenuExchFill(const CtMenuHost* h, const CtMenuExchState* s, CtFrameExchMenu* f) {
+  memset(f, 0, sizeof *f);
+  if (!h || !h->mem) return;
   const uint8_t* m = h->mem;
-  { static uint16_t scratch[CT_MENU_CHROME_TMW * CT_MENU_CHROME_TMH];
-    memcpy(scratch, ctMenuChromeExchTM, sizeof scratch);
-    for (int r = 0; r < 3; r++) {
-      int dim = (m[MR_FORM_PANEL + r] & 0xC0) != 0;                          // 2CC7B AND #00C0
-      for (int ty = 2 + 6 * r; ty < 8 + 6 * r; ty++)
-        for (int tx = 2; tx <= 15; tx++) {
-          uint16_t* e = &scratch[ty * CT_MENU_CHROME_TMW + tx];
-          int t = *e & 0x3FF;
-          if (!((t >= 0x3DC && t <= 0x3EF) || (t >= 0x300 && t <= 0x313))) continue;
-          *e = (uint16_t)((*e & ~0x1C00) | (dim ? (4 << 10) : 0));
-        }
-    }
-    static uint8_t zero[MW * MH];
-    memset(zero, 1, sizeof zero); mChromeZero = zero;            // (a cell BG2 does not draw is transparent too)
-    mChromeTMPal2L(fb, scratch, 0, ctMenuChromePal, mWinGrad(0), 0);
-    mChromeZero = NULL;
-    // BG3, the wave (CtMenuExchWaveInit / Tick), where BG2's windows leave colour 0. Its map $7E:4E00 (32 x 32, VRAM
-    // $6800), its 2bpp characters $7E:B000 (VRAM $7000), CGRAM from $7E:9480; line y at VOFS $0D0E + 1 and HOFS
-    // $9240[y & 15] (the HDMA). (TMW = 04 masks BG3 by window 2 alone, which is empty here, 255..0; window 1, 16..239,
-    // is the colour math's.)
-    if (m[MR_BG3_VOFS] | m[MR_BG3_VOFS + 1]) {
-      int vofs = (m[MR_BG3_VOFS] | (m[MR_BG3_VOFS + 1] << 8)) & 0x3FF;
-      uint8_t tbl[32]; mExchWaveTable(m, h->rom, h->romLen, tbl);    // (the HDMA's table: the next main-thread step's)
-      for (int y = 0; y < MH; y++) {
-        int hofs = (tbl[2 * (y & 15)] | (tbl[2 * (y & 15) + 1] << 8)) & 0x3FF;
-        int by = (y + 1 + vofs) & 0xFF;                               // (the PPU fetches line y + 1 of the BG)
-        for (int x = 0; x < MW; x++) {
-          if (!zero[y * MW + x]) continue;
-          uint8_t* d = fb + (y * MW + x) * 3;
-          d[0] = d[1] = d[2] = 0;                                       // the backdrop (CGRAM 0) unless BG3 has a colour here
-          int bx = (x + hofs) & 0xFF;
-          int e = m[MR_BG3_MAP_BUF + ((by >> 3) * 32 + (bx >> 3)) * 2] | (m[MR_BG3_MAP_BUF + 1 + ((by >> 3) * 32 + (bx >> 3)) * 2] << 8);
-          int t = e & 0x3FF, pl = (e >> 10) & 7, fx = bx & 7, fy = by & 7;
-          if (e & 0x4000) fx = 7 - fx;
-          if (e & 0x8000) fy = 7 - fy;
-          if (t * 16 + 16 > 0x5000) continue;
-          const uint8_t* g = m + 0xB000 + t * 16 + fy * 2;
-          int ci = ((g[0] >> (7 - fx)) & 1) | (((g[1] >> (7 - fx)) & 1) << 1);
-          if (!ci) continue;
-          int cw = m[MR_CGRAM_SHADOW + (pl * 4 + ci) * 2] | (m[MR_CGRAM_SHADOW + 1 + (pl * 4 + ci) * 2] << 8);
-          int r5 = cw & 31, g5 = (cw >> 5) & 31, b5 = (cw >> 10) & 31;
-          d[0] = (uint8_t)((r5 << 3) | (r5 >> 2)); d[1] = (uint8_t)((g5 << 3) | (g5 >> 2)); d[2] = (uint8_t)((b5 << 3) | (b5 >> 2));
-        }
-      }
-    } }
-  // BG1, the prompt's text (CtMenuExchPrompt): the map buffer's cells (6..13, 21..24) whose tile is the strip's
-  // ($0100-$013F, $7E:5E00 + 32 per tile, 4bpp), in BG1's palette (CGRAM 0 on: the menu's palettes).
-  for (int r = 21; r <= 24; r++)
-    for (int c = 6; c <= 13; c++) {                                   // (the cells C2/FBB4 lays; the init cleared the rest)
-      int e = m[MR_BG1_MAP_BUF + (r * 32 + c) * 2] | (m[MR_BG1_MAP_BUF + 1 + (r * 32 + c) * 2] << 8), t = e & 0x3FF, pl = (e >> 10) & 7;
-      if (t < 0x100 || t >= 0x140) continue;
-      const uint8_t* g = m + 0x5E00 + (t - 0x100) * 32;
-      for (int yy = 0; yy < 8; yy++)
-        for (int xx = 0; xx < 8; xx++) {
-          int fy = (e & 0x8000) ? 7 - yy : yy, fx = (e & 0x4000) ? xx : 7 - xx;
-          int ci = ((g[fy * 2] >> fx) & 1) | (((g[fy * 2 + 1] >> fx) & 1) << 1) | (((g[16 + fy * 2] >> fx) & 1) << 2) |
-                   (((g[17 + fy * 2] >> fx) & 1) << 3);
-          if (!ci) continue;
-          uint8_t* d = fb + ((r * 8 + yy) * MW + c * 8 + xx) * 3;
-          memcpy(d, ctMenuChromePal[pl][ci], 3);
-        }
-    }
-  if (mExchFigOn && h->anySprFrame) {                                  // OBJ, priority 2: over BG1 and BG2 (CtMenuExchFigure)
-    int cx = 0, cy = 0; const uint8_t* b = h->anySprFrame(MEXCH_FIG_SPR, 0, &cx, &cy);
-    if (b) {
-      int bw = b[0], bh = b[1], x0 = 32 - CT_SPR_OX + cx, y0 = 202 - CT_SPR_OY + cy;
-      for (int yy = 0; yy < bh; yy++)
-        for (int xx = 0; xx < bw; xx++) {
-          const uint8_t* s = b + 2 + ((size_t)yy * bw + xx) * 4;
-          int px = x0 + xx, py = y0 + yy;
-          if (!s[3] || px < 0 || px >= MW || py < 0 || py >= MH) continue;
-          memcpy(fb + (py * MW + px) * 3, s, 3);
-        }
-    }
-  }
-  for (int r = 0; r < 3; r++) {                                       // the actives, C2/C784 column 3
-    uint8_t e = m[MR_FORM_PANEL + r];
-    if (e & 0x80) continue;
-    CtMenuPanel p;
-    if (!CtMenuPanelData(h->mem, e & 0x3F, &p)) continue;
-    int y = 8 + r * MP_PITCH, dim = (e & 0x40) ? 1 : 0;
-    mCharPanel(h, fb, MP_X, y, &p, 3 * 8 - MP_X, dim);
-    mPanelAtkDefOne(h, fb, 3 * 8 - MP_X, y + 40, p.charId, dim);
-    mBlitPartySpr(h, fb, p.charId, 116, 56 + r * MP_PITCH, dim);    // C2/CE6E[0 + 2r]
-  }
-  for (int k = 0; k < 4; k++) {                                       // the reserves, column 0x13, from the scroll
-    int ix = m[0x80] + k;
-    if (ix >= 6) break;
-    uint8_t e = m[MR_FORM_PANEL + 3 + ix];
-    if (e & 0x80) continue;
-    CtMenuPanel p;
-    if (!CtMenuPanelData(h->mem, e & 0x3F, &p)) continue;
-    int y = 8 + k * MP_PITCH;
-    mCharPanel(h, fb, MP_X, y, &p, 0x13 * 8 - MP_X, 0);
-    mPanelAtkDefOne(h, fb, 0x13 * 8 - MP_X, y + 40, p.charId, 0);
-    mBlitPartySpr(h, fb, p.charId, 140, 56 + k * MP_PITCH, 0);      // C2/CE6E[6 + 2k]
+  for (int r = 0; r < 3; r++) mFormMemberFill(m, m[MR_FORM_PANEL + r], &f->active[r]);
+  for (int k = 0; k < 4 && m[0x80] + k < 6; k++) {                    // the reserves from the scroll, never dim
+    mFormMemberFill(m, m[MR_FORM_PANEL + 3 + m[0x80] + k], &f->reserve[k]);
+    f->reserve[k].dim = 0;
   }
   // The hand: the graph's (x, y), H-flipped on the reserve column ($56 != 0: C2/E964-E977 `LDA #40 / TSB $0773`). The
-  // picked cell's second hand keeps the word of the pick (C2/8A31 -> $0DA1, C2/8A8B -> $0776). It is the OAM entry
-  // behind the cursor's ($0774 after $0770), so it is drawn first. menu2_form_screen.md.
-  if (m[MR_FORM_PICK_FIRST] != 0xFF && pickBlink) {
+  // picked cell's second hand keeps the word of the pick (C2/8A31 -> $0DA1, C2/8A8B -> $0776).
+  if (m[MR_FORM_PICK_FIRST] != 0xFF && s->pickBlink) {
     int pc = m[MR_PIN_HAND_CELL] & 0x0F; if (pc > 6) pc = 6;
-    mHandFlip = pc >= 3;
-    mHandCursor(h, fb, m[MR_NAV_NODE + pc * 6] + 2, m[MR_NAV_NODE + 1 + pc * 6] - 1);
+    f->picked = (CtFrameHand){ 1, m[MR_NAV_NODE + pc * 6] + 2, m[MR_NAV_NODE + 1 + pc * 6] - 1 };
+    f->pickedFlip = pc >= 3;
   }
   int c = m[0x54] & 0x0F; if (c > 6) c = 6;
-  mHandFlip = m[0x56] != 0;
-  mHandCursor(h, fb, m[MR_NAV_NODE + c * 6], m[MR_NAV_NODE + 1 + c * 6]);
-  mHandFlip = 0;
+  f->nav = (CtFrameHand){ 1, m[MR_NAV_NODE + c * 6], m[MR_NAV_NODE + 1 + c * 6] };
+  f->navFlip = m[0x56] != 0;
+  f->figure = s->figure;
+  // BG3, the wave (CtMenuExchWaveInit / Tick): its map $7E:4E00 (32 x 32, VRAM $6800), its 2bpp characters $7E:B000
+  // (VRAM $7000), CGRAM from $7E:9480; line y at VOFS $0D0E and HOFS $9240[y & 15] (the HDMA's table: the next
+  // main-thread step's).
+  if (m[MR_BG3_VOFS] | m[MR_BG3_VOFS + 1]) {
+    f->wave = 1;
+    f->waveV = (m[MR_BG3_VOFS] | (m[MR_BG3_VOFS + 1] << 8)) & 0x3FF;
+    uint8_t tbl[32]; mExchWaveTable(m, h->rom, h->romLen, s->waveNext, tbl);
+    for (int y = 0; y < 16; y++) f->waveH[y] = (tbl[2 * y] | (tbl[2 * y + 1] << 8)) & 0x3FF;
+    f->waveMap = m + MR_BG3_MAP_BUF;
+    f->waveChr = m + 0xB000;
+    for (int i = 0; i < 32; i++)
+      f->wavePal[i >> 2][i & 3] = (uint16_t)(m[MR_CGRAM_SHADOW + i * 2] | (m[MR_CGRAM_SHADOW + 1 + i * 2] << 8));
+  }
+  // BG1, the prompt's text (CtMenuExchPrompt): the map buffer's cells (6..13, 21..24), those C2/FBB4 lays (the init
+  // cleared the rest), and the strip $7E:5E00.
+  for (int r = 0; r < 4; r++)
+    for (int k = 0; k < 8; k++) {
+      int a = MR_BG1_MAP_BUF + ((21 + r) * 32 + 6 + k) * 2;
+      f->promptCell[r][k] = (uint16_t)(m[a] | (m[a + 1] << 8));
+    }
+  f->promptChr = m + 0x5E00;
 }
 
-void CtMenuRenderForm(const CtMenuHost* h, uint8_t* fb, int cursor, int picked, const uint8_t* panel9,
-                      int pickBlink) {
-  if (!h || !fb) return;
-  // the background (the BG2 chrome) is laid by the caller (CtMenuChrome)
-  // The Form frame is the ribbon's opt-4 hover minus the icon box. The panel text starts at x 72 (tile col 9) on every
-  // panel, the hand left of it. C2/CC4F dims the rows whose $0F02,X entry is locked (bit 6) or empty (bit 7); the array
-  // is compacted (C2/CD2B), so row r shows roster slot panel9[r] & 0x3F. menu2_form_screen.md.
-  { uint8_t local[9]; const uint8_t* pan = panel9;
-    if (!pan) { CtMenuFormPanels(h->mem, h->glb, local); pan = local; }  // ribbon hover: build it here, with the
-                                                                         //   locks (C2/CA3F runs C2/CC4F too)
-    for (int r = 0; r < 3; r++) {
-      if (pan[r] & 0x80) continue;                                        // empty panel: nothing drawn
-      CtMenuPanel p;
-      if (!CtMenuPanelData(h->mem, pan[r] & 0x3F, &p)) continue;
-      int y = 8 + r * MP_PITCH, dim = (pan[r] & 0x40) ? 1 : 0;            // C2/CC4F: locked -> palette 4
-      int tx; CtMenuFormGeom(r, &tx, NULL, NULL);
-      mCharPanel(h, fb, MP_X, y, &p, tx - MP_X, dim);
-      mPanelAtkDefOne(h, fb, tx - MP_X, y + 40, p.charId, dim);           // the 4th row (tile row 6n+6)
-    }
-    mFormSprites(h, fb, pan); }                      // the standing sprites, at C2/CE6E's own anchor
-  // The Exchange icon is the highlight variant of the ribbon's swap-arrows icon (tile base + 0x20), the coloured one.
-  // It is a BG widget, at tile column 11 (MI_HX + 80), flush against the text at column 13.
-  mBlitIcon(fb, ctMenuIconSel[4], MI_HX + 80, 176);
-  mText(h, fb, "Exchange", MI_HX + 96, 184);
+// The Form screen as its widgets: the ribbon's preview (opt 4) is the same part with no hand. C2/CC4F dims the rows
+// whose $0F02,X entry is locked (bit 6) or empty (bit 7), on the ribbon too (C2/CA3F runs it); the array is compacted
+// (C2/CD2B), so row r shows roster slot pan[r] & 0x3F. menu2_form_screen.md.
+void CtMenuFormFill(const CtMenuHost* h, const CtMenuFormState* s, CtFrameFormMenu* f) {
+  memset(f, 0, sizeof *f);
+  if (!h) return;
+  uint8_t pan[9];
+  CtMenuFormPanels(h->mem, h->glb, pan);
+  f->preview = s->preview;
+  for (int r = 0; r < 3; r++) mFormMemberFill(h->mem, pan[r], &f->member[r]);
   // The picked member gets a second hand as well as its sprite pose (anim 0x0B, C2/C973): OAM slot 29 at (+2, -1) from
   // the nav hand, its staging word $7E:0774 alternating with the parked 00E0 every four frames in step with $7E:0DA0
   // (the counter the Item screen's pinned hand uses). Visible on the $0DA0 == 0 half (C2:8A8B places it, C2:E942 parks
   // it).
-  if (picked >= 0 && picked < 3 && pickBlink)
-    mHandCursor(h, fb, 56 + 2, 35 + picked * 48 - 1);
+  if (s->picked >= 0 && s->picked < 3 && s->pickBlink) f->picked = (CtFrameHand){ 1, 56 + 2, 35 + s->picked * 48 - 1 };
   // The anchor is the nav record: the three party cells of $7E:9380 are (0x38, 0x23), (0x38, 0x53), (0x38, 0x83) =
   // (56, 35 + 48*r), the x from C2/CB18 (`LDA #38 / STA $9380 / STA $9386 / STA $938C`). The table is built at run
   // time (the four reserve cells at x = 0xE8 carry roster-dependent neighbours), so the port does not bake it.
-  if (cursor >= 0 && cursor < 3) mHandCursor(h, fb, 56, 35 + cursor * 48);
+  if (s->cursor >= 0 && s->cursor < 3) f->nav = (CtFrameHand){ 1, 56, 35 + s->cursor * 48 };
 }
 
 // The bottom-bar VWF run, defined with the Config screen below (both bars go through C2/F943's renderer); the Tech bar

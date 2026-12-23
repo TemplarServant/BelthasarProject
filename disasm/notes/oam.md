@@ -433,8 +433,9 @@ change yet.
   (move.c ctOamStage2Copy): the records at `$7F:4BC0 + $1700,X` to the group's main cursor (X, the clamped Y, the
   tile, the attribute; 4 / 8 / 12 / 24 pieces), one high byte a group of four from `$7F:4F00,X` (+ `$4F01`, `$4B40`,
   ...). A refused object emits nothing and the next takes its cursor -- the defect of CtBuildFieldOAM's second walk
-  ("C0/B309's stage 2 is a copy" above) does not exist here. CtFieldOamTag(entry): object, the template's frame,
-  piece; -1 for an entry the stale-tail loop hid.
+  ("C0/B309's stage 2 is a copy" above) does not exist here. CtFieldOamTag(entry): object, the frame the
+  record set holds (by `$1700,X`, not the object's last template: C0/CB0A writes records too; a 24-piece sprite's is
+  always 0, C0/E12A's), piece; -1 for an entry the stale-tail loop hid.
 - **C0/B262** (C0/286C's `289B JSR C0/B262`): `LDA #E0 / STA $0701 / $0705 / $0709 / $070D`, entries 0-3 off the
   screen on a location load and the menu's reload (ct_vm.c CtSceneOamHideLow). The draw pass never writes them; the
   overworld (C2/0DD3) and a fight do.
@@ -468,7 +469,8 @@ frame; leg 86 f181-f300 exact but for its load frames f261-f264 (the port's C0/2
 
 ## Stage 2: the field drawn from the OAM mirror (2026-11-17)
 
-field.c fieldOamDraw -- THE DEFAULT since 2026-11-17 (CT_OAMRENDER=0 draws from the sprite sheets instead). The flip
+field.c fieldOamDraw -- THE DEFAULT since 2026-11-17 (the sheet drawer behind CT_OAMRENDER=0
+was removed 2026-12-22; a location with no script, or a run with no ROM image, shows the map alone). The flip
 came when, with it on, the whole suite passed (1094 of 1095, the one an input count), the 140 playthrough legs equalled
 their pins, and the demo differed from the sheet drawer's picture only at f4217, where it is the nearer to the
 cartridge. Entries 127..0 of `$7E:0700-$091F`, their tiles from the

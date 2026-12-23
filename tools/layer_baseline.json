@@ -186,12 +186,6 @@
   "menu_config.c": [
    "scene.h"
   ],
-  "menu_equip.c": [
-   "scene.h"
-  ],
-  "menu_form.c": [
-   "scene.h"
-  ],
   "menu_load.c": [
    "scene.h"
   ],
@@ -240,9 +234,6 @@
   ],
   "seq_race.h": [
    "seq_pic.h"
-  ],
-  "title_intro.c": [
-   "title_intro_mods.c"
   ]
  },
  "raw": {
@@ -251,8 +242,8 @@
   "battle.h": 49,
   "battle_ai.h": 1,
   "battle_command.c": 5,
-  "battle_draw.c": 18,
-  "battle_effects.c": 106,
+  "battle_draw.c": 17,
+  "battle_effects.c": 97,
   "battle_formula.c": 5,
   "battle_hud.c": 4,
   "battle_hud.h": 1,
@@ -282,18 +273,18 @@
   "field_load.c": 5,
   "field_lock.c": 8,
   "field_main.h": 9,
-  "field_menu.c": 60,
+  "field_menu.c": 59,
   "field_menubuf.c": 1,
   "field_menuloop.c": 40,
-  "field_modes.c": 17,
-  "field_nmi.c": 14,
+  "field_modes.c": 16,
+  "field_nmi.c": 6,
   "field_scene.c": 18,
   "field_scene.h": 3,
   "field_setup.c": 17,
   "field_setup.h": 1,
   "field_sfx.c": 6,
   "field_sound.c": 4,
-  "field_sprite.c": 38,
+  "field_sprite.c": 36,
   "field_sprite.h": 3,
   "field_state.c": 15,
   "field_state.h": 1,
@@ -305,10 +296,10 @@
   "field_window.h": 1,
   "field_worldloop.c": 11,
   "hdma_table.c": 2,
-  "host_world.c": 28,
+  "host_world.c": 26,
   "host_world.h": 4,
   "lz.c": 6,
-  "menu.c": 43,
+  "menu.c": 42,
   "menu_config.c": 8,
   "menu_cost.c": 8,
   "menu_form.c": 6,
@@ -342,7 +333,7 @@
   "sound/mixer.c": 2,
   "sound/timing.h": 1,
   "title_intro.c": 1,
-  "title_intro.h": 4,
+  "title_intro.h": 1,
   "vwf.c": 1,
   "wipe.c": 7,
   "world.c": 3,

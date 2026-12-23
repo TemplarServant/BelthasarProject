@@ -42,6 +42,8 @@ void fieldPassObjSlots(void);
 void menuItemPanelPoses(const uint8_t* s7);
 void menuTechPanelPoses(const uint8_t* s7);
 void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t* s);
+void fieldMapBuildA33B(uint8_t* s, int loc);
+void fieldMapBuildPart(uint8_t* s, int loc, int part);   // 1 the header's decode, 2 the image, the cells and the exit plane
 void fieldMapHeaderStage(uint8_t* s, int loc);
 void fieldWindowGradientD52D(uint8_t* w7);
 void fieldEntryTilemapFill(Field* f, int scene);

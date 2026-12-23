@@ -110,11 +110,25 @@ animation stepped by the port's model of the ROM's ticker on a play state of its
 fight). The latch does not draw at once: it writes `$0F01,X` = FF (C0/A902) and the anim drain commits a frame later, or
 many frames later when its deadline defers the object, so an object the sides drew stays theirs past the latch until the
 ROM's draw list holds it, while its foot is outside the view (the attract's Zombor at 087: the torso a frame, the legs
-14). On the world map, an object killed by its own visibility test (C2/78A1: the view plus 16 px -- the new-game
+14). It is drawn by the view's rules: each half at its own OBJ priority (`$0C00,X` / `$0C01,X` bits 4-5), a half of
+priority 0 or 1 behind the map while the object stands in the room (`fieldWideObjsDraw`; the Elder of 032 lost his head
+behind his sofa before, issue #375). On the world map, an object killed by its own visibility test (C2/78A1: the view plus 16 px -- the new-game
 pan's gulls) is drawn on past the 256 columns until it leaves the wide picture: when its script stood on op 0x31 (move +
 animate, the gulls' whole flight) a copy of its block takes that op's steps -- its 16.16 velocity and its anim sub-VM,
 the flaps and the 30-frame glide at their own dwell (`owGhosts` in host_world.c, world.c `CtWorldGhostStep`); the game's state is not
 changed.
+
+Some scripts count on the 256 columns: they place an object just past them and walk it in, or walk it out and hide it there. In
+the sides it appeared or vanished in the open. Those scenes have a row each in `src/field_wide_scenes.c` (issue #50): the soldiers
+of the arrest and the enemies of Heckran's cave and Zenan Bridge come in from the picture's edge; a knight and Ozzie on
+the bridge and the figure on Denadoro's ledge walk out of it; Truce Canyon's bird stands there from the start. Picture only, on
+with the widescreen; the scenes and their numbers are in disasm/notes/wide_side_scenes.md.
+
+An object a script recolours (op 0x88) keeps its colours past the 256 columns (issue #404). The ROM gives an object an OBJ palette
+row as it comes near its picture and takes it back as it leaves (C0/7170, C0/734C), and the sides drew an object without one in its
+sheet's colours, so it changed colour at the crossing: a sparkle of Magus's castle, Mt. Woe's two, the Sun Keep's stone in the extra lines. Now the
+object keeps the row it last had until it is out of the whole picture (`fieldWideObjRow` in field_flow.c), and one whose own loop recolours it at
+every pass has the loop's colours near and far (`fieldWideSceneTint` in field_wide_scenes.c). Section 6 of the same notes.
 
 ## The special sequences and fights
 
@@ -123,7 +137,11 @@ The `$C3` stages (the race, the panoramas, the ending) draw their sides from the
 of repeated (`g_seqPicWideSkip`: the Black Omen panorama's machinery). A fight's arena is composed as wide as the
 picture round the battle's own 256 view, its colour math and the HUD's bands by line (`btFxCompose`). An effect that
 fills BG3's map only across the view (the Flare's fire) goes on in the sides with the view's own columns mirrored at its
-edges, on the lines where BG3 has no pixel of its own beside the view (`src/battle_effects.c`; the dual and triple
+edges, on the lines where BG3 has no pixel of its own beside the view -- unless the effect's program has placed or moved
+it: such a figure (Frog Squash's frog, an iceberg, a bolt) stands in one place and is drawn once
+(disasm/notes/battle_effect_orbit.md sec. 13). A flee's mosaic covers the arena beside the HUD, on the rows a lowered box
+leaves and on the extra lines with the block grid of the nearest arena row (battle_flee.md sec. 13)
+(`src/battle_effects.c`; the dual and triple
 techs, the enemies' techs and the row shakes are not surveyed yet: ROADMAP X5). A line record that
 moves the arena (a shake, a wave) shows the tilemap's own cells past the view (scene.c RingOv); in the wide fight they
 are kept only on the side the lines move the view towards, as the other side's are columns the tilemap has not streamed
@@ -293,7 +311,11 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
 - *The objects* (R3, 2026-12-13; `fieldTallSprites`): drawn over the extra lines from the sprite sheets, picture only, as
   the sides draw the objects past the view. An object the ROM draws this frame shows the frame the view shows, so a
   sprite crossing the view's edge goes on whole; one outside the ROM's window (C0/A88D latches only near the view) is
-  animated by its own playback, and nothing is written. Its halves' priorities ($0C00 / $0C01) meet the map as in the
+  animated by its own playback, and nothing is written -- or, where it stands beside the view too, shows the frame the
+  sides show. Until it latches it has no palette row of its own (C0/71BC allocates it then), so it takes its sheet's
+  colours (`tools/wide_sides_cmp.py corner`), and after it leaves the window the ones it last had, as in the sides (`fieldWideObjRow`). One
+  whose own loop recolours it at every pass, the Sun Keep's stone, has the loop's colours before and after (`fieldWideSceneTint`;
+  `tools/wide_side_colours_cmp.py stone near`). An object no script has placed yet is not drawn. Its halves' priorities ($0C00 / $0C01) meet the map as in the
   view: a priority-0/1 half under BG1/BG2 where the bake's level says so, BG1/BG2's priority tiles and BG3's
   priority-1 pixels over a sprite unless a priority-3 half is in front. `CT_TALL_NOOBJ` (measurement) leaves them out.
 - *The per-line effects* (R4, 2026-12-13): each extra line takes the entry of the game's line nearest to it, as the
@@ -311,7 +333,7 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   channels 4 and 5 hide the world only under the box). At the screen's middle, with the frame's brightness; the frames
   between keep it. `CT_TALL_NOBOX` (measurement) leaves the box at the SNES's lines.
 - *The world map* (R6, 2026-12-14; `fieldTallWorldRows`): the map's rows above and below the view, composed by the
-  world's own pass with the picture moved by the band's lines (host_world.c `g_owY0`): the map's tiles from a tilemap
+  world's own pass with the picture moved by the band's lines (`CtFrameWorldView.y0`): the map's tiles from a tilemap
   built round the moved camera, each per-line table (HDMA scroll, the windows, the fixed colour) at its nearest view
   line, the objects from their uncut pieces (never from OAM past the view: a parked entry would show). The world wraps,
   so the view stands in the picture's middle. The era placard, screen-fixed at the bottom left, keeps its place against
@@ -401,6 +423,9 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/widescreen_check.py` | the 16:9 picture's middle against the 256 one (check `options-widescreen-view-equals-the-256-picture`) |
 | `tools/wide_attract_087_cmp.py` | the attract's Zombor at 16:9: his entry by the left side and the fight's shake beside the view (check `wide-attract-087-zombor-side-hold-and-shake-margin`) |
 | `tools/wide_fx_cmp.py` | a battle effect's layer at 16:9: does it reach the sides or stop at the view (check `wide-battle-fx-flare-reaches-the-sides`) |
+| `tools/wide_sides_cmp.py` | the sides by the view's rules: an off-view object's priorities, an effect's figure drawn once, a flee's mosaic beside the HUD and past the view (checks `wide-side-object-keeps-its-halves-priorities`, `wide-battle-fx-figure-is-drawn-once`, `wide-flee-mosaic-covers-the-mods-arena`) |
+| `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`) |
+| `tools/wide_side_colours_cmp.py` | an object a script recolours keeps its colours past the game's own picture (check `wide-side-colours`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
 | `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (check `display-extra-lines-show-the-room`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |

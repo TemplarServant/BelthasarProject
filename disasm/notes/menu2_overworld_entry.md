@@ -846,8 +846,8 @@ engine's analogue of §4.5's `total saved-region diffs: 5`). Anchor the fade ass
    `C2/8000`, which both paths call). I measured `$1E00` changing at f31 with writer `C7:0196` — the
    Akao teardown of the `C2/8096` prelude — which is consistent with `menu_sfx.md`, but I did not diff
    the two command streams. Low risk, not verified.
-8. **`$7E:1B58`/`$1B59`** (`C2/256E: LDA $1B58 / BEQ / INC $1B59`, run once on every menu return) are
-   unlabeled. Not needed for the port, but it is a real write on the resume path.
+8. **`$7E:1B58`/`$1B59`** (`C2/256E: LDA $1B58 / BEQ / INC $1B59`, run once on every menu return): the place name's id and
+   its redraw request (`WR_PLACE_NAME_ID` / `WR_PLACE_NAME_REDRAW`). Ported 2026-12-23 ("The two waits" below).
 9. **`$7E:98C2`'s writer was not caught in the act.** No `STA $98C2` exists in bank `$C2`; the word is
    deposited by the summary reader's `MVN`/`STA $0000,Y` chain (`C2/D22C`). I proved the *value* is the
    saved location by reading `$98C2` out of two capture WRAMs (`01F0` / `01F1`, §4.7), which is enough to
@@ -874,3 +874,43 @@ do the widescreen's sides.
 VRAM half: the time gauge clears all of VRAM (`C2/26A8`) for its own mode-7 picture, so the rebuild reloads the
 world's BG char (`$4000` bytes on), BG3 (`$E000`) and the sprites (`C2/2CCD`, `C2/2CDC`) from the same packets the
 entry decompressed (`worldReloadVram`).
+
+## The two waits: whose fades, which passes (2026-12-23)
+
+`C2/251E` end to end, by what the world's object array sees of it (sections 2.4 and 4.6 are the open's half):
+
+| ROM | what | passes |
+|---|---|---|
+| the pass | the lead's poll `C2/3567` stores `$027C` = 5 (X) or 9 (Y); the Epoch's own `C2/45BD` stores 5 | -- |
+| `C2/23DB` -> `C2/251E`, `C2/2522-2527` | after that pass, in the same frame: the object `C2:2EC1` (`28 01 52`, class `$20A2`) | -- |
+| `C2/252F` | `LDX #0011 / JSR C2/0454`: 17 NMIs; `$1D` 0F -> 00 and then `$1C` = 80 | 17 |
+| `C2/2535-2552` | NMI off, the stash `C2/2E23`, `JSL C2/8000` | 0 |
+| `C2/2556-2563` | `C2/2E72`, `C2/03EF`, `C2/2C93`: still off | 0 |
+| `C2/2566-256B` | the object `C2:2EC4` (`29 01 52`, class `$2105`) | -- |
+| `C2/256E-2573` | `$1B58` not 0: `INC $1B59` (the place's name again) | -- |
+| `C2/2576`, `C2/257C` | `LDA #03 / TSB $4C`, NMI on | -- |
+| `C2/257F` | 17 NMIs; `$1D` 01 -> 0F | 17 |
+| `C2/2585` | `$027C` = 1 | -- |
+
+So a menu costs the map 34 passes. The port ran more: its fade was a clock of its own (`16 - menuT`, `menuT - 1`) and the
+passes went on through the stash's black frames, with one more before the return's first NMI. Whatever a pass moves -- the
+clouds, 2300 A.D.'s dust `$24` and its wave `$01E2`, the sea, the walkers, the draws of the random cursor -- was two or
+three passes further on after every menu than on the cartridge: 3,350-4,044 px in 2300 A.D. for as long as the party stayed
+on the map. The Y (and the Epoch's X) also opened a frame late: the port took them the frame after the store. Now the two
+fades are the ROM's objects, spawned where the ROM spawns them, and the passes are the two waits' NMIs
+(`src/field_worldloop.c`, `owMenuBlack`).
+
+`C2/2C93`'s `JSR C2/2CC1` ends in `C2/2D2D`, which writes the palettes' CGRAM shadow `$0920` afresh: the sea is back at its
+first colours after a menu, not at the ones the stash holds, and the lead's sheet is that of the party the menu left. The
+port calls `worldReloadVram` for it, as after the time gauge.
+
+Measured against the rule's cartridge from the end of the playthrough's legs 137v and 137x: a plain X menu in 2300 A.D. and
+in 1000 A.D., on foot, and in 1000 A.D. inside the Epoch, both fades and 200 frames after them, 0 px in every picture; leg 137w's exchange (Y), `$1C`, `$1D`, `$24`,
+`$01E2` and the sea's colours frame by frame through the fade-out, and the same from the return on
+(`leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge`).
+
+Open, timing only: the black frames between the menu and the fade-in are priced with a measured remainder
+(`CT_OW_RETURN_REST`, menu_shell_timing.md), exact on `saves/ow_w0.state` (37 from the RTL to the first brightness) and one
+short in 1000 A.D. at storyline D5 (37 for 38); after an exchange the song's upload moves
+the return (one frame late on leg 137w, two on 137z): while the party walks, the map's dust and the walk are then that many
+frames apart in a picture.

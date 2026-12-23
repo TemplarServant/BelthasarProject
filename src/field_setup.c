@@ -60,6 +60,7 @@
 #include "host_text.h"
 #include "field_host.h"
 #include "host_world.h"
+#include "world_pic.h"
 #include "field_canvas.h"  // the compositor's surface the other drawers plot through
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
 #include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
@@ -91,6 +92,7 @@
 #include "tables/ct_charbase.h"
 #include "field_setup.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "field_ram.h"
+#include "field_tests.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
@@ -112,7 +114,6 @@ void fieldStateInit(FieldMain* fm) {
                                                                 // not malloc garbage - deterministic canary
   fm->sidx = (uint8_t*)malloc(CT_SPR_W * CT_SPR_H); 
   fm->front = (uint8_t*)malloc((size_t)FIELD_WMAX * CAMH);   // per-frame: pixels a prio-3 sprite half covers
-  fm->pmask = (uint8_t*)malloc((size_t)FIELD_WMAX * CAMH);   // per-frame: every player pixel (stencil exclusion)
    memset(fm->animPlay, 0, sizeof fm->animPlay);   // per-actor scripted playback
   memset(fm->sidePlay, 0, sizeof fm->sidePlay);   // (the widescreen's side objects' own, picture only)
   memset(fm->tallPlay, 0, sizeof fm->tallPlay);   // (the extra lines' own, picture only)
@@ -357,6 +358,7 @@ void fieldStateInit(FieldMain* fm) {
                                                              //   -1 = C2/C6E7's STZ $1811 for all seven (all still)
   fm->menuSprBuiltAtP = 0;                                  // the exchange's build played the blocks at P (C2/F643)
   fm->menuExchMhOk = 0;      // the exchange's last host (its close's fade redraws with it)
+  fm->menuExchFig = 0;       // the exchange prompt's figure on screen (from P, when the task C2/F657 uploads its tiles)
   fm->menuItemAAFF = 0;                                      // C2/AAFF yielded: the next frame redraws the rows, $68 := 2
   fm->menuFb = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);
   fieldMSaveClear();
@@ -454,8 +456,7 @@ void fieldStateInit(FieldMain* fm) {
   fm->tbNPause = 0; fm->tbPauseNext = 0; fm->tbAutoEnd = 0;   // code 03 (TB_PAUSE)
   fm->tbClose = 0; fm->tbWasActive = 0; fm->tbWasChoice = 0;   // the close ramp (C0/2032) + the edge that arms it
   fm->choiceSel = 0; fm->didSelect = 0;                    // selected option in a decision box
-  fm->nmLastId = -1; fm->nmRow = 0; fm->nmCol = 0; fm->nmPos = 0; memset(fm->nmBuf, 0, sizeof fm->nmBuf);  // name-entry screen state
-                                                                            // (5-slot buffer, nmPos = cursor)
+  fm->nmLastId = -1; fm->nmRow = 0; fm->nmCol = 0; fm->nmPos = 0;  // name-entry screen state (nmPos = the edit index)
   // nmCt = the ROM's working buffer $0F00..$0F05 in its own encoding: prefilled by a 6-byte MVN of the character's name
   // record (C2/E489-E49A); a typed key stores the raw grid byte (C2/E33D), a backspace $FF (C2/E302). The commit's trim
   // and the duplicate validator read this (CT glyph codes against the $7E:2C23 records; $FF erased, $EF a typed space).
@@ -686,10 +687,12 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   for (int f = 0; f < nfr; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
                                   owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v); }
   owFrameLinesFill(&g_owFrameLines, &fm->wd);              // (the frame's line records, as the world frame fills them)
-  owWipeRowsFill(&g_frameWin, &fm->wd, &g_owFramePalette, &g_owFrameLines);
+  owFrameMapFill(&g_owFrameMap, &fm->wd);
+  owWipeRowsFill(&g_frameWin, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines);
   owFrameObjsFill(&g_owFrameObjs, &fm->wd, &g_owFramePalette);
   owLeadPoseFrame(&fm->wd);
-  worldCompose(&fm->wd, sfb);
+  { const CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
+    worldComposeAt(sfb, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); }
   FILE* of = fopen(getenv("CT_OWBOAT_SHOT"), "wb");
   if (of) { uint16_t wh[2] = { CAMW, CAMH }; fwrite(wh, 2, 2, of); fwrite(sfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }
   { uint32_t fnv = 2166136261u;                        // render canary over the composed OW view
@@ -709,8 +712,8 @@ int fieldModeOwBoatShot(FieldMain* fm) {
              b, B[OWOBJ_ATTR], (unsigned)(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8)), n, dx, dy, nm, fl, slot);
       shown++;
     } }
-  printf("owboat-shot: boat at world(%d,%d), %d ambient frames, boatN=%d -> %s\n",
-         bx, by, nfr, fm->wd.boatN, getenv("CT_OWBOAT_SHOT"));
+  printf("owboat-shot: boat at world(%d,%d), %d ambient frames -> %s\n",
+         bx, by, nfr, getenv("CT_OWBOAT_SHOT"));
   free(sfb); return 0;
 }
 
@@ -1230,12 +1233,13 @@ int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
     else if (!strcmp(argv[i], "--owwincall") && i + 3 < argc) return fieldModeOwWinCall(argc, argv, i);
     else if (!strcmp(argv[i], "--owwinmask") && i + 4 < argc) return fieldModeOwWinMask(argc, argv, i);
     else if (!strcmp(argv[i], "--wipemask") && i + 1 < argc) return fieldModeWipeMask(argc, argv, i);
-    else if (!strcmp(argv[i], "--seqhdma")) return fieldModeSeqHdma(argc, argv, i);
     else if (!strcmp(argv[i], "--seqtimeline")) return fieldModeSeqTimeline(argc, argv, i);
     else if (!strcmp(argv[i], "--sprtest")) fm->sprTest = 1;   // (printed after the assets load)
     else if (!strcmp(argv[i], "--desctest")) fm->descTest = 1;   // (printed after the assets load)
     else if (!strcmp(argv[i], "--wingradtest")) return fieldModeWinGradTest(argc, argv, i);
     else if (!strcmp(argv[i], "--techtest")) return fieldModeTechTest(argc, argv, i);
+    else if (!strcmp(argv[i], "--mapbuildtest")) return fieldModeMapBuildTest();
+    else if (!strcmp(argv[i], "--returntest")) fm->returnTest = 1;   // (run after the assets load)
     else if (!strcmp(argv[i], "--equiptest") && i + 1 < argc) return fieldModeEquipTest(argc, argv, i);
     else if (!strcmp(argv[i], "--itemtest") && i + 2 < argc) return fieldModeItemTest(argc, argv, i);   // headless item Use/Move/Organize logic check
   }

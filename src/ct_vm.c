@@ -2342,6 +2342,10 @@ const uint8_t* CtVmHdmaAheadBank(const uint8_t* w128) {
 }
 
 int CtSceneActorCount(const CtScene* sc) { return sc->nobj; }
+int CtSceneActorInRoom(const CtScene* sc, int obj) {
+  const CtVmActor* a = &sc->actors[obj];
+  return a->defined && !a->dead && a->hasPos;
+}
 void CtSceneActor(const CtScene* sc, int obj, int* placed, int* sprite, int* x, int* y, int* facing) {
   const CtVmActor* a = &sc->actors[obj];
   // The render predicate is $0F00, not `draw`. C0/B0FC's `JSR C0/B127 / BCC ->B11A` decides whether an object
@@ -2851,6 +2855,7 @@ int CtSceneLoadState(CtScene* sc, const char* path, double player[4]) {
   // The image is copied into the live buffer rather than repointing at the temp: the overworld's `w->wram`
   // and the audio service hold that pointer.
   if (sc->mem) memcpy(sc->mem, img, sizeof(Mem));
+  CtObjRecordFramesForget();                         // (the image's records are another moment's)
   if (sc->mem && ver == 3u) {                        // legacy v3: rebuild the $0F80 row from the old mirror
     for (int i = 0; i < sc->nobj && i < 64; i++) {
       int v = sc->actors[i].sprPrio;

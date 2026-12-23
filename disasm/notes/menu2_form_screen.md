@@ -1490,10 +1490,17 @@ Left f168, A f190, B f232): `$0119` 0E..00 f21-35, `$0A00 = 05` f36, `$0067 = 07
 f250 (`$2141` busy f240-249), `81 10 FF FF` f278 (C2:CC09), C0/0905 f281, `$0119` 01..0F f305-319. With the song suppressed
 (`$7F01CF` bit 6): `$54` f54, `$0D10 = 02` f56.
 
-**The port** (src/menu.c CtMenuExch*, CtMenuOpenFlags, CtMenuRenderExchange; src/field.c the Y and `C8 00` launchers, the
+**The port** (src/menu.c CtMenuExch*, CtMenuOpenFlags; src/menu_form.c CtMenuExchFill, src/menu_form_pic.c CtMenuDrawExch; src/field.c the Y and `C8 00` launchers, the
 song task, the close; src/ct_vm.c CtSceneExchange): `tools/menu_exchange_cmp.py` -- every byte above, frame for frame, 0
 differing over 2267 frame-fields (check menu-exchange-vs-oracle). On the way: the menu fades now write `$0119` (C0/1949 /
 C0/0CD4 / C0/19B2 `DEC $19`, C0/2829 `INC $19`), and C2/9875's head runs at every open.
+
+**The visit ends with its call (2026-12-23).** On the overworld C2/251E is the menu's and the exchange's one caller:
+C2/2545-2550 reads `$027C` (05: `LDA #01`, else `LDA #05`) before each `JSL C2/8000`, and C2/2585 writes `$027C = 1` when the
+return's fade is done. The port's own state of the exchange (menuExchOn and what hangs on it) was cleared on the field's
+return only, so after an overworld exchange the next X still ran screen $07's S0: the song task C2/CBBF posted `14 3E` into
+the plain menu, and the fade-in waited 31 frames for it (leg 137w: `$0D10` = 02 on f1256, the cartridge's f1225).
+fieldMenuExchDone ends the visit on both returns now. Check `leg-window-overworld-menu-after-the-exchange-vs-cartridge`.
 
 **THE PICTURE (2026-10-18), pixel for pixel** (`tools/menu_exchange_pic_cmp.py`, check menu-exchange-picture-vs-oracle: the
 port's shot N - 1 against the cartridge's `--peek` N, 0 px over the fade-in's end, the move, the swap and the close's start).
@@ -1590,7 +1597,7 @@ f11799) -- the SPC/C7 pace, the timing class closed on 2026-11-07.
 
 Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference and points here.
 
-* **C2/CC4F's per-panel dim** (`src/menu.c`, above `static const uint8_t* g_formPanelDim = 0;   /* C2/CD2B's ...`).
+* **C2/CC4F's per-panel dim** (now `src/menu_form_pic.c`, above `mFormWindows`; the rows' dim is filled in menu_form.c).
   C2/CC4F's per-panel dim, applied to the captured chrome:
 
   ```
@@ -1628,12 +1635,12 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   0x4F) -- `$0E-$0F = CA 20` (y 202, x 32), `$1A = 20` (attr: priority 2, palette 0). C2/F871 places each 16 x 16 unit
   at (x + dx, y + dy) of the assembly's offsets ($19E2.. = 15 D6 / F8 E4 / F8 D4 / F8 F4), the frame the block's +3
   names (0); the tiles go up at P (the task C2/F657).
-* **The wave table the picture reads** (`src/menu.c`, above `static int mExchWaveNext;`).
+* **The wave table the picture reads** (`src/menu_form.c`, above `mExchWaveTable`).
   The table the picture reads. A frame shows what its NMI uploaded -- the OAM, BG3's VOFS ($0D0E), INIDISP, the colour
   math's double-buffered tables: the main thread's work of the frame before -- but the HDMA reads $9240 while the
   frame is drawn, after this frame's main thread (the rule's CPU runs before line 0) has stepped the task. So the
-  port's picture of a frame takes BG3's HOFS from the step the next frame makes when one is due (CtMenuExchWaveNext,
-  from field.c's schedule of the task).
+  port's picture of a frame takes BG3's HOFS from the step the next frame makes when one is due (CtMenuExchState.waveNext,
+  from field_menu.c's schedule of the task).
 * **The exchange's cursor move (C2/E9E2 + C2/C805)** (`src/menu.c`, above `int CtMenuExchMove(uint8_t* m, int ...`).
   C2/E9E2 + C2/C805, one call per input frame: `dir` is the pad latch's auto-repeat byte $F5 (bit 0 R, 1 L, 2 D, 3 U).
   E9E2: $81 = $54; the first set bit picks the neighbour (R, L, D, U in that order: 2E9F4's LSR loop); a neighbour

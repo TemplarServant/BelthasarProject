@@ -48,6 +48,7 @@ uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix);
 void fieldColWindowRows(const uint8_t* w128);
 // (map: the frame's map part -- its coverage, the bake's sub screen and its math; (camx, camy): the canvas pixel under the
 //  rows' (0, 0), the map's crop or a band's own; pal: the frame's palette, for the backdrop)
+#define FIELD_COL_CAPTION 0xFE   // `objPal`: a letter of the caption plane (BG3, not in the bake)
 void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const CtFrameMap* map,
                          int camx, int camy, const CtFramePalette* pal);
 

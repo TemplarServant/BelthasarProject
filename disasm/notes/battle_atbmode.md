@@ -281,7 +281,7 @@ disassembly quoted in §1.4 (`C2/E258 TRB $2990`) is authoritative for the clear
 
 ### The bake (`src/data/atbsel.h`, `tools/_gen_atbsel.py`)
 
-Unlike the naming screen (dynamic typed content → font/tile composite, `tools/gen/ct_namewin.py` + `drawNameScreen`),
+Unlike the naming screen (dynamic typed content → font/tile composite, `tools/gen/ct_namewin.py` + `src/menu_name_pic.c`),
 this screen has exactly **two static states** (cursor row 0 or 1), so it bakes as a literal indexed-color
 **full-frame capture** — guaranteed byte-exact because it IS the oracle's own composited framebuffer, not a
 re-derivation. Measured: only **76 distinct RGB colours** across both frames, and only a **168×81 rect**
@@ -391,8 +391,8 @@ From `src/field.c` (the ATB selector's host drawing).
 
 * **The baked screen.** Two static oracle-captured states (cursor row 0 ACTIVE, row 1 WAIT) baked as indexed full
   frames (src/atbsel.h); row 1 = row 0 with a small override patch (the description text and the hand cursor). `row`
-  selects which; `fade` (0..16) ramps the modal from/to black, like drawNameScreen. The bake is the oracle's frame, its
-  rows NS_HEAD below the picture's lines.
+  selects which; `fade` (0..16) ramps the modal from/to black, like the naming screen then. The bake is the oracle's frame, its
+  rows 8 lines below the picture's lines.
 * **The description typewriter.** The ROM redraws the text 2 characters per frame on every row change (C2/E5D3 stages
   it at C2/E239; $0DC9 = 2 is an immediate at C2/E5FB; the task yield C2/821E paces one frame per pair), and a line ends
   with one frame that draws nothing: the newline 0x05 and the terminator 0x00 both return early from C2/58B2 without
@@ -408,7 +408,7 @@ From `src/field.c` (the ATB selector's host drawing).
 ## 2026-12-14: the bake is retired -- the selector drawn from the ROM
 
 `src/data/atbsel.h` (and its generator `tools/gen/atbsel.py`, recipe `atb_vram`) is gone; the sections above that
-describe the bake are history. `CtMenuRenderAtbSel` (src/menu.c) draws screen $0D's selector the way C2/E576 builds it:
+describe the bake are history. `CtMenuDrawAtbSel` (src/menu_config_pic.c) draws screen $0D's selector the way C2/E576 builds it:
 
 - BG1: the display list `$FF:C429` (C2/ED31's ops): op 08 base $2E00, op 06 string 0x24 (`$FF:C8C4`) at (0x0A, 3),
   flag 0x80 -- the title (characters 0x180-0x1A3, 4bpp from `$FF:F008`, MVN'd to $7E:3600 = VRAM $1800), the subtitle

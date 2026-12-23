@@ -14,7 +14,7 @@ there, and compares the named cells:
 
 A STEP is a run of frames on which the cells do not change (their values and the run's length). While an object moves,
 every frame is a step, so the comparison is frame for frame: the port's k-th step against the cartridge's k-th, value
-and length. A window that crosses a fight or a load names the cartridge's frames of it (`free`, up to the frame before
+and length (the last one, which the window's end cuts: the port's as long at least, or to the end of its run). A window that crosses a fight or a load names the cartridge's frames of it (`free`, up to the frame before
 the cells move again): nothing is graded inside them, and past them the port's steps are taken from its first one that
 holds the cartridge's first value there -- how long a fight's exit or a load takes is the timing class the playthrough's
 ledger keeps apart (disasm/notes/playthrough_leg_ledger.md, and the `free:` line says by how much); what is graded is
@@ -61,6 +61,19 @@ WINDOWS = {
     # the cartridge's cells come back (the port's page shows them from f1506, the menu's last frames): the still step
     # from there to the walk is cut by it, and what it holds is in every step of the walk -- object 3 stands on the
     # restored words until its turn on the ring.
+    # 2300 A.D.: the party exchange opened on the overworld with Y (f842-f1154), then the menu with X (f1184). C2/2545-2552
+    # hands C2/8000 its mode by $027C (09 the exchange's 05, 05 the menu's 01): nothing of the exchange is left, no song task
+    # C2/CBBF, and the menu's fade-in ($0D10, C2/83B2) starts 40 frames after the press's $027C = 05. The span before the press
+    # is free: the exchange's own song upload is a frame longer on the port (the timing class).
+    'overworld-menu-after-the-exchange': dict(leg='137w_', start=700, frames=600, free=[(701, 1184)],
+                                              cells=[('7E027C', 1), ('7E0D10', 1)]),
+    # 2300 A.D., the same leg: the menu block's two fades (C2/251E) are the world's own objects and its passes are the NMIs of
+    # its two waits, 17 each (C2/252F, C2/257F). The way in, f843-f863: `$1C` / `$1D` (class $20A2), the dust's `$24` and its
+    # phase `$01E2`, frame by frame; no pass runs in the NMI-off stash (f861-f863) nor in the rebuild before f1138. The way
+    # back from f1139: the same three, and the sea's colours in the CGRAM shadow (row 2, colours 4-7), which the rebuild
+    # C2/2C93 (C2/2D2D) has set back to the palette's first frame.
+    'overworld-menu-fades-are-the-worlds-objects': dict(leg='137w_', start=700, frames=480, free=[(864, 1138)],
+                                                        cells=[('7E001C', 2), ('7E0024', 2), ('7E01E2', 2), ('7E0968', 8)]),
     'menu-return': dict(leg='119_', start=20, frames=1880, free=[(36, 1524)],
                         cells=[('7E0197', 6), ('7E0194', 3), ('7E1802', 6), ('7E1882', 6), ('7E0C02', 6)]),
     # Ocean Palace, loc 1A0: the fight with a Barghest (59) and three Thrashers (6D), Crono / Marle / Lucca, from the field
@@ -196,6 +209,16 @@ WINDOWS = {
                                                     cells=[('7E0400', 1), ('7F0000', 1), ('7F74B3', 1)]),
     'fight-poses': dict(leg='119_', start=16200, frames=5900, free=[(16201, 16420), (21440, 21449)],
                         cells=[('7E968C', 3), ('7E9922', 3), ('7EA098', 1), ('7E96DB', 3)]),
+    # The Geno Dome, loc 10C, the fight's return after the Mother Brain (leg 137v): her scene's `F1 68 00` (C0/3D07) leaves
+    # the colour-math shadow $0BE0 = 17 (f2712), over the map header's 00 in $0BDF, and the fight starts on it (f4266). The
+    # return brings the page back from $7F:2000 (C0/0905) and then runs C0/A33B (C0/0316), whose header decode stores byte 5
+    # over both (C0/A40B-A412): from f11036 $0BDF / $0BE0 = 00 / 00 and the beam of light is off. The cells: that pair, TM /
+    # TS ($0BD7 / $0BD8), the bounds and masks $1D1A-$1D23 and the layers' own scroll $1D35-$1D3A, all of them A33B's.
+    # (the fight itself, from the frame its entry takes the page, is not graded: two windows, the walk to it and the return)
+    'fight-entered-on-a-scripts-colour-math': dict(leg='137v_', start=2690, frames=1500,
+                                                   cells=[('7E0BDF', 2), ('7E0BD7', 2), ('7E1D1A', 10), ('7E1D35', 6)]),
+    'fight-return-map-header': dict(leg='137v_', start=4200, frames=7090, free=[(4201, 11035)],
+                                    cells=[('7E0BDF', 2), ('7E0BD7', 2), ('7E1D1A', 10), ('7E1D35', 6)]),
     # The 2300 A.D. map, world 1F2: the Epoch sets down (`$0294` = F3, the BG3 visit skipped) with the lead's velocity
     # standing in `$1BF1` / `$1BF3` (0001 / 0001), and the first visit of the BG3 drift after it (C2/7702: cartridge
     # f4879) takes them: `$24` / `$2A` = FFFD / 0003, the 16.16 step plus (1, 1), and both words cleared (C2/7737-7754).
@@ -350,8 +373,7 @@ def port_timeline(state, prev, pad, cells, work):
                CT_SHOTS=os.path.join(work, 'p'), CT_SHOTS_AT=str(frames), CT_SHOTS_EXIT='1')
     if P.seed_in_load_fade(state, w):
         env['CT_SEED_LOADFADE'] = '1'                    # (a window cut inside C0/2848's ramp: the port goes on with it)
-    if os.environ.get('CT_OAMRENDER', '1') != '0':           # (the OAM renderer, stage 2: the cut state's VRAM; test surface)
-        env['CT_SEED_VRAM'] = raw + '.vram'
+    env['CT_SEED_VRAM'] = raw + '.vram'                      # (the cut state's VRAM: a WRAM image carries none)
     r = subprocess.run([P.FIELD, '--assets', 'ct_assets.dat', '--scene', str(loc), '--loadwram', lw,
                         '--walkscript', port_keys(prev, pad)], cwd=ROOT, env=env, capture_output=True, text=True,
                        errors='replace')
@@ -428,8 +450,9 @@ def run(name, d, verbose):
             j = k
         for x, a in enumerate(seg):
             b = sp[j] if j < len(sp) else None
-            cutlast = (q == len(segs) - 1 and x == len(seg) - 1)      # the window's end cuts the cartridge's last step
-            same = b is not None and a[1] == b[1] and (a[2] == b[2] or cutlast)
+            # the window's end cuts the cartridge's last step: the port's holds as long, or to the end of its own timeline
+            cutlast = (q == len(segs) - 1 and x == len(seg) - 1)
+            same = b is not None and a[1] == b[1] and (a[2] == b[2] or cutlast and (b[2] > a[2] or j == len(sp) - 1))
             total += 1
             if not same:
                 bad += 1

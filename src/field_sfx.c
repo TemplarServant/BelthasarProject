@@ -16,7 +16,7 @@
 #include "field_vm.h"
 
 // The new-game ATB battle-mode (Active/Wait) selector, before the naming step (the ROM's mode-3 screen 0x0D;
-// battle_atbmode.md S1.1), drawn by the menu engine from the ROM (CtMenuRenderAtbSel). C2/EB03, the menu's
+// battle_atbmode.md S1.1), drawn by the menu engine from the ROM (CtMenuDrawAtbSel). C2/EB03, the menu's
 // sound-effect stager: $1E00 = $18, $1E01 = the id, and unless the throttle $0D76 is non-zero (C2/EB0B; C2/845E
 // decrements it once a frame) $0D76 = 3, $1E02 = $80 and the post `JSL $C7:0004`. C2/EAC2 (id 0) is the generic cursor
 // blip. g_menuSfxPosts / Moves: CT_MENUSFX_COUNT's tallies. disasm/notes/menu_sfx.md.

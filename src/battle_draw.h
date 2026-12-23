@@ -16,7 +16,9 @@ void battleBracketRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHo
 void battleTargetCursorRender(CtFramePieces* fp, const uint8_t* mem, CtBattleHost* h);
 void battleFxCloudRender(CtFramePieces* fp, const CtBattleHost* h);
 void battleResultsRender(uint8_t* fb, const CtBattleHost* h, const uint8_t* font, const uint8_t* rom, long romLen);
-void battleMosaicApply(uint8_t* fb, int W, int vx, const uint8_t* above, uint8_t* pre);
+void battleMosaicApply(uint8_t* fb, int W, int vx, const uint8_t* above, uint8_t* pre, const uint8_t* size, const int16_t* src);
+void battleMosaicArenaRows(const uint8_t* band);
+void battleMosaicTop(uint8_t* top, int n, int W, int vx);
 
 // ---- The fight's OBJ characters over the field's VRAM (C0/0918's save and the return) ----
 void battleObjVramEnter(void);
@@ -35,6 +37,9 @@ extern int g_bNoPopups;                 // the defeat's hold draws no popup
 extern uint8_t g_bMosSize[CAMH];        // the flee mosaic per row (CtBattleMosaicRows): block size, source row, on
 extern int16_t g_bMosSrc[CAMH];
 extern int g_bMosOn;
+extern uint8_t g_bMosArenaSize[CAMH];   // ...and for an arena drawn on the HUD band's rows (battleMosaicArenaRows)
+extern int16_t g_bMosArenaSrc[CAMH];
+extern uint8_t g_bMosWideLast[];           // ...the wide arena's last picture row under it, before the effect layer
 extern char g_bhudShotBand[32];         // the iris band measured on the live compose (CT_BATTLESHOT_FIELD)
 extern CtBattleHost g_bOamHost;         // the host's copy the OAM pass draws from, and the strip's image as last shown
 extern uint8_t g_bStripShown[sizeof ((CtBattleHost*)0)->stripVram];

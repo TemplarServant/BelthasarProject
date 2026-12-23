@@ -597,13 +597,13 @@ The list stays the painter's: its order (the walk's, back to front), the frames 
 priority pass's SNAP / STAMP marks, the line limits' listing -- so `battle_pieces.c` and `plot()` run as before. A
 piece is paired with the first entry, 127 down to 0, not yet paired, of its class (the builder's tag: cell PC /
 enemy, number, icon, effect, shadow, trail, cloud; entries 0-3 the host's bracket / hand latch) at its place (x mod
-512, y mod 256, size, flips). The walk lays entries in that order; where it does not (a number row's digits, painted
-left to right, the OAM right to left) no two share a place. On every picture measured every piece found its entry.
+512, y mod 256, size, flips). The walk lays entries in that order (a number row's digits too, since 2026-12-22:
+battle_enemy_cells.md, "A number row's own order"). On every picture measured every piece found its entry.
 
 **Where the painter stays.**
 
 * **No image.** A fight with no OBJ VRAM image (a WRAM seed without `CT_SEED_VRAM`: `--loadwram` / `--battletest`
-  fixtures, tools/battle_picture_seq_cmp.py; `CT_BATTLE_OBJVRAM=0`; `CT_OAMRENDER=0`) draws the painter's pieces, as
+  fixtures, tools/battle_picture_seq_cmp.py; `CT_BATTLE_OBJVRAM=0`) draws the painter's pieces, as
   do the battle-shot (field_battle.c) and the render test (field_tests.c), which have no NMI.
 * **A corpse's dissolve: MEASURED, the OAM path is wrong.** tools/roly_dissolve_cmp.py with the image seeded
   (`CT_SEED_VRAM` = roly_rider_battle.state) and `CT_BATTLE_PIECES_OAMALL=1`: the corpse stays whole from the OAM

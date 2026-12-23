@@ -59,13 +59,13 @@ void fieldLockInit(const char* statePath) {
 }
 // CT_AUDIO_SEEDSTATE=<lake .state>: the SPC half of the lockstep alone -- a harness whose image is a state's WRAM hands
 // the port that state's own SPC, DSP and ARAM, loaded into a scratch oracle (its ->apu). CT_SEED_VRAM=<a cartridge's
-// .vram, 64 KB, or the oracle state (CTLS)>: the seed's VRAM into the field's VRAM image, read only while the OAM
-// renderer is on; a state's VRAM is its payload's 0x10000 bytes at 131537. No word is marked known (g_ringKnown).
+// .vram, 64 KB, or the oracle state (CTLS)>: the seed's VRAM into the field's VRAM image, which the
+// sprites' tiles come from; a state's VRAM is its payload's 0x10000 bytes at 131537. No word is marked known (g_ringKnown).
 // --loadwram and --battletest call it. disasm/notes/oam.md.
 uint8_t g_ringKnown[0x1800];                       // (defined below with its story)
 int g_seedVramKnown;                               // (CT_SEED_VRAM_KNOWN, below)
 int fieldSeedVramFromEnv(const char* tag) {
-  const char* vp = fieldOamRenderOn() ? getenv("CT_SEED_VRAM") : NULL;
+  const char* vp = getenv("CT_SEED_VRAM");
   FILE* vf = vp && *vp ? fopen(vp, "rb") : NULL;
   if (!vf) { fieldLowKnown(0x1000, 0x1000, 0); return 0; }      // (a WRAM seed alone: the image is not the cartridge's)
   static uint8_t vb[0x10000];
@@ -88,7 +88,7 @@ int fieldSeedVramFromEnv(const char* tag) {
 
 // The F5/F9 snapshot (CtSceneSaveState's CTFS file) and the field's VRAM image: a tail after the WRAM image -- "VRAM",
 // its length (u32 LE, 0x10000), the 0x8000 words LE. A WRAM image carries no VRAM, and the sprites drawn from OAM
-// (CT_OAMRENDER=1) take their tiles from it, so a state brings it back; a state without the tail (older) loads as before,
+// take their tiles from it, so a state brings it back; a state without the tail (older) loads as before,
 // the VRAM image left as it is.
 int fieldStateSave(CtScene* vm, const char* path, const double plr[4]) {
   int ok = CtSceneSaveState(vm, path, plr);
