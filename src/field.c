@@ -3051,14 +3051,13 @@ int main(int argc, char** argv) {
       if (fieldPicStream(fm->f.sd, pg)) dirty = 1;       // the camera tick's edges, then the VM pass's copies
       if (fieldTileCopyDrain(&fm->f, pg, fm->frameNo, 1)) dirty = 1;
       if (dirty) {
-        int nw = 0, nh = 0; uint8_t* nprio = NULL;
-        uint8_t* nb = CtFieldSceneBake(fm->f.sd, &nw, &nh, &nprio);
-        if (nb) { free(fm->f.base); free(fm->f.prio); fm->f.base = nb; fm->f.prio = nprio; fm->f.W = nw; fm->f.H = nh; }
+        fieldMapBake(&fm->f);
       }
     }
     { const char* da = dbg.dumpMapAt;                  // probe: live post-copy base dump
       if (da && fm->frameNo == atoi(da)) {
         FILE* mf = fopen("build/livebase.raw", "wb");
+        if (fm->f.sd) CtMapCanvasNeedAll();
         if (mf) { uint32_t dm[2] = {(uint32_t)fm->f.W, (uint32_t)fm->f.H};
                   fwrite(dm, 8, 1, mf); fwrite(fm->f.base, (size_t)fm->f.W * fm->f.H * 3, 1, mf);
                   if (fm->f.prio) fwrite(fm->f.prio, (size_t)fm->f.W * fm->f.H, 1, mf); fclose(mf); }
@@ -3216,12 +3215,7 @@ int main(int argc, char** argv) {
       fieldPictureFrame(fm);   // the field picture's frame (moved out of main() unchanged, D8)
     }
     if (g_irqMapDirty) { fm->bgDirty = 1; g_irqMapDirty = 0; }       // (a door's block or a lid the IRQ wrote this frame)
-    if (fm->f.sd && fm->bgDirty) {
-      int nw = 0, nh = 0; uint8_t* nprio = NULL;
-      uint8_t* nb = CtFieldSceneBake(fm->f.sd, &nw, &nh, &nprio);
-      if (nb) { free(fm->f.base); free(fm->f.prio); fm->f.base = nb; fm->f.prio = nprio; fm->f.W = nw; fm->f.H = nh; }
-      else free(nprio);
-    }
+    if (fm->f.sd && fm->bgDirty) fieldMapBake(&fm->f);
     g_bwW = 0;
     fm->fbView = fm->fb;
     if (fm->wideW > CAMW) { fm->fb = g_wfb; fm->camx -= fm->wideX; }
@@ -3265,7 +3259,7 @@ int main(int argc, char** argv) {
     const CtFrameMap* map = &g_frameMap;
     fieldFrameMapFill(&g_frameMap, fm);
     { static int lc = -1; if (lc < 0) lc = getenv("CT_LAYERCHECK") != NULL;   // (the map from its layers against the bake)
-      if (lc && fm->f.sd) { CtMapLayers ml; if (CtFieldSceneMapLayers(fm->f.sd, &ml)) CtMapLayersCheck(&ml, map, fm->frameNo, fm->f.loc); } }
+      if (lc && fm->f.sd) { CtMapLayers ml; if (CtFieldSceneMapLayers(fm->f.sd, &ml)) CtMapLayersCheck(fm->f.sd, &ml, map, fm->frameNo, fm->f.loc); } }
     fm->mot->canvas = map->rgb; fm->mot->cW = map->W; fm->mot->cH = map->H;
     fm->mot->canvasX0 = map->camX; fm->mot->canvasY0 = map->camY;
     // (the offsets the canvas was baked at -- the picture's -- not the VM's of this moment: a self-scrolling layer moved since)

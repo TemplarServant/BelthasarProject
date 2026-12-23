@@ -861,11 +861,7 @@ void fieldSeedFromBattleWram(FieldMain* fm) {
     // The arena is the field's BG as the IRQ last left it: a battle keeps the tile machine's records, its step tables and
     // the $7F:6000 characters, so what each animated record shows is read from them as for a --loadwram seed
     // (field_bg_anim.md). The map at $7E:3000 is not taken: nothing has checked it survives a battle.
-    if (fm->f.sd && fieldTileAnimSeedShown(fm->f.sd, CtSceneMem7E(fm->f.vm))) {
-      int nw = 0, nh = 0; uint8_t* nprio = NULL;
-      uint8_t* nb = CtFieldSceneBake(fm->f.sd, &nw, &nh, &nprio);
-      if (nb) { free(fm->f.base); free(fm->f.prio); fm->f.base = nb; fm->f.prio = nprio; fm->f.W = nw; fm->f.H = nh; } else free(nprio);
-    }
+    if (fm->f.sd && fieldTileAnimSeedShown(fm->f.sd, CtSceneMem7E(fm->f.vm))) fieldMapBake(&fm->f);
   }
 }
 
@@ -976,11 +972,10 @@ int fieldModeDumpMap(FieldMain* fm) {
         }
       }
     }
-    int nw = 0, nh = 0; uint8_t* nprio = NULL;
-    uint8_t* nb = CtFieldSceneBake(fm->f.sd, &nw, &nh, &nprio);
-    if (nb) { free(fm->f.base); free(fm->f.prio); fm->f.base = nb; fm->f.prio = nprio; fm->f.W = nw; fm->f.H = nh; }
+    fieldMapBake(&fm->f);
     CtFieldSceneDumpTiles(fm->f.sd, 23, 5, 27, 11);
   }
+  if (fm->f.sd) CtMapCanvasNeedAll();
   FILE* mf = fopen(getenv("CT_DUMPMAP"), "wb");
   if (mf) { uint32_t dm[2] = {(uint32_t)fm->f.W, (uint32_t)fm->f.H};
             fwrite(dm, 8, 1, mf); fwrite(fm->f.base, (size_t)fm->f.W * fm->f.H * 3, 1, mf);

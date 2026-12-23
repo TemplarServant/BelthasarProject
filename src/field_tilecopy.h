@@ -31,4 +31,6 @@ void fieldRingForget(void);
 void fieldMapVouchForget(void);
 void fieldRingForgetRect(const uint8_t* pg, int x0, int y0, int x1, int y1);
 void fieldChestVram(uint8_t* w7, int ci, int fam);
+// The scene as it stands is the field's map from here on (map_layers.h CtMapCanvasBake): the canvas, its priority tiles, its size.
+void fieldMapBake(Field* f);
 #endif
