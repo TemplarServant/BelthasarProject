@@ -230,10 +230,40 @@ a cell off the picture (x -134, y 236; x -247) that the painter does not record,
 The figure itself (`first`, `count`) also comes from the list; that branch finds it by looking for runs of one sheet and frame
 with the units counting down.
 
+The afterimage and the status icon, which no fight above drew, are in sec. 8's runs.
+
+## 8. Step 3: the fight's list (2026-12-23)
+
+`src/fight_list.c`. `CtBattleOamBuild` begins the list where it parks the mirror and records a run at each of its copy loops:
+the combatant, the kind (the tag's), which of its runs of that kind, the first entry and the count. The run number is an effect
+object's row of the matrix `$A3DF` (a combatant can hold several) or an afterimage's copy (four, the newest first). battle.c, which keeps
+the image, moves the list with it: 16 on under a cloud, and shipped when the NMI ships.
+
+The painter says what each piece is in the same words (`CtBattlePieceKeys`, an array beside the pieces, like their classes: neither
+`CtFramePiece` nor the compose changed). The place in the run is the ROM loop's own number: the cell of an effect's frame, the
+unit of a PC's or an enemy's layout, the digit's column of the row of four (the builder does not lay the leading blanks; MISS is columns
+2 and 3).
+
+`CT_FIGHTLISTCHECK=1` compares, piece by piece, the entry the list names with the one found by place; it also reads the list
+against the builder's tags and looks for a shown entry no run covers.
+
+| run (tools/fight_list_check.py) | pictures | pieces | another entry | what it brings |
+|---|---|---|---|---|
+| the attract demo's three fights | 1,570 | 53,180 | 0 | 464 pieces of afterimage, 4,096 of the cloud |
+| the Dragon Tank (scene 01C), its whole fight | 5,386 | 221,934 | 0 | effect cells off the picture |
+| the nuns, every hit putting to sleep | 2,562 | 64,552 | 0 | 1,571 status icons |
+| `l1df_lost`, A pressed | 2,457 | 82,875 | 0 | 288 pieces of afterimage, bracket and hand |
+| `forest_wait_ambush_active`, A pressed | 1,370 | 19,130 | 0 | a corpse's dissolve |
+| `m81_nuns_lake`, A pressed | 3,562 | 82,486 | 0 | |
+
+No piece was missing from the list, no run held an entry another had laid, and no shown entry was outside it.
+
+An effect cell counted among the painted ones, without its number, names the wrong entry for 24 pieces on 12 pictures of the
+Dragon Tank's fight and for none in the attract: sec. 7's legs 26 and 35, met here from a recipe.
+
 ## Not measured
 
-- Step 3 on the afterimage and on the status icon: no fight above drew one. Nor on the route's legs after 41, nor on GATO's six
-  cases of tools/battle_pieces_cmp.py.
+- The list on the route's legs after 41, and on GATO's six cases of tools/battle_pieces_cmp.py.
 
 - An overflow of a run on the cartridge: none was met, so what it draws is read from the listing only.
 - The fight's cursor past entry 127 (`$902D / $8E2D` past `$200`): the most seen on screen was 51 entries, the highest index 55.

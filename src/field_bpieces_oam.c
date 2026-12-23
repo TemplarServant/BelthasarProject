@@ -31,6 +31,7 @@
 #include "field_bpieces_oam.h"
 #include "battle_pieces_cmp.h"
 #include "battle_oam_check.h"
+#include "fight_list.h"
 #include "field_canvas.h"
 
 enum { OAM_HI_TABLE = 0x200,      // the image's high table ($0900 at offset 0x200)
@@ -157,6 +158,61 @@ static void frameObjsFill(CtFrameObjs* fo, const CtBattleHost* live, const uint8
     }
 }
 
+// The entry the fight's list names for a piece of class `cls` (-1: none).
+static int entryListed(int cls, const CtFightKey* key) {
+  int kind;
+  switch (cls) {
+    case CT_BPCLS_PC: case CT_BPCLS_ENEMY: case CT_BPCLS_DISSOLVE: kind = CT_BOAMTAG_CELL; break;   // (a corpse's cells are its enemy's)
+    case CT_BPCLS_POPUP: kind = CT_BOAMTAG_NUMBER; break;
+    case CT_BPCLS_ICON: kind = CT_BOAMTAG_ICON; break;
+    case CT_BPCLS_FX: kind = CT_BOAMTAG_FX; break;
+    case CT_BPCLS_SHADOW: kind = CT_BOAMTAG_SHADOW; break;
+    case CT_BPCLS_TRAIL: kind = CT_BOAMTAG_TRAIL; break;
+    case CT_BPCLS_CLOUD: kind = CT_BOAMTAG_CLOUD; break;
+    case CT_BPCLS_BRACKET: case CT_BPCLS_HAND: return key->at;   // (entries 0-3: the menu's)
+    default: return -1;
+  }
+  return CtFightListEntry(CtFightDraws(), key->cmb, kind, key->slot, key->at);
+}
+
+// ---- CT_FIGHTLISTCHECK: the entry the list names beside the one the search by place finds, piece by piece ----
+// ...and the list against the image: each entry of a run was laid as the run says (the builder's tag), and no entry stands
+// on the picture outside the runs. One line at exit; a line per difference, the first 40. object_list_above_oam.md sec. 8.
+static struct {
+  int on;
+  long pictures, badPictures, pieces, other, unlisted, unplaced, laid, badTag, outside, said, cls[CT_BPCLS_N];
+} s_chk = { .on = -1 };
+static const char* const kClsName[CT_BPCLS_N] = { "none", "pc", "enemy", "dissolve", "icon", "fx", "popup", "shadow",
+                                                  "trail", "cloud", "bracket", "hand" };
+static void checkReport(void) {
+  printf("fightlist: %ld pictures, %ld pieces: another entry on %ld, not in the list %ld, no entry at the place %ld, pictures with "
+         "one %ld; %ld entries listed, %ld laid by another, %ld shown outside the list |", s_chk.pictures, s_chk.pieces, s_chk.other,
+         s_chk.unlisted, s_chk.unplaced, s_chk.badPictures, s_chk.laid, s_chk.badTag, s_chk.outside);
+  for (int c = 0; c < CT_BPCLS_N; c++) if (s_chk.cls[c]) printf(" %s=%ld", kClsName[c], s_chk.cls[c]);
+  printf("\n");
+}
+static int checkOn(void) {
+  if (s_chk.on < 0) { const char* v = getenv("CT_FIGHTLISTCHECK"); s_chk.on = v && *v && *v != '0'; if (s_chk.on) atexit(checkReport); }
+  return s_chk.on;
+}
+static int checkPiece(int frame, const CtFramePiece* p, int cls, const CtFightKey* key, int placed, int listed) {   // entries; -1: none
+  s_chk.pieces++; s_chk.cls[cls]++;
+  if (placed == listed && placed >= 0) return 0;
+  if (placed < 0) s_chk.unplaced++; else if (listed < 0) s_chk.unlisted++; else s_chk.other++;
+  if (s_chk.said++ < 40)
+    printf("fightlist b%d %s cmb %d run %d.%d at %d,%d size %d: the place says %d, the list %d\n", frame, kClsName[cls], key->cmb,
+           key->slot, key->at, p->x, p->y, p->size, placed, listed);
+  return 1;
+}
+static void checkImage(const uint8_t* img, const uint8_t* tags) {
+  const CtFightDrawList* l = CtFightDraws(); uint8_t in[128] = { 0 };
+  for (int i = 0; i < l->n; i++)
+    for (int k = 0; k < l->e[i].count; k++) {
+      const int e = l->e[i].first + k, cmb = l->e[i].cmb < 0 ? 0 : l->e[i].cmb;
+      s_chk.laid++; s_chk.badTag += in[e] || tags[e] != (l->e[i].kind | cmb << 4); in[e] = 1;
+    }
+  for (int e = 4; e < 128; e++) s_chk.outside += !in[e] && img[4 * e + 1] != 0xF0;
+}
 
 int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcls, const CtBattleHost* live,
                           const CtBattleHost* shown, int* kept) {
@@ -173,13 +229,14 @@ int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcl
   CtBattleOamEnt ent[128]; uint8_t used[128], entIdx[128]; int ne = 0;
   for (int e = 127; e >= 0; e--) if (CtBattleOamEntryAt(live, img, tags, e, &ent[ne])) entIdx[ne++] = (uint8_t)e;
   memset(used, 0, sizeof used);
-  int nsw = 0, nkeep = 0;
+  int nsw = 0, nkeep = 0, nDiff = 0;
+  const int check = checkOn();
+  if (check) checkImage(img, tags);
   for (int i = 0; i < fp->n; i++) {
     CtFramePiece* p = &fp->e[i];
     if (p->kind != CT_PIECE_OBJ) continue;
     const int cls = pcls[i] < CT_BPCLS_N ? pcls[i] : CT_BPCLS_NONE;
     int k = -1;
-    if (cls == CT_BPCLS_ICON && painterOnly(cls, NULL, shown)) { nkeep++; kCls[cls]++; continue; }
     const int ecls = cls == CT_BPCLS_DISSOLVE ? CT_BPCLS_ENEMY : cls;   // (a corpse's cells are its enemy's entries)
     for (int j = 0; j < ne && k < 0; j++) {
       const CtBattleOamEnt* en = &ent[j];
@@ -187,6 +244,8 @@ int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcl
           || ((en->attr >> 6) & 1) != p->hflip || ((en->attr >> 7) & 1) != p->vflip) continue;
       k = j;
     }
+    if (check) { const CtFightKey* key = &CtBattlePieceKeys()[i];
+                 nDiff += checkPiece(live->frames, p, cls, key, k < 0 ? -1 : entIdx[k], entryListed(cls, key)); }
     if (k < 0 || painterOnly(cls, &ent[k], shown)) { nkeep++; kCls[cls]++; continue; }
     used[k] = 1;
     if (trace) {                                           // (the painter's piece against the entry's: what moves)
@@ -206,13 +265,12 @@ int CtBattlePiecesFromOam(CtFramePieces* fp, CtFrameObjs* fo, const uint8_t* pcl
     p->src = CT_PIECE_SRC_OBJS; p->obj = entIdx[k];       // (its pixels, palette and priority: fo's entry)
     nsw++;
   }
+  if (check) { s_chk.pictures++; s_chk.badPictures += nDiff != 0; }
   if (kept) *kept = nkeep;
   if (trace) {                                             // CT_BATTLE_PIECES_SRCTRACE: one line a picture
-    static const char* const kName[CT_BPCLS_N] = { "none", "pc", "enemy", "dissolve", "icon", "fx", "popup", "shadow",
-                                                   "trail", "cloud", "bracket", "hand" };
     printf("piecesrc b%d switched %d kept %d |", live->frames, nsw, nkeep);
     for (int c = 0; c < CT_BPCLS_N; c++)
-      if (nCls[c] || kCls[c]) printf(" %s=%d:px%d,rgb%d,pal%d,prio%d,kept%d", kName[c], nCls[c], dPx[c], dRgb[c], dPal[c], dPr[c], kCls[c]);
+      if (nCls[c] || kCls[c]) printf(" %s=%d:px%d,rgb%d,pal%d,prio%d,kept%d", kClsName[c], nCls[c], dPx[c], dRgb[c], dPal[c], dPr[c], kCls[c]);
     printf("\n");
   }
   return nsw;
