@@ -29,6 +29,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Opening the menu on the overworld no longer moves the map on: the clouds, the dust of 2300 A.D., the sea and the walkers
   went a few frames further with every menu. The sea starts again from its first colours when the menu closes, as on the
   cartridge.
+- In 600 A.D., the mist over the overworld sways on the cartridge's lines after a menu too; it went out of step once the party
+  had walked up or down.
 - The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
 
 ### Widescreen and larger pictures (options)

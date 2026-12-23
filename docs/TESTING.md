@@ -4109,6 +4109,8 @@ class, disasm/notes/playthrough_leg_ledger.md). Six more checks pin what the end
   tiles) and the tilemap's rows past the staged view under BG2's line wave.
 * `field-picture-core-speed-lines-add-the-sub-screen-vs-cartridge` (f41200): TM 15 TS 13, BG3 adds a sub screen with
   one BG layer more than the main screen.
+* `field-picture-overworld-mist-after-the-menu-vs-cartridge` (600 A.D.'s map, Down 30, the X menu and back): C2/2C9E's
+  A925 in `$7E:A916`, the mist's wave from its first line again.
 * `field-picture-core-revive-discs-and-fading-enemies-vs-cartridge` (f53600): the windows on the one arena layer the
   main screen carries, and OBJ priority 0 behind BG3's priority tiles.
 * `field-picture-core-revive-enemies-behind-bg1-vs-cartridge` (f65380): OBJ priority 0 / 1 behind the arena's own
