@@ -61,6 +61,19 @@ WINDOWS = {
     # the cartridge's cells come back (the port's page shows them from f1506, the menu's last frames): the still step
     # from there to the walk is cut by it, and what it holds is in every step of the walk -- object 3 stands on the
     # restored words until its turn on the ring.
+    # 2300 A.D.: the party exchange opened on the overworld with Y (f842-f1154), then the menu with X (f1184). C2/2545-2552
+    # hands C2/8000 its mode by $027C (09 the exchange's 05, 05 the menu's 01): nothing of the exchange is left, no song task
+    # C2/CBBF, and the menu's fade-in ($0D10, C2/83B2) starts 40 frames after the press's $027C = 05. The span before the press
+    # is free: the exchange's own song upload is a frame longer on the port (the timing class).
+    'overworld-menu-after-the-exchange': dict(leg='137w_', start=700, frames=600, free=[(701, 1184)],
+                                              cells=[('7E027C', 1), ('7E0D10', 1)]),
+    # 2300 A.D., the same leg: the menu block's two fades (C2/251E) are the world's own objects and its passes are the NMIs of
+    # its two waits, 17 each (C2/252F, C2/257F). The way in, f843-f863: `$1C` / `$1D` (class $20A2), the dust's `$24` and its
+    # phase `$01E2`, frame by frame; no pass runs in the NMI-off stash (f861-f863) nor in the rebuild before f1138. The way
+    # back from f1139: the same three, and the sea's colours in the CGRAM shadow (row 2, colours 4-7), which the rebuild
+    # C2/2C93 (C2/2D2D) has set back to the palette's first frame.
+    'overworld-menu-fades-are-the-worlds-objects': dict(leg='137w_', start=700, frames=480, free=[(864, 1138)],
+                                                        cells=[('7E001C', 2), ('7E0024', 2), ('7E01E2', 2), ('7E0968', 8)]),
     'menu-return': dict(leg='119_', start=20, frames=1880, free=[(36, 1524)],
                         cells=[('7E0197', 6), ('7E0194', 3), ('7E1802', 6), ('7E1882', 6), ('7E0C02', 6)]),
     # Ocean Palace, loc 1A0: the fight with a Barghest (59) and three Thrashers (6D), Crono / Marle / Lucca, from the field

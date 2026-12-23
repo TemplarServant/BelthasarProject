@@ -21656,7 +21656,7 @@
         "ct_assets.dat"
       ],
       "expect": [
-        "selftest-ow: world 0 cam(312,168) mover(440,280) f357 cgadsub=44 fnv32=05EF5EDB menu=0 $027C=01"
+        "selftest-ow: world 0 cam(312,168) mover(440,280) f357 cgadsub=44 fnv32=789F81B8 menu=0 $027C=01"
       ],
       "pin": [
         "^selftest-ow: world "
@@ -21683,7 +21683,7 @@
           "why": "the menu's own writes (the sheet pass's HP-bar scale at $0D38..) stay in the overworld's object blocks and its picture changes"
         }
       ],
-      "notes": "The other half of field-menu-overworld-open: the menu CLOSES back onto a live overworld. B on the ribbon is silent (measured: 280 frames, the only mailbox writer of the whole run is the open prelude -- there is no close counterpart), then the exit fade hands the frame back and the world resumes at exactly the cam/mover a control run reaches at the same frame (cam(312,168) mover(440,280) -- verified against `--play \"d:8; wait:250\"`). The two 17-frame fades (C2/252F and C2/257F are `LDX #0011 / JSR C2/0454`) run the world LIVE -- unlike the field's synchronous C0/EC60 fade, the overworld NMI and therefore the object array C2/0333 keep going under them (measured: 105 object bytes, 11 OAM bytes and the BG3 cloud scroll all moved, while the player and $02B1 did not) -- which is why the frame fnv32 is NOT pinned here: the ambient objects are legitimately ~100 frames behind a control run that never opened the menu.\n\n2026-09-06 RE-PIN: the overworld ENTRY now costs the frames bank C2's loader spends on it (44 from the commit, measured -- field_load_cost.md section 7), so everything after it happens 29 frames later. Same camera, same mover, same subject. RE-PINNED 2026-09-14 (the overworld OBJ layer): every overworld sprite is now drawn from the OAM shadow C2/0CEA builds (world.c CtWorldOamBuild, graded against the cartridge by ow-objlayer-2300ad-walkers-vs-oracle) out of the VRAM and palettes the world loader takes from the ROM for the party (field.c worldLoadObjFromRom), inside the mode-1 priority stack of snes/ppu.c -- no longer the captured atlases (lead, gulls, boats, balloons) nor the baked era placard (CT_OW_ATLAS=1 still draws the old way, for diffing). This hash is the port's OWN render, so the new value was inspected, not trusted: the lead, the 1000 A.D. placard and the docked boat are all present after the menu closes; 2189 bytes differ from the atlas render, all inside those sprites. 2026-09-14 RE-PIN (frame hash only, 55AA4AB0 -> 59512BD2): the world's objects start after the loader's window now, so the clouds and gulls are at another phase; cam(312,168) mover(440,280) unchanged, inspected side by side. 2026-09-15, RE-PINNED (hash only, 59512BD2 -> 9A59AEFE): world 0's sea cycle is its script's op 0x04 rows (row 2 over $7E:C000/$C020/$C040/$C060, a frame every ten, graded against the oracle's shadow writes in the attract) uploaded by the NMI, not the host's `worldTick % 10` rotation, so the sea is at the script's phase at f340. Camera static; inspected. RE-PIN 2026-09-17 (9A59AEFE -> 5BAA6696): the overworld composite moved ONE SCANLINE UP -- it sampled BG line `vofs + y` where the PPU shows `vofs + y + 1` and pulled the OBJ line to `y - 1` to match. The OBJ line moved with it (worldObjLine read `y - 1` to follow the map down; it reads `y` now), so map and sprites both sit one line up. Same content, same camera, same colour math. Graded against the CARTRIDGE by attract-flyover-frame-vs-oracle (56320/56320, was only reachable with the tool's ATTRACT_CMP_DY=-1 compensation) and ow-bg-first-visible-line-vs-oracle. disasm/notes/ow_bg_vline.md. RE-ANCHORED 2026-09-24 (the menu shell, disasm/notes/menu_shell_timing.md): the drive moved +18 (the overworld's own 17-frame fade is unchanged; the shell's 16 black init frames + the builder's 2 yields are new) and the close now runs C2/83CA's 8-frame fade-out on the frozen menu image before the overworld's fade-in object, during which the world does not run -- so the world is 8 frames less far on at the last frame and its picture differs. The overworld's own return (C2/2E72 restore + C2/2C93 rebuild, ~37 black frames on the cartridge, §3.3) is NOT modelled: open. 2026-09-24: the overworld's C2/2E23 stash / C2/2E72 restore of its six blocks is ported (field.c menuStash) -- the menu open's sheet pass (C2/9875) writes $0D38.. inside the object blocks, and without the restore that leaked into the world's picture. RE-PINNED 2026-09-24 (B4558712 -> 45577AB4; camera, mover and $027C unchanged): the overworld open now spends C2/2E23's stash (three black frames priced from its MVNs) and counts C2/8000's frame as the shell's first -- 4 frames later, as the logical oracle measures it (menu-overworld-save-screen-vs-oracle); the world's ambient objects run on through them. RE-PINNED 2026-09-25 (the overworld's RETURN from the menu): C2/2556 -> C2/2E72's restore + C2/2C93's rebuild now run with the NMI off before the fade-in object -- 34 black frames in which the world's object array does not run (menu_shell_timing.md 3.3; menu-shell-open-close-vs-logical-oracle's ow-menu drive grades that window frame by frame against the logical oracle). The ambient objects are 34 frames further behind at f358: fnv32 45577AB4 -> 78A92462; the camera, the mover, menu=0 and $027C are unchanged. ==== RE-PIN 2026-09-26 (the exit drain reads the HEAD's $0117; field_door_list.md sec. 7.1): C0/0C76 runs at C0/00A4, before the controller C0/881E whose accepted step stages a positional exit, so the first DEC of $0119 is the iteration AFTER the stage and the commit is stage + 16 -- the logical cartridge's (scene 468: stages f4/f70/f136, commits f20/f86/f152; the forest's south exit: stage f12, $0100 = 01F0 at f28). The port's drain took its first DEC in the staging frame and committed at stage + 15; every positional exit's commit moves one frame later, onto the cartridge's. The drive's opening hop out of scene 1 is a positional exit: the whole overworld visit runs one frame later, so the f358 frame hash moved (cam, mover, cgadsub, menu and $027C identical). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Same picture one frame earlier: the world's load window is 44 -> 43 frames under the rule (field.c, fieldRuleNmiOnHold: the first NMI's C2/0A5A tilemap build is held, not a real-time frame; the rule's oracle measured one frame shorter on every world entry -- the attract's 1F5/1F7/1F2/1F3/1F0 and the Truce market's C2/23D2 f86 -> f85). --frames 357 prints the base f358 picture (fnv32=789F81B8; the rule's f358 is 78A92462, f356 10209A7C). Same proposal as the attract family's. ==== RE-PINNED 2026-10-21 (the location and world loads walked, disasm/notes/field_load_cost.md sections 9-10): the port's black frames are priced from the ROM now -- every attract world load's stall equals the cartridge's (35/37/33/36/41 frames from the commit to the first play-clock tick, the rule's oracle from power-on), the field loads' commit->ramp agree but four +-1s, and tools/attract_divergence.py (ATTRACT_DIV_STATE=boot) gives every visit the cartridge's length to a frame (HEAD: 1F5 267/271, 1F7 389/392, 1B1 602/609 ...). The port's attract therefore runs 91..87 frames ahead of the cartridge throughout (HEAD drifted 86 -> 61); a frame pinned in a later segment moved by that segment's change. Moved by the frames of its segment; the content is the one pinned before. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_worldloop.c; its find is there verbatim, the same edit. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "The other half of field-menu-overworld-open: the menu CLOSES back onto a live overworld. B on the ribbon is silent (measured: 280 frames, the only mailbox writer of the whole run is the open prelude -- there is no close counterpart), then the exit fade hands the frame back and the world resumes at exactly the cam/mover a control run reaches at the same frame (cam(312,168) mover(440,280) -- verified against `--play \"d:8; wait:250\"`). The two 17-frame fades (C2/252F and C2/257F are `LDX #0011 / JSR C2/0454`) run the world LIVE -- unlike the field's synchronous C0/EC60 fade, the overworld NMI and therefore the object array C2/0333 keep going under them (measured: 105 object bytes, 11 OAM bytes and the BG3 cloud scroll all moved, while the player and $02B1 did not) -- which is why the frame fnv32 is NOT pinned here: the ambient objects are legitimately ~100 frames behind a control run that never opened the menu.\n\n2026-09-06 RE-PIN: the overworld ENTRY now costs the frames bank C2's loader spends on it (44 from the commit, measured -- field_load_cost.md section 7), so everything after it happens 29 frames later. Same camera, same mover, same subject. RE-PINNED 2026-09-14 (the overworld OBJ layer): every overworld sprite is now drawn from the OAM shadow C2/0CEA builds (world.c CtWorldOamBuild, graded against the cartridge by ow-objlayer-2300ad-walkers-vs-oracle) out of the VRAM and palettes the world loader takes from the ROM for the party (field.c worldLoadObjFromRom), inside the mode-1 priority stack of snes/ppu.c -- no longer the captured atlases (lead, gulls, boats, balloons) nor the baked era placard (CT_OW_ATLAS=1 still draws the old way, for diffing). This hash is the port's OWN render, so the new value was inspected, not trusted: the lead, the 1000 A.D. placard and the docked boat are all present after the menu closes; 2189 bytes differ from the atlas render, all inside those sprites. 2026-09-14 RE-PIN (frame hash only, 55AA4AB0 -> 59512BD2): the world's objects start after the loader's window now, so the clouds and gulls are at another phase; cam(312,168) mover(440,280) unchanged, inspected side by side. 2026-09-15, RE-PINNED (hash only, 59512BD2 -> 9A59AEFE): world 0's sea cycle is its script's op 0x04 rows (row 2 over $7E:C000/$C020/$C040/$C060, a frame every ten, graded against the oracle's shadow writes in the attract) uploaded by the NMI, not the host's `worldTick % 10` rotation, so the sea is at the script's phase at f340. Camera static; inspected. RE-PIN 2026-09-17 (9A59AEFE -> 5BAA6696): the overworld composite moved ONE SCANLINE UP -- it sampled BG line `vofs + y` where the PPU shows `vofs + y + 1` and pulled the OBJ line to `y - 1` to match. The OBJ line moved with it (worldObjLine read `y - 1` to follow the map down; it reads `y` now), so map and sprites both sit one line up. Same content, same camera, same colour math. Graded against the CARTRIDGE by attract-flyover-frame-vs-oracle (56320/56320, was only reachable with the tool's ATTRACT_CMP_DY=-1 compensation) and ow-bg-first-visible-line-vs-oracle. disasm/notes/ow_bg_vline.md. RE-ANCHORED 2026-09-24 (the menu shell, disasm/notes/menu_shell_timing.md): the drive moved +18 (the overworld's own 17-frame fade is unchanged; the shell's 16 black init frames + the builder's 2 yields are new) and the close now runs C2/83CA's 8-frame fade-out on the frozen menu image before the overworld's fade-in object, during which the world does not run -- so the world is 8 frames less far on at the last frame and its picture differs. The overworld's own return (C2/2E72 restore + C2/2C93 rebuild, ~37 black frames on the cartridge, §3.3) is NOT modelled: open. 2026-09-24: the overworld's C2/2E23 stash / C2/2E72 restore of its six blocks is ported (field.c menuStash) -- the menu open's sheet pass (C2/9875) writes $0D38.. inside the object blocks, and without the restore that leaked into the world's picture. RE-PINNED 2026-09-24 (B4558712 -> 45577AB4; camera, mover and $027C unchanged): the overworld open now spends C2/2E23's stash (three black frames priced from its MVNs) and counts C2/8000's frame as the shell's first -- 4 frames later, as the logical oracle measures it (menu-overworld-save-screen-vs-oracle); the world's ambient objects run on through them. RE-PINNED 2026-09-25 (the overworld's RETURN from the menu): C2/2556 -> C2/2E72's restore + C2/2C93's rebuild now run with the NMI off before the fade-in object -- 34 black frames in which the world's object array does not run (menu_shell_timing.md 3.3; menu-shell-open-close-vs-logical-oracle's ow-menu drive grades that window frame by frame against the logical oracle). The ambient objects are 34 frames further behind at f358: fnv32 45577AB4 -> 78A92462; the camera, the mover, menu=0 and $027C are unchanged. ==== RE-PIN 2026-09-26 (the exit drain reads the HEAD's $0117; field_door_list.md sec. 7.1): C0/0C76 runs at C0/00A4, before the controller C0/881E whose accepted step stages a positional exit, so the first DEC of $0119 is the iteration AFTER the stage and the commit is stage + 16 -- the logical cartridge's (scene 468: stages f4/f70/f136, commits f20/f86/f152; the forest's south exit: stage f12, $0100 = 01F0 at f28). The port's drain took its first DEC in the staging frame and committed at stage + 15; every positional exit's commit moves one frame later, onto the cartridge's. The drive's opening hop out of scene 1 is a positional exit: the whole overworld visit runs one frame later, so the f358 frame hash moved (cam, mover, cgadsub, menu and $027C identical). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Same picture one frame earlier: the world's load window is 44 -> 43 frames under the rule (field.c, fieldRuleNmiOnHold: the first NMI's C2/0A5A tilemap build is held, not a real-time frame; the rule's oracle measured one frame shorter on every world entry -- the attract's 1F5/1F7/1F2/1F3/1F0 and the Truce market's C2/23D2 f86 -> f85). --frames 357 prints the base f358 picture (fnv32=789F81B8; the rule's f358 is 78A92462, f356 10209A7C). Same proposal as the attract family's. ==== RE-PINNED 2026-10-21 (the location and world loads walked, disasm/notes/field_load_cost.md sections 9-10): the port's black frames are priced from the ROM now -- every attract world load's stall equals the cartridge's (35/37/33/36/41 frames from the commit to the first play-clock tick, the rule's oracle from power-on), the field loads' commit->ramp agree but four +-1s, and tools/attract_divergence.py (ATTRACT_DIV_STATE=boot) gives every visit the cartridge's length to a frame (HEAD: 1F5 267/271, 1F7 389/392, 1B1 602/609 ...). The port's attract therefore runs 91..87 frames ahead of the cartridge throughout (HEAD drifted 86 -> 61); a frame pinned in a later segment moved by that segment's change. Moved by the frames of its segment; the content is the one pinned before. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_worldloop.c; its find is there verbatim, the same edit. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== RE-PINNED 2026-12-23 (hash only, 05EF5EDB -> 789F81B8; the same camera, mover, menu and $027C): the overworld menu's fades are the world's own objects now and its object passes the 17 + 17 NMIs of C2/252F and C2/257F; the port ran three more, with the NMI off (leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge), so the map's objects are three passes less far on at f357. The new pictures are the cartridge's: 1000 A.D. (1F0) from the end of playthrough leg 137x, X at f60, B at f212, fifty pictures over the fade-out, the ribbon, the fade-in and the next 230 frames, 0 px (7 of the 20 over the return differed before, 1,226-37,928 px). f356-f358 print 10209A7C, 789F81B8, 78A92462, the sequence the 2026-10-01 note above has for those three frames."
     },
     {
       "name": "field-menu-config-defaults",
@@ -31094,8 +31094,8 @@
         },
         {
           "file": "src/field_worldloop.c",
-          "find": "  const int owLoading = (fm->fade == 3) || owPassFrozen || owGaugeBlack;",
-          "replace": "      const int owLoading = 0 || owPassFrozen || owGaugeBlack;   /* MUT: the object pass runs inside the loader's window again */",
+          "find": "  const int owLoading = (fm->fade == 3) || owPassFrozen || owGaugeBlack || owMenuBlack;",
+          "replace": "      const int owLoading = 0 || owPassFrozen || owGaugeBlack || owMenuBlack;   /* MUT: the object pass runs inside the loader's window again */",
           "why": "The object pass runs while bank C2's loader holds the screen (NMITIMEN = 0 on the cartridge): the flyover's `29 00` fires on the world's first frame, 39 frames before the cartridge's."
         }
       ],
@@ -38656,8 +38656,8 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "           if (fm->haveWorld) worldReloadMenuScratch(&fm->assets, &fm->wd); }   // ...and C2/2C93's decompressions into WRAM",
-          "replace": "                 }   /* MUT: no C2/2C93 */",
+          "find": "           if (fm->haveWorld) { worldReloadMenuScratch(&fm->assets, &fm->wd);   // ...and C2/2C93: its decompressions into WRAM,",
+          "replace": "           if (fm->haveWorld) {   /* MUT: no C2/2C93 */",
           "why": "the menu's scratch stays in the block definitions"
         }
       ]
@@ -46505,21 +46505,21 @@
       ],
       "expect": [
         "walkex: port says exchange: f487 overworld Y ($027C = 9) -> mode 5, screen $07",
-        "walkex: port says exchange: f523 S0, roster 000102030607808080 free 3 reserve 3, P = S0 + 2",
+        "walkex: port says exchange: f522 S0, roster 000102030607808080 free 3 reserve 3, P = S0 + 2",
         "walkex: timeline DIFFERENT -- `$027C` +0:09 +234:01 on the cartridge (f61), +0:09 +235:01 in the port (f486)",
         "walkex: picture port f495 / cartridge f71 0 px differ",
-        "walkex: picture port f505 / cartridge f81 0 px differ",
-        "walkex: picture port f525 / cartridge f101 0 px differ",
-        "walkex: picture port f555 / cartridge f131 0 px differ",
-        "walkex: picture port f595 / cartridge f171 0 px differ",
-        "walkex: picture port f615 / cartridge f191 34421 px differ",
-        "walkex: picture port f635 / cartridge f211 0 px differ",
-        "walkex: picture port f665 / cartridge f241 0 px differ",
+        "walkex: picture port f505 / cartridge f82 0 px differ",
+        "walkex: picture port f525 / cartridge f102 0 px differ",
+        "walkex: picture port f555 / cartridge f132 0 px differ",
+        "walkex: picture port f595 / cartridge f172 0 px differ",
+        "walkex: picture port f615 / cartridge f192 0 px differ",
+        "walkex: picture port f635 / cartridge f212 0 px differ",
+        "walkex: picture port f665 / cartridge f242 0 px differ",
         "walkex: picture port f725 / cartridge f301 0 px differ",
         "walkex: picture port f805 / cartridge f381 0 px differ"
       ],
       "note_pass": "Y on foot opens the party exchange from the lead's own poll (C2/3605-3614 `$027C = 9` -> C2/251E, mode 5): the overworld's fade, the screen and the way back, pixel for pixel",
-      "notes": "GitHub issue #7 (2026-11-04). Jackie's ch24 on foot (storyline D3), the step of ow-world-map-on-foot-vs-oracle, Y at f60 (CT_HOLDBTN), B 120 frames on (the walkscript's `b`: the menu reads the drive, not CT_HOLDBTN). C2/23DB sends `$027C = 9` to C2/251E, the X menu's block; C2/2545-2552 picks mode 5 for it: the overworld's fade and stash (no C0/011B, no $0407), screen $07 (field.c menuExchOn 3). RESIDUAL, pinned: the close is one frame off (`$027C = 1` at +235 in the port, +234 on the cartridge; the picture at the close's first fade frame). The exit posts the exchange's song down (C2/CC0E `81 08 01 01`) and waits on the SPC, whose driver tick phase is the capture's on the cartridge and the boot's in the port: the cartridge's return moves in pairs of B frames (181/182 -> f295, 183/184 -> f297), the port's on the other parity. Every other picture is 0 px. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
+      "notes": "GitHub issue #7 (2026-11-04). Jackie's ch24 on foot (storyline D3), the step of ow-world-map-on-foot-vs-oracle, Y at f60 (CT_HOLDBTN), B 120 frames on (the walkscript's `b`: the menu reads the drive, not CT_HOLDBTN). C2/23DB sends `$027C = 9` to C2/251E, the X menu's block; C2/2545-2552 picks mode 5 for it: the overworld's fade and stash (no C0/011B, no $0407), screen $07 (field.c menuExchOn 3). RESIDUAL, pinned: the close is one frame off (`$027C = 1` at +235 in the port, +234 on the cartridge; the picture at the close's first fade frame). The exit posts the exchange's song down (C2/CC0E `81 08 01 01`) and waits on the SPC, whose driver tick phase is the capture's on the cartridge and the boot's in the port: the cartridge's return moves in pairs of B frames (181/182 -> f295, 183/184 -> f297), the port's on the other parity. Every other picture is 0 px. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== RE-PINNED 2026-12-23: the Y's open was a frame late (its fade began a frame after the pass that stored `$027C = 9`; S0 f523 -> f522), and now `$1C`/`$1D`, `$0D10`, `$0D0C`, `$0F11` read the cartridge's on the same frames from the press to the close (leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge has the same on playthrough leg 137w). The tool compared the menu's pictures at the world's P + 1, which hid that frame; it takes the menus' own P + 2 now (menu2_form_screen.md, \"The frame the picture shows\"): all ten 0 px, the close's first fade frame (34,421 px before) with them. Still pinned: the return a frame off, the song's wait, as above.",
       "mutations": [
         {
           "file": "src/host_world.c",
@@ -46529,8 +46529,8 @@
         },
         {
           "file": "src/field.c",
-          "find": "      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(NULL, fm->inWorld); fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;",
-          "replace": "      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(NULL, fm->inWorld); fm->menuScreen = 0; fm->menuExchOn = 0; fm->menuExch68 = 0;   /* MUT */",
+          "find": "      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)",
+          "replace": "      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0; fm->menuExchOn = 0; fm->menuExch68 = 0;   /* MUT */",
           "why": "C2/2545-2552: `$027C = 9` is mode 5, screen $07, not the ribbon"
         }
       ]
@@ -53733,6 +53733,86 @@
           "find": "  if (part & 1) fieldMapBuildA33B(s, loc);                                                             // 0316 C0/A33B",
           "replace": "  if (part & 1) { uint8_t k = s[FR_CGADSUB_SHADOW]; fieldMapBuildA33B(s, loc); s[FR_CGADSUB_SHADOW] = k; } /* MUT: the restored page's colour math stays */",
           "why": "C0/0316 runs all of C0/A33B after C0/0905's restore: A412 stores the header's byte over the script's 17"
+        }
+      ]
+    },
+    {
+      "name": "leg-window-overworld-menu-after-the-exchange-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_window_cmp.py",
+        "overworld-menu-after-the-exchange"
+      ],
+      "env": {},
+      "expect": [
+        "legwindow: overworld-menu-after-the-exchange leg 137w f700+600: 9 steps compared, 0 differing"
+      ],
+      "pin": [
+        "^legwindow: overworld-menu-"
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "the menu opened on the overworld after a party exchange is the plain menu: no exchange song, no 31 frames of black",
+      "notes": "THE MENU AFTER AN OVERWORLD EXCHANGE. Playthrough leg 137w: on 1F2 the party exchange opens with Y (f842: $027C = 09), closes, and X opens the menu (f1184: $027C = 05). C2/2545-2550 gives C2/8000 its mode from $027C on every visit (05 -> A = 01, the menu; else A = 05, the exchange), so nothing of the exchange is left: the press's $027C = 05 stands 40 frames before C2/83B2's fade-in moves $0D10. The port cleared the exchange's state only on the field's return (C0/19EB-19F7's side); on the overworld it stayed on, so the next X ran screen $07's opening at S0 -- the exchange's song $3E posted into the menu (C2/CBBF) -- and the fade-in came 31 frames late (f1256 for f1225). A player who opened the exchange and then the menu on the overworld heard the wrong song and lost any press made in that half second; leg 137w lost the presses of its Shelter and then the Son of Sun fight. The span before the press is free (the exchange's own song upload is a frame longer on the port: the timing class). RE-PIN only with the cartridge's steps in hand. disasm/notes/menu2_form_screen.md 2.14.",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "        if (fm->menuExchOn) fieldMenuExchDone(fm);   // ($027C = 9's visit: the next X opens mode 1)",
+          "replace": "        /* MUT: the exchange's state outlives its visit */",
+          "why": "C2/2545-2550: the mode is the call's, from $027C; the exchange's song task belongs to its own visit"
+        }
+      ]
+    },
+    {
+      "name": "leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_window_cmp.py",
+        "overworld-menu-fades-are-the-worlds-objects"
+      ],
+      "env": {},
+      "expect": [
+        "legwindow: overworld-menu-fades-are-the-worlds-objects leg 137w f700+480: 201 steps compared, 0 differing"
+      ],
+      "pin": [
+        "^legwindow: overworld-menu-"
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "the overworld menu's fades are the world's two fade objects, 17 passes each way, and the rebuild resets the sea's colours",
+      "notes": "THE OVERWORLD MENU'S TWO WAITS. Playthrough leg 137w, 2300 A.D. (1F2), the party exchange opened with Y at f842. C2/251E: NMI off, C2/04D9 spawns the script C2:2EC1 (op 28 -> class $20A2), NMI on, `LDX #0011 / JSR C2/0454` (17 NMIs, 17 object passes), then SEI and the NMI off for the stash C2/2E23 and the menu; on the way back C2/2E72, C2/2C93, C2:2EC4 (op 29 -> class $2105), NMI on, 17 NMIs again, `$027C = 1`. The port faded by a clock of its own and ran the passes on through the stash's black frames and one before the return's NMI: 19 or 20 passes on the way in and 18 on the way back, so every object of the map (2300 A.D.'s dust, the sea, the walkers) was three or four visits further on after each menu -- 3,500 to 4,000 px of dust in every picture from there on -- and its fade was a frame off where the object's slot falls before its script's. And C2/2C93's palette half (C2/2D2D: $7F:8C00 -> the CGRAM shadow $0920) was not run after the menu: the sea went on from its last colours until its next step (21,000-29,000 px on the first ten frames). With both: 137w's pictures f840-f866 and f1138-f1186 0 px, and a plain X menu's 0 px in 2300 A.D. and in 1000 A.D. (50 + 50 pictures, both fades included). The return is one frame later in the port (the `free:` line, outside the pin): the exchange's own song upload, the timing class. RE-PIN only with the cartridge's steps in hand. disasm/notes/menu2_overworld_entry.md, \"The two waits\".",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "  const int owLoading = (fm->fade == 3) || owPassFrozen || owGaugeBlack || owMenuBlack;",
+          "replace": "  const int owLoading = (fm->fade == 3) || owPassFrozen || owGaugeBlack; (void)owMenuBlack;   /* MUT: the passes run on with the NMI off */",
+          "why": "C2/2536 `STA $4200` = 0 to the menu, and back until C2/257C: no NMI, no object pass"
+        },
+        {
+          "file": "src/field_menuloop.c",
+          "find": "             worldReloadVram(&fm->assets, &fm->wd); } }                        // the sheets and palettes (C2/2CC1, the shadow $0920 too)",
+          "replace": "             } }                        /* MUT: no C2/2CC1 */",
+          "why": "C2/2CA4 JSR C2/2CC1 -> C2/2D2D: the palette's first frame over the shadow the stash brought back"
+        },
+        {
+          "file": "src/field.c",
+          "find": "      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)",
+          "replace": "      fm->menuPhase = 1; fm->menuT = 0; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   /* MUT: a frame late */",
+          "why": "the dispatch C2/23DB follows the pass that stored `$027C = 9`"
         }
       ]
     },

@@ -15,6 +15,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   past the last tech.
 - On the overworld, the menu opened after changing the party (Y, then X) no longer plays the party screen's song nor stays
   black for half a second more.
+- Opening the menu on the overworld no longer moves the map on: the clouds, the dust of 2300 A.D., the sea and the walkers
+  went a few frames further with every menu. The sea starts again from its first colours when the menu closes, as on the
+  cartridge.
 
 ### Battle
 - After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on

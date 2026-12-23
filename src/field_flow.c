@@ -145,7 +145,8 @@ void fieldMenuOpenInput(FieldMain* fm) {
     if (fm->menuPhase == 0 && !fm->battlePhase && (xFire || owEpochMenu) && !fm->gameOver && fm->menuFb
         && (modGate || owEpochMenu)
         && !fm->fade && !fm->pendKind) {                           // engine transfer boundary (see above)
-      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld);
+      fm->menuPhase = 1; fm->menuT = owEpochMenu ? 1 : fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld);
+      if (owEpochMenu) CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);   // C2/2522-2527, after the pass that stored the 5
       fm->menuSaveHoverPanel = -1;
       // C2/99D9 `LDA $0D88 / BNE`: the Config's cursor memory ($0D88, bit 5 of the packed $2990 as C2/9350 packs it;
       // C2/8133 unpacks it at C+15, but the ribbon's option already sets the builder's yields at the switch). Off,
