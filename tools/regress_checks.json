@@ -70873,10 +70873,35 @@
         "tile-ids unknown BG2: cells 56608 agree 56608 animated 0 wrong 0, no id 0; metatiles 56608 wrong 0",
         "tile-ids unknown BG3: cells 18908 agree 18908 animated 0 wrong 0, no id 0; metatiles 18908 wrong 0",
         "tile-ids unknown: 61 frames, 0 with a pixel that differs",
+        "tile-ids kept BG1: cells 418528 agree 418528 animated 320 wrong 0, no id 0; metatiles 418528 wrong 0",
+        "tile-ids kept BG2: cells 418528 agree 418528 animated 1364 wrong 0, no id 0; metatiles 418528 wrong 0",
+        "tile-ids kept BG3: cells 351732 agree 351732 animated 0 wrong 0, no id 0; metatiles 351732 wrong 0",
+        "tile-ids kept: 451 frames, 0 with a pixel that differs",
         "tile-ids caption BG1: cells 56608 agree 56608 animated 0 wrong 0, no id 0; metatiles 56608 wrong 0",
         "tile-ids caption BG2: cells 56608 agree 56608 animated 0 wrong 0, no id 0; metatiles 56608 wrong 0",
         "tile-ids caption BG3: cells 5368 agree 440 animated 0 wrong 0, no id another program's layer 4928; metatiles 5368 wrong 0",
-        "tile-ids caption: 61 frames, 0 with a pixel that differs"
+        "tile-ids caption: 61 frames, 0 with a pixel that differs",
+        "tile-ids sides BG1: cells 90528 agree 90528 animated 606 wrong 0, no id 0; metatiles 90528 wrong 0",
+        "tile-ids sides BG2: cells 90528 agree 90528 animated 2178 wrong 0, no id 0; metatiles 90528 wrong 0",
+        "tile-ids sides BG3: cells 7688 agree 7688 animated 0 wrong 0, no id 0; metatiles 7688 wrong 0",
+        "tile-ids sides outside BG1: cells 114400 agree 114400 animated 300 wrong 0, no id 0; metatiles 114400 wrong 0",
+        "tile-ids sides outside BG2: cells 114400 agree 114400 animated 0 wrong 0, no id 0; metatiles 114400 wrong 0",
+        "tile-ids sides outside BG3: cells 8500 agree 8500 animated 0 wrong 0, no id 0; metatiles 8500 wrong 0",
+        "tile-ids sides: 101 frames, 0 with a pixel that differs; outside 100, 0",
+        "tile-ids sides-still BG1: cells 54688 agree 54688 animated 0 wrong 0, no id 0; metatiles 54688 wrong 0",
+        "tile-ids sides-still BG2: cells 54688 agree 54688 animated 0 wrong 0, no id 0; metatiles 54688 wrong 0",
+        "tile-ids sides-still BG3: cells 54716 agree 54716 animated 0 wrong 0, no id 0; metatiles 54716 wrong 0",
+        "tile-ids sides-still outside BG1: cells 47040 agree 47040 animated 0 wrong 0, no id 0; metatiles 47040 wrong 0",
+        "tile-ids sides-still outside BG2: cells 70680 agree 70680 animated 0 wrong 0, no id 0; metatiles 70680 wrong 0; past the edge 21960",
+        "tile-ids sides-still outside BG3: cells 72259 agree 72259 animated 0 wrong 0, no id 0; metatiles 72259 wrong 0; past the edge 23763",
+        "tile-ids sides-still: 61 frames, 0 with a pixel that differs; outside 60, 0",
+        "tile-ids sides-fight BG1: cells 359328 agree 359328 animated 7220 wrong 0, no id 0; metatiles 359328 wrong 0",
+        "tile-ids sides-fight BG2: cells 359328 agree 359328 animated 0 wrong 0, no id 0; metatiles 359328 wrong 0",
+        "tile-ids sides-fight BG3: cells 0 agree 0 animated 0 wrong 0, no id 0; metatiles 0 wrong 0",
+        "tile-ids sides-fight outside BG1: cells 51200 agree 51200 animated 3600 wrong 0, no id 0; metatiles 51200 wrong 0",
+        "tile-ids sides-fight outside BG2: cells 51200 agree 51200 animated 0 wrong 0, no id 0; metatiles 51200 wrong 0",
+        "tile-ids sides-fight outside BG3: cells 0 agree 0 animated 0 wrong 0, no id 0; metatiles 0 wrong 0",
+        "tile-ids sides-fight: 401 frames, 0 with a pixel that differs; outside 400, 0"
       ],
       "pin": [
         "^tile-ids "
@@ -70884,7 +70909,7 @@
       "tier": "quick",
       "timeout_s": 120,
       "note_pass": "every visible cell of the field's map shows the character its id names, read again from the ROM's packet, or has no id",
-      "notes": "docs/DECOUPLING_PLAN.md, P6 step 8; disasm/notes/field_tile_ids.md. CT_TILECHECK compares each visible cell's character with the one its id names (packet, place), each cell of the map with the metatile it says it is a corner of ($F6:2100 / $F6:21C0), and the picture worked out from the packets' characters with the canvas. The cases: animated tiles and the menu's reload, a script's copy at frame 39, a fight (its tiles step a frame late), a tileset that animates tiles without a packet for them (1BF: no id), a caption's BG3 (057: no id). The counts are pinned so a cell that loses its id shows.",
+      "notes": "docs/DECOUPLING_PLAN.md, P6 step 8; disasm/notes/field_tile_ids.md. CT_TILECHECK compares each visible cell's character with the one its id names (packet, place), each cell of the map with the metatile it says it is a corner of ($F6:2100 / $F6:21C0), and the picture worked out from the packets' characters with the canvas. The cases: animated tiles and the menu's reload, a script's copy at frame 39, a fight (its tiles step a frame late), a tileset that animates tiles without a packet for them (1BF: no id), a caption's BG3 (057: no id). The counts are pinned so a cell that loses its id shows. 'kept' walks from 0AC down to 1BF, whose animated characters are the packet 0AC left at $7F:6000 (C0/6D67 loads nothing for $FF). The three 'sides' cases read the widescreen's sides and the extra lines too (mods), and the background that goes on past the room's edge.",
       "mutations": [
         {
           "file": "src/tile_ids.c",
@@ -70915,6 +70940,24 @@
           "find": "(cell & CT_CELL_LOW) || (m->vramOff & (1 << L)) ||",
           "replace": "(cell & CT_CELL_LOW) ||",
           "why": "While a caption is up BG3's characters are its font (op 0x29): the packet's id would name art that is not in VRAM."
+        },
+        {
+          "file": "src/tile_ids.c",
+          "find": "t->anim[s] = heldP[s]; t->animN[s] = heldN[s]; t->animKept[s] = 1;",
+          "replace": "t->anim[s] = -1; t->animN[s] = heldN[s]; t->animKept[s] = 1;   /* MUT */",
+          "why": "$FF in a tileset's list loads nothing at $7F:6000 (C0/6D67): what the location before left there stays, and 1BF animates it."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "  if (still) x = stillColumn(m, x);",
+          "replace": "  if (still && !m->still) x = stillColumn(m, x);   /* MUT */",
+          "why": "A backdrop that stands still keeps its own columns on the sides (a mod): inside the 256 view the line changes nothing, so only the cells outside it show the fault."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "x = m->stillVx + (s < 256 ? s : 511 - s); }   // (fieldStillCol)",
+          "replace": "x = m->stillVx + s; }   /* MUT */",
+          "why": "Past the room's edge a backdrop that stands still goes on mirrored every 256 columns (fieldStillCol)."
         }
       ]
     },
@@ -70985,6 +71028,52 @@
           "find": "t->bg12[s * 128 + k] = CT_TILE_ID(list[s], k);",
           "replace": "t->bg12[s * 128 + k] = CT_TILE_ID(list[s], k ^ 1);   /* MUT */",
           "why": "The place of a character in its packet is its place in the slot (C0/6D2F ships the packet as it is)."
+        }
+      ]
+    },
+    {
+      "name": "field-tile-ids-through-the-era-backgrounds",
+      "argv": [
+        "python",
+        "tools/tile_ids_check.py",
+        "eras"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/tile_ids_check.py",
+        "saves/lavos_re/l1df_lost.lakewram"
+      ],
+      "expect": [
+        "tile-ids eras 4 0 BG1: cells 3924352 agree 3924352 animated 0 wrong 0, no id 0; metatiles 3924352 wrong 0",
+        "tile-ids eras 4 0 BG2: cells 1631424 agree 1631424 animated 0 wrong 0, no id 0; metatiles 218946 wrong 0",
+        "tile-ids eras 4 0 BG3: cells 0 agree 0 animated 0 wrong 0, no id 0; metatiles 0 wrong 0",
+        "tile-ids eras 4 0: 4301 frames, 0 with a pixel that differs",
+        "tile-ids eras 3 1 BG1: cells 5371840 agree 5371840 animated 0 wrong 0, no id 0; metatiles 5371840 wrong 0",
+        "tile-ids eras 3 1 BG2: cells 2178016 agree 2178016 animated 0 wrong 0, no id 0; metatiles 15264 wrong 0",
+        "tile-ids eras 3 1 BG3: cells 0 agree 0 animated 0 wrong 0, no id 0; metatiles 0 wrong 0",
+        "tile-ids eras 3 1: 5901 frames, 0 with a pixel that differs"
+      ],
+      "pin": [
+        "^tile-ids "
+      ],
+      "tier": "full",
+      "timeout_s": 400,
+      "note_pass": "after a fight changes its background every visible cell shows the character its id names",
+      "notes": "disasm/notes/field_tile_ids.md section 4. The Lavos Core changes its background by itself (op F2, D1/ECF3): the four packets of the era are D1:ECDB's, one per $800 words of VRAM from $2000. Two runs of the port, without a pad (eras 4 and 0) and with A pressed (3 and 1); no run reached era 2, nor 5, which loads no packet.",
+      "mutations": [
+        {
+          "file": "src/tile_ids.c",
+          "find": "0x11ECDBL + era * 4L + k, 1);",
+          "replace": "0x11ECDBL + era * 4L + (k ^ 1), 1);   /* MUT */",
+          "why": "D1/ED0B reads the packet of each quarter of the characters in order from D1:ECDB + era * 4."
+        },
+        {
+          "file": "src/field_nmi.c",
+          "find": "fm->liveHost.mem[BR_BG_SWAP_RUNNING_ID]);",
+          "replace": "0);   /* MUT */",
+          "why": "The era is the one op F2 names ($CD42), not the first."
         }
       ]
     }

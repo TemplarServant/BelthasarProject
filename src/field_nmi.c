@@ -469,6 +469,7 @@ void fieldBattleNmiFrame(FieldMain* fm) {
       }
       fieldLowKnown(vw, bn / 2, 1);
       if (vw >= 0x6000) fm->bgDirty = 1; else fm->bgDirty |= CtFieldSceneTileDma(fm->f.sd, vw, bb, bn);
+      if (vw < 0x6000 && fm->liveHost.mem) CtFieldSceneTileEra(fm->f.sd, vw, bn, fm->liveHost.mem[BR_BG_SWAP_RUNNING_ID]);
     } }
   // ...with the field's tiles still animating: the battle's IRQ D1/FE97 runs FD/E022 on an odd $7C
   // (fieldBattleIrqTiles). Except on the module's tick 1 under the infinitely fast CPU: that frame is still the field's

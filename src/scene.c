@@ -1696,8 +1696,23 @@ int CtFieldSceneTileDma(void* h, int vramWord, const uint8_t* bytes, int n) {
 // Where the last such DMA's bytes came from, for the characters' ids: $7F:src; -1 = the location's packets, loaded again.
 void CtFieldSceneTileFrom(void* h, int vramWord, int n, int src) {
   SceneData* sd = (SceneData*)h;
-  if (sd && src >= 0) CtTileIdsDma(&sd->ids, vramWord, n, src);
-  else if (sd) CtTileIdsLoad(&sd->ids, sd->rec);
+  if (sd && src < 0) CtTileIdsLoad(&sd->ids, sd->rec);
+  if (!sd || src < 0) return;
+  CtTileIdsDma(&sd->ids, vramWord, n, src);
+  // A picture an earlier location left in $7F:6000: other programs write there too (a world map, the gate's), so the id
+  // stands only while the character is still the packet's.
+  if (!sd->ids.animKept[0] && !sd->ids.animKept[1]) return;
+  for (int c = (vramWord - 0x2000) >> 4, e = c + n / 32; c < e; c++) {
+    uint8_t b[32], px[64];
+    if (c < 0 || c >= 768 || sd->ids.bg12[c] == CT_TILE_NONE) continue;
+    if (CtTileIdBytes(sd->ids.bg12[c], 32, b)) { decode_tile(b, 4, px); if (!memcmp(px, sd->chips12 + (size_t)c * 64, 64)) continue; }
+    sd->ids.bg12[c] = CT_TILE_NONE;
+  }
+}
+// ...by a fight's era background `era` (D1/ECF3).
+void CtFieldSceneTileEra(void* h, int vramWord, int n, int era) {
+  SceneData* sd = (SceneData*)h;
+  if (sd) CtTileIdsEra(&sd->ids, vramWord, n, era);
 }
 // The field's live CGADSUB ($0BE0, see sceneEffect). Returns 1 when it changes the bake's input.
 int CtFieldSceneSetEffect(void* h, int cgadsub) {
