@@ -116,6 +116,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - field: the draw pass writes down which object each sprite piece belongs to, as a list of its own (no picture change).
 - battle: so does the fight, with the combatant and the kind of piece, and its picture takes each piece's tiles by that list
   (no picture change).
+- battle: the icon of a status over a character's head is drawn from the sprite table and the fight's sprite tiles, like the
+  rest of the fight's sprites (no picture change).
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).
 - field: the script's move commands run one body, the one the tests grade against the ROM; the second copy of their state

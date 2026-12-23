@@ -70770,8 +70770,8 @@
         },
         {
           "file": "src/field_bpieces_oam.c",
-          "find": "  if (cls == CT_BPCLS_ICON) return 1;",
-          "replace": "  if (cls == CT_BPCLS_ICON || cls == CT_BPCLS_DISSOLVE) return 1;   /* MUT: the dissolve left the painter's */",
+          "find": "  if (all) return 0;",
+          "replace": "  if (all) return 0;\n  if (cls == CT_BPCLS_DISSOLVE) return 1;   /* MUT: the dissolve left the painter's */",
           "why": "the source switch undone: the corpse's 344 pieces are left the painter's (the pieces line reads 0 from the OAM)"
         }
       ]
@@ -70919,6 +70919,45 @@
           "find": "(d->first + CLOUD_COUNT) * 4",
           "replace": "d->first * 4   /* MUT */",
           "why": "CD/2BFC moves entries 4-111 to 20-127 to make room for the cloud"
+        }
+      ]
+    },
+    {
+      "name": "fight-status-icons-from-the-oam-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/status_icon_cmp.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/status_icon_cmp.py"
+      ],
+      "expect": [
+        "status-icon: f590-f799: 210 of 210 pictures are the cartridge's (and 9 of 81 after the last status); the OAM shows icon tiles 1A0=21 1A4=32 1A6=48 1A8=52 1AA=47 1AC=40 1AE=18 1C0=14 1C4=32 1C6=40 1C8=34 1CA=28 1CC=32 1CE=14",
+        "status-icon: port: icons from the OAM 462, left the painter's 0; unlike the painter's: px 0 rgb 0 pal 0 prio 0"
+      ],
+      "pin": [
+        "^status-icon: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "note_pass": "the seven statuses with an icon, each changing into the next, drawn from the OAM: the cartridge's pictures",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 8.2. The 9 of 81: the last status also repaints two colours of the seat's palette row (C1/3107-313D), which the port does not do; re-pin when it does.",
+      "mutations": [
+        {
+          "file": "src/field_bpieces_oam.c",
+          "find": "  if (all) return 0;",
+          "replace": "  if (all) return 0;\n  if (cls == CT_BPCLS_ICON) return 1;   /* MUT */",
+          "why": "the icon left to the painter: 462 kept"
+        },
+        {
+          "file": "src/field_sprite.c",
+          "find": "  for (int k = 0; k < 0x600; k++) {\n    uint16_t w = (uint16_t)(s[FR_BATTLE_OBJ_SHEET_MIRROR",
+          "replace": "  for (int k = 0; k < 0x200; k++) {   /* MUT */\n    uint16_t w = (uint16_t)(s[FR_BATTLE_OBJ_SHEET_MIRROR",
+          "why": "CC/E1B0 ships $0C00 bytes: without the words from $1A00 up the icons show the field's tiles"
         }
       ]
     }
