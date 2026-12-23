@@ -42,7 +42,10 @@ By name only: world-narrow, the world map in a window taller than wide (issue #4
 341 lines tall, frame 120, while a bird crosses the view's top line. The view is compared with the 256 x 224 picture: only the
 era placard's pixels may differ on its lines 0-210 (211-223 are the V-IRQ's blank there), and each stands again in the lines
 below. Every other line is compared with the middle of a wider picture of the same height (1000 x 1024: 332 columns), the
-placard's place aside.
+placard's place aside. fight-narrow and flee-narrow, a fight in the same window: the forest fight under Lucca's Flare (f940)
+and as the party runs away (f892, L + R held: the mosaic). The view is held at the picture's bottom, so every extra line
+stands above it. How many pixels the fight's effects change there (against CT_TALL_NOFX), and how many differ from the
+wider picture of the same height, where its camera has the view.
 
 Prints, per case:
     display-tall: <case> <W>x<H>: the view from row <vy>, its lines 0-210 == the 256 picture (<d> px differ);
@@ -79,6 +82,7 @@ WORLD_SEED = 'saves/field_re/ow_w0.lakewram'
 WORLD_CASES = {'world': 60}
 
 NARROW_CASES = {'world-narrow': 120}
+FIGHT_NARROW_CASES = {'fight-narrow': 940, 'flee-narrow': 892}
 
 
 # The fights (R6): the forest fight of wide_fx_cmp.py (saves/battle_re/forest_pre_wrapped.lakewram), its command menu
@@ -307,6 +311,38 @@ def narrow(case, tmp):
             % (case, W, H, len(ys), int(ys.min()), int(ys.max()), low, dy, wide.shape[1], int(d.sum())))
 
 
+def fight_narrow(case, tmp):
+    at = FIGHT_NARROW_CASES[case]
+    if not os.path.exists(os.path.join(ROOT, FIGHT_SEED)):
+        return 'display-tall: %s: SKIP, no %s (tools/fixtures.py make %s)' % (case, FIGHT_SEED, FIGHT_SEED)
+    args, env = fight_args('fight-flare' if case == 'fight-narrow' else 'fight', tmp)
+    if case == 'flee-narrow':
+        env = dict(env, CT_HOLDBTN='30@250:900', CT_BATTLE_SCRIPT='n:1400')   # (L + R held: wide_sides_cmp.py's flee)
+    d = ini(tmp, 'd', 'display', 'sides')
+    tall = run(args, at, d, tmp, 't' + case, env, size='768x1024')
+    nofx = run(args, at, d, tmp, 'e' + case, dict(env, CT_TALL_NOFX='1'), size='768x1024')
+    wide = run(args, at, d, tmp, 'w' + case, env, size='1000x1024')
+    if tall is None or nofx is None or wide is None:
+        return 'display-tall: %s: a picture is missing' % case
+    H, W = tall.shape[:2]
+    if wide.shape[0] != H or W != 256:
+        return 'display-tall: %s: pictures of %dx%d and %dx%d' % (case, W, H, wide.shape[1], wide.shape[0])
+    dump = os.environ.get('DISPLAY_TALL_DUMP')
+    if dump:
+        from PIL import Image
+        os.makedirs(dump, exist_ok=True)
+        for nm, a in (('display', tall), ('nofx', nofx), ('wide', wide)):
+            Image.fromarray(np.ascontiguousarray(a)).save(os.path.join(dump, '%s_%s.png' % (case, nm)))
+    vy = H - 224                                       # (the camera at the room's bottom: every extra line above the view)
+    x0 = min(range(wide.shape[1] - 255),               # (where the wider picture has the view: its camera stops at the room's side)
+             key=lambda x: int((tall[vy:vy + 160] != wide[vy:vy + 160, x:x + 256]).any(2).sum()))
+    d = (tall != wide[:, x0:x0 + 256]).any(2)
+    return ('display-tall: %s %dx%d: the effects change %d px of the %d extra lines and %d px of the view; against the %d-wide '
+            'picture, from its column %d, %d px of the extra lines and %d px of the view above the HUD differ'
+            % (case, W, H, int((tall[:vy] != nofx[:vy]).any(2).sum()), vy, int((tall[vy:] != nofx[vy:]).any(2).sum()),
+               wide.shape[1], x0, int(d[:vy].sum()), int(d[vy:vy + 160].sum())))
+
+
 def stage(case, tmp):
     at = STAGE_CASES[case]
     args, env, need = stage_run(case)
@@ -429,6 +465,8 @@ def one(case, tmp):
         return box(case, tmp)
     if case in NARROW_CASES:
         return narrow(case, tmp)
+    if case in FIGHT_NARROW_CASES:
+        return fight_narrow(case, tmp)
     if case in WORLD_CASES:
         return world(case, tmp)
     if case in FIGHT_CASES:
