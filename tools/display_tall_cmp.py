@@ -38,6 +38,12 @@ many pixels the objects drew there (against CT_TALL_NOOBJ), with the window and 
 disc in scene 5 from tools/field_colcircle_cmp.py's state at frame 400 (OBJ on the sub screen alone), where a soldier stands
 across the view's first line: the disc's backdrop hides him there, so in the lines above it too.
 
+By name only: world-narrow, the world map in a window taller than wide (issue #446), 768 x 1024: a picture 256 columns wide and
+341 lines tall, frame 120, while a bird crosses the view's top line. The view is compared with the 256 x 224 picture: only the
+era placard's pixels may differ on its lines 0-210 (211-223 are the V-IRQ's blank there), and each stands again in the lines
+below. Every other line is compared with the middle of a wider picture of the same height (1000 x 1024: 332 columns), the
+placard's place aside.
+
 Prints, per case:
     display-tall: <case> <W>x<H>: the view from row <vy>, its lines 0-210 == the 256 picture (<d> px differ);
                   its lines 211-223 <l> black px; extra <n> lines, <b> black px, objects <o> px, effects <e> px | past the edge black: <b2> black px
@@ -71,6 +77,8 @@ BOX_CASES = {'box-top': 100, 'box-bottom': 260}
 # The world map (R6): 1000 A.D. outside Crono's house (saves/field_re/ow_w0.lakewram, from its recipe), frame 60.
 WORLD_SEED = 'saves/field_re/ow_w0.lakewram'
 WORLD_CASES = {'world': 60}
+
+NARROW_CASES = {'world-narrow': 120}
 
 
 # The fights (R6): the forest fight of wide_fx_cmp.py (saves/battle_re/forest_pre_wrapped.lakewram), its command menu
@@ -126,11 +134,11 @@ def box_args(frame):
     return ['--scene', '122', '--loadstate', BOX_STATE, '--walkscript', ws]
 
 
-def run(args, at, ini, tmp, tag, extra=None):
+def run(args, at, ini, tmp, tag, extra=None, size=None):
     ws = os.path.join(tmp, tag)
     bmp = os.path.join(tmp, tag + '.bmp')
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_SETTINGS=ini,
-               CT_OVERLAY_SHOT=bmp + '@%d:9' % at, CT_OVERLAY_SHOT_SIZE=SIZE, CT_WIDESHOTS=ws,
+               CT_OVERLAY_SHOT=bmp + '@%d:9' % at, CT_OVERLAY_SHOT_SIZE=size or SIZE, CT_WIDESHOTS=ws,
                CT_WIDESHOTS_EVERY='1', CT_WIDESHOTS_FROM=str(at - 1), **(extra or {}))
     subprocess.run([EXE, '--assets', 'ct_assets.dat'] + args, cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, timeout=int(os.environ.get("DISPLAY_TALL_TIMEOUT", "300")))
@@ -271,6 +279,34 @@ def world(case, tmp):
             % (case, W, H, vy, view, len(rows), int((~tall[rows].any(2)).sum()), int((~bare[rows].any(2)).sum()), h))
 
 
+def narrow(case, tmp):
+    at = NARROW_CASES[case]
+    if not os.path.exists(os.path.join(ROOT, WORLD_SEED)):
+        return 'display-tall: %s: SKIP, no %s (tools/fixtures.py make %s)' % (case, WORLD_SEED, WORLD_SEED)
+    args = ['--loadwram', WORLD_SEED]
+    tall = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 't' + case, size='768x1024')
+    wide = run(args, at, ini(tmp, 'd', 'display', 'sides'), tmp, 'w' + case, size='1000x1024')
+    base = run(args, at, ini(tmp, 'o', 'off', 'sides'), tmp, 'o' + case)
+    if tall is None or wide is None or base is None:
+        return 'display-tall: %s: a picture is missing' % case
+    H, W = tall.shape[:2]
+    if wide.shape[0] != H or W != 256:
+        return 'display-tall: %s: pictures of %dx%d and %dx%d' % (case, W, H, wide.shape[1], wide.shape[0])
+    vy, x0 = (H - 224) // 2, (wide.shape[1] - 256) // 2
+    dy = H - 224 - vy                                                       # (the placard keeps its place against the bottom)
+    ys, xs = np.where((tall[vy:vy + 211] != base[:211]).any(2))             # (the view: the placard's pixels alone)
+    if not len(ys):
+        return 'display-tall: %s: no placard' % case
+    low = int((tall[ys + vy + dy, xs] == base[ys, xs]).all(1).sum())
+    d = (tall != wide[:, x0:x0 + 256]).any(2)
+    d[vy:vy + 211] = False
+    y0, y1 = int(ys.min()) + vy + dy, int(ys.max()) + vy + dy
+    d[y0:y1 + 1, :int(xs.max()) + 1] = False                                # (its place: the wider picture has it further left)
+    return ('display-tall: %s %dx%d: the view differs from the 256 picture by %d px, all on its lines %d-%d (the era placard); '
+            '%d of them stand %d lines lower; the other lines == the %d-wide picture (%d px differ)'
+            % (case, W, H, len(ys), int(ys.min()), int(ys.max()), low, dy, wide.shape[1], int(d.sum())))
+
+
 def stage(case, tmp):
     at = STAGE_CASES[case]
     args, env, need = stage_run(case)
@@ -391,6 +427,8 @@ def one(case, tmp):
         return stage(case, tmp)
     if case in BOX_CASES:
         return box(case, tmp)
+    if case in NARROW_CASES:
+        return narrow(case, tmp)
     if case in WORLD_CASES:
         return world(case, tmp)
     if case in FIGHT_CASES:

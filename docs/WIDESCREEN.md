@@ -348,7 +348,9 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   built round the moved camera, each per-line table (HDMA scroll, the windows, the fixed colour) at its nearest view
   line, the objects from their uncut pieces (never from OAM past the view: a parked entry would show). The world wraps,
   so the view stands in the picture's middle. The era placard, screen-fixed at the bottom left, keeps its place against
-  the picture's bottom edge as the widescreen keeps it against the left one (`g_owPlacardDy`). Not under the mode-7
+  the picture's bottom edge as the widescreen keeps it against the left one (`g_owPlacardDy`); its row does not wrap at 256
+  lines as an OAM entry's does, and the lines outside the view draw the uncut pieces at 256 columns too (issue #446, check
+  `display-extra-lines-world-map-in-a-tall-window`). A piece wholly above or below the view is not recorded, so it is not drawn. Not under the mode-7
   pictures (the time gauge, the world map screen) nor the menu's shell: black there. `CT_TALL_NOWORLD` (measurement)
   leaves the world's bands black.
 - *The fights* (R6, 2026-12-14): the arena is the room's map, so its extra lines are drawn as the field's
@@ -446,5 +448,5 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_side_colours_cmp.py` | an object a script recolours keeps its colours past the game's own picture (check `wide-side-colours`) |
 | `tools/wide_side_light_cmp.py` | a figure past the game's own picture takes the scene's light, and stands before or behind another, as in it (check `wide-side-light`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
-| `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (checks `display-extra-lines-show-the-room`, `display-extra-lines-take-the-windows-of-the-picture`, `display-extra-lines-figures-meet-the-windows`) |
+| `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (checks `display-extra-lines-show-the-room`, `display-extra-lines-take-the-windows-of-the-picture`, `display-extra-lines-figures-meet-the-windows`, `display-extra-lines-world-map-in-a-tall-window`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |
