@@ -228,6 +228,7 @@ void fieldMenuShellFrame(FieldMain* fm) {
     portChar = fm->s7[BR_PARTY_CHAR_ID + fs] & 7; portOk = !(fpp[fm->menuFormSlot] & 0x80) && !(fm->s7[BR_PARTY_CHAR_ID + fs] & 0x80);
   }
   mh.portrait = (portOk && portChar < 7) ? nsPortrait[portChar] : NULL;
+  mh.nameWin = nsWin; mh.nameMsg = nsMsg; mh.namePortrait = nsPortrait;
   mh.arrowTri = nsTri;                                 // ribbon selection arrow = ROM $FF/9D70 (reused)
   mh.handCursor = nsHand;                              // party-panel selection hand = ROM $FF/9CF0 (reused)
   for (int c = 0; c < 7; c++) mh.partySpr[c] = mnPartySpr[c];   // the seven standing sprites
@@ -437,6 +438,18 @@ void fieldMenuExchDraw(const FieldMain* fm, const CtMenuHost* mh, uint8_t* fb) {
   CtMenuDrawExch(mh, fb, &f);
 }
 
+// The naming screen as its frame part. The hand is on the key ($0F08, $0F09): the cursor's $9380 / $9381 = $24 + 16 col,
+// $53 + 16 row (C2/E267). The arrows' letter is C2/E34A's `LDA $0F06 / CMP #05 / BCC / LDA #04 / ASL x3 / ADC #9C / STA $0880 / STA
+// $0884`: the edit index, but never past the last letter -- a full name ($0F06 = 5, C2/E341) keeps them over its fifth.
+// Measured on the rule's cartridge, playthrough leg 130 (Magus's name, five letters typed), f9500 to f10800.
+static void fieldNamingFill(const FieldMain* fm, CtFrameNaming* f) {
+  f->charId = fm->menuNameId;
+  memcpy(f->name, fm->nmCt, sizeof f->name);
+  f->letter = fm->nmPos < 5 ? fm->nmPos : 4;
+  f->hand.on = 1; f->hand.x = 0x24 + fm->nmCol * 16; f->hand.y = 0x53 + fm->nmRow * 16;
+  f->prompt = fm->nmMsgShow;
+}
+
 // fieldMenuShellFrame's draw of the open screen: the load list, the selector, the shop, the ribbon, Equip/Status,
 // Item, Tech, Config, Exchange, Form, Save and the placeholders, over the host mh the frame set up. It reads and draws:
 // what a frame of the menu leaves for the next one is fieldMenuDrawBegin's and fieldMenuDrawDone's.
@@ -455,7 +468,9 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld
       CtMenuAtbSelFill(mh, fm->atbSelRow, &f);
       CtMenuDrawAtbSel(mh, fm->fb, &f); }
     else if (fm->menuName68 == 1 || fm->menuName68 == 4)
-      drawNameScreen(fm->fb, fm->font, fm->menuNameId, fm->nmBuf, fm->nmPos, fm->nmRow, fm->nmCol, 16, fm->nmMsgShow);
+      { CtFrameNaming f;
+        fieldNamingFill(fm, &f);
+        CtMenuDrawName(mh, fm->fb, &f); }
     else memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
   } else
   if (fm->menuScreen == 0x0C) {                                    // the shop (screen $0C)
@@ -807,14 +822,14 @@ void fieldMenuInput(FieldMain* fm) {
         if (aE) {                                      // A: C2/E2F7 BIT $0D1D / BMI ->E30A. The index is min($0F06,4)
           int w = (fm->nmPos < 5) ? fm->nmPos : 4;             //   (C2/E337 CPY #05 / BCC / LDY #04: a full name overwrites
           fm->nmCt[w] = NAME_GRID[fm->nmRow * 10 + fm->nmCol];     //   its last letter), C2/E330 LDA $FFC9AC,X / E33D STA $0F00,Y,
-          fm->nmBuf[w] = ctToAscii(fm->nmCt[w]);               //   the cursor on while below 6 (C2/E341 CPY #06 / BCS) --
+                                                       //   the cursor on while below 6 (C2/E341 CPY #06 / BCS) --
           if (w + 1 < 6) fm->nmPos = w + 1;                //   and the blip unconditional (C2/E30A falls into C2/E30D)
           nameSfx(fm->s7, 0x00, "type");
         }
         if (bE) {                                      // B: C2/E2F9 BVC ->E310
           if (fm->nmPos > 0) {                             // C2/E2FE LDX $0F06 / BEQ ->E310
             fm->nmPos--;                                   // C2/E300 LDA #FF / STA $0EFF,X / DEC $0F06: the erased
-            fm->nmCt[fm->nmPos] = 0xFF; fm->nmBuf[fm->nmPos] = ' ';   //   sentinel, not a typed space ($EF)
+            fm->nmCt[fm->nmPos] = 0xFF;                        //   sentinel, not a typed space ($EF)
             nameSfx(fm->s7, 0x00, "backspace");            // C2/E30D -> EAC2
           } else nameSfxSilent("backspace-at-0");      // the BEQ jumps over C2/E30D: a measured silence
         }

@@ -75,6 +75,9 @@ typedef struct CtMenuHost {
   const uint8_t* menuFont2bpp; // the raw menu font (CT_ASSET_MENUFONT: 2bpp, 16 B per tile, tile = char code),
                              //   for screens that compose BG1 line by line (the shop: its HDMA bands show 8-line
                              //   tile rows at 12-line pitch). NULL = those screens draw no text.
+  // The naming screen's art (menu_name_pic.c), NULL = not drawn: the two windows ([w u16][h u16] + RGB, CT_ASSET_NAMEWIN),
+  // the prompt's box ([x][y][w][h] u16 + RGB, CT_ASSET_NAMEMSG) and the eight portraits by naming id ([w u8][h u8] + RGB).
+  const uint8_t* nameWin; const uint8_t* nameMsg; const uint8_t* const* namePortrait;
 } CtMenuHost;
 
 // Ribbon cursor step. C2/E9E5 reads the neighbour graph at $7E9380 (+2 Up, +3 Dn, +4 Lf, +5 Rt); for the six-in-a-
@@ -551,6 +554,7 @@ int  CtMenuAtbSelTick(const uint8_t* rom, long romLen);
 void CtMenuAtbSelKill(void);
 int  CtMenuAtbSelTyping(void);
 void CtMenuAtbSelFill(const CtMenuHost* h, int row, CtFrameAtbSel* f);         // `row` = the cursor's (0 / 1)
+void CtMenuDrawName(const CtMenuHost* h, uint8_t* fb, const CtFrameNaming* f);       // the naming screen (menu_name_pic.c)
 void CtMenuDrawAtbSel(const CtMenuHost* h, uint8_t* fb, const CtFrameAtbSel* f);   // from the part alone
 typedef struct CtMenuSaveSummary {
   int used;      // 1 = valid save present (FF/F9C4 signature $E41B), 0 = empty / no-data

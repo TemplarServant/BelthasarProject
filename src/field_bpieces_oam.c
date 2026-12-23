@@ -13,9 +13,8 @@
 // untouched, so the compositor runs as it did.
 //
 // A piece is paired with the first entry, back to front (127 down to 0: the order the walk paints), not yet paired, of
-// the same class and the same place (x mod 512, y mod 256, size, flips). The walk lays the entries in that order; the
-// one place it does not (a number row's digits, painted left to right where the OAM has them right to left) has no two
-// digits at one place, so the pairing is the same either way. A piece with no such entry keeps the painter's pixels.
+// the same class and the same place (x mod 512, y mod 256, size, flips). The walk lays the entries in that order. A piece
+// with no such entry keeps the painter's pixels.
 //
 // A corpse's dissolve is the OAM's since the image takes CD/3ED2's level packets (battle_draw.c battleObjDissolveLevels):
 // MEASURED, tools/roly_dissolve_cmp.py --oam, every picture -2..+45 the cartridge's (battle_oam_build.md sec. 9).
@@ -146,6 +145,7 @@ static void frameObjsFill(CtFrameObjs* fo, const CtBattleHost* live, const uint8
     q->x = (int16_t)en.x; q->y = (uint8_t)en.y; q->size = (uint8_t)en.size; q->tile = (uint16_t)(en.name & 0x1FF);
     q->hflip = (uint8_t)((en.attr >> 6) & 1); q->vflip = (uint8_t)((en.attr >> 7) & 1);
     q->pal = (uint8_t)((en.attr >> 1) & 7); q->prio = (uint8_t)((en.attr >> 4) & 3);
+    q->sheet = -1; q->frame = q->unit = 0;
     q->owner = -1; q->ownerX = q->ownerY = 0; q->gated = 0;   // (the owners are the pieces': frame.h CtFramePiece)
   }
   for (int t = 0; t < 512; t++)

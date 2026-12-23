@@ -85,6 +85,7 @@
 #include "field_tilecopy.h"
 #include "field_load.h"
 #include "field_battle.h"
+#include "battle_ram.h"
 #include "field_pad.h"
 #include "field_menubuf.h"
 #include "field_lock.h"
@@ -93,6 +94,9 @@
 #include "tables/ct_charbase.h"
 #include "field_setup.h"
 #include "field_tests.h"
+#include "field_scene.h"
+#include "field_ram.h"
+#include "menu_ram.h"
 
 // main()'s frame loop, the block under `if (btDone || fm->frameNo >= fm->selftestFrames - 1)`: moved out unchanged (D8).
 void fieldBattleTestEnd(FieldMain* fm, uint8_t* s, uint8_t* g, int locW, int ackedBack) {
@@ -758,4 +762,96 @@ int fieldModeOwBootstrap(FieldMain* fm) {
          wid, nfr, live, same, diff);
 #undef OWBOOT_CYCLE
   return diff ? 1 : 0;
+}
+
+// --returntest: a fight's return, C0/0304-038C, all at once (fieldBattleResume(-1): the headless fight, and the clock
+// without the rule) against its legs one wait at a time (stages 0-4, graded against the cartridge). For each location, on
+// the load's WRAM with the header's cells changed (A5, as a script before the fight could leave them), both run and the
+// cells of the map header are compared: $0BC9-$0BE0, $1D1A-$1D23, $1D35-$1D3A. C0/0316 (the header) comes before C0/0330
+// (obj0's slot 1), and 28 locations' slot 1 writes one of those cells itself (loc 1A0's `4A E0 0B 7E 00`).
+int fieldModeReturnTest(CtAssets* a) {
+  long rl = 0;
+  if (!CtBattleRom(&rl) && !CtBattleLoadRom(getenv("CT_ROM") ? getenv("CT_ROM") : CT_ROM_FILE)) { printf("returntest: no ROM\n"); return 2; }
+  static uint8_t end[2][CT_WRAM_SIZE], page[CT_WRAM_SIZE];
+  static CtBattleHost h; int same = 0, differ = 0, own = 0, none = 0;
+  uint8_t* s = CtWramSys(fieldWram());
+  for (int loc = 0; loc < 512; loc++) {
+    uint32_t ln = 0, rawLen = 0;
+    const uint8_t* hdr = CtAssetGet(a, CT_ASSET_SCENE_HEADER, (uint32_t)loc, &ln);
+    const uint8_t* raw = CtAssetGet(a, CT_ASSET_SCRIPT, (uint32_t)(hdr ? (hdr[8] | (hdr[9] << 8)) : 0), &rawLen);
+    int ok = raw != NULL;
+    for (int way = 0; ok && way < 2; way++) {
+      memset(s, 0, CT_WRAM_SIZE); s[BR_PARTY_CHAR_ID + 1] = s[BR_PARTY_CHAR_ID + 2] = 0x80;
+      s[MR_FIELD_LOCATION] = (uint8_t)loc; s[MR_FIELD_LOCATION + 1] = (uint8_t)(loc >> 8);
+      CtScene* vm = CtSceneCreateIn(fieldWram(), raw, (int)rawLen, NULL, loc);
+      if (!vm) { ok = 0; break; }
+      memset(s + FR_BG2_HALF_CAMERA, 0xA5, 0x0BE1 - FR_BG2_HALF_CAMERA);
+      memset(s + FR_SCROLL_BOUND_LEFT, 0xA5, 10); memset(s + 0x1D35, 0xA5, 6);
+      memset(&h, 0, sizeof h); h.mem = s; h.glb = s + 0x10000;
+      if (way) { fieldBattleResume(vm, &h, -1); fieldResumeRebuildRun(vm); }
+      else for (int stage = 0; stage < 5; stage++) fieldBattleResume(vm, &h, stage);
+      memcpy(end[way], s, CT_WRAM_SIZE);
+      CtSceneFree(vm);
+    }
+    if (!ok) { none++; continue; }
+    memcpy(page, end[0], CT_WRAM_SIZE); fieldMapBuildA33B(page, loc);    // what the header alone leaves
+    int bad = 0, w = 0;
+    for (int k = FR_BG2_HALF_CAMERA; k < 0x1D3B; k++) {
+      if (k == 0x0BE1) k = FR_SCROLL_BOUND_LEFT;
+      if (k == 0x1D24) k = 0x1D35;
+      w |= end[0][k] != page[k];
+      if (end[0][k] != end[1][k] && bad++ < 4) printf("  loc %03X $%04X by its legs %02X, at once %02X\n", loc, k, end[0][k], end[1][k]);
+    }
+    own += w; if (bad) differ++; else same++;
+  }
+  printf("returntest: a fight's return at once vs leg by leg -> %d/512 locations the same (%d differ, %d without a script; in %d "
+         "obj0's slot 1 writes a cell of the header itself)\n", same, differ, none, own);
+  return differ != 0;
+}
+
+// --mapbuildtest: C0/A33B, the location's map into WRAM and its header's decode, run on the oracle's CPU for each of the 512
+// locations and compared with fieldMapBuildA33B over the same start: all of the 128 KB from $0700 on (below it are the
+// direct page, C3/0002's arguments and scratch, and the stack), but the routine's own scratch in the $1D page: $1D04 (A6A1)
+// and $1D50-$1D5D (C0/A521's and A66B's pointers and counts). The object page $0920-$1DFF and $7E:3000-$FFFF start as A5, so
+// a cell one side writes and the other does not is a difference, and so is a byte read past the image as if WRAM were clear
+// there (nine locations' property streams are). $01BB is what C0/6DCF leaves for the location (1: no BG3 tileset).
+int fieldModeMapBuildTest(void) {
+  long rl = 0; const uint8_t* dump = CtBattleDumpRom(&rl);
+  if (!dump || !CtBattleLoadRom(getenv("CT_ROM") ? getenv("CT_ROM") : CT_ROM_FILE)) { printf("mapbuildtest: no ROM\n"); return 2; }
+  uint8_t* rom = (uint8_t*)malloc((size_t)rl);            // the oracle keeps its ROM
+  if (!rom) return 2;
+  memcpy(rom, dump, (size_t)rl);
+  Snes* o = CtOracleCreate(rom, (int)rl, NULL);
+  if (!o) { free(rom); printf("mapbuildtest: oracle init failed\n"); return 2; }
+  for (int f = 0; f < 2; f++) CtOracleRunFrame(o);
+  static uint8_t base[CT_WRAM_SIZE];
+  memcpy(base, o->ram, sizeof base);
+  memset(base + 0x0920, 0xA5, 0x1E00 - 0x0920);
+  memset(base + 0x3000, 0xA5, 0x10000 - 0x3000);          // (what a stream that runs past its image reads: C0/A5F0's `LDA $2180`)
+  int same = 0, differ = 0, lost = 0, noBg3 = 0, whole = 0, scrolls = 0, math = 0;
+  for (int loc = 0; loc < 512; loc++) {
+    const long rec = 0x360000L + (long)loc * 14;
+    base[MR_FIELD_LOCATION] = (uint8_t)loc; base[MR_FIELD_LOCATION + 1] = (uint8_t)(loc >> 8);
+    base[FR_LOCATION_RECORD] = (uint8_t)(loc * 14); base[FR_LOCATION_RECORD + 1] = (uint8_t)((loc * 14) >> 8);
+    base[FR_NO_BG3_TILESET] = CtRomByte(rom, rl, rec + 2) == 0xFF;
+    uint8_t* s = CtWramSys(fieldWram());
+    memcpy(s, base, sizeof base);
+    fieldMapBuildA33B(s, loc);
+    memcpy(o->ram, base, sizeof base);
+    CtCallSetup in; memset(&in, 0, sizeof in);
+    in.addr = 0xC0A33B; in.dp = 0x0100; in.db = 0x00; in.m8 = 1; in.maxOps = 8000000; in.noNmi = 1;
+    CtCallResult r; memset(&r, 0, sizeof r);
+    if (!CtOracleCallRoutine(o, &in, &r)) { lost++; continue; }
+    int bad = 0;
+    for (int k = 0x0700; k < 0x20000; k++) if (!(k >= 0x1D50 && k < 0x1D5E) && (k & ~1) != 0x1D04 && s[k] != o->ram[k] && bad++ < 4 && differ < 12)
+      printf("  loc %03X $7%c:%04X port %02X ROM %02X\n", loc, k < 0x10000 ? 'E' : 'F', k & 0xFFFF, s[k], o->ram[k]);
+    if (bad) differ++; else same++;
+    noBg3 += base[FR_NO_BG3_TILESET]; whole += CtRomByte(rom, rl, rec + 10) >> 7;
+    const uint8_t* h = o->ram + 0xB500;                    // the map image's header, where the ROM left it
+    scrolls += h[2] || h[3]; math += h[5] != 0;
+  }
+  printf("mapbuildtest: fieldMapBuildA33B vs C0/A33B on the oracle -> %d/512 locations the same (%d differ, %d lost; %d without a "
+         "BG3 tileset, %d whole-map bounds, %d with a layer's own scroll, %d with colour math)\n", same, differ, lost, noBg3, whole, scrolls, math);
+  CtOracleDestroy(o); free(rom);
+  return differ || lost;
 }

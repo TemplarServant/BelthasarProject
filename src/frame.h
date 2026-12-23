@@ -7,6 +7,7 @@
 // CtAnimDrawPass). That is the hardware's list, not yet the plan's object list (cut before C0/B276): the walk, the
 // release gate C0/B701 and the copy run inside the tick and write bytes the oracle compares, so lifting the cut above
 // them is its own step. Until then the list is the 128 entries the ROM placed, in its order.
+// The ids (sheet, frame, unit) say what a piece shows, for an override to be keyed by (P6). No drawer here reads them.
 #ifndef CT_FRAME_H
 #define CT_FRAME_H
 #include <stddef.h>
@@ -24,6 +25,8 @@ typedef struct CtFrameObj {
   int16_t owner;        // the field object it belongs to, or -1 (no tag, or a fight's boot)
   int16_t ownerX, ownerY;   // that object's position (the frames between follow it)
   uint8_t gated;        // the object takes the colour window's clip
+  int16_t sheet;        // what it shows: a sprite sheet (CT_ASSET_SPRITE's id), or -1 where nobody knows (sheet 0 is Crono's)
+  uint8_t frame, unit;  // ...the sheet's frame (the facing is in it) and which of the frame's 16x16 units
 } CtFrameObj;
 
 typedef struct CtFrameObjs {
@@ -39,7 +42,7 @@ typedef struct CtFrameSheetObj {
   int16_t obj, spr, af;      // the object, its sheet, the frame it shows
   int16_t x, y;              // its foot in the map
   uint8_t topPrio, botPrio;  // each half's priority, as drawSprite takes it
-  int8_t pal;                // its OBJ palette row, or -1: the sheet's own colours
+  int8_t pal;                // its OBJ palette row, or -1: the colours the mod keeps for it (fieldWideObjRow), else the sheet's
 } CtFrameSheetObj;
 typedef struct CtFrameSheetObjs { CtFrameSheetObj e[64]; int n; } CtFrameSheetObjs;
 
@@ -83,6 +86,7 @@ typedef struct CtFrameWindows {
   int colObjMath;               // sprites on the main screen take the math
   int colFixMap;                // the map's pixels take the fixed colour where no sub layer covers them
   int colObjOnSub;              // a sprite pixel is its own sub pixel
+  int colObjMain;               // the main screen holds OBJ (TM bit 4)
   uint8_t objOffRow[224];       // per line: the sprites are on neither screen (TM / TS / CGADSUB as HDMA hands them out)
   int objOff;                   // ...on some line
   uint8_t wipeOn[224];          // per line: the screen wipe (C3/01E4) is drawn on it
@@ -527,6 +531,17 @@ typedef struct CtFrameAtbSel {
   uint16_t cell[CT_ATBSEL_ROWS][32];   // tile words, the characters from tile 100 on
   uint8_t chars[256 * 16];      // 2bpp characters, 16 bytes each
 } CtFrameAtbSel;
+
+// The naming screen (C2/E21E) as what it shows: whose name, its letters, where the hand and the arrows stand and the
+// prompt box. Filled once a frame by field_menu.c; drawn by menu_name_pic.c, which reads no WRAM. The keyboard, the
+// windows and the words are the drawer's.
+typedef struct CtFrameNaming {
+  int charId;                   // the portrait: 0-6 the party, 7 the Epoch
+  uint8_t name[5];              // the letters typed ($0F00), as characters of the menu font; 0 ends the name
+  int letter;                   // the letter the arrows stand at (0-4)
+  CtFrameHand hand;             // on the keyboard
+  int prompt;                   // "Enter a name, then push the Start Button." is up
+} CtFrameNaming;
 
 // The Save screen (C2/CED4) and the boot's Load screen (C2/E60B) as what they show: the three saves, the bottom windows'
 // summary of one of them, the hand, and the Save screen's overwrite prompt (C2/D4BB). Filled once a frame from the

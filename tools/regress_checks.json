@@ -15072,6 +15072,100 @@
       ]
     },
     {
+      "name": "map-build-a33b-vs-rom",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--mapbuildtest"
+      ],
+      "env": {
+        "SDL_AUDIODRIVER": "dummy",
+        "SDL_VIDEODRIVER": "dummy"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "mapbuildtest: fieldMapBuildA33B vs C0/A33B on the oracle -> 512/512 locations the same (0 differ, 0 lost; 247 without a BG3 tileset, 104 whole-map bounds, 65 with a layer's own scroll, 251 with colour math)"
+      ],
+      "pin": [
+        "^mapbuildtest: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "the map build and its header's decode leave the ROM's WRAM on all 512 locations, over a page a script could have changed",
+      "notes": "C0/A33B, THE LOCATION'S MAP INTO WRAM, on the 512 locations: the image at $7E:B500, the header's decode C0/A36A-A4FD (sizes, BG3 present, colour math $0BDF / $0BE0, TM / TS, the layers' own scroll), C0/7399's masks and bounds, the cells and the exit plane. The ROM's routine runs on the oracle's CPU and fieldMapBuildA33B (field_scene.c) over the same WRAM, whose object page $0920-$1DFF and $7E:3000-$FFFF are filled with A5, and all of WRAM from $0700 on is compared but the routine's own scratch ($1D04, $1D50-$1D5D): a cell one side writes and the other does not shows, and so does a read past the image: nine locations' property streams (149 14A 151 162 164 17A 182 185 1BF) end before their rows do, C0/A5F0-A636 `LDA $2180` has no end test and goes on into what stood in WRAM (1BF's cells, row 31 columns 49-63, are inside the room's bounds); the port gave 0 there until 2026-12-23, and the page of zeroes the check then started from hid it. WHY: three paths run the routine, the load (C0/0106), the menus' reload (C0/01CF) and a fight's return (C0/0316), and the return left the header's decode out on the reading that it `writes what the restored page already holds`. A script that changed a cell before the fight shows it does not: the Mother Brain's `F1 68 00` leaves $0BE0 = 17, C0/0905 brings it back and C0/A412 writes 00 over it; the port kept the 17 and drew her beam of light after the fight (playthrough leg 137v, f11037 on). One function serves the three now. disasm/notes/battle_forest_return.md.",
+      "mutations": [
+        {
+          "file": "src/lz.c",
+          "find": "#define MAPB() (p < n ? img[p++] : s7e[(0xB500u + (unsigned)p++) & 0x1FFFFu])",
+          "replace": "#define MAPB() (p < n ? img[p++] : (p++, 0))   /* MUT: 0 past the image's end */",
+          "why": "C0/A5F0-A636 `LDA $2180` goes on past the image: nine locations' last property cells are the bytes that stood in WRAM"
+        },
+        {
+          "file": "src/field_scene.c",
+          "find": "  s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = h[5];                             // A40B-A412: the colour math (CGADSUB)",
+          "replace": "  s[FR_MAP_CGADSUB] = h[5]; /* MUT: the shadow keeps the script's value */",
+          "why": "C0/A412 `STA $0BE0`: the shadow the NMI ships takes the header's byte too, over what op F1 left"
+        },
+        {
+          "file": "src/field_scene.c",
+          "find": "  if (s[FR_NO_BG3_TILESET]) { d7 &= 0x13; d8 &= 0x13; }                        // A429-A433 / A44C-A456",
+          "replace": "  /* MUT: BG3 stays on the screens of a location without its tileset */",
+          "why": "C0/A429 / A44C: with $01BB set both screens lose BG3 (`AND #13`)"
+        },
+        {
+          "file": "src/field_scene.c",
+          "find": "  int whole = (b10 & 0x80) != 0;                                               // 747E BMI",
+          "replace": "  int whole = 0; /* MUT: byte 10's bit 7 is not read */",
+          "why": "C0/747E: 104 records ask for the whole map (`STZ $1A / STZ $1C`, the sizes less one)"
+        }
+      ]
+    },
+    {
+      "name": "fight-return-at-once-equals-its-legs",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--returntest"
+      ],
+      "env": {
+        "SDL_AUDIODRIVER": "dummy",
+        "SDL_VIDEODRIVER": "dummy"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "returntest: a fight's return at once vs leg by leg -> 504/512 locations the same (0 differ, 8 without a script; in 28 obj0's slot 1 writes a cell of the header itself)"
+      ],
+      "pin": [
+        "^returntest: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "a headless fight's return leaves the map header's cells as the return under the rule does: the header first, obj0's slot 1 over it",
+      "notes": "THE FIGHT'S RETURN ALL AT ONCE (field_battle.c fieldBattleResume(-1): the headless fight of --battletest and --selftest, and CT_ORACLE_NMION_HOLD=0) against the same return one C0/00EB wait at a time (stages 0-4, which the playthrough grades against the cartridge). C0/0316 `JSR C0/A33B` decodes the map header, C0/0330 `JSR C0/595C` runs obj0's slot 1 after it, and in 28 locations that slot writes one of the header's cells itself: loc 1A0's `4A 1C 1D 7E 05 / 4A 1D 1D 7E 10` (with the story flag, `4A D7 0B 7E 17 / 4A E0 0B 7E 00`), 14E, 123. The at-once return leaves the map's cells and assemblies for the next field frame, and until 2026-12-23 it left the header there too, over what slot 1 had written. Each location's scene is created twice on a page whose header cells are A5, both returns run, and $0BC9-$0BE0, $1D1A-$1D23, $1D35-$1D3A are compared. Two ways of the port against each other: the ROM's own bytes are map-build-a33b-vs-rom's. disasm/notes/battle_forest_return.md.",
+      "mutations": [
+        {
+          "file": "src/field_battle.c",
+          "find": "  if (s) fieldResumeRebuild(s, g_resumeRebuildLoc, 2 | 4 | 8 | 16 | 32);",
+          "replace": "  if (s) fieldResumeRebuild(s, g_resumeRebuildLoc, 31);   /* MUT: the header again, after obj0's slot 1 */",
+          "why": "C0/0316 comes before C0/0330: a second decode takes back what slot 1 wrote on 28 locations"
+        },
+        {
+          "file": "src/field_battle.c",
+          "find": "  if (stage < 0) { fieldMapBuildPart(s, loc, 1); g_resumeRebuildLoc = loc; }",
+          "replace": "  if (stage < 0) g_resumeRebuildLoc = loc;   /* MUT: no header decode */",
+          "why": "C0/0316: without the decode the cells a script changed before the fight stay (A5 here)"
+        }
+      ]
+    },
+    {
       "name": "sweepinit-scene-entry-tables",
       "argv": [
         "build/ct.exe",
@@ -21585,7 +21679,7 @@
         "ct_assets.dat"
       ],
       "expect": [
-        "selftest-ow: world 0 cam(312,168) mover(440,280) f357 cgadsub=44 fnv32=05EF5EDB menu=0 $027C=01"
+        "selftest-ow: world 0 cam(312,168) mover(440,280) f357 cgadsub=44 fnv32=789F81B8 menu=0 $027C=01"
       ],
       "pin": [
         "^selftest-ow: world "
@@ -21595,15 +21689,24 @@
       "mutations": [
         {
           "file": "src/field_worldloop.c",
-          "find": "        fm->menuPhase = 0; fm->menuT = 0;\n        s7[MR_WORLD_LOOP_STATE] = 1;",
-          "replace": "        fm->menuT = 0; fm->/* MUT: the overworld resume never completes */\n        s7[MR_WORLD_LOOP_STATE] = 1;",
+          "find": "        fm->menuPhase = 0; fm->menuT = 0;\n        if (fm->menuExchOn) fieldMenuExchDone(fm);",
+          "replace": "        fm->menuT = 0;   /* MUT: the overworld resume never completes */\n        if (fm->menuExchOn) fieldMenuExchDone(fm);",
           "why": "the exit fade never hands the frame back to the world: the run keeps drawing a full-brightness overworld but stays in menuPhase 3 forever, so the module state the line reports reads menu=3 instead of menu=0 -- which is exactly what 'the menu closed and the overworld came back' means here"
         },
         {
-          "file": "src/field_worldloop.c",
-          "find": "if (fm->fade || !owPad || fm->menuPhase || fm->owExitWait || fm->owExit3Pend) { wUp = wDown = wLeft = wRight = 0; }   // frozen during a scene-transition",
-          "replace": "if (fm->fade || fm->owExitWait || fm->owExit3Pend) { wUp = wDown = wLeft = wRight = 0; }   /* MUT: the mover runs under the menu fades */ // frozen during a scene-transition",
-          "why": "lets the player mover run under the two 17-frame menu fades; the ROM's C2/356C sends every $027C != 1 frame to `JSR C2/0E1D / CLC / RTS` (anim only, no input) and the measured player position is inert across the whole window, so the mover pin must move (Re-derived 2026-09-17: the line had drifted and the mutation read STALE.) (2026-09-29: the pad is now also gated by the ROM's own C2/3567 `$027C != 1` test (field.c owPad), which the menu's $027C = 5 already closes, so the mutation lifts both.)"
+          "why": "lets the player mover run under the two 17-frame menu fades; the ROM's C2/356C sends every $027C != 1 frame to `JSR C2/0E1D / CLC / RTS` (anim only, no input) and the measured player position is inert across the whole window, so the mover pin must move (Re-derived 2026-09-17: the line had drifted and the mutation read STALE.) (2026-09-29: the pad is now also gated by the ROM's own C2/3567 `$027C != 1` test (field.c owPad), which the menu's $027C = 5 already closes, so the mutation lifts both.) (2026-12-23: it had stopped biting: the lead reads its pad in its own slot of the pass now, and the old line only stops the placard's counter. The two gates it aims at are the ROM's: C2/3439's `$027C` > 1 -> the tick alone, and C2/3567's `$027C` == 1.)",
+          "edits": [
+            {
+              "file": "src/host_world.c",
+              "find": "  const int gate = ram[MR_WORLD_LOOP_STATE] == 1 && !L->fade && !L->menuPhase && !L->exitWait;",
+              "replace": "  const int gate = !L->fade && !L->exitWait;   /* MUT: the mover runs under the menu fades */"
+            },
+            {
+              "file": "src/world_map.c",
+              "find": "      if (ram[MR_WORLD_LOOP_STATE] > 1) obAnimTick(ram, B);                             // 3439-3448: neither 0 nor 1 -- the tick alone",
+              "replace": "      if (0) obAnimTick(ram, B);                             /* MUT: the lead's handler runs in every module */"
+            }
+          ]
         },
         {
           "file": "src/field_menuloop.c",
@@ -21612,7 +21715,7 @@
           "why": "the menu's own writes (the sheet pass's HP-bar scale at $0D38..) stay in the overworld's object blocks and its picture changes"
         }
       ],
-      "notes": "The other half of field-menu-overworld-open: the menu CLOSES back onto a live overworld. B on the ribbon is silent (measured: 280 frames, the only mailbox writer of the whole run is the open prelude -- there is no close counterpart), then the exit fade hands the frame back and the world resumes at exactly the cam/mover a control run reaches at the same frame (cam(312,168) mover(440,280) -- verified against `--play \"d:8; wait:250\"`). The two 17-frame fades (C2/252F and C2/257F are `LDX #0011 / JSR C2/0454`) run the world LIVE -- unlike the field's synchronous C0/EC60 fade, the overworld NMI and therefore the object array C2/0333 keep going under them (measured: 105 object bytes, 11 OAM bytes and the BG3 cloud scroll all moved, while the player and $02B1 did not) -- which is why the frame fnv32 is NOT pinned here: the ambient objects are legitimately ~100 frames behind a control run that never opened the menu.\n\n2026-09-06 RE-PIN: the overworld ENTRY now costs the frames bank C2's loader spends on it (44 from the commit, measured -- field_load_cost.md section 7), so everything after it happens 29 frames later. Same camera, same mover, same subject. RE-PINNED 2026-09-14 (the overworld OBJ layer): every overworld sprite is now drawn from the OAM shadow C2/0CEA builds (world.c CtWorldOamBuild, graded against the cartridge by ow-objlayer-2300ad-walkers-vs-oracle) out of the VRAM and palettes the world loader takes from the ROM for the party (field.c worldLoadObjFromRom), inside the mode-1 priority stack of snes/ppu.c -- no longer the captured atlases (lead, gulls, boats, balloons) nor the baked era placard (CT_OW_ATLAS=1 still draws the old way, for diffing). This hash is the port's OWN render, so the new value was inspected, not trusted: the lead, the 1000 A.D. placard and the docked boat are all present after the menu closes; 2189 bytes differ from the atlas render, all inside those sprites. 2026-09-14 RE-PIN (frame hash only, 55AA4AB0 -> 59512BD2): the world's objects start after the loader's window now, so the clouds and gulls are at another phase; cam(312,168) mover(440,280) unchanged, inspected side by side. 2026-09-15, RE-PINNED (hash only, 59512BD2 -> 9A59AEFE): world 0's sea cycle is its script's op 0x04 rows (row 2 over $7E:C000/$C020/$C040/$C060, a frame every ten, graded against the oracle's shadow writes in the attract) uploaded by the NMI, not the host's `worldTick % 10` rotation, so the sea is at the script's phase at f340. Camera static; inspected. RE-PIN 2026-09-17 (9A59AEFE -> 5BAA6696): the overworld composite moved ONE SCANLINE UP -- it sampled BG line `vofs + y` where the PPU shows `vofs + y + 1` and pulled the OBJ line to `y - 1` to match. The OBJ line moved with it (worldObjLine read `y - 1` to follow the map down; it reads `y` now), so map and sprites both sit one line up. Same content, same camera, same colour math. Graded against the CARTRIDGE by attract-flyover-frame-vs-oracle (56320/56320, was only reachable with the tool's ATTRACT_CMP_DY=-1 compensation) and ow-bg-first-visible-line-vs-oracle. disasm/notes/ow_bg_vline.md. RE-ANCHORED 2026-09-24 (the menu shell, disasm/notes/menu_shell_timing.md): the drive moved +18 (the overworld's own 17-frame fade is unchanged; the shell's 16 black init frames + the builder's 2 yields are new) and the close now runs C2/83CA's 8-frame fade-out on the frozen menu image before the overworld's fade-in object, during which the world does not run -- so the world is 8 frames less far on at the last frame and its picture differs. The overworld's own return (C2/2E72 restore + C2/2C93 rebuild, ~37 black frames on the cartridge, §3.3) is NOT modelled: open. 2026-09-24: the overworld's C2/2E23 stash / C2/2E72 restore of its six blocks is ported (field.c menuStash) -- the menu open's sheet pass (C2/9875) writes $0D38.. inside the object blocks, and without the restore that leaked into the world's picture. RE-PINNED 2026-09-24 (B4558712 -> 45577AB4; camera, mover and $027C unchanged): the overworld open now spends C2/2E23's stash (three black frames priced from its MVNs) and counts C2/8000's frame as the shell's first -- 4 frames later, as the logical oracle measures it (menu-overworld-save-screen-vs-oracle); the world's ambient objects run on through them. RE-PINNED 2026-09-25 (the overworld's RETURN from the menu): C2/2556 -> C2/2E72's restore + C2/2C93's rebuild now run with the NMI off before the fade-in object -- 34 black frames in which the world's object array does not run (menu_shell_timing.md 3.3; menu-shell-open-close-vs-logical-oracle's ow-menu drive grades that window frame by frame against the logical oracle). The ambient objects are 34 frames further behind at f358: fnv32 45577AB4 -> 78A92462; the camera, the mover, menu=0 and $027C are unchanged. ==== RE-PIN 2026-09-26 (the exit drain reads the HEAD's $0117; field_door_list.md sec. 7.1): C0/0C76 runs at C0/00A4, before the controller C0/881E whose accepted step stages a positional exit, so the first DEC of $0119 is the iteration AFTER the stage and the commit is stage + 16 -- the logical cartridge's (scene 468: stages f4/f70/f136, commits f20/f86/f152; the forest's south exit: stage f12, $0100 = 01F0 at f28). The port's drain took its first DEC in the staging frame and committed at stage + 15; every positional exit's commit moves one frame later, onto the cartridge's. The drive's opening hop out of scene 1 is a positional exit: the whole overworld visit runs one frame later, so the f358 frame hash moved (cam, mover, cgadsub, menu and $027C identical). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Same picture one frame earlier: the world's load window is 44 -> 43 frames under the rule (field.c, fieldRuleNmiOnHold: the first NMI's C2/0A5A tilemap build is held, not a real-time frame; the rule's oracle measured one frame shorter on every world entry -- the attract's 1F5/1F7/1F2/1F3/1F0 and the Truce market's C2/23D2 f86 -> f85). --frames 357 prints the base f358 picture (fnv32=789F81B8; the rule's f358 is 78A92462, f356 10209A7C). Same proposal as the attract family's. ==== RE-PINNED 2026-10-21 (the location and world loads walked, disasm/notes/field_load_cost.md sections 9-10): the port's black frames are priced from the ROM now -- every attract world load's stall equals the cartridge's (35/37/33/36/41 frames from the commit to the first play-clock tick, the rule's oracle from power-on), the field loads' commit->ramp agree but four +-1s, and tools/attract_divergence.py (ATTRACT_DIV_STATE=boot) gives every visit the cartridge's length to a frame (HEAD: 1F5 267/271, 1F7 389/392, 1B1 602/609 ...). The port's attract therefore runs 91..87 frames ahead of the cartridge throughout (HEAD drifted 86 -> 61); a frame pinned in a later segment moved by that segment's change. Moved by the frames of its segment; the content is the one pinned before. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_worldloop.c; its find is there verbatim, the same edit. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "The other half of field-menu-overworld-open: the menu CLOSES back onto a live overworld. B on the ribbon is silent (measured: 280 frames, the only mailbox writer of the whole run is the open prelude -- there is no close counterpart), then the exit fade hands the frame back and the world resumes at exactly the cam/mover a control run reaches at the same frame (cam(312,168) mover(440,280) -- verified against `--play \"d:8; wait:250\"`). The two 17-frame fades (C2/252F and C2/257F are `LDX #0011 / JSR C2/0454`) run the world LIVE -- unlike the field's synchronous C0/EC60 fade, the overworld NMI and therefore the object array C2/0333 keep going under them (measured: 105 object bytes, 11 OAM bytes and the BG3 cloud scroll all moved, while the player and $02B1 did not) -- which is why the frame fnv32 is NOT pinned here: the ambient objects are legitimately ~100 frames behind a control run that never opened the menu.\n\n2026-09-06 RE-PIN: the overworld ENTRY now costs the frames bank C2's loader spends on it (44 from the commit, measured -- field_load_cost.md section 7), so everything after it happens 29 frames later. Same camera, same mover, same subject. RE-PINNED 2026-09-14 (the overworld OBJ layer): every overworld sprite is now drawn from the OAM shadow C2/0CEA builds (world.c CtWorldOamBuild, graded against the cartridge by ow-objlayer-2300ad-walkers-vs-oracle) out of the VRAM and palettes the world loader takes from the ROM for the party (field.c worldLoadObjFromRom), inside the mode-1 priority stack of snes/ppu.c -- no longer the captured atlases (lead, gulls, boats, balloons) nor the baked era placard (CT_OW_ATLAS=1 still draws the old way, for diffing). This hash is the port's OWN render, so the new value was inspected, not trusted: the lead, the 1000 A.D. placard and the docked boat are all present after the menu closes; 2189 bytes differ from the atlas render, all inside those sprites. 2026-09-14 RE-PIN (frame hash only, 55AA4AB0 -> 59512BD2): the world's objects start after the loader's window now, so the clouds and gulls are at another phase; cam(312,168) mover(440,280) unchanged, inspected side by side. 2026-09-15, RE-PINNED (hash only, 59512BD2 -> 9A59AEFE): world 0's sea cycle is its script's op 0x04 rows (row 2 over $7E:C000/$C020/$C040/$C060, a frame every ten, graded against the oracle's shadow writes in the attract) uploaded by the NMI, not the host's `worldTick % 10` rotation, so the sea is at the script's phase at f340. Camera static; inspected. RE-PIN 2026-09-17 (9A59AEFE -> 5BAA6696): the overworld composite moved ONE SCANLINE UP -- it sampled BG line `vofs + y` where the PPU shows `vofs + y + 1` and pulled the OBJ line to `y - 1` to match. The OBJ line moved with it (worldObjLine read `y - 1` to follow the map down; it reads `y` now), so map and sprites both sit one line up. Same content, same camera, same colour math. Graded against the CARTRIDGE by attract-flyover-frame-vs-oracle (56320/56320, was only reachable with the tool's ATTRACT_CMP_DY=-1 compensation) and ow-bg-first-visible-line-vs-oracle. disasm/notes/ow_bg_vline.md. RE-ANCHORED 2026-09-24 (the menu shell, disasm/notes/menu_shell_timing.md): the drive moved +18 (the overworld's own 17-frame fade is unchanged; the shell's 16 black init frames + the builder's 2 yields are new) and the close now runs C2/83CA's 8-frame fade-out on the frozen menu image before the overworld's fade-in object, during which the world does not run -- so the world is 8 frames less far on at the last frame and its picture differs. The overworld's own return (C2/2E72 restore + C2/2C93 rebuild, ~37 black frames on the cartridge, §3.3) is NOT modelled: open. 2026-09-24: the overworld's C2/2E23 stash / C2/2E72 restore of its six blocks is ported (field.c menuStash) -- the menu open's sheet pass (C2/9875) writes $0D38.. inside the object blocks, and without the restore that leaked into the world's picture. RE-PINNED 2026-09-24 (B4558712 -> 45577AB4; camera, mover and $027C unchanged): the overworld open now spends C2/2E23's stash (three black frames priced from its MVNs) and counts C2/8000's frame as the shell's first -- 4 frames later, as the logical oracle measures it (menu-overworld-save-screen-vs-oracle); the world's ambient objects run on through them. RE-PINNED 2026-09-25 (the overworld's RETURN from the menu): C2/2556 -> C2/2E72's restore + C2/2C93's rebuild now run with the NMI off before the fade-in object -- 34 black frames in which the world's object array does not run (menu_shell_timing.md 3.3; menu-shell-open-close-vs-logical-oracle's ow-menu drive grades that window frame by frame against the logical oracle). The ambient objects are 34 frames further behind at f358: fnv32 45577AB4 -> 78A92462; the camera, the mover, menu=0 and $027C are unchanged. ==== RE-PIN 2026-09-26 (the exit drain reads the HEAD's $0117; field_door_list.md sec. 7.1): C0/0C76 runs at C0/00A4, before the controller C0/881E whose accepted step stages a positional exit, so the first DEC of $0119 is the iteration AFTER the stage and the commit is stage + 16 -- the logical cartridge's (scene 468: stages f4/f70/f136, commits f20/f86/f152; the forest's south exit: stage f12, $0100 = 01F0 at f28). The port's drain took its first DEC in the staging frame and committed at stage + 15; every positional exit's commit moves one frame later, onto the cartridge's. The drive's opening hop out of scene 1 is a positional exit: the whole overworld visit runs one frame later, so the f358 frame hash moved (cam, mover, cgadsub, menu and $027C identical). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Same picture one frame earlier: the world's load window is 44 -> 43 frames under the rule (field.c, fieldRuleNmiOnHold: the first NMI's C2/0A5A tilemap build is held, not a real-time frame; the rule's oracle measured one frame shorter on every world entry -- the attract's 1F5/1F7/1F2/1F3/1F0 and the Truce market's C2/23D2 f86 -> f85). --frames 357 prints the base f358 picture (fnv32=789F81B8; the rule's f358 is 78A92462, f356 10209A7C). Same proposal as the attract family's. ==== RE-PINNED 2026-10-21 (the location and world loads walked, disasm/notes/field_load_cost.md sections 9-10): the port's black frames are priced from the ROM now -- every attract world load's stall equals the cartridge's (35/37/33/36/41 frames from the commit to the first play-clock tick, the rule's oracle from power-on), the field loads' commit->ramp agree but four +-1s, and tools/attract_divergence.py (ATTRACT_DIV_STATE=boot) gives every visit the cartridge's length to a frame (HEAD: 1F5 267/271, 1F7 389/392, 1B1 602/609 ...). The port's attract therefore runs 91..87 frames ahead of the cartridge throughout (HEAD drifted 86 -> 61); a frame pinned in a later segment moved by that segment's change. Moved by the frames of its segment; the content is the one pinned before. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_worldloop.c; its find is there verbatim, the same edit. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== RE-PINNED 2026-12-23 (hash only, 05EF5EDB -> 789F81B8; the same camera, mover, menu and $027C): the overworld menu's fades are the world's own objects now and its object passes the 17 + 17 NMIs of C2/252F and C2/257F; the port ran three more, with the NMI off (leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge), so the map's objects are three passes less far on at f357. The new pictures are the cartridge's: 1000 A.D. (1F0) from the end of playthrough leg 137x, X at f60, B at f212, fifty pictures over the fade-out, the ribbon, the fade-in and the next 230 frames, 0 px (7 of the 20 over the return differed before, 1,226-37,928 px). f356-f358 print 10209A7C, 789F81B8, 78A92462, the sequence the 2026-10-01 note above has for those three frames."
     },
     {
       "name": "field-menu-config-defaults",
@@ -23285,7 +23388,7 @@
       "tier": "full",
       "timeout_s": 1500,
       "note_pass": "the menu shell opens and closes on the cartridge's frames: the caller's fade, the switch, 16 black init frames, the screen's own substate 0, the fade-in and the fade-out, every frame's brightness the logical oracle's",
-      "notes": "USER REQUEST (queued 2026-09-24): model the menu shell's open/close timing -- the port opened every menu about 20 frames early (no init chain, no fade-in) and closed it at once. disasm/notes/menu_shell_timing.md derives the whole timeline; field.c's menu phases now follow it: phase 1 = the caller's 15 DECs (the X path's first on the edge frame, C0/193E; the shop's on the NEXT main-loop iteration, C0/0C76 -> C0/0CCE), the picture showing the previous frame's $0119 and the switch C on the frame after the 15th DEC; phase 2 = the shell (menuShellF): C..C+15 black with the NMI off (no clock, no input; C2/8073 releases $0407 at C+15), S0 = C+16, P = S0 + the ribbon builder's 2 yields (1 on tabs 2/3) or C2/DACA's 4 (logical), the screen's first input call at P+1 dropping A/B/L/R (C2/E984's $0D17 guard), $0D10 2..14,15 over P+2..P+9 and the picture one frame behind; phase 4 = C2/83CA's fade-out over the frozen image (-2 a frame from the reached value, RTL the frame after 0); phase 5 = the field's reload (the location's load cost + C0/0905's 186-line MVN), then C0/2824's 15-frame fade-in. Graded here on the LOGICAL oracle (the real-time one has a lag frame in the ribbon's first build and in C2/DACA). 2026-09-25: the reload window IS graded now -- the x-menu drive runs to f127 and shop-close to f499 (the black reload and C0/2824's fade-in, every frame the cartridge's): src/field_cost.c prices C0/0B5D -> C0/0B38, W = floor(C / F) + 1 (menu_shell_timing.md section 10; field-reload-cost-vs-oracle grades the cycles). 2026-09-24: + the OVERWORLD menu (ow-menu, saves/ow_w0.state): the world's fade object, C2/2E23's stash (three black frames priced from its MVNs), the shell, and on the way back C2/2E72's restore + C2/2C93's rebuild -- twenty decompressions priced (ct_lz_world_return_cost; the entry's other four survive the menu) plus the measured remainder CT_OW_RETURN_REST -- 34 black frames, then the fade-in object (logical oracle: the restore at f299, $001D = 01 at f336, $027C = 1 at f351). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). (Without it the shop's oracle never leaves the field: level 15 on every frame of the shop / shop-close drives.) ==== MUTATION [5] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [3] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:13315, the shop's C8 trigger. The code was re-derived since (menuT -1 -> 0: the first DEC is now on the op's next head), so the old +1 shift (-1 -> 0) is now 0 -> 1 -- the whole open one frame early. UNSURE only in that the baseline itself moved). ==== MUTATION [3] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [5] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [6] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [7] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0, 1, 6, 7] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [3, 5] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [4] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== MUTATION [2] RE-DERIVED 2026-12-21: it SURVIVED. Its line (field_flow.c's `bri = 15 - menuT`) no longer draws the field's entry fade: fieldEntry draws menuT 1..15 (field.c), the overworld has its own clock (field_worldloop.c), and only the switch's frame reaches the old line, where 15 - 16 and 16 - 16 both clamp to 0. The same fault on fieldEntry's level: 15 frames wrong on the x-menu's open and on the shop's. Run by hand, this tool needs a blank battery (CT_SRAM, as regress.py sets it): with a real ct_sram.srm the port's menu opens a frame later (C2/D156 prices the battery).",
+      "notes": "USER REQUEST (queued 2026-09-24): model the menu shell's open/close timing -- the port opened every menu about 20 frames early (no init chain, no fade-in) and closed it at once. disasm/notes/menu_shell_timing.md derives the whole timeline; field.c's menu phases now follow it: phase 1 = the caller's 15 DECs (the X path's first on the edge frame, C0/193E; the shop's on the NEXT main-loop iteration, C0/0C76 -> C0/0CCE), the picture showing the previous frame's $0119 and the switch C on the frame after the 15th DEC; phase 2 = the shell (menuShellF): C..C+15 black with the NMI off (no clock, no input; C2/8073 releases $0407 at C+15), S0 = C+16, P = S0 + the ribbon builder's 2 yields (1 on tabs 2/3) or C2/DACA's 4 (logical), the screen's first input call at P+1 dropping A/B/L/R (C2/E984's $0D17 guard), $0D10 2..14,15 over P+2..P+9 and the picture one frame behind; phase 4 = C2/83CA's fade-out over the frozen image (-2 a frame from the reached value, RTL the frame after 0); phase 5 = the field's reload (the location's load cost + C0/0905's 186-line MVN), then C0/2824's 15-frame fade-in. Graded here on the LOGICAL oracle (the real-time one has a lag frame in the ribbon's first build and in C2/DACA). 2026-09-25: the reload window IS graded now -- the x-menu drive runs to f127 and shop-close to f499 (the black reload and C0/2824's fade-in, every frame the cartridge's): src/field_cost.c prices C0/0B5D -> C0/0B38, W = floor(C / F) + 1 (menu_shell_timing.md section 10; field-reload-cost-vs-oracle grades the cycles). 2026-09-24: + the OVERWORLD menu (ow-menu, saves/ow_w0.state): the world's fade object, C2/2E23's stash (three black frames priced from its MVNs), the shell, and on the way back C2/2E72's restore + C2/2C93's rebuild -- twenty decompressions priced (ct_lz_world_return_cost; the entry's other four survive the menu) plus the measured remainder CT_OW_RETURN_REST -- 34 black frames, then the fade-in object (logical oracle: the restore at f299, $001D = 01 at f336, $027C = 1 at f351). || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). (Without it the shop's oracle never leaves the field: level 15 on every frame of the shop / shop-close drives.) ==== MUTATION [5] RE-TARGETED 2026-10-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [3] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:13315, the shop's C8 trigger. The code was re-derived since (menuT -1 -> 0: the first DEC is now on the op's next head), so the old +1 shift (-1 -> 0) is now 0 -> 1 -- the whole open one frame early. UNSURE only in that the baseline itself moved). ==== MUTATION [3] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [5] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [6] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [7] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0, 1, 6, 7] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [3, 5] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [4] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== MUTATION [2] RE-DERIVED 2026-12-21: it SURVIVED. Its line (field_flow.c's `bri = 15 - menuT`) no longer draws the field's entry fade: fieldEntry draws menuT 1..15 (field.c), the overworld has its own clock (field_worldloop.c), and only the switch's frame reaches the old line, where 15 - 16 and 16 - 16 both clamp to 0. The same fault on fieldEntry's level: 15 frames wrong on the x-menu's open and on the shop's. Run by hand, this tool needs a blank battery (CT_SRAM, as regress.py sets it): with a real ct_sram.srm the port's menu opens a frame later (C2/D156 prices the battery). ==== 2026-12-23: the ow-menu drive's frames on the map (before the switch, and from the RTL on) are paired at --peek F+1, the world module's alignment (ow_time_gauge.md sec. 6, epoch_board_cmp.py), and the menu's at F+2 as before. The expectation is the same. All four drives took F+2, which the map's fade met only because the port's own clock dimmed each picture a frame ahead of the map it showed; the fades are the map's objects now (menu2_overworld_entry.md, \"The two waits\"), and whole pictures through both fades are the cartridge's at F+1, 0 px.",
       "mutations": [
         {
           "file": "src/field_menuloop.c",
@@ -31237,8 +31340,8 @@
         },
         {
           "file": "src/field_worldloop.c",
-          "find": "  const int owLoading = (fm->fade == 3) || owPassFrozen || owGaugeBlack;",
-          "replace": "      const int owLoading = 0 || owPassFrozen || owGaugeBlack;   /* MUT: the object pass runs inside the loader's window again */",
+          "find": "  const int owLoading = (fm->fade == 3) || owPassFrozen || owGaugeBlack || owMenuBlack;",
+          "replace": "      const int owLoading = 0 || owPassFrozen || owGaugeBlack || owMenuBlack;   /* MUT: the object pass runs inside the loader's window again */",
           "why": "The object pass runs while bank C2's loader holds the screen (NMITIMEN = 0 on the cartridge): the flyover's `29 00` fires on the world's first frame, 39 frames before the cartridge's."
         }
       ],
@@ -31936,13 +32039,13 @@
       "note_pass": "loc 1B0's entry camera is the cartridge's $1D0E = $26: the scroll mask is the location record's bytes, not clipped to the map",
       "mutations": [
         {
-          "file": "src/field_load.c",
-          "find": "    f->mx1 = (hdr[12] + 1) * 16; f->my1 = (hdr[13] + 1) * 16;",
-          "replace": "    f->mx1 = (hdr[12] + 1) * 16; f->my1 = (hdr[13] + 1) * 16; if (f->my1 > f->H) f->my1 = f->H;   /* MUT: the old clip */",
-          "why": "Clipping the mask to the 512-px canvas makes C0/7553 pin the entry camera to the bottom: $1D0E = $24, the cartridge's is $26."
+          "file": "src/field_scene.c",
+          "find": "  s[FR_SCROLL_BOUND_BOTTOM] = whole ? (uint8_t)(s[FR_MAP_BG1_HEIGHT] - 1) : CtRomByte(rimg, rl, rec + 13);",
+          "replace": "  s[FR_SCROLL_BOUND_BOTTOM] = (uint8_t)(s[FR_MAP_BG1_HEIGHT] - 1);   /* MUT: the old clip */",
+          "why": "Clipping the mask to the map (record 00 00 0F 3F on 32 rows: $1D1D = 1F for 3F) makes C0/7553 pin the entry camera to the bottom: $1D0E = $24, the cartridge's is $26."
         }
       ],
-      "notes": "USER REPORT 'keep checking the demo's scenes, there are still several visual differences' -- tools/attract_survey.py: loc 1B0 (the Epoch in the time vortex) had a median difference of 29.2, the fire behind the Epoch black over most of the screen. THREE ROM facts, all measured. (1) THE SCROLL MASK: C0/7477-74A5 stores the location record's bytes 10/12/11/13 as $1D1A/$1D1B/$1D1C/$1D1D unchanged (bit 7 of byte 10 -- a BMI, not a compare with $80 -- selects the whole map, $0BCB-1 / $0BCD-1). Loc 1B0's record says y1 = $3F on a 32-row map and the port clipped it to its canvas, so C0/7553 pinned the entry camera to the bottom ($1D0E = $24) where the cartridge computes (27-8)*2 = $26 (oracle --monitor 7E1D1A:4,7E0102:2,7E1D0E:2 --writer: C0:7494, C0:7581). Rows past the map are the map again (C0/7612 `AND $1F` over the metatile row), so the frame crop now wraps instead of clamping. (2) THE SCROLL IS THE COUNTERS: the field NMI's HDMA (FD/C1EE, channels 1-3 = $210D/$210F/$2111 indirect through $7F:0FD7.. / $7F:128F..) carries each layer's step counter ($1D89 = FFDE -> BG1 V 990, $1D8D -> BG2). (3) THE TILEMAP ORIGIN: FD/C0D7 gives every field BG a 64x32 tilemap ($69/$71/$79), which LakeSnes addresses as two 32x32 halves; the load (C0/0A50) builds BG1 as the 32x32 window at the entry camera (C0/75E9, $800 bytes) and BG2/BG3 the same way (C0/7913, C0/7CCD) unless `$1D35 BIT #02/#04`, which uploads the MAP from metatile (0,0) into both halves (C0/794E / C0/7CE7, $1000 bytes: columns 16-31 of rows 0-15 when the layer is wider than 16, else rows 16-31 when taller, else the first half again). $1D35 is $1D36 (detached) OR has-own-speed. 1B0's BG2 has a speed (md[2]) and no detach bit: the port chose the origin by $1D36, sampled the fire at entry camera + counter = 304 px down, in the map's empty bottom half, and wrapped at the map's 512 px where the tilemap repeats every 256. Fixed: ct_vm.c CtSceneLayerOffsets selects by $1D35, scene.c draw_layer wraps a map-built layer at its tilemap (mapRing), field.c takes the mask as C0/7477 and crops with fieldBaseAt. The port's camera and all six counters equal the cartridge's over the visit, 10 frames later (port f8474 = cartridge f8464: $1D89 FFDF, $1D8D 01F3). PINNED: the first frame after the load's camera entry, $1D0A = 0000 / $1D0E = 0026 with the counters at 0, the cartridge's f8326 values. 2026-09-15, RE-ANCHORED +68 frames, not re-graded: the attract's loc 0DB is now the cartridge's length (171 frames against 172). A transition placed a lead its fn0 did not place (C0/42B8's arrival) only through the explore-mode sync, so in the cutscene Crono sat at (0,0) and his `96 08 13` walk ended at once -- the camera pan and the exit came 56 frames early -- and the door scan (C0/9C5C, the player controller's) ran while the controls were locked. Every port frame after 0DB moved +68 (selftest and the audio lockstep alike); the graded content was re-measured at the shifted frame and is unchanged. 2026-09-15, RE-ANCORADO, not re-graded: a native sequence entry's OPENING now costs the cartridge's 17 black frames (C3/0014 with the NMI off: C3/0557 decompressing $C3:1313 into $7E:3000, the common init's DMAs and $7E:6B04's setup, priced on the load clock). The attract requests the credits (`FF 61`) five times; every port frame after the Nth request moved +17*N (selftest and the audio lockstep alike), and the graded content was re-measured at the shifted frame and is unchanged. Each credits leg is 17 frames closer to the cartridge: 01C 477/486, 112 411/433, 0A5 914/925, 0E6 493/499. ==== 2026-09-15, RE-ANCHORED by the LOAD's own price, not re-graded: ct_lz_load_cost stopped at C0/09DD, and the location it was calibrated on (scene 468) has no BG3 tileset and a 30654-cycle script, so what it left out was inside its rounding there. The load is `092B / 1B53 / 0960 / 6DCF / 7084 / 7F7E / A33B / 09DD / 0A14 / 56D4`: C0/6DCF decompresses the BG3 tileset (record byte +2 -> $F6:2220 -> $7F:5080, then C0/2DC8 DMAs $1000 bytes to VRAM $5000), C0/0A14 its assembly (the same byte -> $F6:21C0 -> $7E:C000) and C0/56D4 the location's SCRIPT (record word +8 -> $FC:F9F0 -> $7F:2000); the object pass then decompresses each sprite sheet C0/5C90's dedup does not already have (g_ctLzSpriteCycles). All of it is priced with the same cycle-exact ct_lz_rom_cycles, and `--loadcost` grades the three new packets against the real C3/0557 too (468 10/10, scene 5 12/12 exact). ORACLE, `--monitor 7E0119:1` from saves/field_re/scene468_stairs_to_120.state: the two 468 loads are 33 black frames each and the 122 load is 40 ($0119 = 00 at f19/f85/f151, the ramp's first INC at f52/f118/f191); the port now holds 32/32/39 where it held 32/32/32. Every frame after a load moved and the graded content was re-measured at the shifted frame. disasm/notes/field_load_cost.md section 6b. ==== 2026-09-19, THE ATTRACT'S FIVE REPORTED DEFECTS (disasm/notes/load_ramp_gate.md 6, battle_hud_band_anim.md 8, field_window_wipe.md, battle_boot_turns.md, ow_player_sprite.md). A sequence's C0/3FD6 stack reset now abandons an in-flight C0/2848 ramp, tail and all, so a `DE` staged inside it leaves $011E = 1 and the next location skips its ramp: 0A5 and 0E6 stay black to their curtain as on the cartridge, and every later frame of the demo comes 8 (0A5 -> 07D) to ~20 frames (1B1 on) earlier. The window wipe's channel reads the table set $0153 names (the sets' pointers never move), a new step every frame, and C0/2848's entry frame flips $0153 once (C0/286C -> C0/0B28 -> FD/C2C1). D1/F83D (the HUD band's COLDATA gradient) and CF/FB7D-FB8C ($EC, the band layout) run at the battle boot; the HUD band is read from HDMA channel 0's table; the overworld lead's pose machine runs only with a $3404 block. This check moved with it. f8550 -> f8529: the same CAMINFO line ($1D8D = 0000; f8530 already reads 0004). RE-PIN 2026-09-23 -- the SAME content at frames 8 (legs 0E6 to 06B) or 7 (087 on) earlier: the 07D's enemies are now placed by the cartridge's op 0x8C (disasm/notes/field_op8c_place_from_vars.md) and spread along the logical oracle's paths, which ends that leg's field part 8 frames earlier in the port's count -- the port's op 0xD9 walk is 8 frames short, a residual the wrong spread had been hiding (section 7 of that note). Frame numbers moved, nothing graded changed. | RE-ANCHORED 2026-09-23 (op 0xD4 through C0/394E + the PC loader's $1101/$018D stores): the attract's first hub is 66 frames like the logical oracle's (was 58) and every hub leave ends its visit, so this vehicle's numbering moved +23 here -- measured on the $0100/$0119/$1E00 timeline of the old binary against the new; the content pinned is the one pinned before. ==== 2026-09-28, RE-ANCHORED +39, not re-graded: op 0xFF < $90 runs its OWN fade before it jumps (C0/3FBB-3FD1 -- `DEC $19` a frame until 0, the jump on the frame after; the first DEC in the op's frame), for the $C3 sequences as for the $FD warp. The port jumped on the frame after the op whatever $0119 held: the hub's `FF 61` before 0A5 met the C0/2848 ramp at 0D (13 frames short), before 0E6 at 0F (15), the race's and its credits' at 05 (5 + 5), the title after the demo at 0F (15). Measured on the $0100/$0119/$1E00 timeline of the old binary against the new in this check's vehicle; the content at the new frame is the one pinned before. ==== 2026-09-28 (the count after a load), RE-ANCHORED -21: after a location load the scheduler's countdown $1001,X is the fill's 00 (C0/5786), re-armed only by an fn0 `87` (C0/488B), so the first queue build (C0/59F0 `LDA $01,X / BEQ`) visits EVERY object -- measured on the rule oracle at 16E, 0AD, 0E6, 112 and on loc 468's stairs. The port wrote the period there, so a period-4 object's first visit came 3 frames late; every leg with one now ends up to 3 frames earlier. (Same commit: op 0x0A's kill is only $1100 = 80 and a later load op revives the object; the follower PC arms' $0B8A/$0D00/$1700/$1000 stores; C0/286C's C0/6F79.) The new frame was found by comparing every frame within 5 of the $0100/$0119/$1E00 shift of this check's vehicle. The entry camera's hold is f8553-f8578 in the new count; f8563 is the same frame of it. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Same entry camera ($1D0E = 0026, $1D35 = 02) 26 frames later: the attract's selftest timeline is +30 from its first `10 18` (the rule cartridge's 30) and one frame shorter at each world load (1F5, 1F7, 1F2, 1F3: -4), so loc 1B0's change moves f8552 -> f8578 and its entry's CAMINFO f8563 -> f8589 (f8586-f8591 print the same bytes). ==== RE-PINNED 2026-10-21 (the location and world loads walked, disasm/notes/field_load_cost.md sections 9-10): the port's black frames are priced from the ROM now -- every attract world load's stall equals the cartridge's (35/37/33/36/41 frames from the commit to the first play-clock tick, the rule's oracle from power-on), the field loads' commit->ramp agree but four +-1s, and tools/attract_divergence.py (ATTRACT_DIV_STATE=boot) gives every visit the cartridge's length to a frame (HEAD: 1F5 267/271, 1F7 389/392, 1B1 602/609 ...). The port's attract therefore runs 91..87 frames ahead of the cartridge throughout (HEAD drifted 86 -> 61); a frame pinned in a later segment moved by that segment's change. Moved by the frames of its segment; the content is the one pinned before. | RE-PINNED 2026-10-22 (the power-on, disasm/notes/boot_loader.md sec. 10 and field_load_cost.md sec. 12): --boot and a cold --scene 433 start at the reset now -- the SPC in its boot ROM, C0/0053's driver upload on the loader clock, the cartridge's 33 black frames before loc 0, the title's opening priced (74 frames), the overlay's END in its own frame; --scene 433 numbers the power-on run from frame 91 (ATTRACT_FRAME0). Shifted by the vehicle's measured timeline delta (the old binary's $0100/$0119/$1E00 events against the new: --selftest 0 to f2041, then -1..-2; lockstep -1..-4 after f4461; --boot +65 after the title, +60..+64 later); the content pinned is the one pinned before, re-run green. RE-PINNED 2026-10-22 (disasm/notes/field_load_cost.md sec. 13: a clocked JSL debits the SPC cycles it ran; an op DF / E1 reboot's load posts before the frame's slice): frames from f7007 -2: the --selftest vehicle's 1B1 visit after the F201 credits (from f7007) is 602 frames, the power-on cartridge's (f8168 -> f8770), for 604, so every port frame after it is two earlier; the content at the moved frame is the one pinned before, re-run green. ==== SHARES ITS RUN (2026-10-24, tools/regress_share.py): argv and env are the group's (attract-hub-df-reboot-visits-65mbc, attract-2300ad-fade-in-after-credits-init, attract-palette-rows-vs-oracle, attract-names-zero-vs-oracle, attract-0db-lead-walk-camera-pan-vs-oracle, attract-credits-opening-cost-vs-oracle, attract-112-drift-duration-vs-oracle, ow-bg3-animator-only-with-its-object, load-ramp-gate-011e-at-entry, field-wipe-first-frame-not-lit, field-wipe-close-leaves-the-window-standing, attract-087-ice-sword-damage-vs-oracle, attract-play-clock-ticks-on-every-nmi-latch, ow-native-frames-between-equal-the-composed-frame), proved to grade this check exactly as its own run did (it was: build/Belthasar.exe --assets ct_assets.dat --scene 433 --selftest --frames 8588); tools/regress.py runs the group once. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "USER REPORT 'keep checking the demo's scenes, there are still several visual differences' -- tools/attract_survey.py: loc 1B0 (the Epoch in the time vortex) had a median difference of 29.2, the fire behind the Epoch black over most of the screen. THREE ROM facts, all measured. (1) THE SCROLL MASK: C0/7477-74A5 stores the location record's bytes 10/12/11/13 as $1D1A/$1D1B/$1D1C/$1D1D unchanged (bit 7 of byte 10 -- a BMI, not a compare with $80 -- selects the whole map, $0BCB-1 / $0BCD-1). Loc 1B0's record says y1 = $3F on a 32-row map and the port clipped it to its canvas, so C0/7553 pinned the entry camera to the bottom ($1D0E = $24) where the cartridge computes (27-8)*2 = $26 (oracle --monitor 7E1D1A:4,7E0102:2,7E1D0E:2 --writer: C0:7494, C0:7581). Rows past the map are the map again (C0/7612 `AND $1F` over the metatile row), so the frame crop now wraps instead of clamping. (2) THE SCROLL IS THE COUNTERS: the field NMI's HDMA (FD/C1EE, channels 1-3 = $210D/$210F/$2111 indirect through $7F:0FD7.. / $7F:128F..) carries each layer's step counter ($1D89 = FFDE -> BG1 V 990, $1D8D -> BG2). (3) THE TILEMAP ORIGIN: FD/C0D7 gives every field BG a 64x32 tilemap ($69/$71/$79), which LakeSnes addresses as two 32x32 halves; the load (C0/0A50) builds BG1 as the 32x32 window at the entry camera (C0/75E9, $800 bytes) and BG2/BG3 the same way (C0/7913, C0/7CCD) unless `$1D35 BIT #02/#04`, which uploads the MAP from metatile (0,0) into both halves (C0/794E / C0/7CE7, $1000 bytes: columns 16-31 of rows 0-15 when the layer is wider than 16, else rows 16-31 when taller, else the first half again). $1D35 is $1D36 (detached) OR has-own-speed. 1B0's BG2 has a speed (md[2]) and no detach bit: the port chose the origin by $1D36, sampled the fire at entry camera + counter = 304 px down, in the map's empty bottom half, and wrapped at the map's 512 px where the tilemap repeats every 256. Fixed: ct_vm.c CtSceneLayerOffsets selects by $1D35, scene.c draw_layer wraps a map-built layer at its tilemap (mapRing), field.c takes the mask as C0/7477 and crops with fieldBaseAt. The port's camera and all six counters equal the cartridge's over the visit, 10 frames later (port f8474 = cartridge f8464: $1D89 FFDF, $1D8D 01F3). PINNED: the first frame after the load's camera entry, $1D0A = 0000 / $1D0E = 0026 with the counters at 0, the cartridge's f8326 values. 2026-09-15, RE-ANCHORED +68 frames, not re-graded: the attract's loc 0DB is now the cartridge's length (171 frames against 172). A transition placed a lead its fn0 did not place (C0/42B8's arrival) only through the explore-mode sync, so in the cutscene Crono sat at (0,0) and his `96 08 13` walk ended at once -- the camera pan and the exit came 56 frames early -- and the door scan (C0/9C5C, the player controller's) ran while the controls were locked. Every port frame after 0DB moved +68 (selftest and the audio lockstep alike); the graded content was re-measured at the shifted frame and is unchanged. 2026-09-15, RE-ANCORADO, not re-graded: a native sequence entry's OPENING now costs the cartridge's 17 black frames (C3/0014 with the NMI off: C3/0557 decompressing $C3:1313 into $7E:3000, the common init's DMAs and $7E:6B04's setup, priced on the load clock). The attract requests the credits (`FF 61`) five times; every port frame after the Nth request moved +17*N (selftest and the audio lockstep alike), and the graded content was re-measured at the shifted frame and is unchanged. Each credits leg is 17 frames closer to the cartridge: 01C 477/486, 112 411/433, 0A5 914/925, 0E6 493/499. ==== 2026-09-15, RE-ANCHORED by the LOAD's own price, not re-graded: ct_lz_load_cost stopped at C0/09DD, and the location it was calibrated on (scene 468) has no BG3 tileset and a 30654-cycle script, so what it left out was inside its rounding there. The load is `092B / 1B53 / 0960 / 6DCF / 7084 / 7F7E / A33B / 09DD / 0A14 / 56D4`: C0/6DCF decompresses the BG3 tileset (record byte +2 -> $F6:2220 -> $7F:5080, then C0/2DC8 DMAs $1000 bytes to VRAM $5000), C0/0A14 its assembly (the same byte -> $F6:21C0 -> $7E:C000) and C0/56D4 the location's SCRIPT (record word +8 -> $FC:F9F0 -> $7F:2000); the object pass then decompresses each sprite sheet C0/5C90's dedup does not already have (g_ctLzSpriteCycles). All of it is priced with the same cycle-exact ct_lz_rom_cycles, and `--loadcost` grades the three new packets against the real C3/0557 too (468 10/10, scene 5 12/12 exact). ORACLE, `--monitor 7E0119:1` from saves/field_re/scene468_stairs_to_120.state: the two 468 loads are 33 black frames each and the 122 load is 40 ($0119 = 00 at f19/f85/f151, the ramp's first INC at f52/f118/f191); the port now holds 32/32/39 where it held 32/32/32. Every frame after a load moved and the graded content was re-measured at the shifted frame. disasm/notes/field_load_cost.md section 6b. ==== 2026-09-19, THE ATTRACT'S FIVE REPORTED DEFECTS (disasm/notes/load_ramp_gate.md 6, battle_hud_band_anim.md 8, field_window_wipe.md, battle_boot_turns.md, ow_player_sprite.md). A sequence's C0/3FD6 stack reset now abandons an in-flight C0/2848 ramp, tail and all, so a `DE` staged inside it leaves $011E = 1 and the next location skips its ramp: 0A5 and 0E6 stay black to their curtain as on the cartridge, and every later frame of the demo comes 8 (0A5 -> 07D) to ~20 frames (1B1 on) earlier. The window wipe's channel reads the table set $0153 names (the sets' pointers never move), a new step every frame, and C0/2848's entry frame flips $0153 once (C0/286C -> C0/0B28 -> FD/C2C1). D1/F83D (the HUD band's COLDATA gradient) and CF/FB7D-FB8C ($EC, the band layout) run at the battle boot; the HUD band is read from HDMA channel 0's table; the overworld lead's pose machine runs only with a $3404 block. This check moved with it. f8550 -> f8529: the same CAMINFO line ($1D8D = 0000; f8530 already reads 0004). RE-PIN 2026-09-23 -- the SAME content at frames 8 (legs 0E6 to 06B) or 7 (087 on) earlier: the 07D's enemies are now placed by the cartridge's op 0x8C (disasm/notes/field_op8c_place_from_vars.md) and spread along the logical oracle's paths, which ends that leg's field part 8 frames earlier in the port's count -- the port's op 0xD9 walk is 8 frames short, a residual the wrong spread had been hiding (section 7 of that note). Frame numbers moved, nothing graded changed. | RE-ANCHORED 2026-09-23 (op 0xD4 through C0/394E + the PC loader's $1101/$018D stores): the attract's first hub is 66 frames like the logical oracle's (was 58) and every hub leave ends its visit, so this vehicle's numbering moved +23 here -- measured on the $0100/$0119/$1E00 timeline of the old binary against the new; the content pinned is the one pinned before. ==== 2026-09-28, RE-ANCHORED +39, not re-graded: op 0xFF < $90 runs its OWN fade before it jumps (C0/3FBB-3FD1 -- `DEC $19` a frame until 0, the jump on the frame after; the first DEC in the op's frame), for the $C3 sequences as for the $FD warp. The port jumped on the frame after the op whatever $0119 held: the hub's `FF 61` before 0A5 met the C0/2848 ramp at 0D (13 frames short), before 0E6 at 0F (15), the race's and its credits' at 05 (5 + 5), the title after the demo at 0F (15). Measured on the $0100/$0119/$1E00 timeline of the old binary against the new in this check's vehicle; the content at the new frame is the one pinned before. ==== 2026-09-28 (the count after a load), RE-ANCHORED -21: after a location load the scheduler's countdown $1001,X is the fill's 00 (C0/5786), re-armed only by an fn0 `87` (C0/488B), so the first queue build (C0/59F0 `LDA $01,X / BEQ`) visits EVERY object -- measured on the rule oracle at 16E, 0AD, 0E6, 112 and on loc 468's stairs. The port wrote the period there, so a period-4 object's first visit came 3 frames late; every leg with one now ends up to 3 frames earlier. (Same commit: op 0x0A's kill is only $1100 = 80 and a later load op revives the object; the follower PC arms' $0B8A/$0D00/$1700/$1000 stores; C0/286C's C0/6F79.) The new frame was found by comparing every frame within 5 of the $0100/$0119/$1E00 shift of this check's vehicle. The entry camera's hold is f8553-f8578 in the new count; f8563 is the same frame of it. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Same entry camera ($1D0E = 0026, $1D35 = 02) 26 frames later: the attract's selftest timeline is +30 from its first `10 18` (the rule cartridge's 30) and one frame shorter at each world load (1F5, 1F7, 1F2, 1F3: -4), so loc 1B0's change moves f8552 -> f8578 and its entry's CAMINFO f8563 -> f8589 (f8586-f8591 print the same bytes). ==== RE-PINNED 2026-10-21 (the location and world loads walked, disasm/notes/field_load_cost.md sections 9-10): the port's black frames are priced from the ROM now -- every attract world load's stall equals the cartridge's (35/37/33/36/41 frames from the commit to the first play-clock tick, the rule's oracle from power-on), the field loads' commit->ramp agree but four +-1s, and tools/attract_divergence.py (ATTRACT_DIV_STATE=boot) gives every visit the cartridge's length to a frame (HEAD: 1F5 267/271, 1F7 389/392, 1B1 602/609 ...). The port's attract therefore runs 91..87 frames ahead of the cartridge throughout (HEAD drifted 86 -> 61); a frame pinned in a later segment moved by that segment's change. Moved by the frames of its segment; the content is the one pinned before. | RE-PINNED 2026-10-22 (the power-on, disasm/notes/boot_loader.md sec. 10 and field_load_cost.md sec. 12): --boot and a cold --scene 433 start at the reset now -- the SPC in its boot ROM, C0/0053's driver upload on the loader clock, the cartridge's 33 black frames before loc 0, the title's opening priced (74 frames), the overlay's END in its own frame; --scene 433 numbers the power-on run from frame 91 (ATTRACT_FRAME0). Shifted by the vehicle's measured timeline delta (the old binary's $0100/$0119/$1E00 events against the new: --selftest 0 to f2041, then -1..-2; lockstep -1..-4 after f4461; --boot +65 after the title, +60..+64 later); the content pinned is the one pinned before, re-run green. RE-PINNED 2026-10-22 (disasm/notes/field_load_cost.md sec. 13: a clocked JSL debits the SPC cycles it ran; an op DF / E1 reboot's load posts before the frame's slice): frames from f7007 -2: the --selftest vehicle's 1B1 visit after the F201 credits (from f7007) is 602 frames, the power-on cartridge's (f8168 -> f8770), for 604, so every port frame after it is two earlier; the content at the moved frame is the one pinned before, re-run green. ==== SHARES ITS RUN (2026-10-24, tools/regress_share.py): argv and env are the group's (attract-hub-df-reboot-visits-65mbc, attract-2300ad-fade-in-after-credits-init, attract-palette-rows-vs-oracle, attract-names-zero-vs-oracle, attract-0db-lead-walk-camera-pan-vs-oracle, attract-credits-opening-cost-vs-oracle, attract-112-drift-duration-vs-oracle, ow-bg3-animator-only-with-its-object, load-ramp-gate-011e-at-entry, field-wipe-first-frame-not-lit, field-wipe-close-leaves-the-window-standing, attract-087-ice-sword-damage-vs-oracle, attract-play-clock-ticks-on-every-nmi-latch, ow-native-frames-between-equal-the-composed-frame), proved to grade this check exactly as its own run did (it was: build/Belthasar.exe --assets ct_assets.dat --scene 433 --selftest --frames 8588); tools/regress.py runs the group once. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION [0] RE-TARGETED 2026-12-23: $1D1A-$1D1D are written with the rest of C0/A33B (field_scene.c fieldMapHeaderA36A), no longer from fieldLoad's f->my1, which only bounds the host's canvas: the same clip on the store C0/7494."
     },
     {
       "name": "attract-0a5-halfcamera-bg2-vs-oracle",
@@ -32751,6 +32854,655 @@
           "find": "  if (g_battleObjSaved) { memcpy(s + 0x0920, s + 0x12000, 0x14E0); g_battleObjSaved = 0; }   // C0/0905: $7F:2000 -> $0920",
           "replace": "  if (g_battleObjSaved) { g_battleObjSaved = 0; }   /* MUT: no C0/0905 restore */",
           "why": "C0/0918/C0/0905 keep the object page across the battle; without the restore the followers' AB 0C read the item list as anim dwells (5 a step, not 10) and the leg ends 32 frames early."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-name-the-live-tiles",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "173",
+        "--loadwram",
+        "saves/attract_demo_battle_pre.lakewram"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids",
+        "CT_SHOTS_AT": "700",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "saves/attract_demo_battle_pre.lakewram",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 531 agree 522 | another frame 9, some units 0, no unit 0, no sheet 0 | hidden 273",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 177 agree 169 | another frame 0, some units 8, no unit 0, no sheet 0 | hidden 91"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "THE IDS OF THE FIELD'S SPRITES (frame.h CtFrameObj sheet / frame / unit, what an HD pack replaces a figure by; docs/DECOUPLING_PLAN.md, P6). CT_IDCHECK compares every visible figure's live 16x16 pixels (the OAM entry's tiles in the VRAM the NMI shows it with) with the unit its ids name in ct_assets.dat. The run is the attract demo's fight of scene 0AD and the return from it: C0/CB0A rebuilds the live records from the frame the fight left in $0F01,X without a template, so a tag taken from the last template (g_ctAnimShown) names the wrong frame until each member moves -- 104 figures of 531.\n\nTHE 17 THAT DO NOT AGREE are all in the first 8 frames (Crono and the enemy, and Frog in frame 0): the seed is a WRAM page, which carries no VRAM, so the tiles are what the arena holds until each object's first template. A run that boots its scene has none: over the attract demo 76,154 visible figures of 76,154 agree (2026-12-22).",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "g_ctOamTagFrame[k] = cls == 3 ? 0 : held != 0xFF ? (uint8_t)held : r[FV_OBJ_FRAME + obj];",
+          "replace": "g_ctOamTagFrame[k] = g_ctAnimShown[obj >> 1] != 0xFF ? g_ctAnimShown[obj >> 1] : r[FV_OBJ_FRAME + obj];   /* MUT */",
+          "why": "The live records of a party back from a fight come from C0/CB0A, not from the drain's template: the last template's frame is the one before the fight."
+        },
+        {
+          "file": "src/move.c",
+          "find": "*ctRecordFrame(r, idx) = r[FV_OBJ_FRAME + idx];",
+          "replace": "*ctRecordFrame(r, idx) = 0xFF;   /* MUT */",
+          "why": "$0F01,X is not always what is on the screen: at f489, back from the fight, the enemy's reads 0 while its records and tiles are frame 4's."
+        },
+        {
+          "file": "src/field_sprite.c",
+          "find": "q->unit = (uint8_t)unit;",
+          "replace": "q->unit = (uint8_t)(unit ^ 1);   /* MUT */",
+          "why": "The OAM copy takes an object's records in order, so an entry's unit is its record's number."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-two-enemies-in-one-slot",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "226"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids2",
+        "CT_SHOTS_AT": "120",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 79 agree 79 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 12",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 598 agree 598 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 22"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "Scene 0E2's script puts two pairs of enemies in the same slot: objects 17 and 21, and 18 and 22, have one $1700,X and one $0D00,X, so both show the frame the last one wrote to the records and the tiles. The id of a sprite's frame therefore belongs to the record set, not to the object. With it every visible figure agrees, here and in all 512 scenes entered cold (160,794 figures in their first 120 frames, 2026-12-22). See field-sprite-ids-name-the-live-tiles.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "  return &g_ctRecordFrame[((r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8)) >> 3) & 0x7F];",
+          "replace": "  return &g_ctRecordFrame[(idx >> 1) & 0x7F];   /* MUT: by object */",
+          "why": "By object, objects 21 and 22 are tagged with their own frame while the records hold the frame of 17 and 18."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-a-big-sprite-after-the-menu",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "247",
+        "--play",
+        "w:120;m:60;w:120;b:60;w:300"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_IDCHECK": "1",
+        "CT_SHOTS_LUMA": "1",
+        "CT_SHOTS": "build/_spriteids3",
+        "CT_SHOTS_AT": "500",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "idcheck: party   figures 294 agree 294 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 588 agree 588 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
+      ],
+      "pin": [
+        "^idcheck: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "Scene 0F7 holds a 24-piece sprite (class 3, sheet 471). Neither writer of the live records touches one -- the drain's class switch and C0/CB0A's both end in `CLC / RTS` (C0/CAFF, C0/CB2F) -- and its own, C0/E12A, stages frame 0 only (C0/E14A `LDA #00 / STA $0F01,X`), so its id's frame is 0 whatever $0F01,X says. The menu's reload runs C0/A7E9 again, which sets $0F01,X to FF: with the frame taken from there the sprite had no id for the rest of the scene. The run opens the menu, closes it and goes on; every visible figure agrees. See field-sprite-ids-name-the-live-tiles.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "cls == 3 ? 0 : held != 0xFF",
+          "replace": "held != 0xFF",
+          "why": "After the menu's reload $0F01,X is FF and no template writes a 24-piece sprite's records again: the id is lost."
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-ids-after-a-snapshot-is-loaded",
+      "argv": [
+        "python",
+        "tools/field_ids_f9.py",
+        "1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/field_ids_f9.py"
+      ],
+      "expect": [
+        "field-ids-f9: loaded",
+        "idcheck: party   figures 601 agree 601 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: people  figures 1202 agree 1202 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
+        "idcheck: enemies figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0"
+      ],
+      "pin": [
+        "^idcheck: ",
+        "^field-ids-f9: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "F5, a walk to the right, F9 (the debug snapshot): the WRAM, the OBJ tiles and the sprite records go back to the F5's, so what the port knows of the records' frames (move.c g_ctRecordFrame) is another moment's and must be forgotten; the tag then takes the object's own $0F01,X. Without it Crono, who stands still after the F9, kept the walk's frame: 301 figures of 601. See field-sprite-ids-name-the-live-tiles.",
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "  CtObjRecordFramesForget();                         // (the image's records are another moment's)\n",
+          "replace": "  /* MUT */\n",
+          "why": "The records the snapshot brings back hold other frames than the ones written just before it."
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-behind-the-map-and-under-its-foreground",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "8:100:inverted",
+        "36:100:inverted",
+        "36:60:clear",
+        "36:60:same",
+        "93:900:inverted"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "hdart-check: 8:100:inverted ok: 21 pictures, 0 differ; 808 figures; kept: none; met: art, behind the map, no sprite",
+        "hdart-check: 36:100:inverted ok: 21 pictures, 0 differ; 808 figures; kept: none; met: art, covered, behind the map, no sprite",
+        "hdart-check: 36:60:clear ok: 13 pictures, 0 differ; 488 figures; kept: none; met: no sprite",
+        "hdart-check: 36:60:same ok: 13 pictures, 0 differ; 488 figures; kept: none; met: art, behind the map, no sprite",
+        "hdart-check: 93:900:inverted ok: 181 pictures, 0 differ; 1290 figures; kept: none; met: art, covered, no sprite"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "notes": "A figure whose art is replaced, on the enlarged picture (src/hdraster.c, a mod; docs/DECOUPLING_PLAN.md P6 step 3), against the same art drawn by the vanilla sprite pass at 256x224 and then enlarged. `inverted` = the pixels a unit leaves clear opaque and the others clear, `clear` = none, `same` = the sheet's own: together they show the masks, what lies behind a figure and what covers it, which the ROM's own outline never does. Both runs decide alike which figures are replaced, so the line pins their counts, and names what the drawer met. Scenes 8 and 36: figures behind the map (priority 0/1) and under its foreground, and the scene's fade in; 93: under the staff roll's captions.",
+      "mutations": [
+        {
+          "file": "src/hdraster.c",
+          "find": "  if (vis == CT_HDV_HOLE) { *kind = PX_HOLE; return under; }\n",
+          "replace": "  if (vis == CT_HDV_HOLE) { *kind = PX_HOLE; return rgb; }\n",
+          "why": "A pixel a map layer wins shows the map, not the sprite."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "    if (prio >= level) return rgb;\n",
+          "replace": "    if (prio >= level - 1) return rgb;\n",
+          "why": "A priority-2 sprite goes behind BG1 / BG2's priority tiles."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "bright >= 15 ? rgb[z] : bright <= 0",
+          "replace": "1 ? rgb[z] : bright <= 0",
+          "why": "The picture's brightness is applied to the figure as to the rest (the scene's fade in)."
+        },
+        {
+          "file": "src/field.c",
+          "find": "if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;",
+          "replace": "if (0) cover[i] = CT_HDC_TOP;",
+          "why": "A caption covers every sprite."
+        },
+        {
+          "file": "src/field.c",
+          "find": "          fm->fb = hd->under; fieldOverSprites(fm, map, hd->cover); fm->fb = fb;\n",
+          "replace": "          fm->fb = hd->under; memset(hd->cover, 0, sizeof hd->cover); fm->fb = fb;\n",
+          "why": "What is behind a figure, and what covers it, comes from the passes over the sprites."
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-mixed-with-the-sub-screen",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "210:60:inverted",
+        "214:60:inverted",
+        "280:200:inverted",
+        "280:200:clear"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "hdart-check: 210:60:inverted ok: 13 pictures, 0 differ; 427 figures; kept: none; met: mixed, covered, no sprite",
+        "hdart-check: 214:60:inverted ok: 13 pictures, 0 differ; 546 figures; kept: none; met: mixed, covered, no sprite",
+        "hdart-check: 280:200:inverted ok: 41 pictures, 0 differ; 2026 figures; kept: none; met: art, mixed, no sprite, an overlay's",
+        "hdart-check: 280:200:clear ok: 41 pictures, 0 differ; 2026 figures; kept: none; met: no sprite, an overlay's"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, where the sprites are the sub screen's pixels mixed into the map's (TM / TS / CGADSUB). 210 and 214: the sprites on the sub screen alone, BG1 / BG2's priority tiles over them, also under BG3's; 280: on both screens, and a text box over them.",
+      "mutations": [
+        {
+          "file": "src/hdraster.c",
+          "find": " || (cover & CT_HDC_FG_UNDER))))",
+          "replace": ")))",
+          "why": "With the sprites on the sub screen alone BG1 / BG2's priority tiles cover them, under BG3's too."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "    if (h->mix.half) v >>= 1;\n",
+          "replace": "    /* MUT */\n",
+          "why": "The mix halves where CGADSUB says so."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "      if (m->own[p] == CT_MOT_FIXED) { h->px[PX_KEPT]++; continue; }\n",
+          "replace": "      if (m->own[p] == CT_MOT_FIXED) h->px[PX_KEPT]++;\n",
+          "why": "The text box stays over a figure."
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-beside-the-rom-s-sprites",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "113:60:inverted:0-6",
+        "31:200:inverted",
+        "5:60:same+saves/field_re/predoor_f2f_s5.lakewram",
+        "87:60:inverted",
+        "19:60:same@1024x1280"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py",
+        "saves/field_re/predoor_f2f_s5.lakewram"
+      ],
+      "expect": [
+        "hdart-check: 113:60:inverted:0-6 ok: 13 pictures, 0 differ; 61 figures; kept: none; met: art, ROM sprite, behind the map, no sprite",
+        "hdart-check: 31:200:inverted ok: 41 pictures, 0 differ; 1403 figures; kept: colour math 98; met: art, no sprite",
+        "hdart-check: 5:60:same+saves/field_re/predoor_f2f_s5.lakewram ok: 13 pictures, 0 differ; 176 figures; kept: other pixels 373; met: art, no sprite, an overlay's",
+        "hdart-check: 87:60:inverted ok: 13 pictures, 0 differ; 26 figures; kept: the frame 96; met: art, covered, no sprite",
+        "hdart-check: 19:60:same@1024x1280 ok: 13 pictures, 0 differ; 2 figures; kept: the frame 120; met: art, covered, no sprite"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, where a replaced figure meets others, or keeps the ROM's art itself. 113 with the party's sheets alone replaced: the ROM's sprites in front of a figure and behind it; 31: a sprite that takes the colour math (palettes 4-7) over a figure that does not, which then keeps the ROM's art; 5, seeded from a WRAM image without its VRAM: figures whose live tiles are not what their ids name keep the ROM's art too (`same` against the plain game: a wrong character would show). 87: sub-screen sprites under a colour window, and 19 with the display's picture of 256x320: frames the drawer does not follow, so every figure keeps the ROM's art after the first.",
+      "mutations": [
+        {
+          "file": "src/hdraster.c",
+          "find": "  for (int e = 127; e >= 0; e--) {                         // ...then",
+          "replace": "  for (int e = 0; e < 128; e++) {                          // ...then",
+          "why": "The entry with the lower index is in front."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": "hdOnPicture(&fo->e[o]) && hdOverlap(q, &fo->e[o])",
+          "replace": "hdOnPicture(&fo->e[o]) && o == e",
+          "why": "A figure under a sprite that takes the colour math keeps the ROM's art: the drawer knows no math."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": "(cc & 7)] != px[p]) return 0;\n",
+          "replace": "(cc & 7)] != px[p]) break;\n",
+          "why": "A figure whose live pixels are not its unit's keeps the ROM's art."
+        },
+        {
+          "file": "src/field.c",
+          "find": "fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd",
+          "replace": "fm->wideW == CAMW && fm->f.sd",
+          "why": "The taller picture keeps the ROM's art: a figure across the view's edge would be half replaced."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": " && !(fw->colOn && (!fw->colObjMain || g_objSubOn));",
+          "replace": ";",
+          "why": "Under a colour window the sub screen's sprites show inside it alone: the frame keeps the ROM's art."
+        }
+      ]
+    },
+    {
+      "name": "art-pack-lands-pixel-by-pixel",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "36:60:0",
+        "19:60:0",
+        "113:60:0",
+        "280:60:0"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artpack_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "artpack-check: 36:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 25254 pixels; kept: none; met: art, behind the map, no sprite",
+        "artpack-check: 36:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 61854 pixels; kept: none; met: art, behind the map, no sprite",
+        "artpack-check: 19:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 488 pixels; kept: none; met: art, covered, no sprite",
+        "artpack-check: 19:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 15433 pixels; kept: none; met: art, covered, no sprite",
+        "artpack-check: 113:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 25254 pixels; kept: none; met: art, ROM sprite, behind the map, no sprite",
+        "artpack-check: 113:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 61854 pixels; kept: none; met: art, ROM sprite, behind the map, no sprite",
+        "artpack-check: 280:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 25254 pixels; kept: none; met: art, mixed, no sprite",
+        "artpack-check: 280:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 60878 pixels; kept: none; met: art, mixed, no sprite"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "notes": "The art packs, a mod (docs/ART_PACKS.md): figures of the field drawn from PNG files on the enlarged picture. `unedited`: a pack of the game's own art at 4x, saved again by the tool's own PNG writer (every filter, 4 and 8 bits, compressed), against the plain game enlarged, with the option at 1x: the pack alone asks for the 4x. `noise`: random pixels at 2x against the vanilla sprite pass drawing one of the art's four pixels for each of the game's, four runs woven into one picture. 36: Crono behind the map's tiles; 19: under BG3's; 113: beside other figures' own art; 280: on the sub screen, mixed. The pixel counts hold the outline: random art shows on the whole piece where no other piece has a pixel. Measured whole on 2026-12-22: the attract demo (1,819 pictures unedited; 1,800 of noise, of which the 84 of the title are drawn finer at 2x with or without a pack) and the 512 scenes with every sheet replaced.",
+      "mutations": [
+        {
+          "file": "src/hdraster.c",
+          "find": "      const int ay = (2 * y + 1) * a->scale / (2 * k), ax",
+          "replace": "      const int ay = 0, ax",
+          "why": "Each row of the enlarged block takes its own row of the art (the nearest)."
+        },
+        {
+          "file": "src/png.c",
+          "find": "      add = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;",
+          "replace": "      add = pa <= pb && pa <= pc ? a : pb < pc ? b : c;",
+          "why": "PNG's Paeth filter takes the pixel above before the one above and to the left where both are as near."
+        },
+        {
+          "file": "src/field.c",
+          "find": "  if (CtHdScale() > k) k = CtHdScale(); ",
+          "replace": "  ",
+          "why": "With a pack on, the internal resolution is at least the pack's, whatever the option says."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "a->cell[u][i] = (px[i] || !s_box[at]) &&",
+          "replace": "a->cell[u][i] = px[i] &&",
+          "why": "A picture's outline may be wider than the game's: a pixel no piece has is drawn by the ones over it."
+        }
+      ]
+    },
+    {
+      "name": "art-pack-own-colours-land-mix-and-follow-the-palette",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "painted:36:30:268",
+        "tinted:33:30:422",
+        "tinted:85:30:94",
+        "tinted:475:60:460",
+        "unedited:85:30:94"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artpack_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "artpack-check: 36:30:268 painted ok: 6 pictures, 24204 pixels in their own colours, 0 wrong",
+        "artpack-check: 33:30:422 tinted ok: 6 pictures, 12288 pixels, 0 wrong, 0 nearer by the change; under an all black palette 0, not black 0; changed colours met: 2 3",
+        "artpack-check: 85:30:94 tinted ok: 6 pictures, 3404 pixels, 0 wrong, 3404 nearer by the change; under an all black palette 0, not black 0; changed colours met: 1 7 8 9 10",
+        "artpack-check: 475:60:460 tinted ok: 12 pictures, 6381 pixels, 0 wrong, 6381 nearer by the change; under an all black palette 6381, not black 0; changed colours met: 1 2 3 4 5 6 7 8 9 10 11 12",
+        "artpack-check: 85:30:94 unedited ok: 7 pictures, 0 differ; 31 figures on 14123 pixels; kept: none; met: art, behind the map, no sprite"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "notes": "An art pack's pictures in colours of their own (docs/ART_PACKS.md). `painted`: every colour says its place in the file, so a pixel shown in the wrong one, or in another colour, tells; the same colours part transparent have to be mixed that much with the picture without the figure, once, though two pieces of the figure lie on each other (31 pixels in frames 3 and 5 of sheet 268). `tinted`: sheet 422 in scene 33 wears other clothes (three of its colours darker or lighter): a colour near one of them goes with it. `85`: sheet 94 cycles its palette, which has equal colours and, in the sheet, a black last three (the weapon's, for the party): unedited art saved in full colour still gives the game's picture. Measured whole on 2026-12-22: every sheet in full colour over the attract demo (1,819 pictures) and the 512 scenes (79,708 figures), 0 differ.",
+      "mutations": [
+        {
+          "file": "src/artpack.c",
+          "find": "(px[i] || !s_box[at]) && !(once && taken[at]);",
+          "replace": "px[i] || !s_box[at];",
+          "why": "A part-transparent pixel is laid once, whatever pieces cover it."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "(d == bestD && i == here)",
+          "replace": "0",
+          "why": "Of two equal colours of the palette a pixel follows the one the game's art has there: they change apart."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "  if (here > SHEET_COLOURS && !memcmp(c, a->pal + here * 3, 3)) return here;\n",
+          "replace": "",
+          "why": "What the picture leaves black on the weapon takes the weapon's colour."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "keep[v] = (uint16_t)(a < b ? a < KEEP_ONE ? a : KEEP_ONE : b < KEEP_ONE ? b : KEEP_ONE);",
+          "replace": "keep[v] = KEEP_ONE;",
+          "why": "A colour of a picture's own goes dark with the palette: at its full distance from the followed colour it would stay grey in a fade to black."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "  if (was >= KEEP_DARK) return is * KEEP_ONE / was;\n",
+          "replace": "",
+          "why": "What a change leaves of a colour is that colour's own share; the whole palette's fills up only the dark ones."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "(KEEP_DARK - was) * all) / KEEP_DARK",
+          "replace": "(KEEP_DARK - was) * KEEP_ONE) / KEEP_DARK",
+          "why": "A dark colour tells little of a fade: the whole palette does."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "(uint8_t)(alpha == 255 ? v : ",
+          "replace": "(uint8_t)(alpha >= 128 ? v : ",
+          "why": "A part-transparent pixel shows as much of itself as the file says."
+        },
+        {
+          "file": "src/png.c",
+          "find": "row, bits < 8 ? 1 : bits / 8)",
+          "replace": "row, 1)",
+          "why": "PNG's filters look one pixel back, however many bytes a pixel has."
+        }
+      ]
+    },
+    {
+      "name": "art-pack-bad-pictures-are-refused",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "refusals"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/artpack_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "artpack-check: cut short: a damaged PNG",
+        "artpack-check: a bit flipped: a damaged PNG",
+        "artpack-check: twice as wide: 48x64, and the frame is 24x64 at 1x",
+        "artpack-check: a kind there is not: a damaged PNG",
+        "artpack-check: colours of 4 bits: a damaged PNG",
+        "artpack-check: a palette cut short: a damaged PNG",
+        "artpack-check: interlaced: an interlaced PNG",
+        "artpack-check: colour 16 of 0-15: a colour its palette does not have",
+        "artpack-check: a text: not a PNG",
+        "artpack-check: an unknown filter: a damaged PNG",
+        "artpack-check: a row missing: a damaged PNG",
+        "artpack-check: a row too many: a damaged PNG",
+        "artpack-check: an empty file: an empty or too large file",
+        "artpack-check: blocks that hold nothing: more data than a picture of its size has",
+        "artpack-check: empty chunks without end: an empty or too large file",
+        "artpack-check: a frame past the last: the sheet has no such frame",
+        "artpack-check: refusals: art pack: <pack>: 1x art, 240 pictures good (0 in colours of their own), 16 refused; others refused: 0; exit 1",
+        "artpack-check: another scale: art pack: <pack> is a pack at 1x: export at that scale, or to another folder; exit 1",
+        "artpack-check: over a pack: art pack: <pack>: 1 pictures of the sheets 9-9 written, 23 already there left as they are; exit 0",
+        "artpack-check: painted all over: art pack: <pack>: 1x art, 24 pictures good (0 in colours of their own), 0 refused | art pack: 1 good ones with paint where the figure has no piece, which never shows. The first: field/009/014.png, 96 pixels; exit 0",
+        "artpack-check: a name the game never looks for: art pack: <pack>: 1x art, 22 pictures good (0 in colours of their own), 0 refused | art pack: 1 the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: field/009/1.png; exit 1",
+        "artpack-check: a folder it never looks for: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: 1 the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: field/9; exit 1",
+        "artpack-check: pack.ini as an editor may save it: art pack: <pack>: 1x art, 22 pictures good (0 in colours of their own), 0 refused; exit 0",
+        "artpack-check: no scale of 1 to 4: art pack: <pack>: its pack.ini has no line scale=1, 2, 3 or 4; exit 1",
+        "artpack-check: the palette kept, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (0 in colours of their own), 0 refused; exit 0",
+        "artpack-check: the palette padded to 256: art pack: <pack>: 1x art, 1 pictures good (0 in colours of their own), 0 refused; exit 0",
+        "artpack-check: a colour in a place that is nobody's: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: a place part transparent: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: another palette: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: the same, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: another palette, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: no pictures: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: no picture in it: they go in field/<sheet>/<frame>.png; exit 1",
+        "artpack-check: something else in a picture's place: art pack: cannot write <pack>/field/009/000.png; exit 1",
+        "artpack-check: pack.ini not a file: art pack: <pack>: it has no pack.ini; exit 1",
+        "artpack-check: --art-export <pack> 0-1,3: exit 2",
+        "artpack-check: --art-export <pack> 5-2: exit 2",
+        "artpack-check: --art-export <pack> 4 5: exit 2",
+        "artpack-check: --art-export <pack> 0-99999999999: exit 2",
+        "artpack-check: --art-export <pack> Crono: exit 2"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "A pack may come from anywhere and be edited with anything: every kind of file the reader (src/png.c) does not take is refused with its reason, by `--art-check` as in the game, and the rest of the pack stays good. The reader was also run on 204,000 damaged files (their checksums made right again) under the address and undefined-behaviour sanitizers, 2026-12-22: no fault, no colour past the 16th.",
+      "mutations": [
+        {
+          "file": "src/png.c",
+          "find": " || rd32be(p + l) != crc32of(0, id, l + 4)) { why",
+          "replace": ") { why",
+          "why": "A chunk whose checksum does not match is damaged."
+        },
+        {
+          "file": "src/png.c",
+          "find": "    if (v[0] >= o->colours) return 0;\n",
+          "replace": "",
+          "why": "An index its palette does not have is no colour."
+        },
+        {
+          "file": "src/png.c",
+          "find": "zn > raw + raw / 8 + 1024",
+          "replace": "0",
+          "why": "A picture of blocks that hold nothing is refused before it is unpacked: it could take half a minute of a frame."
+        },
+        {
+          "file": "src/png.c",
+          "find": "n <= PNG_MORE + (long)w * h * 8 ?",
+          "replace": "1 ?",
+          "why": "A file far larger than its picture can need is not read."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "      if (pathIs(path, 0)) { ++*kept; continue; }",
+          "replace": "      if (0) { ++*kept; continue; }",
+          "why": "An export leaves the pictures that are there: they may be an artist's."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "  if (has && scale && has != scale) {",
+          "replace": "  if (0) {",
+          "why": "An export at another scale would make every picture of the pack a refused one."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "S_ISDIR(st.st_mode) : S_ISREG(st.st_mode)",
+          "replace": "S_ISDIR(st.st_mode) : 1",
+          "why": "Only a regular file is opened: a pipe named pack.ini would stop the game for good."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "!strncmp(ini, \"\\xEF\\xBB\\xBF\", 3) ? ini + 3 : ini",
+          "replace": "ini",
+          "why": "A pack.ini that begins with a byte-order mark is read past it."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "a->px[y * a->stride + x] && !shows[y / k * box[2] + x / k]",
+          "replace": "0",
+          "why": "The check of a pack says where paint cannot show."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "png.rgba[i * 4 + 3] = 0;",
+          "replace": "{ }",
+          "why": "An indexed picture that says nothing of transparency has its first colour clear, whichever way it is drawn."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": " || p->rgba[i * 4 + 3] != (v ? 255 : 0)",
+          "replace": "",
+          "why": "A picture with soft edges is not one of places: a place is there or it is not."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "fopen(path, \"wbx\")",
+          "replace": "fopen(path, \"wb\")",
+          "why": "An export makes new files only: a pipe in the place of one would stop the game for good."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "&& !s_check.odd;",
+          "replace": "&& 0;",
+          "why": "A pack with no picture where the game looks is said to have none."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "v > (weapon ? 15 : SHEET_COLOURS)",
+          "replace": "v > 15",
+          "why": "The last three places are nobody's on a sheet with no weapon: a colour put there is the picture's own."
         }
       ]
     },
@@ -35337,8 +36089,8 @@
         },
         {
           "file": "src/field_scene.c",
-          "find": "        if (h5 >= 0) s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = (uint8_t)h5; }                        //   STA $0BE0`: the colour math (CGADSUB)",
-          "replace": "        (void)h5; }   /* MUT: $0BDF never staged */",
+          "find": "  s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = h[5];                             // A40B-A412: the colour math (CGADSUB)",
+          "replace": "  s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = 0; /* MUT: $0BDF never staged */",
           "why": "C0/A40B-A412: every battle boots with CGADSUB 00 -- the candles' glow never added (before the tech too)"
         },
         {
@@ -38813,8 +39565,8 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "           if (fm->haveWorld) worldReloadMenuScratch(&fm->assets, &fm->wd); }   // ...and C2/2C93's decompressions into WRAM",
-          "replace": "                 }   /* MUT: no C2/2C93 */",
+          "find": "           if (fm->haveWorld) { worldReloadMenuScratch(&fm->assets, &fm->wd);   // ...and C2/2C93: its decompressions into WRAM,",
+          "replace": "           if (fm->haveWorld) {   /* MUT: no C2/2C93 */",
           "why": "the menu's scratch stays in the block definitions"
         }
       ]
@@ -40574,13 +41326,48 @@
           "why": "the prompt's windows stay up after the dismiss ($0D13 = 1D not applied)"
         },
         {
-          "file": "src/host_text.h",
-          "find": "#define NS_HEAD 8\n",
-          "replace": "#define NS_HEAD 0   /* MUT: the oracle frame's lines as the picture's */\n",
+          "file": "src/menu_name_pic.c",
+          "find": "#define NAME_HEAD  8\n",
+          "replace": "#define NAME_HEAD  0   /* MUT: the oracle frame's lines as the picture's */\n",
           "why": "the picture's line y is the oracle frame's row 2y + 16 (snes/ppu.c ppu_putPixels centres 224 lines in its 239-line frame): drawn at the frame's lines the naming screen is 8 lines below the cartridge's (leg 49 f11160: ink on lines 16-222 for the cartridge's 8-214)"
         }
       ],
-      "notes": "tools/naming_cmp.py drive type: the cartridge from saves/crononame.state (Crono's naming screen, settled, the prompt up), the port from --newgame joining at its frame 100 (its selector confirmed with A at f70; both screens are static there). The port's line y is the PICTURE's line y, as on every other screen. (Until 2026-11-13 the screen was drawn at the oracle FRAME's lines -- ct.exe --peek's buffer centres the 224-line picture in a 239-line frame, snes/ppu.c ppu_putPixels: line y at frame row 2y + 16 -- so the whole screen was 8 lines below the cartridge's, and this tool compared it four thumbnail rows off to fit. Measured on the rule's cartridge, playthrough leg 49, Robo's naming at f11160: the windows' ink on the picture's lines 8-214 where the port had 16-222, the screen identical 8 lines up. The bakes -- CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG, tables/atbsel.h -- still carry the frame's 8-line head; field.c draws them NS_HEAD lines up.) A (the prompt), Right x3, A (D), Down, A, B, Left, A, Start. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.h; its find is there verbatim, the same edit. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the same code, indented or with other comments, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "tools/naming_cmp.py drive type: the cartridge from saves/crononame.state (Crono's naming screen, settled, the prompt up), the port from --newgame joining at its frame 100 (its selector confirmed with A at f70; both screens are static there). The port's line y is the PICTURE's line y, as on every other screen. (Until 2026-11-13 the screen was drawn at the oracle FRAME's lines -- ct.exe --peek's buffer centres the 224-line picture in a 239-line frame, snes/ppu.c ppu_putPixels: line y at frame row 2y + 16 -- so the whole screen was 8 lines below the cartridge's, and this tool compared it four thumbnail rows off to fit. Measured on the rule's cartridge, playthrough leg 49, Robo's naming at f11160: the windows' ink on the picture's lines 8-214 where the port had 16-222, the screen identical 8 lines up. The bakes -- CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG, tables/atbsel.h -- still carry the frame's 8-line head; menu_name_pic.c draws them NAME_HEAD lines up.) A (the prompt), Right x3, A (D), Down, A, B, Left, A, Start. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.h; its find is there verbatim, the same edit. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (D8 splits: the same code, indented or with other comments, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+    },
+    {
+      "name": "menu-naming-quotes-and-full-name-vs-oracle",
+      "argv": [
+        "python",
+        "tools/naming_cmp.py",
+        "quotes"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/crononame.state"
+      ],
+      "expect": [
+        "naming-cmp: quotes f10-f160: 0 of 151 frame(s) differ"
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "the keyboard's two quotes stay two characters in the typed name, and a full name keeps the arrows over its fifth letter",
+      "mutations": [
+        {
+          "file": "src/menu_name_pic.c",
+          "find": "  for (int i = 0; i < 5 && f->name[i]; i++) h->drawGlyph(fb, f->name[i], NAME_X + i * 8, NAME_Y);\n",
+          "replace": "  for (int i = 0; i < 5 && f->name[i]; i++) h->drawGlyph(fb, f->name[i] == 0xE2 ? 0xE1 : f->name[i], NAME_X + i * 8, NAME_Y);   /* MUT: the ASCII round trip */\n",
+          "why": "the display list's string 3D prints $7E:0F00's bytes as tile numbers (C2/EF7E-EFBD): through ASCII and back the closing quote E2 became the opening one, E1"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  f->letter = fm->nmPos < 5 ? fm->nmPos : 4;\n",
+          "replace": "  f->letter = fm->nmPos;   /* MUT: no clamp */\n",
+          "why": "C2/E34A's CMP #05 / LDA #04: a full name keeps the arrows over its fifth letter"
+        }
+      ],
+      "notes": "tools/naming_cmp.py drive quotes, from saves/crononame.state like the drive type: the box away, Up to the keyboard's last row, E1 typed, Right, E2 typed four times. Until 2026-12-22 the port drew the name through ASCII, where both quotes are one character, so E2 showed as E1: 75 of the 151 frames differed (19 px in the full picture). The ROM prints the bytes as they are: C2/E30D-E313 -> C2/ED31, list $FF:C41F, op 06 string 3D (table $FF:C457 -> $FF:C9A8 = `05 00 0F 00`), C2/F036-F041 and C2/EF7E-EFBD. disasm/notes/naming_screen_sfx.md \"The name is printed as tile numbers\"."
     },
     {
       "name": "menu-naming-boot-selector-vs-oracle",
@@ -40634,13 +41421,13 @@
           "why": "the hand always at the graph's first node: WAIT's hand on ACTIVE"
         },
         {
-          "file": "src/host_text.h",
-          "find": "#define NS_HEAD 8\n",
-          "replace": "#define NS_HEAD 0   /* MUT: the oracle frame's lines as the picture's */\n",
+          "file": "src/menu_name_pic.c",
+          "find": "#define NAME_HEAD  8\n",
+          "replace": "#define NAME_HEAD  0   /* MUT: the oracle frame's lines as the picture's */\n",
           "why": "the naming's bakes are the oracle FRAME's lines (its 8-line head first): drawn row for line the keyboard and its prompt are 8 lines below the cartridge's"
         }
       ],
-      "notes": "tools/naming_cmp.py drive boot: the cartridge boots from a zeroed battery (ct.exe --fb to f120, Start at +13 and +115), the port --boot with a fresh one (Start at 133); aligned on the op's park (cartridge f217, port f207; the port's field VM runs a frame ahead of its menu pictures, as the shop's park shows: D = 9). MEASURED on the logical oracle: `C8 C0` parks at f217 with $0119 still climbing (0F at f219), the first DEC $19 at f220, C ($0A00 = 3) f235, $0067 = 0D f250, $00BE = 02 at S0 f251, $0D10 2 .. 15 over f253-260; A at f318: $0D10 0D .. 01, 00 at f325, $00BE = 04 and $0D13 = 7F at f331, $0D10 2 .. 15 over f333-340; the prompt dismissed at f399 ($00BE = 01, $0D13 = 1D). The selector picture is still src/data/atbsel.h's bake (its empty box now held to the description window, FF:C429 op 04 at tile row 16, and its x = 53 column taken from the ACTIVE reveal). ==== 2026-09-30, THE f120 POWER-ON STATE IS THIS ORACLE'S, made on every run in the drive's own directory (build/_namingcmp/<drive>/boot_f120.state, ~0.5 s; a cached oracle state outlives the oracle that made it -- ow-window-object-routine-and-mask-vs-oracle sat green three days on a 2026-09-18 state; field_window_wipe.md \"The virtual beam\", 2026-09-30). tools/naming_cmp.py kept one build/_namingcmp/boot_f120.state from its first run (the main checkout's: 2026-09-25), shared by boot and bootfast -- which the suite runs in parallel, so a shared file rebuilt on every run would race. MEASURED in a fresh worktree at 863a18f: the current oracle's state is byte-identical to the 2026-09-25 one, and both checks pass on it. Graded parts untouched. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). Parks: the rule's cartridge f217, port f240 (D = -24), 0 of 429 frames differ. ==== 2026-11-13: the selector and the naming are drawn at the PICTURE's lines (see menu-naming-screen-vs-oracle); the bake src/data/atbsel.h is the oracle frame's first 224 lines, its row y the picture's line y - 8 (the selector's ink: the frame's lines 32-214, the picture's 24-206), and drawAtbSelScreen draws it NS_HEAD lines up. ==== MUTATION [4] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.h; its find is there verbatim, the same edit. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC."
+      "notes": "tools/naming_cmp.py drive boot: the cartridge boots from a zeroed battery (ct.exe --fb to f120, Start at +13 and +115), the port --boot with a fresh one (Start at 133); aligned on the op's park (cartridge f217, port f207; the port's field VM runs a frame ahead of its menu pictures, as the shop's park shows: D = 9). MEASURED on the logical oracle: `C8 C0` parks at f217 with $0119 still climbing (0F at f219), the first DEC $19 at f220, C ($0A00 = 3) f235, $0067 = 0D f250, $00BE = 02 at S0 f251, $0D10 2 .. 15 over f253-260; A at f318: $0D10 0D .. 01, 00 at f325, $00BE = 04 and $0D13 = 7F at f331, $0D10 2 .. 15 over f333-340; the prompt dismissed at f399 ($00BE = 01, $0D13 = 1D). The selector picture is still src/data/atbsel.h's bake (its empty box now held to the description window, FF:C429 op 04 at tile row 16, and its x = 53 column taken from the ACTIVE reveal). ==== 2026-09-30, THE f120 POWER-ON STATE IS THIS ORACLE'S, made on every run in the drive's own directory (build/_namingcmp/<drive>/boot_f120.state, ~0.5 s; a cached oracle state outlives the oracle that made it -- ow-window-object-routine-and-mask-vs-oracle sat green three days on a 2026-09-18 state; field_window_wipe.md \"The virtual beam\", 2026-09-30). tools/naming_cmp.py kept one build/_namingcmp/boot_f120.state from its first run (the main checkout's: 2026-09-25), shared by boot and bootfast -- which the suite runs in parallel, so a shared file rebuilt on every run would race. MEASURED in a fresh worktree at 863a18f: the current oracle's state is byte-identical to the 2026-09-25 one, and both checks pass on it. Graded parts untouched. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Under the switches the oracle these tools start with CT_ORACLE_LOGICAL=1 alone holds the beam where the CPU's last wait left it (the infinitely fast CPU), so the event runner's deadline C0/5A46 (`LDA $213D` twice, `CMP #00F0 / BPL`, `CMP $69 / BCS ->5A90`) reads the held real counter -- line 228, right after the NMI's pad latch C2/84F7 -- which is past $69 = 0x48 every frame: the runner stops before its first object and the field never moves (measured: saves/field_re/loc002_intro_curtain.state under the three switches + LOGICAL, obj10's cadence $1015 reaches 00 at f10 and its ip $1194 stays 0761 forever; with CT_ORACLE_VIRTUAL_BEAM=1 it steps to 0791 at f10 exactly as the valve oracle does). CLAUDE.md defines that read as the rule's fixed virtual beam V = 0 on both sides, i.e. the rule's oracle is CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1 (snes.c g_ctVirtualBeam = 2: C3/02DD, C0/5A46, C0/CA82); the port already reads V = 0 there. The premise 'the logical oracle without the virtual beam' does not hold under the rule; with the virtual beam (env_rule, laid over only when both switches are set, as vmdiff-scene8-gate-cutscene) the check passes with its lines unchanged. At the flip the rule's oracle default should carry the virtual beam (then this env_rule is moot). Parks: the rule's cartridge f217, port f240 (D = -24), 0 of 429 frames differ. ==== 2026-11-13: the selector and the naming are drawn at the PICTURE's lines (see menu-naming-screen-vs-oracle); the bake src/data/atbsel.h is the oracle frame's first 224 lines, its row y the picture's line y - 8 (the selector's ink: the frame's lines 32-214, the picture's 24-206), and it is drawn 8 lines up. ==== MUTATION [4] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.h; its find is there verbatim, the same edit. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== MUTATION(S) [2] RE-TARGETED 2026-12-16 (D8 splits: the line the code became, found by similarity, the same edit); verified KILLED by --mutate on the owner's PC."
     },
     {
       "name": "menu-naming-boot-confirm-in-fade-vs-oracle",
@@ -46758,21 +47545,21 @@
       ],
       "expect": [
         "walkex: port says exchange: f487 overworld Y ($027C = 9) -> mode 5, screen $07",
-        "walkex: port says exchange: f523 S0, roster 000102030607808080 free 3 reserve 3, P = S0 + 2",
+        "walkex: port says exchange: f522 S0, roster 000102030607808080 free 3 reserve 3, P = S0 + 2",
         "walkex: timeline DIFFERENT -- `$027C` +0:09 +234:01 on the cartridge (f61), +0:09 +235:01 in the port (f486)",
         "walkex: picture port f495 / cartridge f71 0 px differ",
-        "walkex: picture port f505 / cartridge f81 0 px differ",
-        "walkex: picture port f525 / cartridge f101 0 px differ",
-        "walkex: picture port f555 / cartridge f131 0 px differ",
-        "walkex: picture port f595 / cartridge f171 0 px differ",
-        "walkex: picture port f615 / cartridge f191 34421 px differ",
-        "walkex: picture port f635 / cartridge f211 0 px differ",
-        "walkex: picture port f665 / cartridge f241 0 px differ",
+        "walkex: picture port f505 / cartridge f82 0 px differ",
+        "walkex: picture port f525 / cartridge f102 0 px differ",
+        "walkex: picture port f555 / cartridge f132 0 px differ",
+        "walkex: picture port f595 / cartridge f172 0 px differ",
+        "walkex: picture port f615 / cartridge f192 0 px differ",
+        "walkex: picture port f635 / cartridge f212 0 px differ",
+        "walkex: picture port f665 / cartridge f242 0 px differ",
         "walkex: picture port f725 / cartridge f301 0 px differ",
         "walkex: picture port f805 / cartridge f381 0 px differ"
       ],
       "note_pass": "Y on foot opens the party exchange from the lead's own poll (C2/3605-3614 `$027C = 9` -> C2/251E, mode 5): the overworld's fade, the screen and the way back, pixel for pixel",
-      "notes": "GitHub issue #7 (2026-11-04). Jackie's ch24 on foot (storyline D3), the step of ow-world-map-on-foot-vs-oracle, Y at f60 (CT_HOLDBTN), B 120 frames on (the walkscript's `b`: the menu reads the drive, not CT_HOLDBTN). C2/23DB sends `$027C = 9` to C2/251E, the X menu's block; C2/2545-2552 picks mode 5 for it: the overworld's fade and stash (no C0/011B, no $0407), screen $07 (field.c menuExchOn 3). RESIDUAL, pinned: the close is one frame off (`$027C = 1` at +235 in the port, +234 on the cartridge; the picture at the close's first fade frame). The exit posts the exchange's song down (C2/CC0E `81 08 01 01`) and waits on the SPC, whose driver tick phase is the capture's on the cartridge and the boot's in the port: the cartridge's return moves in pairs of B frames (181/182 -> f295, 183/184 -> f297), the port's on the other parity. Every other picture is 0 px. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
+      "notes": "GitHub issue #7 (2026-11-04). Jackie's ch24 on foot (storyline D3), the step of ow-world-map-on-foot-vs-oracle, Y at f60 (CT_HOLDBTN), B 120 frames on (the walkscript's `b`: the menu reads the drive, not CT_HOLDBTN). C2/23DB sends `$027C = 9` to C2/251E, the X menu's block; C2/2545-2552 picks mode 5 for it: the overworld's fade and stash (no C0/011B, no $0407), screen $07 (field.c menuExchOn 3). RESIDUAL, pinned: the close is one frame off (`$027C = 1` at +235 in the port, +234 on the cartridge; the picture at the close's first fade frame). The exit posts the exchange's song down (C2/CC0E `81 08 01 01`) and waits on the SPC, whose driver tick phase is the capture's on the cartridge and the boot's in the port: the cartridge's return moves in pairs of B frames (181/182 -> f295, 183/184 -> f297), the port's on the other parity. Every other picture is 0 px. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== RE-PINNED 2026-12-23: the Y's open was a frame late (its fade began a frame after the pass that stored `$027C = 9`; S0 f523 -> f522), and now `$1C`/`$1D`, `$0D10`, `$0D0C`, `$0F11` read the cartridge's on the same frames from the press to the close (leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge has the same on playthrough leg 137w). The tool compared the menu's pictures at the world's P + 1, which hid that frame; it takes the menus' own P + 2 now (menu2_form_screen.md, \"The frame the picture shows\"): all ten 0 px, the close's first fade frame (34,421 px before) with them. Still pinned: the return a frame off, the song's wait, as above.",
       "mutations": [
         {
           "file": "src/host_world.c",
@@ -46782,8 +47569,8 @@
         },
         {
           "file": "src/field.c",
-          "find": "      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(NULL, fm->inWorld); fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;",
-          "replace": "      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(NULL, fm->inWorld); fm->menuScreen = 0; fm->menuExchOn = 0; fm->menuExch68 = 0;   /* MUT */",
+          "find": "      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)",
+          "replace": "      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0; fm->menuExchOn = 0; fm->menuExch68 = 0;   /* MUT */",
           "why": "C2/2545-2552: `$027C = 9` is mode 5, screen $07, not the ribbon"
         }
       ]
@@ -48829,6 +49616,56 @@
       ]
     },
     {
+      "name": "field-caption-under-the-colour-window-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/caption_plane_cmp.py",
+        "057"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/s5b_roll_f2280.state"
+      ],
+      "expect": [
+        "caption-window: 057 892/892 frames identical at d=+0"
+      ],
+      "pin": [
+        "^caption-window: 057"
+      ],
+      "timeout_s": 300,
+      "note_pass": "scene 057's credits: the letters over the lit rectangle and outside it, the people inside it alone, and both on the frame the cartridge shows them",
+      "notes": "An ending's credits with BG3 alone on the main screen (TM 04, TS 13, CGADSUB 24, CGWSEL 12: C0/A426, A449, A412, 2448), the map and the sprites reaching the picture only through the sum the colour window allows (disasm/notes/field_caption_plane.md sec. 10). Both sides leave scene 05B by its own exit with the location byte changed, the port loading the scene itself; port f9-f900 against the cartridge's f+2, the whole picture, at that one alignment: five screens of credits, four of them to the end, the camera's scroll, the people.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "colObjPal[i] = FIELD_COL_CAPTION;",
+          "replace": "colObjPal[i] = 0xFF;",
+          "why": "the letters are the map's pixels to the window's pass: the map covers them"
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "      if (subObj) op = 0xFF;\n",
+          "replace": "      if (0) op = 0xFF;\n",
+          "why": "a sub-screen sprite shows outside the window too"
+        },
+        {
+          "file": "src/field.c",
+          "find": "CtVmCaptionNmi(nm); nm[FR_NMI_TILEMAP_JOB] = job;",
+          "replace": "nm[FR_NMI_TILEMAP_JOB] = job;",
+          "why": "the uploads reach the picture one frame late"
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "int lay = cap ? 4 : cov ? cov[bi] : 0;",
+          "replace": "int lay = cap ? 0x40 : cov ? cov[bi] : 0;",
+          "why": "a letter takes no colour math inside the rectangle"
+        }
+      ]
+    },
+    {
       "name": "field-chest-box-closed-by-camera-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -49749,20 +50586,39 @@
       "expect": [
         "native-fx: roll: effects 1300 frames, 0 differ, 0 px (caption now); every field frame 1000, 0 differ, 0 px",
         "native-fx: line: effects 200 frames, 0 differ, 0 px (colour now)",
-        "native-fx: gate: effects 700 frames, 0 differ, 0 px (iris now); every field frame 3000, 0 differ, 0 px"
+        "native-fx: gate: effects 700 frames, 0 differ, 0 px (iris now); every field frame 3000, 0 differ, 0 px",
+        "native-fx: lit: effects 800 frames, 0 differ, 0 px (colour, caption now); every field frame 500, 0 differ, 0 px"
       ],
       "pin": [
         "^native-fx: "
       ],
       "timeout_s": 1200,
       "note_pass": "the native frames-between drawer redraws the field frames with the staff roll's caption plane, the tutorial's colour window and the gate's iris exactly as the compositor did (t = 256, 1x): 0 px",
-      "notes": "2026-10-10 (the plan the user approved: the field natively, then the overworld, then the field's three cases left on the reprojection). fieldnative.c now takes CtFieldNativeFx (field.c fills it at the compose): the iris rows (window 1 takes BG1/BG2 off main and sub inside them, and with them the foreground), the colour window's rows and math (the pixel's layer: the sprite on top by its OBJ palette -- CtMotFrame.spx.pal -- else the map's top main layer, else the backdrop), and the caption plane pre-rendered per priority over one period of its map (back cells where the map shows its backdrop, front cells over everything), at its scroll at t. On the way the gate's scene 8 showed 28 frames off by 1-3 px with no effect at all: the compositor's 'in front of the foreground' is the PIXEL's (front[]), so a later non-front sprite over a front one stays over the foreground -- the drawer took the last sprite's flag. Fixed (spf keeps 2). Since the merge of the per-unit priority (2026-10-10) the compositor's mask is the WINNING pixel's priority (a priority-2 unit over a priority-3 one goes behind the foreground again), and the drawer follows it (spf = f). ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (tools/native_fx_check.py runs Belthasar with CT_NATIVECHECK=1 (fieldnative.c CtFieldNativeFx vs the composed frame at t = 256). The gate case is the Telepod's iris ('effects 700 frames ... (iris now)'); fieldnative.c line 153 is the only iris test, so every effect frame with a nonempty iris row diff).",
+      "notes": "2026-10-10 (the plan the user approved: the field natively, then the overworld, then the field's three cases left on the reprojection). fieldnative.c now takes CtFieldNativeFx (field.c fills it at the compose): the iris rows (window 1 takes BG1/BG2 off main and sub inside them, and with them the foreground), the colour window's rows and math (the pixel's layer: the sprite on top by its OBJ palette -- CtMotFrame.spx.pal -- else the map's top main layer, else the backdrop), and the caption plane pre-rendered per priority over one period of its map (back cells where the map shows its backdrop, front cells over everything), at its scroll at t. On the way the gate's scene 8 showed 28 frames off by 1-3 px with no effect at all: the compositor's 'in front of the foreground' is the PIXEL's (front[]), so a later non-front sprite over a front one stays over the foreground -- the drawer took the last sprite's flag. Fixed (spf keeps 2). Since the merge of the per-unit priority (2026-10-10) the compositor's mask is the WINNING pixel's priority (a priority-2 unit over a priority-3 one goes behind the foreground again), and the drawer follows it (spf = f). ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (tools/native_fx_check.py runs Belthasar with CT_NATIVECHECK=1 (fieldnative.c CtFieldNativeFx vs the composed frame at t = 256). The gate case is the Telepod's iris ('effects 700 frames ... (iris now)'); fieldnative.c line 153 is the only iris test, so every effect frame with a nonempty iris row diff). | 2026-12-22: a fourth run, scene 057's credits (field_caption_plane.md sec. 10): captions and the colour window at once, the map and the sprites on the sub screen alone. The drawer added the sub screen outside the window too: 1,297 of 1,300 frames differed, 49.6 M px.",
       "mutations": [
         {
           "file": "src/fieldnative.c",
           "find": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv <= fx->irisR[y1];",
           "replace": "      const int iris = fx && fx->irisOn && y1 < 224 && xv >= fx->irisL[y1] && xv < fx->irisR[y1];   /* MUT: the iris row's right edge exclusive */",
           "why": "window 1's span is inclusive of both edges (the PPU's x >= left && x <= right); the native drawer's iris row excluding its right edge leaves BG1/BG2 on at one column of every iris row the composed frame masks"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "      if (sT && !colOut) {\n",
+          "replace": "      if (sT) {\n",
+          "why": "the map of the sub screen shows outside the colour window"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": " && !(colOut && !L->objMain)) {",
+          "replace": ") {",
+          "why": "the sub screen's sprites show outside the colour window"
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "if (colIn && (fx->colMath & BL3) && sT && sc) {",
+          "replace": "if (0) {",
+          "why": "a letter inside the window takes no sub pixel"
         }
       ]
     },
@@ -51003,8 +51859,8 @@
         },
         {
           "file": "src/field_flow.c",
-          "find": "NULL, NULL, edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);\n",
-          "replace": "NULL, NULL, edge->wrapX ? NULL : NULL, fw);   /* MUT: no map over a side object */\n",
+          "find": "fieldWideObjRow(q->obj), edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);\n",
+          "replace": "fieldWideObjRow(q->obj), edge->wrapX ? NULL : NULL, fw);   /* MUT: no map over a side object */\n",
           "why": "A half of OBJ priority 0 / 1 is drawn over the map: loc 165's glow lies on the book instead of under it (277 px)."
         }
       ]
@@ -51237,6 +52093,115 @@
           "find": "way > 16 && ax == s->tx",
           "replace": "way > 999 && ax == s->tx",
           "why": "The knight vanishes midway across the side."
+        }
+      ]
+    },
+    {
+      "name": "wide-side-colours",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_colours_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_colours_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-colours: castle loc 1BF: 11 pictures past the view, 11 in the colours of the view, 0 in others; the game's run: same",
+        "wide-colours: chain loc 189: 14 pictures past the view, 14 in the colours of the view, 0 in others; the game's memory: same",
+        "wide-colours: chain-back loc 189: 14 pictures past the view, 14 in the colours of the view, 0 in others",
+        "wide-colours: island loc 188: 11 pictures past the view, 11 in the colours of the view, 0 in others",
+        "wide-colours: stone loc 0FF: 24 pictures past the view, 24 in the colours of the view, 0 in others; its colour goes from 161 to 104",
+        "wide-colours: pulse loc 0FF: 29 pictures past the view, 29 in the colours of the view, 0 in others",
+        "wide-colours: near loc 0FF: 10 pictures past the view, 10 in the colours of the view, 0 in others",
+        "wide-colours: near-600 loc 0BF: 9 pictures past the view, 9 in the colours of the view, 0 in others",
+        "wide-colours: item-out loc 0BF: 6 pictures past the view, 6 in the colours of the view, 0 in others",
+        "wide-colours: item loc 0BF: 6 pictures past the view, 6 in the colours of the view, 0 in others",
+        "wide-colours: taken loc 12E: 16 pictures past the view, 16 in the colours of the view, 0 in others",
+        "wide-colours: back loc 1BF: 13 pictures past the view, 13 in the colours of the view, 0 in others"
+      ],
+      "pin": [
+        "^wide-colours: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the widescreen and the taller picture (mods): an object a script recolours keeps its colours past the game's own picture, and nothing is written to the game's memory",
+      "notes": "2026-12-22 (issue #404; a MOD, outside the ROM mandate: the vanilla picture runs none of this). The ROM frees an object's OBJ palette row as it leaves its picture (C0/734C) and gives it its own colours again as it comes back (C0/7170); the mods, which still show it, drew it from its sheet. Before: the 74 pictures of the first five cases all in the sheet's own colours. `near` (the stone on the way in): 5 of 10 before; `item-out`: 1 of 6. `pulse` compares every frame with the ROM's row in memory over the overlap of two fades. `taken`, `back`, `near-600`, `pulse` and `item` are traps of the change's own first versions, found in review: a row another object took and freed has that object's colours (16 of 16 pictures wrong), an object that comes back must have its sheet's colours, those the ROM will give it (8 of 13 wrong), a loop's fade on a row that will not be the object's is not its colours (9 of 9 and 6 of 6 wrong), and of two fades that overlap the row has what the last one to tick wrote (15 of 29 wrong). disasm/notes/wide_side_scenes.md sec. 6.",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "               NULL, fieldWideObjRow(q->obj), edge->wrapX ||",
+          "replace": "               NULL, NULL, edge->wrapX ||",
+          "why": "The sides draw every object from its sheet again (castle, chain, island)."
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "e->pal < 0 ? fieldWideObjRow(e->obj) :",
+          "replace": "e->pal < 0 ? NULL :",
+          "why": "The taller picture's lines do: the stone goes dark."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "} else if (latched) {",
+          "replace": "} else if (latched || g_objRow[o].have) {",
+          "why": "The row is followed after the ROM has taken it back: the monster of 12E turns teal once another object has used it."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "if (gone && !fieldWideScenePic(o)) g_objRow[o].have = 0;",
+          "replace": "if (0 && !fieldWideScenePic(o)) g_objRow[o].have = 0;",
+          "why": "The row is kept for good: the castle's sparkle comes back white and turns green at the latch, in the open side."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "      if (!latched) g_objRow[o].wait = 1;",
+          "replace": "      if (!latched) g_objRow[o].wait = 0;",
+          "why": "The sparkle by the chain shows its sheet's colours for the frames between the row and its loop's next op 0x88 (f24-f27)."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "  { 0x189, 12, { 0x88, 0x44, 0x0F, 0xFF, 0x01 } },",
+          "replace": "  { 0x189, 12, { 0x88, 0x44, 0x0F, 0x00, 0x01 } },",
+          "why": "The sparkle by the chain comes near in its sheet's colours and turns blue at the view's edge."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "g_objRow[o].ramp = r[7] == was[7] ? 0 : r[7];",
+          "replace": "g_objRow[o].ramp = 0xFF;",
+          "why": "The ramp's level is not read: the stone's fade stops past the view."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "  { 0x0FF, 8, {",
+          "replace": "  { 0x0FF, 63, {",
+          "why": "The stone has no colours of its own before the ROM's first latch: dark in the extra lines as the party comes up to it."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "loop = g_objRow[o].rampRow && g_objRow[o].rampRow == (latched ? slot : objRowNext(w, o)) + 1;",
+          "replace": "loop = g_objRow[o].rampRow != 0;",
+          "why": "The fade is taken whatever row it is on: 0BF's stone pulses over the line and goes dark in the view."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "uint8_t* live = g_fieldCgram + 0x100 + slot * 32 + 2;",
+          "replace": "uint8_t* live = (uint8_t*)w + BR_CGRAM_LIVE + 0x100 + slot * 32 + 2;",
+          "why": "The mod writes the game's own palette page: the memory differs at 189 f26."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "if (r[7] == was[7] && r[0]) continue;",
+          "replace": "if (!r[0]) continue; else if (r[7] == was[7]) { g_objRow[o].ramp = r[7]; g_objRow[o].rampRow = (was[1] >> 4 & 7) + 1; continue; }",
+          "why": "The level is that of the last record that runs, not what the last one to tick wrote: wrong while two fades overlap (0FF f391-f406)."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "if (!latched && seen && level && known) loop = g_objRow[o].loop;",
+          "replace": "if (0 && level) loop = g_objRow[o].loop;",
+          "why": "In sight the picture leaves the fade at once when the ROM would give the stone another row: 0BF's goes dark as it leaves the view."
         }
       ]
     },
@@ -53881,7 +54846,12 @@
         "playthrough: 137s_geno_dome_robot_escort SAME -- locs 10C 07F 100 | story D5 | party 030600 | gold 132874 | hp 639 (1) | ctrl 9 | end picture 0 px at port -1",
         "playthrough: 137t_geno_dome_atropos SAME -- locs 100 07F 10C | story D5 | party 030600 030680 038080 030080 030006 | gold 132874 | hp 639 (1) | ctrl 7 | end picture 0 px at port -2",
         "playthrough: 137u_geno_dome_dolls SAME -- locs 10C 10D 10C 10D 10C | story D5 | party 030006 | gold 147874 | hp 639 (1) | ctrl 5 | end picture 0 px at port -1",
-        "playthrough: 167/196 legs SAME"
+        "playthrough: 137v_geno_dome_mother_brain SAME -- locs 10C 1F2 | story D5 | party 030006 | gold 150874 | hp 269 (3) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 137w_sun_palace SAME -- locs 1F2 0FB 1F2 | story D5 | party 030006 030506 | gold 152874 | hp 269 (1) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137x_moon_stone_left SAME -- locs 1F2 1F3 147 1F3 1F0 040 1F0 | story D5 | party 030506 | gold 152874 | hp 269 (1) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137y_moon_stone_back SAME -- locs 1F0 035 1F0 1F1 09A 1F1 1F0 032 1F0 | story D5 | party 030506 | gold 142974 | hp 269 (1) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137z_sun_stone SAME -- locs 1F0 040 1F0 1F2 0FF 004 1F0 | story D5 | party 030506 030206 | gold 142974 | hp 269 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 172/201 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -54112,7 +55082,12 @@
         "playthrough: 137s_geno_dome_robot_escort SAME -- locs 10C 07F 100 | story D5 | party 030600 | gold 132874 | hp 639 (1) | ctrl 9 | end picture 0 px at port -1",
         "playthrough: 137t_geno_dome_atropos SAME -- locs 100 07F 10C | story D5 | party 030600 030680 038080 030080 030006 | gold 132874 | hp 639 (1) | ctrl 7 | end picture 0 px at port -2",
         "playthrough: 137u_geno_dome_dolls SAME -- locs 10C 10D 10C 10D 10C | story D5 | party 030006 | gold 147874 | hp 639 (1) | ctrl 5 | end picture 0 px at port -1",
-        "playthrough: 196/196 legs SAME"
+        "playthrough: 137v_geno_dome_mother_brain SAME -- locs 10C 1F2 | story D5 | party 030006 | gold 150874 | hp 269 (3) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 137w_sun_palace SAME -- locs 1F2 0FB 1F2 | story D5 | party 030006 030506 | gold 152874 | hp 269 (1) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137x_moon_stone_left SAME -- locs 1F2 1F3 147 1F3 1F0 040 1F0 | story D5 | party 030506 | gold 152874 | hp 269 (1) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137y_moon_stone_back SAME -- locs 1F0 035 1F0 1F1 09A 1F1 1F0 032 1F0 | story D5 | party 030506 | gold 142974 | hp 269 (1) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 137z_sun_stone SAME -- locs 1F0 040 1F0 1F2 0FF 004 1F0 | story D5 | party 030506 030206 | gold 142974 | hp 269 (1) | ctrl 2 | end picture 0 px at port -1",
+        "playthrough: 201/201 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
@@ -54150,7 +55125,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 705 check(s) read 256 state file(s): 245 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 712 check(s) read 256 state file(s): 245 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -54311,6 +55286,122 @@
           "find": "  w[0x54 + x] = (uint8_t)((((unsigned long)p >> 8) & 0xFF) + 0x80 + c);              // 76F0 LDA $2135 / ADC #80 / STA $54,X\n",
           "replace": "  w[0x54 + x] = (uint8_t)((((unsigned long)p >> 8) & 0xFF) + 0x80);              /* MUT: the orbit without the sine's carry */\n",
           "why": "76F3 ADC #80 takes the carry $3465's CPX #0200 left: the record's x is one pixel further on half the circle"
+        }
+      ]
+    },
+    {
+      "name": "leg-window-fight-return-decodes-the-map-header-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_window_cmp.py",
+        "fight-entered-on-a-scripts-colour-math",
+        "fight-return-map-header"
+      ],
+      "env": {},
+      "expect": [
+        "legwindow: fight-entered-on-a-scripts-colour-math leg 137v f2690+1500: 2 steps compared, 0 differing",
+        "legwindow: fight-return-map-header leg 137v f4200+7090: 1 steps compared, 0 differing"
+      ],
+      "pin": [
+        "^legwindow: fight-"
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a script's colour math from before a fight is the map header's again after it",
+      "notes": "A FIGHT'S RETURN DECODES THE MAP HEADER AGAIN. Playthrough leg 137v, the Geno Dome's Mother Brain (loc 10C): her scene's `F1 68 00` (C0/3D07; the store C0/3D4A) sets the colour-math shadow $0BE0 = 17 (f2712: two steps, 00 then 17, on both sides) and the fight starts on it. After the fight C0/0905 brings the page back with the 17 and C0/0316 `JSR C0/A33B` decodes the header over it (C0/A40B-A412: byte 5 = 00 into $0BDF and $0BE0), so the beam of light over the platform is gone from f11037 on. The port rebuilt the map's cells and left the header out: $0BE0 stayed 17 and the beam stood in every picture until the party left the room (1900-9200 px); the leg's own grade (its bytes and its last picture, on another location) says SAME either way. The cells are all A33B's: $0BDF / $0BE0, TM / TS, the bounds and masks $1D1A-$1D23, the layers' own scroll $1D35-$1D3A. The fight's page is not graded, nor by how many frames the two returns are apart (the `free:` line, outside the pin). The decode itself is graded on the 512 locations by map-build-a33b-vs-rom. RE-PIN only with the cartridge's values in hand. disasm/notes/battle_forest_return.md.",
+      "mutations": [
+        {
+          "file": "src/field_battle.c",
+          "find": "  if (part & 1) fieldMapBuildA33B(s, loc);                                                             // 0316 C0/A33B",
+          "replace": "  if (part & 1) { uint8_t k = s[FR_CGADSUB_SHADOW]; fieldMapBuildA33B(s, loc); s[FR_CGADSUB_SHADOW] = k; } /* MUT: the restored page's colour math stays */",
+          "why": "C0/0316 runs all of C0/A33B after C0/0905's restore: A412 stores the header's byte over the script's 17"
+        }
+      ]
+    },
+    {
+      "name": "leg-window-overworld-menu-after-the-exchange-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_window_cmp.py",
+        "overworld-menu-after-the-exchange"
+      ],
+      "env": {},
+      "expect": [
+        "legwindow: overworld-menu-after-the-exchange leg 137w f700+600: 9 steps compared, 0 differing"
+      ],
+      "pin": [
+        "^legwindow: overworld-menu-"
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "the menu opened on the overworld after a party exchange is the plain menu: no exchange song, no 31 frames of black",
+      "notes": "THE MENU AFTER AN OVERWORLD EXCHANGE. Playthrough leg 137w: on 1F2 the party exchange opens with Y (f842: $027C = 09), closes, and X opens the menu (f1184: $027C = 05). C2/2545-2550 gives C2/8000 its mode from $027C on every visit (05 -> A = 01, the menu; else A = 05, the exchange), so nothing of the exchange is left: the press's $027C = 05 stands 40 frames before C2/83B2's fade-in moves $0D10. The port cleared the exchange's state only on the field's return (C0/19EB-19F7's side); on the overworld it stayed on, so the next X ran screen $07's opening at S0 -- the exchange's song $3E posted into the menu (C2/CBBF) -- and the fade-in came 31 frames late (f1256 for f1225). A player who opened the exchange and then the menu on the overworld heard the wrong song and lost any press made in that half second; leg 137w lost the presses of its Shelter and then the Son of Sun fight. The span before the press is free (the exchange's own song upload is a frame longer on the port: the timing class). RE-PIN only with the cartridge's steps in hand. disasm/notes/menu2_form_screen.md 2.14.",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "        if (fm->menuExchOn) fieldMenuExchDone(fm);   // ($027C = 9's visit: the next X opens mode 1)",
+          "replace": "        /* MUT: the exchange's state outlives its visit */",
+          "why": "C2/2545-2550: the mode is the call's, from $027C; the exchange's song task belongs to its own visit"
+        }
+      ]
+    },
+    {
+      "name": "leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_window_cmp.py",
+        "overworld-menu-fades-are-the-worlds-objects"
+      ],
+      "env": {},
+      "expect": [
+        "legwindow: overworld-menu-fades-are-the-worlds-objects leg 137w f700+480: 201 steps compared, 0 differing"
+      ],
+      "pin": [
+        "^legwindow: overworld-menu-"
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "the overworld menu's fades are the world's two fade objects, 17 passes each way, and the rebuild resets the sea's colours",
+      "notes": "THE OVERWORLD MENU'S TWO WAITS. Playthrough leg 137w, 2300 A.D. (1F2), the party exchange opened with Y at f842. C2/251E: NMI off, C2/04D9 spawns the script C2:2EC1 (op 28 -> class $20A2), NMI on, `LDX #0011 / JSR C2/0454` (17 NMIs, 17 object passes), then SEI and the NMI off for the stash C2/2E23 and the menu; on the way back C2/2E72, C2/2C93, C2:2EC4 (op 29 -> class $2105), NMI on, 17 NMIs again, `$027C = 1`. The port faded by a clock of its own and ran the passes on through the stash's black frames and one before the return's NMI: 19 or 20 passes on the way in and 18 on the way back, so every object of the map (2300 A.D.'s dust, the sea, the walkers) was three or four visits further on after each menu -- 3,500 to 4,000 px of dust in every picture from there on -- and its fade was a frame off where the object's slot falls before its script's. And C2/2C93's palette half (C2/2D2D: $7F:8C00 -> the CGRAM shadow $0920) was not run after the menu: the sea went on from its last colours until its next step (21,000-29,000 px on the first ten frames). With both: 137w's pictures f840-f866 and f1138-f1186 0 px, and a plain X menu's 0 px in 2300 A.D. and in 1000 A.D. (50 + 50 pictures, both fades included). The return is one frame later in the port (the `free:` line, outside the pin): the exchange's own song upload, the timing class. RE-PIN only with the cartridge's steps in hand. disasm/notes/menu2_overworld_entry.md, \"The two waits\".",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "  const int owLoading = (fm->fade == 3) || owPassFrozen || owGaugeBlack || owMenuBlack;",
+          "replace": "  const int owLoading = (fm->fade == 3) || owPassFrozen || owGaugeBlack; (void)owMenuBlack;   /* MUT: the passes run on with the NMI off */",
+          "why": "C2/2536 `STA $4200` = 0 to the menu, and back until C2/257C: no NMI, no object pass"
+        },
+        {
+          "file": "src/field_menuloop.c",
+          "find": "             worldReloadVram(&fm->assets, &fm->wd); } }                        // the sheets and palettes (C2/2CC1, the shadow $0920 too)",
+          "replace": "             } }                        /* MUT: no C2/2CC1 */",
+          "why": "C2/2CA4 JSR C2/2CC1 -> C2/2D2D: the palette's first frame over the shadow the stash brought back"
+        },
+        {
+          "file": "src/field.c",
+          "find": "      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)",
+          "replace": "      fm->menuPhase = 1; fm->menuT = 0; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   /* MUT: a frame late */",
+          "why": "the dispatch C2/23DB follows the pass that stored `$027C = 9`"
         }
       ]
     },
@@ -56890,12 +57981,12 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a full name keeps the naming screen's arrows over its last letter",
-      "notes": "C2/E34A PUTS THE ARROWS AT min($0F06, 4) (field.c drawNameScreen; disasm/notes/naming_screen_sfx.md, the 2026-11-15 section). `LDA $0F06 / CMP #05 / BCC / LDA #04 / ASL x3 / ADC #9C / STA $0880 / STA $0884`: the edit index, which C2/E341 lets reach 5 after the fifth letter, but the arrows never pass the last letter. MEASURED on the rule's cartridge, playthrough leg 130 (Magus's name typed in full): the arrows stand over the fifth letter f9500-f10800; the port drew them a letter further right, 292 px a picture. The case plays the leg from its start (the previous leg's last key first) and grades f10000. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.c; its find is there verbatim, the same edit.",
+      "notes": "C2/E34A PUTS THE ARROWS AT min($0F06, 4) (field_menu.c fieldNamingFill; disasm/notes/naming_screen_sfx.md, the 2026-11-15 section). `LDA $0F06 / CMP #05 / BCC / LDA #04 / ASL x3 / ADC #9C / STA $0880 / STA $0884`: the edit index, which C2/E341 lets reach 5 after the fifth letter, but the arrows never pass the last letter. MEASURED on the rule's cartridge, playthrough leg 130 (Magus's name typed in full): the arrows stand over the fifth letter f9500-f10800; the port drew them a letter further right, 292 px a picture. The case plays the leg from its start (the previous leg's last key first) and grades f10000. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/host_text.c",
-          "find": "  { int tx = NS_NX + (pos < 5 ? pos : 4) * 8 - 2;",
-          "replace": "  { int tx = NS_NX + pos * 8 - 2; /* MUT: no clamp */",
+          "file": "src/field_menu.c",
+          "find": "  f->letter = fm->nmPos < 5 ? fm->nmPos : 4;\n",
+          "replace": "  f->letter = fm->nmPos;   /* MUT: no clamp */\n",
           "why": "C2/E34A's CMP #05 / LDA #04: a full name keeps the arrows over its fifth letter"
         }
       ]
@@ -60633,9 +61724,9 @@
       "notes": "THE EIGHTH NAME ID (disasm/notes/naming_screen_sfx.md, 'The Epoch's portrait'). The naming screen's portrait frame is filled by C2/EC38 from the name id `$0D46`: 6x6 tile words counting up from the base tile `$FFCE70,X`, the 16 colours through the pointer `$FFCE78,X*2`. Ids 0-6 are the party, whose 36 tiles each stand in the set the screen loads; id 7, the Epoch, has base tile 01 like Crono, and its own tiles are sent over his: C2/E44D `CMP #07 / BCC C2/E457 / LDX #FC68 / JSR C2/8385` queues the transfer record C2:FC68 = `10 20 | 88 EB FF | 80 04 | 00` -- $0480 bytes from FF:EB88 to VRAM word $2010 -- and FF:CE78's eighth pointer is FF:CE50. The port's container packed seven portraits and the screen drew ids 0-6: on the Epoch's naming (playthrough leg 108, the screen up from f35404) the frame stood empty -- 2295 px of this frame, f35700. assets/extract_assets.py pack_portraits packs the eighth from the record itself; field.c loads and draws eight. The cut is in the field at f35300, 400 frames of the leg's own pad. Re-pin only against the cartridge. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_text.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/host_text.c",
-          "find": "  if (charId >= 0 && charId < 8 && nsPortrait[charId]) {\n",
-          "replace": "  if (charId >= 0 && charId < 7 && nsPortrait[charId]) {   /* MUT: the party's seven portraits only */\n",
+          "file": "src/menu_name_pic.c",
+          "find": "  if (f->charId >= 0 && f->charId < 8 && h->namePortrait && h->namePortrait[f->charId]) {\n",
+          "replace": "  if (f->charId >= 0 && f->charId < 7 && h->namePortrait && h->namePortrait[f->charId]) {   /* MUT: the party's seven portraits only */\n",
           "why": "C2/EC38 reads `$FFCE70,X` / `$FFCE78,X*2` for every name id, 7 included: the Epoch's naming shows the Epoch (its tiles sent by the record C2:FC68, C2/E44D)"
         }
       ]
@@ -61978,6 +63069,80 @@
           "find": "      if (!h->composeHeld && X < (int)sizeof h->fxObjMatCmp) h->fxObjMatCmp[X] = s[BR_FX_OBJ_ORDER + X];   // (THE ORBIT'S DEPTH)",
           "replace": "      /* MUT: the compose keeps the matrix of the tick's head */",
           "why": "the compose reads the depth the mover wrote on the same frame"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-exit-tail-has-the-fields-hdma-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "exit-tail-has-the-fields-hdma"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: exit-tail-has-the-fields-hdma leg 137v +11030 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: exit-tail-has-the-fields-hdma "
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "while a fight's exit uploads the field's song, the picture has the field's HDMA over the fight's window registers",
+      "notes": "THE EXIT TAIL'S PICTURE. CD/043E `JSL C0/000B` uploads the field's song with D1/F4C0 as the NMI: it builds the field's HDMA tables (C0/0005) and enables them with an absolute `STA $420C`, which is the register only when the interrupted code has DB = 0 -- inside C7, every frame of the upload. The field's channels write TM / TS, window 1's edges, CGADSUB and COLDATA, and none writes CGWSEL or WOBJSEL, so the fight's stay. Playthrough leg 137v f11030 (the Mother Brain, loc 10C): $0BE0 = 17 and COLDATA (8,8,0), which the field keeps inside the beam's window, tint the whole screen yellow; the port drew the fight's own registers (50188 px). 14 pictures on the cartridge (f11024-f11037): 13 of the upload and one under CD/0446's CD/044A wait, no HDMA, the registers held. This check proves the frames inside C7 (DB = 0) only: the port's upload is a frame longer and it draws no picture of that wait. The colour is register state. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. disasm/notes/battle_boot.md, \"The tail's picture\".",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  gBattleTailHdma = db0 ? 1 : 2;",
+          "replace": "  gBattleTailHdma = 0;   /* MUT: the tail's picture keeps the fight's registers */",
+          "why": "D1/F4E6 `STA $420C` with DB = 0: the field's channels run while the song uploads"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  uint8_t reg[0x40]; if (tail) memcpy(reg, gBtRegHeld, sizeof reg); else memset(reg, 0, sizeof reg);",
+          "replace": "  uint8_t reg[0x40]; memset(reg, 0, sizeof reg); if (tail) reg[0x30] = 0x30; /* MUT: CGWSEL is not the fight's */",
+          "why": "no field channel writes CGWSEL: the fight's 02 stays, and nothing prevents the math"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-number-row-loses-its-first-digit-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "number-row-loses-its-first-digit"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: number-row-loses-its-first-digit leg 137v +6321 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: number-row-loses-its-first-digit "
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "on a full line a damage number loses its first digit, the row's lowest OAM entry",
+      "notes": "A NUMBER ROW'S PLACE IN THE OAM. The PPU fetches at most 34 slivers a line, from the last entry in range back to the first, so the lowest entries lose theirs (field-picture-fight-obj-line-limit-drops-the-front-slivers has the rule). C1/5BFF-5CAB lays a number's glyphs in ascending entries from left to right (`$922D + 16 * cmb + 4k`, the X offset CC:F5C4) and CF/EEC3-EEE6 copies them in that order: the first digit is the row's lowest entry. The painter, which goes back to front, laid the row from left to right, and the port's line lost the last digit. Playthrough leg 137v f6321 (the Mother Brain and three Displays, a three-digit number at x 116-139): rows 80-85 hold 35 slivers; the cartridge has no first digit there (x 116-123), the port had it and lost the third (x 132-139), 78 px; f8112 and f9892 the same (77 and 71 px). MISS is the same writer's row (90 90 9A 9B) and is laid the same way; no fixture has one on a full line. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. disasm/notes/battle_enemy_cells.md.",
+      "mutations": [
+        {
+          "file": "src/battle_draw.c",
+          "find": "    for (int k = nd - 1; k >= 0; k--)\n      battleFxBlitTile(fp, battleFxGlyph(digits[k]),",
+          "replace": "    for (int k = 0; k < nd; k++) /* MUT: the last digit is the row's lowest entry */\n      battleFxBlitTile(fp, battleFxGlyph(digits[k]),",
+          "why": "C1/5BFF-5CAB: the entries go up from the first digit to the last"
         }
       ]
     },
@@ -65573,7 +66738,7 @@
       "mutations": [
         {
           "file": "src/field_window.c",
-          "find": "      if (g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)",
+          "find": "      if (!cap && g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)",
           "replace": "      /* MUT: the map's own coverage inside the iris */",
           "why": "inside the iris the pixel's layer is the compose's without BG1 / BG2"
         }
