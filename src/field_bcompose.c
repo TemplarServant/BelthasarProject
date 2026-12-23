@@ -467,6 +467,9 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       for (int i = 0; i < fm->mot->nspr; i++) fm->mot->sprY[i] += fm->bRaise;
     }
   }
+  if (fm->defeatHold && fm->wideW > CAMW)          // (a defeat held, wide, a mod: the fight's last sprites are the world's, in the
+    for (int y = 0; y < CAMH; y++)                 //  field's wide picture, so they stand where the view does)
+      memcpy(g_wfb + ((size_t)y * fm->wideW + fm->wideX) * 3, fb + (size_t)y * CAMW * 3, (size_t)CAMW * 3);
   memcpy(g_bWorld, fb, sizeof g_bWorld);           // (the widescreen: what the screen-fixed boxes below cover)
   memset(g_bBoxRow, 0, sizeof g_bBoxRow);
   { long rl = 0; const uint8_t* rr = CtBattleRom(&rl);

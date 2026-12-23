@@ -32,6 +32,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
 
 ### Widescreen and larger pictures (options)
+- Losing a fight with the widescreen on no longer writes outside the picture's memory, which could freeze or close the game,
+  and near a room's edge the party stays on the ground where it fell.
 - A spell's figure is drawn once: Frog Squash showed a second frog beside the first and another upside down above it,
   and Ice 2, Lightning 2 and a dozen dual and triple techs repeated theirs (#374).
 - Running from a fight, the picture breaks into blocks beside the fight's box, on the lines a lowered box leaves and
