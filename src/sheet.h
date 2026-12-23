@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 int ctSheetFrames(const uint8_t* blob, uint32_t len);      // the sheet's frames (0: not a sheet)
+int ctSheetWeapon(const uint8_t* blob, uint32_t len);      // its art has the last three colours of the palette, the weapon's (13-15)
 // One unit of a frame as colour indexes, row by row. Returns the frame's number of units, 0 where the sheet has no such unit.
 int ctSheetUnitPixels(const uint8_t* blob, uint32_t len, int frame, int unit, uint8_t out[256]);
 // The frame's box: the units' 16x16 squares together, from the object's position (x, y, w, h), and each unit's corner in it.

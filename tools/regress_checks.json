@@ -33016,9 +33016,91 @@
         },
         {
           "file": "src/artpack.c",
-          "find": "        else a->cell[u][i] = px[i] || !*c;",
-          "replace": "        else a->cell[u][i] = px[i];",
+          "find": "a->cell[u][i] = (px[i] || !s_box[at]) &&",
+          "replace": "a->cell[u][i] = px[i] &&",
           "why": "A picture's outline may be wider than the game's: a pixel no piece has is drawn by the ones over it."
+        }
+      ]
+    },
+    {
+      "name": "art-pack-own-colours-land-mix-and-follow-the-palette",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "painted:36:30:268",
+        "tinted:33:30:422",
+        "tinted:85:30:94",
+        "tinted:475:60:460",
+        "unedited:85:30:94"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artpack_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "artpack-check: 36:30:268 painted ok: 6 pictures, 24204 pixels in their own colours, 0 wrong",
+        "artpack-check: 33:30:422 tinted ok: 6 pictures, 12288 pixels, 0 wrong, 0 nearer by the change; under an all black palette 0, not black 0; changed colours met: 2 3",
+        "artpack-check: 85:30:94 tinted ok: 6 pictures, 3404 pixels, 0 wrong, 3404 nearer by the change; under an all black palette 0, not black 0; changed colours met: 1 7 8 9 10",
+        "artpack-check: 475:60:460 tinted ok: 12 pictures, 6381 pixels, 0 wrong, 6381 nearer by the change; under an all black palette 6381, not black 0; changed colours met: 1 2 3 4 5 6 7 8 9 10 11 12",
+        "artpack-check: 85:30:94 unedited ok: 7 pictures, 0 differ; 31 figures on 14123 pixels; kept: none; met: art, behind the map, no sprite"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "notes": "An art pack's pictures in colours of their own (docs/ART_PACKS.md). `painted`: every colour says its place in the file, so a pixel shown in the wrong one, or in another colour, tells; the same colours part transparent have to be mixed that much with the picture without the figure, once, though two pieces of the figure lie on each other (31 pixels in frames 3 and 5 of sheet 268). `tinted`: sheet 422 in scene 33 wears other clothes (three of its colours darker or lighter): a colour near one of them goes with it. `85`: sheet 94 cycles its palette, which has equal colours and, in the sheet, a black last three (the weapon's, for the party): unedited art saved in full colour still gives the game's picture. Measured whole on 2026-12-22: every sheet in full colour over the attract demo (1,819 pictures) and the 512 scenes (79,708 figures), 0 differ.",
+      "mutations": [
+        {
+          "file": "src/artpack.c",
+          "find": "(px[i] || !s_box[at]) && !(once && taken[at]);",
+          "replace": "px[i] || !s_box[at];",
+          "why": "A part-transparent pixel is laid once, whatever pieces cover it."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "(d == bestD && i == here)",
+          "replace": "0",
+          "why": "Of two equal colours of the palette a pixel follows the one the game's art has there: they change apart."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "  if (here > SHEET_COLOURS && !memcmp(c, a->pal + here * 3, 3)) return here;\n",
+          "replace": "",
+          "why": "What the picture leaves black on the weapon takes the weapon's colour."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "keep[v] = (uint16_t)(a < b ? a < KEEP_ONE ? a : KEEP_ONE : b < KEEP_ONE ? b : KEEP_ONE);",
+          "replace": "keep[v] = KEEP_ONE;",
+          "why": "A colour of a picture's own goes dark with the palette: at its full distance from the followed colour it would stay grey in a fade to black."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "  if (was >= KEEP_DARK) return is * KEEP_ONE / was;\n",
+          "replace": "",
+          "why": "What a change leaves of a colour is that colour's own share; the whole palette's fills up only the dark ones."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "(KEEP_DARK - was) * all) / KEEP_DARK",
+          "replace": "(KEEP_DARK - was) * KEEP_ONE) / KEEP_DARK",
+          "why": "A dark colour tells little of a fade: the whole palette does."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "(uint8_t)(alpha == 255 ? v : ",
+          "replace": "(uint8_t)(alpha >= 128 ? v : ",
+          "why": "A part-transparent pixel shows as much of itself as the file says."
+        },
+        {
+          "file": "src/png.c",
+          "find": "row, bits < 8 ? 1 : bits / 8)",
+          "replace": "row, 1)",
+          "why": "PNG's filters look one pixel back, however many bytes a pixel has."
         }
       ]
     },
@@ -33039,24 +33121,36 @@
         "artpack-check: cut short: a damaged PNG",
         "artpack-check: a bit flipped: a damaged PNG",
         "artpack-check: twice as wide: 48x64, and the frame is 24x64 at 1x",
-        "artpack-check: true colour: not an indexed picture (it needs a palette of at most 16 colours)",
+        "artpack-check: a kind there is not: a damaged PNG",
+        "artpack-check: colours of 4 bits: a damaged PNG",
+        "artpack-check: a palette cut short: a damaged PNG",
         "artpack-check: interlaced: an interlaced PNG",
-        "artpack-check: colour 16: a colour past the 16th of its palette",
+        "artpack-check: colour 16 of 0-15: a colour its palette does not have",
         "artpack-check: a text: not a PNG",
         "artpack-check: an unknown filter: a damaged PNG",
         "artpack-check: a row missing: a damaged PNG",
         "artpack-check: a row too many: a damaged PNG",
         "artpack-check: an empty file: an empty or too large file",
         "artpack-check: blocks that hold nothing: more data than a picture of its size has",
+        "artpack-check: empty chunks without end: an empty or too large file",
         "artpack-check: a frame past the last: the sheet has no such frame",
-        "artpack-check: refusals: art pack: <pack>: 1x art, 243 pictures good, 13 refused; others refused: 0; exit 1",
+        "artpack-check: refusals: art pack: <pack>: 1x art, 240 pictures good (0 in colours of their own), 16 refused; others refused: 0; exit 1",
         "artpack-check: another scale: art pack: <pack> is a pack at 1x: export at that scale, or to another folder; exit 1",
         "artpack-check: over a pack: art pack: <pack>: 1 pictures of the sheets 9-9 written, 23 already there left as they are; exit 0",
-        "artpack-check: painted all over: art pack: <pack>: 1x art, 24 pictures good, 0 refused | art pack: 1 good ones with paint where the figure has no piece, which never shows. The first: field/009/014.png, 96 pixels; exit 0",
-        "artpack-check: a name the game never looks for: art pack: <pack>: 1x art, 22 pictures good, 0 refused | art pack: 1 the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: field/009/1.png; exit 1",
-        "artpack-check: a folder it never looks for: art pack: <pack>: 1x art, 0 pictures good, 0 refused | art pack: 1 the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: field/9; exit 1",
-        "artpack-check: pack.ini as an editor may save it: art pack: <pack>: 1x art, 22 pictures good, 0 refused; exit 0",
+        "artpack-check: painted all over: art pack: <pack>: 1x art, 24 pictures good (0 in colours of their own), 0 refused | art pack: 1 good ones with paint where the figure has no piece, which never shows. The first: field/009/014.png, 96 pixels; exit 0",
+        "artpack-check: a name the game never looks for: art pack: <pack>: 1x art, 22 pictures good (0 in colours of their own), 0 refused | art pack: 1 the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: field/009/1.png; exit 1",
+        "artpack-check: a folder it never looks for: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: 1 the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: field/9; exit 1",
+        "artpack-check: pack.ini as an editor may save it: art pack: <pack>: 1x art, 22 pictures good (0 in colours of their own), 0 refused; exit 0",
         "artpack-check: no scale of 1 to 4: art pack: <pack>: its pack.ini has no line scale=1, 2, 3 or 4; exit 1",
+        "artpack-check: the palette kept, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (0 in colours of their own), 0 refused; exit 0",
+        "artpack-check: the palette padded to 256: art pack: <pack>: 1x art, 1 pictures good (0 in colours of their own), 0 refused; exit 0",
+        "artpack-check: a colour in a place that is nobody's: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: a place part transparent: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: another palette: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: the same, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: another palette, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: no pictures: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: no picture in it: they go in field/<sheet>/<frame>.png; exit 1",
+        "artpack-check: something else in a picture's place: art pack: cannot write <pack>/field/009/000.png; exit 1",
         "artpack-check: pack.ini not a file: art pack: <pack>: it has no pack.ini; exit 1",
         "artpack-check: --art-export <pack> 0-1,3: exit 2",
         "artpack-check: --art-export <pack> 5-2: exit 2",
@@ -33079,15 +33173,21 @@
         },
         {
           "file": "src/png.c",
-          "find": "      if (v > 15) { why = \"a colour past the 16th of its palette\"; break; }\n",
+          "find": "    if (v[0] >= o->colours) return 0;\n",
           "replace": "",
-          "why": "An index past the sixteen colours has no place in the figure's palette."
+          "why": "An index its palette does not have is no colour."
         },
         {
           "file": "src/png.c",
           "find": "zn > raw + raw / 8 + 1024",
           "replace": "0",
           "why": "A picture of blocks that hold nothing is refused before it is unpacked: it could take half a minute of a frame."
+        },
+        {
+          "file": "src/png.c",
+          "find": "n <= PNG_MORE + (long)w * h * 8 ?",
+          "replace": "1 ?",
+          "why": "A file far larger than its picture can need is not read."
         },
         {
           "file": "src/artpack.c",
@@ -33118,6 +33218,36 @@
           "find": "a->px[y * a->stride + x] && !shows[y / k * box[2] + x / k]",
           "replace": "0",
           "why": "The check of a pack says where paint cannot show."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "png.rgba[i * 4 + 3] = 0;",
+          "replace": "{ }",
+          "why": "An indexed picture that says nothing of transparency has its first colour clear, whichever way it is drawn."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": " || p->rgba[i * 4 + 3] != (v ? 255 : 0)",
+          "replace": "",
+          "why": "A picture with soft edges is not one of places: a place is there or it is not."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "fopen(path, \"wbx\")",
+          "replace": "fopen(path, \"wb\")",
+          "why": "An export makes new files only: a pipe in the place of one would stop the game for good."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "&& !s_check.odd;",
+          "replace": "&& 0;",
+          "why": "A pack with no picture where the game looks is said to have none."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "v > (weapon ? 15 : SHEET_COLOURS)",
+          "replace": "v > 15",
+          "why": "The last three places are nobody's on a sheet with no weapon: a colour put there is the picture's own."
         }
       ]
     },

@@ -4,8 +4,14 @@
 //   packs/<name>/field/<sheet>/<frame>.png    one frame of a figure of the field
 //
 // <sheet> is the sprite sheet's id (CT_ASSET_SPRITE) and <frame> its frame, three decimal digits each. A picture is the
-// frame's box (sheet.h ctSheetFrameBox) at the pack's scale, in the 16 colours of the figure's palette: the game's fades,
-// tints and palette changes apply to it. A frame the pack does not have shows the game's art.
+// frame's box (sheet.h ctSheetFrameBox) at the pack's scale. A frame the pack does not have shows the game's art.
+//
+// Its colours. An indexed picture that kept the sheet's own palette says places in it: the figure's live palette colours it.
+// Any other picture has colours of its own, as many as it likes, and may be part transparent. The game changes the live
+// palette (a fade, a tint, a figure in other clothes), so each pixel follows one of the sheet's twelve colours, the nearest
+// of those the game's art of that frame has: it takes that one's change, and keeps its distance from it (hdraster.c hdKeeps).
+// The palette's last three are black in every sheet: they are the weapon's, and come from elsewhere. A pixel follows one
+// of them only where the game's art has it and the picture left it black. On a sheet with no weapon they are nobody's.
 #ifndef CT_ARTPACK_H
 #define CT_ARTPACK_H
 #include <stddef.h>
@@ -16,14 +22,17 @@ extern "C" {
 
 typedef struct CtArt {                     // a frame's picture
   int units, stride;                       // the frame's units; the picture's width in its own pixels
-  uint8_t* px;                             // colour indexes (0 = clear)
+  uint8_t* px;                             // colour indexes (0 = clear): the pixel's, or the one it follows
+  uint8_t* rgba;                           // the picture's own colours, four bytes a pixel; NULL: the indexes are all
+  uint8_t pal[48];                         // the sheet's palette, for which it was drawn (16 RGB)
   uint8_t at[24][2];                       // each unit's corner in the box, in the game's pixels
-  uint8_t cell[24][256];                   // the box's pixels a unit draws: the ones its own art has, and those no unit's has
+  uint8_t cell[24][256];                   // the box's pixels a unit draws
 } CtArt;
 
 // Takes the pack the options name (settings.h artPack; CT_ART_PACK=<folder> over it). Returns a number that changes with
 // the pack: the pictures of the one before are freed then.
 int  CtArtPackSync(void);
+void CtArtPackTrim(void);                  // before a frame is composed: more pictures than are kept are dropped, and read again as they are met
 void CtArtPackAgain(void);                 // the pack was picked (again): its files are read anew
 int  CtArtPackScale(void);                 // the scale of the pack that is on; 0 = none
 int  CtArtPackHas(int sheet);              // the pack has a folder for the sheet

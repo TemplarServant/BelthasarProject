@@ -3217,6 +3217,7 @@ int main(int argc, char** argv) {
     if (fm->f.vm && !fm->battlePhase) CtMotEngine(fm->mot, CtSceneMem7E(fm->f.vm), fm->romCamX, fm->romCamY);   // (the engine's fractions)
     memset(fm->fb, 0, (size_t)g_fw * CAMH * 3);
     memset(fm->front, 0, (size_t)g_fw * CAMH);
+    CtArtPackTrim();
     CtHdFrame* const hd = CtHdGet();                       // (the replaced figures, a mod: NULL when off)
     if (hd) hd->on = 0;
     if (fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);   // (a side installed this frame: the picture's tables, to the HUD)

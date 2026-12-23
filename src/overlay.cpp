@@ -154,10 +154,9 @@ static void artPackRows(CtSettings* s) {
   }
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("A mod: pictures from a folder in \"packs\", next to ct_settings.ini, shown in place of the game's own art.\n"
-                      "For now the characters in the field, at up to 4x the original resolution and in the original colours,\n"
-                      "with the widescreen and the frames between off. What the pack does not have stays as it is. Pick a\n"
-                      "pack again to read files you have changed. The internal resolution is at least the pack's. Nothing\n"
-                      "else in the game changes.");
+                      "For now the characters in the field, at up to 4x the original resolution, with the widescreen and the\n"
+                      "frames between off. What the pack does not have stays as it is. Pick a pack again to read files you\n"
+                      "have changed. The internal resolution is at least the pack's. Nothing else in the game changes.");
   ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
   if (s->artPack[0]) {
     char st[256]; CtArtPackStatus(st, sizeof st);

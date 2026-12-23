@@ -27,7 +27,9 @@ enum { CT_HDR_NONE, CT_HDR_SHEET, CT_HDR_PIXELS, CT_HDR_MATH, CT_HDR_ART, CT_HDR
 
 // An entry's art: 16 x scale pixels each way, colour indexes of its palette (0 = clear), as they stand on the screen (no
 // flips). `cell`: the game's pixels it draws (NULL: all of them).
-typedef struct CtHdPiece { const uint8_t* px; int stride, scale; const uint8_t* cell; } CtHdPiece;
+// `rgba`: its own colours, drawn for the palette `pal` (NULL: the entry's palette alone); `keep`: what the palette's change since leaves of
+// their distance from each of its colours (hdraster.c hdKeeps).
+typedef struct CtHdPiece { const uint8_t* px; int stride, scale; const uint8_t* cell; const uint8_t* rgba, * pal; uint16_t keep[16]; } CtHdPiece;
 typedef struct CtHdMix { const uint8_t* rgb; int both, sub, half; } CtHdMix;   // the screen a sprite's pixel is mixed into (RGB, 256 wide)
 typedef struct CtHdFrame {
   CtHdSource source;
