@@ -1086,6 +1086,7 @@ void battleCounterArmROM(CtBattleHost* h, int n, const int* list) {
   s[BR_COUNTER_ARMED] = 0;
   if ((s[BR_BATTLE_FLAGS] & 0x20) || !b2c0) return;                               // C1/8640-8654
   if (a >= 3 && (s[battleBlock(a) + 0x1E] & 0x04)) return;               // C1/8657-866E
+  h->ctrLoopDue = 1;                                                     // (the loop runs, whoever is on its list: C1/8809)
   // The victims are the ROM's list, $AD8E copied into $B3AC (C1/8629-8635), not the action's own: an enemy's turn on a
   // header (C1/8E47 -> C1/AC57 with $AECC's bit-7 form, C1/AC2A) skips the $AD8E copy, so its list stays FF and nobody
   // counters (e.g. a guard calling a second guard, header 04 02 7D).

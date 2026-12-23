@@ -641,6 +641,7 @@ typedef struct CtBattleHost {
   int actCounter;             // the open action is a counter's (C1/8780): its span end arms no counter of its own
   int ctrPendSlot;            // a counter decoded (C1/8686-8E15 on the first free frame) whose window has not opened: -1
   int ctrTgt, ctrIsTech;      //   none; its target and kind, for battleOpenAction's reactive open
+  int ctrLoopDue;             // the action's close runs the counter loop C1/8671-8819 (its C1/8809 sweep is still due; 2 = a counter's own, held by a lifeline revive)
   int ctrDecodeF;             // the frame its decode ran (the countdown starts on the next)
   int ctrMsgHold, ctrMsgSlot, ctrMsgOp, ctrMsgTgt;   // a counter's tech name box (C1/9B35 -> CD/0295) still up: the rest of
                               //   its decode (C1/8DA4-8E15) waits for it -- frames left, the slot, its op and target

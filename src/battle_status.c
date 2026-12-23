@@ -561,7 +561,7 @@ void battleTurnCancelEx(CtBattleHost* h, int k, int dequeue, int poppedItem) {
 // C1/B575 + FD/A95F: each seat's command is a group (the seat, and the co-actors a dual/triple tech's record names in the
 // nibbles of $93F3 / $93FA / $9401 -- FF, none, for every single command; FD/B7E1 stages the FF), and a group with any
 // disabled member marks every member's $B3E7..$B3E9; FD/A95F then runs FD/A8FE for each marked seat.
-static void battleDisabledSweepB575(CtBattleHost* h) {
+void battleDisabledSweepB575(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int i = 0; i < 9; i++) s[BR_CMD_GROUP_SEATS + i] = 0xFF;                // B575-B580
   s[BR_CMD_GROUP_SEATS] = 0; s[BR_CMD_GROUP_SEATS + 3] = 1; s[BR_CMD_GROUP_SEATS + 6] = 2;                     // B582-B58B

@@ -299,11 +299,8 @@ frame, a new one every 40 frames, so each changes into the next): the seven stat
 462 icons from the OAM, 0 with a pixel, a colour, a palette or a priority unlike the painter's; 210 of 210 pictures of
 f590-f799 the cartridge's. Pinned: fight-status-icons-from-the-oam-vs-rule-cartridge.
 
-**Found on the way, not changed here.** Icon state 3 (block +0x21 / +0x26 bit 7) also repaints two colours of the seat's
-palette row: C1/3107-313D copies 24 bytes `$2102,Y` -> `$2302,Y` and stores CC:F77B-F77E (`7F25 5604`) at `$2306,Y`. The port
-does not (battle_status_render.md: "not modelled"), before this change or after: from the frame that status shows, Marle's
-sleeves differ, 42 px (f809 on), 206 with Crono's too (f870 on). Written alone at f600 on Marle, 554 px on f610-f660, over
-Crono too, the same count with the build before; why it is more there was not looked for.
+**Found on the way, ported on 2026-12-23.** Icon state 3 (berserk) also repaints two colours of the seat's palette row,
+C1/3107-313D: battle_status_render.md, "The red of a berserk character", with the cause of the 554 px that Marle's row alone gave.
 
 ## Not measured
 

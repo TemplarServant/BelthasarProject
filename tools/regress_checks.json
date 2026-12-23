@@ -70923,6 +70923,77 @@
       ]
     },
     {
+      "name": "fight-berserk-colours-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/berserk_colour_cmp.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "saves/field_re/magus_fight_before.state",
+        "tools/berserk_colour_cmp.py",
+        "tools/status_icon_cmp.py"
+      ],
+      "expect": [
+        "berserk: one: 135 of 135 pictures are the cartridge's",
+        "berserk: two: 135 of 135 pictures are the cartridge's",
+        "berserk: two-come-and-go: 102 of 102 pictures are the cartridge's",
+        "berserk: two-one-falls: 101 of 101 pictures are the cartridge's",
+        "berserk: three: 231 of 231 pictures are the cartridge's",
+        "berserk: three-during-a-blow: 137 of 137 pictures are the cartridge's",
+        "berserk: two-during-a-blow: 162 of 162 pictures are the cartridge's",
+        "berserk: one-under-a-spell: 111 of 111 pictures are the cartridge's"
+      ],
+      "pin": [
+        "^berserk: "
+      ],
+      "tier": "full",
+      "timeout_s": 400,
+      "note_pass": "a berserk character's red and his turns, one to three seats, coming, lasting and going: the cartridge's pictures",
+      "notes": "disasm/notes/battle_status_render.md, last section. The status is written on both sides on the same frame; each side then plays by itself.",
+      "mutations": [
+        {
+          "file": "src/battle_hud.c",
+          "find": "s[BR_STATUS_ICON_STATE3 + cmb]++; battleBerserkRow(h, cmb); break;",
+          "replace": "s[BR_STATUS_ICON_STATE3 + cmb]++; break;",
+          "why": "the colours never come (C1/3107-313D)"
+        },
+        {
+          "file": "src/battle_hud.c",
+          "find": "  s[0x80] = (uint8_t)row; s[0x81] = 0;   ",
+          "replace": "  s[0x80] = 0; s[0x81] = 0;   ",
+          "why": "C1/3113 leaves no row in $80: C1/2F05 does not publish the pose of a waiting seat (case one)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "{ h->ctrLoopDue = 0; battleDisabledSweepB575(h); }   // C1/8809",
+          "replace": "{ h->ctrLoopDue = 0; }   // C1/8809",
+          "why": "no C1/B575 at the end of a list entry: a berserk keeps the turn he had (case two-during-a-blow)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "if (h->enCounterDelay[k] > 0 && h->enCounterK[k] == 0) return;",
+          "replace": "if (0) return;",
+          "why": "the sweep before the enemy's counter, not after it (the two during-a-blow cases)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "{ battleUploadE3F8(h); battleSeatTilesE510(h); }",
+          "replace": "{ battleUploadE3F8(h); }",
+          "why": "CF/E510 ships nothing: a felled seat's pose over the old tiles (case two-one-falls)"
+        },
+        {
+          "file": "src/battle_pc.c",
+          "find": "if (gPassFeetHost == h && gPassFeetFrame == h->frames) {",
+          "replace": "if (0) {",
+          "why": "the menu pass reads the feet before the NMI's step: the frame trails a walking chooser (case three)"
+        }
+      ]
+    },
+    {
       "name": "fight-status-icons-from-the-oam-vs-rule-cartridge",
       "argv": [
         "python",
@@ -70936,7 +71007,7 @@
         "tools/status_icon_cmp.py"
       ],
       "expect": [
-        "status-icon: f590-f799: 210 of 210 pictures are the cartridge's (and 9 of 81 after the last status); the OAM shows icon tiles 1A0=21 1A4=32 1A6=48 1A8=52 1AA=47 1AC=40 1AE=18 1C0=14 1C4=32 1C6=40 1C8=34 1CA=28 1CC=32 1CE=14",
+        "status-icon: f590-f799: 210 of 210 pictures are the cartridge's (and 81 of 81 after the last status); the OAM shows icon tiles 1A0=21 1A4=32 1A6=48 1A8=52 1AA=47 1AC=40 1AE=18 1C0=14 1C4=32 1C6=40 1C8=34 1CA=28 1CC=32 1CE=14",
         "status-icon: port: icons from the OAM 462, left the painter's 0; unlike the painter's: px 0 rgb 0 pal 0 prio 0"
       ],
       "pin": [
@@ -70945,7 +71016,7 @@
       "tier": "full",
       "timeout_s": 300,
       "note_pass": "the seven statuses with an icon, each changing into the next, drawn from the OAM: the cartridge's pictures",
-      "notes": "disasm/notes/object_list_above_oam.md sec. 8.2. The 9 of 81: the last status also repaints two colours of the seat's palette row (C1/3107-313D), which the port does not do; re-pin when it does.",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 8.2. The last status also repaints two colours of the seat's palette row (C1/3107-313D): 9 of 81 until 2026-12-23, when the port got it (battle_status_render.md, last section).",
       "mutations": [
         {
           "file": "src/field_bpieces_oam.c",
