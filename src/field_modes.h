@@ -15,7 +15,7 @@ int fieldModeSeqHdma(int argc, char** argv, int i);
 int fieldModeSeqTimeline(int argc, char** argv, int i);
 int fieldModeWinGradTest(int argc, char** argv, int i);
 int fieldModeTechTest(int argc, char** argv, int i);
-int fieldModeArt(const char* datpath, int argc, char** argv, int i);
+int fieldModeArt(int argc, char** argv);
 int fieldModeEquipTest(int argc, char** argv, int i);
 int fieldModeItemTest(int argc, char** argv, int i);
 

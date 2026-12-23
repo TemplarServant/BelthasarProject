@@ -26,10 +26,12 @@ the choices of P6's first art pack. The mandate, the timing rule and the terms o
 - **Colours of a picture's own** (step 5, the same day). A picture that kept the sheet's palette says places in it; any other
   shows its own colours, with as many levels of transparency as the file has. The file decides, not an option in
   `pack.ini`, so a pack can mix the two and what an artist saves is what shows. A palette change of the game reaches such
-  a pixel through the nearest of the figure's twelve colours: a channel that went from `was` to `is` below it scales the
-  pixel's by `is / was`, one that went above scales its distance from white alike. Fades to black and to white come out
-  right, and a pixel of the figure's own colour comes out exact. Rejected: adding the difference (a fade to black leaves
-  the brighter shades grey), and showing the colours unchanged (a figure in a dark room would glow).
+  a pixel through the nearest of the figure's twelve colours: the pixel takes that colour's change and keeps its distance
+  from it, times what the change left of the colour's light (or of its distance from white, the smaller). A fade of the whole
+  palette comes out as if the picture had been in it, black gives black and white white whatever the pixel's colour, and a
+  pixel of the figure's own colour comes out exact. Rejected: the same channel by channel (the first form: a channel that
+  is 0 in the followed colour never changes, so a figure faded to black kept a green ghost), adding the difference (a fade
+  to black leaves the brighter shades grey), and showing the colours unchanged (a figure in a dark room would glow).
 - A picture has the frame's box and stays inside the game's 16x16 pieces, which is what says where it shows and what covers
   it. A file of another size is refused and named, never stretched.
 - A figure is drawn whole from the pack or whole from the game.

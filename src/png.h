@@ -4,16 +4,18 @@
 #ifndef CT_PNG_H
 #define CT_PNG_H
 #include <stdint.h>
+#include <stdio.h>
 
 typedef struct CtPng {                     // a picture; CtPngFree
   uint8_t* rgba;                           // its colours, four bytes a pixel (16-bit samples: their high byte)
   uint8_t* index;                          // an indexed picture's own indexes, a byte each; NULL for the other kinds
   uint8_t plte[256 * 3]; int colours;      // ...and its palette
+  int clears;                              // the file says what is transparent (else nothing is)
 } CtPng;
 // Reads a picture of exactly w x h, of any kind but interlaced. NULL, or why the file is refused; `got` receives the
 // picture's own size where that is the reason (else 0 x 0).
-const char* CtPngRead(const char* path, int w, int h, CtPng* out, int got[2]);
+const char* CtPngRead(FILE* f, int w, int h, CtPng* out, int got[2]);
 void CtPngFree(CtPng* p);
 // Writes `px` (indexes 0-15) with the palette `rgb` (16 RGB); index 0 is transparent. 1 = written.
-int CtPngWrite(const char* path, int w, int h, const uint8_t* px, const uint8_t rgb[48]);
+int CtPngWrite(FILE* f, int w, int h, const uint8_t* px, const uint8_t rgb[48]);
 #endif
