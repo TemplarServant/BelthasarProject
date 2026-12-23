@@ -2110,7 +2110,8 @@ int main(int argc, char** argv) {
     // (C2/3605-3614) and the dispatch C2/23DB sends 9 to C2/251E, whose C2/2545-2552 picks mode 5 for it: the overworld's
     // fade and stash, no C0/011B and no $0407 (menuExchOn 3). menu2_form_screen.md.
     if (fm->inWorld && fm->s7[MR_WORLD_LOOP_STATE] == 9 && fm->menuPhase == 0 && !fm->battlePhase && !fm->gameOver && fm->menuFb && !fm->fade && !fm->pendKind) {
-      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(NULL, fm->inWorld); fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;
+      fm->menuPhase = 1; fm->menuT = 1; fm->menuScreen = 0x07; fm->menuExchOn = 3; fm->menuExch68 = 0;   // (1: the pass before stored the 9)
+      CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);                    // C2/2522-2527, after that pass
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d overworld Y ($027C = 9) -> mode 5, screen $07\n", fm->frameNo);
     }
     {

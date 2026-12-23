@@ -987,9 +987,10 @@ the Displays with its first cast, Confuse does about 1200 a round, and she falls
 box, `$7F013B` bit 4, the Terra Arm and the Crisis Arm (ops CA 38 / CA 39), the lines of Robo and Magus, and op E1 at
 0x09F1 to 1F2 (2300 A.D.), the wrecked dome and the Epoch. 3000 G, Robo to level 38. **SAME** on both clocks, every
 change on the same frame, the end picture 0 px (port -1). The grade looks at the end picture only; a comparison of the
-pictures inside the leg (every 8th to 20th frame, the return from the fight frame by frame) found three port errors, all
-OPEN (reported 2026-12-22, not fixed here). Picture N is the one after N frames; `--monitor`'s row for the same frame is
-N - 1:
+pictures inside the leg (every 8th to 20th frame, the return from the fight frame by frame) found three port errors,
+reported 2026-12-22 and all three FIXED 2026-12-23 in https://github.com/TemplarServant/BelthasarProject/pull/416 (what is
+said below of the port is the port before it; after it the same pictures are 0 px). Picture N is the one after N frames;
+`--monitor`'s row for the same frame is N - 1:
 - **The Displays' beam comes back after the fight** (loc 10C, from the port's picture f11037 until the fade-out;
   1900-9200 px a picture). Before the fight op FE (C0/3F26) and `F1 68 00` (C0/3D07) leave the quad window on with
   `$0BE0` = 17 and `$0121` = 68. The fight's return C0/0304 calls `JSR C0/A33B` at C0/0316, which decodes the whole map
@@ -1009,6 +1010,41 @@ N - 1:
   to the first (snes/ppu.c), so the lowest slot's tile goes, here slot 13, the first digit. The port has the same rule
   (src/field.c `battleObjCellLimits`) but takes the last recorded piece as the lowest slot, and `battleFxPopupRender`
   (src/battle_draw.c) records the digits left to right: it loses the last digit.
+
+`137w_sun_palace` (16720 frames, from 137v's end, 2026-12-23): the Sun Stone, first part. It was the cheapest quest left to
+reach: 137v ends beside the Epoch on 1F2, and 2300 A.D.'s entrance list holds the Sun Palace (0FB) with no story gate on the
+way, while the Giant's Claw and the Northern Ruins each need an errand in 600 A.D. first. Down to the Epoch, a short flight
+left and down, and off it on the palace's island. Y: the party exchange, Ayla for Crono (03 00 06 -> 03 05 06). X: the Terra
+Arm and the Ruby Vest (fire) on, a Shelter (C8 13 -> 12). In 0FB up to the light: the Son of Sun (12000 HP) and five flames
+(30000 HP each). Its script marks one flame at random (tech B1) and the shuffle AD sets that flame's `+$3C` to 62: a plain
+attack on it goes through to the body (about 215), one on any other flame is answered with fire; the body falls at 10000 HP
+or less. The marked flame is read off the cartridge's blocks before each round here; the pad is fixed, and it holds because
+the rolls are the cartridge's. Then the Moon Stone (item DE) from (16, 10) facing up, `$7F013A` = 03, and out to 1F2. Gold
+150874 -> 152874. **SAME** on both clocks, every change on the same frame but the last hand-back of control (f16095 for
+f16094), the end picture 0 px (port -1). A comparison of the pictures inside the leg found two port errors, both fixed in
+this branch and both of the menu on the overworld:
+- **The menu after a party exchange took the exchange's song task again**: 71 black frames for 40, and song `14 3E` posted.
+  The mode is the call's (C2/2545-2550); the port's switch outlived the visit. menu2_form_screen.md 2.14.
+- **Every overworld menu moved the map two or three passes on**, and its fades were a host clock: menu2_overworld_entry.md,
+  "The two waits". 3,350-4,044 px of dust in every picture on 1F2 after a menu; 0 now.
+
+`137x_moon_stone_left` (5530 frames, from 137w's end, 2026-12-23): the gauge five steps down to 65,000,000 B.C. (1F3), the
+Sun Keep (147): A on the light, "Leave the Moon Stone?", DE leaves the bag and `$7F013A` bit 2 is on. The gauge three steps
+up to 1000 A.D. (1F0) and into its Sun Keep (040): the stone is gone, bit 3, `$7F0139` bit 0. Back out. **SAME** on both
+clocks, the end picture 0 px (port -1).
+
+`137y_moon_stone_back` (8205 frames, from 137x's end, 2026-12-23): the elder of Porre has the stone. The Snail Stop (035)
+sells the Jerky for 9900 G (gold 142974); in 600 A.D. (1F1) the mother in 09A asks for it, and the second answer, "I'll give
+it to you.", sets `$7F01D2` bit 2 (sold, the elder keeps the stone). Back in 1000 A.D. the elder (032) gives the Moon Stone
+back by his boxes: DE, `$7F013A` bit 3 off and bit 4 on (17). **SAME** on both clocks, the end picture 0 px (port -1).
+
+`137z_sun_stone` (8504 frames, from 137y's end, 2026-12-23): 040 again, the stone left once more (bit 5); the gauge two steps
+up to 2300 A.D., Y: Lucca for Ayla (0FF's altar asks for her: the scene runs only with Lucca in the party); the Sun Keep
+(0FF): the Sun Stone (item DF, bit 6) and op DF to Lucca's house (004), her scene by its boxes: the WonderShot (28)
+and the Sun Shades (BA), `$7F013A` = F7, and op E1 to 1F0 beside the Epoch, party 03 02 06. **SAME** on both clocks, the end
+picture 0 px (port -1). Pictures sampled along the four legs with both fixes in (every 60 to 160 frames): 109, 69, 119 and
+131, all 0 px but one -- f3810 of 137z, 4004 px, the walk after the exchange, whose return is two frames late in the port
+(the song's upload, the timing class). No port error in 137x-137z.
 
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their

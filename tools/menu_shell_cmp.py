@@ -18,6 +18,9 @@ during frame L-1: port frame F is `--peek` at F+2 (the alignment of tools/menu_a
 the menu and the field walk agrees on it). The drives press on the frame the cartridge reads the press (its pad latch,
 C2/84D2, is read one frame after the button goes down), so port frame F is oracle frame F. The x-menu and shop-close
 drives run through the reload and the field's fade-in (disasm/notes/menu_shell_timing.md sec. 10).
+The overworld's own frames (the ow-menu drive before the switch and from the RTL on) pair at F+1, the world module's
+alignment (tools/epoch_board_cmp.py, disasm/notes/ow_time_gauge.md sec. 6): its fade is the world's object's, on the
+frame of the picture it dims (menu2_overworld_entry.md, "The two waits").
 
     menu-shell: <drive> f<A>-f<B>: <N> frame(s) differ [f..: oracle x port y, ...]
 """
@@ -45,10 +48,19 @@ DRIVES = [
     # the X menu on the overworld (menu_audit_cmp.py's owsave presses): the world's fade object, C2/2E23's stash, the
     # shell, the Save tab, then B, B -- the menu's fade, C2/2E72 + C2/2C93's black window, the world's fade-in object.
     # The world's own picture differs (the port's seed enters it through a load), so the level is each side's own.
+    # Its frames outside the menu pair at F+1 (WORLD).
     ('ow-menu', 'saves/ow_w0.state', 'saves/field_re/ow_w0.lakewram', 1,
      '0:80,200:2,0:48,40:2,0:38,100:2,0:78,1:2,0:38,1:2,0:68', 'n:81,m:1,n:49,l:1,n:39,a:1,n:79,b:1,n:39,b:1,n:68',
      (78, 356), 78, 200, 101, 299),
 ]
+
+
+WORLD = {'ow-menu'}                   # the drives whose frames outside the menu are the overworld's
+
+
+def peek_at(name, f, sw, rtl):
+    """The --peek length that shows port frame `f`: F+2 on the field and in the menu, F+1 on the world."""
+    return f + (1 if name in WORLD and (f < sw or f >= rtl) else 2)
 
 
 def luma(path, oracle):
@@ -63,13 +75,14 @@ def luma(path, oracle):
     return tot / (256 * 224)
 
 
-def oracle_frames(state, script, frames, tag):
-    """Peek after F+2 frames = the cartridge's display of frame F's state, on the logical oracle; every frame from one
-    run (PEEK_SHOTS, tools/ctlib/peekshots.py: the same bytes as a --peek cut to F+2)."""
+def oracle_frames(state, script, frames, tag, sw, rtl):
+    """Peek after F+2 frames (peek_at) = the cartridge's display of frame F's state, on the logical oracle; every frame
+    from one run (PEEK_SHOTS, tools/ctlib/peekshots.py: the same bytes as a --peek cut to F+2)."""
     env = dict(os.environ, CT_ORACLE_LOGICAL='1')
-    got = peekshots.shots(state, script, [f + 2 for f in frames], env=env,
+    at = {f: peek_at(tag, f, sw, rtl) for f in frames}
+    got = peekshots.shots(state, script, sorted(set(at.values())), env=env,
                           prefix=os.path.join(ROOT, 'build', '_mshell_o_%s' % tag))
-    out = {f: luma(got[f + 2], True) for f in frames}
+    out = {f: luma(got[at[f]], True) for f in frames}
     peekshots.clean(got)
     return out
 
@@ -90,7 +103,7 @@ def port_frames(seed, scene, walk, frames, tag, state=None):
 def main():
     for name, ostate, seed, scene, obtn, pwalk, (a, b), fref, mref, sw, rtl in DRIVES:
         frames = sorted(set(list(range(a, b + 1)) + [fref, mref]))
-        ol = oracle_frames(ostate, obtn, frames, name)
+        ol = oracle_frames(ostate, obtn, frames, name, sw, rtl)
         pl = port_frames(seed, scene, pwalk, frames, name, state=ostate)
         bad = []
         for f in range(a, b + 1):

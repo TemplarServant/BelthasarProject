@@ -1322,6 +1322,20 @@ The fight itself (cartridge f35351-f39421) is not graded -- its exit's length is
 that both come back on the same value (the `free:` line, outside the pin, says how many frames apart). Full tier (~45 s
 with the state cached, ~4 min the first time). Re-pin only when leg 118's pad changes in the route.
 
+### leg-window-overworld-menu-after-the-exchange-vs-cartridge (`tools/leg_window_cmp.py overworld-menu-after-the-exchange`)
+
+Leg 137w, 2300 A.D., f700 + 600: the party exchange with Y (f842), then the menu with X (f1184). Graded: `$027C` (05 at the
+press) and the menu's brightness `$0D10`, step by step from the press on: 40 frames of black, then the fade-in. The mode is
+the call's (C2/2545-2550), so nothing of the exchange may reach the next visit. disasm/notes/menu2_form_screen.md 2.14.
+
+### leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge (`tools/leg_window_cmp.py overworld-menu-fades-are-the-worlds-objects`)
+
+The same leg, f700 + 480: the overworld menu block C2/251E around the exchange. Graded, frame for frame: `$1C` / `$1D` (the
+fade objects C2:2EC1 and C2:2EC4), the dust's `$24` and its wave's phase `$01E2` (one step per pass of the map's objects),
+and the sea's four colours in the CGRAM shadow (`$0968`). 17 passes on the way in, none while the NMI is off, 17 on the way
+back, the sea from its first colours. The menu between them (f864-f1138) is not graded; its `free:` line says the port comes
+back a frame later (the exchange's song), outside the pin. disasm/notes/menu2_overworld_entry.md, "The two waits".
+
 ### leg-window-menu-return-vs-cartridge (`tools/leg_window_cmp.py menu-return`)
 
 The second window: leg 119, room 19B of the Ocean Palace, f20 + 1880. The pad opens the menu at f30, the Form screen puts
