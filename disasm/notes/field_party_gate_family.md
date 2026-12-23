@@ -233,7 +233,7 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
 
   ```
   ...and the C mirror of `$1100,X` follows every move mode the family wrote: 0xD4 / 0xD6's leaver (C0/39CA and C0/3A07s arm,
-  `LDA #03 / STA $1100,X`) is no longer a follower to the conga (CtSceneUpdateFollowers picks members by sc->mode),
+  `LDA #03 / STA $1100,X`) is no longer a follower to the conga (CtSceneUpdateFollowers picks members by `$1100,X`, `vmMode`; the C mirror `sc->mode` is gone since 2026-12-23),
   as C0/3002 sees it (`300F LDA $1100,X`: 3 and up return). MEASURED on the rule's cartridge, playthrough leg 104
   (the dactyls' flight, loc 12D): object 6 leaves the party on f89037 (`$110C` 01 -> 03) and keeps the static
   pose `AC 6A` gives it (`$168C` = FF); the port ran the follower's hold arm on it (C0/9F6F -> A1E9 -> A211: 00), its

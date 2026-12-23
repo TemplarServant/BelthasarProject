@@ -3292,9 +3292,9 @@ oracle=3F` included. The `$16xx` anim timers are a separate defect and still ope
   survives a frame because the runner hit its raster deadline mid-list.
 - The **period** still lives in `moveAnim`, not `$1000`: the fresh-spawn default 4 is a modelled value
   the port never stores, so `$1000` is only authoritative on a WRAM-seeded scene.
-- The live load ops (0x80-0x83) update `sc->mode[]` but **not** WRAM `$1100`. The `5A06` gate therefore
-  reads the mirror. `C0/5BD5`'s ported scan reads the WRAM copy, so on a scene that live-loads an
-  object those two disagree. Pre-existing, and now written down.
+- ~~The live load ops (0x80-0x83) update `sc->mode[]` but not WRAM `$1100`.~~ Closed: the load ops run the graded body,
+  which stores `$1100,X`, and since 2026-12-23 there is no mirror (`vmMode` reads the byte). Before it was taken out the
+  two were compared at every read: equal over the attract demo (9,000 frames) and the 512 scenes (240 frames each).
 
 ## The plumbing bug that came with it, and why the suite caught it and the oracle did not
 
@@ -3475,3 +3475,24 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   (C0/00C4), so the countdown was already reloaded from the old period this frame and the new one must
   replace it. A carries the pause bit into both stores, unmasked, as in the ROM.
   ```
+
+## 2026-12-23: the position has one storage
+
+`CtScene.fx/fy` (doubles, committed to `$1800/$1880,X` at the end of the movers' pass) are gone: `vmPosX` / `vmPosY` read the
+words and every writer stores them at once, as the ROM does. Where the text above says "the live `sc->fx/fy`", read the
+words.
+
+* Compared before the change, at every read, over the demo and the 512 scenes. The two differed in three ways: an object with
+  no place yet (the C API still answers 0, 0 for it); a step taken and not committed yet; and the sign -- `8B FF FF` parks an
+  object at FF80 / FFFF, which the copy read as 4088, and a figure that walks out past the room's first tile as -8.
+* The words are read signed. An object parked on tile (FF, FF) is off the map for the mods' extra lines
+  (`CtSceneActorInRoom`); all 92 parked objects of the 512 scenes are off on both axes.
+* Compared after it, against main: the demo (4,546 pictures, plain) and, with the mods on, the demo's first 3,200 frames (641
+  pictures) and the 512 scenes (240 frames, every 20th): 0 differ. `--vmdiff`'s write mask still claims a placed object's
+  position on every frame.
+
+**The lead's step is the exception to "the word is the position".** The host moves the lead before the tick, in C0/881E's slot,
+where the ROM only computes the step (`$1D32 / $1D33`); C0/A810 adds it to `$1800 / $1880,X` after the event pass. So the step is
+held (`g_leadHeld`, src/ct_vm.c) and reaches his words at A810's place. It shows when a song's upload parks the pass: on the
+Telepod capture his word stands for 39 frames and then takes the step (check
+`field-lead-walks-only-on-his-b0-ticket-vs-rule-cartridge`, case `song`).

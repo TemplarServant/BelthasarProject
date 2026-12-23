@@ -72,7 +72,8 @@ struct CtScene {
   int ownMem;
   CtVmActor actors[64];
   CtSS st[64];
-  double fx[64], fy[64], mxUnused[64], myUnused[64];   // the position (px); the step's velocity is $1900 / $1980,X
+  double fxUnused[64], fyUnused[64], mxUnused[64], myUnused[64];   // (the position is $1800 / $1880,X: vmPosX / vmPosY; the
+                                              // step's velocity is $1900 / $1980,X)
   int mspd[64], coll[64], collMap[64], c1C81[64];  // unused: the speed is $1A00,X, the collision gates $1C80,X and
                                               // the snap byte $1C81,X, in `mem`; kept so the debug scene states
                                               // (CtSceneSaveState) keep their layout
@@ -94,10 +95,7 @@ struct CtScene {
   int camAutoWarned;                          // one-shot log guard for the dormant $01BC auto-scroll (open)
   uint8_t atB0[64];                           // this object's visit last ran op 0xB0 (C0/3002, where the lead's
                                               // C0/9E84 runs) -- CtSceneActorAtB0
-  int mode[64];                               // $1100,X per-object move mode (the C0/A819 dispatch key): <3 ->
-                                              // AAFD smooth (lead/follower PCs), 3..6 -> AA07 $7F0B00 lifecycle
-                                              // (scripted NPCs/sparkles), 7 camera, 0x80 idle. Seeded from
-                                              // actors[].moveMode at create, overridden from WRAM in the seed.
+  int modeUnused[64];                         // (the move mode is $1100,X: vmMode)
   int b00[64];                                // unused: the step's latch is $7F0B00,X; read only to load a debug
                                               // state older than v6 (CtSceneLoadState)
   int vecMove[64];                            // 1 = the active move is a vector move (op 0x9C/0x9D): the ROM
@@ -213,6 +211,17 @@ struct CtScene {
                                // barrier + E3 01 restore control. -1 = none.
   int d9Base;                  // body-offset of op 0xD9's first walk program ($7F3720 = IP 171F; slot k at +0x20*k).
 };
+
+// The move mode `$1100,X`, the key of the per-frame dispatch C0/A819: 0 the lead, 1 / 2 the followers, 3..6 scripted (AA07),
+// 7 the camera's window only (A947), bit 7 removed or not in the party. (CtVmActor.moveMode is unused.)
+static inline int vmMode(const CtScene* sc, int n) { return sc->mem->s[FV_OBJ_STATE + n * 2]; }
+// The position `$1800,X` / `$1880,X` (12.4), in pixels: signed, since a figure that walks out past the room's first tile has
+// the word FFxx. What a caller sets is
+// cut to sixteenths.
+static inline double vmPosX(const CtScene* sc, int n) { const uint8_t* p = sc->mem->s + 0x1800 + n * 2; return (int16_t)(p[0] | p[1] << 8) / 16.0; }
+static inline double vmPosY(const CtScene* sc, int n) { const uint8_t* p = sc->mem->s + 0x1880 + n * 2; return (int16_t)(p[0] | p[1] << 8) / 16.0; }
+static inline void vmPosSetX(CtScene* sc, int n, double x) { w16(sc->mem, 0x7E1800u + (uint32_t)n * 2, (int)(x * 16.0) & 0xFFFF); }
+static inline void vmPosSetY(CtScene* sc, int n, double y) { w16(sc->mem, 0x7E1880u + (uint32_t)n * 2, (int)(y * 16.0) & 0xFFFF); }
 
 // ---- ct_vm.c's per-pass state the ct_vm*.c files share ----
 extern uint8_t g_ranB0[64], g_landedB0[64];   // op 0xB0 / 0xAF dispatched / landed on in this frame's pass

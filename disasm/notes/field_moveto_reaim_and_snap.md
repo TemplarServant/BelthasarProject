@@ -416,5 +416,5 @@ Detail that stood as comments in `src/ct_vm.c`; the code keeps the ROM reference
   into both $1A01 and $7F0B00. Positive = AA07 free-integrates the issue frame (crossing at most one tile), then
   clears $7F0B00 to 0, so the following frames clamp at the next tile edge: the mover advances tile by tile and
   rests on the sub-tile where its velocity lands (the centre snap is the separate $1C81 path). Whether the clamp
-  applies is the object's $1100 move mode (sc->mode[], dispatched in run_tasks), not who issued the move.
+  applies is the object's $1100 move mode (`vmMode`, dispatched in run_tasks), not who issued the move.
   ```

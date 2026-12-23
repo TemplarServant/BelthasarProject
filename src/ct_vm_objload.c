@@ -177,7 +177,7 @@ void vmFadeOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHRet* h) {
 // The object loaders, ops 0x57 / 0x5C / 0x62 / 0x68 / 0x6A / 0x6C / 0x6D and 0x80 (the PCs, C0/41E4..4214, C0/421E -> C0/426A),
 // 0x81 / 0x82 (the NPCs, C0/4476, C0/4590) and 0x83 (a field enemy, C0/46DF), run move.c's CtVmLoaderFamily, the graded
 // body (F11): the descriptor walk, the sheet's allocation and decompression into the $7F heap, the party slot's arms and
-// their placement. This mirrors the C fields from the bytes it stored: the mode ($1100,X), the solidity ($1B01 bit 0), the
+// their placement. This mirrors the C fields from the bytes it stored: the solidity ($1B01 bit 0), the
 // facing ($1600) and, for a follower PC, the position its arm copied from the lead ($1800 / $1880). `sc` is NULL in the
 // init pass; there the lead PC's placement is the host's (field.c places it at the arrival after CtSceneCreate), so its C
 // position stays unset. pc_loader_op80.md, object_loader.md.
@@ -187,21 +187,20 @@ void vmLoaderOp(CtScene* sc, Mem* m, CtVmActor* a, const uint8_t* B, int hdr, in
   int pc = (op == 0x80) ? B[addr + 1] : CtScenePcLoaderId(op);
   a->sprite = pc >= 0 ? pc : op == 0x81 ? B[addr + 1] : op == 0x82 ? B[addr + 1] + 7 : B[addr + 1] + 256;
   a->defined = 1;
-  a->moveMode = m->s[FV_OBJ_STATE + X]; if (sc) sc->mode[obj] = a->moveMode;
+  const int mode = m->s[FV_OBJ_STATE + X];
   a->solid = m->s[FV_OBJ_SOLID + X] & 1;
   if (pc < 0) {                                       // the NPC and enemy loaders: no $1A81 write (a hide stands)
     a->dead = 0; a->facing = m->s[FV_OBJ_FACING + X] & 3; return;
   }
-  if (a->moveMode == 0x80) return;                    // C0/428C, not in the party: $1100 = 80 and $1101 only
+  if (mode == 0x80) return;                    // C0/428C, not in the party: $1100 = 80 and $1101 only
   a->draw = 0; a->dead = 0; a->moveAnim = 1; a->facing = m->s[FV_OBJ_FACING + X] & 3;
-  if (a->moveMode == 0) {                             // C0/42B8, the lead's arrival arm
+  if (mode == 0) {                             // C0/42B8, the lead's arrival arm
     if (!sc) { a->hasPos = 0; a->px16 = a->py16 = -1; a->x = a->y = 0; }   // the arrival is the host's to place
     return;
   }
   a->px16 = m->s[MR_FIELD_OBJ_X + X] | (m->s[MR_FIELD_OBJ_X + 1 + X] << 8);   // C0/4356-4386 (or the default placement 438A)
   a->py16 = m->s[MR_FIELD_OBJ_Y + X] | (m->s[MR_FIELD_OBJ_Y + 1 + X] << 8);
   a->x = a->px16 >> 4; a->y = a->py16 >> 4; a->hasPos = 1;
-  if (sc) { sc->fx[obj] = a->px16 / 16.0; sc->fy[obj] = a->py16 / 16.0; }
   if (getenv("CT_FOLDBG")) {                          // the arm's own leader byte, C0/435C LDA $97
     int lead = m->s[FV_PARTY_LEAD];
     if (lead & 0x80)

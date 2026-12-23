@@ -68,7 +68,7 @@ int CtVmMoveTrace(CtScene* sc, int obj, int op, int addr, const char* where) {
   printf("mv[%d] %-7s op=%02X @%04X cyc=%d task=%d mspd=%02X mode=%02X b00=%d pos=(%.2f,%.2f) "
          "v=(%.3f,%.3f) moveAnim=%d c1C81=%02X\n",
          obj, where, op, addr, sc->mem->s[FV_OBJ_STEP_TICKET + obj * 2], sc->hasTask[obj], sc->mem->s[FV_OBJ_SPEED + obj * 2],
-         sc->mode[obj], (int8_t)sc->mem->s[FV_OBJ_STEP_FREE + obj * 2], sc->fx[obj], sc->fy[obj],
+         vmMode(sc, obj), (int8_t)sc->mem->s[FV_OBJ_STEP_FREE + obj * 2], vmPosX(sc, obj), vmPosY(sc, obj),
          (int8_t)sc->mem->s[FV_OBJ_VEL_X + obj * 2] / 16.0, (int8_t)sc->mem->s[FV_OBJ_VEL_Y + obj * 2] / 16.0,
          sc->actors[obj].moveAnim, sc->mem->s[FV_OBJ_SNAP_FLAGS + obj * 2]);
   return 1;                                          // always true: it is a probe inside an `if`
@@ -86,9 +86,6 @@ int moveOp(CtScene* sc, CtSS* s, int obj, int addr, uint8_t op) {
   int busy = m->s[FV_OBJ_STEP_TICKET + X], play = m->s[FV_OBJ_ANIM_PLAY + X], roll = m->s[FR_RANDOM_CURSOR];
   CtVmMoveTrace(sc, obj, op, addr, "enter");
   if (obj < 64) gUnplMover[obj] = (uint8_t)!a->hasPos;
-  if (!a->hasPos) {                                                 // the words the init left (C0/5239-5240 read them)
-    sc->fx[obj] = r16(m, 0x7E1800u + X) / 16.0; sc->fy[obj] = r16(m, 0x7E1880u + X) / 16.0;
-  }
   if (!busy && (op == 0x95 || op == 0xB6 || op == 0x9F || op == 0x99 || op == 0x8F))
     (void)vmSlotTarget(m, op, B[addr + 1]);                         // CT_SLOTTRACE's line for LDA $97,X (no effect)
   CtHRet h;
@@ -119,7 +116,7 @@ void reqScratch(CtScene* sc, int op, int tgt, int pr) {
   uint32_t X = (uint32_t)tgt * 2;
   if (r8(sc->mem, 0x7E1C01 + X)) return;                         // 5FC3 / 608B / 6127 BNE
   if (tgt < 0 || tgt >= sc->nobj) return;
-  if (sc->mode[tgt] & 0x80) return;                              // 5FC8 / 6090 / 612C `$1100,X` BMI
+  if (vmMode(sc, tgt) & 0x80) return;                              // 5FC8 / 6090 / 612C `$1100,X` BMI
   if (sc->actors[tgt].cadPause) return;                          // 5FCD / 6095 / 6131 `$1000,X` BMI
   int d9 = sc->st[tgt].prio;                                     // `$1C00,X` = $D9 (the port keeps it here, not in WRAM)
   if (pr == d9) return;                                          // 5FE7 / 60B0 / 614C BEQ
