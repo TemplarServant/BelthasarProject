@@ -3813,6 +3813,12 @@ int main(int argc, char** argv) {
         }
       }
       fieldTallBoxPlace(fm, (uint8_t*)shown, shownW, 0);   // (a box taken out of the view: its place, R5 -- before the settle)
+      if (fm->mot->valid && fm->battlePhase)         // (a fight's boxes stand on the screen, a pixel of the colour under it too)
+        for (int y = 0; y < CAMH; y++)
+          if (g_bBoxRow[y]) {
+            const size_t at = (size_t)y * shownW + (shownW > CAMW ? g_bwXc : 0);
+            memset(fm->mot->own + at, CT_MOT_FIXED, CAMW); memset(fm->mot->world + at, 0, CAMW);
+          }
       if (fm->mot->valid) CtMotSettle(fm->mot, g_motPic, shown, g_frameScreen.motLevel);
       if (fieldTallPresented(fm) && shownW == hostWideW()) {   // (the field's own picture: its extra lines, a mod -- R2; a fight's, R6)
         g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);

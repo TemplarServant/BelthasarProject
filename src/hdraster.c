@@ -258,7 +258,8 @@ void CtHdEach(CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, co
     for (int y = 0; y < k; y++)
       for (int x = 0; x < k; x++) {
         uint8_t rgb[3], mixed[3];
-        CtHdDot d = { (p % h->w) * k + x, (p / h->w) * k + y, hdSample(s, i, k, y, x, rgb), s->tag, hole, rgb };
+        CtHdDot d = { (p % h->w) * k + x, (p / h->w) * k + y, 0, s->tag, hole, rgb };
+        if (s->hd) d.alpha = hdSample(s, i, k, y, x, rgb); else if (s->px[i]) { d.alpha = 255; memcpy(rgb, s->pal + s->px[i] * 3, 3); }
         if (!d.alpha) continue;
         if (d.hole) d.rgb = h->under + p * 3;
         else if (s->prio == 3) d.own |= CT_MOT_FRONT;
