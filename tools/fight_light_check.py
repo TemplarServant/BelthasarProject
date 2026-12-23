@@ -11,7 +11,8 @@ A picture between only moves what the frames show, so such a pixel is one that a
 effect's light, it is a dark speck in it.
 `owners`: the same pictures against the ones whose figures are drawn again from their own art (CT_HDART=same), each at its
 combatant's place: a combatant whose owner was lost to the light stays behind and differs.
-Each line says how many pictures moved at all: a still fight shows nothing.
+Each line says how many pictures, and pixels of them, are not the frame's own: a combatant that lost its owner in both runs
+alike stands still in both, and only that count tells.
 """
 import os
 import subprocess
@@ -75,18 +76,20 @@ def check(what, fight):
             runs.append(start(other, fight, 128, CT_HDART='same'))
         for r in runs:
             r.wait(timeout=240)
-        moved = found = pictures = 0
+        moved = movedpx = found = pictures = 0
         for n in range(first, last + 1):
             p, now = picture(half, n), picture(whole, n)
-            moved += not np.array_equal(p, now)
+            px = int((p != now).any(-1).sum())
+            moved += px > 0
+            movedpx += px
             if what == 'owners':
                 off = int((p != picture(other, n)).any(-1).sum())
             else:
                 off = int((light(p) < darkest_near(np.minimum(light(now), light(picture(whole, n - 1))))).sum())
             found += off
             pictures += off > 0
-    print('fight-light: %s: %s: %d pictures between frames, %d of them moved; %s: %d px in %d pictures' % (
-        what, fight, last + 1 - first, moved,
+    print('fight-light: %s: %s: %d pictures between frames, %d of them moved (%d px); %s: %d px in %d pictures' % (
+        what, fight, last + 1 - first, moved, movedpx,
         'differ from the figures drawn apart' if what == 'owners' else 'darker than all around', found, pictures))
 
 

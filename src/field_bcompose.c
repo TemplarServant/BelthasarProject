@@ -527,7 +527,6 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     }
   }
   if (bMot) memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3);   // (finished: what changes from here on is drawn over the fight)
-  if (bMot && fm->hd) battleHdSettle(fm->hd, fb, g_motPic, wideX);
   if (held) {                                      // (the fight's last sprites are the world's: they stand where the view does)
     if (bMot) battleMotWiden(fm->mot, wide, wideW, wideX, NULL);
     for (int y = 0; y < CAMH; y++) memcpy(wide + ((size_t)y * wideW + wideX) * 3, fb + (size_t)y * CAMW * 3, (size_t)CAMW * 3);

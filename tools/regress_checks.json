@@ -33810,7 +33810,7 @@
         "173:1300/12:inverted:0-6",
         "173:1300/12:inverted~128@16:9",
         "19:300/5:inverted@21:9+saves/battle_re/forest_pre_wrapped.lakewram",
-        "135:385/11:inverted~128@16:9+saves/attract_zombor_pre.lakewram",
+        "135:760/1:inverted~128@16:9+saves/attract_zombor_pre.lakewram",
         "433:6832/28:inverted"
       ],
       "env": {},
@@ -33825,7 +33825,7 @@
         "hdart-check: 173:1300/12:inverted:0-6 ok: 109 pictures, 0 differ; 1301 figures (0 in the sides); kept: none; met: art, ROM sprite, no sprite",
         "hdart-check: 173:1300/12:inverted~128@16:9 ok: 109 pictures, 0 differ; 2602 figures (0 in the sides); kept: none; met: art, no sprite, between frames",
         "hdart-check: 19:300/5:inverted@21:9+saves/battle_re/forest_pre_wrapped.lakewram ok: 61 pictures, 0 differ; 1170 figures (0 in the sides); kept: other pixels 335; met: art, ROM sprite, covered, no sprite",
-        "hdart-check: 135:385/11:inverted~128@16:9+saves/attract_zombor_pre.lakewram ok: 36 pictures, 0 differ; 2045 figures (16 in the sides); kept: other pixels 17; met: art, ROM sprite, mixed, covered, no sprite, an overlay's, between frames",
+        "hdart-check: 135:760/1:inverted~128@16:9+saves/attract_zombor_pre.lakewram ok: 761 pictures, 0 differ; 3111 figures (62 in the sides); kept: other pixels 17; met: art, ROM sprite, mixed, covered, no sprite, an overlay's, between frames",
         "hdart-check: 433:6832/28:inverted ok: 248 pictures, 0 differ; 18733 figures (0 in the sides); kept: colour math 178; met: art, ROM sprite, covered, behind the map, no sprite, an overlay's"
       ],
       "pin": [
@@ -33833,7 +33833,7 @@
       ],
       "timeout_s": 600,
       "note_pass": "the same on the wide picture and between the ROM's frames, with the party's art alone, and from a fight's first picture",
-      "notes": "2026-12-23 (P6 step 7; a MOD). 433 is the attract demo to f6832: the boot's pictures of its fights are the field's last sprites (battleBootPieces), and from f6776 BG3 stands in front of a fight's figures. 135 ends at f385, inside the first effect over a figure (battleHdSettle); from f388 on, and at f350, the reference itself is short of a pixel between frames (issue #444).",
+      "notes": "2026-12-23 (P6 step 7; a MOD). 433 is the attract demo to f6832: the boot's pictures of its fights are the field's last sprites (battleBootPieces), and from f6776 BG3 stands in front of a fight's figures. 135 is every picture to f760, through the effects over the figures: until issue #444 was fixed the reference itself was short of a pixel between frames at f350 and from f388 on, and the case ended at f385.",
       "mutations": [
         {
           "file": "src/field_bcompose.c",
@@ -33842,10 +33842,19 @@
           "why": "the boot's sprites have no owner"
         },
         {
-          "file": "src/battle_hd.c",
-          "find": "const int x = h->s[j].x - x0 + (i & 15)",
-          "replace": "const int x = h->s[j].x + (i & 15)",
-          "why": "the settled picture is read off the view's place"
+          "edits": [
+            {
+              "file": "src/field_bcompose.c",
+              "find": "g_motOwn = CT_MOT_FIXED; fm->mot->valid = 1; }",
+              "replace": "g_motOwn = CT_MOT_FIXED; fm->mot->valid = 1; memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3); }"
+            },
+            {
+              "file": "src/field_bcompose.c",
+              "find": "  if (bMot) memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3);",
+              "replace": "  "
+            }
+          ],
+          "why": "the picture is recorded before the effect: a figure's lit pixel is taken for the screen's"
         },
         {
           "file": "src/battle_hd.c",
@@ -70852,7 +70861,7 @@
         "saves/field_re/m81_nuns_lake.state"
       ],
       "expect": [
-        "fight-light: owners: flametoss: 61 pictures between frames, 28 of them moved; differ from the figures drawn apart: 0 px in 0 pictures"
+        "fight-light: owners: flametoss: 61 pictures between frames, 28 of them moved (35300 px); differ from the figures drawn apart: 0 px in 0 pictures"
       ],
       "pin": [
         "^fight-light: "
@@ -70886,7 +70895,7 @@
         "saves/attract_zombor_pre.lakewram"
       ],
       "expect": [
-        "fight-light: uncovered: zombor: 141 pictures between frames, 62 of them moved; darker than all around: 3 px in 2 pictures"
+        "fight-light: uncovered: zombor: 141 pictures between frames, 62 of them moved (75820 px); darker than all around: 3 px in 2 pictures"
       ],
       "pin": [
         "^fight-light: "
@@ -70926,7 +70935,7 @@
         "saves/attract_zombor_pre.lakewram"
       ],
       "expect": [
-        "fight-light: owners: zombor: 141 pictures between frames, 62 of them moved; differ from the figures drawn apart: 0 px in 0 pictures"
+        "fight-light: owners: zombor: 141 pictures between frames, 62 of them moved (75820 px); differ from the figures drawn apart: 0 px in 0 pictures"
       ],
       "pin": [
         "^fight-light: "
@@ -70934,7 +70943,7 @@
       "tier": "quick",
       "timeout_s": 240,
       "note_pass": "between the ROM's frames, a combatant under an effect's light moves with its owner, pixel for pixel as its figure drawn apart",
-      "notes": "2026-12-23 (a MOD; issue #444, second part). Before: 27932 px in 45 pictures. CtMotSettle takes for the screen's every pixel that changed after g_motPic; that copy is now the finished fight, light included. Red: where fieldBattleCompose copies g_motPic (src/field_bcompose.c).",
+      "notes": "2026-12-23 (a MOD; issue #444, second part). Before: 27932 px in 45 pictures, and 53276 px moved, not 75820. The moved count is what grades an owner lost to the light: the figures drawn apart lose it with it. CtMotSettle takes for the screen's every pixel that changed after g_motPic; that copy is now the finished fight, light included. Red: where fieldBattleCompose copies g_motPic (src/field_bcompose.c).",
       "mutations": [
         {
           "edits": [
