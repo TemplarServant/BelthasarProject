@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 r"""The field's native frames between over what is composed on the map: the iris, the colour window, the caption plane.
 
-    python tools/native_fx_check.py [roll] [line] [gate]
+    python tools/native_fx_check.py [roll] [line] [gate] [lit]
 
 The native drawer (src/fieldnative.c, a mod: the frames between at 60+ fps) redraws a field frame from the map's layers,
 the sprites' own pixels, and the window and the captions composed over them (CtFieldNativeFx). At t = 256 and 1x it must
-be the composed frame (CT_NATIVECHECK). Three runs reach the three:
+be the composed frame (CT_NATIVECHECK). Four runs reach the three:
 
   roll  the staff roll's caption plane: 05B's roll from tools/caption_plane_cmp.py's seed, 1400 frames
   line  the tutorial's colour window: scene 254's line from tools/tutorial_cmp.py's seed, 380 frames
   gate  the Telepod's gate and the arrival's iris: field-scene8-gate-warp-flow's own drive, 400 frames past it
+  lit   the captions and the colour window at once, the map and the sprites on the sub screen alone: scene 057's credits
+        (tools/caption_plane_cmp.py 057), 900 frames
 
 and each prints the drawer's own counts:
 
@@ -43,6 +45,11 @@ def case(name):
         return (['--assets', 'ct_assets.dat', '--scene', '91', '--loadwram', C.ensure_seed(), '--walkscript', '.:1500'],
                 {'CT_AUDIO_SEEDSTATE': C.STATE, 'CT_SHOTS': os.path.join(ROOT, 'build', '_nfx'), 'CT_SHOTS_AT': '1400',
                  'CT_SHOTS_EXIT': '1'})
+    if name == 'lit':
+        import caption_plane_cmp as C
+        return (['--assets', 'ct_assets.dat', '--scene', '91', '--loadwram', C.ensure_seed(0x57), '--walkscript', '.:1000'],
+                {'CT_AUDIO_SEEDSTATE': C.STATE, 'CT_SHOTS': os.path.join(ROOT, 'build', '_nfx'), 'CT_SHOTS_AT': '950',
+                 'CT_SHOTS_EXIT': '1'})
     if name == 'line':
         import tutorial_cmp as T
         _, lw = T.ensure_seed('line')
@@ -56,7 +63,7 @@ def case(name):
 
 
 def main():
-    for name in sys.argv[1:] or ['roll', 'line', 'gate']:
+    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit']:
         fx, al = run(*case(name))
         if not fx:
             print('native-fx: %s: no native frame with an effect was checked' % name); continue

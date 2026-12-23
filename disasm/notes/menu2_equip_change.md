@@ -1789,6 +1789,12 @@ roster (`$85 = $75`): the reserve members join the Equip screen. MEASURED with t
   below `$73`, `$71 = $54 + $0413`; `C2/A170` then seeds the scrollbar only when `$0FC4 != 0`: `$0D94 = 12 x $0FC4`,
   `$0D98` = 7400 over it (MEASURED 09AA), `$0D92` = 1268, `$0D95 = 12 x $0413`, and spawns the task (C2/A2CD re-runs it
   on the way back from the gear panel). The panels (C2/A1B2) are `$0D5F[$0413 + row]`, `$0D68` their `$2980` slots.
+* **The remembered member** (Config's cursor memory, `$0D88`): the ribbon's substate 0 folds the scroll into the row
+  before the first build (`C2/99EA-9A0D`): `$0412 + $0413` -> `$0412`, or 0 when it is 3 or more, and `$0413` = 0; the
+  Tech's `$0419` / `$041A` alike. The clamps above then run with every build of the Equip tab, the ribbon's preview
+  included. Port: `menuRibbonMembers` and `menuEquipWindow` (field_menu.c), 2026-12-22; before, the clamp ran on the
+  screen's entry only, and the preview drew a member who had left. Drives `rememberlast`, `rememberscroll` and
+  `memberhole` of `tools/menu_audit_cmp.py`: 0 frames differ.
 * **The cursor (`C2/9D17`)** over FF/B71E (rows 0-1-2 at the 48-px pitch, an edge Up from 0 and Down from 2): with no
   range it wraps over `$85` (a row past it -> 0, the Up edge -> `$85 - 1`, the Down edge -> 0); with one, the edges scroll
   `$0413` (`C2/9D5B`, no wrap) through `C2/9DAF`. Then `$0412 = $54`, `$71`, a blip for a new `$71`, C2/A22F.
@@ -1799,10 +1805,11 @@ roster (`$85 = $75`): the reserve members join the Equip screen. MEASURED with t
   after one), and C2/9D3D: the dim (C2/9E76, `$0412` unchanged), `$71`, the blip, the detail. MEASURED: Frog bright and
   Marle coming in dim through f171-f181, Marle bright with her detail at f182.
 
-The port: `CtMenuSetPanelWindow` (the window the panel column draws, `$0413` on the Equip screen and its ribbon hover;
-the Tech screen keeps the three active slots -- its own window `$0419` / `$041A`, C2/BA4F, is not ported),
+The port: `mWindowSlot` (menu.c: the `$2980` slot on a row of the member window, from `$0413` on the Equip screen and its
+ribbon hover and from `$041A`, C2/BA4F, on the Tech screen),
 `CtMenuPanelData` over all nine `$2980` slots, the member select's rows in `$0412` / `$0413` / `$71` (menuStatSlot the
-`$2980` slot of `$71`), C2/9E76's bright box by the window's row (`mCharSelSlot`), `CtMenuRenderEquipMemberSlide`.
+`$2980` slot of `$71`), C2/9E76's bright box by the window's row, the member's slide.
+(Since 2026-12-22 the screen is `CtMenuEquipFill` in menu_equip.c and `CtMenuDrawEquip` in menu_equip_pic.c.)
 `tools/menu_audit_cmp.py equiproster` 0 of 477 frames and `equiproster2` (down a member and back up) 0 of 377 (regress
 `menu-equip-whole-roster-member-select-vs-oracle`, `menu-equip-member-scroll-both-ways-vs-oracle`).
 

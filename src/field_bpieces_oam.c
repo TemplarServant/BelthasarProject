@@ -145,6 +145,7 @@ static void frameObjsFill(CtFrameObjs* fo, const CtBattleHost* live, const uint8
     q->x = (int16_t)en.x; q->y = (uint8_t)en.y; q->size = (uint8_t)en.size; q->tile = (uint16_t)(en.name & 0x1FF);
     q->hflip = (uint8_t)((en.attr >> 6) & 1); q->vflip = (uint8_t)((en.attr >> 7) & 1);
     q->pal = (uint8_t)((en.attr >> 1) & 7); q->prio = (uint8_t)((en.attr >> 4) & 3);
+    q->sheet = -1; q->frame = q->unit = 0;
     q->owner = -1; q->ownerX = q->ownerY = 0; q->gated = 0;   // (the owners are the pieces': frame.h CtFramePiece)
   }
   for (int t = 0; t < 512; t++)

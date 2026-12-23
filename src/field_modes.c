@@ -28,6 +28,7 @@
 #include "motion.h"      // internal scale and frames between (mods)
 #include "fieldnative.h" // frames between, drawn from the map layers and sprites
 #include "widext.h"      // widescreen margins from ct_wide.dat (a mod)
+#include "artpack.h"     // art packs (a mod)
 #include "tileanim.h"    // FD/DE98, FD/E022: animated BG tiles
 #include "datapack.h"    // data-free build: the tables below come from the pack
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
@@ -36,6 +37,7 @@
 #include "menu_cost.h"         // the menu open's NMI-off stretch, priced
 #include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
+#include "title_pic.h"          // the title's drawer
 #include "audio.h"       // sound: driver upload, $2140-43 ports
 #include "seq_xlat.h"    // $C3 stages translated from the ROM
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
@@ -147,7 +149,7 @@ int fieldModeSeqStage(int argc, char** argv, int i) {
              return 1; }
   static unsigned char sfb[CAMW * CAMH * 3];
   for (int k = 0; k < nf; k++) CtTitleIntroTick(&m);
-  CtTitleIntroRender(&m, sfb, CAMW, CAMH);
+  CtTitleIntroRender(&m.pic, sfb, CAMW, CAMH);
   uint32_t af = 2166136261u;
   for (size_t k = 0; k < (size_t)CAMW * CAMH * 3; k++) af = (af ^ sfb[k]) * 16777619u;
   printf("seqstage: entry %d page %d frame %d bri=%02X tasks=%04X,%04X done=%d fnv32=%08X\n",
@@ -156,8 +158,8 @@ int fieldModeSeqStage(int argc, char** argv, int i) {
   // sidecar: a parked sprite can be invisible on screen.
   { uint32_t of = 2166136261u;
     int live = 0;
-    for (size_t k = 0; k < sizeof m.l.oam; k++) of = (of ^ m.l.oam[k]) * 16777619u;
-    for (int s2 = 0; s2 < 128; s2++) if (m.l.oam[s2 * 4 + 1] != 0xE0) live++;
+    for (size_t k = 0; k < sizeof m.pic.oam; k++) of = (of ^ m.pic.oam[k]) * 16777619u;
+    for (int s2 = 0; s2 < 128; s2++) if (m.pic.oam[s2 * 4 + 1] != 0xE0) live++;
     printf("seqoam: entry %d page %d sprites=%d fnv32=%08X\n", st, m.page, live, of); }
   { const char* sp = getenv("CT_SEQSHOT");
     if (sp) { FILE* so = fopen(sp, "wb");
@@ -259,46 +261,6 @@ int fieldModeWipeMask(int argc, char** argv, int i) {
   return 0;
 }
 
-// The --seqhdma mode.
-int fieldModeSeqHdma(int argc, char** argv, int i) {
-  // --seqhdma <page.wram>: check the HDMA walker against the cartridge. The six channels are sequence-table
-  // entry 0's (`ct.exe --hdma` 8600 frames into a plain boot); their tables span $7E, hence the 64 KB page
-  // image. The output bands match --hdma's scanline trace line for line (sequence_table.md 7.1).
-  const char* wp = (i + 1 < argc) ? argv[++i] : "";
-  static unsigned char page[0x10000];
-  FILE* wf = fopen(wp, "rb");
-  if (!wf) { printf("seqhdma: cannot open %s\n", wp); return 1; }
-  size_t got = fread(page, 1, sizeof page, wf); fclose(wf);
-  if (got < sizeof page) { printf("seqhdma: %s is %u bytes, need 65536\n", wp, (unsigned)got);
-                           return 1; }
-  CtSeqSetOverlayImage(page);
-  static CtTitleIntro m;
-  memset(&m, 0, sizeof m);
-  struct { uint8_t dmap, b; uint16_t adr; } ch[6] = {
-    { 0x40, 0x26, 0x3D6B }, { 0x43, 0x1B, 0x355F }, { 0x43, 0x1D, 0x356D },
-    { 0x43, 0x0D, 0x45A6 }, { 0x41, 0x31, 0x452B }, { 0x40, 0x05, 0x451F },
-  };
-  for (int c = 0; c < 6; c++) {
-    m.hdma[c].dmap = ch[c].dmap; m.hdma[c].bAdr = ch[c].b;
-    m.hdma[c].aAdr = ch[c].adr; m.hdma[c].aBank = 0x7E; m.hdma[c].indBank = 0x7E;
-  }
-  m.hdmaEnable = 0x3F;                                  // $038C, as the stage's setup leaves it
-  m.cgadsub = 0x10; m.halfColor = 1; m.subtract = 0;    // $2131 = $50 before the first transfer
-  m.tm = 0x17; m.ts = 0x04; m.mode = 7;
-  static CtSeqLineMath tr[224];
-  int n = CtSeqHdmaTrace(&m, tr, 224);
-  for (int a = 0; a < n; ) {
-    int e = a;
-    while (e + 1 < n && !memcmp(&tr[e + 1], &tr[a], sizeof tr[0])) e++;
-    printf("seqhdma: lines %3d..%3d math=%02X half=%d sub=%d fixed=(%2d,%2d,%2d) TM=%02X TS=%02X\n",
-           a + 1, e + 1, tr[a].cgadsub, tr[a].half, tr[a].sub, tr[a].fr, tr[a].fg, tr[a].fb,
-           tr[a].tm, tr[a].ts);
-    a = e + 1;
-  }
-  CtSeqSetOverlayImage(0);
-  return 0;
-}
-
 // The --seqtimeline mode.
 int fieldModeSeqTimeline(int argc, char** argv, int i) {
   // --seqtimeline <entry> <visits>: open one sequence-table entry <visits> times and report, for each, the
@@ -361,6 +323,42 @@ int fieldModeTechTest(int argc, char** argv, int i) {
            kCase[k].dbf, kCase[k].dc0, kCase[k].cur, a6[0], a6[1], a6[2], a6[3], a6[4], a6[5]);
   }
   return 0;
+}
+
+// The --art-export and --art-check modes: an art pack written from the game's own art, and a pack's pictures read (artpack.h).
+// -1: neither is asked for. They need no tables and no assets of the game's, so main() looks for them first; --assets <file>
+// may stand anywhere (the macOS app adds it at the end).
+static int artNumber(const char* s, const char** end) {    // up to four digits; -1: none
+  int v = -1;
+  for (int i = 0; i < 4 && *s >= '0' && *s <= '9'; i++) v = (v < 0 ? 0 : v) * 10 + *s++ - '0';
+  *end = s;
+  return v;
+}
+int fieldModeArt(int argc, char** argv) {
+  int at = 0, check = 0;
+  for (int i = 1; i < argc; i++) {
+    if (!strcmp(argv[i], "--assets") && i + 1 < argc) CtArtData(argv[++i]);
+    else if (!at && (!strcmp(argv[i], "--art-export") || !strcmp(argv[i], "--art-check"))) { at = i; check = argv[i][6] == 'c'; }
+  }
+  if (!at) return -1;
+  int n = 0; const char* arg[4], * end = "";
+  for (int i = at + 1; i < argc && n < 4 && strncmp(argv[i], "--", 2); i++) arg[n++] = argv[i];
+  int lo = 0, hi = 6, scale = 0, ok = n > 0 && n <= (check ? 1 : 3) && arg[0][0];
+  if (ok && n > 1) {
+    lo = hi = artNumber(arg[1], &end);
+    if (*end == '-') hi = artNumber(end + 1, &end);
+    ok = !*end && lo >= 0 && hi >= lo;
+  }
+  if (ok && n > 2) { scale = artNumber(arg[2], &end); ok = !*end && scale >= 1 && scale <= 4; }
+  if (!ok) {
+    printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --art-check <folder>\n");
+    return 2;
+  }
+  if (check) return CtArtCheck(arg[0]) != 0;
+  int kept; const int made = CtArtExport(arg[0], lo, hi, scale, &kept);
+  if (made >= 0) printf("art pack: %s: %d pictures of the sheets %d-%d written", arg[0], made, lo, hi);
+  if (made >= 0) printf(kept ? ", %d already there left as they are\n" : "\n", kept);
+  return made < 0;
 }
 
 // The --equiptest mode.

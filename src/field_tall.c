@@ -95,6 +95,7 @@
 #include "field_bcompose.h"
 #include "field_worldloop.h"
 #include "field_tall.h"
+#include "field_flow.h"      // fieldWideObjFrame: the frame the sides show an object in
 
 // The field's extra lines (a mod: the display's picture, settings.h CT_WIDE_DISPLAY; docs/ROADMAP.md R2): a picture
 // taller than the 224 lines (hostPicH) shows the field's map above and below the game's view, as the widescreen's sides
@@ -248,7 +249,8 @@ int fieldTallViewY(const Field* f, int H, int camy) {
 // sheets, picture only. An object the ROM draws this frame (its draw gate, actorAf; the lead's $0F01) shows the frame
 // the view shows, so a sprite crossing the view's edge goes on whole; one outside the ROM's window ($1B00 bit 7 clear:
 // C0/A88D latches only near the view) is animated by its own playback (tallPlay), as the sides' are, and nothing is
-// written. Its colours are its OBJ palette row ($0F81,X), its halves' priorities the stored pair $0C00 / $0C01: a
+// written. Its colours are its OBJ palette row ($0F81,X), or outside that window those the mods keep for it (fieldWideObjRow);
+// its halves' priorities the stored pair $0C00 / $0C01: a
 // priority-0/1 half loses to BG1/BG2 where the bake's level says so (the stencil), and BG1/BG2's priority tiles and
 // BG3's priority-1 pixels go back over a sprite after (the foreground pass) unless a priority-3 half is in front. The
 // order: the OAM priority group, then Y (the draw list of the view is the ROM's; past it this is the port's own).
@@ -272,8 +274,8 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
     int ord[64], key[64], n = 0;
     for (int o = 0; o < fm->nact && o < 64; o++) {
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-      if (!pl || sp < 0) continue;
-      if (o != fm->pObj) {
+      if (sp < 0 || !CtSceneActorInRoom(fm->f.vm, o)) continue;   // (latched or not: the ROM's latch ends near the 256
+      if (o != fm->pObj || !pl) {                        //  view, and these lines go past it at the corners and below)
         int cls = w7[0x1100 + o * 2], vis = w7[0x1A81 + o * 2];
         if (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80)) continue;
       } else if (CtSceneActorCount(fm->f.vm) > 1 && CtSceneActorHidden(fm->f.vm, o)) continue;
@@ -286,7 +288,10 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
     for (int q = 0; q < n; q++) {
       const int o = ord[q];
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
-      int af = o == fm->pObj ? (w7[0x0F01 + o * 2] != 0xFF ? w7[0x0F01 + o * 2] : 0) : fm->actorAf[o];
+      int af = fieldWideObjFrame(o);                   // (beside the view too: the frame the sides show)
+      const int own = !pl || af >= 0;                  // (outside the ROM's window its palette row is not its own: the
+                                                       //  colours the sides draw it in, fieldWideObjRow)
+      if (af < 0 && pl) af = o == fm->pObj ? (w7[0x0F01 + o * 2] != 0xFF ? w7[0x0F01 + o * 2] : 0) : fm->actorAf[o];
       if (af < 0) {                                    // (outside the ROM's window: picture only)
         int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
         uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
@@ -295,7 +300,7 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
       } else memset(&fm->tallPlay[o], 0, sizeof fm->tallPlay[o]);
       const int tp = (w7[0x0C00 + o * 2] >> 4) & 3, bp = (w7[0x0C01 + o * 2] >> 4) & 3;
       g_tallObjs[side].e[g_tallObjs[side].n++] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay,
-                                                                  (uint8_t)tp, (uint8_t)bp, (int8_t)((w7[0x0F81 + o * 2] >> 1) & 7) };
+                                                                  (uint8_t)tp, (uint8_t)bp, (int8_t)(own ? -1 : (w7[0x0F81 + o * 2] >> 1) & 7) };
     }
   }
 }
@@ -321,7 +326,7 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   for (int q = 0; q < so->n; q++) {
     const CtFrameSheetObj* e = &so->e[q];
     drawSprite(&fm->assets, band, fm->sidx, fm->spal, e->spr, e->af, e->x - cx, e->y - by, front, e->topPrio, e->botPrio,
-               drawn, g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
+               drawn, e->pal < 0 ? fieldWideObjRow(e->obj) : g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
   }
   g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0;
   const CtFrameEdge* e = &map->edge;
@@ -336,6 +341,24 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
       if ((map->fgPrio[bo] && !front[i]) || (ml && ml[bo] == 4)) { memcpy(band + i * 3, map->rgb + bo * 3, 3); pal[i] = 0xFF; }
     }
   memcpy(g_tallPic + (size_t)top * w * 3, band, (size_t)w * rows * 3);
+}
+// The run-off's mosaic on a fight's extra lines, before its effect layer as in the arena (battleMosaicApply): the block
+// grid of the arena row at the view's edge goes on above and below it. A block that begins inside the view is that row's.
+static void fieldTallMosaic(const FieldMain* fm, int w, int H, int vy) {
+  for (int r = H - 1; r >= 0; r--) {                 // (upwards: a block's first line is read before it is written)
+    if (r == vy + CAMH - 1) { r = vy; continue; }
+    const int up = r < vy, y = r - vy - fm->bRaise, e = up ? 0 : CAMH - 1 - fm->bRaise;   // (the SNES's lines: bRaise)
+    const int sz = g_bMosArenaSize[e], v = y - g_bMosArenaSrc[e];
+    if (sz <= 1) continue;
+    int s = r - ((v % sz) + sz) % sz;
+    if (s < 0) s = 0;
+    uint8_t* o = g_tallPic + (size_t)r * w * 3;
+    const uint8_t* q = !up && s < vy + CAMH ? g_bMosWideLast : g_tallPic + (size_t)s * w * 3;
+    for (int x = 0; x < w; x++) {
+      const int c = x - ((((x - g_bwX) % sz) + sz) % sz);
+      memmove(o + (size_t)x * 3, q + (size_t)(c < 0 ? 0 : c) * 3, 3);
+    }
+  }
 }
 // The extra lines of this frame's picture (`shown`, w wide: the widescreen's assembly or the 256 view), into g_tallPic:
 // the room's map rows above and below the view from the baked canvas (the layers as composed) and the objects over them
@@ -406,6 +429,7 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
     }
   }
   if (bt && bcvs && bright > 0 && !tallNoFx() && w == g_bwW) {   // a fight's own effects (a spell's window, its colour math, BG3):
+    if (g_bMosOn) fieldTallMosaic(fm, w, H, vy);
     for (int r = 0; r < H; r++) {                    //  the arena row nearest the band's edge, as the sides beside the HUD take it
       if (r == vy) { r += CAMH - 1; continue; }
       uint8_t* row = g_tallPic + (size_t)r * w * 3;

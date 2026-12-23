@@ -441,9 +441,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
     // so BG3's wave (FF/F716) and C2/F643's sprite blocks go on under the fade. menu2_form_screen.md.
     if (fm->menuExchOn && fm->menuExchMhOk) {
       CtMenuSprTick(&menuExchMh);
-      CtMenuExchWaveNext(fm->menuExchWaveP >= 0 && !((fm->frameNo + 1 - fm->menuExchWaveP) & 1) &&
-                         fm->menuExchSong != 2 && !fm->menuExchHold);
-      CtMenuRenderExchange(&menuExchMh, fm->menuFrozen, !(fm->s7[MR_HAND_BLINK_MASK] & 1));
+      fieldMenuExchDraw(fm, &menuExchMh, fm->menuFrozen);
     }
     g_frameScreen = (CtFrameScreen){ .level = fm->menuBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fm->menuBri };   // (the frame's screen part)
     for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->menuFrozen[i] * g_frameScreen.level / 15);
@@ -651,7 +649,8 @@ void fieldMenuFrame(FieldMain* fm) {
     CtMenuOpenSheets(fm->s7);                            // C2/8139 -> C2/9875: the bag cleanup + the seven sheets
     CtMenuItemOpenGate(fm->s7, fm->glb);                     // ... and C2/9969: the Shelter's bit on a save point only
   }
-  // The ribbon's substate 0 (C2/9A10 JSR C2/9AAD, C2/9A13 JSR C2/9B54) at S0; the tab builder's tail at P.
+  // The ribbon's substate 0 (C2/99EA, C2/9A10 JSR C2/9AAD, C2/9A13 JSR C2/9B54) at S0; the tab builder's tail at P.
+  if (fm->menuScreen == 0 && fm->menuShellF == fm->menuShellS0) menuRibbonMembers(fm);
   if (g_mbOn && fm->menuScreen == 0 && fm->menuShellF == fm->menuShellS0) { mbMarble(); mbTabStart(fm->s7, fm->menuOpt); }
   if (g_mbOn && fm->menuScreen == 0 && fm->menuShellF == fm->menuShellP) mbTabEnd(fm->s7, fm->menuOpt);
   if (fm->menuNameOn && fm->menuShellF == fm->menuShellS0 - 1) fm->s7[0x0071] = (uint8_t)fm->menuNameId;   // C2/806B LDA $0A01 / STA $71
@@ -665,7 +664,7 @@ void fieldMenuFrame(FieldMain* fm) {
   if (fm->menuNameOn && fm->menuShellF == fm->menuShellS0 && fm->menuName68 == 0) {   // S0: C2/E1ED, the router
     fm->s7[MR_NAMING_DONE] |= fm->s7[0x0071];                          // 2E1ED LDA $299F / ORA $71 / STA $299F / BNE
     if (!fm->s7[MR_NAMING_DONE]) {                                 // 2E1F7 JSR C2/E576: the selector (the ROM's MVNs, C2/ED31
-      fm->s7[MR_BG3_VOFS] = 1; fm->s7[MR_BG3_VOFS + 1] = 0;                  //   $FF:C429, C2/86DD -- CtMenuRenderAtbSel draws them),
+      fm->s7[MR_BG3_VOFS] = 1; fm->s7[MR_BG3_VOFS + 1] = 0;                  //   $FF:C429, C2/86DD -- CtMenuDrawAtbSel draws them),
       fm->s7[MR_HDMAEN_SHADOW] = 5;                                  //   $0D0E = 1, $0D13 = 5; $54 is the fill's 0 (ACTIVE)
       fm->atbSelRow = 0; fm->atbTypeStep = 1 << 20;            //   and $0D77 too, so the first call types (C2/E5D3)
       CtMenuAtbSelOpen();                                  //   (the typewriter's RAM as C2/9819's fill leaves it)
@@ -677,8 +676,7 @@ void fieldMenuFrame(FieldMain* fm) {
     // the grid cursor $0F08/09, the prompt's gate C2/E528 on $299F and C2/E534's $0D13 / $299F; then C2/E204 `INC
     // $68` and C2/83B2's fade-in spawn (P). naming_screen_sfx.md.
     memcpy(fm->nmCt, fm->s7 + 0x2C23 + fm->menuNameId * 6, 6);
-    for (int i = 0; i < 5; i++) fm->nmBuf[i] = ctToAscii(fm->nmCt[i]);
-    fm->nmBuf[5] = 0; fm->nmPos = 0; fm->nmRow = 0; fm->nmCol = 0;
+    fm->nmPos = 0; fm->nmRow = 0; fm->nmCol = 0;
     int prompt = !(fm->s7[MR_NAMING_DONE] | fm->s7[0x29A0]);
     if (prompt) fm->s7[MR_SCROLLBAR_HIDE]--;
     fm->s7[MR_HDMAEN_SHADOW] = prompt ? 0x7F : 0x1D; fm->s7[MR_NAMING_DONE] = fm->s7[MR_HDMAEN_SHADOW];
@@ -769,7 +767,7 @@ void fieldMenuFrame(FieldMain* fm) {
       CtMenuExchWaveInit(fm->s7, rom, rl);                 // C2/CE86 (FF/F677) and C2/CE9D: BG3's wave
       if (!fm->inWorld) fieldRingMenuExchChars(fm->s7, rom && rl >= 0x3FF7D8);   // C2/CE8A's CE96
       CtMenuExchWaveTick(fm->s7, rom, rl);                 // C2/CECE's first FF/F716 (at P)
-      CtMenuExchFigure(1);                             // block 7's tiles uploaded ($8240, 7E:9693)
+      fm->menuExchFig = 1;                             // block 7's tiles uploaded ($8240, 7E:9693)
       fm->menuExchWaveP = fm->frameNo; }
     fm->s7[MR_SPRITE_ADVANCE_BUDGET] = 2;                                    // C2/CA39 ($0D75 = 02 by C2:CA3C at P)
     // The build's C2/CB74 JSR C2/C805 -> C2/C973 asks the cursor's member to walk, and C2/F643's task plays the

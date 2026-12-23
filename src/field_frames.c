@@ -655,7 +655,9 @@ void fieldBg3PlaneFrame(FieldMain* fm) {
                fm->frameNo, s7p[0x114F2], mt, cap->hofs, cap->vofs, fm->camx, fm->camy, g_fieldVram[0x7000 + 0x0E * 32 + 0x0B],
                g_framePalette.cgram[13] >> 8, g_framePalette.cgram[13] & 0xFF);
       static int mathSaid = 0;
-      if (((st | me) & 0x04) && !mathSaid) { mathSaid = 1;
+      const uint8_t* wr = CtWramSys(fieldWram());                              // (under a colour window it is: fieldColWindowApply)
+      const int win = (wr[FR_HDMAEN_SHADOW] & 0x20) && (wr[FR_WOBJSEL_SHADOW] & 0xF0);
+      if (((st & 0x04) || ((me & 0x04) && !win)) && !mathSaid) { mathSaid = 1;
         fprintf(stderr, "caption plane: BG3 is on the sub screen or under colour math here (TS %X, math %X) -- drawn "
                         "as a plain main-screen layer, the math is not modelled\n", st, me); }
       int cvW = 0, cvH = 0; const uint8_t* cvs = CtFieldSceneCoverage(fm->f.sd, &cvW, &cvH);

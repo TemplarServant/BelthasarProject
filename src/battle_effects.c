@@ -270,6 +270,11 @@ const uint8_t* gArenaFillMem;
 int gBattleTailHdma;
 int CtBattleTailHdma(void) { return gBattleTailHdma; }
 const uint8_t* CtBattleArenaFillWords(const uint8_t* mem) { return (mem && mem == gArenaFillMem) ? gArenaFillWords : NULL; }
+// What BG3 holds, for the mods that show more than the screen (btFxRowPixels): 0 = a picture of the screen, its column 0
+// on the screen's (slot 0's anchor X `$CA5A` is 0 and its offset X `$CA5E` 0, or 0100: the map's other page); 1 = a
+// figure the effect's program has placed or moved since it was armed. The shake `$CCAC` is not the program's.
+// battle_effect_orbit.md sec. 13.
+static int gBattleFxBg3Placed;
 void battleScrollFill(CtBattleHost* h) {
   uint8_t* s = h->mem;
   memcpy(gArenaFillWords, s + 0x2C70, sizeof gArenaFillWords); gArenaFillMem = s;
@@ -279,7 +284,8 @@ void battleScrollFill(CtBattleHost* h) {
   unsigned v49 = (W(0x2C74) + W(0xCCA8)) & 0xFFFF, v4B = (W(0x2C76) + W(0xCCAA)) & 0xFFFF;
   unsigned v4D, v4F;
   if (var == 0) { v4D = (W(0x2C78) + W(0xCCAC)) & 0xFFFF; v4F = (W(0x2C7A) + W(0xCCAE)) & 0xFFFF; }   // CD/06F4-0704
-  else { v4D = (W(0xCA5A) + W(0xCA5E) + W(0xCCAC)) & 0xFFFF; v4F = (W(0xCA5C) + W(0xCA60) + W(0xCCAE)) & 0xFFFF; }   // CD/079C-07B4
+  else { v4D = (W(0xCA5A) + W(0xCA5E) + W(0xCCAC)) & 0xFFFF; v4F = (W(0xCA5C) + W(0xCA60) + W(0xCCAE)) & 0xFFFF;      // CD/079C-07B4
+         if (W(0xCA5A) || (W(0xCA5E) & 0xFF)) gBattleFxBg3Placed = 1; }
   #define PUT(a, v) do { s[a] = (uint8_t)(v); s[(a) + 1] = (uint8_t)((v) >> 8); } while (0)
   // Note: every variant leaves the six words in the direct page ($45..$4F, 16-bit), and they outlive the NMI (D1/E7A9
   // saves and restores only $00-$2A): the program runner, later in the same service, meets $46 as the high byte of op
@@ -593,6 +599,7 @@ void battleFxArmSlots(CtBattleHost* h, int fx) {
   uint8_t* s = h->mem; long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
   if (!rom || fx == 0xFF) return;
   memset(s + 0xCA32, 0, 0x60);                                     // CD/0D33-0D46
+  gBattleFxBg3Placed = 0;                                          // (a new program: slot 0's point is 0 again)
   for (int slot = 0; slot < 2; slot++) {
     int id = s[BR_FX_SLOT_PROGRAM_ID + slot]; if (id == 0xFF) continue;           // CD/0D53
     int X = slot * 0x10;
@@ -859,10 +866,10 @@ static int gBattleFxFixFrameStart = 0;
 // `$C150`). A run on line L sets the lines after it and anchors the blocks' rows there; runs above a line cut read that
 // cut's copy. battle_flee.md, "The MOSAIC" and its source notes.
 // size[r]: the block size on fb row r (1 = no mosaic); src[r]: the fb row its BG pixels come from (-1 = the line above
-// the picture). Returns the number of rows with a mosaic.
-int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src) {
-  int n = 0, val = 0, start = 0, term = 0, doT = 1;
-  for (int r = 0; r < H; r++) { size[r] = 1; src[r] = (int16_t)r; }
+// the picture); band[r]: the row reads the HUD band's shadow. Returns the number of rows with a mosaic.
+int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src, uint8_t* band) {
+  int n = 0, val = 0, start = 0, term = 0, doT = 1, inBand = 0;
+  for (int r = 0; r < H; r++) { size[r] = 1; src[r] = (int16_t)r; band[r] = 0; }
   if (!mem) return 0;
   const uint8_t* mrd = gBattleFxCutN ? gBattleFxCutSnap[0] : mem; // dma_initHdma (line 0: before the cut)
   uint16_t tbl = 0xC975, ind = 0;
@@ -873,7 +880,7 @@ int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src) {
     mrd = mem;                                                     // this run is line `line`'s (h 1104): the cuts
     for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { mrd = gBattleFxCutSnap[k]; break; }
     if (!term) {
-      if (doT) { val = mrd[(uint16_t)(ind + 1)]; ind += 2; start = line; }   // dma_doHdma: $2105, $2106
+      if (doT) { val = mrd[(uint16_t)(ind + 1)]; inBand = ind == 0xC14F; ind += 2; start = line; }   // dma_doHdma: $2105, $2106
       rep--; doT = (rep & 0x80) != 0;
       if ((rep & 0x7F) == 0) {
         rep = mrd[tbl++];
@@ -882,6 +889,7 @@ int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src) {
         doT = 1;
       }
     }
+    band[line] = (uint8_t)inBand;
     int sz = (val >> 4) + 1;                                       // row `line` of the fb = PPU line line + 1
     if (sz > 1 && (val & 0x0F)) { size[line] = (uint8_t)sz; src[line] = (int16_t)(line + 1 - (line + 1 - start) % sz - 1); n++; }
   }
@@ -982,17 +990,20 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
     // The widescreen's sides (a mod): an effect that fills only the view's 256 columns of BG3's map (the Flare's fire:
     // 16-pixel tiles, a 512-wide map, its other half blank) has nothing of its own beside the view. On such a line the
     // sides go on with the view's own columns mirrored at its edges, so the layer has no seam there; a line with BG3
-    // pixels of its own outside the view keeps them.
+    // pixels of its own outside the view keeps them. A figure the program placed (gBattleFxBg3Placed: Frog Squash's
+    // frog, Ice 2's iceberg) stands in one place: nothing of it goes on past the view but its own pixels, and of the
+    // map's repeats (every 256, 512 or 1024 columns) only the one nearest the view (`once`: the columns on each side).
     // ...and the taller picture's lines past the screen (dRow): a line of BG3's map with nothing of its own across the row
     // takes the screen's own line mirrored at its edge (line -1 is line 0, line 224 is line 223), as the sides do.
     int ly = line;
-    if (dRow && (bg3Main || sub3)) {
+    if (dRow && (bg3Main || sub3) && !gBattleFxBg3Placed) {
       int own = 0;
       for (int x = 0; x < W && !own; x++) if (battleFxBg3Pixel(h, x - x0, line + 1, reg[0x09], hs3, vs3, big3)) own = 1;
       if (!own) ly = line < 0 ? -1 - line : 447 - line;
     }
+    const int once = !gBattleFxBg3Placed ? 1 << 20 : (((big3 ? 0x200 : 0x100) << (reg[0x09] & 1)) - 256) / 2;
     int mir3 = 0;
-    if (wide && (bg3Main || sub3)) {
+    if (wide && (bg3Main || sub3) && !gBattleFxBg3Placed) {
       mir3 = 1;
       for (int x = 0; x < W && mir3; x++) {
         const int xs = x - x0;
@@ -1002,6 +1013,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
     for (int x = 0; x < W; x++, d += 3) {
       const int xs = x - x0, xw = xs < 0 ? 0 : xs > 255 ? 255 : xs;   // (the view's column; its nearest, for a window)
       const int xb = !mir3 ? xs : xs < 0 ? (-1 - xs) & 0xFF : xs > 255 ? (511 - xs) & 0xFF : xs;   // (BG3's column: mirrored beside the view)
+      const int far3 = xs < -once || xs >= 256 + once;
       int layer = (cv[x] & 1) ? 0 : (cv[x] & 2) ? 1 : (cv[x] & 4) ? 2 : 5;   // ppu_getPixel's returned layer
       int r = d[0] >> 3, g = d[1] >> 3, b = d[2] >> 3;
       const int ar = r, ag = g, ab = b;                            // (the arena's own pixel: the sides' sub screen below)
@@ -1031,7 +1043,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
       }
       if ((layer == 5 || bg3Top) && bg3Main) {                     // the backdrop: BG3 shows through on the main screen --
         w3 = battleFxWinState(e31, i31, e32, i32, l3, xw, w1l, w1r, w2l, w2r);   // or, in actMode 8, its priority tiles
-        if (!(win3M && w3)) {                                      //   in front of the arena's BG1/BG2
+        if (!(win3M && w3) && !far3) {                             //   in front of the arena's BG1/BG2
           int pri3 = 0;
           px3 = battleFxBg3PixelP(h, xb, ly + 1, reg[0x09], hs3, vs3, big3, &pri3);
           if (px3 && (layer == 5 || pri3)) {
@@ -1109,7 +1121,7 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
         int sr = fixR, sg = fixG, sb = fixB, subLayer = 5;
         if (addSub && sub3) {
           if (w3 < 0) w3 = battleFxWinState(e31, i31, e32, i32, l3, xw, w1l, w1r, w2l, w2r);
-          if (!(win3S && w3)) {
+          if (!(win3S && w3) && !far3) {
             int p = battleFxBg3Pixel(h, xb, ly + 1, reg[0x09], hs3, vs3, big3);
             if (p) { int wv = h->fxCgram[p * 2] | (h->fxCgram[p * 2 + 1] << 8);
                      sr = wv & 0x1F; sg = (wv >> 5) & 0x1F; sb = (wv >> 10) & 0x1F; subLayer = 2; }

@@ -12,6 +12,8 @@ ct_debug_log.txt
 # the F5 snapshots themselves at the root (ct_debug.state.apu, ct_debug_NNN_frame.ppm, ..; the .state/.wram/.srm
 # ones are covered above and below)
 /ct_debug*
+# the player's art packs (docs/ART_PACKS.md): packs/original is the game's own art
+/packs/
 # the crash report (src/crash_report.c): ct_crash.txt, .state, .dmp
 /ct_crash*
 # The old private tree's git history (a bundle with ROM-derived files in it): local only, never published

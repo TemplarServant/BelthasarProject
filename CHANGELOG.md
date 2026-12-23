@@ -10,7 +10,14 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Field
+- The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
+  over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
+- Frames between (a mod): the map no longer flashes outside that rectangle.
+
 ### Menu
+- With the cursor memory on, the menu opens on a member who is still there: after the party changed, the Equip preview
+  could show nobody selected and the gear of someone who had left.
 - The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
   past the last tech.
 - On the overworld, the menu opened after changing the party (Y, then X) no longer plays the party screen's song nor stays
@@ -26,12 +33,33 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - On the overworld, the menu opened just after the music changes from one region to the next no longer loses the new song.
 - On the overworld, X opens the menu only when the party stands on a step of the map's grid, as on the cartridge. It used
   to stop the party between two steps, walking on the spot, and to open the menu in the middle of a scene.
+- The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
+
+### Widescreen and larger pictures (options)
+- A spell's figure is drawn once: Frog Squash showed a second frog beside the first and another upside down above it,
+  and Ice 2, Lightning 2 and a dozen dual and triple techs repeated theirs (#374).
+- Running from a fight, the picture breaks into blocks beside the fight's box, on the lines a lowered box leaves and
+  above the view, as it does in the middle (#371).
+- A character standing outside the original view is no longer drawn behind the furniture in front of which they sit: the
+  Elder of Porre had no head (#375). Nor is a glow the room covers drawn over it there.
+- Scenes that count on the original screen's edge no longer show it beside the view: the soldiers who arrest Crono, the enemies
+  of Heckran's cave and the bones on Zenan Bridge come in from the edge of the picture instead of appearing, a knight, Ozzie
+  and a figure in the Denadoro Mountains walk out of it instead of vanishing, and Truce Canyon's bird is there from the start (#50).
+- Something a scene has recoloured no longer changes colour at the edge of the original view: a sparkle in Magus's castle, two on Mt. Woe,
+  and the Sun Keep's stone (#404).
+- In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
 
 ### Battle
 - After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
   the cartridge; it stayed on until the party left the room.
 - When a line holds more sprites than the console can draw, a damage number loses its first digit there, not its last.
 - The screen takes the room's tint for the moment the fight's exit loads the field's song, as on the cartridge.
+
+### Mods
+- Art packs: a folder of PNG pictures shown in place of the field's figures, at up to four times the original resolution
+  (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
+  copy as a pack to draw on. For now in the original's sixteen colours, with the widescreen and the frames between off
+  ([docs/ART_PACKS.md](docs/ART_PACKS.md)).
 
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
