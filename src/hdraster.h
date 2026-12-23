@@ -64,7 +64,7 @@ typedef struct CtHdFrame {
   int mixed;                               // art is mixed into the main screen's pixels
   uint8_t plain[CT_HD_PIXELS * 3], plainOwn[CT_HD_PIXELS], plainWorld[CT_HD_PIXELS]; int plainK;   // CtHdWithout's
   uint8_t tryFb[CT_HD_PIXELS * 3], tryFront[CT_HD_PIXELS], tryAll[CT_HD_PIXELS];   // (fieldHdMask's scratch picture)
-  long frames, framesOn, figures, sides, refused[CT_HDR_N], px[7];        // the census (sides: figures the sides draw)
+  long frames, framesOn, figures, sides, refused[CT_HDR_N], px[7], dots;   // the census (sides: figures the sides draw; dots: CtHdEach's)
 } CtHdFrame;
 
 CtHdFrame* CtHdGet(void);                  // NULL: off. It follows the options: a change of pack is taken here
@@ -89,5 +89,5 @@ void CtHdWithout(CtHdFrame* h, const CtMotFrame* m, const uint8_t* fb, int k);
 // Every pixel of a replaced sprite's art, covered or not, on the picture k times the size, where the frame has it. `hole`: the
 // map's pixel, which wins over the sprite and over those behind it.
 typedef struct CtHdDot { int X, Y, alpha, own, hole; const uint8_t* rgb; } CtHdDot;
-void CtHdEach(const CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, const CtHdDot* d), void* to);
+void CtHdEach(CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, const CtHdDot* d), void* to);
 #endif

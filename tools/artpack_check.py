@@ -25,6 +25,9 @@ the sheet, in its usual palette.)
 `tinted`: colours near four of the sheet's, in a scene that shows it with another palette. Each has to go darker or lighter
 as the one it is near (artpack.h), whose colour of the moment a pack in the figure's palette shows. (Not mixed with the
 sub screen.)
+`~<t>` after a case takes the picture between each frame and the last at that moment (of 256) instead of the frame's own;
+`@16:9` or `@21:9` after it shows the case in that widescreen. (Not `~<t>` in a plain case: the enlarged picture places a
+moving figure finer than the 256x224 one its `noise` is held to.)
 `refusals`: files a pack may hold by mistake (damaged, another size, ...), each named with its reason by
 build/Belthasar.exe --art-check, the rest of the pack still good.
 """
@@ -42,6 +45,8 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'build', 'Belthasar.exe')
 CASE = re.compile(r'(\d+):(\d+):(\d+(?:-\d+)?)(?:\+(.+))?$')
+MOMENT = re.compile(r'(.*?)(?:~(\d+))?(?:@(16:9|21:9))?$')
+INI, ENV, AT = [], [], ['']                                    # what every run of the case at hand takes, and how it was written
 spec = importlib.util.spec_from_file_location('port_ab', os.path.join(ROOT, 'tools', 'port_ab.py'))
 port_ab = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(port_ab)
@@ -201,17 +206,17 @@ def picture(path):
 
 def report(d, case, pack, pictures, differ, first):
     log = open(os.path.join(d, 'run.log'), errors='replace').read()
-    figs = re.search(r"^hdart: .* figures (\d+) \| kept the ROM's art: (.*)$", log, re.M)
+    figs = re.search(r"^hdart: .* figures (\d+), the sides' (\d+) \| kept the ROM's art: (.*)$", log, re.M)
     px = re.search(r'^hdart: pixels (.*)$', log, re.M)
 
     def counted(s):
         return [(k, c) for k, c in re.findall(r"([A-Za-z' ]+?) (\d+)(?:, |$)", s) if int(c)]
     met = [k for k, _ in counted(px.group(1))] if px else []
-    ok = pictures > 0 and not differ and bool({'art', 'mixed'} & set(met)) and 'refused' not in log
-    print('artpack-check: %s %s %s: %d pictures, %d differ%s; %s figures on %d pixels; kept: %s; met: %s' % (
-        case, pack, 'ok' if ok else 'FAILS', pictures, differ, first, figs.group(1) if figs else 'no',
-        sum(int(c) for k, c in (counted(px.group(1)) if px else []) if k in ('art', 'mixed')),
-        (figs and ', '.join('%s %s' % kc for kc in counted(figs.group(2)))) or 'none', ', '.join(met) or 'nothing'))
+    ok = pictures > 0 and not differ and bool({'art', 'mixed', 'between frames'} & set(met)) and ('between frames' in met) == bool(ENV) and 'refused' not in log
+    print('artpack-check: %s%s %s %s: %d pictures, %d differ%s; %s figures (%s in the sides) on %d pixels; kept: %s; met: %s' % (
+        case, AT[0], pack, 'ok' if ok else 'FAILS', pictures, differ, first, *(figs.group(1, 2) if figs else ('no', '?')),
+        sum(int(c) for k, c in (counted(px.group(1)) if px else []) if k in ('art', 'mixed', 'between frames')),
+        (figs and ', '.join('%s %s' % kc for kc in counted(figs.group(3)))) or 'none', ', '.join(met) or 'nothing'))
     if not ok:
         print('\n'.join(l for l in log.splitlines() if 'art' in l)[:1500])
     return ok
@@ -244,7 +249,7 @@ def run(case, root):
             os.makedirs(d)
             if at:
                 extra = extra + ['CT_UPSHOTS_AT=' + ','.join(map(str, at))]
-            return d, port_ab.run_uploaded(EXE, scene, frames, every, d, scale, [], extra, wram)
+            return d, port_ab.run_uploaded(EXE, scene, frames, every, d, scale, INI, extra + ENV, wram)
         at = list(range(every, frames + 1, every))
         # (`own`: the option left at 1x -- the pack alone enlarges the picture)
         sides = {'plain': go('plain', 4, []), 'own': go('own', 1, ['CT_ART_PACK=' + pack(sheets, root, unedited, 4)])}
@@ -295,8 +300,8 @@ def shown(folders, scene, frames, root):
     for i, folder in enumerate(folders):
         d = os.path.join(tmp, str(i))
         os.makedirs(d)
-        runs.append((d, port_ab.run_uploaded(EXE, scene, frames, 5, d, 1, [], ['CT_ART_PACK=' + folder,
-                                             'CT_UPSHOTS_AT=' + ','.join(map(str, at))], None)))
+        runs.append((d, port_ab.run_uploaded(EXE, scene, frames, 5, d, 1, INI, ENV + ['CT_ART_PACK=' + folder,
+                                              'CT_UPSHOTS_AT=' + ','.join(map(str, at))], None)))
     for _, proc in runs:
         proc.wait(1800)
     for f in at:
@@ -338,8 +343,8 @@ def painted(scene, frames, sheet, root):
                 pixels += 1
             bad += p != bytes((s[z] * a + n[z] * (255 - a) + 127) // 255 for z in range(3))
         bad += len(places_seen) != 1                          # (one figure: every pixel of it as far from its place in the file)
-    print('artpack-check: %s:%d:%s painted %s: %d pictures, %d pixels in their own colours, %d wrong' % (
-        scene, frames, sheet, 'FAILS' if bad or not pixels else 'ok', pictures, pixels, bad))
+    print('artpack-check: %s:%d:%s%s painted %s: %d pictures, %d pixels in their own colours, %d wrong' % (
+        scene, frames, sheet, AT[0], 'FAILS' if bad or not pixels else 'ok', pictures, pixels, bad))
     return pixels and not bad
 
 
@@ -381,14 +386,18 @@ def tinted(scene, frames, sheet, root):
             hits = {v for v, c in every if v and o == bytes(tone(c[z], pal[v][z], now[z]) for z in range(3))}
             bad += not hits
             met |= {v for v in hits if now != pal[v]}
-    print('artpack-check: %s:%d:%s tinted %s: %d pictures, %d pixels, %d wrong; changed colours met: %s' % (
-        scene, frames, sheet, 'FAILS' if bad or not met else 'ok', pictures, pixels, bad, ' '.join(map(str, sorted(met)))))
+    print('artpack-check: %s:%d:%s%s tinted %s: %d pictures, %d pixels, %d wrong; changed colours met: %s' % (
+        scene, frames, sheet, AT[0], 'FAILS' if bad or not met else 'ok', pictures, pixels, bad, ' '.join(map(str, sorted(met)))))
     return met and not bad
 
 
 def one(case, root):
     if case == 'refusals':
         return refusals()
+    case, at, wide = MOMENT.match(case).groups()
+    INI[:] = ['video.widescreen=' + wide] if wide else []
+    ENV[:] = ['CT_UPSHOTS_T=' + at] if at else []
+    AT[:] = [('~' + at if at else '') + ('@' + wide if wide else '')]
     if case.startswith(('painted:', 'tinted:')):
         what, scene, frames, sheet = case.split(':')
         return {'painted': painted, 'tinted': tinted}[what](scene, int(frames), sheet, root)

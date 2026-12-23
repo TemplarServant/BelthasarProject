@@ -40,7 +40,7 @@ static void planePut(void* to, const CtHdDot* d) {
   s->what[q] = (d->own & CT_MOT_FRONT) ? 2 : 1; s->alpha[q] = (uint8_t)all; s->pal[q] = (uint8_t)s->palNow;
 }
 // The other art of the sprites painted from the one at `at` (h->s, back to front) up to the owner `upTo`. Returns the next.
-static int planeArt(SprPlane* s, const CtHdFrame* h, int at, int upTo, int k) {
+static int planeArt(SprPlane* s, CtHdFrame* h, int at, int upTo, int k) {
   for (; at >= 0; at--) {
     const CtHdSprite* q = &h->s[at];
     if (!q->hd || !q->tag) continue;

@@ -12,8 +12,8 @@ static void hdReport(void) {
   printf("hdart: frames %ld, with a replaced figure %ld | figures %ld, the sides' %ld | kept the ROM's art: no sheet %ld, other pixels %ld, colour math %ld, no art %ld, the frame %ld\n",
          h->frames, h->framesOn, h->figures, h->sides, h->refused[CT_HDR_SHEET], h->refused[CT_HDR_PIXELS], h->refused[CT_HDR_MATH],
          h->refused[CT_HDR_ART], h->refused[CT_HDR_FRAME]);
-  printf("hdart: pixels art %ld, ROM sprite %ld, mixed %ld, covered %ld, behind the map %ld, no sprite %ld, an overlay's %ld\n",
-         h->px[PX_ART], h->px[PX_ROM], h->px[PX_MIXED], h->px[PX_COVER], h->px[PX_HOLE], h->px[PX_CLEAR], h->px[PX_KEPT]);
+  printf("hdart: pixels art %ld, ROM sprite %ld, mixed %ld, covered %ld, behind the map %ld, no sprite %ld, an overlay's %ld, between frames %ld\n",
+         h->px[PX_ART], h->px[PX_ROM], h->px[PX_MIXED], h->px[PX_COVER], h->px[PX_HOLE], h->px[PX_CLEAR], h->px[PX_KEPT], h->dots);
 }
 static CtHdFrame* hdNew(CtHdSource s, int ref) {
   if (!(s_hd = (CtHdFrame*)calloc(1, sizeof *s_hd))) return NULL;
@@ -223,7 +223,7 @@ void CtHdWithout(CtHdFrame* h, const CtMotFrame* m, const uint8_t* fb, int k) {
     }
   }
 }
-void CtHdEach(const CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, const CtHdDot* d), void* to) {
+void CtHdEach(CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, const CtHdDot* d), void* to) {
   for (int i = 0; i < 256; i++) {
     const int vis = s->vis[i], p = hdPixel(h, s, i);
     if (p < 0 || (vis == CT_HDV_HOLE && (h->cover[p] & CT_HDC_LEVEL))) continue;
@@ -235,7 +235,7 @@ void CtHdEach(const CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* 
         if (d.hole) d.rgb = h->under + p * 3;
         else if (s->prio == 3) d.own |= CT_MOT_FRONT;
         if (vis == CT_HDV_MIXED) { hdMix(h, p, rgb, mixed); d.rgb = mixed; }
-        put(to, &d);
+        put(to, &d); h->dots++;
       }
   }
 }
