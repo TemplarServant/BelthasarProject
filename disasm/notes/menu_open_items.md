@@ -629,3 +629,20 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   head of C2/9875 (A 16-bit): `STZ $0D32 / STZ $0D34`, `$0D36 = FFFF`, then on a field map ($0100 < $01F0) `DEC $0D32`
   -- FFFF -- and, off a save point ($7F01CE bit 15 clear), `DEC $0D34` too. $0D32 picks the song screen $07's C2/CB96
   keeps (the field's $29AE, the overworld's $02AE); $0D36 is the Form's reserve gate (screen $07 sets it to $71).
+
+## Open, found by the reviews of 2026-12-23 (none fixed)
+
+Handed over by the session that reviewed the menus' keys; each is a pointer, to be confirmed in the ROM before a change.
+
+- START pressed with Cancel should leave the whole menu (C2/84BD, `$0D83`).
+- An arrow and Confirm on one frame: on the Save screen the port writes to another slot. The two reviews disagree on which
+  cell counts.
+- The first read of a screen still takes buttons in Equip, Form, the overwrite prompt and a tech's target.
+- The Tech list forgets its place on the way back (C2/BC6F).
+- START does not bring the default buttons back in Config (C2/C186).
+- The arrow of the members' scroll bar is wrong for 3 frames.
+- On the Load screen Up + Down moves the cursor; on the cartridge it does not.
+- The "New Game +" button is missing.
+- The Save tab ignores `$0414` (C2/D097).
+- Buttons swapped in Config, outside the menus: unfinished on claude/happy-rubin-5icb6d (b2d6d2c3). In the field the menu
+  opens on Y as on the cartridge; the overworld and the fight are not measured, and six planted faults lost their place.
