@@ -29379,7 +29379,7 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
           "replace": "      int stagePic = fm->endOn >= 2 && fm->endOn <= 6;   /* MUT */",
           "why": "the field gives the ending its picture"
         }
@@ -29434,7 +29434,7 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
           "replace": "      int stagePic = fm->endOn >= 2 && fm->endOn <= 6;   /* MUT */",
           "why": "the field gives the ending its picture"
         },
@@ -30296,8 +30296,8 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
-          "replace": "      int stagePic = (fm->endOn == 2 || (fm->endOn >= 4 && fm->endOn <= 6))   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
+          "replace": "      int stagePic = (fm->endOn == 2 || (fm->endOn >= 4 && fm->endOn <= 6))   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
           "why": "the field gives entry 4 its picture"
         }
       ],
@@ -30428,8 +30428,8 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
-          "replace": "      int stagePic = (fm->endOn == 2 || fm->endOn == 3 || fm->endOn == 5 || fm->endOn == 6)   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
+          "replace": "      int stagePic = (fm->endOn == 2 || fm->endOn == 3 || fm->endOn == 5 || fm->endOn == 6)   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
           "why": "the field gives entry 7 its picture"
         }
       ],
@@ -30554,8 +30554,8 @@
       "mutations": [
         {
           "file": "src/field_frameloop.c",
-          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
-          "replace": "      int stagePic = ((fm->endOn >= 2 && fm->endOn <= 4) || fm->endOn == 6)   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas(CtWramSys(fieldWram())[0x0384]));",
+          "find": "      int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
+          "replace": "      int stagePic = ((fm->endOn >= 2 && fm->endOn <= 4) || fm->endOn == 6)   /* MUT */ || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));",
           "why": "the field gives entry 6 its picture"
         }
       ],
