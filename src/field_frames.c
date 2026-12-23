@@ -760,6 +760,14 @@ void fieldStageEndReboot(FieldMain* fm) {
     uint8_t* w = CtWramSys(fieldWram());
     CtRaceIo rio = raceIoFor(w);
     int st = fm->raceOn ? fm->raceEnded : fm->endEnded;
+    if (st == 2) {                                                 // C3/0AAA-0AB5: `JML $00FF00` from the NMI, no teardown
+      printf("sequence: a soft reset inside entry %d\n", fm->seqId & 0x1F);
+      fm->seqOpen = 0; fm->raceOn = 0; fm->raceEnded = 0; fm->endOn = 0; fm->endEnded = 0;
+      CtSceneSequenceDone(fm->f.vm);
+      fm->coldResetReq = 1; fm->coldResetWhy = "C3/0AB5 L+R+Select+Start JML 00:FF00";
+      fieldColdResetFrame(fm);
+      return;
+    }
     if (fm->raceOn) CtRaceStageClose(w, &rio);
     else if (fm->endOn == 2) CtEntry3StageClose(w, &rio); else if (fm->endOn == 3) CtEntry4StageClose(w, &rio);
     else if (fm->endOn == 5) CtEntry6StageClose(w, &rio);

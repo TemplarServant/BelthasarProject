@@ -5659,6 +5659,9 @@ static int battleBootResumeFrame(const CtBattleHost* h) {
 }
 // ...for the picture: the frame the fight's NMI and its frame service begin on (`$7E` = 1, C1/0034's JSL CD/0003) -- the
 // band's seed and the compose's first store of the OAM mirror (CF:EB60). Before it the screen keeps the field's OAM.
+// The fight's NMI (D1/E77C, from C1/0000's CD/0000 on) while `$7E` = 0: CD/0C95 -> CD/09F1, no C2/8002 and no CD/0340. Asked
+// before the frame's tick. pad_readers.md.
+int CtBattleNmiDeaf(const CtBattleHost* h) { return h && !h->bootPostPending && h->frames + 1 < battleBootBandArm(h); }
 int CtBattleBootArmFrame(const CtBattleHost* h) { return h ? battleBootBandArm(h) : 0; }
 // ...the fight's own NMI installed (D1/F1B0, the module's third tick): until then the field NMI C0/EA63 still runs.
 int CtBattleFightNmiOn(const CtBattleHost* h) { return h && battleFightNmiOn(h); }
@@ -6047,7 +6050,9 @@ static int battleTickBody(CtBattleHost* h, int endRequest) {
   // CT_BATTLE_SCRIPT counts from the first post-intro render frame, or with CT_BATTLE_SCRIPT_ABS=1 from the battle's own
   // frame 0, so a harness can replay the cartridge's input frames (field frame - the `battlephase: begins at field fN`).
   if (absMode < 0) { const char* e = getenv("CT_BATTLE_SCRIPT_ABS"); absMode = (e && *e == '1'); }
-  battlePadLatch(h, CtJoypadHeldWord(s, battlePadWord(h, script, absMode)));
+  const int padOn = h->frames >= battleBootBandArm(h);           // (`$7E` = 0: CD/09F1 has neither, nor CD/092F's side)
+  if (padOn)
+    battlePadLatch(h, CtJoypadHeldWord(s, battlePadWord(h, script, absMode)));
   // The OAM compose (CF/E8AF) reads $993C as the previous main loop's script left it, and the next NMI uploads what it
   // wrote. It is gated on $A028 (CF/E764 `LDA $A028 / BNE ->E77B` over CF/E775 `DEC $A012` and CF/E778 `JSR CF/E83A`)
   // and runs in CD/0997's `JSL C1/000C` -> CF/E58A, ahead of the runner and CD/09B2's `$A028 := $CD29`: it reads the
@@ -6116,7 +6121,8 @@ static int battleTickBody(CtBattleHost* h, int endRequest) {
   if (!h->mem[BR_PAUSED]) {                                       // CD/0902-0905: a system box's NMI skips both (CD/0907-0921)
     battleScrollFill(h);                                       // CD/0929 JSR CD/06B4: the per-line scroll records, shaken
     battleFxPalCommit(h);                                      // CD/092C JSR CD/0B51 -> CD/0C48: the shake, then staged fade records go live
-    battleWindowSideFrame(h);                                  // CD/092F-0972: Y moves the battle windows to the other side
+    if (padOn)
+      battleWindowSideFrame(h);                                  // CD/092F-0972: Y moves the battle windows to the other side
   }
   h->padF8Prev = (uint16_t)(h->mem[BR_JOYPAD_HELD_WORD] | (h->mem[BR_JOYPAD_HELD_WORD + 1] << 8));   // CD/09C6 / CD/091A: the NMI's pad latch, for the next frame
   // The bank-CD frame service's tail, in its order (CD/09AF-09BF): the background-program runner CD/1609, the effect

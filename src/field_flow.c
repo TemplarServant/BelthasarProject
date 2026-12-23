@@ -136,7 +136,7 @@ void fieldPauseInput(FieldMain* fm) {
     return;
   }
   if (!start || fm->menuPhase || !fm->f.vm || fm->inWorld || fm->battlePhase || fm->gameOver) return;
-  if (fm->s7[0x0111] || !CtSceneExplore(fm->f.vm)) return;   // C0/18E0 / 18E4
+  if (fm->s7[FR_PAUSE_REFUSED] || !CtSceneExplore(fm->f.vm)) return;   // C0/18E0 / 18E4
   // C0/00A1 is its only call: the main loop, on a pass that reaches its head.
   const int xk = CtSceneXferFrame(fm->f.vm);
   if (CtSceneOffMainLoop(fm->f.vm) || CtSceneMainLoopParked(fm->f.vm) || (xk != CT_XF_NORMAL && xk != CT_XF_ENTER)
@@ -508,6 +508,13 @@ int fieldSoftReset(FieldMain* fm, int nmiOff) {
   fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = "C2/851B L+R+Select+Start JML C0:FF00";
   fieldColdResetFrame(fm);
   return 1;
+}
+
+// The NMIs that are not the field's, for the combo this frame's latch met: the gate warp's (FD/DE15) reads no pad, nor does the
+// one a $C3 stage opens behind (C3/0548, to $7E:3019's `STA $4200 = A1`); the title's (C3/08B3) resets unless $0396 is set
+// (C3/0AA5). The stages of seq_stage.c answer for themselves (fieldStageEndReboot). disasm/notes/reset.md.
+void fieldSoftResetUnheard(FieldMain* fm) {
+  if (fm->gwPhase == 3 || (fm->seqOpen > 0 && (fm->seqHold > 0 || titleIntro.resetLock))) g_padSoftReset = 0;
 }
 
 // main()'s frame loop: C0/2824's end of the field's return from the menu (C0/2842-2844). Moved out unchanged (D8).

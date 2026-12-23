@@ -2348,7 +2348,9 @@ int main(int argc, char** argv) {
     // sec. 17.
     fm->padNew = fm->padHeld = 0;                        // $F6 | $F7 << 8 and $F8 | $F9 << 8 as this frame's loop reads them
     if (!(fm->seqOpen > 0 && (fm->raceOn || fm->endOn))) {
-      fieldPadNmi(fm->padSerial);
+      if (fm->battlePhase && CtBattleNmiDeaf(&fm->liveHost)) fieldPadNmiDeaf(fm->padSerial);
+      else fieldPadNmi(fm->padSerial);
+      fieldSoftResetUnheard(fm);
       // C0/2848's ramp calls C0/881E alone (its d-pad gate shut: C0/284F `LDA $1F / PHA / STZ $1F`): no A handler, no box
       // flip, no decision reads the pad there.
       const uint8_t* pw = CtWramSys(fieldWram());

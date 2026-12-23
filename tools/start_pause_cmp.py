@@ -39,6 +39,9 @@ CHOICE = ('saves/field_re/s439_marle_choice_lake.state', 'saves/field_re/s439_ma
 TALK = ('saves/field_re/scene7_talk_obj13.state', 'saves/field_re/scene7_talk_obj13.lakewram', 7, {})
 STAIRS = ('saves/field_re/scene468_stairs_to_120.state', None, 468, {})
 GATO = B.PLACES['fight']['attack'][1]
+PAD = [(0x00F0, 2), (0x00F2, 2), (0x00F8, 2), (0xCC97, 2), (0xCC99, 2), (0xCC9B, 2), (0x00EE, 2), (0xCA21, 1), (0x00EC, 1), (0xCA23, 1),
+       (0xCD02, 1), (0xCD03, 1), (0x0400, 3)]
+KEYS = [(k, 1) for k in ('confirm', 'cancel', 'party', 'up', 'down', 'left', 'right', 'menu') * 2]
 START = ('Start', 2)
 
 
@@ -64,6 +67,8 @@ PLACES = {
         'action': (GATO, attack(70), FIGHT, 300, range(742, 806, 4)),
         'held': (GATO, [('confirm', 8), ('-', 660), ('Start', 60), ('-', 10), START, ('-', 20)], FIGHT, 300, ()),
         'boot': (GATO, [('confirm', 8), ('-', 260)] + [START, ('-', 19)] * 9, FIGHT, 310, ()),
+        'wake': (GATO, [('confirm', 8), ('-', 206)] + KEYS[:14] + [('party', 8), ('-', 36)] + KEYS[:3] + [('Start', 2)] + KEYS[5:12] + [('party', 30), ('-', 60)],
+                 PAD, 222, ()),
         'demo': (GATO, [('confirm', 8), ('-', 480), START, ('-', 30), START, ('-', 20)], FIGHT, 310, ()),
     },
 }

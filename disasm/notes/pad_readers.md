@@ -90,10 +90,17 @@ menus' own Confirm, Cancel and pages go through the masks (menu2_config_toggles.
 Read in the code on both sides, not measured; each exists with the factory map.
 
 - C2/2408: Confirm on an entrance whose destination is 1FF starts a world script; the port asks for a destination below 1F0.
-- The fight's pad latch and its window side run in the port from the fight's first frame; the cartridge starts them at the band's
-  arm (`$7E` = 1). CD/0953 reads the word one NMI older than CD/0348's, and the port's is a frame early.
-- The soft reset is taken during the gate warp and the title's opening, where the cartridge ignores it; inside a race or an
-  ending the port reloads the location instead of starting from power-on.
+  (Ported on its own branch: ow_event_cells.md sec. 6.)
+- ~~The fight's pad latch and its window side ran in the port from the fight's first frame~~ **ported 2026-12-23.** C1/0000's
+  CD/0000 puts the fight's NMI in (D1/F1D7), and while `$7E` = 0 that NMI is CD/09F1: no C2/8002, no CD/0340, no CD/092F. The
+  buttons are deaf from there to the band's arm (CD:039D). Measured with GATO, a different key on each frame: the field's latch
+  hears the last key on f222, the fight's the first on f279, 56 frames between. What a press there did in the port: Party moved
+  the windows to the other side (`$CA21` / `$EC`), and stayed so for the fight; L+R+Select+Start reset the game; the presses in
+  `$EE` are wiped at f357 on both sides before a menu reads them, so no command changed. From the arm on `$F0`-`$F8`, `$CC97`-
+  `$CC9B`, `$EE`, `$CA21`, `$CA23` are the cartridge's on every frame: CD/0953's older word was already `padF8Prev`. (The arm
+  itself moves a frame with the price of the song's upload when a drive does not seed the SPC: a handshake's timing.)
+  `python tools/start_pause_cmp.py fight --drive wake`.
+- ~~The soft reset where the cartridge ignores it~~ **ported 2026-12-23**: reset.md, "Who hears the soft reset".
 - The menu's own NMI decodes no `$F6` (C2/8487 calls C2/84EC alone); the port decodes it there too. Nothing reads it then.
 
 ## Measured

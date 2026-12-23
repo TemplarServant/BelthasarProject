@@ -13,6 +13,7 @@ enum {
   FR_PAD_REPEAT_COUNT         = 0x00FD,   // the pad auto-repeat's countdown: C2/8533 `LDX $FD`, DEX while the held mask repeats (C2/853B), at 0 `TSB $F4` and reload from $FC (C2/8542 STX $FD)
   FR_PAD_HELD_PREV            = 0x00FE,   // last frame's held word: C2/84FE `LDX $F2 / STX $FE` before the new read; the edge is `$F2 EOR $FE AND $F2` (C2/8527)
   FR_IRQ_SERVICE_OFF          = 0x010F,   // bit 7 set: the field's line-211 IRQ does nothing -- no force blank, no tile uploads (C0/ECD5 `LDA $00010F / BMI ->ED0C`); set to 80 on the way to a C3 sequence (C0/263D `LDA #80 / STA $00010F`)
+  FR_PAUSE_REFUSED            = 0x0111,   // non-zero: Start does not pause the field (C0/18E0)
   FR_DEST_LOCATION            = 0x0112,   // the staged destination location (word, +1 = bit 8 only): the exit scan C0/9D0A-9D13 from the $E5:0000 record, op E0 (C0/3AB7); the commit moves it to $0100 (C0/3B85 `LDX $12 / STX $00`)
   FR_DEST_TILE_X              = 0x0114,   // the staged destination tile X (C0/9D16-9D1A from the record's byte 5); the commit moves it to $0102 (C0/3B89 `LDX $14 / STX $02`)
   FR_DEST_TILE_Y              = 0x0115,   // the staged destination tile Y (C0/9D1D-9D21, the record's byte 6); the high byte of C0/3B89's `LDX $14`

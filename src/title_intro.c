@@ -276,7 +276,7 @@ static void ctTaskCopyright(CtTitleIntro* t) {
   t->anchorHi = (uint8_t)(((t->cell[CT_TI_C11] - 1) & 0x1FF) >> 2) + 1;   // (host mod: the slots it drew)
   t->cell[CT_TI_C72]--;
   if (!t->cell[CT_TI_C72]) { listDel(t->task, 16, T_COPY); return; }
-  if (t->cell[CT_TI_C72] == 0x3C) listAdd(t->task, 16, T_START);
+  if (t->cell[CT_TI_C72] == 0x3C) { listAdd(t->task, 16, T_START); t->resetLock = 0; }   // 5D4A; 5D58 STZ $0396
 }
 
 // $7E:5D71 -- the five CHRONO letters, each sliding right at its own speed until it reaches its own
@@ -583,6 +583,7 @@ void CtTitleIntroReset(CtTitleIntro* t) {
   t->page = page;
   t->snd = snd;
   t->frame = 0;
+  t->resetLock = 1;                                  // 5B11 `F1 0396 01`, before the first NMI
   memcpy(t->scr[0].reg, ctTitleSeedReg, sizeof t->scr[0].reg);
   memcpy(t->scr[0].ctr, ctTitleSeedCtr, sizeof t->scr[0].ctr);
   t->scr[0].ip = CT_TITLE_SEED_IP;

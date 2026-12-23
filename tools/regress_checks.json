@@ -69736,7 +69736,12 @@
         "saves/ow_w0.state",
         "saves/battle_re/gato_press_action.state",
         "saves/battle_re/party3_field.state",
-        "saves/field_re/shop90_lake.state"
+        "saves/field_re/shop90_lake.state",
+        "saves/attract_race_handoff_f6150.state",
+        "saves/ending_re/ending_pre_ff2b.state",
+        "saves/field_re/scene8_gate_warp_f2300.state",
+        "saves/field_re/telepod_entry09.flags",
+        "tools/regress_checks.json"
       ],
       "expect": [
         "soft-reset: field tap: resets (C0/FF00): cartridge f51 port f51",
@@ -69765,10 +69770,20 @@
         "soft-reset: world, the menu's NMI-off stash: resets (C0/FF00): cartridge none port none",
         "soft-reset: world, lit again after the menu: resets (C0/FF00): cartridge f170 port f170",
         "soft-reset: world, lit again after the menu: the boot's first location ($0100 = 01B1): cartridge f231 port f231",
+        "soft-reset: field, paused: resets (C0/FF00): cartridge f43 port f43",
+        "soft-reset: field, paused: the boot's first location ($0100 = 01B1): cartridge f98 port f98",
+        "soft-reset: battle, paused: resets (C0/FF00): cartridge f515 port f515",
+        "soft-reset: battle, paused: the boot's first location ($0100 = 01B1): cartridge f568 port f568",
         "soft-reset: shop: resets (C0/FF00): cartridge f164 port f164",
         "soft-reset: shop: the boot's first location ($0100 = 01B1): cartridge f218 port f218",
         "soft-reset: shop, the light going down to it: resets (C0/FF00): cartridge f22 port f22",
         "soft-reset: shop, the light going down to it: the boot's first location ($0100 = 01B1): cartridge f76 port f76",
+        "soft-reset: the title's opening, held from f120 to f233: first reset: cartridge f231 port f231",
+        "soft-reset: the race's opening, held from f10 to f55: first reset: cartridge f53 port f53",
+        "soft-reset: the race, held from f200 to f202: first reset: cartridge f201 port f201",
+        "soft-reset: the ending, held from f140 to f399: first reset: cartridge none port none",
+        "soft-reset: the fight's boot, held from f228 to f277: first reset: cartridge none port none",
+        "soft-reset: the gate warp: resets: cartridge none port none (the port's warp ran 880 frames)",
         "soft-reset: world map: resets (C0/FF00): cartridge f211 port f211",
         "soft-reset: world map: the boot's locations: the same -- 01B1@f272 01F5@f2447 016E@f2714",
         "soft-reset: picture f40 (the forest before the press): 0 px differ at port +0",
@@ -69777,7 +69792,7 @@
       "pin": "^soft-reset: ",
       "tier": "full",
       "timeout_s": 1800,
-      "notes": "THE SOFT RESET (C2/851B, from the pad latch C2/84F0 every module's NMI calls): exactly L+R+Select+Start held -> JML C0:FF00 -> FD:C000 -> the cold init C0/000E -> the boot to 01B1. In the field, on the overworld and in GATO's fight, a 3-frame tap and a 240-frame hold (re-resets every ~38 frames: the cold init and the location load run with the NMI off, so no latch until the boot's first NMI). The reset frames, the boot's first location and two pictures are the cartridge's. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== 2026-12-23 (issue 425, points 3 and 4): the menus' NMI runs the same latch (C2/8420 -> C2/8473), so ten taps more -- the X menu on the field and on the overworld, the shop, each on its screen, with the light going down before it, lit again after it, and inside the NMI-off stretches, where nothing resets. The port's menu frame had no reset at all, and one taken in the entry fade left the menu to come up over the boot. Mutations [1, 2] follow the code into fieldSoftReset. The world map's case is followed into the demo: the port's map phases stood over the boot, and on the demo's 1F5 it made the map's way back over the live world and lost the demo's route (fieldWorldAbandon).",
+      "notes": "THE SOFT RESET (C2/851B, from the pad latch C2/84F0 every module's NMI calls): exactly L+R+Select+Start held -> JML C0:FF00 -> FD:C000 -> the cold init C0/000E -> the boot to 01B1. In the field, on the overworld and in GATO's fight, a 3-frame tap and a 240-frame hold (re-resets every ~38 frames: the cold init and the location load run with the NMI off, so no latch until the boot's first NMI). The reset frames, the boot's first location and two pictures are the cartridge's. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== 2026-12-23 (issue 425, points 3 and 4): the menus' NMI runs the same latch (C2/8420 -> C2/8473), so ten taps more -- the X menu on the field and on the overworld, the shop, each on its screen, with the light going down before it, lit again after it, and inside the NMI-off stretches, where nothing resets. The port's menu frame had no reset at all, and one taken in the entry fade left the menu to come up over the boot. Mutations [1, 2] follow the code into fieldSoftReset. The world map's case is followed into the demo: the port's map phases stood over the boot, and on the demo's 1F5 it made the map's way back over the live world and lost the demo's route (fieldWorldAbandon). ==== 2026-12-23: the NMIs that are not those modules' (disasm/notes/reset.md, \"Who hears the soft reset\"): the title's opening, a race's opening and the race, the ending, the fight's boot, the gate warp (the port through field-scene8-gate-warp-flow's own drive), and the combo inside the Start pause.",
       "mutations": [
         {
           "file": "src/player.c",
@@ -69829,6 +69844,36 @@
           "find": "    fieldWorldAbandon(fm);                             // (...nor the world map's, the time gauge's, an exit's)",
           "replace": "    /* MUT: the world map's phases stand over the boot */",
           "why": "C2/631F's program is gone with the reset: the demo's overworld is not its way back"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "  if (fm->gwPhase == 3 || (fm->seqOpen > 0",
+          "replace": "  if ((fm->seqOpen > 0",
+          "why": "FD/DE15 reads no pad: the combo in the gate warp does nothing"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "(fm->seqHold > 0 || titleIntro.resetLock)",
+          "replace": "(fm->seqHold > 0)",
+          "why": "C3/0AA5 `LDA $0396 / BNE`: the title's first 50 frames refuse it"
+        },
+        {
+          "file": "src/title_intro.c",
+          "find": "listAdd(t->task, 16, T_START); t->resetLock = 0; }",
+          "replace": "listAdd(t->task, 16, T_START); }",
+          "why": "$7E:5D58 STZ $0396: ...and then the title resets"
+        },
+        {
+          "file": "src/field_frames.c",
+          "find": "    if (st == 2) {  ",
+          "replace": "    if (0) {  ",
+          "why": "C3/0AB5 JML $00FF00 is the console's reset, not the stage's end"
+        },
+        {
+          "file": "src/field.c",
+          "find": "      if (fm->battlePhase && CtBattleNmiDeaf(&fm->liveHost)) fieldPadNmiDeaf",
+          "replace": "      if (0) fieldPadNmiDeaf",
+          "why": "CD/09F1 (`$7E` = 0) has no C2/8002: the fight's boot hears nothing"
         }
       ]
     },
@@ -71027,8 +71072,8 @@
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "  if (fm->s7[0x0111] || !CtSceneExplore(fm->f.vm)) return;   // C0/18E0 / 18E4",
-          "replace": "  if (fm->s7[0x0111]) return;   // MUT: $011F not asked",
+          "find": "  if (fm->s7[FR_PAUSE_REFUSED] || !CtSceneExplore(fm->f.vm)) return;   // C0/18E0 / 18E4",
+          "replace": "  if (fm->s7[FR_PAUSE_REFUSED]) return;   // MUT: $011F not asked",
           "why": "C0/18E4 refuses the pause while $011F = 0 (scene)."
         },
         {
@@ -71073,6 +71118,7 @@
         "start-pause: fight action: paused f747-788, 529 frames, 0 differ, 16 pictures, 0 differ",
         "start-pause: fight held: paused f669-738, 459 frames, 0 differ",
         "start-pause: fight boot: paused f311-331 f353-373 f395-415 f437-456, 146 frames, 0 differ",
+        "start-pause: fight wake: paused never, 151 frames, 0 differ",
         "start-pause: fight demo: paused never, 231 frames, 0 differ"
       ],
       "pin": [
@@ -71110,6 +71156,24 @@
           "find": "now = (was + 1) & 1; s[BR_PAUSE_KEY_LATCH] = 1; }",
           "replace": "now = (was + 1) & 1; }",
           "why": "D1/E829: $CD03 makes a held Start one press (held)."
+        },
+        {
+          "file": "src/field.c",
+          "find": "      if (fm->battlePhase && CtBattleNmiDeaf(&fm->liveHost)) fieldPadNmiDeaf",
+          "replace": "      if (0) fieldPadNmiDeaf",
+          "why": "CD/09F1 (`$7E` = 0) has no C2/8002: $F0-$F8 stand from f222 to f279 (wake)."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if (padOn)\n    battlePadLatch(h, ",
+          "replace": "    battlePadLatch(h, ",
+          "why": "...nor CD/0340: $CC97-$CC9B and $EE (wake)."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "    if (padOn)\n      battleWindowSideFrame(h);",
+          "replace": "    battleWindowSideFrame(h);",
+          "why": "...nor CD/092F: the windows' side is not touched (wake)."
         }
       ],
       "notes": "disasm/notes/start_pause.md. GATO's fight (tools/battle_ab.py's fixture), the pad a frame ahead (CT_WS_BATTLE_LEAD). A re-pin is right only when a drive changes."
