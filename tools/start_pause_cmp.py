@@ -11,7 +11,9 @@ Every drive presses Start, lets the pause stand with buttons pressed meanwhile, 
   fight  D1/E80C and CD/3E44, on GATO's fight. `idle`: a cursor press inside is kept for the resume, and Party (the windows'
          side) is held across it. `action`: while a blow's damage number moves. `held`: Start held down pauses once. `boot`:
          Start pressed over and over from the fight's first frames: the band's arrival decides when it is first obeyed
-         ($CE16). `demo`: a demo's flag (bit 5 of $CD27, poked on both sides) refuses it.
+         ($CE16). `demo`: a demo's flag (bit 5 of $CD27, poked on both sides) refuses it. `victory`: in the cheer, on the first
+         box and after it (GATO's last hit point poked on both sides). `wake`: a different key on every frame across the
+         two ends of the stretch where the fight's NMI reads no pad ($7E = 0, CD/09F1): pad_readers.md.
 
 The watched bytes are compared on every frame, the pictures on the frames named (the port's frame f is the cartridge's f + 2
 on the field and f + 1 in a fight, paused or not).
@@ -48,6 +50,7 @@ START = ('Start', 2)
 def attack(wait):
     return [('confirm', 8), ('-', 640), ('confirm', 2), ('-', 24), ('confirm', 2), ('-', wait), START, ('-', 40), START, ('-', 40)]
 
+POKES = {'demo': '400:CD27=20', 'victory': '600:6130=01'}    # a demo fight's flag; GATO on his last hit point
 
 # place: {drive: (state, presses, watched, first frame, pictures)}
 PLACES = {
@@ -69,6 +72,8 @@ PLACES = {
         'boot': (GATO, [('confirm', 8), ('-', 260)] + [START, ('-', 19)] * 9, FIGHT, 310, ()),
         'wake': (GATO, [('confirm', 8), ('-', 206)] + KEYS[:14] + [('party', 8), ('-', 36)] + KEYS[:3] + [('Start', 2)] + KEYS[5:12] + [('party', 30), ('-', 60)],
                  PAD, 222, ()),
+        'victory': (GATO, attack(125)[:5] + [('-', 162), START, ('-', 28), START, ('-', 40), START, ('-', 28), START, ('-', 153), START, ('-', 28), START, ('-', 60)],
+                    FIGHT + [(0x6130, 2)], 610, range(836, 1010, 10)),
         'demo': (GATO, [('confirm', 8), ('-', 480), START, ('-', 30), START, ('-', 20)], FIGHT, 310, ()),
     },
 }
@@ -91,7 +96,7 @@ def one(place, name, verbose):
     src, presses, watch, first, shots = PLACES[place][name]
     lag, tag = (1 if place == 'fight' else 2), 'pause_%s_%s' % (place, name)
     c, p, _, end = B.drive('state', src, presses, watch, B.MAPS['factory'], tag, sorted({f + d for f in shots for d in (0, lag)}),
-                         ({'PEEK_POKE_AT': '400:CD27=20'}, {'CT_POKEWRAM_LIST': '400:CD27=20'}) if name == 'demo' else ({}, {}))
+                         ({'PEEK_POKE_AT': POKES[name]}, {'CT_POKEWRAM_LIST': POKES[name]}) if name in POKES else ({}, {}))
     s = 'start-pause: %s %s: ' % (place, name)
     if end - 1 not in c or end - 1 not in p:
         return s + 'NO DATA (cartridge %d frames, port %d)' % (len(c), len(p))

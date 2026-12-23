@@ -71,10 +71,10 @@ ticked with the service half, so it is one step ahead of the cartridge's while t
 
 `python tools/start_pause_cmp.py field|fight`: every watched byte on every frame and every picture compared, 0 differ (walking,
 a box's text, a scene in control, an exit's fade and its black frame; a fight's command row, a blow, Start held down, Start
-pressed over and over from the boot, a demo's flag). The field's sound also matched sample for sample on a playthrough state
+pressed over and over from the boot, a demo's flag, the victory's cheer and boxes). The field's sound also matched sample for sample on a playthrough state
 (25_sanctum_switches), and the pictures there and on 20_forest_fights, with animated colours included.
 
 Checks: `start-pause-on-the-field-vs-rule-cartridge`, `start-pause-in-a-fight-vs-rule-cartridge`.
 
 Not reproduced or not looked at: Start on the very frame a scripted scene change is armed (one frame wide); the developer keys in the
-pause (D1/E84B, E86A behind CD/3FFF, 00 in the ROM); the victory's boxes with Start pressed.
+pause (D1/E84B, E86A behind CD/3FFF, 00 in the ROM).

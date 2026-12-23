@@ -71119,6 +71119,7 @@
         "start-pause: fight held: paused f669-738, 459 frames, 0 differ",
         "start-pause: fight boot: paused f311-331 f353-373 f395-415 f437-456, 146 frames, 0 differ",
         "start-pause: fight wake: paused never, 151 frames, 0 differ",
+        "start-pause: fight victory: paused f839-868 f911-940 f1096-1125, 576 frames, 0 differ, 18 pictures, 0 differ",
         "start-pause: fight demo: paused never, 231 frames, 0 differ"
       ],
       "pin": [

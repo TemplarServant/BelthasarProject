@@ -4276,5 +4276,5 @@ before the pause to after it. Field: standing and walking (with the music's leve
 the control (no pause), an exit's fade and its black frame. Fight: the command row with a cursor press inside and Party held
 across the end, a blow with its damage number moving, Start held down, Start pressed over and over from the boot, a demo's flag, and (`wake`) a
 different key on every frame across the two ends of the stretch where the fight's NMI reads no pad.
-The states are recipes' (party3_field, s439_marle_choice, scene7_talk_obj13, scene468_stairs_to_120, gato_wait). Not graded: Start
-over the victory's boxes. A re-pin is right only when a drive changes. disasm/notes/start_pause.md.
+The states are recipes' (party3_field, s439_marle_choice, scene7_talk_obj13, scene468_stairs_to_120, gato_wait). The victory: Start in the cheer, on the
+first box and after it (GATO's last hit point poked on both sides). A re-pin is right only when a drive changes. disasm/notes/start_pause.md.
