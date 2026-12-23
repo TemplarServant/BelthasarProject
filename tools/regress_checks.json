@@ -32963,6 +32963,165 @@
       ]
     },
     {
+      "name": "art-pack-lands-pixel-by-pixel",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "36:60:0",
+        "19:60:0",
+        "113:60:0",
+        "280:60:0"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artpack_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "artpack-check: 36:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 25254 pixels; kept: none; met: art, behind the map, no sprite",
+        "artpack-check: 36:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 61854 pixels; kept: none; met: art, behind the map, no sprite",
+        "artpack-check: 19:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 488 pixels; kept: none; met: art, covered, no sprite",
+        "artpack-check: 19:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 15433 pixels; kept: none; met: art, covered, no sprite",
+        "artpack-check: 113:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 25254 pixels; kept: none; met: art, ROM sprite, behind the map, no sprite",
+        "artpack-check: 113:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 61854 pixels; kept: none; met: art, ROM sprite, behind the map, no sprite",
+        "artpack-check: 280:60:0 unedited ok: 13 pictures, 0 differ; 61 figures on 25254 pixels; kept: none; met: art, mixed, no sprite",
+        "artpack-check: 280:60:0 noise ok: 12 pictures, 0 differ; 61 figures on 60878 pixels; kept: none; met: art, mixed, no sprite"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "notes": "The art packs, a mod (docs/ART_PACKS.md): figures of the field drawn from PNG files on the enlarged picture. `unedited`: a pack of the game's own art at 4x, saved again by the tool's own PNG writer (every filter, 4 and 8 bits, compressed), against the plain game enlarged, with the option at 1x: the pack alone asks for the 4x. `noise`: random pixels at 2x against the vanilla sprite pass drawing one of the art's four pixels for each of the game's, four runs woven into one picture. 36: Crono behind the map's tiles; 19: under BG3's; 113: beside other figures' own art; 280: on the sub screen, mixed. The pixel counts hold the outline: random art shows on the whole piece where no other piece has a pixel. Measured whole on 2026-12-22: the attract demo (1,819 pictures unedited; 1,800 of noise, of which the 84 of the title are drawn finer at 2x with or without a pack) and the 512 scenes with every sheet replaced.",
+      "mutations": [
+        {
+          "file": "src/hdraster.c",
+          "find": "      const int ay = (2 * y + 1) * a->scale / (2 * k), ax",
+          "replace": "      const int ay = 0, ax",
+          "why": "Each row of the enlarged block takes its own row of the art (the nearest)."
+        },
+        {
+          "file": "src/png.c",
+          "find": "      add = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;",
+          "replace": "      add = pa <= pb && pa <= pc ? a : pb < pc ? b : c;",
+          "why": "PNG's Paeth filter takes the pixel above before the one above and to the left where both are as near."
+        },
+        {
+          "file": "src/field.c",
+          "find": "  if (CtHdScale() > k) k = CtHdScale(); ",
+          "replace": "  ",
+          "why": "With a pack on, the internal resolution is at least the pack's, whatever the option says."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "        else a->cell[u][i] = px[i] || !*c;",
+          "replace": "        else a->cell[u][i] = px[i];",
+          "why": "A picture's outline may be wider than the game's: a pixel no piece has is drawn by the ones over it."
+        }
+      ]
+    },
+    {
+      "name": "art-pack-bad-pictures-are-refused",
+      "argv": [
+        "python",
+        "tools/artpack_check.py",
+        "refusals"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/artpack_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "artpack-check: cut short: a damaged PNG",
+        "artpack-check: a bit flipped: a damaged PNG",
+        "artpack-check: twice as wide: 48x64, and the frame is 24x64 at 1x",
+        "artpack-check: true colour: not an indexed picture (it needs a palette of at most 16 colours)",
+        "artpack-check: interlaced: an interlaced PNG",
+        "artpack-check: colour 16: a colour past the 16th of its palette",
+        "artpack-check: a text: not a PNG",
+        "artpack-check: an unknown filter: a damaged PNG",
+        "artpack-check: a row missing: a damaged PNG",
+        "artpack-check: a row too many: a damaged PNG",
+        "artpack-check: an empty file: an empty or too large file",
+        "artpack-check: blocks that hold nothing: more data than a picture of its size has",
+        "artpack-check: a frame past the last: the sheet has no such frame",
+        "artpack-check: refusals: art pack: <pack>: 1x art, 243 pictures good, 13 refused; others refused: 0; exit 1",
+        "artpack-check: another scale: art pack: <pack> is a pack at 1x: export at that scale, or to another folder; exit 1",
+        "artpack-check: over a pack: art pack: <pack>: 1 pictures of the sheets 9-9 written, 23 already there left as they are; exit 0",
+        "artpack-check: painted all over: art pack: <pack>: 1x art, 24 pictures good, 0 refused | art pack: 1 good ones with paint where the figure has no piece, which never shows. The first: field/009/014.png, 96 pixels; exit 0",
+        "artpack-check: a name the game never looks for: art pack: <pack>: 1x art, 22 pictures good, 0 refused | art pack: 1 the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: field/009/1.png; exit 1",
+        "artpack-check: a folder it never looks for: art pack: <pack>: 1x art, 0 pictures good, 0 refused | art pack: 1 the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: field/9; exit 1",
+        "artpack-check: pack.ini as an editor may save it: art pack: <pack>: 1x art, 22 pictures good, 0 refused; exit 0",
+        "artpack-check: no scale of 1 to 4: art pack: <pack>: its pack.ini has no line scale=1, 2, 3 or 4; exit 1",
+        "artpack-check: pack.ini not a file: art pack: <pack>: it has no pack.ini; exit 1",
+        "artpack-check: --art-export <pack> 0-1,3: exit 2",
+        "artpack-check: --art-export <pack> 5-2: exit 2",
+        "artpack-check: --art-export <pack> 4 5: exit 2",
+        "artpack-check: --art-export <pack> 0-99999999999: exit 2",
+        "artpack-check: --art-export <pack> Crono: exit 2"
+      ],
+      "pin": [
+        "^artpack-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "A pack may come from anywhere and be edited with anything: every kind of file the reader (src/png.c) does not take is refused with its reason, by `--art-check` as in the game, and the rest of the pack stays good. The reader was also run on 204,000 damaged files (their checksums made right again) under the address and undefined-behaviour sanitizers, 2026-12-22: no fault, no colour past the 16th.",
+      "mutations": [
+        {
+          "file": "src/png.c",
+          "find": " || rd32be(p + l) != crc32of(0, id, l + 4)) { why",
+          "replace": ") { why",
+          "why": "A chunk whose checksum does not match is damaged."
+        },
+        {
+          "file": "src/png.c",
+          "find": "      if (v > 15) { why = \"a colour past the 16th of its palette\"; break; }\n",
+          "replace": "",
+          "why": "An index past the sixteen colours has no place in the figure's palette."
+        },
+        {
+          "file": "src/png.c",
+          "find": "zn > raw + raw / 8 + 1024",
+          "replace": "0",
+          "why": "A picture of blocks that hold nothing is refused before it is unpacked: it could take half a minute of a frame."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "      if (pathIs(path, 0)) { ++*kept; continue; }",
+          "replace": "      if (0) { ++*kept; continue; }",
+          "why": "An export leaves the pictures that are there: they may be an artist's."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "  if (has && scale && has != scale) {",
+          "replace": "  if (0) {",
+          "why": "An export at another scale would make every picture of the pack a refused one."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "S_ISDIR(st.st_mode) : S_ISREG(st.st_mode)",
+          "replace": "S_ISDIR(st.st_mode) : 1",
+          "why": "Only a regular file is opened: a pipe named pack.ini would stop the game for good."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "!strncmp(ini, \"\\xEF\\xBB\\xBF\", 3) ? ini + 3 : ini",
+          "replace": "ini",
+          "why": "A pack.ini that begins with a byte-order mark is read past it."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "a->px[y * a->stride + x] && !shows[y / k * box[2] + x / k]",
+          "replace": "0",
+          "why": "The check of a pack says where paint cannot show."
+        }
+      ]
+    },
+    {
       "name": "attract-entry3-stage-picture-vs-oracle",
       "argv": [
         "python",
