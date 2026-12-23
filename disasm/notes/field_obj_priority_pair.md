@@ -47,7 +47,7 @@ each into a mask (`$40`/`$30` → 3F, `$20` → 1F, else 0F). The cartridge's sc
 * `g_collPairCommit` (collision.c) flags the commit's branch; `fieldPlayerCollide` copies `$0155` and the pair into the
   scene WRAM at the lead's `$0197`.
 * `vmPlacePrio` (ct_vm.c) after ops 0x8B/0x8C/0x8D, at both dispatch sites.
-* `mvIssuePrio` (ct_vm.c) in `mvIssueRegs`: ACFD's block on the published velocity (zero → no write).
+* The movers: ACFD's own block in `CtBuildVelocityPriority` (move.c), a zero velocity writes no pair.
 * `fieldMapHeaderStage`: C0/A36A's size bytes and C0/7399's six masks.
 * The renderer reads `$0C00/$0C01` for the lead and every NPC.
 

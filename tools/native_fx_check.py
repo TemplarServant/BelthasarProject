@@ -26,6 +26,14 @@ and the light over the figures (issue #422), each from the start of a leg of the
   epoch     179, the Epoch: a colour window, and nothing outside it (97)
   square    051, the last talk: a colour window that adds the sub screen (17), so the map takes it inside the window only
 
+and the light over the figures (issue #422), each from the start of a leg of the playthrough's route (LEGS):
+
+  fair      050, the fair at the end of the game: the sub screen added to them and to the map (`$0BE0` = 17), no window
+  burrow    08D, Frog's Burrow: the same, halved (52)
+  sunkeep   147, the Sun Keep of 65,000,000 B.C.: the sub screen on them and on part of the map (13)
+  epoch     179, the Epoch: a colour window, and nothing outside it (97)
+  square    051, the last talk: a colour window that adds the sub screen (17), so the map takes it inside the window only
+
 and each prints the drawer's own counts:
 
   native-fx: roll: effects 1300 frames, 0 differ, 0 px (caption); every field frame 1000, 0 differ, 0 px
