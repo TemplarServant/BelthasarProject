@@ -25,6 +25,7 @@ extern "C" {
 // its draw index, | CT_MOT_FRONT when the pixel was drawn in front of the map's foreground.
 enum { CT_MOT_FIXED = 0, CT_MOT_CAPB = 1, CT_MOT_BG1 = 2, CT_MOT_BG1F = 3, CT_MOT_CAPF = 4, CT_MOT_BG2 = 5, CT_MOT_BG3 = 6,
        CT_MOT_BG2F = 7, CT_MOT_SPR = 8, CT_MOT_FRONT = 0x80 };
+enum { CT_MOT_PLACE = 3, CT_MOT_HIGH = 4, CT_MOT_TOP = 8, CT_MOT_UNDER = 16 };   // CtMotFrame.world
 // The map owner of a canvas pixel from its layer bit (1 BG1, 2 BG2, 4 BG3, 0 the backdrop, which moves with the camera).
 static inline int CtMotMapOwner(int layerBit, int front) {
   if (layerBit & 2) return front ? CT_MOT_BG2F : CT_MOT_BG2;
@@ -40,7 +41,10 @@ typedef struct CtMotFrame {
   // 1 = a world pixel the frame drew screen-fixed (own FIXED): the widescreen's margins past a room's edge. Frames
   // between place it at the map position it shows at t, moving with the camera (fieldnative.c).
   // 2 = a pixel of the margins' BG2 plane, which scrolls with BG2 (e.g. a sky at half the camera's speed).
+  // | CT_MOT_HIGH: the margins' high layer, over every sprite but one of priority 3; | CT_MOT_TOP: over every sprite;
+  // | CT_MOT_UNDER: a sprite stands over it (own is the sprite's), its colour, before the brightness, is in `under`.
   uint8_t world[CT_MOT_W * CT_MOT_H];
+  uint8_t under[CT_MOT_W * CT_MOT_H * 3];
   int camX, camY;                         // the map canvas pixel the screen's (0,0) shows
   int o2x, o2y, o3x, o3y;                 // BG2's and BG3's own scroll on top of it (canvas pixel p shows BGn pixel p + o)
   int bg3X, bg3Y;                         // the caption plane's scroll
@@ -73,6 +77,7 @@ typedef struct CtMotFrame {
   int nspx;
   struct { int16_t x, y; uint8_t r, g, b, own, hole, pal; } spx[CT_MOT_MAXSPX];   // hole: an occluder's (the map shows); pal: its OBJ palette (0xFF: none)
   const void* native;                     // the map's layers when the frame can be drawn natively (fieldnative.c), else NULL
+  int glow;                               // the glow's lowest row is the band's (a mod, scene.h CtFieldSceneSetGlowBand)
   const void* nativeFx;                   // the field's iris / colour window / caption plane for the native drawer (fieldnative.h)
   const void* owNative;                   // the overworld's own (field.c OwNat) when it can be drawn natively, else NULL
   struct CtHdFrame* hd;                   // the figures that take other art (hdraster.h, a mod), or NULL

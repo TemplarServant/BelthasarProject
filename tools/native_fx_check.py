@@ -2,7 +2,9 @@
 r"""The field's native frames between over what is composed on the map: the iris, the colour window, the caption plane, the
 sprites' colour math.
 
-    python tools/native_fx_check.py [roll] [line] [gate] [lit] [moon] [disc] [circle] [fair] [burrow] [sunkeep] [epoch] [square]     # default: all
+    python tools/native_fx_check.py [roll] [line] [gate] [lit] [moon] [disc] [circle] [fair] [burrow] [sunkeep] [epoch] [square]
+                                    [margin-low] [margin-high] [margin-bg2] [margin-bg3] [omen]
+                                    [margin-walk]     # default: all
 
 The native drawer (src/fieldnative.c, a mod: the frames between at 60+ fps) redraws a field frame from the map's layers,
 the sprites' own pixels, and the window and the captions composed over them (CtFieldNativeFx). At t = 256 and 1x it must
@@ -29,13 +31,14 @@ and the light over the figures (issue #422), each from the start of a leg of the
   epoch     179, the Epoch: a colour window, and nothing outside it (97)
   square    051, the last talk: a colour window that adds the sub screen (17), so the map takes it inside the window only
 
-and the light over the figures (issue #422), each from the start of a leg of the playthrough's route (LEGS):
+and, in the 16:9 widescreen, the Steam margins with a figure over them (issue #441) -- a margins file made here, a plain
+pattern of its own (margins_file: nothing of the Steam release's):
 
-  fair      050, the fair at the end of the game: the sub screen added to them and to the map (`$0BE0` = 17), no window
-  burrow    08D, Frog's Burrow: the same, halved (52)
-  sunkeep   147, the Sun Keep of 65,000,000 B.C.: the sub screen on them and on part of the map (13)
-  epoch     179, the Epoch: a colour window, and nothing outside it (97)
-  square    051, the last talk: a colour window that adds the sub screen (17), so the map takes it inside the window only
+  margin-low, -high, -bg2, -bg3   scene 27, the lead on the room's first (low, bg2) or last column, half of the figure
+        past the edge, over margins on that one plane: BG1's low tiles, the high ones (over the figure), BG2's, BG3's
+  omen  scene 107 (loc 06B): the row where the glow gives way to the air's band, in the room's own picture
+  margin-walk   scene 113, the lead walking off both edges, halfway between two frames: the ROM's figure against the same art
+        drawn again as an art pack's, whose drawer keeps the margin under a figure by itself (walk)
 
 and each prints the drawer's own counts:
 
@@ -47,6 +50,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -86,6 +90,66 @@ def run(argv, extra):
     out = subprocess.run([os.path.join(ROOT, 'build', 'Belthasar.exe')] + argv, cwd=ROOT, env=env, capture_output=True,
                          text=True, errors='replace', timeout=1200).stdout
     return counts(out)
+
+
+# case: scene, the lead's place, the margins' plane (docs/WIDESCREEN.md: 0 BG1's high tiles, 2 its low ones, 3 BG2's, 4 BG3's),
+# the priority of the pattern's tiles, the BG3 flags (widext.h; 4: the table the Steam release draws see-through, 06B's)
+MARGINS = {'margin-low': (27, 2, 47, 2, 0, 0), 'margin-high': (27, 253, 47, 0, 1, 0), 'margin-bg2': (27, 2, 47, 3, 0, 0),
+           'margin-bg3': (27, 253, 47, 4, 0, 0), 'omen': (107, 128, 128, 2, 0, 4)}
+
+
+def margins_file(path, loc, plane, prio, flags):
+    """A ct_wide.dat (tools/steam_wide.py has the format) of one location: a chip of diagonal stripes on every cell of a plane."""
+    w, h = 28, 64                                    # (the room's 16 columns and six a side)
+    chip = bytes(1 + (x + y) // 2 % 3 for y in range(8) for x in range(8))
+    planes = [0] * (5 * w * h)
+    planes[plane * w * h:(plane + 1) * w * h] = [1] * (w * h)
+    corner = struct.pack('<HBB', 0, 2, 4 * prio)
+    with open(path, 'wb') as f:
+        f.write(b'CTWD' + struct.pack('<IIII', 4, 1, 1, 0) + b'\0' + chip * 128)
+        f.write(struct.pack('<HBB', loc, w, h) + struct.pack('<%dH' % len(planes), *planes))
+        f.write(b'\0' + b'\xff' * 5 + struct.pack('<HH', 1, 0) + corner * 4 + struct.pack('<BB', 0, flags))
+
+
+def margin(name):
+    scene, x, y, plane, prio, flags = MARGINS[name]
+    d = tempfile.mkdtemp(prefix='native_fx_')
+    try:
+        margins_file(os.path.join(d, 'wide.dat'), scene, plane, prio, flags)
+        with open(os.path.join(d, 'settings.ini'), 'w') as f:
+            f.write('[video]\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\nvsync=0\nwidescreen=16:9\nsteam_margins=1\n'
+                    'interpolation=1\n')
+        return run(['--assets', 'ct_assets.dat', '--scene', str(scene), '--at', str(x), str(y), '--walkscript', '.:600'],
+                   {'CT_NOAUDIO': '1', 'CT_WIDE_DAT': os.path.join(d, 'wide.dat'), 'CT_SETTINGS': os.path.join(d, 'settings.ini'),
+                    'CT_OVERLAY_SHOT': os.path.join(d, 'o.bmp') + '@510:9'})[1]
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def walk():
+    """The lead walks off a room's edge and back (113, both sides): the pictures halfway between two frames with the ROM's
+    figures against those with the same art drawn again as an art pack's (CT_HDART), which keeps the margin under a figure
+    by itself (hdraster.c hdMargin; the ROM's: CtMotFrame.under). The frames that move are counted: a still one shows nothing."""
+    n = moved = off = 0
+    for x, plane in ((2, 0), (253, 2)):
+        d = tempfile.mkdtemp(prefix='native_fx_')
+        try:
+            margins_file(os.path.join(d, 'wide.dat'), 113, plane, 0, 0)
+            with open(os.path.join(d, 'settings.ini'), 'w') as f:
+                f.write('[video]\nvsync=0\nwidescreen=16:9\nsteam_margins=1\ninterpolation=0\nrender_scale=2\n')
+            seen = []
+            for art in ({}, {'CT_HDART': 'same'}):
+                pre = os.path.join(d, 'u%d' % len(seen))
+                run(['--assets', 'ct_assets.dat', '--scene', '113', '--at', str(x), '47', '--walkscript', '.:30,d:20,u:40,.:20'],
+                    {'CT_NOAUDIO': '1', 'CT_WIDE_DAT': os.path.join(d, 'wide.dat'), 'CT_SETTINGS': os.path.join(d, 'settings.ini'),
+                     'CT_OVERLAY_SHOT': os.path.join(d, 'o.bmp') + '@95:9', 'CT_OVERLAY_SHOT_SIZE': '1920x1080',
+                     'CT_UPSHOTS': pre, 'CT_UPSHOTS_EVERY': '1', 'CT_UPSHOTS_T': '128', **art})
+                with open(pre + '.txt') as f:
+                    seen.append([ln.split()[-1] for ln in f if int(ln.split()[0][1:]) >= 60])
+            n += min(map(len, seen)); off += sum(p != q for p, q in zip(*seen)); moved += sum(p != q for p, q in zip(seen[0], seen[0][1:]))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+    return 'native-fx: margin-walk: %d pictures between frames, %d of them new, %d differ from the art drawn again' % (n, moved, off)
 
 
 def counts(out):
@@ -137,7 +201,11 @@ def case(name):
 
 
 def main():
-    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'moon', 'disc', 'circle', *LEGS]:
+    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'moon', 'disc', 'circle', *LEGS, *MARGINS, 'margin-walk']:
+        if name == 'margin-walk':
+            print(walk()); continue
+        if name in MARGINS:
+            print('native-fx: %s: every field frame %s, %s differ, %s px' % (name, *(margin(name) or ('0', '?', '?')))); continue
         fx, al = counts(leg(name)) if name in LEGS else run(*case(name))
         tail = '; every field frame %s, %s differ, %s px' % al if al else ''
         if not fx:

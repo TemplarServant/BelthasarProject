@@ -224,6 +224,7 @@ static void hdPlain(CtHdFrame* h, int p, const uint8_t* rgb, int own, int world,
   h->plainOwn[p] = (uint8_t)own; h->plainWorld[p] = (uint8_t)world;
   for (int z = 0; z < 3; z++) h->plain[p * 3 + z] = (uint8_t)(bright >= 15 ? rgb[z] : bright <= 0 ? 0 : rgb[z] * bright / 15);
 }
+static int hdMargin(const CtHdFrame* h, int p) { return h->world[p] & CT_MOT_PLACE ? h->world[p] | CT_MOT_UNDER : 0; }
 void CtHdWithout(CtHdFrame* h, const CtMotFrame* m, const uint8_t* fb, int k) {
   static uint8_t box[CT_HD_PIXELS];
   const size_t n = (size_t)h->w * CT_MOT_H;
@@ -247,8 +248,9 @@ void CtHdWithout(CtHdFrame* h, const CtMotFrame* m, const uint8_t* fb, int k) {
       const uint8_t* c = hdShown(h, s, s->vis[i], p, s->pal + s->px[i] * 3, mixed, &what);
       if (what == PX_COVER || (what == PX_HOLE && (h->cover[p] & CT_HDC_LEVEL)))
         hdPlain(h, p, h->under + p * 3, h->own[p], h->world[p], m->bright);
-      else if (!s->hd) hdPlain(h, p, c, s->tag | (what != PX_HOLE && s->prio == 3 ? CT_MOT_FRONT : 0), 0, m->bright);
-      else if (full == 2) { h->plainOwn[p] = CT_HD_AWAY; h->plainWorld[p] = 0; }
+      // (the margin under a sprite: CtMotFrame.world, its colour in h->under)
+      else if (!s->hd) hdPlain(h, p, c, s->tag | (what != PX_HOLE && s->prio == 3 ? CT_MOT_FRONT : 0), hdMargin(h, p), m->bright);
+      else if (full == 2) { h->plainOwn[p] = CT_HD_AWAY; h->plainWorld[p] = (uint8_t)hdMargin(h, p); }
     }
   }
 }

@@ -1596,22 +1596,16 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
         if (fm->mot->own[i] == CT_MOT_CAPF || (fm->mot->own[i] == CT_MOT_CAPB && colObjPal[i] == 0xFF)) colObjPal[i] = FIELD_COL_CAPTION;
     if (cover && g_frameCaption.on)
       for (int i = 0; i < g_fw * CAMH; i++) if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;
-    // Where window 1 took BG3 off a main screen that has no OBJ, and no other main layer is left, the pixel is the
-    // backdrop: with CGADSUB's bit 5 clear it takes no math, so no sprite of the sub screen shows through it (C0/2589's
-    // disc: TM 04, TS 13, CGADSUB 04 -- CGRAM 0).
-    if (g_frameWin.bg3On && g_frameWin.map && fm->f.vm) {
-      const uint8_t* w128 = CtWramSys(fieldWram());
-      if (!(CtVmHdmaAhead(w128, 0x1520) & 0x10) && !(g_frameWin.colMath & 0x20))
-        for (int y = 0; y < map->ch && y < CAMH; y++)
-          for (int x = 0; x < map->cw && x < g_fw; x++) {
-            if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
-            CtMapPixel wp; bgWinPixel(&g_frameWin, ctFrameMapWrap(map, map->camX + x, map->camY + y), &wp);
-            if (wp.cov) continue;
-            if (cover) cover[(size_t)y * g_fw + x] = CT_HDC_TOP;
-            memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, wp.rgb, 3);
-            if (fieldColPassOn(&g_frameWin)) colObjPal[(size_t)y * g_fw + x] = 0xFF;
-          }
-    }
+    if (fm->f.vm && fieldBg3WindowBare(&g_frameWin, CtWramSys(fieldWram())))   // (the backdrop alone: over every sprite)
+      for (int y = 0; y < map->ch && y < CAMH; y++)
+        for (int x = 0; x < map->cw && x < g_fw; x++) {
+          if (!g_bg3WinM[(size_t)y * g_fw + x]) continue;
+          CtMapPixel wp; bgWinPixel(&g_frameWin, ctFrameMapWrap(map, map->camX + x, map->camY + y), &wp);
+          if (wp.cov) continue;
+          if (cover) cover[(size_t)y * g_fw + x] = CT_HDC_TOP;
+          memcpy(fm->fb + ((size_t)y * g_fw + x) * 3, wp.rgb, 3);
+          if (fieldColPassOn(&g_frameWin)) colObjPal[(size_t)y * g_fw + x] = 0xFF;
+        }
     if (fieldColPassOn(&g_frameWin)) {
       if (map->cov && map->covW > 0 && map->covH > 0)
         fieldColWindowApply(&g_frameWin, fm->fb, map->cw, map->ch, colObjPal, map, map->camX, map->camY, &g_framePalette);
@@ -3227,8 +3221,7 @@ int main(int argc, char** argv) {
     }
     if (fm->f.sd) fm->bgDirty |= CtFieldSceneSetStill(fm->f.sd, g_wideStill, g_wideStillVx, g_wideStillVw);
     if (fm->f.sd) {                                  // (the glow's lowest row, the band's: a mod, fieldWideExtGlowEnd)
-      const FieldWideExtPic* we = !fm->battlePhase && hostWideW() > CAMW ? fieldWideExtPic(&fm->f) : NULL;
-      fm->bgDirty |= CtFieldSceneSetGlowBand(fm->f.sd, we && (we->bg3Flags & CT_WIDEXT_BG3_PLANE2));
+      fm->bgDirty |= CtFieldSceneSetGlowBand(fm->f.sd, !fm->battlePhase && hostWideW() > CAMW && fieldWideGlowBand(&fm->f));
     }
     // The tilemaps' own cells (scene.c RingOv): each layer's scroll is its counter ($1D87.. / $1D8B.. / $1D8F..) as the
     // picture shows it -- the camera's lag behind the HDMA set and the +1 line above, the same for the three -- and the
@@ -3527,7 +3520,7 @@ int main(int argc, char** argv) {
           hostBetween(fm->pr) &&
           map->layers) {
         motLayers[g_motIdx] = *map->layers;            // (its own copy: the host's fields below, and the last frame's kept)
-        fm->mot->native = &motLayers[g_motIdx];
+        fm->mot->native = &motLayers[g_motIdx]; fm->mot->glow = !fm->battlePhase && fm->wideW > CAMW && fieldWideGlowBand(&fm->f);
         motLayers[g_motIdx].beyond = fm->wideW > CAMW ? map->edge.bgL | (map->edge.bgR << 8) : 0;
         motLayers[g_motIdx].cut = fm->wideW > CAMW ? map->edge.cut : 0;
         motLayers[g_motIdx].cutL = map->edge.cutL; motLayers[g_motIdx].cutR = map->edge.cutR;

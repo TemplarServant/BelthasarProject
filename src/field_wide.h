@@ -27,6 +27,7 @@ extern int g_bg3RowOn, g_bg3RowY0;
 extern int g_wideBg;
 
 const FieldWideExtPic* fieldWideExtPic(const Field* f);
+int fieldWideGlowBand(const Field* f);                       // the room's glow gives its lowest row to the band (fieldWideExtGlowEnd)
 void fieldWideMask(const Field* f, int w, int* x0, int* x1);
 int fieldWideViewX(const Field* f, int w, int camx);
 int fieldWideBg2Dy(void);
