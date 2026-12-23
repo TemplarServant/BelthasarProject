@@ -49,7 +49,7 @@ LAYERS = {
     'core': [
         'ct_vm', 'ct_vm_camera', 'ct_vm_follow', 'ct_vm_frame', 'ct_vm_mover', 'ct_vm_objload', 'ct_vm_textbox',
         'ct_vm_window', 'ct_vm_wram', 'ct_vm_priv', 'ct_vbeam', 'field_vm',
-        'move', 'collision', 'player', 'objslot', 'input', 'boot',
+        'move', 'draw_list', 'collision', 'player', 'objslot', 'input', 'boot',
         'battle', 'battle_ai', 'battle_command', 'battle_effects', 'battle_formula', 'battle_hud', 'battle_move',
         'battle_pc', 'battle_script', 'battle_status', 'battle_timing', 'battle_victory', 'battle_walk',
         'battle_internal', 'battle_module', 'battle_ram', 'bank7f_ram', 'menu_ram', 'world_ram', 'field_ram', 'seq_ram', 'sound_port', 'frame', 'battle_rom', 'battle_oam_check',
