@@ -225,9 +225,13 @@ lines 28-90, 1 / 0 on the others). Three things follow, and the port had each wr
   took their pixels for the map's and restored the map (fieldColWindowApply). They now carry FIELD_COL_CAPTION: main layer
   BG3, already drawn.
 - **A sprite of the sub screen shows only through the sum:** outside the rectangle the pixel is the main screen's, here
-  black. The port kept the sprite. The same holds for a sprite under a BG pixel on both screens (g_objSubDone).
+  black. The port kept the sprite. The same holds for a sprite under a BG pixel on both screens (g_objSubDone): in scene 0F6
+  (TM 17, TS 13: a snow storm on BG3 over the map and the people), with `FF 97`'s circle poked open on the lead, outside it
+  the storm alone shows. `caption_plane_cmp.py 0F6`: 61 of 61 frames; 98 to 407 px off without that half, by how much of him
+  the circle leaves out.
 - **The upload and the picture are the same vblank's.** The main loop's C0/274D leaves the job in `$46`, and the next NMI
-  uploads it (C0/EB46-EB77) before the picture it starts, which is also the first to show that pass's camera and OAM. The
+  uploads it (C0/EB46-EB77) before the picture it starts, which is also the first to show that pass's camera (every arm runs
+  FD/C1EE). The pass's OAM comes with a line only (bit 20, which falls into C0/EB79), not with a clear (sec. 11). The
   port ran the upload at the head of its next tick, after drawing: every letter and every clear came one frame late beside
   the rest. In 05B-05D the lines are written while the screen is black, so nothing showed it. The compose now runs the
   arm on the job it finds in `$46`, as it already did for style 4's map (C0/EB2F).
@@ -242,6 +246,55 @@ The frames between (a mod, src/fieldnative.c) had the second point wrong too: th
 rectangle, so with the mod on the whole map lit up between two right frames (1,297 of 1,300 frames differed at rest).
 They now follow the same rule: `native_fx_check.py lit`, 0 of 800 differ.
 
+## 11. A clear shows the sprites of the frame before (closed 2026-12-23)
+
+The NMI that takes a clear or a style from `$46` leaves by `BRL C0/EC15` (EB57, EB6B; the styles 1-4: EADC-EB43), past
+C0/EB86-EB8C: no CGRAM (712E), **no OAM (C0/ECA3) and no OBJ tiles (C0/B1B2)**. The picture it starts has the upload, the
+pass's camera, windows and brightness (FD/C1EE and C0/EC15 run on every arm) and the sprites the NMI before it shipped. A
+line (bit 20) falls into C0/EB79 and ships everything. The port drew the pass's own sprites on every frame.
+
+The cartridge (05B's exit with the location byte changed; the PPU's OAM and VRAM beside the WRAM, `peekshots` sidecars): c is
+the cartridge's frame, port f = c - 2.
+
+| scene, frame | `$46` | the mirror `$0700` against the OAM | `$09A0` | the port before, px off | now |
+|---|---|---|---|---|---|
+| 0FC f389 | 08 | 4 bytes, not shipped | 00 | 131 | 0 |
+| 0FC f393 | 10 | 8 | 00 | 168 | 0 |
+| 02C f1109 | 10 | 8 | 01: tiles queued, not sent | 510 | 0 |
+| 02C f1397 | 08 | 4 | 00 | 438 | 0 |
+| 0F0 f1036 | 08 | 4 | 00 | 350 | 0 |
+| 0F0 f1104 | 10 | 4 | 00 | 589 | 0 |
+| 056 f2108 | 08 | 0 | 01 | 120 (the tiles alone) | 0 |
+
+- **The tiles.** C0/B1B2 also clears `$09A0`, so on an arm the queue stays, C0/CA76 finds it full and skips its pass, and
+  the NMI after sends it (02C c1112: 432 bytes of OBJ VRAM). The port's `$09A0` already waited, frame for frame (ct_vm.c,
+  the flush at the tick's head); its sprites did not, because they read the image *plus the queue* (field_sprite.c
+  `fieldFrameObjsFill`). Now the whole part -- entries, tiles, colours -- is the last one shipped (`g_fieldObjs`,
+  field_nmi.c `fieldNmiObjs`): one rule for the three, as the PPU has it.
+- **The first frame of a location, a fight's return, a menu's: no job is pending there.** C0/0BE2 `STZ $46` on every load,
+  and C0/28A4 `JSR C0/EC60` then ships the OAM C0/B0E6 built before the main loop's first C0/274D. A fight waits at C0/18A4
+  on the way in, and C0/0283 and 18CA take five NMIs on the way back, with `$46` = 0. So the sprites kept are never another
+  scene's. An entry by op DF (no ramp: `$1E`) does arm on the main loop's first pass when fn0 asked for the clears (0F0:
+  `$54` = 0C under the load, `$46` = 18 at c80, the arm at c81): it keeps what 28A4 shipped at c80, and so does the port
+  (`fieldNmiObjsLoad`). The screen is black (`$19` = 0) on the first arm of each of the 20 scenes entered this way.
+- **The styles of op 0xE5** (and C0/260E, 264F): the frames that set `$46` run C0/00DE only, after C0/1797's ordinary NMI,
+  so the mirror is what is already on the screen and nothing changes. Measured: 0EC's lever (12 frames, styles 3 2 1),
+  002's curtain (f21-23, and 4 at f34), 01B f126-128, 1EE f178 (style 1): the OAM is the mirror byte for byte, the picture
+  the port's.
+- **Census:** the 36 scenes with op 2A or 2B, each entered by 05B's exit, 3,000 frames: 200 arms in 21 locations, 104 with
+  the screen lit; on 14 (02C 02E 056 0F0 0FC) an entry on the screen or its tiles had changed. The camera stepped on none.
+  The 116 scenes with an E5, 700 frames: 16 style arms, none with a change.
+- **The mods** take an object's place from the pass, so they are kept with the ROM's sprites on such a frame: the
+  widescreen's sides and the extra lines draw their last lists (02C f825: a figure beside the view stepped 6 px alone; 0FC
+  f124: one across the view's last line was torn, 270 px), and the frames between take the owners' places from the kept
+  entries (02C f1398 put back: 7 px off, 445 with the pass's places). The figures drawn again (hdart) read the kept part
+  only: 02C, 056 and 0FC, 4,243 pictures at 2x, none differs.
+- F9 onto such a frame shows the snapshot's own sprites (its mirror), not those from before the key; what the mods place is taken
+  from the restored pass on the first picture (`objsRestored`), held frame or not. (The extra lines' own playback is no part of a
+  snapshot: after F9 a figure there may show another step of its animation, on any frame.)
+
+Checks: `field-sprites-on-a-caption-clear-vs-rule-cartridge` (`caption_plane_cmp.py held`), `field-mods-on-a-caption-clear`
+(`held-mods`), `field-sprite-under-bg3-by-the-colour-window-vs-rule-cartridge` (`0F6`).
 
 ## The walk's frozen 42 frames: a sound upload inside the event pass (2026-10-18, ROADMAP F14 closed)
 

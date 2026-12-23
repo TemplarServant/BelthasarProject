@@ -41,6 +41,8 @@ void fieldLowKnown(int lo, int n, int known);
 void fieldBootObjSheet(const uint8_t* s);
 void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, const uint16_t* vramOv,
                         const uint8_t* cgramOv, int boot);
+extern CtFrameObjs g_fieldObjs;          // the field's sprite part, as its NMI last shipped it
+void fieldObjsShip(CtScene* vm);         // ...filled from the live OAM mirror, upload queue and CGRAM image
 void fieldObjIdCheck(const CtFrameObjs* fo, CtAssets* a, int frameNo, int scene);
 // What became of the pass's priority-0/1 pixels, for the traces (CT_ACTDBG): lost to BG1 / BG2, shown where the window
 // took them away, on the screen in all; and object `lead`'s own: his pixels shown, and whether every entry of his is 0/1.

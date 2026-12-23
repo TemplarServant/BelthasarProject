@@ -522,6 +522,8 @@ typedef struct FieldMain {
   AnimPlay sidePlay[64];                      // the widescreen's side objects' own playback (picture only)
   AnimPlay tallPlay[64];                      // the extra lines' objects the ROM does not draw: their own playback (R3)
   uint8_t sideShown[64];                      // ...and which of them the sides drew last frame
+  int objsFrame, objsHeld;                    // the last frame drawn with g_fieldObjs; its sprites are the frame before's
+  int modObjsHeld, objsRestored;              // ...and what the mods place too, unless a snapshot was just restored
   uint8_t menuHoverCells[9];
   int menuStat0412, menuStatDimSlot;
   uint8_t menuSaveShowSram[0x2000];

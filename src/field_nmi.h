@@ -8,6 +8,8 @@ void fieldSpriteOrder(FieldMain* fm);
 void fieldLocChangeFrame(FieldMain* fm, int lc, int lx, int ly, int lf, int lst);
 void fieldLeadAnimFrame(FieldMain* fm);
 void fieldSpriteOwners(FieldMain* fm);
+void fieldNmiObjs(FieldMain* fm);
+void fieldNmiObjsLoad(FieldMain* fm);
 void fieldLeadPrioTrace(const FieldMain* fm, int pv, int occl, int vis);
 void fieldPollEvents(FieldMain* fm);
 void fieldDecisionFrame(FieldMain* fm);

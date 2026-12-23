@@ -303,10 +303,33 @@ void fieldSpriteOwners(FieldMain* fm) {
                 fm->frameNo, o, sp, fm->actorAf[o], ax, ay, ax/16, ay/16, pv, CtSceneActorMode(fm->f.vm, o) & 0xFF, tf, bf, fieldPrioLayer(pv), CtSceneActorSolid(fm->f.vm, o), rstart, rspan, rphase, bn, bstart);
       }
     }
+    if (fm->objsHeld) continue;                            // (the kept entries have theirs: fieldNmiObjs)
     if (lead) { g_motOwn = CtMotSprite(fm->mot, o, (int)fm->px, (int)fm->py); continue; }
     int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
     g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
   }
+}
+
+// The sprites of this picture (g_fieldObjs): the field NMI that shows it ships the pass's OAM (C0/EB89 JSR C0/ECA3) and OBJ
+// tiles (EB8C JSR C0/B1B2), except where a tilemap job takes that NMI ($46: C0/EAD1-EB6B end `BRL EC15`, past both, as past the
+// CGRAM's C0/712E). That picture keeps the sprites the NMI before it shipped, and what the mods draw by the pass keeps its
+// last place with them (objsHeld: fieldSpriteOwners; modObjsHeld: fieldWideObjsDraw, fieldTallObjsFill). After F9 the last places are
+// another moment's, so the mods' are taken from the restored pass. field_caption_plane.md sec. 11.
+void fieldNmiObjs(FieldMain* fm) {
+  const uint8_t job = CtSceneMem7E(fm->f.vm)[FR_NMI_TILEMAP_JOB];
+  const int kept = (unsigned)(fm->frameNo - fm->objsFrame) <= 1;   // (a fight, a menu: the frame before had no field picture)
+  fm->objsHeld = fm->fieldNmi && kept && CtFieldNmiTilemapArm(job);
+  fm->modObjsHeld = fm->objsHeld && !fm->objsRestored; fm->objsRestored = 0;
+  fm->objsFrame = fm->frameNo;
+  if (!fm->objsHeld) fieldObjsShip(fm->f.vm);
+}
+// The NMI that ends a location's load, C0/28A4 JSR C0/EC60: C0/0BE2 `STZ $46` left no job, so it ships the OAM and the tiles
+// C0/B0E6 built and the page's colours, whatever the main loop's first pass asks for.
+void fieldNmiObjsLoad(FieldMain* fm) {
+  memcpy(g_fieldCgram, CtSceneMem7E(fm->f.vm) + 0x2200, sizeof g_fieldCgram);
+  fieldFramePaletteFill(&g_framePalette, g_fieldCgram);
+  fieldObjsShip(fm->f.vm);
+  fm->objsFrame = fm->frameNo;
 }
 
 // CT_ACTDBG: the lead PC's own depth answer, printed only when it changes: his $0F80 byte, whether his priorities make him
