@@ -292,7 +292,8 @@ with square, whole pixels and no border.
 | 1280 x 720 | 3 | 426 x 240 |
 
 The columns are the widescreen's, by its rules (everything above). The scale and aspect options do not apply to it. In
-a window the picture follows the window's size. (`tools/display_pic_cmp.py`, the check
+a window the picture follows the window's size; in one taller than wide the width decides k and the picture stops at 448
+lines, twice the game's, black above and below it. (`tools/display_pic_cmp.py`, the check
 `display-picture-size-follows-the-screen`.)
 
 **The field's extra lines** (R2, 2026-12-13; `fieldTallRows`, `fieldTallViewY` in `src/field.c`). The lines above and

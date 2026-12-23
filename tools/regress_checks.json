@@ -51717,7 +51717,9 @@
         "display-pic: 1920x1080: picture 480x270 at 4x; the game's lines from row 23; window == picture x 4: yes; border lit: 0 px",
         "display-pic: 2560x1440: picture 426x240 at 6x; the game's lines from row 8; window == picture x 6: yes; border lit: 0 px",
         "display-pic: 1280x800: picture 426x266 at 3x; the game's lines from row 21; window == picture x 3: yes; border lit: 0 px",
-        "display-pic: 1280x720: picture 426x240 at 3x; the game's lines from row 8; window == picture x 3: yes; border lit: 0 px"
+        "display-pic: 1280x720: picture 426x240 at 3x; the game's lines from row 8; window == picture x 3: yes; border lit: 0 px",
+        "display-pic: 500x900: picture 500x448 at 1x; the game's lines from row 112; window == picture x 1: yes; border lit: 0 px",
+        "display-pic: 700x1400: picture 350x448 at 2x; the game's lines from row 112; window == picture x 2: yes; border lit: 0 px"
       ],
       "pin": [
         "^display-pic: "
@@ -51735,10 +51737,16 @@
           "find": "top = (size_t)(rows ? g_tallVy : (H - CAMH) / 2) * k;",
           "replace": "top = 0;   /* MUT */",
           "why": "the game's 224 lines stand in the middle of the taller picture"
+        },
+        {
+          "file": "src/field.c",
+          "find": "  if (h > CT_TALL_HMAX) h = CT_TALL_HMAX;",
+          "replace": "  if (0 && h > CT_TALL_HMAX) h = CT_TALL_HMAX;   /* MUT */",
+          "why": "in a window taller than wide the picture stops at the 448 lines its buffers hold: without the limit 500x900 is 900 lines and 700x1400 crashes"
         }
       ],
-      "note_pass": "the picture at the display's size (a mod, R1 of X13): W x H SNES pixels from the screen at the largest whole factor -- 1080p 480 x 270 at 4x, 1440p 426 x 240 at 6x, the Steam Deck's 800p 426 x 266 at 3x -- shown pixel for pixel with nothing lit outside it, the game's 224 lines in its middle",
-      "notes": "docs/ROADMAP.md, \"The picture at any resolution (X13)\", phase R1 (issue #52). A mod: `widescreen=display`, interactive runs only. hostDisplayPic (src/field.c) sizes the picture from the output; the game still composes its own 224 lines (W wide, as the widescreen does) and hostPadH stands them in the middle of the H lines -- nothing is drawn above or below yet (R2). The hidden window of CT_OVERLAY_SHOT_SIZE stands for the screen. ==== 2026-12-13 (R2, the field's extra lines): the lines above and below the 224 now show the room's map where it goes on (display-extra-lines-show-the-room); scene 8's room is 224 lines tall, so its bands past the top and bottom stay black and the first lit row is still the view's. Mutation [1]'s find moved with hostPadH (the view's row is the field's g_tallVy when it drew the lines)."
+      "note_pass": "the picture at the display's size (a mod, R1 of X13): W x H SNES pixels from the screen at the largest whole factor -- 1080p 480 x 270 at 4x, 1440p 426 x 240 at 6x, the Steam Deck's 800p 426 x 266 at 3x -- shown pixel for pixel with nothing lit outside it, the game's 224 lines in its middle; in a window taller than wide (500x900, 700x1400) the picture stops at 448 lines",
+      "notes": "docs/ROADMAP.md, \"The picture at any resolution (X13)\", phase R1 (issue #52). A mod: `widescreen=display`, interactive runs only. hostDisplayPic (src/field.c) sizes the picture from the output; the game still composes its own 224 lines (W wide, as the widescreen does) and hostPadH stands them in the middle of the H lines -- nothing is drawn above or below yet (R2). The hidden window of CT_OVERLAY_SHOT_SIZE stands for the screen. ==== 2026-12-13 (R2, the field's extra lines): the lines above and below the 224 now show the room's map where it goes on (display-extra-lines-show-the-room); scene 8's room is 224 lines tall, so its bands past the top and bottom stay black and the first lit row is still the view's. Mutation [1]'s find moved with hostPadH (the view's row is the field's g_tallVy when it drew the lines). ==== 2026-12-23 (issue #439): the two windows taller than wide. The width decides k there and the height gave 900 and 700 lines, past g_tallPal, g_tallCov and g_tallMap (544 x 448): 700x1400 ended in an access violation (0.35 to 0.37), 500x900 wrote past them unseen."
     },
     {
       "name": "wide-battle-fx-flare-reaches-the-sides",

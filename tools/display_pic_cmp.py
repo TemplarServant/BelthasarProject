@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """The picture at the display's size (a mod: settings.h CT_WIDE_DISPLAY, docs/ROADMAP.md R1) against its definition.
 
-    python tools/display_pic_cmp.py [WxH ...]        (default: 1920x1080 2560x1440 1280x800 1280x720)
+    python tools/display_pic_cmp.py [WxH ...]        (default: 1920x1080 2560x1440 1280x800 1280x720
+                                                      500x900 700x1400)
 
 For each screen size the port runs scene 8 with `widescreen=display` in a hidden window of that size (CT_OVERLAY_SHOT
 tab 9: the picture alone) and this compares, at frame 300:
   - the picture's size in SNES pixels with the plan's k = floor(height / 224), H = height / k, W = width / k (even);
+    in a window taller than wide the width decides k, and H stops at 448 lines, the most the picture's buffers hold
+    (issue #439: without the limit 700x1400, k = 2 and 700 lines, wrote past them and crashed);
   - where the game's own 224 lines stand in it (centred: the lines above and below are black in R1);
   - the window with the picture at k x, pixel for pixel (whole pixels), and what lies outside it (nothing lit).
 
@@ -52,7 +55,7 @@ def one(sz, tmp):
     k = sh // 224
     while k > 1 and sw // k < 256:
         k -= 1
-    want = ((sw // k) & ~1, sh // k)
+    want = ((sw // k) & ~1, min(sh // k, 448))
     a = read_bmp(bmp)
     x0, y0 = (a.shape[1] - w * k) // 2, (a.shape[0] - h * k) // 2
     same = a.shape[0] >= h * k and a.shape[1] >= w * k and bool(
@@ -68,7 +71,7 @@ def one(sz, tmp):
 
 
 def main():
-    sizes = sys.argv[1:] or ['1920x1080', '2560x1440', '1280x800', '1280x720']
+    sizes = sys.argv[1:] or ['1920x1080', '2560x1440', '1280x800', '1280x720', '500x900', '700x1400']
     with tempfile.TemporaryDirectory() as tmp:
         for sz in sizes:
             print(one(sz, tmp), flush=True)

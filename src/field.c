@@ -785,7 +785,7 @@ uint8_t g_motPic[FIELD_WMAX * CAMH * 3];  // the picture as the compositor left 
 // 4:3 television's 7:6). 256 = off, and always headless.
 // "The display's" (settings.h CT_WIDE_DISPLAY; docs/ROADMAP.md R1): the picture's size in SNES pixels from the output's
 // (the window's or the screen's, as the last draw found it) -- the largest whole factor k that fits 224 lines, then W = width
-// / k (even, the 256 the least, FIELD_WMAX the most) and H = height / k lines (under 448). Returns k, or 0 when the option
+// / k (even, the 256 the least, FIELD_WMAX the most) and H = height / k lines (CT_TALL_HMAX the most). Returns k, or 0 when the option
 // is off, the run is headless or the output is smaller than the SNES's picture.
 static int hostDisplayPic(int* W, int* H) {
   const CtSettings* st = CtSettingsGet();
@@ -794,6 +794,7 @@ static int hostDisplayPic(int* W, int* H) {
   while (k > 1 && g_hostOutW / k < CAMW) k--;
   int w = (g_hostOutW / k) & ~1, h = g_hostOutH / k;
   if (w > FIELD_WMAX) w = FIELD_WMAX;
+  if (h > CT_TALL_HMAX) h = CT_TALL_HMAX;           // (a window taller than wide: k is the width's, black above and below)
   if (W) *W = w; if (H) *H = h;
   return k;
 }
