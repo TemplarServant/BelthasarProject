@@ -130,6 +130,7 @@
 #include "field_state.h"
 #include "field_frames.h"
 #include "map_layers.h"
+#include "tile_ids_check.h"
 #include "crash_report.h"
 
 
@@ -3260,6 +3261,7 @@ int main(int argc, char** argv) {
     fieldFrameMapFill(&g_frameMap, fm);
     { static int lc = -1; if (lc < 0) lc = getenv("CT_LAYERCHECK") != NULL;   // (the map from its layers against the bake)
       if (lc && fm->f.sd) { CtMapLayers ml; if (CtFieldSceneMapLayers(fm->f.sd, &ml)) CtMapLayersCheck(fm->f.sd, &ml, map, fm->frameNo, fm->f.loc); } }
+    if (CtTileIdCheckOn() && fm->f.sd) { CtMapLayers ml; if (CtFieldSceneMapLayers(fm->f.sd, &ml)) CtTileIdCheck(&ml, map, fm->frameNo, fm->f.loc); }
     fm->mot->canvas = map->rgb; fm->mot->cW = map->W; fm->mot->cH = map->H;
     fm->mot->canvasX0 = map->camX; fm->mot->canvasY0 = map->camY;
     // (the offsets the canvas was baked at -- the picture's -- not the VM's of this moment: a self-scrolling layer moved since)

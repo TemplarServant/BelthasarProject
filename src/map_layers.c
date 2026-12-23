@@ -75,6 +75,18 @@ static void mathPixel(const CtMapLayers* m, const uint8_t* d, const uint8_t* s, 
     out[k] = (uint8_t)((r << 3) | (r >> 2));
   }
 }
+uint32_t CtMapCellAt(const CtMapLayers* m, int L, int x, int y, int* px, int* py, int* meta) {
+  x = wrap(x, m->W); y = wrap(y, m->H);
+  const uint32_t c = cellAt(m, L, x, y, 1, px, py);
+  if (!meta) return c;
+  *meta = -1;
+  const CtMapRing* r = &m->ring[L]; const int still = (m->still & (1 << L)) && m->W > 256;
+  if (!m->grid[L] || !(c & CT_CELL_ON) || (!still && r->mask && r->mask[(size_t)y * m->W + x])) return c;
+  if (still) x = stillColumn(m, x);
+  else if (L == 2 && y >= m->rowY0 && y - m->rowY0 < m->rowN) x += m->rowDx[y - m->rowY0];
+  *meta = m->meta[L][(size_t)(wrap(y + m->oy[L], m->gh[L] * 8) >> 3) * m->gw[L] + (wrap(x + m->ox[L], m->gw[L] * 8) >> 3)];
+  return c;
+}
 void CtMapPixelAt(const CtMapLayers* m, int off, int x, int y, CtMapPixel* o) {
   const int mt = m->s.mainT & ~off, st = m->s.subT & ~off;
   const uint8_t* mp = NULL; const uint8_t* sp = NULL;
