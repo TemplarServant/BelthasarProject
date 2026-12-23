@@ -1295,6 +1295,17 @@ RNG folds in. The drive's two states are made from the playthrough route (leg 95
 song post (25 frames on the logical cartridge, whose main loop never waits there, 14 on the port's SPC); re-pin only with that
 residual measured away.
 
+### map-build-a33b-vs-rom (`Belthasar --mapbuildtest`), fight-return-at-once-equals-its-legs, leg-window-fight-return-decodes-the-map-header-vs-cartridge
+
+`C0/A33B` puts a location's map in WRAM and decodes its header (sizes, colour math `$0BDF` / `$0BE0`, TM / TS, the layers'
+own scroll, the masks and the bounds). The first check runs the ROM's routine on the oracle's CPU and `fieldMapBuildA33B` on
+the 512 locations, over an object page and a `$7E:3000-$FFFF` filled with A5 (nine locations' streams read on past their
+image), and compares WRAM from `$0700` on: it needs the ROM only. `fight-return-at-once-equals-its-legs` (`Belthasar
+--returntest`) then runs a fight's return both ways the port has, all at once and one wait at a time, on every location, and
+compares the header's cells: the decode (`C0/0316`) comes before obj0's slot 1 (`C0/0330`), which writes some of them. The window
+grades the call a fight's return makes (`C0/0316`): leg 137v's script leaves `$0BE0` = 17 before the Mother Brain's fight,
+and the return stores the header's 00 over it. disasm/notes/battle_forest_return.md.
+
 ### leg-window-hazard-wrap-vs-cartridge (`tools/leg_window_cmp.py hazard-wrap`)
 
 A WINDOW of a playthrough leg: where the legs grade the bytes that say the story went the same way, a window grades one
@@ -4032,6 +4043,8 @@ class, disasm/notes/playthrough_leg_ledger.md). Six more checks pin what the end
   OBJ (HDMA channel 2's TM record FF/BBDA): a cast pose's rows above the windows are not drawn.
 * `field-picture-effect-sub-backdrop-follows-the-arena-rows-vs-cartridge` (leg 150 f7500): the effect layer's sub-screen backdrop follows the arena's rows (Spekkio's sweep, the white rim).
 * `field-picture-orbit-depth-is-the-movers-on-its-own-picture-vs-cartridge` (leg 150 f27600): an orbiting effect object's depth is the mover's on its own picture (the flames round Magus).
+* `field-picture-exit-tail-has-the-fields-hdma-vs-cartridge` (leg 137v f11030): while a fight's exit uploads the field's song the field's HDMA channels run over the fight's CGWSEL and WOBJSEL.
+* `field-picture-number-row-loses-its-first-digit-vs-cartridge` (leg 137v f6321): on a line with 35 slivers a damage number loses its first digit, the row's lowest OAM entry (C1/5BFF-5CAB).
 * `field-picture-fight-obj-line-limit-drops-the-front-slivers-vs-cartridge` (leg 153 f16200): a fight's line with more than 34 OBJ slivers loses the front entries' (two Synchrites and a smoke).
 * `field-picture-iris-backdrop-is-out-of-the-colour-math-vs-cartridge` (leg 160 f10800): inside the Gate's iris the bare rim is the backdrop, outside the colour math.
 * `field-picture-corpse-packets-follow-the-cells-names-vs-cartridge` (leg 143 f12600): a corpse's dissolve level

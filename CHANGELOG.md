@@ -34,6 +34,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   and a figure in the Denadoro Mountains walk out of it instead of vanishing, and Truce Canyon's bird is there from the start (#50).
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
 
+### Battle
+- After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
+  the cartridge; it stayed on until the party left the room.
+- When a line holds more sprites than the console can draw, a damage number loses its first digit there, not its last.
+- The screen takes the room's tint for the moment the fight's exit loads the field's song, as on the cartridge.
+
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).
