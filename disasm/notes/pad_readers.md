@@ -95,4 +95,20 @@ Read in the code on both sides, not measured; each exists with the factory map.
   arm (`$7E` = 1). CD/0953 reads the word one NMI older than CD/0348's, and the port's is a frame early.
 - The soft reset is taken during the gate warp and the title's opening, where the cartridge ignores it; inside a race or an
   ending the port reloads the location instead of starting from power-on.
-- A press that opens the menu is latched into `$0150/$0151` first on the cartridge, not in the port.
+- The menu's own NMI decodes no `$F6` (C2/8487 calls C2/84EC alone); the port decodes it there too. Nothing reads it then.
+
+## Measured
+
+`python tools/button_map_cmp.py field|world|fight` drives both sides with the factory's map, with A and B changed over, and with
+none of the eight uses on its own button. The map comes from a battery save (record 0's copy reaches `$2993` as the game loads
+it, on both sides) or from the Config screen itself; for the boxes and the fight it is written in WRAM.
+
+- Field (Dash, Menu, Cancel, Party, Party with Menu, Confirm in a box and on a choice, the box's side) and overworld (Menu,
+  Party, Map, Cancel, the Epoch's boarding, its time gauge with the pages and a journey): 0 frames differ in the bytes watched.
+- Fight (Confirm, Cancel, Menu on a target, both pages, the windows' side, L and R held): the same changes in the same order,
+  each within one menu pass (four frames). The offset is there with the factory's map as well.
+- Not measured: the pterodactyl, CD/01F2's message cut short, C1/1198's Attack at once, taking an entrance on the overworld, and
+  the script ops that read the pad (30, 31, 34-39, 3B-44) under another map.
+
+Checks: `button-map-on-the-field-vs-rule-cartridge`, `button-map-on-the-overworld-vs-rule-cartridge`,
+`button-map-in-a-fight-vs-rule-cartridge`.

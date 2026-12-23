@@ -165,6 +165,7 @@ void fieldMenuOpenInput(FieldMain* fm) {
                                                            // The overworld fade is not synchronous: its 17 frames
                                                            // (C2/252F `LDX #0011 / JSR C2/0454`) run the object array
                                                            // live, so that path keeps rendering the world.
+        CtJoypadLatchNew(fm->s7, port);                    // C0/0097-009F, ahead of the poll at the same head
         if (fm->menuTest) mtSnapshot(fm->f.vm, fm->px, fm->py, fm->pz, fm->pfac, &fm->mtPre);
       }
     }

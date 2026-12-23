@@ -29,6 +29,7 @@ int CtJoypadPoll(uint8_t* ram, uint16_t hw);
 // pressed ($F6 | $F7 << 8, against RAM's $F2 / $F3 of the frame before).
 uint16_t CtJoypadHeldWord(const uint8_t* ram, uint16_t hw);
 uint16_t CtJoypadNewWord(const uint8_t* ram, uint16_t hw);
+void CtJoypadLatchNew(uint8_t* ram, uint16_t hw);     // C0/0097-009F: the new presses into $0151 (raw) and $0150 (decoded)
 // The $4218 word of a pad word in the controller's serial order (LakeSnes' currentState, field_pad.h's PAD_*).
 uint16_t CtJoypadPort(uint16_t serial);
 // The bits of a decoded byte ($F6 / $F8 / $FA). C2/8555 sets each from the button Config's Custom control pad gives that

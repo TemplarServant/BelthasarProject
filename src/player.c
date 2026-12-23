@@ -84,6 +84,13 @@ uint16_t CtJoypadNewWord(const uint8_t* r, uint16_t hw) {
   return (uint16_t)(ctJoyDecode(r, (uint8_t)edge) | (edge & 0x0F00));
 }
 
+// The main loop's head C0/0097-009F: `LDA $00F0 / TSB $51 / LDA $00F6 / TSB $50` of the frame whose controller word is
+// `hw`. For the press that opens a menu at that same head (C0/18D9): the loop latches it before it polls it.
+void CtJoypadLatchNew(uint8_t* r, uint16_t hw) {
+  r[0x0151] |= (uint8_t)(ctJoyPack(hw) & ~r[MR_PAD_HELD]);
+  r[0x0150] |= (uint8_t)CtJoypadNewWord(r, hw);
+}
+
 // C2/85AE, the play clock: the third routine of C2/84D2 (`JSR 85AE` after 84EC and 8545, which are
 // CtJoypadPoll), so every NMI that runs the latch runs it (field, world map and battle).
 //   SEP #30; D=$0400; LDA $07 BNE rts;            <- $0407 != 0 pauses the clock

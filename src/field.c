@@ -2131,6 +2131,7 @@ int main(int argc, char** argv) {
         if (!fm->coldResetHold && fm->seqOpen <= 0 && fm->gwPhase != 3 && !fm->loadFadeEntry)
           CtMenuClockTick(fm->s7);                               // the frame's head tick first (the X path's note)
         fm->s7[FR_PLAY_CLOCK_PAUSE] = 0xFF;                                    // C0/19A7-19A9
+        CtJoypadLatchNew(fm->s7, CtJoypadPort(fm->padSerial));   // C0/0097-009F, ahead of the poll at the same head
         memcpy(fm->menuFb, fm->fb, (size_t)CAMW * CAMH * 3);         // the field is halted under the synchronous fade
         if (getenv("CT_SHOPTRACE")) printf("exchange: f%d Y -> mode 5, screen $07\n", fm->frameNo);
       }

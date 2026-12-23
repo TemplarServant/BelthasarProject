@@ -4255,3 +4255,14 @@ move with a deliberate change of what counts as movement or of the art, and only
 record without its art, and the drawer refusing a frame with art. Not graded: the art given the frame's own lines again
 after a draw between (seq_pic.c, the end of `betweenAt`) -- without it every picture of both runs is the same, so it is a guard
 for a frame that sets none of the lines the art keeps.
+
+### button-map-on-the-field / -on-the-overworld / -in-a-fight-vs-rule-cartridge (`python tools/button_map_cmp.py field|world|fight`)
+
+Config's Control Pad (Custom) outside the menus, port against the rule's cartridge under two maps: A and B changed over, and
+none of the eight uses on its factory button. Each drive presses a use on its mapped button and, beside it, the factory's
+button, so a reader that takes the raw word where the ROM takes the decoded one (or the other way round) acts at the wrong press.
+The field and the overworld boot public battery saves (ctjackie ch20, ch09, ch24) with the map in their record, so the game's own
+load brings it to `$2993`; the field also makes one on the Config screen (party3_field) and reads Marle's boxes
+(s439_marle_choice); the fight is GATO's (gato_wait). Field and overworld: 0 frames differ in the watched bytes. Fight: the same
+changes in the same order, within a menu pass, which is the port's offset under the factory's map too. A re-pin is right only
+when a drive changes. The table of readers: disasm/notes/pad_readers.md.
