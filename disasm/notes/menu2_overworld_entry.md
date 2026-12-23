@@ -905,10 +905,12 @@ first colours after a menu, not at the ones the stash holds, and the lead's shee
 port calls `worldReloadVram` for it, as after the time gauge.
 
 Measured against the rule's cartridge from the end of the playthrough's legs 137v and 137x: a plain X menu in 2300 A.D. and
-in 1000 A.D., both fades and 230 frames after them, 0 px in every picture; leg 137w's exchange (Y), `$1C`, `$1D`, `$24`,
+in 1000 A.D., on foot, and in 1000 A.D. inside the Epoch, both fades and 200 frames after them, 0 px in every picture; leg 137w's exchange (Y), `$1C`, `$1D`, `$24`,
 `$01E2` and the sea's colours frame by frame through the fade-out, and the same from the return on
 (`leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge`).
 
 Open, timing only: the black frames between the menu and the fade-in are priced with a measured remainder
 (`CT_OW_RETURN_REST`, menu_shell_timing.md), exact on `saves/ow_w0.state` (37 from the RTL to the first brightness) and one
-short in 1000 A.D. at storyline D5 (37 for 38); after an exchange the song's upload moves the return by a frame.
+short in 1000 A.D. at storyline D5 (37 for 38); after an exchange the song's upload moves
+the return (one frame late on leg 137w, two on 137z): while the party walks, the map's dust and the walk are then that many
+frames apart in a picture.

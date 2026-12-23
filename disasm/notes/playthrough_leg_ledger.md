@@ -1020,8 +1020,9 @@ Arm and the Ruby Vest (fire) on, a Shelter (C8 13 -> 12). In 0FB up to the light
 attack on it goes through to the body (about 215), one on any other flame is answered with fire; the body falls at 10000 HP
 or less. The marked flame is read off the cartridge's blocks before each round here; the pad is fixed, and it holds because
 the rolls are the cartridge's. Then the Moon Stone (item DE) from (16, 10) facing up, `$7F013A` = 03, and out to 1F2. Gold
-150874 -> 152874. **SAME** on both clocks, every change on the same frame, the end picture 0 px (port -1). A comparison of
-the pictures inside the leg found two port errors, both fixed in this branch and both of the menu on the overworld:
+150874 -> 152874. **SAME** on both clocks, every change on the same frame but the last hand-back of control (f16095 for
+f16094), the end picture 0 px (port -1). A comparison of the pictures inside the leg found two port errors, both fixed in
+this branch and both of the menu on the overworld:
 - **The menu after a party exchange took the exchange's song task again**: 71 black frames for 40, and song `14 3E` posted.
   The mode is the call's (C2/2545-2550); the port's switch outlived the visit. menu2_form_screen.md 2.14.
 - **Every overworld menu moved the map two or three passes on**, and its fades were a host clock: menu2_overworld_entry.md,
@@ -1030,7 +1031,7 @@ the pictures inside the leg found two port errors, both fixed in this branch and
 `137x_moon_stone_left` (5530 frames, from 137w's end, 2026-12-23): the gauge five steps down to 65,000,000 B.C. (1F3), the
 Sun Keep (147): A on the light, "Leave the Moon Stone?", DE leaves the bag and `$7F013A` bit 2 is on. The gauge three steps
 up to 1000 A.D. (1F0) and into its Sun Keep (040): the stone is gone, bit 3, `$7F0139` bit 0. Back out. **SAME** on both
-clocks, the end picture 0 px (port -1); 137 pictures inside the leg, every 40 frames, 0 px.
+clocks, the end picture 0 px (port -1).
 
 `137y_moon_stone_back` (8205 frames, from 137x's end, 2026-12-23): the elder of Porre has the stone. The Snail Stop (035)
 sells the Jerky for 9900 G (gold 142974); in 600 A.D. (1F1) the mother in 09A asks for it, and the second answer, "I'll give
@@ -1039,9 +1040,11 @@ back by his boxes: DE, `$7F013A` bit 3 off and bit 4 on (17). **SAME** on both c
 
 `137z_sun_stone` (8504 frames, from 137y's end, 2026-12-23): 040 again, the stone left once more (bit 5); the gauge two steps
 up to 2300 A.D., Y: Lucca for Ayla (0FF's altar asks for her: the scene runs only with Lucca in the party); the Sun Keep
-(0FF): the Sun Stone (item DF, bit 6) and op DF to Lucca's house (004), Taban and Lucca by their boxes: the WonderShot (28)
+(0FF): the Sun Stone (item DF, bit 6) and op DF to Lucca's house (004), her scene by its boxes: the WonderShot (28)
 and the Sun Shades (BA), `$7F013A` = F7, and op E1 to 1F0 beside the Epoch, party 03 02 06. **SAME** on both clocks, the end
-picture 0 px (port -1). No port error in 137x-137z.
+picture 0 px (port -1). Pictures sampled along the four legs with both fixes in (every 60 to 160 frames): 109, 69, 119 and
+131, all 0 px but one -- f3810 of 137z, 4004 px, the walk after the exchange, whose return is two frames late in the port
+(the song's upload, the timing class). No port error in 137x-137z.
 
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
