@@ -16,6 +16,15 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
   past the last tech.
 
+### Widescreen and larger pictures (options)
+- A spell's figure is drawn once: Frog Squash showed a second frog beside the first and another upside down above it,
+  and Ice 2, Lightning 2 and a dozen dual and triple techs repeated theirs (#374).
+- Running from a fight, the picture breaks into blocks beside the fight's box, on the lines a lowered box leaves and
+  above the view, as it does in the middle (#371).
+- A character standing outside the original view is no longer drawn behind the furniture in front of which they sit: the
+  Elder of Porre had no head (#375). Nor is a glow the room covers drawn over it there.
+- In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
+
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).

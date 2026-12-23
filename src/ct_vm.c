@@ -2369,6 +2369,10 @@ const uint8_t* CtVmHdmaAheadBank(const uint8_t* w128) {
 }
 
 int CtSceneActorCount(const CtScene* sc) { return sc->nobj; }
+int CtSceneActorInRoom(const CtScene* sc, int obj) {
+  const CtVmActor* a = &sc->actors[obj];
+  return a->defined && !a->dead && a->hasPos;
+}
 void CtSceneActor(const CtScene* sc, int obj, int* placed, int* sprite, int* x, int* y, int* facing) {
   const CtVmActor* a = &sc->actors[obj];
   // The render predicate is $0F00, not `draw`. C0/B0FC's `JSR C0/B127 / BCC ->B11A` decides whether an object
