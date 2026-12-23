@@ -157,11 +157,12 @@ DRIVES = {
     # ...and past the window's edge: Down on the last visible row (C2/B72F: the rows slide three frames, C2/B78D's loop), the
     # same at the list's end (nothing), R (a page back, C2/93BF), L (a page on), R, Down, Up x8 (the last at the first cell),
     # B; the list again, Down x7, and with START held a Down past the edge (C2/EA53's DEC $0D18: no slide), Up x8, B.
+    # (The Down at 456 slides while the scroll bar's arrow shows: it blinks, 8 frames on and 8 off.)
     'techscroll': ('saves/tech_double.state', 'saves/field_re/tech_double.lakewram', 1,
                    {0x2980: 0x00, 0x2981: 0x03, 0x2837: 0xFF, 0x283A: 0xFF, 0x283E: 0xE0, 0x283F: 0xE0, 0x2840: 0xE0,
                     0x2841: 0xE0},
                    P((0x200, 80), (0x80, 130), (0x80, 140), (0x100, 180), (0x80, 210), (0x100, 240),
-                     *[(0x20, 270 + 20 * i) for i in range(7)], (0x20, 450), (0x20, 480), (0x800, 510), (0x400, 540),
+                     *[(0x20, 270 + 20 * i) for i in range(7)], (0x20, 456), (0x20, 480), (0x800, 510), (0x400, 540),
                      (0x800, 570), (0x20, 600), *[(0x10, 620 + 20 * i) for i in range(8)], (0x1, 800),
                      (0x100, 830), *[(0x20, 860 + 20 * i) for i in range(7)], (0x28, 1010),
                      *[(0x10, 1030 + 20 * i) for i in range(8)], (0x1, 1200)),

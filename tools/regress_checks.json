@@ -69799,10 +69799,19 @@
           "why": "C2/8473 is the menu NMI's latch too: the combo on a menu's screen resets"
         },
         {
-          "file": "src/field_flow.c",
-          "find": "    if (fieldSoftReset(fm, (fm->menuPhase == 2 && fm->menuShellF < fm->menuShellS0) || fm->menuPhase == 5)) {",
-          "replace": "    if (fieldSoftReset(fm, 0)) {   /* MUT: a latch with the NMI off */",
-          "why": "no NMI, no latch: the init chain and the reload"
+          "edits": [
+            {
+              "file": "src/field_flow.c",
+              "find": "    if (fieldSoftReset(fm, (fm->menuPhase == 2 && fm->menuShellF < fm->menuShellS0) || fm->menuPhase == 5)) {",
+              "replace": "    if (fieldSoftReset(fm, 0)) {   /* MUT: a latch with the NMI off */"
+            },
+            {
+              "file": "src/field_flow.c",
+              "find": "    else if (fm->menuPhase != 2) fieldPadNmi(fm->padSerial);\n",
+              "replace": "    else if (1) fieldPadNmi(fm->padSerial);\n"
+            }
+          ],
+          "why": "no NMI, no latch: the init chain and the reload (the latch itself and the look at it: each alone hides the other)"
         },
         {
           "file": "src/field_frames.c",
