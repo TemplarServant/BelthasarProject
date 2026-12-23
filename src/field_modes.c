@@ -326,16 +326,39 @@ int fieldModeTechTest(int argc, char** argv, int i) {
 }
 
 // The --art-export and --art-check modes: an art pack written from the game's own art, and a pack's pictures read (artpack.h).
-int fieldModeArt(const char* datpath, int argc, char** argv, int i) {
-  const char* folder = argv[i + 1]; int lo = 0, hi = 6, scale = 4;
-  if (!datpath) datpath = "ct_assets.dat";                 // (else --assets <file>, before this option)
-  if (!strcmp(argv[i], "--art-check")) return CtArtCheck(datpath, folder) != 0;
-  if (i + 2 < argc) { const int n = sscanf(argv[i + 2], "%d-%d", &lo, &hi); if (n == 1) hi = lo; }
-  if (i + 3 < argc) scale = atoi(argv[i + 3]);
-  if (scale < 1 || scale > 4) { printf("art pack: the scale is 1 to 4\n"); return 2; }
-  const int n = CtArtExport(datpath, folder, lo, hi, scale);
-  if (n >= 0) printf("art pack: %s: %d pictures of the sheets %d-%d written at %dx\n", folder, n, lo, hi, scale);
-  return n < 0;
+// -1: neither is asked for. They need no tables and no assets of the game's, so main() looks for them first; --assets <file>
+// may stand anywhere (the macOS app adds it at the end).
+static int artNumber(const char* s, const char** end) {    // up to four digits; -1: none
+  int v = -1;
+  for (int i = 0; i < 4 && *s >= '0' && *s <= '9'; i++) v = (v < 0 ? 0 : v) * 10 + *s++ - '0';
+  *end = s;
+  return v;
+}
+int fieldModeArt(int argc, char** argv) {
+  int at = 0, check = 0;
+  for (int i = 1; i < argc; i++) {
+    if (!strcmp(argv[i], "--assets") && i + 1 < argc) CtArtData(argv[++i]);
+    else if (!at && (!strcmp(argv[i], "--art-export") || !strcmp(argv[i], "--art-check"))) { at = i; check = argv[i][6] == 'c'; }
+  }
+  if (!at) return -1;
+  int n = 0; const char* arg[4], * end = "";
+  for (int i = at + 1; i < argc && n < 4 && strncmp(argv[i], "--", 2); i++) arg[n++] = argv[i];
+  int lo = 0, hi = 6, scale = 0, ok = n > 0 && n <= (check ? 1 : 3) && arg[0][0];
+  if (ok && n > 1) {
+    lo = hi = artNumber(arg[1], &end);
+    if (*end == '-') hi = artNumber(end + 1, &end);
+    ok = !*end && lo >= 0 && hi >= lo;
+  }
+  if (ok && n > 2) { scale = artNumber(arg[2], &end); ok = !*end && scale >= 1 && scale <= 4; }
+  if (!ok) {
+    printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --art-check <folder>\n");
+    return 2;
+  }
+  if (check) return CtArtCheck(arg[0]) != 0;
+  int kept; const int made = CtArtExport(arg[0], lo, hi, scale, &kept);
+  if (made >= 0) printf("art pack: %s: %d pictures of the sheets %d-%d written", arg[0], made, lo, hi);
+  if (made >= 0) printf(kept ? ", %d already there left as they are\n" : "\n", kept);
+  return made < 0;
 }
 
 // The --equiptest mode.

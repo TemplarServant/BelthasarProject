@@ -13,7 +13,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Mods
 - Art packs: a folder of PNG pictures shown in place of the field's figures, at up to four times the original resolution
   (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
-  copy as a pack to draw on. In as many colours as you like, soft edges included. For now with the widescreen and the frames between off
+  copy as a pack to draw on. In as many colours as you like, soft edges included; in the widescreen and in the frames between too
   ([docs/ART_PACKS.md](docs/ART_PACKS.md)).
 
 ### Menu

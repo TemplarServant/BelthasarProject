@@ -15,6 +15,12 @@ static const uint8_t* sheetFrame(const uint8_t* blob, uint32_t len, int frame, i
 }
 
 int ctSheetFrames(const uint8_t* blob, uint32_t len) { return blob && len >= SHEET_TILES ? blob[1] : 0; }
+int ctSheetWeapon(const uint8_t* blob, uint32_t len) {
+  if (!blob || len < SHEET_TILES) return 0;
+  const uint32_t end = SHEET_TILES + (uint32_t)(blob[2] | (blob[3] << 8)) * 64;
+  for (uint32_t i = SHEET_TILES; i < end && i < len; i++) if (blob[i] > 12) return 1;
+  return 0;
+}
 
 int ctSheetUnitPixels(const uint8_t* blob, uint32_t len, int frame, int unit, uint8_t out[256]) {
   int units, ntiles;

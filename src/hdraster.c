@@ -53,13 +53,42 @@ int CtHdScale(void) {
 int CtHdHasSheet(const CtHdFrame* h, int sheet) {
   return sheet >= h->lo && sheet <= h->hi && (h->source != CT_HD_PACK || CtArtPackHas(sheet));
 }
+// A palette's change, for a picture in colours of its own. A pixel follows one of the palette's colours and stays as far from
+// it as the artist put it, times what the change left of that colour: s of it after a fade to s of the light, 1 - w after
+// one of w to white. So a change of the whole palette alike comes out as if the picture were in it, black gives black and white
+// white, whatever the pixel's colour; the followed colour itself comes out exact.
+enum { KEEP_ONE = 4096, KEEP_DARK = 128, WHITE = 3 * 255 };
+// `is` / `was`, a colour's light now and then. The game's colours go in steps of 8, so a dark one tells little of a fade: the
+// whole palette's share fills it up.
+static int hdLeft(int is, int was, int isAll, int wasAll) {
+  if (was >= KEEP_DARK) return is * KEEP_ONE / was;
+  const int all = isAll < wasAll ? isAll * KEEP_ONE / wasAll : KEEP_ONE;
+  return (is * KEEP_ONE + (KEEP_DARK - was) * all) / KEEP_DARK;
+}
+static void hdKeeps(uint16_t keep[16], const uint8_t* was, const uint8_t* is) {
+  int w[13] = { 0 }, n[13] = { 0 };                        // each colour's light, and [0] all of them
+  for (int v = 1; v <= 12; v++) {
+    for (int z = 0; z < 3; z++) { w[v] += was[v * 3 + z]; n[v] += is[v * 3 + z]; }
+    w[0] += w[v]; n[0] += n[v];
+  }
+  for (int v = 0; v < 16; v++) {
+    const int all = 12 * WHITE, a = v > 12 || !v ? KEEP_ONE : hdLeft(n[v], w[v], n[0], w[0]);
+    const int b = v > 12 || !v ? KEEP_ONE : hdLeft(WHITE - n[v], WHITE - w[v], all - n[0], all - w[0]);
+    keep[v] = (uint16_t)(a < b ? a < KEEP_ONE ? a : KEEP_ONE : b < KEEP_ONE ? b : KEEP_ONE);
+  }
+}
+static int hdTone(int c, int was, int is, int keep) {
+  const int d = (c - was) * keep, v = is + (d < 0 ? d - KEEP_ONE / 2 : d + KEEP_ONE / 2) / KEEP_ONE;
+  return v < 0 ? 0 : v > 255 ? 255 : v;
+}
 int CtHdArt(const CtHdFrame* h, CtHdSprite* s, int sheet, int frame, int unit, const uint8_t* blob, uint32_t len) {
-  s->piece = (CtHdPiece){ s->px, 16, 1, NULL, NULL, NULL };
+  s->piece = (CtHdPiece){ s->px, 16, 1, NULL, NULL, NULL, { 0 } };
   if (h->source != CT_HD_PACK) return 1;
   const CtArt* a = CtArtFrame(sheet, frame, blob, len);
   if (!a || unit < 0 || unit >= a->units) return 0;
   const int n = CtArtPackScale(), at = (a->at[unit][1] * a->stride + a->at[unit][0]) * n;
-  s->piece = (CtHdPiece){ a->px + at, a->stride, n, a->cell[unit], a->rgba ? a->rgba + at * 4 : NULL, a->pal };
+  s->piece = (CtHdPiece){ a->px + at, a->stride, n, a->cell[unit], a->rgba ? a->rgba + at * 4 : NULL, a->pal, { 0 } };
+  if (a->rgba) hdKeeps(s->piece.keep, a->pal, s->pal);
   return 1;
 }
 void CtHdTake(const CtHdFrame* h, CtHdSprite* s, int salt) {
@@ -111,13 +140,6 @@ static void hdDot(uint8_t* out, int w, int k, int p, int j, int i, const uint8_t
 static void hdBlock(uint8_t* out, int w, int k, int p, const uint8_t* rgb, int bright) {
   for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) hdDot(out, w, k, p, j, i, rgb, 255, bright);
 }
-// A colour `c` of a picture's own, which follows the palette's colour `was`, now `is`: as much darker or lighter as that one
-// went. c = was gives `is`; `was` unchanged gives c; black gives black and white white.
-static int hdTone(int c, int was, int is) {
-  if (is == was) return c;
-  if (is < was) return (c * is + was / 2) / was;
-  return 255 - ((255 - c) * (255 - is) + (255 - was) / 2) / (255 - was);
-}
 // The colour of the sprite's art in the pixel (y, x) of the block that stands for its pixel i, the art's nearest one. Returns
 // how much of it shows (0: clear).
 static int hdSample(const CtHdSprite* s, int i, int k, int y, int x, uint8_t rgb[3]) {
@@ -127,7 +149,7 @@ static int hdSample(const CtHdSprite* s, int i, int k, int y, int x, uint8_t rgb
   const int at = ((i >> 4) * a->scale + ay) * a->stride + (i & 15) * a->scale + ax, v = a->px[at];
   if (!v) return 0;
   const uint8_t* c = s->pal + v * 3;
-  for (int z = 0; z < 3; z++) rgb[z] = a->rgba ? (uint8_t)hdTone(a->rgba[at * 4 + z], a->pal[v * 3 + z], c[z]) : c[z];
+  for (int z = 0; z < 3; z++) rgb[z] = a->rgba ? (uint8_t)hdTone(a->rgba[at * 4 + z], a->pal[v * 3 + z], c[z], a->keep[v]) : c[z];
   return a->rgba ? a->rgba[at * 4 + 3] : 255;
 }
 // The sprite's art on its pixel i, at picture pixel p. -1: all clear.

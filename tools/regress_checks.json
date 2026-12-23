@@ -32714,8 +32714,8 @@
         },
         {
           "file": "src/hdraster.c",
-          "find": "bright >= 15 ? rgb[z] : bright <= 0",
-          "replace": "1 ? rgb[z] : bright <= 0",
+          "find": "const int v = bright >= 15 ? rgb[z] :",
+          "replace": "const int v = 1 ? rgb[z] :",
           "why": "The picture's brightness is applied to the figure as to the rest (the scene's fade in)."
         },
         {
@@ -32726,8 +32726,8 @@
         },
         {
           "file": "src/field.c",
-          "find": "          fm->fb = hd->under; fieldOverSprites(fm, map, hd->cover); fm->fb = fb;\n",
-          "replace": "          fm->fb = hd->under; memset(hd->cover, 0, sizeof hd->cover); fm->fb = fb;\n",
+          "find": "  fieldOverSprites(fm, map, hd->cover);\n",
+          "replace": "",
           "why": "What is behind a figure, and what covers it, comes from the passes over the sprites."
         }
       ]
@@ -32776,8 +32776,8 @@
         },
         {
           "file": "src/hdraster.c",
-          "find": "      if (m->own[p] == CT_MOT_FIXED) { h->px[PX_KEPT]++; continue; }\n",
-          "replace": "      if (m->own[p] == CT_MOT_FIXED) h->px[PX_KEPT]++;\n",
+          "find": "      if (m->own[p] == CT_MOT_FIXED && !m->world[p]) { h->px[PX_KEPT]++; continue; }\n",
+          "replace": "      if (m->own[p] == CT_MOT_FIXED && !m->world[p]) h->px[PX_KEPT]++;\n",
           "why": "The text box stays over a figure."
         }
       ]
@@ -32817,26 +32817,26 @@
       "mutations": [
         {
           "file": "src/hdraster.c",
-          "find": "  for (int e = 127; e >= 0; e--) {                         // ...then",
-          "replace": "  for (int e = 0; e < 128; e++) {                          // ...then",
+          "find": "  for (int e = h->n - 1; e >= 0; e--) {                    // ...then",
+          "replace": "  for (int e = 0; e < h->n; e++) {                         // ...then",
           "why": "The entry with the lower index is in front."
         },
         {
           "file": "src/field_hd.c",
-          "find": "hdOnPicture(&fo->e[o]) && hdOverlap(q, &fo->e[o])",
-          "replace": "hdOnPicture(&fo->e[o]) && o == e",
+          "find": "hdOnPicture(h, &h->s[o]) && hdOverlap(s, &h->s[o])",
+          "replace": "hdOnPicture(h, &h->s[o]) && o == e",
           "why": "A figure under a sprite that takes the colour math keeps the ROM's art: the drawer knows no math."
         },
         {
           "file": "src/field_hd.c",
-          "find": "(cc & 7)] != px[p]) return 0;\n",
-          "replace": "(cc & 7)] != px[p]) break;\n",
+          "find": "ctSheetUnitPixels(sheet, len, q->frame, q->unit, want) && !memcmp(want, px, 256)",
+          "replace": "ctSheetUnitPixels(sheet, len, q->frame, q->unit, want)",
           "why": "A figure whose live pixels are not its unit's keeps the ROM's art."
         },
         {
           "file": "src/field.c",
-          "find": "fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd",
-          "replace": "fm->wideW == CAMW && fm->f.sd",
+          "find": "const int plain = !fieldTallOn(fm) && fm->f.sd",
+          "replace": "const int plain = fm->f.sd",
           "why": "The taller picture keeps the ROM's art: a figure across the view's edge would be half replaced."
         },
         {
@@ -32848,6 +32848,150 @@
       ]
     },
     {
+      "name": "field-hd-art-in-the-widescreen-s-sides",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "268:60:same@16:9",
+        "355:60:same@16:9",
+        "116:60:inverted@16:9",
+        "139:60:inverted@16:9",
+        "80:60:same@16:9",
+        "164:60:clear@16:9"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "hdart-check: 268:60:same@16:9 ok: 13 pictures, 0 differ; 366 figures (305 in the sides); kept: none; met: art, behind the map, no sprite, an overlay's",
+        "hdart-check: 355:60:same@16:9 ok: 13 pictures, 0 differ; 854 figures (565 in the sides); kept: none; met: art, behind the map, no sprite, an overlay's",
+        "hdart-check: 116:60:inverted@16:9 ok: 13 pictures, 0 differ; 549 figures (122 in the sides); kept: none; met: art, covered, behind the map, no sprite",
+        "hdart-check: 139:60:inverted@16:9 ok: 13 pictures, 0 differ; 244 figures (61 in the sides); kept: none; met: art, covered, no sprite",
+        "hdart-check: 80:60:same@16:9 ok: 13 pictures, 0 differ; 565 figures (4 in the sides); kept: colour math 240; met: art, behind the map, no sprite, an overlay's",
+        "hdart-check: 164:60:clear@16:9 ok: 13 pictures, 0 differ; 305 figures (48 in the sides); kept: none; met: no sprite"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, for the figures the widescreen's sides draw themselves and the ROM's own past the view. `same` holds them to the plain game: 268 and 355, side figures behind the map's tiles (a half of OBJ priority 0 / 1); 116: other art under the foreground of the sides; 139: a figure across the room's edge, where the sides are black; 80: beside sprites under the colour math, whose figures keep the ROM's art; 164: what a figure leaves behind in the sides, drawn without it.",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "fieldHdSide(hd, k, fm->fb, fm->front, st, fw)",
+          "replace": "fieldHdSide(hd, k, fm->fb, fm->front, NULL, fw)",
+          "why": "A side figure with other art stands behind the map as the ROM's does."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": "half == 0 ? q->topPrio : half == 1 ? q->botPrio : 2",
+          "replace": "2",
+          "why": "A side figure's pieces have its own OBJ priority: at 0 or 1 it stands behind the map."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": "viewX + fieldOamX(q, viewX)",
+          "replace": "viewX + (q->x >= 256 ? q->x - 512 : q->x)",
+          "why": "In the widescreen a sprite's X goes past the view on the right before it wraps to the left."
+        },
+        {
+          "file": "src/field.c",
+          "find": "  if (fm->wideW > CAMW) fieldWideSides(fm, map, hd->cover);\n",
+          "replace": "",
+          "why": "What the sides draw over the room's edge is behind a figure there, or covers it."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": "  for (int k = side->n - 1; k >= 0; k--) {\n    const CtFrameSheetObj* q = &side->e[k];\n    uint32_t len",
+          "replace": "  for (int k = 0; k < side->n; k++) {\n    const CtFrameSheetObj* q = &side->e[k];\n    uint32_t len",
+          "why": "Of two side figures the one drawn last is in front."
+        }
+      ]
+    },
+    {
+      "name": "field-hd-art-between-frames",
+      "argv": [
+        "python",
+        "tools/hdart_check.py",
+        "118:60:inverted~128",
+        "446:60:inverted~128@16:9",
+        "36:60:inverted~100",
+        "32:60:inverted~64@21:9",
+        "316:60:inverted~128@21:9",
+        "245:60:inverted~128@16:9"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/hdart_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "hdart-check: 118:60:inverted~128 ok: 13 pictures, 0 differ; 244 figures (0 in the sides); kept: none; met: art, covered, behind the map, no sprite, between frames",
+        "hdart-check: 446:60:inverted~128@16:9 ok: 13 pictures, 0 differ; 313 figures (122 in the sides); kept: none; met: art, mixed, no sprite, an overlay's, between frames",
+        "hdart-check: 36:60:inverted~100 ok: 13 pictures, 0 differ; 488 figures (0 in the sides); kept: none; met: art, covered, behind the map, no sprite, between frames",
+        "hdart-check: 32:60:inverted~64@21:9 ok: 13 pictures, 0 differ; 428 figures (245 in the sides); kept: none; met: art, covered, no sprite, between frames",
+        "hdart-check: 316:60:inverted~128@21:9 ok: 13 pictures, 0 differ; 183 figures (122 in the sides); kept: none; met: art, behind the map, no sprite, between frames",
+        "hdart-check: 245:60:inverted~128@16:9 ok: 13 pictures, 0 differ; 122 figures (61 in the sides); kept: none; met: mixed, covered, behind the map, no sprite, between frames"
+      ],
+      "pin": [
+        "^hdart-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, for the picture between two frames (`~t`: at that moment of 256; the reference draws the same art by the vanilla pass and lets the frames between move it). 118: a figure under the priority foreground, and one behind it; 446 and 316: the sides' figures, 446 on the sub screen; 36: Crono behind the map's tiles; 32: the sides at 21:9; 245: one on the sub screen under the priority foreground, where the picture's pixels are moved.",
+      "mutations": [
+        {
+          "file": "src/hdraster.c",
+          "find": "h->cover[p] & CT_HDC_LEVEL ? 2 : 1",
+          "replace": "1",
+          "why": "What the priority foreground covers of a figure hides nothing of the one behind it: the map's own pixel is in place."
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "const int X = d->X + s->sx[d->own & 0x7F], Y = d->Y + s->sy[d->own & 0x7F];",
+          "replace": "const int X = d->X, Y = d->Y;",
+          "why": "A figure's other art moves with its sprite between the frames."
+        },
+        {
+          "file": "src/motion.c",
+          "find": "const int X = d->X + m->sx[d->own & 0x7F], Y = d->Y + m->sy[d->own & 0x7F];",
+          "replace": "const int X = d->X, Y = d->Y;",
+          "why": "...also where the frame between is made by moving the picture's pixels."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "        else if (s->prio == 3) d.own |= CT_MOT_FRONT;\n",
+          "replace": "",
+          "why": "A priority-3 figure stands in front of the foreground between the frames too."
+        },
+        {
+          "file": "src/motion.c",
+          "find": "      if (own == CT_HD_AWAY) continue; ",
+          "replace": "      if (0) continue; ",
+          "why": "What other art covered is not the map's: moving off, it uncovers the map canvas."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "      box[p] = 1; hdPlain(h, p, h->under + p * 3, h->own[p], h->world[p], m->bright);\n",
+          "replace": "      box[p] = 1;\n",
+          "why": "The frame without its figures shows what is behind them."
+        },
+        {
+          "file": "src/motion.c",
+          "find": "    if (hd && CtHdTakes(hd, own)) continue;\n",
+          "replace": "",
+          "why": "The ROM's pixels of a replaced figure are not laid again."
+        }
+      ]
+    },
+    {
       "name": "art-pack-lands-pixel-by-pixel",
       "argv": [
         "python",
@@ -32855,7 +32999,9 @@
         "36:60:0",
         "19:60:0",
         "113:60:0",
-        "280:60:0"
+        "280:60:0",
+        "446:30:308@16:9",
+        "unedited:446:30:308~200@16:9"
       ],
       "env": {},
       "inputs": [
@@ -32872,19 +33018,22 @@
         "artpack-check: 113:60:0 unedited ok: 13 pictures, 0 differ; 61 figures (0 in the sides) on 25254 pixels; kept: none; met: art, ROM sprite, behind the map, no sprite",
         "artpack-check: 113:60:0 noise ok: 12 pictures, 0 differ; 61 figures (0 in the sides) on 61854 pixels; kept: none; met: art, ROM sprite, behind the map, no sprite",
         "artpack-check: 280:60:0 unedited ok: 13 pictures, 0 differ; 61 figures (0 in the sides) on 25254 pixels; kept: none; met: art, mixed, no sprite",
-        "artpack-check: 280:60:0 noise ok: 12 pictures, 0 differ; 61 figures (0 in the sides) on 60878 pixels; kept: none; met: art, mixed, no sprite"
+        "artpack-check: 280:60:0 noise ok: 12 pictures, 0 differ; 61 figures (0 in the sides) on 60878 pixels; kept: none; met: art, mixed, no sprite",
+        "artpack-check: 446:30:308@16:9 unedited ok: 7 pictures, 0 differ; 93 figures (62 in the sides) on 14948 pixels; kept: none; met: art, mixed, no sprite",
+        "artpack-check: 446:30:308@16:9 noise ok: 6 pictures, 0 differ; 93 figures (62 in the sides) on 31446 pixels; kept: none; met: art, mixed, no sprite",
+        "artpack-check: 446:30:308~200@16:9 unedited ok: 7 pictures, 0 differ; 93 figures (62 in the sides) on 181373 pixels; kept: none; met: art, mixed, no sprite, between frames"
       ],
       "pin": [
         "^artpack-check: "
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "The art packs, a mod (docs/ART_PACKS.md): figures of the field drawn from PNG files on the enlarged picture. `unedited`: a pack of the game's own art at 4x, saved again by the tool's own PNG writer (every filter, 4 and 8 bits, compressed), against the plain game enlarged, with the option at 1x: the pack alone asks for the 4x. `noise`: random pixels at 2x against the vanilla sprite pass drawing one of the art's four pixels for each of the game's, four runs woven into one picture. 36: Crono behind the map's tiles; 19: under BG3's; 113: beside other figures' own art; 280: on the sub screen, mixed. The pixel counts hold the outline: random art shows on the whole piece where no other piece has a pixel. Measured whole on 2026-12-22: the attract demo (1,819 pictures unedited; 1,800 of noise, of which the 84 of the title are drawn finer at 2x with or without a pack) and the 512 scenes with every sheet replaced.",
+      "notes": "The art packs, a mod (docs/ART_PACKS.md): figures of the field drawn from PNG files on the enlarged picture. `unedited`: a pack of the game's own art at 4x, saved again by the tool's own PNG writer (every filter, 4 and 8 bits, compressed), against the plain game enlarged, with the option at 1x: the pack alone asks for the 4x. `noise`: random pixels at 2x against the vanilla sprite pass drawing one of the art's four pixels for each of the game's, four runs woven into one picture. 36: Crono behind the map's tiles; 19: under BG3's; 113: beside other figures' own art; 280: on the sub screen, mixed; 446: figures of the widescreen's sides, and them between two frames. The pixel counts hold the outline: random art shows on the whole piece where no other piece has a pixel. Measured whole on 2026-12-22: the attract demo (1,819 pictures unedited; 1,800 of noise, of which the 84 of the title are drawn finer at 2x with or without a pack) and the 512 scenes with every sheet replaced.",
       "mutations": [
         {
           "file": "src/hdraster.c",
-          "find": "      const int ay = (2 * y + 1) * a->scale / (2 * k), ax",
-          "replace": "      const int ay = 0, ax",
+          "find": "const int ay = (2 * y + 1) * a->scale / (2 * k), ax",
+          "replace": "const int ay = 0, ax",
           "why": "Each row of the enlarged block takes its own row of the art (the nearest)."
         },
         {
@@ -32913,7 +33062,10 @@
         "python",
         "tools/artpack_check.py",
         "painted:36:30:268",
+        "painted:164:20:391~128@16:9",
         "tinted:33:30:422",
+        "tinted:85:30:94",
+        "tinted:475:60:460",
         "unedited:85:30:94"
       ],
       "env": {},
@@ -32925,7 +33077,10 @@
       ],
       "expect": [
         "artpack-check: 36:30:268 painted ok: 6 pictures, 24204 pixels in their own colours, 0 wrong",
-        "artpack-check: 33:30:422 tinted ok: 6 pictures, 12288 pixels, 0 wrong; changed colours met: 2 3 4",
+        "artpack-check: 164:20:391~128@16:9 painted ok: 4 pictures, 65536 pixels in their own colours, 0 wrong",
+        "artpack-check: 33:30:422 tinted ok: 6 pictures, 12288 pixels, 0 wrong, 0 nearer by the change; changed colours met: 2 3",
+        "artpack-check: 85:30:94 tinted ok: 6 pictures, 3404 pixels, 0 wrong, 3404 nearer by the change; changed colours met: 1 7 8 9 10",
+        "artpack-check: 475:60:460 tinted ok: 12 pictures, 6381 pixels, 0 wrong, 6381 nearer by the change; changed colours met: 1 2 3 4 5 6 7 8 9 10 11 12",
         "artpack-check: 85:30:94 unedited ok: 7 pictures, 0 differ; 31 figures (0 in the sides) on 14123 pixels; kept: none; met: art, behind the map, no sprite"
       ],
       "pin": [
@@ -32955,9 +33110,21 @@
         },
         {
           "file": "src/hdraster.c",
-          "find": "  if (is < was) return (c * is + was / 2) / was;",
-          "replace": "  if (is < was) return c + is > was ? c + is - was : 0;",
-          "why": "A colour that goes darker scales the ones that follow it, so that black is black for all."
+          "find": "keep[v] = (uint16_t)(a < b ? a < KEEP_ONE ? a : KEEP_ONE : b < KEEP_ONE ? b : KEEP_ONE);",
+          "replace": "keep[v] = KEEP_ONE;",
+          "why": "A colour of a picture's own goes dark with the palette: at its full distance from the followed colour it would stay grey in a fade to black."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "  if (was >= KEEP_DARK) return is * KEEP_ONE / was;\n",
+          "replace": "",
+          "why": "What a change leaves of a colour is that colour's own share; the whole palette's fills up only the dark ones."
+        },
+        {
+          "file": "src/hdraster.c",
+          "find": "(KEEP_DARK - was) * all) / KEEP_DARK",
+          "replace": "(KEEP_DARK - was) * KEEP_ONE) / KEEP_DARK",
+          "why": "A dark colour tells little of a fade: the whole palette does."
         },
         {
           "file": "src/hdraster.c",
@@ -33000,9 +33167,27 @@
         "artpack-check: a row missing: a damaged PNG",
         "artpack-check: a row too many: a damaged PNG",
         "artpack-check: an empty file: an empty or too large file",
+        "artpack-check: blocks that hold nothing: more data than a picture of its size has",
         "artpack-check: a frame past the last: the sheet has no such frame",
-        "artpack-check: refusals: art pack: <pack>: 1x art, 242 pictures good (0 in colours of their own), 14 refused; others refused: 0; exit 1",
-        "artpack-check: no pack.ini: art pack: <pack> has no pack.ini with a scale of 1 to 4; exit 1"
+        "artpack-check: refusals: art pack: <pack>: 1x art, 241 pictures good (0 in colours of their own), 15 refused; others refused: 0; exit 1",
+        "artpack-check: another scale: art pack: <pack> is a pack at 1x: export at that scale, or to another folder; exit 1",
+        "artpack-check: over a pack: art pack: <pack>: 1 pictures of the sheets 9-9 written, 23 already there left as they are; exit 0",
+        "artpack-check: painted all over: art pack: <pack>: 1x art, 24 pictures good (0 in colours of their own), 0 refused | art pack: 1 good ones with paint where the figure has no piece, which never shows. The first: field/009/014.png, 96 pixels; exit 0",
+        "artpack-check: a name the game never looks for: art pack: <pack>: 1x art, 22 pictures good (0 in colours of their own), 0 refused | art pack: 1 the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: field/009/1.png; exit 1",
+        "artpack-check: a folder it never looks for: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: 1 the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: field/9; exit 1",
+        "artpack-check: pack.ini as an editor may save it: art pack: <pack>: 1x art, 22 pictures good (0 in colours of their own), 0 refused; exit 0",
+        "artpack-check: no scale of 1 to 4: art pack: <pack>: its pack.ini has no line scale=1, 2, 3 or 4; exit 1",
+        "artpack-check: the palette kept, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (0 in colours of their own), 0 refused; exit 0",
+        "artpack-check: the palette padded to 256: art pack: <pack>: 1x art, 1 pictures good (0 in colours of their own), 0 refused; exit 0",
+        "artpack-check: a colour in a place that is nobody's: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: a place part transparent: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: another palette: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
+        "artpack-check: pack.ini not a file: art pack: <pack>: it has no pack.ini; exit 1",
+        "artpack-check: --art-export <pack> 0-1,3: exit 2",
+        "artpack-check: --art-export <pack> 5-2: exit 2",
+        "artpack-check: --art-export <pack> 4 5: exit 2",
+        "artpack-check: --art-export <pack> 0-99999999999: exit 2",
+        "artpack-check: --art-export <pack> Crono: exit 2"
       ],
       "pin": [
         "^artpack-check: "
@@ -33022,6 +33207,54 @@
           "find": "    if (v[0] >= o->colours) return 0;\n",
           "replace": "",
           "why": "An index its palette does not have is no colour."
+        },
+        {
+          "file": "src/png.c",
+          "find": "zn > raw + raw / 8 + 1024",
+          "replace": "0",
+          "why": "A picture of blocks that hold nothing is refused before it is unpacked: it could take half a minute of a frame."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "      if (pathIs(path, 0)) { ++*kept; continue; }",
+          "replace": "      if (0) { ++*kept; continue; }",
+          "why": "An export leaves the pictures that are there: they may be an artist's."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "  if (has && scale && has != scale) {",
+          "replace": "  if (0) {",
+          "why": "An export at another scale would make every picture of the pack a refused one."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "S_ISDIR(st.st_mode) : S_ISREG(st.st_mode)",
+          "replace": "S_ISDIR(st.st_mode) : 1",
+          "why": "Only a regular file is opened: a pipe named pack.ini would stop the game for good."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "!strncmp(ini, \"\\xEF\\xBB\\xBF\", 3) ? ini + 3 : ini",
+          "replace": "ini",
+          "why": "A pack.ini that begins with a byte-order mark is read past it."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "a->px[y * a->stride + x] && !shows[y / k * box[2] + x / k]",
+          "replace": "0",
+          "why": "The check of a pack says where paint cannot show."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "(p->clears && p->rgba[i * 4 + 3] != (v ? 255 : 0))",
+          "replace": "p->rgba[i * 4 + 3] != (v ? 255 : 0)",
+          "why": "A picture that keeps the palette and says nothing of transparency has its first colour clear."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "v > (weapon ? 15 : SHEET_COLOURS)",
+          "replace": "v > 15",
+          "why": "The last three places are nobody's on a sheet with no weapon: a colour put there is the picture's own."
         }
       ]
     },
@@ -51274,8 +51507,8 @@
         },
         {
           "file": "src/field_flow.c",
-          "find": "NULL, NULL, edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL, fw);\n",
-          "replace": "NULL, NULL, edge->wrapX ? NULL : NULL, fw);   /* MUT: no map over a side object */\n",
+          "find": "st = edge->wrapX || (q->x >= edge->x0 && q->x < edge->x1) ? sten : NULL;",
+          "replace": "st = NULL;   /* MUT: no map over a side object */",
           "why": "A half of OBJ priority 0 / 1 is drawn over the map: loc 165's glow lies on the book instead of under it (277 px)."
         }
       ]

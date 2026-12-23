@@ -22,14 +22,16 @@ game's pixels (more for `noise`, whose outline is the whole piece), and what the
 `painted`: colours of the pictures' own that say their place in the file. On the screen each has to stand as far from it as the
 others, and the same colours part transparent have to be mixed that much with the picture without the figure. (One figure of
 the sheet, in its usual palette.)
-`tinted`: colours near four of the sheet's, in a scene that shows it with another palette. Each has to go darker or lighter
-as the one it is near (artpack.h), whose colour of the moment a pack in the figure's palette shows. (Not mixed with the
-sub screen.)
+`tinted`: colours far from four of the sheet's, in a scene that shows it with another palette. Each has to stay as far from the
+one it follows as the change of the palette leaves it (hdraster.c hdKeeps), the twelve colours of the moment read from packs
+in the figure's palette, a colour each. (Not mixed with the sub screen.)
 `~<t>` after a case takes the picture between each frame and the last at that moment (of 256) instead of the frame's own;
 `@16:9` or `@21:9` after it shows the case in that widescreen. (Not `~<t>` in a plain case: the enlarged picture places a
 moving figure finer than the 256x224 one its `noise` is held to.)
 `refusals`: files a pack may hold by mistake (damaged, another size, ...), each named with its reason by
-build/Belthasar.exe --art-check, the rest of the pack still good.
+build/Belthasar.exe --art-check, the rest of the pack still good. Then the folder itself: files whose names the game never
+looks for, paint where the figure has no piece, a pack.ini as Windows' Notepad may save it and one that is no file, an
+export over a pack (what is there stays) and the command lines it does not take.
 """
 import importlib.util
 import os
@@ -157,8 +159,11 @@ def unedited(folder):
 
 def noise(folder):
     rng, art = random.Random(5), random.Random(7)             # (apart: how much the writer draws depends on its zlib)
-    repaint(folder, lambda path, frame, w, h, px, pal: places(
-        path, w, h, bytes(art.choice((0, 0, 0, 0, 0, 0, 0, *range(1, 16))) for _ in px), pal, rng))
+
+    def draw(path, frame, w, h, px, pal):                     # (the weapon's three colours where the game's art has them)
+        new = [art.choice((0, 0, 0, 0, 0, 0, 0, *range(1, 16))) for _ in px]
+        places(path, w, h, bytes(v if v < 13 or max(px) > 12 else v - 12 for v in new), pal, rng)
+    repaint(folder, draw)
 
 
 def refusals():
@@ -180,19 +185,60 @@ def refusals():
                'interlaced': lambda d, w, h: made(w, h, lace=1), 'colour 16 of 0-15': lambda d, w, h: made(w, h, row=b'\0' + b'\x10' * w),
                'a text': lambda d, w, h: b'Crono', 'an unknown filter': lambda d, w, h: made(w, h, row=b'\5' + b'\1' * w),
                'a row missing': lambda d, w, h: made(w, h, rows=h - 1), 'a row too many': lambda d, w, h: made(w, h, rows=h + 1),
-               'an empty file': lambda d, w, h: b''}
+               'an empty file': lambda d, w, h: b'',
+               'blocks that hold nothing': lambda d, w, h: (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 3, 0, 0, 0)) +
+                                                            chunk(b'PLTE', b'\0' * 48) + chunk(b'IDAT', b'\x78\1' + b'\2\x08\x20\x80\0' * 1000000) + chunk(b'IEND', b''))}
         for n, wrong in enumerate(bad.values()):
             d = open(at(n), 'rb').read()
             open(at(n), 'wb').write(wrong(d, *struct.unpack('>II', d[16:24])))
         shutil.copy(at(20), at(255))
-        r = subprocess.run([EXE, '--assets', 'ct_assets.dat', '--art-check', tmp], cwd=ROOT, capture_output=True, text=True, errors='replace')
+        def port(*args):
+            r = subprocess.run([EXE, '--assets', 'ct_assets.dat', *args], cwd=ROOT, capture_output=True, text=True, errors='replace')
+            return r, '%s; exit %d' % ((r.stdout + r.stderr).strip().replace(tmp, '<pack>').replace('\n', ' | '), r.returncode)
+        r = port('--art-check', tmp)[0]
         said = dict(re.findall(r'field/000/(\d+)\.png refused: (.*)', r.stderr))
         for n, name in [*enumerate(bad), (255, 'a frame past the last')]:
             print('artpack-check: %s: %s' % (name, said.pop('%03d' % n, 'NOT REFUSED')))
         print('artpack-check: refusals: %s; others refused: %d; exit %d' % (r.stdout.strip().replace(tmp, '<pack>'), len(said), r.returncode))
-        os.remove(os.path.join(tmp, 'pack.ini'))
-        r = subprocess.run([EXE, '--assets', 'ct_assets.dat', '--art-check', tmp], cwd=ROOT, capture_output=True, text=True, errors='replace')
-        print('artpack-check: no pack.ini: %s; exit %d' % (r.stderr.strip().replace(tmp, '<pack>'), r.returncode))
+        shutil.rmtree(os.path.join(tmp, 'field'))
+        ini = os.path.join(tmp, 'pack.ini')
+        print('artpack-check: another scale: %s' % port('--art-export', tmp, '9', '2')[1])
+        export(tmp, '9', 1)
+        for n in (1, 14):
+            d = open(os.path.join(tmp, 'field', '009', '%03d.png' % n), 'rb').read()
+            w, h = struct.unpack('>II', d[16:24])
+            places(os.path.join(tmp, 'field', '009', '%03d.png' % n), w, h, b'\1' * (w * h), d[d.index(b'PLTE') + 4:][:48], random.Random(5))
+        os.remove(os.path.join(tmp, 'field', '009', '002.png'))
+        print('artpack-check: over a pack: %s' % port('--art-export', tmp, '9')[1])
+        print('artpack-check: painted all over: %s' % port('--art-check', tmp)[1])
+        os.rename(os.path.join(tmp, 'field', '009', '001.png'), os.path.join(tmp, 'field', '009', '1.png'))
+        os.remove(os.path.join(tmp, 'field', '009', '014.png'))
+        print('artpack-check: a name the game never looks for: %s' % port('--art-check', tmp)[1])
+        os.rename(os.path.join(tmp, 'field', '009'), os.path.join(tmp, 'field', '9'))
+        print('artpack-check: a folder it never looks for: %s' % port('--art-check', tmp)[1])
+        os.rename(os.path.join(tmp, 'field', '9'), os.path.join(tmp, 'field', '009'))
+        os.remove(os.path.join(tmp, 'field', '009', '1.png'))
+        open(ini, 'wb').write(b'\xef\xbb\xbfScale = 1\r\n')
+        print("artpack-check: pack.ini as an editor may save it: %s" % port('--art-check', tmp)[1])
+        open(ini, 'wb').write(b'scales=1\n\nscale=5\n')
+        print('artpack-check: no scale of 1 to 4: %s' % port('--art-check', tmp)[1])
+        open(ini, 'w').write('scale=1\n')
+        d = open(os.path.join(tmp, 'field', '009', '004.png'), 'rb').read()
+        size, plte = struct.unpack('>II', d[16:24]), d[d.index(b'PLTE') + 4:][:48]
+        for name, pal, clear, v in (('the palette kept, nothing said of transparency', plte, b'', 1), ('the palette padded to 256', plte + b'\1' * 720, b'\0', 1),
+                                    ("a colour in a place that is nobody's", plte[:39] + b'\0\xff\0' + bytes(6), b'\0', 13),
+                                    ('a place part transparent', plte, b'\0\x80', 1), ('another palette', bytes(48), b'\0', 1)):
+            shutil.rmtree(os.path.join(tmp, 'field', '009'))
+            os.makedirs(os.path.join(tmp, 'field', '009'))
+            write_png(os.path.join(tmp, 'field', '009', '004.png'), *size, lambda y: bytes([0]) + bytes([v]) * (size[0] - 1), 3, 8,
+                      chunk(b'PLTE', pal) + (chunk(b'tRNS', clear) if clear else b''), random.Random(5))
+            print('artpack-check: %s: %s' % (name, port('--art-check', tmp)[1]))
+        os.remove(ini)
+        if hasattr(os, 'mkfifo'):                            # (a pipe is no file, and nobody would write to it)
+            os.mkfifo(ini)
+        print('artpack-check: pack.ini not a file: %s' % port('--art-check', tmp)[1])
+        for args in (['0-1,3'], ['5-2'], ['4', '5'], ['0-99999999999'], ['Crono']):
+            print('artpack-check: --art-export <pack> %s: exit %d' % (' '.join(args), port('--art-export', tmp, *args)[0].returncode))
         return True                                        # (the suite holds the lines)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -310,7 +356,7 @@ def shown(folders, scene, frames, root):
 
 
 def flat_packs(root, sheet, scale, how):
-    """Packs of the sheet, one a function of how(frame, x, y): (r, g, b, a), or a place in the palette."""
+    """Packs of the sheet, one a function of how(frame, x, y): (r, g, b, a), or a place in the palette; or one place for all."""
     folders = []
     for fn in how:
         folders.append(tempfile.mkdtemp(dir=root))
@@ -318,7 +364,7 @@ def flat_packs(root, sheet, scale, how):
         rng = random.Random(9)
 
         def draw(path, frame, w, h, px, pal):
-            new = [fn(frame, x, y) for y in range(h) for x in range(w)]
+            new = bytes([fn]) * (w * h) if isinstance(fn, int) else [fn(frame, x, y) for y in range(h) for x in range(w)]
             places(path, w, h, bytes(new), pal, rng) if isinstance(new[0], int) else colours(path, w, h, new, rng)
         repaint(folders[-1], draw)
     return folders
@@ -333,61 +379,80 @@ def painted(scene, frames, sheet, root):
     pictures = pixels = bad = 0
     for f, w, (none, full, half) in shown(flat_packs(root, sheet, 2, [lambda f, x, y: (0, 0, 0, 0), solid, part]), scene, frames, root):
         pictures += 1
-        places_seen = set()
+        places_seen, k = set(), len(none) // w // 224 // 2    # (k: the enlarged picture's pixels to one of the pack's)
         for i, (n, s, p) in enumerate(zip(none, full, half)):
             a = 0
             if s != n:
                 x, y = s[0] | (s[2] & 3) << 8, s[1] | (s[2] >> 2 & 3) << 8
                 a = (x * 5 + y * 3) & 255
-                places_seen.add((i % w - x, i // w - y, s[2] >> 4))
+                places_seen.add((i % w - x * k, i // w - y * k, s[2] >> 4))
                 pixels += 1
             bad += p != bytes((s[z] * a + n[z] * (255 - a) + 127) // 255 for z in range(3))
-        bad += len(places_seen) != 1                          # (one figure: every pixel of it as far from its place in the file)
+        # (one figure: every pixel of the file as far from its place there, k x k on the picture)
+        bad += any(max(v) - min(v) >= n for v, n in zip(zip(*places_seen), (k, k, 1)))
     print('artpack-check: %s:%d:%s%s painted %s: %d pictures, %d pixels in their own colours, %d wrong' % (
         scene, frames, sheet, AT[0], 'FAILS' if bad or not pixels else 'ok', pictures, pixels, bad))
     return pixels and not bad
 
 
-def tone(c, was, now):
-    if now <= was:
-        return (c * now + was // 2) // was if was else c
-    return 255 - ((255 - c) * (255 - now) + (255 - was) // 2) // (255 - was)
+def keeps(was, now):
+    """How much of its distance from each of the colours 1-12 a pixel keeps (hdraster.c hdKeeps), in 4096ths."""
+    def left(v, light):
+        w, n = (sum(light(c) for c in p[v]) for p in (was, now))
+        every_w, every_n = (sum(light(c) for i in range(1, 13) for c in p[i]) for p in (was, now))
+        whole = every_n * 4096 // every_w if every_n < every_w else 4096
+        return n * 4096 // w if w >= 128 else (n * 4096 + (128 - w) * whole) // 128
+    return {v: min(4096, left(v, lambda c: c), left(v, lambda c: 255 - c)) for v in range(1, 13)}
+
+
+def tone(c, was, now, keep):
+    d = (c - was) * keep
+    return max(0, min(255, now + (abs(d) + 2048) // 4096 * (1 if d >= 0 else -1)))
 
 
 def tinted(scene, frames, sheet, root):
-    """Four colours near four of the sheet's, which the scene shows changed."""
+    """Colours far from the darkest and the three lightest of the sheet's, which the scene shows changed."""
     folder = tempfile.mkdtemp(dir=root)
     export(folder, sheet, 1)
     used, pals = {}, []
     repaint(folder, lambda path, frame, w, h, px, pal: (used.update({frame: set(px) & set(range(1, 13))}), pals.append(pal)))
     pal = [pals[0][i:i + 3] for i in range(0, 48, 3)]
 
-    def follows(c, u):
-        return min(sorted(u), key=lambda i: sum((a - b) ** 2 for a, b in zip(c, pal[i])))
-    chosen = {}                                               # a frame's: (place, a colour near it), up to four
+    def far(c, v):
+        return sum((a - b) ** 2 for a, b in zip(c, pal[v]))
+    chosen = {}                                               # a frame's: (place, the farthest colour that follows it), up to four
+    grid = [(r, g, b) for r in (0, 80, 170, 255) for g in (0, 90, 160, 255) for b in (0, 100, 180, 255)]
     for frame, u in used.items():
-        near = [(v, tuple(max(0, min(255, a + b)) for a, b in zip(pal[v], off)))
-                for v in sorted(u) for off in ((24, -20, 12), (-24, 16, -12), (9, 7, -8))]
-        chosen[frame] = list({v: (v, c) for v, c in reversed(near) if follows(c, u) == v}.values())[-4:] or [(0, (0, 0, 0))]
-    every = set(sum(chosen.values(), []))
+        own = {}
+        for c in grid:
+            v = min(sorted(u), key=lambda i: far(c, i)) if u else 0
+            if v and (v not in own or far(c, v) > far(own[v], v)):
+                own[v] = c
+        by_light = sorted(own.items(), key=lambda e: sum(pal[e[0]]))
+        chosen[frame] = by_light[:1] + by_light[1:][-3:] or [(0, (0, 0, 0))]     # (the darkest, and the three lightest)
 
     def pick(f, x, y):
         return chosen[f][(x + y) % len(chosen[f])]
-    pictures = pixels = bad = 0
+    every = {e for u in chosen.values() for e in u if e[0]}
+    twins = {v: [t for t in range(1, 13) if pal[t] == pal[v]] for v in range(1, 13)}   # (as near: the place's own colour decides)
+    pictures = pixels = bad = dark = 0
     met = set()
-    for f, w, (none, live, own) in shown(flat_packs(root, sheet, 1, [
-            lambda f, x, y: 0, lambda f, x, y: pick(f, x, y)[0],
-            lambda f, x, y: (*pick(f, x, y)[1], 255 * (pick(f, x, y)[0] > 0))]), scene, frames, root):
+    for f, w, (none, live, own, *row) in shown(flat_packs(root, sheet, 1, [
+            0, lambda f, x, y: pick(f, x, y)[0], lambda f, x, y: (*pick(f, x, y)[1], 255 * (pick(f, x, y)[0] > 0)), *range(1, 13)]), scene, frames, root):
         pictures += 1
-        for n, now, o in zip(none, live, own):
-            if now == n:
+        for i, (n, o) in enumerate(zip(none, own)):
+            now = [bytes(3)] + [r[i] for r in row]
+            if all(c == n for c in now[1:]):
                 continue
             pixels += 1
-            hits = {v for v, c in every if v and o == bytes(tone(c[z], pal[v][z], now[z]) for z in range(3))}
+            keep = keeps(pal, now)
+            hits = {t for v, c in every if now[v] == live[i] for t in twins[v]
+                    if o == bytes(tone(c[z], pal[t][z], now[t][z], keep[t]) for z in range(3))}
             bad += not hits
-            met |= {v for v in hits if now != pal[v]}
-    print('artpack-check: %s:%d:%s%s tinted %s: %d pictures, %d pixels, %d wrong; changed colours met: %s' % (
-        scene, frames, sheet, AT[0], 'FAILS' if bad or not met else 'ok', pictures, pixels, bad, ' '.join(map(str, sorted(met)))))
+            dark += keep[1] < 4096
+            met |= {v for v in hits if now[v] != pal[v]}
+    print('artpack-check: %s:%d:%s%s tinted %s: %d pictures, %d pixels, %d wrong, %d nearer by the change; changed colours met: %s' % (
+        scene, frames, sheet, AT[0], 'FAILS' if bad or not met else 'ok', pictures, pixels, bad, dark, ' '.join(map(str, sorted(met)))))
     return met and not bad
 
 
