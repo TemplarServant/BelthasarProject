@@ -1302,10 +1302,10 @@ Three suspects were eliminated by measurement, not by argument:
 
 ### `CT_MVTRACE`
 
-The mover's real state — `fx/fy`, `mx/my`, the `cycles` ticket, `hasTask`, `mspd` — lives in
-`CtScene`, not in WRAM, so a `CT_DUMPWRAM` image shows only seed-time mirrors (`$1A00`/`$1A01`/
-`$7F0B00`) that say nothing about why a step fails to persist. `CT_MVTRACE=<obj>` prints one line per
-`moveOp` visit and per integration pass for one object. It answered the question on its first run:
+`CT_MVTRACE=<obj>` prints one line per `moveOp` visit and per integration pass for one object: the position (`fx/fy`) and
+`hasTask`, which live in `CtScene`, and the mover's bytes (`$1A01` as `cyc`, `$1A00` as `mspd`, `$7F0B00` as `b00`,
+`$1900`/`$1980` as `v`, `$1C81`). When this was measured the port kept copies of those bytes in `CtScene` and the WRAM held
+seed-time values only; since 2026-12-22 the bytes are the only ones. It answered the question on its first run:
 
 ```
 mv[4] enter op=96 @0124 cyc=1 task=0 mspd=50 mode=01 b00=1 pos=(136.00,159.94) v=(0.000,2.438) ...

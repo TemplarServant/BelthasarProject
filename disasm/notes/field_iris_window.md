@@ -238,6 +238,10 @@ From `src/field.c` (the window rows).
   TS 00): BG3 stands only inside the circle; entry 9 (W34SEL 02, TM 04 / TS 13): inside it the main screen is the
   backdrop. MEASURED on the rule's cartridge, playthrough leg 137 (loc 109 after `FF 99`, f60196: the moon only inside
   the circle, 2866 px; loc 1AD after `FF 9A`, f66667 on: the black disc over the sun, 2922 px).
+  The frames between (a mod, src/fieldnative.c) take the same mask (`CtFieldNativeFx.bg3M`): BG3 leaves the layers there, and
+  where the main screen has no OBJ and keeps its backdrop alone, no sprite of the sub screen shows, as in the frame. Before
+  issue #429 the moon and the sun stood whole in every picture the option drew: the port's f60193-62418 of leg 137 (loc 109)
+  and f66868-69272 (loc 1AD), 4631 frames, 10236606 px. Check `field-native-frames-between-under-bg3s-window`.
 
 Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.

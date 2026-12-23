@@ -328,7 +328,9 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   span, so the iris goes on as a band of the same width; the colour window and its math: the nearest line's span, on
   the map's pixels and the objects over them (none past a room's edge); BG3's line scroll: the scene's table extended
   past 224 (`CtFieldSceneSetBg3Rows`, up to 448 lines), so a wave goes on; the wipe's curtain: its nearest line's
-  columns. `CT_TALL_NOFX` (measurement) draws the extra lines without these rules.
+  columns. The windows' rows are the 256 view's and BG3's mask the whole picture's, so `fieldTallRows` works at the picture's
+  width with the view's place in it (`g_fw`, `g_fx`; check `display-extra-lines-take-the-windows-of-the-picture`).
+  `CT_TALL_NOFX` (measurement) draws the extra lines without these rules.
 - *The boxes* (R5, 2026-12-13; `fieldTallBoxPlace`): the dialogue window and the choice box stand in proportion of the
   taller picture, as "Fill the bottom lines" places them in 224 (`fillBoxDyOf`): a box at line `top` of the 211 lines a
   box shares, `h` lines tall, goes to row top + (H - 211) x top / (211 - h) -- the top window (line 8) at row 12 of 270,
@@ -383,8 +385,8 @@ frame's owners (`motion.c` `CtMotRaster`). Every moving thing is placed at a **c
 (`CtMotFit`): the camera, each object, each self-scrolling layer -- so a pan of 0.75 px a frame (the Blackbird) moves
 0.75 px a frame instead of 1, 1, 1, 0.
 
-What the field composes over the layers is redrawn too: the iris, the colour window, the caption plane, and the scene's light over the
-figures (`CtFieldNativeFx`; `tools/native_fx_check.py`).
+What the field composes over the layers is redrawn too: the iris, the window over BG3, the colour window, the caption plane, and the
+scene's light over the figures (`CtFieldNativeFx`; `tools/native_fx_check.py`).
 
 - **The rate comes from the engine where it keeps one** (`CtMotEngine`, 2026-10-24). The field's camera carries the
   remainder C0/92CA leaves in `$1D3B/$1D3C` (sixteenths, cut toward zero) and every object its 12.4 words
@@ -436,5 +438,5 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_side_colours_cmp.py` | an object a script recolours keeps its colours past the game's own picture (check `wide-side-colours`) |
 | `tools/wide_side_light_cmp.py` | a figure past the game's own picture takes the scene's light, and stands before or behind another, as in it (check `wide-side-light`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
-| `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (check `display-extra-lines-show-the-room`) |
+| `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (checks `display-extra-lines-show-the-room`, `display-extra-lines-take-the-windows-of-the-picture`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |
