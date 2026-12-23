@@ -488,13 +488,14 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
 
 * The screen is drawn at the PICTURE's lines. The naming's bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG) were
   cut from the oracle's FRAME, which centres the 224-line picture in a 239-line frame (snes/ppu.c ppu_putPixels:
-  line y at frame row 2y + 16), and keep its 8-line head: field.c draws them `NS_HEAD` lines up (the selector,
+  line y at frame row 2y + 16), and keep its 8-line head: src/menu_name_pic.c draws them `NAME_HEAD` lines up (the selector,
   drawn from the ROM since 2026-12-14, is at the picture's lines by construction). Until 2026-11-13 the
   whole screen was 8 lines below the cartridge's (leg 49, Robo's naming: ink on lines 16-222 for the cartridge's
   8-214) and `tools/naming_cmp.py` compared it four thumbnail rows off to fit; it compares row for row now. The
-  mutation `NS_HEAD 0` turns the keyboard's and the selector's checks red.
+  mutation `NAME_HEAD 0` turns the keyboard's and the selector's checks red.
 * The PICTURE is graded against the cartridge frame by frame by `tools/naming_cmp.py`: `menu-naming-screen-vs-oracle`
-  (the keyboard), `menu-naming-boot-selector-vs-oracle` (a blank cart from power-on through the selector, the prompt,
+  (the keyboard), `menu-naming-quotes-and-full-name-vs-oracle` (the two quotes, the arrows over a full name),
+  `menu-naming-boot-selector-vs-oracle` (a blank cart from power-on through the selector, the prompt,
   the keyboard and the close), `menu-naming-boot-confirm-in-fade-vs-oracle` (A inside the fade-in),
   `menu-naming-marle-direct-vs-oracle` (a later naming: no selector, no prompt). These replaced the own-reference
   `field-atbsel-shot-*` / `field-atbsel-typewriter-step*` pins (CT_ATBSELSHOT is gone).
@@ -3115,6 +3116,19 @@ show; the flags are the recipe fxf_scene8_taban_moving's), the mod on and the mo
 picture one line lower (0 px: the iris moved down with the held origin, `fillWinRowsHold`); and the lines 131-143 the
 lowered box uncovers equal to the same lines once the box has closed (f2310; 0 px: the picture, not the BG3 swirl the
 box's window leaves, `fieldCh5Rows`). Before the fix: 3228 px and 126 px. Re-pin only if scene 8's drive moves.
+
+### field-tutorial-line-fill-box-vs-rule-cartridge (`python tools/tutorial_cmp_fill.py`)
+
+A MOD check (outside the ROM mandate, like the fill checks above): with "Fill the bottom lines" on, the combat
+tutorial's text box keeps its channel-6 gradient under the yellow line (C0/21E1 entry 6). Seeded by the
+`line` recipe (`saves/field_re/scene254_line_c960.state`, made by `tools/fixtures.py make all` from
+`scene254_tutorial.state`); `CT_OVERLAY_SHOT` + a settings file with `fill_bottom_lines=1` make the headless
+port interactive. Graded: the box band (mid +/- `$0127`, mid=171) of the port's fill frame equals the oracle's
+band shifted down by dy=13 at k=28 (mid-open ramp), k=40 (full) and k=60 (settled) -- 0 diffs. The 13
+lines the lowered box leaves above itself hold only colours of the room's rows just above them (0 px of others). The
+rest of the frame is the mod's picture by design (the held origin moves the map), so it is not graded. Before the fix
+the box's own rows took the picture's ch5 window and the colour window prevented the gradient on all of them (flat
+box); a first version of the fix left 12 solid yellow lines above the box at k=28. Re-pin only if the line segment's drive moves.
 
 ### battle-enemy-census-defeat-exit-tail-hdma-vs-oracle (`python tools/battle_ab.py enemies 6E,E3,F4 -j3`)
 

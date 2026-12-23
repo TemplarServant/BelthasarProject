@@ -522,6 +522,35 @@ cartridge:
   8-11; the picture before, entry 8 at (111,71) in front. The port latched the matrix at the tick's head: one more
   picture in front (13 px). The mover writes the compose's copy too.
 
+## 13. A picture of the screen, or a figure placed on it (2026-12-22; for the mods)
+
+The widescreen and the taller picture show columns and lines past the 256 x 224 the ROM composes. Where BG3's map has
+nothing of its own there, the port mirrored the view's columns at its edges (the Flare's fire fills exactly the view's
+256 columns), and Frog Squash showed a second frog, Ice 2 a second iceberg (issue #374). What BG3 holds is told apart by
+what the effect's program does with program slot 0's point, which CD/079C-07B4 makes BG3's scroll (sec. 8): `$CA5A` the
+anchor's X, `$CA5E` the offset's (`$CA5C` / `$CA60` for Y), both zeroed when the slots are armed (CD/0D33-0D46).
+
+* A **picture of the screen** (Luminaire, the Flare, Shock, Napalm, Antipode 3's explosions) is drawn on the map at the
+  screen's own columns: the anchor stays 0 and the offset 0, or 0100 for the map's other page.
+* A **figure** is drawn once and moved to its target: the iceberg, Hypno Wave's rings, the bolts and the pillars by the
+  anchor; Frog Squash's frog by the offset alone (its anchor is 0, and the offset passes through 0 on its way).
+
+So `gBattleFxBg3Placed` (src/battle_effects.c) is set at the first fill with `$CA5A` not 0 or `$CA5E`'s low byte not 0 and
+cleared when the slots are armed. The shake (`$CCAC`) is not the program's and does not count. Two things follow, in the
+mods' columns and lines only:
+
+* a placed figure is not mirrored, beside the view or above it;
+* BG3's map comes round every 256, 512 or 1024 columns (BGMODE's tile size, `$2109` bit 0). Of a placed figure only the
+  copy nearest the view is shown: the iceberg's left end, off the left edge, came back at the right end of a 21:9 or
+  display picture (columns 384 and on).
+
+Measured on the 56 single and the dual / triple techs that use BG3, 16:9, main against the fix: the view's 256 columns 0
+px in all of them; the pictures of the screen 0 px in the sides too (3E, 3F, 41, 43, 49, 4A, 4D, 4F, 53, 55, 56, 5A, 60,
+66, 68, 6B, 6C, 70, 72-74); the second figure gone in 3A, 3B, 44, 46, 48, 4C, 58, 59, 65, 6D, 6E, 6F and in Frog Squash,
+Ice 2, Lightning 2 and Hypno Wave. Not told apart: a figure whose program never moves it from the point 0 (none met).
+
+Check: `wide-battle-fx-figure-is-drawn-once` (tools/wide_sides_cmp.py figure).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it

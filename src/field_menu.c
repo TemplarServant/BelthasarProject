@@ -228,6 +228,7 @@ void fieldMenuShellFrame(FieldMain* fm) {
     portChar = fm->s7[BR_PARTY_CHAR_ID + fs] & 7; portOk = !(fpp[fm->menuFormSlot] & 0x80) && !(fm->s7[BR_PARTY_CHAR_ID + fs] & 0x80);
   }
   mh.portrait = (portOk && portChar < 7) ? nsPortrait[portChar] : NULL;
+  mh.nameWin = nsWin; mh.nameMsg = nsMsg; mh.namePortrait = nsPortrait;
   mh.arrowTri = nsTri;                                 // ribbon selection arrow = ROM $FF/9D70 (reused)
   mh.handCursor = nsHand;                              // party-panel selection hand = ROM $FF/9CF0 (reused)
   for (int c = 0; c < 7; c++) mh.partySpr[c] = mnPartySpr[c];   // the seven standing sprites
@@ -437,6 +438,18 @@ void fieldMenuExchDraw(const FieldMain* fm, const CtMenuHost* mh, uint8_t* fb) {
   CtMenuDrawExch(mh, fb, &f);
 }
 
+// The naming screen as its frame part. The hand is on the key ($0F08, $0F09): the cursor's $9380 / $9381 = $24 + 16 col,
+// $53 + 16 row (C2/E267). The arrows' letter is C2/E34A's `LDA $0F06 / CMP #05 / BCC / LDA #04 / ASL x3 / ADC #9C / STA $0880 / STA
+// $0884`: the edit index, but never past the last letter -- a full name ($0F06 = 5, C2/E341) keeps them over its fifth.
+// Measured on the rule's cartridge, playthrough leg 130 (Magus's name, five letters typed), f9500 to f10800.
+static void fieldNamingFill(const FieldMain* fm, CtFrameNaming* f) {
+  f->charId = fm->menuNameId;
+  memcpy(f->name, fm->nmCt, sizeof f->name);
+  f->letter = fm->nmPos < 5 ? fm->nmPos : 4;
+  f->hand.on = 1; f->hand.x = 0x24 + fm->nmCol * 16; f->hand.y = 0x53 + fm->nmRow * 16;
+  f->prompt = fm->nmMsgShow;
+}
+
 // fieldMenuShellFrame's draw of the open screen: the load list, the selector, the shop, the ribbon, Equip/Status,
 // Item, Tech, Config, Exchange, Form, Save and the placeholders, over the host mh the frame set up. It reads and draws:
 // what a frame of the menu leaves for the next one is fieldMenuDrawBegin's and fieldMenuDrawDone's.
@@ -455,7 +468,9 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld
       CtMenuAtbSelFill(mh, fm->atbSelRow, &f);
       CtMenuDrawAtbSel(mh, fm->fb, &f); }
     else if (fm->menuName68 == 1 || fm->menuName68 == 4)
-      drawNameScreen(fm->fb, fm->font, fm->menuNameId, fm->nmBuf, fm->nmPos, fm->nmRow, fm->nmCol, 16, fm->nmMsgShow);
+      { CtFrameNaming f;
+        fieldNamingFill(fm, &f);
+        CtMenuDrawName(mh, fm->fb, &f); }
     else memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
   } else
   if (fm->menuScreen == 0x0C) {                                    // the shop (screen $0C)
@@ -572,6 +587,32 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld
   else                    { CtMenuChrome(fm->fb, fm->menuScreen, fm->menuOpt, 0); CtMenuRenderPlaceholder(mh, fm->fb, fm->menuScreen); }
 }
 
+// C2/A051's head (2A054-2A07A), the member window as the Equip tab's builder leaves it: $0FC4 = $85 - 3 (or 0), $0413 <=
+// $0FC4, $54 = $0412 held below $73; then $71 = row + scroll (2A1B5, 2A242).
+static void menuEquipWindow(FieldMain* fm) {
+  uint8_t* m = fm->s7;
+  int max = m[MR_MEMBER_LIST_COUNT] > 3 ? m[MR_MEMBER_LIST_COUNT] - 3 : 0, n = m[MR_ACTIVE_MEMBER_COUNT];
+  m[MR_EQUIP_MEMBER_SCROLL_MAX] = (uint8_t)max;
+  if (m[MR_EQUIP_MEMBER_SCROLL] > max) m[MR_EQUIP_MEMBER_SCROLL] = (uint8_t)max;
+  int row = m[MR_EQUIP_MEMBER_ROW];
+  if (row >= n) row = n ? n - 1 : 0;
+  m[MR_EQUIP_MEMBER_ROW] = (uint8_t)row;
+  m[0x0071] = (uint8_t)(row + m[MR_EQUIP_MEMBER_SCROLL]);
+  fm->menuStatSlot = m[MR_ROSTER_SLOT + m[0x0071]];      // (the $2980 slot the rest of the port keys on)
+  fm->menuStat0412 = fm->menuStatDimSlot = row;          // (rows of the window from here on)
+}
+// The ribbon's substate 0 (C2/99EA-9A0D): the remembered member, row + scroll, becomes the row of a window at its top;
+// past the third row it is forgotten. The Tech's pair $0419 / $041A alike. Then the Equip tab's build.
+void menuRibbonMembers(FieldMain* fm) {
+  uint8_t* m = fm->s7;
+  uint8_t eq = (uint8_t)(m[MR_EQUIP_MEMBER_ROW] + m[MR_EQUIP_MEMBER_SCROLL]);
+  uint8_t te = (uint8_t)(m[MR_TECH_MEMBER_ROW] + m[MR_TECH_MEMBER_SCROLL]);
+  m[MR_EQUIP_MEMBER_ROW] = eq < 3 ? eq : 0; m[MR_EQUIP_MEMBER_SCROLL] = 0;
+  m[MR_TECH_MEMBER_ROW] = te < 3 ? te : 0; m[MR_TECH_MEMBER_SCROLL] = 0;
+  fm->menuStat0412 = fm->menuStatDimSlot = m[MR_EQUIP_MEMBER_ROW];
+  if (fm->menuOpt == 0) menuEquipWindow(fm);             // C2/9A13 JSR C2/9B54 -> C2/A051
+}
+
 // the menu's input: the ribbon and every screen's cursor. Moved out of fieldMenuShellFrame unchanged (D8).
 void fieldMenuInput(FieldMain* fm) {
   {                                                    // ribbon input. L/R move the cursor
@@ -630,15 +671,8 @@ void fieldMenuInput(FieldMain* fm) {
                                fm->menuStat0412 = fm->menuStatDimSlot = fm->s7[MR_TECH_MEMBER_ROW];
                                fm->s7[0x0D78] = 0xFF; fm->menuTechFresh = 1;   // C2/B98F STA $0D78; no list until the
                                g_strN = 0; g_strRun = 0; }             //   next frame's C2/BC6F ($84 = FF)
-        if (fm->menuScreen == 1) {                         // C2/A051: the member window -- $0FC4 = $85 - 3 (or 0),
-          int fc4 = fm->s7[MR_MEMBER_LIST_COUNT] > 3 ? fm->s7[MR_MEMBER_LIST_COUNT] - 3 : 0;   //   $0413 <= $0FC4, $54 = $0412 below $73
-          fm->s7[MR_EQUIP_MEMBER_SCROLL_MAX] = (uint8_t)fc4;
-          if (fm->s7[MR_EQUIP_MEMBER_SCROLL] > fc4) fm->s7[MR_EQUIP_MEMBER_SCROLL] = (uint8_t)fc4;
-          int row = fm->s7[MR_EQUIP_MEMBER_ROW];
-          if (row >= fm->s7[MR_ACTIVE_MEMBER_COUNT]) row = fm->s7[MR_ACTIVE_MEMBER_COUNT] ? fm->s7[MR_ACTIVE_MEMBER_COUNT] - 1 : 0;
-          fm->s7[MR_EQUIP_MEMBER_ROW] = (uint8_t)row; fm->s7[0x0071] = (uint8_t)(row + fm->s7[MR_EQUIP_MEMBER_SCROLL]);   // C2/A152 $71
-          fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[0x0071]];      // (the $2980 slot the rest of the port keys on)
-          fm->menuStat0412 = fm->menuStatDimSlot = row;        // (rows of the window from here on)
+        if (fm->menuScreen == 1) {
+          menuEquipWindow(fm);
           menuMemberScrollbar(fm->s7, &fm->menuSbTask);        // C2/A15D JSR C2/A170
         }
         if (fm->menuScreen == 1 || fm->menuScreen == 3)        //   4 Config/5 Form/6 Save). Char-select (1/3) enters
@@ -788,14 +822,14 @@ void fieldMenuInput(FieldMain* fm) {
         if (aE) {                                      // A: C2/E2F7 BIT $0D1D / BMI ->E30A. The index is min($0F06,4)
           int w = (fm->nmPos < 5) ? fm->nmPos : 4;             //   (C2/E337 CPY #05 / BCC / LDY #04: a full name overwrites
           fm->nmCt[w] = NAME_GRID[fm->nmRow * 10 + fm->nmCol];     //   its last letter), C2/E330 LDA $FFC9AC,X / E33D STA $0F00,Y,
-          fm->nmBuf[w] = ctToAscii(fm->nmCt[w]);               //   the cursor on while below 6 (C2/E341 CPY #06 / BCS) --
+                                                       //   the cursor on while below 6 (C2/E341 CPY #06 / BCS) --
           if (w + 1 < 6) fm->nmPos = w + 1;                //   and the blip unconditional (C2/E30A falls into C2/E30D)
           nameSfx(fm->s7, 0x00, "type");
         }
         if (bE) {                                      // B: C2/E2F9 BVC ->E310
           if (fm->nmPos > 0) {                             // C2/E2FE LDX $0F06 / BEQ ->E310
             fm->nmPos--;                                   // C2/E300 LDA #FF / STA $0EFF,X / DEC $0F06: the erased
-            fm->nmCt[fm->nmPos] = 0xFF; fm->nmBuf[fm->nmPos] = ' ';   //   sentinel, not a typed space ($EF)
+            fm->nmCt[fm->nmPos] = 0xFF;                        //   sentinel, not a typed space ($EF)
             nameSfx(fm->s7, 0x00, "backspace");            // C2/E30D -> EAC2
           } else nameSfxSilent("backspace-at-0");      // the BEQ jumps over C2/E30D: a measured silence
         }
@@ -943,12 +977,6 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
       }
       if (fm->menuOpt != optWas) fm->menuSaveHoverPanel = -1;  // a moved ribbon builds its preview afresh
       if (fm->menuOpt != optWas) fm->s7[MR_RIBBON_OPTION] = (uint8_t)fm->menuOpt;   // C2/9A45 STA $0411
-      if (!fm->s7[MR_CFG_WORK + 2]) {                             // changing tab resets the char-select cursor to the
-        fm->menuStatSlot = 0;                            //   lead (so returning to Equip defaults to char 0) --
-        for (int k = 0; k < 3; k++)                  //   unless the Config's cursor memory (C2/9A48 `LDA $0D88`)
-          if (!(fm->s7[BR_PARTY_CHAR_ID + k] & 0x80)) { fm->menuStatSlot = k; break; }
-        fm->menuStat0412 = fm->menuStatDimSlot = fm->menuStatSlot;
-      }
       // C2/9A2F BNE ->9A45 / C2/9A45 STA $0411 / C2/9A73 JSR C2/EAC2: the blip belongs to the tab changing, not
       // to the press (Up/Down never move $54: the nav records at $7E:9382). C2/9A70 JSR C2/9B54 builds the new
       // tab's hover with yields; the picture keeps the old hover until then and the blip follows the builder.
@@ -956,6 +984,8 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
       if (fm->menuOpt != optWas && !fm->s7[MR_CFG_WORK + 2])          // C2/9A48: unless $0D88, the move forgets every screen's
         for (int k = 0x0412; k <= 0x041A; k++)       //   cursor -- STZ $0415 $0416 $0412 $0413 $0417 $0418 $0419
           if (k != 0x0414) fm->s7[k] = 0;                //   $041A (the Tech tab too: its preview then shows tab 0)
+      if (fm->menuOpt != optWas) { fm->menuStat0412 = fm->menuStatDimSlot = fm->s7[MR_EQUIP_MEMBER_ROW];
+                               if (fm->menuOpt == 0) menuEquipWindow(fm); }                  // C2/9A70 -> C2/9B54 -> C2/A051
       if (fm->menuOpt != optWas) { fm->s7[0x007F] = fm->s7[0x0080] = 0; }   // C2/9A65 STZ $7F / $80
       if (fm->menuOpt != optWas) mbTabStart(fm->s7, fm->menuOpt);   // C2/9A70 JSR C2/9B54, to the builder's first yield
       if (fm->menuOpt != optWas) { fm->menuOptShown = optWas; fm->menuRibbonWait = (fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2;

@@ -535,7 +535,7 @@ void battleCloseRecordsBCF8(CtBattleHost* h, int seat) {
   }
   s[BCF8_REC(s[BR_CURRENT_ACTOR] < 3 ? s[BR_CURRENT_ACTOR] : seat) + 5] = 0xFF;          // BD56-BD68 ($B18B's record)
   #undef BCF8_REC
-  s[0xAF22] = 0;                                                    // BD6B
+  s[BR_PC_ACTION_OPEN] = 0;                                                    // BD6B
 }
 // The pending turn's teardown shared by FD/A8CE (the executor's, C1/BA2C) and FD/A8FE (the sweep's, which first tests
 // `LDA $B188,X / BEQ`): the item back (C1/FDCF), $93EE = $93EF = 0, $93F3 = FF,

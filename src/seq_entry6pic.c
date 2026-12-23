@@ -27,7 +27,7 @@ static void dest89ED(uint8_t* w) { ww(w, 0x0304, 0x7F00); ww(w, 0x0303, 0x0200);
 // $10 a row, 16 up and 16 back), six tiles patched at $6056 / $6076; then $7F:0200, $800 bytes, from the product ($2134, B -> A).
 static void setup7A68(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   ww(w, 0x0037, 0x0A00);
-  ww(w, 0x0356, 0xE060); w[0x0358] = 0x7E;
+  ww(w, WR_CIRCLE_LINES_PTR, 0xE060); w[WR_CIRCLE_LINES_PTR + 2] = 0x7E;
   ww(w, 0x004C, 0x0001); ww(w, 0x004E, 0x84F6);
   uint8_t a = 0;
   for (unsigned k = 0; k < 0xE0; k++) {                               // 7A98 .. 7AAC
@@ -41,7 +41,7 @@ static void setup7A68(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   for (unsigned k = 0; k < 0x20; k++) { w[0xE030 + k] = a; a--; }     // 7AC6
   dest89ED(w);
   CtSeqPicUnpack(w, io, 0x72);
-  sp->vmain = 0x80; sp->vaddr = 0x4400; w[0x00F0] = 0x01; w[0x00F2] = 0x18;
+  sp->vmain = 0x80; sp->vaddr = 0x4400; w[SR_DMA_DMAP] = 0x01; w[SR_DMA_BBAD] = 0x18;
   CtSeqPicDma38E7(sp, w);
   CtSeqPicUnpack(w, io, 0x7B);
   sp->vaddr = 0x5000; CtSeqPicDma38E7(sp, w);
@@ -66,12 +66,12 @@ void CtEntry6PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   sp->vaddr = 0x2000; sp->vmain = 0x80;                               // 78E1
   dest89ED(w);
   CtSeqPicUnpack(w, io, 0x66);                                        // 78EF: the mode-7 characters, VRAM's high bytes
-  w[0x00F0] = 0; w[0x00F2] = 0x19;
+  w[SR_DMA_DMAP] = 0; w[SR_DMA_BBAD] = 0x19;
   CtSeqPicDma38E7(sp, w);
   CtSeqPicUnpack(w, io, 0x69);                                        // 7902: the map, its rows doubled ($37A6)
   CtSeqPicRows37A6(w);
   sp->vaddr = 0x0000; sp->vmain = 0x00;                               // 790C
-  w[0x00F0] = 0; w[0x00F2] = 0x18; ww(w, 0x00F4, 0x2200); w[0x00F6] = 0x7F; ww(w, 0x00F8, 0x2000);
+  w[SR_DMA_DMAP] = 0; w[SR_DMA_BBAD] = 0x18; ww(w, SR_DMA_SOURCE, 0x2200); w[SR_DMA_SOURCE + 2] = 0x7F; ww(w, SR_DMA_SIZE, 0x2000);
   CtSeqStagePicDma(sp, w, 0x00, 0x18, 0x12200, 0x2000);               // 792F JSL $7E:38C3, twice
   CtSeqStagePicDma(sp, w, 0x00, 0x18, 0x12200, 0x2000);
   w[WR_LZ_DEST_PTR + 2] = 0x7E; ww(w, 0x0303, 0x2020);
@@ -371,7 +371,7 @@ static void circle0077(Cpu6* k, uint8_t mode) {
 static void task7FCB(Cpu6* k) {
   uint8_t* w = k->w;
   uint8_t r6 = w[SR_PAGE_B_REG + 0xC];
-  w[0x0354] = r6; w[0x0350] = r6; w[0x0352] = r6;
+  w[WR_CIRCLE_RADIUS] = r6; w[WR_CIRCLE_X] = r6; w[WR_CIRCLE_Y] = r6;
   circle0077(k, 0x80);                                                // 7FDE LDA #80 / JSL C3/0077 (its flags restored)
   k->c = 0;                                                           // 7FE6 CLC
   { unsigned t = (unsigned)w[SR_PAGE_B_REG + 4] - r6 - 1; w[SR_OVL_ENTRY6_WINDOW_HDMA] = w[SR_OVL_ENTRY6_COLOUR_WINDOW_HDMA] = (uint8_t)t; k->c = (int)(t <= 0xFF && w[SR_PAGE_B_REG + 4] >= r6 + 1); }   // SBC $0C

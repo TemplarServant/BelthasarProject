@@ -1,6 +1,7 @@
 // motion.c -- see motion.h.
 #include "motion.h"
 #include "field_ram.h"
+#include "menu_ram.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -27,8 +28,8 @@ int CtMotSprite(CtMotFrame* m, int key, int x, int y) {
   m->sprKey[m->nspr] = key; m->sprX[m->nspr] = x; m->sprY[m->nspr] = y;
   m->sprWx[m->nspr] = m->sprWy[m->nspr] = -1;
   if (m->w7 && key >= 0 && key < 0x40) {           // (a field object: its 12.4 words)
-    m->sprWx[m->nspr] = m->w7[0x1800 + key * 2] | (m->w7[0x1801 + key * 2] << 8);
-    m->sprWy[m->nspr] = m->w7[0x1880 + key * 2] | (m->w7[0x1881 + key * 2] << 8);
+    m->sprWx[m->nspr] = m->w7[MR_FIELD_OBJ_X + key * 2] | (m->w7[MR_FIELD_OBJ_X + 1 + key * 2] << 8);
+    m->sprWy[m->nspr] = m->w7[MR_FIELD_OBJ_Y + key * 2] | (m->w7[MR_FIELD_OBJ_Y + 1 + key * 2] << 8);
   }
   return CT_MOT_SPR + m->nspr++;
 }

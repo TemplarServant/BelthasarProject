@@ -43,7 +43,7 @@ set(CT_SRC_SEQ src/seq_stage.c src/seq_stagelib.c src/seq_race.c src/seq_racepic
                src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c src/seq_gwarp.c)
 # The engine: the scene renderer and its data, the field VM, the overworld, the battle, the menus.
 set(CT_SRC_ENGINE src/scene.c src/lz.c src/assets.c src/ct_vm.c src/ct_vm_window.c src/ct_vm_follow.c src/ct_vm_camera.c src/ct_vm_bridge.c src/ct_vm_textbox.c src/ct_vm_objload.c src/ct_vm_wram.c src/ct_vm_mover.c src/ct_vm_frame.c src/collision.c src/player.c src/world.c src/world_epoch.c src/world_dactyl.c src/world_map.c src/world_vehicle.c src/vwf.c
-                  src/battle.c src/battle_ai.c src/battle_effects.c src/battle_move.c src/battle_formula.c src/battle_hud.c src/battle_script.c src/battle_command.c src/battle_status.c src/battle_victory.c src/battle_timing.c src/battle_walk.c src/battle_pc.c src/battle_oam.c src/objslot.c src/tileanim.c src/menu.c src/menu_shop.c src/menu_load.c src/menu_save.c src/menu_config.c src/menu_tech.c src/menu_form.c src/menu_equip.c src/menu_cost.c src/menu_pic.c src/menu_equip_pic.c src/menu_tech_pic.c src/menu_form_pic.c src/menu_config_pic.c src/menu_save_pic.c src/menu_shop_pic.c src/field_cost.c src/oam.c
+                  src/battle.c src/battle_ai.c src/battle_effects.c src/battle_move.c src/battle_formula.c src/battle_hud.c src/battle_script.c src/battle_command.c src/battle_status.c src/battle_victory.c src/battle_timing.c src/battle_walk.c src/battle_pc.c src/battle_oam.c src/objslot.c src/tileanim.c src/menu.c src/menu_shop.c src/menu_load.c src/menu_save.c src/menu_config.c src/menu_tech.c src/menu_form.c src/menu_equip.c src/menu_cost.c src/menu_pic.c src/menu_equip_pic.c src/menu_tech_pic.c src/menu_form_pic.c src/menu_config_pic.c src/menu_save_pic.c src/menu_shop_pic.c src/menu_name_pic.c src/field_cost.c src/oam.c
                   src/debug_sections.c)
 # The host's presentation: the options, the picture (SDL_Renderer / OpenGL / Vulkan), the frames between, the
 # widescreen and its art.
@@ -57,14 +57,14 @@ set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.
 # The link order is the order below (it lays out the image): the files between the lists (move.c, title_intro.c,
 # seq_ppu.c, seq_xlat.c, hdma_table.c, wipe.c, touchpad.c) stand where they always stood, outside the named lists, so
 # grouping them by subsystem would move code in the image.
-set(CT_FIELD_SRC src/field.c src/map_layers.c src/field_modes.c src/field_treasure.c src/field_window.c src/field_sfx.c src/field_caption.c src/field_winrom.c src/field_collide.c src/field_wide.c src/field_sprite.c src/field_tilecopy.c src/field_load.c src/field_battle.c src/field_pad.c src/field_lock.c src/field_menu.c src/field_setup.c src/field_tests.c src/field_menuloop.c src/field_worldloop.c src/field_audioloop.c src/field_bcompose.c src/field_bpieces_cmp.c src/field_bpieces_oam.c src/field_tall.c src/field_frameloop.c src/field_flow.c src/field_nmi.c src/field_sound.c src/field_scene.c src/field_state.c src/field_frames.c src/field_menubuf.c src/battle_draw.c src/battle_pieces.c src/host_world.c src/world_pic.c src/host_text.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
-                 src/title_intro.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
+set(CT_FIELD_SRC src/field.c src/map_layers.c src/field_modes.c src/field_treasure.c src/field_window.c src/field_sfx.c src/field_caption.c src/field_winrom.c src/field_collide.c src/field_wide.c src/field_wide_scenes.c src/field_sprite.c src/field_tilecopy.c src/field_load.c src/field_battle.c src/field_pad.c src/field_lock.c src/field_menu.c src/field_setup.c src/field_tests.c src/field_menuloop.c src/field_worldloop.c src/field_audioloop.c src/field_bcompose.c src/field_bpieces_cmp.c src/field_bpieces_oam.c src/field_tall.c src/field_frameloop.c src/field_flow.c src/field_nmi.c src/field_sound.c src/field_scene.c src/field_state.c src/field_frames.c src/field_menubuf.c src/battle_draw.c src/battle_pieces.c src/host_world.c src/world_pic.c src/host_text.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
+                 src/title_intro.c src/title_pic.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
                  src/touchpad.c ${SNES_SRC} src/crash_report.c)
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
 # wide picture): drawn on every core -- MSVC's /openmp and gcc's -fopenmp below, Android's -fopenmp
-# (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_intro.c includes title_intro_mods.c),
+# (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_pic.c includes title_intro_mods.c),
 # and field.c for main()'s OMP_WAIT_POLICY.
-set(CT_OMP_SRC src/title_intro.c src/fieldnative.c src/field.c src/seq_pic.c src/world_pic.c)
+set(CT_OMP_SRC src/title_pic.c src/fieldnative.c src/field.c src/seq_pic.c src/world_pic.c)
 
 # THE F1 OPTIONS OVERLAY's library (Dear ImGui -- tools/get_imgui.ps1 puts it in third_party/imgui, git-ignored like
 # SDL2): its core and the SDL / SDL_Renderer / OpenGL backends, the same on the desktop and on Android.

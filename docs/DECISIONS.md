@@ -10,6 +10,18 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-22: The order of the work is delegated until the roadmap is complete
+
+**Decision (owner).** "You can decide the project's order of implementation, only asking me when the current roadmap is
+complete."
+
+**Consequences.**
+- The choices [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md) still left open (the field and the battle drawn straight from the
+  layers, the object list recorded before the OAM placement, typed storage in P5, the shape of the first HD pack in P6)
+  are made by the agents and written down here or in the plan as they are made.
+- The mandate, the timing rule and the mods' terms (off by default, vanilla byte-identical) are unchanged: this
+  delegates the order and the design, not the game's behaviour.
+
 ## 2026-12-15: Decouple the engine from the SNES, all the way, before 1.0
 
 **Decision (owner).** The engine moves to the layered shape of [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md) (ports and
@@ -65,8 +77,8 @@ pace in bank `$C7` to a few hundred cycles; the port lands it 1-2 frames off, th
 This is not reproduced: no beam-clock HDMA alignment, no access-by-access pricing of `$C7`. The game works the same
 way with other rolls.
 
-**Consequences.** The playthrough harness puts the cartridge's clock and cursor back so a replayed pad still fits; the
-game itself never does.
+**Consequences.** The playthrough harness grades on the cartridge's clock so a replayed pad still fits (`tools/playthrough.py
+--clock` feeds the port's SPC the cartridge's stores); the game itself never does.
 
 **Where.** CLAUDE.md, "Random rolls moved by a timing artefact are timing";
 [disasm/notes/battle_exit_fade_poll.md](../disasm/notes/battle_exit_fade_poll.md) (28ccdba).
@@ -134,7 +146,7 @@ fails on a check that reads a state from none of those sources, and the list of 
 call ("Decisions waiting for the owner"). It started inside loc 1B1 with a cold sound processor,
 22 ticks of the play clock off the cartridge's, while only `--boot` matched the cartridge from power-on. Since
 2026-10-21 that start plays the power-on itself on a blank cart: the reset's driver upload, scene 0's boot script and
-1B1's load with its sound posts. Its frame 0 is the power-on run's frame 91 (`ATTRACT_FRAME0`, `src/field.c`); the 91
+1B1's load with its sound posts. Its frame 0 is the power-on run's frame 91 (`ATTRACT_FRAME0`, `src/field_setup.h`); the 91
 frames before print as f-91..f-1.
 
 **Why.** A sound handshake could land a frame off where the cartridge's did not (1C00 and 7D00 +1, and a `18 FF` post
@@ -144,7 +156,7 @@ the cartridge never makes), because the vehicle's SPC had its own history.
 cartridge's frames. Checks re-anchored: 35 in 014bb4e, 43 in 404971a (the power-on ported: `--boot` and the cold
 start begin at the reset).
 
-**Where.** `src/field.c` (`ATTRACT_LOC`, `ATTRACT_FRAME0`); [TESTING.md](TESTING.md#the-attract-vehicle-belthasar---scene-433-from-cold);
+**Where.** `src/field_setup.h` (`ATTRACT_LOC`, `ATTRACT_FRAME0`), `src/field_setup.c`; [TESTING.md](TESTING.md#the-attract-vehicle-belthasar---scene-433-from-cold);
 [disasm/notes/boot_loader.md](../disasm/notes/boot_loader.md) sec. 10.
 
 ## 2026-10-18: The sound processor in C
@@ -224,7 +236,7 @@ contrived than they needed to be.
   changes.
 - Native frames-between drawers for the field and the overworld followed, plus the widescreen battle.
 
-**Where.** CLAUDE.md, "MODS ARE OUTSIDE THE MANDATE"; `src/motion.c`, `src/fieldnative.c`, `src/field.c`.
+**Where.** CLAUDE.md, "Mods are outside the mandate"; `src/motion.c`, `src/fieldnative.c`, `src/field.c`.
 
 ## 2026-10-09: No emulation in the port
 
@@ -251,7 +263,7 @@ not a goal in itself.
 - This supersedes the older view in `disasm/notes/port_completion_plan.md` sec. 4 that running the SPC700 driver
   "is the correct call and not a gap".
 
-**Where.** CLAUDE.md, "NO EMULATION"; [ROADMAP.md](ROADMAP.md#3-debt-emulation-and-bakes-to-retire).
+**Where.** CLAUDE.md, "No emulation"; [ROADMAP.md](ROADMAP.md#3-debt-emulation-and-bakes-to-retire).
 
 ## 2026-10-09: The frontend, an in-game options overlay
 
