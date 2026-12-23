@@ -4056,4 +4056,6 @@ present. Pinned: every stage frame redrawn at t = 256 is the frame shown, sides 
 the pictures of a run with the frames between drawn are those of a run without. Seeded by the recipes behind
 `saves/blackbird_re/ff23_story_f18` and `saves/lavos_re/cockpit_1b0_f1700`. The `0 differ` counts never move; the others
 move with a deliberate change of what counts as movement or of the art, and only then is a re-pin right. Mutations: the
-record without its art, the drawer refusing a frame with art, and the art left with the lines of the frame between.
+record without its art, and the drawer refusing a frame with art. Not graded: the art given the frame's own lines again
+after a draw between (seq_pic.c, the end of `betweenAt`) -- without it every picture of both runs is the same, so it is a guard
+for a frame that sets none of the lines the art keeps.

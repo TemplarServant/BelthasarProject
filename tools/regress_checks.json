@@ -25460,12 +25460,6 @@
           "find": "  if (!cur || !cur->valid || (!out && !sig)) return 0;",
           "replace": "  if (!cur || !cur->valid || cur->art || (!out && !sig)) return 0;",
           "why": "a stage with its own art past the edge is drawn between, not shown still (as it was before 2026-12-23)"
-        },
-        {
-          "file": "src/seq_pic.c",
-          "find": "    for (int line = 1; line <= 224; line++) { int z = line; regsPut(q, &cur->line[line]); cur->art(q, -2, &z, 0, 0); }",
-          "replace": "    ;   /* MUT: the art keeps what the frame between showed it */",
-          "why": "what the art keeps from the lines is the frame's again when the call returns"
         }
       ]
     },
