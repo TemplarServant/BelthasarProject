@@ -8,8 +8,9 @@ A case writes packs of its sheets to a temporary folder from this tree's ct_asse
 shows them for the first frames of the scene. The pictures are saved by this tool's own PNG writer, as an editor would:
 compressed, with every filter, 4, 8 and 16 bits.
 
-A plain case takes two packs, `unedited:` the first alone, a line each: the pictures and how many differ, the figures drawn from it, on how many of the
-game's pixels (more for `noise`, whose outline is the whole piece), and what they met.
+A plain case takes two packs, `unedited:` the first alone, a line each: the pictures and how many differ, the figures drawn from it, on how many
+pixels (more for `noise`, whose outline is the whole piece), and what they met. The pixels are the game's; those of a frame between two (`~<t>`)
+the enlarged picture's, 16 to one of the game's at 4x.
 
 - `unedited`: the pack as exported, at 4x, a third of its pictures in the figure's palette and the rest in colours of their
   own. Every picture has to equal the plain game's, enlarged.
@@ -25,7 +26,8 @@ the sheet, in its usual palette.)
 `tinted`: colours far from four of the sheet's, in a scene that shows it with another palette. Each has to stay as far from the
 one it follows as the change of the palette leaves it (hdraster.c hdKeeps), the twelve colours of the moment read from packs
 in the figure's palette, a colour each. (Not mixed with the sub screen.)
-`~<t>` after a case takes the picture between each frame and the last at that moment (of 256) instead of the frame's own;
+`~<t>` after a case takes the picture between each frame and the last at that moment (of 256) instead of the frame's own (a run that
+drew no such picture fails); `~<t>!` has it made by moving the frame's pixels (motion.c), as where the map's layers are not at hand;
 `@16:9` or `@21:9` after it shows the case in that widescreen. (Not `~<t>` in a plain case: the enlarged picture places a
 moving figure finer than the 256x224 one its `noise` is held to.)
 `refusals`: files a pack may hold by mistake (damaged, another size, ...), each named with its reason by
@@ -47,7 +49,7 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'build', 'Belthasar.exe')
 CASE = re.compile(r'(\d+):(\d+):(\d+(?:-\d+)?)(?:\+(.+))?$')
-MOMENT = re.compile(r'(.*?)(?:~(\d+))?(?:@(16:9|21:9))?$')
+MOMENT = re.compile(r'(.*?)(?:~(\d+)(!)?)?(?:@(16:9|21:9))?$')
 INI, ENV, AT = [], [], ['']                                    # what every run of the case at hand takes, and how it was written
 spec = importlib.util.spec_from_file_location('port_ab', os.path.join(ROOT, 'tools', 'port_ab.py'))
 port_ab = importlib.util.module_from_spec(spec)
@@ -364,6 +366,9 @@ def shown(folders, scene, frames, root):
                                               'CT_UPSHOTS_AT=' + ','.join(map(str, at))], None)))
     for _, proc in runs:
         proc.wait(1800)
+    if ENV and not re.search(r'^hdart: pixels .*between frames [1-9]', open(os.path.join(runs[1][0], 'run.log'), errors='replace').read(), re.M):
+        print('artpack-check: %s: no picture between two frames was drawn' % scene)
+        return
     for f in at:
         got = [picture(os.path.join(d, 'up_f%d.raw' % f)) for d, _ in runs]
         yield f, got[0][0], [[g[2][i:i + 3] for i in range(0, len(g[2]), 3)] for g in got]
@@ -475,10 +480,10 @@ def tinted(scene, frames, sheet, root):
 def one(case, root):
     if case == 'refusals':
         return refusals()
-    case, at, wide = MOMENT.match(case).groups()
+    case, at, moved, wide = MOMENT.match(case).groups()
     INI[:] = ['video.widescreen=' + wide] if wide else []
-    ENV[:] = ['CT_UPSHOTS_T=' + at] if at else []
-    AT[:] = [('~' + at if at else '') + ('@' + wide if wide else '')]
+    ENV[:] = ['CT_UPSHOTS_T=' + at] + (['CT_NATIVE_OFF=1'] if moved else []) if at else []
+    AT[:] = [('~' + at + (moved or '') if at else '') + ('@' + wide if wide else '')]
     if case.startswith(('painted:', 'tinted:')):
         what, scene, frames, sheet = case.split(':')
         return {'painted': painted, 'tinted': tinted}[what](scene, int(frames), sheet, root)

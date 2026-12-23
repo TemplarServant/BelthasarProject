@@ -1958,7 +1958,9 @@ int main(int argc, char** argv) {
         int at = 60, tab = 0; char* q = strrchr(path, ':'); if (q && q > path + 1) { tab = atoi(q + 1); *q = 0; }
         q = strrchr(path, '@'); if (q) { at = atoi(q + 1); *q = 0; }
         if (fm->frameNo == at) {
-          if (g_lastShown) hostUploadPictureAt(fm->pr, g_lastShown, g_lastShownW, 256, 0); else hostUploadPicture(fm->pr, fm->fb);
+          if (g_lastShown) {                                 // (with its own record: hostFrameDone went on to the next one's)
+            g_motIdx ^= 1; hostUploadPictureAt(fm->pr, g_lastShown, g_lastShownW, 256, 0); g_motIdx ^= 1;
+          } else hostUploadPicture(fm->pr, fm->fb);
           if (tab == 9) hostDrawPicture(fm->pr);             // (:9 -- the picture alone, no overlay)
           else for (int i = 0; i < 3; i++) { CtOverlaySelectTab(tab); CtOverlayFrame(); hostDrawPicture(fm->pr); CtOverlayRender(); }
           int ow, oh; CtPresentOutputSize(fm->pr, &ow, &oh);

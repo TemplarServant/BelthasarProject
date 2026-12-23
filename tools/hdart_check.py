@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Replaced figures on the enlarged picture against the same art drawn by the vanilla pass -- a check.
 
-    python tools/hdart_check.py [--ini=<sec.key=val>] <scene>:<frames>[/<every>]:<same|inverted|clear>[:<lo>-<hi>][~<t>][@<W>x<H>|@16:9|@21:9][+<WRAM image>] ...
+    python tools/hdart_check.py [--ini=<sec.key=val>] <scene>[^<X>,<Y>]:<frames>[/<every>]:<same|inverted|clear>[:<lo>-<hi>][~<t>][@<W>x<H>|@16:9|@21:9][+<WRAM image>] ...
 
 Each case runs build/Belthasar.exe twice through tools/port_ab.py --uploaded at 2x: once with the test art drawn on the
 enlarged picture (CT_HDART), once with it drawn at 256x224 by the sprite pass and then enlarged (CT_HDART_REF; for `same`,
 the sheets' own pixels, the plain game). Every fifth frame is compared, or every `every`th. `lo`-`hi`: only those sheets are
 replaced (CT_HDART_ONLY), so that they meet figures with the ROM's art. `~t`: instead of each frame the picture between it
 and the last at that moment, of 256 (CT_UPSHOTS_T). `16:9`, `21:9`: that widescreen, whose sides draw figures of their own;
-`W`x`H`: the display's picture (widescreen=display) on a screen of that size. A WRAM image seeds both runs (--loadwram).
+`W`x`H`: the display's picture (widescreen=display) on a screen of that size. A WRAM image seeds both runs (--loadwram);
+`^X,Y` puts the lead there.
 --ini sets an option for every case.
 
 One line a case: the pictures and how many differ; the figures replaced, and those that kept the ROM's art and why (both runs
@@ -21,14 +22,14 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CASE = re.compile(r'(\d+):(\d+)(?:/(\d+))?:(same|inverted|clear)(?::(\d+-\d+))?(?:~(\d+))?(?:@(\d+x\d+|16:9|21:9))?(?:\+(.+))?$')
+CASE = re.compile(r'(\d+)(?:\^(\d+,\d+))?:(\d+)(?:/(\d+))?:(same|inverted|clear)(?::(\d+-\d+))?(?:~(\d+))?(?:@(\d+x\d+|16:9|21:9))?(?:\+(.+))?$')
 
 
 def run(case):
     m = CASE.match(case)
     if not m:
         sys.exit('hdart-check: not a case: ' + case)
-    scene, frames, every, art, only, at, screen, wram = m.groups()
+    scene, place, frames, every, art, only, at, screen, wram = m.groups()
     cmd = [sys.executable, os.path.join(ROOT, 'tools', 'port_ab.py'), os.path.join(ROOT, 'build', 'Belthasar.exe'),
            '--uploaded', '--scale', '2', '--every', every or '5', '--scene', scene, '--frames', frames, '--env-a', 'CT_HDART=' + art]
     if art != 'same':
@@ -46,6 +47,8 @@ def run(case):
                 '--env-b', 'CT_OVERLAY_SHOT_SIZE=' + screen]
     if wram:
         cmd += ['--loadwram', wram]
+    if place:
+        cmd += ['--at', place]
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors='replace')
     n = re.search(r'^port-ab: (\d+) uploaded pictures .* (\d+) differ', r.stdout, re.M)
     lines = re.search(r'^A hdart: figures in the extra lines (\d+)', r.stdout, re.M)

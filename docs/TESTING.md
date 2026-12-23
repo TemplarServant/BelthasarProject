@@ -3191,19 +3191,6 @@ rest of the frame is the mod's picture by design (the held origin moves the map)
 the box's own rows took the picture's ch5 window and the colour window prevented the gradient on all of them (flat
 box); a first version of the fix left 12 solid yellow lines above the box at k=28. Re-pin only if the line segment's drive moves.
 
-### field-tutorial-line-fill-box-vs-rule-cartridge (`python tools/tutorial_cmp_fill.py`)
-
-A MOD check (outside the ROM mandate, like the fill checks above): with "Fill the bottom lines" on, the combat
-tutorial's text box keeps its channel-6 gradient under the yellow line (C0/21E1 entry 6). Seeded by the
-`line` recipe (`saves/field_re/scene254_line_c960.state`, made by `tools/fixtures.py make all` from
-`scene254_tutorial.state`); `CT_OVERLAY_SHOT` + a settings file with `fill_bottom_lines=1` make the headless
-port interactive. Graded: the box band (mid +/- `$0127`, mid=171) of the port's fill frame equals the oracle's
-band shifted down by dy=13 at k=28 (mid-open ramp), k=40 (full) and k=60 (settled) -- 0 diffs. The 13
-lines the lowered box leaves above itself hold only colours of the room's rows just above them (0 px of others). The
-rest of the frame is the mod's picture by design (the held origin moves the map), so it is not graded. Before the fix
-the box's own rows took the picture's ch5 window and the colour window prevented the gradient on all of them (flat
-box); a first version of the fix left 12 solid yellow lines above the box at k=28. Re-pin only if the line segment's drive moves.
-
 ### battle-enemy-census-defeat-exit-tail-hdma-vs-oracle (`python tools/battle_ab.py enemies 6E,E3,F4 -j3`)
 
 Three enemies of the census in GATO's arena whose fights end in the party's defeat: every monitored change, `$AE93` (the

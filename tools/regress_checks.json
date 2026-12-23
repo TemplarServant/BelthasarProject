@@ -33311,7 +33311,9 @@
         "116:60:inverted@16:9",
         "139:60:inverted@16:9",
         "80:60:same@16:9",
-        "164:60:clear@16:9"
+        "164:60:clear@16:9",
+        "392^730,495:60:same@16:9",
+        "89:40:same@21:9"
       ],
       "env": {},
       "inputs": [
@@ -33326,14 +33328,16 @@
         "hdart-check: 116:60:inverted@16:9 ok: 13 pictures, 0 differ; 549 figures (122 in the sides); kept: none; met: art, covered, behind the map, no sprite",
         "hdart-check: 139:60:inverted@16:9 ok: 13 pictures, 0 differ; 244 figures (61 in the sides); kept: none; met: art, covered, no sprite",
         "hdart-check: 80:60:same@16:9 ok: 13 pictures, 0 differ; 565 figures (4 in the sides); kept: colour math 240; met: art, behind the map, no sprite, an overlay's",
-        "hdart-check: 164:60:clear@16:9 ok: 13 pictures, 0 differ; 305 figures (48 in the sides); kept: none; met: no sprite"
+        "hdart-check: 164:60:clear@16:9 ok: 13 pictures, 0 differ; 305 figures (48 in the sides); kept: none; met: no sprite",
+        "hdart-check: 392^730,495:60:same@16:9 ok: 13 pictures, 0 differ; 122 figures (61 in the sides); kept: none; met: mixed, no sprite",
+        "hdart-check: 89:40:same@21:9 ok: 9 pictures, 0 differ; 180 figures (2 in the sides); kept: colour math 312; met: art, covered, no sprite"
       ],
       "pin": [
         "^hdart-check: "
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, for the figures the widescreen's sides draw themselves and the ROM's own past the view. `same` holds them to the plain game: 268 and 355, side figures behind the map's tiles (a half of OBJ priority 0 / 1); 116: other art under the foreground of the sides; 139: a figure across the room's edge, where the sides are black; 80: beside sprites under the colour math, whose figures keep the ROM's art; 164: what a figure leaves behind in the sides, drawn without it.",
+      "notes": "As field-hd-art-behind-the-map-and-under-its-foreground, for the figures the widescreen's sides draw themselves and the ROM's own past the view. `same` holds them to the plain game: 268 and 355, side figures behind the map's tiles (a half of OBJ priority 0 / 1); 116: other art under the foreground of the sides; 139: a figure across the room's edge, where the sides are black; 80: beside sprites under the colour math, whose figures keep the ROM's art; 164: what a figure leaves behind in the sides, drawn without it; 392: a sparkle its script tints blue, too far off for the ROM to give it a palette row (fieldWideObjRow); 89: with colour math on the sprites, a figure of the view that meets one of the sides keeps the ROM's art.",
       "mutations": [
         {
           "file": "src/field_flow.c",
@@ -33364,6 +33368,18 @@
           "find": "  for (int k = objs->n - 1; k >= 0; k--) {\n    const CtFrameSheetObj* q = &objs->e[k];\n    uint32_t len",
           "replace": "  for (int k = 0; k < objs->n; k++) {\n    const CtFrameSheetObj* q = &objs->e[k];\n    uint32_t len",
           "why": "Of two side figures the one drawn last is in front."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": "row ? h->row[k] : blob + 4);",
+          "replace": "blob + 4);",
+          "why": "A figure a script recoloured keeps its colours past the view with other art too."
+        },
+        {
+          "file": "src/field_hd.c",
+          "find": "for (int o = 0; o < h->n && !why; o++) ",
+          "replace": "for (int o = 0; o < CT_HD_OAM && !why; o++) ",
+          "why": "Under the colour math a figure that meets one of the sides keeps the ROM's art: the drawer has not the light of the sides' own."
         }
       ]
     },
@@ -33446,7 +33462,7 @@
         {
           "file": "src/field_hd.c",
           "find": "fit &= hdUnits(ex[b], lines[b].objs, a, fo, kept, map->camX, lines[b].camY);",
-          "replace": "fit &= hdUnits(ex[b], lines[b].objs, a, fo, map->camX, lines[0].camY);",
+          "replace": "fit &= hdUnits(ex[b], lines[b].objs, a, fo, kept, map->camX, lines[0].camY);",
           "why": "Each band's figures count from its own first line."
         }
       ]
@@ -33601,6 +33617,7 @@
         "tools/artpack_check.py",
         "painted:36:30:268",
         "painted:164:20:391~128@16:9",
+        "painted:164:20:391~128!@16:9",
         "tinted:33:30:422",
         "tinted:85:30:94",
         "tinted:475:60:460",
@@ -33616,6 +33633,7 @@
       "expect": [
         "artpack-check: 36:30:268 painted ok: 6 pictures, 24204 pixels in their own colours, 0 wrong",
         "artpack-check: 164:20:391~128@16:9 painted ok: 4 pictures, 65536 pixels in their own colours, 0 wrong",
+        "artpack-check: 164:20:391~128!@16:9 painted ok: 4 pictures, 65536 pixels in their own colours, 0 wrong",
         "artpack-check: 33:30:422 tinted ok: 6 pictures, 12288 pixels, 0 wrong, 0 nearer by the change; under an all black palette 0, not black 0; changed colours met: 2 3",
         "artpack-check: 85:30:94 tinted ok: 6 pictures, 3404 pixels, 0 wrong, 3404 nearer by the change; under an all black palette 0, not black 0; changed colours met: 1 7 8 9 10",
         "artpack-check: 475:60:460 tinted ok: 12 pictures, 6381 pixels, 0 wrong, 6381 nearer by the change; under an all black palette 6381, not black 0; changed colours met: 1 2 3 4 5 6 7 8 9 10 11 12",
@@ -33626,7 +33644,7 @@
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "An art pack's pictures in colours of their own (docs/ART_PACKS.md). `painted`: every colour says its place in the file, so a pixel shown in the wrong one, or in another colour, tells; the same colours part transparent have to be mixed that much with the picture without the figure, once, though two pieces of the figure lie on each other (31 pixels in frames 3 and 5 of sheet 268). `tinted`: sheet 422 in scene 33 wears other clothes (three of its colours darker or lighter): a colour near one of them goes with it. `85`: sheet 94 cycles its palette, which has equal colours and, in the sheet, a black last three (the weapon's, for the party): unedited art saved in full colour still gives the game's picture. Measured whole on 2026-12-22: every sheet in full colour over the attract demo (1,819 pictures) and the 512 scenes (79,708 figures), 0 differ.",
+      "notes": "An art pack's pictures in colours of their own (docs/ART_PACKS.md). `painted`: every colour says its place in the file, so a pixel shown in the wrong one, or in another colour, tells; the same colours part transparent have to be mixed that much with the picture without the figure, once, though two pieces of the figure lie on each other (31 pixels in frames 3 and 5 of sheet 268). 164, sheet 391: the same between two frames, by the drawer that has the map's layers and (`!`) by the one that moves the frame's pixels. `tinted`: sheet 422 in scene 33 wears other clothes (three of its colours darker or lighter): a colour near one of them goes with it. `85`: sheet 94 cycles its palette, which has equal colours and, in the sheet, a black last three (the weapon's, for the party): unedited art saved in full colour still gives the game's picture. Measured whole on 2026-12-22: every sheet in full colour over the attract demo (1,819 pictures) and the 512 scenes (79,708 figures), 0 differ.",
       "mutations": [
         {
           "file": "src/artpack.c",
@@ -33669,6 +33687,18 @@
           "find": "(uint8_t)(alpha == 255 ? v : ",
           "replace": "(uint8_t)(alpha >= 128 ? v : ",
           "why": "A part-transparent pixel shows as much of itself as the file says."
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "(uint8_t)((spRow[X * 3 + z] * part + c[z] * (255 - part) + 127) / 255);",
+          "replace": "spRow[X * 3 + z];",
+          "why": "...also between two frames, over the map drawn from its layers."
+        },
+        {
+          "file": "src/motion.c",
+          "find": "(uint8_t)((dim(d->rgb[z], m->bright) * d->alpha + m->out[q * 3 + z] * (255 - d->alpha) + 127) / 255);",
+          "replace": "dim(d->rgb[z], m->bright);",
+          "why": "...and where the frame between is made by moving the picture's pixels."
         },
         {
           "file": "src/png.c",

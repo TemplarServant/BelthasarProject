@@ -130,8 +130,9 @@ void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, const CtFrameSheetObjs* 
       seen |= hdOnPicture(h, s);
       if (!why && (q->sheet != sheet || !hdIsUnit(q, blob, len, s->px))) why = CT_HDR_PIXELS;
       if (!why && math)
-        for (int o = 0; o < CT_HD_OAM && !why; o++)
-          if (fo->e[o].pal >= 4 && hdOnPicture(h, &h->s[o]) && hdOverlap(s, &h->s[o])) why = CT_HDR_MATH;   // (itself too)
+        for (int o = 0; o < h->n && !why; o++)               // (itself too; a figure of the sides, whose light
+                                                             //  the drawer does not know, whatever its palette)
+          if (h->s[o].palOf >= 4 && hdOnPicture(h, &h->s[o]) && hdOverlap(s, &h->s[o])) why = CT_HDR_MATH;
       if (!why && !CtHdArt(h, s, sheet, q->frame, q->unit, blob, len)) why = CT_HDR_ART;
     }
     if (seen) hdSay(&f, owner, HD_IN_VIEW, why);
