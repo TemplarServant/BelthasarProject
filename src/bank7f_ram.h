@@ -1,0 +1,35 @@
+// The $7F plane's bytes by name: offsets into bank $7F (CtBattleHost.glb, the field's glb: $7F:0000 on). The first
+// $0200 bytes are the story-flag page the saves keep. Each name states what the ROM routine or the notes in
+// disasm/notes/ derive for the byte; an address without one keeps its number in the code.
+#ifndef CT_BANK7F_RAM_H
+#define CT_BANK7F_RAM_H
+
+// A bank $7F byte's place in the flat 128 KB WRAM image ($7E:0000 at 0).
+#define B7_IMAGE(o) (0x10000 + (o))
+
+enum {
+  B7_ATTRACT_STEP             = 0x0062,   // the attract's step counter in the story page: 0 = back to the title for loc 1B1; cleared by C6/E2AF (a button in an overworld scene) and by the battery scan's wipe (C2/95D2)
+  B7_MAGIC_LEARNED_CHARS      = 0x01E0,   // bit k: character k may learn magic; a tech whose record has bit 7 is learned only with it set (C1/F48A-F49E `AND $7F01E0`)
+  B7_BATTLE_OUTCOME           = 0x01EC,   // the fight's outcome for the field: 0 a victory (C1/817A) or an escape (C1/81F8), 1 a defeat (C1/813F); the field's return reads it (C0/072E, C0/0289), the music's too (C0/1BF2), and the exit's last-form branch (CD/03F9)
+  B7_SONG_HELD                = 0x01ED,   // non-zero: the song in $7E:29AE goes on across a location or a world -- the field's load (C0/1B53) and the overworld's loader, zoning object and play-song op keep it (C2/2F0F, C2/2FAE, C2/18F3); set by C6/E63F, cleared by C6/E645
+  B7_BATTLE_KILLED_SLOTS      = 0x01EE,   // bit k: enemy slot k's death was on record at the fight's end (FD/AAB0-AACE from DEATH_LATCHED), the list the field keeps
+  B7_TEXT_ARGS                = 0x0200,   // [0..] the text engine's arguments in bank $7F: the item id a treasure's message names (C0/1E69), a battle message's (C1/BC28)
+  B7_FIELD_HDMA_BGSC          = 0x14F0,   // the field HDMA channel 0's record: BG1SC .. BG4SC ($2107-$210A), FD/C129-C14C
+  B7_FIELD_HDMA_BOX_BGSC      = 0x14F4,   // channel 0's record on the text box's lines (FD/C151-C164): 1C, BG2's map | 1, 1C, 00
+  B7_FIELD_HDMA_TM            = 0x1520,   // the field HDMA table's TM byte, +1 its TS (channel 4, $212C: `64 $1520 70 $1520`; C0/25B6, C0/266B); the last death's CD/0079 writes PPU_STAGE_TM without BG1 there
+  B7_FIELD_HDMA_BOX_TM        = 0x1524,   // channel 4's record on the box's text lines: TM, TS, TMW, TSW (05 00 00 00, FD/C1C5-C1D2)
+  B7_FIELD_HDMA_BOX_EDGE_TM   = 0x1528,   // channel 4's record on the box's top and bottom lines (01 00 00 00, FD/C1D7-C1E4)
+  B7_FIELD_HDMA_BOX_END_MATH  = 0x1530,   // [2 * set] channel 6's one line under the box: CGADSUB, then COLDATA (E0, FD/C1A7-C1AA; the CGADSUB from $0BE0 every pass)
+  B7_FIELD_HDMA_GRADIENT      = 0x1538,   // [2 * line] the box's colour-math gradient, set A: CGADSUB, COLDATA a line (FD/D52D)
+  B7_FIELD_HDMA_GRADIENT_B    = 0x1600,   // the gradient's copy for set B (FD/D5C3 MVN of $1538-$1637)
+  B7_GW_HDMA_M7AB             = 0x6000,   // the gate warp's HDMA table of channel 1 (M7A / M7B, indirect): `F0 p F0 p 00` (FD/EE01-EE87)
+  B7_GW_HDMA_M7CD             = 0x6007,   // the gate warp's HDMA table of channel 2 (M7C / M7D): `F0 p F0 p 00`
+  B7_GW_HDMA_CENTER           = 0x600E,   // the gate warp's HDMA table of channel 3 (M7X / M7Y): `70 p 70 p 00`
+  B7_GW_HDMA_SCROLL           = 0x6015,   // the gate warp's HDMA table of channel 4 (BG1's scroll): `70 p 70 p 00`
+  B7_GW_CENTER                = 0x701C,   // [4 * band] the gate warp's mode-7 centre, X then Y a word each, two bands (FD/DCBD: X = 0080)
+  B7_GW_SCROLL                = 0x7024,   // [4 * band] the gate warp's BG1 scroll, H then V a word each, two bands (FD/DCC7-DCE3)
+  B7_GW_HDMA_WINDOW           = 0x74AC,   // the gate warp's HDMA table of channel 5 (WH0 / WH1): `F0 p F0 p 00`
+  B7_GW_STORY_SAVE            = 0x74B3,   // the story page $7F:0000-01FF while the gate warp uses it as scratch (FD/EAA6), put back at the end
+};
+
+#endif

@@ -1,8 +1,8 @@
 // The field engine's work-RAM bytes by name: offsets into the $7E plane, as bank C0's field code addresses them (the
 // field runs with D = $0100, so its direct-page $53 is $0153 here). Each name states what the notes in disasm/notes/
-// or the ROM routine derive for the byte. An address without a derived meaning, a scratch with several meanings, the
-// $7F plane's bytes and the per-object rows ($0A00-$1C81,X, named with the field VM: field_vm.h) keep their numbers
-// in the code. A byte the battle, the menus or the overworld name with the same meaning is read by that name
+// or the ROM routine derive for the byte. An address without a derived meaning, a scratch with several meanings and
+// the per-object rows ($0A00-$1C81,X, named with the field VM: field_vm.h) keep their numbers in the code; the $7F
+// plane's bytes are bank7f_ram.h's. A byte the battle, the menus or the overworld name with the same meaning is read by that name
 // (battle_ram.h, menu_ram.h, world_ram.h).
 #ifndef CT_FIELD_RAM_H
 #define CT_FIELD_RAM_H
@@ -57,6 +57,7 @@ enum {
   FR_NO_BG3_TILESET           = 0x01BB,   // 1 when the location has no BG3 tileset (record byte +2 = FF): C0/6DCF's FF arm `LDA #01 / STA $BB` (6E22), cleared by the load's init C0/0BE8; C0/A429 / A44C mask $0BD7 / $0BD8 with 13 on it, C0/0A14 and the BG3 tilemap gate read it
   FR_RANDOM_CURSOR            = 0x01F8,   // the cursor into the random table C0:FE00: `INC $F8 / LDX $F8 / LDA $FE00,X` (C0/AE29, the idle chain's blink roll C0/A231); the load seeds it from the play clock's frames (C0/0C70 `LDA $0400 / STA $F8`)
   FR_BATTLE_SONG_ID           = 0x01FA,   // the battle song's id: the battle enter C0/1BC4 `LDA $FA / STA $1E01` (command 14); seeded 45 at boot (C0/0C58 `LDA #45 / STA $FA`)
+  FR_LOCATION_RECORD          = 0x01FE,   // location * 14 (word): the offset of its record at $F6:0000, set by the load (C0/095B `STA $FE`); C0/A33D and C0/7477 read the record through it
   FR_TEXT_NUMBER_HEX          = 0x02A1,   // the text engine's switch for its number codes: non-zero draws them in hex (C2/5CC0's arm) instead of decimal; zeroed by the treasure's box (C0/1F20 `STZ $02A1`) and by the battle's post CD/025E
   FR_SEQUENCE_ENTRY           = 0x0384,   // the byte the sequence engine was called with: C3/0000 (C3/0038) `STA $0384`; low 5 bits the entry, bit 5 keeps the song (30E9 `LDA $0384 / BIT #20`), bit 7 the short clear; the stages rewrite it ($0384 = 07 / 0)
   FR_C3_SEED                  = 0x0386,   // the running byte of bank C3's seed routine C3/02DD: `ROL / ADC $0386 / STA $0386 / ... / STA $0386 / RTL` (the window wipe's walks, the sequences); the common init does not clear it

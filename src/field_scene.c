@@ -107,6 +107,7 @@
 #include "field_ram.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 
 // A $C3 stage's picture: the stage's PPU state (the compositor's arrays and registers, the HDMA channels, the ports),
 // filled by the stage's own code (seq_racepic.c, seq_entry3pic.c) and drawn after each NMI. Opened with the stage: the
@@ -256,7 +257,7 @@ void stagePicFieldRegs(const uint8_t* w) {
   CtSeqPic* p = &g_stagePic.p;
   CtSeqPicWrite(p, 0x05, 0x09, 0); CtSeqPicWrite(p, 0x0B, 0x11, 0); CtSeqPicWrite(p, 0x0C, 0x05, 0);   // FD/C0E0-C0EA
   CtSeqPicWrite(p, 0x01, 0x00, 0); CtSeqPicWrite(p, 0x33, 0x00, 0);                                   // FD/C0F8-C0FC
-  for (int k = 0; k < 4; k++) CtSeqPicWrite(p, (uint8_t)(0x07 + k), w[0x114F0 + k], 0);               // channel 0's records
+  for (int k = 0; k < 4; k++) CtSeqPicWrite(p, (uint8_t)(0x07 + k), w[B7_IMAGE(B7_FIELD_HDMA_BGSC) + k], 0);               // channel 0's records
   CtSeqPicWrite(p, 0x32, 0xE0, 0); CtSeqPicWrite(p, 0x32, w[FR_COLDATA_SHADOW], 0);                            // C0/EC3D-EC45
 }
 // `$213F`'s bit 7, the PPU's field, as a stage's NMI reads it (`LDA $213E` 16-bit, the ending's $9E7B / $9A0C): it flips every
@@ -432,6 +433,62 @@ void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t* s) {
     CtVmBgWramMark(0x3000, 0x3000 + (int)n, 1);                              // (and its bytes past $7E:C800, if any)
   }
 }
+// C0/A33B, the location's map into WRAM: `JSL C3/0002` lays the image at $7E:B500, C0/A36A-A4FD decodes its six header bytes
+// from there, C0/7399 the masks and bounds, C0/A521 the cells and C0/A66B the exit plane. The location load (C0/0106), the
+// menus' reload (C0/01CF) and a fight's return (C0/0316) each run all of it, so each writes over what the location's scripts
+// put in the same cells: op F1's colour math ($0BE0), op 29's detached BG3 ($1D35 / $1D36). battle_forest_return.md.
+// Its two halves, for the return that runs all at once (fieldBattleResume): `part` 1 the header's decode, with the masks and
+// the bounds; 2 the image, the cells and the exit plane; 3 the routine.
+void fieldMapBuildA33B(uint8_t* s, int loc) { fieldMapBuildPart(s, loc, 3); }
+static void fieldMapHeaderA36A(uint8_t* s, int loc, const uint8_t* rimg, long rl, const uint8_t* h);
+void fieldMapBuildPart(uint8_t* s, int loc, int part) {
+  long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
+  if (!s || !rimg) return;
+  if (part & 2) {
+    g_ctLzMapVouch = g_ctMapVouch; g_ctLzMapImageHook = fieldLzImageKnown;
+    int ok = ct_lz_map_to_wram(rimg, (size_t)rl, loc, s);                       // the image, and C0/A521's cells
+    g_ctLzMapVouch = NULL; g_ctLzMapImageHook = NULL;
+    if (!ok) return;
+    if (part & 1) fieldMapHeaderA36A(s, loc, rimg, rl, s + 0xB500);
+    fieldExitPlaneWram(s, loc);                                                // A503 JSR C0/A66B
+  } else {
+    uint8_t h[6];
+    for (int i = 0; i < 6; i++) { int b = ct_lz_map_header_byte(rimg, (size_t)rl, loc, i); if (b < 0) return; h[i] = (uint8_t)b; }
+    fieldMapHeaderA36A(s, loc, rimg, rl, h);
+  }
+}
+static void fieldMapHeaderA36A(uint8_t* s, int loc, const uint8_t* rimg, long rl, const uint8_t* h) {
+  s[FR_MAP_BG1_WIDTH + 1] = s[FR_MAP_BG1_HEIGHT + 1] = s[FR_MAP_BG2_WIDTH + 1] =
+    s[FR_MAP_BG2_HEIGHT + 1] = s[FR_MAP_BG3_WIDTH + 1] = s[FR_MAP_BG3_HEIGHT + 1] = 0;   // A373-A382
+  s[FR_MAP_BG3_WIDTH] = (uint8_t)(((h[1] & 0x03) + 1) << 4);                   // A3C1-A3CA
+  s[FR_MAP_BG3_HEIGHT] = (uint8_t)(((h[1] & 0x0C) + 4) << 2);                  // A3CD-A3D6
+  s[FR_MAP_BG1_WIDTH] = (uint8_t)(((h[0] & 0x03) + 1) << 4);                   // A3D9-A3E6
+  s[FR_MAP_BG1_HEIGHT] = (uint8_t)(((h[0] & 0x0C) + 4) << 2);                  // A3E9-A3F2
+  s[FR_MAP_BG2_WIDTH] = (uint8_t)((h[0] & 0x30) + 0x10);                       // A3F5-A3FC
+  s[FR_MAP_BG2_HEIGHT] = (uint8_t)(((h[0] & 0xC0) >> 2) + 0x10);               // A3FF-A408
+  s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = h[5];                             // A40B-A412: the colour math (CGADSUB)
+  uint8_t d7 = (uint8_t)((h[4] & 0x07) | ((h[4] & 0x08) << 1));                // A41B-A426
+  uint8_t d8 = (uint8_t)(((h[4] & 0x70) >> 4) | ((h[4] & 0x80) >> 3));         // A436-A449
+  if (s[FR_NO_BG3_TILESET]) { d7 &= 0x13; d8 &= 0x13; }                        // A429-A433 / A44C-A456
+  s[FR_TM_SHADOW] = d7; s[FR_TS_SHADOW] = d8;
+  CtWramLayerScrollDecode(s, h[1], h[2], h[3]);                                // A385-A3BF, A459-A4FB: $0BC9 / $0BCA, $1D35-$1D3A
+  // C0/7399: each layer size's tile mask, $1D1E-$1D23, which C0/ACFD's cell (`AND $1D1E`), C0/9AA1 and C0/9D35 index the
+  // property planes with...
+  static const int size[6] = { FR_MAP_BG1_WIDTH, FR_MAP_BG1_HEIGHT, FR_MAP_BG2_WIDTH, FR_MAP_BG2_HEIGHT, FR_MAP_BG3_WIDTH, FR_MAP_BG3_HEIGHT };
+  for (int k = 0; k < 6; k++) {
+    int v = s[size[k]];
+    s[FR_MAP_MASK_X + k] = (uint8_t)((v == 0x40 || v == 0x30) ? 0x3F : (v == 0x20) ? 0x1F : 0x0F);
+  }
+  // ...and its tail C0/7477-74A5: the scroll mask's bounds in 16-px tiles, the location record's bytes 10-13 as they are; bit
+  // 7 of byte 10 selects the whole map (the camera law C0/7506 / 7553 and the edge tests C0/9175, C0/99DE read them).
+  const long rec = 0x360000L + (long)loc * 14;
+  uint8_t b10 = CtRomByte(rimg, rl, rec + 10);
+  int whole = (b10 & 0x80) != 0;                                               // 747E BMI
+  s[FR_SCROLL_BOUND_LEFT] = whole ? 0 : b10;
+  s[FR_SCROLL_BOUND_TOP] = whole ? 0 : CtRomByte(rimg, rl, rec + 11);
+  s[FR_SCROLL_BOUND_RIGHT] = whole ? (uint8_t)(s[FR_MAP_BG1_WIDTH] - 1) : CtRomByte(rimg, rl, rec + 12);
+  s[FR_SCROLL_BOUND_BOTTOM] = whole ? (uint8_t)(s[FR_MAP_BG1_HEIGHT] - 1) : CtRomByte(rimg, rl, rec + 13);
+}
 void fieldMapHeaderStage(uint8_t* s, int loc) {
   long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
   fieldPaletteRows(s, loc);                                                    // C0/7084 (C0/70E9 is C0/286C's)
@@ -444,44 +501,13 @@ void fieldMapHeaderStage(uint8_t* s, int loc) {
     if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)
     if (s) fieldTilePacketsWram(rimg, rl, loc, s);                             // C0/6D2F's scratch, $7E:3000
     if (s) ct_lz_load_anim_tiles(rimg, (size_t)rl, loc, s);                    // C0/6D65 / 6D97: packets 6-7 -> $7F:6000 / 7000
-    g_ctLzMapVouch = g_ctMapVouch; g_ctLzMapImageHook = s ? fieldLzImageKnown : NULL;
-    if (s) ct_lz_map_to_wram(rimg, (size_t)rl, loc, s);                         // C0/A521-A66B: the cells at $7E:3000..30C0/7000
-    g_ctLzMapVouch = NULL; g_ctLzMapImageHook = NULL;
+    fieldMapBuildA33B(s, loc);                                                 // C0/A33B: the map at $7E:3000..30C0/7000 and its header
     if (s) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + 0xB000);              // C0/09DD -> $7E:B000, kept when FF: after
     if (s) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + 0xC000);             // C0/0A14 -> $7E:C000 (the BG3 assembly)
                                                                                  //   the race 1B1's fill reads the credits'
                                                                                  //   text the race program left there
     g_fieldVramFillPending = 1;
   }
-  // C0/A36A stages the map header ($7E:B500..) into the layer-size bytes, and C0/7399 (JSR at C0/A4FD) turns each size
-  // into its tile mask in the DP page $1D00, which C0/ACFD's cell (`AND $1D1E`), C0/9AA1 and C0/9D35 index the property
-  // planes with. (C0/A385-A3B5's $0BCA / $0BC9 / $1D36 and A459-A4FB's scroll speeds are CtSceneLayerScrollLoad;
-  // C0/7477-74A0's $1D1A-$1D1D the camera's.)
-  { int h0 = rimg ? ct_lz_map_header_byte(rimg, (size_t)rl, loc, 0) : -1;
-    int h1 = rimg ? ct_lz_map_header_byte(rimg, (size_t)rl, loc, 1) : -1;
-    if (s && h0 >= 0 && h1 >= 0) {
-      s[0x0BCC] = s[0x0BCE] = s[0x0BD0] = s[0x0BD2] = s[0x0BD4] = s[0x0BD6] = 0;   // A373-A382
-      s[FR_MAP_BG3_WIDTH] = (uint8_t)(((h1 & 0x03) + 1) << 4);                               // A3C1-A3CA
-      s[FR_MAP_BG3_HEIGHT] = (uint8_t)(((h1 & 0x0C) + 4) << 2);                               // A3CD-A3D6
-      s[FR_MAP_BG1_WIDTH] = (uint8_t)(((h0 & 0x03) + 1) << 4);                               // A3D9-A3E6
-      s[FR_MAP_BG1_HEIGHT] = (uint8_t)(((h0 & 0x0C) + 4) << 2);                               // A3E9-A3F2
-      s[FR_MAP_BG2_WIDTH] = (uint8_t)((h0 & 0x30) + 0x10);                                   // A3F5-A3FC
-      s[FR_MAP_BG2_HEIGHT] = (uint8_t)(((h0 & 0xC0) >> 2) + 0x10);                            // A3FF-A408
-      { int h5 = ct_lz_map_header_byte(rimg, (size_t)rl, loc, 5);                  // A40B-A412 `LDA $7EB505 / STA $0BDF /
-        if (h5 >= 0) s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = (uint8_t)h5; }                        //   STA $0BE0`: the colour math (CGADSUB)
-      static const int src[6] = { 0x0BCB, 0x0BCD, 0x0BCF, 0x0BD1, 0x0BD3, 0x0BD5 };
-      for (int k = 0; k < 6; k++) {                                                // C0/7399-7475: $1E..$23
-        int v = s[src[k]];
-        s[FR_MAP_MASK_X + k] = (uint8_t)((v == 0x40 || v == 0x30) ? 0x3F : (v == 0x20) ? 0x1F : 0x0F);
-      }
-      fieldExitPlaneWram(s, loc);                                                  // C0/A503 JSR C0/A66B (after C0/7399)
-    } }
-  int b = rimg ? ct_lz_map_header_byte(rimg, (size_t)rl, loc, 4) : -1;
-  if (!s || b < 0) return;
-  uint8_t d7 = (uint8_t)((b & 0x07) | ((b & 0x08) << 1));           // A41B-A426
-  uint8_t d8 = (uint8_t)(((b & 0x70) >> 4) | ((b & 0x80) >> 3));    // A436-A449
-  if (s[FR_NO_BG3_TILESET]) { d7 &= 0x13; d8 &= 0x13; }                        // A429-A433 / A44C-A456
-  s[FR_TM_SHADOW] = d7; s[FR_TS_SHADOW] = d8;
 }
 // The entry's tilemap fill, C0/0A50-0AC0 (after the object pass C0/5709-58AA and the camera entry C0/74A6): $1D7C /
 // $1D7E / $1D80 = $6000 / $6800 / $7000, each layer's 32x32 tilemap built in $7E:C800 and DMA'd, before the main
@@ -498,22 +524,22 @@ void fieldWindowGradientD52D(uint8_t* w7) {
   a = 0xE8;                                                        // D55A
   for (;;) {
     dp[0xE1] = a;                                                  // D55C
-    while (x != dp[0xDB]) { b7f[0x1539 + x] = dp[0xE1]; b7f[0x1538 + x] = 0x01; x += 2; }   // D55E-D56E
+    while (x != dp[0xDB]) { b7f[B7_FIELD_HDMA_GRADIENT + 1 + x] = dp[0xE1]; b7f[B7_FIELD_HDMA_GRADIENT + x] = 0x01; x += 2; }   // D55E-D56E
     dp[0xDB] = (uint8_t)(dp[0xDB] + dp[0xDD]);                     // D570-D575
     a = (uint8_t)(dp[0xE1] - 1);                                   // D577-D57E
     if (a == 0xE0) break;
   }
   dp[0xDB] = (uint8_t)(dp[0xDB] + dp[0xDF]);                       // D580-D585
-  while (x != dp[0xDB]) { b7f[0x1539 + x] = 0xE0; b7f[0x1538 + x] = 0x81; x += 2; }         // D587-D597
+  while (x != dp[0xDB]) { b7f[B7_FIELD_HDMA_GRADIENT + 1 + x] = 0xE0; b7f[B7_FIELD_HDMA_GRADIENT + x] = 0x81; x += 2; }         // D587-D597
   dp[0xE1] = 0xE0;                                                 // D599-D59D
   for (;;) {
     dp[0xDB] = (uint8_t)(dp[0xDB] + dp[0xDD]);                     // D5B3-D5B8
     a = dp[0xE1];                                                  // D5BA-D5C1
     if (a == 0xE9) break;
     dp[0xE1] = ++a;                                                // D59F
-    while (x != dp[0xDB]) { b7f[0x1539 + x] = dp[0xE1]; b7f[0x1538 + x] = 0x81; x += 2; }   // D5A1-D5B1
+    while (x != dp[0xDB]) { b7f[B7_FIELD_HDMA_GRADIENT + 1 + x] = dp[0xE1]; b7f[B7_FIELD_HDMA_GRADIENT + x] = 0x81; x += 2; }   // D5A1-D5B1
   }
-  for (int i = 0; i < 0x100; i++) b7f[0x1600 + i] = b7f[0x1538 + i];                         // D5C3-D5CE MVN
+  for (int i = 0; i < 0x100; i++) b7f[B7_FIELD_HDMA_GRADIENT_B + i] = b7f[B7_FIELD_HDMA_GRADIENT + i];                         // D5C3-D5CE MVN
 }
 void fieldEntryTilemapFill(Field* f, int scene) {
   if (!g_fieldVramFillPending || !f->sd || !f->vm) return;
@@ -544,26 +570,26 @@ void fieldEntryTilemapFill(Field* f, int scene) {
     // $1D81 | $1D86` (BG3SC, FD/C13F-C147), `$7F:1520 / 1521 = $0BD7 / $0BD8` (TM / TS, FD/C1AD-C1B8), channel 4's window
     // blocks `$1524` = 05 00 00 00 and `$1528` = 01 00 00 00, and the tail FD/D52D (fieldWindowGradientD52D).
     // textbox.md, "Source notes".
-    w7[0x114F0]= (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 1] | s7[FR_TILEMAP_SIZE_BITS]);            // C129-C131 BG1SC
-    w7[0x114F1] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 3] | s7[FR_TILEMAP_SIZE_BITS + 1]);            // C134-C13C BG2SC
-    w7[0x114F2] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 5] | s7[FR_TILEMAP_SIZE_BITS + 2]);            // C13F-C147 BG3SC
-    w7[0x114F3] = 0x00; w7[0x114F4] = 0x1C;                      // C14A-C151
-    w7[0x114F5] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 3] | 0x01); w7[0x114F6] = 0x1C; w7[0x114F7] = 0x00;   // C154-C164
+    w7[B7_IMAGE(B7_FIELD_HDMA_BGSC)] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 1] | s7[FR_TILEMAP_SIZE_BITS]);            // C129-C131 BG1SC
+    w7[B7_IMAGE(B7_FIELD_HDMA_BGSC) + 1] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 3] | s7[FR_TILEMAP_SIZE_BITS + 1]);            // C134-C13C BG2SC
+    w7[B7_IMAGE(B7_FIELD_HDMA_BGSC) + 2] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 5] | s7[FR_TILEMAP_SIZE_BITS + 2]);            // C13F-C147 BG3SC
+    w7[B7_IMAGE(B7_FIELD_HDMA_BGSC) + 3] = 0x00; w7[B7_IMAGE(B7_FIELD_HDMA_BOX_BGSC)] = 0x1C;                      // C14A-C151
+    w7[B7_IMAGE(B7_FIELD_HDMA_BOX_BGSC) + 1] = (uint8_t)(s7[FR_TILEMAP_VRAM_ADDR + 3] | 0x01); w7[B7_IMAGE(B7_FIELD_HDMA_BOX_BGSC) + 2] = 0x1C; w7[B7_IMAGE(B7_FIELD_HDMA_BOX_BGSC) + 3] = 0x00;   // C154-C164
     { static const uint16_t W16[][2] = { { 0x14F8, 0x0000 }, { 0x14FA, 0x0037 }, { 0x14FC, 0x0000 }, { 0x14FE, 0xFFF1 },
                                          { 0x1500, 0x0000 }, { 0x1502, 0xFFBC }, { 0x1504, 0x0000 }, { 0x1506, 0xFF76 },
                                          { 0x1534, 0xFF00 }, { 0x1536, 0xFF00 } };          // C168-C1A0 (REP #20)
       for (size_t k = 0; k < sizeof W16 / sizeof W16[0]; k++) {
-        w7[0x10000 + W16[k][0]] = (uint8_t)W16[k][1]; w7[0x10000 + W16[k][0] + 1] = (uint8_t)(W16[k][1] >> 8); } }
-    w7[0x11531] = 0xE0; w7[0x11533] = 0xE0;                      // C1A5-C1AA
-    w7[0x11520] = s7[FR_TM_SHADOW]; w7[0x11521] = s7[FR_TS_SHADOW];          // C1AD-C1B8 TM / TS
-    w7[0x11522] = w7[0x11523] = 0x00;                            // C1BB-C1C0 TMW / TSW
-    w7[0x11524] = 0x05; w7[0x11525] = w7[0x11526] = w7[0x11527] = 0x00;   // C1C3-C1D2 the text's lines
-    w7[0x11528] = 0x01; w7[0x11529] = w7[0x1152A] = w7[0x1152B] = 0x00;  // C1D5-C1E4 the band's edges
+        w7[B7_IMAGE(W16[k][0])] = (uint8_t)W16[k][1]; w7[B7_IMAGE(W16[k][0]) + 1] = (uint8_t)(W16[k][1] >> 8); } }
+    w7[B7_IMAGE(B7_FIELD_HDMA_BOX_END_MATH) + 1] = 0xE0; w7[B7_IMAGE(B7_FIELD_HDMA_BOX_END_MATH) + 3] = 0xE0;                      // C1A5-C1AA
+    w7[B7_IMAGE(B7_FIELD_HDMA_TM)] = s7[FR_TM_SHADOW]; w7[B7_IMAGE(B7_FIELD_HDMA_TM) + 1] = s7[FR_TS_SHADOW];          // C1AD-C1B8 TM / TS
+    w7[B7_IMAGE(B7_FIELD_HDMA_TM) + 2] = w7[B7_IMAGE(B7_FIELD_HDMA_TM) + 3] = 0x00;                            // C1BB-C1C0 TMW / TSW
+    w7[B7_IMAGE(B7_FIELD_HDMA_BOX_TM)] = 0x05; w7[B7_IMAGE(B7_FIELD_HDMA_BOX_TM) + 1] = w7[B7_IMAGE(B7_FIELD_HDMA_BOX_TM) + 2] = w7[B7_IMAGE(B7_FIELD_HDMA_BOX_TM) + 3] = 0x00;   // C1C3-C1D2 the text's lines
+    w7[B7_IMAGE(B7_FIELD_HDMA_BOX_EDGE_TM)] = 0x01; w7[B7_IMAGE(B7_FIELD_HDMA_BOX_EDGE_TM) + 1] = w7[B7_IMAGE(B7_FIELD_HDMA_BOX_EDGE_TM) + 2] = w7[B7_IMAGE(B7_FIELD_HDMA_BOX_EDGE_TM) + 3] = 0x00;  // C1D5-C1E4 the band's edges
     fieldWindowGradientD52D(w7); }                               // C1E7-C1E9 `STZ $27 / JSR FD/D52D`
   g_fieldVramFillPending = 0;
   if (getenv("CT_LOCTRACE")) { const uint8_t* a = CtSceneMem7E(f->vm) + 0xB000;
     printf("vram-fill: loc %03X tilemaps filled TM %02X TS %02X asm %02X%02X %02X%02X %02X%02X %02X%02X\n", scene,
-           CtSceneMem7E(f->vm)[0x11520], CtSceneMem7E(f->vm)[0x11521],
+           CtSceneMem7E(f->vm)[B7_IMAGE(B7_FIELD_HDMA_TM)], CtSceneMem7E(f->vm)[B7_IMAGE(B7_FIELD_HDMA_TM) + 1],
            a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]); }
 }
 // A seeded start (--loadwram / --loadstate) has the location's tiles in the VRAM image (fieldMapHeaderStage) but skips the

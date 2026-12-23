@@ -12,6 +12,10 @@ A borrowed check's own output files are moved to build/_sndmach/<mode>/ so the r
 
     snd-machine: attract: <n> samples identical / <m>, stdout identical, picture identical
     snd-machine: quick: <n> runs (<k> with sound), PCM identical in <a> / <n> (<s> samples), stdout identical in <b> / <n>
+    snd-machine: quick: every run identical, none left out, at least 50 with sound
+
+The last line is what the check pins, not the counts: they move with every quick check added. It is printed only when no
+run differs, no quick check was left out for a missing input (each is named) and SOUND_RUNS_MIN runs or more had sound.
 """
 import concurrent.futures
 import filecmp
@@ -22,6 +26,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SOUND_RUNS_MIN = 50      # of the quick tier's runs, 58 played sound on 2026-12-22
 OUT = os.path.join('build', '_sndmach')
 EXE = os.path.join('build', 'Belthasar.exe')
 ATTRACT = ([EXE, '--assets', 'ct_assets.dat', '--scene', '433'],
@@ -97,9 +102,12 @@ def main():
     if 'quick' in what:
         with open(os.path.join(ROOT, 'tools', 'regress_checks.json'), encoding='utf-8') as f:
             d = json.load(f)
-        runs = [c for c in d['checks'] if c.get('tier') == 'quick' and c.get('argv') and
-                c['argv'][0].replace('\\', '/') == 'build/Belthasar.exe' and
-                all(os.path.exists(os.path.join(ROOT, i)) for i in c.get('inputs', []))]
+        quick = [c for c in d['checks'] if c.get('tier') == 'quick' and c.get('argv') and
+                 c['argv'][0].replace('\\', '/') == 'build/Belthasar.exe']
+        runs = [c for c in quick if all(os.path.exists(os.path.join(ROOT, i)) for i in c.get('inputs', []))]
+        left = [c['name'] for c in quick if c not in runs]
+        for n in left:
+            print('snd-machine: quick: %s left out: an input is missing' % n)
         res = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as ex:
             futs = [ex.submit(pair, c['name'], list(c['argv']), dict(c.get('env') or {}), c.get('timeout_s', 120) * 3)
@@ -112,9 +120,13 @@ def main():
             if not (r[1] and r[3]):
                 print('snd-machine: quick: %s: PCM %s, stdout %s' % (r[0], 'identical' if r[1] else 'DIFFERS',
                                                                        'identical' if r[3] else 'DIFFERS'))
+        sound = sum(1 for r in res if r[6])
         print('snd-machine: quick: %d runs (%d with sound), PCM identical in %d / %d (%d samples), stdout identical in %d / %d'
-              % (len(res), sum(1 for r in res if r[6]), pcm_ok, len(res), sum(r[2] for r in res if r[1]), out_ok, len(res)))
-        bad += (pcm_ok != len(res)) + (out_ok != len(res))
+              % (len(res), sound, pcm_ok, len(res), sum(r[2] for r in res if r[1]), out_ok, len(res)))
+        ok = pcm_ok == out_ok == len(res) and not left and sound >= SOUND_RUNS_MIN
+        if ok:
+            print('snd-machine: quick: every run identical, none left out, at least %d with sound' % SOUND_RUNS_MIN)
+        bad += not ok
     return 1 if bad else 0
 
 

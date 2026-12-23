@@ -390,16 +390,47 @@ static const uint16_t* battleFleeObjPal(const CtBattleHost* h, int cmb, const ui
 // shadow, and HDMA channel 6 feeds it on the arena's lines (CtBattleMosaicRows -> g_bMosSize / g_bMosSrc). `fb` is W
 // wide with the view's column 0 at vx; `above` = the composite's line above the picture, or NULL. battle_flee.md.
 uint8_t g_bMosSize[CAMH]; int16_t g_bMosSrc[CAMH]; int g_bMosOn;
+uint8_t g_bMosArenaSize[CAMH]; int16_t g_bMosArenaSrc[CAMH]; uint8_t g_bMosWideLast[CT_MOT_W * 3];
+// The same for an arena drawn on the HUD band's rows (the mods: the widescreen's columns beside the HUD, the rows a
+// lowered box leaves): the band reads its own shadow (no mosaic), so such a row goes on with the block grid of the
+// arena row nearest it, towards the screen's middle first -- the rule of its scroll and its colour math.
+void battleMosaicArenaRows(const uint8_t* band) {
+  memcpy(g_bMosArenaSize, g_bMosSize, sizeof g_bMosArenaSize); memcpy(g_bMosArenaSrc, g_bMosSrc, sizeof g_bMosArenaSrc);
+  for (int y = 0; y < CAMH; y++) {
+    if (!band[y]) continue;
+    int best = -1;
+    for (int d = 1, dir = y < CAMH / 2 ? 1 : -1; d < CAMH && best < 0; d++) {
+      const int a = y + dir * d, b = y - dir * d;
+      if (a >= 0 && a < CAMH && !band[a]) best = a;
+      else if (b >= 0 && b < CAMH && !band[b]) best = b;
+    }
+    if (best < 0 || g_bMosSize[best] <= 1) continue;
+    const int sz = g_bMosSize[best], v = y - g_bMosSrc[best];
+    g_bMosArenaSize[y] = (uint8_t)sz; g_bMosArenaSrc[y] = (int16_t)(y - ((v % sz) + sz) % sz);
+  }
+}
 // The fight's sprites and strip as the NMI uploaded them, a frame after they were computed: the compose's OAM mirror
 // (battle.c CtBattleOamShown) and the strip's posted image (CF/E334-E3C0: g_bStripShown). The registers HDMA feeds
 // from the line-64 shadows are read in the frame itself. disasm/notes/battle_picture_lags.md.
 CtBattleHost g_bOamHost; uint8_t g_bStripShown[sizeof ((CtBattleHost*)0)->stripVram]; int g_bStripOn;
-void battleMosaicApply(uint8_t* fb, int W, int vx, const uint8_t* above, uint8_t* pre) {
+// ...and on the `n` lines a held picture (a mod: fieldBattleCompose's bRaise) shows above the SNES's line 0: the same grid.
+void battleMosaicTop(uint8_t* top, int n, int W, int vx) {
+  const int sz = g_bMosArenaSize[0];
+  for (int r = n - 1; r >= 0 && sz > 1; r--) {                     // (upwards: a block's first line is read before it is written)
+    const int v = r - n - g_bMosArenaSrc[0], s = r - ((v % sz) + sz) % sz;
+    const uint8_t* q = top + (size_t)(s < 0 ? 0 : s) * W * 3;
+    for (int x = 0; x < W; x++) {
+      const int o = x - (((x - vx) % sz) + sz) % sz;
+      memmove(top + ((size_t)r * W + x) * 3, q + (size_t)(o < 0 ? 0 : o) * 3, 3);
+    }
+  }
+}
+void battleMosaicApply(uint8_t* fb, int W, int vx, const uint8_t* above, uint8_t* pre, const uint8_t* size, const int16_t* src) {
   memcpy(pre, fb, (size_t)W * CAMH * 3);
   for (int y = 0; y < CAMH; y++) {
-    int sz = g_bMosSize[y];
+    int sz = size[y];
     if (sz <= 1) continue;
-    const uint8_t* srow = g_bMosSrc[y] >= 0 ? pre + (size_t)g_bMosSrc[y] * W * 3 : above ? above : pre;
+    const uint8_t* srow = src[y] >= 0 ? pre + (size_t)src[y] * W * 3 : above ? above : pre;
     for (int x = 0; x < W; x++) {
       int v = x - vx, o = v - ((v % sz) + sz) % sz + vx;           // ppu.c:424 `lx -= lx % mosaicSize`
       if (o < 0) o = 0;
@@ -1672,6 +1703,9 @@ static void battleFxBlitTile(CtFramePieces* fp, const uint8_t* t, int x, int y, 
 // One number is one combatant's: the compose lays its row at the head of that combatant's entry (CF/E8D4 `JSR
 // CF/EDB8` -> CF/EE9F, the four OAM entries of `$922D + 16 * cmb`), in front of its own combatant and behind every
 // one before it in the sorted list. battleCombatantsRender calls this one slot at a time. battle_picture_lags.md.
+// Within the row the entries go up from left to right: C1/5BFF-5CAB writes digit k to `$922D + 16 * cmb + 4k`, MISS the same
+// (9A 9B are k = 2, 3), and CF/EEC3-EEE6 copies the four in that order. The walk paints back to front, so the last glyph
+// first: the leftmost is the row's lowest entry, and the one a full line drops (battleObjCellLimits).
 int g_bNoPopups;                                  // (the defeat's hold draws none)
 static void battleFxPopupRender(CtFramePieces* fp, const CtBattleHost* h, int i) {
   if (!h || i < 0 || i >= CT_BATTLE_FX_POOL || g_bNoPopups) return;
@@ -1688,7 +1722,7 @@ static void battleFxPopupRender(CtFramePieces* fp, const CtBattleHost* h, int i)
       if (getenv("CT_FX_DEBUG")) fprintf(stderr, "[fxpopup] slot=%d MISS age=%d dy=%d centerX=%d restY=%d leftX=%d y=%d\n",
                                           i, p->age, dy, p->centerX, p->restY, leftX, y);
       g_bObjPalCur = 0;                                         // attr 0x31: OBJ palette 0 (the sprites' colour math)
-      for (int k = 0; k < 2; k++)
+      for (int k = 1; k >= 0; k--)
         battleFxBlitTile(fp, battleFxGlyph(FX_GLYPH_MISS + k), leftX + k * FX_GLYPH_W, y, battleFxObjRow(h, 0));
       g_bObjPalCur = -1;
       g_motOwn = CT_MOT_FIXED;
@@ -1713,7 +1747,7 @@ static void battleFxPopupRender(CtFramePieces* fp, const CtBattleHost* h, int i)
     // CGRAM the NMI uploaded.
     const uint16_t* dpal = battleFxObjRow(h, (p->romKind == 1 || p->romKind == 2) ? 4 : 0);
     g_bObjPalCur = (p->romKind == 1 || p->romKind == 2) ? 4 : 0;   // attr 0x39 / 0x31 (the sprites' colour math)
-    for (int k = 0; k < nd; k++)
+    for (int k = nd - 1; k >= 0; k--)
       battleFxBlitTile(fp, battleFxGlyph(digits[k]), leftX + k * FX_GLYPH_W, y, dpal);
     g_bObjPalCur = -1;
   }

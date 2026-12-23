@@ -38,8 +38,11 @@ uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; int g_bgWinLayOn;
 //  set B's $1536 (field_hdma_tables.md) -- the box's own window, which takes BG1 and BG2 off the whole line under the box.
 //  A lowered box (fillBoxBegin) leaves the top of its band to the picture, so with the mod on those lines take the
 //  picture's window there: the line's own word of the buffer the table's first run hands out (`E4 $17C8 | 9D $1890 |
-//  .. $18CA`), as every line of mode 0's table does.)
-void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R) {
+//  .. $18CA`), as every line of mode 0's table does. The picture's rows (`sub` = 1) take it on the whole run: the lines
+//  the lowered box covers again are hidden under it. The box's own rows (`sub` = 0) keep the box's window: it draws at
+//  its ROM lines before fillBoxEnd lowers it, and with the picture's window the colour window's prevent mode (CGWSEL
+//  0x12, prev=1) would take its gradient away (textbox.md, "Host drawing notes").)
+void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R, int sub) {
   const uint8_t* b7f = w128 + 0x10000;
   const int setB = (w128[FR_HDMA_BUILD_FLAGS] & 0x01) != 0;
   unsigned t = setB ? 0x13EB : 0x1133, line = 0, l = 0, r = 0, buf = 0;
@@ -53,7 +56,7 @@ void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R) {
     unsigned cnt = n == 0x80 ? 128 : (n & 0x7F), rep = n > 0x80;
     for (unsigned k = 0; k < cnt && line < 256; k++, line++) {
       if (rep || k == 0) { unsigned q = a + (rep ? 2 * k : 0); l = b7f[q & 0xFFFF]; r = b7f[(q + 1) & 0xFFFF]; }
-      if ((g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)
+      if (sub && (g_fillBoxOn || g_tallBoxOn) && a == boxW && buf && buf != boxW && line < 212) {   // (the mod: the picture's window, not the box's)
         unsigned q = buf + 2 * line; L[line] = b7f[q & 0xFFFF]; R[line] = b7f[(q + 1) & 0xFFFF]; continue; }
       L[line] = (int16_t)l; R[line] = (int16_t)r;
     }
@@ -79,7 +82,7 @@ void fieldBgWindowRows(const uint8_t* w128) {
     if (!said) { said = 1; fprintf(stderr, "bgwindow: W12SEL=%02X TMW=%02X -- not window 1 on BG1 and BG2, not drawn\n", w12, tmw); }
     return;
   }
-  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR);
+  fieldCh5Rows(w128, g_frameWin.bgL, g_frameWin.bgR, 1);
   g_frameWin.bgOn = 1; g_frameWin.bgMask = tmw & 0x03;
 }
 // ...and window 1 on BG3 (W34SEL $0BDA's low nibble), C0/21E1's fixed circles (C0/2514 / 2589): it takes BG3 off the
@@ -100,7 +103,7 @@ void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
     return;
   }
   int16_t L[256], Rr[256];
-  fieldCh5Rows(w128, L, Rr);
+  fieldCh5Rows(w128, L, Rr, 1);
   const int inv = w34 & 0x01;
   memset(g_bg3WinM, 0, sizeof g_bg3WinM);
   for (int y = 0; y < ch && y < CAMH; y++)
@@ -158,6 +161,7 @@ void fieldColWindowRows(const uint8_t* w128) {
   if (!w128) return;
   const uint8_t tm = (uint8_t)CtVmHdmaAhead(w128, 0x1520), ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);   // (channel 4's, live)
   g_frameWin.colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);
+  g_frameWin.colObjMain = (tm & 0x10) != 0;
   uint8_t wobj = w128[FR_WOBJSEL_SHADOW], cgw = w128[FR_CGWSEL_SHADOW];
   g_frameWin.colMath = fieldShippedMath(w128, g_frameWin.colFix);             // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
   g_frameWin.colHalf = (g_frameWin.colMath & 0x40) && !(cgw & 0x02);
@@ -175,10 +179,11 @@ void fieldColWindowRows(const uint8_t* w128) {
                                            "inside, no clip), not drawn\n", wobj, cgw, w128[0x11521]); }
     return;
   }
-  fieldCh5Rows(w128, g_frameWin.colL, g_frameWin.colR);   // (the quad's C3/0EFA buffer and C0/232A's circle alike: channel 5's table)
+  fieldCh5Rows(w128, g_frameWin.colL, g_frameWin.colR, 1);   // (the quad's C3/0EFA buffer and C0/232A's circle alike: channel 5's table)
   g_frameWin.colOn = 1;
 }
 // The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows);
+// FIELD_COL_CAPTION where a caption's letter does: BG3, already drawn;
 // the map's part (frame.h CtFrameMap): `cov` = the bake's main-layer bit per map pixel (0 = the backdrop), the bake's sub
 // screen, its layer bits and the main screen before the math.
 void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const CtFrameMap* map,
@@ -209,6 +214,14 @@ void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, 
     }
     for (int x = 0; x < cw; x++) {
       uint8_t op = objPal[(size_t)y * g_fw + x];
+      const int cap = op == FIELD_COL_CAPTION; if (cap) op = 0xFF;
+      const int inside = x >= L && x <= R;
+      const int prevented = fw->colPrevent == 3 || (fw->colPrevent == 1 && !inside) || (fw->colPrevent == 2 && inside);
+      // A sprite the main screen does not hold here (TM without OBJ, or a BG pixel over it) shows only through the sum with
+      // the sub screen: where the window prevents the math, the pixel is the map's. field_caption_plane.md sec. 10.
+      const int subObj = op != 0xFF && fw->colOn && prevented && map->rgb && covW == map->W && covH == map->H &&
+                         (!fw->colObjMain || (g_objSubOn && g_objSubDone[(size_t)y * g_fw + x]));
+      if (subObj) op = 0xFF;
       if (op == 0xFF ? !(fw->colOn || fixMap) : !fw->colObjMath) continue;
       // A sprite pixel drawSprite already mixed in as the SUB operand of the main BG pixel above it (g_objSubDone: BG3.1
       // over the sprite, ppu_handlePixel's main = BG3, sub = OBJ) has had the PPU's one colour math. MEASURED, the rule's
@@ -217,15 +230,17 @@ void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, 
       if (op != 0xFF && g_objSubOn && g_objSubDone[(size_t)y * g_fw + x]) continue;
       int sx = (camx + x) % covW, sy = (camy + y) % covH; if (sx < 0) sx += covW; if (sy < 0) sy += covH;
       size_t bi = (size_t)sy * covW + sx;
-      int lay = cov ? cov[bi] : 0, inside = x >= L && x <= R;
-      if (g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)
+      int lay = cap ? 4 : cov ? cov[bi] : 0;
+      if (!cap && g_bgWinLayOn && y < CAMH && bgWinIn(fw, x, y)) lay = g_bgWinLay[(size_t)y * g_fw + x];   // (BG1 / BG2 windowed off)
       uint8_t* d = fb + ((size_t)y * g_fw + x) * 3;
-      if (bgSub && op == 0xFF) {                                  // a map pixel: start from the main screen before the math
+      if (subObj) { CtMapPixel wp; const int part = bgWinPart(fw, x, y, covW, covH); if (part) bgWinPixel(fw, bi, &wp);
+        memcpy(d, part ? wp.rgb : map->rgb + bi * 3, 3); }
+      if (bgSub && op == 0xFF && !cap) {                                  // a map pixel: start from the main screen before the math
         int baked = (lay & bBlend) && subCov[bi];                 //   (outside the window that is all it shows: the
         if (baked) memcpy(d, pre + bi * 3, 3);                    //   math is prevented there; with no layer on top the
         else if (!lay && subCov[bi]) memcpy(d, bd, 3);           //   bake showed the sub pixel, the PPU the backdrop)
       }
-      if (fw->colPrevent == 3 || (fw->colPrevent == 1 && !inside) || (fw->colPrevent == 2 && inside)) continue;
+      if (prevented) continue;
       int on;
       if (op != 0xFF) on = (fw->colMath & 0x10) && op >= 4;              // mainLayer 4 (palettes 4-7) / 6 (0-3, never)
       else on = lay ? (fw->colMath & lay) != 0 : (fw->colMath & 0x20) != 0;
@@ -299,7 +314,7 @@ void fieldHdmaMathRows(const uint8_t* w128, const HdmaHeld* ch4) {
   }
   tb->cgwsel = w128[FR_CGWSEL_SHADOW]; tb->wobjsel = w128[FR_WOBJSEL_SHADOW];
   tb->winOn = (w128[FR_HDMAEN_SHADOW] & 0x20) != 0;                         // HDMAEN's shadow: channel 5, the window edges
-  if (tb->winOn) fieldCh5Rows(w128, tb->winL, tb->winR);
+  if (tb->winOn) fieldCh5Rows(w128, tb->winL, tb->winR, 0);   // (the box's own rows: no substitution, see the header)
   tb->mathOn = 1;
 }
 void fieldHdmaTmRows(const uint8_t* w128) {

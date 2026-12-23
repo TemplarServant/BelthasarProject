@@ -69,14 +69,14 @@ void CtEndingPicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   CtSeqPicGen09E9(w, 0x0B574, 0x0C00, 0x0200);                        // 8558 $2181 = $7E:B574, JSL C3/09E9
   sp->vmain = 0x80; sp->vaddr = 0x0000;                               // 856D
   CtSeqPicUnpack(w, io, 0x7E);
-  w[0x00F0] = 0x00; w[0x00F2] = 0x19; CtSeqPicDma38E7(sp, w);         // 857E: the characters, the high bytes
+  w[SR_DMA_DMAP] = 0x00; w[SR_DMA_BBAD] = 0x19; CtSeqPicDma38E7(sp, w);         // 857E: the characters, the high bytes
   sp->vmain = 0x00; sp->vaddr = 0x0000;                               // 858A
   CtSeqPicUnpack(w, io, 0x81); rows37CA(w); dma8752(sp, w);           // 8595: the map, two halves
   CtSeqPicUnpack(w, io, 0xD2); rows37CA(w); dma8752(sp, w);
   CtSeqStagePicDma(sp, w, 0x08, 0x18, 0x350B, 0x1000);                // 85AF $90A7: the byte at $7E:350B, $1000 times
   sp->vmain = 0x80; sp->vaddr = 0x4000;                               // 85B5
   CtSeqPicUnpack(w, io, 0x87);
-  w[0x00F0] = 0x01; w[0x00F2] = 0x18; CtSeqPicDma38E7(sp, w);
+  w[SR_DMA_DMAP] = 0x01; w[SR_DMA_BBAD] = 0x18; CtSeqPicDma38E7(sp, w);
   if (e == 0x0A) {                                                    // 85D4 CMP #0A: entry 10's own pictures
     CtSeqPicUnpack(w, io, 0xBD);                                      // 85E1 (to $7F:0200)
     ww(w, 0x0303, 0x2200); CtSeqPicUnpack(w, io, 0xB4);               // 85E7 (to $7F:2200)
@@ -223,7 +223,7 @@ int CtEndingPicCall(CtSeqStagePic* sp, uint8_t* w, unsigned page, unsigned tgt, 
     case 0x8BAF:                                                      // the stars (after the logic's lists and $5777):
       sp->hdmaen = 0; reg(sp, 0x00, 0x80);                            // 8BC0 STA $420C (A = 0), 8BC6 INIDISP $80
       ww(w, 0x0304, 0x7F00); ww(w, 0x0303, 0x0200);                   // 8BCE $89ED
-      w[0x00F0] = 0x01; w[0x00F2] = 0x18;
+      w[SR_DMA_DMAP] = 0x01; w[SR_DMA_BBAD] = 0x18;
       sp->vaddr = 0x4600; CtSeqPicUnpack(w, io, 0x33); CtSeqPicDma38E7(sp, w);   // 8BDB: the stars' tiles
       ww(w, 0x0304, 0x0000);                                          // 8BEB LDX #0000 / STX $0304: bank $7E
       ww(w, 0x00F0, 0x0020); CtSeqPicCopy36AA(w, io, 0x39, 0x2120);   // 8BF1 (D = 0)
@@ -232,7 +232,7 @@ int CtEndingPicCall(CtSeqStagePic* sp, uint8_t* w, unsigned page, unsigned tgt, 
     case 0x8C14:                                                      // the planet (mode 7, 8bpp):
       sp->hdmaen = 0; reg(sp, 0x00, 0x80); reg(sp, 0x1A, 0x80);       // 8C25 / 8C2D, 8C30 M7SEL
       ww(w, 0x0304, 0x7F00); ww(w, 0x0303, 0x0200);                   // 8C33 $89ED
-      w[0x00F0] = 0x01; w[0x00F2] = 0x18; sp->vmain = 0x80;
+      w[SR_DMA_DMAP] = 0x01; w[SR_DMA_BBAD] = 0x18; sp->vmain = 0x80;
       CtSeqPicUnpack(w, io, 0xCF); sp->vaddr = 0x6000; CtSeqPicDma38E7(sp, w);   // 8C45
       sp->vaddr = 0x0000;
       w[SR_OVL_TILES5E3C_CALL_OPERAND] = 0xF8; w[SR_OVL_TILES5E3C_CALL_OPERAND + 1] = 0x5E; w[SR_OVL_TILES5E3C_STEP_OPERAND] = 0x30;           // 8C5B: $5E3C's JSR -> $5EF8, its step $30
@@ -272,7 +272,7 @@ int CtEndingPicCall(CtSeqStagePic* sp, uint8_t* w, unsigned page, unsigned tgt, 
     case 0x8A01:                                                      // entry 10's planet (after the logic's lists; D = 0):
       reg(sp, 0x00, 0x80); sp->hdmaen = 0; sp->vmain = 0x80;          // 8A12 INIDISP $80, 8A17 TDC / STA $420C, 8A1B VMAIN
       ww(w, 0x0304, 0x7F00); ww(w, 0x0303, 0x0200);                   // 8A20 $89ED
-      w[0x00F0] = 0x01; w[0x00F2] = 0x18;
+      w[SR_DMA_DMAP] = 0x01; w[SR_DMA_BBAD] = 0x18;
       sp->vaddr = 0x6000; CtSeqPicUnpack(w, io, 0xC6); CtSeqPicDma38E7(sp, w);   // 8A23
       sp->vaddr = 0x7000; CtSeqPicUnpack(w, io, 0xC9); CtSeqPicDma38E7(sp, w);   // 8A3D
       CtSeqStagePicDma(sp, w, 0x09, 0x18, 0x350B, 0x0700);            // 8A4D $90AA: the fill byte on, both bytes
@@ -298,7 +298,7 @@ int CtEndingPicCall(CtSeqStagePic* sp, uint8_t* w, unsigned page, unsigned tgt, 
       CtSeqPicHdma36CC(sp, w, 0x900E);
       reg(sp, 0x2C, 0x13); reg(sp, 0x2D, 0x10); reg(sp, 0x25, 0x00);
       w[SR_OVL_ENDING_BG1_SCROLL_HDMA] = w[SR_OVL_ENDING_BG1_SCROLL_HDMA + 3] = w[SR_OVL_ENDING_BGMODE_HDMA_B] = w[SR_OVL_ENDING_BGMODE_HDMA_B + 3] = w[SR_OVL_ENDING_TS_HDMA] = w[SR_OVL_ENDING_TS_HDMA + 3] = 0x64;   // 8B25
-      w[0x1406] = 0x70; reg(sp, 0x10, 0x70); w[0x1407] = 0xFF; reg(sp, 0x10, 0xFF);    // 8B3F
+      w[SR_END_BG2_VOFS] = 0x70; reg(sp, 0x10, 0x70); w[SR_END_BG2_VOFS + 1] = 0xFF; reg(sp, 0x10, 0xFF);    // 8B3F
       return 1;
     default: return 0;
   }
@@ -322,8 +322,8 @@ static void hook9DBC(CtSeqStagePic* sp, uint8_t* w, unsigned slot) {
     regs5654(sp, w);
     return;
   }
-  reg(sp, 0x1F, w[0x1408]); reg(sp, 0x1F, w[0x1409]);                 // 9DDB
-  reg(sp, 0x20, w[0x140A]); reg(sp, 0x20, w[0x140B]);
+  reg(sp, 0x1F, w[SR_END_M7_CENTER]); reg(sp, 0x1F, w[SR_END_M7_CENTER + 1]);                 // 9DDB
+  reg(sp, 0x20, w[SR_END_M7_CENTER + 2]); reg(sp, 0x20, w[SR_END_M7_CENTER + 3]);
   ww(w, 0x1404, rw(w, 0x1400)); ww(w, 0x1406, rw(w, 0x1402));         // 9DF5
   ww(w, 0x140C, ((rw(w, 0x0A0A) ^ 0xFFFF) + 1) & 0xFFFF);             // 9E01 EOR #FFFF / INC A
   ww(w, 0x140E, ((rw(w, 0x0A0C) ^ 0xFFFF) + 0x0027 + 1) & 0xFFFF);    // 9E0B EOR #FFFF / SEC / ADC #0027
@@ -425,7 +425,7 @@ unsigned CtEndingPicHook(CtSeqStagePic* sp, uint8_t* w, unsigned slot, unsigned 
       b = (uint8_t)(b + c); w[SR_OVL_ENDING_BGMODE_HDMA_B + 3] = w[SR_OVL_ENDING_TS_HDMA] = w[SR_OVL_ENDING_TS_HDMA + 3] = b;    // 8B6E ADC #00
       unsigned s = rw(w, 0x0A0A) + 0x0031; c = s > 0xFFFF;            // 8B7C REP #21 / ADC #0031
       unsigned v = ((s ^ 0xFFFF) + 1) & 0xFFFF; ww(w, 0x1406, v);     // EOR #FFFF / INC A / STA $1406
-      reg(sp, 0x10, (uint8_t)(v + 0x0020 + (unsigned)c)); reg(sp, 0x10, w[0x1407]);   // 8B8B ADC #0020; 8B93 LDA $1407
+      reg(sp, 0x10, (uint8_t)(v + 0x0020 + (unsigned)c)); reg(sp, 0x10, w[SR_END_BG2_VOFS + 1]);   // 8B8B ADC #0020; 8B93 LDA $1407
       ww(w, 0x140E, ((rw(w, 0x0A0A) ^ 0xFFFF) + 0x0080 + 1) & 0xFFFF); // 8B9B EOR / SEC / ADC #0080
       ww(w, 0x140C, 0xFF50);                                          // 8BA8
       return hook;

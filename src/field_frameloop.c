@@ -41,6 +41,7 @@
 #include "menu_cost.h"         // the menu open's NMI-off stretch, priced
 #include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
+#include "title_pic.h"          // the title's drawer
 #include "audio.h"       // sound: driver upload, $2140-43 ports
 #include "seq_xlat.h"    // $C3 stages translated from the ROM
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
@@ -798,8 +799,8 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
       // before the render, and the render draws the latch.
       seqNmiCount();                                   // C3/090F INC $08, inside the NMI
       CtTitleIntroTick(&titleIntro);
-      CtTitleIntroRender(&titleIntro, fb, CAMW, CAMH);
-      hostTitleDrew(&titleIntro);
+      CtTitleIntroRender(&titleIntro.pic, fb, CAMW, CAMH);
+      hostTitleDrew(&titleIntro.pic);
       { static int bt = -1, lastBri = -1; if (bt < 0) bt = getenv("CT_SEQBRITRACE") ? 1 : 0;   // (CT_SEQBRITRACE, the title's)
         if (bt && titleIntro.bri != lastBri) { lastBri = titleIntro.bri; printf("seqbri: f%d $038D=%02X\n", fm->frameNo, lastBri); } }
       if (fm->selftest && fm->introShot != titleIntro.frame &&
@@ -892,8 +893,8 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
     else {
       seqNmiCount();                                   // C3/090F INC $08, inside the NMI
       CtTitleIntroTick(&titleIntro);
-      CtTitleIntroRender(&titleIntro, fb, CAMW, CAMH);
-      hostTitleDrew(&titleIntro);
+      CtTitleIntroRender(&titleIntro.pic, fb, CAMW, CAMH);
+      hostTitleDrew(&titleIntro.pic);
       // CT_SEQBRITRACE=1: `seqbri: f<N> $038D=<v>` on every change of the entry's brightness (the INIDISP it writes),
       // the like-for-like counterpart of the oracle's `--monitor 7E038D:1 --diff`.
       { static int bt = -1, lastBri = -1; if (bt < 0) bt = getenv("CT_SEQBRITRACE") ? 1 : 0;

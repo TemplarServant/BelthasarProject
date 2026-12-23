@@ -102,6 +102,7 @@
 #include "crash_report.h"
 #include "field_nmi.h"
 #include "field_ram.h"
+#include "bank7f_ram.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
@@ -469,10 +470,16 @@ void fieldBattleNmiFrame(FieldMain* fm) {
   // ships ($BE95, D1/E7BB: HDMA channel 3), TM/TS from channel 4 ($BE8D, D1/E7AF's commit of $BE89) and BG3's tilemap
   // from channel 0 ($BC85) -- only once that NMI has shipped them. BG3 on an effect's tilemap ($7C00 on:
   // battleFxBg3PixelP's window) is the compositor's, so the bake leaves it out. battle_actionfx.md.
-  if (fm->liveHost.frames > 0) { const uint8_t* bm = CtSceneMem7E(fm->f.vm);
+  if (fm->liveHost.frames > 0 && !CtBattleTailHdma()) { const uint8_t* bm = CtSceneMem7E(fm->f.vm);
     int fxBg3 = ((bm[BR_BGSC_SHADOW + 2] & 0xFC) << 8) >= 0x7C00;
     int tm = bm[BR_PPU_HDMA_TM] & (fxBg3 ? 0x13 : 0x17), ts = bm[BR_PPU_HDMA_TM + 1] & (fxBg3 ? 0x13 : 0x17);   // (OBJ, bit 4: CtFieldSceneMainScreen)
     fm->bgDirty |= CtFieldSceneSetScreen(fm->f.sd, 1, bm[BR_PPU_HDMA_CGWSEL], bm[BR_PPU_HDMA_CGWSEL + 1], tm, ts); }
+  // ...and in the exit tail's HDMA frames from the FIELD's channels -- CGWSEL alone stays the fight's, no channel of theirs
+  // writes it; on its frames without HDMA the registers hold (CtBattleTailFrame). battle_boot.md, "The tail's picture".
+  else if (CtBattleTailHdma() == 1) { const uint8_t* bm = CtSceneMem7E(fm->f.vm); const uint8_t* b7 = bm + 0x10000; uint8_t fx[3];
+    const int m3 = ((b7[B7_FIELD_HDMA_BGSC + 2] & 0xFC) << 8) >= 0x7C00 ? 0x13 : 0x17;   // (channel 0's BG3SC)
+    const int math = (bm[FR_HDMAEN_SHADOW] & 0x40) ? fieldShippedMath(bm, fx) : bm[BR_PPU_HDMA_CGWSEL + 1];
+    fm->bgDirty |= CtFieldSceneSetScreen(fm->f.sd, 1, bm[BR_PPU_HDMA_CGWSEL], math, b7[B7_FIELD_HDMA_TM] & m3, b7[B7_FIELD_HDMA_TM + 1] & m3); }
 }
 
 // main()'s frame loop, the block under `if (fm->fieldNmi)`: moved out unchanged (D8).

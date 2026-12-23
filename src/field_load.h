@@ -17,7 +17,6 @@ int fieldTreasureProbe(Field* f, int loc, double px, double py, int pfac);
 int fieldDebugNextCapture(void);
 void fieldDebugLogCapture(int n, const char* what, int frameNo, const uint8_t* w, double px, double py);
 void fieldByteWatch(int frameNo);
-void fieldMaskBounds7477(const Field* f, uint8_t* s7c);
 int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem);
 
 extern int g_wramLifeOn;               // --wramlife / CT_WRAMLIFE: probe the $7E lifetime per load
@@ -26,6 +25,8 @@ extern int g_wramLifeOn;               // --wramlife / CT_WRAMLIFE: probe the $7
 extern int g_sheetSeeded;              // the base sheets are seeded once
 extern int g_itemDemo;                 // --itemdemo / CT_ITEMDEMO
 int fieldLocationSong(int loc);
+void fieldMapBuildA33B(uint8_t* s, int loc);
+void fieldMapBuildPart(uint8_t* s, int loc, int part);
 void fieldMapHeaderStage(uint8_t* s, int loc);
 void fieldBgAnimLoad(uint8_t* s, int loc);
 #endif
