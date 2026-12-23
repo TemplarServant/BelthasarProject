@@ -136,8 +136,7 @@ uint16_t g_padNow = 0;
 int g_padSoftReset = 0;
 
 uint16_t fieldPadAuto(uint16_t serial) {
-  uint16_t port = 0;                               // snes_doAutoJoypad: bit N of the serial word -> bit 15-N
-  for (int i = 0; i < 16; i++) if (serial & (1u << i)) port |= (uint16_t)(1u << (15 - i));
+  const uint16_t port = CtJoypadPort(serial);
   g_padAutoRead = g_padNow; g_padNow = port;
   return port;
 }

@@ -13,6 +13,7 @@
 #include "ct_vm.h"
 #include "field_vm.h"
 #include "battle_ram.h"
+#include "player.h"      // CT_PAD_*: the decoded pad word's bits
 #include "field_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
@@ -1740,13 +1741,15 @@ void CtSceneTick(CtScene* sc) {
   } else if (xk == CT_XF_ALIGN) sc->xfer = 1;
   int head = (xk == CT_XF_NORMAL || xk == CT_XF_ENTER), body = (xk == CT_XF_NORMAL || xk == CT_XF_RESUME);
   g_vmBodyLeg = body;                                    // op B0's lead arm: did 881E run this frame (above)
-  // C0/0097, the first instruction of the field frame: `LDA $00F0 / TSB $51` ($0151, which ops 0x3F-0x44 consume);
-  // only on a main-loop frame. The park: while a script's `JSL $C7:0004` waits inside the runner, or the loop is
+  // C0/0097, the first instructions of the field frame: `LDA $00F0 / TSB $51 / LDA $00F6 / TSB $50` ($0151, the raw new
+  // presses ops 0x3F-0x44 consume, and $0150, the decoded ones, ops 0x3B / 0x3C); only on a main-loop frame. The park: while a script's `JSL $C7:0004` waits inside the runner, or the loop is
   // inside C0/264F, the head (C0/0097, 0C76, 881E, 1F87, 21E1, 274D) does not run again. song_load_freeze.md sec. 9.
   const int e0cHold = gE0CWait != 0;
   const int parked = sc->sndPostResumeFreeze || sc->sndWait > 0 || e0cHold;   // (THE PARK HAS NO HEAD) this tick is lost, or the return's
-  if (!sc->loadFadeIn && head && !parked)
+  if (!sc->loadFadeIn && head && !parked) {
     w8(sc->mem, 0x7E0151, (uint8_t)(r8(sc->mem, 0x7E0151) | r8(sc->mem, 0x7E00F0)));   // 009A TSB $51
+    w8(sc->mem, 0x7E0150, (uint8_t)(r8(sc->mem, 0x7E0150) | r8(sc->mem, 0x7E00F6)));   // 009F TSB $50
+  }
   // The message box machine C0/1F87, in the ROM's frame slot (C0/00AD, after the A handler and before the VM).
   // It lives here because the event ops read its bytes and --vmdiff runs the VM without a field layer. It is a
   // main-loop leg, so the load's fade-in ramp does not run it.
@@ -2943,25 +2946,25 @@ void CtSceneSetActorAnim(CtScene* sc, int i, int mode, int index) {
 }
 
 // C0/1ADF, the decision box's cursor arm, in C0/1927's slot every frame while $0162 != 0: 1 = requested (the press
-// is eaten), 2 = live (up / down move $0163 between $0164 and $0165, A -> 3), 3 = confirmed ($0166 := $0163).
-// textbox.md.
-void CtSceneDecisionInput(CtScene* sc, int aPressed, int upPressed, int downPressed) {
+// is eaten), 2 = live (a new Up / Down moves $0163 between $0164 and $0165, Confirm held -> 3), 3 = confirmed ($0166 :=
+// $0163). padNew / padHeld: the decoded words $F6 | $F7 << 8 and $F8 | $F9 << 8. textbox.md.
+void CtSceneDecisionInput(CtScene* sc, uint16_t padNew, uint16_t padHeld) {
   if (!sc) return;
   Mem* m = sc->mem;
   int d = r8(m, 0x7E0162);
   if (d == 0) return;                                        // 1929 BEQ ->192E: not a decision frame
   if (d == 2) {                                              // cursor live
     int c = r8(m, 0x7E0163), first = r8(m, 0x7E0164), last = r8(m, 0x7E0165);
-    if (downPressed) { w8(m, 0x7E0163, (uint8_t)((c + 1 > last) ? first : c + 1)); return; }   // 1B19
-    if (upPressed)   { w8(m, 0x7E0163, (uint8_t)((c == 0 || c - 1 < first) ? last : c - 1)); return; }  // 1B29
-    if (aPressed)    { w8(m, 0x7E0162, 3); return; }         // 1AF9-1AFB: confirm
+    if (padNew & 0x0400) { w8(m, 0x7E0163, (uint8_t)((c + 1 > last) ? first : c + 1)); return; }   // 1AE7 LDA $00F7 / BIT #04 -> 1B19
+    if (padNew & 0x0800) { w8(m, 0x7E0163, (uint8_t)((c == 0 || c - 1 < first) ? last : c - 1)); return; }  // 1AEE BIT #08 -> 1B29
+    if (padHeld & CT_PAD_CONFIRM) w8(m, 0x7E0162, 3);        // 1AF2 LDA $00F8 / BIT #80 / 1AF9-1AFB: the level, not a new press
     return;                                                  // 1B18 RTS
   }
   if (d != 1) {                                              // 1AFE: $0162 == 3, retire the cursor
     int c = r8(m, 0x7E0163);
     if (!(c & 0x80) && c != 4) { w8(m, 0x7E0166, (uint8_t)c); w8(m, 0x7E0163, 4); }
   }
-  if (aPressed) { w8(m, 0x7E0134, 0); w8(m, 0x7E0135, 0); }  // 1B0C-1B16: the press is spent
+  if (padNew & CT_PAD_CONFIRM) { w8(m, 0x7E0134, 0); w8(m, 0x7E0135, 0); }  // 1B0C LDA $00F6 -1B16: the press is spent
 }
 
 // Pick option N (0-based among the option lines) in a decision box. The script's result ($7F0A80,X, which op

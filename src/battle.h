@@ -20,28 +20,6 @@
 #include <stdint.h>
 #include "sound_port.h"
 
-// Input bitmask routed into CtBattleTick's `input` arg while the field is in battlePhase (the field
-// pipeline is frozen in battle so these edges are single-use). Edges = "pressed this frame"; the *H
-// bits carry the raw held state so CtBattleTick can run the menu-nav auto-repeat (battle_hud_render.md
-// addendum 2 sec. B). Headless test hooks (CT_BATTLE_MASHA / CT_BATTLE_SCRIPT) synthesize their own input
-// inside CtBattleTick; the headless CtBattleRun passes input=0.
-#define CT_BIN_A     0x01   // A edge  -> confirm (Att. on cursor row 0 / target-select confirm)
-#define CT_BIN_UP    0x02   // Up edge   (fresh press) -> cursor -1 mod 3
-#define CT_BIN_DOWN  0x04   // Down edge (fresh press) -> cursor +1 mod 3
-#define CT_BIN_UPH   0x08   // Up held   (auto-repeat source)
-#define CT_BIN_DNH   0x10   // Down held (auto-repeat source)
-#define CT_BIN_B     0x20   // B edge  -> cancel target-select (X/Backspace; battle_actionfx.md P5.1)
-#define CT_BIN_LEFT  0x40   // Left edge  -> target-select prev (battle_scenario2.md T3.1, C1/176C: Up/Left
-#define CT_BIN_RIGHT 0x80   //   both -1); Right edge -> target-select next (Down/Right both +1). Command-
-                             //   menu nav (Att/Tech/Item) stays Up/Down-only; these two bits are read only
-                             //   by the target-select $9614 nav, which has no auto-repeat.
-#define CT_BIN_LRH   0x200  // L and R held (level): the run-away counter CF/E70B reads `$4218 AND #30 CMP #30` itself,
-                             //   every frame, straight off the auto-read joypad -- no edge, no latch, no $00F6.
-#define CT_BIN_AH    0x100  // A held (level, not an edge). The victory results dwell is the one battle input
-                             //   the ROM reads from the held copy: CD/01F2 `LDA $F8 / BPL` tests $00F8 bit 7
-                             //   (battle_results_box_timing.md 1.4 / part 2). B does not cut it ($F8 = 0x0A,
-                             //   bit 7 clear), so this bit is A only.
-
 // The enemy action-window animation length in render frames (battle_actionfx.md A3.1: GATO's rear-up, 49 f).
 // Shared by battle.c (gates h->fxEnemyRearup: rel < this -> animating, else idle for the rest of the frozen
 // span) and field.c (battleHetakeRender scales the Hetake leap arc, battle_scenario2.md T1.4, over this window).
@@ -197,7 +175,6 @@ typedef struct CtBattleHost {
   int actPhysScript;         // this PC physical runs its CE script (CD/5EC6) on the interpreter, op 01 closing it
   int iterHead;              // frame B ran the tail: the next head (C1/8120 INC $0027, C1/1076-1099) closes the
                              //   frame -- unless the tail opened an action, whose end is then the head's frame
-  int pendEdges;             // CT_BIN_* A/Up/Down/B edges latched across tick-skipped frames (joypad latch)
   int navDir, navRepeat;     // menu-nav auto-repeat state (tick-based; battle_hud addendum 2 sec. B)
   int mashaRelease;          // CT_BATTLE_MASHA alternate press/release toggle (tick-based): the target-select
                              // confirm (battle_actionfx.md P5) needs two distinct A edges per attack
@@ -1193,17 +1170,16 @@ const uint8_t* CtBattleStripVramLive(void);
 // per outer-loop iteration (the field stays responsive) while the headless path runs it synchronously.
 //   CtBattleBegin  -- the boot head: stage the battle data (stageAll) + reset the frame counter.
 //   CtBattleTick   -- one module frame. endRequest != 0 = the ROM's controller-2 debug instant-end
-//                    (C1/8357) request; `input` = the CT_BIN_* bitmask routed from the field this frame
-//                    (A/Up/Down edges + Up/Down held). Headless test hooks add their own input: MASHA
-//                    (CT_BATTLE_MASHA=1) forces A every frame; SCRIPT (CT_BATTLE_SCRIPT="btn:frames,..")
-//                    plays a timed button string. Ends when: endRequest, or debugEndAfter reached, or the
+//                    (C1/8357) request. The pad is h->joyAutoRead, the $4218 word (battlePadWord). Headless test
+//                    hooks add their own input: MASHA (CT_BATTLE_MASHA=1) forces A every frame; SCRIPT
+//                    (CT_BATTLE_SCRIPT="btn:frames,..") plays a timed button string. Ends when: endRequest, or debugEndAfter reached, or the
 //                    frame cap (-> C1/8357 debugEnd, outcome 0), or the battle resolves (all enemies dead
 //                    -> $7F01EC=0 victory / all PCs dead -> $7F01EC=1 defeat). Fires the exit once and
 //                    returns 1 on the end frame, else 0.
-//   CtBattleRun    -- synchronous convenience (Begin, then loop { Tick(frame ? frame(ctx) : 0, 0) }); the
+//   CtBattleRun    -- synchronous convenience (Begin, then loop { Tick(frame ? frame(ctx) : 0) }); the
 //                    input comes from CT_BATTLE_MASHA / CT_BATTLE_SCRIPT (headless). Returns glb[0x1EC].
 void CtBattleBegin(CtBattleHost* h);
-int  CtBattleTick(CtBattleHost* h, int endRequest, int input);
+int  CtBattleTick(CtBattleHost* h, int endRequest);
 int  CtBattleRun(CtBattleHost* h);
 
 // ---- Sound sink (disasm/notes/battle_sfx_ops.md + battle_sfx_ops_inputs.md) ------------------

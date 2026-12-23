@@ -111,20 +111,20 @@
 #include "menu_ram.h"
 #include "world_ram.h"
 
-// main()'s frame loop: the open of the X menu. On the field the press itself (C0/1920, the edge); on the overworld
+// main()'s frame loop: the open of the menu: X, or the button the map gives it. On the field the press itself (C0/1920, the edge); on the overworld
 // `$027C` = 5, which the lead's input frame stores (C2/35F3, owLeadSlotVisit), or the Epoch's C2/45BD, or the
 // pterodactyl's C2/4EBE: C2/23CF reads it after the pass.
 void fieldMenuOpenInput(FieldMain* fm) {
   {
-    int xHeld = (fieldKeyPad() & PAD_X) ? 1 : 0;
-    if (fm->wsMenu) xHeld = 1;                                 // drive-script 'm' = the X key
-    if (fm->selftest && fm->menuTest && fm->frameNo == 0) xHeld = 1;   // --menutest: scripted X press at f0 - the seeded
+    // C0/1920 takes the decoded new press $F6, C2/3572 the decoded held word $F8, as this frame's latch makes them of
+    // the pad (it runs further down the frame).
+    const uint16_t port = CtJoypadPort(fm->padSerial);
+    int xEdge = (CtJoypadNewWord(fm->s7, port) & CT_PAD_MENU) != 0;
+    if (fm->selftest && fm->menuTest && fm->frameNo == 0) xEdge = 1;   // --menutest: scripted X press at f0 - the seeded
                                                            // gato capture's script E3-locks explore on its
                                                            // first VM visit, and the ROM polls the buttons
                                                            // (C0/00A1) before the VM pass (C0/00BF), so f0
                                                            // is the oracle's own open window
-    int xEdge = xHeld && !fm->prevXBtn;
-    fm->prevXBtn = xHeld;
     int xFire = !fm->inWorld && xEdge;                         // C0/1920
     int modGate = fm->inWorld
         ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back
@@ -761,10 +761,6 @@ void fieldTransferConsumer(FieldMain* fm) {
         // The boot's first wait is that JSL (sequence_table.md 11.10): the cartridge's C1/0000 runs at `70`+2 and its
         // eighteen setup passes only after C7/0004 returns -- 13 frames for the demo's `70 01` sample set, ~55 for a song.
         fm->liveHost.bootSyncFree = hostSyncFree();      // (free: priced at none, not unpriced -- the boot's own frames stay)
-        // Arm mode-entry isolation: a held A at entry must be released before the first command edge;
-        // prevBattleA=1 makes the current hold a non-edge, battleAReleased=0 blocks until A goes up.
-        fm->battleAReleased = 0; fm->prevBattleA = 1; fm->prevBattleU = 0; fm->prevBattleD = 0; fm->prevBattleB = 0;
-        fm->prevBattleL = 0; fm->prevBattleR = 0;
       }
     }
     if (ran && !fm->btBattleFrame) fm->btBattleFrame = fm->frameNo ? fm->frameNo : 1;

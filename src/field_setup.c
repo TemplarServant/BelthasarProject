@@ -154,19 +154,12 @@ void fieldStateInit(FieldMain* fm) {
   // dead until that reboot's load (the CPU is in the reset, not in C0/0097); coldResetCyc: the reset's CPU time, owed
   // as black frames by the load; battleInidisp: $2100 as the battle's NMI wrote it this frame (CD/0900-0925).
   fm->coldResetHold = 0; fm->coldResetCyc = 0; fm->coldResetWall = 0; fm->battleInidisp = 0x0F;
-  fm->prevBattleA = 0;             // A-key held-state for the battle command edge (Z/Space; F8 is separate)
-  fm->prevBattleU = 0; fm->prevBattleD = 0;   // Up/Down held-state -> the battle menu-nav edges (sec. B); field frozen
-  fm->prevBattleL = 0; fm->prevBattleR = 0;   // Left/Right held-state -> target-select nav (battle_scenario2.md T3.1)
-  fm->prevBattleB = 0;             // B-key held-state (X/Backspace) -> the target-select cancel edge (P5.1)
-  fm->battleAReleased = 0;         // mode-entry isolation: the A that confirmed the field trigger may still be
-                                   // held when battle begins; it must go up once after entry before the
-                                   // first command edge counts (ROM $00F6 fresh-press semantics)
   // ---- X-button menu (C0/1920 X edge -> C0/192F gates -> JSL C2/8000 A=1 at C0/1960; exit C2/82B4 RTL -> resume
   // C0/1964-1984) ----
   // menuPhase: 0 off; 1 = entry fade (15 frames, C0/1949 DEC $19 1/frame); 2 = the menu screen (the module owns the
   // frame); 3 = resume fade-in (C0/2824, 15 frames). During phases 1 and 3 the field is frozen (both ROM fades are
   // synchronous EC60 loops). menu_entry.md.
-  fm->menuPhase = 0; fm->menuT = 0; fm->prevXBtn = 0;
+  fm->menuPhase = 0; fm->menuT = 0;
   // The menu shell's clock (disasm/notes/menu_shell_timing.md). menuShellF counts the frames since the switch C (the `JSL
   // $C2:8000` of C0/1960 / C0/0D18 / C2/2552): C..C+15 the NMI-off init chain, S0 = C+16 the first scheduler scan, P =
   // where C2/83B2 spawns the fade-in ($0D10 climbs over P+2..P+9, C2/83D0); the close is phases 4 (C2/83CA's fade-out) and
@@ -207,7 +200,7 @@ void fieldStateInit(FieldMain* fm) {
   // Screen $07, the party exchange (menu mode 5, C2/C7A6; menu.c CtMenuExch*): menuExchOn 1 = the field's Y (C0/1985 ->
   // C0/19A7's fade, the X path's), 2 = a parked op `C8 00` (C0/0CC7's fade, the shop's). menuExch68 is its $68 (1 the
   // picker C2/C7E0, 2 the second pick C2/C6B9), menuExchSong C2/CB8B's $0F0F (song $3E was posted), menuExchOld its $0F0E.
-  fm->menuExchOn = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchOld = 0; fm->menuExchHold = 0; fm->prevYBtn = 0;
+  fm->menuExchOn = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchOld = 0; fm->menuExchHold = 0;
   fm->menuExchTail = 0;                                  // screen $07's close: C2/82B2's second C2/83CA wait (no song) done
   fm->menuBagHidden = 0;
   fm->menuExchWaveP = -1;   // the frame the exchange's BG3 wave task (C2/CECE -> FF/F716) first ran: P
