@@ -18,6 +18,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Opening the menu on the overworld no longer moves the map on: the clouds, the dust of 2300 A.D., the sea and the walkers
   went a few frames further with every menu. The sea starts again from its first colours when the menu closes, as on the
   cartridge.
+- On the overworld, the party exchange screen no longer starts one frame early after the menu was closed on its third or
+  fourth tab, and its cursor's member walks even when nobody can be exchanged.
 - Closing the menu inside the flying Epoch no longer shows one frame with wrong tiles.
 - On the overworld, the menu opened just after the music changes from one region to the next no longer loses the new song.
 - On the overworld, X opens the menu only when the party stands on a step of the map's grid, as on the cartridge. It used

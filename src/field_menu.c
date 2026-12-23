@@ -293,8 +293,8 @@ void fieldMenuShellFrame(FieldMain* fm) {
     fm->menuFormAnimReq = 0;
   }
   else if (fm->menuScreen == 0x07 && fm->menuExchOn) {         // C2/C973 from C2/C805 (cursor $0F0D, pick $0F00); C2/C6F7 clears
-    if (fm->menuFormAnimReq > 0) CtMenuSprFormAnims(&mh, fm->s7[MR_FORM_CURSOR_ENTRY] < 9 ? fm->s7[MR_FORM_CURSOR_ENTRY] : -1,
-                                                fm->s7[MR_FORM_PICK_FIRST] < 9 ? fm->s7[MR_FORM_PICK_FIRST] : -1);
+    if (fm->menuFormAnimReq > 0) CtMenuSprFormAnims(&mh, fm->s7[MR_FORM_CURSOR_ENTRY],   // ($40 with nobody to exchange, C2/C823: C2/C998 reads $29C0)
+                                                fm->s7[MR_FORM_PICK_FIRST] < 0x80 ? fm->s7[MR_FORM_PICK_FIRST] : -1);
     else if (fm->menuFormAnimReq < 0) CtMenuSprFormAnims(&mh, -1, -1);
     fm->menuFormAnimReq = 0;
   }

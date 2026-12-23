@@ -1320,6 +1320,12 @@ The fight itself (cartridge f35351-f39421) is not graded -- its exit's length is
 that both come back on the same value (the `free:` line, outside the pin, says how many frames apart). Full tier (~45 s
 with the state cached, ~4 min the first time). Re-pin only when leg 118's pad changes in the route.
 
+### ow-party-exchange-comes-up-as-the-cartridges (`tools/ow_exch_open_cmp.py`)
+
+The overworld's exchange screen, the 14 pictures around its build and fade against the cartridge's: opened afresh, and after
+the X menu was closed on its third tab. The build yields twice on every visit; the port took one after such a menu, a frame
+early. The song is left alone (`$7F01CF` bit 6) or its wait would hide the frame.
+
 ### ow-menu-in-the-flying-epoch-drops-the-waiting-upload-vs-cartridge (`tools/epoch_board_cmp.py --fly-menu`)
 
 X inside the flying Epoch on the one pass in four that leaves an upload in the NMI's queue: the menu's way back empties the

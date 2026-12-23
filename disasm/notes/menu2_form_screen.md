@@ -1559,6 +1559,10 @@ closes with B. Four port differences, each measured on the rule's cartridge and 
 * **The build's pose request is played on P.** C2/CB74 `JSR C2/C805` -> C2/C973 asks the cursor's member to walk; C2/F643's
   task, spawned by the init chain, walks the blocks in P's own scan: Marle's `$1851` = 01 01 with count 06 on f11363, her
   pose steps on f11370 and every seventh frame. The port played it from P + 1.
+* **With nobody to exchange the request reads past the cells (2026-12-23).** `$0F0B` + `$0F0C` = 0: C2/C823 stores $40 in
+  `$0F0D`, and C2/C984-C989 asks for a walk with that cell: C2/C998 `LDA $2980,X` reads `$29C0`, whose byte names the member
+  (0, Crono, in saves/ow_w0.state: `$1811` = 01 on P). The port refused a cell past 8 and he stood. Check:
+  `ow-party-exchange-comes-up-as-the-cartridges`, which also holds the build's two yields after an X menu left on tab 2 or 3.
 * **The second hand is behind the cursor's.** C2/8A45 (`JSR C2/8B6E / BCS ->8A91`) lays the picked cell's hand in `$0774`
   at (x + 2, y - 1) of the cell (C2/8B85) with the word `$0DA1` = `$0772` at the pick (C2/8A31: `20 30` here), on the
   blink's half where `$0DA0` bit 0 is clear. The cursor's hand is `$0770`, the entry before, so it is in front where the

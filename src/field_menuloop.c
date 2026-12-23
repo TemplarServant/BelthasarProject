@@ -777,7 +777,7 @@ void fieldMenuFrame(FieldMain* fm) {
     { CtMenuHost sh; memset(&sh, 0, sizeof sh); sh.mem = fm->s7;
       for (int c = 0; c < 7; c++) { sh.spriteAnim[c] = mnSprAnim[c]; sh.spriteAnimLen[c] = mnSprAnimLen[c]; }
       CtMenuSprReset(&sh); fm->menuSprBuiltAtP = 1;
-      CtMenuSprFormAnims(&sh, fm->s7[MR_FORM_CURSOR_ENTRY] < 9 ? fm->s7[MR_FORM_CURSOR_ENTRY] : -1, fm->s7[MR_FORM_PICK_FIRST] < 9 ? fm->s7[MR_FORM_PICK_FIRST] : -1);
+      CtMenuSprFormAnims(&sh, fm->s7[MR_FORM_CURSOR_ENTRY], fm->s7[MR_FORM_PICK_FIRST] < 0x80 ? fm->s7[MR_FORM_PICK_FIRST] : -1);
       CtMenuSprTick(&sh); }
   }
   // P: C2/8A98's task steps now, after the build above: C2/D52B spawns it at the end of C2/DACA, so on the frame

@@ -38735,6 +38735,42 @@
       ]
     },
     {
+      "name": "ow-party-exchange-comes-up-as-the-cartridges",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ow_exch_open_cmp.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ow_w0.state",
+        "saves/field_re/ow_w0.lakewram"
+      ],
+      "expect": [
+        "ow-exch-open: fresh: 0 of 14 pictures differ (11 not black)",
+        "ow-exch-open: tab 2: 0 of 14 pictures differ (11 not black)"
+      ],
+      "timeout_s": 600,
+      "note_pass": "the overworld's exchange screen fades in on the cartridge's frame whatever tab the X menu was left on, and the cursor's member walks with nobody to exchange",
+      "notes": "Issue 425, point 7: the build of screen $07 yields twice (C2/CA2D and C2/CA33 `JSR C2/821E`); the port's overworld open took the X menu's rule for its third and fourth tabs, one yield, so the fade began a frame early after such a visit (47,026 px on the first lit picture). The song's wait hides it in the game unless $7F01CF bit 6 is set, so the check pokes it, and `$7F0000` for Y's story gate. Met on the way: with nobody to exchange C2/C823 stores $40 in `$0F0D`, and C2/C998 `LDA $2980,X` reads the member's number at $29C0 (0 here, Crono), who walks; the port refused a cell past 8 (231-323 px from the second lit picture on).",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "        fm->menuShellP = 16 + (!fm->menuExchOn && (fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2);",
+          "replace": "        fm->menuShellP = 16 + ((fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2);   /* MUT: the X menu's tab prices the exchange */",
+          "why": "C2/CA2D and C2/CA33 are screen $07's own, on every visit"
+        },
+        {
+          "file": "src/menu.c",
+          "find": "  if (!h || !h->mem || cell < 0) return;\n  int e = h->mem[BR_PARTY_CHAR_ID + cell];",
+          "replace": "  if (!h || !h->mem || cell < 0 || cell > 8) return;   /* MUT: the roster's nine cells alone */\n  int e = h->mem[BR_PARTY_CHAR_ID + cell];",
+          "why": "C2/C998 indexes $2980 with whatever `$0F0D` holds, $40 included"
+        }
+      ]
+    },
+    {
       "name": "ow-menu-opens-on-the-leads-input-frame-vs-cartridge",
       "tier": "full",
       "argv": [
