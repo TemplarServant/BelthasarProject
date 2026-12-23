@@ -57,7 +57,7 @@ void battleDemoTurn(CtBattleHost* h) {
   if (seat > 2) return;                                                         // C1/85C0 BRA ->860A
   if (!((s[BR_CMD_RECORD + seat * 7] ^ s[BR_CMD_PENDING + seat]) & 0x80)) return;             // C1/85C2-85C8 EOR / BPL
   // C1/B967: $AF22 = 1, then the first record from $B18B on (wrapping) whose byte 0 has bit 6 set.
-  s[0xAF22] = 1;
+  s[BR_PC_ACTION_OPEN] = 1;
   int who = -1;
   for (int k = 0; k < 3 && who < 0; k++) {
     int q = (seat + k) % 3;
@@ -163,7 +163,7 @@ static void battleTargetCancel(CtBattleHost* h) {
   uint8_t* s = h->mem;
   s[BR_TARGET_CURSOR] = 0; s[0x960E] = 0; s[BR_TARGET_SELECT_OPEN] = 0;
   if (s[BR_MENU_SUBMODE_STASH]) {
-    s[BR_MENU_SUBMODE] = (uint8_t)(s[BR_MENU_SUBMODE_STASH] - 1); s[0xA09A] = 0; s[BR_MENU_SUBMODE_STASH] = 0;
+    s[BR_MENU_SUBMODE] = (uint8_t)(s[BR_MENU_SUBMODE_STASH] - 1); s[BR_PARTY_WINDOW_SHOWN] = 0; s[BR_MENU_SUBMODE_STASH] = 0;
     if (s[BR_MENU_SUBMODE] != 1) {
       for (int i = 0; i < 0x180; i++) s[BR_STRIP_FRAME + i] = (uint8_t)bsRom8(ROM_BS_D1(0x5BD0) + i);
       s[BR_ITEM_SCROLL_DRAWN] = 0xFF; s[BR_STRIP_UPLOAD_REQ]++;
@@ -208,7 +208,7 @@ static int battlePcTargetOpen(CtBattleHost* h, int caster) {
   // bottom window to the party's -- `$A86B := $95DB + 1` (the submenu to come back to), `STZ $95DB`, `$A6DF := FE`,
   // `INC $A09A`, C1/1C3A's frame base; the list is the same as without the bit. It runs before the veto (law 8).
   if ((s[BR_TARGET_GROUP] & 0x80) && !s[BR_MENU_SUBMODE_STASH]) {
-    s[BR_MENU_SUBMODE_STASH] = (uint8_t)(s[BR_MENU_SUBMODE] + 1); s[BR_MENU_SUBMODE] = 0; s[BR_READY_HEAD_DRAWN] = 0xFE; s[0xA09A]++;
+    s[BR_MENU_SUBMODE_STASH] = (uint8_t)(s[BR_MENU_SUBMODE] + 1); s[BR_MENU_SUBMODE] = 0; s[BR_READY_HEAD_DRAWN] = 0xFE; s[BR_PARTY_WINDOW_SHOWN]++;
     battleHudChromeBase(s);                                     // C1/1FB9 JSR C1/1C3A
   }
   s[BR_TARGET_CURSOR] = 0;
@@ -305,7 +305,7 @@ static void battleCommitPcAction(CtBattleHost* h, int atk) {
   { int nh = -1; for (int k = 0; k < 3; k++) if (s[BR_READY_QUEUE + k] != 0xFF) { nh = k; break; }
     s[BR_READY_QUEUE_HEAD] = (nh >= 0) ? (uint8_t)nh : 0xFF;
     s[BR_CURRENT_CHOOSER] = (nh >= 0) ? (uint8_t)nh : 0xFF; }         // advance head/current ($A6DD/$95D5, C1/1732/1735)
-  s[0xA862] = 0; s[BR_ATB_WAIT_FREEZE] = 0;                           // C1/1745 STZ $A862 / C1/1748 STZ $99E0 (the Wait gate drops)
+  s[BR_TECH_LIST_BUILDING] = 0; s[BR_ATB_WAIT_FREEZE] = 0;                           // C1/1745 STZ $A862 / C1/1748 STZ $99E0 (the Wait gate drops)
   // C1/16DA-16F2 and C1/1713: the chooser's seat into the confirm FIFO at `$99D8`, its record's first byte from queued
   // (81) to confirmed (`AND #7F / ORA #40`: 41), `INC $99D8`.
   // The rest of the record, C1/16F5-1710: +1 = `$80 | $9F38,Y` (the command's class: 80 Att, C1/162E; 20 Tech, C1/167F;
@@ -596,7 +596,7 @@ void battleTechBootRecords(CtBattleHost* h) {
 // The cursor $95DF,seat and the scroll $95EB,seat are not reset.
 static void battleTechOpen(CtBattleHost* h, int seat) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
-  s[BR_TECH_CURSOR_REC + 4] = 0xFF; s[0xA09A] = 0; s[BR_TECH_ROWS_READY] = 0;
+  s[BR_TECH_CURSOR_REC + 4] = 0xFF; s[BR_PARTY_WINDOW_SHOWN] = 0; s[BR_TECH_ROWS_READY] = 0;
   int b = battleTechListBase(rom, seat);
   for (int i = 0; i < 20; i++) { int v = s[BR_TECH_LIST + b + i]; s[BR_TECH_ROW_SELECTABLE + i] = (uint8_t)((v >= 0xFB) ? 0 : 1); }
   s[BR_CMD_KIND_CHOSEN] = 1; s[BR_MENU_SUBMODE] = 1; s[0xA869] = 0; s[BR_TECH_STRIP_REDRAW_REQ]++;
@@ -1016,7 +1016,7 @@ static void battleMenuInput(CtBattleHost* h, int cur, BattleMenuKey k, const cha
     battleNav(h, cur, k.up, k.dn, 0, 0);                         // C1/1250 / C1/1264 (the repeat is CD/0340's)
     if (k.up || k.dn) s[BR_CMD_HAND_REDRAW_REQ]++;                               // C1/125E / C1/1275 `INC $A43F`: the next head's C1/0872
     if (s[BR_CMD_CURSOR + cur] != oldCur) battleTrace(h, "cursor");
-    if (k.a) s[0xA0D7] = 0xFF;                                   // C1/127B `LDA #FF / STA $A0D7`
+    if (k.a) s[BR_TARGET_ROW_DRAWN] = 0xFF;                                   // C1/127B `LDA #FF / STA $A0D7`
     if (k.a && s[BR_CMD_CURSOR + cur] == 0) {                                 // C1/127B -> C1/129C: Att opens the target select
       s[BR_CMD_HAND_REDRAW_REQ] += 2;                                            //   C1/12A2 / C1/12A5 `INC $A43F` twice (the hand goes)
       int tgt = battleFirstEnemy(s);
@@ -1039,7 +1039,7 @@ static void battleMenuInput(CtBattleHost* h, int cur, BattleMenuKey k, const cha
       }
     } else if (k.a && s[BR_CMD_CURSOR + cur] == 2) {                    // C1/12ED: the Item list
       if (!s[BR_CMD_VETO_FLAGS]) {                                          //   `LDA $A0A7 / BNE` (the whole byte, not bit 0)
-        s[0xA09A] = 0;                                           //   C1/12F2
+        s[BR_PARTY_WINDOW_SHOWN] = 0;                                           //   C1/12F2
         h->itemOpen = 1; s[BR_MENU_SUBMODE] = 2;                          // the list opens at `$95E6` (C1/12FA,
         s[BR_CMD_KIND_CHOSEN] = 2;                                           //   C1/095D): $95E5/$95E6 are not cleared here
         bsItemList(s, s[BR_ITEM_SCROLL]);                                //   C1/12FF JSR C1/095D: the list's image,

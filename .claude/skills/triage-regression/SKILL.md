@@ -22,10 +22,20 @@ Classify:
 
 ## Step 2 — bisect YOUR change, not the check
 
-Stash/revert your hunks one group at a time and re-run `--only <check>`. The
-guilty hunk names the mechanism you disturbed. If the working tree is clean and
-the red appeared over time: `git bisect` with `python tools/regress.py --only
-<check>` as the test (checks are fast with --only).
+Revert your hunks one group at a time and re-run `--only <check>`. The guilty hunk
+names the mechanism you disturbed. Other sessions may have edits in the same checkout,
+so do not use `git stash` there: save a patch (`git diff -- <files>`), delete from it
+every hunk that is not yours, and take your hunks out and back with `git apply -R` /
+`git apply`. If you cannot tell whose a hunk is, bisect in a separate clone. Rebuild
+after each step.
+
+If the working tree is clean and the red appeared over time: `git bisect` in a separate
+clone that has the ROM and `saves/`, never in the shared checkout, with `python
+tools/regress.py --build --only <check>` as the test. Without `--build` every step
+grades the exe already in `build/`. If the build fails or the check does not exist yet
+at a commit, mark it `git bisect skip`: regress.py's exit code does not tell those from
+a red check, so do not hand it to `git bisect run` as is. Look at the check's `timeout_s` first: some take
+over an hour per step.
 
 ## Step 3 — find the frame-level truth in the oracle
 
@@ -58,6 +68,4 @@ relevant `disasm/notes/*.md` dossier so the next model doesn't re-learn it.
 If a commit/memory claims a number ("270/270 byte-exact") and the current build
 prints something else consistently (3+ runs): do NOT assume either side. Pin the
 OBSERVED value as an "UNDER INVESTIGATION" baseline (notes say both numbers),
-report the conflict, and treat resolving it as its own derivation task. This has
-happened (playermove 269/270 vs recorded 270/270) — the suite now freezes such
-baselines so they cannot rot further while unresolved.
+report the conflict, and treat resolving it as its own derivation task.

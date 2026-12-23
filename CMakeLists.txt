@@ -58,13 +58,13 @@ set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.
 # seq_ppu.c, seq_xlat.c, hdma_table.c, wipe.c, touchpad.c) stand where they always stood, outside the named lists, so
 # grouping them by subsystem would move code in the image.
 set(CT_FIELD_SRC src/field.c src/map_layers.c src/field_modes.c src/field_treasure.c src/field_window.c src/field_sfx.c src/field_caption.c src/field_winrom.c src/field_collide.c src/field_wide.c src/field_sprite.c src/field_hd.c src/sheet.c src/field_tilecopy.c src/field_load.c src/field_battle.c src/field_pad.c src/field_lock.c src/field_menu.c src/field_setup.c src/field_tests.c src/field_menuloop.c src/field_worldloop.c src/field_audioloop.c src/field_bcompose.c src/field_bpieces_cmp.c src/field_bpieces_oam.c src/field_tall.c src/field_frameloop.c src/field_flow.c src/field_nmi.c src/field_sound.c src/field_scene.c src/field_state.c src/field_frames.c src/field_menubuf.c src/battle_draw.c src/battle_pieces.c src/host_world.c src/world_pic.c src/host_text.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c ${CT_SRC_SOUND}
-                 src/title_intro.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
+                 src/title_intro.c src/title_pic.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
                  src/touchpad.c ${SNES_SRC} src/crash_report.c)
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
 # wide picture): drawn on every core -- MSVC's /openmp and gcc's -fopenmp below, Android's -fopenmp
-# (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_intro.c includes title_intro_mods.c),
+# (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_pic.c includes title_intro_mods.c),
 # and field.c for main()'s OMP_WAIT_POLICY.
-set(CT_OMP_SRC src/title_intro.c src/fieldnative.c src/field.c src/seq_pic.c src/world_pic.c)
+set(CT_OMP_SRC src/title_pic.c src/fieldnative.c src/field.c src/seq_pic.c src/world_pic.c)
 
 # THE F1 OPTIONS OVERLAY's library (Dear ImGui -- tools/get_imgui.ps1 puts it in third_party/imgui, git-ignored like
 # SDL2): its core and the SDL / SDL_Renderer / OpenGL backends, the same on the desktop and on Android.

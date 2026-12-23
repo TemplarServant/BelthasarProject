@@ -572,6 +572,32 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld
   else                    { CtMenuChrome(fm->fb, fm->menuScreen, fm->menuOpt, 0); CtMenuRenderPlaceholder(mh, fm->fb, fm->menuScreen); }
 }
 
+// C2/A051's head (2A054-2A07A), the member window as the Equip tab's builder leaves it: $0FC4 = $85 - 3 (or 0), $0413 <=
+// $0FC4, $54 = $0412 held below $73; then $71 = row + scroll (2A1B5, 2A242).
+static void menuEquipWindow(FieldMain* fm) {
+  uint8_t* m = fm->s7;
+  int max = m[MR_MEMBER_LIST_COUNT] > 3 ? m[MR_MEMBER_LIST_COUNT] - 3 : 0, n = m[MR_ACTIVE_MEMBER_COUNT];
+  m[MR_EQUIP_MEMBER_SCROLL_MAX] = (uint8_t)max;
+  if (m[MR_EQUIP_MEMBER_SCROLL] > max) m[MR_EQUIP_MEMBER_SCROLL] = (uint8_t)max;
+  int row = m[MR_EQUIP_MEMBER_ROW];
+  if (row >= n) row = n ? n - 1 : 0;
+  m[MR_EQUIP_MEMBER_ROW] = (uint8_t)row;
+  m[0x0071] = (uint8_t)(row + m[MR_EQUIP_MEMBER_SCROLL]);
+  fm->menuStatSlot = m[MR_ROSTER_SLOT + m[0x0071]];      // (the $2980 slot the rest of the port keys on)
+  fm->menuStat0412 = fm->menuStatDimSlot = row;          // (rows of the window from here on)
+}
+// The ribbon's substate 0 (C2/99EA-9A0D): the remembered member, row + scroll, becomes the row of a window at its top;
+// past the third row it is forgotten. The Tech's pair $0419 / $041A alike. Then the Equip tab's build.
+void menuRibbonMembers(FieldMain* fm) {
+  uint8_t* m = fm->s7;
+  uint8_t eq = (uint8_t)(m[MR_EQUIP_MEMBER_ROW] + m[MR_EQUIP_MEMBER_SCROLL]);
+  uint8_t te = (uint8_t)(m[MR_TECH_MEMBER_ROW] + m[MR_TECH_MEMBER_SCROLL]);
+  m[MR_EQUIP_MEMBER_ROW] = eq < 3 ? eq : 0; m[MR_EQUIP_MEMBER_SCROLL] = 0;
+  m[MR_TECH_MEMBER_ROW] = te < 3 ? te : 0; m[MR_TECH_MEMBER_SCROLL] = 0;
+  fm->menuStat0412 = fm->menuStatDimSlot = m[MR_EQUIP_MEMBER_ROW];
+  if (fm->menuOpt == 0) menuEquipWindow(fm);             // C2/9A13 JSR C2/9B54 -> C2/A051
+}
+
 // the menu's input: the ribbon and every screen's cursor. Moved out of fieldMenuShellFrame unchanged (D8).
 void fieldMenuInput(FieldMain* fm) {
   {                                                    // ribbon input. L/R move the cursor
@@ -630,15 +656,8 @@ void fieldMenuInput(FieldMain* fm) {
                                fm->menuStat0412 = fm->menuStatDimSlot = fm->s7[MR_TECH_MEMBER_ROW];
                                fm->s7[0x0D78] = 0xFF; fm->menuTechFresh = 1;   // C2/B98F STA $0D78; no list until the
                                g_strN = 0; g_strRun = 0; }             //   next frame's C2/BC6F ($84 = FF)
-        if (fm->menuScreen == 1) {                         // C2/A051: the member window -- $0FC4 = $85 - 3 (or 0),
-          int fc4 = fm->s7[MR_MEMBER_LIST_COUNT] > 3 ? fm->s7[MR_MEMBER_LIST_COUNT] - 3 : 0;   //   $0413 <= $0FC4, $54 = $0412 below $73
-          fm->s7[MR_EQUIP_MEMBER_SCROLL_MAX] = (uint8_t)fc4;
-          if (fm->s7[MR_EQUIP_MEMBER_SCROLL] > fc4) fm->s7[MR_EQUIP_MEMBER_SCROLL] = (uint8_t)fc4;
-          int row = fm->s7[MR_EQUIP_MEMBER_ROW];
-          if (row >= fm->s7[MR_ACTIVE_MEMBER_COUNT]) row = fm->s7[MR_ACTIVE_MEMBER_COUNT] ? fm->s7[MR_ACTIVE_MEMBER_COUNT] - 1 : 0;
-          fm->s7[MR_EQUIP_MEMBER_ROW] = (uint8_t)row; fm->s7[0x0071] = (uint8_t)(row + fm->s7[MR_EQUIP_MEMBER_SCROLL]);   // C2/A152 $71
-          fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[0x0071]];      // (the $2980 slot the rest of the port keys on)
-          fm->menuStat0412 = fm->menuStatDimSlot = row;        // (rows of the window from here on)
+        if (fm->menuScreen == 1) {
+          menuEquipWindow(fm);
           menuMemberScrollbar(fm->s7, &fm->menuSbTask);        // C2/A15D JSR C2/A170
         }
         if (fm->menuScreen == 1 || fm->menuScreen == 3)        //   4 Config/5 Form/6 Save). Char-select (1/3) enters
@@ -943,12 +962,6 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
       }
       if (fm->menuOpt != optWas) fm->menuSaveHoverPanel = -1;  // a moved ribbon builds its preview afresh
       if (fm->menuOpt != optWas) fm->s7[MR_RIBBON_OPTION] = (uint8_t)fm->menuOpt;   // C2/9A45 STA $0411
-      if (!fm->s7[MR_CFG_WORK + 2]) {                             // changing tab resets the char-select cursor to the
-        fm->menuStatSlot = 0;                            //   lead (so returning to Equip defaults to char 0) --
-        for (int k = 0; k < 3; k++)                  //   unless the Config's cursor memory (C2/9A48 `LDA $0D88`)
-          if (!(fm->s7[BR_PARTY_CHAR_ID + k] & 0x80)) { fm->menuStatSlot = k; break; }
-        fm->menuStat0412 = fm->menuStatDimSlot = fm->menuStatSlot;
-      }
       // C2/9A2F BNE ->9A45 / C2/9A45 STA $0411 / C2/9A73 JSR C2/EAC2: the blip belongs to the tab changing, not
       // to the press (Up/Down never move $54: the nav records at $7E:9382). C2/9A70 JSR C2/9B54 builds the new
       // tab's hover with yields; the picture keeps the old hover until then and the blip follows the builder.
@@ -956,6 +969,8 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
       if (fm->menuOpt != optWas && !fm->s7[MR_CFG_WORK + 2])          // C2/9A48: unless $0D88, the move forgets every screen's
         for (int k = 0x0412; k <= 0x041A; k++)       //   cursor -- STZ $0415 $0416 $0412 $0413 $0417 $0418 $0419
           if (k != 0x0414) fm->s7[k] = 0;                //   $041A (the Tech tab too: its preview then shows tab 0)
+      if (fm->menuOpt != optWas) { fm->menuStat0412 = fm->menuStatDimSlot = fm->s7[MR_EQUIP_MEMBER_ROW];
+                               if (fm->menuOpt == 0) menuEquipWindow(fm); }                  // C2/9A70 -> C2/9B54 -> C2/A051
       if (fm->menuOpt != optWas) { fm->s7[0x007F] = fm->s7[0x0080] = 0; }   // C2/9A65 STZ $7F / $80
       if (fm->menuOpt != optWas) mbTabStart(fm->s7, fm->menuOpt);   // C2/9A70 JSR C2/9B54, to the builder's first yield
       if (fm->menuOpt != optWas) { fm->menuOptShown = optWas; fm->menuRibbonWait = (fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2;

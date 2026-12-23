@@ -226,11 +226,12 @@ void CtHdWithout(CtHdFrame* h, const CtMotFrame* m, const uint8_t* fb, int k) {
 void CtHdEach(CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, const CtHdDot* d), void* to) {
   for (int i = 0; i < 256; i++) {
     const int vis = s->vis[i], p = hdPixel(h, s, i);
-    if (p < 0 || (vis == CT_HDV_HOLE && (h->cover[p] & CT_HDC_LEVEL))) continue;
+    if (p < 0) continue;
+    const int hole = vis != CT_HDV_HOLE ? 0 : h->cover[p] & CT_HDC_LEVEL ? 2 : 1;
     for (int y = 0; y < k; y++)
       for (int x = 0; x < k; x++) {
         uint8_t rgb[3], mixed[3];
-        CtHdDot d = { (p % h->w) * k + x, (p / h->w) * k + y, hdSample(s, i, k, y, x, rgb), s->tag, vis == CT_HDV_HOLE, rgb };
+        CtHdDot d = { (p % h->w) * k + x, (p / h->w) * k + y, hdSample(s, i, k, y, x, rgb), s->tag, hole, rgb };
         if (!d.alpha) continue;
         if (d.hole) d.rgb = h->under + p * 3;
         else if (s->prio == 3) d.own |= CT_MOT_FRONT;

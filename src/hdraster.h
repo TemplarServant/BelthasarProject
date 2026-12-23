@@ -87,7 +87,7 @@ static inline int CtHdTakes(const CtHdFrame* h, int own) {   // is it a pixel of
 enum { CT_HD_AWAY = 0xFE };
 void CtHdWithout(CtHdFrame* h, const CtMotFrame* m, const uint8_t* fb, int k);
 // Every pixel of a replaced sprite's art, covered or not, on the picture k times the size, where the frame has it. `hole`: the
-// map's pixel, which wins over the sprite and over those behind it.
+// map's pixel, which wins over the sprite and over those behind it (2: where the priority foreground covers it too).
 typedef struct CtHdDot { int X, Y, alpha, own, hole; const uint8_t* rgb; } CtHdDot;
 void CtHdEach(CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, const CtHdDot* d), void* to);
 #endif

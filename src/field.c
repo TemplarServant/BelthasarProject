@@ -59,6 +59,7 @@
 #include "menu_cost.h"         // the menu open's NMI-off stretch, priced
 #include "field_cost.h"        // the reload after a menu close, priced (C0/01A5, C0/286C)
 #include "title_intro.h"        // the X-button menu entry (C0/192F -> C2/8000 mode 1)
+#include "title_pic.h"          // the title's drawer
 #include "audio.h"       // sound: driver upload, $2140-43 ports
 #include "seq_xlat.h"    // $C3 stages translated from the ROM
 #include "wipe.h"        // window wipe C3/01E4, C3/02DD; overworld window object C6/E241
@@ -858,10 +859,10 @@ static void hostUpload(CtPresenter* pr, const uint8_t* pic, int w, int h) {
   CtPresentSetPicSize(pr, w, h); CtPresentUpload(pr, pic);
   g_hostLastUp = pic; g_hostLastUpW = w; g_hostLastUpH = h;
 }
-// The title sequence's own picture (title_intro.h CtTitleIntroRenderEx): when a frame was the $C3 machine's, the host
+// The title sequence's own picture (title_pic.h CtTitleIntroRenderEx): when a frame was the $C3 machine's, the host
 // draws it itself at the options -- the mode-7 pendulum past the 256 columns (the widescreen), at k x, and between two
-// frames with the matrix interpolated. g_hostTi is that frame's machine; g_hostTiPrev the latch the frame before it drew.
-static const CtTitleIntro* g_hostTi;
+// frames with the matrix interpolated. g_hostTi is that frame's part; g_hostTiPrev the places the frame before it had.
+static const CtFrameTitle* g_hostTi;
 // A sequence stage's picture between two frames (the frames between, a mod; seq_pic.h CtSeqPicBetween): the records of this
 // frame and the one before, the stage's memories, and whether this frame's picture is one the drawer reproduces (it redrew
 // it at t = 256 and got the frame, byte for byte -- else the frame is shown still, as before).
@@ -870,7 +871,7 @@ const CtSeqPic* g_hostSeqMem; static int g_hostSeqOk;
 static uint8_t g_hostSeqBuf[FIELD_WMAX * CAMH * 3];
 static uint8_t* g_hostSeqK; static size_t g_hostSeqKN;   // (the picture at k x, CtSeqPicBetweenK)
 static const CtSeqPicRec* hostSeqPrev(void) { return &g_seqRecs[g_seqRecIdx ^ 1]; }   // (not valid when that present drew no stage)
-static struct CtTiLatch g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
+static CtFrameTitleMove g_hostTiPrev; static int g_hostTiPrevOk, g_hostTiChain;
 // CT_TALL_NOTITLE (measurement): the title's taller picture with black bands, as before R6.
 static int tallNoTitle(void) { static int v = -1; if (v < 0) v = getenv("CT_TALL_NOTITLE") ? 1 : 0; return v; }
 static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t, int interp) {
@@ -949,15 +950,16 @@ static void hostUpShot(int frameNo) {
       if (f) { uint32_t wh[2] = { (uint32_t)g_hostLastUpW, (uint32_t)g_hostLastUpH }; fwrite(wh, 4, 2, f); fwrite(g_hostLastUp, 1, n, f); fclose(f); }
     }
 }
-// This frame's picture is the title machine's: the latch it drew from, and the one before it (if that frame drew it too).
-void hostTitleDrew(const CtTitleIntro* ti) {
-  static struct CtTiLatch last; static int lastOk;
+// This frame's picture is the title machine's: the part it was drawn from, and the places of the one before it (if that
+// frame drew it too).
+void hostTitleDrew(const CtFrameTitle* ti) {
+  static CtFrameTitleMove last; static int lastOk;
   if (!g_hostTiChain) lastOk = 0;                  // (the chain broke: the frame before drew no title)
   { static int lastMode = -1;                      // ...or another BG mode: the pendulum's mode 7 -> the logo's mode 2 --
     if (ti->mode != lastMode) lastOk = 0;          //   its BG1 scroll is another layer's, and a frame between drew the
     lastMode = ti->mode; }                         //   parked TRIGGER halfway onto the screen (a flash)
   g_hostTiPrev = last; g_hostTiPrevOk = lastOk;
-  last = ti->l; lastOk = 1;
+  last = ti->at; lastOk = 1;
   g_hostTi = ti;
   if (getenv("CT_TITLEEX_CHECK")) {                // (check) the host's render at 1x, no shift, no motion == the ROM's picture
     static uint8_t a[CAMW * CAMH * 3], b[CAMW * CAMH * 3]; static long frames, bad, px;
@@ -981,7 +983,7 @@ void hostTitleDrew(const CtTitleIntro* ti) {
         if (memcmp(cur + i * 3, last + i * 3, 3)) moved++;
       }
     }
-    printf("titletrace: %d mode %d bg1h %d bg1v %d tm %02X moved %ld half-odd %ld\n", n++, ti->mode, ti->l.bg1h, ti->l.bg1v, ti->tm, moved, odd); }
+    printf("titletrace: %d mode %d bg1h %d bg1v %d tm %02X moved %ld half-odd %ld\n", n++, ti->mode, ti->at.bg1h, ti->at.bg1v, ti->tm, moved, odd); }
   if (getenv("CT_TITLEEX_BENCH")) {                // (probe) the host's render at 4x, 16:9 wide, between two frames: ms a render
     static uint8_t* big; static double ms[8]; static int n[8];
     const int W = 398, k = 4, md = ti->mode & 7;
@@ -3445,6 +3447,9 @@ int main(int argc, char** argv) {
         }
         pLoc = loc; pFr = fm->frameNo; pBr = br;
       } }
+    CtStencilSrc oStenSrc = ctFrameMapStencil(map);
+    if (map->cov && map->covW == map->W && map->covH == map->H && map->mainLvl)   // (the bake's own size: the level map is the base's)
+      oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? map->subLvl : map->mainLvl;
     // The field's sprites, from the OAM mirror over the map (a location with no script, or a run with no ROM image, has no
     // OAM built: the map alone).
     static CtFrameObjs fo;                                   // (the frame's sprite part: all the pass reads)
@@ -3453,12 +3458,9 @@ int main(int argc, char** argv) {
       fieldFrameObjsFill(&fo, fm->f.vm, NULL, NULL, NULL, 0);
       if (hd) fieldHdFrame(fm, map, hd, &fo, viewX);
     }
-    fieldWideObjsDraw(fm, map, &g_frameWin, hd);
+    fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc, hd);
     if (oamOn) {
       fieldSpriteOwners(fm);
-      CtStencilSrc oStenSrc = ctFrameMapStencil(map);
-      if (map->cov && map->covW == map->W && map->covH == map->H && map->mainLvl)   // (the bake's own size: the level map is the base's)
-        oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? map->subLvl : map->mainLvl;
       fieldObjIdCheck(&fo, &fm->assets, fm->frameNo, fm->scene);
       CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
       fieldOamDraw(&fo, fm->fb, fm->front, viewX, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);

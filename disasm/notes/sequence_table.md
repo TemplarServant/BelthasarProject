@@ -246,7 +246,7 @@ return and jumps to C0:0000 (v 231), and C0/0B4E stores `$2100 = 80` before line
 the rule's cartridge (`--monitor 7E038D:3,7E0000:1`, the page before 0A5): `$038D` 02 at c5587, 01
 at c5588, 00 with `$00` = 01 at c5589. c5588 shows level 2 and c5589 is black. The same holds on
 all five pages of the lap: the cartridge capture's last lit frame has max 31, then black. The port
-showed level 1 for one frame on each page (`ctTaskFadeOut` now blanks `t->l.bri` in that vblank).
+showed level 1 for one frame on each page (`ctTaskFadeOut` now blanks `t->pic.bri` in that vblank).
 
 ### 6.5 ⭐ The page counter survives the reboot
 
@@ -445,6 +445,11 @@ and reads the product back at `$2134`, then does it again with `$3465` (sine). T
 both trig routines.
 
 ### 8.3 What landed: HDMA and the windows
+
+> 2026-12-22: history. Entries 0 and 3 have had stages and drawers of their own since (`seq_racepic.c`, `seq_entry3pic.c`,
+> over `seq_pic.c`), whose pictures are compared with the cartridge's. The title and the credits, all that this machine
+> still runs, use neither HDMA nor windows, so the walker, the windows and their check `seq-hdma-walker-vs-oracle` are
+> gone from it; the drawer is `src/title_pic.c`.
 
 `src/title_intro.c` now renders from a **per-line register file** seeded from the vblank latch, and
 the HDMA walker rewrites it exactly where the hardware would. Transliterated from `snes/dma.c`:

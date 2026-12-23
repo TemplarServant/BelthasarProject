@@ -2,6 +2,7 @@
 #include "motion.h"
 #include "field_ram.h"
 #include "hdraster.h"
+#include "menu_ram.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -28,8 +29,8 @@ int CtMotSprite(CtMotFrame* m, int key, int x, int y) {
   m->sprKey[m->nspr] = key; m->sprX[m->nspr] = x; m->sprY[m->nspr] = y;
   m->sprWx[m->nspr] = m->sprWy[m->nspr] = -1;
   if (m->w7 && key >= 0 && key < 0x40) {           // (a field object: its 12.4 words)
-    m->sprWx[m->nspr] = m->w7[0x1800 + key * 2] | (m->w7[0x1801 + key * 2] << 8);
-    m->sprWy[m->nspr] = m->w7[0x1880 + key * 2] | (m->w7[0x1881 + key * 2] << 8);
+    m->sprWx[m->nspr] = m->w7[MR_FIELD_OBJ_X + key * 2] | (m->w7[MR_FIELD_OBJ_X + 1 + key * 2] << 8);
+    m->sprWy[m->nspr] = m->w7[MR_FIELD_OBJ_Y + key * 2] | (m->w7[MR_FIELD_OBJ_Y + 1 + key * 2] << 8);
   }
   return CT_MOT_SPR + m->nspr++;
 }
@@ -300,6 +301,7 @@ static int wins(int a, int b) {                    // does owner `a` cover owner
 typedef struct { uint8_t* out, * depth; int W, H, bright; const int* sx, * sy; } MotPut;
 static void motPut(void* to, const CtHdDot* d) {
   const MotPut* m = (const MotPut*)to;
+  if (d->hole == 2) return;                               // (what the map shows there is in place, and its own)
   const int X = d->X + m->sx[d->own & 0x7F], Y = d->Y + m->sy[d->own & 0x7F];
   if ((unsigned)X >= (unsigned)m->W || (unsigned)Y >= (unsigned)m->H) return;
   const size_t q = (size_t)Y * m->W + X;

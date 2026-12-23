@@ -97,7 +97,7 @@ No battle item is open. Closed:
 
 Closed:
 
-- F1, the location-load clock: *timing*, kept by the owner's decision (2026-12-10, #23; CLAUDE.md "NO EMULATION", [DECISIONS.md](DECISIONS.md#2026-10-09-no-emulation-in-the-port)). A load may run one or two frames long; [field_load_cost.md](../disasm/notes/field_load_cost.md), [attract_leg_clock.md](../disasm/notes/attract_leg_clock.md) sec. 7.
+- F1, the location-load clock: *timing*, kept by the owner's decision (2026-12-10, #23; CLAUDE.md "No emulation", [DECISIONS.md](DECISIONS.md#2026-10-09-no-emulation-in-the-port)). A load may run one or two frames long; [field_load_cost.md](../disasm/notes/field_load_cost.md), [attract_leg_clock.md](../disasm/notes/attract_leg_clock.md) sec. 7.
 - F2, location 0E6's Robo idle (2026-10-18; [party_follower_ring.md](../disasm/notes/party_follower_ring.md), `attract-0e6-robo-idle-on-the-b0s-dispatch-vs-rule-cartridge`).
 - F3, location 120's text box on the stairs (2026-10-18; [field_tick.md](../disasm/notes/field_tick.md)).
 - F4, the attract audit from boot: one event left, a frame of loc 0AD's fight-exit upload, the 2026-11-07 timing class (2026-12-12; [battle_end.md](../disasm/notes/battle_end.md), `attract-audit-from-boot-one-timing-event-vs-rule-cartridge`).
