@@ -16,7 +16,6 @@
 #include "tables/menu_arrow.h"   // the ribbon selection cursor arrow (OBJ tile 0x22, 16x16, pal7)
 #include "tables/menu_saveform.h" // Save-screen (opt5) BG palette: the slot buttons' grey-marble CGRAM
 #include "tables/menu_opt0.h"     // opt0 Equip/Status detail: element plaques + 48x48 portrait + equip icons
-#include "tables/menu_configgrid.h" // Config screen icon grid: 10 setting icons + checkboxes + speed faces (RGBA)
 #include "tables/menu_itemoverlay.h" // the Item target overlay's BG2 window cells ($FF:C0A6, captured from VRAM)
 #include "tables/menu_itemdetail.h" // Item screen: the grey selection hand cursor (OBJ tile 0x20, pal0, RGBA)
 #include "tables/menu_tech.h"     // Tech screen Single/Dual/Triple category tabs (BG1 tiles 0x164-0x16F)
@@ -490,24 +489,6 @@ int CtMenuConfigFrame(uint8_t* mem, int* cell, int* sub, CtMenuConfigIO* io) {
   return 0;
 }
 
-// Draw a "12345678" number strip (n digits, 8 px pitch) at (sx,sy): all in the light dim ramp (drawGlyphDim2), then
-// the current value cv (1..n) redrawn bright (pal0).
-static void mCfgStrip(const CtMenuHost* h, uint8_t* fb, int sx, int sy, int cv, int n) {
-  mDim = 2;
-  for (int d = 1; d <= n; d++) { char s[2] = { (char)('0' + d), 0 }; mText(h, fb, s, sx + (d - 1) * 8, sy); }
-  mDim = 0;
-  if (cv >= 1 && cv <= n) { char s[2] = { (char)('0' + cv), 0 }; mText(h, fb, s, sx + (cv - 1) * 8, sy); }
-}
-// Config (opt3): left = a 2 x 5 grid of 16x16 setting icons with checkboxes, right = the value panel; names and values
-// from CtMenuConfigItem. The bottom bar: C2/C4BC -> C2/F943 renders the name through the VWF and places the value two
-// tiles past the pen's tile (2F9ED: ($0DD2 & F8) / 4 + 2 -> $0DC1); the value is yellow. menu_phase2.md.
-static const uint8_t ctMenuVwfYellow[4][3] = { {0,0,0}, {33,33,0}, {140,74,0}, {255,255,0} };
-// Both renderers ink from the y they are handed (the bar's ink rows 188..196).
-void mBarVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y,
-                    const uint8_t tone[4][3]) {
-  if (h->vwfDraw) { h->vwfDraw(fb, s, x, y, tone); return; }
-  mText(h, fb, s, x, y);            // no VWF on this host -> the 8x8 menu font
-}
 // $0DCF of setting `idx`: the value string's index (C2/C4BC: $0D86[C2C4F9[idx]] + C2C505[idx]).
 int CtMenuConfigBarVal(const CtMenuHost* h, int idx) {
   if (!h || idx < 0 || idx >= CT_MENU_CONFIG_COUNT) return 0;
@@ -518,30 +499,20 @@ int CtMenuConfigBarVal(const CtMenuHost* h, int idx) {
   else { mCfgUnpack(h->mem, fallback); cv = fallback[off]; }
   return (base + cv) & 0xFF;
 }
-void CtMenuRenderConfig(const CtMenuHost* h, uint8_t* fb, int cell, int sub, int fresh, int nameN, int valN) {
-  if (!h || !fb) return;
-  (void)sub;                                   /* the substate only decides which panel the hand is on,
-                                                  and the cell id already carries that (12-14 / 15-20) */
-  // the background (the BG2 chrome) is laid by the caller (CtMenuChrome)
+// The Config screen this frame: its settings, its hand and its bar, from the WRAM image and `s`.
+void CtMenuConfigFill(const CtMenuHost* h, const CtMenuConfigState* s, CtFrameConfigMenu* f) {
+  memset(f, 0, sizeof *f);
   // cell < 0 = the ribbon's opt-3 hover: the grid is there, but no hand and no bottom bar (the bar is $0417, and its
   // two strings are staged by C2/C4BC, which the screen's handler runs; the ribbon has not entered it yet). Cell/cursor
   // -1 = no cursor, as on the Item, Form and Save previews.
-  int hover = (cell < 0);
+  int cell = s->cell, hover = (cell < 0);
   if (cell < 0) cell = 0;
   else if (cell >= CT_MENU_CONFIG_CELLS) cell = CT_MENU_CONFIG_CELLS - 1;
   // The bottom bar describes $0417, not the cursor: the sub-modes leave it on the cell you came from (5, 7 or 8)
   // while the cursor sits on 10/11, 12-14 or 15-20 (C2/BFDA / C2/C0B0 / C2/C0AE).
   int bar = (h->mem && cell > 11) ? (h->mem[MR_CFG_BAR_CELL] & 0x0F) : cell;
   if (bar >= CT_MENU_CONFIG_COUNT) bar = CT_MENU_CONFIG_COUNT - 1;
-  // -- left grid: 10 cells (cursors 0-9). Col A icon x24/box x40, col B icon x72/box x88; rows y{24..152}.
-  static const uint8_t* const icon[10] = {
-    CFG_ICON_STEREO, CFG_ICON_BATTLEMODE, CFG_ICON_SAVEMENU, CFG_ICON_SAVEBATTLE, CFG_ICON_SAVESKILL,
-    CFG_ICON_BATTLESPEED, CFG_ICON_WINDOWCOLOR, CFG_ICON_BATTLEGAUGE, CFG_ICON_CONTROLPAD, CFG_ICON_SKILLINFO };
-  static const int rowY[5] = { 24, 56, 88, 120, 152 };
   for (int c = 0; c < 10; c++) {
-    int col = c / 5, iy = rowY[c % 5];
-    int ix = col ? 72 : 24, bx = col ? 88 : 40;
-    mBlitRGBA(fb, icon[c], 16, 16, ix, iy);
     // Checkbox (C2/C3E4): tile = $1530 + 4*((C2C42F[i] ^ $0F09[i]) & 1), so the mirror decides, not the setting, and
     // the mirror slot for grid cells 5/6/7 is a sub-mode flag (C2/C43A zeroes $0F0D/$0F0E/$0F0F after the copy).
     // Slot 0's polarity is 1 because "Stereo On" is the zero value. cfgBox maps the grid slot to the ROM's checkbox
@@ -552,64 +523,45 @@ void CtMenuRenderConfig(const CtMenuHost* h, uint8_t* fb, int cell, int sub, int
     int on = cfgPol[bi] & 1;                                           // (no WRAM: the polarity alone)
     if (h->mem) { unsigned a = cfgBoxAddr(bi);                         // the block C2/C3E4 last laid
                   on = (((unsigned)h->mem[a] | ((unsigned)h->mem[a + 1] << 8)) - 0x1530u) >> 2 & 1; }
-    mBlitRGBA(fb, on ? CFG_CHECKBOX_CHECKED : CFG_CHECKBOX_EMPTY, 16, 16, bx, iy);
+    f->box[c] = (uint8_t)on;
   }
-  // -- right value panel: category icons (x120) + value rows. Read the multi-value settings' values.
-  char v5[12], v6[12], v7[12], v8[12], v10[12], v11[12], junk[24];
-  CtMenuConfigItem(h, 5, junk, sizeof junk, v5, sizeof v5);   // Battle Speed
+  // The multi-value settings' values, off their strings ("Off" reads 0).
+  char v6[12], v7[12], v10[12], v11[12], junk[24];
   CtMenuConfigItem(h, 6, junk, sizeof junk, v6, sizeof v6);   // Window Color
   CtMenuConfigItem(h, 7, junk, sizeof junk, v7, sizeof v7);   // Battle Gauge
-  CtMenuConfigItem(h, 8, junk, sizeof junk, v8, sizeof v8);   // Control Pad
   CtMenuConfigItem(h, 10, junk, sizeof junk, v10, sizeof v10); // Battle Gauge Speed
   CtMenuConfigItem(h, 11, junk, sizeof junk, v11, sizeof v11); // Battle Mes. Speed
-  mBlitRGBA(fb, CFG_ICON_BATTLESPEED, 16, 16, 120, 28);      // cassette heads the 3 speed rows
-  mBlitRGBA(fb, CFG_ICON_WINDOWCOLOR, 16, 16, 120, 52);      // window heads the window-color row
-  mBlitRGBA(fb, CFG_ICON_BATTLEGAUGE, 16, 16, 120, 76);      // capsule heads the battle-gauge row
-  mBlitRGBA(fb, CFG_ICON_CONTROLPAD,  16, 16, 120, 100);     // gamepad heads the button map
-  mBlitRGBA(fb, CFG_FACE_LEFT,  16, 8, 136, 24);             // faces flank the Battle-Gauge-Speed strip
-  mBlitRGBA(fb, CFG_FACE_RIGHT, 16, 8, 216, 24);
-  mCfgStrip(h, fb, 152, 24, atoi(v10), 8);                   // Battle Gauge Speed
-  mText(h, fb, "Fast", 144, 32); mText(h, fb, "Slow", 192, 32);  // Battle Speed (no marker: not ported)
-  mCfgStrip(h, fb, 152, 40, atoi(v11), 8);                   // Battle Mes. Speed
-  mCfgStrip(h, fb, 152, 56, atoi(v6), 8);                    // Window Color
-  // Battle Gauge: Off / 1 / 2 on row y80 (its icon at y76).
-  { int bg = atoi(v7);
-    mDim = (bg != 0) ? 2 : 0; mText(h, fb, "Off", 144, 80); mDim = 0;   // same light dim ramp as
-    mDim = (bg != 1) ? 2 : 0; mText(h, fb, "1", 184, 80); mDim = 0;     //   mCfgStrip above
-    mDim = (bg != 2) ? 2 : 0; mText(h, fb, "2", 208, 80); mDim = 0; }
-  // Control Pad button map (the Standard mapping for this state; the letters follow the Control-Pad value).
-  static const char* const bmL[6] = { "Confirm", "Cancel", "Menu", "Dash", "Map", "Warp" };
-  // The right column is the ROM's own buffer: the three words C2/C57A / C2/C5C7 keep at $2E00 + C2:C5A7[row] (the
-  // live map's glyph, then the arrow and the working glyph after an assignment), tiles 26-28 of the row.
-  for (int i = 0; i < 6; i++) { int by = 100 + i * 12;   // the button map, 12 px pitch from y100
-    mText(h, fb, bmL[i], 144, by);
-    if (h->mem) for (int k = 0; k < 3; k++) {
-      unsigned a = CFG_LABEL_BUF + cfgLabelOff(i) + (unsigned)k * 2;
-      mCodeAt(h, fb, h->mem[a], 208 + k * 8, by);      // (tile FF, C2/C57A's 00FF, is the font's blank)
-    } }
-  // -- the hand, placed from the cell's own nav record: its first two bytes are the cursor position (C2/E964 `LDA
-  // $9380,X / STA $0770`), and mHandCursor's sprite inks 3 px inside it.
-  if (!hover) { int hx, hy; CtMenuConfigCellPos(h->mem, cell, &hx, &hy); mHandCursor(h, fb, hx, hy); }
-  // -- bottom bar: the setting $0417 describes -- its icon + name + value.
-  if (hover || fresh) return;                         // the hover and the build frame (C2/C3B5): bare bar row
+  f->windowColour = atoi(v6); f->gauge = atoi(v7); f->gaugeSpeed = atoi(v10); f->messageSpeed = atoi(v11);
+  // The button map's right column is the ROM's own buffer: the three words C2/C57A / C2/C5C7 keep at $2E00 +
+  // C2:C5A7[row] (the live map's glyph, then the arrow and the working glyph after an assignment), tiles 26-28 of the
+  // row (tile FF, C2/C57A's 00FF, is the font's blank).
+  for (int i = 0; i < 6; i++)
+    for (int k = 0; k < 3; k++)
+      f->button[i][k] = h->mem ? h->mem[CFG_LABEL_BUF + cfgLabelOff(i) + (unsigned)k * 2] : 0xFF;
+  // The hand, placed from the cell's own nav record: its first two bytes are the cursor position (C2/E964 `LDA
+  // $9380,X / STA $0770`).
+  if (!hover) { f->hand.on = 1; CtMenuConfigCellPos(h->mem, cell, &f->hand.x, &f->hand.y); }
+  // The bottom bar: the setting $0417 describes -- its icon + name + value.
+  if (hover || s->fresh) return;                      // the hover and the build frame (C2/C3B5): bare bar row
+  f->bar = 1; f->barIcon = -1;
   // C2/C4BC lays the bar's 2x2 icon from FF/D562[$0417]: cells 10 / 11 (the two strips) carry cell 5's word (1538, the
   // speed icon), so the grid cell whose word it is names the picture.
   { unsigned want = (unsigned)mnuRom(0x3FD562L + bar * 2) | ((unsigned)mnuRom(0x3FD563L + bar * 2) << 8);
     for (int c = 0; c < 10; c++)
       if (((unsigned)mnuRom(0x3FD562L + c * 2) | ((unsigned)mnuRom(0x3FD563L + c * 2) << 8)) == want) {
-        mBlitRGBA(fb, icon[c], 16, 16, 24, 184); break; } }
-  char nm[24], vl[12]; CtMenuConfigItem(h, bar, nm, sizeof nm, vl, sizeof vl);
+        f->barIcon = c; break; } }
+  char* nm = f->barName; char* vl = f->barValue;
+  CtMenuConfigItem(h, bar, nm, sizeof f->barName, vl, sizeof f->barValue);
   // The value on the bar is the string the task LATCHED, not the setting's live one: C2/FA08 `LDA $0DCF / STA $020C /
   // STA $0D78` at the value run's start, and C2/F988 `LDA $00C0 / BNE` restarts it for a changed $0DCF only once the
   // task's slot is idle. A toggle while the old value is still being typed lets it finish (its last glyphs, then the
   // terminator's pass) before the new one is cleared in and typed. valN < 0 = no task has run (the whole live value).
-  if (valN >= 0 && h->mem) CtMenuConfigBarStr(h->mem[0x0D78], vl, sizeof vl);
+  if (s->valN >= 0 && h->mem) CtMenuConfigBarStr(h->mem[0x0D78], vl, sizeof f->barValue);
   // C2/F943's task types the name one character a frame and then the value (nameN / valN typed so far; -1 = whole);
-  // the value's column comes from the whole name's pen ($0DC1 from $0DD2 after the name's terminator)
+  // the value's column comes from the whole name's pen ($0DC1 from $0DD2 after the name's terminator), two tiles past
+  // the pen's tile (2F9ED: ($0DD2 & F8) / 4 + 2 -> $0DC1).
   int pen = MI_HX + 40 + (h->vwfWidth ? h->vwfWidth(nm) : (int)strlen(nm) * 8);
-  if (nameN >= 0 && nameN < (int)strlen(nm)) nm[nameN] = 0;
-  if (valN >= 0 && valN < (int)strlen(vl)) vl[valN] = 0;
-  if (nm[0]) mBarVwf(h, fb, nm, MI_HX + 40, 188, ctLoaderVwfTone);
-  if (vl[0]) mBarVwf(h, fb, vl, (pen & ~7) + 16, 188, ctMenuVwfYellow);
+  f->barValueX = (pen & ~7) + 16;
+  if (s->nameN >= 0 && s->nameN < (int)strlen(nm)) nm[s->nameN] = 0;
+  if (s->valN >= 0 && s->valN < (int)strlen(vl)) vl[s->valN] = 0;
 }
-

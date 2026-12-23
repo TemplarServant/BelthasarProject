@@ -282,7 +282,7 @@ python tools/release/scan_rom_leaks.py <dir> [--rom ROM] [--corpus ct_assets.dat
   it has five entries: the S-DSP's interpolation table in `snes/dsp.c` and the same table in the port's mixer
   (`src/sound/mixer.c`), which are the console's hardware and not the game's data, the default character names
   in the game's text encoding in one note and in one check's expected line, and the scanner's own copy of a run of
-  8 colours that `src/menu.c` writes (`eqIconDimPal`). `KNOWN_BIN` names the one byte run a binary may share with a
+  8 colours that `src/menu_equip_pic.c` writes (`eqIconDimPal`). `KNOWN_BIN` names the one byte run a binary may share with a
   corpus for that same reason.
 
 Run it on an exported tree before every publication, and on your branch before you open a pull request (see

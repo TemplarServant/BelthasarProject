@@ -18,7 +18,6 @@ const uint8_t* mChromeInk(const uint8_t (*pal)[16][3], int pl, int v);
 void mHandCursor(const CtMenuHost* h, uint8_t* fb, int x, int y);   // the hand cursor
 void mNumR(const CtMenuHost* h, uint8_t* fb, int v, int xRight, int y);
 void mStatCap(const CtMenuHost* h, uint8_t* fb, int v, int cap, int xRight, int y);
-void mBlit16(uint8_t* fb, const uint32_t blob[16][16], int x0, int y0);
 void mGlyph(const CtMenuHost* h, uint8_t* fb, int code, int x, int y);
 
 void mRomWindowCells(const CtMenuHost* h, uint16_t* tm, const uint8_t* a, int d8C);   // a ROM window list (op 04) into a tilemap (menu_save.c)
@@ -28,31 +27,24 @@ void mBarVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x, int y, cons
 
 void mBlitPartySprPose(const CtMenuHost* h, uint8_t* fb, int charId, int pose, int cx, int feetY, int dim);
 const uint8_t* mChromeGlyph(int ti);                               // a chrome tile's pixels, in the loaded window colour
+void mHand(uint8_t* fb, const CtFrameHand* o);                      // a hand cursor (menu_pic.c)
+int mPanelFill(const uint8_t* mem, int slot, CtFrameMenuPanel* o);  // roster slot `slot`'s panel (menu.c); 0 = empty
+void mPanelDraw(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtFrameMenuPanel* o, int textInset, int dim);
 void mScrollbar(uint8_t* fb, const CtFrameScrollbar* bar);          // C2/8BB8's arrows (menu_pic.c)
 void mPanelAtkDefRow(const CtMenuHost* h, uint8_t* fb, int textInset, int y, int charId, int attack, int defense, int dim);
 void mCharPanel(const CtMenuHost* h, uint8_t* fb, int x, int y, const CtMenuPanel* p, int textInset, int dim);
 void mItemPopDigits(const CtMenuHost* h, uint8_t* fb, int value, int positions, int cx, int y, long palOff);
-void mPartyPanels(const CtMenuHost* h, uint8_t* fb, int textInset, int focusChar);
-void mPartySprites(const CtMenuHost* h, uint8_t* fb);
-void mTechMpUsed(const CtMenuHost* h, uint8_t* fb, int mpSlot, int mpUsed);
-void mTechMpUsedOne(const CtMenuHost* h, uint8_t* fb, int panel, int mpUsed, int curMp);
-const uint8_t* mTechObjRows(const CtMenuHost* h);
-void mTechTabs(uint8_t* fb, int active);
 extern const uint8_t* mSprRowsOn;   // the menu sprite rows the screens turn on
 
 void mBlitIcon(uint8_t* fb, const uint8_t* rgba, int x0, int y0);
 void mChromeTMPal2L(uint8_t* fb, const uint16_t* tm, int mode, const uint8_t (*pal)[16][3],
                            const int8_t* d5, int csTone);
-void mFormSprites(const CtMenuHost* h, uint8_t* fb, const uint8_t* pan);
-void mPanelAtkDefOne(const CtMenuHost* h, uint8_t* fb, int textInset, int y, int charId, int dim);
 extern uint8_t* mChromeZero;   // mChromeTMPal2L marks colour-0 pixels here when set
 extern int mHandFlip;          // the hand cursor drawn mirrored
 #define MFORM_LOCKMASK(id) ((uint8_t)(0x80u >> ((id) & 7)))   // FF/F9BB[id]
 
 void mBlitIndexed(uint8_t* fb, const uint8_t* idx, int w, int hh, int x0, int y0, const uint32_t* pal);
 const uint32_t* mDimPal(const uint32_t* pal);
-void mDetailRight(const CtMenuHost* h, uint8_t* fb, int charId, int equipSel);   // the opt0 detail (menu_equip.c)
-void mPanelAtkDef(const CtMenuHost* h, uint8_t* fb, int textInset, int focusChar);   // the party panel's 4th row
 
 #ifndef MW
 #define MW 256
@@ -65,26 +57,16 @@ void mPanelAtkDef(const CtMenuHost* h, uint8_t* fb, int textInset, int focusChar
 const uint16_t* mChromeApplyCharSel(const uint16_t* tm, uint16_t* scratch, int selSlot);
 void mChromeRowsTM(uint8_t* fb, const uint16_t* tm, int rowLo, int rowHi, int colLo, int colHi, int yShift,
                           int csDim, int clipTop, int clipBot);
-int mEqPrevDim(int k);
-void mEqPrevSet(const CtMenuHost* h, int charId, int gearSlot, int candId);
-int mEqPrevVal(const uint8_t* sh, int k);
 const uint8_t* mEquipIcon(int itemId);
 int mExp5(int c5);
 void mListStripBlit(uint8_t* fb, int y0, int y1, int o);
 void mListStripClear(void);
-int mPanelRowSlot(const uint8_t* mem, int row);
-int mRowChar(const uint8_t* mem, int row, int fallback);
-void mTimeGoldOf(const CtMenuHost* h, uint8_t* fb);
 const int8_t* mWinGradEquipList(void);
 extern const uint8_t kStatCap[7];
 extern const int8_t* mChromeRowsGrad;   // the window ramp mChromeRowsTM paints with
 extern int mClipBot;
 extern int mClipTop;   // the rows the screens clip their blits to
-extern uint8_t mEqPrevNew[11], mEqPrevOld[11];   // the Equip preview (CtMenuRecalcDerived's 11 bytes)
-extern int mEqPrevOn;
 extern uint8_t mListStrip[MH * MW * 3];   // the list strip the slides blit
-extern int mPanelHpMaxDim;
-extern int mPanelScroll;
 
 // The Item screen's layout: a full-width header window across the top ([Item icon] then "Use/Move"), then a tall
 // list window with one row per held item.
@@ -95,5 +77,19 @@ extern int mPanelScroll;
 #define MI_LY  72                                  /* item-list window top = BG2 tile row 10 (y72) */
 #define MI_ROW0 (MI_LY + 16)                       /* first item baseline y88 */
 #define MI_ROWH 12                                 /* row pitch = the nav graph's list pitch (Y = 87 + 12*row) */
+
+#define EQ_GEAR_TOP 64                 /* the gear column's top line in place (its map row 8) */
+#define EQ_GEAR_Y(i) (80 + 12 * (i))   /* equip rows, 12 px pitch */
+int mWindowSlot(const uint8_t* mem, int scroll, int row);   // the $2980 slot on a row of the member window; -1 = none
+void mChromeMembers(uint8_t* fb, int preview, int brightRow);   // the member select's windows (menu.c)
+int mToneDim(int tone);                                      // a previewed value's mDim (menu_equip_pic.c)
+extern uint8_t mSlideTxt[MH * MW * 3];                       // the BG1 layer the column slides move (menu_equip_pic.c)
+void mSlideTxtClear(void);
+void mSlideTxtBlitX(uint8_t* fb, int srcOff, int y0, int y1, int x0, int x1);
+void mSaveSlotsFill(const CtMenuHost* h, CtFrameSaveMenu* f);                       // the three saves (menu_save.c)
+void mSaveSummaryFill(const CtMenuHost* h, int slot, CtFrameSaveSummary* o);        // one save's bottom windows
+void mSaveSlotColours(const CtMenuHost* h, const CtFrameSaveSlot slot[3]);          // the slot buttons' tiles and colours
+extern uint8_t mHalfBand[MH];                                      // the lines mChromeTMPal2L halves (`math=07 half=1`)
+extern int mRibbonW2On; extern int16_t mRibbonW2[MH][2];           // the window mChromeTMPal2L keeps its math out of
 
 #endif

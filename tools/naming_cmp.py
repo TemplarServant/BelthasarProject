@@ -46,6 +46,9 @@ DRIVES = {
     # A dismisses the box; Right x3 (to D), A (types D), Down (row 2), A, B (backspace), Left, A, Start (accept)
     'type': ([(0x100, 10), (0x80, 40), (0x80, 55), (0x80, 70), (0x100, 90), (0x20, 115), (0x100, 135), (0x1, 160),
               (0x40, 185), (0x100, 205), (0x8, 240)], 10, 300),
+    # The two quotes are two characters (E1 opens, E2 closes), and a fifth letter leaves the arrows over it: A (the box
+    # away), Up (row 7), A (E1), Right, A (E2) x4 -- the name full, the arrows on its last letter.
+    'quotes': ([(0x100, 10), (0x10, 40), (0x100, 55), (0x80, 70), (0x100, 85), (0x100, 100), (0x100, 115), (0x100, 130)], 10, 160),
     # From power-on: the selector opens (the park f217, C f235, S0 = P f251), types its description; Down (WAIT: the
     # description again), Up, Down, A (WAIT confirmed: $2990 bit 6 clear) -> C2/83CA, C2/E40E, the prompt; A (the prompt
     # away), Right, A, Down, A, B, Start -> the close, the reload, the field's fade-in.

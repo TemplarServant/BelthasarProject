@@ -74,7 +74,6 @@ static int tbClipY0 = -1, tbClipY1 = 1 << 30;
 // the real window bitmap (CT_ASSET_WINDOW, lifted from the oracle fb): [h u8] + 256*h*3 RGB
 const uint8_t* tbWinPx = NULL;
 int tbWinH = 0;
-int tbWinGen = 0;                           // bumped whenever tbWinPx's picture changes (the window colour)
 // The dialogue font, module-scoped so the headless battle-shot callback can composite the same overlays the
 // interactive compose does. Set once with the other CT_ASSET_* lifts; NULL until then.
 const uint8_t* g_font = NULL;
@@ -464,9 +463,7 @@ char ctToAscii(uint8_t c) {
     case 0xE6: return ')'; case 0xE7: return '\''; case 0xE8: return '.'; case 0xE9: return ','; case 0xEA: return '=';
     case 0xEB: return '-'; case 0xEC: return '+'; case 0xED: return '%'; default: return ' '; }
 }
-// The name-entry screen, built from components as the ROM assembles it: two windows (the dialogue box's background),
-// the keyboard and the entered name in the 8x8 menu font (with its drop shadow), the portrait, the name-cursor
-// triangles and the grid's hand pointer. Geometry is 256-space, measured from the oracle's tilemap/OAM layout.
+// The naming screen's art, which its drawer (menu_name_pic.c) and the menu take through the menu's host.
 const uint8_t* nsPortrait[8] = {0};       // CT_ASSET_PORTRAIT per naming id 0-7 ([w][h]+RGB): the party, the Epoch
 const uint8_t* nsHand = NULL;             // grid hand-pointer sprite (16x16 RGBA)
 // The menu's party-panel standing sprites, one per charId ([w u8][h u8] + RGBA): the menu draws the character's own
@@ -556,16 +553,6 @@ const uint8_t* menuFont = NULL;           // CT_ASSET_MENUFONT: raw 2bpp, tile =
 uint8_t menuFontC2Buf[256 * 16];
 const uint8_t* menuFontC2 = NULL;
 
-#define NS_GX 52                                 // keyboard glyph (8x8) top-left col0/row0 (oracle x52)
-#define NS_GY 84
-#define NS_PITCH 16
-#define NS_NX 160                                // name field: char i at x = NS_NX + i*8
-#define NS_NAMETOP 40                            //   glyph top (baseline y46)
-#define NS_PX 88                                 // portrait top-left
-#define NS_PY 16
-#define NS_HANDX 36                              // grid hand sprite top-left, measured from the oracle's frame;
-#define NS_HANDY 83                              //   points at the selected letter
-static int asciiToCt(char a);   // fwd: ASCII -> CT char code (defined below, via the keyboard grid)
 // One 8x8 menu-font glyph (2bpp, tile = char code) in the menu text palette (CGRAM row 0):
 // 1 = shadow, 2 = anti-alias, 3 = white body -- so the drop shadow is part of the glyph.
 static void drawFontGlyphP(const uint8_t* font, uint8_t* fb, int code, int x, int y, const uint8_t pal[4][3]) {
@@ -621,7 +608,7 @@ void drawMenuGlyphSave(uint8_t* fb, int code, int x, int y) {
   drawMenuGlyphP(fb, code, x, y, PAL);
 }
 // (The non-cursor rows' 115/24/8 dim is not a palette but the PPU's windowed half colour math, applied by
-//  CtMenuRenderSave as a band halve.)
+//  CtMenuDrawSave as a band halve.)
 // The two VWF hooks the load screen needs (menu.h): the dialogue font (host approximations; bank C2's own engine is vwf.c).
 // A space is 4 px there and here -- cGlyphW has no entry for it.
 int mVwfWidth(const char* s) {
@@ -633,137 +620,4 @@ void mVwfDraw(uint8_t* fb, const char* s, int x, int y, const uint8_t tone[4][3]
   if (!g_font) return;
   for (; *s; s++)
     x += (*s == ' ') ? 4 : cDrawGlyphP(fb, g_font, cGlyph((unsigned char)*s), x, y, tone);
-}
-// The CT char code for an ASCII name char (looked up via the keyboard grid), or 0.
-static int asciiToCt(char a) {
-  for (int j = 0; j < 80; j++) if (ctToAscii(NAME_GRID[j]) == a) return NAME_GRID[j];
-  return 0;
-}
-// A window at an arbitrary rect, the dialogue box's window, derived from the CT_ASSET_WINDOW bitmap:
-//   - frame: its bevel, 9-patched (corners verbatim, edges stretched; they are uniform lines).
-//   - fill: its vertical gradient (the per-row average) resampled to this window's height, plus its weave texture
-//     tiled at a fixed size, so the gradient stretches and the weave does not.
-#define NS_FRAME 5                                   // the window border thickness (px)
-static void drawCtWindowRect(uint8_t* fb, int dx, int dy, int dw, int dh) {
-  int haveWin = tbWinPx && tbWinH > 24;
-  // The window's gradient = the per-row average of its fill (computed once). FH = the fill band.
-  static int rowDone = -1, rowR[256], rowG[256], rowB[256];
-  const int FY0 = 8, FH = (tbWinH > 16 ? tbWinH - 16 : 1);   // fill rows FY0 .. FY0+FH
-  if (haveWin && rowDone != tbWinGen) {              // (again when the window's colour changed)
-    rowDone = tbWinGen;
-    for (int sy = 0; sy < tbWinH; sy++) {
-      long sr = 0, sg = 0, sb = 0; int n = 0;
-      for (int sx = 16; sx < 240; sx++) {            // fill x-range, clear of the frame bevel
-        const uint8_t* s = tbWinPx + ((size_t)sy * 256 + sx) * 3;
-        sr += s[0]; sg += s[1]; sb += s[2]; n++;
-      }
-      rowR[sy] = (int)(sr / n); rowG[sy] = (int)(sg / n); rowB[sy] = (int)(sb / n);
-    }
-  }
-  for (int y = 0; y < dh; y++) {
-    for (int x = 0; x < dw; x++) {
-      // Note: this window has square corners (the oracle fills the corner pixel), so there is no notch; the
-      // 9-patch samples the asset's own corner.
-      int fd = x; if (dw - 1 - x < fd) fd = dw - 1 - x;
-      if (y < fd) fd = y; if (dh - 1 - y < fd) fd = dh - 1 - y;  // distance to nearest edge
-      uint8_t r, g, b;
-      if (haveWin && fd < NS_FRAME) {                // frame: the bevel, 9-patched from tbWinPx
-        int C = NS_FRAME;
-        int sx = (x < C) ? x : (x >= dw - C) ? 256 - (dw - x) : C + (int)((int64_t)(x - C) * (256 - 2 * C) / (dw - 2 * C));
-        int sy = (y < C) ? y : (y >= dh - C) ? tbWinH - (dh - y) : C + (int)((int64_t)(y - C) * (tbWinH - 2 * C) / (dh - 2 * C));
-        const uint8_t* s = tbWinPx + ((size_t)sy * 256 + sx) * 3;
-        r = s[0]; g = s[1]; b = s[2];
-      } else if (haveWin) {                          // fill: the gradient (resampled) + the dither (tiled)
-        int gy = FY0 + (dh > 1 ? (y * (FH - 1)) / (dh - 1) : 0);   // window y -> the gradient's row
-        int sx = 16 + (x % 216), sy = FY0 + (y % FH);             // tiled dither sample (fixed size)
-        const uint8_t* s = tbWinPx + ((size_t)sy * 256 + sx) * 3;
-        int rr = rowR[gy] + (s[0] - rowR[sy]);                     // gradient(gy) + dither delta(sy)
-        int gg = rowG[gy] + (s[1] - rowG[sy]);
-        int bb = rowB[gy] + (s[2] - rowB[sy]);
-        r = (uint8_t)(rr < 0 ? 0 : rr > 255 ? 255 : rr);
-        g = (uint8_t)(gg < 0 ? 0 : gg > 255 ? 255 : gg);
-        b = (uint8_t)(bb < 0 ? 0 : bb > 255 ? 255 : bb);
-      } else {                                       // fallback (window asset missing): plain gradient
-        int base = 115 - (115 * y) / (dh - 1); if (base < 0) base = 0;
-        r = (uint8_t)base; g = (uint8_t)(base + 8); b = (uint8_t)(base + 16);
-      }
-      int px = dx + x, py = dy + y;
-      if (px >= 0 && px < CAMW && py >= 0 && py < 224) plot(fb, px, py, r, g, b);
-    }
-  }
-}
-// Blit the name-cursor triangle (the 11x12 ROM sprite $FF:9D70) at (x0,y0). `vflip` draws it upside-down: the OAM
-// uses one up-pointing tile with the vertical-flip bit for the down-pointing one above the name.
-static void nsBlitTri(uint8_t* fb, const uint8_t* spr, int x0, int y0, int vflip) {
-  if (!spr) return;
-  int w = spr[0], h = spr[1]; const uint8_t* px = spr + 2;
-  for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
-    const uint8_t* p = px + ((size_t)(vflip ? h - 1 - j : j) * w + i) * 4;
-    int dx = x0 + i, dy = y0 + j;
-    if (p[3] && dx >= 0 && dx < CAMW && dy >= 0 && dy < 224) plot(fb, dx, dy, p[0], p[1], p[2]);
-  }
-}
-// Blit a [w u8][h u8]+RGBA sprite at (x0,y0) (skips alpha==0).
-static void nsBlitSprite(uint8_t* fb, const uint8_t* spr, int x0, int y0) {
-  if (!spr) return;
-  int w = spr[0], h = spr[1]; const uint8_t* px = spr + 2;
-  for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
-    const uint8_t* p = px + ((size_t)j * w + i) * 4;
-    int dx = x0 + i, dy = y0 + j;
-    if (p[3] && dx >= 0 && dx < CAMW && dy >= 0 && dy < 224) plot(fb, dx, dy, p[0], p[1], p[2]);
-  }
-}
-void drawNameScreen(uint8_t* fb, const uint8_t* font, int charId, const char* buf, int pos, int curRow, int curCol, int fade, int msg) {
-  (void)font;
-  memset(fb, 0, (size_t)CAMW * 224 * 3);                  // black background
-  if (nsWin) {                                            // the window background (BG2 isolated
-    int ww = nsWin[0] | (nsWin[1] << 8), wh = nsWin[2] | (nsWin[3] << 8);  // from the oracle: weave and
-    const uint8_t* wp = nsWin + 4;                        //   HDMA gradient, both windows, black elsewhere)
-    int n = ww < CAMW ? ww : CAMW, m = wh < 224 + NS_HEAD ? wh : 224 + NS_HEAD;
-    for (int y = NS_HEAD; y < m; y++)                     //   (the bake's row y is the picture's line y - NS_HEAD)
-      memcpy(fb + (size_t)(y - NS_HEAD) * CAMW * 3, wp + (size_t)y * ww * 3, (size_t)n * 3);
-  } else {                                                // fallback: the procedural windows
-    drawCtWindowRect(fb, 80, 8, 144, 58);
-    drawCtWindowRect(fb, 32, 72, 192, 144);
-  }
-  for (int r = 0; r < 8; r++) for (int c = 0; c < 10; c++)   // the keyboard, in the menu font
-    drawMenuGlyph(fb, NAME_GRID[r * 10 + c], NS_GX + c * NS_PITCH, NS_GY + r * NS_PITCH);
-  // The portrait, C2/EC38 on the id `$0D46`: the seven party members' and, for id 7, the Epoch's -- its own 36 tiles
-  // sent over the first portrait's (C2/E44D `CMP #07 / BCC` / `LDX #FC68 / JSR C2/8385`: $0480 bytes from $FF:EB88) and
-  // its palette $FF:CE50. Measured on the rule's cartridge, playthrough leg 108 f35700: the Epoch's naming shows it,
-  // where the port's window was empty (2295 px).
-  if (charId >= 0 && charId < 8 && nsPortrait[charId]) {
-    const uint8_t* p = nsPortrait[charId]; int pw = p[0], ph = p[1]; const uint8_t* pb = p + 2;
-    for (int j = 0; j < ph; j++) for (int i = 0; i < pw; i++) {
-      int dx = NS_PX + i, dy = NS_PY + j;
-      if (dx >= 0 && dx < CAMW && dy >= 0 && dy < 224)
-        memcpy(fb + ((size_t)dy * CAMW + dx) * 3, pb + ((size_t)j * pw + i) * 3, 3);
-    }
-  }
-  for (int i = 0; i < 5; i++)                             // the entered name (menu font, with shadow)
-    if (buf[i] && buf[i] != ' ') drawMenuGlyph(fb, asciiToCt(buf[i]), NS_NX + i * 8, NS_NAMETOP);
-  // The arrows' x is C2/E34A's: `LDA $0F06 / CMP #05 / BCC / LDA #04 / ASL x3 / ADC #9C / STA $0880 / STA $0884` -- the
-  // edit index, but never past the last letter: a full name ($0F06 = 5, C2/E341) keeps them over its fifth. MEASURED on
-  // the rule's cartridge, playthrough leg 130 (Magus's name, five letters typed): the arrows over the fifth letter from
-  // f9500 to f10800, where the port drew them a letter further right (292 px a picture).
-  { int tx = NS_NX + (pos < 5 ? pos : 4) * 8 - 2;         // name-edit cursor = the 11x12 triangle
-    nsBlitTri(fb, nsTri, tx, 25, 1);                      //   above the name (V-flipped), apex down
-    nsBlitTri(fb, nsTri, tx, 47, 0); }                    //   below the name, apex up; both move with pos
-  nsBlitSprite(fb, nsHand, NS_HANDX + curCol * NS_PITCH, NS_HANDY + curRow * NS_PITCH);  // grid hand
-  if (msg && nsMsg) {                                    // the "Enter a name, then push the Start Button."
-    int mx = nsMsg[0] | (nsMsg[1] << 8), my = (nsMsg[2] | (nsMsg[3] << 8)) - NS_HEAD;  // prompt box (new-game Crono only;
-    int mw = nsMsg[4] | (nsMsg[5] << 8), mh = nsMsg[6] | (nsMsg[7] << 8);  // its rect is in the frame's lines):
-    const uint8_t* mb = nsMsg + 8;
-    for (int j = 0; j < mh; j++) for (int i = 0; i < mw; i++) {
-      int dx = mx + i, dy = my + j;
-      if (dx >= 0 && dx < CAMW && dy >= 0 && dy < 224)
-        memcpy(fb + ((size_t)dy * CAMW + dx) * 3, mb + ((size_t)j * mw + i) * 3, 3);
-    }
-  }
-  if (fade < 16) {                                       // fade in/out: the whole modal ramps from/to black
-    uint8_t* p = fb;
-    for (int i = 0; i < CAMW * 224; i++, p += 3) {
-      p[0] = (uint8_t)(p[0] * fade / 16); p[1] = (uint8_t)(p[1] * fade / 16); p[2] = (uint8_t)(p[2] * fade / 16);
-    }
-  }
 }

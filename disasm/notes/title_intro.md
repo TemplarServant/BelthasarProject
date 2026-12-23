@@ -623,8 +623,8 @@ Measured: CGRAM changes in exactly two windows across the whole logo phase, rows
 ## 9. ⭐⭐ WHAT IS PORTED, AND HOW FAR IT IS EXACT
 
 `src/title_intro.c` is the machine above — the interpreter, both lists, every task, both drawers,
-the palette-job runner and a renderer that is LakeSnes' own fetch for mode 7 and for mode 2 with
-offset-per-tile. `src/data/title_intro.h` holds only what a machine cannot compute: the graphics the
+the palette-job runner. What it shows is the frame part `CtFrameTitle` (`src/frame.h`), drawn by
+`src/title_pic.c`: LakeSnes' own fetch for mode 7 and for mode 2 with offset-per-tile. `src/data/title_intro.h` holds only what a machine cannot compute: the graphics the
 boot load built (captured from the oracle's VRAM, with refusals), the overlay's own byte-code and
 package tables, the base palette, one seed state, and `$C0:F900`.
 
