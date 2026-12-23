@@ -315,7 +315,9 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   span, so the iris goes on as a band of the same width; the colour window and its math: the nearest line's span, on
   the map's pixels and the objects over them (none past a room's edge); BG3's line scroll: the scene's table extended
   past 224 (`CtFieldSceneSetBg3Rows`, up to 448 lines), so a wave goes on; the wipe's curtain: its nearest line's
-  columns. `CT_TALL_NOFX` (measurement) draws the extra lines without these rules.
+  columns. The windows' rows are the 256 view's and BG3's mask the whole picture's, so `fieldTallRows` works at the picture's
+  width with the view's place in it (`g_fw`, `g_fx`; check `display-extra-lines-take-the-windows-of-the-picture`).
+  `CT_TALL_NOFX` (measurement) draws the extra lines without these rules.
 - *The boxes* (R5, 2026-12-13; `fieldTallBoxPlace`): the dialogue window and the choice box stand in proportion of the
   taller picture, as "Fill the bottom lines" places them in 224 (`fillBoxDyOf`): a box at line `top` of the 211 lines a
   box shares, `h` lines tall, goes to row top + (H - 211) x top / (211 - h) -- the top window (line 8) at row 12 of 270,
@@ -421,5 +423,5 @@ reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); 
 | `tools/wide_sides_cmp.py` | the sides by the view's rules: an off-view object's priorities, an effect's figure drawn once, a flee's mosaic beside the HUD and past the view (checks `wide-side-object-keeps-its-halves-priorities`, `wide-battle-fx-figure-is-drawn-once`, `wide-flee-mosaic-covers-the-mods-arena`) |
 | `tools/wide_side_scenes_cmp.py` | the scenes adjusted one by one: no pop beside the view, and the game the same with the option off (checks `wide-side-scenes-*`) |
 | `tools/display_pic_cmp.py` | "The display's" picture size for a screen (check `display-picture-size-follows-the-screen`) |
-| `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (check `display-extra-lines-show-the-room`) |
+| `tools/display_tall_cmp.py` | the field's extra lines in "The display's" picture (checks `display-extra-lines-show-the-room`, `display-extra-lines-take-the-windows-of-the-picture`) |
 | `CT_WIDESHOTS`, `CT_MOTCHECK`, `CT_MOTDUMP`, `CT_NATIVECHECK` | probes ([DEBUG_SURFACE.md](DEBUG_SURFACE.md)) |

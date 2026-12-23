@@ -3126,7 +3126,9 @@ show; the flags are the recipe fxf_scene8_taban_moving's), the mod on and the mo
 (f2000) and at the 600 A.D. arrival in 071 (f3500), and the picture above the lowered box (f2250), equal to the mod-off
 picture one line lower (0 px: the iris moved down with the held origin, `fillWinRowsHold`); and the lines 131-143 the
 lowered box uncovers equal to the same lines once the box has closed (f2310; 0 px: the picture, not the BG3 swirl the
-box's window leaves, `fieldCh5Rows`). Before the fix: 3228 px and 126 px. Re-pin only if scene 8's drive moves.
+box's window leaves, `fieldCh5Rows`). Before the fix: 3228 px and 126 px. A second pair of runs, scene 1 with `$0139` = 09
+poked: `FF 9A`'s disc over BG3 (f260), one line lower too (`fieldBg3WindowRows`; before issue #435, 14 px). Re-pin only if
+scene 8's drive moves.
 
 ### field-tutorial-line-fill-box-vs-rule-cartridge (`python tools/tutorial_cmp_fill.py`)
 
