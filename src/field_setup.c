@@ -118,6 +118,7 @@ void fieldStateInit(FieldMain* fm) {
   memset(fm->sidePlay, 0, sizeof fm->sidePlay);   // (the widescreen's side objects' own, picture only)
   memset(fm->tallPlay, 0, sizeof fm->tallPlay);   // (the extra lines' own, picture only)
   memset(fm->sideShown, 0, sizeof fm->sideShown);   // ...and which of them the sides drew last frame
+  fm->objsFrame = -2; fm->objsHeld = fm->modObjsHeld = fm->objsRestored = 0;   // (no picture yet)
    memset(&fm->pPlay, 0, sizeof fm->pPlay);                // the player (idle/walk/run + idle-blink/headshake)
   fm->pIdleCtr = 0; fm->pBlink = 0;     // field idle-anim timer (C0/A1FD $58, threshold 0x2FF) + the blink-armed flag
   fm->pAnimMode = 0;                // the lead's live $1680 anim mode -- what C0/9E84's 9EA4 arm holds

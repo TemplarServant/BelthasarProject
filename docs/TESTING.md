@@ -2934,6 +2934,32 @@ window's pass took them for the map (FIELD_COL_CAPTION). People outside the rect
 Letters alone one frame late: the upload before the picture is gone (CtVmCaptionNmi on the job left in `$46`). Mutations: each of the three,
 and the letters' own colour math. The same rule in the frames between: `tools/native_fx_check.py lit`.
 
+### field-sprites-on-a-caption-clear-vs-rule-cartridge (`python tools/caption_plane_cmp.py held`)
+
+The NMI that uploads a caption's clear (`$46` bits 08 / 10) ships no OAM and no OBJ tiles: its picture has the sprites of
+the frame before (disasm/notes/field_caption_plane.md sec. 11). Scenes 0FC, 02C, 0F0 and 056, entered by 05B's exit as 057
+above, round seven such frames with something moving: 88 frames, all the cartridge's, and the upload queue's mark `$09A0`
+with them (`CT_FIELD_MEMMON`; off with the pictures whole: the flush at the head of CtSceneTick). The end of each line is
+read off the cartridge alone, its OAM and upload queue against its WRAM; if it changes, the run no longer meets the case.
+Differing px on the frames it names: the pass's own sprites or tiles are drawn (field_nmi.c fieldNmiObjs); on the lines
+after 0FC's clears: the sprites are kept too long. Mutations: nothing kept, the entries or the tiles alone kept, a line kept
+too, either clear not kept, the queue's mark cleared on the clear.
+
+### field-mods-on-a-caption-clear (`python tools/caption_plane_cmp.py held-mods`)
+
+The port alone, the mods on such a frame: at 16:9 a figure walking beside the view (02C), on a 1920 x 1080 screen one across
+the view's last line (0FC): no pixel may change into the clear's frame, where the ROM's own sprites stand. And 02C's frame
+after a clear put back by the frames between's owners (CT_MOTCHECK): 7 px off, 445 when the clear's frame took the pass's
+places. A new count into the frame after, or in the last line, with the zeros whole, is a change of the picture: re-pin
+after looking at it.
+
+### field-sprite-under-bg3-by-the-colour-window-vs-rule-cartridge (`python tools/caption_plane_cmp.py 0F6`)
+
+Scene 0F6, a snow storm on BG3 over the lead, with `FF 97`'s circle poked on both sides, opening on him: outside the colour
+window the storm alone shows, inside it the sum (disasm/notes/field_caption_plane.md sec. 10). 61 frames, all the
+cartridge's. The lead showing outside the circle: the g_objSubDone half of field_window.c's rule is gone; 057 has the other
+half (sprites on the sub screen alone).
+
 ### field-chest-box-closed-by-camera-vs-rule-cartridge (`python tools/chest_box_close_cmp.py`)
 
 A chest's message box closed by the camera -- C0/274D's bit-5 arm C0/2758 (disasm/notes/field_caption_plane.md sec. 8):

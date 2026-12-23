@@ -261,6 +261,7 @@ static int tallNoObj(void) {             // (CT_TALL_NOOBJ, measurement: the lin
 }
 // The part of the objects in the extra lines, each band its own, just before the lines are drawn (fieldTallRows).
 void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
+  if (fm->modObjsHeld) return;                        // (the ROM's own are the last picture's: so are these, fieldNmiObjs)
   g_tallObjs[0].n = g_tallObjs[1].n = 0;
   const int H = hostPicH();
   if (H <= CAMH || w > FIELD_WMAX || !fm->f.sd || !fm->mot || !fm->f.vm || !map->rgb || !map->fgPrio || fm->battlePhase ||

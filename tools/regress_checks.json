@@ -49542,6 +49542,162 @@
       ]
     },
     {
+      "name": "field-sprites-on-a-caption-clear-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/caption_plane_cmp.py",
+        "held"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/s5b_roll_f2280.state"
+      ],
+      "expect": [
+        "caption-held: 0FC 21/21 frames identical at d=+0, $09A0 on 21/21; the cartridge kept its sprites on f389 (4 B of OAM) f393 (8 B of OAM)",
+        "caption-held: 02C 27/27 frames identical at d=+0, $09A0 on 27/27; the cartridge kept its sprites on f1109 (8 B of OAM, tiles) f1397 (4 B of OAM)",
+        "caption-held: 0F0 24/24 frames identical at d=+0, $09A0 on 24/24; the cartridge kept its sprites on f1036 (4 B of OAM) f1104 (4 B of OAM)",
+        "caption-held: 056 16/16 frames identical at d=+0, $09A0 on 16/16; the cartridge kept its sprites on f2108 (tiles)"
+      ],
+      "pin": [
+        "^caption-held: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the frame of a caption's clear shows the sprites and the OBJ tiles of the frame before, a line's the pass's own, in four scenes with something moving",
+      "notes": "The NMI that takes a clear from $46 (bits 08 / 10: C0/EB46-EB6B) leaves by `BRL C0/EC15`, before the OAM's DMA C0/ECA3 and the OBJ tiles' C0/B1B2; a line (bit 20) falls into C0/EB79 and ships both (disasm/notes/field_caption_plane.md sec. 11). Both sides leave scene 05B by its own exit with the location byte changed. The second half of each line is read off the cartridge alone: its OAM against the mirror $7E:0700 the frame before left, and the upload queue $09A0 still waiting; that mark is graded on both sides too. 0FC: a figure moving on a clear of each half and on the lines after; 02C: one walking, its place and its tiles changed on the same pass; 0F0: the 10 clear and the 08 one; 056: the tiles alone.",
+      "mutations": [
+        {
+          "file": "src/field_nmi.c",
+          "find": "  fm->objsHeld = fm->fieldNmi && kept && CtFieldNmiTilemapArm(job);",
+          "replace": "  fm->objsHeld = 0; (void)kept; (void)job;",
+          "why": "the pass's own sprites on every frame: a clear comes with the next frame's"
+        },
+        {
+          "file": "src/field_nmi.c",
+          "find": "  if (!fm->objsHeld) fieldObjsShip(fm->f.vm);\n",
+          "replace": "  static CtFrameObjs was; was = g_fieldObjs; fieldObjsShip(fm->f.vm);\n  if (!fm->objsHeld) return;\n  memcpy(g_fieldObjs.e, was.e, sizeof was.e);\n",
+          "why": "the entries kept, the tiles the pass queued shown a frame early (C0/B1B2 did not run)"
+        },
+        {
+          "file": "src/field_nmi.c",
+          "find": "  if (!fm->objsHeld) fieldObjsShip(fm->f.vm);\n",
+          "replace": "  static CtFrameObjs was; was = g_fieldObjs; fieldObjsShip(fm->f.vm);\n  if (!fm->objsHeld) return;\n  memcpy(g_fieldObjs.tilePx, was.tilePx, sizeof was.tilePx);\n",
+          "why": "the tiles kept, the pass's OAM shown a frame early (C0/ECA3 did not run)"
+        },
+        {
+          "file": "src/field_nmi.c",
+          "find": "kept && CtFieldNmiTilemapArm(job);",
+          "replace": "kept && CtFieldNmiTilemapArm(job | (job >> 2 & 8));",
+          "why": "a line's NMI (bit 20) taken for an arm: it falls into C0/EB79 and ships the OAM"
+        },
+        {
+          "file": "src/field_nmi.c",
+          "find": "kept && CtFieldNmiTilemapArm(job);",
+          "replace": "kept && CtFieldNmiTilemapArm(job & 0xF7);",
+          "why": "C0/EB46: the 08 clear ships no OAM either"
+        },
+        {
+          "file": "src/field_nmi.c",
+          "find": "kept && CtFieldNmiTilemapArm(job);",
+          "replace": "kept && CtFieldNmiTilemapArm(job & 0xEF);",
+          "why": "C0/EB5A: the 10 clear ships no OAM either"
+        },
+        {
+          "file": "src/ct_vm.c",
+          "find": "  if (legsOn() && !nmiTilemap) CtAnimUploadFlush(sc->mem->s, NULL);",
+          "replace": "  if (legsOn()) CtAnimUploadFlush(sc->mem->s, NULL);",
+          "why": "the queue's mark $09A0 cleared on the clear's NMI (C0/B1B2 did not run): C0/CA76 queues the next tiles a frame early"
+        }
+      ]
+    },
+    {
+      "name": "field-mods-on-a-caption-clear",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/caption_plane_cmp.py",
+        "held-mods"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/s5b_roll_f2280.state"
+      ],
+      "expect": [
+        "caption-held-mods: 02C 398x224: 0 px change into f825, a clear's, 14 into the next",
+        "caption-held-mods: 0FC 480x270: 0 px change into f124, a clear's, 408 into the next",
+        "caption-held-mods: 0FC F9 onto the frame before f124's clear: [0, 0, 0] px off the pictures after F5",
+        "caption-held-mods: 02C frames between: f1398, the frame after a clear, 526 px moved, 7 px off with each put back"
+      ],
+      "pin": [
+        "^caption-held-mods: "
+      ],
+      "timeout_s": 240,
+      "note_pass": "on a clear's frame what the widescreen, the extra lines and the frames between draw stands with the ROM's own sprites",
+      "notes": "The port alone: the vanilla picture keeps the frame before's sprites on a clear's frame (field-sprites-on-a-caption-clear-vs-rule-cartridge), so the mods' must not step either (disasm/notes/field_caption_plane.md sec. 11). 02C at 16:9: a figure walking in beside the view on a clear that changes nothing else; 0FC on a 1920 x 1080 screen: a figure across the view's last line, its lower part in the extra lines; and 02C's frame after a clear, put back by the recorded owners (CT_MOTCHECK): a figure whose place on the clear was the pass's would be put back wrong. F9 at f700 onto a snapshot of f123, the frame before a clear: the extra lines' figures are the restored pass's.",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "if (!fm->modObjsHeld) drawn = g_sideObjs;",
+          "replace": "drawn = g_sideObjs;",
+          "why": "the sides' figures step on the clear, beside sprites that stand"
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "  if (fm->modObjsHeld) return;",
+          "replace": "",
+          "why": "a figure across the view's last line is torn: its lower part, in the extra lines, steps"
+        },
+        {
+          "file": "src/field_nmi.c",
+          "find": "    if (fm->objsHeld) continue;                            // (the kept entries have theirs: fieldNmiObjs)\n",
+          "replace": "",
+          "why": "the frames between take the pass's places for sprites that are the frame before's"
+        },
+        {
+          "file": "src/field_nmi.c",
+          "find": "fm->modObjsHeld = fm->objsHeld && !fm->objsRestored;",
+          "replace": "fm->modObjsHeld = fm->objsHeld;   /* MUT */",
+          "why": "after F9 the extra lines show a figure from before the key for two frames"
+        }
+      ]
+    },
+    {
+      "name": "field-sprite-under-bg3-by-the-colour-window-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/caption_plane_cmp.py",
+        "0F6"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/s5b_roll_f2280.state"
+      ],
+      "expect": [
+        "caption-window: 0F6 61/61 frames identical at d=+0"
+      ],
+      "pin": [
+        "^caption-window: 0F6"
+      ],
+      "timeout_s": 120,
+      "note_pass": "scene 0F6, the storm on BG3 over the lead, the colour window a circle growing on him: outside it the storm alone, inside it the sum",
+      "notes": "A sprite on both screens under a BG pixel is that pixel's sub operand, so where the colour window prevents the math it does not show (disasm/notes/field_caption_plane.md sec. 10; field_window.c fieldColWindowApply, the g_objSubDone half; 057 has the other half, OBJ off the main screen). Both sides leave scene 05B by its own exit with the location and the arrival tile changed, and at frame 150 take `FF 97`'s stores ($013A-$013D, $0139 = 04), so C0/232A grows the circle: ten frames before it and fifty after.",
+      "mutations": [
+        {
+          "file": "src/field_window.c",
+          "find": "(!fw->colObjMain || (g_objSubOn && g_objSubDone[(size_t)y * g_fw + x]));",
+          "replace": "!fw->colObjMain;",
+          "why": "the sprite mixed in under the storm shows outside the window"
+        }
+      ]
+    },
+    {
       "name": "field-chest-box-closed-by-camera-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -55176,7 +55332,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 709 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 712 check(s) read 253 state file(s): 242 made by recipes, 11 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

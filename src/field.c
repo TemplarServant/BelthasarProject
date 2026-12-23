@@ -3440,25 +3440,27 @@ int main(int argc, char** argv) {
     CtStencilSrc oStenSrc = ctFrameMapStencil(map);
     if (map->cov && map->covW == map->W && map->covH == map->H && map->mainLvl)   // (the bake's own size: the level map is the base's)
       oStenSrc.lvl = (g_objSubOn && !g_objSubBoth) ? map->subLvl : map->mainLvl;
+    const int objs = fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn();
+    fm->objsHeld = fm->modObjsHeld = 0;
+    if (objs) fieldNmiObjs(fm);
     fieldWideObjsDraw(fm, map, &g_frameWin, &oStenSrc);
     // The field's sprites, from the OAM mirror over the map (a location with no script, or a run with no ROM image, has no
     // OAM built: the map alone).
-    if (fm->f.vm && !fm->battleCompose && CtSceneFrameLegsOn()) {
+    if (objs) {
       fieldSpriteOwners(fm);
-      static CtFrameObjs fo;                                 // (the frame's sprite part: all the pass reads)
-      fieldFrameObjsFill(&fo, fm->f.vm, NULL, NULL, NULL, 0);
-      fieldObjIdCheck(&fo, &fm->assets, fm->frameNo, fm->scene);
+      const CtFrameObjs* const fo = &g_fieldObjs;             // (the frame's sprite part: all the pass reads)
+      fieldObjIdCheck(fo, &fm->assets, fm->frameNo, fm->scene);
       CtObjCensus cen = { CtSceneActorCount(fm->f.vm) > 1 ? fm->pObj : -1 };
       if (hd) {
         const int plain = fm->wideW == CAMW && !fieldTallOn(fm) && fm->f.sd && fm->f.base && !fm->arenaShift && !hostInterp(fm->pr);
-        fieldHdDecide(hd, &fo, &fm->assets, &g_frameWin, fm->fillHold - 1, plain);
+        fieldHdDecide(hd, fo, &fm->assets, &g_frameWin, fm->fillHold - 1, plain);
         if (hd->on && !hd->ref) {                          // the picture with no sprite, through the same passes (nothing they
           uint8_t* const fb = fm->fb;                      //   mark outlives the ones below, which run again over the sprites)
           memcpy(hd->under, fb, sizeof hd->under); memset(hd->cover, 0, sizeof hd->cover);
           fm->fb = hd->under; fieldOverSprites(fm, map, hd->cover); fm->fb = fb;
         }
       }
-      fieldOamDraw(&fo, fm->fb, fm->front, fm->wideW > CAMW ? fm->wideX : 0, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
+      fieldOamDraw(fo, fm->fb, fm->front, fm->wideW > CAMW ? fm->wideX : 0, fm->fillHold - 1, fm->winOn, &oStenSrc, fm->mot, &g_frameWin, &cen, hd);
       fm->occlCut = cen.cut; fm->occlWin = cen.win; fm->occlDrawn = cen.drawn;
       if (dbg.actDbg && cen.lead >= 0) fieldLeadPrioTrace(fm, CtSceneActorPrio(fm->f.vm, fm->pObj), cen.leadLow, cen.leadShown > 0);
     }

@@ -105,6 +105,7 @@
 #include "field_sound.h"
 #include "field_state.h"
 #include "field_ram.h"
+#include "field_nmi.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
@@ -427,9 +428,10 @@ int fieldWideObjFrame(int o) {
 // ...and their drawing, behind the ROM's own sprites, by the view's rules: each half at its OBJ priority, a half of
 // priority 0 / 1 behind the map (`sten`, the view's) -- for an object standing in the room; past its edge there is no map.
 void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten) {
+  static CtFrameSheetObjs drawn; if (!fm->modObjsHeld) drawn = g_sideObjs;   // (the ROM's own kept: the last ones, fieldNmiObjs)
   const CtFrameEdge* edge = &map->edge;
-  for (int k = 0; k < g_sideObjs.n; k++) {
-    const CtFrameSheetObj* q = &g_sideObjs.e[k];
+  for (int k = 0; k < drawn.n; k++) {
+    const CtFrameSheetObj* q = &drawn.e[k];
     g_motOwn = CtMotSprite(fm->mot, q->obj, q->x, q->y);
     g_bObjPalCur = fieldWideObjPal(fm, q->obj);
     drawSprite(&fm->assets, fm->fb, fm->sidx, fm->spal, q->spr, q->af, q->x - map->camX, q->y - map->camY, fm->front, q->topPrio, q->botPrio,
@@ -870,7 +872,9 @@ void fieldFadeFrame(FieldMain* fm) {
       else { fm->fade = 2; fm->fadeBri = 0; fm->loadFadeEntry = 1; fm->loadRamp = 1; fm->loadFadeF0 = fm->frameNo; }
     }
   } else if (fm->fade == 2) {                             // fading in
+    const int landed = fm->entrySweepPend && fm->f.vm;
     if (fm->entrySweepPend && fm->f.vm) { CtScenePalSweepEntry(fm->f.vm); CtSceneOamHideLow(fm->f.vm); fm->entrySweepPend = 0; }   // C0/2848 JSR C0/286C -> C0/B0E6, B262
+    if (landed) fieldNmiObjsLoad(fm);                     // ...and C0/28A4's NMI
     // C0/2848, the load's own ramp, is a loop inside the loader (C0/0094 calls it once): `JSR C0/286C / BNE ->2866`
     // ($011E != 0 skips the ramp), then 284D `INC $19`, C0/881E with $1F = 0, C0/00BF, C0/EC60 while $0119 < $0F, and
     // 2866 `STZ $1E / STZ $0407`. The counter is $0119 itself; the main loop resumes on the frame after the $0F
