@@ -1,8 +1,8 @@
 # The object list above the OAM placement: a survey (P3)
 
-2026-12-23. Reading and measuring only; no game code changed. It answers five questions for the cut
-docs/DECOUPLING_PLAN.md leaves open in P3 ("the cut above the OAM placement (the object list)"): where the lists are built,
-who reads the OAM back, what the ROM decides while it places, what a list would hold, and what is not worth changing.
+2026-12-23. A reading and measuring pass; its proposal was taken the same day (docs/DECISIONS.md) and step 1 is in (sec. 6). It
+answers five questions for the cut docs/DECOUPLING_PLAN.md leaves open in P3 ("the cut above the OAM placement (the object
+list)"): where the lists are built, who reads the OAM back, what the ROM decides while it places, what a list would hold, and what is not worth changing.
 File:line are those of main at 73016708.
 
 **In short.** The field's OAM is a copy: given the draw list, the objects' records and the refusals, it comes out byte for
@@ -123,28 +123,27 @@ WRAM); the port's own counts are over 504 scenes, 150 frames each.
 
 ## 4. The proposal
 
-**One struct, written where the object becomes entries.** Kept outside the WRAM, as the tags are, and carried with them in
-`CtVmMoveStatics`: the pass also runs on a copy of the WRAM (`CtSceneHdmaAheadFrame`), and a list that is not put back would
-be the wrong frame's.
+**One record an object, written where the object becomes entries** (`src/draw_list.h`, in since step 1). Kept outside the
+WRAM, as the tags are. (This survey first said it had to be carried in `CtVmMoveStatics`, for the look-ahead's pass on a
+copy of the WRAM. It does not: that pass ends before the draw, src/ct_vm.c:1981.)
 
 ```c
-typedef struct CtFrameDraw {     // one object as the ROM's walk met it, in that order
-  int16_t obj;                   // the field object, or the combatant
-  uint8_t kind;                  // field: 0. fight: cells, number, icon, effect, shadow, afterimage (today's builder tags)
-  uint8_t group, bucket;         // the OAM run; the band of the walk
-  uint8_t first, count;          // its entries; count 0 = refused
-  int16_t sx, sy;                // the object's screen place, 9 bits, before any cut
-  int16_t sheet; uint8_t frame;  // what the records hold
-  uint8_t pal, prioTop, prioBottom;   // as its template took them
-} CtFrameDraw;
+typedef struct CtFieldDraw {
+  int16_t obj;            // the field object (0-63)
+  uint8_t frame;          // its sheet's frame the records hold
+  uint8_t first, count;   // its OAM entries; 0 = refused
+} CtFieldDraw;
 ```
+
+It holds what a step needs and no more. Step 3 adds the fight's own (the combatant and the kind of piece); art larger than a
+16x16 unit will want the object's screen place before the cut, its palette and its priorities.
 
 It is a recording: the walk, the gate and the copy do not read it. It adds to the OAM what the OAM cannot say. It does not
 replace `CtFrameObjs`; an entry's `owner`, `sheet`, `frame` and `unit` become a lookup in it.
 
 | Step | What moves | Proof, with the checks that exist |
 |---|---|---|
-| 1. Record the field's list; a debug check rebuilds the mirror from it | nothing reads it | the new check itself (sec. 3 item 1's comparison, on the port's own pass, every frame); `sweepdraw-b271-gate`, `sweepstage2-oam-copy`, `field-oam-party-walk-game-vs-cartridge`, `vmdiff-oam-lockstep` unchanged |
+| 1. Record the field's list; a debug check rebuilds the mirror from it. **In** (2026-12-23), sec. 6 | nothing reads it | the new checks `field-draw-list-*` (sec. 3 item 1's comparison, on the port's own pass, every frame); `sweepdraw-b271-gate`, `sweepstage2-oam-copy`, `field-oam-party-walk-game-vs-cartridge`, `vmdiff-oam-lockstep` unchanged |
 | 2. The field's identity from the list: the tag table goes; `fieldHdDecide` and `CT_IDCHECK` take a figure as one record and its entries as a range | who an entry belongs to | `field-sprite-ids-*` (4), `field-hd-art-*` (3), `art-pack-lands-pixel-by-pixel`, `art-pack-own-colours-*`, `field-motion-owners-explain-the-attract-motion`, `field-native-frames-between-*`; `tools/port_ab.py` over the attract, 0 differ |
 | 3. The fight's builder records its list; the pieces take their entries by (combatant, kind, position in the run) instead of by place | the matching at field_bpieces_oam.c:187 | `battle-pieces-vs-built-oam-through-vram-and-cgram`, `battle-pieces-marle-heal-*`, `battle-pieces-roly-dissolve-*`, `battle-oam-builder-on-the-cartridges-wram-vs-oracle`, `battle-motion-owners-explain-the-fight`; `CT_BATTLE_PIECES_SRCTRACE=1`: the same pieces switched, none kept that was not |
 | 4. "Does the ROM draw this one?" from the list, for the widescreen's sides | src/field_flow.c:359 | `wide-side-object-keeps-its-halves-priorities`, `wide-side-scenes-*` (4), `wide-side-colours` |
@@ -174,6 +173,27 @@ differs.
 - **A single list for the field and the fight.** One struct, two recorders. Their orders, cuts and hiding differ (items 2, 4, 7),
   and a common walk would have to branch on all of them.
 - **More than 128 entries, or no line limits.** That changes the picture: a mod, for P5 or later.
+
+## 6. Step 1: the field's list (2026-12-23)
+
+`src/draw_list.c`, called from four places of `CtAnimDrawPass`'s walk (src/move.c): its start, each object's copy, each refusal,
+its end. `CtFieldDraws()` gives the last pass's list. Nothing reads it yet but the check.
+
+`CT_DRAWLISTCHECK=1` takes the mirror before the pass and each object's pieces at its copy, lays them where the list says, hides
+what the pass before used and this one did not, and compares all `$0220` bytes with the mirror the pass left; it also compares
+each entry's object, frame and piece with the tag table. One line at the end of the run:
+
+| run | passes | objects | refused | entries | changed after their copy | mirror differs | owner differs |
+|---|---|---|---|---|---|---|---|
+| scene 167, 300 frames | 301 | 4,478 | 78 | 18,804 | 335 | 0 | 0 |
+| the attract demo | 5,707 | 28,320 | 93 | 131,664 | 230 | 0 | 0 |
+
+"Changed after their copy" is sec. 3 item 8 at work. Reading the records at the end of the pass instead gives the wrong mirror,
+and so does giving a refused object entries: the check's two planted faults.
+
+Pictures: `tools/port_ab.py` main (f87a9db4) against it over the attract, 4,546 pictures, 0 differ. Cost: none measurable (scene
+167, 1,500 frames, the best of five runs: 7.60 s against 7.59 s). Checks: `field-draw-list-rebuilds-the-oam-mirror` (quick),
+`field-draw-list-rebuilds-the-oam-mirror-over-the-attract`.
 
 ## Not measured
 

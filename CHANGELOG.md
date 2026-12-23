@@ -61,6 +61,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 
 ### Under the hood
+- field: the draw pass writes down which object each sprite piece belongs to, as a list of its own (no picture change).
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).
 - Tests: a planted fault whose text is no longer in one place of its file turns the quick tier red, one cut by the time limit

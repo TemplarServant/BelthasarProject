@@ -1284,6 +1284,14 @@ markers on the same frames. The port runs `ct.exe --seqstage` from the cartridge
 PPU's field bit seeded from it). The picture's bytes (the hooks' scratch in page A, the HDMA shadow $038C, the two RNGs)
 are not graded (stage 2). Untiered (full run only, ~2 min). Inputs made by recipes (tools/fixtures/lategame.json).
 
+### field-draw-list-rebuilds-the-oam-mirror / field-draw-list-rebuilds-the-oam-mirror-over-the-attract
+
+The field's draw list (src/draw_list.c) lays back the OAM mirror the draw pass left, byte for byte, after every pass
+(`CT_DRAWLISTCHECK=1`; disasm/notes/object_list_above_oam.md sec. 6). The port against itself: it proves the list, not the pass,
+which `sweepdraw-b271-gate` and `field-oam-party-walk-game-vs-cartridge` hold to the cartridge. The first five counts are the
+run's coverage and move with the scene's play; re-pin them only with the last two at 0. Two planted faults, on scene 167: a
+refused object given entries, and the records read at the pass's end.
+
 ### magus-vortex-entry5-stage-logic-vs-oracle (`tools/ending_stage_cmp.py --drives 85`)
 
 $C3 entry 5 (`$7E:7092`, A = 85), the vortex after Magus's fight -- reached from no `FF` op: scene 0AC's `FF 9B` sets `$0139 =

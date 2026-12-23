@@ -10,6 +10,27 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-23: The object list is recorded beside the OAM placement
+
+**Decision (delegated, the entry of 2026-12-22 below).** The field's and the fight's placements write down, where an object
+becomes OAM entries, which object it was and which entries it got. The readers that need to know whose an entry is ask that
+list; the picture goes on being drawn from the OAM. In four steps, one pull request each:
+1. the field's list, and a check that rebuilds the OAM mirror from it;
+2. the field's readers of identity (the art packs, the frames between, `CT_IDCHECK`) move to it, and the tag table goes;
+3. the fight's builder records its own, and the pieces stop finding their entry by its place on the screen. The list's answer is
+   printed beside today's first, and takes over only when no picture differs;
+4. the widescreen's sides ask it which objects the ROM draws.
+
+**Why.** Measured on the cartridge, the field's OAM is a copy of the objects' records in the draw list's order, so a recording is
+enough: nothing has to be placed again. The entries lose only identity, and one reader in the fight guesses it back.
+
+**What stays as it is.** The drawers, on the OAM: the line limits, the cut pieces and the order between the runs live there. The
+two placements, byte-exact ports with sweeps on them. The overworld, which already keeps such a list. The `$C3` stages and the
+title, whose sprites name no object. The menus, which read no OAM. The field and the fight share no walk: their orders and
+their cuts differ.
+
+**Where.** `src/draw_list.c`; [object_list_above_oam.md](../disasm/notes/object_list_above_oam.md); [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), P3.
+
 ## 2026-12-22: The art packs' format
 
 **Decision (delegated, the entry below): the format of an art pack** ([ART_PACKS.md](ART_PACKS.md)).

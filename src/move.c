@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>      // memcpy (CtVmMoveStatics)
 #include "move.h"
+#include "draw_list.h"   // whose each OAM entry is, recorded at the copy
 #include "field_vm.h"   // the field's work-RAM bytes by name (P1)
 #include "battle_ram.h"
 #include "field_ram.h"
@@ -5366,6 +5367,7 @@ size_t CtVmMoveStatics(uint8_t* buf, int save) {
   return at;
 }
 static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int hc) {
+  const int held = *ctRecordFrame(r, obj), frame = cls == 3 ? 0 : held != 0xFF ? held : r[FV_OBJ_FRAME + obj];
   static const int HIDST[4][6] = { { 0x4F00 },
                                    { 0x4F00, 0x4F01 },
                                    { 0x4F00, 0x4F01, 0x4B40 },
@@ -5377,11 +5379,11 @@ static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int h
     int k = (m - 0x0700) >> 2;
     if (m >= 0x0700 && m < 0x0900 && k < 128) {
       g_ctOamTagObj[k] = (int16_t)(obj >> 1); g_ctOamTagPiece[k] = (uint8_t)e;
-      const int held = *ctRecordFrame(r, obj);
-      g_ctOamTagFrame[k] = cls == 3 ? 0 : held != 0xFF ? (uint8_t)held : r[FV_OBJ_FRAME + obj];
+      g_ctOamTagFrame[k] = (uint8_t)frame;
     }
   }
   for (int g = 0; g < ent; g++) r[(hc + g) & 0xFFFF] = r[0x10000 + ((HIDST[cls][g] + obj) & 0xFFFF)];
+  CtDrawListPlaced(r, obj >> 1, frame, mc, 4 * ent);          // (here, not at the pass's end: the next object may write these records)
 }
 int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   int drawn = 0, unres = 0; gCtDrawSkipped = 0; gCtDrawClsMask = 0;
@@ -5395,6 +5397,7 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   r[0x01DB] = 0x70; r[0x01DC] = 0x07;                      // B294 LDX #0770 / B297 STX $DB
   r[FR_CURRENT_OBJECT + 1] = 0x00;                                        // B299 LDA #00 / B29E STA $6E ($2183 is a PPU reg)
   r[0x01DD] = 0xA0; r[0x01DE] = 0x08;                      // B2A0 LDX #08A0 / B2A3 STX $DD
+  CtDrawListBegin(r);
   for (int Y = 0x7E; Y >= 0; Y -= 2) {                     // B2A5 LDY #007E ... B2C0 DEY DEY / BPL
     int obj = r[FV_DRAW_BUCKET_HEAD + Y];                               // B2A8 LDA $0E00,Y
     if (obj & 0x80) continue;                              // B2AB BMI ->B2C0: empty bucket
@@ -5428,7 +5431,7 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
         r[mn] = (uint8_t)m; r[mn + 1] = (uint8_t)(m >> 8);
         drawn++;
       }
-      else gCtDrawSkipped++;                               // B30E RTS: SEC = this object emits nothing
+      else { gCtDrawSkipped++; CtDrawListRefused(obj >> 1); }   // B30E RTS: SEC = this object emits nothing
       obj = r[FV_OBJ_DRAW_NEXT + r[FR_CURRENT_OBJECT]];                         // B2B2 LDX $6D / B2B4 LDA $0E81,X -- re-read
       if (obj & 0x80) break;                               // B2B7 BMI ->B2C0: chain end   $6D, as the ROM does
     }
@@ -5450,6 +5453,7 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
       x = r[CUR[g]] | (r[CUR[g] + 1] << 8);                 // B2D8 LDX $DB (re-read: the loop used a copy)
       r[MARK[g]] = (uint8_t)x; r[MARK[g] + 1] = (uint8_t)(x >> 8);            // B2DA STX $7B
     } }
+  CtDrawListEnd(r);
   if (unresolved) *unresolved = unres;
   return drawn;
 }

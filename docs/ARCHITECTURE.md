@@ -105,6 +105,7 @@ macOS integration's interface).
 | `ct_vm_mover.c` | The movers out of `ct_vm.c`: the C0/4E73-5215 handlers, the C0/ABA2 angle and the C0/ACFD step, the object-solid test C0/5B95 and its scan, and the move ops' arm `moveOp`. |
 | `ct_vm_frame.c` | The frame's services around `CtSceneTick` out of `ct_vm.c`: the box machine C0/1F87, the `$0117` bit 5 copy service (C0/1770-188B), C0/21E1's entry 0C (the warp circle's wait), obj0's slot-1 frame and the exit commit. |
 | `move.c` | The mover chain, the object loader, the animation drain (`C0/CA76`), and the graded field-op runner `CtFieldRunnerOne` that `--sweepops` checks. Shared op families are called from both runners. |
+| `draw_list.c` | The field's draw list as the draw pass met it (`C0/B271`): whose each OAM entry is. A recording; the drawers read the OAM. |
 | `collision.c` | Field tile collision and z-planes. |
 | `player.c` | The lead's input-to-velocity controller (`C0/881E` and its helpers). |
 | `oam.c` | Field sprite assembly into OAM (`C0/B276` onward), checked byte for byte against the oracle. |
