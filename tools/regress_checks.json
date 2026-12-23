@@ -50800,6 +50800,192 @@
       ]
     },
     {
+      "name": "wide-side-scenes-short",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_scenes_cmp.py",
+        "bird",
+        "bridge",
+        "ledge",
+        "arrest"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_scenes_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-scenes: bird loc 070: 0 pops; 22 pictures, 0 without the game's own 256 columns; the game's run: same",
+        "wide-scenes: bridge loc 087: 0 pops; 21 pictures, 0 without the game's own 256 columns; the game's run: same",
+        "wide-scenes: ledge loc 091: 0 pops; 18 pictures, 0 without the game's own 256 columns; the game's run: same",
+        "wide-scenes: arrest loc 015: 0 pops; 19 pictures, 0 without the game's own 256 columns; the game's run: same"
+      ],
+      "pin": [
+        "^wide-scenes: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the widescreen (a mod): what a script shows, hides or places beside the 256 view does not pop there -- Truce Canyon's bird, Zenan Bridge's fallen knights, Denadoro's figure, the arrest's soldiers -- and the game's run is the same",
+      "notes": "2026-12-22 (issue #50, the owner's decision: scene by scene, as the Steam release does; a MOD, outside the ROM mandate: the vanilla picture runs none of this). Each scene is played from its leg's start at 16:9 and with the option off: CT_WIDEPOP's lines for the location, the game's own 256 columns whole in every wide picture, and the playthrough's cells the same on every frame. Before the table: 1, 2, 1 and 4 pops. disasm/notes/wide_side_scenes.md.",
+      "mutations": [
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "      if (now) { st->on = 1; st->t = 0; }\n      if (!st->on) return 0;\n      const int x =",
+          "replace": "      if (now) { st->on = 0; st->t = 0; }   /* MUT: no entrance */\n      if (!st->on) return 0;\n      const int x =",
+          "why": "The arrest's soldiers appear in the open again."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "if (now && beside) {",
+          "replace": "if (0 && beside) {",
+          "why": "Denadoro's figure vanishes where its script hides it."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "      return alive && !vis;",
+          "replace": "      return 0;   /* MUT: no standing picture */",
+          "why": "The bird appears when the lead comes near."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "      q->out = 1;",
+          "replace": "      q->out = 0;",
+          "why": "Two of the fallen knights appear in the left side before the fight."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "  if (ip < 0) ip = 1 + (",
+          "replace": "  if (0) ip = 1 + (",
+          "why": "The caller's own loop has no address by CtSceneObjIp: the soldiers' cue never comes."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "      if (!own && (cls == 7",
+          "replace": "      if ((cls == 7",
+          "why": "A placed picture is refused by its object's hidden state: the bird and the figure pop."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "      if (own) { ax = own->x; ay = own->y; fa = own->facing; }\n",
+          "replace": "      if (own) { fa = own->facing; }   /* MUT: drawn at the object's own place */\n",
+          "why": "The picture stands where the script keeps the hidden object, and jumps to the place."
+        }
+      ]
+    },
+    {
+      "name": "wide-side-scenes-cave",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_scenes_cmp.py",
+        "cave"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_scenes_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-scenes: cave loc 02F: 0 pops; 19 pictures, 0 without the game's own 256 columns; the game's run: same"
+      ],
+      "pin": [
+        "^wide-scenes: "
+      ],
+      "timeout_s": 1200,
+      "note_pass": "the widescreen (a mod): the four enemies of Heckran's cave come in from the picture's edge, one after another, and the game's run is the same",
+      "notes": "2026-12-22 (issue #50, the owner's decision: scene by scene, as the Steam release does; a MOD, outside the ROM mandate: the vanilla picture runs none of this). The first one's cue is the party's walk (op D9), the others' the script's waits (op BA). Before the table: 4 pops. disasm/notes/wide_side_scenes.md.",
+      "mutations": [
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "0x03C7, TO_RIGHT, 32, 68, 0x28, 0x32",
+          "replace": "0x03C7, TO_RIGHT, 32, 140, 0x28, 0x32",
+          "why": "The first picture comes too late and jumps to its object."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "15, SIDE_ENTERS, 0, 0x03D1,",
+          "replace": "15, SIDE_ENTERS, 0, 0x03D2,",
+          "why": "The second enemy's cue is the call itself, which places it: it appears in the open."
+        }
+      ]
+    },
+    {
+      "name": "wide-side-scenes-bones",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_scenes_cmp.py",
+        "bones"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_scenes_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-scenes: bones loc 087: 0 pops; 31 pictures, 0 without the game's own 256 columns; the game's run: same"
+      ],
+      "pin": [
+        "^wide-scenes: "
+      ],
+      "timeout_s": 1500,
+      "note_pass": "the widescreen (a mod): Zombor's bones come flying in from the picture's right edge, one after another, Ozzie runs out of its left edge, and the game's run is the same",
+      "notes": "2026-12-22 (issue #50, the owner's decision: scene by scene, as the Steam release does; a MOD, outside the ROM mandate: the vanilla picture runs none of this). The first one's cue is the camera's move (op E7), the others' the script's waits (ops AD, BA). Ozzie is removed by object 1 (op 0A) on the room's first tile. Before the table: 5 pops. disasm/notes/wide_side_scenes.md.",
+      "mutations": [
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "25, SIDE_ENTERS, 1, 0x0493, TO_LEFT",
+          "replace": "25, SIDE_ENTERS, 1, 0x0493, TO_RIGHT",
+          "why": "The first bones come from the wrong side and jump to their place."
+        },
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "10, SIDE_LEAVES, 1, 0x04C9,",
+          "replace": "10, SIDE_LEAVES, 1, 0x04C7,",
+          "why": "The cue is an op that takes no frame: Ozzie vanishes 9 px inside the picture."
+        }
+      ]
+    },
+    {
+      "name": "wide-side-scenes-first-bridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/wide_side_scenes_cmp.py",
+        "visit"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/wide_side_scenes_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "wide-scenes: visit loc 087: 0 pops; 16 pictures, 0 without the game's own 256 columns; the game's run: same"
+      ],
+      "pin": [
+        "^wide-scenes: "
+      ],
+      "timeout_s": 1500,
+      "note_pass": "the widescreen (a mod): a knight that Zenan Bridge's script sets 83 px farther along beside the view walks there, and the game's run is the same",
+      "notes": "2026-12-22 (issue #50, the owner's decision: scene by scene, as the Steam release does; a MOD, outside the ROM mandate: the vanilla picture runs none of this). Its script walks it to a tile and sets it on another in the same visit. Before the table: 1 pop. disasm/notes/wide_side_scenes.md.",
+      "mutations": [
+        {
+          "file": "src/field_wide_scenes.c",
+          "find": "way > 16 && ax == s->tx",
+          "replace": "way > 999 && ax == s->tx",
+          "why": "The knight vanishes midway across the side."
+        }
+      ]
+    },
+    {
       "name": "wide-battle-fx-figure-is-drawn-once",
       "tier": "full",
       "argv": [

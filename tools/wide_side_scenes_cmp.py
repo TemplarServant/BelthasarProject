@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+r"""The widescreen's adjustments scene by scene (src/field_wide_scenes.c, a mod): nothing pops beside the view, and the game is
+the same game.
+
+    python tools/wide_side_scenes_cmp.py [case ...] [-jN]                    # default: all, two runs at a time
+
+A script that places, shows or hides an object just past the 256 columns does it off the original screen; the widescreen's
+sides show the place, and the object popped there (issue #50). Each case plays a leg of the route (tools/playthrough.py, the
+port alone) up to the scene, at 16:9 and with the option off:
+
+    wide-scenes: <case> loc <L>: <n> pops; <p> pictures, <d> without the game's own 256 columns; the game's run: <same|differs>
+
+`pops` are CT_WIDEPOP's lines for the location over the whole run (an object the sides alone show that appears, vanishes or
+jumps more than 16 px in a frame); the pictures are the scene's, every one looked for whole in the wide picture of its frame; the
+run is what the playthrough grades (location, story, places, party, clock ...), frame by frame.
+
+disasm/notes/wide_side_scenes.md has the scenes (checks `wide-side-scenes-*`).
+"""
+import concurrent.futures
+import os
+import shutil
+import struct
+import sys
+import tempfile
+
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+
+# case: leg, location, the frames played, the scene's pictures (first frame, step)
+CASES = {
+    'bird': ('14_canyon_out', '070', 460, 200, 12),              # stands there from the load, not from the lead's coming near
+    'bridge': ('63_zombor', '087', 2100, 1700, 20),              # three fallen knights set aside for after the fight: not shown
+    'ledge': ('65_denadoro', '091', 3640, 3570, 4),              # walks off to the left and on, out of the picture
+    'arrest': ('30_arrest', '015', 4800, 4620, 10),              # four soldiers walk in from the picture's edges
+    'cave': ('58_heckran_cave', '02F', 10560, 10340, 12),        # four enemies come in from the left, one after another
+    'bones': ('63_zombor', '087', 21850, 20880, 30),             # four of Zombor's come flying in from the right; Ozzie runs off
+    'visit': ('61_zenan_supplies', '087', 18880, 18760, 8),      # the first visit: a knight walks out, and does not vanish midway
+}
+
+# A text box is centred in the wide picture; the bridge's view stands at column 28 of it while Ozzie speaks, so his box is not
+# where the 256 picture has it. Those frames' pictures are not compared (their pops are counted).
+BOX = {'bones': range(21665, 21750)}
+
+
+def play(case, wide):
+    """One run of the case: (its pops, {frame: picture}, the graded cells' timeline)."""
+    leg, loc, frames, first, step = CASES[case]
+    import playthrough as P
+    d = tempfile.mkdtemp(prefix='wide_scenes_')
+    try:
+        ini = os.path.join(d, 's.ini')
+        with open(ini, 'w') as f:
+            f.write('[video]\nvsync=0\nwindow_scale=1\nscale=integer\naspect=pixel\nfilter=nearest\n' +
+                    ('widescreen=16:9\n' if wide else ''))
+        os.environ.update(CT_SETTINGS=ini, CT_OVERLAY_SHOT=os.path.join(d, 'o.bmp') + '@99999999:9', CT_WIDEPOP='1',
+                          CT_WIDESHOTS=os.path.join(d, 'w'), CT_WIDESHOTS_FROM=str(first), CT_WIDESHOTS_EVERY=str(step))
+        P.TMP = d
+        legs = P.route()
+        i = P.find(legs, leg)
+        pad, n = [], frames
+        for b, q in legs[i]['pad']:
+            if n <= 0:
+                break
+            pad.append((b, min(q, n)))
+            n -= q
+        if n > 0:
+            pad.append((0, n))                               # (past the leg's end: no button)
+        tl, _ = P.port_timeline(P.start_of(legs, i), pad, P.last_key(legs, i))
+        pops = [s for s in P.PORT_STDOUT.splitlines() if s.startswith('widepop:') and ' loc=%s ' % loc in s]
+        pics = {}
+        for f in range(first, frames + 1, step):
+            fn = os.path.join(d, 'w_f%d.raw' % f)
+            if os.path.exists(fn) and f not in BOX.get(case, ()):
+                b = open(fn, 'rb').read()
+                w, h = struct.unpack('<II', b[:8])
+                pics[f] = np.frombuffer(b, np.uint8, w * h * 3, 8).reshape(h, w, 3)
+        return pops, pics, tl
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def holds(wide, own):
+    """The game's own picture stands whole in the wide one (at any column: the camera moves the view in it)."""
+    w = own.shape[1]
+    return wide.shape[0] == own.shape[0] and any(np.array_equal(wide[:, x:x + w], own) for x in range(wide.shape[1] - w + 1))
+
+
+def main():
+    names = [a for a in sys.argv[1:] if not a.startswith('-j')] or list(CASES)
+    jobs = ([int(a[2:]) for a in sys.argv[1:] if a.startswith('-j')] or [2])[0]
+    for n in names:
+        if n not in CASES:
+            print('wide-scenes: no case %s (%s)' % (n, ' '.join(CASES)))
+            return 1
+    os.chdir(ROOT)
+    bad = 0
+    with concurrent.futures.ProcessPoolExecutor(jobs, max_tasks_per_child=1) as ex:
+        runs = {(n, w): ex.submit(play, n, w) for n in names for w in (1, 0)}
+        for n in names:
+            pops, on, tl = runs[n, 1].result()
+            _, off, tl0 = runs[n, 0].result()
+            lost = [f for f in off if f not in on or not holds(on[f], off[f])]
+            same = bool(tl) and tl == tl0
+            print('wide-scenes: %s loc %s: %d pops; %d pictures, %d without the game\'s own 256 columns; the game\'s run: %s' % (
+                n, CASES[n][1], len(pops), len(off), len(lost), 'same' if same else 'differs'), flush=True)
+            for s in pops[:4]:
+                print('  ' + s)
+            if lost:
+                print('  first without them: f%d' % lost[0])
+            bad |= bool(pops or lost or not same or not off)
+    return bad
+
+
+if __name__ == '__main__':
+    sys.exit(main())
