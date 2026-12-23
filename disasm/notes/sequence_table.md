@@ -2484,7 +2484,7 @@ cartridge holds it during the race and lists what the race can install, played o
 The same scan over the whole overlay names tasks of the other entries; all are in their own sources except `$9897` /
 `$98AC` (with the calls `$996F` / `$9FA9`), which belong to the script at $93E3 -- the setup $7E:8E95 / $7E:8EA8 of
 entries 12 / 13. Entry 13 is called (corrected 2026-12-23: scene 343's `FF 2D`, the developers' room;
-endings_inventory.md sec. 2) and is not ported; no call site of entry 12 was found.
+entry13_fast_credits.md) and is native since then; no call site of entry 12 was found.
 
 ---
 

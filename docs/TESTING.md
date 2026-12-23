@@ -1282,6 +1282,16 @@ markers on the same frames. The port runs `ct.exe --seqstage` from the cartridge
 PPU's field bit seeded from it). The picture's bytes (the hooks' scratch in page A, the HDMA shadow $038C, the two RNGs)
 are not graded (stage 2). Untiered (full run only, ~2 min). Inputs made by recipes (tools/fixtures/lategame.json).
 
+### ending-ff2d-picture-native-vs-oracle / ending-ff2d-plays-to-the-end-in-the-port-vs-oracle
+
+The developers' room's ending, `FF 2D` ($C3 entry 13: the fast credits, "The End", the drifting stars;
+disasm/notes/entry13_fast_credits.md). The first runs the native stage beside the cartridge from the frame before the op
+(`ct.exe --racepiccmp`, 2600 NMIs: VRAM, CGRAM, OAM, the registers, HDMA and every pixel); its line's "race-WRAM difference
+557" is the one frame the cartridge is sampled inside the script's sound posts. The second plays the room's last box in the
+port and compares its frame 2500 with the cartridge. Seeded by the recipes `lg_dev_room_talks_done` and
+`lg_dev_room_ff2d_handoff`: forced states (the room by `--teleport`, the five talks' byte set). A re-pin is right only if the
+recipes move the op's frame; the 0 px and the 0 state frames never move.
+
 ### magus-vortex-entry5-stage-logic-vs-oracle (`tools/ending_stage_cmp.py --drives 85`)
 
 $C3 entry 5 (`$7E:7092`, A = 85), the vortex after Magus's fight -- reached from no `FF` op: scene 0AC's `FF 9B` sets `$0139 =

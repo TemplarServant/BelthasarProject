@@ -25,6 +25,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   Elder of Porre had no head (#375). Nor is a glow the room covers drawn over it there.
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
 
+### Endings
+- The developers' room now ends: once everyone in its last room has talked, the fast credits roll and "The End" stays,
+  as on the cartridge. The game stopped on a held screen there.
+
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).

@@ -37,7 +37,7 @@ C, D, F-J end inside their last scene (a jump to itself or a wait for ever) and 
 C-L but L runs a `$C3` stage (F's 0AD has an `FF 61` @01B4, the staff credits; whether F reaches it was not read -- its
 measured chain goes on to 1CC, so it does not there).
 
-## 2. A and L: the developers' room, and `$C3` entry 13 -- NOT PORTED
+## 2. A and L: the developers' room, and `$C3` entry 13 (ported 2026-12-23: entry13_fast_credits.md)
 
 17B is a room the player walks. Its exits lead to 152-156, 17A, 186, 187 and **157** (READ, the exit table; 157's own exit
 leads back). In 157 (script 61) five objects talk, each setting a bit of `$7F0077` (@003F, @0050, @0061, @0077, @008F),
@@ -62,14 +62,12 @@ F6 01`, page B r0 = FFF9, the stars `$5777`, page A `$93E3`, the rolling text's 
 - **MEASURED, the cartridge** (rule): scene 343 by `--teleport 343 7 12 0 --method jmp --frames 120` from the recipe
   `fair_entrance`, `$7F0077` poked to 1F, A pressed every 40 frames: `$0384` = 2D and the credits rolling at f400, "The End" at
   f600, `$0384` = 0 and `$038A` = 3 by f900, the same screen at f4000.
-- **MEASURED, the port** from the same state: `sequence: op-0xFF 2D -> JML $C3:0000 ($0384=45) -- overlay not ported:
-  holding. (at f253)`. The game cannot reach this ending's credits or "The End". `CtEndingStageHas` (`src/seq_ending.c`) takes
-  10, 11, 14, 15; `ctSeqEntry` (`src/title_intro.c`) takes 1.
+- **MEASURED, the port before 2026-12-23** from the same state: `sequence: op-0xFF 2D -> JML $C3:0000 ($0384=45) -- overlay not ported:
+  holding. (at f253)`. The game could not reach this ending's credits or "The End". `CtEndingStageHas` (`src/seq_ending.c`) took
+  10, 11, 14, 15; `ctSeqEntry` (`src/title_intro.c`) 1.
 - Both are forced states: they show the op and the stage, not the walk that leads there.
 
-What is new for a port of it: the setup's order, tasks `$579B` `$9897`, hooks `$8C05` `$3843`, calls `$996F` `$9FA9`
-(`tools/race_task_census.py`'s "no scene calls" list, now called). `$9E7B`, `$9EFC`, `$347A`, `$37FA`, `$380B`, `$388B` serve
-other entries already (READ; not checked one by one).
+It plays now, 0 px from the cartridge: `entry13_fast_credits.md`.
 
 `$7F00DD` bit 1 is set by 1D3 obj0 @0088 when the fight `D8 91 E0` is won with `$7F00CE` = 3, i.e. on the way from the Ocean
 Palace (19F @05C1). 1D3 then goes to 1A7 (@00F3), whose obj0 @020D has a scene of its own for that bit. What leads from there
@@ -141,8 +139,8 @@ Read from the slots (record offsets of `save_write.md` sec. 1.4); New Game + is 
 
 ## 7. The order, by what each would prove
 
-1. **L, the developers' room** (ch27 slot 2, level 99): an engine gap the player meets, entry 13; New Game +'s telepod;
-   17B and its nine rooms; 1D3 with `$7F00CE` = 7. The stage can be ported and graded first from the forced state of sec. 2.
+1. **L, the developers' room** (ch27 slot 2, level 99): the way to entry 13 (the stage itself is graded from a forced state); New Game +'s telepod;
+   17B and its nine rooms; 1D3 with `$7F00CE` = 7.
 2. **B, variant 1** (the Epoch into Lavos, D5): `FF 26` then `FF 2A` played by the story, no shell fights: the cheapest played
    ending with stages no run has reached that way.
 3. **B, variant 4**: 054, `FF 2F` by the story, 056, 058. **Variant 2** with it, 056's other arm.
