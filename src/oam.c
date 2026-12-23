@@ -107,34 +107,34 @@ void CtDecodeSpriteAssembly(const uint8_t* r, const uint8_t* rom, int romLen, in
 int CtMoveDirAngle(uint8_t* r, const uint8_t* rom) {
   // ABA2 STZ $EF: callers re-read $EE as a 16-bit word, so the heading's high byte must be this zero.
   r[0x01EF] = 0x00;
-  int dy = r[FV_HEADING_TARGET_Y] - r[0x01F1];                          // ABA4/ABA6/ABA7 LDA $F3 / SEC / SBC $F1
+  int dy = r[FV_HEADING_TARGET_Y] - r[FV_HEADING_FROM_Y];                          // ABA4/ABA6/ABA7 LDA $F3 / SEC / SBC $F1
   if (dy >= 0) {                                           // ABA9 BCC ->ABCB  (carry set = no borrow)
     r[0x01F7] = (uint8_t)dy;                               // ABAB STA $F7
-    int dx = r[FV_HEADING_TARGET_X] - r[0x01F0];                        // ABAD/ABAF/ABB0
+    int dx = r[FV_HEADING_TARGET_X] - r[FV_HEADING_FROM_X];                        // ABAD/ABAF/ABB0
     if (dx >= 0) {                                         // ABB2 BCC ->ABBA
       r[0x01F6] = (uint8_t)dx;                             // ABB4 STA $F6
-      r[0x01EE] = 0x00;                                    // ABB6 STZ $EE
+      r[FV_HEADING] = 0x00;                                    // ABB6 STZ $EE
     } else {
       // ABBA-ABC7. `EOR #FF / INC A` negates, `EB XBA` parks it in the B half, $F6 takes the
       // Y delta and then XBA brings |dX| back for $F7 -- the axes are swapped, not just negated.
       r[0x01F6] = (uint8_t)dy;                             // ABBE LDA $F7 / ABC0 STA $F6
       r[0x01F7] = (uint8_t)((-dx) & 0xFF);                 // ABBA/ABBC then ABC2 XBA / ABC3 STA $F7
-      r[0x01EE] = 0x40;                                    // ABC5/ABC7
+      r[FV_HEADING] = 0x40;                                    // ABC5/ABC7
     }
   } else {
     int ady = (-dy) & 0xFF;                                // ABCB EOR #FF / ABCD INC A
     r[0x01F7] = (uint8_t)ady;                              // ABCE STA $F7
     // ABD0/ABD2/ABD3: dX's first evaluation on this path (ABA9's BCC jumped over ABAD..ABB2).
-    int dx = r[FV_HEADING_TARGET_X] - r[0x01F0];
+    int dx = r[FV_HEADING_TARGET_X] - r[FV_HEADING_FROM_X];
     if (dx < 0) {                                          // ABD5 BCS ->ABE2
       r[0x01F6] = (uint8_t)((-dx) & 0xFF);                 // ABD7/ABD9/ABDA
-      r[0x01EE] = 0x80;                                    // ABDC/ABDE
+      r[FV_HEADING] = 0x80;                                    // ABDC/ABDE
     } else {
       // ABE2-ABEC, the other swap. Note: $01F7 is written twice on this path, at ABCE with |dY| and
       // here with dX.
       r[0x01F6] = (uint8_t)ady;                            // ABE3 LDA $F7 / ABE5 STA $F6
       r[0x01F7] = (uint8_t)dx;                             // ABE2 XBA / ABE7 XBA / ABE8 STA $F7
-      r[0x01EE] = 0xC0;                                    // ABEA/ABEC
+      r[FV_HEADING] = 0xC0;                                    // ABEA/ABEC
     }
   }
   // ABEE-AC04: the scale selector. `89 40 BIT #$40` is an immediate BIT, which sets only Z (not N
@@ -152,7 +152,7 @@ int CtMoveDirAngle(uint8_t* r, const uint8_t* rom) {
   }
   // `AA TAX` follows the index width, and the callers leave X 16-bit, so the full index moves. All
   // three arms cap the index at $3E0 | $1F = $3FF, so the 1 KB table at $C0:F300 is never overrun.
-  r[0x01EE] = (uint8_t)((r[0x01EE] + MR(0xF300 + ix)) & 0xFF);  // AC1E/AC21/AC22/AC24 (and AC3F.., AC60..)
-  return r[0x01EE];
+  r[FV_HEADING] = (uint8_t)((r[FV_HEADING] + MR(0xF300 + ix)) & 0xFF);  // AC1E/AC21/AC22/AC24 (and AC3F.., AC60..)
+  return r[FV_HEADING];
 }
 

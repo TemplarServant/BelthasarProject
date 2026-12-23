@@ -741,7 +741,7 @@ the difference was being read as engine defects:
 | missing | consequence, measured |
 |---|---|
 | `CT_ASSET_MOVER` tables | ct_vm.c fell back to FORMULA tables, "within 1 LSB of the ROM" -- and one LSB of a velocity is a position divergence a few frames later |
-| `CtSceneSetTileSolid` | `sc->tileSolid == NULL` short-circuits ct_vm.c's whole ACFD test, so **every mover walked through walls the oracle stops at** |
+| `CtSceneSetTileSolid` | `sc->tileSolid == NULL` short-circuits ct_vm.c's whole ACFD test, so **every mover walked through walls the oracle stops at** (the hook is gone since 2026-12-22: the movers read the image's `$7E7040`) |
 | the two FOLLOWERS' position | the lead was injected; members 2 and 3 were left standing where the seed put them while the oracle walked them |
 | `$7E01F8` | see below |
 

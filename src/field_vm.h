@@ -89,6 +89,9 @@ enum {
   FV_SCREEN_MODE_SUB    = 0x01DF,   // $DF: op 0xFF's sub-command (C0/3FB5 STA $DF), read back by its < $90 exit (3FDC)
   FV_ANIM_RUN           = 0x01E5,   // $E5: the run flag the anim arms clear (9E84 / 9ED1 / 9F20 / 9F6F STZ $E5)
   FV_TOUCH_LATCH        = 0x01EB,   // $EB: C0/881E's touch verdict, bit 7 = no hit
+  FV_HEADING                  = 0x01EE,   // the heading a mover's step is built from (00 right, 40 down, 80 left, C0 up): the script's (C0/4E99, 4EEA, 4F36) or C0/ABA2's (AC24), + 30 past a solid object (4FC7, 529D), a random one at a wall (AE30); C0/ACFD reads it (AD0B). The animation drain reuses the byte (CC0B)
+  FV_HEADING_FROM_X           = 0x01F0,   // the X C0/ABA2 measures from (`SBC $F0`, C0/ABB0 / ABD3): the mover's own tile X $1801,X (C0/4F7F, 5147, 523E)
+  FV_HEADING_FROM_Y           = 0x01F1,   // the Y C0/ABA2 measures from (`SBC $F1`, C0/ABA7): the mover's own tile Y $1881,X (C0/4F84, 514C, 5243)
   FV_HEADING_TARGET_X         = 0x01F2,   // the X of the point the heading builder C0/ABA2 measures to (`LDA $F2 / SEC / SBC $F0`, C0/ABAD / ABD0): a target object's tile X $1801,X (C0/5230, 52DB, 5373, 5447, 55B1) or the script's (C0/4D2A); the adjacency tests compare against it (C0/5256-5261). Every DP $F2 site in bank C0 is this one (33 sites, 4D2A-55DF and ABAD / ABD0)
   FV_HEADING_TARGET_Y         = 0x01F3,   // the Y of the point the heading builder C0/ABA2 measures to (`LDA $F3 / SEC / SBC $F1`, C0/ABA4): a target object's tile Y $1881,X (C0/5235, 52E0, 5378, 544C, 55B6) or the script's (C0/4D31); the adjacency tests compare against it (C0/5245-5250). (The tile streamers C0/80DD / 8560 / 8686 reuse DP $F3 -- not in these sources.)
   FV_CHEST_SFX_ID             = 0x01FB,   // the chest's sound id: C0/1BA7 `LDA $FB` -> $1E01 with command 19 (its one caller the chest arm C0/16EB); 65 from the load's init (C0/0C54-0C56)

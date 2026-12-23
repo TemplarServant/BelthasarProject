@@ -143,15 +143,13 @@ void palRelease734C(Mem* m, int obj) {
 // Ops 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 (C0/6240, 624B, 4867, 4876, 3C05) run move.c's CtVmObjByteFamily, the graded body
 // (F11): the busy flag $1C01,X, the solidity byte $1B01,X, the scheduler period $1000/$1001,X (and $D9) and the control
 // lock $011F, plus 0x0D / 0x0E (C0/6295 / 62A4: $1C80,X / $1C81,X). This file mirrors its C fields from the stored bytes:
-// `solid` ($1B01 bit 0, what the C collision reads), `moveAnim` (the period before the bit-7 merge, $D9), `coll` /
-// `collMap` ($1C80 bits 1 / 0, the gate C0/5BA0 reads) and `snap` ($1C81). The explore flag ($011F != 0) is each caller's.
+// `solid` ($1B01 bit 0, what the C collision reads) and `moveAnim` (the period before the bit-7 merge, $D9). The
+// explore flag ($011F != 0) is each caller's.
 void vmObjByteOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
   uint8_t op = B[addr]; CtHRet h; uint32_t X = (uint32_t)obj * 2;
   CtVmObjByteFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
   if (op == 0x84) a->solid = m->s[FV_OBJ_SOLID + X] & 1;
   else if (op == 0x87) a->moveAnim = m->s[0x01D9];
-  else if (op == 0x0D) { a->coll = (m->s[FV_OBJ_COLLISION_FLAGS + X] >> 1) & 1; a->collMap = m->s[FV_OBJ_COLLISION_FLAGS + X] & 1; }   // the decoded copies
-  else if (op == 0x0E) a->snap = m->s[FV_OBJ_SNAP_FLAGS + X];
 }
 // The placement ops 0x8B (C0/4B74, a tile), 0x8C (C0/4BC3, two locals' tile), 0x8D (C0/4C27, raw 1/16 px words) and the
 // OAM priority byte op 0x8E (C0/4C74) run move.c's CtVmPlaceFamily, the graded body (F11): the position words
@@ -180,9 +178,9 @@ void vmFadeOp(Mem* m, const uint8_t* B, int hdr, int addr, int obj, CtHRet* h) {
 // 0x81 / 0x82 (the NPCs, C0/4476, C0/4590) and 0x83 (a field enemy, C0/46DF), run move.c's CtVmLoaderFamily, the graded
 // body (F11): the descriptor walk, the sheet's allocation and decompression into the $7F heap, the party slot's arms and
 // their placement. This mirrors the C fields from the bytes it stored: the mode ($1100,X), the solidity ($1B01 bit 0), the
-// collision gates ($1C80), the facing ($1600) and, for a follower PC, the position its arm copied from the lead ($1800 /
-// $1880). `sc` is NULL in the init pass; there the lead PC's placement is the host's (field.c places it at the arrival
-// after CtSceneCreate), so its C position stays unset. pc_loader_op80.md, object_loader.md.
+// facing ($1600) and, for a follower PC, the position its arm copied from the lead ($1800 / $1880). `sc` is NULL in the
+// init pass; there the lead PC's placement is the host's (field.c places it at the arrival after CtSceneCreate), so its C
+// position stays unset. pc_loader_op80.md, object_loader.md.
 void vmLoaderOp(CtScene* sc, Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int obj) {
   uint8_t op = B[addr]; uint32_t X = (uint32_t)obj * 2; CtHRet h;
   CtVmLoaderFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
@@ -191,8 +189,6 @@ void vmLoaderOp(CtScene* sc, Mem* m, CtVmActor* a, const uint8_t* B, int hdr, in
   a->defined = 1;
   a->moveMode = m->s[FV_OBJ_STATE + X]; if (sc) sc->mode[obj] = a->moveMode;
   a->solid = m->s[FV_OBJ_SOLID + X] & 1;
-  a->coll = (m->s[FV_OBJ_COLLISION_FLAGS + X] >> 1) & 1; a->collMap = m->s[FV_OBJ_COLLISION_FLAGS + X] & 1;
-  if (sc) { sc->coll[obj] = a->coll; sc->collMap[obj] = a->collMap; }
   if (pc < 0) {                                       // the NPC and enemy loaders: no $1A81 write (a hide stands)
     a->dead = 0; a->facing = m->s[FV_OBJ_FACING + X] & 3; return;
   }
