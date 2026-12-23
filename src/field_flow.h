@@ -11,6 +11,7 @@ void fieldWideLatchFrame(FieldMain* fm);
 int fieldWideObjFrame(int o);
 void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const CtStencilSrc* sten);
 void fieldResumeEnd(FieldMain* fm);
+void fieldMenuExchDone(FieldMain* fm);   // a mode-5 visit (the party exchange) is over
 void fieldDoorFrame(FieldMain* fm);
 void fieldMoveFrame(FieldMain* fm);
 void fieldTransferConsumer(FieldMain* fm);

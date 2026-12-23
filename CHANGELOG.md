@@ -10,15 +10,22 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
-### Mods
-- Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
-  are drawn past the SNES's edge; until now they were shown at the game's own rate.
+### Field
+- The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
+  over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
+- Frames between (a mod): the map no longer flashes outside that rectangle.
 
 ### Menu
 - With the cursor memory on, the menu opens on a member who is still there: after the party changed, the Equip preview
   could show nobody selected and the gear of someone who had left.
 - The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
   past the last tech.
+- On the overworld, the menu opened after changing the party (Y, then X) no longer plays the party screen's song nor stays
+  black for half a second more.
+- Opening the menu on the overworld no longer moves the map on: the clouds, the dust of 2300 A.D., the sea and the walkers
+  went a few frames further with every menu. The sea starts again from its first colours when the menu closes, as on the
+  cartridge.
+- The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
 
 ### Widescreen and larger pictures (options)
 - A spell's figure is drawn once: Frog Squash showed a second frog beside the first and another upside down above it,
@@ -27,7 +34,24 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   above the view, as it does in the middle (#371).
 - A character standing outside the original view is no longer drawn behind the furniture in front of which they sit: the
   Elder of Porre had no head (#375). Nor is a glow the room covers drawn over it there.
+- Scenes that count on the original screen's edge no longer show it beside the view: the soldiers who arrest Crono, the enemies
+  of Heckran's cave and the bones on Zenan Bridge come in from the edge of the picture instead of appearing, a knight, Ozzie
+  and a figure in the Denadoro Mountains walk out of it instead of vanishing, and Truce Canyon's bird is there from the start (#50).
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
+
+### Battle
+- After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
+  the cartridge; it stayed on until the party left the room.
+- When a line holds more sprites than the console can draw, a damage number loses its first digit there, not its last.
+- The screen takes the room's tint for the moment the fight's exit loads the field's song, as on the cartridge.
+
+### Mods
+- Art packs: a folder of PNG pictures shown in place of the field's figures, at up to four times the original resolution
+  (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
+  copy as a pack to draw on. In as many colours as you like, soft edges included. For now with the widescreen and the frames between off
+  ([docs/ART_PACKS.md](docs/ART_PACKS.md)).
+- Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
+  are drawn past the SNES's edge; until now they were shown at the game's own rate.
 
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own

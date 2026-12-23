@@ -270,6 +270,7 @@ for the suite.
 | [docs/INFRA.md](docs/INFRA.md) | Build, repository layout, the oracle workflow, state formats |
 | [docs/DEBUG_SURFACE.md](docs/DEBUG_SURFACE.md) | The `ct.exe` and `Belthasar` debug modes and environment variables (`tools/doc_surface_check.py` lists any it misses) |
 | [docs/RELEASE.md](docs/RELEASE.md) | The player's release package: how it is built and scanned, the setup screen |
+| [docs/ART_PACKS.md](docs/ART_PACKS.md) | The mod that shows pictures of your own in place of the game's art: how to use a pack, how to make one |
 | [docs/WIDESCREEN.md](docs/WIDESCREEN.md) | The mods: the widescreen, the scales and the frames between, what each draws that the SNES does not |
 | [docs/ANDROID.md](docs/ANDROID.md) | The Android build (experimental) |
 | [docs/MACOS.md](docs/MACOS.md) | The macOS build and app bundle (experimental) |

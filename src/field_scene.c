@@ -433,6 +433,62 @@ void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t* s) {
     CtVmBgWramMark(0x3000, 0x3000 + (int)n, 1);                              // (and its bytes past $7E:C800, if any)
   }
 }
+// C0/A33B, the location's map into WRAM: `JSL C3/0002` lays the image at $7E:B500, C0/A36A-A4FD decodes its six header bytes
+// from there, C0/7399 the masks and bounds, C0/A521 the cells and C0/A66B the exit plane. The location load (C0/0106), the
+// menus' reload (C0/01CF) and a fight's return (C0/0316) each run all of it, so each writes over what the location's scripts
+// put in the same cells: op F1's colour math ($0BE0), op 29's detached BG3 ($1D35 / $1D36). battle_forest_return.md.
+// Its two halves, for the return that runs all at once (fieldBattleResume): `part` 1 the header's decode, with the masks and
+// the bounds; 2 the image, the cells and the exit plane; 3 the routine.
+void fieldMapBuildA33B(uint8_t* s, int loc) { fieldMapBuildPart(s, loc, 3); }
+static void fieldMapHeaderA36A(uint8_t* s, int loc, const uint8_t* rimg, long rl, const uint8_t* h);
+void fieldMapBuildPart(uint8_t* s, int loc, int part) {
+  long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
+  if (!s || !rimg) return;
+  if (part & 2) {
+    g_ctLzMapVouch = g_ctMapVouch; g_ctLzMapImageHook = fieldLzImageKnown;
+    int ok = ct_lz_map_to_wram(rimg, (size_t)rl, loc, s);                       // the image, and C0/A521's cells
+    g_ctLzMapVouch = NULL; g_ctLzMapImageHook = NULL;
+    if (!ok) return;
+    if (part & 1) fieldMapHeaderA36A(s, loc, rimg, rl, s + 0xB500);
+    fieldExitPlaneWram(s, loc);                                                // A503 JSR C0/A66B
+  } else {
+    uint8_t h[6];
+    for (int i = 0; i < 6; i++) { int b = ct_lz_map_header_byte(rimg, (size_t)rl, loc, i); if (b < 0) return; h[i] = (uint8_t)b; }
+    fieldMapHeaderA36A(s, loc, rimg, rl, h);
+  }
+}
+static void fieldMapHeaderA36A(uint8_t* s, int loc, const uint8_t* rimg, long rl, const uint8_t* h) {
+  s[FR_MAP_BG1_WIDTH + 1] = s[FR_MAP_BG1_HEIGHT + 1] = s[FR_MAP_BG2_WIDTH + 1] =
+    s[FR_MAP_BG2_HEIGHT + 1] = s[FR_MAP_BG3_WIDTH + 1] = s[FR_MAP_BG3_HEIGHT + 1] = 0;   // A373-A382
+  s[FR_MAP_BG3_WIDTH] = (uint8_t)(((h[1] & 0x03) + 1) << 4);                   // A3C1-A3CA
+  s[FR_MAP_BG3_HEIGHT] = (uint8_t)(((h[1] & 0x0C) + 4) << 2);                  // A3CD-A3D6
+  s[FR_MAP_BG1_WIDTH] = (uint8_t)(((h[0] & 0x03) + 1) << 4);                   // A3D9-A3E6
+  s[FR_MAP_BG1_HEIGHT] = (uint8_t)(((h[0] & 0x0C) + 4) << 2);                  // A3E9-A3F2
+  s[FR_MAP_BG2_WIDTH] = (uint8_t)((h[0] & 0x30) + 0x10);                       // A3F5-A3FC
+  s[FR_MAP_BG2_HEIGHT] = (uint8_t)(((h[0] & 0xC0) >> 2) + 0x10);               // A3FF-A408
+  s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = h[5];                             // A40B-A412: the colour math (CGADSUB)
+  uint8_t d7 = (uint8_t)((h[4] & 0x07) | ((h[4] & 0x08) << 1));                // A41B-A426
+  uint8_t d8 = (uint8_t)(((h[4] & 0x70) >> 4) | ((h[4] & 0x80) >> 3));         // A436-A449
+  if (s[FR_NO_BG3_TILESET]) { d7 &= 0x13; d8 &= 0x13; }                        // A429-A433 / A44C-A456
+  s[FR_TM_SHADOW] = d7; s[FR_TS_SHADOW] = d8;
+  CtWramLayerScrollDecode(s, h[1], h[2], h[3]);                                // A385-A3BF, A459-A4FB: $0BC9 / $0BCA, $1D35-$1D3A
+  // C0/7399: each layer size's tile mask, $1D1E-$1D23, which C0/ACFD's cell (`AND $1D1E`), C0/9AA1 and C0/9D35 index the
+  // property planes with...
+  static const int size[6] = { FR_MAP_BG1_WIDTH, FR_MAP_BG1_HEIGHT, FR_MAP_BG2_WIDTH, FR_MAP_BG2_HEIGHT, FR_MAP_BG3_WIDTH, FR_MAP_BG3_HEIGHT };
+  for (int k = 0; k < 6; k++) {
+    int v = s[size[k]];
+    s[FR_MAP_MASK_X + k] = (uint8_t)((v == 0x40 || v == 0x30) ? 0x3F : (v == 0x20) ? 0x1F : 0x0F);
+  }
+  // ...and its tail C0/7477-74A5: the scroll mask's bounds in 16-px tiles, the location record's bytes 10-13 as they are; bit
+  // 7 of byte 10 selects the whole map (the camera law C0/7506 / 7553 and the edge tests C0/9175, C0/99DE read them).
+  const long rec = 0x360000L + (long)loc * 14;
+  uint8_t b10 = CtRomByte(rimg, rl, rec + 10);
+  int whole = (b10 & 0x80) != 0;                                               // 747E BMI
+  s[FR_SCROLL_BOUND_LEFT] = whole ? 0 : b10;
+  s[FR_SCROLL_BOUND_TOP] = whole ? 0 : CtRomByte(rimg, rl, rec + 11);
+  s[FR_SCROLL_BOUND_RIGHT] = whole ? (uint8_t)(s[FR_MAP_BG1_WIDTH] - 1) : CtRomByte(rimg, rl, rec + 12);
+  s[FR_SCROLL_BOUND_BOTTOM] = whole ? (uint8_t)(s[FR_MAP_BG1_HEIGHT] - 1) : CtRomByte(rimg, rl, rec + 13);
+}
 void fieldMapHeaderStage(uint8_t* s, int loc) {
   long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
   fieldPaletteRows(s, loc);                                                    // C0/7084 (C0/70E9 is C0/286C's)
@@ -445,45 +501,13 @@ void fieldMapHeaderStage(uint8_t* s, int loc) {
     if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)
     if (s) fieldTilePacketsWram(rimg, rl, loc, s);                             // C0/6D2F's scratch, $7E:3000
     if (s) ct_lz_load_anim_tiles(rimg, (size_t)rl, loc, s);                    // C0/6D65 / 6D97: packets 6-7 -> $7F:6000 / 7000
-    g_ctLzMapVouch = g_ctMapVouch; g_ctLzMapImageHook = s ? fieldLzImageKnown : NULL;
-    if (s) ct_lz_map_to_wram(rimg, (size_t)rl, loc, s);                         // C0/A521-A66B: the cells at $7E:3000..30C0/7000
-    g_ctLzMapVouch = NULL; g_ctLzMapImageHook = NULL;
+    fieldMapBuildA33B(s, loc);                                                 // C0/A33B: the map at $7E:3000..30C0/7000 and its header
     if (s) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + 0xB000);              // C0/09DD -> $7E:B000, kept when FF: after
     if (s) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + 0xC000);             // C0/0A14 -> $7E:C000 (the BG3 assembly)
                                                                                  //   the race 1B1's fill reads the credits'
                                                                                  //   text the race program left there
     g_fieldVramFillPending = 1;
   }
-  // C0/A36A stages the map header ($7E:B500..) into the layer-size bytes, and C0/7399 (JSR at C0/A4FD) turns each size
-  // into its tile mask in the DP page $1D00, which C0/ACFD's cell (`AND $1D1E`), C0/9AA1 and C0/9D35 index the property
-  // planes with. (C0/A385-A3B5's $0BCA / $0BC9 / $1D36 and A459-A4FB's scroll speeds are CtSceneLayerScrollLoad;
-  // C0/7477-74A0's $1D1A-$1D1D the camera's.)
-  { int h0 = rimg ? ct_lz_map_header_byte(rimg, (size_t)rl, loc, 0) : -1;
-    int h1 = rimg ? ct_lz_map_header_byte(rimg, (size_t)rl, loc, 1) : -1;
-    if (s && h0 >= 0 && h1 >= 0) {
-      s[FR_MAP_BG1_WIDTH + 1] = s[FR_MAP_BG1_HEIGHT + 1] = s[FR_MAP_BG2_WIDTH + 1] =
-        s[FR_MAP_BG2_HEIGHT + 1] = s[FR_MAP_BG3_WIDTH + 1] = s[FR_MAP_BG3_HEIGHT + 1] = 0;   // A373-A382
-      s[FR_MAP_BG3_WIDTH] = (uint8_t)(((h1 & 0x03) + 1) << 4);                               // A3C1-A3CA
-      s[FR_MAP_BG3_HEIGHT] = (uint8_t)(((h1 & 0x0C) + 4) << 2);                               // A3CD-A3D6
-      s[FR_MAP_BG1_WIDTH] = (uint8_t)(((h0 & 0x03) + 1) << 4);                               // A3D9-A3E6
-      s[FR_MAP_BG1_HEIGHT] = (uint8_t)(((h0 & 0x0C) + 4) << 2);                               // A3E9-A3F2
-      s[FR_MAP_BG2_WIDTH] = (uint8_t)((h0 & 0x30) + 0x10);                                   // A3F5-A3FC
-      s[FR_MAP_BG2_HEIGHT] = (uint8_t)(((h0 & 0xC0) >> 2) + 0x10);                            // A3FF-A408
-      { int h5 = ct_lz_map_header_byte(rimg, (size_t)rl, loc, 5);                  // A40B-A412 `LDA $7EB505 / STA $0BDF /
-        if (h5 >= 0) s[FR_MAP_CGADSUB] = s[FR_CGADSUB_SHADOW] = (uint8_t)h5; }                        //   STA $0BE0`: the colour math (CGADSUB)
-      static const int src[6] = { 0x0BCB, 0x0BCD, 0x0BCF, 0x0BD1, 0x0BD3, 0x0BD5 };
-      for (int k = 0; k < 6; k++) {                                                // C0/7399-7475: $1E..$23
-        int v = s[src[k]];
-        s[FR_MAP_MASK_X + k] = (uint8_t)((v == 0x40 || v == 0x30) ? 0x3F : (v == 0x20) ? 0x1F : 0x0F);
-      }
-      fieldExitPlaneWram(s, loc);                                                  // C0/A503 JSR C0/A66B (after C0/7399)
-    } }
-  int b = rimg ? ct_lz_map_header_byte(rimg, (size_t)rl, loc, 4) : -1;
-  if (!s || b < 0) return;
-  uint8_t d7 = (uint8_t)((b & 0x07) | ((b & 0x08) << 1));           // A41B-A426
-  uint8_t d8 = (uint8_t)(((b & 0x70) >> 4) | ((b & 0x80) >> 3));    // A436-A449
-  if (s[FR_NO_BG3_TILESET]) { d7 &= 0x13; d8 &= 0x13; }                        // A429-A433 / A44C-A456
-  s[FR_TM_SHADOW] = d7; s[FR_TS_SHADOW] = d8;
 }
 // The entry's tilemap fill, C0/0A50-0AC0 (after the object pass C0/5709-58AA and the camera entry C0/74A6): $1D7C /
 // $1D7E / $1D80 = $6000 / $6800 / $7000, each layer's 32x32 tilemap built in $7E:C800 and DMA'd, before the main

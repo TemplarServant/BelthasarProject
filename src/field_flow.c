@@ -101,6 +101,7 @@
 #include "field_frameloop.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "crash_report.h"
 #include "field_flow.h"
+#include "field_wide_scenes.h"
 #include "field_sound.h"
 #include "field_state.h"
 #include "field_ram.h"
@@ -145,7 +146,8 @@ void fieldMenuOpenInput(FieldMain* fm) {
     if (fm->menuPhase == 0 && !fm->battlePhase && (xFire || owEpochMenu) && !fm->gameOver && fm->menuFb
         && (modGate || owEpochMenu)
         && !fm->fade && !fm->pendKind) {                           // engine transfer boundary (see above)
-      fm->menuPhase = 1; fm->menuT = fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld);
+      fm->menuPhase = 1; fm->menuT = owEpochMenu ? 1 : fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld);
+      if (owEpochMenu) CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);   // C2/2522-2527, after the pass that stored the 5
       fm->menuSaveHoverPanel = -1;
       // C2/99D9 `LDA $0D88 / BNE`: the Config's cursor memory ($0D88, bit 5 of the packed $2990 as C2/9350 packs it;
       // C2/8133 unpacks it at C+15, but the ribbon's option already sets the builder's yields at the switch). Off,
@@ -251,25 +253,30 @@ void fieldWideLatchFrame(FieldMain* fm) {
   if (fm->wideW > CAMW && fm->f.vm && !fm->battleCompose) {
     int romList[64] = {0};
     for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64 && !fm->sten[k]) romList[o] = 1; }
+    const WideSceneView view = { fm->f.loc, fm->frameNo, fm->camx, fm->wideX, fm->wideW };
+    fieldWideScenesStep(fm->f.vm, &view, romList);
     for (int o = 0; o < fm->nact && o < 64; o++) {   // (the lead too: a scene walks it out of the window like any object --
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);   //  Crono in 0BA's attract, gone in the left side)
       int shown = fm->sideShown[o]; fm->sideShown[o] = 0;
+      const WideScenePic* own = fieldWideScenePic(o);        // (the scenes the mod adjusts: a picture that is not its state)
+      if (own && own->out) continue;
+      if (own) { ax = own->x; ay = own->y; fa = own->facing; }
       int sx = ax - fm->camx, sy = ay - fm->camy;
       int held = pl && shown && !romList[o] && (sx < fm->wideX || sx >= fm->wideX + CAMW);
-      if (pl && !held) { memset(&fm->sidePlay[o], 0, sizeof fm->sidePlay[o]); continue; }   // latched: the ROM's, in the list below
-      if (!CtSceneActorInRoom(fm->f.vm, o)) continue;        // (no place yet: it stands at the map's (0, 0))
+      if (pl && !held && !own) { memset(&fm->sidePlay[o], 0, sizeof fm->sidePlay[o]); continue; }   // latched: the ROM's, in the list below
+      if (!own && !CtSceneActorInRoom(fm->f.vm, o)) continue;   // (no place yet: it stands at the map's (0, 0))
       const uint8_t* w7 = CtSceneMem7E(fm->f.vm);
       int cls = w7[FV_OBJ_STATE + o * 2], vis = w7[0x1A81 + o * 2];
-      if (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80)) continue;
+      if (!own && (cls == 7 || cls == 8 || (cls & 0x80) || !vis || (vis & 0x80))) continue;
       // The window's own band is the ROM's, by its latch (C0/B127 latches by tiles, a frame after the crossing): an
       // object the sides drew last frame stays theirs until the ROM latches it, and an unlatched one whose sprite cannot
       // reach the 256 view (24 px either side of its foot) is the sides' whatever the band says.
-      if (sx > fm->wideX - 24 && sx < fm->wideX + CAMW + 24 && !shown) continue;
+      if (sx > fm->wideX - 24 && sx < fm->wideX + CAMW + 24 && !shown && !own) continue;
       if (sx < -48 || sx >= fm->wideW + 48 || sy < -16 || sy >= CAMH + 64) continue;
       const int tp = (w7[FV_OBJ_PRIO + o * 2] >> 4) & 3, bp = (w7[FV_OBJ_PRIO + 1 + o * 2] >> 4) & 3;   // each half's OBJ priority
       int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
       uint32_t al = 0; const uint8_t* an = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)sp, &al);
-      int af = an ? animTickActor(&fm->sidePlay[o], an, al, am, ai, ail, alp, ast, agen, CtSceneActorMoving(fm->f.vm, o), 0,
+      int af = an ? animTickActor(&fm->sidePlay[o], an, al, am, ai, ail, alp, ast, agen, own ? own->moving : CtSceneActorMoving(fm->f.vm, o), 0,
                                   CtSceneActorMoveAnim(fm->f.vm, o), fa, NULL) : (fm->actorAf[o] < 0 ? 0 : fm->actorAf[o]);
       g_sideObjs.e[g_sideObjs.n++] = (CtFrameSheetObj){ (int16_t)o, (int16_t)sp, (int16_t)af, (int16_t)ax, (int16_t)ay, (uint8_t)tp, (uint8_t)bp, -1 };
       fm->sideShown[o] = 1;
@@ -293,6 +300,13 @@ void fieldWideObjsDraw(FieldMain* fm, const CtFrameMap* map, const CtFrameWindow
   }
 }
 
+// The exchange's visit is over. C2/8000 takes its mode in A from each caller (C0/19CC and C8 00's `LDA #05`; the overworld's
+// C2/2545-2550, by `$027C`), so nothing of a mode-5 visit -- the song task's `$0F0F`, its waits, screen $07 -- reaches the next.
+void fieldMenuExchDone(FieldMain* fm) {
+  fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0;
+  fm->menuExchWaveP = -1; fm->menuExchFig = 0; fm->menuScreen = 0;
+}
+
 // main()'s frame loop: C0/2824's end of the field's return from the menu (C0/2842-2844). Moved out unchanged (D8).
 void fieldResumeEnd(FieldMain* fm) {
   if (fm->fieldResume && fm->menuT >= 15) {
@@ -314,7 +328,7 @@ void fieldResumeEnd(FieldMain* fm) {
       if (fm->menuExchOn == 2) CtSceneShopDone(fm->f.vm);          //   bit6 -> $0118 bit6, so a parked `C8 00` steps over
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d closed, party %02X %02X %02X\n", fm->frameNo,
                                          s7r[BR_PARTY_CHAR_ID], s7r[BR_PARTY_CHAR_ID + 1], s7r[BR_PARTY_CHAR_ID + 2]);
-      fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0; fm->menuExchWaveP = -1; fm->menuExchFig = 0; fm->menuScreen = 0;
+      fieldMenuExchDone(fm);
     }
     if (fm->menuTest) {
       printf("menutest: %s (panels %d, hp %d/%d %d/%d, resume %s)\n",
@@ -630,6 +644,7 @@ void fieldFadeFrame(FieldMain* fm) {
           // scene load: fieldLoad seeded the new mask, and CtSceneLoadCameraEntry above seeds the camera from the
           // arrival tile.
           memset(fm->animPlay, 0, sizeof fm->animPlay); memset(&fm->pPlay, 0, sizeof fm->pPlay); memset(fm->sidePlay, 0, sizeof fm->sidePlay); memset(fm->tallPlay, 0, sizeof fm->tallPlay); memset(fm->sideShown, 0, sizeof fm->sideShown);
+          fieldWideScenesReset();
           fm->pIdleCtr = 0; fm->pBlink = 0; fm->pAnimMode = 0;        // reset the field idle-blink timer on a scene change
           // C0/0103 / C0/01CC JSR C0/7F7E -> 7F87-7F95: the load clears the whole page $7E:1D00-1DFF by DMA (C0/2DF1), the
           // controller's momentum $1D2A/$1D2B with it; this host's controller page is that page (MEASURED, leg 134, loc 0F4 -> 0F5:
@@ -1171,7 +1186,7 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
           if (fm->menuExchOn == 2 && fm->f.vm) CtSceneShopDone(fm->f.vm);   //   bit6 -> $0118 bit6, so a parked `C8 00` steps over
           if (getenv("CT_SHOPTRACE")) printf("exchange: f%d closed, party %02X %02X %02X\n", fm->frameNo,
                                              fm->s7[BR_PARTY_CHAR_ID], fm->s7[BR_PARTY_CHAR_ID + 1], fm->s7[BR_PARTY_CHAR_ID + 2]);
-          fm->menuExchOn = 0; fm->menuExchMhOk = 0; fm->menuExch68 = 0; fm->menuExchSong = 0; fm->menuExchHold = 0; fm->menuExchTail = 0; fm->menuExchWaveP = -1; fm->menuExchFig = 0; fm->menuScreen = 0;
+          fieldMenuExchDone(fm);
         }
         if (fm->menuTest) {
           printf("menutest: %s (panels %d, hp %d/%d %d/%d, resume %s)\n",

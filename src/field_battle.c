@@ -186,15 +186,15 @@ void fieldBattleFinish(CtScene* vm, CtBattleHost* h, int* gameOver) {
 
 // ---- C0/0304-038C: the field resume tail every continuing outcome reaches (after fieldBattleFinish) ----
 // Dispatch C0/0289-0295: `$7F01EC` 0 or >= 3 -> 0304; 1 -> 0304 when $2A1F bit 5, else the game over; 2 -> 02CD (not
-// modelled). Under the rule the tail runs on its own C0/00EB waits (`stage` 0-4, battleReturnWait; -1 = all at once,
-// its WRAM half then at the next field frame's start, fieldResumeRebuildRun). battle_forest_return.md, "Source
-// notes".
+// modelled). Under the rule the tail runs on its own C0/00EB waits (`stage` 0-4, battleReturnWait; -1 = all at once: the
+// map header's decode at once, before obj0's slot 1 as in the ROM (0316, then 0330: the slot may write the same cells, loc
+// 1A0's `4A E0 0B 7E 00`), the rest of the map's WRAM at the next field frame's start, fieldResumeRebuildRun).
+// battle_forest_return.md, "Source notes".
 int g_resumeRebuildLoc = -1;
 void fieldResumeRebuild(uint8_t* s, int loc, int part) {
   long rl = 0; const uint8_t* rimg = CtBattleRom(&rl);
-  if (part & 1) if (rimg) { g_ctLzMapVouch = g_ctMapVouch; g_ctLzMapImageHook = fieldLzImageKnown;
-                            ct_lz_map_to_wram(rimg, (size_t)rl, loc, s); g_ctLzMapVouch = NULL; g_ctLzMapImageHook = NULL;
-                            fieldExitPlaneWram(s, loc); }                                               // 0316 C0/A33B
+  if (part & 1) fieldMapBuildA33B(s, loc);                                                             // 0316 C0/A33B
+  if (part & 32) fieldMapBuildPart(s, loc, 2);                                                         // ...without its header (stage -1)
   if (part & 2) if (rimg) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + 0xB000);                      // 0324 C0/09DD
   if (part & 4) if (rimg) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + 0xC000);                     // 032A C0/0A14
   if (part & 8) fieldChestPrebumpWram(s, CtWramGlb(fieldWram()), loc, 0, 0);                          // 0333 C0/A712
@@ -203,7 +203,7 @@ void fieldResumeRebuild(uint8_t* s, int loc, int part) {
 void fieldResumeRebuildRun(CtScene* vm) {
   if (g_resumeRebuildLoc < 0) return;
   uint8_t* s = vm ? CtSceneMem7E(vm) : NULL;
-  if (s) fieldResumeRebuild(s, g_resumeRebuildLoc, 31);
+  if (s) fieldResumeRebuild(s, g_resumeRebuildLoc, 2 | 4 | 8 | 16 | 32);
   g_resumeRebuildLoc = -1;
 }
 // Returns the frames C0/0330's sound posts cost (CtSceneRunObj0Slot1): C0/0304 waits them out in C7's poll before it goes on.
@@ -214,11 +214,11 @@ int fieldBattleResume(CtScene* vm, CtBattleHost* h, int stage) {
   int outcome = h->glb[B7_BATTLE_OUTCOME];
   int cont = outcome == 1 ? (s[BR_BATTLE_FLAGS_2] & 0x20) != 0 : outcome != 2;   // C0/028D-029E
   if (!cont) return 0;
-  // The map in WRAM, built again (the fight used $7E:3000-$CFFF): C0/0316 JSR C0/A33B (the cells C0/A521, the exit plane
-  // C0/A66B), C0/0324 JSR C0/09DD and C0/032A JSR C0/0A14 (the assemblies at $7E:B000 / $7E:C000), C0/0333 JSR C0/A712
-  // (the treasure plane and the opened chests' bump). A33B's image at $7E:B500 is not kept.
+  // The map in WRAM, built again (the fight used $7E:3000-$CFFF): C0/0316 JSR C0/A33B (the image, its header's decode over
+  // the page C0/0905 put back, the cells, the exit plane), C0/0324 JSR C0/09DD and C0/032A JSR C0/0A14 (the assemblies at
+  // $7E:B000 / $7E:C000), C0/0333 JSR C0/A712 (the treasure plane and the opened chests' bump).
   int loc = (s[MR_FIELD_LOCATION] | (s[MR_FIELD_LOCATION + 1] << 8)) & 0x1FF;
-  if (stage < 0) g_resumeRebuildLoc = loc;                // (the WRAM half next frame: fieldResumeRebuildRun)
+  if (stage < 0) { fieldMapBuildPart(s, loc, 1); g_resumeRebuildLoc = loc; }   // 0316's header (the rest next frame: fieldResumeRebuildRun)
   if (stage == 0) fieldResumeRebuild(s, loc, 1);          // 0316 C0/A33B
   // C0/032D JSR C0/56D4 / C0/0330 JSR C0/595C run after C0/0327's wait, in stage 2 below (obj0 slot 1's `EA 18` posts
   // `$1E01 = 18` at the ack + 2). field_load_cost.md sec. 16.

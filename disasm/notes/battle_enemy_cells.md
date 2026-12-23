@@ -290,6 +290,16 @@ battleFxDrawOam, the target hand), one OAM entry a call. A first walk of the sam
 or the hand 0-3), battleObjCellLimits applies the rule and the drawing walk plots the slivers kept.
 `CT_BATTLE_OBJLINETRACE=1` prints the list. The WRAM render hosts (`CT_BATTLE_RENDERWRAM`) draw without it.
 
+**A number row's own order (2026-12-22).** The rule reads the list's order as OAM's, so the walk has to lay every row back
+to front. It laid a number row's glyphs from left to right, and the row's LAST digit counted as its lowest entry. The ROM's
+row goes up from left to right: C1/5BFF-5CAB writes glyph k (k = 0-3: thousands, hundreds, tens, units; MISS is 90 90 9A 9B,
+so its two tiles are k = 2 and 3) to `$922D + 16 * cmb + 4k` with the X offset CC:F5C4[blanks * 4 + k], and CF/EEC3-EEE6
+copies the four entries into the OAM in that order. MEASURED on the rule's cartridge, playthrough leg 137v (the Mother
+Brain, three Displays), f6321, f8112 and f9892: rows 80-85 hold 35 slivers with a three-digit number at x 116-139 the
+lowest entries in range, and the one lost is the first digit's (x 116-123); the port drew it and lost the third's (x
+132-139), 78, 77 and 71 px. `battleFxPopupRender` lays both kinds of row from the last glyph to the first now. No fixture
+has a MISS on a full line: its order is the same writer's (C1/5BFF-5CAB), read and not measured.
+
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
 Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.
