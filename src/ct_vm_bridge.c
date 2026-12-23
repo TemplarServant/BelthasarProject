@@ -139,8 +139,6 @@ void CtSceneSeedFromWram(CtScene* sc, const uint8_t* w) {
     sc->actors[o].x = px >> 4; sc->actors[o].y = py >> 4; sc->actors[o].hasPos = 1;
     sc->actors[o].facing = w[FV_OBJ_FACING + x];            // $1600,X facing (read by op 0x24/branches)
     sc->fx[o] = px / 16.0; sc->fy[o] = py / 16.0;
-    sc->mode[o] = w[FV_OBJ_STATE + x];                    // $1100,X move mode, the C0/A819 dispatch key (lead PC 0,
-                                                    // scripted NPC 4, empty 0x80); set at load only
     // `dead` is $1100,X bit 7: the byte op 0x0A stores (C0/625F `LDA #80 / STA $1100,X`) and the first test of
     // the draw-list gate (C0/A88F BMI), the rebuild (C0/B0F3) and the OAM drain (C0/CAD9). Taken from the
     // seed, not from the create-time prescan, which ran fn0 with whatever story flags the host passed.

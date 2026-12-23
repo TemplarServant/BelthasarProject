@@ -37,7 +37,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
   // A follower carried in from another scene (op 0x5C on a transition) has its sprite and move mode 1/2 but
   // no position yet: it spawns on the lead, then spreads as the lead walks.
   for (int o = 0; o < sc->nobj; o++)
-    if ((sc->mode[o] == 1 || sc->mode[o] == 2) && o != lead && !sc->actors[o].dead && !sc->actors[o].hasPos) {
+    if ((vmMode(sc, o) == 1 || vmMode(sc, o) == 2) && o != lead && !sc->actors[o].dead && !sc->actors[o].hasPos) {
       sc->fx[o] = sc->fx[lead]; sc->fy[o] = sc->fy[lead];
       sc->actors[o].x = (int)sc->fx[o]; sc->actors[o].y = (int)sc->fy[o]; sc->actors[o].hasPos = 1;
       sc->folRoamPrev[o] = 1;
@@ -48,7 +48,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
   #define CT_FOL_ON_B0(o) (sc->st[o].addr >= 0 && sc->st[o].addr < sc->blen && (sc->body[sc->st[o].addr] == 0xB0                            || (sc->atB0[o] && sc->st[o].addr >= 1 && sc->body[sc->st[o].addr - 1] == 0xAF)))
   int haveAny = 0;
   for (int o = 0; o < sc->nobj; o++)
-    if ((sc->mode[o] == 1 || sc->mode[o] == 2) && o != lead && sc->actors[o].hasPos && !sc->actors[o].dead)
+    if ((vmMode(sc, o) == 1 || vmMode(sc, o) == 2) && o != lead && sc->actors[o].hasPos && !sc->actors[o].dead)
       { haveAny = 1; break; }
   if (!haveAny) return;                                 // solo party: the ring simply is not consulted
 
@@ -92,7 +92,7 @@ void CtSceneUpdateFollowers(CtScene* sc) {
   int folObj[3] = { -1, -1, -1 };
   for (int m = 1; m <= 2; m++)
     for (int k = 0; k < sc->nobj; k++)
-      if (k != lead && sc->mode[k] == m && sc->actors[k].hasPos && !sc->actors[k].dead) { folObj[m] = k; break; }
+      if (k != lead && vmMode(sc, k) == m && sc->actors[k].hasPos && !sc->actors[k].dead) { folObj[m] = k; break; }
   int folOrder[2] = { 1, 2 };
   if (folObj[1] >= 0 && folObj[2] >= 0 && folObj[2] < folObj[1]) { folOrder[0] = 2; folOrder[1] = 1; }
   // An op 0xDA in this pass (g_daObj): its reset as it stands now (the cursors, the zeroed entry), to undo for a follower
@@ -176,7 +176,7 @@ void ctFolInline(CtScene* sc, int n) {
     if (g_folPushed || g_leadTk == -1) return;
     int any = 0;
     for (int o = 0; o < sc->nobj; o++)
-      if ((sc->mode[o] == 1 || sc->mode[o] == 2) && o != lead && sc->actors[o].hasPos && !sc->actors[o].dead) { any = 1; break; }
+      if ((vmMode(sc, o) == 1 || vmMode(sc, o) == 2) && o != lead && sc->actors[o].hasPos && !sc->actors[o].dead) { any = 1; break; }
     if (!any) return;                                   // solo party: the trail's pass decides (it pushes nothing)
     if (leadMoving) {
       int h = (w[FV_RING_HEAD] + 1) & 0x7F;                   // 9E42 INC A / AND #7F

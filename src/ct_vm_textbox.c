@@ -302,5 +302,5 @@ int CtSceneActorScripted(const CtScene* sc, int i) {
   return sc->st[i].addr >= 0 && sc->st[i].prio < 7;  // a requested call (activate, touch, 04, ...)
 }
 int CtSceneActorAtB0(const CtScene* sc, int i) { return (i >= 0 && i < sc->nobj && i < 64) ? sc->atB0[i] : 0; }
-int CtSceneActorMode(const CtScene* sc, int i) { return (i >= 0 && i < sc->nobj) ? sc->mode[i] : -1; }  // $1100 probe
+int CtSceneActorMode(const CtScene* sc, int i) { return (i >= 0 && i < sc->nobj) ? vmMode(sc, i) : -1; }  // $1100 probe
 

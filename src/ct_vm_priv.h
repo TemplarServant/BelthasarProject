@@ -94,10 +94,7 @@ struct CtScene {
   int camAutoWarned;                          // one-shot log guard for the dormant $01BC auto-scroll (open)
   uint8_t atB0[64];                           // this object's visit last ran op 0xB0 (C0/3002, where the lead's
                                               // C0/9E84 runs) -- CtSceneActorAtB0
-  int mode[64];                               // $1100,X per-object move mode (the C0/A819 dispatch key): <3 ->
-                                              // AAFD smooth (lead/follower PCs), 3..6 -> AA07 $7F0B00 lifecycle
-                                              // (scripted NPCs/sparkles), 7 camera, 0x80 idle. Seeded from
-                                              // actors[].moveMode at create, overridden from WRAM in the seed.
+  int modeUnused[64];                         // (the move mode is $1100,X: vmMode)
   int b00[64];                                // unused: the step's latch is $7F0B00,X; read only to load a debug
                                               // state older than v6 (CtSceneLoadState)
   int vecMove[64];                            // 1 = the active move is a vector move (op 0x9C/0x9D): the ROM
@@ -213,6 +210,10 @@ struct CtScene {
                                // barrier + E3 01 restore control. -1 = none.
   int d9Base;                  // body-offset of op 0xD9's first walk program ($7F3720 = IP 171F; slot k at +0x20*k).
 };
+
+// The move mode `$1100,X`, the key of the per-frame dispatch C0/A819: 0 the lead, 1 / 2 the followers, 3..6 scripted (AA07),
+// 7 the camera's window only (A947), bit 7 removed or not in the party. (CtVmActor.moveMode is unused.)
+static inline int vmMode(const CtScene* sc, int n) { return sc->mem->s[FV_OBJ_STATE + n * 2]; }
 
 // ---- ct_vm.c's per-pass state the ct_vm*.c files share ----
 extern uint8_t g_ranB0[64], g_landedB0[64];   // op 0xB0 / 0xAF dispatched / landed on in this frame's pass

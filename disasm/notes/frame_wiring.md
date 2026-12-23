@@ -3292,9 +3292,9 @@ oracle=3F` included. The `$16xx` anim timers are a separate defect and still ope
   survives a frame because the runner hit its raster deadline mid-list.
 - The **period** still lives in `moveAnim`, not `$1000`: the fresh-spawn default 4 is a modelled value
   the port never stores, so `$1000` is only authoritative on a WRAM-seeded scene.
-- The live load ops (0x80-0x83) update `sc->mode[]` but **not** WRAM `$1100`. The `5A06` gate therefore
-  reads the mirror. `C0/5BD5`'s ported scan reads the WRAM copy, so on a scene that live-loads an
-  object those two disagree. Pre-existing, and now written down.
+- ~~The live load ops (0x80-0x83) update `sc->mode[]` but not WRAM `$1100`.~~ Closed: the load ops run the graded body,
+  which stores `$1100,X`, and since 2026-12-23 there is no mirror (`vmMode` reads the byte). Before it was taken out the
+  two were compared at every read: equal over the attract demo (9,000 frames) and the 512 scenes (240 frames each).
 
 ## The plumbing bug that came with it, and why the suite caught it and the oracle did not
 
