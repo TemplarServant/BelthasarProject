@@ -28,6 +28,7 @@ static inline int battleWindowsBottom(const uint8_t* mem) { return mem[0xCA22] &
 void plot(uint8_t* fb, int x, int y, int r, int g, int b);
 
 // What the next plots are, set by the drawer around its plots:
+extern uint8_t* g_bObjPalMask;       // the OBJ palette on top per pixel while a colour pass is on (0xFF: no sprite's); NULL = not kept
 extern int g_bObjPalCur;            // the OBJ palette (attribute bits 1-3) of the sprite being plotted; -1 = not a sprite
 extern int g_bObjSubPrio;           // its OBJ priority (attribute bits 4-5); -1 = not a battle sprite
 extern uint8_t* g_bObjPrioMask;     // when set: the OBJ priority on top, per pixel of a fight's picture

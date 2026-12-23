@@ -19,7 +19,7 @@ void fieldCh5Rows(const uint8_t* w128, int16_t* L, int16_t* R, int sub);
 void fillWinRowsHold(int16_t* L, int16_t* R, int hold);
 // This frame's window on BG1/BG2 (g_frameWin.bgOn, g_frameWin.bgL/R, g_frameWin.bgMask) and on BG3 (g_frameWin.bg3On, g_bg3WinM).
 void fieldBgWindowRows(const uint8_t* w128);
-void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch);
+void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch, int hold);
 
 // (fw: the frame's windows the pass reads, the caller's &g_frameWin)
 static inline int bgWinIn(const CtFrameWindows* fw, int x, int y) {

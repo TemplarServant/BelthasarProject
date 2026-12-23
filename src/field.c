@@ -1257,8 +1257,8 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
       if (cur->nativeFx) {                             // (the frames with the iris / colour window / caption plane, apart too)
         static long fxFrames, fxBad, fxPx; const CtFieldNativeFx* fx = (const CtFieldNativeFx*)cur->nativeFx;
         fxFrames++; if (d) { fxBad++; fxPx += d; }
-        if (fxFrames % 100 == 0) printf("nativecheck-fx: %ld frames (iris %d colour %d caption %d sprites %d now), %ld differ, %ld px\n",
-                                        fxFrames, fx->irisOn, fx->colOn, fx->capOn, fx->objMath, fxBad, fxPx); }
+        if (fxFrames % 100 == 0) printf("nativecheck-fx: %ld frames (iris %d bg3 %d colour %d caption %d sprites %d now), %ld differ, %ld px\n",
+                                        fxFrames, fx->irisOn, fx->bg3M != NULL, fx->colOn, fx->capOn, fx->objMath, fxBad, fxPx); }
       if (d && nc && getenv("CT_NATIVECHECK")[0] == '2') printf("nativediff: f%d scene %X px %ld\n", frameNo, cur->scene, d);
       { const char* ds = getenv("CT_NATIVEDUMP_SCENE"); if (ds && (int)strtol(ds, NULL, 16) != cur->scene) d = d ? -d : 0; }
       if (d > 0 && !ncDumped && ncBad >= 1) { ncDumped = 1;
@@ -3338,7 +3338,7 @@ int main(int argc, char** argv) {
     g_bgWinLayOn = 0;
     // ...and window 1 on BG3 (fieldBg3WindowRows): the masked pixels are the map without BG3, for the sprites'
     // passes as the partial iris's (bgWinPart), and their layer for the colour math.
-    fieldBg3WindowRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL, fm->cw, fm->ch);
+    fieldBg3WindowRows((fm->f.vm && !fm->battlePhase) ? CtWramSys(fieldWram()) : NULL, fm->cw, fm->ch, fm->fillHold);
     fieldWindowMapFill(&g_frameWin, fm, map);
     fieldBgWindowFrame(fm, &g_frameWin, map);   // the BG1/BG2 window's picture.
     fieldBg3WindowFrame(fm, &g_frameWin, map);   // the BG3 window's picture.
@@ -3501,9 +3501,10 @@ int main(int argc, char** argv) {
         motLayers[g_motIdx].cut = fm->wideW > CAMW ? map->edge.cut : 0;
         motLayers[g_motIdx].cutL = map->edge.cutL; motLayers[g_motIdx].cutR = map->edge.cutR;
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;
-        if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.colOn || g_frameWin.colObjMath) {   // ...and what is composed over them: the iris, the colour window, the sprites' colour math, the captions
+        if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.bg3On || g_frameWin.colOn || g_frameWin.colObjMath) {   // ...and what is composed over them: the iris, BG3's window, the colour window, the sprites' colour math, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];
           fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->colOn = g_frameWin.colOn; fx->capOn = g_frameCaption.on;
+          fx->bg3M = g_frameWin.bg3On ? g_bg3WinM : NULL;
           if (g_frameWin.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frameWin.bgL[y]; fx->irisR[y] = g_frameWin.bgR[y]; }
           if (g_frameWin.colOn) for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
           fx->colMath = g_frameWin.colMath; fx->colHalf = g_frameWin.colHalf; memcpy(fx->colFix, g_frameWin.colFix, 3);

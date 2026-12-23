@@ -10,6 +10,7 @@
 // Returns 0 when it cannot (no layers, another location, a jump): the caller draws the frame another way.
 // What the field composes over the map's layers that the native drawer redraws too (cur->nativeFx, may be NULL):
 //   - the iris window (window 1 taking BG1/BG2 off the screen, field.c fieldBgWindowRows): its rows, in view columns;
+//   - the same window on BG3 (fieldBg3WindowRows): its mask, a byte per picture pixel;
 //   - the colour window (fieldColWindowRows): its rows and the math it applies inside them;
 //   - the sprites' colour math, window or not (fieldColWindowApply): the light over a figure;
 //   - the caption plane (BG3 as text, fieldBg3PlaneRow): its picture per priority, one period of its map, at the
@@ -17,6 +18,7 @@
 typedef struct CtFieldNativeFx {
   int viewX;                                   // the view's column 0 in the picture (the widescreen's left side)
   int irisOn; int16_t irisL[224], irisR[224];
+  const uint8_t* bg3M;                         // (NULL: none)
   int colOn, colMath, colHalf; uint8_t colFix[3]; int16_t colL[224], colR[224];
   int objMath, objSub, objSelf, objPrevent;    // the sprites': on; the operand the sub screen's pixel, or their own; CGWSEL's prevent mode
   int capOn, capW, capH; uint8_t* capRgb[2]; uint8_t* capOpq[2];

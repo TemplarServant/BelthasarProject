@@ -386,6 +386,8 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
   const int bright = fieldTallBright(&g_frameScreen);
   const int winOn = !bt && fw->map && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
+  const int fw0 = g_fw, fx0 = g_fx;
+  g_fw = w; g_fx = w > CAMW ? map->wideX : 0;        // (the picture the windows were made for: its width, the view's left)
   int shk[2][2] = { { 0, 0 }, { 0, 0 } };            // (a fight's shake: the nearest arena row's scroll, each band its own)
   if (bt && fm->arenaShift)
     for (int side = 0; side < 2; side++)
@@ -445,8 +447,8 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
   if (cvs && cvW > 0 && cvH > 0 && bright > 0 && !tallNoFx() && !bt) {   // the colour math, a line at a time on its nearest
                                                     //   line's window, on the map's pixels and the objects over them
     CtFrameWindows lw = *fw;                          // (a picture of one line: its window is the nearest line's)
-    const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn, fw0 = g_fw;
-    g_objSubOn = 0; g_bgWinLayOn = 0; g_fw = w;
+    const int subOn0 = g_objSubOn, layOn0 = g_bgWinLayOn;
+    g_objSubOn = 0; g_bgWinLayOn = 0;
     for (int r = 0; r < H; r++) {
       if (r == vy) { r += CAMH - 1; continue; }
       const int ny = r < vy ? 0 : CAMH - 1;
@@ -457,8 +459,9 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
       for (int x = 0; x < w; x++)                    // (past an edge: no map, so none of its math)
         if (!g_tallMap[(size_t)r * w + x] && g_tallPal[(size_t)r * w + x] == 0xFF) memcpy(row + (size_t)x * 3, keep + (size_t)x * 3, 3);
     }
-    g_objSubOn = subOn0; g_bgWinLayOn = layOn0; g_fw = fw0;
+    g_objSubOn = subOn0; g_bgWinLayOn = layOn0;
   }
+  g_fw = fw0; g_fx = fx0;
   for (int r = 0; r < H; r++) {
     if (r == vy) { r += CAMH - 1; continue; }
     uint8_t* o = g_tallPic + (size_t)r * w * 3;

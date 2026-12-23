@@ -171,6 +171,9 @@ int spritePixels(uint8_t* fb, const uint8_t* idx, const int* box, const uint8_t*
           memcpy(fb + ((size_t)py * g_fw + px) * 3, part ? wp.rgb : sten->base + mi * 3, 3);
           g_lowCut++;
           if (front) front[(size_t)py * g_fw + px] = 0;
+          // (...and it is no sprite's to the colour math: a sprite this one hid had stamped its palette there. The PPU picks
+          //  the OBJ pixel by OAM index alone, then the BG beats it. field_obj_unit_priority.md, "Given back".)
+          if (g_bObjPalMask) g_bObjPalMask[(size_t)py * g_fw + px] = 0xFF;
           CtMotTag(g_mot, px, py, g_motOwn);                         // (the map's pixel, the occluder's: it covers)
           CtMotSpriteHole(g_mot, px, py, g_motOwn);
         }

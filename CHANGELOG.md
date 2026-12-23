@@ -18,6 +18,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - On the frame a caption is wiped, the figures on the screen stand still for that frame, as on the cartridge; they moved on a
   frame early.
 - Frames between (a mod): the map no longer flashes outside that rectangle.
+- Where one character hides another and the scenery hides both, the scenery takes a flash's colour like the rest of the
+  map (#430). No room is known to show the difference.
 - A scripted jump whose target is 128 tiles or more away goes the right way, and objects in four scenes move as on the
   cartridge.
 
@@ -66,9 +68,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Figures beside the original view take the scene's light, as in the middle: the coloured lights of the fair at night stopped at them
   (#421). Two that overlap there are no longer drawn in the wrong order (#423).
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
+- In the extra lines of that picture, the circles and windows that cover part of a scene stand where they do in the lines next
+  to them. "Fill the bottom lines" moves the black disc over the sun with the rest of the picture (#435).
 - With the frames between on, on a display faster than 60 Hz, a scene's light falls on the figures too: the lights of the fair
   at night, those of Frog's Burrow and of the Sun Keep of 65,000,000 B.C. They were left out of it. In the last talk at
-  Leene Square the background no longer takes the light twice (#422).
+  Leene Square the background no longer takes the light twice (#422). Where Lavos wakes, the moon shows only inside its
+  circle, and the black disc covers the sun (#429).
 
 ### Battle
 - After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
