@@ -1082,6 +1082,16 @@ the Rainbow of the Sun Stone; the Yakra Key off the court's floor (item E1, `$7F
 chest in 1E8 (`$7F00A7` bit 7); out to 1F0. **SAME** on both clocks, the
 end picture 0 px (port +0).
 
+Pictures every 120-250 frames inside the legs, on the cartridge's clock; what was not 0 px:
+
+- 137ab f1800 and f3000 (23,247 and 24,725 px): a port error, issue 451. After a menu C2/2C9E puts `$7E:A916` back at A925 and
+  the port's own copy stayed where the walk had left it: 600 A.D.'s mist on other lines. 0 px with its fix (its own branch).
+- 137ad f120 (2,048 px): the light over the shell in 0C5, only when the port is seeded at the leg's start. Played on from
+  137ac's start the pictures are 0 px (137ac's f28984, f29024 and f29054, past its end).
+- 137ad f5280 (2,998 px): timing, the return from the overworld's menu one frame short in 1000 A.D. (menu2_overworld_entry.md,
+  "Open"): `$24` and the sea are a pass ahead under a fade that stands on the same frame.
+- 137ag f5280-f5880 (1-110 px) and f9000, f9240 (82 px): timing, the torches: `$051D` is two to five runs ahead in the port.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
