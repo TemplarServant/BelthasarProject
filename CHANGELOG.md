@@ -121,6 +121,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Tests: a planted fault whose text is no longer in one place of its file turns the quick tier red, one cut by the time limit
   no longer counts as caught, and the Windows build checks the SDL2 download before it unpacks it.
 
+### Tools
+- Each tile of the field's map knows which picture of the ROM it shows, for the tiles of an art pack later; nothing on the
+  screen changes. `CT_TILECHECK=1` checks it and `tools/tile_census.py` counts the pictures.
+
 ## [0.37.0-preview] - 2026-12-20
 
 The game data is the same as 0.36.0's: keep the `ct_assets.dat` you have (the setup does not open by itself).
