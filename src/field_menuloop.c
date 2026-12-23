@@ -133,7 +133,9 @@ void fieldMenuSfxCount(FieldMain* fm) {
       tw += snprintf(tb + tw, sizeof tb - tw, "%s%02X:%d%s", q ? "," : "", ti[q], tm[q], td[q] ? "d" : "");
     char tdesc[40] = "";                           // ... and the bottom bar's own string, so the
     if (fm->menuStatSub == 1 && fm->menuTechRow < tnn)     // description table CC/3A09 is graded too
-      CtMenuTechDesc(ti[fm->menuTechRow], tdesc, sizeof tdesc);
+      CtMenuTechDesc(fm->s7, ti[fm->menuTechRow], tdesc, sizeof tdesc);
+    for (char* q = tdesc; *q; q++) { const int c = (uint8_t)*q;   // (the signs' glyph codes, DE-EF, as text)
+      if (c >= 0xDE && c <= 0xEF) *q = "!?/\"\":&()'.,=-+%  "[c - 0xDE]; }
     printf("menutech: char=%d tab=%d row=%d scroll=%d n=%d [%s] desc=\"%s\"\n",
            tcid, fm->menuTechTab, fm->menuTechRow, fm->menuTechScroll, tnn, tb, tdesc); }
   // The party's live pools: what an Item use or a tech cast actually did.

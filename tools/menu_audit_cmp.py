@@ -51,6 +51,12 @@ def P(*pairs):
     return list(pairs)
 
 
+# The eight name records ($7E:2C23 + 6 * character), out of the naming screen's keys (FF/C9AC) and FF, the letter erased
+# with B (C2/E300): both quotes, every sign, a typed space, a one-letter name.
+NAMES = {0x2C23 + 6 * i + k: b for i, r in enumerate((
+    'E1A2FFEFE200', 'A0A0A0A0A000', 'D4D5DEDFF300', 'E0E3E4E5E600', 'E7E8E9EAEB00', 'ECEDEFD30000', 'B90000000000',
+    'CEFFFFFFFF00')) for k, b in enumerate(bytes.fromhex(r))}
+
 # name: (oracle state, port WRAM seed, port scene, pokes, presses [(mask, oracle frame)], F0, F1, end)
 DRIVES = {
     # The ribbon's six tabs, each screen entered and left: Equip (a member's gear, the list), Item (the list, Up/Down),
@@ -136,6 +142,14 @@ DRIVES = {
                  P((0x200, 80), (0x80, 130), (0x80, 140), (0x100, 180), (0x80, 210), (0x100, 240), (0x1, 300),
                    (0x1, 330), (0x100, 360), (0x1, 400), (0x1, 430)),
                  130, 450, 520),
+    # ...with the eight records renamed and every dual of Crono and Robo learned: Down to Max Cyclone, the list's last row,
+    # whose description begins with Crono's name (code 13); the bar types it a letter a frame (C2/FA49).
+    'technames': ('saves/tech_double.state', 'saves/field_re/tech_double.lakewram', 1,
+                  {**NAMES, 0x2980: 0x00, 0x2981: 0x03, 0x2837: 0xFF, 0x283A: 0xFF, 0x283E: 0xE0, 0x283F: 0xE0, 0x2840: 0xE0,
+                   0x2841: 0xE0},
+                  P((0x200, 80), (0x80, 130), (0x80, 140), (0x100, 180), (0x80, 210), (0x100, 240),
+                    *[(0x20, 270 + 20 * i) for i in range(7)], (0x1, 450), (0x1, 480)),
+                  130, 510, 580),
     # ...and the Dual tech cast from the menu: A on Aura Whirl at 270 (both casters pay, everyone is healed), then B out.
     'techdualcast': ('saves/tech_double.state', 'saves/field_re/tech_double.lakewram', 1, {},
                      P((0x200, 80), (0x80, 130), (0x80, 140), (0x100, 180), (0x80, 210), (0x100, 240), (0x100, 270),
@@ -174,6 +188,21 @@ DRIVES = {
                  P((0x200, 4), (0x80, 50), (0x100, 80), (0x20, 110), (0x20, 130), (0x20, 150), (0x100, 180),
                    (0x100, 210), (0x100, 260), (0x1, 300), (0x1, 330), (0x1, 360)),
                  20, 350, 440),
+    # Renamed characters: the Equip screen's three panels, Lucca's gear panel; the Item screen's panels and the
+    # info panel's users (C2/AEF9: a Hide Cap, all seven, recruited $29AF = FE); the Form screen's panels; the names in the
+    # records, not the new game's.
+    'names': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,
+              {**NAMES, 0x2403: 0x7C, 0x2503: 0x01, 0x29AF: 0xFE},
+              P((0x200, 4), (0x100, 60), (0x20, 90), (0x100, 120), (0x1, 170), (0x1, 220),
+                (0x80, 250), (0x100, 280), (0x20, 310), (0x20, 330), (0x20, 350), (0x100, 380), (0x100, 410),
+                (0x100, 460), (0x1, 500), (0x1, 530), (0x80, 560), (0x80, 570), (0x80, 580), (0x100, 610),
+                (0x1, 660), (0x1, 690)),
+              20, 680, 760),
+    # ...and saved on the overworld with them: L (the Save tab), A, A (slot 1), then the slot's summary (C2/D1F4, the
+    # save's own records).
+    'namessave': ('saves/ow_w0.state', 'saves/field_re/ow_w0.lakewram', 1, NAMES,
+                  P((0x200, 80), (0x40, 130), (0x100, 170), (0x100, 230), (0x1, 340), (0x1, 380)),
+                  100, 390, 420),
     # A tab used from the Item screen (C2/B228's loop): a Power Tab poked into the empty bag slot 1; X, R (Item), A, Down,
     # A (pick), A (use: the target overlay), A (on Crono: Power + 1), then B out of every level and the close.
     'itemtab': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,

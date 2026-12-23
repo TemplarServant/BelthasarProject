@@ -1319,7 +1319,7 @@ identical at the end (checks `menu-item-info-panel-vs-oracle`, `menu-item-power-
 * **The info panel (substate 5)** -- open item 5 above, now read in full. `C2/AE91` = `C2/AFB5` (the target overlay's own
   offset-per-tile window) + `C2/AEB6` + `C2/AF0B` + the list `$FF:C0D5` (base $3600, clear 0x400 bytes, string $22 of
   `$FF:C457` at (4, 2) with `$88` = 80). String $22 (FF:C880): "Can be used" / "by" + tile 2D; `goto` +0x188 (row 6,
-  col 4) and the six-byte names `C2/AEB6` copied to $9890 -- two to a row, up to seven; `goto` +0x318 (row 12, col 12)
+  col 4) and the six-byte names `C2/AEB6` copied to $9890 -- two to a row (cols 4 and 10: code 05 is five cells, one FF), up to seven; `goto` +0x318 (row 12, col 12)
   `03 4D 0D 21 7E` = `$0D4D` in three digits; `goto` +0x308 (row 12, col 4) the label `C2/AF0B` copied from
   `C2:AF3A[type]` (`C2/8881`, thresholds `C2:88A8` = 5A / 7B / 94 / BC): "Attack" + 2D, "Defense" + 2D twice, eleven
   blanks for an accessory. `C2/AEB6`'s names: `$7A00[id] & $29AF` (bit 7 = character 0), each from `$2C23 + 6 c`.

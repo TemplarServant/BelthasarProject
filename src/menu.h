@@ -18,7 +18,7 @@ typedef struct CtMenuPanel {
   int charId;                // $7E2980+slot (valid only when the slot is occupied)
   int lv;                    // sheet +0x12
   int hp, hpMax, mp, mpMax;  // sheet +3/+5/+7/+9 (16-bit LE words)
-  const char* name;          // engine name table (the ROM's $7E2C23 name buffers)
+  char name[8];              // $7E:2C23 + 6 * charId (CtNameText)
   int hpLow;                 // the HP at or under which it prints red (CtMenuHpLow)
   int attack, defense;       // sheet +0x3D / +0x3E
   int hpMaxDim;              // the max HP's own mDim palette (0 = the panel's)
@@ -148,7 +148,7 @@ void CtMenuItemFill(const CtMenuHost* h, const CtMenuItemState* s, CtFrameItemMe
 void CtMenuDrawItem(const CtMenuHost* h, uint8_t* fb, const CtFrameItemMenu* f);
 void CtMenuScrollbarFill(const uint8_t* mem, CtFrameScrollbar* f);   // C2/8BB8
 int  CtMenuItemDescLen(int id);                      // C2/FA49's steps for item id's line (decoded characters)
-int  CtMenuStrLen(int kind, int id);                 // the same for table kind 0 = items ($CC:2EB1), 1 = techs ($CC:3A09)
+int  CtMenuStrLen(const uint8_t* mem, int kind, int id);   // the same for table kind 0 = items ($CC:2EB1), 1 = techs ($CC:3A09)
 
 // Item screen interactions (the ct-field-item-menu-use notes):
 void CtMenuItemOpenGate(const uint8_t* mem, const uint8_t* glb);   // C2/9969 at the menu open ($77C8 bit 1)
@@ -282,9 +282,9 @@ void CtMenuTechBits(const uint8_t* mem, uint8_t* bits37, uint8_t* nextIdx7);
 // C2/BC22 + C2/BC59: the MP `charId` pays for `techId` under `tab`, halved once by accessory $A2 and twice by $A3
 // (both rounding up).
 int  CtMenuTechMp(int charId, int techId, int tab, int accessoryId);
-// The tech's description (CC/3A09 + id*2, decoded at bake time), C2/BE16's bottom bar. Ids 0x76..0x78 are the
-// Single/Double/Triple tab names. Returns the length written.
-int  CtMenuTechDesc(int techId, char* out, int cap);
+// The tech's description (CC/3A09 + id*2), C2/BE16's bottom bar, the members' names in it read from `mem`. Ids 0x76..0x78
+// are the Single/Double/Triple tab names. Returns the length written.
+int  CtMenuTechDesc(const uint8_t* mem, int techId, char* out, int cap);
 // ---- The field restore (disasm/notes/menu2_tech_effect.md) ----
 // C2/8F55 is shared by the field tech cast (C2/B4FC) and the field item use (C2/B1BF); only $0DBF differs.
 // C2/8ECC's amount, six words: out6[0..2] = HP per party index, [3..5] = MP. amtSrc = $0DBF (bit 7 set = an item's
@@ -496,7 +496,8 @@ int  CtMenuSaveCanOpen(const uint8_t* mem, const uint8_t* glb);
 // on 0, else draws the no-data marker (C2/D296). Summary fields (C2/D19F, slot base $7B in bank $30): leader
 // +0x0580, char sheet +0x0200+id*0x50 (+0x12 level, C2/D1D3/D1DD), leader name +0x05B0+id*6, save number +0x059C
 // (word, capped at 999 by C2/D21B), location +0x05F3 & 0x1FF, and the 10-byte block at +0x05E0 (24-bit gold, then
-// the play clock). Not modelled: the ROM's copies of words +0x059E and +0x0793.
+// the play clock $0400-$0406). Bit 7 of +0x0793 ($7F:0190) zeroes the gold shown (C2/D24E). Not modelled: the copy of the
+// word +0x059E, which nothing on the screen shows.
 //
 // The save write (FF/F9FB) packs the eight records of $FF:FA7B ({srcAddr:2, srcBank:1, len:2}, 0x0834 bytes) into
 // the slot, then the FF/FBE7 checksum, the $E41B signature and the last-slot byte $30:7FE0. The save counter
@@ -561,9 +562,9 @@ typedef struct CtMenuSaveSummary {
   int leaderId;  // party leader char id (save-file $+0x0580, bit7 = empty slot)
   int lv;        // leader level (save-file char sheet $+0x0200 + id*0x50, +0x12)
   int locId;     // location / area id (save-file $+0x05F3 & 0x1FF)
-  int gold;      // gold, 24-bit at save-file $+0x05E0 (head of the 10-byte block C2/D238 MVNs)
+  int gold;      // gold, 24-bit at save-file $+0x05E0 (head of the 10-byte block C2/D238 MVNs); C2/D24E may zero it
   int saveNo;    // the save number at $+0x059C (word, capped at 999 by C2/D21B), the screen's "Save # n"
-  int hh, mm;    // play-time hours:minutes (save-file $+0x05E0 clock block, $0400-06 digit layout)
+  int hh, mm;    // the play clock as C2/F28D prints it: the digits at +0x05E5-05E8, 99:59 past the overflow byte +0x05E9
 } CtMenuSaveSummary;
 
 // Read the summary of save slot `slot` (0..2) from h->sram (the bank-$30 image). Returns 1 (out->used = 1, fields

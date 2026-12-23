@@ -400,6 +400,17 @@ Decoded: id `$01` = `"Spin-cut nearby enemies"`, id `$02` = `"Slash attack"`, id
 `"Restore ally's HP (Some)"`, id **`$76` = "Single Tech", `$77` = "Dual Tech", `$78` = "Triple Tech"** —
 all four confirmed on-screen (§4.2/§4.3/§4.4).
 
+Six of them begin with a member's name, the engine's codes 13-19 (C2/5B15, the record at `$7E:2C23 + 6 * id`), so a renamed
+character changes the line and its length: `$40`, `$47` and `$6A` (13, Crono), `$56` and `$5B` (16, Robo), `$5A` (17, Frog). The
+port reads the string from its bytes at the build (`CtMenuTechDesc`, menu_tech.c); the container's decoded table `ctTechDesc`
+holds the new game's names and is not read. Check `menu-tech-description-renamed-characters-vs-oracle` (drive `technames`).
+
+**OPEN: the list's scroll is a slide.** Down on the last visible row (C2/B72F: `$0DAA` = 9, C2/EB9B; the first row's Up the same)
+moves the eight rows up in steps over three frames, the old description and MP staying, and the new row, its MP and the
+bar's first letter come on the fourth. Measured on the drive `technames` with a Down more at 450 (Max Cyclone -> Super Volt):
+f451-f453 the slide, f454 the new list, every letter three frames after the port's; then the scroll bar's arrow is the lower
+one (up at the bottom), the port's the upper. The port draws the new list at f451.
+
 ### 2.11 The PANEL set: `C2/BB50` + `C2/BBD6` — "MP Used" is PER PARTICIPANT
 
 In char-select (`C2/BA4F`) the three panels are the three *roster* entries from `$041A` on, and the

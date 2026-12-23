@@ -4,7 +4,6 @@
 #include "menu.h"
 #include "lz.h"            // ct_lz_decompress_bounded: the exchange's BG3 characters (FF/F677's C3/0002)
 #include "vwf.h"           // CtVwfBegin / CtVwfRun: C2/57DF / C2/5823, the exchange prompt's proportional text
-#include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_ram.h"
 #include "battle_ram.h"

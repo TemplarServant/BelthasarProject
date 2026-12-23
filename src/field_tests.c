@@ -244,7 +244,7 @@ void fieldMenuTestFrame(FieldMain* fm, CtMenuHost* mhp, int* closeReqp) {
   if (fm->menuT == 42) {                                          // Status detail settled (rendered above)
     long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
     const uint8_t* sh = fm->s7 + 0x2600 + (size_t)(fm->menuStatChar & 7) * 0x50;
-    const char* cnm = CtGetName(fm->menuStatChar & 7);
+    const char* cnm = CtNewGameName(fm->menuStatChar & 7);
     int lv = sh[0x12], hp = sh[3] | (sh[4] << 8);
     char wpn[16] = ""; CtMenuItemName(rb, rl, sh[0x29], wpn, sizeof wpn);   // +0x29 Weapon id -> name
     int pwr = sh[0x0B], mdef = sh[0x11], next = sh[0x2B] | (sh[0x2C] << 8);
@@ -277,7 +277,7 @@ void fieldMenuTestFrame(FieldMain* fm, CtMenuHost* mhp, int* closeReqp) {
   if (fm->menuT == 51) { fm->menuStatSub = 1; fm->menuStatChar = fm->s7[0x2980 + fm->menuStatSlot] & 7; }  // A -> detail
   if (fm->menuT == 56) {                                          // Tech detail settled (rendered above)
     long rl = 0; const uint8_t* rb = CtBattleRom(&rl);
-    int cid = fm->menuStatChar & 7; const char* cnm = CtGetName(cid);
+    int cid = fm->menuStatChar & 7; const char* cnm = CtNewGameName(cid);
     int tids[8], mps[8]; int tn = CtMenuTechList(mhp, cid, 0, tids, mps, NULL, NULL, 8);   // tab 0 = Single
     char t0[16] = ""; if (tn > 0) CtMenuTechName(rb, rl, tids[0], t0, sizeof t0);   // 1 -> "Cyclone"
     int ok = (fm->menuScreen == 3 && fm->menuStatSub == 1 && !strcmp(cnm, "Crono")
@@ -429,7 +429,7 @@ int fieldModeSprTest(FieldMain* fm) {
   for (int c = 0; c < 7; c++) {
     uint32_t al3 = 0; const uint8_t* an3 = CtAssetGet(&fm->assets, CT_ASSET_SPRITEANIM, (uint32_t)c, &al3);
     const uint8_t* bl = mnPartySpr[c];
-    printf("sprtest: char=%d %-5s spr=%d frame=%d", c, CtGetName(c), c, (an3 && al3 >= 5) ? an3[3] : -1);
+    printf("sprtest: char=%d %-5s spr=%d frame=%d", c, CtNewGameName(c), c, (an3 && al3 >= 5) ? an3[3] : -1);
     if (!bl) { printf(" NO ART\n"); continue; }
     printf(" blob=%dx%d", bl[0], bl[1]);
     for (int panel = 0; panel < 3; panel++) {

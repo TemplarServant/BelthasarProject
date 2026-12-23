@@ -24,7 +24,6 @@
 #include "tables/menu_itemuse.h" // baked item-menu Use/Organize data ($7700 props + $CC effect tables)
 #include "tables/menu_equip.h"   // baked equip data: the $7A00/$7B00/$7C00 item pages + the bonus/stat tables
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
-#include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
 

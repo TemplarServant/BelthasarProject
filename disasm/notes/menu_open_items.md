@@ -431,8 +431,8 @@ C2/D1FE  LDA #$0005 / MVN $7E,$30                    ; NAME = $30:05B0 + slot*0x
 C2/D21B  LDA $30059C,X / CMP #$03E8 / BCC / LDA #$03E7 ; ★ value at +0x059C is CAPPED at 999
 C2/D22C  LDA $3005F3,X / AND #$01FF                  ; LOCATION, 9-bit                                ✔
 C2/D238  LDA $7B / ADC #$05E0 / TAX / LDA #$0009 / MVN $7E,$30 ; CLOCK = +0x05E0, 10 bytes
-C2/D247  LDA $30059E,X / STA $0000,Y                 ; ★ a further word at +0x059E   (menu.h omits)
-C2/D24E  LDA $300793,X ...                           ; ★ a further word at +0x0793   (menu.h omits)
+C2/D247  LDA $30059E,X / STA $0000,Y                 ; ★ a further word at +0x059E
+C2/D24E  LDA $300793,X ...                           ; ★ a further word at +0x0793
 ```
 
 1. **CHAR-SHEET BASE IS `+0x0200`, NOT `+0x0000`.** `menu.h:227` says "char sheet `$+0x0000+id*0x50`
@@ -450,14 +450,14 @@ C2/D24E  LDA $300793,X ...                           ; ★ a further word at +0x
    > equals the live WRAM gold `$7E2C53`. So `+0x059C` is the **SAVE NUMBER** (the 999 cap fits a
    > save counter) and **GOLD is the 24-bit head of the 10-byte block at `+0x05E0`** that C2/D238
    > MVNs -- the block `menu.h` called "play-time". The clock digits follow gold inside that same
-   > block: `+0x05E7` = hours, `+0x05E6`/`+0x05E5` = minute tens/ones (screen "TIME 08:43" ->
-   > 8 / 4 / 3). One sample, so the clock is a MATCH, not a derivation; `+0x05E3/+0x05E4` are still
-   > unidentified. **Also validated by the same render: the char-sheet base +0x0200** -- the levels
+   > block: `+0x05E7` = the hours' units, `+0x05E6`/`+0x05E5` = minute tens/ones (screen "TIME 08:43" ->
+   > 8 / 4 / 3); derived whole in boot_loader.md sec. 5.4. **Also validated by the same render: the char-sheet base +0x0200** -- the levels
    > read at `+0x0200 + id*0x50 + 0x12` are 3/3/5 and the screen shows Crono LV3 / Lucca LV3 /
    > Frog LV5, confirming against pixels what §4.4.1 had derived from the disassembly alone.
    > The used slot's 128x16 BG3 summary block shows the **event name** ("The Queen is Gone"),
    > not the leader's name.
-3. The summary also copies words from **+0x059E** and **+0x0793** that `menu.h` does not mention.
+3. The word at **+0x059E** is copied and shown nowhere; bit 7 of **+0x0793** zeroes the gold shown; the clock's hours
+   have a tens digit, `+0x05E8`, and an overflow, `+0x05E9` (boot_loader.md sec. 5.4).
 
 ---
 

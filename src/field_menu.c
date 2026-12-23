@@ -148,7 +148,7 @@ static void fieldMenuDrawDone(FieldMain* fm, const CtMenuHost* mh) {
       for (int r = 0; r < 3; r++) {
         if (fp9[r] & 0x80) { n += snprintf(line + n, sizeof line - n, "%s-:empty", r ? "," : ""); continue; }
         n += snprintf(line + n, sizeof line - n, "%sslot%d:%s:%s", r ? "," : "", fp9[r] & 0x3F,
-                      CtGetName(fm->s7[BR_PARTY_CHAR_ID + (fp9[r] & 0x3F)] & 7), (fp9[r] & 0x40) ? "dim" : "bright");
+                      CtNewGameName(fm->s7[BR_PARTY_CHAR_ID + (fp9[r] & 0x3F)] & 7), (fp9[r] & 0x40) ? "dim" : "bright");
       }
       int tx, fy0, fy1, fy2, cx;
       CtMenuFormGeom(0, &tx, &fy0, &cx); CtMenuFormGeom(1, NULL, &fy1, NULL);
@@ -167,8 +167,8 @@ static void fieldMenuDrawDone(FieldMain* fm, const CtMenuHost* mh) {
         CtMenuFormGeom(r, NULL, &fy, &fx);
         if (CtMenuSprBox(mh, cid, fx, fy, &a0, &a1, &b0, &b1))
           n += snprintf(line + n, sizeof line - n, "%s%s:%d..%d,%d..%d", r ? "," : "",
-                        CtGetName(cid), a0, a1, b0, b1);
-        else n += snprintf(line + n, sizeof line - n, "%s%s:none", r ? "," : "", CtGetName(cid));
+                        CtNewGameName(cid), a0, a1, b0, b1);
+        else n += snprintf(line + n, sizeof line - n, "%s%s:none", r ? "," : "", CtNewGameName(cid));
       }
       if (strcmp(line, g_mnFormLine)) {
         snprintf(g_mnFormLine, sizeof g_mnFormLine, "%s", line);
@@ -859,11 +859,7 @@ void fieldMenuInput(FieldMain* fm) {
                                                             //   nothing committed, the screen stays up
           else if (st[0] == 0x00) nameSfxSilent("reject-empty");   // C2/E376 -- dead code (the own record matched)
           else {
-            char nm[6]; int e = 0;
-            for (int i = 0; i < 5 && st[i]; i++) nm[e++] = ctToAscii(st[i]);
-            nm[e] = 0;
             memcpy(recs + fm->menuNameId * 6, st, 6);      // C2/E381-E38A: six bytes of the trimmed name
-            CtSetName(fm->menuNameId, nm);
             nameSfxSilent("accept");                   // C2/E233 JMP C2/82B2: no mailbox store on the way out
             fm->menuCloseReq = 1;
           }
@@ -928,7 +924,7 @@ void fieldMenuInput(FieldMain* fm) {
     }
     if ((fm->menuScreen == 1 || fm->menuScreen == 2 || fm->menuScreen == 3) && g_strRun) {   // C2/FAA5, the string task: one
                                                        //   C2/0009 step a frame (screen 1: the Equip list's bar),
-      int sn = CtMenuStrLen(g_strKind, fm->s7[MR_DESC_DRAWN_ID]);  //   $0DC9 decoded characters each, and the step that
+      int sn = CtMenuStrLen(fm->s7, g_strKind, fm->s7[MR_DESC_DRAWN_ID]);  //   $0DC9 decoded characters each, and the step that
       if (g_strWait) g_strWait--;                    //   reads the terminator ends it (C2/81D6: not this pass)
       else { if (g_strN < sn) g_strN += g_strPer;
              if (g_strN >= sn) { g_strN = sn; g_strRun = 0; } }

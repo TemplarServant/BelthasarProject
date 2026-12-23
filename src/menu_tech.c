@@ -2,6 +2,7 @@
 // describes the screen as a frame part (frame.h). The picture is menu_tech_pic.c's.
 #include <string.h>
 #include "romview.h"
+#include "rom_verify.h"   // CtRomImage
 #include <stdio.h>
 #include <stdlib.h>   // atoi (config number-strip values)
 #include "menu.h"
@@ -24,9 +25,8 @@
 #include "tables/menu_itemuse.h" // baked item-menu Use/Organize data ($7700 props + $CC effect tables)
 #include "tables/menu_equip.h"   // baked equip data: the $7A00/$7B00/$7C00 item pages + the bonus/stat tables
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
-#include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
+#include "ct_vm.h"   // CtNameText
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
-#include "menu_priv.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
 
@@ -72,13 +72,27 @@ void CtMenuTechBits(const uint8_t* mem, uint8_t* bits37, uint8_t* nextIdx7) {
   for (int k = 0; k < 5; k++) bits37[32 + k] = mem[BR_TECH_LEARNED_BITS + 0x20 + k];        // C2/B979's MVN (the rock triples)
 }
 
-// CC/3A09 + id*2: the tech's description, decoded at bake time. Returns the length written; ids 0x76..0x78 are the
-// Single/Double/Triple tab names, which the bar shows when no row is highlighted.
-int CtMenuTechDesc(int techId, char* out, int cap) {
+// String `techId` of the pointer table CC:3A09, as the string engine reads it (C2/58B2): a glyph (A0 up), a dictionary
+// entry (21-9F: DE:FA00, a length and its glyphs) or a member's name (13-19, C2/5B15: the record at $7E:2C23), up to the 00.
+// Ids 0x76..0x78 are the Single/Double/Triple tab names, which the bar shows when no row is highlighted. Returns the length.
+int CtMenuTechDesc(const uint8_t* mem, int techId, char* out, int cap) {
   if (out && cap > 0) out[0] = 0;
-  if (!out || cap < 2 || techId < 0 || techId >= (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) return 0;
+  if (!out || cap < 2 || techId < 0 || techId > 0x78) return 0;
+  long romLen = 0; const uint8_t* rom = CtRomImage(&romLen);
+  #define TECH_RB(off) CtRomByte(rom, romLen, (long)(off))
+  long a = 0x0C0000L + (TECH_RB(0x0C3A09L + techId * 2) | (TECH_RB(0x0C3A0AL + techId * 2) << 8));
   int n = 0;
-  for (const char* s = ctTechDesc[techId]; *s && n < cap - 1; s++) out[n++] = *s;
+  for (uint8_t v; n < cap - 1 && (v = TECH_RB(a)) >= 0x13; a++) {
+    if (v <= 0x19) {
+      char nm[8];
+      for (const char* p = CtNameText(mem + BR_CHAR_NAME + (v - 0x13) * 6, nm); *p && n < cap - 1; p++) out[n++] = *p;
+    } else if (v < 0xA0) {
+      if (v < 0x21) break;
+      long d = 0x1E0000L + (TECH_RB(0x1EFA00L + (v - 0x21) * 2) | (TECH_RB(0x1EFA01L + (v - 0x21) * 2) << 8));
+      for (int k = TECH_RB(d); k > 0 && n < cap - 1; k--) out[n++] = CtCodeChar(TECH_RB(++d));
+    } else out[n++] = CtCodeChar(v);
+  }
+  #undef TECH_RB
   out[n] = 0;
   return n;
 }
@@ -268,9 +282,8 @@ void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMe
   // The description bar: C2/BE33 (the tech's string, $0DC5 = 5344, one character a step) or C2/BE16 (the tab name $76 +
   // tab, $0DC5 = 5356, ten a step: $0DC9), both through the VWF (C2/FA49). The ink lands at x = ($0DC5 - ($0DC5 &
   // FFC0)) * 4 + 8: 24 and 96. `barId` = $0D77, `barN` = the characters typed so far. menu2_tech_screen.md.
-  if (!s->noList && s->barN > 0 && s->barId >= 0 && s->barId < (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) {
-    int k = 0;
-    for (const char* p = ctTechDesc[s->barId]; *p && k < s->barN && k < (int)sizeof f->bar - 1; p++) f->bar[k++] = *p;
+  if (!s->noList && s->barN > 0 && CtMenuTechDesc(h->mem, s->barId, f->bar, sizeof f->bar)) {
+    if (s->barN < (int)sizeof f->bar) f->bar[s->barN] = 0;
     f->barX = s->barX;
   }
   if (s->scrollbar) CtMenuScrollbarFill(h->mem, &f->scrollbar);

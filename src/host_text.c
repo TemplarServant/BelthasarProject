@@ -452,17 +452,6 @@ int nameBuildFrames(void) {
   static int v = -1; if (v < 0) { const char* e = getenv("CT_ORACLE_NMION_HOLD"); v = !(e && *e == '0') ? 0 : 4; } return v;
 }
 
-// CT charset byte -> ASCII (inverse of parse_character) so typed names stay plain ASCII in
-// the name table (every grid char has an ASCII form).
-char ctToAscii(uint8_t c) {
-  if (c >= 0xA0 && c <= 0xB9) return (char)('A' + (c - 0xA0));
-  if (c >= 0xBA && c <= 0xD3) return (char)('a' + (c - 0xBA));
-  if (c >= 0xD4 && c <= 0xDD) return (char)('0' + (c - 0xD4));
-  switch (c) { case 0xDE: return '!'; case 0xDF: return '?'; case 0xE0: return '/'; case 0xF3: return '#';
-    case 0xE1: case 0xE2: return '"'; case 0xE3: return ':'; case 0xE4: return '&'; case 0xE5: return '(';
-    case 0xE6: return ')'; case 0xE7: return '\''; case 0xE8: return '.'; case 0xE9: return ','; case 0xEA: return '=';
-    case 0xEB: return '-'; case 0xEC: return '+'; case 0xED: return '%'; default: return ' '; }
-}
 // The naming screen's art, which its drawer (menu_name_pic.c) and the menu take through the menu's host.
 const uint8_t* nsPortrait[8] = {0};       // CT_ASSET_PORTRAIT per naming id 0-7 ([w][h]+RGB): the party, the Epoch
 const uint8_t* nsHand = NULL;             // grid hand-pointer sprite (16x16 RGBA)

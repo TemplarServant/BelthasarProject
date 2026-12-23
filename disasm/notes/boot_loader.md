@@ -356,7 +356,7 @@ reproduced by the port and pinned.
 `vS` that `--ppuregs` reports (503) is only the LAST band's value. Read straight out of WRAM
 (`[count][lo][hi]` per entry, 0 terminates):
 
-| table | register | lines 0..39 | lines 40..135 | lines 136..215 |
+| table | register | lines 1..40 | lines 41..136 | lines 137..216 |
 |---|---|---|---|---|
 | `$7E:9200` | `$210E` **BG1**VOFS | `$FFFF` | `$01F7` | `$01F7` |
 | `$7E:9080` | `$2110` **BG2**VOFS | `$00FF` | `$01E7` | `$01F7` |
@@ -372,12 +372,15 @@ at map base + 0x400 WORDS), and that is what lets the ROM draw **FOUR bars out o
 blocks**:
 
 ```
-band 1  y   0.. 39  vofs $00FF  ->  SECOND-screen rows 1-4  = the "New Game" bar   y  9.. 40
-band 2  y  40..135  vofs $01E7  ->  first-screen rows 2-5 / 6-9 / 10-13            y 41.. 72
+band 1  y   1.. 40  vofs $00FF  ->  SECOND-screen rows 1-4  = the "New Game" bar   y  9.. 40
+band 2  y  41..136  vofs $01E7  ->  first-screen rows 2-5 / 6-9 / 10-13            y 41.. 72
                                     = the three save slots                         y 73..104
                                                                                    y105..136
-band 3  y 136..215  vofs $01F7  ->  first-screen rows 16-25 = the bottom windows   y137..216
+band 3  y 137..216  vofs $01F7  ->  first-screen rows 16-25 = the bottom windows   y137..216
 ```
+
+An HDMA table's first entry starts on line 1 (line 0's transfer). The bands counted from line 0 cut the third button's
+last line, y136: black in window colour 0, (0, 0, 8) in colour 2 (zophar/chrono-5.srm, 224 pixels).
 
 Confirmed against the oracle two ways: the two rows whose BRIGHTNESS SWAPS when the cursor moves
 between New Game and slot 0 are its framebuffer `y16..47` and `y48..79` — exactly `y9..40` and
@@ -588,7 +591,24 @@ oracle draws for the reference save.
 
 leader `slot+0x0580`, char sheet `slot+0x0200 + id*0x50` (`+0x12` LEVEL, `+3` curHP, `+7` curMP),
 gold 24-bit `slot+0x05E0`, Save # `slot+0x059C` (capped 999 by `C2/D21B`), location
-`slot+0x05F3 & 0x1FF`, clock digits `slot+0x05E5..0x05E7`.
+`slot+0x05F3 & 0x1FF`.
+
+* **The names are the slot's own** (`C2/D1F4-D201`): six bytes from `slot+0x05B0 + id*6`, the save's copy of
+  `$7E:2C23`, printed by the string engine C2/EF7E as tile numbers up to the 00. FF (a letter erased with B on the
+  naming screen) and EF (a typed space) are both a blank tile.
+* **The clock** (`C2/D3A4-D3AA` -> `C2/F28D`, Y = `$98C9` = `slot+0x05E5`): the save's `$0402-$0405`, two digits each of
+  `tens * 10 + units` (`C2/F2CC`, 8 bits). HH = `+0x05E8 * 10 + +0x05E7`, MM = `+0x05E6 * 10 + +0x05E5`. When
+  `+0x05E9` (`$0406`, the hours' overflow) is not 0 the two bytes stay at their start values, 63 and 3B: **99:59**.
+  `+0x05E3` / `+0x05E4` are `$0400` / `$0401`, the frames and the seconds.
+* **The gold can be hidden** (`C2/D24E-D25E`): with bit 7 of `slot+0x0793` (`$7F:0190`) set, `LDA $51` (0 in the menus)
+  goes over the panel's three gold bytes, and the screen shows 0 G. No public battery has the bit; what sets it in the
+  game was not looked for.
+* The word `slot+0x059E`, copied by `C2/D247`, is shown nowhere on the screen.
+
+Measured with `tools/boot_loader_cmp.py`: 51 public batteries, and three saves edited to hold what no battery has
+(renamed members, `$0406` = 1, bit 7 of `+0x0793`; check `menu-load-screen-saved-names-and-clock-vs-oracle`). The summary is
+the cartridge's in all but four of the batteries, whose save stands at location 1DA: its era, 120 pixels of "???". The other
+difference is the "New Game +" button (`$30:7FE2`, not ported), on the 20 batteries with a finished game.
 
 ---
 
@@ -884,10 +904,10 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   `(y + vofs(y)) & 0x1FF` over the 32x64 map, and four bars come out of three button blocks:
 
   ```
-    band 1  y   0.. 39  vofs 0x00FF  -> the second screen's rows 1-4 = the "New Game" bar, y9..40
-    band 2  y  40..135  vofs 0x01E7  -> first-screen rows 2-5 / 6-9 / 10-13 = the three save slots
+    band 1  y   1.. 40  vofs 0x00FF  -> the second screen's rows 1-4 = the "New Game" bar, y9..40
+    band 2  y  41..136  vofs 0x01E7  -> first-screen rows 2-5 / 6-9 / 10-13 = the three save slots
                                         at y41..72 / y73..104 / y105..136
-    band 3  y 136..215  vofs 0x01F7  -> rows 16-25 = the two bottom windows, y137..216
+    band 3  y 137..216  vofs 0x01F7  -> rows 16-25 = the two bottom windows, y137..216
   ```
 
   The colour math is the window-gradient law (C2/86DD: +8 at a window's top down to -7 at its bottom, 16 steps,

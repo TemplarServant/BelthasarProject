@@ -677,9 +677,11 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
              g_nameSfxPosts, g_nameSfxEvents, g_nameSfxSilent);           // deliberate ROM silences
       // A reject does not close the screen (C2/E231 BNE ->E22B RTS), so whether the modal is still
       // up at the last frame is the reject's other half, pinned with the sound.
-      if (fm->nameId >= 0)
-        printf("namesfx-open: screen STILL OPEN at the last frame, committed name '%s'\n",
-               CtGetName(fm->nameId));
+      if (fm->nameId >= 0) {
+        const uint8_t* nr = fm->s7 + BR_CHAR_NAME + (fm->nameId & 7) * 6;
+        printf("namesfx-open: screen STILL OPEN at the last frame, record %02X%02X%02X%02X%02X%02X\n",
+               nr[0], nr[1], nr[2], nr[3], nr[4], nr[5]);
+      }
     }
     if (g_mnSfxSeen)                                   // a run that closed the menu ends here instead
       printf("menusfx-menu-count: %d post(s) from %d event(s), %d silent\n",
@@ -717,7 +719,7 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
     printf("solidlive: scene %d entered=%d gated=%d reached=%d deflected=%d\n", fm->scene, n, g, n - g, d); }
   int nmId = fm->f.vm ? CtSceneNaming(fm->f.vm) : -1;
   printf("selftest: scene %d naming=%d name='%s'%s, %d NPCs, player (%d,%d) cam(%d,%d) f%d topF=%d botF=%d, textbox=%d idx=%d choice=%d sel=%d page=%d/%d reveal=%d fgpx=%d fgskip=%d -> %dx%d fnv32=%08X\n",
-         fm->scene, nmId, nmId >= 0 ? CtGetName(nmId) : "",
+         fm->scene, nmId, nmId >= 0 ? CtNameText(CtSceneMem7E(fm->f.vm) + BR_CHAR_NAME + (nmId & 7) * 6, (char[8]){0}) : "",
          fm->haveFlags ? " [flags]" : "", fm->n - 1, (int)fm->px, (int)fm->py, fm->camx, fm->lastCamY, fm->pfac, tf0, bf0, tb, tbI, tbc, fm->choiceSel, fm->tbPage, fm->tbN, fm->tbReveal, prc, fm->fgSkipped, CAMW, CAMH, fnv);
   // The lead's anim state at capture: the tile-mode side-channel $1D34 that C0/9E84's first arm
   // reads (bit 2 = ladder, C0/9BDD), the $1680 mode it chose, and the assembly frame that reached

@@ -119,15 +119,15 @@ identical.
 Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
 and points here.
 
-* **The field's character name variables (g_ctName)** (`src/ct_vm.c`, above `static char g_ctName[8][8] = {`):
+* **The character names** (`src/ct_vm_textbox.c`, `CtNameText` / `CtResolveNames`): the box, the menus and the fights
+  read the records at `$7E:2C23` (6 bytes by char-id, 7 = the Epoch at `$7E:2C4D`; token handler C2/5B15, pointer table
+  C2/5FD8), which op 0x4E of the new game's script, the naming screen (C2/E381) and a save load write. A name is the
+  bytes up to a 00, five at most (C2/5D45); each is drawn like any glyph of a string (C2/5BF5 -> C2/5DC4), with its own
+  width at C2/60E6: the space EF and the erased letter FF are 4 px of nothing, the two quotes E1 and E2 are 8 and 6 px.
 
   ```
-  The character name variables: the field engine's copy of the RAM name buffers at $7E:2C23 (6-byte records,
-  5 chars + $00, by char-id; record 7 = Epoch at $7E:2C4D; token handler C2/5B15, pointer table C2/5FD8).
-  New-game defaults, stored as ASCII, which the field font's cGlyph renders like the CT-charset bytes the ROM
-  holds. Char-id order: Crono Marle Lucca Robo Frog Ayla Magus (0-6), Epoch (7).
+  The new game's, char-id order:
     0 Crono = A2 CB C8 C7 C8   1 Marle = AC BA CB C5 BE   2 Lucca = AB CE BC BC BA
     3 Robo  = B1 C8 BB C8      4 Frog  = A5 CB C8 C0      5 Ayla  = A0 D2 C5 BA
     6 Magus = AC BA C0 CE CC   7 Epoch = A4 C9 C8 BC C1
-  Mutable, so the name-entry screen (op 0xC8) can rewrite a name. Max 5 chars.
   ```

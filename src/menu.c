@@ -28,7 +28,7 @@
 #include "tables/menu_itemuse.h" // baked item-menu Use/Organize data ($7700 props + $CC effect tables)
 #include "tables/menu_equip.h"   // baked equip data: the $7A00/$7B00/$7C00 item pages + the bonus/stat tables
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
-#include "ct_vm.h"   // CtGetName (the engine's $7E2C23 name-buffer analogue)
+#include "ct_vm.h"   // CtNameText
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_ram.h"
 #include "battle_ram.h"
@@ -393,7 +393,7 @@ int CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out) {
   out->mp    = sh[7] | (sh[8] << 8);                 // +7 curMP
   out->mpMax = sh[9] | (sh[10] << 8);                // +9 maxMP
   out->lv    = sh[0x12];                             // +0x12 level
-  out->name  = CtGetName(out->charId);
+  CtNameText(mem + BR_CHAR_NAME + out->charId * 6, out->name);
   out->hpLow = CtMenuHpLow(mem, out->charId);
   out->attack = sh[0x3D]; out->defense = sh[0x3E];
   out->hpMaxDim = 0;
@@ -417,6 +417,7 @@ int mPanelFill(const uint8_t* mem, int slot, CtFrameMenuPanel* o) {
 // ASCII -> CT charset code (the menu font is indexed by CT code; the name-entry grid's mapping: 'A' = 0xA0,
 // 'a' = 0xBA, '0' = 0xD4, ':' = 0xE3, '/' = 0xE0).
 static int mCode(char a) {
+  if (a & 0x80) return (uint8_t)a;                   // a CT code as it is (CtNameText)
   if (a >= 'A' && a <= 'Z') return 0xA0 + (a - 'A');
   if (a >= 'a' && a <= 'z') return 0xBA + (a - 'a');
   if (a >= '0' && a <= '9') return 0xD4 + (a - '0');
@@ -677,9 +678,9 @@ int CtMenuItemDescLen(int id) {
 }
 // The decoded length of string `id` of C2/FA49's table `kind`: 0 = $CC:2EB1 (the item descriptions, C2/F2F3),
 // 1 = $CC:3A09 (the tech descriptions and, from $76, the tab names -- C2/BE33 / C2/BE16).
-int CtMenuStrLen(int kind, int id) {
-  if (kind == 1) return (id >= 0 && id < (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) ? (int)strlen(ctTechDesc[id]) : 0;
-  return CtMenuItemDescLen(id);
+int CtMenuStrLen(const uint8_t* mem, int kind, int id) {
+  char d[48];
+  return kind == 1 ? CtMenuTechDesc(mem, id, d, sizeof d) : CtMenuItemDescLen(id);
 }
 // Alpha-blit an RGBA bitmap flipped vertically (the scrollbar's up arrow = the down-arrow tile V-flipped, ROM attr
 // 0x30 vs 0xB0). Same format as mBlitRGBA.
@@ -741,7 +742,7 @@ static void mItemInfoFill(const CtMenuHost* h, int itemId, CtFrameItemMenu* f) {
   f->info = 1;
   int mask = ctEqMask[itemId] & h->mem[BR_RECRUITED_CHARS_MASK];                 // C2/AEB6
   for (int c = 0; c < 8 && f->userN < 7; c++)
-    if (mask & (0x80 >> c)) { snprintf(f->user[f->userN], sizeof f->user[0], "%s", CtGetName(c)); f->userN++; }
+    if (mask & (0x80 >> c)) { CtNameText(h->mem + BR_CHAR_NAME + c * 6, f->user[f->userN]); f->userN++; }
   f->infoKind = itemId < 0x5A ? 0 : itemId < 0x7B ? 1 : itemId < 0x94 ? 2 : 3;   // C2/8881
   f->infoValue = itemId < 148 ? ctEqPower[itemId] : 0;                           // $0D4D
 }

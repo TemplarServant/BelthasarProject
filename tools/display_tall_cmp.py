@@ -35,6 +35,7 @@ Prints, per case:
 """
 import os, struct, subprocess, sys, tempfile
 import numpy as np
+from ctlib import newgame_names
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'build', 'Belthasar.exe')
@@ -82,7 +83,8 @@ def stage_run(case):
     if case == 'gate':
         ws = 'i:110' + ',a:1,i:29' * 117
         return (['--scene', '8', '--loadflags', GATE_FLAGS, '--walkscript', ws, '--selftest', '--frames', '3644'],
-                {'CT_NOPACE': '1', 'TB_AUTOADV': '1', 'CT_CALLFN': '11:1:2:100'}, [GATE_FLAGS])
+                {'CT_NOPACE': '1', 'TB_AUTOADV': '1', 'CT_CALLFN': '11:1:2:100', 'CT_POKEWRAM': newgame_names.POKE},
+                [GATE_FLAGS])
     return (['--scene', '107', '--loadwram', STAGE_SEED + '.lakewram', '--walkscript', 'n:1200'],
             {'CT_SEED_VRAM': STAGE_SEED + '.state', 'CT_NOPACE': '1'}, [STAGE_SEED + '.lakewram', STAGE_SEED + '.state'])
 

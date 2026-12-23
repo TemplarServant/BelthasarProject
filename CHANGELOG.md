@@ -16,6 +16,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Frames between (a mod): the map no longer flashes outside that rectangle.
 
 ### Menu
+- A renamed character keeps the name after a saved game is loaded: the menus, the save's summary and the dialogue showed
+  the game's own names again (a fight already showed the right one). Names with quotes print right in all of them, and so
+  do the six tech descriptions that begin with a name.
+- The list of who can use an item has its second column in place; it stood 8 pixels to the right.
+- The Load and Save screens show the tens of the hours (a save of 16:19 read 06:19) and 99:59 past a hundred hours.
+- The last line of the Load screen's third save is drawn in window colours other than the first.
 - With the cursor memory on, the menu opens on a member who is still there: after the party changed, the Equip preview
   could show nobody selected and the gear of someone who had left.
 - The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end

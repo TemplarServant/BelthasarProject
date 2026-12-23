@@ -1540,6 +1540,23 @@ The `lead ch23` hash is the port's own picture (a render canary): re-pinned 2026
 character's sheet -- the old picture had Marle's object drawn with Crono's frames in her palette row. Its mutation puts
 sprite 0 back.
 
+### menu-load-screen-saved-names-and-clock-vs-oracle, the renamed-characters checks
+
+A name is the record at `$7E:2C23 + 6 * char-id` and nothing else (the port has no copy of its own), and a save's summary
+prints the slot's records, `+0x05B0`. Five checks poke or save names out of the naming screen's keys -- both quotes (E1, E2),
+a typed space (EF), an erased letter (FF), digits and signs -- and compare whole pictures or text rows with the cartridge:
+`menu-load-screen-saved-names-and-clock-vs-oracle` (`tools/boot_loader_cmp.py --edit ... --open 0..2`: also the hours' tens,
+99:59 past `$0406`, the gold hidden by `$7F:0190` bit 7, a save in window colour 2), `menu-renamed-characters-vs-oracle` (Equip,
+Item with an item's seven users, Form), `menu-tech-description-renamed-characters-vs-oracle` (a dual tech whose description
+begins with Crono's name, typed letter by letter), `menu-save-summary-renamed-characters-vs-oracle` (a save made on the overworld) and
+`field-textbox-renamed-character-vs-oracle` (`tools/textbox_window_cmp.py names`, a line that names Lucca, typed letter by
+letter).
+
+A headless run that starts in a scene (`--scene N`) without a new game or a state has zeros in the records, and the port prints
+nothing for such a name, so the text after it moves. No game reaches a box that way: the new game's op 0x4E writes the names
+before the first scene (the cartridge's engine would print 256 glyphs, C2/5C17's count from 00). A drive that grades such text or
+its timing pokes the new game's names (CT_POKEWRAM `2C23=A2,...`, `tools/ctlib/newgame_names.py`).
+
 ### menu-exchange-vs-oracle (`tools/menu_exchange_cmp.py`)
 
 The party exchange (menu mode 5, screen `$07`): the field's Y at storyline 0x49 opens it, the song task posts `14 3E` and

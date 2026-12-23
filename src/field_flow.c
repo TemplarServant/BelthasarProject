@@ -191,8 +191,8 @@ void fieldTextboxOpenFrame(FieldMain* fm) {
       if (fm->tbStr) { fm->tbStrLen = tbConvert(fm->tbStr, fm->tbStrLen, tbConvBuf, sizeof tbConvBuf); fm->tbStr = tbConvBuf; }
       // Substitute the character-name variables before layout: the dialogue carries name
       // markers ('\x01'+code, see assets/text.py) for the control codes 0x13-0x20; expand
-      // them to the live names from the engine's name table (party codes 0x1B-0x1D read the
-      // active party), as the ROM's text decoder does at render time.
+      // them to the records at $7E:2C23 (party codes 0x1B-0x1D read the active party), as the
+      // ROM's text decoder does at render time.
       static char tbNameBuf[4096];
       if (fm->tbStr) { fm->tbStrLen = CtResolveNames(tbConvBuf, fm->tbStrLen, tbNameBuf, sizeof tbNameBuf, fm->f.vm); fm->tbStr = tbNameBuf; }
       fm->tbNPause = 0; fm->tbPauseNext = 0; fm->tbAutoEnd = 0;
@@ -1351,8 +1351,11 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
           printf("namesfx-count: %d post(s) from %d event(s), %d silent\n",
                  g_nameSfxPosts, g_nameSfxEvents, g_nameSfxSilent);
           // a reject does not close the screen (C2/E231 BNE ->E22B RTS): its other half is the screen still up
-          if (fm->menuPhase == 2)
-            printf("namesfx-open: screen STILL OPEN at the last frame, committed name '%s'\n", CtGetName(fm->menuNameId));
+          if (fm->menuPhase == 2) {
+            const uint8_t* nr = fm->s7 + BR_CHAR_NAME + (fm->menuNameId & 7) * 6;
+            printf("namesfx-open: screen STILL OPEN at the last frame, record %02X%02X%02X%02X%02X%02X\n",
+                   nr[0], nr[1], nr[2], nr[3], nr[4], nr[5]);
+          }
         }
       }
       // The menu block ends in `continue`, so the run's selftest summary is not reached while the menu is
