@@ -82,7 +82,9 @@ static unsigned entry13Task(uint8_t* w, unsigned slot, unsigned t, const CtRaceI
   }
 }
 
-long CtEntry13StageSetupCycles(void) { return 0L; }
+// The setup's master cycles, $7E:8EA8 -> $7E:300D, taken in place on the oracle under the timing rule (`ct.exe --racepiccmp`
+// RACEPICCMP_SPAN=7E8EA8,7E300D on the recipe lg_dev_room_ff2d_handoff). 67,712 of them are the song's upload ($8FE6's JSR $375F on).
+long CtEntry13StageSetupCycles(void) { return 1154284L; }
 
 int CtEntry13StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   if (!CtEntry13StageHas(operand)) return -1;
