@@ -1916,9 +1916,8 @@ int main(int argc, char** argv) {
     // requested where the ROM jumps, performed once below the battle block.
     fm->coldResetReq = 0; fm->coldResetWhy = "";
     fm->loadAtTop = (fm->fade == 3);                     // the frame began inside a load (the NMI off: C2/851B's reset gate)
-    fm->talkPressed = 0; fm->upPressed = 0; fm->downPressed = 0; fm->leftPressed = 0; fm->rightPressed = 0;
+    fm->padTap = 0;                                  // the pad buttons this frame's events pressed (field_nmi.c)
     fm->owEnterReq = 0;                              // C2/3577 -> C2/35E5 this frame: the lead's input frame read A held
-    fm->nmType = 0; fm->nmDel = 0; fm->nmOk = 0;             // name-entry edges: type char / backspace / confirm
     fm->battleEndReq = 0;                            // F8 this frame = the C1/8357 controller-2 debug instant-end
     fm->loadFadeEntry = 0;                           // this frame is C0/2848's `JSR C0/286C` entry frame (a
                                                      // pipeline frame with no C0/00BF in it -> no VM tick)
@@ -1927,22 +1926,9 @@ int main(int argc, char** argv) {
     CtTouchPadNewFrame();
     fieldPollEvents(fm);   // the window's events (moved out of main() unchanged, D8)
     hostCursorUpdate(fm->pr);
-    // The stick's d-pad has no events: its edges are the transitions of the level it reads.
+    // The stick has no button event that says the controller is in use: a push of it does.
     { static uint16_t stickPrev = 0; uint16_t sp = fieldStickPad(), se = (uint16_t)(sp & ~stickPrev); stickPrev = sp;
-      if (se && !g_padUsed) { g_padUsed = 1; CtTouchPadReset(); }
-      if (se & PAD_UP) fm->upPressed = 1;
-      if (se & PAD_DOWN) fm->downPressed = 1;
-      if (se & PAD_LEFT) fm->leftPressed = 1;
-      if (se & PAD_RIGHT) fm->rightPressed = 1; }
-    // ...and the virtual gamepad's: the edges a controller button's press gives (above).
-    { static uint16_t touchPrev = 0; uint16_t tp = fieldTouchPad(), te = (uint16_t)(tp & ~touchPrev); touchPrev = tp;
-      if (te & PAD_A) { fm->talkPressed = 1; fm->nmType = 1; }
-      if (te & PAD_UP) fm->upPressed = 1;
-      if (te & PAD_DOWN) fm->downPressed = 1;
-      if (te & PAD_LEFT) fm->leftPressed = 1;
-      if (te & PAD_RIGHT) fm->rightPressed = 1;
-      if (te & PAD_ST) fm->nmOk = 1;
-      if (te & PAD_B) fm->nmDel = 1; }
+      if (se && !g_padUsed) { g_padUsed = 1; CtTouchPadReset(); } }
     // The options overlay (F1): the game stands still -- no tick, no sound -- while the player edits settings.h's options
     // over the last picture; they are saved on close, and the host clock re-anchors so the pause costs no catch-up.
 #ifdef __APPLE__
@@ -2032,15 +2018,11 @@ int main(int argc, char** argv) {
     // One direction per frame feeds the field mover, the world mover and the oracle alike. It is parsed here because
     // the overworld path never reaches the field-only half of the loop (it ends in `continue`).
     fm->wsDx = 0; fm->wsDy = 0;
-    // Button edges beyond 'a' (A, talkPressed): the name-entry screen also needs B (backspace, ROM C2/E2F9) and Start
-    // (accept, ROM C2/E224 `LDA $00F0 / AND #01`). They feed the same variables the SDL keys feed and add no
-    // behaviour of their own.
-    fm->wsB = 0; fm->wsStart = 0; fm->wsMenu = 0;   // wsMenu = the X key, i.e. open the menu
-    fm->wsAHeld = 0;                        // 'A' = A held for the token's span (its first frame is the edge)
+    // The buttons the drive holds down this frame: physical ones, joined to the keys' in padSerial below.
+    fm->wsA = 0; fm->wsB = 0; fm->wsX = 0; fm->wsStart = 0;
     // 'H<hex>:N' = the raw pad for N frames, in the oracle's --btnscript order (B=1 Y=2 Sel=4 Start=8 Up=10 Down=20
     // Left=40 Right=80 A=100 X=200 L=400 R=800): the controller word holds exactly that mask, so a route written for the
-    // cartridge (tools/playthrough.py) drives the port with the same bytes -- combinations, Y/L/R/Select included. The
-    // host's own edges and levels are fed from it as the letters feed them (an edge on the token's first frame).
+    // cartridge (tools/playthrough.py) drives the port with the same bytes -- combinations, Y/L/R/Select included.
     fm->wsMask = 0;
     // ---- --play: the goal-directed driver ----
     // --walkscript is a flat per-frame direction list that reports nothing. This runner takes goals and reports every
@@ -2067,7 +2049,7 @@ int main(int argc, char** argv) {
     // keeps the absolute frames below.
     if (fm->walkScript && wsEv < 0) wsEv = strchr(fm->walkScript, 'W') != NULL;
     if (fm->walkScript && wsEv) {
-      static const char* wp; static int wleft, wfirst, wlast = -1; static char wc; static unsigned whm;
+      static const char* wp; static int wleft, wlast = -1; static char wc; static unsigned whm;
       if (!wp) wp = fm->walkScript;
       if (fm->frameNo != wlast) {
         wlast = fm->frameNo;
@@ -2088,31 +2070,19 @@ int main(int argc, char** argv) {
           whm = 0;
           if (c == 'H') whm = (unsigned)strtoul(wp, (char**)&wp, 16);
           if (*wp == ':') wp++;
-          wleft = (int)strtol(wp, (char**)&wp, 10); wc = c; wfirst = 1;
+          wleft = (int)strtol(wp, (char**)&wp, 10); wc = c;
           if (*wp == ',') wp++;
         }
         if (!*wp && wleft == 0 && g_wsEndAt < 0) {          // the script is spent: CT_DUMPWRAM_AT=end dumps here
           g_wsEndAt = fm->frameNo; printf("walkscript-end f%d" CT_NL, fm->frameNo); }
-        // A held key's edge is a key the frame before did not hold, as the cartridge's pad reads it: two `H` tokens
-        // back to back with the same key are one press (the route's `100:2,100:2` is A held four frames).
-        static unsigned wPrevMask = 0;
-        unsigned wNow = 0;
         if (wleft > 0) {
           if (wc == 'H') {
-            unsigned nb = wfirst ? (whm & ~wPrevMask) : 0;           // (the keys this frame newly holds)
-            fm->wsMask = (uint16_t)whm; wNow = whm;
+            fm->wsMask = (uint16_t)whm;
             if (whm & 0x080) fm->wsDx = 1; else if (whm & 0x040) fm->wsDx = -1;
             if (whm & 0x020) fm->wsDy = 1; else if (whm & 0x010) fm->wsDy = -1;
-            if (nb & 0x010) fm->upPressed = 1;   if (nb & 0x020) fm->downPressed = 1;
-            if (nb & 0x040) fm->leftPressed = 1; if (nb & 0x080) fm->rightPressed = 1;
-            if (whm & 0x100) { fm->wsAHeld = 1; if (nb & 0x100) fm->talkPressed = 1; }
-            if (nb & 0x001) fm->wsB = 1;
-            if (nb & 0x008) fm->wsStart = 1;
-            if (nb & 0x200) fm->wsMenu = 1;
           }
-          wfirst = 0; wleft--;
+          wleft--;
         }
-        wPrevMask = wNow;
       }
     } else
     if (fm->walkPipe) {
@@ -2121,19 +2091,12 @@ int main(int argc, char** argv) {
     if (fm->walkScript) {
       fieldWalkScriptFrame(fm);   // the --walk script's frame (moved out of main() unchanged, D8)
     }
-    // C0/284F/2858: the ramp calls the player controller as `LDA $1F / PHA / STZ $1F / JSR C0/881E / PLA / STA $1F`, so
-    // C0/8838's d-pad gate (`LDA $011F / BEQ`) fails and C0/88EE never runs; the main loop's A/B/Start/X consumers
-    // (C0/0097's latch, C0/18D9's menu poll, C0/1F87's box) get no frame either. This zeroes the host's input, not the
-    // scene's $011F: the restore lands before C0/00BF, so a script's op 0xE3 in the ramp's scheduler still takes effect.
-    if (fm->inLoadFade || fm->fieldHeld) {
-      fm->wsDx = fm->wsDy = 0; fm->wsB = fm->wsStart = fm->wsMenu = 0;
-      fm->talkPressed = fm->upPressed = fm->downPressed = fm->leftPressed = fm->rightPressed = 0;
-      fm->nmType = fm->nmDel = fm->nmOk = 0;
-    }
-    // The frame's controller word -- the one the oracle is handed below, on either side of the hop -- and the
-    // NMI's pad latch made from it (fieldPadNmi: C2/84D2, one frame behind, as on the console).
-    fm->padSerial = (uint16_t)(fieldLockInputBits(fm->walkScript || fm->playScript, fm->wsDx, fm->wsDy, fm->talkPressed || fm->wsAHeld, fm->wsB, fm->wsStart, fm->wsMenu, fm->frameNo)
-                                          | fm->wsMask);
+    // The frame's controller word, the physical buttons that are down -- the one the oracle is handed below, on either
+    // side of the hop -- and the NMI's pad latch is made from it (fieldPadNmi: C2/84D2, one frame behind, as on the
+    // console). Nothing past this line asks for a button: the game's readers take the latch's words, decoded through the
+    // button map ($2993-$299A) or raw where the ROM reads them raw (menu2_config_toggles.md has the table).
+    fm->padSerial = (uint16_t)(fieldLockInputBits(fm->walkScript || fm->playScript, fm->wsDx, fm->wsDy, fm->wsA, fm->wsB, fm->wsStart, fm->wsX, fm->frameNo)
+                                          | fm->wsMask | fm->padTap);
 
     // ---- X-button menu entry: two polls, one menu program (`JSL $C2:8000` with A = 1; C2/808F[mode] picks the opening
     // screen) ----
@@ -2159,10 +2122,8 @@ int main(int argc, char** argv) {
       if (getenv("CT_SHOPTRACE")) printf("exchange: f%d overworld Y ($027C = 9) -> mode 5, screen $07\n", fm->frameNo);
     }
     {
-      int yHeld = (fm->padSerial & 0x002) ? 1 : 0;
-      int yEdge = yHeld && !fm->prevYBtn;
-      fm->prevYBtn = yHeld;
-      if (yEdge && fm->menuPhase == 0 && !fm->battlePhase && !fm->inWorld && !fm->gameOver && fm->menuFb && fm->f.vm && !fm->fade && !fm->pendKind
+      const int partyNew = CtJoypadNewWord(fm->s7, CtJoypadPort(fm->padSerial)) & CT_PAD_PARTY;   // ($F6, as the latch below makes it)
+      if (partyNew && fm->menuPhase == 0 && !fm->battlePhase && !fm->inWorld && !fm->gameOver && fm->menuFb && fm->f.vm && !fm->fade && !fm->pendKind
           && fm->s7[MR_FIELD_TEXTBOX_SIDE] == 0                                 // C0/1985 `LDA $26 / BEQ ->198E` (else the flip)
           && fm->glb[0x0000] >= 0x49                             // C0/198E-1995
           && CtSceneExplore(fm->f.vm) && fm->s7[FR_DECISION_STATE] == 0 && fm->s7[0x110] == 0   // C0/1998-19A5
@@ -2376,8 +2337,17 @@ int main(int argc, char** argv) {
     // (C3/08D0: the pad into `$02` alone, C3/0A99), so while one is open the field's latch does not run and
     // `$00F0-$00FF` are the stage's scratch (entry 5's RNG C3/02DD folds `$F0` / `$F2` / `$F4` in). sequence_table.md
     // sec. 17.
-    if (!(fm->seqOpen > 0 && (fm->raceOn || fm->endOn)))
+    fm->padNew = fm->padHeld = 0;                        // $F6 | $F7 << 8 and $F8 | $F9 << 8 as this frame's loop reads them
+    if (!(fm->seqOpen > 0 && (fm->raceOn || fm->endOn))) {
       fieldPadNmi(fm->padSerial);
+      // C0/2848's ramp calls C0/881E alone (its d-pad gate shut: C0/284F `LDA $1F / PHA / STZ $1F`): no A handler, no box
+      // flip, no decision reads the pad there.
+      const uint8_t* pw = CtWramSys(fieldWram());
+      if (pw && !fm->inLoadFade) {
+        fm->padNew = (uint16_t)(pw[FR_PAD_DECODED_NEW] | (pw[FR_PAD_DECODED_NEW + 1] << 8));
+        fm->padHeld = (uint16_t)(pw[BR_JOYPAD_HELD_WORD] | (pw[BR_JOYPAD_HELD_WORD + 1] << 8));
+      }
+    }
     // The $0117 bit-5 service (ct_vm.c, CtSceneXferFrame): while C0/1770 holds the main loop (ENTER, ALIGN, STYLE) the
     // legs C0/00A7-00B4 do not run: no player controller (881E), no A handler (1AAC), no box machine (1F87).
     // C0/0097-00A4 run on the dispatch's own frame but not on the one the branch returns into (RESUME). The ROM
@@ -2620,20 +2590,20 @@ int main(int argc, char** argv) {
       } else fm->tbPageFollowed = 0;
     }
     // talk: pick (options) / advance (turn the page) / dismiss
-    if (fm->talkPressed && dbg.actDbg)
-      fprintf(stderr, "[act f%d] A pressed: vm=%d tb=%d nopt=%d choice=%d name=%d atb=%d over=%d | waiting=%d anim=%d reveal=%d limit=%d strlen=%d more=%d tbl=%d idx=%d ctl=%02X lock=%02X tbObj=%d\n",
+    if ((fm->padNew & CT_PAD_CONFIRM) && dbg.actDbg)
+      fprintf(stderr, "[act f%d] Confirm pressed: vm=%d tb=%d nopt=%d choice=%d name=%d atb=%d over=%d | waiting=%d anim=%d reveal=%d limit=%d strlen=%d more=%d tbl=%d idx=%d ctl=%02X lock=%02X tbObj=%d\n",
               fm->frameNo, fm->f.vm ? 1 : 0, fm->tbActive, fm->nopt, fm->isChoice, fm->nameId, fm->atbGate, fm->gameOver, fm->tbWaiting, fm->tbAnim, fm->tbReveal, fm->tbLimit, fm->tbStrLen, fm->tbMore, fm->tbTable, fm->tbIndex, fm->bx ? fm->bx[FR_PLAYER_CONTROL] : -1, fm->bx ? fm->bx[FR_DECISION_STATE] : -1, fm->f.vm ? CtSceneTextboxObj(fm->f.vm) : -1);
     fieldTalkFrame(fm);   // the A press's talk scan (C0/1AAC).
-    // C0/1916's slot (`LDA $00F6 / BIT #01 / BEQ ->1923 / JSR C0/1985`): the config-remapped Y press moves an open window
+    // C0/1916's slot (`LDA $00F6 / BIT #01 / BEQ ->1923 / JSR C0/1985`): the party button (Y) moves an open window
     // to the other side (1989 `EOR #03 / STA $26`). The no-window arm 198E (the exchange screen) is not ported here.
     // C0/1927's slot follows (`LDA $62 / BEQ ->192E / JSR C0/1ADF`): the decision's cursor arm, every frame while $0162
     // != 0; it runs after the press block (its 1B0C leg spends $0134). field_textbox_y_flip.md.
     if (fm->f.vm && fm->nameId < 0 && !fm->atbGate && !fm->gameOver && fm->mlHead) {
       uint8_t* yx = CtSceneMem7E(fm->f.vm);
-      if ((yx[FR_PAD_DECODED_NEW] & 0x01) && yx[MR_FIELD_TEXTBOX_SIDE]) yx[MR_FIELD_TEXTBOX_SIDE] ^= 0x03;
+      if ((fm->padNew & CT_PAD_PARTY) && yx[MR_FIELD_TEXTBOX_SIDE]) yx[MR_FIELD_TEXTBOX_SIDE] ^= 0x03;
     }
     if (fm->f.vm && fm->decSt && fm->nameId < 0 && !fm->atbGate && !fm->gameOver && fm->mlHead)
-      CtSceneDecisionInput(fm->f.vm, fm->talkPressed, fm->upPressed, fm->downPressed);
+      CtSceneDecisionInput(fm->f.vm, fm->padNew, fm->padHeld);
     // choiceSel is a view of the ROM's cursor line $0163 ($0164 = the first option line), for the
     // renderer, which wants a 0-based option index.
     if (fm->decSt && fm->f.vm) { const uint8_t* dz = CtSceneMem7E(fm->f.vm);
