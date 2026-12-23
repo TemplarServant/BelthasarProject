@@ -14,7 +14,7 @@ typedef struct {
       *saveStateAt, *saveState, *stateRound, *talkAt, *touchAt, *activate, *callFn, *testFollow, *tbText, *nameAs,
       *actDbg, *drawListDbg, *drawListOff, *tbAutoAdv, *run, *touchDbg, *ngSkip, *trigDbg, *changeLoc, *catTrace,
       *storyDbg, *storyObj, *dumpAll, *dumpMapAt, *noAnim, *camInfo, *posAll, *noNpc, *hideObj,
-      *stenDbg, *pdbg, *drawDbg, *noSten, *stenDx, *stenDy, *stenViz, *noFg,
+      *stenDbg, *pdbg, *drawDbg, *noSten, *noFg,
       *atbSel, *atbSelShot, *atbSelShotAt, *tbTrace;
 } HostDbg;
 extern HostDbg dbg;

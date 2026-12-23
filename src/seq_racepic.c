@@ -34,7 +34,7 @@ static void unpack(uint8_t* w, const CtRaceIo* io, unsigned x) {
 // $7E:38E7 -- a DMA with `$F0` / `$F2` as DMAP / BBAD from `$0303-$0305`, `$0306` bytes.
 static void dma38E7(CtSeqStagePic* sp, const uint8_t* w) {
   unsigned src = ((unsigned)(w[WR_LZ_DEST_PTR + 2] & 1) << 16) | rw(w, 0x0303);
-  CtSeqStagePicDma(sp, w, w[0x00F0], w[0x00F2], src, rw(w, 0x0306) ? rw(w, 0x0306) : 0x10000);
+  CtSeqStagePicDma(sp, w, w[SR_DMA_DMAP], w[SR_DMA_BBAD], src, rw(w, 0x0306) ? rw(w, 0x0306) : 0x10000);
 }
 // The multiplier's product low byte ($2134), what a `B -> A` DMA from it fills WRAM with: M7A x the high byte of M7B.
 static uint8_t mpyl(const CtSeqStagePic* sp) { return (uint8_t)(((int)sp->p.m7[0] * (int8_t)(sp->p.m7[1] >> 8)) & 0xFF); }
@@ -78,10 +78,10 @@ static void setup3D8C(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   mvn(w, 0x2200, 0x2000, 0x200);                                       // 38AF
   ww(w, 0x0304, 0x7F00); ww(w, 0x0303, 0x0200);                       // 89ED: $7F:0200
   sp->vaddr = 0x0000; unpack(w, io, 0x15);
-  w[0x00F0] = 0; w[0x00F2] = 0x19; dma38E7(sp, w);
+  w[SR_DMA_DMAP] = 0; w[SR_DMA_BBAD] = 0x19; dma38E7(sp, w);
   sp->vaddr = 0x0000; unpack(w, io, 0x18); rows37A6(w); dma8752(sp, w);
   unpack(w, io, 0x1B); rows37A6(w); dma8752(sp, w);
-  sp->vmain = 0x80; w[0x00F0] = 0x01; w[0x00F2] = 0x18;
+  sp->vmain = 0x80; w[SR_DMA_DMAP] = 0x01; w[SR_DMA_BBAD] = 0x18;
   sp->vaddr = 0x7000; unpack(w, io, 0x27); dma38E7(sp, w);
   sp->vaddr = 0x7100; unpack(w, io, 0x2A); dma38E7(sp, w);
   sp->vaddr = 0x5000; unpack(w, io, 0x12); dma38E7(sp, w);
@@ -432,7 +432,7 @@ static unsigned bike4EEB(K* k) {
   a = kadc(k, a, rw(w, 0x0A04)) & 0xFF;                               // 4F00 ADC $0A04 / AND #00FF
   if (a) {
     a = kadc(k, a, rw(w, 0xF2)); ww(w, 0xF4, a);                      // 4F08 ADC $F2 / STA $F4
-    k->x = w[0x1446 + (a & 0xFF)];                                    // 4F0C TAY / LDX $1446,Y
+    k->x = w[SR_RACE_LINE_DIVISOR + (a & 0xFF)];                                    // 4F0C TAY / LDX $1446,Y
     if (!k->x) {
       k->x = w[0xB4]; kdiv(k, k->x);                                  // 4F16 LDX $00B4 / STX $4206
       unsigned guard = 0;
@@ -441,7 +441,7 @@ static unsigned bike4EEB(K* k) {
         unsigned q = k->quo; kdiv(k, k->x);
         k->c = q >= rw(w, 0xF4);
       } while (k->c && ++guard < 0x1000);
-      w[0x1446 + w[0xF4]] = (uint8_t)k->x;                            // 4F20 LDY $00F4 / TXA / STA $1446,Y
+      w[SR_RACE_LINE_DIVISOR + w[0xF4]] = (uint8_t)k->x;                            // 4F20 LDY $00F4 / TXA / STA $1446,Y
     }
   }
   unsigned f8 = ksbc(k, rw(w, 0x0A0C), rw(w, 0x0A10));                // 4F31 LDA $0A0C / SBC $0A10

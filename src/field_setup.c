@@ -60,6 +60,7 @@
 #include "host_text.h"
 #include "field_host.h"
 #include "host_world.h"
+#include "world_pic.h"
 #include "field_canvas.h"  // the compositor's surface the other drawers plot through
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
 #include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
@@ -112,7 +113,6 @@ void fieldStateInit(FieldMain* fm) {
                                                                 // not malloc garbage - deterministic canary
   fm->sidx = (uint8_t*)malloc(CT_SPR_W * CT_SPR_H); 
   fm->front = (uint8_t*)malloc((size_t)FIELD_WMAX * CAMH);   // per-frame: pixels a prio-3 sprite half covers
-  fm->pmask = (uint8_t*)malloc((size_t)FIELD_WMAX * CAMH);   // per-frame: every player pixel (stencil exclusion)
    memset(fm->animPlay, 0, sizeof fm->animPlay);   // per-actor scripted playback
   memset(fm->sidePlay, 0, sizeof fm->sidePlay);   // (the widescreen's side objects' own, picture only)
   memset(fm->tallPlay, 0, sizeof fm->tallPlay);   // (the extra lines' own, picture only)
@@ -357,6 +357,7 @@ void fieldStateInit(FieldMain* fm) {
                                                              //   -1 = C2/C6E7's STZ $1811 for all seven (all still)
   fm->menuSprBuiltAtP = 0;                                  // the exchange's build played the blocks at P (C2/F643)
   fm->menuExchMhOk = 0;      // the exchange's last host (its close's fade redraws with it)
+  fm->menuExchFig = 0;       // the exchange prompt's figure on screen (from P, when the task C2/F657 uploads its tiles)
   fm->menuItemAAFF = 0;                                      // C2/AAFF yielded: the next frame redraws the rows, $68 := 2
   fm->menuFb = (uint8_t*)malloc((size_t)CAMW * CAMH * 3);
   fieldMSaveClear();
@@ -686,10 +687,12 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   for (int f = 0; f < nfr; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
                                   owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v); }
   owFrameLinesFill(&g_owFrameLines, &fm->wd);              // (the frame's line records, as the world frame fills them)
-  owWipeRowsFill(&g_frameWin, &fm->wd, &g_owFramePalette, &g_owFrameLines);
+  owFrameMapFill(&g_owFrameMap, &fm->wd);
+  owWipeRowsFill(&g_frameWin, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines);
   owFrameObjsFill(&g_owFrameObjs, &fm->wd, &g_owFramePalette);
   owLeadPoseFrame(&fm->wd);
-  worldCompose(&fm->wd, sfb);
+  { const CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
+    worldComposeAt(sfb, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); }
   FILE* of = fopen(getenv("CT_OWBOAT_SHOT"), "wb");
   if (of) { uint16_t wh[2] = { CAMW, CAMH }; fwrite(wh, 2, 2, of); fwrite(sfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }
   { uint32_t fnv = 2166136261u;                        // render canary over the composed OW view
@@ -709,8 +712,8 @@ int fieldModeOwBoatShot(FieldMain* fm) {
              b, B[OWOBJ_ATTR], (unsigned)(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8)), n, dx, dy, nm, fl, slot);
       shown++;
     } }
-  printf("owboat-shot: boat at world(%d,%d), %d ambient frames, boatN=%d -> %s\n",
-         bx, by, nfr, fm->wd.boatN, getenv("CT_OWBOAT_SHOT"));
+  printf("owboat-shot: boat at world(%d,%d), %d ambient frames -> %s\n",
+         bx, by, nfr, getenv("CT_OWBOAT_SHOT"));
   free(sfb); return 0;
 }
 

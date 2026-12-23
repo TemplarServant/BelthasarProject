@@ -1,5 +1,5 @@
 // host_world.c - the overworld in the Belthasar program: the world loader (C2/2C1D and its OBJ half), the placement on
-// entry, the compositor (mode 7 map, BG3, the OBJ layer, window 1, the gauge and the world map) and the load costs.
+// entry, the frame's parts its picture is drawn from (frame.h; the drawers are world_pic.c) and the load costs.
 // The overworld engine itself (camera, mover, streaming, the ambient-object VM) is world.c.
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +31,7 @@
 #include "tables/ow_era_placard.h"
 #include "field_host.h"
 #include "host_world.h"
+#include "world_pic.h"
 #include "world_ram.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
@@ -115,29 +116,7 @@ void owLatchShow(World* w) {
 // spawns the boat and camera scripts instead of the interactive set; the ride ends in the script's op $05 into the
 // far office.
 
-// The SNES shows BG line vScroll + 1 on the first visible scanline (snes/ppu.c: scanline y lands on output row y - 1,
-// after vScroll is added); the field composite's `camy += 1` is the same rule. OBJ does not share it: sprites are
-// evaluated for line - 1, so OAM y = N first appears on row N, and the overworld's sprite anchors (C2/0D08) need no
-// shift. disasm/notes/ow_bg_vline.md.
-#define OW_BG_VLINE 1
 
-// BG3 pixel fetch: 2bpp, chars at byte 0xE000, 64x32 tilemap at byte 0xF000 (packed v[0xE000:0xF800]); the map is
-// two 32-wide screens, screen 1 at +0x400 words. Returns the 2-bit colour index (CGRAM entry = pal*4 + idx); *prio =
-// the tilemap priority bit (a cloud tile drawn above everything in mode 1 with BG3 priority).
-// Note: addressing chars at 0xB000 (packed v[0xA000:0xF000]) garbles the clouds; keep this one.
-static uint8_t worldBg3Px(const World* w, int wx, int wy, int* prio, int* palBase) {
-  int col = (wx >> 3) & 0x3F, row = (wy >> 3) & 0x1F;
-  int mi = 0xF000 + ((col & 0x1F) + ((col & 0x20) << 5) + row * 0x20) * 2;
-  uint16_t e = (uint16_t)(w->vram[mi] | (w->vram[mi + 1] << 8));
-  *prio = (e >> 13) & 1;
-  *palBase = ((e >> 10) & 7) * 4;
-  int t = e & 0x3FF;
-  int tx = wx & 7, ty = wy & 7;
-  if (e & 0x4000) tx = 7 - tx;
-  if (e & 0x8000) ty = 7 - ty;
-  int ba = (0xE000 + t * 16 + ty * 2) & 0xFFFF, k = 7 - tx;           // (VRAM is 64 KB: the PPU's address wraps)
-  return (uint8_t)(((w->vram[ba] >> k) & 1) | (((w->vram[(ba + 1) & 0xFFFF] >> k) & 1) << 1));
-}
 
 // The frame's palette part for the world (frame.h): World.cgw as the picture takes it, refreshed wherever cgw is written.
 CtFramePalette g_owFramePalette;
@@ -254,67 +233,13 @@ int worldInit(CtAssets* a, World* w, int id) {
       if (b0 && l0 >= 6 + 2 * 6144 && b0[1] == k && k != 7) { w->extSrc[k][0] = b0 + 6; w->extSrc[k][1] = b0 + 6 + 6144; w->extOn = 1; }
     }
   }
-  uint32_t gl = 0;                                  // the gull frames (optional)
-  const uint8_t* gp = CtAssetGet(a, CT_ASSET_WORLDSPR, 1, &gl);
-  if (gp && gl > 1) {
-    int n = gp[0]; const uint8_t* q = gp + 1;
-    for (int k = 0; k < n && k < 4 && q + 7 <= gp + gl; k++) {
-      w->bird[k].w = q[3]; w->bird[k].h = q[4]; w->bird[k].ox = (int8_t)q[5]; w->bird[k].oy = (int8_t)q[6];
-      q += 7;
-      if (q + (size_t)w->bird[k].w * w->bird[k].h * 4 > gp + gl) break;
-      w->bird[k].px = q;
-      q += (size_t)w->bird[k].w * w->bird[k].h * 4;
-      w->birdN = k + 1;
-    }
-  }
-  uint32_t bl = 0;                                  // the coastal boat bob frames (id 2, optional)
-  const uint8_t* bp = CtAssetGet(a, CT_ASSET_WORLDSPR, 2, &bl);
-  if (bp && bl > 1) {
-    int n = bp[0]; const uint8_t* q = bp + 1;
-    for (int k = 0; k < n && k < 4 && q + 7 <= bp + bl; k++) {
-      w->boat[k].w = q[3]; w->boat[k].h = q[4]; w->boat[k].ox = (int8_t)q[5]; w->boat[k].oy = (int8_t)q[6];
-      q += 7;
-      if (q + (size_t)w->boat[k].w * w->boat[k].h * 4 > bp + bl) break;
-      w->boat[k].px = q;
-      q += (size_t)w->boat[k].w * w->boat[k].h * 4;
-      w->boatN = k + 1;
-    }
-  }
-  uint32_t kl = 0;                                  // the Leene fair balloon frames (id 3, optional)
-  const uint8_t* kp = CtAssetGet(a, CT_ASSET_WORLDSPR, 3, &kl);
-  if (kp && kl > 1) {
-    int n = kp[0]; const uint8_t* q = kp + 1;
-    for (int k = 0; k < n && k < 16 && q + 7 <= kp + kl; k++) {
-      w->balloon[k].tile = q[1]; w->balloon[k].pal = q[2];   // byte1=OAM tile, byte2=palette (for frame select)
-      w->balloon[k].w = q[3]; w->balloon[k].h = q[4]; w->balloon[k].ox = (int8_t)q[5]; w->balloon[k].oy = (int8_t)q[6];
-      q += 7;
-      if (q + (size_t)w->balloon[k].w * w->balloon[k].h * 4 > kp + kl) break;
-      w->balloon[k].px = q;
-      q += (size_t)w->balloon[k].w * w->balloon[k].h * 4;
-      w->balloonN = k + 1;
-    }
-  }
-  uint32_t sl = 0;                                  // the player sprite atlas (optional)
-  const uint8_t* sp = CtAssetGet(a, CT_ASSET_WORLDSPR, 0, &sl);
-  if (sp && sl > 1) {
-    int n = sp[0]; const uint8_t* q = sp + 1;
-    for (int k = 0; k < n && k < 16 && q + 7 <= sp + sl; k++) {
-      w->spr[k].fac = q[0]; w->spr[k].par = q[1]; w->spr[k].mov = q[2];
-      w->spr[k].w = q[3]; w->spr[k].h = q[4]; w->spr[k].ox = (int8_t)q[5]; w->spr[k].oy = (int8_t)q[6];
-      q += 7;
-      if (q + (size_t)w->spr[k].w * w->spr[k].h * 4 > sp + sl) break;
-      w->spr[k].px = q;
-      q += (size_t)w->spr[k].w * w->spr[k].h * 4;
-      w->sprN = k + 1;
-    }
-  }
   w->pfac = 1; w->ppar = 0; w->prevPhase = 1;
   w->have = 1;
   if (getenv("WORLD_DBG")) {
     int na = 0;                                         // objSnap, not wram: the blocks reach $0B30 only
     for (int bb = 0; bb < 0x1000; bb += OWOBJ_STRIDE)   // in worldEnterAt
       if ((w->objSnap[bb] | (w->objSnap[bb + 1] << 8)) == OWOBJ_CLASS_VM) na++;
-    printf("worldInit: world %d fmt %d, sprN=%d birdN=%d boatN=%d balloonN=%d, ambient objs=%d\n", b[1], b[0], w->sprN, w->birdN, w->boatN, w->balloonN, na);
+    printf("worldInit: world %d fmt %d, ambient objs=%d\n", b[1], b[0], na);
   }
   return 1;
 }
@@ -679,156 +604,15 @@ void worldOverlayIntroSeed(World* w) {
   if (w->haveIntroSnap) { w->wram[0x1C] = 0x00; w->wram[0x1D] = 0x03; w->wram[WR_FADE_MUTEX] = 0x01; }
 }
 
-int g_owNoMarker = 0;     // hide the player marker during the intro pan (the ROM moves/hides it)
+int g_owNoMarker = 0;     // 1 = the overworld runs as a cutscene (the intro pan): no lead object, $027C = 0
 
-// Ambient OBJ sprites (coastal boats, gulls): OBJ priority 3 (OAM attr bits 5-4: boat +0F=0xB4, gull +0F=0xBA), so in
-// mode 1 with BG3 priority they draw above the BG1/BG2 priority-1 foreground and under the BG3 clouds. worldCompose
-// calls this after the foreground overlay (the player marker is OBJ priority 2 and stays under it).
-static void worldDrawAmbientSprites(World* w, uint8_t* fb) {
-  // the coastal boats: script at 0E04, +0F=0xB4, parked with zero velocity, bobbing through the anim sub-VM
-  // (the zero-velocity gate also excludes a +0F=0xB4 fair balloon, palette 2, which rises).
-  if (w->boatN)
-    for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-      const uint8_t* B = w->wram + b;
-      if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM) continue;
-      if (B[OWOBJ_ATTR] != 0xB4) continue;                              // 0xB4 = the boat's OBJ attribute byte
-      // The draw list is the visibility gate (C2/0C4D -> op 4 `JSR C2/0B53` enqueue -> C2/0CEA drain): an object
-      // whose anim sub-VM did not run this frame (a script parked on op 0x38, the wait without the C2/0E1D tick)
-      // emits no OAM, whatever its +0B pointer says. See CtWorldDrawListReset in world.c.
-      if (!CtWorldObjShown(b)) continue;
-      // The ferry boat is +0F=0xB4 too but moves (its sail script 0940-09D5): draw it as a boat. Other moving 0xB4
-      // objects (a rising fair balloon) are skipped here.
-      uint16_t bpc = (uint16_t)(B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8));
-      int isFerry = (bpc >= 0x0940 && bpc <= 0x09E0);
-      if (!isFerry && (B[OWOBJ_VELXF] | B[OWOBJ_VELXF + 1] | B[OWOBJ_VELXI] | B[OWOBJ_VELXI + 1] |
-                       B[OWOBJ_VELYF] | B[OWOBJ_VELYF + 1] | B[OWOBJ_VELYI] | B[OWOBJ_VELYI + 1])) continue;
-      int bx = (((B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8)) - w->cam.bg1h + 768) % 1536 + 1536) % 1536 - 768;
-      int by = (((B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8)) - w->cam.bg1v + 512) % 1024 + 1024) % 1024 - 512;
-      int fi = (B[OWOBJ_ANIMCTR] / 12) % (w->boatN ? w->boatN : 1);       // bob: advance a frame every 12 ticks = the ROM anim dwell ($0C at C3/F0F6)
-      const uint8_t* px = w->boat[fi].px;
-      int sw = w->boat[fi].w, sh = w->boat[fi].h;
-      int x0 = bx + w->boat[fi].ox, y0 = by + w->boat[fi].oy;
-      for (int y = 0; y < sh; y++)
-        for (int x = 0; x < sw; x++) {
-          if (!px[(y * sw + x) * 4 + 3]) continue;
-          int vx = x0 + x, vy = y0 + y;
-          if (vx < 0 || vx >= CAMW || vy < 0 || vy >= CAMH) continue;
-          memcpy(fb + ((size_t)vy * CAMW + vx) * 3, px + (y * sw + x) * 4, 3);
-        }
-    }
-  // gulls: $0F63 objects with a live velocity, except the fair balloons (+0F high nibble 0xB0, low nibble 0/2/4/6 =
-  // OBJ palette), which rise too; the gull is +0F=0xBA.
-  if (w->birdN)
-    for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-      const uint8_t* B = w->wram + b;
-      if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM) continue;
-      if (!B[OWOBJ_ATTR]) continue;                                      // +0F = OBJ attr; 0 = no sprite (invisible)
-      if (!CtWorldObjShown(b)) continue;                                 // the draw-list gate (see the boat loop)
-      if ((B[OWOBJ_ATTR] & 0xF0) == 0xB0 && (B[OWOBJ_ATTR] & 0x0F) <= 6) continue;  // a fair balloon (+0F 0xB0|pal*2), not a
-                                                                   // gull (+0F 0xBA, low nibble 0x0A > 6)
-      if (!(B[OWOBJ_VELXF] | B[OWOBJ_VELXF + 1] | B[OWOBJ_VELXI] | B[OWOBJ_VELXI + 1] |
-            B[OWOBJ_VELYF] | B[OWOBJ_VELYF + 1] | B[OWOBJ_VELYI] | B[OWOBJ_VELYI + 1]))
-        continue;                                                 // velocity 0 = not a flier
-      int bx = (((B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8)) - w->cam.bg1h + 768) % 1536 + 1536) % 1536 - 768;   // centered wrap
-      int by = (((B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8)) - w->cam.bg1v + 512) % 1024 + 1024) % 1024 - 512;   // [-768,768)/[-512,512):
-      // a sprite just off the left/top edge draws at negative x/y instead of wrapping to the far edge (as the boat loop).
-      // Frame: the tile the anim sub-VM's current op-4 descriptor names (C2/0D08), mapped to its atlas slot by
-      // ow_gullmap.h; only a one-piece frame whose tile is in the map is drawn. overworld.md, "Host drawing notes".
-      int fi = -1;
-      { int gdx0, gdy0, gnm0, gfl0;
-        if (CtWorldAnimFrame(B, &gdx0, &gdy0, &gnm0, &gfl0) == 1)
-          for (int m = 0; m < CT_OWGULLMAP_N; m++)
-            if (ctOwGullMap[m].name == gnm0) { fi = ctOwGullMap[m].slot; break; } }
-      if (fi < 0) continue;
-      if (fi >= w->birdN) fi = 0;
-      const uint8_t* px = w->bird[fi].px;
-      int sw = w->bird[fi].w, sh = w->bird[fi].h;
-      // Anchor: the ROM adds the current frame descriptor's signed dX/dY to the position (C2/0D82-0DB2, decoded by
-      // CtWorldAnimFrame). The captured atlas carries a flat (-8,-8) instead of the per-frame offsets, so the
-      // one-piece case is re-anchored; the boat's capture already applied its pieces' offsets.
-      int gdx, gdy, gname, gflip;
-      int gpieces = CtWorldAnimFrame(B, &gdx, &gdy, &gname, &gflip);
-      int x0 = bx + ((gpieces == 1) ? gdx : w->bird[fi].ox);
-      int y0 = by + ((gpieces == 1) ? gdy : w->bird[fi].oy);
-      for (int y = 0; y < sh; y++)
-        for (int x = 0; x < sw; x++) {
-          if (!px[(y * sw + x) * 4 + 3]) continue;
-          int vx = x0 + x, vy = y0 + y;
-          if (vx < 0 || vx >= CAMW || vy < 0 || vy >= CAMH) continue;
-          memcpy(fb + ((size_t)vy * CAMW + vx) * 3, px + (y * sw + x) * 4, 3);
-        }
-    }
-  // Leene's Square fair balloons (CT_ASSET_WORLDSPR id 3; OBJ priority 3, +0F=0xB0|pal*2). The class is the anim
-  // sub-script pointer +0B/+0C that op 0x30 sets from C3/E000: bunch = 0xE7B6/0xE7BA (char $0A, 16x16, coloured by
-  // the +0F nibble); explosion = 0xE671..0xE685 (the booth pop, 16x16, pal 1, chars $00-$08 by frame). Both frame
-  // sets come from tools/owbpal0.py on the settled fair state (the boat overwrites the explosion chars in the pan).
-  if (w->balloonN)
-    for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) {
-      const uint8_t* B = w->wram + b;
-      if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM) continue;
-      if (!((B[OWOBJ_ATTR] & 0xF0) == 0xB0 && (B[OWOBJ_ATTR] & 0x0F) >= 2 && (B[OWOBJ_ATTR] & 0x0F) <= 6)) continue;  // a drawn fair
-      // balloon: +0F low nibble 2/4/6 = pal 1/2/3 (red/blue/yellow). Low nibble 0 is the spawner master, a controller
-      // that draws nothing; the gull (+0F=0xBA) is excluded too.
-      if ((B[OWOBJ_PC] | (B[OWOBJ_PC + 1] << 8)) == 0x0E04) continue;              // not the coastal boat (+0F=0xB4 too, zero-vel)
-      if (!CtWorldObjShown(b)) continue;                                 // the draw-list gate (see the boat loop)
-      uint16_t anim = B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8);  // op-0x30 anim ptr = the class discriminator
-      int pal = (B[OWOBJ_ATTR] & 0x0F) >> 1;                          // +0F nibble 2/4/6 -> palette 1/2/3 (red/blue/yellow)
-      int isExpl = (anim >= 0xE671 && anim <= 0xE685);          // booth pop (C3/E000: $00..$08 frames)
-      int isBunch = (anim == 0xE7B6 || anim == 0xE7BA);         // rising bunch (char $0A)
-      if (!isExpl && !isBunch) continue;                        // render-class gate: the +0F=0xB0|pal*2 attribute is
-      // shared by non-fair static objects in the interactive seed (e.g. block 0CB0 anim=0xFA71), so the op 0x30 anim
-      // pointer must be a bunch or explosion class (C3/E000).
-      int wantTile;
-      if (isExpl) {                                              // explosion/pop: char $00,$02,$04,$06,$08
-        int fr = (anim - 0xE671) >> 2; if (fr > 4) fr = 4;
-        wantTile = fr * 2; pal = 1;                              // (the captured explosion strip is pal1)
-      } else {                                                   // bunch (0xE7B6/0xE7BA)
-        wantTile = 0x0A;                                         // (E6A2.. is the gull flap, excluded above by +0F=BA)
-      }
-      int fi = -1;
-      for (int k = 0; k < w->balloonN; k++) if (w->balloon[k].tile == wantTile && w->balloon[k].pal == pal) { fi = k; break; }
-      if (fi < 0) for (int k = 0; k < w->balloonN; k++) if (w->balloon[k].tile == wantTile) { fi = k; break; }  // any pal
-      if (fi < 0) continue;
-      int bx = (((B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8)) - w->cam.bg1h + 768) % 1536 + 1536) % 1536 - 768;   // centered wrap
-      int by = (((B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8)) - w->cam.bg1v + 512) % 1024 + 1024) % 1024 - 512;   // [-768,768)/[-512,512)
-      const uint8_t* px = w->balloon[fi].px;
-      int sw = w->balloon[fi].w, sh = w->balloon[fi].h;
-      int x0 = bx + w->balloon[fi].ox, y0 = by + w->balloon[fi].oy;
-      for (int y = 0; y < sh; y++)
-        for (int x = 0; x < sw; x++) {
-          if (!px[(y * sw + x) * 4 + 3]) continue;
-          int vx = x0 + x, vy = y0 + y;
-          if (vx < 0 || vx >= CAMW || vy < 0 || vy >= CAMH) continue;
-          memcpy(fb + ((size_t)vy * CAMW + vx) * 3, px + (y * sw + x) * 4, 3);
-        }
-    }
-}
-
-// ---- The OBJ layer: snes/ppu.c's ppu_evaluateSprites over the OAM the raster shows ----
-// What C2/0CEA put in the OAM shadow one frame earlier, from the VRAM the loader filled, with OBSEL $60 (C2/0048).
-// An OAM y of N first shows on fb row N. The widescreen draws the era placard's pieces g_owPlacardDx further left; the
-// display's taller picture (R6) g_owPlacardDy lower: screen-fixed at the bottom left, it keeps its place against the
-// picture's left and bottom edges.
-// overworld.md, "Host drawing notes".
-int g_owPlacardDx, g_owPlacardDy, g_owPlacardN, g_owPlacardName[8];
-// `W` columns with the 256-wide view at `X0` (the widescreen's sides: an OAM X from 256 up to the right side's end is to the
-// right of the view, not 512 to its left); `oi` (if any) gets each pixel's OAM index.
-CtFrameWorldObjs g_owFrameObjs;            // the frame's sprite part (owFrameObjsFill), what the OBJ lines read
+// The camera the picture is drawn with: the NMI's latch once there is one (see the World struct).
+static inline const CtWorldCam* owPicCam(const World* w) { return w->haveShow ? &w->camShow : &w->cam; }
 // OBSEL ($2101) as each screen writes it: $60 on every world (16 / 32 pixel sprites from VRAM word 0, C2/6AB8), $03 inside
 // the time gauge (8 / 16 from word $6000, C2/6A41), $63 on the world map.
 #define OW_OBSEL 0x60
 #define OW_OBSEL_GAUGE 0x03
 #define OW_OBSEL_MAP 0x63
-// "The display's" taller picture (a mod, X13 R6): the world's lines above and below the view are composed by the same
-// pass with the picture moved by g_owY0 lines (row y shows the view's line y + g_owY0: the map's rows past the view,
-// from a tilemap built around the moved camera), g_owBand set: no state is kept and nothing is recorded. A per-line
-// table (HDMA, the windows, the fixed colour) takes the nearest view line's entry; an object is drawn from its uncut
-// pieces (the widescreen's), never from OAM past the view's lines (a parked entry would show there).
-int g_owY0, g_owBand;
-static inline int owRowY(int y) { return y + g_owY0; }                        // (the view's line, past its edges too)
-static inline int owLineY(int y) { int l = y + g_owY0; return l < 0 ? 0 : l > CAMH - 1 ? CAMH - 1 : l; }   // (its table line)
-static inline int owMosY(int y, int n) { int l = y + g_owY0; return l - ((l % n) + n) % n; }
-#define OW_WMAX 544                         // (the widest picture the world composes, in pixels)
 // The frame's sprite part (frame.h) for the world: the OAM the raster shows (w->oamShow) decoded with OBSEL `obsel` (the
 // sizes and the two name tables' VRAM words), and the 512 OBJ tiles those name tables hold, as colour indexes.
 static void owObjsDecode(CtFrameObjs* fo, const World* w, uint8_t obsel, const CtFramePalette* fp) {
@@ -861,6 +645,8 @@ static void owObjsDecode(CtFrameObjs* fo, const World* w, uint8_t obsel, const C
     }
   }
 }
+CtFrameWorldObjs g_owFrameObjs;            // the frame's sprite part (owFrameObjsFill), what the OBJ lines read
+int g_owPlacardDx, g_owPlacardDy, g_owPlacardN, g_owPlacardName[8];
 // The era placard's pieces (a mod: the widescreen / the taller picture move them), told by their place and name.
 static int owPlacardAt(int y, int tile) {
   if ((!g_owPlacardDx && !g_owPlacardDy) || y < 184 || y > 200) return 0;
@@ -890,84 +676,6 @@ void owFrameObjsFill(CtFrameWorldObjs* fo, const World* w, const CtFramePalette*
     q->key = P->key; q->ox = P->ox; q->oy = P->oy;
   }
 }
-// One OBJ line from the frame's sprite part alone (no World): ppu_evaluateSprites' range and time limits.
-static void worldObjLine(const CtFrameWorldObjs* fw, int y, uint8_t* pix, uint8_t* pri, uint8_t* oi, int W, int X0) {
-  const CtFrameObjs* fo = &fw->o;
-  memset(pix, 0, (size_t)W);
-  int line = y, found[32], nf = 0, tiles = 0;
-  for (int i = 0; i < 128; i++) {
-    const CtFrameObj* q = &fo->e[i];
-    int size = q->size;
-    const int plc = fw->placard[i];
-    uint8_t row = (uint8_t)(line - q->y - (plc ? fw->placardDy : 0));
-    if (row >= size) continue;
-    int x = q->x < 0 ? q->x + 512 : q->x;
-    if (x > 255 && !(X0 > 0 && x < W - X0 + 32)) x -= 512;
-    if (plc) x += fw->placardDx;
-    if (x + X0 <= -size) continue;
-    if (++nf > 32) { nf = 32; break; }
-    found[nf - 1] = i;
-  }
-  for (int k = nf; k > 0; k--) {
-    int i = found[k - 1];
-    const CtFrameObj* q = &fo->e[i];
-    int size = q->size;
-    const int plc = fw->placard[i];
-    uint8_t row = (uint8_t)(line - q->y - (plc ? fw->placardDy : 0));
-    int x = q->x < 0 ? q->x + 512 : q->x;
-    if (x > 255 && !(X0 > 0 && x < W - X0 + 32)) x -= 512;
-    if (plc) x += fw->placardDx;
-    int tile = q->tile & 0xFF, palette = q->pal, prio = q->prio, hflip = q->hflip;
-    if (q->vflip) row = (uint8_t)(size - 1 - row);
-    for (int col = 0; col < size; col += 8) {
-      if (!(col + x + X0 > -8 && col + x + X0 < W)) continue;
-      if (++tiles > 34) break;
-      int usedCol = hflip ? size - 1 - col : col;
-      uint8_t usedTile = (uint8_t)((((tile >> 4) + (row / 8)) << 4) | (((tile & 0xF) + (usedCol / 8)) & 0xF));
-      const uint8_t* tp = fo->tilePx[(q->tile & 0x100) | usedTile] + (row & 7) * 8;
-      for (int px = 0; px < 8; px++) {
-        int v = tp[hflip ? 7 - px : px];
-        int sc = col + x + X0 + px;
-        if (v && sc >= 0 && sc < W) { pix[sc] = (uint8_t)(0x80 + 16 * palette + v); pri[sc] = (uint8_t)prio; if (oi) oi[sc] = (uint8_t)i; }
-      }
-    }
-  }
-}
-
-// The widescreen's OBJ layer: the build's own pieces with no X cut (CtWorldOamWide), drawn as the PPU would at their X --
-// the first piece in front -- with no 32-sprite / 34-sliver line limit (they are the view's; its middle is the view's own
-// OAM, composed apart). `oi` gets the piece's index in the part.
-static void worldObjLinePieces(const CtFrameWorldObjs* fw, int y, uint8_t* pix, uint8_t* pri, int16_t* oi, int W, int X0) {
-  memset(pix, 0, (size_t)W);
-  for (int k = fw->pieceN - 1; k >= 0; k--) {
-    const CtFrameObjFree* q = &fw->piece[k];
-    const int size = q->size, x = q->x;
-    int row = y - q->y; if (row < 0 || row >= size) continue;
-    if (x + X0 <= -size || x + X0 >= W) continue;
-    const int tile = q->tile & 0xFF;
-    if (q->vflip) row = size - 1 - row;
-    for (int col = 0; col < size; col += 8) {
-      int usedCol = q->hflip ? size - 1 - col : col;
-      uint8_t usedTile = (uint8_t)((((tile >> 4) + (row / 8)) << 4) | (((tile & 0xF) + (usedCol / 8)) & 0xF));
-      const uint8_t* tp = fw->o.tilePx[(q->tile & 0x100) | usedTile] + (row & 7) * 8;
-      for (int px = 0; px < 8; px++) {
-        int v = tp[q->hflip ? 7 - px : px];
-        int sc = col + x + X0 + px;
-        if (v && sc >= 0 && sc < W) { pix[sc] = (uint8_t)(0x80 + 16 * q->pal + v); pri[sc] = q->prio; if (oi) oi[sc] = (int16_t)k; }
-      }
-    }
-  }
-}
-
-// An OBJ line of the picture: the view's line y + g_owY0 (R6). The widescreen's main pass draws the uncut pieces
-// (`pieces`), the rest the OAM -- which past the view's lines draws nothing: there the pieces, or none.
-static void owObjLineAt(const CtFrameWorldObjs* fo, int y, uint8_t* pix, uint8_t* pri, uint8_t* oi, int16_t* pi, int W, int X0, int pieces) {
-  const int line = y + g_owY0, out = line < 0 || line >= CAMH;
-  static int16_t pscratch[OW_WMAX];
-  if (X0 > 0 && (pieces || out)) { worldObjLinePieces(fo, line, pix, pri, pi ? pi : pscratch, W, X0); return; }
-  if (out) { memset(pix, 0, (size_t)W); return; }
-  worldObjLine(fo, line, pix, pri, oi, W, X0);
-}
 
 // ---- the overworld's WINDOW 1 (op 4E -> $C6:E241, field_window_wipe.md sec. 6) ----
 // HDMA channel 2 (DMAP $40 over $2127 = WH1, HDMAEN shadow $004A bit 2) walks $7E:8A42: `F0 <p1> F0 <p2> 00`; the left
@@ -985,21 +693,11 @@ int owWin1Line(const uint8_t* wram, int en, int wh0, int wh1, int line, int* l, 
   *l = wh0; *r = wram[p & 0xFFFF];
   return 1;
 }
-// The main screen inside window 1, after the composite (`sub` = the sub screen: the picture before the clouds pass).
-// W12SEL $38 / W34SEL $39 / WOBJSEL $3A name the layers in the window, TMW $43 the ones the main screen masks; inside,
-// BG3 where opaque (mathed as CGADSUB says), else the backdrop. overworld.md, "Host drawing notes".
 int g_owWide;
 
 // An indirect HDMA channel's value on a line (C2/7C56 / 7C97's wave on BG2): the channel of `en` whose B-bus target is
 // `bbad`, its table walked from the frame's top (`n ptr` records; 81..FF = n - 80 lines, one unit a line). Screen row
-// y is table line y + OW_HDMA_LINE. overworld.md, "Host drawing notes".
-#define OW_HDMA_LINE 0
-// Mode 7 (the gauge, the world map): the screen Y of the formula is y + 1 (screen row y is line y + 1), from the pictures
-// of ow-epoch-gauge and the map checks.
-#define OW_M7_LINE 1
-// ...but a matrix table's entry for screen row y is y, as every other HDMA table's (snes/snes.c: HDMA inits at line 0
-// with no transfer, and a line's transfer is what the next line renders with). overworld.md, "Host drawing notes".
-#define OW_M7_HDMA_LINE 0
+// y is table line y + OW_HDMA_LINE (world_pic.c). overworld.md, "Host drawing notes".
 static int owHdmaWordAt(const uint8_t* wram, uint8_t en, uint8_t bbad, int line, uint16_t* out) {
   for (int ch = 0; ch < 8; ch++) {
     uint8_t dm, bb; uint16_t t;
@@ -1021,106 +719,6 @@ static int owHdmaWordAt(const uint8_t* wram, uint8_t en, uint8_t bbad, int line,
   }
   return 0;
 }
-// The fixed colour on a line: a channel aimed at $2132 rewrites the components its byte's bits 5 / 6 / 7 name (red / green /
-// blue), the others standing as the line before left them -- the Blackbird's dawn on 1F4, C6/E170's ramp on channel 2.
-static inline int owLn(const CtFrameLines* fl, int k, int line, uint16_t* v) {   // a line's word of the part, if it has one
-  if (line < 0 || line >= CAMH || !(fl->have[line] & (1u << k))) return 0;
-  *v = fl->word[k][line];
-  return 1;
-}
-static inline int owLnWin1(const CtFrameLines* fl, int line, int* l, int* r) {   // owWin1Line's edges on `line`, from the part
-  if (!fl->on) return 0;
-  int i = line - 1; if (i < 0) i = 0; if (i > CAMH - 1) i = CAMH - 1;
-  *l = fl->win1L[i]; *r = fl->win1R[i];
-  return 1;
-}
-static inline void owFixLine(const CtFrameLines* fl, int y, int fix[3]) {
-  uint16_t v;
-  if (!fl->hdmaen || !fl->on || !owLn(fl, CT_OWLN_FIX, y + OW_HDMA_LINE, &v)) return;
-  if (v & 0x20) fix[0] = v & 0x1F;
-  if (v & 0x40) fix[1] = v & 0x1F;
-  if (v & 0x80) fix[2] = v & 0x1F;
-}
-// The colour window on line y, column x of the view: WOBJSEL $3A bit 5 window 1 (bit 4 inverts), bit 7 window 2 (bit 6), WOBJLOG
-// $40 bits 2-3 the join of both (0 OR, 1 AND, 2 XOR, 3 XNOR); window 1's edges owWin1Line's, window 2's the pushed $3D / $3E.
-static inline const uint8_t* owZp(const uint8_t* wr);     // (below: the direct page as the NMI pushed it)
-// From the line records (CtFrameLines): the registers the NMI pushed and the HDMA tables' words on the line.
-static int owColorWin(const CtFrameLines* fl, int y, int x) {
-  const int sel = fl->wobjsel, lg = (fl->wobjlog >> 2) & 3, e1 = sel & 0x20, e2 = sel & 0x80;
-  if (!e1 && !e2) return 0;
-  int in1 = 0, in2 = 0;
-  if (e1) { int l = fl->wh0, r = fl->wh1; owLnWin1(fl, y + 1, &l, &r); in1 = (x >= l && x <= r) ^ ((sel & 0x10) != 0); }
-  if (e2) { int l = fl->wh2, r = fl->wh3; uint16_t v;
-            if ((fl->hdmaen & 0x04) && owLn(fl, CT_OWLN_WIN2, y, &v)) { l = v & 0xFF; r = v >> 8; }   // ($C6:E470's)
-            in2 = (x >= l && x <= r) ^ ((sel & 0x40) != 0); }
-  if (!e2) return in1;
-  if (!e1) return in2;
-  return lg == 0 ? (in1 | in2) : lg == 1 ? (in1 & in2) : lg == 2 ? (in1 ^ in2) : !(in1 ^ in2);
-}
-// Which main-screen layers window 1 takes off (TMW with W12SEL / W34SEL / WOBJSEL).
-typedef struct { int bg1, bg2, bg3, obj; } OwWin1Mask;
-static OwWin1Mask owWin1Mask(const CtFrameLines* fl) {
-  OwWin1Mask m = { (fl->w12sel & 0x02) && (fl->tmw & 0x01), (fl->w12sel & 0x20) && (fl->tmw & 0x02),
-                   (fl->w34sel & 0x02) && (fl->tmw & 0x04), (fl->wobjsel & 0x02) && (fl->tmw & 0x10) };
-  return m;
-}
-// The widescreen: a window over the backdrop (nothing inside it but CGRAM 0, as the flyover's) is drawn across the whole
-// width at the assembly, scaled as the field's curtain is: its rows go into the frame's windows here, once a frame after
-// the line records, and owWindow1Pass leaves those rows alone. (The taller picture's bands take the nearest row, R6.)
-void owWipeRowsFill(CtFrameWindows* fw, const World* w, const CtFramePalette* fp, const CtFrameLines* fl) {
-  int l = 0, r = 0;
-  memset(fw->wipeOn, 0, sizeof fw->wipeOn);
-  if (!g_owWide || !owLnWin1(fl, 1, &l, &r)) return;
-  const OwWin1Mask m = owWin1Mask(fl);
-  if (!(m.bg1 || m.bg2 || m.bg3 || m.obj) || (w->haveBg3 && (fl->tm & 0x04) && !m.bg3)) return;
-  memcpy(fw->wipeBd, fp->rgb[0], 3);
-  for (int y = 0; y < CAMH; y++) {
-    if (!owLnWin1(fl, y + 1, &l, &r) || l > r || (l <= 0 && r < 8)) continue;
-    fw->wipeOn[y] = 1; fw->wipeL[y] = (int16_t)l; fw->wipeR[y] = (int16_t)r;
-  }
-}
-static void owWindow1Pass(World* w, uint8_t* fb, const uint8_t* sub, int W, int X0, const CtFramePalette* fp, const CtFrameLines* fl,
-                          const CtFrameWindows* fw) {
-  int l = 0, r = 0;
-  { static int tr = -1; if (tr < 0) tr = getenv("CT_OWWINTRACE") ? 1 : 0;   // CT_OWWINTRACE=1: the pass's inputs, every frame
-    if (tr) { const uint8_t* wram = w->wram;                           // (a probe: the live WRAM's bytes beside the part's)
-      int l1 = 0, r1 = 0; int on = owLnWin1(fl, 1, &l1, &r1);
-      printf("owwin: en=%02X wh0=%d wh1=%d $38=%02X $39=%02X $3A=%02X $43=%02X $4A=%02X line1=%d..%d $8A43=%02X%02X\n", fl->hdmaen, fl->wh0, fl->wh1,
-             wram ? wram[0x38] : 0, wram ? wram[0x39] : 0, wram ? wram[0x3A] : 0, wram ? wram[0x43] : 0, wram ? wram[0x4A] : 0, on ? l1 : -1, on ? r1 : -1,
-             wram ? wram[WR_HDMA_TABLE2 + 2] : 0, wram ? wram[WR_HDMA_TABLE2 + 1] : 0); } }
-  if (!owLnWin1(fl, 1, &l, &r)) return;
-  const OwWin1Mask m = owWin1Mask(fl); const int mBg3 = m.bg3;
-  if (!(m.bg1 || m.bg2 || m.bg3 || m.obj)) return;
-  { static int said = 0;
-    if (!(m.bg1 && m.bg2 && m.obj && !m.bg3) && !said) { said = 1;
-      fprintf(stderr, "owwindow: W12SEL=%02X W34SEL=%02X WOBJSEL=%02X TMW=%02X -- not the measured 1F/13 set; drawn as BG3-over-backdrop\n", fl->w12sel, fl->w34sel, fl->wobjsel, fl->tmw); } }
-  const int cgadsub = fl->cgadsub, cgwsel = fl->cgwsel;
-  const int mathBg3 = (cgadsub & 0x04) != 0, mathHalf = (cgadsub & 0x40) != 0, mathSub = (cgadsub & 0x80) != 0;
-  const int mathFix = !(cgwsel & 0x02);
-  const CtWorldCam* cs = w->haveShow ? &w->camShow : &w->cam;
-  for (int y = 0; y < CAMH; y++) {
-    if (!owLnWin1(fl, owLineY(y) + 1, &l, &r) || l > r) continue;
-    if (g_owWide && l <= 0 && r < 8) continue;
-    if (g_owWide && g_owBand) continue;              // (the taller picture's lines: the view's recorded curtain, R6)
-    if (fw->wipeOn[y]) continue;                     // (the assembly draws it: owWipeRowsFill)
-    if (r >= CAMW) r = X0 > 0 ? W - X0 - 1 : CAMW - 1;
-    if (X0 > 0 && l <= 0) l = -X0;
-    uint8_t* dst = fb + ((size_t)y * W + X0) * 3; const uint8_t* sb = sub + ((size_t)y * W + X0) * 3;
-    for (int x = l; x <= r; x++) {
-      if (g_mot && x + X0 >= 0 && x + X0 < W) g_mot->own[y * W + x + X0] = CT_MOT_FIXED;   // (a window: screen-fixed)
-      int pr = 0, pb3 = 0; uint8_t v3 = 0;
-      if (!mBg3 && w->haveBg3 && (fl->tm & 0x04)) v3 = worldBg3Px(w, fl->bg3h[owLineY(y)] + x, cs->bg3v + owRowY(y) + OW_BG_VLINE, &pr, &pb3);
-      if (v3) {
-        for (int ch = 0; ch < 3; ch++) {
-          int m5 = fp->rgb[pb3 + v3][ch] >> 3, o5 = m5;
-          if (mathBg3 && !mathFix) { int s5 = sb[x * 3 + ch] >> 3; o5 = mathSub ? m5 - s5 : m5 + s5; if (mathHalf) o5 >>= 1; }
-          if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0;
-          dst[x * 3 + ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
-        }
-      } else { dst[x * 3] = fp->rgb[0][0]; dst[x * 3 + 1] = fp->rgb[0][1]; dst[x * 3 + 2] = fp->rgb[0][2]; }
-    }
-  }
-}
 
 // The overworld's op 4E far call, native (wipe.h CtOwWindowObject) with the ROM the engine loaded.
 int owWindowCallHook(uint8_t* ram128, uint32_t target) {
@@ -1128,28 +726,9 @@ int owWindowCallHook(uint8_t* ram128, uint32_t target) {
   return CtOwWindowObject(rom, rl, ram128, target);
 }
 
-// The overworld's picture, `W` columns wide with the SNES's 256-wide view at `X0` (256 / 0 is the view alone), from
-// the tilemaps `stm`: the streamed ones, or a picture-only build around the camera (CtWorldTilemapView). A wide pass
-// changes no state; while g_mot is set every pixel's owner is recorded (motion.h).
-// (OW_WMAX: above, before the OBJ lines)
-
-OwNat g_owNat[2];
-OwNat* g_owNatRec;                        // (set while the frame's picture is composed: its OBJ layer is recorded)
-
-// The sub screen, when it is not "the main screen under BG3" (TS's BG1/BG2/OBJ differ from TM's): the layers $0042 names, in
-// mode 1's order (BG1p1 > BG2p1 > OBJ2 > BG1p0 > BG2p0 > OBJ1/0; OBJ3 above both), BG2 on its HDMA lines, and where none is
-// opaque the fixed colour ($2132 -- the sub screen's backdrop). The Black Omen's rising on 1F6 is that case: TM = 15, TS = 12,
-// the silhouette on BG3 added (CGADSUB 04) to BG2's waved sea (C2:0632's `13 41 00 15 / 13 42 00 12`; --ppuregs / --hdma).
-static uint8_t owSubScr[OW_WMAX * CAMH * 3];
-// ...and where it is not its backdrop: ppu.c ppu_handlePixel adds the fixed colour there, never halved (`secondLayer != 5`).
-static uint8_t owSubOpq[OW_WMAX * CAMH];
-// The mosaic ($2106, the shadow `$1F`: the size - 1 in the high nybble, BG1-BG4 in bits 0-3), ppu.c's: a covered
-// layer takes the pixel at x - x % size (columns from the SNES screen's left edge, X0) and row y - y % size. Read from
-// g_owZpShow, the direct page as the last pass left it (C2/01D5 runs before C2/051D's pass).
+// The direct page as the last pass left it (C2/01D5 runs before C2/051D's pass): the shadows the NMI pushes.
 uint8_t g_owZpShow[0x100]; int g_owZpHave = 0;
 static inline const uint8_t* owZp(const uint8_t* wr) { return g_owZpHave ? g_owZpShow : wr; }
-static inline int owMosaicSize(const CtFrameLines* fl) { return fl->on ? (fl->mosaic >> 4) + 1 : 1; }
-static inline int owMosaicOn(const CtFrameLines* fl, int bg) { return fl->on && (fl->mosaic & (1 << bg)) && (fl->mosaic >> 4); }
 
 // The frame's line records (frame.h CtFrameLines), what every reader of the overworld's picture reads: the registers
 // as the NMI pushed them (owZp's direct page, CtWorldNmiLatch's HDMAEN / WH0 / WH1) and each table line's HDMA words,
@@ -1173,7 +752,7 @@ void owFrameLinesFill(CtFrameLines* fl, const World* w) {
     fl->m7x = OWLN_W(0x34); fl->m7y = OWLN_W(0x36);
 #undef OWLN_W
   }
-  const CtWorldCam* cs = w->haveShow ? &w->camShow : &w->cam;
+  const CtWorldCam* cs = owPicCam(w);
   for (int y = 0; y < 240; y++) fl->bg3h[y] = (uint16_t)owBg3HLine(cs, &w->cam, y);
   if (!wr) return;
   static const uint8_t bbad[CT_OWLN_N] = { 0x0D, 0x0E, 0x0F, 0x10, 0x32, 0x28, 0x26, 0x1B, 0x1C, 0x1D, 0x1E };
@@ -1185,125 +764,46 @@ void owFrameLinesFill(CtFrameLines* fl, const World* w) {
     int l = 0, r = 0; owWin1Line(wr, fl->hdmaen, fl->wh0, fl->wh1, line + 1, &l, &r);
     fl->win1L[line] = (int16_t)l; fl->win1R[line] = (int16_t)r;
   }
+  { static int tr = -1; if (tr < 0) tr = getenv("CT_OWWINTRACE") ? 1 : 0;   // CT_OWWINTRACE=1: window 1's inputs, every frame
+    if (tr) { const uint8_t* wram = wr;                                // (a probe: the live WRAM's bytes beside the part's)
+      const int l1 = fl->win1L[0], r1 = fl->win1R[0], on = wr != NULL;
+      printf("owwin: en=%02X wh0=%d wh1=%d $38=%02X $39=%02X $3A=%02X $43=%02X $4A=%02X line1=%d..%d $8A43=%02X%02X\n", fl->hdmaen, fl->wh0, fl->wh1,
+             wram ? wram[0x38] : 0, wram ? wram[0x39] : 0, wram ? wram[0x3A] : 0, wram ? wram[0x43] : 0, wram ? wram[0x4A] : 0, on ? l1 : -1, on ? r1 : -1,
+             wram ? wram[WR_HDMA_TABLE2 + 2] : 0, wram ? wram[WR_HDMA_TABLE2 + 1] : 0); } }
 }
-static inline int owMosaicX(int x, int X0, int n) { int s = x - X0; return x - ((s % n) + n) % n; }
-static void owObjLineAt(const CtFrameWorldObjs* fo, int y, uint8_t* pix, uint8_t* pri, uint8_t* oi, int16_t* pi, int W, int X0, int pieces);
-static void owComposeSub(const World* w, const CtWorldStream* stm, const CtWorldCam* cs, int W, int X0, const CtFramePalette* fp, const CtFrameLines* fl,
-                         const CtFrameWorldObjs* fo) {
-  const uint8_t hdmaEn = fl->hdmaen;
-  const int mz = owMosaicSize(fl);
-  const int tsub = fl->on ? fl->ts : 0x13;
-  int fix[3] = { fl->on ? fl->fixR : 0, fl->on ? fl->fixG : 0, fl->on ? fl->fixB : 0 };   // R, G, B
-  uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX];
-  for (int y = 0; y < CAMH; y++) {
-    uint16_t h2 = cs->bg2h, v2 = cs->bg2v, v1 = cs->bg1v, h1 = cs->bg1h, hv;
-    const int ly = owLineY(y);
-    owFixLine(fl, ly, fix);
-    if (hdmaEn & 0x06) {
-      if (owLn(fl, CT_OWLN_BG1H, ly + OW_HDMA_LINE, &hv)) h1 = hv;
-      if (owLn(fl, CT_OWLN_BG2H, ly + OW_HDMA_LINE, &hv)) h2 = hv;
-      if (owLn(fl, CT_OWLN_BG2V, ly + OW_HDMA_LINE, &hv)) v2 = hv;
+// The frame's map part (frame.h CtFrameWorldMap), once a frame after the pass and before the first compose: the scroll the
+// NMI latched, the tilemaps the streamer keeps, and the tiles' pixels -- BG1 / BG2 4bpp from VRAM byte $4000, BG3 2bpp from
+// byte $E000 (its address wraps at 64 KB) with its 64x32 tilemap at byte $F000, two 32-wide screens.
+CtFrameWorldMap g_owFrameMap;
+void owFrameMapFill(CtFrameWorldMap* mp, const World* w) {
+  const CtWorldCam* cs = owPicCam(w);
+  mp->bg1h = cs->bg1h; mp->bg1v = cs->bg1v; mp->bg2h = cs->bg2h; mp->bg2v = cs->bg2v; mp->bg3h = cs->bg3h; mp->bg3v = cs->bg3v;
+  mp->haveBg3 = w->haveBg3; mp->wide = g_owWide;
+  for (int bg = 0; bg < 2; bg++)
+    for (int r = 0; r < 32; r++) for (int c = 0; c < 64; c++) mp->cell[bg][r * 64 + c] = CtWorldStreamChip(&w->stm, bg, c * 8, r * 8);
+  for (int t = 0; t < 1024; t++)
+    for (int r = 0; r < 8; r++) {
+      const uint8_t* q = w->vram + 0x4000 + t * 32 + r * 2; uint8_t* d = mp->px[t] + r * 8;
+      for (int x = 0; x < 8; x++) { const int k = 7 - x; d[x] = (uint8_t)(((q[0] >> k) & 1) | (((q[1] >> k) & 1) << 1) | (((q[16] >> k) & 1) << 2) | (((q[17] >> k) & 1) << 3)); }
     }
-    if ((hdmaEn & 0x08) && owLn(fl, CT_OWLN_BG1V, ly + OW_HDMA_LINE, &hv)) v1 = hv;
-    if (tsub & 0x10) owObjLineAt(fo, y, opix, opri, oidx, NULL, W, X0, 0); else memset(opix, 0, (size_t)W);
-    uint8_t* d = owSubScr + (size_t)y * W * 3;
-    for (int x = 0; x < W; x++) {
-      int ci[2][2] = { { -1, -1 }, { -1, -1 } };                     // [bg][prio]
-      for (int bg = 0; bg < 2; bg++) {
-        if (!(tsub & (1 << bg))) continue;
-        uint16_t hofs = bg == 0 ? h1 : h2, vofs = bg == 0 ? v1 : v2;
-        const int mo = owMosaicOn(fl, bg);
-        int wx = hofs + (mo ? owMosaicX(x, X0, mz) : x) - X0, wy = vofs + (mo ? owMosY(y, mz) : owRowY(y)) + OW_BG_VLINE;
-        uint16_t chip = CtWorldStreamChip(stm, bg, wx, wy);
-        int t = chip & 0x3FF, pb = ((chip >> 10) & 7) * 16, tx = wx & 7, ty = wy & 7;
-        if (chip & 0x4000) tx = 7 - tx;
-        if (chip & 0x8000) ty = 7 - ty;
-        int bi = ((t + 512) * 32 + ty * 2) & 0xFFFF, k = 7 - tx;
-        uint8_t v4 = (uint8_t)(((w->vram[bi] >> k) & 1) | (((w->vram[(bi + 1) & 0xFFFF] >> k) & 1) << 1) |
-                               (((w->vram[(bi + 16) & 0xFFFF] >> k) & 1) << 2) | (((w->vram[(bi + 17) & 0xFFFF] >> k) & 1) << 3));
-        if (v4) ci[bg][(chip & 0x2000) ? 1 : 0] = pb + v4;
-      }
-      // BG3 ($0042 bit 2) at its mode-1 places with the BG3 priority bit ($1E = 09; ppu.c layersPerMode[8]): its priority
-      // tiles above everything, the others under everything. 1F7's record: TS = 04, the green grid added to BG1 / BG2.
-      int c3[2] = { -1, -1 };
-      if ((tsub & 0x04) && w->haveBg3) {
-        const int mo3 = owMosaicOn(fl, 2); int pr, pb3;
-        uint8_t v3 = worldBg3Px(w, fl->bg3h[owLineY(y)] + (mo3 ? owMosaicX(x, X0, mz) : x) - X0, cs->bg3v + (mo3 ? owMosY(y, mz) : owRowY(y)) + OW_BG_VLINE, &pr, &pb3);
-        if (v3) c3[pr ? 1 : 0] = pb3 + v3;
-      }
-      int o = opix[x] ? opri[x] : -1, c = -1;
-      if (c3[1] >= 0) c = c3[1];
-      else if (o == 3) c = opix[x];
-      else if (ci[0][1] >= 0) c = ci[0][1];
-      else if (ci[1][1] >= 0) c = ci[1][1];
-      else if (o == 2) c = opix[x];
-      else if (ci[0][0] >= 0) c = ci[0][0];
-      else if (ci[1][0] >= 0) c = ci[1][0];
-      else if (o >= 0) c = opix[x];
-      else if (c3[0] >= 0) c = c3[0];
-      owSubOpq[(size_t)y * W + x] = (uint8_t)(c >= 0);
-      for (int ch = 0; ch < 3; ch++) d[x * 3 + ch] = c >= 0 ? fp->rgb[c][ch] : (uint8_t)((fix[ch] << 3) | (fix[ch] >> 2));
+  if (!w->haveBg3) return;
+  for (int r = 0; r < 32; r++)
+    for (int c = 0; c < 64; c++) {
+      const uint8_t* q = w->vram + 0xF000 + ((c & 0x1F) + ((c & 0x20) << 5) + r * 0x20) * 2;
+      mp->cell3[r * 64 + c] = (uint16_t)(q[0] | (q[1] << 8));
     }
-  }
+  for (int t = 0; t < 1024; t++)
+    for (int r = 0; r < 8; r++) {
+      const uint8_t* q = w->vram + ((0xE000 + t * 16 + r * 2) & 0xFFFF); uint8_t* d = mp->px3[t] + r * 8;
+      for (int x = 0; x < 8; x++) { const int k = 7 - x; d[x] = (uint8_t)(((q[0] >> k) & 1) | (((q[1] >> k) & 1) << 1)); }
+    }
 }
-// The time gauge's picture (C2/6A34: BGMODE 7). BG1 is the mode-7 plane, its matrix a line at a time from HDMA (the
-// swirl, C2/6F85) or the shadows $2C-$33; the era markers are OBJ (OBSEL 03); the needle is window 1 (C2/6CC1).
-// ow_time_gauge.md; overworld.md, "Host drawing notes".
-static int owS13(unsigned v) { return ((int16_t)((v & 0x1FFF) << 3)) >> 3; }
-void worldComposeGauge(World* w, uint8_t* fb, const CtFramePalette* fp, const CtFrameLines* fl) {
-  const uint8_t wh0 = fl->wh0, wh1 = fl->wh1;                      // (the NMI's shadows: the last pass's)
-  const int cgwsel = fl->cgwsel, cgadsub = fl->cgadsub, tm = fl->tm;
-  const int fix[3] = { fl->fixR, fl->fixG, fl->fixB };            // R, G, B
-  const int xc = owS13(fl->m7x), yc = owS13(fl->m7y);
-  const int hs = owS13(fl->m7hofs), vs = owS13(fl->m7vofs);
-  uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX];
-  static CtFrameWorldObjs fo;                                     // (this screen's own sprites: its OBSEL)
-  owObjsDecode(&fo.o, w, OW_OBSEL_GAUGE, fp);
-  for (int y = 0; y < CAMH; y++) {
-    int line = y + OW_M7_LINE;
-    uint16_t v;
-    int A = (int16_t)fl->m7a, B = (int16_t)fl->m7b;
-    int C = (int16_t)fl->m7c, D = (int16_t)fl->m7d;
-    if (owLn(fl, CT_OWLN_M7A, y + OW_M7_HDMA_LINE, &v)) A = (int16_t)v;   // (the table's entry y: OW_M7_HDMA_LINE)
-    if (owLn(fl, CT_OWLN_M7B, y + OW_M7_HDMA_LINE, &v)) B = (int16_t)v;
-    if (owLn(fl, CT_OWLN_M7C, y + OW_M7_HDMA_LINE, &v)) C = (int16_t)v;
-    if (owLn(fl, CT_OWLN_M7D, y + OW_M7_HDMA_LINE, &v)) D = (int16_t)v;
-    int l = wh0, r = wh1;
-    if (owLn(fl, CT_OWLN_WIN1PAIR, y, &v)) { l = v & 0xFF; r = v >> 8; }   // a window's edges: entry y (owWin1Line's; the matrix entry y + 1)
-    int cH = hs - xc, cV = vs - yc;
-    cH = (cH & 0x2000) ? (cH | ~1023) : (cH & 1023);
-    cV = (cV & 0x2000) ? (cV | ~1023) : (cV & 1023);
-    int sx = ((A * cH) & ~63) + ((B * line) & ~63) + ((B * cV) & ~63) + (xc << 8);
-    int sy = ((C * cH) & ~63) + ((D * line) & ~63) + ((D * cV) & ~63) + (yc << 8);
-    if (tm & 0x10) worldObjLine(&fo, y, opix, opri, oidx, CAMW, 0); else memset(opix, 0, CAMW);
-    uint8_t* dst = fb + (size_t)y * CAMW * 3;
-    for (int x = 0; x < CAMW; x++) {
-      int bg = 0;
-      if (tm & 0x01) {
-        int xp = ((sx + A * x) >> 8) & 0x3FF, yp = ((sy + C * x) >> 8) & 0x3FF;
-        int tile = w->vram[((yp >> 3) * 128 + (xp >> 3)) * 2];
-        bg = w->vram[(tile * 64 + (yp & 7) * 8 + (xp & 7)) * 2 + 1];
-      }
-      int ci = 0, layer = 5;                                         // 5 = the backdrop
-      if (opix[x] && opri[x] >= 1) { ci = opix[x]; layer = 4; }
-      else if (bg) { ci = bg; layer = 0; }
-      else if (opix[x]) { ci = opix[x]; layer = 4; }
-      int math = (layer == 0 && (cgadsub & 0x01)) || (layer == 4 && (cgadsub & 0x10) && (((ci - 0x80) >> 4) & 7) >= 4)
-                 || (layer == 5 && (cgadsub & 0x20));
-      int inWin = l <= r && x >= l && x <= r;
-      int prevent = (cgwsel >> 4) & 3;
-      if (prevent == 3 || (prevent == 1 && !inWin) || (prevent == 2 && inWin)) math = 0;
-      for (int ch = 0; ch < 3; ch++) {
-        int c5 = fp->rgb[ci][ch] >> 3;
-        if (math && !(cgwsel & 0x02)) {
-          c5 = (cgadsub & 0x80) ? c5 - fix[ch] : c5 + fix[ch];
-          if (cgadsub & 0x40) c5 >>= 1;
-          if (c5 > 31) c5 = 31; if (c5 < 0) c5 = 0;
-        }
-        dst[x * 3 + ch] = (uint8_t)((c5 << 3) | (c5 >> 2));
-      }
-    }
-  }
+// The mode-7 screens' part (the time gauge, the world map): the plane's 128x128 cells and 256 tiles (VRAM words, the cell
+// in the low byte and the pixel in the high one), and the screen's own sprites under its OBSEL.
+CtFrameWorldM7 g_owFrameM7;
+void owFrameM7Fill(CtFrameWorldM7* m7, const World* w, int gauge, const CtFramePalette* fp) {
+  for (int i = 0; i < 128 * 128; i++) { m7->cell[i] = w->vram[i * 2]; m7->px[i >> 6][i & 63] = w->vram[i * 2 + 1]; }
+  owObjsDecode(&m7->objs.o, w, gauge ? OW_OBSEL_GAUGE : OW_OBSEL_MAP, fp);
 }
 // Bank C2's NMI on after an NMI-off stretch (`LDA #81 / STA $4200`, then C2/046E's wait for `$4B`): C cycles cross
 // floor(C / F) vblanks, and the NMI comes a frame earlier when the stretch ends inside the vblank it last crossed
@@ -1337,67 +837,10 @@ long owMapLzCycles(const uint8_t* rom, size_t rl, int world) {
   return cyc;
 }
 
-void worldComposeMap(World* w, uint8_t* fb, const CtFramePalette* fp, const CtFrameLines* fl) {
-  const uint8_t wh0 = fl->wh0, wh1 = fl->wh1;                      // (the NMI's shadows: the last pass's)
-  const int cgwsel = fl->cgwsel, cgadsub = fl->cgadsub, tm = fl->tm;
-  int fix[3] = { fl->fixR, fl->fixG, fl->fixB };                  // R, G, B
-  const int xc = owS13(fl->m7x), yc = owS13(fl->m7y);
-  const int hs = owS13(fl->m7hofs), vs = owS13(fl->m7vofs);
-  const int A = (int16_t)fl->m7a, B = (int16_t)fl->m7b;
-  const int C = (int16_t)fl->m7c, D = (int16_t)fl->m7d;
-  const int mz = owMosaicSize(fl), mo = owMosaicOn(fl, 0);
-  uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX];
-  static CtFrameWorldObjs fo;                                     // (this screen's own sprites: its OBSEL)
-  owObjsDecode(&fo.o, w, OW_OBSEL_MAP, fp);
-  for (int y = 0; y < CAMH; y++) {
-    uint16_t v;
-    if (owLn(fl, CT_OWLN_FIX, y + OW_MAP_FIXLINE, &v)) {              // a $2132 write: bits 5 / 6 / 7 pick red / green / blue
-      if (v & 0x20) fix[0] = v & 0x1F;
-      if (v & 0x40) fix[1] = v & 0x1F;
-      if (v & 0x80) fix[2] = v & 0x1F;
-    }
-    int line = (mo ? y - y % mz : y) + OW_M7_LINE;
-    int cH = hs - xc, cV = vs - yc;
-    cH = (cH & 0x2000) ? (cH | ~1023) : (cH & 1023);
-    cV = (cV & 0x2000) ? (cV | ~1023) : (cV & 1023);
-    int sx = ((A * cH) & ~63) + ((B * line) & ~63) + ((B * cV) & ~63) + (xc << 8);
-    int sy = ((C * cH) & ~63) + ((D * line) & ~63) + ((D * cV) & ~63) + (yc << 8);
-    if (tm & 0x10) worldObjLine(&fo, y, opix, opri, oidx, CAMW, 0); else memset(opix, 0, CAMW);
-    uint8_t* dst = fb + (size_t)y * CAMW * 3;
-    for (int x = 0; x < CAMW; x++) {
-      int bg = 0;
-      if (tm & 0x01) {
-        int xm = mo ? x - x % mz : x;
-        int xp = ((sx + A * xm) >> 8) & 0x3FF, yp = ((sy + C * xm) >> 8) & 0x3FF;
-        int tile = w->vram[((yp >> 3) * 128 + (xp >> 3)) * 2];
-        bg = w->vram[(tile * 64 + (yp & 7) * 8 + (xp & 7)) * 2 + 1];
-      }
-      int ci = 0, layer = 5;                                         // 5 = the backdrop
-      if (opix[x] && opri[x] >= 1) { ci = opix[x]; layer = 4; }
-      else if (bg) { ci = bg; layer = 0; }
-      else if (opix[x]) { ci = opix[x]; layer = 4; }
-      int math = (layer == 0 && (cgadsub & 0x01)) || (layer == 4 && (cgadsub & 0x10) && (((ci - 0x80) >> 4) & 7) >= 4)
-                 || (layer == 5 && (cgadsub & 0x20));
-      int inWin = wh0 <= wh1 && x >= wh0 && x <= wh1;
-      int prevent = (cgwsel >> 4) & 3, clip = (cgwsel >> 6) & 3;
-      if (prevent == 3 || (prevent == 1 && !inWin) || (prevent == 2 && inWin)) math = 0;
-      int black = clip == 3 || (clip == 1 && !inWin) || (clip == 2 && inWin);
-      for (int ch = 0; ch < 3; ch++) {
-        int c5 = black ? 0 : fp->rgb[ci][ch] >> 3;
-        if (math && !(cgwsel & 0x02)) {
-          c5 = (cgadsub & 0x80) ? c5 - fix[ch] : c5 + fix[ch];
-          if (cgadsub & 0x40) c5 >>= 1;
-          if (c5 > 31) c5 = 31; if (c5 < 0) c5 = 0;
-        }
-        dst[x * 3 + ch] = (uint8_t)((c5 << 3) | (c5 >> 2));
-      }
-    }
-  }
-}
 // The lead's pose on this frame's picture, once a frame before the first compose: the lead block's own descriptor (C2/3404's
 // scripts through C2/1CDA, ticked by C2/0E1D), one 16x16 OBJ piece at (posX - HOFS + dX, posY - VOFS + dY), C2/0D08's
-// decoder; the raster shows the previous frame's (C2/0184 runs before C2/051D). It feeds the selftest's pose flips, CT_OWDBG
-// and CT_OW_ATLAS's drawing (the atlas is keyed by tile name); the default picture takes the sprite from the OAM.
+// decoder; the raster shows the previous frame's (C2/0184 runs before C2/051D). It feeds the selftest's pose flips and
+// CT_OWDBG; the picture takes the sprite from the OAM.
 // overworld.md, "Host drawing notes".
 void owLeadPoseFrame(World* w) {
   // No player object, no player: on the cartridge the lead is an object (class $3404) that the bootstrap spawns only on
@@ -1413,464 +856,11 @@ void owLeadPoseFrame(World* w) {
     if (w->owComposeN > 1 && w->owFlipN < 8) { w->owFlipF[w->owFlipN] = w->owComposeN; w->owFlipD[w->owFlipN] = pdesc; w->owFlipN++; }
     w->owLastDesc = pdesc;
   }
-  OwLeadPose* lp = &w->owPose; int lname = 0;
-  *lp = (OwLeadPose){ .block = lb, .pick = -1 };
-  if (pdesc < 0 || CtWorldAnimDescPiece(pdesc, 0, &lp->dx, &lp->dy, &lname, &lp->flip) < 1) return;
-  for (int k = 0; k < w->sprN && lp->pick < 0; k++)
-    if (w->spr[k].fac == 0xFE && w->spr[k].par == (lname & 0xFF) && w->spr[k].mov == ((lname >> 8) & 0xFF)) lp->pick = k;
+  int dx, dy, lname = 0, flip;
+  if (pdesc < 0 || CtWorldAnimDescPiece(pdesc, 0, &dx, &dy, &lname, &flip) < 1) return;
   if (dbg.owDbg && w->owFlipN && w->owFlipF[w->owFlipN - 1] == w->owComposeN)
-    fprintf(stderr, "owpose f%d lead=%04X desc=%04X (block now %04X) tile=%03X flip=%d d=(%d,%d) pick=%d\n",
-            w->owComposeN, lb, pdesc & 0xFFFF, pnow & 0xFFFF, lname, lp->flip, lp->dx, lp->dy, lp->pick);
-}
-void worldComposeAt(World* w, uint8_t* fb, int W, int X0, const CtWorldStream* stm, const CtFramePalette* fp, const CtFrameLines* fl,
-                    const CtFrameWindows* fw, const CtFrameWorldObjs* fo) {
-  // The colour math is per world: the CGADSUB shadow $0046, pushed to $2131 every frame (C2/0296) and set by each
-  // world's load script (op 0x13 at $7F:0405). Every register below is the shadow as the NMI pushed it before this
-  // frame's pass (C2/0240-02AD, then C2/0333 JSR C2/051D). ow_colour_math_per_world.md; overworld.md.
-  const int zp = fl->on;                                   // (the registers: the line records' as the NMI pushed them)
-  const int cgadsub  = zp ? fl->cgadsub : 0x44;
-  const int mathBg3  = (cgadsub & 0x04) != 0;           // $2131 bit2 = colour math on BG3
-  const int mathHalf = (cgadsub & 0x40) != 0;           // bit6 = halve the result
-  const int mathSub  = (cgadsub & 0x80) != 0;           // bit7 = subtract instead of add
-  // ...and the main-screen layers: the same NMI block's `LDA $41 / STA $212C` (C2/027D). World scripts change it (the
-  // attract's world-5 flyover turns BG3 off with $0041 = $13, C2:1290).
-  const int tmain    = zp ? fl->tm : 0x17;
-  // ...and the operand: CGWSEL from $45 and the fixed colour from $47 / $49 / $48 (C2/029B: blue | 80, green | 40,
-  // red | 20). CGWSEL bit 1 set = the sub screen, clear = the fixed colour (snes/ppu.c ppu_handlePixel's arm, applied
-  // after the painters below from the layer each pixel ended on).
-  const int cgwsel   = zp ? fl->cgwsel : 0x02;
-  const int mathFix  = !(cgwsel & 0x02);
-  static uint8_t mlayer[CAMH * OW_WMAX];                   // ppu.c's mainLayer: 0-3 BG, 4 OBJ pal 4-7, 6 OBJ pal 0-3, 5 backdrop
-  // Per-pixel foreground colour index (BG1/BG2 priority-1 tiles): -1 = none. In mode 1 with BG3 priority the
-  // layer order is BG1p1 > BG2p1 > OBJ (p2 = player) > BG1p0 > BG2p0 > BG3p0, so priority-1 tiles
-  // (treetops, structures, arches) draw over the player: a second overlay pass after the sprites.
-  static int16_t fgci[CAMH * OW_WMAX];
-  // Which BG1/BG2 pixels are opaque, and at which priority: bit0 BG1p1, bit1 BG2p1, bit2 BG1p0, bit3 BG2p0 -- what an OBJ
-  // pixel is measured against (ppu.c layersPerMode[8], mode 1 with the BG3 priority bit, $1E = $09: BG3p1 / OBJ3 / BG1p1 /
-  // BG2p1 / OBJ2 / BG1p0 / BG2p0 / OBJ1 / OBJ0 / BG3p0).
-  static uint8_t bgCover[CAMH * OW_WMAX];
-  const CtWorldCam* cs = w->haveShow ? &w->camShow : &w->cam;   // the NMI's latch (see the World struct)
-  const int showX = w->haveShow ? w->posShowX : w->mv.posX, showY = w->haveShow ? w->posShowY : w->mv.posY;
-  const uint8_t hdmaEn = fl->hdmaen;
-  const int subOwn = zp && ((fl->ts & 0x13) != (tmain & 0x13)) && mathBg3 && !mathFix;   // owComposeSub
-  // ...and the sub screen as the operand of every other layer CGADSUB enables (BG1, BG2, OBJ palettes 4-7, the backdrop):
-  // ppu_handlePixel's `mathEnabled && addSubscreen` arm, applied below from the layer each pixel ended on.
-  const int subGen = zp && !mathFix && (cgadsub & 0x33);
-  const int mz = owMosaicSize(fl), mo3 = owMosaicOn(fl, 2);
-  if (subOwn || subGen) owComposeSub(w, stm, cs, W, X0, fp, fl, fo);
-  for (int y = 0; y < CAMH; y++) {
-    uint8_t* dst = fb + (size_t)y * W * 3;
-    uint16_t bg2hL = cs->bg2h, bg2vL = cs->bg2v;                 // BG2's scroll on this line: HDMA's when a channel feeds it
-    uint16_t bg1vL = cs->bg1v;                                     // and BG1's VOFS (1F5's wave: $C6:E595's channel 3)
-    uint16_t bg1hL = cs->bg1h;                                     // and BG1's HOFS (1F7's static: C2/7A56's channel 1)
-    const int ly = owLineY(y);                                     // (the table line: the view's nearest, R6)
-    if (hdmaEn & 0x06) { uint16_t hv;
-      if (owLn(fl, CT_OWLN_BG1H, ly + OW_HDMA_LINE, &hv)) bg1hL = hv;
-      if (owLn(fl, CT_OWLN_BG2H, ly + OW_HDMA_LINE, &hv)) bg2hL = hv;
-      if (owLn(fl, CT_OWLN_BG2V, ly + OW_HDMA_LINE, &hv)) bg2vL = hv; }
-    if (hdmaEn & 0x08) { uint16_t hv; if (owLn(fl, CT_OWLN_BG1V, ly + OW_HDMA_LINE, &hv)) bg1vL = hv; }
-    for (int x = 0; x < W; x++) {
-      int p0 = -1, p1 = -1, p1bg1 = -1, p0bg = 5, p1bg = 5;
-      bgCover[y * W + x] = 0;
-      for (int bg = 0; bg < 2; bg++) {                 // BG1 over BG2 (both transparent at idx 0)
-        if (!(tmain & (1 << bg))) continue;             // $212C bit0 BG1 / bit1 BG2
-        // Window 2 masks the layer on the main screen: W12SEL $38 (bit 3 / 7: window 2 on BG1 / BG2, bit 2 / 6 inverts it)
-        // and TMW $43 (bit 0 / 1). Its edges: channel 2's WH2 / WH3 (C2/7957's DMAP 41 over $2128) on line y, else the
-        // pushed $3D / $3E. overworld.md, "Host drawing notes".
-        if (zp && (fl->tmw & (1 << bg)) && (fl->w12sel & (0x08 << (4 * bg))) && !(fl->w12sel & (0x02 << (4 * bg)))) {
-          int l2 = fl->wh2, r2 = fl->wh3; uint16_t v2;
-          if ((hdmaEn & 0x04) && owLn(fl, CT_OWLN_WIN2, ly, &v2)) { l2 = v2 & 0xFF; r2 = v2 >> 8; }
-          int sx = x - X0, in2 = (sx >= l2 && sx <= r2) ^ ((fl->w12sel & (0x04 << (4 * bg))) != 0);
-          if (in2) continue;
-        }
-        uint16_t hofs = bg == 0 ? bg1hL : bg2hL, vofs = bg == 0 ? bg1vL : bg2vL;
-        const int mo = owMosaicOn(fl, bg);              // (the mosaic: the line's own scroll, the block's first pixel)
-        int wx = hofs + (mo ? owMosaicX(x, X0, mz) : x) - X0, wy = vofs + (mo ? owMosY(y, mz) : owRowY(y)) + OW_BG_VLINE;
-        uint16_t chip = CtWorldStreamChip(stm, bg, wx, wy);
-        int t = chip & 0x3FF, pb = ((chip >> 10) & 7) * 16;
-        int tx = wx & 7, ty = wy & 7;
-        if (chip & 0x4000) tx = 7 - tx;
-        if (chip & 0x8000) ty = 7 - ty;
-        int bi = (t + 512) * 32 + ty * 2, k = 7 - tx;
-        uint8_t v4 = (uint8_t)(((w->vram[bi] >> k) & 1) | (((w->vram[bi + 1] >> k) & 1) << 1) |
-                               (((w->vram[bi + 16] >> k) & 1) << 2) | (((w->vram[bi + 17] >> k) & 1) << 3));
-        if (!v4) continue;
-        bgCover[y * W + x] |= (uint8_t)((chip & 0x2000) ? (1 << bg) : (4 << bg));
-        if (chip & 0x2000) { if (p1 < 0) { p1 = pb + v4; p1bg = bg; }     // priority-1 = foreground
-                             if (bg == 0 && p1bg1 < 0) p1bg1 = pb + v4; }
-        else if (p0 < 0) { p0 = pb + v4; p0bg = bg; }      // priority-0 = background
-      }
-      // What occludes the player: only BG1's priority-1 pixels. The lead is an OBJ of priority 2 (attr $A8), and the
-      // oracle shows the whole sprite under a BG2 priority-1 canopy (saves/ow_w0), so BG2's p1 does not join this overlay.
-      fgci[y * W + x] = (int16_t)p1bg1;
-      int ci = (p1 >= 0) ? p1 : p0;                    // background = topmost visible (p1 over p0)
-      if (g_mot) g_mot->own[y * W + x] = (uint8_t)(p1 >= 0 ? (p1bg ? CT_MOT_BG2F : CT_MOT_BG1F) : p0 >= 0 ? (p0bg ? CT_MOT_BG2 : CT_MOT_BG1)
-                                                    : CT_MOT_BG1);
-      mlayer[y * W + x] = (uint8_t)((p1 >= 0) ? p1bg : (p0 >= 0) ? p0bg : 5);
-      int bg3Math = 0;
-      if (ci < 0 && w->haveBg3 && (tmain & 0x04)) {    // BG3 under: the drifting ocean texture ($212C bit2)
-        int pr, pb3;
-        uint8_t v3 = worldBg3Px(w, fl->bg3h[owLineY(y)] + (mo3 ? owMosaicX(x, X0, mz) : x) - X0, cs->bg3v + (mo3 ? owMosY(y, mz) : owRowY(y)) + OW_BG_VLINE, &pr, &pb3);
-        if (v3) { ci = pb3 + v3; bg3Math = 1; mlayer[y * W + x] = 2; if (g_mot) g_mot->own[y * W + x] = CT_MOT_BG3; }
-      }
-      if (ci < 0) ci = 0;                              // backdrop (CGRAM 0)
-      // The priority-0 BG3 texture is mathed too, not only the clouds (saves/ow_w0.state: CGADSUB = 0x44, half add on
-      // BG3 only; CGWSEL = 0x02, operand = the sub screen, TS = $13). This branch is reached only where BG1 and BG2 are
-      // transparent, so the sub screen is its backdrop, the fixed colour $2132 = (0,0,0), and the half-add reduces to
-      // the BG3 colour halved in 5-bit space.
-      if (bg3Math && subOwn) {                         // the sub screen of its own (owComposeSub)
-        const uint8_t* sp = owSubScr + ((size_t)y * W + x) * 3;
-        for (int ch = 0; ch < 3; ch++) {
-          int m5 = fp->rgb[ci][ch] >> 3, s5 = sp[ch] >> 3, o5 = mathSub ? m5 - s5 : m5 + s5;
-          if (mathHalf) o5 >>= 1;
-          if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0;
-          dst[x * 3 + ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
-        }
-      } else if (bg3Math && mathBg3 && !mathFix) {
-        for (int ch = 0; ch < 3; ch++) {                // the sub screen here is its backdrop, the fixed
-          int o5 = fp->rgb[ci][ch] >> 3;                 // colour $2132 = (0,0,0) in every world, so add or
-          if (mathHalf) o5 >>= 1;                       //   subtract is a no-op and only the half applies
-          dst[x * 3 + ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
-        }
-      } else {
-        dst[x * 3] = fp->rgb[ci][0]; dst[x * 3 + 1] = fp->rgb[ci][1]; dst[x * 3 + 2] = fp->rgb[ci][2];
-      }
-    }
-  }
-  { static uint8_t owBgOnly[OW_WMAX * CAMH * 3];       // the picture before any sprite: what a moving one uncovers
-    if (g_mot) { memcpy(owBgOnly, fb, (size_t)W * CAMH * 3);
-                 // ...under the world's fixed-colour math as the frame will be (1999 A.D. subtracts 16 a channel from the
-                 // whole map): an uncovered pixel lit brighter than its neighbours read as an outline round each sprite
-                 if (mathFix) {
-                   const int clip = (cgwsel >> 6) & 3, prevent = (cgwsel >> 4) & 3;
-                   const int fx[3] = { zp ? fl->fixR : 0, zp ? fl->fixG : 0, zp ? fl->fixB : 0 };
-                   for (int i = 0; i < W * CAMH; i++) {
-                     uint8_t* d = owBgOnly + (size_t)i * 3; int L = mlayer[i];
-                     if (clip == 3) d[0] = d[1] = d[2] = 0;
-                     if (L >= 6 || !(cgadsub & (1 << L)) || prevent == 3) continue;
-                     for (int ch = 0; ch < 3; ch++) {
-                       int o5 = d[ch] >> 3; o5 = mathSub ? o5 - fx[ch] : o5 + fx[ch];
-                       if (mathHalf) o5 >>= 1; if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0;
-                       d[ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
-                     }
-                   }
-                 }
-                 g_mot->canvas = owBgOnly; g_mot->cW = W; g_mot->cH = CAMH; g_mot->canvasX0 = 0; g_mot->canvasY0 = 0;
-                 g_mot->mx0 = 0; g_mot->mx1 = W; } }
-  // (ambient boats and gulls are OBJ priority 3, drawn by worldDrawAmbientSprites after the foreground overlay
-  //  below, so they appear over treetops; the player is OBJ priority 2, under the overlay.)
-  int sxp = ((showX - cs->bg1h) % 1536 + 1536) % 1536 + X0;             // player anchor on screen
-  int syp = ((showY - cs->bg1v) % 1024 + 1024) % 1024;
-  const OwLeadPose* lp = &w->owPose;                                     // (owLeadPoseFrame's)
-  const uint8_t* px = NULL; int sw = 0, sh = 0, bx = 0, by = 0;
-  // +1: the PPU shows an OBJ one scanline below its OAM Y, as in the field compositor (saves/ow_w0.state idle:
-  // OAM Y = $5F = 95, the tile at BG-relative row 96 of the oracle's framebuffer).
-  if (lp->pick >= 0) { px = w->spr[lp->pick].px; sw = w->spr[lp->pick].w; sh = w->spr[lp->pick].h; bx = sxp + lp->dx; by = syp + lp->dy + 1; }
-  // `block < 0` joins g_owNoMarker: the branch below draws a marker box when no atlas sprite was picked, so with no
-  // player object nothing must be drawn at all.
-  // CT_OW_ATLAS=1: the captured-atlas sprites (the lead, gulls, boats, balloons) instead of the OBJ layer below, kept
-  // only to diff the two; the default draws every sprite from OAM.
-  static int owAtlas = -1; if (owAtlas < 0) owAtlas = getenv("CT_OW_ATLAS") != NULL;
-  if (g_owNoMarker || lp->block < 0 || !owAtlas) { /* new-game pan, or a cutscene with no class-$3404 object, or the OBJ layer */ }
-  else if (px) {                                                 // the descriptor's tile, flipped as its bits 14/15 say
-    for (int y = 0; y < sh; y++)
-      for (int x = 0; x < sw; x++) {
-        int sx = (lp->flip & 1) ? sw - 1 - x : x, sy = (lp->flip & 2) ? sh - 1 - y : y;
-        if (!px[(sy * sw + sx) * 4 + 3]) continue;
-        int vx = bx + x, vy = by + y;
-        if (vx < 0 || vx >= W || vy < 0 || vy >= CAMH) continue;
-        memcpy(fb + ((size_t)vy * W + vx) * 3, px + (sy * sw + sx) * 4, 3);
-        mlayer[vy * W + vx] = 4;                                // the lead's attr $A8: palette 4
-      }
-  } else {                                                       // no atlas: the marker box
-    for (int y = -14; y < 0; y++)
-      for (int x = -6; x < 6; x++) {
-        int vx = sxp + x, vy = syp + y;
-        if (vx < 0 || vx >= W || vy < 0 || vy >= CAMH) continue;
-        size_t o = ((size_t)vy * W + vx) * 3;
-        if (y == -14 || y == -1 || x == -6 || x == 5) { fb[o] = 255; fb[o + 1] = 32; fb[o + 2] = 32; }
-        else { fb[o] = (uint8_t)(fb[o] / 2 + 100); fb[o + 1] /= 2; fb[o + 2] /= 2; }
-      }
-  }
-  // Foreground overlay: re-draw the BG1/BG2 priority-1 pixels over the player and birds (treetops,
-  // structures, arches the player walks behind). These sit under the clouds (BG3 p1) drawn below.
-  for (int y = 0; y < CAMH && owAtlas; y++) {
-    uint8_t* dst = fb + (size_t)y * W * 3;
-    for (int x = 0; x < W; x++) {
-      int ci = fgci[y * W + x];
-      if (ci < 0) continue;
-      dst[x * 3] = fp->rgb[ci][0]; dst[x * 3 + 1] = fp->rgb[ci][1]; dst[x * 3 + 2] = fp->rgb[ci][2];
-      mlayer[y * W + x] = 0;
-    }
-  }
-  // OBJ priority-3 ambient sprites (boats, gulls) draw over the foreground overlay, under the clouds
-  if (owAtlas) { if (X0 == 0) worldDrawAmbientSprites(w, fb); }
-  else if (tmain & 0x10) {                             // $212C bit4: the OBJ layer, under BG3's priority-1 clouds
-    uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX]; int16_t pidx[OW_WMAX];
-    static int oamTag[CT_FRAME_FREE_MAX]; for (int i = 0; i < CT_FRAME_FREE_MAX; i++) oamTag[i] = -1;
-    for (int y = 0; y < CAMH; y++) {
-      owObjLineAt(fo, y, opix, opri, oidx, pidx, W, X0, X0 > 0);        // (the widescreen: the uncut pieces)
-      uint8_t* dst = fb + (size_t)y * W * 3;
-      for (int x = 0; x < W; x++) {
-        if (!opix[x]) continue;
-        int tag = 0;
-        if (g_mot) {                                                    // its piece: an object of the motion record, keyed
-          int i = X0 > 0 ? pidx[x] : oidx[x];                           //   by the object it comes from (not the OAM slot)
-          if (oamTag[i] < 0) {
-            int ox, oy, key;
-            // (an object's pieces move together: its place, not the piece's -- an animation's frames list other pieces)
-            if (X0 > 0) { const CtFrameObjFree* q = &fo->piece[i]; ox = q->ox; oy = q->oy; key = q->key; }
-            else { ox = fo->ox[i]; oy = fo->oy[i]; key = fo->key[i]; }
-            oamTag[i] = CtMotSprite(g_mot, key, ox + cs->bg1h, oy + cs->bg1v);
-          }
-          tag = oamTag[i];
-        }
-        if (g_owNatRec && tag >= CT_MOT_SPR && g_owNatRec->n < OW_NAT_MAX) {   // (the native frames between: the OBJ layer,
-          OwNatSpx* q = &g_owNatRec->s[g_owNatRec->n++];                       //  covered or not, at its object's place)
-          q->x = (int16_t)x; q->y = (int16_t)y; q->ci = opix[x]; q->pri = opri[x]; q->tag = (uint8_t)tag;
-        }
-        uint8_t cov = bgCover[y * W + x];
-        if (opri[x] == 2 && (cov & 0x03)) continue;                     // OBJ2 is under BG1p1 / BG2p1
-        if (opri[x] < 2 && (cov & 0x0F)) continue;                      // OBJ1 / OBJ0 under every BG1/BG2 pixel
-        dst[x * 3] = fp->rgb[opix[x]][0]; dst[x * 3 + 1] = fp->rgb[opix[x]][1]; dst[x * 3 + 2] = fp->rgb[opix[x]][2];
-        mlayer[y * W + x] = (uint8_t)((((opix[x] - 0x80) >> 4) & 7) >= 4 ? 4 : 6);   // ppu.c: OBJ palettes 0-3 never math
-        if (g_mot) g_mot->own[y * W + x] = (uint8_t)(tag | (opri[x] == 3 ? CT_MOT_FRONT : 0));
-      }
-    }
-  }
-  // The sub screen as window 1's mask sees it (owWindow1Pass): BG1 + BG2 + OBJ before the clouds' math.
-  static uint8_t owSubFb[OW_WMAX * CAMH * 3];
-  memcpy(owSubFb, fb, (size_t)W * CAMH * 3);
-  // The clouds: BG3 priority-1 tiles are the topmost layer in mode 1 with BG3 priority. With CGADSUB ($46) = 0x44 they
-  // half-add with the sub screen (BG1+BG2+OBJ, TS=$13), which is what the framebuffer holds underneath.
-  if (w->haveBg3 && (tmain & 0x04))                    // $212C bit2
-    for (int y = 0; y < CAMH; y++) {
-      uint8_t* dst = fb + (size_t)y * W * 3;
-      for (int x = 0; x < W; x++) {
-        int pr, pb3;
-        uint8_t v3 = worldBg3Px(w, fl->bg3h[owLineY(y)] + (mo3 ? owMosaicX(x, X0, mz) : x) - X0, cs->bg3v + (mo3 ? owMosY(y, mz) : owRowY(y)) + OW_BG_VLINE, &pr, &pb3);
-        if (!pr || !v3) continue;
-        // ...in 5-bit space, as the SNES does: out5 = (main5 + sub5) >> 1 per channel, then back to 8-bit (checked
-        // against the oracle's frame of saves/ow_w0.state). fp->rgb[] is (v5<<3)|(v5>>2), so >>3 recovers v5.
-        mlayer[y * W + x] = 2;
-        // (owners: an opaque cloud moves with BG3; a translucent one -- the half-add over the map, 600 A.D.'s mist over the
-        //  whole world -- keeps the map's: the picture is mostly the map's, and BG3's own drift moved it all.)
-        if (g_mot && (!mathBg3 || mathFix)) g_mot->own[y * W + x] = CT_MOT_CAPF;
-        if (!mathBg3 || mathFix) {                    // math off for BG3 (or against the fixed colour, below): opaque
-          for (int ch = 0; ch < 3; ch++) dst[x * 3 + ch] = fp->rgb[pb3 + v3][ch];
-          continue;
-        }
-        for (int ch = 0; ch < 3; ch++) {
-          int m5 = fp->rgb[pb3 + v3][ch] >> 3, s5 = (subOwn ? owSubScr[((size_t)y * W + x) * 3 + ch] : dst[x * 3 + ch]) >> 3;
-          int o5 = mathSub ? m5 - s5 : m5 + s5;         // $2131 bit7 = subtract
-          if (mathHalf) o5 >>= 1;                       // bit6 = half (600 A.D. has it clear: full add)
-          if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0;     // the PPU clamps in 5-bit space
-          dst[x * 3 + ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
-        }
-      }
-    }
-  // The sub-screen operand (CGWSEL bit 1 set) on the layers the painters above left unmathed (BG1, BG2, OBJ palettes
-  // 4-7, the backdrop): the main pixel plus or minus the sub screen's, halved on bit 6; where the sub screen is its
-  // backdrop, the fixed colour and no half. overworld.md, "Host drawing notes".
-  if (subGen) {
-    const int prevent = (cgwsel >> 4) & 3;
-    int fix[3] = { fl->fixR, fl->fixG, fl->fixB };   // R, G, B
-    for (int y = 0; y < CAMH; y++) {
-      uint8_t* dst = fb + (size_t)y * W * 3;
-      owFixLine(fl, owLineY(y), fix);
-      for (int x = 0; x < W; x++) {
-        int L = mlayer[y * W + x];
-        if (L == 2 || L >= 6 || !(cgadsub & (1 << L)) || prevent == 3) continue;
-        if (prevent == 1 || prevent == 2) {
-          int inWin = zp ? owColorWin(fl, owLineY(y), x - X0) : 0;
-          if ((prevent == 1 && !inWin) || (prevent == 2 && inWin)) continue;
-        }
-        const int opq = owSubOpq[(size_t)y * W + x];
-        const uint8_t* sp = owSubScr + ((size_t)y * W + x) * 3;
-        for (int ch = 0; ch < 3; ch++) {
-          int m5 = dst[x * 3 + ch] >> 3, s5 = opq ? sp[ch] >> 3 : fix[ch], o5 = mathSub ? m5 - s5 : m5 + s5;
-          if (mathHalf && opq) o5 >>= 1;
-          if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0;
-          dst[x * 3 + ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
-        }
-      }
-    }
-  }
-  // The fixed-colour operand (CGWSEL bit 1 clear), ppu_handlePixel's arm: the main pixel on a layer CGADSUB enables,
-  // plus or minus the fixed colour, halved on bit 6, clamped to 0..31. CGWSEL's clip (bits 6-7) and prevent (bits 4-5)
-  // modes 1 and 2 test the colour window (owColorWin). overworld.md, "Host drawing notes".
-  if (mathFix) {
-    const int clip = (cgwsel >> 6) & 3, prevent = (cgwsel >> 4) & 3;
-    int fix[3] = { zp ? fl->fixR : 0, zp ? fl->fixG : 0, zp ? fl->fixB : 0 };   // R, G, B
-    for (int y = 0; y < CAMH; y++) {
-      uint8_t* dst = fb + (size_t)y * W * 3;
-      owFixLine(fl, owLineY(y), fix);
-      for (int x = 0; x < W; x++) {
-        int L = mlayer[y * W + x];
-        int inWin = (clip == 1 || clip == 2 || prevent == 1 || prevent == 2) && zp ? owColorWin(fl, owLineY(y), x - X0) : 0;
-        if (clip == 3 || (clip == 1 && !inWin) || (clip == 2 && inWin)) { dst[x * 3] = dst[x * 3 + 1] = dst[x * 3 + 2] = 0; }
-        if (L >= 6 || !(cgadsub & (1 << L)) || prevent == 3 || (prevent == 1 && !inWin) || (prevent == 2 && inWin)) continue;
-        for (int ch = 0; ch < 3; ch++) {
-          int o5 = dst[x * 3 + ch] >> 3;
-          o5 = mathSub ? o5 - fix[ch] : o5 + fix[ch];
-          if (mathHalf) o5 >>= 1;
-          if (o5 > 31) o5 = 31; if (o5 < 0) o5 = 0;
-          dst[x * 3 + ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
-        }
-      }
-    }
-  }
-  // Window 1 (the attract's world-5 left-edge wipe, op 4E): masks the main screen's BG1/BG2/OBJ inside it, last.
-  owWindow1Pass(w, fb, owSubFb, W, X0, fp, fl, fw);
-}
-void worldCompose(World* w, uint8_t* fb) { worldComposeAt(w, fb, CAMW, 0, &w->stm, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); }
-
-// The frame between two overworld frames at `t` (/256), k x k output pixels a picture pixel, drawn from what the
-// frame is made of (OwNat) in worldComposeAt's own order; the screen-fixed pixels come from the frame. 0 = cannot
-// (the caller reprojects). overworld.md, "Host drawing notes".
-static long owFdiv(long a, long b) { long q = a / b; if ((a % b) && ((a < 0) != (b < 0))) q--; return q; }
-static int owWrapD(int d, int n) { d %= n; if (d > n / 2) d -= n; if (d < -n / 2) d += n; return d; }
-int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w1, int t, int k, uint8_t* out) {
-  const OwNat* N = (const OwNat*)cur->owNative;
-  if (!N || !N->w || !N->w->wram || !N->pal || !N->lines || !cur->valid || !prev || !prev->valid || cur->scene != prev->scene || cur->w != w1 ||
-      prev->w != w1 || N->W != w1 || k < 1) return 0;
-  const World* w = N->w; const CtWorldCam* cs = &N->cs; const CtFramePalette* fp = N->pal;
-  int dcx = owWrapD(cur->camX - prev->camX, 1536), dcy = owWrapD(cur->camY - prev->camY, 1024);
-  if (abs(dcx) > 32 || abs(dcy) > 32) return 0;
-  const double tt = t / 256.0, back = 1.0 - tt;
-  const int W = w1 * k, H = CAMH * k, X0k = N->X0 * k;
-  double o2x = cur->o2x - back * (cur->o2x - prev->o2x), o2y = cur->o2y - back * (cur->o2y - prev->o2y);
-  double o3x = cur->o3x - back * (cur->o3x - prev->o3x), o3y = cur->o3y - back * (cur->o3y - prev->o3y);
-  if (cur->qFrac && prev->qFrac && !g_ctMotNoFrac) {
-    o2x = prev->q2x + (cur->q2x - prev->q2x) * tt; o2y = prev->q2y + (cur->q2y - prev->q2y) * tt;
-    o3x = prev->q3x + (cur->q3x - prev->q3x) * tt; o3y = prev->q3y + (cur->q3y - prev->q3y) * tt;
-  }
-  if (fabs(o2x - cur->o2x) > 32 || fabs(o2y - cur->o2y) > 32) { o2x = cur->o2x; o2y = cur->o2y; }
-  if (fabs(o3x - cur->o3x) > 32 || fabs(o3y - cur->o3y) > 32) { o3x = cur->o3x; o3y = cur->o3y; }
-  // each layer's scroll at t, in 1/k pixels (at t = 256 the frame's own: the camera's whole pixel, the offsets' floor) --
-  // each the floor of its whole sum, camera and offset together, as fieldnative.c does: a layer held to the screen lands
-  // exactly, never a quarter pixel off with a column of its other side at the edge
-  #define FLK(p) ((long)floor((p) * k + 1e-9))
-  double cdx, cdy; CtMotCamShift(cur, prev, tt, dcx, dcy, &cdx, &cdy);   // (its continuous place: CtMotFit)
-  const double camXt = cs->bg1h + cdx, camYt = cs->bg1v + cdy;
-  const long c1x = FLK(camXt), c1y = FLK(camYt);
-  const long c2x = FLK(camXt + o2x) + (long)(cs->bg2h - cs->bg1h - cur->o2x) * k;
-  const long c2y = FLK(camYt + o2y) + (long)(cs->bg2v - cs->bg1v - cur->o2y) * k;
-  const long c3x = FLK(camXt + o3x) + (long)(cs->bg3h - cs->bg1h - cur->o3x) * k;
-  const long c3y = FLK(camYt + o3y) + (long)(cs->bg3v - cs->bg1v - cur->o3y) * k;
-  // the registers, as worldComposeAt reads them (the frame's line records)
-  const CtFrameLines* fl = N->lines;
-  const int cgadsub = fl->cgadsub, tmain = fl->tm, cgwsel = fl->cgwsel;
-  const int mathBg3 = (cgadsub & 0x04) != 0, mathHalf = (cgadsub & 0x40) != 0, mathSub = (cgadsub & 0x80) != 0;
-  const int mathFix = !(cgwsel & 0x02), clip = (cgwsel >> 6) & 3, prevent = (cgwsel >> 4) & 3;
-  const int fix[3] = { fl->fixR, fl->fixG, fl->fixB };
-  const int bg3On = w->haveBg3 && (tmain & 0x04);
-  // each object's shift at t (its place at t against where this frame drew it), in 1/k pixels: its own step floored as the
-  // camera's, less the camera's
-  int sx[256], sy[256];
-  memset(sx, 0, sizeof sx); memset(sy, 0, sizeof sy);
-  for (int i = 0; i < cur->nspr && CT_MOT_SPR + i < 256; i++) {
-    int j = 0; while (j < prev->nspr && prev->sprKey[j] != cur->sprKey[i]) j++;
-    sx[CT_MOT_SPR + i] = (int)-FLK(cdx); sy[CT_MOT_SPR + i] = (int)-FLK(cdy);   // (new, or a jump: its map place at t)
-    if (j < prev->nspr) {                             // (new, or a jump: where this frame has it on the screen)
-      int wx = owWrapD(cur->sprX[i] - prev->sprX[j], 1536), wy = owWrapD(cur->sprY[i] - prev->sprY[j], 1024);
-      if (abs(wx) <= 32 && abs(wy) <= 32) {
-        double sdx, sdy; CtMotSprShift(cur, i, prev, j, tt, wx, wy, &sdx, &sdy);
-        sx[CT_MOT_SPR + i] = (int)(FLK(sdx) - FLK(cdx)); sy[CT_MOT_SPR + i] = (int)(FLK(sdy) - FLK(cdy)); }
-    }
-  }
-  #undef FLK
-  // the OBJ layer at t: colour index (0 = none) and priority
-  static uint8_t* sci; static uint8_t* spr; static size_t sN;
-  if (sN < (size_t)W * H) {
-    free(sci); free(spr); sci = (uint8_t*)malloc((size_t)W * H); spr = (uint8_t*)malloc((size_t)W * H);
-    sN = (sci && spr) ? (size_t)W * H : 0;
-  }
-  if (!sN) return 0;
-  memset(sci, 0, (size_t)W * H);
-  if (tmain & 0x10)
-    for (int n = 0; n < N->n; n++) {
-      const OwNatSpx* q = &N->s[n];
-      int Xs = q->x * k + sx[q->tag], Ys = q->y * k + sy[q->tag];
-      for (int j = 0; j < k; j++) {
-        int Y = Ys + j; if ((unsigned)Y >= (unsigned)H) continue;
-        for (int i = 0; i < k; i++) {
-          int X = Xs + i; if ((unsigned)X >= (unsigned)W) continue;
-          sci[(size_t)Y * W + X] = q->ci; spr[(size_t)Y * W + X] = q->pri;
-        }
-      }
-    }
-  const int bright = cur->bright;
-  int Y;
-  #pragma omp parallel for schedule(dynamic, 16)
-  for (Y = 0; Y < H; Y++) {
-    const int y1 = Y / k;
-    const uint8_t* ownRow = cur->own + (size_t)y1 * w1; const uint8_t* fbRow = fb + (size_t)y1 * w1 * 3;
-    uint8_t* o = out + (size_t)Y * W * 3;
-    const int wy1 = (int)owFdiv(c1y + Y, k) + OW_BG_VLINE, wy2 = (int)owFdiv(c2y + Y, k) + OW_BG_VLINE;
-    const int wy3 = (int)owFdiv(c3y + Y, k) + OW_BG_VLINE, wave = (cs->bg3hLineOn ? cs->bg3hLine[y1 < 240 ? y1 : 239] : cs->bg3h) - cs->bg3h;   // (rows' words: the capture's, below)
-    for (int X = 0; X < W; X++, o += 3) {
-      const int x1 = X / k;
-      if (ownRow[x1] == CT_MOT_FIXED) { memcpy(o, fbRow + x1 * 3, 3); continue; }
-      int p0 = -1, p1 = -1, p0bg = 5, p1bg = 5, cov = 0;
-      for (int bg = 0; bg < 2; bg++) {
-        if (!(tmain & (1 << bg))) continue;
-        int wx = (int)owFdiv((bg ? c2x : c1x) + X - X0k, k), wy = bg ? wy2 : wy1;
-        uint16_t chip = CtWorldStreamChip(N->stm, bg, wx, wy);
-        int tl = chip & 0x3FF, pb = ((chip >> 10) & 7) * 16, tx = wx & 7, ty = wy & 7;
-        if (chip & 0x4000) tx = 7 - tx;
-        if (chip & 0x8000) ty = 7 - ty;
-        int bi = (tl + 512) * 32 + ty * 2, kk = 7 - tx;
-        uint8_t v4 = (uint8_t)(((w->vram[bi] >> kk) & 1) | (((w->vram[bi + 1] >> kk) & 1) << 1) |
-                               (((w->vram[bi + 16] >> kk) & 1) << 2) | (((w->vram[bi + 17] >> kk) & 1) << 3));
-        if (!v4) continue;
-        cov |= (chip & 0x2000) ? (1 << bg) : (4 << bg);
-        if (chip & 0x2000) { if (p1 < 0) { p1 = pb + v4; p1bg = bg; } }
-        else if (p0 < 0) { p0 = pb + v4; p0bg = bg; }
-      }
-      int ci = p1 >= 0 ? p1 : p0, ml = p1 >= 0 ? p1bg : p0 >= 0 ? p0bg : 5;
-      int v3 = 0, pr3 = 0, pb3 = 0;
-      if (bg3On) v3 = worldBg3Px(w, (int)owFdiv(c3x + X - X0k, k) + wave, wy3, &pr3, &pb3);
-      uint8_t c[3];
-      if (ci < 0 && v3) {
-        ci = pb3 + v3; ml = 2;
-        if (mathBg3 && !mathFix)
-          for (int ch = 0; ch < 3; ch++) { int o5 = fp->rgb[ci][ch] >> 3; if (mathHalf) o5 >>= 1; c[ch] = (uint8_t)((o5 << 3) | (o5 >> 2)); }
-        else memcpy(c, fp->rgb[ci], 3);
-      } else { if (ci < 0) ci = 0; memcpy(c, fp->rgb[ci], 3); }
-      const size_t si = (size_t)Y * W + X;
-      if (sci[si]) {
-        int pri = spr[si];
-        if (!((pri == 2 && (cov & 0x03)) || (pri < 2 && (cov & 0x0F)))) {
-          memcpy(c, fp->rgb[sci[si]], 3); ml = (((sci[si] - 0x80) >> 4) & 7) >= 4 ? 4 : 6;
-        }
-      }
-      if (v3 && pr3) {                                 // the clouds, over everything
-        ml = 2;
-        if (!mathBg3 || mathFix) memcpy(c, fp->rgb[pb3 + v3], 3);
-        else for (int ch = 0; ch < 3; ch++) {
-          int m5 = fp->rgb[pb3 + v3][ch] >> 3, s5 = c[ch] >> 3, o5 = mathSub ? m5 - s5 : m5 + s5;
-          if (mathHalf) o5 >>= 1;
-          if (o5 > 31) o5 = 31;
-          if (o5 < 0) o5 = 0;
-          c[ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
-        }
-      }
-      if (mathFix) {
-        if (clip == 3) c[0] = c[1] = c[2] = 0;
-        if (ml < 6 && (cgadsub & (1 << ml)) && prevent != 3)
-          for (int ch = 0; ch < 3; ch++) {
-            int o5 = c[ch] >> 3; o5 = mathSub ? o5 - fix[ch] : o5 + fix[ch];
-            if (mathHalf) o5 >>= 1;
-            if (o5 > 31) o5 = 31;
-            if (o5 < 0) o5 = 0;
-            c[ch] = (uint8_t)((o5 << 3) | (o5 >> 2));
-          }
-      }
-      for (int ch = 0; ch < 3; ch++) o[ch] = bright >= 15 ? c[ch] : bright <= 0 ? 0 : (uint8_t)(c[ch] * bright / 15);
-    }
-  }
-  return 1;
+    fprintf(stderr, "owpose f%d lead=%04X desc=%04X (block now %04X) tile=%03X flip=%d d=(%d,%d)\n",
+            w->owComposeN, lb, pdesc & 0xFFFF, pnow & 0xFFFF, lname, flip, dx, dy);
 }
 
 int g_owExitPosted = 0;  // the world's exit posts ($82, $83) ran this iteration: the load follows on the next

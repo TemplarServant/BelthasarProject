@@ -570,7 +570,7 @@ static void mShopEquipOpen1(CtMenuShop* s, const uint8_t* mem, const uint8_t* ro
   mShopEqPanels(s, mem, rom, romLen);                                            // C2:C309
   mShopGearRows(s, rom, romLen);                                                 // C2/A6F0 X=3664
 }
-static void mShopEquipOpen2(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long romLen) {
+static void mShopEquipOpen2(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long romLen) {
   s->cell = 0;                                                                   // STZ $54
   mShopEqList(s, mem, rom, romLen);                                              // C2/E0F1
   s->equipHdma = 1;                                                              // $0D13 = 55
@@ -949,253 +949,64 @@ static void mShopFrameSub(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long 
   }
 }
 
-// ---- The shop's picture (disasm/notes/shop_screen.md) ----
-// BG2 = the captured chrome (menu_shop.h) under the gradient list FF/BC53. BG1 = the ROM's text buffer $7E:2E00,
-// composed line by line (row y = scanline L - 1) under the HDMA tables C2:C213 installs: BG1 V ch1 $FF:B8A4 / ch4
-// $FF:B9CA, BG1 H ch2, BG3 V ch3 $FF:B8CA / ch6 $FF:B9F0, mode 2 on L41-152 (ch5 $FF:BB33). $0D13 = $2F, or $55 in the
-// equip sub-mode (C2/E0D7).
-#define SHOP_DESC_X 24
-#define SHOP_DESC_Y 20
-#define SHOP_HDMA_BG1V_MAIN  0x3FB8A4L
-#define SHOP_HDMA_BG1V_EQUIP 0x3FB9CAL
-#define SHOP_HDMA_BG3V_MAIN  0x3FB8CAL
-#define SHOP_HDMA_BG3V_EQUIP 0x3FB9F0L
-#define SHOP_HDMA_MODE_MAIN  0x3FBB33L
-// One HDMA table (the count byte first): the value line L (1-based) receives. Entries [n, value] (1 byte, mode 0) or
-// [n, lo, hi] (2 bytes, mode 2) cover n lines each (n <= 0x80, no repeat entries here); 0 ends it and the last value holds.
-static int shopHdma(const CtMenuHost* h, long rec, int bytes, int L) {
-  if (!h->rom || h->romLen <= rec + 2) return 0;
-  long a = rec + 1; int line = 1, v = 0;
-  for (int g = 0; g < 40 && a + bytes < h->romLen; g++) {
-    int n = CtRomByte(h->rom, 0x400000L, (long)(a));
-    if (!n) break;
-    v = (bytes == 2) ? (CtRomByte(h->rom, 0x400000L, (long)(a + 1)) | (CtRomByte(h->rom, 0x400000L, (long)(a + 2)) << 8)) : CtRomByte(h->rom, 0x400000L, (long)(a + 1));
-    if (L < line + n) return v;
-    line += n; a += 1 + bytes;
-  }
-  return v;
-}
-typedef struct { uint16_t w[64][32]; } ShopBg1;
-static void sbPut(ShopBg1* b, int col, int row, int word) {
-  if (col >= 0 && col < 32 && row >= 0 && row < 64) b->w[row][col] = (uint16_t)word;
-}
-static void sbCodes(ShopBg1* b, int col, int row, const uint8_t* codes, int n, int attr) {
-  for (int i = 0; i < n; i++) sbPut(b, col + i, row, (attr << 8) | codes[i]);
-}
-// C2/F114: `digits` cells, right-aligned, leading zeros blank (the fmt's bit 7 is clear in every shop call).
-static void sbNum(ShopBg1* b, int col, int row, uint32_t v, int digits, int attr) {
-  int d[10], n = 0;
-  do { d[n++] = (int)(v % 10); v /= 10; } while (v && n < 10);
-  for (int i = 0; i < digits; i++) {
-    int k = digits - 1 - i;                                                      // digit index from the right
-    sbPut(b, col + i, row, (attr << 8) | (k < n ? 0xD4 + d[k] : 0xEF));
-  }
-}
-// C2/F2DC: the 11-byte name record $CC:0B5E + 11*id (its first byte is the category icon glyph).
-static void sbItemName(ShopBg1* b, const CtMenuHost* h, int col, int row, int id, int attr) {
-  if (!h->rom || h->romLen < 0x0C0B5EL + 11L * 256) return;
-  sbCodes(b, col, row, CtRomPtr(h->rom, h->romLen, 0x0C0B5EL + 11L * (id & 0xFF), 11), 11, attr);
-}
-// The menu's string interpreter as the shop uses it (C2/ED31's `06` string command -> the $FF:C457 table, ids
-// $33-$3C): 00 end, 02 goto [word, relative to $2E00], 03 number [addr16, fmt, bank] (C2/F114), 04 include
-// [addr16, bank], 08 blanks [n], anything else a glyph code at the cursor. The numbers the shop's strings name
-// are read from where this port keeps them: $2C53 the gold (WRAM), $04CB / $1044 / $0D4D the picker's state.
-static uint32_t sbRomNumVal(const CtMenuHost* h, const CtMenuShop* s, int addr) {
-  switch (addr) {
-    case 0x2C53: return h->mem ? (uint32_t)(h->mem[BR_GOLD] | (h->mem[BR_GOLD + 1] << 8) | (h->mem[BR_GOLD + 2] << 16)) : 0;
-    case 0x04CB: return (uint32_t)s->qty;
-    case 0x1044: return s->total;
-    case 0x0D4D: return (s->curId < 148) ? ctEqPower[s->curId] : 0;         // C2/DF7C: $7C00[id]
-    default:     return 0;
-  }
-}
-static void sbRomStr(ShopBg1* b, const CtMenuHost* h, const CtMenuShop* s, long a, int col, int row, int depth) {
-  if (!h->rom || depth > 3) return;
-  int pos = row * 32 + col;
-  for (int guard = 0; guard < 96 && a > 0 && a < h->romLen; guard++) {
-    int c = CtRomByte(h->rom, 0x400000L, (long)(a++));
-    if (c == 0x00) return;
-    if (c == 0x02) { pos = (CtRomByte(h->rom, 0x400000L, (long)(a)) | (CtRomByte(h->rom, 0x400000L, (long)(a + 1)) << 8)) / 2; a += 2; continue; }
-    if (c == 0x03) {
-      int addr = CtRomByte(h->rom, 0x400000L, (long)(a)) | (CtRomByte(h->rom, 0x400000L, (long)(a + 1)) << 8), fmt = CtRomByte(h->rom, 0x400000L, (long)(a + 2)); a += 4;
-      int digits = (((fmt ^ 0x80) >> 4) & 7) + 1;
-      sbNum(b, pos % 32, pos / 32, sbRomNumVal(h, s, addr), digits, 0x20);
-      pos += digits; continue;
-    }
-    if (c == 0x04) {
-      long inc = ((long)CtRomByte(h->rom, 0x400000L, (long)(a + 2)) - 0xC0) * 0x10000L + (CtRomByte(h->rom, 0x400000L, (long)(a)) | (CtRomByte(h->rom, 0x400000L, (long)(a + 1)) << 8)); a += 3;
-      sbRomStr(b, h, s, inc, pos % 32, pos / 32, depth + 1);
-      while (inc < h->romLen && CtRomByte(h->rom, 0x400000L, (long)(inc))) inc++;                               // (the include's cursor is
-      continue;                                                                    //  not carried: its callers goto)
-    }
-    if (c == 0x08) { int n = CtRomByte(h->rom, 0x400000L, (long)(a++)); for (int k = 0; k < n; k++) sbPut(b, (pos + k) % 32, (pos + k) / 32, 0x20FF); pos += n; continue; }
-    sbPut(b, pos % 32, pos / 32, (0x20 << 8) | c); pos++;
-  }
-}
-static long sbRomStrAddr(const CtMenuHost* h, int id) {                        // $FF:C457 word table
-  long t = 0x3FC457L + id * 2;
-  if (!h->rom || h->romLen <= t + 1) return -1;
-  return 0x3F0000L + (CtRomByte(h->rom, 0x400000L, (long)(t)) | (CtRomByte(h->rom, 0x400000L, (long)(t + 1)) << 8));
-}
-static int shopBg1V(const CtMenuHost* h, const CtMenuShop* s, int L, int col, int qtyOpen) {
-  if (!s->equipHdma && shopHdma(h, SHOP_HDMA_MODE_MAIN, 1, L) == 0x02 && col >= 1) {   // mode 2: entry col-1
-    int e = col - 1;
-    if (e >= 1 && e <= 11) return 0x1FF;
-    if (qtyOpen && e >= 13 && e <= 28) return 0x16F;                          // C2/DF8F STA $5D5A + MVN 30 B
-  }
-  // C2/EB1F's live table over the list's bands (lines 48-143: 9 lines at +3, bands of 12, 3 lines of a ninth band at
-  // the bottom): row space u = y - 48 + $0DAB; band k shows slot k's line u - 12k, and the band past either end is slot
-  // 8 (C2/EB9B's extra entries: V7 + 4 below, V0 + 16n - 4 above, the same buffer lines)
-  if (s->slideO && !s->equipHdma && L - 1 >= 48 && L - 1 < 144) {
-    int u = L - 1 - 48 + s->slideO, k = u >= 0 ? u / 12 : -1, t = u - 12 * k;
-    if (k < 0 || k > 7) k = 8;
-    int vk = shopHdma(h, SHOP_HDMA_BG1V_MAIN, 2, 48 + 12 * (k > 7 ? 7 : k) + 1) + (k > 7 ? 4 : 0);
-    return (48 + 12 * k + t + vk - (L - 1)) & 0x1FF;
-  }
-  return shopHdma(h, s->equipHdma ? SHOP_HDMA_BG1V_EQUIP : SHOP_HDMA_BG1V_MAIN, 2, L);
-}
-// One 2bpp text cell of a line: glyph = the menu font (tiles < 0x100) or the narrow digits (0x100-0x187), in BG
-// palette p's colours 0-3 (a 2bpp glyph in a 4bpp BG1 tile, or BG3's own 2bpp palette 0 -- the same four colours).
-static void shopCellLine(const CtMenuHost* h, uint8_t* fb, int y, int x0, uint16_t w, int gy) {
-  int tile = w & 0x3FF, pl = (w >> 10) & 7;
-  if (tile == 0 || tile == 0xEF || tile == 0xFF) return;                        // blank cells
-  const uint8_t* g = (tile < 0x100) ? h->menuFont2bpp + tile * 16
-                   : (tile < 0x188) ? ctShopNarrowTiles[tile - 0x100] : NULL;
-  if (!g) return;
-  const uint8_t (*P)[3] = ctShopTextPal[pl];
-  int b0 = g[gy * 2], b1 = g[gy * 2 + 1];
-  for (int xx = 0; xx < 8; xx++) {
-    int bit = 7 - xx, v = ((b0 >> bit) & 1) | (((b1 >> bit) & 1) << 1);
-    if (!v) continue;
-    int x = (x0 + xx) & 0xFF;
-    if (x >= MW) continue;
-    uint8_t* d = fb + ((size_t)y * MW + x) * 3;
-    d[0] = P[v][0]; d[1] = P[v][1]; d[2] = P[v][2];
-  }
-}
-// prio = the tilemap word's priority bit (bit 13) to draw: mode 1 stacks OBJ prio 2 between BG1 prio 0 and prio 1.
-static void shopDrawBg1(const CtMenuHost* h, uint8_t* fb, const CtMenuShop* s, const ShopBg1* b, int qtyOpen, int prio) {
-  if (!h->menuFont2bpp) return;
-  for (int y = 0; y < MH; y++) {
-    int L = y + 1, H = (L >= 193) ? 252 : 0;                                     // ch2 (both sets)
-    for (int col = 0; col < 32; col++) {
-      int line = (L + shopBg1V(h, s, L, col, qtyOpen)) & 0x1FF;
-      uint16_t w = b->w[(line >> 3) & 63][col];
-      if (((w >> 13) & 1) != prio) continue;
-      shopCellLine(h, fb, y, col * 8 - H, w, line & 7);
-    }
-  }
-}
-// BG3 (mode 1 with $2105 bit3: its priority-1 tiles over everything): the candidate list rows the equip sub-mode keeps
-// in $4E00 (s->v3), through ch3 or ch6. Mode 2's lines show no BG3 (it is the offset-per-tile data there).
-static void shopDrawBg3(const CtMenuHost* h, uint8_t* fb, const CtMenuShop* s) {
-  if (!h->menuFont2bpp) return;
-  for (int y = 0; y < MH; y++) {
-    int L = y + 1;
-    if (!s->equipHdma && shopHdma(h, SHOP_HDMA_MODE_MAIN, 1, L) == 0x02) continue;
-    int line = (L + shopHdma(h, s->equipHdma ? SHOP_HDMA_BG3V_EQUIP : SHOP_HDMA_BG3V_MAIN, 2, L)) & 0x1FF;
-    if (s->eqSlideO && s->equipHdma && y >= 48 && y < 144) {                    // C2/EB1F's table over the list's
-      int u = y - 48 + s->eqSlideO, k = u >= 0 ? u / 12 : -1, t = u - 12 * k;   //   bands (9 lines at 006 .. 3 at
-      if (k < 0 || k > 7) k = 8;                                                //   026 before line 144)
-      int vk = shopHdma(h, SHOP_HDMA_BG3V_EQUIP, 2, 48 + 12 * (k > 7 ? 7 : k) + 1) + (k > 7 ? 4 : 0);
-      line = (48 + 12 * k + t + 1 + vk) & 0x1FF;
-    }
-    int row = line >> 3;
-    if (row >= CT_SHOP_BG3_ROWS) continue;
-    for (int col = 0; col < 32; col++) shopCellLine(h, fb, y, col * 8, s->v3[row][col], line & 7);
-  }
-}
+// ---- The shop's part (frame.h CtFrameShop; drawn by menu_shop_pic.c) ----
 // The hand rides the live node graph $9380 (s->nav: $FF:B63E, or $FF:B6B1 in the gear rows and the list) and is drawn
 // at the node's (x, y), as on the Item screen.
-static void shopNode(const CtMenuShop* s, int cell, int* x, int* y) {
-  *x = (cell >= 0 && cell < 19) ? s->nav[cell][0] : 0;
-  *y = (cell >= 0 && cell < 19) ? s->nav[cell][1] : 0;
+static CtFrameHand shopNode(const CtMenuShop* s, int cell) {
+  if (cell < 0 || cell >= 19) return (CtFrameHand){ 1, 0, 0 };
+  return (CtFrameHand){ 1, s->nav[cell][0], s->nav[cell][1] };
 }
-
-void CtMenuRenderShop(const CtMenuHost* h, uint8_t* fb, const CtMenuShop* s) {
-  if (!h || !fb || !s) return;
-  // The backdrop first (CGRAM 0, black): the chrome's map leaves columns 31-32 transparent, and the PPU shows the
-  // backdrop there (where the list's scrollbar arrow reaches x 252 on its off frames).
-  memset(fb, 0, (size_t)MW * MH * 3);
-  int bg2v = (0xFF | (s->d0b << 8)) & 0x1FF;                                     // C2/85D6: $0D0A/$0D0B -> $2110
-  mChromeTMPal2(fb, bg2v == 0xFF ? ctMenuChromeShopEquipTM : ctMenuChromeShopTM, 2, ctMenuChromePal,
-                mWinGrad(CT_MENU_WINLIST_SHOP));                                 // (line y + 256: map rows 32-59)
-  static ShopBg1 b; memset(&b, 0, sizeof b);
-  // C2/DACA's display list $FF:C213 draws string $3C at (3,6): it includes $36 "Buy  Sell" there, then goes to (3,9)
-  // for the gold {$2C53 fmt 63} + "G", (2,13) "# Owned" and (2,16) "# Equipped". The label is then rewritten by the
-  // list entries: $34 "  Buy    " (C2C1), $35 "  Sell   " (C2CB), $33 " Equip   " (C2D5, the equip sub-mode), back to
-  // $36 (C2B0), all at (3,6).
-  sbRomStr(&b, h, s, sbRomStrAddr(h, 0x3C), 3, 6, 0);
-  if (s->sub == 2 || s->sub == 5) sbRomStr(&b, h, s, sbRomStrAddr(h, 0x34), 3, 6, 0);
-  if (s->sub == 3 || s->sub == 4) sbRomStr(&b, h, s, sbRomStrAddr(h, 0x35), 3, 6, 0);
-  if (s->sub >= 6) sbRomStr(&b, h, s, sbRomStrAddr(h, 0x33), 3, 6, 0);
+void CtMenuShopFill(const CtMenuHost* h, const CtMenuShop* s, CtFrameShop* f) {
+  memset(f, 0, sizeof *f);
+  if (!h || !s) return;
+  const int sell = (s->sub == 3 || s->sub == 4), qty = (s->sub == 4 || s->sub == 5);
+  f->mode = s->sub >= 6 ? CT_SHOP_EQUIP : sell ? CT_SHOP_SELL : (s->sub == 2 || s->sub == 5) ? CT_SHOP_BUY : CT_SHOP_CHOOSE;
+  f->equipWindows = ((0xFF | (s->d0b << 8)) & 0x1FF) == 0xFF;                    // C2/85D6: $0D0A/$0D0B -> $2110
+  f->equipLines = s->equipHdma;
+  f->gold = h->mem ? (int)mShopGold(h->mem) : 0;                                 // $2C53
   if (s->curId && s->sub <= 5) {                                                 // C2/DDB7: only for a real item
-    sbNum(&b, 9, 14, (uint32_t)(s->boxOwned & 0xFF), 2, 0x20);                   // {$04CA fmt11}, as C2/DD7C drew it
-    sbNum(&b, 10, 17, (uint32_t)s->equipped, 1, 0x20);                           // {$0D82 fmt01}
+    f->box = 1;
+    f->owned = s->boxOwned & 0xFF;                                               // {$04CA fmt11}, as C2/DD7C drew it
+    f->equipped = s->equipped;                                                   // {$0D82 fmt01}
   }
-  // The list rows (C2/DD02 buy / C2/DF31 sell): row r at buffer (14, 5+2r) = name then the price, 5 digits.
-  // They stay in the buffer under the quantity window, which is how the ROM keeps them.
-  int showSell = (s->sub == 3 || s->sub == 4);
+  // The list rows (C2/DD02 buy / C2/DF31 sell). They stay in the buffer under the quantity window, which is how the ROM
+  // keeps them.
   if (s->sub >= 2 && s->sub <= 5) {
     // during C2/D82B's slide the buffer still holds the old window, and the incoming row sits in slot 8 ($335C, C2/DD20)
     int sdir = s->slideO > 0 ? 1 : s->slideO < 0 ? -1 : 0;
-    for (int r = 0; r < (sdir ? 9 : 8); r++) {
-      int x = r + (sdir ? (showSell ? s->sellScroll : s->buyScroll) : (showSell ? s->shownSellScroll : s->shownBuyScroll)) - sdir;
-      if (r == 8) x = (showSell ? s->sellScroll : s->buyScroll) + (sdir > 0 ? 7 : 0);
+    f->rowN = sdir ? 9 : 8;
+    for (int r = 0; r < f->rowN; r++) {
+      int x = r + (sdir ? (sell ? s->sellScroll : s->buyScroll) : (sell ? s->shownSellScroll : s->shownBuyScroll)) - sdir;
+      if (r == 8) x = (sell ? s->sellScroll : s->buyScroll) + (sdir > 0 ? 7 : 0);
       if (x < 0) continue;
-      int id = showSell ? (x < 257 ? s->sellId[x] : 0) : (x < 32 ? s->list[x] : 0);
+      int id = sell ? (x < 257 ? s->sellId[x] : 0) : (x < 32 ? s->list[x] : 0);
       if (!id) continue;                                                         // C2/DD56: 16 blanks
-      sbItemName(&b, h, 14, 5 + 2 * r, id, 0x20);
-      int pr = showSell ? CtMenuShopSellPrice(h->rom, h->romLen, id) : s->price[id];
-      sbNum(&b, 25, 5 + 2 * r, (uint32_t)pr, 5, 0x20);                           // F114 fmt $42
+      f->row[r].id = (uint8_t)id;
+      f->row[r].price = sell ? CtMenuShopSellPrice(h->rom, h->romLen, id) : s->price[id];
     }
   }
-  // The quantity window (C2/DF76): name (15,55), qty (27,55) 2 digits, total (21,58) 7 digits + G, stat row 61.
-  int qtyOpen = (s->sub == 4 || s->sub == 5);
-  if (qtyOpen) {
-    sbItemName(&b, h, 15, 55, s->curId, 0x20);
-    sbRomStr(&b, h, s, sbRomStrAddr(h, 0x37), 0, 0, 0);                           // C2/E001 -> $FF:C2DE: $37 @(0,0)
+  f->slide = s->slideO; f->equipSlide = s->eqSlideO;
+  if (qty) {                                                                     // the quantity window (C2/DF76)
     int cls = mShopClass(s->curId, NULL);                                        // C2/DFC5: C2E8 C2F5 C2F5 C302 C302
-    if (cls <= 2) {
-      sbRomStr(&b, h, s, sbRomStrAddr(h, cls == 0 ? 0x39 : 0x3A), 17, 61, 0);    // "Attack: " / "Defense:"
-      sbRomStr(&b, h, s, sbRomStrAddr(h, 0x3B), 26, 61, 0);                      // {$0D4D fmt 21}
-    } else sbRomStr(&b, h, s, sbRomStrAddr(h, 0x38), 14, 61, 0);                 // 16 blanks
+    f->qtyOpen = 1; f->qtyId = s->curId; f->qty = s->qty; f->total = s->total;
+    f->statKind = cls == 0 ? 0 : cls <= 2 ? 1 : -1;
+    f->stat = (s->curId < 148) ? ctEqPower[s->curId] : 0;                        // C2/DF7C: $7C00[id] -> $0D4D
   }
-  // The rows the ROM writes once and reads back, as VRAM holds them (CtMenuShop.v1): row 2 (the "E" markers) and rows
-  // 24/25 (the party panel: C2/DC1E's icons, C2/DE21's numbers, C2/EC93's dims), rows 32-47 (the equip sub-mode's gear
-  // and stat rows, shown only by the equip set's bands).
-  for (int c = 0; c < 32; c++) { b.w[2][c] = s->v1[2][c]; b.w[24][c] = s->v1[24][c]; b.w[25][c] = s->v1[25][c]; }
-  for (int r = 32; r < CT_SHOP_BG1_ROWS; r++) for (int c = 0; c < 32; c++) b.w[r][c] = s->v1[r][c];
-  shopDrawBg1(h, fb, s, &b, qtyOpen, 0);                                         // BG1 prio 0 (the shield cells)
-  // The description (C2/F2F3 -> C2/FA49 into the BG3 buffer $4E84; mShopDesc / mShopDescTick): the ROM's stored line
-  // ($CC:2EB1) in the BG3 menu text palette, as many characters as the string task has typed.
-  if (s->descCur && s->descN > 0) {
-    char desc[48];
-    if (mItemDesc(s->descCur, desc, sizeof desc)) {
-      if (s->descN < (int)strlen(desc)) desc[s->descN] = 0;                     // the characters typed so far
-      if (h->vwfDraw) h->vwfDraw(fb, desc, SHOP_DESC_X, SHOP_DESC_Y, ctLoaderVwfTone);   // C2/FA49 is a VWF render
-      else { mDim = 4; mText(h, fb, desc, SHOP_DESC_X, SHOP_DESC_Y); mDim = 0; }
-    }
-  }
-  // OBJ prio 2: the party (C2/DC1E: block x = C2/DC74[k] = 0x20 * (k + 1), y = 0xC0; OAM attr 22/24; FF/F628's halved
-  // palette on a dimmed member), then BG1 prio 1 (every text cell, attr 20/21/29/3D) over them, then OBJ prio 3: the
-  // hand (attr 30) and the down arrow (B0), then BG3's priority-1 text.
-  for (int k = 0; k < s->nRoster && k < 7; k++) {
+  f->bg1 = s->v1; f->bg3 = s->v3;
+  // The description (C2/F2F3 -> C2/FA49; mShopDesc / mShopDescTick): as many characters as the string task has typed.
+  if (s->descCur && s->descN > 0 && mItemDesc(s->descCur, f->desc, sizeof f->desc) && s->descN < (int)strlen(f->desc))
+    f->desc[s->descN] = 0;
+  for (int k = 0; k < s->nRoster && k < 7; k++) {                                // the party (C2/DC1E)
+    CtFrameShopMember* m = &f->member[k];
     int c = s->roster[k] & 7;
-    mSprWpn = s->wpnOn ? s->wpnPal[c] : NULL;                                    // C2/F5A7 has run: its weapon colours
-    mBlitPartySpr(h, fb, c, 0x20 * (k + 1), 0xC0, s->sprDim[c]);
-    mSprWpn = NULL;
+    m->on = 1; m->charId = c; m->pose = CtMenuSprShown(c); m->dim = s->sprDim[c];
+    m->weaponOn = s->wpnOn;                                                      // C2/F5A7 has run: its weapon colours
+    if (s->wpnOn && c < 7) memcpy(m->weapon, s->wpnPal[c], sizeof m->weapon);
   }
-  shopDrawBg1(h, fb, s, &b, qtyOpen, 1);
   // the lists' scrollbar (C2/8BB8, OAM 30 / 31, priority 3), behind the hand and the down arrow (lower OAM entries)
-  if (s->sbTask) CtMenuRenderScrollbar(h, fb);
-  int hx, hy;
-  shopNode(s, s->cell, &hx, &hy);
-  mBlitRGBA(fb, itemCursorRGBA, ITEMCURSOR_W, ITEMCURSOR_H, hx, hy);
+  if (s->sbTask) CtMenuScrollbarFill(h->mem, &f->bar);
+  f->hand = shopNode(s, s->cell);
   if (s->arrowRun && !s->arrowOn) {                                              // C2/8ABA: OAM 29 at node 11 +2/-1
-    int ax, ay; shopNode(s, 11, &ax, &ay);
-    mBlitRGBAFlipV(fb, ctMenuArrow, 16, 16, ax + 2, ay - 1);                     // tile 22, attr B0 (v-flip)
+    f->arrow = shopNode(s, 11); f->arrow.x += 2; f->arrow.y -= 1;
   }
-  shopDrawBg3(h, fb, s);
 }
-

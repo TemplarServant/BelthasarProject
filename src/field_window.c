@@ -25,13 +25,8 @@
 CtFrameWindows g_frameWin;                // the frame's window part (frame.h): .bgL / .bgR / .bgOn
 // The layers it takes off the main screen there (BL1 1 / BL2 2): TMW's bits 0 / 1. C0/21E1's entry 0C (C0/264F, `FF
 // 9E`; ctEntry0CFrame) hands window 1 to both (W12SEL 22) and masks BG1 alone (TMW 11): BG2 stands inside the circle.
-// For such a set the compose without the masked layer is kept for the frame (g_bgWinPic, g_bgWinPrio; NULL with both
-// layers off).
+// For such a set the sprites' passes read the map without the masked layer there (.map, .mapOff, .mapPart).
 // (.bgMask)
-uint8_t* g_bgWinPic = NULL; uint8_t* g_bgWinPrio = NULL; int g_bgWinPicW, g_bgWinPicH;
-// (the extra lines of the display's picture, a mod -- fieldTallRows: the compose window 1 shows inside it, whichever layers
-//  it takes; this frame's, owned here when g_bgWinPic does not keep it)
-uint8_t* g_tallWinOwn = NULL; const uint8_t* g_tallWinPic = NULL;
 // ...and inside it the layer each pixel is with BG1 and BG2 gone -- BG3, or 0 for the backdrop -- for the colour math
 // (fieldColWindowApply: the backdrop is in the math only with CGADSUB bit 5). disasm/notes/field_iris_window.md.
 uint8_t g_bgWinLay[FIELD_WMAX * CAMH]; int g_bgWinLayOn;
@@ -92,9 +87,8 @@ void fieldBgWindowRows(const uint8_t* w128) {
 }
 // ...and window 1 on BG3 (W34SEL $0BDA's low nibble), C0/21E1's fixed circles (C0/2514 / 2589): it takes BG3 off the
 // main screen where TMW ($7F:1522) has bit 2, inside the circle or -- inverted, W34SEL bit 0 -- outside it. The map
-// there is the compose without BG3 (g_bgWinPic), per picture pixel g_bg3WinM. disasm/notes/field_iris_window.md.
+// there is the map without BG3 (bgWinPixel), per picture pixel g_bg3WinM. disasm/notes/field_iris_window.md.
 // (.bg3On)
-uint8_t* g_bg3WinPicCov = NULL;           // (the compose without BG3: its main-screen layer per map pixel, 0 = backdrop)
 uint8_t g_bg3WinM[FIELD_WMAX * CAMH];
 void fieldBg3WindowRows(const uint8_t* w128, int cw, int ch) {
   g_frameWin.bg3On = 0;

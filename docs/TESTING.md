@@ -505,7 +505,7 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   op is stepped over at its park with the RAM the screen would leave ($2990 bit 6 from `CT_ATBSEL` when the router
   would run the selector, $299F, the name record) and no frame of the screen is drawn.
 
-The selector's picture is the menu engine's (`CtMenuRenderAtbSel`, src/menu.c; the bake src/data/atbsel.h is retired,
+The selector's picture is the menu engine's (`CtMenuDrawAtbSel`, src/menu_config_pic.c; the bake src/data/atbsel.h is retired,
 2026-12-14): C2/E576's display list `$FF:C429` (BG1's string 0x24 over the title characters `$FF:F008` and `$FF:F488`,
 its VOFS HDMA `$FF:BA1B`; BG2's window, op 04, with window list 9's gradient), the hand at the row's node of `$FF:B7FA`,
 and the description typed into BG3 by the task C2/FA49 / C2/FAA8 (the shell's typewriter, two characters a call from
@@ -3635,7 +3635,7 @@ iterations, as the cartridge's); the second that the closing A only stores `$012
 machine's next frame. `0 px` each; two mutations. disasm/notes/textbox.md, the 2026-11-15 section.
 
 `ow-epoch-time-gauge-vs-oracle` (re-pinned 2026-11-15): the gauge's pictures pair at P + 1 and are 0 px, the last line too,
-since the mode-7 matrix tables are read at entry y for screen row y (host_world.c OW_M7_HDMA_LINE, derived from the oracle's
+since the mode-7 matrix tables are read at entry y for screen row y (world_pic.c OW_M7_HDMA_LINE, derived from the oracle's
 HDMA timing; disasm/notes/ow_time_gauge.md sec. 6). One mutation (entry y + 1).
 
 `field-picture-held-key-is-one-press-vs-cartridge`: playthrough leg 17, played from the leg's start and graded on f3000. A
@@ -3974,11 +3974,10 @@ One mutation.
 frame -- the OAM mirror `$7E:0700-$091F` and the OBJ tiles the visible entries use -- on four windows: leg 12's sparkles
 (f2080-f2110), leg 26's door (from f7200), leg 127's boss fade-in (from f380) and leg 63 just after a load (f594-f605).
 The gate of drawing the field's sprites from OAM + VRAM (stage 1). Mutations: the draw pass's stage-2 copy, C0/B262 on
-a load, the object loader's sheet in the `$7F` heap. disasm/notes/oam.md "Stage 1 of the OAM renderer". The tool runs
-its port with CT_OAMRENDER=1 (Belthasar reads the seed's CT_SEED_VRAM only then; the switch changes no data).
+a load, the object loader's sheet in the `$7F` heap. disasm/notes/oam.md "Stage 1 of the OAM renderer".
 
 `attract-087-fight-return-shows-the-fights-last-pose-vs-oracle`: the attract's 087 fight returns with Lucca in the
-fight's last pose, the field's sprites drawn from OAM + VRAM (CT_OAMRENDER=1): three frames of her box against the
+fight's last pose, the field's sprites drawn from OAM + VRAM: three frames of her box against the
 cartridge's (port = cartridge + 2066). It pins the fight's entry shipping the OBJ upload queue before C0/0918 saves the
 object page (the field NMI of C0/038F's frame waits, C0/B1B2) -- without it C0/0905 restored a stale upload and the
 pre-fight pose went up on the return (13 / 256 px for 11 frames). One mutation. disasm/notes/oam.md.

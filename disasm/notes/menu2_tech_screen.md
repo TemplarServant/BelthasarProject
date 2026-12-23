@@ -839,14 +839,16 @@ n = 0;
 for (g = first; g < first+cnt; g++) {
    if (!(CC2963[g] & mask)) continue;
    bits = menuBits[g];
-   for (id = BD40[g]; id != BD40[g+1]; id++) {       // do/while: group 36 ends on BD40[37]==0
+   id = BD40[g];
+   do {                                             // on while id < BD40[g+1]; group 36's end is 0: one id
        if (bits & 0x80) { techId[n]=id; group[n]=g; n++; }
        bits = (bits << 1) & 0xFF;
-   }
+   } while (++id < BD40[g+1]);
 }
 ```
-(the `id != BD40[g+1]` form reproduces the ROM's `INC $03 / CMP $02 / BCC` do-while, which is what
-makes group 36 emit exactly one id).
+(the ROM's `INC $03 / CMP $02 / BCC` do-while, 2BD2B-2BD31. The port had `id != BD40[g+1]` until 2026-12-22: with a C int
+that is never met from `$74` on, so the Triple tab of Marle, Robo or Frog, the members of group 36, stalled the game for
+seconds a frame. Regress `field-menu-tech-triple-list-ends`; D2 below.)
 
 ### 5.3 MP
 
@@ -1445,9 +1447,9 @@ HDMA channel 2 hands $212C (TM) a byte a band from $7E:9100. The menu's bank-FF 
 (BG2 + BG3) to line 208 and 02 below. MEASURED on the rule's cartridge, playthrough leg 155: the Tech screen is entered
 on f28555 (`$9100..$910A` written by C2:F376) and `--hdma` on f28800 reads those bands. The target overlay's caster is
 block 7 in his cast pose, OAM 93 at (16,8) for Marle's `Heal`: the six rows of her hair above line 16 are not on the
-picture. The port plotted them (20 px; leg 143 f55500, 16 px). menu.c mTechObjRows reads the record through the ROM
-view (the pack's table `tech screen TM lines`) and CtMenuRenderTechTarget plots its sprites on the rows whose TM has
-bit 4. The record after it, FF/BBE6 (`18 02 | 70 17 | 10 17 | 38 06 | 10 02 | 00`), is another screen's and not read.
+picture. The port plotted them (20 px; leg 143 f55500, 16 px). menu_tech_pic.c mTechObjRows reads the record
+through the ROM view (the pack's table `tech screen TM lines`) and CtMenuDrawTech plots the target overlay's sprites on
+the rows whose TM has bit 4. The record after it, FF/BBE6 (`18 02 | 70 17 | 10 17 | 38 06 | 10 02 | 00`), is another screen's and not read.
 
 ## Source notes (moved out of the source, 2026-12-10)
 

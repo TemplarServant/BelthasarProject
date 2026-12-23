@@ -408,7 +408,7 @@ From `src/field.c` (the ATB selector's host drawing).
 ## 2026-12-14: the bake is retired -- the selector drawn from the ROM
 
 `src/data/atbsel.h` (and its generator `tools/gen/atbsel.py`, recipe `atb_vram`) is gone; the sections above that
-describe the bake are history. `CtMenuRenderAtbSel` (src/menu.c) draws screen $0D's selector the way C2/E576 builds it:
+describe the bake are history. `CtMenuDrawAtbSel` (src/menu_config_pic.c) draws screen $0D's selector the way C2/E576 builds it:
 
 - BG1: the display list `$FF:C429` (C2/ED31's ops): op 08 base $2E00, op 06 string 0x24 (`$FF:C8C4`) at (0x0A, 3),
   flag 0x80 -- the title (characters 0x180-0x1A3, 4bpp from `$FF:F008`, MVN'd to $7E:3600 = VRAM $1800), the subtitle

@@ -13,6 +13,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Menu
 - With the cursor memory on, the menu opens on a member who is still there: after the party changed, the Equip preview
   could show nobody selected and the gear of someone who had left.
+- The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
+  past the last tech.
 
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own

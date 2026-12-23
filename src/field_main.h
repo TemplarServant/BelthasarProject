@@ -82,7 +82,6 @@ typedef struct FieldMain {
   uint8_t *sidx;
   uint8_t spal[48];
   uint8_t *front;
-  uint8_t *pmask;
   AnimPlay animPlay[64];
   AnimPlay pPlay;
   int pIdleCtr;
@@ -217,7 +216,6 @@ typedef struct FieldMain {
   uint8_t menuEqCand[0xF2];
   uint8_t menuEqCnt[0xF2];
   uint8_t menuEqShowCand[0xF2];
-  uint8_t menuEqShowCnt[0xF2];
   int menuEqShowCount;
   int menuEqCount;
   int menuEqCell;
@@ -283,6 +281,7 @@ typedef struct FieldMain {
   int menuFormAnimReq;
   int menuSprBuiltAtP;
   int menuExchMhOk;
+  int menuExchFig;
   int menuItemAAFF;
   uint8_t *menuFb;
   MtSnap mtPre;
@@ -492,7 +491,6 @@ typedef struct FieldMain {
   int winOn;
   int defeatHold;
   int battleCompose;
-  int oamPass;
   int fgSkipped;
   int endFeetSwap;
   double px;

@@ -468,7 +468,8 @@ frame; leg 86 f181-f300 exact but for its load frames f261-f264 (the port's C0/2
 
 ## Stage 2: the field drawn from the OAM mirror (2026-11-17)
 
-field.c fieldOamDraw -- THE DEFAULT since 2026-11-17 (CT_OAMRENDER=0 draws from the sprite sheets instead). The flip
+field.c fieldOamDraw -- THE DEFAULT since 2026-11-17 (the sheet drawer behind CT_OAMRENDER=0
+was removed 2026-12-22; a location with no script, or a run with no ROM image, shows the map alone). The flip
 came when, with it on, the whole suite passed (1094 of 1095, the one an input count), the 140 playthrough legs equalled
 their pins, and the demo differed from the sheet drawer's picture only at f4217, where it is the nearer to the
 cartridge. Entries 127..0 of `$7E:0700-$091F`, their tiles from the
@@ -546,7 +547,8 @@ its left edge, 6 and 112: the 16:9 picture equal on both paths, sides included. 
 The suite with the switch on (lab, 2026-11-17, before the fixes above): 1084 pass, 10 fail -- the ending, the Day of
 Lavos, the menu shell, the chest, the forest glide and GATO's won sequence are fixed since; the two checks that print
 the sheet drawer's own counters (`[iris]` / `[pcprio]`: field-scene8-gate-portal-draws-inside-window,
-field-gate-lead-pc-obeys-its-priority-byte) run it explicitly (CT_OAMRENDER=0) -- the OAM path's window and priority at
+field-gate-lead-pc-obeys-its-priority-byte) ran it explicitly (CT_OAMRENDER=0) until 2026-12-22, when fieldOamDraw got
+its own census (CtObjCensus) and they moved to it -- the OAM path's window and priority at
 the Telepod are graded by the transition and arrival checks against the cartridge; rom-free-no-dump-gate pins the
 demo's picture hash, which changes at the flip (f4217); the playthrough legs with the switch on: every leg read so far
 equals its pin.

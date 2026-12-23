@@ -13,6 +13,7 @@
 #include "field_ram.h"
 #include "battle_ram.h"
 #include "world_ram.h"
+#include "bank7f_ram.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -223,7 +224,7 @@ static void setup(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp) {
   rts(g);
   // FD/EAA6: the story flags $7F:0000-01FF saved to $7F:74B3 (the effect uses $7F:0000 as scratch)
   jsr(g, w, 0xDBC0);
-  for (g->x = 0; g->x < 0x200; g->x++) { setA(g, w[0x10000 + g->x]); w[0x174B3 + g->x] = A8; }
+  for (g->x = 0; g->x < 0x200; g->x++) { setA(g, w[B7_IMAGE(g->x)]); w[B7_IMAGE(B7_GW_STORY_SAVE) + g->x] = A8; }
   rts(g);
   for (g->x = 0; g->x < 8; g->x++) {                                            // DBC1-DBD5: the plot's bit masks
     setA(g, rom8(g, 0xFDED79u + g->x)); DP(0x25 + g->x) = A8;
@@ -288,8 +289,8 @@ static void setupMap(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp) {
   rts(g);
   // FD/F24C: every sprite at Y = $F0, the high table $55 (small, X bit 8 set: off screen)
   jsr(g, w, 0xDBFA);
-  setA(g, 0xF0); for (g->x = 0x200; g->x; g->x -= 4) w[0x06FD + g->x] = 0xF0;
-  setA(g, 0x55); for (g->x = 0x20; g->x; g->x--) w[0x08FF + g->x] = 0x55;
+  setA(g, 0xF0); for (g->x = 0x200; g->x; g->x -= 4) w[WR_OAM_SHADOW - 3 + g->x] = 0xF0;
+  setA(g, 0x55); for (g->x = 0x20; g->x; g->x--) w[WR_OAM_SHADOW + 0x1FF + g->x] = 0x55;
   rts(g);
   for (g->x = dp16(w, 0x08); g->x < 0x40; g->x++) { setA(g, rom8(g, 0xFDDDB5u + g->x)); w[WR_OAM_SHADOW + g->x] = A8; }   // DBFB-DC08
   setA(g, 0xAA); w[BR_OAM_HIGH_TABLE] = w[BR_OAM_HIGH_TABLE + 1] = w[BR_OAM_HIGH_TABLE + 2] = w[BR_OAM_HIGH_TABLE + 3] = 0xAA;           // DC0A-DC15: sprites 0-15 large
@@ -349,9 +350,9 @@ static void setupMap(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp) {
     { 0x43, 0x0D, 0x6015, 0x7F, 0x7F }, { 0x41, 0x26, 0x74AC, 0x7F, 0x7F } };   // ED89-EDFE
   for (int i = 1; i <= 5; i++) sp->ch[i] = ch[i];
   setA(g, 0xF0);                                                                // EE01-EE17: the tables' line counts
-  w[0x16000] = w[0x16003] = w[0x16007] = w[0x1600A] = w[0x174AC] = w[0x174AF] = 0xF0;
-  w[0x1600E] = w[0x16011] = w[0x16015] = w[0x16018] = 0x70;
-  w[0x16006] = w[0x1600D] = w[0x16014] = w[0x1601B] = w[0x174B2] = 0x00;
+  w[B7_IMAGE(B7_GW_HDMA_M7AB)] = w[B7_IMAGE(B7_GW_HDMA_M7AB) + 3] = w[B7_IMAGE(B7_GW_HDMA_M7CD)] = w[B7_IMAGE(B7_GW_HDMA_M7CD) + 3] = w[B7_IMAGE(B7_GW_HDMA_WINDOW)] = w[B7_IMAGE(B7_GW_HDMA_WINDOW) + 3] = 0xF0;
+  w[B7_IMAGE(B7_GW_HDMA_CENTER)] = w[B7_IMAGE(B7_GW_HDMA_CENTER) + 3] = w[B7_IMAGE(B7_GW_HDMA_SCROLL)] = w[B7_IMAGE(B7_GW_HDMA_SCROLL) + 3] = 0x70;
+  w[B7_IMAGE(B7_GW_HDMA_M7AB) + 6] = w[B7_IMAGE(B7_GW_HDMA_M7CD) + 6] = w[B7_IMAGE(B7_GW_HDMA_CENTER) + 6] = w[B7_IMAGE(B7_GW_HDMA_SCROLL) + 6] = w[B7_IMAGE(B7_GW_HDMA_WINDOW) + 6] = 0x00;
   lw16(w, 0x7F6001, 0x605C); lw16(w, 0x7F6004, 0x621C); lw16(w, 0x7F6008, 0x685C); lw16(w, 0x7F600B, 0x6A1C);   // EE43-EE87
   lw16(w, 0x7F600F, 0x701C); lw16(w, 0x7F6012, 0x7020); lw16(w, 0x7F6016, 0x7024); lw16(w, 0x7F6019, 0x7028);
   lw16(w, 0x7F74AD, 0x70CC); lw16(w, 0x7F74B0, 0x71AC);
@@ -414,8 +415,8 @@ static void nmi(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t p) {
 // ---- FD/DCBD: the mode-7 centre and scroll for $1B, then the sprite colour ring (15 words at $7E:2102) left by two ----
 static void dcbd(CtGwarp* g, uint8_t* w) {
   jsr(g, w, kR[g->entry].jDcbd);
-  setA(g, 0x80); w[0x1701C] = w[0x17020] = 0x80;                                 // DCBD-DCC3: M7X = $0080 (both bands)
-  setA(g, 0x00); w[0x1701D] = w[0x17021] = w[0x17024] = w[0x17025] = w[0x17028] = w[0x17029] = 0;   // DCC7-DCDD: HOFS 0
+  setA(g, 0x80); w[B7_IMAGE(B7_GW_CENTER)] = w[B7_IMAGE(B7_GW_CENTER) + 4] = 0x80;                                 // DCBD-DCC3: M7X = $0080 (both bands)
+  setA(g, 0x00); w[B7_IMAGE(B7_GW_CENTER) + 1] = w[B7_IMAGE(B7_GW_CENTER) + 5] = w[B7_IMAGE(B7_GW_SCROLL)] = w[B7_IMAGE(B7_GW_SCROLL) + 1] = w[B7_IMAGE(B7_GW_SCROLL) + 4] = w[B7_IMAGE(B7_GW_SCROLL) + 5] = 0;   // DCC7-DCDD: HOFS 0
   setA(g, DP(0x1B));
   g->c = (uint16_t)((g->c << 2) & 0x01FF); lw16(w, 0x7F7026, g->c);              // DCE3 REP #$20 / ASL / ASL / AND #01FF
   g->c = (uint16_t)(g->c + 0x70); lw16(w, 0x7F701E, g->c);                       // DCEE CLC / ADC #0070: M7Y, band 1
@@ -511,7 +512,7 @@ int CtGwarpFrame(CtGwarp* g, uint8_t* w, CtSeqStagePic* sp, uint8_t* rgb) {
       sp->hdmaen = 0; setA(g, 0x80); reg(sp, 0x00, 0x80); setA(g, 0x00);
       rts(g);
       jsr(g, w, R->jEab7);                                                      // FD/EAB7: the flags back
-      for (g->x = (uint16_t)dp16(w, 0x08); g->x < 0x200; g->x++) { setA(g, w[0x174B3 + g->x]); w[0x10000 + g->x] = A8; }
+      for (g->x = (uint16_t)dp16(w, 0x08); g->x < 0x200; g->x++) { setA(g, w[B7_IMAGE(B7_GW_STORY_SAVE) + g->x]); w[B7_IMAGE(g->x)] = A8; }
       rts(g);
       g->done = 1;                                                              // JML $C0:0000
       return 1;

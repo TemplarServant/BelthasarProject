@@ -59,6 +59,7 @@
 #include "host_text.h"
 #include "field_host.h"
 #include "host_world.h"
+#include "world_pic.h"
 #include "field_canvas.h"  // the compositor's surface the other drawers plot through
 #include "battle_draw.h"   // the battle's picture (src/battle_draw.c)
 #include "scene_art.h"     // scene adjustments' art past a stage's edge (a mod)
@@ -164,11 +165,10 @@ void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
   }
 }
 // The world's extra lines (a mod, R6): the map's rows above and below the view, composed by the world's own pass with
-// the picture moved by the band's lines (host_world.c g_owY0: the map's rows from a tilemap built round the moved
+// the picture moved by the band's lines (frame.h CtFrameWorldView.y0: the map's rows from a tilemap built round the moved
 // camera, each per-line table at its nearest view line, the objects from their uncut pieces), with the frame's
 // brightness and its nearest line's curtain. The world wraps: the view stands in the picture's middle. Not under the
 // mode-7 pictures (the time gauge, the world map) nor the menu's shell: black there.
-extern int g_owY0, g_owBand;
 int fieldTallWorldOn(const FieldMain* fm) {
   return g_hostInteractive && hostPicH() > CAMH && fm->wd.wram && fm->inWorld && !fm->battlePhase && !fm->gameOver &&
          fm->menuPhase != 2 && !fm->owGaugePh && !fm->owMapPh && !tallNoWorld();
@@ -209,9 +209,10 @@ int fieldTallWorldRows(FieldMain* fm, const CtFrameWindows* fw, const uint8_t* s
     CtWorldCam c2 = *cs; c2.bg1v = (uint16_t)(c2.bg1v + shift); c2.bg2v = (uint16_t)(c2.bg2v + shift);
     memset(&stm, 0, sizeof stm); stm.ext[0] = eg[0]; stm.ext[1] = eg[1];
     CtWorldTilemapViewInto(&stm, fm->wd.wram, &c2, viewMap);
-    g_owY0 = shift; g_owBand = 1;
-    worldComposeAt(&fm->wd, band, w, X0, &stm, &g_owFramePalette, &g_owFrameLines, fw, &g_owFrameObjs);
-    g_owY0 = 0; g_owBand = 0;
+    CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
+    if (stm.view) { vw.cell[0] = stm.view[0]; vw.cell[1] = stm.view[1]; vw.cols = CT_WORLD_VIEW_W; }
+    vw.W = w; vw.X0 = X0; vw.y0 = shift; vw.band = 1;
+    worldComposeAt(band, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, fw, &g_owFrameObjs);
     for (int r = 0; r < rows; r++) {                   // (the band's row r: the moved picture's row r - y0)
       const int my = r - y0, ty = side ? vy + CAMH + r : r;
       uint8_t* o = g_tallPic + (size_t)ty * w * 3;
@@ -250,7 +251,7 @@ int fieldTallViewY(const Field* f, int H, int camy) {
 // written. Its colours are its OBJ palette row ($0F81,X), its halves' priorities the stored pair $0C00 / $0C01: a
 // priority-0/1 half loses to BG1/BG2 where the bake's level says so (the stencil), and BG1/BG2's priority tiles and
 // BG3's priority-1 pixels go back over a sprite after (the foreground pass) unless a priority-3 half is in front. The
-// order: the OAM priority group, then Y (the draw list of the view is the ROM's; past it this is the sheet drawer's).
+// order: the OAM priority group, then Y (the draw list of the view is the ROM's; past it this is the port's own).
 static CtFrameSheetObjs g_tallObjs[2];   // the objects of the lines above the view, and below it
 static int tallNoObj(void) {             // (CT_TALL_NOOBJ, measurement: the lines without them)
   static int no = -1; if (no < 0) no = getenv("CT_TALL_NOOBJ") ? 1 : 0;
@@ -319,18 +320,18 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   CtStencilSrc st = { map->rgb, map->W, map->H, cx, by, w, rows, ml };
   for (int q = 0; q < so->n; q++) {
     const CtFrameSheetObj* e = &so->e[q];
-    drawSprite(&fm->assets, band, fm->sidx, fm->spal, e->spr, e->af, e->x - cx, e->y - by, front, e->topPrio, e->botPrio, 0, 0, 0, 0, 0, NULL, 0,
+    drawSprite(&fm->assets, band, fm->sidx, fm->spal, e->spr, e->af, e->x - cx, e->y - by, front, e->topPrio, e->botPrio,
                drawn, g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
   }
   g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0;
-  int wm0, wm1; fieldWideMask(&fm->f, w, &wm0, &wm1);
+  const CtFrameEdge* e = &map->edge;
   for (int y = 0; y < rows; y++)                     // the foreground pass over the sprites, then the band back
     for (int x = 0; x < w; x++) {
       const size_t i = (size_t)y * w + x;
       if (!drawn[i]) continue;
       const int ux = cx + x, uy = by + y;
-      if (uy < fm->f.my0 || uy >= fm->f.my1) continue;   // (past the room's edge: no map there)
-      if (wm0 > -(1 << 29) && (ux < wm0 || ux >= wm1)) continue;
+      if (uy < e->y0 || uy >= e->y1) continue;   // (past the room's edge: no map there)
+      if (!e->wrapX && (ux < e->x0 || ux >= e->x1)) continue;
       const size_t bo = ctFrameMapWrap(map, ux, uy);
       if ((map->fgPrio[bo] && !front[i]) || (ml && ml[bo] == 4)) { memcpy(band + i * 3, map->rgb + bo * 3, 3); pal[i] = 0xFF; }
     }
@@ -342,7 +343,7 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
 // past the room's left or right edge what the sides show there (fieldWideSides: a background going on, the Steam
 // margins, else black); past its top or bottom the same rule, or black (settings.h tallEdgeBlack). Under the frame's
 // brightness. The per-line effects (R4) take the nearest line's entry, as the sides take the nearest column's: window 1
-// on BG1/BG2 (the iris) or on BG3 -- inside it the compose without those layers, g_tallWinPic --, the colour window's
+// on BG1/BG2 (the iris) or on BG3 -- inside it the map without those layers, bgWinPixel --, the colour window's
 // math, the wipe's curtain (its columns scaled to the width, as fieldWideAssemble does), BG3's line scroll (the bake's
 // rows run over the extra lines, fieldPictureFrame). Returns 1 when the lines were drawn (the frame's g_tallNext).
 int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, const uint8_t* shown, int w) {
@@ -358,21 +359,17 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
   g_tallW = w; g_tallH = H; g_tallVy = vy;
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
   const int bright = fieldTallBright(&g_frameScreen);
-  const int winOn = !bt && (fw->bgOn || fw->bg3On) && g_tallWinPic && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
+  const int winOn = !bt && fw->map && !tallNoFx();   // (window 1 on BG1/BG2 or on BG3: its nearest line)
   int shk[2][2] = { { 0, 0 }, { 0, 0 } };            // (a fight's shake: the nearest arena row's scroll, each band its own)
   if (bt && fm->arenaShift)
     for (int side = 0; side < 2; side++)
       for (int k = 0; k < CAMH; k++) { const int y = side ? CAMH - 1 - k : k;
         if (arenaRow[y] == 3) { shk[side][0] = arenaD[y * 4]; shk[side][1] = arenaD[y * 4 + 1]; break; } }
-  int wm0, wm1; fieldWideMask(&fm->f, w, &wm0, &wm1);
-  const int wrapX = wm0 < -(1 << 29), wrapY = fm->f.my1 - fm->f.my0 > map->H;
-  const FieldWideExtPic* wext = w > CAMW ? fieldWideExtPic(&fm->f) : NULL;
-  if (wext) { wm0 = fm->f.mx0; wm1 = fm->f.mx1; }
-  const CtSceneLayers* L = map->layers; int det = fieldBeyondLayers();   // (past an edge: the layers scrolling on their own)
-  if (!L) { det = 0; wext = NULL; }
-  int detL = det, detR = det;
-  if (!wext) { int cv = fieldSteamCovers(fm->f.loc); if (cv & 1) detL = 0; if (cv & 2) detR = 0; }
-  const int detV = CtSettingsGet()->tallEdgeBlack ? 0 : det;
+  const CtFrameEdge* e = &map->edge; const int wm0 = e->x0, wm1 = e->x1;
+  const CtSceneLayers* L = map->layers;
+  const FieldWideExtPic* wext = L ? e->ext : NULL;
+  const int det = e->bgX, detL = e->bgL, detR = e->bgR;   // (past a side: the layers scrolling on their own)
+  const int detV = CtSettingsGet()->tallEdgeBlack ? 0 : e->bg;
   uint8_t bd[3]; fieldBackdropRgb(bd);
   for (int c = 0; c < 3; c++) bd[c] = (uint8_t)(bright >= 15 ? bd[c] : bright <= 0 ? 0 : bd[c] * bright / 15);
   const int bcvW = map->covW, bcvH = map->covH; const uint8_t* bcvs = bt ? map->cov : NULL;   // (a fight's: the
@@ -383,13 +380,14 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
     memset(g_tallPal + (size_t)r * w, 0xFF, (size_t)w);
     memset(g_tallMap + (size_t)r * w, 0, (size_t)w);
     if (bright <= 0) { memset(o, 0, (size_t)w * 3); continue; }
-    const int sd = r > vy, uy = cy + r - vy + shk[sd][1], inY = wrapY || (uy >= fm->f.my0 && uy < fm->f.my1), ny = r < vy ? 0 : CAMH - 1;
+    const int sd = r > vy, uy = cy + r - vy + shk[sd][1], inY = e->wrapY || (uy >= e->y0 && uy < e->y1), ny = r < vy ? 0 : CAMH - 1;
     for (int x = 0; x < w; x++) {
-      const int ux = cx + x + shk[sd][0], inX = wrapX || (ux >= wm0 && ux < wm1);
+      const int ux = cx + x + shk[sd][0], inX = e->wrapX || (ux >= wm0 && ux < wm1);
       uint8_t* d = o + (size_t)x * 3;
       if (bt) g_tallCov[(size_t)r * w + x] = (inX && inY && bcvs) ? bcvs[(size_t)((uy % bcvH + bcvH) % bcvH) * bcvW + (size_t)((ux % bcvW + bcvW) % bcvW)] : 0;
       if (inX && inY) { const size_t bo = ctFrameMapWrap(map, ux, uy); g_tallMap[(size_t)r * w + x] = 1;
-                        memcpy(d, (winOn && bgWinIn(fw, x, ny) ? g_tallWinPic : map->rgb) + bo * 3, 3); }
+                        CtMapPixel wp; const int win = winOn && bgWinIn(fw, x, ny); if (win) bgWinPixel(fw, bo, &wp);
+                        memcpy(d, win ? wp.rgb : map->rgb + bo * 3, 3); }
       else {
         const int dS = !inY ? detV : ux < wm0 ? detL : detR;
         uint8_t ext[3]; int el = 0;
@@ -452,36 +450,25 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
 
 // main()'s frame loop, the block under `if (map->wideW > CAMW)`: moved out unchanged (D8). The crop (the camera, the wide
 // picture's width and the view's place in it) is the frame's map part's (frame.h CtFrameMap); past the room's edge the
-// pixels are the six layers' (fieldBeyondPixel; the map part's too) and the margins', which the map part does not carry.
+// pixels are the six layers' (fieldBeyondPixel; the map part's too) and the margins' (the part's CtFrameEdge).
 void fieldWideSides(FieldMain* fm, const CtFrameMap* map) {
-  int wm0, wm1; fieldWideMask(&fm->f, map->wideW, &wm0, &wm1);
-  const FieldWideExtPic* wext = fieldWideExtPic(&fm->f);   // (the Steam margins, a mod: they take the room's edge back)
-  // A room as wide as its map (fieldWideMask: it wraps) keeps the map going where the margins draw nothing: their
-  // pixels go over it, as over the black of a room inside a larger map.
-  const int wrapRoom = wm0 < -(1 << 29);
-  if (wext) { wm0 = fm->f.mx0; wm1 = fm->f.mx1; }
+  const CtFrameEdge* e = &map->edge; const int wm0 = e->x0, wm1 = e->x1;
+  const FieldWideExtPic* wext = e->ext;          // (the Steam margins, a mod: they take the room's edge back)
+  // A room as wide as its map (it wraps) keeps the map going where the margins draw nothing: their pixels go over it, as
+  // over the black of a room inside a larger map.
+  const int wrapRoom = e->wrapX;
   static const CtSceneLayers noL;                // (no layers: nothing of theirs is drawn)
   const CtSceneLayers* L = map->layers ? map->layers : &noL;
-  int det = wm0 > -(1 << 29) && map->layers ? fieldBeyondLayers() : 0;   // (past the edge: the layers scrolling on their own -- fieldBeyondPixel)
-  int haveL = wext && map->layers;   // (the room's layers under / over the margins)
-  int wextL = haveL && (fieldBeyondLayers() & 4);   // (the room's BG3 over the margins when it scrolls on its own: fieldWideExtBg3)
-  // (each side's: without the margins drawn, a side the Steam release draws over has none -- fieldSteamCovers)
-  int detL = det, detR = det;
-  if (!wext) { int cv = fieldSteamCovers(fm->f.loc); if (cv & 1) detL = 0; if (cv & 2) detR = 0; }
-  // (...and with them drawn, such a side has none past their own columns: a 16:9 side ends inside them, a 21:9 one
-  //  goes past them)
-  int cutL = -(1 << 30), cutR = 1 << 30; g_wideCut = 0;
-  if (wext) { int cv = fieldSteamCovers(fm->f.loc), lo, hi; fieldWideExtCols(wext, &lo, &hi);
-              if (cv & 1) { g_wideCut |= 1; cutL = lo; }
-              if (cv & 2) { g_wideCut |= 2; cutR = hi; } }
-  g_wideCutL = cutL; g_wideCutR = cutR;
-  g_wideBeyond = detL | (detR << 8);
+  const int det = e->bgX, detL = e->bgL, detR = e->bgR;   // (past the edge: the layers scrolling on their own -- fieldBeyondPixel)
+  const int haveL = wext && map->layers;         // (the room's layers under / over the margins)
+  const int wextL = haveL && (e->bg & 4);        // (the room's BG3 over the margins when it scrolls on its own: fieldWideExtBg3)
+  const int cutL = e->cutL, cutR = e->cutR;      // (a 16:9 side ends inside the margins' columns, a 21:9 one goes past them)
   for (int y = 0; y < map->ch; y++)
     for (int x = 0; x < map->wideW; x++) {
       if (x == map->wideX) x += CAMW;
       if (x >= map->wideW) break;
       int ux = map->camX + x;
-      if (ux >= wm0 && ux < wm1) continue;
+      if ((wrapRoom && !wext) || (ux >= wm0 && ux < wm1)) continue;
       uint8_t* d = fm->fb + ((size_t)y * map->wideW + x) * 3;
       uint8_t ext[3]; int el = wext ? fieldWideExtPixel(wext, ux, map->camY + y, fm->mot->o2x, fm->mot->o2y, !(det & 2),
                                                         fm->mot->o3x, fm->mot->o3y, !(det & 4), ext) : 0;
