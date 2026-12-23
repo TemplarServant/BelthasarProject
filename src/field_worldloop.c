@@ -731,7 +731,7 @@ if (owResumeFrame) {
     // or `$7F01F5 & 02`, C2/2C93 rebuilds the world: the stash's bytes at 46 cycles, then owRebuildCycles.
     wr[0x1E] = 0x09;
     { size_t o = 0; for (int k = 0; k < 6; k++) { memcpy(wr + kOwStash[k].at, fm->menuStash + o, kOwStash[k].len); o += kOwStash[k].len; } }
-    wr[0x5E] = 0; wr[0x5F] = 0; wr[0xE0] = 0x00; wr[0xE1] = 0xF0; wr[0xE2] = 0x7E; memset(wr + 0x60, 0, 0x80);
+    worldUploadQueueEmpty(wr);
     // C2/265E-266C: with `$7F01F4 & 0A` or `$7F01F5 & 02` (the Epoch's trip: $7F01F5 bit 1 is set by the time the gauge
     // returns on another era) the ROM branches to C2/2681 -- no C2/2C93, no C2:2EC4 fade-in, no 0x11 NMIs, no
     // `$027C = 1`: only `LDA #03 / TSB $4C` and the NMI back on, the trip's `$027C = 7` kept for the Epoch's state 6.
@@ -769,7 +769,7 @@ if (owResumeFrame) {
     // rebuilt); C2:2ED0 the way back, `$1B58` -> `INC $1B59`, `TSB $4C #03`, the NMI on. Priced: the MVNs, owRebuildCycles.
     wr[0x1E] = 0x09; wr[0x4A] = 0;
     memcpy(wr, owMapStash, 0xF0); memcpy(wr + 0x0B30, owMapStash + 0xF0, 0x1000);
-    wr[0x5E] = 0; wr[0x5F] = 0; wr[0xE0] = 0x00; wr[0xE1] = 0xF0; wr[0xE2] = 0x7E; memset(wr + 0x60, 0, 0x80);
+    worldUploadQueueEmpty(wr);
     if (fm->haveWorld) { worldReloadMenuScratch(&fm->assets, &fm->wd); worldReloadVram(&fm->assets, &fm->wd); }
     CtWorldSpawnVm(wr, 0xC2, 0x2ED0);
     if (wr[WR_PLACE_NAME_ID]) wr[WR_PLACE_NAME_REDRAW]++;

@@ -197,6 +197,14 @@ frame of free roam: 16 of 16 opened. It is an arm of the lead's visit now (host_
 reads `$027C` = 5 alone (field_flow.c fieldMenuOpenInput), the Epoch's `C2/45BD` and the pterodactyl's `C2/4EBE` included.
 Check: `ow-menu-opens-on-the-leads-input-frame-vs-cartridge` (tools/ow_menu_press_cmp.py).
 
+**The way back empties the upload queue (2026-12-23, issue 425).** The stash `C2/2E23` takes the direct page with the NMI's VRAM
+queue in it (`$5E/$5F`, `$60-$DF`). Inside the flying Epoch an animated-tile upload (`$5F` = 20, four rows of 64 bytes
+from `$7E:C880..` or `$7E:C9C0..` to VRAM `$1800..`) waits there one pass in four, so an X on
+that pass stashes it; `C2/2E72` puts it back and `C2/2560 JSR C2/03EF` empties it before `C2/2C93` rebuilds the world: it is
+never made. The port kept it and uploaded it on the first pass back (337 px of one frame, X+169). The gauge's and the world map's
+returns (`C2/265B`, `C2/25F0`) already emptied it. Check: `ow-menu-in-the-flying-epoch-drops-the-waiting-upload-vs-cartridge`
+(tools/epoch_board_cmp.py --fly-menu).
+
 **The two waits post the region's song (2026-12-23, issue 425).** `C2/0454` is `JSR C2/0346` (the NMI), then `LDA $1BEC /
 BEQ`, else `$1BEC` = FF, `JSL C7/0004`, `STZ $1BEC`, then `DEX / BNE`: a request the music region's object (`C2/2F94`) makes
 during one of the 17 NMIs is posted in the wait, and the wait's count stands while the JSL is in a song's upload (2 frames

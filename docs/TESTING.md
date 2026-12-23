@@ -1320,6 +1320,11 @@ The fight itself (cartridge f35351-f39421) is not graded -- its exit's length is
 that both come back on the same value (the `free:` line, outside the pin, says how many frames apart). Full tier (~45 s
 with the state cached, ~4 min the first time). Re-pin only when leg 118's pad changes in the route.
 
+### ow-menu-in-the-flying-epoch-drops-the-waiting-upload-vs-cartridge (`tools/epoch_board_cmp.py --fly-menu`)
+
+X inside the flying Epoch on the one pass in four that leaves an upload in the NMI's queue: the menu's way back empties the
+queue (C2/2560 `JSR C2/03EF`), so the first lit frames are the rebuilt world's. The port made the old upload: 337 px of one frame.
+
 ### ow-menu-keeps-the-regions-song-vs-cartridge (`tools/ow_menu_music_cmp.py`)
 
 The menu opened just after a music region's border: the region object's requests are posted in the menu block's two waits of

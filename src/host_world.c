@@ -266,6 +266,12 @@ void worldReloadVram(CtAssets* a, World* w) {
 // four `STA $80`): the HDMA effects' pointer words $8A21-$8A34, their indirect tables $8A35.. and the window buffers
 // $8B56-$8E20.
 static void worldClearHdmaArea(uint8_t* wram) { if (wram) memset(wram + 0x8621, 0, 0x800); }
+// C2/03EF: the NMI's VRAM queue emptied (`STZ $5E / STZ $5F`, `$60-$DF` = 0) and the staging pointer back at $7E:F000. The
+// world's three ways back call it after their blocks (C2/2560 the menu's, C2/265B the gauge's, C2/25F0 the map's): an upload
+// that was waiting when they left is not made.
+void worldUploadQueueEmpty(uint8_t* wr) {
+  wr[0x5E] = 0; wr[0x5F] = 0; wr[0xE0] = 0x00; wr[0xE1] = 0xF0; wr[0xE2] = 0x7E; memset(wr + 0x60, 0, 0x80);
+}
 void worldReloadMenuScratch(CtAssets* a, World* w) {
   uint32_t blen = 0;
   worldClearHdmaArea(w->wram);                            // C2/2C96 JSR C2/2BFB
@@ -513,7 +519,7 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
   // C2/003A JSR C2/03EF, between the direct-page init and C2/1DB5: the NMI's VRAM queue starts empty and the staging
   // pointer at $7E:F000 -- `STZ $5E / STZ $5F / LDX #F000 / STX $E0 / LDA #7E / STA $E2`. The streaming stages through
   // ($E0) and appends to the queue at $60 + $5F (world.c owStreamCol / owStreamRow).
-  w->wram[0x5E] = 0; w->wram[0x5F] = 0; w->wram[0xE0] = 0x00; w->wram[0xE1] = 0xF0; w->wram[0xE2] = 0x7E;
+  worldUploadQueueEmpty(w->wram);
   // C2/003D JSR C2/1DB5, the last step before the loader (C2/23A8): `STZ $0920,X` over $0920-$0B1F and `STZ $0B20,X` over
   // $0B20-$0B2F, 16-bit stores. The CGRAM shadow and the palette rows' object counts start from zero (a count left by
   // the field would end the 1000 A.D. row-8 fade on its first step).

@@ -38698,6 +38698,43 @@
       ]
     },
     {
+      "name": "ow-menu-in-the-flying-epoch-drops-the-waiting-upload-vs-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/epoch_board_cmp.py",
+        "--fly-menu"
+      ],
+      "env": {},
+      "pin": [
+        "^flymenu: "
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/downloaded/ctjackie/states/ch24.state",
+        "saves/downloaded/ctjackie/srm/ch24.srm",
+        "tools/epoch_board_cmp.py"
+      ],
+      "expect": [
+        "flymenu: `$027C` from X same -- cartridge +1:05 +182:01; `$5F` at the stash 20 on the cartridge, 20 in the port",
+        "flymenu: picture X+168 0 px differ",
+        "flymenu: picture X+169 0 px differ",
+        "flymenu: picture X+170 0 px differ"
+      ],
+      "timeout_s": 900,
+      "note_pass": "X inside the flying Epoch with an upload waiting: the way back empties the queue (C2/2560 JSR C2/03EF), as the cartridge",
+      "notes": "Issue 425, point 6. The stash C2/2E23 takes the direct page with the NMI's VRAM queue in it, and in the flight a queued upload waits there one pass in four. C2/2556-2563 puts the page back, empties the queue and rebuilds the world; the port's return left the queue standing, so the first pass made the old upload (rows of $7E:C880.. to VRAM $1800..) over the rebuilt world's tiles: 337 px wrong on X+169, one frame, with X on this frame of the four.",
+      "mutations": [
+        {
+          "file": "src/field_menuloop.c",
+          "find": "           worldUploadQueueEmpty(fm->s7);                                       // C2/2560 JSR C2/03EF\n",
+          "replace": "           /* MUT: the queue left as the stash took it */\n",
+          "why": "C2/2560: without it the waiting upload is made on the first pass back"
+        }
+      ]
+    },
+    {
       "name": "ow-menu-opens-on-the-leads-input-frame-vs-cartridge",
       "tier": "full",
       "argv": [
