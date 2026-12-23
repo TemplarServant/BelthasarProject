@@ -271,3 +271,61 @@ void mRomWindowCells(const CtMenuHost* h, uint16_t* tm, const uint8_t* a, int d8
   MRomWinTm m = { tm, a[2], a[3] };
   CtMenuWindowOp04(h->rom, h->romLen, a, d8C, mRomWindowPut, &m);
 }
+
+// ---- The Save screen's part (frame.h; drawn by menu_save_pic.c) ----
+// The three slots. The title is the chapter's: `C2/D26D-D288` reads the save file's storyline byte (slot+0x0603 = record
+// 4 = $7F:0000), walks the threshold table FF/D024 for the largest index whose entry it is >=, and draws string
+// FF/D03E[X] (index 0x1A = "No data"), CtMenuLoaderChapter. The colour is the save's own $2991 (C2/D266 -> $0D79,Y); an
+// empty slot keeps 0.
+void mSaveSlotsFill(const CtMenuHost* h, CtFrameSaveMenu* f) {
+  for (int i = 0; i < CT_MENU_SAVE_SLOTS; i++) {
+    CtFrameSaveSlot* o = &f->slot[i];
+    int valid = h && CtMenuSaveSlotValid(h->sram, h->sramLen, i);
+    int used = valid && CtMenuSaveSlot(h, i, NULL);
+    int story = used ? h->sram[CtMenuSaveSlotBase(i) + 0x0603] : 0;   // C2/D276 LDA $300603,X
+    snprintf(o->title, sizeof o->title, "%s", CtMenuLoaderChapter(story, used));
+    o->colour = valid ? h->sram[CtMenuSaveSlotBase(i) + 0x0591] & 7 : 0;
+  }
+}
+// The two bottom windows: slot `slot`'s summary, off when there is no such slot or it is empty. The era caption is
+// C2/D3AD: $98C2 = savefile+0x05F3 & 0x1FF -> the FF/D296 nibble table -> FF/D396[era] (CtMenuLoaderEra). boot_loader.md.
+void mSaveSummaryFill(const CtMenuHost* h, int slot, CtFrameSaveSummary* o) {
+  CtMenuSaveSummary s;
+  memset(o, 0, sizeof *o);
+  if (!CtMenuSaveSlot(h, slot, &s) || !CtMenuSaveSlotValid(h->sram, h->sramLen, slot)) return;
+  o->on = 1;
+  snprintf(o->era, sizeof o->era, "%s", CtMenuLoaderEra(s.locId));
+  o->hh = s.hh; o->mm = s.mm; o->gold = s.gold; o->saveNo = s.saveNo;
+  // ...and the saved party (C2/D1C1 reads slot+0x0580, C2/D1D3 the sheet at slot+0x0200 + id*0x50).
+  const uint8_t* sr = h->sram; unsigned base = CtMenuSaveSlotBase(slot);
+  for (int j = 0; j < 3; j++) {
+    CtFrameSaveMember* c = &o->member[j];
+    int id = sr[base + 0x0580 + j];
+    if (id & 0x80) continue;
+    const uint8_t* sheet = sr + base + 0x0200 + (size_t)(id & 7) * 0x50;
+    c->on = 1; c->charId = id & 7;
+    snprintf(c->name, sizeof c->name, "%s", CtGetName(id & 7));
+    c->lv = sheet[0x12]; c->hp = sheet[3] | (sheet[4] << 8); c->mp = sheet[7] | (sheet[8] << 8);
+  }
+}
+void CtMenuSaveFill(const CtMenuHost* h, const CtMenuSaveState* s, CtFrameSaveMenu* f) {
+  memset(f, 0, sizeof *f);
+  f->cursor = -1;
+  if (!h) return;
+  int panelSlot = s->cursor >= 0 ? s->cursor : s->hoverPanel;   // the summary panel's slot (the hover's: the one left)
+  f->cursor = s->cursor < CT_MENU_SAVE_SLOTS ? s->cursor : CT_MENU_SAVE_SLOTS - 1;
+  mSaveSlotsFill(h, f);
+  // The bottom panels are the cursor slot's, as on the boot Load screen, and stay blank while the cursor sits on an
+  // empty one. The panel is the one C2/D32C last drew: after a save it is a frame behind the rows (sramPanel).
+  CtMenuHost hp = *h; if (h->sramPanel) hp.sram = h->sramPanel;
+  mSaveSummaryFill(&hp, panelSlot, &f->sum);
+  // The hand's ink box lands at (x8..23, y31..42 + 32*i): the sprite's opaque pixels sit at local (x0..15, y2..13)
+  // in the FF/9CF0 tile, so the top left is (MI_HX, y+13), y = 16 + 32*i the button's top (menu_open_items.md 4.2).
+  if (f->cursor >= 0 && !s->prompt) f->hand = (CtFrameHand){ 1, MI_HX, 16 + f->cursor * 32 + 13 };   // (the prompt holds
+                                                                                            //  the nav hand: $54 = 3 / 4)
+  if (s->prompt == 3 || s->prompt == 4) {
+    f->prompt = 1;
+    f->promptColour = h->mem ? h->mem[MR_CFG_WORK + 6] & 7 : 0;
+    f->promptHand = (CtFrameHand){ 1, 184, (s->prompt == 3) ? 63 : 79 };       // $7E:9380 records 3 / 4
+  }
+}

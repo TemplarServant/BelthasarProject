@@ -326,13 +326,14 @@ leg, and every leg added is a stretch of the game the port is graded on from the
 
 The oracle's key (tools/playthrough.py `oracle_source_sha`, since 2026-12-18) is the text of the files ct_oracle is built
 from and the headers they include, without comments and blank runs, plus only the enumerator values that code uses and
-without the one-line prototypes of names nothing else in it has: a comment, a reindent, a name added to a header
-(field_vm.h, battle_ram.h, ... are in the closure through harness_probe.c) or a port-only function declared in one (scene.h,
-lz.h, romview.h ...) leaves every state and cartridge run valid; a used value, a prototype of a function the closure uses,
-or any code change replays them. A key made under an earlier form (the src2 form that kept every prototype, the closure's
-bytes, or the binary's) is accepted once and rewritten, so a change of form replays nothing; and
-build/_playthrough_oracle_keys.json remembers the src2 keys this clone saw under each key, so a state a branch made
-under its own src2 key (a prototype the src2 form counted) is good on main and the other way round.
+without the headers' declarations of names nothing else in it has (prototypes on one line or more, `extern` variables,
+types of pointers to functions, `CT_` macros): a comment, a reindent, a name added to a header (field_vm.h, battle_ram.h,
+... are in the closure through harness_probe.c) or something of the port's declared in one (scene.h, ct_vm.h, move.h ...)
+leaves every state and cartridge run valid; a used value, a declaration of a name the closure uses, or any code change
+replays them. A key made under an earlier form (src3, which dropped only the one-line prototypes; src2, which kept every
+prototype; the closure's bytes, or the binary's) is accepted once and rewritten, so a change of form replays nothing; and
+build/_playthrough_oracle_keys.json remembers the src3 and src2 keys this clone saw under each key, so a state a branch
+made under its own older key is good on main and the other way round.
 
 Every leg's line is pinned (01-137 since 2026-11-11; 123-137 were in the count alone until then), and
 disasm/notes/playthrough_leg_ledger.md says, leg by leg, why a DIFFERENT one differs: timing in a named class, or a port
@@ -488,13 +489,14 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
 
 * The screen is drawn at the PICTURE's lines. The naming's bakes (CT_ASSET_NAMEWIN, CT_ASSET_NAMEMSG) were
   cut from the oracle's FRAME, which centres the 224-line picture in a 239-line frame (snes/ppu.c ppu_putPixels:
-  line y at frame row 2y + 16), and keep its 8-line head: field.c draws them `NS_HEAD` lines up (the selector,
+  line y at frame row 2y + 16), and keep its 8-line head: src/menu_name_pic.c draws them `NAME_HEAD` lines up (the selector,
   drawn from the ROM since 2026-12-14, is at the picture's lines by construction). Until 2026-11-13 the
   whole screen was 8 lines below the cartridge's (leg 49, Robo's naming: ink on lines 16-222 for the cartridge's
   8-214) and `tools/naming_cmp.py` compared it four thumbnail rows off to fit; it compares row for row now. The
-  mutation `NS_HEAD 0` turns the keyboard's and the selector's checks red.
+  mutation `NAME_HEAD 0` turns the keyboard's and the selector's checks red.
 * The PICTURE is graded against the cartridge frame by frame by `tools/naming_cmp.py`: `menu-naming-screen-vs-oracle`
-  (the keyboard), `menu-naming-boot-selector-vs-oracle` (a blank cart from power-on through the selector, the prompt,
+  (the keyboard), `menu-naming-quotes-and-full-name-vs-oracle` (the two quotes, the arrows over a full name),
+  `menu-naming-boot-selector-vs-oracle` (a blank cart from power-on through the selector, the prompt,
   the keyboard and the close), `menu-naming-boot-confirm-in-fade-vs-oracle` (A inside the fade-in),
   `menu-naming-marle-direct-vs-oracle` (a later naming: no selector, no prompt). These replaced the own-reference
   `field-atbsel-shot-*` / `field-atbsel-typewriter-step*` pins (CT_ATBSELSHOT is gone).
@@ -505,7 +507,7 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   op is stepped over at its park with the RAM the screen would leave ($2990 bit 6 from `CT_ATBSEL` when the router
   would run the selector, $299F, the name record) and no frame of the screen is drawn.
 
-The selector's picture is the menu engine's (`CtMenuRenderAtbSel`, src/menu.c; the bake src/data/atbsel.h is retired,
+The selector's picture is the menu engine's (`CtMenuDrawAtbSel`, src/menu_config_pic.c; the bake src/data/atbsel.h is retired,
 2026-12-14): C2/E576's display list `$FF:C429` (BG1's string 0x24 over the title characters `$FF:F008` and `$FF:F488`,
 its VOFS HDMA `$FF:BA1B`; BG2's window, op 04, with window list 9's gradient), the hand at the row's node of `$FF:B7FA`,
 and the description typed into BG3 by the task C2/FA49 / C2/FAA8 (the shell's typewriter, two characters a call from
@@ -2895,6 +2897,16 @@ cartridge, the port's next vblank; OPEN, the CPU-timing class): if it is ever po
 checking the identical counts stay whole. A count below the whole with captions in the differing frames is the plane;
 without, look at the fades and sprites first (05D after f905 has an NPC the port does not draw, which is why the span
 stops there). Mutations: no 274D leg, the attribute's palette, the plane never flagged.
+
+### field-caption-under-the-colour-window-vs-rule-cartridge (`python tools/caption_plane_cmp.py 057`)
+
+An ending's credits over a lit rectangle, scene 057 (disasm/notes/field_caption_plane.md sec. 10): BG3 alone on the main
+screen, the map and the people reaching the picture only through the sum the colour window allows. The same state as the
+check above, with the location byte of 05B's exit changed on both sides (`E1 57`), so the port loads the scene itself. Port
+f9-f900 must be the cartridge's f+2, the whole picture, at that one alignment. Letters missing over the rectangle: the
+window's pass took them for the map (FIELD_COL_CAPTION). People outside the rectangle: the sub-screen sprite's arm is gone.
+Letters alone one frame late: the upload before the picture is gone (CtVmCaptionNmi on the job left in `$46`). Mutations: each of the three,
+and the letters' own colour math. The same rule in the frames between: `tools/native_fx_check.py lit`.
 
 ### field-chest-box-closed-by-camera-vs-rule-cartridge (`python tools/chest_box_close_cmp.py`)
 

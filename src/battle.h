@@ -933,7 +933,7 @@ int CtBattleNmiUploads(const CtBattleHost* h);
 int CtBattleBootArmFrame(const CtBattleHost* h);   // the frame the fight's own NMI / frame service start on (the band's arm)
 // The MOSAIC register per fb row (HDMA channel 6's table $7E:C975, the line cuts): size[r] the block size (1 = none),
 // src[r] the fb row the row's BG pixels are taken from (-1 = the line above the picture). Returns the rows with one.
-int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src);
+int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src, uint8_t* band);
 // The battle effect layer over an arena composite `fb` (W x H RGB888, row y = PPU line y+1): the HDMA tables in `mem`,
 // BG3 from h->fxBg3Map/fxBg3Chr, windows + colour math. field.c draws it before the sprites; ct --sweepfxcompose grades it.
 void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h);

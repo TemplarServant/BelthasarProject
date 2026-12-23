@@ -452,7 +452,6 @@ Open:
   seen through the mist -- the sprite's sub-screen mix reads the mist's un-mosaiced pixels (field.c g_objSub*).
 * leg 95's size-change frames differ by 1700-3800 px at every lag: the mist's own scroll leads the cartridge's by two
   pictures and the mosaic by one (the same lag item).
-* the widescreen's sides (a mod) take the top row for the line above.
 
 Checks: `field-picture-run-off-mosaic-by-the-line-vs-cartridge` (five mutations: the cut, the anchor, the line above,
 the priority tiles, the stepper of sec. 10); the forest's frame canaries `field-battle-flee-ranaway-box`,
@@ -483,6 +482,26 @@ block's anchor, as the foreground pass reads its priority tiles. f28050-f28230, 
 
 Check: `field-picture-mosaic-block-makes-the-sprite-its-sub-pixel-vs-cartridge` (one mutation: the mask at the pixel's
 own place).
+
+## 13. The mosaic where a mod shows more arena (2026-12-22)
+
+Three mods draw the arena where the ROM has none: the widescreen beside the HUD's band, "Fill the bottom lines" on the
+rows a lowered box leaves, and the taller picture above and below the 224 lines. All three stayed sharp while the arena
+broke into blocks (issue #371). The band's rows read their own shadow in channel 6's table (`$C14F/$C150`, 00: the box
+is never in blocks), so an arena drawn on them took block size 1.
+
+Such a row goes on with the block grid -- the size and the anchor -- of the arena row nearest it, towards the screen's
+middle first: the rule the mods already use for its scroll and its colour math (`battleMosaicArenaRows`; which rows are
+the band's comes from CtBattleMosaicRows' `band`). The view's own rows keep the table's values, but for the rows a lowered
+box leaves. An extra line goes on with the grid of the view's edge row (`fieldTallMosaic`; `battleMosaicTop` for the
+lines the held picture shows above line 0). The line above the picture, which the first row of blocks reads, is the map's
+in the sides as in the view.
+
+At f892 of the forest's flee (12-px blocks) every one of these parts has 0 neighbours that differ inside a block; before,
+4739 beside the band at 16:9, 15317 above the view and 7608 beside the band at 480x270, 2134 over the lowered box. With
+the options off the picture is the same byte for byte.
+
+Check: `wide-flee-mosaic-covers-the-mods-arena` (tools/wide_sides_cmp.py flee).
 
 ## Source notes (moved out of the source, 2026-12-10)
 

@@ -1,4 +1,5 @@
-// menu_tech.c -- the Tech screen (menu screen 3), out of menu.c (D8).
+// menu_tech.c -- the Tech screen (menu screen 3), out of menu.c (D8): its lists and costs, and CtMenuTechFill, which
+// describes the screen as a frame part (frame.h). The picture is menu_tech_pic.c's.
 #include <string.h>
 #include "romview.h"
 #include <stdio.h>
@@ -19,7 +20,6 @@
 #include "tables/menu_configgrid.h" // Config screen icon grid: 10 setting icons + checkboxes + speed faces (RGBA)
 #include "tables/menu_itemoverlay.h" // the Item target overlay's BG2 window cells ($FF:C0A6, captured from VRAM)
 #include "tables/menu_itemdetail.h" // Item screen: the grey selection hand cursor (OBJ tile 0x20, pal0, RGBA)
-#include "tables/menu_tech.h"     // Tech screen Single/Dual/Triple category tabs (BG1 tiles 0x164-0x16F)
 #include "tables/menu_romdata.h" // baked menu ROM data (item/tech names, tech tables, config, categories)
 #include "tables/menu_itemuse.h" // baked item-menu Use/Organize data ($7700 props + $CC effect tables)
 #include "tables/menu_equip.h"   // baked equip data: the $7A00/$7B00/$7C00 item pages + the bonus/stat tables
@@ -130,176 +130,150 @@ int CtMenuTechList(const CtMenuHost* h, int charId, int tab, int* techId, int* m
   return n;
 }
 
-// The hand's nav cell when it is not the list row's: C2/B471 moves $54 to cell 8 on the list's A, and that frame's
-// picture is still the list (C2/BE79 has only yielded) with the hand already on the target cell. -1 = the list row.
-static int g_techHandCell = -1;
-void CtMenuTechHandCell(int cell) { g_techHandCell = cell; }
-static int g_techListRan = 1;                  // the list's handler has run (C2/BDEB is its call: none on the A's frame)
-void CtMenuTechListRan(int ran) { g_techListRan = ran; }
-void CtMenuRenderTech(const CtMenuHost* h, uint8_t* fb, int charId, int tab, int row, int scroll,
-                      int selSlot, int fresh, int barId, int barX, int barN) {
-  if (!h || !fb) return;
-  // the background (the BG2 chrome) is laid by the caller (CtMenuChrome)
-  // The party panels, the standing sprites and the Single/Dual/Triple tabs (top right, where there is no portrait).
-  if (tab < 0) tab = 0; else if (tab > 2) tab = 2;
-  int tids[64], mps[64], grp[64], dim[64];
-  int n = CtMenuTechList(h, charId, tab, tids, mps, grp, dim, 64);
-  // In the list the left column is the participant list, not the party: a Dual list draws the two set bits of
-  // CC/2963[group], each with its own "MP Used" (C2/BC22's per-character $7E:1607 index), and leaves the other panels
-  // blank; a Single list draws the one participant. Outside the list (selSlot >= 0) it is the party.
+// Nav cell `cell` of the screen's graph $FF:B7A5 (a length byte, 0x54 = fourteen records, then [x, y, up, down, left,
+// right]): cells 0-7 = the rows, (128, 59 + 12 i), a line above the text's origin; 8-10 = the target overlay's members.
+static CtFrameHand mTechNavHand(const CtMenuHost* h, int cell) {
+  if (cell < 0 || cell >= 14 || !h->rom || h->romLen <= 0x3FB7A6L + 14 * 6) return (CtFrameHand){ 0, 0, 0 };
+  return (CtFrameHand){ 1, CtRomByte(h->rom, 0x400000L, (long)(0x3FB7A6L + cell * 6)),
+                        CtRomByte(h->rom, 0x400000L, (long)(0x3FB7A6L + cell * 6 + 1)) };
+}
+static CtFrameTechSprite mTechSpr(int charId, int pose, int cx, int feetY) {
+  return (CtFrameTechSprite){ 1, charId, pose, cx, feetY };
+}
+static int mTechCost(const CtMenuHost* h, int charId, int techId, int tab) {
+  return CtMenuTechMp(charId, techId, tab, h->mem[BR_CHAR_SHEET + (size_t)charId * 0x50 + 0x2A]);
+}
+// The column with the list entered is the highlighted tech's participants, not the party: a Dual list draws the two set
+// bits of CC/2963[group], each with its own "MP Used" (C2/BC22's per-character $7E:1607 index), and leaves the other
+// panels blank; a Single list draws the one participant.
+static void mTechParticipantsFill(const CtMenuHost* h, int charId, int tab, int techId, int group, CtFrameTechMenu* f) {
   int part[3], np = 0;
-  if (row >= 0 && row < n) {
-    part[np++] = charId & 7;                                    // C2/BBD6: panel 0 = the selected char
-    int gm = ctTechGroupMask[grp[row] & 0x3F];
-    for (int k = 0; k < 7 && np < 3; k++)
-      if ((gm & (0x80 >> k)) && k != (charId & 7)) part[np++] = k;
-  }
-  if (np) {
-    for (int i = 0; i < np; i++) {
-      CtMenuPanel pp; int slot = -1;
-      for (int s2 = 0; s2 < 9; s2++) if (h->mem && (h->mem[BR_PARTY_CHAR_ID + s2] & 7) == part[i]   // (a reserve caster's
-                                        && !(h->mem[BR_PARTY_CHAR_ID + s2] & 0x80)) { slot = s2; break; }  //  slot too)
-      if (slot < 0 || !CtMenuPanelData(h->mem, slot, &pp)) continue;
-      mCharPanel(h, fb, MP_X, 8 + i * MP_PITCH, &pp, 24, 0);    // every participant draws bright
-      mTechMpUsedOne(h, fb, i, mps[row < n ? row : 0] >= 0
-                     ? CtMenuTechMp(part[i], tids[row], tab,
-                                    h->mem[BR_CHAR_SHEET + (size_t)part[i] * 0x50 + 0x2A]) : -1, pp.mp);
-      // Panel 0's sprite is block 7, the caster's copy (C2/BA09: $19CE = 381C = feet 0x38, centre 0x1C). A Dual /
-      // Triple partner's is its own block: C2/BBA7's loop runs C2/BAFC for participant i -- `STA $1800,Y` (the char),
-      // `STZ $1818,Y` (+0x18 = 0: C2/F657 emits its OAM), +0x0F = 1C, +0x0E = C2:BB1A[i] (38 / 68 / 98) -- while the
-      // caster's own block and the other members' stay at +0x18 = 40 (not drawn).
-      if (h->rom && h->romLen > 0x2BB1A + 3) {
-        if (i == 0 && CtMenuSprChar7() == part[0])
-          mBlitPartySprPose(h, fb, part[0], CtMenuSprShown7(), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(0x2BB1A)), 0);
-        else if (i > 0)
-          mBlitPartySprPose(h, fb, part[i], CtMenuSprShown(part[i]), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(0x2BB1A + i)), 0);
-      }
-    }
-    // C2/BDEB (every frame of the list, C2/B724): on the Single tab, with the highlighted tech the not-learned one
-    // ($7700 bit 6, the list's dim entry), C2/ED31 FF:C026 prints string #$21 at (5,9): "Skill Pts", a line down "Need "
-    // and the word at the caster's sheet + $2D (C2/F011 -> C2/F114 fmt $42: five cells, right-aligned), the TP still
-    // needed.
-    if (tab == 0 && row >= 0 && row < n && dim[row] && h->mem && g_techListRan) {
-      const uint8_t* sh = h->mem + 0x2600 + (size_t)(charId & 7) * 0x50;
-      mText(h, fb, "Skill Pts", 40, 72);
-      mText(h, fb, "Need", 40, 88);
-      mNumR(h, fb, sh[0x2D] | (sh[0x2E] << 8), 120, 88);
-    }
-  } else {
-    mPartyPanels(h, fb, 24, -1);                     // char select: the Tech screen dims no panel
-    mPartySprites(h, fb);
-    mTechMpUsed(h, fb, -1, -1);                      // the "MP Used" label, no value
-  }
-  mTechTabs(fb, tab);                                // $7E:0418
-  // The list is eight rows (C2/BD73 `LDA #0008`) at x144, y = 60 + 12*row, scrolled by $7E:0F4A; a row past the end
-  // draws blank (C2/BDA6). The next-to-learn tech is present but dim (C2/BDC0's $0C). Names only: the cost is in the
-  // panels' "MP Used".
-  for (int i = 0; i < 8 && !fresh; i++) {         // (the build frame, C2/B979, has no list yet: C2/BC6F draws it
-    int k = scroll + i;                              //  on substate 2's first frame, the $84 = FF it left)
-    if (k >= n) break;
-    char nm[16] = "";
-    if (!CtMenuTechName(h->rom, h->romLen, tids[k], nm, sizeof nm))
-      snprintf(nm, sizeof nm, "Tech %d", tids[k]);   // ROM absent: show the tech id
-    // C2/BDB2 picks the row's attribute from $7E7700 + techId (2BDC0-2BDCF): 0x0C when bit 6 is set (the next-to-learn
-    // tech, FF/F8AE: `dim[k]`), 0x00 when bit 7 is clear, else 0x08 (usable outside battle, FF/F830-F84B) unless DP $78
-    // has bit 7 (a reserve caster). menu2_tech_screen.md.
-    mDim = dim[k] ? 2 : (h->mem && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]                     // 2BDCF BIT $78 / BMI
-                         && CtMenuTechFieldUsable(h->mem, charId, tids[k])) ? 3 : 0;
-    // C2/BDD9-BDE6: Y = $15C4 + techId * 11, `LDA #CC0B / JSR C2/EF65` -- the record's eleven cells as they stand, so a
-    // magic tech's leading 2F (the star) is drawn in cell 0 and its name starts a cell to the right; EF is the pad.
-    if (tids[k] >= 0 && tids[k] <= 0xFF && nm[0]) {
-      for (int c = 0; c < ROM_ITEM_STRIDE; c++) {
-        int code = mnuRom((long)ROM_TECH_NAMES + (long)tids[k] * ROM_ITEM_STRIDE + c);
-        if (code != 0xEF && code != 0xFF) mCodeAt(h, fb, code, 144 + c * 8, 60 + i * 12);
-      }
-    } else
-      mText(h, fb, nm, 144, 60 + i * 12);
-    mDim = 0;
-  }
-  // the list cursor, when the list is entered, at its nav record: the screen's graph $FF:B7A5 (a length byte, 0x54 =
-  // fourteen records, then [x, y, up, down, left, right]); cells 0-7 = the rows, (128, 59 + 12 i), a line above the
-  // text's origin
-  { int i = row - scroll;
-    if (g_techHandCell >= 0) i = g_techHandCell;              // (C2/B471's frame: $54 is already the target cell)
-    if (row >= 0 && i >= 0 && i < 14 && row < n && h->rom && h->romLen > 0x3FB7A6L + 14 * 6)
-      mHandCursor(h, fb, CtRomByte(h->rom, 0x400000L, (long)(0x3FB7A6L + i * 6)), CtRomByte(h->rom, 0x400000L, (long)(0x3FB7A6L + i * 6 + 1))); }
-  // Char select (selSlot >= 0): the hand rests on a party panel instead, and the list is a preview. There is no
-  // right-hand detail column; the three tabs fill it.
-  if (selSlot >= 0 && selSlot < 3) mHandCursor(h, fb, 8, 8 + selSlot * MP_PITCH + 27);
-  // The description bar: C2/BE33 (the tech's string, $0DC5 = 5344, one character a step) or C2/BE16 (the tab name $76 +
-  // tab, $0DC5 = 5356, ten a step: $0DC9), both through the VWF (C2/FA49). The ink lands at x = ($0DC5 - ($0DC5 &
-  // FFC0)) * 4 + 8: 24 and 96; text top y180. `barId` = $0D77, `barN` = the characters typed so far.
-  // menu2_tech_screen.md.
-  if (!fresh && barN > 0 && barId >= 0 && barId < (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) {
-    char line[40]; int k = 0;
-    for (const char* p = ctTechDesc[barId]; *p && k < barN && k < (int)sizeof line - 1; p++) line[k++] = *p;
-    line[k] = 0;
-    if (line[0]) mBarVwf(h, fb, line, barX, 180, ctLoaderVwfTone);
+  part[np++] = charId & 7;                                      // C2/BBD6: panel 0 = the selected char
+  int gm = ctTechGroupMask[group & 0x3F];
+  for (int k = 0; k < 7 && np < 3; k++)
+    if ((gm & (0x80 >> k)) && k != (charId & 7)) part[np++] = k;
+  f->entered = 1;
+  for (int i = 0; i < np; i++) {
+    CtFrameTechMember* o = &f->member[i];
+    int slot = -1;
+    for (int s2 = 0; s2 < 9; s2++) if ((h->mem[BR_PARTY_CHAR_ID + s2] & 7) == part[i]   // (a reserve caster's slot too)
+                                       && !(h->mem[BR_PARTY_CHAR_ID + s2] & 0x80)) { slot = s2; break; }
+    if (!mPanelFill(h->mem, slot, &o->panel)) continue;
+    o->mpUsed = mTechCost(h, part[i], techId, tab);
+    // Panel 0's sprite is block 7, the caster's copy (C2/BA09: $19CE = 381C = feet 0x38, centre 0x1C). A Dual /
+    // Triple partner's is its own block: C2/BBA7's loop runs C2/BAFC for participant i -- `STA $1800,Y` (the char),
+    // `STZ $1818,Y` (+0x18 = 0: C2/F657 emits its OAM), +0x0F = 1C, +0x0E = C2:BB1A[i] (38 / 68 / 98) -- while the
+    // caster's own block and the other members' stay at +0x18 = 40 (not drawn).
+    if (!h->rom || h->romLen <= 0x2BB1A + 3) continue;
+    if (i == 0 && CtMenuSprChar7() == part[0])
+      o->spr = mTechSpr(part[0], CtMenuSprShown7(), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(0x2BB1A)));
+    else if (i > 0)
+      o->spr = mTechSpr(part[i], CtMenuSprShown(part[i]), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(0x2BB1A + i)));
   }
 }
-
+// The char select's column: the member window's rows ($041A). C2/B5C8 slides it by one member: the incoming panel goes
+// into BG1 (C2/BAFC its sprite block, C2/BA2F its "MP Used"), the BG1 column is block-copied beside it (C2/EF05 from
+// (5,2), 10 x 18), then twelve steps of $0D22 (+-4): $0D30 -= $0D22 (the OAM Y the party sprites are drawn with),
+// $0DAB, the offset-per-tile word $24 += $0D22 into $5D44 / $5DC4 (bit 13 alone: BG1, not BG2, so the boxes stay while
+// the text moves), $0D95 +-1, a yield; the twelfth settles and C2/B54D goes on. $041A is the new window's already.
+static void mTechPartyFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMenu* f) {
+  f->slide = s->slideDir > 0 ? s->slideO : -s->slideO;
+  for (int k = 0; k < (f->slide ? 4 : 3); k++) {
+    CtFrameTechMember* o = &f->member[k];
+    if (!mPanelFill(h->mem, mWindowSlot(h->mem, h->mem[MR_TECH_MEMBER_SCROLL], f->slide > 0 ? k - 1 : k), &o->panel)) continue;
+    o->spr = mTechSpr(o->panel.charId, CtMenuSprShown(o->panel.charId), MP_SPR_CX_TECH, 56 + k * MP_PITCH);
+  }
+}
 // The tech target overlay (substate 4, C2/B48E), as C2/BE79 builds it: the caster's panel (C2/BA2F at $2ECA, his sprite
 // in block 7 at C2/BAFC's (0x1C, 0x38)) and the party in the list's window (C2/BEDC: panels at $3662 + 0x100 k, sprites
-// at C2:BF2F[k]); the hand is nav cell 8 + tgt of $FF:B7A5. `shown` / `casterMp` = what the last build drew; `castPose`
-// >= 0 = block 7's fixed frame (C2:B519[charId]); the popup = C2/9016's number at each anchor minus FF/CEBA[popCurve].
-// menu2_tech_effect.md.
-void CtMenuRenderTechTarget(const CtMenuHost* h, uint8_t* fb, int charId, int tab, int row, int tgt,
-                            const uint16_t shown[3][2], int casterMp, int casterHp, int castPose,
-                            int popCurve, int popPool, const int popAmt[3][2], int barId, int barX, int barN) {
-  if (!h || !fb || !h->mem) return;
-  if (tab < 0) tab = 0; else if (tab > 2) tab = 2;
-  int tids[64], mps[64], grp[64], dim[64];
-  int n = CtMenuTechList(h, charId, tab, tids, mps, grp, dim, 64);
+// at C2:BF2F[k]); the popup = C2/9016's number at each anchor minus FF/CEBA[popCurve]. `techId` < 0 = no tech is
+// highlighted. menu2_tech_effect.md.
+static void mTechOverlayFill(const CtMenuHost* h, const CtMenuTechState* s, int techId, int tab, CtFrameTechMenu* f) {
+  const int caster = s->charId & 7;
+  CtFrameTechMember* c = &f->member[0];
   int slot = -1;
-  for (int s2 = 0; s2 < 3; s2++) if ((h->mem[BR_PARTY_CHAR_ID + s2] & 7) == (charId & 7) && !(h->mem[BR_PARTY_CHAR_ID + s2] & 0x80)) slot = s2;
-  CtMenuPanel pp;
-  if (slot >= 0 && CtMenuPanelData(h->mem, slot, &pp)) {          // C2/BA2F: the caster, panel 0
-    if (casterMp >= 0) pp.mp = casterMp;
+  for (int s2 = 0; s2 < 3; s2++)
+    if ((h->mem[BR_PARTY_CHAR_ID + s2] & 7) == caster && !(h->mem[BR_PARTY_CHAR_ID + s2] & 0x80)) slot = s2;
+  f->overlay = f->entered = 1;
+  if (mPanelFill(h->mem, slot, &c->panel)) {                       // C2/BA2F: the caster, panel 0
+    if (s->casterMp >= 0) c->panel.mp = s->casterMp;
     // ...and his HP: the panel is C2/BA2F's, drawn when C2/BE79 builds the overlay and not on the frame the heal lands
     // on the sheets. MEASURED on the rule's cartridge, playthrough leg 141 f50100 (Marle's `Heal` on herself, the number
     // rising): her caster panel reads 541/682 like her row of the list, with 682 on the sheet (91 px the port drew).
-    if (casterHp >= 0) pp.hp = casterHp;                           // (THE CASTER'S HP AS LAST DRAWN)
-    mCharPanel(h, fb, MP_X, 8, &pp, 24, 0);
-    mTechMpUsedOne(h, fb, 0, (row >= 0 && row < n)
-                   ? CtMenuTechMp(charId & 7, tids[row], tab, h->mem[BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50 + 0x2A]) : -1,
-                   pp.mp);
+    if (s->casterHp >= 0) c->panel.hp = s->casterHp;               // (THE CASTER'S HP AS LAST DRAWN)
+    if (techId >= 0) c->mpUsed = mTechCost(h, caster, techId, tab);
   }
-  mSprRowsOn = mTechObjRows(h);                                    // (the screen's TM lines, for every sprite below)
-  if (CtMenuSprChar7() == (charId & 7) && h->rom && h->romLen > 0x2BB1A + 3)   // block 7 at $19CE (0x1C, 0x38): its
-    mBlitPartySprPose(h, fb, charId & 7, CtMenuSprShown7(), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(0x2BB1A)), 0);   //   own animation (the cast's)
-  (void)castPose;
-  mTechTabs(fb, tab);
+  if (CtMenuSprChar7() == caster && h->rom && h->romLen > 0x2BB1A + 3)   // block 7 at $19CE (0x1C, 0x38), its
+    c->spr = mTechSpr(caster, CtMenuSprShown7(), 0x1C, CtRomByte(h->rom, 0x400000L, (long)(0x2BB1A)));   // own animation
+  const int popup = s->popCurve >= 0 && h->rom && h->romLen > 0x3FCEBA + 0x60;   // C2/9016 at each anchor
+  const int dy = popup ? CtRomByte(h->rom, 0x400000L, (long)(0x3FCEBA + s->popCurve)) : 0;
+  f->popDigits = s->popPool == 2 ? 1 : 3;
   for (int k = 0; k < 3; k++) {                                    // C2/BEDC: the party in the list's window
-    CtMenuPanel p;
-    if (!CtMenuPanelData(h->mem, k, &p)) continue;
-    if (shown) { p.hp = shown[k][0]; p.mp = shown[k][1]; }
-    mCharPanel(h, fb, MP_X + 112, 48 + 32 * k, &p, 8, 0);
-  }
-  if (h->rom && h->romLen > 0x2BF2F + 6)                           // the sprites, the OAM's order (C2/F657: the lowest
-    for (int c = 6; c >= 0; c--) for (int k = 0; k < 3; k++) {     //   character id on top, as the Item overlay's)
-      CtMenuPanel p;
-      if (!CtMenuPanelData(h->mem, k, &p) || p.charId != c) continue;
-      int w = CtRomByte(h->rom, 0x400000L, (long)(0x2BF2F + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(0x2BF30 + 2 * k)) << 8);
-      mBlitPartySpr(h, fb, p.charId, (w >> 8) & 0xFF, w & 0xFF, 0);
+    CtFrameTechTarget* o = &f->target[k];
+    int w = -1;
+    if (h->rom && h->romLen > 0x2BF2F + 6)
+      w = CtRomByte(h->rom, 0x400000L, (long)(0x2BF2F + 2 * k))
+          | (CtRomByte(h->rom, 0x400000L, (long)(0x2BF30 + 2 * k)) << 8);
+    if (mPanelFill(h->mem, k, &o->panel)) {
+      o->panel.hp = s->shown[k][0]; o->panel.mp = s->shown[k][1];
+      if (w >= 0) o->spr = mTechSpr(o->panel.charId, CtMenuSprShown(o->panel.charId), (w >> 8) & 0xFF, w & 0xFF);
     }
-  mSprRowsOn = NULL;
-  if (tgt >= 0 && tgt < 3 && h->rom && h->romLen > 0x3FB7A6L + 14 * 6)
-    mHandCursor(h, fb, CtRomByte(h->rom, 0x400000L, (long)(0x3FB7A6L + (8 + tgt) * 6)), CtRomByte(h->rom, 0x400000L, (long)(0x3FB7A6L + (8 + tgt) * 6 + 1)));
-  if (popCurve >= 0 && popAmt && h->rom && h->romLen > 0x3FCEBA + 0x60) {   // C2/9016 at each anchor
-    int dy = CtRomByte(h->rom, 0x400000L, (long)(0x3FCEBA + popCurve));
-    for (int k = 0; k < 3; k++) {
-      int amt = popAmt[k][popPool == 2 ? 1 : 0];
-      if (amt < 0) continue;
-      int w = CtRomByte(h->rom, 0x400000L, (long)(0x2BF2F + 2 * k)) | (CtRomByte(h->rom, 0x400000L, (long)(0x2BF30 + 2 * k)) << 8);
-      mItemPopDigits(h, fb, amt, popPool == 2 ? 1 : 3, (w >> 8) & 0xFF, (w & 0xFF) - dy, 0x3FCB9CL);   // C2/8F55's
-    }
+    if (popup) { o->pop = s->popAmt[k][s->popPool == 2 ? 1 : 0]; o->popX = (w >> 8) & 0xFF; o->popY = (w & 0xFF) - dy; }
   }
-  if (barN > 0 && barId >= 0 && barId < (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) {   // the bar, as the list's
-    char line[40]; int k = 0;
-    for (const char* p = ctTechDesc[barId]; *p && k < barN && k < (int)sizeof line - 1; p++) line[k++] = *p;
-    line[k] = 0;
-    if (line[0]) mBarVwf(h, fb, line, barX, 180, ctLoaderVwfTone);
+}
+// The Tech screen (C2/B353) as its widgets, drawn by menu_tech_pic.c: the state is described in menu.h, the part in
+// frame.h.
+void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMenu* f) {
+  memset(f, 0, sizeof *f);
+  for (int k = 0; k < 4; k++) f->member[k].mpUsed = -1;
+  for (int k = 0; k < 3; k++) f->target[k].pop = -1;
+  f->need = -1;
+  const int tab = f->tab = s->tab < 0 ? 0 : s->tab > 2 ? 2 : s->tab;    // $7E:0418
+  if (!h || !h->mem) return;
+  int tids[64], grp[64], dim[64];
+  int n = CtMenuTechList(h, s->charId, tab, tids, NULL, grp, dim, 64);
+  const int rowOk = s->row >= 0 && s->row < n;
+  if (s->overlay) mTechOverlayFill(h, s, rowOk ? tids[s->row] : -1, tab, f);
+  else if (rowOk) mTechParticipantsFill(h, s->charId, tab, tids[s->row], grp[s->row], f);
+  else mTechPartyFill(h, s, f);
+  // C2/BDEB (every frame of the list, C2/B724; none on the A's frame): on the Single tab, with the highlighted tech the
+  // not-learned one ($7700 bit 6, the list's dim entry), C2/ED31 FF:C026 prints string #$21 at (5,9): "Skill Pts", a
+  // line down "Need " and the word at the caster's sheet + $2D (C2/F011 -> C2/F114 fmt $42: five cells, right-aligned),
+  // the TP still needed.
+  if (!s->overlay && tab == 0 && rowOk && dim[s->row] && s->listRan) {
+    const uint8_t* sh = h->mem + 0x2600 + (size_t)(s->charId & 7) * 0x50;
+    f->need = sh[0x2D] | (sh[0x2E] << 8);
   }
+  // The list is eight rows (C2/BD73 `LDA #0008`), scrolled by $7E:0F4A; a row past the end draws blank (C2/BDA6). The
+  // build frame, C2/B979, has no list yet: C2/BC6F draws it on substate 2's first frame, the $84 = FF it left.
+  for (int i = 0; i < CT_TECH_ROWS && !s->noList && !s->overlay && s->scroll + i < n; i++) {
+    CtFrameTechRow* r = &f->row[f->rowN++];
+    int k = s->scroll + i;
+    // C2/BDB2 picks the row's attribute from $7E7700 + techId (2BDC0-2BDCF): 0x0C when bit 6 is set (the next-to-learn
+    // tech, FF/F8AE: `dim[k]`), 0x00 when bit 7 is clear, else 0x08 (usable outside battle, FF/F830-F84B) unless DP $78
+    // has bit 7 (a reserve caster). menu2_tech_screen.md.
+    r->dim = (uint8_t)dim[k];
+    r->usable = !dim[k] && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]                       // 2BDCF BIT $78 / BMI
+                && CtMenuTechFieldUsable(h->mem, s->charId, tids[k]);
+    // C2/BDD9-BDE6: Y = $15C4 + techId * 11, `LDA #CC0B / JSR C2/EF65` -- the record's eleven cells as they stand, so a
+    // magic tech's leading 2F (the star) is drawn in cell 0 and its name starts a cell to the right; EF is the pad.
+    CtMenuTechName(h->rom, h->romLen, tids[k], r->name, sizeof r->name);
+    r->magic = mnuRom((long)ROM_TECH_NAMES + (long)tids[k] * ROM_ITEM_STRIDE) == 0x2F;
+  }
+  // The hand: on a party panel (the char select, where the list is a preview), on the highlighted row, or on the
+  // target. C2/B471 moves $54 to cell 8 on the list's A, and that frame's picture is still the list (C2/BE79 has only
+  // yielded) with the hand already on the target cell.
+  if (rowOk || s->overlay) f->hand = mTechNavHand(h, s->tgt >= 0 ? 8 + s->tgt : s->row - s->scroll);
+  if (s->selSlot >= 0 && s->selSlot < 3) f->hand = (CtFrameHand){ 1, 8, 8 + s->selSlot * MP_PITCH + 27 };
+  // The description bar: C2/BE33 (the tech's string, $0DC5 = 5344, one character a step) or C2/BE16 (the tab name $76 +
+  // tab, $0DC5 = 5356, ten a step: $0DC9), both through the VWF (C2/FA49). The ink lands at x = ($0DC5 - ($0DC5 &
+  // FFC0)) * 4 + 8: 24 and 96. `barId` = $0D77, `barN` = the characters typed so far. menu2_tech_screen.md.
+  if (!s->noList && s->barN > 0 && s->barId >= 0 && s->barId < (int)(sizeof ctTechDesc / sizeof ctTechDesc[0])) {
+    int k = 0;
+    for (const char* p = ctTechDesc[s->barId]; *p && k < s->barN && k < (int)sizeof f->bar - 1; p++) f->bar[k++] = *p;
+    f->barX = s->barX;
+  }
+  if (s->scrollbar) CtMenuScrollbarFill(h->mem, &f->scrollbar);
 }
 
 // (the Config screen (menu screen 4) and its toggle machine: menu_config.c)
