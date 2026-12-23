@@ -40328,6 +40328,35 @@
       ]
     },
     {
+      "name": "menu-tech-members-held-arrow-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "techmembers"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "menu-audit: techmembers f205-f460: 0 of 256 frame(s) differ"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "an arrow held in the Tech screen's member column goes on to the next member as each slide ends",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "      fm->s7[MR_FAST_SCROLL_REQ]--;                                                     // 2B6AA DEC $0D18\n",
+          "replace": "",
+          "why": "C2/B6AA left out: the arrow waits 32 frames after every member"
+        }
+      ]
+    },
+    {
       "name": "menu-config-held-arrow-vs-oracle",
       "argv": [
         "python",
@@ -56409,7 +56438,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 735 check(s) read 257 state file(s): 242 made by recipes, 15 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 736 check(s) read 257 state file(s): 242 made by recipes, 15 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

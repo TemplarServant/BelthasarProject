@@ -1619,8 +1619,8 @@ then every 5), `techscroll` (`menu-tech-list-scroll-vs-oracle`: the Tech list's 
 (`menu-shop-held-keys-vs-oracle`: the same in a shop, L and R held) and `remap` (`menu-remapped-confirm-and-cancel-vs-oracle`:
 `$2993` / `$2994` poked to Y and Select on both sides). `field-menu-dpad-autorepeat` is the port alone, in the quick tier. In a drive a
 press is `(mask, frame)` or `(mask, frame, n)`, held n frames; START, L, R, Y and Select go through CT_HOLDBTN, so they combine
-with an arrow. Three more give the port the pad word itself (`PADWORD`), so any two keys combine: `openheld`
-(`menu-arrow-held-through-the-opening-vs-oracle`), `itemkeys` and `techkeys` (`menu-item-two-keys-at-once-vs-oracle`,
+with an arrow. Four more give the port the pad word itself (`PADWORD`), so any two keys combine: `openheld`
+(`menu-arrow-held-through-the-opening-vs-oracle`), `techmembers` (`menu-tech-members-held-arrow-vs-oracle`), `itemkeys` and `techkeys` (`menu-item-two-keys-at-once-vs-oracle`,
 `menu-tech-two-keys-at-once-vs-oracle`).
 
 ### menu-exchange-vs-oracle (`tools/menu_exchange_cmp.py`)
