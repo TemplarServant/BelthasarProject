@@ -48,6 +48,9 @@ SHIFT = int(os.environ.get('MENUAUDIT_SHIFT', '2'))
 MENU_PRESS = int(os.environ.get('MENUAUDIT_PRESS', '1'))
 
 
+PADWORD = ('openheld', 'itemkeys', 'techkeys')           # drives whose masks go to the port as they are (walkscript H), two keys at once included
+
+
 def P(*pairs):                                          # (mask, frame) = a tap; (mask, frame, n) = held n frames
     return list(pairs)
 
@@ -295,6 +298,23 @@ DRIVES = {
                  P((0x200, 4), (0x80, 50), (0x100, 80), (0x20, 130, 90), (0x10, 220, 60), (0x18, 300, 40), (0x28, 360, 50),
                    (0x20, 440, 20), (0x1, 490), (0x1, 520), (0x1, 550)),
                  20, 580, 640),
+    # Left held from inside the menu's opening, whose init chain has the NMI off (C2/8000 .. 8087), to 45 frames past it.
+    'openheld': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130, {},
+                 P((0x200, 4), (0x40, 25, 60), (0x1, 140)), 20, 160, 200),
+    # Two keys on one frame, in the Item list: A + B on the ribbon (A wins, C2/9A23), L on the list's first call (dropped,
+    # C2/E995), a page with an arrow (R + Down at the top, L + Down on the way, R + Down, L + Up), Down + Left and Up + Down held.
+    'itemkeys': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,
+                 dict([(0x2403 + i, 0x02 + i) for i in range(28)] + [(0x2503 + i, 0x01) for i in range(28)]),
+                 P((0x200, 4), (0x80, 50), (0x101, 80), (0x400, 82, 1), (0x820, 120), (0x420, 150), (0x820, 180), (0x410, 210),
+                   (0x60, 240, 60), (0x30, 320, 50)), 20, 390, 430),
+    # ...and in the Tech list of 'techscroll': L on the frame after the A that opens it, then the same pairs, the clamps at
+    # both ends included.
+    'techkeys': ('saves/tech_double.state', 'saves/field_re/tech_double.lakewram', 1,
+                 {0x2980: 0x00, 0x2981: 0x03, 0x2837: 0xFF, 0x283A: 0xFF, 0x283E: 0xE0, 0x283F: 0xE0, 0x2840: 0xE0, 0x2841: 0xE0},
+                 P((0x200, 80), (0x80, 130), (0x80, 140), (0x100, 180), (0x80, 210), (0x100, 240, 1), (0x400, 241, 1),
+                   *([(0x20, 270 + 20 * i) for i in range(7)]
+                     + [(0xA0, 450, 60), (0x30, 530, 40), (0x820, 600), (0x820, 630), (0x410, 660), (0x410, 690), (0x420, 720)])),
+                 130, 750, 790),
     # The Custom control pad: the live map's Confirm ($2993) is Y and its Cancel ($2994) Select, poked on both sides. X, Right
     # (Item), Y (in), Down, A (nothing), Y (the row picked up), B (nothing), Select x3 (back out).
     'remap': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,
@@ -540,6 +560,13 @@ def run_port(d, outdir, thumbs, shots=(), dump_at=None, name=None):
     open(sp, 'wb').write(bytes(b))
     walk, t, hold = [], 0, []
     for m, f, *n in presses:
+        if name in PADWORD:
+            n = n[0] if n else 2
+            if f + 1 > t:
+                walk.append('H0:%d' % (f + 1 - t))
+            walk.append('H%X:%d' % (m, n))
+            t = f + 1 + n
+            continue
         n = n[0] if n else 1
         if m & START:
             hold.append('1@%d:%d' % (f + MENU_PRESS, n))

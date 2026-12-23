@@ -27,6 +27,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   do the six tech descriptions that begin with a name.
 - The list of who can use an item has its second column in place; it stood 8 pixels to the right.
 - An arrow held down in any menu repeats at the cartridge's pace: the second step came 32 frames after the first instead of 5.
+- An arrow held while a menu, a shop or the Load list opens moves its cursor from the first frame, as on the cartridge.
+- Two buttons on one frame in the menus do what they do on the cartridge: Confirm wins over Cancel, one arrow of two counts,
+  and a page with an arrow leaves the cursor on the right row.
 - START held with an arrow runs through a long list a row a frame, and only while it is held; the lists went on jumping
   without their slide after it was released.
 - The menus and shops obey a Custom control pad (Config): they always took A as Confirm and B as Cancel. A held L or R goes on

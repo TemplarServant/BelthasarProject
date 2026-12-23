@@ -178,6 +178,8 @@ typedef struct FieldMain {
   int menuItemSlideStep;
   int menuItemSlideO;
   int menuTechListRan;
+  int menuTechListIn;                         // the A that opens the list: its first C2/E984 call reads no button
+  int menuPageBits;                           // $0D1D's page bits as the screen's input call gives them: 2 R, 1 L
   int menuMemSlide;
   int menuMemDir;
   int menuSbTask;
