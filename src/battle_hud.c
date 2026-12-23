@@ -330,15 +330,16 @@ void battleDemoAbortFrame(CtBattleHost* h, int live) {
   s[BR_DEMO_EXIT_MARK] = 0x80;                                            // FE6FD
   h->resetReq = 1;                                             // FE702 JML C0:FF00
 }
-void battleFleeCounterFrame(CtBattleHost* h, int input, int live) {
+void battleFleeCounterFrame(CtBattleHost* h, int live) {
   uint8_t* s = h->mem;
   // $4218 is the auto-read joypad, the pad as it stood the frame before: CF/E70B reads the register itself
-  // (h->joyAutoRead). The hold / release trace follows this frame's pad level; the count follows the register.
+  // (h->joyAutoRead), raw: the button map ($2993-$299A) does not move the run away. The hold / release trace follows
+  // CT_HOLDBTN's mask on its own frame; the count follows the register.
   // battle_flee.md, "Source notes".
   unsigned maskNow = battleHoldBtnMask(h);
   int held = (h->joyAutoRead & 0x0030) == 0x0030 || (h->fleeMaskPrev & 0x30) == 0x30;
   h->fleeMaskPrev = maskNow;
-  int padNow = (input & CT_BIN_LRH) != 0 || (maskNow & 0x30) == 0x30;
+  int padNow = (h->joyAutoRead & 0x0030) == 0x0030 || (maskNow & 0x30) == 0x30;
   if (padNow != h->fleeHeldPrev) { h->fleeHeldPrev = padNow; battleFleeTrace(h, padNow ? "hold" : "release"); }
   if (!live) return;                                           // the pass has not started (see battleDemoAbortFrame)
   if (s[BR_ACTION_ACTIVE]) return;                                       // FE706

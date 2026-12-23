@@ -8,35 +8,44 @@
 #include "menu_ram.h"
 #include "field_vm.h"
 
-// C2/8555, one decode pass. `x` is the ROM's X (0, 2 or 4) for the raw word $F0,X and the decoded word
-// $F6,X. Y is 0 for all three passes (C2/854C `LDY #00`), so each mask is the plain $7E2993-$299A byte.
-static void ctJoyDecodePass(uint8_t* r, int x) {
+// The $4218 word (low byte $4218, high byte $4219) of a pad word in the controller's serial order (B Y Select Start Up
+// Down Left Right A X L R from bit 0): the auto-read shifts the first button in at bit 15.
+uint16_t CtJoypadPort(uint16_t serial) {
+  uint16_t port = 0;
+  for (int i = 0; i < 16; i++) if (serial & (1u << i)) port |= (uint16_t)(1u << (15 - i));
+  return port;
+}
+
+// C2/8555, the decode of one raw byte ($F0, $F2 or $F4) through the button map: bit 7 = $2993 ... bit 0 = $2998
+// (player.h CT_PAD_*). Y is 0 for all three passes (C2/854C `LDY #00`), so each mask is the plain $7E2993-$299A byte.
+static uint8_t ctJoyDecode(const uint8_t* r, uint8_t raw) {
   // The masks in the ROM's order: the first term rotates furthest and lands in bit 0, $2993 in bit 7.
   static const int MASK[8] = { 0x2998, 0x2996, 0x2997, 0x2994, 0x2999, 0x299A, 0x2995, 0x2993 };
   uint8_t res = 0;                                        // 28555 STZ $F6,X
-  for (int b = 0; b < 8; b++) {
-    uint8_t raw = r[MR_PAD_NEW + x];                          // 28557 LDA $F0,X (re-read every term)
+  for (int b = 0; b < 8; b++) {                           // 28557 LDA $F0,X (re-read every term)
     uint8_t m = r[MASK[b]];
     // `AND m / CMP m`: carry is set only if every bit of the mask is held (a button combination).
     int carry = ((raw & m) >= m);
     res = (uint8_t)((res >> 1) | (carry ? 0x80 : 0));     // 2855F ROR $F6,X
   }
-  r[FR_PAD_DECODED_NEW + x] = res;
-  r[FR_PAD_DECODED_NEW + 1 + x] = r[MR_PAD_NEW + 1 + x];                          // 285A7 LDA $F1,X / 285A9 STA $F7,X
+  return res;
+}
+// The held word $F2 | $F3 << 8 C2/84F0 packs from the auto-read word (28505 AND #F0 / STA $F2, 2850C AND #0F / STA $F3,
+// 28510 LDA $4219 / LSR x4 / 28517 TSB $F2).
+static uint16_t ctJoyPack(uint16_t hw) {
+  uint8_t l = (uint8_t)hw, h = (uint8_t)(hw >> 8);        // $4218, $4219
+  return (uint16_t)((l & 0xF0) | (h >> 4) | ((h & 0x0F) << 8));
 }
 
 int CtJoypadPoll(uint8_t* r, uint16_t hw) {
   // ---- C2/84F0: hardware -> $00F0-$00F5 -------------------------------------------------------
   int prev = r[MR_PAD_HELD] | (r[MR_PAD_HELD + 1] << 8);                // 284FE LDX $F2 / 28500 STX $FE
   r[FR_PAD_HELD_PREV] = (uint8_t)prev; r[FR_PAD_HELD_PREV + 1] = (uint8_t)(prev >> 8);
-  uint8_t l = (uint8_t)hw, h = (uint8_t)(hw >> 8);        // $4218, $4219
-  r[MR_PAD_HELD] = (uint8_t)((l & 0xF0) | (h >> 4));           // 28505 AND #F0 / 28507 STA $F2
-                                                          // 28510 LDA $4219 / LSR x4 / 28517 TSB $F2
-  r[MR_PAD_HELD + 1] = (uint8_t)(h & 0x0F);                        // 2850C AND #0F / 2850E STA $F3
+  int held = ctJoyPack(hw);
+  r[MR_PAD_HELD] = (uint8_t)held; r[MR_PAD_HELD + 1] = (uint8_t)(held >> 8);
   // 2851B REP #30 / LDA $4218 / CMP #3030 / BNE ->28527 / JML C0FF00: L+R+Select+Start and nothing else is the soft
   // reset. The latch stops there ($F0/$F4/$FD and C2/8545's $F6-$FB keep last frame's); the caller takes the reset.
   if (hw == 0x3030) return 1;
-  int held = r[MR_PAD_HELD] | (r[MR_PAD_HELD + 1] << 8);
   int edge = held & ~prev & 0xFFFF;                       // 28527 LDA $F2 / EOR $FE / AND $F2 -- 16-bit
   r[MR_PAD_NEW] = (uint8_t)edge;      r[MR_PAD_NEW + 1] = (uint8_t)(edge >> 8);      // 2852D STA $F0
   r[MR_PAD_NAV] = (uint8_t)edge;      r[MR_PAD_NAV + 1] = (uint8_t)(edge >> 8);      // 2852F STA $F4
@@ -56,22 +65,23 @@ int CtJoypadPoll(uint8_t* r, uint16_t hw) {
   r[FR_PAD_REPEAT_COUNT] = (uint8_t)xr;                                // 28542 STX $FD
   // ---- C2/8545: $00F0-$00F5 -> the decoded $00F6-$00FB ----------------------------------------
   // Two JSRs and a fall-through: three passes.
-  for (int x = 0; x <= 4; x += 2) ctJoyDecodePass(r, x);
+  for (int x = 0; x <= 4; x += 2) {
+    r[FR_PAD_DECODED_NEW + x] = ctJoyDecode(r, r[MR_PAD_NEW + x]);
+    r[FR_PAD_DECODED_NEW + 1 + x] = r[MR_PAD_NEW + 1 + x];  // 285A7 LDA $F1,X / 285A9 STA $F7,X
+  }
   return 0;
 }
 
-// The HELD word alone: what C2/84F0 + C2/8545 make of the auto-read word `hw` in $F8 | $F9 << 8 (the $F2 repack, then
-// the X = 2 decode pass against the config masks $2993-$299A; $F9 = $F3, the d-pad nibble), without writing $00F0-$00FF.
+// The HELD word alone: what C2/84F0 + C2/8545 make of the auto-read word `hw` in $F8 | $F9 << 8, without writing
+// $00F0-$00FF. The NEW word alone: the same of $F6 | $F7 << 8, for a reader that runs before the frame's latch -- RAM's
+// $F2 / $F3 are still the frame before's.
 uint16_t CtJoypadHeldWord(const uint8_t* r, uint16_t hw) {
-  static const int MASK[8] = { 0x2998, 0x2996, 0x2997, 0x2994, 0x2999, 0x299A, 0x2995, 0x2993 };
-  uint8_t l = (uint8_t)hw, h = (uint8_t)(hw >> 8);
-  uint8_t f2 = (uint8_t)((l & 0xF0) | (h >> 4)), f3 = (uint8_t)(h & 0x0F);   // 28505-2850E
-  uint8_t res = 0;
-  for (int b = 0; b < 8; b++) {                                              // C2/8555 with X = 2
-    uint8_t m = r[MASK[b]];
-    res = (uint8_t)((res >> 1) | (((f2 & m) >= m) ? 0x80 : 0));
-  }
-  return (uint16_t)(res | (f3 << 8));                                        // 285A7: $F9 := $F3
+  int held = ctJoyPack(hw);
+  return (uint16_t)(ctJoyDecode(r, (uint8_t)held) | (held & 0x0F00));        // 285A7: $F9 := $F3
+}
+uint16_t CtJoypadNewWord(const uint8_t* r, uint16_t hw) {
+  int edge = ctJoyPack(hw) & ~(r[MR_PAD_HELD] | (r[MR_PAD_HELD + 1] << 8));  // 28527 LDA $F2 / EOR $FE / AND $F2
+  return (uint16_t)(ctJoyDecode(r, (uint8_t)edge) | (edge & 0x0F00));
 }
 
 // C2/85AE, the play clock: the third routine of C2/84D2 (`JSR 85AE` after 84EC and 8545, which are

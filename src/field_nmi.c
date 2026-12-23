@@ -331,14 +331,7 @@ void fieldPollEvents(FieldMain* fm) {
     else if (fm->e.type == SDL_CONTROLLERBUTTONDOWN) {
       if (!g_padUsed) { g_padUsed = 1; CtTouchPadReset(); }   // the controller in use: the touch pad hides
       if (fm->e.cbutton.button == CT_PAD_OPTIONS_BUTTON && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }
-      uint16_t pb = fieldPadButtonOf(fm->e.cbutton.button);   // the same edges a key gives (below)
-      if (pb & PAD_A) { fm->talkPressed = 1; fm->nmType = 1; }
-      if (pb & PAD_UP) fm->upPressed = 1;
-      if (pb & PAD_DOWN) fm->downPressed = 1;
-      if (pb & PAD_LEFT) fm->leftPressed = 1;
-      if (pb & PAD_RIGHT) fm->rightPressed = 1;
-      if (pb & PAD_ST) fm->nmOk = 1;
-      if (pb & PAD_B) fm->nmDel = 1;
+      fm->padTap |= fieldPadButtonOf(fm->e.cbutton.button);   // down in this frame's pad word, as a key is (below)
     }
     else if (fm->e.type == SDL_FINGERDOWN || fm->e.type == SDL_FINGERMOTION || fm->e.type == SDL_FINGERUP) {
       // the virtual gamepad's fingers (its buttons' edges are made below, like the stick's); its MENU button = F1.
@@ -350,25 +343,17 @@ void fieldPollEvents(FieldMain* fm) {
     else if (fm->e.type == SDL_APP_WILLENTERBACKGROUND) CtTouchPadReset();   // the fingers' ups are not seen there
     else if (fm->e.type == SDL_APP_DIDENTERFOREGROUND) CtHostPaceReanchor();   // no catch-up after a pause
   #endif
-    else if (fm->e.type == SDL_KEYDOWN && !fm->e.key.repeat) {   // !repeat: a held key auto-repeats SDL_KEYDOWN; these
-      // are edge flags (talk/nav/name/F8), so only the fresh press counts (ROM $00F6 edge-detect). Held
-      // movement reads SDL_GetKeyboardState (level), not these events.
+    else if (fm->e.type == SDL_KEYDOWN && !fm->e.key.repeat) {   // !repeat: a held key auto-repeats SDL_KEYDOWN
       int k = fm->e.key.keysym.sym;
       if (k == SDLK_F1 && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }
   #ifdef __ANDROID__
       if (k == SDLK_AC_BACK && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }   // the Back button: the options
   #endif
-      uint16_t pb = fieldKeyPadOf(fm->e.key.keysym.scancode);  // the pad buttons this key is bound to (settings.h)
       if (k == SDLK_ESCAPE) fm->running = 0;
-      if (pb & PAD_A) fm->talkPressed = 1;
-      if (pb & PAD_UP) fm->upPressed = 1;
-      if (pb & PAD_DOWN) fm->downPressed = 1;
-      if (pb & PAD_LEFT) fm->leftPressed = 1;
-      if (pb & PAD_RIGHT) fm->rightPressed = 1;
       if (k == SDLK_F8) fm->battleEndReq = 1;                 // consumed only while battlePhase (below)
-      if (pb & PAD_A) fm->nmType = 1;                         // A: type the highlighted key
-      if (pb & PAD_ST) fm->nmOk = 1;                          // Start: confirm the name
-      if (pb & PAD_B) fm->nmDel = 1;                          // B: backspace
+      // The pad buttons this key is bound to (settings.h). The pad word is the level fieldKeyPad reads; a key that went
+      // down and up again inside the frame has no level left, and is in the word through this.
+      fm->padTap |= fieldKeyPadOf(fm->e.key.keysym.scancode);
     }
   }
 }
@@ -383,12 +368,12 @@ void fieldDecisionFrame(FieldMain* fm) {
 
 // main()'s frame loop, the block under `if (fm->walkPipe)`: moved out unchanged (D8).
 void fieldWalkPipeFrame(FieldMain* fm) {
-  // The harness's key for this frame, as one `H<mask>` token's frame: `first` is the token's first frame (the key
-  // changed), which raises the edges a token start raises. Asked once per frame number; a frame number seen again
-  // keeps its key and its `first`, as a token's frame does.
-  static int wpLast = -1; static unsigned wpHm = 0; static int wpFirst = 0;
+  // The harness's key for this frame, as one `H<mask>` token's frame (`<hex mask> <first>`; `first`, the token's first
+  // frame, is not needed: what is new in the word is the pad latch's business). Asked once per frame number; a frame
+  // number seen again keeps its key.
+  static int wpLast = -1; static unsigned wpHm = 0;
   if (fm->frameNo != wpLast) {
-    char buf[64] = { 0 }; unsigned hm = 0; int fi = 0;
+    char buf[64] = { 0 }; unsigned hm = 0;
     printf("wk %d\n", fm->frameNo); fflush(stdout);
     // `P <addr> <hex bytes>` lines first: the harness writes the field's WRAM (a flat $7E/$7F address) before the key.
     // `S <path>`: the debug snapshot F5 writes (the scene + `<path>.apu`, the SPC), for `--loadstate`.
@@ -412,20 +397,14 @@ void fieldWalkPipeFrame(FieldMain* fm) {
       buf[0] = 0;
     }
     if (buf[0] == 'E') { if (g_wsEndAt < 0) g_wsEndAt = fm->frameNo; }   // `E`: the keys are spent (CT_DUMPWRAM_AT=end)
-    else if (buf[0]) sscanf(buf, "%x %d", &hm, &fi);
-    wpLast = fm->frameNo; wpHm = hm; wpFirst = fi;
+    else if (buf[0]) sscanf(buf, "%x", &hm);
+    wpLast = fm->frameNo; wpHm = hm;
   }
-  unsigned hm = wpHm; int first = wpFirst;
+  unsigned hm = wpHm;
   if (hm) {
     fm->wsMask = (uint16_t)hm;
     if (hm & 0x080) fm->wsDx = 1; else if (hm & 0x040) fm->wsDx = -1;
     if (hm & 0x020) fm->wsDy = 1; else if (hm & 0x010) fm->wsDy = -1;
-    if (first) { if (hm & 0x010) fm->upPressed = 1;   if (hm & 0x020) fm->downPressed = 1;
-                 if (hm & 0x040) fm->leftPressed = 1; if (hm & 0x080) fm->rightPressed = 1; }
-    if (hm & 0x100) { fm->wsAHeld = 1; if (first) fm->talkPressed = 1; }
-    if (first && (hm & 0x001)) fm->wsB = 1;
-    if (first && (hm & 0x008)) fm->wsStart = 1;
-    if (first && (hm & 0x200)) fm->wsMenu = 1;
   }
 }
 

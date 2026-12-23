@@ -138,9 +138,9 @@ void fieldLockOracleFrame(FieldMain* fm) {
   }
 }
 
-// main()'s frame loop: the A press's talk scan (C0/1AAC). Moved out unchanged (D8).
+// main()'s frame loop: the Confirm press's talk scan (C0/1AAC `LDA $F6 / BIT #80`). Moved out unchanged (D8).
 void fieldTalkFrame(FieldMain* fm) {
-  if (fm->talkPressed && fm->f.vm && fm->nameId < 0 && !fm->atbGate && !fm->gameOver && fm->mlBody) {  // (talk suppressed while naming / the ATB selector / game-over)
+  if ((fm->padNew & CT_PAD_CONFIRM) && fm->f.vm && fm->nameId < 0 && !fm->atbGate && !fm->gameOver && fm->mlBody) {  // (talk suppressed while naming / the ATB selector / game-over)
     // 1ABD `INX / STX $34`: spent, and not gated on $0162 (C0/1AAC is not the cursor arm's caller C0/1927). 1AB4 tests
     // $0134 alone, so a latch a box left at FFFF swallows the next A wherever it falls (1AC0 RTS) -- only from the
     // field's main loop: a fight runs bank CD and the latch stands. field_textbox_a_press.md.
