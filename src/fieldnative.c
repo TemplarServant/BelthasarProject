@@ -254,12 +254,24 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
           }
         }
       }
-      // ...and in it, where no sub pixel was the operand, the fixed colour where the pixel's layer has its math bit
-      if (colIn && !(subMixed && sprPal == 0xFF)) {
-        int on;
-        if (sprPal != 0xFF) on = (fx->colMath & 0x10) && sprPal >= 4;
-        else { int lay = capFront ? BL3 : mtFull >= 0 ? bitOf[mtFull] : 0; on = lay ? (fx->colMath & lay) != 0 : (fx->colMath & 0x20) != 0; }
-        if (on)
+      // the sprites' math, as fieldColWindowApply: palettes 4-7, window or not, with the sub screen's pixel where there is one;
+      // the map's, inside the window: where no sub pixel was the operand, the fixed colour if the layer has its math bit
+      if (sprPal != 0xFF) {
+        if (fx && fx->objMath && sprPal >= 4 && !(fx->objPrevent == 3 || (fx->objPrevent == 1 && !colIn) || (fx->objPrevent == 2 && colIn))) {
+          int su = -1;
+          if (fx->objSub) for (int i = 5; i >= 0; i--) if ((subT & bitOf[i]) && cv[i]) { su = i; break; }
+          const uint8_t* s = su >= 0 ? lrow[su] + tab[su * W + X] * 3 : NULL;
+          for (int ch = 0; ch < 3; ch++) {
+            int c5 = c[ch] >> 3, v = fx->objSelf ? c5 : s ? s[ch] >> 3 : fx->colFix[ch], r = (fx->colMath & 0x80) ? c5 - v : c5 + v;
+            if (fx->objSelf || s ? fx->colMath & 0x40 : fx->colHalf) r >>= 1;
+            if (r > 31) r = 31;
+            if (r < 0) r = 0;
+            c[ch] = (uint8_t)((r << 3) | (r >> 2));
+          }
+        }
+      } else if (colIn && !subMixed) {
+        const int lay = capFront ? BL3 : mtFull >= 0 ? bitOf[mtFull] : 0;
+        if (lay ? (fx->colMath & lay) != 0 : (fx->colMath & 0x20) != 0)
           for (int ch = 0; ch < 3; ch++) {
             int c5 = c[ch] >> 3, r = (fx->colMath & 0x80) ? c5 - fx->colFix[ch] : c5 + fx->colFix[ch];
             if (fx->colHalf) r >>= 1;

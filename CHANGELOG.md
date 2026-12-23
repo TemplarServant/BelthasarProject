@@ -41,7 +41,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   and a figure in the Denadoro Mountains walk out of it instead of vanishing, and Truce Canyon's bird is there from the start (#50).
 - Something a scene has recoloured no longer changes colour at the edge of the original view: a sparkle in Magus's castle, two on Mt. Woe,
   and the Sun Keep's stone (#404).
+- Figures beside the original view take the scene's light, as in the middle: the coloured lights of the fair at night stopped at them
+  (#421). Two that overlap there are no longer drawn in the wrong order (#423).
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
+- With the frames between on, on a display faster than 60 Hz, a scene's light falls on the figures too: the lights of the fair
+  at night, those of Frog's Burrow and of the Sun Keep of 65,000,000 B.C. They were left out of it. In the last talk at
+  Leene Square the background no longer takes the light twice (#422).
 
 ### Battle
 - After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
@@ -49,9 +54,19 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - When a line holds more sprites than the console can draw, a damage number loses its first digit there, not its last.
 - The screen takes the room's tint for the moment the fight's exit loads the field's song, as on the cartridge.
 
+### Mods
+- Art packs: a folder of PNG pictures shown in place of the field's figures, at up to four times the original resolution
+  (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
+  copy as a pack to draw on. In as many colours as you like, soft edges included. For now with the widescreen and the frames between off
+  ([docs/ART_PACKS.md](docs/ART_PACKS.md)).
+- Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
+  are drawn past the SNES's edge; until now they were shown at the game's own rate.
+
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).
+- Tests: a planted fault whose text is no longer in one place of its file turns the quick tier red, one cut by the time limit
+  no longer counts as caught, and the Windows build checks the SDL2 download before it unpacks it.
 
 ## [0.37.0-preview] - 2026-12-20
 

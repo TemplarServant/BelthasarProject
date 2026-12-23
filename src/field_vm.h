@@ -188,6 +188,7 @@ enum {
   FV_EDGE_CROSS_UP            = 0x1D75,   // this frame's 8-px crossings upward: 1 BG1 (C0/94DF), bit 1 BG2 / bit 2 BG3 (TSB, C0/95AF / 975F); zeroed at C0/93E1's head; C0/98C1 builds the rows on it
   FV_EDGE_CROSS_RIGHT         = 0x1D76,   // this frame's 8-px crossings to the right: 1 BG1 (C0/944B), bit 1 BG2 (C0/9529 `LDA #02 / TSB $76`) / bit 2 BG3 (C0/96D1); zeroed at C0/93E1's head; C0/979B builds the columns on it
   FV_EDGE_CROSS_LEFT          = 0x1D77,   // this frame's 8-px crossings to the left: 1 BG1 (C0/947D), bit 1 BG2 / bit 2 BG3 (TSB, C0/9545 / 96ED); zeroed at C0/93E1's head; C0/97FD builds the columns on it
+  FV_CAM_STEPS_Y              = 0x1D89,   // the lines the camera went down since the entry (word, signed; field_camera_unification.md): C0/94AD / 94DF step it, C0/AB45 takes its low 3 bits for the objects' screen Y
   FV_BG2_PHASE_X              = 0x1D94,   // BG2's X phase (0..15; 0..31 in the half-camera mode C0/95E3): C0/950F / 9545 step it a pixel and flag $1D76 / $1D77 at the 07 / 0F crossings
   FV_BG3_PHASE_X              = 0x1D95,   // BG3's X phase (0..15): C0/96B7 / 96ED step it a pixel and flag $1D76 / $1D77 at the 07 / 0F crossings
   FV_BG2_PHASE_Y              = 0x1D97,   // BG2's Y phase (0..15; 0..31 in the half-camera mode C0/964D): C0/9579 / 95AF step it a pixel and flag $1D74 / $1D75 at the crossings

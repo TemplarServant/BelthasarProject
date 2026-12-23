@@ -91,6 +91,7 @@
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "ct_owobj.h"        // (the placard is an overworld object)
+#include "artpack.h"        // CtArtData: the data the packs' export reads (a mod)
 #include "field_modes.h"
 #include "field_treasure.h"
 #include "field_window.h"
@@ -753,7 +754,8 @@ int g_bObjPalCur = -1;
 CtMotFrame* g_mot;
 int g_motOwn;
 CtMotFrame g_motBuf[2];                   // this frame's record and the previous one's (hostPresent swaps them)
-static CtHdFrame* g_hostHd;               // the replaced figures of the frame being presented (a mod), or NULL
+static CtHdFrame* g_hostHd;               // the replaced figures of the frame last presented (a mod), or NULL...
+static const CtMotFrame* g_hostHdMot;     // ...and its owners
 static CtFrameMap g_frameMap;             // the frame's map part (frame.h): fieldFrameMapFill, once a frame
 int g_motIdx;
 int g_motViewX;                           // the 256-wide view's left in this frame's picture (the widescreen's sides)
@@ -880,6 +882,7 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
   int k = g_hostInteractive ? CtSettingsGet()->renderScale : 1;
   if (k < 1) k = 1; if (k > 4) k = 4;
   if (interp && k == 1) k = 4;                     // (between two frames a whole pixel is too coarse a step)
+  if (CtHdScale() > k) k = CtHdScale();            // (an art pack, a mod: a picture that can show its art)
   const int tallH = hostPicH() > CAMH && hostPicH() - CAMH <= CAMH && !tallNoTitle() ? hostPicH() : CAMH;
   if (g_hostTi && (k > 1 || hostWideW() > CAMW || t < 256 || tallH > CAMH)) {
     int W = hostWideW();
@@ -913,7 +916,8 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
     fb = g_hostSeqBuf; w = CAMW + 2 * g_seqRecs[g_seqRecIdx].side;
   }
   fb = hostFitWidth(fb, &w);
-  if (k == 1) { hostUpload(pr, fb, w, CAMH); return; }
+  const int hd = g_hostHd && !interp && t >= 256 && w == CAMW;
+  if (k == 1 && !hd) { hostUpload(pr, fb, w, CAMH); return; }
   size_t n = (size_t)w * k * CAMH * k * 3;
   if (g_hostPicN < n) { free(g_hostPic); g_hostPic = (uint8_t*)malloc(n); g_hostPicN = g_hostPic ? n : 0; }
   if (!g_hostPic) { hostUpload(pr, fb, w, CAMH); return; }
@@ -925,7 +929,7 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
                                                            owRasterNative(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic))))
     CtMotRaster(&g_motBuf[g_motIdx], &g_motBuf[g_motIdx ^ 1], fb, w, t, k, g_hostPic);
   g_ctMotNoFrac = noFrac;
-  if (g_hostHd && !interp && t >= 256 && w == CAMW) CtHdDraw(g_hostHd, &g_motBuf[g_motIdx], k, g_hostPic);
+  if (hd) CtHdDraw(g_hostHd, g_hostHdMot, k, g_hostPic);
   hostUpload(pr, g_hostPic, w * k, CAMH * k);
 }
 static void hostUploadPicture(CtPresenter* pr, const uint8_t* fb) { hostUploadPictureAt(pr, fb, CAMW, 256, 0); }
@@ -1180,10 +1184,10 @@ static void hostSeqNext(int interp) {
   g_seqRecIdx ^= 1; g_seqRecs[g_seqRecIdx].valid = 0;
   g_seqPicRec = (interp || g_seqChk > 0) ? &g_seqRecs[g_seqRecIdx] : NULL;
 }
-// The frame is presented: the next one records into the other buffers, and this one's replaced figures go with it.
+// The frame is presented: the next one records into the other buffers. (This one's replaced figures stay until then: the
+// F1 overlay shows the same picture again.)
 static void hostFrameDone(int interp) {
   g_motIdx ^= 1;
-  g_hostHd = NULL;
   hostSeqNext(interp);
 }
 void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
@@ -1206,7 +1210,9 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   if (!motion || cur->w != w) cur->valid = 0;
   CtMotFit(cur);                                   // the self-scrolling layers' continuous offsets
   { static int nc = -1; static long ncFrames, ncBad, ncPx; static int ncDumped;   // CT_NATIVECHECK=1 (check): the native
-    if (nc < 0) nc = getenv("CT_NATIVECHECK") ? 1 : 0;                         //   drawer at t = 256, 1x == the frame
+    static int ncFrom;                                                         //   drawer at t = 256, 1x == the frame
+    if (nc < 0) { const char* e = getenv("CT_NATIVECHECK"); nc = e != NULL; e = e ? strchr(e, '@') : NULL; ncFrom = e ? atoi(e + 1) : 0; }
+    const int ncOn = nc && frameNo >= ncFrom;      // (1@N: from the present N on)
     static uint8_t nb[FIELD_WMAX * CAMH * 3];
     { static int cen = -1; if (cen < 0) cen = getenv("CT_NATIVE_CENSUS") ? 1 : 0;   // (probe) how each frame's in-betweens
       if (cen) {                                                                     //   would be drawn, per scene, at exit
@@ -1233,8 +1239,8 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
       if (kind >= 0) { ms[kind] += hostNowMs() - t0;
         if (++n[kind] % 200 == 0) printf("native-bench: %s %d wide, %.2f ms a draw (%ld draws)\n", kind ? "overworld" : "field", w, ms[kind] / n[kind], n[kind]); }
     }
-    if (nc) g_ctMotNoFrac = 1;                      // (the drawers' own fidelity: the frame's whole places, no continuous ones)
-    if (nc && cur->valid && !cur->native && cur->owNative && owRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
+    if (ncOn) g_ctMotNoFrac = 1;                    // (the drawers' own fidelity: the frame's whole places, no continuous ones)
+    if (ncOn && cur->valid && !cur->native && cur->owNative && owRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
       static long owFrames, owBad, owPx;              // (the overworld's, apart: the field's line keeps its own count)
       long d = 0; for (int i = 0; i < w * CAMH; i++) if (memcmp(nb + i * 3, fb + i * 3, 3)) d++;
       owFrames++; if (d) { owBad++; owPx += d; }
@@ -1245,14 +1251,14 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
         if (pf) { fprintf(pf, "P6 %d %d 255 ", w, CAMH); fwrite(fb, 1, (size_t)w * CAMH * 3, pf); fclose(pf); } }
       if (owFrames % 100 == 0) printf("nativecheck-ow: %ld frames, %ld differ, %ld px\n", owFrames, owBad, owPx);
     }
-    if (nc && cur->valid && cur->native && CtFieldRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
+    if (ncOn && cur->valid && cur->native && CtFieldRasterNative(cur, &g_motBuf[g_motIdx ^ 1], fb, w, 256, 1, nb)) {
       long d = 0; for (int i = 0; i < w * CAMH; i++) if (memcmp(nb + i * 3, fb + i * 3, 3)) d++;
       ncFrames++; if (d) { ncBad++; ncPx += d; }
       if (cur->nativeFx) {                             // (the frames with the iris / colour window / caption plane, apart too)
         static long fxFrames, fxBad, fxPx; const CtFieldNativeFx* fx = (const CtFieldNativeFx*)cur->nativeFx;
         fxFrames++; if (d) { fxBad++; fxPx += d; }
-        if (fxFrames % 100 == 0) printf("nativecheck-fx: %ld frames (iris %d colour %d caption %d now), %ld differ, %ld px\n",
-                                        fxFrames, fx->irisOn, fx->colOn, fx->capOn, fxBad, fxPx); }
+        if (fxFrames % 100 == 0) printf("nativecheck-fx: %ld frames (iris %d colour %d caption %d sprites %d now), %ld differ, %ld px\n",
+                                        fxFrames, fx->irisOn, fx->colOn, fx->capOn, fx->objMath, fxBad, fxPx); }
       if (d && nc && getenv("CT_NATIVECHECK")[0] == '2') printf("nativediff: f%d scene %X px %ld\n", frameNo, cur->scene, d);
       { const char* ds = getenv("CT_NATIVEDUMP_SCENE"); if (ds && (int)strtol(ds, NULL, 16) != cur->scene) d = d ? -d : 0; }
       if (d > 0 && !ncDumped && ncBad >= 1) { ncDumped = 1;
@@ -1273,9 +1279,9 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
           printf("\n"); } }
       if (ncFrames % 500 == 0) printf("nativecheck: %ld frames, %ld differ, %ld px\n", ncFrames, ncBad, ncPx);
     }
-    if (nc) g_ctMotNoFrac = 0; }
+    if (ncOn) g_ctMotNoFrac = 0; }
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
-  { CtHdFrame* hd = CtHdGet(); g_hostHd = hd && hd->on && !hd->ref && cur->valid ? hd : NULL; if (hd) hd->on = 0; }
+  { CtHdFrame* hd = CtHdGet(); g_hostHd = hd && hd->on && !hd->ref && cur->valid ? hd : NULL; g_hostHdMot = cur; if (hd) hd->on = 0; }
   int interp = hostInterp(pr), presents = 0;
   hostSeqFrame(cur, fb, w, interp, frameNo - 1);
   if (g_hostSkipPresent) { g_hostPresentSkips++; hostUploadPictureAt(pr, fb, w, 256, 0); hostUpShot(frameNo - 1); hostFrameDone(interp); return; }
@@ -1651,6 +1657,7 @@ int main(int argc, char** argv) {
     if (launcherStatus) return launcherStatus == 2 ? 0 : launcherStatus; }
 #endif
   dbgInit();                                     // cache the debug env flags (hot loops read dbg.*)
+  { const int art = fieldModeArt(argc, argv); if (art >= 0) return art; }   // (an art pack's files: they need no tables)
 #ifdef CT_DATAFREE
   // A data-free build holds the generated tables as zeroed storage: fill them from the pack made from the player's
   // ROM before anything reads one (src/datapack.h, docs/ROM.md). A pack that does not match this build is refused.
@@ -1689,6 +1696,7 @@ int main(int argc, char** argv) {
   uint8_t gmem[0x200] = {0}; fm->haveFlags = 0;
   fieldStoryFlagsSetup(fm, gmem);                 // the story flags and the start (D8: fieldStoryFlagsSetup)
   if (!fm->datpath || !CtAssetsOpen(&fm->assets, fm->datpath)) { printf("FAIL: cannot open assets '%s'\n", fm->datpath ? fm->datpath : "(none)"); return 2; }
+  CtArtData(fm->datpath);
   fieldLoadUiAssets(fm);                          // the font, windows, naming and menu sprites (D8: fieldLoadUiAssets)
   if (fm->sprTest) {
     return fieldModeSprTest(fm);   // the --sprtest headless mode (moved out of main() unchanged, D8)
@@ -3211,6 +3219,7 @@ int main(int argc, char** argv) {
     if (fm->f.vm && !fm->battlePhase) CtMotEngine(fm->mot, CtSceneMem7E(fm->f.vm), fm->romCamX, fm->romCamY);   // (the engine's fractions)
     memset(fm->fb, 0, (size_t)g_fw * CAMH * 3);
     memset(fm->front, 0, (size_t)g_fw * CAMH);
+    CtArtPackTrim();
     CtHdFrame* const hd = CtHdGet();                       // (the replaced figures, a mod: NULL when off)
     if (hd) hd->on = 0;
     if (fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);   // (a side installed this frame: the picture's tables, to the HUD)
@@ -3490,12 +3499,14 @@ int main(int argc, char** argv) {
         motLayers[g_motIdx].cut = fm->wideW > CAMW ? map->edge.cut : 0;
         motLayers[g_motIdx].cutL = map->edge.cutL; motLayers[g_motIdx].cutR = map->edge.cutR;
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;
-        if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.colOn) {     // ...and what is composed over them: the iris, the colour window, the captions
+        if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.colOn || g_frameWin.colObjMath) {   // ...and what is composed over them: the iris, the colour window, the sprites' colour math, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];
           fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->colOn = g_frameWin.colOn; fx->capOn = g_frameCaption.on;
           if (g_frameWin.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frameWin.bgL[y]; fx->irisR[y] = g_frameWin.bgR[y]; }
-          if (g_frameWin.colOn) { for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
-                            fx->colMath = g_frameWin.colMath; fx->colHalf = g_frameWin.colHalf; memcpy(fx->colFix, g_frameWin.colFix, 3); }
+          if (g_frameWin.colOn) for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
+          fx->colMath = g_frameWin.colMath; fx->colHalf = g_frameWin.colHalf; memcpy(fx->colFix, g_frameWin.colFix, 3);
+          fx->objMath = g_frameWin.colObjMath; fx->objPrevent = g_frameWin.colPrevent;
+          fx->objSub = g_frameWin.colAddSub; fx->objSelf = g_frameWin.colAddSub && g_frameWin.colObjOnSub;
           if (g_frameCaption.on) fieldCaptionPlaneImage(&g_frameCaption, &g_framePalette, fx);
           fm->mot->nativeFx = fx;
         } } }
