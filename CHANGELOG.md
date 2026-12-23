@@ -53,6 +53,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   Leene Square the background no longer takes the light twice (#422). Where Lavos wakes, the moon shows only inside its
   circle, and the black disc covers the sun (#429).
 
+### Endings
+- The developers' room now ends: once everyone in its last room has talked, the fast credits roll and "The End" stays,
+  as on the cartridge. The game stopped on a held screen there.
+- "The End" of the main ending plays its last song, half a minute in: it stayed silent.
+
 ### Battle
 - After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
   the cartridge; it stayed on until the party left the room.
