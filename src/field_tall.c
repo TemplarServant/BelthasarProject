@@ -249,7 +249,8 @@ int fieldTallViewY(const Field* f, int H, int camy) {
 // sheets, picture only. An object the ROM draws this frame (its draw gate, actorAf; the lead's $0F01) shows the frame
 // the view shows, so a sprite crossing the view's edge goes on whole; one outside the ROM's window ($1B00 bit 7 clear:
 // C0/A88D latches only near the view) is animated by its own playback (tallPlay), as the sides' are, and nothing is
-// written. Its colours are its OBJ palette row ($0F81,X), its halves' priorities the stored pair $0C00 / $0C01: a
+// written. Its colours are its OBJ palette row ($0F81,X), or outside that window those the mods keep for it (fieldWideObjRow);
+// its halves' priorities the stored pair $0C00 / $0C01: a
 // priority-0/1 half loses to BG1/BG2 where the bake's level says so (the stencil), and BG1/BG2's priority tiles and
 // BG3's priority-1 pixels go back over a sprite after (the foreground pass) unless a priority-3 half is in front. The
 // order: the OAM priority group, then Y (the draw list of the view is the ROM's; past it this is the port's own).
@@ -288,8 +289,8 @@ void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
       const int o = ord[q];
       int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
       int af = fieldWideObjFrame(o);                   // (beside the view too: the frame the sides show)
-      const int own = !pl || af >= 0;                  // (its palette row is allocated as it latches, C0/71BC: until then
-                                                       //  the sheet's colours, as in the sides)
+      const int own = !pl || af >= 0;                  // (outside the ROM's window its palette row is not its own: the
+                                                       //  colours the sides draw it in, fieldWideObjRow)
       if (af < 0 && pl) af = o == fm->pObj ? (w7[0x0F01 + o * 2] != 0xFF ? w7[0x0F01 + o * 2] : 0) : fm->actorAf[o];
       if (af < 0) {                                    // (outside the ROM's window: picture only)
         int am, ai, ail, alp, ast, agen = CtSceneActorAnim(fm->f.vm, o, &am, &ai, &ail, &alp, &ast);
@@ -325,7 +326,7 @@ void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows
   for (int q = 0; q < so->n; q++) {
     const CtFrameSheetObj* e = &so->e[q];
     drawSprite(&fm->assets, band, fm->sidx, fm->spal, e->spr, e->af, e->x - cx, e->y - by, front, e->topPrio, e->botPrio,
-               drawn, e->pal < 0 ? NULL : g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
+               drawn, e->pal < 0 ? fieldWideObjRow(e->obj) : g_fieldCgram + 0x100 + e->pal * 32, &st, &bw);
   }
   g_fw = fw0; g_mot = mot0; g_bObjPalMask = palMask0; g_objSubOn = subOn0;
   const CtFrameEdge* e = &map->edge;

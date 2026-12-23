@@ -52,6 +52,22 @@ static const SideScene kSideScenes[] = {
   // Denadoro: the figure on the ledge walks off to the left.
   { 0x091, 9, SIDE_LEAVES, 9, 0x0308, TO_LEFT, 32, 0, 0, 0 },
 };
+// The objects whose own loop recolours them at every pass. Until the ROM latches them they have no row of their own
+// ($0F81,X is 0: the op works on OBJ row 0), and they came near in other colours than the ones they have in the view.
+// Mt. Woe's two sparkles, at one level; the Sun Keep's stone in its four ages, up and down (the rise's op stands here: the
+// level is its record's, src/field_flow.c).
+static const struct { uint16_t loc; uint8_t obj, op[5]; } kTinted[] = {
+  { 0x188, 15, { 0x88, 0x44, 0x0F, 0xFF, 0x01 } },   // 0219-0242
+  { 0x189, 12, { 0x88, 0x44, 0x0F, 0xFF, 0x01 } },   // 011D-0146
+  { 0x040, 8, { 0x88, 0x40, 0x0F, 0x08, 0x08 } },    // 0104-0113, 0124-0133, 0137-0146
+  { 0x0BF, 8, { 0x88, 0x40, 0x0F, 0x04, 0x08 } },    // 0049-0059
+  { 0x0FD, 8, { 0x88, 0x40, 0x0F, 0x04, 0x0F } },    // 0045-0055
+  { 0x0FF, 8, { 0x88, 0x40, 0x0F, 0x0F, 0x08 } },    // 010E-0125
+};
+const uint8_t* fieldWideSceneTint(int loc, int o) {
+  for (int k = 0; k < (int)(sizeof kTinted / sizeof kTinted[0]); k++) if (kTinted[k].loc == loc && kTinted[k].obj == o) return kTinted[k].op;
+  return NULL;
+}
 enum { SIDE_SCENES = sizeof kSideScenes / sizeof kSideScenes[0] };
 
 typedef struct { int known, ip, on, t, x, y, shown; } SideState;   // x, y: LEAVES, GOES: where it was last shown

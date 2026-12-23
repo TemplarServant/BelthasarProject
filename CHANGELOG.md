@@ -37,6 +37,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Scenes that count on the original screen's edge no longer show it beside the view: the soldiers who arrest Crono, the enemies
   of Heckran's cave and the bones on Zenan Bridge come in from the edge of the picture instead of appearing, a knight, Ozzie
   and a figure in the Denadoro Mountains walk out of it instead of vanishing, and Truce Canyon's bird is there from the start (#50).
+- Something a scene has recoloured no longer changes colour at the edge of the original view: a sparkle in Magus's castle, two on Mt. Woe,
+  and the Sun Keep's stone (#404).
 - In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
 
 ### Battle
