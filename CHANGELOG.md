@@ -63,6 +63,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).
+- Tests: a planted fault whose text is no longer in one place of its file turns the quick tier red, one cut by the time limit
+  no longer counts as caught, and the Windows build checks the SDL2 download before it unpacks it.
 
 ## [0.37.0-preview] - 2026-12-20
 
