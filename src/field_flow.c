@@ -108,7 +108,9 @@
 #include "menu_ram.h"
 #include "world_ram.h"
 
-// main()'s frame loop: the X press that opens the menu (C2/3567, C0/2783). Moved out unchanged (D8).
+// main()'s frame loop: the open of the X menu. On the field the press itself (C0/1920, the edge); on the overworld
+// `$027C` = 5, which the lead's input frame stores (C2/35F3, owLeadSlotVisit), or the Epoch's C2/45BD, or the
+// pterodactyl's C2/4EBE: C2/23CF reads it after the pass.
 void fieldMenuOpenInput(FieldMain* fm) {
   {
     int xHeld = (fieldKeyPad() & PAD_X) ? 1 : 0;
@@ -120,13 +122,9 @@ void fieldMenuOpenInput(FieldMain* fm) {
                                                            // is the oracle's own open window
     int xEdge = xHeld && !fm->prevXBtn;
     fm->prevXBtn = xHeld;
-    int xFire = fm->inWorld ? xHeld : xEdge;                   // C2/3572 held vs C0/1920 edge
+    int xFire = !fm->inWorld && xEdge;                         // C0/1920
     int modGate = fm->inWorld
-        ? (fm->s7[MR_WORLD_LOOP_STATE] == 1)                                // C2/356A CMP #01 -- free roam only. $027C is a
-                                                           //   live state byte: the world
-                                                           //   block writes 1 (the world-init script's op-0x13
-                                                           //   poke, C2/12C8) in free roam and 0 (the C2/2C20
-                                                           //   world-load value) in cutscene mode.
+        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5)                                // C2/23DB
         : (fm->f.vm && CtSceneExplore(fm->f.vm)                    // C0/192F: $011F != 0
            && fm->s7[FR_DECISION_STATE] == 0                               // $0162 == 0
            && fm->s7[0x110] == 0                               // $0110 == 0
@@ -137,16 +135,11 @@ void fieldMenuOpenInput(FieldMain* fm) {
              fm->frameNo, fm->inWorld, fm->f.vm ? CtSceneOffMainLoop(fm->f.vm) : -1, fm->f.vm ? CtSceneSequence(fm->f.vm) : -1,
              fm->f.vm ? CtSceneLoader(fm->f.vm) : -1, fm->f.vm ? CtSceneNaming(fm->f.vm) : -1, fm->f.vm ? CtSceneExplore(fm->f.vm) : -1,
              fm->s7[FR_DECISION_STATE], fm->s7[0x110], fm->fade, fm->battlePhase,
-             (!fm->battlePhase && xFire && !fm->gameOver && fm->menuFb && modGate && !fm->fade && !fm->pendKind) ? "OPEN" : "refused");
-    // In the Epoch the lead's handler is not the poll (C2/3572 is module 0's): the Epoch's own C2/44B7 reads the pad and its
-    // X (C2/45BD) writes the same `$027C = 5` -- so on the map the menu opens on the module-0 poll, or on that store.
-    int owEpochMenu = fm->inWorld && fm->s7[WR_LEAD_MODULE] != 0 && fm->s7[MR_WORLD_LOOP_STATE] == 5;
-    if (fm->inWorld && fm->s7[WR_LEAD_MODULE] != 0) xFire = 0;
-    if (fm->menuPhase == 0 && !fm->battlePhase && (xFire || owEpochMenu) && !fm->gameOver && fm->menuFb
-        && (modGate || owEpochMenu)
+             (!fm->battlePhase && (xFire || fm->inWorld) && !fm->gameOver && fm->menuFb && modGate && !fm->fade && !fm->pendKind) ? "OPEN" : "refused");
+    if (fm->menuPhase == 0 && !fm->battlePhase && (xFire || fm->inWorld) && !fm->gameOver && fm->menuFb && modGate
         && !fm->fade && !fm->pendKind) {                           // engine transfer boundary (see above)
-      fm->menuPhase = 1; fm->menuT = owEpochMenu ? 1 : fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, fm->inWorld);
-      if (owEpochMenu) CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);   // C2/2522-2527, after the pass that stored the 5
+      fm->menuPhase = 1; fm->menuT = fm->inWorld ? 1 : fieldMenuFadeT0(fm->menuTest ? NULL : fm->f.vm, 0);
+      if (fm->inWorld) CtWorldSpawnVm(fm->s7, 0xC2, 0x2EC1);   // C2/2522-2527, after the pass that stored the 5
       fm->menuSaveHoverPanel = -1;
       // C2/99D9 `LDA $0D88 / BNE`: the Config's cursor memory ($0D88, bit 5 of the packed $2990 as C2/9350 packs it;
       // C2/8133 unpacks it at C+15, but the ribbon's option already sets the builder's yields at the switch). Off,
@@ -161,12 +154,8 @@ void fieldMenuOpenInput(FieldMain* fm) {
       if (curMem) fm->menuStatSlot = (fm->s7[MR_EQUIP_MEMBER_ROW] + fm->s7[MR_EQUIP_MEMBER_SCROLL]) % 3;   // (remembered: C2/99EA `LDA $0412 / ADC $0413`)
       fm->menuStat0412 = fm->menuStatDimSlot = fm->menuStatSlot;
                                                            //   enter/back-out and only resets on a ribbon tab change
-      if (fm->inWorld) {
-        fm->s7[MR_WORLD_LOOP_STATE] = 5;                                    // C2/35F3 `LDA #05 / STA $027C` -- the poll's only
-                                                           // effect. The overworld never writes $0407, so the
-                                                           // play clock keeps ticking across the whole menu
-                                                           // (measured: $0407 stays 00 through the open).
-      } else {
+      if (!fm->inWorld) {                                  // (the overworld never writes $0407: its play clock keeps
+                                                           //  ticking across the whole menu)
         // The frame's own tick first: C2/85AE runs in the NMI at this frame's head (the field's call below stands for
         // it), and C0/1946 is the main loop's, after it, so the play clock ($0400) ticks once more before $0407 stops it.
         if (!fm->battlePhase && fm->f.vm && !fm->coldResetHold && fm->seqOpen <= 0 && fm->gwPhase != 3 && !fm->loadFadeEntry)

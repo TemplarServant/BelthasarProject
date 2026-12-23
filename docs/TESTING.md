@@ -1320,6 +1320,13 @@ The fight itself (cartridge f35351-f39421) is not graded -- its exit's length is
 that both come back on the same value (the `free:` line, outside the pin, says how many frames apart). Full tier (~45 s
 with the state cached, ~4 min the first time). Re-pin only when leg 118's pad changes in the route.
 
+### ow-menu-opens-on-the-leads-input-frame-vs-cartridge (`tools/ow_menu_press_cmp.py`)
+
+X on the overworld is read by the lead, on its input frame only (C2/3567, phase 1 of C2:345D): 16 two-frame taps over two
+steps, X held from inside a step through the menu's close, and two taps while an event cell walks the party. The port read
+it in its host on every frame: the menu opened with the lead between two cells, and inside the event. Notes:
+disasm/notes/menu2_overworld_entry.md, "Measured (2026-12-23, issue 425)".
+
 ### leg-window-overworld-menu-after-the-exchange-vs-cartridge (`tools/leg_window_cmp.py overworld-menu-after-the-exchange`)
 
 Leg 137w, 2300 A.D., f700 + 600: the party exchange with Y (f842), then the menu with X (f1184). Graded: `$027C` (05 at the

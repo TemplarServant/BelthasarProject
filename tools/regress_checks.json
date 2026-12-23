@@ -21614,9 +21614,9 @@
       "mutations": [
         {
           "file": "src/field_flow.c",
-          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 1)                                // C2/356A CMP #01 -- free roam only. $027C is a",
-          "replace": "          ? 0 /* MUT: the overworld poll never fires */    // C2/356A CMP #01 -- free roam only. $027C is a",
-          "why": "kills the OVERWORLD arm of the entry gate (C2/356A) -- the menu must stop opening out there, which is the defect this check pins"
+          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5)                                // C2/23DB",
+          "replace": "        ? 0 /* MUT: `$027C` = 5 opens nothing */",
+          "why": "kills the OVERWORLD arm of the entry gate (C2/23DB's dispatch on the 5 the lead's poll stored) -- the menu must stop opening out there, which is the defect this check pins"
         },
         {
           "file": "src/menu.c",
@@ -21625,7 +21625,7 @@
           "why": "drops the `loc >= 0x1F0` arm of the Save gate C2/98A1 -- Save must then REFUSE on the overworld, so saveCanOpen flips to 0 and screen 6 is never entered"
         }
       ],
-      "notes": "THE MENU ON THE OVERWORLD (disasm/notes/menu2_overworld_entry.md). The overworld never runs the field's C0/18D9 handler (--hookpc 1920 from saves/ow_w0.state: visits=0 on every frame, the CPU is always in bank $C2); its poll is the overworld player-object handler substate 1 C2/3567, gated on $027C == 1 (C2/356A), reading the HELD word $00F8, and X (BIT #$0040) does C2/35F3 `LDA #05 / STA $027C` -- which the main loop dispatches into C2/251E, whose tail is the SAME `JSL C2/8000` A=1 the field uses (five call sites in the whole ROM: C0/0D18, C0/1960, C0/19CE, C2/2552, F2/75D0). Before this the engine gated the entire X-menu behind `!inWorld`, so the menu was DEAD on the world map -- and since the Save gate C2/98A1 is `$0100 >= 0x1F0 || $7F01CE bit15`, saving was unreachable anywhere except a field save point. The run walks out of scene 1's front door onto world 0 (loc 0x1F0), opens the menu, tabs LEFT to the Save option and enters it. The gates line reports the two ribbon-level refusals and the module byte they are read against, so a refused Save is distinguishable from a drive script that never got there. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Passes unchanged under the three switches on the final binary: its expect lines are substrings of what the pin regexes now print (the triage listed the pinned lines' grown tails, not a change). ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "THE MENU ON THE OVERWORLD (disasm/notes/menu2_overworld_entry.md). The overworld never runs the field's C0/18D9 handler (--hookpc 1920 from saves/ow_w0.state: visits=0 on every frame, the CPU is always in bank $C2); its poll is the overworld player-object handler substate 1 C2/3567, gated on $027C == 1 (C2/356A), reading the HELD word $00F8, and X (BIT #$0040) does C2/35F3 `LDA #05 / STA $027C` -- which the main loop dispatches into C2/251E, whose tail is the SAME `JSL C2/8000` A=1 the field uses (five call sites in the whole ROM: C0/0D18, C0/1960, C0/19CE, C2/2552, F2/75D0). Before this the engine gated the entire X-menu behind `!inWorld`, so the menu was DEAD on the world map -- and since the Save gate C2/98A1 is `$0100 >= 0x1F0 || $7F01CE bit15`, saving was unreachable anywhere except a field save point. The run walks out of scene 1's front door onto world 0 (loc 0x1F0), opens the menu, tabs LEFT to the Save option and enters it. The gates line reports the two ribbon-level refusals and the module byte they are read against, so a refused Save is distinguishable from a drive script that never got there. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/field.json): Passes unchanged under the three switches on the final binary: its expect lines are substrings of what the pin regexes now print (the triage listed the pinned lines' grown tails, not a change). ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== MUTATION [0] RE-TARGETED 2026-12-23: the poll moved into the lead's visit (issue 425) and the open's gate reads `$027C` = 5; the same arm, killed."
     },
     {
       "name": "field-menu-overworld-resume",
@@ -38640,6 +38640,52 @@
       "notes": "tools/menu_audit_cmp.py's owsave drive: X at 80 (the port's --loadwram seed enters the world through a 44-frame load the cartridge's state is past), L (the ribbon wraps to Save), A, B, B. MEASURED on the logical oracle: `$027C` = 5 at f81, the fade object's force blank (`$001C` = 80) at f97, C2/8000 (`$0A00` = 01, C2:8020) at f101, the first menu NMI (`$0D00` = 1) at f117, `$0D10` 02 at f121 .. 0F at f128; --hdma on the Save screen: `math=07 half=1` over the two non-cursor rows' 32 lines, W1 = 16..239. The close (f302 on) is not graded: the overworld's return (C2/2E72 restore + C2/2C93 rebuild) is still unmodelled (menu_shell_timing.md). ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
     },
     {
+      "name": "ow-menu-opens-on-the-leads-input-frame-vs-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ow_menu_press_cmp.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ow_w0.state",
+        "saves/field_re/ow_w0.lakewram",
+        "saves/downloaded/ctjackie/srm/ch04.srm"
+      ],
+      "expect": [
+        "ow-menu-press: cartridge +1@1A8 - - - - - - +2@1A0 +1@1A0 - - - - - - +2@198",
+        "ow-menu-press: port      +1@1A8 - - - - - - +2@1A0 +1@1A0 - - - - - - +2@198",
+        "ow-menu-press: 0 of 16 taps differ",
+        "ow-menu-press: held: cartridge +5:05 +181:01 +182:05 port +5:05 +181:01 +182:05",
+        "ow-menu-press: event: cartridge +0:00 +32:01 port +0:00 +32:01"
+      ],
+      "timeout_s": 600,
+      "note_pass": "X on the overworld is the lead's own poll: it opens the menu only with the lead on a cell, never inside a step or an event's walk, and a held X opens it again a frame after the close",
+      "notes": "Issue 425, points 1 and 5. C2/3567 (phase 1 of the table C2:345D) is the only frame the lead reads X on: C2/357F `BIT #0040` -> C2/35F3 `$027C` = 5 -> the idle path C2/35B3. The port took X on any frame of free roam, before the pass: over two steps of 8 frames, 16 of 16 two-frame taps opened the menu, 12 of them with the lead between two cells, where it walked on the spot through both fades; the cartridge opens it on 4. During an event cell's walk (`$0280` = 1, the table's second row, no pad read) the port opened it too (+60:05 and +150:05 on the build before). Now X is one of the arms of owLeadSlotVisit (src/host_world.c), next to Y and Select, and the open (src/field_flow.c fieldMenuOpenInput) follows `$027C` = 5 alone, whoever stored it. The drives: walking left from saves/ow_w0.state; the whirlpool's cell by ow_event_cmp.py's save.",
+      "mutations": [
+        {
+          "file": "src/host_world.c",
+          "find": "      uint8_t to = (f8 & 0x0040) ? 0x05                                              // 357F / 35F3: X, the menu",
+          "replace": "      uint8_t to = (f8 & 0x0040) ? 0x00                                              /* MUT: no X arm */",
+          "why": "the lead's poll without its X arm: no press opens the menu"
+        },
+        {
+          "file": "src/host_world.c",
+          "find": "  if (ph0 == 1 && gate) {\n    uint16_t f8",
+          "replace": "  if (gate) {   /* MUT: the arms read inside the step too */\n    uint16_t f8",
+          "why": "the poll on every frame of the step, not on the input frame alone"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5)                                // C2/23DB",
+          "replace": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 || (fm->s7[MR_WORLD_LOOP_STATE] == 1 && xHeld && (fm->s7[MR_WORLD_LOOP_STATE] = 5)))   /* MUT: the host's own poll */",
+          "why": "the poll as it was, before the pass and on any frame: it opens inside a step and inside the event"
+        }
+      ]
+    },
+    {
       "name": "ow-menu-return-rebuilds-the-map-tables-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -46528,12 +46574,12 @@
         "walkex: picture port f805 / cartridge f381 0 px differ"
       ],
       "note_pass": "Y on foot opens the party exchange from the lead's own poll (C2/3605-3614 `$027C = 9` -> C2/251E, mode 5): the overworld's fade, the screen and the way back, pixel for pixel",
-      "notes": "GitHub issue #7 (2026-11-04). Jackie's ch24 on foot (storyline D3), the step of ow-world-map-on-foot-vs-oracle, Y at f60 (CT_HOLDBTN), B 120 frames on (the walkscript's `b`: the menu reads the drive, not CT_HOLDBTN). C2/23DB sends `$027C = 9` to C2/251E, the X menu's block; C2/2545-2552 picks mode 5 for it: the overworld's fade and stash (no C0/011B, no $0407), screen $07 (field.c menuExchOn 3). RESIDUAL, pinned: the close is one frame off (`$027C = 1` at +235 in the port, +234 on the cartridge; the picture at the close's first fade frame). The exit posts the exchange's song down (C2/CC0E `81 08 01 01`) and waits on the SPC, whose driver tick phase is the capture's on the cartridge and the boot's in the port: the cartridge's return moves in pairs of B frames (181/182 -> f295, 183/184 -> f297), the port's on the other parity. Every other picture is 0 px. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== RE-PINNED 2026-12-23: the Y's open was a frame late (its fade began a frame after the pass that stored `$027C = 9`; S0 f523 -> f522), and now `$1C`/`$1D`, `$0D10`, `$0D0C`, `$0F11` read the cartridge's on the same frames from the press to the close (leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge has the same on playthrough leg 137w). The tool compared the menu's pictures at the world's P + 1, which hid that frame; it takes the menus' own P + 2 now (menu2_form_screen.md, \"The frame the picture shows\"): all ten 0 px, the close's first fade frame (34,421 px before) with them. Still pinned: the return a frame off, the song's wait, as above.",
+      "notes": "GitHub issue #7 (2026-11-04). Jackie's ch24 on foot (storyline D3), the step of ow-world-map-on-foot-vs-oracle, Y at f60 (CT_HOLDBTN), B 120 frames on (the walkscript's `b`: the menu reads the drive, not CT_HOLDBTN). C2/23DB sends `$027C = 9` to C2/251E, the X menu's block; C2/2545-2552 picks mode 5 for it: the overworld's fade and stash (no C0/011B, no $0407), screen $07 (field.c menuExchOn 3). RESIDUAL, pinned: the close is one frame off (`$027C = 1` at +235 in the port, +234 on the cartridge; the picture at the close's first fade frame). The exit posts the exchange's song down (C2/CC0E `81 08 01 01`) and waits on the SPC, whose driver tick phase is the capture's on the cartridge and the boot's in the port: the cartridge's return moves in pairs of B frames (181/182 -> f295, 183/184 -> f297), the port's on the other parity. Every other picture is 0 px. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== RE-PINNED 2026-12-23: the Y's open was a frame late (its fade began a frame after the pass that stored `$027C = 9`; S0 f523 -> f522), and now `$1C`/`$1D`, `$0D10`, `$0D0C`, `$0F11` read the cartridge's on the same frames from the press to the close (leg-window-overworld-menu-fades-are-the-worlds-objects-vs-cartridge has the same on playthrough leg 137w). The tool compared the menu's pictures at the world's P + 1, which hid that frame; it takes the menus' own P + 2 now (menu2_form_screen.md, \"The frame the picture shows\"): all ten 0 px, the close's first fade frame (34,421 px before) with them. Still pinned: the return a frame off, the song's wait, as above. ==== MUTATION [0] RE-TARGETED 2026-12-23: X is the arm before it now (issue 425); the same line, killed.",
       "mutations": [
         {
           "file": "src/host_world.c",
-          "find": "      uint8_t to = ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49",
-          "replace": "      uint8_t to = 0 ? 0x09   /* MUT */   // 3584 / 3607 CMP #49",
+          "find": "                 : ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49",
+          "replace": "                 : 0 ? 0x09   /* MUT */   // 3584 / 3607 CMP #49",
           "why": "C2/3584 / 3605: Y on foot (storyline >= 0x49) stores `$027C = 9`, the exchange"
         },
         {

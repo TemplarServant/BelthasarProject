@@ -954,9 +954,10 @@ void owLeadSlotVisit(void* ctx) {
   int up = gate && L->up, down = gate && L->down, left = gate && L->left, right = gate && L->right;
   L->gate = gate;
   // C2/3567's other arms (menu2_overworld_entry.md sec. 2.3): on the input frame (the mover's phase 1) of free roam the
-  // lead reads the held word $00F8 -- A (0x0080, unless `$1B32` is negative: C2/35E5) and X (0x0040, C2/35F3) first,
-  // then Y (0x0001) with the storyline >= 0x49 -> `$027C = 9` (C2/3605-3614), then Select (0x0004) -> `$027C = 6`
-  // (C2/35FC), then the d-pad. Both stores branch to the idle path C2/35B3.
+  // lead reads the held word $00F8 -- A (0x0080, unless `$1B32` is negative: C2/35E5) first, then X (0x0040) -> `$027C =
+  // 5` (C2/35F3), then Y (0x0001) with the storyline >= 0x49 -> `$027C = 9` (C2/3605-3614), then Select (0x0004) ->
+  // `$027C = 6` (C2/35FC), then the d-pad. The three stores branch to the idle path C2/35B3. Inside a step (phase 2)
+  // nothing is read: a press that ends there is lost, one still held is met on the next cell.
   if (ph0 == 1 && gate) {
     uint16_t f8 = (uint16_t)(ram[BR_JOYPAD_HELD_WORD] | (ram[BR_JOYPAD_HELD_WORD + 1] << 8));
     int aArm = (f8 & 0x0080) && !(w->entryLatch & 0x8000);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
@@ -968,8 +969,9 @@ void owLeadSlotVisit(void* ctx) {
     if (aArm && L->enterOk) { CtWorldEntry en;
       if (CtWorldEntryDecode(ram, w->entryLatch, &en) && en.destLoc < 0x1F0) {
         ram[MR_WORLD_LOOP_STATE] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)
-    if (f8 && !aArm && !(f8 & 0x0040)) {
-      uint8_t to = ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49
+    if (f8 && !aArm) {
+      uint8_t to = (f8 & 0x0040) ? 0x05                                              // 357F / 35F3: X, the menu
+                 : ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49
                  : (f8 & 0x0004) ? 0x06 : 0;                                          // 358E BIT #0004
       if (to) { ram[MR_WORLD_LOOP_STATE] = to; up = down = left = right = 0; }
     }

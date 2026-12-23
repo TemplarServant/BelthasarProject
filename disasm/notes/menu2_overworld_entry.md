@@ -187,6 +187,16 @@ Note the tail: after setting `$027C` the handler **branches into the IDLE path**
 the moving bit in `$0028,X`, bumps `$02B1` and runs the anim VM — and returns; the mode switch only takes
 effect at the main loop's next dispatch.
 
+**Measured (2026-12-23, issue 425).** The poll is phase 1 of `C2:345D`; inside the step (phase 2, `C2/36ED`) and on the
+event's row (`3772 / 37A1 / 37BB`, `$0280` = 1) no button is read. Walking left from saves/ow_w0.state, X held for two
+frames from each of 16 successive frames (two steps): the cartridge opens the menu on 4 of them -- the two that meet the
+input frame of each cell, `$0283` = 1A8, 1A0, 1A0, 198 -- and drops the other 12. Held from the middle of a step, X is met
+on the next cell; held through the close, it opens the menu again one frame after `C2/2585`'s 1. Two taps inside the
+whirlpool's event (+60 and +150 of its 265 frames) do nothing. The port polled X in its host, before the pass, on every
+frame of free roam: 16 of 16 opened. It is an arm of the lead's visit now (host_world.c owLeadSlotVisit), and the open
+reads `$027C` = 5 alone (field_flow.c fieldMenuOpenInput), the Epoch's `C2/45BD` and the pterodactyl's `C2/4EBE` included.
+Check: `ow-menu-opens-on-the-leads-input-frame-vs-cartridge` (tools/ow_menu_press_cmp.py).
+
 **Joypad word layout** (measured, §4.3). `$00F0`/`$00F6`/`$00FA` are EDGE words (cleared on the second
 frame of a hold); `$00F2` (CT layout) and `$00F8` (config-REMAPPED layout) are HELD:
 

@@ -590,17 +590,18 @@ if (owResumeFrame) {
   }
   uint8_t ph0 = fm->wd.mv.phase;
   // C2/3567's other arms (disasm/notes/menu2_overworld_entry.md sec. 2.3): on the input frame (phase 1) of free roam
-  // the lead reads the held word $00F8: A (0x0080, unless `$1B32` is negative: C2/35E5) and X (0x0040, C2/35F3)
-  // first, then Y (0x0001, storyline >= 0x49 -> `$027C = 9`, C2/3605-3614), Select (0x0004 -> `$027C = 6`, C2/35FC),
-  // then the d-pad. Both stores branch to the idle path C2/35B3: no step that frame.
+  // the lead reads the held word $00F8: A (0x0080, unless `$1B32` is negative: C2/35E5) first, then X (0x0040 -> `$027C
+  // = 5`, C2/35F3), Y (0x0001, storyline >= 0x49 -> `$027C = 9`, C2/3605-3614), Select (0x0004 -> `$027C = 6`, C2/35FC),
+  // then the d-pad. The stores branch to the idle path C2/35B3: no step that frame.
   if (ph0 == 1 && fm->wd.wram[MR_WORLD_LOOP_STATE] == 1 && !fm->fade && !fm->menuPhase && !fm->owExitWait) {
     uint16_t f8 = (uint16_t)(fm->wd.wram[BR_JOYPAD_HELD_WORD] | (fm->wd.wram[BR_JOYPAD_HELD_WORD + 1] << 8));
     int aArm = (f8 & 0x0080) && !(fm->wd.entryLatch & 0x8000);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
     // C2/35EA-35F1 `LDA #03 / STA $027C`: the entrance is taken here, on the lead's input frame, with A held in $00F8
     // (the level, not a fresh press). Measured on playthrough leg 105: menu2_overworld_entry.md.
     if (aArm) fm->owEnterReq = 1;
-    if (f8 && !aArm && !(f8 & 0x0040)) {
-      uint8_t to = ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49
+    if (f8 && !aArm) {
+      uint8_t to = (f8 & 0x0040) ? 0x05                                              // 357F / 35F3: X, the menu
+                 : ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49
                  : (f8 & 0x0004) ? 0x06 : 0;                                          // 358E BIT #0004
       if (to) { fm->wd.wram[MR_WORLD_LOOP_STATE] = to; wUp = wDown = wLeft = wRight = 0; }
     }
@@ -699,10 +700,7 @@ if (owResumeFrame) {
   CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v);
   wr[0x4C] |= 0x01;                             // C2/033B: the pass is complete, the next NMI may upload
     } }
-  // The main thread after this NMI (C2/23CF: `JSR C2/046E` then the module of `$027C`): the menu's fade-out object, on the
-  // frame the poll stored 5 (C2/23DB -> C2/251E, 2522-2527). An open the port takes a frame after the store (the Y, the
-  // Epoch's X) spawns it there, before the next pass.
-  if (fm->menuPhase == 1 && fm->menuT == 0) CtWorldSpawnVm(wr, 0xC2, 0x2EC1);
+  // (The menu's fade-out object, C2/23DB -> C2/251E, 2522-2527, is spawned after this pass, at the open: fieldMenuOpenInput.)
   if (fm->menuPhase == 3 && fm->menuT == 0x11) wr[MR_WORLD_LOOP_STATE] = 0x01;             // C2/2585, after the 17th NMI of the way back
   // ...and for the time gauge.
   if (fm->owGaugePh == 0 && wr[MR_WORLD_LOOP_STATE] == 0x08) {                        // C2/261D: the fade object, then 18 NMIs
