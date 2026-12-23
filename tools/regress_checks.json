@@ -13853,6 +13853,88 @@
       ]
     },
     {
+      "name": "field-draw-list-rebuilds-the-oam-mirror",
+      "tier": "quick",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "167",
+        "--selftest",
+        "--frames",
+        "300"
+      ],
+      "env": {
+        "CT_DRAWLISTCHECK": "1",
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "TB_AUTOADV": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "drawlist: 301 passes, 4478 objects, 78 refused, 18804 entries (335 changed after their copy): the mirror differs on 0, an owner on 0"
+      ],
+      "pin": [
+        "^drawlist: "
+      ],
+      "timeout_s": 120,
+      "note_pass": "the field's draw list, recorded at the copy, gives back the OAM mirror byte for byte on every pass, refused objects and rewritten records included",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 6. CT_DRAWLISTCHECK rebuilds $0700-$091F after every draw pass from the mirror before it, the pieces as they stood at each object's copy, and the list; and compares each entry's object, frame and piece with the tag table the drawer reads today. The port's own pass against itself: that the pass is the cartridge's is sweepdraw-b271-gate's and field-oam-party-walk-game-vs-cartridge's. Re-pin the counts when the scene's play moves; the two last numbers are 0 or the list is wrong. Scene 167 because it has both hard cases: objects C0/B701 refuses, and records a later object's fifth piece rewrites (C0/B7DD).",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "CtDrawListRefused(obj >> 1); }",
+          "replace": "CtDrawListPlaced(r, obj >> 1, 0, r[0x01DB] | (r[0x01DC] << 8), 4); }   /* MUT */",
+          "why": "C0/B701 SEC -> B30E: a refused object has no entry; recorded with four, it would own the next object's"
+        },
+        {
+          "file": "src/draw_list.c",
+          "find": "      memcpy(want + e * 4, s_chk.piece[e], 4);",
+          "replace": "      pieceOf(r, d->obj, k, want + e * 4);   /* MUT */",
+          "why": "C0/B7DD's fifth piece writes the next record's Y: read at the pass's end, an object already copied shows a byte it never sent"
+        }
+      ]
+    },
+    {
+      "name": "field-draw-list-rebuilds-the-oam-mirror-over-the-attract",
+      "tier": "full",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "433",
+        "--selftest",
+        "--frames",
+        "14000"
+      ],
+      "env": {
+        "CT_DRAWLISTCHECK": "1",
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "TB_AUTOADV": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "drawlist: 5707 passes, 28320 objects, 93 refused, 131664 entries (230 changed after their copy): the mirror differs on 0, an owner on 0"
+      ],
+      "pin": [
+        "^drawlist: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the same over the whole attract demo: 5,707 draw passes",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 6. CT_DRAWLISTCHECK rebuilds $0700-$091F after every draw pass from the mirror before it, the pieces as they stood at each object's copy, and the list; and compares each entry's object, frame and piece with the tag table the drawer reads today. The port's own pass against itself: that the pass is the cartridge's is sweepdraw-b271-gate's and field-oam-party-walk-game-vs-cartridge's. Re-pin the counts when the scene's play moves; the two last numbers are 0 or the list is wrong."
+    },
+    {
       "name": "sweepdraw-b271-gate",
       "argv": [
         "build/ct.exe",
@@ -33079,8 +33161,8 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "g_ctOamTagFrame[k] = cls == 3 ? 0 : held != 0xFF ? (uint8_t)held : r[FV_OBJ_FRAME + obj];",
-          "replace": "g_ctOamTagFrame[k] = g_ctAnimShown[obj >> 1] != 0xFF ? g_ctAnimShown[obj >> 1] : r[FV_OBJ_FRAME + obj];   /* MUT */",
+          "find": "frame = cls == 3 ? 0 : held != 0xFF ? held : r[FV_OBJ_FRAME + obj];",
+          "replace": "frame = g_ctAnimShown[obj >> 1] != 0xFF ? g_ctAnimShown[obj >> 1] : r[FV_OBJ_FRAME + obj];   /* MUT */",
           "why": "The live records of a party back from a fight come from C0/CB0A, not from the drain's template: the last template's frame is the one before the fight."
         },
         {
