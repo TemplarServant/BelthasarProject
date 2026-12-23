@@ -154,7 +154,7 @@ static void artPackRows(CtSettings* s) {
   }
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("A mod: pictures from a folder in \"packs\", next to ct_settings.ini, shown in place of the game's own art.\n"
-                      "For now the characters in the field, at up to 4x the original resolution. What the pack does not have\n"
+                      "The characters in the field and in fights, at up to 4x the original resolution. What the pack does not have\n"
                       "stays as it is. Pick a pack again to read files you have changed. The internal resolution is at least\n"
                       "the pack's. Nothing else in the game changes.");
   ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);

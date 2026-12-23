@@ -91,7 +91,7 @@ void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, const CtFrameSheetObjs* 
   uint8_t done[64] = { 0 };
   int shown = drawn + side->n;
   memset(&f, 0, sizeof f);
-  h->mixed = h->plainK = 0; h->w = g_fw; h->frames++;
+  h->mixed = h->plainK = 0; h->w = g_fw; h->math = NULL; h->frames++;
   h->mix = (CtHdMix){ g_objSubRgb, g_objSubBoth, g_objSubSub, g_objSubHalf };
   memset(h->of, 0, sizeof h->of);
   for (int e = 0; e < CT_HD_OAM; e++) {

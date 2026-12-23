@@ -398,8 +398,8 @@ in the order it plotted them.
   pixels it saw before. These are replay instructions, not OAM entries; they carry no pixels.
 
 **Where recording starts and ends** (src/field_bcompose.c): the list is cleared after the arena and the crit flash.
-The combatants are recorded where they were drawn (after `fieldBootObjSheet`; the boot's `fieldOamDraw` frames record
-none), then the cloud, the bracket and the hand (formerly drawn after the foreground repaint; they read only the host
+The combatants are recorded where they were drawn (after `fieldBootObjSheet`; on the boot's pictures the entries of the
+field's last OAM take their place, `battleBootPieces`, since 2026-12-23), then the cloud, the bracket and the hand (formerly drawn after the foreground repaint; they read only the host
 and the WRAM page, which the repaint does not touch) with the context their draw had (`g_bObjPrioMask` set, `g_mot`
 NULL). `nCmb` marks the combatants' end. Then the backend: `CtFramePiecesLimits` lists every OBJ piece through
 `battleObjCellBegin` mode 1 and runs `battleObjCellLimits` (the old listing walk, which ran the painter a second time
@@ -417,7 +417,7 @@ registrations) runs once a frame as the drawing walk did; the listing walk, whic
 is gone: its only output was the entries' (x, y, size), which the list now gives.
 
 **Not recorded** (no OAM counterpart, sec. 3): the arena, the mosaic, the crit flash, the effect layer, the foreground
-repaint, the HUD and the boxes. The boot's field OAM (`fieldOamDraw`, `CtFrameObjs`) is already a frame part.
+repaint, the HUD and the boxes. The boot's field OAM (`CtFrameObjs`) is a frame part, and its entries are pieces since 2026-12-23.
 
 **Cost.** Memory: 1024 pieces x 320 bytes = 320 KB static (the old listing table stays at 256 entries -- the list's
 first 256 OBJ pieces, as before). Time: one painter run instead of two; the replay adds a 256-pixel copy per piece.
@@ -678,8 +678,7 @@ priority (when the piece keeps one) from the entry. The pieces check reads resol
 
 **What is left as `CtFramePieces` pixels** (`src = CT_PIECE_SRC_OWN`): the painter-only classes of sec. 8 (a corpse's
 dissolve -- the OAM's since sec. 9 --, the status icon, the port's own fallback hurt flash), every piece of a fight with no OBJ VRAM image, the
-battle-shot and the render test; the boot's pictures already draw through the field's `fieldOamDraw` from their own
-`CtFrameObjs`. Next as before: those classes from the OAM, then the list from the OAM alone (the side record shrinks
+battle-shot and the render test; the boot's pictures are pieces of their own `CtFrameObjs` (`battleBootPieces`). Next as before: those classes from the OAM, then the list from the OAM alone (the side record shrinks
 to the marks), then one backend for the field's and the fight's entries.
 
 **Results.** port_ab against the base (#354): 4,546 pictures, 0 differ.
@@ -736,3 +735,19 @@ at f6600, OAM 12 / 21, name 1A8, from the cartridge's state with its VRAM): meas
 to leg 119, a replay of the route from power-on on this clone; not run with this change.
 
 Pinned: battle-pieces-roly-dissolve-from-the-oam-vs-rule-cartridge.
+
+## 10. The pieces name their art (2026-12-23, a mod's need: docs/DECOUPLING_PLAN.md, P6 step 7)
+
+A combatant's cells are the field's: CC/FA45 uploads the 16x16 units of the figure's own field sheet. So each piece carries
+`sheet` (0-6 the party, 0x100 + the enemy's id), `frame` and `unit`, and an art pack drawn for the field serves in fights.
+
+* `frame` is the pose whose tiles the OBJ image holds (`g_bObjPoseUp`, written at the upload), not the pose the walk asks
+  for: the two differ on the pictures between a pose's change and its upload.
+* Check `field-sprite-ids-in-a-fight`: 1,889 figures of the party and 1,182 of enemies over the attract's Zombor fight, all
+  equal to the unit they name. A corpse that dissolves carries no name: its pixels are not a unit's.
+* The boot's pictures: the entries take the field's names; one off the picture is not recorded (the motion record holds 96
+  sprites). The held picture of a lost fight keeps the owners and the names, wide too (`battleMotWiden`).
+* `src/battle_hd.c` decides which figures take other art. Two colour maths on one pixel keep the ROM's art.
+* Between the ROM's frames, a bracket or a number over a figure in a colour the figure also has is taken for the figure by the
+  colours alone; with other art it is not, so there the art's picture is the better one (1-9 px on 18 of 800 pictures of the
+  lost fight), and no check pins that case.

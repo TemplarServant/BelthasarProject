@@ -486,7 +486,7 @@ the tank's head (obj 14) and the Grinder wheel (obj 15), the first battle pictur
 poses through the boot (631 px a picture, both sprite drawers). With the field drawn from OAM the entry keeps the mirror, the
 VRAM image and CGRAM at C0/0918's save (after the queue's flush) and the boot's pictures draw them through fieldOamDraw, each
 entry's OBJ priority stamped for the fight's own foreground pass. Leg 35 f1720 0 px at every offset; the boots already exact
-(legs 74, 61) stay so. (The widescreen keeps the old path.) Check field-picture-boot-shows-the-fields-last-oam-vs-cartridge.
+(legs 74, 61) stay so. (Since 2026-12-23 the entries are the fight's pieces, `battleBootPieces`, on the wide picture too.) Check field-picture-boot-shows-the-fields-last-oam-vs-cartridge.
 
 ## The compose's copy: the main loop's bytes are the frame before's (2026-12-18)
 

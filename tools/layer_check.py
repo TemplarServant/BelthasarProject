@@ -50,7 +50,7 @@ LAYERS = {
         'ct_vm', 'ct_vm_camera', 'ct_vm_follow', 'ct_vm_frame', 'ct_vm_mover', 'ct_vm_objload', 'ct_vm_textbox',
         'ct_vm_window', 'ct_vm_wram', 'ct_vm_priv', 'ct_vbeam', 'field_vm',
         'move', 'draw_list', 'collision', 'player', 'objslot', 'input', 'boot',
-        'battle', 'battle_ai', 'battle_command', 'battle_effects', 'battle_formula', 'battle_hud', 'battle_move',
+        'battle', 'battle_ai', 'battle_command', 'battle_effects', 'battle_fxmix', 'battle_formula', 'battle_hud', 'battle_move',
         'battle_pc', 'battle_script', 'battle_status', 'battle_timing', 'battle_victory', 'battle_walk',
         'battle_internal', 'battle_module', 'battle_ram', 'bank7f_ram', 'menu_ram', 'world_ram', 'field_ram', 'seq_ram', 'sound_port', 'frame', 'battle_rom', 'battle_oam_check',
         'world', 'world_dactyl', 'world_epoch', 'world_map', 'world_vehicle', 'ct_owobj',
@@ -74,7 +74,7 @@ LAYERS = {
         'macos', 'macos_menu', 'macos_paths', 'macos_window', 'android', 'nx', 'touchpad', 'crash_report',
         'crash_report_nx', 'debug_sections', 'omp_policy',
     ],
-    'host': ['field', 'field_*'],
+    'host': ['field', 'field_*', 'battle_hd'],
     'verify': [
         'main', 'main_args', 'harness_*', 'ct_shadow', 'ct_cpu_infra', 'ct_lake_state', 'ct_vm_bridge', 'seq_xlat',
         'seq_ppu', 'viewer', 'ct_world', 'sound/lockstep', 'sound/fuzz', 'sound/mixer_replay', 'sound/mixer_dsp',

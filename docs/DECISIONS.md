@@ -72,6 +72,24 @@ complete."
 - The mandate, the timing rule and the mods' terms (off by default, vanilla byte-identical) are unchanged: this
   delegates the order and the design, not the game's behaviour.
 
+## 2026-12-23: The decoupling plan's sound seam is closed; typed storage waits for a mod that needs it
+
+**Decision (delegated: the owner left the order and the shape of the roadmap's work to the agents).** P4 is done as it
+stands, and P5 does not start.
+
+**Why.**
+- P5's condition is that an extension needs more than the 128 KB image can hold. The survey went through every planned
+  one (art packs, the margins, the extra lines, the frames between, wide menus, another sound backend) and none does.
+- The first candidate, the sound driver's page, would gain nothing: one owner, a closed bank, and the image would stay the
+  truth between calls.
+- P4's mailbox stays in the image because its arguments are sticky in the ROM.
+
+**Consequences.** P5 opens again with an approved mod that wants a 65th object, a fourth party member, a room past 64 x 64
+tiles, or rules in finer coordinates than 1/16 pixel. Its gate must then say where a state the image cannot hold is saved
+(F5 / F9 write a raw image, the save file is the cartridge's 8 KB).
+
+**Where.** [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md) P4 and P5; disasm/notes/p5_storage_survey.md.
+
 ## 2026-12-15: Decouple the engine from the SNES, all the way, before 1.0
 
 **Decision (owner).** The engine moves to the layered shape of [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md) (ports and

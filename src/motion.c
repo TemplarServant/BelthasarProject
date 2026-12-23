@@ -442,6 +442,7 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   }
   if (hd) {
     MotPut to = { out, depth, W, H, cur->bright, sx, sy };
-    for (int e = hd->n - 1; e >= 0; e--) if (hd->s[e].hd) CtHdEach(hd, &hd->s[e], k, motPut, &to);
+    // (a replaced figure's, and the ROM's sprites that move with it: a fight's sparks over a combatant are its own, in front)
+    for (int e = hd->n - 1; e >= 0; e--) if (hd->s[e].hd || CtHdTakes(hd, hd->s[e].tag)) CtHdEach(hd, &hd->s[e], k, motPut, &to);
   }
 }

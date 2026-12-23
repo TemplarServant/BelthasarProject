@@ -33,7 +33,6 @@ typedef struct CtFrameObjs {
   CtFrameObj e[128];
   uint8_t tilePx[512][64];   // the OBJ tiles as colour indexes (0 = clear), row by row
   uint8_t pal[8][16 * 3];    // the OBJ palettes as RGB888
-  uint8_t boot;              // a fight's boot picture: the pieces stamp their priority for the fight's foreground pass
 } CtFrameObjs;
 
 // The field objects a mod draws past the 256 view (the widescreen's sides, the extra lines), where the ROM places no OAM
@@ -326,11 +325,25 @@ typedef struct CtFramePiece {
   int8_t pal;                // its OBJ palette (0..7; -1: none)
   int16_t x, y;              // the entry's top-left on screen (rows already wrapped at 256)
   int32_t owner;             // the frames between's owner of its pixels
+  int16_t sheet;             // the sheet whose art it is, as CtFrameObj.sheet (-1: not a combatant's cell) ...
+  uint8_t frame, unit;       // ...the frame and the unit of it that its tiles hold
   uint8_t src;               // CT_PIECE_SRC_*: where its pixels are
   uint8_t obj;               // ...CT_PIECE_SRC_OBJS: its entry in the fight's CtFrameObjs.e
   uint8_t px[16][16];        // CT_PIECE_SRC_OWN: colour indexes in screen layout (flips and clips applied), 0 = no pixel
   uint8_t rgb[16][3];        // ...and its colours as RGB888
 } CtFramePiece;
+
+// What the screens' colour math makes of a sprite's pixel where it stands: each of its 5-bit channels v becomes
+// (a * v + b) >> half, kept within 0-31.
+typedef struct CtFrameMix { int8_t a, b[3]; uint8_t half; } CtFrameMix;
+static inline void ctFrameMixApply(const CtFrameMix* m, const uint8_t rgb[3], uint8_t out[3]) {
+  for (int z = 0; z < 3; z++) {
+    int v = m->a * (rgb[z] >> 3) + m->b[z];
+    if (m->half) v >>= 1;
+    v = v < 0 ? 0 : v > 31 ? 31 : v;
+    out[z] = (uint8_t)((v << 3) | (v >> 2));
+  }
+}
 
 #define CT_FRAME_PIECES_MAX 1024
 typedef struct CtFramePieces {
