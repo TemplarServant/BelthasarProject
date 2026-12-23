@@ -12,6 +12,7 @@
 
 #include <stdint.h>
 #include "sound_port.h"
+#include "frame.h"
 
 // The overlay's live cells, in the order src/data/title_intro.h seeds them.
 enum {
@@ -25,18 +26,6 @@ enum {
 // what the last command left ($1E03 is persistent RAM, audio_commands.md sec. 10.4).
 // The hook is a CtSoundPort (sound_port.h): `mail` is `STA $1E00+off`, `post` the `JSL $C7:0004` (no page of its own,
 // so mem7E is NULL), `wait` $7E:5AAA's `LDA $2143 / AND #$0F / BEQ`.
-
-// $2123/$2124/$2125: per-layer window enables and the mask logic, in the LakeSnes layer order
-// (BG1..BG4, OBJ, and 5 = the COLOUR window, which $2130's clip/prevent-math modes test).
-typedef struct CtSeqWin { uint8_t w1en, w1inv, w2en, w2inv, logic; } CtSeqWin;
-
-// One HDMA channel's $43x0-$43x7 block, as far as the installer $7E:36CC programs it: DMAP+BBAD, the table
-// address and a bank stored to both $4304 and $4307 (sequence_table.md 7.2). The live walk (table address,
-// repeat count) belongs to the frame being drawn and lives in the render.
-typedef struct CtSeqHdmaCh {
-  uint8_t  dmap, bAdr, aBank, indBank;   // $43x0 / $43x1 / $43x4 / $43x7
-  uint16_t aAdr;                         // $43x2/$43x3 -- where the channel's table starts
-} CtSeqHdmaCh;
 
 typedef struct CtTitleIntro {
   int      frame;                  // ticks since the sequence's own frame 0; -1 = not started
@@ -53,36 +42,15 @@ typedef struct CtTitleIntro {
   uint16_t wave[64];               // $0C00 -- the offset-per-tile table BG1 ripples on
   uint16_t waveTail[64];           // (host mod, no ROM cell) the columns the table pushed off its right end, newest first:
                                    // the ripple past the 32nd column, which only the widescreen's right side shows
-  // (host mod) a slide the script runs on BG1's scroll -- a $8n/$9n loop whose body adds a constant to reg 1 (the TRIGGER
-  // logo's -256 -> -48, 2 px a frame): where it starts and where the loop will leave it. The widescreen stretches it so the
-  // logo comes in from beyond the wider screen's edge and still lands where the ROM puts it.
-  int16_t  slideFrom, slideEnd; uint8_t slideOn;
   uint8_t  anchorLo, anchorHi;     // (host mod) the OAM slots [lo, hi) the copyright block drew this frame -- the widescreen
                                    // anchors them to the screen's right end
   uint8_t  oam[0x220];             // $0700 -- the OAM shadow the tasks draw into
   uint8_t  f[10];                  // $00F0..$00F9 -- the multiply/divide scratch ($F8 is read back)
   uint16_t palShadow[256];         // $2200 -- what the vblank hook DMAs into CGRAM
   uint8_t  job[12][12];            // $0520 -- the ROM's palette-job records (FD/E39C)
-  uint8_t  mode, tm, ts;           // $2105 / $212C / $212D, written straight by the tasks
-  // The rest of the PPU's layer setup, written by a stage's setup. The stages differ (the title: mode 2, BG1 at
-  // $6400/$5000, OBJ at $4000; the credits: mode 0, BG1 at $0400/$0000, OBJ at $0000), so the render reads them.
-  uint8_t  bg1sc, bg2sc, bg12nba, obsel, cgadsub;   // $2107 / $2108 / $210B / $2101 / $2131
-  // The window block and $2130's colour-math modes besides add/sub. The title's setup never writes $2123-$212F,
-  // so they stay zero there.
-  uint8_t  win1l, win1r, win2l, win2r;  // $2126 / $2127 / $2128 / $2129
-  uint8_t  tmw, tsw;                    // $212E / $212F -- which layers the window may clip
-  uint8_t  clipMode, preventMath;       // $2130 bits 7-6 and 5-4
-  uint8_t  addSub, subtract, halfColor; // $2130 bit 1, $2131 bit 7, $2131 bit 6
-  CtSeqWin win[6];                      // $2123 / $2124 / $2125
-  // HDMA. $038C is what the NMI stores into $420C every frame (C3/08FD), so it is the enable mask
-  // the render honours; the channels themselves are installed by $7E:36CC.
-  CtSeqHdmaCh hdma[8];
-  uint8_t  hdmaEnable;             // $038C
-  uint8_t  hram[0x400];            // $7E:F000..$F3FF -- the per-line HDMA data the tasks rebuild
   uint8_t  stage;                  // $0384 & $1F -- which sequence-table entry is running
   uint8_t  page;                   // $0382 -- the credits' page. Note: the common init does not clear
                                    // it, so it walks 1..5 across the attract's five visits.
-  uint16_t vram[0x8000];           // the PPU's VRAM: the boot's fonts, plus what a setup writes
   uint8_t  bri, briPeriod, briCnt; // $038D / $038E / $038F -- the NMI's own $2100 brightness trio
   uint8_t  sndBusy, sndCur, sndReq; // $0388 / $0389 / $038A -- the NMI's own song-change watcher
   uint16_t joy;                    // $0002 -- the frame's auto-read joypad, as C3/0A8E leaves it
@@ -90,27 +58,13 @@ typedef struct CtTitleIntro {
   uint8_t  done;                   // $7E:0000 -- the sequence's done flag: the stage is over
   CtSoundPort snd;                 // where $7E:34AB's and $34C2's commands go
 
-  struct CtTiLatch {                // the vblank latch: the PPU state this frame renders with
-    int16_t  m7[4];                // $211B-$211E
-    uint16_t bg1h, bg1v, bg3h;     // $210D / $210E / $2111
-    uint8_t  bri;                  // $2100 -- $038D, or $80 (forced blank) once it reaches 0
-    uint8_t  oam[0x220];
-    uint16_t cgram[256];
-    uint16_t offs[64];             // BG3's tilemap words -- mode 2 reads them as per-column offsets
-    uint16_t offsTail[64];         // (host mod) waveTail, latched with offs
-    uint8_t  anchorLo, anchorHi;   // (host mod) the OAM slots anchored right, latched with the OAM
-  } l;
+  // The picture. The tasks write the layer setup straight into it, as they write the PPU's registers; the vblank hooks
+  // latch the rest (the matrix, the scrolls, OAM, CGRAM, the offset table, $2100) from the shadows above. A slide the
+  // script runs on BG1's scroll -- a $8n/$9n loop whose body adds a constant to reg 1 (the TRIGGER logo's -256 -> -48,
+  // 2 px a frame) -- is noted there too: the widescreen stretches it, so the logo comes in from beyond the wider screen's
+  // edge and still lands where the ROM puts it.
+  CtFrameTitle pic;
 } CtTitleIntro;
-
-// Debug/test: back the sequence machine's $7E reads (the HDMA descriptor tables) with a real
-// 64 KB page image, so the HDMA walker can be graded against the oracle's scanline trace.
-void CtSeqSetOverlayImage(const unsigned char* page7E);
-
-// One scanline's colour-math state, the fields ct.exe --hdma prints in its scanline trace.
-typedef struct CtSeqLineMath {
-  uint8_t cgadsub, half, sub, fr, fg, fb, tm, ts, mode;
-} CtSeqLineMath;
-int CtSeqHdmaTrace(const CtTitleIntro* t, CtSeqLineMath* out, int maxLines);
 
 void CtTitleIntroReset(CtTitleIntro* t);
 // Open one entry of the sequence table ($7E:3043, sixteen words, eleven distinct routines;
@@ -144,20 +98,5 @@ long CtTitleIntroStageSetupCycles(int stage);
 // walked the brightness to zero and set $7E:0000, which is the frame the stage reboots on.
 int  CtTitleIntroTick(CtTitleIntro* t);
 int  CtTitleIntroFrames(void);          // how many frames the sequence plays before the demo
-// Compose the latched frame into a w*h RGB888 buffer (the engine's 256x224 field frame buffer).
-void CtTitleIntroRender(const CtTitleIntro* t, unsigned char* fb, int w, int h);
-// The host's options (field.c): the same latched frame drawn `w1` columns wide with the SNES's 256 at `x0` (the widescreen),
-// at k x the pixels (the internal resolution), and -- given the previous frame's latch `prev` -- at t/256 of the way
-// from it (the frames between): the mode-7 matrix and its scroll are interpolated and the mode-7 layer is sampled at
-// the sub-pixel, which is the pendulum's swing; sprites and the tiled modes keep their 1x pixel, and only mode 7 extends
-// past the 256 columns (the tiled modes' maps wrap there: black, as a pillarbox). Output: RGB, (w1 * k) x (224 * k).
-// Defined in title_intro_mods.c, which title_intro.c includes at its end.
-void CtTitleIntroRenderEx(const CtTitleIntro* t, const struct CtTiLatch* prev, int t256, unsigned char* out,
-                          int w1, int x0, int k);
-// ...in a picture taller than the 224 lines (a host mod, the display's picture): `top` lines above and `bottom` below them,
-// the game's lines from row top * k. Past the top and bottom only mode 7's plane goes on (each line takes its nearest
-// line's registers; no sprite); the tiled modes leave them black. Output: (w1 * k) x ((224 + top + bottom) * k).
-void CtTitleIntroRenderTall(const CtTitleIntro* t, const struct CtTiLatch* prev, int t256, unsigned char* out,
-                            int w1, int x0, int k, int top, int bottom);
 
 #endif

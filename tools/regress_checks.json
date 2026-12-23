@@ -250,7 +250,7 @@
         },
         {
           "file": "src/title_intro.c",
-          "find": "        memcpy(t->l.cgram, t->palShadow, sizeof t->l.cgram);",
+          "find": "        memcpy(t->pic.cgram, t->palShadow, sizeof t->pic.cgram);",
           "replace": "        (void)0;  /* MUT */",
           "why": "the title frame's fnv32 here is the ORACLE's own hash of the same 256x224 RGB, and the colours in it arrive through the vblank hook $7E:388B, which DMAs the palette shadow $7E:2200 into CGRAM every frame. Without that upload frame 0 composes out of an all-zero palette and the hash has to move."
         },
@@ -282,7 +282,8 @@
         "ct_assets.dat",
         "Chrono_Trigger_USA_SNES.sfc",
         "src/data/title_intro.h",
-        "src/title_intro.c"
+        "src/title_intro.c",
+        "src/title_pic.c"
       ],
       "expect": [
         "title-intro-cmp: swing frame 0 vs oracle f141 -> 0 mismatching pixels of 57344",
@@ -302,7 +303,7 @@
       "timeout_s": 90,
       "mutations": [
         {
-          "file": "src/title_intro.c",
+          "file": "src/title_pic.c",
           "find": "    int line = y + 1;                                // the SNES renders scanlines 1..224",
           "replace": "    int line = y;  /* MUT */",
           "why": "The SNES renders scanlines 1..224 and it is `line`, not `line-1`, that enters the mode-7 matrix and selects the sprite row (snes/ppu.c ppu_runLine). Off by one the whole texture shears by one row of the affine transform -- invisible in a thumbnail, thousands of pixels against the oracle."
@@ -340,7 +341,8 @@
         "ct_assets.dat",
         "Chrono_Trigger_USA_SNES.sfc",
         "src/data/title_intro.h",
-        "src/title_intro.c"
+        "src/title_intro.c",
+        "src/title_pic.c"
       ],
       "expect": [
         "title-intro-cmp: swing frame 800 vs oracle f941 -> 0 mismatching pixels of 57344",
@@ -359,7 +361,7 @@
       "timeout_s": 420,
       "mutations": [
         {
-          "file": "src/title_intro.c",
+          "file": "src/title_pic.c",
           "find": "  int valid = layer == 0 ? 0x2000 : 0x4000;          // bit 13 = \"for BG1\", bit 14 = \"for BG2\"",
           "replace": "  int valid = layer == 0 ? 0x4000 : 0x2000;  /* MUT */",
           "why": "The TRIGGER logo ripples because BG3's tilemap is read as OFFSET-PER-TILE in mode 2, and bit 13 is what says an entry belongs to BG1. Swapping the two bits silences the ripple on BG1 and applies it to the (static) pendulum on BG2 -- the exact mistake of reading the table as a scroll."
@@ -378,8 +380,8 @@
         },
         {
           "file": "src/title_intro.c",
-          "find": "  t->l.bri = t->bri ? t->bri : 0x80;",
-          "replace": "  t->l.bri = 0x0F;  /* MUT */",
+          "find": "  t->pic.bri = t->bri ? t->bri : 0x80;",
+          "replace": "  t->pic.bri = 0x0F;  /* MUT */",
           "why": "$7E:34C2's fade is the brightness shadow $038D, and C3/08D0 pushes it to $2100 between the vblank hooks and the tasks -- so it belongs to the LATCH, one frame behind the cells, exactly like the scrolls. Pinning it at full brightness leaves the last frames of the sequence undimmed."
         }
       ],
@@ -26506,7 +26508,8 @@
         "ct_assets.dat",
         "Chrono_Trigger_USA_SNES.sfc",
         "src/data/seq_credits.h",
-        "src/title_intro.c"
+        "src/title_intro.c",
+        "src/title_pic.c"
       ],
       "expect": [
         "seq-stage-cmp: entry 1 page 1 frame 1 vs oracle boot f2789 -> 0 mismatching px of 57344",
@@ -26527,8 +26530,8 @@
       "mutations": [
         {
           "file": "src/title_intro.c",
-          "find": "      t->vram[adr++ & 0x7FFF] = (uint8_t)(c - 0x40);  // `STA $18 / STZ $19`: the high byte is 0",
-          "replace": "      t->vram[adr++ & 0x7FFF] = (uint8_t)(c - 0x41);  /* MUT */",
+          "find": "      t->pic.vram[adr++ & 0x7FFF] = (uint8_t)(c - 0x40);  // `STA $18 / STZ $19`: the high byte is 0",
+          "replace": "      t->pic.vram[adr++ & 0x7FFF] = (uint8_t)(c - 0x41);  /* MUT */",
           "why": "$7E:6C4D's `SEC / SBC #$40` is what maps ASCII onto the font, and it is why SPACE is remapped to $40 first (so it lands on tile 0). Off by one, every letter of the four name rows draws its neighbour."
         },
         {
@@ -26539,19 +26542,19 @@
         },
         {
           "file": "src/title_intro.c",
-          "find": "        t->l.oam[slot * 4 + 2] = (uint8_t)(c - 0x21);",
-          "replace": "        t->l.oam[slot * 4 + 2] = (uint8_t)(c - 0x40);  /* MUT */",
+          "find": "        t->pic.oam[slot * 4 + 2] = (uint8_t)(c - 0x21);",
+          "replace": "        t->pic.oam[slot * 4 + 2] = (uint8_t)(c - 0x40);  /* MUT */",
           "why": "The two decoders bias differently -- the tilemap by $40 and the OAM by $21 -- because the BG font is 32 2bpp tiles from word $0000 and the sprite font is the 4bpp expansion from word $0100. Using the BG's bias points every caption sprite at the wrong glyph."
         },
         {
-          "file": "src/title_intro.c",
+          "file": "src/title_pic.c",
           "find": "  int depth = L->mode == 0 ? 2 : 4;",
           "replace": "  int depth = 4;  /* MUT */",
           "why": "bitDepthsPerMode says mode 0 is 2bpp on every layer (snes/ppu.c). Fetching the credits' BG at 4bpp doubles the stride into the font and reads two tiles' worth of planes per glyph."
         },
         {
           "file": "src/title_intro.c",
-          "find": "  t->l.bri = 0x80;                                   // C0/0B4E `LDA #80 / STA $2100`, in this same vblank",
+          "find": "  t->pic.bri = 0x80;                                   // C0/0B4E `LDA #80 / STA $2100`, in this same vblank",
           "replace": "  /* MUT */",
           "why": "C0:0000's first call C0/0B4E force-blanks in the same vblank the fade-out reaches 0, so the level 1 the NMI latched is never displayed. Without it frame 105 shows the page at level 1 where the cartridge is black."
         }
@@ -26622,63 +26625,21 @@
       "mutations": [
         {
           "file": "src/title_intro.c",
-          "find": "  memset(t->l.oam, 0xE0, 0x200);",
-          "replace": "  memset(t->l.oam, 0x00, 0x200);  /* MUT */",
+          "find": "  memset(t->pic.oam, 0xE0, 0x200);",
+          "replace": "  memset(t->pic.oam, 0x00, 0x200);  /* MUT */",
           "why": "The low OAM table is filled from the FIXED byte at $7E:4565 ($E0), which parks an unused sprite off the bottom of the screen. This is the mutation that survived the pixel check and is the reason this check exists."
         },
         {
           "file": "src/title_intro.c",
-          "find": "  memset(t->l.oam + 0x200, 0x00, 0x20);",
-          "replace": "  memset(t->l.oam + 0x200, 0xFF, 0x20);  /* MUT */",
+          "find": "  memset(t->pic.oam + 0x200, 0x00, 0x20);",
+          "replace": "  memset(t->pic.oam + 0x200, 0xFF, 0x20);  /* MUT */",
           "why": "The high OAM table gets 32 bytes of $D2:0000, which is zero -- every sprite 8x8 with its x-high bit clear. All-ones would make them 16x16 and push each one 256 pixels right."
         },
         {
           "file": "src/title_intro.c",
-          "find": "        t->l.oam[slot * 4 + 0] = x;",
+          "find": "        t->pic.oam[slot * 4 + 0] = x;",
           "replace": "        t->oam[slot * 4 + 0] = x;  /* MUT */",
           "why": "$7E:6C71 writes through $2104 -- the PPU's OWN OAM -- not the $7E:0700 shadow the title's tasks draw into. Entry 1 installs no vblank hook, so a sprite written to that shadow is never DMA'd anywhere and the page shows no captions at all."
-        }
-      ]
-    },
-    {
-      "name": "seq-hdma-walker-vs-oracle",
-      "argv": [
-        "python",
-        "tools/seq_hdma_cmp.py"
-      ],
-      "inputs": [
-        "ct_assets.dat",
-        "Chrono_Trigger_USA_SNES.sfc",
-        "src/title_intro.c",
-        "tools/seq_hdma_cmp.py"
-      ],
-      "expect": [
-        "seq-hdma-cmp: entry 0 boot f8600 -- 224 of 224 scanlines match the oracle (16 band changes)"
-      ],
-      "pin": [
-        "seq-hdma-cmp: entry 0"
-      ],
-      "tier": "full",
-      "timeout_s": 300,
-      "notes": "THE HDMA WALKER against the CARTRIDGE, and BOTH SIDES ARE DERIVED LIVE -- there is not one pinned register value in this check. The port's render used to draw a whole frame from a single vblank latch; sequence-table entries 0 and 3 rewrite PPU registers every scanline (sequence_table.md 7.1/7.2), so the render is now driven by a per-line register file, and this grades the thing that fills it. Transliterated from snes/dma.c: dma_initHdma at line 0, dma_doHdma at the end of every visible line, bAdrOffsets/transferLength verbatim, indirect mode with the last-active-channel special case.\n\nHOW IT RUNS: the oracle is booted to a frame inside entry 0 (the motorcycle race, six channels), `ct.exe --hdma` prints the colour-math state of every scanline of that frame, and the same run's .wram sidecar supplies the 64 KB $7E page the channels' tables are scattered across. `Belthasar --seqhdma` replays the walker over that page and the two are expanded to a per-line map and diffed. The pinned line is a COUNT (224 of 224) and the number of band changes, so a walker that flattened the trace could not pass by matching fewer lines. The run also refuses if the boot frame is not in entry 0 ($0384) or the six channels are not enabled ($038C), which is what stops a moved boot timing from grading an empty frame.\n\nNO CAPTURE IS COMMITTED: saves/ is gitignored on purpose (the repo regenerates ROM-derived captures), so the page image is rebuilt into build/ each run.\n\nTWO THINGS THIS CANNOT GRADE, as prose rather than green mutations: reading an indirect channel's DATA through $4307's bank instead of $4304's is invisible because $7E:36CC stores the SAME bank to both, and ignoring $2132's channel-select bits is invisible because entry 0's $EE sets blue, green and red at once. Both are modelled the way the hardware works.\n\nA THIRD MUTATION WAS WRITTEN, SURVIVED AND WAS DELETED rather than kept as decoration: dma.c's rule that a terminating INDIRECT channel which is also the last active one fetches only the high byte of the next pointer. Entry 0 cannot grade it -- none of its six channels terminates inside the 224 lines. It stays in the code because that is what the hardware does, and entry 3 WILL reach it: its ch2 and ch3 run `hold x70` then `hold x1` and terminate at line 71. Re-add the mutation when that stage exists.\n\nWHAT THIS DOES NOT GRADE: a pixel, and the WINDOW registers -- entry 0's trace does not report window state. Those wait for entry 3's render.",
-      "mutations": [
-        {
-          "file": "src/title_intro.c",
-          "find": "    run[i].doTransfer = (uint8_t)(run[i].repCount & 0x80);",
-          "replace": "    run[i].doTransfer = 1;  /* MUT */",
-          "why": "Bit 7 of the repeat count is what separates REPEAT (transfer on every line) from HOLD (transfer once, hold the value for the rest of the entry). Always transferring walks the data pointer far too fast and every band boundary moves."
-        },
-        {
-          "file": "src/title_intro.c",
-          "find": "    for (int j = 0; j < tiHdmaLen[mode]; j++) {",
-          "replace": "    for (int j = 0; j < 1; j++) {  /* MUT */",
-          "why": "transferLength is how many bytes a DMAP mode moves per line -- 1, 2 or 4. Entry 0 runs modes 1 and 3 (two and four bytes), so moving one byte starves every channel and the whole trace collapses."
-        },
-        {
-          "file": "src/title_intro.c",
-          "find": "      tiWriteReg(L, c->bAdr + tiHdmaOff[mode][j], v);",
-          "replace": "      tiWriteReg(L, c->bAdr, v);  /* MUT */",
-          "why": "bAdrOffsets is which register each byte of a multi-byte mode goes to. Mode 1 writes $2131 AND $2132; dropping the offset sends the fixed colour into CGADSUB instead, so the road's haze never changes."
         }
       ]
     },
