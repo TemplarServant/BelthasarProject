@@ -16,6 +16,7 @@
 #include "assets.h"
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
+#include "field_ram.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
 #include "ct_cpu_infra.h"    // the oracle, linked in for CT_FIELDLOCK
 #include "ct_lake_state.h"
@@ -335,9 +336,9 @@ int fieldWideExtGlowEnd(const FieldWideExtPic* p, int mx, int my) {
 int g_wideStill, g_wideStillVx, g_wideStillVw;   // this frame's still layers (BL2 2, BL3 4), the 256 view's map
                                                         //   column, and the map column of the picture's middle 256
 int fieldWideStillBits(const uint8_t* pg) {
-  int det = pg[0x1D36], bits = 0;
-  if ((det & 0x02) && !pg[0x1D37] && !pg[0x1D38] && !pg[0x1D26] && !pg[0x1D27]) bits |= 2;
-  if ((det & 0x04) && !pg[0x1D39] && !pg[0x1D3A] && !pg[0x1D28] && !pg[0x1D29]) bits |= 4;
+  int det = pg[FR_LAYER_DETACHED], bits = 0;
+  if ((det & 0x02) && !pg[FV_LAYER_OWN_SPEED] && !pg[FV_LAYER_OWN_SPEED + 1] && !pg[FV_SCROLL_DRIFT + 2] && !pg[FV_SCROLL_DRIFT + 3]) bits |= 2;
+  if ((det & 0x04) && !pg[FV_LAYER_OWN_SPEED + 2] && !pg[FV_LAYER_OWN_SPEED + 3] && !pg[FV_SCROLL_DRIFT + 4] && !pg[FV_SCROLL_DRIFT + 5]) bits |= 4;
   return bits;
 }
 // The map column layer `bit` is sampled at for map column mx: a still backdrop's, held to the picture's middle and

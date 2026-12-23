@@ -10,8 +10,24 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
-### Menus
+### Menu
+- With the cursor memory on, the menu opens on a member who is still there: after the party changed, the Equip preview
+  could show nobody selected and the gear of someone who had left.
+- The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
+  past the last tech.
 - The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
+
+### Widescreen and larger pictures (options)
+- A spell's figure is drawn once: Frog Squash showed a second frog beside the first and another upside down above it,
+  and Ice 2, Lightning 2 and a dozen dual and triple techs repeated theirs (#374).
+- Running from a fight, the picture breaks into blocks beside the fight's box, on the lines a lowered box leaves and
+  above the view, as it does in the middle (#371).
+- A character standing outside the original view is no longer drawn behind the furniture in front of which they sit: the
+  Elder of Porre had no head (#375). Nor is a glow the room covers drawn over it there.
+- Scenes that count on the original screen's edge no longer show it beside the view: the soldiers who arrest Crono, the enemies
+  of Heckran's cave and the bones on Zenan Bridge come in from the edge of the picture instead of appearing, a knight, Ozzie
+  and a figure in the Denadoro Mountains walk out of it instead of vanishing, and Truce Canyon's bird is there from the start (#50).
+- In the picture that fills the display, a character at a corner no longer loses the part that stands in the extra lines.
 
 ### Under the hood
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own

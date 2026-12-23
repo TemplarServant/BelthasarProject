@@ -88,11 +88,11 @@ static unsigned win4788(R* r) {
   else {                                                              // 47EF LDX #0016 / CMP $7E4770,X / DEX DEX / BNE
     for (unsigned x = 0x16; x; x -= 2) if (rd(r, 0x4770 + x) == a) { rank = 1; break; }
   }
-  if (rank) r->w[0x0381] = (uint8_t)rank;                             // 4801 SEP #20 / STA $0381
+  if (rank) r->w[SR_RACE_PRIZE] = (uint8_t)rank;                             // 4801 SEP #20 / STA $0381
   r->w[FR_SEQUENCE_SONG] = 0x1B;                                                // 4806 LDA #1B / STA $038A
   unsigned t = rd(r, 0x0382); uint8_t bits = 0;                       // 480D TDC / LDX $0382 / CPX ...
   if (!neg(t - 0x0514)) { bits = 0x20; if (!neg(t - 0x05DC)) { bits |= 0x40; if (!neg(t - 0x07D0)) bits |= 0x80; } }
-  r->w[0x0381] |= bits;                                               // 4826 TSB $0381
+  r->w[SR_RACE_PRIZE] |= bits;                                               // 4826 TSB $0381
   taskDel(r, 0x4339);                                                 // 482B the steering task
   taskAdd(r, 0x4755);                                                 // 4831
   wr(r, 0xA2, rd(r, 0xA2) + 1);                                       // 4837 INC $A2

@@ -16,6 +16,7 @@
 #include "romview.h"
 #include "field_ram.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 #include <stddef.h>
 
 typedef struct {
@@ -26,9 +27,9 @@ typedef struct {
 } H;
 
 // ---- The memory the routine touches ----
-static void s8(H* h, unsigned a, unsigned v) { h->w[0x10000 + (a & 0xFFFF)] = (uint8_t)v; }                // STA abs, M = 1
+static void s8(H* h, unsigned a, unsigned v) { h->w[B7_IMAGE(a & 0xFFFF)] = (uint8_t)v; }                // STA abs, M = 1
 static void s16(H* h, unsigned a, unsigned v) { s8(h, a, v); s8(h, a + 1, v >> 8); }                      // STX abs / STA abs, M = 0
-static unsigned l7f16(H* h, unsigned a) { return h->w[0x10000 + (a & 0xFFFF)] | (h->w[0x10000 + ((a + 1) & 0xFFFF)] << 8); }
+static unsigned l7f16(H* h, unsigned a) { return h->w[B7_IMAGE(a & 0xFFFF)] | (h->w[B7_IMAGE((a + 1) & 0xFFFF)] << 8); }
 static unsigned l7e8(H* h, unsigned a) { return h->w[a & 0x1FFF]; }                                       // LDA $00xxxx (xxxx < $2000)
 static unsigned l7e16(H* h, unsigned a) { return h->w[a & 0x1FFF] | (h->w[(a + 1) & 0x1FFF] << 8); }
 static void dp8(H* h, unsigned d, unsigned v) { h->w[MR_FIELD_LOCATION + d] = (uint8_t)v; }                         // STA dp (D = $0100)
@@ -141,7 +142,7 @@ static void tailField(H* h, const Set* s) {
     unsigned v = l7e16(h, 0x1D91);
     for (int k = 0; k < 16; k++) s16(h, s->wave + 2 + 4 * k, v);
     for (int k = 0; k < 0x40; k++)                                // C6E1 / C831 MVN 7F,7F: the 64 bytes again, +$40
-      h->w[0x10000 + s->wave + 0x40 + k] = h->w[0x10000 + s->wave + k];
+      h->w[B7_IMAGE(s->wave + 0x40 + k)] = h->w[B7_IMAGE(s->wave + k)];
   }
   s8(h, 0x152D + s->b, l7e8(h, 0x0121));                          // C6E5 SEP #30 / LDA $21
   unsigned v = l7e8(h, 0x0BE0);

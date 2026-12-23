@@ -41,8 +41,8 @@ uint8_t CtSeqRng02DD8(uint8_t* w, uint8_t a, int* c, unsigned x) {
 // `CPX #0200` clears the carry between stars. The first draw's A and carry are what page A's first visit left (`a`, `c`).
 void CtSeqStars5777(uint8_t* w, uint8_t a, int c) {
   for (unsigned x = 0; x < 0x200; x += 4) {
-    a = CtSeqRng02DD8(w, a, &c, x); w[0x0C00 + x] = a;                      // 577A JSR $3443 / STA $0C00,X
-    a = CtSeqRng02DD8(w, a, &c, x); w[0x0C01 + x] = a;                      // 5780 JSR $3443 / STA $0C01,X
+    a = CtSeqRng02DD8(w, a, &c, x); w[SR_STAR_X + x] = a;                      // 577A JSR $3443 / STA $0C00,X
+    a = CtSeqRng02DD8(w, a, &c, x); w[SR_STAR_Y + x] = a;                      // 5780 JSR $3443 / STA $0C01,X
     a = CtSeqRng02DD8(w, a, &c, x); a &= 0x7F; w[SR_STAR_DEPTH + x] = a;           // 5786 JSR $3443 / AND #7F / STA $0E00,X
     wr(w, 0x00F2, x);                                                 // 578E STX $00F2
     c = 0;                                                            // 5795 CPX #0200 (X < 200)
@@ -83,20 +83,20 @@ void CtSeqStars579B(uint8_t* w, unsigned slot, int c) {
       a = (uint8_t)t; c = t > 0xFF; respawn = (a & 0x80) != 0;        // 57B0 BPL -> 57C0
     }
     if (respawn) {                                                    // 57B2 PHA
-      uint8_t r = CtSeqRng02DD8(w, a, &c, slot); w[0x0C00 + y] = r;         // 57B3 JSR $3443 / STA $0C00,Y
-      r = CtSeqRng02DD8(w, r, &c, slot); w[0x0C01 + y] = r;                 // 57B9 JSR $3443 / STA $0C01,Y
+      uint8_t r = CtSeqRng02DD8(w, a, &c, slot); w[SR_STAR_X + y] = r;         // 57B3 JSR $3443 / STA $0C00,Y
+      r = CtSeqRng02DD8(w, r, &c, slot); w[SR_STAR_Y + y] = r;                 // 57B9 JSR $3443 / STA $0C01,Y
     }                                                                 // 57BF PLA
     a &= 0x7F; w[SR_STAR_DEPTH + y] = a;                                     // 57C0 AND #7F / STA $0E00,Y
     t = a + 0x80 + c; uint8_t depth = (uint8_t)t; c = t > 0xFF;       // 57C5 ADC #80
     w[0x0044] = depth;                                                // 57C7 STA $44
-    t = w[SR_PAGE_B_REG + 2] + w[0x0C00 + y] + c; w[0x0C00 + y] = (uint8_t)t; c = t > 0xFF;   // 57C9 LDA $0B02 / ADC $0C00,Y
-    t = w[SR_PAGE_B_REG + 4] + w[0x0C01 + y] + c; w[0x0C01 + y] = (uint8_t)t; c = t > 0xFF;   // 57D2 LDA $0B04 / ADC $0C01,Y
+    t = w[SR_PAGE_B_REG + 2] + w[SR_STAR_X + y] + c; w[SR_STAR_X + y] = (uint8_t)t; c = t > 0xFF;   // 57C9 LDA $0B02 / ADC $0C00,Y
+    t = w[SR_PAGE_B_REG + 4] + w[SR_STAR_Y + y] + c; w[SR_STAR_Y + y] = (uint8_t)t; c = t > 0xFF;   // 57D2 LDA $0B04 / ADC $0C01,Y
     w[WR_OAM_SHADOW + 2 + y] = (uint8_t)(0x60 + ((depth >> 3) & 0x0F));          // 57F0 LDA $44 / LSR x3 / AND #0F / ADC #60
-    w[WR_OAM_SHADOW + y] = starAxis(w[0x0C00 + y], depth, 0x80, &c);         // 57DB .. 580C
+    w[WR_OAM_SHADOW + y] = starAxis(w[SR_STAR_X + y], depth, 0x80, &c);         // 57DB .. 580C
     int c2 = c;                                                       // 5812 PHP (the carry of 580A's ADC)
     int far = w[SR_OVL_STARS_FAR_BRANCH_OP] == 0x30 && ((w[WR_OAM_SHADOW + 2 + y] - 0x68) & 0x80);   // 5829 CMP #68 / 582E BMI (or BRA)
     w[WR_OAM_SHADOW + 3 + y] = far ? 0x32 : 0x02;                                // 5830 / 5834 / 5836 STA $0703,Y
-    w[WR_OAM_SHADOW + 1 + y] = starAxis(w[0x0C01 + y], depth, 0x70, &c2);        // 5839 .. 5845
+    w[WR_OAM_SHADOW + 1 + y] = starAxis(w[SR_STAR_Y + y], depth, 0x70, &c2);        // 5839 .. 5845
     c = c2;
     y = (y + 4) & 0xFFFF;                                             // 5848 INY x4
     c = y >= 0x0200;                                                  // 584C CPY #0200 / BEQ -> RTS
