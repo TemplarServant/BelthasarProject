@@ -13,6 +13,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Menu
 - The Triple tab of the Tech screen no longer freezes the game for Marle, Robo and Frog: their list looked for its end
   past the last tech.
+- On the overworld, the menu opened after changing the party (Y, then X) no longer plays the party screen's song nor stays
+  black for half a second more.
 
 ### Battle
 - After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on

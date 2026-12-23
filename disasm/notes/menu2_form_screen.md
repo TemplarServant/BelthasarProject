@@ -1495,6 +1495,13 @@ song task, the close; src/ct_vm.c CtSceneExchange): `tools/menu_exchange_cmp.py`
 differing over 2267 frame-fields (check menu-exchange-vs-oracle). On the way: the menu fades now write `$0119` (C0/1949 /
 C0/0CD4 / C0/19B2 `DEC $19`, C0/2829 `INC $19`), and C2/9875's head runs at every open.
 
+**The visit ends with its call (2026-12-23).** On the overworld C2/251E is the menu's and the exchange's one caller:
+C2/2545-2550 reads `$027C` (05: `LDA #01`, else `LDA #05`) before each `JSL C2/8000`, and C2/2585 writes `$027C = 1` when the
+return's fade is done. The port's own state of the exchange (menuExchOn and what hangs on it) was cleared on the field's
+return only, so after an overworld exchange the next X still ran screen $07's S0: the song task C2/CBBF posted `14 3E` into
+the plain menu, and the fade-in waited 31 frames for it (leg 137w: `$0D10` = 02 on f1256, the cartridge's f1225).
+fieldMenuExchDone ends the visit on both returns now. Check `leg-window-overworld-menu-after-the-exchange-vs-cartridge`.
+
 **THE PICTURE (2026-10-18), pixel for pixel** (`tools/menu_exchange_pic_cmp.py`, check menu-exchange-picture-vs-oracle: the
 port's shot N - 1 against the cartridge's `--peek` N, 0 px over the fade-in's end, the move, the swap and the close's start).
 - **BG3, the wave.** C2/C7C8 `JSR C2/CE86` at P: `JSL FF/F677` -- C3/0002 decompresses $FF:E8DC to $7E:B000 (2bpp characters),

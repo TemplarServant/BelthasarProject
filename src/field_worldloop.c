@@ -94,6 +94,7 @@
 #define BTCHK(cond, ...) do { tot++; if (cond) ok++; else { printf("battletest: MISMATCH "); printf(__VA_ARGS__); printf("\n"); } } while (0)
 #undef BTCHK
 #include "field_menuloop.h"
+#include "field_flow.h"
 #include "tables/ct_ng_pan.h"
 #include "tables/ow_era_placard.h"
 #include "field_worldloop.h"
@@ -405,6 +406,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       } else {                                   // the fade-in is done: C2/2585 STA $027C = 1
         fm->menuPhase = 0; fm->menuT = 0;
         s7[MR_WORLD_LOOP_STATE] = 1;
+        if (fm->menuExchOn) fieldMenuExchDone(fm);   // ($027C = 9's visit: the next X opens mode 1)
       }
     }
   }
