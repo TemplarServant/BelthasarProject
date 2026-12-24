@@ -53255,6 +53255,51 @@
       ]
     },
     {
+      "name": "test-run-leaves-the-controllers-alone",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/shot_run_check.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/shot_run_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "shot-run: no screen: the machine's controllers left alone",
+        "shot-run: a hidden window: the machine's controllers open",
+        "shot-run: port_ab, side A brought down: rc 1, side A ended before f40 (a fault's exit code)"
+      ],
+      "pin": [
+        "^shot-run: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "a run with no screen does not open the machine's controllers, one with a window does, and port_ab.py says how a side ended that ended too soon",
+      "notes": "Issue #514: CT_OVERLAY_SHOT makes a run interactive, and with that it opened the controllers under the dummy video driver too. Under load Windows' own Windows.Gaming.Input.dll, which SDL loads for them, brought such runs down (0xC0000005), and port_ab.py said 'ended before' and no more. The second line needs a window system (the window is hidden). The CT_VPADS checks open SDL's virtual controllers by a call of their own (src/field_pad.c).",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  if (g_hostInteractive && !noScreen && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();",
+          "replace": "  if (g_hostInteractive && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();",
+          "why": "a test's run opens the machine's controllers"
+        },
+        {
+          "file": "src/field.c",
+          "find": "  if (g_hostInteractive && !noScreen && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();",
+          "replace": "  if (g_hostInteractive && noScreen && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();",
+          "why": "the player's controllers are never opened"
+        },
+        {
+          "file": "tools/port_ab.py",
+          "find": "        print('port-ab: side %s ended before f%d (%s)' % (n, last, ended(p)))",
+          "replace": "        print('port-ab: side %s ended before f%d' % (n, last))",
+          "why": "a side that died says nothing of how"
+        }
+      ]
+    },
+    {
       "name": "options-overlay-reads-the-settings-file",
       "tier": "quick",
       "argv": [

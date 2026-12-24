@@ -1897,14 +1897,19 @@ int main(int argc, char** argv) {
   if (SDL_Init(SDL_INIT_VIDEO) != 0) { printf("FAIL: SDL_Init: %s\n", SDL_GetError()); return 4; }
   // The player's options (settings.h): read only by an interactive run -- a headless one (--selftest, CT_NOPACE, the
   // dummy video driver) keeps the defaults, so nothing a player saved can move a regression check.
+  int noScreen;                                        // the dummy video driver: a test's run
   { const char* vd = SDL_GetCurrentVideoDriver();
-    g_hostInteractive = !fm->selftest && !g_noPace && !(vd && !strcmp(vd, "dummy"));
+    noScreen = vd && !strcmp(vd, "dummy");
+    g_hostInteractive = !fm->selftest && !g_noPace && !noScreen;
     if (getenv("CT_OVERLAY_SHOT")) g_hostInteractive = 1; }   // (the probe below: the overlay without a visible window)
   CtSettingsLoad(g_hostInteractive);
 #if defined(__ANDROID__) || defined(__SWITCH__)
   { CtSettings* st = CtSettingsGet(); st->fullscreen = 1; st->backend = CT_BACKEND_SDL; }   // the screen; OpenGL ES
 #endif
-  if (g_hostInteractive && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();
+  // The machine's controllers are the player's: a test's run leaves them alone even when CT_OVERLAY_SHOT makes it interactive
+  // (a button held on one would reach the test's game).
+  if (g_hostInteractive && !noScreen && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();
+  if (getenv("CT_OVERLAY_SHOT")) printf("overlay-shot: the machine's controllers: %s\n", SDL_WasInit(SDL_INIT_GAMECONTROLLER) ? "open" : "left alone");
   fm->audioOn = (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0);
   fm->audioDev = 0;
   fm->audioHz = 48000; fm->audioSamplesPerFrame = 0;
