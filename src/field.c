@@ -3576,6 +3576,9 @@ int main(int argc, char** argv) {
       int br = vmb < fm->fadeBri ? vmb : fm->fadeBri;
       if (fm->fieldResume) br = fm->menuT > 15 ? 15 : fm->menuT;                          // C0/2824's $0119, this frame's own
       if (fm->fieldEntry) br = 15 - fm->menuT < 0 ? 0 : 15 - fm->menuT;                   // C0/1949 / C0/0CD4's, as the menu block's
+      // Ops DF / E1 (C0/3B71) and FF 96 (C0/4181) spin to the vblank that ends the frame of their visit and blank the
+      // screen in it: 3B76 / 4186 `JSR C0/0B4E`, `LDA #80 / STA $2100`. A picture still lit is gone with that frame.
+      if (fm->f.vm && (CtSceneReboot(fm->f.vm) || CtSceneColdReset(fm->f.vm))) br = 0;
       g_frameScreen.level = br; g_frameScreen.motLevel = br;   // (the frame's screen part: the level as drawn)
       if (fm->defeatHold) { g_frameScreen.over = 1; g_frameScreen.levelOver = br; }   // (the defeat wait's sprites come after: applied below, on all)
       const CtFrameScreen* scr = &g_frameScreen;
