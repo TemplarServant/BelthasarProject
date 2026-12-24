@@ -144,7 +144,7 @@ replace `CtFrameObjs`; an entry's `owner`, `sheet`, `frame` and `unit` become a 
 | Step | What moves | Proof, with the checks that exist |
 |---|---|---|
 | 1. Record the field's list; a debug check rebuilds the mirror from it. **In** (2026-12-23), sec. 6 | nothing reads it | the new checks `field-draw-list-*` (sec. 3 item 1's comparison, on the port's own pass, every frame); `sweepdraw-b271-gate`, `sweepstage2-oam-copy`, `field-oam-party-walk-game-vs-cartridge`, `vmdiff-oam-lockstep` unchanged |
-| 2. The field's identity from the list: the tag table goes; `fieldHdDecide` and `CT_IDCHECK` take a figure as one record and its entries as a range | who an entry belongs to | `field-sprite-ids-*` (4), `field-hd-art-*` (3), `art-pack-lands-pixel-by-pixel`, `art-pack-own-colours-*`, `field-motion-owners-explain-the-attract-motion`, `field-native-frames-between-*`; `tools/port_ab.py` over the attract, 0 differ |
+| 2. **In** (2026-12-23), sec. 8. The field's identity from the list: the tag table goes; `fieldHdDecide` and `CT_IDCHECK` take a figure as one record and its entries as a range | who an entry belongs to | `field-sprite-ids-*` (4), `field-hd-art-*` (3), `art-pack-lands-pixel-by-pixel`, `art-pack-own-colours-*`, `field-motion-owners-explain-the-attract-motion`, `field-native-frames-between-*`; `tools/port_ab.py` over the attract, 0 differ |
 | 3. The fight's builder records its list; the pieces take their entries by (combatant, kind, position in the run) instead of by place | the matching at field_bpieces_oam.c:187 | `battle-pieces-vs-built-oam-through-vram-and-cgram`, `battle-pieces-marle-heal-*`, `battle-pieces-roly-dissolve-*`, `battle-oam-builder-on-the-cartridges-wram-vs-oracle`, `battle-motion-owners-explain-the-fight`; `CT_BATTLE_PIECES_SRCTRACE=1`: the same pieces switched, none kept that was not |
 | 4. "Does the ROM draw this one?" from the list, for the widescreen's sides | src/field_flow.c:359 | `wide-side-object-keeps-its-halves-priorities`, `wide-side-scenes-*` (4), `wide-side-colours` |
 
@@ -239,3 +239,31 @@ with the units counting down.
 - The fight's cursor past entry 127 (`$902D / $8E2D` past `$200`): the most seen on screen was 51 entries, the highest index 55.
 - The route past leg 103, whose states this clone does not have, and the middle of the legs before it (only their first frames
   were counted).
+
+## 8. Step 2: the ids come from the list
+
+The tag table (`CtFieldOamTag`) is gone. `CtFieldDraw` also says whose sheet the records show (`by`) and the first entry's unit;
+`fieldFrameObjsFill` gives each entry its ids from there and lists the figures (`CtFrameObjs.fig`: object, sheet, a run of
+entries), which `fieldHdDecide` and `CT_IDCHECK` walk. A fight and the overworld have none.
+
+Three faults of the ids went with it (review_406_407_409_410.md, 407-1, 407-2, 407-4 to 407-6). None reaches the vanilla picture.
+
+- **The writer is known by the record, not by the object.** Every 8-byte record at $7F:4802 / 4BC2 carries the object that
+  wrote it last, its frame and the piece (move.c `g_ctRecord`); the copy C0/B309 takes one writer's whole run of pieces, or says
+  that nobody knows. Scene 0x145: a 12-piece sprite's records run over the next two sets. `CT_IDCHECK`, `--play 'w:20;u:120;w:100'`:
+  every enemy figure agrees; the review had 559 of 1168.
+- **A snapshot's load (F9) and a WRAM seed** clear the list and work the records out again from the image
+  (`CtObjRecordsFromImage`): the frame each object committed, but one between its commit and its last staging visit (`$1B00,X`),
+  whose records are said to be nobody's until its template comes. Scene 0x82, F5 at f60 and F9 at f120: the review had 120 of
+  261 party figures; all agree.
+- **A chip's bit 15 flips nothing** (`ctSheetUnitPixels`, and the composer of src/scene.c that draws the figures past the view).
+  The drain tests `BIT #4000` alone (C0/CC5F and 14 other places). Frog's walk shows such frames (sheet 4,
+  frames 29, 30, 33): scene 0x84 with him in front (`CT_CARRYPARTY=4,128,128`), `--play 'w:20;d:120'`: 161 of 161 figures agree,
+  149 with the flip. The review's case (playthrough leg 26 from f4692) proves nothing here: the same with the flip and without.
+
+What a loaded image does not say: which of two objects in one slot wrote the records last. The one with the higher number is taken,
+until the next template. Scene 0xE2, F5 at f73 and F9 at f200 (`tools/field_ids_f9.py 226 w:700 73 200`): 1,853 of 2,021 enemy
+figures agree (1,769 with the tag table); f30 / f61: 1,585 of 1,593 (1,589). An art pack is not misled: it compares the pixels
+first (`hdIsUnit`) and leaves the ROM's figure.
+
+Measured: the attract to f9000, 24,750 figures (6,880 of them in fights), all agree; the 512 locations' first 120 frames, all agree.

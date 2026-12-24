@@ -34,7 +34,8 @@ int ctSheetUnitPixels(const uint8_t* blob, uint32_t len, int frame, int unit, ui
     const uint8_t* t = blob + SHEET_TILES + (uint32_t)src * 64;
     for (int y = 0; y < 8; y++)
       for (int x = 0; x < 8; x++)
-        out[((q >> 1) * 8 + y) * 16 + (q & 1) * 8 + x] = t[((chip & 0x8000) ? 7 - y : y) * 8 + ((chip & 0x4000) ? 7 - x : x)];
+        out[((q >> 1) * 8 + y) * 16 + (q & 1) * 8 + x] = t[y * 8 + ((chip & 0x4000) ? 7 - x : x)];   // (the ROM flips on
+                                                           //  bit 14 alone, C0/CC5F: bit 15, set in some frames, it never reads)
   }
   return units;
 }
