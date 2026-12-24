@@ -519,6 +519,7 @@ int runRacePicCmp(const char* romPath, const char* statePath, const char* btns, 
 // state); its WRAM, VRAM and CGRAM there open the native stage. At the start of each vblank WRAM, VRAM / CGRAM / OAM and
 // the picture are compared; memory from the poll's frame on (before it the NMI-off setup is still in progress). At the
 // `JML $C0:0000` the WRAM handed to the reboot is compared. GWARPCMP_WRAMAT=<k>: the differing WRAM ranges at frame k.
+// GWARPCMP_NODUMP=<ct_assets.dat>: the native warp gets an empty image and the container's tables (a player's run).
 #include "seq_gwarp.h"
 int runGwarpCmp(const char* romPath, const char* statePath, int frames) {
   uint8_t* rom = NULL;
@@ -528,6 +529,12 @@ int runGwarpCmp(const char* romPath, const char* statePath, int frames) {
   static CtSeqStagePic sp; static CtSeqPic q;
   long romLen = 0;
   { FILE* rf = fopen(romPath, "rb"); if (rf) { romLen = (long)fread(romImg, 1, sizeof romImg, rf); fclose(rf); } }
+  static CtAssets as; const char* dat = getenv("GWARPCMP_NODUMP");
+  if (dat) {
+    if (!CtAssetsOpen(&as, dat)) { printf("gwarpcmp: cannot open the container\n"); return 2; }
+    memset(romImg, 0, sizeof romImg); CtRomViewUse(&as);
+    printf("gwarpcmp: the native warp reads %s alone\n", dat);
+  }
   long g0 = 0;
   for (;; g0++) {
     uint32_t pc = ((uint32_t)s->cpu->k << 16) | s->cpu->pc;

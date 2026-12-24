@@ -45125,6 +45125,46 @@
       ]
     },
     {
+      "name": "seq-gwarp-83-with-no-dump-vs-oracle",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--gwarpcmp",
+        "saves/field_re/scene8_gate_warp_f2300.state",
+        "900"
+      ],
+      "env": {
+        "PEEK_POKE": "7F269C=83",
+        "GWARPCMP_NODUMP": "ct_assets.dat"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "saves/field_re/scene8_gate_warp_f2300.state"
+      ],
+      "expect": [
+        "gwarpcmp: the native warp reads ct_assets.dat alone",
+        "gwarpcmp: FF 83: native JML C0:0000; WRAM / VRAM / CGRAM / OAM graded on 769 frames (from the poll's, 112): 0 / 0 differ (first -1 / -1); registers on 766 (from the first NMI's): 0 differ (first -1); picture 0 frames differ (first -1) -- IDENTICAL",
+        "gwarpcmp: FF 83 exits at frame 880; 702 frames lit, the first 115"
+      ],
+      "pin": [
+        "^gwarpcmp: the native warp reads ",
+        "^gwarpcmp: FF 83: ",
+        "^gwarpcmp: FF 83 exits "
+      ],
+      "timeout_s": 60,
+      "notes": "The warp with an empty image and the container's tables, as a player with no dump runs it. The first frame's brightness is read at $FE:1CF5 (the accumulator's high byte goes with FD/DB36's TAX, disasm/notes/gate_warp_fd_family.md); ct_assets.dat did not hold that byte and the register was 00, not 17 (the picture is black on that frame either way).",
+      "note_pass": "the gate warp's FF 83 reads every table from ct_assets.dat, the byte past its brightness table included",
+      "mutations": [
+        {
+          "file": "src/seq_gwarp.c",
+          "find": "      setA(g, rom8(g, 0xFDDDF5u + g->x)); reg(sp, 0x00, A8);",
+          "replace": "      setA(g, rom8(g, 0xFDDDF6u + g->x)); reg(sp, 0x00, A8);",
+          "why": "the byte after the packed one: 00 with no dump on the first frame"
+        }
+      ]
+    },
+    {
       "name": "seq-gwarp-83-native-vs-oracle",
       "tier": "quick",
       "argv": [
@@ -57777,7 +57817,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "tab-data: 390 tables, 1035916 bytes identical"
+        "tab-data: 390 tables, 1035933 bytes identical"
       ],
       "pin": [
         "^tab-data: "
@@ -58583,7 +58623,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 783 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 784 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -58744,6 +58784,46 @@
           "find": "  w[0x54 + x] = (uint8_t)((((unsigned long)p >> 8) & 0xFF) + 0x80 + c);              // 76F0 LDA $2135 / ADC #80 / STA $54,X\n",
           "replace": "  w[0x54 + x] = (uint8_t)((((unsigned long)p >> 8) & 0xFF) + 0x80);              /* MUT: the orbit without the sine's carry */\n",
           "why": "76F3 ADC #80 takes the carry $3465's CPX #0200 left: the record's x is one pixel further on half the circle"
+        }
+      ]
+    },
+    {
+      "name": "leg-window-omen-marker-with-no-dump-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_window_cmp.py",
+        "omen-marker-no-dump"
+      ],
+      "env": {},
+      "expect": [
+        "legwindow: omen-marker-no-dump leg 138 f7600+340: 12 steps compared, 0 differing"
+      ],
+      "pin": [
+        "^legwindow: omen-marker-"
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "with no ROM beside it the port names the Black Omen under the Epoch, on the cartridge's frame",
+      "notes": "C2/49CF reads the Omen's box C2:4956 and names the place by a constant (C2/4A0F `LDA #4C`); ct_assets.dat held neither the box nor the name C6:F28A, so a port with no dump met the Omen four frames late, over half the area, and drew no name. disasm/notes/ow_vehicle.md.",
+      "mutations": [
+        {
+          "file": "src/world_epoch.c",
+          "find": "WR_OMEN_Y + 1] << 8), 0x4956)",
+          "replace": "WR_OMEN_Y + 1] << 8), 0x495E)",
+          "why": "the Omen's box read past the container's table: 0 with no dump, the name late"
+        },
+        {
+          "file": "src/world_epoch.c",
+          "find": "ram[WR_PLACE_NAME_ID] = 0x4C;",
+          "replace": "ram[WR_PLACE_NAME_ID] = 0x05;",
+          "why": "a name the container does not hold: the banner stays clear"
         }
       ]
     },

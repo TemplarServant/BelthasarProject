@@ -117,6 +117,12 @@ WINDOWS = {
     # Ayla keeps her fists. The cells: the bag's ids and counts whole, and the seven sheets.
     'op-d5-frog-takes-the-masamune-no-dump': dict(leg='86_', start=16440, frames=60, no_rom=True, cells=BAG_AND_SHEETS),
     'op-d5-blackbird-takes-the-equipment-no-dump': dict(leg='123_', start=5940, frames=60, no_rom=True, cells=BAG_AND_SHEETS),
+    # The Black Omen's marker with no ROM beside ct_assets.dat: riding, the Epoch comes over the Omen. C2/49CF tests the
+    # Epoch's box C2:4946 against the Omen's C2:4956 and names the place (C2/4A0F `LDA #4C / STA $1B58`); the banner
+    # C2/5628 draws the name (C6:F28A) into $7E:8621. Leg 138, world 1F6. The cells: the Epoch's flags, the name's id,
+    # the banner's two tile rows. The box missing: the name comes frames late. The name missing: the rows stay clear.
+    'omen-marker-no-dump': dict(leg='138_', start=7600, frames=340, no_rom=True,
+                                cells=[('7E0294', 1), ('7E1B58', 1)] + [('7E%04X' % a, 128) for a in range(0x8621, 0x8921, 128)]),
     'enemy-slot-store-is-a-word': dict(leg='45_', start=40, frames=100, free=[(41, 79)], cells=[('7E0D24', 4)]),
     # The overworld, world 1F3: A on an entrance. The lead's input frame stores `$027C` = 3 itself (C2/35EC), so the
     # followers -- later blocks of the same pass -- find it and stand (C2/3B1B): their Y stops on the frame before
