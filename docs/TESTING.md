@@ -1357,7 +1357,13 @@ cartridge's (disasm/notes/battle_status_render.md, last section). Eleven planted
 
 The same status, waiting while a spell fells the first enemy of its list and the second one counters: the turn goes before the counter
 (C1/8809 of the first entry), and `$A118` counts down at every close with a PC among the victims. Pins the monitored bytes, their frames and
-the deaths, not the pictures: one frame draws the dead enemy again (same note). Two planted faults.
+the deaths, not the pictures: without the VRAM seed one frame draws the dead enemy again (the next entry grades them). Two planted faults.
+
+### battle-sim-corpse-stays-hidden-as-a-counter-opens / -two-corpses-then-a-counter / -counter-over-a-corpse-to-the-victory / -corpse-of-a-physical-blow (`-vs-rule-cartridge`)
+
+Four fights on gato_wait with the port's VRAM seeded (`battle_sim ... vram=1`), graded on every picture and on the marks that
+take a dead enemy out (`$A0A8`, `$96F5`), the HP and the deaths' frames. Without the seed the enemies are drawn from
+their sheets and a corpse shows whole for one picture. disasm/notes/battle_death_dissolve_order.md, "The corpse as a counter opens".
 
 ### field-draw-list-answers-for-no-room-but-its-own / field-draw-list-is-empty-after-a-cold-reset
 
