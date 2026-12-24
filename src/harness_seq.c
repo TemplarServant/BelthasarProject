@@ -153,6 +153,8 @@ int runSeqPicCmp(const char* romPath, const char* statePath, int frames) {
   static CtSeqPic q;
   static uint8_t rgb[256 * 224 * 3];
   long totalBad = 0; int badFrames = 0, first = -1;
+  const int tables = getenv("SEQPICCMP_TABLES") != NULL;
+  long tabWrites = 0; int tabFrames = 0, tabMoved = 0;
   for (int k = 0; k < frames; k++) {
     while (s->inVblank) cpu_runOpcode(s->cpu);
     seqPicFromPpu(&q, s->ppu);
@@ -165,9 +167,21 @@ int runSeqPicCmp(const char* romPath, const char* statePath, int frames) {
     }
     int late = getenv("SEQPICCMP_LATE") != NULL;                      // (the tables as the frame ends: see --seqppucmp)
     static CtFrameStageLines tl;
-    if (!late) { CtSeqPicLinesFill(&tl, ch, en, seqPpuCmpRead, s); CtSeqPicFrame(&q, &tl, rgb); }
+    if (!late || tables) CtSeqPicLinesFill(&tl, ch, en, seqPpuCmpRead, s);
+    if (!late) CtSeqPicFrame(&q, &tl, rgb);
     uint32_t fr = s->frames;
     while (!s->inVblank && fr == s->frames) cpu_runOpcode(s->cpu);
+    if (tables) {                                                     // (what the tables give at the picture's end, against its start)
+      static CtFrameStageLines te;
+      CtSeqPicLinesFill(&te, ch, en, seqPpuCmpRead, s);
+      int w = 0, other = 0;
+      for (int y = 0; y <= 224; y++) {
+        w += te.n[y];
+        other |= te.n[y] != tl.n[y] || memcmp(te.reg[y], tl.reg[y], te.n[y]) || memcmp(te.val[y], tl.val[y], te.n[y]);
+      }
+      tabWrites += w; tabFrames += w != 0; tabMoved += other;
+      if (other) printf("seqpictables: frame %d (INIDISP %02X as it begins): the tables read otherwise at its end\n", k, q.r[0x00]);
+    }
     if (late) { CtSeqPicLinesFill(&tl, ch, en, seqPpuCmpRead, s); CtSeqPicFrame(&q, &tl, rgb); }
     int bad = 0;
     for (int y = 0; y < 224; y++) {
@@ -185,6 +199,8 @@ int runSeqPicCmp(const char* romPath, const char* statePath, int frames) {
   printf("seqpiccmp: %d frame(s) from %s -> %d differ (%ld pixels)%s\n", frames, statePath, badFrames, totalBad,
          first >= 0 ? "" : " -- the native compositor reproduces the cartridge's picture");
   if (first >= 0) printf("seqpiccmp: first differing frame %d\n", first);
+  if (tables) printf("seqpictables: %d frames with HDMA of %d (%ld writes), %d whose tables read otherwise at the picture's end\n",
+                     tabFrames, frames, tabWrites, tabMoved);
   CtOracleDestroy(s); free(rom);
   return 0;
 }

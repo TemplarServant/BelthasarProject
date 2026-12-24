@@ -317,13 +317,27 @@ is the last thing of a stage's frame. HDMA writes registers and never the WRAM, 
 drawn gives the same bytes. MEASURED:
 - In the port (`CT_STAGELINES=1`, tools/stage_lines_check.py) no frame of any stage has a table written between its reading and the
   picture's end. In the race 2,659 of 2,737 frames are unlike the frame before: read ahead of the frame's code they would be wrong.
-- On the rule's cartridge (`--seqpiccmp`, `CT_ORACLE_LOGICAL=1`) the tables read as the picture begins and as it ends
-  (`SEQPICCMP_LATE=1`) give the same pictures, the cartridge's: the race 430 frames, entry 3 300, the ending 400, the Day of Lavos
-  400. No store made in the middle of a picture shows.
+- On the rule's cartridge (`--seqpiccmp` with `CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1`), `SEQPICCMP_TABLES=1` reads the tables
+  as each picture begins and again as it ends, and counts the frames that had any:
+
+  | Stage | Frames | With HDMA | Writes | Tables otherwise at the end |
+  |---|---|---|---|---|
+  | the race (attract) | 430 | 384 | 781,590 | 1 (frame 36) |
+  | entry 3 (attract) | 300 | 265 | 179,036 | 1 (frame 52) |
+  | entry 4 | 1,100 | 1 (its first, still the room's) | 44 | 0 |
+  | entry 6 | 700 | 668 | 1,265,005 | 1 (frame 32) |
+  | entry 7 | 400 | 0 | 0 | 0 |
+  | the ending (`FF 2B`) | 400 | 352 | 641,313 | 1 (frame 49) |
+  | the gate warp | 900 | 783 | 1,728,844 | 0 |
+
+  The one frame is the stage's setup, in forced blank (INIDISP $80): nothing of it shows. The pictures drawn from the one reading and
+  from the other (`SEQPICCMP_LATE=1`) differ from the cartridge's on the same frames: none, but the gate warp's first 17 and entry 4's
+  first, which are the field's own pictures before the stage takes over. No store made in the middle of a picture shows.
+- **Open:** entry 5 is not measured on the cartridge. No recipe makes a state at the vortex.
 - Off the rule the race's code runs past the vblank: read as the picture begins, 192 of its 430 frames differ, and none read as it
   ends; entry 3, 66 and 1 of 300. That is the CPU's time against the beam, which the rule takes out (CLAUDE.md).
 
-Entry 5 (the vortex) is measured in the port only: its tables differ on every one of its 1,157 frames, and none is written under
+In the port entry 5 (the vortex)'s tables differ on every one of its 1,157 frames, and none is written under
 the picture. No recipe stands at the vortex, so the drive asks for the stage by C0/21E1's own request byte (`$0139 = 0B`) in a
 room at rest; and its main loop never waits, so a table read late on the cartridge would be the CPU's time again.
 
