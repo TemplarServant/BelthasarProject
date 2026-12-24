@@ -344,13 +344,11 @@ void fieldLeadPrioTrace(const FieldMain* fm, int pv, int occl, int vis) {
 
 // main()'s frame loop, the block under `while (SDL_PollEvent(&fm->e))`: moved out unchanged (D8).
 void fieldPollEvents(FieldMain* fm) {
+  fieldPadTest(fm->frameNo);
   while (SDL_PollEvent(&fm->e)) {
     hostCursorEvent(&fm->e);
     if (fm->e.type == SDL_QUIT) fm->running = 0;           // window X: quit only (never resolves a battle -- see battlePhase)
-    else if (fm->e.type == SDL_CONTROLLERDEVICEADDED) fieldPadOpen();
-    else if (fm->e.type == SDL_CONTROLLERDEVICEREMOVED) {
-      if (g_pad && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pad)) == fm->e.cdevice.which) {
-        SDL_GameControllerClose(g_pad); g_pad = NULL; g_padUsed = 0; fieldPadOpen(); } }
+    else if (fieldPadEvent(&fm->e)) continue;              // a controller came or went, or it is controller 2's button
     else if (fm->e.type == SDL_CONTROLLERBUTTONDOWN) {
       if (!g_padUsed) { g_padUsed = 1; CtTouchPadReset(); }   // the controller in use: the touch pad hides
       if (fm->e.cbutton.button == CT_PAD_OPTIONS_BUTTON && CtOverlayAvailable()) { fm->optionsReq = 1; continue; }

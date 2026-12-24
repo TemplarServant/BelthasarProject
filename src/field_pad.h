@@ -21,7 +21,7 @@
 #define PAD_R 0x800
 
 extern const uint16_t PAD_OF_BTN[CT_BTN_COUNT];   // each SNES button's bit in the word above (settings.h's order)
-extern SDL_GameController* g_pad;                 // the first connected controller (an interactive run only)
+extern SDL_GameController* g_pad;                 // the player's controller, the first connected (an interactive run only)
 extern uint16_t g_padAutoRead;         // the battle's $4218 | $4219 << 8: the previous frame's controller
 extern uint16_t g_padNow;              // (CT_WS_BATTLE_LEAD=1) this frame's word
 extern int g_padSoftReset;             // C2/851B's soft reset: the latch met L+R+Select+Start alone
@@ -32,6 +32,8 @@ uint16_t fieldKeyPad(void);
 uint16_t fieldKeyPadOf(SDL_Scancode sc);
 uint16_t fieldPadButtonOf(int button);
 void fieldPadOpen(void);
+int fieldPadEvent(const SDL_Event* e);  // 1 = done with it: a controller came or went, or it is not the player's
+void fieldPadTest(int frameNo);        // CT_VPADS (harness)
 uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, int st, int x, int frameNo);
 void fieldPadNmi(uint16_t serial);
 void fieldPadNmiDeaf(uint16_t serial);
@@ -39,4 +41,5 @@ void fieldPadMenuNmi(uint16_t serial, int frameNo);    // ...under the menu's NM
 
 // field.c's, used here
 extern int g_touchOn;                  // the touch screen drives the pad (touchpad.h)
+extern int g_padUsed;                  // a controller moved since the last key or touch
 #endif

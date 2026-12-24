@@ -32,7 +32,8 @@ int  CtOverlayProcessEvent(const SDL_Event* e);
 // Build this frame's options window; returns CT_OVL_* flags.
 int  CtOverlayFrame(void);
 void CtOverlayRender(void);                               // draw it (after the host drew the game picture)
-void CtOverlaySetPadName(const char* name);               // the connected controller, or NULL
+struct _SDL_GameController;
+void CtOverlaySetPad(struct _SDL_GameController* pad);    // the player's controller (the only one it hears), or NULL
 void CtOverlaySelectTab(int tab);                         // (CT_OVERLAY_SHOT) open on tab 0..3 next frame
 // The virtual gamepad (touchpad.h) over the picture the host just drew, outside the modal overlay: a frame of its own.
 struct CtTouchDraw;

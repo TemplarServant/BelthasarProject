@@ -7,6 +7,6 @@ int  CtOverlayAvailable(void) { return 0; }
 int  CtOverlayProcessEvent(const SDL_Event* e) { (void)e; return 0; }
 int  CtOverlayFrame(void) { return CT_OVL_CLOSE; }
 void CtOverlayRender(void) {}
-void CtOverlaySetPadName(const char* name) { (void)name; }
+void CtOverlaySetPad(struct _SDL_GameController* pad) { (void)pad; }
 void CtOverlaySelectTab(int tab) { (void)tab; }
 void CtOverlayTouchDraw(const struct CtTouchDraw* d) { (void)d; }

@@ -1525,7 +1525,7 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
       if (e.type == SDL_QUIT) { quit = 1; open = 0; }
-      else if (e.type == SDL_CONTROLLERDEVICEADDED) fieldPadOpen();
+      else if (fieldPadEvent(&e)) continue;          // a controller came or went, or it is controller 2's button
       if (CtOverlayProcessEvent(&e)) continue;       // a binding being captured, a widget typing
       if (e.type == SDL_KEYDOWN && !e.key.repeat && (e.key.keysym.sym == SDLK_F1 || e.key.keysym.sym == SDLK_ESCAPE)) open = 0;
 #ifdef __ANDROID__
