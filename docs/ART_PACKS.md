@@ -43,7 +43,7 @@ From a command line any figure can be exported, at any scale:
 ```
 Belthasar --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>]     (default: 0-6, at 4)
 Belthasar --art-check <folder>                                        (reads every picture; names the ones refused, and why)
-Belthasar --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>]     (the scenery: "The scenery" below)
+Belthasar --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>]     (the scenery: "The scenery" below)
 ```
 
 An export never writes over a picture that is there, so a figure can be added to a pack you are drawing. It keeps the
@@ -57,6 +57,7 @@ While the game runs, pick the pack again in the list to see the files you have c
 packs/<name>/pack.ini                       scale=4
 packs/<name>/field/<sheet>/<frame>.png      e.g. field/000/012.png        (a figure)
 packs/<name>/map/<sheet>.png                e.g. map/109.png              (the scenery)
+packs/<name>/map/<sheet>.row<row>.png       e.g. map/109.row3.png         (the same in colours of your own)
 ```
 
 - `<sheet>` is the figure: 0 Crono, 1 Marle, 2 Lucca, 3 Robo, 4 Frog, 5 Ayla, 6 Magus, then the others up to 511. The
@@ -103,7 +104,7 @@ sheets; `location 0-511` everything (202 pictures). Beside the pictures it write
   the world map gives it; the rooms behind it have a number alone.
 - `map/<sheet>.txt`: which layer the sheet is for, the locations that use it, and **the palette rows each tile appears in**.
 
-**The colours.** A sheet has no colours of its own: the game keeps eight rows of 16 colours for a place (the front or back
+**The colours** follow the game's, or are your own, as a figure's. A sheet has none itself: the game keeps eight rows of 16 colours for a place (the front or back
 layer, BG3, has eight rows of 4), and each tile on the map says which row it takes. The same tile may be a green bush in
 one corner and a brown one in another. So the exported file is indexed, its palette those eight rows, one after the other,
 as they are in the first location that uses the sheet; each tile is shown in the row it takes most often there. What the
@@ -111,11 +112,22 @@ game reads back is the colour's *number in its row*: colour 5 of any row is colo
 it is shown in and look at its text for the others it will appear in. The first colour of each row is transparent.
 Fades, the time of day and every other change of the palette apply by themselves.
 
-- Keep the file indexed, with the palette as it is (one filled up to 256 entries does no harm). Any other PNG is refused, by
-  name and reason. Colours of your own, as a figure may have, are not read for the scenery yet.
+- Keep the file indexed, with the palette as it is (one filled up to 256 entries does no harm). Any other PNG of that name is
+  refused, by name and reason.
 - Keep the size: 128 pixels times the scale, by the sheet's rows.
 - An animated tile has all its pictures in its sheet; each is replaced by itself.
 - A tile whose text says `-` is on no map; `--art-check` names sheets painted only there.
+
+**Colours of your own.** A picture with a palette row in its name, `map/109.row3.png`, may be any PNG and shows the colours you
+painted. `... sheet 109 row 3` exports the sheet that way, every tile in row 3 as the first location that uses it has that row.
+
+- In that place, and in the tiles the map shows in that row, the colours are yours exactly. Where the row's colours are
+  others (a fade, night, another location) each pixel follows the nearest of the colours the game's art of that tile has, by the
+  rule of the figures above; the same goes for the tiles the map shows in another row.
+- A tile that is green in one row and brown in another wants a picture for each: a sheet may have one for every row, `row0` to
+  `row7`. A row that has none takes the picture of the lowest row that is there.
+- With a picture of this kind the sheet's `109.png` is not read.
+- A pixel less than half opaque is clear, any other solid: the scenery has no soft edges.
 
 A refused picture is named with its reason under *Art pack* in the options, and by `--art-check`, which also names the
 files the game never looks for (a folder `0` in place of `000`, a file `12.png`).

@@ -60,12 +60,13 @@ static inline int32_t CtMapCellId(const CtMapLayers* m, int L, uint32_t cell) {
 // Other art for the cells (a mod: artmap.h): one point of the n x n a pixel of the game has in it. `tile`: a character's art,
 // 8 x n pixels each way as it lies in the packet; 0 = the game's. `base`: the cell's colours. `meta`, `corner`: the metatile
 // it stands in there (CtMapCellAt), for art drawn for a whole one -- nothing uses them yet.
-typedef struct CtMapTile { const uint8_t* px; int stride; } CtMapTile;   // colour numbers, 0 = clear
+// px: colour numbers, 0 = clear. rgb: the art has colours of its own, 3 bytes a pixel, drawn for the palette row `was`: each
+// follows its number's colour to `now`, keeping `keep` of its distance (tone.h). NULL: the numbers are all.
+typedef struct CtMapTile { const uint8_t* px; int stride; const uint8_t* rgb, * was, * now; const uint16_t* keep; } CtMapTile;
 typedef struct CtMapSub { int n, i, j; int (*tile)(int32_t id, int base, int meta, int corner, CtMapTile* out); } CtMapSub;
 
-// The colour number (0 = clear) of layer L's cell at the pixel (px, py) of it, as it lies on the screen; with `sub`, of the art
-// `t` at its point.
-int CtMapCellColour(const CtMapLayers* m, const CtMapSub* sub, const CtMapTile* t, int L, uint32_t cell, int px, int py);
+// The colour of layer L's cell at the pixel (px, py) of it, as it lies on the screen; with `sub`, of the art `t` at its point. 0: clear.
+int CtMapCellColour(const CtMapLayers* m, const CtMapSub* sub, const CtMapTile* t, int L, uint32_t cell, int px, int py, uint8_t rgb[3]);
 
 typedef struct CtMapPixel {
   uint8_t rgb[3], pre[3], sub[3];   // the picture; the main screen before the math; the sub screen

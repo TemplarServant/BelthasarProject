@@ -350,23 +350,25 @@ int fieldModeArt(int argc, char** argv) {
     else if (!at && (!strcmp(argv[i], "--art-export") || !strcmp(argv[i], "--art-check"))) { at = i; check = argv[i][6] == 'c'; }
   }
   if (!at) return -1;
-  int n = 0; const char* arg[5], * end = "";
-  for (int i = at + 1; i < argc && n < 5 && strncmp(argv[i], "--", 2); i++) arg[n++] = argv[i];
-  int lo = 0, hi = 6, scale = 0, ok = n > 0 && n <= (check ? 1 : map ? 4 : 3) && arg[0][0], first = 1;
+  int n = 0; const char* arg[7], * end = "";
+  for (int i = at + 1; i < argc && n < 7 && strncmp(argv[i], "--", 2); i++) arg[n++] = argv[i];
+  int lo = 0, hi = 6, scale = 0, row = -1;
+  if (map && n > 4 && !strcmp(arg[n - 2], "row") && arg[n - 1][0] >= '0' && arg[n - 1][0] < '8' && !arg[n - 1][1]) row = arg[n - 1][0] - '0', n -= 2;
+  int ok = n > 0 && n <= (check ? 1 : map ? 4 : 3) && arg[0][0], first = 1;
   const int byLocation = map && n > 1 && !strcmp(arg[1], "location");
   if (map) { ok = ok && n > 2 && (byLocation || !strcmp(arg[1], "sheet")); first = 2; }
   if (ok && n > first) ok = artRange(arg[first], &lo, &hi);
   if (ok && n > first + 1) { scale = artNumber(arg[first + 1], &end); ok = !*end && scale >= 1 && scale <= 4; }
   if (!ok) {
     printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --art-check <folder>,\n"
-           "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] (the scenery)\n");
+           "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] [row <0-7>] (the scenery)\n");
     return 2;
   }
   if (check) {
     const int bad = CtArtCheck(arg[0]);
     return bad < 0 || (CtMapArtIn(arg[0]) && CtMapArtCheck(arg[0])) || bad;
   }
-  int kept; const int made = map ? CtMapArtExport(arg[0], byLocation, lo, hi, scale, &kept) : CtArtExport(arg[0], lo, hi, scale, &kept);
+  int kept; const int made = map ? CtMapArtExport(arg[0], byLocation, lo, hi, scale, row, &kept) : CtArtExport(arg[0], lo, hi, scale, &kept);
   if (made >= 0 && map) printf("art pack: %s: %d sheets of the scenery (%s %d-%d) written", arg[0], made, arg[1], lo, hi);
   else if (made >= 0) printf("art pack: %s: %d pictures of the sheets %d-%d written", arg[0], made, lo, hi);
   if (made >= 0) printf(kept ? ", %d already there left as they are\n" : "\n", kept);

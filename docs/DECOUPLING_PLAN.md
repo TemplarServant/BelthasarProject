@@ -344,7 +344,8 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
    without being named, and an unedited pack is the plain picture by construction. That the finer art lands right is shown by
    random colours at 2x against the game's own drawing of one point in four (`tools/artmap_check.py`): the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. Left with the
    game's art: what shows through a figure the scene mixes with the map, a fight's mosaic, the Steam margins, the overworld and
-   the `$C3` stages. What of a figure stands behind the map follows the game's shapes. Checks `art-pack-scenery-*`.
+   the `$C3` stages. What of a figure stands behind the map follows the game's shapes. Colours of
+   their own, a picture a palette row, follow the palette as the figures' do (`src/tone.h`). Checks `art-pack-scenery-*`.
 
 A figure is drawn from a pack whole or not at all: every piece's live pixels must equal its unit first, so a wrong id
 shows the ROM's art, never a wrong character. One that takes the colour math (palettes 4-7), or lies under a sprite that

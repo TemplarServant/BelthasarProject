@@ -1,5 +1,6 @@
 // map_layers.c -- a pixel of the field's map from its layers (map_layers.h). Each rule names the bake's (scene.c).
 #include "map_layers.h"
+#include "tone.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,12 +58,32 @@ static int cellPixel(const CtMapLayers* m, int L, uint32_t c, int px, int py) {
   return chr[(c & CT_CELL_FY ? 7 - py : py) * 8 + (c & CT_CELL_FX ? 7 - px : px)];
 }
 // ...of other art's (CtMapSub): that of its point in the pixel. `flip`: the layer is drawn mirrored there.
-static int tilePixel(const CtMapSub* sub, const CtMapTile* t, uint32_t c, int px, int py, int flip) {
-  const int n = sub->n, x = px * n + (flip ? n - 1 - sub->i : sub->i), y = py * n + sub->j, end = 8 * n - 1;
-  return t->px[(c & CT_CELL_FY ? end - y : y) * t->stride + (c & CT_CELL_FX ? end - x : x)];
+// (A pixel's colour here: its number in the cell's row, 0 = clear; or OWN and an RGB of the art's.)
+enum { OWN = 1 << 24 };
+static int artAt(const CtMapTile* t, int at) {
+  const int v = t->px[at];
+  if (!v || !t->rgb) return v;
+  int own = OWN;
+  for (int z = 0; z < 3; z++) own |= CtTone(t->rgb[at * 3 + z], t->was[v * 3 + z], t->now[v * 3 + z], t->keep[v]) << (z * 8);
+  return own;
 }
-int CtMapCellColour(const CtMapLayers* m, const CtMapSub* sub, const CtMapTile* t, int L, uint32_t cell, int px, int py) {
-  return sub ? tilePixel(sub, t, cell, px, py, 0) : cellPixel(m, L, cell, px, py);
+static int tilePlace(const CtMapSub* sub, const CtMapTile* t, uint32_t c, int px, int py, int flip) {
+  const int n = sub->n, x = px * n + (flip ? n - 1 - sub->i : sub->i), y = py * n + sub->j, end = 8 * n - 1;
+  return (c & CT_CELL_FY ? end - y : y) * t->stride + (c & CT_CELL_FX ? end - x : x);
+}
+static int tilePixel(const CtMapSub* sub, const CtMapTile* t, uint32_t c, int px, int py, int flip) {
+  return artAt(t, tilePlace(sub, t, c, px, py, flip));
+}
+static int inRow(uint32_t c, int v) { return v & OWN ? v : CT_CELL_BASE(c) + v; }   // ...its number in the palette
+static const uint8_t* colourOf(const CtMapLayers* m, int v, uint8_t own[3]) {
+  if (!(v & OWN)) return m->pal[v];
+  for (int z = 0; z < 3; z++) own[z] = (uint8_t)(v >> (z * 8));
+  return own;
+}
+int CtMapCellColour(const CtMapLayers* m, const CtMapSub* sub, const CtMapTile* t, int L, uint32_t cell, int px, int py, uint8_t rgb[3]) {
+  const int v = sub ? tilePixel(sub, t, cell, px, py, 0) : cellPixel(m, L, cell, px, py);
+  if (v) { uint8_t own[3]; memcpy(rgb, colourOf(m, inRow(cell, v), own), 3); }
+  return v != 0;
 }
 static int subPixel(const CtMapLayers* m, const CtMapSub* sub, int L, uint32_t c, int x, int y, int px, int py, uint8_t* art) {
   CtMapTile t; int mx, my, meta, corner;
@@ -72,17 +93,17 @@ static int subPixel(const CtMapLayers* m, const CtMapSub* sub, int L, uint32_t c
   return tilePixel(sub, &t, c, px, py, (m->still & (1 << L)) && m->W > 256 && stillStep(m, x) >= 256);
 }
 // Layer picture i's pixel (a layer at one priority) at canvas (x, y); NULL = nothing there.
-static const uint8_t* layerAt(const CtMapLayers* m, const CtMapSub* sub, int i, int x, int y, int rows) {
+static const uint8_t* layerAt(const CtMapLayers* m, const CtMapSub* sub, int i, int x, int y, int rows, uint8_t own[3]) {
   int px, py;
   const uint32_t c = cellAt(m, kLay[i], x, y, rows, &px, &py);
   if (!(c & CT_CELL_ON) || ((c & CT_CELL_PRIO) != 0) != (i >= 3)) return NULL;
   const int v = sub ? subPixel(m, sub, kLay[i], c, x, y, px, py, NULL) : cellPixel(m, kLay[i], c, px, py);
-  return v ? m->pal[CT_CELL_BASE(c) + v] : NULL;
+  return v ? colourOf(m, inRow(c, v), own) : NULL;
 }
 // A screen's top layer picture at (x, y), -1 = none.
-static int screenTop(const CtMapLayers* m, const CtMapSub* sub, int targets, int x, int y, int rows, const uint8_t** px) {
+static int screenTop(const CtMapLayers* m, const CtMapSub* sub, int targets, int x, int y, int rows, const uint8_t** px, uint8_t own[3]) {
   for (int i = 5; i >= 0; i--)
-    if ((targets & kBit[i]) && (*px = layerAt(m, sub, i, x, y, rows))) return i;
+    if ((targets & kBit[i]) && (*px = layerAt(m, sub, i, x, y, rows, own))) return i;
   return -1;
 }
 static void mathPixel(const CtMapLayers* m, const uint8_t* d, const uint8_t* s, uint8_t* out) {   // (5 bits, ppu_handlePixel)
@@ -120,14 +141,15 @@ static void pixelAt(const CtMapLayers* m, const CtMapSub* sub, int off, int x, i
   const uint8_t* mp = NULL; const uint8_t* sp = NULL;
   memset(o, 0, sizeof *o);
   x = wrap(x, m->W); y = wrap(y, m->H);
-  const int mi = screenTop(m, sub, mt, x, y, 1, &mp), si = screenTop(m, sub, st, x, y, 1, &sp);
+  uint8_t own[3][3];
+  const int mi = screenTop(m, sub, mt, x, y, 1, &mp, own[0]), si = screenTop(m, sub, st, x, y, 1, &sp, own[1]);
   if (mi >= 0) { o->cov = kBit[mi]; o->mainLvl = kLvl[mi]; }
   if (si >= 0) { o->subCov = kBit[si]; o->subLvl = kLvl[si]; memcpy(o->sub, sp, 3); }
   for (int i = 3; i <= 4 && !o->fgPrio; i++)                   // BG1 / BG2's priority tiles, on either screen
-    if (((mt | st) & kBit[i]) && layerAt(m, sub, i, x, y, 1)) o->fgPrio = 1;
+    if (((mt | st) & kBit[i]) && layerAt(m, sub, i, x, y, 1, own[2])) o->fgPrio = 1;
   if (m->glow && (st & 4) && o->cov == 1 && (o->subCov & 4) && y + 1 < m->H &&      // the glow's lowest row: what the
-      !layerAt(m, sub, 2, x, y + 1, 0) && !layerAt(m, sub, 4, x, y + 1, 0)) {                 //  main screen holds under BG1
-    const int u = screenTop(m, sub, mt & ~1, x, y, 0, &mp);
+      !layerAt(m, sub, 2, x, y + 1, 0, own[2]) && !layerAt(m, sub, 4, x, y + 1, 0, own[2])) {                 //  main screen holds under BG1
+    const int u = screenTop(m, sub, mt & ~1, x, y, 0, &mp, own[0]);
     o->cov = u >= 0 ? kBit[u] : 0; o->fgPrio = 0;
     if (u < 0) mp = NULL;
   }
@@ -151,7 +173,7 @@ void CtMapArtLayers(const CtMapLayers* m, CtSceneLayers* o) {
         if (!(c & CT_CELL_ON) || ((c & CT_CELL_PRIO) != 0) != (i >= 3) || !s_whole->tile(CtMapCellId(m, L, c), CT_CELL_BASE(c), -1, 0, &t)) continue;
         const int v = tilePixel(s_whole, &t, c, x & 7, y & 7, 0); const size_t q = (size_t)y * o->w[i] + x;
         ((uint8_t*)o->cov[i])[q] = v != 0;
-        if (v) memcpy((uint8_t*)o->rgb[i] + q * 3, m->pal[CT_CELL_BASE(c) + v], 3);
+        uint8_t own[3]; if (v) memcpy((uint8_t*)o->rgb[i] + q * 3, colourOf(m, inRow(c, v), own), 3);
       }
   }
 }
@@ -163,8 +185,8 @@ void CtMapLayersAlone(const CtMapLayers* m, int layer, CtMapLayers* out) {
 // Layer L's colours along canvas row y from x0, n of them: the palette entry of each pixel (0 = nothing there) and its
 // priority. By the cell where nothing but the layer's scroll decides it, else pixel by pixel. `art`: set where a cell has
 // other art (`sub`).
-static void layerRow(const CtMapLayers* m, const CtMapSub* sub, int L, int x0, int y, int n, uint8_t* idx, uint8_t* pri, uint8_t* art) {
-  memset(idx, 0, (size_t)n);
+static void layerRow(const CtMapLayers* m, const CtMapSub* sub, int L, int x0, int y, int n, int* idx, uint8_t* pri, uint8_t* art) {
+  memset(idx, 0, (size_t)n * sizeof *idx);
   if (!m->grid[L]) return;
   const uint8_t* mask = m->ring[L].mask ? m->ring[L].mask + (size_t)y * m->W + x0 : NULL;
   if (mask) { int k = 0; while (k < n && !mask[k]) k++; if (k == n) mask = NULL; }
@@ -173,7 +195,7 @@ static void layerRow(const CtMapLayers* m, const CtMapSub* sub, int L, int x0, i
       int px, py; const uint32_t c = cellAt(m, L, x0 + x, y, 1, &px, &py);
       if (!(c & CT_CELL_ON)) continue;
       const int v = sub ? subPixel(m, sub, L, c, x0 + x, y, px, py, art ? art + x : NULL) : cellPixel(m, L, c, px, py);
-      if (v) { idx[x] = (uint8_t)(CT_CELL_BASE(c) + v); pri[x] = (c & CT_CELL_PRIO) != 0; }
+      if (v) { idx[x] = inRow(c, v); pri[x] = (c & CT_CELL_PRIO) != 0; }
     }
     return;
   }
@@ -187,18 +209,36 @@ static void layerRow(const CtMapLayers* m, const CtMapSub* sub, int L, int x0, i
     CtMapTile t;
     if ((c & CT_CELL_ON) && sub && sub->tile(CtMapCellId(m, L, c), CT_CELL_BASE(c), m->meta[L][(size_t)(ly >> 3) * m->gw[L] + (sx >> 3)],
                                              ((ly >> 3) & 1) * 2 + ((sx >> 3) & 1), &t)) {
-      const int base = CT_CELL_BASE(c), p = (c & CT_CELL_PRIO) != 0;
-      for (int q = 0; q < k; q++) {
-        const int v = tilePixel(sub, &t, c, px + q, ly & 7, 0);
-        if (art) art[x + q] = 1;
-        if (v) { idx[x + q] = (uint8_t)(base + v); pri[x + q] = (uint8_t)p; }
-      }
+      const int p = (c & CT_CELL_PRIO) != 0, base = CT_CELL_BASE(c), step = c & CT_CELL_FX ? -sub->n : sub->n;
+      int at = tilePlace(sub, &t, c, px, ly & 7, 0);
+      if (art) memset(art + x, 1, (size_t)k);
+      if (t.rgb) for (int q = 0; q < k; q++, at += step) { const int v = artAt(&t, at); if (v) { idx[x + q] = v; pri[x + q] = (uint8_t)p; } }
+      else for (int q = 0; q < k; q++, at += step) { const int v = t.px[at]; if (v) { idx[x + q] = base + v; pri[x + q] = (uint8_t)p; } }
     } else if (c & CT_CELL_ON) {
       const uint8_t* s = m->chr[L] + (size_t)CT_CELL_CHAR(c) * 64 + (c & CT_CELL_FY ? 7 - (ly & 7) : ly & 7) * 8;
       const int base = CT_CELL_BASE(c), p = (c & CT_CELL_PRIO) != 0;
-      for (int q = 0; q < k; q++) { const int v = s[c & CT_CELL_FX ? 7 - (px + q) : px + q]; if (v) { idx[x + q] = (uint8_t)(base + v); pri[x + q] = (uint8_t)p; } }
+      for (int q = 0; q < k; q++) { const int v = s[c & CT_CELL_FX ? 7 - (px + q) : px + q]; if (v) { idx[x + q] = base + v; pri[x + q] = (uint8_t)p; } }
     }
     x += k; sx += k; if (sx >= GW) sx -= GW;
+  }
+}
+// What stands on a pixel of the two screens, for the layers either shows (`all`, BG1-3 = 1, 2, 4) and what each has there (2 bits
+// a layer from BG1: 0 nothing, 1 a tile, 2 a priority tile): main, sub = the top layer, 1-3 (0: none); their levels.
+typedef struct { uint8_t main, sub, mainLvl, subLvl; } Top;
+static Top s_top[8][8][64];                           // [main screen's layers][sub screen's][what is there]
+static void topsMake(void) {
+  static const uint8_t place[3][3] = { { 0, 3, 5 }, { 0, 2, 4 }, { 0, 1, 6 } };   // from front to back: BG3.1 6, BG1.1 5, BG2.1 4,
+  static const uint8_t lvlOf[7] = { 0, 1, 2, 2, 3, 3, 4 };                        //  BG1.0 3, BG2.0 2, BG3.0 1
+  if (s_top[7][7][1].main) return;
+  for (int i = 0; i < 8 * 8 * 64; i++) {
+    Top t = { 0, 0, 0, 0 }; int mr = 0, sr = 0;
+    for (int L = 0; L < 3; L++) {
+      const int r = (i >> (2 * L) & 3) < 3 ? place[L][i >> (2 * L) & 3] : 0;
+      if ((i >> 9 & 7 & (1 << L)) && r > mr) { mr = r; t.main = (uint8_t)(L + 1); }
+      if ((i >> 6 & 7 & (1 << L)) && r > sr) { sr = r; t.sub = (uint8_t)(L + 1); }
+    }
+    t.mainLvl = lvlOf[mr]; t.subLvl = lvlOf[sr];
+    s_top[i >> 9][i >> 6 & 7][i & 63] = t;
   }
 }
 // The planes of n canvas pixels (at most BLK) from (x0, y), into `cv` from its place `at` on.
@@ -206,34 +246,38 @@ enum { BLK = 32 };
 static void rowDraw(const CtMapLayers* m, const CtMapSub* sub, int off, int x0, int y, int n, CtMapRow cv, size_t at) {
   const int mt = m->s.mainT & ~off, st = m->s.subT & ~off, all = mt | st;
   static const uint8_t bitOf[4] = { 0, 1, 2, 4 };
-  if (cv.art) cv.art += at;
-  uint8_t idx[3][BLK], pri[3][BLK];
-  for (int L = 0; L < 3; L++) if (all & (1 << L)) layerRow(m, sub, L, x0, y, n, idx[L], pri[L], cv.art); else memset(idx[L], 0, BLK);
-  for (int x = 0; x < n; x++) {
-    const size_t q = at + x;
-    if (m->glow) {                                    // (a mod's row takes its neighbour: the pixel's own rule)
+  if (m->glow) {                                      // (a mod's row takes its neighbour: the pixel's own rule)
+    int none[BLK]; uint8_t pri[BLK];
+    for (int L = 0; cv.art && L < 3; L++) if (all & (1 << L)) layerRow(m, sub, L, x0, y, n, none, pri, cv.art + at);
+    for (int x = 0; x < n; x++) {
+      const size_t q = at + x;
       CtMapPixel p; pixelAt(m, sub, off, x0 + x, y, &p);
       memcpy(cv.rgb + q * 3, p.rgb, 3); memcpy(cv.pre + q * 3, p.pre, 3); memcpy(cv.sub + q * 3, p.sub, 3);
       cv.cov[q] = p.cov; cv.subCov[q] = p.subCov; cv.mainLvl[q] = p.mainLvl; cv.subLvl[q] = p.subLvl; cv.prio[q] = p.fgPrio; cv.mot[q] = p.motCov;
-      continue;
     }
-    // Each layer's place from front to back: BG3.1 6, BG1.1 5, BG2.1 4, BG1.0 3, BG2.0 2, BG3.0 1.
-    int r[3] = { idx[0][x] ? pri[0][x] ? 5 : 3 : 0, idx[1][x] ? pri[1][x] ? 4 : 2 : 0, idx[2][x] ? pri[2][x] ? 6 : 1 : 0 };
-    int ml = 0, sl = 0, mr = 0, sr = 0;               // (the screen's layer, 1-3, and its place)
-    for (int L = 0; L < 3; L++) {
-      if ((mt & (1 << L)) && r[L] > mr) { mr = r[L]; ml = L + 1; }
-      if ((st & (1 << L)) && r[L] > sr) { sr = r[L]; sl = L + 1; }
-    }
-    static const uint8_t lvlOf[7] = { 0, 1, 2, 2, 3, 3, 4 };
-    static const uint8_t none[3] = { 0, 0, 0 };
-    const uint8_t* mp = ml ? m->pal[idx[ml - 1][x]] : none; const uint8_t* sp = sl ? m->pal[idx[sl - 1][x]] : none;
-    const int cov = bitOf[ml], bdMath = !ml && sl && m->s.backEn;
-    memcpy(cv.pre + q * 3, mp, 3); memcpy(cv.sub + q * 3, sp, 3);
-    cv.cov[q] = (uint8_t)cov; cv.subCov[q] = bitOf[sl]; cv.mainLvl[q] = lvlOf[mr]; cv.subLvl[q] = lvlOf[sr];
-    cv.prio[q] = ((all & 1) && r[0] == 5) || ((all & 2) && r[1] == 4);
-    cv.mot[q] = ml ? (uint8_t)cov : bdMath ? bitOf[sl] : 0;
-    if (sl && (ml ? (cov & m->s.blendEn) != 0 : bdMath)) mathPixel(m, ml ? mp : m->s.backdrop, sp, cv.rgb + q * 3);
-    else memcpy(cv.rgb + q * 3, ml ? mp : m->s.backdrop, 3);
+    return;
+  }
+  int idx[3][BLK]; uint8_t pri[3][BLK], key[BLK] = { 0 };
+  for (int L = 0; L < 3; L++) {
+    if (!(all & (1 << L))) continue;
+    layerRow(m, sub, L, x0, y, n, idx[L], pri[L], cv.art ? cv.art + at : NULL);
+    for (int x = 0; x < n; x++) key[x] |= (uint8_t)((idx[L][x] ? 1 + (pri[L][x] != 0) : 0) << (2 * L));
+  }
+  const Top* const top = s_top[mt & 7][st & 7];
+  static const uint8_t none[3] = { 0, 0, 0 };
+  const uint8_t* const back = m->s.backdrop; const int backEn = m->s.backEn != 0, blendEn = m->s.blendEn;
+  uint8_t* rgb = cv.rgb + at * 3, * pre = cv.pre + at * 3, * under = cv.sub + at * 3;
+  for (int x = 0; x < n; x++, rgb += 3, pre += 3, under += 3) {
+    const size_t q = at + x; const Top t = top[key[x]]; uint8_t own[2][3];
+    const uint8_t* const mp = t.main ? colourOf(m, idx[t.main - 1][x], own[0]) : none;
+    const uint8_t* const sp = t.sub ? colourOf(m, idx[t.sub - 1][x], own[1]) : none;
+    const uint8_t* const shown = t.main ? mp : back;
+    const int cov = bitOf[t.main], bdMath = !t.main && t.sub && backEn;
+    memcpy(pre, mp, 3); memcpy(under, sp, 3);
+    if (t.sub && (t.main ? (cov & blendEn) != 0 : bdMath)) mathPixel(m, shown, sp, rgb); else memcpy(rgb, shown, 3);
+    cv.cov[q] = (uint8_t)cov; cv.subCov[q] = bitOf[t.sub]; cv.mainLvl[q] = t.mainLvl; cv.subLvl[q] = t.subLvl;
+    cv.prio[q] = ((all & 1) && (key[x] & 3) == 2) || ((all & 2) && (key[x] >> 2 & 3) == 2);
+    cv.mot[q] = t.main ? (uint8_t)cov : bdMath ? bitOf[t.sub] : 0;
   }
 }
 void CtMapRowAt(const CtMapLayers* m, const CtMapSub* sub, int off, int x, int y, int n, const CtMapRow* out) {
@@ -259,6 +303,7 @@ static int canvasSize(int W, int H) {
   return 1;
 }
 int CtMapCanvasBake(void* scene) {
+  topsMake();
   const uint32_t gen = CtFieldSceneCommit(scene);
   CtMapLayers m;
   if (!gen || !CtFieldSceneMapLayers(scene, &m) || m.W <= 0 || m.H <= 0 || !canvasSize(m.W, m.H)) return 0;

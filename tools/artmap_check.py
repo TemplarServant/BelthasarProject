@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An art pack's scenery on the screen (src/artmap.c, src/maphd.c, src/field_maphd.c) -- a check.
 
-    python tools/artmap_check.py [unedited:|noise:]<scene>:<frames>[+<WRAM image>][~<t>[!]][@<widescreen>] ...
+    python tools/artmap_check.py [unedited:|noise:|own<r>:]<scene>:<frames>[+<WRAM image>][~<t>[!]][@<widescreen>] ...
     python tools/artmap_check.py list:<location> refusals
 
 A case writes a pack of the sheets its location uses to a temporary folder from this tree's ct_assets.dat (build/Belthasar.exe
@@ -16,7 +16,10 @@ A case writes a pack of the sheets its location uses to a temporary folder from 
   Two things are told apart from a wrong pixel and counted: `kept`, the game's own art (a sprite mixed with the scenery behind
   it takes the game's scenery), and `mirrored`, the background the port goes on with past the edge of a room that shows one
   still, which is drawn the other way round, the art's pixels too.
-Without either word a case takes both.
+Without either word a case takes both. `own<r>` takes both with the sheets in colours of their own, exported for the palette row r
+(<sheet>.row<r>.png) and saved again as an editor may (full colour, 16 bits, a palette): unedited they are the plain picture in
+every row; the noise is of colours no palette of the game has, part transparent (less than half: clear), and `as painted` counts the pixels of the picture that show one
+of them unchanged, as the cells of that row do where nothing is mixed with them. `own<r><s>`: a picture for each of two rows.
 
 `~<t>` takes the picture between each frame and the last at that moment (of 256), `~<t>!` made by moving the frame's pixels
 (motion.c). Those are 16 pixels to one of the game's; in `noise` each has to be one of the four, and `off their place` counts the ones a moving
@@ -43,7 +46,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location('artpack_check', os.path.join(ROOT, 'tools', 'artpack_check.py'))
 art = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(art)
-CASE = re.compile(r'(?:(unedited|noise):)?(\d+):(\d+)(?:\+([^~@]+))?(?:~(\d+)(!)?)?(?:@(\S+))?$')
+CASE = re.compile(r'(?:(unedited|noise|own[0-7]+):)?(\d+):(\d+)(?:\+([^~@]+))?(?:~(\d+)(!)?)?(?:@(\S+))?$')
 WIDE = {'display': ['video.widescreen=display', 'video.extra_lines_past_edge=sides']}
 
 
@@ -52,8 +55,8 @@ def port(*args):
     return r, (r.stdout + r.stderr).strip()
 
 
-def export(folder, what, which, scale):
-    r, said = port('--art-export-map', folder, what, str(which), str(scale))
+def export(folder, what, which, scale, *more):
+    r, said = port('--art-export-map', folder, what, str(which), str(scale), *more)
     if r.returncode:
         sys.exit('artmap-check: ' + said)
     return said
@@ -87,6 +90,29 @@ def noise(folder):
             save(path, w, h, pal, np.where(px % row, px // row * row + dice.randint(1, row, px.shape), px), rng)
 
 
+def own_colours(folder, dice):
+    """The sheets of a pack in colours of their own: as they are, or (`dice`) in random ones that are no palette's (each value's low
+    three bits are never its high three, as the console's five bits give)."""
+    rng = random.Random(5)
+    for k, name in enumerate(sorted(n for n in os.listdir(os.path.join(folder, 'map')) if n.endswith('.png'))):
+        path = os.path.join(folder, 'map', name)
+        w, h, pal, px = sheet(path)
+        rgb = np.frombuffer(pal, np.uint8).reshape(-1, 3)[px]
+        if dice:
+            five = dice.randint(0, 32, (h, w, 3))
+            rgb = five << 3 | (five >> 2 ^ 4)
+        elif k % 3 == 2:
+            continue                                           # (as the port writes it: its palette is the picture's own too)
+        shown = px[..., None] > 0
+        clear = np.where(shown, dice.randint(128, 256, shown.shape), dice.randint(0, 128, shown.shape)) if dice else shown * 255
+        a = np.concatenate([rgb if dice else rgb * shown, clear], -1).astype(np.uint8)
+        if dice or k % 3:
+            data = a.tobytes()
+            art.write_png(path, w, h, lambda y: data[y * w * 4:y * w * 4 + w * 4], 6, 8, b'', rng)
+        else:
+            art.colours(path, w, h, list(map(tuple, a.reshape(-1, 4).tolist())), rng)
+
+
 def picture(d, f):
     b = open(os.path.join(d, 'up_f%d.raw' % f), 'rb').read()
     w, h = struct.unpack('<II', b[:8])
@@ -108,7 +134,8 @@ def run(case, root):
     frames, ini, env = int(frames), WIDE.get(wide, ['video.widescreen=' + wide] if wide else []), []
     if moment:
         env = ['CT_UPSHOTS_T=' + moment] + (['CT_NATIVE_OFF=1'] if moved else [])
-    case = case.split(':', 1)[1] if only else case
+    own_row = only[3:] if only and only.startswith('own') else ''
+    case = case.split(':', 1)[1] if only and not own_row else case
     tmp = tempfile.mkdtemp(dir=root)
 
     def go(name, scale, extra, every):
@@ -117,12 +144,16 @@ def run(case, root):
         return d, art.port_ab.run_uploaded(art.EXE, scene, frames, every, d, scale, ini, extra + env, wram)
 
     def pack(name, scale):
-        export(os.path.join(tmp, name), 'location', scene, scale)
+        for r in own_row or [None]:
+            export(os.path.join(tmp, name), 'location', scene, scale, *(['row', r] if r else []))
         return 'CT_ART_PACK=' + os.path.join(tmp, name)
     ok = True
     try:
         if only != 'noise':
-            sides = [go('plain', 4, [], 5), go('own', 1, [pack('exported', 4)], 5)]
+            four = pack('exported', 4)
+            if own_row:
+                own_colours(os.path.join(tmp, 'exported'), None)
+            sides = [go('plain', 4, [], 5), go('own', 1, [four], 5)]
             for _, p in sides:
                 p.wait(300)
             rows = [dict(l.rstrip().split(' ', 1) for l in open(os.path.join(d, 'up.txt'))) for d, _ in sides]
@@ -135,12 +166,12 @@ def run(case, root):
             at = list(range(step, frames + 1, step))
             env.append('CT_UPSHOTS_AT=' + ','.join(map(str, at)))
             two = pack('noise', 2)
-            noise(os.path.join(tmp, 'noise'))
+            own_colours(os.path.join(tmp, 'noise'), np.random.RandomState(7)) if own_row else noise(os.path.join(tmp, 'noise'))
             sides = [go('big', 1, [two], step), go('game', 1, [], step)]
             sides += [go('part%d' % p, 1, [two, 'CT_HDART_REF=pack', 'CT_HDART_PHASE=%d,%d' % (p & 1, p >> 1)], step) for p in range(4)]
             for _, p in sides:
                 p.wait(300)
-            wrong = kept = other = off = new = seen = 0
+            wrong = kept = other = off = new = seen = painted = 0
             for f in at:
                 try:
                     big, game, *part = [picture(d, f) for d, _ in sides]
@@ -161,6 +192,7 @@ def run(case, root):
                     good, back = each.any(0), np.zeros(game.shape[:2], bool)
                     off += int((good & ~each[y % 4 // 2 * 2 + x % 4 // 2, y, x]).sum())
                 seen += 1
+                painted += int(((big & 7) == (big >> 5 ^ 4)).all(-1).sum())
                 back &= ~good if (~good & back).sum() > 1000 else False   # (not a few that are alike by chance)
                 own = (big == game).all(-1) & ~good & ~back
                 new += int((big != game).any(-1).sum())
@@ -170,7 +202,7 @@ def run(case, root):
             fine = seen == len(at) and not wrong and new > 0
             ok = ok and fine
             print('artmap-check: %s noise %s: %d pictures of %d, %d pixels of other art, %d wrong, %d kept, %d mirrored%s'
-                  % (case, 'ok' if fine else 'FAIL', seen, len(at), new, wrong, kept, other, ', %d off their place' % off if moment else ''))
+                  % (case, 'ok' if fine else 'FAIL', seen, len(at), new, wrong, kept, other, (', %d off their place' % off if moment else '') + (', %d as painted' % painted if own_row else '')))
         return ok
     finally:
         if not os.environ.get('ARTPACK_KEEP'):
@@ -230,20 +262,27 @@ def refusals(root):
     tried('another size', lambda p, w, h, pal, px: save(p, w, h - 8, pal, px[:-8], rng))
     tried('another palette', lambda p, w, h, pal, px: save(p, w, h, bytes(255 - v for v in pal), px, rng))
     tried('its rows in another order', lambda p, w, h, pal, px: save(p, w, h, pal[48:] + pal[:48], px, rng))
-    tried('full colour', lambda p, w, h, pal, px: art.write_png(p, w, h, lambda y: b'\x40\x50\x60' * w, 2, 8, b'', rng))
+    tried('full colour with no row in its name', lambda p, w, h, pal, px: art.write_png(p, w, h, lambda y: b'\x40\x50\x60' * w, 2, 8, b'', rng))
     tried('part transparent', lambda p, w, h, pal, px: art.write_png(p, w, h, lambda y: b'\1' * w, 3, 8, art.chunk(b'PLTE', pal) + art.chunk(b'tRNS', b'\0\x80'), rng))
     tried('a colour past the palette', lambda p, w, h, pal, px: art.write_png(p, w, h, lambda y: b'\xfe' * w, 3, 8, art.chunk(b'PLTE', pal + bytes(768 - len(pal))), rng))
     tried('a text', lambda p, *_: open(p, 'wb').write(b'Crono'))
+    full = os.path.join(at, sheets[-1])
+    w, h, pal, px = sheet(full)
+    for name, size in (('.row3.png', h), ('.row4.png', h + 8)):
+        art.write_png(full[:-4] + name, w, size, lambda y: b'\x40\x50\x60\x30\x40\x50\x60\x90' * (w // 2), 6, 8, b'', rng)
+    print('artmap-check: colours of its own for a row, and a picture of another size: ' + said('--art-check', tmp))
+    for name in ('.row3.png', '.row4.png'):
+        os.remove(full[:-4] + name)
     path = os.path.join(at, sheets[0])
     w, h, pal, px = sheet(path)
     save(path, w, h, pal + bytes([1] * (768 - len(pal))), px, rng) if len(pal) < 768 else None
     print('artmap-check: the palette padded to 256: ' + said('--art-check', tmp))
     save(path, w, h, pal, np.ones_like(px), rng)
     print('artmap-check: painted all over: ' + said('--art-check', tmp))
-    for name in ('7.png', '255.png'):
+    for name in ('7.png', '255.png', '000.row8.png'):
         shutil.copy(path, os.path.join(at, name))
     print('artmap-check: names the game never looks for: ' + said('--art-check', tmp))
-    for args in (['location'], ['room', '4'], ['location', '4', '5'], ['sheet', '5-2'], ['sheet', '3', '2']):
+    for args in (['location'], ['room', '4'], ['location', '4', '5'], ['sheet', '5-2'], ['sheet', '3', '2'], ['sheet', '3', '1', 'row', '8'], ['sheet', '3', 'row']):
         print('artmap-check: --art-export-map <pack> %s: exit %d' % (' '.join(args), port('--art-export-map', tmp, *args)[0].returncode))
     return True                                                # (the suite holds the lines)
 

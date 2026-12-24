@@ -157,7 +157,7 @@ fieldBeyondPixel), against the layers' pictures. At 480 x 270, outside the 256 x
 ## 5. The pack's format
 
 Decided on 2026-12-24 (docs/DECISIONS.md), and the owner may still change it: the file is (a), with (c) foreseen by the reader; the
-colours are (a) first. The choices as they were:
+colours are the game's numbers or, by the file's name, a picture's own (docs/ART_PACKS.md). The choices as they were:
 
 - **The file.** (a) One sheet a packet, 128 x 64 at 1x, as in section 3: 174 + 18 files, plus those of the animated tiles. (b) One
   sheet a tileset, its six packets together: 53 files, more of the scene in one picture, but a packet in several tilesets would

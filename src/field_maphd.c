@@ -60,8 +60,7 @@ static int beyond(const CtMapLayers* m, const CtMapSub* sub, int det, int x, int
     const int other = sub && sub->tile(CtMapCellId(m, L, c), CT_CELL_BASE(c), meta, corner, &t);
     if (other) *art = 1;
     CtMapSub s; if (other) { s = *sub; if ((m->still & bit) && ((x - m->stillVw) & 511) >= 256) s.i = s.n - 1 - s.i; }   // (mirrored there)
-    const int v = CtMapCellColour(m, other ? &s : NULL, &t, L, c, px, py);
-    if (v) { memcpy(rgb, m->pal[CT_CELL_BASE(c) + v], 3); return bit; }
+    if (CtMapCellColour(m, other ? &s : NULL, &t, L, c, px, py, rgb)) return bit;
   }
   memcpy(rgb, m->s.backdrop, 3);
   return 0;
@@ -145,7 +144,7 @@ static CtMapHd* begin(FieldMain* fm, CtMapHd* h) {
   static int init; if (!init) { init = 1; if (getenv("CT_ART_PACK")) atexit(report); }
   for (int i = 0; i < 3; i++) h->part[i].w = 0;
   if (!fm->f.sd || !CtFieldSceneMapLayers(fm->f.sd, &h->m)) return NULL;
-  h->n = CtHdGet() && CtHdGet()->ref ? 0 : CtMapArtFor(h->m.ids);
+  h->n = CtHdGet() && CtHdGet()->ref ? 0 : CtMapArtFor(&h->m);
   return h->n ? h : NULL;
 }
 static void census(const CtMapHdPic* p, const uint8_t* fb, const uint8_t* own) {

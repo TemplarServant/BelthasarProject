@@ -21,15 +21,20 @@ int CtMapHdShows(const CtMapHdPic* p, size_t q, const uint8_t* shown, int bright
   return dim(c[0], bright) == shown[0] && dim(c[1], bright) == shown[1] && dim(c[2], bright) == shown[2];
 }
 void CtMapHdDraw(const CtMapHdPic* p, const uint8_t* fb, const uint8_t* own, const uint8_t* spr, int bright, int k, uint8_t* out) {
-  for (int y = 0; y < p->rows; y++)
+  const int n = p->n; int y;
+  #pragma omp parallel for schedule(static)
+  for (y = 0; y < p->rows; y++)
     for (int x = 0; x < p->w; x++) {
       const size_t q = (size_t)y * p->w + x;
       if ((spr && spr[q] != 0xFF) || (own && !CtMapHdOurs(p, q, CtMotIsMap(own[q]))) || !CtMapHdShows(p, q, fb + q * 3, bright)) continue;
+      const uint8_t* const art = p->hi + (q / p->w * n * p->w + x) * n * 3;
       for (int j = 0; j < k; j++) {
         uint8_t* d = out + (((size_t)y * k + j) * p->w + x) * k * 3;
+        const uint8_t* const row = art + (size_t)CtMapHdPoint(j, n, k) * p->w * n * 3;
+        if (k == n && bright >= 15) { memcpy(d, row, (size_t)n * 3); continue; }
         for (int i = 0; i < k; i++, d += 3) {
-          const uint8_t* s = CtMapHdDot(p, q, p->lo + q * 3, k, i, j);
-          for (int z = 0; z < 3; z++) d[z] = dim(s[z], bright);
+          const uint8_t* const c = row + CtMapHdPoint(i, n, k) * 3;
+          for (int z = 0; z < 3; z++) d[z] = dim(c[z], bright);
         }
       }
     }
@@ -41,8 +46,8 @@ void CtMapHdLayerRow(const CtMapHd* h, int i, int ly, int sy, const int* col, co
   memset(cov, 0, (size_t)W);
   if (!m->grid[L]) return;
   const uint32_t* row = m->grid[L] + (size_t)(ly >> 3) * m->gw[L];
-  const int j = (2 * sy + 1) * h->n / (2 * k), py = ly & 7;
-  int at = -1, art = 0; uint32_t c = 0; CtMapTile t = { NULL, 0 };
+  const int j = CtMapHdPoint(sy, h->n, k), py = ly & 7;
+  int at = -1, art = 0; uint32_t c = 0; CtMapTile t = { NULL, 0, NULL, NULL, NULL, NULL };
   for (int X = 0; X < W; X++) {
     if (col[X] >> 3 != at) {
       at = col[X] >> 3; c = row[at]; art = 0;
@@ -50,10 +55,10 @@ void CtMapHdLayerRow(const CtMapHd* h, int i, int ly, int sy, const int* col, co
       else art = CtMapArtTile(CtMapCellId(m, L, c), CT_CELL_BASE(c), m->meta[L][(size_t)(ly >> 3) * m->gw[L] + at], ((ly >> 3) & 1) * 2 + (at & 1), &t);
     }
     if (!c) continue;
-    const CtMapSub s = { h->n, (2 * sub[X] + 1) * h->n / (2 * k), j, CtMapArtTile };
-    const int v = CtMapCellColour(m, art ? &s : NULL, &t, L, c, col[X] & 7, py);
-    if (!v) continue;
-    cov[X] = 1; if (rgb) memcpy(rgb + (size_t)X * 3, m->pal[CT_CELL_BASE(c) + v], 3);
+    const CtMapSub s = { h->n, CtMapHdPoint(sub[X], h->n, k), j, CtMapArtTile };
+    uint8_t of[3];
+    if (!CtMapCellColour(m, art ? &s : NULL, &t, L, c, col[X] & 7, py, of)) continue;
+    cov[X] = 1; if (rgb) memcpy(rgb + (size_t)X * 3, of, 3);
   }
 }
 
@@ -61,7 +66,7 @@ void CtMapHdRef(void* scene, CtSceneLayers* layers) {
   static int on = -1; static CtMapSub s; CtMapLayers m;
   if (on < 0) on = getenv("CT_HDART_REF") && CtHdGet() && CtHdGet()->source == CT_HD_PACK;
   if (!on || !CtFieldSceneMapLayers(scene, &m)) return;
-  const CtHdFrame* h = CtHdGet(); const int n = CtMapArtFor(m.ids);
+  const CtHdFrame* h = CtHdGet(); const int n = CtMapArtFor(&m);
   if (n) s = (CtMapSub){ n, h->phaseX % n, h->phaseY % n, CtMapArtTile };
   if (layers) CtMapArtLayers(&m, layers); else CtMapArtWhole(n ? &s : NULL);
 }

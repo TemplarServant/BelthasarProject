@@ -20,6 +20,10 @@ of the ROM, `map/<sheet>.png`, at the pack's scale.
 - **The colours are the game's numbers** (an indexed file that kept the exported palette): a character is shown in up to six
   palette rows, and every row, fade and tint is right by itself. The export writes beside each sheet in which rows each
   character appears, and which locations use it.
+- **Or colours of the picture's own**, for one palette row that its file name gives (`map/<sheet>.row<r>.png`), several a sheet if the
+  artist wants: each pixel follows the nearest of the game's colours of its character, by the figures' rule (`src/tone.h`), through
+  fades, other locations and the rows that have no picture. In the name, so that a mis-saved indexed file is refused and not
+  taken for this.
 - **Kept out of the frame.** The 256x224 picture is composed as always, and the scenery's art is laid on the enlarged one where
   the frame still shows the map. Rejected: composing the frame itself at the pack's scale (every pass that reads a pixel of
   the map, the sprites', the windows', the fights', would have needed a second form).

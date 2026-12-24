@@ -7,6 +7,7 @@
 #include "png.h"
 #include "romview.h"
 #include "tileanim.h"
+#include "tone.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -63,10 +64,15 @@ static int charPixels(int p, int place, uint8_t px[64]) {  // the game's own art
 }
 
 // ---- The sheets of the pack that is on ----
-typedef struct { int asked, chars; uint8_t* px; } Sheet;   // px: colour numbers, 0 = clear
-static struct { int turn, has, scale, good, refused; char first[160]; Sheet sheet[PACKETS]; } s_map = { .turn = -1 };
+// A picture. px: colour numbers, 0 = clear. rgb: it has colours of its own, drawn for a palette row whose colours were `was`; `keep`:
+// what is left of a pixel's distance from the colour it follows, in each row of the live palette (tone.h).
+typedef struct { uint8_t* px, * rgb; uint8_t was[48]; uint16_t keep[8][16]; } Art;
+enum { NUMBERS = 8 };                                      // (Sheet.art: a picture a palette row, and the one of the game's numbers)
+typedef struct { int asked, chars, any; Art* art[9]; } Sheet;   // any: the one for the rows that have none of their own; -1: none
+static struct { int turn, has, scale, good, own, refused; char first[160]; const uint8_t* pal; Sheet sheet[PACKETS]; } s_map = { .turn = -1 };
+static void artFree(Art* a) { if (a) { free(a->px); free(a->rgb); free(a); } }
 static void mapDrop(void) {
-  for (int i = 0; i < PACKETS; i++) free(s_map.sheet[i].px);
+  for (int i = 0; i < PACKETS; i++) for (int k = 0; k < 9; k++) artFree(s_map.sheet[i].art[k]);
   memset(&s_map, 0, sizeof s_map);
 }
 static void mapOpen(const char* folder, int scale) {
@@ -78,7 +84,7 @@ static void mapOpen(const char* folder, int scale) {
 // The colour numbers of a picture that kept the sheet's palette; or why it did not.
 static const char* sheetPlaces(const CtPng* png, int p, size_t n, uint8_t* px) {
   uint8_t pal[128 * 3]; const int row = sheetColours(p), most = 8 * row;
-  if (!png->index) return "it is not indexed: the scenery has to keep the exported picture's palette";
+  if (!png->index) return "it is not indexed: a picture in colours of its own names its palette row, as in 109.row3.png";
   sheetPalette(p, pal);
   uint8_t kept[256];
   for (int i = 0; i < 256; i++) kept[i] = i < most && i < png->colours && !memcmp(png->plte + i * 3, pal + i * 3, 3);
@@ -91,53 +97,94 @@ static const char* sheetPlaces(const CtPng* png, int p, size_t n, uint8_t* px) {
   }
   return NULL;
 }
-static void sheetRead(const char* folder, int p) {
+// A picture in colours of its own, for the palette row `r`: each pixel follows the nearest of the colours the game's art of the
+// character has, the one it has there where two are as near. A pixel that is less than half there is clear, any other opaque.
+static const char* sheetOwn(CtPng* png, int p, int r, size_t n, Art* a) {
+  uint8_t pal[128 * 3], old[64]; const int row = sheetColours(p), chars = sheetChars(p), S = 8 * s_map.scale;
+  if (!(a->rgb = (uint8_t*)calloc(n, 3))) return "no memory";
+  sheetPalette(p, pal); memcpy(a->was, pal + r * row * 3, (size_t)row * 3);
+  for (size_t i = 0; png->index && !png->clears && i < n; i++) if (!png->index[i]) png->rgba[i * 4 + 3] = 0;   // (as artpack.c's)
+  for (int c = 0; c < chars; c++) {
+    int has = 0;
+    memset(old, 0, sizeof old); charPixels(p, c, old);
+    for (int k = 0; k < 64; k++) has |= 1 << old[k];
+    if (!(has & ~1)) has = (1 << row) - 1;
+    for (int k = 0; k < S * S; k++) {
+      const size_t q = ((size_t)(c / WIDE) * S + k / S) * WIDE * S + c % WIDE * S + k % S; const uint8_t* o = png->rgba + q * 4;
+      const int here = old[k / S / s_map.scale * 8 + k % S / s_map.scale]; int best = 1 << 30;
+      if (o[3] < 128) continue;
+      memcpy(a->rgb + q * 3, o, 3);
+      for (int v = 1; v < row; v++) {
+        int d = 0;
+        for (int z = 0; z < 3; z++) d += (o[z] - a->was[v * 3 + z]) * (o[z] - a->was[v * 3 + z]);
+        if ((has >> v & 1) && (d < best || (d == best && v == here))) { best = d; a->px[q] = (uint8_t)v; }
+      }
+    }
+  }
+  return NULL;
+}
+static void sheetPath(char path[CT_ART_PATH], const char* folder, int p, int k) {   // the file of a sheet's picture k (Sheet.art)
+  snprintf(path, CT_ART_PATH, k == NUMBERS ? "%.1000s/map/%03d.png" : "%.1000s/map/%03d.row%d.png", folder, p, k);
+}
+static void artRead(const char* folder, int p, int k) {
   Sheet* s = &s_map.sheet[p]; char path[CT_ART_PATH], why[160]; int got[2] = { 0, 0 }; CtPng png;
-  s->asked = 1;
-  snprintf(path, sizeof path, "%s/map/%03d.png", folder, p);
+  sheetPath(path, folder, p, k);
   FILE* f = ctArtOpen(path);
   if (!f) return;
-  s->chars = sheetChars(p);
   const int w = WIDE * 8 * s_map.scale, h = sheetRows(s->chars) * 8 * s_map.scale; const size_t n = (size_t)w * h;
   const char* bad = s->chars ? CtPngRead(f, w, h, &png, got) : "the game has no such sheet";
   fclose(f);
   if (bad && got[0]) snprintf(why, sizeof why, "%dx%d, and the sheet is %dx%d at %dx", got[0], got[1], w, h, s_map.scale);
   else if (bad) snprintf(why, sizeof why, "%s", bad);
   else {
-    if (!(s->px = (uint8_t*)malloc(n))) bad = "no memory"; else bad = sheetPlaces(&png, p, n, s->px);
-    if (bad) { snprintf(why, sizeof why, "%s", bad); free(s->px); s->px = NULL; }
+    Art* a = (Art*)calloc(1, sizeof *a);
+    if (!a || !(a->px = (uint8_t*)calloc(n, 1))) bad = "no memory"; else bad = k == NUMBERS ? sheetPlaces(&png, p, n, a->px) : sheetOwn(&png, p, k, n, a);
+    if (bad) { snprintf(why, sizeof why, "%s", bad); artFree(a); } else s->art[k] = a;
     CtPngFree(&png);
   }
-  if (!bad) { s_map.good++; return; }
+  if (!bad) { s_map.good++; s_map.own += k != NUMBERS; if (s->any < 0) s->any = k; return; }
   fprintf(stderr, "art pack: %s refused: %s\n", path, why);
-  if (!s_map.refused++) snprintf(s_map.first, sizeof s_map.first, "map/%03d.png: %.120s", p, why);
+  if (!s_map.refused++) snprintf(s_map.first, sizeof s_map.first, "map/%.20s: %.120s", strrchr(path, '/') + 1, why);
 }
-int CtMapArtFor(const CtTileIds* ids) {
-  const int turn = CtArtPackSync(); int any = 0;
+// The sheet's pictures: those in colours of their own; where it has none, the one of the game's numbers.
+static void sheetRead(const char* folder, int p) {
+  Sheet* s = &s_map.sheet[p];
+  s->asked = 1; s->any = -1; s->chars = sheetChars(p);
+  for (int k = 0; k < 9; k++) if (k < NUMBERS || s->any < 0) artRead(folder, p, k);
+}
+int CtMapArtFor(const CtMapLayers* m) {
+  const int turn = CtArtPackSync(); int any = 0; const CtTileIds* const ids = m->ids; uint8_t done[PACKETS] = { 0 };
   if (turn != s_map.turn) { mapOpen(ctArtFolder(), CtArtPackScale()); s_map.turn = turn; }
   if (!s_map.has || !ids) return 0;
+  s_map.pal = m->pal[0];
   for (int i = 0; i < 768 + 256; i++) {
-    const int32_t id = i < 768 ? ids->bg12[i] : ids->bg3[i - 768];
-    if (id < 0 || CT_TILE_PACKET(id) >= PACKETS) continue;
-    Sheet* s = &s_map.sheet[CT_TILE_PACKET(id)];
-    if (!s->asked) sheetRead(ctArtFolder(), CT_TILE_PACKET(id));
-    any |= s->px != NULL;
+    const int32_t id = i < 768 ? ids->bg12[i] : ids->bg3[i - 768]; const int p = id < 0 ? PACKETS : CT_TILE_PACKET(id);
+    if (p >= PACKETS || done[p]) continue;
+    Sheet* s = &s_map.sheet[p];
+    done[p] = 1;
+    if (!s->asked) sheetRead(ctArtFolder(), p);
+    any |= s->any >= 0;
+    const int row = sheetColours(p);
+    for (int k = 0; k < NUMBERS; k++)
+      for (int now = 0; s->art[k] && now < 8; now++) CtToneKeeps(s->art[k]->keep[now], s->art[k]->was, s_map.pal + now * row * 3, row - 1);
   }
   return any ? s_map.scale : 0;
 }
 int CtMapArtTile(int32_t id, int base, int meta, int corner, CtMapTile* out) {
-  (void)base; (void)meta; (void)corner;                    // (a drawing of a whole metatile would be looked for first, by the last two)
+  (void)meta; (void)corner;                                // (a drawing of a whole metatile would be looked for first, by these two)
   const int p = id < 0 ? PACKETS : CT_TILE_PACKET(id), at = CT_TILE_PLACE(id);
-  if (p >= PACKETS || !s_map.sheet[p].px || at >= s_map.sheet[p].chars) return 0;
-  const int S = 8 * s_map.scale;
-  out->stride = WIDE * S; out->px = s_map.sheet[p].px + (size_t)(at / WIDE) * S * out->stride + (at % WIDE) * S;
+  if (p >= PACKETS || !s_map.sheet[p].asked || s_map.sheet[p].any < 0 || at >= s_map.sheet[p].chars) return 0;
+  const Sheet* const s = &s_map.sheet[p]; const int row = base / sheetColours(p) & 7;
+  const Art* const a = s->art[row] ? s->art[row] : s->art[s->any];
+  const int S = 8 * s_map.scale; const size_t q = (size_t)(at / WIDE) * S * WIDE * S + at % WIDE * S;
+  *out = (CtMapTile){ a->px + q, WIDE * S, a->rgb ? a->rgb + q * 3 : NULL, a->was, s_map.pal + base * 3, a->keep[row] };
   return 1;
 }
 void CtMapArtStatus(char* out, size_t n) {
   out[0] = 0;
   if (!s_map.has) return;
   if (s_map.refused) snprintf(out, n, "Scenery: %d sheets in use, %d refused. The first: %s", s_map.good, s_map.refused, s_map.first);
-  else snprintf(out, n, "Scenery: %d sheets in use so far.", s_map.good);
+  else snprintf(out, n, "Scenery: %d sheets in use so far, %d in colours of their own.", s_map.good, s_map.own);
 }
 
 // ---- Where each character appears ----
@@ -287,7 +334,7 @@ static int writeList(const char* folder) {
   }
   return closeFile(f, fprintf(f, "\n") > 0, path);
 }
-static int writeSheet(const char* path, int p, int chars, int scale, const uint8_t* drawn) {
+static int writeSheet(const char* path, int p, int chars, int scale, const uint8_t* drawn, int one) {   // (`one`: all in this palette row, -1 = as `drawn`)
   const int w = WIDE * 8 * scale, h = sheetRows(chars) * 8 * scale, row = sheetColours(p);
   uint8_t pal[128 * 3], px[64]; uint8_t* big = (uint8_t*)calloc((size_t)w * h, 1); int ok = big != NULL;
   sheetPalette(p, pal);
@@ -295,10 +342,10 @@ static int writeSheet(const char* path, int p, int chars, int scale, const uint8
     ok = charPixels(p, c, px);
     const int x0 = c % WIDE * 8 * scale, y0 = c / WIDE * 8 * scale;
     for (int y = 0; ok && y < 8 * scale; y++)
-      for (int x = 0; x < 8 * scale; x++) { const int v = px[y / scale * 8 + x / scale]; if (v) big[(size_t)(y0 + y) * w + x0 + x] = (uint8_t)(drawn[c] * row + v); }
+      for (int x = 0; x < 8 * scale; x++) { const int v = px[y / scale * 8 + x / scale]; if (v) big[(size_t)(y0 + y) * w + x0 + x] = (uint8_t)(one < 0 ? drawn[c] * row + v : v); }
   }
   FILE* f = ok ? ctArtNew(path) : NULL;
-  ok = closeFile(f, f && CtPngWriteMany(f, w, h, big, pal, 8 * row, row), path);
+  ok = closeFile(f, f && CtPngWriteMany(f, w, h, big, one < 0 ? pal : pal + one * row * 3, one < 0 ? 8 * row : row, row), path);
   free(big);
   return ok;
 }
@@ -308,7 +355,7 @@ static int dataOpen(CtAssets* a) {
   return 1;
 }
 static void dataClose(CtAssets* a) { CtRomViewUse(NULL); ct_lz_use_assets(NULL, NULL); CtAssetsClose(a); s_known = 0; }
-int CtMapArtExport(const char* folder, int byLocation, int lo, int hi, int scale, int* kept) {
+int CtMapArtExport(const char* folder, int byLocation, int lo, int hi, int scale, int row, int* kept) {
   char path[CT_ART_PATH]; uint8_t want[PACKETS] = { 0 }, drawn[MOST]; int n = 0; CtAssets a;
   *kept = 0;
   if (!dataOpen(&a)) return -1;
@@ -329,9 +376,9 @@ int CtMapArtExport(const char* folder, int byLocation, int lo, int hi, int scale
     const int chars = want[p] ? sheetChars(p) : 0;
     if (!chars) continue;
     sheetDrawnIn(t, p, chars, drawn);
-    snprintf(path, sizeof path, "%s/map/%03d.png", folder, p);
+    sheetPath(path, folder, p, row < 0 ? NUMBERS : row);
     if (ctArtPathIs(path, 0)) ++*kept;                     // (it may be someone's work)
-    else { ok = writeSheet(path, p, chars, scale, drawn); n += ok; }
+    else { ok = writeSheet(path, p, chars, scale, drawn, row); n += ok; }
     ok = ok && writeSheetText(folder, p, t, drawn);
     if (!ok) fprintf(stderr, "art pack: cannot write %s\n", path);
   }
@@ -341,14 +388,27 @@ int CtMapArtExport(const char* folder, int byLocation, int lo, int hi, int scale
 
 // ---- The check ----
 int CtMapArtIn(const char* folder) { char path[CT_ART_PATH]; snprintf(path, sizeof path, "%s/map", folder); return ctArtPathIs(path, 1); }
-static struct { int odd; char oddOne[96]; uint8_t there[PACKETS]; } s_check;
+static struct { int odd; char oddOne[96]; uint16_t there[PACKETS]; } s_check;   // (there: a bit a picture, Sheet.art)
 static void checkEntry(void* to, const char* s) {          // an entry of map/ (a text, or a file the artist keeps there for himself, passes)
-  (void)to; const size_t n = strlen(s); int p = 0;
+  const size_t n = strlen(s); int p = 0; char path[CT_ART_PATH];
   if (s[0] == '.' || n < 4 || s[n - 4] != '.' || (s[n - 3] | 32) != 'p' || (s[n - 2] | 32) != 'n' || (s[n - 1] | 32) != 'g') return;
   for (int i = 0; i < 3; i++) p = s[i] < '0' || s[i] > '9' ? -100000 : p * 10 + s[i] - '0';
-  char path[CT_ART_PATH]; snprintf(path, sizeof path, "%.1000s/map/%03d.png", (const char*)to, p < 0 ? 0 : p);
-  if (p >= 0 && p < PACKETS && n == 7 && sheetChars(p) && ctArtPathIs(path, 0)) s_check.there[p] = 1;
+  const int k = n == 7 ? NUMBERS : n == 12 && !strncmp(s + 3, ".row", 4) && s[7] >= '0' && s[7] < '8' ? s[7] - '0' : -1;
+  if (p >= 0 && p < PACKETS && k >= 0 && sheetChars(p) && (sheetPath(path, (const char*)to, p, k), ctArtPathIs(path, 0))) s_check.there[p] |= (uint16_t)(1 << k);
   else if (!s_check.odd++) snprintf(s_check.oddOne, sizeof s_check.oddOne, "map/%.60s", s);
+}
+// The pixels painted where they cannot show: a character no map has, or the cells after the packet's last one.
+static int unseen(const Seen* t, int p, const Art* a) {
+  const int chars = s_map.sheet[p].chars, S = 8 * s_map.scale, cells = sheetRows(chars) * WIDE; int n = 0;
+  for (int c = 0; c < cells; c++) {
+    uint8_t px[64] = { 0 };
+    if (c < chars) { if (most(t->n[p][c]) >= 0) continue; charPixels(p, c, px); }
+    for (int i = 0; i < S * S; i++) {
+      const size_t q = ((size_t)(c / WIDE) * S + i / S) * WIDE * S + c % WIDE * S + i % S; const int v = px[i / S / s_map.scale * 8 + i % S / s_map.scale];
+      n += !a->px[q] != !v || (v && (a->rgb ? memcmp(a->rgb + q * 3, a->was + v * 3, 3) != 0 : a->px[q] != v));
+    }
+  }
+  return n;
 }
 int CtMapArtCheck(const char* folder) {
   char path[CT_ART_PATH], one[96] = ""; CtAssets a; int hidden = 0;
@@ -360,20 +420,18 @@ int CtMapArtCheck(const char* folder) {
   ctArtFolderEach(path, checkEntry, (void*)folder);
   Seen* t = seenAll(&a);
   for (int p = 0; p < PACKETS; p++) {
-    if (!s_check.there[p]) continue;
-    sheetRead(folder, p);
-    // paint where it cannot show: a character no map has, or the cells after the packet's last one
-    const Sheet* s = &s_map.sheet[p]; const int S = 8 * scale, cells = sheetRows(s->chars) * WIDE; int n = 0;
-    for (int c = 0; t && s->px && c < cells; c++) {
-      uint8_t px[64] = { 0 };
-      if (c < s->chars) { if (most(t->n[p][c]) >= 0) continue; charPixels(p, c, px); }
-      for (int i = 0; i < S * S; i++) n += s->px[((size_t)(c / WIDE) * S + i / S) * WIDE * S + c % WIDE * S + i % S] != px[i / S / scale * 8 + i % S / scale];
+    Sheet* s = &s_map.sheet[p];
+    s->asked = 1; s->any = -1; s->chars = sheetChars(p);
+    for (int k = 0; k < 9; k++) {
+      if (!(s_check.there[p] >> k & 1)) continue;
+      artRead(folder, p, k);
+      const int n = t && s->art[k] ? unseen(t, p, s->art[k]) : 0;
+      if (n && !hidden++) { sheetPath(path, "", p, k); snprintf(one, sizeof one, "%.40s, %d pixels", path + 1, n); }
     }
-    if (n && !hidden++) snprintf(one, sizeof one, "map/%03d.png, %d pixels", p, n);
   }
   const int bad = s_map.refused + s_check.odd;
-  printf("art pack: %s: scenery: %d sheets good, %d refused\n", folder, s_map.good, s_map.refused);
-  if (s_check.odd) printf("art pack: %d of map/ the game never looks for (a sheet is three digits and .png: map/list.txt has them all). The first: %s\n", s_check.odd, s_check.oddOne);
+  printf("art pack: %s: scenery: %d sheets good (%d in colours of their own), %d refused\n", folder, s_map.good, s_map.own, s_map.refused);
+  if (s_check.odd) printf("art pack: %d of map/ the game never looks for (a sheet is three digits and .png, or .row0 to .row7 and .png: map/list.txt has them all). The first: %s\n", s_check.odd, s_check.oddOne);
   if (hidden) printf("art pack: %d good sheets changed where no location's map shows them. The first: %s\n", hidden, one);
   free(t); mapDrop(); s_map.turn = -1; dataClose(&a);
   return bad;

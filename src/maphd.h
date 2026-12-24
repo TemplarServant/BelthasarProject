@@ -22,11 +22,13 @@ typedef struct CtMapHd {
 
 int CtMapHdRoom(CtMapHdPic* p, int w, int rows, int n);   // makes it that size, with nothing in it. 0: no memory
 
+// The art's point, of n in a pixel, at point i of the k the pixel is enlarged to.
+static inline int CtMapHdPoint(int i, int n, int k) { return (2 * i + 1) * n / (2 * k); }
 // The picture's own point (i, j) of the k x k its pixel q is enlarged to, where the frame shows `shown` there; NULL: the pack
 // has nothing there, or something else does.
 static inline const uint8_t* CtMapHdDot(const CtMapHdPic* p, size_t q, const uint8_t* shown, int k, int i, int j) {
   if (!p->has[q] || memcmp(p->lo + q * 3, shown, 3)) return NULL;
-  const int n = p->n, x = (int)(q % (size_t)p->w) * n + (2 * i + 1) * n / (2 * k), y = (int)(q / (size_t)p->w) * n + (2 * j + 1) * n / (2 * k);
+  const int n = p->n, x = (int)(q % (size_t)p->w) * n + CtMapHdPoint(i, n, k), y = (int)(q / (size_t)p->w) * n + CtMapHdPoint(j, n, k);
   return p->hi + ((size_t)y * p->w * n + x) * 3;
 }
 static inline int CtMapHdOurs(const CtMapHdPic* p, size_t q, int isMap) { return isMap || p->has[q] == 2; }   // (isMap: its owner is, motion.h)

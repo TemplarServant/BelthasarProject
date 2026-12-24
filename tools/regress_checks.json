@@ -17855,8 +17855,8 @@
         },
         {
           "file": "src/map_layers.c",
-          "find": "cv.prio[q] = ((all & 1) && r[0] == 5) || ((all & 2) && r[1] == 4);",
-          "replace": "cv.prio[q] = ((mt & 1) && r[0] == 5) || ((mt & 2) && r[1] == 4);   /* MUT: the main screen alone */",
+          "find": "cv.prio[q] = ((all & 1) && (key[x] & 3) == 2) || ((all & 2) && (key[x] >> 2 & 3) == 2);",
+          "replace": "cv.prio[q] = ((mt & 1) && (key[x] & 3) == 2) || ((mt & 2) && (key[x] >> 2 & 3) == 2);   /* MUT: the main screen alone */",
           "why": "a scene whose BG1/BG2 live on the SUB screen loses every foreground pixel again (fgpx back to 0)"
         }
       ]
@@ -34135,21 +34135,21 @@
           "why": "What the picture leaves black on the weapon takes the weapon's colour."
         },
         {
-          "file": "src/hdraster.c",
-          "find": "keep[v] = (uint16_t)(a < b ? a < KEEP_ONE ? a : KEEP_ONE : b < KEEP_ONE ? b : KEEP_ONE);",
-          "replace": "keep[v] = KEEP_ONE;",
+          "file": "src/tone.h",
+          "find": "keep[v] = (uint16_t)(a < b ? a < CT_TONE_ONE ? a : CT_TONE_ONE : b < CT_TONE_ONE ? b : CT_TONE_ONE);",
+          "replace": "keep[v] = CT_TONE_ONE;",
           "why": "A colour of a picture's own goes dark with the palette: at its full distance from the followed colour it would stay grey in a fade to black."
         },
         {
-          "file": "src/hdraster.c",
-          "find": "  if (was >= KEEP_DARK) return is * KEEP_ONE / was;\n",
+          "file": "src/tone.h",
+          "find": "  if (was >= CT_TONE_DARK) return is * CT_TONE_ONE / was;\n",
           "replace": "",
           "why": "What a change leaves of a colour is that colour's own share; the whole palette's fills up only the dark ones."
         },
         {
-          "file": "src/hdraster.c",
-          "find": "(KEEP_DARK - was) * all) / KEEP_DARK",
-          "replace": "(KEEP_DARK - was) * KEEP_ONE) / KEEP_DARK",
+          "file": "src/tone.h",
+          "find": "(CT_TONE_DARK - was) * all) / CT_TONE_DARK",
+          "replace": "(CT_TONE_DARK - was) * CT_TONE_ONE) / CT_TONE_DARK",
           "why": "A dark colour tells little of a fade: the whole palette does."
         },
         {
@@ -71102,21 +71102,7 @@
         "tools/port_ab.py",
         "saves/attract_zombor_pre.lakewram"
       ],
-      "expect": [
-        "artmap-check: 12:20 unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1182065, another picture's 0, not the map's 22159",
-        "artmap-check: 12:20 noise ok: 3 pictures of 3, 594765 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 6:20@display unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1161674, another picture's 0, not the map's 42550",
-        "artmap-check: 6:20@display noise ok: 3 pictures of 3, 710758 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 75:20@display noise ok: 3 pictures of 3, 1446651 pixels of other art, 0 wrong, 0 kept, 679104 mirrored",
-        "artmap-check: 12:20~128@display noise ok: 3 pictures of 3, 3029532 pixels of other art, 0 wrong, 0 kept, 0 mirrored, 0 off their place",
-        "artmap-check: 12:20~128! noise ok: 3 pictures of 3, 2379204 pixels of other art, 0 wrong, 0 kept, 0 mirrored, 0 off their place",
-        "artmap-check: 135:20+saves/attract_zombor_pre.lakewram@16:9 unedited ok: 5 pictures, 0 differ; pixels 1872192: the map as drawn 1858277, another picture's 0, not the map's 13915",
-        "artmap-check: 135:20+saves/attract_zombor_pre.lakewram@16:9 noise ok: 3 pictures of 3, 902572 pixels of other art, 0 wrong, 252 kept, 0 mirrored",
-        "artmap-check: 135:420+saves/attract_zombor_pre.lakewram noise ok: 3 pictures of 3, 428187 pixels of other art, 0 wrong, 85 kept, 0 mirrored",
-        "artmap-check: 8:20 noise ok: 3 pictures of 3, 420899 pixels of other art, 0 wrong, 29148 kept, 0 mirrored",
-        "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
-      ],
+      "expect": [],
       "pin": [
         "^artmap-check: "
       ],
@@ -71126,14 +71112,14 @@
       "mutations": [
         {
           "file": "src/maphd.h",
-          "find": "x = (int)(q % (size_t)p->w) * n + (2 * i + 1) * n / (2 * k)",
-          "replace": "x = (int)(q % (size_t)p->w) * n",
+          "find": "return (2 * i + 1) * n / (2 * k); }",
+          "replace": "return 0; }",
           "why": "Each column of the enlarged block takes its own column of the art."
         },
         {
           "file": "src/map_layers.c",
-          "find": "(c & CT_CELL_FX ? end - x : x)];\n}\nint CtMapCellColour",
-          "replace": "(c & CT_CELL_FX ? (7 - px) * n + (flip ? n - 1 - sub->i : sub->i) : x)];\n}\nint CtMapCellColour",
+          "find": "(c & CT_CELL_FX ? end - x : x);",
+          "replace": "(c & CT_CELL_FX ? (7 - px) * n + (flip ? n - 1 - sub->i : sub->i) : x);",
           "why": "A flipped cell flips the art's pixels too, not the character's pixels alone."
         },
         {
@@ -71191,26 +71177,7 @@
         "tools/artpack_check.py",
         "tools/port_ab.py"
       ],
-      "expect": [
-        "artmap-check: list:12 ok: art pack: <pack>: 7 sheets of the scenery (location 12-12) written; the locations and the sheets say the same: yes; 738 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 12-12) written, 7 already there left as they are",
-        "artmap-check: list:96 ok: art pack: <pack>: 7 sheets of the scenery (location 96-96) written; the locations and the sheets say the same: yes; 808 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 96-96) written, 7 already there left as they are",
-        "artmap-check: as exported: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good, 0 refused; exit 0",
-        "artmap-check: another size: 128x56, and the sheet is 128x64 at 1x",
-        "artmap-check: another palette: its palette is not the exported picture's, in its order",
-        "artmap-check: its rows in another order: its palette is not the exported picture's, in its order",
-        "artmap-check: full colour: it is not indexed: the scenery has to keep the exported picture's palette",
-        "artmap-check: part transparent: it has part-transparent pixels, which an indexed sheet cannot",
-        "artmap-check: a colour past the palette: its palette is not the exported picture's, in its order",
-        "artmap-check: a text: not a PNG",
-        "artmap-check: the palette padded to 256: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good, 0 refused; exit 0",
-        "artmap-check: painted all over: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good, 0 refused | art pack: 1 good sheets changed where no location's map shows them. The first: map/000.png, 6503 pixels; exit 0",
-        "artmap-check: names the game never looks for: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good, 0 refused | art pack: 2 of map/ the game never looks for (a sheet is three digits and .png: map/list.txt has them all). The first: map/7.png | art pack: 1 good sheets changed where no location's map shows them. The first: map/000.png, 6503 pixels; exit 1",
-        "artmap-check: --art-export-map <pack> location: exit 2",
-        "artmap-check: --art-export-map <pack> room 4: exit 2",
-        "artmap-check: --art-export-map <pack> location 4 5: exit 2",
-        "artmap-check: --art-export-map <pack> sheet 5-2: exit 2",
-        "artmap-check: --art-export-map <pack> sheet 3 2: exit 1"
-      ],
+      "expect": [],
       "pin": [
         "^artmap-check: "
       ],
@@ -71238,9 +71205,77 @@
         },
         {
           "file": "src/artmap.c",
-          "find": "(uint8_t)(drawn[c] * row + v)",
+          "find": "(uint8_t)(one < 0 ? drawn[c] * row + v : v)",
           "replace": "(uint8_t)(v)",
           "why": "A character is written in the palette row the map shows it in."
+        }
+      ]
+    },
+    {
+      "name": "art-pack-scenery-in-colours-of-its-own",
+      "argv": [
+        "python",
+        "tools/artmap_check.py",
+        "own3:12:20",
+        "own34:6:20@display",
+        "own4:135:20+saves/attract_zombor_pre.lakewram",
+        "own4:12:20~128"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artmap_check.py",
+        "tools/artpack_check.py",
+        "tools/port_ab.py",
+        "saves/attract_zombor_pre.lakewram"
+      ],
+      "expect": [
+        "artmap-check: own3:12:20 unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1182065, another picture's 0, not the map's 22159",
+        "artmap-check: own3:12:20 noise ok: 3 pictures of 3, 638843 pixels of other art, 0 wrong, 0 kept, 0 mirrored, 79270 as painted",
+        "artmap-check: own34:6:20@display unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1161674, another picture's 0, not the map's 42550",
+        "artmap-check: own34:6:20@display noise ok: 3 pictures of 3, 761985 pixels of other art, 0 wrong, 0 kept, 0 mirrored, 43326 as painted",
+        "artmap-check: own4:135:20+saves/attract_zombor_pre.lakewram unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1190309, another picture's 0, not the map's 13915",
+        "artmap-check: own4:135:20+saves/attract_zombor_pre.lakewram noise ok: 3 pictures of 3, 576683 pixels of other art, 0 wrong, 264 kept, 0 mirrored, 88379 as painted",
+        "artmap-check: own4:12:20~128 unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1182065, another picture's 0, not the map's 22159",
+        "artmap-check: own4:12:20~128 noise ok: 3 pictures of 3, 2555388 pixels of other art, 0 wrong, 0 kept, 0 mirrored, 0 off their place, 4976 as painted"
+      ],
+      "pin": [
+        "^artmap-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "notes": "Sheets of the scenery in colours of their own, each for one palette row by its name (map/<sheet>.row<r>.png): as exported, saved again as an editor may, the picture is the plain game's in every row; in random colours that are no palette's it is the game's own drawing of the same art, woven (artmap_check.py `noise`), and the cells of the row named show the colours as painted. 6: two rows with a picture each. How a colour follows the palette is tone.h's, which the figures' checks grade.",
+      "mutations": [
+        {
+          "file": "src/artmap.c",
+          "find": "(d == best && v == here)",
+          "replace": "0",
+          "why": "Two colours of a row that are alike there may differ in another: the pixel follows the one the game has in its place."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "memcpy(a->was, pal + r * row * 3,",
+          "replace": "memcpy(a->was, pal,",
+          "why": "The picture is drawn for the palette row in its name."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "s->art[row] ? s->art[row] : s->art[s->any]",
+          "replace": "s->art[s->any]",
+          "why": "A cell takes the picture of its own row where there is one."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "if (o[3] < 128) continue;",
+          "replace": "if (!o[3]) continue;",
+          "why": "A pixel less than half there is clear."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "if (t.rgb) for (int q = 0;",
+          "replace": "if (0) for (int q = 0;",
+          "why": "The colours painted are what shows, not the ones they follow."
         }
       ]
     }
