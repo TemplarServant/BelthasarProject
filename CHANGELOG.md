@@ -282,6 +282,7 @@ another version.
   (ThisIsAkill's matching disassembly, MIT; credited in CREDITS.md), and `tools/romdis.py` prints those names beside its
   listings. A reading aid for reverse engineering; the ROM and the oracle stay the reference.
 - The playthrough route reaches Ozzie's Fort as a side quest, end to end.
+- The playthrough route plays the Rainbow Shell to its end: Toma's grave, the Giant's Claw, the trial and Yakra XIII.
 - Large internal reorganisation of the field's and the battle's code into smaller files (no behaviour change).
 
 ## [0.34.0-preview] - 2026-12-09
