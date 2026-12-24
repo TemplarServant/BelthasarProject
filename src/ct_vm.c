@@ -1744,7 +1744,7 @@ void CtSceneTick(CtScene* sc) {
   // counter's INIDISP, the deferred copies); no main-loop leg runs: not the camera, the $0117 drain or the
   // scheduler.
   int sndResuming = 0;
-  sc->sndFrozenTick = 0;
+  sc->sndFrozenTick = 0; sc->irqBeforeFlip = 0;
   if (sc->sndPostResumeFreeze) { sc->sndPostResumeFreeze = 0; sc->sndFrozenTick = 1; }   // the tail overran: no tick this window
   else if (sc->sndWait > 0) {
     if (--sc->sndWait > 0) sc->sndFrozenTick = 1;
@@ -2042,6 +2042,9 @@ void CtSceneTick(CtScene* sc) {
   // The order is C0/00BF's: 00C4 the runner, 00C7 `JSL FD/C2C1` (builds the HDMA table set `$0153` bit 0 names and
   // flips the bit), 00CD `JSL FD/FFF7`, then 00D3 `JSR C0/A810` (whose A905 `JSR C0/7170` uploads a base palette),
   // 00D6 the drain, 00DB the draw. The NMI's FD/C1EE programs the set the bit names. frame_wiring.md.
+  // A sound command's `JSL C7/0004` in the runner that comes back between line 211 and the vblank leaves the field's IRQ
+  // (C0/ECCC) ahead of this flip: C0/ECDB read `$0153` as the pass before left it. song_load_freeze.md sec. 12.
+  sc->irqBeforeFlip = vmRuleIfast() && (sc->sndPosted || sndResuming) && sc->rasterLine >= 211 && sc->rasterLine < 225;
   CtHdmaTableBuild(sc->mem->s);
   // C0/00CD `JSL FD/FFF7` (-> FD/E39C): one frame of the twelve palette-effect records $0520..$05AF (op 0x88's
   // `88 4x` fade to white, `88 5x` scale), writing the CGRAM page $7E:2200 the NMI uploads; the same body the

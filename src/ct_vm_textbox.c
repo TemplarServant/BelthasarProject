@@ -138,6 +138,7 @@ void CtSceneSequenceDone(CtScene* sc) { sc->seqReq = 0; sc->seqHas = 0; sc->ffFa
 int CtSceneFfFading(const CtScene* sc) { return sc ? sc->ffFade : 0; }
 // CtSceneReboot: op 0xDF/0xE1 asked for a reboot. CtSceneGateWarp: the bank-$FD gate warp request (op 0xFF,
 // operand $80-$8F -> C0/3FE8/3FF0/3FF8/3FFC), -1 = none.
+int CtSceneIrqBeforeFlip(const CtScene* sc) { return sc->irqBeforeFlip; }
 int CtSceneReboot(const CtScene* sc) { return sc->rebootReq == 1 ? 1 : 0; }
 // Op FF 96 (C0/4181) is spinning toward the reset entry FD/C000 (rebootReq 3); CtSceneRebootDone takes it too.
 int CtSceneColdReset(const CtScene* sc) { return sc->rebootReq == 3 ? 1 : 0; }

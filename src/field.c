@@ -2887,6 +2887,7 @@ int main(int argc, char** argv) {
         !fm->gameOver && CtSceneSequence(fm->f.vm) < 0 && !fm->rebootReq && fm->ffPro != 1 && fm->ffPro != 2) {   // (op 0xFF's own fade: the
       if (g_fieldAudio) CtAudioPorts(g_fieldAudio, NULL, g_ctApuOut);   // what a script's pointer read of $2140-3 finds
         CtSceneTick(fm->f.vm); g_vmTickedFrame = 1;     // the event VM: frozen in battle and on the overworld      //  scheduler is inside its visit)
+        if (CtSceneIrqBeforeFlip(fm->f.vm)) fm->fieldIrqPreFlip = 1;   // (a song's upload came back below line 211)
         // A gate op that finds the screen black has no fade to run: 3FBB `LDA $19 / BEQ ->3FD3`, the quiesce and the
         // `JML $FD:FFxx` all in this visit, so the warp's program opens on the op's own frame (gate_warp_fd_family.md).
         if (!fm->gwPhase && CtSceneGateWarp(fm->f.vm) >= 0 && !CtSceneFfFading(fm->f.vm)) {
