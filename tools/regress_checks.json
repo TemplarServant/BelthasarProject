@@ -57737,7 +57737,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 757 check(s) read 260 state file(s): 245 made by recipes, 15 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 758 check(s) read 260 state file(s): 245 made by recipes, 15 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -64481,6 +64481,40 @@
           "find": "static void vmFfReboot(void* ctx) { ((CtScene*)ctx)->rebootReq = 3; }",
           "replace": "static void vmFfReboot(void* ctx) { (void)ctx; }   /* MUT: FF 96 parks without asking for the reboot */",
           "why": "the op parks and nothing resets: $0100 never reads 0000 and the boot's pictures never come."
+        }
+      ]
+    },
+    {
+      "name": "field-picture-overworld-mist-after-the-menu-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "overworld-mist-after-the-menu"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: overworld-mist-after-the-menu catedral_user.state +440 frames of its pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: overworld-mist-"
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "saves/field_re/catedral_user.state"
+      ],
+      "note_pass": "600 A.D.'s mist after the X menu: the wave's window starts again from A925, as C2/2C9E leaves it",
+      "notes": "Found by the pictures sampled along playthrough legs 137ab and 137ba (issue 36). C2/2C93, the map's rebuild after the menu and the time gauge, stores A925 in $7E:A916 (C2/2C99-2C9E), the window C2/7652's wave table is read from and which the drift C2/75FD moves with the camera. The port wrote the WRAM word and kept the camera's own copy (CtWorldCam.waveTop), so after a walk up or down and a menu every band of mist swayed at another line. MEASURED, the rule's cartridge, leg 137ab: $A916 is A995 before the exchange's menu and A925 after it. The picture was 26,029 px away at every lag; 0 px since. The time gauge's way back goes through the same function.",
+      "mutations": [
+        {
+          "file": "src/host_world.c",
+          "find": "  if (w->cam.waveTop) w->cam.waveTop = 0xA925;",
+          "replace": "  /* MUT: the drift's copy stays where the walk left it */",
+          "why": "C2/2C99-2C9E `LDA #A925 / STA $7EA916`: the window the wave is read from goes back to the table's start"
         }
       ]
     },
