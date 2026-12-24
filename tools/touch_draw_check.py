@@ -155,6 +155,7 @@ def main():
         ini, bmp = os.path.join(d, 'o.ini'), os.path.join(d, name + '.bmp')
         open(ini, 'w').write('[touch]\nvirtual_pad=%d\nopacity=%d\nsize=100\n' % (pad, opacity))
         env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_SETTINGS=ini,
+                   CT_SRAM=os.path.join(d, 'sram.srm'),       # (a game of its own, not the battery of whoever runs it)
                    CT_OVERLAY_SHOT=bmp + '@40:9', CT_OVERLAY_SHOT_SIZE='%dx%d' % size)
         for k, v in (('CT_TOUCHES', touches), ('CT_NOTICE', text)):
             env.pop(k, None)
