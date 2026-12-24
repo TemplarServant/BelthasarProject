@@ -31,11 +31,17 @@ STAGES = {
     'race': ('223', 'saves/race_re/race_user', 'n:30,a:2,n:3000', 3000, 2),
     'entry3': ('107', 'saves/blackbird_re/ff23_story_f18', 'n:1200', 1200, 2),
     'entry4': ('301', 'saves/tyranno_re/tele301_req', 'n:1,u:300,' + ','.join(['a:2,n:28'] * 145), 4700, 2),
+    'entry5': ('223', 'saves/race_re/race_user', 'n:2400', 2400, 2),       # (requested by a poke: ENV)
     'entry6': ('432', 'saves/lavos_re/cockpit_1b0_f1700', A(125), 1800, 2),
     'entry7': ('476', 'saves/lavos_re/tele476_aa77', A(60), 2000, 2),
     'ending-2b-2e': ('81', 'saves/ending_re/ending_pre_ff2b', 'n:13000', 12800, 4),
     'ending-2d': ('343', 'saves/ending_re/dev_room_talks_done', 'n:10,' + ','.join(['n:38,a:2'] * 7) + ',n:3000', 2500, 2),
     'gate': ('8', 'flags', ','.join(['i:%d,a:1' % n for n in [110] + [29] * 60]) + ',i:3000', 3644, 2),
+}
+# Entry 5 (the vortex after Magus) is C0/21E1's entry 0B, taken when $0139 = 0B: the one drive that asks for its stage by a poke,
+# in a room at rest; no recipe stands at the vortex. Its tables are the stage's own (C3's overlay), not the room's.
+ENV = {
+    'entry5': dict(CT_POKEWRAM='0139=0B', CT_POKEWRAM_AT='60'),
 }
 # (the presented picture needs the host's interactive run, where --selftest's help is not there: the text turned and the fight won)
 WIDE = {
@@ -49,7 +55,7 @@ WIDE_ENV = {
 def drive(exe, stage, out, wide=False, shots=True, more=None):
     scene, state, pad, frames, every = WIDE.get(stage, STAGES[stage]) if wide else STAGES[stage]
     os.makedirs(out, exist_ok=True)
-    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_LOCKSTEP='1', **(more or {}))
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_LOCKSTEP='1', **ENV.get(stage, {}), **(more or {}))
     if wide:
         env.update(WIDE_ENV.get(stage, {}))
     argv = [os.path.abspath(exe), '--assets', 'ct_assets.dat', '--scene', scene, '--walkscript', pad]

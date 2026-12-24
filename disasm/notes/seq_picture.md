@@ -323,6 +323,10 @@ drawn gives the same bytes. MEASURED:
 - Off the rule the race's code runs past the vblank: read as the picture begins, 192 of its 430 frames differ, and none read as it
   ends; entry 3, 66 and 1 of 300. That is the CPU's time against the beam, which the rule takes out (CLAUDE.md).
 
+Entry 5 (the vortex) is measured in the port only: its tables differ on every one of its 1,157 frames, and none is written under
+the picture. No recipe stands at the vortex, so the drive asks for the stage by C0/21E1's own request byte (`$0139 = 0B`) in a
+room at rest; and its main loop never waits, so a table read late on the cartridge would be the CPU's time again.
+
 Entries 4 and 7 use no HDMA in the port's drives (0 writes). The sound's cost of a table (`CtAudioSetRuleHdmaStage`) reads
 them on its own: it prices the DMA against the beam and draws nothing.
 

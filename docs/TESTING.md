@@ -4322,7 +4322,7 @@ The sequence stages' HDMA tables are read once a frame into per-line records (sr
 picture is drawn from those (disasm/notes/seq_picture.md sec. 10). Each stage is played in the port from its recipe's
 state. Pinned: the stage frames and the writes the records hold, that no frame's tables changed before its picture was
 done (`0 frames whose tables changed under the picture` never moves), and how many frames are unlike the one before. The
-quick check plays the race, entry 3 and the gate warp; the full one the other entries and the endings. A change of a
+quick check plays the race, entry 3 and the gate warp; the full one the other entries and the endings (entry 5, the vortex, by a poke of its request byte `$0139`: no recipe stands there). A change of a
 stage's code or of its length moves the other counts: compare the pictures first (`--against` a build of main). That the
 reading comes after the frame's code is graded by the pictures against the cartridge (a planted fault of
 `attract-race-picture-native-vs-oracle`).
