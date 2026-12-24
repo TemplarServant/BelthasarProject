@@ -135,6 +135,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   copy as a pack to draw on. In as many colours as you like, soft edges included; in every widescreen and in the frames between too
   ([docs/ART_PACKS.md](docs/ART_PACKS.md)). An export holds the frames a figure has: the chopped-up pictures after a figure's
   last frame, in packs exported by earlier builds, are no longer written, and `--art-check` names them, safe to delete.
+- Art packs hold the scenery too: the tiles of the field and of the fights, a picture a sheet, in the game's colours, with every fade and tint, or in your own.
+  `--art-export-map` writes the sheets of a place from your own copy, with lists of the places and the colours that use each.
 - Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 

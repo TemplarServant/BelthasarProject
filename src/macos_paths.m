@@ -114,7 +114,7 @@ int CtMacConfigure(int* outArgc, char*** outArgv) {
             if (!strcmp(argv[i], "--assets")) assetsGiven = YES;
             args[count++] = argv[i];
             // (an art pack's folder: seen from here it would be one inside the game data)
-            if (i > 1 && (!strcmp(argv[i - 1], "--art-export") || !strcmp(argv[i - 1], "--art-check")) && argv[i][0] && argv[i][0] != '/') {
+            if (i > 1 && (!strcmp(argv[i - 1], "--art-export") || !strcmp(argv[i - 1], "--art-export-map") || !strcmp(argv[i - 1], "--art-check")) && argv[i][0] && argv[i][0] != '/') {
                 args[count - 1] = strdup([from stringByAppendingPathComponent:@(argv[i])].fileSystemRepresentation);
                 if (!args[count - 1]) { free(args); return 1; }
             }

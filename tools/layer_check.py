@@ -68,7 +68,7 @@ LAYERS = {
         'field_canvas', 'map_layers', 'tile_ids', 'tile_ids_check',
     ],
     'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/machine', 'sound/mixer', 'sound/timing'],
-    'mod': ['widext', 'fieldnative', 'hdraster', 'artpack', 'png', 'motion', 'scene_art', 'title_intro_mods', 'art/*'],
+    'mod': ['widext', 'fieldnative', 'hdraster', 'artpack', 'artmap', 'maphd', 'tone', 'artfile', 'png', 'motion', 'scene_art', 'title_intro_mods', 'art/*'],
     'platform': [
         'present', 'present_vk', 'settings', 'overlay', 'overlay_stub', 'launcher', 'launcher_ui', 'launcher_ui_stub',
         'macos', 'macos_menu', 'macos_paths', 'macos_window', 'android', 'nx', 'touchpad', 'crash_report',

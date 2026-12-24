@@ -10,7 +10,7 @@ static const uint8_t* packet(int p, size_t* n) {
   CtRomCopy(e, NULL, 0, 0x362220L + p * 3, 3);                    // C0/6D42 `LDA $F62220,X`
   return ct_lz_asset(ct_lz_hirom_offset((unsigned)(e[0] | e[1] << 8 | e[2] << 16)), n, NULL, NULL);
 }
-static int packetChars(int p, int size) { size_t n; return packet(p, &n) ? (int)(n / (size_t)size) : 0; }
+int CtTilePacketChars(int p, int size) { size_t n; return packet(p, &n) ? (int)(n / (size_t)size) : 0; }
 int CtTileIdBytes(int32_t id, int size, uint8_t* out) {
   size_t n; const uint8_t* s = id < 0 ? NULL : packet(CT_TILE_PACKET(id), &n);
   const size_t o = (size_t)CT_TILE_PLACE(id) * (size_t)size;
@@ -31,16 +31,16 @@ void CtTileIdsLoad(CtTileIds* t, const uint8_t* rec) {
     t->set12 = rec[1];
     for (int s = 0; s < 6; s++) {
       if (list[s] == 0xFF) continue;                             // C0/6D31
-      int n = packetChars(list[s], 32); const int most = s == 5 ? 0x0F80 / 32 : 0x1000 / 32;   // C0/09D0: slot 5's DMA is shorter
+      int n = CtTilePacketChars(list[s], 32); const int most = s == 5 ? 0x0F80 / 32 : 0x1000 / 32;   // C0/09D0: slot 5's DMA is shorter
       if (n > most) n = most;
       for (int k = 0; k < n; k++) t->bg12[s * 128 + k] = CT_TILE_ID(list[s], k);
     }
     for (int s = 0; s < 2; s++) if (list[6 + s] != 0xFF) {
-      t->anim[s] = heldP[s] = list[6 + s]; t->animN[s] = heldN[s] = packetChars(list[6 + s], 32); t->animKept[s] = 0;
+      t->anim[s] = heldP[s] = list[6 + s]; t->animN[s] = heldN[s] = CtTilePacketChars(list[6 + s], 32); t->animKept[s] = 0;
     }
   }
   if (rec[2] != 0xFF) {                                          // C0/6DD5
-    int n = packetChars(rec[2], 16); if (n > 256) n = 256;       // (C0/6E19: $1000 bytes)
+    int n = CtTilePacketChars(rec[2], 16); if (n > 256) n = 256;       // (C0/6E19: $1000 bytes)
     t->set3 = rec[2];
     for (int k = 0; k < n; k++) t->bg3[k] = CT_TILE_ID(rec[2], k);
   }
@@ -64,6 +64,6 @@ void CtTileIdsEra(CtTileIds* t, int vramWord, int bytes, int era) {
     uint8_t p = 0xFF;
     if (c < 0 || k > 3) continue;
     if (CtRomViewHas(0x11ECDBL)) CtRomCopy(&p, NULL, 0, 0x11ECDBL + era * 4L + k, 1);   // D1/ED0B `LDA $D1ECDB,X`
-    t->bg12[c] = p != 0xFF && (c & 127) < packetChars(p, 32) ? CT_TILE_ID(p, c & 127) : CT_TILE_NONE; t->dma[c] = 1;
+    t->bg12[c] = p != 0xFF && (c & 127) < CtTilePacketChars(p, 32) ? CT_TILE_ID(p, c & 127) : CT_TILE_NONE; t->dma[c] = 1;
   }
 }

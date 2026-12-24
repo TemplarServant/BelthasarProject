@@ -98,6 +98,7 @@
 #include "field_audioloop.h"
 #include "field_wide.h"
 #include "field_bcompose.h"
+#include "field_maphd.h"   // the arena in an art pack's scenery (a mod)
 #include "battle_ram.h"
 
 // How far the arena stands over the fight's sprites: per pixel, the OBJ priority a sprite needs to show over it (0: any).
@@ -292,6 +293,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, bmem, &fm->liveHost);   // BG3 through the windows + colour math
       memcpy(fxFrontFb, fb, sizeof fxFrontFb); fxFrontOn = 1;   // BG3's priority pixels come back after the sprites
     } }
+  const int16_t* rowD = arenaD; int rowStep = 4;   // (the arena's place line by line, in the picture shown)
   { int bwW = fm->battlePhase ? hostWideW() : CAMW;   // the widescreen's arena (g_bwFb above)
     const int bwTall = fm->battlePhase && hostPicH() > CAMH;   // (...and a taller picture's, 256 wide too: its extra lines
                                                        //  take this compose's effect rows and mosaic, fieldTallRows)
@@ -320,6 +322,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         bwD[y * 2] = arenaD[src * 4]; bwD[y * 2 + 1] = arenaD[src * 4 + 1];
         g_bwBand[y] = (uint8_t)(src != y);
       }
+      rowD = bwD; rowStep = 2;
       for (int y = 0; y < CAMH; y++)
         for (int x = 0; x < bwW; x++) {
           int ux = fm->camx - bx0 + x, sy = fm->camy + y; size_t i = (size_t)y * bwW + x;
@@ -394,10 +397,13 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   int bMot = (fm->battlePhase || fm->defeatHold) && fq->vm;
   if (bMot) {
     memcpy(g_bMotCanvas, fb, sizeof g_bMotCanvas); memcpy(bMotCanvas, fb, sizeof bMotCanvas);
+    CtMapHd* const scenery = fm->defeatHold ? fm->mot->map : NULL;   // (the field's own picture, held)
     CtMotBegin(fm->mot, CAMW); memset(fm->mot->own, CT_MOT_BG1, (size_t)CAMW * CAMH);
     fm->mot->scene = 0x20000; fm->mot->camX = fm->mot->camY = 0; fm->mot->canvas = bMotCanvas; fm->mot->cW = CAMW; fm->mot->cH = CAMH;
     fm->mot->canvasX0 = fm->mot->canvasY0 = 0;
     g_mot = fm->mot;
+    fm->mot->map = scenery;
+    if (!fm->defeatHold) fieldMapHdFight(fm, map, rowStep == 2 ? g_bwW : CAMW, rowStep == 2 ? g_bwX : 0, rowD, rowStep, g_bMosOn);
   }
   // (the combatants as the NMI uploaded them: the last compose's -- until a fight's first upload, the live ones)
   const uint8_t* bOamMem = bmem;
@@ -508,9 +514,12 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   g_bCellMode = 0; g_bCellKeep = NULL;
   CtBattleFxObjPrio(objPrio);                     // (the sprites' priorities, now that they are drawn)
   if (bMot && fxFrontOn) battleMotLight(fm->mot, bMotCanvas, cvwin, &fm->liveHost);
+  static uint8_t scenery[CAMW * CAMH * 3];          // (an art pack's arena, a mod: fieldMapHdFront)
+  if (fxFrontOn && bMot && fm->mot->map) memcpy(scenery, fb, sizeof scenery);
   if (fxFrontOn)                                  // mode 1 + $2105 bit 3 (ppu.c actMode 8): BG3's priority tiles are
     CtBattleFxFrontApply(fb, CAMW, CAMH, fxFrontFb, cvwin, objPal);   // in front of every OBJ and BG1/BG2 priority tile --
                                                    // and the Ice crystal's are added to what is under them
+  if (fxFrontOn && bMot && fm->mot->map) fieldMapHdFront(fm, scenery, fb, objPal);
   if (fxFrontOn) {                                 // ...and the sprites' own share of the rows' colour math: the clip,
     long nm = CtBattleFxObjMath(fb, CAMW, CAMH, objPal, &fm->liveHost);   // and CGADSUB bit 4 on OBJ palettes 4-7
     if (nm && getenv("CT_BATTLE_OBJMATHTRACE")) fprintf(stderr, "battleobjmath f%d %ld px\n", fm->liveHost.frames, nm);

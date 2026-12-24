@@ -35,7 +35,7 @@ enum { CT_HDR_NONE, CT_HDR_SHEET, CT_HDR_PIXELS, CT_HDR_MATH, CT_HDR_ART, CT_HDR
 // An entry's art: 16 x scale pixels each way, colour indexes of its palette (0 = clear), as they stand on the screen (no
 // flips). `cell`: the game's pixels it draws (NULL: all of them).
 // `rgba`: its own colours, drawn for the palette `pal` (NULL: the entry's palette alone); `keep`: what the palette's change
-// since leaves of their distance from each of its colours (hdraster.c hdKeeps).
+// since leaves of their distance from each of its colours (tone.h).
 typedef struct CtHdPiece { const uint8_t* px; int stride, scale; const uint8_t* cell; const uint8_t* rgba, * pal; uint16_t keep[16]; } CtHdPiece;
 typedef struct CtHdMix { const uint8_t* rgb; int both, sub, half; } CtHdMix;   // the screen a sprite's pixel is mixed into (RGB)
 // The frame's sprites, the front one first: the OAM's 128 entries, then the units of the figures the widescreen's sides draw
@@ -65,6 +65,7 @@ typedef struct CtHdFrame {
   uint8_t row[64][48];                     // ...its colours, where a script gave it others than its sheet's
   struct CtHdFrame* extra[2];              // the extra lines above and below (NULL: there were none yet)
   uint8_t under[CT_HD_PIXELS * 3], cover[CT_HD_PIXELS];
+  const struct CtMapHdPic* map;            // the scenery's other art on the same picture (maphd.h), or NULL
   CtHdMix mix;
   CtFrameMix (*math)[256];                 // a fight: the math per sprite and pixel instead, where vis is CT_HDV_MIXED (NULL: `mix`)
   uint8_t own[CT_HD_PIXELS], world[CT_HD_PIXELS];   // what each pixel of `under` moves with (motion.h)
