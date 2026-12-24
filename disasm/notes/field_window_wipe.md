@@ -482,7 +482,8 @@ Nothing draws from it yet.
 * **With a text box open.** Channel 7's table is the same in the three modes of FD/C2C1 (field_hdma_tables.md): the box takes no
   line from the curtain. Whether the game ever shows the two together the scripts do not settle: they hold 17 wipe ops in 13
   scripts (loc 01A, 01C, 07D, 086, 087, 0A5, 0AD, 0E6, 112, 16E, 1B6, 1B8, 1B9), none right after a box op of its own function,
-  and in all 13 some other object can open a box. The check opens one by hand, above and below.
+  and in all 13 some other object can open a box. The two together have NOT been seen in the game: the check alone brings them
+  about, opening a box by hand, above and below.
 * **The proof.** `CtWipeEdges` makes the lines from the intent alone, not through the ROM routine's port; `CT_CURTAINCHECK=1`
   compares. MEASURED on the demo's 9000 field frames: 265 of the field's and 304 of the overworld's, 0 lines differ. 103 more
   overworld frames have channel 2 on over a table that is all 00, `$0352` still the field's 17C8: no wipe of the overworld's.
