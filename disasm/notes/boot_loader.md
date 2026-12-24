@@ -296,6 +296,10 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
       C2/E90C ships the rows), the next one the rows with the old summary, the one after the list settled on its new row. The
       window is $FF:C391's op 04, out of the colour math by FF/BBD3's `28 00 50 EF`. Every frame of a 19-press walk and the
       battery are the cartridge's (`tools/boot_loader_cmp.py --walk`, controller 2's keys `e`, `x`, `h`).
+    * The option "Erase a save with one controller" (a mod, F1 / Controls, `erase_save_one_controller`, off by default;
+      `fieldLoaderOnePad`): Select + Start alone on controller 1 for 60 frames open the same window with the hand on No. Both have
+      to go down on the list, with the cursor on a save; another button stops the count until both are up. The rest is the
+      cartridge's (`--one-pad`).
     * With $30:7FE2 set (`--flag`) the list differs from the cartridge's by 1860 px before any press: the New Game+ row, which
       the port does not draw yet. The battery is graded there, not the picture. The New Game+ screen has to know that erasing
       the last save clears its flag.

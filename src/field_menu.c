@@ -454,6 +454,17 @@ static void fieldNamingFill(const FieldMain* fm, CtFrameNaming* f) {
 // The load list's "Erase old save? Yes / No" ($68 = 3). Controller 2's Select + Start alone (C2/E61B `LDA $0420 / CMP #30`: held,
 // no edge) with the cursor on a save opens it (C2/E891, the hand on Yes), before the list reads its own pad; controller 1
 // answers (C2/E705). 1 = the list does not run in this frame. boot_loader.md sec. 5.
+// The one-controller option (a mod, settings.h eraseOnePad): Select + Start alone for 60 frames, both pressed on this list, the
+// cursor on a save. Another button stops the count until both are up again. 1 = ask now.
+static int fieldLoaderOnePad(FieldMain* fm) {
+  const uint16_t chord = PAD_SEL | PAD_ST, held = fm->padSerial & 0xFFF;
+  if (held & ~chord) fm->ldrHoldArm = 0;
+  else if (!held) fm->ldrHoldArm = 1;
+  if (held != chord || !fm->ldrHoldArm || fm->ldrCur >= CT_MENU_SAVE_SLOTS) { fm->ldrHold = 0; return 0; }
+  if (++fm->ldrHold < 60) return 0;
+  fm->ldrHold = fm->ldrHoldArm = 0;
+  return 1;
+}
 static uint8_t ldrBefore[CT_SRAM_BYTES];                   // the battery as it was before a Yes: what the picture still shows
 static int fieldLoaderAsk(FieldMain* fm, int up, int down, int aNew, int bNew) {
   if (fm->ldrAskEnd == 1) {                                // the frame after a Yes: C2/E906's yield is over
@@ -463,9 +474,10 @@ static int fieldLoaderAsk(FieldMain* fm, int up, int down, int aNew, int bNew) {
   }
   fm->ldrAskEnd = 0;
   if (!fm->ldrAsk) {
-    if (fm->s7[MR_PAD2_HELD + 1] != 0x30 || fm->ldrCur >= CT_MENU_SAVE_SLOTS) return 0;
+    const int onePad = CtSettingsGet()->eraseOnePad && fieldLoaderOnePad(fm);
+    if (!onePad && (fm->s7[MR_PAD2_HELD + 1] != 0x30 || fm->ldrCur >= CT_MENU_SAVE_SLOTS)) return 0;
     fieldMenuSfx(fm->s7, 0x00);                            // C2/E62C
-    fm->ldrAsk = 4;
+    fm->ldrAsk = onePad ? 5 : 4;
     return 1;
   }
   const int first = fm->s7[MR_NAV_SUBSTATE_SEEN] != 3, was = fm->ldrAsk;

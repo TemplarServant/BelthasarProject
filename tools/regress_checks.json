@@ -42868,13 +42868,13 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": " || fm->ldrCur >= CT_MENU_SAVE_SLOTS) return 0;",
-          "replace": ") return 0;",
+          "find": " || fm->ldrCur >= CT_MENU_SAVE_SLOTS)) return 0;",
+          "replace": ")) return 0;",
           "why": "C2/E624 CMP #03 / BCS: never on New Game."
         },
         {
           "file": "src/field_menu.c",
-          "find": "    fm->ldrAsk = 4;\n",
+          "find": "    fm->ldrAsk = onePad ? 5 : 4;\n",
           "replace": "    fm->ldrAsk = 5;\n",
           "why": "C2/E89C LDA #04: the hand opens on Yes."
         },
@@ -42967,6 +42967,77 @@
           "find": "  if (!left) sram[0x7FE2u & mask] = 0;",
           "replace": "  sram[0x7FE2u & mask] = 0;",
           "why": "C2/E8D8 BNE: a save is left."
+        }
+      ]
+    },
+    {
+      "name": "menu-erase-a-save-one-controller-option",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave02-future.srm",
+        "--one-pad"
+      ],
+      "env": {
+        "CT_ORACLE_VIRTUAL_BEAM": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave02-future.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave02-future one controller, held 59 frames: list",
+        "boot-loader: ctsave02-future one controller, held 60 frames: prompt",
+        "boot-loader: ctsave02-future one controller, held 60 frames, looked at a frame early: list",
+        "boot-loader: ctsave02-future one controller, held 30 + 30: list",
+        "boot-loader: ctsave02-future one controller, Select first: prompt",
+        "boot-loader: ctsave02-future one controller, with Y at the start: list",
+        "boot-loader: ctsave02-future one controller, Y in the middle: list",
+        "boot-loader: ctsave02-future one controller, held since before the list: list",
+        "boot-loader: ctsave02-future one controller, option off, held 120: list",
+        "boot-loader: ctsave02-future one controller, held 60 frames, then A: list, battery as it was",
+        "boot-loader: ctsave02-future one controller, held 60 frames, then Up and A: battery the cartridge's, 1 byte(s) written"
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "note_pass": "the option (a mod, off by default) that opens \"Erase old save?\" with one controller: Select + Start alone, both pressed on the list, for 60 frames; let go before it, with another button or held since before the list nothing opens; the hand starts on No; the pictures and the battery a Yes leaves are the cartridge's own",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "  if (++fm->ldrHold < 60) return 0;",
+          "replace": "  if (++fm->ldrHold < 59) return 0;",
+          "why": "let go before the second is over, nothing opens (59 frames)."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  if (held != chord || !fm->ldrHoldArm ||",
+          "replace": "  if ((held && held != chord) || !fm->ldrHoldArm ||",
+          "why": "letting go starts the count again (30 + 30 frames)."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "CtSettingsGet()->eraseOnePad && fieldLoaderOnePad(fm)",
+          "replace": "fieldLoaderOnePad(fm)",
+          "why": "the option is off by default."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "onePad ? 5 : 4",
+          "replace": "4",
+          "why": "the hand starts on No."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  if (held & ~chord) fm->ldrHoldArm = 0;",
+          "replace": "  if (0) fm->ldrHoldArm = 0;",
+          "why": "another button stops the count until both are up."
+        },
+        {
+          "file": "src/field_menuloop.c",
+          "find": "fm->ldrHold = fm->ldrHoldArm = 0;\n",
+          "replace": "fm->ldrHold = 0; fm->ldrHoldArm = 1;\n",
+          "why": "both buttons have to go down on the list."
         }
       ]
     },
