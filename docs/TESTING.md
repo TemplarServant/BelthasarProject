@@ -4315,6 +4315,15 @@ record without its art, and the drawer refusing a frame with art. Not graded: th
 after a draw between (seq_pic.c, the end of `betweenAt`) -- without it every picture of both runs is the same, so it is a guard
 for a frame that sets none of the lines the art keeps.
 
+### title-leaves-on-any-button-vs-rule-cartridge (`python tools/title_button_cmp.py`)
+
+Power-on on both sides, one button (the twelve, two directions, none) held from f300, on the title: the locations and the frame
+each begins on. Any button leaves the title; L or R goes to the demo, the others to a new game ($7E:5BA1, 5BAF). Not measured:
+the title right after a game over. In the route's checks a leg whose party falls on the port alone prints the frame of the fall
+in place of its end picture, which would be the title's or a new game's. The fall has to be proved by the port's own game over
+(playthrough-leg-whose-party-falls-names-the-fall, leg 137h) or, after the last battle, by the Day of Lavos and its reset (legs 158 and
+159; disasm/notes/sequence_table.md sec. 16); any other reboot prints WRONG REBOOT.
+
 ### button-map-on-the-field / -on-the-overworld / -in-a-fight-vs-rule-cartridge (`python tools/button_map_cmp.py field|world|fight`)
 
 Config's Control Pad (Custom) outside the menus, port against the rule's cartridge under two maps: A and B changed over, and
