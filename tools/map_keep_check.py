@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+r"""What a change of the field's map leaves as it was, against the whole map drawn from nothing (src/map_verify.c, CT_MAPVERIFY).
+
+    python tools/map_keep_check.py [case ...]
+    python tools/map_keep_check.py rooms:<first>-<last>[:<frames>] [...]   # every room of a range, in 4:3 and wide with the extra lines
+
+Every frame of a case: the canvas's blocks in their nine planes, and the six layers' pictures at each bake, against the same drawn apart;
+and that no pass writes on them once they are ready. Prints, per case, how many frames and bakes, whether something was kept and
+something drawn again (so a case that stops testing shows), and the pixels that differ:
+`map-keep <case>: <frames> frames, <bakes> bakes; kept blocks, cells; drawn blocks, cells; <n> px differ`.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+EXE = os.environ.get('MAP_KEEP_EXE') or os.path.join('build', 'Belthasar.exe')
+OUT = re.compile(r'^mapverify: (\d+) frames, (\d+) bakes; blocks kept (\d+), again (\d+); cells kept (\d+), again (\d+); '
+                 r'canvas (\d+) px differ.*; layers (\d+) px differ; (\d+) written on; (\d+) not compared', re.M)
+WIDE = '[video]\nvsync=0\nwidescreen=display\nextra_lines_past_edge=sides\nscene_adjustments=1\nrender_scale=2\n'
+
+
+def run(args, frames, wide=False, whole=True, ini='', **env):
+    """The numbers of CT_MAPVERIFY's line over a run, or why there are none."""
+    with tempfile.TemporaryDirectory(prefix='ct_mapkeep_') as tmp:
+        e = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_NOPACE='1',
+                 CT_MAPVERIFY='2' if whole else '1', CT_SHOTS=os.path.join(tmp, 's'), CT_SHOTS_AT=str(frames), CT_SHOTS_EXIT='1',
+                 CT_SHOTS_EVERY='1000000')
+        if wide:
+            path = os.path.join(tmp, 'mods.ini')
+            with open(path, 'w') as f:
+                f.write(WIDE + ini)
+            e.update(CT_SETTINGS=path, CT_OVERLAY_SHOT=os.path.join(tmp, 'e.bmp') + '@%d:9' % (frames + 600), CT_OVERLAY_SHOT_SIZE='1920x1080')
+        e.update(env)
+        try:
+            r = subprocess.run([EXE, '--assets', 'ct_assets.dat'] + [str(a) for a in args], cwd=ROOT, env=e, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, timeout=900)
+        except subprocess.TimeoutExpired:
+            return 'no answer in 900 s'
+    out = r.stdout.decode('latin-1')
+    m = OUT.search(out)
+    if not m:
+        return 'no mapverify line (exit %d)' % r.returncode
+    said = [ln for ln in out.splitlines() if re.match(r'mapverify: (f\d|\d+ px)', ln)]
+    return [int(v) for v in m.groups()] + [said]
+
+
+def pack(tmp):
+    """The scenery of a room as an art pack, exported from this tree's own data; it is gone with the check."""
+    d = os.path.join(tmp, 'pack')
+    subprocess.run([EXE, '--assets', 'ct_assets.dat', '--art-export-map', d, 'location', '206'], cwd=ROOT, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=300)
+    return d
+
+
+def case(name, tmp):
+    if name == 'demo':                               # (rooms one after the other, script tile copies, captions, fades)
+        return run(['--scene', 433], 5000)
+    if name == 'demo-wide':                          # (all of it; not one of the suite's)
+        return run(['--scene', 433], 9000, wide=True, whole=False)
+    if name == 'zombor':
+        return run(['--scene', 135, '--loadwram', 'saves/attract_zombor_pre.lakewram'], 440, wide=True, whole=False)
+    if name == 'flare':
+        import display_tall_cmp as D
+        d = os.path.join(tmp, 'flare')
+        os.makedirs(d, exist_ok=True)
+        args, env = D.fight_args('fight-flare', d)
+        return run(args, 960, wide=True, whole=False, **env)
+    if name == 'waves':                              # (BG3 a line at a time, BG2 on the window's wave, from frame 200)
+        return run(['--scene', 246], 400, CT_POKEWRAM_LIST='200:0139=0C')
+    if name == 'light':                              # (the window and its colour: C0/264F's moon)
+        return run(['--scene', 230], 300, wide=True, whole=False, CT_POKEWRAM='7E0139=07', CT_POKEWRAM_AT='100')
+    if name == 'still':                              # (the still backdrops, a mod)
+        return run(['--scene', 0x87], 200, wide=True)
+    if name == 'margins':
+        import native_fx_check as N
+        w = os.path.join(tmp, 'wide.dat')
+        N.margins_file(w, 96, 2, 0, 0)
+        return run(['--scene', 96, '--at', 2, 47], 200, wide=True, ini='steam_margins=1\n', CT_WIDE_DAT=w)
+    if name == 'pack':
+        return run(['--scene', 206], 200, wide=True, whole=False, CT_ART_PACK=pack(tmp))
+    raise SystemExit('map-keep: no case ' + name)
+
+
+CASES = ('demo', 'zombor', 'flare', 'waves', 'light', 'still', 'margins', 'pack')
+
+
+def rooms(what):
+    span, _, frames = what[6:].partition(':')
+    a, b = (int(v) for v in span.split('-'))
+    jobs = [(s, w) for s in range(a, b + 1) for w in (False, True)]
+    with ThreadPoolExecutor(int(os.environ.get('MAP_KEEP_JOBS', '3'))) as ex:
+        got = list(ex.map(lambda j: run(['--scene', j[0]], int(frames or 130), wide=j[1], whole=not j[1], OMP_NUM_THREADS='1'), jobs))
+    total, none, bad, busy = [0] * 10, [], [], 0
+    for (s, w), g in zip(jobs, got):
+        if isinstance(g, str):
+            none.append('%d%s (%s)' % (s, 'w' if w else '', g))
+            continue
+        total = [t + v for t, v in zip(total, g[:10])]
+        busy += g[1] > 1
+        if sum(g[6:10]):
+            bad.append('%d%s' % (s, 'w' if w else ''))
+            print('\n'.join(g[10][:4]), flush=True)
+    print('map-keep rooms %s: %d runs, %d of them with the map changing; %d frames, %d bakes; blocks kept %d, drawn again %d; cells kept %d, '
+          'drawn %d; canvas %d px, layers %d px differ, %d written on, %d not compared; wrong: %s; no map: %s'
+          % (span, len(jobs) - len(none), busy, *total, ' '.join(bad) or 'none', ', '.join(none) or 'none'), flush=True)
+
+
+def main():
+    names = sys.argv[1:] or list(CASES)
+    for n in [n for n in names if n.startswith('rooms:')]:
+        rooms(n)
+    names = [n for n in names if not n.startswith('rooms:')]
+    with tempfile.TemporaryDirectory(prefix='ct_mapkeep_') as tmp, ThreadPoolExecutor(2) as ex:
+        for n, g in zip(names, ex.map(lambda n: case(n, tmp), names)):
+            if isinstance(g, str):
+                print('map-keep %s: %s' % (n, g))
+                continue
+            for ln in g[10][:4]:
+                print(ln)
+            print('map-keep %s: %d frames, %d bakes; kept %s, %s; drawn %s, %s; %d px differ, %d written on, %d not compared'
+                  % (n, g[0], g[1], 'blocks' if g[2] else 'no blocks', 'cells' if g[4] else 'no cells', 'blocks' if g[3] else 'no blocks',
+                     'cells' if g[5] else 'no cells', g[6] + g[7], g[8], g[9]), flush=True)
+            if os.environ.get('MAP_KEEP_NUMBERS'):
+                print('   ', g[:10])
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

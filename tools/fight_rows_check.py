@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-r"""The fight's picture does not depend on how it is drawn: on how many cores.
+r"""The fight's picture and the map under it do not depend on how they are drawn: on how many cores, or on how much again.
 
     python tools/fight_rows_check.py [case ...]
 
 Each case runs Belthasar twice on the same frames and compares the pictures as they go to the screen, twice as large, with the
 sides and the extra lines on (tools/port_ab.py --uploaded). The second run differs in one variable:
-  cores    OMP_NUM_THREADS 1 against 8: the effect layer's lines take nothing of each other (src/battle_effects.c btFxRowPixels) --
-           Lucca's Flare, and the end of Zombor's fight, whose map changes colours and tiles
+  cores    OMP_NUM_THREADS 1 against 8: the effect layer's lines, the arena's rows and the map's blocks take nothing of each other
+           (src/battle_effects.c btFxRowPixels, src/field_bcompose.c, src/map_layers.c) -- Lucca's Flare, and the end of
+           Zombor's fight, whose map changes colours and tiles
+  again    CT_MAPAGAIN=1: everything drawn again after each change of the map (src/scene.c CtMapSeenLook) -- the same two, and
+           rooms with animated tiles and colours
+  asked    CT_MAPPOISON=1: what the frame did not ask the map for is magenta (src/field_frames.c fieldMapNeed) -- the same two
 Prints, per case, `fight-rows <case>: <n> pictures, <d> differ` -- summed over its runs; a run that failed says so.
 """
 import os
@@ -21,7 +25,9 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import display_tall_cmp as D  # noqa: E402
 
 EXE = os.path.join('build', 'Belthasar.exe')
-CASES = {'cores': ('OMP_NUM_THREADS=1', 'OMP_NUM_THREADS=8', ('flare', 'zombor'))}
+CASES = {'cores': ('OMP_NUM_THREADS=1', 'OMP_NUM_THREADS=8', ('flare', 'zombor')),
+         'again': ('OMP_NUM_THREADS=2', 'CT_MAPAGAIN=1', ('flare', 'zombor', '12', '28', '263')),
+         'asked': ('OMP_NUM_THREADS=2', 'CT_MAPPOISON=1', ('flare', 'zombor'))}
 
 
 def one(job):

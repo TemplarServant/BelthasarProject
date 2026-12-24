@@ -22,6 +22,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Mods
 - Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
 - Fights on the wide screen: with an art pack, a frame of magic costs less than half to draw, for the same picture.
+- Fights on the wide screen no longer slow down for a moment each time an animated tile or colour of the
+  place changes.
 - Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
   `--art-export-map` does.
 

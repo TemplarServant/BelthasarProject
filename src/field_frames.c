@@ -266,7 +266,7 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
     for (int k = 0; k < 4; k++) m->lineD[y][k] = arenaD[y * 4 + k];
     m->lineRow[y] = arenaRow[y];
   }
-  if (sd) fieldMapNeed(m, fm);
+  if (sd) { fieldMapNeed(m, fm); CtMapVerify(sd, fm->frameNo, fm->f.loc); }
 }
 
 // The layers of the frame's map, for the passes that work a pixel out from them (map_layers.h); NULL when there is no

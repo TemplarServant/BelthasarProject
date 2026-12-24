@@ -62,6 +62,9 @@ grids of cells, and the picture is composed from them a 32x32 block at a time, f
   frame's rectangle asks for it first.
 - **Rejected.** Drawing each screen pixel from the cells directly: every pass that asks what lies under a pixel (the
   sprites, the windows, the frames between) would work it out again.
+- **Since 2026-12-24** a change of the map (a colour, an animated tile) composes again only the blocks with a cell that looks
+  different, and so do the layers' pictures the frames between and the art packs read: most changes touch a few cells, or none.
+  `CT_MAPVERIFY` compares what was kept with the whole drawn from nothing (`tools/map_keep_check.py`).
 
 **Where.** `src/map_layers.c` (`CtMapCanvas`), `src/field_frames.c` (`fieldMapNeed`); [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), P3.
 

@@ -441,44 +441,53 @@ static CtMapCanvas cv;
 static int canvasSize(int W, int H) {
   if (cv.rgb && cv.W == W && cv.H == H) return 1;
   const size_t n = (size_t)W * H;
-  const size_t blocks = (size_t)((W + BLK - 1) / BLK) * ((H + BLK - 1) / BLK);
-  free(cv.rgb); free(cv.done); free(cv.todo);
-  cv.rgb = (uint8_t*)calloc(n, 15); cv.done = (uint8_t*)malloc(blocks); cv.todo = (int*)malloc(blocks * sizeof *cv.todo);
-  if (!cv.rgb || !cv.done || !cv.todo) { free(cv.rgb); free(cv.done); free(cv.todo); cv.rgb = cv.done = NULL; cv.todo = NULL; cv.gen = 0; return 0; }
+  free(cv.rgb); free(cv.done);
+  cv.rgb = (uint8_t*)calloc(n, 15); cv.done = (uint8_t*)malloc((size_t)((W + BLK - 1) / BLK) * ((H + BLK - 1) / BLK));
+  if (!cv.rgb || !cv.done) { free(cv.rgb); free(cv.done); cv.rgb = cv.done = NULL; cv.gen = 0; return 0; }
   cv.pre = cv.rgb + n * 3; cv.sub = cv.pre + n * 3;
   cv.cov = cv.sub + n * 3; cv.subCov = cv.cov + n; cv.mainLvl = cv.subCov + n; cv.subLvl = cv.mainLvl + n; cv.prio = cv.subLvl + n; cv.mot = cv.prio + n;
-  cv.W = W; cv.H = H; canvasAgain();
+  cv.W = W; cv.H = H;
   return 1;
 }
-static void canvasAgain(void) { if (cv.done) memset(cv.done, 0, (size_t)((cv.W + BLK - 1) / BLK) * ((cv.H + BLK - 1) / BLK)); }
+static int canvasBlocks(void) { return ((cv.W + BLK - 1) / BLK) * ((cv.H + BLK - 1) / BLK); }
+static void canvasAgain(void) { if (cv.done) memset(cv.done, 0, (size_t)canvasBlocks()); }
+static CtMapSeen s_seen[3]; static int s_plain;               // the last bake's cells; it was no more than them
+long gMapBlocks[2];
 // The blocks the last bake composed that this one shows alike stay. A map that is more than its layers' cells at their places --
 // the tilemap's own words, a scroll a line at a time, the glow's row, other art, a still backdrop that looks different -- is
 // composed again, and so is one whose screens, math or places changed.
 static void canvasKeep(const CtMapLayers* m) {
-  static CtMapSeen seen[3]; static CtMapLayers was; static int wasPlain;
-  CtMapLayers k = *m; int look[3], full = 0;
+  static CtMapLayers was;
+  CtMapLayers k = *m; int look[3], full = 0, had = 0; const int blocks = canvasBlocks();
   const int plain = !m->rowN && !m->glow && !m->ring[0].mask && !m->ring[1].mask && !m->ring[2].mask;
   k.pal = NULL; k.ids = NULL; k.rowDx = NULL; k.ringCx = k.ringCy = 0;
-  for (int L = 0; L < 3; L++) { k.grid[L] = NULL; k.chr[L] = NULL; k.meta[L] = NULL; look[L] = CtMapSeenLook(&seen[L], m, L); full |= look[L] == 2 || (look[L] && (m->still & (1 << L))); }
-  if (full || !plain || !wasPlain || s_whole || memcmp(&k, &was, sizeof k)) canvasAgain();
+  for (int L = 0; L < 3; L++) { k.grid[L] = NULL; k.chr[L] = NULL; k.meta[L] = NULL; look[L] = CtMapSeenLook(&s_seen[L], m, L); full |= look[L] == 2 || (look[L] && (m->still & (1 << L))); }
+  for (int b = 0; b < blocks; b++) { had += cv.done[b] != 0; if (cv.done[b] == 2) cv.done[b] = 0; }
+  if (full || !plain || !s_plain || s_whole || memcmp(&k, &was, sizeof k)) canvasAgain();
   else if (look[0] | look[1] | look[2]) {
-    const int bw = (cv.W + BLK - 1) / BLK, bh = (cv.H + BLK - 1) / BLK;
-    for (int b = 0; b < bw * bh; b++)
+    const int bw = (cv.W + BLK - 1) / BLK;
+    for (int b = 0; b < blocks; b++)
       for (int L = 0; L < 3 && cv.done[b]; L++) {
         if (!look[L] || !((m->s.mainT | m->s.subT) & (1 << L))) continue;
         const int gw = m->gw[L], gh = m->gh[L], x = wrap(b % bw * BLK + m->ox[L], gw * 8), y = wrap(b / bw * BLK + m->oy[L], gh * 8);
         for (int r = 0; r < ((y & 7) + BLK + 7) >> 3 && cv.done[b]; r++)
           for (int c = 0; c < ((x & 7) + BLK + 7) >> 3; c++)
-            if (CtMapSeenStale(&seen[L], m->grid[L][(size_t)(((y >> 3) + r) % gh) * gw + ((x >> 3) + c) % gw])) { cv.done[b] = 0; break; }
+            if (CtMapSeenStale(&s_seen[L], m->grid[L][(size_t)(((y >> 3) + r) % gh) * gw + ((x >> 3) + c) % gw])) { cv.done[b] = 0; break; }
       }
   }
-  memcpy(&was, &k, sizeof was); wasPlain = plain;
+  for (int b = 0; b < blocks; b++) { gMapBlocks[0] += cv.done[b]; had -= cv.done[b]; }
+  gMapBlocks[1] += had;
+  memcpy(&was, &k, sizeof was); s_plain = plain;
 }
 int CtMapCanvasBake(void* scene) {
+  CtMapVerifyBake();
   topsMake();
   const uint32_t gen = CtFieldSceneCommit(scene);
   CtMapLayers m;
-  if (!gen || !CtFieldSceneMapLayers(scene, &m) || m.W <= 0 || m.H <= 0 || !canvasSize(m.W, m.H)) return 0;
+  if (!gen || !CtFieldSceneMapLayers(scene, &m) || m.W <= 0 || m.H <= 0) return 0;
+  const int same = cv.rgb && cv.W == m.W && cv.H == m.H;
+  if (!canvasSize(m.W, m.H)) return 0;
+  if (!same) canvasAgain();
   cv.m = m; cv.gen = gen;
   canvasKeep(&m);
   // CT_MAPPOISON: what no frame asked for is magenta, so a pass that reads it shows (a check's).
@@ -487,27 +496,32 @@ int CtMapCanvasBake(void* scene) {
   return 1;
 }
 const CtMapCanvas* CtMapCanvasOf(void* scene) { return scene && cv.rgb && cv.gen && cv.gen == CtFieldSceneBakeGen(scene) ? &cv : NULL; }
-static void blockDraw(int bx, int by) {
-  const CtMapRow to = { cv.rgb, cv.pre, cv.sub, cv.cov, cv.subCov, cv.mainLvl, cv.subLvl, cv.prio, cv.mot, NULL };
-  const int x0 = bx * BLK, y0 = by * BLK, n = cv.W - x0 < BLK ? cv.W - x0 : BLK, y1 = y0 + BLK < cv.H ? y0 + BLK : cv.H;
-  for (int y = y0; y < y1; y++) rowDraw(&cv.m, s_whole, 0, x0, y, n, to, (size_t)y * cv.W + x0);
+void CtMapCanvasBlock(int block, const CtMapRow* to) {
+  const int bw = (cv.W + BLK - 1) / BLK, x0 = block % bw * BLK, y0 = block / bw * BLK;
+  const int n = cv.W - x0 < BLK ? cv.W - x0 : BLK, y1 = y0 + BLK < cv.H ? y0 + BLK : cv.H;
+  for (int y = y0; y < y1; y++) rowDraw(&cv.m, s_whole, 0, x0, y, n, *to, (size_t)y * cv.W + x0);
 }
+enum { TODO = 1024 };                                   // (blocks composed at a time: a room of 1024 x 1024 whole)
 void CtMapCanvasNeed(int x, int y, int w, int h) {
   if (!cv.rgb || !cv.gen || w <= 0 || h <= 0) return;
   if (w >= cv.W) { x = 0; w = cv.W; }
   if (h >= cv.H) { y = 0; h = cv.H; }
   const int bw = (cv.W + BLK - 1) / BLK, bh = (cv.H + BLK - 1) / BLK;
   x = wrap(x, cv.W); y = wrap(y, cv.H);
-  int n = 0, i;
-  for (int by = 0; by < bh; by++) {                    // (a block under the rectangle, or under what of it wraps)
-    const int in = by * BLK + BLK > y && by * BLK < y + h, over = by * BLK < y + h - cv.H;
-    for (int bx = 0; (in || over) && bx < bw; bx++)
-      if (!cv.done[by * bw + bx] && ((bx * BLK + BLK > x && bx * BLK < x + w) || bx * BLK < x + w - cv.W)) { cv.done[by * bw + bx] = 1; cv.todo[n++] = by * bw + bx; }
+  const CtMapRow to = { cv.rgb, cv.pre, cv.sub, cv.cov, cv.subCov, cv.mainLvl, cv.subLvl, cv.prio, cv.mot, NULL };
+  int late = -1, todo[TODO], n = 0, i;
+  for (int b = 0; b <= bw * bh; b++) {                 // (a block under the rectangle, or under what of it wraps)
+    const int bx = b % bw * BLK, by = b / bw * BLK;
+    if (b < bw * bh && !cv.done[b] && ((bx + BLK > x && bx < x + w) || bx < x + w - cv.W) && ((by + BLK > y && by < y + h) || by < y + h - cv.H)) todo[n++] = b;
+    if (!n || (n < TODO && b < bw * bh)) continue;
+    // (the scene can have moved on since its bake: such a block is no picture of what the next one compares with)
+    if (late < 0) late = !CtMapSeenSame(&s_seen[0], &cv.m, 0) || !CtMapSeenSame(&s_seen[1], &cv.m, 1) || !CtMapSeenSame(&s_seen[2], &cv.m, 2);
+    #pragma omp parallel for schedule(dynamic, 2) if (n > 8)
+    for (i = 0; i < n; i++) { CtMapCanvasBlock(todo[i], &to); cv.done[todo[i]] = (uint8_t)(1 + late); }
+    n = 0;
   }
-  #pragma omp parallel for schedule(dynamic, 2) if (n > 8)
-  for (i = 0; i < n; i++) blockDraw(cv.todo[i] % bw, cv.todo[i] / bw);
 }
-void CtMapCanvasForget(void) { cv.gen = 0; }
+void CtMapCanvasForget(void) { CtMapVerifyBake(); cv.gen = 0; s_plain = 0; }
 void CtMapCanvasNeedAll(void) { CtMapCanvasNeed(0, 0, cv.W, cv.H); }
 
 // ---- the check ----

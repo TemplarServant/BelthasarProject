@@ -1313,6 +1313,7 @@ static uint32_t cornerCell(const Corner* c, const uint8_t* present, int nchips) 
   if (c->chip >= nchips || !present[c->chip]) return 0;
   return CT_CELL_ON | c->chip | (uint32_t)c->base << 10 | (c->fx ? CT_CELL_FX : 0) | (c->fy ? CT_CELL_FY : 0) | (c->prio ? CT_CELL_PRIO : 0);
 }
+// 0: the scene has no such layer; 2: no memory for it.
 static int sceneGrid(SceneData* sd, int L) {
   const uint16_t* tiles = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t;
   const int lw = L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, lh = L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3;
@@ -1325,7 +1326,7 @@ static int sceneGrid(SceneData* sd, int L) {
   if (sd->gridW[L] != gw || sd->gridH[L] != gh || !sd->grid[L]) {
     free(sd->grid[L]); sd->grid[L] = (uint32_t*)malloc((size_t)gw * gh * sizeof(uint32_t)); sd->gridW[L] = gw; sd->gridH[L] = gh;
     free(sd->meta[L]); sd->meta[L] = (int16_t*)malloc((size_t)gw * gh * sizeof(int16_t));
-    if (!sd->grid[L] || !sd->meta[L]) { sd->gridW[L] = 0; return 0; }
+    if (!sd->grid[L] || !sd->meta[L]) { sd->gridW[L] = 0; return 2; }
   }
   for (int y = 0; y < gh; y++)
     for (int x = 0; x < gw; x++) {
@@ -1357,6 +1358,7 @@ int CtFieldSceneMapLayers(void* h, CtMapLayers* o) {
   for (int L = 0; L < 3; L++) {
     const uint8_t* present = L == 2 ? sd->pres3 : sd->pres12; const int nchips = L == 2 ? sd->nchips3 : 768;
     if (fresh) sd->gridOk[L] = (uint8_t)sceneGrid(sd, L);
+    if (sd->gridOk[L] == 2) { builtOf = NULL; return 0; }     // (not a map with a layer less: none, and again the next time)
     if (!sd->gridOk[L]) continue;
     o->grid[L] = sd->grid[L]; o->meta[L] = sd->meta[L]; o->gw[L] = sd->gridW[L]; o->gh[L] = sd->gridH[L]; o->chr[L] = L == 2 ? sd->chips3 : sd->chips12; o->nchr[L] = nchips;
     const RingOv* rv = &sd->rov[L];
@@ -1374,15 +1376,16 @@ int CtFieldSceneMapLayers(void* h, CtMapLayers* o) {
   return 1;
 }
 int CtMapSeenLook(CtMapSeen* s, const CtMapLayers* m, int L) {
+  static int again = -1; if (again < 0) again = getenv("CT_MAPAGAIN") != NULL;   // (a check's: everything is drawn after every bake)
   const int gw = m->grid[L] ? m->gw[L] : 0, gh = m->grid[L] ? m->gh[L] : 0, n = m->nchr[L]; const size_t bytes = (size_t)gw * gh * sizeof *s->grid;
   int look = 0;
   if (gw != s->gw || gh != s->gh || (bytes && !s->grid)) {
     free(s->grid); s->grid = bytes ? (uint32_t*)malloc(bytes) : NULL; s->gw = s->gh = 0;
-    if (bytes && !s->grid) return 2;
+    if (bytes && !s->grid) { s->gw = -1; return 2; }      // (no memory: all of it, now and the next time)
     s->gw = gw; s->gh = gh; look = 2;
   }
   if (!bytes) return look;
-  if (n > 768) { free(s->grid); s->grid = NULL; return 2; }
+  if (n > 768) { free(s->grid); s->grid = NULL; s->gw = -1; return 2; }
   if (look || memcmp(s->grid, m->grid[L], bytes)) { memcpy(s->grid, m->grid[L], bytes); look = 2; }
   for (int c = 0; c < n; c++) {
     const uint8_t* now = m->chr[L] + c * 64;
@@ -1398,8 +1401,15 @@ int CtMapSeenLook(CtMapSeen* s, const CtMapLayers* m, int L) {
     for (int i = 0; i < 128; i++) { s->tint[i] = 0; for (int v = 1; v < 16; v++) s->tint[i] |= (uint16_t)(moved[i + v] << v); }
     memcpy(s->pal, m->pal, sizeof s->pal); look |= 1;
   } else memset(s->tint, 0, sizeof s->tint);
-  return look > 2 ? 2 : look;
+  return look > 2 || again ? 2 : look;
 }
+// ...without taking it: 1 it is what the last look saw.
+int CtMapSeenSame(const CtMapSeen* s, const CtMapLayers* m, int L) {
+  if (!m->grid[L]) return !s->gw;
+  return s->grid && s->gw == m->gw[L] && s->gh == m->gh[L] && !memcmp(s->pal, m->pal, sizeof s->pal) &&
+         !memcmp(s->chr, m->chr[L], (size_t)m->nchr[L] * 64) && !memcmp(s->grid, m->grid[L], (size_t)s->gw * s->gh * sizeof *s->grid);
+}
+long gMapCells[2];                                        // (CT_MAPVERIFY: the layers' cells kept, and drawn)
 // Row gy of layer L's cells in its two pictures, `lo` its priority 0 and `hi` its priority 1: every cell, or the stale ones.
 static void layerCells(SceneData* sd, const CtMapLayers* m, int L, int gy, int lo, int hi, int all) {
   static const uint8_t bitOf[3] = { BL1, BL2, BL3 };
@@ -1424,13 +1434,13 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
     CtMapLayers m;
     if (!CtFieldSceneMapLayers(sd, &m)) return 0;
     static const int ordLay[6] = { 2, 1, 0, 1, 0, 2 };
-    int all[3] = { sd->layAll, sd->layAll, sd->layAll };
+    int all[3] = { sd->layAll, sd->layAll, sd->layAll }, looks[3];
     for (int i = 0; i < 6; i++) {
       const int L = ordLay[i], lw = L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, lh = L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3;
       int LW = lw * 16, LH = lh * 16;
       if (L && (sd->mapBuilt & (1 << L))) mapRingDims(lw, lh, &LW, &LH);
       if (LW <= 0 || LH <= 0) { LW = LH = 16; }
-      if (sd->layW[i] != LW || sd->layH[i] != LH || !sd->layRgb[i]) {
+      if (sd->layW[i] != LW || sd->layH[i] != LH || !sd->layRgb[i] || !sd->layCov[i]) {
         free(sd->layRgb[i]); free(sd->layCov[i]);
         sd->layRgb[i] = malloc((size_t)LW * LH * 3); sd->layCov[i] = malloc((size_t)LW * LH);
         sd->layW[i] = LW; sd->layH[i] = LH; all[L] = 1;
@@ -1439,8 +1449,9 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
     }
     for (int L = 0; L < 3; L++) {
       static const int lo[3] = { 2, 1, 0 }, hi[3] = { 4, 3, 5 };
-      if (!sd->laySeen[L] && !(sd->laySeen[L] = (CtMapSeen*)calloc(1, sizeof(CtMapSeen)))) { sd->layAll = 1; return 0; }
-      const int look = CtMapSeenLook(sd->laySeen[L], &m, L), whole = all[L] || look == 2;
+      if (!sd->laySeen[L]) sd->laySeen[L] = (CtMapSeen*)calloc(1, sizeof(CtMapSeen));   // (none: all of it, every time)
+      const int look = sd->laySeen[L] ? CtMapSeenLook(sd->laySeen[L], &m, L) : 2, whole = all[L] || look == 2;
+      looks[L] = look;
       if (whole)
         for (int i = 0; i < 6; i++) if (ordLay[i] == L) { memset(sd->layRgb[i], 0, (size_t)sd->layW[i] * sd->layH[i] * 3); memset(sd->layCov[i], 0, (size_t)sd->layW[i] * sd->layH[i]); }
       if ((!whole && !look) || !m.grid[L]) continue;
@@ -1449,10 +1460,24 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
       for (y = 0; y < m.gh[L]; y++) layerCells(sd, &m, L, y, lo[L], hi[L], whole);
     }
     sd->layDirty = sd->layAll = 0;
+    static int count = -1; if (count < 0) count = getenv("CT_MAPVERIFY") != NULL;
+    for (int L = 0; count && L < 3; L++)
+      for (int q = 0; m.grid[L] && q < m.gw[L] * m.gh[L]; q++)
+        if (m.grid[L][q] & CT_CELL_ON) gMapCells[all[L] || !sd->laySeen[L] || looks[L] == 2 || CtMapSeenStale(sd->laySeen[L], m.grid[L][q])]++;
   }
   for (int i = 0; i < 6; i++) { o->rgb[i] = sd->layRgb[i]; o->cov[i] = sd->layCov[i]; o->w[i] = sd->layW[i]; o->h[i] = sd->layH[i]; }
   sceneSetup(sd, o);
   return 1;
+}
+// Picture i of the six from the room's own tables, tile by tile, into `rgb` and `cov` (its size): what CT_MAPVERIFY compares them with.
+void CtFieldSceneLayerWhole(void* h, int i, uint8_t* rgb, uint8_t* cov) {
+  SceneData* sd = (SceneData*)h; static const int ordLay[6] = { 2, 1, 0, 1, 0, 2 };
+  const int L = ordLay[i], W = sd->layW[i], H = sd->layH[i], mapRing = L && (sd->mapBuilt & (1 << L));
+  memset(rgb, 0, (size_t)W * H * 3); memset(cov, 0, (size_t)W * H);
+  if (L == 2 ? sd->has_l3 : 1)
+    draw_layer(rgb, cov, W, H, L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t, L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3,
+               L == 2 ? sd->meta3 : sd->meta12, L == 2 ? 256 : 512, L == 2 ? sd->chips3 : sd->chips12, L == 2 ? sd->pres3 : sd->pres12,
+               L == 2 ? sd->nchips3 : 768, sd->pal, i >= 3, L == 0 ? BL1 : L == 1 ? BL2 : BL3, NULL, NULL, 0, 0, 0, 0, mapRing, sd->held[L]);
 }
 void CtFieldSceneLayersForget(void* h) { SceneData* sd = (SceneData*)h; if (sd) sd->layAll = 1; }
 // The layer each pixel of the last bake moves with (SceneData.bakeMotCov), the coverage's size; NULL before the first.
