@@ -644,5 +644,3 @@ Handed over by the session that reviewed the menus' keys; each is a pointer, to 
 - On the Load screen Up + Down moves the cursor; on the cartridge it does not.
 - The "New Game +" button is missing.
 - The Save tab ignores `$0414` (C2/D097).
-- Buttons swapped in Config, outside the menus: unfinished on claude/happy-rubin-5icb6d (b2d6d2c3). In the field the menu
-  opens on Y as on the cartridge; the overworld and the fight are not measured, and six planted faults lost their place.

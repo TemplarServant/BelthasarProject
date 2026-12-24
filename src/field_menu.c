@@ -630,7 +630,7 @@ void fieldMenuInput(FieldMain* fm) {
     // The input is the pad latch of this frame's NMI (fieldPadMenuNmi). The four directions are $F3 (held) and $F5 (C2/E9E2
     // reads it: a new press, or all that is held when the repeat's countdown ends). A and B are the Confirm and Cancel of the
     // button map, `$F0 & $2993` and `$F0 & $2994` (C2/E9A2-E9A5): new presses only (aNew, bNew). For a direction what follows tests
-    // `X && !prevXBtn`.
+    // the held state and `prev?Btn`.
     const uint8_t dirHeld = fm->s7[MR_PAD_HELD + 1], dirNav = fm->s7[MR_PAD_NAV + 1];
     int rHeld = dirHeld & 1, lHeld = dirHeld >> 1 & 1, dHeld = dirHeld >> 2 & 1, uHeld = dirHeld >> 3 & 1;
     const int dir1 = dirNav & 1 ? 0 : dirNav & 2 ? 1 : dirNav & 4 ? 2 : dirNav & 8 ? 3 : -1;   // C2/E9EE-E9FE: the first bit of $F5 alone

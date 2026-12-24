@@ -40,7 +40,7 @@ void battleIconBuildFrame(CtBattleHost* h);
 void battleFleeTrace(CtBattleHost* h, const char* ev);
 unsigned battleHoldBtnMask(const CtBattleHost* h);
 void battleDemoAbortFrame(CtBattleHost* h, int live);
-void battleFleeCounterFrame(CtBattleHost* h, int input, int live);
+void battleFleeCounterFrame(CtBattleHost* h, int live);
 void battleRebuildReqFrame(CtBattleHost* h);
 void battleFxPalRotateFrame(CtBattleHost* h);
 void battlePulseFrame(CtBattleHost* h);
