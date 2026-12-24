@@ -73,9 +73,11 @@ Open issues from players (#69 is X14 below):
 
 No battle item is open. Closed:
 
-- B1, enemy 07's hand-back one frame late: *timing*, closed as documented (2026-12-11; [DECISIONS.md](DECISIONS.md#2026-10-09-no-emulation-in-the-port)).
-  The patch stays saved in `disasm/notes/patches/battle_boot_post_c1_0000.diff`; [battle_ai_interp.md](../disasm/notes/battle_ai_interp.md) sec. 25.3.
-- B2, enemy B9's exit one frame early (242 cycles past a vblank): *timing*, closed as documented (2026-12-11; [DECISIONS.md](DECISIONS.md#2026-10-09-no-emulation-in-the-port)).
+- B1 and B2, enemy 07's hand-back one frame late and enemy B9's exit one frame early: closed as *timing* on 2026-12-11, and
+  equal to the cartridge since 4bdb397f (2026-10-22), which took in both patches kept for them: the boot's post on C1/0000's
+  frame (measured then to make 07 equal) and C7's dispatch priced by the command's path (traced on B9's exit). [battle_ai_interp.md](../disasm/notes/battle_ai_interp.md) sec. 25.3.
+  The census of 2026-12-24 has 254 of 255 staged fights equal. The other is enemy 36, two frames late at the party's defeat:
+  *timing*, [battle_exit_fade_poll.md](../disasm/notes/battle_exit_fade_poll.md) sec. 7.
 - B3, the battle menu's picture: already the cartridge's (2026-12-11; [battle_hud_upload_pipeline.md](../disasm/notes/battle_hud_upload_pipeline.md), `battle-strip-upload-main-vs-oracle`).
 - B4, unwritten battle WRAM: `$AD89` written where the ROM writes it (2026-12-11; `battle-work-bytes-vs-rule-cartridge`). Left: `C1/E8E2`'s miss stages `$AD89` as it stands, the port's slot takes 0.
 - B5, the victory's celebration ladder (2026-10-13; [battle_end_ui_teardown.md](../disasm/notes/battle_end_ui_teardown.md) sec. 9, `battle-victory-teardown-frames-vs-oracle`). Left: the ladder's bytes are host state; the exit after the results runs 3 frames behind (CF/FBE5's `$A4`, not derived).
