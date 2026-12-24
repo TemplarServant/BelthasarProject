@@ -938,6 +938,18 @@ int CtWorldObjShown(int blockAddr) {
   if (off < 0 || off >= (OWOBJ_END - OWOBJ_BASE) || (off % OWOBJ_STRIDE)) return 0;
   return g_owShown[off / OWOBJ_STRIDE];
 }
+// One record on the NMI's upload queue at $60 + $5F, the body C2/0F00 (anim op 06) and C2/17D2 (op 33) share: [+1] bank ->
+// $62, VMAIN $80 -> $67, [+2] source -> $60, [+4] VRAM word -> $63, [+6] bytes -> $65; `$5F += 8`. The index is 8-bit.
+static void owQueueUpload(uint8_t* ram, const uint8_t* op) {
+  uint8_t x = ram[0x5F];
+  ram[(uint8_t)(0x62 + x)] = op[1];
+  ram[(uint8_t)(0x67 + x)] = 0x80;
+  ram[(uint8_t)(0x60 + x)] = op[2]; ram[(uint8_t)(0x61 + x)] = op[3];
+  ram[(uint8_t)(0x63 + x)] = op[4]; ram[(uint8_t)(0x64 + x)] = op[5];
+  ram[(uint8_t)(0x65 + x)] = op[6]; ram[(uint8_t)(0x66 + x)] = op[7];
+  ram[0x5F] = (uint8_t)(x + 8);
+  ram[0x5E] = 0;                                 // (the INC $5E at the head undone by the STZ)
+}
 // live 0 (the widescreen's ghosts, a block copy -- CtWorldGhostStep): the same steps with no RAM written, no draw list, no
 // VRAM queue; returns the descriptor the frame shows (-1: none this frame).
 static int obAnimRun(uint8_t* ram, uint8_t* B, int live) {   // C2/0E1D
@@ -974,15 +986,7 @@ static int obAnimRun(uint8_t* ram, uint8_t* B, int live) {   // C2/0E1D
         // [+6] bytes -> $65; $5F += 8. C2/0405 (CtWorldNmiVramQueue) DMAs it at the next NMI. The attract 1F0's
         // Epoch starts its anim ($1E -> C3:E582) with it ($7E:C940 to VRAM word $1800).
         if (!live) { adv = 8; break; }
-        uint8_t x = ram[0x5F];
-        ram[0x5E]++;
-        ram[(uint8_t)(0x62 + x)] = op[1];
-        ram[(uint8_t)(0x67 + x)] = 0x80;
-        ram[(uint8_t)(0x60 + x)] = op[2]; ram[(uint8_t)(0x61 + x)] = op[3];
-        ram[(uint8_t)(0x63 + x)] = op[4]; ram[(uint8_t)(0x64 + x)] = op[5];
-        ram[(uint8_t)(0x65 + x)] = op[6]; ram[(uint8_t)(0x66 + x)] = op[7];
-        ram[0x5F] = (uint8_t)(x + 8);
-        ram[0x5E] = 0;
+        owQueueUpload(ram, op);
         adv = 8; break;
       }
       default: adv = 0; break;                                              // op 7 (C2/0F35 `TDC / SEC`): unreached, park
@@ -1365,6 +1369,45 @@ void owFarLzTo(uint8_t* ram, uint8_t bank, uint16_t dst, uint16_t tbl, uint16_t 
     fprintf(stderr, "owobj: the packet at $%06X did not decompress inside $%02X:%04X-$FFFF\n", a, bank, dst);
 }
 static void owFarLz(uint8_t* ram, uint16_t dst, uint16_t tbl, uint16_t x) { owFarLzTo(ram, 0x7F, dst, tbl, x); }
+// C6/E368 (two = 0) and C6/E391 (two = 1) to C6/E3B8's RTL: the buffer of this frame and its pointers, C3/0008's circle
+// around the LOW bytes of (+$14, +$18) with radius +$22, then every second line of each half drawn next to the centre and
+// the lines this frees at the top and the bottom set to 0001 (left edge past the right one: no window).
+static void owHalfCircle(uint8_t* ram, int two) {
+  unsigned X = obW(ram + 0x4E);
+  uint8_t* frame = ram + ((X + 0x24) & 0xFFFF);
+  obPutW(frame, (uint16_t)(obW(frame) + 1));                        // INC $0024,X, and the bit of the NEW count
+  unsigned buf = (frame[0] & 1) ? 0x8DF6 : 0x8B56;                  // E36F-E37D / E398-E3A6
+  if (two) buf += 0x620;
+  obPutW(ram + (two ? 0x8A25 : 0x8A21), (uint16_t)buf);
+  obPutW(ram + (two ? 0x8A27 : 0x8A23), (uint16_t)(buf + 0xE0));
+  obPutW(ram + WR_CIRCLE_LINES_PTR, (uint16_t)buf);
+  unsigned centre = obW(ram + ((X + 0x18) & 0xFFFF)), radius = obW(ram + ((X + 0x22) & 0xFFFF));
+  ram[WR_CIRCLE_X] = ram[(X + 0x14) & 0xFFFF];                      // E3B8: 8-bit loads and stores
+  ram[WR_CIRCLE_Y] = (uint8_t)centre;
+  ram[WR_CIRCLE_RADIUS] = (uint8_t)radius;
+  ram[WR_CIRCLE_LINES_PTR + 2] = 0x7E;
+  if (g_owIrisCircle) g_owIrisCircle(ram, 0x00);                    // TDC / JSL C3/0008
+  unsigned half = (radius >> 1) & 0xFFFF;
+  unsigned mid = ((centre << 1) + buf + (centre >> 15)) & 0xFFFF;   // $19 (ASL / ADC, no CLC: the shifted-out bit)
+  obPutW(ram + 0x19, (uint16_t)mid); obPutW(ram + 0x16, (uint16_t)(mid + 2));
+  obPutW(ram + 0x13, (uint16_t)(mid - 2)); obPutW(ram + 0x10, (uint16_t)(mid - 4));
+  obPutW(ram + 0x02, (uint16_t)half); obPutW(ram + 0x00, 0);
+  for (int down = 0; down < 2; down++) {
+    unsigned step = down ? 2 : 0xFFFE;
+    unsigned src = down ? mid + 2 : mid - 4, dst = down ? mid : mid - 2, n = half;
+    do {                                                            // (DEC / BNE: a count of 0 is 65536)
+      dst &= 0xFFFF; src &= 0xFFFF;
+      ram[dst] = ram[src]; ram[(dst + 1) & 0xFFFF] = ram[(src + 1) & 0xFFFF];
+      src += 2 * step; dst += step; n = (n - 1) & 0xFFFF;
+    } while (n);
+    n = (half + 1) & 0xFFFF;
+    do {
+      dst &= 0xFFFF;
+      ram[dst] = 0x01; ram[(dst + 1) & 0xFFFF] = 0x00;
+      dst += step; n = (n - 1) & 0xFFFF;
+    } while (n);
+  }
+}
 void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
   uint32_t tgt = (uint32_t)op[1] | ((uint32_t)op[2] << 8) | ((uint32_t)op[3] << 16);
   switch (tgt) {
@@ -1379,6 +1422,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     // disasm/notes/field_window_wipe.md. $C6:E595 / E5C5 (the wave over BG1) and $C6:E448 / E470 / E498 / E4BE (the
     // light's windows: $7E:8A35 / $8A42, DMAP 41 over $2126 / $2128): disasm/notes/ocean_palace_aftermath.md sec. 2.1.
     case 0xC6E000:                                                 // (C6/E000-E027: the same bytes; 1F3's Magic Cave)
+    case 0xC6E318:                                                 // (C6/E318: the same bytes; 1F6's light, the Black Omen)
     case 0xC6E448:
       ram[WR_HDMA_TABLE1] = 0xF0; ram[WR_HDMA_TABLE1 + 3] = 0xF0; ram[WR_HDMA_TABLE1 + 6] = 0x00;  // E448-E453
       CtWorldHdmaSet(1, 0x41, 0x26, 0x8A35); ram[0x4A] |= 0x02;    // E457-E46D
@@ -1466,10 +1510,14 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       obPutW(ram + ((X + 0x1E) & 0xFFFF), (uint16_t)a); obPutW(ram + ((X + 0x20) & 0xFFFF), (uint16_t)(a >> 16));
       break;
     }
+    case 0xC6E340:                                                 // (C6/E340: the same bytes)
     case 0xC6E470:
       ram[WR_HDMA_TABLE2] = 0xF0; ram[WR_HDMA_TABLE2 + 3] = 0xF0; ram[WR_HDMA_TABLE2 + 6] = 0x00;  // E470-E47B
       CtWorldHdmaSet(2, 0x41, 0x28, 0x8A42); ram[0x4A] |= 0x04;    // E47F-E495
       break;
+    // $C6:E368 / E391, a call a frame: a window circle squashed to half its height, into $8B56 / $8DF6 (channel 1) or $9176 /
+    // $9416 (channel 2) by +$24 bit 0. disasm/notes/black_omen_after_zeal.md.
+    case 0xC6E368: case 0xC6E391: owHalfCircle(ram, tgt == 0xC6E391); break;
     // $C6:E498 / E4BE, a call a frame: the window's table into $8B56 / $8DF6 (channel 1) or $9176 / $9416 (channel 2) by
     // +$26 bit 0, the pointers = it and it + $E0, +$26 up; then (E4E2) C3/0008's circle around (+$14, +$18) of radius +$22
     // (the host's C3/0077), stretched +$24 lines by E4FF: radius 0 -> one entry repeated down +$24 lines (E50F-E52B);
@@ -1943,6 +1991,8 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // CLC / SEC first). Three bytes each.
       case 0x46: B[op[1]] = (uint8_t)(B[op[1]] + op[2]); adv = 3; break;
       case 0x47: B[op[1]] = (uint8_t)(B[op[1]] - op[2]); adv = 3; break;
+      // C2/17D2 -- a VRAM upload queued for the NMI: the anim op 06's body (C2/0F00) read through [$58], `LDA #0008`.
+      case 0x33: owQueueUpload(ram, op); adv = 8; break;
       // C2/1807 -> C2/1819 (op 34), C2/1848 (op 36), C2/185F (op 37)
       case 0x34: obNative(ram, B, (uint16_t)(op[1] | (op[2] << 8)), c); adv = 3; break;
       case 0x36: obPutW(B + OWOBJ_GOSUB, (uint16_t)(pc + 3)); pc = (uint16_t)(op[1] | (op[2] << 8)); obPutW(B + OWOBJ_OPSTATE, 0); continue;
@@ -2004,6 +2054,12 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x15: {
         int a = op[1] | (op[2] << 8);
         ram[a] = (uint8_t)(ram[a] & ~op[3]);
+        adv = 4; break;
+      }
+      // C2/1AFB -- add: `mem[addr] += imm`, four bytes (`CLC / ADC $0000,X`). World 6 raises the fixed colour `$47` with it.
+      case 0x48: {
+        int a = op[1] | (op[2] << 8);
+        ram[a] = (uint8_t)(ram[a] + op[3]);
         adv = 4; break;
       }
       // C2/1B15 -- subtract: `mem[addr] -= imm`, four bytes (`SEC / SBC [$58],Y`). Used by world 1F3 after Lavos's fall

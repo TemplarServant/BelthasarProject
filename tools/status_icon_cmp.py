@@ -28,8 +28,8 @@ import playthrough as P  # noqa: E402
 ROOT, STATE = seq.ROOT, os.path.join(seq.ROOT, 'saves', 'battle_re', 'gato_wait.state')
 OUT = os.path.join(ROOT, 'build', '_status_icon')
 # (the byte of a combatant's block $5E2D + $80 * cmb, the bit): CC/F77F's records with an icon group of their own
-# The last (icon state 3, C1/30E1) also stores CC:F77B-F77E over two colours of the seat's palette row (C1/3107-313D), which the
-# port does not do yet (battle_status_render.md): the pictures from its first write on are counted apart.
+# The last (icon state 3, C1/30E1) also stores CC:F77B-F77E over two colours of the seat's palette row (C1/3107-313D,
+# battle_status_render.md): the pictures from its first write on are counted apart.
 STATUS = [(0x1E, 0x80), (0x1E, 0x04), (0x1E, 0x02), (0x1E, 0x08), (0x1E, 0x01), (0x1E, 0x40), (0x21, 0x80)]
 FIRST, STEP = 600, 40
 APART = FIRST + STEP * (len(STATUS) - 2)                      # (Marle's last status)

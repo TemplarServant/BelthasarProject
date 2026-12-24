@@ -692,7 +692,8 @@ The port used to draw the icon from the ROM's records with a `(frames / period) 
   action's close, and this fixture's Crono arms at its own counter's close f555.
 * **`C1/308C` + the `C1/3216` handlers**, table-transcribed with their clears (`C1/30B6`), `$A46D`-only states,
   and the arm shape (`$A48E`, `$A4DB = FF`, `$A4D0` group, `$A4BA = 1`, `$A4C5 = CC/F5FD+k`). State 3's `$2300`
-  HUD-buffer copy (`C1/30C7-30E0`, PCs only) and state 15's `BRL C1/4BC8` are not modelled (noted, not invented).
+  copy is a palette row, not a HUD buffer: ported 2026-12-23, last section. State 15's `BRL C1/4BC8` is not modelled (noted,
+  not invented).
 * **`CC/F102` at every open** (`C1/409C`, one instruction before `INC $A013`), on all three of the port's openers.
 * **`CF/EDC0 -> CF/EE2C`** once per frame at the top of the tick: skipped while `$A013 | $A0FE`; per armed icon
   `DEC $A4BA`, reload from `$A4C5`, `INC $A4DB` with the wrap at 4. The renderer (`CtBattleStatusIconLive`) reads
@@ -831,7 +832,7 @@ the comment as it stood.
       four clears, and the handler at C1/3216[state] (a negative state -- FF none, 8x -- dispatches as state 0):
         0            C1/30B6  clears only                       6,7,11,12,13  C1/3185  clears + INC $A46D
         1,2,10       C1/3191  arm group $10, period CC/F5FD     8             C1/31F4  arm $50, CC/F601
-        3            C1/30E1  arm $20, CC/F5FE, INC $A478; not modelled: its $2300 HUD-buffer write
+        3            C1/30E1  arm $20, CC/F5FE, INC $A478; the seat's row in red (last section)
         4            C1/31B0  arm $30, CC/F5FF  (sleep)         9             C1/3163  arm $60, CC/F602
         5            C1/31D2  arm $40, CC/F600                  14            C1/3141  arm $70, CC/F603
         15           C1/419C  `BRL C1/4BC8` -- not an icon arm; a no-op here
@@ -848,3 +849,72 @@ the comment as it stood.
       $A499,Y], and $A499,Y steps 2 a frame, wrapping at 7C: a 62-step ramp (Slow's is black -> white -> black), skipped on
       a frame the script lights the seat white ($993C = 08). The NMI uploads the page, so the picture follows.
       (The register the index is built in enters with a zero high byte.)
+
+## The red of a berserk character: C1/3107-313D (2026-12-23)
+
+Icon state 3 is **berserk**: byte +0x21 or +0x26 of a combatant's block, bit 7 (`$5E4E` / `$5ECE` / `$5F4E` for the three seats).
+Its arm C1/30E1 ends with a repaint of the character's colours, which the port did not have.
+
+```
+30E1  JSR C1/30B6 ...                     the clears, the icon (group 20), INC $A478,X
+3107  CPX #0003 / BCS ->3140              a seat only: an enemy never passes
+310C  LDA $993C,X / JSR C1/0111 / TAY     the seat's palette, x 16: its row
+3113  STY $80
+3115  24 bytes $2102,Y -> $2302,Y         colours 1-12, from the base page to the live one
+3124  CC/F77B-F77E -> $2306-$2309,Y       7F 25 56 04: colours 3 and 4
+```
+
+- **When it comes**: at the walk's visit of the seat, or in the close's loop of an action. **When it goes**: the next state's clear, C1/30CC in
+  C1/30B6, copies 26 bytes of the base page back: another status, none, the character's fall, the victory (C1/356D). Not states 1, 2 and
+  10 (C1/3191 has no clear): a berserk who is stopped stays red.
+- **Who else writes the row**, over three fights with the status on: nobody but the arm (C1/311B-313D) and the clear (C1/30D9). The hurt flash does not touch
+  it: C1/5DFC points `$993C` at row 08 and C1/5EAB brings it back. Magus's lightning over the three seats leaves it too.
+
+**`$80` is read again.** The row the arm leaves there is what C1/2F05 `LDA $80 / BNE` finds: the byte is C1/2F22's "the facing
+changed" mark (`STZ`, C1/2F94 `INC`), and the arm runs between the two (C1/2E2E). So the visit on which a waiting seat turns
+berserk publishes his pose, which an idle window does only for the seat that is choosing. No other arm of C1/3216 writes `$80`. The port kept the mark in a
+local and lost that publish: with the colours alone Marle's idle ran out of step from there on, 554 px a picture on f610-f660.
+
+**What that publish moves outside the picture.** C1/1C4A writes the pose, the cells, `$9922` and `$9912`; a `$9912` of 1 puts the next
+seat's visit off to the following round, and that visit is also his aim (`$96DB,X`) and the nearest-enemy scan (`$9873`). The ROM reads
+`$9873` to choose targets (C1/A4C6, C1/A71C). Four fights, the old rule against the new: only the pose and the moment of `$9873`
+differ, by 8 frames in one of them, the new one with the cartridge; HP, timers, queue, commands, both random cursors and the positions are the same. An effect on a next action
+is possible, and none was seen.
+
+### What a berserk's turn needed besides
+
+A berserk seat attacks by himself (FD/AB30), often with his window still open and other turns waiting: states no fight had put the port in.
+
+- **The return of the forced attack** is C1/852F, not C1/85D1: `$B3F4` = the seat, C1/B575 (whoever cannot choose loses record, turn and
+  window, FD/A8FE), C1/BCE1, C1/860A.
+- **C1/8809**: the counter loop C1/867E-8819 calls C1/B575 at the end of each of its eight entries, counter or not. The port did not.
+  Three berserks, one with a blow already under way: at its close the other two lose the turns they had. With an enemy that counters, only
+  after the counter -- unless the counterer is not the list's first entry: the entries before it have swept already. The counter's own dead-flag
+  sweep C1/8787, a lifeline's revive included, comes first.
+- **C1/860A**: the arm of seat 2 has no branch after C1/8607 (seats 0 and 1 have, C1/85D8 and C1/85F1) and falls into `JSR C1/883D`,
+  when the command has run. The seat is the one that confirmed (`$B18B`, `$B3F4`), not a dual tech's participant 0. The port also ran C1/883D on the
+  frame a command is popped; the ROM does not (C1/85CE, C1/860D).
+- **CF/E510**: `$A118`, set to 2 by C1/41AF at the close of every action with a PC in its victim list, counts down in the NMI, and at 0 ships the
+  seats' tiles whatever `$A013` is. The port set it only for a felled seat, and nothing read it: a fallen character showed the new cells over the old tiles until the
+  next upload (536 px, 6 to 8 frames; berserk or not).
+- **The frame around the chooser** follows a chooser who walks: the step CF/EC9C-ECAF is the NMI's, before the menu pass C1/40B6. The port steps in the
+  track's visit, after it had copied the feet for the pass (battle_menu_pass.md); the copy now takes the step (164 px, 8 frames).
+
+- **A dual tech** also clears participant 0's record and latch by itself (C1/BDC7-BDE3), whoever confirmed: without that his window never
+  opens again.
+
+**The cases, on the cartridge.** Crono (seat 2) confirms Aura Whirl, Marle (seat 0) its first participant, Lucca berserk with a turn waiting:
+she loses it on the close's frame. The status landing on the frame a command is popped (f622-f624): the turn stays to the action's end.
+Crono falls to a counter and gets up by his lifeline: Marle, berserk, keeps her turn to f1354, after the revive and its message, not f966. A
+spell fells the first of its list and the second counters: the turn goes on f1420, before the counter.
+
+Pinned: `fight-berserk-colours-vs-rule-cartridge` (`tools/berserk_colour_cmp.py`), eleven cases, one to three seats, 0 px, eleven planted
+faults; `battle-sim-sweep-before-a-counter-down-the-list-vs-rule-cartridge`, two; `$A118` counted twice, `leg-window-doomed-pc-pose-vs-cartridge`.
+Not provable by a picture: C1/852F's own C1/B575. C1/853E goes on to C1/860A on the same frame, whose C1/883D runs C1/B575 again.
+
+**Seen and not changed.** In GATO's fight his facing `$96E1` turns back 20 frames early at one action's opening (f950 for f970), with the
+old rule too, 0 px.
+**Not differences.** The dead Hetake at f1421 of the last fight above: that run seeds no VRAM (battle_death_dissolve_order.md, "The
+corpse as a counter opens"). The scenery's flames after Magus fells the party (152-342 px) and the pictures past a fight's exit: they were compared
+at the fight's picture lag (1), and the field's is 2 (battle_picture_lags.md sec. 3). At 2, 0 px on f1001-f1200 there and on f2576-f2624
+after GATO's fight won.

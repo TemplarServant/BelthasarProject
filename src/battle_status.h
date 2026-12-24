@@ -22,6 +22,7 @@ void battleCloseRecordsBCF8(CtBattleHost* h, int seat);
 void battleTurnCancelEx(CtBattleHost* h, int k, int dequeue, int poppedItem);
 int battleCantActAB30(CtBattleHost* h, int y);
 void battleForcedPhysicalOpen(CtBattleHost* h);
+void battleDisabledSweepB575(CtBattleHost* h);
 void battleDisabledSweep883D(CtBattleHost* h);
 uint16_t battleW16(const uint8_t* s, int a);
 void battlePutW16(uint8_t* s, int a, int v);

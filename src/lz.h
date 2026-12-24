@@ -61,6 +61,7 @@ long ct_lz_return_cost(const uint8_t* rom, size_t romLen, int loc);   // C0/0304
 int  ct_lz_map_header_byte(const uint8_t* rom, size_t romLen, int loc, int idx);   // the map image's byte (C0/A33B -> $7E:B500), -1 if unreadable
 int  ct_lz_load_tiles(const uint8_t* rom, size_t romLen, int loc, uint8_t* vram64k);   // the load's tile uploads into a 64 KB VRAM image
 int  ct_lz_load_anim_tiles(const uint8_t* rom, size_t romLen, int loc, uint8_t* wram);   // C0/6D65 / 6D97: packets 6-7 -> $7F:6000 / $7F:7000
+size_t ct_lz_load_bg3_chars(const uint8_t* rom, size_t romLen, int loc, uint8_t* wram);   // C0/6DCF -> $7F:5080; 0: no BG3 file
 int  ct_lz_load_assembly(const uint8_t* rom, size_t romLen, int loc, uint8_t* asm4k);   // the tileset's assembly ($7E:B000), 512 x 4 words
 int  ct_lz_load_assembly3(const uint8_t* rom, size_t romLen, int loc, uint8_t* asm2k);  // the BG3 assembly ($7E:C000, C0/0A14), 256 x 4 words
 int  ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e);   // C0/A521's map cells at $7E:3000/3040/3080/30C0/7000/7040

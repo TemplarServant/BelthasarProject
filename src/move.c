@@ -629,6 +629,11 @@ static void ctVmC2_87D5(uint8_t* r) {
   r[BR_INVENTORY_COUNT + x] = (uint8_t)n;                            // 87CD STA $2500,X
 }
 
+// C2:894F, the sheet offset of each class (weapon, armor, helmet, accessory), and C2:8DDF, the empty id of each. In the
+// source, as the shop's 894F is: ct_assets.dat holds neither, and with no dump beside it they read 0.
+static const uint8_t kC2EquipSheetOff[4] = { 0x29, 0x28, 0x27, 0x2A };
+static const uint8_t kC2EquipEmptyId[4]  = { 0x00, 0x5A, 0x7B, 0x94 };
+
 // C2/8D8F (leaf 10, op 0xD5 `D5 pc item`): equip. Item 0 empties the PC's four slots (C2:8DDF; Ayla keeps her weapon,
 // 8DB3); any other item goes to the slot C2/8881 finds, the old one into the bag (C2/8791), the new one out (C2/87D5).
 // Both arms end in C2/8D1C with REP #30 left on, so the gate's STA $C1 is 16-bit: `wide`. field_party_gate_family.md.
@@ -642,7 +647,7 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
     int k = (rec == 0x2790) ? 1 : 0;                     // 8DA7 STZ $CC / 8DB3 CMP #2790 / 8DB8 INC $CC
     r[FV_C2_EQUIP_SHEET_PTR] = (uint8_t)rec; r[FV_C2_EQUIP_SHEET_PTR + 1] = (uint8_t)(rec >> 8);       // 8DB1 STA $C3
     for (; k < 4; k++)                                   // 8DBA-8DD8
-      r[(rec + (ok ? MR(0x2894F + k) : 0)) & 0xFFFF] = ok ? MR(0x28DDF + k) : 0;   // 8DBC / 8DC9 / 8DCD STA $0000,Y
+      r[(rec + kC2EquipSheetOff[k]) & 0xFFFF] = kC2EquipEmptyId[k];   // 8DBC / 8DC9 / 8DCD STA $0000,Y
     r[FV_C2_ITEM_CLASS] = 0x04; r[FV_C2_ITEM_CLASS + 1] = 0x00;
     ctVmC28D1C(r, rec);                                  // 8DDA LDY $C3 / 8DDC JMP C2/8D1C
     return r[rec + 3] | (r[rec + 4] << 8);
@@ -653,7 +658,7 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
   r[FV_C2_ITEM_CLASS] = (uint8_t)x; r[FV_C2_ITEM_CLASS + 1] = 0x00;              // 889D TXA / STA $04CC / STZ $04CD
   if (x >= 4) return 0x0004;                             // 8DE6 LDX $CC / CPX #0004 / BCS ->8E1D (A = 8881's TXA)
   r[FV_C2_EQUIP_SHEET_PTR] = (uint8_t)rec; r[FV_C2_EQUIP_SHEET_PTR + 1] = (uint8_t)(rec >> 8);         // 8DF5 STA $C3
-  int slot = (rec + MR(0x2894F + x)) & 0xFFFF;           // 8DF7 LDA $C2894F,X / ADC $C3 / TAX
+  int slot = (rec + kC2EquipSheetOff[x]) & 0xFFFF;       // 8DF7 LDA $C2894F,X / ADC $C3 / TAX
   r[FV_C2_ITEM_ID] = r[slot];                                   // 8E04 LDA $0000,X / 8E07 STA $C9
   ctVmC2_8791(r);                                        // 8E09 JSR C2/8791
   r[FV_C2_ITEM_ID] = r[FV_C2_EQUIP_NEW_ITEM];                                 // 8E0C LDA $C5 / 8E0E STA $C9
@@ -779,6 +784,15 @@ static int ctVmC2Gate(uint8_t* r, const uint8_t* rom, int romLen, int leaf, int 
   int ey = ctVmC2Epilogue(r, rom, romLen);               // 8C4F JSR C2/834D
   if (exitY) *exitY = ey;
   return a & 0xFF;                                       // 8C52 LDA #00 / XBA / 8C55 LDA $C1
+}
+
+// The bit masks ops 63-66 index: C0:FF20 sets a bit, C0:FF28 clears it. Both are in the source: ct_assets.dat holds the first
+// alone, and a clear mask read as 0 wipes the whole byte. An index past them (the ROM does not stop it) reads on in the ROM.
+static int ctVmBitMask(const uint8_t* rom, int romLen, int off) {
+  static const uint8_t kMask[16] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80,
+                                     0xFE, 0xFD, 0xFB, 0xF7, 0xEF, 0xDF, 0xBF, 0x7F };
+  if (off >= 0xFF20 && off < 0xFF30) return kMask[off - 0xFF20];
+  return off < romLen ? MR(off) : 0;
 }
 
 // C0/39E1 and C0/39F4 -- the two OBJ palette-row shifts op 0xD4 runs when it compacts the party.
@@ -2629,7 +2643,7 @@ int CtVmLocalArithFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
     r[0x01D9] = (uint8_t)src; r[0x01DA] = (uint8_t)(src >> 8);      // 6A85 / 6B02
   } else if (op == 0x63 || op == 0x64) {
     int mt = (op == 0x63) ? 0xFF20 : 0xFF28;                        // 6B29 / 6B54 -- no mask
-    src = (mt + o1 < romLen) ? MR(mt + o1) : 0;
+    src = ctVmBitMask(rom, romLen, mt + o1);
     r[0x01D9] = (uint8_t)src;                                       // 6B2C / 6B57, 8-bit
   } else { src = o1; r[0x01D9] = (uint8_t)src; }                    // 6A25 / 6AA9 / ..., 8-bit
   int di = (op == 0x60) ? script[(ip + 3) & 0xFFFF]
@@ -3404,7 +3418,7 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         int o1 = script[(ip + 1) & 0xFFFF];         // 6B7A
         r[0x01DB] = (uint8_t)o1;                           // 6B7E STA $DB
         int mt = (op == 0x65) ? 0xFF20 : 0xFF28;           // 6B83 / 6BB1 LDA $FFxx,X
-        int m = (mt + (o1 & 0x0F) < romLen) ? MR(mt + (o1 & 0x0F)) : 0;
+        int m = ctVmBitMask(rom, romLen, mt + (o1 & 0x0F));
         r[0x01D9] = (uint8_t)m;                            // 6B86 STA $D9
         int a = 0x10000 + ((((o1 >> 7) & 1) << 8) | script[(ip + 2) & 0xFFFF]);
         r[a] = (uint8_t)(op == 0x65 ? (r[a] | m) : (r[a] & m));        // 6B9A ORA / 6BC8 AND
@@ -4366,6 +4380,7 @@ const CtVmOpInfo g_ctVmOps[CT_VM_NOPS] = {
   { 0xD2, 0x38E8, "inparty"   }, { 0xCF, 0x388D, "inroster"  },
   { 0xD0, 0x38BE, "addreserve"}, { 0xD1, 0x38D3, "dropparty" },
   { 0xD3, 0x3919, "joinparty" }, { 0xD4, 0x394E, "leaveparty"},
+  { 0xD6, 0x3A07, "leaveslot" },
   { 0xD7, 0x37F9, "itemcount" }, { 0xC8, 0x3757, "reqack"    },
   { 0xDD, 0x3B1B, "chgloc"    }, { 0xDE, 0x3B45, "chgloc1"   },
   { 0x30, 0x66B2, "brF8b1"    }, { 0x31, 0x66BC, "brF8b7"    },
@@ -4827,7 +4842,7 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0xCF: case 0xD0: case 0xD1: case 0xD2: case 0xD7:
-      case 0xD3: case 0xD4: case 0xD5:
+      case 0xD3: case 0xD4: case 0xD5: case 0xD6:
       case 0xF8: case 0xF9: case 0xFA:
         // The $C2 party family; the body (CtVmPartyGateFamily) is shared with the live VM and sets ip, carry and ok
         // itself (the carry varies).

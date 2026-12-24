@@ -132,6 +132,9 @@ typedef struct CtWorldEntry {
   uint8_t nameId;      // record[2]
 } CtWorldEntry;
 
+#define OW_ENTRY_EVENT 0x1FF   // destLoc of an entrance that starts a script of this world's instead (C2/2412)
+void CtWorldEntryEvent(uint8_t* ram, uint16_t off);   // C2/2417-2449: ...that script
+
 // Decode the record at a CtWorldEntryScan offset. Returns 0 if off == 0xFFFF.
 int CtWorldEntryDecode(const uint8_t* ram, uint16_t off, CtWorldEntry* out);
 

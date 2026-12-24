@@ -907,13 +907,43 @@ int CtMenuItemUsable(int id) {
   return (p & 0x02) ? 1 : 0;
 }
 
+enum { ITEM_POWER_MEAL = 0xC9 };                                       // C2/B32A CMP #C9
+// What a consumable does: the baked record, or the Power Meal's last roll.
+typedef struct { int kind, amt, all, pool, nib; } ItemFx;
+static ItemFx mItemFx(const uint8_t* mem, int idx) {
+  ItemFx fx = { ctItemFxKind[idx], ctItemFxAmt[idx], ctItemFxAll[idx], ctItemFxPool[idx], ctItemFxNib[idx] };
+  if (idx + ITFX_BASE == ITEM_POWER_MEAL) {                            // read as C2/8E2D and C2/8ECC read them
+    int what = mem[MR_RESTORE_WHAT];
+    fx.nib = mem[MR_RESTORE_MULTIPLIER];
+    fx.all = (what >> 3) & 1; fx.pool = ((what & 0x80) ? 1 : 0) | ((what & 0x40) ? 2 : 0);
+    fx.kind = !fx.pool ? ITFX_NONE : (fx.nib & 0x40) ? ITFX_FULL : (fx.pool & 1) ? ITFX_HP : ITFX_MP;
+    fx.amt = (mem[MR_RESTORE_AMOUNT_SRC] & 0x7F) * (fx.nib & 0x0F);
+  }
+  return fx;
+}
+// C2/B10D, the Power Meal's roll: 100 x C0/FE00[$0D00] >> 8 against C2:B13D (05 14 32 64) picks an arm of C2:B141. The
+// list opens on a roll (C2/B107) and every use rolls for the next one (C2/B32E). menu2_item_rest.md.
+static void mPowerMealRoll(uint8_t* mem) {
+  static const struct { uint8_t below, what, mult, src; } kArm[4] = {
+    {   5, 0xC2, 0x40, 0 },                                            // C2/B149: HP and MP to the full
+    {  20, 0x82, 0x40, 0 },                                            // C2/B154: HP to the full
+    {  50, 0x41, 0x03, 0x8A },                                         // C2/B15F: 30 MP
+    { 100, 0x80, 0x01, 0xB2 },                                         // C2/B16F: 50 HP
+  };
+  int roll = (100 * ctTechRng[mem[MR_NMI_FRAME_COUNT]]) >> 8, arm = 0;
+  while (arm < 3 && roll >= kArm[arm].below) arm++;
+  mem[MR_RESTORE_WHAT] = kArm[arm].what;
+  mem[MR_RESTORE_MULTIPLIER] = kArm[arm].mult;
+  if (kArm[arm].src) mem[MR_RESTORE_AMOUNT_SRC] = kArm[arm].src;
+}
+
 // Apply a consumable's field effect to one char sheet ($7E2600 + charId*0x50), as the heal paths C2/8E82 (HP) and
 // C2/8EAB (MP): the amount (HP: capped at 999) is added to the current pool and clamped to the max (+0x3F effective
 // max HP / +0x09 max MP); full restores set the pool to its max. A Tab is C2/B200's own loop (CtMenuItemTabApply = C2/B2E0). The caller
 // consumes the count separately (C2/87D5).
-static void mItemApplyOne(uint8_t* mem, int idx, int charId) {
+static void mItemApplyOne(uint8_t* mem, ItemFx fx, int charId) {
   uint8_t* sh = mem + 0x2600 + (size_t)(charId & 7) * 0x50;
-  int kind = ctItemFxKind[idx], amt = ctItemFxAmt[idx], pool = ctItemFxPool[idx];
+  int kind = fx.kind, amt = fx.amt, pool = fx.pool;
   if (kind == ITFX_HP || (kind == ITFX_FULL && (pool & 1))) {          // HP pool
     int cur = sh[3] | (sh[4] << 8), mx = sh[0x3F] | (sh[0x40] << 8);   // +3 curHP, +0x3F eff maxHP
     int nv = (kind == ITFX_FULL) ? mx : cur + (amt > 999 ? 999 : amt);
@@ -977,11 +1007,16 @@ void CtMenuItemTabApply(const uint8_t* rom, long romLen, uint8_t* mem, int tgtSl
 }
 
 // The pick's store of $0DBF, C2/8ECC's first operand: C2/B17F stores B2 for an HP item and 8A without, the Power Meal's
-// C2/B107 jumps there, and the Shelter's C2/B1F8 enters past the store (`JMP C2/B18B`), so it runs on what the last
+// C2/B107 rolls and jumps there, and the Shelter's C2/B1F8 enters past the store (`JMP C2/B18B`), so it runs on what the last
 // pick left. The Tabs' C2/B200 never reaches C2/8ECC. menu2_item_rest.md.
 void CtMenuItemPick(uint8_t* mem, int id) {
   int idx = id - ITFX_BASE;
   if (!mem || idx < 0 || idx >= ITFX_N) return;
+  if (id == ITEM_POWER_MEAL) {
+    mPowerMealRoll(mem);
+    mem[MR_RESTORE_AMOUNT_SRC] = (mem[MR_RESTORE_WHAT] & 0x80) ? 0xB2 : 0x8A;
+    return;
+  }
   if (ctItemFxDbf[idx]) mem[MR_RESTORE_AMOUNT_SRC] = ctItemFxDbf[idx];
 }
 static void mRestoreAmountsDp(uint8_t* mem, int amtSrc, int nib, unsigned cur, int* out6);   // C2/8ECC, below
@@ -997,10 +1032,11 @@ int CtMenuItemApply(uint8_t* mem, int absSlot, int targetSlot, int popAmt[3][2])
   if (!CtMenuItemUsable(id)) return 0;
   int idx = id - ITFX_BASE;
   if (idx < 0 || idx >= ITFX_N || ctItemFxKind[idx] == ITFX_NONE || ctItemFxKind[idx] == ITFX_TAB) return 0;
-  int kind = ctItemFxKind[idx], amt = ctItemFxAmt[idx], pool = ctItemFxPool[idx], bits = 0;
-  mRestoreAmountsDp(mem, mem[MR_RESTORE_AMOUNT_SRC], ctItemFxNib[idx], mem[MR_NMI_FRAME_COUNT], NULL);   // C2/8E2D's JSR C2/8ECC: the six words
+  ItemFx fx = mItemFx(mem, idx);
+  int kind = fx.kind, amt = fx.amt, pool = fx.pool, bits = 0;
+  mRestoreAmountsDp(mem, mem[MR_RESTORE_AMOUNT_SRC], fx.nib, mem[MR_NMI_FRAME_COUNT], NULL);   // C2/8E2D's JSR C2/8ECC: the six words
   for (int m = 0; m < 3; m++) {
-    if (!ctItemFxAll[idx] && m != (targetSlot & 3)) continue;
+    if (!fx.all && m != (targetSlot & 3)) continue;
     int pid = mem[BR_PARTY_CHAR_ID + m];
     if (pid & 0x80) continue;
     const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
@@ -1013,13 +1049,14 @@ int CtMenuItemApply(uint8_t* mem, int absSlot, int targetSlot, int popAmt[3][2])
       popAmt[m][1] = (kind == ITFX_FULL) ? (sh[9] | (sh[10] << 8)) : amt;
       bits |= 2;
     }
-    mItemApplyOne(mem, idx, pid & 7);
+    mItemApplyOne(mem, fx, pid & 7);
   }
   return bits;
 }
-// C2/B31C's C2/87D5: one unit of the used slot, the id zeroed in place at 0.
+// C2/B31C: the Power Meal's next roll, then C2/87D5, one unit of the used slot, the id zeroed in place at 0.
 void CtMenuItemConsume(uint8_t* mem, int absSlot) {
   if (!mem || absSlot < 0 || absSlot >= 0xF2) return;
+  if (mem[BR_INVENTORY_ID + absSlot] == ITEM_POWER_MEAL) mPowerMealRoll(mem);   // C2/B32A-B32E
   int c = mem[BR_INVENTORY_COUNT + absSlot];
   if (c > 0) c--;
   mem[BR_INVENTORY_COUNT + absSlot] = c & 0xFF;
@@ -1035,12 +1072,13 @@ int CtMenuItemUse(uint8_t* mem, int absSlot, int targetSlot) {
   int idx = id - ITFX_BASE;
   if (idx < 0 || idx >= ITFX_N || ctItemFxKind[idx] == ITFX_NONE) return 0;
   if (CtMenuItemTabIndex(id)) return 0;                                // a Tab: C2/B2E0 needs the ROM (CtMenuItemTabApply)
-  if (ctItemFxAll[idx]) {                                              // all-party (scope bit3, $0DBD)
-    for (int m = 0; m < 3; m++) { int pid = mem[BR_PARTY_CHAR_ID + m]; if (pid & 0x80) continue; mItemApplyOne(mem, idx, pid & 7); }
+  ItemFx fx = mItemFx(mem, idx);
+  if (fx.all) {                                                        // all-party (scope bit3, $0DBD)
+    for (int m = 0; m < 3; m++) { int pid = mem[BR_PARTY_CHAR_ID + m]; if (pid & 0x80) continue; mItemApplyOne(mem, fx, pid & 7); }
   } else {
     int pid = mem[BR_PARTY_CHAR_ID + (targetSlot & 3)];
     if (pid & 0x80) return 0;                                         // empty target slot: no-op
-    mItemApplyOne(mem, idx, pid & 7);
+    mItemApplyOne(mem, fx, pid & 7);
   }
   int c = mem[BR_INVENTORY_COUNT + absSlot];                                      // consume 1 (C2/87D5, $04CB=1)
   if (c > 0) c--;
@@ -1244,22 +1282,23 @@ int CtMenuEquipDesc(int id, char* out, int cap) {
 int CtMenuItemAllParty(const uint8_t* mem, int absSlot) {
   if (!mem || absSlot < 0 || absSlot >= 0xF2) return 0;
   int idx = mem[BR_INVENTORY_ID + absSlot] - ITFX_BASE;
-  return (idx >= 0 && idx < ITFX_N) ? ctItemFxAll[idx] : 0;
+  return (idx >= 0 && idx < ITFX_N) ? mItemFx(mem, idx).all : 0;
 }
 // C2/B870: $7E:0DBC, the target validity mask: bit 1 = this target's HP can be restored (16-bit, +3 against the
 // effective max +0x3F), bit 0 = its MP can (8-bit, +7 against +9). A with the mask zero is refused (C2/B1B5 -> the buzz
-// C2/EACC). The item's bits come from the baked effect tables (the ROM's $0DBD). menu2_item_rest.md.
+// C2/EACC). The item's bits are mItemFx's (the ROM's $0DBD). menu2_item_rest.md.
 int CtMenuItemTargetMask(const uint8_t* mem, int absSlot, int tgtSlot) {
   if (!mem || absSlot < 0 || absSlot >= 0xF2) return 0;
   int id = mem[BR_INVENTORY_ID + absSlot];
   int idx = id - ITFX_BASE;
   if (idx < 0 || idx >= ITFX_N || ctItemFxKind[idx] == ITFX_NONE) return 0;
-  int kind = ctItemFxKind[idx], pool = ctItemFxPool[idx];
+  ItemFx fx = mItemFx(mem, idx);
+  int kind = fx.kind, pool = fx.pool;
   int doHp = (kind == ITFX_HP) || (kind == ITFX_FULL && (pool & 1));       // $0DBD bit7
   int doMp = (kind == ITFX_MP) || (kind == ITFX_FULL && (pool & 2));       // $0DBD bit6
   if (!doHp && !doMp) return 0;                                            // a Tab / status item: C2/B870
                                                                            //   leaves the mask at 0
-  int all = ctItemFxAll[idx];                                              // $0DBD bit3
+  int all = fx.all;                                                        // $0DBD bit3
   int n = 1, i = tgtSlot;
   if (all) { n = 0; for (int k = 0; k < 3; k++) if (!(mem[BR_PARTY_CHAR_ID + k] & 0x80)) n++; i = 0; }
   for (; n-- > 0; i++) {

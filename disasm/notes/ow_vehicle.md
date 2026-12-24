@@ -143,3 +143,6 @@ Detail that stood as comments in `src/world.c`; the code keeps the ROM reference
   the Omen's (C2:4956 at $02A2/$02A4), C2/2345: inside, `$0294` |= 08 (A lands on it: C2/4510's arm, the Omen's entry
   C2/4C8F), `$1B58` = 4C (its name) and `$0282` |= 02; outside, the three cleared. MEASURED, the ending's route (e01):
   the cartridge flew in at f3453 and the port, with no handler for the class, never set the bit and flew on.
+  With no dump (leg 138, f7600+340): ct_assets.dat held neither the Omen's box nor the name (C6:F28A), so the port named it
+  four frames late (f7898, the cartridge f7894), drew no letters and left the box at f7906; both are packed since
+  (check `leg-window-omen-marker-with-no-dump-vs-cartridge`).

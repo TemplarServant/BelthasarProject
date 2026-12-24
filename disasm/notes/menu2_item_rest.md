@@ -1472,3 +1472,34 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   hover that stays up while the next tab builds is the list as it was BUILT (the caller draws it over the cells of
   before the move, field.c menuHoverCells; playthrough leg 100 f23352, the list still at 'Bike Key', row 8, after the
   move).
+
+## The Power Meal (C9), 2026-12-23
+
+C2/B0AB's dispatch ends in C2/B107 for it alone (record `10 00 00 00`): `JSR C2/B10D / JMP C2/B17F`.
+
+* **The roll**, C2/B10D: `$4202 = 64`, `$4203 = C0/FE00[$0D00]`, the high byte of the product against C2:B13D
+  (`05 14 32 64`): the first one above it picks an arm of C2:B141. `$0D00` is the menu NMI's frame counter.
+
+| roll | numbers of C0/FE00 | arm | $0DBD | $0DC0 | $0DBF | gives |
+|---|---|---|---|---|---|---|
+| 0-4 | 13 of 256 | C2/B149 | C2 | 40 | kept | HP and MP to the full |
+| 5-19 | 39 | C2/B154 | 82 | 40 | kept | HP to the full |
+| 20-49 | 76 | C2/B15F | 41 | 03 | 8A | 30 MP |
+| 50-99 | 128 | C2/B16F | 80 | 01 | B2 | 50 HP |
+
+* **Who**: the arm's `$0DBD` replaces the one C2/B0CD built, so bit 3 (the whole party) is always clear: the one member
+  under the hand.
+* **When**: at the pick (C2/B107) and again in C2/B31C, after every use and before C2/87D5 takes the unit. Meals eaten
+  without leaving the target list are each rolled for.
+* **Not in a fight**: its battle record CC/0ABC + 13 x 3 is `02 02 00`, bit 7 clear, so FD/AFEE-AFF4 leaves it out of the
+  fight's item list, like the Shelter and the Tabs (battle_item_slice.md sec. 2.1).
+* **Refused**: C2/B870's mask is made with the roll in force. With nothing for it to restore the A buzzes, the meal is
+  kept and nothing is rolled: another roll needs B and a new pick.
+
+MEASURED on the cartridge (`ct.exe --serve`, tools/menu_audit_cmp.py's `powermeal` seed): sixty picks a frame apart, each
+with the arm that `$0D00` at the pick gives; one use of each arm: 26 HP -> 96 of 96 and 2 MP -> 99 of 99; 26 HP -> 88 of
+88; 2 MP -> 32; 26 HP -> 76. The port: `powermeal`, 882 frames and the sheets the same.
+
+The generated row (menu_itemuse.h, index 13) is the first arm with C2/B0AB's scope. The port used it as the item's effect
+until this date: all HP and MP of the whole party. The effect is now read from `$0DBD` / `$0DC0` / `$0DBF`; the row
+only says that the item has one.

@@ -332,7 +332,20 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
    numbers of a lost fight between frames), and is pinned by nothing. Left with the ROM's art: a corpse that dissolves, two
    colour maths on one pixel; effects, shadows, numbers and cursors have no art of their own in a pack. Checks
    `field-hd-art-in-fights*`, `field-hd-art-in-a-lost-fight`, `art-pack-in-fights`, `field-sprite-ids-in-a-fight`.
-8. **Tiles** follow once the map is metatile grids in the frame (P3).
+8. **Tiles** (2026-12-24). The ids came first. A character of the map says which packet of the ROM it is of,
+   and its place there; -1 = nobody knows. The id is the character's, not the cell's, so a cell a script changes takes the
+   new tile's by itself, and an animated tile names the picture it shows at the moment. `CT_TILECHECK` reads each visible
+   cell's art again from the ROM by its id: none is wrong in the attract demo (5,532,734 cells) and in the 512 scenes
+   (40,387,201, of which 21,226 have no id). The survey, the choice of the unit and what the pack has still to decide:
+   disasm/notes/field_tile_ids.md. Checks `field-tile-ids-*`.
+   Then the pack's scenery: a sheet a packet, indexed (`src/artmap.c`), drawn by composing the map a second time, at the pack's
+   scale, by the frame's own steps (`src/field_maphd.c`, `src/maphd.c`). A pixel of the enlarged picture takes that art where the
+   finished frame shows what the same steps give with the game's own art; so whatever is drawn over the map keeps its place
+   without being named, and an unedited pack is the plain picture by construction. That the finer art lands right is shown by
+   random colours at 2x against the game's own drawing of one point in four (`tools/artmap_check.py`): the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. Left with the
+   game's art: what shows through a figure the scene mixes with the map, a fight's mosaic, the Steam margins, the overworld and
+   the `$C3` stages. What of a figure stands behind the map follows the game's shapes. Colours of
+   their own, a picture a palette row, follow the palette as the figures' do (`src/tone.h`). Checks `art-pack-scenery-*`.
 
 A figure is drawn from a pack whole or not at all: every piece's live pixels must equal its unit first, so a wrong id
 shows the ROM's art, never a wrong character. One that takes the colour math (palettes 4-7), or lies under a sprite that

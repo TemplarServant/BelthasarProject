@@ -70,7 +70,7 @@ macOS integration's interface).
 |---|---|
 | `main.c` | `ct.exe`: the oracle harness. Now only `main()`: the mode dispatch over `MainArgs`; every mode family moved out of it unchanged to the files below (docs/ROADMAP.md D8). |
 | `harness_sweep_field.c`, `harness_sweep_battle.c` | The micro-execution sweeps (`--sweep*`): the field engine's; the overworld's and the battle's. |
-| `harness_sweep_act.c` | `--sweepact` (the activate invoke's four guards, C0/5AC5) and `--sweepops` (the field VM's opcodes), moved out of `harness_sweep_field.c` unchanged. |
+| `harness_sweep_act.c` | `--sweepact` (the activate invoke's four guards, C0/5AC5), `--sweepops` (the field VM's opcodes) and `--sweepbits` (ops 63-66 with no dump), moved out of `harness_sweep_field.c` unchanged. |
 | `harness_sweep_battle_ai.c` | The battle logic sweeps (`--sweepaitarget`, `--sweepaieval`, `--sweeptechpass`, `--sweepmoveclass`, `--sweephitroll`, `--sweepstatfetch`, `--sweeprevalidate`, `--sweeprng`, `--sweepredirect`, `--sweepmuldiv`, `--sweepdeadflag`, `--sweepdeadflagpc`), moved out of `harness_sweep_battle.c` unchanged. |
 | `harness_seq.c` | The sequence stages' harness (the native stages and the translations against the oracle). |
 | `harness_ow.c` | The overworld's probes and checks (`--owwatch` ... `--owprobe`). |
@@ -142,10 +142,12 @@ macOS integration's interface).
 | `field_state.c` | field.c's process state and small host helpers: the process-lifetime $7E image, the cart's SRAM, a scene's free, the title sequence's sound mailbox, the location song's lookup, the X-menu resume snapshot, the loader's menu host, the window wipe's per-line window 2 and the wide picture's assembly, moved out of `field.c` unchanged. |
 | `field_frames.c` | field.c main()'s small frame-loop blocks: the lockstep oracle's frame, a talk, the arena's apart and scroll, the animation tick, the frame legs, a stage's title, the state round trip, a cold reset, the BG windows and BG3 plane, the load's posts, the loader, the choice box, the fight's HUD, the battle test's shot and a stage end's reboot, moved out of `field.c` unchanged; the shared reboot macro `FIELD_REBOOT_PEND` is in `field_main.h`. |
 | `map_layers.c` | a pixel of the field's map worked out from its layers (the rules of scene.c's bake, one pixel at a time); checked against the canvas by CT_LAYERCHECK; draws what window 1 shows, the split arena rows and a fight's layer alone |
+| `tile_ids.c` | Which picture of the ROM each character of the field's map is (a packet and a place in it): from the load's list and from the animated tiles' DMAs. `tile_ids_check.c` is `CT_TILECHECK`, which reads the art again by the ids. |
 | `field_menubuf.c` | The menu's tilemap buffers ($7E:3E00-$5DFF) as the field host models them: C2's writers it follows (window programs, tabs, equip and list screens), the four records into VRAM and their drain C2/8663, moved out of `field.c` unchanged. |
 | `field_sprite.c` | The field's sprites: the sprite-animation player (`animTickActor`), the sprite pixel plot with priority halves, window clip and stencil (`spritePixels`, `drawSprite`), the boot OBJ sheet and the OAM pass (`fieldOamDraw`), moved out of `field.c` unchanged. |
 | `sheet.c` | A sprite sheet's frames as the ROM packs them: a unit's pixels, a frame's box and its units' places in it. |
 | `field_hd.c` | Which of the field's figures take other art on the enlarged picture (every piece has to show what its ids name), those of the widescreen's sides and of the display's extra lines included, and where each sprite shows. The drawing is `hdraster.c`'s. |
+| `field_maphd.c` | The frame's map composed again at an art pack's scale, by the frame's own steps: the field, a fight's arena, the extra lines (a mod). |
 | `host_world.c` | The overworld in the Belthasar program: the world loader (C2/2C1D and its OBJ half), the placement on entry, the frame's parts its picture is drawn from and the load costs. The overworld engine itself is `world.c`; `host_world.h` is what `field.c` calls, `field_host.h` what the host's parts use of `field.c`. |
 | `world_pic.c` | The overworld's drawers: the map's view (BG1-BG3, the OBJ layer, window 1, the colour math), the time gauge, the world map and the frames between. They read the frame's parts (`frame.h`) alone: no `World`, no WRAM, no VRAM. |
 | `host_text.c` | The text the Belthasar program draws: the dialogue font and its glyphs, the field's text box and its window, the decision box and the menu font. `host_text.h` is its interface. |
@@ -216,6 +218,8 @@ macOS integration's interface).
 | `motion.c` | Mods: what each pixel of the picture moves with (its owner), and the redraw at a higher internal scale or between two frames. |
 | `hdraster.c` | Mods: a field figure drawn from other art than its tiles, on the enlarged picture: the player's art pack or one of three test sources, what shows at each pixel, the frame without those figures for the frames between, the census (docs/DECOUPLING_PLAN.md, P6). |
 | `artpack.c` | Mods: the art packs, folders of pictures shown in place of the game's own: the packs there are, the pictures of the one that is on, and the export of the game's art as a pack ([ART_PACKS.md](ART_PACKS.md)). |
+| `artmap.c` | Mods: the art packs' part for the scenery: a sheet a graphics packet, read, checked and exported, with the lists of the locations and palette rows that use each ([ART_PACKS.md](ART_PACKS.md)). |
+| `maphd.c` | Mods: the scenery of an art pack on the enlarged picture, where the frame still shows the map; the layers' rows for the frames between. |
 | `png.c` | The art packs' pictures: PNG files read, those of up to 16 colours written, with no library. |
 | `fieldnative.c` | Mods: the field's frames between drawn natively from the map's layers and the sprites' own pixels. |
 | `widext.c` | Mods: the loader of `ct_wide.dat`, the Steam release's widescreen margins, read from the player's own copy by `tools/steam_wide.py` ([WIDESCREEN.md](WIDESCREEN.md)). |

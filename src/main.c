@@ -262,6 +262,7 @@ int main(int argc, char** argv) {
   if (m.doSweepAct) return CT_NOT_ORACLE(runSweepAct(m.romPath));
   if (m.doSweepSolid) return CT_NOT_ORACLE(runSweepSolid(m.romPath));
   if (m.doSweepOps) return CT_NOT_ORACLE(runSweepOps(m.romPath));
+  if (m.doSweepBits) return CT_NOT_ORACLE(runSweepBits(m.romPath, m.assetsPath));
   if (m.doSweepAcfd) return CT_NOT_ORACLE(runSweepAcfd(m.romPath));
   if (m.doSweepAba2) return CT_NOT_ORACLE(runSweepAba2(m.romPath));
   if (m.doSweepSnap) return CT_NOT_ORACLE(runSweepSnap(m.romPath));

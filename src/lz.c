@@ -827,6 +827,18 @@ int ct_lz_load_tiles(const uint8_t* rom, size_t romLen, int loc, uint8_t* vram64
   return n;
 }
 
+// C0/6DCF's packet: the BG3 tileset (record byte +2) to $7F:5080, no length cap. Its DMA is $1000 bytes long whatever the
+// file's length (6E19 `LDX #1000`): what follows the file in VRAM is what stood in WRAM. Returns the bytes written, 0 = FF.
+size_t ct_lz_load_bg3_chars(const uint8_t* rom, size_t romLen, int loc, uint8_t* wram) {
+  if (!rom || !wram || loc < 0 || loc > 511) return 0;
+  const size_t REC = 0x360000u + (size_t)loc * 14;
+  if (REC + 14 > romLen || RB(REC + 2) == 0xFF) return 0;                    // 6DD5 `CMP #FF / BEQ ->6E22`
+  size_t pe = 0x362220u + (size_t)RB(REC + 2) * 3;
+  if (pe + 3 > romLen) return 0;
+  return ct_lz_decompress_bounded(rom, romLen, wram + 0x15080, 0x20000 - 0x15080,
+                                  ct_lz_hirom_offset((unsigned)RB(pe) | ((unsigned)RB(pe + 1) << 8) | ((unsigned)RB(pe + 2) << 16)));
+}
+
 // C0/6D65 / C0/6D97, the end of C0/0960: packets 6 and 7 to $7F:6000 and $7F:7000 with no DMA and no length cap
 // (a long packet 6 runs into $7000 and packet 7 overwrites its tail). These are the animated tiles FD/E022 DMAs
 // from. `wram` = the flat 128 KB image. Returns the number of packets written.

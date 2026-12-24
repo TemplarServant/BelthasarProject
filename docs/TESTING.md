@@ -1343,9 +1343,27 @@ cleared between builds, an effect cell counted without its number (only the Drag
 
 The status icon over a character's head takes its tiles and colours from its OAM entry and the fight's sprite tiles, as every other
 sprite of a fight (`tools/status_icon_cmp.py`; disasm/notes/object_list_above_oam.md sec. 8.2). The seven statuses with an icon are written
-on both sides, each changing into the next: 210 of 210 pictures the cartridge's. The 9 of 81 after the last status are a gap of the
-port, older than the check: that status also repaints two colours of the character (C1/3107-313D), which the port does not do. Re-pin
-that number when it does. Two planted faults: the icon left to the painter, and the boot's sheet shipped without the icons' rows.
+on both sides, each changing into the next: 210 of 210 pictures the cartridge's, and the 81 after the last status too (that one, berserk,
+also repaints the character). Two planted faults: the icon left to the painter, and the boot's sheet shipped without the icons' rows.
+
+### fight-berserk-colours-vs-rule-cartridge
+
+A berserk character turns red (C1/3107-313D) and attacks alone. `tools/berserk_colour_cmp.py` writes the status on both sides on the same
+frame and lets both play: one, two and three seats, as it comes, lasts and goes, with one of them felled, landing during a blow, under a
+spell, as a command is popped, across a lifeline's revive, and under a dual tech another seat confirmed. Every picture sampled is the
+cartridge's (disasm/notes/battle_status_render.md, last section). Eleven planted faults.
+
+### battle-sim-sweep-before-a-counter-down-the-list-vs-rule-cartridge
+
+The same status, waiting while a spell fells the first enemy of its list and the second one counters: the turn goes before the counter
+(C1/8809 of the first entry), and `$A118` counts down at every close with a PC among the victims. Pins the monitored bytes, their frames and
+the deaths, not the pictures: without the VRAM seed one frame draws the dead enemy again (the next entry grades them). Two planted faults.
+
+### battle-sim-corpse-stays-hidden-as-a-counter-opens / -two-corpses-then-a-counter / -counter-over-a-corpse-to-the-victory / -corpse-of-a-physical-blow (`-vs-rule-cartridge`)
+
+Four fights on gato_wait with the port's VRAM seeded (`battle_sim ... vram=1`), graded on every picture and on the marks that
+take a dead enemy out (`$A0A8`, `$96F5`), the HP and the deaths' frames. Without the seed the enemies are drawn from
+their sheets and a corpse shows whole for one picture. disasm/notes/battle_death_dissolve_order.md, "The corpse as a counter opens".
 
 ### field-draw-list-answers-for-no-room-but-its-own / field-draw-list-is-empty-after-a-cold-reset
 
@@ -1377,6 +1395,12 @@ image), and compares WRAM from `$0700` on: it needs the ROM only. `fight-return-
 compares the header's cells: the decode (`C0/0316`) comes before obj0's slot 1 (`C0/0330`), which writes some of them. The window
 grades the call a fight's return makes (`C0/0316`): leg 137v's script leaves `$0BE0` = 17 before the Mother Brain's fight,
 and the return stores the header's 00 over it. disasm/notes/battle_forest_return.md.
+
+### leg-window-op-d5-equips-with-no-dump-vs-cartridge (`tools/leg_window_cmp.py op-d5-frog-takes-the-masamune-no-dump op-d5-blackbird-takes-the-equipment-no-dump`)
+
+Op D5 in its only two scenes, the port with no ROM (CT_NO_ROM=1; `no_rom` in a window): the bag whole and the seven sheets,
+step by step against the cartridge. The rest of the windows run with the dump beside ct_assets.dat, where a table missing from
+the container is read from the ROM and nothing shows. disasm/notes/field_party_gate_family.md.
 
 ### leg-window-hazard-wrap-vs-cartridge (`tools/leg_window_cmp.py hazard-wrap`)
 
@@ -3666,6 +3690,9 @@ attacks, the victory, the results, the exit): a damage number is laid at the hea
 (CF/EE9F), behind the combatants in front of it; a script's point on an effect object (Marle's bolt taken back to
 the bow) is a picture after a mover's; and the shot's spark is the script's effect objects, not a baked copy --
 two mutations. disasm/notes/battle_picture_lags.md sec. 5.
+`battle-picture-seq-party-falls-return-vs-cartridge` is Magus felling the whole party and the return to the field: the
+fight's last pictures at port -1 (`111 of 111`, f890-f1000), the field's at port -2 (`200 of 200`, f1001-f1200). Two
+mutations (the return's waits leave the palette records still; the field a frame early).
 
 `battle-rows-gato-won-exit-vs-cartridge` (`tools/battle_rows_cmp.py`: a recipe's state under its pad, the named
 cells of EVERY row of a span against the cartridge's `--monitor`) is that fight's exit, rows f2100-f2300 of
@@ -4286,6 +4313,15 @@ record without its art, and the drawer refusing a frame with art. Not graded: th
 after a draw between (seq_pic.c, the end of `betweenAt`) -- without it every picture of both runs is the same, so it is a guard
 for a frame that sets none of the lines the art keeps.
 
+### title-leaves-on-any-button-vs-rule-cartridge (`python tools/title_button_cmp.py`)
+
+Power-on on both sides, one button (the twelve, two directions, none) held from f300, on the title: the locations and the frame
+each begins on. Any button leaves the title; L or R goes to the demo, the others to a new game ($7E:5BA1, 5BAF). Not measured:
+the title right after a game over. In the route's checks a leg whose party falls on the port alone prints the frame of the fall
+in place of its end picture, which would be the title's or a new game's. The fall has to be proved by the port's own game over
+(playthrough-leg-whose-party-falls-names-the-fall, leg 137h) or, after the last battle, by the Day of Lavos and its reset (legs 158 and
+159; disasm/notes/sequence_table.md sec. 16); any other reboot prints WRONG REBOOT.
+
 ### button-map-on-the-field / -on-the-overworld / -in-a-fight-vs-rule-cartridge (`python tools/button_map_cmp.py field|world|fight`)
 
 Config's Control Pad (Custom) outside the menus, port against the rule's cartridge under two maps: A and B changed over, and
@@ -4296,3 +4332,18 @@ load brings it to `$2993`; the field also makes one on the Config screen (party3
 (s439_marle_choice); the fight is GATO's (gato_wait). Field and overworld: 0 frames differ in the watched bytes. Fight: the same
 changes in the same order, within a menu pass, which is the port's offset under the factory's map too. A re-pin is right only
 when a drive changes. The table of readers: disasm/notes/pad_readers.md.
+
+**The worlds' scripts and the Black Omen after Queen Zeal** (2026-12-23). `world-scripts-reach-nothing-the-port-lacks` (quick) walks the eight
+worlds' event scripts by control flow and fails on an op with no `case` or a new missing op 34 / 4E routine; its missing counts
+only go down, with the port of the routine. `black-omen-after-zeal-vs-cartridge` (full) follows 06B - 1F6 - 1D3 - 15B against the
+rule's cartridge, the steps by frame and all 2341 pictures of 1F6, the port with no dump; seeded from the recipe
+lg_end_core_defeated with the won fight's writes given to both sides.
+disasm/notes/black_omen_after_zeal.md.
+
+### ow-entrance-heckran-whirlpool-vs-rule-cartridge (`python tools/ow_whirlpool_cmp.py`)
+
+Confirm on the overworld's one entrance whose destination is 1FF (C2/2417: a script of the world's, not an exit), port against
+the rule's cartridge from the press to a step taken in the cave: the watched bytes on every frame, a picture every ninth. The
+state is a public battery save (Jackie's ch04) edited by the tool -- the saved place and the story bit `$7F:01F0`. Three drives:
+the bit set, the bit set with Confirm on B, the bit clear (nothing happens). A re-pin is right only when a drive changes.
+disasm/notes/ow_event_cells.md sec. 6.

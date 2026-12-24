@@ -129,8 +129,10 @@
 #include "menu_ram.h"
 #include "world_ram.h"
 #include "field_state.h"
+#include "field_maphd.h"
 #include "field_frames.h"
 #include "map_layers.h"
+#include "tile_ids_check.h"
 #include "crash_report.h"
 
 
@@ -856,6 +858,12 @@ static const uint8_t* hostPadH(const uint8_t* pic, int w, int* h) {
            for (int i = 1; i < k; i++) memcpy(d + (size_t)i * row, d, row); }
   }
   const CtMotFrame* const m = &g_motBuf[g_motIdx];
+  for (int side = 0; rows && m->map && m->valid && side < 2; side++) {   // (...an art pack's scenery on them)
+    const CtMapHdPic* const p = &m->map->part[1 + side];
+    const size_t at = (size_t)(side ? g_tallVy + CAMH : 0) * g_tallW;
+    if (p->w * k == w) CtMapHdDraw(p, g_tallPic + at * 3, NULL, g_tallPal + at, m->bright, k, tall + (side ? top + (size_t)*h : 0) * row);
+    if (m->hd && m->hd->extra[side]) m->hd->extra[side]->map = p->w * k == w ? p : NULL;
+  }
   for (int side = 0; rows && m->hd && side < 2; side++) {   // (...and an art pack's figures on them)
     CtHdFrame* const e = m->hd->extra[side];
     if (e && e->live && e->w * k == w) CtHdDraw(e, e->own, e->world, m->bright, k, tall + (side ? top + (size_t)*h : 0) * row);
@@ -928,7 +936,7 @@ static void hostUploadPictureAt(CtPresenter* pr, const uint8_t* fb, int w, int t
   fb = hostFitWidth(fb, &w);
   CtMotFrame* const mcur = &g_motBuf[g_motIdx];
   if (mcur->hd && !mcur->hd->live) mcur->hd = NULL;                // (another pack since: its art is gone)
-  const int hd = mcur->hd && w == mcur->w;
+  const int hd = (mcur->hd || (mcur->map && mcur->valid)) && w == mcur->w;
   if (k == 1 && !hd) { hostUpload(pr, fb, w, CAMH); return; }
   size_t n = (size_t)w * k * CAMH * k * 3;
   if (g_hostPicN < n) { free(g_hostPic); g_hostPic = (uint8_t*)malloc(n); g_hostPicN = g_hostPic ? n : 0; }
@@ -1887,7 +1895,7 @@ int main(int argc, char** argv) {
   // sprites' tiles from it. The state the harness names for the SPC holds the PPU's: its VRAM into the field's image,
   // unless the harness gave one itself (CT_SEED_VRAM). No word is marked known (the BG's picture is unchanged).
   if (fm->seedSpc && fm->wramSeeded && !getenv("CT_SEED_VRAM") && fm->seedSpc->ppu) {
-    memcpy(g_fieldVram, fm->seedSpc->ppu->vram, sizeof g_fieldVram); fieldLowKnown(0x1000, 0x1000, 1);
+    memcpy(g_fieldVram, fm->seedSpc->ppu->vram, sizeof g_fieldVram); fieldCharsKnown(1);
     fprintf(stderr, "[seedstate] VRAM from the state (the OAM renderer)\n");
   }
   fm->ruleSpc = CtAudioRuleOn() && !getenv("CT_NOAUDIO") && (!fm->wramSeeded || fm->seedSpc);
@@ -2906,6 +2914,8 @@ int main(int argc, char** argv) {
         if (nb[FR_TEXTBOX_UPLOAD_REQ] & 0x80) nb[FR_TEXTBOX_UPLOAD_REQ] = 0;
         int k = nb[FR_TEXTBOX_LINE] & 3;
         fm->tbSlotPos[k] = fm->tbBufPos; fm->tbSlotN[k] = fm->tbBufN;
+        CtTextLineChars(g_fieldVram + 0x5800 + k * 0x200, g_font, fm->tbStr, fm->tbStrLen, fm->tbBufPos, fm->tbBufN);
+        fieldLowKnown(0x5800 + k * 0x200, 0x200, 1);       // (BG3's characters 100-1FF: a room's map can name them)
       }
     }
     // (needs CT_DUMPWRAM=<path> too: the flat 128 KB image, $7E then the whole of bank $7F. fopen(NULL) aborts the
@@ -3234,6 +3244,10 @@ int main(int argc, char** argv) {
     fieldFrameMapFill(&g_frameMap, fm);
     { static int lc = -1; if (lc < 0) lc = getenv("CT_LAYERCHECK") != NULL;   // (the map from its layers against the bake)
       if (lc && fm->f.sd) { CtMapLayers ml; if (CtFieldSceneMapLayers(fm->f.sd, &ml)) CtMapLayersCheck(fm->f.sd, &ml, map, fm->frameNo, fm->f.loc); } }
+    if (CtTileIdCheckOn() && fm->f.sd) {               // (with the mods' sides -- a fight's camera is its view's -- and extra lines)
+      const int bw = fm->battlePhase ? hostWideW() : 0, H = hostPicH(), x0 = bw > CAMW ? -fieldWideViewX(&fm->f, bw, fm->camx) : 0;
+      const int y0 = H > CAMH ? -fieldTallViewYOf(fm, H) : 0, box[4] = { x0, bw > CAMW ? x0 + bw : map->cw, y0, H > CAMH ? y0 + H : map->ch };
+      CtMapLayers ml; if (CtFieldSceneMapLayers(fm->f.sd, &ml)) CtTileIdCheck(&ml, map, fm->frameNo, fm->f.loc, map->wideX, box); }
     fm->mot->canvas = map->rgb; fm->mot->cW = map->W; fm->mot->cH = map->H;
     fm->mot->canvasX0 = map->camX; fm->mot->canvasY0 = map->camY;
     // (the offsets the canvas was baked at -- the picture's -- not the VM's of this moment: a self-scrolling layer moved since)
@@ -3459,6 +3473,7 @@ int main(int argc, char** argv) {
     if (fm->wideW > CAMW) {
       fieldWideSides(fm, map, NULL);   // the widescreen's sides (a mod) (moved out of main() unchanged, D8)
     }
+    if (!fm->battleCompose || fm->defeatHold) fieldMapHdFrame(fm, map, &g_frameWin);   // (its map in an art pack's scenery, a mod)
     g_fw = CAMW; g_fx = 0;
     // The picture is composed: its owners are recorded. What draws from here on (the box, the wipe, the battle's own
     // layers) is screen-fixed -- CtMotSettle finds it by colour before the frame is shown.
@@ -3762,7 +3777,7 @@ int main(int argc, char** argv) {
       uint8_t* w = CtWramSys(fieldWram());
       memcpy(w, g_gwWram, 0x20000);                                  // the program's WRAM: the flags FD/EAB7 restored, $0100 staged
       memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();
-      fieldLowKnown(0x1000, 0x1000, 1);
+      fieldCharsKnown(1);
       printf("gatewarp: op-0xFF %02X ran %d frames -> JML C0:0000\n", fm->gwOp, fm->gwN->frames);
       fm->gwN = NULL; fm->gwNState = 0;
       CtSceneGateWarpDone(fm->f.vm); fm->gwPhase = 0;

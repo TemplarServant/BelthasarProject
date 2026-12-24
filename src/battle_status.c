@@ -533,7 +533,8 @@ void battleCloseRecordsBCF8(CtBattleHost* h, int seat) {
     if ((co & 0x0F) != 0x0F) { int c = BCF8_REC(co & 0x0F); s[c + 1] = 0; s[c + 5] = 0xFF; }          // BD1E-BD33
     if (((co >> 4) & 0x0F) != 0x0F) { int c = BCF8_REC((co >> 4) & 0x0F); s[c + 1] = 0; s[c + 5] = 0xFF; }   // BD36-BD53
   }
-  s[BCF8_REC(s[BR_CURRENT_ACTOR] < 3 ? s[BR_CURRENT_ACTOR] : seat) + 5] = 0xFF;          // BD56-BD68 ($B18B's record)
+  s[BR_CURRENT_ACTOR] = (uint8_t)seat;                              // BCFC STA $B18B (= $B3F4)
+  s[r + 5] = 0xFF;                                                  // BD56-BD68 ($B18B's record)
   #undef BCF8_REC
   s[BR_PC_ACTION_OPEN] = 0;                                                    // BD6B
 }
@@ -561,7 +562,7 @@ void battleTurnCancelEx(CtBattleHost* h, int k, int dequeue, int poppedItem) {
 // C1/B575 + FD/A95F: each seat's command is a group (the seat, and the co-actors a dual/triple tech's record names in the
 // nibbles of $93F3 / $93FA / $9401 -- FF, none, for every single command; FD/B7E1 stages the FF), and a group with any
 // disabled member marks every member's $B3E7..$B3E9; FD/A95F then runs FD/A8FE for each marked seat.
-static void battleDisabledSweepB575(CtBattleHost* h) {
+void battleDisabledSweepB575(CtBattleHost* h) {
   uint8_t* s = h->mem;
   for (int i = 0; i < 9; i++) s[BR_CMD_GROUP_SEATS + i] = 0xFF;                // B575-B580
   s[BR_CMD_GROUP_SEATS] = 0; s[BR_CMD_GROUP_SEATS + 3] = 1; s[BR_CMD_GROUP_SEATS + 6] = 2;                     // B582-B58B

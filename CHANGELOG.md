@@ -10,16 +10,27 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Without a ROM file
+- The Epoch over the Black Omen shows its name and can land on it from as far as on the cartridge; without a ROM file the name
+  was missing and the Epoch had to come twice as close.
+- Frog takes the Masamune at the Magic Cave, and the Blackbird takes the party's equipment, as on the cartridge. Since 0.25.0
+  the game played without a ROM file lost the Masamune and left Frog his old sword, and the Blackbird left everyone their
+  equipment and the menu a wrong attack for Marle, Lucca and Ayla. A save made after either scene keeps the error.
+
 ### Field
 - With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn right: they came
   up as loose blocks of the world, or with blocks at the sides. Their sides are black, and they move at the game's own rate (#473). With the
   frames between on, the world breaks into blocks as the map opens and closes, as it does without them.
+- Without the ROM file beside the game, a scene that clears one story flag clears only that one. It cleared the eight flags kept
+  in the same byte, so events already done could count as not done, and the loss went into the save.
 - The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
   over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
   The same holds for the captions of scenes 026, 03C, 056, 05F, 0F0, 0FC, 10E and 1CC, which came and went a frame late, and
   for the layer over the map that 02E, 18E and 18F wipe as they open.
 - On the frame a caption is wiped, the figures on the screen stand still for that frame, as on the cartridge; they moved on a
   frame early.
+- The stained glass over Guardia's throne has all of its pieces: four of its tiles are not in the room's own graphics, the
+  cartridge shows what its video memory holds there, and the game left them out.
 - Frames between (a mod): the map no longer flashes outside that rectangle.
 - Where one character hides another and the scenery hides both, the scenery takes a flash's colour like the rest of the
   map (#430). No room is known to show the difference.
@@ -32,6 +43,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cartridge.
 
 ### Menu
+- The Power Meal is the cartridge's: it feeds one character, and what it restores is drawn each time (50 HP, 30 MP, all HP,
+  or all HP and MP). It restored everything to the whole party.
 - A renamed character keeps the name after a saved game is loaded: the menus, the save's summary and the dialogue showed
   the game's own names again (a fight already showed the right one). Names with quotes print right in all of them, and so
   do the six tech descriptions that begin with a name.
@@ -105,13 +118,21 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cut where the margin begins, and the Black Omen's sky has no dark line at the horizon (#441).
 
 ### Endings
+- The Black Omen can be finished: after Queen Zeal's last form the party goes on to Lavos. The game started that fight again, and further on
+  it stood on a black screen. The light under the Omen as it falls is the cartridge's too. The game data gains a table: the setup opens
+  by itself, once, the first time you start this version.
 - The developers' room now ends: once everyone in its last room has talked, the fast credits roll and "The End" stays,
   as on the cartridge. The game stopped on a held screen there.
 - "The End" of the main ending plays its last song, half a minute in: it stayed silent.
 
 ### Battle
+- A berserk character turns red, as on the cartridge, and waits in step with it.
+- A character who can no longer choose (berserk, asleep, stopped ...) loses the turn that was waiting when an attack ends, as on
+  the cartridge, and the command window goes to the next one.
+- The frame around the character who is choosing keeps up with one who walks.
 - A character felled by the blow that ends the fight lies down whole; the body was drawn in pieces, with the tiles of the
   pose before the fall, until the victory pose.
+- The same body in pieces no longer shows for 6 to 8 frames when a character falls in the middle of a fight.
 - After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
   the cartridge; it stayed on until the party left the room.
 - When a line holds more sprites than the console can draw, a damage number loses its first digit there, not its last.
@@ -124,11 +145,22 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Art packs: a folder of PNG pictures shown in place of the figures of the field and of the fights, at up to four times the original resolution
   (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
   copy as a pack to draw on. In as many colours as you like, soft edges included; in every widescreen and in the frames between too
-  ([docs/ART_PACKS.md](docs/ART_PACKS.md)).
+  ([docs/ART_PACKS.md](docs/ART_PACKS.md)). An export holds the frames a figure has: the chopped-up pictures after a figure's
+  last frame, in packs exported by earlier builds, are no longer written, and `--art-check` names them, safe to delete.
+- Art packs hold the scenery too: the tiles of the field and of the fights, a picture a sheet, in the game's colours, with every fade and tint, or in your own.
+  `--art-export-map` writes the sheets of a place from your own copy, with lists of the places and the colours that use each.
 - Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 
+### World map
+- After Heckran, Confirm on the whirlpool in 1000 A.D.'s sea takes the party back into the cave, as on the cartridge; it did
+  nothing.
+
 ### Under the hood
+- Tests: two planted faults no test could see now have one that does (a tree's canopy over a fighter while the party runs
+  away; the character who leaves the party's second place), and script op D6 is compared with the ROM byte by byte.
+- Tests: the title screen is checked button by button against the cartridge, and a leg of the route whose party falls is no
+  longer graded on the picture that follows.
 - field: the draw pass writes down which object each sprite piece belongs to, as a list of its own (no picture change).
 - battle: so does the fight, with the combatant and the kind of piece, and its picture takes each piece's tiles by that list
   (no picture change).
@@ -142,6 +174,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   no longer counts as caught, and the Windows build checks the SDL2 download before it unpacks it.
 - The widescreen's sides ask the field's draw list which objects the game itself draws, no longer the port's own paint order;
   the list is emptied wherever the game wipes it. No picture changed in what was measured.
+- Each tile of the field's map knows which picture of the ROM it shows, for the tiles of an art pack later; nothing on the
+  screen changes. The backgrounds the Lavos Core changes to are named too. `CT_TILECHECK=1` checks it, the widescreen's
+  sides and the extra lines included, and `tools/tile_census.py` counts the pictures.
 
 ## [0.37.0-preview] - 2026-12-20
 

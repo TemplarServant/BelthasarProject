@@ -884,7 +884,9 @@ else if ((fm->owEnterReq || g_owLead.enterReq) && !fm->owVehicleModule && !fm->o
   // C2/246C-24D2 the return and the destination from the entrance record (C2/1100's body over `$7E:7E03,X`), then
   // state 2 (C2/24D5, JML $C0:0000). Measured on playthrough leg 107: playthrough_leg_ledger.md.
   CtWorldEntry en;
-  if (CtWorldEntryDecode(fm->wd.wram, fm->wd.entryLatch, &en) && en.destLoc < 0x1F0) {
+  if (CtWorldEntryDecode(fm->wd.wram, fm->wd.entryLatch, &en) && en.destLoc == OW_ENTRY_EVENT)
+    CtWorldEntryEvent(fm->wd.wram, fm->wd.entryLatch);                      // C2/2412 CMP #01FF: no exit, a script of this world's
+  else if (CtWorldEntryDecode(fm->wd.wram, fm->wd.entryLatch, &en) && en.destLoc < 0x1F0) {
     fm->wd.wram[MR_WORLD_LOOP_STATE] = 3;
     if (fm->owMainStall > 0) fm->owExit3Pend = fm->wd.entryLatch + 1;        // (the main loop is in a post's JSL: state 3 waits)
     else { CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC1); fm->owExitWait = 18; fm->owExitOff = fm->wd.entryLatch; }

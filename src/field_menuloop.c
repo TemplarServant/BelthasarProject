@@ -248,7 +248,7 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   // ROM $7E:0194-0196, the party shadow C0/1A1B compares against on the way out. Taken here,
   // with the rest of the C0/011B field-state save, so a Form exchange is detectable at close.
   mSave.party[0] = fm->s7[BR_PARTY_CHAR_ID]; mSave.party[1] = fm->s7[BR_PARTY_CHAR_ID + 1]; mSave.party[2] = fm->s7[BR_PARTY_CHAR_ID + 2];
-  if (fm->inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); mbOpen(0); }   // (the overworld's image is not the field's)
+  if (fm->inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldCharsKnown(0); mbOpen(0); }   // (the overworld's image is not the field's)
   else { fieldRingMenuOpen(fm->menuExchOn != 0, fm->menuLoaderOn != 0,     // C2/8096 -> C2/940D + records (and C2 works in $7E:3000-$669F)
                            MENU_RIBBON() && !fm->menuTest);   // (the ribbon's mode: mb*; not the --menutest tour)
          g_ringForeign = 0; fieldMapVouchForget(); }
@@ -490,6 +490,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       if (fm->f.sd) { static uint8_t vb[0x6000];
         for (int i = 0; i < 0x3000; i++) { vb[2 * i] = (uint8_t)g_fieldVram[0x2000 + i]; vb[2 * i + 1] = (uint8_t)(g_fieldVram[0x2000 + i] >> 8); }
         if (CtFieldSceneTileDma(fm->f.sd, 0x2000, vb, 0x6000)) g_irqMapDirty = 1; }   // (the flag re-bakes the BG)
+      if (fm->f.sd) CtFieldSceneTileFrom(fm->f.sd, 0x2000, 0x6000, -1);   // ...and they are the load's again
       fm->s7[MR_FIELD_WINDOW_WAVE_ON] = fm->s7[0x11D26];
       // Then C0/0206 `JSR C0/595C`: obj0's slot 1 run to its terminator over the fresh script, before the
       // reconcile (C0/1975 then C0/1978), the same trail the battle return (C0/0330) runs. A location whose

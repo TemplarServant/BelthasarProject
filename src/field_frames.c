@@ -108,6 +108,7 @@
 #include "field_nmi.h"
 #include "field_frames.h"
 #include "field_ram.h"
+#include "maphd.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
 
@@ -252,7 +253,7 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
     // a fight's (whose wideW stays 256), the extra lines, the frames between.
     static CtSceneLayers layers;
     if (fm->wideW > CAMW || (fm->battlePhase && hostWideW() > CAMW) || hostPicH() > CAMH || hostBetween(fm->pr)) {
-      if (CtFieldSceneLayers(sd, &layers)) m->layers = &layers;
+      if (CtFieldSceneLayers(sd, &layers)) { m->layers = &layers; CtMapHdRef(sd, &layers); }
       fieldFrameEdgeFill(&m->edge, &fm->f, m->layers != NULL);
     }
   }
@@ -784,7 +785,7 @@ void fieldStageEndReboot(FieldMain* fm) {
     // One VRAM: what the stage left in the PPU is what the field's next load finds (sequence_table.md 11.11: the credits'
     // text tilemap under 06B's second BG1 half), so a stage that drew takes its image back to the field's.
     if (fm->raceOn || (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId)))
-      { memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldLowKnown(0x1000, 0x1000, 1); }
+      { memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldCharsKnown(1); }
     fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                          // (a stage's VRAM is not the field's tilemaps)
     printf("sequence: entry %d (native) ended after %d frames from C3:0000\n", fm->seqId & 0x1F, fm->frameNo - fm->seqOpenFrame + 1);
     printf("sequence: the %s ended (%s) -> reboot into loc %03X\n", fm->raceOn ? "race" : fm->endOn == 2 ? "panorama" : fm->endOn == 3 ? "fall"
