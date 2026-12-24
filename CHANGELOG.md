@@ -126,6 +126,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 
 ### Under the hood
+- Tests: the title screen is checked button by button against the cartridge, and a leg of the route whose party falls is no
+  longer graded on the picture that follows.
 - field: the draw pass writes down which object each sprite piece belongs to, as a list of its own (no picture change).
 - battle: so does the fight, with the combatant and the kind of piece, and its picture takes each piece's tiles by that list
   (no picture change).

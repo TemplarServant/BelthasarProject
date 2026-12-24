@@ -1177,6 +1177,29 @@ def fmt(ch, k):
     return ' '.join(v for _, v in ch[k])
 
 
+def port_reboot(locs):
+    """The port alone went through a reboot (location 000) in this leg: what stands in place of the end picture, which would be
+    the title's or a new game's. A fall is taken for one only on the ROM's two ways from it to a reboot, each on the port's own
+    lines and on the frame the location goes:
+      - the fight's end with the party beaten ($2A1F bit 5 clear, `C0/02A0`) and the cold init `C0/02CA BRL ->000E` asks for;
+      - the final battle lost ($2A1F bit 5 set, C0/0304): world 1F7, loc 1DC -- no script and no exit leads there but that loss --
+        and the reset at the end of the Day of Lavos, `$7E:63FA JML $00FF00` (disasm/notes/sequence_table.md sec. 16).
+    Any other reboot (the pad's reset, another stage's end, one with no line at all) is named as wrong."""
+    f = next((f for f, v in locs if v == '000'), None)
+    if f is None:
+        return None
+    beaten = PORT_STDOUT.find('battle: GAME OVER (party defeated, $2A1F bit5 clear)')
+    m = re.search(r'^reset: (.*?) -> C0/000E cold init at f(\d+)', PORT_STDOUT, re.M)
+    if m and 0 <= beaten < m.start() and m.group(1) == 'C0/02CA BRL ->000E' and f - int(m.group(2)) in (0, 1):
+        return "not graded, the port's party fell at f%d" % f
+    before = [(g, v) for g, v in locs if g < f]
+    lost = next((g for (g, v), (_, w) in zip(before, before[1:]) if v == '1F7' and w == '1DC'), None)
+    if (m and lost is not None and m.group(1) == '7E:63FA JML 00:FF00' and f - int(m.group(2)) in (0, 1)
+            and before[-1][1] == '1DC' and 'sequence: the Day of Lavos ended -> reset' in PORT_STDOUT):
+        return "not graded, the port's party lost the final battle at f%d, the Day of Lavos ends at f%d" % (lost, f)
+    return 'WRONG REBOOT of the port at f%d, no fall: %s' % (f, m.group(1) + ' at f' + m.group(2) if m else 'no reset line')
+
+
 def cmp_leg(legs, i, verbose):
     lg = legs[i]
     start = start_of(legs, i)
@@ -1210,6 +1233,7 @@ def cmp_leg(legs, i, verbose):
         otl, ptl = from_lit(otl), from_lit(ptl)
     o, p = chains(otl), chains(ptl)
     k, npx = picture_grade(oracle_picture(start, lg['pad'], cache=True), pics)
+    fell = None if '000' in [v for _, v in o['loc']] else port_reboot(p['loc'])
     same = all([v for _, v in o[k2]] == [v for _, v in p[k2]] for k2 in o) and npx == 0
     if CLOCK:
         m = re.search(r'^aputape: MISMATCH.*$', PORT_STDERR, re.M)
@@ -1217,6 +1241,7 @@ def cmp_leg(legs, i, verbose):
     print('playthrough: %s %s -- locs %s | story %s | party %s | gold %s | hp %s (%d) | ctrl %d | end picture %s' % (
         lg['name'], 'SAME' if same else 'DIFFERENT', fmt(o, 'loc'), fmt(o, 'story'), fmt(o, 'party'),
         le(o['gold'][-1][1]), le(o['hp'][-1][1]), len(o['hp']), len(o['ctrl']),
+        fell if fell else
         '%d px at port %+d' % (npx, k) if k is not None else 'none'))
     if not same or verbose:
         for k2 in o:
