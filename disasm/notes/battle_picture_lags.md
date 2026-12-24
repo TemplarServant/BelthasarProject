@@ -500,6 +500,25 @@ chain's work and the main loop's (battleOamMainLoopHead), battleOamPrioBefore ke
 rule's cartridge (tools/battle_oam_cmp.py): `$A2C0` 01 by CC:F358 at f1372 is on the OAM of f1374 (marle-heal), `$A3D1` 0 by
 C1:5CEC at f581 and the row still on the OAM of f582. No picture moved (tools/port_ab.py, the attract: 5746 pictures, 0 differ).
 
+## Magus fells the party: a lag read as a palette step (2026-12-23)
+
+After Magus felled the whole party the red statue's glow and the torches seemed to run a frame ahead of the cartridge (152-342 px, more
+on the frames other cells stepped). The drawing is right: the comparison kept the fight's lag past the fight.
+
+MEASURED, the rule's cartridge against the port, `magus_fight_before.state`, no pad, `300:5E30=01`:
+
+* `$2A1F` = E0: the loss is scripted (bit 5) and the exit has no SPC poll (bit 6). CD/043E runs on f987 on both sides, C0/0283 on f1000.
+* What moves the glow is the field's palette records, `$0520-$05AF` (FD/E39C, one step a C0/00DE). The records' `$0520-$059F` and the
+  colours `$2000-$21FF` are the cartridge's on every row f970-f1019; so are `$0158` and `$0400`.
+* The pictures: the cartridge's f890-f1000 are the port's a frame earlier (the fight), f1001-f1200 the port's two frames earlier (the
+  field), 0 px on all 311. The field before the fight is at two as well, and so is the field after GATO's fight won.
+
+So the port shows a fight's last state a frame less than the cartridge, at every exit, and no picture is lost. That is sec. 3's choice:
+"the field's stays P + 2".
+f880-f889 are not the hand-back's: the last to fall shows the new pose over the old tiles, the seats' upload CF/E510 (PR 460). With it they
+are 0 px too.
+Check: `battle-picture-seq-party-falls-return-vs-cartridge`.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it

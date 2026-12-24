@@ -58456,7 +58456,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 771 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 772 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -65706,6 +65706,48 @@
           "find": "    if (gOamPosScript & (1 << c)) { gOamCmpMem[BR_FOOT_X + c] = gOamPreX[c]; gOamCmpMem[BR_FOOT_Y + c] = gOamPreY[c]; }\n",
           "replace": "    { /* MUT: a script's teleport in this frame's mirror */ }\n",
           "why": "C1/561F `STA $1D0C,X / STA $1D23,X` runs in the main loop's iteration, after CF/E778's compose of that frame: the snap of row f715 is in the mirror of row f716 (picture f718), a held picture after the slide's last step (CF:F149 on row f714, picture f716)"
+        }
+      ]
+    },
+    {
+      "name": "battle-picture-seq-party-falls-return-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_picture_seq_cmp.py",
+        "magus-party-falls",
+        "magus-party-fallen"
+      ],
+      "env": {},
+      "expect": [
+        "battlepicseq: magus-party-falls magus_fight_before.state f890-f1000: 111 of 111 whole frames are the cartridge's at port -1",
+        "battlepicseq: magus-party-fallen magus_fight_before.state f1001-f1200: 200 of 200 whole frames are the cartridge's at port -2"
+      ],
+      "pin": [
+        "^battlepicseq: magus-party-fall"
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/battle_picture_seq_cmp.py",
+        "tools/playthrough.py",
+        "saves/field_re/magus_fight_before.state"
+      ],
+      "note_pass": "Magus fells the whole party and the scene goes on: every picture of the fight's end and of the return to the field is the cartridge's, each on its own lag",
+      "notes": "disasm/notes/battle_picture_lags.md, 'Magus fells the party'. The fight's pictures are the cartridge's at port -1, the field's at port -2; compared at -1 past the hand-back, the statue's palette records ($0520) read as a step ahead (152-342 px). $0520-$059F, $2000-$21FF, $0158 and $0400 are the cartridge's on every row f970-f1019.",
+      "mutations": [
+        {
+          "file": "src/ct_vm_frame.c",
+          "find": "  ctObjSlotFrame(sc);                                 //          JSL FD/FFF7 -> FD/E39C",
+          "replace": "",
+          "why": "the return's waits (C0/00EB -> C0/00DE) do not step the palette records: the statue's glow falls behind for good"
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "fm->battleReturnHold = 5 - 1;",
+          "replace": "fm->battleReturnHold = 5 - 2;",
+          "why": "the field takes over a frame early (C0/0304 has five C0/00EB waits)"
         }
       ]
     },
