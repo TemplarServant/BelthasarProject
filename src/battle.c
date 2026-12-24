@@ -2606,18 +2606,23 @@ static void battleDispatchScheduled(CtBattleHost* h) {
   // and the executor pops it with nothing to run: that pass opens no action, the next command waits for the next odd pass.
   if (atk >= 0 && atk < 3) s[BR_CURRENT_ACTOR] = (uint8_t)atk;               // C1/8597-859A `LDA $99D4 / STA $B18B`: every pop,
                                                                    //   before C1/85B1's record test (an item's turn too)
-  if (voidRec || (atk >= 0 && atk < 3 && !battleAlive(s, atk))) {
-    battleTrace(h, "sched-pop-empty"); return; }
+  if (voidRec) { battleTrace(h, "sched-pop-empty"); return; }
   if (atk >= 0 && atk < 3) s[BR_CMD_RECORD + atk * 7] &= (uint8_t)~0x40;   // C1/B983-B988 `AND #BF`: confirmed (41) -> running (01)
-  // C1/B9B8-BA30, the executor's own check before it runs a PC command: the actor (and a dual/triple tech's co-actors, the
-  // $93F3 nibbles) through FD/A8A5 -- any one berserk, or stop / sleep / chaos (+1E & 86) -> FD/A93C: FD/A8CE for each (the
-  // ATB starts over, the command and its item go back) and C1/BD6B, no action. (A dead actor keeps the older path above.)
-  if (atk >= 0 && atk < 3) s[BR_CMD_OWNER_SEAT] = (uint8_t)atk;              // C1/B9C1 `LDA $B18B / STA $B3F4`
-  if (atk >= 0 && atk < 3 && battleDisabledA8B0(s, atk)) {
-    battleTurnCancelEx(h, atk, 0, itemId);                         // FD/A93C -> FD/A8CE (the popped entry's item goes back)
-    battleTurnReturn85D1(h, atk);                                  // C1/BA30 -> C1/BD6B, back into C1/85D1
-    battleTrace(h, "sched-cancel-disabled");
-    return;
+  // C1/B9B8-BA30, the executor's own check before it runs a PC command: each participant -- the seat that confirmed and the
+  // partners its record's byte 5 names (an F: none) -- through FD/A8A5; any one dead, berserk, stopped, asleep or in chaos
+  // -> FD/A93C: FD/A8CE for each (the ATB starts over, the command and its item go back) and C1/BD6B, no action.
+  if (atk >= 0 && atk < 3) {
+    int cancel = 0, n5 = s[BR_CMD_RECORD + 5 + atk * 7];
+    s[BR_CMD_OWNER_SEAT] = (uint8_t)atk;                           // C1/B9C1 `LDA $B18B / STA $B3F4`
+    for (int k = 0; k < 3; k++) s[BR_CMD_PARTICIPANT_MARK + k] = k == atk || k == (n5 & 0x0F) || k == (n5 >> 4);   // C1/B9B8-B9F7
+    for (int k = 0; k < 3; k++) cancel |= s[BR_CMD_PARTICIPANT_MARK + k] && battleDisabledA8B0(s, k);              // C1/B9FA-BA2A
+    if (cancel) {
+      for (int k = 0; k < 3; k++)                                  // FD/A93C -> FD/A8CE (the popped entry's item goes back)
+        if (s[BR_CMD_PARTICIPANT_MARK + k]) battleTurnCancelEx(h, k, 0, k == atk ? itemId : 0);
+      battleTurnReturn85D1(h, atk);                                // C1/BA30 -> C1/BD6B, back into C1/85D1
+      battleTrace(h, "sched-cancel-disabled");
+      return;
+    }
   }
   // Resolve the target: an item heals a PC (the target-select result); a physical/tech hits the enemy slot captured
   // at confirm, re-validated alive.
@@ -5822,7 +5827,9 @@ void battleTurnHandler12(CtBattleHost* h) {
     // C1/851B JSL FD/AB30 comes first, for any ready PC (a waiting one included: its `$93EE` test, C1/8541, is after): a
     // berserk or confused PC (+1E bit 2, chaos) takes no command; FD/AB30 draws a target and runs the physical on it,
     // and C1/852A-853E then run C1/B575, C1/BCE1 (the reload) and C1/860A.
-    int ready = (cmb >= 0 && cmb < 3 && battleAlive(s, cmb) && (s[BR_ATB_FLAG + cmb] & 0x80));
+    // Nothing here asks whether he is dead: poison (C1/88C5) can fell him on this very pass, and the sweep that takes
+    // his flag, C1/B223, comes with the next head.
+    int ready = (cmb >= 0 && cmb < 3 && (s[BR_ATB_FLAG + cmb] & 0x80));
     if (ready && battleCantActAB30(h, cmb)) {
       tookTurn = 1;
       if (h->stActOpenAt < 0) { battleAtbLoad(s, cmb); battleAtbRearm(s, cmb); }   // (no target drawn: C1/BCE1 at once)
@@ -5881,7 +5888,7 @@ void battleTurnHandler12(CtBattleHost* h) {
   int pcCmd = 0;
   if (!tookTurn && h->schedN > 0 && !h->actActive && !battleThinkPending(h) && h->mvPendAtk < 0 && cmbSeen >= 0) {
     int pcEntry = (cmbSeen < 3);
-    int readyPc = pcEntry && battleAlive(s, cmbSeen) && (s[BR_ATB_FLAG + cmbSeen] & 0x80);
+    int readyPc = pcEntry && (s[BR_ATB_FLAG + cmbSeen] & 0x80);    // C1/8513: the flag alone, dead or not
     if ((pcEntry && readyPc) || !pcEntry) {
       // C1/B967 decodes the command on this frame (its checks, the target, the MP, `$AE91-$AE96`, the effect) and only
       // then calls C1/4058 (`INC $A0FD / JSL CC/F06B` and the two waits before C1/40A6's `INC $A013`); a command it drops
@@ -6127,6 +6134,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest) {
   // / LDA #FF / STA $CA1E` (the seed), `JSR CD/3E7D`, `RTL`. The seed is written by the main thread when its wait
   // returns -- after that frame's NMI has made its two animator calls on an idle band -- so the animator first meets it
   // in the NEXT frame's NMI (FF -> 01 on the first call, one step on the second). battle_hud_band_anim.md.
+  if (bandSeed) battleWindowSideFrame(h);        // (CD/092F, this NMI's: the seed is the main thread's, after it -- Party held)
   if (bandSeed) { s[BR_HUD_BAND_STEPS] = 0x17; s[BR_HUD_BAND_MODE] = 0xFF; }        // CD/0507-050F
   // ---- The entrance pose ladder, the last thing the boot does ----
   // C1/0023's boot ends `JSL CD/000C / JSL CD/0012 / BNE ->1003C / JMP C1/34DB`: the entry-fade loop blocks until the
