@@ -20,6 +20,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   windows to the other side.
 - Party pressed as a fight begins moves its windows to the other side as they come up, as on the cartridge. The press was late,
   or lost if the button was let go.
+- In the widescreen, a character standing beside a dialogue box no longer disappears while the box is open.
 
 ### World map
 - With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn right: they

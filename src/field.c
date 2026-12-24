@@ -3339,6 +3339,14 @@ int main(int argc, char** argv) {
           const int nb = fm->tbTop > 0 ? fm->tbTop - 1 : fm->tbTop + TB_H < CAMH ? fm->tbTop + TB_H : -1;
           if (nb >= 0) memset(g_frameWin.objOffRow + fm->tbTop, g_frameWin.objOffRow[nb], (size_t)TB_H);
         }
+        // (The widescreen, a mod: channel 4 has whole lines and the box only the middle's 256 columns. Where the line next
+        //  to the box's has sprites, the box's lines lose them in those columns alone: what stands beside it stays.)
+        else if (g_fw > CAMW && (fm->tbActive || fm->tbClose) && fm->tbTop >= 0) {
+          const int end = fm->tbTop + boxDy + TB_H < CAMH ? fm->tbTop + boxDy + TB_H : CAMH;
+          const int nb = fm->tbTop > 0 ? fm->tbTop - 1 : end;
+          if (nb < CAMH && !g_frameWin.objOffRow[nb])
+            for (int y = fm->tbTop; y < end; y++) if (g_frameWin.objOffRow[y]) g_frameWin.objOffRow[y] = CT_OBJ_OFF_BOX;
+        }
       }
       g_objSubBoth = (uint8_t)(g_objSubOn && both);
       g_objSubMixed = 0;

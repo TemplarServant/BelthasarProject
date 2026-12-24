@@ -76,6 +76,7 @@ typedef struct CtFrameWorldObjs {
 // The field's windows this frame, as the ROM's tables hand them out line by line: window 1 on the map's layers (the
 // iris C0/21E1 through HDMA channel 5) and window 1 as the colour math's window (C0/2409). Still the per-line rows,
 // not yet the plan's intent ("an iris at (x, y), radius r"): that cut is at the circle's builder, a later step.
+enum { CT_OBJ_OFF_BOX = 2 };
 typedef struct CtFrameWindows {
   int16_t bgL[256], bgR[256];   // window 1's edges per line
   int bgOn;                     // it masks map layers on the main screen
@@ -98,7 +99,8 @@ typedef struct CtFrameWindows {
   int colFixMap;                // the map's pixels take the fixed colour where no sub layer covers them
   int colObjOnSub;              // a sprite pixel is its own sub pixel
   int colObjMain;               // the main screen holds OBJ (TM bit 4)
-  uint8_t objOffRow[224];       // per line: the sprites are on neither screen (TM / TS / CGADSUB as HDMA hands them out)
+  uint8_t objOffRow[224];       // per line: the sprites are on neither screen (TM / TS / CGADSUB as HDMA hands them out);
+                                //   CT_OBJ_OFF_BOX: only in the middle's 256 columns (a text box's line in the widescreen)
   int objOff;                   // ...on some line
   uint8_t wipeOn[224];          // per line: the screen wipe (C3/01E4) is drawn on it
   int16_t wipeL[224], wipeR[224];   // ...its open span
