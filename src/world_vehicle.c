@@ -280,6 +280,7 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     ram[0x100AA] |= 0x01;
     return;
   }
+  if (CtWorldMapNative(ram, addr)) return;
   if (addr == 0x7BD8) {
     // C2/7BD8 -- the tiles of the Black Omen's light at $7F:9000: a blank one (0x100 of 00), 0x40 of FF, then the 32 bytes
     // of C2:7C28, each at Y and Y + 0x20, two on, 0x30 skipped at every sixteenth.

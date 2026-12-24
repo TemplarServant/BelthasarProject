@@ -188,7 +188,7 @@ void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
 // mode-7 pictures (the time gauge, the world map) nor the menu's shell: black there.
 int fieldTallWorldOn(const FieldMain* fm) {
   return g_hostInteractive && hostPicH() > CAMH && fm->wd.wram && fm->inWorld && !fm->battlePhase && !fm->gameOver &&
-         fm->menuPhase != 2 && !fm->owGaugePh && !fm->owMapPh && !tallNoWorld();
+         fm->menuPhase != 2 && !fm->owGaugePh && !fm->owMapPh && (g_owFrameLines.bgmode & 7) != 7 && !tallNoWorld();
 }
 // A stage's taller picture (the race, the endings: seq_pic.c drew its extra lines into g_seqTall).
 int fieldTallStageRows(const uint8_t* shown, int w) {

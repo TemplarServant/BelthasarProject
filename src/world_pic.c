@@ -359,8 +359,6 @@ void worldComposeMap(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette
   int fix[3] = { fl->fixR, fl->fixG, fl->fixB };                  // R, G, B
   const int xc = owS13(fl->m7x), yc = owS13(fl->m7y);
   const int hs = owS13(fl->m7hofs), vs = owS13(fl->m7vofs);
-  const int A = (int16_t)fl->m7a, B = (int16_t)fl->m7b;
-  const int C = (int16_t)fl->m7c, D = (int16_t)fl->m7d;
   const int mz = owMosaicSize(fl), mo = owMosaicOn(fl, 0);
   uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX];
   for (int y = 0; y < CAMH; y++) {
@@ -370,6 +368,11 @@ void worldComposeMap(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette
       if (v & 0x40) fix[1] = v & 0x1F;
       if (v & 0x80) fix[2] = v & 0x1F;
     }
+    int A = (int16_t)fl->m7a, B = (int16_t)fl->m7b, C = (int16_t)fl->m7c, D = (int16_t)fl->m7d;
+    if (owLn(fl, CT_OWLN_M7A, y + OW_M7_HDMA_LINE, &v)) A = (int16_t)v;   // (world 0's turning map: C6/E9F5's tables)
+    if (owLn(fl, CT_OWLN_M7B, y + OW_M7_HDMA_LINE, &v)) B = (int16_t)v;
+    if (owLn(fl, CT_OWLN_M7C, y + OW_M7_HDMA_LINE, &v)) C = (int16_t)v;
+    if (owLn(fl, CT_OWLN_M7D, y + OW_M7_HDMA_LINE, &v)) D = (int16_t)v;
     int line = (mo ? y - y % mz : y) + OW_M7_LINE;
     int cH = hs - xc, cV = vs - yc;
     cH = (cH & 0x2000) ? (cH | ~1023) : (cH & 1023);

@@ -235,7 +235,8 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   CtWorldTraceEnd(fm->wd.wram);                       // (CT_OWVEHTRACE: the frame as it ends, the main thread included)
   { const CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
     worldComposeAt(fb, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); }
-  const int owGauge = fm->owGaugePh == 3 || fm->owGaugePh == 4, owMap7 = !owGauge && (fm->owMapPh == 3 || fm->owMapPh == 4);
+  const int owGauge = fm->owGaugePh == 3 || fm->owGaugePh == 4, owMap7 = !owGauge && (fm->owMapPh == 3 || fm->owMapPh == 4 ||
+            (fm->owGaugePh == 0 && fm->owMapPh == 0 && g_owFrameLines.on && (g_owFrameLines.bgmode & 7) == 7));   // ($1E = 07 by a script: world 0's defeat scene)
   const int owOff = fm->owGaugePh == 2 || fm->owGaugePh == 5 || fm->owMapPh == 2 || fm->owMapPh == 5;
   // A picture that is not the walkable world's: one screen wide, so the widescreen's sides are black (as the extra lines
   // are, fieldTallWorldOn), and no frames between -- what they would be drawn from is the world under it.
@@ -522,6 +523,7 @@ owIdle = (wUp | wDown | wLeft | wRight) ? 0 : owIdle + 1;
 //  block's anim sub-VM, installed and ticked by CtWorldLeadAnimFrame below)
 // The NMI's VRAM queue (C2/0405): what the objects' anim op 6 queued last frame lands in VRAM before this one's pass.
 if (owResumeFrame) { wUp = wDown = wLeft = wRight = 0; }   // the resumed pass reads no pad (see owPassResume)
+CtWorldSetVram(fm->wd.vram);
 if (!owResumeFrame) CtWorldNmiVramQueue(fm->wd.wram, fm->wd.vram);
 // C2/032B `JSR C2/0C4D`: the draw list is emptied before the whole object pass -- the lead block's tick below
 // is part of that pass and enqueues too. (A resumed pass keeps what its first half enqueued.)
