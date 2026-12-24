@@ -72580,7 +72580,7 @@
       "tier": "quick",
       "timeout_s": 120,
       "note_pass": "every visible cell of the field's map shows the character its id names, read again from the ROM's packet, or has no id",
-      "notes": "docs/DECOUPLING_PLAN.md, P6 step 8; disasm/notes/field_tile_ids.md. CT_TILECHECK compares each visible cell's character with the one its id names (packet, place), each cell of the map with the metatile it says it is a corner of ($F6:2100 / $F6:21C0), and the picture worked out from the packets' characters with the canvas. The cases: animated tiles and the menu's reload, a script's copy at frame 39, a fight (its tiles step a frame late), a tileset that animates tiles without a packet for them (1BF: no id), a caption's BG3 (057: no id). The counts are pinned so a cell that loses its id shows. 'kept' walks from 0AC down to 1BF, whose animated characters are the packet 0AC left at $7F:6000 (C0/6D67 loads nothing for $FF). The three 'sides' cases read the widescreen's sides and the extra lines too (mods), and the background that goes on past the room's edge. 2026-12-24: `copies` counts 242 cells of BG3 more, with no id: loc 01B names characters past the end of its file (disasm/notes/field_bg3_chars_past_file.md sec. 3), and the port draws them from VRAM; that room was compared with the cartridge there (sec. 4: 0 px, $7F:5080-$607F the same).",
+      "notes": "docs/DECOUPLING_PLAN.md, P6 step 8; disasm/notes/field_tile_ids.md. CT_TILECHECK compares each visible cell's character with the one its id names (packet, place), each cell of the map with the metatile it says it is a corner of ($F6:2100 / $F6:21C0), and the picture worked out from the packets' characters with the canvas. The cases: animated tiles and the menu's reload, a script's copy at frame 39, a fight (its tiles step a frame late), a tileset that animates tiles without a packet for them (1BF: no id), a caption's BG3 (057: no id). The counts are pinned so a cell that loses its id shows. 'kept' walks from 0AC down to 1BF, whose animated characters are the packet 0AC left at $7F:6000 (C0/6D67 loads nothing for $FF). The three 'sides' cases read the widescreen's sides and the extra lines too (mods), and the background that goes on past the room's edge. 2026-12-24: `copies` counts 242 cells of BG3 more, with no id: loc 01B names characters past the end of its file (disasm/notes/field_bg3_chars_past_file.md sec. 3), and the port draws them from VRAM; that room was compared with the cartridge there (sec. 4: 0 px, $7F:5080-$607F the same). ==== MUTATION [1] RE-TARGETED 2026-12-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/tile_ids.c",
@@ -72590,8 +72590,8 @@
         },
         {
           "file": "src/scene.c",
-          "find": "      sd->meta[L][(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1);",
-          "replace": "      { static int16_t* was[3]; static long left[3]; if (was[L] != sd->meta[L]) { was[L] = sd->meta[L]; left[L] = (long)gw * gh; } if (left[L] > 0) { left[L]--; sd->meta[L][(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1); } }   /* MUT: the load's */",
+          "find": "      if (meta) meta[(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1);",
+          "replace": "      if (meta) { static int16_t* was[3]; static long left[3]; if (was[L] != sd->meta[L]) { was[L] = sd->meta[L]; left[L] = (long)gw * gh; } if (left[L] > 0) { left[L]--; meta[(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1); } }   /* MUT: the load's */",
           "why": "A script's copy ignored: the cell shows the metatile the copy put there and says it is the one the map was loaded with."
         },
         {
