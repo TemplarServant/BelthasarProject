@@ -5,7 +5,8 @@ r"""Start's pause, on the field and in a fight: the port against the rule's cart
 
 Every drive presses Start, lets the pause stand with buttons pressed meanwhile, and presses Start again.
 
-  field  C0/18D9. `walk`: from standing, left held as it ends; the music goes on. `text`: while a box writes its text,
+  field  C0/18D9. `walk`: from standing, left held as it ends; the music goes on. `press`: L pressed
+         on the frame that ends it is not latched ($0150). `text`: while a box writes its text,
          Confirm pressed inside. `scene`: over the boxes of a scene that holds the control ($011F = 0), no pause. `door`: half
          way down the fade of an exit. `black`: on the exit's black frame, the one before the load.
   fight  D1/E80C and CD/3E44, on GATO's fight. `idle`: a cursor press inside is kept for the resume, and Party (the windows'
@@ -14,7 +15,9 @@ Every drive presses Start, lets the pause stand with buttons pressed meanwhile, 
          ($CE16). `demo`: a demo's flag (bit 5 of $CD27, poked on both sides) refuses it. `victory`: in the cheer, on the first
          box and after it (GATO's last hit point poked on both sides). `blow`, `blow2`: a pause inside a blow (two in the second),
          followed through the hit, the blow's end and the enemy's answer: hit points, roll cursors ($26, $B3E6), $A013. `wake`: a different key on every frame across the
-         two ends of the stretch where the fight's NMI reads no pad ($7E = 0, CD/09F1): pad_readers.md.
+         two ends of the stretch where the fight's NMI reads no pad ($7E = 0, CD/09F1): pad_readers.md. `side`: Party held as that
+         stretch begins, up to its last frame: on the next (f279) the cartridge's CD/092F takes the $F8 the field left and
+         moves the side, and the port does not (it seeds the band, CD/0507, ahead of it): pad_readers.md.
 
 The watched bytes are compared on every frame, the pictures on the frames named (the port's frame f is the cartridge's f + 2
 on the field and f + 1 in a fight, paused or not).
@@ -59,6 +62,7 @@ PLACES = {
     'field': {
         'walk': (PARTY3, [('-', 20), ('left', 8), START, ('-', 30), ('left', 10), ('-', 20), START, ('left', 20), ('-', 20)],
                  FIELD, 2, range(24, 108, 3)),
+        'press': (PARTY3, [('-', 20), START, ('-', 20), ('L+Start', 2), ('-', 40)], FIELD, 2, ()),
         'scene': (CHOICE, [('-', 60), START, ('-', 30), ('confirm', 1), ('-', 20), START, ('-', 40), ('confirm', 1), ('-', 20)],
                 FIELD, 2, range(56, 124, 3)),
         'text': (TALK, [('-', 2), ('A', 1), ('-', 37), START, ('-', 14), ('A', 2), ('-', 14), START, ('-', 40)],
@@ -78,6 +82,7 @@ PLACES = {
                  PAD, 222, ()),
         'victory': (GATO, attack(125)[:5] + [('-', 162), START, ('-', 28), START, ('-', 40), START, ('-', 28), START, ('-', 153), START, ('-', 28), START, ('-', 60)],
                     FIGHT + [(0x6130, 2)], 610, range(836, 1010, 10)),
+        'side': (GATO, [('confirm', 8), ('-', 200), ('party', 24), ('-', 48)], PAD, 222, ()),   # (to f278, the last deaf frame)
         'demo': (GATO, [('confirm', 8), ('-', 480), START, ('-', 30), START, ('-', 20)], FIGHT, 310, ()),
     },
 }
