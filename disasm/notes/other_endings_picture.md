@@ -50,6 +50,11 @@ alone. Frames below are the port's, from that cut; the cartridge's is f + 2 + d.
 | 008 | 9000 | 8317 | from f1852: B |
 | 17B | 9000 | 8088 | from f1847: B |
 
+**2026-12-24.** B and D are closed (gate_warp_fd_family.md, "A gate op that finds the screen black"; song_load_freeze.md sec. 12),
+and A had been before. Run again, every frame is the cartridge's in 159 (16500, 0AC included), 025's two chains (13000 and 12100), 0F0
+(14000), 008 and 17B (9000 each). 10F (6000) keeps 31 frames of 002 at `$7F0000` = 8A: cause C, open. With the counter at
+8D the same scene is identical (ending_scenes_forced.md, case `e`). The table above is the measure of 2026-12-22.
+
 Identical from end to end: 0EF, 190, 0CB, 14E, 09B, 192, 194, 18E, 1A0, 18F, 19E, 05B-05F, 10F, 113, 159, 1CC, 0A5, 0A9,
 0AD, 0B0, 0AE, 1BF, 025, 11A, 03F, 026, 02B, 02D, 03C.
 
@@ -99,5 +104,5 @@ The picture is the cartridge's; the port's black is shorter by 1 frame (192), 2 
 ## 6. Checks
 
 `other-endings-<name>-picture-vs-rule-cartridge`: 0ef, 190, 05b, 10f, 159, 025a, 025b. Each grades the scenes that match, by name;
-the scenes of sec. 4 are left out of their lines, so a fix there turns none of them red. 0F0, 008 and 17B are single-scene
-endings with a cause above: no check until it is fixed.
+10F's leaves 002 out (sec. 4 C). 008 and 17B are walked by `ending-scenes-k` and `ending-scenes-17b` (ending_scenes_forced.md); 0F0
+has no check.

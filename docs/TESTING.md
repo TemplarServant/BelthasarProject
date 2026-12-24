@@ -1285,6 +1285,11 @@ scenes, not the way to them: the story's counter is poked in scene 052 (recipe `
 walk and play alone on one pad. Every frame: the picture, the location, who has control, every object's place, the roster and the
 story's flags. Full tier, 2-6 minutes each.
 
+### field-native-letters-over-people-equal-the-composed-frame (`python tools/native_fx_check.py people`)
+
+The frames between (a mod) over 057 as ending K walks to it: the credits' letters stand over people, and the native drawer's
+picture at t = 256, 1x is the composed frame's in 2000 frames of 2000 (disasm/notes/field_caption_plane.md sec. 10). Full tier, a minute.
+
 ### ending-story-plays-through-in-the-port (Belthasar, the oracle's own playthrough)
 
 The game's ending in the port itself: from saves/ending_re/ending_pre_ff2b.lakewram (Leene's Square, the talk to obj9

@@ -50704,7 +50704,7 @@
         "tools/endings_cmp.py",
         "159",
         "--scenes",
-        "159,1CC,0A5,0A9,0AD,0B0,0AE,1BF"
+        "159,1CC,0A5,0A9,0AD,0B0,0AE,1BF,0AC"
       ],
       "env": {},
       "inputs": [
@@ -50721,15 +50721,22 @@
         "ending: 159 scene 0AD: 1 visit(s), 0 frame(s) differ of 708, d +0",
         "ending: 159 scene 0B0: 1 visit(s), 0 frame(s) differ of 823, d +0",
         "ending: 159 scene 0AE: 1 visit(s), 0 frame(s) differ of 594, d +0",
-        "ending: 159 scene 1BF: 1 visit(s), 0 frame(s) differ of 668, d +0"
+        "ending: 159 scene 1BF: 1 visit(s), 0 frame(s) differ of 668, d +0",
+        "ending: 159 scene 0AC: 1 visit(s), 0 frame(s) differ of 4881, d +0"
       ],
       "pin": [
         "^ending: 159 scene "
       ],
       "timeout_s": 1200,
-      "note_pass": "the ending of story 84..89: scenes 159, 1CC (eight visits), 0A5, 0A9, 0AD, 0B0, 0AE and 1BF, pixel for pixel the cartridge's",
-      "notes": "THE OTHER ENDINGS' PICTURE (issue #36; disasm/notes/other_endings_picture.md): both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story counter $7F0000 at 84, and each chooses the ending, takes the exits, loads and plays alone; tools/endings_cmp.py sets every frame of the port beside the cartridge's f + 2 + d, the whole 256x224. The expected lines name only the scenes that match: 0AC's flames are a step out of phase (sec. 4 D) -- so a fix there turns nothing red here. PR 410 (the captions over a lit rectangle) is part of what this pins.",
+      "note_pass": "the ending of story 84..89: scenes 159, 1CC (eight visits), 0A5, 0A9, 0AD, 0B0, 0AE, 1BF and 0AC, pixel for pixel the cartridge's",
+      "notes": "THE OTHER ENDINGS' PICTURE (issue #36; disasm/notes/other_endings_picture.md): both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story counter $7F0000 at 84, and each chooses the ending, takes the exits, loads and plays alone; tools/endings_cmp.py sets every frame of the port beside the cartridge's f + 2 + d, the whole 256x224. 0AC, its flames in step after its song since 2026-12-24 (sec. 4 D; song_load_freeze.md sec. 12). PR 410 (the captions over a lit rectangle) is part of what this pins.",
       "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "int CtSceneIrqBeforeFlip(void) { return gIrqBeforeFlip; }",
+          "replace": "int CtSceneIrqBeforeFlip(void) { return 0; /* MUT */ }",
+          "why": "0AC's song comes back on line 215, after the field's IRQ (C0/ECDB): without it the two flames stay a step out of phase to the scene's end (song_load_freeze.md sec. 12)"
+        },
         {
           "file": "src/ct_vm_camera.c",
           "find": "    int f = s[FR_PLAY_CLOCK_FRAMES], neg = f & 1;",
@@ -51040,6 +51047,41 @@
           "find": "  CtAudioRunToCpu(g_fieldAudio);",
           "replace": "  /* MUT */",
           "why": "C3/0C2A reads $2142 at line 228, after the NMI's pad latch: read at the slice's head the song's marker comes a frame late"
+        }
+      ]
+    },
+    {
+      "name": "field-native-letters-over-people-equal-the-composed-frame",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/native_fx_check.py",
+        "people"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/native_fx_check.py",
+        "tools/ending_rooms_cmp.py",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "native-fx: people: effects 2000 frames, 0 differ, 0 px (colour, caption); every field frame 2000, 0 differ, 0 px"
+      ],
+      "pin": [
+        "^native-fx: people: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "the frames between (a mod) over ending K's credits, 057: the letters that cover a person add that person's colour, as the composed frame does",
+      "notes": "THE FRAMES BETWEEN, THE LETTERS OVER PEOPLE (disasm/notes/field_caption_plane.md sec. 10). CT_NATIVECHECK over 057 as ending K walks to it (tools/ending_rooms_cmp.py k: the counter $7F0000 poked in scene 052, recipe lg_end_core_defeated): at t = 256 and 1x the native drawer's picture is the composed frame's, 2000 frames. The case `lit` has no letter over a person.",
+      "mutations": [
+        {
+          "file": "src/fieldnative.c",
+          "find": "const int obj = spr && !part && fx->colObjSub;",
+          "replace": "const int obj = 0 /* MUT */;",
+          "why": "the letter's sub pixel is the map's behind the person: the frame between flashes the map through him"
         }
       ]
     },

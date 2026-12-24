@@ -247,7 +247,7 @@ seed's, which has no VRAM. `python tools/caption_plane_cmp.py 057`, check
 
 The frames between (a mod, src/fieldnative.c) had the second point wrong too: they added the sub screen outside the
 rectangle, so with the mod on the whole map lit up between two right frames (1,297 of 1,300 frames differed at rest).
-They now follow the same rule: `native_fx_check.py lit`, 0 of 800 differ.
+They now follow the same rule: `native_fx_check.py lit`, 0 of 800 differ. With people under the letters (2026-12-24): `people`, 0 of 2000.
 
 ## 11. A clear shows the sprites of the frame before (closed 2026-12-23)
 
