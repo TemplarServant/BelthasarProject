@@ -1094,6 +1094,28 @@ Pictures every 120-250 frames inside the legs, on the cartridge's clock; what wa
   drew her fallen cells with the tiles of the pose before, CF/E510's upload (`$A118`) missing. 0 px with its fix (its own branch).
 - 137ag f5280-f5880 (1-110 px) and f9000, f9240 (82 px): timing, the torches: `$051D` is two to five runs ahead in the port.
 
+**The Northern Ruins with Frog** (137ba-137bc, 2026-12-23, #36), from 137z's end, written on the rule's cartridge.
+
+`137ba_choras_tools` (12173 frames): Frog for Lucca with Y in Choras, 600 A.D. The carpenter (0BC) has lost his tools
+(`$7F019E` bit 4); in 1000 A.D. his descendant (03E, bit 5) lends his own, the wife (03D) hands them over (item DA, bit 7);
+back in 600 A.D. the carpenter takes them (bit 6) and, at home (0BA), starts on the ruins (`$7F019F` bits 1 and 0). **SAME** on both clocks, the
+end picture 0 px (port -1).
+
+`137bb_ruins_west_wing` (19477 frames): the ruins (041) and the carpenters' scene; the west wing (042): the Sentries (enemy 32,
+1280 HP) two, two and four at a time (op D8 90 40), with two Lapis and a Full Ether between the second fight and the third;
+the wing cleared, `$7F019F` bit 5. **SAME** on both clocks, the
+end picture 0 px (port -2).
+
+`137bc_cyrus_grave` (16975 frames): a Shelter outside; 2000 G to the carpenter for the stairs (`$7F019F` bit 2) and the scene in
+041; up the stairs to Cyrus's grave (049): with Frog in the party the ghost speaks, the Masamune takes its true form
+(`$7F01A3` bit 6, `$7F01F4` bit 6) and the epitaph changes; out to 1F1. **SAME** on both clocks, the
+end picture 0 px (port -1). Left for later: the east wing (043-046, repaired for
+another 2000 G) and the ruins of 1000 A.D.
+
+Pictures every 120-200 frames inside the legs, on the cartridge's clock: 0 px but on 600 A.D.'s map after a menu (137ba f2520;
+137bc f2100, f2250, f2400: 26,000-28,000 px), a port error, issue 451: the mist's wave window `$7E:A916` was not put back at
+A925 (C2/2C9E). The four are 0 px with its fix, which is in a branch of its own.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of

@@ -57606,7 +57606,10 @@
         "playthrough: 137ae_shell_in_the_basement SAME -- locs 1B9 1E8 015 01A 1B6 01A 1B8 1B6 1B8 01A 015 1E8 1B9 | story D5 | party 010006 | gold 145654 | hp 793 (1) | ctrl 12 | end picture 0 px at port +0",
         "playthrough: 137af_yakra_xiii SAME -- locs 1B9 1B6 015 | story D5 | party 010006 | gold 147654 | hp 585 (2) | ctrl 4 | end picture 0 px at port +0",
         "playthrough: 137ag_prism_dress SAME -- locs 015 01A 1B8 01A 015 1E8 1B9 1B6 1B9 1E8 015 1F0 | story D5 | party 010006 | gold 147654 | hp 585 (1) | ctrl 7 | end picture 0 px at port +0",
-        "playthrough: 179/208 legs SAME"
+        "playthrough: 137ba_choras_tools SAME -- locs 1F0 1F1 0BC 1F1 1F0 03E 1F0 03D 1F0 1F1 0BC 1F1 0BA 1F1 | story D5 | party 030206 030406 | gold 142974 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 137bb_ruins_west_wing SAME -- locs 1F1 041 042 | story D5 | party 030406 | gold 146174 | hp 269 (1) | ctrl 8 | end picture 0 px at port -2",
+        "playthrough: 137bc_cyrus_grave SAME -- locs 042 041 1F1 0BA 1F1 041 042 049 042 041 1F1 | story D5 | party 030406 | gold 144174 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 182/211 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -57849,7 +57852,10 @@
         "playthrough: 137ae_shell_in_the_basement SAME -- locs 1B9 1E8 015 01A 1B6 01A 1B8 1B6 1B8 01A 015 1E8 1B9 | story D5 | party 010006 | gold 145654 | hp 793 (1) | ctrl 12 | end picture 0 px at port +0",
         "playthrough: 137af_yakra_xiii SAME -- locs 1B9 1B6 015 | story D5 | party 010006 | gold 147654 | hp 585 (2) | ctrl 4 | end picture 0 px at port +0",
         "playthrough: 137ag_prism_dress SAME -- locs 015 01A 1B8 01A 015 1E8 1B9 1B6 1B9 1E8 015 1F0 | story D5 | party 010006 | gold 147654 | hp 585 (1) | ctrl 7 | end picture 0 px at port +0",
-        "playthrough: 208/208 legs SAME"
+        "playthrough: 137ba_choras_tools SAME -- locs 1F0 1F1 0BC 1F1 1F0 03E 1F0 03D 1F0 1F1 0BC 1F1 0BA 1F1 | story D5 | party 030206 030406 | gold 142974 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 137bb_ruins_west_wing SAME -- locs 1F1 041 042 | story D5 | party 030406 | gold 146174 | hp 269 (1) | ctrl 8 | end picture 0 px at port -2",
+        "playthrough: 137bc_cyrus_grave SAME -- locs 042 041 1F1 0BA 1F1 041 042 049 042 041 1F1 | story D5 | party 030406 | gold 144174 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 211/211 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
