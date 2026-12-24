@@ -152,7 +152,9 @@ void fieldTalkFrame(FieldMain* fm) {
     } else if (fm->tbWaiting && fm->isChoice) {                        // a choice's prompt page
       if (fm->tbPage + 1 < fm->tbN) { fm->tbPage++; fm->tbReveal = 0; fm->choiceSel = 0; fm->tbLineStepDue = 0; fm->tbBreakAt = -1; fm->tbBufPos = -1; fm->tbBufN = 0;
                               CtSceneTextboxPage(fm->f.vm); }
-      else CtSceneAdvance(fm->f.vm);
+      // C0/201C-2031: with $0162 = 1 and no code left ($0215 = 0) state 7 arms the cursor this frame and reads no press; a
+      // press still held takes the option on the next one (C0/1AF2). textbox.md, "The press on the frame the text ends".
+      else if (fm->decSt != 1 || fm->bx[BR_MSG_ENGINE_ANSWER] != 0) CtSceneAdvance(fm->f.vm);
     } else if (fm->tbWaiting) {                                    // plain text
       if (fm->tbMore) {
         CtSceneTextboxPage(fm->f.vm);                                      // 2086: state 8 -- the page ramp
