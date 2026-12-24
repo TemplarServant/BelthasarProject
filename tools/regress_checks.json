@@ -25757,7 +25757,7 @@
         "i:110,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29,a:1,i:29",
         "--selftest",
         "--frames",
-        "3644"
+        "3643"
       ],
       "env": {
         "SDL_VIDEODRIVER": "dummy",
@@ -26270,11 +26270,11 @@
       "expect": [
         "[pcprio f2019] $0F80=00 occl=1 win=1 vis=1",
         "[pcprio f2412] $0F80=00 occl=1 win=0 vis=0",
-        "[pcprio f3429] $0F80=00 occl=1 win=0 vis=0",
-        "[pcprio f3466] $0F80=00 occl=1 win=1 vis=0",
-        "[pcprio f3467] $0F80=00 occl=1 win=1 vis=1",
-        "[pcprio f3502] $0F80=33 occl=0 win=1 vis=1",
-        "[pcprio f3649] $0F80=33 occl=0 win=0 vis=1"
+        "[pcprio f3428] $0F80=00 occl=1 win=0 vis=0",
+        "[pcprio f3465] $0F80=00 occl=1 win=1 vis=0",
+        "[pcprio f3466] $0F80=00 occl=1 win=1 vis=1",
+        "[pcprio f3501] $0F80=33 occl=0 win=1 vis=1",
+        "[pcprio f3648] $0F80=33 occl=0 win=0 vis=1"
       ],
       "pin": [
         "^\\[pcprio f2019\\] ",
@@ -44880,7 +44880,7 @@
         "saves/field_re/telepod_entry09.flags"
       ],
       "expect": [
-        "gwarp-cmp: port f2517..f3396 vs cartridge +18..+897 under the rule -> 880 / 880 frames identical"
+        "gwarp-cmp: port f2516..f3395 vs cartridge +18..+897 under the rule -> 880 / 880 frames identical"
       ],
       "pin": [
         "^gwarp-cmp: "
@@ -46897,7 +46897,7 @@
         "tools/gate_arrival_cmp.py"
       ],
       "expect": [
-        "gate-arrival: warp +2499, arrival +2498; 300 frames from the lit c931: 0 differ, max 0 px, 0 px in all"
+        "gate-arrival: warp +2498, arrival +2497; 300 frames from the lit c931: 0 differ, max 0 px, 0 px in all"
       ],
       "timeout_s": 600,
       "note_pass": "the 600 A.D. arrival through the Telepod -- the gate opening, Crono falling out, the gate closing, Crono standing -- against the cartridge under the rule, frame by frame",

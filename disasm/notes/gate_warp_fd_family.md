@@ -470,6 +470,9 @@ C0/3FBB `LDA $19 / 3FBD BEQ ->3FD3`: with `$0119` = 00 there is no fade to run, 
 op's own visit (`--hookpc 3FD3` on 052's `FF 81`: f7, the frame of its C0/00BF). The port took the request up at the head of the
 next iteration, one play-clock tick (`$0400`) later: C0/0C70 seeded `$01F8` one high at the next load, and op F4's shake (C0/91F8,
 `$0400` bits 0-2) came out a frame out of phase. field.c takes it up after CtSceneTick (`fieldGateWarpRequest`).
+The Telepod's `FF 80` driven by TB_AUTOADV finds the screen black too: its warp, the reboot and the arrival come one frame earlier than the
+checks recorded (f2516 for f2517), and every picture is the same one -- the warp's 880 frames and the arrival's 300 still equal the
+cartridge's, and the arrival's frame has the hash it had, a frame before. Only the frame numbers of those checks changed.
 
 ## Source notes (moved out of the source, 2026-12-10)
 
