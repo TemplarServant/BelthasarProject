@@ -265,7 +265,7 @@ static void battleShakeFrame(CtBattleHost* h) {
 // `$2C74..$2C7A` after the fill in the same NMI, so the picture takes the layers' places from these.
 uint8_t gArenaFillWords[12];
 const uint8_t* gArenaFillMem;
-// The HDMA the picture has (btFxCompose): 0 the fight's program; in the exit tail, 1 the FIELD's channels -- an NMI whose
+// The HDMA the picture has (btFxRead): 0 the fight's program; in the exit tail, 1 the FIELD's channels -- an NMI whose
 // D1/F4E6 `STA $420C` found DB = 0 --, 2 none (DB = $7E: CD/0428's poll). With none the registers hold what the last line
 // left, but for what D1/F4C0 stores itself with long addresses: INIDISP (D1/F4ED, `$45`) and the six scrolls (F4F8-F545).
 int gBattleTailHdma;
