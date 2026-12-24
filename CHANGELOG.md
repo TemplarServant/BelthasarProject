@@ -123,6 +123,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - "The End" of the main ending plays its last song, half a minute in: it stayed silent.
 
 ### Battle
+- Lavos's inner form: its tech "Engaging main body" lasts as long as on the cartridge and turns its colour; it ended
+  four seconds early, with nothing on the screen.
 - A berserk character turns red, as on the cartridge, and waits in step with it.
 - A character who can no longer choose (berserk, asleep, stopped ...) loses the turn that was waiting when an attack ends, as on
   the cartridge, and the command window goes to the next one.

@@ -73204,6 +73204,63 @@
       ]
     },
     {
+      "name": "battle-fx-op-f8-turns-a-colour-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "CB",
+        "party=2,1,0",
+        "drive=1090:b",
+        "hpat=352",
+        "poke=B1E2:46,B1E3:BC,B1F2:46,B1F3:BC",
+        "mon=5D9B:1,209E:2,229E:2",
+        "frames=1100",
+        "from=402",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim eCB [CB ]: wram same values in the same order on both sides",
+        "sim eCB [CB ]: port frame - cartridge frame per change: +0 x207",
+        "sim eCB [CB ]: picture 698 frames exact at lags +1:250 +2:448; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "enemy CB's tech A5: the effect program turns colour 4F through 87 steps and the action lasts as long as on the cartridge",
+      "notes": "disasm/notes/battle_fx_program_census.md, \"Op F8\". The enemy's action pointer is put on the turn that casts A5 (CC/BC46), on both sides, between his eval and his turn; he reaches it by himself after the turns before it in his list.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "    case 0xF8: {  ",
+          "replace": "    case 0x1F8: {  ",
+          "why": "the op missing: the program stops at its first F8 and the action ends 261 frames early"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": " s[BR_CGRAM_LIVE + to + k] = s[BR_CGRAM_LIVE + from + k]; }\n      *pp = (int)p + 1; break; }",
+          "replace": " }\n      *pp = (int)p + 1; break; }",
+          "why": "the live page $2200 left out: no colour turns"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "{ s[BR_CGRAM_BASE + to + k] = s[BR_CGRAM_BASE + from + k]; ",
+          "replace": "{ ",
+          "why": "the base page $2000 left out"
+        }
+      ]
+    },
+    {
       "name": "fight-status-icons-from-the-oam-vs-rule-cartridge",
       "argv": [
         "python",

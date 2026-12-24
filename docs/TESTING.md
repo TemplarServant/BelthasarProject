@@ -1365,6 +1365,11 @@ Four fights on gato_wait with the port's VRAM seeded (`battle_sim ... vram=1`), 
 take a dead enemy out (`$A0A8`, `$96F5`), the HP and the deaths' frames. Without the seed the enemies are drawn from
 their sheets and a corpse shows whole for one picture. disasm/notes/battle_death_dissolve_order.md, "The corpse as a counter opens".
 
+### battle-fx-op-f8-turns-a-colour-vs-rule-cartridge
+
+Enemy CB's tech A5, whose effect program is the one with op F8 (CD/17BE): the colour it turns on both palette pages, the program's
+length and every picture. Three planted faults. disasm/notes/battle_fx_program_census.md, "Op F8".
+
 ### field-draw-list-answers-for-no-room-but-its-own / field-draw-list-is-empty-after-a-cold-reset
 
 The widescreen's sides ask the draw list what the ROM draws, so the list may not outlive the page `$0E00-$0EFF` it was walked from.
