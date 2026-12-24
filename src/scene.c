@@ -1445,7 +1445,7 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
         for (int i = 0; i < 6; i++) if (ordLay[i] == L) { memset(sd->layRgb[i], 0, (size_t)sd->layW[i] * sd->layH[i] * 3); memset(sd->layCov[i], 0, (size_t)sd->layW[i] * sd->layH[i]); }
       if ((!whole && !look) || !m.grid[L]) continue;
       int y;
-      #pragma omp parallel for schedule(static) if (whole)
+      #pragma omp parallel for schedule(static)
       for (y = 0; y < m.gh[L]; y++) layerCells(sd, &m, L, y, lo[L], hi[L], whole);
     }
     sd->layDirty = sd->layAll = 0;
