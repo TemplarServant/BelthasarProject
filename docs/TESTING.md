@@ -1339,6 +1339,14 @@ are held to the cartridge by `battle-oam-builder-on-the-cartridges-wram-vs-oracl
 coverage and move with the fights' play; re-pin them only with the six difference counts at 0. Three planted faults: a list not
 cleared between builds, an effect cell counted without its number (only the Dragon Tank's fight sees it), the cloud's 16 entries dropped.
 
+### fight-status-icons-from-the-oam-vs-rule-cartridge
+
+The status icon over a character's head takes its tiles and colours from its OAM entry and the fight's sprite tiles, as every other
+sprite of a fight (`tools/status_icon_cmp.py`; disasm/notes/object_list_above_oam.md sec. 8.2). The seven statuses with an icon are written
+on both sides, each changing into the next: 210 of 210 pictures the cartridge's. The 9 of 81 after the last status are a gap of the
+port, older than the check: that status also repaints two colours of the character (C1/3107-313D), which the port does not do. Re-pin
+that number when it does. Two planted faults: the icon left to the painter, and the boot's sheet shipped without the icons' rows.
+
 ### magus-vortex-entry5-stage-logic-vs-oracle (`tools/ending_stage_cmp.py --drives 85`)
 
 $C3 entry 5 (`$7E:7092`, A = 85), the vortex after Magus's fight -- reached from no `FF` op: scene 0AC's `FF 9B` sets `$0139 =
