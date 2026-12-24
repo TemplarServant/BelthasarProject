@@ -11506,7 +11506,7 @@
         },
         {
           "file": "src/battle_script.c",
-          "find": "      if (idx < 0x58) m[BR_FX_OBJ_ORDER + idx] = (uint8_t)((o & 0x3F) | (op == 0x73 ? 0x80 : 0x40));   // C1/6084-608B",
+          "find": "      m[BR_FX_OBJ_ORDER + idx] = (uint8_t)((o & 0x3F) | (op == 0x73 ? 0x80 : 0x40));   // C1/6084-608B",
           "replace": "      (void)idx;   /* MUT: no order entry */",
           "why": "op 73/74 put the object in the OAM order beside a combatant; an object with no $A3DF entry is never composed"
         },
@@ -12738,8 +12738,8 @@
         },
         {
           "file": "src/battle_script.c",
-          "find": "    battleAscSetFacing(h, c, ctBattleFaceTab[battleAtan2(lx, ly, gx, gy) & 0xFF]);",
-          "replace": "    /* MUT: no C1/51A6 facing stamp */;",
+          "find": "  if (t < 8 && c >= 0 && c < 11)\n    battleAscSetFacing(h, c, ctBattleFaceTab[battleAtan2(lx, ly, gx, gy) & 0xFF]);",
+          "replace": "  if (t < 8 && c >= 0 && c < 11)\n    /* MUT: no C1/51A6 facing stamp */;",
           "why": "Without the slide arm's $96DB store Crono faces the approach's direction for the whole spin -- no ascface lines."
         }
       ]
@@ -37544,8 +37544,8 @@
       "mutations": [
         {
           "file": "src/battle_script.c",
-          "find": "        else { h->ascMvOn[t] = 1; h->ascParkLen[t] = len; (*adv) = 0; }   // parked on the op, $A3A9 := its length",
-          "replace": "        else if (h->ascMvN[t] > 0) { h->ascMvOn[t] = 1; h->ascParkLen[t] = len; (*adv) = 0; }   // MUT: a zero count does not park",
+          "find": "        h->ascMvOn[t] = 1; h->ascParkLen[t] = len; (*adv) = 0;    // parked on the op, $A3A9 := its length",
+          "replace": "        if (h->ascMvN[t] > 0) { h->ascMvOn[t] = 1; h->ascParkLen[t] = len; (*adv) = 0; }   // MUT: a zero count does not park",
           "why": "CF/F091 -> CF/F18B: a zero-count slide sets $A19D on its first tick, so it parks one frame (Crono's `98 02 19` from his own home)"
         },
         {
@@ -74412,7 +74412,7 @@
         "@030:10",
         "party=6",
         "drive=tech:6",
-        "mon=1D0C:11,1D23:11",
+        "mon=1D0C:11,1D23:11,A33B:3",
         "from=1000",
         "frames=1700",
         "vram=1"
@@ -74420,7 +74420,7 @@
       "env": {},
       "expect": [
         "sim f030_10 [45 Jinn Bottle 23 Octoblush 23 Octoblush 23 Octoblush]: wram same values in the same order on both sides",
-        "sim f030_10 [45 Jinn Bottle 23 Octoblush 23 Octoblush 23 Octoblush]: port frame - cartridge frame per change: +0 x58",
+        "sim f030_10 [45 Jinn Bottle 23 Octoblush 23 Octoblush 23 Octoblush]: port frame - cartridge frame per change: +0 x60",
         "sim f030_10 [45 Jinn Bottle 23 Octoblush 23 Octoblush 23 Octoblush]: picture 700 frames exact at lags +1:345 +2:355; 0 with no exact match"
       ],
       "pin": [
@@ -74436,13 +74436,19 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "note_pass": "Black Hole (tech 37) on scene 030's four enemies, a staged fight: all four feet slide to the point, on the cartridge's frames and in its pictures",
-      "notes": "C1/5024-503F: op 12 on track 4 arms the mover of every combatant of the $A018 list (C1/5135), mode 0 of CF/EFAF. The port moved the list's first alone: the third and fourth enemies stood still from f1481 to f1561. disasm/notes/battle_enemy_anim_script.md, 'op 12 on track 4'.",
+      "notes": "C1/5024-503F: op 12 on track 4 arms the mover of every combatant of the $A018 list (C1/5135), mode 0 of CF/EFAF. The port moved the list's first alone: the third and fourth enemies stood still from f1481 to f1561. $A33B-$A33D are the three's `$A337`: up at the arm (f1480), down with the action's wipe (CC/F0A6, f1633). disasm/notes/battle_enemy_anim_script.md, 'op 12 on track 4'.",
       "mutations": [
         {
           "file": "src/battle_script.c",
           "find": "  int cs[11], nc = battleAscCmbs(h, 4, cs);\n  for (int i = 0; i < nc; i++) {\n    int c = cs[i], x2",
           "replace": "  int cs[11], nc = battleAscCmbs(h, 4, cs); if (nc > 1) nc = 1;   /* MUT */\n  for (int i = 0; i < nc; i++) {\n    int c = cs[i], x2",
           "why": "only the first of the list slides"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  memset(h->mem + BR_MOVER_LIVE, 0, 0x72);                          // CC/F0A6-F0AD",
+          "replace": "  /* MUT: the movers' arrays are kept */                            // CC/F0A6-F0AD",
+          "why": "the movers' flags outlive the action"
         }
       ]
     },

@@ -662,11 +662,11 @@ static void battleAscSlideArmList(CtBattleHost* h, int gx, int gy) {
     int c = cs[i], x2 = 2 * c, sx = 0, sy = 0;
     int lx = BT_LIVEX(h, c) & 0xFF, ly = BT_LIVEY(h, c) & 0xFF;
     s[BR_MOVER_BASE_X + c] = (uint8_t)lx; s[BR_MOVER_BASE_Y + c] = (uint8_t)ly;                   // C1/5137-5144
-    s[0xABEB + c] = (uint8_t)battleSlideArmSteps(lx, ly, gx, gy, s[BR_MOVER_SPEED + c], &sx, &sy);   // C1/5151-51A3
+    s[BR_MOVER_STEPS_LEFT + c] = (uint8_t)battleSlideArmSteps(lx, ly, gx, gy, s[BR_MOVER_SPEED + c], &sx, &sy);   // C1/5151-51A3
     battleAscSetFacing(h, c, ctBattleFaceTab[battleAtan2(lx, ly, gx, gy) & 0xFF]);                // C1/51A8-51AF
     s[BR_MOVER_GOAL_X + c] = (uint8_t)gx; s[BR_MOVER_GOAL_Y + c] = (uint8_t)gy;                   // C1/51B2-51BB
     s[BR_MOVER_RATE_COUNT + c] = 1; s[BR_MOVER_DONE + c] = 0; s[BR_MOVER_MODE + c] = 0;           // C1/51BE-51C7
-    wr16(s, 0xA888 + x2, (unsigned)sx & 0xFFFF); wr16(s, 0xA8AE + x2, (unsigned)sy & 0xFFFF);     // C1/51D2-51DB
+    wr16(s, BR_MOVER_STEP_X + x2, (unsigned)sx & 0xFFFF); wr16(s, BR_MOVER_STEP_Y + x2, (unsigned)sy & 0xFFFF);     // C1/51D2-51DB
     wr16(s, BR_MOVER_SLIDE_X + x2, 0); wr16(s, BR_MOVER_SLIDE_Y + x2, 0);                         // C1/51DE-51E2
     s[BR_MOVER_LIVE + c] = 1;                                                                     // C1/51E8-51EA
   }
@@ -909,13 +909,13 @@ static void battleCmbMode4Frame(CtBattleHost* h) {
       }
       if (mode == 0) {                                                       // CF/F03E: a slide of a track-4 op 10 / 11 / 12
         if (s[BR_MOVER_DONE + c]) continue;                                  // CF/F040-F043
-        if (s[0xABEB + c]) {                                                 // CF/F045-F048 (a zero count: done at once)
+        if (s[BR_MOVER_STEPS_LEFT + c]) {                                                 // CF/F045-F048 (a zero count: done at once)
           int x2 = c * 2;
-          wr16(s, BR_MOVER_SLIDE_X + x2, (rd16(s, 0xA888 + x2) + rd16(s, BR_MOVER_SLIDE_X + x2)) & 0xFFFF);   // CF/F04E-F054
-          wr16(s, BR_MOVER_SLIDE_Y + x2, (rd16(s, 0xA8AE + x2) + rd16(s, BR_MOVER_SLIDE_Y + x2)) & 0xFFFF);   // CF/F058-F05E
+          wr16(s, BR_MOVER_SLIDE_X + x2, (rd16(s, BR_MOVER_STEP_X + x2) + rd16(s, BR_MOVER_SLIDE_X + x2)) & 0xFFFF);   // CF/F04E-F054
+          wr16(s, BR_MOVER_SLIDE_Y + x2, (rd16(s, BR_MOVER_STEP_Y + x2) + rd16(s, BR_MOVER_SLIDE_Y + x2)) & 0xFFFF);   // CF/F058-F05E
           BT_LIVEX(h, c) = s[BR_FOOT_X + c] = (uint8_t)(s[BR_MOVER_SLIDE_X + 1 + x2] + s[BR_MOVER_BASE_X + c]);   // CF/F069-F06F
           BT_LIVEY(h, c) = s[BR_FOOT_Y + c] = (uint8_t)(s[BR_MOVER_SLIDE_Y + 1 + x2] + s[BR_MOVER_BASE_Y + c]);   // CF/F073-F079
-          if (--s[0xABEB + c]) continue;                                     // CF/F07C-F07F
+          if (--s[BR_MOVER_STEPS_LEFT + c]) continue;                                     // CF/F07C-F07F
         }
         s[BR_MOVER_DONE + c] = 1;                                            // CF/F081-F083 ($A337 stays set)
         continue;
