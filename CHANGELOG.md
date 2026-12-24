@@ -19,6 +19,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Buttons pressed in the first second of a fight, before the windows come up, do nothing, as on the cartridge: Party moved the
   windows to the other side.
 
+### Mods
+- Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
+- Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
+  `--art-export-map` does.
+
 ## [0.38.0-preview] - 2026-12-24
 
 The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.
@@ -168,9 +173,7 @@ Keep a copy of your saves.
   ([docs/ART_PACKS.md](docs/ART_PACKS.md)). An export holds the frames a figure has: the chopped-up pictures after a figure's
   last frame, in packs exported by earlier builds, are no longer written, and `--art-check` names them, safe to delete.
 - Art packs hold the scenery too: the tiles of the field and of the fights, a picture a sheet, in the game's colours, with every fade and tint, or in your own.
-  `--art-export-map` writes the sheets of a place from your own copy, with lists of the places and the colours that use each;
-  *Export the scenery* (F1, Video) writes all of them.
-- Art packs: a pack's scenery costs less than half the time to draw as when it came in, for the same picture.
+  `--art-export-map` writes the sheets of a place from your own copy, with lists of the places and the colours that use each.
 - Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 
