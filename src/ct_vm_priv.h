@@ -162,7 +162,6 @@ struct CtScene {
   // (C0/EC60), entered after the frame's legs, so one more frame is lost when `return line + SND_TAIL_LINES >= 225`.
   // SND_TAIL_LINES = 61, the normal tail measured on the gate cutscene; the legs' real cost varies, so returns near
   // the boundary can go either way.
-  int irqBeforeFlip;           // the line-211 IRQ came before this tick's FD/C2C1 (a song's JSL came back after it)
   int sndPostResumeFreeze;     // the tick after the resume is lost too (the tail overran the NMI)
   int sndOpAddr, sndSavedAddr; // the posting op's address, and the ip the op advanced to: the ROM stores the
                                // object's ip when the visit ends (after the JSL returns), so for the frames
