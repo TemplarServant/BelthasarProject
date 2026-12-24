@@ -8,6 +8,7 @@
 
 void ctWipeFrame(CtScene* sc);
 void ctIrisCircle(Mem* m, uint8_t arg);
+void ctCircleBuild(Mem* m, uint8_t arg);   // the game's call of it: the request is kept for the picture (CtVmCircleAsked)
 void ctIrisFrame(CtScene* sc);
 void ctColCircleFrame(CtScene* sc);
 void ctFixedCircleFrame(CtScene* sc);

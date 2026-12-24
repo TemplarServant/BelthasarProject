@@ -72118,6 +72118,107 @@
       ]
     },
     {
+      "name": "field-circle-window-from-its-intent-equals-the-lines",
+      "argv": [
+        "python",
+        "tools/iris_intent_check.py",
+        "cases"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "iris-intent: iris: 246 frames, 0 lines differ, 0 kept; 0 frames of other lines",
+        "iris-intent: iris past the edges: 504 frames, 0 lines differ, 2 kept; 0 frames of other lines",
+        "iris-intent: colour circle: 246 frames, 0 lines differ, 0 kept; 0 frames of other lines",
+        "iris-intent: fixed circle 7: 50 frames, 0 lines differ, 0 kept; 0 frames of other lines",
+        "iris-intent: fixed circle 9: 50 frames, 0 lines differ, 0 kept; 0 frames of other lines",
+        "iris-intent: warp circle: 72 frames, 0 lines differ, 14385 kept; 0 frames of other lines",
+        "iris-intent: box above: 246 frames, 0 lines differ, 0 kept; 0 frames of other lines",
+        "iris-intent: box below: 246 frames, 0 lines differ, 0 kept; 0 frames of other lines",
+        "iris-intent: quad after an iris: 200 frames, 0 lines differ, 0 kept; 50 frames of other lines",
+        "iris-intent: wipe after an iris: 200 frames, 0 lines differ, 0 kept; 50 frames of other lines",
+        "iris-intent: a store into the table: 30 frames, 0 lines differ, 0 kept; 20 frames of other lines",
+        "iris-intent: the gate: 712 frames, 0 lines differ, 0 kept; 0 frames of other lines"
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "window 1's lines made again from the centre, the radius and the form C3/0077 was asked for (src/frame.h CtFrameCircle) are the lines the picture is drawn from: every entry of C0/21E1 that builds a circle, past the screen's edges, under a text box at either side, the gate as the game opens it; a buffer the quad, the wipe or a store wrote has none (disasm/notes/field_iris_window.md sec. 12)",
+      "mutations": [
+        {
+          "file": "src/ct_vm_window.c",
+          "find": "gCircleAsk[k].r = (uint8_t)r8(m, 0x7E0354);",
+          "replace": "gCircleAsk[k].r = (uint8_t)r8(m, 0x7E013C);",
+          "why": "the radius asked for is $0354: the entries step $013C round the build."
+        },
+        {
+          "file": "src/ct_vm_window.c",
+          "find": "const int k = w128[0x0153] & 1; ",
+          "replace": "const int k = !(w128[0x0153] & 1); ",
+          "why": "the buffer of the set the picture shows."
+        },
+        {
+          "file": "src/ct_vm_window.c",
+          "find": " || memcmp(gCircleAsk[k].left, w128 + 0x10000 + kCircleBuf[k], CIRCLE_BYTES)",
+          "replace": "",
+          "why": "a buffer the quad, the wipe or a store wrote has no circle."
+        },
+        {
+          "file": "src/ct_vm_window.c",
+          "find": "  ctIrisCircle(m, arg);\n  if (gAheadSpec) return;\n",
+          "replace": "  ctIrisCircle(m, arg);\n",
+          "why": "the look-ahead's pass is not this picture's."
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "c->half = (arg & 0x7F) == 1;",
+          "replace": "c->half = 0;",
+          "why": "the colour circle is half as tall below."
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "c->bare = arg >> 7;",
+          "replace": "c->bare = 0;",
+          "why": "the warp's circle leaves the lines round it."
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "line == 0 && c->r && c->cy - c->r == 1",
+          "replace": "0",
+          "why": "01B0 skips the fill above a circle whose top is line 1."
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "side == 1 ? 0x07 + 0x29 - n : 0x64 + 0x1D + 0x29 - n + 1",
+          "replace": "0x07 + 0x29 - n",
+          "why": "the box's band, below."
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "c->lines = side == 1 ? 0x07 + 0x29 + 0x64 + 0x47 : 0x64 + 0x1D + 0x29 + 0x29;",
+          "replace": "",
+          "why": "the table is longer or shorter with a box."
+        }
+      ]
+    },
+    {
+      "name": "field-circle-window-from-its-intent-in-every-location",
+      "argv": [
+        "python",
+        "tools/iris_intent_check.py",
+        "scenes"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "iris-intent: 512 scenes: 94991 frames, 0 lines differ; without a circle: 000 1AF 1B1 1C0 1C4 1C5 1C6 1C7 1CD 1CE 1CF"
+      ],
+      "tier": "full",
+      "timeout_s": 1200,
+      "note_pass": "the same in each of the 512 locations: the iris, the colour circle, the fixed circles and the warp's, one after the other"
+    },
+    {
       "name": "field-tile-ids-name-the-art-on-the-screen",
       "argv": [
         "python",

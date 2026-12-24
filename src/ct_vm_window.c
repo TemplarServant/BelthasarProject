@@ -23,6 +23,14 @@
 #include "ct_vm_priv.h"
 #include "ct_vm_window.h"
 
+// The request each of the two buffers was built from ($7F:17C8, set A's, and $7F:1AC8, set B's), for the picture: the rows
+// alone do not say it, and $0350-$0354 hold one request, the last. Not the game's state: nothing here reads it, and no .state
+// holds it. It answers for a buffer only while the buffer holds, byte for byte, what that request left there: after the quad,
+// the wipe, a direct store or another WRAM (a location, a .state) there is no circle until C0/21E1 builds one.
+enum { CIRCLE_BYTES = 0x1C0 };                                               // 224 lines, C3/01C6's fill
+static struct { uint8_t on, cx, cy, r, arg, left[CIRCLE_BYTES]; } gCircleAsk[2];
+static const uint16_t kCircleBuf[2] = { 0x17C8, 0x1AC8 };
+
 // ---- Window wipe: op 0xFF 0x92-0x95 (C0/405D, C0/40EF, C0/40B3, C0/4145) arm $0350 / $0139 = 3 and park until C3/01E4
 //      clears $0350: move.c's CtVmScreenModeFamily. field_window_wipe.md.
 // C0/00B1 JSR C0/21E1, entry 3 = C0/22D8, once per frame before the object pass: while $0350 is set it arms the
@@ -175,6 +183,20 @@ void ctIrisCircle(Mem* m, uint8_t arg) {
 void CtIrisCircleImage(uint8_t* w128, uint8_t arg) {
   if (w128) ctIrisCircle((Mem*)w128, arg);
 }
+void ctCircleBuild(Mem* m, uint8_t arg) {
+  ctIrisCircle(m, arg);
+  if (gAheadSpec) return;
+  const int k = r16(m, 0x7E0356) == kCircleBuf[1];
+  gCircleAsk[k].on = 1; gCircleAsk[k].arg = arg;
+  gCircleAsk[k].cx = (uint8_t)r8(m, 0x7E0350); gCircleAsk[k].cy = (uint8_t)r8(m, 0x7E0352); gCircleAsk[k].r = (uint8_t)r8(m, 0x7E0354);
+  memcpy(gCircleAsk[k].left, (const uint8_t*)m + 0x10000 + kCircleBuf[k], CIRCLE_BYTES);
+}
+int CtVmCircleAsked(const uint8_t* w128, int* cx, int* cy, int* r, int* arg) {
+  const int k = w128[0x0153] & 1;                                            // set A is shown while bit 0 is clear
+  if (!gCircleAsk[k].on || memcmp(gCircleAsk[k].left, w128 + 0x10000 + kCircleBuf[k], CIRCLE_BYTES)) return 0;
+  *cx = gCircleAsk[k].cx; *cy = gCircleAsk[k].cy; *r = gCircleAsk[k].r; *arg = gCircleAsk[k].arg;
+  return 1;
+}
 // C0/2214-225F (the open) and C0/226F-22BA (the close): the window's shadows, the circle's parameters from $013A/$013B/
 // $013C, `TSB $28` #20 (HDMA channel 5 on), the buffer by $0153, and `LDA #00 / JSL C3/0008`.
 static void ctIrisBuild(Mem* m) {
@@ -184,7 +206,7 @@ static void ctIrisBuild(Mem* m) {
   w8(m, 0x7E0128, r8(m, 0x7E0128) | 0x20);
   uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 223E LDA $53 / BEQ
   w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
-  ctIrisCircle(m, 0x00);
+  ctCircleBuild(m, 0x00);
 }
 static void ctIrisStep(Mem* m) {
   int st = r8(m, 0x7E0139);
@@ -221,7 +243,7 @@ static void ctColCircleBuild(Mem* m) {
   w8(m, 0x7E0128, r8(m, 0x7E0128) | 0x20);                                  // 235B TSB $28
   uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 235F LDA $53 / BEQ
   w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
-  ctIrisCircle(m, 0x01);                                                     // 237B LDA #01 / JSL C3/0008
+  ctCircleBuild(m, 0x01);                                                    // 237B LDA #01 / JSL C3/0008
 }
 static void ctLineClose(Mem* m);   // C0/23E2 (below, with the quad)
 void ctColCircleFrame(CtScene* sc) {
@@ -264,7 +286,7 @@ void ctFixedCircleFrame(CtScene* sc) {
   }
   uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 255B / 25E0 LDA $53 / BEQ
   w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
-  ctIrisCircle(m, 0x00);                                                     // 2577 / 25FC LDA #00 / JSL C3/0008
+  ctCircleBuild(m, 0x00);                                                    // 2577 / 25FC LDA #00 / JSL C3/0008
   if (st == 7 || st == 9) w8(m, 0x7E0139, (uint8_t)(st + 1));                // 257D / 2602 CMP #07|#09 / BNE / INC $39
   else w8(m, 0x7E0139, 0);                                                   // 2586 / 260B STZ $39
 }
