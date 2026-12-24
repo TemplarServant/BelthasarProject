@@ -1046,6 +1046,54 @@ picture 0 px (port -1). Pictures sampled along the four legs with both fixes in 
 131, all 0 px but one -- f3810 of 137z, 4004 px, the walk after the exchange, whose return is two frames late in the port
 (the song's upload, the timing class). No port error in 137x-137z.
 
+**The Rainbow Shell** (137aa-137ag, 2026-12-23, #36), from 137z's end, written on the rule's cartridge. The flags are the
+scripts' own (`65 nn` sets a bit of `$7F00xx`, of `$7F01xx` with bit 7).
+
+`137aa_tomas_grave` (8975 frames): Choras. In 600 A.D. Toma (0BC) leaves his Pop with the party (item E3, `$7F01A0` bit 1);
+in 1000 A.D. it is poured on his grave on the western cape (03F): his ghost shows the Giant's Claw on the map of 600 A.D.
+(`$7F01A3` bit 7), and the Speed Tab beside the grave is taken. **SAME** on both
+clocks, the end picture 0 px (port -1).
+
+`137ab_giants_claw` (8226 frames): 600 A.D. and the Epoch beside the cave (0C3); Crono for Lucca with Y, a Shelter. Toma's
+note, the buried Tyrano Lair's hall (129) with its lines, and the first ambush of 0C3. **SAME** on both
+clocks, the end picture 0 px (port +0).
+
+`137ac_rust_tyrano` (28964 frames): the pits of 06E, 0C4 and its Power Tab, 128, the plate and the switches of 06D, and the
+Rust Tyrano in 0C5, won with Crono's and Magus's techs (two Full Ethers and an Elixir); the shell behind it (`$7F01AF`
+bit 1). **SAME** on both
+clocks, the end picture 0 px (port +0).
+
+`137ad_guardia_trial` (13963 frames): the scene the shell calls brings the party to the King of 600 A.D. (078), who keeps it
+(`$7F00A1` bit 6); the Epoch to 1000 A.D., Marle for Robo (the court's door asks for her), a Shelter; Guardia Castle and the
+trial's first sitting (1B6), Marle put out of it (`$7F0069` = 2). **SAME** on both
+clocks, the end picture 0 px (port -2).
+
+`137ae_shell_in_the_basement` (18431 frames): the treasury (01A): the guards' ambush (`$7F0050` bit 3), the Naga-ettes' fights
+and three chests; the basement (1B8): three chests, its ambush, the shell and Queen Leene's letter, the Prism Shard (item D8,
+`$7F00A2` bit 7); back up to the court's door. **SAME** on both clocks, the
+end picture 0 px (port +0).
+
+`137af_yakra_xiii` (29495 frames): the court again: the Chancellor is Yakra XIII (op D8 94 C0), beaten; the King and Marle
+(`$7F0050` bit 6), then Melchior in the throne room (015, `$7F00A7` bit 6). **SAME** on both clocks, the
+end picture 0 px (port +0).
+
+`137ag_prism_dress` (11304 frames): Melchior in the basement: the Prism Dress of the shell (`$7F006D` bit 5), the Prism Specs and
+the Rainbow of the Sun Stone; the Yakra Key off the court's floor (item E1, `$7F0050` bit 7) and the true Chancellor out of the
+chest in 1E8 (`$7F00A7` bit 7); out to 1F0. **SAME** on both clocks, the
+end picture 0 px (port +0).
+
+Pictures every 120-250 frames inside the legs, on the cartridge's clock; what was not 0 px:
+
+- 137ab f1800 and f3000 (23,247 and 24,725 px): a port error, issue 451. After a menu C2/2C9E puts `$7E:A916` back at A925 and
+  the port's own copy stayed where the walk had left it: 600 A.D.'s mist on other lines. 0 px with its fix (its own branch).
+- 137ad f120 (2,048 px): the light over the shell in 0C5, only when the port is seeded at the leg's start. Played on from
+  137ac's start the pictures are 0 px (137ac's f28984, f29024 and f29054, past its end).
+- 137ad f5280 (2,998 px): timing, the return from the overworld's menu one frame short in 1000 A.D. (menu2_overworld_entry.md,
+  "Open"): `$24` and the sea are a pass ahead under a fade that stands on the same frame.
+- 137af f21900-f22460 (574 px each): a port error, issue 456. Yakra XIII's last blow fells Marle and he dies on it; the port
+  drew her fallen cells with the tiles of the pose before, CF/E510's upload (`$A118`) missing. 0 px with its fix (its own branch).
+- 137ag f5280-f5880 (1-110 px) and f9000, f9240 (82 px): timing, the torches: `$051D` is two to five runs ahead in the port.
+
 `137i_retinite` (the same fight with the route's own party, another session's leg, #306; 37771 frames, from 137h's end, 2026-12-17): the boxes on arrival (Magus: "...?"), right toward the
 bones, Retinite's scene and the fight. The three: the core 3A (1000 HP) and the halves B5/B6 (4800/5000 HP). Their
 records (CC/4700 + id*23) null every element (rec+16..19 = 00: C1/EF39's zero divisor) and carry a physical defence of
