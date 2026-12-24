@@ -91,6 +91,7 @@
 #include "field_menu.h"
 #include "tables/ct_charbase.h"
 #include "field_setup.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
+#include "field_state.h"   // owCurtainFill
 #include "field_ram.h"
 #include "field_tests.h"
 #include "battle_ram.h"

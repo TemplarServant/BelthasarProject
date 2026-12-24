@@ -99,6 +99,7 @@
 #include "tables/ct_ng_pan.h"
 #include "tables/ow_era_placard.h"
 #include "field_worldloop.h"
+#include "field_state.h"   // owCurtainFill
 #include "world_ram.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
