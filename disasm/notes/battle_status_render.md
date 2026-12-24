@@ -912,8 +912,9 @@ Pinned: `fight-berserk-colours-vs-rule-cartridge` (`tools/berserk_colour_cmp.py`
 faults; `battle-sim-sweep-before-a-counter-down-the-list-vs-rule-cartridge`, two; `$A118` counted twice, `leg-window-doomed-pc-pose-vs-cartridge`.
 Not provable by a picture: C1/852F's own C1/B575. C1/853E goes on to C1/860A on the same frame, whose C1/883D runs C1/B575 again.
 
-**Seen and not changed.** After Magus fells the whole party the scenery's flames differ, 152-342 px, without the status too and in the
-build before. In GATO's fight his facing `$96E1` turns back 20 frames early at one action's opening (f950 for f970), with the old rule too, 0 px.
-After GATO's fall the pictures part from about f2185, at the exit; it was taken for the exit's known 1-2 frames and not looked into.
-A corpse whose routine ran before the counters (C1/B762) is drawn once more, for one frame, as the counter opens (a Hetake at f1421 of the
-last fight above, 174 px of the half-size picture), with or without the status.
+**Seen and not changed.** In GATO's fight his facing `$96E1` turns back 20 frames early at one action's opening (f950 for f970), with the
+old rule too, 0 px. A corpse whose routine ran before the counters (C1/B762) is drawn once more, for one frame, as the counter opens (a
+Hetake at f1421 of the last fight above, 174 px of the half-size picture), with or without the status.
+**Not differences.** The scenery's flames after Magus fells the party (152-342 px) and the pictures past a fight's exit: they were compared
+at the fight's picture lag (1), and the field's is 2 (battle_picture_lags.md sec. 3). At 2, 0 px on f1001-f1200 there and on f2576-f2624
+after GATO's fight won.
