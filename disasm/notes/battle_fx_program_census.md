@@ -208,7 +208,7 @@ programs, how many contain it; `PC acts` = of the 79 PC actions that run program
 | F5 | CD/17FF | 2 | no | 1 | 0 | $CD46 := b (the layer mask of 93/9B/9D-A0) |
 | F6 | CD/17E5 | 2 | no | 1 | 0 | branch back by b while $CE10 == 0, then STZ $CE10 (waits for 80 19) |
 | F7 | CD/17DF | 2 | no | 0 | 0 | $CE0E := b (unused) |
-| F8 | CD/17BE | 3 | no | 1 | 0 | colour b1 := colour b0 on both pages ($2000/$2200) |
+| F8 | CD/17BE | 3 | yes | 1 | 0 | colour b1 := colour b0 on both pages ($2000/$2200) |
 | F9 | CD/17A9 | 3 | no | 0 | 0 | WRAM byte at word(b1,b2) := b0 -- reads 3 operand bytes but spans 3 (overlap; unused) |
 | FA-FF | -- | -- | -- | 0 | 0 | not handlers: CD:16B5 ends at F9 (FA..FE = handler code bytes); FF = end of slot (CD/1691) |
 
@@ -998,3 +998,15 @@ stood (the "port left / drew" sentences are the history of the fix the block doc
     then `CPX #0010`: the slot at $10 takes `$CA60,X = $CA54,X - $CA80,X`, every other one adds.
   It reads no operand of its own; the runner's INY pair moves past a byte either way.
   ```
+
+## Op F8: a colour copied (CD/17BE, 2026-12-24)
+
+`F8 a b`: colour `b` := colour `a`, the base page `$2000` and the live page `$2200` each from itself (CD/17CD-17D6), `INC $40`.
+One program has it, 8E (D1:67D5), and one action names 8E: the enemies' tech A5, the third section of enemy CB's turns (CC/BC46,
+loc 1DB; the message "Engaging main body"). The divider is 3: `83 02 / F8 61 4F 7F / F8 62 4F 7F ... 6F ... 61 / 84 / FF` runs
+colour 4F through 61-6F and back, three rounds of 29 steps, 3 frames each: 261 frames, which A5's script waits for (`22 1B 00`).
+
+MEASURED (gato_wait, `battle_sim fight CB`, CB's action pointer `$B1E2` / `$B1F2` put on CC/BC46 at f352, between his
+eval and his turn, on both sides): the program runs f395-f658 and the action ends on f680. The port stopped at the first F8:
+f395-f397, f419. With the op: the same frames, 698 of 698 pictures, the fight goes on alike. Check `battle-fx-op-f8-turns-a-colour-vs-rule-cartridge`.
+Not run in 1DB itself.

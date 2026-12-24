@@ -26,6 +26,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   came up as loose blocks of the world, or with blocks at the sides. Their sides are black, and they move at the game's own
   rate (#473). With the frames between on, the world breaks into blocks as the map opens and closes, as it does without them.
 
+### Battle
+- Lavos's inner form: its tech "Engaging main body" lasts as long as on the cartridge and turns its colour; it ended
+  four seconds early, with nothing on the screen.
+
 ## [0.38.0-preview] - 2026-12-24
 
 The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.
