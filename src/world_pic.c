@@ -657,6 +657,8 @@ int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t*
   const CtFrameWorldMap* mp = N->map; const CtFrameWorldView* vw = &N->view; const CtFramePalette* fp = N->pal;
   int dcx = owWrapD(cur->camX - prev->camX, 1536), dcy = owWrapD(cur->camY - prev->camY, 1024);
   if (abs(dcx) > 32 || abs(dcy) > 32) return 0;
+  // (a mosaic's blocks are the screen's, not the map's: this drawer has none, so the caller moves the frame as it was drawn)
+  if (owMosaicOn(N->lines, 0) || owMosaicOn(N->lines, 1) || owMosaicOn(N->lines, 2)) return 0;
   const double tt = t / 256.0, back = 1.0 - tt;
   const int W = w1 * k, H = CAMH * k, X0k = vw->X0 * k;
   double o2x = cur->o2x - back * (cur->o2x - prev->o2x), o2y = cur->o2y - back * (cur->o2y - prev->o2y);

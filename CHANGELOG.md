@@ -12,7 +12,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ### Field
 - With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn right: they came
-  up as loose blocks of the world, or with blocks at the sides. Their sides are black, and they move at the game's own rate (#473).
+  up as loose blocks of the world, or with blocks at the sides. Their sides are black, and they move at the game's own rate (#473). With the
+  frames between on, the world breaks into blocks as the map opens and closes, as it does without them.
 - The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
   over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
   The same holds for the captions of scenes 026, 03C, 056, 05F, 0F0, 0FC, 10E and 1CC, which came and went a frame late, and

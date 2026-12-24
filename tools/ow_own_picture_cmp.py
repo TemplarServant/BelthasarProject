@@ -13,6 +13,12 @@ the stretch the screen is up, the frames without an NMI around it included:
 
     ow-own-picture: <screen> <mode> <w>x<h>: <n> frames f<a>-f<b>, <d> px of the view differ, <s> px of the sides are not black
 
+And the turns, frame by frame with the frames between on: the world's last frames, the screen's first and last ones and the
+world's first ones after it. A frame of the screen or a black one is exact; a world's differs only by what is part of its
+way between two frames, its sprites and its clouds (the most of any frame, in the 4x picture's pixels):
+
+    ow-own-picture: <screen> turns: <n> frames of the screen or black, <d> px differ; <n> of the world, at most <m> px
+
 `lit`: the frames whose picture is not black (a stretch of black frames would prove nothing).
 """
 import os
@@ -90,6 +96,17 @@ def grade(screen, tmp):
         return
     a, b = int(m.group(1)) + 1, int(n.group(1)) + int(n.group(2))
     frames = sorted({a + round(k * (b - a) / (FRAMES - 1)) for k in range(FRAMES)})
+    w0 = b + 3                                       # the world's first frame after the screen's last black one
+    turns = [*range(a - 32, a + 3), *range(a + int(m.group(2)) - 3, a + int(m.group(2)) + 6), *range(b - 40, b - 28), *range(b - 2, w0 + 34)]
+    turns = sorted(set(turns))
+    _, ref = run(screen, tmp, 'off', {}, turns)
+    _, got = run(screen, tmp, 'turns', {'interpolation': 1}, turns, 128)
+    px = {f: int((p != ref[f].repeat(4, 0).repeat(4, 1)).any(2).sum()) for f, p in got.items()}
+    own = [px[f] for f in px if a - 2 <= f < w0]
+    world = [px[f] for f in px if not a - 2 <= f < w0]
+    print('ow-own-picture: %s turns: %d frames of the screen or black, %d px differ; %d of the world, at most %d px'
+          % (screen, len(own), sum(own), len(world), max(world)))
+    del ref, got
     _, ref = run(screen, tmp, 'off', {}, frames)
     lit = sum(bool(p.any()) for p in ref.values())
     print('ow-own-picture: %s off: %d frames f%d-f%d, %d lit' % (screen, len(ref), a, b, lit))

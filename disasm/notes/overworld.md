@@ -149,6 +149,7 @@ Detail that stood as comments in `src/host_world.c`; the code keeps the ROM refe
   of the walkable world, which the frame goes on composing under them. The widescreen's sides and the frames between are
   made from that world's parts, so neither is drawn there: the sides are black, as the extra lines are
   (`fieldTallWorldOn`), and the frame is shown still. The frames without an NMI around them (`owOff`) are the same.
+  The world's mosaic, as the map opens and closes: `owRasterNative` has none, so such a frame is moved as it was drawn.
   `tools/ow_own_picture_cmp.py` (issue #473).
 * **The entry song (`worldEnterSong`, `worldIntroLoaderSong`).** A location >= $1F0 goes straight to the world engine
   (C0/0066 `CPX #01F0 / BMI / JML C2:0000`). C2/2C50 seeds $02AE from the field's $29AE; C2/2F0F, unless $7F01ED != 0,
