@@ -59,7 +59,8 @@ typedef struct CtSceneLayers {
   int cut, cutL, cutR;                     // (host, widescreen) `beyond` ends on the left (cut bit 0) left of map column
                                            //   cutL, on the right (bit 1) from cutR on: field.c fieldSteamCovers past the margins
 } CtSceneLayers;
-int CtFieldSceneLayers(void* h, CtSceneLayers* out);   // 1 = filled (built on demand, again after each bake)
+int CtFieldSceneLayers(void* h, CtSceneLayers* out);   // 1 = filled (built on demand, what changed of them again after each bake)
+void CtFieldSceneLayersForget(void* h);            // the pictures were written over: the next bake makes them all again
 int CtFieldSceneLayerOffsetsBaked(void* h, int* o2x, int* o2y, int* o3x, int* o3y);   // the offsets the bake drew at
 // The map header's layer-scroll bytes md[1..3] (0 when the pack predates them).
 int   CtFieldSceneMapHeader(void* h, uint8_t* md1, uint8_t* md2, uint8_t* md3);
