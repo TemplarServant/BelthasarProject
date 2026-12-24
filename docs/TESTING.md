@@ -4269,6 +4269,11 @@ load brings it to `$2993`; the field also makes one on the Config screen (party3
 changes in the same order, within a menu pass, which is the port's offset under the factory's map too. A re-pin is right only
 when a drive changes. The table of readers: disasm/notes/pad_readers.md.
 
+### start-pause-under-the-widescreen-and-the-frames-between (`python tools/pause_mods_check.py walk forest action`)
+
+The pause with the 16:9 widescreen and the frames between on, the port alone: from its second frame on one picture at t = 0, 128 and
+256 of every slot, and the sides at the view's half brightness. disasm/notes/start_pause.md, "Under the mods".
+
 ### start-pause-on-the-field / -in-a-fight-vs-rule-cartridge (`python tools/start_pause_cmp.py field|fight`)
 
 Start's pause, port against the rule's cartridge: the watched bytes on every frame and the pictures on the frames sampled, from

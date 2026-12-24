@@ -5661,6 +5661,7 @@ static int battleBootResumeFrame(const CtBattleHost* h) {
 // band's seed and the compose's first store of the OAM mirror (CF:EB60). Before it the screen keeps the field's OAM.
 // The fight's NMI (D1/E77C, from C1/0000's CD/0000 on) while `$7E` = 0: CD/0C95 -> CD/09F1, no C2/8002 and no CD/0340. Asked
 // before the frame's tick. pad_readers.md.
+int CtBattlePaused(const CtBattleHost* h) { return h && h->mem && h->mem[BR_PAUSED]; }
 int CtBattleNmiDeaf(const CtBattleHost* h) { return h && !h->bootPostPending && h->frames + 1 < battleBootBandArm(h); }
 int CtBattleBootArmFrame(const CtBattleHost* h) { return h ? battleBootBandArm(h) : 0; }
 // ...the fight's own NMI installed (D1/F1B0, the module's third tick): until then the field NMI C0/EA63 still runs.

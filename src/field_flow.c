@@ -408,6 +408,7 @@ int fieldWidePaintKey(const FieldMain* fm, int o, int ay) {
   return (fieldPrioLayer(CtSceneActorPrio(fm->f.vm, o)) * 1024 + band) * 128 + link;
 }
 void fieldWideLatchFrame(FieldMain* fm) {
+  if (fm->menuPhase == MENU_PHASE_PAUSE) return;    // (the Start pause holds the loop: the sides' objects stand as they were)
   g_sideObjs.n = 0;
   static int mods;                                 // (an option was on: turned off, the rows are not followed. A fight only stops them)
   if (hostWideW() <= CAMW && hostPicH() <= CAMH) { if (mods) objRowsReset(); mods = 0; }

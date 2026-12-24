@@ -51837,8 +51837,8 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "  const int held = fm->modObjsHeld; ",
-          "replace": "  const int held = 0; ",
+          "find": "  const int held = fm->modObjsHeld || ",
+          "replace": "  const int held = 0 && fm->modObjsHeld || ",
           "why": "a figure across the view's last line is torn: its lower part, in the extra lines, steps"
         },
         {
@@ -71116,6 +71116,8 @@
       "expect": [
         "start-pause: fight idle: paused f669-730, 475 frames, 0 differ, 20 pictures, 0 differ",
         "start-pause: fight action: paused f747-788, 529 frames, 0 differ, 16 pictures, 0 differ",
+        "start-pause: fight blow: paused f747-788, 909 frames, 0 differ",
+        "start-pause: fight blow2: paused f777-818 f833-843, 964 frames, 0 differ",
         "start-pause: fight held: paused f669-738, 459 frames, 0 differ",
         "start-pause: fight boot: paused f311-331 f353-373 f395-415 f437-456, 146 frames, 0 differ",
         "start-pause: fight wake: paused never, 151 frames, 0 differ",
@@ -71178,6 +71180,59 @@
         }
       ],
       "notes": "disasm/notes/start_pause.md. GATO's fight (tools/battle_ab.py's fixture), the pad a frame ahead (CT_WS_BATTLE_LEAD). A re-pin is right only when a drive changes."
+    },
+    {
+      "name": "start-pause-under-the-widescreen-and-the-frames-between",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/pause_mods_check.py",
+        "walk",
+        "forest",
+        "action"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram",
+        "saves/battle_re/gato_wait.state",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/battle_ab.py",
+        "tools/button_map_cmp.py",
+        "tools/start_pause_cmp.py",
+        "tools/pause_mods_check.py"
+      ],
+      "expect": [
+        "pause-mods: walk: paused f48-89: 41 frames x 3 moments, 1 pictures, last change none; wide 398: 1 pictures; half brightness: middle 0 px off, sides 0 px off of 29962 lit",
+        "pause-mods: forest: paused f301-342: 41 frames x 3 moments, 1 pictures, last change none; wide 398: 1 pictures; half brightness: middle 0 px off, sides 0 px off of 29962 lit",
+        "pause-mods: action: paused f747-788: 41 frames x 3 moments, 1 pictures, last change none; wide 398: 1 pictures; half brightness: middle 35 px off, sides 0 px off of 0 lit"
+      ],
+      "pin": [
+        "^pause-mods: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "With the 16:9 widescreen and the frames between on, a Start pause is one still picture, at half brightness out to its sides, on the field and in a fight",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "  if (fm->menuPhase == MENU_PHASE_PAUSE) return;    // (the Start pause",
+          "replace": "  // (the Start pause",
+          "why": "an object the sides alone show goes on walking on the spot in the pause (walk, the wide pictures)."
+        },
+        {
+          "file": "src/field.c",
+          "find": "  if (!hostPauseHold(cur, &g_motBuf[g_motIdx ^ 1])) CtMotFit(cur);",
+          "replace": "  CtMotFit(cur);",
+          "why": "the continuous places slide on to the drawn ones for five frames after Start (walk)."
+        },
+        {
+          "file": "src/field.c",
+          "find": "          if (bbr < 15 && g_frameScreen.over != 2) ",
+          "replace": "          if (bbr < 15) ",
+          "why": "a fight's sides take $2100 twice: a quarter of the light beside a half (forest)."
+        }
+      ],
+      "notes": "disasm/notes/start_pause.md, \"Under the mods\". The port alone: the mods have no cartridge. `middle 35 px off` in `action` is the damage number, which moves on the frame before the pause's picture and on the one after it: neither lit frame has it where the pause has."
     }
   ],
   "excluded": [

@@ -12,7 +12,8 @@ Every drive presses Start, lets the pause stand with buttons pressed meanwhile, 
          side) is held across it. `action`: while a blow's damage number moves. `held`: Start held down pauses once. `boot`:
          Start pressed over and over from the fight's first frames: the band's arrival decides when it is first obeyed
          ($CE16). `demo`: a demo's flag (bit 5 of $CD27, poked on both sides) refuses it. `victory`: in the cheer, on the first
-         box and after it (GATO's last hit point poked on both sides). `wake`: a different key on every frame across the
+         box and after it (GATO's last hit point poked on both sides). `blow`, `blow2`: a pause inside a blow (two in the second),
+         followed through the hit, the blow's end and the enemy's answer: hit points, roll cursors ($26, $B3E6), $A013. `wake`: a different key on every frame across the
          two ends of the stretch where the fight's NMI reads no pad ($7E = 0, CD/09F1): pad_readers.md.
 
 The watched bytes are compared on every frame, the pictures on the frames named (the port's frame f is the cartridge's f + 2
@@ -35,6 +36,7 @@ FIELD = [(0x0407, 1), (0x0400, 3), (0x0119, 1), (0x0111, 1), (0x011F, 1), (0x012
 DOOR = [(0x0407, 1), (0x0400, 3), (0x0119, 1), (0x0100, 2)]   # (the load's own bytes are not this tool's)
 FIGHT = [(0x0407, 1), (0x0400, 3), (0x01F8, 1), (0xCD02, 1), (0xCE16, 1), (0xBB00, 1), (0xCA24, 1), (0xCCEA, 4), (0x00EE, 2),
          (0x1E00, 2), (0x95DB, 4), (0x99CF, 1), (0xA013, 1), (0xCA21, 1), (0xCD27, 1), (0x007C, 2)]
+BLOW = FIGHT + [(0x5E30 + 0x80 * c, 4) for c in range(11)] + [(0x0026, 1), (0xB3E6, 1)]   # every hit point, the two roll cursors
 
 PARTY3 = ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130, {})
 CHOICE = ('saves/field_re/s439_marle_choice_lake.state', 'saves/field_re/s439_marle_choice.lakewram', 439, {})
@@ -68,6 +70,8 @@ PLACES = {
         'idle': (GATO, [('confirm', 8), ('-', 660), START, ('-', 30), ('down', 2), ('-', 14), ('party', 14), ('party+Start', 2), ('party', 4), ('-', 40)],
                  FIGHT, 300, range(664, 744, 4)),
         'action': (GATO, attack(70), FIGHT, 300, range(742, 806, 4)),
+        'blow': (GATO, attack(70)[:-1] + [('-', 420)], BLOW, 300, ()),
+        'blow2': (GATO, attack(100)[:-1] + [('-', 12), START, ('-', 9), START, ('-', 420)], BLOW, 300, ()),
         'held': (GATO, [('confirm', 8), ('-', 660), ('Start', 60), ('-', 10), START, ('-', 20)], FIGHT, 300, ()),
         'boot': (GATO, [('confirm', 8), ('-', 260)] + [START, ('-', 19)] * 9, FIGHT, 310, ()),
         'wake': (GATO, [('confirm', 8), ('-', 206)] + KEYS[:14] + [('party', 8), ('-', 36)] + KEYS[:3] + [('Start', 2)] + KEYS[5:12] + [('party', 30), ('-', 60)],

@@ -67,6 +67,20 @@ Port: `src/battle.c` battlePauseFrame. battleTickBody ends at the compose, the s
 loop's iteration, held back by the press's frame and run by the one that ends the pause. In an action the script is still
 ticked with the service half, so it is one step ahead of the cartridge's while the pause stands; nothing on the screen shows it.
 
+## Under the mods (2026-12-24)
+
+The widescreen and the frames between are the port's own, so nothing of this is in the ROM: the rule is that the pause holds what
+they add as it holds the rest. Three things did not stand:
+
+- an object only the widescreen's sides (or the display's extra lines) show has its own animation clock, which ran on
+  (`fieldWideLatchFrame`, `fieldTallObjsFill`: held with the loop now);
+- the frames between place the camera and the figures a fraction behind the drawn frame, and slid on for five frames after
+  Start (`hostPauseHold` in src/field.c keeps the places of the pause's first frame);
+- a fight's sides took `$2100` twice, a quarter of the light beside the view's half; any fade of a fight had it.
+
+`python tools/pause_mods_check.py`: the picture at three moments of every frame's slot, 4x, and the wide picture. One picture in
+every pause, half brightness in the sides. The extra lines' hold is read in the code, not measured.
+
 ## Measured
 
 `python tools/start_pause_cmp.py field|fight`: every watched byte on every frame and every picture compared, 0 differ (walking,

@@ -1208,6 +1208,19 @@ static void hostFrameDone(int interp) {
   g_motIdx ^= 1;
   hostSeqNext(interp);
 }
+// The Start pause and the frames between (a mod): the continuous places trail the drawn ones and would go on to them for a few
+// frames. From the pause's second frame on they stay where its first had them; CtMotFit goes on from there after it.
+int g_hostPaused;
+static int hostPauseHold(CtMotFrame* cur, const CtMotFrame* prev) {
+  static int was; const int hold = g_hostPaused && was && cur->valid && prev->valid && cur->nspr == prev->nspr && cur->scene == prev->scene;
+  was = g_hostPaused;
+  if (!hold) return 0;
+  cur->qFrac = prev->qFrac;
+  cur->q2x = prev->q2x; cur->q2y = prev->q2y; cur->q3x = prev->q3x; cur->q3y = prev->q3y; cur->qbx = prev->qbx; cur->qby = prev->qby;
+  cur->qcx = prev->qcx; cur->qcy = prev->qcy;
+  memcpy(cur->qsx, prev->qsx, sizeof cur->qsx); memcpy(cur->qsy, prev->qsy, sizeof cur->qsy);
+  return 1;
+}
 void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   static int frameNo = INT_MIN;
   if (frameNo == INT_MIN) frameNo = g_presentFrame0;
@@ -1226,7 +1239,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
     if (pt) printf("present: f%d w%d motion %d title %d\n", frameNo, w, motion, g_hostTi != NULL); }
   CtMotFrame* cur = &g_motBuf[g_motIdx];
   if (!motion || cur->w != w) cur->valid = 0;
-  CtMotFit(cur);                                   // the self-scrolling layers' continuous offsets
+  if (!hostPauseHold(cur, &g_motBuf[g_motIdx ^ 1])) CtMotFit(cur);   // the self-scrolling layers' continuous offsets
   { static int nc = -1; static long ncFrames, ncBad, ncPx; static int ncDumped;   // CT_NATIVECHECK=1 (check): the native
     static int ncFrom;                                                         //   drawer at t = 256, 1x == the frame
     if (nc < 0) { const char* e = getenv("CT_NATIVECHECK"); nc = e != NULL; e = e ? strchr(e, '@') : NULL; ncFrom = e ? atoi(e + 1) : 0; }
@@ -3719,8 +3732,8 @@ int main(int argc, char** argv) {
         const int bbr = g_frameScreen.levelOver;                                                         //   arena's sides round the view
         for (int y = 0; y < CAMH; y++) {
           memcpy(g_wide + (size_t)y * g_bwW * 3, g_bwFb + (size_t)y * g_bwW * 3, (size_t)g_bwW * 3);
-          if (bbr < 15)                                  // (the screen's brightness, $2100, as the view takes it: a fight's
-            for (int i = 0; i < g_bwW * 3; i++) {        //  fade left the arena's sides at full light)
+          if (bbr < 15 && g_frameScreen.over != 2)       // (the defeat's level, as the view takes it: a fight's own $2100 is in g_bwFb
+            for (int i = 0; i < g_bwW * 3; i++) {        //  already, and twice left the sides at a quarter in the Start pause)
               uint8_t* q = g_wide + (size_t)y * g_bwW * 3 + i; *q = (uint8_t)(bbr <= 0 ? 0 : *q * bbr / 15); }
           if (g_bwX == g_bwXc) { memcpy(g_wide + ((size_t)y * g_bwW + g_bwX) * 3, fm->fb + (size_t)y * CAMW * 3, (size_t)CAMW * 3); continue; }
           // (the camera stopped at the room's edge: the world -- the arena, the fighters -- where it stands, the boxes and
@@ -3759,6 +3772,7 @@ int main(int argc, char** argv) {
         g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
       } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
         g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
+      g_hostPaused = fm->battlePhase ? CtBattlePaused(&fm->liveHost) : fm->menuPhase == MENU_PHASE_PAUSE;
       hostPresentMot(fm->pr, shown, shownW, fm->mot->valid); }
     // The overlay machine's end, in its own frame. The title's exit fade $7E:34C2 and every other entry's plain fade
     // $7E:34E3 end the same way: `INC $00` in the NMI that took the brightness to 0, and the main loop at $7E:3026
