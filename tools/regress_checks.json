@@ -1250,14 +1250,16 @@
         "no-memory: untouched run exit 0",
         "map buffer asked for 1 time(s)",
         "no-memory: PASS: 0 of the refused runs left without telling",
-        "no-memory: a location that is not in the data: told (exit 5)"
+        "no-memory: a location that is not in the data: told (exit 5)",
+        "no-memory: a save over a file: written",
+        "no-memory: the save file after a refusal: 0 torn, 0 without telling"
       ],
       "pin": [
         "^no-memory: "
       ],
       "tier": "full",
       "timeout_s": 900,
-      "notes": "The system refuses a block a room, a fight or a decompression cannot do without (src/ct_need.h: CT_ALLOCFAIL=n refuses the nth): the game says so, writes ct_crash.txt and leaves with exit code 5. Until 2026-12-24 it closed with exit code 0 and no word when a room's map was refused (field_flow.c's `running = 0`), or crashed on the freed map. Refused one at a time over the demo's first rooms and its fight, plus the first three blocks of each room; then a location missing from the data (CT_LOADFAIL). The map's buffer is asked for once, at the first room, not at every room of another size.",
+      "notes": "The system refuses a block a room, a fight or a decompression cannot do without (src/ct_need.h: CT_ALLOCFAIL=n refuses the nth): the game says so, writes ct_crash.txt and leaves with exit code 5. Until 2026-12-24 it closed with exit code 0 and no word when a room's map was refused (field_flow.c's `running = 0`), or crashed on the freed map. Refused one at a time over the demo's first rooms and its fight, plus the first three blocks of each room; then a location missing from the data (CT_LOADFAIL). The map's buffer is asked for once, at the first room, not at every room of another size. Last, a save over a file already there (Crono's room, the overworld, its menu): with each block of that run refused, the file is the old one or the new one whole.",
       "mutations": [
         {
           "file": "src/map_layers.c",
@@ -1288,6 +1290,12 @@
           "find": "SceneData* sd = CtNeed(sizeof(SceneData));",
           "replace": "SceneData* sd = CtNeed(sizeof(SceneData)); if (getenv(\"CT_ALLOCFAIL\")) exit(0);",
           "why": "a room's load that ends the game quietly"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "  if (f) { fwrite(g_sram, 1, sizeof g_sram, f); fclose(f); }\n",
+          "replace": "  if (f) { extern void* CtNeed(size_t); fwrite(g_sram, 1, sizeof g_sram / 2, f); fflush(f); free(CtNeed(64)); fwrite(g_sram + sizeof g_sram / 2, 1, sizeof g_sram / 2, f); fclose(f); }\n",
+          "why": "a block asked for in the middle of the write: refused, the player's file is cut in half"
         }
       ]
     },

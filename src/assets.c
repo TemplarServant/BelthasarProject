@@ -19,10 +19,11 @@ static int needRefused(void) {
   return n == at;
 }
 static void* needAnswer(void* p, size_t bytes) {
+  static int stopping;                          // (once: a handler that needs a block of its own is not called again)
   if (p) return p;
-  if (s_needFail) s_needFail(bytes);
-  fprintf(stderr, "FAIL: no memory left (%lu bytes)\n", (unsigned long)bytes);
-  exit(5);
+  if (s_needFail && !stopping++) s_needFail(bytes);
+  fprintf(stderr, "FAIL: no memory left (%lu bytes)\n", (unsigned long)bytes); fflush(stderr);
+  _Exit(5);
 }
 void* CtNeed(size_t bytes) { return needAnswer(needRefused() ? NULL : malloc(bytes ? bytes : 1), bytes); }
 void* CtNeedZero(size_t count, size_t size) {

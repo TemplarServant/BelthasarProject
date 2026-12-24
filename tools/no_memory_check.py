@@ -7,6 +7,7 @@ Belthasar plays the demo's first rooms and its fight. src/ct_need.h's blocks -- 
 cannot do without -- are counted (CT_ALLOCFAIL=0), then refused one at a time (CT_ALLOCFAIL=n), at points spread over the
 whole run and at the first blocks of every room. Each refused run must end with exit code 5, the reason on its output and
 in ct_crash.txt. Then a location that is not in the data (CT_LOADFAIL), and the map's buffer, which must be asked for once.
+Last, a run that saves over a file already there: each of its blocks refused, the file must be the old one or the new one whole.
 """
 import argparse
 import os
@@ -30,6 +31,42 @@ def play(frames, **env):
                             str(frames)], cwd=d, env=e, capture_output=True, text=True, errors='replace', timeout=600)
         p = os.path.join(d, 'ct_crash.txt')
         return r.returncode, r.stdout + r.stderr, open(p, encoding='utf8', errors='replace').read() if os.path.exists(p) else ''
+
+
+# From Crono's room to the overworld, its menu, and a save on the first slot (regress: field-save-overworld-position).
+SAVE_WALK = 'd:20,n:90,l:180,n:20,m:1,n:48,l:1,n:8,a:1,n:20,a:1,n:40,a:1,n:60'
+OLD_FILE = bytes(range(256)) * 32                 # the player's file before: any 8 KB the game never writes
+
+
+def save(**env):
+    """(exit code, output, the save file afterwards) of a run that saves over a file already there."""
+    with tempfile.TemporaryDirectory(prefix='nomem') as d:
+        srm = os.path.join(d, 'player.srm')
+        with open(srm, 'wb') as f:
+            f.write(OLD_FILE)
+        e = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', TB_AUTOADV='1', CT_SRAM=srm,
+                 CT_SRAM_FRESH='1', **env)
+        r = subprocess.run([EXE, '--assets', os.path.join(ROOT, 'ct_assets.dat'), '--scene', '1', '--at', '176', '216',
+                            '--selftest', '--frames', '638', '--walkscript', SAVE_WALK], cwd=d, env=e, capture_output=True,
+                           text=True, errors='replace', timeout=300)
+        with open(srm, 'rb') as f:
+            return r.returncode, r.stdout + r.stderr, f.read()
+
+
+def save_check(jobs):
+    """Every block of a run that saves refused in turn: the file is the one before or the new one whole, nothing between."""
+    rc, out, new = save(CT_ALLOCFAIL='0')
+    total = max([int(n) for n in re.findall(r'^ctneed: (\d+)', out, re.M)] or [0])
+    wrote = rc == 0 and len(new) == len(OLD_FILE) and new != OLD_FILE
+    with ThreadPoolExecutor(jobs) as ex:
+        got = list(ex.map(lambda n: save(CT_ALLOCFAIL=str(n)), range(1, total + 1)))
+    torn = sum(g[2] not in (OLD_FILE, new) for g in got)
+    silent = sum(g[0] != STOP_EXIT or REASON not in g[1] for g in got)
+    before = sum(g[2] == OLD_FILE for g in got)
+    print('no-memory: a save over a file: %s; %d blocks refused one at a time, %d before it was written'
+          % ('written' if wrote else 'NOT WRITTEN', total, before))
+    print('no-memory: the save file after a refusal: %d torn, %d without telling' % (torn, silent))
+    return wrote and total and not torn and not silent
 
 
 def main():
@@ -67,7 +104,8 @@ def main():
     good = rc2 == STOP_EXIT and said in out2 and said in crash2
     print('no-memory: a location that is not in the data: %s (exit %d)' % ('told' if good else 'NOT TOLD', rc2))
     print('no-memory: %d blocks refused one at a time, of %d' % (len(points), total))
-    return 0 if not bad and good and rc == 0 and not crash and buffers == 1 else 1
+    safe = save_check(a.jobs)
+    return 0 if safe and not bad and good and rc == 0 and not crash and buffers == 1 else 1
 
 
 if __name__ == '__main__':

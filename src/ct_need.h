@@ -4,7 +4,8 @@
 // it in the middle of a game (every program shares one page file), and a refused block read as a loaded one was a crash, or
 // a game that closed without a word. So these never return NULL: refused, they call the host's handler, which tells the
 // player and leaves (field.c fieldStop), and end the program if it comes back. What can do without its memory (a mod's
-// picture) asks malloc and looks at the answer.
+// picture) asks malloc and looks at the answer. The main thread's only: no parallel loop, nor the sound's thread, loads a room
+// or decompresses.
 #include <stddef.h>
 
 #ifdef __cplusplus
