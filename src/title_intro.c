@@ -87,14 +87,62 @@ static uint16_t ctMulTo(CtTitleIntro* t, uint16_t a, uint16_t b) {
   return fw(t, 5);
 }
 
+// ---- the figures the title's sprites are (not the ROM's: what it draws, by name) ------------------
+// The package a figure is, by name (frame.h CtTitleFigId); the letters' are ctTitleSlidePkg's, in its order.
+static uint16_t figPkg(int id) {
+  switch (id) {
+    case CT_TITLE_FIG_CLOCK_TOP:    return 0x603F;
+    case CT_TITLE_FIG_CLOCK_BOTTOM: return 0x60BC;
+    case CT_TITLE_FIG_HANDS:        return 0x61B4;
+    case CT_TITLE_FIG_1995:         return 0x6186;
+    case CT_TITLE_FIG_SQUARE:       return 0x61A7;
+    case CT_TITLE_FIG_COPYRIGHT:    return 0x61D9;
+    default:                        return ctTitleSlidePkg[id - CT_TITLE_FIG_H];
+  }
+}
+static int figLarge(int id) { return id == CT_TITLE_FIG_COPYRIGHT; }   // $7E:5D32 alone calls C3/0D5E
+const char* CtTitleFigName(int id) {
+  static const char* const name[CT_TITLE_FIGS] = { "clock top", "clock bottom", "H", "R", "O", "N", "O (last)", "hands", "1995",
+                                                   "SQUARE", "copyright" };
+  return id >= 0 && id < CT_TITLE_FIGS ? name[id] : "?";
+}
+static void figAdd(CtFrameTitleFigs* f, int id, int first, int x, int y) {
+  if (f->n >= (int)(sizeof f->e / sizeof f->e[0])) return;
+  CtFrameTitleFig* e = &f->e[f->n++];
+  e->id = (uint8_t)id; e->first = (uint8_t)first; e->count = (uint8_t)(ovlPkg(figPkg(id)) - 1);
+  e->x = (int16_t)x; e->y = (int16_t)y;
+}
+int CtTitleFigsOam(const CtFrameTitleFigs* f, uint8_t oam[CT_FRAME_OAM_BYTES]) {
+  int slot = 0;
+  memset(oam, 0xE0, 0x200); memset(oam + 0x200, 0, 0x20);
+  for (int k = 0; k < f->n; k++) {
+    const CtFrameTitleFig* e = &f->e[k];
+    const int large = figLarge(e->id);
+    uint16_t p = (uint16_t)(figPkg(e->id) + 1);
+    slot = e->first;
+    for (int i = 0; i < e->count && slot < 128; i++, slot++, p += 4) {
+      uint8_t* o = oam + slot * 4;
+      int x = (uint16_t)(ovlPkg(p + 2) + e->x), hi = 0;
+      if (large) { if (x >= 0x100) x = 0x101; hi = 2 | (x >> 8); }   // a 16x16 piece past the edge goes off the screen
+      o[0] = (uint8_t)x; o[1] = (uint8_t)(ovlPkg(p + 3) + e->y);     // (an 8x8 one wraps round)
+      o[2] = ovlPkg(p); o[3] = ovlPkg(p + 1);
+      oam[0x200 + (slot >> 2)] |= (uint8_t)(hi << ((slot & 3) * 2));
+    }
+  }
+  return slot;
+}
+
 // ---- C3/0D0E (8x8) and C3/0D5E (16x16): draw one sprite package into the OAM shadow --------------
 // A package is [count+1][tile, attr, dx, dy] x n. Both drawers append at the $11 cursor and shift
 // the high-table byte at $13 two bits per sprite: 0D0E shifts zeros in from the top (so every
 // sprite it emits is 8x8 with x < 256), 0D5E rotates in the x-high bit and then a set bit (so every
 // sprite it emits is 16x16). After four sprites the byte is full and $13 advances.
-static void ctDrawPkg(CtTitleIntro* t, uint16_t addr, int large) {
+static void ctDrawPkg(CtTitleIntro* t, int id) {
+  const uint16_t addr = figPkg(id);
+  const int large = figLarge(id);
   int n = ovlPkg(addr) - 1;
   uint16_t y = t->cell[CT_TI_C11], x = t->cell[CT_TI_C13];
+  figAdd(&t->figs, id, (y & 0x1FF) >> 2, t->cell[CT_TI_C15], t->cell[CT_TI_C17]);
   uint16_t p = (uint16_t)(addr + 1);
   for (int i = 0; i < n; i++, p += 4) {
     t->oam[(y + 2) & 0x1FF] = ovlPkg(p);
@@ -254,15 +302,15 @@ static void ctTaskSpiral(CtTitleIntro* t) {
 static void ctTaskClock(CtTitleIntro* t) {           // $7E:5D01 -- the clock face, in two halves
   t->cell[CT_TI_C15] = t->cell[CT_TI_C62];
   t->cell[CT_TI_C17] = t->cell[CT_TI_C64];
-  ctDrawPkg(t, 0x603F, 0);
+  ctDrawPkg(t, CT_TITLE_FIG_CLOCK_TOP);
   t->cell[CT_TI_C17] = (uint16_t)(t->cell[CT_TI_C64] + 0x40);
-  ctDrawPkg(t, 0x60BC, 0);
+  ctDrawPkg(t, CT_TITLE_FIG_CLOCK_BOTTOM);
 }
 
 static void ctTaskHands(CtTitleIntro* t) {           // $7E:5D20 -- the clock hands
   t->cell[CT_TI_C17] = 0x64;
   t->cell[CT_TI_C15] = 0x3A;
-  ctDrawPkg(t, 0x61B4, 0);
+  ctDrawPkg(t, CT_TITLE_FIG_HANDS);
 }
 
 // $7E:5D32 -- the copyright block: fourteen 16x16 sprites, and the sequence's own opening timer.
@@ -272,7 +320,7 @@ static void ctTaskCopyright(CtTitleIntro* t) {
   t->cell[CT_TI_C15] = 0x90;
   t->cell[CT_TI_C17] = 0xB0;
   t->anchorLo = (uint8_t)((t->cell[CT_TI_C11] & 0x1FF) >> 2);
-  ctDrawPkg(t, 0x61D9, 1);
+  ctDrawPkg(t, CT_TITLE_FIG_COPYRIGHT);
   t->anchorHi = (uint8_t)(((t->cell[CT_TI_C11] - 1) & 0x1FF) >> 2) + 1;   // (host mod: the slots it drew)
   t->cell[CT_TI_C72]--;
   if (!t->cell[CT_TI_C72]) { listDel(t->task, 16, T_COPY); return; }
@@ -288,16 +336,16 @@ static void ctTaskLetters(CtTitleIntro* t) {
     if (v >= t->tgt[i]) v = t->tgt[i];
     t->slide[i] = v;
     t->cell[CT_TI_C15] = (uint16_t)((v >> 4) & 0xFF);
-    ctDrawPkg(t, ctTitleSlidePkg[i], 0);
+    ctDrawPkg(t, CT_TITLE_FIG_H + i);
   }
 }
 
 static void ctTaskSquare(CtTitleIntro* t) {          // $7E:5E1E -- "(c) 1995 SQUARE"
   t->cell[CT_TI_C17] = 0xD0;
   t->cell[CT_TI_C15] = 0x78;
-  ctDrawPkg(t, 0x6186, 0);
+  ctDrawPkg(t, CT_TITLE_FIG_1995);
   t->cell[CT_TI_C15] = 0xB8;
-  ctDrawPkg(t, 0x61A7, 0);
+  ctDrawPkg(t, CT_TITLE_FIG_SQUARE);
 }
 
 // $7E:5BBF -- the ripple's damping: every 32 frames reg6 loses one, and the task deletes itself
@@ -615,6 +663,7 @@ void CtTitleIntroReset(CtTitleIntro* t) {
   // cell C11), so the anchor slots are seeded with it and the first latch (frame 0) carries the block's anchoring.
   for (int i = 0; i < 16; i++)
     if (t->task[i] == T_COPY && t->cell[CT_TI_C11]) {
+      figAdd(&t->figs, CT_TITLE_FIG_COPYRIGHT, 0, 0x90, 0xB0);   // (5D32's place)
       t->anchorLo = 0;
       t->anchorHi = (uint8_t)(((t->cell[CT_TI_C11] - 1) & 0x1FF) >> 2) + 1;
       break;
@@ -757,6 +806,7 @@ int CtTitleIntroTick(CtTitleIntro* t) {
           b = (uint8_t)((b >> 2) | 0x40);            // unused slots: x-high 1 -> off screen
         t->oam[hi] = b;
         memcpy(t->pic.oam, t->oam, sizeof t->pic.oam);
+        t->pic.figs = t->figs; t->figs.n = 0;
         t->pic.anchorLo = t->anchorLo; t->pic.anchorHi = t->anchorHi; t->anchorLo = t->anchorHi = 0;
         t->cell[CT_TI_C11] = 0;
         t->cell[CT_TI_C13] = 0x900;

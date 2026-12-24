@@ -460,6 +460,11 @@ group by shifting in `(A >> 2) | $40` per unused slot — x-high 1, i.e. off scr
 The eleven packages, `$603F..$6211`: clock face (31 + 13 sprites), the five HRONO letters (6/6/9/6/9),
 "© 1995" (8), "SQUARE" (3), the clock hands (9), the copyright block (14).
 
+**By name** (2026-12-24). `CtFrameTitleFigs` (src/frame.h) lists the packages drawn into a frame's OAM, in its order: which one, the
+pen's place, its entries. `ctDrawPkg` writes it as it draws and the OAM hook `$380B` latches both. `CtTitleFigsOam` builds the
+sprites from the list and the packages alone; `Belthasar --titlefigs 2010` finds the tasks' OAM entry for entry on every frame,
+100 sprites at most (check `title-figures-are-the-title-sprites`). No drawer reads the list yet.
+
 ### 6.6 ⭐ `$7E:5B99` + `$7E:34AB` + `$7E:34C2` — the exit, and the fade into the demo
 
 The sequence has exactly ONE way out, and both of its triggers go through the same task:

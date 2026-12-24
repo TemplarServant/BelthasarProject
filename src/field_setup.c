@@ -1217,6 +1217,7 @@ int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
       if (i + 1 < argc && argv[i + 1][0] != '-') fm->btWramPath = argv[++i];   // B -> restore, resume byte-identical)
     }
     else if (!strcmp(argv[i], "--selftest")) { fm->selftest = 1; if (i + 1 < argc && argv[i + 1][0] != '-') fm->shot = argv[++i]; }
+    else if (!strcmp(argv[i], "--titlefigs")) return fieldModeTitleFigs(argc, argv, i);
     else if (!strcmp(argv[i], "--seqstage")) return fieldModeSeqStage(argc, argv, i);
     else if (!strcmp(argv[i], "--owop05")) return fieldModeOwOp05(argc, argv, i);
     else if (!strcmp(argv[i], "--wipecall") && i + 2 < argc) return fieldModeWipeCall(argc, argv, i);
