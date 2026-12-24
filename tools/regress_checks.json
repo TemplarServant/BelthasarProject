@@ -67402,8 +67402,8 @@
         },
         {
           "file": "src/scene.c",
-          "find": "  for (int j = sd->nfile3; j < 0x400; j++) {",
-          "replace": "  for (int j = 0x400; j < 0x400; j++) {   /* MUT: the file's characters only */",
+          "find": "    const int file = j < sd->nfile3, on = known || file;",
+          "replace": "    const int file = j < sd->nfile3, on = file;   /* MUT: the file's characters only */",
           "why": "the characters past the file absent: the defect itself (115 px)"
         }
       ]
