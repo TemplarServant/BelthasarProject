@@ -72406,14 +72406,14 @@
         "map-keep light: 301 frames, 226 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep still: 201 frames, 42 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep margins: 201 frames, 82 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
-        "map-keep pack: 201 frames, 68 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep pack: 201 frames, 68 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared; the pack on 201 frames, 21561344 of its pixels",
         "map-keep stir-206: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep stir-19: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
-        "map-keep stir-12: 600 frames, 600 bakes; kept no blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-12: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep stir-135: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep stir-230: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep stir-28: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
-        "map-keep stir-87: 600 frames, 600 bakes; kept no blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-87: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep refused: 301 frames, 105 bakes; kept no blocks, no cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared"
       ],
       "pin": [
@@ -72421,7 +72421,7 @@
       ],
       "timeout_s": 600,
       "note_pass": "what a change of the field's map leaves as it was is what drawing the whole map from nothing gives: the canvas in nine planes and the six layers' pictures",
-      "notes": "2026-12-24. After a bake the canvas's blocks and the layers' cells that look the same stay (src/map_layers.c canvasKeep, src/scene.c CtFieldSceneLayers). CT_MAPVERIFY (src/map_verify.c) draws them apart every time and compares; it also looks at them again a frame later, so a pass that writes on them shows. `stir`: 600 made-up changes of a room's first frame one after the other (cells, colours, characters, a layer's place, changes taken back before the next bake, a pass drawing on the layers), for what the game does too seldom to show. The demo to field frame 5000 (rooms one after the other, script tile copies, captions, fades), its first 3480 frames on the wide screen (`early`: at 3410 the sides ask for the layers between 0AD's load and its bake; drawn from the last bake's cells, the sides were missing for 50 frames, 2026-12-24), Zombor's fight, Lucca's Flare, the window on BG2's waves, the still backdrops, margins of a made-up ct_wide.dat, a room with animated tiles and an art pack exported from the tree's own data, and `refused`: no memory for the cells the last bake drew (CT_SPAREFAIL=seen), so nothing is kept. `tools/map_keep_check.py rooms:0-511` runs every room (not in the suite: about half an hour).",
+      "notes": "2026-12-24. After a bake the canvas's blocks and the layers' cells that look the same stay (src/map_layers.c canvasKeep, src/scene.c CtFieldSceneLayers). CT_MAPVERIFY (src/map_verify.c) draws them apart every time and compares; it also looks at them again a frame later, so a pass that writes on them shows. `stir`: 600 made-up changes of a room's first frame one after the other (cells, colours, characters, a layer's place, changes taken back before the next bake, a pass drawing on the layers), for what the game does too seldom to show. The demo to field frame 5000 (rooms one after the other, script tile copies, captions, fades), its first 3480 frames on the wide screen (`early`: at 3410 the sides ask for the layers between 0AD's load and its bake; drawn from the last bake's cells, the sides were missing for 50 frames, 2026-12-24), Zombor's fight, Lucca's Flare, the window on BG2's waves, the still backdrops, margins of a made-up ct_wide.dat, a room with animated tiles and an art pack exported from the tree's own data (the line says on how many frames, and how many of its pixels: a pack not exported or not opened fails), and `refused`: no memory for the cells the last bake drew (CT_SPAREFAIL=seen), so nothing is kept. `tools/map_keep_check.py rooms:0-511` runs every room (not in the suite: about half an hour). Rooms 12 and 87 have a BG3, whose characters are 1024 (sceneBg3Room): with room for 768 of them such a room kept no block (2026-12-24).",
       "mutations": [
         {
           "file": "src/scene.c",
@@ -72476,6 +72476,24 @@
           "find": "m.grid[L] = cells[L];",
           "replace": "m.grid[L] = sd->bakeGen && sd->grid[L] && sd->gridW[L] == m.gw[L] && sd->gridH[L] == m.gh[L] ? sd->grid[L] : cells[L];",
           "why": "The layers drawn from the last bake's cells: what a script or a load has changed since is missing, for who asks before the next one."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "  if (!bytes) return look;\n",
+          "replace": "  if (!bytes) return look;\n  if (m->nchr[L] > 768) { free(s->grid); s->grid = NULL; s->gw = -1; return 2; }\n",
+          "why": "Room for 768 characters: a room with a BG3, which has 1024, keeps nothing."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "  if (env) snprintf(want, ART_PATH, \"%s\", env);",
+          "replace": "  if (env) want[0] = 0;",
+          "why": "The case with an art pack runs without one."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "k.pal = NULL; k.ids = NULL;",
+          "replace": "k.s.mainT = k.s.subT = 0; k.pal = NULL; k.ids = NULL;",
+          "why": "A layer comes onto a screen, or leaves it, and the blocks stay as they were."
         }
       ]
     },

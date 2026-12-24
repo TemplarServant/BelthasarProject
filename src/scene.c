@@ -1390,9 +1390,10 @@ int CtFieldSceneMapLayers(void* h, CtMapLayers* o) {
   builtOf = sd; builtGen = sd->bakeGen;
   return 1;
 }
+static int seenChars(const CtMapLayers* m, int L) { return m->nchr[L] < CT_CELL_CHARS ? m->nchr[L] : CT_CELL_CHARS; }   // (a file may have more: no cell shows them)
 int CtMapSeenLook(CtMapSeen* s, const CtMapLayers* m, int L) {
   static int again = -1; if (again < 0) again = getenv("CT_MAPAGAIN") != NULL;   // (a check's: everything is drawn after every bake)
-  const int gw = m->grid[L] ? m->gw[L] : 0, gh = m->grid[L] ? m->gh[L] : 0, n = m->nchr[L]; const size_t bytes = (size_t)gw * gh * sizeof *s->grid;
+  const int gw = m->grid[L] ? m->gw[L] : 0, gh = m->grid[L] ? m->gh[L] : 0, n = seenChars(m, L); const size_t bytes = (size_t)gw * gh * sizeof *s->grid;
   int look = 0;
   if (gw != s->gw || gh != s->gh || (bytes && !s->grid)) {
     free(s->grid); s->grid = bytes ? (uint32_t*)CtSpare(bytes, "seen") : NULL; s->gw = s->gh = 0;
@@ -1400,7 +1401,6 @@ int CtMapSeenLook(CtMapSeen* s, const CtMapLayers* m, int L) {
     s->gw = gw; s->gh = gh; look = 2;
   }
   if (!bytes) return look;
-  if (n > 768) { free(s->grid); s->grid = NULL; s->gw = -1; return 2; }
   if (look || memcmp(s->grid, m->grid[L], bytes)) { memcpy(s->grid, m->grid[L], bytes); look = 2; }
   for (int c = 0; c < n; c++) {
     const uint8_t* now = m->chr[L] + c * 64;
@@ -1422,7 +1422,7 @@ int CtMapSeenLook(CtMapSeen* s, const CtMapLayers* m, int L) {
 int CtMapSeenSame(const CtMapSeen* s, const CtMapLayers* m, int L) {
   if (!m->grid[L]) return !s->gw;
   return s->grid && s->gw == m->gw[L] && s->gh == m->gh[L] && !memcmp(s->pal, m->pal, sizeof s->pal) &&
-         !memcmp(s->chr, m->chr[L], (size_t)m->nchr[L] * 64) && !memcmp(s->grid, m->grid[L], (size_t)s->gw * s->gh * sizeof *s->grid);
+         !memcmp(s->chr, m->chr[L], (size_t)seenChars(m, L) * 64) && !memcmp(s->grid, m->grid[L], (size_t)s->gw * s->gh * sizeof *s->grid);
 }
 void (*gMapLayersMade)(void* scene, const CtSceneLayers* o);
 long gMapCells[2];                                        // (CT_MAPVERIFY: the layers' cells kept, and drawn)

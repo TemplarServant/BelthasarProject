@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tools'))
 EXE = os.environ.get('MAP_KEEP_EXE') or os.path.join('build', 'Belthasar.exe')
 OUT = re.compile(r'^mapverify: (\d+) frames, (\d+) bakes; blocks kept (\d+), again (\d+); cells kept (\d+), again (\d+); '
                  r'canvas (\d+) px differ.*; layers (\d+) px differ; (\d+) written on; (\d+) not compared', re.M)
+ART = re.compile(r'^artmap: frames (\d+) \| pixels with art (\d+)', re.M)       # (the run's end, with CT_ART_PACK: src/field_maphd.c)
 WIDE = '[video]\nvsync=0\nwidescreen=display\nextra_lines_past_edge=sides\nscene_adjustments=1\nrender_scale=2\n'
 
 
@@ -49,15 +50,18 @@ def run(args, frames, wide=False, whole=True, ini='', **env):
     if not m:
         return 'no mapverify line (exit %d)' % r.returncode
     said = [ln for ln in out.splitlines() if re.match(r'mapverify: (f\d|\d+ px)', ln)]
-    return [int(v) for v in m.groups()] + [said]
+    art = ART.search(out)
+    return [int(v) for v in m.groups()] + [said, art and '; the pack on %s frames, %s of its pixels' % art.groups()]
 
 
 def pack(tmp):
-    """The scenery of a room as an art pack, exported from this tree's own data; it is gone with the check."""
+    """The scenery of a room as an art pack, exported from this tree's own data (gone with the check), or None: it was not."""
     d = os.path.join(tmp, 'pack')
-    subprocess.run([EXE, '--assets', 'ct_assets.dat', '--art-export-map', d, 'location', '206'], cwd=ROOT, stdout=subprocess.DEVNULL,
-                   stderr=subprocess.DEVNULL, timeout=300)
-    return d
+    r = subprocess.run([EXE, '--assets', 'ct_assets.dat', '--art-export-map', d, 'location', '206'], cwd=ROOT, stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, timeout=300)
+    if r.returncode:
+        print(r.stdout.decode('latin-1').strip())
+    return None if r.returncode else d
 
 
 def case(name, tmp):
@@ -91,7 +95,11 @@ def case(name, tmp):
     if name == 'refused':                            # (no memory for the cells seen: nothing is kept, and the picture is the same)
         return run(['--scene', 206], 300, CT_SPAREFAIL='seen')
     if name == 'pack':
-        return run(['--scene', 206], 200, wide=True, whole=False, CT_ART_PACK=pack(tmp))
+        d = pack(tmp)
+        if not d:
+            return 'the pack was not exported'
+        g = run(['--scene', 206], 200, wide=True, whole=False, CT_ART_PACK=d)
+        return g if isinstance(g, str) or g[11] else 'the pack was not opened'
     raise SystemExit('map-keep: no case ' + name)
 
 
@@ -174,9 +182,9 @@ def main():
                 continue
             for ln in g[10][:4]:
                 print(ln)
-            print('map-keep %s: %d frames, %d bakes; kept %s, %s; drawn %s, %s; %d px differ, %d written on, %d not compared'
+            print('map-keep %s: %d frames, %d bakes; kept %s, %s; drawn %s, %s; %d px differ, %d written on, %d not compared%s'
                   % (n, g[0], g[1], 'blocks' if g[2] else 'no blocks', 'cells' if g[4] else 'no cells', 'blocks' if g[3] else 'no blocks',
-                     'cells' if g[5] else 'no cells', g[6] + g[7], g[8], g[9]), flush=True)
+                     'cells' if g[5] else 'no cells', g[6] + g[7], g[8], g[9], g[11] or ''), flush=True)
             if os.environ.get('MAP_KEEP_NUMBERS'):
                 print('   ', g[:10])
     return 0

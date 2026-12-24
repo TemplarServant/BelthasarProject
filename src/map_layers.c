@@ -462,22 +462,29 @@ static int canvasBlocks(void) { return ((cv.W + BLK - 1) / BLK) * ((cv.H + BLK -
 static void canvasAgain(void) { if (cv.done) memset(cv.done, 0, (size_t)canvasBlocks()); }
 static CtMapSeen s_seen[3]; static int s_plain;               // the last bake's cells; it was no more than them
 long gMapBlocks[2];
+static int layerOn(const CtMapLayers* m, int L) { return (m->s.mainT | m->s.subT) >> L & 1; }
 // The blocks the last bake composed that this one shows alike stay. A map that is more than its layers' cells at their places --
 // the tilemap's own words, a scroll a line at a time, the glow's row, other art, a still backdrop that looks different -- is
-// composed again, and so is one whose screens, math or places changed.
+// composed again, and so is one whose screens, math or places changed. A layer on neither screen counts for nothing: the day it
+// is on one, the screens have changed.
 static void canvasKeep(const CtMapLayers* m) {
   static CtMapLayers was;
   CtMapLayers k = *m; int look[3], full = 0, had = 0; const int blocks = canvasBlocks();
-  const int plain = !m->rowN && !m->glow && !m->ring[0].mask && !m->ring[1].mask && !m->ring[2].mask;
   k.pal = NULL; k.ids = NULL; k.rowDx = NULL; k.ringCx = k.ringCy = 0;
-  for (int L = 0; L < 3; L++) { k.grid[L] = NULL; k.chr[L] = NULL; k.meta[L] = NULL; look[L] = CtMapSeenLook(&s_seen[L], m, L); full |= look[L] == 2 || (look[L] && (m->still & (1 << L))); }
+  for (int L = 0; L < 3; L++) {
+    k.grid[L] = NULL; k.chr[L] = NULL; k.meta[L] = NULL;
+    if (layerOn(m, L)) { look[L] = CtMapSeenLook(&s_seen[L], m, L); full |= look[L] == 2 || (look[L] && (m->still & (1 << L))); continue; }
+    look[L] = k.gw[L] = k.gh[L] = k.nchr[L] = k.ox[L] = k.oy[L] = 0; memset(&k.ring[L], 0, sizeof k.ring[L]); k.still &= ~(1 << L);
+    if (L == 2) k.rowN = k.rowY0 = 0;
+  }
+  const int plain = !k.rowN && !k.glow && !k.ring[0].mask && !k.ring[1].mask && !k.ring[2].mask;
   for (int b = 0; b < blocks; b++) { had += cv.done[b] != 0; if (cv.done[b] == 2) cv.done[b] = 0; }
   if (full || !plain || !s_plain || s_whole || memcmp(&k, &was, sizeof k)) canvasAgain();
   else if (look[0] | look[1] | look[2]) {
     const int bw = (cv.W + BLK - 1) / BLK;
     for (int b = 0; b < blocks; b++)
       for (int L = 0; L < 3 && cv.done[b]; L++) {
-        if (!look[L] || !((m->s.mainT | m->s.subT) & (1 << L))) continue;
+        if (!look[L]) continue;
         const int gw = m->gw[L], gh = m->gh[L], x = wrap(b % bw * BLK + m->ox[L], gw * 8), y = wrap(b / bw * BLK + m->oy[L], gh * 8);
         for (int r = 0; r < ((y & 7) + BLK + 7) >> 3 && cv.done[b]; r++)
           for (int c = 0; c < ((x & 7) + BLK + 7) >> 3; c++)
@@ -524,7 +531,7 @@ void CtMapCanvasNeed(int x, int y, int w, int h) {
     if (b < bw * bh && !cv.done[b] && ((bx + BLK > x && bx < x + w) || bx < x + w - cv.W) && ((by + BLK > y && by < y + h) || by < y + h - cv.H)) todo[n++] = b;
     if (!n || (n < TODO && b < bw * bh)) continue;
     // (the scene can have moved on since its bake: such a block is no picture of what the next one compares with)
-    if (late < 0) late = !CtMapSeenSame(&s_seen[0], &cv.m, 0) || !CtMapSeenSame(&s_seen[1], &cv.m, 1) || !CtMapSeenSame(&s_seen[2], &cv.m, 2);
+    if (late < 0) { late = 0; for (int L = 0; L < 3; L++) late |= layerOn(&cv.m, L) && !CtMapSeenSame(&s_seen[L], &cv.m, L); }
     #pragma omp parallel for schedule(dynamic, 2) if (n > 8)
     for (i = 0; i < n; i++) { CtMapCanvasBlock(todo[i], &to); cv.done[todo[i]] = (uint8_t)(1 + late); }
     n = 0;

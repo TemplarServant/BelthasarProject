@@ -51,11 +51,12 @@ int CtFieldSceneMapLayers(void* scene, CtMapLayers* out);
 
 // What a picture made from a layer was made of, so the next one draws only the cells that look different now: most of a room's
 // animation is a few colours or characters, many of them on no cell of the map.
+enum { CT_CELL_CHARS = CT_CELL_CHAR(~0u) + 1 };   // the characters a cell can name: BG3 has room for all of them
 typedef struct CtMapSeen {
   uint32_t* grid; int gw, gh;
-  uint8_t chr[768 * 64], pal[128][3];
-  uint16_t used[768];           // the colour numbers each character has (a bit each)
-  uint8_t stale[768];           // ...and whether it has changed
+  uint8_t chr[CT_CELL_CHARS * 64], pal[128][3];
+  uint16_t used[CT_CELL_CHARS]; // the colour numbers each character has (a bit each)
+  uint8_t stale[CT_CELL_CHARS];           // ...and whether it has changed
   uint16_t tint[128];           // from each palette entry, which of the 16 have changed
 } CtMapSeen;
 // Layer L as it is now against `s`, which takes it: 0 it looks the same, 1 the cells CtMapSeenStale says do not, 2 draw it all.
