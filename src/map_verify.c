@@ -3,6 +3,7 @@
 // nine planes, against the same block composed apart; the six layers' pictures against the room's tables drawn tile by tile
 // (CtFieldSceneLayerWhole). What was compared is held, and looked at again a frame later and before the next bake: a pass that
 // writes on it shows. CT_MAPVERIFY=2 composes the whole room every bake, not only what the frame asks for.
+// CT_MAPVERIFY=3 does it once, for 600 changes of a scene the game itself seldom makes (mapStir), and the run ends there.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,10 +67,34 @@ void CtMapVerifyBake(void) {
   if (!mode() || !s_gen) return;
   held(s_scene ? CtMapCanvasOf(s_scene) : NULL); s_gen = 0; s_layOk = 0;
 }
+static void compare(void* scene, int frameNo, int loc);
+// Changes of every kind one after the other, each between two bakes: a cell, a colour, a character, a layer's place; one that is
+// made after the bake and taken back before the next, with a part of the map composed in between; a pass drawing on a layer's
+// picture that says so (CtFieldSceneLayersForget). After each, a part of the map or all of it is asked for, and compared.
+static void mapStir(void* scene, int loc) {
+  unsigned r = 12345;
+  for (int i = 0; i < 600; i++) {
+    r = r * 1103515245u + 12345u; const unsigned n = r >> 8;
+    const int kind = i % 40 == 39 ? 4 : 1 + i % 3, x = (int)(n % 2048), y = (int)(n / 2048 % 2048);
+    CtMapVerifyBake();
+    if (i % 7 == 6) { CtSceneLayers o; if (CtFieldSceneLayers(scene, &o)) { memset((uint8_t*)o.rgb[n % 6], 0x5A, 48); CtFieldSceneLayersForget(scene); } }
+    CtFieldSceneStir(scene, kind, n);
+    if (!CtMapCanvasBake(scene)) { s_lost++; continue; }
+    const int late = i % 5 == 4;
+    if (late) CtFieldSceneStir(scene, 3, n / 5);
+    if (i % 4) CtMapCanvasNeed(x, y, 96, 96); else CtMapCanvasNeedAll();
+    if (late) { CtFieldSceneStir(scene, 3, n / 5); if (!CtMapCanvasBake(scene)) s_lost++; CtMapCanvasNeed(x, y, 96, 96); }
+    compare(scene, i, loc);
+  }
+}
 static int room(uint8_t** p, size_t n) { free(*p); *p = (uint8_t*)malloc(n); return *p != NULL; }
 void CtMapVerify(void* scene, int frameNo, int loc) {
   if (!mode()) return;
+  if (mode() == 3) { mapStir(scene, loc); exit(0); }
   if (mode() > 1) CtMapCanvasNeedAll();
+  compare(scene, frameNo, loc);
+}
+static void compare(void* scene, int frameNo, int loc) {
   const CtMapCanvas* const c = CtMapCanvasOf(scene); s_scene = scene;
   if (!c) return;
   if (!s_frames++) atexit(report);

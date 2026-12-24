@@ -1479,6 +1479,18 @@ void CtFieldSceneLayerWhole(void* h, int i, uint8_t* rgb, uint8_t* cov) {
                L == 2 ? sd->meta3 : sd->meta12, L == 2 ? 256 : 512, L == 2 ? sd->chips3 : sd->chips12, L == 2 ? sd->pres3 : sd->pres12,
                L == 2 ? sd->nchips3 : 768, sd->pal, i >= 3, L == 0 ? BL1 : L == 1 ? BL2 : BL3, NULL, NULL, 0, 0, 0, 0, mapRing, sd->held[L]);
 }
+// CT_MAPVERIFY=3 (map_verify.c mapStir): the scene changed as the game may, by `n`: a cell, a colour, a character, a layer's place.
+// 1, 2 and 3 are put back by the same call again (they swap).
+void CtFieldSceneStir(void* h, int kind, unsigned n) {
+  SceneData* sd = (SceneData*)h; const int L = n % 3;
+  uint16_t* const t = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t; const int cells = L == 0 ? sd->w1 * sd->h1 : L == 1 ? sd->w2 * sd->h2 : sd->w3 * sd->h3;
+  uint8_t* const chips = L == 2 ? sd->chips3 : sd->chips12; const int nchips = L == 2 ? sd->nchips3 : 768;
+  n /= 3;
+  if (kind == 1 && t && cells > 1) { uint16_t* a = &t[n % cells]; uint16_t* b = &t[n / 7 % cells]; const uint16_t v = *a; *a = *b; *b = v; }
+  if (kind == 2) { uint8_t* c = sd->pal[n % 128]; const uint8_t v = c[0]; c[0] = c[1]; c[1] = c[2]; c[2] = v; if (c[0] == c[1] && c[1] == c[2]) c[n % 3] ^= 0x80; }
+  if (kind == 3 && chips && nchips > 1) for (int i = 0; i < 64; i++) { uint8_t* a = &chips[n % nchips * 64 + i]; uint8_t* b = &chips[n / 11 % nchips * 64 + i]; const uint8_t v = *a; *a = *b; *b = v; }
+  if (kind == 4) { sd->l2ox += n % 5 - 2; sd->l3oy += n / 5 % 5 - 2; }
+}
 void CtFieldSceneLayersForget(void* h) { SceneData* sd = (SceneData*)h; if (sd) sd->layAll = 1; }
 // The layer each pixel of the last bake moves with (SceneData.bakeMotCov), the coverage's size; NULL before the first.
 const uint8_t* CtFieldSceneMotionCoverage(void* h) {

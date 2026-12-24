@@ -81,12 +81,14 @@ def case(name, tmp):
         w = os.path.join(tmp, 'wide.dat')
         N.margins_file(w, 96, 2, 0, 0)
         return run(['--scene', 96, '--at', 2, 47], 200, wide=True, ini='steam_margins=1\n', CT_WIDE_DAT=w)
+    if name.startswith('stir-'):                     # (600 changes the game seldom makes, one after the other, on the room's first frame; 28 and 87 have a layer smaller than the room, which comes round again)
+        return run(['--scene', name[5:]], 5, CT_MAPVERIFY='3')
     if name == 'pack':
         return run(['--scene', 206], 200, wide=True, whole=False, CT_ART_PACK=pack(tmp))
     raise SystemExit('map-keep: no case ' + name)
 
 
-CASES = ('demo', 'zombor', 'flare', 'waves', 'light', 'still', 'margins', 'pack')
+CASES = ('demo', 'zombor', 'flare', 'waves', 'light', 'still', 'margins', 'pack', 'stir-206', 'stir-19', 'stir-12', 'stir-135', 'stir-230', 'stir-28', 'stir-87')
 
 
 def rooms(what):

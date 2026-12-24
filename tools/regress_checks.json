@@ -72141,14 +72141,21 @@
         "map-keep light: 301 frames, 226 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep still: 201 frames, 42 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep margins: 201 frames, 82 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
-        "map-keep pack: 201 frames, 68 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared"
+        "map-keep pack: 201 frames, 68 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-206: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-19: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-12: 600 frames, 600 bakes; kept no blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-135: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-230: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-28: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-87: 600 frames, 600 bakes; kept no blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared"
       ],
       "pin": [
         "^map-keep "
       ],
       "timeout_s": 600,
       "note_pass": "what a change of the field's map leaves as it was is what drawing the whole map from nothing gives: the canvas in nine planes and the six layers' pictures",
-      "notes": "2026-12-24. After a bake the canvas's blocks and the layers' cells that look the same stay (src/map_layers.c canvasKeep, src/scene.c CtFieldSceneLayers). CT_MAPVERIFY (src/map_verify.c) draws them apart every time and compares; it also looks at them again a frame later, so a pass that writes on them shows. The demo to field frame 5000 (rooms one after the other, script tile copies, captions, fades), Zombor's fight, Lucca's Flare, the window on BG2's waves, the still backdrops, margins of a made-up ct_wide.dat, a room with animated tiles and an art pack exported from the tree's own data. `tools/map_keep_check.py rooms:0-511` runs every room (not in the suite: about half an hour).",
+      "notes": "2026-12-24. After a bake the canvas's blocks and the layers' cells that look the same stay (src/map_layers.c canvasKeep, src/scene.c CtFieldSceneLayers). CT_MAPVERIFY (src/map_verify.c) draws them apart every time and compares; it also looks at them again a frame later, so a pass that writes on them shows. `stir`: 600 made-up changes of a room's first frame one after the other (cells, colours, characters, a layer's place, changes taken back before the next bake, a pass drawing on the layers), for what the game does too seldom to show. The demo to field frame 5000 (rooms one after the other, script tile copies, captions, fades), Zombor's fight, Lucca's Flare, the window on BG2's waves, the still backdrops, margins of a made-up ct_wide.dat, a room with animated tiles and an art pack exported from the tree's own data. `tools/map_keep_check.py rooms:0-511` runs every room (not in the suite: about half an hour).",
       "mutations": [
         {
           "file": "src/scene.c",
@@ -72230,9 +72237,9 @@
         },
         {
           "file": "src/field_frames.c",
-          "find": "m->camX - left + x0 - 32,",
-          "replace": "m->camX + x0 - 32,   /* MUT: from the view's column */",
-          "why": "The fight's left side is read without having been asked for."
+          "find": "m->camY - top + y0 - 32,",
+          "replace": "m->camY + y0,   /* MUT: from the view's first line */",
+          "why": "The fight's upper lines are read without having been asked for."
         }
       ]
     },
