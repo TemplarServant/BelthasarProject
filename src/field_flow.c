@@ -870,7 +870,8 @@ void fieldFadeFrame(FieldMain* fm) {
           // The lead starts where its fn0 last wrote $1800/$1880: C0/42B8's arrival, or a later `8B`/`8D` in the same fn0
           // (ct_vm_objload.c pcLeadInitArm, which leaves the arrival's write to the host). The plane and $1D34 above stay the
           // arrival tile's (C0/9DDE reads $0102/$0103).
-          if (fm->f.vm) { int L = CtScenePlayerObj(fm->f.vm);
+          // With no object of the party's lead ($0197 bit 7) nobody takes it: the arrival is C0/42B8's, the lead's own op.
+          if (fm->f.vm && !(CtSceneMem7E(fm->f.vm)[FV_PARTY_LEAD] & 0x80)) { int L = CtScenePlayerObj(fm->f.vm);
                       if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py)) CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }
           // ...and C0/2881 -> C0/B0E6, the entry's sweep: the objects in the window are latched ($0F00,X = 80, C0:B175)
           // before any script's first visit, so one that dies on its first visit gets C0/A910's falling edge and its box
