@@ -374,9 +374,10 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
 
   int W = w * k, H = CT_MOT_H * k;
   static uint8_t* depth; static size_t depthN;
-  if (depthN < (size_t)W * H) { free(depth); depth = (uint8_t*)malloc((size_t)W * H); depthN = depth ? (size_t)W * H : 0; }
+  if (depthN < (size_t)W * H) { free(depth); depth = (uint8_t*)malloc((size_t)W * H * 2); depthN = depth ? (size_t)W * H : 0; }
   if (!depth) { still(cur, fb, w, k, out); return; }
-  memset(depth, OWN_EMPTY, (size_t)W * H);
+  uint8_t* const covered = depth + (size_t)W * H;   // (1: a pixel the frame does not show, from the sprites' own below)
+  memset(depth, OWN_EMPTY, (size_t)W * H); memset(covered, 0, (size_t)W * H);
   // (with other art: the frame without those figures, and their art over it last)
   CtHdFrame* const hd = cur->hd; const uint8_t* owners = cur->own;
   if (hd) { CtHdWithout(hd, cur, fb, k); fb = hd->plain; owners = hd->plainOwn; }
@@ -401,7 +402,8 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
     }
   }
   // ...and every pixel the sprites put down, the covered ones too, at their sprite's shift: where a sprite moved off
-  // another, the other is there (the same pairwise depth decides; the visible ones are already in place)
+  // another, the other is there (the same pairwise depth decides; the visible ones are already in place, and of two covered
+  // ones of one owner -- a combatant's spark over its cell -- the one painted later shows)
   for (int n = 0; n < cur->nspx; n++) {
     if (cur->spx[n].hole) continue;                // (an occluder's hole: its own pixel, already in place)
     int own = cur->spx[n].own, o = own & 0x7F;
@@ -413,8 +415,8 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
       for (int i = 0; i < k; i++) {
         int X = X0 + i; if ((unsigned)X >= (unsigned)W) continue;
         size_t q = (size_t)Y * W + X;
-        if (depth[q] == own || !wins(own, depth[q])) continue;
-        depth[q] = (uint8_t)own; memcpy(out + q * 3, c, 3);
+        if ((depth[q] == own && !covered[q]) || !wins(own, depth[q])) continue;
+        depth[q] = (uint8_t)own; covered[q] = 1; memcpy(out + q * 3, c, 3);
       }
     }
   }

@@ -1448,8 +1448,9 @@ long CtBattleFxObjMath(uint8_t* fb, int W, int H, const uint8_t* objPal, const C
 }
 int CtBattleFxSpriteMix(int x, int y, int prio, int pal, const uint8_t* cov, const CtBattleHost* h, CtFrameMix* out) {
   const int i = y * 256 + x, mark = gBattleFxFront[i];
+  if (pal == 0xFF && mark != 2) return fxFrontMix(i, 0, prio, cov, out);   // (as CtBattleFxFrontApply tells such a sprite)
   if (fxFrontMix(i, 1, prio, cov, out)) return 1;
-  return mark && mark < 6 ? 0 : fxObjMix(h, x, y, pal, out);
+  return pal != 0xFF && (!mark || mark >= 6) && fxObjMix(h, x, y, pal, out) ? 2 : 0;
 }
 // The colour registers the last compose evaluated for fb row y (1 = the row is the compositor's): ct --sweepfxcompose
 // sets them beside the PPU's own per-line fields.
