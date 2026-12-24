@@ -283,11 +283,12 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
   if (addr == 0x7BD8) {
     // C2/7BD8 -- the tiles of the Black Omen's light at $7F:9000: a blank one (0x100 of 00), 0x40 of FF, then the 32 bytes
     // of C2:7C28, each at Y and Y + 0x20, two on, 0x30 skipped at every sixteenth.
-    memset(ram + 0x19000, 0x00, 0x100);
-    memset(ram + 0x19100, 0xFF, 0x40);
-    unsigned y = 0x9000;
+    uint8_t* tiles = ram + 0x19000;
+    memset(tiles, 0x00, 0x100);
+    memset(tiles + 0x100, 0xFF, 0x40);
+    unsigned y = 0;
     for (unsigned k = 0; k < 0x20; k++) {
-      ram[0x10000 + y] = ram[0x10020 + y] = owRB(0x027C28 + k);
+      tiles[y] = tiles[y + 0x20] = owRB(0x027C28 + k);
       y += 2;
       if (!(y & 0x0F)) y += 0x30;
     }
@@ -297,7 +298,7 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     // C2/7C48 `LDA $00 / STA $7F00CE / RTS` and C2/7C4F, the same to $7F00DA (M = 8): the byte the script staged in $00 (op
     // 13) into how the party comes to Lavos and into the step of the Black Omen's story after Queen Zeal, which scenes 06B
     // and 1D3 test. disasm/notes/black_omen_after_zeal.md.
-    ram[addr == 0x7C48 ? 0x100CE : 0x100DA] = ram[0x00];
+    ram[B7_IMAGE(addr == 0x7C48 ? B7_LAVOS_APPROACH : B7_OMEN_STORY_STEP)] = ram[0x00];
     return;
   }
   if (addr == 0x7B4F) {

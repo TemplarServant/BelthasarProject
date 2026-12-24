@@ -49818,14 +49818,14 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    ram[addr == 0x7C48 ? 0x100CE : 0x100DA] = ram[0x00];",
-          "replace": "    if (addr == 0x7C48) ram[0x100CE] = ram[0x00];   /* MUT */",
+          "find": "    ram[B7_IMAGE(addr == 0x7C48 ? B7_LAVOS_APPROACH : B7_OMEN_STORY_STEP)] = ram[0x00];",
+          "replace": "    if (addr == 0x7C48) ram[B7_IMAGE(B7_LAVOS_APPROACH)] = ram[0x00];   /* MUT */",
           "why": "C2/7C4F: without $7F00DA Zeal's last form is fought again"
         },
         {
           "file": "src/world_vehicle.c",
-          "find": "    ram[addr == 0x7C48 ? 0x100CE : 0x100DA] = ram[0x00];",
-          "replace": "    if (addr == 0x7C4F) ram[0x100DA] = ram[0x00];   /* MUT */",
+          "find": "    ram[B7_IMAGE(addr == 0x7C48 ? B7_LAVOS_APPROACH : B7_OMEN_STORY_STEP)] = ram[0x00];",
+          "replace": "    if (addr == 0x7C4F) ram[B7_IMAGE(B7_OMEN_STORY_STEP)] = ram[0x00];   /* MUT */",
           "why": "C2/7C48: $7F00CE = 06, how the party comes to Lavos"
         },
         {
@@ -49842,8 +49842,8 @@
         },
         {
           "file": "src/world_vehicle.c",
-          "find": "ram[0x10020 + y] = owRB(0x027C28 + k);",
-          "replace": "ram[0x10020 + y] = 0;   /* MUT */",
+          "find": "tiles[y + 0x20] = owRB(0x027C28 + k);",
+          "replace": "tiles[y + 0x20] = 0;   /* MUT */",
           "why": "C2/7BD8: the light's tiles, from C2:7C28"
         },
         {
@@ -57128,7 +57128,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "tab-data: 389 tables, 1035884 bytes identical"
+        "tab-data: 390 tables, 1035916 bytes identical"
       ],
       "pin": [
         "^tab-data: "
