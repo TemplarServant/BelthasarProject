@@ -31,8 +31,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   four seconds early, with nothing on the screen.
 - A character felled by poison just before a chosen command starts: the item goes back to the bag (it was lost), and a dual or
   triple technique is called off for everyone in it, as on the cartridge.
-- The Guardian's counter with both Bits standing draws the triangle of light between the three, and the same technique in the
-  fight with Lavos does too.
+- The triangle of light between three enemies is drawn: the Guardian's counter while both Bits stand, and the same technique in a
+  fight with Lavos.
 
 ### Endings
 - After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
