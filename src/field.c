@@ -1691,9 +1691,9 @@ void fieldStop(const char* what) {
   free(s_stopReserve); s_stopReserve = NULL;
   CtCrashStop(what);
   printf("FAIL: the game stopped: %s\n", what); fflush(stdout); fflush(stderr);
-  { const char* vd = getenv("SDL_VIDEODRIVER");   // (this may be before the options are read: g_hostInteractive's own test)
-    if (g_fieldMain.selftest || g_noPace || getenv("CT_NOPACE") || (vd && !strcmp(vd, "dummy"))) _Exit(STOP_EXIT); }
-  {
+  // (g_hostInteractive's own test: this may come before the options are read)
+  const char* vd = getenv("SDL_VIDEODRIVER");
+  if (!g_fieldMain.selftest && !g_noPace && !getenv("CT_NOPACE") && !(vd && !strcmp(vd, "dummy"))) {
     static char msg[512];
     snprintf(msg, sizeof msg, "The game had to stop: %s.\n\nYour saved games were not touched. Close other programs before you "
              "start it again.\nThe details are in ct_crash.txt.", what);
