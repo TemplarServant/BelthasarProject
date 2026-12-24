@@ -209,7 +209,8 @@ macOS integration's interface).
 | `ct_shadow.c` | `ct.exe --shadow`: routine-level validation against the oracle ([SHADOW_PROPOSAL.md](SHADOW_PROPOSAL.md)). |
 | `settings.c` | `ct_settings.ini`: the player's options. Headless runs never read it. |
 | `omp_policy.c` | gcc builds only (`CT_OPENMP`): parks the option pictures' OpenMP threads between pictures (issue #6). |
-| `crash_report.c` | The player's crash report (host only): on a fault, `ct_crash.txt` (the fault, the frame, the location, the mode), a snapshot through `fieldCrashSave` and, on Windows, a minidump. |
+| `crash_report.c` | The player's crash report (host only): on a fault, `ct_crash.txt` (the fault, the frame, the location, the mode), a snapshot through `fieldCrashSave` and, on Windows, a minidump. `CtCrashStop` writes the same file when the game must stop with no fault (`fieldStop`, field.c: no memory left, a location that is not in the data). |
+| `ct_need.h` (in `assets.c`) | `CtNeed` / `CtNeedZero`: the memory a room, a fight or a decompression cannot do without. Refused, it calls the host (`fieldStop`: the report, a message, exit code 5); it never returns NULL. |
 | `debug_sections.c` | A debugging aid: the program's writable sections to a file, to diff two runs' globals (Windows only). |
 | `overlay.cpp` | The F1 options overlay (Dear ImGui) over the paused game. |
 | `overlay_stub.c` | The no-overlay build, used when `third_party/imgui` is absent. |

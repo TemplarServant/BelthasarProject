@@ -1,5 +1,6 @@
 // map_layers.c -- a pixel of the field's map from its layers (map_layers.h). Each rule names the bake's (scene.c).
 #include "map_layers.h"
+#include "ct_need.h"
 #include "tone.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -291,12 +292,20 @@ void CtMapRowAt(const CtMapLayers* m, const CtMapSub* sub, int off, int x, int y
 
 // ---- the canvas ----
 static CtMapCanvas cv;
+// One buffer for the whole run, of the largest map there is (64 x 64 tiles) from the first: it was freed and asked for
+// again at every room of another size, and a system out of memory then refused it in the middle of a game.
+enum { CANVAS_MAX = 1024 * 1024 };
+static size_t s_canvasCap;
 static int canvasSize(int W, int H) {
   if (cv.rgb && cv.W == W && cv.H == H) return 1;
-  const size_t n = (size_t)W * H;
-  free(cv.rgb); free(cv.done);
-  cv.rgb = (uint8_t*)calloc(n, 15); cv.done = (uint8_t*)malloc((size_t)((W + BLK - 1) / BLK) * ((H + BLK - 1) / BLK));
-  if (!cv.rgb || !cv.done) { free(cv.rgb); free(cv.done); cv.rgb = cv.done = NULL; cv.gen = 0; return 0; }
+  const size_t n = (size_t)W * H, blocks = (size_t)((W + BLK - 1) / BLK) * ((H + BLK - 1) / BLK);
+  if (!cv.rgb || n > s_canvasCap || blocks > s_canvasCap) {
+    const size_t cap = n > CANVAS_MAX ? n : CANVAS_MAX;
+    free(cv.rgb); free(cv.done); cv.rgb = cv.done = NULL; cv.gen = 0;
+    cv.rgb = (uint8_t*)CtNeed(cap * 15); cv.done = (uint8_t*)CtNeed(cap); s_canvasCap = cap;
+    if (getenv("CT_MAPDBG")) printf("mapcanvas: %u bytes for the run\n", (unsigned)(cap * 16));
+  }
+  memset(cv.rgb, 0, n * 15);
   cv.pre = cv.rgb + n * 3; cv.sub = cv.pre + n * 3;
   cv.cov = cv.sub + n * 3; cv.subCov = cv.cov + n; cv.mainLvl = cv.subCov + n; cv.subLvl = cv.mainLvl + n; cv.prio = cv.subLvl + n; cv.mot = cv.prio + n;
   cv.W = W; cv.H = H;

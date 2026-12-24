@@ -134,6 +134,7 @@
 #include "map_layers.h"
 #include "tile_ids_check.h"
 #include "crash_report.h"
+#include "ct_need.h"
 
 
 HostDbg dbg;   // the debug env vars, read once at main() entry (field_host.h)
@@ -1681,6 +1682,31 @@ static void fieldCrashContext(FieldMain* fm) {
   if (selftest >= 0 && fm->frameNo == selftest) { volatile int* volatile nowhere = NULL; *nowhere = 0; }
 }
 
+// The game cannot go on (no memory left, a room that is not in the data): the report, a message, and out with an error
+// code. No save is being written here -- the menu writes one whole, and asks for none of this memory while it does. The
+// reserve gives back what the message itself needs.
+enum { STOP_RESERVE = 1 << 20, STOP_EXIT = 5 };
+static void* s_stopReserve;
+void fieldStop(const char* what) {
+  free(s_stopReserve); s_stopReserve = NULL;
+  CtCrashStop(what);
+  printf("FAIL: the game stopped: %s\n", what); fflush(stdout); fflush(stderr);
+  { const char* vd = getenv("SDL_VIDEODRIVER");   // (this may be before the options are read: g_hostInteractive's own test)
+    if (g_fieldMain.selftest || g_noPace || getenv("CT_NOPACE") || (vd && !strcmp(vd, "dummy"))) _Exit(STOP_EXIT); }
+  {
+    static char msg[512];
+    snprintf(msg, sizeof msg, "The game had to stop: %s.\n\nYour saved games were not touched. Close other programs before you "
+             "start it again.\nThe details are in ct_crash.txt.", what);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Belthasar", msg, NULL);
+  }
+  _Exit(STOP_EXIT);
+}
+static void fieldNoMemory(size_t bytes) {
+  static char what[96];
+  snprintf(what, sizeof what, "the system has no memory left (%lu bytes were refused)", (unsigned long)bytes);
+  fieldStop(what);
+}
+
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
 #ifdef _OPENMP
@@ -1715,6 +1741,9 @@ int main(int argc, char** argv) {
     if (launcherStatus) return launcherStatus == 2 ? 0 : launcherStatus; }
 #endif
   dbgInit();                                     // cache the debug env flags (hot loops read dbg.*)
+  CtCrashInstall();                               // the player's crash report (ct_crash.txt): host only
+  s_stopReserve = malloc(STOP_RESERVE); if (s_stopReserve) memset(s_stopReserve, 1, STOP_RESERVE);
+  CtNeedOnFail(fieldNoMemory);
   { const int art = fieldModeArt(argc, argv); if (art >= 0) return art; }   // (an art pack's files: they need no tables)
 #ifdef CT_DATAFREE
   // A data-free build holds the generated tables as zeroed storage: fill them from the pack made from the player's
@@ -1930,7 +1959,6 @@ int main(int argc, char** argv) {
   // op C8's screen (C0/0CC7's fade: the shop, the save point, the naming, the loader, `C8 00`'s exchange); MENU_RIBBON =
   // the X path's mode 1, the ribbon (neither that nor the Y path's exchange).
   fieldStateInit(fm);                             // the frame loop's state, before the first frame (D8: fieldStateInit)
-  CtCrashInstall();                               // the player's crash report (ct_crash.txt): host only
   CtCrashSetSaver(fieldCrashSave, fm);
   while (fm->running && !g_shotsExit) {
     fieldCrashContext(fm);

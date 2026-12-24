@@ -12,6 +12,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "scene.h"
+#include "ct_need.h"
 #include "field_vm.h"
 #include "lz.h"
 #include "assets.h"
@@ -71,7 +72,7 @@ typedef struct { Corner c[4]; } Meta;
 
 static void load_chips(const uint8_t* rom, uint32_t off, int bpp, int n, int base,
                        uint8_t* chips, uint8_t* present) {
-  uint8_t* buf = malloc(0x20000);
+  uint8_t* buf = CtNeed(0x20000);
   size_t len = ct_lz_decompress(rom, buf, off);
   int avail = (int)(len / (8 * bpp));
   if (n > avail) n = avail;
@@ -506,8 +507,8 @@ static void draw_pass(uint8_t* px, uint8_t* cov, int W, int H, int targets, uint
     // a still backdrop (a mod): drawn apart, then every canvas column takes the one stillCol gives it
     uint8_t* tp = NULL; uint8_t* tc = NULL; uint8_t* tm = NULL;
     if ((still & order_bit[i]) && W > 256) {
-      tp = (uint8_t*)malloc((size_t)W * H * 3); tc = (uint8_t*)calloc((size_t)W * H, 1);
-      tm = priomask ? (uint8_t*)calloc((size_t)W * H, 1) : NULL;
+      tp = (uint8_t*)CtNeed((size_t)W * H * 3); tc = (uint8_t*)CtNeedZero((size_t)W * H, 1);
+      tm = priomask ? (uint8_t*)CtNeedZero((size_t)W * H, 1) : NULL;
       if (!tp || !tc || (priomask && !tm)) { free(tp); free(tc); free(tm); tp = tc = tm = NULL; }
     }
     uint8_t* lvl = gDrawLvl;
@@ -611,7 +612,7 @@ typedef struct {
 // BG3's characters, empty: the file's `n` first, then room up to the 1024 a tilemap word names.
 static void sceneBg3Room(SceneData* sd, int n) {
   sd->nfile3 = n; sd->nchips3 = n > 0x400 ? n : 0x400;
-  sd->chips3 = calloc(sd->nchips3, 64); sd->pres3 = calloc(sd->nchips3, 1);
+  sd->chips3 = CtNeedZero(sd->nchips3, 64); sd->pres3 = CtNeedZero(sd->nchips3, 1);
 }
 
 // The canvas in metatiles: the largest layer's, and twice that along a side whose margin a fight asked for and the
@@ -644,8 +645,8 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
   sd->sm_full = (h[10] == 0x80);
   sd->sm_l = h[10]; sd->sm_t = h[11]; sd->sm_r = h[12]; sd->sm_b = h[13];
 
-  sd->chips12 = calloc(768, 64);
-  sd->pres12 = calloc(768, 1);
+  sd->chips12 = CtNeedZero(768, 64);
+  sd->pres12 = CtNeedZero(768, 1);
   const uint8_t* chipsets = rom + SCENE_TS + ts_l12 * 8;
   for (int slot = 0; slot < 6; slot++) {
     uint8_t cs = chipsets[slot];
@@ -654,21 +655,21 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
   }
   uint8_t cs6 = chipsets[6];
   if (cs6 != 0xFF && cs6 < 204) {
-    uint8_t* anim = malloc(0x20000);
+    uint8_t* anim = CtNeed(0x20000);
     size_t al = ct_lz_decompress(rom, anim, ptr3(rom, TS_PTRS, cs6));
     int nac = (int)(al / 32);
-    uint8_t* achips = malloc((size_t)(nac > 0 ? nac : 1) * 64);
+    uint8_t* achips = CtNeed((size_t)(nac > 0 ? nac : 1) * 64);
     for (int j = 0; j < nac; j++) decode_tile(anim + (size_t)j * 32, 4, achips + (size_t)j * 64);
     free(anim);
-    uint8_t* desc = malloc(0x4000);
+    uint8_t* desc = CtNeed(0x4000);
     int dl = build_chip_anim_desc(rom, ts_l12, desc);
     apply_chip_anim_data(sd->chips12, sd->pres12, achips, nac, desc, dl, frame);
     free(achips); free(desc);
   }
 
-  uint8_t* abuf = malloc(0x20000);
+  uint8_t* abuf = CtNeed(0x20000);
   size_t alen = ct_lz_decompress(rom, abuf, ptr3(rom, ASM_PTRS, ts_l12 % 64));
-  sd->meta12 = calloc(512, sizeof(Meta));
+  sd->meta12 = CtNeedZero(512, sizeof(Meta));
   parse_metas(abuf, alen, 512, 16, 1, sd->meta12);
   free(abuf);
 
@@ -677,12 +678,12 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
     uint32_t pp = SCENE_PAL + pal_i * 210; int pi = 16;
     for (int s = 0; s < 7; s++) { pi++; for (int c = 0; c < 15; c++) { snes_rgb(rd16(rom, pp), sd->pal[pi++]); pp += 2; } }
   }
-  uint8_t* pdesc = malloc(0x4000);
+  uint8_t* pdesc = CtNeed(0x4000);
   int pdl = build_pal_anim_desc(rom, pal_i, pdesc);
   apply_pal_anim_data(sd->pal, pdesc, pdl, frame);
   free(pdesc);
 
-  uint8_t* md = malloc(0x20000);
+  uint8_t* md = CtNeed(0x20000);
   size_t mdlen = ct_lz_decompress(rom, md, ptr3(rom, MAP_PTRS, map_i));
   int size = md[0], bits = md[1];
   sd->screen_flags = md[4]; sd->effect_flags = md[5];
@@ -693,9 +694,9 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
   int has_l3 = (bits & 0x80) != 0;
   sd->w1 = w1; sd->h1 = h1; sd->w2 = w2; sd->h2 = h2; sd->w3 = w3; sd->h3 = h3; sd->has_l3 = has_l3;
   size_t mp = 6;
-  sd->l1t = malloc((size_t)w1 * h1 * 2);
-  sd->l2t = malloc((size_t)w2 * h2 * 2);
-  sd->l3t = has_l3 ? malloc((size_t)w3 * h3 * 2) : NULL;
+  sd->l1t = CtNeed((size_t)w1 * h1 * 2);
+  sd->l2t = CtNeed((size_t)w2 * h2 * 2);
+  sd->l3t = has_l3 ? CtNeed((size_t)w3 * h3 * 2) : NULL;
   for (int i = 0; i < w1 * h1; i++) sd->l1t[i] = md[mp + i];
   mp += (size_t)w1 * h1;
   for (int i = 0; i < w2 * h2; i++) sd->l2t[i] = md[mp + i];
@@ -703,9 +704,9 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
   if (has_l3) { for (int i = 0; i < w3 * h3; i++) sd->l3t[i] = md[mp + i]; mp += (size_t)w3 * h3; }
 
   int sw = w1 > w2 ? w1 : w2, shh = h1 > h2 ? h1 : h2;
-  uint8_t* a1 = calloc((size_t)sw * shh, 1);
-  uint8_t* a2 = calloc((size_t)sw * shh, 1);
-  sd->tprio = calloc((size_t)sw * shh, 1); sd->tpw = sw; sd->tph = shh;
+  uint8_t* a1 = CtNeedZero((size_t)sw * shh, 1);
+  uint8_t* a2 = CtNeedZero((size_t)sw * shh, 1);
+  sd->tprio = CtNeedZero((size_t)sw * shh, 1); sd->tpw = sw; sd->tph = shh;
   { int n = sw * shh, cnt = 0; size_t i = mp;
     while (cnt < n && i + 2 < mdlen) {
       uint8_t b0 = md[i], b1 = md[i + 1], b2 = md[i + 2]; i += 3; int rep = 1;
@@ -718,15 +719,15 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
   free(a1); free(a2); free(md);
 
   if (has_l3 && ts_l3 < 204 && ptr3(rom, TS_PTRS, ts_l3) != 0) {
-    uint8_t* b3 = malloc(0x20000);
+    uint8_t* b3 = CtNeed(0x20000);
     size_t l3len = ct_lz_decompress(rom, b3, ptr3(rom, TS_PTRS, ts_l3));
     int n = (int)(l3len / 16); sceneBg3Room(sd, n);
     for (int j = 0; j < n; j++) { decode_tile(b3 + (size_t)j * 16, 2, sd->chips3 + (size_t)j * 64); sd->pres3[j] = 1; }
     free(b3);
     if (ts_l3 < 19 && ptr3(rom, ASM3_PTRS, ts_l3) != 0) {
-      uint8_t* a3 = malloc(0x20000);
+      uint8_t* a3 = CtNeed(0x20000);
       size_t a3len = ct_lz_decompress(rom, a3, ptr3(rom, ASM3_PTRS, ts_l3));
-      sd->meta3 = calloc(256, sizeof(Meta));
+      sd->meta3 = CtNeedZero(256, sizeof(Meta));
       parse_metas(a3, a3len, 256, 4, 0, sd->meta3);
       free(a3);
     }
@@ -790,11 +791,11 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
 
   int CW, CH; sceneCanvasCells(sd, &CW, &CH);
   int W = CW * 16, H = CH * 16;
-  uint8_t* main_px = calloc((size_t)W * H, 3);
-  uint8_t* main_cov = calloc((size_t)W * H, 1);
-  uint8_t* sub_px = calloc((size_t)W * H, 3);
-  uint8_t* sub_cov = calloc((size_t)W * H, 1);
-  uint8_t* priomask = outPrio ? calloc((size_t)W * H, 1) : NULL;
+  uint8_t* main_px = CtNeedZero((size_t)W * H, 3);
+  uint8_t* main_cov = CtNeedZero((size_t)W * H, 1);
+  uint8_t* sub_px = CtNeedZero((size_t)W * H, 3);
+  uint8_t* sub_cov = CtNeedZero((size_t)W * H, 1);
+  uint8_t* priomask = outPrio ? CtNeedZero((size_t)W * H, 1) : NULL;
   uint8_t palc[128][3]; memcpy(palc, sd->pal, sizeof(palc));
 
   LInfo li1 = { sd->l1t, sd->w1, sd->h1, sd->meta12, 512, sd->chips12, sd->pres12, 768, NULL, 1, 1, 0, 0, 0, sd->held[0] };
@@ -808,8 +809,8 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   // The priority mask follows layer order, not the main screen: the SNES priority ladder (OBJ prio 3 > BG1.1 >
   // BG2.1 > OBJ prio 2 > ...) does not depend on TM/TS, so both passes feed it (a scene may put BG1/BG2 on the sub
   // screen alone; disasm/notes/field_sprite_prio_and_player_gate.md).
-  uint8_t* mlvl = outCov ? calloc((size_t)W * H, 1) : NULL;   // each screen's top BG pixel against the sprites
-  uint8_t* slvl = outCov ? calloc((size_t)W * H, 1) : NULL;
+  uint8_t* mlvl = outCov ? CtNeedZero((size_t)W * H, 1) : NULL;   // each screen's top BG pixel against the sprites
+  uint8_t* slvl = outCov ? CtNeedZero((size_t)W * H, 1) : NULL;
   gDrawLvl = mlvl;
   gDrawRowDx = sd->l3RowN ? sd->l3RowDx : NULL; gDrawRowN = sd->l3RowN; gDrawRowY0 = sd->l3RowY0;
   draw_pass(main_px, main_cov, W, H, main_t, palc, &li1, &li2, &li3, priomask, sd->stillBits, sd->stillVx, sd->stillVw);
@@ -818,8 +819,8 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   gDrawLvl = NULL;
   gDrawRowDx = NULL;
   if (sd->glowBand && (main_t & BL1) && (sub_t & BL3)) {   // (CtFieldSceneSetGlowBand: the glow's lowest row, the band's)
-    uint8_t* gp = calloc((size_t)W * H, 3); uint8_t* gc = calloc((size_t)W * H, 1);
-    uint8_t* up = calloc((size_t)W * H, 3); uint8_t* uc = calloc((size_t)W * H, 1);
+    uint8_t* gp = CtNeedZero((size_t)W * H, 3); uint8_t* gc = CtNeedZero((size_t)W * H, 1);
+    uint8_t* up = CtNeedZero((size_t)W * H, 3); uint8_t* uc = CtNeedZero((size_t)W * H, 1);
     if (gp && gc && up && uc) {
       draw_pass(gp, gc, W, H, BL1, palc, &li1, &li2, &li3, NULL, sd->stillBits, sd->stillVx, sd->stillVw);   // BG1 alone
       draw_pass(up, uc, W, H, main_t & ~BL1, palc, &li1, &li2, &li3, NULL, sd->stillBits, sd->stillVx, sd->stillVw);
@@ -836,7 +837,7 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
 
   // The colour math is the PPU's, in 5 bits (snes/ppu.c ppu_handlePixel): add or subtract the sub-screen colour,
   // halve, then clamp to 0..31. The palette holds conv5 values, so >> 3 recovers each channel's 5 bits exactly.
-  uint8_t* pre = outCov ? malloc((size_t)W * H * 3) : NULL;   // the main screen as it stands before the math
+  uint8_t* pre = outCov ? CtNeed((size_t)W * H * 3) : NULL;   // the main screen as it stands before the math
   int keepSub = outCov && sub_t;                               // (and the sub screen, for a window that limits the math)
   gSceneBlend = blend_en; gSceneSubOp = sub_op; gSceneHalf = half;
   if (pre) memcpy(pre, main_px, (size_t)W * H * 3);
@@ -874,7 +875,7 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   for (int i = 0; i < W * H; i++)
     if (!main_cov[i] && !(sub_t && sub_cov[i] && back_en)) memcpy(main_px + (size_t)i * 3, palc[0], 3);
   uint8_t* mot = NULL;
-  if (outCov && (mot = malloc((size_t)W * H)))
+  if (outCov && (mot = CtNeed((size_t)W * H)))
     for (int i = 0; i < W * H; i++) mot[i] = main_cov[i] ? main_cov[i] : (sub_t && sub_cov[i] && back_en) ? sub_cov[i] : 0;
 
   // crop to the scroll mask (metatiles; sm_full => whole layer 1)
@@ -887,34 +888,34 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   int cw = cx1 - cx0, ch = cy1 - cy0;
   uint8_t* out;
   if (cw > 0 && ch > 0 && (cw != W || ch != H)) {
-    out = malloc((size_t)cw * ch * 3);
+    out = CtNeed((size_t)cw * ch * 3);
     for (int y = 0; y < ch; y++)
       memcpy(out + (size_t)y * cw * 3, main_px + ((size_t)(cy0 + y) * W + cx0) * 3, (size_t)cw * 3);
     *outW = cw; *outH = ch;
     free(main_px);
     if (outPrio) {                                     // crop the priority mask to match
-      uint8_t* pm = malloc((size_t)cw * ch);
+      uint8_t* pm = CtNeed((size_t)cw * ch);
       for (int y = 0; y < ch; y++) memcpy(pm + (size_t)y * cw, priomask + (size_t)(cy0 + y) * W + cx0, (size_t)cw);
       free(priomask); *outPrio = pm;
     }
     if (outCov) {                                      // ...and the main-screen coverage
-      uint8_t* cm = malloc((size_t)cw * ch);
+      uint8_t* cm = CtNeed((size_t)cw * ch);
       for (int y = 0; y < ch; y++) memcpy(cm + (size_t)y * cw, main_cov + (size_t)(cy0 + y) * W + cx0, (size_t)cw);
       *outCov = cm;
-      uint8_t* mm = mot ? malloc((size_t)cw * ch) : NULL;
+      uint8_t* mm = mot ? CtNeed((size_t)cw * ch) : NULL;
       if (mm) for (int y = 0; y < ch; y++) memcpy(mm + (size_t)y * cw, mot + (size_t)(cy0 + y) * W + cx0, (size_t)cw);
       free(mot); mot = mm;
-      uint8_t* pp = pre ? malloc((size_t)cw * ch * 3) : NULL;
+      uint8_t* pp = pre ? CtNeed((size_t)cw * ch * 3) : NULL;
       if (pp) for (int y = 0; y < ch; y++) memcpy(pp + (size_t)y * cw * 3, pre + ((size_t)(cy0 + y) * W + cx0) * 3, (size_t)cw * 3);
       free(pre); pre = pp;
       for (int q = 0; q < 2; q++) {
         uint8_t** lv = q ? &slvl : &mlvl;
-        uint8_t* t = *lv ? malloc((size_t)cw * ch) : NULL;
+        uint8_t* t = *lv ? CtNeed((size_t)cw * ch) : NULL;
         if (t) for (int y = 0; y < ch; y++) memcpy(t + (size_t)y * cw, *lv + (size_t)(cy0 + y) * W + cx0, (size_t)cw);
         free(*lv); *lv = t;
       }
       if (keepSub) {
-        uint8_t* sp = malloc((size_t)cw * ch * 3); uint8_t* sc = malloc((size_t)cw * ch);
+        uint8_t* sp = CtNeed((size_t)cw * ch * 3); uint8_t* sc = CtNeed((size_t)cw * ch);
         if (sp && sc)
           for (int y = 0; y < ch; y++) {
             memcpy(sp + (size_t)y * cw * 3, sub_px + ((size_t)(cy0 + y) * W + cx0) * 3, (size_t)cw * 3);
@@ -962,7 +963,7 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
   sd->sm_l = h[10]; sd->sm_t = h[11]; sd->sm_r = h[12]; sd->sm_b = h[13];
 
   // tileset L12
-  sd->chips12 = calloc(768, 64); sd->pres12 = calloc(768, 1); sd->meta12 = calloc(512, sizeof(Meta));
+  sd->chips12 = CtNeedZero(768, 64); sd->pres12 = CtNeedZero(768, 1); sd->meta12 = CtNeedZero(512, sizeof(Meta));
   const uint8_t* ts = CtAssetGet(a, CT_ASSET_TILESET12, (uint32_t)ts12, &n);
   if (ts) {
     const uint8_t* q = ts;
@@ -975,10 +976,10 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
     if (bakeAnim) apply_chip_anim_data(sd->chips12, sd->pres12, animchips, nanim, q, dl, frame);
     if (nanim > 0 && dl > 0) {                          // retain for per-frame re-bake (field anim)
       sd->nAnimChips = nanim;
-      sd->animChips = malloc((size_t)nanim * 64); memcpy(sd->animChips, animchips, (size_t)nanim * 64);
+      sd->animChips = CtNeed((size_t)nanim * 64); memcpy(sd->animChips, animchips, (size_t)nanim * 64);
       sd->chipAnimDescLen = dl;
-      sd->chipAnimDesc = malloc((size_t)dl); memcpy(sd->chipAnimDesc, q, (size_t)dl);
-      sd->prevChips = malloc(768 * 64); memcpy(sd->prevChips, sd->chips12, 768 * 64);
+      sd->chipAnimDesc = CtNeed((size_t)dl); memcpy(sd->chipAnimDesc, q, (size_t)dl);
+      sd->prevChips = CtNeed(768 * 64); memcpy(sd->prevChips, sd->chips12, 768 * 64);
     }
   }
 
@@ -990,7 +991,7 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
   if (pa) {
     if (bakeAnim) apply_pal_anim_data(sd->pal, pa, (int)n, frame);
     sd->palAnimDescLen = (int)n;
-    sd->palAnimDesc = malloc((size_t)n); memcpy(sd->palAnimDesc, pa, (size_t)n);
+    sd->palAnimDesc = CtNeed((size_t)n); memcpy(sd->palAnimDesc, pa, (size_t)n);
   }
   sd->animFrame = frame;
 
@@ -1001,14 +1002,14 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
     sd->has_l3 = m[6]; sd->screen_flags = m[7]; sd->effect_flags = m[8];
     const uint8_t* t = m + 9;
     int n1 = sd->w1 * sd->h1, n2 = sd->w2 * sd->h2, n3 = sd->has_l3 ? sd->w3 * sd->h3 : 0;
-    sd->l1t = malloc((size_t)n1 * 2);
+    sd->l1t = CtNeed((size_t)n1 * 2);
     for (int i = 0; i < n1; i++) sd->l1t[i] = (uint16_t)(t[i * 2] | (t[i * 2 + 1] << 8));
     t += (size_t)n1 * 2;
-    sd->l2t = malloc((size_t)n2 * 2);
+    sd->l2t = CtNeed((size_t)n2 * 2);
     for (int i = 0; i < n2; i++) sd->l2t[i] = (uint16_t)(t[i * 2] | (t[i * 2 + 1] << 8));
     t += (size_t)n2 * 2;
     if (sd->has_l3) {
-      sd->l3t = malloc((size_t)n3 * 2);
+      sd->l3t = CtNeed((size_t)n3 * 2);
       for (int i = 0; i < n3; i++) sd->l3t[i] = (uint16_t)(t[i * 2] | (t[i * 2 + 1] << 8));
       t += (size_t)n3 * 2;
     }
@@ -1016,12 +1017,12 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
     int sw = sd->w1 > sd->w2 ? sd->w1 : sd->w2, shh = sd->h1 > sd->h2 ? sd->h1 : sd->h2;
     sd->tpw = sw; sd->tph = shh;
     if ((size_t)(t - m) + (size_t)sw * shh <= n) {
-      sd->tprio = malloc((size_t)sw * shh);
+      sd->tprio = CtNeed((size_t)sw * shh);
       memcpy(sd->tprio, t, (size_t)sw * shh);
       // ...then the layer-scroll bytes md[1..3], when the pack carries them (extract_assets.py).
       const uint8_t* ms = t + (size_t)sw * shh;
       if ((size_t)(ms - m) + 3 <= n) { sd->md1 = ms[0]; sd->md2 = ms[1]; sd->md3 = ms[2]; sd->haveMdScroll = 1; }
-    } else sd->tprio = calloc((size_t)sw * shh, 1);
+    } else sd->tprio = CtNeedZero((size_t)sw * shh, 1);
     if (getenv("CT_SCNDBG")) {
       int nz = 0; for (int i = 0; i < sw * shh; i++) nz += sd->tprio[i] != 0;
       fprintf(stderr, "[scn] map dims L1 %dx%d L2 %dx%d blobLen=%u used=%d tprio nz=%d l2t[8*64+24]=%03X\n",
@@ -1038,7 +1039,7 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
     memcpy(sd->chips3, q, (size_t)nc * 64); q += (size_t)nc * 64;
     memcpy(sd->pres3, q, nc); q += nc;
     int has_metas = q[0]; q += 1;
-    if (has_metas) { sd->meta3 = calloc(256, sizeof(Meta)); deserialize_metas(q, 256, sd->meta3); }
+    if (has_metas) { sd->meta3 = CtNeedZero(256, sizeof(Meta)); deserialize_metas(q, 256, sd->meta3); }
   }
 }
 
@@ -1046,7 +1047,7 @@ uint8_t* CtRenderSceneFromAssets(const CtAssets* a, int index, int frame, int bl
                                  int* outW, int* outH) {
   SceneData sd;
   CtLoadSceneFromAssets(a, index, frame, &sd, 1);
-  if (sd.w1 == 0) { CtFreeSceneData(&sd); *outW = 0; *outH = 0; return calloc(1, 3); }
+  if (sd.w1 == 0) { CtFreeSceneData(&sd); *outW = 0; *outH = 0; return CtNeedZero(1, 3); }
   uint8_t* out = CtComposeScene(&sd, blend, full, outW, outH, NULL, NULL);
   CtFreeSceneData(&sd);
   return out;
@@ -1059,7 +1060,7 @@ uint8_t* CtRenderSceneFromAssets(const CtAssets* a, int index, int frame, int bl
 uint8_t* CtRenderFieldBase(const CtAssets* a, int index, int frame, int* outW, int* outH, uint8_t** outPrioMask) {
   SceneData sd;
   CtLoadSceneFromAssets(a, index, frame, &sd, 1);
-  if (sd.w1 == 0) { CtFreeSceneData(&sd); *outW = 0; *outH = 0; if (outPrioMask) *outPrioMask = NULL; return calloc(1, 3); }
+  if (sd.w1 == 0) { CtFreeSceneData(&sd); *outW = 0; *outH = 0; if (outPrioMask) *outPrioMask = NULL; return CtNeedZero(1, 3); }
   uint8_t* out = CtComposeScene(&sd, 1, 1, outW, outH, outPrioMask, NULL);
   CtFreeSceneData(&sd);
   return out;
@@ -1071,7 +1072,7 @@ uint8_t* CtRenderFieldBase(const CtAssets* a, int index, int frame, int* outW, i
 // bytes; our layers are u16 so one copy each). Collision props (flag bit 3) are not
 // mutated here (the viewer's collision stays the load-time snapshot). ----
 void* CtFieldSceneOpen(const CtAssets* a, int index, int frame) {
-  SceneData* sd = malloc(sizeof(SceneData));
+  SceneData* sd = CtNeed(sizeof(SceneData));
   if (!sd) return NULL;
   CtLoadSceneFromAssets(a, index, frame, sd, 0);
   if (sd->w1 == 0) { CtFreeSceneData(sd); free(sd); return NULL; }
@@ -1240,8 +1241,8 @@ int CtFieldSceneBakeExt(void* h, const uint16_t* planes, int w, int hgt, const u
   if (!sd || !sd->meta12 || !sd->chips12 || !planes || w <= 0 || hgt <= 0) return 0;
   int W = w * 16, H = hgt * 16, n = w * hgt;
   memset(rgb, 0, (size_t)W * H * 3); memset(cov, 0, (size_t)W * H);
-  uint16_t* t = (uint16_t*)malloc(sizeof(uint16_t) * (size_t)n);
-  uint8_t* chips = (uint8_t*)malloc(768 * 64); uint8_t* pres = (uint8_t*)malloc(768); Meta* metas = (Meta*)malloc(512 * sizeof(Meta));
+  uint16_t* t = (uint16_t*)CtNeed(sizeof(uint16_t) * (size_t)n);
+  uint8_t* chips = (uint8_t*)CtNeed(768 * 64); uint8_t* pres = (uint8_t*)CtNeed(768); Meta* metas = (Meta*)CtNeed(512 * sizeof(Meta));
   if (!t || !chips || !pres || !metas) { free(t); free(chips); free(pres); free(metas); return 0; }
   memcpy(chips, sd->chips12, 768 * 64); memcpy(pres, sd->pres12, 768); memcpy(metas, sd->meta12, 512 * sizeof(Meta));
   for (int sl = 0; sl < 6; sl++)
@@ -1324,7 +1325,7 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
       if (LW <= 0 || LH <= 0) { LW = LH = 16; }
       if (sd->layW[i] != LW || sd->layH[i] != LH || !sd->layRgb[i]) {
         free(sd->layRgb[i]); free(sd->layCov[i]);
-        sd->layRgb[i] = malloc((size_t)LW * LH * 3); sd->layCov[i] = malloc((size_t)LW * LH);
+        sd->layRgb[i] = CtNeed((size_t)LW * LH * 3); sd->layCov[i] = CtNeed((size_t)LW * LH);
         sd->layW[i] = LW; sd->layH[i] = LH;
       }
       if (!sd->layRgb[i] || !sd->layCov[i]) return 0;
@@ -1354,8 +1355,8 @@ static int sceneGrid(SceneData* sd, int L) {
   if (mapRing) mapRingDims(lw, lh, &LW, &LH);
   const int gw = LW / 8, gh = LH / 8;
   if (sd->gridW[L] != gw || sd->gridH[L] != gh || !sd->grid[L]) {
-    free(sd->grid[L]); sd->grid[L] = (uint32_t*)malloc((size_t)gw * gh * sizeof(uint32_t)); sd->gridW[L] = gw; sd->gridH[L] = gh;
-    free(sd->meta[L]); sd->meta[L] = (int16_t*)malloc((size_t)gw * gh * sizeof(int16_t));
+    free(sd->grid[L]); sd->grid[L] = (uint32_t*)CtNeed((size_t)gw * gh * sizeof(uint32_t)); sd->gridW[L] = gw; sd->gridH[L] = gh;
+    free(sd->meta[L]); sd->meta[L] = (int16_t*)CtNeed((size_t)gw * gh * sizeof(int16_t));
     if (!sd->grid[L] || !sd->meta[L]) { sd->gridW[L] = 0; return 0; }
   }
   for (int y = 0; y < gh; y++)
@@ -1572,7 +1573,7 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
   for (int L = 0; L < 3; L++) {                           // the canvas pixels the cells cover (the screen's only)
     const RingOv* o = &sd->rov[L];
     if (!o->n) continue;
-    if (!sd->rovMask[L] && !(sd->rovMask[L] = (uint8_t*)malloc((size_t)W * H))) { sd->rov[L].n = 0; continue; }
+    if (!sd->rovMask[L] && !(sd->rovMask[L] = (uint8_t*)CtNeed((size_t)W * H))) { sd->rov[L].n = 0; continue; }
     memset(sd->rovMask[L], 0, (size_t)W * H);
     if (o->lines) {                                       // (a line at a time: the screen, whole)
       for (int qy = 0; qy < 224; qy++)
@@ -1846,7 +1847,7 @@ int CtFieldScenePicHold(void* h, int layer, int x0, int y0, int x1, int y1, cons
         int cx = x * 2 + (k & 1), cy = y * 2 + k / 2;
         if (win && !(picInWin(cx, win[0], win[2], cmx) && picInWin(cy, win[1], win[3], cmy))) continue;
         if (!sd->held[layer]) {
-          sd->held[layer] = (uint16_t*)malloc((size_t)w * hh * 4 * sizeof(uint16_t));
+          sd->held[layer] = (uint16_t*)CtNeed((size_t)w * hh * 4 * sizeof(uint16_t));
           if (!sd->held[layer]) return n;
           memset(sd->held[layer], 0xFF, (size_t)w * hh * 4 * sizeof(uint16_t));
         }

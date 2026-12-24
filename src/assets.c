@@ -3,7 +3,31 @@
 #include <stdlib.h>
 #include <string.h>
 #include "assets.h"
+#include "ct_need.h"
 #include "data_revision.h"
+
+// ---- ct_need.h ----
+static CtNeedHandler s_needFail;
+void CtNeedOnFail(CtNeedHandler fn) { s_needFail = fn; }
+// CT_ALLOCFAIL=<n>: the nth block asked for is refused (a check's: tools/no_memory_check.py). =0 only counts them.
+static int needRefused(void) {
+  static long at = -2, n;
+  if (at == -2) { const char* e = getenv("CT_ALLOCFAIL"); at = e ? atol(e) : -1; }
+  if (at < 0) return 0;
+  n++;
+  if (at == 0) printf("ctneed: %ld\n", n);
+  return n == at;
+}
+static void* needAnswer(void* p, size_t bytes) {
+  if (p) return p;
+  if (s_needFail) s_needFail(bytes);
+  fprintf(stderr, "FAIL: no memory left (%lu bytes)\n", (unsigned long)bytes);
+  exit(5);
+}
+void* CtNeed(size_t bytes) { return needAnswer(needRefused() ? NULL : malloc(bytes ? bytes : 1), bytes); }
+void* CtNeedZero(size_t count, size_t size) {
+  return needAnswer(needRefused() ? NULL : calloc(count ? count : 1, size ? size : 1), count * size);
+}
 
 static uint32_t rd32(const uint8_t* d) {
   return (uint32_t)d[0] | ((uint32_t)d[1] << 8) | ((uint32_t)d[2] << 16) | ((uint32_t)d[3] << 24);
@@ -16,7 +40,7 @@ int CtAssetsOpen(CtAssets* a, const char* path) {
   long n = ftell(f);
   rewind(f);
   if (n < 12) { fclose(f); return 0; }
-  uint8_t* d = (uint8_t*)malloc((size_t)n);
+  uint8_t* d = (uint8_t*)CtNeed((size_t)n);
   if (fread(d, 1, (size_t)n, f) != (size_t)n) { fclose(f); free(d); return 0; }
   fclose(f);
   if (memcmp(d, "CTAS", 4) != 0) { free(d); return 0; }

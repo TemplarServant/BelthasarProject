@@ -11,6 +11,7 @@
 #include "move.h"
 #include "seq_xlat.h"      // CtXlatWipeCall: the window wipe C3/01E4 translated
 #include "ct_vm.h"
+#include "ct_need.h"
 #include "field_vm.h"
 #include "battle_ram.h"
 #include "player.h"      // CT_PAD_*: the decoded pad word's bits
@@ -1447,11 +1448,11 @@ void CtSceneSetAtbMode(CtScene* sc, int active) {
 // caller runs CtWramLocationLoad() first, so a scene rebuild (state reload) is not a location change.
 CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8_t* gmem, int sceneNo) {
   if (rawLen < 1) return NULL;
-  CtScene* sc = (CtScene*)calloc(1, sizeof *sc);
+  CtScene* sc = (CtScene*)CtNeedZero(1, sizeof *sc);
   if (!sc) return NULL;
   sc->mem = (Mem*)w;
   if (!sc->mem) {
-    sc->mem = (Mem*)malloc(sizeof *sc->mem);
+    sc->mem = (Mem*)CtNeed(sizeof *sc->mem);
     if (!sc->mem) { free(sc); return NULL; }
     sc->ownMem = 1;
     memInit(sc->mem, NULL);                          // gmem is copied in below
@@ -1470,7 +1471,7 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
   // battle-return regroup, IP 16FF), C0:5D50 -> $7F3720 / 3740 / 3760 (op 0xD9's walk programs, IP 171F / 173F / 175F) and
   // C0:5D68 -> $7F3780, i.e. raw[0x1700..0x1785]. The gap reads 0 (op 0x00, Return). battle_forest_return.md AD.3a.
   size_t sysHi = 0x1786, cap = ((size_t)rawLen + 8 > sysHi ? (size_t)rawLen + 8 : sysHi) + 8;
-  sc->raw = (uint8_t*)calloc(cap, 1);
+  sc->raw = (uint8_t*)CtNeedZero(cap, 1);
   if (!sc->raw) { free(sc); return NULL; }
   memcpy(sc->raw, raw0, rawLen); sc->rawLen = rawLen;
   memcpy(sc->raw + 0x1700, ctRegroupReturn, sizeof ctRegroupReturn);     // C0/5CF8 MVN
@@ -2270,7 +2271,7 @@ void CtSceneHdmaAheadFrame(CtScene* sc) {
   gAheadMem.s[0x00F6] = 0; gAheadMem.s[0x00F7] = 0;          //   (and C2/8555's mapping of it)
   if (ctAheadStatics(NULL, 0) > sizeof gAheadKeep) return;
   ctAheadStatics(gAheadKeep, 1);
-  if (!gAheadKeepMv) gAheadKeepMv = (uint8_t*)malloc(CtVmMoveStatics(NULL, 0));
+  if (!gAheadKeepMv) gAheadKeepMv = (uint8_t*)CtNeed(CtVmMoveStatics(NULL, 0));
   if (!gAheadKeepMv) return;
   CtVmMoveStatics(gAheadKeepMv, 1);
   CtVramSinkFn vs = g_ctVramSink; g_ctVramSink = NULL;

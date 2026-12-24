@@ -1238,6 +1238,60 @@
       ]
     },
     {
+      "name": "no-memory-tells-the-player",
+      "argv": [
+        "python",
+        "tools/no_memory_check.py"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "no-memory: untouched run exit 0",
+        "map buffer asked for 1 time(s)",
+        "no-memory: PASS: 0 of the refused runs left without telling",
+        "no-memory: a location that is not in the data: told (exit 5)"
+      ],
+      "pin": [
+        "^no-memory: "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "notes": "The system refuses a block a room, a fight or a decompression cannot do without (src/ct_need.h: CT_ALLOCFAIL=n refuses the nth): the game says so, writes ct_crash.txt and leaves with exit code 5. Until 2026-12-24 it closed with exit code 0 and no word when a room's map was refused (field_flow.c's `running = 0`), or crashed on the freed map. Refused one at a time over the demo's first rooms and its fight, plus the first three blocks of each room; then a location missing from the data (CT_LOADFAIL). The map's buffer is asked for once, at the first room, not at every room of another size.",
+      "mutations": [
+        {
+          "file": "src/map_layers.c",
+          "find": "const size_t cap = n > CANVAS_MAX ? n : CANVAS_MAX;",
+          "replace": "const size_t cap = n;",
+          "why": "the map's buffer is asked for again at every larger room"
+        },
+        {
+          "file": "src/field.c",
+          "find": "  CtNeedOnFail(fieldNoMemory);\n",
+          "replace": "  /* MUT: nobody told */\n",
+          "why": "no handler: no report and no message"
+        },
+        {
+          "file": "src/field.c",
+          "find": "  _Exit(STOP_EXIT);\n}\nstatic void fieldNoMemory",
+          "replace": "  _Exit(0);\n}\nstatic void fieldNoMemory",
+          "why": "an exit code that says all went well"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "          fieldStop(what);\n",
+          "replace": "          fm->running = 0;\n",
+          "why": "a room that cannot be loaded closes the game without a word, as it did"
+        },
+        {
+          "file": "src/scene.c",
+          "find": "SceneData* sd = CtNeed(sizeof(SceneData));",
+          "replace": "SceneData* sd = CtNeed(sizeof(SceneData)); if (getenv(\"CT_ALLOCFAIL\")) exit(0);",
+          "why": "a room's load that ends the game quietly"
+        }
+      ]
+    },
+    {
       "name": "crash-report-written-on-a-fault",
       "argv": [
         "build/Belthasar.exe",
