@@ -143,6 +143,30 @@ frames early. With the head (battle.c, the exit's `e == 5`): f8022 / f8070 from 
 frame from its state at f250 (`leg-window-fight-exit-kept-music-vs-cartridge`: the port +0). The leg's five exits go
 from 12 / 10 / 7 / 4 / 16 frames early to -1 / +2 / +2 / -2 and on: the lattice of sec. 1-5, nothing more.
 
+## 7. Enemy 36's defeat: the same class, one poll of the driver's loop (2026-12-24)
+
+The census of the 255 staged fights (`tools/battle_sim.py`) has one that differs: enemy 36, where the party falls. The
+fight's memory goes back to the field (`$AE93` = 80) at f1459 on the cartridge and f1461 on the port. Up to there both
+are equal: `$A013` = 00 at f1304, `$CD0C` = 00 at f1309, and the SPC's `$BD` at every frame's end up to the fade's post.
+
+Measured with `--peek PEEK_APUTRACE PEEK_ARAMBYTE=BD` against `CT_AUDIO_PORTTRACE=1 CT_AUDIO_SPC=ref
+CT_AUDIO_ARAMBYTE=BD`, in APU cycles from each side's own store of `$2140` = 81 (CD/039E's `81 10 00`):
+
+| | cartridge | port |
+|---|---|---|
+| the store of 81 | 433,688,843 | 433,688,836 (7 earlier) |
+| the driver reads 81 | +3, at its main loop's poll ($0B98) | +565, at timer 0's tick ($02DD): the loop's last poll had just gone by |
+| that tick's port 1 | +839: 10, the fade already taken | +567: 00, not yet; the fade is taken at +1,004 |
+| 0F | +5,941 | +43,579 |
+| 00 | +570,413 | +608,052 |
+
+`$BD` stood at 1. On the cartridge the fade is in before that tick, whose step is its first. On the port the tick reloads
+`$BD` with 7 first, so the whole count runs one step, 7 ticks = 37,638 cycles = 2.2 frames, later. Port 1 falls by the
+same steps on both sides, and CD/0432 lets go on its 00. Before the post the timer's 685 ticks compared are within 20
+cycles of each other. Nothing else is in the two frames: not the wait's code, not the copy back to the field.
+
+So this is sec. 1-5's class, *timing, not reproduced*. The party's defeat is the cartridge's.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
