@@ -32,6 +32,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A character felled by poison just before a chosen command starts: the item goes back to the bag (it was lost), and a dual or
   triple technique is called off for everyone in it, as on the cartridge.
 
+### Endings
+- After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
+  in its place. The game data gains a table: the setup opens by itself.
+
 ## [0.38.0-preview] - 2026-12-24
 
 The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.
