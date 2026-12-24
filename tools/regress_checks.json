@@ -74452,9 +74452,9 @@
       ],
       "env": {},
       "expect": [
-        "sim pD4_CF_CF [D4 Guardian CF Bit CF Bit]: wram same values in the same order on both sides",
-        "sim pD4_CF_CF [D4 Guardian CF Bit CF Bit]: port frame - cartridge frame per change: +0 x29",
-        "sim pD4_CF_CF [D4 Guardian CF Bit CF Bit]: picture 1027 frames exact at lags +1:552 +2:475; 0 with no exact match"
+        "sim pD4.3.12.8_CF.7.11.12_CF.8.3.6 [D4 Guardian CF Bit CF Bit]: wram same values in the same order on both sides",
+        "sim pD4.3.12.8_CF.7.11.12_CF.8.3.6 [D4 Guardian CF Bit CF Bit]: port frame - cartridge frame per change: +0 x29",
+        "sim pD4.3.12.8_CF.7.11.12_CF.8.3.6 [D4 Guardian CF Bit CF Bit]: picture 1027 frames exact at lags +1:552 +2:475; 0 with no exact match"
       ],
       "pin": [
         "^sim .*: wram ",
@@ -74469,7 +74469,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "note_pass": "the Guardian's counter with both Bits standing (tech 1A, program 13), a staged fight: the triangle between the three, its centre and every picture are the cartridge's",
-      "notes": "Effect ops DD, AD and AE, which the port did not have: the program went on without them and nothing was drawn. disasm/notes/battle_fx_program_census.md, 'the triangle between three enemies'.",
+      "notes": "Effect ops DD, AD and AE, which the port did not have: the program stopped at the first of them, DD (battleFleeProgOp gives 1 for an op it does not know), and nothing after it ran. disasm/notes/battle_fx_program_census.md, 'the triangle between three enemies'.",
       "mutations": [
         {
           "file": "src/battle_effects.c",
