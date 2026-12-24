@@ -172,6 +172,7 @@ int mainParseArgs(MainArgs* m, int argc, char** argv) {
     else if (!strcmp(argv[i], "--sweepmoveclass")) m->doSweepMoveClass = 1;
     else if (!strcmp(argv[i], "--sweepdeadflag")) m->doSweepDeadFlag = 1;
     else if (!strcmp(argv[i], "--sweepdeadflagpc")) m->doSweepDeadFlagPc = 1;
+    else if (!strcmp(argv[i], "--sweepfxtri")) m->doSweepFxTri = 1;
     else if (!strcmp(argv[i], "--sweepmuldiv")) m->doSweepMulDiv = 1;
     else if (!strcmp(argv[i], "--sweephitroll")) m->doSweepHitRoll = 1;
     else if (!strcmp(argv[i], "--sweepstatfetch")) m->doSweepStatFetch = 1;

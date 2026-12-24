@@ -44,9 +44,6 @@ KNOWN = {
     ('world far call', 0xC6E340): 'picture (world 6)',
     ('world far call', 0xC6E368): 'picture (world 6)',
     ('world far call', 0xC6E391): 'picture (world 6)',
-    ('effect op', 0xAD): "picture: program 13, the enemies' tech 1A",
-    ('effect op', 0xAE): "picture: program 13, the enemies' tech 1A",
-    ('effect op', 0xDD): "picture: program 13, the enemies' tech 1A",
 }
 
 

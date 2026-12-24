@@ -74436,6 +74436,89 @@
         }
       ],
       "notes": "Each damage of save-repair-rules loaded through Continue with no ROM file: not repaired headless, repaired once with CT_SAVE_REPAIR=1, the file unchanged by the load, the damaged file copied beside it by the first save (never over an earlier copy), and nothing left to repair the next time. Then the three ways out when a copy fails: another name, a save with no copy by a whole new file put in place of the old one, and, when that fails too, the old file untouched."
+    },
+    {
+      "name": "battle-sim-guardian-triangle-between-three-enemies-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "D4/03/12/8,CF/07/11/12,CF/08/3/6",
+        "party=0,1,2",
+        "drive=mash",
+        "mon=CAEA:20,CAD4:8",
+        "frames=1300",
+        "vram=1"
+      ],
+      "env": {},
+      "expect": [
+        "sim pD4_CF_CF [D4 Guardian CF Bit CF Bit]: wram same values in the same order on both sides",
+        "sim pD4_CF_CF [D4 Guardian CF Bit CF Bit]: port frame - cartridge frame per change: +0 x29",
+        "sim pD4_CF_CF [D4 Guardian CF Bit CF Bit]: picture 1027 frames exact at lags +1:552 +2:475; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*: wram ",
+        "^sim .*: port frame - cartridge frame per change",
+        "^sim .*: picture "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "the Guardian's counter with both Bits standing (tech 1A, program 13), a staged fight: the triangle between the three, its centre and every picture are the cartridge's",
+      "notes": "Effect ops DD, AD and AE, which the port did not have: the program went on without them and nothing was drawn. disasm/notes/battle_fx_program_census.md, 'the triangle between three enemies'.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "    case 0xAE: battleFxTriScaled(h, PB(0)); break;",
+          "replace": "    case 0xAE: break;   /* MUT */",
+          "why": "the triangle is not filled"
+        }
+      ]
+    },
+    {
+      "name": "sweepfxtri-ops-dd-ad-ae",
+      "argv": [
+        "build/ct.exe",
+        "--sweepfxtri"
+      ],
+      "env": {},
+      "expect": [
+        "sweepfxtri: ops DD / AD / AE vs micro-executed CD/191E, CD/21C0, CD/2173 -> 6000/6000/6000 of 6000 triangles exact (0 mismatch, 0 lost); the first edge's four directions: 1099 1515 1495 1891"
+      ],
+      "pin": [
+        "^sweepfxtri: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "effect ops DD, AD and AE give the ROM's points, centre and window buffers on 6,000 triangles",
+      "notes": "The port's battleFleeProgOp against the ROM's own code (CD/191E, CD/21C0, CD/2173) run on the same WRAM, the way the other sweeps do. A fight shows one triangle; this shows the branches one triangle does not take.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "b + ((a - b) >> 1) : b - ((b - a) >> 1)",
+          "replace": "b + ((a - b) >> 1) : a + ((b - a) >> 1)",
+          "why": "an odd distance is cut the other way"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  while (up < 8 && !((n << up) & 0x8000)) up++;",
+          "replace": "  while (up < 7 && !((n << up) & 0x8000)) up++;   /* MUT */",
+          "why": "a small dividend goes up by seven bits"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (neg) x = -x;",
+          "replace": "  if (0) x = -x;",
+          "why": "the crossing's sign is lost"
+        }
+      ]
     }
   ],
   "excluded": [
