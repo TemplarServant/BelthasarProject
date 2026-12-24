@@ -66280,8 +66280,8 @@
       "mutations": [
         {
           "file": "src/field_scene.c",
-          "find": "g_fieldVram[0x5000 + k] = (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k]",
-          "replace": "g_fieldVram[0x5000 + k] = k >= 0x600 ? 0 : /* MUT: zeros past the file */ (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k]",
+          "find": "g_fieldVram[CT_VRAM_BG3_CHARS + k] = (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k]",
+          "replace": "g_fieldVram[CT_VRAM_BG3_CHARS + k] = k >= 0x600 ? 0 : /* MUT: zeros past the file */ (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k]",
           "why": "6E19 `LDX #1000` whatever the file's length: the tail is work RAM, not zeros (69 px)"
         },
         {

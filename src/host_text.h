@@ -78,7 +78,8 @@ int layoutLines(const uint8_t* font, const char* s, int len, int* lineStart, uin
 int choiceOptions(const char* s, int start, int end);
 void drawTextBox(uint8_t* fb, const uint8_t* font, const CtFrameTextBox* tb);
 // A window line's 64 characters as C0/6ECB ships them to VRAM ($5800 + line * $200): `n` characters of `s` from `pos`.
-void CtTextLineChars(uint16_t out[0x200], const uint8_t* font, const char* s, int len, int pos, int n);
+#define CT_TEXT_LINE_WORDS 0x200   // a line of the box's text as BG3 characters in VRAM
+void CtTextLineChars(uint16_t out[CT_TEXT_LINE_WORDS], const uint8_t* font, const char* s, int len, int pos, int n);
 int nameBuildFrames(void);
 const uint8_t* mnPartySprFrame(int charId, int asmFrame, int* cropX, int* cropY);
 const uint8_t* mnAnySprFrame(int sprId, int asmFrame, int* cropX, int* cropY);

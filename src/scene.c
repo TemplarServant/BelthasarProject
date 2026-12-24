@@ -545,7 +545,7 @@ typedef struct {
   uint8_t* chips12; uint8_t* pres12; Meta* meta12;
   uint8_t* chips3;  uint8_t* pres3;  Meta* meta3; int nchips3;
   int nfile3;                  // BG3's characters 0 .. nfile3-1 are the room's file's; the others (to nchips3: a tilemap
-  uint16_t past3[0x400][8];    // word names 1024) are what VRAM holds there, present while it is known (CtFieldSceneBg3Chars)
+  uint16_t past3[CT_BG3_CHARS][8];    // word names 1024) are what VRAM holds there, present while it is known (CtFieldSceneBg3Chars)
   uint8_t pal[128][3];
   uint16_t *l1t, *l2t, *l3t;
   uint8_t* tprio;              // per-tile props prio: bit0 = upper half (prop1&0x40),
@@ -1700,7 +1700,7 @@ int CtFieldSceneTileDma(void* h, int vramWord, const uint8_t* bytes, int n) {
 int CtFieldSceneBg3Chars(void* h, const uint16_t* vram, const uint8_t* charKnown, const uint8_t* mapKnown) {
   SceneData* sd = (SceneData*)h;
   static const uint8_t yes[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
-  uint8_t moved[0x400]; int any = 0;
+  uint8_t moved[CT_BG3_CHARS]; int any = 0;
   if (!sd || !sd->has_l3 || !sd->chips3 || !sd->pres3 || !vram) return 0;
   for (int j = sd->nfile3; j < 0x400; j++) {
     int a = 0x5000 + j * 8, on = !memcmp(a < 0x6000 ? charKnown + a - 0x5000 : mapKnown + a - 0x6000, yes, 8);
@@ -1715,7 +1715,7 @@ int CtFieldSceneBg3Chars(void* h, const uint16_t* vram, const uint8_t* charKnown
   }
   if (!any) return 0;
 #define PAST3(c) ((c) >= sd->nfile3 && (c) < 0x400 && moved[c])
-  for (int i = 0; i < 0x800; i++) if (PAST3(vram[0x7000 + i] & 0x3FF)) return 1;       // BG3's tilemap (the ring's cells)
+  for (int i = 0; i < 0x800; i++) if (PAST3(vram[CT_VRAM_BG3_MAP + i] & 0x3FF)) return 1;       // BG3's tilemap (the ring's cells)
   if (sd->l3t && sd->meta3)
     for (int i = 0; i < sd->w3 * sd->h3; i++)
       if (sd->l3t[i] < 256) for (int k = 0; k < 4; k++) if (PAST3(sd->meta3[sd->l3t[i]].c[k].chip)) return 1;

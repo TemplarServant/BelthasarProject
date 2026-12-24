@@ -503,10 +503,12 @@ void fieldMapHeaderStage(uint8_t* s, int loc) {
     if (s) ct_lz_load_anim_tiles(rimg, (size_t)rl, loc, s);                    // C0/6D65 / 6D97: packets 6-7 -> $7F:6000 / 7000
     if (s && ct_lz_load_bg3_chars(rimg, (size_t)rl, loc, s)) {                 // C0/6DCF -> $7F:5080 -> VRAM $5000, $1000 bytes:
       for (int k = 0; k < 0x800; k++)                                          //   past the file, what that WRAM held
-        g_fieldVram[0x5000 + k] = (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k] | (s[FV_BG3_CHARS_STAGE + 1 + 2 * k] << 8));
-      if (menuFont)                                                            // C0/289E -> 6F5E: the hand's four, $FF:9260
-        for (int k = 0; k < 0x20; k++) g_fieldVram[0x57E0 + k] = (uint16_t)(menuFont[0x600 + 2 * k] | (menuFont[0x601 + 2 * k] << 8));
-      fieldLowKnown(0x5000, 0x800, 1);
+        g_fieldVram[CT_VRAM_BG3_CHARS + k] = (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k] | (s[FV_BG3_CHARS_STAGE + 1 + 2 * k] << 8));
+      if (menuFont) {                                                          // C0/289E -> 6F5E: the hand's four, $FF:9260
+        const uint8_t* hand = menuFont + 0x600;
+        for (int k = 0; k < 0x20; k++) g_fieldVram[CT_VRAM_BG3_HAND + k] = (uint16_t)(hand[2 * k] | (hand[2 * k + 1] << 8));
+      }
+      fieldLowKnown(CT_VRAM_BG3_CHARS, 0x800, 1);
     }
     fieldMapBuildA33B(s, loc);                                                 // C0/A33B: the map at $7E:3000..30C0/7000 and its header
     if (s) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + 0xB000);              // C0/09DD -> $7E:B000, kept when FF: after

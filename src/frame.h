@@ -13,6 +13,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// BG3 in the field's VRAM (word addresses): its characters, the pointing hand's four among them, and its tilemap.
+enum { CT_VRAM_BG3_CHARS = 0x5000, CT_VRAM_BG3_HAND = 0x57E0, CT_VRAM_BG3_MAP = 0x7000,
+       CT_BG3_CHARS = 0x400, CT_BG3_CHAR_WORDS = 0x1000 };   // the characters a tilemap word names, and their words
+
 // One placed sprite piece. Its index in CtFrameObjs.e is the ROM's draw order (a lower index is in front).
 typedef struct CtFrameObj {
   int16_t x;            // screen X, signed 9-bit (-256..255)

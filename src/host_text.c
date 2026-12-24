@@ -384,7 +384,7 @@ static int tbBg3Clip(const CtFrameTextBox* tb) {
 // The window's line buffer $7E:F000 as the typewriter leaves it (C2/5823, a 2bpp strip with the pen from x 8): `n` characters
 // of the line at `pos` (pos < 0: C0/20B2's cleared buffer), 256 x 16 pixels in the order C0/2B78's map shows them -- the
 // left half's characters 00-0F over 10-1F, the right half's 20-2F over 30-3F; a glyph's twelve rows start on row 4.
-void CtTextLineChars(uint16_t out[0x200], const uint8_t* font, const char* s, int len, int pos, int n) {
+void CtTextLineChars(uint16_t out[CT_TEXT_LINE_WORDS], const uint8_t* font, const char* s, int len, int pos, int n) {
   memset(out, 0, 0x200 * sizeof out[0]);
   if (!font || !s || pos < 0) return;
   int x = TB_X0, shown = 0;

@@ -23,7 +23,7 @@ extern uint8_t g_bootOam[0x220];
 extern uint16_t g_bootVram[0x8000];
 extern int g_bootHave;
 extern uint8_t g_lowKnown[0x1000];
-extern uint8_t g_bg3CharKnown[0x1000];
+extern uint8_t g_bg3CharKnown[CT_BG3_CHAR_WORDS];
 extern int g_bootSheetDone;
 extern const uint8_t* g_ctRingLowKnown;          // (scene.c's: the ring reads g_lowKnown through it)
 
