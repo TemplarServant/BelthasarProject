@@ -4338,6 +4338,15 @@ void CtBattleBegin(CtBattleHost* h) {
 // is the actor $95D5. CtBattleTick also runs the HUD's ATB mirror C1/8290 ($AFAB.. -> $99DD.., read by the gauge
 // builder C1/0700) on every path out. The idle-tick cursor walk ($9841, C1/10A9 -> C1/2D9F, C1/333D-3489) is
 // battleIdleWalk. battle_loop.md, battle_facing_engine.md.
+// CF/E510-E589, the tail every path of the upload service falls into: `LDA $A118 / BEQ / DEC $A118 / BNE`, and at 0 group
+// 0's two runs go up (CC:F957 / F95F at X = 0), whatever `$A013`, `$E5` and `$A4` hold. The action's close (C1/41AF) is what
+// starts it: the seats it fells lie down in their own tiles though the fight ends there and no group upload follows.
+static void battleSeatTilesCountdown(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  if (!s[BR_SEAT_TILES_UPLOAD_COUNT] || --s[BR_SEAT_TILES_UPLOAD_COUNT]) return;
+  battlePcTileUploaded();
+  if (g_ctBattleObjUploadHook) g_ctBattleObjUploadHook(s, 0, -1);
+}
 // battleUploadService -- CF/E3F8-E481, in every NMI: `LDA $A013 / BNE ->E401 / LDA $E5 / BNE ->E404`, the group upload
 // (DMA channel 7 from the CC/F957 tables on $A4) and CF/E477 `INC $A4 / CMP #04 / BNE / STZ $A4`. The only net writer
 // of $A4.
@@ -4345,6 +4354,7 @@ void battleUploadService(CtBattleHost* h) {
   const uint8_t* s = h->mem;
   if (s[BR_ACTION_ACTIVE] || !s[BR_GROUP_UPLOAD_REQ]) {                                   // CF/E3F8-E3FF -> CF/E401 `JMP CF/E481`
     if (!h->ascOn) battleAscPmBlockService(h);                     // CF/E481 (the interpreter's tick runs it while it is on)
+    battleSeatTilesCountdown(h);                                   // CF/E48A `JMP CF/E510`
     return;
   }
   if (BT_SCHEDA4(h) == 0) battlePcTileUploaded();                  // CF/E404-E473: group 0, the seats' tiles
@@ -4354,6 +4364,7 @@ void battleUploadService(CtBattleHost* h) {
   { static int st = -1; if (st < 0) { const char* t = getenv("CT_BATTLE_SCHEDTRACE"); st = (t && *t) ? 1 : 0; }
     if (st && BT_SCHEDA4(h) == 0) fprintf(stderr, "schedwrap f%d A4=0" CT_BATTLE_NL, h->frames); }
   if (!h->ascOn) battleAscPmBlockService(h);                       // CF/E481
+  battleSeatTilesCountdown(h);                                     // CF/E510
 }
 // Frame A of the iteration (see the header above CT_BATTLE_NAV_DELAY): C1/109D's wait has returned. Decided at the frame
 // top from the clock and the holds; the walk dispatch itself runs later in the frame (battleIdleWalk on schedWalk).

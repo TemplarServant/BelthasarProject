@@ -59177,8 +59177,8 @@
       ],
       "env": {},
       "expect": [
-        "legwindow: doomed-pc-pose leg 29 f700+1000: 10 steps compared, 0 differing",
-        "free:  cartridge f701-f940: both come back on 61 0100 01, the port +0 frame(s)"
+        "legwindow: doomed-pc-pose leg 29 f700+1000: 13 steps compared, 0 differing",
+        "free:  cartridge f701-f940: both come back on 61 0100 01 00, the port +0 frame(s)"
       ],
       "pin": [
         "^legwindow: doomed-pc-pose ",
@@ -59194,13 +59194,19 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a PC the action's shown damage fells is down two rows before its HP is written: the close's C1/41BE flag and C1/416A publish, step for step as the cartridge's",
-      "notes": "THE ACTION'S CLOSE, WITH A PC AMONG THE VICTIMS (C1/4138's walk of `$AC5C`): C1/4148 `JSR C1/41BE` flags each seat whose set-0 record shows damage (`$AD9E + 4k` = 3) that fells it (HP - value zero or a borrow) in `$A119,k`, on the frame of the CC/F06B wipe; after C1/414B's wait C1/414E-41AC publish each flagged seat's fallen pose D1:5F42[char * 4 + facing] through C1/1C4A, clear the flag and store `$A118` = 2 (the NMI's countdown to the seats' tile upload, CF/E510); then C1/41B4 / C1/41B7 and `STZ $A013`, where C1/ED12 writes the HP. Playthrough leg 29 (the fight from f778): the ball's hit on Lucca, 1 HP -- `$9876` 01 on f1653, the wipe on f1655 (CC:F0EC), `$9908` 40 by C1:1C69 on f1656, `$5EB0` 0000 and `$A013` 00 on f1658; her fallen picture from f1659. The port published the pose with the HP write, two pictures late (503 px each; the picture check's best lag cannot see it, the scene is still). battle.c battleCloseDoomed41BE and the close's frame after the wipe. The cells: her pose, her HP, the freeze; started on the field at f700, the fight's boot free. RE-PIN only with the cartridge's rows in hand.",
+      "notes": "THE ACTION'S CLOSE, WITH A PC AMONG THE VICTIMS (C1/4138's walk of `$AC5C`): C1/4148 `JSR C1/41BE` flags each seat whose set-0 record shows damage (`$AD9E + 4k` = 3) that fells it (HP - value zero or a borrow) in `$A119,k`, on the frame of the CC/F06B wipe; after C1/414B's wait C1/414E-41AC publish each flagged seat's fallen pose D1:5F42[char * 4 + facing] through C1/1C4A, clear the flag and store `$A118` = 2 (the NMI's countdown to the seats' tile upload, CF/E510); then C1/41B4 / C1/41B7 and `STZ $A013`, where C1/ED12 writes the HP. Playthrough leg 29 (the fight from f778): the ball's hit on Lucca, 1 HP -- `$9876` 01 on f1653, the wipe on f1655 (CC:F0EC), `$9908` 40 by C1:1C69 on f1656, `$5EB0` 0000 and `$A013` 00 on f1658; her fallen picture from f1659. The port published the pose with the HP write, two pictures late (503 px each; the picture check's best lag cannot see it, the scene is still). battle.c battleCloseDoomed41BE and the close's frame after the wipe. The cells: her pose, her HP, the freeze; started on the field at f700, the fight's boot free. RE-PIN only with the cartridge's rows in hand. RE-PINNED 2026-12-23 (a fourth cell, `$A118`: 10 steps -> 13): CF/E510-E589, the tail of the NMI's upload service, takes it 02 -> 01 -> 00 and ships group 0's runs at 0; the port stored the 2 and nothing read it, so 10 of the 13 steps differed. It shows where the fight ends on the action that fells a PC and no group upload follows: playthrough leg 137af (Yakra XIII) f21900-f22440, Marle's fallen cells filled with her last pose's tiles, 574 px, 0 px since.",
       "mutations": [
         {
           "file": "src/battle.c",
           "find": "          if (s[BR_PC_DOOMED + k]) { s[BR_PC_DOOMED + k] = 0; CtBattlePcLadderFallen(h, k); }   // (THE DOOMED SEAT'S POSE)",
           "replace": "          if (s[BR_PC_DOOMED + k]) { s[BR_PC_DOOMED + k] = 0; } /* MUT: the doomed seat's pose waits for the HP write */",
           "why": "C1/416A publishes the fallen pose two rows before C1/ED12"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if (!s[BR_SEAT_TILES_UPLOAD_COUNT] || --s[BR_SEAT_TILES_UPLOAD_COUNT]) return;",
+          "replace": "  return;   /* MUT: no countdown */",
+          "why": "CF/E510-E518 `LDA $A118 / BEQ / DEC $A118 / BNE`: the NMI counts the close's 2 down and uploads the seats' tiles"
         }
       ]
     },

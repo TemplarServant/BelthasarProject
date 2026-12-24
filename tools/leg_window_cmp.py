@@ -92,9 +92,10 @@ WINDOWS = {
     # (C1/4138), C1/41BE flags the seat the shown damage fells (`$A11A`) on the wipe's frame, and after C1/414B's wait
     # C1/416D-418B publishes her fallen pose D1:5F42[char * 4 + facing] through C1/1C4A: `$9908` 40 on f1656, two rows
     # before C1/ED12 writes her HP (f1658, with `STZ $A013`). The port published the pose with the HP write.
-    # The cells: her published pose, her HP, the action's freeze. Not graded: the fight's boot.
+    # The cells: her published pose, her HP, the action's freeze and `$A118`, the NMI's countdown to the seats' tiles
+    # (C1/41AF stores 2; CF/E510 takes it to 0 and uploads). Not graded: the fight's boot.
     'doomed-pc-pose': dict(leg='29_', start=700, frames=1000, free=[(701, 940)],
-                           cells=[('7E9908', 1), ('7E5EB0', 2), ('7EA013', 1)]),
+                           cells=[('7E9908', 1), ('7E5EB0', 2), ('7EA013', 1), ('7EA118', 1)]),
     # Leg 51's fight (the factory; op D8 on f581): the two copies of the base palette page onto the live one. The field's
     # staging makes the first on f584 (C0/0409: `$229E` back to the base's B607, C0:0416), the boot's stager the second
     # on f622 (CC/E6EC, with the boot's own colours: `$2010`, `$235A`, `$237A`); between them the room's colour record
