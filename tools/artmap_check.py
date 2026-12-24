@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An art pack's scenery on the screen (src/artmap.c, src/maphd.c, src/field_maphd.c) -- a check.
 
-    python tools/artmap_check.py [unedited:|noise:|own<r>:]<scene>:<frames>[+<WRAM image>][~<t>[!]][@<widescreen>] ...
+    python tools/artmap_check.py [unedited:|noise:|own<r>:]<scene>:<frames>[+<WRAM image>[,]][~<t>[!]][@<widescreen>] ...
     python tools/artmap_check.py list:<location> refusals
 
 A case writes a pack of the sheets its location uses to a temporary folder from this tree's ct_assets.dat (build/Belthasar.exe
@@ -46,7 +46,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location('artpack_check', os.path.join(ROOT, 'tools', 'artpack_check.py'))
 art = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(art)
-CASE = re.compile(r'(?:(unedited|noise|own[0-7]+):)?(\d+):(\d+)(?:\+([^~@]+))?(?:~(\d+)(!)?)?(?:@(\S+))?$')
+CASE = re.compile(r'(?:(unedited|noise|own[0-7]+):)?(\d+):(\d+)(?:\+([^~@,]+),?)?(?:~(\d+)(!)?)?(?:@(\S+))?$')
 WIDE = {'display': ['video.widescreen=display', 'video.extra_lines_past_edge=sides']}
 
 
