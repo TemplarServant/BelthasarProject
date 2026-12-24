@@ -29,8 +29,9 @@ extern OwNat* g_owNatRec;
 void owWipeRowsFill(CtFrameWindows* fw, const CtFrameWorldMap* mp, const CtFramePalette* fp, const CtFrameLines* fl);
 void worldComposeAt(uint8_t* fb, const CtFrameWorldView* vw, const CtFrameWorldMap* mp, const CtFramePalette* fp, const CtFrameLines* fl,
                     const CtFrameWindows* fw, const CtFrameWorldObjs* fo);
-void worldComposeGauge(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette* fp, const CtFrameLines* fl);
-void worldComposeMap(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette* fp, const CtFrameLines* fl);
+// the mode-7 pictures, W wide with the view's column 0 at X0 (the widescreen's sides: the plane goes on)
+void worldComposeGauge(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette* fp, const CtFrameLines* fl, int W, int X0);
+void worldComposeMap(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette* fp, const CtFrameLines* fl, int W, int X0);
 int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w1, int t, int k, uint8_t* out);
 
 #endif

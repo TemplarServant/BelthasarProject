@@ -6,7 +6,7 @@ r"""Every instruction the eight worlds' event scripts can reach, against what th
 The worlds' scripts (C6:FFE0's packets, run at $7F:0400 by C2/0F67) are walked by control flow from their first op: both
 arms of every branch, every gosub, jump, spawned child (ops 08, 09, 43) and the bank C2 scripts those name. Each op is then
 looked for in the source: an op needs a `case` in obRun (src/world.c), an op 34 its C2 native in obNative
-(src/world_vehicle.c), an op 4E its far target in CtWorldObjOp4E (src/world.c). At run time a missing `case` parks the
+(src/world_vehicle.c) or CtWorldMapNative (src/world_map.c), an op 4E its far target in CtWorldObjOp4E (src/world.c). At run time a missing `case` parks the
 object for ever and a missing routine is stepped over with a line on stderr -- either can stop the story
 (disasm/notes/black_omen_after_zeal.md) and neither shows unless something plays that script.
 
@@ -48,10 +48,11 @@ def source_has():
     def body(s, head):
         i = s.index(head)
         return s[i:s.index('\n}', i)]
-    world, vehicle = code('world.c'), code('world_vehicle.c')
+    world, vehicle, wmap = code('world.c'), code('world_vehicle.c'), code('world_map.c')
     run = body(world, 'int obRun(')
     return ({int(x, 16) for x in re.findall(r'case 0x([0-9A-Fa-f]{2})\s*:', run)},
-            {int(x, 16) for x in re.findall(r'addr == 0x([0-9A-Fa-f]{4})\b', body(vehicle, 'void obNative('))},
+            {int(x, 16) for x in re.findall(r'addr == 0x([0-9A-Fa-f]{4})\b', body(vehicle, 'void obNative('))}
+            | {int(x, 16) for x in re.findall(r'case 0x([0-9A-Fa-f]{4})\s*:', body(wmap, 'int CtWorldMapNative('))},
             {int(x, 16) for x in re.findall(r'case 0x(C[0-9A-Fa-f]{5})\s*:', world)})
 
 

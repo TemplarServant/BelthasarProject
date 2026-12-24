@@ -225,6 +225,11 @@ void CtWorldSetLeadSlot(CtWorldLeadSlotFn fn, void* ctx);
 // C2/0405, the NMI's VRAM queue ($5E lock, $5F length, 8-byte entries at $60): the anim op 6 uploads into the world's
 // byte-addressed VRAM image, drained once per frame before the object pass.
 void CtWorldNmiVramQueue(uint8_t* ram, uint8_t* vram);
+void CtWorldSetVram(uint8_t* vram);                      // the image a script's own DMAs write (world 0's defeat scene)
+int  CtWorldMapNative(uint8_t* ram, uint16_t addr);      // C2/26A8, 27DE, 6400, 65B2, 68F4 called by a script; 0: another
+void CtWorldMapCellsWhole(uint8_t* ram);                 // C6/E7FA
+void CtWorldMapTurnInit(uint8_t* ram);                   // C6/E90F
+void CtWorldMapTurn(uint8_t* ram);                       // C6/E9F5
 
 // The per-8px-cell property nibble (C2/62AE): block = BG2grid[$7E5800 + (row>>1)*96 + (col>>1)],
 // byte = $7E7000[block*2 + (row&1)], nibble = high if (col&1)==0 else low.

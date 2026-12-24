@@ -94,6 +94,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cut where the margin begins, and the Black Omen's sky has no dark line at the horizon (#441).
 
 ### Endings
+- After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
+  in its place. The game data gains a table.
+- Widescreen and frames between (mods): the time gauge and the world map screen go on into the sides, and no longer flash
+  noise between frames.
 - The Black Omen can be finished: after Queen Zeal's last form the party goes on to Lavos. The game started that fight again, and further on
   it stood on a black screen. The light under the Omen as it falls is the cartridge's too. The game data gains a table: the setup opens
   by itself.

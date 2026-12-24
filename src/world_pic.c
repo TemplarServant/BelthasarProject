@@ -301,7 +301,7 @@ static void owComposeSub(const CtFrameWorldView* vw, const CtFrameWorldMap* mp, 
 // swirl, C2/6F85) or the shadows $2C-$33; the era markers are OBJ (OBSEL 03); the needle is window 1 (C2/6CC1).
 // ow_time_gauge.md; overworld.md, "Host drawing notes".
 static int owS13(unsigned v) { return ((int16_t)((v & 0x1FFF) << 3)) >> 3; }
-void worldComposeGauge(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette* fp, const CtFrameLines* fl) {
+void worldComposeGauge(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette* fp, const CtFrameLines* fl, int W, int X0) {
   const uint8_t wh0 = fl->wh0, wh1 = fl->wh1;                      // (the NMI's shadows: the last pass's)
   const int cgwsel = fl->cgwsel, cgadsub = fl->cgadsub, tm = fl->tm;
   const int fix[3] = { fl->fixR, fl->fixG, fl->fixB };            // R, G, B
@@ -324,12 +324,13 @@ void worldComposeGauge(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalet
     cV = (cV & 0x2000) ? (cV | ~1023) : (cV & 1023);
     int sx = ((A * cH) & ~63) + ((B * line) & ~63) + ((B * cV) & ~63) + (xc << 8);
     int sy = ((C * cH) & ~63) + ((D * line) & ~63) + ((D * cV) & ~63) + (yc << 8);
-    if (tm & 0x10) worldObjLine(&m7->objs, y, opix, opri, oidx, CAMW, 0); else memset(opix, 0, CAMW);
-    uint8_t* dst = fb + (size_t)y * CAMW * 3;
-    for (int x = 0; x < CAMW; x++) {
+    if (tm & 0x10) worldObjLine(&m7->objs, y, opix, opri, oidx, W, X0); else memset(opix, 0, (size_t)W);
+    uint8_t* dst = fb + (size_t)y * W * 3;
+    for (int x = 0; x < W; x++) {
+      const int px = x - X0;                                         // (the view's column: the sides go on past 0 and 255)
       int bg = 0;
       if (tm & 0x01) {
-        int xp = ((sx + A * x) >> 8) & 0x3FF, yp = ((sy + C * x) >> 8) & 0x3FF;
+        int xp = ((sx + A * px) >> 8) & 0x3FF, yp = ((sy + C * px) >> 8) & 0x3FF;
         bg = m7->px[m7->cell[(yp >> 3) * 128 + (xp >> 3)]][(yp & 7) * 8 + (xp & 7)];
       }
       int ci = 0, layer = 5;                                         // 5 = the backdrop
@@ -338,7 +339,7 @@ void worldComposeGauge(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalet
       else if (opix[x]) { ci = opix[x]; layer = 4; }
       int math = (layer == 0 && (cgadsub & 0x01)) || (layer == 4 && (cgadsub & 0x10) && (((ci - 0x80) >> 4) & 7) >= 4)
                  || (layer == 5 && (cgadsub & 0x20));
-      int inWin = l <= r && x >= l && x <= r;
+      int inWin = l <= r && px >= l && px <= r;
       int prevent = (cgwsel >> 4) & 3;
       if (prevent == 3 || (prevent == 1 && !inWin) || (prevent == 2 && inWin)) math = 0;
       for (int ch = 0; ch < 3; ch++) {
@@ -353,14 +354,12 @@ void worldComposeGauge(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalet
     }
   }
 }
-void worldComposeMap(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette* fp, const CtFrameLines* fl) {
+void worldComposeMap(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette* fp, const CtFrameLines* fl, int W, int X0) {
   const uint8_t wh0 = fl->wh0, wh1 = fl->wh1;                      // (the NMI's shadows: the last pass's)
   const int cgwsel = fl->cgwsel, cgadsub = fl->cgadsub, tm = fl->tm;
   int fix[3] = { fl->fixR, fl->fixG, fl->fixB };                  // R, G, B
   const int xc = owS13(fl->m7x), yc = owS13(fl->m7y);
   const int hs = owS13(fl->m7hofs), vs = owS13(fl->m7vofs);
-  const int A = (int16_t)fl->m7a, B = (int16_t)fl->m7b;
-  const int C = (int16_t)fl->m7c, D = (int16_t)fl->m7d;
   const int mz = owMosaicSize(fl), mo = owMosaicOn(fl, 0);
   uint8_t opix[OW_WMAX], opri[OW_WMAX], oidx[OW_WMAX];
   for (int y = 0; y < CAMH; y++) {
@@ -370,18 +369,24 @@ void worldComposeMap(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette
       if (v & 0x40) fix[1] = v & 0x1F;
       if (v & 0x80) fix[2] = v & 0x1F;
     }
+    int A = (int16_t)fl->m7a, B = (int16_t)fl->m7b, C = (int16_t)fl->m7c, D = (int16_t)fl->m7d;
+    if (owLn(fl, CT_OWLN_M7A, y + OW_M7_HDMA_LINE, &v)) A = (int16_t)v;   // (world 0's turning map: C6/E9F5's tables)
+    if (owLn(fl, CT_OWLN_M7B, y + OW_M7_HDMA_LINE, &v)) B = (int16_t)v;
+    if (owLn(fl, CT_OWLN_M7C, y + OW_M7_HDMA_LINE, &v)) C = (int16_t)v;
+    if (owLn(fl, CT_OWLN_M7D, y + OW_M7_HDMA_LINE, &v)) D = (int16_t)v;
     int line = (mo ? y - y % mz : y) + OW_M7_LINE;
     int cH = hs - xc, cV = vs - yc;
     cH = (cH & 0x2000) ? (cH | ~1023) : (cH & 1023);
     cV = (cV & 0x2000) ? (cV | ~1023) : (cV & 1023);
     int sx = ((A * cH) & ~63) + ((B * line) & ~63) + ((B * cV) & ~63) + (xc << 8);
     int sy = ((C * cH) & ~63) + ((D * line) & ~63) + ((D * cV) & ~63) + (yc << 8);
-    if (tm & 0x10) worldObjLine(&m7->objs, y, opix, opri, oidx, CAMW, 0); else memset(opix, 0, CAMW);
-    uint8_t* dst = fb + (size_t)y * CAMW * 3;
-    for (int x = 0; x < CAMW; x++) {
+    if (tm & 0x10) worldObjLine(&m7->objs, y, opix, opri, oidx, W, X0); else memset(opix, 0, (size_t)W);
+    uint8_t* dst = fb + (size_t)y * W * 3;
+    for (int x = 0; x < W; x++) {
+      const int px = x - X0;                                         // (the view's column: the sides go on past 0 and 255)
       int bg = 0;
       if (tm & 0x01) {
-        int xm = mo ? x - x % mz : x;
+        int xm = mo ? owMosaicX(x, X0, mz) - X0 : px;
         int xp = ((sx + A * xm) >> 8) & 0x3FF, yp = ((sy + C * xm) >> 8) & 0x3FF;
         bg = m7->px[m7->cell[(yp >> 3) * 128 + (xp >> 3)]][(yp & 7) * 8 + (xp & 7)];
       }
@@ -391,7 +396,7 @@ void worldComposeMap(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette
       else if (opix[x]) { ci = opix[x]; layer = 4; }
       int math = (layer == 0 && (cgadsub & 0x01)) || (layer == 4 && (cgadsub & 0x10) && (((ci - 0x80) >> 4) & 7) >= 4)
                  || (layer == 5 && (cgadsub & 0x20));
-      int inWin = wh0 <= wh1 && x >= wh0 && x <= wh1;
+      int inWin = wh0 <= wh1 && px >= wh0 && px <= wh1;
       int prevent = (cgwsel >> 4) & 3, clip = (cgwsel >> 6) & 3;
       if (prevent == 3 || (prevent == 1 && !inWin) || (prevent == 2 && inWin)) math = 0;
       int black = clip == 3 || (clip == 1 && !inWin) || (clip == 2 && inWin);

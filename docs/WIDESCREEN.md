@@ -101,6 +101,9 @@ one (the Epoch's cockpit into Lavos): past the world map's edge, and beside the 
 sides need new art (the owner's to draw; `build/_steamre/wide_art_todo.csv` was the list of sides the margins leave
 short at 16:9).
 
+Under mode 7 (the time gauge, the world map screen, the turning map after a defeat by Lavos) the sides are the same plane drawn
+wider, and there are no frames between: the frame itself is shown (disasm/notes/lavos_defeat_map.md).
+
 ## Objects in the sides
 
 The ROM latches and draws an object only inside its camera window (C0/A88D: two tiles past the 256 columns). An object
@@ -351,7 +354,7 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   the picture's bottom edge as the widescreen keeps it against the left one (`g_owPlacardDy`); its row does not wrap at 256
   lines as an OAM entry's does, and the lines outside the view draw the uncut pieces at 256 columns too (issue #446, check
   `display-extra-lines-world-map-in-a-tall-window`). A piece wholly above or below the view is not recorded, so it is not drawn. Not under the mode-7
-  pictures (the time gauge, the world map screen) nor the menu's shell: black there. `CT_TALL_NOWORLD` (measurement)
+  pictures (the time gauge, the world map screen, a script's BGMODE 7) nor the menu's shell: black there. `CT_TALL_NOWORLD` (measurement)
   leaves the world's bands black.
 - *The fights* (R6, 2026-12-14): the arena is the room's map, so its extra lines are drawn as the field's
   (`fieldTallRows`) at the fight's camera, the view placed as in the field (`fieldTallViewY`, with the fill's hold on the

@@ -235,10 +235,14 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   CtWorldTraceEnd(fm->wd.wram);                       // (CT_OWVEHTRACE: the frame as it ends, the main thread included)
   { const CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
     worldComposeAt(fb, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); }
-  const int owGauge = fm->owGaugePh == 3 || fm->owGaugePh == 4, owMap7 = !owGauge && (fm->owMapPh == 3 || fm->owMapPh == 4);
+  const int owGauge = fm->owGaugePh == 3 || fm->owGaugePh == 4, owMap7 = !owGauge && (fm->owMapPh == 3 || fm->owMapPh == 4 ||
+            (fm->owGaugePh == 0 && fm->owMapPh == 0 && g_owFrameLines.on && (g_owFrameLines.bgmode & 7) == 7));   // ($1E = 07 by a script: world 0's defeat scene)
   if (owGauge || owMap7) owFrameM7Fill(&g_owFrameM7, &fm->wd, owGauge, &g_owFramePalette);
-  if (owGauge) worldComposeGauge(fb, &g_owFrameM7, &g_owFramePalette, &g_owFrameLines);   // the time gauge's own picture (mode 7)
-  else if (owMap7) worldComposeMap(fb, &g_owFrameM7, &g_owFramePalette, &g_owFrameLines);    // the world map's (mode 7)
+  if (owGauge || owMap7) {                         // the time gauge's own picture, the world map's (mode 7), and their sides
+    void (*const m7Compose)(uint8_t*, const CtFrameWorldM7*, const CtFramePalette*, const CtFrameLines*, int, int) = owGauge ? worldComposeGauge : worldComposeMap;
+    m7Compose(fb, &g_owFrameM7, &g_owFramePalette, &g_owFrameLines, CAMW, 0);
+    if (owWideW > CAMW) m7Compose(g_wfb, &g_owFrameM7, &g_owFramePalette, &g_owFrameLines, owWideW, owWideX);
+  }
   else if (fm->owGaugePh == 2 || fm->owGaugePh == 5 || fm->owMapPh == 2 || fm->owMapPh == 5) {   // the NMI-off stretches: black ($1C = 80)
     static int said = 0;
     if (!said) { said = 1; printf("owgauge: the NMI-off stretches draw black\n"); }
@@ -246,7 +250,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   }
   g_mot = NULL; g_owNatRec = NULL;
   if (owWideW == CAMW) memcpy(g_motPic, fb, (size_t)CAMW * CAMH * 3);
-  owMot->valid = fm->wd.wram != NULL && !owLoading;
+  owMot->valid = fm->wd.wram != NULL && !owLoading && !owGauge && !owMap7;   // (no frames between under mode 7: they are the tile maps')
   if (owMot->valid && hostBetween(pr)) owMot->owNative = &g_owNat[g_motIdx];
   // ---- The era placard (disasm/notes/ow_era_placard.md) ----
   // An ordinary ambient-VM object (class $0F63, attr $31) at (8,192) in screen space whose per-world script does `op
@@ -520,6 +524,7 @@ owIdle = (wUp | wDown | wLeft | wRight) ? 0 : owIdle + 1;
 //  block's anim sub-VM, installed and ticked by CtWorldLeadAnimFrame below)
 // The NMI's VRAM queue (C2/0405): what the objects' anim op 6 queued last frame lands in VRAM before this one's pass.
 if (owResumeFrame) { wUp = wDown = wLeft = wRight = 0; }   // the resumed pass reads no pad (see owPassResume)
+CtWorldSetVram(fm->wd.vram);
 if (!owResumeFrame) CtWorldNmiVramQueue(fm->wd.wram, fm->wd.vram);
 // C2/032B `JSR C2/0C4D`: the draw list is emptied before the whole object pass -- the lead block's tick below
 // is part of that pass and enqueues too. (A resumed pass keeps what its first half enqueued.)

@@ -123,6 +123,136 @@ static int obMapMarker(uint8_t* ram, uint8_t* B, uint16_t cls) {
   obAnimTick(ram, B);
   return 0;
 }
+// The world's VRAM image, for the routines a script calls that DMA straight to VRAM (CtWorldSetVram, the host's).
+static uint8_t* g_owVramImage;
+void CtWorldSetVram(uint8_t* vram) { g_owVramImage = vram; }
+// C2/68F4 -- the backdrop's blue ramp: 16 shades x 7 lines at $8B56, HDMA channel 1 on $2132.
+static void owMapRamp(uint8_t* ram) {
+  unsigned o = 0x8B56;                                                 // the second loop runs on from 10 round to 10 again: 256
+  for (int v = 0; v < 16; v++) for (int k = 0; k < 7; k++) ram[o++] = (uint8_t)(v | 0x80);   // values (the HDMA reads 224 lines)
+  for (int i = 0; i < 256; i++) for (int k = 0; k < 7; k++) ram[o++] = (uint8_t)(((0x10 + i) & 0xFF) | 0x80);
+  ram[0x00] = 0x10;
+  ram[WR_HDMA_TABLE1] = 0xF0; ram[WR_HDMA_TABLE1 + 3] = 0xF0; ram[WR_HDMA_TABLE1 + 6] = 0;
+  obPutW(ram + WR_HDMA1_PTR_A, 0x8B56); obPutW(ram + WR_HDMA1_PTR_B, 0x8BC6);
+  CtWorldHdmaSet(1, 0x40, 0x32, 0x8A35); ram[0x4A] |= 0x02;
+}
+// C2/27DE -- the world's seven char packets (C6:FD00[world] -> [$ED], C6:FE20) into $7F:9000 + k x 1000.
+static void owMapChars(uint8_t* ram) {
+  unsigned h = owRomW6(0xFD00 + 2 * ((obW(ram + 0x0100) & 0x01FF) - 0x01F0));
+  for (int k = 0; k < 7; k++) {
+    uint8_t pk = g_owRom ? owRB(0x060000 + h + (unsigned)k) : 0x80;
+    if (pk & 0x80) continue;
+    unsigned t = 0xFE20 + 3u * pk;
+    uint32_t src = (uint32_t)owRomW6(t) | ((uint32_t)(owRomW6(t + 2) & 0xFF) << 16);
+    owLzTo(ram, src, 0x7F, (uint16_t)(0x9000 + 0x1000 * k));
+  }
+}
+// C2/6400 -- one colour a tile: the pixel at column 3 of row 2, its four planes (+04 +05 +14 +15), for 0x380 tiles.
+static void owMapColours(uint8_t* ram) {
+  for (unsigned t = 0; t < 0x380; t++) {
+    const uint8_t* T = ram + 0x10000 + 0x9000 + 32 * t;
+    unsigned c = (((T[0x15] >> 4) & 1) << 3) | (((T[0x14] >> 4) & 1) << 2) | (((T[0x05] >> 4) & 1) << 1) | ((T[0x04] >> 4) & 1);
+    ram[WR_MAP_TILE_COLOUR + t] = (uint8_t)c;
+  }
+}
+// C2/65B2 -- the mode-7 map: tiles 1..C0, 12 a row, 16 rows, at column 2, row 6 of the 32 x 32 corner (low bytes).
+static void owMapPlane(uint8_t* ram, uint8_t* vram) {
+  memset(ram + 0xF000, 0, 0x400);
+  for (unsigned r = 0; r < 16; r++) for (unsigned c = 0; c < 12; c++) ram[WR_VRAM_STAGING + (6 + r) * 0x20 + 2 + c] = (uint8_t)(1 + r * 12 + c);
+  if (vram) for (unsigned r = 0; r < 32; r++) for (unsigned c = 0; c < 32; c++) vram[2 * (r * 0x80 + c)] = ram[WR_VRAM_STAGING + r * 0x20 + c];
+  ram[0x00] = 0; obPutW(ram + 0x0A, (uint16_t)(0xF000 + 32 * 0x20)); obPutW(ram + 0x0C, 0x1000);
+}
+// The same blocks called by a world's script (op 34): world 0 after the first defeat by Lavos. 0: not one of them.
+// disasm/notes/lavos_defeat_map.md.
+int CtWorldMapNative(uint8_t* ram, uint16_t addr) {
+  switch (addr) {
+    case 0x26A8: if (g_owVramImage) memset(g_owVramImage, 0, 0x10000); return 1;
+    case 0x68F4: owMapRamp(ram); return 1;
+    case 0x27DE: owMapChars(ram); return 1;
+    case 0x6400: owMapColours(ram); return 1;
+    case 0x65B2: owMapPlane(ram, g_owVramImage); return 1;
+    default: return 0;
+  }
+}
+// C6/E7FA -- C2/645C's picture of the world without its colour filter (C6/E8C7), built whole at $7F:9000 (0x3000 bytes)
+// and sent to the chars' high bytes from VRAM $0040. The caller stages the four pointers at $10 / $13 / $16 / $19.
+void CtWorldMapCellsWhole(uint8_t* ram) {
+  uint8_t* out = ram + 0x10000;
+  memset(out + 0x9000, 0, 0x3000);
+  unsigned at = 0x9000;
+  for (unsigned r = 0; r < 0x40; r++) {
+    for (unsigned c = 0; c < 0x60; c++) {
+      for (int layer = 0; layer < 2; layer++) {                        // ($10) with $16, then ($13) with $19 over it
+        unsigned e = (ram[(obW(ram + (layer ? 0x13 : 0x10)) + c) & 0xFFFF] * 8 + obW(ram + (layer ? 0x19 : 0x16))) & 0xFFFF;
+        for (int half = 0; half < 2; half++) {                         // C6/E8C7: the tile words at +2 and +6
+          unsigned w = e + 2 + 4 * half;
+          uint8_t px = ram[WR_MAP_TILE_COLOUR + (obW(ram + (w & 0xFFFF)) & 0x03FF)];
+          if (px) out[(at + 8 * half) & 0xFFFF] = (uint8_t)(px | ((ram[(w + 1) & 0xFFFF] & 0x1C) << 2));
+        }
+      }
+      at += ((c + 1) & 7) ? 1 : 0x39;
+    }
+    obPutW(ram + 0x10, (uint16_t)(obW(ram + 0x10) + 0x60)); obPutW(ram + 0x13, (uint16_t)(obW(ram + 0x13) + 0x60));
+    at -= 0x2F0;
+    if (((r + 1) & 3) == 0) at += 0x2C0;
+  }
+  obPutW(ram + 0x05, (uint16_t)at); ram[0x07] = 0x7F; obPutW(ram + 0x08, 0x40); obPutW(ram + 0x0A, 0x60);
+  if (g_owVramImage) { const uint8_t* px = out + 0x9000; for (unsigned i = 0; i < 0x3000; i++) g_owVramImage[2 * (0x0040 + i) + 1] = px[i]; }
+}
+// C6/E9F5, a call a frame -- the plane in perspective: a matrix for every second line into the buffer of `$1BF5` bit 0. The
+// object holds +$22 the angle, +$24 the zoom, +$26 / +$28 the distance across and down at the middle line, +$1A the tilt
+// (its step a line pair from C6:EB23), +$2A / +$2C the point looked at and +$30 how far below it the centre stands.
+void CtWorldMapTurn(uint8_t* ram) {
+  uint8_t* B = ram + obW(ram + 0x4E);
+  int co = owSine((int)obW(B + 0x22) + 0x100), si = owSine((int)obW(B + 0x22));   // C2/225A, C2/225E
+  const int coNeg = co < 0, siNeg = si < 0;
+  const unsigned zoom = B[0x24], zc = zoom * (unsigned)(coNeg ? -co : co), zs = zoom * (unsigned)(siNeg ? -si : si);
+  obPutW(ram + 0x08, (uint16_t)zc); obPutW(ram + 0x0A, (uint16_t)zs);
+  ram[WR_LINE_BUFFER_FLIP]++;
+  const unsigned off = (ram[WR_LINE_BUFFER_FLIP] & 1) ? 0 : 0x02A0;    // EA58-EAD2
+  for (unsigned k = 0; k < 4; k++) {
+    obPutW(ram + WR_HDMA_TABLE2_PTRS + 4 * k, (uint16_t)(0x9176 + 0x620 * k + off));
+    obPutW(ram + WR_HDMA_TABLE2_PTRS + 2 + 4 * k, (uint16_t)(0x9256 + 0x620 * k + off));
+  }
+  const unsigned step = g_owRom ? owRB(0x06EB23 + obW(B + 0x1A)) : 0;
+  unsigned across = (B[0x26] << 8) - step * 0x38, down = (B[0x28] << 8) - step * 0x38;   // $0C, $0E: 8.8
+  unsigned m[4];
+  for (unsigned i = 0; i <= 0x70; i++) {
+    const int middle = i == 0x70;                                      // EB82: once more at the middle, for the centre
+    const unsigned dx = middle ? B[0x26] : (across >> 8) & 0xFF, dy = middle ? B[0x28] : (down >> 8) & 0xFF;   // C6/EDE1
+    m[0] = owDiv16x8(zc, dx); m[1] = owDiv16x8(zs, dx); m[2] = (0x10000 - owDiv16x8(zs, dy)) & 0xFFFF; m[3] = owDiv16x8(zc, dy);
+    if (coNeg) { m[0] = (0x10000 - m[0]) & 0xFFFF; m[3] = (0x10000 - m[3]) & 0xFFFF; }
+    if (siNeg) { m[1] = (0x10000 - m[1]) & 0xFFFF; m[2] = (0x10000 - m[2]) & 0xFFFF; }
+    if (middle) break;
+    for (unsigned k = 0; k < 4; k++) {
+      unsigned at = 0x9176 + 0x620 * k + off + 4 * i;
+      obPutW(ram + at, (uint16_t)m[k]); obPutW(ram + at + 2, (uint16_t)m[k]);
+    }
+    across += step; down += step;
+  }
+  int shift[2];                                                        // ED4E-EDBC: M7B and M7D times +$30, over 256, rounded
+  for (int k = 0; k < 2; k++) {
+    const unsigned v = m[k ? 3 : 1], neg = v & 0x8000, a = neg ? 0x10000 - v : v, p = a * B[0x30];
+    const int r = (int)((p >> 8) + ((p >> 7) & 1));
+    shift[k] = neg ? -r : r;
+  }
+  obPutW(ram + 0x34, (uint16_t)(obW(B + 0x2A) + shift[0])); obPutW(ram + 0x36, (uint16_t)(obW(B + 0x2C) + shift[1]));
+  obPutW(ram + 0x20, (uint16_t)(obW(ram + 0x34) - 0x80)); obPutW(ram + 0x26, (uint16_t)(obW(ram + 0x36) - 0xE0));
+}
+// C6/E90F -- its installer: HDMA channels 2-5 on M7A-M7D (DMAP 42, tables $8A42 / $8A4F / $8A5C / $8A69), the object's first
+// values, then C6/E9F5 itself.
+void CtWorldMapTurnInit(uint8_t* ram) {
+  for (int k = 0; k < 4; k++) {
+    uint8_t* t = ram + WR_HDMA_TABLE2 + 13 * k;
+    t[0] = t[3] = 0xF0; t[6] = 0x00;
+    CtWorldHdmaSet(2 + k, 0x42, (uint8_t)(0x1B + k), (uint16_t)(WR_HDMA_TABLE2 + 13 * k));
+  }
+  ram[0x4A] |= 0x3C;
+  uint8_t* B = ram + obW(ram + 0x4E);
+  obPutW(B + 0x22, 0); obPutW(B + 0x24, 0x80); obPutW(B + 0x26, 0xA0); obPutW(B + 0x28, 0x60);
+  obPutW(B + 0x2A, 0x40); obPutW(B + 0x2C, 0x70); obPutW(B + 0x2E, 0); obPutW(B + 0x30, 0x70); obPutW(B + 0x1A, 0);
+  CtWorldMapTurn(ram);
+}
 // C2/631F's NMI-off half (the world stashed by C2/258D before it): BGMODE 7, OBSEL 63, CGWSEL 00 / CGADSUB 20, the VRAM
 // clear (C2/26A8), C2/6965 the era's label (vwf.c), C2/68F4 the backdrop's blue ramp, C2/63DF the map, the markers'
 // tiles and the controller's script C2:69F8. disasm/notes/ow_world_map.md.
@@ -145,29 +275,9 @@ void CtWorldMapEnter(uint8_t* ram, uint8_t* vram) {
     ram[BR_MSG_CHAR_QUOTA] = 0x0C; CtVwfRun(ram, g_owRom, g_owRomLen);            // twelve glyphs, JSL C2/5823 (13 would be "65000000 B.C.")
   }
   if (vram) memcpy(vram + 2 * 0x6200, ram + 0x8621, 0x400);
-  // C2/68F4
-  { unsigned o = 0x8B56;                                               // the second loop runs on from 10 round to 10 again: 256
-    for (int v = 0; v < 16; v++) for (int k = 0; k < 7; k++) ram[o++] = (uint8_t)(v | 0x80);   // values (the HDMA reads 224 lines)
-    for (int i = 0; i < 256; i++) for (int k = 0; k < 7; k++) ram[o++] = (uint8_t)(((0x10 + i) & 0xFF) | 0x80);
-    ram[0x00] = 0x10; }
-  ram[WR_HDMA_TABLE1] = 0xF0; ram[WR_HDMA_TABLE1 + 3] = 0xF0; ram[WR_HDMA_TABLE1 + 6] = 0;
-  obPutW(ram + WR_HDMA1_PTR_A, 0x8B56); obPutW(ram + WR_HDMA1_PTR_B, 0x8BC6);
-  CtWorldHdmaSet(1, 0x40, 0x32, 0x8A35); ram[0x4A] |= 0x02;
-  // C2/63DF -> C2/27DE: the world's seven char packets (C6:FD00[world] -> [$ED], C6:FE20) into $7F:9000 + k x 1000
-  { unsigned h = owRomW6(0xFD00 + 2 * w);
-    for (int k = 0; k < 7; k++) {
-      uint8_t pk = g_owRom ? owRB(0x060000 + h + (unsigned)k) : 0x80;
-      if (pk & 0x80) continue;
-      unsigned t = 0xFE20 + 3u * pk;
-      uint32_t src = (uint32_t)owRomW6(t) | ((uint32_t)(owRomW6(t + 2) & 0xFF) << 16);
-      owLzTo(ram, src, 0x7F, (uint16_t)(0x9000 + 0x1000 * k));
-    } }
-  // C2/6400: one colour a tile -- the pixel at column 3 of row 2, its four planes (+04 +05 +14 +15) -- for 0x380 tiles
-  for (unsigned t = 0; t < 0x380; t++) {
-    const uint8_t* T = ram + 0x10000 + 0x9000 + 32 * t;
-    unsigned c = (((T[0x15] >> 4) & 1) << 3) | (((T[0x14] >> 4) & 1) << 2) | (((T[0x05] >> 4) & 1) << 1) | ((T[0x04] >> 4) & 1);
-    ram[WR_MAP_TILE_COLOUR + t] = (uint8_t)c;
-  }
+  owMapRamp(ram);
+  owMapChars(ram);                                                     // C2/63DF
+  owMapColours(ram);
   // C2/645C: the cells, four rows at a time into the staging $7E:F000, sent as 12 chars to the high bytes from VRAM $0040
   { obPutW(ram + 0x10, 0x5800); obPutW(ram + 0x13, 0x4000); obPutW(ram + 0x16, 0x3800); obPutW(ram + 0x19, 0x3000);
     unsigned stg = obW(ram + 0xE0), vw = 0x0040;
@@ -190,11 +300,7 @@ void CtWorldMapEnter(uint8_t* ram, uint8_t* vram) {
       }
     }
     obPutW(ram + 0x08, 0x40); obPutW(ram + 0x0A, 0x60); obPutW(ram + 0x0C, (uint16_t)vw); }
-  // C2/65B2: the mode-7 map -- tiles 1..C0, 12 a row, 16 rows, at column 2, row 6 of the 32 x 32 corner (low bytes)
-  memset(ram + 0xF000, 0, 0x400);
-  for (unsigned r = 0; r < 16; r++) for (unsigned c = 0; c < 12; c++) ram[WR_VRAM_STAGING + (6 + r) * 0x20 + 2 + c] = (uint8_t)(1 + r * 12 + c);
-  if (vram) for (unsigned r = 0; r < 32; r++) for (unsigned c = 0; c < 32; c++) vram[2 * (r * 0x80 + c)] = ram[WR_VRAM_STAGING + r * 0x20 + c];
-  ram[0x00] = 0; obPutW(ram + 0x0A, (uint16_t)(0xF000 + 32 * 0x20)); obPutW(ram + 0x0C, 0x1000);
+  owMapPlane(ram, vram);
   // the markers' tiles, CGRAM 0, the markers' palette
   if (vram && g_owRom) { CtRomCopy(vram + 2 * 0x6000, g_owRom, g_owRomLen, 0x06F500, 0x20); CtRomCopy(vram + 2 * 0x6020, g_owRom, g_owRomLen, 0x06F520, 0x20); }
   obPutW(ram + 0x0920, 0);
@@ -583,6 +689,10 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
   ram[WR_HDMA_TABLE2 + 4] = ram[WR_HDMA_TABLE2_PTRS + 2]; ram[WR_HDMA_TABLE2 + 5] = ram[WR_HDMA_TABLE2_PTRS + 3];
   ram[WR_HDMA_TABLE3 + 1] = ram[WR_HDMA_TABLE3_PTRS]; ram[WR_HDMA_TABLE3 + 2] = ram[WR_HDMA_TABLE3_PTRS + 1];
   ram[WR_HDMA_TABLE3 + 4] = ram[WR_HDMA_TABLE3_PTRS + 2]; ram[WR_HDMA_TABLE3 + 5] = ram[WR_HDMA_TABLE3_PTRS + 3];
+  for (int h = 0; h < 2; h++) {                                                                            // C2/02E2-02FE: channel 4's and 5's
+    obPutW(ram + WR_HDMA_TABLE4 + 1 + 3 * h, obW(ram + WR_HDMA_TABLE4_PTRS + 2 * h));
+    obPutW(ram + WR_HDMA_TABLE5 + 1 + 3 * h, obW(ram + WR_HDMA_TABLE5_PTRS + 2 * h));
+  }
   }
 
   g_obStream = st;
