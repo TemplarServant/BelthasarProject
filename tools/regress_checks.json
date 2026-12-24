@@ -71102,7 +71102,21 @@
         "tools/port_ab.py",
         "saves/attract_zombor_pre.lakewram"
       ],
-      "expect": [],
+      "expect": [
+        "artmap-check: 12:20 unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1182065, another picture's 0, not the map's 22159",
+        "artmap-check: 12:20 noise ok: 3 pictures of 3, 594765 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
+        "artmap-check: 6:20@display unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1161674, another picture's 0, not the map's 42550",
+        "artmap-check: 6:20@display noise ok: 3 pictures of 3, 710758 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
+        "artmap-check: 75:20@display noise ok: 3 pictures of 3, 1446651 pixels of other art, 0 wrong, 0 kept, 679104 mirrored",
+        "artmap-check: 12:20~128@display noise ok: 3 pictures of 3, 3029532 pixels of other art, 0 wrong, 0 kept, 0 mirrored, 0 off their place",
+        "artmap-check: 12:20~128! noise ok: 3 pictures of 3, 2379204 pixels of other art, 0 wrong, 0 kept, 0 mirrored, 0 off their place",
+        "artmap-check: 135:20+saves/attract_zombor_pre.lakewram@16:9 unedited ok: 5 pictures, 0 differ; pixels 1872192: the map as drawn 1858277, another picture's 0, not the map's 13915",
+        "artmap-check: 135:20+saves/attract_zombor_pre.lakewram@16:9 noise ok: 3 pictures of 3, 902572 pixels of other art, 0 wrong, 252 kept, 0 mirrored",
+        "artmap-check: 135:420+saves/attract_zombor_pre.lakewram noise ok: 3 pictures of 3, 428187 pixels of other art, 0 wrong, 85 kept, 0 mirrored",
+        "artmap-check: 8:20 noise ok: 3 pictures of 3, 420899 pixels of other art, 0 wrong, 29148 kept, 0 mirrored",
+        "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
+        "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
+      ],
       "pin": [
         "^artmap-check: "
       ],
@@ -71177,7 +71191,29 @@
         "tools/artpack_check.py",
         "tools/port_ab.py"
       ],
-      "expect": [],
+      "expect": [
+        "artmap-check: list:12 ok: art pack: <pack>: 7 sheets of the scenery (location 12-12) written; the locations and the sheets say the same: yes; 738 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 12-12) written, 7 already there left as they are",
+        "artmap-check: list:96 ok: art pack: <pack>: 7 sheets of the scenery (location 96-96) written; the locations and the sheets say the same: yes; 808 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 96-96) written, 7 already there left as they are",
+        "artmap-check: as exported: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good (0 in colours of their own), 0 refused; exit 0",
+        "artmap-check: another size: 128x56, and the sheet is 128x64 at 1x",
+        "artmap-check: another palette: its palette is not the exported picture's, in its order",
+        "artmap-check: its rows in another order: its palette is not the exported picture's, in its order",
+        "artmap-check: full colour with no row in its name: it is not indexed: a picture in colours of its own names its palette row, as in 109.row3.png",
+        "artmap-check: part transparent: it has part-transparent pixels, which an indexed sheet cannot",
+        "artmap-check: a colour past the palette: its palette is not the exported picture's, in its order",
+        "artmap-check: a text: not a PNG",
+        "artmap-check: colours of its own for a row, and a picture of another size: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 40 sheets good (1 in colours of their own), 1 refused | art pack: 1 good sheets changed where no location's map shows them. The first: map/040.row3.png, 128 pixels | art pack: <pack>/map/040.row4.png refused: 128x72, and the sheet is 128x64 at 1x; exit 1",
+        "artmap-check: the palette padded to 256: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good (0 in colours of their own), 0 refused; exit 0",
+        "artmap-check: painted all over: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good (0 in colours of their own), 0 refused | art pack: 1 good sheets changed where no location's map shows them. The first: map/000.png, 6503 pixels; exit 0",
+        "artmap-check: names the game never looks for: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good (0 in colours of their own), 0 refused | art pack: 3 of map/ the game never looks for (a sheet is three digits and .png, or .row0 to .row7 and .png: map/list.txt has them all). The first: map/000.row8.png | art pack: 1 good sheets changed where no location's map shows them. The first: map/000.png, 6503 pixels; exit 1",
+        "artmap-check: --art-export-map <pack> location: exit 2",
+        "artmap-check: --art-export-map <pack> room 4: exit 2",
+        "artmap-check: --art-export-map <pack> location 4 5: exit 2",
+        "artmap-check: --art-export-map <pack> sheet 5-2: exit 2",
+        "artmap-check: --art-export-map <pack> sheet 3 2: exit 1",
+        "artmap-check: --art-export-map <pack> sheet 3 1 row 8: exit 2",
+        "artmap-check: --art-export-map <pack> sheet 3 row: exit 2"
+      ],
       "pin": [
         "^artmap-check: "
       ],
