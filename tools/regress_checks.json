@@ -13774,6 +13774,79 @@
       ]
     },
     {
+      "name": "silent-gaps-none-new",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/silent_gap_census.py"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/silent_gap_census.py"
+      ],
+      "expect": [
+        "silent-gaps: walked 489 field scripts, 8235 ops of 8 overworld packets, 3362 animation tracks, 125 effect programs, 256 AI scripts",
+        "silent-gaps: values met: field op 220, init op 100, screen mode 34, world op 70, world native 38, world class 20, world far call 34, AI condition 26, AI action 16, anim op 127, effect op 108",
+        "silent-gaps: 0 new"
+      ],
+      "pin": [
+        "^silent-gaps: "
+      ],
+      "timeout_s": 120,
+      "mutations": [
+        {
+          "file": "src/ct_vm.c",
+          "find": "  if (op == 0xD9 || op == 0xDA) {",
+          "replace": "  if (op == 0xDA) {",
+          "why": "field op D9 (the party's scatter) stepped over"
+        },
+        {
+          "file": "src/world.c",
+          "find": "      case 0x47: B[op[1]]",
+          "replace": "      case 0x147: B[op[1]]",
+          "why": "overworld op 47 parks its object"
+        },
+        {
+          "file": "src/world_vehicle.c",
+          "find": "  } else if (addr == 0x7AEB) {",
+          "replace": "  } else if (addr == 0x17AEB) {",
+          "why": "a routine an overworld script names, not run"
+        },
+        {
+          "file": "src/world.c",
+          "find": "    case 0xC6EE31: ram",
+          "replace": "    case 0x1C6EE31: ram",
+          "why": "a far routine an overworld script names, not run"
+        },
+        {
+          "file": "src/seq_entry4.c",
+          "find": "(operand & 0x1F) == 4 &&",
+          "replace": "(operand & 0x1F) == 12 &&",
+          "why": "a sequence the story opens, with no stage"
+        },
+        {
+          "file": "src/battle_ai.c",
+          "find": "    case 0x20:                                                    //",
+          "replace": "    case 0x120:                                                    //",
+          "why": "an enemy's condition nobody evaluates"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "    case 0xB3: battleFxOpB3(h);",
+          "replace": "    case 0x1B3: battleFxOpB3(h);",
+          "why": "an effect program that stops at op B3"
+        },
+        {
+          "file": "src/battle_script.c",
+          "find": "    case 0x73:",
+          "replace": "    case 0x173:",
+          "why": "an animation op passed by without effect"
+        }
+      ],
+      "note_pass": "nothing the ROM's scripts reach is newly without a case in the port: field, overworld, enemies' AI, animation and effect programs",
+      "notes": "disasm/notes/silent_gaps.md sec. 5. The first two lines are the ROM's data and do not move with the port. A NEW line names the op or routine and who uses it: port it, or put it in KNOWN with what it costs. `closed` lines ask for a line of KNOWN to go; they do not fail. A renamed dispatcher stops the tool with its name."
+    },
+    {
       "name": "layer-check-ratchet",
       "tier": "quick",
       "argv": [
