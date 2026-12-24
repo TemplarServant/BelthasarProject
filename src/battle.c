@@ -6127,6 +6127,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest) {
   // / LDA #FF / STA $CA1E` (the seed), `JSR CD/3E7D`, `RTL`. The seed is written by the main thread when its wait
   // returns -- after that frame's NMI has made its two animator calls on an idle band -- so the animator first meets it
   // in the NEXT frame's NMI (FF -> 01 on the first call, one step on the second). battle_hud_band_anim.md.
+  if (bandSeed) battleWindowSideFrame(h);        // (CD/092F, this NMI's: the seed is the main thread's, after it -- Party held)
   if (bandSeed) { s[BR_HUD_BAND_STEPS] = 0x17; s[BR_HUD_BAND_MODE] = 0xFF; }        // CD/0507-050F
   // ---- The entrance pose ladder, the last thing the boot does ----
   // C1/0023's boot ends `JSL CD/000C / JSL CD/0012 / BNE ->1003C / JMP C1/34DB`: the entry-fade loop blocks until the

@@ -18,6 +18,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   title's first second, in a gate's journey and in the first second of a fight, as on the cartridge.
 - Buttons pressed in the first second of a fight, before the windows come up, do nothing, as on the cartridge: Party moved the
   windows to the other side.
+- Party pressed as a fight begins moves its windows to the other side as they come up, as on the cartridge. The press was late,
+  or lost if the button was let go.
 
 ## [0.38.0-preview] - 2026-12-24
 
