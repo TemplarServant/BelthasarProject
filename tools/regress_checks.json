@@ -72136,6 +72136,7 @@
         "iris-intent: warp circle: 72 frames, 0 lines differ, 14385 kept; 0 frames of other lines",
         "iris-intent: box above: 246 frames, 0 lines differ, 0 kept; 0 frames of other lines",
         "iris-intent: box below: 246 frames, 0 lines differ, 0 kept; 0 frames of other lines",
+        "iris-intent: box below, the iris under it: 214 frames, 0 lines differ, 0 kept; 0 frames of other lines",
         "iris-intent: quad after an iris: 200 frames, 0 lines differ, 0 kept; 50 frames of other lines",
         "iris-intent: wipe after an iris: 200 frames, 0 lines differ, 0 kept; 50 frames of other lines",
         "iris-intent: an iris stopped halfway: 110 frames, 0 lines differ, 0 kept; 0 frames of other lines",
@@ -72148,8 +72149,8 @@
       "mutations": [
         {
           "file": "src/ct_vm_window.c",
-          "find": "gCircleAsk[k].r = s[WR_CIRCLE_RADIUS];",
-          "replace": "gCircleAsk[k].r = s[0x013C];",
+          "find": "gWin1Ask[k].r = s[WR_CIRCLE_RADIUS];",
+          "replace": "gWin1Ask[k].r = s[0x013C];",
           "why": "the radius asked for is $0354: the entries step $013C round the build."
         },
         {
@@ -72160,8 +72161,8 @@
         },
         {
           "file": "src/ct_vm_window.c",
-          "find": " || memcmp(gCircleAsk[k].left, w128 + 0x10000 + kCircleBuf[k], CIRCLE_BYTES)",
-          "replace": "",
+          "find": " && !memcmp(gWin1Ask[k].left, w128 + 0x10000 + kWin1Buf[k], WIN1_BYTES) ? k : -1",
+          "replace": " ? k : -1",
           "why": "a buffer the quad, the wipe or a store wrote has no circle."
         },
         {
@@ -72196,7 +72197,7 @@
         },
         {
           "file": "src/field_window.c",
-          "find": "c->lines = side == 1 ? 0x07 + 0x29 + 0x64 + 0x47 : 0x64 + 0x1D + 0x29 + 0x29;",
+          "find": "t->lines = side == 1 ? 0x07 + 0x29 + 0x64 + 0x47 : 0x64 + 0x1D + 0x29 + 0x29 + (n == 0x28);",
           "replace": "",
           "why": "the table is longer or shorter with a box."
         }
@@ -72329,6 +72330,134 @@
       "tier": "full",
       "timeout_s": 1200,
       "note_pass": "the same in each of the 512 locations, a curtain each way"
+    },
+    {
+      "name": "field-quad-window-from-its-intent-equals-the-lines",
+      "argv": [
+        "python",
+        "tools/quad_intent_check.py",
+        "cases"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "quad-intent: a beam: 110 frames, 0 flat, 0 lines differ, 0 edges kept; 0 frames of other lines",
+        "quad-intent: a beam and its end: 70 frames, 0 flat, 0 lines differ, 0 edges kept; 0 frames of other lines",
+        "quad-intent: flat, then open: 110 frames, 1 flat, 0 lines differ, 0 edges kept; 0 frames of other lines",
+        "quad-intent: open, then flat: 110 frames, 23 flat, 0 lines differ, 0 edges kept; 0 frames of other lines",
+        "quad-intent: flat after another: 110 frames, 60 flat, 0 lines differ, 7380 edges kept; 0 frames of other lines",
+        "quad-intent: crossing itself: 110 frames, 0 flat, 0 lines differ, 0 edges kept; 0 frames of other lines",
+        "quad-intent: the first and the last line: 110 frames, 0 flat, 0 lines differ, 0 edges kept; 0 frames of other lines",
+        "quad-intent: a box above: 110 frames, 0 flat, 0 lines differ, 0 edges kept; 0 frames of other lines",
+        "quad-intent: a box below: 110 frames, 0 flat, 0 lines differ, 0 edges kept; 0 frames of other lines",
+        "quad-intent: a box below, the quad under it: 110 frames, 0 flat, 0 lines differ, 0 edges kept; 0 frames of other lines",
+        "quad-intent: stopped halfway: 110 frames, 0 flat, 0 lines differ, 0 edges kept; 0 frames of other lines",
+        "quad-intent: a circle after it: 60 frames, 0 flat, 0 lines differ, 0 edges kept; 50 frames of other lines",
+        "quad-intent: the wipe after it: 85 frames, 0 flat, 0 lines differ, 0 edges kept; 25 frames of other lines",
+        "quad-intent: a store into the table: 85 frames, 0 flat, 0 lines differ, 0 edges kept; 25 frames of other lines",
+        "quad-intent: the lesson in loc 0FE: 700 frames, 0 flat, 0 lines differ, 0 edges kept; 745 frames of other lines"
+      ],
+      "tier": "quick",
+      "timeout_s": 300,
+      "note_pass": "the field's four-sided window's lines made again from its corners (src/frame.h CtFrameQuad) are the lines the picture is drawn from, on every frame of a beam that opens, one flat at either end, one under a text box, and the lesson of loc 0FE; a buffer another writer changed has no intent (disasm/notes/field_quad_window.md, \"The window as an intent\")",
+      "mutations": [
+        {
+          "file": "src/ct_vm_window.c",
+          "find": "memcpy(gWin1Ask[k].corner, m->s + FV_QUAD_CORNERS, 8);",
+          "replace": "for (int i = 0; i < 8; i++) gWin1Ask[k].corner[i] = r8(m, 0x7F1CEAu + 2u * (uint32_t)i) ^ (i == 7);",
+          "why": "the corners are $0360-$0367's."
+        },
+        {
+          "file": "src/ct_vm_window.c",
+          "find": "gWin1Ask[k].foot = (uint16_t)(m->s[FV_QUAD_FOOT] | m->s[FV_QUAD_FOOT + 1] << 8);",
+          "replace": "gWin1Ask[k].foot = 0;",
+          "why": "a flat quad's empty lines start where the one before it ended."
+        },
+        {
+          "file": "src/ct_vm_window.c",
+          "find": "  const int k = win1Built(m, at, WIN1_QUAD);",
+          "replace": "  const int k = win1Built(m, m->s[FV_QUAD_LINES_PTR] | m->s[FV_QUAD_LINES_PTR + 1] << 8, WIN1_QUAD); (void)at;",
+          "why": "a flat quad leaves $0350 one lower: the buffer is read before."
+        },
+        {
+          "file": "src/ct_vm_window.c",
+          "find": "  ctPolyQuad(m);\n  if (gAheadSpec) return;\n",
+          "replace": "  ctPolyQuad(m);\n",
+          "why": "the look-ahead's pass is not this picture's."
+        },
+        {
+          "file": "src/ct_vm_window.c",
+          "find": "const int k = w128[FR_HDMA_BUILD_FLAGS] & 1; ",
+          "replace": "const int k = !(w128[FR_HDMA_BUILD_FLAGS] & 1); ",
+          "why": "the buffer of the set the picture shows."
+        },
+        {
+          "file": "src/ct_vm_window.c",
+          "find": " && !memcmp(gWin1Ask[k].left, w128 + 0x10000 + kWin1Buf[k], WIN1_BYTES) ? k : -1",
+          "replace": " ? k : -1",
+          "why": "a buffer the wipe or a store wrote has no quad."
+        },
+        {
+          "file": "src/ct_vm_window.c",
+          "find": "gWin1Ask[k].what == what && ",
+          "replace": "",
+          "why": "a circle's buffer is no quad."
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "+ 0x29 + 0x29 + (n == 0x28);",
+          "replace": "+ 0x29 + 0x29;",
+          "why": "with the box fully open below, the last line held is 211's."
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "side == 1 ? 0x07 + 0x29 - n : 0x64 + 0x1D + 0x29 - n + 1",
+          "replace": "0x07 + 0x29 - n",
+          "why": "the box's band, below."
+        },
+        {
+          "file": "src/field_window.c",
+          "find": "kept[y] = (uint8_t)((a[0] != b[0]) | (a[1] != b[1]) << 1);",
+          "replace": "kept[y] = 0;",
+          "why": "the bytes C3/0EFA does not write are not the quad's."
+        }
+      ]
+    },
+    {
+      "name": "field-quad-window-from-its-intent-for-every-script",
+      "argv": [
+        "python",
+        "tools/quad_intent_check.py",
+        "scripts"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "quad-intent: 144 FE ops of the scripts: 6921 frames, 38 flat, 0 lines differ, 4 edges kept; 0 frames of other lines"
+      ],
+      "tier": "quick",
+      "timeout_s": 300,
+      "note_pass": "the same for each of the FE ops of the location scripts, to its end"
+    },
+    {
+      "name": "field-quad-window-from-its-intent-in-every-location",
+      "argv": [
+        "python",
+        "tools/quad_intent_check.py",
+        "scenes"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "quad-intent: 512 scenes: 57048 frames, 0 lines differ; without a quad: 000 1AF 1B1 1C0 1C4 1C5 1C6 1C7 1CD 1CE 1CF"
+      ],
+      "tier": "full",
+      "timeout_s": 1200,
+      "note_pass": "the same in each of the 512 locations, three quads in each"
     },
     {
       "name": "field-tile-ids-name-the-art-on-the-screen",

@@ -74,75 +74,131 @@ void fillWinRowsHold(int16_t* L, int16_t* R, int hold) {
   memmove(R + hold, R, (size_t)(256 - hold) * sizeof *R);
   for (int y = 1; y < hold; y++) { L[y] = L[0]; R[y] = R[0]; }
 }
-// ---- The same rows from what they are (frame.h CtFrameCircle; disasm/notes/field_iris_window.md sec. 12) ----
+// ---- The same rows from what they are (frame.h CtFrameCircle, field_iris_window.md sec. 12; CtFrameQuad, field_quad_window.md) ----
+// The buffer's line that window 1's channel hands row y, or -1 on the text box's lines. Past the last line
+// handed out that one stays.
+static int win1Line(const CtFrameWin1Table* t, int y) {
+  if (t->boxLines && y >= t->boxTop && y < t->boxTop + t->boxLines) return -1;
+  return y >= t->lines ? t->lines - 1 : y;
+}
 // The lines C3/0077 leaves as they were: all those outside a `bare` circle, and line 0 under a circle whose top is line 1
 // (C3/01B0 `CMP #0001 / BMI / BEQ` skips the fill above it). What they hold is an earlier circle's, not this one's.
-int ctFrameCircleKeeps(const CtFrameCircle* c, int line) {
-  if (c->boxLines && line >= c->boxTop && line < c->boxTop + c->boxLines) return 0;
-  if (line >= c->lines) line = c->lines - 1;                           // (the table's end: the last line's word is held)
+int ctFrameCircleKeeps(const CtFrameCircle* c, const CtFrameWin1Table* t, int y) {
+  const int line = win1Line(t, y);
+  if (line < 0) return 0;
   if (!c->bare) return line == 0 && c->r && c->cy - c->r == 1;
   return line < c->cy - c->r || line > c->cy + (c->half ? c->r >> 1 : c->r);
 }
 // Every line of window 1 from the intent and nothing else; a kept line (above) is given as an empty window.
-void ctFrameCircleRows(const CtFrameCircle* c, int16_t* L, int16_t* R) {
+void ctFrameCircleRows(const CtFrameCircle* c, const CtFrameWin1Table* t, int16_t* L, int16_t* R) {
   static uint8_t w[2 << 16];
-  uint8_t* t = w + 0x117C8;
+  const uint8_t* b = w + 0x117C8;
   w[WR_CIRCLE_X] = (uint8_t)c->cx; w[WR_CIRCLE_Y] = (uint8_t)c->cy; w[WR_CIRCLE_RADIUS] = (uint8_t)c->r;
   w[WR_CIRCLE_LINES_PTR] = 0xC8; w[WR_CIRCLE_LINES_PTR + 1] = 0x17; w[WR_CIRCLE_LINES_PTR + 2] = 0x7F;
   CtIrisCircleImage(w, (uint8_t)((c->half ? 0x01 : 0x00) | (c->bare ? 0x80 : 0x00)));
   for (int y = 0; y < 256; y++) {
-    const int q = y >= c->lines ? c->lines - 1 : y;
-    if (c->boxLines && y >= c->boxTop && y < c->boxTop + c->boxLines) { L[y] = (int16_t)c->boxL; R[y] = (int16_t)c->boxR; }
-    else if (ctFrameCircleKeeps(c, y)) { L[y] = 1; R[y] = 0; }
-    else { L[y] = t[2 * q]; R[y] = t[2 * q + 1]; }
+    const int q = win1Line(t, y);
+    if (q < 0) { L[y] = (int16_t)t->boxL; R[y] = (int16_t)t->boxR; }
+    else if (ctFrameCircleKeeps(c, t, y)) { L[y] = 1; R[y] = 0; }
+    else { L[y] = b[2 * q]; R[y] = b[2 * q + 1]; }
   }
 }
-// CT_CIRCLECHECK=1: the rows the picture is drawn from against the intent's, every line of every frame window 1's channel runs.
+// The same of a quad. `kept`: bit 0 the row's left byte, bit 1 its right one, is one C3/0EFA does not write for these corners:
+// it comes out as it was, whatever that is -- found by making the lines twice, over 00 and over FF.
+void ctFrameQuadRows(const CtFrameQuad* q, const CtFrameWin1Table* t, int16_t* L, int16_t* R, uint8_t* kept) {
+  static uint8_t w[2][2 << 16];
+  for (int k = 0; k < 2; k++) {
+    memset(w[k], 0, 0x400); memset(w[k] + 0x11700, k ? 0xFF : 0x00, 0x400);
+    for (int i = 0; i < 4; i++) { w[k][FV_QUAD_CORNERS + 2 * i] = (uint8_t)q->x[i]; w[k][FV_QUAD_CORNERS + 2 * i + 1] = (uint8_t)q->y[i]; }
+    w[k][FV_QUAD_FOOT] = (uint8_t)q->foot; w[k][FV_QUAD_FOOT + 1] = (uint8_t)(q->foot >> 8);
+    w[k][FV_QUAD_LINES_PTR] = 0xC8; w[k][FV_QUAD_LINES_PTR + 1] = 0x17; w[k][FV_QUAD_LINES_PTR + 2] = 0x7F;
+    CtPolyQuadImage(w[k]);
+  }
+  for (int y = 0; y < 256; y++) {
+    const int n = win1Line(t, y);
+    kept[y] = 0;
+    if (n < 0) { L[y] = (int16_t)t->boxL; R[y] = (int16_t)t->boxR; continue; }
+    const uint8_t* a = w[0] + 0x117C8 + 2 * n, *b = w[1] + 0x117C8 + 2 * n;
+    L[y] = a[0]; R[y] = a[1]; kept[y] = (uint8_t)((a[0] != b[0]) | (a[1] != b[1]) << 1);
+  }
+}
+// CT_CIRCLECHECK=1 / CT_QUADCHECK=1: the rows the picture is drawn from against the intent's, every line of every frame window
+// 1's channel runs.
 static long ckFrames[4], ckBad, ckKept, ckKeptOther, ckNone, ckTold;
+static long ckQuad[4], ckQuadBad, ckQuadKept, ckQuadNone, ckQuadTold;
 static void circleTotals(void) {
   printf("circlecheck: %ld frames (%ld half, %ld bare, %ld under a box), %ld lines differ; %ld lines kept, %ld not empty; %ld frames of other lines\n",
          ckFrames[0], ckFrames[1], ckFrames[2], ckFrames[3], ckBad, ckKept, ckKeptOther, ckNone);
+  fflush(stdout);
+}
+static void quadTotals(void) {
+  printf("quadcheck: %ld frames (%ld flat, %ld shown, %ld under a box), %ld lines differ; %ld edges kept; %ld frames of other lines\n",
+         ckQuad[0], ckQuad[1], ckQuad[2], ckQuad[3], ckQuadBad, ckQuadKept, ckQuadNone);
   fflush(stdout);
 }
 static void circleCheck(const uint8_t* w128) {
   static int on = -1;
   if (on < 0) { on = getenv("CT_CIRCLECHECK") != NULL; if (on) atexit(circleTotals); }
   if (!on || !(w128[FR_HDMAEN_SHADOW] & 0x20)) return;
-  const CtFrameCircle* c = &g_frameWin.circle;
+  const CtFrameCircle* c = &g_frameWin.circle; const CtFrameWin1Table* t = &g_frameWin.win1;
   if (!c->on) { ckNone++; return; }
   int16_t L[256], R[256], l[256], r[256];
   fieldCh5Rows(w128, L, R, 0);
-  ctFrameCircleRows(c, l, r);
-  ckFrames[0]++; ckFrames[1] += c->half; ckFrames[2] += c->bare; ckFrames[3] += c->boxLines != 0;
+  ctFrameCircleRows(c, t, l, r);
+  ckFrames[0]++; ckFrames[1] += c->half; ckFrames[2] += c->bare; ckFrames[3] += t->boxLines != 0;
   for (int y = 0; y < 256; y++) {
-    if (ctFrameCircleKeeps(c, y)) { ckKept++; ckKeptOther += L[y] <= R[y]; continue; }
+    if (ctFrameCircleKeeps(c, t, y)) { ckKept++; ckKeptOther += L[y] <= R[y]; continue; }
     if (L[y] == l[y] && R[y] == r[y]) continue;
     ckBad++;
     if (ckTold++ < 12) printf("circlecheck: $0139=%02X (%02X,%02X) r %02X half %d bare %d box %d+%d line %d: rows %d..%d intent %d..%d\n",
-                              w128[FR_WINDOW_FX_STATE], c->cx, c->cy, c->r, c->half, c->bare, c->boxTop, c->boxLines, y, L[y], R[y], l[y], r[y]);
+                              w128[FR_WINDOW_FX_STATE], c->cx, c->cy, c->r, c->half, c->bare, t->boxTop, t->boxLines, y, L[y], R[y], l[y], r[y]);
   }
 }
-// The frame's circle, from the ROM's request (CtVmCircleAsked) and the box's machine: the table's builder FD/C2C1 gives 2n
-// lines ($0127 = n, $0126 = the side) to the box's own window, $7F:1534 (set A) / 1536 -- mode 1 after 7 + (29 - n) lines,
-// mode 2 after 64 + 1D + (29 - n + 1). field_hdma_tables.md.
-static void fieldCircleFill(const uint8_t* w128) {
-  CtFrameCircle* c = &g_frameWin.circle;
-  memset(c, 0, sizeof *c);
+static void quadCheck(const uint8_t* w128) {
+  static int on = -1;
+  if (on < 0) { on = getenv("CT_QUADCHECK") != NULL; if (on) atexit(quadTotals); }
+  if (!on || !(w128[FR_HDMAEN_SHADOW] & 0x20)) return;
+  const CtFrameQuad* q = &g_frameWin.quad; const CtFrameWin1Table* t = &g_frameWin.win1;
+  if (!q->on) { ckQuadNone++; return; }
+  int16_t L[256], R[256], l[256], r[256]; uint8_t kept[256]; int shown = 0;
+  fieldCh5Rows(w128, L, R, 0);
+  ctFrameQuadRows(q, t, l, r, kept);
+  for (int y = 0; y < 256; y++) {
+    shown |= L[y] <= R[y] && win1Line(t, y) >= 0;
+    ckQuadKept += (kept[y] & 1) + (kept[y] >> 1);
+    if (((kept[y] & 1) || L[y] == l[y]) && ((kept[y] & 2) || R[y] == r[y])) continue;
+    ckQuadBad++;
+    if (ckQuadTold++ < 12) printf("quadcheck: (%02X,%02X) (%02X,%02X) (%02X,%02X) (%02X,%02X) foot %02X box %d+%d line %d: rows %d..%d intent %d..%d kept %d\n",
+                                  q->x[0], q->y[0], q->x[1], q->y[1], q->x[2], q->y[2], q->x[3], q->y[3], q->foot, t->boxTop, t->boxLines, y, L[y], R[y], l[y], r[y], kept[y]);
+  }
+  ckQuad[0]++; ckQuad[1] += q->y[0] == q->y[1] && q->y[1] == q->y[2] && q->y[2] == q->y[3]; ckQuad[2] += shown; ckQuad[3] += t->boxLines != 0;
+}
+// The frame's shape, from the ROM's request (CtVmCircleAsked, CtVmQuadAsked), and its table from the box's machine: the builder
+// FD/C2C1 gives 2n lines ($0127 = n, $0126 = the side) to the box's own window, $7F:1534 (set A) / 1536 -- mode 1 after 7 +
+// (29 - n) lines, mode 2 after 64 + 1D + (29 - n + 1). field_hdma_tables.md.
+static void fieldWin1Fill(const uint8_t* w128) {
+  CtFrameCircle* c = &g_frameWin.circle; CtFrameQuad* q = &g_frameWin.quad; CtFrameWin1Table* t = &g_frameWin.win1;
+  memset(c, 0, sizeof *c); memset(q, 0, sizeof *q); memset(t, 0, sizeof *t);
   int arg = 0;
-  if (!w128 || !(w128[FR_HDMAEN_SHADOW] & 0x20) || !CtVmCircleAsked(w128, &c->cx, &c->cy, &c->r, &arg)) return;
-  c->lines = 0x64 + 0x70;                                              // mode 0: E4, F0
-  c->on = 1; c->half = (arg & 0x7F) == 1; c->bare = arg >> 7;
+  if (!w128 || !(w128[FR_HDMAEN_SHADOW] & 0x20)) return;
+  c->on = CtVmCircleAsked(w128, &c->cx, &c->cy, &c->r, &arg);
+  if (c->on) { c->half = (arg & 0x7F) == 1; c->bare = arg >> 7; }
+  else q->on = CtVmQuadAsked(w128, q->x, q->y, &q->foot);
+  if (!c->on && !q->on) return;
+  t->lines = 0x64 + 0x70;                                              // mode 0: E4, F0
   const int side = w128[MR_FIELD_TEXTBOX_SIDE], n = w128[MR_FIELD_TEXTBOX_HEIGHT];
   if (n && (side == 1 || side == 2)) {
     const uint8_t* b = w128 + ((w128[FR_HDMA_BUILD_FLAGS] & 0x01) ? 0x11536 : 0x11534);
-    c->boxTop = side == 1 ? 0x07 + 0x29 - n : 0x64 + 0x1D + 0x29 - n + 1; c->boxLines = 2 * n;
-    c->lines = side == 1 ? 0x07 + 0x29 + 0x64 + 0x47 : 0x64 + 0x1D + 0x29 + 0x29;   // (the runs' sum: n leaves it)
-    c->boxL = b[0]; c->boxR = b[1];
+    t->boxTop = side == 1 ? 0x07 + 0x29 - n : 0x64 + 0x1D + 0x29 - n + 1; t->boxLines = 2 * n;
+    // (the runs' sum: n leaves it. But mode 2's last run is (29-n-1)|80, and with the box fully open, n = 28, that is 80: one word
+    //  held for 128 lines, the buffer's line 211.)
+    t->lines = side == 1 ? 0x07 + 0x29 + 0x64 + 0x47 : 0x64 + 0x1D + 0x29 + 0x29 + (n == 0x28);
+    t->boxL = b[0]; t->boxR = b[1];
   }
 }
 void fieldBgWindowRows(const uint8_t* w128) {
-  fieldCircleFill(w128);
-  if (w128) circleCheck(w128);
+  fieldWin1Fill(w128);
+  if (w128) { circleCheck(w128); quadCheck(w128); }
   g_frameWin.bgOn = 0;
   if (!w128) return;
   uint8_t w12 = w128[FR_W12SEL_SHADOW], tmw = (uint8_t)CtVmHdmaAhead(w128, 0x1522);   // (ct_vm.c: TMW as this picture's lines read it)

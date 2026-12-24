@@ -75,20 +75,31 @@ typedef struct CtFrameWorldObjs {
 
 // The field's windows this frame, as the ROM's tables hand them out line by line: window 1 on the map's layers (the
 // iris C0/21E1 through HDMA channel 5) and window 1 as the colour math's window (C0/2409). The per-line
-// rows; what they are, where the ROM says it, is .circle.
+// rows; what they are, where the ROM says it, is .circle or .quad.
 //
 // The circle window 1 is, as C3/0077 was asked for it: what the rows below were made from, beside them. The picture is
 // drawn from the rows; ctFrameCircleRows (field_window.c) makes the same rows from this alone. disasm/notes/field_iris_window.md
 // sec. 12.
 typedef struct CtFrameCircle {
-  int on;                       // window 1's lines are a circle's (0: none, or lines nobody asked C3/0077 for -- the quad's)
+  int on;                       // window 1's lines are a circle's (0: none, or lines nobody asked C3/0077 for)
   int cx, cy, r;                // $0350, $0352, $0354
   int half;                     // the argument's low 7 bits are 1: below the centre every other line, half as tall
   int bare;                     // the argument's bit 7: the lines outside the circle are not written, they stay as they were
-  int lines;                    // how many lines the table hands out; past them the last one stays (212; 219 / 211 with a box)
-  int boxTop, boxLines;         // the lines the text box's window takes instead of the circle's (0: no box)
-  int boxL, boxR;               // ...and that window
 } CtFrameCircle;
+// The four-sided window (C3/0EFA), as it was asked for: the corners. ctFrameQuadRows makes the rows from them.
+// disasm/notes/field_quad_window.md, "The window as an intent".
+typedef struct CtFrameQuad {
+  int on;                       // window 1's lines are a quad's
+  int x[4], y[4];               // $0360-$0367, in the order the edges are walked
+  int foot;                     // $036A: the line the empty ones below start on. The corners give it, except when all four are on one
+                                // line: then it is the quad's before
+} CtFrameQuad;
+// How window 1's channel (HDMA 5) hands its buffer out, a circle's or a quad's.
+typedef struct CtFrameWin1Table {
+  int lines;                    // how many lines the table hands out; past them the last one stays (212; with a box above 219, below 211, or 212 fully open)
+  int boxTop, boxLines;         // the lines the text box's window takes instead of the shape's (0: no box)
+  int boxL, boxR;               // ...and that window
+} CtFrameWin1Table;
 // The curtain (the window wipe C3/01E4), as what it is: which way it goes, how far, and its ragged edge's seeds. wipe.h
 // CtWipeEdges makes the moving edge's lines from them. disasm/notes/field_window_wipe.md, "The curtain as an intent".
 typedef struct CtFrameCurtain {
@@ -101,6 +112,8 @@ typedef struct CtFrameCurtain {
 } CtFrameCurtain;
 typedef struct CtFrameWindows {
   CtFrameCircle circle;         // window 1 this frame, map's or colour math's
+  CtFrameQuad quad;             // ...or this
+  CtFrameWin1Table win1;        // ...and how its lines are handed out
   int16_t bgL[256], bgR[256];   // window 1's edges per line
   int bgOn;                     // it masks map layers on the main screen
   int bgMask;                   // which: TMW's bits 0 (BG1) and 1 (BG2)

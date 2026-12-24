@@ -321,10 +321,10 @@ static void curtainFrom(CtFrameCurtain* c, const CtWipeStory* st, int odd) {
   c->mode = st->mode; c->step = CtWipeStoryShown(st, odd); c->on = c->step > 0;
   memcpy(c->seed, st->seed, sizeof c->seed);
 }
-// The overworld's: channel 2's table names the half (`$7E:8A43`), the edge that moves is window 1's right one. A field circle is
-// not this picture's.
+// The overworld's: channel 2's table names the half (`$7E:8A43`), the edge that moves is window 1's right one. A field circle or
+// quad is not this picture's.
 void owCurtainFill(CtFrameWindows* fw, const uint8_t* wram, const CtFrameLines* fl) {
-  memset(&fw->curtain, 0, sizeof fw->curtain); memset(&fw->circle, 0, sizeof fw->circle);
+  memset(&fw->curtain, 0, sizeof fw->curtain); memset(&fw->circle, 0, sizeof fw->circle); memset(&fw->quad, 0, sizeof fw->quad);
   uint8_t dm, bb; uint16_t tb;
   if (!wram || !(fl->hdmaen & 0x04) || !CtWorldHdmaGet(2, &dm, &bb, &tb) || bb != 0x27) return;
   const uint32_t p = wram[WR_HDMA_TABLE2 + 1] | wram[WR_HDMA_TABLE2 + 2] << 8, base = g_owWipeStory.at;

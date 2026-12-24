@@ -234,22 +234,22 @@ Nothing draws from it yet.
   the argument in A of `JSL C3/0008`. Kept per buffer ($7F:17C8 and $7F:1AC8, `$0153` picks), because the picture shows the
   buffer of the set FD/C2C1 built last and a circle that stands (`$0139` back to 0) alternates between the two, while
   `$0350`-`$0354` are one request, and the wipe's and the quad's bytes too. The port keeps it in a variable of its own
-  (ct_vm_window.c `gCircleAsk`: not in CtScene, no `.state` holds it) with the 448 bytes the build left, and it answers only while
+  (ct_vm_window.c `gWin1Ask`, the quad's too: not in CtScene, no `.state` holds it) with the 448 bytes the build left, and it answers only while
   the buffer still is those bytes. So a buffer the quad (C3/0EFA), the wipe (C3/01E4: $17C8-$1987, set A's) or a direct store
   wrote has no circle, and neither has one of another WRAM -- a location or a `.state` just loaded: there the frame has lines
   and no intent until C0/21E1 builds again, on the next frame of a circle that moves; one that stands stays lines. MEASURED
   with `.state` files the build before this one wrote inside an iris that opens, one that closes, a colour circle and a
   standing one: the same 151 pictures each, on to the circle's end.
 * **What it says.** Centre, radius, `half` (the argument's low bits 1: the colour circle's lower half takes every other line),
-  `bare` (bit 7), and what channel 5's table lays over the circle: `lines` it hands out (212; 219 with the box above, 211 below;
-  the last one stays) and the text box's band and window ($7F:1534 / 1536), from `$0126` / `$0127` (field_hdma_tables.md).
+  `bare` (bit 7), and what channel 5's table lays over the circle: `lines` it hands out (212; 219 with the box above; 211 with it below,
+  212 fully open: mode 2's last run is then `80`, line 211's word for 128 lines; the last one stays; `CtFrameWin1Table`) and the text box's band and window ($7F:1534 / 1536), from `$0126` / `$0127` (field_hdma_tables.md).
 * **What it cannot say.** C3/0077 leaves some lines as they were, and what they hold is an earlier build's:
   - `bare` (entry 0C, the warp's circle, `LDA #80`): every line outside it. MEASURED in loc 0F6 with the entry started by hand:
     none of them is an empty window (00 00, a pixel wide, where the buffer was never written); as the circle closes, 2 a frame and each buffer every other frame, the rim's lines of the
     larger circle stay. Those lines stay lines: only the circle's own are described.
   - line 0 under a circle whose top is line 1 (01B0 `CMP #0001 / BMI / BEQ` skips the fill).
   `ctFrameCircleKeeps` names them.
-  The quad (entry 6) is no circle, and the wipe (entry 3) is window 2's.
+  The quad (entry 6) is no circle and has a form of its own (field_quad_window.md), and the wipe (entry 3) is window 2's.
 * **The proof.** `ctFrameCircleRows` makes the 256 lines from the intent alone; `CT_CIRCLECHECK=1` compares them with the
   picture's, and `tools/iris_intent_check.py` runs every entry, the box at both sides, the gate as the game opens it, and all
   the entries in each of the 512 locations.
