@@ -7411,7 +7411,7 @@
         "SDL_VIDEODRIVER": "dummy",
         "SDL_AUDIODRIVER": "dummy",
         "CT_NOPACE": "1",
-        "CT_HOLDBTN": "01@1804:1,01@1820:1,01@1836:1,01@1852:1,01@1868:1,01@1884:1,01@1900:1,01@1916:1,01@1932:1,01@1948:1,01@1964:1,01@1980:1,01@1996:1,01@2012:1,01@2028:1,01@2044:1,01@2060:1,01@2076:1,01@2092:1,01@2108:1,01@2124:1,01@2140:1,01@2156:1,01@2172:1,01@2188:1,01@2204:1,01@2220:1,01@2236:1,01@2252:1,01@2268:1,01@2284:1,01@2300:1,01@2316:1,01@2332:1,01@2348:1,01@2364:1,01@2380:1,01@2396:1,01@2412:1,01@2428:1,01@2444:1,01@2460:1,01@2476:1,01@2492:1,01@2508:1,01@2524:1,01@2540:1,01@2556:1,01@2572:1,01@2588:1",
+        "CT_HOLDBTN": "01@1804:1,01@1820:1,01@1836:1,01@1852:1,01@1868:1,01@1884:1,01@1900:1",
         "CT_DOORLIST": "1",
         "CT_SEED_VRAM": "saves/field_re/m81_naga_after_fight_lake.state"
       },
@@ -7432,7 +7432,7 @@
       "tier": "quick",
       "timeout_s": 60,
       "note_pass": "played live, the organ's door is a door for the collision: walking into it raises the request and opens it before the exit",
-      "notes": "The user, 2026-10-11 (translated from Portuguese): 'the door in the cathedral is again not playing its opening animation (after playing the organ)'. From the WRAM after the Naga-ette fight (m81_naga_after_fight.lakewram) the drive mashes A through the scene and Frog's naming (Start accepts), plays the organ from below (obj13, tile (2,9)) and walks right and up into the door. The organ's `E5 27 01 28 04 0C 04 3B` copies the door's rect on all the planes in WRAM (C0/AF4E), and C0/9D35 raises the door request from prop1 bit 4 ($7E:7000) of the tile ahead. The host's collision planes (f->C) used to take a scripted copy by copying its own packed cells, whose $7000 mask carried zb bit 7 (prop1 0x40) but not zb bit 5 (prop1 0x10, the DOOR flag), and whose $7040 mask kept bit 5 from the destination: the door was a door in WRAM and not in the host's planes, so no request was raised (`$0117` never took bit 4) and the exit at the door's foot took the party to loc 082 through it shut. eb86d0f had fixed the picture's half of the same two-copy problem; --loadstate / F9 hid both (fieldMapFromWram re-reads everything from the WRAM). Now the copy consumer re-reads the destination rect's planes from the WRAM (fieldCollFromWramRect), as the picture does. Before: no C0/28C0 line, the exit at f3649. After: the request at f3634, the door open on screen two frames later. Not graded against the cartridge frame by frame: the drive is the port's own (the request frame moves with the walk). ==== MUTATIONS REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): [0] the organ's door is drawn in WRAM but not in the host's collision: no door request, the ex -- STALE after a refactor; re-derived on the code that does it now, they survived or did not build, so neither form proved anything."
+      "notes": "2026-12-23: the drive's Starts end once Frog's name is taken (f1900, they ran to f2588): since the port has the Start pause (start_pause.md), one pressed with the control back pauses the field. The frames did not move. ==== The user, 2026-10-11 (translated from Portuguese): 'the door in the cathedral is again not playing its opening animation (after playing the organ)'. From the WRAM after the Naga-ette fight (m81_naga_after_fight.lakewram) the drive mashes A through the scene and Frog's naming (Start accepts), plays the organ from below (obj13, tile (2,9)) and walks right and up into the door. The organ's `E5 27 01 28 04 0C 04 3B` copies the door's rect on all the planes in WRAM (C0/AF4E), and C0/9D35 raises the door request from prop1 bit 4 ($7E:7000) of the tile ahead. The host's collision planes (f->C) used to take a scripted copy by copying its own packed cells, whose $7000 mask carried zb bit 7 (prop1 0x40) but not zb bit 5 (prop1 0x10, the DOOR flag), and whose $7040 mask kept bit 5 from the destination: the door was a door in WRAM and not in the host's planes, so no request was raised (`$0117` never took bit 4) and the exit at the door's foot took the party to loc 082 through it shut. eb86d0f had fixed the picture's half of the same two-copy problem; --loadstate / F9 hid both (fieldMapFromWram re-reads everything from the WRAM). Now the copy consumer re-reads the destination rect's planes from the WRAM (fieldCollFromWramRect), as the picture does. Before: no C0/28C0 line, the exit at f3649. After: the request at f3634, the door open on screen two frames later. Not graded against the cartridge frame by frame: the drive is the port's own (the request frame moves with the walk). ==== MUTATIONS REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): [0] the organ's door is drawn in WRAM but not in the host's collision: no door request, the ex -- STALE after a refactor; re-derived on the code that does it now, they survived or did not build, so neither form proved anything."
     },
     {
       "name": "battle-slow-doubles-reload-and-cuts-damage",
@@ -52575,8 +52575,8 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "  const int held = fm->modObjsHeld; ",
-          "replace": "  const int held = 0; ",
+          "find": "  const int held = fm->modObjsHeld || ",
+          "replace": "  const int held = 0 && fm->modObjsHeld || ",
           "why": "a figure across the view's last line is torn: its lower part, in the extra lines, steps"
         },
         {
@@ -59961,8 +59961,13 @@
           "edits": [
             {
               "file": "src/battle.c",
-              "find": "  if (!wasFrozen) battleMoveStepper(h);                            // CF/EFAF: the NMI's, whatever the main loop is doing\n  battleLinkParts(h);                                              // CF/E75C -> CF/F9D3, every frame\n  // ...and the compose, the service's last step (CF/E778 JSR CF/E83A): everything above this line is the service's in\n  // the ROM too -- the action's engines CF/EC78 / CF/ECC2 / CF/E781 (battleAdvanceAction), the stepper, the link --\n  // and what follows is the main loop's iteration, whose poses the next frame's compose reads.\n  if (!h->composeHeld) { battleOamCompose(h); battleOamPosesKeep(h); }   // CF/E778 JSR CF/E83A: the service's last step\n  if (h->schedWalk && !battleDeathHold(h) && h->demoDispatchAt < 0) battleWalkDispatch(h);",
+              "find": "  if (!wasFrozen) battleMoveStepper(h);                            // CF/EFAF: the NMI's, whatever the main loop is doing\n  battleLinkParts(h);                                              // CF/E75C -> CF/F9D3, every frame\n  // ...and the compose, the service's last step (CF/E778 JSR CF/E83A): everything above this line is the service's in\n  // the ROM too -- the action's engines CF/EC78 / CF/ECC2 / CF/E781 (battleAdvanceAction), the stepper, the link --\n  // and what follows is the main loop's iteration, whose poses the next frame's compose reads.\n  if (!h->composeHeld) { battleOamCompose(h); battleOamPosesKeep(h); }   // CF/E778 JSR CF/E83A: the service's last step",
               "replace": "  if (h->schedWalk && !battleDeathHold(h) && h->demoDispatchAt < 0) battleWalkDispatch(h);   /* MUT: the walk ahead of the NMI's stepper */\n  if (!wasFrozen) battleMoveStepper(h);\n  battleLinkParts(h);\n  if (!h->composeHeld) { battleOamCompose(h); battleOamPosesKeep(h); }   // CF/E778 JSR CF/E83A: the service's last step"
+            },
+            {
+              "file": "src/battle.c",
+              "find": "  if (h->schedWalk && !battleDeathHold(h) && h->demoDispatchAt < 0) battleWalkDispatch(h);\n",
+              "replace": ""
             }
           ],
           "why": "a frame is its NMI and then the main loop: the re-aim at f20016 reads enemy seat 6's foot of that frame, (9C,96), and stores facing 02; ahead of the stepper it reads (9B,97) and stores 01"
@@ -70726,7 +70731,12 @@
         "saves/ow_w0.state",
         "saves/battle_re/gato_press_action.state",
         "saves/battle_re/party3_field.state",
-        "saves/field_re/shop90_lake.state"
+        "saves/field_re/shop90_lake.state",
+        "saves/attract_race_handoff_f6150.state",
+        "saves/ending_re/ending_pre_ff2b.state",
+        "saves/field_re/scene8_gate_warp_f2300.state",
+        "saves/field_re/telepod_entry09.flags",
+        "tools/regress_checks.json"
       ],
       "expect": [
         "soft-reset: field tap: resets (C0/FF00): cartridge f51 port f51",
@@ -70755,10 +70765,20 @@
         "soft-reset: world, the menu's NMI-off stash: resets (C0/FF00): cartridge none port none",
         "soft-reset: world, lit again after the menu: resets (C0/FF00): cartridge f170 port f170",
         "soft-reset: world, lit again after the menu: the boot's first location ($0100 = 01B1): cartridge f231 port f231",
+        "soft-reset: field, paused: resets (C0/FF00): cartridge f43 port f43",
+        "soft-reset: field, paused: the boot's first location ($0100 = 01B1): cartridge f98 port f98",
+        "soft-reset: battle, paused: resets (C0/FF00): cartridge f515 port f515",
+        "soft-reset: battle, paused: the boot's first location ($0100 = 01B1): cartridge f568 port f568",
         "soft-reset: shop: resets (C0/FF00): cartridge f164 port f164",
         "soft-reset: shop: the boot's first location ($0100 = 01B1): cartridge f218 port f218",
         "soft-reset: shop, the light going down to it: resets (C0/FF00): cartridge f22 port f22",
         "soft-reset: shop, the light going down to it: the boot's first location ($0100 = 01B1): cartridge f76 port f76",
+        "soft-reset: the title's opening, held from f120 to f233: first reset: cartridge f231 port f231",
+        "soft-reset: the race's opening, held from f10 to f55: first reset: cartridge f53 port f53",
+        "soft-reset: the race, held from f200 to f202: first reset: cartridge f201 port f201",
+        "soft-reset: the ending, held from f140 to f399: first reset: cartridge none port none",
+        "soft-reset: the fight's boot, held from f228 to f277: first reset: cartridge none port none",
+        "soft-reset: the gate warp: resets: cartridge none port none (the port's warp ran 880 frames)",
         "soft-reset: world map: resets (C0/FF00): cartridge f211 port f211",
         "soft-reset: world map: the boot's locations: the same -- 01B1@f272 01F5@f2447 016E@f2714",
         "soft-reset: picture f40 (the forest before the press): 0 px differ at port +0",
@@ -70767,7 +70787,7 @@
       "pin": "^soft-reset: ",
       "tier": "full",
       "timeout_s": 1800,
-      "notes": "THE SOFT RESET (C2/851B, from the pad latch C2/84F0 every module's NMI calls): exactly L+R+Select+Start held -> JML C0:FF00 -> FD:C000 -> the cold init C0/000E -> the boot to 01B1. In the field, on the overworld and in GATO's fight, a 3-frame tap and a 240-frame hold (re-resets every ~38 frames: the cold init and the location load run with the NMI off, so no latch until the boot's first NMI). The reset frames, the boot's first location and two pictures are the cartridge's. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== 2026-12-23 (issue 425, points 3 and 4): the menus' NMI runs the same latch (C2/8420 -> C2/8473), so ten taps more -- the X menu on the field and on the overworld, the shop, each on its screen, with the light going down before it, lit again after it, and inside the NMI-off stretches, where nothing resets. The port's menu frame had no reset at all, and one taken in the entry fade left the menu to come up over the boot. Mutations [1, 2] follow the code into fieldSoftReset. The world map's case is followed into the demo: the port's map phases stood over the boot, and on the demo's 1F5 it made the map's way back over the live world and lost the demo's route (fieldWorldAbandon).",
+      "notes": "THE SOFT RESET (C2/851B, from the pad latch C2/84F0 every module's NMI calls): exactly L+R+Select+Start held -> JML C0:FF00 -> FD:C000 -> the cold init C0/000E -> the boot to 01B1. In the field, on the overworld and in GATO's fight, a 3-frame tap and a 240-frame hold (re-resets every ~38 frames: the cold init and the location load run with the NMI off, so no latch until the boot's first NMI). The reset frames, the boot's first location and two pictures are the cartridge's. ==== MUTATION(S) [1, 2] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== 2026-12-23 (issue 425, points 3 and 4): the menus' NMI runs the same latch (C2/8420 -> C2/8473), so ten taps more -- the X menu on the field and on the overworld, the shop, each on its screen, with the light going down before it, lit again after it, and inside the NMI-off stretches, where nothing resets. The port's menu frame had no reset at all, and one taken in the entry fade left the menu to come up over the boot. Mutations [1, 2] follow the code into fieldSoftReset. The world map's case is followed into the demo: the port's map phases stood over the boot, and on the demo's 1F5 it made the map's way back over the live world and lost the demo's route (fieldWorldAbandon). ==== 2026-12-23: the NMIs that are not those modules' (disasm/notes/reset.md, \"Who hears the soft reset\"): the title's opening, a race's opening and the race, the ending, the fight's boot, the gate warp (the port through field-scene8-gate-warp-flow's own drive), and the combo inside the Start pause.",
       "mutations": [
         {
           "file": "src/player.c",
@@ -70819,6 +70839,36 @@
           "find": "    fieldWorldAbandon(fm);                             // (...nor the world map's, the time gauge's, an exit's)",
           "replace": "    /* MUT: the world map's phases stand over the boot */",
           "why": "C2/631F's program is gone with the reset: the demo's overworld is not its way back"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "  if (fm->gwPhase == 3 || (fm->seqOpen > 0",
+          "replace": "  if ((fm->seqOpen > 0",
+          "why": "FD/DE15 reads no pad: the combo in the gate warp does nothing"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "(fm->seqHold > 0 || titleIntro.resetLock)",
+          "replace": "(fm->seqHold > 0)",
+          "why": "C3/0AA5 `LDA $0396 / BNE`: the title's first 50 frames refuse it"
+        },
+        {
+          "file": "src/title_intro.c",
+          "find": "listAdd(t->task, 16, T_START); t->resetLock = 0; }",
+          "replace": "listAdd(t->task, 16, T_START); }",
+          "why": "$7E:5D58 STZ $0396: ...and then the title resets"
+        },
+        {
+          "file": "src/field_frames.c",
+          "find": "    if (st == 2) {  ",
+          "replace": "    if (0) {  ",
+          "why": "C3/0AB5 JML $00FF00 is the console's reset, not the stage's end"
+        },
+        {
+          "file": "src/field.c",
+          "find": "      if (fm->battlePhase && CtBattleNmiDeaf(&fm->liveHost)) fieldPadNmiDeaf",
+          "replace": "      if (0) fieldPadNmiDeaf",
+          "why": "CD/09F1 (`$7E` = 0) has no C2/8002: the fight's boot hears nothing"
         }
       ]
     },
@@ -72499,6 +72549,205 @@
         }
       ],
       "notes": "disasm/notes/pad_readers.md. GATO's fight through the field's own start (tools/battle_ab.py's fixture, the map in $2993). The port's menu pass is up to four frames off the cartridge's with the factory's map as well, so the changes are compared in order and within a pass. A re-pin is right only when the drive changes."
+    },
+    {
+      "name": "start-pause-on-the-field-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/start_pause_cmp.py",
+        "field"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram",
+        "saves/field_re/s439_marle_choice_lake.state",
+        "saves/field_re/s439_marle_choice.lakewram",
+        "saves/field_re/scene7_talk_obj13.state",
+        "saves/field_re/scene7_talk_obj13.lakewram",
+        "saves/field_re/scene468_stairs_to_120.state",
+        "tools/battle_ab.py",
+        "tools/button_map_cmp.py",
+        "tools/start_pause_cmp.py"
+      ],
+      "expect": [
+        "start-pause: field walk: paused f29-90, 129 frames, 0 differ, 28 pictures, 0 differ, music in the pause: 62 frames, 0 off by 5%",
+        "start-pause: field scene: paused never, 173 frames, 0 differ, 23 pictures, 0 differ",
+        "start-pause: field text: paused f41-72, 111 frames, 0 differ, 24 pictures, 0 differ",
+        "start-pause: field door: paused f21-52, 111 frames, 0 differ, 20 pictures, 0 differ",
+        "start-pause: field black: paused f29-60, 119 frames, 0 differ"
+      ],
+      "pin": [
+        "^start-pause: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "Start on the field halves the brightness and holds the map, the scripts, the boxes, the fades, the clock and the rolls until Start again, with the music going on, frame for frame with the cartridge; a scene that holds the control refuses it",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "  if (fm->s7[FR_PAUSE_REFUSED] || !CtSceneExplore(fm->f.vm)) return;   // C0/18E0 / 18E4",
+          "replace": "  if (fm->s7[FR_PAUSE_REFUSED]) return;   // MUT: $011F not asked",
+          "why": "C0/18E4 refuses the pause while $011F = 0 (scene)."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "      fm->s7[FR_HDMA_BUILD_FLAGS] = 0;                       // C0/1908 STZ $53\n",
+          "replace": "",
+          "why": "C0/1909 keeps $0153 at 0 while the pause stands (walk, text)."
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "      CtSceneSkipPadLatch(fm->f.vm);                         // (C0/0097 ran before the pause)\n",
+          "replace": "",
+          "why": "C0/0097-009F ran before the pause: the Start that ends it is not latched into $0151 (walk, text: $0150)."
+        },
+        {
+          "file": "src/field.c",
+          "find": "    if (fm->menuPhase != MENU_PHASE_PAUSE && !exitDue) fieldFadeFrame(fm);",
+          "replace": "    fieldFadeFrame(fm);",
+          "why": "C0/0C76 is not called inside C0/18D9: an exit's fade waits (door), and its commit comes after the poll (black)."
+        }
+      ],
+      "notes": "disasm/notes/start_pause.md. Memory on every frame, pictures every third one. The music's 5% is each side's voices starting on their own sample; a silent or restarted song is far outside. A re-pin is right only when a drive changes."
+    },
+    {
+      "name": "start-pause-in-a-fight-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/start_pause_cmp.py",
+        "fight"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_ab.py",
+        "tools/button_map_cmp.py",
+        "tools/start_pause_cmp.py"
+      ],
+      "expect": [
+        "start-pause: fight idle: paused f669-730, 475 frames, 0 differ, 20 pictures, 0 differ",
+        "start-pause: fight action: paused f747-788, 529 frames, 0 differ, 16 pictures, 0 differ",
+        "start-pause: fight blow: paused f747-788, 909 frames, 0 differ",
+        "start-pause: fight blow2: paused f777-818 f833-843, 964 frames, 0 differ",
+        "start-pause: fight held: paused f669-738, 459 frames, 0 differ",
+        "start-pause: fight boot: paused f311-331 f353-373 f395-415 f437-456, 146 frames, 0 differ",
+        "start-pause: fight wake: paused never, 151 frames, 0 differ",
+        "start-pause: fight victory: paused f839-868 f911-940 f1096-1125, 576 frames, 0 differ, 18 pictures, 0 differ",
+        "start-pause: fight demo: paused never, 231 frames, 0 differ"
+      ],
+      "pin": [
+        "^start-pause: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "Start in a fight halves the brightness and holds the bars, the commands, the blow under way and the clock until Start again, keeps the buttons pressed meanwhile for the resume, is refused until the windows are up and in a demo, and pauses once while it is held, frame for frame with the cartridge",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  if (gBattleTickCut) { gBattleMainDue = 1;",
+          "replace": "  if (0) { gBattleMainDue = 1;",
+          "why": "CD/3E44 holds the main loop's iteration: run on the press's frame it is a frame early for the whole pause."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if ((s[BR_BATTLE_FLAGS_BOOT_COPY] & 0x20) || s[BR_PAUSE_LOCK]) now",
+          "replace": "  if (s[BR_PAUSE_LOCK]) now",
+          "why": "D1/E812: bit 5 of $CD27 refuses Start (demo)."
+        },
+        {
+          "file": "src/battle_hud.c",
+          "find": "  if (s[BR_HUD_BAND_STEPS] == 0) { s[BR_PAUSE_LOCK] = 0; ",
+          "replace": "  if (s[BR_HUD_BAND_STEPS] == 0) { ",
+          "why": "CD/05F8 STZ $CE16: without it no fight can be paused."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  battlePadLatch(h, CtJoypadHeldWord(s, battlePadWord(h, 0, 0)));  // CD/091A-091E, the paused NMI's only work\n",
+          "replace": "",
+          "why": "CD/091A-091E go on in the pause: Down pressed inside it reaches $EE and moves the cursor on the resume (idle)."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "now = (was + 1) & 1; s[BR_PAUSE_KEY_LATCH] = 1; }",
+          "replace": "now = (was + 1) & 1; }",
+          "why": "D1/E829: $CD03 makes a held Start one press (held)."
+        },
+        {
+          "file": "src/field.c",
+          "find": "      if (fm->battlePhase && CtBattleNmiDeaf(&fm->liveHost)) fieldPadNmiDeaf",
+          "replace": "      if (0) fieldPadNmiDeaf",
+          "why": "CD/09F1 (`$7E` = 0) has no C2/8002: $F0-$F8 stand from f222 to f279 (wake)."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if (padOn)\n    battlePadLatch(h, ",
+          "replace": "    battlePadLatch(h, ",
+          "why": "...nor CD/0340: $CC97-$CC9B and $EE (wake)."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "    if (padOn)\n      battleWindowSideFrame(h);",
+          "replace": "    battleWindowSideFrame(h);",
+          "why": "...nor CD/092F: the windows' side is not touched (wake)."
+        }
+      ],
+      "notes": "disasm/notes/start_pause.md. GATO's fight (tools/battle_ab.py's fixture), the pad a frame ahead (CT_WS_BATTLE_LEAD). A re-pin is right only when a drive changes."
+    },
+    {
+      "name": "start-pause-under-the-widescreen-and-the-frames-between",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/pause_mods_check.py",
+        "walk",
+        "forest",
+        "action"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram",
+        "saves/battle_re/gato_wait.state",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/battle_ab.py",
+        "tools/button_map_cmp.py",
+        "tools/start_pause_cmp.py",
+        "tools/pause_mods_check.py"
+      ],
+      "expect": [
+        "pause-mods: walk: paused f48-89: 41 frames x 3 moments, 1 pictures, last change none; wide 398: 1 pictures; half brightness: middle 0 px off, sides 0 px off of 29962 lit",
+        "pause-mods: forest: paused f301-342: 41 frames x 3 moments, 1 pictures, last change none; wide 398: 1 pictures; half brightness: middle 0 px off, sides 0 px off of 29962 lit",
+        "pause-mods: action: paused f747-788: 41 frames x 3 moments, 1 pictures, last change none; wide 398: 1 pictures; half brightness: middle 35 px off, sides 0 px off of 0 lit"
+      ],
+      "pin": [
+        "^pause-mods: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "With the 16:9 widescreen and the frames between on, a Start pause is one still picture, at half brightness out to its sides, on the field and in a fight",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "  if (fm->menuPhase == MENU_PHASE_PAUSE) return;    // (the Start pause",
+          "replace": "  // (the Start pause",
+          "why": "an object the sides alone show goes on walking on the spot in the pause (walk, the wide pictures)."
+        },
+        {
+          "file": "src/field.c",
+          "find": "  if (!hostPauseHold(cur, &g_motBuf[g_motIdx ^ 1])) CtMotFit(cur);",
+          "replace": "  CtMotFit(cur);",
+          "why": "the continuous places slide on to the drawn ones for five frames after Start (walk)."
+        },
+        {
+          "file": "src/field.c",
+          "find": "          if (bbr < 15 && g_frameScreen.over != 2) ",
+          "replace": "          if (bbr < 15) ",
+          "why": "a fight's sides take $2100 twice: a quarter of the light beside a half (forest)."
+        }
+      ],
+      "notes": "disasm/notes/start_pause.md, \"Under the mods\". The port alone: the mods have no cartridge. `middle 35 px off` in `action` is the damage number, which moves on the frame before the pause's picture and on the one after it: neither lit frame has it where the pause has."
     },
     {
       "name": "battle-between-frames-later-of-two-covered-pixels-shows",

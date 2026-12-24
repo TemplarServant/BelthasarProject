@@ -42,6 +42,29 @@ M1 task: trace + disassemble from `$FDC000`, then translate the init sequence
 into native C in `src/boot.c`, replacing the copy-stub one routine at a time and
 keeping WRAM parity against the oracle after every frame.
 
+## Who hears the soft reset (2026-12-23)
+
+L+R+Select+Start is read by the NMI, and the NMI is whoever wrote `$0500`. Every writer in the ROM:
+
+| NMI | installed by | the combo |
+|---|---|---|
+| C0/EA63 field | C0/0B64 | C2/84D2 -> C2/851B: resets |
+| C2/015E overworld, and the menus' own | C2/0110 | the same latch: resets |
+| D1/E77C fight | CD/0000 -> D1/F1D7 | resets once `$7E` = 1 (CD/088D's CD/09C6; CD/091A in the pause); **deaf** before the band's arm (`$7E` = 0, CD/09F1) |
+| C3/0548 a $C3 stage's opening | C3/0018 | **deaf**: the brightness and an RTI, until the stage's `STA $4200 = A1` |
+| C3/08B3 a $C3 stage | C3/0941 | C3/0A9E: `JML $00FF00` unless `$0396` is set |
+| FD/DE15 the gate warp | FD/EAF4 | **deaf**: no pad at all |
+
+`$0396` is 0 from the common init ($7E:3063) and set in two places: the title's script (`5B11 F1 0396 01`, before its first NMI)
+until its task 5D4A clears it on `$72` = 3C, with START, 50 frames in; and the ending (870B) until "The End" (9303, 9441). The
+race, the panorama, the fall and the dives never set it. A stage's reset is the console's (`$00:FF00` -> FD:C000 -> C0/000E):
+no teardown, the WRAM cleared, the title. The port took it for the stage's own end and loaded the location it was called from;
+it also reset inside the gate warp and in the title's opening.
+
+Measured with the combo held from inside each stretch, so the first frame that hears it resets (`tools/soft_reset_cmp.py`): the
+title f231 and f231, the race's opening f53 and f53, mid-race f201 and f201, the ending, the gate warp and the fight's boot none
+and none. Not driven: the panorama, the fall, the Epoch's dives and "The End" (the same C3/0A9E code in the port, seq_stage.c).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 * **The cold init from a running game** (`src/field.c`). CF/E702 `JML C0:FF00`: SEI / CLC / XCE / JML FD:C000 (the
