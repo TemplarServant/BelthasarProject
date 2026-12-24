@@ -25803,9 +25803,9 @@
           "why": "C0/3B28's store is dropped, so $0100 still holds the location being left; the warp's C0/0000 reboot (`LDX $0100`) then loads loc 008 again instead of the staged 071"
         },
         {
-          "file": "src/field.c",
-          "find": "      fm->gwLoop = (fm->gwId == 0x81) ? 0x00FF : (fm->gwId == 0x82) ? 0x009F : 0x02FF;",
-          "replace": "      fm->gwLoop = (fm->gwId == 0x81) ? 0x00FF : (fm->gwId == 0x82) ? 0x009F : 0x01FF;   /* MUT: FD/DA00's end constant halved */",
+          "file": "src/field_frameloop.c",
+          "find": "    fm->gwLoop = (fm->gwId == 0x81) ? 0x00FF : (fm->gwId == 0x82) ? 0x009F : 0x02FF;",
+          "replace": "    fm->gwLoop = (fm->gwId == 0x81) ? 0x00FF : (fm->gwId == 0x82) ? 0x009F : 0x01FF;   /* MUT: FD/DA00's end constant halved */",
           "why": "FD/DA00's `CPY #02FF` becomes #01FF: the effect runs 511 frames instead of 767 and the whole warp is 256 frames short of the ROM's"
         }
       ],
@@ -52793,7 +52793,7 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "colObjPal[i] = FIELD_COL_CAPTION;",
+          "find": "colObjPal[i] = capObj && colObjPal[i] != 0xFF ? FIELD_COL_CAPTION_OBJ : FIELD_COL_CAPTION;",
           "replace": "colObjPal[i] = 0xFF;",
           "why": "the letters are the map's pixels to the window's pass: the map covers them"
         },
@@ -53949,7 +53949,7 @@
         },
         {
           "file": "src/fieldnative.c",
-          "find": "if (colIn && (fx->colMath & BL3) && sT && sc) {",
+          "find": "if (colIn && (fx->colMath & BL3) && (obj || (sT && sc))) {",
           "replace": "if (0) {",
           "why": "a letter inside the window takes no sub pixel"
         }
@@ -57763,7 +57763,7 @@
         },
         {
           "file": "src/field_window.c",
-          "find": "      int useSub = (op == 0xFF ? bgSub : sub) && subCov[bi];",
+          "find": "      int useSub = capObj || ((op == 0xFF ? bgSub : sub) && subCov[bi]);",
           "replace": "      int useSub = 0;   /* MUT */",
           "why": "CGWSEL bit 1: the sub pixel is the operand, the fixed colour only where it is transparent"
         },
