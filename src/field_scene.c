@@ -152,7 +152,7 @@ void fieldRingMenuOpen(int exch, int loader, int mb) {
   // C2/94F4 clears the whole VRAM (DMA 0, a fixed zero from C2:9510) and C2/869C ships the menu's own characters over
   // $0000-$197F and $1E00-$1FBF ($7E:2E00.., FF:E55C): BG1/BG2's characters 0-255 are the menu's, which this image does
   // not follow. MEASURED on the rule's cartridge (a DMA probe over playthrough leg 93: four opens, each the same four DMAs).
-  fieldLowKnown(0x1000, 0x1000, 0);
+  fieldCharsKnown(0);
   fieldRingSpan(0x6000, 0x77FF, 1);                             // C2/940D
   if (menuFontC2) {                                             // C2/968D's C2:FC77
     for (int k = 0; k < 0x700; k++) {
@@ -241,7 +241,7 @@ uint8_t g_gwWram[0x20000];
 uint8_t g_gwPic[CAMW * CAMH * 3];
 void stagePicOpen(void) {
   fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                  // (a stage writes VRAM of its own)
-  fieldLowKnown(0x1000, 0x1000, 0);                                             // (...until it hands its image back)
+  fieldCharsKnown(0);                                             // (...until it hands its image back)
   memset(&g_stagePic, 0, sizeof g_stagePic); CtSeqPicReset(&g_stagePic.p);
   g_hostSeqMem = &g_stagePic.p;
   memcpy(g_stagePic.p.vram, g_fieldVram, sizeof g_stagePic.p.vram);
@@ -501,6 +501,15 @@ void fieldMapHeaderStage(uint8_t* s, int loc) {
     if (s && CtRomByte(rimg, rl, 0x360000L + (long)loc * 14 + 2) == 0xFF) s[FR_NO_BG3_TILESET] = 1;   // (the record: romview.h)
     if (s) fieldTilePacketsWram(rimg, rl, loc, s);                             // C0/6D2F's scratch, $7E:3000
     if (s) ct_lz_load_anim_tiles(rimg, (size_t)rl, loc, s);                    // C0/6D65 / 6D97: packets 6-7 -> $7F:6000 / 7000
+    if (s && ct_lz_load_bg3_chars(rimg, (size_t)rl, loc, s)) {                 // C0/6DCF -> $7F:5080 -> VRAM $5000, $1000 bytes:
+      for (int k = 0; k < 0x800; k++)                                          //   past the file, what that WRAM held
+        g_fieldVram[CT_VRAM_BG3_CHARS + k] = (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k] | (s[FV_BG3_CHARS_STAGE + 1 + 2 * k] << 8));
+      if (menuFont) {                                                          // C0/289E -> 6F5E: the hand's four, $FF:9260
+        const uint8_t* hand = menuFont + 0x600;
+        for (int k = 0; k < 0x20; k++) g_fieldVram[CT_VRAM_BG3_HAND + k] = (uint16_t)(hand[2 * k] | (hand[2 * k + 1] << 8));
+      }
+      fieldLowKnown(CT_VRAM_BG3_CHARS, 0x800, 1);
+    }
     fieldMapBuildA33B(s, loc);                                                 // C0/A33B: the map at $7E:3000..30C0/7000 and its header
     if (s) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + 0xB000);              // C0/09DD -> $7E:B000, kept when FF: after
     if (s) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + 0xC000);             // C0/0A14 -> $7E:C000 (the BG3 assembly)

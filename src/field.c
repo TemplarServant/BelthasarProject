@@ -1895,7 +1895,7 @@ int main(int argc, char** argv) {
   // sprites' tiles from it. The state the harness names for the SPC holds the PPU's: its VRAM into the field's image,
   // unless the harness gave one itself (CT_SEED_VRAM). No word is marked known (the BG's picture is unchanged).
   if (fm->seedSpc && fm->wramSeeded && !getenv("CT_SEED_VRAM") && fm->seedSpc->ppu) {
-    memcpy(g_fieldVram, fm->seedSpc->ppu->vram, sizeof g_fieldVram); fieldLowKnown(0x1000, 0x1000, 1);
+    memcpy(g_fieldVram, fm->seedSpc->ppu->vram, sizeof g_fieldVram); fieldCharsKnown(1);
     fprintf(stderr, "[seedstate] VRAM from the state (the OAM renderer)\n");
   }
   fm->ruleSpc = CtAudioRuleOn() && !getenv("CT_NOAUDIO") && (!fm->wramSeeded || fm->seedSpc);
@@ -2914,6 +2914,8 @@ int main(int argc, char** argv) {
         if (nb[FR_TEXTBOX_UPLOAD_REQ] & 0x80) nb[FR_TEXTBOX_UPLOAD_REQ] = 0;
         int k = nb[FR_TEXTBOX_LINE] & 3;
         fm->tbSlotPos[k] = fm->tbBufPos; fm->tbSlotN[k] = fm->tbBufN;
+        CtTextLineChars(g_fieldVram + 0x5800 + k * 0x200, g_font, fm->tbStr, fm->tbStrLen, fm->tbBufPos, fm->tbBufN);
+        fieldLowKnown(0x5800 + k * 0x200, 0x200, 1);       // (BG3's characters 100-1FF: a room's map can name them)
       }
     }
     // (needs CT_DUMPWRAM=<path> too: the flat 128 KB image, $7E then the whole of bank $7F. fopen(NULL) aborts the
@@ -3775,7 +3777,7 @@ int main(int argc, char** argv) {
       uint8_t* w = CtWramSys(fieldWram());
       memcpy(w, g_gwWram, 0x20000);                                  // the program's WRAM: the flags FD/EAB7 restored, $0100 staged
       memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();
-      fieldLowKnown(0x1000, 0x1000, 1);
+      fieldCharsKnown(1);
       printf("gatewarp: op-0xFF %02X ran %d frames -> JML C0:0000\n", fm->gwOp, fm->gwN->frames);
       fm->gwN = NULL; fm->gwNState = 0;
       CtSceneGateWarpDone(fm->f.vm); fm->gwPhase = 0;
