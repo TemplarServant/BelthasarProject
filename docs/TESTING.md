@@ -1347,6 +1347,14 @@ on both sides, each changing into the next: 210 of 210 pictures the cartridge's.
 port, older than the check: that status also repaints two colours of the character (C1/3107-313D), which the port does not do. Re-pin
 that number when it does. Two planted faults: the icon left to the painter, and the boot's sheet shipped without the icons' rows.
 
+### field-draw-list-answers-for-no-room-but-its-own / field-draw-list-is-empty-after-a-cold-reset
+
+The widescreen's sides ask the draw list what the ROM draws, so the list may not outlive the page `$0E00-$0EFF` it was walked from.
+`CT_DRAWLISTASK=1` walks the page as C0/B2A5-B2C2 does, once a field frame, and compares it with the list, object by object: over the
+attract's first 8,000 frames, whose sequences between the rooms clear the page ($7E:3063), and over a soft reset in Crono's room
+(C0/000E). disasm/notes/object_list_above_oam.md sec. 10. The first two counts are the run's coverage; the last is 0 or the list is
+stale. Three planted faults: the native sequences' opening, the staged ones' and the reset, each without its call.
+
 ### magus-vortex-entry5-stage-logic-vs-oracle (`tools/ending_stage_cmp.py --drives 85`)
 
 $C3 entry 5 (`$7E:7092`, A = 85), the vortex after Magus's fight -- reached from no `FF` op: scene 0AC's `FF 9B` sets `$0139 =
