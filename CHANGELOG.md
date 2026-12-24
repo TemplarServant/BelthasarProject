@@ -16,8 +16,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - In the widescreen, the sides of a fight go dark as evenly as its middle when the picture fades: they went twice as dark.
 - L+R+Select+Start (the console's reset) during a race goes to the title, where it went back to the room; it does nothing in the
   title's first second, in a gate's journey and in the first second of a fight, as on the cartridge.
-- In the endings: the people under the credits' letters show through them as on the cartridge, the fireworks and the planets'
-  fades follow the music to the frame, torches keep their step after a song change, and a scene that cuts to black does so at once.
+- In the endings: the people under the credits' letters show through them as on the cartridge, the fireworks
+  follow the music to the frame, torches keep their step after a song change, and a scene that cuts to black does so at once.
 - A question answered on the very frame its text ends takes the answer: it needed one more press.
 - Buttons pressed in the first second of a fight, before the windows come up, do nothing, as on the cartridge: Party moved the
   windows to the other side.

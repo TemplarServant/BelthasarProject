@@ -51043,10 +51043,10 @@
       "notes": "THE ENDINGS' SCENES NO OTHER CHECK HAS (issue #36; disasm/notes/ending_scenes_forced.md). IT PROVES THE SCENES, NOT THE WAY TO THEM: both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story's counter $7F0000 and the ending's own flags poked, and from there each chooses, loads, walks and plays alone, on one pad. tools/ending_rooms_cmp.py sets every frame beside the cartridge's: the picture (256x224), the location, who has control ($011F), every object's place, the roster, the story's flags $7F0000-$7F01FF. `$7F006D` = 0D; the cartridge alone plays the pad's first 19700 frames. The state's few misses are the first frame of a load, where the cartridge has $011F at 1 or the last scene's bytes and the port has the load done. ",
       "mutations": [
         {
-          "file": "src/field_sound.c",
-          "find": "  CtAudioRunToCpu(g_fieldAudio);",
-          "replace": "  /* MUT */",
-          "why": "C3/0C2A reads $2142 at line 228, after the NMI's pad latch: read at the slice's head the song's marker comes a frame late"
+          "file": "src/move.c",
+          "find": "          r[FV_BRIGHT_FADE_RATE] = (uint8_t)lo;",
+          "replace": "          r[FV_BRIGHT_FADE_RATE] = (uint8_t)(lo + 1);   /* MUT */",
+          "why": "op F0's rate (C0/3CDD -> $011C): the last scenes' fades a step slower than the cartridge's"
         }
       ]
     },

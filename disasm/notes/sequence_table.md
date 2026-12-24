@@ -2563,8 +2563,7 @@ the song's second marker); entries 10 and 15 graded from the FF 2B / FF 2E hand-
 **Where a script reads the song's marker (2026-12-24).** `F5` (C3/0C2A) reads `$2142` in the main loop, which starts after the
 stage's NMI has waited out the pad latch: the beam stands at line 228 (measured h ~190), about 205 SPC cycles into the frame's
 slice, where the CPU posts too. The port read the port at the slice's head. A marker the driver writes in between came a frame
-late, and one picture's fade or one record's start with it (`FF 2B`'s fireworks from f3483 of 02D, `FF 2F`'s record at f2715 of
-056). audio.c `CtAudioRunToCpu` runs the SPC up to there, owed by the slice. The stages still open one frame after the op's
+late, and one picture's fade or one record's start with it (`FF 2B`'s fireworks from f3483 of 02D). audio.c `CtAudioRunToCpu` runs the SPC up to there, owed by the slice. The stages still open one frame after the op's
 own (d = -1 beside the cartridge through 02D and 056, and 058 after it), the picture the same: time only.
 
 **Open

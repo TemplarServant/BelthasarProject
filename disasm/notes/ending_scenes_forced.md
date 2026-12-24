@@ -48,7 +48,7 @@ at 1 or the last scene's bytes in the rest, and the port shows its load done. No
 | `e`, one lit frame too many at DF / E1 / FF 96 | the picture goes out in the vblank the op spins to | oracle_rdnmi_rule.md sec. 2 |
 | 0AC's flames a step out of phase (`endings_cmp.py 159`) | a song back below line 211 finds the field's IRQ gone by | song_load_freeze.md sec. 12 |
 | 17B: an answer that took one more press | the press on the frame a question ends only arms the cursor | textbox.md |
-| 02D and 056: a stage's lights and fades a frame late | `F5` reads the song's marker at line 228 | sequence_table.md sec. 13 |
+| 02D: the stage's lights a frame late | `F5` reads the song's marker at line 228 | sequence_table.md sec. 13 |
 | 02D: an object on the arrival's tile | without the lead (`$0197` bit 7) nobody takes the arrival's place (C0/42B8 is the lead's own op) | here |
 
 ## 4. Time only
@@ -71,5 +71,5 @@ at 1 or the last scene's bytes in the rest, and the port shows its load done. No
 `ending-scenes-<case>-vs-rule-cartridge`, six, full tier. Mutations: the gate op a pass late and the question's press spent (`17b`), the letter over
 the map (`k`), DF without its blank (`e`), op F0's fade a step slower (`b2`, where no press falls on
 the frame a question ends), the marker read early and the arrival given to object 1 (`b4`),
-the marker (`b4-end`). The song below line 211 is 0AC's, in `other-endings-159-picture-vs-rule-cartridge`; the letters of the
+and op F0's fade again (`b4-end`, where the marker falls on the same frame read either way). The song below line 211 is 0AC's, in `other-endings-159-picture-vs-rule-cartridge`; the letters of the
 frames between are `field-native-letters-over-people-equal-the-composed-frame`'s.
