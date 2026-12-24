@@ -273,7 +273,37 @@ the attract, the Dragon Tank, `forest_wait_ambush_active`, `m81_nuns_lake` with 
 
 **The status icon's tiles.** It stays the painter's (battle_oam_build.md sec. 8: not measured, for want of a fight that draws one).
 The nuns' fight with every hit putting to sleep draws them: with `CT_BATTLE_PIECES_OAMALL=1`, 409 icons on 1,562 pictures, 0 with a
-pixel, a colour, a palette or a priority unlike the painter's. So its names are in the image. Not switched here.
+pixel, a colour, a palette or a priority unlike the painter's. So its names are in the image. Switched in sec. 8.2.
+
+### 8.2 The status icon from the image
+
+The icon was the last kind of a fight's sprite whose tiles and colours were not its OAM entry's (src/field_bpieces_oam.c
+painterOnly; the port's own fallback hurt flash, which no OAM attribute carries, stays). It is now.
+
+**When its tiles are shipped.** The names of CC/F6D4's records are 1A0-1CF, 16x16: tiles 1A0-1DF, VRAM words $1A00-$1DFF.
+CC/EE8C-EECB, in the boot's `JSL CC/ED87`, copies `$D1:3900` x $800 to $7E:3100-$38FF; the boot NMI's step 3 (CC/E1B0) ships
+`$7E:2D00` x $0C00 to word $1800, so $7E:3100 lands on $1A00. That is every fight's boot, before its first main-loop
+iteration, and an icon is armed only by that loop (C1/308C). No later upload of a fight reaches those words: CD/3ED2's callers
+ship to CE:F17C ($0080-$0A80, a corpse, $1000 bytes at most), CD/0460 and CE:EFF2 ($5000 up), CD:1308 ($0C00-$1600, $200
+words each: up to $17FF), CD/0FFD ($7C00) and, through CD/3ECE, D1/ED49 ($2000) and D1/EDC5 ($6800); the pose uploads of
+bank CF go to CC:F967's words ($0080-$0D00), its others to the strip's.
+
+MEASURED on the rule's cartridge (`--peek`, the VRAM after the run) against the 64 tiles of `$D1:3900`: 62 unlike before the
+boot, 0 unlike after it -- the forest's Hetakes at f240, f300 and f840, GATO's fight at f900.
+
+**Who can have one.** C1/2F97 is the one routine that turns a status into an icon state (`$A441`), and its two callers
+(C1/2E28, C1/3067) run for the three seats. An enemy has none: GATO's status bytes written the same way leave `$A441 + 6` at FF.
+
+**Measured** (tools/status_icon_cmp.py: GATO's fight, the status bytes of Crono and Marle written on both sides on the same
+frame, a new one every 40 frames, so each changes into the next): the seven statuses that have an icon, all 14 of its names.
+462 icons from the OAM, 0 with a pixel, a colour, a palette or a priority unlike the painter's; 210 of 210 pictures of
+f590-f799 the cartridge's. Pinned: fight-status-icons-from-the-oam-vs-rule-cartridge.
+
+**Found on the way, not changed here.** Icon state 3 (block +0x21 / +0x26 bit 7) also repaints two colours of the seat's
+palette row: C1/3107-313D copies 24 bytes `$2102,Y` -> `$2302,Y` and stores CC:F77B-F77E (`7F25 5604`) at `$2306,Y`. The port
+does not (battle_status_render.md: "not modelled"), before this change or after: from the frame that status shows, Marle's
+sleeves differ, 42 px (f809 on), 206 with Crono's too (f870 on). Written alone at f600 on Marle, 554 px on f610-f660, over
+Crono too, the same count with the build before; why it is more there was not looked for.
 
 ## Not measured
 
