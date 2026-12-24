@@ -283,6 +283,7 @@ another version.
   listings. A reading aid for reverse engineering; the ROM and the oracle stay the reference.
 - The playthrough route reaches Ozzie's Fort as a side quest, end to end.
 - The playthrough route plays the Rainbow Shell to its end: Toma's grave, the Giant's Claw, the trial and Yakra XIII.
+- The playthrough route plays the Northern Ruins with Frog as far as Cyrus's grave and the Masamune.
 - Large internal reorganisation of the field's and the battle's code into smaller files (no behaviour change).
 
 ## [0.34.0-preview] - 2026-12-09
