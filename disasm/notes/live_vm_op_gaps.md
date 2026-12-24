@@ -320,7 +320,7 @@ of the script's own (92 C0/4E73, 9C 4EC7, 9D 4F0A), toward an object or a party 
   tiles or more ahead divides the difference as it is. The port asked bit 7. The grid holds a borrow with bit 7 clear and no
   borrow with bit 7 set on each axis, so bit 7, "always negate" and "never" each fail it on X and on Y.
 
-MEASURED: --sweepops 215 opcodes, 12900 / 12900 (9A and A0 joined the grid: 60 cases each over the ticket, `$1A80`, the
+MEASURED (216 and 12960 since op D6 joined, 2026-12-23): --sweepops 215 opcodes, 12900 / 12900 (9A and A0 joined the grid: 60 cases each over the ticket, `$1A80`, the
 snap bit and the arrival; C0/ACFD's wall arm is --sweepacfd's, the grid never sets `$1C80` bit 0). The attract (scene 433,
 9000 frames, tools/port_ab.py against the build before): 4546 pictures, 0 differ. Both bodies side by side over the same
 demo, 10,009 mover visits: every per-object byte but `$1A80` the same. The cartridge's own calls (`shadow-attract`): C0/5129

@@ -136,6 +136,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 
 ### Under the hood
+- Tests: two planted faults no test could see now have one that does (a tree's canopy over a fighter while the party runs
+  away; the character who leaves the party's second place), and script op D6 is compared with the ROM byte by byte.
 - field: the draw pass writes down which object each sprite piece belongs to, as a list of its own (no picture change).
 - battle: so does the fight, with the combatant and the kind of piece, and its picture takes each piece's tiles by that list
   (no picture change).
