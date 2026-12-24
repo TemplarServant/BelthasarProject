@@ -3,10 +3,14 @@
 through (src/field_pad.c). No cartridge here: the console has two sockets, and which controller is which is the host's.
 
     python tools/pad_two.py [<battery.srm>]
+    python tools/pad_two.py --options
 
 Prints, for each case, what the game makes of them each time it changes -- the controller it takes for 1 and its word, the one
 it takes for 2 and its word (`-` = none), `t` while the touch buttons would show -- and then whether controller 2 changes a
 picture outside the menu: the title, and a loaded game's field, with it pressing everything and without it.
+
+`--options`: the F1 window (a build with Dear ImGui) opened by each controller, worked by each, and closed; then controller 1 gone
+with the window open.
 """
 import os
 import re
@@ -34,8 +38,33 @@ def run(spec, frames, script=None, srm=None, out='build/_pad_two.raw'):
     return r.stdout.decode('latin-1'), open(out, 'rb').read()
 
 
+def options():
+    # Down and SDL's A (the console's B) along the first tab's rows, on controller %d
+    keys = ''.join(',%%d:%X@%d:3' % (k, 20 + 6 * i) for i, k in enumerate((32, 32, 1, 32, 1, 32, 1, 128, 1, 32, 1)))
+    work = lambda n: keys.replace('%d', str(n))
+    was = {}
+    for name, spec in (('nobody works it', ''), ('1 works it', work(0)), ('2 works it', work(1)),
+                       ('2 presses the options button', ',1:1000@5:3,1:1000@30:3'),
+                       ('1 goes, 2 closes it', ',-0@40,1:1000@60:3')):
+        ini = os.path.abspath('build/_pad_two.ini')
+        open(ini, 'w').write('[controls]\nerase_save_one_controller=0\n')
+        shut = '' if '-0@' in spec else ',0:1000@110:3'
+        env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_SETTINGS=ini,
+                   CT_OVERLAY_SHOT=os.path.abspath('build/_pad_two.bmp') + '@30:9', CT_VPADS='+0@0,+1@0,0:1000@10:3' + spec + shut)
+        out = subprocess.run([os.path.abspath('build/Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', '2', '--frames', '40',
+                              '--selftest', 'build/_pad_two.raw'], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             timeout=60).stdout.decode('latin-1')
+        at = [int(f) for f, o in re.findall(r'\[pads\] f(\d+) .*options=(\d)', out) if o == '1']
+        shut = [int(f) for f, o in re.findall(r'\[pads\] f(\d+) .*options=(\d)', out) if o == '0' and at and int(f) > at[0]]
+        was[name] = open(ini).read()
+        print('pads: the F1 window, %s: open %s to %s, %s' % (name, at[0] if at else 'never', shut[0] if shut else 'the end',
+              'the options as they were' if was[name] == was['nobody works it'] else 'an option changed'))
+
+
 def main():
     os.chdir(ROOT)
+    if '--options' in sys.argv:
+        return options()
     for name, spec in CASES:
         seen = []
         for one, a, two, b, used in re.findall(r'\[pads\] f\d+ one=(-?\d) (\w+) two=(-?\d) (\w+) used=(\d)', run(spec, 75)[0]):

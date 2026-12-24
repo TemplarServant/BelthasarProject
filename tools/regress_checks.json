@@ -43171,6 +43171,41 @@
       ]
     },
     {
+      "name": "two-controllers-and-the-options-window",
+      "argv": [
+        "python",
+        "tools/pad_two.py",
+        "--options"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "pads: the F1 window, nobody works it: open 11 to 111, the options as they were",
+        "pads: the F1 window, 1 works it: open 11 to 111, an option changed",
+        "pads: the F1 window, 2 works it: open 11 to 111, the options as they were",
+        "pads: the F1 window, 2 presses the options button: open 11 to 111, the options as they were",
+        "pads: the F1 window, 1 goes, 2 closes it: open 11 to 61, the options as they were"
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "the F1 window opens, closes and is worked by controller 1 alone; controller 1 gone with it open, the other one takes its place and closes it (a build with Dear ImGui)",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "      else if (fieldPadEvent(&e)) continue;          // a controller came or went, or it is controller 2's button\n",
+          "replace": "      else if (e.type == SDL_CONTROLLERDEVICEADDED) fieldPadOpen();\n",
+          "why": "the window's own poll drops controller 2's buttons and sees a controller go."
+        },
+        {
+          "file": "src/field_pad.c",
+          "find": "  CtOverlaySetPad(g_pad);",
+          "replace": "  CtOverlaySetPad(g_pad2 ? g_pad2 : g_pad);",
+          "why": "the window is told which controller to hear."
+        }
+      ]
+    },
+    {
       "name": "menu-config-every-cell-vs-oracle",
       "argv": [
         "python",

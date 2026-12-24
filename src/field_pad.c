@@ -123,12 +123,13 @@ int fieldPadEvent(const SDL_Event* e) {
   return (e->type == SDL_CONTROLLERBUTTONDOWN || e->type == SDL_CONTROLLERBUTTONUP) && e->cbutton.which != padId(g_pad);
 }
 // CT_VPADS="+N@f,-N@f,N:mask@f:len,..." (harness): SDL's virtual controllers in place of the machine's, through all of the above
-// -- number N (0-3) is connected or disconnected at frame f, or holds buttons (serial masks, as CT_HOLDBTN2; 1000 = the button
-// that opens the options, 2000 = the left stick to the right). A line is printed when what the game makes of them changes.
-void fieldPadTest(int frameNo) {
+// -- number N (0-3) is connected or disconnected at frame f, or holds buttons (serial masks, as CT_HOLDBTN2; 1000 = the button that opens the options,
+// 2000 = the left stick to the right). The F1 window's frames count on. A line is printed when what the game makes of them changes.
+void fieldPadTest(int inOptions) {
+  static int frameNo = -1;
   static SDL_JoystickID vid[4] = { -1, -1, -1, -1 };
   static char was[80];
-  if (frameNo == 0 && !g_vpads && (g_vpads = getenv("CT_VPADS")) != NULL) {
+  if (++frameNo == 0 && (g_vpads = getenv("CT_VPADS")) != NULL) {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
   }
@@ -156,7 +157,7 @@ void fieldPadTest(int frameNo) {
   }
   int one = -1, two = -1; char now[80];
   for (int n = 0; n < 4; n++) if (vid[n] >= 0) { if (vid[n] == padId(g_pad)) one = n; if (vid[n] == padId(g_pad2)) two = n; }
-  snprintf(now, sizeof now, "one=%d %03X two=%d %03X used=%d", one, fieldKeyPad(), two, padWordOf(g_pad2), g_padUsed);
+  snprintf(now, sizeof now, "one=%d %03X two=%d %03X used=%d options=%d", one, fieldKeyPad(), two, padWordOf(g_pad2), g_padUsed, inOptions);
   if (strcmp(was, now)) { printf("[pads] f%d %s\n", frameNo, now); fflush(stdout); snprintf(was, sizeof was, "%s", now); }
 }
 

@@ -1523,6 +1523,7 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
   SDL_ShowCursor(SDL_ENABLE);                        // the overlay is clicked
   while (open) {
     SDL_Event e;
+    fieldPadTest(1);
     while (SDL_PollEvent(&e)) {
       if (e.type == SDL_QUIT) { quit = 1; open = 0; }
       else if (fieldPadEvent(&e)) continue;          // a controller came or went, or it is controller 2's button

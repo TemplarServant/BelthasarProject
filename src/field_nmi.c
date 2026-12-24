@@ -344,7 +344,7 @@ void fieldLeadPrioTrace(const FieldMain* fm, int pv, int occl, int vis) {
 
 // main()'s frame loop, the block under `while (SDL_PollEvent(&fm->e))`: moved out unchanged (D8).
 void fieldPollEvents(FieldMain* fm) {
-  fieldPadTest(fm->frameNo);
+  fieldPadTest(0);
   while (SDL_PollEvent(&fm->e)) {
     hostCursorEvent(&fm->e);
     if (fm->e.type == SDL_QUIT) fm->running = 0;           // window X: quit only (never resolves a battle -- see battlePhase)
