@@ -16,6 +16,8 @@ typedef struct CtPng {                     // a picture; CtPngFree
 // picture's own size where that is the reason (else 0 x 0).
 const char* CtPngRead(FILE* f, int w, int h, CtPng* out, int got[2]);
 void CtPngFree(CtPng* p);
+// Writes `px`, a byte each, with a palette of `colours` (256 at most); every `clear`-th entry, the first one on, is transparent.
+int CtPngWriteMany(FILE* f, int w, int h, const uint8_t* px, const uint8_t* rgb, int colours, int clear);
 // Writes `px` (indexes 0-15) with the palette `rgb` (16 RGB); index 0 is transparent. 1 = written.
 int CtPngWrite(FILE* f, int w, int h, const uint8_t* px, const uint8_t rgb[48]);
 #endif

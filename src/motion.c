@@ -2,6 +2,7 @@
 #include "motion.h"
 #include "field_ram.h"
 #include "hdraster.h"
+#include "maphd.h"
 #include "menu_ram.h"
 #include <stdlib.h>
 #include <string.h>
@@ -9,7 +10,7 @@
 #include <math.h>
 
 void CtMotBegin(CtMotFrame* m, int w) {
-  m->nspx = 0; m->native = NULL; m->owNative = NULL; m->nativeFx = NULL; m->hd = NULL;
+  m->nspx = 0; m->native = NULL; m->owNative = NULL; m->nativeFx = NULL; m->hd = NULL; m->map = NULL;
   m->valid = 0; m->w = w < 1 ? 1 : w > CT_MOT_W ? CT_MOT_W : w; m->mx0 = -(1 << 30); m->mx1 = 1 << 30; m->nspr = 0; m->canvas = NULL; m->cW = m->cH = 0; m->bright = 15;
   m->camX = m->camY = m->bg3X = m->bg3Y = 0; m->o2x = m->o2y = m->o3x = m->o3y = 0; m->canvasX0 = m->canvasY0 = 0;
   m->camE = 0; m->w7 = NULL;
@@ -269,10 +270,21 @@ static void upscale(const uint8_t* fb, int w, int k, uint8_t* out) {
   }
 }
 
-// The frame as it was composed, at k x, its figures' other art included.
+// The scenery's other art on the picture (maphd.h), or NULL.
+static const CtMapHdPic* mapPic(const CtMotFrame* m, int w) { return m && m->map && m->map->part[0].w == w ? &m->map->part[0] : NULL; }
+
+// The frame as it was composed, at k x, its other art included: the scenery's, then the figures'.
 static void still(const CtMotFrame* cur, const uint8_t* fb, int w, int k, uint8_t* out) {
   upscale(fb, w, k, out);
+  const CtMapHdPic* const map = mapPic(cur, w);
+  if (map && cur->valid && w == cur->w) CtMapHdDraw(map, fb, cur->own, NULL, cur->bright, k, out);
+  if (cur && cur->hd) cur->hd->map = cur->valid ? map : NULL;
   if (cur && cur->hd && w == cur->w && w == cur->hd->w) CtHdDraw(cur->hd, cur->own, cur->world, cur->bright, k, out);
+}
+
+static void mapDot(const CtMapHdPic* map, size_t q, int k, int i, int j, int bright, uint8_t* out) {
+  const uint8_t* s = CtMapHdDot(map, q, map->lo + q * 3, k, i, j);
+  for (int z = 0; z < 3; z++) out[z] = dim(s[z], bright);
 }
 
 // Who is in front where two owners' blocks meet, pairwise, as the picture was composed: screen-fixed pixels over all,
@@ -379,7 +391,8 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   memset(depth, OWN_EMPTY, (size_t)W * H);
   // (with other art: the frame without those figures, and their art over it last)
   CtHdFrame* const hd = cur->hd; const uint8_t* owners = cur->own;
-  if (hd) { CtHdWithout(hd, cur, fb, k); fb = hd->plain; owners = hd->plainOwn; }
+  const CtMapHdPic* const map = mapPic(cur, w);
+  if (hd) { hd->map = map; CtHdWithout(hd, cur, fb, k); fb = hd->plain; owners = hd->plainOwn; }
   // every pixel of the frame as a k x k block at its owner's shift; the nearer owner wins an overlap (wins(), above)
   for (int y = 0; y < CT_MOT_H; y++) {
     const uint8_t* orow = owners + y * w;
@@ -391,12 +404,17 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
       int i0 = X0 < 0 ? -X0 : 0, i1 = X0 + k > W ? W - X0 : k;
       if (i0 >= i1) continue;
       const uint8_t* s = srow + (size_t)x * 3;
+      const int art = map && CtMapHdOurs(map, (size_t)y * w + x, CtMotIsMap(own)) && CtMapHdShows(map, (size_t)y * w + x, s, cur->bright);
       for (int j = 0; j < k; j++) {
         int Y = Y0 + j; if ((unsigned)Y >= (unsigned)H) continue;
         uint8_t* dp = depth + (size_t)Y * W + X0;
         uint8_t* op = out + ((size_t)Y * W + X0) * 3;
         for (int i = i0; i < i1; i++)
-          if (wins(own, dp[i])) { dp[i] = (uint8_t)own; op[i * 3] = s[0]; op[i * 3 + 1] = s[1]; op[i * 3 + 2] = s[2]; }
+          if (wins(own, dp[i])) {
+            dp[i] = (uint8_t)own;
+            if (art) mapDot(map, (size_t)y * w + x, k, i, j, cur->bright, op + i * 3);
+            else { op[i * 3] = s[0]; op[i * 3 + 1] = s[1]; op[i * 3 + 2] = s[2]; }
+          }
       }
     }
   }
@@ -438,6 +456,9 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
       int cx = ux % cur->cW; if (cx < 0) cx += cur->cW;
       const uint8_t* s = crow + (size_t)cx * 3;
       q[0] = dim(s[0], cur->bright); q[1] = dim(s[1], cur->bright); q[2] = dim(s[2], cur->bright);
+      const int px = floorDiv(X - bx, k), py = floorDiv(Y - by, k);   // (...in its other art, where the frame's lines have it)
+      if (map && (unsigned)px < (unsigned)w && (unsigned)py < CT_MOT_H && CtMapHdShows(map, (size_t)py * w + px, s, 15))
+        mapDot(map, (size_t)py * w + px, k, X - bx - px * k, Y - by - py * k, cur->bright, q);
     }
   }
   if (hd) {

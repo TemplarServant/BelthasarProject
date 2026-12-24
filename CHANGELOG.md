@@ -109,6 +109,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
   copy as a pack to draw on. In as many colours as you like, soft edges included; in every widescreen and in the frames between too
   ([docs/ART_PACKS.md](docs/ART_PACKS.md)).
+- Art packs hold the scenery too: the tiles of the field and of the fights, a picture a sheet, with every fade and tint of the game.
+  `--art-export-map` writes the sheets of a place from your own copy, with lists of the places and the colours that use each.
 - Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 

@@ -2,9 +2,8 @@
 
 An art pack is a folder of pictures that Belthasar shows in place of the game's own art. It is a mod: with no pack chosen
 nothing of it runs, and the game itself does not change with one. Today a pack can hold the **figures of the field**
-(the party, the townspeople, the enemies walking about) and the **combatants of a fight**, which are the same figures,
-at up to four times the original resolution and in as many colours
-as you like.
+(the party, the townspeople, the enemies walking about), the **combatants of a fight**, which are the same figures, and the
+**scenery** both stand in, at up to four times the original resolution. The figures may have as many colours as you like.
 
 ## For players
 
@@ -23,6 +22,17 @@ tints with the colour math (past the original view, every one in such a scene), 
 fight a defeated enemy while it dissolves and a figure under two lights at once. A fight's spell effects, shadows, numbers
 and cursors are the game's own. A figure is always drawn whole from one or the other.
 
+The scenery is replaced a tile at a time: a pack may hold a floor and leave the walls. It is drawn in the widescreen, in the
+lines above and below, between two frames and in fights. The game's art stays
+
+- on the overworld and in the special sequences (the race, the Epoch's flights), which are not the field's map;
+- where a figure is mixed with the scenery behind it (a gate's light, a ghost): the figure is the pack's, what shows
+  through it the game's;
+- in a fight, while the picture breaks into squares as the party flees;
+- in the Steam release's margins, and in the few tiles whose place in the game's files is not known.
+
+Which part of a figure the scenery hides follows the shapes of the game's own tiles.
+
 ## For artists
 
 *F1, Video, Export the party's art* writes `packs/original`: the field pictures of the seven characters from your own copy
@@ -33,6 +43,7 @@ From a command line any figure can be exported, at any scale:
 ```
 Belthasar --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>]     (default: 0-6, at 4)
 Belthasar --art-check <folder>                                        (reads every picture; names the ones refused, and why)
+Belthasar --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>]     (the scenery: "The scenery" below)
 ```
 
 An export never writes over a picture that is there, so a figure can be added to a pack you are drawing. It keeps the
@@ -44,7 +55,8 @@ While the game runs, pick the pack again in the list to see the files you have c
 
 ```
 packs/<name>/pack.ini                       scale=4
-packs/<name>/field/<sheet>/<frame>.png      e.g. field/000/012.png
+packs/<name>/field/<sheet>/<frame>.png      e.g. field/000/012.png        (a figure)
+packs/<name>/map/<sheet>.png                e.g. map/109.png              (the scenery)
 ```
 
 - `<sheet>` is the figure: 0 Crono, 1 Marle, 2 Lucca, 3 Robo, 4 Frog, 5 Ayla, 6 Magus, then the others up to 511. The
@@ -53,7 +65,7 @@ packs/<name>/field/<sheet>/<frame>.png      e.g. field/000/012.png
   shows the game's art, so a half-drawn pack switches back and forth as the figure moves.
 - `scale` in `pack.ini` is the pictures' pixels to one of the game's, each way: 1, 2, 3 or 4, the same for the whole pack.
 
-### The pictures
+### The pictures of a figure
 
 - **PNG**, of any kind but interlaced.
 - **The size is the exported one.** It is the frame's box at the pack's scale; the figure does not move when it is redrawn, so
@@ -78,6 +90,33 @@ packs/<name>/field/<sheet>/<frame>.png      e.g. field/000/012.png
   weapon takes the weapon's colour; one you paint keeps yours. (Sheets 94, 95, 505 and 506 use them too.) Everywhere else
   they are nobody's: a picture that uses them is in colours of its own.
 
+### The scenery
+
+The game builds its places from tiles of 8x8 pixels, kept in sheets of up to 256 (most have 128). A
+picture of `map/` is one such sheet: 16 tiles a row, at the pack's scale. A place uses up to nine of them, and most sheets
+serve several places, so a tile you draw changes everywhere it is used.
+
+`Belthasar --art-export-map packs/mine location 12` writes the sheets of location 12; `sheet 109` or `sheet 100-120` those
+sheets; `location 0-511` everything (202 pictures). Beside the pictures it writes texts, which the game does not read:
+
+- `map/list.txt`: every sheet with the locations that use it, and every location with its sheets. A location has the name
+  the world map gives it; the rooms behind it have a number alone.
+- `map/<sheet>.txt`: which layer the sheet is for, the locations that use it, and **the palette rows each tile appears in**.
+
+**The colours.** A sheet has no colours of its own: the game keeps eight rows of 16 colours for a place (the front or back
+layer, BG3, has eight rows of 4), and each tile on the map says which row it takes. The same tile may be a green bush in
+one corner and a brown one in another. So the exported file is indexed, its palette those eight rows, one after the other,
+as they are in the first location that uses the sheet; each tile is shown in the row it takes most often there. What the
+game reads back is the colour's *number in its row*: colour 5 of any row is colour 5 of the row the map says. Draw a tile in the row
+it is shown in and look at its text for the others it will appear in. The first colour of each row is transparent.
+Fades, the time of day and every other change of the palette apply by themselves.
+
+- Keep the file indexed, with the palette as it is (one filled up to 256 entries does no harm). Any other PNG is refused, by
+  name and reason. Colours of your own, as a figure may have, are not read for the scenery yet.
+- Keep the size: 128 pixels times the scale, by the sheet's rows.
+- An animated tile has all its pictures in its sheet; each is replaced by itself.
+- A tile whose text says `-` is on no map; `--art-check` names sheets painted only there.
+
 A refused picture is named with its reason under *Art pack* in the options, and by `--art-check`, which also names the
 files the game never looks for (a folder `0` in place of `000`, a file `12.png`).
 
@@ -88,6 +127,9 @@ you drew.
 
 `src/artpack.c` reads the packs (`src/png.c` the pictures), `src/field_hd.c` (`src/battle_hd.c` in a fight) decides which
 figures of a frame take them and `src/hdraster.c` draws those on the enlarged picture. The plan behind it is
-[DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step". `tools/artpack_check.py` is the check:
+[DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), "P6, step by step". The scenery's part is `src/artmap.c` (the files) and `src/maphd.c`,
+`src/field_maphd.c` (the drawing): beside the frame the map is composed again at the pack's scale, by the steps the frame
+took, once with the pack's art and once with the game's; where the finished frame still shows the second, the enlarged
+picture takes the first. `tools/artmap_check.py` is its check. `tools/artpack_check.py` is the check:
 a pack of the game's own art has to give the plain game's picture, saved in either way; a pack of random pixels has to land
 each of them in its place; colours of their own, clear parts and changed palettes are held to the rules above.

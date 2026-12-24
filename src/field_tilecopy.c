@@ -23,6 +23,7 @@
 #include "field_tilecopy.h"
 #include "map_layers.h"
 #include "field_ram.h"
+#include "maphd.h"
 #include "battle_ram.h"
 
 // One of FD/E022's DMAs: $80 bytes out of WRAM into VRAM -- the port's VRAM image and the scene's characters.
@@ -129,6 +130,7 @@ int fieldTileCopyDrain(Field* f, const uint8_t* pg, int frameNo, int hold) {
 }
 void fieldMapBake(Field* f) {
   if (!CtMapCanvasBake(f->sd)) return;
+  CtMapHdRef(f->sd, NULL);
   const CtMapCanvas* c = CtMapCanvasOf(f->sd);
   f->base = c->rgb; f->prio = c->prio; f->W = c->W; f->H = c->H;   // (the canvas's own: fieldFree leaves them)
 }

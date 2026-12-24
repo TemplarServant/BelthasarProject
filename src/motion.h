@@ -26,6 +26,7 @@ extern "C" {
 enum { CT_MOT_FIXED = 0, CT_MOT_CAPB = 1, CT_MOT_BG1 = 2, CT_MOT_BG1F = 3, CT_MOT_CAPF = 4, CT_MOT_BG2 = 5, CT_MOT_BG3 = 6,
        CT_MOT_BG2F = 7, CT_MOT_SPR = 8, CT_MOT_FRONT = 0x80 };
 enum { CT_MOT_PLACE = 3, CT_MOT_HIGH = 4, CT_MOT_TOP = 8, CT_MOT_UNDER = 16 };   // CtMotFrame.world
+static inline int CtMotIsMap(int own) { return own == CT_MOT_BG1 || own == CT_MOT_BG1F || (own >= CT_MOT_BG2 && own <= CT_MOT_BG2F); }
 // The map owner of a canvas pixel from its layer bit (1 BG1, 2 BG2, 4 BG3, 0 the backdrop, which moves with the camera).
 static inline int CtMotMapOwner(int layerBit, int front) {
   if (layerBit & 2) return front ? CT_MOT_BG2F : CT_MOT_BG2;
@@ -81,6 +82,7 @@ typedef struct CtMotFrame {
   const void* nativeFx;                   // the field's iris / colour window / caption plane for the native drawer (fieldnative.h)
   const void* owNative;                   // the overworld's own (field.c OwNat) when it can be drawn natively, else NULL
   struct CtHdFrame* hd;                   // the figures that take other art (hdraster.h, a mod), or NULL
+  struct CtMapHd* map;                    // the scenery in other art (maphd.h, a mod), or NULL
 } CtMotFrame;
 
 void CtMotBegin(CtMotFrame* m, int w);    // a new frame `w` pixels wide: every pixel screen-fixed, no objects

@@ -108,6 +108,7 @@
 #include "field_nmi.h"
 #include "field_frames.h"
 #include "field_ram.h"
+#include "maphd.h"
 #include "battle_ram.h"
 #include "menu_ram.h"
 
@@ -252,7 +253,7 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
     // a fight's (whose wideW stays 256), the extra lines, the frames between.
     static CtSceneLayers layers;
     if (fm->wideW > CAMW || (fm->battlePhase && hostWideW() > CAMW) || hostPicH() > CAMH || hostBetween(fm->pr)) {
-      if (CtFieldSceneLayers(sd, &layers)) m->layers = &layers;
+      if (CtFieldSceneLayers(sd, &layers)) { m->layers = &layers; CtMapHdRef(sd, &layers); }
       fieldFrameEdgeFill(&m->edge, &fm->f, m->layers != NULL);
     }
   }

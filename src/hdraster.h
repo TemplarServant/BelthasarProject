@@ -65,6 +65,7 @@ typedef struct CtHdFrame {
   uint8_t row[64][48];                     // ...its colours, where a script gave it others than its sheet's
   struct CtHdFrame* extra[2];              // the extra lines above and below (NULL: there were none yet)
   uint8_t under[CT_HD_PIXELS * 3], cover[CT_HD_PIXELS];
+  const struct CtMapHdPic* map;            // the scenery's other art on the same picture (maphd.h), or NULL
   CtHdMix mix;
   CtFrameMix (*math)[256];                 // a fight: the math per sprite and pixel instead, where vis is CT_HDV_MIXED (NULL: `mix`)
   uint8_t own[CT_HD_PIXELS], world[CT_HD_PIXELS];   // what each pixel of `under` moves with (motion.h)

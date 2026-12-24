@@ -250,8 +250,9 @@ static int pngChunk(FILE* f, const char* id, const uint8_t* p, size_t n) {
   wr32be(c, crc32of(crc32of(0, b + 4, 4), p, n));
   return fwrite(b, 1, 8, f) == 8 && fwrite(p, 1, n, f) == n && fwrite(c, 1, 4, f) == 4;
 }
-int CtPngWrite(FILE* f, int w, int h, const uint8_t* px, const uint8_t rgb[48]) {
-  const size_t row = 1 + ((size_t)w + 1) / 2, raw = row * h, blocks = (raw + 65534) / 65535;
+// `row`: the bytes a row takes in the file, its filter among them; `depth`: 8 a pixel a byte, 4 two.
+static int pngWrite(FILE* f, int w, int h, const uint8_t* px, int depth, const uint8_t* rgb, int colours, const uint8_t* alpha, int alphas) {
+  const size_t row = 1 + (depth == 8 ? (size_t)w : ((size_t)w + 1) / 2), raw = row * h, blocks = (raw + 65534) / 65535;
   uint8_t* z = (uint8_t*)calloc(1, 2 + raw + blocks * 5 + 4), * p = z;
   if (!z) return 0;
   uint32_t a = 1, b = 0;                                   // (Adler-32)
@@ -261,16 +262,25 @@ int CtPngWrite(FILE* f, int w, int h, const uint8_t* px, const uint8_t rgb[48]) 
       const size_t n = raw - at < 65535 ? raw - at : 65535;
       *p++ = at + n == raw; *p++ = (uint8_t)n; *p++ = (uint8_t)(n >> 8); *p++ = (uint8_t)~n; *p++ = (uint8_t)(~n >> 8);
     }
-    const size_t y = at / row, x = at % row;               // a row: its filter (0, none), then two pixels a byte
-    const uint8_t* s = px + y * w + (x ? (x - 1) * 2 : 0);
-    const uint8_t v = !x ? 0 : (uint8_t)((s[0] & 15) << 4 | ((x - 1) * 2 + 1 < (size_t)w ? s[1] & 15 : 0));
+    const size_t y = at / row, x = at % row;               // a row: its filter (0, none), then its pixels
+    const uint8_t* s = px + y * w + (x ? (x - 1) * (depth == 8 ? 1 : 2) : 0);
+    const uint8_t v = !x ? 0 : depth == 8 ? s[0] : (uint8_t)((s[0] & 15) << 4 | ((x - 1) * 2 + 1 < (size_t)w ? s[1] & 15 : 0));
     *p++ = v; a = (a + v) % 65521; b = (b + a) % 65521;
   }
   wr32be(p, b << 16 | a); p += 4;
-  uint8_t head[13] = { 0 }; const uint8_t clear = 0;
-  wr32be(head, (uint32_t)w); wr32be(head + 4, (uint32_t)h); head[8] = 4; head[9] = 3;
-  const int ok = fwrite(SIGNATURE, 1, 8, f) == 8 && pngChunk(f, "IHDR", head, 13) && pngChunk(f, "PLTE", rgb, 48) &&
-           pngChunk(f, "tRNS", &clear, 1) && pngChunk(f, "IDAT", z, (size_t)(p - z)) && pngChunk(f, "IEND", head, 0);
+  uint8_t head[13] = { 0 };
+  wr32be(head, (uint32_t)w); wr32be(head + 4, (uint32_t)h); head[8] = (uint8_t)depth; head[9] = 3;
+  const int ok = fwrite(SIGNATURE, 1, 8, f) == 8 && pngChunk(f, "IHDR", head, 13) && pngChunk(f, "PLTE", rgb, (size_t)colours * 3) &&
+           pngChunk(f, "tRNS", alpha, (size_t)alphas) && pngChunk(f, "IDAT", z, (size_t)(p - z)) && pngChunk(f, "IEND", head, 0);
   free(z);
   return ok;
+}
+int CtPngWrite(FILE* f, int w, int h, const uint8_t* px, const uint8_t rgb[48]) {
+  const uint8_t clear = 0;
+  return pngWrite(f, w, h, px, 4, rgb, 16, &clear, 1);
+}
+int CtPngWriteMany(FILE* f, int w, int h, const uint8_t* px, const uint8_t* rgb, int colours, int clear) {
+  uint8_t alpha[256];
+  for (int i = 0; i < 256; i++) alpha[i] = i % clear ? 255 : 0;
+  return pngWrite(f, w, h, px, 8, rgb, colours, alpha, colours);
 }

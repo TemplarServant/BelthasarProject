@@ -34223,7 +34223,7 @@
         "artpack-check: another palette: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
         "artpack-check: the same, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
         "artpack-check: another palette, nothing said of transparency: art pack: <pack>: 1x art, 1 pictures good (1 in colours of their own), 0 refused; exit 0",
-        "artpack-check: no pictures: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: no picture in it: they go in field/<sheet>/<frame>.png; exit 1",
+        "artpack-check: no pictures: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: no picture in it: they go in field/<sheet>/<frame>.png and map/<sheet>.png; exit 1",
         "artpack-check: something else in a picture's place: art pack: cannot write <pack>/field/009/000.png; exit 1",
         "artpack-check: pack.ini not a file: art pack: <pack>: it has no pack.ini; exit 1",
         "artpack-check: --art-export <pack> 0-1,3: exit 2",
@@ -34315,7 +34315,7 @@
         },
         {
           "file": "src/artpack.c",
-          "find": "&& !s_check.odd;",
+          "find": "&& !s_check.odd && !CtMapArtIn(folder);",
           "replace": "&& 0;",
           "why": "A pack with no picture where the game looks is said to have none."
         },
@@ -71074,6 +71074,173 @@
           "find": "fm->liveHost.mem[BR_BG_SWAP_RUNNING_ID]);",
           "replace": "0);   /* MUT */",
           "why": "The era is the one op F2 names ($CD42), not the first."
+        }
+      ]
+    },
+    {
+      "name": "art-pack-scenery-lands-pixel-by-pixel",
+      "argv": [
+        "python",
+        "tools/artmap_check.py",
+        "12:20",
+        "6:20@display",
+        "noise:75:20@display",
+        "noise:12:20~128@display",
+        "noise:12:20~128!",
+        "135:20+saves/attract_zombor_pre.lakewram@16:9",
+        "noise:135:420+saves/attract_zombor_pre.lakewram",
+        "noise:8:20",
+        "noise:87:20",
+        "noise:398:20"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artmap_check.py",
+        "tools/artpack_check.py",
+        "tools/port_ab.py",
+        "saves/attract_zombor_pre.lakewram"
+      ],
+      "expect": [
+        "artmap-check: 12:20 unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1182065, another picture's 0, not the map's 22159",
+        "artmap-check: 12:20 noise ok: 3 pictures of 3, 594765 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
+        "artmap-check: 6:20@display unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1161674, another picture's 0, not the map's 42550",
+        "artmap-check: 6:20@display noise ok: 3 pictures of 3, 710758 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
+        "artmap-check: 75:20@display noise ok: 3 pictures of 3, 1446651 pixels of other art, 0 wrong, 0 kept, 679104 mirrored",
+        "artmap-check: 12:20~128@display noise ok: 3 pictures of 3, 3029532 pixels of other art, 0 wrong, 0 kept, 0 mirrored, 0 off their place",
+        "artmap-check: 12:20~128! noise ok: 3 pictures of 3, 2379204 pixels of other art, 0 wrong, 0 kept, 0 mirrored, 0 off their place",
+        "artmap-check: 135:20+saves/attract_zombor_pre.lakewram@16:9 unedited ok: 5 pictures, 0 differ; pixels 1872192: the map as drawn 1858277, another picture's 0, not the map's 13915",
+        "artmap-check: 135:20+saves/attract_zombor_pre.lakewram@16:9 noise ok: 3 pictures of 3, 902572 pixels of other art, 0 wrong, 252 kept, 0 mirrored",
+        "artmap-check: 135:420+saves/attract_zombor_pre.lakewram noise ok: 3 pictures of 3, 428187 pixels of other art, 0 wrong, 85 kept, 0 mirrored",
+        "artmap-check: 8:20 noise ok: 3 pictures of 3, 420899 pixels of other art, 0 wrong, 29148 kept, 0 mirrored",
+        "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
+        "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
+      ],
+      "pin": [
+        "^artmap-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place.",
+      "mutations": [
+        {
+          "file": "src/maphd.h",
+          "find": "x = (int)(q % (size_t)p->w) * n + (2 * i + 1) * n / (2 * k)",
+          "replace": "x = (int)(q % (size_t)p->w) * n",
+          "why": "Each column of the enlarged block takes its own column of the art."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "(c & CT_CELL_FX ? end - x : x)];\n}\nint CtMapCellColour",
+          "replace": "(c & CT_CELL_FX ? (7 - px) * n + (flip ? n - 1 - sub->i : sub->i) : x)];\n}\nint CtMapCellColour",
+          "why": "A flipped cell flips the art's pixels too, not the character's pixels alone."
+        },
+        {
+          "file": "src/field_maphd.c",
+          "find": "if (fw && fieldColPassOn(fw) && j->map->cov) {",
+          "replace": "if (0) {",
+          "why": "The map drawn again takes the colour window's math, as the frame did; without it no pixel there compares equal and the art is lost."
+        },
+        {
+          "file": "src/field_maphd.c",
+          "find": "s.i = s.n - 1 - s.i; }",
+          "replace": "; }",
+          "why": "Past the view's edge a still background goes on mirrored, its art's pixels too."
+        },
+        {
+          "file": "src/field_maphd.c",
+          "find": "if (map->cov) CtBattleFxLayerComposeWide(",
+          "replace": "if (0) CtBattleFxLayerComposeWide(",
+          "why": "A fight's effect layer is composed over the arena's art."
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "      lrow[i] = rgb; crow[i] = cov;\n",
+          "replace": "      if (i != 2) { lrow[i] = rgb; crow[i] = cov; }\n",
+          "why": "The frame between is drawn from each layer's art (BG1's here)."
+        },
+        {
+          "file": "src/motion.c",
+          "find": "      if (map && (unsigned)px < (unsigned)w",
+          "replace": "      if (0 && (unsigned)px < (unsigned)w",
+          "why": "What a moved pixel uncovers is the map in the pack's art."
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "    fieldMapHdExtra(fm, map, fw, side, w,",
+          "replace": "    if (!side) fieldMapHdExtra(fm, map, fw, side, w,",
+          "why": "The lines below the view show the pack's scenery, as those above."
+        }
+      ]
+    },
+    {
+      "name": "art-pack-scenery-files",
+      "argv": [
+        "python",
+        "tools/artmap_check.py",
+        "list:12",
+        "list:96",
+        "refusals"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/artmap_check.py",
+        "tools/artpack_check.py",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "artmap-check: list:12 ok: art pack: <pack>: 7 sheets of the scenery (location 12-12) written; the locations and the sheets say the same: yes; 738 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 12-12) written, 7 already there left as they are",
+        "artmap-check: list:96 ok: art pack: <pack>: 7 sheets of the scenery (location 96-96) written; the locations and the sheets say the same: yes; 808 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 96-96) written, 7 already there left as they are",
+        "artmap-check: as exported: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good, 0 refused; exit 0",
+        "artmap-check: another size: 128x56, and the sheet is 128x64 at 1x",
+        "artmap-check: another palette: its palette is not the exported picture's, in its order",
+        "artmap-check: its rows in another order: its palette is not the exported picture's, in its order",
+        "artmap-check: full colour: it is not indexed: the scenery has to keep the exported picture's palette",
+        "artmap-check: part transparent: it has part-transparent pixels, which an indexed sheet cannot",
+        "artmap-check: a colour past the palette: its palette is not the exported picture's, in its order",
+        "artmap-check: a text: not a PNG",
+        "artmap-check: the palette padded to 256: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good, 0 refused; exit 0",
+        "artmap-check: painted all over: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good, 0 refused | art pack: 1 good sheets changed where no location's map shows them. The first: map/000.png, 6503 pixels; exit 0",
+        "artmap-check: names the game never looks for: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good, 0 refused | art pack: 2 of map/ the game never looks for (a sheet is three digits and .png: map/list.txt has them all). The first: map/7.png | art pack: 1 good sheets changed where no location's map shows them. The first: map/000.png, 6503 pixels; exit 1",
+        "artmap-check: --art-export-map <pack> location: exit 2",
+        "artmap-check: --art-export-map <pack> room 4: exit 2",
+        "artmap-check: --art-export-map <pack> location 4 5: exit 2",
+        "artmap-check: --art-export-map <pack> sheet 5-2: exit 2",
+        "artmap-check: --art-export-map <pack> sheet 3 2: exit 1"
+      ],
+      "pin": [
+        "^artmap-check: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "notes": "The scenery's sheets as files: `--art-export-map <pack> location <n>` writes the sheets the location uses, the lists of locations and sheets agree both ways, every character is shown in the palette row its text names first, a second export leaves what is there; then the sheets `--art-check` refuses, each with its reason, the paint no map shows, names the game never looks for, and the command lines it does not take.",
+      "mutations": [
+        {
+          "file": "src/artmap.c",
+          "find": "if (v >= most || !(v % row) || !kept[v])",
+          "replace": "if (v >= most || !(v % row))",
+          "why": "A sheet whose palette is not the exported one is refused, not drawn in the wrong colours."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "if (a != 255) return \"it has part",
+          "replace": "if (0) return \"it has part",
+          "why": "An indexed sheet with part-transparent pixels is refused by name."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "if (ctArtPathIs(path, 0)) ++*kept;",
+          "replace": "if (0) ++*kept;",
+          "why": "An export leaves the artist's own work."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "(uint8_t)(drawn[c] * row + v)",
+          "replace": "(uint8_t)(v)",
+          "why": "A character is written in the palette row the map shows it in."
         }
       ]
     }

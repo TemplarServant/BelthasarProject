@@ -1,5 +1,6 @@
 // hdraster.c - a field figure drawn from other art than its tiles, on the enlarged picture. See hdraster.h.
 #include "hdraster.h"
+#include "maphd.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -145,6 +146,15 @@ static void hdDot(uint8_t* out, int w, int k, int p, int j, int i, const uint8_t
 static void hdBlock(uint8_t* out, int w, int k, int p, const uint8_t* rgb, int bright) {
   for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) hdDot(out, w, k, p, j, i, rgb, 255, bright);
 }
+// What lies behind the sprites, or in front of them, at row j and column i of pixel p's block: the scenery's other art where it
+// has some; and the whole block of it.
+static const uint8_t* hdUnder(const CtHdFrame* h, int k, int p, int j, int i) {
+  const uint8_t* const u = h->under + p * 3, * const q = h->map ? CtMapHdDot(h->map, (size_t)p, u, k, i, j) : NULL;
+  return q ? q : u;
+}
+static void hdUnderBlock(const CtHdFrame* h, uint8_t* out, int k, int p, int bright) {
+  for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) hdDot(out, h->w, k, p, j, i, hdUnder(h, k, p, j, i), 255, bright);
+}
 // The colour of the sprite's art in the pixel (y, x) of the block that stands for its pixel i, the art's nearest one. Returns
 // how much of it shows (0: clear).
 static int hdSample(const CtHdSprite* s, int i, int k, int y, int x, uint8_t rgb[3]) {
@@ -166,7 +176,8 @@ static int hdArtBlock(const CtHdFrame* h, uint8_t* out, int k, const CtHdSprite*
       const int alpha = hdSample(s, i, k, y, x, rgb);
       if (!alpha) continue;
       what = PX_ART;
-      hdDot(out, h->w, k, p, y, x, hdShown(h, s, i, p, rgb, mixed, &what), alpha, bright);
+      const uint8_t* c = hdShown(h, s, i, p, rgb, mixed, &what);
+      hdDot(out, h->w, k, p, y, x, what == PX_HOLE || what == PX_COVER ? hdUnder(h, k, p, y, x) : c, alpha, bright);
     }
   return what;
 }
@@ -186,7 +197,7 @@ void CtHdDraw(CtHdFrame* h, const uint8_t* own, const uint8_t* world, int bright
       if (p < 0 || kind[p] != 0xFF) continue;
       if (own[p] == CT_MOT_FIXED && !world[p]) { h->px[PX_KEPT]++; continue; }
       kind[p] = PX_CLEAR;
-      hdBlock(out, h->w, k, p, h->under + p * 3, bright);
+      hdUnderBlock(h, out, k, p, bright);
     }
   }
   for (int e = h->n - 1; e >= 0; e--) {                    // ...then every sprite on them, the front one last
@@ -203,7 +214,7 @@ void CtHdDraw(CtHdFrame* h, const uint8_t* own, const uint8_t* world, int bright
       uint8_t mixed[3]; int what = PX_ROM;
       const uint8_t* c = hdShown(h, s, i, p, s->pal + s->px[i] * 3, mixed, &what);
       kind[p] = (uint8_t)what;
-      hdBlock(out, h->w, k, p, c, bright);
+      if (what == PX_HOLE || what == PX_COVER) hdUnderBlock(h, out, k, p, bright); else hdBlock(out, h->w, k, p, c, bright);
     }
   }
   for (int p = 0; p < h->w * h->rows; p++) if (kind[p] != 0xFF) h->px[kind[p]]++;
@@ -263,7 +274,7 @@ void CtHdEach(CtHdFrame* h, const CtHdSprite* s, int k, void (*put)(void* to, co
         CtHdDot d = { (p % h->w) * k + x, (p / h->w) * k + y, 0, s->tag, hole, rgb };
         if (s->hd) d.alpha = hdSample(s, i, k, y, x, rgb); else if (s->px[i]) { d.alpha = 255; memcpy(rgb, s->pal + s->px[i] * 3, 3); }
         if (!d.alpha) continue;
-        if (d.hole) d.rgb = h->under + p * 3;
+        if (d.hole) d.rgb = hdUnder(h, k, p, y, x);
         else if (s->prio == 3) d.own |= CT_MOT_FRONT;
         if (vis == CT_HDV_MIXED) { hdMix(h, s, i, p, rgb, mixed); d.rgb = mixed; }
         put(to, &d); h->dots++;

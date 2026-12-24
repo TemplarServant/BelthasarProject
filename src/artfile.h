@@ -1,0 +1,16 @@
+// artfile.h - what artpack.c (the pack's folder, its scale, its files) lends to artmap.c. For those two alone.
+#ifndef CT_ARTFILE_H
+#define CT_ARTFILE_H
+#include <stdio.h>
+enum { CT_ART_PATH = 1024 + 64 };                          // a file of the pack's folder
+int ctArtPathIs(const char* path, int folder);             // a folder (1) or a regular file (0) is there
+FILE* ctArtOpen(const char* path);                         // a regular file, to read
+FILE* ctArtNew(const char* path);                          // one that is not there yet, to write
+void ctArtGone(const char* path);
+int ctArtFolderMake(const char* path);                     // ...with the ones above it; 1 = it is there
+void ctArtFolderEach(const char* path, void (*each)(void* to, const char* name), void* to);
+int ctArtIni(const char* folder, int scale);               // the scale of the pack there, or a new one's pack.ini written (0: refused, and said)
+int ctArtScaleOf(const char* folder);                      // the scale of the pack there; 0 = it is none
+const char* ctArtFolder(void);                             // the folder of the pack that is on
+const char* ctArtDataFile(void);                           // the player's data file
+#endif

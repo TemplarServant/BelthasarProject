@@ -10,6 +10,22 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-24: The scenery in an art pack
+
+**Decision (delegated; the owner may still change the format).** The scenery of an art pack is one picture a graphics packet
+of the ROM, `map/<sheet>.png`, at the pack's scale.
+- **The unit is the packet's 8x8 character**, not the metatile and not the room: 202 sheets hold every place of the game, and a
+  tile drawn once is right wherever it is used. The reader is also told the metatile and the corner a character stands in
+  (`artmap.c CtMapArtTile`), so a drawing of one metatile can be laid over the sheets later without another change below it.
+- **The colours are the game's numbers** (an indexed file that kept the exported palette): a character is shown in up to six
+  palette rows, and every row, fade and tint is right by itself. The export writes beside each sheet in which rows each
+  character appears, and which locations use it.
+- **Kept out of the frame.** The 256x224 picture is composed as always, and the scenery's art is laid on the enlarged one where
+  the frame still shows the map. Rejected: composing the frame itself at the pack's scale (every pass that reads a pixel of
+  the map, the sprites', the windows', the fights', would have needed a second form).
+
+**Where.** `src/artmap.c`, `src/maphd.c`, `src/field_maphd.c`; [ART_PACKS.md](ART_PACKS.md); [field_tile_ids.md](../disasm/notes/field_tile_ids.md).
+
 ## 2026-12-23: The object list is recorded beside the OAM placement
 
 **Decision (delegated, the entry of 2026-12-22 below).** The field's and the fight's placements write down, where an object

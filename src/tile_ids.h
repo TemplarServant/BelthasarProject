@@ -25,6 +25,7 @@ typedef struct CtTileIds {
 void CtTileIdsLoad(CtTileIds* t, const uint8_t* rec);
 // The bytes of the character `id` names, `size` of them (32, BG3's 16); 0 when there is none.
 int CtTileIdBytes(int32_t id, int size, uint8_t* out);
+int CtTilePacketChars(int packet, int size);       // how many characters of `size` bytes the packet holds; 0: no such packet
 // `bytes` DMA'd to VRAM word `vramWord`: from $7F:src when that is a picture of the animated tiles, else (src < 0) nobody's.
 void CtTileIdsDma(CtTileIds* t, int vramWord, int bytes, int src);
 // ...by a fight's era background `era` (D1/ECF3, whose four packets are the table D1:ECDB's).

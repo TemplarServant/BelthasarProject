@@ -29,6 +29,7 @@
 #include "fieldnative.h" // frames between, drawn from the map layers and sprites
 #include "widext.h"      // widescreen margins from ct_wide.dat (a mod)
 #include "artpack.h"     // art packs (a mod)
+#include "artmap.h"      // ...their scenery
 #include "tileanim.h"    // FD/DE98, FD/E022: animated BG tiles
 #include "datapack.h"    // data-free build: the tables below come from the pack
 #include "tables/ow_gullmap.h" // ROM tile -> captured gull atlas slot
@@ -325,7 +326,8 @@ int fieldModeTechTest(int argc, char** argv, int i) {
   return 0;
 }
 
-// The --art-export and --art-check modes: an art pack written from the game's own art, and a pack's pictures read (artpack.h).
+// The --art-export, --art-export-map and --art-check modes: an art pack written from the game's own art, and a pack's pictures
+// read (artpack.h, artmap.h).
 // -1: neither is asked for. They need no tables and no assets of the game's, so main() looks for them first; --assets <file>
 // may stand anywhere (the macOS app adds it at the end).
 static int artNumber(const char* s, const char** end) {    // up to four digits; -1: none
@@ -334,29 +336,39 @@ static int artNumber(const char* s, const char** end) {    // up to four digits;
   *end = s;
   return v;
 }
+static int artRange(const char* s, int* lo, int* hi) {    // <n> or <n>-<n>
+  const char* end;
+  *lo = *hi = artNumber(s, &end);
+  if (*end == '-') *hi = artNumber(end + 1, &end);
+  return !*end && *lo >= 0 && *hi >= *lo;
+}
 int fieldModeArt(int argc, char** argv) {
-  int at = 0, check = 0;
+  int at = 0, check = 0, map = 0;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--assets") && i + 1 < argc) CtArtData(argv[++i]);
+    else if (!at && !strcmp(argv[i], "--art-export-map")) at = i, map = 1;
     else if (!at && (!strcmp(argv[i], "--art-export") || !strcmp(argv[i], "--art-check"))) { at = i; check = argv[i][6] == 'c'; }
   }
   if (!at) return -1;
-  int n = 0; const char* arg[4], * end = "";
-  for (int i = at + 1; i < argc && n < 4 && strncmp(argv[i], "--", 2); i++) arg[n++] = argv[i];
-  int lo = 0, hi = 6, scale = 0, ok = n > 0 && n <= (check ? 1 : 3) && arg[0][0];
-  if (ok && n > 1) {
-    lo = hi = artNumber(arg[1], &end);
-    if (*end == '-') hi = artNumber(end + 1, &end);
-    ok = !*end && lo >= 0 && hi >= lo;
-  }
-  if (ok && n > 2) { scale = artNumber(arg[2], &end); ok = !*end && scale >= 1 && scale <= 4; }
+  int n = 0; const char* arg[5], * end = "";
+  for (int i = at + 1; i < argc && n < 5 && strncmp(argv[i], "--", 2); i++) arg[n++] = argv[i];
+  int lo = 0, hi = 6, scale = 0, ok = n > 0 && n <= (check ? 1 : map ? 4 : 3) && arg[0][0], first = 1;
+  const int byLocation = map && n > 1 && !strcmp(arg[1], "location");
+  if (map) { ok = ok && n > 2 && (byLocation || !strcmp(arg[1], "sheet")); first = 2; }
+  if (ok && n > first) ok = artRange(arg[first], &lo, &hi);
+  if (ok && n > first + 1) { scale = artNumber(arg[first + 1], &end); ok = !*end && scale >= 1 && scale <= 4; }
   if (!ok) {
-    printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --art-check <folder>\n");
+    printf("art pack: --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>], or --art-check <folder>,\n"
+           "art pack: or --art-export-map <folder> location|sheet <n>[-<n>] [<scale 1-4>] (the scenery)\n");
     return 2;
   }
-  if (check) return CtArtCheck(arg[0]) != 0;
-  int kept; const int made = CtArtExport(arg[0], lo, hi, scale, &kept);
-  if (made >= 0) printf("art pack: %s: %d pictures of the sheets %d-%d written", arg[0], made, lo, hi);
+  if (check) {
+    const int bad = CtArtCheck(arg[0]);
+    return bad < 0 || (CtMapArtIn(arg[0]) && CtMapArtCheck(arg[0])) || bad;
+  }
+  int kept; const int made = map ? CtMapArtExport(arg[0], byLocation, lo, hi, scale, &kept) : CtArtExport(arg[0], lo, hi, scale, &kept);
+  if (made >= 0 && map) printf("art pack: %s: %d sheets of the scenery (%s %d-%d) written", arg[0], made, arg[1], lo, hi);
+  else if (made >= 0) printf("art pack: %s: %d pictures of the sheets %d-%d written", arg[0], made, lo, hi);
   if (made >= 0) printf(kept ? ", %d already there left as they are\n" : "\n", kept);
   return made < 0;
 }
