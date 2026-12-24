@@ -217,6 +217,7 @@ void CtMenuRecalcDerived(const uint8_t* sheet, uint8_t* out11);
 // C2/9137 + C2/813C: CtMenuRecalcDerived on the live sheet, stored at +0x36..+0x40; clamps curHP (+0x03) to the new
 // max and rebuilds the HP-bar scale $0D38 + charId*2.
 void CtMenuEquipWriteBack(uint8_t* mem, int charId);
+void CtMenuSheetRecalc(uint8_t* sh);   // C2/9137 on one sheet: its derived bytes +0x36..+0x40, the HP clamped
 // C2/9875's pass at every menu open: the bag cleanup C2/9988 and all seven sheets recomputed + written back (C2/99B2).
 void CtMenuOpenFlags(uint8_t* mem, const uint8_t* glb);   // C2/9895-98B2: $0D32 / $0D34 / $0D36 at the open
 void CtMenuOpenSheets(uint8_t* mem);

@@ -719,6 +719,7 @@ static void fieldLoaderInput(FieldMain* fm, int dir1, int nav, int aNew, int bNe
       if (fm->selftest) printf("loader: NEW GAME + from slot %d (FF/FAED), $7F01CF=%02X\n", fm->ldrCur, fm->glb[B7_NEW_GAME_PLUS]);
     } else {
       int n = CtMenuSaveLoad(fieldSram(), CT_SRAM_BYTES, fm->ldrCur, fm->s7);   // E657 JSL $FF:FAA3
+      if (n) fieldSaveRepair(fm->s7);                  // (not the ROM's: save_repair.h)
       fm->ldrPendSlot = fm->ldrCur;
       if (fm->selftest) printf("loader: LOAD slot %d -> %d bytes unpacked (FF/FAA3), loc=%03X\n",
                                fm->ldrCur, n, fm->s7[MR_FIELD_LOCATION] | (fm->s7[MR_FIELD_LOCATION + 1] << 8));
