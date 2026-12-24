@@ -280,6 +280,13 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     ram[0x100AA] |= 0x01;
     return;
   }
+  if (addr == 0x7C48 || addr == 0x7C4F) {
+    // C2/7C48 `LDA $00 / STA $7F00CE / RTS` and C2/7C4F, the same to $7F00DA (M = 8): the byte the script staged in $00 (op
+    // 13) into how the party comes to Lavos and into the step of the Black Omen's story after Queen Zeal, which scenes 06B
+    // and 1D3 test. disasm/notes/black_omen_after_zeal.md.
+    ram[addr == 0x7C48 ? 0x100CE : 0x100DA] = ram[0x00];
+    return;
+  }
   if (addr == 0x7B4F) {
     // C2/7B4F -- `LDA $7F019A / ORA #08 / STA $7F019A / RTS`: its sibling, the same shape on another story byte.
     ram[0x1019A] |= 0x08;

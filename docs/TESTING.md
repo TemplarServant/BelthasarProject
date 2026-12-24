@@ -4257,3 +4257,9 @@ move with a deliberate change of what counts as movement or of the art, and only
 record without its art, and the drawer refusing a frame with art. Not graded: the art given the frame's own lines again
 after a draw between (seq_pic.c, the end of `betweenAt`) -- without it every picture of both runs is the same, so it is a guard
 for a frame that sets none of the lines the art keeps.
+
+**The worlds' scripts and the Black Omen after Queen Zeal** (2026-12-23). `world-scripts-reach-nothing-the-port-lacks` (quick) walks the eight
+worlds' event scripts by control flow and fails on an op with no `case` or a new missing op 34 / 4E routine; its missing counts
+only go down, with the port of the routine. `black-omen-after-zeal-steps-vs-cartridge` (full) follows 06B - 1F6 - 1D3 - 15B against the
+rule's cartridge, seeded from the recipe lg_end_core_defeated with the won fight's writes given to both sides.
+disasm/notes/black_omen_after_zeal.md.

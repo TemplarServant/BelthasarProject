@@ -938,6 +938,18 @@ int CtWorldObjShown(int blockAddr) {
   if (off < 0 || off >= (OWOBJ_END - OWOBJ_BASE) || (off % OWOBJ_STRIDE)) return 0;
   return g_owShown[off / OWOBJ_STRIDE];
 }
+// One record on the NMI's upload queue at $60 + $5F, the body C2/0F00 (anim op 06) and C2/17D2 (op 33) share: [+1] bank ->
+// $62, VMAIN $80 -> $67, [+2] source -> $60, [+4] VRAM word -> $63, [+6] bytes -> $65; `$5F += 8`. The index is 8-bit.
+static void owQueueUpload(uint8_t* ram, const uint8_t* op) {
+  uint8_t x = ram[0x5F];
+  ram[(uint8_t)(0x62 + x)] = op[1];
+  ram[(uint8_t)(0x67 + x)] = 0x80;
+  ram[(uint8_t)(0x60 + x)] = op[2]; ram[(uint8_t)(0x61 + x)] = op[3];
+  ram[(uint8_t)(0x63 + x)] = op[4]; ram[(uint8_t)(0x64 + x)] = op[5];
+  ram[(uint8_t)(0x65 + x)] = op[6]; ram[(uint8_t)(0x66 + x)] = op[7];
+  ram[0x5F] = (uint8_t)(x + 8);
+  ram[0x5E] = 0;                                 // (the INC $5E at the head undone by the STZ)
+}
 // live 0 (the widescreen's ghosts, a block copy -- CtWorldGhostStep): the same steps with no RAM written, no draw list, no
 // VRAM queue; returns the descriptor the frame shows (-1: none this frame).
 static int obAnimRun(uint8_t* ram, uint8_t* B, int live) {   // C2/0E1D
@@ -974,15 +986,7 @@ static int obAnimRun(uint8_t* ram, uint8_t* B, int live) {   // C2/0E1D
         // [+6] bytes -> $65; $5F += 8. C2/0405 (CtWorldNmiVramQueue) DMAs it at the next NMI. The attract 1F0's
         // Epoch starts its anim ($1E -> C3:E582) with it ($7E:C940 to VRAM word $1800).
         if (!live) { adv = 8; break; }
-        uint8_t x = ram[0x5F];
-        ram[0x5E]++;
-        ram[(uint8_t)(0x62 + x)] = op[1];
-        ram[(uint8_t)(0x67 + x)] = 0x80;
-        ram[(uint8_t)(0x60 + x)] = op[2]; ram[(uint8_t)(0x61 + x)] = op[3];
-        ram[(uint8_t)(0x63 + x)] = op[4]; ram[(uint8_t)(0x64 + x)] = op[5];
-        ram[(uint8_t)(0x65 + x)] = op[6]; ram[(uint8_t)(0x66 + x)] = op[7];
-        ram[0x5F] = (uint8_t)(x + 8);
-        ram[0x5E] = 0;
+        owQueueUpload(ram, op);
         adv = 8; break;
       }
       default: adv = 0; break;                                              // op 7 (C2/0F35 `TDC / SEC`): unreached, park
@@ -1943,6 +1947,8 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // CLC / SEC first). Three bytes each.
       case 0x46: B[op[1]] = (uint8_t)(B[op[1]] + op[2]); adv = 3; break;
       case 0x47: B[op[1]] = (uint8_t)(B[op[1]] - op[2]); adv = 3; break;
+      // C2/17D2 -- a VRAM upload queued for the NMI: the anim op 06's body (C2/0F00) read through [$58], `LDA #0008`.
+      case 0x33: owQueueUpload(ram, op); adv = 8; break;
       // C2/1807 -> C2/1819 (op 34), C2/1848 (op 36), C2/185F (op 37)
       case 0x34: obNative(ram, B, (uint16_t)(op[1] | (op[2] << 8)), c); adv = 3; break;
       case 0x36: obPutW(B + OWOBJ_GOSUB, (uint16_t)(pc + 3)); pc = (uint16_t)(op[1] | (op[2] << 8)); obPutW(B + OWOBJ_OPSTATE, 0); continue;
@@ -2004,6 +2010,12 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x15: {
         int a = op[1] | (op[2] << 8);
         ram[a] = (uint8_t)(ram[a] & ~op[3]);
+        adv = 4; break;
+      }
+      // C2/1AFB -- add: `mem[addr] += imm`, four bytes (`CLC / ADC $0000,X`). World 6 raises the fixed colour `$47` with it.
+      case 0x48: {
+        int a = op[1] | (op[2] << 8);
+        ram[a] = (uint8_t)(ram[a] + op[3]);
         adv = 4; break;
       }
       // C2/1B15 -- subtract: `mem[addr] -= imm`, four bytes (`SEC / SBC [$58],Y`). Used by world 1F3 after Lavos's fall
