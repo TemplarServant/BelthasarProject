@@ -72275,7 +72275,7 @@
       "expect": [
         "tile-ids scenes BG1: cells 18902484 agree 18902172 animated 88850 wrong 0, no id a DMA of no packet 312; metatiles 18902484 wrong 0",
         "tile-ids scenes BG2: cells 18861296 agree 18861296 animated 27548 wrong 0, no id 0; metatiles 18861008 wrong 0",
-        "tile-ids scenes BG3: cells 2623708 agree 2602507 animated 0 wrong 0, no id another program's layer 20914, never loaded 287; metatiles 2623708 wrong 0",
+        "tile-ids scenes BG3: cells 2623708 agree 2592717 animated 0 wrong 0, no id another program's layer 20914, never loaded 10077; metatiles 2623708 wrong 0",
         "tile-ids scenes: 21083 frames, 0 with a pixel that differs"
       ],
       "pin": [
@@ -72284,7 +72284,7 @@
       "tier": "full",
       "timeout_s": 900,
       "note_pass": "every visible cell of the map shows the character its id names, or has no id, over the 512 scenes, entered cold, 40 frames each",
-      "notes": "field-tile-ids-name-the-art-on-the-screen over the 512 scenes, entered cold, 40 frames each. The faults that check plants are this one's too; it is the count, not the mechanism, that is new here. 2026-12-24: BG3's 287 cells `never loaded` are the characters past the end of the file in 01B, 08D and 1B6 (82, 123 and 82), drawn from VRAM (disasm/notes/field_bg3_chars_past_file.md). 01B and 1B6 were compared with the cartridge with those characters on the screen; 08D's 30C was not seen on one.",
+      "notes": "field-tile-ids-name-the-art-on-the-screen over the 512 scenes, entered cold, 40 frames each. The faults that check plants are this one's too; it is the count, not the mechanism, that is new here. 2026-12-24: BG3's 287 cells `never loaded` are the characters past the end of the file in 01B, 08D and 1B6 (82, 123 and 82), drawn from VRAM (disasm/notes/field_bg3_chars_past_file.md). 01B and 1B6 were compared with the cartridge with those characters on the screen; 08D's 30C was not seen on one. The other 9790 are the file's characters op 29's font replaced in VRAM (sec. 5 there): 02E 270, 03C 140, 056 9184, 0FC 70 and 10E 126, five of the rooms the cartridge's picture was compared in.",
       "mutations": [
         {
           "file": "src/tile_ids.c",

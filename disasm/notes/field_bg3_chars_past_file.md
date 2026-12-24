@@ -110,3 +110,6 @@ the cartridge: 002 (10F at 8A, 6000 of 6000), 09B 14E 18E 18F 192 (190, 13500 of
 (ending_scenes_forced.md) in the same build; without them 025b's 02C keeps 53 frames of a cause of its own.
 
 C0/6F5E's characters 0FC-0FF (`$FF:9260`) go over the file's the same way: no room's map names one that it changes.
+
+Over the 512 scenes entered cold, 40 frames each, five of those rooms already show such a character: 02E, 03C, 056, 0FC and 10E,
+9790 cells of 2,623,708. They lose the file's id (`never loaded`, from 287 to 10077), and no other cell's id moves.
