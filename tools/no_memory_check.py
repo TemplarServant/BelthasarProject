@@ -81,7 +81,8 @@ def spare_check(frames=11000):
         with open(ini, 'w') as f:
             f.write('[video]\nwindow_scale=1\nscale=integer\nwidescreen=16:9\ninterpolation=1\n')
         e = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_SETTINGS=ini,
-                 CT_SPAREFAIL=','.join(SPARE), CT_OVERLAY_SHOT='%s@%d:9' % (os.path.join(d, 's.bmp'), frames))
+                 CT_SPAREFAIL=','.join(SPARE), CT_SRAM=os.path.join(d, 's.srm'),
+                 CT_OVERLAY_SHOT='%s@%d:9' % (os.path.join(d, 's.bmp'), frames))
         r = subprocess.run([EXE, '--assets', os.path.join(ROOT, 'ct_assets.dat'), '--scene', '433', '--frames', str(frames)],
                            cwd=d, env=e, capture_output=True, text=True, errors='replace', timeout=600)
         there = os.path.exists(os.path.join(d, 's.bmp'))
