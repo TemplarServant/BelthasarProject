@@ -58661,6 +58661,35 @@
       ]
     },
     {
+      "name": "changelog-released-text-stands",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/changelog_released.py"
+      ],
+      "inputs": [
+        "CHANGELOG.md",
+        "tools/changelog_released.py"
+      ],
+      "expect": [
+        "changelog: released text from [0.38.0-preview] down: f302b8089c348f7f"
+      ],
+      "pin": [
+        "^changelog: released text"
+      ],
+      "timeout_s": 60,
+      "note_pass": "the changelog's sections of released versions are the text that was published: a pull request's line is under [Unreleased]",
+      "notes": "2026-12-24: after 0.38.0 a merge put the lines of an older pull request (#476) inside the released section, with no conflict. Re-pin at each release (docs/RELEASE.md) and when an old line is corrected on purpose.",
+      "mutations": [
+        {
+          "file": "CHANGELOG.md",
+          "find": "- With the frames between or a widescreen on (mods), the world map (Select)",
+          "replace": "- MUT a line of a later pull request. With the frames between or a widescreen on (mods), the world map (Select)",
+          "why": "a line that lands inside a released section must change the hash"
+        }
+      ]
+    },
+    {
       "name": "tree-tracks-no-game-file",
       "tier": "quick",
       "argv": [
