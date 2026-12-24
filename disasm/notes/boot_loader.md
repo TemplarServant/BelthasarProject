@@ -284,7 +284,7 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
   * `E64C LDA $54 / CMP #03 / BCC ->E652` — cursor < 3 is a SAVE SLOT: `STA $79 / STA $0414`,
     then **`E657 JSL $FF:FAA3`** = the load.
   * cursor ≥ 3 is NEW GAME: `JSR C2/956E`, `$7F0061 = 1`, `$299E = $30:7FE1`, and when
-    `$30:7FE2 != 0` and `$9392 == 0x78` the New-Game+ arm (`C2/E841`, sub-state 2).
+    `$30:7FE2 != 0` and `$9392 == 0x78` the New Game + arm (`C2/E841`, sub-state 2; `new_game_plus.md`).
   * both fall into `C2/E694`: sound cmd `$F3` with `$2990 & 8`, `$29AD = $0D00`, `JMP C2/8320`
     → **`JML $C0:0000`**.
 * **cursor settle** `C2/E743`: while `$0D49,X == 0` step and `AND #03` — the cursor **skips empty
@@ -331,7 +331,7 @@ Dumped live on the load screen (`--read wram:9380+64`):
 | 1 slot 1 | 8 | 85 | 0 | 2 | 1 | 1 |
 | 2 slot 2 | 8 | 117 | 1 | 3 | 2 | 2 |
 | 3 New Game | 8 | 21 | 2 | 0 | 3 | 3 |
-| 4/5 | 184 | 87 / 103 | — the New-Game+ prompt pair | | | |
+| 4/5 | 184 | 87 / 103 | — the erase's Yes and No (C2/E705) | | | |
 
 ⭐ A FOUR-NODE VERTICAL RING: **New Game is the row above slot 0**, and Up/Down wrap through it.
 Left/Right are SELF on every node — inert, like the ATB selector's list. The hand's OAM position is
@@ -637,8 +637,8 @@ gold 24-bit `slot+0x05E0`, Save # `slot+0x059C` (capped 999 by `C2/D21B`), locat
 
 Measured with `tools/boot_loader_cmp.py`: 51 public batteries, and three saves edited to hold what no battery has
 (renamed members, `$0406` = 1, bit 7 of `+0x0793`; check `menu-load-screen-saved-names-and-clock-vs-oracle`). The summary is
-the cartridge's in all but four of the batteries, whose save stands at location 1DA: its era, 120 pixels of "???". The other
-difference is the "New Game +" button (`$30:7FE2`, not ported), on the 20 batteries with a finished game.
+the cartridge's in all but four of the batteries, whose save stands at location 1DA: its era, 120 pixels of "???". The 20
+batteries with a finished game show the "New Game +" button too (`$30:7FE2`; `new_game_plus.md`).
 
 ---
 
@@ -749,7 +749,7 @@ NOT ported, and deliberately labelled rather than approximated:
   all sixteen table entries, censuses every call site in all 512 scenes, and measures the attract
   chain: it walks entries 2, 1, 0, 1, 3 and nothing else, and the gameplay footage between the
   stages is the FIELD and BATTLE engines running real locations.
-* The New-Game+ arm (`$30:7FE2`, `C2/E841`, sub-state 2/3) and the erase path (`C2/E8B7`).
+* The erase path (sub-state 3, `C2/E705`, `C2/E8B7`). (New Game + is in: `new_game_plus.md`.)
 * (The load screen itself is no longer on this list — see §5.1e: it is byte-exact.)
 * The `$7F01EC == 1` in-game load path (`C0/0283 -> C0/02CA -> C0/000E`, noted in `ct_vm.h`).
 
@@ -904,7 +904,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
                     bottom windows are rows 16-25.
     occupancy       $0D49+row: nonzero = the row may hold the cursor. Slots come from the FF/F9C4 gate (C2/D10D's
                     per-slot scan); $0D4C, the New Game row, is 0xFF except on the New-Game+ path (C2/E67A `STZ
-                    $0D4C`). Not ported: the New-Game+ path.
+                    $0D4C`). `new_game_plus.md`.
     cursor settle   C2/E743: while the row under $0054 is empty, step (DEX, or INX INX DEX = +1 when $005A bit 3
                     says the press was Up) and AND #03, so the cursor skips empty slots.
     default row     C2/E7CF: $79 = $30:7FE0, the last slot saved; if all three slots are empty ($0D49|$0D4A|$0D4B ==
@@ -924,7 +924,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
     node1  slot 1     X 8  Y  85   Up 0  Dn 2  Lf 1  Rt 1
     node2  slot 2     X 8  Y 117   Up 1  Dn 3  Lf 2  Rt 2
     node3  New Game   X 8  Y  21   Up 2  Dn 0  Lf 3  Rt 3
-    (nodes 4/5 are the New-Game+ prompt pair, (184,87)/(184,103), not ported)
+    (nodes 4/5 are the Yes and No of the erase, (184,87)/(184,103), not ported)
   ```
 
   A four-node vertical ring: New Game is the row above slot 0, and Up/Down wrap through it. Left/Right stay put.

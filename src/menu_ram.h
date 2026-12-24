@@ -140,4 +140,9 @@ enum {
   MR_MVN_THUNK                = 0x9690,   // the WRAM trampoline `MVN dst,src / RTL` the save code builds and calls by JSL 7E:9690: 54 30 .. 6B (FF/FA0E LDA #3054 / STA $9690, FF/FAA6-FAB0 for the load); +1 the destination bank, +2 the source bank, +3 RTL (6B). The menu NMI's block-move request builds its own at the same place (C2/862C)
 };
 
+// The cart's battery past the three saves, as offsets from $30:6000.
+enum {
+  SR_GAME_FINISHED            = 0x1FE2,   // $30:7FE2, FF once Lavos is beaten (op FF 9F, C2/8D65); 0 by the blank cart's start (C2/8053): the Load screen's "New Game +" (C2/E7F9)
+};
+
 #endif

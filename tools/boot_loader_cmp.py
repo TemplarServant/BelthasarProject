@@ -20,7 +20,8 @@ $30:7FE0, the row the screen opens on (C2/E7CF), one comparison and one line for
 the slot's base + $05F3) with the checksum FF/FBE7 makes of it; the slot becomes the last one saved ($30:7FE0), the row
 the list opens on.
 
-`--walk u,d,...` then moves the cursor, a press (u = Up, d = Down) every STEP frames on both sides, and compares every
+`--walk u,d,...` then moves the cursor, a press (u = Up, d = Down, l = Left, r = Right, a, b; n = none) every STEP
+frames on both sides, and compares every
 frame from the settled opening on: the whole picture, and the era line alone (the summary's first line, x 32-103,
 y 149-164). One line a row the cursor stands on, and the sum:
 
@@ -48,7 +49,8 @@ STEP = 10                    # frames between two presses of the walk
 SHIFT = O0 + 3 - P0          # the port's frame p of the walk is the cartridge's p + SHIFT: the settled frames, the pad latch
 #                              a frame before the menu reads it, a frame's state on the next picture (menu_audit_cmp.py)
 ERA = (32, 149, 104, 165)    # C2/D3E7: nine cells of BG3 rows 17-18 from column 4
-KEYS = {'u': 0x10, 'd': 0x20}
+KEYS = {'n': 0, 'u': 0x10, 'd': 0x20, 'l': 0x40, 'r': 0x80, 'a': 0x100, 'b': 0x1}
+NAMES = {'u': 'Up', 'd': 'Down', 'l': 'Left', 'r': 'Right', 'a': 'A', 'b': 'B', 'n': '-'}
 
 
 def moved(srm, spec, out):
@@ -200,7 +202,7 @@ def compare(srm, tag, walk, save):
         k = (f - P0) // STEP
         if (f - P0) % STEP == STEP - 1:
             print('  %-7s f%d-f%d: era line %d px, picture %d px at most' % (
-                'open' if not k else '%d %s' % (k, 'Up' if walk[k - 1] == 'u' else 'Down'), f - STEP + 1, f, row[0], row[1]))
+                'open' if not k else '%d %s' % (k, NAMES[walk[k - 1]]), f - STEP + 1, f, row[0], row[1]))
             row = [0, 0]
     peekshots.clean(got)
     for f in frames:

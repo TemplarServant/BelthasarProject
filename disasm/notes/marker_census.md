@@ -67,7 +67,7 @@ Grouped by the item that owns them. Each was checked to be still absent.
 - **Menu (M items).** The config screen's icon grid (a baked RGBA table, D7-like); the menu sprite assembler C2/F657
   and its VRAM DMA 2F707; the other screens' builds behind C2/9C31; C2/A21F's gear redraw; A and the cursor on the
   ribbon's other sub-screens; C2/FF3E's `$1811`; the Tech screen's own panel window; `$0022-$0025` after C2/8ECC; the
-  save's word +0x059E (shown nowhere); the New Game+ nodes and `$0D4C` (boot_loader.md); the loader's cheat arm E673.
+  save's word +0x059E (shown nowhere); the erase's nodes on the Load screen (boot_loader.md).
 - **World.** Op 3E's `$00` = 0 arm (C2/0A6A); op 4E's targets with no port (reported, sequence_table.md 9.17); the
   transition cell's `$027C = 4`, C2/250D, which is a halt (NMI off, a jump to itself) and is met by no cell
   ([ow_event_cells.md](ow_event_cells.md)): not portable as play, correctly refused.

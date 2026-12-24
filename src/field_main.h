@@ -224,6 +224,7 @@ typedef struct FieldMain {
   int ldrDone;
   int seqSeen;
   int ldrPendSlot;
+  CtMenuLoaderPlus ldrPlus;   /* New Game +: the question, and what the era's tiles hold */
   int ldrFadeF;
   int noPcVisit;
   int noPcShot;

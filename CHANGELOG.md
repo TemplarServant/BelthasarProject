@@ -29,6 +29,13 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cartridge.
 
 ### Menu
+- New Game +: once the game is finished, the Load screen offers it beside New Game, asks which save to use, and starts the
+  story again with that save's levels, techs, items, names and gold, as on the cartridge. A battery brought from another
+  emulator with a finished game has it too.
+- Played without a ROM file, the equipment taken from the party aboard the Blackbird is the cartridge's; the game wrote the
+  wrong bytes of the characters' records.
+- On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
+  another window colour.
 - A renamed character keeps the name after a saved game is loaded: the menus, the save's summary and the dialogue showed
   the game's own names again (a fight already showed the right one). Names with quotes print right in all of them, and so
   do the six tech descriptions that begin with a name.

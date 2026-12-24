@@ -1,7 +1,7 @@
 # New Game +: the button, the question, and what the finished game hands on
 
 2026-12-23. The gap closed by reading here: the boot's Load screen (menu mode 0, screen $0E, `boot_loader.md` sec. 5) offers
-"New Game +" on a cart with a finished game, and the port does not. **MEASURED** = seen on the cartridge (logical oracle, from
+"New Game +" on a cart with a finished game, and the port did not. **MEASURED** = seen on the cartridge (logical oracle, from
 power-on with a public battery); **READ** = the listing only.
 
 ## 1. The flag: `$30:7FE2`
@@ -44,11 +44,14 @@ The question, C2/E6AE:
 * B: sound 0, back to substate 1, `$0D4C` = FF, `$54` = 3, the text's rows cleared, `$0D84` = 0. The hand is on
   "New Game +" still. The wipe stays done; a save picked next loads over it.
 
-A cart with the flag and no valid save would turn C2/E743 for ever (every one of the four rows is 0). READ. The erase clears
-the flag with the last save, so only a damaged battery gets there.
+* The era line after the question stays blank on a save of the era drawn last: C2/D39C jumps over the era to D404 with A still
+  16 bits wide, so D410's `STZ $25` clears `$26` too, the width C2/D3E7 lays the line from. `$26` goes 42 -> 00 on the
+  question's first frame. A save of another era draws its name again (C2/D3C3). MEASURED (zophar/chrono-3).
+* On B's frame only the hand is on the top row: the lit bar and the party are the save's still, till C2/E743 on the next one.
 
-The rule for the port: it does not hang there. With no save to choose, New Game + starts a plain new game. This is a deliberate
-difference (the Orchestrator session's review, 2026-12-23).
+A cart with the flag and no valid save (a damaged battery) never opens the list: the boot scan C2/8D6A finds no save, `$7F0061`
+= 0, and the shell takes the blank cart's way (C2/8048-8061), which clears the flag. So C2/E743 always has a row to settle on.
+MEASURED on chrono-3 with its three signatures cleared: the battle mode's screen comes up, `$7F0061` = 1.
 
 ## 3. What passes: FF/FAED
 
@@ -92,10 +95,16 @@ and 01E0. The game then goes on as a new one: the reboot, "Battle Mode".
 * Graded by the shadow (`ct.exe --shadow`, entry FFFAED): at the cartridge's own `JSL FF/FAED` the C runs on a copy of the same
   WRAM and battery, and every live byte is compared at the RTL. 54 of 54 matched: each valid save of every public and local
   battery with a finished game, as the source. Check `shadow-route-new-game-plus`.
-* The screen is not ported: nothing calls the routine in the game yet.
-
-What the screen starts from:
-
-* `src/field_menu.c`, screen $0E: the list alone; `src/menu_load.c`: three saves and row 3, `$0D4C` always FF.
-* `src/menu_save_pic.c` `CtMenuDrawLoader`: the bar comes from a baked tilemap (`ctMenuChromeLoaderTM`); a window from a ROM
-  list has its drawer already (`mRomWindowCells`).
+* The screen is `fieldLoaderInput` (`src/field_menu.c`: the list and the question), `CtMenuLoaderStep` / `CtMenuLoaderFill`
+  (`src/menu_load.c`) and `CtMenuDrawLoader` (`src/menu_save_pic.c`). Every pixel of 160 frames equals the cartridge's
+  (`tools/boot_loader_cmp.py --walk` with l, r, a, b; check `menu-boot-loader-new-game-plus-vs-oracle`), and on
+  technoplaza/ct-state20 (one save, two empty rows) as well.
+* The mark's whole path in the port, over one battery file: `FF 9F` in loc 1DF, a save made elsewhere, a new start, the button;
+  and a public battery with its own mark (check `new-game-plus-mark-path`).
+* With no dump (`CT_NO_ROM=1`) the same game has the same 128 KB of WRAM in loc 002. It had not: C2:894F and C2:8DDF, which the
+  equip command C2/8D8F reads, are not in `ct_assets.dat`, so the bag and the sheets came out wrong -- and op D5, the
+  Blackbird's confiscation, reads them too. They are in `src/move.c` now, as the shop's copy of 894F is.
+* The game after it, port against cartridge, both driven by the same presses to Crono's room (loc 002, some 3800 frames after the
+  pick): `$7F0000-01FF` equal, the mark 01CF and 01E0 included; `$2400-2CFF` equal but `$29AD`; in `$0400-04FF` the clock and
+  what the frame's sounds leave. A plain new game, driven the same way, differs in those bytes and no others there. No script
+  up to that point reads the mark.

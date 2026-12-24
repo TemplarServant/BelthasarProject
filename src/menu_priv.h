@@ -86,6 +86,11 @@ int mToneDim(int tone);                                      // a previewed valu
 extern uint8_t mSlideTxt[MH * MW * 3];                       // the BG1 layer the column slides move (menu_equip_pic.c)
 void mSlideTxtClear(void);
 void mSlideTxtBlitX(uint8_t* fb, int srcOff, int y0, int y1, int x0, int x1);
+int  CtMenuWindowOp04(const uint8_t* rom, long romLen, const uint8_t* a, int d8C,
+                      void (*put)(void* ctx, int c, int r, uint16_t v), void* ctx);     // C2/ED31's op 04 (menu_save.c)
+// New Game +'s question, text 3 of FF:CF3B, a line each.
+#define CT_LOADER_ASK1 "Start using"
+#define CT_LOADER_ASK2 "which data?"
 void mSaveSlotsFill(const CtMenuHost* h, CtFrameSaveMenu* f);                       // the three saves (menu_save.c)
 void mSaveSummaryFill(const CtMenuHost* h, int slot, CtFrameSaveSummary* o);        // one save's bottom windows
 void mSaveSlotColours(const CtMenuHost* h, const CtFrameSaveSlot slot[3]);          // the slot buttons' tiles and colours

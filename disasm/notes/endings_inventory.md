@@ -155,9 +155,7 @@ Read from the slots (record offsets of `save_write.md` sec. 1.4); New Game + is 
   can make.
 - Entry 12 (`$7E:8E95`): no call site in any script walked. A walk in line from offset 0 can still lose its step after data, so
   this is "none found".
-- The port writes `$30:7FE2` (`src/move.c`, op `FF 9F`) and no C source reads it: the title's New Game + arm (`C2/E66D`,
-  `C2/E841`) is listed as open in `boot_loader.md`. A New Game + file loads as any other save (HYPOTHESIS); starting one in the
-  port is not possible.
+- New Game + starts in the port since 2026-12-23 (`new_game_plus.md`). A New Game + file loads as any other save (HYPOTHESIS).
 - 105's way to 08E, and who sets the flag it tests.
 - Whether 17B's visit needs every room or only 157's five talks: READ says 157 only; `$7F0078` counts the others' (17B
   @00DF-00F1) for lines of dialogue.

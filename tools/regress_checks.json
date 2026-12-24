@@ -696,8 +696,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "          // it). The blank-cart route (C2/8000's short circuit) does not take it; it zeroes $30:7FE1/7FE2.\n          fm->s7[MR_FILE_ID] = fieldSram()[0x1FE1];            // E666/E66A",
-          "replace": "                fm->s7[MR_FILE_ID] = 0;  /* MUT */\n",
+          "find": "    fm->s7[MR_FILE_ID] = fieldSram()[0x1FE1];          // E666/E66A",
+          "replace": "    fm->s7[MR_FILE_ID] = 0;  /* MUT */",
           "why": "C2/E666 is `LDA $30:7FE1 / STA $299E` -- the snapshot is the SRAM counter's CURRENT value, not zero. Zeroing it would make the guard at FF/FA6F compare against a constant, so a cart whose counter is already non-zero would never advance it again."
         },
         {
@@ -8469,14 +8469,14 @@
       "mutations": [
         {
           "file": "src/menu_save_pic.c",
-          "find": "    { int nw = h->vwfWidth ? h->vwfWidth(num) : (int)strlen(num) * 8;\n      saveVwf(h, fb, num, 16 + (32 - nw) / 2, y + 12); }",
-          "replace": "    mText(h, fb, num, MI_HX + 16, y + 12);",
+          "find": "    { int nw = h->vwfWidth ? h->vwfWidth(num) : (int)strlen(num) * 8;\n      saveVwf(h, saveText, num, 16 + (32 - nw) / 2, y + 12); }",
+          "replace": "    mText(h, saveText, num, MI_HX + 16, y + 12);",
           "why": "puts the slot number back on the 8x8 menu font at a fixed x24, where the ROM draws it through the VWF centred in x[16,48)"
         },
         {
           "file": "src/menu_save_pic.c",
-          "find": "      saveVwf(h, fb, num, 16 + (32 - nw) / 2, y + 12); }",
-          "replace": "      saveVwf(h, fb, num, 16 + (32 - nw) / 2 + 2, y + 12); }",
+          "find": "      saveVwf(h, saveText, num, 16 + (32 - nw) / 2, y + 12); }",
+          "replace": "      saveVwf(h, saveText, num, 16 + (32 - nw) / 2 + 2, y + 12); }",
           "why": "shifts the centred slot number two pixels right of the oracle's measured ink"
         },
         {
@@ -29222,8 +29222,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "          fieldLoaderStereo(fm->s7);                       // E65B BRA -> E694",
-          "replace": "          /* MUT: the load exit skips E694 */",
+          "find": "  fieldLoaderStereo(fm->s7);                           // E694",
+          "replace": "  /* MUT: the load exit skips E694 */",
           "why": "C2/E65B BRA E694 posts F3 with $2990&08 (stereo/mono) right after the unpack; oracle f549 `$1E00 = F3` by C2:E699"
         }
       ],
@@ -42351,8 +42351,8 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "      CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);      // C2/E7AC JSR C2/D36C: the new row's summary",
-          "replace": "      /* MUT */",
+          "find": "  else CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);   // C2/E7AC JSR C2/D36C: the new row's summary",
+          "replace": "  /* MUT */",
           "why": "C2/D36C not run on a move: the line stays blank on every save"
         },
         {
@@ -42369,6 +42369,164 @@
         }
       ],
       "notes": "tools/boot_loader_cmp.py --loc 2:1DA: both sides boot a copy of the public battery with slot 2's location word ($05F3) at 1DA and FF/FBE7's checksum made again (tools/vwf_cost_proto.py slot_sum); its hours are below ten and its names the game's, so the whole picture is graded. disasm/notes/boot_loader.md 5.3."
+    },
+    {
+      "name": "menu-boot-loader-new-game-plus-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/zophar/chrono-3.srm",
+        "--walk",
+        "u,r,l,r,n,a,n,n,d,u,b,n,d,d,u"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/zophar/chrono-3.srm"
+      ],
+      "expect": [
+        "boot-loader: chrono-3-walk screen $0E $0D79=00 00 00 -- port vs cartridge 57344 / 57344 identical",
+        "boot-loader: chrono-3-walk walk u,r,l,r,n,a,n,n,d,u,b,n,d,d,u: 160 frame(s), era line 0 differ, picture 0 differ"
+      ],
+      "pin": [
+        "^boot-loader: "
+      ],
+      "tier": "quick",
+      "timeout_s": 90,
+      "note_pass": "the Load screen of a cart with a finished game, every pixel of 160 frames: the two buttons, the hand from one to the other, \"Start using which data?\", two saves under it, B back to \"New Game +\", and the saves after it",
+      "notes": "tools/boot_loader_cmp.py --walk on a public battery with $30:7FE2 = FF and three saves: C2/E7F9's two windows, C2/E75D's side, C2/E841's question, C2/E6AE's cursor and its B (whose frame still shows the save's bar and party). After the question the era drawn last stays blank (C2/D410's 16-bit STZ $25 clears $26) until a save of another era. disasm/notes/new_game_plus.md sec. 2.",
+      "mutations": [
+        {
+          "file": "src/menu_save_pic.c",
+          "find": "  if (f->plus) {                                       // C2/E7FF",
+          "replace": "  if (0) {   /* MUT */                                  // C2/E7FF",
+          "why": "one bar behind the two names (FF:C36B not run)"
+        },
+        {
+          "file": "src/menu_load.c",
+          "find": "  if (hand == 3 && f->plus && h->mem) f->hand.x",
+          "replace": "  if (0) f->hand.x",
+          "why": "the hand stays on New Game's side: $9392 not read"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  if (p->ask) fm->s7[MR_ERA_WIDTH] = 0;",
+          "replace": "  if (p->ask) ;   /* MUT */",
+          "why": "$26 kept through the question: the save's era shows again after B"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "    p->leftRow = 1 + fm->ldrCur;\n",
+          "replace": "",
+          "why": "B's frame already on the top row: the save's bar and party a frame short"
+        },
+        {
+          "file": "src/menu_load.c",
+          "find": "  if (ask) occ[3] = 0;",
+          "replace": "  if (0) occ[3] = 0;",
+          "why": "the question lets the cursor stand on the top row ($0D4C)"
+        },
+        {
+          "file": "src/menu_save_pic.c",
+          "find": "  if (s->ask == 1) {",
+          "replace": "  if (0) {",
+          "why": "the question without its text"
+        }
+      ]
+    },
+    {
+      "name": "menu-boot-loader-dim-row-text-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/field_re/colsave3.srm",
+        "--walk",
+        "u,r,l,d,d,u"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/colsave3.srm"
+      ],
+      "expect": [
+        "boot-loader: colsave3-walk screen $0E $0D79=03 00 00 -- port vs cartridge 57344 / 57344 identical",
+        "boot-loader: colsave3-walk walk u,r,l,d,d,u: 70 frame(s), era line 0 differ, picture 0 differ"
+      ],
+      "pin": [
+        "^boot-loader: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "note_pass": "the Load screen of a cart with no finished game and a save in window colour 3, every pixel of 70 frames: the save's dimmed row, its text too, and Left / Right on New Game do nothing",
+      "notes": "tools/boot_loader_cmp.py --walk. The dimmed row halves the text over it (`math=07 half=1`). Until 2026-12-23 the drawer told the text from the chrome by comparing the two, so a text pixel of the chrome's own colour stayed as it was: 36 pixels of this save's title.",
+      "mutations": [
+        {
+          "file": "src/menu_save_pic.c",
+          "find": "saveTextRow(fb, ldrRowTop(i), d5, i != f->cursor);",
+          "replace": "saveTextRow(fb, ldrRowTop(i), d5, 0);   /* MUT */",
+          "why": "the text of the other rows not dimmed"
+        },
+        {
+          "file": "src/menu_load.c",
+          "find": "int CtMenuLoaderPlusOn(const CtMenuHost* h) { return h && h->sram",
+          "replace": "int CtMenuLoaderPlusOn(const CtMenuHost* h) { return 1 || h->sram   /* MUT */",
+          "why": "New Game + offered on a cart whose game is not finished"
+        }
+      ]
+    },
+    {
+      "name": "new-game-plus-mark-path",
+      "argv": [
+        "python",
+        "tools/new_game_plus_path.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/zophar/chrono-3.srm",
+        "saves/savepoint_flags.bin"
+      ],
+      "expect": [
+        "new-game-plus-path: before: mark 00, button no, A: NEW GAME",
+        "new-game-plus-path: finished: mark FF",
+        "new-game-plus-path: saved: slot 0 written, mark FF",
+        "new-game-plus-path: opened: mark FF, button yes, A: NEW GAME + from slot 0 (FF/FAED), $7F01CF=10",
+        "new-game-plus-path: no dump: loc 0002, 0 of 131072 WRAM bytes differ",
+        "new-game-plus-path: damaged: mark FF, no list, mark cleared: yes"
+      ],
+      "pin": [
+        "^new-game-plus-path: "
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "the mark of a finished game through the port: set by FF 9F, in the battery file, kept by a save made elsewhere, and the Load screen of the next start offers New Game + with it; the same new game with no dump; a damaged battery starts a new game",
+      "notes": "tools/new_game_plus_path.py, seven runs of the port over one battery file. disasm/notes/new_game_plus.md sec. 5.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "hk->sram(hk->ctx, 0x1FE2, 0xFF);",
+          "replace": "(void)0;   /* MUT */",
+          "why": "FF 9F leaves no mark"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "      CtMenuSaveLoadPlus(fieldSram()",
+          "replace": "      if (0) CtMenuSaveLoadPlus(fieldSram()",
+          "why": "the button starts a plain new game: FF/FAED not run"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "  fieldSram()[off] = (uint8_t)v;\n  fieldSramStore();",
+          "replace": "  fieldSram()[off] = (uint8_t)v;   /* MUT */",
+          "why": "the mark not written to the file: gone with the program"
+        },
+        {
+          "file": "src/move.c",
+          "find": "  int slot = (rec + kC2EquipSheetOff[x]) & 0xFFFF;",
+          "replace": "  int slot = (rec + MR(0x2894F + x)) & 0xFFFF;",
+          "why": "the equip command reads its slot table from the ROM: no dump, and the bag is another one"
+        }
+      ]
     },
     {
       "name": "menu-save-screen-era-unknown-vs-oracle",

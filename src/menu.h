@@ -546,8 +546,16 @@ int CtMenuSaveBootScan(const unsigned char* sram, long sramLen,
 
 // ---- The load screen (menu mode 0 / screen $0E, C2/E60B). Rows 0..2 = the save slots, 3 = "New Game". The
 // citations are in the comments of menu_load.c and over CtMenuDrawLoader (menu_save_pic.c).
+// New Game + (new_game_plus.md): the screen's state past the cursor. The side of the top row is node 3's X ($7E:9392), kept
+// in the WRAM; ask = substate 2, "Start using which data?".
+typedef struct CtMenuLoaderPlus {
+  int ask;                      // the question is up: the top row cannot be stood on ($0D4C = 0)
+  int leftRow;                  // B left it this frame: 1 + the save still lit until C2/E743's next call
+} CtMenuLoaderPlus;
+enum { CT_LOADER_X_NEW = 0x08, CT_LOADER_X_PLUS = 0x78 };               // the hand's X on "New Game" / "New Game +"
+int  CtMenuLoaderPlusOn(const CtMenuHost* h);                          // $30:7FE2: the cart has a finished game
 int  CtMenuLoaderOccupancy(const CtMenuHost* h, unsigned char* occ);   // $0D49..$0D4C (occ may be NULL)
-int  CtMenuLoaderStep(const CtMenuHost* h, int row, int up);           // C2/E743 (up = $005A bit3)
+int  CtMenuLoaderStep(const CtMenuHost* h, int row, int up, int ask);  // C2/E743 (up = $005A bit3)
 // The screen's own $7E:9380 node graph (C2/EA27, stride 6). `dir` is the ROM's index from its $F5 scan: 0 Right,
 // 1 Left, 2 Down, 3 Up; Left/Right stay put.
 int  CtMenuLoaderNeighbour(int row, int dir);
@@ -556,7 +564,7 @@ int  CtMenuLoaderDefaultRow(const CtMenuHost* h);                      // C2/E7C
 const char* CtMenuLoaderChapter(int storyline, int used);              // C2/D266 -> $FF:D024/$FF:D03E
 const char* CtMenuLoaderEra(int locId);                                // C2/D3AD -> $FF:D296/$FF:D396
 void CtMenuLoaderEraStep(const CtMenuHost* h, int row, unsigned char* wram);   // C2/D3AD-D3E5: the era drawn last ($0D77, $26)
-void CtMenuLoaderFill(const CtMenuHost* h, int cursor, CtFrameSaveMenu* f);
+void CtMenuLoaderFill(const CtMenuHost* h, int cursor, const CtMenuLoaderPlus* p, CtFrameSaveMenu* f);
 void CtMenuDrawLoader(const CtMenuHost* h, uint8_t* fb, const CtFrameSaveMenu* f);   // menu_save_pic.c: its chrome included
 // Screen $0D's battle-mode selector (C2/E576), drawn from the ROM: the title and the labels (string $24 of $FF:C457 over
 // $FF:F008 / $FF:F488 and the menu font), the window ($FF:C429's op 04), the hand at the row's node ($FF:B7FA) and the
