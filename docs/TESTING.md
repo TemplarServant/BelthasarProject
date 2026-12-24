@@ -3352,6 +3352,13 @@ depend on a player's saved options -- and `CT_OVERLAY_SHOT` draws the F1 overlay
 Controls tab at f40 under the dummy video driver and saves the window. Graded: the window is 896x672, the picture fills
 its width on the middle line, the overlay's tabs are drawn. Needs `third_party/imgui` (`tools/get_imgui.ps1`).
 
+### options-no-sprite-limits-gives-back-zombors-thigh (`python tools/sprite_limits_check.py`)
+
+A MOD check (outside the ROM mandate): with "No sprite limits" on, the picture of the attract's fight where the PPU's 34
+slivers a line cut Zombor's right thigh (f9632, rows 88-89) holds the 50 px the pictures beside it have, and nothing else
+changes; off, they are missing as on the cartridge. Set once by `CT_NO_SPRITE_LIMITS` and once by the settings file. It covers
+the fight's pieces only: no picture of the demo has a line over the limit on the field, the world map, the title or a stage.
+
 ### options-fill-bottom-lines-fight-keeps-the-held-picture (`python tools/fill_battle_hold_check.py`)
 
 A MOD check (outside the ROM mandate): with "Fill the bottom lines" on and the camera at a room's bottom the field holds

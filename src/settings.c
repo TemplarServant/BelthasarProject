@@ -50,6 +50,17 @@ void CtSettingsDefaults(CtSettings* s) {
   s->touchOpacity = 45; s->touchScale = 100;
   s->sync = CT_SYNC_FRAME_PERFECT;
   s->instantUploads = 0;
+  s->noSpriteLimits = 0;
+}
+
+int CtSettingsSnesLimitsIgnored(const CtSettings* s) {
+  const int n = (s->sync == CT_SYNC_FREE) + (s->sync == CT_SYNC_FREE || s->instantUploads) + (s->fillBottomLines != 0) +
+                (s->noSpriteLimits != 0);              // (the free sync has the instant uploads)
+  return n == 4 ? 2 : n != 0;
+}
+void CtSettingsIgnoreSnesLimits(CtSettings* s, int on) {
+  s->sync = on ? CT_SYNC_FREE : CT_SYNC_FRAME_PERFECT;
+  s->instantUploads = s->fillBottomLines = s->noSpriteLimits = on != 0;
 }
 
 CtSettings* CtSettingsGet(void) {
@@ -91,6 +102,7 @@ static void setKey(CtSettings* s, const char* sec, const char* key, const char* 
     else if (!strcmp(key, "interpolation")) s->interpolate = iv != 0;
     else if (!strcmp(key, "wide_room_wrap")) {}                       // (a retired option: read, ignored)
     else if (!strcmp(key, "steam_margins")) s->wideSteamMargins = iv != 0;
+    else if (!strcmp(key, "no_sprite_limits")) s->noSpriteLimits = iv != 0;
     else if (!strcmp(key, "fill_bottom_lines")) s->fillBottomLines = iv != 0;
     else if (!strcmp(key, "extra_lines_past_edge")) s->tallEdgeBlack = !strcmp(val, "black");
     else if (!strcmp(key, "scene_adjustments")) s->sceneAdjust = iv != 0;
@@ -149,13 +161,13 @@ int CtSettingsSave(void) {
   FILE* f = fopen(CtSettingsPath(), "w");
   if (!f) return 0;
   fprintf(f, "; Belthasar -- options. Edited by the F1 overlay; safe to edit by hand.\n\n");
-  fprintf(f, "[video]\nbackend=%s\nfullscreen=%d\nwindow_scale=%d\nscale=%s\naspect=%s\nfilter=%s\nwidescreen=%s\nsteam_margins=%d\nextra_lines_past_edge=%s\nfill_bottom_lines=%d\nscene_adjustments=%d\nrender_scale=%d\ninterpolation=%d\nart_pack=%s\nvsync=%d\ndisplay_sync=%d\nrender_driver=%s\n\n",
+  fprintf(f, "[video]\nbackend=%s\nfullscreen=%d\nwindow_scale=%d\nscale=%s\naspect=%s\nfilter=%s\nwidescreen=%s\nsteam_margins=%d\nextra_lines_past_edge=%s\nfill_bottom_lines=%d\nno_sprite_limits=%d\nscene_adjustments=%d\nrender_scale=%d\ninterpolation=%d\nart_pack=%s\nvsync=%d\ndisplay_sync=%d\nrender_driver=%s\n\n",
           s->backend == 1 ? "opengl" : s->backend == 2 ? "vulkan" : "sdl", s->fullscreen, s->windowScale,
           s->scaleMode == CT_SCALE_INTEGER ? "integer" : s->scaleMode == CT_SCALE_STRETCH ? "stretch"
           : s->scaleMode == CT_SCALE_OVERSCAN ? "overscan" : "fit",
           s->aspect == CT_ASPECT_4_3 ? "4:3" : "pixel", s->linearFilter ? "linear" : "nearest",
           s->widescreen == CT_WIDE_16_9 ? "16:9" : s->widescreen == CT_WIDE_16_10 ? "16:10" : s->widescreen == CT_WIDE_21_9 ? "21:9" : s->widescreen == CT_WIDE_DISPLAY ? "display" : "off",
-          s->wideSteamMargins, s->tallEdgeBlack ? "black" : "sides", s->fillBottomLines, s->sceneAdjust, s->renderScale, s->interpolate, s->artPack, s->vsync, s->displaySync,
+          s->wideSteamMargins, s->tallEdgeBlack ? "black" : "sides", s->fillBottomLines, s->noSpriteLimits, s->sceneAdjust, s->renderScale, s->interpolate, s->artPack, s->vsync, s->displaySync,
           s->renderDriver);
   fprintf(f, "[sound]\nvolume=%d\nmute=%d\n\n", s->volume, s->mute);
   fprintf(f, "[controls]\npad_stick=%d\n", s->padStick);
