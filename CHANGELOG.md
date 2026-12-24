@@ -64,6 +64,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   been shown, as on the cartridge; it showed "???" at once.
 
 ### Widescreen and larger pictures (options)
+- A few frames of some figures (Frog's walk among them) past the 4:3 view no longer have 8x8 pieces upside down.
 - Losing a fight with the widescreen on no longer writes outside the picture's memory, which could freeze or close the game,
   and near a room's edge the party stays on the ground where it fell.
 - A spell's figure is drawn once: Frog Squash showed a second frog beside the first and another upside down above it,

@@ -384,11 +384,8 @@ void CtObjSceneInit(uint8_t* ram, int nobj);
 uint8_t CtAnimShownFrame(int obj);
 // ...and the priority pair (`$0C00,X`, `$0C01,X`) that template's pieces took; 0 if none was written since the init.
 int CtAnimShownPrio(int obj, uint8_t* p0, uint8_t* p1);
-// The frame each record set holds (what CtFieldOamTag says) is no longer known: a snapshot was loaded.
-void CtObjRecordFramesForget(void);
-// The field's OAM mirror entry `entry` (0-127) as the last draw pass wrote it: the object, the frame its record
-// set holds and the piece. 0 = not written by an object this pass (hidden, or another writer's). move.c ctOamStage2Copy.
-int CtFieldOamTag(int entry, int* obj, int* frame, int* piece);
+// What the sprites' records hold is worked out again from the WRAM: a snapshot or a seed was loaded (draw_list.h).
+void CtObjRecordsFromImage(const uint8_t* r);
 // C0/E12A: a 24-piece sprite's staging (frame 0's chips, their DMA to VRAM word $0400, the live records). move.c.
 void CtObjStageBig(uint8_t* r, const uint8_t* rom, int romLen, int idx);
 // C0/CB0A: the live records of the object's current $0F01 (the battle epilogue's tail). move.c.

@@ -88,7 +88,6 @@ static void hdTakeFigures(CtHdFrame* h, const HdFigures* f, const CtFrameSheetOb
 void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, const CtFrameSheetObjs* side, const CtHdLines lines[2], const uint8_t* const kept[64], CtAssets* a,
                    const CtFrameMap* map, const CtFrameWindows* fw, int viewX, int viewY, int drawn, int plain) {
   static HdFigures f;
-  uint8_t done[64] = { 0 };
   int shown = drawn + side->n;
   memset(&f, 0, sizeof f);
   h->mixed = h->plainK = 0; h->w = g_fw; h->math = NULL; h->frames++;
@@ -115,27 +114,24 @@ void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, const CtFrameSheetObjs* 
   const int frameOk = plain && fit && shown <= CT_MOT_MAXSPR && !fw->bg3On && !(fw->colOn && (!fw->colObjMain || g_objSubOn));
   // The colour math of a sprite's pixel (field_window.c fieldColWindowApply): the palettes 4-7.
   const int math = fw->colObjMath && (fw->colAddSub || fw->colHalf || fw->colObjOnSub || fw->colFix[0] || fw->colFix[1] || fw->colFix[2]);
-  for (int e0 = 0; e0 < CT_HD_OAM; e0++) {
-    const int owner = fo->e[e0].owner, sheet = fo->e[e0].sheet;
-    if (owner < 0 || owner >= 64 || done[owner]) continue;
-    done[owner] = 1;
+  for (int i = 0; i < fo->nfig; i++) {
+    const CtFrameFigure* const g = &fo->fig[i]; const int sheet = g->sheet;
     if (sheet >= 0 && !CtHdHasSheet(h, sheet)) continue;
     int seen = 0, why = !frameOk ? CT_HDR_FRAME : sheet < 0 ? CT_HDR_SHEET : CT_HDR_NONE;
     uint32_t len = 0;
     const uint8_t* blob = why ? NULL : CtAssetGet(a, CT_ASSET_SPRITE, (uint32_t)sheet, &len);
     if (!why && !blob) why = CT_HDR_SHEET;
-    for (int e = e0; e < CT_HD_OAM; e++) {
+    for (int e = g->first; e < g->first + g->count; e++) {
       const CtFrameObj* q = &fo->e[e]; CtHdSprite* s = &h->s[e];
-      if (q->owner != owner) continue;
       seen |= hdOnPicture(h, s);
-      if (!why && (q->sheet != sheet || !hdIsUnit(q, blob, len, s->px))) why = CT_HDR_PIXELS;
+      if (!why && !hdIsUnit(q, blob, len, s->px)) why = CT_HDR_PIXELS;
       if (!why && math)
         for (int o = 0; o < h->n && !why; o++)               // (itself too; a figure of the sides, whose light
                                                              //  the drawer does not know, whatever its palette)
           if (h->s[o].palOf >= 4 && hdOnPicture(h, &h->s[o]) && hdOverlap(s, &h->s[o])) why = CT_HDR_MATH;
       if (!why && !CtHdArt(h, s, sheet, q->frame, q->unit, blob, len)) why = CT_HDR_ART;
     }
-    if (seen) hdSay(&f, owner, HD_IN_VIEW, why);
+    if (seen) hdSay(&f, g->obj, HD_IN_VIEW, why);
   }
   // (the sides and the extra lines: the colour pass goes over their sprites as it does the view's, and is not followed there)
   const int why0 = !frameOk ? CT_HDR_FRAME : fieldColPassOn(fw) ? CT_HDR_MATH : CT_HDR_NONE;
@@ -148,9 +144,9 @@ void fieldHdDecide(CtHdFrame* h, const CtFrameObjs* fo, const CtFrameSheetObjs* 
     if (f.why[o]) { h->refused[f.why[o]]++; continue; }
     h->figures++; h->sides += (f.in[o] & HD_IN_SIDES) != 0; h->lines += (f.in[o] & HD_IN_LINES) != 0; h->on = 1;
   }
-  for (int e = 0; e < CT_HD_OAM; e++) {
-    const int o = fo->e[e].owner;
-    if (o >= 0 && o < 64 && (f.in[o] & HD_IN_VIEW) && !f.why[o]) CtHdTake(h, &h->s[e], e);
+  for (int i = 0; i < fo->nfig; i++) {
+    const CtFrameFigure* const g = &fo->fig[i];
+    if ((f.in[g->obj] & HD_IN_VIEW) && !f.why[g->obj]) for (int e = g->first; e < g->first + g->count; e++) CtHdTake(h, &h->s[e], e);
   }
   hdTakeFigures(h, &f, side, HD_IN_SIDES);
   for (int b = 0; b < 2; b++) if (ex[b]) hdTakeFigures(ex[b], &f, lines[b].objs, HD_IN_LINES);

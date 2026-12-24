@@ -626,6 +626,7 @@ static void owObjsDecode(CtFrameObjs* fo, const World* w, uint8_t obsel, const C
   static const int kSizes[8][2] = { { 8, 16 }, { 8, 32 }, { 8, 64 }, { 16, 32 }, { 16, 64 }, { 32, 64 }, { 16, 32 }, { 16, 32 } };
   const int* sizes = kSizes[(obsel >> 5) & 7];                 // ppu.c spriteSizes
   const uint8_t* o = w->oamShow;
+  fo->nfig = 0;
   for (int r = 0; r < 8; r++) memcpy(fo->pal[r], fp->rgb[0x80 + r * 16], 16 * 3);   // (the OBJ rows, CGRAM $80-$FF)
   for (int i = 0; i < 128; i++) {
     CtFrameObj* q = &fo->e[i];
