@@ -30,7 +30,12 @@ and asked for again at every room of another size. Refused, `fieldLoad` failed, 
   return NULL. Refused, they call `fieldStop` (src/field.c), once: `ct_crash.txt`, a message box in a game with a window, exit
   code 5. It releases a 1 MB reserve first, so the message has what it needs.
 - A room that cannot be loaded for another reason takes the same way out.
-- The options' pictures (mods) still ask `malloc` and go without when refused.
+- The rule for a new block: without it, does the game still show the right room, or nearly? `CtSpare`, which may return NULL;
+  otherwise `CtNeed`. `CtSpare` serves the layers apart and the Steam margins (mods), a still backdrop (a mod), the tilemap's own
+  cells (`rovMask`), the chips a tile copy holds (`held`) and the look-ahead of the per-line tables (ct_vm.c `gAheadKeepMv`:
+  refused, it returns before `gAheadOf` is set, so the picture reads the live tables; what it had copied is its own, and is
+  copied again on the next frame). The other pictures of the options still ask `malloc` and go without.
+- A layer of a room (`sceneGrid`) stays with `CtNeed`: a room missing a whole layer misleads the player.
 - The save file: nothing on the way from the save's answer to the closed file asks `CtNeed` for a block, so a refusal leaves the
   file as it was or whole.
 - Only the main thread calls `CtNeed`: the parallel loops draw pictures and the sound's thread runs its driver; neither loads a
@@ -46,6 +51,12 @@ dialog; on Switch there is no `ct_crash.txt` (src/crash_report_nx.c), and whethe
 Private bytes, before the change: the demo over and over, 300,000 frames and 768 room changes, starts at 107 MB (102 without the
 ROM), steps up to about 135 MB in its first quarter and returns to one floor, 134,984 KB (131,368), to the end. With the
 change, 200 visits to the menu from the overworld (109,310 frames) hold 120,648 KB from the first to the last. It does not leak.
+
+## Refused and gone on
+
+`layers`, `ring`, `held` and `ahead` over the whole demo in 16:9 (the check). `margins` by hand, 4,000 frames of it: the file it
+needs comes from the player's own Steam copy. `still` was not refused in play: only `CtComposeScene` uses it, and Belthasar's map
+no longer goes through there (src/map_layers.c), except to be compared with it.
 
 ## Check
 

@@ -29,6 +29,17 @@ void* CtNeed(size_t bytes) { return needAnswer(needRefused() ? NULL : malloc(byt
 void* CtNeedZero(size_t count, size_t size) {
   return needAnswer(needRefused() ? NULL : calloc(count ? count : 1, size ? size : 1), count * size);
 }
+void* CtSpare(size_t bytes, const char* what) {
+  static const char* deny; static int read;
+  if (!read) { deny = getenv("CT_SPAREFAIL"); read = 1; }
+  if (deny && strstr(deny, what)) {
+    static const char* said[8]; int i = 0;
+    while (i < 7 && said[i] && strcmp(said[i], what)) i++;
+    if (!said[i]) { said[i] = what; printf("ctspare: %s refused\n", what); }
+    return NULL;
+  }
+  return malloc(bytes ? bytes : 1);
+}
 
 static uint32_t rd32(const uint8_t* d) {
   return (uint32_t)d[0] | ((uint32_t)d[1] << 8) | ((uint32_t)d[2] << 16) | ((uint32_t)d[3] << 24);

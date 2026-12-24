@@ -507,9 +507,11 @@ static void draw_pass(uint8_t* px, uint8_t* cov, int W, int H, int targets, uint
     // a still backdrop (a mod): drawn apart, then every canvas column takes the one stillCol gives it
     uint8_t* tp = NULL; uint8_t* tc = NULL; uint8_t* tm = NULL;
     if ((still & order_bit[i]) && W > 256) {
-      tp = (uint8_t*)CtNeed((size_t)W * H * 3); tc = (uint8_t*)CtNeedZero((size_t)W * H, 1);
-      tm = priomask ? (uint8_t*)CtNeedZero((size_t)W * H, 1) : NULL;
+      tp = (uint8_t*)CtSpare((size_t)W * H * 3, "still"); tc = (uint8_t*)CtSpare((size_t)W * H, "still");
+      tm = priomask ? (uint8_t*)CtSpare((size_t)W * H, "still") : NULL;
       if (!tp || !tc || (priomask && !tm)) { free(tp); free(tc); free(tm); tp = tc = tm = NULL; }
+      if (tc) memset(tc, 0, (size_t)W * H);
+      if (tm) memset(tm, 0, (size_t)W * H);
     }
     uint8_t* lvl = gDrawLvl;
     if (tp) gDrawLvl = NULL;                           // (the still canvas is not the screen: the copy below marks)
@@ -1241,8 +1243,9 @@ int CtFieldSceneBakeExt(void* h, const uint16_t* planes, int w, int hgt, const u
   if (!sd || !sd->meta12 || !sd->chips12 || !planes || w <= 0 || hgt <= 0) return 0;
   int W = w * 16, H = hgt * 16, n = w * hgt;
   memset(rgb, 0, (size_t)W * H * 3); memset(cov, 0, (size_t)W * H);
-  uint16_t* t = (uint16_t*)CtNeed(sizeof(uint16_t) * (size_t)n);
-  uint8_t* chips = (uint8_t*)CtNeed(768 * 64); uint8_t* pres = (uint8_t*)CtNeed(768); Meta* metas = (Meta*)CtNeed(512 * sizeof(Meta));
+  uint16_t* t = (uint16_t*)CtSpare(sizeof(uint16_t) * (size_t)n, "margins");
+  uint8_t* chips = (uint8_t*)CtSpare(768 * 64, "margins"); uint8_t* pres = (uint8_t*)CtSpare(768, "margins");
+  Meta* metas = (Meta*)CtSpare(512 * sizeof(Meta), "margins");
   if (!t || !chips || !pres || !metas) { free(t); free(chips); free(pres); free(metas); return 0; }
   memcpy(chips, sd->chips12, 768 * 64); memcpy(pres, sd->pres12, 768); memcpy(metas, sd->meta12, 512 * sizeof(Meta));
   for (int sl = 0; sl < 6; sl++)
@@ -1325,10 +1328,13 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
       if (LW <= 0 || LH <= 0) { LW = LH = 16; }
       if (sd->layW[i] != LW || sd->layH[i] != LH || !sd->layRgb[i]) {
         free(sd->layRgb[i]); free(sd->layCov[i]);
-        sd->layRgb[i] = CtNeed((size_t)LW * LH * 3); sd->layCov[i] = CtNeed((size_t)LW * LH);
+        sd->layRgb[i] = CtSpare((size_t)LW * LH * 3, "layers"); sd->layCov[i] = CtSpare((size_t)LW * LH, "layers");
         sd->layW[i] = LW; sd->layH[i] = LH;
       }
-      if (!sd->layRgb[i] || !sd->layCov[i]) return 0;
+      if (!sd->layRgb[i] || !sd->layCov[i]) {              // (none this time; the next call asks again for this one)
+        free(sd->layRgb[i]); free(sd->layCov[i]); sd->layRgb[i] = sd->layCov[i] = NULL; sd->layDirty = 1;
+        return 0;
+      }
       memset(sd->layRgb[i], 0, (size_t)LW * LH * 3); memset(sd->layCov[i], 0, (size_t)LW * LH);
       if (ordLay[i] == 2 && !sd->has_l3) continue;
       draw_layer(sd->layRgb[i], sd->layCov[i], LW, LH, L->tiles, L->lw, L->lh, L->metas, L->nmeta, L->chips, L->present,
@@ -1573,7 +1579,7 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
   for (int L = 0; L < 3; L++) {                           // the canvas pixels the cells cover (the screen's only)
     const RingOv* o = &sd->rov[L];
     if (!o->n) continue;
-    if (!sd->rovMask[L] && !(sd->rovMask[L] = (uint8_t*)CtNeed((size_t)W * H))) { sd->rov[L].n = 0; continue; }
+    if (!sd->rovMask[L] && !(sd->rovMask[L] = (uint8_t*)CtSpare((size_t)W * H, "ring"))) { sd->rov[L].n = 0; continue; }
     memset(sd->rovMask[L], 0, (size_t)W * H);
     if (o->lines) {                                       // (a line at a time: the screen, whole)
       for (int qy = 0; qy < 224; qy++)
@@ -1847,7 +1853,7 @@ int CtFieldScenePicHold(void* h, int layer, int x0, int y0, int x1, int y1, cons
         int cx = x * 2 + (k & 1), cy = y * 2 + k / 2;
         if (win && !(picInWin(cx, win[0], win[2], cmx) && picInWin(cy, win[1], win[3], cmy))) continue;
         if (!sd->held[layer]) {
-          sd->held[layer] = (uint16_t*)CtNeed((size_t)w * hh * 4 * sizeof(uint16_t));
+          sd->held[layer] = (uint16_t*)CtSpare((size_t)w * hh * 4 * sizeof(uint16_t), "held");
           if (!sd->held[layer]) return n;
           memset(sd->held[layer], 0xFF, (size_t)w * hh * 4 * sizeof(uint16_t));
         }

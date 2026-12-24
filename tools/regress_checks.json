@@ -1252,14 +1252,15 @@
         "no-memory: PASS: 0 of the refused runs left without telling",
         "no-memory: a location that is not in the data: told (exit 5)",
         "no-memory: a save over a file: written",
-        "no-memory: the save file after a refusal: 0 torn, 0 without telling"
+        "no-memory: the save file after a refusal: 0 torn, 0 without telling",
+        "no-memory: without ahead, held, layers, ring: the game goes on"
       ],
       "pin": [
         "^no-memory: "
       ],
       "tier": "full",
-      "timeout_s": 900,
-      "notes": "The system refuses a block a room, a fight or a decompression cannot do without (src/ct_need.h: CT_ALLOCFAIL=n refuses the nth): the game says so, writes ct_crash.txt and leaves with exit code 5. Until 2026-12-24 it closed with exit code 0 and no word when a room's map was refused (field_flow.c's `running = 0`), or crashed on the freed map. Refused one at a time over the demo's first rooms and its fight, plus the first three blocks of each room; then a location missing from the data (CT_LOADFAIL). The map's buffer is asked for once, at the first room, not at every room of another size. Last, a save over a file already there (Crono's room, the overworld, its menu): with each block of that run refused, the file is the old one or the new one whole.",
+      "timeout_s": 1800,
+      "notes": "The system refuses a block a room, a fight or a decompression cannot do without (src/ct_need.h: CT_ALLOCFAIL=n refuses the nth): the game says so, writes ct_crash.txt and leaves with exit code 5. Until 2026-12-24 it closed with exit code 0 and no word when a room's map was refused (field_flow.c's `running = 0`), or crashed on the freed map. Refused one at a time over the demo's first rooms and its fight, plus the first three blocks of each room; then a location missing from the data (CT_LOADFAIL). The map's buffer is asked for once, at the first room, not at every room of another size. Last, a save over a file already there (Crono's room, the overworld, its menu): with each block of that run refused, the file is the old one or the new one whole. What the game can do without (CtSpare: CT_SPAREFAIL) is refused over the whole demo in 16:9: it goes on.",
       "mutations": [
         {
           "file": "src/map_layers.c",
@@ -1296,6 +1297,18 @@
           "find": "  if (f) { fwrite(g_sram, 1, sizeof g_sram, f); fclose(f); }\n",
           "replace": "  if (f) { extern void* CtNeed(size_t); fwrite(g_sram, 1, sizeof g_sram / 2, f); fflush(f); free(CtNeed(64)); fwrite(g_sram + sizeof g_sram / 2, 1, sizeof g_sram / 2, f); fclose(f); }\n",
           "why": "a block asked for in the middle of the write: refused, the player's file is cut in half"
+        },
+        {
+          "file": "src/scene.c",
+          "find": "      if (!sd->layRgb[i] || !sd->layCov[i]) {              // (none this time; the next call asks again for this one)\n",
+          "replace": "      if (0) {\n",
+          "why": "a mod's layers drawn into a block that was refused: the game crashes over an ornament"
+        },
+        {
+          "file": "src/scene.c",
+          "find": "(uint8_t*)CtSpare((size_t)W * H, \"ring\")",
+          "replace": "(uint8_t*)CtNeed(getenv(\"CT_SPAREFAIL\") ? (size_t)-1 / 2 : (size_t)W * H)",
+          "why": "a few cells of the tilemap end the game"
         }
       ]
     },

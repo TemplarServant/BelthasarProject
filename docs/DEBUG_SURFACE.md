@@ -321,6 +321,7 @@ field_modes.c, battle_draw.c, host_world.c, world_pic.c and the rest of the host
 | `CT_CRASH_REPORT` | `0` leaves a fault to the system alone: no `ct_crash.txt`, `ct_crash.state` or `ct_crash.dmp` (src/crash_report.h). Default: on | src/crash_report.c — Belthasar.exe |
 | `CT_CRASH_SELFTEST` | `<frame>`: write through a null pointer on that frame, so the crash report can be checked (`crash-report-written-on-a-fault`) | src/field.c — Belthasar.exe |
 | `CT_ALLOCFAIL` | `<n>`: refuse the nth block asked for through src/ct_need.h; `0` counts them (`ctneed: <n>`), refusing none (`no-memory-tells-the-player`) | src/assets.c — Belthasar.exe |
+| `CT_SPAREFAIL` | `<name>[,<name>...]`: refuse what the game goes on without (`CtSpare`, src/ct_need.h): `layers`, `margins`, `ring`, `held`, `ahead`, `still`; `ctspare: <name> refused` at the first of each | src/assets.c — Belthasar.exe |
 | `CT_LOADFAIL` | `<hex location>`: that location's load fails, as if it were not in the data | src/field_load.c — Belthasar.exe |
 | `CT_MAPDBG` | `1`: say when the map's buffer is asked for (`mapcanvas:`) | src/map_layers.c — Belthasar.exe |
 | `CT_CHESTDBG` | one line per A press that reaches the TREASURE probe (C0/1DF4): the record, the flag index, the payload, the result code and the decoded message — plus one per metatile bump (C0/16DC) | src/field.c — Belthasar.exe |

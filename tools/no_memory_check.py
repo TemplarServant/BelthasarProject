@@ -8,6 +8,7 @@ cannot do without -- are counted (CT_ALLOCFAIL=0), then refused one at a time (C
 whole run and at the first blocks of every room. Each refused run must end with exit code 5, the reason on its output and
 in ct_crash.txt. Then a location that is not in the data (CT_LOADFAIL), and the map's buffer, which must be asked for once.
 Last, a run that saves over a file already there: each of its blocks refused, the file must be the old one or the new one whole.
+And what the game can do without (CtSpare), refused over the whole demo: it goes on.
 """
 import argparse
 import os
@@ -66,7 +67,28 @@ def save_check(jobs):
     print('no-memory: a save over a file: %s; %d blocks refused one at a time, %d before it was written'
           % ('written' if wrote else 'NOT WRITTEN', total, before))
     print('no-memory: the save file after a refusal: %d torn, %d without telling' % (torn, silent))
-    return wrote and total and not torn and not silent
+    return bool(wrote and total and not torn and not silent)
+
+
+# What the game goes on without (CtSpare), refused for the whole demo in a wide picture: the layers apart (a mod), the
+# tilemap's own cells, the chips a tile copy holds, the look-ahead of the per-line tables.
+SPARE = ('layers', 'ring', 'held', 'ahead')
+
+
+def spare_check(frames=11000):
+    with tempfile.TemporaryDirectory(prefix='nomem') as d:
+        ini = os.path.join(d, 's.ini')
+        with open(ini, 'w') as f:
+            f.write('[video]\nwindow_scale=1\nscale=integer\nwidescreen=16:9\ninterpolation=1\n')
+        e = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_SETTINGS=ini,
+                 CT_SPAREFAIL=','.join(SPARE), CT_OVERLAY_SHOT='%s@%d:9' % (os.path.join(d, 's.bmp'), frames))
+        r = subprocess.run([EXE, '--assets', os.path.join(ROOT, 'ct_assets.dat'), '--scene', '433', '--frames', str(frames)],
+                           cwd=d, env=e, capture_output=True, text=True, errors='replace', timeout=600)
+        there = os.path.exists(os.path.join(d, 's.bmp'))
+    said = set(re.findall(r'^ctspare: (\w+) refused', r.stdout, re.M))
+    on = r.returncode == 0 and there
+    print('no-memory: without %s: the game %s' % (', '.join(sorted(said)), 'goes on' if on else 'STOPS (exit %d)' % r.returncode))
+    return on and said == set(SPARE)
 
 
 def main():
@@ -104,7 +126,7 @@ def main():
     good = rc2 == STOP_EXIT and said in out2 and said in crash2
     print('no-memory: a location that is not in the data: %s (exit %d)' % ('told' if good else 'NOT TOLD', rc2))
     print('no-memory: %d blocks refused one at a time, of %d' % (len(points), total))
-    safe = save_check(a.jobs)
+    safe = save_check(a.jobs) & spare_check()
     return 0 if safe and not bad and good and rc == 0 and not crash and buffers == 1 else 1
 
 

@@ -2271,7 +2271,7 @@ void CtSceneHdmaAheadFrame(CtScene* sc) {
   gAheadMem.s[0x00F6] = 0; gAheadMem.s[0x00F7] = 0;          //   (and C2/8555's mapping of it)
   if (ctAheadStatics(NULL, 0) > sizeof gAheadKeep) return;
   ctAheadStatics(gAheadKeep, 1);
-  if (!gAheadKeepMv) gAheadKeepMv = (uint8_t*)CtNeed(CtVmMoveStatics(NULL, 0));
+  if (!gAheadKeepMv) gAheadKeepMv = (uint8_t*)CtSpare(CtVmMoveStatics(NULL, 0), "ahead");
   if (!gAheadKeepMv) return;
   CtVmMoveStatics(gAheadKeepMv, 1);
   CtVramSinkFn vs = g_ctVramSink; g_ctVramSink = NULL;
