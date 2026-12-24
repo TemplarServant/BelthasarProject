@@ -144,8 +144,8 @@ replace `CtFrameObjs`; an entry's `owner`, `sheet`, `frame` and `unit` become a 
 | Step | What moves | Proof, with the checks that exist |
 |---|---|---|
 | 1. Record the field's list; a debug check rebuilds the mirror from it. **In** (2026-12-23), sec. 6 | nothing reads it | the new checks `field-draw-list-*` (sec. 3 item 1's comparison, on the port's own pass, every frame); `sweepdraw-b271-gate`, `sweepstage2-oam-copy`, `field-oam-party-walk-game-vs-cartridge`, `vmdiff-oam-lockstep` unchanged |
-| 2. **In** (2026-12-23), sec. 8. The field's identity from the list: the tag table goes; `fieldHdDecide` and `CT_IDCHECK` take a figure as one record and its entries as a range | who an entry belongs to | `field-sprite-ids-*` (4), `field-hd-art-*` (3), `art-pack-lands-pixel-by-pixel`, `art-pack-own-colours-*`, `field-motion-owners-explain-the-attract-motion`, `field-native-frames-between-*`; `tools/port_ab.py` over the attract, 0 differ |
-| 3. The fight's builder records its list; the pieces take their entries by (combatant, kind, position in the run) instead of by place | the matching at field_bpieces_oam.c:187 | `battle-pieces-vs-built-oam-through-vram-and-cgram`, `battle-pieces-marle-heal-*`, `battle-pieces-roly-dissolve-*`, `battle-oam-builder-on-the-cartridges-wram-vs-oracle`, `battle-motion-owners-explain-the-fight`; `CT_BATTLE_PIECES_SRCTRACE=1`: the same pieces switched, none kept that was not |
+| 2. **In** (2026-12-23), sec. 9. The field's identity from the list: the tag table goes; `fieldHdDecide` and `CT_IDCHECK` take a figure as one record and its entries as a range | who an entry belongs to | `field-sprite-ids-*` (4), `field-hd-art-*` (3), `art-pack-lands-pixel-by-pixel`, `art-pack-own-colours-*`, `field-motion-owners-explain-the-attract-motion`, `field-native-frames-between-*`; `tools/port_ab.py` over the attract, 0 differ |
+| 3. The fight's builder records its list; the pieces take their entries by (combatant, kind, position in the run) instead of by place. **In** (2026-12-23), sec. 8 | the matching at field_bpieces_oam.c:187 | `battle-pieces-vs-built-oam-through-vram-and-cgram`, `battle-pieces-marle-heal-*`, `battle-pieces-roly-dissolve-*`, `battle-oam-builder-on-the-cartridges-wram-vs-oracle`, `battle-motion-owners-explain-the-fight`; `CT_BATTLE_PIECES_SRCTRACE=1`: the same pieces switched, none kept that was not |
 | 4. "Does the ROM draw this one?" from the list, for the widescreen's sides | src/field_flow.c:359 | `wide-side-object-keeps-its-halves-priorities`, `wide-side-scenes-*` (4), `wide-side-colours` |
 
 Each is one PR and leaves the picture as it is. Step 1 can go first and alone; 2 and 3 do not depend on each other. Step 4 is
@@ -230,17 +230,61 @@ a cell off the picture (x -134, y 236; x -247) that the painter does not record,
 The figure itself (`first`, `count`) also comes from the list; that branch finds it by looking for runs of one sheet and frame
 with the units counting down.
 
+The afterimage and the status icon, which no fight above drew, are in sec. 8's runs.
+
+## 8. Step 3: the fight's list (2026-12-23)
+
+`src/fight_list.c`. `CtBattleOamBuild` begins the list where it parks the mirror and records a run at each of its copy loops:
+the combatant, the kind (the tag's), which of its runs of that kind, the first entry and the count. The run number is an effect
+object's row of the matrix `$A3DF` (a combatant can hold several) or an afterimage's copy (four, the newest first). battle.c, which keeps
+the image, moves the list with it: 16 on under a cloud, and shipped when the NMI ships.
+
+The painter says what each piece is in the same words (`CtBattlePieceKeys`, an array beside the pieces, like their classes: neither
+`CtFramePiece` nor the compose changed). The place in the run is the ROM loop's own number: the cell of an effect's frame, the
+unit of a PC's or an enemy's layout, the digit's column of the row of four (the builder does not lay the leading blanks; MISS is columns
+2 and 3).
+
+`CT_FIGHTLISTCHECK=1` compares, piece by piece, the entry the list names with the one found by place; it also reads the list
+against the builder's tags and looks for a shown entry no run covers.
+
+| run (tools/fight_list_check.py) | pictures | pieces | another entry | what it brings |
+|---|---|---|---|---|
+| the attract demo's three fights | 1,570 | 53,180 | 0 | 464 pieces of afterimage, 4,096 of the cloud |
+| the Dragon Tank (scene 01C), its whole fight | 5,386 | 221,934 | 0 | effect cells off the picture |
+| the nuns, every hit putting to sleep | 2,562 | 64,552 | 0 | 1,571 status icons |
+| `l1df_lost`, A pressed | 2,457 | 82,875 | 0 | 288 pieces of afterimage, bracket and hand |
+| `forest_wait_ambush_active`, A pressed | 1,370 | 19,130 | 0 | a corpse's dissolve |
+| `m81_nuns_lake`, A pressed | 3,562 | 82,486 | 0 | |
+
+No piece was missing from the list, no run held an entry another had laid, and no shown entry was outside it.
+
+An effect cell counted among the painted ones, without its number, names the wrong entry for 24 pieces on 12 pictures of the
+Dragon Tank's fight and for none in the attract: sec. 7's legs 26 and 35, met here from a recipe.
+
+### 8.1 The switch
+
+`CtBattlePiecesFromOam` takes a piece's entry from the list. The search by place is left in `CT_FIGHTLISTCHECK` alone. A piece the list
+does not name keeps the painter's pixels, as one with no entry at its place did: none on any run above. `frame` is still the
+tile upload's (sec. 7): the painter sets it as before.
+
+Against the build before the list: `tools/port_ab.py` over the attract, 4,546 pictures, 0 differ; with `--mods`, 601
+pictures, 0 differ; the `CT_BATTLE_PIECES_SRCTRACE=1` lines (which pieces are switched, which kept) are the same byte for byte on
+the attract, the Dragon Tank, `forest_wait_ambush_active`, `m81_nuns_lake` with and without the forced sleep, and `l1df_lost`.
+
+**The status icon's tiles.** It stays the painter's (battle_oam_build.md sec. 8: not measured, for want of a fight that draws one).
+The nuns' fight with every hit putting to sleep draws them: with `CT_BATTLE_PIECES_OAMALL=1`, 409 icons on 1,562 pictures, 0 with a
+pixel, a colour, a palette or a priority unlike the painter's. So its names are in the image. Not switched here.
+
 ## Not measured
 
-- Step 3 on the afterimage and on the status icon: no fight above drew one. Nor on the route's legs after 41, nor on GATO's six
-  cases of tools/battle_pieces_cmp.py.
+- The list on the route's legs after 41, and on GATO's six cases of tools/battle_pieces_cmp.py.
 
 - An overflow of a run on the cartridge: none was met, so what it draws is read from the listing only.
 - The fight's cursor past entry 127 (`$902D / $8E2D` past `$200`): the most seen on screen was 51 entries, the highest index 55.
 - The route past leg 103, whose states this clone does not have, and the middle of the legs before it (only their first frames
   were counted).
 
-## 8. Step 2: the ids come from the list
+## 9. Step 2: the ids come from the list
 
 The tag table (`CtFieldOamTag`) is gone. `CtFieldDraw` also says whose sheet the records show (`by`) and the first entry's unit;
 `fieldFrameObjsFill` gives each entry its ids from there and lists the figures (`CtFrameObjs.fig`: object, sheet, a run of
