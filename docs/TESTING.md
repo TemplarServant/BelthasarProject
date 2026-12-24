@@ -1378,6 +1378,12 @@ compares the header's cells: the decode (`C0/0316`) comes before obj0's slot 1 (
 grades the call a fight's return makes (`C0/0316`): leg 137v's script leaves `$0BE0` = 17 before the Mother Brain's fight,
 and the return stores the header's 00 over it. disasm/notes/battle_forest_return.md.
 
+### leg-window-op-d5-equips-with-no-dump-vs-cartridge (`tools/leg_window_cmp.py op-d5-frog-takes-the-masamune-no-dump op-d5-blackbird-takes-the-equipment-no-dump`)
+
+Op D5 in its only two scenes, the port with no ROM (CT_NO_ROM=1; `no_rom` in a window): the bag whole and the seven sheets,
+step by step against the cartridge. The rest of the windows run with the dump beside ct_assets.dat, where a table missing from
+the container is read from the ROM and nothing shows. disasm/notes/field_party_gate_family.md.
+
 ### leg-window-hazard-wrap-vs-cartridge (`tools/leg_window_cmp.py hazard-wrap`)
 
 A WINDOW of a playthrough leg: where the legs grade the bytes that say the story went the same way, a window grades one

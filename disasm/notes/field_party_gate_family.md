@@ -178,6 +178,19 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
   Both arms end in C2/8D1C (max HP) with REP #30 left on, so the gate's STA $C1 is 16-bit: `wide`.
   ```
 
+* **Op D5 with no dump** (MEASURED 2026-12-24, `tools/leg_window_cmp.py`, windows `op-d5-*-no-dump`, port with CT_NO_ROM=1
+  against the cartridge). Two scripts hold the op: 0A3 @006E `D5 04 3D` (Frog, the Masamune) and 173 @0612-062A `D5 01..05 00`
+  (the Blackbird; each behind a `D2`, so only for who is in the party). C2:894F and C2:8DDF were read from the ROM image and
+  `ct_assets.dat` holds neither, so from 0.25.0 to 0.37.0 a player's port read 0 for both:
+  - 0A3: the Masamune went to the sheet's byte +0, the character's number (04 -> 3D), and the number to the bag as an item 04.
+    The old sword stayed in Frog's hand and the Masamune was nowhere. The menu picks the attack formula by the number's low three
+    bits (C2/91DB): Ayla's, 41 where the cartridge has 69. Loc 049 (Cyrus's grave, @010E `BD 48 69 27 7E 0E C7 0E CB 3D 4A 69 27
+    7E 42`) writes the true Masamune into the sheet whatever it holds.
+  - 173: nobody lost their equipment, and the number of each one present became 00. The menu then counts their attack as
+    Crono's (Ayla 90 for 151 on leg 131's sheets), and C1/FABE no longer raises Ayla's fists with her level.
+  - Nothing writes a sheet's number back, and the sheets are in the save (`save_write.md`): a save made after keeps it.
+  Both tables are in `src/move.c` now.
+
 * `src/move.c`, above `int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,`:
 
   ```

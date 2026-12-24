@@ -629,6 +629,11 @@ static void ctVmC2_87D5(uint8_t* r) {
   r[BR_INVENTORY_COUNT + x] = (uint8_t)n;                            // 87CD STA $2500,X
 }
 
+// C2:894F, the sheet offset of each class (weapon, armor, helmet, accessory), and C2:8DDF, the empty id of each. In the
+// source, as the shop's 894F is: ct_assets.dat holds neither, and with no dump beside it they read 0.
+static const uint8_t kC2EquipSheetOff[4] = { 0x29, 0x28, 0x27, 0x2A };
+static const uint8_t kC2EquipEmptyId[4]  = { 0x00, 0x5A, 0x7B, 0x94 };
+
 // C2/8D8F (leaf 10, op 0xD5 `D5 pc item`): equip. Item 0 empties the PC's four slots (C2:8DDF; Ayla keeps her weapon,
 // 8DB3); any other item goes to the slot C2/8881 finds, the old one into the bag (C2/8791), the new one out (C2/87D5).
 // Both arms end in C2/8D1C with REP #30 left on, so the gate's STA $C1 is 16-bit: `wide`. field_party_gate_family.md.
@@ -642,7 +647,7 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
     int k = (rec == 0x2790) ? 1 : 0;                     // 8DA7 STZ $CC / 8DB3 CMP #2790 / 8DB8 INC $CC
     r[FV_C2_EQUIP_SHEET_PTR] = (uint8_t)rec; r[FV_C2_EQUIP_SHEET_PTR + 1] = (uint8_t)(rec >> 8);       // 8DB1 STA $C3
     for (; k < 4; k++)                                   // 8DBA-8DD8
-      r[(rec + (ok ? MR(0x2894F + k) : 0)) & 0xFFFF] = ok ? MR(0x28DDF + k) : 0;   // 8DBC / 8DC9 / 8DCD STA $0000,Y
+      r[(rec + kC2EquipSheetOff[k]) & 0xFFFF] = kC2EquipEmptyId[k];   // 8DBC / 8DC9 / 8DCD STA $0000,Y
     r[FV_C2_ITEM_CLASS] = 0x04; r[FV_C2_ITEM_CLASS + 1] = 0x00;
     ctVmC28D1C(r, rec);                                  // 8DDA LDY $C3 / 8DDC JMP C2/8D1C
     return r[rec + 3] | (r[rec + 4] << 8);
@@ -653,7 +658,7 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
   r[FV_C2_ITEM_CLASS] = (uint8_t)x; r[FV_C2_ITEM_CLASS + 1] = 0x00;              // 889D TXA / STA $04CC / STZ $04CD
   if (x >= 4) return 0x0004;                             // 8DE6 LDX $CC / CPX #0004 / BCS ->8E1D (A = 8881's TXA)
   r[FV_C2_EQUIP_SHEET_PTR] = (uint8_t)rec; r[FV_C2_EQUIP_SHEET_PTR + 1] = (uint8_t)(rec >> 8);         // 8DF5 STA $C3
-  int slot = (rec + MR(0x2894F + x)) & 0xFFFF;           // 8DF7 LDA $C2894F,X / ADC $C3 / TAX
+  int slot = (rec + kC2EquipSheetOff[x]) & 0xFFFF;       // 8DF7 LDA $C2894F,X / ADC $C3 / TAX
   r[FV_C2_ITEM_ID] = r[slot];                                   // 8E04 LDA $0000,X / 8E07 STA $C9
   ctVmC2_8791(r);                                        // 8E09 JSR C2/8791
   r[FV_C2_ITEM_ID] = r[FV_C2_EQUIP_NEW_ITEM];                                 // 8E0C LDA $C5 / 8E0E STA $C9
