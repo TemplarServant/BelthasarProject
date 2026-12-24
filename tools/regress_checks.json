@@ -53195,6 +53195,87 @@
       ]
     },
     {
+      "name": "touch-buttons-and-a-notice-over-the-picture",
+      "argv": [
+        "python",
+        "tools/touch_draw_check.py"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "touch: wide, nothing pressed, opacity 45: 0 px off their colour, 0 px off the buttons, every border and label there",
+        "touch: wide, A, L, START and up-right pressed, opacity 45: 0 px off their colour, 0 px off the buttons, every border and label there",
+        "touch: wide, B, X, Y, R, SELECT and left pressed, opacity 100: 0 px off their colour, 0 px off the buttons, every border and label there",
+        "touch: wide, a notice: 0 px off its colour, 0 px off its box, its text there",
+        "touch: wide, a notice over the buttons: 0 px off its colour, 0 px off its box, its text there",
+        "touch: tall, nothing pressed, opacity 45: 0 px off their colour, 0 px off the buttons, every border and label there",
+        "touch: tall, A, L, START and up-right pressed, opacity 45: 0 px off their colour, 0 px off the buttons, every border and label there",
+        "touch: tall, B, X, Y, R, SELECT and left pressed, opacity 100: 0 px off their colour, 0 px off the buttons, every border and label there",
+        "touch: tall, a notice: 0 px off its colour, 0 px off its box, its text there",
+        "touch: tall, a notice over the buttons: 0 px off its colour, 0 px off its box, its text there"
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "the touch buttons (at rest, pressed, at 45 and 100 % opacity) and a notice with and without them, on a wide and a tall screen: each shape's inside is its colour over the same frame without it, within 5 a channel, borders and labels are there, and nothing else of the picture changes (a build with Dear ImGui)",
+      "mutations": [
+        {
+          "file": "src/touchpad.c",
+          "find": "  float mx = W * 0.04f, my = H * 0.05f;",
+          "replace": "  float mx = W * 0.05f, my = H * 0.05f;",
+          "why": "where the buttons are (touchpad.h)."
+        },
+        {
+          "file": "src/touchpad.c",
+          "find": "  float s = (W < H ? W : H) *",
+          "replace": "  float s = H *",
+          "why": "the short side is the unit: only a tall screen tells."
+        },
+        {
+          "file": "src/touchpad.c",
+          "find": "d->c[i].pressed = (held & d->c[i].mask) != 0;",
+          "replace": "d->c[i].pressed = 0;",
+          "why": "a pressed button is lit."
+        },
+        {
+          "file": "src/overlay.cpp",
+          "find": "int on = (d->dpadDirs >> arm[k].btn) & 1;",
+          "replace": "int on = d->dpadDirs != 0;",
+          "why": "the d-pad lights the held directions' arms alone."
+        },
+        {
+          "file": "src/overlay.cpp",
+          "find": "  float a = d->alpha;",
+          "replace": "  float a = 0.45f; (void)d->alpha;",
+          "why": "the opacity is the player's."
+        },
+        {
+          "file": "src/overlay.cpp",
+          "find": "      dl->AddRect(p0, p1, edge, c->h / 2, 0, 2.0f);\n",
+          "replace": "",
+          "why": "the border."
+        },
+        {
+          "file": "src/overlay.cpp",
+          "find": "c->pressed ? textOn : text, c->label);",
+          "replace": "c->pressed ? textOn : text, \"\");",
+          "why": "the labels."
+        },
+        {
+          "file": "src/overlay.cpp",
+          "find": "  if (p) touchDraw(pad);\n  if (t) noticeDraw(notice);\n",
+          "replace": "  if (t) noticeDraw(notice);\n  if (p) touchDraw(pad);\n",
+          "why": "a notice is over the buttons."
+        },
+        {
+          "file": "src/overlay.cpp",
+          "find": "  if (p) touchDraw(pad);\n",
+          "replace": "  if (p && !t) touchDraw(pad);\n",
+          "why": "both show at once."
+        }
+      ]
+    },
+    {
       "name": "options-overscan-scale-cuts-only-the-empty-lines",
       "tier": "quick",
       "argv": [
