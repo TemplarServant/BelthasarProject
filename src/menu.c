@@ -982,7 +982,7 @@ int CtMenuItemTabMask(const uint8_t* rom, long romLen, const uint8_t* mem, int a
 }
 // C2/9137 on a sheet whose working copy C2/8820 just re-took: C2/916E's eleven derived bytes to +0x36..+0x40 and its
 // clamped current HP to +3 (no C2/813C: the HP bar's scale is not this routine's).
-static void mSheet9137(uint8_t* sh) {
+void CtMenuSheetRecalc(uint8_t* sh) {
   uint8_t d[11]; CtMenuRecalcDerived(sh, d);
   for (int i = 0; i < 7; i++) sh[0x36 + i] = d[i];
   sh[0x3D] = d[7]; sh[0x3E] = d[8]; sh[0x3F] = d[9]; sh[0x40] = d[10];
@@ -1003,7 +1003,7 @@ void CtMenuItemTabApply(const uint8_t* rom, long romLen, uint8_t* mem, int tgtSl
   sh[o] = (uint8_t)(w & 0xFF); sh[o + 1] = (uint8_t)((w >> 8) & 0xFF);
   int b = 0x2F + CtRomByte(rom, 0x400000L, (long)(0x2B315L + x));
   if (sh[b] < 0x63) sh[b]++;                                           // C2/B303-B30B
-  mSheet9137(sh);                                                      // C2/B30E JSR C2/8820 / C2/B311 JSR C2/9137
+  CtMenuSheetRecalc(sh);                                                      // C2/B30E JSR C2/8820 / C2/B311 JSR C2/9137
 }
 
 // The pick's store of $0DBF, C2/8ECC's first operand: C2/B17F stores B2 for an HP item and 8A without, the Power Meal's
