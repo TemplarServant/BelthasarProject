@@ -95,14 +95,14 @@ static int pastEdge(const CtFrameEdge* e, int x, int y) {
 }
 void CtTileIdCheck(const CtMapLayers* m, const CtFrameMap* map, int frameNo, int loc, int viewX, const int box[4]) {
   if (!map->rgb || map->W != m->W || map->H != m->H) return;
-  static uint8_t chr[3][768 * 64]; static uint8_t have[3][768]; static int32_t of[3][768];   // the characters as their packets have them, and whose
+  static uint8_t chr[3][1024 * 64]; static uint8_t have[3][1024]; static int32_t of[3][1024];   // the characters as their packets have them, and whose
   CtMapLayers r = *m;
   frames++;
   for (int L = 0; L < 3; L++) {
     if (!m->grid[L]) continue;
     r.chr[L] = chr[L];
     if (L == 1 && m->grid[0]) { r.chr[1] = chr[0]; memcpy(have[1], have[0], 768); continue; }   // (BG1's)
-    for (int c = 0; c < (L == 2 ? 256 : 768); c++) {
+    for (int c = 0; c < (L == 2 ? 1024 : 768); c++) {
       const int32_t id = CtMapCellId(m, L, CT_CELL_ON | (uint32_t)c);
       if (id == CT_TILE_NONE) have[L][c] = 2;
       else if (of[L][c] != id + 1) have[L][c] = (uint8_t)resource(id, L == 2 ? 2 : 4, chr[L] + c * 64);
