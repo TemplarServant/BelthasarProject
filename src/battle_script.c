@@ -342,12 +342,8 @@ static void battleAscQuarterGoal(int lx, int ly, int* gx, int* gy) {
 // speed*delta/dominant, through an 8.8 accumulator seeded 0x80. Every arm restarts the rate countdown at 1 (`STA
 // $A2EB,Y` C1/6A04; effect object `$A2F6,Y` C1/6AB5 / C1/6C73), and a combatant's arm turns it to face its way:
 // `$96DB,Y = C0/F700[$DB]` (C1/51A6 ops 11/12, C1/6380 98/99/9A/9B). sequence_table.md.
-// C1/5024-503F: on track 4 the slide ops arm the movers of every combatant of the list $A018 and leave by C1/512C (no
-// park). g_ascMvFree: 1 = this track's slide runs free. battle_enemy_anim_script.md.
-static uint8_t g_ascMvFree[16];
 static void battleAscSlideArm(CtBattleHost* h, int t, int gx, int gy) {
   int lx, ly; battleAscGetPos(h, t, &lx, &ly);
-  g_ascMvFree[t] = 0;
   h->ascMvN[t] = battleSlideArmSteps(lx, ly, gx, gy, h->ascSpeed[t], &h->ascStepX[t], &h->ascStepY[t]);
   h->ascMvDone[t] = 0;                                 // $A19D / $A1E0 := 0 (C1/63A1 / C1/64E8)
   h->ascAccX[t] = 0; h->ascAccY[t] = 0;                // C1/63C9 `STA $A8D4,Y / STA $A8FA,Y` (A = 0)
@@ -560,7 +556,6 @@ void battleAscArm(CtBattleHost* h, int sel, int isTech, int isPcSide) {
     h->ascAccX[t] = 0x80; h->ascAccY[t] = 0x80; h->ascScrX[t] = 0; h->ascScrY[t] = 0; h->ascHead[t] = 0;
     h->ascFwdN[t] = 0; h->ascFwdAcc[t] = 0; h->ascFwdDone[t] = 0; h->ascFwdOp[t] = 0; h->ascFwdX[t] = 0; h->ascFwdY[t] = 0;
     h->ascHopOn[t] = 0; h->ascMv90[t] = -1; h->ascWalkOn[t] = 0; h->ascMvOn[t] = 0; h->ascParkLen[t] = 0;
-    g_ascMvFree[t] = 0;
     h->ascMvDone[t] = 0; h->ascMvTicked[t] = 0; h->ascFwdOn[t] = 0;
   }
   for (int k = 0; k < 3; k++) { h->ascHomeX[k] = 0; h->ascHomeY[k] = 0; }
@@ -655,6 +650,26 @@ static int battleAscCmbs(const CtBattleHost* h, int t, int* out) {
   if (t < 4 && t != 4) { int c = h->ascRole[t]; if (c >= 0 && c < 11) out[n++] = c; }
   if (t == 4) for (int i = 0; i < 11; i++) { int c = h->mem[BR_ACTION_ROLES + 4 + i]; if (c & 0x80) break; if (c < 11) out[n++] = c; }
   return n;
+}
+// Ops 10 / 11 / 12 on track 4 (C1/4FF7 `CMP #04` -> C1/5024-503F): C1/5135 arms the mover of every combatant of the
+// $A018 list, each from its own foot and at its own speed, whatever its mover was doing; then C1/512C advances: no park, the
+// next op runs while they go. The slides are the combatants', mode 0 of the service CF/EFAF (battleCmbMode4Frame), and
+// outlive the track. battle_enemy_anim_script.md, "op 12 on track 4".
+static void battleAscSlideArmList(CtBattleHost* h, int gx, int gy) {
+  uint8_t* s = h->mem;
+  int cs[11], nc = battleAscCmbs(h, 4, cs);
+  for (int i = 0; i < nc; i++) {
+    int c = cs[i], x2 = 2 * c, sx = 0, sy = 0;
+    int lx = BT_LIVEX(h, c) & 0xFF, ly = BT_LIVEY(h, c) & 0xFF;
+    s[BR_MOVER_BASE_X + c] = (uint8_t)lx; s[BR_MOVER_BASE_Y + c] = (uint8_t)ly;                   // C1/5137-5144
+    s[0xABEB + c] = (uint8_t)battleSlideArmSteps(lx, ly, gx, gy, s[BR_MOVER_SPEED + c], &sx, &sy);   // C1/5151-51A3
+    battleAscSetFacing(h, c, ctBattleFaceTab[battleAtan2(lx, ly, gx, gy) & 0xFF]);                // C1/51A8-51AF
+    s[BR_MOVER_GOAL_X + c] = (uint8_t)gx; s[BR_MOVER_GOAL_Y + c] = (uint8_t)gy;                   // C1/51B2-51BB
+    s[BR_MOVER_RATE_COUNT + c] = 1; s[BR_MOVER_DONE + c] = 0; s[BR_MOVER_MODE + c] = 0;           // C1/51BE-51C7
+    wr16(s, 0xA888 + x2, (unsigned)sx & 0xFFFF); wr16(s, 0xA8AE + x2, (unsigned)sy & 0xFFFF);     // C1/51D2-51DB
+    wr16(s, BR_MOVER_SLIDE_X + x2, 0); wr16(s, BR_MOVER_SLIDE_Y + x2, 0);                         // C1/51DE-51E2
+    s[BR_MOVER_LIVE + c] = 1;                                                                     // C1/51E8-51EA
+  }
 }
 // $A4A4 / $A4AF, the combatant's draw offsets (signed): CF/EAE3 and CF/EAF8 add them to the cells' $1D0C / $1D23 -- the
 // cells only, never the ground shadow (CF/EA8A reads the bare foot). The renderer reads the X one from WRAM and the Y one
@@ -892,8 +907,21 @@ static void battleCmbMode4Frame(CtBattleHost* h) {
         battleAscOffsetMirror(h, c);
         continue;
       }
+      if (mode == 0) {                                                       // CF/F03E: a slide of a track-4 op 10 / 11 / 12
+        if (s[BR_MOVER_DONE + c]) continue;                                  // CF/F040-F043
+        if (s[0xABEB + c]) {                                                 // CF/F045-F048 (a zero count: done at once)
+          int x2 = c * 2;
+          wr16(s, BR_MOVER_SLIDE_X + x2, (rd16(s, 0xA888 + x2) + rd16(s, BR_MOVER_SLIDE_X + x2)) & 0xFFFF);   // CF/F04E-F054
+          wr16(s, BR_MOVER_SLIDE_Y + x2, (rd16(s, 0xA8AE + x2) + rd16(s, BR_MOVER_SLIDE_Y + x2)) & 0xFFFF);   // CF/F058-F05E
+          BT_LIVEX(h, c) = s[BR_FOOT_X + c] = (uint8_t)(s[BR_MOVER_SLIDE_X + 1 + x2] + s[BR_MOVER_BASE_X + c]);   // CF/F069-F06F
+          BT_LIVEY(h, c) = s[BR_FOOT_Y + c] = (uint8_t)(s[BR_MOVER_SLIDE_Y + 1 + x2] + s[BR_MOVER_BASE_Y + c]);   // CF/F073-F079
+          if (--s[0xABEB + c]) continue;                                     // CF/F07C-F07F
+        }
+        s[BR_MOVER_DONE + c] = 1;                                            // CF/F081-F083 ($A337 stays set)
+        continue;
+      }
       if (mode == 7) { battleCmbMode7(h, c); continue; }                   // CF/F405: op 15's homing turn
-      if (mode != 4) continue;                                               // CF/EFE1-EFE6 (modes 0-2 live in the port's fields)
+      if (mode != 4) continue;                                               // CF/EFE1-EFE6 (modes 1 and 2, and a track's own mode 0, live in the port's fields)
     }
     int x2 = c * 2, x4 = c * 4;
     if (s[BR_HOP_PHASE + x2]) {                                                    // CF/F23D-F242
@@ -1247,7 +1275,7 @@ static void battleFxPalCycleService(CtBattleHost* h) {
 static void battleAscMoverFrame(CtBattleHost* h, int rel, int tr) {
   for (int t = 0; t < 16; t++) {
     h->ascMvTicked[t] = 0;
-    if (!h->ascLive[t] && !g_ascMvFree[t]) continue;                // (a free slide is the combatant's, not the track's: it outlives it)
+    if (!h->ascLive[t]) continue;
     if (h->ascMvOn[t] || h->ascMvN[t] > 0) {                        // a slide: CF/F03E / CF/F087 | CF/F4B2 / CF/F503
       if (--h->ascDiv[t] > 0) continue;                             //   the divider (CF/EFC9 / CF/EFF9)
       h->ascDiv[t] = (h->ascRate[t] > 0) ? h->ascRate[t] : 1;       //   reload from $A2FE / $A309
@@ -1772,6 +1800,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       h->ascMv90[t] = -1;
       h->mem[BR_RESOLVED_POINT_X] = (uint8_t)gx; h->mem[BR_RESOLVED_POINT_Y] = (uint8_t)gy;   // C1/4FD1-4FDA / C1/6730-6739: the pair, as a resolve's
       if (op == 0x9D) battleAscQuarterGoal(lx, ly, &gx, &gy);    // C1/62E4-62EF / C1/6425-6430 -> C1/6549
+      if (op == 0x11 && t == 4) { battleAscSlideArmList(h, gx, gy); break; }
       battleAscSlideArm(h, t, gx, gy);
       if (op == 0x9D) h->ascMvN[t] = (h->ascMvN[t] * 4) & 0xFF;  // C1/6319-6329 / C1/645B-646B: the count x 4
       if (op == 0x11 && t >= 8) {                                // C1/50C2 `STA $A5B5,Y`: the 11/12 arm keeps the
@@ -1852,6 +1881,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       gx = a1; gy = a2;
       h->mem[BR_RESOLVED_POINT_X] = (uint8_t)gx; h->mem[BR_RESOLVED_POINT_Y] = (uint8_t)gy;   // C1/4FC2 / C1/4FC8
       h->ascMv90[t] = -1;                                        // (op 10 stores no $90 either: C1/4FBF)
+      if (t == 4) { battleAscSlideArmList(h, gx, gy); break; }
       battleAscSlideArm(h, t, gx, gy);
       if (t >= 8) { h->ascHead[t] = battleAtan2(lx, ly, gx, gy) & 0xFF; battleAscHeadMirror(h, t); }   // C1/50C2: the bearing as its heading ($A5B5,Y)
       h->ascHopOn[t] = 0;
@@ -1866,6 +1896,11 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
       h->ascMv90[t] = (op == 0x12) ? -1 : a1;
       if (op != 0x12) h->ascScr90 = a1;
       if (battleAscResolve(h, t, mode, &gx, &gy)) {
+        if (op == 0x12 && t == 4) {
+          battleAscSlideArmList(h, gx, gy);
+          if (tr) fprintf(stderr, "asc f%d rel=%d t4 SLIDE-LIST ->(%d,%d)\n", h->frames, rel, gx, gy);
+          break;
+        }
         int lx, ly; battleAscGetPos(h, t, &lx, &ly);
         if (op == 0x9C) battleAscQuarterGoal(lx, ly, &gx, &gy);  // C1/62E4-62EF / C1/6425-6430 -> C1/6549
         battleAscSlideArm(h, t, gx, gy);
@@ -1875,12 +1910,7 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
         else battleAscHopArm(h, t, lx, ly, gx, gy, a1, op == 0x9A);
         if (tr) fprintf(stderr, "asc f%d rel=%d t%d SLIDE (%d,%d)->(%d,%d) speed=%d n=%d\n",
                         h->frames, rel, t, lx, ly, gx, gy, h->ascSpeed[t], h->ascMvN[t]);
-        // Op 12 on track 4 (C1/4FF7 `CMP #04` -> C1/5024-503F, then C1/512C): no park -- the next op runs while the mover
-        // goes on. MEASURED, the rule's cartridge, playthrough leg 114, action AB: track 4's `12 2B` then `1B 2B` lands
-        // at f55429 (C1:564D) with cmb9's y still stepping (CF:F07C, 40 frames); its `06 07` at f55462, the parked
-        // track 3's at f55502. The port parked track 4 too: cmb9's window 40 frames late.
-        if (op == 0x12 && t == 4) g_ascMvFree[t] = 1;
-        else { h->ascMvOn[t] = 1; h->ascParkLen[t] = len; (*adv) = 0; }   // parked on the op, $A3A9 := its length
+        h->ascMvOn[t] = 1; h->ascParkLen[t] = len; (*adv) = 0;    // parked on the op, $A3A9 := its length
         // No step on the arm frame: the first step is the mover's next tick.
       }
       break; }
@@ -2142,12 +2172,12 @@ static void battleAscOp(CtBattleHost* h, int rel, int t, const uint8_t* rom, lon
     case 0x71: if (t >= 8) h->mem[BR_FX_OBJ_SHOWN + (t - 8)] = 0; break;
     case 0x73: case 0x74: {
       uint8_t* m = h->mem;
-      int o = h->mem[BR_ASC_TRACK_OBJECT], x = (a1 < 16) ? h->ascRole[a1] : -1;   // C1/6063-606A `LDA $A014,X`
-      if (t >= 8) o = t - 8;
-      if (x < 0) x = 0xFF;
+      int o = h->mem[BR_ASC_TRACK_OBJECT], x = battleAscRoleOf(h, a1);     // C1/6063-606A `LDA $A014,X`: up to role 08, the
+      if (t >= 8) o = t - 8;                                               //   sixth victim (ascRole stops at the fifth)
+      if (x < 0) x = 0xFF;                                                 // (a role nobody fills, stored as it is)
       m[BR_FX_OBJ_ORDER_COMBATANT + (o & 0xFF)] = (uint8_t)x;                           // C1/606C-6074
-      int idx = (o * 11 + x) & 0xFFFF;                               // C1/6077-6083 (C1/0089)
-      if (idx < 0x58) m[BR_FX_OBJ_ORDER + idx] = (uint8_t)((o & 0x3F) | (op == 0x73 ? 0x80 : 0x40));   // C1/6084-608B
+      int idx = (o * 11 + x) & 0xFF;                                 // C1/6077-6083: C1/0089's product, an 8-bit ADC (B = 0)
+      m[BR_FX_OBJ_ORDER + idx] = (uint8_t)((o & 0x3F) | (op == 0x73 ? 0x80 : 0x40));   // C1/6084-608B
       if (tr) fprintf(stderr, "asc f%d rel=%d t%d OBJORDER obj%d cmb%d %s\n", h->frames, rel, t, o, x, op == 0x73 ? "before" : "after");
       break; }
     // ---- Priority. D9 pp (C1/753A): an effect object's $AB5F / a combatant's $99B5 (track 4: the list) := pp;
@@ -2271,9 +2301,7 @@ static void battleAscTrack(CtBattleHost* h, int rel, int t, const uint8_t* rom, 
   // with `LDA #00 / JMP C1/75BB`, and every later visit tests the service's finished flag $A19D -- clear: advance 0
   // (C1/653B); set: `STZ $A337` and advance by $A3A9 (C1/63F0 -> C1/6540). A zero count still parks one tick. The
   // tick itself is battleAscMoverFrame's. battle_pc_physical_script.md.
-  int mvFree = g_ascMvFree[t];                                    // (a free slide never holds its track, its last tick included)
-  if (mvFree && h->ascMvN[t] <= 0) g_ascMvFree[t] = 0;
-  if (!mvFree && (h->ascMvOn[t] || h->ascMvN[t] > 0 || h->ascMvTicked[t])) {   // parked on a move op's travel (C1/63EB)
+  if (h->ascMvOn[t] || h->ascMvN[t] > 0 || h->ascMvTicked[t]) {   // parked on a move op's travel (C1/63EB)
     if (h->ascMv90[t] >= 0) h->ascScr90 = h->ascMv90[t];          //   (a parked 98/9A's re-visit: C1/629E)
     if (h->ascMvOn[t] && h->ascMvDone[t]) {                       // $A19D set: the visit releases the op
       h->ascMvOn[t] = 0; h->ascIp[t] += (uint32_t)h->ascParkLen[t]; h->ascParkLen[t] = 0;

@@ -27,6 +27,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   rate (#473). With the frames between on, the world breaks into blocks as the map opens and closes, as it does without them.
 
 ### Battle
+- Magus's Black Hole pulls in every enemy it catches: from the third on they stayed where they stood.
+- Water II, and the other techniques that draw something over each target, draw it in front of the sixth target too.
 - Lavos's inner form: its tech "Engaging main body" lasts as long as on the cartridge and turns its colour; it ended
   four seconds early, with nothing on the screen.
 - A character felled by poison just before a chosen command starts: the item goes back to the bag (it was lost), and a dual or
