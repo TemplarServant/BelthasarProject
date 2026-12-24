@@ -2,7 +2,7 @@
 """An art pack's scenery on the screen (src/artmap.c, src/maphd.c, src/field_maphd.c) -- a check.
 
     python tools/artmap_check.py [unedited:|noise:|own<r>:]<scene>:<frames>[+<WRAM image>[,]][~<t>[!]][@<widescreen>] ...
-    python tools/artmap_check.py list:<location> refusals
+    python tools/artmap_check.py list:<location> running:<scene>:<frames> refusals
 
 A case writes a pack of the sheets its location uses to a temporary folder from this tree's ct_assets.dat (build/Belthasar.exe
 --art-export-map <pack> location <scene>) and shows it for the scene's first frames. No art is kept.
@@ -21,12 +21,17 @@ Without either word a case takes both. `own<r>` takes both with the sheets in co
 every row; the noise is of colours no palette of the game has, part transparent (less than half: clear), and `as painted` counts the pixels of the picture that show one
 of them unchanged, as the cells of that row do where nothing is mixed with them. `own<r><s>`: a picture for each of two rows.
 
+`+flare` in place of a WRAM image: the forest fight under Lucca's Flare (scene 19, whose effect reaches the extra lines at frames 896 to 904), as
+tools/display_tall_cmp.py has it.
 `~<t>` takes the picture between each frame and the last at that moment (of 256), `~<t>!` made by moving the frame's pixels
 (motion.c). Those are 16 pixels to one of the game's; in `noise` each has to be one of the four, and `off their place` counts the ones a moving
 map shows at another part of a pixel. `@16:9`, `@display`: in that widescreen (`display`: on a 1920 x 1080 screen, with the lines above and below, and the sides past the room).
 
 `list:<location>`: the export's lists against each other and against the files: the location's sheets, those sheets' locations, the
 characters' palette rows against the rows the picture shows them in. A second export writes nothing over what is there.
+`running:<scene>:<frames>`: every sheet exported a quarter of the way into a run (CT_ART_EXPORT_AT: the options' button), whose pictures
+have to be the ones of a run without (no ROM file: a table out of use reads as zeros). The folder is a pack at 2x already, with a picture, its text, the
+list and pack.ini edited: those stay as they are, and the others are the command line's at 2x.
 `refusals`: sheets a pack may hold by mistake, each with its reason by --art-check, and the command lines it does not take.
 """
 import importlib.util
@@ -137,6 +142,11 @@ def run(case, root):
     own_row = only[3:] if only and only.startswith('own') else ''
     case = case.split(':', 1)[1] if only and not own_row else case
     tmp = tempfile.mkdtemp(dir=root)
+    if wram == 'flare':                                        # (display_tall_cmp.py's fight, whose effect takes the extra lines)
+        import display_tall_cmp
+        args, more = display_tall_cmp.fight_args('fight-flare', tmp)
+        wram, scene = args[-1], args[1]
+        env += ['%s=%s' % kv for kv in more.items()]
 
     def go(name, scale, extra, every):
         d = os.path.join(tmp, name)
@@ -239,6 +249,38 @@ def lists(loc, root):
     return ok
 
 
+def running(case, root):
+    scene, frames = map(int, case.split(':')[1:])
+    tmp = os.path.join(root, 'running%d' % scene)
+    every = frames // 20
+    runs = []
+    pack, line = os.path.join(tmp, 'pack'), os.path.join(tmp, 'line')
+    export(line, 'sheet', '0-255', 2)
+    mine = {n: open(os.path.join(line, n), 'rb').read() for n in ('pack.ini', 'map/list.txt', 'map/109.txt', 'map/109.png')}
+    os.makedirs(os.path.join(pack, 'map'))
+    for n in mine:
+        mine[n] += b'\n; mine\n'
+        open(os.path.join(pack, n), 'wb').write(mine[n])
+    for name, extra in (('plain', []), ('exports', ['CT_ART_EXPORT_AT=%d:%s' % (frames // 4, pack)])):
+        d = os.path.join(tmp, name)
+        os.makedirs(d)
+        runs.append((d, art.port_ab.run_uploaded(art.EXE, scene, frames, every, d, 1, [], extra + ['CT_ROM=' + os.path.join(tmp, 'none')], None)))
+    for _, p in runs:
+        p.wait(120)
+    a, b = (open(os.path.join(d, 'up.txt')).read().split('\n')[:-1] for d, _ in runs)
+    said = re.search(r'art-export: .*', open(os.path.join(tmp, 'exports', 'run.log'), errors='replace').read())
+
+    def files(top):
+        return {os.path.relpath(os.path.join(d, n), top).replace(os.sep, '/'): open(os.path.join(d, n), 'rb').read() for d, _, ns in os.walk(top) for n in ns}
+    got, want = files(pack), files(line)
+    changed = [n for n in mine if got.get(n) != mine[n]]
+    same = got.keys() == want.keys() and all(got[n] == want[n] for n in want if n not in mine)
+    ok = len(a) >= 20 and a == b and same and not changed
+    print('artmap-check: %s %s: %s; %d pictures, %d other; %d differ; edited files %d, changed: %s; the others are the command line\'s at 2x: %s'
+          % (case, 'ok' if ok else 'FAIL', said[0] if said else 'nothing written', len(a), abs(len(a) - len(b)), sum(x != y for x, y in zip(a, b)), len(mine), ', '.join(changed) or 'none', 'yes' if same else 'no'))
+    return ok
+
+
 def refusals(root):
     tmp = os.path.join(root, 'refusals')
     export(tmp, 'sheet', '0-40', 1)
@@ -290,7 +332,7 @@ def refusals(root):
 def main():
     root = tempfile.mkdtemp(prefix='artmap_')
     try:
-        return all([refusals(root) if c == 'refusals' else lists(int(c[5:]), root) if c.startswith('list:') else run(c, root)
+        return all([refusals(root) if c == 'refusals' else running(c, root) if c.startswith('running:') else lists(int(c[5:]), root) if c.startswith('list:') else run(c, root)
                     for c in sys.argv[1:]]) and bool(sys.argv[1:])
     finally:
         if os.environ.get('ARTPACK_KEEP'):

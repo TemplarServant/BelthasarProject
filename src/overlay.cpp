@@ -167,18 +167,25 @@ static void artPackRows(CtSettings* s) {
   }
   if (note[0]) ImGui::TextWrapped("%s", note);
   ImGui::PopStyleColor();
-  if (ImGui::Button("Export the party's art")) {
-    int kept; const int k = CtArtExport("packs/original", 0, 6, 0, &kept);
-    if (k < 0) snprintf(wrote, sizeof wrote, "The pictures could not be written.");
-    else if (kept) snprintf(wrote, sizeof wrote, "%d written, %d were there already.", k, kept);
-    else snprintf(wrote, sizeof wrote, "%d written to packs/original.", k);
-    n = -1;
-  }
+  int kept = 0, made = -2;                                   // (-2: no button pressed)
+  if (ImGui::Button("Export the party's art")) made = CtArtExport("packs/original", 0, 6, 0, &kept);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("For artists: the seven characters' field pictures from your own copy of the game, at 4x, written to\n"
                       "\"packs/original\" as a pack to start from (docs/ART_PACKS.md). A picture that is there already is\n"
                       "left as it is.");
-  if (wrote[0]) { ImGui::SameLine(); ImGui::TextDisabled("%s", wrote); }
+  ImGui::SameLine();
+  if (ImGui::Button("Export the scenery")) made = CtMapArtExport("packs/original", 0, 0, 255, 0, -1, &kept);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("For artists: the tiles of every place and of the fights from your own copy of the game, at 4x, written to\n"
+                      "\"packs/original\" too: 202 pictures, with texts that say where each is used (30 MB). The game stops for\n"
+                      "a moment meanwhile. A file that is there already is left as it is.");
+  if (made != -2) {
+    if (made < 0) snprintf(wrote, sizeof wrote, "The pictures could not be written.");
+    else if (kept) snprintf(wrote, sizeof wrote, "%d written, %d were there already.", made, kept);
+    else snprintf(wrote, sizeof wrote, "%d written to packs/original.", made);
+    n = -1;
+  }
+  if (wrote[0]) ImGui::TextDisabled("%s", wrote);
 }
 
 extern "C" int CtOverlayFrame(void) {
