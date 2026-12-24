@@ -72138,6 +72138,7 @@
         "iris-intent: box below: 246 frames, 0 lines differ, 0 kept; 0 frames of other lines",
         "iris-intent: quad after an iris: 200 frames, 0 lines differ, 0 kept; 50 frames of other lines",
         "iris-intent: wipe after an iris: 200 frames, 0 lines differ, 0 kept; 50 frames of other lines",
+        "iris-intent: an iris stopped halfway: 110 frames, 0 lines differ, 0 kept; 0 frames of other lines",
         "iris-intent: a store into the table: 30 frames, 0 lines differ, 0 kept; 20 frames of other lines",
         "iris-intent: the gate: 712 frames, 0 lines differ, 0 kept; 0 frames of other lines"
       ],

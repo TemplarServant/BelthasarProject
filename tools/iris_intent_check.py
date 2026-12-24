@@ -10,7 +10,7 @@ CT_CIRCLECHECK=1 Belthasar makes the lines again from the request alone, every f
   cases   each entry of C0/21E1's table that builds a circle, started by the store its op makes (`$0139`) -- the iris (1, 2),
           the colour circle (4, 5), the fixed circles (7, 9), the warp's (0C) --, circles off the screen's edges, a text box's
           window over the circle at either side, and what is no circle: the quad (6), the wipe (3), a store into a standing
-          circle's table
+          circle's table; and an iris a store stops, where the look-ahead's pass had built one circle more
           and, with no store at all, the Telepod's gate and the arrival's iris (field-scene8-gate-warp-flow's own drive)
   scenes  the 512 locations, all those entries in each
           (000, 1AF and 1B1 go to the title and 1C0, 1C4-1C7 and 1CD-1CF have no script: no field runs, no circle)
@@ -39,6 +39,7 @@ CASES = (
     ('box below', 5, 420, '150:%s,0139=01;180:0126=02,0127=28;240:0127=14;300:0139=02' % AT),
     ('quad after an iris', 5, 400, '150:%s,0139=01;300:0139=06' % AT),
     ('wipe after an iris', 5, 400, '150:%s,0139=01;300:0352=C8,0353=17,0354=7F,0351=00,0350=01,0139=03' % AT),
+    ('an iris stopped halfway', 5, 260, '150:%s,0139=01;200:0139=00' % AT),
     ('a store into the table', 5, 200, '150:0139=07;160:7F17E0=55'),
 )
 SCENE = ('20:013A=87,013B=78,013D=18,013C=00,0139=01;50:0139=02;80:013A=20,013B=30,013D=18,013C=00,0139=04;110:0139=05;'
