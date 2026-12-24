@@ -1218,19 +1218,6 @@ static void hostFrameDone(int interp) {
   g_motIdx ^= 1;
   hostSeqNext(interp);
 }
-// The Start pause and the frames between (a mod): the continuous places trail the drawn ones and would go on to them for a few
-// frames. From the pause's second frame on they stay where its first had them; CtMotFit goes on from there after it.
-int g_hostPaused;
-static int hostPauseHold(CtMotFrame* cur, const CtMotFrame* prev) {
-  static int was; const int hold = g_hostPaused && was && cur->valid && prev->valid && cur->nspr == prev->nspr && cur->scene == prev->scene;
-  was = g_hostPaused;
-  if (!hold) return 0;
-  cur->qFrac = prev->qFrac;
-  cur->q2x = prev->q2x; cur->q2y = prev->q2y; cur->q3x = prev->q3x; cur->q3y = prev->q3y; cur->qbx = prev->qbx; cur->qby = prev->qby;
-  cur->qcx = prev->qcx; cur->qcy = prev->qcy;
-  memcpy(cur->qsx, prev->qsx, sizeof cur->qsx); memcpy(cur->qsy, prev->qsy, sizeof cur->qsy);
-  return 1;
-}
 void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
   static int frameNo = INT_MIN;
   if (frameNo == INT_MIN) frameNo = g_presentFrame0;
@@ -1249,7 +1236,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
     if (pt) printf("present: f%d w%d motion %d title %d\n", frameNo, w, motion, g_hostTi != NULL); }
   CtMotFrame* cur = &g_motBuf[g_motIdx];
   if (!motion || cur->w != w) cur->valid = 0;
-  if (!hostPauseHold(cur, &g_motBuf[g_motIdx ^ 1])) CtMotFit(cur);   // the self-scrolling layers' continuous offsets
+  CtMotFit(cur);                                   // the self-scrolling layers' continuous offsets
   { static int nc = -1; static long ncFrames, ncBad, ncPx; static int ncDumped;   // CT_NATIVECHECK=1 (check): the native
     static int ncFrom;                                                         //   drawer at t = 256, 1x == the frame
     if (nc < 0) { const char* e = getenv("CT_NATIVECHECK"); nc = e != NULL; e = e ? strchr(e, '@') : NULL; ncFrom = e ? atoi(e + 1) : 0; }
@@ -2009,10 +1996,8 @@ int main(int argc, char** argv) {
     { uint8_t* rw = CtWramSys(fieldWram());
       // ...but not while a gate warp owns the screen: C0/3FAF ramps $0119 itself (3FBB) and leaves the field main
       // loop for good, so the drain never drives this fade or commits; the warp's own reboot delivers the location.
-      if (rw && (rw[FR_TRANSFER_REQ] & 0x80) && !fm->inWorld && fm->f.vm && !fm->gwPhase && fm->menuPhase != MENU_PHASE_PAUSE) { fm->romFade = 1; fm->fade = 1; fm->fadeBri = rw[FR_INIDISP_SHADOW]; } }
-    // (the exit's commit, C0/0C91 on a black screen, comes after the Start poll of the same pass, C0/00A1: below)
-    const int exitDue = fm->fade == 1 && fm->fadeBri <= 0 && (fm->romFade || fm->menuPhase == MENU_PHASE_PAUSE);
-    if (fm->menuPhase != MENU_PHASE_PAUSE && !exitDue) fieldFadeFrame(fm);   // the location change's fade out, load and fade in (D8: fieldFadeFrame)
+      if (rw && (rw[FR_TRANSFER_REQ] & 0x80) && !fm->inWorld && fm->f.vm && !fm->gwPhase) { fm->romFade = 1; fm->fade = 1; fm->fadeBri = rw[FR_INIDISP_SHADOW]; } }
+    fieldFadeFrame(fm);                             // the location change's fade out, load and fade in (D8: fieldFadeFrame)
     // This frame belongs to C0/2848, not to C0/0097: no joypad (C0/881E with $011F forced to 0), no box machine, no menu
     // check, no C0/0C76; the entry frame runs no C0/00BF either. The entry frame flips the table-set bit once: its `JSR
     // C0/286C` ends in C0/0B28 (`JSL FD/C124 / JSL FD/C2C1 / JSL FD/C1EE` and a vblank wait), and FD/C2C1 flips $0153 bit 0
@@ -2035,8 +2020,7 @@ int main(int argc, char** argv) {
     // shipping the live page `$7E:2200` to CGRAM and its IRQ steps the tiles on `$0153`. The edge frame (menuT's first)
     // joins them after the arms below. Measured on playthrough legs 156 and 144: menu_shell_timing.md.
     fm->fieldEntry = (fm->menuPhase == 1 && fm->menuT < 15 && !fm->inWorld && fm->f.vm != NULL);
-    fm->fieldHeld = fm->fieldResume || fm->fieldEntry || fm->menuPhase == MENU_PHASE_PAUSE;
-    fm->pauseEnd = 0;
+    fm->fieldHeld = fm->fieldResume || fm->fieldEntry;
     fm->fieldHeldPre = fm->fieldHeld;                    // ...before the edge frame joins: the loop's later iterations
     if (dbg.fadeTrace && (fm->fade || fm->fadeBri < 15))
       fprintf(stderr, "fade=%d bri=%2d inWorld=%d kind=%d f%d\n", fm->fade, fm->fadeBri, fm->inWorld, fm->pendKind, fm->frameNo);
@@ -2136,11 +2120,6 @@ int main(int argc, char** argv) {
     // The $7E image is the host's on both sides, so s7/glb below serve the overworld too (f.vm is NULL out there).
     fm->s7 = CtWramSys(fieldWram());
     fm->glb = CtWramGlb(fieldWram());
-    fieldPauseInput(fm);                             // C0/18D9's own head: Start, ahead of the Party and Menu polls
-    if (exitDue && fm->menuPhase != MENU_PHASE_PAUSE) {   // ...and C0/0C76 after it: the exit held back above
-      fm->romFade = 1; fieldFadeFrame(fm); fieldLoadPostsWalked(fm); fieldLoadPostsFrame(fm);
-      fm->inLoadFade = fm->fade == 3 && !fm->inWorld && fm->f.vm != NULL;
-    }
     // ---- The Party button (Y): the party exchange (C0/18D9's C0/1916 `LDA $00F6 / BIT #01` -> C0/1985) ----
     // With a message window up C0/1985 only moves it to the other side; with none, C0/198E-19A5's gates (the storyline
     // $7F0000 >= 0x49, $011F != 0, $0162 == 0, $0110 == 0), the X path's own fade (C0/19A7-19BF), C0/0B4E, C0/011B and
@@ -2372,9 +2351,7 @@ int main(int argc, char** argv) {
     // sec. 17.
     fm->padNew = fm->padHeld = 0;                        // $F6 | $F7 << 8 and $F8 | $F9 << 8 as this frame's loop reads them
     if (!(fm->seqOpen > 0 && (fm->raceOn || fm->endOn))) {
-      if (fm->battlePhase && CtBattleNmiDeaf(&fm->liveHost)) fieldPadNmiDeaf(fm->padSerial);
-      else fieldPadNmi(fm->padSerial);
-      fieldSoftResetUnheard(fm);
+      fieldPadNmi(fm->padSerial);
       // C0/2848's ramp calls C0/881E alone (its d-pad gate shut: C0/284F `LDA $1F / PHA / STZ $1F`): no A handler, no box
       // flip, no decision reads the pad there.
       const uint8_t* pw = CtWramSys(fieldWram());
@@ -2848,7 +2825,6 @@ int main(int argc, char** argv) {
       uint8_t* ew = CtSceneMem7E(fm->f.vm); ew[FR_IRQ_SERVICE_OFF] = 0x80; ew[FR_SEQUENCE_ENTRY] = (uint8_t)fm->e5Seq; }
     if (!fm->battlePhase && fm->f.vm && fm->fade != 3 && !fm->coldResetHold && (fm->seqOpen <= 0 || fm->e5Tick) && (fm->gwPhase != 3 || fm->gwOpenF == fm->frameNo) && !fm->loadFadeEntry && !fm->stageExit)
       CtMenuClockTick(fm->gwPhase == 3 ? g_gwWram : CtSceneMem7E(fm->f.vm));   // (the warp's own image from its hand-off on)
-    if (fm->pauseEnd) fm->s7[FR_PLAY_CLOCK_PAUSE] = 0;           // C0/1913 STZ $0407, after this frame's NMI
     // The field's legs do not run on the overworld: the world owns $7E:0B30..$1B2F (its 64 object blocks), which holds
     // the field's $0E00..$0EFF draw list, so the VM tick below is gated rather than the world relocated. (worldInit writes
     // the blocks at worldEnterAt, one frame after the location flip.)
@@ -3744,8 +3720,8 @@ int main(int argc, char** argv) {
         const int bbr = g_frameScreen.levelOver;                                                         //   arena's sides round the view
         for (int y = 0; y < CAMH; y++) {
           memcpy(g_wide + (size_t)y * g_bwW * 3, g_bwFb + (size_t)y * g_bwW * 3, (size_t)g_bwW * 3);
-          if (bbr < 15 && g_frameScreen.over != 2)       // (the defeat's level, as the view takes it: a fight's own $2100 is in g_bwFb
-            for (int i = 0; i < g_bwW * 3; i++) {        //  already, and twice left the sides at a quarter in the Start pause)
+          if (bbr < 15)                                  // (the screen's brightness, $2100, as the view takes it: a fight's
+            for (int i = 0; i < g_bwW * 3; i++) {        //  fade left the arena's sides at full light)
               uint8_t* q = g_wide + (size_t)y * g_bwW * 3 + i; *q = (uint8_t)(bbr <= 0 ? 0 : *q * bbr / 15); }
           if (g_bwX == g_bwXc) { memcpy(g_wide + ((size_t)y * g_bwW + g_bwX) * 3, fm->fb + (size_t)y * CAMW * 3, (size_t)CAMW * 3); continue; }
           // (the camera stopped at the room's edge: the world -- the arena, the fighters -- where it stands, the boxes and
@@ -3784,7 +3760,6 @@ int main(int argc, char** argv) {
         g_tallNext = fieldTallRows(fm, &g_frameMap, &g_frameWin, shown, shownW);
       } else if (g_seqTallW && g_seqTallW == shownW && (fm->gwN || (fm->seqId >= 0 && fm->seqOpen > 0 && (fm->raceOn || fm->endOn))))
         g_tallNext = fieldTallStageRows(shown, shownW);    // (a stage's: its layers past the screen's top and bottom, R6)
-      g_hostPaused = fm->battlePhase ? CtBattlePaused(&fm->liveHost) : fm->menuPhase == MENU_PHASE_PAUSE;
       hostPresentMot(fm->pr, shown, shownW, fm->mot->valid); }
     // The overlay machine's end, in its own frame. The title's exit fade $7E:34C2 and every other entry's plain fade
     // $7E:34E3 end the same way: `INC $00` in the NMI that took the brightness to 0, and the main loop at $7E:3026

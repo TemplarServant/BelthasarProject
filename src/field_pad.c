@@ -135,19 +135,13 @@ uint16_t g_padNow = 0;
 // cold init C0/000E in the latch's own frame, the way CF/E702's `JML C0:FF00` is taken.
 int g_padSoftReset = 0;
 
-static uint16_t fieldPadPort(uint16_t serial) {
+void fieldPadNmi(uint16_t serial) {
   static uint16_t prevPort = 0;
   uint16_t port = CtJoypadPort(serial);
   g_padAutoRead = prevPort; g_padNow = port;
-  prevPort = port;
-  return port;
-}
-void fieldPadNmi(uint16_t serial) {
-  uint16_t port = fieldPadPort(serial);
   if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;
+  prevPort = port;
 }
-// ...and an NMI that reads no pad (a fight's until its band is armed, `$7E` = 0: CD/0C95 -> CD/09F1): the register alone.
-void fieldPadNmiDeaf(uint16_t serial) { (void)fieldPadPort(serial); }
 
 // C2/8473, the menu NMI's step around the same latch: the rate of the repeat. A fast-scroll request ($0D18, C2/EA5E: START held
 // in a list that scrolls) makes this frame's countdown 1, so what is held repeats at once; after the latch $0D19 is 1 while

@@ -34,13 +34,6 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The buttons chosen in Config (Control Pad: Custom) hold outside the menus too: running, talking, the menu, the party and the
   map on the field, on the overworld and in the Epoch, and every command of a fight. Running from a fight stays on L and R, and
   a few scenes ask for a button by name, as on the cartridge.
-- Start pauses the game, on the field and in a fight, as on the cartridge: the picture darkens and everything stops until Start
-  is pressed again. On the field the music plays on; in a fight it fades out and comes back.
-- In the widescreen, the sides of a fight go dark as evenly as its middle when the picture fades: they went twice as dark.
-- L+R+Select+Start (the console's reset) during a race goes to the title, where it went back to the room; it does nothing in the
-  title's first second, in a gate's journey and in the first second of a fight, as on the cartridge.
-- Buttons pressed in the first second of a fight, before the windows come up, do nothing, as on the cartridge: Party moved the
-  windows to the other side.
 - Party and Menu pressed on the same frame open the party screen, as on the cartridge.
 - The title screen leaves on any button, and L or R there starts the demo, as on the cartridge; only Start, A and B worked.
 - A scripted jump whose target is 128 tiles or more away goes the right way, and objects in four scenes move as on the

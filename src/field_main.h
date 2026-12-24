@@ -412,7 +412,6 @@ typedef struct FieldMain {
   int mlHead;
   int mlBody;
   int held881E;
-  int pauseEnd;
   int tbTable;
   int tbIndex;
   int tbActive;
@@ -543,7 +542,6 @@ extern const FieldOwStash kOwStash[6];
 
 // main()'s macros its frame-loop blocks use (they were defined inside main() before the blocks moved out).
 #define MENU_VIA_C8() (fm->menuShopOn || fm->menuNameOn || fm->menuLoaderOn || fm->menuSavePtOn || fm->menuExchOn == 2)
-#define MENU_PHASE_PAUSE 6   // C0/18D9's Start pause (field_flow.c fieldPauseInput): the field held, no menu behind it
 #define MENU_RIBBON() (!MENU_VIA_C8() && !fm->menuExchOn)
 #define FIGHT_IRQ_LINE 211
 #define CT_TALL_HMAX 448                         // the display's picture's lines at most (hostDisplayPic: under 2 x 224)

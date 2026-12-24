@@ -13,7 +13,6 @@ enum {
   FR_PAD_REPEAT_COUNT         = 0x00FD,   // the pad auto-repeat's countdown: C2/8533 `LDX $FD`, DEX while the held mask repeats (C2/853B), at 0 `TSB $F4` and reload from $FC (C2/8542 STX $FD)
   FR_PAD_HELD_PREV            = 0x00FE,   // last frame's held word: C2/84FE `LDX $F2 / STX $FE` before the new read; the edge is `$F2 EOR $FE AND $F2` (C2/8527)
   FR_IRQ_SERVICE_OFF          = 0x010F,   // bit 7 set: the field's line-211 IRQ does nothing -- no force blank, no tile uploads (C0/ECD5 `LDA $00010F / BMI ->ED0C`); set to 80 on the way to a C3 sequence (C0/263D `LDA #80 / STA $00010F`)
-  FR_PAUSE_REFUSED            = 0x0111,   // non-zero: Start does not pause the field (C0/18E0)
   FR_DEST_LOCATION            = 0x0112,   // the staged destination location (word, +1 = bit 8 only): the exit scan C0/9D0A-9D13 from the $E5:0000 record, op E0 (C0/3AB7); the commit moves it to $0100 (C0/3B85 `LDX $12 / STX $00`)
   FR_DEST_TILE_X              = 0x0114,   // the staged destination tile X (C0/9D16-9D1A from the record's byte 5); the commit moves it to $0102 (C0/3B89 `LDX $14 / STX $02`)
   FR_DEST_TILE_Y              = 0x0115,   // the staged destination tile Y (C0/9D1D-9D21, the record's byte 6); the high byte of C0/3B89's `LDX $14`
@@ -39,7 +38,6 @@ enum {
   FR_DMA_ABUS_ADDR            = 0x014B,   // the A-bus address (word) of the field's general DMA routines: C0/2DC8 (to VRAM) `LDX $4B / STX $4372` and the WRAM clear C0/2DF1 (2E09); the boot's clears and C0/7F7E ($1D00) set it
   FR_DMA_ABUS_BANK            = 0x014D,   // the A-bus bank of the same DMA: `LDA $4D / STA $4374` (C0/2DE1, C0/2E0E); 7F at the boot's last clear
   FR_DMA_COUNT                = 0x014E,   // the byte count (word) of the same DMA: `LDX $4E / STX $4375` (C0/2DE6, C0/2E13)
-  FR_PAUSE_BRIGHT_SAVE        = 0x011A,   // the brightness the Start pause puts back: C0/18E8 `LDA $19 / STA $1A`, C0/190F `LDA $1A / STA $19`
   FR_HDMA_BUILD_FLAGS         = 0x0153,   // the HDMA tables' double-buffer byte: bit 0 the set the builder FD/C2C1 wrote last (clear -> it builds set B and TSBs, set -> set A and TRBs), read `& 0F` by FD/C1EE / FD/C264 to program the set and by the IRQ (C0/ECFC); bit 7 set around the battle entry's / exit's build (C0/1899-18A2, C0/0B0F-0B1B)
   FR_SCRIPT_REQUEST_FLAGS     = 0x0154,   // the field's request latches: bit 0 op DA's re-entry latch (C0/3477 TRB), bits 2-4 the caption plane's requests (ops 2A / 2B / 32 C0/3ED6-3EE2 TSB, consumed by C0/274D), bit 5 a treasure's box (C0/1F1C `LDA #20 / TSB $54`, C0/20F7, cleared C0/2053), bit 7 op 33 (C0/3711); the load's chest walk C0/A769 borrows $54 as its counter
   FR_LEAD_PLANE               = 0x0155,   // the plane (z level 1..3) the lead walks on: the load sets 1 (C0/0C4C), the arrival tile C0/9DC3 and the step commit C0/9D54 copy the tile's $1D6A; the z gate C0/9C37 compares tiles against it (3 = the transition plane)
