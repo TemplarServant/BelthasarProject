@@ -70,7 +70,7 @@ macOS integration's interface).
 |---|---|
 | `main.c` | `ct.exe`: the oracle harness. Now only `main()`: the mode dispatch over `MainArgs`; every mode family moved out of it unchanged to the files below (docs/ROADMAP.md D8). |
 | `harness_sweep_field.c`, `harness_sweep_battle.c` | The micro-execution sweeps (`--sweep*`): the field engine's; the overworld's and the battle's. |
-| `harness_sweep_act.c` | `--sweepact` (the activate invoke's four guards, C0/5AC5) and `--sweepops` (the field VM's opcodes), moved out of `harness_sweep_field.c` unchanged. |
+| `harness_sweep_act.c` | `--sweepact` (the activate invoke's four guards, C0/5AC5), `--sweepops` (the field VM's opcodes) and `--sweepbits` (ops 63-66 with no dump), moved out of `harness_sweep_field.c` unchanged. |
 | `harness_sweep_battle_ai.c` | The battle logic sweeps (`--sweepaitarget`, `--sweepaieval`, `--sweeptechpass`, `--sweepmoveclass`, `--sweephitroll`, `--sweepstatfetch`, `--sweeprevalidate`, `--sweeprng`, `--sweepredirect`, `--sweepmuldiv`, `--sweepdeadflag`, `--sweepdeadflagpc`), moved out of `harness_sweep_battle.c` unchanged. |
 | `harness_seq.c` | The sequence stages' harness (the native stages and the translations against the oracle). |
 | `harness_ow.c` | The overworld's probes and checks (`--owwatch` ... `--owprobe`). |

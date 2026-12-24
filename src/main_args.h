@@ -139,6 +139,7 @@ typedef struct MainArgs {
   int doSweepAct;
   int doSweepSolid;
   int doSweepOps;
+  int doSweepBits;
   int doSweepAcfd;
   int doSweepAba2;
   int doSweepSnap;

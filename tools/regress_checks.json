@@ -15031,6 +15031,41 @@
       ]
     },
     {
+      "name": "sweepbits-flag-ops-with-no-dump",
+      "argv": [
+        "build/ct.exe",
+        "--sweepbits"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "sweepbits: ops 63-66 vs the ROM's handlers -> with the dump 2856/2856, with ct_assets.dat alone 1224/1224 (0 lost)"
+      ],
+      "pin": [
+        "^sweepbits: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "notes": "Ops 63-66 set and clear one bit (a local, or the story's flag page $7F0000-$7F01FF) with a mask from C0:FF20 / C0:FF28. ct_assets.dat holds the first table alone, so a player with no dump read 0 for every clear mask and ops 64 / 66 wiped the whole byte. --sweepops hands the port the dump and cannot see it; this sweep runs the port with the dump and again with an empty image and the container's tables, against the ROM's handlers.",
+      "note_pass": "every mask the scripts use is the cartridge's with ct_assets.dat alone",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "        int m = ctVmBitMask(rom, romLen, mt + (o1 & 0x0F));",
+          "replace": "        int m = (mt + (o1 & 0x0F) < romLen) ? MR(mt + (o1 & 0x0F)) : 0;",
+          "why": "ops 65 / 66 back on the ROM view: with no dump the clear masks read 0 and op 66 wipes eight flags"
+        },
+        {
+          "file": "src/move.c",
+          "find": "    src = ctVmBitMask(rom, romLen, mt + o1);",
+          "replace": "    src = (mt + o1 < romLen) ? MR(mt + o1) : 0;",
+          "why": "ops 63 / 64 back on the ROM view: with no dump op 64 zeroes the local"
+        }
+      ]
+    },
+    {
       "name": "sweepcad9-drain-visit",
       "argv": [
         "build/ct.exe",

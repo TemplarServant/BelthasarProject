@@ -1696,3 +1696,59 @@ int runSweepOps(const char* romPath) {
   return bad ? 1 : 0;
 }
 
+// --sweepbits: ops 63-66, the bit ops whose masks the ROM reads from C0:FF20 / C0:FF28, run as a player runs them: with no
+// dump, from ct_assets.dat alone. Every index over three values of the byte, the ROM's handler against the port twice -- with
+// the dump, and with an empty image and the container's tables. The whole 128 KB, the IP and the carry are compared. Past
+// index 7 (15 for the setting ops) the ROM reads on beyond the masks; no script does, and only the dump run is graded there.
+int runSweepBits(const char* romPath, const char* datPath) {
+  static const int OPB[4] = { 0x63, 0x64, 0x65, 0x66 };
+  static const uint8_t VAL[3] = { 0xFF, 0x00, 0x5A };
+  static uint8_t pre[0x20000], work[0x20000];
+  int len = 0; uint8_t* rom = CtReadFile(romPath, &len);
+  if (!rom) { printf("FAIL: cannot read ROM '%s'\n", romPath); return 2; }
+  CtAssets as;
+  if (!CtAssetsOpen(&as, datPath ? datPath : "ct_assets.dat")) { printf("FAIL: cannot open the container\n"); free(rom); return 2; }
+  uint8_t* none = (uint8_t*)calloc((size_t)len, 1);
+  Snes* s = none ? CtOracleCreate(rom, len, NULL) : NULL;
+  if (!s) { printf("FAIL: oracle load failed\n"); CtAssetsClose(&as); free(none); free(rom); return 3; }
+  for (int f = 0; f < 2; f++) CtOracleRunFrame(s);
+  CtRomViewUse(&as);
+  uint8_t* r = s->ram; const int IP = 0x0500, idx = 0x02;
+  int calls = 0, lost = 0, bad = 0, noneCalls = 0, noneBad = 0, shown = 0;
+  for (int oi = 0; oi < 4; oi++) {
+    uint16_t addr = 0; int past = (OPB[oi] & 1) ? 16 : 8;            // the masks left from this op's table on
+    for (int k = 0; k < CT_VM_NOPS; k++) if (g_ctVmOps[k].op == OPB[oi]) addr = (uint16_t)g_ctVmOps[k].addr;
+    if (!addr) { lost++; continue; }
+    int top = OPB[oi] == 0x63 ? 0xE0 : OPB[oi] == 0x64 ? 0xD8 : 256;   // from there the ROM's index leaves the bank, into WRAM
+    for (int o1 = 0; o1 < top; o1++) for (int v = 0; v < 3; v++) {
+      int cell = OPB[oi] >= 0x65 ? 0x10000 + ((o1 >> 7) << 8) + 0xAF : FV_LOCAL_VARS + 0xAF * 2;
+      r[FR_CURRENT_OBJECT] = idx; r[FR_CURRENT_OBJECT + 1] = 0;
+      r[FV_SCRIPT_IMAGE + 1 + IP] = (uint8_t)OPB[oi]; r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)o1; r[FV_SCRIPT_IMAGE + 1 + IP + 2] = 0xAF;
+      r[0x01D9] = 0x33; r[0x01DB] = 0x33; r[cell] = VAL[v];
+      memcpy(pre, r, 0x20000);
+      s->cpu->e = false; s->cpu->mf = true; s->cpu->xf = false; s->cpu->d = false; s->cpu->i = true;
+      s->cpu->dp = 0x0100; s->cpu->db = 0x00; s->cpu->a = 0; s->cpu->y = (uint16_t)IP; s->cpu->x = (uint16_t)(OPB[oi] * 2);
+      s->cpu->waiting = s->cpu->stopped = s->cpu->c = false;
+      s->cpu->nmiWanted = s->cpu->irqWanted = s->cpu->intWanted = s->cpu->resetWanted = false;
+      s->cpu->sp = 0x01FD; r[0x01FE] = 0xFD; r[0x01FF] = 0xFF; s->cpu->k = 0xC0; s->cpu->pc = addr;
+      int back = 0;
+      for (int q = 0; q < 2000 && !back; q++) { CtOracleStep(s); back = s->cpu->k == 0xC0 && s->cpu->pc == 0xFFFE; }
+      if (!back) { lost++; continue; }
+      for (int nodump = 0; nodump < 2; nodump++) {
+        if (nodump && (OPB[oi] >= 0x65 ? o1 & 0x0F : o1) >= past) continue;
+        CtHRet h; memcpy(work, pre, 0x20000);
+        int trap = CtFieldRunnerOne(work, nodump ? none : rom, len, idx, IP, &h), at = -1;
+        for (int k = 0; k < 0x20000 && at < 0; k++) if (!(k >= 0x01E0 && k < 0x0200) && work[k] != r[k]) at = k;   // (the CPU stack)
+        int diff = trap >= 0 || at >= 0 || h.ip != s->cpu->x || h.carry != (s->cpu->c ? 1 : 0);
+        if (nodump) { noneCalls++; noneBad += diff; } else { calls++; bad += diff; }
+        if (diff && shown++ < 8)
+          printf("  sweepbits MISMATCH op %02X operand %02X over %02X, %s: $%05X cartridge %02X port %02X\n", OPB[oi], o1, VAL[v],
+                 nodump ? "no dump" : "with the dump", cell, r[cell], work[cell]);
+      }
+    }
+  }
+  printf("sweepbits: ops 63-66 vs the ROM's handlers -> with the dump %d/%d, with ct_assets.dat alone %d/%d (%d lost)\n",
+         calls - bad, calls, noneCalls - noneBad, noneCalls, lost);
+  CtRomViewUse(NULL); CtAssetsClose(&as); free(none); free(rom);
+  return (bad || noneBad || lost || !noneCalls) ? 1 : 0;
+}
