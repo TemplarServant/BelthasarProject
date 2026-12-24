@@ -582,6 +582,8 @@ typedef struct CtFrameSaveMember { int on, charId; char name[16]; int lv, hp, mp
 typedef struct CtFrameSaveSummary {   // the bottom windows: one save's era, play time, gold, number and party
   int on;                       // 0: both windows are blank
   char era[32];
+  int ask;                      // New Game + chooses its save: 1 = "Start using which data?" stands in the place of the
+                                //   era, the time, the gold and the number; 2 = nothing does (the question just left)
   int hh, mm, gold, saveNo;
   CtFrameSaveMember member[3];
 } CtFrameSaveSummary;
@@ -593,6 +595,7 @@ typedef struct CtFrameSaveMenu {
   int prompt;                   // the Save screen's "Erase old save?" is up:
   int promptColour;             // its window's colour (0-7)
   CtFrameHand promptHand;       // the hand on its Yes or No
+  int plus;                     // the Load screen of a cart with a finished game: "New Game" and "New Game +" side by side
 } CtFrameSaveMenu;
 
 // The shop (screen $0C, C2/D52B) as what it shows. Filled once a frame by CtMenuShopFill (menu_shop.c) from the shop's

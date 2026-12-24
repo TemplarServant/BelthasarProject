@@ -23,6 +23,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - In Config's button editor Start brings the factory's buttons back, as on the cartridge. It did nothing.
 - New option (F1, Controls), off by default: erase a save with one controller. On the screen that loads a game, hold Select and
   Start for one second and the game asks "Erase old save?", with the hand on No.
+- New Game +: once the game is finished, the Load screen offers it beside New Game, asks which save to use, and starts the
+  story again with that save's levels, techs, items, names and gold, as on the cartridge. A battery brought from another
+  emulator with a finished game has it too.
+- On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
+  another window colour.
 
 ## [0.38.0-preview] - 2026-12-24
 
