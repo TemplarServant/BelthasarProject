@@ -57609,7 +57609,11 @@
         "playthrough: 137ba_choras_tools SAME -- locs 1F0 1F1 0BC 1F1 1F0 03E 1F0 03D 1F0 1F1 0BC 1F1 0BA 1F1 | story D5 | party 030206 030406 | gold 142974 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
         "playthrough: 137bb_ruins_west_wing SAME -- locs 1F1 041 042 | story D5 | party 030406 | gold 146174 | hp 269 (1) | ctrl 8 | end picture 0 px at port -2",
         "playthrough: 137bc_cyrus_grave SAME -- locs 042 041 1F1 0BA 1F1 041 042 049 042 041 1F1 | story D5 | party 030406 | gold 144174 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
-        "playthrough: 182/211 legs SAME"
+        "playthrough: 137bd_ruins_east_wing SAME -- locs 1F1 041 043 044 | story D5 | party 030406 | gold 150374 | hp 269 (1) | ctrl 7 | end picture 0 px at port +0",
+        "playthrough: 137be_ruins_east_wing_repaired SAME -- locs 044 043 041 1F1 0BA 1F1 041 043 044 045 046 045 044 043 041 1F1 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 17 | end picture 0 px at port -1",
+        "playthrough: 137bf_ruins_1000_ad SAME -- locs 1F1 1F0 041 043 044 045 046 045 044 043 041 042 049 042 041 1F0 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 137bg_ruins_600_ad_again SAME -- locs 1F0 1F1 041 043 044 045 046 045 044 043 041 042 041 1F1 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 186/215 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -57855,7 +57859,11 @@
         "playthrough: 137ba_choras_tools SAME -- locs 1F0 1F1 0BC 1F1 1F0 03E 1F0 03D 1F0 1F1 0BC 1F1 0BA 1F1 | story D5 | party 030206 030406 | gold 142974 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
         "playthrough: 137bb_ruins_west_wing SAME -- locs 1F1 041 042 | story D5 | party 030406 | gold 146174 | hp 269 (1) | ctrl 8 | end picture 0 px at port -2",
         "playthrough: 137bc_cyrus_grave SAME -- locs 042 041 1F1 0BA 1F1 041 042 049 042 041 1F1 | story D5 | party 030406 | gold 144174 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
-        "playthrough: 211/211 legs SAME"
+        "playthrough: 137bd_ruins_east_wing SAME -- locs 1F1 041 043 044 | story D5 | party 030406 | gold 150374 | hp 269 (1) | ctrl 7 | end picture 0 px at port +0",
+        "playthrough: 137be_ruins_east_wing_repaired SAME -- locs 044 043 041 1F1 0BA 1F1 041 043 044 045 046 045 044 043 041 1F1 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 17 | end picture 0 px at port -1",
+        "playthrough: 137bf_ruins_1000_ad SAME -- locs 1F1 1F0 041 043 044 045 046 045 044 043 041 042 049 042 041 1F0 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 137bg_ruins_600_ad_again SAME -- locs 1F0 1F1 041 043 044 045 046 045 044 043 041 042 041 1F1 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
+        "playthrough: 215/215 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",
