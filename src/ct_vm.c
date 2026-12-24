@@ -1746,7 +1746,7 @@ void CtSceneTick(CtScene* sc) {
   // loop is parked inside `JSL $C7:0004` only the NMI's work happens (the upload flush below, the fade
   // counter's INIDISP, the deferred copies); no main-loop leg runs: not the camera, the $0117 drain or the
   // scheduler.
-  int sndResuming = 0;
+  int sndResuming = 0, sndReturned = 0;                        // (sndReturned: a JSL of this pass came back in its own frame)
   sc->sndFrozenTick = 0;
   if (sc->sndPostResumeFreeze) { sc->sndPostResumeFreeze = 0; sc->sndFrozenTick = 1; }   // the tail overran: no tick this window
   else if (sc->sndWait > 0) {
@@ -1919,7 +1919,7 @@ void CtSceneTick(CtScene* sc) {
     if (sc->rebootReq) return;                          // op 0xDF/0xE1 never returned to the runner (C0/3B71)
     if (gAheadStop) return;                             // (the look-ahead's copy met a sound JSL: CtSceneHdmaAheadFrame)
     if (sc->sndPosted) {                                // this visit's JSL $C7:0004 was priced
-      sc->sndPosted = 0;
+      sc->sndPosted = 0; sndReturned = 1;
       if (sc->sndFreezeFrames > 0) {                    // frames lost: suspend here, resume on the return frame
         sc->sndWait = sc->sndFreezeFrames; sc->sndResumeN = qi + 1; sc->sndResumeObj = n;
         sc->sndEndLine = sc->rasterLine; memcpy(sc->sndElig, elig, sizeof elig);
@@ -2047,7 +2047,7 @@ void CtSceneTick(CtScene* sc) {
   // 00D6 the drain, 00DB the draw. The NMI's FD/C1EE programs the set the bit names. frame_wiring.md.
   // A sound command's `JSL C7/0004` in the runner that comes back between line 211 and the vblank leaves the field's IRQ
   // (C0/ECCC) ahead of this flip: C0/ECDB read `$0153` as the pass before left it. song_load_freeze.md sec. 12.
-  gIrqBeforeFlip = vmRuleIfast() && (sc->sndPosted || sndResuming) && sc->rasterLine >= 211 && sc->rasterLine < 225;
+  gIrqBeforeFlip = vmRuleIfast() && (sndReturned || sndResuming) && sc->rasterLine >= 211 && sc->rasterLine < 225;
   CtHdmaTableBuild(sc->mem->s);
   // C0/00CD `JSL FD/FFF7` (-> FD/E39C): one frame of the twelve palette-effect records $0520..$05AF (op 0x88's
   // `88 4x` fade to white, `88 5x` scale), writing the CGRAM page $7E:2200 the NMI uploads; the same body the

@@ -419,6 +419,21 @@ Measured in 0AC (`EA 41`, the port's f11012 of `endings_cmp.py 159`; `--hookpc F
 The port: ct_vm.c knows the raster line the priced JSL comes back on, and says so (`CtSceneIrqBeforeFlip`, a static of the
 tick: CtScene's layout is the .state's); field.c feeds it to `fieldIrqPreFlip`, which the battle's return already used.
 
+Which returns count: any command whose JSL a script waits for, on the frame its LAST return of that pass falls, whether the
+JSL crossed vblanks (the resume tick) or came back in its own frame (`sndReturned`; derived from the same order, no scene
+measured shows it). The lines are 211-224: C0/ECEB holds the CPU to line 211's H-blank, so a return on 211 is already after
+the IRQ, and from 225 on the next IRQ is a whole pass away. One flip is late, never two: a pass flips once, a frame has one
+such IRQ, and a parked loop flips nothing.
+
+**On the cartridge's clock (`--clock`) the line has to be the cartridge's too.** Route leg 89, 0A5's `10 48` (`--hookpc 3C47`,
+`00C7`, `ECDB`): the JSL posted on the cartridge's f358 comes back on f377, line 229 h 120, 19 vblanks on, and f377's IRQ finds
+the flip made. The port's own clock: 19, line 228. On the tape: 18, line 224 h 1306 -- 58 cycles short of the vblank, because
+code runs free there (each store waits for its cycle) and what C7 runs after its last store has no store to hold it. The pass
+resumed a frame early all along; since the test above exists it also took the IRQ for the earlier one, and the 0A6's candle
+flames stood two frames ahead (the leg's end picture at port -4 for -2). `tapeOwedRun` (src/audio.c) prices that code at the
+JSL's exit, less the time the SPC took to answer meanwhile: 19 vblanks, line 228, and the leg's late stores go from 21
+(at most 51,262 APU cycles) to 1 (one cycle).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference

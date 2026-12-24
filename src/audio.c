@@ -419,6 +419,7 @@ static int g_tapeAnyVal;            // a store whose VALUE the port does not sha
 static int g_tapeBehind;             // ...the last store came late: the code is priced until the port waits again
 static int g_tapeWatch;              // CT_APUTAPE_WATCH=1: the tape is only read against -- the port keeps its own clock
 static int32_t g_tapeLast;           // ...the last store's lead
+static long g_tapeOwed;              // ...the code run free since the last store (tapeOwedRun)
 static void ldWalk(long cycles) {        // wall time passes: the raster walks and queues the background it meets
   while (cycles > 0) {
     int next = (ld.hPos < 16) ? 16 : (ld.hPos < 536) ? 536 : (ld.hPos < 1104) ? 1104 : LD_MASTER_PER_LINE;
@@ -469,8 +470,10 @@ static void ldRun(long cycles) {         // the loader's CPU spends `cycles` -- 
   // 45,592, 50 by the end, the driver's loop 10 cycles off against timer 0 from there).)
   if (g_tapeState == 1 && !g_tapePoll && !g_tapeWatch) {
     if (g_tapeBehind) { ldWalk(cycles); ld.stolen = 0; ld.irqPending = 0; }
+    else g_tapeOwed += cycles;                             // (held by the next store's cycle; with none left, tapeOwedRun's)
     return;
   }
+  if (g_tapePoll && g_tapeOwed > 0) g_tapeOwed = g_tapeOwed > cycles ? g_tapeOwed - cycles : 0;   // (code before a poll: the SPC answered meanwhile)
   while (cycles > 0) {
     if (ld.stolen > 0) { long b = ld.stolen; ld.stolen = 0; ldWalk(b); continue; }   // the background runs first (it may queue more)
     if (ld.irqPending) { ldIrqWait(); continue; }
@@ -644,7 +647,14 @@ static void tapeHold(CtAudio* a, int k, uint8_t v) {       // the SPC is level w
     g_tapeCredited += (long)(-lead / LD_APU_PER_MASTER);    // (nothing to win back: the SPC's echo was late)
     g_tapeBehind = 1;
   } else g_tapeBehind = 0;
-  g_tapeJslStored = 1;
+  g_tapeJslStored = 1; g_tapeOwed = 0;
+}
+// The code after a JSL's last store, at its exit: no store follows, so the tape holds none of its time, and it is C7's own --
+// real under the rule. Free, a song whose last echo came just short of a vblank returned before it where the cartridge's RTL is
+// past it (route leg 89's `10 48`: line 224 for the cartridge's 229; song_load_freeze.md sec. 12).
+static void tapeOwedRun(void) {
+  long c = g_tapeOwed; g_tapeOwed = 0;
+  if (c > 0 && g_tapeState == 1 && !g_tapeWatch) { g_tapePoll++; ldRun(c); g_tapePoll--; }
 }
 static void    Wc(CtAudio* a, int k, uint8_t v) {   // snes_cpuWrite -> writeBBus $2140+k
   ldCatch(a);
@@ -659,7 +669,7 @@ static void    Wc(CtAudio* a, int k, uint8_t v) {   // snes_cpuWrite -> writeBBu
 }
 static uint8_t Rc(CtAudio* a, int k)            { ldCatch(a); return R(a, k); }   // snes_cpuRead  -> readBBus
 static void ldStart(int mode, int vPos) {
-  memset(&ld, 0, sizeof ld); ld.active = 1; ld.mode = (mode >= 0 && mode <= 2) ? mode : 0;
+  memset(&ld, 0, sizeof ld); g_tapeOwed = 0; ld.active = 1; ld.mode = (mode >= 0 && mode <= 2) ? mode : 0;
   ld.vPos = (vPos >= 0 && vPos < LD_LINES_PER_FRAME) ? vPos : 12; ld.budget = 400LL * LD_MASTER_PER_LINE * LD_LINES_PER_FRAME;
 }
 // The rule's start (NMI on): the clock's origin is the SPC's progress into this frame's slice (master cycles past the
@@ -669,7 +679,7 @@ static int ldStartRule(CtAudio* a) {
   if (!CtAudioRuleOn() || a->ruleOff || a->engineMode == 2 || a->ruleNmiOff) return 0;
   long spcPos = a->cycleCarry < 0 ? (long)(-a->cycleCarry / LD_APU_PER_MASTER) : 0;   // master cycles past the vblank
   long frame = (long)LD_MASTER_PER_LINE * LD_LINES_PER_FRAME;
-  memset(&ld, 0, sizeof ld); ld.active = 1; ld.mode = a->engineMode; ld.ifast = 1; ld.nmiWait = a->ruleNmiWait; g_ldA = a;
+  memset(&ld, 0, sizeof ld); g_tapeOwed = 0; ld.active = 1; ld.mode = a->engineMode; ld.ifast = 1; ld.nmiWait = a->ruleNmiWait; g_ldA = a;
   ld.irqLine = a->ruleIrqLine;
   ld.hd = a->hdma.prog ? &a->hdma : NULL;
   ld.hdmaOverLine = (double)a->hdmaOver / 225.0;
@@ -2202,6 +2212,7 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   // is C7's own -- real under the rule. Free, a JSL whose last poll ended just short of a vblank returned before it where
   // the cartridge's RTL is past it: leg 121's `70 01` at f24339, its driver's answer at line 225 h 1 and the RTL at h 400
   // on the cartridge, 110 master cycles BEFORE the vblank on the tape's clock -- the fight's stager a frame early.)
+  tapeOwedRun();                                       // (...and so is what ran since the last store)
   { const int tailPriced = 1;                          // (the tape's mode: priced as a poll's time is)
     g_tapePoll += tailPriced;
     ldRun(I_SEP + I_LDA_DP + 2 * I_SEP + 3 * I_PLX16 + I_PLP + I_PLX16 + I_PLP + 42);   // $0192 SEP / STZ $00 / REP / REP / PLY PLX PLA (16) / PLP / PLD / PLB / RTL = 304
