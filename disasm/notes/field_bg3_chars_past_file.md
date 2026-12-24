@@ -104,6 +104,9 @@ BG3 map and file:
 | none of those named | 057 0CB 11A |
 | no BG3 map, or no file for it | 025 026 02B 02C 02D 03F 04F 05B-05F 0F0 10F 159 190 194 1A0 1CC |
 
-All fifteen are scenes of the endings, and the player reaches them there: @@ROOMS@@
+All fifteen are scenes of the endings, and the player reaches them there. Every frame of each against
+the cartridge: 002 (10F at 8A, 6000 of 6000), 09B 14E 18E 18F 192 (190, 13500 of 13500), 024 (025a, 13000), 02E 03C (025b), 0AC (159),
+001 00C 0FC 10E (E at 8D, 17500) and 056 (B, 15900 and 10000). 025b, 159, E and B were measured with the endings' own fixes
+(ending_scenes_forced.md) in the same build; without them 025b's 02C keeps 53 frames of a cause of its own.
 
 C0/6F5E's characters 0FC-0FF (`$FF:9260`) go over the file's the same way: no room's map names one that it changes.
