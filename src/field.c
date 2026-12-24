@@ -1618,11 +1618,15 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
             if (fieldColPassOn(&g_frameWin)) colObjPal[i] = 0xFF;
           }
     }
+    // (what a letter covers, kept: with OBJ on the sub screen the sprite there is the letter's sub pixel, below)
+    const int capObj = g_frameCaption.on && fieldColPassOn(&g_frameWin) && g_frameWin.colAddSub && g_frameWin.colObjSub;
+    if (capObj) memcpy(g_capUnder, fm->fb, (size_t)g_fw * fm->ch * 3);
     if (g_frameCaption.on)                                 // the caption plane's priority-1 cells: the front layer
       for (int y = 0; y < fm->ch; y++) fieldBg3PlaneRow(fm->fb, y, 1, &g_frameCaption, &g_framePalette, NULL, 0, 0);
     if (g_frameCaption.on && fieldColPassOn(&g_frameWin))  // ...a pixel of BG3 for the colour math, as the priority-0 ones
       for (size_t i = 0; i < (size_t)g_fw * fm->ch; i++)
-        if (fm->mot->own[i] == CT_MOT_CAPF || (fm->mot->own[i] == CT_MOT_CAPB && colObjPal[i] == 0xFF)) colObjPal[i] = FIELD_COL_CAPTION;
+        if (fm->mot->own[i] == CT_MOT_CAPF || (fm->mot->own[i] == CT_MOT_CAPB && colObjPal[i] == 0xFF))
+          colObjPal[i] = capObj && colObjPal[i] != 0xFF ? FIELD_COL_CAPTION_OBJ : FIELD_COL_CAPTION;
     if (cover && g_frameCaption.on)
       for (int i = 0; i < g_fw * CAMH; i++) if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;
     if (fm->f.vm && fieldBg3WindowBare(&g_frameWin, CtWramSys(fieldWram())))   // (the backdrop alone: over every sprite)
@@ -3514,7 +3518,7 @@ int main(int argc, char** argv) {
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;
         if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.bg3On || g_frameWin.colOn || g_frameWin.colObjMath) {   // ...and what is composed over them: the iris, BG3's window, the colour window, the sprites' colour math, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];
-          fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->irisOff = g_frameWin.bgMask; fx->colOn = g_frameWin.colOn; fx->capOn = g_frameCaption.on;
+          fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->irisOff = g_frameWin.bgMask; fx->colOn = g_frameWin.colOn; fx->colObjSub = g_frameWin.colObjSub; fx->capOn = g_frameCaption.on;
           fx->bg3M = g_frameWin.bg3On ? g_bg3WinM : NULL;
           if (g_frameWin.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frameWin.bgL[y]; fx->irisR[y] = g_frameWin.bgR[y]; }
           if (g_frameWin.colOn) for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
