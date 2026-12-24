@@ -24,6 +24,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   map on the field, on the overworld and in the Epoch, and every command of a fight. Running from a fight stays on L and R, and
   a few scenes ask for a button by name, as on the cartridge.
 - Party and Menu pressed on the same frame open the party screen, as on the cartridge.
+- The title screen leaves on any button, and L or R there starts the demo, as on the cartridge; only Start, A and B worked.
 - A scripted jump whose target is 128 tiles or more away goes the right way, and objects in four scenes move as on the
   cartridge.
 
