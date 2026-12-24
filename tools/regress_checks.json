@@ -70215,6 +70215,46 @@
       ]
     },
     {
+      "name": "display-extra-lines-fight-in-a-tall-window",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/display_tall_cmp.py",
+        "fight-narrow",
+        "flee-narrow"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/battle_ab.py",
+        "tools/display_tall_cmp.py"
+      ],
+      "expect": [
+        "display-tall: fight-narrow 256x341: the effects change 15754 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ",
+        "display-tall: flee-narrow 256x341: the effects change 25560 px of the 117 extra lines and 0 px of the view; against the 332-wide picture, from its column 0, 0 px of the extra lines and 0 px of the view above the HUD differ"
+      ],
+      "pin": [
+        "^display-tall: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "a fight in a window taller than wide (a mod, \"The display's\" picture): a tech's fire and the run-away mosaic go on into the extra lines at 256 columns too",
+      "notes": "2026-12-23 (issue #446; a MOD, outside the ROM mandate). 768 x 1024 gives a picture of 256 x 341. The extra lines of a fight take their effects from the widescreen's compose of the arena (field_bcompose.c), which ran only for a picture wider than 256: here they kept the plain arena (0 px of effects, 15754 and 25560 px against the 332-wide picture). It runs for a taller picture too. In this room every extra line stands above the view: the lines below it are not covered at this width.",
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "const int bwTall = fm->battlePhase && hostPicH() > CAMH;",
+          "replace": "const int bwTall = 0;",
+          "why": "no compose for a taller picture 256 wide: the effects stop at the view's edge"
+        },
+        {
+          "file": "src/field_tall.c",
+          "find": "if (g_bMosOn) fieldTallMosaic(fm, w, H, vy);",
+          "replace": "",
+          "why": "the extra lines stay sharp while the arena breaks into blocks"
+        }
+      ]
+    },
+    {
       "name": "display-extra-lines-show-the-room",
       "tier": "quick",
       "argv": [

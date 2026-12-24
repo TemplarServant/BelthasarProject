@@ -272,12 +272,14 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       memcpy(fxFrontFb, fb, sizeof fxFrontFb); fxFrontOn = 1;   // BG3's priority pixels come back after the sprites
     } }
   { int bwW = fm->battlePhase ? hostWideW() : CAMW;   // the widescreen's arena (g_bwFb above)
+    const int bwTall = fm->battlePhase && hostPicH() > CAMH;   // (...and a taller picture's, 256 wide too: its extra lines
+                                                       //  take this compose's effect rows and mosaic, fieldTallRows)
     const int cvW = map->covW, cvH = map->covH; const uint8_t* cvs = map->cov;
-    if (bwW > CAMW && bwW <= FIELD_WMAX && map->rgb) {
+    if ((bwW > CAMW || bwTall) && bwW <= FIELD_WMAX && map->rgb) {
       int bx0 = (bwW - CAMW) / 2;
       const CtFrameEdge* edge = &map->edge;
       g_bwXc = bx0;
-      bx0 = fieldWideViewX(fq, bwW, fm->camx);          // (the widescreen's camera, as the field's: inside the room)
+      if (bwW > CAMW) bx0 = fieldWideViewX(fq, bwW, fm->camx);   // (the widescreen's camera, as the field's: inside the room)
       static uint8_t bcov[FIELD_WMAX * CAMH];
       static const CtSceneLayers noL;                    // (no layers: nothing of theirs is drawn)
       const CtSceneLayers* L = map->layers ? map->layers : &noL;
