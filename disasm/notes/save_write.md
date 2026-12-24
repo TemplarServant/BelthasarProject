@@ -392,9 +392,7 @@ static const unsigned CT_SAVE_SLOT_BASE[CT_MENU_SAVE_SLOTS] = { 0x0000u, 0x0A00u
 equals the stored word.** The caller `C2/D171 LDA $00 / BEQ ->D17F` treats `0` as used and both
 non-zero results identically as empty.
 
-⚠ Our reader `CtMenuSaveSlot` checks **only** the signature, plus its own `if (leader & 0x80)` — see
-§4.5. Since the writer maintains both words consistently, writer and reader agree today; but they
-agree by construction, not by the ROM's rule.
+Our reader `CtMenuSaveSlot` asks for both since 2026-12-24 (it asked for the signature and the leader, sec. 1.7).
 
 ---
 

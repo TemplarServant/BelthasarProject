@@ -112,7 +112,7 @@ int CtMenuSaveWrite(unsigned char* sram, long sramLen, int slot, unsigned char* 
 
 // ---- FF/F9C4, the slot validity gate ----
 // A = $8080 on a bad signature ($7FF8,X != E41B), $4040 on a bad checksum (FF/FBE7 against $7FF0,X), $0000 = used. The
-// full gate; CtMenuSaveSlot (the summary view) stops at the signature. save_write.md.
+// full gate, and CtMenuSaveSlot's (the summary view). save_write.md.
 int CtMenuSaveSlotSums(const unsigned char* sram, long sramLen, int slot) {
   if (!sram || sramLen < 0x2000 || slot < 0 || slot >= CT_MENU_SAVE_SLOTS) return 0;
   size_t sumOff = (0x7FF0u + (size_t)slot * 2) & ((size_t)sramLen - 1);   // FF/F9E3

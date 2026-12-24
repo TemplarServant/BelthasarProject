@@ -825,8 +825,8 @@ sub 2, per frame: NOTHING else -- C2/CF74 is a bare RTS, there is no redraw
 
 After a successful save, mark `menuSaveOcc[slot] = 0xFF` (`C2/CF4C`) so a second A on the same slot
 takes the prompt branch. **Do not** recompute the occupancy from the signature on Save-screen entry —
-the ROM builds it once at menu open (§2.8). ⭐ The engine currently derives occupancy from
-`CtMenuSaveSlot()` on every press; that agrees today only because the writer maintains the signature.
+the ROM builds it once at menu open (§2.8). The engine asks `CtMenuSaveSlot()` on every press: the same test as
+`$0D49`'s, and only a save changes the battery while the screen is up.
 
 ### 7.4 Rendering the prompt (`CtMenuRenderSave`, new `promptOpen` argument)
 

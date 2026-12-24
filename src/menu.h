@@ -650,12 +650,12 @@ typedef struct CtMenuShop {
   int lastCell, scrollMax;                     // $0DDC / $0DDA (= $57) of the list on screen (C2/DD40)
   int curId, curMax1, qty, cls;                // $04C9 / $04CA / $04CB / $04CC
   uint32_t total; int unit;                    // $1044..$1046 (24-bit) / $1047
-  int equipped; uint8_t eqBy[8];               // $0D82 / $1056[] (C2/8900)
+  int equipped; uint8_t eqBy[9];               // $0D82 / $1056[] (C2/8900)
   int boxOwned;                                // the Owned count C2/DD7C last printed ($04CA at that call)
-  uint8_t roster[9]; int nRoster;              // $104D[] / $1055 (C2/DBE8)
+  uint8_t roster[10]; int nRoster;             // $104D[] / $1055 (C2/DBE8)
   int nParty;                                  // $85 (FF/F813): the members the party row walks -- $73, or $75 late in the story
-  int anim[7];                                 // $1811 + charId*0x40: 0 idle / 0x0B "can equip" (C2/DD7C)
-  int atkOld[8], defOld[8], atkNew[8], defNew[8];   // per roster member: $9ACD/$9ACE vs $9B23/$9B24
+  int anim[8];                                 // $1811 + charId*0x40: 0 idle / 0x0B "can equip" (C2/DD7C)
+  int atkOld[9], defOld[9], atkNew[9], defNew[9];   // per roster member (nine at most): $9ACD/$9ACE vs $9B23/$9B24
   int arrowRun, arrowOn, arrowCtr;             // the down-arrow task ($E0 != 0), its 8/8 blink ($0DA0 bit0, $0DA3)
   int sbPos;                                   // the $0D95 a one-row scroll wrote (-1: none this frame)
   int slideStep, slideO;                       // C2/D82B's one-row slide: the step on screen (1..3) and its $0DAB

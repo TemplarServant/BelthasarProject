@@ -282,8 +282,13 @@ def slots():
             srm = os.path.join(OUT, 's_%s.srm' % tag)
             with open(srm, 'wb') as fh:
                 fh.write(was)
-            got.append(sum(x.startswith('save-repair: ') for x in run(srm, walk, True, CT_HOLDBTN='480@%d:1' % at)))
-            if read(srm) != was:
+            wram = srm + '.wram'
+            if os.path.exists(wram):
+                os.remove(wram)
+            got.append(sum(x.startswith('save-repair: ') for x in run(srm, walk, True, CT_HOLDBTN='480@%d:1' % at, CT_DUMPWRAM=wram,
+                                                                      CT_DUMPWRAM_AT=str(at + 40))))
+            took = os.path.exists(wram) and (read(wram)[0x414] == 1 if tag == 'load' else read(wram)[0x101CF] == 0x10)
+            if read(srm) != was or not took:                     # (the slot was loaded, and the game still ran 40 frames on)
                 got[-1] = -1
         ok = got == [want, want]
         bad += not ok

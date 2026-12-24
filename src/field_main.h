@@ -209,9 +209,9 @@ typedef struct FieldMain {
   int menuTechPopPool;
   int menuTechPopAmt[3][2];
   unsigned menuRngCur;
-  uint8_t menuEqCand[0xF2];
-  uint8_t menuEqCnt[0xF2];
-  uint8_t menuEqShowCand[0xF2];
+  uint8_t menuEqCand[0xF3];                // (the bag's 0xF2 and the end)
+  uint8_t menuEqCnt[0xF3];
+  uint8_t menuEqShowCand[0xF3];
   int menuEqShowCount;
   int menuEqCount;
   int menuEqCell;

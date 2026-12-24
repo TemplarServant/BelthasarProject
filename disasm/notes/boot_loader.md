@@ -337,7 +337,8 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
     world's. The screen is off and so is the NMI (C2/0021). C2/2A71's lists, which no packet has written, are copied over the WRAM
     and the stack, and C2/2B60's RTS leads nowhere. The port stops there: the screen off, nothing running, on any `$0100` that
     names none of the eight worlds. NOT the cartridge's: the WRAM, which the port leaves as the slot filled it.
-  * the port (`fieldLoaderPick`) does the same, whatever the slot holds.
+  * the port (`fieldLoaderPick`) does the same, whatever the slot holds. Known apart, on such a slot alone: Ayla's Attack at a level
+    past 99, for C2/924C reads on past the 100 words of `CC/2D69` and the port's table ends there.
   * on "Erase old save?" the two together answer the row moved to, on both sides.
 * **default row** `C2/E7CF`: `$79 = $30:7FE0` (the last slot saved); if `$0D49|$0D4A|$0D4B == 0`,
   `$79 = 3` = New Game. Then `$54 = $79`.

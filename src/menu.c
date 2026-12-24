@@ -1163,7 +1163,8 @@ static int eqPower(int id) { return id < 0x94 ? ctEqPower[id] : 0; }
 static int eqBonus(int id) { return id < 0xF2 ? ctEqBonusIdx[id] : 0; }
 void CtMenuRecalcDerived(const uint8_t* sheet, uint8_t* out11) {        // C2/916E + the C2/9137 tail
   if (!sheet || !out11) return;
-  int bon[7] = { 0, 0, 0, 0, 0, 0, 0 }, wpnPow = 0, defSum = 0;
+  uint8_t bon[7] = { 0, 0, 0, 0, 0, 0, 0 }, defSum = 0;                 // $0DAE,Y / $0DB6: byte sums, their carry dropped
+  int wpnPow = 0;
   int curHP = sheet[3] | (sheet[4] << 8);
   int hpMax = sheet[5] | (sheet[6] << 8);
   for (int pass = 3; pass >= 0; pass--) {                               // accessory, helm, armor, weapon (C2/9261)
@@ -1171,7 +1172,7 @@ void CtMenuRecalcDerived(const uint8_t* sheet, uint8_t* out11) {        // C2/91
     int id = sheet[off];
     if (pass == 3) {                                                    // C2/9295: the accessory scales maxHP
       int add = (id == 0xA1) ? (hpMax >> 1) : (id == 0xA0) ? (hpMax >> 2) : 0;
-      hpMax += add; if (hpMax > 999) hpMax = 999;
+      hpMax = (hpMax + add) & 0xFFFF; if (hpMax > 999) hpMax = 999;
       if (curHP > hpMax) curHP = hpMax;
     } else if (pass == 0) wpnPow = eqPower(id);                         // C2/9276
     else                  defSum += eqPower(id);                        // C2/9281 / C2/9286
@@ -1187,7 +1188,7 @@ void CtMenuRecalcDerived(const uint8_t* sheet, uint8_t* out11) {        // C2/91
   }
   for (int k = 6; k >= 0; k--) {                                        // 7 capped stats
     int y = ctEqStatOff[k] & 7;
-    int v = sheet[0x0B + y] + bon[y];
+    int v = (uint8_t)(sheet[0x0B + y] + bon[y]);                        // C2/9196-919D
     if (v > ctEqStatCap[k]) v = ctEqStatCap[k];                         // Note: the cap is indexed by k
     out11[y] = (uint8_t)v;
   }
