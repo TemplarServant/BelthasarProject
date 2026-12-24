@@ -39,8 +39,11 @@ SCRATCH = os.environ.get('LEGWIN_TMP') or WORK                # LEGWIN_TMP: a se
 P.TMP = SCRATCH                                               # (oracle_play's end.raw: not the playthrough's own)
 TAIL = 240                                                    # a window with a free span: the port's extra frames
 
+BAG_AND_SHEETS = [('7E%04X' % a, 128) for a in range(0x2400, 0x2600, 128)] + [('7E%04X' % (0x2600 + c * 80), 80) for c in range(7)]
+
 # name: the leg (its prefix in tools/playthrough/route.txt), the window's first frame and its length in the leg's frames,
 # the cells (cartridge address, bytes), and the cartridge's frames (of the leg) that are not graded (`free`).
+# `no_rom`: the port runs with no ROM beside ct_assets.dat (CT_NO_ROM=1).
 WINDOWS = {
     # Ocean Palace, loc 199 (scene 409): the launcher (object 23) calls objects 11 and 12 (`02 16 14`, `02 18 14`, on a
     # draw of $01F8 every fourth frame), which SETCOORD to tile (04, 48) and fly at the party's tile with `97 11 12`
@@ -107,6 +110,13 @@ WINDOWS = {
     # Leg 45, the load into loc 0D9 (f49-f50): the enemy loader's slot store is a word (C0/47AD REP #20 .. 47C6 STA $0D00,X),
     # so objects 18 and 19's attribute halves `$0D25` / `$0D27` lose the last room's 80 / 7E (on the cartridge's f81, inside
     # the load's black frames; the port runs the loaders at the commit, f50: those frames are a free span).
+    # Op D5 (C0/3A68 -> C2/8D8F, equip) in the only two scenes whose script holds it, on a port with no ROM (`no_rom`:
+    # CT_NO_ROM=1, what a player runs): the slot offsets C2:894F and the empty ids C2:8DDF are the cartridge's. Leg 86, loc
+    # 0A3 (@006E `D5 04 3D`): Frog takes the Masamune (3D) on f16466 and his old sword (3B) goes to the bag. Leg 123, loc
+    # 173 (@0612-062A `D5 pc 00`, each behind a `D2`): Marle, Lucca and Ayla lose what they wear on f5957 / f5961 / f5965;
+    # Ayla keeps her fists. The cells: the bag's ids and counts whole, and the seven sheets.
+    'op-d5-frog-takes-the-masamune-no-dump': dict(leg='86_', start=16440, frames=60, no_rom=True, cells=BAG_AND_SHEETS),
+    'op-d5-blackbird-takes-the-equipment-no-dump': dict(leg='123_', start=5940, frames=60, no_rom=True, cells=BAG_AND_SHEETS),
     'enemy-slot-store-is-a-word': dict(leg='45_', start=40, frames=100, free=[(41, 79)], cells=[('7E0D24', 4)]),
     # The overworld, world 1F3: A on an entrance. The lead's input frame stores `$027C` = 3 itself (C2/35EC), so the
     # followers -- later blocks of the same pass -- find it and stand (C2/3B1B): their Y stops on the frame before
@@ -360,7 +370,7 @@ def port_keys(prev, pad):
     return ','.join('H%X:%d' % (mk, n) if mk else '.:%d' % n for mk, n in prev + pad)
 
 
-def port_timeline(state, prev, pad, cells, work):
+def port_timeline(state, prev, pad, cells, work, no_rom=False):
     raw = os.path.join(work, 'seed.raw')
     subprocess.run([P.CT, '--peek', state, raw, '--btnscript', '0:0'], cwd=ROOT, env=P.RULE, capture_output=True)
     w = open(raw + '.wram', 'rb').read()
@@ -375,6 +385,8 @@ def port_timeline(state, prev, pad, cells, work):
     if P.seed_in_load_fade(state, w):
         env['CT_SEED_LOADFADE'] = '1'                    # (a window cut inside C0/2848's ramp: the port goes on with it)
     env['CT_SEED_VRAM'] = raw + '.vram'                      # (the cut state's VRAM: a WRAM image carries none)
+    if no_rom:
+        env['CT_NO_ROM'] = '1'
     r = subprocess.run([P.FIELD, '--assets', 'ct_assets.dat', '--scene', str(loc), '--loadwram', lw,
                         '--walkscript', port_keys(prev, pad)], cwd=ROOT, env=env, capture_output=True, text=True,
                        errors='replace')
@@ -429,7 +441,7 @@ def run(name, d, verbose):
     cart = [(f, tuple(kv['c%d' % k] for k in range(len(cells))))
             for f, kv in P.oracle_timeline(state, cut(lg['pad'], start, n), mon)]
     port = port_timeline(state, cut(lg['pad'], start - 1, 1) if start else [(0, 1)], cut(lg['pad'], start, n + tail),
-                         cells, work)
+                         cells, work, d.get('no_rom', False))
     if not cart or not port:
         print('legwindow: %s leg %s: no timeline (cartridge %d event(s), port %d)' % (name, lg['name'], len(cart), len(port)))
         return

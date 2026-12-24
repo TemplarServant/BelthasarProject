@@ -10,6 +10,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Without a ROM file
+- Frog takes the Masamune at the Magic Cave, and the Blackbird takes the party's equipment, as on the cartridge. Since 0.25.0
+  the game played without a ROM file lost the Masamune and left Frog his old sword, and the Blackbird left everyone their
+  equipment and the menu a wrong attack for Marle, Lucca and Ayla. A save made after either scene keeps the error.
+
 ### Field
 - The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
   over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.

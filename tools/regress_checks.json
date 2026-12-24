@@ -58287,6 +58287,48 @@
       ]
     },
     {
+      "name": "leg-window-op-d5-equips-with-no-dump-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_window_cmp.py",
+        "op-d5-frog-takes-the-masamune-no-dump",
+        "op-d5-blackbird-takes-the-equipment-no-dump"
+      ],
+      "env": {},
+      "expect": [
+        "legwindow: op-d5-frog-takes-the-masamune-no-dump leg 86 f16440+60: 3 steps compared, 0 differing",
+        "legwindow: op-d5-blackbird-takes-the-equipment-no-dump leg 123 f5940+60: 4 steps compared, 0 differing"
+      ],
+      "pin": [
+        "^legwindow: op-d5-"
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "with no ROM beside it the port gives Frog the Masamune and the Blackbird takes the party's equipment, as on the cartridge: the bag whole and the seven sheets",
+      "notes": "Op D5 (C0/3A68 -> C2/8D8F) read its slot offsets C2:894F and its empty ids C2:8DDF from the ROM image; ct_assets.dat holds neither, so a port with no dump read 0 for both and wrote the item over the sheet's first byte, the character's number. The two scenes are the only ones whose script holds the op (0A3 @006E, 173 @0612-062A). disasm/notes/field_party_gate_family.md.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "  int slot = (rec + kC2EquipSheetOff[x]) & 0xFFFF;",
+          "replace": "  int slot = (rec + MR(0x2894F + x)) & 0xFFFF;",
+          "why": "the slot offsets read from the ROM again: with no dump the Masamune goes over Frog's number and the old number into the bag"
+        },
+        {
+          "file": "src/move.c",
+          "find": "      r[(rec + kC2EquipSheetOff[k]) & 0xFFFF] = kC2EquipEmptyId[k];",
+          "replace": "      r[(rec + kC2EquipSheetOff[k]) & 0xFFFF] = MR(0x28DDF + k);",
+          "why": "the empty ids read from the ROM again: with no dump the armor, helmet and accessory slots hold weapon 00"
+        }
+      ]
+    },
+    {
       "name": "leg-window-fight-return-decodes-the-map-header-vs-cartridge",
       "argv": [
         "python",
