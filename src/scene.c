@@ -545,7 +545,10 @@ typedef struct {
   uint8_t* chips12; uint8_t* pres12; Meta* meta12;
   uint8_t* chips3;  uint8_t* pres3;  Meta* meta3; int nchips3;
   int nfile3;                  // BG3's characters 0 .. nfile3-1 are the room's file's; the others (to nchips3: a tilemap
-  uint16_t past3[CT_BG3_CHARS][8];    // word names 1024) are what VRAM holds there, present while it is known (CtFieldSceneBg3Chars)
+                               // word names 1024) are what VRAM holds there, present while it is known (CtFieldSceneBg3Chars)
+  uint16_t chr3[CT_BG3_CHARS][8];     // each character as chips3 has it, in VRAM's words
+  uint16_t (*file3)[8];               // ...and as the file has it, while VRAM holds another there (NULL: none yet)
+  uint8_t swap3[CT_BG3_CHARS];        // 1: a character of the file VRAM no longer holds (op 29's font), drawn from VRAM
   uint8_t pal[128][3];
   uint16_t *l1t, *l2t, *l3t;
   uint8_t* tprio;              // per-tile props prio: bit0 = upper half (prop1&0x40),
@@ -625,7 +628,7 @@ static void sceneCanvasCells(const SceneData* sd, int* cw, int* ch) {
 }
 static void CtFreeSceneData(SceneData* sd) {
   free(sd->chips12); free(sd->pres12); free(sd->meta12);
-  free(sd->chips3); free(sd->pres3); free(sd->meta3);
+  free(sd->chips3); free(sd->pres3); free(sd->meta3); free(sd->file3);
   free(sd->l1t); free(sd->l2t); free(sd->l3t); free(sd->tprio);
   for (int i = 0; i < 3; i++) { free(sd->held[i]); sd->held[i] = NULL; sd->heldN[i] = 0; }
   for (int i = 0; i < 3; i++) { free(sd->rovMask[i]); sd->rovMask[i] = NULL; sd->rov[i].n = 0; }
@@ -1719,33 +1722,52 @@ void CtFieldSceneTileEra(void* h, int vramWord, int n, int era) {
   SceneData* sd = (SceneData*)h;
   if (sd) CtTileIdsEra(&sd->ids, vramWord, n, era);
 }
-// BG3's characters past the end of the room's file, from the VRAM image ($5000 + 8 words each): the load ships $1000 bytes
-// whatever the file's length (C0/6E19), the window's text lines stand at $5800 (C0/6ECB), and a word can name the tilemaps
-// ($6000 on). `charKnown` answers for $5000-$5FFF, `mapKnown` for $6000-$77FF: a character with a word not known stays
-// absent. Returns 1 when one the map names changed (the bake's input). disasm/notes/field_bg3_chars_past_file.md.
+// BG3's characters from the VRAM image ($5000 + 8 words each). The load ships $1000 bytes whatever the file's length
+// (C0/6E19), the window's text lines stand at $5800 (C0/6ECB), and a word can name the tilemaps ($6000 on); op 29 writes its
+// font over 000-03F (C0/6E27) and C0/6F5E its own over 0FC-0FF, the map's tilemap standing. `charKnown` answers for
+// $5000-$5FFF, `mapKnown` for $6000-$77FF: a character with a word not known is the file's, past the file absent. One of the
+// file's that VRAM holds no more has no id either: an art pack's picture is the old character's. Returns 1 when one the
+// map names changed (the bake's input). disasm/notes/field_bg3_chars_past_file.md.
+static int bg3FileWords(SceneData* sd) {                        // the file's characters as VRAM's words, once
+  if (sd->file3) return 1;
+  sd->file3 = calloc(CT_BG3_CHARS, sizeof *sd->file3); if (!sd->file3) return 0;
+  for (int j = 0; j < sd->nfile3 && j < CT_BG3_CHARS; j++)
+    for (int y = 0; y < 8; y++) {
+      unsigned w = 0;
+      for (int x = 0; x < 8; x++) { const uint8_t v = sd->chips3[(size_t)j * 64 + y * 8 + x]; w |= (unsigned)(v & 1) << (7 - x) | (unsigned)(v >> 1 & 1) << (15 - x); }
+      sd->file3[j][y] = sd->chr3[j][y] = (uint16_t)w;
+    }
+  return 1;
+}
 int CtFieldSceneBg3Chars(void* h, const uint16_t* vram, const uint8_t* charKnown, const uint8_t* mapKnown) {
   SceneData* sd = (SceneData*)h;
   static const uint8_t yes[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
   uint8_t moved[CT_BG3_CHARS]; int any = 0;
-  if (!sd || !sd->has_l3 || !sd->chips3 || !sd->pres3 || !vram) return 0;
-  for (int j = sd->nfile3; j < 0x400; j++) {
-    int a = 0x5000 + j * 8, on = !memcmp(a < 0x6000 ? charKnown + a - 0x5000 : mapKnown + a - 0x6000, yes, 8);
+  if (!sd || !sd->has_l3 || !sd->chips3 || !sd->pres3 || !vram || !bg3FileWords(sd)) return 0;
+  for (int j = 0; j < CT_BG3_CHARS; j++) {
+    const int a = 0x5000 + j * 8, known = !memcmp(a < 0x6000 ? charKnown + a - 0x5000 : mapKnown + a - 0x6000, yes, 8);
+    const int file = j < sd->nfile3, on = known || file;
+    const uint16_t* w = known ? vram + a : sd->file3[j];
     moved[j] = 0;
-    if (on == sd->pres3[j] && (!on || !memcmp(sd->past3[j], vram + a, 16))) continue;
+    if (file) {
+      sd->swap3[j] = known && memcmp(w, sd->file3[j], 16) != 0;
+      if (j < 256) sd->ids.bg3[j] = sd->swap3[j] || sd->ids.set3 < 0 ? CT_TILE_NONE : CT_TILE_ID(sd->ids.set3, j);
+    }
+    if (on == sd->pres3[j] && (!on || !memcmp(sd->chr3[j], w, 16))) continue;
     if (on) {
       uint8_t b[16];
-      for (int k = 0; k < 8; k++) { b[2 * k] = (uint8_t)vram[a + k]; b[2 * k + 1] = (uint8_t)(vram[a + k] >> 8); }
-      memcpy(sd->past3[j], vram + a, 16); decode_tile(b, 2, sd->chips3 + (size_t)j * 64);
+      for (int k = 0; k < 8; k++) { b[2 * k] = (uint8_t)w[k]; b[2 * k + 1] = (uint8_t)(w[k] >> 8); }
+      memcpy(sd->chr3[j], w, 16); decode_tile(b, 2, sd->chips3 + (size_t)j * 64);
     }
     sd->pres3[j] = (uint8_t)on; moved[j] = 1; any = 1;
   }
   if (!any) return 0;
-#define PAST3(c) ((c) >= sd->nfile3 && (c) < 0x400 && moved[c])
-  for (int i = 0; i < 0x800; i++) if (PAST3(vram[CT_VRAM_BG3_MAP + i] & 0x3FF)) return 1;       // BG3's tilemap (the ring's cells)
+#define MOVED3(c) ((c) < CT_BG3_CHARS && moved[c])
+  for (int i = 0; i < 0x800; i++) if (MOVED3(vram[CT_VRAM_BG3_MAP + i] & 0x3FF)) return 1;       // BG3's tilemap (the ring's cells)
   if (sd->l3t && sd->meta3)
     for (int i = 0; i < sd->w3 * sd->h3; i++)
-      if (sd->l3t[i] < 256) for (int k = 0; k < 4; k++) if (PAST3(sd->meta3[sd->l3t[i]].c[k].chip)) return 1;
-#undef PAST3
+      if (sd->l3t[i] < 256) for (int k = 0; k < 4; k++) if (MOVED3(sd->meta3[sd->l3t[i]].c[k].chip)) return 1;
+#undef MOVED3
   return 0;
 }
 // The field's live CGADSUB ($0BE0, see sceneEffect). Returns 1 when it changes the bake's input.
