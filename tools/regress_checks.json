@@ -58456,7 +58456,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 772 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 773 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -71742,6 +71742,151 @@
           "find": "      return ringCell(r, screenAt(x - m->ringCx, m->W, 256), screenAt(y - m->ringCy, m->H, 224), px, py);",
           "replace": "      { const uint32_t c = ringCell(r, screenAt(x - m->ringCx, m->W, 256), screenAt(y - m->ringCy, m->H, 224), px, py);   /* MUT: a cell's clear pixel shows the map */\n        const uint8_t* t = (c & CT_CELL_LOW ? r->low : m->chr[L]) + (size_t)CT_CELL_CHAR(c) * 64;\n        if (c && t[(c & CT_CELL_FY ? 7 - *py : *py) * 8 + (c & CT_CELL_FX ? 7 - *px : *px)]) return c; }",
           "why": "...and so do its clear pixels; showing the map under them changes the frames with cells."
+        }
+      ]
+    },
+    {
+      "name": "field-tile-ids-name-the-art-on-the-screen",
+      "argv": [
+        "python",
+        "tools/tile_ids_check.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/tile_ids_check.py",
+        "saves/battle_re/gato_wait.lakewram"
+      ],
+      "expect": [
+        "tile-ids animated BG1: cells 324800 agree 324800 animated 2094 wrong 0, no id 0; metatiles 324800 wrong 0",
+        "tile-ids animated BG2: cells 324800 agree 324800 animated 7590 wrong 0, no id 0; metatiles 324800 wrong 0",
+        "tile-ids animated BG3: cells 30800 agree 30800 animated 0 wrong 0, no id 0; metatiles 30800 wrong 0",
+        "tile-ids animated: 350 frames, 0 with a pixel that differs",
+        "tile-ids copies BG1: cells 112288 agree 112288 animated 0 wrong 0, no id 0; metatiles 112288 wrong 0",
+        "tile-ids copies BG2: cells 112288 agree 112288 animated 0 wrong 0, no id 0; metatiles 112288 wrong 0",
+        "tile-ids copies BG3: cells 17545 agree 17545 animated 0 wrong 0, no id 0; metatiles 17545 wrong 0",
+        "tile-ids copies: 121 frames, 0 with a pixel that differs",
+        "tile-ids fight BG1: cells 557696 agree 557696 animated 11186 wrong 0, no id 0; metatiles 557696 wrong 0",
+        "tile-ids fight BG2: cells 557696 agree 557696 animated 0 wrong 0, no id 0; metatiles 557696 wrong 0",
+        "tile-ids fight BG3: cells 0 agree 0 animated 0 wrong 0, no id 0; metatiles 0 wrong 0",
+        "tile-ids fight: 601 frames, 0 with a pixel that differs",
+        "tile-ids unknown BG1: cells 56608 agree 56136 animated 0 wrong 0, no id a DMA of no packet 472; metatiles 56608 wrong 0",
+        "tile-ids unknown BG2: cells 56608 agree 56608 animated 0 wrong 0, no id 0; metatiles 56608 wrong 0",
+        "tile-ids unknown BG3: cells 18908 agree 18908 animated 0 wrong 0, no id 0; metatiles 18908 wrong 0",
+        "tile-ids unknown: 61 frames, 0 with a pixel that differs",
+        "tile-ids caption BG1: cells 56608 agree 56608 animated 0 wrong 0, no id 0; metatiles 56608 wrong 0",
+        "tile-ids caption BG2: cells 56608 agree 56608 animated 0 wrong 0, no id 0; metatiles 56608 wrong 0",
+        "tile-ids caption BG3: cells 5368 agree 440 animated 0 wrong 0, no id another program's layer 4928; metatiles 5368 wrong 0",
+        "tile-ids caption: 61 frames, 0 with a pixel that differs"
+      ],
+      "pin": [
+        "^tile-ids "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "every visible cell of the field's map shows the character its id names, read again from the ROM's packet, or has no id",
+      "notes": "docs/DECOUPLING_PLAN.md, P6 step 8; disasm/notes/field_tile_ids.md. CT_TILECHECK compares each visible cell's character with the one its id names (packet, place), each cell of the map with the metatile it says it is a corner of ($F6:2100 / $F6:21C0), and the picture worked out from the packets' characters with the canvas. The cases: animated tiles and the menu's reload, a script's copy at frame 39, a fight (its tiles step a frame late), a tileset that animates tiles without a packet for them (1BF: no id), a caption's BG3 (057: no id). The counts are pinned so a cell that loses its id shows.",
+      "mutations": [
+        {
+          "file": "src/tile_ids.c",
+          "find": "    t->bg12[c0 + j] = id; t->dma[c0 + j] = 1;",
+          "replace": "    (void)id; t->dma[c0 + j] = 1;   /* MUT: the id of the load */",
+          "why": "An animated tile with its old id: FD/E022 writes another picture over the character, so the id has to become that one."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "      sd->meta[L][(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1);",
+          "replace": "      { static int16_t* was[3]; static long left[3]; if (was[L] != sd->meta[L]) { was[L] = sd->meta[L]; left[L] = (long)gw * gh; } if (left[L] > 0) { left[L]--; sd->meta[L][(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1); } }   /* MUT: the load's */",
+          "why": "A script's copy ignored: the cell shows the metatile the copy put there and says it is the one the map was loaded with."
+        },
+        {
+          "file": "src/field_tilecopy.c",
+          "find": "g_bTileQ[g_bTileQn].src = bank == 0x7F ? src : 0;",
+          "replace": "g_bTileQ[g_bTileQn].src = bank == 0x7F ? src + 0x80 : 0;   /* MUT */",
+          "why": "A fight holds its tiles' step a frame, and the held one has to keep where its bytes came from."
+        },
+        {
+          "file": "src/field_menuloop.c",
+          "find": "      if (fm->f.sd) CtFieldSceneTileFrom(fm->f.sd, 0x2000, 0x6000, -1);",
+          "replace": "      /* MUT */",
+          "why": "The menu's exit loads the location's packets again (C0/0960): without that every character of BG1 and BG2 has no id for the rest of the scene."
+        },
+        {
+          "file": "src/map_layers.h",
+          "find": "(cell & CT_CELL_LOW) || (m->vramOff & (1 << L)) ||",
+          "replace": "(cell & CT_CELL_LOW) ||",
+          "why": "While a caption is up BG3's characters are its font (op 0x29): the packet's id would name art that is not in VRAM."
+        }
+      ]
+    },
+    {
+      "name": "field-tile-ids-over-the-512-scenes",
+      "argv": [
+        "python",
+        "tools/tile_ids_check.py",
+        "scenes"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/tile_ids_check.py"
+      ],
+      "expect": [
+        "tile-ids scenes BG1: cells 18902484 agree 18902172 animated 88850 wrong 0, no id a DMA of no packet 312; metatiles 18902484 wrong 0",
+        "tile-ids scenes BG2: cells 18861296 agree 18861296 animated 27548 wrong 0, no id 0; metatiles 18861008 wrong 0",
+        "tile-ids scenes BG3: cells 2623421 agree 2602507 animated 0 wrong 0, no id another program's layer 20914; metatiles 2623421 wrong 0",
+        "tile-ids scenes: 21083 frames, 0 with a pixel that differs"
+      ],
+      "pin": [
+        "^tile-ids "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "every visible cell of the map shows the character its id names, or has no id, over the 512 scenes, entered cold, 40 frames each",
+      "notes": "field-tile-ids-name-the-art-on-the-screen over the 512 scenes, entered cold, 40 frames each. The faults that check plants are this one's too; it is the count, not the mechanism, that is new here.",
+      "mutations": [
+        {
+          "file": "src/tile_ids.c",
+          "find": "t->bg12[s * 128 + k] = CT_TILE_ID(list[s], k);",
+          "replace": "t->bg12[s * 128 + k] = CT_TILE_ID(list[s], k ^ 1);   /* MUT */",
+          "why": "The place of a character in its packet is its place in the slot (C0/6D2F ships the packet as it is)."
+        }
+      ]
+    },
+    {
+      "name": "field-tile-ids-over-the-attract-demo",
+      "argv": [
+        "python",
+        "tools/tile_ids_check.py",
+        "attract"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/tile_ids_check.py"
+      ],
+      "expect": [
+        "tile-ids attract BG1: cells 2550156 agree 2550156 animated 9388 wrong 0, no id 0; metatiles 2550156 wrong 0",
+        "tile-ids attract BG2: cells 2569715 agree 2569715 animated 0 wrong 0, no id 0; metatiles 2569025 wrong 0",
+        "tile-ids attract BG3: cells 412863 agree 412863 animated 0 wrong 0, no id 0; metatiles 412863 wrong 0",
+        "tile-ids attract: 5036 frames, 0 with a pixel that differs"
+      ],
+      "pin": [
+        "^tile-ids "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "every visible cell of the map shows the character its id names, or has no id, over the attract demo to field frame 5600",
+      "notes": "field-tile-ids-name-the-art-on-the-screen over the attract demo to field frame 5600. The faults that check plants are this one's too; it is the count, not the mechanism, that is new here.",
+      "mutations": [
+        {
+          "file": "src/tile_ids.c",
+          "find": "t->bg12[s * 128 + k] = CT_TILE_ID(list[s], k);",
+          "replace": "t->bg12[s * 128 + k] = CT_TILE_ID(list[s], k ^ 1);   /* MUT */",
+          "why": "The place of a character in its packet is its place in the slot (C0/6D2F ships the packet as it is)."
         }
       ]
     },

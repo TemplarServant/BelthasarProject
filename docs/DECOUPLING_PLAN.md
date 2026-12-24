@@ -332,7 +332,12 @@ The game keeps composing its 256-wide picture as today. A pack acts only where t
    numbers of a lost fight between frames), and is pinned by nothing. Left with the ROM's art: a corpse that dissolves, two
    colour maths on one pixel; effects, shadows, numbers and cursors have no art of their own in a pack. Checks
    `field-hd-art-in-fights*`, `field-hd-art-in-a-lost-fight`, `art-pack-in-fights`, `field-sprite-ids-in-a-fight`.
-8. **Tiles** follow once the map is metatile grids in the frame (P3).
+8. **Tiles: the ids are in** (2026-12-23); no pack draws them yet. A character of the map says which packet of the ROM it is of,
+   and its place there; -1 = nobody knows. The id is the character's, not the cell's, so a cell a script changes takes the
+   new tile's by itself, and an animated tile names the picture it shows at the moment. `CT_TILECHECK` reads each visible
+   cell's art again from the ROM by its id: none is wrong in the attract demo (5,532,734 cells) and in the 512 scenes
+   (40,387,201, of which 21,226 have no id). The survey, the choice of the unit and what the pack has still to decide:
+   disasm/notes/field_tile_ids.md. Checks `field-tile-ids-*`.
 
 A figure is drawn from a pack whole or not at all: every piece's live pixels must equal its unit first, so a wrong id
 shows the ROM's art, never a wrong character. One that takes the colour math (palettes 4-7), or lies under a sprite that
