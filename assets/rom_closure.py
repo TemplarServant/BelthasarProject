@@ -691,6 +691,7 @@ def world_tables(rom):
     t('time gauge markers (C2:71DD/71DE, 71EB/71EC + 2 k, k < 7)', C2 + 0x71DD, C2 + 0x71EC + 12 + 2)
     t('time gauge VRAM rows (C2:72B8 + 2 k, k < 16)', C2 + 0x72B8, C2 + 0x72B8 + 32)
     t('time gauge tile list (C2:7321 + j, j < 40; C2:7360)', C2 + 0x7321, C2 + 0x7360 + 2)
+    t("the Black Omen's light tiles (C2:7C28, C2/7C04 32 bytes)", C2 + 0x7C28, C2 + 0x7C28 + 0x20)
     # bank C6's: the world map's tiles, palette and zoom, the loader's object counts, the gauge's nybbles
     t('world map marker tiles and palette (C6:F500 0x40, C6:F540 0x21)', C6 + 0xF500, C6 + 0xF540 + 0x21)
     t('world map zoom (C6:F560 / C6:F5A0 + k, k even < 40)', C6 + 0xF560, C6 + 0xF5A0 + 0x3E + 2)
