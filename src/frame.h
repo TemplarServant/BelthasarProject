@@ -634,7 +634,8 @@ typedef struct CtFrameTitleMove {    // what moves between two frames (the frame
   int16_t  m7[4];                    // $211B-$211E, the pendulum's matrix
   uint16_t bg1h, bg1v;               // $210D / $210E: BG1's scroll, or mode 7's
 } CtFrameTitleMove;
-enum { CT_FRAME_OAM_BYTES = 544, CT_FRAME_VRAM_WORDS = 32768 };   // the PPU's OAM (512 + 32 bytes) and VRAM, whole
+enum { CT_FRAME_OAM_HIGH = 512, CT_FRAME_OAM_BYTES = 544,           // the PPU's OAM: four bytes an entry, then the high bits, two an entry
+       CT_FRAME_VRAM_WORDS = 32768 };                              // ...and VRAM, whole
 // What the title's sprites show: the figures drawn into the frame's OAM, in its order (an earlier figure is in front), each
 // a package of pieces put down at one place. (The credits' letters are text, not figures: none here.)
 typedef enum CtTitleFigId {

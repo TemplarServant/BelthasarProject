@@ -114,7 +114,7 @@ static void figAdd(CtFrameTitleFigs* f, int id, int first, int x, int y) {
 }
 int CtTitleFigsOam(const CtFrameTitleFigs* f, uint8_t oam[CT_FRAME_OAM_BYTES]) {
   int slot = 0;
-  memset(oam, 0xE0, 0x200); memset(oam + 0x200, 0, 0x20);
+  memset(oam, 0xE0, CT_FRAME_OAM_HIGH); memset(oam + CT_FRAME_OAM_HIGH, 0, CT_FRAME_OAM_BYTES - CT_FRAME_OAM_HIGH);
   for (int k = 0; k < f->n; k++) {
     const CtFrameTitleFig* e = &f->e[k];
     const int large = figLarge(e->id);
@@ -126,7 +126,7 @@ int CtTitleFigsOam(const CtFrameTitleFigs* f, uint8_t oam[CT_FRAME_OAM_BYTES]) {
       if (large) { if (x >= 0x100) x = 0x101; hi = 2 | (x >> 8); }   // a 16x16 piece past the edge goes off the screen
       o[0] = (uint8_t)x; o[1] = (uint8_t)(ovlPkg(p + 3) + e->y);     // (an 8x8 one wraps round)
       o[2] = ovlPkg(p); o[3] = ovlPkg(p + 1);
-      oam[0x200 + (slot >> 2)] |= (uint8_t)(hi << ((slot & 3) * 2));
+      oam[CT_FRAME_OAM_HIGH + (slot >> 2)] |= (uint8_t)(hi << ((slot & 3) * 2));
     }
   }
   return slot;

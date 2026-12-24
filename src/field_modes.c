@@ -172,9 +172,9 @@ int fieldModeTitleFigs(int argc, char** argv, int i) {
     CtTitleIntroTick(&m);
     const CtFrameTitleFigs* l = &m.pic.figs;
     const int n = CtTitleFigsOam(l, oam);
-    int same = !memcmp(oam, m.pic.oam, 0x200);                   // (the entries past the last are parked in both)
+    int same = !memcmp(oam, m.pic.oam, CT_FRAME_OAM_HIGH);                   // (the entries past the last are parked in both)
     for (int s = 0; s < n; s++)
-      if (((oam[0x200 + (s >> 2)] ^ m.pic.oam[0x200 + (s >> 2)]) >> ((s & 3) * 2)) & 3) same = 0;
+      if (((oam[CT_FRAME_OAM_HIGH + (s >> 2)] ^ m.pic.oam[CT_FRAME_OAM_HIGH + (s >> 2)]) >> ((s & 3) * 2)) & 3) same = 0;
     if (!same) { bad++; if (firstBad < 0) firstBad = f; }
     figs += l->n; pieces += n; if (n > most) most = n;
     for (int k = 0; k < l->n; k++) {
