@@ -108,7 +108,7 @@ int CtFieldRunner(uint8_t* ram, const uint8_t* rom, int romLen, int idx);
 // JSR ($5D6E,X) at C0/5AB1, entered with X = op*2 and Y = the IP). One table for --sweepops and the routine-level
 // shadow (ct_shadow.c).
 typedef struct { int op; uint16_t addr; const char* name; } CtVmOpInfo;
-#define CT_VM_NOPS 215
+#define CT_VM_NOPS 216
 extern const CtVmOpInfo g_ctVmOps[CT_VM_NOPS];
 
 // C1/8003 -> JMP C1/CFC2 -> JSR ($D126,X): the six-leaf inventory/gold gate that ops 0xC7/0xC9/0xCA/0xCB/0xCC/0xCD/

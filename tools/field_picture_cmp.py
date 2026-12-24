@@ -830,6 +830,9 @@ PICTURES = {
     # its canopies sharp over it, and its Hetakes stood where the flee's trigger found them (32,000 px of this frame).
     'run-off-mosaic-by-the-line': dict(state='saves/battle_re/forest_holdleft_pre.state',
                                        pad=[(0x40, 120), (0, 230), (0xC00, 646)]),
+    # Leg 74's first fight, run away from: a fighter stands under the trees while the mosaic runs, and a canopy covers it
+    # by its blocks -- the forest's flee above has no sprite over a canopy, so it cannot see whose pixel decides that.
+    'run-off-mosaic-canopy-over-a-sprite': dict(leg='74_dreamstone', at=0, frames=934, own=True),
     # The 600 A.D. Cathedral's hidden door (loc 081, the owner's 2026-09-26 list, ROADMAP F13), from the recipe's state
     # below the organ: A at f0, the organ's scene (obj 13) sets $7F00FF bit 4 at f416, the screen shakes at f487 and
     # the E5 copy's door stands in the right wall at f490 (1579 px, x 192-223, y 55-110). Then the walk through it and

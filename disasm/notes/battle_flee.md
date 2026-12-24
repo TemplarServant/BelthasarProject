@@ -427,7 +427,8 @@ this project can measure.)
 **The layers.** Every value the run-off's program writes enables BG1, BG2 and BG3 together (17 ... F7 on the way up,
 EF ... 0F on the way down), and the PPU applies the mosaic per BG before priority (ppu.c:423). With all three under one
 size the blocks are the arena composite's -- priority tiles included: a canopy is a block like the ground, and it
-covers the sprites wherever its block's first pixel is a canopy's. The sprites are never in a block.
+covers the sprites wherever its block's first pixel is a canopy's. The sprites are never in a block. (Measured where a
+fighter stands under the trees: leg 74's first flee, 934 frames in, 0 px from the cartridge.)
 
 **The port.** `CtBattleMosaicRows` (battle.c) walks channel 6's table as the effect layer's compose walks the others,
 the line cuts' copies above each cut, and gives each picture row its block size and the row its BG pixels come from
