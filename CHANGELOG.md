@@ -119,8 +119,13 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - "The End" of the main ending plays its last song, half a minute in: it stayed silent.
 
 ### Battle
+- A berserk character turns red, as on the cartridge, and waits in step with it.
+- A character who can no longer choose (berserk, asleep, stopped ...) loses the turn that was waiting when an attack ends, as on
+  the cartridge, and the command window goes to the next one.
+- The frame around the character who is choosing keeps up with one who walks.
 - A character felled by the blow that ends the fight lies down whole; the body was drawn in pieces, with the tiles of the
   pose before the fall, until the victory pose.
+- The same body in pieces no longer shows for 6 to 8 frames when a character falls in the middle of a fight.
 - After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
   the cartridge; it stayed on until the party left the room.
 - When a line holds more sprites than the console can draw, a damage number loses its first digit there, not its last.

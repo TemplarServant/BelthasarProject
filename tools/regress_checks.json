@@ -58456,7 +58456,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 776 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 778 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -59968,6 +59968,12 @@
           "find": "  if (!s[BR_SEAT_TILES_UPLOAD_COUNT] || --s[BR_SEAT_TILES_UPLOAD_COUNT]) return;",
           "replace": "  return;   /* MUT: no countdown */",
           "why": "CF/E510-E518 `LDA $A118 / BEQ / DEC $A118 / BNE`: the NMI counts the close's 2 down and uploads the seats' tiles"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if (!s[BR_SEAT_TILES_UPLOAD_COUNT] || --s[BR_SEAT_TILES_UPLOAD_COUNT]) return;",
+          "replace": "  if (s[BR_SEAT_TILES_UPLOAD_COUNT] > 1) s[BR_SEAT_TILES_UPLOAD_COUNT]--;   /* MUT: twice a frame */\n  if (!s[BR_SEAT_TILES_UPLOAD_COUNT] || --s[BR_SEAT_TILES_UPLOAD_COUNT]) return;",
+          "why": "$A118 counted down twice a frame (the routine called twice, as when two branches both bring it): the 01 is never seen"
         }
       ]
     },
@@ -72573,6 +72579,160 @@
       ]
     },
     {
+      "name": "fight-berserk-colours-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/berserk_colour_cmp.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "saves/field_re/magus_fight_before.state",
+        "tools/berserk_colour_cmp.py",
+        "tools/status_icon_cmp.py"
+      ],
+      "expect": [
+        "berserk: one: 135 of 135 pictures are the cartridge's",
+        "berserk: two: 135 of 135 pictures are the cartridge's",
+        "berserk: two-come-and-go: 102 of 102 pictures are the cartridge's",
+        "berserk: two-one-falls: 101 of 101 pictures are the cartridge's",
+        "berserk: three: 231 of 231 pictures are the cartridge's",
+        "berserk: three-during-a-blow: 137 of 137 pictures are the cartridge's",
+        "berserk: two-during-a-blow: 162 of 162 pictures are the cartridge's",
+        "berserk: one-under-a-spell: 111 of 111 pictures are the cartridge's",
+        "berserk: one-as-a-command-goes: 96 of 96 pictures are the cartridge's",
+        "berserk: one-and-a-lifeline: 158 of 158 pictures are the cartridge's",
+        "berserk: one-under-a-dual: 142 of 142 pictures are the cartridge's"
+      ],
+      "pin": [
+        "^berserk: "
+      ],
+      "tier": "full",
+      "timeout_s": 400,
+      "note_pass": "a berserk character's red and his turns, one to three seats, coming, lasting and going: the cartridge's pictures",
+      "notes": "disasm/notes/battle_status_render.md, last section. The status is written on both sides on the same frame; each side then plays by itself.",
+      "mutations": [
+        {
+          "file": "src/battle_hud.c",
+          "find": "s[BR_STATUS_ICON_STATE3 + cmb]++; battleBerserkRow(h, cmb); break;",
+          "replace": "s[BR_STATUS_ICON_STATE3 + cmb]++; break;",
+          "why": "the colours never come (C1/3107-313D)"
+        },
+        {
+          "file": "src/battle_hud.c",
+          "find": "  s[0x80] = (uint8_t)row; s[0x81] = 0;   ",
+          "replace": "  s[0x80] = 0; s[0x81] = 0;   ",
+          "why": "C1/3113 leaves no row in $80: C1/2F05 does not publish the pose of a waiting seat (case one)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "{ h->ctrLoopDue = 0; battleDisabledSweepB575(h); }   // C1/8809",
+          "replace": "{ h->ctrLoopDue = 0; }   // C1/8809",
+          "why": "no C1/B575 at the end of a list entry: a berserk keeps the turn he had (case two-during-a-blow)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "if (h->enCounterDelay[k] > 0 && h->enCounterK[k] == 0) return;",
+          "replace": "if (0) return;",
+          "why": "the sweep before the enemy's counter, not after it (the two during-a-blow cases)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if (!s[BR_SEAT_TILES_UPLOAD_COUNT] || --s[BR_SEAT_TILES_UPLOAD_COUNT]) return;",
+          "replace": "  return;   /* MUT: no countdown */",
+          "why": "CF/E510 ships nothing: a felled seat's pose over the old tiles (case two-one-falls)"
+        },
+        {
+          "file": "src/battle_pc.c",
+          "find": "if (gPassFeetHost == h && gPassFeetFrame == h->frames) {",
+          "replace": "if (0) {",
+          "why": "the menu pass reads the feet before the NMI's step: the frame trails a walking chooser (case three)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "battleTurnReturn85D1(h, s[BR_CMD_OWNER_SEAT]);",
+          "replace": "battleTurnReturn85D1(h, atk);",
+          "why": "a dual's return takes participant 0's arm, not the seat that confirmed (C1/85B1; case one-under-a-dual)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if (seat == 2) battleDisabledSweep883D(h);",
+          "replace": "  (void)seat;",
+          "why": "seat 2's arm does not fall into C1/883D (C1/8607; case one-under-a-dual)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "else if (!pcCmd && ((cmbSeen",
+          "replace": "else if (((cmbSeen",
+          "why": "C1/883D on the pass that pops a command, before its action (case one-as-a-command-goes)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "h->ctrLoopDue = 2; tailWaits = 1; }",
+          "replace": "battleLoopSweep8809(h); tailWaits = 1; }",
+          "why": "C1/8809 before the revive the sweep C1/8787 stopped on (case one-and-a-lifeline)"
+        },
+        {
+          "file": "src/battle_formula.c",
+          "find": "r[0] = r[1] = r[2] = r[3] = r[6] = 0; s[BR_CMD_PENDING + p0] = 0; }",
+          "replace": "(void)r; }",
+          "why": "participant 0 keeps his record and latch (C1/BDC7-BDE3): his window never opens again (case one-under-a-dual)"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-sweep-before-a-counter-down-the-list-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "5E,92",
+        "party=2,1,0",
+        "drive=640:r,652:d,664:a,676:d,688:d,700:d,712:d,724:d,736:d,748:d,760:a,776:a",
+        "hpat=800",
+        "poke=5FB0:01,5FB1:00,5ECE:80,6130:FF,6131:03,6132:FF,6133:03",
+        "mon=B188:3,95D5:1,A013:1,A118:1",
+        "frames=1900",
+        "from=700"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e5E_92 [5E Hetake 92 Gato]: wram same values in the same order on both sides",
+        "sim e5E_92 [5E Hetake 92 Gato]: port frame - cartridge frame per change: +0 x124",
+        "sim e5E_92 [5E Hetake 92 Gato]: deaths cartridge [1356] port [1356]"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|deaths)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "a spell fells the first of its list and the second counters: the berserk seat's turn goes before the counter, on the cartridge's frame; the seats' tile countdown runs at every close with a PC hit",
+      "notes": "disasm/notes/battle_status_render.md, last section. Lucca's Flare on a Hetake (1 HP) and GATO; Marle, berserk, waits. The cartridge clears $B188 on f1420, before GATO's counter (f1422-f1635). The picture line is not pinned: f1421 differs (the dead Hetake drawn once more), with or without the status.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "if (h->enCounterDelay[k] > 0 && h->enCounterK[k] == 0) return;",
+          "replace": "if (h->enCounterDelay[k] > 0) return;",
+          "why": "C1/8809 only after the counter, though an entry before the counterer has swept (f1635 for f1420)"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "h->actCloseWiped && battleClosePcVictim(h)) {   //",
+          "replace": "h->actCloseWiped && (s[BR_PC_DOOMED] | s[BR_PC_DOOMED + 1] | s[BR_PC_DOOMED + 2])) {   //",
+          "why": "$A118 only when a seat falls: C1/41AF sets it for every PC in the list"
+        }
+      ]
+    },
+    {
       "name": "fight-status-icons-from-the-oam-vs-rule-cartridge",
       "argv": [
         "python",
@@ -72586,7 +72746,7 @@
         "tools/status_icon_cmp.py"
       ],
       "expect": [
-        "status-icon: f590-f799: 210 of 210 pictures are the cartridge's (and 9 of 81 after the last status); the OAM shows icon tiles 1A0=21 1A4=32 1A6=48 1A8=52 1AA=47 1AC=40 1AE=18 1C0=14 1C4=32 1C6=40 1C8=34 1CA=28 1CC=32 1CE=14",
+        "status-icon: f590-f799: 210 of 210 pictures are the cartridge's (and 81 of 81 after the last status); the OAM shows icon tiles 1A0=21 1A4=32 1A6=48 1A8=52 1AA=47 1AC=40 1AE=18 1C0=14 1C4=32 1C6=40 1C8=34 1CA=28 1CC=32 1CE=14",
         "status-icon: port: icons from the OAM 462, left the painter's 0; unlike the painter's: px 0 rgb 0 pal 0 prio 0"
       ],
       "pin": [
@@ -72595,7 +72755,7 @@
       "tier": "full",
       "timeout_s": 300,
       "note_pass": "the seven statuses with an icon, each changing into the next, drawn from the OAM: the cartridge's pictures",
-      "notes": "disasm/notes/object_list_above_oam.md sec. 8.2. The 9 of 81: the last status also repaints two colours of the seat's palette row (C1/3107-313D), which the port does not do; re-pin when it does.",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 8.2. The last status also repaints two colours of the seat's palette row (C1/3107-313D): 9 of 81 until 2026-12-23, when the port got it (battle_status_render.md, last section).",
       "mutations": [
         {
           "file": "src/field_bpieces_oam.c",
