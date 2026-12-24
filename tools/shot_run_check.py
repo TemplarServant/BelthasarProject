@@ -6,6 +6,8 @@
 - With no screen (the dummy video driver) it leaves the machine's controllers alone; with a window, hidden here, the game opens
   them as it does for a player. The second needs a window system.
 - tools/port_ab.py says how a side ended that ended too soon: side A is brought down on frame 20 (CT_CRASH_SELFTEST).
+
+These runs are interactive, so they are given a battery of their own (CT_SRAM): the player's is not opened.
 """
 import os
 import re
@@ -22,7 +24,7 @@ def controllers(driver, d):
     ini = os.path.join(d, 'shot.ini')
     with open(ini, 'w') as f:
         f.write('[video]\nvsync=0\n')
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_SETTINGS=ini, CT_OVERLAY_SHOT=os.path.join(d, 'shot.bmp') + '@5:9')
+    env = dict(os.environ, CT_SRAM=os.path.join(d, 'none.srm'), SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_SETTINGS=ini, CT_OVERLAY_SHOT=os.path.join(d, 'shot.bmp') + '@5:9')
     env.pop('SDL_VIDEODRIVER', None)
     if driver:
         env['SDL_VIDEODRIVER'] = driver
@@ -40,7 +42,7 @@ def main():
     print("shot-run: a hidden window: the machine's controllers %s" % controllers(None, d))
     r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'port_ab.py'), EXE, '--uploaded', '--scale', '2', '--every', '5',
                         '--scene', '1', '--frames', '40', '--env-a', 'CT_CRASH_SELFTEST=20', '--env-a', 'CT_CRASH_REPORT=0'],
-                       cwd=ROOT, capture_output=True, text=True, errors='replace')
+                       cwd=ROOT, env=dict(os.environ, CT_SRAM=os.path.join(d, 'none.srm')), capture_output=True, text=True, errors='replace')
     said = re.findall(r'^port-ab: (side .*)$', r.stdout, re.M)
     how = [re.sub(r'\(exit 0x(?!0{8})[0-9A-F]{8}\)', '(a fault\'s exit code)', s) for s in said]
     print('shot-run: port_ab, side A brought down: rc %d, %s' % (r.returncode, ' / '.join(how) or 'nothing said'))
