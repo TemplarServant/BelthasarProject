@@ -27,7 +27,9 @@ import playthrough as P  # noqa: E402
 WORK = os.environ.get('BATTLEPICSEQ_TMP') or os.path.join(ROOT, 'build', '_battlepicseq')
 SCRATCH = os.path.join(WORK, 'run%d' % os.getpid())           # (one run's own files: the suite runs checks side by side)
 
-# name: the recipe's state, the pad from it (button word, frames), the cartridge's pictures [a, b] and the port's lag.
+# name: the recipe's state, the pad from it (button word, frames), the cartridge's pictures [a, b] and the port's lag;
+# `poke` = `frame:addr=value`, written on that frame on both sides; `vram`: the port's
+# first tiles are the state's own VRAM (a scene that loaded tiles before the state, which its WRAM does not hold).
 SEQUENCES = {
     # The forest's fight run away from (the recipe: walk left into the Hetakes, hold L + R). f840-f1140 is the flee:
     # the Hetakes walking under the "Ran away" box (their feet stepping every fourth frame while the box's band opens
@@ -83,6 +85,11 @@ SEQUENCES = {
     # back to the bow: the script's point is on the screen a picture after a mover's (f830, f1911). And the shot's
     # spark and rings are those objects and nothing else (a baked copy beside them: f1917-f1931).
     'gato-won': dict(state='saves/battle_re/gato_wait.state', pad=[(0x100, 4), (0, 4)] * 300, a=232, b=2206, lag=-1),
+    # Magus fells the whole party (Crono at 1 HP from f300, no pad): the last pictures of the fight at its lag, then the
+    # field's, from the hand-back on, at the FIELD's. The lag changes there, so one lag for both reads as another step of
+    # the statue's palette records ($0520), 152-342 px (disasm/notes/battle_picture_lags.md, "Magus fells the party").
+    'magus-party-falls': dict(state='saves/field_re/magus_fight_before.state', pad=[], poke='300:5E30=01', vram=1, a=890, b=1000, lag=-1),
+    'magus-party-fallen': dict(state='saves/field_re/magus_fight_before.state', pad=[], poke='300:5E30=01', vram=1, a=1001, b=1200, lag=-2),
 }
 
 
@@ -126,11 +133,19 @@ def run(name):
                CT_AUDIO_SEEDSTATE=st, CT_WS_BATTLE_LEAD='1', CT_SHOTS=os.path.join(SCRATCH, 'po'),
                CT_SHOTS_AT=','.join(str(f + lag) for f in range(a, b + 1)), CT_SHOTS_EXIT='1', CT_SRAM_FRESH='1',
                CT_SRAM=os.path.join(SCRATCH, 'port.srm'))
+    if d.get('vram'):
+        sv = os.path.join(SCRATCH, 'seed.raw')
+        subprocess.run([P.CT, '--peek', st, sv, '--btnscript', '0:1'], cwd=ROOT, env=dict(P.RULE), capture_output=True)
+        env.update(CT_SEED_VRAM=sv + '.vram', CT_SEED_VRAM_KNOWN='1')
+    if d.get('poke'):
+        env['CT_POKEWRAM_LIST'] = d['poke']
     wf = os.path.join(SCRATCH, 'walk.txt')
     open(wf, 'w').write(P.walkscript(pad))
     subprocess.run([P.FIELD, '--assets', 'ct_assets.dat', '--scene', str(loc), '--loadwram', lw, '--walkfile', wf],
                    cwd=ROOT, env=env, capture_output=True)
     envc = dict(P.RULE, PEEK_SHOTS=os.path.join(SCRATCH, 'co'), PEEK_SHOTS_AT=','.join(str(f) for f in range(a, b + 1)))
+    if d.get('poke'):
+        envc['PEEK_POKE_AT'] = d['poke']
     subprocess.run([P.CT, '--peek', st, os.path.join(SCRATCH, 'co_end.raw'), '--frames', str(n), '--btnscript',
                     P.btnscript(pad)], cwd=ROOT, env=envc, capture_output=True)
     same, bad, missing = 0, [], 0
