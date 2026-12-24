@@ -21,6 +21,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Party pressed as a fight begins moves its windows to the other side as they come up, as on the cartridge. The press was late,
   or lost if the button was let go.
 
+### World map
+- With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn right: they
+  came up as loose blocks of the world, or with blocks at the sides. Their sides are black, and they move at the game's own
+  rate (#473). With the frames between on, the world breaks into blocks as the map opens and closes, as it does without them.
+
 ## [0.38.0-preview] - 2026-12-24
 
 The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.
