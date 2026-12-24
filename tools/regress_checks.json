@@ -58623,7 +58623,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 787 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 789 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -58683,8 +58683,8 @@
       "mutations": [
         {
           "file": "CHANGELOG.md",
-          "find": "- With the frames between or a widescreen on (mods), the world map (Select)",
-          "replace": "- MUT a line of a later pull request. With the frames between or a widescreen on (mods), the world map (Select)",
+          "find": "- With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn as loose blocks.",
+          "replace": "- MUT a line of a later pull request. With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn as loose blocks.",
           "why": "a line that lands inside a released section must change the hash"
         }
       ]
@@ -71235,6 +71235,96 @@
           "find": "if (c == CT_HDC_BG3 || c == CT_HDC_TOP || (c && !front[i]))",
           "replace": "if (c == CT_HDC_BG3 || (c && !front[i]))",
           "why": "...nor one drawn in front of the map's priority tiles (behind)"
+        }
+      ]
+    },
+    {
+      "name": "ow-world-map-screen-under-the-mods",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ow_own_picture_cmp.py",
+        "map"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/field_re/ow_w0.lakewram",
+        "tools/ow_own_picture_cmp.py"
+      ],
+      "expect": [
+        "ow-own-picture: map turns: 31 frames of the screen or black, 0 px differ; 64 of the world, at most 22686 px",
+        "ow-own-picture: map off: 24 frames f95-f500, 16 lit",
+        "ow-own-picture: map between 1024x896: 24 frames f95-f500, 0 px of the view differ, 0 px of the sides are not black",
+        "ow-own-picture: map wide 398x224: 24 frames f95-f500, 0 px of the view differ, 0 px of the sides are not black",
+        "ow-own-picture: map wide-between 1592x896: 24 frames f95-f500, 0 px of the view differ, 0 px of the sides are not black",
+        "ow-own-picture: map wide-between-x2 796x448: 24 frames f95-f500, 0 px of the view differ, 0 px of the sides are not black",
+        "ow-own-picture: map wide-art-x3 1194x672: 24 frames f95-f500, 0 px of the view differ, 0 px of the sides are not black"
+      ],
+      "pin": [
+        "^ow-own-picture: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the world map's screen (Select) with the frames between and the widescreen, together and apart, at 1x, 2x, 3x (an art pack's scale) and 4x, is the picture without them, black at the sides",
+      "notes": "2026-12-24 (issue #473, a player's picture; MODS, outside the ROM mandate). The screen is one picture of mode 7 shown in place of the walkable world, which goes on being composed under it. The frames between were drawn from that world (world_pic.c owRasterNative): loose blocks for the continents, no sea; and the widescreen's sides kept its cells. Now such a picture (field_worldloop.c owOwnPic, the frames without an NMI around it included) has black sides, as the extra lines have, and no frames between: it steps at the game's own rate. The turns (2026-12-24): the mosaic the world wears as the map opens and closes was missing from the frames between; such a frame is moved as it was drawn now (owRasterNative gives it up). The world's frames differ by their sprites and clouds, part of the way. Not covered: a widescreen that shows more of the mode 7 plane, or its zoom drawn between two frames. Before: 14292704 px of the view differ (between), 494623 px of the sides (wide). An art pack replaces no picture of this screen; it only raises the scale.",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "&& !owLoading && !owOwnPic;",
+          "replace": "&& !owLoading;",
+          "why": "the frames between are drawn from the walkable world under the screen, as before the fix"
+        },
+        {
+          "file": "src/field_worldloop.c",
+          "find": "if (owOwnPic && owWideW > CAMW) memset(g_wfb, 0, (size_t)owWideW * CAMH * 3);",
+          "replace": "",
+          "why": "the widescreen's sides keep the walkable world's cells, as before the fix"
+        },
+        {
+          "file": "src/world_pic.c",
+          "find": "if (owMosaicOn(N->lines, 0) || owMosaicOn(N->lines, 1) || owMosaicOn(N->lines, 2)) return 0;",
+          "replace": "",
+          "why": "the frames between draw the world with no mosaic as the map opens and closes, as before the fix"
+        }
+      ]
+    },
+    {
+      "name": "ow-time-gauge-screen-under-the-mods",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ow_own_picture_cmp.py",
+        "gauge"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/downloaded/ctjackie/srm/ch24.srm",
+        "tools/ow_own_picture_cmp.py",
+        "tools/epoch_board_cmp.py"
+      ],
+      "expect": [
+        "ow-own-picture: gauge turns: 31 frames of the screen or black, 0 px differ; 64 of the world, at most 5184 px",
+        "ow-own-picture: gauge off: 24 frames f3526-f3749, 18 lit",
+        "ow-own-picture: gauge between 1024x896: 24 frames f3526-f3749, 0 px of the view differ, 0 px of the sides are not black",
+        "ow-own-picture: gauge wide-between 1592x896: 24 frames f3526-f3749, 0 px of the view differ, 0 px of the sides are not black"
+      ],
+      "pin": [
+        "^ow-own-picture: "
+      ],
+      "timeout_s": 1500,
+      "note_pass": "the Epoch's time gauge (Y) with the frames between and the widescreen is the picture without them, black at the sides",
+      "notes": "2026-12-24 (issue #473, a player's picture; MODS, outside the ROM mandate). The screen is one picture of mode 7 shown in place of the walkable world, which goes on being composed under it. The frames between were drawn from that world (world_pic.c owRasterNative): loose blocks for the continents, no sea; and the widescreen's sides kept its cells. Now such a picture (field_worldloop.c owOwnPic, the frames without an NMI around it included) has black sides, as the extra lines have, and no frames between: it steps at the game's own rate. Not covered: a widescreen that shows more of the mode 7 plane, or its zoom drawn between two frames. Before: 15820048 px of the view differ (between), 7496224 px of the sides (wide-between, 4x). The run starts at the power-on, over a minute a mode, so two modes here; all five of the tool's were 0 on 2026-12-24.",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "&& !owLoading && !owOwnPic;",
+          "replace": "&& !owLoading;",
+          "why": "the frames between are drawn from the walkable world under the screen, as before the fix"
+        },
+        {
+          "file": "src/field_worldloop.c",
+          "find": "if (owOwnPic && owWideW > CAMW) memset(g_wfb, 0, (size_t)owWideW * CAMH * 3);",
+          "replace": "",
+          "why": "the widescreen's sides keep the walkable world's cells, as before the fix"
         }
       ]
     },
