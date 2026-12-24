@@ -823,8 +823,10 @@ void fieldFadeFrame(FieldMain* fm) {
                                 g_loadSpcLead == 6 ? GATE_WARP_SPC_LEAD : LOAD_SPC_LEAD);
         else if (fm->coldResetCyc && fm->audio) CtAudioAdvance(fm->audio, RESET_LOAD_SPC_LEAD);   // a reset's load: the scan and C0/005D first
         g_loadSpcLead = 0;
-        if (!fieldLoad(&fm->assets, &fm->f, fm->pendDest, gm)) fm->running = 0;
-        else {
+        if (!fieldLoad(&fm->assets, &fm->f, fm->pendDest, gm)) {
+          static char what[64]; snprintf(what, sizeof what, "the location %03X could not be loaded", fm->pendDest & 0xFFF);
+          fieldStop(what);
+        } else {
           fm->noPcShot = -1;              // a reload re-arms the no-PC check below: the New Game
                                       //   reboot re-enters the same scene 0, and the window the
                                       //   user sees is that one, not the one under the shell

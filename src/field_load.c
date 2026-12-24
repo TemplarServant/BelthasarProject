@@ -6,6 +6,7 @@
 #include <time.h>
 #include "scene.h"
 #include "assets.h"
+#include "ct_need.h"
 #include "ct_vm.h"
 #include "field_vm.h"
 #include "move.h"
@@ -245,6 +246,8 @@ void fieldByteWatch(int frameNo) {
 int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
   memset(f, 0, sizeof *f);
   f->loc = scene;
+  { static int deny = -2; if (deny == -2) { const char* e = getenv("CT_LOADFAIL"); deny = e ? (int)strtol(e, NULL, 16) : -1; }
+    if (scene == deny) return 0; }   // (a check's: a location that is not in the data)
   f->sd = CtFieldSceneOpen(a, scene, 0);
   // C0/A782-A7A8: the plane builder bumps an already opened chest's metatile, before the bake. A78B's gate ($7E30C0,X
   // bit 0) is not in the packed collision asset; the id test C0/16F4 selects the same tiles
@@ -289,14 +292,14 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
     int plane = f->C.cw * f->C.ch;
     // mutable copies: scripted tile copies (0xE4/0xE5, ROM C0/AF4E bits 3-5) mutate the
     // collision planes at runtime (doors), so they can't alias the read-only asset.
-    f->C.shp = (uint8_t*)malloc(plane); f->C.zb = (uint8_t*)malloc(plane);
+    f->C.shp = (uint8_t*)CtNeed(plane); f->C.zb = (uint8_t*)CtNeed(plane);
     if (f->C.shp) memcpy(f->C.shp, col + 2, plane);
     if (f->C.zb) memcpy(f->C.zb, col + 2 + plane, plane);
     // 3rd plane = the mover-solid map ($7E7040 bit 7) when present (len 2 + 3*w*h); 2-plane assets (2 + 2*w*h) have
     // none -> mv NULL -> the cat reverts to free-chase.
     f->C.mv = NULL;
     if (ln >= (uint32_t)(2 + 3 * plane)) {
-      f->C.mv = (uint8_t*)malloc(plane);
+      f->C.mv = (uint8_t*)CtNeed(plane);
       if (f->C.mv) memcpy(f->C.mv, col + 2 + 2 * plane, plane);
     }
   } else { f->C.shp = NULL; f->C.zb = NULL; f->C.mv = NULL; f->C.cw = f->C.ch = 0; }

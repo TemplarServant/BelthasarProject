@@ -10,6 +10,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### System
+- When the system has no memory left for the game, or a room cannot be loaded, the game says so, writes the details to
+  `ct_crash.txt` and stops, with your saves untouched. It closed without a word on entering a room, or crashed. It also no
+  longer asks for the map's memory again at each room of another size.
+
 ### Field
 - Start pauses the game, on the field and in a fight, as on the cartridge: the picture darkens and everything stops until Start
   is pressed again. On the field the music plays on; in a fight it fades out and comes back.
