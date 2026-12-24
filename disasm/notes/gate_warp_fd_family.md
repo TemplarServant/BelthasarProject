@@ -464,6 +464,13 @@ that began it never reaches C0/00C7, so FD/C2C1 does not flip `$0153` and the fi
 frame of the fade (leg 54: `$051D` BD -> CC over f30829-f30843, `$0153` = 01 throughout). ct_vm.c CtSceneTick ends after the
 runner on that tick (FD/FFF7 only). Check: `leg-window-op-ff-fade-keeps-the-table-set-vs-cartridge`.
 
+## A gate op that finds the screen black opens on its own frame (2026-12-24)
+
+C0/3FBB `LDA $19 / 3FBD BEQ ->3FD3`: with `$0119` = 00 there is no fade to run, and the quiesce and the `JML $FD:FFxx` are in the
+op's own visit (`--hookpc 3FD3` on 052's `FF 81`: f7, the frame of its C0/00BF). The port took the request up at the head of the
+next iteration, one play-clock tick (`$0400`) later: C0/0C70 seeded `$01F8` one high at the next load, and op F4's shake (C0/91F8,
+`$0400` bits 0-2) came out a frame out of phase. field.c takes it up after CtSceneTick (`fieldGateWarpRequest`).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 * **The native warp's hand-over (`src/field.c`).** The warp runs native (src/seq_gwarp.c, gate_warp_fd_family.md sec.

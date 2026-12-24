@@ -406,6 +406,19 @@ right. Reverted. Not derived yet: what the raster really takes in a park (which 
 whether `$0128` is the mask at that point, the field IRQ at line 211's part); measure a few parks' cycles on the cartridge
 (`--hookpc C70004` with CT_HOOK_CYCLES) against both models before trying again.
 
+## 12. A song that comes back below line 211 leaves the field's IRQ ahead of the flip (2026-12-24)
+
+FD/C2C1 flips `$0153` bit 0 once a pass, after the event runner; the field's IRQ of line 211 (C0/ECCC) reads it at C0/ECDB and
+steps the animated tiles (FD/E022) on one of its two values. Normally the flip comes first: the pass ends at the top of the
+frame. An op whose `JSL C7/0004` waits for the SPC can come back anywhere, and between line 211 and the vblank it comes back
+after the IRQ: that frame's IRQ read the value the pass before left, and the tile animation stays one step apart from then on.
+
+Measured in 0AC (`EA 41`, the port's f11012 of `endings_cmp.py 159`; `--hookpc FDC2C1`): the upload hands back on line 215,
+`$051D` = 37 on the cartridge, 36 in the port, and the two flames are out of phase to the end of the scene.
+
+The port: ct_vm.c knows the raster line the priced JSL comes back on, and says so (`CtSceneIrqBeforeFlip`, a static of the
+tick: CtScene's layout is the .state's); field.c feeds it to `fieldIrqPreFlip`, which the battle's return already used.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference

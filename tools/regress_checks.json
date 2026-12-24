@@ -50816,6 +50816,234 @@
       ]
     },
     {
+      "name": "ending-scenes-17b-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ending_rooms_cmp.py",
+        "17b"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/ending_rooms_cmp.py",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending-rooms: 17b places 052 17B 187 17B 152 17B 152 17B 152 17B 155 17B 156 17B 154 17B 153 17B 186 17B 17A 17B 155 17B 157: the cartridge's",
+        "ending-rooms: 17b 25 scene visit(s): picture 14460/14460 frames identical, state 12014/12015; control 10798 frames, 10019 of them walking"
+      ],
+      "pin": [
+        "^ending-rooms: 17b places ",
+        "^ending-rooms: 17b \\d+ scene visit"
+      ],
+      "timeout_s": 1500,
+      "note_pass": "the developers' room walked: 17B and its nine rooms, the talks and their questions, to 157's stage",
+      "notes": "THE ENDINGS' SCENES NO OTHER CHECK HAS (issue #36; disasm/notes/ending_scenes_forced.md). IT PROVES THE SCENES, NOT THE WAY TO THEM: both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story's counter $7F0000 and the ending's own flags poked, and from there each chooses, loads, walks and plays alone, on one pad. tools/ending_rooms_cmp.py sets every frame beside the cartridge's: the picture (256x224), the location, who has control ($011F), every object's place, the roster, the story's flags $7F0000-$7F01FF. The pad enters and leaves the nine rooms on foot and gives the talks that open 157. The state's few misses are the first frame of a load, where the cartridge has $011F at 1 or the last scene's bytes and the port has the load done. ",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "if (!fm->gwPhase && CtSceneGateWarp(fm->f.vm) >= 0 && !CtSceneFfFading(fm->f.vm)) {",
+          "replace": "if (0 /* MUT */ && !fm->gwPhase) {",
+          "why": "C0/3FBB-3FD3: 052's `FF 81` finds the screen black and jumps in its own visit; a pass later the play clock is one ahead and $01F8's seed with it"
+        },
+        {
+          "file": "src/field_frames.c",
+          "find": "else if (fm->decSt != 1 || fm->bx[BR_MSG_ENGINE_ANSWER] != 0) CtSceneAdvance(fm->f.vm);",
+          "replace": "else CtSceneAdvance(fm->f.vm); /* MUT */",
+          "why": "C0/201C-2031: the press on the frame a question's text ends only finds the cursor armed; spent there, the answer comes a press late"
+        }
+      ]
+    },
+    {
+      "name": "ending-scenes-k-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ending_rooms_cmp.py",
+        "k"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/ending_rooms_cmp.py",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending-rooms: k places 052 008 1B7 005 04F 057: the cartridge's",
+        "ending-rooms: k 6 scene visit(s): picture 5600/5600 frames identical, state 4950/4951; control 1209 frames, 1060 of them walking"
+      ],
+      "pin": [
+        "^ending-rooms: k places ",
+        "^ending-rooms: k \\d+ scene visit"
+      ],
+      "timeout_s": 1500,
+      "note_pass": "ending K walked: 008, 1B7, 005, Marle's walk out to 04F, and 057's credits over the lit rectangle",
+      "notes": "THE ENDINGS' SCENES NO OTHER CHECK HAS (issue #36; disasm/notes/ending_scenes_forced.md). IT PROVES THE SCENES, NOT THE WAY TO THEM: both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story's counter $7F0000 and the ending's own flags poked, and from there each chooses, loads, walks and plays alone, on one pad. tools/ending_rooms_cmp.py sets every frame beside the cartridge's: the picture (256x224), the location, who has control ($011F), every object's place, the roster, the story's flags $7F0000-$7F01FF. `$7F006E` = 5 is the story's own. 04F and 057 begin 1 and 2 frames later on the cartridge: their loads' price (time only, the note's sec. 4). The state's few misses are the first frame of a load, where the cartridge has $011F at 1 or the last scene's bytes and the port has the load done. ",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "colObjPal[i] = capObj && colObjPal[i] != 0xFF ? FIELD_COL_CAPTION_OBJ : FIELD_COL_CAPTION;",
+          "replace": "colObjPal[i] = FIELD_COL_CAPTION; /* MUT */",
+          "why": "057: a letter over a person takes the map's colour under it, not the person's (OBJ is on the sub screen)"
+        }
+      ]
+    },
+    {
+      "name": "ending-scenes-e-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ending_rooms_cmp.py",
+        "e"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/ending_rooms_cmp.py",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending-rooms: e places 052 10F 002 10F 001 10F 00C 10F 0FC 10F 10E 10F: the cartridge's",
+        "ending-rooms: e 12 scene visit(s): picture 17500/17500 frames identical, state 17172/17179; control 7 frames, 0 of them walking"
+      ],
+      "pin": [
+        "^ending-rooms: e places ",
+        "^ending-rooms: e \\d+ scene visit"
+      ],
+      "timeout_s": 1500,
+      "note_pass": "ending E's short chain: 10F between 002, 001, 00C, 0FC and 10E",
+      "notes": "THE ENDINGS' SCENES NO OTHER CHECK HAS (issue #36; disasm/notes/ending_scenes_forced.md). IT PROVES THE SCENES, NOT THE WAY TO THEM: both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story's counter $7F0000 and the ending's own flags poked, and from there each chooses, loads, walks and plays alone, on one pad. tools/ending_rooms_cmp.py sets every frame beside the cartridge's: the picture (256x224), the location, who has control ($011F), every object's place, the roster, the story's flags $7F0000-$7F01FF. The counter at 8D, `$7F006E` = 0. 0FC begins a frame later on the cartridge: its load's price (time only). The state's few misses are the first frame of a load, where the cartridge has $011F at 1 or the last scene's bytes and the port has the load done. ",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "if (fm->f.vm && (CtSceneReboot(fm->f.vm) || CtSceneColdReset(fm->f.vm))) br = 0;",
+          "replace": "/* MUT */",
+          "why": "C0/3B76 blanks the screen in the vblank the op spins to: the lit scene shows one frame more"
+        }
+      ]
+    },
+    {
+      "name": "ending-scenes-b2-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ending_rooms_cmp.py",
+        "b2"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/ending_rooms_cmp.py",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending-rooms: b2 places 052 054 050 051 056: the cartridge's",
+        "ending-rooms: b2 5 scene visit(s): picture 15900/15900 frames identical, state 15636/15639; control 3235 frames, 2269 of them walking"
+      ],
+      "pin": [
+        "^ending-rooms: b2 places ",
+        "^ending-rooms: b2 \\d+ scene visit"
+      ],
+      "timeout_s": 1500,
+      "note_pass": "ending B, variant 2: 054's farewells, the fair 050 and 051 walked, and 056",
+      "notes": "THE ENDINGS' SCENES NO OTHER CHECK HAS (issue #36; disasm/notes/ending_scenes_forced.md). IT PROVES THE SCENES, NOT THE WAY TO THEM: both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story's counter $7F0000 and the ending's own flags poked, and from there each chooses, loads, walks and plays alone, on one pad. tools/ending_rooms_cmp.py sets every frame beside the cartridge's: the picture (256x224), the location, who has control ($011F), every object's place, the roster, the story's flags $7F0000-$7F01FF. `$7F006D` = 8D, the party without Crono. The state's few misses are the first frame of a load, where the cartridge has $011F at 1 or the last scene's bytes and the port has the load done. ",
+      "mutations": [
+        {
+          "file": "src/field_frames.c",
+          "find": "else if (fm->decSt != 1 || fm->bx[BR_MSG_ENGINE_ANSWER] != 0) CtSceneAdvance(fm->f.vm);",
+          "replace": "else CtSceneAdvance(fm->f.vm); /* MUT */",
+          "why": "C0/201C-2031: the press on the frame a question's text ends only finds the cursor armed; spent there, the answer comes a press late"
+        }
+      ]
+    },
+    {
+      "name": "ending-scenes-b4-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ending_rooms_cmp.py",
+        "b4"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/ending_rooms_cmp.py",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending-rooms: b4 places 051 02D 105 059 05A 056: the cartridge's",
+        "ending-rooms: b4 6 scene visit(s): picture 10000/10000 frames identical, state 5005/5008; control 260 frames, 243 of them walking"
+      ],
+      "pin": [
+        "^ending-rooms: b4 places ",
+        "^ending-rooms: b4 \\d+ scene visit"
+      ],
+      "timeout_s": 1500,
+      "note_pass": "ending B, variant 4: 051, the fireworks' stage, 02D, 105, 059, 05A, 056",
+      "notes": "THE ENDINGS' SCENES NO OTHER CHECK HAS (issue #36; disasm/notes/ending_scenes_forced.md). IT PROVES THE SCENES, NOT THE WAY TO THEM: both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story's counter $7F0000 and the ending's own flags poked, and from there each chooses, loads, walks and plays alone, on one pad. tools/ending_rooms_cmp.py sets every frame beside the cartridge's: the picture (256x224), the location, who has control ($011F), every object's place, the roster, the story's flags $7F0000-$7F01FF. `$7F006D` = 0D; the cartridge alone plays the pad's first 10700 frames. `FF 2B` runs a frame late in the port, the picture the same (d -1). The state's few misses are the first frame of a load, where the cartridge has $011F at 1 or the last scene's bytes and the port has the load done. ",
+      "mutations": [
+        {
+          "file": "src/field_sound.c",
+          "find": "  CtAudioRunToCpu(g_fieldAudio);",
+          "replace": "  /* MUT */",
+          "why": "C3/0C2A reads $2142 at line 228, after the NMI's pad latch: read at the slice's head the song's marker comes a frame late"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "if (fm->f.vm && !(CtSceneMem7E(fm->f.vm)[FV_PARTY_LEAD] & 0x80)) { int L",
+          "replace": "if (fm->f.vm /* MUT */) { int L",
+          "why": "02D without Crono has no object of the lead ($0197 bit 7): object 1 is put on the arrival's tile"
+        }
+      ]
+    },
+    {
+      "name": "ending-scenes-b4-end-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ending_rooms_cmp.py",
+        "b4-end"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/ending_rooms_cmp.py",
+        "tools/endings_cmp.py"
+      ],
+      "expect": [
+        "ending-rooms: b4-end places 059 05A 056 058: the cartridge's",
+        "ending-rooms: b4-end 4 scene visit(s): picture 13500/13500 frames identical, state 9412/9415; control 3 frames, 0 of them walking"
+      ],
+      "pin": [
+        "^ending-rooms: b4-end places ",
+        "^ending-rooms: b4-end \\d+ scene visit"
+      ],
+      "timeout_s": 1500,
+      "note_pass": "ending B, variant 4, to its last scene: 059, 05A, the stage `FF 2F`, 056 and 058",
+      "notes": "THE ENDINGS' SCENES NO OTHER CHECK HAS (issue #36; disasm/notes/ending_scenes_forced.md). IT PROVES THE SCENES, NOT THE WAY TO THEM: both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story's counter $7F0000 and the ending's own flags poked, and from there each chooses, loads, walks and plays alone, on one pad. tools/ending_rooms_cmp.py sets every frame beside the cartridge's: the picture (256x224), the location, who has control ($011F), every object's place, the roster, the story's flags $7F0000-$7F01FF. `$7F006D` = 0D; the cartridge alone plays the pad's first 19700 frames. The state's few misses are the first frame of a load, where the cartridge has $011F at 1 or the last scene's bytes and the port has the load done. ",
+      "mutations": [
+        {
+          "file": "src/field_sound.c",
+          "find": "  CtAudioRunToCpu(g_fieldAudio);",
+          "replace": "  /* MUT */",
+          "why": "C3/0C2A reads $2142 at line 228, after the NMI's pad latch: read at the slice's head the song's marker comes a frame late"
+        }
+      ]
+    },
+    {
       "name": "battle-lavos-mimic-fight-vs-rule-cartridge",
       "argv": [
         "build/Belthasar.exe",
