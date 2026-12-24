@@ -358,12 +358,19 @@ static int writeSheet(const char* path, int p, int chars, int scale, const uint8
   free(big);
   return ok;
 }
+static struct { int view, lz; } s_ours;                    // what dataOpen put in use (a running game has its own there, of the same file)
 static int dataOpen(CtAssets* a) {
   if (!CtAssetsOpen(a, ctArtDataFile())) { fprintf(stderr, "art pack: cannot open %s\n", ctArtDataFile()); return 0; }
-  CtRomViewUse(a); ct_lz_use_assets(a, NULL); s_known = 0;
+  s_ours.view = !CtRomViewOn(); s_ours.lz = !ct_lz_has_assets(); s_known = 0;
+  if (s_ours.view) CtRomViewUse(a);
+  if (s_ours.lz) ct_lz_use_assets(a, NULL);
   return 1;
 }
-static void dataClose(CtAssets* a) { CtRomViewUse(NULL); ct_lz_use_assets(NULL, NULL); CtAssetsClose(a); s_known = 0; }
+static void dataClose(CtAssets* a) {
+  if (s_ours.view) CtRomViewUse(NULL);
+  if (s_ours.lz) ct_lz_use_assets(NULL, NULL);
+  CtAssetsClose(a); s_known = 0;
+}
 int CtMapArtExport(const char* folder, int byLocation, int lo, int hi, int scale, int row, int* kept) {
   char path[CT_ART_PATH]; uint8_t want[PACKETS] = { 0 }, drawn[MOST]; int n = 0; CtAssets a;
   *kept = 0;

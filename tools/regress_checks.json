@@ -72491,6 +72491,7 @@
         "tools/artmap_check.py",
         "list:12",
         "list:96",
+        "running:433:1600",
         "refusals"
       ],
       "env": {},
@@ -72504,6 +72505,7 @@
       "expect": [
         "artmap-check: list:12 ok: art pack: <pack>: 7 sheets of the scenery (location 12-12) written; the locations and the sheets say the same: yes; 738 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 12-12) written, 7 already there left as they are",
         "artmap-check: list:96 ok: art pack: <pack>: 7 sheets of the scenery (location 96-96) written; the locations and the sheets say the same: yes; 808 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 96-96) written, 7 already there left as they are",
+        "artmap-check: running:433:1600 ok: art-export: f400 202 written, 0 kept; 22 pictures, 0 other; 0 differ; the files are the command line's: yes",
         "artmap-check: as exported: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good (0 in colours of their own), 0 refused; exit 0",
         "artmap-check: another size: 128x56, and the sheet is 128x64 at 1x",
         "artmap-check: another palette: its palette is not the exported picture's, in its order",
@@ -72529,7 +72531,7 @@
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "The scenery's sheets as files: `--art-export-map <pack> location <n>` writes the sheets the location uses, the lists of locations and sheets agree both ways, every character is shown in the palette row its text names first, a second export leaves what is there; then the sheets `--art-check` refuses, each with its reason, the paint no map shows, names the game never looks for, and the command lines it does not take.",
+      "notes": "The scenery's sheets as files: `--art-export-map <pack> location <n>` writes the sheets the location uses, the lists of locations and sheets agree both ways, every character is shown in the palette row its text names first, a second export leaves what is there; then the sheets `--art-check` refuses, each with its reason, the paint no map shows, names the game never looks for, and the command lines it does not take. `running:433:1600`: the export the options offer, in the middle of the demo, leaves the demo's pictures as they are and writes the files the command line does.",
       "mutations": [
         {
           "file": "src/artmap.c",
@@ -72554,6 +72556,18 @@
           "find": "(uint8_t)(one < 0 ? drawn[c] * row + v : v)",
           "replace": "(uint8_t)(v)",
           "why": "A character is written in the palette row the map shows it in."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "s_ours.view = !CtRomViewOn();",
+          "replace": "s_ours.view = 1;",
+          "why": "An export from the options leaves the running game's data in use."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "s_ours.lz = !ct_lz_has_assets();",
+          "replace": "s_ours.lz = 1;",
+          "why": "...its packets too."
         }
       ]
     },

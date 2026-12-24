@@ -92,6 +92,7 @@
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "ct_owobj.h"        // (the placard is an overworld object)
+#include "artmap.h"
 #include "artpack.h"        // CtArtData: the data the packs' export reads (a mod)
 #include "field_modes.h"
 #include "field_treasure.h"
@@ -1960,6 +1961,10 @@ int main(int argc, char** argv) {
     if (CtMacTakeSettingsRequest() && CtOverlayAvailable()) fm->optionsReq = 1;
 #endif
     if (fm->optionsReq && fieldOptionsModal(fm->pr, fm->audioDev)) fm->running = 0;
+    // CT_ART_EXPORT_AT=<frame>:<folder> (probe): the options' Export the scenery, at 1x, as the game runs.
+    { static const char* ex; static int asked; if (!asked) { asked = 1; ex = getenv("CT_ART_EXPORT_AT"); }
+      const char* to = ex ? strchr(ex, ':') : NULL; int kept = 0;
+      if (to && fm->frameNo == atoi(ex)) { const int n = CtMapArtExport(to + 1, 0, 0, 255, 1, -1, &kept); printf("art-export: f%d %d written, %d kept\n", fm->frameNo, n, kept); } }
     // CT_OVERLAY_SHOT=<out.bmp>[@frame][:tab] (probe): at that frame (default 60) draw the overlay over the picture on
     // tab 0..3, save the window as a BMP and leave -- how the overlay is checked headless (SDL_VIDEODRIVER=dummy).
     { const char* os = getenv("CT_OVERLAY_SHOT");

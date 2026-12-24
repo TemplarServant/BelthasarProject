@@ -36,7 +36,8 @@ Which part of a figure the scenery hides follows the shapes of the game's own ti
 ## For artists
 
 *F1, Video, Export the party's art* writes `packs/original`: the field pictures of the seven characters from your own copy
-of the game, enlarged four times. Copy that folder under another name and draw on the copy.
+of the game, enlarged four times. *Export the scenery*, beside it, adds the tiles of every place and of the fights to the same
+folder: 202 pictures with their texts, 30 MB ("The scenery" below). Copy that folder under another name and draw on the copy.
 
 From a command line any figure can be exported, at any scale:
 
@@ -103,7 +104,7 @@ picture of `map/` is one such sheet: 16 tiles a row, at the pack's scale. A plac
 serve several places, so a tile you draw changes everywhere it is used.
 
 `Belthasar --art-export-map packs/mine location 12` writes the sheets of location 12; `sheet 109` or `sheet 100-120` those
-sheets; `location 0-511` everything (202 pictures). Beside the pictures it writes texts, which the game does not read:
+sheets; `location 0-511` everything (202 pictures), as the button in the options does. Beside the pictures it writes texts, which the game does not read:
 
 - `map/list.txt`: every sheet with the locations that use it, and every location with its sheets. A location has the name
   the world map gives it; the rooms behind it have a number alone.

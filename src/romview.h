@@ -12,6 +12,7 @@
 
 // From now on, serve reads from `as`'s CT_ASSET_TABLE entries (NULL: the ROM only).
 void CtRomViewUse(const CtAssets* as);
+int CtRomViewOn(void);                                 // a container is in use
 // CT_ROM_MEMPATCH (tools/battle_status_cmp.py's in-memory instrumentation of the image, src/rom_verify.h) applies to the
 // tables as it does to the image: `apply` (CtRomApplyMemPatch) runs over a scratch image of the tables, which then read
 // their patched copies. Only that tool's runs set it.

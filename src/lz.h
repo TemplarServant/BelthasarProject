@@ -30,6 +30,7 @@ size_t ct_lz_hirom_offset(unsigned addr24);   // 24-bit HiROM address -> file of
 // Other streams still come from `rom`. NULL clears it.
 
 void ct_lz_use_assets(const void* assets, const uint8_t* rom);
+int ct_lz_has_assets(void);                            // a container is in use
 // Another copy of the same ROM image (rom_verify.c's beside battle.c's), served the same way.
 void ct_lz_add_rom_image(const uint8_t* rom);
 // The container's entry for the stream at `start` (NULL = none): its decompressed bytes, length and two costs.

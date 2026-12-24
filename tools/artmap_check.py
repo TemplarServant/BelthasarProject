@@ -2,7 +2,7 @@
 """An art pack's scenery on the screen (src/artmap.c, src/maphd.c, src/field_maphd.c) -- a check.
 
     python tools/artmap_check.py [unedited:|noise:|own<r>:]<scene>:<frames>[+<WRAM image>[,]][~<t>[!]][@<widescreen>] ...
-    python tools/artmap_check.py list:<location> refusals
+    python tools/artmap_check.py list:<location> running:<scene>:<frames> refusals
 
 A case writes a pack of the sheets its location uses to a temporary folder from this tree's ct_assets.dat (build/Belthasar.exe
 --art-export-map <pack> location <scene>) and shows it for the scene's first frames. No art is kept.
@@ -27,6 +27,8 @@ map shows at another part of a pixel. `@16:9`, `@display`: in that widescreen (`
 
 `list:<location>`: the export's lists against each other and against the files: the location's sheets, those sheets' locations, the
 characters' palette rows against the rows the picture shows them in. A second export writes nothing over what is there.
+`running:<scene>:<frames>`: every sheet exported a quarter of the way into a run (CT_ART_EXPORT_AT: the options' button), whose pictures
+have to be the ones of a run without; and the files the command line's.
 `refusals`: sheets a pack may hold by mistake, each with its reason by --art-check, and the command lines it does not take.
 """
 import importlib.util
@@ -239,6 +241,31 @@ def lists(loc, root):
     return ok
 
 
+def running(case, root):
+    scene, frames = map(int, case.split(':')[1:])
+    tmp = os.path.join(root, 'running%d' % scene)
+    every = frames // 20
+    runs = []
+    for name, extra in (('plain', []), ('exports', ['CT_ART_EXPORT_AT=%d:%s' % (frames // 4, os.path.join(tmp, 'pack'))])):
+        d = os.path.join(tmp, name)
+        os.makedirs(d)
+        runs.append((d, art.port_ab.run_uploaded(art.EXE, scene, frames, every, d, 1, [], extra, None)))
+    export(os.path.join(tmp, 'line'), 'sheet', '0-255', 1)
+    for _, p in runs:
+        p.wait(120)
+    a, b = (open(os.path.join(d, 'up.txt')).read().split('\n')[:-1] for d, _ in runs)
+    said = re.search(r'art-export: .*', open(os.path.join(tmp, 'exports', 'run.log'), errors='replace').read())
+
+    def files(name):
+        at = os.path.join(tmp, name, 'map')
+        return {n: open(os.path.join(at, n), 'rb').read() for n in os.listdir(at)}
+    same = files('pack') == files('line')
+    ok = len(a) >= 20 and a == b and same
+    print('artmap-check: %s %s: %s; %d pictures, %d other; %d differ; the files are the command line\'s: %s'
+          % (case, 'ok' if ok else 'FAIL', said[0] if said else 'nothing written', len(a), abs(len(a) - len(b)), sum(x != y for x, y in zip(a, b)), 'yes' if same else 'no'))
+    return ok
+
+
 def refusals(root):
     tmp = os.path.join(root, 'refusals')
     export(tmp, 'sheet', '0-40', 1)
@@ -290,7 +317,7 @@ def refusals(root):
 def main():
     root = tempfile.mkdtemp(prefix='artmap_')
     try:
-        return all([refusals(root) if c == 'refusals' else lists(int(c[5:]), root) if c.startswith('list:') else run(c, root)
+        return all([refusals(root) if c == 'refusals' else running(c, root) if c.startswith('running:') else lists(int(c[5:]), root) if c.startswith('list:') else run(c, root)
                     for c in sys.argv[1:]]) and bool(sys.argv[1:])
     finally:
         if os.environ.get('ARTPACK_KEEP'):

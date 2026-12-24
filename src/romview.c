@@ -30,6 +30,7 @@ static int collect(const CtAssets* as, RomTable* out, int cap) {
 }
 
 void CtRomViewUse(const CtAssets* as) { g_ntab = as ? collect(as, g_tab, ROMVIEW_MAX) : 0; }
+int CtRomViewOn(void) { return g_ntab > 0; }
 
 void CtRomViewPatch(int (*apply)(uint8_t* img, long len)) {
   const char* mp = getenv("CT_ROM_MEMPATCH");
