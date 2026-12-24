@@ -171,6 +171,7 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
       uint8_t* rw = CtWramSys(fieldWram());
       int rf = rw && (rw[FR_TRANSFER_REQ] & 0x80) && !fm->inWorld && fq->vm && !fm->gwPhase;
       int fb = rf ? rw[FR_INIDISP_SHADOW] : fm->fadeBri - FADE_STEP;
+      if (fm->menuPhase == MENU_PHASE_PAUSE) fb = 1;            // (C0/18D9's pause halves $0119 and holds the drain: no commit)
       int owLoad = g_owExitPosted && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 3;
       int stLoad = g_stageRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
       int dfLoad = g_dfRebootLoad && !rf && fm->fade == 1 && fb <= 0 && fm->pendKind == 1;
