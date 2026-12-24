@@ -124,6 +124,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ### Battle
 - A berserk character turns red, as on the cartridge, and waits in step with it.
+- A character felled by poison just before a chosen command starts: the item goes back to the bag (it was lost), and a dual or
+  triple technique is called off for everyone in it, as on the cartridge.
 - A character who can no longer choose (berserk, asleep, stopped ...) loses the turn that was waiting when an attack ends, as on
   the cartridge, and the command window goes to the next one.
 - The frame around the character who is choosing keeps up with one who walks.

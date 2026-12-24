@@ -22,7 +22,7 @@ The control: the reader of the overworld was not told of world 6. It found C2/7C
 | `world.c` `obRun`, op 33 (C2/17D2) | queues a VRAM upload, 8 bytes | world 6, `$7F:0C10`-`0C38`, six times | the object parks: no fade-in and no way out to 1D3 |
 | `field_menu.c`, the Load screen | **New Game+**: C2/E66D (`$30:7FE2`, `$9392` = 78), C2/E75D (left / right), C2/E6AE -> FF/FAED | any battery on which loc 1DF ran `FF 9F` | the flag is written and never read: a finished game starts from nothing |
 | `menu.c` `CtMenuItemApply`, item C9 | **Power Meal**: C2/B10D rolls against C2:B13D (5, 20, 50, 100) for ONE character: HP and MP full, HP full, MP, HP | the item is given in 08A; enemies 92, A1, A2 and C1 carry it for a charm | HP and MP of the whole party, always |
-| `battle.c` `battleDispatchScheduled` | C1/B9FA-BA2A asks FD/A8A5 of EVERY participant of a dual or triple tech | a partner felled or disabled between the confirmation and the action; 60 techs have partners | asks only the one who confirmed. The sweep C1/8809 is in PR 472; whether a case is left after it is not known |
+| `battle.c` `battleDispatchScheduled` | C1/B9FA-BA2A asks FD/A8A5 of EVERY participant of a dual or triple tech | a partner felled by poison between the last sweep and the action; blows and statuses are the sweep C1/B575's | **closed** (battle_dual_triple_techs.md sec. 6) |
 | `battle.c`, `$CD02` | Start pauses a fight (D1/E81E, CD/3E44) | 513 of 522 fights | nothing pauses. In PR 476 |
 | `battle_effects.c` `battleFleeProgOp`, op F8 (CD/17BE) | copies a colour; program 8E does it 29 times, three frames apart | enemy CB's tech A5 (loc 1DB) | the program stops at its first F8: the colours do not turn and, by its bytes, the action ends some 87 frames early |
 
