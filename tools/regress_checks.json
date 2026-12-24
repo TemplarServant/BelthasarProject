@@ -27867,8 +27867,8 @@
         },
         {
           "file": "src/map_layers.c",
-          "find": "  int sx = x0 + m->ox[L];",
-          "replace": "  int sx = x0;   /* MUT: offsets computed but never drawn */",
+          "find": "  int x = x0 + m->ox[L];\n  if (L == 2",
+          "replace": "  int x = x0;   /* MUT: offsets computed but never drawn */\n  if (L == 2",
           "why": "The VM steps the counters but the compositor ignores them: every scenedbg line still reads right while the picture does not move. Only the frame hash sees it."
         },
         {
@@ -72087,8 +72087,8 @@
         },
         {
           "file": "src/map_layers.c",
-          "find": "sx += m->rowDx[y - m->rowY0];",
-          "replace": "sx += 0;   /* MUT: one scroll for BG3 */",
+          "find": "\n  if (L == 2 && y >= m->rowY0 && y - m->rowY0 < m->rowN) x += m->rowDx[y - m->rowY0];",
+          "replace": "\n  /* MUT: one scroll for BG3 */",
           "why": "Location 0F6's BG3 has its own scroll on each line; the waves case differs without it."
         },
         {
@@ -72424,8 +72424,8 @@
         },
         {
           "file": "src/field_maphd.c",
-          "find": "if (map->cov) CtBattleFxLayerComposeWide(",
-          "replace": "if (0) CtBattleFxLayerComposeWide(",
+          "find": "if (!map->cov) continue;",
+          "replace": "continue;",
           "why": "A fight's effect layer is composed over the arena's art."
         },
         {
@@ -72445,6 +72445,42 @@
           "find": "    fieldMapHdExtra(fm, map, fw, side, w,",
           "replace": "    if (!side) fieldMapHdExtra(fm, map, fw, side, w,",
           "why": "The lines below the view show the pack's scenery, as those above."
+        },
+        {
+          "file": "src/field_maphd.c",
+          "find": "const int after = fw && !windows && ",
+          "replace": "const int after = 0 && ",
+          "why": "The frame's own colour math (the fixed colour, the colour window) on the map's pixels."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "if (a->sub && s) to[x] = top[x] ? top[x] : back;",
+          "replace": "",
+          "why": "Under the colour window the math starts from the main screen before the one the map was drawn with."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "const uint32_t f = front[x] ? front[x] : back;\n      front[x] = under[x] && on[front[x] >> 24]",
+          "replace": "const uint32_t f = front[x] ? front[x] : back;\n      front[x] = under[x]",
+          "why": "Only the layers in the math take the sub screen."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "{ { 3, 5 }, { 2, 4 }, { 1, 6 } }",
+          "replace": "{ { 3, 4 }, { 2, 5 }, { 1, 6 } }",
+          "why": "BG1 is before BG2 at the same priority."
+        },
+        {
+          "file": "src/field_maphd.c",
+          "find": "for (int i = 0; i < n; i++) effects(j, r, p->rows, of[i], covs[i]);",
+          "replace": "",
+          "why": "The fight's effects on the lines above and below."
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "c[1] >> 3 == c[0] >> 3",
+          "replace": "c[1] >> 4 == c[0] >> 4",
+          "why": "A column of the frames between belongs to its own cell."
         }
       ]
     },
@@ -72583,9 +72619,15 @@
         },
         {
           "file": "src/map_layers.c",
-          "find": "if (t.rgb) for (int q = 0;",
-          "replace": "if (0) for (int q = 0;",
+          "find": "if (t.rgb) for (int q = 0; q < w * k",
+          "replace": "if (0) for (int q = 0; q < w * k",
           "why": "The colours painted are what shows, not the ones they follow."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "if (a->made[r] && !memcmp(",
+          "replace": "if (a->made[r] || !memcmp(",
+          "why": "The table of a row is made again when its colours change."
         }
       ]
     },

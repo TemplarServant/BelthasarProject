@@ -169,6 +169,7 @@ Keep a copy of your saves.
   last frame, in packs exported by earlier builds, are no longer written, and `--art-check` names them, safe to delete.
 - Art packs hold the scenery too: the tiles of the field and of the fights, a picture a sheet, in the game's colours, with every fade and tint, or in your own.
   `--art-export-map` writes the sheets of a place from your own copy, with lists of the places and the colours that use each.
+- Art packs: a pack's scenery costs less than half the time to draw as when it came in, for the same picture.
 - Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 
