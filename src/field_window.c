@@ -260,6 +260,22 @@ void fieldColWindowRows(const uint8_t* w128) {
 // FIELD_COL_CAPTION where a caption's letter does: BG3, already drawn;
 // the map's part (frame.h CtFrameMap): `cov` = the bake's main-layer bit per map pixel (0 = the backdrop), the bake's sub
 // screen, its layer bits and the main screen before the math.
+// What the pass below does to the map's pixels of a line, for one that draws them itself (map_layers.h CtMapRowHd): from column x
+// (of w) on, the same for *n columns. 0 = nothing. Its steps are fieldColWindowApply's for a pixel with no sprite.
+int fieldColMapSpan(const CtFrameWindows* fw, const CtFrameMap* map, const CtFramePalette* pal, int line, int x, int w, int* n, CtMapHdMath* o) {
+  const int subOn = map->subRgb && fw->colAddSub, c0 = pal->cgram[0];
+  *n = w - x;
+  if (!map->cov || !(fw->colOn || (fw->colFixMap && (!fw->colAddSub || subOn)))) return 0;
+  int L = 1, R = 0;
+  if (fw->colOn) { L = (fw->colL[line] < 0 ? 0 : fw->colL[line]) + g_fx; R = (fw->colR[line] >= CAMW ? CAMW - 1 : fw->colR[line]) + g_fx; }
+  const int inside = x >= L && x <= R;
+  if (inside && R + 1 < w) *n = R + 1 - x;
+  if (L <= R && x < L && L < w) *n = L - x;
+  *o = (CtMapHdMath){ fw->colOn && subOn, fw->colPrevent == 3 || (fw->colPrevent == 1 && !inside) || (fw->colPrevent == 2 && inside), !fw->colOn && subOn,
+                      fw->colMath, (fw->colMath & 0x80) != 0, (fw->colMath & 0x40) != 0, fw->colHalf != 0, { 0 }, { 0 } };
+  for (int k = 0; k < 3; k++) { const int c = (c0 >> (5 * k)) & 31; o->fix[k] = (uint8_t)fw->colFix[k]; o->back[k] = (uint8_t)(c << 3 | c >> 2); }
+  return 1;
+}
 void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, const uint8_t* objPal, const CtFrameMap* map,
                                 int camx, int camy, const CtFramePalette* pal) {
   if (!fieldColPassOn(fw)) return;

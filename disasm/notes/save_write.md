@@ -698,3 +698,22 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
     FF/FBD3-FBDE  $7B = FF/FBE1[slot] = $6000 + base   the slot's base in the battery RAM's bank $30
     FF/FAC6-FAD1  $9691 = the record's bank, $00 = its address -- the last record's stand
   ```
+
+## Repair of saves damaged by versions up to 0.37.0 (not the ROM's)
+
+`src/save_repair.c`, run on WRAM right after `FF/FAA3`'s copy, in an interactive run. The damage came from two ops reading tables
+that `ct_assets.dat` lacked (docs/ROM.md): D5 (from 0.25.0) wrote the item over the sheet's +0 and put the number in the bag
+as an item, which stays there; 66 (from 0.36.0) cleared a whole flag byte.
+
+| Rule | What marks the damage | What is put back |
+|---|---|---|
+| Masamune (first) | sheet 4 +0 = 3D; no 3D or 42 in the bag or in Frog's hand | 3D x1 in the first free bag slot |
+| Numbers | sheet p +0 is not p | p; +36..+40 made again (C2/916E) |
+| Fair | story 06, `$7F0054` bit 40 clear | `$7F0054` \|= 60 |
+| Queen | story 1C, `$7F00A0` bit 20 clear, `$7F00A1` bits 0-1 set | `$7F00A0` \|= 20 |
+| Return from 600 A.D. | story >= 08, `$7F0055` & 88 = 0 | `$7F0055` \|= 80 |
+
+The order matters: the wrong number is the only trace of the lost sword. Measured before it was written (2026-12-24): none of 160 distinct
+battery saves, 196 leg end states and 31,579 frames of 30 legs where the game could be saved meets a condition. The return's
+does hold for a few frames of Marle's joining and in the time tunnel, where the player has no control: the rules are for a
+loaded slot, not for a game in progress.

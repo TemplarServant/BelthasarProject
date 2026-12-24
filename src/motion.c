@@ -258,8 +258,9 @@ static int shiftOf(int d, int t, int k) {
 }
 
 static void upscale(const uint8_t* fb, int w, int k, uint8_t* out) {
-  int W = w * k;
-  for (int y = 0; y < CT_MOT_H; y++) {
+  const int W = w * k; int y;
+  #pragma omp parallel for schedule(static)
+  for (y = 0; y < CT_MOT_H; y++) {
     uint8_t* row = out + (size_t)y * k * W * 3;
     if (k == 1) { memcpy(row, fb + (size_t)y * w * 3, (size_t)w * 3); continue; }
     for (int x = 0; x < w; x++) {

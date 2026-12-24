@@ -107,7 +107,7 @@ Square, the cartridge five (song 7 on f17266; the port now on f17265). Check `en
 
 ## Open
 
-- The walk itself, from Lavos to the fifth talk, has not been played on either side (`endings_inventory.md` sec. 7, item 1).
+- The walk itself, from Lavos to the fifth talk, has not been played on either side (`endings_inventory.md` sec. 9, order 2).
 - Entry 12 (`$7E:8E95`: r0 = FFFE, `$2133` = 1, `$9EE3` = B0): no call site found, not ported.
 - Heard, the sound was not compared: only the commands and when they are sent.
 - ~~The soft reset from this screen (and from every native stage) came back to the room instead of the title~~ ported

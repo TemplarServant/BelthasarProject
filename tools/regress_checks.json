@@ -18257,8 +18257,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "      case 0x13: ram[op[1] | (op[2] << 8)] = op[3]; adv = 4; break;",
-          "replace": "      case 0x13: adv = 4; break;   // MUT: 'abs := imm' stores nothing",
+          "find": "        if (a < 0x2000 || a >= 0x6000) ram[a] = op[3];",
+          "replace": "        (void)a;   // MUT: 'abs := imm' stores nothing",
           "why": "C2/12B8 ('abs := imm') is what actually sets this world's colour math now: world 1's load script opens with `13 45 00 02 / 13 46 00 04` at $7F:0405 (visible in the CT_OWBOOTSTRAP dump of $7F:0400). Drop the store and $0046 never reaches 04, so 600 A.D. composites with math off for BG3."
         },
         {
@@ -27867,8 +27867,8 @@
         },
         {
           "file": "src/map_layers.c",
-          "find": "  int sx = x0 + m->ox[L];",
-          "replace": "  int sx = x0;   /* MUT: offsets computed but never drawn */",
+          "find": "  int x = x0 + m->ox[L];\n  if (L == 2",
+          "replace": "  int x = x0;   /* MUT: offsets computed but never drawn */\n  if (L == 2",
           "why": "The VM steps the counters but the compositor ignores them: every scenedbg line still reads right while the picture does not move. Only the frame hash sees it."
         },
         {
@@ -41923,8 +41923,8 @@
         },
         {
           "file": "src/menu.c",
-          "find": "  mSheet9137(sh);  ",
-          "replace": "  (void)mSheet9137;  ",
+          "find": "  CtMenuSheetRecalc(sh);  ",
+          "replace": "  (void)CtMenuSheetRecalc;  ",
           "why": "C2/9137 lost after the Tab: +0x36.. and Attack not re-derived"
         },
         {
@@ -50442,7 +50442,7 @@
       ],
       "env": {},
       "expect": [
-        "world-scripts: 7719 instructions, 0 op(s) with no case, 5 C2 native(s) and 3 far target(s) missing"
+        "world-scripts: 7719 instructions, 0 op(s) with no case, 0 C2 native(s) and 0 far target(s) missing"
       ],
       "pin": [
         "^world-scripts: \\d+ instructions"
@@ -50453,8 +50453,8 @@
         "Chrono_Trigger_USA_SNES.sfc",
         "tools/world_script_census.py"
       ],
-      "note_pass": "every op the eight worlds' scripts can reach has a case in obRun; the missing C2 / C6 routines are the 8 of world 0's defeat scene, picture only",
-      "notes": "A walk by control flow of the eight worlds' event scripts against the C source (disasm/notes/black_omen_after_zeal.md). An op with no case parks its object for ever and a missing op 34 / 4E routine is stepped over: ops 33 and 48 and the stores C2/7C48 / 7C4F stopped the story after Queen Zeal. The missing counts may only go DOWN, with the port of the routine: world 0's defeat scene (C2/26A8, 27DE, 6400, 65B2, 68F4, C6/E7FA, E90F, E9F5).",
+      "note_pass": "every op the eight worlds' scripts can reach has a case in obRun, and every C2 / C6 routine they call is ported",
+      "notes": "A walk by control flow of the eight worlds' event scripts against the C source (disasm/notes/black_omen_after_zeal.md). An op with no case parks its object for ever and a missing op 34 / 4E routine is stepped over: ops 33 and 48 and the stores C2/7C48 / 7C4F stopped the story after Queen Zeal. Nothing is missing since world 0's defeat scene was ported (disasm/notes/lavos_defeat_map.md): a missing count above 0 is a regression.",
       "mutations": [
         {
           "file": "src/world.c",
@@ -50473,6 +50473,98 @@
           "find": "      case 0x48: {",
           "replace": "      case 0x148: {   /* MUT: no op 48 */",
           "why": "C2/1AFB: the child that brightens the fixed colour $47 parks (picture only: the story's steps do not see it)"
+        }
+      ]
+    },
+    {
+      "name": "world-0-defeat-map-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/defeat_map_cmp.py",
+        "--no-dump",
+        "--wide"
+      ],
+      "env": {},
+      "expect": [
+        "defeat-map: 1DC f0 -> 1F0 f120 -> 1DC f962, the cartridge's frames",
+        "defeat-map: picture 842/842 frames identical over world 1F0",
+        "defeat-map: wide 398x224: the middle 842/842 frames the cartridge's, 842 with black sides",
+        "defeat-map: frames between: 1 of world 1F0's frames have any"
+      ],
+      "pin": [
+        "^defeat-map: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/defeat_map_cmp.py",
+        "tools/endings_cmp.py"
+      ],
+      "note_pass": "after the party falls to Lavos, world 1F0's map turns in perspective on the cartridge's picture, every frame of the visit, with no dump; the widescreen's sides are black",
+      "notes": "disasm/notes/lavos_defeat_map.md. Scene 1DC leaves for world 1F0 with $7F01F4 bit 0; the world's script builds a mode-7 plane (C2/26A8, 68F4, 27DE, 6400, 65B2, C6/E7FA) and turns it a frame at a time (C6/E90F, E9F5). The whole 256x224 of the 842 frames, port f = cartridge f + 1 (the visit's first frame still shows the field, f + 2), the port without the ROM image. lavos-lost-final-battle-reaches-1dc-in-the-port grades the locations alone, which is why the ordinary map stood there unseen. Lines 3 and 4 grade the mods: the 16:9 picture's middle is the cartridge's and its sides the same plane; no frames between under mode 7 (the 1 is the visit's first frame, black, before the script turns mode 7 on). The fight is not fought: both sides start in 1DC by the ROM's own loader with the story's bytes poked.",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "(g_owFrameLines.bgmode & 7) == 7));",
+          "replace": "0));   /* MUT */",
+          "why": "$1E = 07 (C2/01CE): without it the plane is drawn as the ordinary map"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "for (int layer = 0; layer < 2; layer++) {",
+          "replace": "for (int layer = 0; layer < 1; layer++) {   /* MUT */",
+          "why": "C6/E7FA: the second layer's cells over the first's"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "    if (((r + 1) & 3) == 0) at += 0x2C0;",
+          "replace": "    /* MUT */",
+          "why": "C6/E8A8: the next row of mode-7 chars every fourth row"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "(int)((p >> 8) + ((p >> 7) & 1));",
+          "replace": "(int)(p >> 8);   /* MUT */",
+          "why": "C6/ED4E: the centre's shift is rounded on bit 7"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "    if (siNeg) { m[1] =",
+          "replace": "    if (0) { m[1] =",
+          "why": "C6/EC09: B and C change sign with the sine"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "    across += step; down += step;",
+          "replace": "    /* MUT */",
+          "why": "C6/EB23: the tilt, a step every line pair"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "    obPutW(ram + WR_HDMA_TABLE5 + 1 + 3 * h, obW(ram + WR_HDMA_TABLE5_PTRS + 2 * h));",
+          "replace": "    /* MUT */",
+          "why": "C2/02F2: the NMI refreshes channel 5's table (M7D)"
+        },
+        {
+          "file": "src/world_vehicle.c",
+          "find": "  if (CtWorldMapNative(ram, addr)) return;",
+          "replace": "  /* MUT */",
+          "why": "C2/26A8, 27DE, 6400, 65B2, 68F4: the plane is never built"
+        },
+        {
+          "file": "src/field_worldloop.c",
+          "find": "  if (owOwnPic && owWideW > CAMW) memset(g_wfb, 0,",
+          "replace": "  if (0) memset(g_wfb, 0,",
+          "why": "the widescreen's sides are the tile maps' over the plane's VRAM"
+        },
+        {
+          "file": "src/field_worldloop.c",
+          "find": "&& !owLoading && !owOwnPic;",
+          "replace": "&& !owLoading;",
+          "why": "the frames between are drawn from the tile maps"
         }
       ]
     },
@@ -56552,8 +56644,8 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "  if (voidRec || (atk >= 0 && atk < 3 && !battleAlive(s, atk))) {",
-          "replace": "  while (h->schedN > 0 && (voidRec || (atk >= 0 && atk < 3 && !battleAlive(s, atk)))) { atk = h->schedAtk[0]; slot = h->schedTgtSlot[0]; techId = h->schedTech[0]; itemId = h->schedItem[0]; itemTgt = h->schedItemTgt[0]; voidRec = h->schedVoid[0]; for (int i = 1; i < h->schedN; i++) { h->schedAtk[i - 1] = h->schedAtk[i]; h->schedTgtSlot[i - 1] = h->schedTgtSlot[i]; h->schedTech[i - 1] = h->schedTech[i]; h->schedItem[i - 1] = h->schedItem[i]; h->schedItemTgt[i - 1] = h->schedItemTgt[i]; h->schedVoid[i - 1] = h->schedVoid[i]; } h->schedN--; }   /* MUT: skip empty entries in the same pass */\n  if (voidRec || (atk >= 0 && atk < 3 && !battleAlive(s, atk))) {",
+          "find": "  if (voidRec) { battleTrace(h, \"sched-pop-empty\"); return; }",
+          "replace": "  while (h->schedN > 0 && voidRec) { atk = h->schedAtk[0]; slot = h->schedTgtSlot[0]; techId = h->schedTech[0]; itemId = h->schedItem[0]; itemTgt = h->schedItemTgt[0]; voidRec = h->schedVoid[0]; for (int i = 1; i < h->schedN; i++) { h->schedAtk[i - 1] = h->schedAtk[i]; h->schedTgtSlot[i - 1] = h->schedTgtSlot[i]; h->schedTech[i - 1] = h->schedTech[i]; h->schedItem[i - 1] = h->schedItem[i]; h->schedItemTgt[i - 1] = h->schedItemTgt[i]; h->schedVoid[i - 1] = h->schedVoid[i]; } h->schedN--; }   /* MUT: skip empty entries in the same pass */\n  if (voidRec) { battleTrace(h, \"sched-pop-empty\"); return; }",
           "why": "the KO'd Crono's empty entry costs no pass: Marle's command opens at f744/f746, one menu pass before the cartridge's f748/f750 (Cyrus)"
         },
         {
@@ -57817,7 +57909,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "tab-data: 390 tables, 1035933 bytes identical"
+        "tab-data: 391 tables, 1035957 bytes identical"
       ],
       "pin": [
         "^tab-data: "
@@ -58623,7 +58715,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 787 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 801 check(s) read 310 state file(s): 247 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -58683,8 +58775,8 @@
       "mutations": [
         {
           "file": "CHANGELOG.md",
-          "find": "- With the frames between or a widescreen on (mods), the world map (Select)",
-          "replace": "- MUT a line of a later pull request. With the frames between or a widescreen on (mods), the world map (Select)",
+          "find": "- With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn as loose blocks.",
+          "replace": "- MUT a line of a later pull request. With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn as loose blocks.",
           "why": "a line that lands inside a released section must change the hash"
         }
       ]
@@ -71239,6 +71331,96 @@
       ]
     },
     {
+      "name": "ow-world-map-screen-under-the-mods",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ow_own_picture_cmp.py",
+        "map"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/field_re/ow_w0.lakewram",
+        "tools/ow_own_picture_cmp.py"
+      ],
+      "expect": [
+        "ow-own-picture: map turns: 31 frames of the screen or black, 0 px differ; 64 of the world, at most 22686 px",
+        "ow-own-picture: map off: 24 frames f95-f500, 16 lit",
+        "ow-own-picture: map between 1024x896: 24 frames f95-f500, 0 px of the view differ, 0 px of the sides are not black",
+        "ow-own-picture: map wide 398x224: 24 frames f95-f500, 0 px of the view differ, 0 px of the sides are not black",
+        "ow-own-picture: map wide-between 1592x896: 24 frames f95-f500, 0 px of the view differ, 0 px of the sides are not black",
+        "ow-own-picture: map wide-between-x2 796x448: 24 frames f95-f500, 0 px of the view differ, 0 px of the sides are not black",
+        "ow-own-picture: map wide-art-x3 1194x672: 24 frames f95-f500, 0 px of the view differ, 0 px of the sides are not black"
+      ],
+      "pin": [
+        "^ow-own-picture: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the world map's screen (Select) with the frames between and the widescreen, together and apart, at 1x, 2x, 3x (an art pack's scale) and 4x, is the picture without them, black at the sides",
+      "notes": "2026-12-24 (issue #473, a player's picture; MODS, outside the ROM mandate). The screen is one picture of mode 7 shown in place of the walkable world, which goes on being composed under it. The frames between were drawn from that world (world_pic.c owRasterNative): loose blocks for the continents, no sea; and the widescreen's sides kept its cells. Now such a picture (field_worldloop.c owOwnPic, the frames without an NMI around it included) has black sides, as the extra lines have, and no frames between: it steps at the game's own rate. The turns (2026-12-24): the mosaic the world wears as the map opens and closes was missing from the frames between; such a frame is moved as it was drawn now (owRasterNative gives it up). The world's frames differ by their sprites and clouds, part of the way. Not covered: a widescreen that shows more of the mode 7 plane, or its zoom drawn between two frames. Before: 14292704 px of the view differ (between), 494623 px of the sides (wide). An art pack replaces no picture of this screen; it only raises the scale.",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "&& !owLoading && !owOwnPic;",
+          "replace": "&& !owLoading;",
+          "why": "the frames between are drawn from the walkable world under the screen, as before the fix"
+        },
+        {
+          "file": "src/field_worldloop.c",
+          "find": "if (owOwnPic && owWideW > CAMW) memset(g_wfb, 0, (size_t)owWideW * CAMH * 3);",
+          "replace": "",
+          "why": "the widescreen's sides keep the walkable world's cells, as before the fix"
+        },
+        {
+          "file": "src/world_pic.c",
+          "find": "if (owMosaicOn(N->lines, 0) || owMosaicOn(N->lines, 1) || owMosaicOn(N->lines, 2)) return 0;",
+          "replace": "",
+          "why": "the frames between draw the world with no mosaic as the map opens and closes, as before the fix"
+        }
+      ]
+    },
+    {
+      "name": "ow-time-gauge-screen-under-the-mods",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/ow_own_picture_cmp.py",
+        "gauge"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/downloaded/ctjackie/srm/ch24.srm",
+        "tools/ow_own_picture_cmp.py",
+        "tools/epoch_board_cmp.py"
+      ],
+      "expect": [
+        "ow-own-picture: gauge turns: 31 frames of the screen or black, 0 px differ; 64 of the world, at most 5184 px",
+        "ow-own-picture: gauge off: 24 frames f3526-f3749, 18 lit",
+        "ow-own-picture: gauge between 1024x896: 24 frames f3526-f3749, 0 px of the view differ, 0 px of the sides are not black",
+        "ow-own-picture: gauge wide-between 1592x896: 24 frames f3526-f3749, 0 px of the view differ, 0 px of the sides are not black"
+      ],
+      "pin": [
+        "^ow-own-picture: "
+      ],
+      "timeout_s": 1500,
+      "note_pass": "the Epoch's time gauge (Y) with the frames between and the widescreen is the picture without them, black at the sides",
+      "notes": "2026-12-24 (issue #473, a player's picture; MODS, outside the ROM mandate). The screen is one picture of mode 7 shown in place of the walkable world, which goes on being composed under it. The frames between were drawn from that world (world_pic.c owRasterNative): loose blocks for the continents, no sea; and the widescreen's sides kept its cells. Now such a picture (field_worldloop.c owOwnPic, the frames without an NMI around it included) has black sides, as the extra lines have, and no frames between: it steps at the game's own rate. Not covered: a widescreen that shows more of the mode 7 plane, or its zoom drawn between two frames. Before: 15820048 px of the view differ (between), 7496224 px of the sides (wide-between, 4x). The run starts at the power-on, over a minute a mode, so two modes here; all five of the tool's were 0 on 2026-12-24.",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "&& !owLoading && !owOwnPic;",
+          "replace": "&& !owLoading;",
+          "why": "the frames between are drawn from the walkable world under the screen, as before the fix"
+        },
+        {
+          "file": "src/field_worldloop.c",
+          "find": "if (owOwnPic && owWideW > CAMW) memset(g_wfb, 0, (size_t)owWideW * CAMH * 3);",
+          "replace": "",
+          "why": "the widescreen's sides keep the walkable world's cells, as before the fix"
+        }
+      ]
+    },
+    {
       "name": "display-extra-lines-world-map-in-a-tall-window",
       "tier": "full",
       "argv": [
@@ -72087,8 +72269,8 @@
         },
         {
           "file": "src/map_layers.c",
-          "find": "sx += m->rowDx[y - m->rowY0];",
-          "replace": "sx += 0;   /* MUT: one scroll for BG3 */",
+          "find": "\n  if (L == 2 && y >= m->rowY0 && y - m->rowY0 < m->rowN) x += m->rowDx[y - m->rowY0];",
+          "replace": "\n  /* MUT: one scroll for BG3 */",
           "why": "Location 0F6's BG3 has its own scroll on each line; the waves case differs without it."
         },
         {
@@ -72467,7 +72649,9 @@
         "noise:135:420+saves/attract_zombor_pre.lakewram",
         "noise:8:20",
         "noise:87:20",
-        "noise:398:20"
+        "noise:398:20",
+        "noise:197:20",
+        "noise:19:902+flare@display"
       ],
       "env": {},
       "inputs": [
@@ -72476,7 +72660,9 @@
         "tools/artmap_check.py",
         "tools/artpack_check.py",
         "tools/port_ab.py",
-        "saves/attract_zombor_pre.lakewram"
+        "saves/attract_zombor_pre.lakewram",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/display_tall_cmp.py"
       ],
       "expect": [
         "artmap-check: 12:20 unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1182065, another picture's 0, not the map's 22159",
@@ -72491,14 +72677,16 @@
         "artmap-check: 135:420+saves/attract_zombor_pre.lakewram noise ok: 3 pictures of 3, 428272 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 8:20 noise ok: 3 pictures of 3, 420899 pixels of other art, 0 wrong, 29148 kept, 0 mirrored",
         "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
+        "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
+        "artmap-check: 197:20 noise ok: 3 pictures of 3, 582891 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
+        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288061 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
       ],
       "pin": [
         "^artmap-check: "
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. 2026-12-24: 135 had 252 and 85 `kept` pixels before the frames between recorded a fighter under an effect's light (#465); they take the pack's art now (the same tree with main just before #465: 252, with it: 0; the plain picture is the same).",
+      "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. 2026-12-24: 135 had 252 and 85 `kept` pixels before the frames between recorded a fighter under an effect's light (#465); they take the pack's art now (the same tree with main just before #465: 252, with it: 0; the plain picture is the same). 197: a sub screen the colour math adds to some layers only; 19 under Lucca's Flare: a fight's effect on the lines above and below.",
       "mutations": [
         {
           "file": "src/maphd.h",
@@ -72514,20 +72702,14 @@
         },
         {
           "file": "src/field_maphd.c",
-          "find": "if (fw && fieldColPassOn(fw) && j->map->cov) {",
-          "replace": "if (0) {",
-          "why": "The map drawn again takes the colour window's math, as the frame did; without it no pixel there compares equal and the art is lost."
-        },
-        {
-          "file": "src/field_maphd.c",
           "find": "s.i = s.n - 1 - s.i; }",
           "replace": "; }",
           "why": "Past the view's edge a still background goes on mirrored, its art's pixels too."
         },
         {
           "file": "src/field_maphd.c",
-          "find": "if (map->cov) CtBattleFxLayerComposeWide(",
-          "replace": "if (0) CtBattleFxLayerComposeWide(",
+          "find": "if (!map->cov) continue;",
+          "replace": "continue;",
           "why": "A fight's effect layer is composed over the arena's art."
         },
         {
@@ -72547,6 +72729,42 @@
           "find": "    fieldMapHdExtra(fm, map, fw, side, w,",
           "replace": "    if (!side) fieldMapHdExtra(fm, map, fw, side, w,",
           "why": "The lines below the view show the pack's scenery, as those above."
+        },
+        {
+          "file": "src/field_maphd.c",
+          "find": "const int after = fw && !windows && ",
+          "replace": "const int after = 0 && ",
+          "why": "The map drawn again takes the frame's own colour math (the fixed colour, the colour window); without it no pixel there compares equal and the art is lost."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "if (a->sub && s) to[x] = top[x] ? top[x] : back;",
+          "replace": "",
+          "why": "Under the colour window the math starts from the main screen before the one the map was drawn with."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "const uint32_t f = front[x] ? front[x] : back;\n      front[x] = under[x] && on[front[x] >> 24]",
+          "replace": "const uint32_t f = front[x] ? front[x] : back;\n      front[x] = under[x]",
+          "why": "Only the layers in the math take the sub screen."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "{ { 3, 5 }, { 2, 4 }, { 1, 6 } }",
+          "replace": "{ { 3, 4 }, { 2, 5 }, { 1, 6 } }",
+          "why": "BG1 is before BG2 at the same priority."
+        },
+        {
+          "file": "src/field_maphd.c",
+          "find": "for (int i = 0; i < n; i++) effects(j, r, p->rows, of[i], covs[i]);",
+          "replace": "",
+          "why": "The fight's effects on the lines above and below."
+        },
+        {
+          "file": "src/fieldnative.c",
+          "find": "c[1] >> 3 == c[0] >> 3",
+          "replace": "c[1] >> 4 == c[0] >> 4",
+          "why": "A column of the frames between belongs to its own cell."
         }
       ]
     },
@@ -72557,6 +72775,7 @@
         "tools/artmap_check.py",
         "list:12",
         "list:96",
+        "running:433:2400",
         "refusals"
       ],
       "env": {},
@@ -72570,6 +72789,7 @@
       "expect": [
         "artmap-check: list:12 ok: art pack: <pack>: 7 sheets of the scenery (location 12-12) written; the locations and the sheets say the same: yes; 738 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 12-12) written, 7 already there left as they are",
         "artmap-check: list:96 ok: art pack: <pack>: 7 sheets of the scenery (location 96-96) written; the locations and the sheets say the same: yes; 808 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 96-96) written, 7 already there left as they are",
+        "artmap-check: running:433:2400 ok: art-export: f600 201 written, 1 kept; 21 pictures, 0 other; 0 differ; edited files 4, changed: none; the others are the command line's at 2x: yes",
         "artmap-check: as exported: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good (0 in colours of their own), 0 refused; exit 0",
         "artmap-check: another size: 128x56, and the sheet is 128x64 at 1x",
         "artmap-check: another palette: its palette is not the exported picture's, in its order",
@@ -72595,7 +72815,7 @@
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "The scenery's sheets as files: `--art-export-map <pack> location <n>` writes the sheets the location uses, the lists of locations and sheets agree both ways, every character is shown in the palette row its text names first, a second export leaves what is there; then the sheets `--art-check` refuses, each with its reason, the paint no map shows, names the game never looks for, and the command lines it does not take.",
+      "notes": "The scenery's sheets as files: `--art-export-map <pack> location <n>` writes the sheets the location uses, the lists of locations and sheets agree both ways, every character is shown in the palette row its text names first, a second export leaves what is there; then the sheets `--art-check` refuses, each with its reason, the paint no map shows, names the game never looks for, and the command lines it does not take. `running:433:2400`: the export the options offer, in the middle of the demo and into a pack at 2x whose picture, text, list and pack.ini were edited: the demo's pictures and those four stay as they are, the others come at the pack's 2x.",
       "mutations": [
         {
           "file": "src/artmap.c",
@@ -72620,6 +72840,42 @@
           "find": "(uint8_t)(one < 0 ? drawn[c] * row + v : v)",
           "replace": "(uint8_t)(v)",
           "why": "A character is written in the palette row the map shows it in."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "s_ours.view = !CtRomViewOn();",
+          "replace": "s_ours.view = 1;",
+          "why": "An export from the options leaves the running game's data in use."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "s_ours.lz = !ct_lz_has_assets();",
+          "replace": "s_ours.lz = 1;",
+          "why": "...its packets too."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "map/%03d.txt\", folder, p);\n  if (ctArtPathIs(path, 0)) return 1;",
+          "replace": "map/%03d.txt\", folder, p);",
+          "why": "An export leaves a text the artist edited."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "map/list.txt\", folder);\n  if (ctArtPathIs(path, 0)) return 1;",
+          "replace": "map/list.txt\", folder);",
+          "why": "...and the list."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "scale = ctArtIni(folder, scale);",
+          "replace": "if (ctArtIni(folder, scale)) scale = scale ? scale : 4;",
+          "why": "An export into a pack there is takes that pack's scale."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "  if (has) return has;\n  snprintf(path, sizeof path, \"%s/pack.ini\", folder);\n  if (pathIs(path, 0)) {",
+          "replace": "  snprintf(path, sizeof path, \"%s/pack.ini\", folder);\n  if (!has && pathIs(path, 0)) {",
+          "why": "...and leaves its pack.ini."
         }
       ]
     },
@@ -72685,9 +72941,15 @@
         },
         {
           "file": "src/map_layers.c",
-          "find": "if (t.rgb) for (int q = 0;",
-          "replace": "if (0) for (int q = 0;",
+          "find": "if (t.rgb) for (int q = 0; q < w * k",
+          "replace": "if (0) for (int q = 0; q < w * k",
           "why": "The colours painted are what shows, not the ones they follow."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "if (a->made[r] && !memcmp(",
+          "replace": "if (a->made[r] || !memcmp(",
+          "why": "The table of a row is made again when its colours change."
         }
       ]
     },
@@ -72929,7 +73191,14 @@
         "start-pause: fight boot: paused f311-331 f353-373 f395-415 f437-456, 146 frames, 0 differ",
         "start-pause: fight wake: paused never, 151 frames, 0 differ",
         "start-pause: fight victory: paused f839-868 f911-940 f1096-1125, 576 frames, 0 differ, 18 pictures, 0 differ",
-        "start-pause: fight side: paused never, 57 frames, 0 differ",
+        "start-pause: fight side: paused never, 145 frames, 0 differ, 10 pictures, 0 differ",
+        "start-pause: fight side2: paused never, 145 frames, 0 differ, 10 pictures, 0 differ",
+        "start-pause: fight tap: paused never, 145 frames, 0 differ, 10 pictures, 0 differ",
+        "start-pause: fight tap2: paused never, 145 frames, 0 differ, 10 pictures, 0 differ",
+        "start-pause: fight sideL: paused never, 145 frames, 0 differ, 10 pictures, 0 differ",
+        "start-pause: fight sideR: paused never, 145 frames, 0 differ, 10 pictures, 0 differ",
+        "start-pause: fight nobody: paused never, 145 frames, 0 differ, 10 pictures, 0 differ",
+        "start-pause: fight nobody2: paused never, 145 frames, 0 differ, 10 pictures, 0 differ",
         "start-pause: fight demo: paused never, 231 frames, 0 differ"
       ],
       "pin": [
@@ -72985,6 +73254,18 @@
           "find": "    if (padOn)\n      battleWindowSideFrame(h);",
           "replace": "    battleWindowSideFrame(h);",
           "why": "...nor CD/092F: Party held as the stretch begins does not move the side inside it (side)."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  if (bandSeed) battleWindowSideFrame(h); ",
+          "replace": "  ",
+          "why": "CD/092F runs in the NMI, ahead of the main thread's CD/0507: Party held into the fight moves the side on the first frame that hears it (side, side2), and still does when it was let go (tap, tap2)."
+        },
+        {
+          "file": "src/battle.c",
+          "find": "    g_ctBattleObjUploadHook(s, 0, -1);\n  s[BR_GROUP_UPLOAD_REQ] = 0; ",
+          "replace": "    (void)0;\n  s[BR_GROUP_UPLOAD_REQ] = 0; ",
+          "why": "CF/E3F8 ships the seats' tiles as the fight begins: without it Lucca stays the tiles the state's VRAM holds (side .. nobody2, from f293)."
         }
       ],
       "notes": "disasm/notes/start_pause.md. GATO's fight (tools/battle_ab.py's fixture), the pad a frame ahead (CT_WS_BATTLE_LEAD). A re-pin is right only when a drive changes."
@@ -73402,6 +73683,367 @@
       ]
     },
     {
+      "name": "battle-sim-partner-felled-by-poison-before-the-technique-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "native",
+        "drive=combo:3A",
+        "hpat=640",
+        "poke=B1DA:80,B1DB:A7,B1EA:80,B1EB:A7,AFB1:02,5EB0:01,5EB1:00,5ECB:40,AFC2:01,AF33:08",
+        "frames=1100",
+        "from=641",
+        "vram=1",
+        "mon=B188:3,93EE:21,99D4:5"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim native [GATO as loaded]: wram same values in the same order on both sides",
+        "sim native [GATO as loaded]: port frame - cartridge frame per change: +0 x22",
+        "sim native [GATO as loaded]: picture 459 frames exact at lags +1:254 +2:205; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "Marle falls to poison on the frames between GATO's blow and the executor: the dual technique is cancelled for both",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "k == atk || k == (n5 & 0x0F) || k == (n5 >> 4);",
+          "replace": "k == atk;",
+          "why": "only the seat that confirmed is asked: the technique goes out with a partner who cannot act"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "int readyPc = pcEntry && (s[",
+          "replace": "int readyPc = pcEntry && battleAlive(s, cmbSeen) && (s[",
+          "why": "the turn order's entry on a dead ready seat does not reach the confirm FIFO: the command stays queued"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-third-member-felled-by-poison-before-the-triple-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "native",
+        "drive=combo:66",
+        "hpat=640",
+        "poke=B1DA:80,B1DB:A7,B1EA:80,B1EB:A7,AFB1:02,5F30:01,5F31:00,5F4B:40,AFC3:01,AF34:04",
+        "frames=1000",
+        "from=641",
+        "vram=1",
+        "mon=B188:3,93EE:21,99D4:5"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim native [GATO as loaded]: wram same values in the same order on both sides",
+        "sim native [GATO as loaded]: port frame - cartridge frame per change: +0 x20",
+        "sim native [GATO as loaded]: picture 359 frames exact at lags +1:199 +2:160; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "the third member of a triple technique falls the same way: cancelled for the three",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "k == atk || k == (n5 & 0x0F) || k == (n5 >> 4);",
+          "replace": "k == atk || k == (n5 & 0x0F);",
+          "why": "a triple technique's third member is not asked"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-item-user-felled-by-poison-gets-the-item-back-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "native",
+        "party=0,1",
+        "inv=BD:05",
+        "drive=640:d,652:d,664:a,676:a,688:a",
+        "hpat=640",
+        "poke=B1DA:80,B1DB:A7,B1EA:80,B1EB:A7,AFB1:02,5E18:01,5E30:01,5E31:00,5E4B:40,AFC1:01,AF32:08",
+        "frames=1000",
+        "from=641",
+        "vram=1",
+        "mon=B188:3,93EE:21,1580:5"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim native [GATO as loaded]: wram same values in the same order on both sides",
+        "sim native [GATO as loaded]: port frame - cartridge frame per change: +0 x20",
+        "sim native [GATO as loaded]: picture 359 frames exact at lags +1:177 +2:182; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "the seat that chose an item falls to poison before it is used: the item goes back to the bag",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "k == atk ? itemId : 0",
+          "replace": "0",
+          "why": "the cancelled command's item does not go back"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-confused-seat-felled-by-poison-still-strikes-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "native",
+        "party=0,1",
+        "drive=1000:b",
+        "hpat=640",
+        "poke=B1DA:80,B1DB:A7,B1EA:80,B1EB:A7,AFB1:02,5EB0:01,5EB1:00,5ECB:44,AFC2:01,AF33:08,AFAC:08,B03B:01,B189:00,93F5:00,A6D9:FF,A6DA:FF,A6DE:00,95D5:FF,A6DD:FF,B188:00,93EE:00,B03A:01,AFAB:40",
+        "frames=1000",
+        "from=700",
+        "vram=1",
+        "mon=B188:3,93EE:21,A6D9:6"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim native [GATO as loaded]: wram same values in the same order on both sides",
+        "sim native [GATO as loaded]: port frame - cartridge frame per change: +0 x16",
+        "sim native [GATO as loaded]: picture 300 frames exact at lags +1:147 +2:153; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "a confused character whose turn comes on the pass where poison fells her strikes all the same, as on the cartridge",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "cmb < 3 && (s[BR_ATB_FLAG + cmb] & 0x80));",
+          "replace": "cmb < 3 && battleAlive(s, cmb) && (s[BR_ATB_FLAG + cmb] & 0x80));",
+          "why": "a confused character the poison has just felled does not strike"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-berserk-partner-cancels-the-technique-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "native",
+        "drive=combo:3A",
+        "hpat=775",
+        "poke=5ECE:80",
+        "frames=900",
+        "from=700",
+        "vram=1",
+        "mon=B188:3,93EE:21,99D4:5"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim native [GATO as loaded]: wram same values in the same order on both sides",
+        "sim native [GATO as loaded]: port frame - cartridge frame per change: +0 x7",
+        "sim native [GATO as loaded]: picture 200 frames exact at lags +1:112 +2:88; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "a partner berserk between the confirmation and the action: no technique, the turn starts over for both",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "k == atk || k == (n5 & 0x0F) || k == (n5 >> 4);",
+          "replace": "k == atk;",
+          "why": "only the seat that confirmed is asked: the technique goes out with a partner who cannot act"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-partner-confused-as-the-technique-waits-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "81",
+        "drive=combo:3A",
+        "hpat=353",
+        "poke=5E30:E7,5E31:03,5EB0:E7,5EB1:03,AFB2:78,B172:01,B1DC:55,B1DD:A4,B1EC:55,B1ED:A4",
+        "frames=1000",
+        "from=356",
+        "mon=B188:3,93EE:21,99D4:5",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e81 [81 Lizardactyl]: wram same values in the same order on both sides",
+        "sim e81 [81 Lizardactyl]: port frame - cartridge frame per change: +0 x21",
+        "sim e81 [81 Lizardactyl]: picture 644 frames exact at lags +1:532 +2:112; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "enemy 81's tech confuses the partner while the dual technique waits: both lose the turn as the tech ends",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle_status.c",
+          "find": "if (!(e & 0x80) && battleDisabledA8B0(s, e)) hit = 1;",
+          "replace": "if (m == 0 && battleDisabledA8B0(s, e)) hit = 1;",
+          "why": "the sweep C1/B575 asks each command's owner alone"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-partner-asleep-as-the-technique-waits-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "35",
+        "drive=combo:3A",
+        "hpat=353",
+        "poke=5E30:E7,5E31:03,5EB0:E7,5EB1:03,0026:20,AFAE:78,B16E:01,B1D4:B9,B1D5:96,B1E4:B9,B1E5:96",
+        "frames=1000",
+        "from=356",
+        "mon=B188:3,93EE:21,99D4:5",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e35 [35 Giga Mutant]: wram same values in the same order on both sides",
+        "sim e35 [35 Giga Mutant]: port frame - cartridge frame per change: +0 x16",
+        "sim e35 [35 Giga Mutant]: picture 644 frames exact at lags +1:289 +2:355; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "the same with sleep (enemy 35, tech 84)",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle_status.c",
+          "find": "if (!(e & 0x80) && battleDisabledA8B0(s, e)) hit = 1;",
+          "replace": "if (m == 0 && battleDisabledA8B0(s, e)) hit = 1;",
+          "why": "the sweep C1/B575 asks each command's owner alone"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-partner-stopped-as-the-technique-waits-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "96",
+        "drive=combo:3A",
+        "hpat=353",
+        "poke=5E30:E7,5E31:03,5EB0:E7,5EB1:03,AFAE:78,B16E:01,B1D4:0C,B1D5:A9,B1E4:0C,B1E5:A9",
+        "frames=1080",
+        "from=356",
+        "mon=B188:3,93EE:21,99D4:5",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e96 [96 Synchrite]: wram same values in the same order on both sides",
+        "sim e96 [96 Synchrite]: port frame - cartridge frame per change: +0 x16",
+        "sim e96 [96 Synchrite]: picture 724 frames exact at lags +1:235 +2:489; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "the same with stop (enemy 96, tech 89)",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle_status.c",
+          "find": "if (!(e & 0x80) && battleDisabledA8B0(s, e)) hit = 1;",
+          "replace": "if (m == 0 && battleDisabledA8B0(s, e)) hit = 1;",
+          "why": "the sweep C1/B575 asks each command's owner alone"
+        }
+      ]
+    },
+    {
       "name": "battle-sim-corpse-stays-hidden-as-a-counter-opens-vs-rule-cartridge",
       "argv": [
         "python",
@@ -73586,6 +74228,63 @@
       ]
     },
     {
+      "name": "battle-fx-op-f8-turns-a-colour-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "CB",
+        "party=2,1,0",
+        "drive=1090:b",
+        "hpat=352",
+        "poke=B1E2:46,B1E3:BC,B1F2:46,B1F3:BC",
+        "mon=5D9B:1,209E:2,229E:2",
+        "frames=1100",
+        "from=402",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim eCB [CB ]: wram same values in the same order on both sides",
+        "sim eCB [CB ]: port frame - cartridge frame per change: +0 x207",
+        "sim eCB [CB ]: picture 698 frames exact at lags +1:250 +2:448; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "enemy CB's tech A5: the effect program turns colour 4F through 87 steps and the action lasts as long as on the cartridge",
+      "notes": "disasm/notes/battle_fx_program_census.md, \"Op F8\". The enemy's action pointer is put on the turn that casts A5 (CC/BC46), on both sides, between his eval and his turn; he reaches it by himself after the turns before it in his list.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "    case 0xF8: {  ",
+          "replace": "    case 0x1F8: {  ",
+          "why": "the op missing: the program stops at its first F8 and the action ends 261 frames early"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": " s[BR_CGRAM_LIVE + to + k] = s[BR_CGRAM_LIVE + from + k]; }\n      *pp = (int)p + 1; break; }",
+          "replace": " }\n      *pp = (int)p + 1; break; }",
+          "why": "the live page $2200 left out: no colour turns"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "{ s[BR_CGRAM_BASE + to + k] = s[BR_CGRAM_BASE + from + k]; ",
+          "replace": "{ ",
+          "why": "the base page $2000 left out"
+        }
+      ]
+    },
+    {
       "name": "fight-status-icons-from-the-oam-vs-rule-cartridge",
       "argv": [
         "python",
@@ -73623,6 +74322,188 @@
           "why": "CC/E1B0 ships $0C00 bytes: without the words from $1A00 up the icons show the field's tiles"
         }
       ]
+    },
+    {
+      "name": "save-repair-rules",
+      "argv": [
+        "python",
+        "tools/save_repair.py"
+      ],
+      "inputs": [
+        "saves/public/fantasyanime/ctsave01-kidnapping.srm",
+        "saves/public/fantasyanime/ctsave02-future.srm",
+        "saves/public/fantasyanime/ctsave03-future_more.srm",
+        "saves/public/fantasyanime/ctsave04-masamune.srm",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm",
+        "saves/public/fantasyanime/ctsave06-magus_castle.srm",
+        "saves/public/fantasyanime/ctsave07-azala.srm",
+        "saves/public/fantasyanime/ctsave08-zeal.srm",
+        "saves/public/fantasyanime/ctsave09-epoch.srm",
+        "saves/public/fantasyanime/ctsave10-ocean_palace.srm",
+        "saves/public/fantasyanime/ctsave11-crono_gone.srm",
+        "saves/public/fantasyanime/ctsave12-side_quests1.srm",
+        "saves/public/fantasyanime/ctsave13-side_quests2.srm",
+        "saves/public/fantasyanime/ctsave14-side_quests3.srm",
+        "saves/public/fantasyanime/ctsave15-black_omen.srm",
+        "saves/public/fantasyanime/ctsave16-lavos.srm",
+        "saves/public/technoplaza/ct-state1.srm",
+        "saves/public/technoplaza/ct-state10.srm",
+        "saves/public/technoplaza/ct-state11.srm",
+        "saves/public/technoplaza/ct-state12.srm",
+        "saves/public/technoplaza/ct-state13.srm",
+        "saves/public/technoplaza/ct-state14.srm",
+        "saves/public/technoplaza/ct-state15.srm",
+        "saves/public/technoplaza/ct-state16.srm",
+        "saves/public/technoplaza/ct-state17.srm",
+        "saves/public/technoplaza/ct-state18.srm",
+        "saves/public/technoplaza/ct-state19.srm",
+        "saves/public/technoplaza/ct-state2.srm",
+        "saves/public/technoplaza/ct-state20.srm",
+        "saves/public/technoplaza/ct-state21.srm",
+        "saves/public/technoplaza/ct-state22.srm",
+        "saves/public/technoplaza/ct-state23.srm",
+        "saves/public/technoplaza/ct-state24.srm",
+        "saves/public/technoplaza/ct-state25.srm",
+        "saves/public/technoplaza/ct-state26.srm",
+        "saves/public/technoplaza/ct-state3.srm",
+        "saves/public/technoplaza/ct-state4.srm",
+        "saves/public/technoplaza/ct-state5.srm",
+        "saves/public/technoplaza/ct-state6.srm",
+        "saves/public/technoplaza/ct-state7.srm",
+        "saves/public/technoplaza/ct-state8.srm",
+        "saves/public/technoplaza/ct-state9.srm",
+        "saves/public/zophar/chrono-1.srm",
+        "saves/public/zophar/chrono-2.srm",
+        "saves/public/zophar/chrono-3.srm",
+        "saves/public/zophar/chrono-4.srm",
+        "saves/public/zophar/chrono-5.srm",
+        "saves/public/zophar/chrono-6.srm",
+        "saves/public/zophar/chrono-7.srm",
+        "saves/public/zophar/chrono-trigger.srm",
+        "saves/public/zophar/chrono.srm"
+      ],
+      "expect": [
+        "save-repair: masamune  put back, 3 bytes; a second pass changes nothing",
+        "save-repair: blackbird put back, 12 bytes; a second pass changes nothing",
+        "save-repair: fair      put back, 1 bytes; a second pass changes nothing",
+        "save-repair: queen     put back, 1 bytes; a second pass changes nothing",
+        "save-repair: return    put back, 1 bytes; a second pass changes nothing",
+        "save-repair: 103 of 103 slots of 51 public saves are left as they are"
+      ],
+      "pin": [
+        "save-repair: masamune  put back",
+        "save-repair: 103 of 103 slots"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "mutations": [
+        {
+          "file": "src/save_repair.c",
+          "find": "  if (masamune(m)) did |= CT_REPAIR_MASAMUNE;\n",
+          "replace": "",
+          "why": "the sword is not given back"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "m[SHEET(p)] = (uint8_t)p; CtMenuSheetRecalc(m + SHEET(p)); n = 1;",
+          "replace": "m[SHEET(p)] = (uint8_t)p; n = 1;",
+          "why": "the attack stays the wrong character's"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "m[STORY(0x54)] |= 0x60;",
+          "replace": "m[STORY(0x54)] |= 0x20;",
+          "why": "the fair stays shut"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "m[STORY(0xA0)] |= 0x20;",
+          "replace": "m[STORY(0xA0)] |= 0x00;",
+          "why": "the queen's rescue stays shut"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "if (m[STORY(0)] < 0x08 ||",
+          "replace": "if (m[STORY(0)] < 0x00 ||",
+          "why": "a save from before the return is touched too"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "  if (m[STORY(0)] != 0x1C || (m[STORY(0xA0)] & 0x20)",
+          "replace": "  if ((m[STORY(0xA0)] & 0x21) == 0x21",
+          "why": "sound saves are written to: only the public saves' count shows it"
+        }
+      ],
+      "notes": "A save damaged by a version up to 0.37.0 played with no ROM file (#487, #491; docs/DECISIONS.md, 2026-12-24). The five damages are planted in public saves as the defects made them, so the bytes the repair must give are the sound save's own, the Blackbird's attack included; every public save must come out untouched."
+    },
+    {
+      "name": "save-repair-from-the-load-screen",
+      "argv": [
+        "python",
+        "tools/save_repair.py",
+        "play"
+      ],
+      "inputs": [
+        "saves/public/fantasyanime/ctsave01-kidnapping.srm",
+        "saves/public/fantasyanime/ctsave09-epoch.srm",
+        "saves/public/technoplaza/ct-state16.srm",
+        "saves/public/zophar/chrono-6.srm",
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "save-repair: masamune  loaded, saved and loaded again: repaired once, the old file kept beside an earlier copy",
+        "save-repair: blackbird loaded, saved and loaded again: repaired once, the old file kept beside an earlier copy",
+        "save-repair: fair      loaded, saved and loaded again: repaired once, the old file kept beside an earlier copy",
+        "save-repair: queen     loaded, saved and loaded again: repaired once, the old file kept beside an earlier copy",
+        "save-repair: return    loaded, saved and loaded again: repaired once, the old file kept beside an earlier copy",
+        "save-repair: one name for the copy fails: the file as it was is kept beside it",
+        "save-repair: no copy can be made: saved, with no copy of the file as it was",
+        "save-repair: nothing can be written: NOT SAVED"
+      ],
+      "pin": [
+        "save-repair: masamune  loaded, saved and loaded again"
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "mutations": [
+        {
+          "file": "src/field_state.c",
+          "find": "  if (!g_hostInteractive && !(e && *e == '1')) return;\n",
+          "replace": "  (void)e;\n",
+          "why": "a headless run repairs too, and every graded run with it"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "    if ((f = fopen(copy, \"rb\")) != NULL) { fclose(f); continue; }   // never over an earlier copy\n",
+          "replace": "",
+          "why": "the copy goes over an earlier one"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "          if (n) fieldSaveRepair(fm->s7);              // (not the ROM's: save_repair.h)\n",
+          "replace": "",
+          "why": "the Load screen does not repair"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "k < 1000 && failed < 2; k++",
+          "replace": "k < 1000 && failed < 1; k++",
+          "why": "no second name is tried for the copy"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "kept || CtSaveRepairSwapIn(fieldSramPath(), g_sram, sizeof g_sram);",
+          "replace": "kept;",
+          "why": "with no copy the player cannot save"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "  if (snprintf(tmp, sizeof tmp, \"%s.new\", path) >= (int)sizeof tmp || !writeWhole(tmp, data, (size_t)n)) return 0;",
+          "replace": "  if (snprintf(tmp, sizeof tmp, \"%s.new\", path) >= (int)sizeof tmp || !writeWhole(tmp, data, (size_t)n)) return writeWhole(path, data, (size_t)n);",
+          "why": "with no whole new file the old one is written over all the same"
+        }
+      ],
+      "notes": "Each damage of save-repair-rules loaded through Continue with no ROM file: not repaired headless, repaired once with CT_SAVE_REPAIR=1, the file unchanged by the load, the damaged file copied beside it by the first save (never over an earlier copy), and nothing left to repair the next time. Then the three ways out when a copy fails: another name, a save with no copy by a whole new file put in place of the old one, and, when that fails too, the old file untouched."
     }
   ],
   "excluded": [

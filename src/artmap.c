@@ -64,13 +64,22 @@ static int charPixels(int p, int place, uint8_t px[64]) {  // the game's own art
 }
 
 // ---- The sheets of the pack that is on ----
-// A picture. px: colour numbers, 0 = clear. rgb: it has colours of its own, drawn for a palette row whose colours were `was`; `keep`:
-// what is left of a pixel's distance from the colour it follows, in each row of the live palette (tone.h).
-typedef struct { uint8_t* px, * rgb; uint8_t was[48]; uint16_t keep[8][16]; } Art;
+// A picture. px: colour numbers, 0 = clear. rgb: it has colours of its own, drawn for a palette row whose colours were `was`; `tone`:
+// what each shows in each row of the live palette (tone.h), made again when the row, as in `now`, is another.
+typedef struct { uint8_t* px, * rgb; uint8_t was[48], now[8][48], made[8]; uint8_t (*tone)[16][3][256]; } Art;
 enum { NUMBERS = 8 };                                      // (Sheet.art: a picture a palette row, and the one of the game's numbers)
 typedef struct { int asked, chars, any; Art* art[9]; } Sheet;   // any: the one for the rows that have none of their own; -1: none
 static struct { int turn, has, scale, good, own, refused; char first[160]; const uint8_t* pal; Sheet sheet[PACKETS]; } s_map = { .turn = -1 };
-static void artFree(Art* a) { if (a) { free(a->px); free(a->rgb); free(a); } }
+static void artFree(Art* a) { if (a) { free(a->px); free(a->rgb); free(a->tone); free(a); } }
+static void artTone(Art* a, int r, const uint8_t* now, int row) {   // the live palette's row r, of `row` colours
+  uint16_t keep[16];
+  if (a->made[r] && !memcmp(a->now[r], now, (size_t)row * 3)) return;
+  a->made[r] = 1; memcpy(a->now[r], now, (size_t)row * 3);
+  CtToneKeeps(keep, a->was, now, row - 1);
+  for (int v = 1; v < row; v++)
+    for (int z = 0; z < 3; z++)
+      for (int c = 0; c < 256; c++) a->tone[r][v][z][c] = (uint8_t)CtTone(c, a->was[v * 3 + z], now[v * 3 + z], keep[v]);
+}
 static void mapDrop(void) {
   for (int i = 0; i < PACKETS; i++) for (int k = 0; k < 9; k++) artFree(s_map.sheet[i].art[k]);
   memset(&s_map, 0, sizeof s_map);
@@ -101,7 +110,7 @@ static const char* sheetPlaces(const CtPng* png, int p, size_t n, uint8_t* px) {
 // character has, the one it has there where two are as near. A pixel that is less than half there is clear, any other opaque.
 static const char* sheetOwn(CtPng* png, int p, int r, size_t n, Art* a) {
   uint8_t pal[128 * 3], old[64]; const int row = sheetColours(p), chars = sheetChars(p), S = 8 * s_map.scale;
-  if (!(a->rgb = (uint8_t*)calloc(n, 3))) return "no memory";
+  if (!(a->rgb = (uint8_t*)calloc(n, 3)) || !(a->tone = (uint8_t (*)[16][3][256])calloc(8, sizeof *a->tone))) return "no memory";
   sheetPalette(p, pal); memcpy(a->was, pal + r * row * 3, (size_t)row * 3);
   for (size_t i = 0; png->index && !png->clears && i < n; i++) if (!png->index[i]) png->rgba[i * 4 + 3] = 0;   // (as artpack.c's)
   for (int c = 0; c < chars; c++) {
@@ -166,7 +175,7 @@ int CtMapArtFor(const CtMapLayers* m) {
     any |= s->any >= 0;
     const int row = sheetColours(p);
     for (int k = 0; k < NUMBERS; k++)
-      for (int now = 0; s->art[k] && now < 8; now++) CtToneKeeps(s->art[k]->keep[now], s->art[k]->was, s_map.pal + now * row * 3, row - 1);
+      for (int r = 0; s->art[k] && r < 8; r++) artTone(s->art[k], r, s_map.pal + r * row * 3, row);
   }
   return any ? s_map.scale : 0;
 }
@@ -177,7 +186,7 @@ int CtMapArtTile(int32_t id, int base, int meta, int corner, CtMapTile* out) {
   const Sheet* const s = &s_map.sheet[p]; const int row = base / sheetColours(p) & 7;
   const Art* const a = s->art[row] ? s->art[row] : s->art[s->any];
   const int S = 8 * s_map.scale; const size_t q = (size_t)(at / WIDE) * S * WIDE * S + at % WIDE * S;
-  *out = (CtMapTile){ a->px + q, WIDE * S, a->rgb ? a->rgb + q * 3 : NULL, a->was, s_map.pal + base * 3, a->keep[row] };
+  *out = (CtMapTile){ a->px + q, WIDE * S, a->rgb ? a->rgb + q * 3 : NULL, a->rgb ? (const uint8_t (*)[3][256])a->tone[row] : NULL };
   return 1;
 }
 void CtMapArtStatus(char* out, size_t n) {
@@ -349,12 +358,19 @@ static int writeSheet(const char* path, int p, int chars, int scale, const uint8
   free(big);
   return ok;
 }
+static struct { int view, lz; } s_ours;                    // what dataOpen put in use (a running game has its own there, of the same file)
 static int dataOpen(CtAssets* a) {
   if (!CtAssetsOpen(a, ctArtDataFile())) { fprintf(stderr, "art pack: cannot open %s\n", ctArtDataFile()); return 0; }
-  CtRomViewUse(a); ct_lz_use_assets(a, NULL); s_known = 0;
+  s_ours.view = !CtRomViewOn(); s_ours.lz = !ct_lz_has_assets(); s_known = 0;
+  if (s_ours.view) CtRomViewUse(a);
+  if (s_ours.lz) ct_lz_use_assets(a, NULL);
   return 1;
 }
-static void dataClose(CtAssets* a) { CtRomViewUse(NULL); ct_lz_use_assets(NULL, NULL); CtAssetsClose(a); s_known = 0; }
+static void dataClose(CtAssets* a) {
+  if (s_ours.view) CtRomViewUse(NULL);
+  if (s_ours.lz) ct_lz_use_assets(NULL, NULL);
+  CtAssetsClose(a); s_known = 0;
+}
 int CtMapArtExport(const char* folder, int byLocation, int lo, int hi, int scale, int row, int* kept) {
   char path[CT_ART_PATH]; uint8_t want[PACKETS] = { 0 }, drawn[MOST]; int n = 0; CtAssets a;
   *kept = 0;
