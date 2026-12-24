@@ -262,8 +262,8 @@ int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem) {
                  bumped ? "bumped" : "unchanged");
       }
   }
-  f->base = f->sd ? CtFieldSceneBake(f->sd, &f->W, &f->H, &f->prio)
-                  : CtRenderFieldBase(a, scene, 0, &f->W, &f->H, &f->prio);
+  f->base = NULL; f->prio = NULL;
+  if (f->sd) fieldMapBake(f); else f->base = CtRenderFieldBase(a, scene, 0, &f->W, &f->H, &f->prio);
   if (!f->base) { if (f->sd) CtFieldSceneClose(f->sd); f->sd = NULL; return 0; }
   uint32_t ln = 0;
   const uint8_t* hdr = CtAssetGet(a, CT_ASSET_SCENE_HEADER, (uint32_t)scene, &ln);

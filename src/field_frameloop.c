@@ -699,6 +699,7 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
   int tbT = 0, tbI = 0, tb = fm->f.vm ? CtSceneTextbox(fm->f.vm, &tbT, &tbI) : 0;
   if (tb && CtSceneTextboxUnparking(fm->f.vm)) tb = 0;
   int tbc = fm->f.vm ? CtSceneTextboxChoice(fm->f.vm) : 0;
+  if (fm->f.sd) CtMapCanvasNeedAll();
   int prc = 0; if (fm->f.prio) for (size_t i = 0; i < (size_t)fm->f.W * fm->f.H; i++) prc += fm->f.prio[i];
   // The lead's OAM priority as the player render draws it: its stored pair $0C00/$0C01 (the foot-tile rule is the
   // fallback without a scene).

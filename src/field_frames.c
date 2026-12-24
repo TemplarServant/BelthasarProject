@@ -213,6 +213,21 @@ static void fieldFrameEdgeFill(CtFrameEdge* e, const Field* f, int haveLayers) {
   }
 }
 
+// The canvas pixels this frame's passes read, composed before the first of them (map_layers.h CtMapCanvasNeed): the picture's
+// -- its sides and extra lines, a fight's sides at whichever end the camera leaves them, its raise --, as far as a line record
+// moves a row, and 32 more all round: the frames between uncover the map at a camera up to 32 pixels away (motion.c), and the
+// mosaic takes the line above.
+static void fieldMapNeed(const CtFrameMap* m, const FieldMain* fm) {
+  const int wide = fm->battlePhase && hostWideW() > m->cw ? hostWideW() - m->cw : 0, tall = hostPicH() > CAMH ? hostPicH() - CAMH : 0;
+  int x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+  for (int y = 0; y < CAMH; y++)
+    for (int k = 0; k < 4; k += 2) {
+      const int dx = m->lineD[y][k], dy = m->lineD[y][k + 1];
+      if (dx < x0) x0 = dx; if (dx > x1) x1 = dx; if (dy < y0) y0 = dy; if (dy > y1) y1 = dy;
+    }
+  CtMapCanvasNeed(m->camX - wide + x0 - 32, m->camY - tall + y0 - 32, m->cw + 2 * wide + x1 - x0 + 64, m->ch + 2 * tall + m->bRaise + y1 - y0 + 64);
+}
+
 // The frame's map part (frame.h CtFrameMap): the bake's planes, borrowed from the scene handle, and the crop's state as
 // main()'s compose has them -- once a frame, after the last bake (field.c's main site, after the tile copies' and the
 // loads') and after the crop's inputs (the camera, the widescreen's shift, the fight's line records). A pure read: it
@@ -223,17 +238,16 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
   m->gen = CtFieldSceneBakeGen(sd);
   m->W = fm->f.W; m->H = fm->f.H; m->rgb = fm->f.base; m->fgPrio = fm->f.prio;
   if (sd) {
-    m->cov = CtFieldSceneCoverage(sd, &m->covW, &m->covH);
-    m->motCov = CtFieldSceneMotionCoverage(sd);
-    if (m->covW != m->W || m->covH != m->H) m->motCov = NULL;      // (a coverage of another size: no owners from it)
-    if (!CtFieldSceneObjLevels(sd, &m->mainLvl, &m->subLvl)) m->mainLvl = m->subLvl = NULL;
-    m->mainPre = CtFieldSceneMainPre(sd, NULL, NULL, NULL);
-    m->subRgb = CtFieldSceneScreens(sd, &m->subCov, NULL, &m->bakeBlend, &m->bakeSubOp, &m->bakeHalf);
-    if (!m->subRgb) m->subCov = NULL;
+    const CtMapCanvas* cv = CtMapCanvasOf(sd);
+    if (cv) {
+      m->cov = cv->cov; m->covW = cv->W; m->covH = cv->H; m->motCov = cv->mot; m->mainLvl = cv->mainLvl; m->subLvl = cv->subLvl;
+      m->mainPre = cv->pre;
+      if (cv->m.s.subT) { m->subRgb = cv->sub; m->subCov = cv->subCov; m->bakeBlend = cv->m.s.blendEn; m->bakeSubOp = cv->m.s.subOp; m->bakeHalf = cv->m.s.half; }
+      if (CtFieldSceneObjSub(sd, &m->objSubBlend, &m->objSubOp, &m->objSubHalf, &m->objSubBoth)) m->objSubPre = cv->pre;
+    }
     CtFieldSceneLayerOffsetsBaked(sd, &m->o2x, &m->o2y, &m->o3x, &m->o3y);
     CtFieldSceneScreenLayers(sd, &m->mainT, &m->subT, &m->mathEn);
     m->mathByte = CtFieldSceneMathByte(sd);
-    m->objSubPre = CtFieldSceneMainScreen(sd, &m->objSubBlend, &m->objSubOp, &m->objSubHalf, &m->objSubBoth);
     // The six layers apart are built on demand, after each bake: only when a mod's picture takes them -- the field's sides or
     // a fight's (whose wideW stays 256), the extra lines, the frames between.
     static CtSceneLayers layers;
@@ -249,6 +263,7 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
     for (int k = 0; k < 4; k++) m->lineD[y][k] = arenaD[y * 4 + k];
     m->lineRow[y] = arenaRow[y];
   }
+  if (sd) fieldMapNeed(m, fm);
 }
 
 // The layers of the frame's map, for the passes that work a pixel out from them (map_layers.h); NULL when there is no
@@ -485,9 +500,9 @@ void fieldArenaScrollFrame(FieldMain* fm) {
     // a row is BG2's pixel at BG2's place and BG1's own pixel (the main screen before its math) at BG1's, mixed in the
     // base draw below. BG2 on the sub screen alone (TM 11) is the same mix: a layer is scrolled by its own line records
     // whichever screen it is on. battle_fx_streamer.md.
-    { int be = 0, so = 0, hf = 0, both = 0, mt = 0, st = 0, me = 0;
+    { int mt = 0, st = 0, me = 0;
       arenaApartOk = 0;
-      if (fm->f.sd && CtFieldSceneMainPre(fm->f.sd, &be, &so, &hf) && CtFieldSceneScreenLayers(fm->f.sd, &mt, &st, &me)
+      if (fm->f.sd && CtFieldSceneScreenLayers(fm->f.sd, &mt, &st, &me)
           && (mt & 0x01) && !(mt & 0x04) && (me & 0x07) == 0x01 && (st & 0x07) == 0x02 && !g_bMosOn)
         arenaApartOk = 1; }
     for (int y = 0; y < fm->ch; y++)
@@ -660,10 +675,10 @@ void fieldBg3PlaneFrame(FieldMain* fm) {
       if (((st & 0x04) || ((me & 0x04) && !win)) && !mathSaid) { mathSaid = 1;
         fprintf(stderr, "caption plane: BG3 is on the sub screen or under colour math here (TS %X, math %X) -- drawn "
                         "as a plain main-screen layer, the math is not modelled\n", st, me); }
-      int cvW = 0, cvH = 0; const uint8_t* cvs = CtFieldSceneCoverage(fm->f.sd, &cvW, &cvH);
+      const CtMapCanvas* cv = CtMapCanvasOf(fm->f.sd); const int cvW = cv ? cv->W : 0;
       for (int y = 0; y < fm->ch; y++) {
         const uint8_t* row = NULL;
-        if (cvs && cvW == fm->f.W && cvH == fm->f.H) row = cvs + (fieldBaseAt(&fm->f, 0, fm->camy + y) / (size_t)fm->f.W) * (size_t)fm->f.W;
+        if (cv) row = cv->cov + (fieldBaseAt(&fm->f, 0, fm->camy + y) / (size_t)fm->f.W) * (size_t)fm->f.W;
         fieldBg3PlaneRow(fm->fb, y, 0, cap, &g_framePalette, row, cvW, fm->camx);
       }
     }
