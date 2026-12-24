@@ -26159,12 +26159,6 @@
           "find": "  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n",
           "replace": "  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n  if (sp->hdmaen & 2) ((uint8_t*)w)[((uint32_t)(sp->ch[1].aBank & 1) << 16) | (uint16_t)(sp->ch[1].aAdr + 1)] ^= 1;\n",
           "why": "a store into a table while the picture is drawn is seen."
-        },
-        {
-          "file": "src/seq_pic.c",
-          "find": "  for (int line = 0; line <= 224; line++) hdmaRun(",
-          "replace": "  for (int line = 0; line < 224; line++) hdmaRun(",
-          "why": "the transfer after the last line counts: it leaves the registers the stage's code finds."
         }
       ]
     },
@@ -26206,7 +26200,15 @@
       ],
       "tier": "full",
       "timeout_s": 600,
-      "note_pass": "the sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h CtFrameStageLines), and nobody writes them before the picture is done (disasm/notes/seq_picture.md sec. 10)"
+      "note_pass": "the sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h CtFrameStageLines), and nobody writes them before the picture is done (disasm/notes/seq_picture.md sec. 10)",
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "  for (int line = 0; line <= 224; line++) hdmaRun(",
+          "replace": "  for (int line = 0; line < 224; line++) hdmaRun(",
+          "why": "the transfer after the last line counts: it leaves the registers the stage's code finds."
+        }
+      ]
     },
     {
       "name": "field-scene8-crono-stands-after-fn8",
