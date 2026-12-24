@@ -55122,7 +55122,7 @@
       "expect": [
         "C1AF22 battle RNG (battleRngBase)       calls 92  matched 92  mismatched 0  interrupted 0  exits 0  skipped 0",
         "C0ACFD velocity+priority (ACFD)         calls 3150  matched 3150  mismatched 0  interrupted 0  exits 0  skipped 0",
-        "shadow: 286 entries, 118 reached, 147877 calls, matched 129927, mismatched 0, interrupted 0, exits 0, skipped 2097, unported 56, dead 15796, unresolved 1",
+        "shadow: 287 entries, 118 reached, 147877 calls, matched 129927, mismatched 0, interrupted 0, exits 0, skipped 2097, unported 56, dead 15796, unresolved 1",
         "  dead scratch C0CAD9: 7E:01C5-01C6 7E:01CD-01D9",
         "CD16A6 battle effect op (CD/16A6)       calls 4988  matched 4039  mismatched 0  interrupted 0  exits 0  skipped 0  dead 949",
         "  dead scratch CD16A6: 7E:0003-000D 7E:000F 7E:0012-0019 7E:0023-002A 7E:0045-004D",
@@ -55221,7 +55221,7 @@
       ],
       "expect": [
         "C1DC64 battle hit roll (battleHitCore)  calls 11  matched 11  mismatched 0  interrupted 0  exits 0  skipped 0",
-        "shadow: 286 entries, 108 reached, 371504 calls, matched 335091, mismatched 0, interrupted 0, exits 0, skipped 1252, unported 133, dead 35025, unresolved 3",
+        "shadow: 287 entries, 108 reached, 371504 calls, matched 335091, mismatched 0, interrupted 0, exits 0, skipped 1252, unported 133, dead 35025, unresolved 3",
         "shadow: ended at oracle frame 16270, location 00AC",
         "  dead scratch C0CAD9: 7E:01C5-01C6 7E:01CD-01D9",
         "CD16A6 battle effect op (CD/16A6)       calls 1704  matched 773  mismatched 0  interrupted 0  exits 0  skipped 0  dead 930  unresolved 1",
@@ -55410,7 +55410,7 @@
       "expect": [
         "C28791 inventory add (CtMenuInvAdd)     calls 4  matched 4  mismatched 0  interrupted 0  exits 0  skipped 0",
         "C287D5 inventory remove (CtMenuInvRemove) calls 8  matched 8  mismatched 0  interrupted 0  exits 0  skipped 0",
-        "shadow: 286 entries, 48 reached, 25016 calls, matched 21369, mismatched 0, interrupted 0, exits 0, skipped 0, unported 3, dead 3644, unresolved 0",
+        "shadow: 287 entries, 48 reached, 25016 calls, matched 21369, mismatched 0, interrupted 0, exits 0, skipped 0, unported 3, dead 3644, unresolved 0",
         "shadow: ended at oracle frame 3361, location 00AE",
         "  dead scratch C0CAD9: 7E:01C5-01C6 7E:01CD-01D9",
         "FFFAA3 save load (CtMenuSaveLoad)       calls 1  matched 1  mismatched 0  interrupted 0  exits 0  skipped 0",
