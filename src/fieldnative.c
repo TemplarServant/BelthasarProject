@@ -196,12 +196,14 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
     capXk = (long)floor(bx * k + 1e-9); capYk = (long)floor(by * k + 1e-9);
   }
   // The scenery's other art (maphd.h, a mod): each layer's row is then drawn at this scale first, and read by the picture's own
-  // columns. ptT: the point of the k its column's pixel is enlarged to.
+  // columns. ptT: the point of the k its column's pixel is enlarged to; cellE:
+  // where the columns of its cell end.
   const CtMapHd* const art = cur->map && cur->map->part[0].w ? cur->map : NULL;
-  static int* same; static uint8_t* ptT; static size_t subN;
+  static int* same, * cellE; static uint8_t* ptT; static size_t subN;
   if (art) {
-    if (subN < (size_t)W) { free(same); free(ptT); same = (int*)malloc((size_t)W * 6 * sizeof(int)); ptT = (uint8_t*)malloc((size_t)W * 6); subN = same && ptT ? (size_t)W : 0; }
+    if (subN < (size_t)W) { free(same); free(ptT); same = (int*)malloc((size_t)W * 12 * sizeof(int)); ptT = (uint8_t*)malloc((size_t)W * 6); subN = same && ptT ? (size_t)W : 0; }
     if (!subN) return 0;
+    cellE = same + (size_t)W * 6;
     for (int X = 0; X < W; X++) {
       for (int i = 0; i < 6; i++) {
         long u = offXk[i] + X;
@@ -209,6 +211,8 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
         same[i * W + X] = X; ptT[i * W + X] = (uint8_t)wrapi(u, k);
       }
     }
+    for (int i = 0; i < 6; i++)
+      for (int X = W - 1; X >= 0; X--) { const int* c = tab + i * W + X; cellE[i * W + X] = X + 1 < W && c[1] >> 3 == c[0] >> 3 ? cellE[i * W + X + 1] : X + 1; }
   }
   const int* const cols = tab;
   int Y;
@@ -228,10 +232,10 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       if (!act[i]) continue;
       uint8_t* const rgb = own1 + (size_t)i * W * 4, * const cov = rgb + (size_t)W * 3;
       const int ly = wrapi(fdiv(offYk[i] + Y, k), L->h[i]), sy = wrapi(offYk[i] + Y, k);
-      CtMapHdLayerRow(art, i, ly, sy, cols + i * W, ptT + i * W, k, W, rgb, cov);
+      CtMapHdLayerRow(art, i, ly, sy, cols + i * W, cellE + i * W, ptT + i * W, k, W, rgb, cov);
       if (below[i]) {
         uint8_t* const next = own1 + (size_t)(24 + i / 4) * W;   // (BG1's two, 2 and 4)
-        CtMapHdLayerRow(art, i, ly + 1, sy, cols + i * W, ptT + i * W, k, W, NULL, next); below[i] = next;
+        CtMapHdLayerRow(art, i, ly + 1, sy, cols + i * W, cellE + i * W, ptT + i * W, k, W, NULL, next); below[i] = next;
       }
       lrow[i] = rgb; crow[i] = cov;
     }

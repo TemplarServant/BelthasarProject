@@ -1372,11 +1372,24 @@ The same status, waiting while a spell fells the first enemy of its list and the
 (C1/8809 of the first entry), and `$A118` counts down at every close with a PC among the victims. Pins the monitored bytes, their frames and
 the deaths, not the pictures: without the VRAM seed one frame draws the dead enemy again (the next entry grades them). Two planted faults.
 
+### battle-sim-partner-felled-by-poison-before-the-technique and seven more (a participant who cannot act)
+
+A technique or an item confirmed while an enemy acts, and a participant who falls or loses his will before it runs: by poison
+(`partner-felled-`, `third-member-felled-`, `item-user-felled-by-poison-`), by a status (`partner-confused-` / `-asleep-` /
+`-stopped-as-the-technique-waits`, by enemies 81, 35 and 96) or berserk by a poke (`berserk-partner-`); and
+`confused-seat-felled-by-poison-still-strikes`, C1/8511 asking the flag alone. The commands, the FIFO, the ATB, HP and MP, the bag,
+their frames and every picture. Nine planted faults. disasm/notes/battle_dual_triple_techs.md sec. 6.
+
 ### battle-sim-corpse-stays-hidden-as-a-counter-opens / -two-corpses-then-a-counter / -counter-over-a-corpse-to-the-victory / -corpse-of-a-physical-blow (`-vs-rule-cartridge`)
 
 Four fights on gato_wait with the port's VRAM seeded (`battle_sim ... vram=1`), graded on every picture and on the marks that
 take a dead enemy out (`$A0A8`, `$96F5`), the HP and the deaths' frames. Without the seed the enemies are drawn from
 their sheets and a corpse shows whole for one picture. disasm/notes/battle_death_dissolve_order.md, "The corpse as a counter opens".
+
+### battle-fx-op-f8-turns-a-colour-vs-rule-cartridge
+
+Enemy CB's tech A5, whose effect program is the one with op F8 (CD/17BE): the colour it turns on both palette pages, the program's
+length and every picture. Three planted faults. disasm/notes/battle_fx_program_census.md, "Op F8".
 
 ### field-draw-list-answers-for-no-room-but-its-own / field-draw-list-is-empty-after-a-cold-reset
 
@@ -4349,8 +4362,9 @@ changes in the same order, within a menu pass, which is the port's offset under 
 when a drive changes. The table of readers: disasm/notes/pad_readers.md.
 
 **The worlds' scripts and the Black Omen after Queen Zeal** (2026-12-23). `world-scripts-reach-nothing-the-port-lacks` (quick) walks the eight
-worlds' event scripts by control flow and fails on an op with no `case` or a new missing op 34 / 4E routine; its missing counts
-only go down, with the port of the routine. `black-omen-after-zeal-vs-cartridge` (full) follows 06B - 1F6 - 1D3 - 15B against the
+worlds' event scripts by control flow and fails on an op with no `case` or a missing op 34 / 4E routine.
+`world-0-defeat-map-vs-cartridge` (full) grades world 1F0 after a defeat by Lavos, all 842 pictures with no dump, and the same visit
+with the widescreen and the frames between on (disasm/notes/lavos_defeat_map.md). `black-omen-after-zeal-vs-cartridge` (full) follows 06B - 1F6 - 1D3 - 15B against the
 rule's cartridge, the steps by frame and all 2341 pictures of 1F6, the port with no dump; seeded from the recipe
 lg_end_core_defeated with the won fight's writes given to both sides.
 disasm/notes/black_omen_after_zeal.md.
