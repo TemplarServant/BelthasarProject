@@ -259,6 +259,7 @@ void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const 
   CtMapHdLine line[CAMH]; CtMapHdInks inks;
   for (int y = 0; y < CAMH; y++) line[y] = (CtMapHdLine){ fm->camx - x0 + rowD[y * step], fm->camy + y + rowD[y * step + 1], y };
   const Job j = { map, &h->m, NULL, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 0, 0 };
+  const int fx = map->cov && CtBattleFxWideRead(CAMH, CtSceneMem7E(fm->f.vm), &fm->liveHost);   // (one reading for the n * n + 1 pictures)
   memset(art, 0, sizeof art);
   for (int k = 0; k <= n; k++) {                               // (the last: the game's art, one point)
     const int own = k < n, m = own ? n : 1; const CtMapSub s = { m, 0, own ? k : 0, own ? CtMapArtTile : gameArt }; int y;
@@ -268,16 +269,16 @@ void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const 
       uint8_t to4[CT_MOT_W * 4], skip[CT_MOT_W], * const a = k ? memset(skip, 0, sizeof skip) : art + (size_t)y * w;
       const Edge* const e = &edge[y];
       if (!k) edgeOf(&j, &line[y], &edge[y]);
-      if (whole(&j)) drawLineHd(&j, &s, y, e, to, map->cov ? to4 : NULL, a);
+      if (whole(&j)) drawLineHd(&j, &s, y, e, to, fx ? to4 : NULL, a);
       else for (int i = 0; i < m; i++) {                      // (a glow: point by point)
         uint8_t rgb[CT_MOT_W * 3], c[CT_MOT_W]; const CtMapSub one = { m, i, s.j, s.tile };
         drawLine(&j, &one, y, e, rgb, c, a); for (int x = 0; x < w; x++) { memcpy(to + (x * m + i) * 3, rgb + x * 3, 3); to4[x * m + i] = c[x]; }
       }
-      if (map->cov && y >= up) takeApart(to, to4, w, m, pic[0] + (size_t)(y - up) * w * 3, cov[0] + (size_t)(y - up) * w, CT_MOT_W * CAMH);
+      if (fx && y >= up) takeApart(to, to4, w, m, pic[0] + (size_t)(y - up) * w * 3, cov[0] + (size_t)(y - up) * w, CT_MOT_W * CAMH);
     }
     if (!k) { int any = 0; for (int q = 0; q < w * CAMH; q++) any |= p->has[q] = art[q] == 1; if (!any) return; }
-    if (!map->cov) continue;
-    for (int i = 0; i < m; i++) CtBattleFxLayerComposeWide(pic[i], w, CAMH, cov[i], CtSceneMem7E(fm->f.vm), &fm->liveHost, x0);
+    if (!fx) continue;
+    for (int i = 0; i < m; i++) CtBattleFxWideDraw(pic[i], w, CAMH, cov[i], &fm->liveHost, x0);
     #pragma omp parallel for schedule(static)
     for (y = up; y < CAMH; y++)
       putTogether(own ? p->hi + (size_t)(y * n + k) * w * n * 3 : p->lo + (size_t)y * w * 3, w, m, pic[0] + (size_t)(y - up) * w * 3, CT_MOT_W * CAMH);
