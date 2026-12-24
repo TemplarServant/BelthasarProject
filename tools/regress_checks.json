@@ -42844,8 +42844,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "      CtMenuSaveLoadPlus(fieldSram()",
-          "replace": "      if (0) CtMenuSaveLoadPlus(fieldSram()",
+          "find": "      CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->ldrCur)",
+          "replace": "      if (0) CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->ldrCur)",
           "why": "the button starts a plain new game: FF/FAED not run"
         },
         {
@@ -43271,7 +43271,10 @@
         "Chrono_Trigger_USA_SNES.sfc",
         "saves/public/fantasyanime/ctsave03-future_more.srm"
       ],
-      "expect": ["boot-loader: ctsave03-future_more-walk-pads walk E,S,V,L,H,n,S,A,n: 100 frame(s), era line 0 differ, picture 0 differ", "boot-loader: ctsave03-future_more-walk-pads battery: 0 byte(s) differ, written 1FFC=1B>04"],
+      "expect": [
+        "boot-loader: ctsave03-future_more-walk-pads walk E,S,V,L,H,n,S,A,n: 100 frame(s), era line 0 differ, picture 0 differ",
+        "boot-loader: ctsave03-future_more-walk-pads battery: 0 byte(s) differ, written 1FFC=1B>04"
+      ],
       "tier": "quick",
       "timeout_s": 180,
       "note_pass": "a program that shows one controller as two: every button reaches both sockets. Select + Start opens the question at once, the hand on Yes, as on a cartridge wired so; Start, Select, L and the chord held on answer nothing, only A erases",
@@ -74968,8 +74971,8 @@
         },
         {
           "file": "src/save_repair.c",
-          "find": "m[SHEET(p)] = (uint8_t)p; CtMenuSheetRecalc(m + SHEET(p)); n = 1;",
-          "replace": "m[SHEET(p)] = (uint8_t)p; n = 1;",
+          "find": "sheet[0] = (uint8_t)p; CtMenuSheetRecalc(sheet); n = 1;",
+          "replace": "sheet[0] = (uint8_t)p; n = 1;",
           "why": "the attack stays the wrong character's"
         },
         {
@@ -75031,8 +75034,8 @@
       "mutations": [
         {
           "file": "src/field_state.c",
-          "find": "  if (!g_hostInteractive && !(e && *e == '1')) return;\n",
-          "replace": "  (void)e;\n",
+          "find": "  return g_hostInteractive || (e && *e == '1');",
+          "replace": "  (void)e; return 1;",
           "why": "a headless run repairs too, and every graded run with it"
         },
         {
@@ -75043,7 +75046,7 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "          if (n) fieldSaveRepair(fm->s7);              // (not the ROM's: save_repair.h)\n",
+          "find": "      if (n) fieldSaveRepair(fm->s7);                  // (not the ROM's: save_repair.h)\n",
           "replace": "",
           "why": "the Load screen does not repair"
         },
@@ -75067,6 +75070,64 @@
         }
       ],
       "notes": "Each damage of save-repair-rules loaded through Continue with no ROM file: not repaired headless, repaired once with CT_SAVE_REPAIR=1, the file unchanged by the load, the damaged file copied beside it by the first save (never over an earlier copy), and nothing left to repair the next time. Then the three ways out when a copy fails: another name, a save with no copy by a whole new file put in place of the old one, and, when that fails too, the old file untouched."
+    },
+    {
+      "name": "save-repair-new-game-plus",
+      "argv": [
+        "python",
+        "tools/save_repair.py",
+        "plus"
+      ],
+      "inputs": [
+        "saves/public/fantasyanime/ctsave01-kidnapping.srm",
+        "saves/public/fantasyanime/ctsave09-epoch.srm",
+        "saves/public/technoplaza/ct-state16.srm",
+        "saves/public/zophar/chrono-6.srm",
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "save-repair: masamune  New Game +: the same WRAM as from the sound save (2 bytes else), the old file kept; B and a plain load: one notice, all put back",
+        "save-repair: blackbird New Game +: the same WRAM as from the sound save (9 bytes else), the old file kept; B and a plain load: one notice, all put back"
+      ],
+      "pin": [
+        "save-repair: masamune  New Game +"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "New Game + from a save whose character numbers an old version spoilt starts as from the sound save, byte for byte, and the old file is kept",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->ldrCur),",
+          "replace": "CtMenuSaveLoadPlus(fieldSram(),",
+          "why": "the wrong numbers go on into the new game"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "    sheet[0] = (uint8_t)p; CtMenuSheetRecalc(sheet); n = 1;",
+          "replace": "    sheet[0] = (uint8_t)(p ^ 1); CtMenuSheetRecalc(sheet); n = 1;",
+          "why": "another character's number"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "  memcpy(cart, fieldSram(), sizeof cart);\n",
+          "replace": "  memcpy(cart, fieldSram(), sizeof cart); slot = 0; cart[0] ^= 1;\n",
+          "why": "the copy is not the battery"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "  g_sramKeepOriginal = 1;\n",
+          "replace": "",
+          "why": "the damaged file is written over with no copy"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "  return g_hostInteractive || (e && *e == '1');",
+          "replace": "  (void)e; return 1;",
+          "why": "a headless run repairs too"
+        }
+      ],
+      "notes": "New Game + (FF/FAED) from a save whose character numbers op D5 spoilt, played to loc 002 with no ROM file: the 128 KB of WRAM are those of the same save with the right numbers. Not repaired headless; the file is unchanged by the start and copied beside before the next write (here the erase of a save, after the console's reset). disasm/notes/save_write.md, \"Repair\"."
     }
   ],
   "excluded": [

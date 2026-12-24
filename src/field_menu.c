@@ -713,7 +713,8 @@ static void fieldLoaderInput(FieldMain* fm, int dir1, int nav, int aNew, int bNe
   if (fm->ldrCur < CT_MENU_SAVE_SLOTS) {               // E64C / E6CA `CMP #03 / BCC` -> a save slot
     fm->s7[MR_SAVE_SLOT_LAST] = (uint8_t)fm->ldrCur;   // E652/E654, E6D3/E6D5 STA $79 / STA $0414
     if (p->ask) {                                      // E6D8 JSL $FF:FAED, over the wipe E65D has done
-      CtMenuSaveLoadPlus(fieldSram(), CT_SRAM_BYTES, fm->ldrCur, fm->s7, lh.rom, lh.romLen, ctCharBase, (long)sizeof ctCharBase);
+      CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->ldrCur), CT_SRAM_BYTES, fm->ldrCur, fm->s7, lh.rom, lh.romLen,
+                         ctCharBase, (long)sizeof ctCharBase);   // (the repair: not the ROM's, save_repair.h)
       fm->s7[MR_FIELD_LOCATION] = 0; fm->s7[MR_FIELD_LOCATION + 1] = 0;              // (as New Game's, below)
       fm->ldrPendSlot = -1;
       if (fm->selftest) printf("loader: NEW GAME + from slot %d (FF/FAED), $7F01CF=%02X\n", fm->ldrCur, fm->glb[B7_NEW_GAME_PLUS]);
