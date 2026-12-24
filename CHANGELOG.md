@@ -38,6 +38,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ### Mods
 - Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
+- Fights on the wide screen: with an art pack, a frame of magic costs less than half to draw, for the same picture.
 - Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
   `--art-export-map` does.
 
@@ -46,12 +47,6 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   characters' numbers and attack are right again, and the Millennial Fair, the queen's rescue and the return from 600 A.D.
   can go on. A message says what was repaired. The file changes only when you save, and a copy of the old one is kept
   beside it.
-
-### Mods
-- Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
-- Fights on the wide screen: with an art pack, a frame of magic costs less than half to draw, for the same picture.
-- Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
-  `--art-export-map` does.
 
 ## [0.38.0-preview] - 2026-12-24
 
