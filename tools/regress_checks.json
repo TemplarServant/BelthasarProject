@@ -39978,6 +39978,70 @@
       "notes": "tools/menu_audit_cmp.py's itemmove drive: X, R (Item), A, A on the Pendant (row 0), Down (the empty row), A (the swap), Down, B, B, B. MEASURED: the Pendant ends in slot 1 on both sides ($2400 = 00 D6 C6). ==== MUTATION(S) [0, 1] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
     },
     {
+      "name": "menu-item-power-meal-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "powermeal",
+        "--ram",
+        "2401:1,2501:1,2603:2,2607:1,26A3:2,26A7:1,2743:2,2747:1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "menu-audit: powermeal f20-f901: 0 of 882 frame(s) differ",
+        "menu-audit: ram $2401:1 oracle 00 port 00 -> same",
+        "menu-audit: ram $2501:1 oracle 00 port 00 -> same",
+        "menu-audit: ram $2603:2 oracle 6000 port 6000 -> same",
+        "menu-audit: ram $2607:1 oracle 63 port 63 -> same",
+        "menu-audit: ram $26A3:2 oracle 5800 port 5800 -> same",
+        "menu-audit: ram $26A7:1 oracle 02 port 02 -> same",
+        "menu-audit: ram $2743:2 oracle 4c00 port 4c00 -> same",
+        "menu-audit: ram $2747:1 oracle 20 port 20 -> same"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "four Power Meals from the X menu, every frame against the logical oracle: each roll of C2/B10D (HP and MP full, HP full, 30 MP, 50 HP) reaches the one character under the hand, and an A with nothing to restore keeps the meal",
+      "mutations": [
+        {
+          "file": "src/menu.c",
+          "find": "  while (arm < 3 && roll >= kArm[arm].below) arm++;",
+          "replace": "  (void)roll;   // MUT: always the first arm",
+          "why": "no roll: every meal restores all HP and MP, the port's old meal but for the target"
+        },
+        {
+          "file": "src/menu.c",
+          "find": "  if (mem[BR_INVENTORY_ID + absSlot] == ITEM_POWER_MEAL) mPowerMealRoll(mem);   // C2/B32A-B32E",
+          "replace": "  /* MUT */",
+          "why": "C2/B31C's roll lost: the pick's effect serves every meal eaten without leaving the list"
+        },
+        {
+          "file": "src/menu.c",
+          "find": "    {  50, 0x41, 0x03, 0x8A },",
+          "replace": "    {  50, 0x41, 0x05, 0x8A },",
+          "why": "C2/B15F's multiplier misread: 50 MP, not 30"
+        },
+        {
+          "file": "src/menu.c",
+          "find": "    fx.all = (what >> 3) & 1; fx.pool",
+          "replace": "    fx.all = 1; fx.pool",
+          "why": "the meal feeds the whole party, as the port had it"
+        },
+        {
+          "file": "src/menu.c",
+          "find": "mPowerMealRoll(mem);\n    mem[MR_RESTORE_AMOUNT_SRC] =",
+          "replace": "mem[MR_NMI_FRAME_COUNT]++; mPowerMealRoll(mem);\n    mem[MR_RESTORE_AMOUNT_SRC] =",
+          "why": "the pick's roll reads the counter a frame late: another number of C0/FE00"
+        }
+      ],
+      "notes": "tools/menu_audit_cmp.py's powermeal drive (disasm/notes/menu2_item_rest.md, \"The Power Meal\"). C2/B0AB's dispatch sends item C9 to C2/B107 = JSR C2/B10D / JMP C2/B17F: 100 x C0/FE00[$0D00] >> 8 against C2:B13D (05 14 32 64) picks what $0DBD / $0DC0 / $0DBF hold, and C2/B31C rolls again after each use. $0D00 is the menu NMI's counter, so the drive's frames choose the arms; they were searched for on the cartridge. The port read the item as its generated row, which is the first arm with the scope of C2/B0AB: all HP and MP of the whole party."
+    },
+    {
       "name": "menu-form-swap-vs-oracle",
       "argv": [
         "python",
