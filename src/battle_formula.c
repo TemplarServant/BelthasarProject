@@ -1086,6 +1086,7 @@ void battleCounterArmROM(CtBattleHost* h, int n, const int* list) {
   s[BR_COUNTER_ARMED] = 0;
   if ((s[BR_BATTLE_FLAGS] & 0x20) || !b2c0) return;                               // C1/8640-8654
   if (a >= 3 && (s[battleBlock(a) + 0x1E] & 0x04)) return;               // C1/8657-866E
+  h->ctrLoopDue = 1;                                                     // (the loop runs, whoever is on its list: C1/8809)
   // The victims are the ROM's list, $AD8E copied into $B3AC (C1/8629-8635), not the action's own: an enemy's turn on a
   // header (C1/8E47 -> C1/AC57 with $AECC's bit-7 form, C1/AC2A) skips the $AD8E copy, so its list stays FF and nobody
   // counters (e.g. a guard calling a second guard, header 04 02 7D).
@@ -1571,6 +1572,10 @@ void battleTechCoReloadBDB3(CtBattleHost* h, int techId) {
   uint8_t* s = h->mem; const uint8_t* rr = CtBattleRom(NULL);
   if (!rr) return;
   int grp = CtRomByte(rr, 0x400000L, (long)(ROM_TECH_META + (unsigned)techId * 11)) & 0x7F;
+  // Participant 0's record and latch (C1/BDB4-BDE3), whoever confirmed; his timer is the caller's.
+  { int p0 = s[BR_CHAR_SEAT + (CtRomByte(rr, 0x400000L, (long)(0x0C249F + grp * 3)) & 0x7F)];
+    if (p0 < 3) { uint8_t* r = s + BR_CMD_RECORD + p0 * 7;
+      r[0] = r[1] = r[2] = r[3] = r[6] = 0; s[BR_CMD_PENDING + p0] = 0; } }
   for (int k = 1; k < 3; k++) {
     int ch = CtRomByte(rr, 0x400000L, (long)(0x0C249F + grp * 3 + k));
     if (ch == 0xFF) break;                                      // C1/BE4B-BE52 / the k=2 twin: FF ends the list

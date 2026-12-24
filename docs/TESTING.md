@@ -1343,9 +1343,21 @@ cleared between builds, an effect cell counted without its number (only the Drag
 
 The status icon over a character's head takes its tiles and colours from its OAM entry and the fight's sprite tiles, as every other
 sprite of a fight (`tools/status_icon_cmp.py`; disasm/notes/object_list_above_oam.md sec. 8.2). The seven statuses with an icon are written
-on both sides, each changing into the next: 210 of 210 pictures the cartridge's. The 9 of 81 after the last status are a gap of the
-port, older than the check: that status also repaints two colours of the character (C1/3107-313D), which the port does not do. Re-pin
-that number when it does. Two planted faults: the icon left to the painter, and the boot's sheet shipped without the icons' rows.
+on both sides, each changing into the next: 210 of 210 pictures the cartridge's, and the 81 after the last status too (that one, berserk,
+also repaints the character). Two planted faults: the icon left to the painter, and the boot's sheet shipped without the icons' rows.
+
+### fight-berserk-colours-vs-rule-cartridge
+
+A berserk character turns red (C1/3107-313D) and attacks alone. `tools/berserk_colour_cmp.py` writes the status on both sides on the same
+frame and lets both play: one, two and three seats, as it comes, lasts and goes, with one of them felled, landing during a blow, under a
+spell, as a command is popped, across a lifeline's revive, and under a dual tech another seat confirmed. Every picture sampled is the
+cartridge's (disasm/notes/battle_status_render.md, last section). Eleven planted faults.
+
+### battle-sim-sweep-before-a-counter-down-the-list-vs-rule-cartridge
+
+The same status, waiting while a spell fells the first enemy of its list and the second one counters: the turn goes before the counter
+(C1/8809 of the first entry), and `$A118` counts down at every close with a PC among the victims. Pins the monitored bytes, their frames and
+the deaths, not the pictures: one frame draws the dead enemy again (same note). Two planted faults.
 
 ### field-draw-list-answers-for-no-room-but-its-own / field-draw-list-is-empty-after-a-cold-reset
 

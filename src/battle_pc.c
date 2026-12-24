@@ -95,6 +95,11 @@ int battlePcWalkTick(CtBattleHost* h) {
     if (ix < romLen && iy < romLen) {
       BT_LIVEX(h, cmb) = (BT_LIVEX(h, cmb) + battleS8(CtRomByte(rom, 0x400000L, (long)(ix)))) & 0xFF;
       BT_LIVEY(h, cmb) = (BT_LIVEY(h, cmb) + battleS8(CtRomByte(rom, 0x400000L, (long)(iy)))) & 0xFF;
+      // The step is the frame service's (CF/EC9C-ECAF), done before the main loop's menu pass C1/40B6: the pass's copy of the feet has
+      // it. The port steps here, in the track's visit, after the copy. Seen where a walker is still the chooser (a berserk).
+      if (gPassFeetHost == h && gPassFeetFrame == h->frames) {
+        gPassFeet[cmb] = (uint8_t)BT_LIVEX(h, cmb); gPassFeet[11 + cmb] = (uint8_t)BT_LIVEY(h, cmb);
+      }
     }
     h->pcWalkCounter--;
     if (h->pcWalkCounter >= 0) return 1;                          // mid-segment: controller idles (C1/54C3 BMI)
