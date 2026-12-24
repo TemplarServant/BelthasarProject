@@ -183,7 +183,7 @@ first form in 15B (black_omen_after_zeal.md). Every op and routine the eight wor
 
 **Still seeded**: both runs begin in 06B with the won fight's writes poked. The played proof is sec. 9's first line:
 
-- Start: the end of leg 155 (scene 135, storyline D5; Marle 54, Magus 54, Ayla 54, Crono 50; 21 Revives, 32 Full Tonics, 52 of item C3).
+- Start: the end of leg 155 (scene 135, storyline D5; Marle 54, Magus 54, Ayla 54, Crono 50; 21 Revives, 32 Full Tonics, 52 Elixirs).
   A branch leg, so the route itself does not move.
 - The way, walked once on the cartridge in 2026-11 with a party of level 43 (its states are gone, its order is known): 136 137 138, the
   pillar 061 062 063 by its left orb, 139 13A 13B 13C 13D 13E 13F, 13C again, 140 141 142 143 (a save point; the Giga Mutant), 061 062
