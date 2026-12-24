@@ -5,6 +5,7 @@
 int fieldModeMenuCost(int argc, char** argv, int i);
 int fieldModeSramCheck(int argc, char** argv, int i);
 int fieldModeLoadCheck(int argc, char** argv, int i);
+int fieldModeSaveRepair(int argc, char** argv, int i);
 int fieldModeSeqStage(int argc, char** argv, int i);
 int fieldModeOwOp05(int argc, char** argv, int i);
 int fieldModeWipeCall(int argc, char** argv, int i);

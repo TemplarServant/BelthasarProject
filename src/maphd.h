@@ -39,8 +39,8 @@ int CtMapHdShows(const CtMapHdPic* p, size_t q, const uint8_t* shown, int bright
 void CtMapHdDraw(const CtMapHdPic* p, const uint8_t* fb, const uint8_t* own, const uint8_t* spr, int bright, int k, uint8_t* out);
 
 // The frames between: layer picture i (scene.h CtSceneLayers) along its row ly, at point sy of the k its pixel is enlarged to,
-// W points: point sub[X] of column col[X]. The colours (NULL: not asked) and what is covered.
-void CtMapHdLayerRow(const CtMapHd* h, int i, int ly, int sy, const int* col, const uint8_t* sub, int k, int W, uint8_t* rgb, uint8_t* cov);
+// W points: point sub[X] of column col[X], whose cell has the points up to end[X]. The colours (NULL: not asked) and what is covered.
+void CtMapHdLayerRow(const CtMapHd* h, int i, int ly, int sy, const int* col, const int* end, const uint8_t* sub, int k, int W, uint8_t* rgb, uint8_t* cov);
 // The probe (CT_HDART_REF=pack): the game's own picture drawn with one point of the art, from the scene's bake on; its layers.
 void CtMapHdRef(void* scene, CtSceneLayers* layers);
 #endif
