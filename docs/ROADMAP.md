@@ -133,7 +133,7 @@ Closed:
 
 - G1a, what stopped a playthrough (the census of 2026-10-14): closed 2026-12-12 (#37), its leftovers moved to G1.
 - G2, the scenarios blocked on captures: all six reached by recipes or public saves and graded (2026-12-12, #38; [port_completion_plan.md](../disasm/notes/port_completion_plan.md) sec. 3).
-- G3, the self-declared marker pass over `src/` (2026-12-12, #39; [marker_census.md](../disasm/notes/marker_census.md)): the claims still open are listed there by the item that owns them.
+- G3, the self-declared marker pass over `src/` (2026-12-12, #39; [marker_census.md](../disasm/notes/marker_census.md)): the claims still open are listed there by the item that owns them. What the port passes over in silence was counted on 2026-12-23 ([silent_gaps.md](../disasm/notes/silent_gaps.md); check `silent-gaps-none-new`).
 
 ---
 
