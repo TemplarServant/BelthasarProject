@@ -300,9 +300,9 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
       `fieldLoaderOnePad`): Select + Start alone on controller 1 for 60 frames open the same window with the hand on No. Both have
       to go down on the list, with the cursor on a save; another button stops the count until both are up. The rest is the
       cartridge's (`--one-pad`).
-    * With $30:7FE2 set (`--flag`) the list differs from the cartridge's by 1860 px before any press: the New Game+ row, which
-      the port does not draw yet. The battery is graded there, not the picture. The New Game+ screen has to know that erasing
-      the last save clears its flag.
+    * With $30:7FE2 set (`--flag`): the last erase clears the flag and puts the hand's X back on "New Game" (C2/E8DE `LDA #08 /
+      STA $9392`), and draws nothing over the top row: "New Game" and "New Game +" both stand there until the screen is left, Left
+      and Right dead (C2/E75D). MEASURED, 140 frames, 0 px. The port keeps what the opening drew (`CtMenuLoaderPlus.shown`).
   * cursor ≥ 3 is NEW GAME: `JSR C2/956E`, `$7F0061 = 1`, `$299E = $30:7FE1`, and when
     `$30:7FE2 != 0` and `$9392 == 0x78` the New Game + arm (`C2/E841`, sub-state 2; `new_game_plus.md`).
   * both fall into `C2/E694`: sound cmd `$F3` with `$2990 & 8`, `$29AD = $0D00`, `JMP C2/8320`
@@ -502,6 +502,10 @@ Choosing a row does not cut straight to the reboot. `C2/8320`'s tail runs, in or
 2832F  LDA #80 / STA $2100               forced blank
 28345  LDX #06FF / TXS / JML $C0:0000    the reboot
 ```
+
+OPEN: loading a save that stands on the overworld (1F2, 1F3 measured; the rooms 1DA, 145, 1D0, 0D6 not) the cartridge shows
+one more frame of the fade, its last step (16,878 px, 17 of 255 at most), where the port is black already. With no flag and no
+erase too (`boot_loader_cmp.py ctsave05-prehistoric.srm --walk u,a,n`, f352).
 
 `C2/83CA` is `LDA #FE` — minus two — added to the brightness nibble of `$0D10` once per pass until
 it reaches 0, so the load screen is still on screen, dimming, for eight frames. Measured on the

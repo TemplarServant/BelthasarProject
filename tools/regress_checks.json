@@ -43061,10 +43061,10 @@
       "argv": [
         "python",
         "tools/boot_loader_cmp.py",
-        "saves/public/fantasyanime/ctsave05-prehistoric.srm",
+        "saves/public/zophar/chrono-3.srm",
         "--flag",
         "--walk",
-        "e,a,d,e,a,e,a,n"
+        "u,r,d,e,a,e,a,e,a,n,u,d,n"
       ],
       "env": {
         "CT_ORACLE_VIRTUAL_BEAM": "1"
@@ -43072,14 +43072,15 @@
       "inputs": [
         "ct_assets.dat",
         "Chrono_Trigger_USA_SNES.sfc",
-        "saves/public/fantasyanime/ctsave05-prehistoric.srm"
+        "saves/public/zophar/chrono-3.srm"
       ],
       "expect": [
-        "boot-loader: ctsave05-prehistoric-flag-walk battery: 0 byte(s) differ, written 1FE2=01>00 1FF8=1B>00 1FFA=1B>02 1FFC=1B>04"
+        "boot-loader: chrono-3-flag-walk walk u,r,d,e,a,e,a,e,a,n,u,d,n: 140 frame(s), era line 0 differ, picture 0 differ",
+        "boot-loader: chrono-3-flag-walk battery: 0 byte(s) differ, written 1FE2=01>00 1FF8=1B>00 1FFA=1B>02 1FFC=1B>04"
       ],
       "tier": "quick",
       "timeout_s": 180,
-      "note_pass": "all three saves erased, the New Game+ flag set before: each loses the low byte of its signature alone and the last one takes $30:7FE2 with it (C2/E8D8), byte for byte as on the cartridge",
+      "note_pass": "all three saves erased with the hand left on \"New Game +\": every pixel of 140 frames is the cartridge's, the last erase brings the hand back to \"New Game\" (C2/E8DE) and leaves both buttons standing, each save loses the low byte of its signature alone and the last one takes $30:7FE2 with it (C2/E8D8)",
       "mutations": [
         {
           "file": "src/menu_load.c",
@@ -43092,6 +43093,18 @@
           "find": "= (unsigned char)(slot * 2);",
           "replace": "= 0;",
           "why": "C2/E8C2-E8C6: the byte written is the slot twice over."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "    if (!CtMenuLoaderOccupancy(&lh, NULL)) fm->s7[MR_NAV_NODE + 6 * 3] = CT_LOADER_X_NEW;",
+          "replace": "",
+          "why": "C2/E8DE LDA #08 / STA $9392: the hand stays on \"New Game +\"."
+        },
+        {
+          "file": "src/menu_load.c",
+          "find": "  f->plus = p && p->shown;",
+          "replace": "  f->plus = CtMenuLoaderPlusOn(h);",
+          "why": "the buttons follow the flag: only the opening draws them (C2/E7F9)."
         }
       ]
     },
@@ -43114,6 +43127,7 @@
         "saves/public/fantasyanime/ctsave16-lavos.srm"
       ],
       "expect": [
+        "boot-loader: ctsave16-lavos-flag-walk walk d,h,a,u,n,h: 70 frame(s), era line 0 differ, picture 0 differ",
         "boot-loader: ctsave16-lavos-flag-walk battery: 0 byte(s) differ, written 1FFA=1B>02"
       ],
       "tier": "quick",

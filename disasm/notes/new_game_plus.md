@@ -85,7 +85,7 @@ and 01E0. The game then goes on as a new one: the reboot, "Battle Mode".
 
 ## 4. A cart without a finished game
 
-`$30:7FE2` = 0: the single bar, no toggle, A starts the new game. This is what the port does today, on every cart.
+`$30:7FE2` = 0: the single bar, no toggle, A starts the new game.
 
 ## 5. In the port
 
