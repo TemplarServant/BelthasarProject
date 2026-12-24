@@ -439,9 +439,7 @@ static void drawFrameBegin(void) {
   ImGui::NewFrame();
 }
 
-extern "C" void CtOverlayNotice(const char* text) {
-  if (!g_ok || !text || !*text) return;
-  drawFrameBegin();
+static void noticeDraw(const char* text) {
   const ImVec2 out = ImGui::GetIO().DisplaySize;
   ImFont* font = ImGui::GetFont();
   float fs = out.y / 30.0f; if (fs < 13.0f) fs = 13.0f;
@@ -451,14 +449,9 @@ extern "C" void CtOverlayNotice(const char* text) {
   ImDrawList* dl = ImGui::GetForegroundDrawList();
   dl->AddRectFilled(ImVec2(x - pad, y - pad), ImVec2(x + ts.x + pad, y + ts.y + pad), IM_COL32(20, 20, 28, 220), pad * 0.5f);
   dl->AddText(font, fs, ImVec2(x, y), IM_COL32(255, 255, 255, 255), text);
-  ImGui::Render();
-  CtOverlayRender();
 }
 
-// The virtual gamepad: a frame of ImGui of its own (no window, only the foreground draw list), drawn over the picture.
-extern "C" void CtOverlayTouchDraw(const CtTouchDraw* d) {
-  if (!g_ok || !d || d->n <= 0) return;
-  drawFrameBegin();
+static void touchDraw(const CtTouchDraw* d) {
   ImDrawList* dl = ImGui::GetForegroundDrawList();
   float a = d->alpha;
   ImU32 fill = IM_COL32(40, 40, 48, (int)(170 * a)), fillOn = IM_COL32(230, 230, 240, (int)(200 * a));
@@ -499,6 +492,16 @@ extern "C" void CtOverlayTouchDraw(const CtTouchDraw* d) {
     ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, c->label);
     dl->AddText(font, fs, ImVec2(ctr.x - ts.x / 2, ctr.y - ts.y / 2), c->pressed ? textOn : text, c->label);
   }
+}
+
+// What is over the picture during play, the virtual gamepad and a notice: one frame of ImGui for both (no window, only the
+// foreground draw list), so a picture hands the renderer one draw list however many of them show.
+extern "C" void CtOverlayDraw(const CtTouchDraw* pad, const char* notice) {
+  const int p = pad && pad->n > 0, t = notice && *notice;
+  if (!g_ok || (!p && !t)) return;
+  drawFrameBegin();
+  if (p) touchDraw(pad);
+  if (t) noticeDraw(notice);
   ImGui::Render();
   CtOverlayRender();
 }
