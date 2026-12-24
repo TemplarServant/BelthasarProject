@@ -54,7 +54,7 @@ LAYERS = {
         'battle_pc', 'battle_script', 'battle_status', 'battle_timing', 'battle_victory', 'battle_walk',
         'battle_internal', 'battle_module', 'battle_ram', 'bank7f_ram', 'menu_ram', 'world_ram', 'field_ram', 'seq_ram', 'sound_port', 'frame', 'battle_rom', 'battle_oam_check', 'fight_list',
         'world', 'world_dactyl', 'world_epoch', 'world_map', 'world_vehicle', 'ct_owobj',
-        'menu', 'menu_config', 'menu_equip', 'menu_form', 'menu_load', 'menu_save', 'menu_shop', 'menu_tech',
+        'menu', 'menu_config', 'menu_equip', 'menu_form', 'menu_load', 'menu_save', 'save_repair', 'menu_shop', 'menu_tech',
         'menu_priv', 'menu_cost', 'field_cost',
         'title_intro',
         'seq_stage', 'seq_stagelib', 'seq_stage_int', 'seq_wram', 'seq_race', 'seq_ending', 'seq_entry3', 'seq_entry4',

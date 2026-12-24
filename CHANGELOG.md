@@ -41,6 +41,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
   `--art-export-map` does.
 
+### Without a ROM file
+- A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
+  characters' numbers and attack are right again, and the Millennial Fair, the queen's rescue and the return from 600 A.D.
+  can go on. A message says what was repaired. The file changes only when you save, and a copy of the old one is kept
+  beside it.
+
 ## [0.38.0-preview] - 2026-12-24
 
 The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.
