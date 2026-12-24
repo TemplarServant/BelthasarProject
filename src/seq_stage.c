@@ -8,6 +8,7 @@
 // As the race's tasks, it works on the WRAM image itself (D = $0000), so a frame can be compared with the oracle byte for
 // byte (tools/race_stage_cmp.py).
 #include "seq_race.h"     // CtRaceIo and the shared machine's declarations
+#include "draw_list.h"
 #include "romview.h"     // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <string.h>
 #include <stdio.h>
@@ -173,6 +174,7 @@ int CtSeqStageBegin(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   static const uint16_t z[] = { 0x0380, 0x0381, 0x0390, 0x0392, 0x0394, 0x0391, 0x0393, 0x0395, 0x0396, 0x0388, 0x038D, 0x038C, 0x0366 };
   for (unsigned k = 0; k < sizeof z / sizeof z[0]; k++) w[z[k]] = 0;
   memset(w + 0x0000, 0, 0x100);
+  CtDrawListClear();                                                  // (either clear below takes the field's list page $0E00)
   // 30BD LDA $0384 / BIT #80 / BEQ: with bit 7 (entry 5's A = 85, C0/260E) the clear starts at $0920 and the init ENDS there
   // (30D7 RTS): no song test, no driver reset, no OAM shadow, no $13, no PPU reset -- the field's song plays on.
   if (operand & 0x80) { memset(w + 0x0920, 0, 0x14E0); return 0; }

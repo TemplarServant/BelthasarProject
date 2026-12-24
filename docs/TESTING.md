@@ -1331,6 +1331,30 @@ which `sweepdraw-b271-gate` and `field-oam-party-walk-game-vs-cartridge` hold to
 run's coverage and move with the scene's play; re-pin them only with the last two at 0. Two planted faults, on scene 167: a
 refused object given entries, and the records read at the pass's end.
 
+### fight-draw-list-names-the-entry-of-every-piece / fight-draw-list-names-the-entry-of-every-piece-over-the-attract
+
+The fight's draw list (src/fight_list.c) names, for every piece of the picture, the OAM entry found at the piece's place
+(`tools/fight_list_check.py`, `CT_FIGHTLISTCHECK=1`; disasm/notes/object_list_above_oam.md sec. 8). The port against itself: the entries
+are held to the cartridge by `battle-oam-builder-on-the-cartridges-wram-vs-oracle`. The counts of pictures, pieces and entries are
+coverage and move with the fights' play; re-pin them only with the six difference counts at 0. Three planted faults: a list not
+cleared between builds, an effect cell counted without its number (only the Dragon Tank's fight sees it), the cloud's 16 entries dropped.
+
+### fight-status-icons-from-the-oam-vs-rule-cartridge
+
+The status icon over a character's head takes its tiles and colours from its OAM entry and the fight's sprite tiles, as every other
+sprite of a fight (`tools/status_icon_cmp.py`; disasm/notes/object_list_above_oam.md sec. 8.2). The seven statuses with an icon are written
+on both sides, each changing into the next: 210 of 210 pictures the cartridge's. The 9 of 81 after the last status are a gap of the
+port, older than the check: that status also repaints two colours of the character (C1/3107-313D), which the port does not do. Re-pin
+that number when it does. Two planted faults: the icon left to the painter, and the boot's sheet shipped without the icons' rows.
+
+### field-draw-list-answers-for-no-room-but-its-own / field-draw-list-is-empty-after-a-cold-reset
+
+The widescreen's sides ask the draw list what the ROM draws, so the list may not outlive the page `$0E00-$0EFF` it was walked from.
+`CT_DRAWLISTASK=1` walks the page as C0/B2A5-B2C2 does, once a field frame, and compares it with the list, object by object: over the
+attract's first 8,000 frames, whose sequences between the rooms clear the page ($7E:3063), and over a soft reset in Crono's room
+(C0/000E). disasm/notes/object_list_above_oam.md sec. 10. The first two counts are the run's coverage; the last is 0 or the list is
+stale. Three planted faults: the native sequences' opening, the staged ones' and the reset, each without its call.
+
 ### magus-vortex-entry5-stage-logic-vs-oracle (`tools/ending_stage_cmp.py --drives 85`)
 
 $C3 entry 5 (`$7E:7092`, A = 85), the vortex after Magus's fight -- reached from no `FF` op: scene 0AC's `FF 9B` sets `$0139 =
@@ -3887,7 +3911,9 @@ not the compose's sort (162 px before, 54 pictures). `0 px`; one mutation.
 Playthrough leg 29, a window of 1000 frames from the field at f700 through the ball's hit on Lucca (1 HP): her published
 pose `$9908`, her HP `$5EB0` and the action's freeze `$A013`, step for step. The close's C1/41BE flags the seat the shown
 damage fells and C1/416A publishes the fallen pose two rows before the HP is written (`$9908` 40 on f1656, the HP on
-f1658). `10 steps compared, 0 differing`; one mutation (the pose with the HP write: 4 steps differ).
+f1658). The fourth cell is `$A118`, which the close sets to 2 and the NMI (CF/E510) counts
+down to the seats' tile upload. `13 steps compared, 0 differing`; two mutations (the pose with the HP write; no
+countdown).
 
 `field-picture-marle-keeps-her-published-pose-in-the-close-vs-cartridge` and
 `field-picture-script-hop-reaches-the-mirror-a-frame-later-vs-cartridge`: playthrough leg 29's fight, played from the
@@ -4230,6 +4256,8 @@ class, disasm/notes/playthrough_leg_ledger.md). Six more checks pin what the end
   tiles) and the tilemap's rows past the staged view under BG2's line wave.
 * `field-picture-core-speed-lines-add-the-sub-screen-vs-cartridge` (f41200): TM 15 TS 13, BG3 adds a sub screen with
   one BG layer more than the main screen.
+* `field-picture-overworld-mist-after-the-menu-vs-cartridge` (600 A.D.'s map, Down 30, the X menu and back): C2/2C9E's
+  A925 in `$7E:A916`, the mist's wave from its first line again.
 * `field-picture-core-revive-discs-and-fading-enemies-vs-cartridge` (f53600): the windows on the one arena layer the
   main screen carries, and OBJ priority 0 behind BG3's priority tiles.
 * `field-picture-core-revive-enemies-behind-bg1-vs-cartridge` (f65380): OBJ priority 0 / 1 behind the arena's own
@@ -4257,3 +4285,14 @@ move with a deliberate change of what counts as movement or of the art, and only
 record without its art, and the drawer refusing a frame with art. Not graded: the art given the frame's own lines again
 after a draw between (seq_pic.c, the end of `betweenAt`) -- without it every picture of both runs is the same, so it is a guard
 for a frame that sets none of the lines the art keeps.
+
+### button-map-on-the-field / -on-the-overworld / -in-a-fight-vs-rule-cartridge (`python tools/button_map_cmp.py field|world|fight`)
+
+Config's Control Pad (Custom) outside the menus, port against the rule's cartridge under two maps: A and B changed over, and
+none of the eight uses on its factory button. Each drive presses a use on its mapped button and, beside it, the factory's
+button, so a reader that takes the raw word where the ROM takes the decoded one (or the other way round) acts at the wrong press.
+The field and the overworld boot public battery saves (ctjackie ch20, ch09, ch24) with the map in their record, so the game's own
+load brings it to `$2993`; the field also makes one on the Config screen (party3_field) and reads Marle's boxes
+(s439_marle_choice); the fight is GATO's (gato_wait). Field and overworld: 0 frames differ in the watched bytes. Fight: the same
+changes in the same order, within a menu pass, which is the port's offset under the factory's map too. A re-pin is right only
+when a drive changes. The table of readers: disasm/notes/pad_readers.md.

@@ -598,7 +598,9 @@ priority pass's SNAP / STAMP marks, the line limits' listing -- so `battle_piece
 piece is paired with the first entry, 127 down to 0, not yet paired, of its class (the builder's tag: cell PC /
 enemy, number, icon, effect, shadow, trail, cloud; entries 0-3 the host's bracket / hand latch) at its place (x mod
 512, y mod 256, size, flips). The walk lays entries in that order (a number row's digits too, since 2026-12-22:
-battle_enemy_cells.md, "A number row's own order"). On every picture measured every piece found its entry.
+battle_enemy_cells.md, "A number row's own order"). On every picture measured every piece found its entry. (Since
+2026-12-23 the entry comes from the builder's own list, by combatant, kind and place in the run: object_list_above_oam.md
+sec. 8. The search by place is `CT_FIGHTLISTCHECK`'s.)
 
 **Where the painter stays.**
 
@@ -612,7 +614,8 @@ battle_enemy_cells.md, "A number row's own order"). On every picture measured ev
   (battleObjUpload group -2), not CD/3ED2's level-by-level packets, which the painter folds into its pixels. Done in
   sec. 9: the packets reach the image and the class is the OAM's.
 * **The status icon: not measured** (no fixture with an image draws one: Hypno Wave on GATO, tools/battle_ab.py tech 2 1
-  run to f1500 with the image seeded, draws no icon). HYPOTHESIS: its names (`$1A8` ...) are in the image.
+  run to f1500 with the image seeded, draws no icon). HYPOTHESIS: its names (`$1A8` ...) are in the image. Confirmed and
+  switched since: object_list_above_oam.md sec. 8.2 (an enemy never has an icon, which is why GATO drew none).
 * **The port's own hurt flash** (battle.c's fallback route, no parsed script: `fxFlashPal` with the combatant's
   `fxScriptFlashMask` bit clear): no OAM attribute carries it (the builder lays `$993C`); the painter draws op 69's ROM
   row (battleFlashPalFor(h, -1)). Fired on no picture measured.
@@ -677,7 +680,7 @@ piece's pixels from `tilePx` through the entry's name and flips, its colours fro
 priority (when the piece keeps one) from the entry. The pieces check reads resolved copies (`CtFramePieceResolve`).
 
 **What is left as `CtFramePieces` pixels** (`src = CT_PIECE_SRC_OWN`): the painter-only classes of sec. 8 (a corpse's
-dissolve -- the OAM's since sec. 9 --, the status icon, the port's own fallback hurt flash), every piece of a fight with no OBJ VRAM image, the
+dissolve -- the OAM's since sec. 9 --, the status icon -- since object_list_above_oam.md sec. 8.2 --, the port's own fallback hurt flash), every piece of a fight with no OBJ VRAM image, the
 battle-shot and the render test; the boot's pictures are pieces of their own `CtFrameObjs` (`battleBootPieces`). Next as before: those classes from the OAM, then the list from the OAM alone (the side record shrinks
 to the marks), then one backend for the field's and the fight's entries.
 
@@ -723,12 +726,12 @@ with no image) is unchanged, and the OAM path gives the cartridge's count at eve
 graded by field-picture-corpse-level-ships-in-packets (leg 137, type 3, four packets) and
 field-picture-corpse-packets-follow-the-cells-names (leg 143, type 2 at cmb 6), which draw through the same image.
 
-**The switch.** The dissolve class is drawn from the OAM (field_bpieces_oam.c painterOnly: only the status icon and the
-port's own hurt flash stay the painter's): a corpse's pieces land in `CtFrameObjs` like the others. tools/port_ab.py
+**The switch.** The dissolve class is drawn from the OAM (field_bpieces_oam.c painterOnly: only the status icon,
+switched since, and the port's own hurt flash stay the painter's): a corpse's pieces land in `CtFrameObjs` like the others. tools/port_ab.py
 (base against the branch over the attract, 4,546 pictures): 0 differ -- the attract's fights kill no enemy that
 dissolves (`CT_BATTLE_DISSOLVETRACE` prints nothing over the run), so the attract cannot move here.
 
-**The status icon: still open, still the painter's.** No recipe-made fight with an image draws one (GATO's Hypno Wave
+**The status icon: switched since (object_list_above_oam.md sec. 8.2).** As it stood: no recipe-made fight with an image draws one (GATO's Hypno Wave
 draws none, sec. 8). The fixture that does is playthrough leg 119 (field-picture-status-icon-is-one-entry: the two rings
 at f6600, OAM 12 / 21, name 1A8, from the cartridge's state with its VRAM): measure it there with
 `CT_BATTLE_PIECES_OAMALL=1` and switch the class if the picture stays the cartridge's. That needs the route's states up

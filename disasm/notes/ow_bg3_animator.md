@@ -153,6 +153,12 @@ which reads as the mist running sideways (user report). world.c now keeps `waveT
 read as `w[(top + (l & 63)) & 63]`; CT_OWCAMTRACE's `owbg3line` lines end with `top=`. Pinned by
 `ow-600ad-mist-wave-follows-the-camera-vs-oracle`.
 
+**After the menu (2026-12-23).** C2/2C93 rebuilds the map after the X menu, the exchange and the time gauge, and C2/2C99-2C9E
+(`LDA #A925 / STA $7EA916`) puts the window back at the table's start, wherever the walk had moved it. The port wrote the word
+in WRAM only and went on from its own `waveTop`: every band of 600 A.D.'s mist swayed at another line after a menu (23,247 px
+on leg 137ab f1800, 26,029 px on the small case). `worldReloadMenuScratch` resets both. Pinned by
+`field-picture-overworld-mist-after-the-menu-vs-cartridge`.
+
 ## The visit's deltas are the WRAM words, and what the picture still owes (2026-11-11)
 
 Found on playthrough legs 131 / 133 (the 2300 A.D. map, world 1F2): the dust is ~3,800 px away at every lag.

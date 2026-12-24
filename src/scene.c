@@ -585,6 +585,7 @@ typedef struct {
   uint8_t* bakeCov; int bakeCovW, bakeCovH; // the last CtFieldSceneBake's main-screen coverage: per pixel the layer bit
                                            //   (L1 1, L2 2, L3 4) of the pixel on top, 0 = backdrop
   uint8_t* layRgb[6]; uint8_t* layCov[6]; int layW[6], layH[6], layDirty;   // CtFieldSceneLayers, built on demand
+  uint32_t* grid[3]; int gridW[3], gridH[3]; uint8_t gridOk[3];   // CtFieldSceneMapLayers' cells, built on demand
   int bakedO[4];                           // the layer offsets the last bake drew at (l2ox l2oy l3ox l3oy then)
   uint32_t bakeGen;                        // which bake the bake* planes are (CtFieldSceneBakeGen): 0 before the first
   uint8_t* bakeMotCov;                     // ...and the layer the pixel's picture comes from: the main screen's, else the
@@ -623,6 +624,7 @@ static void CtFreeSceneData(SceneData* sd) {
   for (int i = 0; i < 3; i++) { free(sd->rovMask[i]); sd->rovMask[i] = NULL; sd->rov[i].n = 0; }
   free(sd->animChips); free(sd->chipAnimDesc); free(sd->palAnimDesc); free(sd->prevChips); free(sd->bakeCov); free(sd->bakeMotCov); free(sd->bakeMain); free(sd->bakeMainLvl); free(sd->bakeSubLvl); free(sd->bakeSub); free(sd->bakeSubCov);
   for (int i = 0; i < 6; i++) { free(sd->layRgb[i]); free(sd->layCov[i]); sd->layRgb[i] = sd->layCov[i] = NULL; }
+  for (int i = 0; i < 3; i++) { free(sd->grid[i]); sd->grid[i] = NULL; }
 }
 
 // Build a scene's render data from the ROM (decode tilesets/map/palette, bake the
@@ -737,6 +739,34 @@ static int sceneEffect(const SceneData* sd) { return sd->fxLiveOn ? sd->fxLive :
 // themselves (C0/67D7: loc 15B's `4A D7 0B 7E 17` / `4A D8 0B 7E 13` put BG1 / BG2 / OBJ on the sub screen under Lavos's
 // shell, the ending route's e13 f993). CtFieldSceneSetScreenLive hands the bake the live pair in the header byte's shape.
 static int sceneScreen(const SceneData* sd) { return sd->scrLiveOn ? sd->scrLive : sd->screen_flags; }
+// How the two screens are set up: the map header's bytes or their live values, or a fight's screen (CtFieldSceneSetScreen): its
+// TM / TS, CGWSEL bit 1 = add the sub screen (clear: the fixed colour, the battle compositor's), and CGADSUB. A BG3 on the
+// effect's tilemap is not in scrTM / scrTS: it is the effect's layer (CtBattleFxLayerCompose draws it), not the field's.
+static void sceneSetup(const SceneData* sd, CtSceneLayers* o) {
+  const int scr = sceneScreen(sd), ef = sd->scrOn ? sd->scrCGADSUB : sceneEffect(sd);
+  o->mainT = sd->scrOn ? sd->scrTM : scr & 0x07; o->subT = sd->scrOn ? sd->scrTS : (scr >> 4) & 0x07;
+  if (sd->scrOn && !(sd->scrCGWSEL & 0x02)) o->subT = 0;
+  o->mainT &= ~sd->vramOff; o->subT &= ~sd->vramOff;       // CtFieldSceneSetVramLayers: the host draws them from VRAM
+  // CT_SCENEISO=<hex>: compose only these layers (1 = L1, 2 = L2, 4 = L3), main screen, sub off.
+  // The field counterpart of the oracle's PEEK_ISOBG.
+  { static int iso = -2; if (iso == -2) { const char* e = getenv("CT_SCENEISO"); iso = e ? (int)strtol(e, NULL, 16) : -1; }
+    if (iso >= 0) { o->mainT = iso & 0x07; o->subT = 0; } }
+  o->blendEn = ef & 0x07; o->subOp = (ef & 0x80) != 0; o->half = (ef & 0x40) != 0;
+  o->backEn = (ef & 0x20) != 0;                            // CGADSUB bit 5: the backdrop is in the math
+  o->objMain = sd->scrOn ? sd->scrObjM != 0 : (scr & 0x08) != 0;
+  memcpy(o->backdrop, sd->pal[0], 3);
+}
+// CT_SCENEDBG=1: the scene's layer setup, once per bake. main_t/sub_t are the TM/TS designations the screen_flags byte
+// carries (bits 0-2 main, 4-6 sub; BL1=1 BL2=2 BL3=4), and has_l3 says whether the map packs an L3.
+static void sceneSetupTrace(const SceneData* sd, const CtSceneLayers* s) {
+  static int t = -1; if (t < 0) { const char* e = getenv("CT_SCENEDBG"); t = (e && *e) ? 1 : 0; }
+  if (t) fprintf(stderr, "scenedbg: screen=%02X effect=%02X -> main_t=%X sub_t=%X blend_en=%X "
+                         "half=%d sub_op=%d | has_l3=%d L1=%dx%d L2=%dx%d L3=%dx%d | md=%02X %02X %02X "
+                         "off2=(%d,%d) off3=(%d,%d)\n",
+                 sd->screen_flags, sd->effect_flags, s->mainT, s->subT, s->blendEn, s->half, s->subOp,
+                 sd->has_l3, sd->w1, sd->h1, sd->w2, sd->h2, sd->w3, sd->h3,
+                 sd->md1, sd->md2, sd->md3, sd->l2ox, sd->l2oy, sd->l3ox, sd->l3oy);
+}
 static uint8_t* gSceneMotCov;     // CtComposeScene's motion coverage, when it is asked for the coverage (CtFieldSceneBake)
 static uint8_t* gSceneMainPre;    // ...and its main screen before the colour math (the same crop)
 static uint8_t* gSceneMainLvl;    // ...and the two screens' top BG pixels against the sprites (BG_OBJ_LVL, the same crop)
@@ -746,34 +776,11 @@ static uint8_t* gSceneSubCov;
 static int gSceneBlend, gSceneSubOp, gSceneHalf;
 static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* outW, int* outH, uint8_t** outPrio,
                                uint8_t** outCov) {
-  int main_t = sceneScreen(sd) & 0x07, sub_t = (sceneScreen(sd) >> 4) & 0x07;
-  int ef = sceneEffect(sd);
-  int blend_en = ef & 0x07, sub_op = (ef & 0x80) != 0, half = (ef & 0x40) != 0;
-  int back_en = (ef & 0x20) != 0;                    // CGADSUB bit 5: the backdrop is in the math
-  if (sd->scrOn) {                                   // a battle's screen (CtFieldSceneSetScreen): its TM/TS, CGWSEL bit 1 = add
-    main_t = sd->scrTM; sub_t = sd->scrTS;           //   the sub screen (clear: the fixed colour, the battle compositor's), and
-    if (!(sd->scrCGWSEL & 0x02)) sub_t = 0;          //   CGADSUB. A BG3 on the effect's tilemap is not in scrTM/scrTS: it is the
-    blend_en = sd->scrCGADSUB & 0x07;                //   effect's layer (CtBattleFxLayerCompose draws it), not the field's that
-    sub_op = (sd->scrCGADSUB & 0x80) != 0;           //   this bake holds.
-    half = (sd->scrCGADSUB & 0x40) != 0;
-    back_en = (sd->scrCGADSUB & 0x20) != 0;
-  }
+  CtSceneLayers su; sceneSetup(sd, &su);
+  int main_t = su.mainT, sub_t = su.subT;
+  const int blend_en = su.blendEn, sub_op = su.subOp, half = su.half, back_en = su.backEn;
   if (!blend) { main_t |= sub_t; sub_t = 0; }
-  main_t &= ~sd->vramOff; sub_t &= ~sd->vramOff;           // CtFieldSceneSetVramLayers: the host draws them from VRAM
-  // CT_SCENEDBG=1: the scene's layer setup, once per compose. main_t/sub_t are the TM/TS
-  // designations the screen_flags byte carries (bits 0-2 main, 4-6 sub; BL1=1 BL2=2 BL3=4), and
-  // has_l3 says whether the map packs an L3.
-  { static int t = -1; if (t < 0) { const char* e = getenv("CT_SCENEDBG"); t = (e && *e) ? 1 : 0; }
-    if (t) fprintf(stderr, "scenedbg: screen=%02X effect=%02X -> main_t=%X sub_t=%X blend_en=%X "
-                           "half=%d sub_op=%d | has_l3=%d L1=%dx%d L2=%dx%d L3=%dx%d | md=%02X %02X %02X "
-                           "off2=(%d,%d) off3=(%d,%d)\n",
-                   sd->screen_flags, sd->effect_flags, main_t, sub_t, blend_en, half, sub_op,
-                   sd->has_l3, sd->w1, sd->h1, sd->w2, sd->h2, sd->w3, sd->h3,
-                   sd->md1, sd->md2, sd->md3, sd->l2ox, sd->l2oy, sd->l3ox, sd->l3oy); }
-  // CT_SCENEISO=<hex>: compose only these layers (1 = L1, 2 = L2, 4 = L3), main screen, sub off.
-  // The field counterpart of the oracle's PEEK_ISOBG.
-  { static int iso = -2; if (iso == -2) { const char* e = getenv("CT_SCENEISO"); iso = e ? (int)strtol(e, NULL, 16) : -1; }
-    if (iso >= 0) { main_t = iso & 0x07; sub_t = 0; } }
+  sceneSetupTrace(sd, &su);
 
   int CW, CH; sceneCanvasCells(sd, &CW, &CH);
   int W = CW * 16, H = CH * 16;
@@ -1072,20 +1079,31 @@ void CtFieldSceneClose(void* h) {
 // (every handle's bakes draw from one count, so a generation names one bake of one handle: a handle opened where a
 //  closed one was never repeats its numbers)
 static uint32_t gSceneBakeGen;
+// The scene as it stands is the picture's from here on: a new generation, the offsets it is drawn at. The pixels are
+// composed where a frame needs them (map_layers.h CtMapCanvasBake).
+uint32_t CtFieldSceneCommit(void* h) {
+  SceneData* sd = (SceneData*)h;
+  if (!sd) return 0;
+  if (++gSceneBakeGen == 0) gSceneBakeGen = 1;
+  sd->bakeGen = gSceneBakeGen; sd->layDirty = 1;
+  sd->bakedO[0] = sd->l2ox; sd->bakedO[1] = sd->l2oy; sd->bakedO[2] = sd->l3ox; sd->bakedO[3] = sd->l3oy;
+  { CtSceneLayers s; sceneSetup(sd, &s); sceneSetupTrace(sd, &s); }
+  return sd->bakeGen;
+}
+// The whole map composed layer over layer: the reference the frame's own map is checked against (map_layers.h
+// CtMapLayersCheck). Its planes are read through the calls below. The caller frees both pictures.
 uint8_t* CtFieldSceneBake(void* h, int* outW, int* outH, uint8_t** outPrioMask) {
   SceneData* sd = (SceneData*)h;
   uint8_t* cov = NULL;
   uint8_t* out = CtComposeScene(sd, 1, 1, outW, outH, outPrioMask, &cov);
-  if (out) { if (++gSceneBakeGen == 0) gSceneBakeGen = 1; sd->bakeGen = gSceneBakeGen;
-             free(sd->bakeCov); sd->bakeCov = cov; sd->bakeCovW = *outW; sd->bakeCovH = *outH;
-             free(sd->bakeMotCov); sd->bakeMotCov = gSceneMotCov; gSceneMotCov = NULL; sd->layDirty = 1;
+  if (out) { free(sd->bakeCov); sd->bakeCov = cov; sd->bakeCovW = *outW; sd->bakeCovH = *outH;
+             free(sd->bakeMotCov); sd->bakeMotCov = gSceneMotCov; gSceneMotCov = NULL;
              free(sd->bakeMain); sd->bakeMain = gSceneMainPre; gSceneMainPre = NULL;
              free(sd->bakeMainLvl); sd->bakeMainLvl = gSceneMainLvl; gSceneMainLvl = NULL;
              free(sd->bakeSubLvl); sd->bakeSubLvl = gSceneSubLvl; gSceneSubLvl = NULL;
              free(sd->bakeSub); free(sd->bakeSubCov); sd->bakeSub = gSceneSubPx; sd->bakeSubCov = gSceneSubCov;
              gSceneSubPx = gSceneSubCov = NULL;
-             sd->bakeBlend = gSceneBlend; sd->bakeSubOp = gSceneSubOp; sd->bakeHalf = gSceneHalf;
-             sd->bakedO[0] = sd->l2ox; sd->bakedO[1] = sd->l2oy; sd->bakedO[2] = sd->l3ox; sd->bakedO[3] = sd->l3oy; }
+             sd->bakeBlend = gSceneBlend; sd->bakeSubOp = gSceneSubOp; sd->bakeHalf = gSceneHalf; }
   else free(cov);
   return out;
 }
@@ -1100,8 +1118,6 @@ uint8_t* CtFieldSceneBake(void* h, int* outW, int* outH, uint8_t** outPrioMask) 
 //     the party and the Poyozos under it; the End of Time's pillars of light (loc 1D0: TM 17, TS 12; BG priority-1
 //     pixels over an OBJ of priority 2) add the character who stands in one. `*objBoth` = 1 says so: which pixels is
 //     CtFieldSceneObjLevels' two maps.
-// Returns NULL unless one of them is the setup; else the image and the math the bake applies (blend layers, subtract,
-// half).
 // The bake's main screen before its colour math, whatever the setup (NULL with no bake), and the math it took.
 const uint8_t* CtFieldSceneMainPre(void* h, int* blendEn, int* subOp, int* half) {
   SceneData* sd = (SceneData*)h;
@@ -1112,9 +1128,10 @@ const uint8_t* CtFieldSceneMainPre(void* h, int* blendEn, int* subOp, int* half)
   if (half) *half = (ef & 0x40) != 0;
   return sd->bakeMain;
 }
-const uint8_t* CtFieldSceneMainScreen(void* h, int* blendEn, int* subOp, int* half, int* objBoth) {
+// 1 when one of them is the setup, with the math (blend layers, subtract, half).
+int CtFieldSceneObjSub(void* h, int* blendEn, int* subOp, int* half, int* objBoth) {
   SceneData* sd = (SceneData*)h;
-  if (!sd || !sd->bakeMain) return NULL;
+  if (!sd) return 0;
   int objM = (sceneScreen(sd) & 0x08) != 0, objS = (sceneScreen(sd) & 0x80) != 0;
   int ef = sceneEffect(sd);
   int be = ef & 0x07, so = (ef & 0x80) != 0, hf = (ef & 0x40) != 0;
@@ -1123,13 +1140,13 @@ const uint8_t* CtFieldSceneMainScreen(void* h, int* blendEn, int* subOp, int* ha
     be = sd->scrCGADSUB & 0x07; so = (sd->scrCGADSUB & 0x80) != 0; hf = (sd->scrCGADSUB & 0x40) != 0;
   }
   if (objBoth) *objBoth = 0;
-  if (!objS || !be) return NULL;
-  if (objM) {                                          // the sprite is the main pixel but where a BG pixel beats it
-    if (!sd->bakeMainLvl || !sd->bakeSubLvl) return NULL;
-    if (objBoth) *objBoth = 1;
-  }
+  if (!objS || !be) return 0;
+  if (objM && objBoth) *objBoth = 1;                   // the sprite is the main pixel but where a BG pixel beats it
   if (blendEn) *blendEn = be; if (subOp) *subOp = so; if (half) *half = hf;
-  return sd->bakeMain;
+  return 1;
+}
+const uint8_t* CtFieldSceneMainScreen(void* h, int* blendEn, int* subOp, int* half, int* objBoth) {
+  return CtFieldSceneObjSub(h, blendEn, subOp, half, objBoth) ? ((SceneData*)h)->bakeMain : NULL;
 }
 // ...and that bake's top BG pixel against the sprites on each screen (the bake's size; BG_OBJ_LVL: the lowest OBJ
 // priority that wins the pixel, 4 = none, 0 = no BG pixel). Returns 0 before a bake.
@@ -1286,17 +1303,6 @@ int CtFieldSceneLayerOffsetsBaked(void* h, int* o2x, int* o2y, int* o3x, int* o3
 int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
   SceneData* sd = (SceneData*)h;
   if (!sd || !o) return 0;
-  // the bake's own setup (CtComposeScene's head, blend on)
-  int main_t = sceneScreen(sd) & 0x07, sub_t = (sceneScreen(sd) >> 4) & 0x07;
-  int ef = sceneEffect(sd);
-  int blend_en = ef & 0x07, sub_op = (ef & 0x80) != 0, half = (ef & 0x40) != 0, back_en = (ef & 0x20) != 0;
-  if (sd->scrOn) {
-    main_t = sd->scrTM; sub_t = sd->scrTS;
-    if (!(sd->scrCGWSEL & 0x02)) sub_t = 0;
-    blend_en = sd->scrCGADSUB & 0x07; sub_op = (sd->scrCGADSUB & 0x80) != 0; half = (sd->scrCGADSUB & 0x40) != 0;
-    back_en = (sd->scrCGADSUB & 0x20) != 0;
-  }
-  main_t &= ~sd->vramOff; sub_t &= ~sd->vramOff;
   if (sd->layDirty || !sd->layRgb[0]) {
     uint8_t palc[128][3]; memcpy(palc, sd->pal, sizeof palc);
     LInfo li[3] = {
@@ -1324,41 +1330,69 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
     sd->layDirty = 0;
   }
   for (int i = 0; i < 6; i++) { o->rgb[i] = sd->layRgb[i]; o->cov[i] = sd->layCov[i]; o->w[i] = sd->layW[i]; o->h[i] = sd->layH[i]; }
-  o->mainT = main_t; o->subT = sub_t; o->blendEn = blend_en; o->subOp = sub_op; o->half = half; o->backEn = back_en;
-  o->objMain = sd->scrOn ? sd->scrObjM != 0 : (sceneScreen(sd) & 0x08) != 0;
-  memcpy(o->backdrop, sd->pal[0], 3);
+  sceneSetup(sd, o);
   return 1;
 }
-// The last bake's layers, whole (map_layers.h): the six pictures, and what else decided each pixel. The tilemap's cells
-// are drawn apart, on the screen and its margin (draw_ring on a canvas of that size), when a bake changed them.
+// One period of layer L in cells (map_layers.h): what draw_layer reads at each 8x8 corner.
+static uint32_t cornerCell(const Corner* c, const uint8_t* present, int nchips) {
+  if (c->chip >= nchips || !present[c->chip]) return 0;
+  return CT_CELL_ON | c->chip | (uint32_t)c->base << 10 | (c->fx ? CT_CELL_FX : 0) | (c->fy ? CT_CELL_FY : 0) | (c->prio ? CT_CELL_PRIO : 0);
+}
+static int sceneGrid(SceneData* sd, int L) {
+  const uint16_t* tiles = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t;
+  const int lw = L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, lh = L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3;
+  const Meta* metas = L == 2 ? sd->meta3 : sd->meta12; const uint8_t* present = L == 2 ? sd->pres3 : sd->pres12;
+  const int nmeta = L == 2 ? 256 : 512, nchips = L == 2 ? sd->nchips3 : 768, mapRing = L && (sd->mapBuilt & (1 << L));
+  if (!tiles || !metas || !present || lw <= 0 || lh <= 0 || (L == 2 && !sd->has_l3)) return 0;
+  int LW = lw * 16, LH = lh * 16;
+  if (mapRing) mapRingDims(lw, lh, &LW, &LH);
+  const int gw = LW / 8, gh = LH / 8;
+  if (sd->gridW[L] != gw || sd->gridH[L] != gh || !sd->grid[L]) {
+    free(sd->grid[L]); sd->grid[L] = (uint32_t*)malloc((size_t)gw * gh * sizeof(uint32_t)); sd->gridW[L] = gw; sd->gridH[L] = gh;
+    if (!sd->grid[L]) return 0;
+  }
+  for (int y = 0; y < gh; y++)
+    for (int x = 0; x < gw; x++) {
+      int mr = y / 2, mc = x / 2; const int k = (y & 1) * 2 + (x & 1);
+      if (mapRing) mapRingCell(lw, lh, mc, mr, &mr, &mc);
+      int tk = tiles[mr * lw + mc];
+      if (sd->held[L]) { const uint16_t hv = sd->held[L][(mr * 2 + k / 2) * (lw * 2) + mc * 2 + (k & 1)]; if (hv != 0xFFFF) tk = hv; }
+      sd->grid[L][(size_t)y * gw + x] = tk < nmeta ? cornerCell(&metas[tk].c[k], present, nchips) : 0;
+    }
+  return 1;
+}
+// The last bake's layers (map_layers.h): the three grids, the tilemap's own cells, and what else decided each pixel.
 int CtFieldSceneMapLayers(void* h, CtMapLayers* o) {
   SceneData* sd = (SceneData*)h;
-  static uint8_t ringPx[6][CT_MAP_RING_W * CT_MAP_RING_H * 3], ringCv[6][CT_MAP_RING_W * CT_MAP_RING_H];
-  static const SceneData* ringOf; static uint32_t ringGen;
+  static uint32_t ringCells[3][64 * 32];
+  static const SceneData* builtOf; static uint32_t builtGen;
   if (!sd || !o || !sd->bakeGen) return 0;
   memset(o, 0, sizeof *o);
-  if (!CtFieldSceneLayers(h, &o->s)) return 0;
+  sceneSetup(sd, &o->s);
   int CW, CH; sceneCanvasCells(sd, &CW, &CH);
   o->W = CW * 16; o->H = CH * 16;
   o->ox[1] = sd->l2ox; o->oy[1] = sd->l2oy; o->ox[2] = sd->l3ox; o->oy[2] = sd->l3oy;
   o->rowDx = sd->l3RowDx; o->rowN = sd->l3RowN; o->rowY0 = sd->l3RowY0;
   o->still = sd->stillBits; o->stillVx = sd->stillVx; o->stillVw = sd->stillVw; o->glow = sd->glowBand; o->vramOff = sd->vramOff;
-  o->ringCx = sd->rovCx; o->ringCy = sd->rovCy; o->ringLines = sd->rov[1].n && sd->rov[1].lines;
-  static const int ordLay[6] = { 2, 1, 0, 1, 0, 2 }, ordPri[6] = { 0, 0, 0, 1, 1, 1 };
-  const int fresh = ringOf != sd || ringGen != sd->bakeGen;
-  uint8_t palc[128][3]; memcpy(palc, sd->pal, sizeof palc);
-  for (int i = 0; i < 6; i++) {
-    const int L = ordLay[i];
-    if (!sd->rov[L].n || !sd->rovMask[L] || sd->rovW != o->W || sd->rovH != o->H) continue;
-    if (fresh) {
-      memset(ringCv[i], 0, sizeof ringCv[i]);
-      draw_ring(ringPx[i], ringCv[i], CT_MAP_RING_W, CT_MAP_RING_H, &sd->rov[L], CT_MAP_RING_M, CT_MAP_RING_M,
-                L == 2 ? sd->chips3 : sd->chips12, L == 2 ? sd->pres3 : sd->pres12, L == 2 ? sd->nchips3 : 768, palc,
-                ordPri[i], (uint8_t)(1 << L), NULL);
-    }
-    o->ringMask[L] = sd->rovMask[L]; o->ringRgb[i] = ringPx[i]; o->ringCov[i] = ringCv[i];
+  o->ringCx = sd->rovCx; o->ringCy = sd->rovCy; o->pal = (const uint8_t (*)[3])sd->pal;
+  const int fresh = builtOf != sd || builtGen != sd->bakeGen;
+  for (int L = 0; L < 3; L++) {
+    const uint8_t* present = L == 2 ? sd->pres3 : sd->pres12; const int nchips = L == 2 ? sd->nchips3 : 768;
+    if (fresh) sd->gridOk[L] = (uint8_t)sceneGrid(sd, L);
+    if (!sd->gridOk[L]) continue;
+    o->grid[L] = sd->grid[L]; o->gw[L] = sd->gridW[L]; o->gh[L] = sd->gridH[L]; o->chr[L] = L == 2 ? sd->chips3 : sd->chips12;
+    const RingOv* rv = &sd->rov[L];
+    if (!rv->n || !sd->rovMask[L] || sd->rovW != o->W || sd->rovH != o->H) continue;
+    if (fresh)
+      for (int i = 0; i < 64 * 32; i++) {
+        Corner c; ring_corner(rv->w[i], L == 2, &c);
+        ringCells[L][i] = !rv->on[i] ? 0 : !ring_low(rv->w[i], L == 2) ? cornerCell(&c, present, nchips) : !rv->lowOn ? 0 :
+          CT_CELL_ON | CT_CELL_LOW | (rv->w[i] & 0xFFu) | (uint32_t)c.base << 10 | (c.fx ? CT_CELL_FX : 0) | (c.fy ? CT_CELL_FY : 0) | (c.prio ? CT_CELL_PRIO : 0);
+      }
+    o->ring[L] = (CtMapRing){ sd->rovMask[L], ringCells[L], rv->lowOn ? rv->low : NULL, rv->hx, rv->vy, rv->tall, rv->narrow,
+                              rv->lines ? rv->lh : NULL, rv->lines ? rv->lv : NULL };
   }
-  ringOf = sd; ringGen = sd->bakeGen;
+  builtOf = sd; builtGen = sd->bakeGen;
   return 1;
 }
 // The layer each pixel of the last bake moves with (SceneData.bakeMotCov), the coverage's size; NULL before the first.
@@ -1898,7 +1932,8 @@ void CtFieldSceneCopyTiles(void* h, int sl, int st, int el, int eb, int dl, int 
 // Sprite compositor: ports assets/sprites.py compose_frame. The packed blob is
 // [size u8][nframes u8][ntiles u16] palette(16*RGB) tiles(ntiles*64) then per frame
 // units*4 chip u16 + units*2 signed offset bytes. Each of the 4 chips per unit is a
-// quadrant (TL/TR/BL/BR); chip low 11 bits = source tile, 0x4000 flip-x, 0x8000 flip-y.
+// quadrant (TL/TR/BL/BR); chip low 11 bits = source tile, 0x4000 flip-x. (Bit 15,
+// set in some frames' records, is read by nobody: the drain tests `BIT #4000` alone, C0/CC5F and 14 other places.)
 // (Eleven: the anim drain's two copiers mask the record's word with `AND #07FF`, C0/E687 and C0/E534, and take the
 // tile from $CF:($CD + tile*32). Ayla's pack has 1120 tiles and 29 of her frames use tiles $400-$45F; with ten bits they
 // were drawn from the tiles 1024 below -- playthrough leg 126's end, her frames 1D / 1E.)
@@ -1941,7 +1976,7 @@ int CtComposeSpriteHalves(const uint8_t* blob, uint32_t blobLen, int frame, uint
     int chip = fr[k * 2] | (fr[k * 2 + 1] << 8);
     int src = chip & 0x7FF;
     if (src >= ntiles) continue;
-    int fx = chip & 0x4000, fy = chip & 0x8000;
+    int fx = chip & 0x4000;
     int lx = (k & 1) ? 8 : 0, ly = (k & 2) ? 8 : 0;      // k%4: 0 TL,1 TR,2 BL,3 BR
     int ox = (int8_t)offs[(k / 4) * 2], oy = (int8_t)offs[(k / 4) * 2 + 1];
     int u = k / 4;                                       // the unit = the ROM's OBJ tile t
@@ -1949,7 +1984,7 @@ int CtComposeSpriteHalves(const uint8_t* blob, uint32_t blobLen, int frame, uint
     const uint8_t* tile = tiles + (uint32_t)src * 64;
     for (int y = 0; y < 8; y++)
       for (int x = 0; x < 8; x++) {
-        uint8_t v = tile[(fy ? 7 - y : y) * 8 + (fx ? 7 - x : x)];
+        uint8_t v = tile[y * 8 + (fx ? 7 - x : x)];
         if (!v) continue;
         int px = ox + lx + x + CT_SPR_OX, py = oy + ly + y + CT_SPR_OY;
         // The first unit is in front: unit k is the ROM's OBJ tile t = k, the OAM build copies the tiles in t order

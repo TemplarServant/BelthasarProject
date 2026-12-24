@@ -10,6 +10,7 @@
 #include <string.h>
 #include <limits.h>
 #include "battle_oam_check.h"
+#include "fight_list.h"
 #include "battle.h"
 #include "player.h"      // CtJoypadHeldWord: the battle NMI's C2/84D2 (the pad latch CD/0340 reads $F8)
 #include "objslot.h"
@@ -1653,7 +1654,6 @@ static void battleCombatStart(CtBattleHost* h) {
   s[BR_CMD_CURSOR] = s[BR_CMD_CURSOR + 1] = s[BR_CMD_CURSOR + 2] = 0;                          // every seat's command row (CF/FB97's clear of $2D00..)
   h->iterPh = 0;                                         // this frame is the first head: C1/8120 INC $0027 and C1/106E
   s[BR_GROUP_UPLOAD_REQ] = 0; BT_SCHEDA4(h) = 0; s[BR_SCHED_GROUP] = 0;         // C1/3711 `STZ $E5 / STZ $A4`, the entrance loop's tail
-  h->pendEdges = 0;                                      // clear any intro-window latched edge
 }
 
 // ---- Per-event trace (env CT_BATTLE_TRACE -> stderr, like a --monitor line). Does not affect the engine;
@@ -4036,7 +4036,7 @@ static void battleBootHostReset(CtBattleHost* h) {
   h->fleeStage = 0; h->fleeT = 0; h->fleeExitT = 0; h->actEndByScript = 0; h->actEndRel = 0; h->actScriptEnd = 0; h->actEndHold = 0; h->actCloseWiped = 0; h->actOpenWiped = 0; h->exitDemo = 0; h->exitCd0c = 0;
   h->fxTeardownT = 0; h->fxTeardownLong = 0; h->fxTeardownRuns = 0;
   for (int k = 0; k < 16; k++) { h->palK[k] = -1; h->palKind[k] = 0; }   // the live CGRAM page = the base page
-  h->iterPh = -1; h->iterHead = 0; h->pendEdges = 0; h->navDir = 0; h->navRepeat = 0;   // no iteration yet; nav state
+  h->iterPh = -1; h->iterHead = 0; h->navDir = 0; h->navRepeat = 0;   // no iteration yet; nav state
   h->mashaRelease = 0;                                                 // MASHA alternate press/release toggle
   h->holdBtnPrev = 0; h->menuPassHold = 0; h->pcThinkDelay = 0; h->dispOpenPend = 0;         // the pad latch's CT_HOLDBTN history; no action tail
   h->fxStageAct = -1; h->fxStageNext = 0;                                                    // no action's staging under way
@@ -4338,6 +4338,15 @@ void CtBattleBegin(CtBattleHost* h) {
 // is the actor $95D5. CtBattleTick also runs the HUD's ATB mirror C1/8290 ($AFAB.. -> $99DD.., read by the gauge
 // builder C1/0700) on every path out. The idle-tick cursor walk ($9841, C1/10A9 -> C1/2D9F, C1/333D-3489) is
 // battleIdleWalk. battle_loop.md, battle_facing_engine.md.
+// CF/E510-E589, the tail every path of the upload service falls into: `LDA $A118 / BEQ / DEC $A118 / BNE`, and at 0 group
+// 0's two runs go up (CC:F957 / F95F at X = 0), whatever `$A013`, `$E5` and `$A4` hold. The action's close (C1/41AF) is what
+// starts it: the seats it fells lie down in their own tiles though the fight ends there and no group upload follows.
+static void battleSeatTilesCountdown(CtBattleHost* h) {
+  uint8_t* s = h->mem;
+  if (!s[BR_SEAT_TILES_UPLOAD_COUNT] || --s[BR_SEAT_TILES_UPLOAD_COUNT]) return;
+  battlePcTileUploaded();
+  if (g_ctBattleObjUploadHook) g_ctBattleObjUploadHook(s, 0, -1);
+}
 // battleUploadService -- CF/E3F8-E481, in every NMI: `LDA $A013 / BNE ->E401 / LDA $E5 / BNE ->E404`, the group upload
 // (DMA channel 7 from the CC/F957 tables on $A4) and CF/E477 `INC $A4 / CMP #04 / BNE / STZ $A4`. The only net writer
 // of $A4.
@@ -4345,6 +4354,7 @@ void battleUploadService(CtBattleHost* h) {
   const uint8_t* s = h->mem;
   if (s[BR_ACTION_ACTIVE] || !s[BR_GROUP_UPLOAD_REQ]) {                                   // CF/E3F8-E3FF -> CF/E401 `JMP CF/E481`
     if (!h->ascOn) battleAscPmBlockService(h);                     // CF/E481 (the interpreter's tick runs it while it is on)
+    battleSeatTilesCountdown(h);                                   // CF/E48A `JMP CF/E510`
     return;
   }
   if (BT_SCHEDA4(h) == 0) battlePcTileUploaded();                  // CF/E404-E473: group 0, the seats' tiles
@@ -4354,6 +4364,7 @@ void battleUploadService(CtBattleHost* h) {
   { static int st = -1; if (st < 0) { const char* t = getenv("CT_BATTLE_SCHEDTRACE"); st = (t && *t) ? 1 : 0; }
     if (st && BT_SCHEDA4(h) == 0) fprintf(stderr, "schedwrap f%d A4=0" CT_BATTLE_NL, h->frames); }
   if (!h->ascOn) battleAscPmBlockService(h);                       // CF/E481
+  battleSeatTilesCountdown(h);                                     // CF/E510
 }
 // Frame A of the iteration (see the header above CT_BATTLE_NAV_DELAY): C1/109D's wait has returned. Decided at the frame
 // top from the clock and the holds; the walk dispatch itself runs later in the frame (battleIdleWalk on schedWalk).
@@ -4380,7 +4391,7 @@ int battleSlotStaged(const uint8_t* s, int slot) {
   return s[BR_PRESENT + 3 + slot] != 0;
 }
 
-static int battleTickBody(CtBattleHost* h, int endRequest, int input);
+static int battleTickBody(CtBattleHost* h, int endRequest);
 
 
 // =====================================================================================================================
@@ -5291,9 +5302,9 @@ int CtBattleExitPoll(CtBattleHost* h) {
 }
 
 static void battleOamPrioBefore(const CtBattleHost* h);       // (below, with the mirror)
-int CtBattleTick(CtBattleHost* h, int endRequest, int input) {
+int CtBattleTick(CtBattleHost* h, int endRequest) {
   CtBattlePictureTables(h, 0);                                  // (a compose that did not hand the page back)
-  int r = battleTickBody(h, endRequest, input);
+  int r = battleTickBody(h, endRequest);
   if (h && h->mem) battleTypeStepAfterPass(h);                 // (a frame that left before its pass: the step all the same)
   if (h && h->mem && gDeathSfxN) battleDeathSfxFlush(h);       // (...and a death's post: this frame's, pass or no pass)
   // The head (below) is the main thread's: it runs before the V-IRQ D1/FE97 of the same NMI-to-NMI interval, so a band the
@@ -5558,7 +5569,7 @@ static void battleOamBuildCheck(const CtBattleHost* h) {
   if (path == (const char*)1) { path = getenv("CT_BATTLE_OAMBUILD"); if (path && *path) fo = fopen(path, "wb"); }
   if (!h || !h->mem || gOamOwner != h || !gOamCmpOn) return;
   if (owner != h) { owner = h; builtF = -1; memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); memset(tag, 0, sizeof tag);
-                    tagF = -1; gShipOwner = NULL; gShipF = -1; }
+                    CtFightListBegin(); tagF = -1; gShipOwner = NULL; gShipF = -1; }
   // The mirror is the fight's only once its frame service has run: CD/0C95 dispatches the NMI on `$7E` (CD:0C83 = 09F1,
   // 088D, 088D), which CD:039D sets to 01 at the band's arm (battleBootBandArm), and CD/088D ships the mirror (CD/08B4
   // -> CF/E300) BEFORE it composes (CD/0989-0997 -> CF/E83A). So the arm frame's NMI ships `$0700` as the boot left it --
@@ -5570,7 +5581,7 @@ static void battleOamBuildCheck(const CtBattleHost* h) {
   if (gOamCmpF < battleBootBandArm(h)) { memcpy(img, h->mem + BR_OAM_MIRROR, sizeof img); builtF = gOamCmpF; }
   else if (builtF != gOamCmpF) { CtBattleOamBuild(gOamCmpMem, &gOamCmpHost, img); builtF = gOamCmpF; }
   if (tagF != builtF) {                                          // (what laid each entry: the pieces check's)
-    if (gOamCmpF < battleBootBandArm(h)) memset(tag, 0, sizeof tag);
+    if (gOamCmpF < battleBootBandArm(h)) { memset(tag, 0, sizeof tag); CtFightListBegin(); }
     else if (!gOamCmpHost.composeHeld) memcpy(tag, CtBattleOamBuildTags(), sizeof tag);
     tagF = builtF;
   }
@@ -5580,8 +5591,10 @@ static void battleOamBuildCheck(const CtBattleHost* h) {
     memcpy(img + 0x10, h->mem + BR_FX_CLOUD_OAM_X, 0x40);
     memcpy(img + 0x201, h->mem + BR_OAM_HIGH_TABLE + 1, 4);
     memmove(tag + 20, tag + 4, 108); memset(tag + 4, CT_BOAMTAG_CLOUD, 16);
+    CtFightListCloud();
   }
-  if (CtBattleNmiUploads(h)) { memcpy(gShipImg, img, sizeof img); memcpy(gShipTag, tag, sizeof tag); gShipOwner = h; gShipF = gOamCmpF; }
+  if (CtBattleNmiUploads(h)) { memcpy(gShipImg, img, sizeof img); memcpy(gShipTag, tag, sizeof tag); gShipOwner = h; gShipF = gOamCmpF;
+                                CtFightListShip(); }
   if (!fo) return;
   int32_t f = h->frames | (CtBattleNmiUploads(h) ? 0 : 0x40000000);   // (bit 30: this NMI ships nothing, CF/E300's gates)
   uint8_t fb[4] = { (uint8_t)f, (uint8_t)(f >> 8), (uint8_t)(f >> 16), (uint8_t)(f >> 24) };
@@ -5949,7 +5962,7 @@ static int battleIterAfterSweep(CtBattleHost* h) {
   return 0;
 }
 
-static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
+static int battleTickBody(CtBattleHost* h, int endRequest) {
   int mvDefer = -1;                                               // the frame-B C1/3714 kept for after the menu pass (below)
   if (!h || !h->mem || !h->glb) return 1;
   uint8_t* s = h->mem;
@@ -6058,7 +6071,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   int cfPass = h->frames >= battleBootBandArm(h);              // the bank-CF frame-service pass, from the band's arm on
   battleDemoAbortFrame(h, cfPass);                             // CF/E6D9-E705: the demo battle's button -> RESET
   if (h->resetReq) return 0;                                   //   ...and nothing after the JML runs (the host reboots)
-  battleFleeCounterFrame(h, input, cfPass);                    // CF/E706-E73A: the run-away counter, every pass, !$A013
+  battleFleeCounterFrame(h, cfPass);                           // CF/E706-E73A: the run-away counter, every pass, !$A013
   if (cfPass) {                                                // the same pass:
     battleRebuildReqFrame(h);                                  //   CF/E73B-E745: $9931 -> the $993A rebuild request
     battlePulseFrame(h);                                       //   CF/E5AA-E5DB: $A4EF -> the bracket's grey
@@ -6135,8 +6148,12 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // ...and the same while the dead-flag sweep waits in CD/01B3 for a lifeline revive's message (battleLifelineMsgTick):
   // only the frame service above and C1/10E3's menu pass run. On its last frame the sweep goes on and, when the iteration
   // was its caller (C1/8130), the iteration with it -- from C1/8133 on, below.
+  // Every message's dwell takes Confirm from the held copy (CD/01F2 `LDA $F8 / BPL`, $00F8 bit 7), not a new press: this
+  // frame's $F8 as CD/0348 latched it into $CC99 (battlePadLatch), whatever drives the pad. CT_BATTLE_MASHA counts as
+  // held (a continuous masher; its toggle is tick-level).
+  const int confirm = (s[BR_PAD_HELD] & CT_PAD_CONFIRM) != 0 || masha;
   if (h->llMsgT >= 0) {
-    int r = battleLifelineMsgTick(h, ((input & CT_BIN_AH) != 0) || masha);
+    int r = battleLifelineMsgTick(h, confirm);
     if (r != 2) return 0;
     h->iterHead = 1;                                           // (this frame is the iteration's, its head closes it)
     return battleIterAfterSweep(h);
@@ -6144,7 +6161,7 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
   // ...and while a PC tech's command waits in CD/01B3 for the charm's message (C1/BC21, battleCmdMsgBC21): on its last
   // frame the command's close runs, and the next head with it.
   if (h->cmdMsgT >= 0) {
-    if (!battleCmdMsgTick(h, ((input & CT_BIN_AH) != 0) || masha)) return 0;
+    if (!battleCmdMsgTick(h, confirm)) return 0;
     if (!battleDeathHold(h)) battleReactiveCounterTick(h, 1);     // the close's counter loop (C1/8671), as at any close
     if (h->llSeat < 0 && !battleCounterPhase(h) && !gEarlyScan) { // (a lifeline revive in the tail: battleLifelineResume's head)
       h->iterPh = 0; s[BR_GROUP_UPLOAD_REQ] = 0; battleIterHead(h);            // the handler returns: the next head (C1/83AE JMP C1/8120)
@@ -6270,10 +6287,8 @@ static int battleTickBody(CtBattleHost* h, int endRequest, int input) {
     BT_MV_FLUSH(); return battleFleeStageTick(h);
   }
   // The results message machine (CD/01B3), paced per render frame here beside victoryHold, because CD/3E75 spins on the
-  // NMI's $CA20 and not on the $993A logic tick. The dwell's A gate is the ROM's held copy ($00F8 bit 7, CD/01F2
-  // `LDA $F8 / BPL`), not an edge: this frame's $F8 as CD/0348 latched it into $CC99 (battlePadLatch), whatever drives
-  // the pad. CT_BATTLE_MASHA counts as held (a continuous masher; its toggle is tick-level).
-  if (h->victoryHold > 0) battleResultsTick(h, (s[BR_PAD_HELD] & 0x80) != 0 || masha);
+  // NMI's $CA20 and not on the $993A logic tick.
+  if (h->victoryHold > 0) battleResultsTick(h, confirm);
 
   // ===== $A013 action freeze (battle_loop.md addendum sec. E-H and part 2). While an action animates ($A013 = 1) the
   // ROM's action routine C1/4090 owns the frame: CF/E745 does not run, $993A is never produced and the battle tick
@@ -6380,7 +6395,7 @@ int CtBattleRun(CtBattleHost* h) {
   CtBattleBegin(h);
   for (;;) {
     int req = h->frame ? h->frame(h->ctx) : 0;
-    int done = CtBattleTick(h, req, 0);
+    int done = CtBattleTick(h, req);
     // Under the rule (the sink's frameSpc, installed only then) a headless fight runs inside one host frame, but its SPC
     // runs a frame per battle frame like the game's: the slice after the tick, as the host loop runs it.
     if (gBattleSndOn && gBattleSnd.frameSpc) gBattleSnd.frameSpc(gBattleSnd.ctx);

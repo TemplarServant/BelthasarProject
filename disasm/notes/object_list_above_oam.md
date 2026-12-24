@@ -144,14 +144,15 @@ replace `CtFrameObjs`; an entry's `owner`, `sheet`, `frame` and `unit` become a 
 | Step | What moves | Proof, with the checks that exist |
 |---|---|---|
 | 1. Record the field's list; a debug check rebuilds the mirror from it. **In** (2026-12-23), sec. 6 | nothing reads it | the new checks `field-draw-list-*` (sec. 3 item 1's comparison, on the port's own pass, every frame); `sweepdraw-b271-gate`, `sweepstage2-oam-copy`, `field-oam-party-walk-game-vs-cartridge`, `vmdiff-oam-lockstep` unchanged |
-| 2. The field's identity from the list: the tag table goes; `fieldHdDecide` and `CT_IDCHECK` take a figure as one record and its entries as a range | who an entry belongs to | `field-sprite-ids-*` (4), `field-hd-art-*` (3), `art-pack-lands-pixel-by-pixel`, `art-pack-own-colours-*`, `field-motion-owners-explain-the-attract-motion`, `field-native-frames-between-*`; `tools/port_ab.py` over the attract, 0 differ |
-| 3. The fight's builder records its list; the pieces take their entries by (combatant, kind, position in the run) instead of by place | the matching at field_bpieces_oam.c:187 | `battle-pieces-vs-built-oam-through-vram-and-cgram`, `battle-pieces-marle-heal-*`, `battle-pieces-roly-dissolve-*`, `battle-oam-builder-on-the-cartridges-wram-vs-oracle`, `battle-motion-owners-explain-the-fight`; `CT_BATTLE_PIECES_SRCTRACE=1`: the same pieces switched, none kept that was not |
-| 4. "Does the ROM draw this one?" from the list, for the widescreen's sides | src/field_flow.c:359 | `wide-side-object-keeps-its-halves-priorities`, `wide-side-scenes-*` (4), `wide-side-colours` |
+| 2. **In** (2026-12-23), sec. 9. The field's identity from the list: the tag table goes; `fieldHdDecide` and `CT_IDCHECK` take a figure as one record and its entries as a range | who an entry belongs to | `field-sprite-ids-*` (4), `field-hd-art-*` (3), `art-pack-lands-pixel-by-pixel`, `art-pack-own-colours-*`, `field-motion-owners-explain-the-attract-motion`, `field-native-frames-between-*`; `tools/port_ab.py` over the attract, 0 differ |
+| 3. The fight's builder records its list; the pieces take their entries by (combatant, kind, position in the run) instead of by place. **In** (2026-12-23), sec. 8 | the matching at field_bpieces_oam.c:187 | `battle-pieces-vs-built-oam-through-vram-and-cgram`, `battle-pieces-marle-heal-*`, `battle-pieces-roly-dissolve-*`, `battle-oam-builder-on-the-cartridges-wram-vs-oracle`, `battle-motion-owners-explain-the-fight`; `CT_BATTLE_PIECES_SRCTRACE=1`: the same pieces switched, none kept that was not |
+| 4. **In** (2026-12-23), sec. 10. "Does the ROM draw this one?" from the list, for the widescreen's sides | `romList` in `fieldWideLatchFrame` | `wide-side-object-keeps-its-halves-priorities`, `wide-side-scenes-*` (4), `wide-side-colours` |
 
 Each is one PR and leaves the picture as it is. Step 1 can go first and alone; 2 and 3 do not depend on each other. Step 4 is
 last because `fm->order` also decides the lead's animation and the occluders: only the question above moves, not the array.
-HYPOTHESIS, to measure in step 4: that the list and `fm->order` name the same objects on every frame. The order is taken from
-the draw list, but the refusals are not in it, so on a refused frame they should differ.
+Measured in step 4 (sec. 10): the list and `fm->order` do not name the same objects on every frame, but the refusals are not where
+they part. This survey expected them to be, and they are not: the draw gate (field_frames.c, "THE DRAW GATE") already leaves out of
+`fm->order` whoever has `$1B00,X` bit 7 clear, and a refused object is one of those. Only the lead is not gated; no run met him refused.
 
 What it opens, and nothing does today: a figure drawn from art larger than its 16x16 units (P6) needs the object's own place and
 its whole frame, `sx / sy`, `sheet`, `frame`. The entries give them only when every piece is on screen.
@@ -230,12 +231,191 @@ a cell off the picture (x -134, y 236; x -247) that the painter does not record,
 The figure itself (`first`, `count`) also comes from the list; that branch finds it by looking for runs of one sheet and frame
 with the units counting down.
 
+The afterimage and the status icon, which no fight above drew, are in sec. 8's runs.
+
+## 8. Step 3: the fight's list (2026-12-23)
+
+`src/fight_list.c`. `CtBattleOamBuild` begins the list where it parks the mirror and records a run at each of its copy loops:
+the combatant, the kind (the tag's), which of its runs of that kind, the first entry and the count. The run number is an effect
+object's row of the matrix `$A3DF` (a combatant can hold several) or an afterimage's copy (four, the newest first). battle.c, which keeps
+the image, moves the list with it: 16 on under a cloud, and shipped when the NMI ships.
+
+The painter says what each piece is in the same words (`CtBattlePieceKeys`, an array beside the pieces, like their classes: neither
+`CtFramePiece` nor the compose changed). The place in the run is the ROM loop's own number: the cell of an effect's frame, the
+unit of a PC's or an enemy's layout, the digit's column of the row of four (the builder does not lay the leading blanks; MISS is columns
+2 and 3).
+
+`CT_FIGHTLISTCHECK=1` compares, piece by piece, the entry the list names with the one found by place; it also reads the list
+against the builder's tags and looks for a shown entry no run covers.
+
+| run (tools/fight_list_check.py) | pictures | pieces | another entry | what it brings |
+|---|---|---|---|---|
+| the attract demo's three fights | 1,570 | 53,180 | 0 | 464 pieces of afterimage, 4,096 of the cloud |
+| the Dragon Tank (scene 01C), its whole fight | 5,386 | 221,934 | 0 | effect cells off the picture |
+| the nuns, every hit putting to sleep | 2,562 | 64,552 | 0 | 1,571 status icons |
+| `l1df_lost`, A pressed | 2,457 | 82,875 | 0 | 288 pieces of afterimage, bracket and hand |
+| `forest_wait_ambush_active`, A pressed | 1,370 | 19,130 | 0 | a corpse's dissolve |
+| `m81_nuns_lake`, A pressed | 3,562 | 82,486 | 0 | |
+
+No piece was missing from the list, no run held an entry another had laid, and no shown entry was outside it.
+
+An effect cell counted among the painted ones, without its number, names the wrong entry for 24 pieces on 12 pictures of the
+Dragon Tank's fight and for none in the attract: sec. 7's legs 26 and 35, met here from a recipe.
+
+### 8.1 The switch
+
+`CtBattlePiecesFromOam` takes a piece's entry from the list. The search by place is left in `CT_FIGHTLISTCHECK` alone. A piece the list
+does not name keeps the painter's pixels, as one with no entry at its place did: none on any run above. `frame` is still the
+tile upload's (sec. 7): the painter sets it as before.
+
+Against the build before the list: `tools/port_ab.py` over the attract, 4,546 pictures, 0 differ; with `--mods`, 601
+pictures, 0 differ; the `CT_BATTLE_PIECES_SRCTRACE=1` lines (which pieces are switched, which kept) are the same byte for byte on
+the attract, the Dragon Tank, `forest_wait_ambush_active`, `m81_nuns_lake` with and without the forced sleep, and `l1df_lost`.
+
+**The status icon's tiles.** It stays the painter's (battle_oam_build.md sec. 8: not measured, for want of a fight that draws one).
+The nuns' fight with every hit putting to sleep draws them: with `CT_BATTLE_PIECES_OAMALL=1`, 409 icons on 1,562 pictures, 0 with a
+pixel, a colour, a palette or a priority unlike the painter's. So its names are in the image. Switched in sec. 8.2.
+
+### 8.2 The status icon from the image
+
+The icon was the last kind of a fight's sprite whose tiles and colours were not its OAM entry's (src/field_bpieces_oam.c
+painterOnly; the port's own fallback hurt flash, which no OAM attribute carries, stays). It is now.
+
+**When its tiles are shipped.** The names of CC/F6D4's records are 1A0-1CF, 16x16: tiles 1A0-1DF, VRAM words $1A00-$1DFF.
+CC/EE8C-EECB, in the boot's `JSL CC/ED87`, copies `$D1:3900` x $800 to $7E:3100-$38FF; the boot NMI's step 3 (CC/E1B0) ships
+`$7E:2D00` x $0C00 to word $1800, so $7E:3100 lands on $1A00. That is every fight's boot, before its first main-loop
+iteration, and an icon is armed only by that loop (C1/308C). No later upload of a fight reaches those words: CD/3ED2's callers
+ship to CE:F17C ($0080-$0A80, a corpse, $1000 bytes at most), CD/0460 and CE:EFF2 ($5000 up), CD:1308 ($0C00-$1600, $200
+words each: up to $17FF), CD/0FFD ($7C00) and, through CD/3ECE, D1/ED49 ($2000) and D1/EDC5 ($6800); the pose uploads of
+bank CF go to CC:F967's words ($0080-$0D00), its others to the strip's.
+
+MEASURED on the rule's cartridge (`--peek`, the VRAM after the run) against the 64 tiles of `$D1:3900`: 62 unlike before the
+boot, 0 unlike after it -- the forest's Hetakes at f240, f300 and f840, GATO's fight at f900.
+
+**Who can have one.** C1/2F97 is the one routine that turns a status into an icon state (`$A441`), and its two callers
+(C1/2E28, C1/3067) run for the three seats. An enemy has none: GATO's status bytes written the same way leave `$A441 + 6` at FF.
+
+**Measured** (tools/status_icon_cmp.py: GATO's fight, the status bytes of Crono and Marle written on both sides on the same
+frame, a new one every 40 frames, so each changes into the next): the seven statuses that have an icon, all 14 of its names.
+462 icons from the OAM, 0 with a pixel, a colour, a palette or a priority unlike the painter's; 210 of 210 pictures of
+f590-f799 the cartridge's. Pinned: fight-status-icons-from-the-oam-vs-rule-cartridge.
+
+**Found on the way, not changed here.** Icon state 3 (block +0x21 / +0x26 bit 7) also repaints two colours of the seat's
+palette row: C1/3107-313D copies 24 bytes `$2102,Y` -> `$2302,Y` and stores CC:F77B-F77E (`7F25 5604`) at `$2306,Y`. The port
+does not (battle_status_render.md: "not modelled"), before this change or after: from the frame that status shows, Marle's
+sleeves differ, 42 px (f809 on), 206 with Crono's too (f870 on). Written alone at f600 on Marle, 554 px on f610-f660, over
+Crono too, the same count with the build before; why it is more there was not looked for.
+
 ## Not measured
 
-- Step 3 on the afterimage and on the status icon: no fight above drew one. Nor on the route's legs after 41, nor on GATO's six
-  cases of tools/battle_pieces_cmp.py.
+- The list on the route's legs after 41, and on GATO's six cases of tools/battle_pieces_cmp.py.
 
 - An overflow of a run on the cartridge: none was met, so what it draws is read from the listing only.
 - The fight's cursor past entry 127 (`$902D / $8E2D` past `$200`): the most seen on screen was 51 entries, the highest index 55.
 - The route past leg 103, whose states this clone does not have, and the middle of the legs before it (only their first frames
   were counted).
+
+## 9. Step 2: the ids come from the list
+
+The tag table (`CtFieldOamTag`) is gone. `CtFieldDraw` also says whose sheet the records show (`by`) and the first entry's unit;
+`fieldFrameObjsFill` gives each entry its ids from there and lists the figures (`CtFrameObjs.fig`: object, sheet, a run of
+entries), which `fieldHdDecide` and `CT_IDCHECK` walk. A fight and the overworld have none.
+
+Three faults of the ids went with it (review_406_407_409_410.md, 407-1, 407-2, 407-4 to 407-6). None reaches the vanilla picture.
+
+- **The writer is known by the record, not by the object.** Every 8-byte record at $7F:4802 / 4BC2 carries the object that
+  wrote it last, its frame and the piece (move.c `g_ctRecord`); the copy C0/B309 takes one writer's whole run of pieces, or says
+  that nobody knows. Scene 0x145: a 12-piece sprite's records run over the next two sets. `CT_IDCHECK`, `--play 'w:20;u:120;w:100'`:
+  every enemy figure agrees; the review had 559 of 1168.
+- **A snapshot's load (F9) and a WRAM seed** clear the list and work the records out again from the image
+  (`CtObjRecordsFromImage`): the frame each object committed, but one between its commit and its last staging visit (`$1B00,X`),
+  whose records are said to be nobody's until its template comes. Scene 0x82, F5 at f60 and F9 at f120: the review had 120 of
+  261 party figures; all agree.
+- **A chip's bit 15 flips nothing** (`ctSheetUnitPixels`, and the composer of src/scene.c that draws the figures past the view).
+  The drain tests `BIT #4000` alone (C0/CC5F and 14 other places). Frog's walk shows such frames (sheet 4,
+  frames 29, 30, 33): scene 0x84 with him in front (`CT_CARRYPARTY=4,128,128`), `--play 'w:20;d:120'`: 161 of 161 figures agree,
+  149 with the flip. The review's case (playthrough leg 26 from f4692) proves nothing here: the same with the flip and without.
+
+What a loaded image does not say: which of two objects in one slot wrote the records last. The one with the higher number is taken,
+until the next template. Scene 0xE2, F5 at f73 and F9 at f200 (`tools/field_ids_f9.py 226 w:700 73 200`): 1,853 of 2,021 enemy
+figures agree (1,769 with the tag table); f30 / f61: 1,585 of 1,593 (1,589). An art pack is not misled: it compares the pixels
+first (`hdIsUnit`) and leaves the ROM's figure.
+
+Measured: the attract to f9000, 24,750 figures (6,880 of them in fights), all agree; the 512 locations' first 120 frames, all agree.
+
+## 10. Step 4: what the ROM draws, for the widescreen's sides (2026-12-23)
+
+The sides (a mod) draw the objects the ROM does not. They keep one they drew on the frame before while the ROM does not draw it
+yet, and they never draw one beside the ROM's own. That question was answered from `fm->order`, the port's paint order; it is
+now `CtFieldDrawn(obj)`: the last pass copied the object's records. `fm->order` still decides the lead's animation and the
+occluders. No vanilla run asks.
+
+**Where the two answers part.** The attract (8,353 field frames, 794 with a difference) and the 512 locations' first 301
+frames (150,797, 15,749 with one: 63 of the 512, which play in 66 locations):
+
+| | object-frames | where | who is right |
+|---|---|---|---|
+| refused by C0/B701 | 0 | 55 refusals in the attract, none in the 512 | the same answer, see below |
+| an occluder (priority 0 or 1: `fm->sten`) in the list | 19,877, and 4 in the attract (0AD) | 41 locations | left out, as before: see below |
+| the lead with `$0197` = 80 | 2,357 | 059 105 15A 15C 15E 1B4 1C8 1CB 1D3 1DC 1ED 1EE | the list |
+| the lead, the list empty | 1,967, and 370 in the attract | 01C 030 04C 04D 04E 07F 0BA 0CC 0CD 0EF 1D3 1DA 1DD 1F6 | the list |
+| a list of the room before | 962, all in the attract | the black screens before 112 and 1B1 | neither: it had to go |
+
+- **The refusals.** C0/B701 refuses (SEC) an object of class 0, 1 or 2 whose staging is not complete and whose `$1B00,X` has bit 7
+  clear: the latch C0/A88D zeroes the counter (A8FD), and the arm that draws sets the bit (B729, B74E, B775). The port's paint order
+  already leaves out every such object but the lead (field_frames.c, "THE DRAW GATE"; class 3 passes ahead of it and is never refused,
+  B785). So the expected difference (sec. 4) does not exist for them. A refused lead would be one: the paint order does not gate
+  him, the list says no. None was met.
+- **The lead is an ordinary object of the walk.** C0/B2A5-B2C2 follows `$0E00,Y` and `$0E81,X` and calls C0/B309 for each; it
+  never reads `$0197`. The objects are linked by class: C0/A870-A881, the party's arm, is `AAFD / A88D / C98A / A98A / AB45 /
+  A9CD` for any `$1100,X` below 3. Between C0/A7E9 and C0/B310 `$0197` is read at A858 alone, and a negative one only skips the party tail's
+  second relink, which moves the lead to the head of its band. So with `$0197` = 80 a party member in the window is linked, walked and drawn, and `fm->order`,
+  which has no lead then (`CtScenePlayerLoaded`), was wrong.
+- **An empty list draws nobody.** With every head at 80, C0/B2AB branches past C0/B309 for all 64 buckets: a lead outside the
+  window was unlinked by C0/A921 (`JSR C0/A98A`). `fieldFrameLegsFrame` drops who is not in the list only when the paint order
+  has two or more, so a lead alone stayed.
+
+**The occluders stay out, as before.** The ROM does draw them, so the list has them; the sides treat them as not the ROM's. What
+following the list there would do is change the mod's behaviour, with no case that asks for it: with the list alone as the answer the
+attract's 5,746 pictures in 16:9 and 37,926 of 126 of the 512 (the 63 with a difference among them) did not change. A possibility, not
+taken. The locations where it could show: 002 008 012 024 02C 046 050 053 055 061 062 071 076 081 083 0A1 0C8 0C9 0CB 0E3
+0EB 0F6 107 108 10D 121 133 137 13F 149 14F 15F 165 191 196 197 198 19B 19C 19E 1BF.
+
+**A list may not outlive its page.** The list is the port's, outside the WRAM, so whatever wipes the page `$0E00-$0EFF` has to empty
+it too. C0/56B0 (a room's load), C0/286C (the menu's reload, through the same `CtObjSceneInit`) and a snapshot's load did. Two more wipe it, and the last room's objects went on answering:
+
+- `$7E:3063`, the opening of every `JML $C3:0000`: a DMA clears `$0900-$1DFF` (with bit 7 of `$0384`, `$0920-$1DFF`). 546 frames
+  of the attract's 12,165 (`--selftest`, 14,000 frames), the 962 object-frames above.
+- C0/000E, the cold reset: `$0700-$EFFF`. One frame.
+
+The frame's sprite part (`fieldFrameObjsFill`) reads the same list, so under a sequence it carried the old room's figures, all
+hidden; it now has none (`field-sprite-ids-name-the-live-tiles`: 364 hidden figures over 91 frames before, 0 now).
+
+Both now call `CtDrawListClear`. **Until the first pass after that the answer is: the ROM draws nobody**, for every object. It
+cannot make the sides keep someone of the room before: a load clears `sideShown`, and under a sequence the objects' own cells are
+zero (`$1A81,X` = 0: not shown). From the commit C0/0C9A to the load, a frame or two at black, `$0100` already names the new room
+while the page, the objects and the OAM are still the old one's, in the ROM too; the list answers for those objects, and the
+load empties it.
+
+`CT_DRAWLISTASK=1` walks the page as C0/B2A5-B2C2 does, once a field frame, and compares it with the list, object by object: 0 of the
+attract's 12,165 frames, 0 on the
+first 101 frames of the 512 locations (50,930 frames, 141,081 objects), 0 on the playthrough's legs 01-29 (their first
+3,500 frames: rooms, fights and the way back, menus, the overworld), 0 on five soft resets (the field, the overworld, a fight,
+a menu, a shop). Checks `field-draw-list-answers-for-no-room-but-its-own` and `field-draw-list-is-empty-after-a-cold-reset`, three planted
+faults: each of the three new calls taken out.
+
+**The pictures did not change.** The step-2 build against this one, every picture compared byte for byte:
+
+| what ran | picture | pictures | differ |
+|---|---|---|---|
+| the attract, no mods (`tools/port_ab.py`) | 256 | 4,546 | 0 |
+| the attract | 16:9 | 11,492 | 0 |
+| the 512 locations, 101 frames each | 16:9 | 51,803 | 0 |
+| the 57 scenes where the old and the new answer had been counted apart, 301 each | 16:9 | 17,157 | 0 |
+| the playthrough's legs 01-29, up to 3,500 frames each | 16:9 | every frame shot | 0 |
+
+So the cases counted above are real answers that no picture of these runs shows.
+
+**Not measured here.** `wide-side-scenes-*`, `wide-side-colours` and `wide-side-light` need the playthrough's later states: of the first only `bird`
+ran in this clone, of the others nothing. `bridge`, `ledge`, `arrest`, `cave`, `bones` and `visit` are the ones
+where a scene of the mod asks the question, so where the change can show.

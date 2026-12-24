@@ -124,36 +124,8 @@ void fieldPokeList(int frameNo) {
 // main()'s frame loop, the block under `if (fm->battlePhase)`: moved out unchanged (D8).
 void fieldBattleFrame(FieldMain* fm) {
   // A battle frame: the field is frozen above, the compose still runs below. Advance the live host one module frame;
-  // battleEndReq = F8 (C1/8357, controller 2's debug instant-end). A is the command edge; a route's raw pad (the
-  // walkscript's `H` token) reaches the fight too, the letter tokens stay field-only.
-  const uint16_t bkp = (uint16_t)(fieldKeyPad() | fm->wsMask);
-  int aHeld = (bkp & PAD_A) ? 1 : 0;
-  int uHeld = (bkp & PAD_UP) ? 1 : 0, dHeld = (bkp & PAD_DOWN) ? 1 : 0;
-  int lHeld = (bkp & PAD_LEFT) ? 1 : 0, rHeld = (bkp & PAD_RIGHT) ? 1 : 0;   // T3.1 target nav
-  int bHeld = (bkp & PAD_B) ? 1 : 0;   // B (target-select cancel)
-  // L and R held: the run-away counter (battle.c battleFleeCounterFrame, CF/E70B `LDA $4218 / AND #30 /
-  // CMP #30`). Interactive: the pad's L and R (fieldKeyPad: D and C) held together. The
-  // headless hook is CT_HOLDBTN (L = 0x20, R = 0x10 in the $00F2 layout), read inside the tick.
-  int lrHeld = ((bkp & (PAD_L | PAD_R)) == (PAD_L | PAD_R)) ? 1 : 0;
-  // A/Up/Down are read as level state (GetKeyboardState), so SDL key-repeat cannot inject extra edges;
-  // the rising-edge detect below is the only edge source. The A that triggered the battle can still be
-  // down as combat opens, so the command edge waits until A has been released once since entry (else
-  // the held confirm would pick the first command at once). The ROM's $00F6 also fires on a fresh press.
-  if (!aHeld) fm->battleAReleased = 1;
-  int aEdge = aHeld && !fm->prevBattleA && fm->battleAReleased; fm->prevBattleA = aHeld;   // A command edge (gated)
-  int uEdge = uHeld && !fm->prevBattleU; fm->prevBattleU = uHeld;   // Up/Down menu-nav edges (sec. B); the field input
-  int dEdge = dHeld && !fm->prevBattleD; fm->prevBattleD = dHeld;   //   pipeline is frozen in battle (no double-use).
-  int lEdge = lHeld && !fm->prevBattleL; fm->prevBattleL = lHeld;   // Left/Right target-select nav edges (T3.1;
-  int rEdge = rHeld && !fm->prevBattleR; fm->prevBattleR = rHeld;   //   battle.c consumes these only in target-select)
-  int bEdge = bHeld && !fm->prevBattleB; fm->prevBattleB = bHeld;   // B edge -> target-select cancel (P5.1)
-  int binp = (aEdge ? CT_BIN_A : 0) | (bEdge ? CT_BIN_B : 0) | (uEdge ? CT_BIN_UP : 0) | (dEdge ? CT_BIN_DOWN : 0)
-           | (uHeld ? CT_BIN_UPH : 0) | (dHeld ? CT_BIN_DNH : 0)
-           | (lEdge ? CT_BIN_LEFT : 0) | (rEdge ? CT_BIN_RIGHT : 0)
-           // A held (level, not gated by battleAReleased): the victory results dwell reads the ROM's
-           // held copy $00F8 bit 7 (CD/01F2 `LDA $F8 / BPL`), not the $00F6 edge. It is the one battle
-           // input taken from the level state; every command still comes off aEdge.
-           | (aHeld ? CT_BIN_AH : 0)
-           | (lrHeld ? CT_BIN_LRH : 0);                  // L+R level: the run-away counter's only input
+  // battleEndReq = F8 (C1/8357, controller 2's debug instant-end). The fight takes the pad as the auto-read register
+  // holds it, and decodes it through the button map (battle.c battlePadLatch).
   { static int wsLead = -1; if (wsLead < 0) { const char* e = getenv("CT_WS_BATTLE_LEAD"); wsLead = (e && *e == '1'); }
     fm->liveHost.joyAutoRead = (wsLead && fm->walkScript) ? g_padNow : g_padAutoRead; }   // CF/E6E0 reads $4218/$4219 itself
   // CD/0900 in the battle's NMI, which runs before this frame's main loop: `LDA $CD02 / BEQ ->0922` -- with $CD02
@@ -214,7 +186,7 @@ void fieldBattleFrame(FieldMain* fm) {
       fm->battleResolved = 1;                              // post-victory return probe marker (STEP 6 check)
     }
   } else if (fm->battleExitPoll ? (CtBattleTailFrame(&fm->liveHost, 0), CtBattleExitPoll(&fm->liveHost))   // CD/042B-0438 (DB = $7E)
-                            : (CtBattleTick(&fm->liveHost, fm->battleEndReq, binp) && (fm->battleExitPoll = 1) && 0)) {
+                            : (CtBattleTick(&fm->liveHost, fm->battleEndReq) && (fm->battleExitPoll = 1) && 0)) {
     // The module's last frame (CD/0418-0428) hands over to CD/044A's waits: from the next frame D1/F4C0 is the NMI
     // (CtBattleTailFrame) and the poll runs after it; on the frame it lets go, CD/043E `JSL C0/000B` -- the chain.
     fm->battleExitPoll = 0;
@@ -605,7 +577,7 @@ void fieldPlayScriptFrame(FieldMain* fm) {
         }
       }
     } else if (op == 'a') {
-      if ((stepFrames % 8) == 1) fm->talkPressed = 1;
+      if ((stepFrames % 8) == 1) fm->wsA = 1;
       if (stepFrames >= argn * 8) { fprintf(stderr, "play: f%d a x%d done\n", fm->frameNo, argn); st = 0; }
     } else if (op == 'w') {
       if (stepFrames >= argn) { st = 0; }
@@ -617,7 +589,7 @@ void fieldPlayScriptFrame(FieldMain* fm) {
       // b = B (backspace/cancel), s = Start (accept), m = X (open the menu). One press, on the step's first
       // frame; the step then burns its remaining frames, so `b:1; b:1; b:1` is three presses on three
       // consecutive frames, as a throttle test needs ('a' spaces its presses by 8).
-      if (stepFrames == 1) { if (op == 'b') fm->wsB = 1; else if (op == 's') fm->wsStart = 1; else fm->wsMenu = 1; }
+      if (stepFrames == 1) { if (op == 'b') fm->wsB = 1; else if (op == 's') fm->wsStart = 1; else fm->wsX = 1; }
       if (stepFrames >= argn) st = 0;
     } else { fprintf(stderr, "play: f%d UNKNOWN step '%c' -- script stopped\n", fm->frameNo, op); done = 1; }
   }
@@ -727,6 +699,7 @@ void fieldSelftestEnd(FieldMain* fm, const CtFrameWindows* fw) {
   int tbT = 0, tbI = 0, tb = fm->f.vm ? CtSceneTextbox(fm->f.vm, &tbT, &tbI) : 0;
   if (tb && CtSceneTextboxUnparking(fm->f.vm)) tb = 0;
   int tbc = fm->f.vm ? CtSceneTextboxChoice(fm->f.vm) : 0;
+  if (fm->f.sd) CtMapCanvasNeedAll();
   int prc = 0; if (fm->f.prio) for (size_t i = 0; i < (size_t)fm->f.W * fm->f.H; i++) prc += fm->f.prio[i];
   // The lead's OAM priority as the player render draws it: its stored pair $0C00/$0C01 (the foot-tile rule is the
   // fallback without a scene).
@@ -855,10 +828,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
     if (fm->seqHold > 0) { if (--fm->seqHold == 0) raceSndDeferredFlush(CtWramSys(fieldWram())); }   // still inside C3:0000's opening: no NMI
     else if (!fm->raceEnded) {
       raceSndDeferredFlush(CtWramSys(fieldWram()));   // (an opening with no hold: before the first NMI)
-      static const uint16_t map[12] = { 0x8000, 0x4000, 0x2000, 0x1000, 0x0800, 0x0400, 0x0200, 0x0100,
-                                        0x0080, 0x0040, 0x0020, 0x0010 };
-      uint16_t joy = 0;
-      for (int b = 0; b < 12; b++) if (fm->padSerial & (1u << b)) joy |= map[b];
+      const uint16_t joy = CtJoypadPort(fm->padSerial);
       CtRaceIo rio = raceIoFor(CtWramSys(fieldWram())); rio.pic = &g_stagePic;
       // A post this NMI makes meets the race's own HDMA on the beam (the win's fanfare crosses twenty frames of it).
       if (g_ruleAudio && g_fieldAudio) {
@@ -887,10 +857,7 @@ void fieldSeqFrame(FieldMain* fm, Field* fq, uint8_t* fb) {
                        if (fm->endOn == 6) memcpy(fb, g_e5Hold, sizeof g_e5Hold); }   // (entry 5's: the room stays on)
     else if (!fm->endEnded) {
       raceSndDeferredFlush(CtWramSys(fieldWram()));   // (an opening with no hold: before the first NMI)
-      static const uint16_t map[12] = { 0x8000, 0x4000, 0x2000, 0x1000, 0x0800, 0x0400, 0x0200, 0x0100,
-                                        0x0080, 0x0040, 0x0020, 0x0010 };
-      uint16_t joy = 0;
-      for (int b = 0; b < 12; b++) if (fm->padSerial & (1u << b)) joy |= map[b];
+      const uint16_t joy = CtJoypadPort(fm->padSerial);
       CtRaceIo rio = raceIoFor(CtWramSys(fieldWram()));
       int stagePic = (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId));
       if (stagePic) rio.pic = &g_stagePic;                      // entries 3, 4, 7, 6, 5 and the ending's 11 / 14 / 15

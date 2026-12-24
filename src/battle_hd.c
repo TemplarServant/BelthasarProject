@@ -132,12 +132,3 @@ void battleHdFrame(CtHdFrame* h, CtFramePieces* fp, int under, const CtFrameObjs
   hdArena(h, ar, bare, lowest);
   for (int j = 0; j < n; j++) { h->s[j].x = (int16_t)(h->s[j].x + ar->x); h->s[j].y = (int16_t)(h->s[j].y + ar->raise); }
 }
-
-void battleHdSettle(const CtHdFrame* h, const uint8_t* fb, uint8_t* pic, int x0) {
-  if (!h || !h->live) return;
-  for (int j = 0; j < h->n; j++)
-    for (int i = 0; h->s[j].hd && i < 256; i++) {
-      const int x = h->s[j].x - x0 + (i & 15), y = h->s[j].y + (i >> 4);
-      if (h->s[j].vis[i] && (unsigned)x < CAMW && (unsigned)y < CAMH) memcpy(pic + (y * CAMW + x) * 3, fb + (y * CAMW + x) * 3, 3);
-    }
-}

@@ -163,11 +163,9 @@ void fieldWalkScriptFrame(FieldMain* fm) {
   // scan from the start finds it, and a frame number that goes back restarts it) -- a route of 3.4 M frames and
   // 10^5 tokens rescanned from its start every frame cost O(frames x tokens).
   static const char* wsCurBase = NULL; static const char* wsCurP = NULL; static int wsCurAt = 0;
-  static unsigned wsCurPrevHm = 0;                     // the keys the token before the cached one held
-  if (wsCurBase != fm->walkScript || fm->frameNo < wsCurAt) { wsCurBase = fm->walkScript; wsCurP = fm->walkScript; wsCurAt = 0; wsCurPrevHm = 0; }
+  if (wsCurBase != fm->walkScript || fm->frameNo < wsCurAt) { wsCurBase = fm->walkScript; wsCurP = fm->walkScript; wsCurAt = 0; }
   const char* p = wsCurP;
   int at = wsCurAt;
-  unsigned prevHm = wsCurPrevHm;
   while (*p) {
     const char* tokP = p;
     char c = *p++;
@@ -176,45 +174,33 @@ void fieldWalkScriptFrame(FieldMain* fm) {
     if (*p == ':') p++;
     int n = (int)strtol(p, (char**)&p, 10);
     if (fm->frameNo >= at && fm->frameNo < at + n) {
-      wsCurP = tokP; wsCurAt = at; wsCurPrevHm = prevHm;
+      wsCurP = tokP; wsCurAt = at;
       if (c == 'H') {
-        // A held key's edge is a key the token before did not hold, as the cartridge's pad reads it: the route's
-        // `100:2,100:2` is A held four frames, one press (the --walkfile parser above, the same rule). MEASURED,
-        // playthrough leg 17 (the queen's room): the second token's A was a second press in the port, which probed
-        // obj 21 while the box was still closing (f2891) -- the cartridge activates it only on the next real A (f2931).
-        unsigned nb = fm->frameNo == at ? (hm & ~prevHm) : 0;
+        // The word itself: what is new in it is the pad latch's business (C2/8527), so `100:2,100:2` is A held four
+        // frames, one press, as on the cartridge.
         fm->wsMask = (uint16_t)hm;
         if (hm & 0x080) fm->wsDx = 1; else if (hm & 0x040) fm->wsDx = -1;
         if (hm & 0x020) fm->wsDy = 1; else if (hm & 0x010) fm->wsDy = -1;
-        if (nb & 0x010) fm->upPressed = 1;   if (nb & 0x020) fm->downPressed = 1;
-        if (nb & 0x040) fm->leftPressed = 1; if (nb & 0x080) fm->rightPressed = 1;
-        if (hm & 0x100) { fm->wsAHeld = 1; if (nb & 0x100) fm->talkPressed = 1; }
-        if (nb & 0x001) fm->wsB = 1;
-        if (nb & 0x008) fm->wsStart = 1;
-        if (nb & 0x200) fm->wsMenu = 1;
         break;
       }
-      // u/d/l/r also raise the d-pad edge on the token's first frame, as 'a' raises A: a decision box's option
-      // cursor reads `upPressed`/`downPressed` (the choice-cursor block below), while the direction itself is a
-      // level (wsDy, held for the token's span). Movement is frozen while a choice box is up, so the level and
-      // the edge never contend. Same variables the keys feed, no behaviour of its own, as b/s/m.
-      if (c == 'u') { fm->wsDy = -1; if (fm->frameNo == at) fm->upPressed = 1; }
-      else if (c == 'd') { fm->wsDy = 1; if (fm->frameNo == at) fm->downPressed = 1; }
-      else if (c == 'l') { fm->wsDx = -1; if (fm->frameNo == at) fm->leftPressed = 1; }
-      else if (c == 'r') { fm->wsDx = 1; if (fm->frameNo == at) fm->rightPressed = 1; }
+      // A letter is a physical button, as the oracle's --btnscript word is: what it does is the button map's business.
+      // u/d/l/r (and the diagonals) and 'A' are held for the token's span; a/b/s/m are down on its first frame alone.
+      if (c == 'u') fm->wsDy = -1;
+      else if (c == 'd') fm->wsDy = 1;
+      else if (c == 'l') fm->wsDx = -1;
+      else if (c == 'r') fm->wsDx = 1;
       else if (c == 'z') { fm->wsDx = -1; fm->wsDy = 1; }   // diagonals (stairs): z=down-left,
       else if (c == 'x') { fm->wsDx = 1; fm->wsDy = 1; }    // x=down-right, q=up-left, e=up-right
       else if (c == 'q') { fm->wsDx = -1; fm->wsDy = -1; }
       else if (c == 'e') { fm->wsDx = 1; fm->wsDy = -1; }
-      else if (c == 'a' && fm->frameNo == at) fm->talkPressed = 1;
-      else if (c == 'A') { fm->wsAHeld = 1; if (fm->frameNo == at) fm->talkPressed = 1; }   // a pad's held A (the menu reads the level)
-      else if (c == 'b' && fm->frameNo == at) fm->wsB = 1;        // B (name-entry backspace / menu cancel)
-      else if (c == 's' && fm->frameNo == at) fm->wsStart = 1;    // Start (name-entry accept)
-      else if (c == 'm' && fm->frameNo == at) fm->wsMenu = 1;     // X (open the menu)
+      else if (c == 'A') fm->wsA = 1;
+      else if (c == 'a') fm->wsA = fm->frameNo == at;
+      else if (c == 'b') fm->wsB = fm->frameNo == at;
+      else if (c == 's') fm->wsStart = fm->frameNo == at;
+      else if (c == 'm') fm->wsX = fm->frameNo == at;
       break;
     }
     at += n;
-    prevHm = c == 'H' ? hm : 0;
     if (*p == ',') p++;
   }
 }
