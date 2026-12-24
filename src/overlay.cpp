@@ -25,7 +25,11 @@ static CtVk* g_vk;                                         // the Vulkan backend
 static PFN_vkVoidFunction vkLoader(const char* name, void* user) { return (PFN_vkVoidFunction)CtVkProc((CtVk*)user, name); }
 #endif
 static char g_backendName[160];
-static char g_padName[128];
+static SDL_GameController* g_ovPad;                       // the controller in use (field_pad.c's g_pad), or NULL
+static void ovPadApply(void) {                             // ImGui on its own hears the first one SDL lists, whichever it is
+  if (g_ovPad) ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_Manual, &g_ovPad, 1);
+  else ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_AutoFirst);
+}
 // a binding being captured: the button, and which slot (0 / 1 = keyboard keys, 2 = the controller)
 static int g_capBtn = -1, g_capSlot = 0;
 static int g_selTab = -1;                                  // CtOverlaySelectTab: the tab to open on
@@ -75,6 +79,7 @@ extern "C" int CtOverlayInit(CtPresenter* pr) {
            : (ImGui_ImplSDL2_InitForSDLRenderer(win, ren) && ImGui_ImplSDLRenderer2_Init(ren));
   if (!ok) { ImGui::DestroyContext(); return 0; }
   g_ren = ren; g_gl = glc != NULL; g_vk = vk; g_ok = 1;
+  ovPadApply();
   return 1;
 }
 
@@ -88,8 +93,9 @@ extern "C" void CtOverlayShutdown(void) {
   g_ok = 0;
 }
 
-extern "C" void CtOverlaySetPadName(const char* name) {
-  snprintf(g_padName, sizeof g_padName, "%s", name ? name : "");
+extern "C" void CtOverlaySetPad(SDL_GameController* pad) {
+  g_ovPad = pad;
+  if (g_ok) ovPadApply();
 }
 
 extern "C" int CtOverlayProcessEvent(const SDL_Event* e) {
@@ -366,7 +372,8 @@ extern "C" int CtOverlayFrame(void) {
       ImGui::SliderInt("Gamepad size", &s->touchScale, 50, 150, "%d%%");
       ImGui::Separator();
 #endif
-      ImGui::Text("Controller: %s", g_padName[0] ? g_padName : "none connected");
+      const char* inUse = g_ovPad ? SDL_GameControllerName(g_ovPad) : NULL;
+      ImGui::Text("Controller: %s", inUse ? inUse : "none connected");
       bool st = s->padStick != 0;
       if (ImGui::Checkbox("Left stick moves like the d-pad", &st)) s->padStick = st;
       bool eo = s->eraseOnePad != 0;

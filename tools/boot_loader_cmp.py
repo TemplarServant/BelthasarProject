@@ -28,11 +28,15 @@ y 149-164). One line a row the cursor stands on, and the sum:
     boot-loader: <name> walk <keys>: <F> frame(s), era line <a> differ, picture <b> differ
 
 In a walk `e` is controller 2's Select + Start, which opens "Erase old save? Yes / No" over the list, `x` the same with Y held
-too, `h` the same held for the whole step, `a` / `b` controller 1's A and B, `n` nothing. `--flag` sets $30:7FE2 (the New
+too, `h` the same held for the whole step, `a` / `b` controller 1's A and B, `n` nothing. `p` and `q` are controller 2's Down and A, which do nothing. `--flag` sets $30:7FE2 (the New
 Game+ flag) in the battery first. After such a walk both sides' batteries are read back and compared, with the bytes that are
 no longer the battery's:
 
     boot-loader: <name> battery: <n> byte(s) differ, written <offset=was>now ...>
+
+`--pads` drives the port's side of a walk with two of SDL's virtual controllers (CT_VPADS), through the code a player's go through.
+Capital letters are a program that shows one controller as two: both hold the button (E Select + Start, H held to the next press,
+S Start, V Select, L L, A A).
 
 `--one-pad` grades the option "Erase a save with one controller" (a mod, off by default): Select + Start held on controller 1.
 The port's picture has to be the cartridge's list or the cartridge's prompt with the hand on No, whichever the hold calls for,
@@ -65,9 +69,10 @@ SHIFT = O0 + 3 - P0          # the port's frame p of the walk is the cartridge's
 BAT = 0x2000                 # a state ends in the cart's RAM; controller 2's pressed and latched words are right before it
 LEVEL = 0                    # controller 2's level on the port, frames after its step's first
 ERA = (32, 149, 104, 165)    # C2/D3E7: nine cells of BG3 rows 17-18 from column 4
-KEYS = {'u': 0x10, 'd': 0x20, 'l': 0x40, 'r': 0x80, 'a': 0x100, 'b': 0x01, 'n': 0, 'e': 0x800C, 'x': 0x800E, 'h': 0x800C}
-NAMES = {'u': 'Up', 'd': 'Down', 'l': 'Left', 'r': 'Right', 'a': 'A', 'b': 'B', 'n': 'nothing', 'e': 'erase', 'x': 'erase + Y',
-         'h': 'erase, held'}
+KEYS = {'u': 0x10, 'd': 0x20, 'l': 0x40, 'r': 0x80, 'a': 0x100, 'b': 0x01, 'n': 0, 'e': 0x800C, 'x': 0x800E, 'h': 0x800C, 'p': 0x8020, 'q': 0x8100,
+        'E': 0xC00C, 'S': 0xC008, 'V': 0xC004, 'L': 0xC400, 'A': 0xC100, 'H': 0xC00C}   # (capitals: both controllers hold it)
+NAMES = {'u': 'Up', 'd': 'Down', 'l': 'Left', 'r': 'Right', 'a': 'A', 'b': 'B', 'n': 'nothing', 'e': 'erase', 'x': 'erase + Y', 'h': 'erase, held', 'p': '2: Down', 'q': '2: A',
+         'E': 'both: erase', 'S': 'both: Start', 'V': 'both: Select', 'L': 'both: L', 'A': 'both: A', 'H': 'both: erase, held'}
 
 
 def moved(srm, spec, out):
@@ -136,7 +141,7 @@ MASK = {'SS': 0x03, 'S': 0x02, 'T': 0x01, 'SSY': 0x07, 'Y': 0x04}   # CT_HOLDBTN
 
 def shots2(st, script, frames, env, prefix, end=None):
     """peekshots.shots for a script whose tokens may be controller 2's (bit 15 set: `800C:2` = its Select + Start, controller
-    1's pad up). The button scripts drive controller 1 alone; controller 2's buttons are part of the machine's state and stay
+    1's pad up; bit 14 with it: both). The button scripts drive controller 1 alone; controller 2's buttons are part of the machine's state and stay
     as the state has them, so the run is cut where they change and goes on from its own state with the new ones."""
     runs = []                                             # (controller 2's buttons, [controller 1's tokens])
     left = max(frames) - sum(int(t.split(':')[1]) for t in script.split(','))
@@ -144,9 +149,10 @@ def shots2(st, script, frames, env, prefix, end=None):
         m, n = tok.split(':')
         b = int(m, 16)
         p2 = b & 0xFFF if b & 0x8000 else 0
+        b = b & 0xFFF if b & 0x4000 or not p2 else 0      # (bit 14 too: both controllers hold it)
         if not runs or runs[-1][0] != p2:
             runs.append((p2, []))
-        runs[-1][1].append('%X:%s' % (0 if p2 else b, n))
+        runs[-1][1].append('%X:%s' % (b, n))
     got, done, cur, seg = {}, 0, st, prefix + '_seg.state'
     for p2, toks in runs:
         if p2 or done:
@@ -237,6 +243,9 @@ def main():
     onepad = '--one-pad' in args
     if onepad:
         args.remove('--one-pad')
+    pads = '--pads' in args
+    if pads:
+        args.remove('--pads')
     save = '--save' in args
     if save:
         args.remove('--save')
@@ -248,16 +257,16 @@ def main():
         loc = opt['--loc'][0]
         tag += '-' + loc.replace(':', '-')
         srm = moved(srm, loc, 'build/_bootldr/%s.srm' % tag)
-    tag += '-walk' * bool(walk) + '-save' * save
+    tag += '-walk' * bool(walk) + '-pads' * pads + '-save' * save
     edits, rows = opt.get('--edit', []), [int(r) for r in opt.get('--open', [])]
     if not edits and not rows:
-        compare(srm, tag, walk, save, onepad)
+        compare(srm, tag, walk, save, onepad, pads)
     for row in rows or ([None] if edits else []):
         b = edited(srm, edits, row)
         compare(b, os.path.splitext(os.path.basename(b))[0], walk, save)
 
 
-def compare(srm, tag, walk, save, onepad=False):
+def compare(srm, tag, walk, save, onepad=False, pads=False):
     # a run that writes nothing must not be graded on a previous run's frames (a stale _p.raw from an older build would
     # read as a pass)
     for f in os.listdir('build/_bootldr'):
@@ -291,13 +300,14 @@ def compare(srm, tag, walk, save, onepad=False):
     end = P0 + STEP * (len(walk) + 1)
     frames = list(range(P0, end))
     shot = 'build/_bootldr/%s_s' % tag
-    held = {k: STEP if k == 'h' else 2 for k in KEYS}      # (controller 2's level lasts as long on both sides)
+    held = {k: STEP if k in 'hH' else 2 for k in KEYS}      # (controller 2's level lasts as long on both sides)
     psrm, ost = 'build/_bootldr/%s_port.srm' % tag, 'build/_bootldr/%s_end.state' % tag
     open(psrm, 'wb').write(open(srm, 'rb').read())        # (the port writes its battery: its own copy)
     subprocess.run(port + ['build/_bootldr/%s_end.raw' % tag, '--frames', str(end), '--walkscript', 'n:198,s:1,n:%d,' % (
-        P0 - 199 + STEP) + ','.join('%s:1,n:%d' % ('n' if KEYS[k] & 0x8000 else k, STEP - 1) for k in walk)],
-        env=dict(penv, CT_SRAM=psrm, CT_HOLDBTN2=','.join('%X@%d:%d' % (KEYS[k] & 0xFFF, P0 + STEP * (i + 1) + LEVEL, held[k])
-                                                           for i, k in enumerate(walk) if KEYS[k] & 0x8000),
+        P0 - 199 + STEP) + ','.join('%s:1,n:%d' % ('n' if pads or KEYS[k] & 0x8000 else k, STEP - 1) for k in walk)],
+        env=dict(penv, CT_SRAM=psrm, **{'CT_VPADS' if pads else 'CT_HOLDBTN2': '+0@0,+1@0,' * pads + ','.join(
+            '%s%X@%d:%d' % ('%d:' % n if pads else '', KEYS[k] & 0xFFF, P0 + STEP * (i + 1) + LEVEL, held[k])
+            for i, k in enumerate(walk) for n in (0, 1) if (KEYS[k] & 0x8000 if n else pads and KEYS[k] & 0xC000 != 0x8000))},
                  CT_SHOTS=shot, CT_SHOTS_AT=','.join(map(str, frames))), stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, timeout=600)
     got = shots2(st, start % (40 + STEP - 2) + ',' + ','.join('%X:%d' % (KEYS[k], held[k]) + ',0:%d' % (STEP - held[k]) * (held[k] < STEP) for k in walk),

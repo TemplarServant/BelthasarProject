@@ -43214,6 +43214,170 @@
       ]
     },
     {
+      "name": "menu-erase-a-save-two-controllers-connected-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave02-future.srm",
+        "--pads",
+        "--walk",
+        "p,e,p,q,d,u,b,x,d,e,d,e,d,a,e,a,e,a,e,a,n,e"
+      ],
+      "env": {
+        "CT_ORACLE_VIRTUAL_BEAM": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave02-future.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave02-future-walk-pads walk p,e,p,q,d,u,b,x,d,e,d,e,d,a,e,a,e,a,e,a,n,e: 230 frame(s), era line 0 differ, picture 0 differ",
+        "boot-loader: ctsave02-future-walk-pads battery: 0 byte(s) differ, written 1FF8=1B>00 1FFA=1B>02 1FFC=1B>04"
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "the erase walk with two of SDL's virtual controllers on the port, opened and read by the code a player's go through (no real controller is tested): every frame's picture and the battery are the cartridge's",
+      "mutations": [
+        {
+          "file": "src/field_pad.c",
+          "find": "  uint16_t ob = padWordOf(g_pad2);",
+          "replace": "  uint16_t ob = 0;",
+          "why": "C2/848A `LDA $421A`: the second controller connected is the console's controller 2."
+        },
+        {
+          "file": "src/field_pad.c",
+          "find": "  ob |= padWordOf(g_pad);",
+          "replace": "  ob |= padWordOf(g_pad) | padWordOf(g_pad2);",
+          "why": "its buttons are not controller 1's."
+        }
+      ]
+    },
+    {
+      "name": "menu-erase-one-controller-seen-as-two-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave03-future_more.srm",
+        "--pads",
+        "--walk",
+        "E,S,V,L,H,n,S,A,n"
+      ],
+      "env": {
+        "CT_ORACLE_VIRTUAL_BEAM": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave03-future_more.srm"
+      ],
+      "expect": ["boot-loader: ctsave03-future_more-walk-pads walk E,S,V,L,H,n,S,A,n: 100 frame(s), era line 0 differ, picture 0 differ", "boot-loader: ctsave03-future_more-walk-pads battery: 0 byte(s) differ, written 1FFC=1B>04"],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "a program that shows one controller as two: every button reaches both sockets. Select + Start opens the question at once, the hand on Yes, as on a cartridge wired so; Start, Select, L and the chord held on answer nothing, only A erases",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "  if (first || !(aNew || bNew)) {\n",
+          "replace": "  aNew |= fm->s7[MR_PAD_NEW] & 1;\n  if (first || !(aNew || bNew)) {\n",
+          "why": "C2/E708 `BIT $0D1D`: A and B answer the question; the Start that opened it does not."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "fm->ldrAsk = onePad ? 5 : 4;",
+          "replace": "fm->ldrAsk = 5;",
+          "why": "C2/E61B: on this path the hand opens on Yes."
+        }
+      ]
+    },
+    {
+      "name": "two-controllers-connect-and-disconnect",
+      "argv": [
+        "python",
+        "tools/pad_two.py",
+        "saves/public/fantasyanime/ctsave02-future.srm"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave02-future.srm"
+      ],
+      "expect": [
+        "pads: one alone: 0:000/-t 0:00C/- 0:000/- -/- -/-t",
+        "pads: two: 2 presses, its options button and its stick: 0:000/-t 0:000/1:000t 0:000/1:00Ct 0:000/1:000t 0:000/1:080t 0:000/1:000t",
+        "pads: 1 goes with Right held, comes back: 0:000/1:000t 0:080/1:000 -/1:000 1:000/-t 1:100/- 1:000/- 1:000/0:000 1:000/0:008 1:000/0:000 1:008/0:000 1:000/0:000",
+        "pads: 1 goes while 2 holds A: 0:000/1:000t 0:000/1:100t -/1:100t 1:100/-t 1:000/-t",
+        "pads: 2 goes with Right held, comes back: 0:000/1:000t 0:000/1:080t 0:000/-t 0:100/- 0:000/- 0:000/1:000 0:000/1:008 0:000/1:000 0:008/1:000 0:000/1:000",
+        "pads: three: 2 goes, then 1: 0:000/1:000t 0:000/-t 0:000/2:000t 0:000/2:008t 0:000/2:000t -/2:000t 2:000/-t 2:008/- 2:000/-",
+        "pads: the title, 2 presses everything: the same picture (1 presses the same: another picture)",
+        "pads: a loaded game, 2 presses everything: the same picture (1 presses the same: another picture)"
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "which controller is which as they come and go in either order, no button left held; controller 2 reaches neither the title nor the field, does not hide the touch buttons and does not open the options",
+      "mutations": [
+        {
+          "file": "src/field_pad.c",
+          "find": " && e->cbutton.which != padId(g_pad);",
+          "replace": " && 0;",
+          "why": "controller 2's button events (the options button, the touch buttons, a tap) are not the player's."
+        },
+        {
+          "file": "src/field_pad.c",
+          "find": "  ob |= padWordOf(g_pad);",
+          "replace": "  ob |= padWordOf(g_pad) | padWordOf(g_pad2);",
+          "why": "nor is what it holds."
+        },
+        {
+          "file": "src/field_pad.c",
+          "find": "g_pad = g_pad2; g_pad2 = NULL; g_padUsed = 0;",
+          "replace": "g_pad = NULL; g_padUsed = 0;",
+          "why": "controller 1 gone, 2 takes its place."
+        },
+        {
+          "file": "src/field_pad.c",
+          "find": "SDL_GameControllerClose(g_pad2); g_pad2 = NULL; fieldPadOpen();",
+          "replace": "(void)0;",
+          "why": "controller 2 gone, the next one takes its place."
+        }
+      ]
+    },
+    {
+      "name": "two-controllers-and-the-options-window",
+      "argv": [
+        "python",
+        "tools/pad_two.py",
+        "--options"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "pads: the F1 window, nobody works it: open 11 to 111, the options as they were",
+        "pads: the F1 window, 1 works it: open 11 to 111, an option changed",
+        "pads: the F1 window, 2 works it: open 11 to 111, the options as they were",
+        "pads: the F1 window, 2 presses the options button: open 11 to 111, the options as they were",
+        "pads: the F1 window, 1 goes, 2 closes it: open 11 to 61, the options as they were"
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "the F1 window opens, closes and is worked by controller 1 alone; controller 1 gone with it open, the other one takes its place and closes it (a build with Dear ImGui)",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "      else if (fieldPadEvent(&e)) continue;          // a controller came or went, or it is controller 2's button\n",
+          "replace": "      else if (e.type == SDL_CONTROLLERDEVICEADDED) fieldPadOpen();\n",
+          "why": "the window's own poll drops controller 2's buttons and sees a controller go."
+        },
+        {
+          "file": "src/field_pad.c",
+          "find": "  CtOverlaySetPad(g_pad);",
+          "replace": "  CtOverlaySetPad(g_pad2 ? g_pad2 : g_pad);",
+          "why": "the window is told which controller to hear."
+        }
+      ]
+    },
+    {
       "name": "menu-config-every-cell-vs-oracle",
       "argv": [
         "python",

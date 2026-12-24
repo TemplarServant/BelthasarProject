@@ -296,6 +296,13 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
       C2/E90C ships the rows), the next one the rows with the old summary, the one after the list settled on its new row. The
       window is $FF:C391's op 04, out of the colour math by FF/BBD3's `28 00 50 EF`. Every frame of a 19-press walk and the
       battery are the cartridge's (`tools/boot_loader_cmp.py --walk`, controller 2's keys `e`, `x`, `h`).
+    * Controller 2 (`src/field_pad.c`, `g_pad2`): the second controller connected, same bindings. Only the menu's NMI hears it
+      (C2/848A `LDA $421A / STA $041F`). The ROM's one other read of the socket, the fight's C1/834B `LDA $421B / AND #20`, never
+      runs: C1/8345 `LDA $C1FFFF / BEQ` jumps over it and that byte is 00. Which controller is which is the host's
+      (`tools/pad_two.py`): the player's gone, the second takes its place.
+    * One controller that a program shows as two sends Select + Start to both sockets: the question opens at once with the hand on
+      Yes, on the cartridge too. Start, Select, L and the chord held on do not answer it (C2/E708 `BIT $0D1D` takes A and B); the
+      one press that erases is A (`--pads --walk E,S,V,L,H,n,S,A,n`). With the option below set, this path comes first.
     * The option "Erase a save with one controller" (a mod, F1 / Controls, `erase_save_one_controller`, off by default;
       `fieldLoaderOnePad`): Select + Start alone on controller 1 for 60 frames open the same window with the hand on No. Both have
       to go down on the list, with the cursor on a save; another button stops the count until both are up. The rest is the

@@ -21,6 +21,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ### Menu
 - In Config's button editor Start brings the factory's buttons back, as on the cartridge. It did nothing.
+- A second controller is the console's controller 2. The game listens to it in one place, as on the cartridge: on the screen that
+  loads a game its Select + Start asks "Erase old save?", and controller 1 answers.
 - New option (F1, Controls), off by default: erase a save with one controller. On the screen that loads a game, hold Select and
   Start for one second and the game asks "Erase old save?", with the hand on No.
 - New Game +: once the game is finished, the Load screen offers it beside New Game, asks which save to use, and starts the
