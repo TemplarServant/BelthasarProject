@@ -29,6 +29,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Battle
 - Lavos's inner form: its tech "Engaging main body" lasts as long as on the cartridge and turns its colour; it ended
   four seconds early, with nothing on the screen.
+- A character felled by poison just before a chosen command starts: the item goes back to the bag (it was lost), and a dual or
+  triple technique is called off for everyone in it, as on the cartridge.
 
 ## [0.38.0-preview] - 2026-12-24
 

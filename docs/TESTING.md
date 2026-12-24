@@ -1359,6 +1359,14 @@ The same status, waiting while a spell fells the first enemy of its list and the
 (C1/8809 of the first entry), and `$A118` counts down at every close with a PC among the victims. Pins the monitored bytes, their frames and
 the deaths, not the pictures: without the VRAM seed one frame draws the dead enemy again (the next entry grades them). Two planted faults.
 
+### battle-sim-partner-felled-by-poison-before-the-technique and seven more (a participant who cannot act)
+
+A technique or an item confirmed while an enemy acts, and a participant who falls or loses his will before it runs: by poison
+(`partner-felled-`, `third-member-felled-`, `item-user-felled-by-poison-`), by a status (`partner-confused-` / `-asleep-` /
+`-stopped-as-the-technique-waits`, by enemies 81, 35 and 96) or berserk by a poke (`berserk-partner-`); and
+`confused-seat-felled-by-poison-still-strikes`, C1/8511 asking the flag alone. The commands, the FIFO, the ATB, HP and MP, the bag,
+their frames and every picture. Nine planted faults. disasm/notes/battle_dual_triple_techs.md sec. 6.
+
 ### battle-sim-corpse-stays-hidden-as-a-counter-opens / -two-corpses-then-a-counter / -counter-over-a-corpse-to-the-victory / -corpse-of-a-physical-blow (`-vs-rule-cartridge`)
 
 Four fights on gato_wait with the port's VRAM seeded (`battle_sim ... vram=1`), graded on every picture and on the marks that

@@ -56552,8 +56552,8 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "  if (voidRec || (atk >= 0 && atk < 3 && !battleAlive(s, atk))) {",
-          "replace": "  while (h->schedN > 0 && (voidRec || (atk >= 0 && atk < 3 && !battleAlive(s, atk)))) { atk = h->schedAtk[0]; slot = h->schedTgtSlot[0]; techId = h->schedTech[0]; itemId = h->schedItem[0]; itemTgt = h->schedItemTgt[0]; voidRec = h->schedVoid[0]; for (int i = 1; i < h->schedN; i++) { h->schedAtk[i - 1] = h->schedAtk[i]; h->schedTgtSlot[i - 1] = h->schedTgtSlot[i]; h->schedTech[i - 1] = h->schedTech[i]; h->schedItem[i - 1] = h->schedItem[i]; h->schedItemTgt[i - 1] = h->schedItemTgt[i]; h->schedVoid[i - 1] = h->schedVoid[i]; } h->schedN--; }   /* MUT: skip empty entries in the same pass */\n  if (voidRec || (atk >= 0 && atk < 3 && !battleAlive(s, atk))) {",
+          "find": "  if (voidRec) { battleTrace(h, \"sched-pop-empty\"); return; }",
+          "replace": "  while (h->schedN > 0 && voidRec) { atk = h->schedAtk[0]; slot = h->schedTgtSlot[0]; techId = h->schedTech[0]; itemId = h->schedItem[0]; itemTgt = h->schedItemTgt[0]; voidRec = h->schedVoid[0]; for (int i = 1; i < h->schedN; i++) { h->schedAtk[i - 1] = h->schedAtk[i]; h->schedTgtSlot[i - 1] = h->schedTgtSlot[i]; h->schedTech[i - 1] = h->schedTech[i]; h->schedItem[i - 1] = h->schedItem[i]; h->schedItemTgt[i - 1] = h->schedItemTgt[i]; h->schedVoid[i - 1] = h->schedVoid[i]; } h->schedN--; }   /* MUT: skip empty entries in the same pass */\n  if (voidRec) { battleTrace(h, \"sched-pop-empty\"); return; }",
           "why": "the KO'd Crono's empty entry costs no pass: Marle's command opens at f744/f746, one menu pass before the cartridge's f748/f750 (Cyrus)"
         },
         {
@@ -58623,7 +58623,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 790 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 798 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -73405,6 +73405,367 @@
           "find": "h->actCloseWiped && battleClosePcVictim(h)) {   //",
           "replace": "h->actCloseWiped && (s[BR_PC_DOOMED] | s[BR_PC_DOOMED + 1] | s[BR_PC_DOOMED + 2])) {   //",
           "why": "$A118 only when a seat falls: C1/41AF sets it for every PC in the list"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-partner-felled-by-poison-before-the-technique-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "native",
+        "drive=combo:3A",
+        "hpat=640",
+        "poke=B1DA:80,B1DB:A7,B1EA:80,B1EB:A7,AFB1:02,5EB0:01,5EB1:00,5ECB:40,AFC2:01,AF33:08",
+        "frames=1100",
+        "from=641",
+        "vram=1",
+        "mon=B188:3,93EE:21,99D4:5"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim native [GATO as loaded]: wram same values in the same order on both sides",
+        "sim native [GATO as loaded]: port frame - cartridge frame per change: +0 x22",
+        "sim native [GATO as loaded]: picture 459 frames exact at lags +1:254 +2:205; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "Marle falls to poison on the frames between GATO's blow and the executor: the dual technique is cancelled for both",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "k == atk || k == (n5 & 0x0F) || k == (n5 >> 4);",
+          "replace": "k == atk;",
+          "why": "only the seat that confirmed is asked: the technique goes out with a partner who cannot act"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "int readyPc = pcEntry && (s[",
+          "replace": "int readyPc = pcEntry && battleAlive(s, cmbSeen) && (s[",
+          "why": "the turn order's entry on a dead ready seat does not reach the confirm FIFO: the command stays queued"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-third-member-felled-by-poison-before-the-triple-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "native",
+        "drive=combo:66",
+        "hpat=640",
+        "poke=B1DA:80,B1DB:A7,B1EA:80,B1EB:A7,AFB1:02,5F30:01,5F31:00,5F4B:40,AFC3:01,AF34:04",
+        "frames=1000",
+        "from=641",
+        "vram=1",
+        "mon=B188:3,93EE:21,99D4:5"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim native [GATO as loaded]: wram same values in the same order on both sides",
+        "sim native [GATO as loaded]: port frame - cartridge frame per change: +0 x20",
+        "sim native [GATO as loaded]: picture 359 frames exact at lags +1:199 +2:160; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "the third member of a triple technique falls the same way: cancelled for the three",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "k == atk || k == (n5 & 0x0F) || k == (n5 >> 4);",
+          "replace": "k == atk || k == (n5 & 0x0F);",
+          "why": "a triple technique's third member is not asked"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-item-user-felled-by-poison-gets-the-item-back-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "native",
+        "party=0,1",
+        "inv=BD:05",
+        "drive=640:d,652:d,664:a,676:a,688:a",
+        "hpat=640",
+        "poke=B1DA:80,B1DB:A7,B1EA:80,B1EB:A7,AFB1:02,5E18:01,5E30:01,5E31:00,5E4B:40,AFC1:01,AF32:08",
+        "frames=1000",
+        "from=641",
+        "vram=1",
+        "mon=B188:3,93EE:21,1580:5"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim native [GATO as loaded]: wram same values in the same order on both sides",
+        "sim native [GATO as loaded]: port frame - cartridge frame per change: +0 x20",
+        "sim native [GATO as loaded]: picture 359 frames exact at lags +1:177 +2:182; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "the seat that chose an item falls to poison before it is used: the item goes back to the bag",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "k == atk ? itemId : 0",
+          "replace": "0",
+          "why": "the cancelled command's item does not go back"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-confused-seat-felled-by-poison-still-strikes-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "native",
+        "party=0,1",
+        "drive=1000:b",
+        "hpat=640",
+        "poke=B1DA:80,B1DB:A7,B1EA:80,B1EB:A7,AFB1:02,5EB0:01,5EB1:00,5ECB:44,AFC2:01,AF33:08,AFAC:08,B03B:01,B189:00,93F5:00,A6D9:FF,A6DA:FF,A6DE:00,95D5:FF,A6DD:FF,B188:00,93EE:00,B03A:01,AFAB:40",
+        "frames=1000",
+        "from=700",
+        "vram=1",
+        "mon=B188:3,93EE:21,A6D9:6"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim native [GATO as loaded]: wram same values in the same order on both sides",
+        "sim native [GATO as loaded]: port frame - cartridge frame per change: +0 x16",
+        "sim native [GATO as loaded]: picture 300 frames exact at lags +1:147 +2:153; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "a confused character whose turn comes on the pass where poison fells her strikes all the same, as on the cartridge",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "cmb < 3 && (s[BR_ATB_FLAG + cmb] & 0x80));",
+          "replace": "cmb < 3 && battleAlive(s, cmb) && (s[BR_ATB_FLAG + cmb] & 0x80));",
+          "why": "a confused character the poison has just felled does not strike"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-berserk-partner-cancels-the-technique-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "native",
+        "drive=combo:3A",
+        "hpat=775",
+        "poke=5ECE:80",
+        "frames=900",
+        "from=700",
+        "vram=1",
+        "mon=B188:3,93EE:21,99D4:5"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim native [GATO as loaded]: wram same values in the same order on both sides",
+        "sim native [GATO as loaded]: port frame - cartridge frame per change: +0 x7",
+        "sim native [GATO as loaded]: picture 200 frames exact at lags +1:112 +2:88; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "a partner berserk between the confirmation and the action: no technique, the turn starts over for both",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "k == atk || k == (n5 & 0x0F) || k == (n5 >> 4);",
+          "replace": "k == atk;",
+          "why": "only the seat that confirmed is asked: the technique goes out with a partner who cannot act"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-partner-confused-as-the-technique-waits-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "81",
+        "drive=combo:3A",
+        "hpat=353",
+        "poke=5E30:E7,5E31:03,5EB0:E7,5EB1:03,AFB2:78,B172:01,B1DC:55,B1DD:A4,B1EC:55,B1ED:A4",
+        "frames=1000",
+        "from=356",
+        "mon=B188:3,93EE:21,99D4:5",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e81 [81 Lizardactyl]: wram same values in the same order on both sides",
+        "sim e81 [81 Lizardactyl]: port frame - cartridge frame per change: +0 x21",
+        "sim e81 [81 Lizardactyl]: picture 644 frames exact at lags +1:532 +2:112; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "enemy 81's tech confuses the partner while the dual technique waits: both lose the turn as the tech ends",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle_status.c",
+          "find": "if (!(e & 0x80) && battleDisabledA8B0(s, e)) hit = 1;",
+          "replace": "if (m == 0 && battleDisabledA8B0(s, e)) hit = 1;",
+          "why": "the sweep C1/B575 asks each command's owner alone"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-partner-asleep-as-the-technique-waits-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "35",
+        "drive=combo:3A",
+        "hpat=353",
+        "poke=5E30:E7,5E31:03,5EB0:E7,5EB1:03,0026:20,AFAE:78,B16E:01,B1D4:B9,B1D5:96,B1E4:B9,B1E5:96",
+        "frames=1000",
+        "from=356",
+        "mon=B188:3,93EE:21,99D4:5",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e35 [35 Giga Mutant]: wram same values in the same order on both sides",
+        "sim e35 [35 Giga Mutant]: port frame - cartridge frame per change: +0 x16",
+        "sim e35 [35 Giga Mutant]: picture 644 frames exact at lags +1:289 +2:355; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "the same with sleep (enemy 35, tech 84)",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle_status.c",
+          "find": "if (!(e & 0x80) && battleDisabledA8B0(s, e)) hit = 1;",
+          "replace": "if (m == 0 && battleDisabledA8B0(s, e)) hit = 1;",
+          "why": "the sweep C1/B575 asks each command's owner alone"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-partner-stopped-as-the-technique-waits-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "96",
+        "drive=combo:3A",
+        "hpat=353",
+        "poke=5E30:E7,5E31:03,5EB0:E7,5EB1:03,AFAE:78,B16E:01,B1D4:0C,B1D5:A9,B1E4:0C,B1E5:A9",
+        "frames=1080",
+        "from=356",
+        "mon=B188:3,93EE:21,99D4:5",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e96 [96 Synchrite]: wram same values in the same order on both sides",
+        "sim e96 [96 Synchrite]: port frame - cartridge frame per change: +0 x16",
+        "sim e96 [96 Synchrite]: picture 724 frames exact at lags +1:235 +2:489; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "the same with stop (enemy 96, tech 89)",
+      "notes": "disasm/notes/battle_dual_triple_techs.md sec. 6, \"Who is asked, and when\". The pokes set the moment (who is hit, the timers), on both sides.",
+      "mutations": [
+        {
+          "file": "src/battle_status.c",
+          "find": "if (!(e & 0x80) && battleDisabledA8B0(s, e)) hit = 1;",
+          "replace": "if (m == 0 && battleDisabledA8B0(s, e)) hit = 1;",
+          "why": "the sweep C1/B575 asks each command's owner alone"
         }
       ]
     },
