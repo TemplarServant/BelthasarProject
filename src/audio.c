@@ -2406,6 +2406,12 @@ int CtAudioRunCycles(CtAudio* a, int cycles) { return a ? apuRun(a, cycles) : 0;
 // CtAudioAdvance: the SPC time of `master` CPU cycles before a post inside this frame's slice (a location load's CPU work
 // from the vblank to its first `JSL C7/0004`), run now and owed by the slice (cycleCarry), so no time is run twice.
 void CtAudioFrameOrigin(CtAudio* a, long master) { if (a && master > 0) a->cycleCarry -= (double)master * LD_APU_PER_MASTER; }
+// The rule: the CPU reads the SPC's ports where its NMI's waits leave the beam (rulePostAt, where it posts too: ldStartRule).
+void CtAudioRunToCpu(CtAudio* a) {
+  if (!a || !CtAudioRuleOn() || a->ruleOff || a->engineMode == 2 || a->ruleNmiOff) return;
+  long at = a->cycleCarry < 0 ? (long)(-a->cycleCarry / LD_APU_PER_MASTER) : 0;
+  CtAudioAdvance(a, a->rulePostAt - at);
+}
 void CtAudioAdvance(CtAudio* a, long master) {
   if (!a || master <= 0) return;
   double want = (double)master * LD_APU_PER_MASTER;
