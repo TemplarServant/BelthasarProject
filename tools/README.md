@@ -76,7 +76,7 @@ tool a check, a recipe or a mutation names.
 | `recipes/` + `recipes.py` | Oracle states rebuilt from power-on: one JSON per recipe, a `doc` and its `steps` (`power_on`, `pad`, `poke`, `teleport`, `sram_file`, ...). |
 | `fixtures/` + `fixtures.py` | The suite's state fixtures by domain (`attract`, `battle`, `field`, `menu`, `party3`, ...), each made by a recipe. |
 | `playthrough*.py` + `playthrough/` | The playthrough's route and its tools (`playthrough_align.py`, `playthrough_events.py`, `playthrough_triage.py`); `battle_pilot.py` plays a fight on the cartridge for route authoring. |
-| `release/` | The release: `package.py`, `scan_rom_leaks.py`, `scan_dialogue.py`, `check_tracked.py` (no game file tracked; a quick check and the CI), `export_public.py`, `redact_rom_bytes.py`, `make_media.py` (the README's pictures). |
+| `release/` | The release: `package.py`, `scan_rom_leaks.py`, `scan_dialogue.py`, `check_tracked.py` (no game file tracked; a quick check and the CI), `export_public.py`, `redact_rom_bytes.py`, `make_media.py` (the README's pictures), `example_pack.py` (the art pack in them). |
 | `shadow_routes/` + `shadow_route.py` | Pad routes for `ct.exe --shadow` ([docs/SHADOW_PROPOSAL.md](../docs/SHADOW_PROPOSAL.md)), built one leg at a time. |
 | `rule_flip/` | The triage of every check family against the timing rule when it became the default (2026-10-01), read by checks that cite it. |
 | Mod data | `steam_wide.py` (the Steam release's margins from the player's own copy -> `ct_wide.dat`), `steam_bgcover.py`, `map_editor.py`, `scene_art_entry3.py` ([docs/WIDESCREEN.md](../docs/WIDESCREEN.md)). |

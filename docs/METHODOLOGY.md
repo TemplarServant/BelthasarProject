@@ -47,7 +47,7 @@ Several instruments, each answering a different question:
 - **Scenario comparators (`tools/*_cmp.py`, about 160 of them).** Each drives both sides through one scenario (a
   fight, a menu, a cutscene) and compares chosen bytes, frames or pictures.
 - **The battle census (`tools/battle_ab.py`).** Fights every enemy on both sides and compares spans, effects and
-  the return to the field. Current: 253 of 255 identical.
+  the return to the field. Current: 254 of 255 identical (2026-12-24).
 - **The attract audit (`tools/attract_divergence.py`).** Compares the whole attract demo (about 11,000 frames
   across many locations, battles and stages) with the cartridge frame by frame. It aligns each visit separately,
   then classifies each event as timing (the same picture, shifted), picture (no nearby frame matches), flash (one

@@ -197,6 +197,8 @@ def main():
                     help='a path (relative, a file or a folder prefix) that is an upstream runtime shipped as it is -- '
                          'SDL2.dll, a bundled Python: listed, not searched')
     a = ap.parse_args()
+    if not os.path.isdir(a.dir):
+        sys.exit('scan_rom_leaks: %s is not a folder: nothing was read' % a.dir)
 
     corpora = [('ROM', romlib.load(a.rom))]
     for c in a.corpus:
@@ -244,6 +246,8 @@ def main():
                     leaks += 1
                     print('leak: %s:%d  %d-byte run, a window at +%d == %s at 0x%X'
                           % (rel, line, len(run), hit[2], hit[0], hit[1]))
+    if not nfiles:
+        sys.exit('scan_rom_leaks: no file in %s: nothing was read' % a.dir)
     more = sum(len(b) for _, b in corpora[1:])
     if leaks:
         print('NOT CLEAN: %d finding(s) in %d files' % (leaks, nfiles))
