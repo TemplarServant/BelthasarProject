@@ -15157,6 +15157,155 @@
       ]
     },
     {
+      "name": "field-script-instructions-with-no-dump",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/sweep_scripts.py"
+      ],
+      "inputs": [
+        "build/ct.exe",
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/sweep_scripts.py",
+        "saves/field_re/s439_marle_join_lake.state",
+        "saves/field_re/scene8_gate_cutscene.state",
+        "saves/field_re/m81_frog_pre_lake.state",
+        "saves/grupo_3_mapa.state",
+        "saves/battle_re/wincolour/tank_c2.state",
+        "saves/race_re/race_user.state",
+        "saves/blackbird_re/ff23_story_f18.state"
+      ],
+      "expect": [
+        "sweepscripts: 23075 instructions over 7 states, with the dump and with ct_assets.dat alone -> 0 of 323050 runs differ",
+        "sweepscripts: 213 ops run; the frame loop's own: DC DF E1 E8 EA EB EC; some instructions of: FF (20)",
+        "sweepscripts: 0 ROM pages read with no table"
+      ],
+      "pin": [
+        "^sweepscripts: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "every instruction of the 512 rooms' scripts writes the same WRAM with ct_assets.dat alone as with the dump",
+      "notes": "A player runs with no ROM file, where a small table missing from ct_assets.dat reads 0: op D5 lost the Masamune and op 66 wiped eight story flags, both unseen by checks that run with the dump. tools/sweep_scripts.py lists the scripts' distinct instructions and ct.exe runs each over seven WRAM states as object 1 and object 8. What the frame loop runs itself, and which check covers it, is in docs/ROM.md.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "        int m = ctVmBitMask(rom, romLen, mt + (o1 & 0x0F));",
+          "replace": "        int m = (mt + (o1 & 0x0F) < romLen) ? MR(mt + (o1 & 0x0F)) : 0;",
+          "why": "ops 65 / 66 back on the ROM view: with no dump the clear masks read 0 and op 66 wipes eight flags"
+        },
+        {
+          "file": "src/move.c",
+          "find": "    src = ctVmBitMask(rom, romLen, mt + o1);",
+          "replace": "    src = (mt + o1 < romLen) ? MR(mt + o1) : 0;",
+          "why": "ops 63 / 64 back on the ROM view: with no dump op 64 zeroes the local"
+        },
+        {
+          "file": "src/move.c",
+          "find": "  int slot = (rec + kC2EquipSheetOff[x]) & 0xFFFF;",
+          "replace": "  int slot = (rec + MR(0x2894F + x)) & 0xFFFF;",
+          "why": "the slot offsets read from the ROM again: with no dump the Masamune goes over Frog's number and the old number into the bag"
+        }
+      ]
+    },
+    {
+      "name": "rooms-open-with-no-dump",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/rooms_no_rom.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave13-side_quests2.srm",
+        "tools/rooms_no_rom.py",
+        "tools/sweep_scripts.py"
+      ],
+      "expect": [
+        "rooms-no-rom: 512 of 512 locations open and play 60 frames from ct_assets.dat alone"
+      ],
+      "pin": [
+        "^rooms-no-rom: "
+      ],
+      "timeout_s": 1200,
+      "note_pass": "every location loads and plays 60 frames with no ROM file, no read left without a table or a packed stream",
+      "notes": "The ops that change the room (DC, DF, E1) write the destination alone, so field-script-instructions-with-no-dump cannot see the load behind them. Each location is opened as a new game's WRAM leaves it: a map event the story opens later is the route's to cover (tools/playthrough.py cmp fails on an uncovered read). A room is there on its first frame, and on the last too or in a room the ROM's script for it names (ops DC-E1): the scripts of 000, 00B and 052 go straight on to 1B1 and 17B.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "        int m = ctVmBitMask(rom, romLen, mt + (o1 & 0x0F));",
+          "replace": "        int m = (mt + (o1 & 0x0F) < romLen) ? MR(mt + (o1 & 0x0F)) : 0;",
+          "why": "ops 65 / 66 back on the ROM view: with no dump the clear masks read 0 and op 66 wipes eight flags"
+        },
+        {
+          "file": "src/field_setup.c",
+          "find": "fm->scene = atoi(argv[++i]); fm->sceneSet = 1; }",
+          "replace": "fm->scene = atoi(argv[++i]) & 0xFF; fm->sceneSet = 1; }",
+          "why": "rooms 100-1FF open as another room"
+        },
+        {
+          "file": "src/move.c",
+          "find": "  int loc = w1 & 0x01FF;                                              // 3B25 AND #01FF -- nine bits",
+          "replace": "  int loc = w1 & 0x00FF;                                              // 3B25 AND #01FF -- nine bits",
+          "why": "ops DD / DE go to another room than the script names"
+        }
+      ]
+    },
+    {
+      "name": "sequence-stages-open-with-no-dump",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/stages_no_rom.py"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/stages_no_rom.py",
+        "tools/rooms_no_rom.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt",
+        "saves/lavos_re/tele476_aa77.lakewram",
+        "saves/lavos_re/tele476_aa77.state",
+        "saves/blackbird_re/ff23_story_f18.lakewram",
+        "saves/blackbird_re/ff23_story_f18.state",
+        "saves/tyranno_re/tele301_req.lakewram",
+        "saves/tyranno_re/tele301_req.state",
+        "saves/lavos_re/cockpit_1b0_f1700.lakewram",
+        "saves/lavos_re/cockpit_1b0_f1700.state",
+        "saves/ending_re/dev_room_talks_done.lakewram",
+        "saves/ending_re/dev_room_talks_done.state",
+        "saves/ending_re/ending_pre_ff2b.lakewram",
+        "saves/ending_re/ending_pre_ff2b.state"
+      ],
+      "expect": [
+        "stages-no-rom: FF07 opens entry 7 and plays from ct_assets.dat alone",
+        "stages-no-rom: FF09 opens entry 9 and plays from ct_assets.dat alone",
+        "stages-no-rom: FF23 opens entry 3 and plays from ct_assets.dat alone",
+        "stages-no-rom: FF24 opens entry 4 and plays from ct_assets.dat alone",
+        "stages-no-rom: FF26 opens entry 6 and plays from ct_assets.dat alone",
+        "stages-no-rom: FF2A opens entry 10 and plays from ct_assets.dat alone",
+        "stages-no-rom: FF2D opens entry 13 and plays from ct_assets.dat alone",
+        "stages-no-rom: FF2F opens entry 15 and plays from ct_assets.dat alone",
+        "stages-no-rom: 8 of 8"
+      ],
+      "pin": [
+        "^stages-no-rom: "
+      ],
+      "timeout_s": 1500,
+      "note_pass": "the sequence stages the attract does not show open and play with no ROM file, no read left uncovered",
+      "notes": "Op FF below 80 is the frame loop's own, so field-script-instructions-with-no-dump does not run it. FF 09 (the race with the Race Log) and FF 2A / 2F (two of the four endings) are on no leg of the route: a byte of $7F picks each one's arm of the script. The picture is graded elsewhere, with the dump.",
+      "mutations": [
+        {
+          "file": "src/romview.c",
+          "find": "  if (t) return t->bytes[off - t->start];",
+          "replace": "  (void)t;   /* MUT: table reads fall through to the ROM image */",
+          "why": "every table read goes past the container to the empty image: the first stage names the pages it asked for"
+        }
+      ]
+    },
+    {
       "name": "sweepcad9-drain-visit",
       "argv": [
         "build/ct.exe",
@@ -66327,6 +66476,12 @@
       "notes": "2026-11-11 (disasm/notes/ow_bg3_animator.md, its last section): leg 131 alone, so the map's BG3 row rule has a check its mutations can run. HDMA channel 1 reads the object's table from RAM while the picture is drawn: the words are the running pass's, not the NMI's latch the rest of the camera is, and a word written in a line's H-blank is the next line's (scanline L = word L - 1). The port drew the latched table a word late: 3,648 px, filed as an animation's phase. The line is the playthrough check's own for the leg. RE-PINNED 2026-11-19 (the in-load sound JSLs' fixes and the world exit's NMI-off stretch, field_load_cost.md sec. 18): the frames moved with the loads' lengths; what is graded is unchanged. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.h; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.h; its find is there verbatim, the same edit.",
       "mutations": [
         {
+          "file": "src/move.c",
+          "find": "        int m = ctVmBitMask(rom, romLen, mt + (o1 & 0x0F));",
+          "replace": "        int m = (mt + (o1 & 0x0F) < romLen) ? MR(mt + (o1 & 0x0F)) : 0;",
+          "why": "op 66 reads its clear mask from the ROM view, where ct_assets.dat has no table: the leg plays the same with the ROM beside the port, and the uncovered read alone fails it"
+        },
+        {
           "file": "src/host_world.h",
           "find": "  return live->bg3hLine[y < 240 ? y : 239];",
           "replace": "  return cs->bg3hLine[y < 240 ? y : 239];   /* MUT: the table the NMI's latch holds */",
@@ -73519,6 +73674,48 @@
           "find": "  for (int k = 0; k < 0x600; k++) {\n    uint16_t w = (uint16_t)(s[FR_BATTLE_OBJ_SHEET_MIRROR",
           "replace": "  for (int k = 0; k < 0x200; k++) {   /* MUT */\n    uint16_t w = (uint16_t)(s[FR_BATTLE_OBJ_SHEET_MIRROR",
           "why": "CC/E1B0 ships $0C00 bytes: without the words from $1A00 up the icons show the field's tiles"
+        }
+      ]
+    },
+    {
+      "name": "field-op-ff96-reboot-with-no-dump",
+      "argv": [
+        "python",
+        "tools/ff96_reboot_cmp.py"
+      ],
+      "env": {
+        "CT_NO_ROM": "1"
+      },
+      "expect": [
+        "ff96: the fight is lost ($7F01EC = 01): cartridge f882 port f882",
+        "ff96: the reset ($0100 = 0000): cartridge f1773 port f1773",
+        "ff96: the boot's first location ($0100 = 01B1): cartridge f1834 port f1834",
+        "ff96: picture f60 (Magus's chamber before the fight): 0 px differ at port -2",
+        "ff96: picture f1100 (Magus over the fallen party): 0 px differ at port -2",
+        "ff96: picture f1760 (the fade, black): 0 px differ at port +0",
+        "ff96: picture f2000 (the boot's picture): 0 px differ at port -1",
+        "ff96: picture f2300 (the boot's picture): 0 px differ at port -1"
+      ],
+      "pin": [
+        "^ff96: "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/ff96_reboot_cmp.py",
+        "tools/playthrough.py",
+        "saves/field_re/magus_fight_before.state"
+      ],
+      "note_pass": "op FF 96 (the cold reboot after Magus wins) and the boot behind it, with ct_assets.dat alone, as the cartridge",
+      "notes": "field-op-ff96-reboot-vs-cartridge with the port playing as a player's does, with no ROM file: the one FF op that tools/sweep_scripts.py leaves to the frame loop and that no sequence stage covers (docs/ROM.md).",
+      "mutations": [
+        {
+          "file": "src/romview.c",
+          "find": "  if (t) return t->bytes[off - t->start];",
+          "replace": "  (void)t;   /* MUT: table reads fall through to the ROM image */",
+          "why": "every table read goes past the container to the empty image"
         }
       ]
     }

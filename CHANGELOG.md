@@ -19,6 +19,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Buttons pressed in the first second of a fight, before the windows come up, do nothing, as on the cartridge: Party moved the
   windows to the other side.
 
+### Under the hood
+- Tests: the game with no ROM file is checked on its own: every instruction of the rooms' scripts, each of the 512 locations
+  as it opens, the special scenes and the reboot after Magus's fight is lost; a leg of the route that asks for something
+  `ct_assets.dat` lacks now fails.
+
 ## [0.38.0-preview] - 2026-12-24
 
 The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.
