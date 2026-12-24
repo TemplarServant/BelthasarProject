@@ -3642,6 +3642,9 @@ attacks, the victory, the results, the exit): a damage number is laid at the hea
 (CF/EE9F), behind the combatants in front of it; a script's point on an effect object (Marle's bolt taken back to
 the bow) is a picture after a mover's; and the shot's spark is the script's effect objects, not a baked copy --
 two mutations. disasm/notes/battle_picture_lags.md sec. 5.
+`battle-picture-seq-party-falls-return-vs-cartridge` is Magus felling the whole party and the return to the field: the
+fight's last pictures at port -1 (`111 of 111`, f890-f1000), the field's at port -2 (`200 of 200`, f1001-f1200). Two
+mutations (the return's waits leave the palette records still; the field a frame early).
 
 `battle-rows-gato-won-exit-vs-cartridge` (`tools/battle_rows_cmp.py`: a recipe's state under its pad, the named
 cells of EVERY row of a span against the cartridge's `--monitor`) is that fight's exit, rows f2100-f2300 of
