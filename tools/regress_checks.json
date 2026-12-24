@@ -13935,6 +13935,100 @@
       "notes": "disasm/notes/object_list_above_oam.md sec. 6. CT_DRAWLISTCHECK rebuilds $0700-$091F after every draw pass from the mirror before it, the pieces as they stood at each object's copy, and the list. The port's own pass against itself: that the pass is the cartridge's is sweepdraw-b271-gate's and field-oam-party-walk-game-vs-cartridge's. Re-pin the counts when the scene's play moves; the last number is 0 or the list is wrong."
     },
     {
+      "name": "field-draw-list-answers-for-no-room-but-its-own",
+      "tier": "full",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "433",
+        "--selftest",
+        "--frames",
+        "8000"
+      ],
+      "env": {
+        "CT_DRAWLISTASK": "1",
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "TB_AUTOADV": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "drawlist-ask: 7113 frames, 18630 objects: the list is not the page's on 0"
+      ],
+      "pin": [
+        "^drawlist-ask: "
+      ],
+      "timeout_s": 200,
+      "note_pass": "on every field frame of the attract's first 8,000 the draw list names what a walk of the WRAM's list page names, the frames of the sequences between the rooms included",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 10. The widescreen's sides ask the draw list what the ROM draws, so it may not outlive the page it was walked from. $7E:3063, the opening of every JML C3:0000, clears $0900-$1DFF, the list page $0E00 with it; without the port's two clears (field.c seqCommonInitWram for the native entries, seq_stage.c CtSeqStageBegin for the staged ones) the last room's objects go on answering until the next room's load: 546 frames of the first 14,000. Re-pin the first two counts when the demo's play moves; the last number is 0 or the list is stale.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  CtDrawListClear();                    // (either clear below takes the field's list page $0E00)\n",
+          "replace": "",
+          "why": "the native entries' opening leaves the last room's list"
+        },
+        {
+          "file": "src/seq_stage.c",
+          "find": "  CtDrawListClear();                                                  // (either clear below takes the field's list page $0E00)\n",
+          "replace": "",
+          "why": "the staged entries' opening leaves the last room's list"
+        }
+      ]
+    },
+    {
+      "name": "field-draw-list-is-empty-after-a-cold-reset",
+      "tier": "quick",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "2",
+        "--selftest",
+        "--frames",
+        "400",
+        "--walkscript",
+        ".:150,HC0C:3,.:600"
+      ],
+      "env": {
+        "CT_DRAWLISTASK": "1",
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "TB_AUTOADV": "1",
+        "CT_SRAM_FRESH": "1",
+        "CT_SRAM": "build/_drawlist_reset.srm"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "drawlist-ask: 400 frames, 600 objects: the list is not the page's on 0"
+      ],
+      "pin": [
+        "^drawlist-ask: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "L+R+Select+Start in Crono's room: the cold init clears the list page and the draw list with it",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 10. C0/000E's clears take $0700-$EFFF, the list page with them. Re-pin the first two counts when the room's play moves.",
+      "mutations": [
+        {
+          "file": "src/field_sound.c",
+          "find": "  CtDrawListClear();                                       // ($0E00-$0EFF, the field's list page, goes with the clears below)\n",
+          "replace": "",
+          "why": "the reset leaves the room's list for one frame"
+        }
+      ]
+    },
+    {
       "name": "sweepdraw-b271-gate",
       "argv": [
         "build/ct.exe",
@@ -33209,16 +33303,16 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "idcheck: party   figures 531 agree 522 | another frame 9, some units 0, no unit 0, no sheet 0 | hidden 273",
+        "idcheck: party   figures 531 agree 522 | another frame 9, some units 0, no unit 0, no sheet 0 | hidden 0",
         "idcheck: people  figures 0 agree 0 | another frame 0, some units 0, no unit 0, no sheet 0 | hidden 0",
-        "idcheck: enemies figures 177 agree 169 | another frame 0, some units 8, no unit 0, no sheet 0 | hidden 91"
+        "idcheck: enemies figures 177 agree 169 | another frame 0, some units 8, no unit 0, no sheet 0 | hidden 0"
       ],
       "pin": [
         "^idcheck: "
       ],
       "tier": "quick",
       "timeout_s": 60,
-      "notes": "THE IDS OF THE FIELD'S SPRITES (frame.h CtFrameObj sheet / frame / unit, what an HD pack replaces a figure by; docs/DECOUPLING_PLAN.md, P6). CT_IDCHECK compares every visible figure's live 16x16 pixels (the OAM entry's tiles in the VRAM the NMI shows it with) with the unit its ids name in ct_assets.dat. The run is the attract demo's fight of scene 0AD and the return from it: C0/CB0A rebuilds the live records from the frame the fight left in $0F01,X without a template, so a tag taken from the last template (g_ctAnimShown) names the wrong frame until each member moves -- 104 figures of 531.\n\nTHE 17 THAT DO NOT AGREE are all in the first 8 frames (Crono and the enemy, and Frog in frame 0): the seed is a WRAM page, which carries no VRAM, so the tiles are what the arena holds until each object's first template. A run that boots its scene has none: over the attract demo 76,154 visible figures of 76,154 agree (2026-12-22).",
+      "notes": "THE IDS OF THE FIELD'S SPRITES (frame.h CtFrameObj sheet / frame / unit, what an HD pack replaces a figure by; docs/DECOUPLING_PLAN.md, P6). CT_IDCHECK compares every visible figure's live 16x16 pixels (the OAM entry's tiles in the VRAM the NMI shows it with) with the unit its ids name in ct_assets.dat. The run is the attract demo's fight of scene 0AD and the return from it: C0/CB0A rebuilds the live records from the frame the fight left in $0F01,X without a template, so a tag taken from the last template (g_ctAnimShown) names the wrong frame until each member moves -- 104 figures of 531.\n\nTHE 17 THAT DO NOT AGREE are all in the first 8 frames (Crono and the enemy, and Frog in frame 0): the seed is a WRAM page, which carries no VRAM, so the tiles are what the arena holds until each object's first template. A run that boots its scene has none: over the attract demo 76,154 visible figures of 76,154 agree (2026-12-22).\n\nNONE HIDDEN: until the draw list was emptied with its page (object_list_above_oam.md sec. 9) the 91 frames of the sequence that opens at f610 still counted the room's four figures, 273 and 91, hidden.",
       "mutations": [
         {
           "file": "src/move.c",
@@ -33318,7 +33412,7 @@
       ],
       "tier": "quick",
       "timeout_s": 60,
-      "notes": "Scene 0x145: a 12-piece sprite's records ($7F:4BC0 + $1700,X, 12 * 8 bytes) run over the next two sets, so the objects of those sets show another object's sheet. Whose picture an entry shows is therefore kept by the record: its writer, that writer's frame, the piece (move.c g_ctRecord). disasm/notes/object_list_above_oam.md sec. 8.",
+      "notes": "Scene 0x145: a 12-piece sprite's records ($7F:4BC0 + $1700,X, 12 * 8 bytes) run over the next two sets, so the objects of those sets show another object's sheet. Whose picture an entry shows is therefore kept by the record: its writer, that writer's frame, the piece (move.c g_ctRecord). disasm/notes/object_list_above_oam.md sec. 9.",
       "mutations": [
         {
           "file": "src/field_sprite.c",
@@ -33362,7 +33456,7 @@
       ],
       "tier": "quick",
       "timeout_s": 60,
-      "notes": "Frog walks down in loc 0x84, alone in the party: his sheet's frames 29, 30 and 33 have chips with bit 15 set, which the drain never reads (`BIT #4000` alone, C0/CC5F). disasm/notes/object_list_above_oam.md sec. 8.",
+      "notes": "Frog walks down in loc 0x84, alone in the party: his sheet's frames 29, 30 and 33 have chips with bit 15 set, which the drain never reads (`BIT #4000` alone, C0/CC5F). disasm/notes/object_list_above_oam.md sec. 9.",
       "mutations": [
         {
           "file": "src/sheet.c",
@@ -33480,7 +33574,7 @@
       ],
       "tier": "quick",
       "timeout_s": 60,
-      "notes": "Scene 0x82: between the F5 and the F9 other objects come into the picture, so the draw list of the moment before the load names entries the snapshot's objects do not have. The load works the records out again from the image (move.c CtObjRecordsFromImage). disasm/notes/object_list_above_oam.md sec. 8.",
+      "notes": "Scene 0x82: between the F5 and the F9 other objects come into the picture, so the draw list of the moment before the load names entries the snapshot's objects do not have. The load works the records out again from the image (move.c CtObjRecordsFromImage). disasm/notes/object_list_above_oam.md sec. 9.",
       "mutations": [
         {
           "file": "src/ct_vm.c",
