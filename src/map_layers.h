@@ -57,20 +57,39 @@ static inline int32_t CtMapCellId(const CtMapLayers* m, int L, uint32_t cell) {
   return L == 2 ? m->ids->bg3[c] : m->ids->bg12[c];
 }
 
+// Other art for the cells (a mod: artmap.h): one point of the n x n a pixel of the game has in it. `tile`: a character's art,
+// 8 x n pixels each way as it lies in the packet; 0 = the game's. `base`: the cell's colours. `meta`, `corner`: the metatile
+// it stands in there (CtMapCellAt), for art drawn for a whole one -- nothing uses them yet.
+// px: colour numbers, 0 = clear. rgb: the art has colours of its own, 3 bytes a pixel, drawn for the palette row `was`: each
+// follows its number's colour to `now`, keeping `keep` of its distance (tone.h). NULL: the numbers are all.
+typedef struct CtMapTile { const uint8_t* px; int stride; const uint8_t* rgb, * was, * now; const uint16_t* keep; } CtMapTile;
+typedef struct CtMapSub { int n, i, j; int (*tile)(int32_t id, int base, int meta, int corner, CtMapTile* out); } CtMapSub;
+
+// The colour of layer L's cell at the pixel (px, py) of it, as it lies on the screen; with `sub`, of the art `t` at its point. 0: clear.
+int CtMapCellColour(const CtMapLayers* m, const CtMapSub* sub, const CtMapTile* t, int L, uint32_t cell, int px, int py, uint8_t rgb[3]);
+
 typedef struct CtMapPixel {
   uint8_t rgb[3], pre[3], sub[3];   // the picture; the main screen before the math; the sub screen
   uint8_t cov, subCov;              // each screen's top layer (BG1 1, BG2 2, BG3 4), 0 = none
   uint8_t mainLvl, subLvl;          // ...against the sprites (CtFrameMap.mainLvl / subLvl)
   uint8_t fgPrio, motCov;           // CtFrameMap's planes of the same names
 } CtMapPixel;
-// Canvas pixel (x, y), wrapped, with the layers `off` (bits) taken off both screens.
 // Layer L's cell at canvas pixel (x, y), wrapped, whatever its priority (0 = none), the pixel inside it, and which
 // corner (0-3, two a row) of which metatile it is (-1: a word of the tilemap's own, or none).
 uint32_t CtMapCellAt(const CtMapLayers* m, int L, int x, int y, int* px, int* py, int* meta, int* corner);
 // ...past the room's edge, where a background goes on by itself (a mod, field_wide.c fieldBeyondPixel): the layer's own map,
 // repeated, with no tilemap words and no scroll a line at a time.
 uint32_t CtMapCellBeyond(const CtMapLayers* m, int L, int x, int y, int* px, int* py, int* meta, int* corner);
+// Canvas pixel (x, y), wrapped, with the layers `off` (bits) taken off both screens.
 void CtMapPixelAt(const CtMapLayers* m, int off, int x, int y, CtMapPixel* out);
+// ...n of them along a row, the same fields as planes, with other art (`sub`; NULL: the game's). `art`: 1 where a layer's cell
+// has some (cleared by the caller; not NULL with `sub`).
+typedef struct CtMapRow { uint8_t* rgb, * pre, * sub, * cov, * subCov, * mainLvl, * subLvl, * prio, * mot, * art; } CtMapRow;
+void CtMapRowAt(const CtMapLayers* m, const CtMapSub* sub, int off, int x, int y, int n, const CtMapRow* out);
+// The probe: from here on the game's own picture, at its own size, takes that art -- the point `sub` of each pixel (the canvas,
+// CtMapPixelAt, and the layers' pictures `o` of the same bake) --, for an enlarged one to be compared with. NULL: the game's.
+void CtMapArtWhole(const CtMapSub* sub);
+void CtMapArtLayers(const CtMapLayers* m, CtSceneLayers* o);
 
 // One layer's own picture (its bit), whatever the screens carry: no other layer, no math, over the backdrop.
 void CtMapLayersAlone(const CtMapLayers* m, int layer, CtMapLayers* out);

@@ -12,6 +12,7 @@
 #include "fieldnative.h"
 #include "motion.h"
 #include "hdraster.h"
+#include "maphd.h"
 #include "scene.h"
 #include <stdlib.h>
 #include <string.h>
@@ -194,6 +195,22 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
     if (fabs(bx - cur->bg3X) > 32 || fabs(by - cur->bg3Y) > 32) { bx = cur->bg3X; by = cur->bg3Y; }
     capXk = (long)floor(bx * k + 1e-9); capYk = (long)floor(by * k + 1e-9);
   }
+  // The scenery's other art (maphd.h, a mod): each layer's row is then drawn at this scale first, and read by the picture's own
+  // columns. ptT: the point of the k its column's pixel is enlarged to.
+  const CtMapHd* const art = cur->map && cur->map->part[0].w ? cur->map : NULL;
+  static int* same; static uint8_t* ptT; static size_t subN;
+  if (art) {
+    if (subN < (size_t)W) { free(same); free(ptT); same = (int*)malloc((size_t)W * 6 * sizeof(int)); ptT = (uint8_t*)malloc((size_t)W * 6); subN = same && ptT ? (size_t)W : 0; }
+    if (!subN) return 0;
+    for (int X = 0; X < W; X++) {
+      for (int i = 0; i < 6; i++) {
+        long u = offXk[i] + X;
+        if (still[i]) { long p = 512L * k, s = ((u - stillA[i]) % p + p) % p; u = stillK[i] + (s < 256L * k ? s : p - 1 - s); }
+        same[i * W + X] = X; ptT[i * W + X] = (uint8_t)wrapi(u, k);
+      }
+    }
+  }
+  const int* const cols = tab;
   int Y;
   #pragma omp parallel for schedule(dynamic, 16)
   for (Y = 0; Y < H; Y++) {
@@ -206,6 +223,19 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       lrow[i] = L->rgb[i] + (size_t)ly * L->w[i] * 3; crow[i] = L->cov[i] + (size_t)ly * L->w[i];
       if (cur->glow && bitOf[i] == BL1 && ly + 1 < L->h[i]) below[i] = crow[i] + L->w[i];
     }
+    uint8_t* const own1 = art ? (uint8_t*)malloc((size_t)W * 26) : NULL;   // (a layer's row: its colours, what it covers, the next one's)
+    for (int i = 0; own1 && i < 6; i++) {
+      if (!act[i]) continue;
+      uint8_t* const rgb = own1 + (size_t)i * W * 4, * const cov = rgb + (size_t)W * 3;
+      const int ly = wrapi(fdiv(offYk[i] + Y, k), L->h[i]), sy = wrapi(offYk[i] + Y, k);
+      CtMapHdLayerRow(art, i, ly, sy, cols + i * W, ptT + i * W, k, W, rgb, cov);
+      if (below[i]) {
+        uint8_t* const next = own1 + (size_t)(24 + i / 4) * W;   // (BG1's two, 2 and 4)
+        CtMapHdLayerRow(art, i, ly + 1, sy, cols + i * W, ptT + i * W, k, W, NULL, next); below[i] = next;
+      }
+      lrow[i] = rgb; crow[i] = cov;
+    }
+    const int* const tab = own1 ? same : cols;
     const uint8_t* spRow = sp + (size_t)Y * W * 3; const uint8_t* spfRow = spf + (size_t)Y * W; const uint8_t* sppRow = spp + (size_t)Y * W;
     const uint8_t* spaRow = hd ? spa + (size_t)Y * W : NULL;
     const int capY = fx && fx->capOn ? wrapi(fdiv(capYk + Y, k), fx->capH) : 0;
@@ -357,6 +387,7 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       if (part) for (int z = 0; z < 3; z++) c[z] = (uint8_t)((spRow[X * 3 + z] * part + c[z] * (255 - part) + 127) / 255);
       o[0] = dimc(c[0], bright); o[1] = dimc(c[1], bright); o[2] = dimc(c[2], bright);
     }
+    free(own1);
   }
   return 1;
 }
