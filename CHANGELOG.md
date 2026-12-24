@@ -36,6 +36,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cartridge.
 
 ### Menu
+- The Power Meal is the cartridge's: it feeds one character, and what it restores is drawn each time (50 HP, 30 MP, all HP,
+  or all HP and MP). It restored everything to the whole party.
 - A renamed character keeps the name after a saved game is loaded: the menus, the save's summary and the dialogue showed
   the game's own names again (a fight already showed the right one). Names with quotes print right in all of them, and so
   do the six tech descriptions that begin with a name.
