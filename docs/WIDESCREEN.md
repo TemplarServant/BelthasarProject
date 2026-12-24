@@ -361,7 +361,9 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   (`fillBoxArenaRows`). No fighter is drawn in the bands, as none is in the sides (the battle's sprites are the
   view's). A fight's own effects (a spell's window, its colour math, BG3's fire) go on into the bands as into the sides: each band
   under the arena row nearest its edge as the frame's widescreen compose read it (`CtBattleFxBandRow`), BG3 mirrored at
-  the screen's edge where its map has nothing past it, the crit flash over them; `CT_TALL_NOFX` leaves them out. `CT_TALL_NOBATTLE` (measurement) leaves a fight's bands black.
+  the screen's edge where its map has nothing past it, the crit flash over them; `CT_TALL_NOFX` leaves them out. That
+  compose runs for a taller picture 256 columns wide too (a window taller than wide, issue #446; check
+  `display-extra-lines-fight-in-a-tall-window`). `CT_TALL_NOBATTLE` (measurement) leaves a fight's bands black.
 - *The special sequences* (R6, 2026-12-14): a native stage's picture (seq_pic.c: the race, the endings, entries 3-7)
   draws its extra lines as it draws the sides: above line 1 and below line 224 each BG layer at its own place past the
   screen's top and bottom, under the nearest line's registers (its scroll, mode 7's matrix at the line, the windows, the
