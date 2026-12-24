@@ -1253,7 +1253,8 @@
         "no-memory: a location that is not in the data: told (exit 5)",
         "no-memory: a save over a file: written",
         "no-memory: the save file after a refusal: 0 torn, 0 without telling",
-        "no-memory: without ahead, held, layers, ring, seen: the game goes on"
+        "no-memory: without ahead, held, layers, ring, seen: the game goes on",
+        "no-memory: without cells: the game goes on"
       ],
       "pin": [
         "^no-memory: "
@@ -1309,6 +1310,12 @@
           "find": "(uint8_t*)CtSpare((size_t)W * H, \"ring\")",
           "replace": "(uint8_t*)CtNeed(getenv(\"CT_SPAREFAIL\") ? (size_t)-1 / 2 : (size_t)W * H)",
           "why": "a few cells of the tilemap end the game"
+        },
+        {
+          "file": "src/scene.c",
+          "find": "      if (!cells[L]) { sd->layAll = 1; return 0; }\n",
+          "replace": "",
+          "why": "the cells a mod's layers are drawn from written into a block that was refused"
         }
       ]
     },

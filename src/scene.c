@@ -1455,7 +1455,7 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
     for (int L = 0; L < 3; L++) {
       if (!gridSize(sd, L, &m.gw[L], &m.gh[L])) continue;
       const size_t n = (size_t)m.gw[L] * m.gh[L];
-      if (n > room[L]) { free(cells[L]); cells[L] = (uint32_t*)CtSpare(n * sizeof(uint32_t), "layers"); room[L] = cells[L] ? n : 0; }
+      if (n > room[L]) { free(cells[L]); cells[L] = (uint32_t*)CtSpare(n * sizeof(uint32_t), "cells"); room[L] = cells[L] ? n : 0; }
       if (!cells[L]) { sd->layAll = 1; return 0; }
       gridFill(sd, L, m.gw[L], m.gh[L], cells[L], NULL);
       m.grid[L] = cells[L]; m.chr[L] = L == 2 ? sd->chips3 : sd->chips12; m.nchr[L] = L == 2 ? sd->nchips3 : 768;

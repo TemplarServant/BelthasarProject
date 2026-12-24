@@ -73,15 +73,16 @@ def save_check(jobs):
 # What the game goes on without (CtSpare), refused for the whole demo in a wide picture: the layers apart (a mod), the
 # tilemap's own cells, the chips a tile copy holds, the look-ahead of the per-line tables, the cells the last bake drew.
 SPARE = ('layers', 'ring', 'held', 'ahead', 'seen')
+CELLS = ('cells',)   # what the layers apart are drawn from: refused by itself, for without it the layers are never asked for
 
 
-def spare_check(frames=11000):
+def spare_check(spare=SPARE, frames=11000):
     with tempfile.TemporaryDirectory(prefix='nomem') as d:
         ini = os.path.join(d, 's.ini')
         with open(ini, 'w') as f:
             f.write('[video]\nwindow_scale=1\nscale=integer\nwidescreen=16:9\ninterpolation=1\n')
         e = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_SETTINGS=ini,
-                 CT_SPAREFAIL=','.join(SPARE), CT_SRAM=os.path.join(d, 's.srm'),
+                 CT_SPAREFAIL=','.join(spare), CT_SRAM=os.path.join(d, 's.srm'),
                  CT_OVERLAY_SHOT='%s@%d:9' % (os.path.join(d, 's.bmp'), frames))
         r = subprocess.run([EXE, '--assets', os.path.join(ROOT, 'ct_assets.dat'), '--scene', '433', '--frames', str(frames)],
                            cwd=d, env=e, capture_output=True, text=True, errors='replace', timeout=600)
@@ -89,7 +90,7 @@ def spare_check(frames=11000):
     said = set(re.findall(r'^ctspare: (\w+) refused', r.stdout, re.M))
     on = r.returncode == 0 and there
     print('no-memory: without %s: the game %s' % (', '.join(sorted(said)), 'goes on' if on else 'STOPS (exit %d)' % r.returncode))
-    return on and said == set(SPARE)
+    return on and said == set(spare)
 
 
 def main():
@@ -127,7 +128,7 @@ def main():
     good = rc2 == STOP_EXIT and said in out2 and said in crash2
     print('no-memory: a location that is not in the data: %s (exit %d)' % ('told' if good else 'NOT TOLD', rc2))
     print('no-memory: %d blocks refused one at a time, of %d' % (len(points), total))
-    safe = save_check(a.jobs) & spare_check()
+    safe = save_check(a.jobs) & spare_check() & spare_check(CELLS, 3000)
     return 0 if safe and not bad and good and rc == 0 and not crash and buffers == 1 else 1
 
 
