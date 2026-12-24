@@ -30,7 +30,8 @@ map shows at another part of a pixel. `@16:9`, `@display`: in that widescreen (`
 `list:<location>`: the export's lists against each other and against the files: the location's sheets, those sheets' locations, the
 characters' palette rows against the rows the picture shows them in. A second export writes nothing over what is there.
 `running:<scene>:<frames>`: every sheet exported a quarter of the way into a run (CT_ART_EXPORT_AT: the options' button), whose pictures
-have to be the ones of a run without (no ROM file: a table out of use reads as zeros); and the files the command line's.
+have to be the ones of a run without (no ROM file: a table out of use reads as zeros). The folder is a pack at 2x already, with a picture, its text, the
+list and pack.ini edited: those stay as they are, and the others are the command line's at 2x.
 `refusals`: sheets a pack may hold by mistake, each with its reason by --art-check, and the command lines it does not take.
 """
 import importlib.util
@@ -253,23 +254,30 @@ def running(case, root):
     tmp = os.path.join(root, 'running%d' % scene)
     every = frames // 20
     runs = []
-    for name, extra in (('plain', []), ('exports', ['CT_ART_EXPORT_AT=%d:%s' % (frames // 4, os.path.join(tmp, 'pack'))])):
+    pack, line = os.path.join(tmp, 'pack'), os.path.join(tmp, 'line')
+    export(line, 'sheet', '0-255', 2)
+    mine = {n: open(os.path.join(line, n), 'rb').read() for n in ('pack.ini', 'map/list.txt', 'map/109.txt', 'map/109.png')}
+    os.makedirs(os.path.join(pack, 'map'))
+    for n in mine:
+        mine[n] += b'\n; mine\n'
+        open(os.path.join(pack, n), 'wb').write(mine[n])
+    for name, extra in (('plain', []), ('exports', ['CT_ART_EXPORT_AT=%d:%s' % (frames // 4, pack)])):
         d = os.path.join(tmp, name)
         os.makedirs(d)
         runs.append((d, art.port_ab.run_uploaded(art.EXE, scene, frames, every, d, 1, [], extra + ['CT_ROM=' + os.path.join(tmp, 'none')], None)))
-    export(os.path.join(tmp, 'line'), 'sheet', '0-255', 1)
     for _, p in runs:
         p.wait(120)
     a, b = (open(os.path.join(d, 'up.txt')).read().split('\n')[:-1] for d, _ in runs)
     said = re.search(r'art-export: .*', open(os.path.join(tmp, 'exports', 'run.log'), errors='replace').read())
 
-    def files(name):
-        at = os.path.join(tmp, name, 'map')
-        return {n: open(os.path.join(at, n), 'rb').read() for n in os.listdir(at)}
-    same = files('pack') == files('line')
-    ok = len(a) >= 20 and a == b and same
-    print('artmap-check: %s %s: %s; %d pictures, %d other; %d differ; the files are the command line\'s: %s'
-          % (case, 'ok' if ok else 'FAIL', said[0] if said else 'nothing written', len(a), abs(len(a) - len(b)), sum(x != y for x, y in zip(a, b)), 'yes' if same else 'no'))
+    def files(top):
+        return {os.path.relpath(os.path.join(d, n), top).replace(os.sep, '/'): open(os.path.join(d, n), 'rb').read() for d, _, ns in os.walk(top) for n in ns}
+    got, want = files(pack), files(line)
+    changed = [n for n in mine if got.get(n) != mine[n]]
+    same = got.keys() == want.keys() and all(got[n] == want[n] for n in want if n not in mine)
+    ok = len(a) >= 20 and a == b and same and not changed
+    print('artmap-check: %s %s: %s; %d pictures, %d other; %d differ; edited files %d, changed: %s; the others are the command line\'s at 2x: %s'
+          % (case, 'ok' if ok else 'FAIL', said[0] if said else 'nothing written', len(a), abs(len(a) - len(b)), sum(x != y for x, y in zip(a, b)), len(mine), ', '.join(changed) or 'none', 'yes' if same else 'no'))
     return ok
 
 

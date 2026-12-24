@@ -72505,7 +72505,7 @@
       "expect": [
         "artmap-check: list:12 ok: art pack: <pack>: 7 sheets of the scenery (location 12-12) written; the locations and the sheets say the same: yes; 738 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 12-12) written, 7 already there left as they are",
         "artmap-check: list:96 ok: art pack: <pack>: 7 sheets of the scenery (location 96-96) written; the locations and the sheets say the same: yes; 808 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 96-96) written, 7 already there left as they are",
-        "artmap-check: running:433:2400 ok: art-export: f600 202 written, 0 kept; 21 pictures, 0 other; 0 differ; the files are the command line's: yes",
+        "artmap-check: running:433:2400 ok: art-export: f600 201 written, 1 kept; 21 pictures, 0 other; 0 differ; edited files 4, changed: none; the others are the command line's at 2x: yes",
         "artmap-check: as exported: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good (0 in colours of their own), 0 refused; exit 0",
         "artmap-check: another size: 128x56, and the sheet is 128x64 at 1x",
         "artmap-check: another palette: its palette is not the exported picture's, in its order",
@@ -72531,7 +72531,7 @@
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "The scenery's sheets as files: `--art-export-map <pack> location <n>` writes the sheets the location uses, the lists of locations and sheets agree both ways, every character is shown in the palette row its text names first, a second export leaves what is there; then the sheets `--art-check` refuses, each with its reason, the paint no map shows, names the game never looks for, and the command lines it does not take. `running:433:2400`: the export the options offer, in the middle of the demo, leaves the demo's pictures as they are and writes the files the command line does.",
+      "notes": "The scenery's sheets as files: `--art-export-map <pack> location <n>` writes the sheets the location uses, the lists of locations and sheets agree both ways, every character is shown in the palette row its text names first, a second export leaves what is there; then the sheets `--art-check` refuses, each with its reason, the paint no map shows, names the game never looks for, and the command lines it does not take. `running:433:2400`: the export the options offer, in the middle of the demo and into a pack at 2x whose picture, text, list and pack.ini were edited: the demo's pictures and those four stay as they are, the others come at the pack's 2x.",
       "mutations": [
         {
           "file": "src/artmap.c",
@@ -72568,6 +72568,30 @@
           "find": "s_ours.lz = !ct_lz_has_assets();",
           "replace": "s_ours.lz = 1;",
           "why": "...its packets too."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "map/%03d.txt\", folder, p);\n  if (ctArtPathIs(path, 0)) return 1;",
+          "replace": "map/%03d.txt\", folder, p);",
+          "why": "An export leaves a text the artist edited."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "map/list.txt\", folder);\n  if (ctArtPathIs(path, 0)) return 1;",
+          "replace": "map/list.txt\", folder);",
+          "why": "...and the list."
+        },
+        {
+          "file": "src/artmap.c",
+          "find": "scale = ctArtIni(folder, scale);",
+          "replace": "if (ctArtIni(folder, scale)) scale = scale ? scale : 4;",
+          "why": "An export into a pack there is takes that pack's scale."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "  if (has) return has;\n  snprintf(path, sizeof path, \"%s/pack.ini\", folder);\n  if (pathIs(path, 0)) {",
+          "replace": "  snprintf(path, sizeof path, \"%s/pack.ini\", folder);\n  if (!has && pathIs(path, 0)) {",
+          "why": "...and leaves its pack.ini."
         }
       ]
     },
