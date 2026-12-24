@@ -57463,8 +57463,8 @@
       "mutations": [
         {
           "file": "src/ct_vm_window.c",
-          "find": "  ctIrisCircle(m, 0x01);                                                     // 237B LDA #01 / JSL C3/0008",
-          "replace": "  ctIrisCircle(m, 0x00);   /* MUT */",
+          "find": "  ctCircleBuild(m, 0x01);                                                    // 237B LDA #01 / JSL C3/0008",
+          "replace": "  ctCircleBuild(m, 0x00);   /* MUT */",
           "why": "C0/237B `LDA #01`: C3/0077's argument 1, the half-height circle"
         },
         {
@@ -72148,14 +72148,14 @@
       "mutations": [
         {
           "file": "src/ct_vm_window.c",
-          "find": "gCircleAsk[k].r = (uint8_t)r8(m, 0x7E0354);",
-          "replace": "gCircleAsk[k].r = (uint8_t)r8(m, 0x7E013C);",
+          "find": "gCircleAsk[k].r = s[WR_CIRCLE_RADIUS];",
+          "replace": "gCircleAsk[k].r = s[0x013C];",
           "why": "the radius asked for is $0354: the entries step $013C round the build."
         },
         {
           "file": "src/ct_vm_window.c",
-          "find": "const int k = w128[0x0153] & 1; ",
-          "replace": "const int k = !(w128[0x0153] & 1); ",
+          "find": "const int k = w128[FR_HDMA_BUILD_FLAGS] & 1; ",
+          "replace": "const int k = !(w128[FR_HDMA_BUILD_FLAGS] & 1); ",
           "why": "the buffer of the set the picture shows."
         },
         {

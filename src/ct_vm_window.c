@@ -22,6 +22,8 @@
 #define CTPI 3.14159265358979323846
 #include "ct_vm_priv.h"
 #include "ct_vm_window.h"
+#include "field_ram.h"
+#include "world_ram.h"
 
 // The request each of the two buffers was built from ($7F:17C8, set A's, and $7F:1AC8, set B's), for the picture: the rows
 // alone do not say it, and $0350-$0354 hold one request, the last. Not the game's state: nothing here reads it, and no .state
@@ -186,13 +188,14 @@ void CtIrisCircleImage(uint8_t* w128, uint8_t arg) {
 void ctCircleBuild(Mem* m, uint8_t arg) {
   ctIrisCircle(m, arg);
   if (gAheadSpec) return;
-  const int k = r16(m, 0x7E0356) == kCircleBuf[1];
+  const uint8_t* s = m->s;
+  const int k = (s[WR_CIRCLE_LINES_PTR] | s[WR_CIRCLE_LINES_PTR + 1] << 8) == kCircleBuf[1];
   gCircleAsk[k].on = 1; gCircleAsk[k].arg = arg;
-  gCircleAsk[k].cx = (uint8_t)r8(m, 0x7E0350); gCircleAsk[k].cy = (uint8_t)r8(m, 0x7E0352); gCircleAsk[k].r = (uint8_t)r8(m, 0x7E0354);
+  gCircleAsk[k].cx = s[WR_CIRCLE_X]; gCircleAsk[k].cy = s[WR_CIRCLE_Y]; gCircleAsk[k].r = s[WR_CIRCLE_RADIUS];
   memcpy(gCircleAsk[k].left, (const uint8_t*)m + 0x10000 + kCircleBuf[k], CIRCLE_BYTES);
 }
 int CtVmCircleAsked(const uint8_t* w128, int* cx, int* cy, int* r, int* arg) {
-  const int k = w128[0x0153] & 1;                                            // set A is shown while bit 0 is clear
+  const int k = w128[FR_HDMA_BUILD_FLAGS] & 1;                                            // set A is shown while bit 0 is clear
   if (!gCircleAsk[k].on || memcmp(gCircleAsk[k].left, w128 + 0x10000 + kCircleBuf[k], CIRCLE_BYTES)) return 0;
   *cx = gCircleAsk[k].cx; *cy = gCircleAsk[k].cy; *r = gCircleAsk[k].r; *arg = gCircleAsk[k].arg;
   return 1;

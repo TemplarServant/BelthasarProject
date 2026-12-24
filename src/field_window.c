@@ -16,6 +16,7 @@
 #include "field_window.h"
 #include "field_ram.h"
 #include "menu_ram.h"
+#include "world_ram.h"
 
 // ---- The iris window: window 1 on BG1/BG2, from the ROM's own table (disasm/notes/field_iris_window.md) ----
 // C0/21E1's entries 1/2 (ct_vm.c ctIrisFrame) rebuild the circle through C3/0077 into the buffer $0356/$0358 names, and
@@ -84,10 +85,10 @@ int ctFrameCircleKeeps(const CtFrameCircle* c, int line) {
 }
 // Every line of window 1 from the intent and nothing else; a kept line (above) is given as an empty window.
 void ctFrameCircleRows(const CtFrameCircle* c, int16_t* L, int16_t* R) {
-  static uint8_t w[0x20000];
+  static uint8_t w[2 << 16];
   uint8_t* t = w + 0x117C8;
-  w[0x0350] = (uint8_t)c->cx; w[0x0352] = (uint8_t)c->cy; w[0x0354] = (uint8_t)c->r;
-  w[0x0356] = 0xC8; w[0x0357] = 0x17; w[0x0358] = 0x7F;
+  w[WR_CIRCLE_X] = (uint8_t)c->cx; w[WR_CIRCLE_Y] = (uint8_t)c->cy; w[WR_CIRCLE_RADIUS] = (uint8_t)c->r;
+  w[WR_CIRCLE_LINES_PTR] = 0xC8; w[WR_CIRCLE_LINES_PTR + 1] = 0x17; w[WR_CIRCLE_LINES_PTR + 2] = 0x7F;
   CtIrisCircleImage(w, (uint8_t)((c->half ? 0x01 : 0x00) | (c->bare ? 0x80 : 0x00)));
   for (int y = 0; y < 256; y++) {
     const int q = y >= c->lines ? c->lines - 1 : y;
