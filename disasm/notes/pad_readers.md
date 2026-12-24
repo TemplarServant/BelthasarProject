@@ -28,7 +28,7 @@ bit when all of its mask is held, so one button may set two (B: Cancel and Dash)
 | C0/0097 | `$F0` raw, new | all | ORed into `$0151` | ct_vm.c CtSceneTick |
 | C0/009C | `$F6` decoded, new | all | ORed into `$0150` | ct_vm.c CtSceneTick |
 | C0/02A0, 02A5 | `$F6`, then `$F0` | any | the game over's wait | field.c (goPhase) |
-| C0/18D9, 18F7 | `$F0` raw, new | Start | the pause | **not ported** |
+| C0/18D9, 18F7 | `$F0` raw, new | Start | the pause (start_pause.md) | field_flow.c fieldPauseInput |
 | C0/1916 | `$F6` decoded, new | Party | the box to the other side, or the party exchange | field.c |
 | C0/1920 | `$F6` decoded, new | Menu | the menu | field_flow.c fieldMenuOpenInput |
 | C0/1AAC | `$F6` decoded, new | Confirm | the box's wait, talk, chests | field_frames.c fieldTalkFrame |
@@ -74,7 +74,7 @@ the repeat out of it into `$CC97`, ORed into `$EE/$EF`, which the menu pass C1/1
 | CD/0953 | `$F8` decoded, held | Party | the windows to the other side (battle_effects.c battleWindowSideFrame) |
 | CF/E70B | `$4218` **raw**, held | L and R | the run away (battle_hud.c battleFleeCounterFrame) |
 | CF/E6E0 | `$4218/$4219` **raw** | any | the demo fight's abort |
-| D1/E81E | `$4219` **raw** | Start | the pause: **not ported** |
+| D1/E81E | `$4219` **raw** | Start | the pause (start_pause.md; battle.c battlePauseFrame) |
 
 Running away stays on L and R under every map. D1/E84B, E86A (R and L in the pause) and C1/834B (controller 2) sit behind
 developer bytes that are 00 in the ROM (CD/3FFF, C1/FFFF).
@@ -89,12 +89,20 @@ menus' own Confirm, Cancel and pages go through the masks (menu2_config_toggles.
 
 Read in the code on both sides, not measured; each exists with the factory map.
 
-- The Start pauses, C0/18D9 on the field and D1/E81E in a fight, are not ported.
 - C2/2408: Confirm on an entrance whose destination is 1FF starts a world script; the port asks for a destination below 1F0.
-- The fight's pad latch and its window side run in the port from the fight's first frame; the cartridge starts them at the band's
-  arm (`$7E` = 1). CD/0953 reads the word one NMI older than CD/0348's, and the port's is a frame early.
-- The soft reset is taken during the gate warp and the title's opening, where the cartridge ignores it; inside a race or an
-  ending the port reloads the location instead of starting from power-on.
+  (Ported on its own branch: ow_event_cells.md sec. 6.)
+- ~~The fight's pad latch and its window side ran in the port from the fight's first frame~~ **ported 2026-12-23.** C1/0000's
+  CD/0000 puts the fight's NMI in (D1/F1D7), and while `$7E` = 0 that NMI is CD/09F1: no C2/8002, no CD/0340, no CD/092F. The
+  buttons are deaf from there to the band's arm (CD:039D). Measured with GATO, a different key on each frame: the field's latch
+  hears the last key on f222, the fight's the first on f279, 56 frames between. What a press there did in the port: Party moved
+  the windows to the other side (`$CA21` / `$EC`), and stayed so for the fight; L+R+Select+Start reset the game; the presses in
+  `$EE` are wiped at f357 on both sides before a menu reads them, so no command changed. From the arm on `$F0`-`$F8`, `$CC97`-
+  `$CC9B`, `$EE`, `$CA21`, `$CA23` are the cartridge's on every frame: CD/0953's older word was already `padF8Prev`.
+  **One left**: Party held as the fight begins stands in `$F8` through the stretch, and CD/092F, in the NMI, moves the side with it
+  on f279, before the main thread's band seed CD/0507. The port seeds the band first and does not move it (`side`, which stops at f278). (The arm
+  itself moves a frame with the price of the song's upload when a drive does not seed the SPC: a handshake's timing.)
+  `python tools/start_pause_cmp.py fight --drive wake`.
+- ~~The soft reset where the cartridge ignores it~~ **ported 2026-12-23**: reset.md, "Who hears the soft reset".
 - The menu's own NMI decodes no `$F6` (C2/8487 calls C2/84EC alone); the port decodes it there too. Nothing reads it then.
 
 ## Measured

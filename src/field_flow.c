@@ -113,6 +113,45 @@
 #include "menu_ram.h"
 #include "world_ram.h"
 
+// main()'s frame loop: the field's pause, the head of C0/18D9 (disasm/notes/start_pause.md). A new Start in the RAW
+// byte ($00F0 bit 0: Start has no entry in the button map) with $0111 = 0 and $011F != 0 halves the brightness and parks the main loop:
+//   18E8 $1A = $19, $19 >>= 1 / 18F1 $0407 = FF / 18F4 JSR EC60 / a new Start? 190F : $19 = $1A >> 1, JSL FD/C2C1, STZ $53, 18F4
+//   190F $19 = $1A / STZ $0407, and on into 1916 (the Party poll) and 1920 (the Menu one)
+// Nothing else of the loop runs: no script, no mover, no fade, no animation, no roll; the NMI (the pad, the pages) and
+// the SPC (no command is posted) go on. The paused frames are the held ones the menus' fades use (fieldHeld).
+void fieldPauseInput(FieldMain* fm) {
+  const uint8_t start = (uint8_t)(CtJoypadRawNew(fm->s7, CtJoypadPort(fm->padSerial)) & 0x01);   // $F0 as this frame's latch makes it
+  if (fm->menuPhase == MENU_PHASE_PAUSE) {
+    if (start) {                                             // C0/190F: the same pass goes on into the loop's other legs
+      fm->s7[FR_INIDISP_SHADOW] = fm->s7[FR_PAUSE_BRIGHT_SAVE];
+      fm->menuPhase = 0; fm->fieldHeld = fm->fieldHeldPre = 0;
+      fm->pauseEnd = 1;                                      // C0/1913 STZ $0407: after the clock's tick of this frame (field.c)
+      CtSceneSkipPadLatch(fm->f.vm);                         // (C0/0097 ran before the pause)
+    } else {
+      fm->s7[FR_INIDISP_SHADOW] = (uint8_t)(fm->s7[FR_PAUSE_BRIGHT_SAVE] >> 1);   // C0/18FF
+      CtHdmaTableBuild(fm->s7);                              // C0/1904 JSL FD/C2C1
+      fm->s7[FR_HDMA_BUILD_FLAGS] = 0;                       // C0/1908 STZ $53
+      fieldWaitEC60(fm->s7);
+    }
+    CtSceneSyncBright(fm->f.vm);
+    return;
+  }
+  if (!start || fm->menuPhase || !fm->f.vm || fm->inWorld || fm->battlePhase || fm->gameOver) return;
+  if (fm->s7[FR_PAUSE_REFUSED] || !CtSceneExplore(fm->f.vm)) return;   // C0/18E0 / 18E4
+  // C0/00A1 is its only call: the main loop, on a pass that reaches its head.
+  const int xk = CtSceneXferFrame(fm->f.vm);
+  if (CtSceneOffMainLoop(fm->f.vm) || CtSceneMainLoopParked(fm->f.vm) || (xk != CT_XF_NORMAL && xk != CT_XF_ENTER)
+      || fm->fade == 3 || fm->inLoadFade || fm->loadFadeEntry || fm->coldResetHold || fm->battleReturnHold > 0 || fm->fieldHeld) return;
+  CtMenuClockTick(fm->s7);                                   // this frame's NMI came before the store below
+  CtJoypadLatchNew(fm->s7, CtJoypadPort(fm->padSerial));     // C0/0097-009F, ahead of the poll at the same head
+  fm->s7[FR_PAUSE_BRIGHT_SAVE] = fm->s7[FR_INIDISP_SHADOW];
+  fm->s7[FR_INIDISP_SHADOW] >>= 1;
+  fm->s7[FR_PLAY_CLOCK_PAUSE] = 0xFF;
+  CtSceneSyncBright(fm->f.vm);
+  fieldWaitEC60(fm->s7);                                     // C0/18F4
+  fm->menuPhase = MENU_PHASE_PAUSE; fm->fieldHeld = 1;
+}
+
 // main()'s frame loop: the open of the X menu. On the field the press itself (C0/1920, the decoded new press $F6: X, or
 // the button Config's map gives the menu); on the overworld `$027C` = 5, which the lead's input frame stores (C2/35F3,
 // owLeadSlotVisit), or the Epoch's C2/45BD, or the pterodactyl's C2/4EBE: C2/23CF reads it after the pass.
@@ -371,6 +410,7 @@ int fieldWidePaintKey(const FieldMain* fm, int o, int ay) {
 }
 void fieldWideLatchFrame(FieldMain* fm) {
   if (fm->f.vm && !fm->battleCompose) CtDrawListAskCheck(fm->seqOpen > 0 ? NULL : CtSceneMem7E(fm->f.vm), fm->frameNo);   // (a sequence has the page for its own data)
+  if (fm->menuPhase == MENU_PHASE_PAUSE) return;    // (the Start pause holds the loop: the sides' objects stand as they were)
   g_sideObjs.n = 0;
   static int mods;                                 // (an option was on: turned off, the rows are not followed. A fight only stops them)
   if (hostWideW() <= CAMW && hostPicH() <= CAMH) { if (mods) objRowsReset(); mods = 0; }
@@ -474,6 +514,13 @@ int fieldSoftReset(FieldMain* fm, int nmiOff) {
   fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = "C2/851B L+R+Select+Start JML C0:FF00";
   fieldColdResetFrame(fm);
   return 1;
+}
+
+// The NMIs that are not the field's, for the combo this frame's latch met: the gate warp's (FD/DE15) reads no pad, nor does the
+// one a $C3 stage opens behind (C3/0548, to $7E:3019's `STA $4200 = A1`); the title's (C3/08B3) resets unless $0396 is set
+// (C3/0AA5). The stages of seq_stage.c answer for themselves (fieldStageEndReboot). disasm/notes/reset.md.
+void fieldSoftResetUnheard(FieldMain* fm) {
+  if (fm->gwPhase == 3 || (fm->seqOpen > 0 && (fm->seqHold > 0 || titleIntro.resetLock))) g_padSoftReset = 0;
 }
 
 // main()'s frame loop: C0/2824's end of the field's return from the menu (C0/2842-2844). Moved out unchanged (D8).

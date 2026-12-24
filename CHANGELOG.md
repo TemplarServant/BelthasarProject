@@ -10,7 +10,33 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Field
+- Start pauses the game, on the field and in a fight, as on the cartridge: the picture darkens and everything stops until Start
+  is pressed again. On the field the music plays on; in a fight it fades out and comes back.
+- In the widescreen, the sides of a fight go dark as evenly as its middle when the picture fades: they went twice as dark.
+- L+R+Select+Start (the console's reset) during a race goes to the title, where it went back to the room; it does nothing in the
+  title's first second, in a gate's journey and in the first second of a fight, as on the cartridge.
+- Buttons pressed in the first second of a fight, before the windows come up, do nothing, as on the cartridge: Party moved the
+  windows to the other side.
+
+## [0.38.0-preview] - 2026-12-24
+
+The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.
+
+**If you played 0.36.0 or 0.37.0 without a ROM file beside the game, the story could stop or go astray**: a new game stopped at
+the Millennial Fair because Marle never joined, and so did the queen's return, the way back from 600 A.D., the escape from
+Guardia's prison, the bike's key in 2300 A.D., the Northern Ruins and the Black Omen's elevator. The Blackbird could also lose
+the party's gold. From 0.25.0 on, Frog lost the Masamune the same way. This version no longer does any of that, but it does not
+repair a save that already has the damage: go on from an earlier one, or keep it, as a later version may be able to repair it.
+Keep a copy of your saves.
+
+### Known problem
+- With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn as loose blocks.
+  Turn both off in F1 while you look at them; the fix is ready for the next version (#473).
+
 ### Without a ROM file
+- A scene that clears one story flag clears only that one. Since 0.36.0 it cleared the eight flags kept in the same byte, so
+  events already done could count as not done, and the loss went into the save: Marle never joined at the Millennial Fair.
 - The Epoch over the Black Omen shows its name and can land on it from as far as on the cartridge; without a ROM file the name
   was missing and the Epoch had to come twice as close.
 - Frog takes the Masamune at the Magic Cave, and the Blackbird takes the party's equipment, as on the cartridge. Since 0.25.0
@@ -18,8 +44,6 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   equipment and the menu a wrong attack for Marle, Lucca and Ayla. A save made after either scene keeps the error.
 
 ### Field
-- Without the ROM file beside the game, a scene that clears one story flag clears only that one. It cleared the eight flags kept
-  in the same byte, so events already done could count as not done, and the loss went into the save.
 - The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
   over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
   The same holds for the captions of scenes 026, 03C, 056, 05F, 0F0, 0FC, 10E and 1CC, which came and went a frame late, and
@@ -116,8 +140,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ### Endings
 - The Black Omen can be finished: after Queen Zeal's last form the party goes on to Lavos. The game started that fight again, and further on
-  it stood on a black screen. The light under the Omen as it falls is the cartridge's too. The game data gains a table: the setup opens
-  by itself, once, the first time you start this version.
+  it stood on a black screen. The light under the Omen as it falls is the cartridge's too.
 - The developers' room now ends: once everyone in its last room has talked, the fast credits roll and "The End" stays,
   as on the cartridge. The game stopped on a held screen there.
 - "The End" of the main ending plays its last song, half a minute in: it stayed silent.
@@ -543,7 +566,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.37.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.38.0-preview...HEAD
+[0.38.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.37.0-preview...v0.38.0-preview
 [0.37.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.36.0-preview...v0.37.0-preview
 [0.36.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.35.0-preview...v0.36.0-preview
 [0.35.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.34.0-preview...v0.35.0-preview

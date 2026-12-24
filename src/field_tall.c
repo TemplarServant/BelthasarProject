@@ -280,7 +280,8 @@ static int tallNoObj(void) {             // (CT_TALL_NOOBJ, measurement: the lin
 // The part of the objects in the extra lines, each band its own: before the view's sprites are drawn (which figures take
 // other art is settled there for all of the picture), or, where the view was not drawn again, before the lines are.
 void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
-  const int held = fm->modObjsHeld;                   // (the ROM's own are the last picture's: so are these, fieldNmiObjs)
+  const int held = fm->modObjsHeld || fm->menuPhase == MENU_PHASE_PAUSE;   // (the ROM's own are the last picture's: so are
+                                                      //  these, fieldNmiObjs; and the Start pause holds the loop)
   if (!held) g_tallObjs[0].n = g_tallObjs[1].n = 0;
   g_tallLines[0].rows = g_tallLines[1].rows = 0; g_tallReady = 0;
   const int H = hostPicH();

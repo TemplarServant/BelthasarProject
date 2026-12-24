@@ -1700,6 +1700,9 @@ static void ct21E1Entry(CtScene* sc, int st39) {
   else if (st39 == 6 || st39 == 0x0E) ctLineFrame(sc);
   else ctWipeFrame(sc);
 }
+// The pass that ends the Start pause (C0/190F) ran its C0/0097 when the pause began: the next tick latches no press.
+static int gPadLatchDone;
+void CtSceneSkipPadLatch(CtScene* sc) { (void)sc; gPadLatchDone = 1; }
 void CtSceneTick(CtScene* sc) {
   // An op 0xDF/0xE1 has run: the ROM is spinning inside C0/3B71 until the vblank and then reboots, so no leg of
   // the main loop happens again in this scene (only the NMI, which is the host's).
@@ -1724,7 +1727,8 @@ void CtSceneTick(CtScene* sc) {
   // inside C0/264F, the head (C0/0097, 0C76, 881E, 1F87, 21E1, 274D) does not run again. song_load_freeze.md sec. 9.
   const int e0cHold = gE0CWait != 0;
   const int parked = sc->sndPostResumeFreeze || sc->sndWait > 0 || e0cHold;   // (THE PARK HAS NO HEAD) this tick is lost, or the return's
-  if (!sc->loadFadeIn && head && !parked) {
+  const int latched = gPadLatchDone; gPadLatchDone = 0;
+  if (!sc->loadFadeIn && head && !parked && !latched) {
     w8(sc->mem, 0x7E0151, (uint8_t)(r8(sc->mem, 0x7E0151) | r8(sc->mem, 0x7E00F0)));   // 009A TSB $51
     w8(sc->mem, 0x7E0150, (uint8_t)(r8(sc->mem, 0x7E0150) | r8(sc->mem, 0x7E00F6)));   // 009F TSB $50
   }
