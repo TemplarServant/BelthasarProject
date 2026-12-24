@@ -1182,6 +1182,7 @@ int fieldParseArgs(FieldMain* fm, int argc, char** argv) {
                                                               // the C2 1000 A.D. intro cinematic (498..271 chain).
     else if (!strcmp(argv[i], "--sramcheck") && i + 1 < argc) return fieldModeSramCheck(argc, argv, i);
     else if (!strcmp(argv[i], "--loadcheck") && i + 1 < argc) return fieldModeLoadCheck(argc, argv, i);
+    else if (!strcmp(argv[i], "--saverepair") && i + 1 < argc) return fieldModeSaveRepair(argc, argv, i);
     else if (!strcmp(argv[i], "--loadflags") && i + 1 < argc) fm->flagsPath = argv[++i];
     else if (!strcmp(argv[i], "--walkscript") && i + 1 < argc) fm->walkScript = argv[++i];  // selftest: "u:30,r:10,a:1,." per-frame input
     else if (!strcmp(argv[i], "--walkpipe")) { fm->walkPipe = 1; fm->walkScript = ""; }   // a harness feeding the keys live

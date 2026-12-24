@@ -167,18 +167,25 @@ static void artPackRows(CtSettings* s) {
   }
   if (note[0]) ImGui::TextWrapped("%s", note);
   ImGui::PopStyleColor();
-  if (ImGui::Button("Export the party's art")) {
-    int kept; const int k = CtArtExport("packs/original", 0, 6, 0, &kept);
-    if (k < 0) snprintf(wrote, sizeof wrote, "The pictures could not be written.");
-    else if (kept) snprintf(wrote, sizeof wrote, "%d written, %d were there already.", k, kept);
-    else snprintf(wrote, sizeof wrote, "%d written to packs/original.", k);
-    n = -1;
-  }
+  int kept = 0, made = -2;                                   // (-2: no button pressed)
+  if (ImGui::Button("Export the party's art")) made = CtArtExport("packs/original", 0, 6, 0, &kept);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip("For artists: the seven characters' field pictures from your own copy of the game, at 4x, written to\n"
                       "\"packs/original\" as a pack to start from (docs/ART_PACKS.md). A picture that is there already is\n"
                       "left as it is.");
-  if (wrote[0]) { ImGui::SameLine(); ImGui::TextDisabled("%s", wrote); }
+  ImGui::SameLine();
+  if (ImGui::Button("Export the scenery")) made = CtMapArtExport("packs/original", 0, 0, 255, 0, -1, &kept);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("For artists: the tiles of every place and of the fights from your own copy of the game, at 4x, written to\n"
+                      "\"packs/original\" too: 202 pictures, with texts that say where each is used (30 MB). The game stops for\n"
+                      "a moment meanwhile. A file that is there already is left as it is.");
+  if (made != -2) {
+    if (made < 0) snprintf(wrote, sizeof wrote, "The pictures could not be written.");
+    else if (kept) snprintf(wrote, sizeof wrote, "%d written, %d were there already.", made, kept);
+    else snprintf(wrote, sizeof wrote, "%d written to packs/original.", made);
+    n = -1;
+  }
+  if (wrote[0]) ImGui::TextDisabled("%s", wrote);
 }
 
 extern "C" int CtOverlayFrame(void) {
@@ -427,18 +434,31 @@ extern "C" int CtOverlayFrame(void) {
   return ch;
 }
 
-// The virtual gamepad: a frame of ImGui of its own (no window, only the foreground draw list), drawn over the picture.
-extern "C" void CtOverlayTouchDraw(const CtTouchDraw* d) {
-  if (!g_ok || !d || d->n <= 0) return;
+// A frame of ImGui with no window, for what is drawn over the picture during play. It leaves the cursor alone: the host hides
+// it during play (field.c, hostCursorUpdate), and the SDL backend's NewFrame would show it again every frame.
+static void drawFrameBegin(void) {
 #ifdef CT_HAVE_VULKAN
   if (g_vk) ImGui_ImplVulkan_NewFrame(); else
 #endif
   if (g_gl) ImGui_ImplOpenGL3_NewFrame(); else ImGui_ImplSDLRenderer2_NewFrame();
-  // the pad's frame leaves the cursor alone: the host hides it during play (field.c, hostCursorUpdate), and the SDL
-  // backend's NewFrame would show it again every frame
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
   ImGui_ImplSDL2_NewFrame();
   ImGui::NewFrame();
+}
+
+static void noticeDraw(const char* text) {
+  const ImVec2 out = ImGui::GetIO().DisplaySize;
+  ImFont* font = ImGui::GetFont();
+  float fs = out.y / 30.0f; if (fs < 13.0f) fs = 13.0f;
+  ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, text);
+  if (ts.x > out.x * 0.9f) { fs *= out.x * 0.9f / ts.x; ts = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, text); }
+  const float pad = fs * 0.6f, x = (out.x - ts.x) / 2, y = fs + pad;
+  ImDrawList* dl = ImGui::GetForegroundDrawList();
+  dl->AddRectFilled(ImVec2(x - pad, y - pad), ImVec2(x + ts.x + pad, y + ts.y + pad), IM_COL32(20, 20, 28, 220), pad * 0.5f);
+  dl->AddText(font, fs, ImVec2(x, y), IM_COL32(255, 255, 255, 255), text);
+}
+
+static void touchDraw(const CtTouchDraw* d) {
   ImDrawList* dl = ImGui::GetForegroundDrawList();
   float a = d->alpha;
   ImU32 fill = IM_COL32(40, 40, 48, (int)(170 * a)), fillOn = IM_COL32(230, 230, 240, (int)(200 * a));
@@ -479,6 +499,16 @@ extern "C" void CtOverlayTouchDraw(const CtTouchDraw* d) {
     ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0.0f, c->label);
     dl->AddText(font, fs, ImVec2(ctr.x - ts.x / 2, ctr.y - ts.y / 2), c->pressed ? textOn : text, c->label);
   }
+}
+
+// What is over the picture during play, the virtual gamepad and a notice: one frame of ImGui for both (no window, only the
+// foreground draw list), so a picture hands the renderer one draw list however many of them show.
+extern "C" void CtOverlayDraw(const CtTouchDraw* pad, const char* notice) {
+  const int p = pad && pad->n > 0, t = notice && *notice;
+  if (!g_ok || (!p && !t)) return;
+  drawFrameBegin();
+  if (p) touchDraw(pad);
+  if (t) noticeDraw(notice);
   ImGui::Render();
   CtOverlayRender();
 }

@@ -1515,6 +1515,10 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       ram[WR_HDMA_TABLE2] = 0xF0; ram[WR_HDMA_TABLE2 + 3] = 0xF0; ram[WR_HDMA_TABLE2 + 6] = 0x00;  // E470-E47B
       CtWorldHdmaSet(2, 0x41, 0x28, 0x8A42); ram[0x4A] |= 0x04;    // E47F-E495
       break;
+    // $C6:E7FA, E90F, E9F5 -- world 0's map in perspective (world_map.c). disasm/notes/lavos_defeat_map.md.
+    case 0xC6E7FA: CtWorldMapCellsWhole(ram); break;
+    case 0xC6E90F: CtWorldMapTurnInit(ram); break;
+    case 0xC6E9F5: CtWorldMapTurn(ram); break;
     // $C6:E368 / E391, a call a frame: a window circle squashed to half its height, into $8B56 / $8DF6 (channel 1) or $9176 /
     // $9416 (channel 2) by +$24 bit 0. disasm/notes/black_omen_after_zeal.md.
     case 0xC6E368: case 0xC6E391: owHalfCircle(ram, tgt == 0xC6E391); break;
@@ -1880,7 +1884,11 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // 0x13 is how a world sets its colour math: $0046 is the CGADSUB shadow the NMI pushes to $2131 (C2/0296), and
       // each world's script stores it (world 0: 0x44 half-add on BG3; world 1: 0x04 full add). ow_colour_math_per_world.md.
       case 0x12: ram[op[1] | (op[2] << 8)]--; adv = 3; break;
-      case 0x13: ram[op[1] | (op[2] << 8)] = op[3]; adv = 4; break;
+      case 0x13: {
+        int a = op[1] | (op[2] << 8);                       // (DB 00: $2000-$5FFF is the hardware, not the WRAM -- `13 01 21 63`,
+        if (a < 0x2000 || a >= 0x6000) ram[a] = op[3];      //  OBSEL, which the mode-7 pictures take as OW_OBSEL_MAP)
+        adv = 4; break;
+      }
       case 0x14: ram[op[1] | (op[2] << 8)] |= op[3]; adv = 4; break;
       case 0x1A: pc = (uint16_t)((op[1] | (op[2] << 8)) + 1); obPutW(B + OWOBJ_OPSTATE, 0); continue;   // C2/136A (the op table C2/0F91)
       case 0x1B:   // C2/1375 (the op table C2/0F91)

@@ -60,13 +60,18 @@ static inline int32_t CtMapCellId(const CtMapLayers* m, int L, uint32_t cell) {
 // Other art for the cells (a mod: artmap.h): one point of the n x n a pixel of the game has in it. `tile`: a character's art,
 // 8 x n pixels each way as it lies in the packet; 0 = the game's. `base`: the cell's colours. `meta`, `corner`: the metatile
 // it stands in there (CtMapCellAt), for art drawn for a whole one -- nothing uses them yet.
-// px: colour numbers, 0 = clear. rgb: the art has colours of its own, 3 bytes a pixel, drawn for the palette row `was`: each
-// follows its number's colour to `now`, keeping `keep` of its distance (tone.h). NULL: the numbers are all.
-typedef struct CtMapTile { const uint8_t* px; int stride; const uint8_t* rgb, * was, * now; const uint16_t* keep; } CtMapTile;
+// px: colour numbers, 0 = clear. rgb: the art has colours of its own, 3 bytes a pixel; what each shows in the cell's palette row
+// is in `tone`, [its number][red, green, blue][its value] (tone.h). NULL: the numbers are all.
+typedef struct CtMapTile { const uint8_t* px; int stride; const uint8_t* rgb; const uint8_t (*tone)[3][256]; } CtMapTile;
 typedef struct CtMapSub { int n, i, j; int (*tile)(int32_t id, int base, int meta, int corner, CtMapTile* out); } CtMapSub;
 
 // The colour of layer L's cell at the pixel (px, py) of it, as it lies on the screen; with `sub`, of the art `t` at its point. 0: clear.
 int CtMapCellColour(const CtMapLayers* m, const CtMapSub* sub, const CtMapTile* t, int L, uint32_t cell, int px, int py, uint8_t rgb[3]);
+
+// ...of `n` points of a row inside that cell: at the pixel col[i] & 7 and the point pt[i] of the k it is enlarged to, on the art's
+// line sub->j. `cov`: 1 where one is not clear; its colour in `rgb` (or NULL).
+void CtMapCellColours(const CtMapLayers* m, const CtMapSub* sub, const CtMapTile* t, int L, uint32_t cell, int py, const int* col, const uint8_t* pt, int k,
+                      int n, uint8_t* rgb, uint8_t* cov);
 
 typedef struct CtMapPixel {
   uint8_t rgb[3], pre[3], sub[3];   // the picture; the main screen before the math; the sub screen
@@ -86,6 +91,20 @@ void CtMapPixelAt(const CtMapLayers* m, int off, int x, int y, CtMapPixel* out);
 // has some (cleared by the caller; not NULL with `sub`).
 typedef struct CtMapRow { uint8_t* rgb, * pre, * sub, * cov, * subCov, * mainLvl, * subLvl, * prio, * mot, * art; } CtMapRow;
 void CtMapRowAt(const CtMapLayers* m, const CtMapSub* sub, int off, int x, int y, int n, const CtMapRow* out);
+// The same row of the art `sub` gives, at all its points: n * sub->n of them on the art's line sub->j (sub->i counts for nothing),
+// the colours alone. `inks`: the frame's colours made ready, CtMapHdInksMake -- 0: this map's rows are CtMapRowAt's. `art` (or NULL)
+// as in CtMapRow, a pixel each; `cov` (or NULL) as there, a point each.
+// `after` (or NULL): what the frame's own pass does to these pixels once the map is drawn (field_window.c fieldColMapSpan).
+typedef struct CtMapHdMath {
+  int sub;                       // it starts from the main screen before the math, and the sub screen is its operand
+  int kept, held;                // no math here; the map's own stays where it has a sub pixel
+  int on;                        // the layers that take it (BG1 1, BG2 2, BG3 4, the backdrop 20)
+  int subOp, half, halfFix;      // subtract; halved with a sub pixel, and with the fixed colour
+  uint8_t fix[3], back[3];       // the fixed colour (five bits each) and the backdrop
+} CtMapHdMath;
+typedef struct CtMapHdInks { uint32_t ink[3][2][128]; } CtMapHdInks;
+int CtMapHdInksMake(const CtMapLayers* m, CtMapHdInks* o);
+void CtMapRowHd(const CtMapLayers* m, const CtMapHdInks* inks, const CtMapSub* sub, int off, const CtMapHdMath* after, int x, int y, int n, uint8_t* rgb, uint8_t* cov, uint8_t* art);
 // The probe: from here on the game's own picture, at its own size, takes that art -- the point `sub` of each pixel (the canvas,
 // CtMapPixelAt, and the layers' pictures `o` of the same bake) --, for an enlarged one to be compared with. NULL: the game's.
 void CtMapArtWhole(const CtMapSub* sub);

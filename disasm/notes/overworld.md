@@ -145,6 +145,12 @@ Detail that stood as comments in `src/host_world.c`; the code keeps the ROM refe
   (`CtWorldGhostStep`: its 16.16 velocity and its anim sub-VM) until it leaves the wide picture. Only an object standing
   on op 0x31 is drawn on, and nothing but the copy is run or written. A lost object flies on in its own list
   (`g_owGhostFly`), because the ROM gives its block to the next gull it spawns.
+* **The world map's screen and the time gauge under the mods, `owOwnPic`.** Both are one picture of mode 7 shown in place
+  of the walkable world, which the frame goes on composing under them. The widescreen's sides and the frames between are
+  made from that world's parts, so neither is drawn there: the sides are black, as the extra lines are
+  (`fieldTallWorldOn`), and the frame is shown still. The frames without an NMI around them (`owOff`) are the same.
+  The world's mosaic, as the map opens and closes: `owRasterNative` has none, so such a frame is moved as it was drawn.
+  `tools/ow_own_picture_cmp.py` (issue #473).
 * **The entry song (`worldEnterSong`, `worldIntroLoaderSong`).** A location >= $1F0 goes straight to the world engine
   (C0/0066 `CPX #01F0 / BMI / JML C2:0000`). C2/2C50 seeds $02AE from the field's $29AE; C2/2F0F, unless $7F01ED != 0,
   zones it: the arrival cell's region (C2/62ED) indexes $1B9B, and cmd $10 (PLAY) is posted with `JSL C7/0004`. The

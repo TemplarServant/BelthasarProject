@@ -98,8 +98,10 @@ Read in the code on both sides, not measured; each exists with the factory map.
   the windows to the other side (`$CA21` / `$EC`), and stayed so for the fight; L+R+Select+Start reset the game; the presses in
   `$EE` are wiped at f357 on both sides before a menu reads them, so no command changed. From the arm on `$F0`-`$F8`, `$CC97`-
   `$CC9B`, `$EE`, `$CA21`, `$CA23` are the cartridge's on every frame: CD/0953's older word was already `padF8Prev`.
-  **One left**: Party held as the fight begins stands in `$F8` through the stretch, and CD/092F, in the NMI, moves the side with it
-  on f279, before the main thread's band seed CD/0507. The port seeds the band first and does not move it (`side`, which stops at f278). (The arm
+  Party held, or pressed and let go, as the stretch begins stands in `$F8` to its end, so CD/092F moves the side on f279, once
+  (`$CA23`, its key latch): the NMI comes before the main thread's band seed CD/0507, whose `$CA1E` = FF makes CD/0935 leave. The
+  port seeded the band first: the side moved when the band was up (f293) with the button still down, and never with it let go
+  (`side`, `tap`, and `side2`, `tap2` from the top; L, R and nothing held move nothing). Fixed 2026-12-24. (The arm
   itself moves a frame with the price of the song's upload when a drive does not seed the SPC: a handshake's timing.)
   `python tools/start_pause_cmp.py fight --drive wake`.
 - ~~The soft reset where the cartridge ignores it~~ **ported 2026-12-23**: reset.md, "Who hears the soft reset".
