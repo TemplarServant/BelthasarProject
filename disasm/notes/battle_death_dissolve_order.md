@@ -356,8 +356,6 @@ steps once, 3F -> 40 at f122167, after the second counter's end. The port's clos
 behind the routine) and the counter loop's return another (3F -> 41). The main loop itself keeps running its CD/0009
 teardown through the scan (CD/0043's `$CCEA` wait needs it). Check: `leg-window-one-head-after-the-early-scan-vs-cartridge`.
 
-## Source notes (moved out of the source, 2026-12-10)
-
 ## The corpse as a counter opens (2026-12-24): no difference in the game
 
 `battle_sim` showed a felled Hetake whole again for one picture (port f1421, 174 px of the half-size picture) between the end
@@ -371,6 +369,7 @@ of its dissolve and GATO's counter. The game does not draw it: the run had no VR
 | bytes set in the corpse's tiles (VRAM words `$0400-$05FF`) | 136 | 98 | 64 | 32 | 0 | 0 | 0 |
 | its four cells (names 40 42 44 46) in the OAM | yes | yes | yes | yes | yes | yes | no |
 
+The table's frames are `--peek`'s; the stores below are `--monitor`'s, one frame earlier for the same event.
 The 32nd level ships no pixel (CD/00CA-0107). CF/FE7B `STZ $96F5,X` runs on f1420 once CD/0024 returns, and the cells leave
 the OAM two pictures later (the compose's gate CF/E845). The counter opens the action on f1422 (`$A013` = 01) and gathers only
 the counterer: nothing builds the corpse's tiles again.
@@ -378,7 +377,8 @@ the counterer: nothing builds the corpse's tiles again.
 **The port** does the same from the fight's OBJ VRAM image (battle_draw.c g_bObjVram). A WRAM seed without `CT_SEED_VRAM`
 has no such image (`g_fieldVramReal` = 0): its enemies are drawn from their sheets, and on the one picture where the shown
 copy still has the corpse present and its dissolve is over, it is drawn whole. With the VRAM seeded the same run is exact; with it
-seeded and `CT_BATTLE_OBJVRAM=0` the 174 px are back. Only `--loadwram` / `--battletest` clear `g_fieldVramReal`.
+seeded and `CT_BATTLE_OBJVRAM=0` the 174 px are back. Only the seeded test modes (`--loadwram`, `--battletest`, `--menutest`) clear `g_fieldVramReal`.
+The same holds for a type-3 enemy (`fight @108:8`, a Lavos Spawn's shell): exact with the VRAM, one wrong picture (f1179) without.
 
 `battle_sim` takes `vram=1`. Graded so, every picture and `$A0A8`, `$96F5`, `$B188`, each HP and each death's frame are the
 cartridge's: the case above with Marle felled by the counter; two enemies felled at once, a seat already down and the third
@@ -390,6 +390,8 @@ the target lists at the counter's end (`$A0AE` = 01 on f1635) and the next selec
 the HP before the turn. No case without a poke was found or looked for.
 
 **Seen and not changed.** On the victory's frame (f1975) the cartridge's `$AEB2` reads 00 and the port's still 01.
+
+## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/battle.c`; the code keeps the ROM reference and points here.
 

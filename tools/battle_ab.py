@@ -207,7 +207,8 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False):
             subprocess.run([ct, '--peek', STATE, own, '--btnscript', '0:1'], env=dict(os.environ, **RULE),
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             os.replace(own + '.vram', sv + '.vram')
-            for x in glob.glob(glob.escape(own) + '*'): os.remove(x)
+            for x in [own] + glob.glob(glob.escape(own) + '.*'):
+                if os.path.exists(x): os.remove(x)
         venv = {'CT_SEED_VRAM': os.path.abspath(sv + '.vram'), 'CT_SEED_VRAM_KNOWN': '1'}
     for attempt in range(2):
         if os.path.exists(pth): os.remove(pth)
