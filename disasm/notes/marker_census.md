@@ -1,5 +1,7 @@
 # The self-declared marker pass (ROADMAP G3), 2026-12-12
 
+Since 2026-12-23 [silent_gaps.md](silent_gaps.md) asks the other half: what the port passes over without saying so.
+
 [port_completion_plan.md](port_completion_plan.md) sec. 0.1 asked for one pass over the comments in `src/` that call
 something "not ported", "unported", "not modelled", "heuristic" or "an invention", each classed as **landed** (the comment
 is stale), **really open**, or **not portable**. This is that pass over the whole tree (sec. 0.1a did `move.c` and
