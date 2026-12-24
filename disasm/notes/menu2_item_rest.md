@@ -1491,6 +1491,8 @@ C2/B0AB's dispatch ends in C2/B107 for it alone (record `10 00 00 00`): `JSR C2/
   under the hand.
 * **When**: at the pick (C2/B107) and again in C2/B31C, after every use and before C2/87D5 takes the unit. Meals eaten
   without leaving the target list are each rolled for.
+* **Not in a fight**: its battle record CC/0ABC + 13 x 3 is `02 02 00`, bit 7 clear, so FD/AFEE-AFF4 leaves it out of the
+  fight's item list, like the Shelter and the Tabs (battle_item_slice.md sec. 2.1).
 * **Refused**: C2/B870's mask is made with the roll in force. With nothing for it to restore the A buzzes, the meal is
   kept and nothing is rolled: another roll needs B and a new pick.
 
