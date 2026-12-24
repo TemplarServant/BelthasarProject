@@ -387,9 +387,10 @@ countering; the counterer then felled by a physical blow, to the victory; a corp
 **A poke's timing.** The damage is computed at the turn's opening (f780), where a lethal hit marks the victim (`$AEB0,X`,
 C1/DDF7). HP raised after that (`hpat=800`) leaves a living enemy marked: the cartridge's scan CF/FE20 then takes GATO out of
 the target lists at the counter's end (`$A0AE` = 01 on f1635) and the next select closes itself; the port does not. Poke
-the HP before the turn. No case without a poke was found or looked for.
+the HP before the turn. No play reaches it: [battle_co_actor_ff_and_stale_mark.md](battle_co_actor_ff_and_stale_mark.md) sec. 2.
 
 **Seen and not changed.** On the victory's frame (f1975) the cartridge's `$AEB2` reads 00 and the port's still 01.
+Nothing reads it from there: the same note, sec. 3.
 
 ## Source notes (moved out of the source, 2026-12-10)
 

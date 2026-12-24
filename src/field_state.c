@@ -17,6 +17,7 @@
 #endif
 #include "scene.h"
 #include "assets.h"
+#include "save_repair.h"
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
@@ -149,7 +150,32 @@ void fieldSramSink(int off, int v) {
   fieldSram()[off] = (uint8_t)v;
   fieldSramStore();
 }
+// A save damaged by an earlier version (save_repair.h) is repaired in WRAM as it is loaded; the file changes when the game
+// next writes it, and the file as it was is copied beside it first. An interactive run only: a headless one loads what the
+// file holds, as the cartridge does (CT_SAVE_REPAIR=1 repairs there too, for the checks).
+static int g_sramKeepOriginal = 0;
+void fieldSaveRepair(uint8_t* wram) {
+  const char* e = getenv("CT_SAVE_REPAIR");
+  if (!g_hostInteractive && !(e && *e == '1')) return;
+  const unsigned did = CtSaveRepair(wram);
+  if (!did) return;
+  g_sramKeepOriginal = 1;
+  char text[400]; CtSaveRepairText(did, text, sizeof text);
+  hostNotice(text);
+  for (char* p = text; *p; p++) if (*p == '\n') *p = ' ';
+  printf("save-repair: %02X %s\n", did, text);
+}
 void fieldSramStore(void) {                // a save, and the VM's store above
+  if (g_sramKeepOriginal) {
+    char copy[1200];
+    const int kept = CtSaveRepairKeepOriginal(fieldSramPath(), copy, sizeof copy);
+    // No copy: the player's progress is worth more than the damaged file, but that one goes only once the new one is whole.
+    const int saved = kept || CtSaveRepairSwapIn(fieldSramPath(), g_sram, sizeof g_sram);
+    printf("save-repair: %s\n", kept ? "the file as it was is kept beside it" : saved ? "saved, with no copy of the file as it was" : "NOT SAVED");
+    if (!saved) { hostNotice("NOT SAVED: the save file could not be written.\nFree some disk space and save again."); return; }
+    g_sramKeepOriginal = 0;
+    if (!kept) { hostNotice("Saved. The old save file could not be copied."); return; }
+  }
   FILE* f = fopen(fieldSramPath(), "wb");
   if (f) { fwrite(g_sram, 1, sizeof g_sram, f); fclose(f); }
 }
