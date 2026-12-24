@@ -332,7 +332,8 @@ drawn gives the same bytes. MEASURED:
 
   The one frame is the stage's setup, in forced blank (INIDISP $80): nothing of it shows. The pictures drawn from the one reading and
   from the other (`SEQPICCMP_LATE=1`) differ from the cartridge's on the same frames: none, but the gate warp's first 17 and entry 4's
-  first, which are the field's own pictures before the stage takes over. No store made in the middle of a picture shows.
+  first. Those are the room's own pictures: `--xlatentries` has the warp's program entered (FD:FFF1) in the vblank before the 18th
+  picture and entry 4's (C3:0000) in the vblank before the 2nd. No store made in the middle of a picture shows.
 - **Open:** entry 5 is not measured on the cartridge. No recipe makes a state at the vortex.
 - Off the rule the race's code runs past the vblank: read as the picture begins, 192 of its 430 frames differ, and none read as it
   ends; entry 3, 66 and 1 of 300. That is the CPU's time against the beam, which the rule takes out (CLAUDE.md).
