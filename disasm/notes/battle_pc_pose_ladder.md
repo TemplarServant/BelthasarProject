@@ -397,6 +397,13 @@ late. battle.c: battleCloseDoomed41BE on the wipe's frame and the publish on the
 close; the HP write's publish stays for a death no close's walk announced). Check
 leg-window-doomed-pc-pose-vs-cartridge.
 
+**Its tiles (2026-12-23).** C1/1C4A only builds the seat's cells; `$A118` = 2 (C1/41AF) is what ships them. Every path of the
+NMI's upload service CF/E3F8-E481 falls into CF/E510: `LDA $A118 / BEQ / DEC $A118 / BNE`, and at 0 group 0's two runs go up
+(CC:F957 / CC:F95F at X = 0), whatever `$A013`, `$E5` and `$A4` hold. The port stored the 2 and nothing read it; the main loop's
+own group upload covered it a few frames later, unless the fight ends on that action. MEASURED, playthrough leg 137af: Yakra
+XIII's last blow fells Marle and he dies on it: `$9907` 4E and `$A118` 02 on f21887, 01, 00 on f21889; the port kept pose D9's
+tiles under 4E's offsets to f22440 (574 px). battle.c battleSeatTilesCountdown; 0 px. The check above grades `$A118` too.
+
 ### 9. The close's tail is the published pose's -- no baked trajectory (2026-11-15)
 
 Between the close's wipe (CC/F06B, C1/4119) and `STZ $A013` (C1/41BA) no script is live and the action is still open.

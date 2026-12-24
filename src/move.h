@@ -108,7 +108,7 @@ int CtFieldRunner(uint8_t* ram, const uint8_t* rom, int romLen, int idx);
 // JSR ($5D6E,X) at C0/5AB1, entered with X = op*2 and Y = the IP). One table for --sweepops and the routine-level
 // shadow (ct_shadow.c).
 typedef struct { int op; uint16_t addr; const char* name; } CtVmOpInfo;
-#define CT_VM_NOPS 215
+#define CT_VM_NOPS 216
 extern const CtVmOpInfo g_ctVmOps[CT_VM_NOPS];
 
 // C1/8003 -> JMP C1/CFC2 -> JSR ($D126,X): the six-leaf inventory/gold gate that ops 0xC7/0xC9/0xCA/0xCB/0xCC/0xCD/
@@ -384,11 +384,8 @@ void CtObjSceneInit(uint8_t* ram, int nobj);
 uint8_t CtAnimShownFrame(int obj);
 // ...and the priority pair (`$0C00,X`, `$0C01,X`) that template's pieces took; 0 if none was written since the init.
 int CtAnimShownPrio(int obj, uint8_t* p0, uint8_t* p1);
-// The frame each record set holds (what CtFieldOamTag says) is no longer known: a snapshot was loaded.
-void CtObjRecordFramesForget(void);
-// The field's OAM mirror entry `entry` (0-127) as the last draw pass wrote it: the object, the frame its record
-// set holds and the piece. 0 = not written by an object this pass (hidden, or another writer's). move.c ctOamStage2Copy.
-int CtFieldOamTag(int entry, int* obj, int* frame, int* piece);
+// What the sprites' records hold is worked out again from the WRAM: a snapshot or a seed was loaded (draw_list.h).
+void CtObjRecordsFromImage(const uint8_t* r);
 // C0/E12A: a 24-piece sprite's staging (frame 0's chips, their DMA to VRAM word $0400, the live records). move.c.
 void CtObjStageBig(uint8_t* r, const uint8_t* rom, int romLen, int idx);
 // C0/CB0A: the live records of the object's current $0F01 (the battle epilogue's tail). move.c.

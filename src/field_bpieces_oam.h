@@ -21,9 +21,10 @@ int CtBattleOamTagClass(uint8_t tag);
 
 // The source switch: publishes the shipped OAM as the fight's sprite part `fo` (frame.h CtFrameObjs: the entries, tilePx
 // from the fight's OBJ VRAM image, pal from the shipped CGRAM's OBJ rows), and points each OBJ piece the painter recorded
-// at its entry there (CT_PIECE_SRC_OBJS; its place in the list, its OBJ priority context, its owner and the SNAP / STAMP
-// marks around it stay): the piece is drawn with the entry's tiles, colours, palette and priority. A piece with no entry
-// of its own class at its place, or of a class the OAM path does not draw (field_bpieces_oam.c), keeps the painter's
+// at its entry there, the one the fight's list names (fight_list.h) for its combatant, kind and place in the run
+// (CT_PIECE_SRC_OBJS; its place in the list, its OBJ priority context, its owner and the SNAP / STAMP
+// marks around it stay): the piece is drawn with the entry's tiles, colours, palette and priority. A piece
+// the list does not name, or of a class the OAM path does not draw (field_bpieces_oam.c), keeps the painter's
 // pixels. `pcls` = the painter's class of each piece (CtBattlePieceClasses); `shown` = the host the painter drew the
 // combatants from. Returns the pieces switched (0: `fo` not filled); *kept = the OBJ pieces left the painter's (NULL: not
 // wanted). CT_BATTLE_PIECES_SRC=painter turns the switch off (a measurement switch: the painter's pieces, as before).

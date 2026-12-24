@@ -11,19 +11,61 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Field
+- Start pauses the game, on the field and in a fight, as on the cartridge: the picture darkens and everything stops until Start
+  is pressed again. On the field the music plays on; in a fight it fades out and comes back.
+- In the widescreen, the sides of a fight go dark as evenly as its middle when the picture fades: they went twice as dark.
+- L+R+Select+Start (the console's reset) during a race goes to the title, where it went back to the room; it does nothing in the
+  title's first second, in a gate's journey and in the first second of a fight, as on the cartridge.
+- Buttons pressed in the first second of a fight, before the windows come up, do nothing, as on the cartridge: Party moved the
+  windows to the other side.
+
+## [0.38.0-preview] - 2026-12-24
+
+The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.
+
+**If you played 0.36.0 or 0.37.0 without a ROM file beside the game, the story could stop or go astray**: a new game stopped at
+the Millennial Fair because Marle never joined, and so did the queen's return, the way back from 600 A.D., the escape from
+Guardia's prison, the bike's key in 2300 A.D., the Northern Ruins and the Black Omen's elevator. The Blackbird could also lose
+the party's gold. From 0.25.0 on, Frog lost the Masamune the same way. This version no longer does any of that, but it does not
+repair a save that already has the damage: go on from an earlier one, or keep it, as a later version may be able to repair it.
+Keep a copy of your saves.
+
+### Known problem
+- With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn as loose blocks.
+  Turn both off in F1 while you look at them; the fix is ready for the next version (#473).
+
+### Without a ROM file
+- A scene that clears one story flag clears only that one. Since 0.36.0 it cleared the eight flags kept in the same byte, so
+  events already done could count as not done, and the loss went into the save: Marle never joined at the Millennial Fair.
+- The Epoch over the Black Omen shows its name and can land on it from as far as on the cartridge; without a ROM file the name
+  was missing and the Epoch had to come twice as close.
+- Frog takes the Masamune at the Magic Cave, and the Blackbird takes the party's equipment, as on the cartridge. Since 0.25.0
+  the game played without a ROM file lost the Masamune and left Frog his old sword, and the Blackbird left everyone their
+  equipment and the menu a wrong attack for Marle, Lucca and Ayla. A save made after either scene keeps the error.
+
+### Field
 - The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
   over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
   The same holds for the captions of scenes 026, 03C, 056, 05F, 0F0, 0FC, 10E and 1CC, which came and went a frame late, and
   for the layer over the map that 02E, 18E and 18F wipe as they open.
 - On the frame a caption is wiped, the figures on the screen stand still for that frame, as on the cartridge; they moved on a
   frame early.
+- The stained glass over Guardia's throne has all of its pieces: four of its tiles are not in the room's own graphics, the
+  cartridge shows what its video memory holds there, and the game left them out.
 - Frames between (a mod): the map no longer flashes outside that rectangle.
 - Where one character hides another and the scenery hides both, the scenery takes a flash's colour like the rest of the
   map (#430). No room is known to show the difference.
+- The buttons chosen in Config (Control Pad: Custom) hold outside the menus too: running, talking, the menu, the party and the
+  map on the field, on the overworld and in the Epoch, and every command of a fight. Running from a fight stays on L and R, and
+  a few scenes ask for a button by name, as on the cartridge.
+- Party and Menu pressed on the same frame open the party screen, as on the cartridge.
+- The title screen leaves on any button, and L or R there starts the demo, as on the cartridge; only Start, A and B worked.
 - A scripted jump whose target is 128 tiles or more away goes the right way, and objects in four scenes move as on the
   cartridge.
 
 ### Menu
+- The Power Meal is the cartridge's: it feeds one character, and what it restores is drawn each time (50 HP, 30 MP, all HP,
+  or all HP and MP). It restored everything to the whole party.
 - A renamed character keeps the name after a saved game is loaded: the menus, the save's summary and the dialogue showed
   the game's own names again (a fight already showed the right one). Names with quotes print right in all of them, and so
   do the six tech descriptions that begin with a name.
@@ -56,12 +98,15 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - On the overworld, the menu opened just after the music changes from one region to the next no longer loses the new song.
 - On the overworld, X opens the menu only when the party stands on a step of the map's grid, as on the cartridge. It used
   to stop the party between two steps, walking on the spot, and to open the menu in the middle of a scene.
+- In 600 A.D., the mist over the overworld sways on the cartridge's lines after a menu too; it went out of step once the party
+  had walked up or down.
 - The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
 - The naming screen's windows take the window colour chosen in Config; they were always in the first colour.
 - The Load screen leaves the era's line blank for a save made in a place without an era until a save of another era has
   been shown, as on the cartridge; it showed "???" at once.
 
 ### Widescreen and larger pictures (options)
+- A few frames of some figures (Frog's walk among them) past the 4:3 view no longer have 8x8 pieces upside down.
 - Losing a fight with the widescreen on no longer writes outside the picture's memory, which could freeze or close the game,
   and near a room's edge the party stays on the ground where it fell.
 - A spell's figure is drawn once: Frog Squash showed a second frog beside the first and another upside down above it,
@@ -85,7 +130,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   lines, black above and below it (#439). Nor is the title sequence flattened to half its height in windows of some sizes.
 - With that picture on in a window taller than wide, the world map shows the era's name ("1000 A.D.") once, at the bottom left; it
   could show twice, only near the top, or not at all. A bird that crosses the edge of the game's own lines is no longer cut
-  there (#446).
+  there. In a fight, a spell's fire and light and the blocks of a run-away fill the extra lines in such a window too (#446).
 - With the frames between on, on a display faster than 60 Hz, a scene's light falls on the figures too: the lights of the fair
   at night, those of Frog's Burrow and of the Sun Keep of 65,000,000 B.C. They were left out of it. In the last talk at
   Leene Square the background no longer takes the light twice (#422). Where Lavos wakes, the moon shows only inside its
@@ -94,32 +139,64 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cut where the margin begins, and the Black Omen's sky has no dark line at the horizon (#441).
 
 ### Endings
+- The Black Omen can be finished: after Queen Zeal's last form the party goes on to Lavos. The game started that fight again, and further on
+  it stood on a black screen. The light under the Omen as it falls is the cartridge's too.
 - The developers' room now ends: once everyone in its last room has talked, the fast credits roll and "The End" stays,
   as on the cartridge. The game stopped on a held screen there.
 - "The End" of the main ending plays its last song, half a minute in: it stayed silent.
 
 ### Battle
+- A berserk character turns red, as on the cartridge, and waits in step with it.
+- A character who can no longer choose (berserk, asleep, stopped ...) loses the turn that was waiting when an attack ends, as on
+  the cartridge, and the command window goes to the next one.
+- The frame around the character who is choosing keeps up with one who walks.
+- A character felled by the blow that ends the fight lies down whole; the body was drawn in pieces, with the tiles of the
+  pose before the fall, until the victory pose.
+- The same body in pieces no longer shows for 6 to 8 frames when a character falls in the middle of a fight.
 - After a fight that began under a scene's own light (the Mother Brain's beam in the Geno Dome) the light goes out, as on
   the cartridge; it stayed on until the party left the room.
 - When a line holds more sprites than the console can draw, a damage number loses its first digit there, not its last.
 - The screen takes the room's tint for the moment the fight's exit loads the field's song, as on the cartridge.
 
 ### Mods
+- Frames between: in a fight with an effect over the fighters, the pixels a fighter moves off are no longer dark, and the
+  fighters under the effect's light move between two frames too (#444).
+- Frames between: where a fighter moves off two overlapping pixels of another one, the upper one shows.
 - Art packs: a folder of PNG pictures shown in place of the figures of the field and of the fights, at up to four times the original resolution
   (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
   copy as a pack to draw on. In as many colours as you like, soft edges included; in every widescreen and in the frames between too
-  ([docs/ART_PACKS.md](docs/ART_PACKS.md)).
+  ([docs/ART_PACKS.md](docs/ART_PACKS.md)). An export holds the frames a figure has: the chopped-up pictures after a figure's
+  last frame, in packs exported by earlier builds, are no longer written, and `--art-check` names them, safe to delete.
+- Art packs hold the scenery too: the tiles of the field and of the fights, a picture a sheet, in the game's colours, with every fade and tint, or in your own.
+  `--art-export-map` writes the sheets of a place from your own copy, with lists of the places and the colours that use each.
 - Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 
+### World map
+- After Heckran, Confirm on the whirlpool in 1000 A.D.'s sea takes the party back into the cave, as on the cartridge; it did
+  nothing.
+
 ### Under the hood
+- Tests: two planted faults no test could see now have one that does (a tree's canopy over a fighter while the party runs
+  away; the character who leaves the party's second place), and script op D6 is compared with the ROM byte by byte.
+- Tests: the title screen is checked button by button against the cartridge, and a leg of the route whose party falls is no
+  longer graded on the picture that follows.
 - field: the draw pass writes down which object each sprite piece belongs to, as a list of its own (no picture change).
+- battle: so does the fight, with the combatant and the kind of piece, and its picture takes each piece's tiles by that list
+  (no picture change).
+- battle: the icon of a status over a character's head is drawn from the sprite table and the fight's sprite tiles, like the
+  rest of the fight's sprites (no picture change).
 - battle: the critical hit's flash is only the crit script's palette records, as on the cartridge; the port's own
   fallback lerp, which never ran, is gone (no picture change).
 - field: the script's move commands run one body, the one the tests grade against the ROM; the second copy of their state
   is gone (#30).
 - Tests: a planted fault whose text is no longer in one place of its file turns the quick tier red, one cut by the time limit
   no longer counts as caught, and the Windows build checks the SDL2 download before it unpacks it.
+- The widescreen's sides ask the field's draw list which objects the game itself draws, no longer the port's own paint order;
+  the list is emptied wherever the game wipes it. No picture changed in what was measured.
+- Each tile of the field's map knows which picture of the ROM it shows, for the tiles of an art pack later; nothing on the
+  screen changes. The backgrounds the Lavos Core changes to are named too. `CT_TILECHECK=1` checks it, the widescreen's
+  sides and the extra lines included, and `tools/tile_census.py` counts the pictures.
 
 ## [0.37.0-preview] - 2026-12-20
 
@@ -265,6 +342,9 @@ another version.
   (ThisIsAkill's matching disassembly, MIT; credited in CREDITS.md), and `tools/romdis.py` prints those names beside its
   listings. A reading aid for reverse engineering; the ROM and the oracle stay the reference.
 - The playthrough route reaches Ozzie's Fort as a side quest, end to end.
+- The playthrough route plays the Rainbow Shell to its end: Toma's grave, the Giant's Claw, the trial and Yakra XIII.
+- The playthrough route plays the Northern Ruins with Frog to their end: Cyrus's grave and the Masamune, the east
+  wing repaired, and the pendant's boxes in 600 A.D. and 1000 A.D.
 - Large internal reorganisation of the field's and the battle's code into smaller files (no behaviour change).
 
 ## [0.34.0-preview] - 2026-12-09
@@ -486,7 +566,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.37.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.38.0-preview...HEAD
+[0.38.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.37.0-preview...v0.38.0-preview
 [0.37.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.36.0-preview...v0.37.0-preview
 [0.36.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.35.0-preview...v0.36.0-preview
 [0.35.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.34.0-preview...v0.35.0-preview

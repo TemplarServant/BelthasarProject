@@ -10,6 +10,26 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-24: The scenery in an art pack
+
+**Decision (delegated; the owner may still change the format).** The scenery of an art pack is one picture a graphics packet
+of the ROM, `map/<sheet>.png`, at the pack's scale.
+- **The unit is the packet's 8x8 character**, not the metatile and not the room: 202 sheets hold every place of the game, and a
+  tile drawn once is right wherever it is used. The reader is also told the metatile and the corner a character stands in
+  (`artmap.c CtMapArtTile`), so a drawing of one metatile can be laid over the sheets later without another change below it.
+- **The colours are the game's numbers** (an indexed file that kept the exported palette): a character is shown in up to six
+  palette rows, and every row, fade and tint is right by itself. The export writes beside each sheet in which rows each
+  character appears, and which locations use it.
+- **Or colours of the picture's own**, for one palette row that its file name gives (`map/<sheet>.row<r>.png`), several a sheet if the
+  artist wants: each pixel follows the nearest of the game's colours of its character, by the figures' rule (`src/tone.h`), through
+  fades, other locations and the rows that have no picture. In the name, so that a mis-saved indexed file is refused and not
+  taken for this.
+- **Kept out of the frame.** The 256x224 picture is composed as always, and the scenery's art is laid on the enlarged one where
+  the frame still shows the map. Rejected: composing the frame itself at the pack's scale (every pass that reads a pixel of
+  the map, the sprites', the windows', the fights', would have needed a second form).
+
+**Where.** `src/artmap.c`, `src/maphd.c`, `src/field_maphd.c`; [ART_PACKS.md](ART_PACKS.md); [field_tile_ids.md](../disasm/notes/field_tile_ids.md).
+
 ## 2026-12-23: The object list is recorded beside the OAM placement
 
 **Decision (delegated, the entry of 2026-12-22 below).** The field's and the fight's placements write down, where an object
@@ -30,6 +50,20 @@ title, whose sprites name no object. The menus, which read no OAM. The field and
 their cuts differ.
 
 **Where.** `src/draw_list.c`; [object_list_above_oam.md](../disasm/notes/object_list_above_oam.md); [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), P3.
+
+## 2026-12-23: The field's map is drawn from its cells, where the frame looks
+
+**Decision (delegated).** The field no longer composes the whole map at every change of it. The map's three layers are
+grids of cells, and the picture is composed from them a 32x32 block at a time, for the part a frame reads.
+- **Why.** The whole map was composed again on every palette or tile change: about 2,200 times in the demo's 9,000 frames,
+  a quarter of the port's processor time, for a picture of which the screen shows a small part. The grids are also what a
+  mod of the scenery needs: a cell knows its tile, a composed pixel does not.
+- **Kept.** The passes still read a canvas of the room's size, so none of them changed. A pass that reads outside the
+  frame's rectangle asks for it first.
+- **Rejected.** Drawing each screen pixel from the cells directly: every pass that asks what lies under a pixel (the
+  sprites, the windows, the frames between) would work it out again.
+
+**Where.** `src/map_layers.c` (`CtMapCanvas`), `src/field_frames.c` (`fieldMapNeed`); [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), P3.
 
 ## 2026-12-22: The art packs' format
 

@@ -276,6 +276,7 @@ void worldReloadMenuScratch(CtAssets* a, World* w) {
   uint32_t blen = 0;
   worldClearHdmaArea(w->wram);                            // C2/2C96 JSR C2/2BFB
   if (w->wram) { w->wram[WR_BG3_WAVE_TABLE_TOP] = 0x25; w->wram[WR_BG3_WAVE_TABLE_TOP + 1] = 0xA9; }   // C2/2C99-2C9E `LDA #A925 / STA $7EA916`
+  if (w->cam.waveTop) w->cam.waveTop = 0xA925;            // ...and the drift's copy of it (0: a world without C2/7652)
   const uint8_t* b = CtAssetGet(a, CT_ASSET_WORLD, (uint32_t)w->world, &blen);
   if (!b || blen < 20503 || !w->wram) return;
   const uint8_t* p = b + 6 + 6144 + 6144;                 // past the two grids ($4000, $5800: C2/2E72's stash)
@@ -625,6 +626,7 @@ static void owObjsDecode(CtFrameObjs* fo, const World* w, uint8_t obsel, const C
   static const int kSizes[8][2] = { { 8, 16 }, { 8, 32 }, { 8, 64 }, { 16, 32 }, { 16, 64 }, { 32, 64 }, { 16, 32 }, { 16, 32 } };
   const int* sizes = kSizes[(obsel >> 5) & 7];                 // ppu.c spriteSizes
   const uint8_t* o = w->oamShow;
+  fo->nfig = 0;
   for (int r = 0; r < 8; r++) memcpy(fo->pal[r], fp->rgb[0x80 + r * 16], 16 * 3);   // (the OBJ rows, CGRAM $80-$FF)
   for (int i = 0; i < 128; i++) {
     CtFrameObj* q = &fo->e[i];
@@ -973,7 +975,7 @@ void owLeadSlotVisit(void* ctx) {
     // ...and the store is the handler's own: `$027C` reads 3 from the lead's slot on, so the blocks after it in this pass
     // (the followers, C2/3B1B) take no step, and the lead idles (35F1 BRA ->35B3). overworld.md, "Host drawing notes".
     if (aArm && L->enterOk) { CtWorldEntry en;
-      if (CtWorldEntryDecode(ram, w->entryLatch, &en) && en.destLoc < 0x1F0) {
+      if (CtWorldEntryDecode(ram, w->entryLatch, &en) && (en.destLoc < 0x1F0 || en.destLoc == OW_ENTRY_EVENT)) {
         ram[MR_WORLD_LOOP_STATE] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)
     if (f8 && !aArm) {
       uint8_t to = (f8 & 0x0040) ? 0x05                                              // 357F / 35F3: X, the menu

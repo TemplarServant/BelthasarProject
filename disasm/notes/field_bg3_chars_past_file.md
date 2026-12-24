@@ -1,0 +1,80 @@
+# BG3's characters past the end of the room's file
+
+A room's BG3 tilemap can name characters its BG3 file does not hold. The cartridge draws whatever VRAM has there. The port
+drew nothing: its BG3 characters ended with the file. Seen in loc 1B6 (playthrough leg 137af, the stained glass over the
+throne): 115 px on every second picture of f5002-f5068, and 98 px at f2420.
+
+BG3's characters are 2bpp at VRAM word `$5000`, eight words each: character n is `$5000 + 8n`.
+
+## 1. Who writes `$5000`-`$5FFF` in the field
+
+| words | characters | writer | contents |
+| --- | --- | --- | --- |
+| `$5000-$57FF` | 000-0FF | C0/6DCF, the location load (C0/00F4) and the menu's return (C0/01C3-01D8) | the packet of record byte +2 decompressed to `$7F:5080`, then a DMA of `$1000` bytes, always (C0/6E19), whatever the file's length |
+| `$57E0-$57FF` | 0FC-0FF | C0/6F5E, from C0/289E and the NMI's C0/EAC8 | `$FF:9260`, `$40` bytes |
+| `$5800 + $31 * $200` | 100-1FF | C0/6ECB, from the NMI's C0/EB79 while `$0136` is set | the window line's buffer `$7E:F000`, `$400` bytes |
+| from `$5000` | 000-03F | op 29 (C0/6E27) | the font, `$400` bytes through `$7F:5080` |
+
+Record byte +2 = FF: no packet and no DMA (`$01BB` = 1). The fight's return (C0/0304) does not run 6DCF.
+
+**The tail of the load's DMA is work RAM.** With a file of N bytes the characters from N / 16 on are `$7F:5080 + N` up to
+`$7F:607F` as they stood:
+
+- `$7F:5800` on is the overworld's map (C2/645C, 96 cells a row), so `$7F:5C80-$5FFF` (characters 0C0-0F7) holds the map
+  of the last world visited;
+- `$7F:6000` is animation packet 6, which C0/0960 decompresses before 6DCF runs (characters 0F8-0FF).
+
+The bytes depend on the way to the room, so there is no table of them: the port decompresses the packet to the same place
+in its work RAM (`ct_lz_load_bg3_chars`) and ships the same `$1000` bytes (src/field_scene.c, `fieldMapHeaderStage`).
+
+**The window's text.** C0/20B2 clears the line buffer (zeros), C2/5823 draws into it. The strip is 256 x 16: characters
+00-0F are the left half's upper row, 10-1F its lower one, 20-2F and 30-3F the right half's. A line stays in VRAM after its
+window closes, until another line takes its slot. The port draws its text from the string, so it now also writes the line
+into its VRAM image where the NMI ships it (`CtTextLineChars`, src/host_text.c).
+
+Characters 200 and up are the tilemaps themselves (`$6000` on), which the port's image already follows.
+
+## 2. What the port draws
+
+`CtFieldSceneBg3Chars` (src/scene.c) decodes the characters from the file's end to 3FF out of the VRAM image, before the
+frame's bake. `SceneData.nfile3` keeps how many came from the file: a character past it is VRAM's, not the asset's.
+
+A character is drawn only while its eight words are known (`g_bg3CharKnown`, or the tilemaps' own flags). Not known:
+
+- after a menu, all of them: C2/94F4 clears VRAM and the menu loads its own. `$5000-$57FF` is known again after the return;
+- after a fight begins, `$5800-$5FFF`: the boot ships `$FF:8C60` x `$1000` there (CC/E047) and the message box its strips.
+  The next line of dialogue makes its own words known again.
+
+## 3. The rooms
+
+Read from the ROM: every location's BG3 map and assembly against the length of its file. 257 rooms have a BG3 map; three
+name characters past the file.
+
+| loc | characters in the file | past it |
+| --- | --- | --- |
+| 01B | 192 | 0F4, 0F5 (the load's tail), 104, 105 (text) |
+| 1B6 | 192 | the same: one BG3 set, 04 |
+| 08D | 248 | 30C: word `$6860`, inside BG2's tilemap |
+
+**The limit of this count**: it reads the maps as the ROM stores them. A script that copies map cells, writes tilemap words
+or replaces characters (ops E4/E5, 29, a DMA of its own) can name others, and no script was read for it.
+
+## 4. Measured
+
+The rule's cartridge against the port, on the cartridge's clock:
+
+- Leg 137af (loc 1B6) at f2420 and f5040: VRAM `$5000-$5FFF` and `$7F:5080-$607F` are the cartridge's, every byte. The
+  pictures: 0 px (98 and 115 px before). Every 10th frame of f500-f5400, through the scene's lines of dialogue: 0 px.
+- Legs 30 and 31 (loc 01B, leg 30 comes in from the overworld), 70 and 71 (loc 08D): 0 px on 380, 381, 125 and 277
+  pictures, before the change as well. Leg 30 at f1500 and f3700, outside the room: `$7F:5080-$607F` is the cartridge's.
+- **A save loaded with no world visited.** A public battery's save moved into loc 1B6, and into 01B, then loaded from the
+  title's list: `$7F:5C80-$5FFF` is all zero on the cartridge, so 0F4 and 0F5 are blank there. The port's `$7F:5080-$607F`
+  is the same, every byte, and the picture is 0 px in both rooms. (Not tried: the title's demo watched first.)
+- Leg 137af seeded with `$5000-$5FFF` blank, so that only the load can bring 0F4 and 0F5: 0 px at f5040; 69 px with the
+  copy cut at the file's end.
+
+**Not seen on a screen**: 08D's 30C. No sampled picture of legs 70 and 71 changed with it.
+
+The regression checks `field-picture-glass-shows-the-text-line-in-vram-vs-cartridge` and
+`field-picture-glass-shows-the-loads-tail-vs-cartridge` pin the two pictures. Characters 0F4 and 0F5 stand in the leg's own
+starting VRAM too, so a load that ships nothing passes the second one; its planted fault ships zeros past the file.

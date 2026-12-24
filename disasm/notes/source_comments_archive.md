@@ -420,7 +420,7 @@ Above `static void battleIconDispatch(CtBattleHost* h, int cmb) {`:
 // four clears, and the handler at C1/3216[state] (a negative state -- FF none, 8x -- dispatches as state 0):
 //   0            C1/30B6  clears only                       6,7,11,12,13  C1/3185  clears + INC $A46D
 //   1,2,10       C1/3191  arm group $10, period CC/F5FD     8             C1/31F4  arm $50, CC/F601
-//   3            C1/30E1  arm $20, CC/F5FE, INC $A478; not modelled: its $2300 HUD-buffer write
+//   3            C1/30E1  arm $20, CC/F5FE, INC $A478; the seat's row in red since 2026-12-23 (battle_status_render.md)
 //   4            C1/31B0  arm $30, CC/F5FF  (sleep)         9             C1/3163  arm $60, CC/F602
 //   5            C1/31D2  arm $40, CC/F600                  14            C1/3141  arm $70, CC/F603
 //   15           C1/419C  `BRL C1/4BC8` -- not an icon arm; a no-op here

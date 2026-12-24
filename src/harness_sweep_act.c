@@ -912,9 +912,9 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     r[0x01D9] = 0x5A; r[0x01DA] = 0x5A; r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;
     for (int k = 0; k < 0x40; k++) r[FV_LOCAL_VARS + k] = (uint8_t)(0x40 + k);   // 0xC7's $7F0200
   }
-  // ---- the $C2 party gate (0xCF/0xD0/0xD1/0xD2/0xD3/0xD4/0xD7/0xF8/0xF9/0xFA).
+  // ---- the $C2 party gate (0xCF/0xD0/0xD1/0xD2/0xD3/0xD4/0xD6/0xD7/0xF8/0xF9/0xFA).
   if (OPS[oi].op == 0xCF || OPS[oi].op == 0xD0 || OPS[oi].op == 0xD1 || OPS[oi].op == 0xD2 ||
-      OPS[oi].op == 0xD3 || OPS[oi].op == 0xD4 || OPS[oi].op == 0xD7 ||
+      OPS[oi].op == 0xD3 || OPS[oi].op == 0xD4 || OPS[oi].op == 0xD6 || OPS[oi].op == 0xD7 ||
       OPS[oi].op == 0xF8 || OPS[oi].op == 0xF9 || OPS[oi].op == 0xFA) {
     // The operand is a PC char-id (or, for 0xD7, an item id). Real ids are 0-6, but one exceeds 7:
     // C2/8C93 does `LDX $C0 / LDA $FFF9BB,X` with an 8-bit X and no mask, so an id past the table's
@@ -941,13 +941,13 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     r[BR_RECRUITED_CHARS_MASK] = 0x5A;                                  // poison the TSB target
     // op 0xD3/0xD4's object slots and the char-id array they index. Row 2 puts the hole at slot 1, the
     // only way to reach `3998 BMI ->39B1`, the branch that jumps into the compaction instead of falling
-    // through to slot 2.
+    // through to slot 2. The three slots' chars are ids PC[] holds, so a leaver goes out of each of them.
     static const uint8_t OBJ97[5] = { 0x02, 0x80, 0x02, 0x02, 0x80 };
     static const uint8_t OBJ99[5] = { 0x05, 0x05, 0x80, 0x05, 0x80 };
     static const uint8_t OBJ9B[5] = { 0x08, 0x08, 0x08, 0x80, 0x80 };
     r[FV_PARTY_LEAD] = OBJ97[sv]; r[FV_PARTY_MEMBER2] = OBJ99[sv]; r[FV_PARTY_MEMBER3] = OBJ9B[sv];
     for (int k = 0; k < 0x100; k++) { r[FV_OBJ_STATE + k] = 0x5A; r[FV_OBJ_LOAD_ID + k] = 0x5A; }
-    r[FV_OBJ_LOAD_ID + 0x02] = 0x01; r[FV_OBJ_LOAD_ID + 0x05] = 0x03; r[FV_OBJ_LOAD_ID + 0x08] = 0x06;
+    r[FV_OBJ_LOAD_ID + 0x02] = 0x01; r[FV_OBJ_LOAD_ID + 0x05] = 0x03; r[FV_OBJ_LOAD_ID + 0x08] = 0x02;
     for (int k = 0; k < 10; k++) r[FV_PC_OBJECT + k] = (uint8_t)(k == 2 ? 0x80 : 0x10 + k); // 0xD3
     r[0x0178] = 0x5A; r[0x01DB] = 0x5A;
     // the seven PC records. The accessory picks both the max-HP bonus arm ($A0 = +25%, $A1 = +50%,
@@ -1696,3 +1696,59 @@ int runSweepOps(const char* romPath) {
   return bad ? 1 : 0;
 }
 
+// --sweepbits: ops 63-66, the bit ops whose masks the ROM reads from C0:FF20 / C0:FF28, run as a player runs them: with no
+// dump, from ct_assets.dat alone. Every index over three values of the byte, the ROM's handler against the port twice -- with
+// the dump, and with an empty image and the container's tables. The whole 128 KB, the IP and the carry are compared. Past
+// index 7 (15 for the setting ops) the ROM reads on beyond the masks; no script does, and only the dump run is graded there.
+int runSweepBits(const char* romPath, const char* datPath) {
+  static const int OPB[4] = { 0x63, 0x64, 0x65, 0x66 };
+  static const uint8_t VAL[3] = { 0xFF, 0x00, 0x5A };
+  static uint8_t pre[0x20000], work[0x20000];
+  int len = 0; uint8_t* rom = CtReadFile(romPath, &len);
+  if (!rom) { printf("FAIL: cannot read ROM '%s'\n", romPath); return 2; }
+  CtAssets as;
+  if (!CtAssetsOpen(&as, datPath ? datPath : "ct_assets.dat")) { printf("FAIL: cannot open the container\n"); free(rom); return 2; }
+  uint8_t* none = (uint8_t*)calloc((size_t)len, 1);
+  Snes* s = none ? CtOracleCreate(rom, len, NULL) : NULL;
+  if (!s) { printf("FAIL: oracle load failed\n"); CtAssetsClose(&as); free(none); free(rom); return 3; }
+  for (int f = 0; f < 2; f++) CtOracleRunFrame(s);
+  CtRomViewUse(&as);
+  uint8_t* r = s->ram; const int IP = 0x0500, idx = 0x02;
+  int calls = 0, lost = 0, bad = 0, noneCalls = 0, noneBad = 0, shown = 0;
+  for (int oi = 0; oi < 4; oi++) {
+    uint16_t addr = 0; int past = (OPB[oi] & 1) ? 16 : 8;            // the masks left from this op's table on
+    for (int k = 0; k < CT_VM_NOPS; k++) if (g_ctVmOps[k].op == OPB[oi]) addr = (uint16_t)g_ctVmOps[k].addr;
+    if (!addr) { lost++; continue; }
+    int top = OPB[oi] == 0x63 ? 0xE0 : OPB[oi] == 0x64 ? 0xD8 : 256;   // from there the ROM's index leaves the bank, into WRAM
+    for (int o1 = 0; o1 < top; o1++) for (int v = 0; v < 3; v++) {
+      int cell = OPB[oi] >= 0x65 ? 0x10000 + ((o1 >> 7) << 8) + 0xAF : FV_LOCAL_VARS + 0xAF * 2;
+      r[FR_CURRENT_OBJECT] = idx; r[FR_CURRENT_OBJECT + 1] = 0;
+      r[FV_SCRIPT_IMAGE + 1 + IP] = (uint8_t)OPB[oi]; r[FV_SCRIPT_IMAGE + 1 + IP + 1] = (uint8_t)o1; r[FV_SCRIPT_IMAGE + 1 + IP + 2] = 0xAF;
+      r[0x01D9] = 0x33; r[0x01DB] = 0x33; r[cell] = VAL[v];
+      memcpy(pre, r, 0x20000);
+      s->cpu->e = false; s->cpu->mf = true; s->cpu->xf = false; s->cpu->d = false; s->cpu->i = true;
+      s->cpu->dp = 0x0100; s->cpu->db = 0x00; s->cpu->a = 0; s->cpu->y = (uint16_t)IP; s->cpu->x = (uint16_t)(OPB[oi] * 2);
+      s->cpu->waiting = s->cpu->stopped = s->cpu->c = false;
+      s->cpu->nmiWanted = s->cpu->irqWanted = s->cpu->intWanted = s->cpu->resetWanted = false;
+      s->cpu->sp = 0x01FD; r[0x01FE] = 0xFD; r[0x01FF] = 0xFF; s->cpu->k = 0xC0; s->cpu->pc = addr;
+      int back = 0;
+      for (int q = 0; q < 2000 && !back; q++) { CtOracleStep(s); back = s->cpu->k == 0xC0 && s->cpu->pc == 0xFFFE; }
+      if (!back) { lost++; continue; }
+      for (int nodump = 0; nodump < 2; nodump++) {
+        if (nodump && (OPB[oi] >= 0x65 ? o1 & 0x0F : o1) >= past) continue;
+        CtHRet h; memcpy(work, pre, 0x20000);
+        int trap = CtFieldRunnerOne(work, nodump ? none : rom, len, idx, IP, &h), at = -1;
+        for (int k = 0; k < 0x20000 && at < 0; k++) if (!(k >= 0x01E0 && k < 0x0200) && work[k] != r[k]) at = k;   // (the CPU stack)
+        int diff = trap >= 0 || at >= 0 || h.ip != s->cpu->x || h.carry != (s->cpu->c ? 1 : 0);
+        if (nodump) { noneCalls++; noneBad += diff; } else { calls++; bad += diff; }
+        if (diff && shown++ < 8)
+          printf("  sweepbits MISMATCH op %02X operand %02X over %02X, %s: $%05X cartridge %02X port %02X\n", OPB[oi], o1, VAL[v],
+                 nodump ? "no dump" : "with the dump", cell, r[cell], work[cell]);
+      }
+    }
+  }
+  printf("sweepbits: ops 63-66 vs the ROM's handlers -> with the dump %d/%d, with ct_assets.dat alone %d/%d (%d lost)\n",
+         calls - bad, calls, noneCalls - noneBad, noneCalls, lost);
+  CtRomViewUse(NULL); CtAssetsClose(&as); free(none); free(rom);
+  return (bad || noneBad || lost || !noneCalls) ? 1 : 0;
+}

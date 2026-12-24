@@ -36,6 +36,7 @@ from the dispatch to the span's end (the effect: damage, heal, status), and the 
 frame P against the cartridge's thumbnail P + L for the lag L in -8..8 with the fewest differing pixels (a pixel
 differs when a channel differs by more than 24), the differing frames at that lag and their worst.
 """
+import glob
 import os
 import re
 import struct
@@ -202,8 +203,12 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False):
     if vram or os.environ.get('BATTLE_AB_VRAM') == '1':
         sv = os.path.join(OUT, 'seed_' + os.path.basename(STATE) + '.raw')
         if not os.path.exists(sv + '.vram'):
-            subprocess.run([ct, '--peek', STATE, sv, '--btnscript', '0:1'], env=dict(os.environ, **RULE),
+            own = '%s.%d' % (sv, os.getpid())                 # (its own name, then renamed: checks run side by side)
+            subprocess.run([ct, '--peek', STATE, own, '--btnscript', '0:1'], env=dict(os.environ, **RULE),
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            os.replace(own + '.vram', sv + '.vram')
+            for x in [own] + glob.glob(glob.escape(own) + '.*'):
+                if os.path.exists(x): os.remove(x)
         venv = {'CT_SEED_VRAM': os.path.abspath(sv + '.vram'), 'CT_SEED_VRAM_KNOWN': '1'}
     for attempt in range(2):
         if os.path.exists(pth): os.remove(pth)

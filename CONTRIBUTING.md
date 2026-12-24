@@ -114,7 +114,8 @@ run the full suite. Any cached oracle output, including your own tools' caches, 
   game is verified playable from New Game to "The End"; that is 1.0. A minor version is a batch of changes; a patch
   version is an urgent fix to the last release.
 - Each version is a tag and a GitHub release (docs/RELEASE.md). Its notes are the version's section of
-  [CHANGELOG.md](CHANGELOG.md): at release time `[Unreleased]` becomes the version's heading, with the date.
+  [CHANGELOG.md](CHANGELOG.md): at release time `[Unreleased]` becomes the version's heading, with the date, and the check
+  `changelog-released-text-stands` is re-pinned. That check fails when a merge has put your line inside a released section.
 - Work is tracked in the repository's issues, by kind, area and size labels (`.github/labels.yml`), and by
   milestone. [docs/ROADMAP.md](docs/ROADMAP.md) explains each item in depth.
 

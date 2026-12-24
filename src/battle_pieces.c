@@ -50,15 +50,17 @@ void CtFramePieceResolve(CtFramePiece* out, const CtFramePiece* p, const CtFrame
 
 void CtFramePiecesDraw(const CtFramePieces* fp, const CtFrameObjs* fo, int from, int to, uint8_t* fb) {
   static uint8_t prevFb[CAMW * CAMH * 3];        // the priority pass's picture before (CT_PIECE_SNAP)
+  int snapPx = 0;                                // ...and the frames between's pixels recorded by then
   if (!fp || !fb) return;
   if (to > fp->n) to = fp->n;
   for (int i = from < 0 ? 0 : from; i < to; i++) {
     const CtFramePiece* p = &fp->e[i];
-    if (p->kind == CT_PIECE_SNAP) { if (g_bObjPrioMask) memcpy(prevFb, fb, sizeof prevFb); continue; }
+    if (p->kind == CT_PIECE_SNAP) { if (g_bObjPrioMask) memcpy(prevFb, fb, sizeof prevFb); snapPx = g_mot ? g_mot->nspx : 0; continue; }
     if (p->kind == CT_PIECE_STAMP) {
       if (g_bObjPrioMask)
         for (int q = 0; q < CAMW * CAMH; q++)
           if (memcmp(prevFb + q * 3, fb + q * 3, 3)) g_bObjPrioMask[q] = (uint8_t)p->prio;
+      for (int n = snapPx; g_mot && n < g_mot->nspx; n++) g_mot->spx[n].prio = (uint8_t)p->prio;
       continue; }
     const CtFrameObj* en = (p->src == CT_PIECE_SRC_OBJS && fo) ? &fo->e[p->obj] : NULL;
     if (p->src == CT_PIECE_SRC_OBJS && !en) continue;

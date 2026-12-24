@@ -69,6 +69,7 @@
 #include "collision.h"   // CtCollisionShapeSolid (C0/9AD3)
 #include "player.h"      // CtPlayerControl, input -> velocity (C0/881E)
 #include "move.h"        // CtPlayerAnimSelect, the lead's facing/anim (C0/9E84)
+#include "draw_list.h"   // CtFieldDrawn, what the ROM draws
 #include "tables/ct_ng_pan.h"      // new-game pan: start camera and length
 #include "world.h"       // the overworld engine
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
@@ -112,20 +113,58 @@
 #include "menu_ram.h"
 #include "world_ram.h"
 
-// main()'s frame loop: the open of the X menu. On the field the press itself (C0/1920, the edge); on the overworld
-// `$027C` = 5, which the lead's input frame stores (C2/35F3, owLeadSlotVisit), or the Epoch's C2/45BD, or the
-// pterodactyl's C2/4EBE: C2/23CF reads it after the pass.
+// main()'s frame loop: the field's pause, the head of C0/18D9 (disasm/notes/start_pause.md). A new Start in the RAW
+// byte ($00F0 bit 0: Start has no entry in the button map) with $0111 = 0 and $011F != 0 halves the brightness and parks the main loop:
+//   18E8 $1A = $19, $19 >>= 1 / 18F1 $0407 = FF / 18F4 JSR EC60 / a new Start? 190F : $19 = $1A >> 1, JSL FD/C2C1, STZ $53, 18F4
+//   190F $19 = $1A / STZ $0407, and on into 1916 (the Party poll) and 1920 (the Menu one)
+// Nothing else of the loop runs: no script, no mover, no fade, no animation, no roll; the NMI (the pad, the pages) and
+// the SPC (no command is posted) go on. The paused frames are the held ones the menus' fades use (fieldHeld).
+void fieldPauseInput(FieldMain* fm) {
+  const uint8_t start = (uint8_t)(CtJoypadRawNew(fm->s7, CtJoypadPort(fm->padSerial)) & 0x01);   // $F0 as this frame's latch makes it
+  if (fm->menuPhase == MENU_PHASE_PAUSE) {
+    if (start) {                                             // C0/190F: the same pass goes on into the loop's other legs
+      fm->s7[FR_INIDISP_SHADOW] = fm->s7[FR_PAUSE_BRIGHT_SAVE];
+      fm->menuPhase = 0; fm->fieldHeld = fm->fieldHeldPre = 0;
+      fm->pauseEnd = 1;                                      // C0/1913 STZ $0407: after the clock's tick of this frame (field.c)
+      CtSceneSkipPadLatch(fm->f.vm);                         // (C0/0097 ran before the pause)
+    } else {
+      fm->s7[FR_INIDISP_SHADOW] = (uint8_t)(fm->s7[FR_PAUSE_BRIGHT_SAVE] >> 1);   // C0/18FF
+      CtHdmaTableBuild(fm->s7);                              // C0/1904 JSL FD/C2C1
+      fm->s7[FR_HDMA_BUILD_FLAGS] = 0;                       // C0/1908 STZ $53
+      fieldWaitEC60(fm->s7);
+    }
+    CtSceneSyncBright(fm->f.vm);
+    return;
+  }
+  if (!start || fm->menuPhase || !fm->f.vm || fm->inWorld || fm->battlePhase || fm->gameOver) return;
+  if (fm->s7[FR_PAUSE_REFUSED] || !CtSceneExplore(fm->f.vm)) return;   // C0/18E0 / 18E4
+  // C0/00A1 is its only call: the main loop, on a pass that reaches its head.
+  const int xk = CtSceneXferFrame(fm->f.vm);
+  if (CtSceneOffMainLoop(fm->f.vm) || CtSceneMainLoopParked(fm->f.vm) || (xk != CT_XF_NORMAL && xk != CT_XF_ENTER)
+      || fm->fade == 3 || fm->inLoadFade || fm->loadFadeEntry || fm->coldResetHold || fm->battleReturnHold > 0 || fm->fieldHeld) return;
+  CtMenuClockTick(fm->s7);                                   // this frame's NMI came before the store below
+  CtJoypadLatchNew(fm->s7, CtJoypadPort(fm->padSerial));     // C0/0097-009F, ahead of the poll at the same head
+  fm->s7[FR_PAUSE_BRIGHT_SAVE] = fm->s7[FR_INIDISP_SHADOW];
+  fm->s7[FR_INIDISP_SHADOW] >>= 1;
+  fm->s7[FR_PLAY_CLOCK_PAUSE] = 0xFF;
+  CtSceneSyncBright(fm->f.vm);
+  fieldWaitEC60(fm->s7);                                     // C0/18F4
+  fm->menuPhase = MENU_PHASE_PAUSE; fm->fieldHeld = 1;
+}
+
+// main()'s frame loop: the open of the X menu. On the field the press itself (C0/1920, the decoded new press $F6: X, or
+// the button Config's map gives the menu); on the overworld `$027C` = 5, which the lead's input frame stores (C2/35F3,
+// owLeadSlotVisit), or the Epoch's C2/45BD, or the pterodactyl's C2/4EBE: C2/23CF reads it after the pass.
 void fieldMenuOpenInput(FieldMain* fm) {
   {
-    int xHeld = (fieldKeyPad() & PAD_X) ? 1 : 0;
-    if (fm->wsMenu) xHeld = 1;                                 // drive-script 'm' = the X key
-    if (fm->selftest && fm->menuTest && fm->frameNo == 0) xHeld = 1;   // --menutest: scripted X press at f0 - the seeded
+    // $F6 as this frame's latch makes it of the pad (it runs further down the frame).
+    const uint16_t port = CtJoypadPort(fm->padSerial);
+    int xEdge = (CtJoypadNewWord(fm->s7, port) & CT_PAD_MENU) != 0;
+    if (fm->selftest && fm->menuTest && fm->frameNo == 0) xEdge = 1;   // --menutest: scripted X press at f0 - the seeded
                                                            // gato capture's script E3-locks explore on its
                                                            // first VM visit, and the ROM polls the buttons
                                                            // (C0/00A1) before the VM pass (C0/00BF), so f0
                                                            // is the oracle's own open window
-    int xEdge = xHeld && !fm->prevXBtn;
-    fm->prevXBtn = xHeld;
     int xFire = !fm->inWorld && xEdge;                         // C0/1920
     int modGate = fm->inWorld
         ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back
@@ -166,6 +205,7 @@ void fieldMenuOpenInput(FieldMain* fm) {
                                                            // The overworld fade is not synchronous: its 17 frames
                                                            // (C2/252F `LDX #0011 / JSR C2/0454`) run the object array
                                                            // live, so that path keeps rendering the world.
+        CtJoypadLatchNew(fm->s7, port);                    // C0/0097-009F, ahead of the poll at the same head
         if (fm->menuTest) mtSnapshot(fm->f.vm, fm->px, fm->py, fm->pz, fm->pfac, &fm->mtPre);
       }
     }
@@ -369,14 +409,19 @@ int fieldWidePaintKey(const FieldMain* fm, int o, int ay) {
   return (fieldPrioLayer(CtSceneActorPrio(fm->f.vm, o)) * 1024 + band) * 128 + link;
 }
 void fieldWideLatchFrame(FieldMain* fm) {
+  if (fm->f.vm && !fm->battleCompose) CtDrawListAskCheck(fm->seqOpen > 0 ? NULL : CtSceneMem7E(fm->f.vm), fm->frameNo);   // (a sequence has the page for its own data)
+  if (fm->menuPhase == MENU_PHASE_PAUSE) return;    // (the Start pause holds the loop: the sides' objects stand as they were)
   g_sideObjs.n = 0;
   static int mods;                                 // (an option was on: turned off, the rows are not followed. A fight only stops them)
   if (hostWideW() <= CAMW && hostPicH() <= CAMH) { if (mods) objRowsReset(); mods = 0; }
   else mods = 1;
   if ((fm->wideW > CAMW || hostPicH() > CAMH) && fm->f.vm && !fm->battleCompose) objRowsStep(fm);
   if (fm->wideW > CAMW && fm->f.vm && !fm->battleCompose) {
-    int romList[64] = {0};
-    for (int k = 0; k < fm->n; k++) { int o = fm->order[k] < 0 ? fm->pObj : fm->order[k]; if (o >= 0 && o < 64 && !fm->sten[k]) romList[o] = 1; }
+    // What the ROM draws is what its walk copied (C0/B2A5-B2C2, C0/B309): the draw list says it, the lead like the others. An
+    // occluder's silhouette (`sten`) is left out, as before the list: object_list_above_oam.md sec. 10.
+    int romList[64];
+    for (int o = 0; o < 64; o++) romList[o] = CtFieldDrawn(o);
+    for (int k = 0; k < fm->n; k++) if (fm->sten[k] && fm->order[k] >= 0 && fm->order[k] < 64) romList[fm->order[k]] = 0;
     const WideSceneView view = { fm->f.loc, fm->frameNo, fm->camx, fm->wideX, fm->wideW };
     fieldWideScenesStep(fm->f.vm, &view, romList);
     int key[64];                                   // (their paint order)
@@ -469,6 +514,13 @@ int fieldSoftReset(FieldMain* fm, int nmiOff) {
   fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = "C2/851B L+R+Select+Start JML C0:FF00";
   fieldColdResetFrame(fm);
   return 1;
+}
+
+// The NMIs that are not the field's, for the combo this frame's latch met: the gate warp's (FD/DE15) reads no pad, nor does the
+// one a $C3 stage opens behind (C3/0548, to $7E:3019's `STA $4200 = A1`); the title's (C3/08B3) resets unless $0396 is set
+// (C3/0AA5). The stages of seq_stage.c answer for themselves (fieldStageEndReboot). disasm/notes/reset.md.
+void fieldSoftResetUnheard(FieldMain* fm) {
+  if (fm->gwPhase == 3 || (fm->seqOpen > 0 && (fm->seqHold > 0 || titleIntro.resetLock))) g_padSoftReset = 0;
 }
 
 // main()'s frame loop: C0/2824's end of the field's return from the menu (C0/2842-2844). Moved out unchanged (D8).
@@ -728,10 +780,6 @@ void fieldTransferConsumer(FieldMain* fm) {
         // The boot's first wait is that JSL (sequence_table.md 11.10): the cartridge's C1/0000 runs at `70`+2 and its
         // eighteen setup passes only after C7/0004 returns -- 13 frames for the demo's `70 01` sample set, ~55 for a song.
         fm->liveHost.bootSyncFree = hostSyncFree();      // (free: priced at none, not unpriced -- the boot's own frames stay)
-        // Arm mode-entry isolation: a held A at entry must be released before the first command edge;
-        // prevBattleA=1 makes the current hold a non-edge, battleAReleased=0 blocks until A goes up.
-        fm->battleAReleased = 0; fm->prevBattleA = 1; fm->prevBattleU = 0; fm->prevBattleD = 0; fm->prevBattleB = 0;
-        fm->prevBattleL = 0; fm->prevBattleR = 0;
       }
     }
     if (ran && !fm->btBattleFrame) fm->btBattleFrame = fm->frameNo ? fm->frameNo : 1;
@@ -865,7 +913,7 @@ void fieldFadeFrame(FieldMain* fm) {
         g_owNoMarker = fm->ngIntro ? 1 : 0;              // era-OBJ suppression tracks cutscene mode ($027C=0):
         // 1 = the intro pan + its post-pan fade-out (non-interactive); 0 = an interactive overworld entry
         // (a normal door/world-exit), where the "1000 A.D." placard is allowed once the player idles >=84.
-        fm->inWorld = 1; fm->worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0);
+        fm->inWorld = 1; fm->worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldCharsKnown(0);
         if (fm->worldTest) { fm->wtStage = (fm->wtStage == 2) ? 3 : 1;
           printf("worldtest: on the OVERWORLD at (%d,%d), stage %d\n", fm->pendWX, fm->pendWY, fm->wtStage); }
       }
@@ -1205,10 +1253,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     // attract demo). $34AB hands over to $34C2, which walks the brightness 15 -> 0 and sets $7E:0000 fifteen
     // frames later. The host hands the machine the pad and reads what it decided.
     if (!fm->seqBri0) fm->seqBri0 = titleIntro.bri;             // full brightness, before any fade
-    uint16_t joy = 0;                                   // the $4218 layout C3/0A8E puts in $0002
-    if (fm->nmOk || fm->wsStart) joy |= 0x1000;                 // Start
-    if (fm->talkPressed || fm->wsB) joy |= 0x0080;              // A
-    CtTitleIntroInput(&titleIntro, joy);
+    CtTitleIntroInput(&titleIntro, CtJoypadPort(fm->padSerial));   // $4218 raw, as C3/0A8E puts it in $0002: any button
     if (titleIntro.exitFlag && !w[0x10000 + 0x60]) {    // 7E:5BB5 LDA #01 / STA $7F0060
       w[0x10000 + 0x60] = 1;
       printf("sequence: START -> $7F0060=1, reboot into loc %03X\n", w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8));

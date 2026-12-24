@@ -156,6 +156,8 @@ def sequence_tables(rom, raw_offsets):
     out += [
         ('$D2:0000 (32 bytes the stages copy)', 0x120000, 0x120020),
         ('gate warp: radii, sprites, brightness ($FD:DD96-DE14)', 0x3DDD96, 0x3DDE15),
+        # FD/DB36's first TAX moves the whole accumulator, B = $3F (gate_warp_fd_family.md): $FD:DDF5 + $3F00
+        ('gate warp: the first brightness of FF 83 ($FE:1CF5)', 0x3E1CF5, 0x3E1CF6),
         ('gate warp: the plot bit masks ($FD:ED79, 16)', 0x3DED79, 0x3DED89),
         ('gate warp: the colours ($FD:F001-F120)', 0x3DF001, 0x3DF121),
         ('gate warp: the colour scales ($FD:F181, 64)', 0x3DF181, 0x3DF1C1),
@@ -677,7 +679,7 @@ def world_tables(rom):
     t('boarding boxes (C2:324C/3254/325C, 8 bytes)', C2 + 0x324C, C2 + 0x325C + 8)
     t('Epoch velocities (C2:4899/489B + 4 dir, dir < 4)', C2 + 0x4899, C2 + 0x489B + 12 + 2)
     t('Epoch poses (C2:48C5/48C9 + facing & 3)', C2 + 0x48C5, C2 + 0x48C9 + 3 + 2)
-    t('Epoch boxes (C2:4946/494E, 8 bytes)', C2 + 0x4946, C2 + 0x494E + 8)
+    t('Epoch and Black Omen boxes (C2:4946/494E/4956, 8 bytes)', C2 + 0x4946, C2 + 0x4956 + 8)
     t('Dactyl velocities (C2:5037/5039 + 4 dir) and poses (C2:5047 + dir)', C2 + 0x5037, C2 + 0x5047 + 3 + 2)
     t('Dactyl shadow (C2:508F/5091 + 4 $1BF0, $1BF0 < 2)', C2 + 0x508F, C2 + 0x5091 + 4 + 2)
     t('Dactyl follower places (C2:543C/543E + i, i < 20)', C2 + 0x543C, C2 + 0x543E + 0x1C + 2)
@@ -691,6 +693,7 @@ def world_tables(rom):
     t('time gauge markers (C2:71DD/71DE, 71EB/71EC + 2 k, k < 7)', C2 + 0x71DD, C2 + 0x71EC + 12 + 2)
     t('time gauge VRAM rows (C2:72B8 + 2 k, k < 16)', C2 + 0x72B8, C2 + 0x72B8 + 32)
     t('time gauge tile list (C2:7321 + j, j < 40; C2:7360)', C2 + 0x7321, C2 + 0x7360 + 2)
+    t("the Black Omen's light tiles (C2:7C28, C2/7C04 32 bytes)", C2 + 0x7C28, C2 + 0x7C28 + 0x20)
     # bank C6's: the world map's tiles, palette and zoom, the loader's object counts, the gauge's nybbles
     t('world map marker tiles and palette (C6:F500 0x40, C6:F540 0x21)', C6 + 0xF500, C6 + 0xF540 + 0x21)
     t('world map zoom (C6:F560 / C6:F5A0 + k, k even < 40)', C6 + 0xF560, C6 + 0xF5A0 + 0x3E + 2)
@@ -709,9 +712,10 @@ def world_tables(rom):
 def place_name_ids(rom):
     """The ids the place names are drawn for: every entrance's name byte (+2 of its 7-byte record, C2/6263 -> `$1B58`) in
     every world's trigger packet ($C6:FFC0[header +15], C2/2A44: a count, then the records), and the world map's labels
-    (C2:69F0[world], C2/6965 -- 6B / 6C give way to 6F before their story flags)."""
+    (C2:69F0[world], C2/6965 -- 6B / 6C give way to 6F before their story flags), and the Black Omen's marker, which names
+    itself (C2/4A0F `LDA #4C / STA $1B58`, the one other write of a name)."""
     from ctlib import lz
-    ids = {rom[C2 + 0x69F0 + w] for w in range(8)} | {0x6F}
+    ids = {rom[C2 + 0x69F0 + w] for w in range(8)} | {0x6F, rom[C2 + 0x4A10]}
     for h in world_headers(rom):
         i = rom[h + 0x15]
         if i & 0x80:

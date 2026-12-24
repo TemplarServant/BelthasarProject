@@ -629,6 +629,11 @@ static void ctVmC2_87D5(uint8_t* r) {
   r[BR_INVENTORY_COUNT + x] = (uint8_t)n;                            // 87CD STA $2500,X
 }
 
+// C2:894F, the sheet offset of each class (weapon, armor, helmet, accessory), and C2:8DDF, the empty id of each. In the
+// source, as the shop's 894F is: ct_assets.dat holds neither, and with no dump beside it they read 0.
+static const uint8_t kC2EquipSheetOff[4] = { 0x29, 0x28, 0x27, 0x2A };
+static const uint8_t kC2EquipEmptyId[4]  = { 0x00, 0x5A, 0x7B, 0x94 };
+
 // C2/8D8F (leaf 10, op 0xD5 `D5 pc item`): equip. Item 0 empties the PC's four slots (C2:8DDF; Ayla keeps her weapon,
 // 8DB3); any other item goes to the slot C2/8881 finds, the old one into the bag (C2/8791), the new one out (C2/87D5).
 // Both arms end in C2/8D1C with REP #30 left on, so the gate's STA $C1 is 16-bit: `wide`. field_party_gate_family.md.
@@ -642,7 +647,7 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
     int k = (rec == 0x2790) ? 1 : 0;                     // 8DA7 STZ $CC / 8DB3 CMP #2790 / 8DB8 INC $CC
     r[FV_C2_EQUIP_SHEET_PTR] = (uint8_t)rec; r[FV_C2_EQUIP_SHEET_PTR + 1] = (uint8_t)(rec >> 8);       // 8DB1 STA $C3
     for (; k < 4; k++)                                   // 8DBA-8DD8
-      r[(rec + (ok ? MR(0x2894F + k) : 0)) & 0xFFFF] = ok ? MR(0x28DDF + k) : 0;   // 8DBC / 8DC9 / 8DCD STA $0000,Y
+      r[(rec + kC2EquipSheetOff[k]) & 0xFFFF] = kC2EquipEmptyId[k];   // 8DBC / 8DC9 / 8DCD STA $0000,Y
     r[FV_C2_ITEM_CLASS] = 0x04; r[FV_C2_ITEM_CLASS + 1] = 0x00;
     ctVmC28D1C(r, rec);                                  // 8DDA LDY $C3 / 8DDC JMP C2/8D1C
     return r[rec + 3] | (r[rec + 4] << 8);
@@ -653,7 +658,7 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
   r[FV_C2_ITEM_CLASS] = (uint8_t)x; r[FV_C2_ITEM_CLASS + 1] = 0x00;              // 889D TXA / STA $04CC / STZ $04CD
   if (x >= 4) return 0x0004;                             // 8DE6 LDX $CC / CPX #0004 / BCS ->8E1D (A = 8881's TXA)
   r[FV_C2_EQUIP_SHEET_PTR] = (uint8_t)rec; r[FV_C2_EQUIP_SHEET_PTR + 1] = (uint8_t)(rec >> 8);         // 8DF5 STA $C3
-  int slot = (rec + MR(0x2894F + x)) & 0xFFFF;           // 8DF7 LDA $C2894F,X / ADC $C3 / TAX
+  int slot = (rec + kC2EquipSheetOff[x]) & 0xFFFF;       // 8DF7 LDA $C2894F,X / ADC $C3 / TAX
   r[FV_C2_ITEM_ID] = r[slot];                                   // 8E04 LDA $0000,X / 8E07 STA $C9
   ctVmC2_8791(r);                                        // 8E09 JSR C2/8791
   r[FV_C2_ITEM_ID] = r[FV_C2_EQUIP_NEW_ITEM];                                 // 8E0C LDA $C5 / 8E0E STA $C9
@@ -779,6 +784,15 @@ static int ctVmC2Gate(uint8_t* r, const uint8_t* rom, int romLen, int leaf, int 
   int ey = ctVmC2Epilogue(r, rom, romLen);               // 8C4F JSR C2/834D
   if (exitY) *exitY = ey;
   return a & 0xFF;                                       // 8C52 LDA #00 / XBA / 8C55 LDA $C1
+}
+
+// The bit masks ops 63-66 index: C0:FF20 sets a bit, C0:FF28 clears it. Both are in the source: ct_assets.dat holds the first
+// alone, and a clear mask read as 0 wipes the whole byte. An index past them (the ROM does not stop it) reads on in the ROM.
+static int ctVmBitMask(const uint8_t* rom, int romLen, int off) {
+  static const uint8_t kMask[16] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80,
+                                     0xFE, 0xFD, 0xFB, 0xF7, 0xEF, 0xDF, 0xBF, 0x7F };
+  if (off >= 0xFF20 && off < 0xFF30) return kMask[off - 0xFF20];
+  return off < romLen ? MR(off) : 0;
 }
 
 // C0/39E1 and C0/39F4 -- the two OBJ palette-row shifts op 0xD4 runs when it compacts the party.
@@ -2629,7 +2643,7 @@ int CtVmLocalArithFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
     r[0x01D9] = (uint8_t)src; r[0x01DA] = (uint8_t)(src >> 8);      // 6A85 / 6B02
   } else if (op == 0x63 || op == 0x64) {
     int mt = (op == 0x63) ? 0xFF20 : 0xFF28;                        // 6B29 / 6B54 -- no mask
-    src = (mt + o1 < romLen) ? MR(mt + o1) : 0;
+    src = ctVmBitMask(rom, romLen, mt + o1);
     r[0x01D9] = (uint8_t)src;                                       // 6B2C / 6B57, 8-bit
   } else { src = o1; r[0x01D9] = (uint8_t)src; }                    // 6A25 / 6AA9 / ..., 8-bit
   int di = (op == 0x60) ? script[(ip + 3) & 0xFFFF]
@@ -3404,7 +3418,7 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         int o1 = script[(ip + 1) & 0xFFFF];         // 6B7A
         r[0x01DB] = (uint8_t)o1;                           // 6B7E STA $DB
         int mt = (op == 0x65) ? 0xFF20 : 0xFF28;           // 6B83 / 6BB1 LDA $FFxx,X
-        int m = (mt + (o1 & 0x0F) < romLen) ? MR(mt + (o1 & 0x0F)) : 0;
+        int m = ctVmBitMask(rom, romLen, mt + (o1 & 0x0F));
         r[0x01D9] = (uint8_t)m;                            // 6B86 STA $D9
         int a = 0x10000 + ((((o1 >> 7) & 1) << 8) | script[(ip + 2) & 0xFFFF]);
         r[a] = (uint8_t)(op == 0x65 ? (r[a] | m) : (r[a] & m));        // 6B9A ORA / 6BC8 AND
@@ -4366,6 +4380,7 @@ const CtVmOpInfo g_ctVmOps[CT_VM_NOPS] = {
   { 0xD2, 0x38E8, "inparty"   }, { 0xCF, 0x388D, "inroster"  },
   { 0xD0, 0x38BE, "addreserve"}, { 0xD1, 0x38D3, "dropparty" },
   { 0xD3, 0x3919, "joinparty" }, { 0xD4, 0x394E, "leaveparty"},
+  { 0xD6, 0x3A07, "leaveslot" },
   { 0xD7, 0x37F9, "itemcount" }, { 0xC8, 0x3757, "reqack"    },
   { 0xDD, 0x3B1B, "chgloc"    }, { 0xDE, 0x3B45, "chgloc1"   },
   { 0x30, 0x66B2, "brF8b1"    }, { 0x31, 0x66BC, "brF8b7"    },
@@ -4827,7 +4842,7 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0xCF: case 0xD0: case 0xD1: case 0xD2: case 0xD7:
-      case 0xD3: case 0xD4: case 0xD5:
+      case 0xD3: case 0xD4: case 0xD5: case 0xD6:
       case 0xF8: case 0xF9: case 0xFA:
         // The $C2 party family; the body (CtVmPartyGateFamily) is shared with the live VM and sets ip, carry and ok
         // itself (the carry varies).
@@ -5031,17 +5046,27 @@ static void ctAnimAppend(uint8_t* r, int idx, int dstBOff, int srcBOff, int lenA
 // against #E8, classes 1 and 2 by piece index. g_ctAnimShown: `$0F01,X` as it stood when the template was last
 // written (FF = none since the scene's init), what CtAnimShownFrame returns. anim_drain_cad9.md.
 static uint8_t g_ctAnimShown[64];
-// ...and the frame a record set holds, [its offset `$1700,X` / 8]: `$0F01,X` of the last writer -- the drain's template or
-// C0/CB0A's rebuild after a fight. By the records, not by the object: a scene's script may put two enemies in one slot
-// (`$1700,X` and `$0D00,X` equal), and both then show what the last one wrote. FF = nobody has written them since the objects were set up or a snapshot was loaded: the tag then falls back on the object's own
-// `$0F01,X`, which may be a template ahead of what is shown (after a snapshot, two enemies in one slot: 1 or 2 frames);
-// a reader compares the pixels before it trusts an id. A 24-piece sprite (class 3) is not here: both writers leave it alone (C0/CAFF, C0/CB2F `CLC / RTS`), and the
-// one that is its own, C0/E12A, stages frame 0 only. What an OAM entry's tag says (CtFieldOamTag).
-static uint8_t g_ctRecordFrame[128];
-static uint8_t* ctRecordFrame(const uint8_t* r, int idx) {
-  return &g_ctRecordFrame[((r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8)) >> 3) & 0x7F];
+// ...and what each record ($7F:4802 / $7F:4BC2, 8 bytes a piece, [its offset / 8]) holds: the object whose template or rebuild
+// (the drain's, or C0/CB0A's after a fight) wrote it last, that object's `$0F01,X` then, and the piece. By the record, not by the
+// reader: two enemies may stand in one slot (`$1700,X` equal), and a 12-piece sprite's records run over the next two sets
+// (loc 145). by -1 = nobody has written it since the objects were set up. A 24-piece sprite (class 3) is not here: both
+// writers leave it alone (C0/CAFF, C0/CB2F `CLC / RTS`), and the one that is its own, C0/E12A, stages frame 0 only.
+typedef struct { int16_t by; uint8_t frame, piece; } CtRecordOf;
+static CtRecordOf g_ctRecord[128];
+static CtRecordOf* ctRecord(const uint8_t* r, int idx, int e) {
+  return &g_ctRecord[(((r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8)) >> 3) + e) & 0x7F];
 }
-void CtObjRecordFramesForget(void) { memset(g_ctRecordFrame, 0xFF, sizeof g_ctRecordFrame); }
+static void ctRecordsForget(void) { for (int k = 0; k < 128; k++) g_ctRecord[k] = (CtRecordOf){ -1, 0xFF, 0 }; }
+// The records of a WRAM that came from elsewhere (a snapshot, a seed): each drawn object's hold the frame it committed,
+// but one between its commit and its last staging visit (`$1B00,X`), whose template is still the frame before.
+void CtObjRecordsFromImage(const uint8_t* r) {
+  ctRecordsForget(); CtDrawListClear();
+  for (int o = 0; o < 64; o++) {
+    const int idx = o * 2, cls = r[FV_OBJ_CLASS + idx] & 3, staged = r[MR_FIELD_OBJ_STAGED_PASSES + idx] & 0x7F;
+    if ((r[FV_OBJ_DRAW_UNLINKED + idx] & 0x80) || cls == 3 || r[FV_OBJ_FRAME + idx] == 0xFF || (staged && staged <= cls)) continue;
+    for (int e = 0; e < 4 * (cls + 1); e++) *ctRecord(r, idx, e) = (CtRecordOf){ (int16_t)o, r[FV_OBJ_FRAME + idx], (uint8_t)e };
+  }
+}
 uint8_t CtAnimShownFrame(int obj) { return (obj >= 0 && obj < 64) ? g_ctAnimShown[obj] : 0xFF; }
 // ...and the priority pair its pieces took: each record's attribute (+7) is written by the template alone -- `$0F81,Y |
 // $0D01,Y` and one of `$0C00,Y` / `$0C01,Y` (CD47.. / D4C6..) -- and the emitters store only the position (+0 / +1). So a
@@ -5064,7 +5089,6 @@ static void ctAnimTemplate(uint8_t* r, const uint8_t* rom, int romLen, int idx,
 static void ctAnimTemplateTo(uint8_t* r, const uint8_t* rom, int romLen, int idx, int rec, int recBank, int pieces,
                              int recOff, int e8Test, int jumpAt, int dst, int track) {
   if (track && idx >= 0 && idx < 0x80 && !(idx & 1)) g_ctAnimShown[idx >> 1] = r[FV_OBJ_FRAME + idx];   // (THE TEMPLATE'S FRAME)
-  *ctRecordFrame(r, idx) = r[FV_OBJ_FRAME + idx];                                                       // (THE RECORDS' FRAME)
   int base = r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8);   // CCB8 8-bit LDX / CCBA 16-bit LDA / CCBF TAX
   int y16 = r[FR_CURRENT_OBJECT] | (r[FR_CURRENT_OBJECT + 1] << 8);                // CD2C LDY $6D, Y 16-bit (REP #10 at CCBD)
   if (track && idx >= 0 && idx < 0x80 && !(idx & 1)) {   // (THE TEMPLATE'S PRIORITY)
@@ -5072,6 +5096,7 @@ static void ctAnimTemplateTo(uint8_t* r, const uint8_t* rom, int romLen, int idx
   int tile = r[FV_OBJ_TILE_BASE + y16] & 0xFF;                     // CD2E, an 8-bit load
   int attr = (r[FV_OBJ_PALETTE + y16] | r[FV_OBJ_TILE_BASE + 1 + y16]) & 0xFF; // CD47-CD4D -> $D9
   for (int e = 0; e < pieces; e++) {
+    *ctRecord(r, idx, e) = (CtRecordOf){ (int16_t)(idx >> 1), r[FV_OBJ_FRAME + idx], (uint8_t)e };        // (THE RECORD'S WRITER)
     int p = (dst + base + e * 8) & 0xFFFF;
     int xd = romRead24(r, rom, romLen, recBank, rec + recOff + e * 2);     // CCC5 LDA [$D3],Y
     int yd = romRead24(r, rom, romLen, recBank, rec + recOff + 1 + e * 2); // CCD8
@@ -5395,25 +5420,15 @@ int gCtDrawClsMask;   // bitmask of the sprite classes that reached the draw lis
                       // a lockstep check can compare
 // C0/B309's stage 2, the copy (oam.md "C0/B309's stage 2 is a copy"): an accepted object's records at $7F:4BC0 +
 // $1700,X go to the OAM mirror at the group's main cursor (B36E / B374 / B37A / B380; 4 / 8 / 12 / 24 pieces by
-// class) and one high byte a group of four to the high cursor. Each main entry is tagged with the object, the frame
-// its records hold and the piece (CtFieldOamTag).
-static int16_t g_ctOamTagObj[128]; static uint8_t g_ctOamTagFrame[128], g_ctOamTagPiece[128];
-int CtFieldOamTag(int entry, int* obj, int* frame, int* piece) {
-  if (entry < 0 || entry >= 128 || g_ctOamTagObj[entry] < 0) return 0;
-  if (obj) *obj = g_ctOamTagObj[entry];
-  if (frame) *frame = g_ctOamTagFrame[entry];
-  if (piece) *piece = g_ctOamTagPiece[entry];
-  return 1;
-}
+// class) and one high byte a group of four to the high cursor.
 // This file's state outside the WRAM, as one block (ct_vm.c CtSceneHdmaAheadFrame: the next pass run on a copy of the WRAM
 // puts it back afterwards). save = 1 copies it into buf, 0 copies buf back; returns the block's size (buf NULL: the size only).
 size_t CtVmMoveStatics(uint8_t* buf, int save) {
   struct { void* p; size_t n; } v[] = {
     { &gBgW, sizeof gBgW }, { gBgOut, sizeof gBgOut }, { &gBgCellOut, sizeof gBgCellOut }, { gBgKnownW, sizeof gBgKnownW },
     { g_ctMapVouch, sizeof g_ctMapVouch }, { &g_ctVramMapDma, sizeof g_ctVramMapDma },
-    { g_ctAnimShown, sizeof g_ctAnimShown }, { g_ctRecordFrame, sizeof g_ctRecordFrame }, { g_ctAnimShownPrio, sizeof g_ctAnimShownPrio },
-    { g_ctAnimShownOk, sizeof g_ctAnimShownOk }, { g_ctOamTagObj, sizeof g_ctOamTagObj },
-    { g_ctOamTagFrame, sizeof g_ctOamTagFrame }, { g_ctOamTagPiece, sizeof g_ctOamTagPiece },
+    { g_ctAnimShown, sizeof g_ctAnimShown }, { g_ctRecord, sizeof g_ctRecord }, { g_ctAnimShownPrio, sizeof g_ctAnimShownPrio },
+    { g_ctAnimShownOk, sizeof g_ctAnimShownOk },
     { &g_ctApuPort3, sizeof g_ctApuPort3 }, { g_ctApuOut, sizeof g_ctApuOut }, { &g_ctApuPort1, sizeof g_ctApuPort1 },
     { &gCtDrawSkipped, sizeof gCtDrawSkipped }, { &gCtDrawRunaway, sizeof gCtDrawRunaway },
     { &gCtDrawClsMask, sizeof gCtDrawClsMask }, { &g_ctVmTraceIdx, sizeof g_ctVmTraceIdx },
@@ -5426,7 +5441,13 @@ size_t CtVmMoveStatics(uint8_t* buf, int save) {
   return at;
 }
 static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int hc) {
-  const int held = *ctRecordFrame(r, obj), frame = cls == 3 ? 0 : held != 0xFF ? held : r[FV_OBJ_FRAME + obj];
+  // What the records show: one writer's run of pieces, or nobody can say (its frame FF).
+  CtRecordOf of = cls == 3 ? (CtRecordOf){ (int16_t)(obj >> 1), 0, 0 } : *ctRecord(r, obj, 0);
+  for (int e = 1; cls != 3 && e < 4 * ent; e++) {
+    const CtRecordOf* q = ctRecord(r, obj, e);
+    if (q->by != of.by || q->frame != of.frame || q->piece != of.piece + e) of.by = -1;
+  }
+  if (of.by < 0) of = (CtRecordOf){ -1, 0xFF, 0 };
   static const int HIDST[4][6] = { { 0x4F00 },
                                    { 0x4F00, 0x4F01 },
                                    { 0x4F00, 0x4F01, 0x4B40 },
@@ -5435,14 +5456,9 @@ static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int h
   for (int e = 0; e < 4 * ent; e++) {
     int o = 0x10000 + ((0x4BC0 + base + e * 8) & 0xFFFF), m = (mc + e * 4) & 0xFFFF;
     r[m] = r[o]; r[(m + 1) & 0xFFFF] = r[o + 1]; r[(m + 2) & 0xFFFF] = r[o + 6]; r[(m + 3) & 0xFFFF] = r[o + 7];
-    int k = (m - 0x0700) >> 2;
-    if (m >= 0x0700 && m < 0x0900 && k < 128) {
-      g_ctOamTagObj[k] = (int16_t)(obj >> 1); g_ctOamTagPiece[k] = (uint8_t)e;
-      g_ctOamTagFrame[k] = (uint8_t)frame;
-    }
   }
   for (int g = 0; g < ent; g++) r[(hc + g) & 0xFFFF] = r[0x10000 + ((HIDST[cls][g] + obj) & 0xFFFF)];
-  CtDrawListPlaced(r, obj >> 1, frame, mc, 4 * ent);          // (here, not at the pass's end: the next object may write these records)
+  CtDrawListPlaced(r, (CtFieldDraw){ (int16_t)(obj >> 1), of.by, of.frame, of.piece, (uint8_t)((mc - 0x0700) >> 2), (uint8_t)(4 * ent) });          // (here, not at the pass's end: the next object may write these records)
 }
 int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   int drawn = 0, unres = 0; gCtDrawSkipped = 0; gCtDrawClsMask = 0;
@@ -5505,10 +5521,8 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
     for (int g = 0; g < 3; g++) {
       int x = r[CUR[g]] | (r[CUR[g] + 1] << 8);
       int mk = r[MARK[g]] | (r[MARK[g] + 1] << 8);
-      for (; x < mk && x < LIM[g]; x += 4) {                  // B2C8-B2D6
+      for (; x < mk && x < LIM[g]; x += 4)                    // B2C8-B2D6
         r[(0x0001 + x) & 0xFFFF] = 0xE0;
-        if (x >= 0x0700 && x < 0x0900) g_ctOamTagObj[(x - 0x0700) >> 2] = -1;   // (a hidden entry is no one's)
-      }
       x = r[CUR[g]] | (r[CUR[g] + 1] << 8);                 // B2D8 LDX $DB (re-read: the loop used a copy)
       r[MARK[g]] = (uint8_t)x; r[MARK[g] + 1] = (uint8_t)(x >> 8);            // B2DA STX $7B
     } }
@@ -5903,8 +5917,7 @@ int CtAnimUploadFlush(uint8_t* r, uint8_t* vram) {
 void CtObjSceneInit(uint8_t* r, int nobj) {
   int k;
   for (k = 0; k < 64; k++) { g_ctAnimShown[k] = 0xFF; g_ctAnimShownOk[k] = 0; }   // (no template yet: CtAnimShownFrame / Prio)
-  CtObjRecordFramesForget();
-  for (k = 0; k < 128; k++) g_ctOamTagObj[k] = -1;   // (no OAM entry is anyone's yet: CtFieldOamTag)
+  ctRecordsForget(); CtDrawListClear();              // (no record is anyone's yet, nor an OAM entry)
   for (k = 0; k < 0x1E; k++) r[FV_OBJ_SLOT_OWNER + k] = 0x80;   // C0/6F79: 30 OBJ slots, all free
   for (k = 0; k < 8;    k++) r[FV_ARENA_OWNER + k] = 0x80;   // C0/E935: the arena owner table -- eight bytes
                                                      //   cleared, though C0/E952 hands out only four

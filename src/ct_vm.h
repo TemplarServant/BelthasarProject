@@ -297,8 +297,8 @@ void CtSceneTextboxRevealDone(CtScene* sc, int pendingCode);  // typewriter drew
 void CtSceneTextboxPause(CtScene* sc, int n);            // the typewriter met `03 n` (C0/21A8): a timed pause, or `03 00`'s close
 int  CtSceneTextboxResumeArmed(const CtScene* sc);       // a pause ran out this frame (C0/2096 RTL): no typing until the next
                                               // pendingCode -> $0215: non-zero = another page follows (C0/2024)
-void CtSceneDecisionInput(CtScene* sc, int aPressed, int upPressed, int downPressed);  // C0/1ADF: the
-                                              // decision box's cursor arm; owns the input frame while $0162 != 0
+void CtSceneDecisionInput(CtScene* sc, uint16_t padNew, uint16_t padHeld);   // C0/1ADF: the decision box's cursor arm;
+                                              // owns the input frame while $0162 != 0 (the decoded pad words)
 void CtSceneTextboxPage(CtScene* sc);          // a page advance from state 7 (C0/2086): 8 -> ... -> 6
 void CtSceneTextboxLineStep(CtScene* sc, int code);  // C0/2126's head: the pending code steps the line cursor $0131
 int  CtSceneTextboxChoice(const CtScene* sc);  // 1 if the open box is a decision/choice box
@@ -388,6 +388,7 @@ void CtSceneTouch(CtScene* sc, int obj);           // fire the touch slot (walk-
 void CtSceneRequestFn(CtScene* sc, int obj, int slot, int prio);
 void CtSceneActorSetFacing(CtScene* sc, int i, int facing);
 int  CtSceneExplore(const CtScene* sc);            // 0 = control locked (op 0xE3 00)
+void CtSceneSkipPadLatch(CtScene* sc);            // the next tick's C0/0097 has run already (the pass a pause ends in)
 void CtSceneSetLoadFadeIn(CtScene* sc, int on);   // 1 = this frame is a C0/2848 fade-in ramp frame,
                                                   // not a C0/0097 main-loop frame (see CtScene.loadFadeIn)
 int  CtSceneBright(const CtScene* sc);             // op 0xF0 screen fade level 0..15 (15 = full)

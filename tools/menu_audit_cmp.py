@@ -88,6 +88,16 @@ DRIVES = {
                 P((0x200, 4), (0x80, 50), (0x100, 80), (0x20, 110), (0x100, 130), (0x100, 150), (0x100, 170),
                   (0x1, 270), (0x1, 295), (0x1, 320), (0x1, 345), (0x1, 370)),
                 20, 440, 460),
+    # The Power Meal (C2/B107): four poked into slot 1, Crono, Lucca and Frog at 26 HP and 2 of 99 MP. Each roll is the
+    # menu's frame counter at the use, so the frames pick the arm of C2:B141: HP and MP full (Crono), HP full (Lucca), 30 MP
+    # and 50 HP (Frog). An A on the full Crono is refused and keeps the meal; so is the one after the last meal.
+    'powermeal': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130,
+                  dict([(0x2401, 0xC9), (0x2501, 0x04)] + [(0x2600 + k * 0x50 + o, v) for k in (0, 2, 4)
+                                                          for o, v in ((3, 26), (4, 0), (7, 2), (9, 99))]),
+                  P((0x200, 4), (0x80, 50), (0x100, 80), (0x20, 110), (0x100, 130), (0x100, 163), (0x100, 213),
+                    (0x100, 323), (0x20, 373), (0x100, 401), (0x20, 511), (0x100, 536), (0x100, 646), (0x100, 706),
+                    (0x1, 736), (0x1, 761), (0x1, 786), (0x1, 811)),
+                  20, 901, 911),
     # The Item screen's move: A on the Pendant (row 0), Down to the empty row, A (C2/AAE0's swap, C2/AAFF's yield),
     # Down, then B to the labels, the ribbon, the close.
     'itemmove': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130, {},

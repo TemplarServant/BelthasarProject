@@ -494,12 +494,9 @@ if (fm->worldTest && dbg.owIdleShot) {
   else if (wtT < 80) wDown = 1;
   else if (wtT < 88) wLeft = 1;
   if (wtT >= 110 && wtT < 118 && fm->wd.wram) fm->wd.wram[BR_JOYPAD_HELD_WORD] |= 0x80;   // A held, as the pad latch would leave it (C2/3572 reads the level)
-} else if (fm->walkScript || fm->playScript) {           // the headless drive, parsed above the mode split
-  wUp = fm->wsDy < 0; wDown = fm->wsDy > 0; wLeft = fm->wsDx < 0; wRight = fm->wsDx > 0;
-} else {
-  uint16_t kp = fieldKeyPad();
-  wUp = (kp & PAD_UP) != 0; wDown = (kp & PAD_DOWN) != 0;
-  wLeft = (kp & PAD_LEFT) != 0; wRight = (kp & PAD_RIGHT) != 0;
+} else if (fm->wd.wram) {                               // $F9, the latched directions (C2/3593-35AB)
+  const uint8_t f9 = fm->wd.wram[BR_JOYPAD_HELD_WORD + 1];
+  wUp = (f9 & 0x08) != 0; wDown = (f9 & 0x04) != 0; wLeft = (f9 & 0x02) != 0; wRight = (f9 & 0x01) != 0;
 }
 // The lead's visit (owLeadSlotVisit, called in its slot of the pass) takes the iteration's pad as latched and the
 // host's states as they stand; a resumed pass keeps the pad its first half latched.
@@ -882,7 +879,9 @@ else if ((fm->owEnterReq || g_owLead.enterReq) && !fm->owVehicleModule && !fm->o
   // C2/246C-24D2 the return and the destination from the entrance record (C2/1100's body over `$7E:7E03,X`), then
   // state 2 (C2/24D5, JML $C0:0000). Measured on playthrough leg 107: playthrough_leg_ledger.md.
   CtWorldEntry en;
-  if (CtWorldEntryDecode(fm->wd.wram, fm->wd.entryLatch, &en) && en.destLoc < 0x1F0) {
+  if (CtWorldEntryDecode(fm->wd.wram, fm->wd.entryLatch, &en) && en.destLoc == OW_ENTRY_EVENT)
+    CtWorldEntryEvent(fm->wd.wram, fm->wd.entryLatch);                      // C2/2412 CMP #01FF: no exit, a script of this world's
+  else if (CtWorldEntryDecode(fm->wd.wram, fm->wd.entryLatch, &en) && en.destLoc < 0x1F0) {
     fm->wd.wram[MR_WORLD_LOOP_STATE] = 3;
     if (fm->owMainStall > 0) fm->owExit3Pend = fm->wd.entryLatch + 1;        // (the main loop is in a post's JSL: state 3 waits)
     else { CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC1); fm->owExitWait = 18; fm->owExitOff = fm->wd.entryLatch; }

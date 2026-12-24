@@ -21,7 +21,9 @@
 #include "field_window.h"
 #include "field_sprite.h"
 #include "field_tilecopy.h"
+#include "map_layers.h"
 #include "field_ram.h"
+#include "maphd.h"
 #include "battle_ram.h"
 
 // One of FD/E022's DMAs: $80 bytes out of WRAM into VRAM -- the port's VRAM image and the scene's characters.
@@ -35,11 +37,12 @@ static void fieldTileDmaCb(void* ctx, int vramWord, int bank, int src, int bytes
   for (int i = 0; i < bytes / 2; i++) g_fieldVram[(vramWord + i) & 0x7FFF] = (uint16_t)(buf[2 * i] | (buf[2 * i + 1] << 8));
   fieldLowKnown(vramWord, bytes / 2, 1);
   if (CtFieldSceneTileDma(c->sd, vramWord, buf, bytes)) c->dirty = 1;
+  if (bank == 0x7F) CtFieldSceneTileFrom(c->sd, vramWord, bytes, src);
 }
 // A fight's tile step, held a frame: the battle's IRQ makes these DMAs on line 211 under its forced blank, so they
 // are on the screen in the next frame. Kept as issued and applied at the head of the next battle frame
 // (fieldTileDmaFlush). disasm/notes/battle_picture_lags.md.
-static struct { int vw, bytes; uint8_t buf[0x100]; } g_bTileQ[16];
+static struct { int vw, bytes, src; uint8_t buf[0x100]; } g_bTileQ[16];
 static int g_bTileQn;
 int g_bTileHold;
 static void fieldTileDmaHoldCb(void* ctx, int vramWord, int bank, int src, int bytes) {
@@ -48,7 +51,7 @@ static void fieldTileDmaHoldCb(void* ctx, int vramWord, int bank, int src, int b
   const uint8_t* p = c->w + (bank == 0x7F ? 0x10000 : 0);
   if (bytes > (int)sizeof g_bTileQ[0].buf) bytes = (int)sizeof g_bTileQ[0].buf;
   for (int i = 0; i < bytes; i++) g_bTileQ[g_bTileQn].buf[i] = p[(src + i) & 0xFFFF];
-  g_bTileQ[g_bTileQn].vw = vramWord; g_bTileQ[g_bTileQn].bytes = bytes; g_bTileQn++;
+  g_bTileQ[g_bTileQn].vw = vramWord; g_bTileQ[g_bTileQn].bytes = bytes; g_bTileQ[g_bTileQn].src = bank == 0x7F ? src : 0; g_bTileQn++;
 }
 int fieldTileDmaFlush(void* sd) {
   int dirty = 0;
@@ -58,6 +61,7 @@ int fieldTileDmaFlush(void* sd) {
       g_fieldVram[(g_bTileQ[k].vw + i) & 0x7FFF] = (uint16_t)(b[2 * i] | (b[2 * i + 1] << 8));
     fieldLowKnown(g_bTileQ[k].vw, g_bTileQ[k].bytes / 2, 1);
     if (sd && CtFieldSceneTileDma(sd, g_bTileQ[k].vw, b, g_bTileQ[k].bytes)) dirty = 1;
+    CtFieldSceneTileFrom(sd, g_bTileQ[k].vw, g_bTileQ[k].bytes, g_bTileQ[k].src);
   }
   g_bTileQn = 0;
   return dirty;
@@ -124,6 +128,12 @@ int fieldTileCopyDrain(Field* f, const uint8_t* pg, int frameNo, int hold) {
   }
   return dirty;
 }
+void fieldMapBake(Field* f) {
+  if (!CtMapCanvasBake(f->sd)) return;
+  CtMapHdRef(f->sd, NULL);
+  const CtMapCanvas* c = CtMapCanvasOf(f->sd);
+  f->base = c->rgb; f->prio = c->prio; f->W = c->W; f->H = c->H;   // (the canvas's own: fieldFree leaves them)
+}
 // A state's map is its WRAM's. A seed or a restored F5 snapshot carries the location's map as the ROM left it at
 // $7E:3000 (an open door is a bumped or copied cell there, C0/0D4C / C0/AF4E) and its prop planes ($30C0 / $7000 /
 // $7040), while the host's picture (f->sd's layers, the bake) and collision (f->C) still hold the location's load. Read
@@ -139,9 +149,7 @@ void fieldMapFromWram(Field* f, const uint8_t* sw, const char* tag) {
   if (f->vm) fieldObjsShip(f->vm);                          // (...nor its OAM: its mirror)
   int cd = CtFieldSceneSetCgram(f->sd, g_fieldCgram);
   if (md | td | cd) {
-    int nw = 0, nh = 0; uint8_t* nprio = NULL;
-    uint8_t* nb = CtFieldSceneBake(f->sd, &nw, &nh, &nprio);
-    if (nb) { free(f->base); free(f->prio); f->base = nb; f->prio = nprio; f->W = nw; f->H = nh; } else free(nprio);
+    fieldMapBake(f);
   }
   int cc = fieldCollFromWram(&f->C, sw);
   fprintf(stderr, "[%s] BG from the WRAM: maps %s, animated tiles %s, collision %d cells\n", tag, md ? "CHANGED" : "same",

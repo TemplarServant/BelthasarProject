@@ -146,6 +146,7 @@ int battleRuleNmiOnHold(void);
 #define ROM_STATUS_SCAN_TBL 0x0CF77Fu
 
 #define ROM_STATUS_ICON_PERIOD 0x0CF5FDu   // the per-handler dwell periods
+#define ROM_BERSERK_COLOURS    0x0CF77Bu   // CC/F77B: a berserk PC's colours 3 and 4, BGR555 words
 
 int battleSelectedEnemy(const uint8_t* s);
 int battleFightNmiOn(const CtBattleHost* h);

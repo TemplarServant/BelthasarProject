@@ -188,7 +188,8 @@ static void battlePcWalk(CtBattleHost* h) {
     int publish;
     if (win != BT_PCWINLAST(h, seat)) { BT_PCWINLAST(h, seat) = win; publish = 1; }   // C1/2EF4-2EFF
     else if (win != 3) publish = 1;                              // C1/2F01
-    else if (aimed) publish = 1;                                 // C1/2F05
+    else if (s[0x80]) publish = 1;                               // C1/2F05 LDA $80: the re-aim's (C1/2F94), or the row a berserk's
+                                                                 //   arm left there since (C1/3113): any seat's but row 0's
     else publish = (s[BR_CURRENT_CHOOSER] == seat);                          // C1/2F09-2F0E: the active seat only
     int chg = 0, prevPub = BT_PCPUB(h, seat);
     if (publish) {                                               // C1/2F10 JSR C1/1C4A: $9922, $9907, the cells, $9912

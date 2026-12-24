@@ -52,7 +52,7 @@ LAYERS = {
         'move', 'draw_list', 'collision', 'player', 'objslot', 'input', 'boot',
         'battle', 'battle_ai', 'battle_command', 'battle_effects', 'battle_fxmix', 'battle_formula', 'battle_hud', 'battle_move',
         'battle_pc', 'battle_script', 'battle_status', 'battle_timing', 'battle_victory', 'battle_walk',
-        'battle_internal', 'battle_module', 'battle_ram', 'bank7f_ram', 'menu_ram', 'world_ram', 'field_ram', 'seq_ram', 'sound_port', 'frame', 'battle_rom', 'battle_oam_check',
+        'battle_internal', 'battle_module', 'battle_ram', 'bank7f_ram', 'menu_ram', 'world_ram', 'field_ram', 'seq_ram', 'sound_port', 'frame', 'battle_rom', 'battle_oam_check', 'fight_list',
         'world', 'world_dactyl', 'world_epoch', 'world_map', 'world_vehicle', 'ct_owobj',
         'menu', 'menu_config', 'menu_equip', 'menu_form', 'menu_load', 'menu_save', 'menu_shop', 'menu_tech',
         'menu_priv', 'menu_cost', 'field_cost',
@@ -65,10 +65,10 @@ LAYERS = {
     'render': [
         'scene', 'sheet', 'oam', 'hdma_table', 'wipe', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
         'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'seq_entry13pic', 'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'host_world', 'world_pic', 'menu_pic', 'menu_equip_pic', 'menu_tech_pic', 'menu_form_pic', 'menu_config_pic', 'menu_save_pic', 'menu_shop_pic', 'menu_name_pic', 'title_pic',
-        'field_canvas', 'map_layers',
+        'field_canvas', 'map_layers', 'tile_ids', 'tile_ids_check',
     ],
     'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/machine', 'sound/mixer', 'sound/timing'],
-    'mod': ['widext', 'fieldnative', 'hdraster', 'artpack', 'png', 'motion', 'scene_art', 'title_intro_mods', 'art/*'],
+    'mod': ['widext', 'fieldnative', 'hdraster', 'artpack', 'artmap', 'maphd', 'tone', 'artfile', 'png', 'motion', 'scene_art', 'title_intro_mods', 'art/*'],
     'platform': [
         'present', 'present_vk', 'settings', 'overlay', 'overlay_stub', 'launcher', 'launcher_ui', 'launcher_ui_stub',
         'macos', 'macos_menu', 'macos_paths', 'macos_window', 'android', 'nx', 'touchpad', 'crash_report',

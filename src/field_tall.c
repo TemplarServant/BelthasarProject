@@ -95,6 +95,7 @@
 #include "field_bcompose.h"
 #include "field_worldloop.h"
 #include "field_tall.h"
+#include "field_maphd.h"
 #include "hdraster.h"
 #include "field_flow.h"      // fieldWideObjFrame: the frame the sides show an object in
 
@@ -137,6 +138,7 @@ static CtHdFrame* tallHd(const FieldMain* fm, int side) {
 }
 static void tallHdOver(const FieldMain* fm, int r, int x) {
   const int side = r > g_tallVy, y = side ? r - g_tallVy - CAMH : r;
+  fieldMapHdExtraOver(fm, side, x, y);
   CtHdFrame* const h = tallHd(fm, side);
   if (h && h->live && y < h->rows) h->own[(size_t)y * h->w + x] = CT_MOT_FIXED;
 }
@@ -278,7 +280,8 @@ static int tallNoObj(void) {             // (CT_TALL_NOOBJ, measurement: the lin
 // The part of the objects in the extra lines, each band its own: before the view's sprites are drawn (which figures take
 // other art is settled there for all of the picture), or, where the view was not drawn again, before the lines are.
 void fieldTallObjsFill(FieldMain* fm, const CtFrameMap* map, int w) {
-  const int held = fm->modObjsHeld;                   // (the ROM's own are the last picture's: so are these, fieldNmiObjs)
+  const int held = fm->modObjsHeld || fm->menuPhase == MENU_PHASE_PAUSE;   // (the ROM's own are the last picture's: so are
+                                                      //  these, fieldNmiObjs; and the Start pause holds the loop)
   if (!held) g_tallObjs[0].n = g_tallObjs[1].n = 0;
   g_tallLines[0].rows = g_tallLines[1].rows = 0; g_tallReady = 0;
   const int H = hostPicH();
@@ -501,6 +504,8 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
     }
     g_objSubOn = subOn0; g_bgWinLayOn = layOn0;
   }
+  for (int side = 0; bright > 0 && side < 2; side++)   // (their map in an art pack's scenery, a mod)
+    fieldMapHdExtra(fm, map, fw, side, w, side ? H - CAMH - vy : vy, cx + shk[side][0], (side ? cy + CAMH : cy - vy) + shk[side][1]);
   g_fw = fw0; g_fx = fx0;
   for (int side = 0; side < 2; side++) {            // (the figures in other art: nothing is over the lines yet)
     CtHdFrame* const hd = tallHd(fm, side);

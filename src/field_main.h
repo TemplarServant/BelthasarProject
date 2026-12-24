@@ -119,16 +119,8 @@ typedef struct FieldMain {
   long coldResetCyc;
   long coldResetWall;
   uint8_t battleInidisp;
-  int prevBattleA;
-  int prevBattleU;
-  int prevBattleD;
-  int prevBattleL;
-  int prevBattleR;
-  int prevBattleB;
-  int battleAReleased;
   int menuPhase;
   int menuT;
-  int prevXBtn;
   int menuShellF;
   int menuShellP;
   int menuBri;
@@ -158,7 +150,6 @@ typedef struct FieldMain {
   int menuExchSong;
   int menuExchOld;
   int menuExchHold;
-  int prevYBtn;
   int menuExchTail;
   int menuBagHidden;                    // C2/90FC hid the bag at $7E:9B96 (the items are confiscated); C2/9121 puts it back
   int menuExchWaveP;
@@ -392,15 +383,7 @@ typedef struct FieldMain {
   int coldResetReq;
   const char *coldResetWhy;
   int loadAtTop;
-  int talkPressed;
-  int upPressed;
-  int downPressed;
-  int leftPressed;
-  int rightPressed;
   int owEnterReq;
-  int nmType;
-  int nmDel;
-  int nmOk;
   int battleEndReq;
   int loadFadeEntry;
   int optionsReq;
@@ -412,20 +395,24 @@ typedef struct FieldMain {
   int fieldHeldPre;
   int wsDx;
   int wsDy;
+  int wsA;
   int wsB;
+  int wsX;
   int wsStart;
-  int wsMenu;
-  int wsAHeld;
   uint16_t wsMask;
+  uint16_t padTap;
   int drvCx;
   int drvCy;
   uint16_t padSerial;
+  uint16_t padNew;
+  uint16_t padHeld;
   uint8_t *glb;
   int pObj;
   int xferKind;
   int mlHead;
   int mlBody;
   int held881E;
+  int pauseEnd;
   int tbTable;
   int tbIndex;
   int tbActive;
@@ -556,6 +543,7 @@ extern const FieldOwStash kOwStash[6];
 
 // main()'s macros its frame-loop blocks use (they were defined inside main() before the blocks moved out).
 #define MENU_VIA_C8() (fm->menuShopOn || fm->menuNameOn || fm->menuLoaderOn || fm->menuSavePtOn || fm->menuExchOn == 2)
+#define MENU_PHASE_PAUSE 6   // C0/18D9's Start pause (field_flow.c fieldPauseInput): the field held, no menu behind it
 #define MENU_RIBBON() (!MENU_VIA_C8() && !fm->menuExchOn)
 #define FIGHT_IRQ_LINE 211
 #define CT_TALL_HMAX 448                         // the display's picture's lines at most (hostDisplayPic: under 2 x 224)

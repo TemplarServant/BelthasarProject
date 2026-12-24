@@ -86,7 +86,8 @@ static void battleHudAnimTick(CtBattleHost* h) {
     }                                                          //   so $CE16 is not cleared on this arm)
     return;
   }
-  if (s[BR_HUD_BAND_STEPS] == 0) { s[BR_HUD_BAND_MODE] = 0; return; }               // CD/05BC BEQ -> 05F3: the open is over
+  if (s[BR_HUD_BAND_STEPS] == 0) { s[BR_PAUSE_LOCK] = 0; s[BR_HUD_BAND_MODE] = 0; return; }   // CD/05BC BEQ -> 05F3: the open is over,
+                                                               //   and the Start pause is allowed (CD/05F8 STZ $CE16)
   battleHdmaBandStep(s, +1);                                   // CD/05BE JSR CD/053C
   if (--s[BR_HUD_BAND_STEPS] == 0) { s[BR_HDMA_PRESET_BASE] = 2; s[BR_TILEMAP_UPLOAD_REQ]++; }        // CD/05BE one open step; CD/05C6 on the last:
 }                                                              //   request preset 2 (the settled tables)
@@ -197,6 +198,17 @@ void battleIconClear(CtBattleHost* h, int cmb) {
     for (int i = 0; i < 0x1A; i++) s[BR_CGRAM_LIVE + 0x100 + row + i] = s[BR_CGRAM_BASE + 0x100 + row + i];   // C1/30D3-30DE
   }
 }
+// C1/3107-313D, the tail of state 3 (berserk): a PC's row in red. 24 bytes of the base page, then CC/F77B-F77E -- 7F 25 56 04 -- over
+// colours 3 and 4. Only the live page: C1/30CC, in every other state's clear but 1, 2 and 10's, brings the character's own colours back. The row stays in $80.
+static void battleBerserkRow(CtBattleHost* h, int cmb) {
+  uint8_t* s = h->mem;
+  if (cmb >= 3) return;                                            // C1/3107 CPX #0003 / BCS
+  int row = (BT_OBJPAL(h, cmb) << 4) & 0xFF;                        // C1/310C-3112 ($993C,X)
+  s[0x80] = (uint8_t)row; s[0x81] = 0;                             // C1/3113 STY $80: the PC walk reads it back (battlePcWalk)
+  for (int i = 2; i < 0x1A; i++) s[BR_CGRAM_LIVE + 0x100 + row + i] = s[BR_CGRAM_BASE + 0x100 + row + i];   // C1/3115-3120
+  if (!gRom || (long)ROM_BERSERK_COLOURS + 4 > gRomLen) return;
+  for (int i = 0; i < 4; i++) s[BR_CGRAM_LIVE + 0x106 + row + i] = CtRomByte(gRom, 0x400000L, (long)(ROM_BERSERK_COLOURS + i));   // C1/3124-313D
+}
 // C1/308C, per combatant: present ($96F5) and the icon state differs from the latch -> the latch, four clears, and the
 // handler at C1/3216[state] (a negative state dispatches as 0; 15 = C1/419C `BRL C1/4BC8`, a no-op here). An arm parks
 // the cursor $A4DB,X at FF and the timer $A4BA,X at 1. battle_status_render.md, "Source notes".
@@ -215,7 +227,7 @@ void battleIconDispatch(CtBattleHost* h, int cmb) {
       battleIconClear(h, cmb); s[BR_STATUS_PALCYC_ON + cmb]++; s[BR_STATUS_PALCYC_STEP + cmb] = 0; battleIconTrace(h, cmb, "mark"); return;   // C1/3185
     case 15: battleIconTrace(h, cmb, "state15"); return;                                                // C1/419C
     case 1: case 2: case 10: grp = 0x10; per = 0; break;                                              // C1/3191 (no clear)
-    case 3:  battleIconClear(h, cmb); grp = 0x20; per = 1; s[BR_STATUS_ICON_STATE3 + cmb]++; break;                  // C1/30E1
+    case 3:  battleIconClear(h, cmb); grp = 0x20; per = 1; s[BR_STATUS_ICON_STATE3 + cmb]++; battleBerserkRow(h, cmb); break;   // C1/30E1
     case 4:  battleIconClear(h, cmb); grp = 0x30; per = 2; break;                                     // C1/31B0
     case 5:  battleIconClear(h, cmb); grp = 0x40; per = 3; break;                                     // C1/31D2
     case 8:  battleIconClear(h, cmb); grp = 0x50; per = 4; break;                                     // C1/31F4
@@ -330,15 +342,16 @@ void battleDemoAbortFrame(CtBattleHost* h, int live) {
   s[BR_DEMO_EXIT_MARK] = 0x80;                                            // FE6FD
   h->resetReq = 1;                                             // FE702 JML C0:FF00
 }
-void battleFleeCounterFrame(CtBattleHost* h, int input, int live) {
+void battleFleeCounterFrame(CtBattleHost* h, int live) {
   uint8_t* s = h->mem;
   // $4218 is the auto-read joypad, the pad as it stood the frame before: CF/E70B reads the register itself
-  // (h->joyAutoRead). The hold / release trace follows this frame's pad level; the count follows the register.
+  // (h->joyAutoRead), raw: the button map ($2993-$299A) does not move the run away. The hold / release trace follows
+  // CT_HOLDBTN's mask on its own frame; the count follows the register.
   // battle_flee.md, "Source notes".
   unsigned maskNow = battleHoldBtnMask(h);
   int held = (h->joyAutoRead & 0x0030) == 0x0030 || (h->fleeMaskPrev & 0x30) == 0x30;
   h->fleeMaskPrev = maskNow;
-  int padNow = (input & CT_BIN_LRH) != 0 || (maskNow & 0x30) == 0x30;
+  int padNow = (h->joyAutoRead & 0x0030) == 0x0030 || (maskNow & 0x30) == 0x30;
   if (padNow != h->fleeHeldPrev) { h->fleeHeldPrev = padNow; battleFleeTrace(h, padNow ? "hold" : "release"); }
   if (!live) return;                                           // the pass has not started (see battleDemoAbortFrame)
   if (s[BR_ACTION_ACTIVE]) return;                                       // FE706

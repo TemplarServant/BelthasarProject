@@ -25,8 +25,26 @@ void CtPlayerDpadIntent(uint8_t* ram, uint8_t dpadNib, int strong);
 // latch stops there and the caller takes the reset; else 0. Not ported: the `BIT $4212` auto-joypad wait (284F7), a
 // timing artefact.
 int CtJoypadPoll(uint8_t* ram, uint16_t hw);
-// The decoded held word ($F8 | $F9 << 8) that CtJoypadPoll would leave for `hw`, without writing $00F0-$00FF.
+// The decoded words CtJoypadPoll would leave for `hw`, without writing $00F0-$00FF: held ($F8 | $F9 << 8), and newly
+// pressed ($F6 | $F7 << 8, against RAM's $F2 / $F3 of the frame before).
 uint16_t CtJoypadHeldWord(const uint8_t* ram, uint16_t hw);
+uint8_t CtJoypadRawNew(const uint8_t* r, uint16_t hw);
+uint16_t CtJoypadNewWord(const uint8_t* ram, uint16_t hw);
+void CtJoypadLatchNew(uint8_t* ram, uint16_t hw);     // C0/0097-009F: the new presses into $0151 (raw) and $0150 (decoded)
+// The $4218 word of a pad word in the controller's serial order (LakeSnes' currentState, field_pad.h's PAD_*).
+uint16_t CtJoypadPort(uint16_t serial);
+// The bits of a decoded byte ($F6 / $F8 / $FA). C2/8555 sets each from the button Config's Custom control pad gives that
+// use, so a reader asks for what a press does and never for a button; in brackets, the button of the default map C2/FCA9.
+enum {
+  CT_PAD_CONFIRM = 0x80,   // $2993 (A)
+  CT_PAD_MENU    = 0x40,   // $2995 (X)
+  CT_PAD_PAGE_L  = 0x20,   // $299A (L)
+  CT_PAD_PAGE_R  = 0x10,   // $2999 (R)
+  CT_PAD_CANCEL  = 0x08,   // $2994 (B)
+  CT_PAD_MAP     = 0x04,   // $2997 (Select)
+  CT_PAD_DASH    = 0x02,   // $2996 (B)
+  CT_PAD_PARTY   = 0x01    // $2998 (Y): the party change, the box and the battle windows to the other side
+};
 void CtMenuClockTick(uint8_t* mem);   // C2/85AE, the play clock ($0400-$0406), the latch's third routine
 
 // The per-frame player controller (C0/881E, input -> velocity): seeds the accumulators $1D2E/$1D30 from

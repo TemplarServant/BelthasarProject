@@ -20,6 +20,7 @@
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
+#include "map_layers.h"  // the map's canvas
 #include "ct_cpu_infra.h"    // the oracle, linked in for CT_FIELDLOCK
 #include "ct_lake_state.h"
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
@@ -156,10 +157,9 @@ void fieldSramStore(void) {                // a save, and the VM's store above
 int g_wramLifeOn = 0;
 
 void fieldFree(Field* f) {
-  if (f->base) free(f->base);
-  if (f->prio) free(f->prio);
+  if (!f->sd) { free(f->base); free(f->prio); }       // (a scene's are the canvas's: fieldMapBake)
   if (f->vm) CtSceneFree(f->vm);
-  if (f->sd) CtFieldSceneClose(f->sd);
+  if (f->sd) { CtMapCanvasForget(); CtFieldSceneClose(f->sd); }
   free(f->C.shp); free(f->C.zb); free(f->C.mv);
   f->C.shp = f->C.zb = f->C.mv = NULL;
   f->base = NULL; f->prio = NULL; f->vm = NULL; f->sd = NULL;

@@ -326,6 +326,11 @@ PICTURES = {
     # Leg 107 (the Keepers' Dome's mutants, the fight booted on f9823): until a group is first shipped (CF/E3F8 on `$A4`)
     # its enemies show the tiles VRAM held -- the eye the field left shut on cmb 7 to f9904.
     'enemy-tiles-are-vrams': dict(leg='107_keepers_dome', at=0, frames=9850, own=True, clock=True),
+    # Loc 1B6, the stained glass over Guardia's throne: BG3's map names four characters its file (192) does not hold. 0F4 and
+    # 0F5 are what the load's fixed $1000-byte DMA (C0/6E19) carries past the file, 104 and 105 the window's last line of
+    # text (C0/6ECB). Two lines apart: a picture for each (field_bg3_chars_past_file.md).
+    'glass-shows-the-text-line-in-vram': dict(leg='137af_yakra_xiii', at=0, frames=2420, own=True, clock=True),
+    'glass-shows-the-loads-tail': dict(leg='137af_yakra_xiii', at=0, frames=5040, own=True, clock=True),
     # Leg 114 (Giga Gaia's hands back, `$96F5` 7 / 9 on f63095): the compose's draw list reads presence as the previous
     # main loop left it, so the hands reach the picture after its upload (f63098), not as the byte rises.
     'presence-is-the-composes': dict(leg='114_giga_gaia', at=0, frames=63096, own=True, clock=True),
@@ -830,6 +835,9 @@ PICTURES = {
     # its canopies sharp over it, and its Hetakes stood where the flee's trigger found them (32,000 px of this frame).
     'run-off-mosaic-by-the-line': dict(state='saves/battle_re/forest_holdleft_pre.state',
                                        pad=[(0x40, 120), (0, 230), (0xC00, 646)]),
+    # Leg 74's first fight, run away from: a fighter stands under the trees while the mosaic runs, and a canopy covers it
+    # by its blocks -- the forest's flee above has no sprite over a canopy, so it cannot see whose pixel decides that.
+    'run-off-mosaic-canopy-over-a-sprite': dict(leg='74_dreamstone', at=0, frames=934, own=True),
     # The 600 A.D. Cathedral's hidden door (loc 081, the owner's 2026-09-26 list, ROADMAP F13), from the recipe's state
     # below the organ: A at f0, the organ's scene (obj 13) sets $7F00FF bit 4 at f416, the screen shakes at f487 and
     # the E5 copy's door stands in the right wall at f490 (1579 px, x 192-223, y 55-110). Then the walk through it and
@@ -840,6 +848,10 @@ PICTURES = {
     'cathedral-organ-door-opens': dict(state='saves/field_re/organ_before.state', pad=_ORGAN[:29] + [(0, 10)], lag=-2),
     'cathedral-door-walked-through': dict(state='saves/field_re/organ_before.state', pad=_ORGAN + _HALL[:5] + [(0x10, 22)], lag=-2),
     'cathedral-door-arrives-in-the-hall': dict(state='saves/field_re/organ_before.state', pad=_ORGAN + _HALL, lag=-2),
+    # 600 A.D.'s map (1F1), out of the Cathedral, Down for 30 frames, the X menu and back: C2/2C99-2C9E puts the mist's wave
+    # window $7E:A916 back at A925, where the walk had moved it (disasm/notes/ow_bg3_animator.md). On the map again.
+    'overworld-mist-after-the-menu': dict(state='saves/field_re/catedral_user.state', lag=-1,
+                                          pad=[(0x20, 40), (0, 200), (0x20, 30), (0, 10), (0x200, 2), (0, 110), (1, 2), (0, 46)]),
 }
 
 
