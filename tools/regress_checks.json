@@ -50965,10 +50965,10 @@
       "notes": "THE ENDINGS' SCENES NO OTHER CHECK HAS (issue #36; disasm/notes/ending_scenes_forced.md). IT PROVES THE SCENES, NOT THE WAY TO THEM: both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story's counter $7F0000 and the ending's own flags poked, and from there each chooses, loads, walks and plays alone, on one pad. tools/ending_rooms_cmp.py sets every frame beside the cartridge's: the picture (256x224), the location, who has control ($011F), every object's place, the roster, the story's flags $7F0000-$7F01FF. `$7F006D` = 8D, the party without Crono. The state's few misses are the first frame of a load, where the cartridge has $011F at 1 or the last scene's bytes and the port has the load done. ",
       "mutations": [
         {
-          "file": "src/field_frames.c",
-          "find": "else if (fm->decSt != 1 || fm->bx[BR_MSG_ENGINE_ANSWER] != 0) CtSceneAdvance(fm->f.vm);",
-          "replace": "else CtSceneAdvance(fm->f.vm); /* MUT */",
-          "why": "C0/201C-2031: the press on the frame a question's text ends only finds the cursor armed; spent there, the answer comes a press late"
+          "file": "src/move.c",
+          "find": "          r[FV_BRIGHT_FADE_RATE] = (uint8_t)lo;",
+          "replace": "          r[FV_BRIGHT_FADE_RATE] = (uint8_t)(lo + 1);   /* MUT */",
+          "why": "op F0's rate (C0/3CDD -> $011C): the farewells' fades a step slower than the cartridge's"
         }
       ]
     },

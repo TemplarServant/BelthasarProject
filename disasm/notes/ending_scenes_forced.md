@@ -69,6 +69,7 @@ at 1 or the last scene's bytes in the rest, and the port shows its load done. No
 ## 6. Checks
 
 `ending-scenes-<case>-vs-rule-cartridge`, six, full tier. Mutations: the gate op a pass late and the question's press spent (`17b`), the letter over
-the map (`k`), DF without its blank (`e`), the question's press (`b2`), the marker read early and the arrival given to object 1 (`b4`),
+the map (`k`), DF without its blank (`e`), op F0's fade a step slower (`b2`, where no press falls on
+the frame a question ends), the marker read early and the arrival given to object 1 (`b4`),
 the marker (`b4-end`). The song below line 211 is 0AC's, in `other-endings-159-picture-vs-rule-cartridge`; the letters of the
 frames between are `field-native-letters-over-people-equal-the-composed-frame`'s.
