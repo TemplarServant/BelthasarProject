@@ -1001,13 +1001,13 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
     // The 21-cell machine (disasm/notes/menu2_config_toggles.md): the cursor mover C2/E9E2 walks the
     // nav graph FF/B5A0 (live at $7E:9380), the per-cell handlers off the C2/BFFF table change
     // $0D86..$0D91, and B packs them into $2990-92 on the way out (C2/BF67 -> C2/934F), so a setting
-    // is in save record 0 once the player leaves. B is the only exit; X/L/R/Select/Start do nothing.
+    // is in save record 0 once the player leaves. B is the only exit; X/L/R/Select do nothing.
     { CtMenuConfigIO cio; memset(&cio, 0, sizeof cio);
       cio.a = aNew; cio.b = bNew;
       cio.dir = (rHeld && !fm->prevRBtn) ? 0 : (lHeld && !fm->prevLBtn) ? 1     // C2/E9F4's own scan order,
               : (dHeld && !fm->prevDBtn) ? 2 : (uHeld && !fm->prevUBtn) ? 3 : -1;  // Right, Left, Down, Up
-      cio.start = 0;                                 // the button editor's restore-defaults (C2/C188)
-                                                     // is on START, which Belthasar does not bind
+      cio.start = fm->s7[MR_PAD_NEW] & 0x01;             // C2/C186 LDA $F0 / BIT #01: the button itself, new; the
+                                                     // editor (substate 2) alone looks at it
       fm->menuCfgFresh = 0;
       int cfgBack = CtMenuConfigFrame(fm->s7, &fm->menuCfgCur, &fm->menuCfgSub, &cio);
       if (cio.winLoad) fm->menuWinColour = fm->s7[MR_CFG_WORK + 6] & 7;   // C2/C13D -> C2/C511 on cell 6's edit

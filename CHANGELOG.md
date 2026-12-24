@@ -19,6 +19,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Buttons pressed in the first second of a fight, before the windows come up, do nothing, as on the cartridge: Party moved the
   windows to the other side.
 
+### Menu
+- In Config's button editor Start brings the factory's buttons back, as on the cartridge. It did nothing.
+
 ## [0.38.0-preview] - 2026-12-24
 
 The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.
