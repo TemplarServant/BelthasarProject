@@ -297,6 +297,75 @@ void CtArtPackStatus(char* out, size_t n) {
   else snprintf(out, n, "%s", "");
 }
 
+// ---- The frames a figure has ----
+// The data file packs more of a sheet than the figure has: the frames past its assembly table are the next figure's layouts
+// with this one's tiles. The game reads its own tables, so they are harmless there; an artist is not given them. A sheet has
+//   - the rows of its assembly table: up to the next sheet's, in a bank's last one to the first row of zeros (the fill);
+//   - and the ones past it that its animations name: the cartridge has no bound, and draws what it finds there. Its set's are
+//     read, and 1 (walk) and 6 (run) even where the set has none: a move op puts the object in them (C0/5614).
+// A step of $FF ends a sequence (C0/CB3A). disasm/notes/sprite_sheet_frames.md.
+enum { REC_NPC = 0x24F000, REC_ENEMY = 0x24F600, PTR_ASSEMBLY = 0x242300, PTR_ANIM = 0x242600, PTR_STEP = 0x242800,
+       BANK_E4 = 0x240000, STEPS_MAX = 32, ANIM_WALK = 1 * 4, ANIM_RUN = 6 * 4 };
+typedef struct { const uint8_t* at; uint32_t start, len; } RomTab;      // (`start`: its place in the ROM's file)
+static RomTab romTab(const CtAssets* a, uint32_t start) { RomTab t = { NULL, start, 0 }; t.at = CtAssetGet(a, CT_ASSET_TABLE, start, &t.len); return t; }
+static uint32_t word(const uint8_t* p) { return p[0] | (uint32_t)p[1] << 8; }
+static int tabByte(const RomTab* t, uint32_t off) { return t->at && off >= t->start && off - t->start < t->len ? t->at[off - t->start] : -1; }
+static uint32_t tabEnd(const RomTab* ptrs, uint32_t from, uint32_t end) {   // the first of the long pointers past `from`, before `end`
+  for (uint32_t i = 0; i + 3 <= ptrs->len; i += 3) {
+    const uint32_t p = word(ptrs->at + i) | (uint32_t)ptrs->at[i + 2] << 16;
+    if (p > from && p < end) end = p;
+  }
+  return end;
+}
+static void framesNamed(const CtAssets* a, int set, int frames, uint8_t has[256]) {
+  const RomTab ptr = romTab(a, PTR_ANIM), step = romTab(a, PTR_STEP);
+  if (!ptr.at || !step.at || (uint32_t)set * 2 + 2 > ptr.len || (uint32_t)set * 2 + 2 > step.len) return;
+  const uint32_t base = word(ptr.at + set * 2), time = word(step.at + set * 2);
+  uint32_t next = 0x10000, first = 0x10000, firstTime = 0x10000;
+  for (uint32_t i = 0; i + 2 <= ptr.len; i += 2) {
+    const uint32_t p = word(ptr.at + i);
+    if (p > base && p < next) next = p;
+    if (p < first) first = p;
+  }
+  for (uint32_t i = 0; i + 2 <= step.len; i += 2) if (word(step.at + i) < firstTime) firstTime = word(step.at + i);
+  const RomTab pose = romTab(a, BANK_E4 + first), delay = romTab(a, BANK_E4 + firstTime);
+  const uint32_t facing = (next - base) / 4;               // (up, down, left, right, one after the other)
+  for (uint32_t anim = 0; anim + 4 <= facing || anim <= ANIM_RUN; anim += 4) {
+    if (anim + 4 > facing && anim != ANIM_WALK && anim != ANIM_RUN) continue;
+    for (uint32_t f = 0; f < 4; f++)
+      for (uint32_t s = 0; s < STEPS_MAX && tabByte(&delay, BANK_E4 + time + anim + s) > 0; s++) {   // (a step of no time ends it: C0/CA35)
+        const int v = tabByte(&pose, BANK_E4 + base + f * facing + anim + s);
+        if (v < 0 || v == 0xFF) break;
+        if (v < frames) has[v] = 1;
+      }
+  }
+}
+static int framesHas(const CtAssets* a, int sheet, const uint8_t* blob, uint32_t len, uint8_t has[256]) {   // returns how many
+  const int frames = ctSheetFrames(blob, len), enemy = sheet >= 256;
+  const RomTab recs = romTab(a, enemy ? REC_ENEMY : REC_NPC), ptrs = romTab(a, PTR_ASSEMBLY);
+  const uint32_t r = (uint32_t)(enemy ? (sheet - 256) * 10 : sheet * 5);
+  int n = 0;
+  memset(has, 0, 256);
+  if (!frames) return 0;
+  if (!recs.at || !ptrs.at || r + 5 > recs.len || recs.at[r + 1] * 3u + 3 > ptrs.len) memset(has, 1, (size_t)frames);
+  else {
+    const uint8_t* p = ptrs.at + recs.at[r + 1] * 3;
+    static const uint8_t UNITS[4] = { 4, 8, 12, 24 };
+    const uint32_t from = word(p) | (uint32_t)p[2] << 16, size = UNITS[blob[0] & 3] * 10u;
+    const uint32_t rows = (tabEnd(&ptrs, from, (from | 0xFFFF) + 1) - from) / size;
+    const uint8_t* row = blob + 4 + 48 + word(blob + 2) * 64;
+    for (int f = 0; f < frames && (uint32_t)f < rows && (uint32_t)(row - blob) + size <= len; f++, row += size) {
+      uint32_t i = 0;
+      while (i < size && !row[i]) i++;
+      if (i == size) break;
+      has[f] = 1;
+    }
+    framesNamed(a, recs.at[r + 3], frames, has);
+  }
+  for (int f = 0; f < 256; f++) n += has[f];
+  return n;
+}
+
 // ---- The files an artist works on ----
 static char s_data[ART_PATH] = "ct_assets.dat";
 void CtArtData(const char* dat) { snprintf(s_data, sizeof s_data, "%s", dat); }
@@ -323,11 +392,12 @@ int CtArtExport(const char* folder, int lo, int hi, int scale, int* kept) {
   int ok = big && scale;
   for (int s = lo; ok && s <= hi && s < ART_SHEETS; s++) {
     uint32_t len = 0; const uint8_t* blob = CtAssetGet(&a, CT_ASSET_SPRITE, (uint32_t)s, &len);
-    const int frames = ctSheetFrames(blob, len);
-    if (!frames) continue;
+    uint8_t has[256];
+    if (!ctSheetFrames(blob, len) || !framesHas(&a, s, blob, len, has)) continue;
     snprintf(path, sizeof path, "%s/field/%03d", folder, s);
     ok = folderMake(path);
-    for (int f = 0; ok && f < frames; f++) {
+    for (int f = 0; ok && f < 256; f++) {
+      if (!has[f]) continue;
       int box[4]; uint8_t at[CT_SHEET_UNITS][2];
       const int units = ctSheetFrameBox(blob, len, f, box, at), w = box[2] * scale;
       if (!units) continue;
@@ -349,7 +419,7 @@ int CtArtExport(const char* folder, int lo, int hi, int scale, int* kept) {
 }
 
 // What a check of a whole pack adds to its refusals: files the game would never ask for, and paint that cannot show.
-static struct { int sheet, frames, odd, hidden; char oddOne[96], hiddenOne[96]; } s_check;
+static struct { int odd, none, hidden; char oddOne[96], hiddenOne[96]; } s_check;
 static int threeDigits(const char* s) {
   for (int i = 0; i < 3; i++) if (s[i] < '0' || s[i] > '9') return -1;
   return (s[0] - '0') * 100 + (s[1] - '0') * 10 + s[2] - '0';
@@ -388,6 +458,20 @@ static void checkPaint(int sheet, int frame, const CtArt* a, const uint8_t* blob
   free(shows);
   if (n && !s_check.hidden++) snprintf(s_check.hiddenOne, sizeof s_check.hiddenOne, "field/%03d/%03d.png, %d pixels", sheet, frame, n);
 }
+// The pictures of frames the figure does not have (an export before 2026-12-24 wrote them): not read, and named, a line a sheet.
+static void checkNone(int sheet, const uint8_t has[256]) {
+  char path[ART_FILE]; int n = 0, lo = 0, hi = 0, last = 0;
+  for (int f = 0; f < 256; f++) {
+    if (has[f]) { last = f; continue; }
+    snprintf(path, sizeof path, "%s/field/%03d/%03d.png", s_pack.folder, sheet, f);
+    if (!pathIs(path, 0)) continue;
+    if (!n++) lo = f;
+    hi = f;
+  }
+  s_check.none += n;
+  if (n == 1) printf("art pack: field/%03d/%03d.png is of a frame the figure does not have (its last is %03d): the game never shows it\n", sheet, lo, last);
+  if (n > 1) printf("art pack: field/%03d: %d pictures are of frames the figure does not have, %03d.png to %03d.png (its last is %03d): the game never shows them\n", sheet, n, lo, hi, last);
+}
 int CtArtCheck(const char* folder) {
   CtAssets a; char path[ART_FILE];
   if (!CtAssetsOpen(&a, s_data)) { fprintf(stderr, "art pack: cannot open %s\n", s_data); return -1; }
@@ -397,14 +481,17 @@ int CtArtCheck(const char* folder) {
   if (s_pack.scale) folderEach(path, checkSheet, &a);
   for (int s = 0; s < ART_SHEETS && s_pack.scale; s++) {
     uint32_t len = 0; const uint8_t* blob = CtArtPackHas(s) ? CtAssetGet(&a, CT_ASSET_SPRITE, (uint32_t)s, &len) : NULL;
-    if (!blob) continue;
+    if (!ctSheetFrames(blob, len)) continue;                // (checkSheet named it)
     snprintf(path, sizeof path, "%s/field/%03d", folder, s);
     folderEach(path, checkFrame, &s);
-    for (int f = 0; f < 256; f++) { const CtArt* art = CtArtFrame(s, f, blob, len); if (art) checkPaint(s, f, art, blob, len); }
+    uint8_t has[256];
+    framesHas(&a, s, blob, len, has);
+    checkNone(s, has);
+    for (int f = 0; f < 256; f++) if (has[f]) { const CtArt* art = CtArtFrame(s, f, blob, len); if (art) checkPaint(s, f, art, blob, len); }
     sheetDrop(s);                                          // (a whole pack at 4x in full colour is gigabytes)
   }
-  const int none = s_pack.scale && !s_pack.good && !s_pack.refused && !s_check.odd;
-  const int bad = s_pack.scale ? s_pack.refused + s_check.odd + none : -1;
+  const int none = s_pack.scale && !s_pack.good && !s_pack.refused && !s_check.odd && !s_check.none;
+  const int bad = s_pack.scale ? s_pack.refused + s_check.odd + s_check.none + none : -1;
   if (s_pack.scale) printf("art pack: %s: %dx art, %d pictures good (%d in colours of their own), %d refused\n", folder, s_pack.scale, s_pack.good, s_pack.own, s_pack.refused);
   if (none) printf("art pack: no picture in it: they go in field/<sheet>/<frame>.png\n");
   if (s_check.odd) printf("art pack: %d the game never looks for (a sheet's folder is three digits, a picture three digits and .png). The first: %s\n", s_check.odd, s_check.oddOne);

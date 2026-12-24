@@ -200,9 +200,9 @@ def refusals():
             return r, '%s; exit %d' % ((r.stdout + r.stderr).strip().replace(tmp, '<pack>').replace('\n', ' | '), r.returncode)
         r = port('--art-check', tmp)[0]
         said = dict(re.findall(r'field/000/(\d+)\.png refused: (.*)', r.stderr))
-        for n, name in [*enumerate(bad), (255, 'a frame past the last')]:
+        for n, name in enumerate(bad):
             print('artpack-check: %s: %s' % (name, said.pop('%03d' % n, 'NOT REFUSED')))
-        print('artpack-check: refusals: %s; others refused: %d; exit %d' % (r.stdout.strip().replace(tmp, '<pack>'), len(said), r.returncode))
+        print('artpack-check: refusals: %s; others refused: %d; exit %d' % (r.stdout.strip().replace(tmp, '<pack>').replace('\n', ' | '), len(said), r.returncode))
         shutil.rmtree(os.path.join(tmp, 'field'))
         ini = os.path.join(tmp, 'pack.ini')
         print('artpack-check: another scale: %s' % port('--art-export', tmp, '9', '2')[1])

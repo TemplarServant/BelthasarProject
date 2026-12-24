@@ -46,10 +46,10 @@ void CtArtPackStatus(char* out, size_t n);
 void CtArtData(const char* dat);
 // The game's own art of the sheets lo..hi (0-6: the party), enlarged `scale` times and written to `folder` as a pack: what an
 // artist starts from. `scale` 0: that of the pack already there, else 4. A picture that is there already is left as it is
-// (`kept` counts them). Returns the pictures written, -1 on an error.
+// (`kept` counts them). The frames are those the figure has (artpack.c framesHas). Returns the pictures written, -1 on an error.
 int  CtArtExport(const char* folder, int lo, int hi, int scale, int* kept);
-// Every picture of a pack read, the refused ones named, and the files the game never looks for. Returns the number of both,
-// -1: no such data file or pack.
+// Every picture of a pack read, the refused ones named, the files the game never looks for and the pictures of frames the
+// figure does not have. Returns how many of the three there are, -1: no such data file or pack.
 int  CtArtCheck(const char* folder);
 #ifdef __cplusplus
 }

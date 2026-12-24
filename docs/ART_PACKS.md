@@ -35,6 +35,11 @@ Belthasar --art-export <folder> [<sheet>[-<sheet>]] [<scale 1-4>]     (default: 
 Belthasar --art-check <folder>                                        (reads every picture; names the ones refused, and why)
 ```
 
+An export writes the frames the figure has. Before 2026-12-24 it wrote more for most of them: after Crono's `247.png`, Marle's
+`240`, Lucca's `243`, Robo's `198`, Frog's `244` and Magus's `253` came chopped-up or empty pictures, which the game never shows.
+They are safe to delete, and `--art-check` names them in a pack made from such an export. (A few townspeople keep a frame that looks
+chopped up: their animations ask for it, and the game can draw it that way.)
+
 An export never writes over a picture that is there, so a figure can be added to a pack you are drawing. It keeps the
 pack's own scale, and says so if you ask for another. To have an original back, delete the file and export again.
 
@@ -79,7 +84,8 @@ packs/<name>/field/<sheet>/<frame>.png      e.g. field/000/012.png
   they are nobody's: a picture that uses them is in colours of its own.
 
 A refused picture is named with its reason under *Art pack* in the options, and by `--art-check`, which also names the
-files the game never looks for (a folder `0` in place of `000`, a file `12.png`).
+files the game never looks for (a folder `0` in place of `000`, a file `12.png`) and the pictures of frames the figure does
+not have.
 
 The exported pictures are the game's own art: they are for your work, not for passing on. A pack to share holds pictures
 you drew.
