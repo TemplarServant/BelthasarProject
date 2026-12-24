@@ -452,11 +452,21 @@ static void hostDstRect(CtPresenter* pr, SDL_Rect* r) {
 // controller in use), except while the options overlay is open. g_padUsed: a controller's button or stick moved since
 // the last touch. Being connected is not enough, since a phone's own keys can enumerate as a controller.
 int g_touchOn = 0; static int g_hostInOptions = 0; int g_padUsed = 0;
+// A few lines over the picture for ten seconds, from the first picture that shows them (an interactive run).
+static char g_notice[400]; static double g_noticeFrom;
+void hostNotice(const char* text) { snprintf(g_notice, sizeof g_notice, "%s", text); g_noticeFrom = 0.0; }
+static void hostNoticeDraw(void) {
+  if (!g_notice[0] || g_hostInOptions) return;
+  const double now = hostNowMs();
+  if (g_noticeFrom <= 0.0) g_noticeFrom = now;
+  if (now - g_noticeFrom > 10000.0) g_notice[0] = 0; else CtOverlayNotice(g_notice);
+}
 static void hostDrawPicture(CtPresenter* pr) {
   if (g_hostInteractive) { SDL_Rect d; hostDstRect(pr, &d); CtPresentDraw(pr, &d, CtSettingsGet()->linearFilter);
     if (g_touchOn && !g_hostInOptions) {
       int ow = 0, oh = 0; CtPresentOutputSize(pr, &ow, &oh); CtTouchPadSetOutput(ow, oh);
-      CtTouchDraw td; CtTouchPadBuild(&td); CtOverlayTouchDraw(&td); } }
+      CtTouchDraw td; CtTouchPadBuild(&td); CtOverlayTouchDraw(&td); }
+    hostNoticeDraw(); }
   else CtPresentDraw(pr, NULL, 0);
 }
 // The window's size for the options: the picture at `windowScale` (4:3 widens it).

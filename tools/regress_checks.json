@@ -41923,8 +41923,8 @@
         },
         {
           "file": "src/menu.c",
-          "find": "  mSheet9137(sh);  ",
-          "replace": "  (void)mSheet9137;  ",
+          "find": "  CtMenuSheetRecalc(sh);  ",
+          "replace": "  (void)CtMenuSheetRecalc;  ",
           "why": "C2/9137 lost after the Tab: +0x36.. and Attack not re-derived"
         },
         {
@@ -73521,6 +73521,188 @@
           "why": "CC/E1B0 ships $0C00 bytes: without the words from $1A00 up the icons show the field's tiles"
         }
       ]
+    },
+    {
+      "name": "save-repair-rules",
+      "argv": [
+        "python",
+        "tools/save_repair.py"
+      ],
+      "inputs": [
+        "saves/public/fantasyanime/ctsave01-kidnapping.srm",
+        "saves/public/fantasyanime/ctsave02-future.srm",
+        "saves/public/fantasyanime/ctsave03-future_more.srm",
+        "saves/public/fantasyanime/ctsave04-masamune.srm",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm",
+        "saves/public/fantasyanime/ctsave06-magus_castle.srm",
+        "saves/public/fantasyanime/ctsave07-azala.srm",
+        "saves/public/fantasyanime/ctsave08-zeal.srm",
+        "saves/public/fantasyanime/ctsave09-epoch.srm",
+        "saves/public/fantasyanime/ctsave10-ocean_palace.srm",
+        "saves/public/fantasyanime/ctsave11-crono_gone.srm",
+        "saves/public/fantasyanime/ctsave12-side_quests1.srm",
+        "saves/public/fantasyanime/ctsave13-side_quests2.srm",
+        "saves/public/fantasyanime/ctsave14-side_quests3.srm",
+        "saves/public/fantasyanime/ctsave15-black_omen.srm",
+        "saves/public/fantasyanime/ctsave16-lavos.srm",
+        "saves/public/technoplaza/ct-state1.srm",
+        "saves/public/technoplaza/ct-state10.srm",
+        "saves/public/technoplaza/ct-state11.srm",
+        "saves/public/technoplaza/ct-state12.srm",
+        "saves/public/technoplaza/ct-state13.srm",
+        "saves/public/technoplaza/ct-state14.srm",
+        "saves/public/technoplaza/ct-state15.srm",
+        "saves/public/technoplaza/ct-state16.srm",
+        "saves/public/technoplaza/ct-state17.srm",
+        "saves/public/technoplaza/ct-state18.srm",
+        "saves/public/technoplaza/ct-state19.srm",
+        "saves/public/technoplaza/ct-state2.srm",
+        "saves/public/technoplaza/ct-state20.srm",
+        "saves/public/technoplaza/ct-state21.srm",
+        "saves/public/technoplaza/ct-state22.srm",
+        "saves/public/technoplaza/ct-state23.srm",
+        "saves/public/technoplaza/ct-state24.srm",
+        "saves/public/technoplaza/ct-state25.srm",
+        "saves/public/technoplaza/ct-state26.srm",
+        "saves/public/technoplaza/ct-state3.srm",
+        "saves/public/technoplaza/ct-state4.srm",
+        "saves/public/technoplaza/ct-state5.srm",
+        "saves/public/technoplaza/ct-state6.srm",
+        "saves/public/technoplaza/ct-state7.srm",
+        "saves/public/technoplaza/ct-state8.srm",
+        "saves/public/technoplaza/ct-state9.srm",
+        "saves/public/zophar/chrono-1.srm",
+        "saves/public/zophar/chrono-2.srm",
+        "saves/public/zophar/chrono-3.srm",
+        "saves/public/zophar/chrono-4.srm",
+        "saves/public/zophar/chrono-5.srm",
+        "saves/public/zophar/chrono-6.srm",
+        "saves/public/zophar/chrono-7.srm",
+        "saves/public/zophar/chrono-trigger.srm",
+        "saves/public/zophar/chrono.srm"
+      ],
+      "expect": [
+        "save-repair: masamune  put back, 3 bytes; a second pass changes nothing",
+        "save-repair: blackbird put back, 12 bytes; a second pass changes nothing",
+        "save-repair: fair      put back, 1 bytes; a second pass changes nothing",
+        "save-repair: queen     put back, 1 bytes; a second pass changes nothing",
+        "save-repair: return    put back, 1 bytes; a second pass changes nothing",
+        "save-repair: 103 of 103 slots of 51 public saves are left as they are"
+      ],
+      "pin": [
+        "save-repair: masamune  put back",
+        "save-repair: 103 of 103 slots"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "mutations": [
+        {
+          "file": "src/save_repair.c",
+          "find": "  if (masamune(m)) did |= CT_REPAIR_MASAMUNE;\n",
+          "replace": "",
+          "why": "the sword is not given back"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "m[SHEET(p)] = (uint8_t)p; CtMenuSheetRecalc(m + SHEET(p)); n = 1;",
+          "replace": "m[SHEET(p)] = (uint8_t)p; n = 1;",
+          "why": "the attack stays the wrong character's"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "m[STORY(0x54)] |= 0x60;",
+          "replace": "m[STORY(0x54)] |= 0x20;",
+          "why": "the fair stays shut"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "m[STORY(0xA0)] |= 0x20;",
+          "replace": "m[STORY(0xA0)] |= 0x00;",
+          "why": "the queen's rescue stays shut"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "if (m[STORY(0)] < 0x08 ||",
+          "replace": "if (m[STORY(0)] < 0x00 ||",
+          "why": "a save from before the return is touched too"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "  if (m[STORY(0)] != 0x1C || (m[STORY(0xA0)] & 0x20)",
+          "replace": "  if ((m[STORY(0xA0)] & 0x21) == 0x21",
+          "why": "sound saves are written to: only the public saves' count shows it"
+        }
+      ],
+      "notes": "A save damaged by a version up to 0.37.0 played with no ROM file (#487, #491; docs/DECISIONS.md, 2026-12-24). The five damages are planted in public saves as the defects made them, so the bytes the repair must give are the sound save's own, the Blackbird's attack included; every public save must come out untouched."
+    },
+    {
+      "name": "save-repair-from-the-load-screen",
+      "argv": [
+        "python",
+        "tools/save_repair.py",
+        "play"
+      ],
+      "inputs": [
+        "saves/public/fantasyanime/ctsave01-kidnapping.srm",
+        "saves/public/fantasyanime/ctsave09-epoch.srm",
+        "saves/public/technoplaza/ct-state16.srm",
+        "saves/public/zophar/chrono-6.srm",
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "save-repair: masamune  loaded, saved and loaded again: repaired once, the old file kept beside an earlier copy",
+        "save-repair: blackbird loaded, saved and loaded again: repaired once, the old file kept beside an earlier copy",
+        "save-repair: fair      loaded, saved and loaded again: repaired once, the old file kept beside an earlier copy",
+        "save-repair: queen     loaded, saved and loaded again: repaired once, the old file kept beside an earlier copy",
+        "save-repair: return    loaded, saved and loaded again: repaired once, the old file kept beside an earlier copy",
+        "save-repair: one name for the copy fails: the file as it was is kept beside it",
+        "save-repair: no copy can be made: saved, with no copy of the file as it was",
+        "save-repair: nothing can be written: NOT SAVED"
+      ],
+      "pin": [
+        "save-repair: masamune  loaded, saved and loaded again"
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "mutations": [
+        {
+          "file": "src/field_state.c",
+          "find": "  if (!g_hostInteractive && !(e && *e == '1')) return;\n",
+          "replace": "  (void)e;\n",
+          "why": "a headless run repairs too, and every graded run with it"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "    if ((f = fopen(copy, \"rb\")) != NULL) { fclose(f); continue; }   // never over an earlier copy\n",
+          "replace": "",
+          "why": "the copy goes over an earlier one"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "          if (n) fieldSaveRepair(fm->s7);              // (not the ROM's: save_repair.h)\n",
+          "replace": "",
+          "why": "the Load screen does not repair"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "k < 1000 && failed < 2; k++",
+          "replace": "k < 1000 && failed < 1; k++",
+          "why": "no second name is tried for the copy"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "kept || CtSaveRepairSwapIn(fieldSramPath(), g_sram, sizeof g_sram);",
+          "replace": "kept;",
+          "why": "with no copy the player cannot save"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "  if (snprintf(tmp, sizeof tmp, \"%s.new\", path) >= (int)sizeof tmp || !writeWhole(tmp, data, (size_t)n)) return 0;",
+          "replace": "  if (snprintf(tmp, sizeof tmp, \"%s.new\", path) >= (int)sizeof tmp || !writeWhole(tmp, data, (size_t)n)) return writeWhole(path, data, (size_t)n);",
+          "why": "with no whole new file the old one is written over all the same"
+        }
+      ],
+      "notes": "Each damage of save-repair-rules loaded through Continue with no ROM file: not repaired headless, repaired once with CT_SAVE_REPAIR=1, the file unchanged by the load, the damaged file copied beside it by the first save (never over an earlier copy), and nothing left to repair the next time. Then the three ways out when a copy fails: another name, a save with no copy by a whole new file put in place of the old one, and, when that fails too, the old file untouched."
     }
   ],
   "excluded": [

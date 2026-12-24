@@ -37,6 +37,8 @@ void CtOverlaySelectTab(int tab);                         // (CT_OVERLAY_SHOT) o
 // The virtual gamepad (touchpad.h) over the picture the host just drew, outside the modal overlay: a frame of its own.
 struct CtTouchDraw;
 void CtOverlayTouchDraw(const struct CtTouchDraw* d);
+// Lines of text in a box at the top of the picture, outside the modal overlay: a frame of its own, as the gamepad's.
+void CtOverlayNotice(const char* text);
 #ifdef __cplusplus
 }
 #endif
