@@ -40,6 +40,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import battle_ab  # noqa: E402  (pokes_for: the party and its techs)
+from ctlib import lake  # noqa: E402  (a state's WRAM)
 import vwf_cost_proto as V  # noqa: E402  (slot_sum: FF/FBE7's checksum)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -133,8 +134,21 @@ def rows(text, pat, shift, total):
     return out
 
 
-def drive(kind, src, presses, watch, m, tag):
-    """(the cartridge's rows, the port's, the first frame compared, the end), on the port's frames."""
+def cut(btn, n):
+    """The button script's first n frames (--btnscript's length is the run's)."""
+    out = []
+    for t in btn.split(','):
+        b, k = t.split(':')
+        if n > 0:
+            out.append('%s:%d' % (b, min(n, int(k))))
+        n -= int(k)
+    return ','.join(out)
+
+
+def drive(kind, src, presses, watch, m, tag, shots=(), extra=({}, {})):
+    """(the cartridge's rows, the port's, the first frame compared, the end), on the port's frames. `shots`: frames whose
+    pictures both sides leave in OUT, <tag>_c_f<n>.raw and <tag>_f<n>.raw (n on each side's own count, BOOT_SHIFT apart),
+    with the sound of the run in <tag>_c.pcm and <tag>.pcm. `extra`: more environment, (the cartridge's, the port's)."""
     base = os.path.join(OUT, tag)
     env = dict(os.environ, CT_ORACLE_LOGICAL='1')
     penv = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_SRAM=base + '.srm',
@@ -167,18 +181,26 @@ def drive(kind, src, presses, watch, m, tag):
             w = bytearray(open(os.path.join(ROOT, seed), 'rb').read())
             o = w.index(b'RAM:131072:') + 11
         else:                                               # the state's own WRAM, as battle_ab.py takes it
-            w, o = bytearray(b'#lakewram\nRAM:131072:' + open(os.path.join(ROOT, state), 'rb').read()[0x45:0x45 + 0x20000]), 21
+            w, o = bytearray(b'#lakewram\nRAM:131072:' + lake.wram(os.path.join(ROOT, state))), 21
         for a, v in pokes.items():
             w[o + a] = v
         open(base + '.lakewram', 'wb').write(w)
         btn = pad('%X:%d')
         penv.update(CT_SRAM_FRESH='1', CT_AUDIO_SEEDSTATE=state, CT_AUDIO_LOCKSTEP='1')
         args = ['--scene', str(scene), '--loadwram', base + '.lakewram', '--walkscript', 'n:1,' + pad('H%X:%d') + ',n:9']
-    penv['CT_SHOTS_AT'] = str(end)
+    env.update(extra[0]), penv.update(extra[1])
+    penv['CT_SHOTS_AT'] = ','.join(map(str, [*shots, end]))
+    if shots:                                               # (and the sound: tools/battle_jsl_audio_cmp.py's streams)
+        env['PEEK_PCM'], penv['CT_AUDIO_PCM'] = base + '_c.pcm', base + '.pcm'
+    k = shots and subprocess.Popen([ct, '--peek', state, base + '_c.raw', '--frames', str(max(shots) + shift), '--btnscript', cut(btn, max(shots) + shift)],
+                                   cwd=ROOT, env=dict(env, PEEK_SHOTS=base + '_c', PEEK_SHOTS_AT=','.join(str(n + shift) for n in shots)),
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     c = subprocess.Popen([ct, '--monitor', ','.join('7E%04X:%d' % w for w in watch), '--from', state, '--btnscript', btn,
                           '--frames', str(end + shift), '--diff'], cwd=ROOT, env=env, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True, errors='replace')
     p = subprocess.run(port + args, cwd=ROOT, env=penv, capture_output=True, text=True, errors='replace').stdout
+    if k:
+        k.wait()
     return (rows(c.communicate()[0], r'\s*f(\d+)\s+(.*)', shift, end), rows(p, r'fmemmon f(\d+) loc=\w+\s+(.*)', 0, end), first, end)
 
 

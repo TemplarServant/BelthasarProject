@@ -4330,3 +4330,11 @@ only go down, with the port of the routine. `black-omen-after-zeal-vs-cartridge`
 rule's cartridge, the steps by frame and all 2341 pictures of 1F6, the port with no dump; seeded from the recipe
 lg_end_core_defeated with the won fight's writes given to both sides.
 disasm/notes/black_omen_after_zeal.md.
+
+### ow-entrance-heckran-whirlpool-vs-rule-cartridge (`python tools/ow_whirlpool_cmp.py`)
+
+Confirm on the overworld's one entrance whose destination is 1FF (C2/2417: a script of the world's, not an exit), port against
+the rule's cartridge from the press to a step taken in the cave: the watched bytes on every frame, a picture every ninth. The
+state is a public battery save (Jackie's ch04) edited by the tool -- the saved place and the story bit `$7F:01F0`. Three drives:
+the bit set, the bit set with Confirm on B, the bit clear (nothing happens). A re-pin is right only when a drive changes.
+disasm/notes/ow_event_cells.md sec. 6.
