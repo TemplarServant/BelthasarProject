@@ -121,7 +121,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Tests: a planted fault whose text is no longer in one place of its file turns the quick tier red, one cut by the time limit
   no longer counts as caught, and the Windows build checks the SDL2 download before it unpacks it.
 - Each tile of the field's map knows which picture of the ROM it shows, for the tiles of an art pack later; nothing on the
-  screen changes. `CT_TILECHECK=1` checks it and `tools/tile_census.py` counts the pictures.
+  screen changes. The backgrounds the Lavos Core changes to are named too. `CT_TILECHECK=1` checks it, the widescreen's
+  sides and the extra lines included, and `tools/tile_census.py` counts the pictures.
 
 ## [0.37.0-preview] - 2026-12-20
 
