@@ -133,7 +133,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Art packs: a folder of PNG pictures shown in place of the figures of the field and of the fights, at up to four times the original resolution
   (F1, Video, *Art pack*; off by default). *Export the party's art* writes the seven characters' pictures from your own
   copy as a pack to draw on. In as many colours as you like, soft edges included; in every widescreen and in the frames between too
-  ([docs/ART_PACKS.md](docs/ART_PACKS.md)).
+  ([docs/ART_PACKS.md](docs/ART_PACKS.md)). An export holds the frames a figure has: the chopped-up pictures after a figure's
+  last frame, in packs exported by earlier builds, are no longer written, and `--art-check` names them, safe to delete.
 - Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 

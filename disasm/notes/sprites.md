@@ -32,7 +32,7 @@ indexed by `assembly_index`). Per frame:
   2→(3,4) 3→(3,8)`. Each "tile" is a 16×16 **unit** = 4 chips.
 - Layout: for each group, the unit chips are read upper-row then bottom-row
   (`u16` each: bits `0x3FF`=source tile, `0x4000`=flip-X, `0x8000`=flip-Y), then a
-  signed `(ox,oy)` byte pair per unit positions it. Frame size = `units*10` bytes.
+  signed `(ox,oy)` byte pair per unit positions it. Frame size = `units*10` bytes. How many frames a table has: `sprite_sheet_frames.md`.
 - Chip local positions in a unit: TL/TR/BL/BR = `(0,0)(8,0)(0,8)(8,8)`.
 
 ## Validation
