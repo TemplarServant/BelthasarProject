@@ -112,20 +112,19 @@
 #include "menu_ram.h"
 #include "world_ram.h"
 
-// main()'s frame loop: the open of the X menu. On the field the press itself (C0/1920, the edge); on the overworld
-// `$027C` = 5, which the lead's input frame stores (C2/35F3, owLeadSlotVisit), or the Epoch's C2/45BD, or the
-// pterodactyl's C2/4EBE: C2/23CF reads it after the pass.
+// main()'s frame loop: the open of the X menu. On the field the press itself (C0/1920, the decoded new press $F6: X, or
+// the button Config's map gives the menu); on the overworld `$027C` = 5, which the lead's input frame stores (C2/35F3,
+// owLeadSlotVisit), or the Epoch's C2/45BD, or the pterodactyl's C2/4EBE: C2/23CF reads it after the pass.
 void fieldMenuOpenInput(FieldMain* fm) {
   {
-    int xHeld = (fieldKeyPad() & PAD_X) ? 1 : 0;
-    if (fm->wsMenu) xHeld = 1;                                 // drive-script 'm' = the X key
-    if (fm->selftest && fm->menuTest && fm->frameNo == 0) xHeld = 1;   // --menutest: scripted X press at f0 - the seeded
+    // $F6 as this frame's latch makes it of the pad (it runs further down the frame).
+    const uint16_t port = CtJoypadPort(fm->padSerial);
+    int xEdge = (CtJoypadNewWord(fm->s7, port) & CT_PAD_MENU) != 0;
+    if (fm->selftest && fm->menuTest && fm->frameNo == 0) xEdge = 1;   // --menutest: scripted X press at f0 - the seeded
                                                            // gato capture's script E3-locks explore on its
                                                            // first VM visit, and the ROM polls the buttons
                                                            // (C0/00A1) before the VM pass (C0/00BF), so f0
                                                            // is the oracle's own open window
-    int xEdge = xHeld && !fm->prevXBtn;
-    fm->prevXBtn = xHeld;
     int xFire = !fm->inWorld && xEdge;                         // C0/1920
     int modGate = fm->inWorld
         ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back
@@ -166,6 +165,7 @@ void fieldMenuOpenInput(FieldMain* fm) {
                                                            // The overworld fade is not synchronous: its 17 frames
                                                            // (C2/252F `LDX #0011 / JSR C2/0454`) run the object array
                                                            // live, so that path keeps rendering the world.
+        CtJoypadLatchNew(fm->s7, port);                    // C0/0097-009F, ahead of the poll at the same head
         if (fm->menuTest) mtSnapshot(fm->f.vm, fm->px, fm->py, fm->pz, fm->pfac, &fm->mtPre);
       }
     }
@@ -728,10 +728,6 @@ void fieldTransferConsumer(FieldMain* fm) {
         // The boot's first wait is that JSL (sequence_table.md 11.10): the cartridge's C1/0000 runs at `70`+2 and its
         // eighteen setup passes only after C7/0004 returns -- 13 frames for the demo's `70 01` sample set, ~55 for a song.
         fm->liveHost.bootSyncFree = hostSyncFree();      // (free: priced at none, not unpriced -- the boot's own frames stay)
-        // Arm mode-entry isolation: a held A at entry must be released before the first command edge;
-        // prevBattleA=1 makes the current hold a non-edge, battleAReleased=0 blocks until A goes up.
-        fm->battleAReleased = 0; fm->prevBattleA = 1; fm->prevBattleU = 0; fm->prevBattleD = 0; fm->prevBattleB = 0;
-        fm->prevBattleL = 0; fm->prevBattleR = 0;
       }
     }
     if (ran && !fm->btBattleFrame) fm->btBattleFrame = fm->frameNo ? fm->frameNo : 1;
@@ -1205,10 +1201,7 @@ void fieldSequenceFrame(FieldMain* fm) {
     // attract demo). $34AB hands over to $34C2, which walks the brightness 15 -> 0 and sets $7E:0000 fifteen
     // frames later. The host hands the machine the pad and reads what it decided.
     if (!fm->seqBri0) fm->seqBri0 = titleIntro.bri;             // full brightness, before any fade
-    uint16_t joy = 0;                                   // the $4218 layout C3/0A8E puts in $0002
-    if (fm->nmOk || fm->wsStart) joy |= 0x1000;                 // Start
-    if (fm->talkPressed || fm->wsB) joy |= 0x0080;              // A
-    CtTitleIntroInput(&titleIntro, joy);
+    CtTitleIntroInput(&titleIntro, CtJoypadPort(fm->padSerial));   // $4218 raw, as C3/0A8E puts it in $0002: any button
     if (titleIntro.exitFlag && !w[0x10000 + 0x60]) {    // 7E:5BB5 LDA #01 / STA $7F0060
       w[0x10000 + 0x60] = 1;
       printf("sequence: START -> $7F0060=1, reboot into loc %03X\n", w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8));
