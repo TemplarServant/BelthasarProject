@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include "scene.h"
 #include "frame.h"
+#include "tile_ids.h"
 
 // A cell: the character it shows, its colours' base in the palette, its flips and its priority; 0 = nothing to draw.
 #define CT_CELL_ON       0x80000000u
@@ -34,6 +35,9 @@ typedef struct CtMapLayers {
   const uint32_t* grid[3];      // BG1, BG2, BG3: one period of the layer in cells, gw x gh, or NULL
   int gw[3], gh[3];
   const uint8_t* chr[3]; const uint8_t (*pal)[3];   // the characters, 64 colour numbers each, and the palette
+  int nchr[3];                  // ...how many characters
+  const int16_t* meta[3];       // the map's metatile each cell of `grid` is a corner of (corner = row & 1, column & 1), -1 = none
+  const CtTileIds* ids;         // the characters' ids; by the cell: CtMapCellId
   int ox[3], oy[3];             // each layer's offset from BG1 (BG1's 0)
   const int16_t* rowDx; int rowN, rowY0;     // BG3's scroll a line at a time (CtFieldSceneSetBg3Rows), 0 rows = none
   CtMapRing ring[3];
@@ -45,6 +49,14 @@ typedef struct CtMapLayers {
 // The layers of the scene's last bake (borrowed, until its next one); 0 = none.
 int CtFieldSceneMapLayers(void* scene, CtMapLayers* out);
 
+// The id of layer L's cell (tile_ids.h); CT_TILE_NONE for one of the sprites' characters, and for any cell of a layer whose
+// characters are no longer the location's (vramOff: the caption's font).
+static inline int32_t CtMapCellId(const CtMapLayers* m, int L, uint32_t cell) {
+  const int c = CT_CELL_CHAR(cell);
+  if (!(cell & CT_CELL_ON) || (cell & CT_CELL_LOW) || (m->vramOff & (1 << L)) || c >= (L == 2 ? 256 : 768)) return CT_TILE_NONE;
+  return L == 2 ? m->ids->bg3[c] : m->ids->bg12[c];
+}
+
 typedef struct CtMapPixel {
   uint8_t rgb[3], pre[3], sub[3];   // the picture; the main screen before the math; the sub screen
   uint8_t cov, subCov;              // each screen's top layer (BG1 1, BG2 2, BG3 4), 0 = none
@@ -52,6 +64,9 @@ typedef struct CtMapPixel {
   uint8_t fgPrio, motCov;           // CtFrameMap's planes of the same names
 } CtMapPixel;
 // Canvas pixel (x, y), wrapped, with the layers `off` (bits) taken off both screens.
+// Layer L's cell at canvas pixel (x, y), wrapped, whatever its priority (0 = none), the pixel inside it, and which
+// corner (0-3, two a row) of which metatile it is (-1: a word of the tilemap's own, or none).
+uint32_t CtMapCellAt(const CtMapLayers* m, int L, int x, int y, int* px, int* py, int* meta, int* corner);
 void CtMapPixelAt(const CtMapLayers* m, int off, int x, int y, CtMapPixel* out);
 
 // One layer's own picture (its bit), whatever the screens carry: no other layer, no math, over the backdrop.
