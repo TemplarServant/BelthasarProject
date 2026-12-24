@@ -8,8 +8,10 @@
 #include "romview.h"
 #include "world_ram.h"
 #include "field_vm.h"
+#include "field_ram.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct { uint8_t* w; const uint8_t* rom; long romLen; } WipeBus;
 
@@ -153,4 +155,40 @@ int CtOwWindowObject(const uint8_t* rom, long romLen, uint8_t* w, uint32_t targe
   t = (uint16_t)(t + 0x0070);                                          // CLC / ADC #0070
   w[WR_HDMA_TABLE2_PTRS + 2] = (uint8_t)t; w[WR_HDMA_TABLE2_PTRS + 3] = (uint8_t)(t >> 8);               // STA $7E8A27
   return 0;
+}
+
+// ---- The same edges from what the wipe is ----
+int CtWipeStoryStands(CtWipeStory* st, const uint8_t* w) {
+  if (st->steps && memcmp(st->left, w + st->at, CT_WIPE_BYTES)) st->steps = 0;
+  return st->steps != 0;
+}
+void CtWipeStoryStep(CtWipeStory* st, const uint8_t* w) {
+  const int k = w[FV_WIPE_STEP];
+  if (!k) return;                                                      // (the 32nd call: it ends, no table is written)
+  if (k == 1) { st->mode = w[FV_WIPE_MODE]; st->steps = 0; }
+  if (k != st->steps + 1 || k > 31) { st->steps = 0; return; }         // (its beginning was not seen)
+  st->at = ((uint32_t)(w[FV_WIPE_TABLE_PTR + 2] & 1) << 16) | (uint32_t)dpW(w, 0x52);
+  if (st->at + CT_WIPE_BYTES > 0x20000) { st->steps = 0; return; }
+  memcpy(st->left, w + st->at, CT_WIPE_BYTES);
+  st->seed[k] = w[FR_C3_SEED]; st->steps = (uint8_t)k;
+}
+int CtWipeStoryShown(const CtWipeStory* st, int odd) { return (st->steps & 1) == (odd != 0) || !st->steps ? st->steps : st->steps - 1; }
+void CtWipeEdges(const uint8_t* rom, long romLen, int mode, int step, const uint8_t* seed, uint8_t* e) {
+  const int back = mode == 2;                                          // mode 1: from 0 to the right; 2: from 255 to the left
+  for (int y = 0; y < 224; y++) e[y] = mode == 1 ? 0 : 255;
+  for (int k = 1; k <= step; k++) {                                    // a step: runs of lines, each moved by one amount
+    int s = seed[k], left = 0, by = 0, shut = 0;
+    for (int y = 0; y < 224; y++, left--) {
+      if (!left) {
+        s = CtRomByte(rom, romLen, 0xFE00 + s);
+        left = (s & 0x1F) + 3 + (back && !y) + shut;                   // (0299's carry: `CMP #02`'s, on the first run alone)
+        s = CtRomByte(rom, romLen, 0xFE00 + s);
+        by = (s & 0x03) + 8;
+      }
+      int v = back ? e[y] - by - 1 : e[y] + by;                        // (SBC under the clear carry `CPX $F4` leaves)
+      if (v > 255) v = 255;
+      if (v < 0) { v = 0; shut = 0x300; }                              // 02CF TDC: B = 03 from here, the next run has no end
+      e[y] = (uint8_t)v;
+    }
+  }
 }

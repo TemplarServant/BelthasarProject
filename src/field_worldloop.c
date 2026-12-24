@@ -196,6 +196,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   owFrameLinesFill(&g_owFrameLines, &fm->wd);        // the frame's line records (frame.h CtFrameLines): after the pass, once
   owFrameMapFill(&g_owFrameMap, &fm->wd);            // ...and its map (CtFrameWorldMap)
   owWipeRowsFill(&g_frameWin, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines);
+  owCurtainFill(&g_frameWin, fm->wd.wram, &g_owFrameLines);
   g_owPlacardDx = 0; g_owPlacardDy = 0; g_owPlacardN = 0;
   const int owTall = fieldTallWorldOn(fm);           // (the display's taller picture's world, R6)
   if ((g_owWide || owTall) && fm->wd.wram)                     // the placard's pieces: the descriptor its own script parked on

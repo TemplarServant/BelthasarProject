@@ -685,6 +685,7 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   owFrameLinesFill(&g_owFrameLines, &fm->wd);              // (the frame's line records, as the world frame fills them)
   owFrameMapFill(&g_owFrameMap, &fm->wd);
   owWipeRowsFill(&g_frameWin, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines);
+  owCurtainFill(&g_frameWin, fm->wd.wram, &g_owFrameLines);
   owFrameObjsFill(&g_owFrameObjs, &fm->wd, &g_owFramePalette);
   owLeadPoseFrame(&fm->wd);
   { const CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
