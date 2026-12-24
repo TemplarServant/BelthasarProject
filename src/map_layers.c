@@ -87,6 +87,16 @@ uint32_t CtMapCellAt(const CtMapLayers* m, int L, int x, int y, int* px, int* py
   *meta = m->meta[L][(size_t)gy * m->gw[L] + gx]; *corner = (gy & 1) * 2 + (gx & 1);
   return c;
 }
+uint32_t CtMapCellBeyond(const CtMapLayers* m, int L, int x, int y, int* px, int* py, int* meta, int* corner) {
+  *meta = -1; *corner = 0;
+  if (!m->grid[L]) return 0;
+  if (m->still & (1 << L)) { const int s = wrap(x - m->stillVw, 512); x = m->stillVx + (s < 256 ? s : 511 - s); }   // (fieldStillCol)
+  x = wrap(x + m->ox[L], m->gw[L] * 8); y = wrap(y + m->oy[L], m->gh[L] * 8);
+  *px = x & 7; *py = y & 7;
+  const size_t q = (size_t)(y >> 3) * m->gw[L] + (x >> 3);
+  *meta = m->meta[L][q]; *corner = ((y >> 3) & 1) * 2 + ((x >> 3) & 1);
+  return m->grid[L][q];
+}
 void CtMapPixelAt(const CtMapLayers* m, int off, int x, int y, CtMapPixel* o) {
   const int mt = m->s.mainT & ~off, st = m->s.subT & ~off;
   const uint8_t* mp = NULL; const uint8_t* sp = NULL;
