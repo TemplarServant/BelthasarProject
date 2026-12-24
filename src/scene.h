@@ -80,6 +80,7 @@ int   CtFieldSceneSetVramLayers(void* h, int layers);                  // layers
 int   CtFieldSceneScreenLayers(void* h, int* mainT, int* subT, int* mathEn);   // TM / TS / the math enables, BL bits
 // The field's own handle (CtFieldSceneOpen) starts from the tileset's characters and the asset palette with no
 // animation baked in; the ROM's machines drive them from WRAM (disasm/notes/field_bg_anim.md):
+int   CtFieldSceneBg3Chars(void* h, const uint16_t* vram, const uint8_t* charKnown, const uint8_t* mapKnown);   // BG3's characters past the file
 int   CtFieldSceneTileDma(void* h, int vramWord, const uint8_t* bytes, int n);   // a VRAM DMA into the BG1/BG2 characters
 int   CtFieldSceneSetCgram(void* h, const uint8_t* page);                          // CGRAM 0-127 from the live page $7E:2200
 int   CtFieldSceneSetEffect(void* h, int cgadsub);   // the field's live CGADSUB ($0BE0); 1 = the bake must redo

@@ -865,7 +865,7 @@ void fieldFadeFrame(FieldMain* fm) {
         g_owNoMarker = fm->ngIntro ? 1 : 0;              // era-OBJ suppression tracks cutscene mode ($027C=0):
         // 1 = the intro pan + its post-pan fade-out (non-interactive); 0 = an interactive overworld entry
         // (a normal door/world-exit), where the "1000 A.D." placard is allowed once the player idles >=84.
-        fm->inWorld = 1; fm->worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0);
+        fm->inWorld = 1; fm->worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldCharsKnown(0);
         if (fm->worldTest) { fm->wtStage = (fm->wtStage == 2) ? 3 : 1;
           printf("worldtest: on the OVERWORLD at (%d,%d), stage %d\n", fm->pendWX, fm->pendWY, fm->wtStage); }
       }

@@ -381,6 +381,32 @@ static int tbBg3Clip(const CtFrameTextBox* tb) {
   }
   return 1;
 }
+// The window's line buffer $7E:F000 as the typewriter leaves it (C2/5823, a 2bpp strip with the pen from x 8): `n` characters
+// of the line at `pos` (pos < 0: C0/20B2's cleared buffer), 256 x 16 pixels in the order C0/2B78's map shows them -- the
+// left half's characters 00-0F over 10-1F, the right half's 20-2F over 30-3F; a glyph's twelve rows start on row 4.
+void CtTextLineChars(uint16_t out[0x200], const uint8_t* font, const char* s, int len, int pos, int n) {
+  memset(out, 0, 0x200 * sizeof out[0]);
+  if (!font || !s || pos < 0) return;
+  int x = TB_X0, shown = 0;
+  for (int i = pos; i < len && shown < n; i++) {
+    char c = s[i];
+    if (c == '\n' || TB_PGBRK(c)) break;
+    if (c == TB_IND) { x += 4; continue; }
+    shown++;
+    if (c == ' ') { x += 4; continue; }
+    int gi = cGlyph((unsigned char)c);
+    if (gi < 0) { x += 5; continue; }
+    const uint8_t* g = font + FONT_GLYPHS + gi * 48;
+    for (int ry = 0; ry < 12; ry++)
+      for (int rx = 0; rx < 12; rx++) {
+        int px = x + rx, py = 4 + ry, b = 11 - rx;
+        if (px >= 256) break;
+        int v = (((g[ry * 4] | (g[ry * 4 + 1] << 8)) >> b) & 1) | ((((g[ry * 4 + 2] | (g[ry * 4 + 3] << 8)) >> b) & 1) << 8);
+        out[((px >> 7) * 0x20 + (py >> 3) * 0x10 + ((px >> 3) & 15)) * 8 + (py & 7)] |= (uint16_t)(v << (7 - (px & 7)));
+      }
+    x += cGlyphW(font, gi);
+  }
+}
 // The cartridge's text box shows a text tilemap C0/2B78 builds at $7E:F000 (C0/2C32, 16 runs of tile 1xx, attribute
 // 29, in the VWF's 16x16 order), uploaded by C0/6EF1; the port draws the slots' glyphs directly and keeps no such map
 // (the picture is the same; $7E:F000-F1FF differs in a WRAM compare after a load).

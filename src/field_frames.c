@@ -784,7 +784,7 @@ void fieldStageEndReboot(FieldMain* fm) {
     // One VRAM: what the stage left in the PPU is what the field's next load finds (sequence_table.md 11.11: the credits'
     // text tilemap under 06B's second BG1 half), so a stage that drew takes its image back to the field's.
     if (fm->raceOn || (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId)))
-      { memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldLowKnown(0x1000, 0x1000, 1); }
+      { memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldCharsKnown(1); }
     fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                          // (a stage's VRAM is not the field's tilemaps)
     printf("sequence: entry %d (native) ended after %d frames from C3:0000\n", fm->seqId & 0x1F, fm->frameNo - fm->seqOpenFrame + 1);
     printf("sequence: the %s ended (%s) -> reboot into loc %03X\n", fm->raceOn ? "race" : fm->endOn == 2 ? "panorama" : fm->endOn == 3 ? "fall"

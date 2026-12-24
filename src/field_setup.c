@@ -537,7 +537,7 @@ void fieldWorldCaptureStart(FieldMain* fm) {
       CtWorldTilemapBuild(&fm->wd.stm, fm->wd.wram, &fm->wd.cam);
       fm->wd.entryLatch = (uint16_t)(hw[WR_ENTRANCE_REC_OFFSET] | (hw[WR_ENTRANCE_REC_OFFSET + 1] << 8));
       { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); if (rimg) CtWorldSetRom(rimg, rl); CtWorldSetIrisCircle(CtIrisCircleImage); }
-      g_owNoMarker = 0; fm->inWorld = 1; fm->worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); fm->fade = 0; fm->fadeBri = 15; fm->pendKind = 0;
+      g_owNoMarker = 0; fm->inWorld = 1; fm->worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldCharsKnown(0); fm->fade = 0; fm->fadeBri = 15; fm->pendKind = 0;
       fprintf(stderr, "[loadwram] a world capture: world %d entered at its own (%d,%d), camera (%d,%d)\n",
               wl - 0x1F0, wpx, wpy, fm->wd.cam.bg1h, fm->wd.cam.bg1v);
     }

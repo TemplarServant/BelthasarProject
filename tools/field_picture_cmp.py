@@ -326,6 +326,11 @@ PICTURES = {
     # Leg 107 (the Keepers' Dome's mutants, the fight booted on f9823): until a group is first shipped (CF/E3F8 on `$A4`)
     # its enemies show the tiles VRAM held -- the eye the field left shut on cmb 7 to f9904.
     'enemy-tiles-are-vrams': dict(leg='107_keepers_dome', at=0, frames=9850, own=True, clock=True),
+    # Loc 1B6, the stained glass over Guardia's throne: BG3's map names four characters its file (192) does not hold. 0F4 and
+    # 0F5 are what the load's fixed $1000-byte DMA (C0/6E19) carries past the file, 104 and 105 the window's last line of
+    # text (C0/6ECB). Two lines apart: a picture for each (field_bg3_chars_past_file.md).
+    'glass-shows-the-text-line-in-vram': dict(leg='137af_yakra_xiii', at=0, frames=2420, own=True, clock=True),
+    'glass-shows-the-loads-tail': dict(leg='137af_yakra_xiii', at=0, frames=5040, own=True, clock=True),
     # Leg 114 (Giga Gaia's hands back, `$96F5` 7 / 9 on f63095): the compose's draw list reads presence as the previous
     # main loop left it, so the hands reach the picture after its upload (f63098), not as the byte rises.
     'presence-is-the-composes': dict(leg='114_giga_gaia', at=0, frames=63096, own=True, clock=True),

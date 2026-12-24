@@ -264,10 +264,15 @@ uint8_t g_bootOam[0x220]; uint16_t g_bootVram[0x8000]; int g_bootHave;
 // image holds the cartridge's word a; the ring draws a tilemap word naming one of these characters from the image only
 // when the character's 16 words are known (scene.c ring_low_decode). disasm/notes/field_bg_tilemap.md.
 uint8_t g_lowKnown[0x1000];
+// BG3's characters, VRAM $5000-$5FFF, the same way: the load's $1000 bytes (C0/6E19), op 29's font, the window's text lines
+// (C0/6ECB). A character past the end of the room's BG3 file is drawn only when its words are known (CtFieldSceneBg3Chars).
+uint8_t g_bg3CharKnown[0x1000];
 extern const uint8_t* g_ctRingLowKnown;                         // (scene.c's: the ring reads these flags)
 void fieldLowKnown(int lo, int n, int known) {          // words lo..lo+n-1 of the image: (not) known
-  for (int i = 0; i < n; i++) { int a = (lo + i) & 0x7FFF; if (a >= 0x1000 && a < 0x2000) g_lowKnown[a - 0x1000] = (uint8_t)known; }
+  for (int i = 0; i < n; i++) { int a = (lo + i) & 0x7FFF; if (a >= 0x1000 && a < 0x2000) g_lowKnown[a - 0x1000] = (uint8_t)known;
+                                if (a >= 0x5000 && a < 0x6000) g_bg3CharKnown[a - 0x5000] = (uint8_t)known; }
 }
+void fieldCharsKnown(int known) { fieldLowKnown(0x1000, 0x1000, known); fieldLowKnown(0x5000, 0x1000, known); }
 int g_bootSheetDone;
 void fieldBootObjSheet(const uint8_t* s) {
   if (!s || g_bootSheetDone) return;

@@ -23,6 +23,7 @@ extern uint8_t g_bootOam[0x220];
 extern uint16_t g_bootVram[0x8000];
 extern int g_bootHave;
 extern uint8_t g_lowKnown[0x1000];
+extern uint8_t g_bg3CharKnown[0x1000];
 extern int g_bootSheetDone;
 extern const uint8_t* g_ctRingLowKnown;          // (scene.c's: the ring reads g_lowKnown through it)
 
@@ -38,6 +39,7 @@ int drawSprite(CtAssets* a, uint8_t* fb, uint8_t* idx, uint8_t* pal, int spr, in
                uint8_t* front, int topPrio, int botPrio, uint8_t* allMask, const uint8_t* shadowRow, const CtStencilSrc* sten,
                const CtFrameWindows* fw);
 void fieldLowKnown(int lo, int n, int known);
+void fieldCharsKnown(int known);                  // both character ranges, $1000-$1FFF and $5000-$5FFF
 void fieldBootObjSheet(const uint8_t* s);
 void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, const uint16_t* vramOv,
                         const uint8_t* cgramOv, int boot);

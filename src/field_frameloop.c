@@ -327,7 +327,7 @@ void fieldTextRevealFrame(FieldMain* fm) {
 // main()'s frame loop, the block under `if (fm->f.sd)`: moved out unchanged (D8).
 void fieldPictureFrame(FieldMain* fm) {
   int ringOn = fm->f.vm && !fm->inWorld && (!fm->menuPhase || fm->fieldHeld) && !fm->gameOver && fm->wideW <= CAMW;
-  if (fm->inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldLowKnown(0x1000, 0x1000, 0); }   // (another program's VRAM; the field menu's is the image's
+  if (fm->inWorld) { fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldCharsKnown(0); }   // (another program's VRAM; the field menu's is the image's
                                                          //  own: fieldRingMenuOpen, the menu block's FC4C mark)
   int rb[3] = { 0x6000, 0x6800, 0x7000 }, rs[6] = { 0, 0, 0, 0, 0, 0 };
   if (ringOn) {
@@ -375,6 +375,8 @@ void fieldPictureFrame(FieldMain* fm) {
     const uint8_t* bm = CtSceneMem7E(fm->f.vm);
     for (int L = 0; L < 3; L++) ringSize[L] = bm[BR_BGSC_SHADOW + L] & 0x03;
   }
+  if (fm->f.vm && !fm->inWorld && (!fm->menuPhase || fm->fieldHeld)
+      && CtFieldSceneBg3Chars(fm->f.sd, g_fieldVram, g_bg3CharKnown, g_ringKnown)) fm->bgDirty = 1;
   g_ctRingLowKnown = g_lowKnown;
   CtFieldSceneSetRingSize(fm->f.sd, ringSize);
   if (CtFieldSceneSetRing(fm->f.sd, g_fieldVram, g_ringKnown, rb, rs, fm->camx, fm->camy, ringOn, ringMargin,

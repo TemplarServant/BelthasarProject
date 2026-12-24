@@ -499,6 +499,8 @@ void fieldBattleConsumer(CtScene* vm, int interactive, CtBattleHost* h,
   CtVmBgKnownFightEnter(s);                               // (what the fight leaves of $7E:C800-$DFFF stays known: move.c)
   g_bootHave = 1; g_ringForeign = 1; fieldMapVouchForget();                      // (a fight's programs write VRAM the image does not follow)
   g_bootSheetDone = 0;                                    // (CC/E1B0's upload is this boot's: fieldBootObjSheet)
+  fieldLowKnown(0x5800, 0x800, 0);                        // (the boot ships its font, $FF:8C60 x $1000, over the window's text
+                                                          //  lines and the message box its strips after it: not followed)
   // MEASURED on the rule's cartridge, playthrough leg 117 (Kajar, the fight from f18437): the statue's OBJ palette 2,
   // which a field record was lifting (`$2344` 1042 -> 3146 -> 7FFF on f18436-f18440), shows lit on the boot's pictures;
   // drawn from the CGRAM the field's NMI shipped before the entry, the port's was the dim one (676 px a picture,

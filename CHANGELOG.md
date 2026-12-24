@@ -17,6 +17,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   for the layer over the map that 02E, 18E and 18F wipe as they open.
 - On the frame a caption is wiped, the figures on the screen stand still for that frame, as on the cartridge; they moved on a
   frame early.
+- The stained glass over Guardia's throne has all of its pieces: four of its tiles are not in the room's own graphics, the
+  cartridge shows what its video memory holds there, and the game left them out.
 - Frames between (a mod): the map no longer flashes outside that rectangle.
 - Where one character hides another and the scenery hides both, the scenery takes a flash's colour like the rest of the
   map (#430). No room is known to show the difference.

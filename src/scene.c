@@ -544,6 +544,8 @@ static void draw_pass(uint8_t* px, uint8_t* cov, int W, int H, int targets, uint
 typedef struct {
   uint8_t* chips12; uint8_t* pres12; Meta* meta12;
   uint8_t* chips3;  uint8_t* pres3;  Meta* meta3; int nchips3;
+  int nfile3;                  // BG3's characters 0 .. nfile3-1 are the room's file's; the others (to nchips3: a tilemap
+  uint16_t past3[0x400][8];    // word names 1024) are what VRAM holds there, present while it is known (CtFieldSceneBg3Chars)
   uint8_t pal[128][3];
   uint16_t *l1t, *l2t, *l3t;
   uint8_t* tprio;              // per-tile props prio: bit0 = upper half (prop1&0x40),
@@ -606,6 +608,11 @@ typedef struct {
   // A layer whose tilemap is 32 columns wide as this frame's lines read it (CtFieldSceneSetRingSize); 0: 64x32.
   int ringNarrow[3];
 } SceneData;
+// BG3's characters, empty: the file's `n` first, then room up to the 1024 a tilemap word names.
+static void sceneBg3Room(SceneData* sd, int n) {
+  sd->nfile3 = n; sd->nchips3 = n > 0x400 ? n : 0x400;
+  sd->chips3 = calloc(sd->nchips3, 64); sd->pres3 = calloc(sd->nchips3, 1);
+}
 
 // The canvas in metatiles: the largest layer's, and twice that along a side whose margin a fight asked for and the
 // canvas has no room for (SceneData.ringPad).
@@ -713,8 +720,7 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
   if (has_l3 && ts_l3 < 204 && ptr3(rom, TS_PTRS, ts_l3) != 0) {
     uint8_t* b3 = malloc(0x20000);
     size_t l3len = ct_lz_decompress(rom, b3, ptr3(rom, TS_PTRS, ts_l3));
-    int n = (int)(l3len / 16); sd->nchips3 = n < 1 ? 1 : n;
-    sd->chips3 = calloc(sd->nchips3, 64); sd->pres3 = calloc(sd->nchips3, 1);
+    int n = (int)(l3len / 16); sceneBg3Room(sd, n);
     for (int j = 0; j < n; j++) { decode_tile(b3 + (size_t)j * 16, 2, sd->chips3 + (size_t)j * 64); sd->pres3[j] = 1; }
     free(b3);
     if (ts_l3 < 19 && ptr3(rom, ASM3_PTRS, ts_l3) != 0) {
@@ -1027,8 +1033,7 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
   if (sd->has_l3 && t3) {
     const uint8_t* q = t3;
     int nc = q[0] | (q[1] << 8); q += 2;
-    sd->nchips3 = nc < 1 ? 1 : nc;
-    sd->chips3 = calloc(sd->nchips3, 64); sd->pres3 = calloc(sd->nchips3, 1);
+    sceneBg3Room(sd, nc);
     memcpy(sd->chips3, q, (size_t)nc * 64); q += (size_t)nc * 64;
     memcpy(sd->pres3, q, nc); q += nc;
     int has_metas = q[0]; q += 1;
@@ -1687,6 +1692,35 @@ int CtFieldSceneTileDma(void* h, int vramWord, const uint8_t* bytes, int n) {
     if (!sd->pres12[c0 + j] || memcmp(d, t, 64)) { memcpy(d, t, 64); sd->pres12[c0 + j] = 1; changed = 1; }
   }
   return changed;
+}
+// BG3's characters past the end of the room's file, from the VRAM image ($5000 + 8 words each): the load ships $1000 bytes
+// whatever the file's length (C0/6E19), the window's text lines stand at $5800 (C0/6ECB), and a word can name the tilemaps
+// ($6000 on). `charKnown` answers for $5000-$5FFF, `mapKnown` for $6000-$77FF: a character with a word not known stays
+// absent. Returns 1 when one the map names changed (the bake's input). disasm/notes/field_bg3_chars_past_file.md.
+int CtFieldSceneBg3Chars(void* h, const uint16_t* vram, const uint8_t* charKnown, const uint8_t* mapKnown) {
+  SceneData* sd = (SceneData*)h;
+  static const uint8_t yes[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
+  uint8_t moved[0x400]; int any = 0;
+  if (!sd || !sd->has_l3 || !sd->chips3 || !sd->pres3 || !vram) return 0;
+  for (int j = sd->nfile3; j < 0x400; j++) {
+    int a = 0x5000 + j * 8, on = !memcmp(a < 0x6000 ? charKnown + a - 0x5000 : mapKnown + a - 0x6000, yes, 8);
+    moved[j] = 0;
+    if (on == sd->pres3[j] && (!on || !memcmp(sd->past3[j], vram + a, 16))) continue;
+    if (on) {
+      uint8_t b[16];
+      for (int k = 0; k < 8; k++) { b[2 * k] = (uint8_t)vram[a + k]; b[2 * k + 1] = (uint8_t)(vram[a + k] >> 8); }
+      memcpy(sd->past3[j], vram + a, 16); decode_tile(b, 2, sd->chips3 + (size_t)j * 64);
+    }
+    sd->pres3[j] = (uint8_t)on; moved[j] = 1; any = 1;
+  }
+  if (!any) return 0;
+#define PAST3(c) ((c) >= sd->nfile3 && (c) < 0x400 && moved[c])
+  for (int i = 0; i < 0x800; i++) if (PAST3(vram[0x7000 + i] & 0x3FF)) return 1;       // BG3's tilemap (the ring's cells)
+  if (sd->l3t && sd->meta3)
+    for (int i = 0; i < sd->w3 * sd->h3; i++)
+      if (sd->l3t[i] < 256) for (int k = 0; k < 4; k++) if (PAST3(sd->meta3[sd->l3t[i]].c[k].chip)) return 1;
+#undef PAST3
+  return 0;
 }
 // The field's live CGADSUB ($0BE0, see sceneEffect). Returns 1 when it changes the bake's input.
 int CtFieldSceneSetEffect(void* h, int cgadsub) {

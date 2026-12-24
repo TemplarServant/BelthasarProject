@@ -67,7 +67,7 @@ int g_seedVramKnown;                               // (CT_SEED_VRAM_KNOWN, below
 int fieldSeedVramFromEnv(const char* tag) {
   const char* vp = getenv("CT_SEED_VRAM");
   FILE* vf = vp && *vp ? fopen(vp, "rb") : NULL;
-  if (!vf) { fieldLowKnown(0x1000, 0x1000, 0); return 0; }      // (a WRAM seed alone: the image is not the cartridge's)
+  if (!vf) { fieldCharsKnown(0); return 0; }      // (a WRAM seed alone: the image is not the cartridge's)
   static uint8_t vb[0x10000];
   size_t n = fread(vb, 1, sizeof vb, vf); fclose(vf);
   if (n >= 4 && !memcmp(vb, "CTLS", 4)) {
@@ -76,7 +76,7 @@ int fieldSeedVramFromEnv(const char* tag) {
     free(pl);
   }
   for (size_t k = 0; k + 1 < n; k += 2) g_fieldVram[k / 2] = (uint16_t)(vb[k] | (vb[k + 1] << 8));
-  fieldLowKnown(0x1000, 0x1000, n >= 0x4000);                    // (the cartridge's words: BG1/BG2's characters 0-255 known)
+  fieldCharsKnown(n >= 0x4000); if (n < 0xC000) fieldLowKnown(0x5000, 0x1000, 0);   // (the cartridge's words: both character ranges known)
   // CT_SEED_VRAM_KNOWN=1: ...and its three tilemaps ($6000-$77FF) are known word by word, and the seed's own build of
   // them from the map (fieldSeedVramTilemaps) is left out -- the words a fight's line scroll brings in from the hidden
   // columns are then the console's (tools/battle_ab.py vram=True; battle_dual_triple_techs.md, "the picture's edge").
@@ -111,7 +111,7 @@ int fieldStateLoad(CtScene* vm, const char* path, double plr[4]) {
   if (fseek(f, -(long)(8 + sizeof vb), SEEK_END) == 0 && fread(hdr, 1, 8, f) == 8 && !memcmp(hdr, "VRAM", 4)
       && (hdr[4] | (hdr[5] << 8) | (hdr[6] << 16) | ((uint32_t)hdr[7] << 24)) == sizeof vb && fread(vb, 1, sizeof vb, f) == sizeof vb)
     { for (int k = 0; k < 0x8000; k++) g_fieldVram[k] = (uint16_t)(vb[2 * k] | (vb[2 * k + 1] << 8));
-      fieldLowKnown(0x1000, 0x1000, 1); }                       // (the port's own image, saved with the state)
+      fieldCharsKnown(1); }                       // (the port's own image, saved with the state)
   fclose(f);
   return r;
 }

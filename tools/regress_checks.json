@@ -66213,6 +66213,86 @@
       ]
     },
     {
+      "name": "field-picture-glass-shows-the-text-line-in-vram-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "glass-shows-the-text-line-in-vram"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: glass-shows-the-text-line-in-vram leg 137af +2420 frames of the leg's pad: 0 px differ at port -1"
+      ],
+      "pin": [
+        "^fieldpicture: glass-shows-the-text-line-in-vram "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a BG3 character past the room's file is what VRAM holds: the window's last line of text",
+      "notes": "disasm/notes/field_bg3_chars_past_file.md. Loc 1B6 (playthrough leg 137af), the stained glass: BG3's map names characters 0F4, 0F5, 104 and 105, and the room's file has 192. 104 and 105 are the text line C0/6ECB shipped to VRAM $5800. MEASURED: 98 px at f2420 with no character past the file, 0 px with VRAM's.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "        CtTextLineChars(g_fieldVram + 0x5800 + k * 0x200, g_font, fm->tbStr, fm->tbStrLen, fm->tbBufPos, fm->tbBufN);",
+          "replace": "        /* MUT: the line stays out of VRAM */",
+          "why": "C0/6ECB ships the line's buffer to $5800 + line * $200: without it the glass keeps an older line (27 px)"
+        },
+        {
+          "file": "src/host_text.c",
+          "find": "py = 4 + ry, b = 11 - rx;",
+          "replace": "py = 3 + ry, b = 11 - rx;   /* MUT: a row up */",
+          "why": "a glyph's twelve rows start on the strip's row 4 (23 px)"
+        }
+      ]
+    },
+    {
+      "name": "field-picture-glass-shows-the-loads-tail-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/field_picture_cmp.py",
+        "glass-shows-the-loads-tail"
+      ],
+      "env": {},
+      "expect": [
+        "fieldpicture: glass-shows-the-loads-tail leg 137af +5040 frames of the leg's pad: 0 px differ at port -2"
+      ],
+      "pin": [
+        "^fieldpicture: glass-shows-the-loads-tail "
+      ],
+      "tier": "full",
+      "timeout_s": 3600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/field_picture_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "a BG3 character past the room's file is what the load's fixed $1000-byte DMA carried there",
+      "notes": "disasm/notes/field_bg3_chars_past_file.md. Loc 1B6 (playthrough leg 137af), the stained glass: BG3's map names characters 0F4, 0F5, 104 and 105, and the room's file has 192. 0F4 and 0F5 are $7F:5080 + $F40, the overworld's map (C2/645C), which C0/6E19's DMA of $1000 bytes ships past the file's end. MEASURED: 115 px at f5040 with no character past the file, 0 px with VRAM's.",
+      "mutations": [
+        {
+          "file": "src/field_scene.c",
+          "find": "g_fieldVram[0x5000 + k] = (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k]",
+          "replace": "g_fieldVram[0x5000 + k] = k >= 0x600 ? 0 : /* MUT: zeros past the file */ (uint16_t)(s[FV_BG3_CHARS_STAGE + 2 * k]",
+          "why": "6E19 `LDX #1000` whatever the file's length: the tail is work RAM, not zeros (69 px)"
+        },
+        {
+          "file": "src/scene.c",
+          "find": "  for (int j = sd->nfile3; j < 0x400; j++) {",
+          "replace": "  for (int j = 0x400; j < 0x400; j++) {   /* MUT: the file's characters only */",
+          "why": "the characters past the file absent: the defect itself (115 px)"
+        }
+      ]
+    },
+    {
       "name": "field-picture-enemy-tiles-are-vrams-vs-cartridge",
       "argv": [
         "python",
