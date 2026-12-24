@@ -56,6 +56,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - On the overworld, the menu opened just after the music changes from one region to the next no longer loses the new song.
 - On the overworld, X opens the menu only when the party stands on a step of the map's grid, as on the cartridge. It used
   to stop the party between two steps, walking on the spot, and to open the menu in the middle of a scene.
+- In 600 A.D., the mist over the overworld sways on the cartridge's lines after a menu too; it went out of step once the party
+  had walked up or down.
 - The naming screen shows a closing quote typed into a name as a closing quote; it showed the opening one.
 - The naming screen's windows take the window colour chosen in Config; they were always in the first colour.
 - The Load screen leaves the era's line blank for a save made in a place without an era until a save of another era has

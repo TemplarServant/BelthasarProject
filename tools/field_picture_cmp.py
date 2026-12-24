@@ -840,6 +840,10 @@ PICTURES = {
     'cathedral-organ-door-opens': dict(state='saves/field_re/organ_before.state', pad=_ORGAN[:29] + [(0, 10)], lag=-2),
     'cathedral-door-walked-through': dict(state='saves/field_re/organ_before.state', pad=_ORGAN + _HALL[:5] + [(0x10, 22)], lag=-2),
     'cathedral-door-arrives-in-the-hall': dict(state='saves/field_re/organ_before.state', pad=_ORGAN + _HALL, lag=-2),
+    # 600 A.D.'s map (1F1), out of the Cathedral, Down for 30 frames, the X menu and back: C2/2C99-2C9E puts the mist's wave
+    # window $7E:A916 back at A925, where the walk had moved it (disasm/notes/ow_bg3_animator.md). On the map again.
+    'overworld-mist-after-the-menu': dict(state='saves/field_re/catedral_user.state', lag=-1,
+                                          pad=[(0x20, 40), (0, 200), (0x20, 30), (0, 10), (0x200, 2), (0, 110), (1, 2), (0, 46)]),
 }
 
 
