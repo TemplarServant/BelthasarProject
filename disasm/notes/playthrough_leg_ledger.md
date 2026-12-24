@@ -1094,8 +1094,6 @@ Pictures every 120-250 frames inside the legs, on the cartridge's clock; what wa
   drew her fallen cells with the tiles of the pose before, CF/E510's upload (`$A118`) missing. 0 px with its fix (its own branch).
 - 137ag f5280-f5880 (1-110 px) and f9000, f9240 (82 px): timing, the torches: `$051D` is two to five runs ahead in the port.
 
-**The Northern Ruins with Frog** (137ba-137bc, 2026-12-23, #36), from 137z's end, written on the rule's cartridge.
-
 **The Northern Ruins with Frog** (137ba-137bg, 2026-12-23, #36), from 137z's end, written on the rule's cartridge.
 
 `137ba_choras_tools` (12173 frames): Frog for Lucca with Y in Choras, 600 A.D. The carpenter (0BC) has lost his tools

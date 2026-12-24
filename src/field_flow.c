@@ -378,7 +378,7 @@ void fieldWideLatchFrame(FieldMain* fm) {
   if ((fm->wideW > CAMW || hostPicH() > CAMH) && fm->f.vm && !fm->battleCompose) objRowsStep(fm);
   if (fm->wideW > CAMW && fm->f.vm && !fm->battleCompose) {
     // What the ROM draws is what its walk copied (C0/B2A5-B2C2, C0/B309): the draw list says it, the lead like the others. An
-    // occluder's silhouette (`sten`) is left out, as before the list: object_list_above_oam.md sec. 9.
+    // occluder's silhouette (`sten`) is left out, as before the list: object_list_above_oam.md sec. 10.
     int romList[64];
     for (int o = 0; o < 64; o++) romList[o] = CtFieldDrawn(o);
     for (int k = 0; k < fm->n; k++) if (fm->sten[k] && fm->order[k] >= 0 && fm->order[k] < 64) romList[fm->order[k]] = 0;

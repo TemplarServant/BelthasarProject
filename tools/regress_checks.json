@@ -13966,7 +13966,7 @@
       ],
       "timeout_s": 200,
       "note_pass": "on every field frame of the attract's first 8,000 the draw list names what a walk of the WRAM's list page names, the frames of the sequences between the rooms included",
-      "notes": "disasm/notes/object_list_above_oam.md sec. 9. The widescreen's sides ask the draw list what the ROM draws, so it may not outlive the page it was walked from. $7E:3063, the opening of every JML C3:0000, clears $0900-$1DFF, the list page $0E00 with it; without the port's two clears (field.c seqCommonInitWram for the native entries, seq_stage.c CtSeqStageBegin for the staged ones) the last room's objects go on answering until the next room's load: 546 frames of the first 14,000. Re-pin the first two counts when the demo's play moves; the last number is 0 or the list is stale.",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 10. The widescreen's sides ask the draw list what the ROM draws, so it may not outlive the page it was walked from. $7E:3063, the opening of every JML C3:0000, clears $0900-$1DFF, the list page $0E00 with it; without the port's two clears (field.c seqCommonInitWram for the native entries, seq_stage.c CtSeqStageBegin for the staged ones) the last room's objects go on answering until the next room's load: 546 frames of the first 14,000. Re-pin the first two counts when the demo's play moves; the last number is 0 or the list is stale.",
       "mutations": [
         {
           "file": "src/field.c",
@@ -14018,7 +14018,7 @@
       ],
       "timeout_s": 60,
       "note_pass": "L+R+Select+Start in Crono's room: the cold init clears the list page and the draw list with it",
-      "notes": "disasm/notes/object_list_above_oam.md sec. 9. C0/000E's clears take $0700-$EFFF, the list page with them. Re-pin the first two counts when the room's play moves.",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 10. C0/000E's clears take $0700-$EFFF, the list page with them. Re-pin the first two counts when the room's play moves.",
       "mutations": [
         {
           "file": "src/field_sound.c",
@@ -33412,7 +33412,7 @@
       ],
       "tier": "quick",
       "timeout_s": 60,
-      "notes": "Scene 0x145: a 12-piece sprite's records ($7F:4BC0 + $1700,X, 12 * 8 bytes) run over the next two sets, so the objects of those sets show another object's sheet. Whose picture an entry shows is therefore kept by the record: its writer, that writer's frame, the piece (move.c g_ctRecord). disasm/notes/object_list_above_oam.md sec. 8.",
+      "notes": "Scene 0x145: a 12-piece sprite's records ($7F:4BC0 + $1700,X, 12 * 8 bytes) run over the next two sets, so the objects of those sets show another object's sheet. Whose picture an entry shows is therefore kept by the record: its writer, that writer's frame, the piece (move.c g_ctRecord). disasm/notes/object_list_above_oam.md sec. 9.",
       "mutations": [
         {
           "file": "src/field_sprite.c",
@@ -33456,7 +33456,7 @@
       ],
       "tier": "quick",
       "timeout_s": 60,
-      "notes": "Frog walks down in loc 0x84, alone in the party: his sheet's frames 29, 30 and 33 have chips with bit 15 set, which the drain never reads (`BIT #4000` alone, C0/CC5F). disasm/notes/object_list_above_oam.md sec. 8.",
+      "notes": "Frog walks down in loc 0x84, alone in the party: his sheet's frames 29, 30 and 33 have chips with bit 15 set, which the drain never reads (`BIT #4000` alone, C0/CC5F). disasm/notes/object_list_above_oam.md sec. 9.",
       "mutations": [
         {
           "file": "src/sheet.c",
@@ -33574,7 +33574,7 @@
       ],
       "tier": "quick",
       "timeout_s": 60,
-      "notes": "Scene 0x82: between the F5 and the F9 other objects come into the picture, so the draw list of the moment before the load names entries the snapshot's objects do not have. The load works the records out again from the image (move.c CtObjRecordsFromImage). disasm/notes/object_list_above_oam.md sec. 8.",
+      "notes": "Scene 0x82: between the F5 and the F9 other objects come into the picture, so the draw list of the moment before the load names entries the snapshot's objects do not have. The load works the records out again from the image (move.c CtObjRecordsFromImage). disasm/notes/object_list_above_oam.md sec. 9.",
       "mutations": [
         {
           "file": "src/ct_vm.c",
