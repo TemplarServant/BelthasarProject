@@ -147,6 +147,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Frames between: the Blackbird's and the Epoch's special sequences move smoothly in the widescreen too, where their sides
   are drawn past the SNES's edge; until now they were shown at the game's own rate.
 
+### World map
+- After Heckran, Confirm on the whirlpool in 1000 A.D.'s sea takes the party back into the cave, as on the cartridge; it did
+  nothing.
+
 ### Under the hood
 - Tests: two planted faults no test could see now have one that does (a tree's canopy over a fighter while the party runs
   away; the character who leaves the party's second place), and script op D6 is compared with the ROM byte by byte.

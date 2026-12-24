@@ -131,6 +131,30 @@ keeps the host's own frame before the pass.
 Check: `leg-window-map-opening-input-frame-vs-cartridge` (leg 68, f1500 + 60: `$027C`, `$0283`-`$0286`, `$02B1` and the
 lead block's first five bytes).
 
+## 6. An entrance that is an event: destination 1FF (C2/2417, 2026-12-23)
+
+Confirm on an armed entrance puts `$027C` at 3 (C2/35EC), and the main loop's state 3 looks at the destination before it leaves:
+
+```
+2402 TDC / STA $4200 / REP #20 / LDX $1B32 / LDA $7E7E03,X / AND #01FF / CMP #01FF / BNE ->2452 (the way out)
+2417 LDA $7E7E05,X / AND #00FF / ASL / TAX / LDA $7E8480,X / STA $1B45      ; the place byte is a script index here
+2427 SEP #20 / LDA #7F / LDX $1B45 / JSR C2/04D9                            ; spawned, as an event cell's (C2/33AD)
+2431 LDX #0000 / STX $1B3B / STX $1B3D / STX $1B3F / STZ $1B43
+2440 LDA #01 / STA $0280 / LDA #01 / STA $027C / LDA #81 / STA $4200 / JMP C2/23CF
+```
+
+One record of the eight worlds has it: world 0's first, `16 19 4D FF 03 00 02` -- cell (16, 19), Heckran's whirlpool from the
+outside, script index 0 = `$7F:0E96`. Its cell word comes unarmed; the world's bootstrap arms it (op 44) with the event cell of
+sec. 1, when `$7F:01F0` bit 0 is set. The party walks into the water, jumps one after the other, and op 05 leaves for 031 at
+(27, 29) with the control coming back there. The port took only destinations below 1F0, so Confirm did nothing.
+
+Graded: `tools/ow_whirlpool_cmp.py`. Jackie's ch04 slot 0 is edited as in sec. 4 (the place on the cell, the bit), and both sides
+boot it: Confirm at f470, `$0280` = 1 at f471, 031 at f742, the control at f913, then a step to the left. Every frame the same
+in `$0100`, `$0102`, `$027C`, `$0280`, the three places, `$1B32`, `$1B43`, `$1B45`, `$011F`, `$0119` and the clock, and every ninth
+picture 0 px; the same with Confirm moved to B, where A does nothing first. With the bit clear Confirm does nothing on either
+side. The port's picture f is the cartridge's f + 1 on the overworld and f + 2 on the field, as in every drive of
+`tools/button_map_cmp.py` (the peek's own offset; the memory is compared on the same frame).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/world.c`; the code keeps the ROM reference and points here.

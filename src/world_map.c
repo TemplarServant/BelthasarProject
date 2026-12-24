@@ -800,6 +800,17 @@ static void owScanAct(uint8_t* ram, uint8_t* B) {
     if (f & 1) ram[WR_EVENT_SCRIPT_DONE] = 0;                                        // 3400 STZ $1B43 (33D4's arm only)
   }
 }
+// C2/2417-2449, the main loop's state 3 on an entrance whose destination is 1FF: the script the record's place byte picks out of
+// the event cells' table, spawned as an event cell's is (C2/33AD), and the walk again. ow_event_cells.md sec. 6.
+void CtWorldEntryEvent(uint8_t* ram, uint16_t off) {
+  unsigned i = (unsigned)ram[(WR_ENTRANCE_REC + 5 + off) & 0xFFFF] << 1;                 // 2417-241F
+  ram[WR_EVENT_SCRIPT_PTR] = ram[WR_EVENT_SCRIPT_TABLE + i]; ram[WR_EVENT_SCRIPT_PTR + 1] = ram[WR_EVENT_SCRIPT_TABLE + 1 + i];
+  CtWorldSpawnVm(ram, 0x7F, obW(ram + WR_EVENT_SCRIPT_PTR));                             // 2429 LDA #7F / LDX $1B45 / JSR C2/04D9
+  obPutW(ram + 0x1B3B, 0); obPutW(ram + 0x1B3D, 0); obPutW(ram + 0x1B3F, 0);
+  ram[WR_EVENT_SCRIPT_DONE] = 0;
+  ram[WR_EVENT_MODE] = 0x01;
+  ram[MR_WORLD_LOOP_STATE] = 0x01;
+}
 int obEntryScan(uint8_t* ram, uint8_t* B) {
   ram[WR_EVENT_MODE_SEEN] = ram[WR_EVENT_MODE];                                           // 3266
   if (ram[WR_EVENT_MODE] == 0) {
