@@ -27,14 +27,6 @@ import script as fieldscript  # noqa: E402
 KNOWN = {
     ('field op', 0xDC): 'none: five bytes only an arm nobody takes reads ($7E:010A-010E)',
     ('init op', 0x96): 'none: loc 047 @0A99, behind two flags that are only ever set together',
-    ('world native', 0x26A8): 'picture (world 0, the turning map)',
-    ('world native', 0x27DE): 'picture (world 0, the turning map)',
-    ('world native', 0x6400): 'picture (world 0, the turning map)',
-    ('world native', 0x65B2): 'picture (world 0, the turning map)',
-    ('world native', 0x68F4): 'picture (world 0, the turning map)',
-    ('world far call', 0xC6E7FA): 'picture (world 0, the turning map)',
-    ('world far call', 0xC6E90F): 'picture (world 0, the turning map)',
-    ('world far call', 0xC6E9F5): 'picture (world 0, the turning map)',
     ('effect op', 0xAD): "picture: program 13, the enemies' tech 1A",
     ('effect op', 0xAE): "picture: program 13, the enemies' tech 1A",
     ('effect op', 0xDD): "picture: program 13, the enemies' tech 1A",
@@ -282,7 +274,7 @@ def world(rom, use):
         total += len(seen)
     text = source('world*.c')
     has = {'world op': dispatched(text, 'obRun', r'op\[0\]'),
-           'world native': dispatched(text, 'obNative', 'addr'),
+           'world native': dispatched(text, 'obNative', 'addr') | dispatched(text, 'CtWorldMapNative', 'addr'),
            'world class': tests_of(body_of(text, 'CtWorldAmbientFrame'), 'cls'),
            'world far call': dispatched(text, 'CtWorldObjOp4E', 'tgt')}
     return has, {'world op': set(range(0x53))}, '%d ops of 8 overworld packets' % total

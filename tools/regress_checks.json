@@ -13813,6 +13813,12 @@
           "why": "a routine an overworld script names, not run"
         },
         {
+          "file": "src/world_map.c",
+          "find": "    case 0x27DE: owMapChars(ram); return 1;",
+          "replace": "    case 0x127DE: owMapChars(ram); return 1;",
+          "why": "a routine of the turning map's, not run"
+        },
+        {
           "file": "src/world.c",
           "find": "    case 0xC6EE31: ram",
           "replace": "    case 0x1C6EE31: ram",
