@@ -42,12 +42,7 @@ static void saveVwf(const CtMenuHost* h, uint8_t* fb, const char* s, int x0, int
 // The bottom windows, with the era at line `y`: 140 on the Save screen, 149 on the load screen (the same fields and x,
 // nine pixels lower: BG1's V is 01F7 there).
 static void saveSummary(const CtMenuHost* h, uint8_t* fb, const CtFrameSaveSummary* s, int y) {
-  if (s->ask == 1) {                                                 // C2/E862-E879: BG3 rows 19-20 and 21-22, col 4
-    saveVwf(h, fb, CT_LOADER_ASK1, 32, y + 16);
-    saveVwf(h, fb, CT_LOADER_ASK2, 32, y + 32);
-  }
-  if (!s->on) return;
-  if (!s->ask) {
+  if (s->on && (!s->ask || s->ask == 3)) {
   saveVwf(h, fb, s->era, 32, y);                       // the load screen's BG3 rows 17-18, cols 4-12
   mText(h, fb, "TIME", 24, y + 20);                                  // BG1 row 20, cols 3-6
   { char t[3]; t[2] = 0;                                             //   cols 8-12
@@ -62,6 +57,11 @@ static void saveSummary(const CtMenuHost* h, uint8_t* fb, const CtFrameSaveSumma
   mGlyph(h, fb, 0xEE, 64, y + 52);                                   //   col 8, the ROM's '#' tile
   mNumR(h, fb, s->saveNo, 104, y + 52);                              //   number right-aligned at col 12
   }
+  if (s->ask & 1) {                                                  // C2/E862-E879: BG3 rows 19-20 and 21-22, col 4, over BG1
+    saveVwf(h, fb, CT_LOADER_ASK1, 32, y + 16);
+    saveVwf(h, fb, CT_LOADER_ASK2, 32, y + 32);
+  }
+  if (!s->on) return;
   for (int j = 0; j < 3; j++) {                                      // the party: BG1 rows 17-18 / 20-21 / 23-24
     const CtFrameSaveMember* c = &s->member[j];
     if (!c->on) continue;

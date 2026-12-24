@@ -62,6 +62,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - New Game +: once the game is finished, the Load screen offers it beside New Game, asks which save to use, and starts the
   story again with that save's levels, techs, items, names and gold, as on the cartridge. A battery brought from another
   emulator with a finished game has it too.
+- On the Load screen, A pressed together with Up or Down takes the row next to the hand, as on the cartridge: beside an empty slot
+  it loaded a save the hand was not on. A save erased there and picked this way loads. On New Game +'s question it can start a plain
+  new game, as on the cartridge.
 - On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
   another window colour.
 

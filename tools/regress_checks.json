@@ -696,8 +696,8 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "    fm->s7[MR_FILE_ID] = fieldSram()[0x1FE1];          // E666/E66A",
-          "replace": "    fm->s7[MR_FILE_ID] = 0;  /* MUT */",
+          "find": "      fm->s7[MR_FILE_ID] = fieldSram()[0x1FE1];        // E666/E66A",
+          "replace": "      fm->s7[MR_FILE_ID] = 0;  /* MUT */",
           "why": "C2/E666 is `LDA $30:7FE1 / STA $299E` -- the snapshot is the SRAM counter's CURRENT value, not zero. Zeroing it would make the guard at FF/FA6F compare against a constant, so a cart whose counter is already non-zero would never advance it again."
         },
         {
@@ -43033,9 +43033,114 @@
         },
         {
           "file": "src/menu_save_pic.c",
-          "find": "  if (s->ask == 1) {",
+          "find": "  if (s->ask & 1) {",
           "replace": "  if (0) {",
           "why": "the question without its text"
+        }
+      ]
+    },
+    {
+      "name": "menu-boot-loader-a-with-direction-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm",
+        "--open",
+        "1",
+        "--erase",
+        "2",
+        "--walk",
+        "a+d",
+        "--picked"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave05-prehistoric-e2-row1 walk a+d: 20 frame(s), era line 0 differ, picture 0 differ",
+        "boot-loader: ctsave05-prehistoric-e2-row1 picked: slot 2, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ"
+      ],
+      "pin": [
+        "^boot-loader: "
+      ],
+      "tier": "quick",
+      "timeout_s": 90,
+      "note_pass": "the Load screen, A and Down on one frame over a save the list has erased: the erased save loads, and the picture stays on the old row as it fades",
+      "notes": "C2/E638 leaves for the load before C2/E743 has walked the hand off an empty row, so A takes $54 as C2/E984 left it: the next row, whether a save stands there or not. The erase (C2/E8B7) writes one byte of the signature, so what loads is the save as it was. The battery opens on row 1 and slot 2 is erased by hand (--erase). disasm/notes/boot_loader.md sec. 5.",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "    fieldLoaderPick(fm, &lh, was, moved);\n",
+          "replace": "    fieldLoaderPick(fm, &lh, was, CtMenuLoaderStep(&lh, moved, nav & 8, p->ask));   /* MUT */\n",
+          "why": "the hand looks at the empty slot first (C2/E743 before the pick): New Game in the erased save's place"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "&& !CtMenuSaveSlotSums(fieldSram(), CT_SRAM_BYTES, moved)) aNew = 0;",
+          "replace": "&& !CtMenuSaveSlotValid(fieldSram(), CT_SRAM_BYTES, moved)) aNew = 0;   /* MUT */",
+          "why": "the erased save does not load: its signature asked for as well as its checksum"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  p->heldRow = 1 + was;\n",
+          "replace": "",
+          "why": "the picture jumps to the row picked as it fades"
+        }
+      ]
+    },
+    {
+      "name": "menu-boot-loader-question-a-with-direction-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm",
+        "--flag",
+        "--walk",
+        "d,r,u,a+d,n,n,a+u",
+        "--picked"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave05-prehistoric-flag-walk walk d,r,u,a+d,n,n,a+u: 80 frame(s), era line 0 differ, picture 0 differ",
+        "boot-loader: ctsave05-prehistoric-flag-walk picked: slot 0, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ"
+      ],
+      "pin": [
+        "^boot-loader: "
+      ],
+      "tier": "quick",
+      "timeout_s": 90,
+      "note_pass": "New Game + and A with a direction, every pixel of 80 frames: the question opened from a save's row, then A and Up on its first save: a plain new game",
+      "notes": "The hand goes to New Game + and back to the third save; A with Down opens the question from there (for one frame its text stands over that save's summary, C2/E841 before C2/E743's clear). A with Up on the first save leaves $54 = 3 and C2/E6CC sends it to E683, the end of a plain New Game: $7F01CF stays 0 and the bag and the sheets are a new game's. disasm/notes/new_game_plus.md sec. 2.",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "    fieldLoaderPick(fm, &lh, was, moved);\n",
+          "replace": "    fieldLoaderPick(fm, &lh, was, CtMenuLoaderStep(&lh, moved, nav & 8, p->ask));   /* MUT */\n",
+          "why": "New Game + from the third save in the plain new game's place"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "        p->leftRow = 1 + was;\n",
+          "replace": "",
+          "why": "the save's bar and party gone a frame early as the question opens"
+        },
+        {
+          "file": "src/menu_load.c",
+          "find": "(p->leftRow ? 3 : 1)",
+          "replace": "1",
+          "why": "the summary cleared on the question's own frame"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "    if (!p->ask) {                                     // (E6D0",
+          "replace": "    if (1) {                                           // (E6D0",
+          "why": "E65D again from the question: it asks once more, and no game starts"
         }
       ]
     },
