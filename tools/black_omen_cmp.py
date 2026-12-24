@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 r"""The Black Omen's story after Queen Zeal, world 1F6's three passages, the port against the rule's cartridge.
 
-    python tools/black_omen_cmp.py [--picture] [-v] [--png DIR]
+    python tools/black_omen_cmp.py [--picture] [--no-dump] [-v] [--png DIR]
 
 After her last form falls, scene 06B and scene 1D3 send the party to world 1F6 three times; each time its script stores the
 story's next step in $7F00DA (and the way in, $7F00CE) and leaves for a scene that tests it, until the shell's first form in
@@ -14,10 +14,10 @@ follows is each side's own, with A pressed every 30 frames for the text.
 
     black-omen: <n>/<m> steps the cartridge's, to loc <last> on f<frame>
     black-omen:   first difference: cartridge f<n> <values> port f<n> <values>
-    black-omen: picture <k>/<n> frames identical over 1F6's 3 visits      (--picture: port f beside the cartridge's f + 2)
+    black-omen: picture <k>/<n> frames identical over 1F6's 3 visits      (--picture)
 
 A step is a change of the location, $7F00DA, $7F00CE, the storyline or $7F01F6, with its frame. BLACKOMEN_PORT=<exe> is
-another build of the port. -v lists the steps, and with --picture the frames that differ.
+another build of the port; --no-dump runs it with no ROM image, on ct_assets.dat alone. -v lists the steps, and with --picture the frames that differ.
 """
 import argparse
 import os
@@ -52,12 +52,16 @@ def steps_of(text, pattern):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--picture', action='store_true')
+    ap.add_argument('--no-dump', action='store_true')
     ap.add_argument('--png')
     ap.add_argument('-v', action='store_true')
     a = ap.parse_args()
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT)
     E.OUT, E.FIELD = OUT, FIELD
+    os.environ.pop('CT_NO_ROM', None)
+    if a.no_dump:
+        os.environ['CT_NO_ROM'] = '1'                           # (the port reads the pack alone, as a player's does)
     state = os.path.join(OUT, 'start.state')
     subprocess.run([E.CT, '--teleport', str(SCENE), '8', '9', '0', '--from', E.STATE, '--method', 'jmp', '--frames',
                     str(SETTLE), '--out', state], cwd=E.ROOT, env=dict(E.RULE, PEEK_POKE=E.poke_env(SEED)),
@@ -91,9 +95,12 @@ def main():
         print('black-omen: port says ' + t)
     if a.picture:
         frames = [f for i, (f0, v) in enumerate(cart[:-1]) if v[0] == '1F6' for f in range(f0, cart[i + 1][0])]
-        got_c, _ = E.cart_run(state, {}, PAD, [f + 2 for f in frames], {})
+        # the overworld's picture f is the cartridge's f + 1; a visit's first frame still shows the field's last picture, f + 2
+        first = {f0 for f0, v in cart if v[0] == '1F6'}
+        at = {f: f + (2 if f in first else 1) for f in frames}
+        got_c, _ = E.cart_run(state, {}, PAD, list(at.values()), {})
         got_p, _ = E.port_run(state, {}, PAD, range(0, max(frames) + 1), {})
-        bad = [f for f in frames if got_c.get(f + 2) != got_p.get(f)]
+        bad = [f for f in frames if got_c.get(at[f]) != got_p.get(f)]
         print('black-omen: picture %d/%d frames identical over 1F6\'s %d visits' % (
             len(frames) - len(bad), len(frames), sum(v[0] == '1F6' for _, v in cart)))
         if a.v and bad:
@@ -106,17 +113,17 @@ def main():
             print('    differ: ' + ' '.join('f%d-%d' % tuple(x) for x in runs[:40]))
         if a.png and bad:
             pick = bad[::max(1, len(bad) // 12)][:12]
-            kc, kp = {f + 2: None for f in pick}, {f: None for f in pick}
-            E.cart_run(state, {}, PAD, [f + 2 for f in pick], kc)
+            kc, kp = {at[f]: None for f in pick}, {f: None for f in pick}
+            E.cart_run(state, {}, PAD, [at[f] for f in pick], kc)
             E.port_run(state, {}, PAD, pick, kp)
             from PIL import Image
             os.makedirs(a.png, exist_ok=True)
             for f in pick:
                 im = Image.new('RGB', (512, 224))
-                im.paste(Image.frombytes('RGB', (256, 224), kc[f + 2]), (0, 0))
+                im.paste(Image.frombytes('RGB', (256, 224), kc[at[f]]), (0, 0))
                 im.paste(Image.frombytes('RGB', (256, 224), kp[f]), (256, 0))
                 im.save(os.path.join(a.png, 'f%d.png' % f))
-                n = sum(kc[f + 2][i:i + 3] != kp[f][i:i + 3] for i in range(0, 256 * 224 * 3, 3))
+                n = sum(kc[at[f]][i:i + 3] != kp[f][i:i + 3] for i in range(0, 256 * 224 * 3, 3))
                 print('    f%d %d px' % (f, n))
     shutil.rmtree(OUT, ignore_errors=True)
 

@@ -23,6 +23,13 @@ DA = $7F00DA, CE = $7F00CE (how the party comes to Lavos).
   the anim op 06 (C2/0F00), read through [$58]. World 6, $7F:0C10-0C38, six times.
 - **Op 48, C2/1AFB**, four bytes: `mem[op1 | op2 << 8] += op3`, 8-bit, CLC first. The twin of op 49 (C2/1B15). World 6, $7F:0B28, in a
   child that brightens the fixed colour $47: picture only, the story's object does not wait for it.
+- **C2/7BD8**, op 34: the light's tiles. $7F:9000 = 0x100 of 00, $7F:9100 = 0x40 of FF; then the 32 bytes of C2:7C28 (in the pack,
+  assets/rom_closure.py), each at Y and Y + 20, Y += 2, and + 30 at every sixteenth, from $7F:9000.
+- **C6/E318**, **C6/E340**, op 4E: byte for byte C6/E448 and C6/E470 (window 1 on HDMA channel 1, window 2 on channel 2).
+- **C6/E368** (channel 1) and **C6/E391** (channel 2), op 4E, a call a frame: `INC $0024,X`, and bit 0 of the NEW count picks the buffer
+  (8B56 / 8DF6; 9176 / 9416; the second pointer + E0). C6/E3B8: `$0350` / `$0352` / `$0354` = the low bytes of +14 / +18 / +22, C3/0008's
+  circle; then the lines are drawn again at half height: from the centre's word ($19 = +18 * 2 + `$0356`) down, line k = line
+  2k + 1; from the word before it up, the same; +22 / 2 lines each way, then +22 / 2 + 1 lines of 0001 (no window).
 
 An op with no `case` parks its object for ever (src/world.c obRun); a missing op 34 / 4E routine is stepped over. The second
 passage's object stood at $7F:0C10, the first op 33.
@@ -40,6 +47,9 @@ passage's object stood at $7F:0C10, the first op 33.
 
 The "before" column is three separate runs, each seeded at the start of its passage.
 
+The picture: all 2341 frames of the three visits are the cartridge's, the whole 256x224, the port with no ROM image. The port's
+frame f is the cartridge's f + 1 in the overworld; the first frame of a visit still shows the field's last picture, f + 2.
+
 **Seeded, not played**: both sides start in 06B, reached by the ROM's own loader from saves/ending_re/ending_052_f1745 (recipe
 lg_end_core_defeated) with DA = 02, CE = 00, 01F6 = 00, 01ED = 01, 00AA = 00, 00DD = 00 and the storyline D4 poked; on f441, the frame
 06B leaves for 1F6, both get what the won fight writes (DA = 01, 01F6 = 08). Everything after is each side's own.
@@ -54,9 +64,8 @@ A walk by control flow of the eight scripts, 7719 instructions: no reached op is
 
 Still missing:
 
-- World 6, picture only: C2/7BD8, C6/E318, E340, E368, E391 (the light around the Black Omen's fall).
 - World 0, $7F:159E-1970, picture only: C2/26A8, 27DE, 6400, 65B2, 68F4 and C6/E7FA, E90F, E9F5. It is the first defeat by Lavos: 1DC
   @0091 sets $7F01F4 bit 0 and leaves for 1F0, whose bootstrap ($7F:0434, $1BAB bit 0) runs the block and returns to 1DC. The port
   leaves and returns on the cartridge's frames (f120, f962), with the ordinary map in place of the turning Mode 7 one.
 
-Checks: world-scripts-reach-nothing-the-port-lacks, black-omen-after-zeal-steps-vs-cartridge.
+Checks: world-scripts-reach-nothing-the-port-lacks, black-omen-after-zeal-vs-cartridge.
