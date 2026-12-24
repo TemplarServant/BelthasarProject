@@ -551,7 +551,8 @@ int  CtMenuLoaderDefaultRow(const CtMenuHost* h);                      // C2/E7C
 const char* CtMenuLoaderChapter(int storyline, int used);              // C2/D266 -> $FF:D024/$FF:D03E
 const char* CtMenuLoaderEra(int locId);                                // C2/D3AD -> $FF:D296/$FF:D396
 void CtMenuLoaderEraStep(const CtMenuHost* h, int row, unsigned char* wram);   // C2/D3AD-D3E5: the era drawn last ($0D77, $26)
-void CtMenuLoaderFill(const CtMenuHost* h, int cursor, CtFrameSaveMenu* f);
+int  CtMenuLoaderErase(unsigned char* sram, long sramLen, int slot);   // C2/E8B7: the save out of the list; 1 = written
+void CtMenuLoaderFill(const CtMenuHost* h, int cursor, int ask, CtFrameSaveMenu* f);   // ask: "Erase old save?", 4 Yes / 5 No
 void CtMenuDrawLoader(const CtMenuHost* h, uint8_t* fb, const CtFrameSaveMenu* f);   // menu_save_pic.c: its chrome included
 // Screen $0D's battle-mode selector (C2/E576), drawn from the ROM: the title and the labels (string $24 of $FF:C457 over
 // $FF:F008 / $FF:F488 and the menu font), the window ($FF:C429's op 04), the hand at the row's node ($FF:B7FA) and the

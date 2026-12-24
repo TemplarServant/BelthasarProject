@@ -283,7 +283,7 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
   (A) is handled, so **B is inert on this sub-state**.
   * `E64C LDA $54 / CMP #03 / BCC ->E652` — cursor < 3 is a SAVE SLOT: `STA $79 / STA $0414`,
     then **`E657 JSL $FF:FAA3`** = the load.
-  * **Erasing a save** (2026-12-24, measured with a second pad on the cartridge; the port has none of it). C2/E61B first looks at
+  * **Erasing a save** (2026-12-24, measured with a second pad on the cartridge). C2/E61B first looks at
     `$0420`, the high byte of CONTROLLER 2 (C2/848A `LDA $421A / STA $041F`): exactly `30` = Select + Start and nothing else, held
     (no edge), with the cursor on a save (`$54` < 3; New Game never). It blips, `$68 = 3`, C2/E891: `$79` = the slot, the row goes to
     `$0F00`, the hand to node 4, and the window "Erase old save? Yes / No" opens over the list.
@@ -292,6 +292,13 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
     * `C2/E8B7`: `$0D49,X` and `$0D79,X` = 0 and one byte into `$30:7FF8 + 2 * slot`, the signature's low byte (`1B` becomes the
       slot's index * 2): the save's own 0xA00 bytes stay, and nothing but the signature is wrong. When no save is left it also
       clears `$30:7FE2`, the New Game+ flag. The row then settles off the empty slot (C2/E743).
+    * The port (`fieldLoaderAsk`, `CtMenuLoaderErase`, `ldrPrompt`): the A's frame still shows the prompt (C2/E906 yields before
+      C2/E90C ships the rows), the next one the rows with the old summary, the one after the list settled on its new row. The
+      window is $FF:C391's op 04, out of the colour math by FF/BBD3's `28 00 50 EF`. Every frame of a 19-press walk and the
+      battery are the cartridge's (`tools/boot_loader_cmp.py --walk`, controller 2's keys `e`, `x`, `h`).
+    * With $30:7FE2 set (`--flag`) the list differs from the cartridge's by 1860 px before any press: the New Game+ row, which
+      the port does not draw yet. The battery is graded there, not the picture. The New Game+ screen has to know that erasing
+      the last save clears its flag.
   * cursor ≥ 3 is NEW GAME: `JSR C2/956E`, `$7F0061 = 1`, `$299E = $30:7FE1`, and when
     `$30:7FE2 != 0` and `$9392 == 0x78` the New-Game+ arm (`C2/E841`, sub-state 2).
   * both fall into `C2/E694`: sound cmd `$F3` with `$2990 & 8`, `$29AD = $0D00`, `JMP C2/8320`
