@@ -11,6 +11,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Without a ROM file
+- The Epoch over the Black Omen shows its name and can land on it from as far as on the cartridge; without a ROM file the name
+  was missing and the Epoch had to come twice as close.
 - Frog takes the Masamune at the Magic Cave, and the Blackbird takes the party's equipment, as on the cartridge. Since 0.25.0
   the game played without a ROM file lost the Masamune and left Frog his old sword, and the Blackbird left everyone their
   equipment and the menu a wrong attack for Marle, Lucca and Ayla. A save made after either scene keeps the error.
@@ -161,6 +163,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Under the hood
 - Tests: two planted faults no test could see now have one that does (a tree's canopy over a fighter while the party runs
   away; the character who leaves the party's second place), and script op D6 is compared with the ROM byte by byte.
+- Tests: the title screen is checked button by button against the cartridge, and a leg of the route whose party falls is no
+  longer graded on the picture that follows.
 - field: the draw pass writes down which object each sprite piece belongs to, as a list of its own (no picture change).
 - battle: so does the fight, with the combatant and the kind of piece, and its picture takes each piece's tiles by that list
   (no picture change).
