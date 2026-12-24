@@ -18,6 +18,34 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   title's first second, in a gate's journey and in the first second of a fight, as on the cartridge.
 - Buttons pressed in the first second of a fight, before the windows come up, do nothing, as on the cartridge: Party moved the
   windows to the other side.
+- Party pressed as a fight begins moves its windows to the other side as they come up, as on the cartridge. The press was late,
+  or lost if the button was let go.
+
+### World map
+- With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn right: they
+  came up as loose blocks of the world, or with blocks at the sides. Their sides are black, and they move at the game's own
+  rate (#473). With the frames between on, the world breaks into blocks as the map opens and closes, as it does without them.
+
+### Battle
+- Lavos's inner form: its tech "Engaging main body" lasts as long as on the cartridge and turns its colour; it ended
+  four seconds early, with nothing on the screen.
+- A character felled by poison just before a chosen command starts: the item goes back to the bag (it was lost), and a dual or
+  triple technique is called off for everyone in it, as on the cartridge.
+
+### Endings
+- After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
+  in its place. The game data gains a table: the setup opens by itself.
+
+### Mods
+- Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
+- Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
+  `--art-export-map` does.
+
+### Without a ROM file
+- A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
+  characters' numbers and attack are right again, and the Millennial Fair, the queen's rescue and the return from 600 A.D.
+  can go on. A message says what was repaired. The file changes only when you save, and a copy of the old one is kept
+  beside it.
 
 ### Mods
 - Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
