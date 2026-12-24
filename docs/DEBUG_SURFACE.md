@@ -1385,6 +1385,7 @@ One check pins each.
 | `--sweepaba2` | `C0/ABA2`, the field heading builder, over the four staged bytes `$01F0-$01F3`; the whole 128 KB compared | `CtMoveDirAngle` | `sweepaba2-heading-builder` |
 | `--sweepacfd` | `C0/ACFD`, the field velocity and priority builder, driven directly with seeded inputs (its bounce and early-exit arms counted); the whole 128 KB compared | `CtBuildVelocityPriority` | `sweepacfd-velocity-priority` |
 | `--sweepact` | `C0/5AC5`, the activate invoke's four guards and its commit | the live VM's invoke | `sweepact-invoke-prologue-guards` |
+| `--sweepbits` | `C0/6B1F`-`C0/6BD1`, ops 63-66 (a bit set or cleared through the masks at `C0:FF20` / `C0:FF28`), the port with the dump and with `ct_assets.dat` alone (`--assets` names another) | `CtFieldRunnerOne` | `sweepbits-flag-ops-with-no-dump` |
 | `--sweepaitarget` | `C1/B8BB`'s targeting resolvers, in bank `$C1` (disasm/notes/battle_enemy_move_target.md sec. H) | the battle AI's resolvers | `sweepaitarget-b8bb-resolvers` |
 | `--sweepanim` | `C0/9E84`, the PC's facing selector, over a cross-product of its inputs | `CtPlayerAnimSelect` | `sweepanim-9e84-facing` |
 | `--sweepband25a3` | `C1/25A3` (`C1/1FDD`'s routine 0, the area band) on battle-state WRAM with the side, attacker, target, half-width and candidate gates fuzzed; all WRAM but `$0000-$01FF` compared | `battleAreaBand25A3` | `sweep-band-25a3` |

@@ -11,6 +11,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Field
+- Without the ROM file beside the game, a scene that clears one story flag clears only that one. It cleared the eight flags kept
+  in the same byte, so events already done could count as not done, and the loss went into the save.
 - The ending's credits over a lit rectangle (scene 057) are the cartridge's: the letters show over the map as well as
   over the black, the people show only inside the rectangle, and each screen of credits comes and goes on the right frame.
   The same holds for the captions of scenes 026, 03C, 056, 05F, 0F0, 0FC, 10E and 1CC, which came and went a frame late, and

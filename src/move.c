@@ -781,6 +781,15 @@ static int ctVmC2Gate(uint8_t* r, const uint8_t* rom, int romLen, int leaf, int 
   return a & 0xFF;                                       // 8C52 LDA #00 / XBA / 8C55 LDA $C1
 }
 
+// The bit masks ops 63-66 index: C0:FF20 sets a bit, C0:FF28 clears it. Both are in the source: ct_assets.dat holds the first
+// alone, and a clear mask read as 0 wipes the whole byte. An index past them (the ROM does not stop it) reads on in the ROM.
+static int ctVmBitMask(const uint8_t* rom, int romLen, int off) {
+  static const uint8_t kMask[16] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80,
+                                     0xFE, 0xFD, 0xFB, 0xF7, 0xEF, 0xDF, 0xBF, 0x7F };
+  if (off >= 0xFF20 && off < 0xFF30) return kMask[off - 0xFF20];
+  return off < romLen ? MR(off) : 0;
+}
+
 // C0/39E1 and C0/39F4 -- the two OBJ palette-row shifts op 0xD4 runs when it compacts the party.
 // $20 bytes each: row $21C0 -> $21A0, then row $21E0 -> $21C0.
 static void ctVm39E1(uint8_t* r) { for (int k = 0; k < 0x20; k++) r[BR_CGRAM_BASE + 0x1A0 + k] = r[BR_CGRAM_BASE + 0x1C0 + k]; }
@@ -2629,7 +2638,7 @@ int CtVmLocalArithFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
     r[0x01D9] = (uint8_t)src; r[0x01DA] = (uint8_t)(src >> 8);      // 6A85 / 6B02
   } else if (op == 0x63 || op == 0x64) {
     int mt = (op == 0x63) ? 0xFF20 : 0xFF28;                        // 6B29 / 6B54 -- no mask
-    src = (mt + o1 < romLen) ? MR(mt + o1) : 0;
+    src = ctVmBitMask(rom, romLen, mt + o1);
     r[0x01D9] = (uint8_t)src;                                       // 6B2C / 6B57, 8-bit
   } else { src = o1; r[0x01D9] = (uint8_t)src; }                    // 6A25 / 6AA9 / ..., 8-bit
   int di = (op == 0x60) ? script[(ip + 3) & 0xFFFF]
@@ -3404,7 +3413,7 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         int o1 = script[(ip + 1) & 0xFFFF];         // 6B7A
         r[0x01DB] = (uint8_t)o1;                           // 6B7E STA $DB
         int mt = (op == 0x65) ? 0xFF20 : 0xFF28;           // 6B83 / 6BB1 LDA $FFxx,X
-        int m = (mt + (o1 & 0x0F) < romLen) ? MR(mt + (o1 & 0x0F)) : 0;
+        int m = ctVmBitMask(rom, romLen, mt + (o1 & 0x0F));
         r[0x01D9] = (uint8_t)m;                            // 6B86 STA $D9
         int a = 0x10000 + ((((o1 >> 7) & 1) << 8) | script[(ip + 2) & 0xFFFF]);
         r[a] = (uint8_t)(op == 0x65 ? (r[a] | m) : (r[a] & m));        // 6B9A ORA / 6BC8 AND

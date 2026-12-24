@@ -638,7 +638,9 @@ Detail that stood as comments in `src/move.c`, verbatim; the code keeps the ROM 
       6B95 give X = page*256 + operand2; the address is $7F0000 + X.
   The index is the whole low nibble. $FF20 is `01 02 04 08 10 20 40 80 FE FD FB F7 EF DF BF 7F` and $FF28
   starts at its ninth byte, so $FF28[8..15] runs into `00 00 01 00 02 00 03 00`: a low nibble >= 8 makes 0x65
-  OR with an AND mask and 0x66 AND with 0-3, as in the ROM. Both tables are read from `rom`.
+  OR with an AND mask and 0x66 AND with 0-3, as in the ROM.
+  The sixteen mask bytes are constants in src/move.c (`ctVmBitMask`): `ct_assets.dat` holds the eight at $FF20 alone, and
+  a clear mask read as 0 wiped the byte in a game with no dump. No script indexes past 7 (`ct.exe --sweepbits`).
   ```
 
 * `src/move.c`, above `int sc = r[0x12001 + ((ip + 1) & 0xFFFF)];        // 3FB1`:

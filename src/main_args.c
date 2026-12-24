@@ -196,6 +196,7 @@ int mainParseArgs(MainArgs* m, int argc, char** argv) {
     else if (!strcmp(argv[i], "--sweepdoorlist")) m->doSweepAct = 2;   // (the same flag, as --sweepbganim rides doSweepFxLineLate)
     else if (!strcmp(argv[i], "--sweepsolid")) m->doSweepSolid = 1;
     else if (!strcmp(argv[i], "--sweepops")) m->doSweepOps = 1;
+    else if (!strcmp(argv[i], "--sweepbits")) m->doSweepBits = 1;
     else if (!strcmp(argv[i], "--sweepacfd")) m->doSweepAcfd = 1;
     else if (!strcmp(argv[i], "--sweepaba2")) m->doSweepAba2 = 1;
     else if (!strcmp(argv[i], "--sweepsnap")) m->doSweepSnap = 1;
