@@ -6,7 +6,7 @@ A native C re-implementation of **Chrono Trigger** (SNES, USA, 1995), checked fr
 program running in an embedded SNES core.
 
 <p align="center">
-  <img src="docs/media/widescreen-battle.gif" alt="A battle in the port with the widescreen mod on: Marle casts a spell on Zombor" width="796">
+  <img src="docs/media/widescreen-battle.gif" alt="A battle in the port with the widescreen mod on: Crono and Marle strike Zombor with Ice Sword" width="796">
   <br><sub>The C engine running a battle from the attract demo, graphics mods on (<a href="docs/media/widescreen-battle.mp4">MP4</a>).</sub>
 </p>
 
@@ -14,7 +14,8 @@ BelthasarProject is named after Belthasar, the Guru of Reason who designed the E
 trademark.
 
 > **Legal notice.** This repository contains **no part of the game**: no program code, graphics, music, text or
-> data from the cartridge. To use it you need your own dump of **Chrono Trigger (USA)**, made from your cartridge
+> data from the cartridge; the one exception is the few pictures and the short clip on this page (`docs/media/`), which
+> show the port running. To use it you need your own dump of **Chrono Trigger (USA)**, made from your cartridge
 > with a cartridge reader -- how: [docs/ROM.md](docs/ROM.md#dumping-your-cartridge), following the preservation
 > community's guide <https://dumping.guide/carts/nintendo/snes>. The engine, the oracle and the setup flow check the
 > dump before they use it:
@@ -46,6 +47,22 @@ routine from the 65816 code. The method is the one [snesrev/zelda3](https://gith
 The rules behind this, and the decisions that shaped them, are in [docs/METHODOLOGY.md](docs/METHODOLOGY.md) and
 [docs/DECISIONS.md](docs/DECISIONS.md).
 
+## Play it
+
+Preview releases for **Windows** (x64), **Linux** (x64) and **Android** are on the
+[releases page](https://github.com/TemplarServant/BelthasarProject/releases). They contain none of the game: you need your
+own dump ([docs/ROM.md](docs/ROM.md)).
+
+1. Unpack the package into a folder you can write to (not Program Files) and open `Belthasar`. Linux needs glibc 2.38 or
+   newer (Ubuntu 24.04), SDL2 and Python 3 (`sudo apt install libsdl2-2.0-0 python3`).
+2. On the setup screen, choose your dump (**Browse...**, or drop the file on the window) and click **Make the game data**.
+   This runs once, on your computer, and takes about 10-30 minutes.
+3. Click **Play**. From then on the game does not need the ROM.
+
+On Android, make the data with the Windows or Linux package of the same version, then copy `ct_assets.dat` to the phone and
+choose it in the app ([docs/ANDROID.md](docs/ANDROID.md)). A new version may ask you to make the data again; your save and
+options are kept. macOS and the Nintendo Switch have no package yet: [build them from source](#build-from-source).
+
 ## Screenshots
 
 Every picture is the C engine's own output during the attract demo (not the emulator), made by
@@ -56,6 +73,8 @@ Every picture is the C engine's own output during the attract demo (not the emul
 | ![The title screen](docs/media/title.png) | ![Frog's tech over three enemies in a battle](docs/media/battle-tech.png) |
 | The title sequence | A battle tech, vanilla 256x224 |
 
+### Widescreen
+
 With the graphics mods on -- the widescreen (16:9), the Steam margins, the scene adjustments and the bottom lines
 filled -- the field, the overworld and battles show more of the map at the sides, and the special scenes are drawn
 for the wide picture:
@@ -63,13 +82,35 @@ for the wide picture:
 | | |
 |---|---|
 | ![A floating continent over the clouds, widescreen](docs/media/widescreen-zeal.png) | ![A battle on a bridge, widescreen](docs/media/widescreen-battle.png) |
-| ![The party in a forest, widescreen](docs/media/widescreen-forest.png) | ![The party before a castle gate, widescreen](docs/media/widescreen-castle.png) |
+| ![Crono in a valley beside a stream, widescreen](docs/media/widescreen-forest.png) | ![The party before a castle gate, widescreen](docs/media/widescreen-castle.png) |
 
 <p align="center"><img src="docs/media/widescreen-black-omen.png" alt="The Black Omen rising over the planet under the red moon, widescreen with the scene adjustments" width="796">
 <br><sub>The Black Omen rising under one red moon: the scene adjustments draw it for the wide picture.</sub></p>
 
 The Steam margins draw the strip the Steam release draws past each room's edge, read by the setup from the player's
 own Steam copy: no Steam data is in this repository or a release, only these pictures of it drawn.
+
+### Art packs
+
+An art pack is a folder of PNG pictures shown in place of the game's own art, at up to four times the original resolution:
+the characters and enemies, on the field and in fights, and the scenery they stand in.
+
+| | |
+|---|---|
+| ![Robo, Lucca and Crono beside a stream, the game's own art](docs/media/art-pack-off.png) | ![The same scene with an art pack](docs/media/art-pack-on.png) |
+| The game's own art | The same moment with an art pack |
+
+The pack in the picture is only an example: a script ([`tools/release/example_pack.py`](tools/release/example_pack.py))
+smooths the game's own figures. No pack comes with the project. To use one, put its folder in `packs/`, in the game's
+folder, and pick it in F1, *Video*, *Art pack*. To draw one, *Export the party's art* and *Export the scenery* on the same
+tab write the game's pictures from your own copy: copy that folder and draw on the copy. The exported pictures are the
+game's art, so share only what you drew.
+
+What a pack does not have shows the game's art; so do the overworld, the special sequences, and a fight's spell effects,
+shadows, numbers and cursors. The guide, with the commands that export any figure or place and check a pack, is
+[docs/ART_PACKS.md](docs/ART_PACKS.md).
+
+### The options
 
 The mods are switched on in the F1 overlay. With every option at its default, the game is the vanilla game:
 
@@ -80,21 +121,23 @@ The mods are switched on in the F1 overlay. With every option at its default, th
 The game boots like the cartridge does: the title sequence, the attract demo, the load screen, and a new game into
 Crono's bedroom. From there the field, battles, menus, shops, the overworld and the music run on the C engine. The
 project's owner plays it, reports what looks wrong, and each report is traced back to the ROM before it is fixed.
-One route through the game is graded against the cartridge from New Game to "The End" (below); the game is **not
-yet verified playable from start to finish** on every route.
+One route through the game is graded against the cartridge from New Game to "The End", and six side quests off it to their
+own end (below); the game is **not yet verified playable from start to finish** on every route.
 
 | Area | State | Notes |
 |---|---|---|
-| Field | Works | Event-script VM and scheduler, collision, movers, sprite priority and draw list, camera, textbox, doors and location changes, chests, naming screen, minigames met so far (the fair, the tent of horrors), iris and window wipes, the staff roll's caption plane. The field VM covers 217 opcodes, 99.9% of all script sites. The remaining sites are two ops that reset the stack (the engine runs them as the reboot they are, but no sweep can grade them) and the ROM's own panic stub. |
-| Battle | Works | ATB, the menu pass, physical attacks, techs (single, dual, triple), items, status effects, enemy AI from the ROM's condition tables, counters, death dissolve, rewards, level-up, running away. Enemy census: 253 of 255 enemy fights identical to the cartridge under the timing rule. |
-| Menus | Works | All six X-menu screens (Item, Equip, Tech, Config, Save, Form), shops, the load screen. Saving writes the 8 KB battery image to `ct_sram.srm`. |
-| Overworld | Works | Camera and tilemap streaming, the ambient-object VM (birds, boats), the ferry, party followers, zoned music. |
+| Field | Works | Event-script VM and scheduler, collision, movers, sprite priority and draw list, camera, textbox, doors and location changes, chests, naming screen, minigames met so far (the fair and its tent of horrors, the motorcycle race), iris and window wipes, the staff roll's caption plane. The field VM has a case for every opcode the game's scripts use, except one that has no effect. 216 opcodes are compared byte for byte with the ROM's own handlers. Two location changes that reset the stack cannot be compared that way; the engine runs them as the reboot they are. |
+| Battle | Works | ATB, the menu pass, physical attacks, techs (single, dual, triple), items, status effects, enemy AI from the ROM's condition tables, counters, death dissolve, rewards, level-up, running away. All 255 enemies were run on both sides against an idle party, for 1500 frames each: in 254 of the fights every action, all damage and every position are the cartridge's. In the other one the way back to the field after the party's defeat takes two frames more, a sound timing of the console that is [not reproduced by choice](disasm/notes/battle_exit_fade_poll.md) (2026-12-24; 45 of the enemies do not act in that time). |
+| Menus | Works | All six X-menu screens (Item, Equip, Tech, Config, Save, Form), the party exchange, shops, the load screen. Saving writes the 8 KB battery image to `ct_sram.srm`. Not in yet: New Game +. |
+| Overworld | Works | Camera and tilemap streaming, the Epoch and its time gauge, the Dactyls, the world map, the ferry, birds and boats, party followers, zoned music. |
 | Sound | Works | The bank `$C7` driver upload, the song loader, the command channel, and the sound processor's program itself as C (`src/sound/`), sample-exact against the vendored SPC700/DSP it replaced. |
 | Title and attract | Works | The title sequence is the overlay's own machine; the attract demo is audited against the cartridge frame by frame. |
-| Mods (F1) | Works | Widescreen (with the Steam margins, the scene adjustments and the filled bottom lines), internal resolution, frames between (60+ fps), the overscan scale, following the screen's refresh, free sync, instant sound uploads. Opt-in; with every option at its default the game is the vanilla game. |
+| Mods (F1) | Works | Widescreen (fixed shapes, or a picture that fills your display) with the Steam margins, the scene adjustments and the filled bottom lines, [art packs](#art-packs), internal resolution, frames between (60+ fps), the overscan scale, following the screen's refresh, free sync, instant sound uploads. Opt-in; with every option at its default the game is the vanilla game. |
 
 ### Not done
 
+- **New Game + is missing.** The game marks the battery save when Lavos falls, but the Load screen does not offer
+  "New Game +" yet. Other pieces the port skips are listed in [disasm/notes/silent_gaps.md](disasm/notes/silent_gaps.md).
 - **The vendored core stays as the reference.** `Belthasar` runs no emulated hardware: the sound driver, the `$C3`
   sequence stages, the gate warp, the window wipe, the overworld window and the HDMA table builder are native C. The
   vendored LakeSnes core remains the oracle, the sound's reference (`CT_AUDIO_SPC=ref`) and the in-game lockstep
@@ -104,31 +147,32 @@ yet verified playable from start to finish** on every route.
   comes from the SNES's limits -- the battle exit's release following the sound uploads' pace, and the random rolls it
   moves -- are not reproduced, by the owner's decision of 2026-11-07 ([CLAUDE.md](CLAUDE.md)).
 - **One playthrough is graded from New Game to "The End".** `tools/playthrough.py` grades one route against the
-  cartridge leg by leg: 161 legs from power-on to the end (4.8 million frames) and 16 branch legs off them. On the
-  cartridge's clock -- the port's sound processor fed at the cartridge's cycles -- all 177 are the cartridge's; on the
-  port's own clock 28 of them part from it where a fight's exit lands a frame or two away and the rolls its clock seeds
+  cartridge leg by leg: 161 legs from power-on to the end (4.8 million frames) and 54 branch legs off them. On the
+  cartridge's clock -- the port's sound processor fed at the cartridge's cycles -- all 215 are the cartridge's; on the
+  port's own clock 29 of them part from it where a fight's exit lands a frame or two away and the rolls its clock seeds
   move with it (the timing class above), each traced in
-  [disasm/notes/playthrough_leg_ledger.md](disasm/notes/playthrough_leg_ledger.md). It is ONE route: other parties and
-  endings are not graded, and of the side quests only Ozzie's Fort is (branches 137b-137e to its last room,
-  155b-155g end to end with the route's last party, 2026-12-12/13); neither are the pictures inside a leg beyond the
-  ones the `field-picture-*` checks pin. How far this reaches is kept in
+  [disasm/notes/playthrough_leg_ledger.md](disasm/notes/playthrough_leg_ledger.md).
+- **Side quests, parties and endings are graded in part.** Six side quests are played to their end: Ozzie's Fort,
+  Fiona's Villa, the Geno Dome, the Sun Stone, the Rainbow Shell and the Northern Ruins. The others are not graded yet, and
+  other parties only on a few branches. The scenes of seven other endings are compared with the cartridge picture by
+  picture, but no graded playthrough leads to one yet. How far this reaches is kept in
   [docs/ROADMAP.md](docs/ROADMAP.md#story-coverage) (G1).
 
-## Quick start
+## Build from source
 
-For experimental macOS support, see the [local app build guide](docs/MACOS.md).
+For developers. To play, use a [release](#play-it).
 
 ### Requirements
 
 - **macOS (experimental):** Xcode Command Line Tools, Python 3, CMake, Ninja,
   pkg-config and SDL2; see the [Mac guide](docs/MACOS.md).
 - **Windows:** Visual Studio 2022 Build Tools (MSVC, with the bundled CMake and Ninja) and Python 3.
-- **Linux:** gcc or clang, CMake, `libsdl2-dev`, Python 3. The Linux build is a compile-parity build, not the
-  reference platform (see [docs/INFRA.md](docs/INFRA.md#build)).
+- **Linux:** gcc or clang, CMake, Ninja (`ninja-build`), `libsdl2-dev`, Python 3. Linux has its own release package,
+  but Windows is the reference platform (see [docs/INFRA.md](docs/INFRA.md#build)).
 - **Python packages:** `python -m pip install -r requirements.txt` (numpy, which part of the regression suite needs).
   `requirements-optional.txt` (Pillow) serves a few tools no check runs, such as the map editor.
-- **Android (experimental):** the Android SDK and NDK, built from Windows with Gradle, with on-screen touch controls;
-  see the [Android guide](docs/ANDROID.md).
+- **Android (experimental):** the Android SDK and NDK, built with Gradle (the [Android guide](docs/ANDROID.md) gives the
+  Windows steps), with on-screen touch controls.
 - **Nintendo Switch (experimental):** devkitPro (devkitA64, libnx, switch-sdl2), built with CMake into a homebrew
   `.nro`; see the [Switch guide](docs/SWITCH.md).
 - Your own ROM, as described above.
@@ -210,11 +254,12 @@ The keyboard is one SNES pad. A controller works too, mapped by position.
 |---|---|---|---|---|
 | D-pad | Arrow keys | | L | D |
 | A (talk, confirm) | Z | | R | C |
-| B (cancel; hold to run) | X | | Start | Enter |
+| B (cancel; hold to run) | X | | Start (pause) | Enter |
 | X (menu) | A | | Select | Backspace |
 | Y | S | | Run from battle | hold L + R (D + C) |
 
-Other keys: **F1** (or the controller's Guide button) opens the options overlay; **F5 / F9** write and read a debug
+Other keys: **F1** (or the controller's Guide button; on the Switch a click of the right stick, on Android the Back button or
+the on-screen MENU button) opens the options overlay; **F5 / F9** write and read a debug
 snapshot (`ct_debug.*`, used to report bugs: if the game freezes while the music plays on, press F5 at once); **Esc**
 quits. If Belthasar crashes, it writes `ct_crash.txt` (and a snapshot, `ct_crash.state`) in its folder: attach the
 `.txt` to your report. Holding L + R + Select + Start restarts the game, as on
@@ -222,14 +267,14 @@ the cartridge.
 
 ### The F1 options overlay
 
-The overlay pauses the game. Settings are kept in `ct_settings.ini` next to the executable (`CT_SETTINGS` sets
-another path). Headless runs never read that file, so the test suite always sees the defaults.
+The overlay pauses the game. Settings are kept in `ct_settings.ini` next to the executable, or in the game's data
+folder in the macOS app and on Android and the Switch (`CT_SETTINGS` sets another path). Headless runs never read that file, so the test suite always sees the defaults.
 
 | Tab | Options |
 |---|---|
-| Video | Window or fullscreen, window size, scaling (fit / integer / **integer, overscan** -- the next integer factor up, filling the screen's height and cutting only lines the game keeps empty -- / stretch), aspect (square pixels or 4:3), filtering, vsync, backend (SDL with its render driver, OpenGL 3.3 -- 4.1 on macOS -- or Vulkan; applied at the next start; Android has SDL only). The mods live here too: **widescreen** (off, 16:9, 16:10, 21:9, or the display's: whole pixels, no border), the **Steam margins**, the **scene adjustments**, **fill the bottom lines**, **internal resolution** (1x to 4x), **frames between** (draws the picture at the display's refresh rate between two 60 Hz frames, at a cost of one frame of latency), **follow the screen's refresh** (with VSync on a screen near 60 Hz, one game frame per refresh) |
+| Video | Window or fullscreen, window size, scaling (fit / integer / **integer, overscan** -- the next integer factor up, filling the screen's height and cutting only lines the game keeps empty -- / stretch), aspect (square pixels or 4:3), filtering, vsync, backend (SDL with its render driver, OpenGL 3.3 -- 4.1 on macOS -- or Vulkan; applied at the next start; Android and the Switch are always fullscreen and have SDL only). The mods live here too: **widescreen** (off, 16:9, 16:10, 21:9, or the display's: whole pixels, no border), what shows **past a room's top and bottom** (with the display's picture), the **Steam margins** (from your Steam copy), the **scene adjustments**, **fill the bottom lines**, the **art pack**, with buttons that export the party's art and the scenery, **internal resolution** (1x to 4x), **frames between** (draws the picture at the display's refresh rate between two 60 Hz frames, at a cost of one frame of latency), **follow the screen's refresh** (with VSync on a screen near 60 Hz, one game frame per refresh) |
 | Audio | Volume, mute |
-| Controls | Key and controller bindings; the left stick as the d-pad |
+| Controls | Two keys and a controller button for each SNES button; the left stick as the d-pad; restore defaults. On Android, the on-screen gamepad, its opacity and its size |
 | Sync | **Frame-perfect** (default) or **free**: in free mode, waits that exist only because the SNES was busy (song uploads, load stalls) cost no frames. **Instant sound uploads** (a mod, on by itself in free mode) sends a new song or a battle's sound set at once, without the SNES's wait |
 
 The mods do things the cartridge does not do, on purpose: they are outside the ROM-accuracy rule. Each is off by
@@ -274,14 +319,15 @@ for the suite.
 | [docs/WIDESCREEN.md](docs/WIDESCREEN.md) | The mods: the widescreen, the scales and the frames between, what each draws that the SNES does not |
 | [docs/ANDROID.md](docs/ANDROID.md) | The Android build (experimental) |
 | [docs/MACOS.md](docs/MACOS.md) | The macOS build and app bundle (experimental) |
+| [docs/SWITCH.md](docs/SWITCH.md) | The Nintendo Switch homebrew build (experimental) |
 | [docs/SHADOW_PROPOSAL.md](docs/SHADOW_PROPOSAL.md) | Shadow mode: routine-level validation against the oracle |
-| [docs/DECOUPLING_PLAN.md](docs/DECOUPLING_PLAN.md) | Proposal: decoupling the engine from the SNES (layers, the bus and codec, the frame); approved 2026-12-15 |
+| [docs/DECOUPLING_PLAN.md](docs/DECOUPLING_PLAN.md) | The plan for decoupling the engine from the SNES (layers, the bus and codec, the frame), approved 2026-12-15 and under way |
 | [docs/CAPTURES_WANTED.md](docs/CAPTURES_WANTED.md) | Historical (2026-08): the snes9x captures once requested, now replaced by recipes |
 | [tools/README.md](tools/README.md) | The tooling index: where to start, the families of tools, `ctlib`, the conventions |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Where a new contributor starts, the ground rules and the workflow |
 | [CHANGELOG.md](CHANGELOG.md) | What each release changed |
 | [CLAUDE.md](CLAUDE.md) | The project mandate as given to the coding agents, with the owner's dated decisions |
-| [disasm/notes/](disasm/notes/) | About 290 reverse-engineering dossiers, one per mechanism |
+| [disasm/notes/](disasm/notes/) | About 310 reverse-engineering dossiers, one per mechanism |
 | [.claude/skills/](.claude/skills/) | Step-by-step playbooks: derive, implement, pin, capture, triage |
 
 ## Credits and license

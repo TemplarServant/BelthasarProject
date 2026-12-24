@@ -77,7 +77,7 @@ the cartridge does not. It must:
 
 ## Workflow
 
-1. **Set up** from your own ROM ([README.md](README.md#quick-start)).
+1. **Set up** from your own ROM ([README.md](README.md#build-from-source)).
 2. **Branch** from the default branch. One topic per branch.
 3. **Find the truth first.** For a behaviour change, follow the playbooks in
    [`.claude/skills/`](.claude/skills/):
