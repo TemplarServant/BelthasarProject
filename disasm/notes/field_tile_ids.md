@@ -105,13 +105,54 @@ Measured, visible cells of the 256x224 view (a cell of every shown layer, once a
 | the attract demo, 5,036 field frames | 5,532,734 | 5,532,734 | 9,388 | 0 | 0 |
 | the 512 scenes entered cold, 40 frames each | 40,387,201 | 40,365,975 | 116,398 | 0 | 21,226 |
 
-The 21,226: 20,914 of a caption's BG3 (scenes 02E 03C 057 0FC 10E 18E 18F) and 312 of 1BF. Its tileset (25, also 0B0's and 1BE's)
-animates four characters from `$7F:6900` and has no entry 6: the bytes are the last location's that had one, and the port does
-not follow which that was, nor whether another program wrote there since. No cell of a location without a tileset has an id to
+The 21,226: 20,914 of a caption's BG3 (scenes 02E 03C 057 0FC 10E 18E 18F) and 312 of 1BF, entered cold (below). No cell of a location without a tileset has an id to
 miss: none of its characters is loaded, and the port draws no cell of them.
 
-A fight's era background (D1/ECF3) ships packets of the same table over slots 0-3; the ids go to -1 there. Its packet is known to the
-fight's program and could be passed on. Not exercised by any run here.
+**1BF's animated characters** (also 0B0's and 1BE's: tileset 25, list `76 77 A0 A1 30 AD FF FF`). Its one animated record shows
+four characters from `$7F:6900 / 6940 / 6980 / 69C0` at VRAM `$21C0`, and entry 6 is $FF: C0/6D67-6D69 skips the load, so
+`$7F:6000` keeps what the location before put there. The exits and the scripts' location ops that lead to the three (the
+scripts of eight locations, 1C0 1C4-1C7 1CD-1CF, were not read):
+
+| to | from |
+|---|---|
+| 1BF | 0AC's stairs, 0AE's sparkle (op E0), 1CC (op DF) |
+| 1BE | 0A8, 0AF |
+| 0B0 | 0A7, 0A8, 1CC (op DF) |
+
+0A7, 0A8, 0AC, 0AE and 0AF have tileset 23, list `76 77 78 79 FF FF 13 FF`: **packet 0x13**, $2000 bytes, so the pictures are its
+characters 72-79. On the cartridge (`--teleport`, method jmp, to 0A8, 0AC, 0AE and 0AF, then from each to 1BF) `$7F:6000-7FFF` is
+packet 0x13 whole on both sides of the change, and VRAM `$21C0` in 1BF is its characters 74-77. 1CC has no tileset: it is where
+the story and the endings change scene, and what `$7F:6000` holds then is an earlier location's.
+
+The port follows it: `$FF` keeps the packet of the location before (`tile_ids.c`, `heldP`). Other programs write there too, so
+an id kept this way stands only while the character is still the packet's (`CtFieldSceneTileFrom`). Entered cold, 1BF has no
+location before it and the id stays -1: those are the 312. The case `kept` walks from 0AC to 1BF.
+
+**A fight's era background** (op F2, D1/ECF3). `$CD42` is the era; D1/ED0B reads four packets from D1:ECDB + era * 4 (the table
+$F6:2220 again), $1000 bytes each to VRAM `$2000 + k * $800`: slots 0-3, a chunk a frame. So the id is `(D1:ECDB[era * 4 + k],
+place)`, given chunk by chunk with the bytes (`CtTileIdsEra`):
+
+| era | packets |
+|---|---|
+| 0 | 6D 5B 5D 5E |
+| 1 | 76 77 78 79 |
+| 2 | 22 23 24 26 |
+| 3 | 7E 82 83 85 |
+| 4 | 4A 4B 4C 4D |
+| 5 | FF FF FF FF: no character is loaded, only the tilemap |
+
+The Lavos Core (1DF) changes eras by itself. Played on the port without a pad (4,301 frames: eras 4, 0) and with A pressed (5,901: 3,
+1): 13,105,632 cells, none wrong, none without an id, no pixel different. Eras 2 and 5 were not reached.
+
+**The widescreen's sides and the extra lines** (mods). They are the map's own cells further along, so the ids are the same ones;
+`CT_TILECHECK` reads them too, and past the room's edge the backgrounds that go on by themselves (`CtMapCellBeyond`, field_wide.c
+fieldBeyondPixel), against the layers' pictures. At 480 x 270, outside the 256 x 224 view:
+
+| | cells | wrong | no id | past the edge |
+|---|---|---|---|---|
+| 005, animated tiles, 100 frames | 237,300 | 0 | 0 | 0 |
+| 107, a backdrop that stands still, 60 frames | 189,979 | 0 | 0 | 45,723 |
+| 006, GATO's fight, 400 frames | 102,400 | 0 | 0 | 0 |
 
 ## 5. Left for the pack's change
 
@@ -131,5 +172,6 @@ Not decided here; the owner will want a say.
   no resource, but a metatile parked outside the camera box is counted only in the first columns.
 - `$7F:6000` holds entry 6 whole (it can be longer than 128 characters); which of its characters each record shows is the FD
   tables' (`$FD:F290 / F310`).
-- `CT_TILECHECK` looks at the 256x224 view, not at the widescreen's sides or the extra lines, which are the same cells.
+- The sides and the extra lines were read in three scenes, not in the 512.
+- Eras 2 and 5 of the Lavos Core's background.
 - Whether the port's cells are the cartridge's is the picture checks' to say, not this one's.

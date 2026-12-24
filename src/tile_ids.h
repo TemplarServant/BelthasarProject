@@ -17,11 +17,16 @@ typedef struct CtTileIds {
   uint8_t dma[768];                                // 1 = a DMA wrote it since the load
   int set12, set3;                                 // whose metatiles the map's are: the tileset, BG3's packet; -1 = none
   int anim[2];                                     // the packets at $7F:6000 and $7F:7000 (FD/E022's pictures), -1 = none
-  int animN[2];                                    // ...and how many characters each holds
+  int animN[2];                                    // ...how many characters each holds
+  uint8_t animKept[2];                             // ...and 1 where an earlier location left it (this one's list has $FF)
 } CtTileIds;
 
 // The ids as the location's load leaves VRAM (C0/0960, C0/6DCF). `rec` = the location's 14 bytes.
 void CtTileIdsLoad(CtTileIds* t, const uint8_t* rec);
+// The bytes of the character `id` names, `size` of them (32, BG3's 16); 0 when there is none.
+int CtTileIdBytes(int32_t id, int size, uint8_t* out);
 // `bytes` DMA'd to VRAM word `vramWord`: from $7F:src when that is a picture of the animated tiles, else (src < 0) nobody's.
 void CtTileIdsDma(CtTileIds* t, int vramWord, int bytes, int src);
+// ...by a fight's era background `era` (D1/ECF3, whose four packets are the table D1:ECDB's).
+void CtTileIdsEra(CtTileIds* t, int vramWord, int bytes, int era);
 #endif
