@@ -757,7 +757,7 @@ void owFrameLinesFill(CtFrameLines* fl, const World* w) {
     fl->w12sel = zp[WR_W12SEL_SHADOW]; fl->w34sel = zp[WR_W34SEL_SHADOW]; fl->wobjsel = zp[WR_WOBJSEL_SHADOW]; fl->wobjlog = zp[0x40];
     fl->cgwsel = zp[WR_CGWSEL_SHADOW]; fl->cgadsub = zp[WR_CGADSUB_SHADOW];
     fl->fixR = zp[WR_COLDATA_RED_SHADOW] & 0x1F; fl->fixG = zp[WR_COLDATA_GREEN_SHADOW] & 0x1F; fl->fixB = zp[WR_COLDATA_BLUE_SHADOW] & 0x1F;
-    fl->mosaic = zp[0x1F]; fl->wh2 = zp[WR_WH2_SHADOW]; fl->wh3 = zp[0x3E];
+    fl->bgmode = zp[0x1E]; fl->mosaic = zp[0x1F]; fl->wh2 = zp[WR_WH2_SHADOW]; fl->wh3 = zp[0x3E];
 #define OWLN_W(a) (uint16_t)(zp[(a)] | (zp[(a) + 1] << 8))
     fl->m7hofs = OWLN_W(0x20); fl->m7vofs = OWLN_W(0x26);
     fl->m7a = OWLN_W(WR_M7A_SHADOW); fl->m7b = OWLN_W(0x2E); fl->m7c = OWLN_W(0x30); fl->m7d = OWLN_W(WR_M7D_SHADOW);

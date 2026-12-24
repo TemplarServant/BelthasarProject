@@ -265,7 +265,7 @@ typedef struct CtFrameLines {
   int on;                       // the world had a WRAM image (else every reader takes its defaults and no line has a word)
   // the registers as pushed: TM, TS, TMW, W12SEL, W34SEL, WOBJSEL, WOBJLOG, CGWSEL, CGADSUB, COLDATA's red / green / blue
   // (5 bits), MOSAIC, WH2 / WH3; and HDMAEN, WH0 / WH1 as the NMI latched them
-  uint8_t tm, ts, tmw, w12sel, w34sel, wobjsel, wobjlog, cgwsel, cgadsub, fixR, fixG, fixB, mosaic, wh2, wh3;
+  uint8_t bgmode, tm, ts, tmw, w12sel, w34sel, wobjsel, wobjlog, cgwsel, cgadsub, fixR, fixG, fixB, mosaic, wh2, wh3;
   uint8_t hdmaen, wh0, wh1;
   uint16_t m7hofs, m7vofs, m7a, m7b, m7c, m7d, m7x, m7y;   // mode 7's shadows: BG1's scroll, the matrix, the centre
   // per table line 0..223 (screen row y + OW_HDMA_LINE): word[k][line], valid where have[line] has bit k
