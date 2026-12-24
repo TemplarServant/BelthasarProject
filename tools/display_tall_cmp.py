@@ -55,6 +55,7 @@ Prints, per case:
 import os, struct, subprocess, sys, tempfile
 import numpy as np
 from ctlib import newgame_names
+import playthrough
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'build', 'Belthasar.exe')
@@ -108,7 +109,7 @@ def stage_run(case):
                 {'CT_NOPACE': '1', 'TB_AUTOADV': '1', 'CT_CALLFN': '11:1:2:100', 'CT_POKEWRAM': newgame_names.POKE},
                 [GATE_FLAGS])
     return (['--scene', '107', '--loadwram', STAGE_SEED + '.lakewram', '--walkscript', 'n:1200'],
-            {'CT_SEED_VRAM': STAGE_SEED + '.state', 'CT_NOPACE': '1'}, [STAGE_SEED + '.lakewram', STAGE_SEED + '.state'])
+            dict(playthrough.load_fade_env(STAGE_SEED + '.state'), CT_SEED_VRAM=STAGE_SEED + '.state', CT_NOPACE='1'), [STAGE_SEED + '.lakewram', STAGE_SEED + '.state'])
 
 
 # The title (R6): a fresh boot's title sequence at f450, the pendulum's rod going on past the screen's top (mode 7's plane;

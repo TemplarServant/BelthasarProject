@@ -1272,8 +1272,8 @@ program's end (`stops=0`). Untiered (full run only). Input made by recipe `lg_ty
 
 After the Blackbird, scenes 102-107's controller takes its story arm (`$7F0057` bit 2 clear, the storyline D3): `DD F6 03
 91 35` stages the Epoch's world 1F6 and `FF 23` opens entry 3 natively (src/seq_entry3.c, 18 black frames), which runs to
-its END; the teardown reboots into 1F6 (its world natives C2/7B5A / 7B9F) and the world script goes on to 1DD at f1007
-(the pin of 2026-10-22; its notes record the port 3 frames early at FF 23's opening, f5 against the cartridge's f8) from
+its END; the teardown reboots into 1F6 (its world natives C2/7B5A / 7B9F) and the world script goes on to 1DD at f1010, as the
+cartridge (the seed is cut inside the load's ramp and the check says so, CT_SEED_LOADFADE=1), from
 saves/blackbird_re/ff23_story_f18.*. The picture is graded by entry3-story-picture-in-the-port-vs-oracle. Untiered
 (full run only). Input made by recipe `lg_blackbird_story_poked` (tools/fixtures/lategame.json).
 
@@ -3648,6 +3648,14 @@ passes CT_SEED_LOADFADE=1, on which field.c goes on with the ramp. Five legs sta
 cartridge's (`55 steps compared, 0 differing`; all 55 differed). One mutation, the port's resume (the harness's
 answer is cached beside the state, so a mutation of the question is never run).
 
+### seeds-inside-the-load-fade-say-so (`tools/seed_fade_check.py`)
+
+Every check that starts the port from such a seed says so. No list of names: each `.lakewram` the suite gives the port is
+read, `$0119` in 01..0E at a field location makes it a suspect, and the cartridge is asked as above. A check whose env lacks
+CT_SEED_LOADFADE=1 and whose tool does not ask either is named and fails; a suspect with no `.state` beside it fails too. A
+`.state` in the ramp given to a tool that writes its own `.lakewram` is not judged, but named and counted in the pin. A new tool
+adds `playthrough.load_fade_env(state)` to the port's environment. Three mutations (two tools that stop asking, a check's key).
+
 ### leg-window-windows-side-follows-the-hand-vs-cartridge (`tools/leg_window_cmp.py windows-side-follows-the-hand`)
 
 The battle windows move out of the target hand's way (disasm/notes/battle_hud_strip_position.md sec. 6): leg 113's
@@ -3708,6 +3716,10 @@ two mutations. disasm/notes/battle_picture_lags.md sec. 5.
 `battle-picture-seq-party-falls-return-vs-cartridge` is Magus felling the whole party and the return to the field: the
 fight's last pictures at port -1 (`111 of 111`, f890-f1000), the field's at port -2 (`200 of 200`, f1001-f1200). Two
 mutations (the return's waits leave the palette records still; the field a frame early).
+`battle-picture-seq-core-eras-vs-cartridge` and `battle-picture-seq-core-attacked-vs-cartridge` are the last battle's arena, from
+the Lavos Core's room reached by play (recipe `lg_lavos_core_arrival`): left alone through the eras `$CD42` = 0, 3, 1
+(`1867 of 1867`, f234-f2100) and 2 (`201 of 201`, f3700-f3900), and attacked through 0 and 3 (`1467 of 1467`, f234-f1700). Eras 4
+and 5 are not in these two. Mutations: the palette records stand still; an era's packets out of order.
 
 `battle-rows-gato-won-exit-vs-cartridge` (`tools/battle_rows_cmp.py`: a recipe's state under its pad, the named
 cells of EVERY row of a span against the cartridge's `--monitor`) is that fight's exit, rows f2100-f2300 of

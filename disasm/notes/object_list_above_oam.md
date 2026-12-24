@@ -253,7 +253,7 @@ against the builder's tags and looks for a shown entry no run covers.
 | the attract demo's three fights | 1,570 | 53,180 | 0 | 464 pieces of afterimage, 4,096 of the cloud |
 | the Dragon Tank (scene 01C), its whole fight | 5,386 | 221,934 | 0 | effect cells off the picture |
 | the nuns, every hit putting to sleep | 2,562 | 64,552 | 0 | 1,571 status icons |
-| `l1df_lost`, A pressed | 2,457 | 82,875 | 0 | 288 pieces of afterimage, bracket and hand |
+| `l1df_lost`, A pressed | 2,456 | 82,843 | 0 | 288 pieces of afterimage, bracket and hand |
 | `forest_wait_ambush_active`, A pressed | 1,370 | 19,130 | 0 | a corpse's dissolve |
 | `m81_nuns_lake`, A pressed | 3,562 | 82,486 | 0 | |
 
