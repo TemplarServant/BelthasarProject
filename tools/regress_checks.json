@@ -72490,6 +72490,7 @@
       ],
       "expect": [
         "fight-rows cores: 468 pictures, 0 differ",
+        "fight-rows pack: 321 pictures, 0 differ; the effect on 75 frames, 5210188 points",
         "fight-rows again: 669 pictures, 0 differ",
         "fight-rows asked: 468 pictures, 0 differ"
       ],
@@ -72498,13 +72499,25 @@
       ],
       "timeout_s": 300,
       "note_pass": "a fight's picture is the same on one core and on eight, and with only what changed of the map drawn again as with all of it",
-      "notes": "2026-12-24. The effect layer's lines, the wide arena's rows, the map's blocks and the layers' cells are drawn on every core, and after a change of the map (a colour, a character) only the cells that look different are drawn again (src/scene.c CtMapSeenLook). Port against port over the forest's fight with Lucca's Flare and Zombor's fight, enlarged twice, with the sides and the extra lines on: OMP_NUM_THREADS 1 against 8, CT_MAPAGAIN=1 (all of the map again) against none, CT_MAPPOISON=1 (what no pass asked for in magenta) against none. The rooms 012, 028 and 263 have animated tiles and colours.",
+      "notes": "2026-12-24. The effect layer's lines, the wide arena's rows, the map's blocks and the layers' cells are drawn on every core, and after a change of the map (a colour, a character) only the cells that look different are drawn again (src/scene.c CtMapSeenLook). Port against port over the forest's fight with Lucca's Flare and Zombor's fight, enlarged twice, with the sides and the extra lines on: OMP_NUM_THREADS 1 against 8, CT_MAPAGAIN=1 (all of the map again) against none, CT_MAPPOISON=1 (what no pass asked for in magenta) against none. `pack`: 1 core against 8 again with the arena's scenery as an art pack exported from the tree's own data (without one fieldMapHdFight leaves before its loop), and both sides say on how many frames the effect changed the pack's scenery, and by how many points. The rooms 012, 028 and 263 have animated tiles and colours.",
       "mutations": [
         {
           "file": "src/battle_effects.c",
           "find": "  CtBattleFxLine c;\n  if (!btFxLineOf(",
           "replace": "  static CtBattleFxLine c;   /* MUT: the line's state shared by the cores */\n  if (!btFxLineOf(",
           "why": "A line drawn on one core takes the registers of a line on another."
+        },
+        {
+          "file": "src/field_maphd.c",
+          "find": "    CtBattleFxLine fxl;\n",
+          "replace": "    static CtBattleFxLine fxl;   /* MUT: shared by the cores */\n",
+          "why": "With an art pack, an arena's line takes the effect of a line on another core."
+        },
+        {
+          "file": "src/field_maphd.c",
+          "find": "    CtBattleFxLine fx;   ",
+          "replace": "    static CtBattleFxLine fx;   ",
+          "why": "The same on the lines above and below the fight's view."
         },
         {
           "file": "src/field_frames.c",
