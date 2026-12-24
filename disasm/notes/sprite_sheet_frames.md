@@ -20,9 +20,21 @@ CB9E: LDA [$D6] / CMP #FF / BNE ->CBDA               ; the same in mode 2 ($1780
 CBA4: $7F0B01,X counts the repeats down / CLC        ; the end: no frame
 ```
 
-(The first step is not tested again. The party's animations 44-48 begin with `$FF`, and Magus's scripts in 1B0, 1D8 and 1DD
-play 44 after his vanishing: the lookup then returns `$FF` itself. No data file holds a frame 255, so no pack is concerned. What
-the cartridge shows there was not looked at.)
+**The first step is not tested again.** The party's animations 44-48 begin with `$FF`, so C0/CBD8 returns `$FF` itself and C0/CC04
+takes it for a new frame: `$0F01,X := $FF`, and the figure is drawn from row 255 of its table. For Magus (254 rows of `$28` from
+`$DC:0000`) that is row 1 of Crono's: his own tiles in Crono's layout, a jumbled figure that stays on the screen (`$1A81,X` = 1).
+The port does the same. Measured on 2026-12-23, from a poked state (`saves/field_re/magus_anim44_1b0`, a recipe): the same `$0F01`,
+`$1B00`, `$1680`, `$1681`, `$1780` and `$1A81` step by step, and the same pixels where he stands, before and after; also with him as
+the leader. Check `field-anim-first-step-ff-shows-row-255-vs-cartridge`.
+
+The story does not reach it. Only Magus's function 5 plays animation 44 (`AB 0C / AA 2C`, after his vanishing), in 1B0, 1D8 and 1DD:
+
+* 1B0: its caller (object 10, function 6) gets there with `$7F:00BA` bit 7 clear alone; with it set, object 11 leaves for 1DA first.
+  Scene 179 sets the bit, when the Epoch takes off, before Magus can join, and no script clears it;
+* 1D8: the Epoch's cockpit without that bit, so before he joins too;
+* 1DD: nothing calls it.
+
+An art pack has no picture for a frame 255: the game's own is shown.
 
 ## The assembly table's end
 

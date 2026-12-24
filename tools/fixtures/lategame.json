@@ -229,6 +229,26 @@
       "recipe": "lg_lavos_1df_lost",
       "kind": "lakewram",
       "doc": "the same, as Belthasar --loadwram reads it"
+    },
+    {
+      "path": "saves/field_re/magus_anim44_1b0.state",
+      "recipe": "lg_epoch_1f0",
+      "pad": "0:30,2:2,0:60,10:2,0:100,(100:2,0:30)*23,100:2,0:6",
+      "env": {
+        "PEEK_POKE_AT": "470:2982=06,7F00CD=02,7F00BA=66;474:2982=06,7F00CD=02,7F00BA=66"
+      },
+      "kind": "state",
+      "doc": "the Epoch's cockpit (loc 1B0) with Magus as the third member, 50 frames before his animation 44, whose first step is $FF: the party, the scene's choice ($7F00CD) and the wings' flag ($7F00BA bit 7, which skips the vanishing) are poked as the scene loads"
+    },
+    {
+      "path": "saves/field_re/magus_anim44_1b0.lakewram",
+      "recipe": "lg_epoch_1f0",
+      "pad": "0:30,2:2,0:60,10:2,0:100,(100:2,0:30)*23,100:2,0:6",
+      "env": {
+        "PEEK_POKE_AT": "470:2982=06,7F00CD=02,7F00BA=66;474:2982=06,7F00CD=02,7F00BA=66"
+      },
+      "kind": "lakewram",
+      "doc": "the same, as Belthasar --loadwram reads it"
     }
   ]
 }

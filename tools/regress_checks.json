@@ -34179,6 +34179,72 @@
       ]
     },
     {
+      "name": "field-anim-first-step-ff-shows-row-255-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/frame_region_cmp.py",
+        "saves/field_re/magus_anim44_1b0.state",
+        "22",
+        "22",
+        "108",
+        "98",
+        "148",
+        "150",
+        "saves/field_re/magus_anim44_1b0.state",
+        "57",
+        "57",
+        "108",
+        "98",
+        "148",
+        "150",
+        "--",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "432",
+        "--loadwram",
+        "saves/field_re/magus_anim44_1b0.lakewram",
+        "--walkscript",
+        "n:400"
+      ],
+      "env": {
+        "CT_AUDIO_LOCKSTEP": "1",
+        "CT_AUDIO_SEEDSTATE": "saves/field_re/magus_anim44_1b0.state",
+        "CT_ORACLE_LOGICAL": "1"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "saves/field_re/magus_anim44_1b0.lakewram",
+        "saves/field_re/magus_anim44_1b0.state",
+        "tools/frame_region_cmp.py"
+      ],
+      "expect": [
+        "frame-region-cmp: port f22 vs oracle f22 box (108,98)-(148,150) -> 2080 / 2080 identical",
+        "frame-region-cmp: port f57 vs oracle f57 box (108,98)-(148,150) -> 2080 / 2080 identical"
+      ],
+      "pin": [
+        "^frame-region-cmp: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "notes": "Magus's animation 44 begins with $FF, a sequence's end: C0/CBD8 reads the first step again without testing it, $0F01,X takes FF, and the figure is drawn from row 255 of his assembly table, the second of Crono's: his tiles jumbled, on the cartridge and in the port. f22 is a step of the animation before it, f57 seven frames after the FF. The game's story does not reach it (disasm/notes/sprite_sheet_frames.md); the state is poked.",
+      "mutations": [
+        {
+          "file": "src/move.c",
+          "find": "    fb = (0x240000 + d6 < romLen) ? MR(0x240000 + d6) : 0xFF;   // CBD8: the re-fetch",
+          "replace": "    fb = (0x240000 + d6 < romLen) ? MR(0x240000 + d6) : 0xFF; if (fb == 0xFF) return -1;   // MUT",
+          "why": "The first step's $FF is a frame like any other: row 255 is drawn."
+        },
+        {
+          "file": "src/move.c",
+          "find": "  if (fb == r[FV_OBJ_FRAME + idx]) return 0;                    // CC04 CMP / CC07 BNE -> CC09 CLC/RTS\n  r[0x01EE]",
+          "replace": "  if (fb == r[FV_OBJ_FRAME + idx] || fb == 0xFF) return 0;   // MUT\n  r[0x01EE]",
+          "why": "$0F01,X = $FF is not `no frame yet` once a frame was drawn: the change to it is staged and shown."
+        }
+      ]
+    },
+    {
       "name": "art-export-frames-vs-rom",
       "argv": [
         "python",
