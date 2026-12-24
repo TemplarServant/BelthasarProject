@@ -36,6 +36,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
   in its place. The game data gains a table: the setup opens by itself.
 
+### Mods
+- Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
+- Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
+  `--art-export-map` does.
+
 ## [0.38.0-preview] - 2026-12-24
 
 The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.

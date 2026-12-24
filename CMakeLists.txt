@@ -65,7 +65,7 @@ set(CT_FIELD_SRC src/field.c src/map_layers.c src/tile_ids_check.c src/field_mod
 # wide picture): drawn on every core -- MSVC's /openmp and gcc's -fopenmp below, Android's -fopenmp
 # (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_pic.c includes title_intro_mods.c),
 # and field.c for main()'s OMP_WAIT_POLICY.
-set(CT_OMP_SRC src/title_pic.c src/fieldnative.c src/field.c src/field_maphd.c src/seq_pic.c src/world_pic.c)
+set(CT_OMP_SRC src/title_pic.c src/fieldnative.c src/field.c src/field_maphd.c src/maphd.c src/motion.c src/seq_pic.c src/world_pic.c)
 
 # THE F1 OPTIONS OVERLAY's library (Dear ImGui -- tools/get_imgui.ps1 puts it in third_party/imgui, git-ignored like
 # SDL2): its core and the SDL / SDL_Renderer / OpenGL backends, the same on the desktop and on Android.

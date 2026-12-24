@@ -92,6 +92,7 @@
 #include "ct_owobj.h"    // overworld object block layout (shared with world.c)
 #include "tables/ow_era_placard.h"   // the era placard, captured per era from the oracle
 #include "ct_owobj.h"        // (the placard is an overworld object)
+#include "artmap.h"
 #include "artpack.h"        // CtArtData: the data the packs' export reads (a mod)
 #include "field_modes.h"
 #include "field_treasure.h"
@@ -849,10 +850,12 @@ static const uint8_t* hostPadH(const uint8_t* pic, int w, int* h) {
   const size_t n = (size_t)w * H * k * 3, row = (size_t)w * 3, top = (size_t)(rows ? g_tallVy : (H - CAMH) / 2) * k;
   if (tallN < n) { free(tall); tall = (uint8_t*)malloc(n); tallN = tall ? n : 0; }
   if (!tall) return pic;
-  if (!rows) memset(tall, 0, n);
-  else for (int y = 0; y < H; y++) {               // (the extra lines at k x k, nearest)
-    if (y >= g_tallVy && y < g_tallVy + CAMH) continue;
+  const int above = (int)(top / k); int y;
+  #pragma omp parallel for schedule(static)
+  for (y = 0; y < H; y++) {                        // (the extra lines at k x k, nearest)
     uint8_t* d = tall + (size_t)y * k * row; const uint8_t* s = g_tallPic + (size_t)y * g_tallW * 3;
+    if (y >= above && y < above + CAMH) { memcpy(d, pic + (size_t)(y - above) * k * row, (size_t)k * row); continue; }
+    if (!rows) { memset(d, 0, (size_t)k * row); continue; }
     if (k == 1) memcpy(d, s, row);
     else { for (int x = 0; x < g_tallW; x++) for (int i = 0; i < k; i++) memcpy(d + ((size_t)x * k + i) * 3, s + (size_t)x * 3, 3);
            for (int i = 1; i < k; i++) memcpy(d + (size_t)i * row, d, row); }
@@ -868,7 +871,6 @@ static const uint8_t* hostPadH(const uint8_t* pic, int w, int* h) {
     CtHdFrame* const e = m->hd->extra[side];
     if (e && e->live && e->w * k == w) CtHdDraw(e, e->own, e->world, m->bright, k, tall + (side ? top + (size_t)*h : 0) * row);
   }
-  memcpy(tall + top * row, pic, (size_t)*h * row);
   *h = H * k;
   return tall;
 }
@@ -1959,6 +1961,10 @@ int main(int argc, char** argv) {
     if (CtMacTakeSettingsRequest() && CtOverlayAvailable()) fm->optionsReq = 1;
 #endif
     if (fm->optionsReq && fieldOptionsModal(fm->pr, fm->audioDev)) fm->running = 0;
+    // CT_ART_EXPORT_AT=<frame>:<folder> (probe): the options' Export the scenery, as the game runs.
+    { static const char* ex; static int asked; if (!asked) { asked = 1; ex = getenv("CT_ART_EXPORT_AT"); }
+      const char* to = ex ? strchr(ex, ':') : NULL; int kept = 0;
+      if (to && fm->frameNo == atoi(ex)) { const int n = CtMapArtExport(to + 1, 0, 0, 255, 0, -1, &kept); printf("art-export: f%d %d written, %d kept\n", fm->frameNo, n, kept); } }
     // CT_OVERLAY_SHOT=<out.bmp>[@frame][:tab] (probe): at that frame (default 60) draw the overlay over the picture on
     // tab 0..3, save the window as a BMP and leave -- how the overlay is checked headless (SDL_VIDEODRIVER=dummy).
     { const char* os = getenv("CT_OVERLAY_SHOT");
