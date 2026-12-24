@@ -26116,6 +26116,95 @@
       ]
     },
     {
+      "name": "stage-tables-read-once-a-frame",
+      "argv": [
+        "python",
+        "tools/stage_lines_check.py",
+        "race",
+        "entry3",
+        "gate"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/race_re/race_user.lakewram",
+        "saves/race_re/race_user.state",
+        "saves/blackbird_re/ff23_story_f18.lakewram",
+        "saves/blackbird_re/ff23_story_f18.state",
+        "saves/field_re/telepod_entry09.flags"
+      ],
+      "expect": [
+        "stage-lines: race: 2737 frames, 5044291 writes (15 on a line at most), 0 frames whose tables changed under the picture, 2659 unlike the frame before",
+        "stage-lines: entry3: 581 frames, 263774 writes (5 on a line at most), 0 frames whose tables changed under the picture, 447 unlike the frame before",
+        "stage-lines: gate: 879 frames, 1728096 writes (18 on a line at most), 0 frames whose tables changed under the picture, 766 unlike the frame before"
+      ],
+      "tier": "quick",
+      "timeout_s": 600,
+      "note_pass": "the sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h CtFrameStageLines), and nobody writes them before the picture is done (disasm/notes/seq_picture.md sec. 10)",
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "    w[i].doTransfer = (w[i].rep & 0x80) != 0;",
+          "replace": "    w[i].doTransfer = 1;",
+          "why": "a run without bit 7 writes on its first line only."
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "memset(out->n, 0, sizeof out->n);",
+          "replace": "",
+          "why": "a frame's record starts empty."
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n",
+          "replace": "  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n  if (sp->hdmaen & 2) ((uint8_t*)w)[((uint32_t)(sp->ch[1].aBank & 1) << 16) | (uint16_t)(sp->ch[1].aAdr + 1)] ^= 1;\n",
+          "why": "a store into a table while the picture is drawn is seen."
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "  for (int line = 0; line <= 224; line++) hdmaRun(",
+          "replace": "  for (int line = 0; line < 224; line++) hdmaRun(",
+          "why": "the transfer after the last line counts: it leaves the registers the stage's code finds."
+        }
+      ]
+    },
+    {
+      "name": "stage-tables-read-once-a-frame-every-stage",
+      "argv": [
+        "python",
+        "tools/stage_lines_check.py",
+        "entry4",
+        "entry6",
+        "entry7",
+        "ending-2b-2e",
+        "ending-2d"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/tyranno_re/tele301_req.lakewram",
+        "saves/tyranno_re/tele301_req.state",
+        "saves/lavos_re/cockpit_1b0_f1700.lakewram",
+        "saves/lavos_re/cockpit_1b0_f1700.state",
+        "saves/lavos_re/tele476_aa77.lakewram",
+        "saves/lavos_re/tele476_aa77.state",
+        "saves/ending_re/ending_pre_ff2b.lakewram",
+        "saves/ending_re/ending_pre_ff2b.state",
+        "saves/ending_re/dev_room_talks_done.lakewram",
+        "saves/ending_re/dev_room_talks_done.state"
+      ],
+      "expect": [
+        "stage-lines: entry4: 1065 frames, 0 writes (0 on a line at most), 0 frames whose tables changed under the picture, 0 unlike the frame before",
+        "stage-lines: entry6: 696 frames, 1317729 writes (15 on a line at most), 0 frames whose tables changed under the picture, 578 unlike the frame before",
+        "stage-lines: entry7: 403 frames, 0 writes (0 on a line at most), 0 frames whose tables changed under the picture, 0 unlike the frame before",
+        "stage-lines: ending-2b-2e: 10654 frames, 10743088 writes (21 on a line at most), 0 frames whose tables changed under the picture, 4454 unlike the frame before",
+        "stage-lines: ending-2d: 2199 frames, 81363 writes (1 on a line at most), 0 frames whose tables changed under the picture, 1 unlike the frame before"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "the sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h CtFrameStageLines), and nobody writes them before the picture is done (disasm/notes/seq_picture.md sec. 10)"
+    },
+    {
       "name": "field-scene8-crono-stands-after-fn8",
       "tier": "quick",
       "argv": [
@@ -29596,8 +29685,8 @@
         },
         {
           "file": "src/seq_pic.c",
-          "find": "  if (rd) { hdmaInit(ch, en, w, rd, ctx); hdmaRun(p, ch, en, w, rd, ctx, 0); }",
-          "replace": "  if (rd) { hdmaInit(ch, en, w, rd, ctx); }   /* MUT */",
+          "find": "  if (t) lineWrites(p, t, 0);\n",
+          "replace": "  /* MUT */\n",
           "why": "HDMA's first transfer comes before line 1: without it every per-line register lands a line late"
         },
         {
@@ -44710,6 +44799,12 @@
           "find": "      unsigned t = (unsigned)(v & 0x1F) + 3 + (unsigned)c; c = t > 0xFF; y = ((unsigned)b << 8) | (t & 0xFF);",
           "replace": "      unsigned t = (unsigned)(v & 0x1F) + 3; c = t > 0xFF; y = ((unsigned)b << 8) | (t & 0xFF);   /* MUT */",
           "why": "the run length's ADC takes the carry the CMP #02 left: the close's first run is one longer"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "  CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);\n  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n",
+          "replace": "  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n  CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);   /* MUT */\n",
+          "why": "the tables are read after the frame's code has run: read before it, the picture has the frame before's"
         }
       ],
       "notes": "RE-SEEDED 2026-10-22 (nothing on one machine only, docs/ROADMAP.md 1.1): the hand-off state is recipe-made, saves/attract_race_handoff_rule_f8164.state (tools/fixtures/attract_rule.json: the power-on under the rule + 8164 frames, C3:0000 at its f19 as the old saves/attract_race_handoff_rule_f8247.state, saved under an earlier rule). Every graded value is the same: the setup NMI 47 frames after the hand-off, the stage ended at the same frame, 0 race-WRAM and 0 picture differences, the one state frame (1, register 26). The whole-WRAM count on frame 1 is 54 bytes (was 53): outside the race's own WRAM -- the play clock $0400 (0F/0E, was 01/00: the old state's history) and the stack page ($06D1-$06D2, was $06D2 alone). ==== MUTATION [1] FILE MOVED 2026-11-03 (tools/mutation_retarget.py): file moved: src/seq_race.c -> src/seq_stage.c; its find is there verbatim, the same edit."

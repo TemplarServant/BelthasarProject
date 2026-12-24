@@ -305,6 +305,27 @@ console's odd frames are 4 master cycles short -- snes.c's line 240 -- 17,087.81
 (audio.c apuFrameCycles); the attract's checks it moved were renumbered a frame or two: overworld_entry_sound.md sec. 8.) In play the field draws all four (CtEndingPicHas); entries 10 / 15 are not
 compared in play (no drive reaches them: the oracle walked the `glb[$6D]` branch from the core to the fair, saves/ending_re/a1_*).
 
+## 10. The tables, read once a frame (2026-12-24)
+
+`CtSeqPicLinesFill` walks the HDMA tables as the hardware does and writes down what each line's transfer hands out
+(`CtFrameStageLines`, src/frame.h: the register and the byte, in order; line 0 is the transfer before the first line). It is the
+only reader of the tables. `CtSeqPicFrame` takes that record and no memory of the stage's; the lines' drawing took each line's
+registers from a record already.
+
+**When they are read.** After all of the frame's code (the stage's NMI, its hooks and its tasks), as before: `CtSeqStagePicFrame`
+is the last thing of a stage's frame. HDMA writes registers and never the WRAM, so reading every line's bytes before the first is
+drawn gives the same bytes. MEASURED:
+- In the port (`CT_STAGELINES=1`, tools/stage_lines_check.py) no frame of any stage has a table written between its reading and the
+  picture's end. In the race 2,659 of 2,737 frames are unlike the frame before: read ahead of the frame's code they would be wrong.
+- On the rule's cartridge (`--seqpiccmp`, `CT_ORACLE_LOGICAL=1`) the tables read as the picture begins and as it ends
+  (`SEQPICCMP_LATE=1`) give the same pictures, the cartridge's: the race 430 frames, entry 3 300, the ending 400, the Day of Lavos
+  400. No store made in the middle of a picture shows.
+- Off the rule the race's code runs past the vblank: read as the picture begins, 192 of its 430 frames differ, and none read as it
+  ends; entry 3, 66 and 1 of 300. That is the CPU's time against the beam, which the rule takes out (CLAUDE.md).
+
+Entries 4 and 7 use no HDMA in the port's drives (0 writes). The sound's cost of a table (`CtAudioSetRuleHdmaStage`) reads
+them on its own: it prices the DMA against the beam and draws nothing.
+
 ## The frames between (a mod, 2026-12-12)
 
 Not the cartridge's: a player option (settings.h `interpolate`, off in every headless run), outside the ROM mandate.

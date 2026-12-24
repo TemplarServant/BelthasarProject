@@ -164,10 +164,11 @@ int runSeqPicCmp(const char* romPath, const char* statePath, int frames) {
       if (c->hdmaActive) en |= (uint8_t)(1 << i);
     }
     int late = getenv("SEQPICCMP_LATE") != NULL;                      // (the tables as the frame ends: see --seqppucmp)
-    if (!late) CtSeqPicFrame(&q, ch, en, seqPpuCmpRead, s, rgb);
+    static CtFrameStageLines tl;
+    if (!late) { CtSeqPicLinesFill(&tl, ch, en, seqPpuCmpRead, s); CtSeqPicFrame(&q, &tl, rgb); }
     uint32_t fr = s->frames;
     while (!s->inVblank && fr == s->frames) cpu_runOpcode(s->cpu);
-    if (late) CtSeqPicFrame(&q, ch, en, seqPpuCmpRead, s, rgb);
+    if (late) { CtSeqPicLinesFill(&tl, ch, en, seqPpuCmpRead, s); CtSeqPicFrame(&q, &tl, rgb); }
     int bad = 0;
     for (int y = 0; y < 224; y++) {
       const uint8_t* b = &s->ppu->pixelBuffer[(y + (s->ppu->evenFrame ? 0 : 239)) * 2048];
@@ -1389,7 +1390,6 @@ int runSeqStage(int argc, char** argv) {
 static int seqBetweenFixCase(const char* name, uint8_t cgadsub, const int fa[3], const int fb[3], uint16_t backdrop) {
   static CtSeqPic p; static CtSeqPicRec ra, rb;
   static uint8_t pa[256 * 224 * 3], pb[256 * 224 * 3], q[256 * 224 * 3];
-  CtSeqPicHdma ch[8]; memset(ch, 0, sizeof ch);
   CtSeqPicReset(&p);
   p.cgram[0] = backdrop;
   CtSeqPicWrite(&p, 0x2C, 0x00, 0); CtSeqPicWrite(&p, 0x2D, 0x00, 0);   // TM / TS: no layer, the backdrop alone
@@ -1398,10 +1398,10 @@ static int seqBetweenFixCase(const char* name, uint8_t cgadsub, const int fa[3],
   CtSeqPicRec* const save = g_seqPicRec;
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x20 | fa[0]), 0); CtSeqPicWrite(&p, 0x32, (uint8_t)(0x40 | fa[1]), 0);
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x80 | fa[2]), 0);
-  g_seqPicRec = &ra; CtSeqPicFrame(&p, ch, 0, NULL, NULL, pa);
+  g_seqPicRec = &ra; CtSeqPicFrame(&p, NULL, pa);
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x20 | fb[0]), 0); CtSeqPicWrite(&p, 0x32, (uint8_t)(0x40 | fb[1]), 0);
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x80 | fb[2]), 0);
-  g_seqPicRec = &rb; CtSeqPicFrame(&p, ch, 0, NULL, NULL, pb);
+  g_seqPicRec = &rb; CtSeqPicFrame(&p, NULL, pb);
   g_seqPicRec = save;
   const size_t n = sizeof pa;
   int ok = 1;

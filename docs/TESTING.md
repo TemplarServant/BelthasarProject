@@ -4316,6 +4316,17 @@ layers' phases with it -- 470-593 px on these pictures, none of them behaviour. 
 (a seed inside a fight does not start the port's), so the last one is a replay of 103,900 frames: timeouts 5400-7200 s.
 Mutations: each rule's own line (nine in all).
 
+### stage-tables-read-once-a-frame / stage-tables-read-once-a-frame-every-stage (`python tools/stage_lines_check.py STAGE ...`)
+
+The sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h `CtFrameStageLines`) and the
+picture is drawn from those (disasm/notes/seq_picture.md sec. 10). Each stage is played in the port from its recipe's
+state. Pinned: the stage frames and the writes the records hold, that no frame's tables changed before its picture was
+done (`0 frames whose tables changed under the picture` never moves), and how many frames are unlike the one before. The
+quick check plays the race, entry 3 and the gate warp; the full one the other entries and the endings. A change of a
+stage's code or of its length moves the other counts: compare the pictures first (`--against` a build of main). That the
+reading comes after the frame's code is graded by the pictures against the cartridge (a planted fault of
+`attract-race-picture-native-vs-oracle`).
+
 ### seq-frames-between-entry3-with-its-art-past-the-edge / seq-frames-between-entry6-with-its-art-past-the-edge (`python tools/seq_between_art.py entry3|entry6`)
 
 The frames between (a mod) of the two sequence stages that draw their own art past the 256 columns: the Blackbird's

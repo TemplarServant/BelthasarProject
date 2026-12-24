@@ -475,7 +475,7 @@ static void hdmaInit(const CtSeqPicHdma ch[8], uint8_t en, Walk* w, CtSeqPicRead
     w[i].doTransfer = 1;
   }
 }
-static void hdmaRun(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, Walk* w, CtSeqPicRead rd, void* ctx, int line) {
+static void hdmaRun(CtFrameStageLines* out, const CtSeqPicHdma ch[8], uint8_t en, Walk* w, CtSeqPicRead rd, void* ctx, int line) {
   int any = 0, last = 0;
   for (int i = 0; i < 8; i++) if ((en >> i) & 1) { any = 1; if (!w[i].done) last = i; }
   if (!any) return;
@@ -486,7 +486,7 @@ static void hdmaRun(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, Walk* w, 
       uint8_t v = (ch[i].dmap & 0x40) ? rd(ctx, ((uint32_t)ch[i].indBank << 16) | w[i].size++)
                                       : rd(ctx, ((uint32_t)ch[i].aBank << 16) | w[i].table++);
       uint8_t b = (uint8_t)(ch[i].bAdr + kBOff[m][j]);
-      if (b < 0x40) CtSeqPicWrite(p, b, v, line);
+      if (b < 0x40) { const int k = out->n[line]++; out->reg[line][k] = b; out->val[line][k] = v; }
     }
   }
   for (int i = 0; i < 8; i++) {
@@ -506,6 +506,18 @@ static void hdmaRun(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, Walk* w, 
     }
   }
 }
+// The tables, read once: nothing after this reads the WRAM. HDMA cannot write it, so what one line's transfer hands out does not
+// depend on the lines before having been drawn.
+void CtSeqPicLinesFill(CtFrameStageLines* out, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRead rd, void* ctx) {
+  Walk w[8];
+  memset(w, 0, sizeof w); memset(out->n, 0, sizeof out->n);
+  hdmaInit(ch, en, w, rd, ctx);
+  for (int line = 0; line <= 224; line++) hdmaRun(out, ch, en, w, rd, ctx, line);
+}
+// One line's transfer, from the record.
+static void lineWrites(CtSeqPic* p, const CtFrameStageLines* t, int line) {
+  for (int k = 0; k < t->n[line]; k++) CtSeqPicWrite(p, t->reg[line][k], t->val[line][k], line);
+}
 
 // The record of a frame (the frames between, a mod): each line's registers as the line was drawn, and the sprites.
 CtSeqPicRec* g_seqPicRec = NULL;
@@ -519,21 +531,19 @@ static void regsPut(CtSeqPic* q, const CtSeqPicRecLine* g) {
   memcpy(q->vofs, g->vofs, sizeof q->vofs); memcpy(q->m7, g->m7, sizeof q->m7);
   memcpy(q->fix, g->fix, sizeof q->fix); q->mosaicStart = g->mosaicStart;
 }
-// The frame's walk, the stage's own side of it: the HDMA's init and first transfer, then per line its setup (the sprites
+// The frame's walk, the stage's own side of it: the HDMA's first transfer, then per line its setup (the sprites
 // evaluated) and registers, kept for the drawing (Ls, regs), and the transfer at its end. It leaves in p what the stage's code reads later (the sprite flags of STAT77, the OAM address, the
 // registers as the last transfer left them) and draws nothing.
-static void frameWalk(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRead rd, void* ctx, Line* Ls, CtSeqPicRecLine* regs) {
-  Walk w[8];
-  memset(w, 0, sizeof w);
+static void frameWalk(CtSeqPic* p, const CtFrameStageLines* t, Line* Ls, CtSeqPicRecLine* regs) {
   p->mosaicStart = 1;                                                  // (the frame's start: a vblank write counts from line 1)
   p->rangeOver = p->timeOver = 0;                                      // (and the sprite flags cleared: ppu.c handleFrameStart)
-  if (rd) { hdmaInit(ch, en, w, rd, ctx); hdmaRun(p, ch, en, w, rd, ctx, 0); }
+  if (t) lineWrites(p, t, 0);
   for (int line = 1; line <= 224; line++) {
     if (g_seqPicRec) recLine(p, &g_seqPicRec->line[line]);
     linePrep(p, &Ls[line], line);
     recLine(p, &regs[line]);
     if (g_seqPicArt && g_seqPicWideSide > 0) { int z = line; g_seqPicArt(p, -2, &z, 0, 0); }  // (the art sees the line's registers in order)
-    if (rd) hdmaRun(p, ch, en, w, rd, ctx, line);
+    if (t) lineWrites(p, t, line);
   }
   if (!(p->r[0x00] & 0x80)) { p->oamAdr = p->oamAdrWritten; p->oamInHigh = p->oamInHighWritten; p->oamSecond = 0; }   // the vblank
 }
@@ -572,7 +582,7 @@ static int everyCore(void) {
 #endif
 }
 
-void CtSeqPicFrame(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRead rd, void* ctx, uint8_t* rgb) {
+void CtSeqPicFrame(CtSeqPic* p, const CtFrameStageLines* t, uint8_t* rgb) {
   static Line Ls[225]; static CtSeqPicRecLine regs[225];
   if (g_seqPicArt && g_seqPicWideSide > 0) { int z = 0; g_seqPicArt(p, -1, &z, 0, 0); } // (the scene adjustments' art: a new frame, a mod)
   if (g_seqPicRec) {                                                   // (the frames between, a mod: what this frame drew from)
@@ -581,7 +591,7 @@ void CtSeqPicFrame(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t en, CtSeqPicRe
     rc->skipModes = g_seqPicWideSkipModes; rc->subTexture = g_seqPicWideSubTexture; rc->art = g_seqPicWideSide > 0 ? g_seqPicArt : NULL;
     memcpy(rc->oam, p->oam, sizeof p->oam); memcpy(rc->highOam, p->highOam, sizeof p->highOam);
   }
-  frameWalk(p, ch, en, rd, ctx, Ls, regs);
+  frameWalk(p, t, Ls, regs);
   const int sides = g_seqPicWideSide > 0 && g_seqPicWideOut;
   if (rgb || sides || g_seqPicTallOut)
     linesDraw(p, Ls, regs, rgb, sides && rgb ? everyCore() : 1);       // (every core for the widescreen's picture, a mod)
@@ -809,6 +819,33 @@ static uint8_t stageRead(void* ctx, uint32_t adr) {
   uint8_t bank = (uint8_t)(adr >> 16);
   return w[(((uint32_t)bank & 1) << 16) | (adr & 0xFFFF)];
 }
+// CT_STAGELINES=1: how many frames were drawn from records the tables no longer give once the picture is done (somebody wrote
+// them meanwhile: the moment of the reading would matter), and how many from other records than the frame before (what reading
+// them a frame early would get wrong).
+static int linesSame(const CtFrameStageLines* a, const CtFrameStageLines* b) {
+  if (memcmp(a->n, b->n, sizeof a->n)) return 0;
+  for (int y = 0; y <= 224; y++) if (memcmp(a->reg[y], b->reg[y], a->n[y]) || memcmp(a->val[y], b->val[y], a->n[y])) return 0;
+  return 1;
+}
+static long ckFrames, ckLate, ckMoved, ckWrites; static int ckMost;
+static void linesTotals(void) {
+  printf("stagelines: %ld frames, %ld writes (%d on a line at most), %ld frames whose tables changed under the picture, %ld unlike the frame before\n",
+         ckFrames, ckWrites, ckMost, ckLate, ckMoved);
+}
+static int linesCheckOn(void) {
+  static int on = -1;
+  if (on < 0) { on = getenv("CT_STAGELINES") != NULL; if (on) atexit(linesTotals); }
+  return on;
+}
+static void linesCheck(const CtSeqStagePic* sp, const uint8_t* w) {
+  static CtFrameStageLines now, last;
+  CtSeqPicLinesFill(&now, sp->ch, sp->hdmaen, stageRead, (void*)w);
+  ckFrames++; ckLate += !linesSame(&now, &sp->lines); ckMoved += !linesSame(&last, &sp->lines);
+  for (int y = 0; y <= 224; y++) { ckWrites += sp->lines.n[y]; if (sp->lines.n[y] > ckMost) ckMost = sp->lines.n[y]; }
+  last = sp->lines;
+}
 void CtSeqStagePicFrame(CtSeqStagePic* sp, const uint8_t* w, uint8_t* rgb) {
-  CtSeqPicFrame(&sp->p, sp->ch, sp->hdmaen, stageRead, (void*)w, rgb);
+  CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);
+  CtSeqPicFrame(&sp->p, &sp->lines, rgb);
+  if (linesCheckOn()) linesCheck(sp, w);
 }
