@@ -186,9 +186,9 @@ int CtMenuSaveLoadPlus(const unsigned char* sram, long sramLen, int slot, unsign
     if (wram[BR_INVENTORY_ID + i] && (CtMenuItemFlags(rom, romLen, wram[BR_INVENTORY_ID + i]) & PLUS_ITEM_STORY))
       wram[BR_INVENTORY_ID + i] = wram[BR_INVENTORY_COUNT + i] = 0;
   glb[B7_NEW_GAME_PLUS] = PLUS_MARK;                  // FBB9-FBBB
-  wram[0x0000] = 0xFF; wram[0x0001] = 0x2C;           // FB8C ran $00 (FB21's word) down past 0
-  wram[0x0004] = 0xFF; wram[0x0005] = 0x00;           // FB88, the same of $04
-  wram[0x0016] = wram[0x0017] = 0x00; wram[0x0018] = 0xCC;   // FB59-FB6B: the last sheet's address, CC:0000
+  wram[MR_PLUS_CHARACTER] = 0xFF; wram[MR_PLUS_CHARACTER + 1] = 0x2C;   // FB8C ran it down past 0
+  wram[MR_PLUS_PIECE] = 0xFF; wram[MR_PLUS_PIECE + 1] = 0x00;           // FB88, the same
+  wram[MR_PLUS_SHEET_PTR] = wram[MR_PLUS_SHEET_PTR + 1] = 0x00; wram[MR_PLUS_SHEET_PTR + 2] = 0xCC;   // the last sheet's
   return 1;
 }
 

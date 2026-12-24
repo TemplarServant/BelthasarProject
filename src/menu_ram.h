@@ -7,6 +7,9 @@
 #define CT_MENU_RAM_H
 
 enum {
+  MR_PLUS_CHARACTER           = 0x0000,   // New Game +'s counter of characters, 6 down to 0 (FF/FB4B `STA $00`, FF/FB8C `DEC $00`); its high byte keeps the last copy's address (FF/FB21)
+  MR_PLUS_PIECE               = 0x0004,   // New Game +'s counter of worn pieces (FF/FB62 `STA $04`, a word; FF/FB88 `DEC $04`, a byte)
+  MR_PLUS_SHEET_PTR           = 0x0016,   // New Game +'s long pointer into the first sheets, CC:0000 + $50 a character (FF/FB59-FB6B)
   MR_ERA_WIDTH                = 0x0026,   // the save summary's era line: the width in pixels of the name drawn last (C2/D3E2 `LDA $0234 / STA $26`), 0 = none, no cells (C2/D3E7); the other screens keep their own scratch in the byte
   MR_ZERO_WORD                = 0x0051,   // the menu's zero word $51/$52: STZ $51 with 16-bit A at the menu's open (C2/80FF; the only other store is STZ at C2/F419), read as a constant 0 by `LDX $51` / `LDY $51` / `LDA $51` all over bank C2 (C2/C1CC the button row's scan start, FF/F741 the wave table's Y, C2/A0EA, C2/D259)
   MR_CURSOR_CELL              = 0x0054,   // the menu's cursor cell, the node the hand is on: stepped by the mover C2/E9E2 (C2/EA48 STA $54), set by the screens (C2/C650 STX $54 the Form entry, C2/C0AE, C2/D4C0); C2/BFD8 copies it to $0417; bit 7 is the mover's cross-page flag (C2/EA4C TRB $54)
