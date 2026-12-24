@@ -34,6 +34,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import button_map_cmp as B  # noqa: E402  (the drive, on both sides)
+from ctlib import lake  # noqa: E402  (a state's VRAM)
 
 FIELD = [(0x0407, 1), (0x0400, 3), (0x0119, 1), (0x0111, 1), (0x011F, 1), (0x0126, 1), (0x0134, 2), (0x0150, 2), (0x0153, 1),
          (0x0158, 2), (0x01F8, 1), (0x00F0, 1), (0x1800, 8), (0x1880, 8), (0x1E00, 2)]
@@ -60,7 +61,7 @@ POKES = {'demo': '400:CD27=20', 'victory': '600:6130=01',    # a demo fight's fl
          'side2': '219:2989=90', 'nobody2': '219:2989=90', 'tap2': '219:2989=90'}   # the windows at the top (bit 1 of $2989, before CF/FB7D reads it)
 
 held = lambda key, n=100: [('confirm', 8), ('-', 200), (key, n), ('-', 160 - n)]
-ARMED = (300, 340)                                          # (the windows are up)
+ARMED = (276, 279, 280, 282, 288, 292, 293, 294, 300, 340)   # (the windows come up from f279)
 
 # place: {drive: (state, presses, watched, first frame, pictures)}
 PLACES = {
@@ -116,8 +117,10 @@ def sound(path):
 def one(place, name, verbose):
     src, presses, watch, first, shots = PLACES[place][name]
     lag, tag = (1 if place == 'fight' else 2), 'pause_%s_%s' % (place, name)
-    c, p, _, end = B.drive('state', src, presses, watch, B.MAPS['factory'], tag, sorted({f + d for f in shots for d in (0, lag)}),
-                         ({'PEEK_POKE_AT': POKES[name]}, {'CT_POKEWRAM_LIST': POKES[name]}) if name in POKES else ({}, {}))
+    more = ({'PEEK_POKE_AT': POKES[name]}, {'CT_POKEWRAM_LIST': POKES[name]}) if name in POKES else ({}, {})
+    if place == 'fight' and shots:                          # (the VRAM too: the fight's figures are drawn from it, battle_sim.py vram=1)
+        more[1].update(lake.seed_vram_env(os.path.join(B.ROOT, src[0]), os.path.join(B.OUT, tag + '.vram')))
+    c, p, _, end = B.drive('state', src, presses, watch, B.MAPS['factory'], tag, sorted({f + d for f in shots for d in (0, lag)}), more)
     s = 'start-pause: %s %s: ' % (place, name)
     if end - 1 not in c or end - 1 not in p:
         return s + 'NO DATA (cartridge %d frames, port %d)' % (len(c), len(p))
