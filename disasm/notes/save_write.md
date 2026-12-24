@@ -248,6 +248,10 @@ including the `0x834..0x9FF` tail the pack never fills. On a real cart that tail
 
 ### 1.7 The signature
 
+The Save screen's "No data" and its question before writing are FF/F9C4's word too (`$0D49`, C2/D168-D17F): signature and checksum.
+The leader's bit 7 (C2/D1C9 `BMI`) only skips his name and level. Read off the listing 2026-12-24; the port emptied such a slot
+and wrote over it unasked, and asked on a slot whose checksum did not hold.
+
 **`$E41B`**, a 16-bit word, at **`$30:7FF8 + (slot&3)*2`**. Written at `FA5C/FA5F`, read back by the
 validity test `FF/F9D8 LDA $7FF8,X / CMP #E41B`. On the real cart:
 
@@ -716,6 +720,10 @@ as an item, which stays there; 66 (from 0.36.0) cleared a whole flag byte.
 New Game + (`FF/FAED`, new_game_plus.md) copies the sheets too, so the wrong numbers went on into the new game (measured in loc 002: 2
 bytes for Frog's, 9 for the Blackbird's). There the Numbers rule alone runs, on a copy of the battery and before `FF/FAED`, which works the
 new game's gear out on the sheets; `CtMenuSaveLoadPlus` stays the ROM's. The story starts over and the Masamune is not carried.
+
+The Load screen can load any slot, a save or not (boot_loader.md sec. 5, A with a direction). Only a whole save is repaired: its
+checksum holds, and its signature is E41B or what the list's erase leaves of it (C2/E8B7 writes the low byte alone). Every version
+that did the damage wrote both. A slot cut short as it was written, or never used, loads as it is.
 
 The order matters: the wrong number is the only trace of the lost sword. Measured before it was written (2026-12-24): none of 160 distinct
 battery saves, 196 leg end states and 31,579 frames of 30 legs where the game could be saved meets a condition. The return's

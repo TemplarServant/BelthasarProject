@@ -63,8 +63,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   story again with that save's levels, techs, items, names and gold, as on the cartridge. A battery brought from another
   emulator with a finished game has it too.
 - On the Load screen, A pressed together with Up or Down takes the row next to the hand, as on the cartridge: beside an empty slot
-  it loaded a save the hand was not on. A save erased there and picked this way loads. On New Game +'s question it can start a plain
-  new game, as on the cartridge.
+  it loaded a save the hand was not on. A save erased there and picked this way loads, and so does a slot no save was ever
+  in, with whatever it holds: an empty room, the title, or a black screen the game does not come back from. The saves are not
+  touched. On New Game +'s question it can start a plain new game, as on the cartridge.
+- The Save screen tells a used slot from an empty one as the cartridge does, by its signature and its checksum.
 - On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
   another window colour.
 

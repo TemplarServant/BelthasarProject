@@ -241,24 +241,13 @@ int CtMenuSaveSlot(const CtMenuHost* h, int slot, CtMenuSaveSummary* out) {
   if (out) memset(out, 0, sizeof *out);
   if (!h || slot < 0 || slot >= CT_MENU_SAVE_SLOTS) return 0;
   const uint8_t* sr = h->sram;
-  // No SRAM image -> no valid save; the signature read is the FF/F9C4 gate.
   if (!sr || h->sramLen < 0x2000) return 0;
-  // The ROM reads $30:7FF8, but the cart has 8 KB of SRAM, so bank $30's addresses wrap every 0x2000 and $7FF8 lands
-  // at 0x1FF8. Mask to the image given.
-  size_t mask = (size_t)h->sramLen - 1;                             // 8 KB image -> 0x1FFF
-  size_t sigOff = (0x7FF8u + (size_t)(slot & 3) * 2) & mask;        // FF/F9D8: $30:7FF8 + (slot&3)*2
-  int sig = sr[sigOff] | (sr[sigOff + 1] << 8);
-  if (sig != 0xE41B) return 0;                                      // bad signature -> empty (0x8080)
-  // Not checked here: the FF/FBE7 checksum (the summary view gates on the signature; CtMenuSaveSlotValid is the full
-  // gate).
+  // C2/D168-D17F: $0D49, FF/F9C4's word alone. The leader's bit 7 (no one stands there) does not empty a slot: C2/D1C9
+  // `BMI` skips his name and level and goes on to the next.
+  if (!CtMenuSaveSlotValid(sr, h->sramLen, slot)) return 0;
   size_t base = CT_SAVE_SLOT_BASE[slot];             // the ROM's table (FF/FBE1)
-  int leader = sr[base + 0x0580];                                  // C2/D1C1 $30:0580 = party slot0 (leader)
-  if (leader & 0x80) return 0;                                     // empty leader -> treat slot as empty
   if (out) {
     out->used     = 1;
-    out->leaderId = leader & 7;
-    out->lv       = sr[base + 0x0200 + (size_t)(leader & 7) * 0x50 + 0x12]; // C2/D1D3 sheet base +0x0200,
-                                                                   //   C2/D1DD +0x12 = level
     // Gold is the 24-bit value at +0x05E0, the head of the 10-byte block C2/D238 MVNs (+0x059C is the save number).
     out->gold     = sr[base + 0x05E0] | (sr[base + 0x05E1] << 8) | (sr[base + 0x05E2] << 16);
     out->saveNo   = sr[base + 0x059C] | (sr[base + 0x059D] << 8);  // C2/D21B, capped at 999

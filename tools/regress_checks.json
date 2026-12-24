@@ -43102,9 +43102,9 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "&& !CtMenuSaveSlotSums(fieldSram(), CT_SRAM_BYTES, moved)) aNew = 0;",
-          "replace": "&& !CtMenuSaveSlotValid(fieldSram(), CT_SRAM_BYTES, moved)) aNew = 0;   /* MUT */",
-          "why": "the erased save does not load: its signature asked for as well as its checksum"
+          "find": "    fieldLoaderPick(fm, &lh, was, moved);\n",
+          "replace": "    if (moved > 2 || CtMenuSaveSlotValid(fieldSram(), CT_SRAM_BYTES, moved)) fieldLoaderPick(fm, &lh, was, moved);   /* MUT */\n",
+          "why": "the erased save does not load: the slot is asked to be a save"
         },
         {
           "file": "src/field_menu.c",
@@ -76169,6 +76169,59 @@
       ]
     },
     {
+      "name": "save-repair-only-whole-saves",
+      "argv": [
+        "python",
+        "tools/save_repair.py",
+        "slots"
+      ],
+      "inputs": [
+        "saves/public/fantasyanime/ctsave01-kidnapping.srm",
+        "saves/public/fantasyanime/ctsave09-epoch.srm",
+        "saves/public/technoplaza/ct-state16.srm",
+        "saves/public/zophar/chrono-6.srm",
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "save-repair: a save the list erased: repaired, from the list and from New Game +",
+        "save-repair: its checksum wrong: left as it is, from the list and from New Game +",
+        "save-repair: its signature another: left as it is, from the list and from New Game +",
+        "save-repair: never a save: left as it is, from the list and from New Game +"
+      ],
+      "pin": [
+        "^save-repair: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/field_state.c",
+          "find": "  return saveRepairOn() && CtMenuSaveSlotSums(fieldSram(), CT_SRAM_BYTES, slot) &&\n",
+          "replace": "  return saveRepairOn() &&\n",
+          "why": "a slot whose checksum does not hold is repaired: not what the cartridge loads"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": " && (sig[0] == 0x1B || sig[0] == slot * 2);",
+          "replace": " && sig[0] == 0x1B;",
+          "why": "a damaged save the list erased is loaded without its repair"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "         sig[1] == 0xE4 && (",
+          "replace": "         (sig[1] || 1) && (sig[0] == 0x60 || ",
+          "why": "bytes that no save signed are repaired"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "  if (!saveRepairSlot(slot)) return fieldSram();\n",
+          "replace": "  if (!saveRepairOn()) return fieldSram();\n",
+          "why": "the same from New Game +'s question"
+        }
+      ],
+      "notes": "A with a direction loads the next slot whatever it holds (FF/FAA3 checks nothing), so the repair asks what the ROM's load does not: the checksum, and the signature every version wrote or what the list's own erase leaves of it (C2/E8B7). disasm/notes/save_write.md, Repair."
+    },
+    {
       "name": "save-repair-rules",
       "argv": [
         "python",
@@ -76325,7 +76378,7 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "      if (n) fieldSaveRepair(fm->s7);                  // (not the ROM's: save_repair.h)\n",
+          "find": "      if (n) fieldSaveRepair(fm->ldrCur, fm->s7);      // (not the ROM's: save_repair.h)\n",
           "replace": "",
           "why": "the Load screen does not repair"
         },

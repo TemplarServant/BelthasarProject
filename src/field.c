@@ -3640,6 +3640,9 @@ int main(int argc, char** argv) {
       else if (scr->level <= 0) memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
       else if (scr->level < 15)
         for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) fm->fb[i] = (uint8_t)(fm->fb[i] * scr->level / 15);
+      if (fm->haltColour)                                       // C0/2E1E: no layer on, `$2100` = 0F
+        for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) {
+          const int v = fm->haltColour >> (i % 3 * 5) & 31; fm->fb[i] = (uint8_t)(v << 3 | v >> 2); }
     }
     // ...and C0/2824's end on the frame $0119 reaches 0F: C0/2842 `STZ $1E`, C0/2844 `STZ $0407`, the RTS back into
     // the main loop -- the same completion the menu block runs for the overworld's return (its phase-3 branch).

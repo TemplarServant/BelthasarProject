@@ -1157,6 +1157,10 @@ int CtMenuEquipCandidates(const uint8_t* mem, int gearSlot, int charId, uint8_t*
   return n;
 }
 
+// $7C00,X and $7B00,X: C2/98B7-9967 builds them for the ids there are ($7C00 to 93, $7B00 to F1). Past those the pages hold
+// the menu open's zeros, which a sheet of a slot no save was ever in can ask for.
+static int eqPower(int id) { return id < 0x94 ? ctEqPower[id] : 0; }
+static int eqBonus(int id) { return id < 0xF2 ? ctEqBonusIdx[id] : 0; }
 void CtMenuRecalcDerived(const uint8_t* sheet, uint8_t* out11) {        // C2/916E + the C2/9137 tail
   if (!sheet || !out11) return;
   int bon[7] = { 0, 0, 0, 0, 0, 0, 0 }, wpnPow = 0, defSum = 0;
@@ -1169,9 +1173,9 @@ void CtMenuRecalcDerived(const uint8_t* sheet, uint8_t* out11) {        // C2/91
       int add = (id == 0xA1) ? (hpMax >> 1) : (id == 0xA0) ? (hpMax >> 2) : 0;
       hpMax += add; if (hpMax > 999) hpMax = 999;
       if (curHP > hpMax) curHP = hpMax;
-    } else if (pass == 0) wpnPow = ctEqPower[id];                       // C2/9276
-    else                  defSum += ctEqPower[id];                      // C2/9281 / C2/9286
-    int b = ctEqBonusIdx[id];                                           // C2/92C4: the bonus-set index
+    } else if (pass == 0) wpnPow = eqPower(id);                         // C2/9276
+    else                  defSum += eqPower(id);                        // C2/9281 / C2/9286
+    int b = eqBonus(id);                                                // C2/92C4: the bonus-set index
     if (b) {
       unsigned w = ctEqBonusSet[b] & 0xFFFE;
       int mask = w & 0xFF, amt = (int)(w >> 8);

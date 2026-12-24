@@ -676,8 +676,8 @@ static int menuArrowCell(const FieldMain* fm, int uHeld, int dHeld, int cell) {
 }
 
 // A on the list or on New Game +'s question (C2/E647, C2/E6C5): it takes `row`, $54 as the frame's own direction left it --
-// a save the list has erased as well, for C2/E743, which walks the hand off an empty row, has not run: `was` is the row
-// still lit. boot_loader.md sec. 5.
+// whatever the slot holds, for C2/E743, which walks the hand off an empty row, has not run and FF/FAA3 checks nothing: an
+// erased save, one cut short as it was written, the bytes of a slot never used. `was` is the row still lit. boot_loader.md sec. 5.
 static void fieldLoaderPick(FieldMain* fm, const CtMenuHost* lh, int was, int row) {
   CtMenuLoaderPlus* p = &fm->ldrPlus;
   fm->ldrCur = row;
@@ -692,7 +692,7 @@ static void fieldLoaderPick(FieldMain* fm, const CtMenuHost* lh, int was, int ro
       if (fm->selftest) printf("loader: NEW GAME + from slot %d (FF/FAED), $7F01CF=%02X\n", fm->ldrCur, fm->glb[B7_NEW_GAME_PLUS]);
     } else {
       int n = CtMenuSaveLoad(fieldSram(), CT_SRAM_BYTES, fm->ldrCur, fm->s7);   // E657 JSL $FF:FAA3
-      if (n) fieldSaveRepair(fm->s7);                  // (not the ROM's: save_repair.h)
+      if (n) fieldSaveRepair(fm->ldrCur, fm->s7);      // (not the ROM's: save_repair.h)
       fm->ldrPendSlot = fm->ldrCur;
       if (fm->selftest) printf("loader: LOAD slot %d -> %d bytes unpacked (FF/FAA3), loc=%03X\n",
                                fm->ldrCur, n, fm->s7[MR_FIELD_LOCATION] | (fm->s7[MR_FIELD_LOCATION + 1] << 8));
@@ -747,8 +747,6 @@ static void fieldLoaderInput(FieldMain* fm, int dir1, int nav, int aNew, int bNe
   // (on the question's first call with no press: the top row is off). The list has no B arm (C2/E635/E638 test A alone).
   int was = fm->ldrCur;                                //   E9E7 `STA $81` snapshots the row first
   int moved = dir1 >= 2 ? CtMenuLoaderNeighbour(was, dir1) : was;
-  if (aNew && moved < CT_MENU_SAVE_SLOTS && !CtMenuSaveSlotSums(fieldSram(), CT_SRAM_BYTES, moved)) aNew = 0;   // (not the
-                                                       //   ROM's: it loads a slot no save was ever in; boot_loader.md sec. 5)
   if (aNew) {                                          // C2/E638 BMI, C2/E6B4 BMI: A, before C2/E743
     fieldLoaderPick(fm, &lh, was, moved);
     return;
@@ -2153,8 +2151,8 @@ void fieldMenuSaveInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
         printf("menusfx-menu: save-jingle -> cmd=%02X id=%02X pan=%02X posted, $0D76=%d (C2/CF37)\n",
                jc, ji, jp, jt);
       // Then the save: C2/CF4A `LDX $79 / LDA #FF / STA $0D49,X` marks the slot occupied and C2/CF51
-      // `JSL $FF:F9FB` packs it into SRAM. The port's slot list reads occupancy back through the
-      // signature (the FF/F9C4 gate C2/D171 uses), so the $0D49 mark is not needed.
+      // `JSL $FF:F9FB` packs it into SRAM. The port's slot list reads occupancy back through FF/F9C4's
+      // test (C2/D171's), so the $0D49 mark is not needed.
       memcpy(fm->menuSaveShowSram, fieldSram(), sizeof fm->menuSaveShowSram);   // the picture before the write
       fm->menuSaveRowsHold = 2; fm->menuSavePanelHold = 3;
       int ok = CtMenuSaveWrite(fieldSram(), CT_SRAM_BYTES, fm->menuSaveCur,

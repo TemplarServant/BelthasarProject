@@ -584,9 +584,7 @@ void CtMenuAtbSelFill(const CtMenuHost* h, int row, CtFrameAtbSel* f);         /
 void CtMenuDrawName(const CtMenuHost* h, uint8_t* fb, const CtFrameNaming* f);       // the naming screen (menu_name_pic.c)
 void CtMenuDrawAtbSel(const CtMenuHost* h, uint8_t* fb, const CtFrameAtbSel* f);   // from the part alone
 typedef struct CtMenuSaveSummary {
-  int used;      // 1 = valid save present (FF/F9C4 signature $E41B), 0 = empty / no-data
-  int leaderId;  // party leader char id (save-file $+0x0580, bit7 = empty slot)
-  int lv;        // leader level (save-file char sheet $+0x0200 + id*0x50, +0x12)
+  int used;      // 1 = a save is there (FF/F9C4: its signature $E41B and its checksum), 0 = "No data"
   int locId;     // location / area id (save-file $+0x05F3 & 0x1FF)
   int gold;      // gold, 24-bit at save-file $+0x05E0 (head of the 10-byte block C2/D238 MVNs); C2/D24E may zero it
   int saveNo;    // the save number at $+0x059C (word, capped at 999 by C2/D21B), the screen's "Save # n"
