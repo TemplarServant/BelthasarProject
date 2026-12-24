@@ -948,34 +948,27 @@ static int battleFxSubArena(int TM, int TS, int TMW, int TSW, int cgwsel, int cg
 static int battleFxSubObjOnly(int TS, int TSW, int cgwsel, int cgadsub, const uint8_t* ws) {
   return (cgwsel & 0x02) && (TS & 0x1F) == 0x10 && !(cgadsub & 0x3B) && !((TSW & 0x10) && (ws[2] & 0x0A));
 }
-// One row's pixels `d` (its arena layers `cv`) under the row's registers (R = what the HDMA left for its line). It reads nothing
-// of another row's pixels and writes what it marks at its own line only: the rows are drawn on every core. `past`: a line of a
-// taller picture past the screen's, `line` the line it would be.
-typedef struct { int TM, TS, TMW, TSW, cgwsel, cgadsub, fixR, fixG, fixB, hs3, vs3; uint8_t reg[0x40]; } BtFxRegs;
-static void btFxRowPixels(uint8_t* d, int W, const uint8_t* cv, const CtBattleHost* h, int x0, int wide, int line, const BtFxRegs* R, int past) {
+// A line under its registers (R = what the HDMA left for it): what decides its pixels, and which of its columns' it shares. It
+// reads nothing of another line's pixels and marks its own line only: the lines are drawn on every core. `past`: a line of a
+// taller picture past the screen's, `line` the line it would be. 0 = no math, no BG3, no window on it: the arena stands.
+typedef struct BtFxRegs { int TM, TS, TMW, TSW, cgwsel, cgadsub, fixR, fixG, fixB, hs3, vs3; uint8_t reg[0x40]; } BtFxRegs;
+static int btFxLineOf(CtBattleFxLine* c, const CtBattleHost* h, int W, int x0, int wide, int line, const BtFxRegs* R, int past) {
     const uint8_t* ws = h->fxWinSel;
     const int TM = R->TM, TS = R->TS, TMW = R->TMW, TSW = R->TSW, cgwsel = R->cgwsel, cgadsub = R->cgadsub;
-    const int fixR = R->fixR, fixG = R->fixG, fixB = R->fixB, hs3 = R->hs3, vs3 = R->vs3; const uint8_t* reg = R->reg;
-    int bg3Main = (TM & 0x04) != 0, addSub = (cgwsel & 0x02) != 0;
-    int subRest = battleFxSubRest(TM, TS, TMW, TSW, cgwsel, cgadsub, ws);
-    int subObj = battleFxSubObjOnly(TS, TSW, cgwsel, cgadsub, ws);   // the sub screen is the sprites alone (below)
-    int subArena = battleFxSubArena(TM, TS, TMW, TSW, cgwsel, cgadsub, ws);   // ...or the arena alone
-    int subMore = battleFxSubMore(TM, TS, TMW, TSW, cgwsel, cgadsub, ws);     // ...or the main screen's and one more BG
+    const int hs3 = R->hs3, vs3 = R->vs3; const uint8_t* reg = R->reg;
+    int bg3Main = (TM & 0x04) != 0;
+    c->subRest = battleFxSubRest(TM, TS, TMW, TSW, cgwsel, cgadsub, ws);
+    c->subObj = battleFxSubObjOnly(TS, TSW, cgwsel, cgadsub, ws);   // the sub screen is the sprites alone (below)
+    c->subArena = battleFxSubArena(TM, TS, TMW, TSW, cgwsel, cgadsub, ws);   // ...or the arena alone
+    c->subMore = battleFxSubMore(TM, TS, TMW, TSW, cgwsel, cgadsub, ws);     // ...or the main screen's and one more BG
     // ...the arena's layers the main screen carries (`TM & 3`), every one of them behind a window (its TMW bit and an
     // enable in W12SEL): where they are all inside, the pixel is the backdrop's. battle_effect_orbit.md, source notes.
     const int tmA = TM & 0x03;
     const int arenaWin = tmA && (!(tmA & 1) || ((TMW & 1) && (ws[0] & 0x0A))) && (!(tmA & 2) || ((TMW & 2) && (ws[0] & 0xA0)));
     const int oneWin = tmA == 3 && !arenaWin && (((TMW & 1) && (ws[0] & 0x0A)) || ((TMW & 2) && (ws[0] & 0xA0)))
                        && gBattleFxAlone[((TMW & 1) && (ws[0] & 0x0A)) ? 1 : 0];
-    if (!(cgadsub & 0x3F) && !bg3Main && !arenaWin && !oneWin) return;   // no math, no BG3, no window on this line: the arena stands
-    int sub3 = (TS & 0x04) != 0, win3M = (TMW & 0x04) != 0, win3S = (TSW & 0x04) != 0;
-    int half = (cgadsub & 0x40) != 0, subtract = (cgadsub & 0x80) != 0;
-    int clip = (cgwsel >> 6) & 3, prevent = (cgwsel >> 4) & 3;
-    int big3 = (reg[0x05] & 0x40) != 0;
-    int bg3Top = (reg[0x05] & 0x07) == 1 && (reg[0x05] & 0x08);    // ppu.c actMode 8: BG3's priority tiles ahead of everything
-    int w1l = reg[0x26], w1r = reg[0x27], w2l = reg[0x28], w2r = reg[0x29];
-    int e31 = (ws[1] >> 1) & 1, i31 = ws[1] & 1, e32 = (ws[1] >> 3) & 1, i32 = (ws[1] >> 2) & 1, l3 = (ws[3] >> 4) & 3;
-    int e51 = (ws[2] >> 5) & 1, i51 = (ws[2] >> 4) & 1, e52 = (ws[2] >> 7) & 1, i52 = (ws[2] >> 6) & 1, l5 = (ws[4] >> 2) & 3;
+    if (!(cgadsub & 0x3F) && !bg3Main && !arenaWin && !oneWin) return 0;
+    const int sub3 = (TS & 0x04) != 0, big3 = (reg[0x05] & 0x40) != 0;
     // The widescreen's sides (a mod): an effect that fills only the view's 256 columns of BG3's map (the Flare's fire:
     // 16-pixel tiles, a 512-wide map, its other half blank) has nothing of its own beside the view. On such a line the
     // sides go on with the view's own columns mirrored at its edges, so the layer has no seam there; a line with BG3
@@ -999,35 +992,63 @@ static void btFxRowPixels(uint8_t* d, int W, const uint8_t* cv, const CtBattleHo
         if ((xs < 0 || xs > 255) && battleFxBg3Pixel(h, xs, ly + 1, reg[0x09], hs3, vs3, big3)) mir3 = 0;
       }
     }
-    for (int x = 0; x < W; x++, d += 3) {
-      const int xs = x - x0, xw = xs < 0 ? 0 : xs > 255 ? 255 : xs;   // (the view's column; its nearest, for a window)
-      const int xb = !mir3 ? xs : xs < 0 ? (-1 - xs) & 0xFF : xs > 255 ? (511 - xs) & 0xFF : xs;   // (BG3's column: mirrored beside the view)
+    c->h = h; c->R = R; c->W = W; c->x0 = x0; c->wide = wide; c->line = line; c->arenaWin = arenaWin; c->oneWin = oneWin;
+    c->ly = ly; c->once = once; c->mir3 = mir3; c->marks = !wide && W <= 256 && line < 256;
+    return 1;
+}
+// The 8 bits of a channel whose math came to v (-62..124), whole or halved, clamped to 5 bits: s_actOut[v + ACT_ZERO(halved)].
+#define ACT_ZERO(half) (64 + 192 * (half))
+static uint8_t s_actOut[2 * 192];
+static void btFxOutMake(void) {
+  for (int i = 0; i < 2 * 192; i++) { int v = (i % 192 - 64) >> (i / 192); v = v < 0 ? 0 : v > 31 ? 31 : v; s_actOut[i] = (uint8_t)(v << 3 | v >> 2); }
+}
+// What the line does to a pixel of column x whose arena layer is `layer` (0 BG1, 1 BG2, 2 BG3, 5 the backdrop), whatever the
+// arena's colour there: s_actOut[mul * arena + add], 5 bits a channel; and what it marks (the view's).
+static void btFxAct(const CtBattleFxLine* c, int x, int layer, CtBattleFxAct* o) {
+    const CtBattleHost* h = c->h; const BtFxRegs* R = c->R; const uint8_t* ws = h->fxWinSel; const uint8_t* reg = R->reg;
+    const int TM = R->TM, TS = R->TS, TMW = R->TMW, TSW = R->TSW, cgwsel = R->cgwsel, cgadsub = R->cgadsub, wide = c->wide, line = c->line, ly = c->ly;
+    const int fixR = R->fixR, fixG = R->fixG, fixB = R->fixB, hs3 = R->hs3, vs3 = R->vs3, tmA = TM & 0x03;
+    const int subRest = c->subRest, subObj = c->subObj, subArena = c->subArena, subMore = c->subMore, once = c->once;
+    int bg3Main = (TM & 0x04) != 0, addSub = (cgwsel & 0x02) != 0;
+    int sub3 = (TS & 0x04) != 0, win3M = (TMW & 0x04) != 0, win3S = (TSW & 0x04) != 0;
+    int half = (cgadsub & 0x40) != 0, subtract = (cgadsub & 0x80) != 0;
+    int clip = (cgwsel >> 6) & 3, prevent = (cgwsel >> 4) & 3;
+    int big3 = (reg[0x05] & 0x40) != 0;
+    int bg3Top = (reg[0x05] & 0x07) == 1 && (reg[0x05] & 0x08);    // ppu.c actMode 8: BG3's priority tiles ahead of everything
+    int w1l = reg[0x26], w1r = reg[0x27], w2l = reg[0x28], w2r = reg[0x29];
+    int e31 = (ws[1] >> 1) & 1, i31 = ws[1] & 1, e32 = (ws[1] >> 3) & 1, i32 = (ws[1] >> 2) & 1, l3 = (ws[3] >> 4) & 3;
+    int e51 = (ws[2] >> 5) & 1, i51 = (ws[2] >> 4) & 1, e52 = (ws[2] >> 7) & 1, i52 = (ws[2] >> 6) & 1, l5 = (ws[4] >> 2) & 3;
+    const int back = layer > 1;                                    // (no pixel of BG1's or BG2's there)
+    int mul = 1, r = 0, g = 0, b = 0, shift = 0;                   // the pixel: mul times the arena's own, and r g b
+    #define BT_FX_MATH(m, R_, G_, B_, H_) { shift = H_; if (subtract) { mul -= m; r -= R_; g -= G_; b -= B_; } else { mul += m; r += R_; g += G_; b += B_; } }
+    #define BT_FX_PENDING() ((uint32_t)r | (uint32_t)g << 5 | (uint32_t)b << 10 | (uint32_t)subtract << 15 | (uint32_t)half << 16 \
+                             | (uint32_t)fixR << 17 | (uint32_t)fixG << 22 | (uint32_t)fixB << 27)
+    memset(o, 0, sizeof *o);
+      const int xs = x - c->x0, xw = xs < 0 ? 0 : xs > 255 ? 255 : xs;   // (the view's column; its nearest, for a window)
+      const int xb = !c->mir3 ? xs : xs < 0 ? (-1 - xs) & 0xFF : xs > 255 ? (511 - xs) & 0xFF : xs;   // (BG3's column: mirrored beside the view)
       const int far3 = xs < -once || xs >= 256 + once;
-      int layer = (cv[x] & 1) ? 0 : (cv[x] & 2) ? 1 : (cv[x] & 4) ? 2 : 5;   // ppu_getPixel's returned layer
-      int r = d[0] >> 3, g = d[1] >> 3, b = d[2] >> 3;
-      const int ar = r, ag = g, ab = b;                            // (the arena's own pixel: the sides' sub screen below)
       int w3 = -1, px3 = -1, front = 0, low3 = 0, r3 = 0, g3 = 0, b3 = 0;
       // The arena's own layers through the windows (ppu_getPixel: TMW with W12SEL's enables, WBGLOG combining): both taken
       // away -> the backdrop's pixel; one of the two alone -> inside its window the other layer's own
       // (CtBattleFxLayerAlone) or the backdrop's. battle_effect_orbit.md, "one arena layer behind a window".
-      if (layer < 2 && oneWin && !wide && xs >= 0 && xs < 256 && line < 256) {
+      if (layer < 2 && c->oneWin && !wide && xs >= 0 && xs < 256 && line < 256) {
         const int wl = ((TMW & 1) && (ws[0] & 0x0A)) ? 1 : 2;      // the layer its window takes away
         const int in = wl == 1 ? battleFxWinState((ws[0] >> 1) & 1, ws[0] & 1, (ws[0] >> 3) & 1, (ws[0] >> 2) & 1, ws[3] & 3, xw, w1l, w1r, w2l, w2r)
                                : battleFxWinState((ws[0] >> 5) & 1, (ws[0] >> 4) & 1, (ws[0] >> 7) & 1, (ws[0] >> 6) & 1, (ws[3] >> 2) & 3, xw, w1l, w1r, w2l, w2r);
         if (in) {
           const uint8_t* e = gBattleFxAlone[2 - wl] + ((size_t)line * 256 + xs) * 4;
-          if (e[3] & 1) { r = e[0] >> 3; g = e[1] >> 3; b = e[2] >> 3; layer = 2 - wl; }
-          else { int wv = h->fxCgram[0] | (h->fxCgram[1] << 8); r = wv & 0x1F; g = (wv >> 5) & 0x1F; b = (wv >> 10) & 0x1F; layer = 5; }
-          if (W <= 256) gBattleFxArenaOff[line * 256 + x] = 1;     // (the layer's priority tiles are gone with it)
+          if (e[3] & 1) { mul = 0; r = e[0] >> 3; g = e[1] >> 3; b = e[2] >> 3; layer = 2 - wl; }
+          else { int wv = h->fxCgram[0] | (h->fxCgram[1] << 8); mul = 0; r = wv & 0x1F; g = (wv >> 5) & 0x1F; b = (wv >> 10) & 0x1F; layer = 5; }
+          o->off = c->W <= 256;     // (the layer's priority tiles are gone with it)
         }
       }
-      if (layer < 2 && arenaWin) {
+      if (layer < 2 && c->arenaWin) {
         int in1 = !(tmA & 1) || battleFxWinState((ws[0] >> 1) & 1, ws[0] & 1, (ws[0] >> 3) & 1, (ws[0] >> 2) & 1, ws[3] & 3, xw, w1l, w1r, w2l, w2r);
         int in2 = !(tmA & 2) || battleFxWinState((ws[0] >> 5) & 1, (ws[0] >> 4) & 1, (ws[0] >> 7) & 1, (ws[0] >> 6) & 1, (ws[3] >> 2) & 3, xw, w1l, w1r, w2l, w2r);
         if (in1 && in2) {
           int wv = h->fxCgram[0] | (h->fxCgram[1] << 8);
-          r = wv & 0x1F; g = (wv >> 5) & 0x1F; b = (wv >> 10) & 0x1F; layer = 5;
-          if (!wide && W <= 256 && line < 256) gBattleFxArenaOff[line * 256 + x] = 1;
+          mul = 0; r = wv & 0x1F; g = (wv >> 5) & 0x1F; b = (wv >> 10) & 0x1F; layer = 5;
+          if (c->marks) o->off = 1;
         }
       }
       if ((layer == 5 || bg3Top) && bg3Main) {                     // the backdrop: BG3 shows through on the main screen --
@@ -1037,74 +1058,45 @@ static void btFxRowPixels(uint8_t* d, int W, const uint8_t* cv, const CtBattleHo
           px3 = battleFxBg3PixelP(h, xb, ly + 1, reg[0x09], hs3, vs3, big3, &pri3);
           if (px3 && (layer == 5 || pri3)) {
             int wv = h->fxCgram[px3 * 2] | (h->fxCgram[px3 * 2 + 1] << 8);
-            r = wv & 0x1F; g = (wv >> 5) & 0x1F; b = (wv >> 10) & 0x1F; layer = 2;
-            if (bg3Top && pri3 && W <= 256 && line < 256 && !wide) { gBattleFxFront[line * W + x] = 1; front = 1; }
-            else if (!bg3Top && pri3 && W <= 256 && line < 256 && !wide) { low3 = 1; r3 = r; g3 = g; b3 = b; }
+            mul = 0; r = wv & 0x1F; g = (wv >> 5) & 0x1F; b = (wv >> 10) & 0x1F; layer = 2;
+            if (bg3Top && pri3 && c->marks) { o->mark = 1; front = 1; }
+            else if (!bg3Top && pri3 && c->marks) { low3 = 1; r3 = r; g3 = g; b3 = b; }
             else if (bg3Top && pri3 && wide) front = 1;
           }
         }
       }
       int cw = battleFxWinState(e51, i51, e52, i52, l5, xw, w1l, w1r, w2l, w2r);
-      if (clip == 3 || (clip == 2 && cw) || (clip == 1 && !cw)) r = g = b = 0;
+      if (clip == 3 || (clip == 2 && cw) || (clip == 1 && !cw)) mul = r = g = b = 0;
       int math = ((cgadsub >> layer) & 1) && !(prevent == 3 || (prevent == 2 && cw) || (prevent == 1 && !cw));
       if (math && layer == 2 && px3 > 0 && subArena) {             // the arena under BG3, sprite or not (the pixel in the
-        int back = !(cv[x] & 3);                                   //  fb is the arena's: the sprites come after)
-        int sr = back ? fixR : ar, sg = back ? fixG : ag, sb = back ? fixB : ab;
-        if (subtract) { r -= sr; g -= sg; b -= sb; } else { r += sr; g += sg; b += sb; }
-        if (half && !back) { r >>= 1; g >>= 1; b >>= 1; }
-        if (r > 31) r = 31; if (g > 31) g = 31; if (b > 31) b = 31;
-        if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
-        d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
-        continue;
+        if (back) BT_FX_MATH(0, fixR, fixG, fixB, 0) else BT_FX_MATH(1, 0, 0, 0, half)   //  fb is the arena's: the sprites come after)
+        goto done;
       }
       if (math && layer == 2 && px3 > 0 && subMore && !front && !wide && xs >= 0 && xs < 256 && line < 256) {
         const uint8_t* e = gBattleFxAlone[(TS & 0x03 & ~TM) - 1] + ((size_t)line * 256 + xs) * 4;   // BG3 over the backdrop: the extra
-        int back = !(e[3] & 1);                                    //  layer's pixel is the sub screen's there, or nothing
-        int sr = back ? fixR : e[0] >> 3, sg = back ? fixG : e[1] >> 3, sb = back ? fixB : e[2] >> 3;
-        if (subtract) { r -= sr; g -= sg; b -= sb; } else { r += sr; g += sg; b += sb; }
-        if (half && !back) { r >>= 1; g >>= 1; b >>= 1; }
-        if (r > 31) r = 31; if (g > 31) g = 31; if (b > 31) b = 31;
-        if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
-        d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
-        continue;
+        if (!(e[3] & 1)) BT_FX_MATH(0, fixR, fixG, fixB, 0)          //  layer's pixel is the sub screen's there, or nothing
+        else BT_FX_MATH(0, (e[0] >> 3), (e[1] >> 3), (e[2] >> 3), half)
+        goto done;
       }
-      if (math && front && subMore && !wide && W <= 256 && line < 256) {   // in front of the sprites: finished once they
-        gBattleFxFront[line * W + x] = (uint8_t)(3 + (TS & 0x03 & ~TM));   //   are drawn (CtBattleFxFrontApply): 4 BG1, 5 BG2
-        gBattleFxFrontMath[line * W + x] = (uint32_t)r | (uint32_t)g << 5 | (uint32_t)b << 10 | (uint32_t)subtract << 15
-                                           | (uint32_t)half << 16 | (uint32_t)fixR << 17 | (uint32_t)fixG << 22
-                                           | (uint32_t)fixB << 27;
-        continue;
+      if (math && front && subMore && c->marks) {   // in front of the sprites: finished once they
+        o->mark = (uint8_t)(3 + (TS & 0x03 & ~TM));   //   are drawn (CtBattleFxFrontApply): 4 BG1, 5 BG2
+        o->math = BT_FX_PENDING(); o->keep = 1; return;
       }
       if (math && front && (subRest || subMore) && wide) {         // (the sides: no sprite here -- CtBattleFxFrontApply's
-        int back = !(cv[x] & 3);                                   //  math against the arena's pixel, now)
-        int sr = back ? fixR : ar, sg = back ? fixG : ag, sb = back ? fixB : ab;
-        if (subtract) { r -= sr; g -= sg; b -= sb; } else { r += sr; g += sg; b += sb; }
-        if (half && !back) { r >>= 1; g >>= 1; b >>= 1; }
-        if (r > 31) r = 31; if (g > 31) g = 31; if (b > 31) b = 31;
-        if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
-        d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
-        continue;
+        if (back) BT_FX_MATH(0, fixR, fixG, fixB, 0) else BT_FX_MATH(1, 0, 0, 0, half)   //  math against the arena's pixel, now)
+        goto done;
       }
       if (math && front && subRest && !wide) {                     // in front of the sprites, over the sprites: finished
-        gBattleFxFront[line * W + x] = 2;                          //   by CtBattleFxFrontApply once they are drawn
-        gBattleFxFrontMath[line * W + x] = (uint32_t)r | (uint32_t)g << 5 | (uint32_t)b << 10 | (uint32_t)subtract << 15
-                                           | (uint32_t)half << 16 | (uint32_t)fixR << 17 | (uint32_t)fixG << 22
-                                           | (uint32_t)fixB << 27;
-        continue;                                                  // the fb keeps the arena's pixel for now
+        o->mark = 2;                          //   by CtBattleFxFrontApply once they are drawn
+        o->math = BT_FX_PENDING(); o->keep = 1; return;            // the fb keeps the arena's pixel for now
       }
       if (math && front && subObj) {                               // the sub screen is the sprites alone: the sprite under
         if (wide) {                                                //   this pixel, or the fixed colour (no halving) where
-          if (subtract) { r -= fixR; g -= fixG; b -= fixB; } else { r += fixR; g += fixG; b += fixB; }   // there is none --
-          if (r > 31) r = 31; if (g > 31) g = 31; if (b > 31) b = 31;   //   the sides have no sprite
-          if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
-          d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
-          continue;
+          BT_FX_MATH(0, fixR, fixG, fixB, 0)                       //   there is none -- the sides have no sprite
+          goto done;
         }
-        gBattleFxFront[line * W + x] = 3;                          // finished by CtBattleFxFrontApply once the sprites
-        gBattleFxFrontMath[line * W + x] = (uint32_t)r | (uint32_t)g << 5 | (uint32_t)b << 10 | (uint32_t)subtract << 15
-                                           | (uint32_t)half << 16 | (uint32_t)fixR << 17 | (uint32_t)fixG << 22
-                                           | (uint32_t)fixB << 27;   //   are drawn (the fb keeps the arena's pixel)
-        continue;
+        o->mark = 3;                          // finished by CtBattleFxFrontApply once the sprites
+        o->math = BT_FX_PENDING(); o->keep = 1; return;            //   are drawn (the fb keeps the arena's pixel)
       }
       if (math) {
         int sr = fixR, sg = fixG, sb = fixB, subLayer = 5;
@@ -1116,23 +1108,48 @@ static void btFxRowPixels(uint8_t* d, int W, const uint8_t* cv, const CtBattleHo
                      sr = wv & 0x1F; sg = (wv >> 5) & 0x1F; sb = (wv >> 10) & 0x1F; subLayer = 2; }
           }
         }
-        if (subtract) { r -= (addSub && subLayer != 5) ? sr : fixR; g -= (addSub && subLayer != 5) ? sg : fixG; b -= (addSub && subLayer != 5) ? sb : fixB; }
-        else          { r += (addSub && subLayer != 5) ? sr : fixR; g += (addSub && subLayer != 5) ? sg : fixG; b += (addSub && subLayer != 5) ? sb : fixB; }
-        if (half && (subLayer != 5 || !addSub)) { r >>= 1; g >>= 1; b >>= 1; }
-        if (r > 31) r = 31; if (g > 31) g = 31; if (b > 31) b = 31;
-        if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0;
+        if (addSub && subLayer != 5) BT_FX_MATH(0, sr, sg, sb, half) else BT_FX_MATH(0, fixR, fixG, fixB, half && !addSub)
       }
       // Mode 1 without BGMODE bit 3 puts BG3's priority tiles between the sprites of OBJ priority 1 and 0: a sprite of
       // priority 0 drawn later is BEHIND this pixel, and BG3's math takes it as the sub pixel when the sub screen is the
       // sprites (CtBattleFxFrontApply marks 6-8). battle_effect_orbit.md, source notes.
       if (low3 && layer == 2 && (!math || !addSub || !(TS & 0x1B) || subObj)) {
         const int toObj = math && addSub && subObj;
-        gBattleFxFront[line * W + x] = (uint8_t)(!math ? 6 : toObj ? 8 : 7);
-        gBattleFxFrontMath[line * W + x] = (uint32_t)r3 | (uint32_t)g3 << 5 | (uint32_t)b3 << 10 | (uint32_t)subtract << 15
+        o->mark = (uint8_t)(!math ? 6 : toObj ? 8 : 7);
+        o->math = (uint32_t)r3 | (uint32_t)g3 << 5 | (uint32_t)b3 << 10 | (uint32_t)subtract << 15
                                            | (uint32_t)(half && (toObj || !addSub)) << 16 | (uint32_t)fixR << 17
                                            | (uint32_t)fixG << 22 | (uint32_t)fixB << 27;
       }
-      d[0] = (uint8_t)((r << 3) | (r >> 2)); d[1] = (uint8_t)((g << 3) | (g >> 2)); d[2] = (uint8_t)((b << 3) | (b >> 2));
+    done:
+      o->mul = (int8_t)mul;
+      o->add[0] = (int16_t)(r + ACT_ZERO(shift)); o->add[1] = (int16_t)(g + ACT_ZERO(shift)); o->add[2] = (int16_t)(b + ACT_ZERO(shift));
+    #undef BT_FX_MATH
+    #undef BT_FX_PENDING
+}
+static inline int btFxLayerAt(int cov) { return cov & 1 ? 0 : cov & 2 ? 1 : cov & 4 ? 2 : 5; }   // ppu_getPixel's returned layer
+static inline void btFxActDo(const CtBattleFxAct* a, uint8_t* d) {
+  const int m = a->mul;
+  d[0] = s_actOut[m * (d[0] >> 3) + a->add[0]]; d[1] = s_actOut[m * (d[1] >> 3) + a->add[1]]; d[2] = s_actOut[m * (d[2] >> 3) + a->add[2]];
+}
+// One row of a picture `d`, its arena layers `cv`.
+static void btFxRowPixels(uint8_t* d, int W, const uint8_t* cv, const CtBattleHost* h, int x0, int wide, int line, const BtFxRegs* R, int past) {
+  CtBattleFxLine c;
+  if (!btFxLineOf(&c, h, W, x0, wide, line, R, past)) return;
+  for (int x = 0; x < W; x++, d += 3) {
+    CtBattleFxAct a; btFxAct(&c, x, btFxLayerAt(cv[x]), &a);
+    if (a.off) gBattleFxArenaOff[line * 256 + x] = 1;
+    if (a.mark) { gBattleFxFront[line * W + x] = a.mark; if (a.mark > 1) gBattleFxFrontMath[line * W + x] = a.math; }
+    if (!a.keep) btFxActDo(&a, d);
+  }
+}
+// A line of several pictures (battle.h): each column's act is worked out once.
+void CtBattleFxLineDo(CtBattleFxLine* c, uint8_t* rgb, const uint8_t* cov, int n) {
+  for (int x = 0; x < c->W; x++)
+    for (int i = 0; i < n; i++, rgb += 3) {
+      const int layer = btFxLayerAt(*cov++), l = layer > 2 ? 3 : layer;
+      CtBattleFxAct* const a = &c->act[l][x];
+      if (!c->have[l][x]) { c->have[l][x] = 1; btFxAct(c, x, layer, a); }
+      btFxActDo(a, rgb);
     }
 }
 // The lines of a compose: what the HDMA left each (`regs`), whether it is the arena's (`ok`) or the HUD band's (`hud`), and
@@ -1144,6 +1161,7 @@ static int gBtWideSig = -1, gBtWideH, gBtWideFrame = -1;   // (the last widescre
 static int btFxNearest(const BtFxLines* o, int H, int line, int sig);
 // The registers of the H lines, as the HDMA leaves them. 0 = there is no compose.
 static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost* h, int wide) {
+  if (!s_actOut[191]) btFxOutMake();
   int arenaRows = 0;                                               // (the view's band rows shown as arena: the same rule)
   if (!wide) for (int l = 0; l < H; l++) arenaRows |= gBattleFxArenaRows[l];
   memset(o->ok, 0, sizeof o->ok); memset(o->hud, 0, sizeof o->hud); memset(o->use, 0xFF, sizeof o->use);
@@ -1335,8 +1353,9 @@ void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const
   if (btFxRead(&s_fxView, H, fb && cov && W > 0 && H > 0 ? mem : NULL, h, 0)) btFxDraw(&s_fxView, fb, W, H, cov, h, 0, 0);
 }
 int CtBattleFxWideRead(int H, const uint8_t* mem, const CtBattleHost* h) { return btFxRead(&s_fxWide, H, mem, h, 1); }
-void CtBattleFxWideRow(uint8_t* row, int W, const uint8_t* covRow, const CtBattleHost* h, int x0, int line) {
-  if (s_fxWide.use[line] >= 0) btFxRowPixels(row, W, covRow, h, x0, 1, line, &s_fxWide.regs[s_fxWide.use[line]], 0);
+int CtBattleFxWideLine(CtBattleFxLine* c, int W, const CtBattleHost* h, int x0, int line) {
+  if (s_fxWide.use[line] < 0 || !btFxLineOf(c, h, W, x0, 1, line, &s_fxWide.regs[s_fxWide.use[line]], 0)) return 0;
+  memset(c->have, 0, sizeof c->have); return 1;
 }
 void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h, int x0) {
   if (CtBattleFxWideRead(H, mem, h)) btFxDraw(&s_fxWide, fb, W, H, cov, h, x0, 1);
@@ -3147,18 +3166,18 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
   return 0;
 }
 
-// The taller picture's lines past the screen (a mod, the display's picture: field.c fieldTallRows): `row` (W wide, the
-// view's column 0 at x0) is the line `line` would be (< 0 above, >= 224 below), `covRow` its arena layers; it takes the
+// The taller picture's lines past the screen (a mod, the display's picture: field.c fieldTallRows): the line `line` would be
+// (< 0 above, >= 224 below; W wide, the view's column 0 at x0) takes the
 // effect of the arena row nearest its edge (`edge` 0 the top, 1 the bottom) as this frame's widescreen compose read it --
-// the sides' rule for the HUD band's rows. 0 when no widescreen compose ran this frame or no row is the arena's.
-int CtBattleFxBandRow(uint8_t* row, int W, const uint8_t* covRow, const CtBattleHost* h, int x0, int line, int edge) {
-  if (!row || !covRow || !h || gBtWideFrame != h->frames || gBtWideSig < 0) return 0;
+// the sides' rule for the HUD band's rows. 0 when no widescreen compose ran this frame, no row is the arena's or
+// that row's registers leave the arena as it is.
+int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtBattleHost* h, int x0, int line, int edge) {
+  if (!h || gBtWideFrame != h->frames || gBtWideSig < 0) return 0;
   int best = -1;
   for (int k = 0; k < gBtWideH && best < 0; k++) {
     const int l = edge ? gBtWideH - 1 - k : k;
     if (s_fxWide.ok[l] && BT_FX_SIG(s_fxWide.regs[l]) == gBtWideSig) best = l;
   }
-  if (best < 0) return 0;
-  btFxRowPixels(row, W, covRow, h, x0, 1, line, &s_fxWide.regs[best], 1);
-  return 1;
+  if (best < 0 || !btFxLineOf(c, h, W, x0, 1, line, &s_fxWide.regs[best], 1)) return 0;
+  memset(c->have, 0, sizeof c->have); return 1;
 }

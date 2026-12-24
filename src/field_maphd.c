@@ -157,26 +157,9 @@ static void drawLine(const Job* j, const CtMapSub* sub, int r, const Edge* e, ui
   memcpy(rgb, b.rgb, (size_t)w * 3); if (cov) memcpy(cov, b.cov, (size_t)w);
 }
 
-// A line of w * n points as n lines of w pixels, a point of each pixel's in each (`rgb` and `cov`: the first, the others `next`
-// pixels on), and back.
-static void takeApart(const uint8_t* hi, const uint8_t* hiCov, int w, int n, uint8_t* rgb, uint8_t* cov, size_t next) {
-  for (int i = 0; i < n; i++) {
-    uint8_t* const to = rgb + i * next * 3, * const c = cov + i * next; const uint8_t* const from = hi + i * 3;
-    for (int x = 0; x < w - 1; x++) memcpy(to + x * 3, from + x * n * 3, 4);   // (a byte more, the next one's: faster)
-    memcpy(to + (w - 1) * 3, from + (w - 1) * n * 3, 3);
-    for (int x = 0; x < w; x++) c[x] = hiCov[x * n + i];
-  }
-}
-static void putTogether(uint8_t* hi, int w, int n, const uint8_t* rgb, size_t next) {
-  for (int x = 0; x < w; x++)
-    for (int i = 0; i < n; i++) memcpy(hi + (x * n + i) * 3, rgb + (i * next + x) * 3, 3);
-}
 static void put(const CtMapHdPic* p, int r, int i, int k, const uint8_t* rgb) {   // point (i, k) of line r
   uint8_t* d = p->hi + ((size_t)(r * p->n + k) * p->w * p->n + i) * 3;
   for (int x = 0; x < p->w; x++, d += p->n * 3) memcpy(d, rgb + x * 3, 3);
-}
-static void effects(const Job* j, int r, int rows, uint8_t* rgb, const uint8_t* cov) {   // (field_tall.c fieldTallRows)
-  if (j->fx) CtBattleFxBandRow(rgb, j->w, cov, &j->fm->liveHost, g_bwX, j->extra == 2 ? CAMH + r : r - rows, j->extra == 2);
 }
 static int gameArt(int32_t id, int base, int meta, int corner, CtMapTile* out) { (void)id; (void)base; (void)meta; (void)corner; (void)out; return 0; }
 // The picture `p` of the job's lines, a line at a time. A line with no art of the pack's is left as it was: `has` says so.
@@ -188,31 +171,28 @@ static void drawField(const Job* j, CtMapHdPic* p) {
     uint8_t* const lo = p->lo + (size_t)r * p->w * 3; Edge e;
     memset(art, 0, sizeof art);
     edgeOf(j, &j->line[r], &e);
+    CtBattleFxLine fx;                                         // (field_tall.c fieldTallRows)
+    const int lit = j->fx && CtBattleFxBandLine(&fx, p->w, &j->fm->liveHost, g_bwX, j->extra == 2 ? CAMH + r : r - p->rows, j->extra == 2);
     if (fast) {
       const CtMapSub game = { 1, 0, 0, gameArt };
       for (int k = 0; k < n && (!k || any); k++) {
         const CtMapSub s = { n, 0, k, CtMapArtTile };
         uint8_t* const hi = p->hi + (size_t)(r * n + k) * p->w * n * 3, hiCov[CT_MOT_W * 4];
-        drawLineHd(j, &s, r, &e, hi, j->fx ? hiCov : NULL, art);
-        if (j->fx) {
-          uint8_t of[4][CT_MOT_W * 3], covs[4][CT_MOT_W];
-          takeApart(hi, hiCov, p->w, n, of[0], covs[0], CT_MOT_W);
-          for (int i = 0; i < n; i++) effects(j, r, p->rows, of[i], covs[i]);
-          putTogether(hi, p->w, n, of[0], CT_MOT_W);
-        }
+        drawLineHd(j, &s, r, &e, hi, lit ? hiCov : NULL, art);
+        if (lit) CtBattleFxLineDo(&fx, hi, hiCov, n);
         if (!k) for (int x = 0; x < p->w; x++) any |= has[x] = art[x] == 1;
       }
-      if (any) { drawLineHd(j, &game, r, &e, lo, cov, art); effects(j, r, p->rows, lo, cov); }
+      if (any) { drawLineHd(j, &game, r, &e, lo, cov, art); if (lit) CtBattleFxLineDo(&fx, lo, cov, 1); }
       continue;
     }
     for (int k = 0; k < n; k++)
       for (int i = 0; i < n; i++) {
         const CtMapSub s = { n, i, k, CtMapArtTile };
-        drawLine(j, &s, r, &e, rgb, cov, art); effects(j, r, p->rows, rgb, cov);
+        drawLine(j, &s, r, &e, rgb, cov, art); if (lit) CtBattleFxLineDo(&fx, rgb, cov, 1);
         if (!i && !k) { for (int x = 0; x < p->w; x++) any |= has[x] = art[x] == 1; if (!any) { k = n; break; } }
         put(p, r, i, k, rgb);
       }
-    if (any) { memset(art, 0, sizeof art); drawLine(j, NULL, r, &e, rgb, cov, art); effects(j, r, p->rows, rgb, cov); memcpy(lo, rgb, (size_t)p->w * 3); }
+    if (any) { memset(art, 0, sizeof art); drawLine(j, NULL, r, &e, rgb, cov, art); if (lit) CtBattleFxLineDo(&fx, rgb, cov, 1); memcpy(lo, rgb, (size_t)p->w * 3); }
   }
 }
 
@@ -262,22 +242,20 @@ void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const 
   for (y = 0; y < CAMH; y++) {
     uint8_t* const has = p->has + (size_t)y * w; Edge e; int any = 0;
     edgeOf(&j, &line[y], &e);
+    CtBattleFxLine fxl;
+    const int lit = fx && y >= up && CtBattleFxWideLine(&fxl, w, &fm->liveHost, x0, y - up);
     for (int k = 0; k <= n && (!k || any); k++) {              // (the last: the game's art, one point)
       const int own = k < n, m = own ? n : 1; const CtMapSub s = { m, 0, own ? k : 0, own ? CtMapArtTile : gameArt };
       uint8_t* const to = own ? p->hi + (size_t)(y * n + k) * w * n * 3 : p->lo + (size_t)y * w * 3;
       uint8_t to4[CT_MOT_W * 4], a[CT_MOT_W];
       memset(a, 0, sizeof a);
-      if (whole(&j)) drawLineHd(&j, &s, y, &e, to, fx ? to4 : NULL, a);
+      if (whole(&j)) drawLineHd(&j, &s, y, &e, to, lit ? to4 : NULL, a);
       else for (int i = 0; i < m; i++) {                       // (a glow: point by point)
         uint8_t rgb[CT_MOT_W * 3], c[CT_MOT_W]; const CtMapSub one = { m, i, s.j, s.tile };
         drawLine(&j, &one, y, &e, rgb, c, a); for (int x = 0; x < w; x++) { memcpy(to + (x * m + i) * 3, rgb + x * 3, 3); to4[x * m + i] = c[x]; }
       }
       if (!k) { for (int x = 0; x < w; x++) any |= has[x] = a[x] == 1; if (!any) break; }
-      if (!fx || y < up) continue;
-      uint8_t of[4][CT_MOT_W * 3], covs[4][CT_MOT_W];
-      takeApart(to, to4, w, m, of[0], covs[0], CT_MOT_W);
-      for (int i = 0; i < m; i++) CtBattleFxWideRow(of[i], w, covs[i], &fm->liveHost, x0, y - up);
-      putTogether(to, w, m, of[0], CT_MOT_W);
+      if (lit) CtBattleFxLineDo(&fxl, to, to4, m);
     }
     art |= any;
   }
