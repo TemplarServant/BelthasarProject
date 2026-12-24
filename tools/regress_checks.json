@@ -74467,9 +74467,9 @@
       ],
       "env": {},
       "expect": [
-        "sim p2E_2E_2E_2E_2E_2E [2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent]: wram same values in the same order on both sides",
-        "sim p2E_2E_2E_2E_2E_2E [2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent]: port frame - cartridge frame per change: +0 x41",
-        "sim p2E_2E_2E_2E_2E_2E [2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent]: picture 1123 frames exact at lags +1:591 +2:532; 0 with no exact match"
+        "sim p2E.3.8.36_2E.4.8.38_2E.5.5.40_2E.6.11.40_2E.7.5.43_2E.8.11.43 [2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent]: wram same values in the same order on both sides",
+        "sim p2E.3.8.36_2E.4.8.38_2E.5.5.40_2E.6.11.40_2E.7.5.43_2E.8.11.43 [2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent]: port frame - cartridge frame per change: +0 x41",
+        "sim p2E.3.8.36_2E.4.8.38_2E.5.5.40_2E.6.11.40_2E.7.5.43_2E.8.11.43 [2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent]: picture 1123 frames exact at lags +1:591 +2:532; 0 with no exact match"
       ],
       "pin": [
         "^sim .*: wram ",

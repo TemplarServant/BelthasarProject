@@ -226,7 +226,8 @@ def parse_enemies(spec, cat):
     if '/' in spec:                                           # each enemy placed by hand: id/op2/x/y
         out = [dict(zip(('id', 'op2', 'x', 'y'), (int(v, 16 if k < 2 else 10) for k, v in enumerate(e.split('/')))))
                for e in spec.split(',')]
-        return out, 'p' + '_'.join('%02X' % e['id'] for e in out)
+        # the places are in the tag, so in the label and in the work files' names: two layouts can run at once
+        return out, 'p' + '_'.join('%02X.%X.%d.%d' % (e['id'], e['op2'], e['x'], e['y']) for e in out)
     ids = [int(x, 16) for x in spec.split(',')]
     return [dict(id=i, op2=own_op2(i, cat)) for i in ids], 'e' + '_'.join('%02X' % i for i in ids)
 

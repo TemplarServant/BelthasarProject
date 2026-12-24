@@ -1063,7 +1063,7 @@ track 3's at f55502.
 port moved the first member alone. Mode 0 raises `$A19D` and leaves `$A337` set: the action's close clears it with the movers'
 other arrays (CC/F0A6-F0AD, `STZ $A337,X` x 72), which the port's wipe had left out.
 Who reads them: the service CF/EFAF, only while `$A013` is set, and the mover ops of a running script, which take a set `$A337` for
-an arm already made (C1/5003, C1/62C0, C1/6D2A). The close wipes them (C1/4119) before it clears `$A013` (C1/41BA), and the next
+an arm already made (C1/5003, 5241, 52B3, 62C0, 6767, 67EE, 69DF, 6A36, 6B0C, 6BA9, 6D2A and 6DD6). The close wipes them (C1/4119) before it clears `$A013` (C1/41BA), and the next
 action's open wipes them again (C1/405B): nothing reads what the close leaves.
 
 Three scripts have the op on track 4 (a scan of every track of every action's script; no op 10 or 11): the party's tech 37 and the
