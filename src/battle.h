@@ -922,9 +922,10 @@ void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const
 extern uint8_t gBattleFxArenaRows[256];
 // The widescreen's arena (a mod): the same compose over a wider picture whose view starts at column x0 -- see battle.c.
 void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h, int x0);
-// ...in its two parts, for several pictures of one frame: the lines' registers (0: no effect layer), and a picture under them.
+// ...in its two parts, for several pictures of one frame: the lines' registers (0: no effect layer), and line `line` of a
+// picture under them -- a row apart from every other, on any core.
 int CtBattleFxWideRead(int H, const uint8_t* mem, const CtBattleHost* h);
-void CtBattleFxWideDraw(uint8_t* fb, int W, int H, const uint8_t* cov, const CtBattleHost* h, int x0);
+void CtBattleFxWideRow(uint8_t* row, int W, const uint8_t* covRow, const CtBattleHost* h, int x0, int line);
 // The taller picture's line `line` past the screen (< 0 above, >= 224 below; a mod: field.c fieldTallRows): the effect of
 // the arena row nearest its edge (0 the top, 1 the bottom), as this frame's widescreen compose read it. 1 when applied.
 int CtBattleFxBandRow(uint8_t* row, int W, const uint8_t* covRow, const CtBattleHost* h, int x0, int line, int edge);

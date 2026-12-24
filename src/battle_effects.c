@@ -948,10 +948,11 @@ static int battleFxSubArena(int TM, int TS, int TMW, int TSW, int cgwsel, int cg
 static int battleFxSubObjOnly(int TS, int TSW, int cgwsel, int cgadsub, const uint8_t* ws) {
   return (cgwsel & 0x02) && (TS & 0x1F) == 0x10 && !(cgadsub & 0x3B) && !((TSW & 0x10) && (ws[2] & 0x0A));
 }
-// One row's pixels under the row's registers (btFxCompose; R = what its HDMA left for the line).
+// One row's pixels `d` (its arena layers `cv`) under the row's registers (R = what the HDMA left for its line). It reads nothing
+// of another row's pixels and writes what it marks at its own line only: the rows are drawn on every core. `past`: a line of a
+// taller picture past the screen's, `line` the line it would be.
 typedef struct { int TM, TS, TMW, TSW, cgwsel, cgadsub, fixR, fixG, fixB, hs3, vs3; uint8_t reg[0x40]; } BtFxRegs;
-static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattleHost* h, int x0, int wide, int line,
-                          const BtFxRegs* R, uint8_t* dRow, const uint8_t* cvRow) {
+static void btFxRowPixels(uint8_t* d, int W, const uint8_t* cv, const CtBattleHost* h, int x0, int wide, int line, const BtFxRegs* R, int past) {
     const uint8_t* ws = h->fxWinSel;
     const int TM = R->TM, TS = R->TS, TMW = R->TMW, TSW = R->TSW, cgwsel = R->cgwsel, cgadsub = R->cgadsub;
     const int fixR = R->fixR, fixG = R->fixG, fixB = R->fixB, hs3 = R->hs3, vs3 = R->vs3; const uint8_t* reg = R->reg;
@@ -975,18 +976,16 @@ static void btFxRowPixels(uint8_t* fb, int W, const uint8_t* cov, const CtBattle
     int w1l = reg[0x26], w1r = reg[0x27], w2l = reg[0x28], w2r = reg[0x29];
     int e31 = (ws[1] >> 1) & 1, i31 = ws[1] & 1, e32 = (ws[1] >> 3) & 1, i32 = (ws[1] >> 2) & 1, l3 = (ws[3] >> 4) & 3;
     int e51 = (ws[2] >> 5) & 1, i51 = (ws[2] >> 4) & 1, e52 = (ws[2] >> 7) & 1, i52 = (ws[2] >> 6) & 1, l5 = (ws[4] >> 2) & 3;
-    uint8_t* d = dRow ? dRow : fb + (size_t)line * W * 3;            // (dRow / cvRow: a row of its own -- a taller picture's
-    const uint8_t* cv = cvRow ? cvRow : cov + (size_t)line * W;      //  line past the screen's, `line` the line it would be)
     // The widescreen's sides (a mod): an effect that fills only the view's 256 columns of BG3's map (the Flare's fire:
     // 16-pixel tiles, a 512-wide map, its other half blank) has nothing of its own beside the view. On such a line the
     // sides go on with the view's own columns mirrored at its edges, so the layer has no seam there; a line with BG3
     // pixels of its own outside the view keeps them. A figure the program placed (gBattleFxBg3Placed: Frog Squash's
     // frog, Ice 2's iceberg) stands in one place: nothing of it goes on past the view but its own pixels, and of the
     // map's repeats (every 256, 512 or 1024 columns) only the one nearest the view (`once`: the columns on each side).
-    // ...and the taller picture's lines past the screen (dRow): a line of BG3's map with nothing of its own across the row
+    // ...and the taller picture's lines past the screen (`past`): a line of BG3's map with nothing of its own across the row
     // takes the screen's own line mirrored at its edge (line -1 is line 0, line 224 is line 223), as the sides do.
     int ly = line;
-    if (dRow && (bg3Main || sub3) && !gBattleFxBg3Placed) {
+    if (past && (bg3Main || sub3) && !gBattleFxBg3Placed) {
       int own = 0;
       for (int x = 0; x < W && !own; x++) if (battleFxBg3Pixel(h, x - x0, line + 1, reg[0x09], hs3, vs3, big3)) own = 1;
       if (!own) ly = line < 0 ? -1 - line : 447 - line;
@@ -1324,8 +1323,10 @@ static int btFxNearest(const BtFxLines* o, int H, int line, int sig) {
   return -1;
 }
 static void btFxDraw(const BtFxLines* o, uint8_t* fb, int W, int H, const uint8_t* cov, const CtBattleHost* h, int x0, int wide) {
-  for (int line = 0; line < H; line++)
-    if (o->use[line] >= 0) btFxRowPixels(fb, W, cov, h, x0, wide, line, &o->regs[o->use[line]], NULL, NULL);
+  int line;
+  #pragma omp parallel for schedule(dynamic, 8)
+  for (line = 0; line < H; line++)
+    if (o->use[line] >= 0) btFxRowPixels(fb + (size_t)line * W * 3, W, cov + (size_t)line * W, h, x0, wide, line, &o->regs[o->use[line]], 0);
 }
 void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h) {
   if (H > 256) H = 256;
@@ -1334,9 +1335,11 @@ void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const
   if (btFxRead(&s_fxView, H, fb && cov && W > 0 && H > 0 ? mem : NULL, h, 0)) btFxDraw(&s_fxView, fb, W, H, cov, h, 0, 0);
 }
 int CtBattleFxWideRead(int H, const uint8_t* mem, const CtBattleHost* h) { return btFxRead(&s_fxWide, H, mem, h, 1); }
-void CtBattleFxWideDraw(uint8_t* fb, int W, int H, const uint8_t* cov, const CtBattleHost* h, int x0) { btFxDraw(&s_fxWide, fb, W, H, cov, h, x0, 1); }
+void CtBattleFxWideRow(uint8_t* row, int W, const uint8_t* covRow, const CtBattleHost* h, int x0, int line) {
+  if (s_fxWide.use[line] >= 0) btFxRowPixels(row, W, covRow, h, x0, 1, line, &s_fxWide.regs[s_fxWide.use[line]], 0);
+}
 void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h, int x0) {
-  if (CtBattleFxWideRead(H, mem, h)) CtBattleFxWideDraw(fb, W, H, cov, h, x0);
+  if (CtBattleFxWideRead(H, mem, h)) btFxDraw(&s_fxWide, fb, W, H, cov, h, x0, 1);
 }
 // BG3's front pixels, once the sprites are in `fb`. Marked 1: the compositor's pixel comes back (`atCompose`), in front
 // of every OBJ and BG1/BG2 priority tile. Marked 2: ppu_handlePixel's math against the sub screen, now the pixel under
@@ -3156,6 +3159,6 @@ int CtBattleFxBandRow(uint8_t* row, int W, const uint8_t* covRow, const CtBattle
     if (s_fxWide.ok[l] && BT_FX_SIG(s_fxWide.regs[l]) == gBtWideSig) best = l;
   }
   if (best < 0) return 0;
-  btFxRowPixels(NULL, W, NULL, h, x0, 1, line, &s_fxWide.regs[best], row, covRow);
+  btFxRowPixels(row, W, covRow, h, x0, 1, line, &s_fxWide.regs[best], 1);
   return 1;
 }

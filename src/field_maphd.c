@@ -252,37 +252,36 @@ void fieldMapHdFrame(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows*
 void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const int16_t* rowD, int step, int mosaic) {
   CtMapHd* const h = begin(fm, &s_hd[g_motIdx]);
   if (!h || mosaic || w > CT_MOT_W || !CtMapHdRoom(&h->part[0], w, CAMH, h->n)) return;
-  static uint8_t pic[4][CT_MOT_W * CAMH * 3], cov[4][CT_MOT_W * CAMH], art[CT_MOT_W * CAMH];   // (a point of a pixel's row, each)
-  static Edge edge[CAMH];
   CtMapHdPic* const p = &h->part[0]; const int up = fm->bRaise, n = h->n;   // (the effects stand on the SNES's lines, `up` higher;
                                                                //  the lines above theirs take none)
-  CtMapHdLine line[CAMH]; CtMapHdInks inks;
-  for (int y = 0; y < CAMH; y++) line[y] = (CtMapHdLine){ fm->camx - x0 + rowD[y * step], fm->camy + y + rowD[y * step + 1], y };
+  CtMapHdLine line[CAMH]; CtMapHdInks inks; int y, art = 0;
+  for (y = 0; y < CAMH; y++) line[y] = (CtMapHdLine){ fm->camx - x0 + rowD[y * step], fm->camy + y + rowD[y * step + 1], y };
   const Job j = { map, &h->m, NULL, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 0, 0 };
   const int fx = map->cov && CtBattleFxWideRead(CAMH, CtSceneMem7E(fm->f.vm), &fm->liveHost);   // (one reading for the n * n + 1 pictures)
-  memset(art, 0, sizeof art);
-  for (int k = 0; k <= n; k++) {                               // (the last: the game's art, one point)
-    const int own = k < n, m = own ? n : 1; const CtMapSub s = { m, 0, own ? k : 0, own ? CtMapArtTile : gameArt }; int y;
-    #pragma omp parallel for schedule(dynamic, 8)
-    for (y = 0; y < CAMH; y++) {
+  #pragma omp parallel for schedule(dynamic, 8) reduction(|: art)
+  for (y = 0; y < CAMH; y++) {
+    uint8_t* const has = p->has + (size_t)y * w; Edge e; int any = 0;
+    edgeOf(&j, &line[y], &e);
+    for (int k = 0; k <= n && (!k || any); k++) {              // (the last: the game's art, one point)
+      const int own = k < n, m = own ? n : 1; const CtMapSub s = { m, 0, own ? k : 0, own ? CtMapArtTile : gameArt };
       uint8_t* const to = own ? p->hi + (size_t)(y * n + k) * w * n * 3 : p->lo + (size_t)y * w * 3;
-      uint8_t to4[CT_MOT_W * 4], skip[CT_MOT_W], * const a = k ? memset(skip, 0, sizeof skip) : art + (size_t)y * w;
-      const Edge* const e = &edge[y];
-      if (!k) edgeOf(&j, &line[y], &edge[y]);
-      if (whole(&j)) drawLineHd(&j, &s, y, e, to, fx ? to4 : NULL, a);
-      else for (int i = 0; i < m; i++) {                      // (a glow: point by point)
+      uint8_t to4[CT_MOT_W * 4], a[CT_MOT_W];
+      memset(a, 0, sizeof a);
+      if (whole(&j)) drawLineHd(&j, &s, y, &e, to, fx ? to4 : NULL, a);
+      else for (int i = 0; i < m; i++) {                       // (a glow: point by point)
         uint8_t rgb[CT_MOT_W * 3], c[CT_MOT_W]; const CtMapSub one = { m, i, s.j, s.tile };
-        drawLine(&j, &one, y, e, rgb, c, a); for (int x = 0; x < w; x++) { memcpy(to + (x * m + i) * 3, rgb + x * 3, 3); to4[x * m + i] = c[x]; }
+        drawLine(&j, &one, y, &e, rgb, c, a); for (int x = 0; x < w; x++) { memcpy(to + (x * m + i) * 3, rgb + x * 3, 3); to4[x * m + i] = c[x]; }
       }
-      if (fx && y >= up) takeApart(to, to4, w, m, pic[0] + (size_t)(y - up) * w * 3, cov[0] + (size_t)(y - up) * w, CT_MOT_W * CAMH);
+      if (!k) { for (int x = 0; x < w; x++) any |= has[x] = a[x] == 1; if (!any) break; }
+      if (!fx || y < up) continue;
+      uint8_t of[4][CT_MOT_W * 3], covs[4][CT_MOT_W];
+      takeApart(to, to4, w, m, of[0], covs[0], CT_MOT_W);
+      for (int i = 0; i < m; i++) CtBattleFxWideRow(of[i], w, covs[i], &fm->liveHost, x0, y - up);
+      putTogether(to, w, m, of[0], CT_MOT_W);
     }
-    if (!k) { int any = 0; for (int q = 0; q < w * CAMH; q++) any |= p->has[q] = art[q] == 1; if (!any) return; }
-    if (!fx) continue;
-    for (int i = 0; i < m; i++) CtBattleFxWideDraw(pic[i], w, CAMH, cov[i], &fm->liveHost, x0);
-    #pragma omp parallel for schedule(static)
-    for (y = up; y < CAMH; y++)
-      putTogether(own ? p->hi + (size_t)(y * n + k) * w * n * 3 : p->lo + (size_t)y * w * 3, w, m, pic[0] + (size_t)(y - up) * w * 3, CT_MOT_W * CAMH);
+    art |= any;
   }
+  if (!art) return;
   census(p, w > CAMW ? g_bwFb : fm->fb, w > CAMW ? NULL : fm->mot->own);
   fm->mot->map = h;
 }
