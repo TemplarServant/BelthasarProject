@@ -241,6 +241,9 @@ int CtVmScrollFamily(uint8_t* ram, const uint8_t* rom, int romLen, const uint8_t
 // like CtVmItemFamily. The carry varies across the family, so it comes back in `out`. Returns 1 if `script[ip]` is in
 // the family.
 void CtVmC2Epilogue(uint8_t* ram, const uint8_t* rom, int romLen);   // C2/834D: weapon rows, triple techs, relics
+// C2/8C36 as `JSL C2/8004` with A = leaf: Y = a character, X = an item (leaf 0A, equip); the epilogue runs as for every leaf.
+// Returns the Y it leaves (C2/82E1's); the X is always 2830.
+int CtVmC2Command(uint8_t* ram, const uint8_t* rom, int romLen, int leaf, int y, int x);
 void CtVmC2LoadTail(uint8_t* ram, const uint8_t* rom, int romLen, int x, int y);   // C0/56CB `LDA #0B / JSL C2/8004`: the gate's leaf 11 = the epilogue
 int CtVmPartyGateFamily(uint8_t* ram, const uint8_t* rom, int romLen,
                         const uint8_t* script, int ip, CtHRet* out);

@@ -529,6 +529,11 @@ int CtMenuSaveSlotValid(const unsigned char* sram, long sramLen, int slot);
 // eight-record table. Returns the byte count (0x0834), 0 on failure. It neither validates (FF/F9C4, the caller's)
 // nor reboots (C2/8320's `JML $C0:0000`, also the caller's).
 int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int slot, unsigned char* wram);
+// FF/FAED, New Game +: what a finished game hands on to a new one, over C2/956E's wipe (the caller's): the bag and the
+// sheets, the names and the gold, $7F:01E0; every character in the first equipment, the old in the bag; HP and MP full; the
+// story's items gone; $7F:01CF = 10. 0 on failure (nothing written). disasm/notes/new_game_plus.md.
+int CtMenuSaveLoadPlus(const unsigned char* sram, long sramLen, int slot, unsigned char* wram, const unsigned char* rom,
+                       long romLen, const unsigned char* charBase, long charBaseLen);
 // C2/95BB and C2/956E, the two wipes the boot scan and the mode-0 shell run. `charBase` is the baked
 // $CC:0000 char-sheet template (0x280 bytes); NULL leaves $7E:2600 alone.
 void CtMenuNewGameWipeLight(unsigned char* wram);
@@ -693,6 +698,7 @@ void CtMenuShopSpawnFrame(CtMenuShop* s);
 void CtMenuShopFill(const CtMenuHost* h, const CtMenuShop* s, CtFrameShop* f);
 void CtMenuDrawShop(const CtMenuHost* h, uint8_t* fb, const CtFrameShop* f);
 // The ROM's per-item price rule C2/DB9F (word $7F:01CD multiplier) and the sell price C2/DF51.
+int  CtMenuItemFlags(const uint8_t* rom, long romLen, int id);   // $7700[id] as C2/98C0 builds it: bits 1-4 of the item's record
 int  CtMenuShopBuyPrice(const uint8_t* rom, long romLen, const uint8_t* glb, int id);
 int  CtMenuShopSellPrice(const uint8_t* rom, long romLen, int id);
 // The menu sprite machine's per-character request ($1811 + charId*0x40 = anim), as C2/DD7C writes it.

@@ -27,6 +27,8 @@
 #include "ct_vm.h"   // CtNameText
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_ram.h"
+#include "bank7f_ram.h"
+#include "move.h"      // CtVmC2Command: C2/8004, which equips the characters of a New Game +
 #include "battle_ram.h"
 
 // -------------------------------------------------------------- Screen 6 = Save (disasm/notes/save_write.md)
@@ -147,6 +149,47 @@ int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int slot, unsigned c
     wram[0x0000] = (unsigned char)CT_SAVE_RECS[i].addr; wram[0x0001] = (unsigned char)(CT_SAVE_RECS[i].addr >> 8);   // FAD1
   }
   return (int)off;                                    // 0x0834 with the ROM's table intact
+}
+
+// ---- FF/FAED, New Game +: what a finished game hands on ----
+// Two copies (the records FF:FBC1, seven bytes each: source in the slot, destination, bank, length), one byte, then the
+// first equipment put on through C2/8004 and the story's items taken out of the bag. new_game_plus.md sec. 3.
+typedef struct { unsigned short from, addr; unsigned char bank; unsigned short len; } CtPlusRec;
+static const CtPlusRec CT_PLUS_RECS[2] = { { 0x0000, 0x2400, 0x7E, 0x0580 }, { 0x05B0, 0x2C23, 0x7E, 0x0033 } };
+static const unsigned char CT_PLUS_GEAR[4] = { 0x27, 0x28, 0x2A, 0x29 };   // FF:FBCF: the sheet's four worn pieces
+enum { PLUS_CHARS = 7, PLUS_AYLA = 5, PLUS_BAG_SLOTS = 0xF2, PLUS_ITEM_STORY = 0x10, PLUS_MARK = 0x10 };
+int CtMenuSaveLoadPlus(const unsigned char* sram, long sramLen, int slot, unsigned char* wram, const unsigned char* rom,
+                       long romLen, const unsigned char* charBase, long charBaseLen) {
+  if (!sram || !wram || !rom || !charBase || sramLen < 0x2000 || slot < 0 || slot >= CT_MENU_SAVE_SLOTS ||
+      charBaseLen < PLUS_CHARS * 0x50) return 0;
+  const unsigned base = CT_SAVE_SLOT_BASE[slot];
+  unsigned char* glb = wram + 0x10000;
+  // The scratch of the copies, as FF/FAA3 leaves its own: the trampoline, the records and the slot's base.
+  wram[MR_MVN_THUNK] = 0x54; wram[MR_MVN_THUNK + 2] = 0x30; wram[MR_MVN_THUNK + 3] = 0x6B;       // FAF0-FAF9
+  wram[MR_SAVE_SLOT_BASE] = (unsigned char)(0x6000 + base); wram[MR_SAVE_SLOT_BASE + 1] = (unsigned char)((0x6000 + base) >> 8);
+  for (int i = 0; i < 2; i++) {                       // FB05, the records' own copy; FB0E-FB39, the two MVNs
+    const CtPlusRec* p = &CT_PLUS_RECS[i];
+    unsigned char* t = wram + 0x9890 + i * 7;
+    t[0] = (unsigned char)p->from; t[1] = (unsigned char)(p->from >> 8); t[2] = (unsigned char)p->addr; t[3] = (unsigned char)(p->addr >> 8);
+    t[4] = p->bank; t[5] = (unsigned char)p->len; t[6] = (unsigned char)(p->len >> 8);
+    memcpy(wram + p->addr, sram + base + p->from, p->len);
+    wram[MR_MVN_THUNK + 1] = p->bank;                 // FB13
+  }
+  glb[B7_MAGIC_LEARNED_CHARS] = sram[base + 0x07E3];  // FB3F-FB43
+  int y = 0;
+  for (int pc = PLUS_CHARS - 1; pc >= 0; pc--)        // FB4D-FB8E: the last character first,
+    for (int k = (pc == PLUS_AYLA) ? 2 : 3; k >= 0; k--)   // ...the last piece first; Ayla's weapon is her own (FB72)
+      y = CtVmC2Command(wram, rom, (int)romLen, 0x0A, pc, charBase[pc * 0x50 + CT_PLUS_GEAR[k]]);   // FB84
+  y = CtVmC2Command(wram, rom, (int)romLen, 0x06, y, 0x30);     // FB92: HP full (X = 2830's low byte, the last call's)
+  (void)CtVmC2Command(wram, rom, (int)romLen, 0x07, y, 0x30);   // FB98: MP full
+  for (int i = 0; i < PLUS_BAG_SLOTS; i++)            // FB9E-FBB7
+    if (wram[BR_INVENTORY_ID + i] && (CtMenuItemFlags(rom, romLen, wram[BR_INVENTORY_ID + i]) & PLUS_ITEM_STORY))
+      wram[BR_INVENTORY_ID + i] = wram[BR_INVENTORY_COUNT + i] = 0;
+  glb[B7_NEW_GAME_PLUS] = PLUS_MARK;                  // FBB9-FBBB
+  wram[0x0000] = 0xFF; wram[0x0001] = 0x2C;           // FB8C ran $00 (FB21's word) down past 0
+  wram[0x0004] = 0xFF; wram[0x0005] = 0x00;           // FB88, the same of $04
+  wram[0x0016] = wram[0x0017] = 0x00; wram[0x0018] = 0xCC;   // FB59-FB6B: the last sheet's address, CC:0000
+  return 1;
 }
 
 // ---- C2/95BB, the light wipe (flags + clock + the $2990 config block) ----

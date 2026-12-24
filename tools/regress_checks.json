@@ -53716,7 +53716,7 @@
       "expect": [
         "C1AF22 battle RNG (battleRngBase)       calls 92  matched 92  mismatched 0  interrupted 0  exits 0  skipped 0",
         "C0ACFD velocity+priority (ACFD)         calls 3150  matched 3150  mismatched 0  interrupted 0  exits 0  skipped 0",
-        "shadow: 285 entries, 118 reached, 147877 calls, matched 129927, mismatched 0, interrupted 0, exits 0, skipped 2097, unported 56, dead 15796, unresolved 1",
+        "shadow: 286 entries, 118 reached, 147877 calls, matched 129927, mismatched 0, interrupted 0, exits 0, skipped 2097, unported 56, dead 15796, unresolved 1",
         "  dead scratch C0CAD9: 7E:01C5-01C6 7E:01CD-01D9",
         "CD16A6 battle effect op (CD/16A6)       calls 4988  matched 4039  mismatched 0  interrupted 0  exits 0  skipped 0  dead 949",
         "  dead scratch CD16A6: 7E:0003-000D 7E:000F 7E:0012-0019 7E:0023-002A 7E:0045-004D",
@@ -53792,7 +53792,7 @@
         }
       ],
       "note_pass": "the oracle plays the attract demo from power-on: 30100 calls to 99 of the 259 registered routines (C1/AF22, C0/ACFD, the field VM's opcode handlers, the battle AI's walk, conditions and commit), every graded one equal to our C on a copy of its WRAM",
-      "notes": "THE ROUTINE-LEVEL SHADOW (docs/SHADOW_PROPOSAL.md; src/ct_shadow.c), S0 + S1. The oracle plays alone; at each arrival at a registered entry the harness copies its WRAM, runs our C on the copy, lets the oracle run to the return the caller pushed (the stack climbing above the entry S) and compares the whole 128 KB less the bytes the call pushed (and C3/0002's workspace $0308-$0316 for the VM handlers, as --sweepops), plus the registers the caller reads. Entries: C1/AF22 (battleRngBase; 92 calls, A's low byte and X); C0/ACFD (CtBuildVelocityPriority; 3150 calls, WRAM); C1/DC64 (battleHitCore; not reached by the attract); the 211 opcode handlers of move.c g_ctVmOps through CtFieldRunnerOne (X = the new IP, the carry); the battle AI's walk C1/AFD2, its 41 condition handlers (the ROM's table at C1/B80D) and the commit C1/8C3E, run WHOLE (CtBattleAiWalkWhole / CondWhole: --sweepaieval's stop at C1/8C53 is where the sweep cuts its comparison, inside the commit; the cartridge's calls return). `skipped` 2097 is mostly op 95's body C0/5410 (1828) and op 94's C0/5215 (265) run as subroutines of ops B6/B5 with the same X and Y -- graded at B6's and B5's own entries. `unported` 57 = 48 VM cases CtFieldRunnerOne traps (the sound posts E8/EA/EB/EC, 8 op FF, 1 op 83) and 3 AI commits (each counted at the walk, the commit and condition 00) whose target resolver only the live battle host has (battle.c's flag 1; resolvers 05/06/07/17). Under the logical rule nothing was interrupted. A count change with mismatched 0 means the demo itself ran differently: re-pin only after confirming that. Eight mutations, all killed. ==== MUTATION [0] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION [7] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_ai.c; its find is there verbatim, the same edit. RE-PINNED 2026-12-15 (F11, ops AF/B0 into g_ctVmOps): the shadow registers two more handlers (281 -> 283 entries) and now runs C0/3002's body against the cartridge on every PC's visit -- the B0 line is pinned, 0 mismatched. The census gains C0/3002 (116 -> 117 routines, +1397 calls: B0's); op 0x83's dead scratch gains $01AE, $01C5-01C6 and $01CD-01D5: the run that registered C0/3002 reports them dead (written, then overwritten before a read; a dead byte is not compared). Why registering 3002 moved them is not traced here. ==== MUTATION(S) [4] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== RE-PINNED 2026-12-22 (F11, the movers in one body, live_vm_op_gaps.md): ops 9A and A0 enter g_ctVmOps (283 -> 285 entries), and the animation drain C0/CAD9 now stores the frame it stages at $01EE (CC0B, CF2B, D553), so the byte is compared instead of reported dead; 0 mismatched before and after. The demo reaches A0's own handler (C0/5129) 92 times: the live VM's body gives the cartridge's 128 KB, A and X on each (the new line)."
+      "notes": "THE ROUTINE-LEVEL SHADOW (docs/SHADOW_PROPOSAL.md; src/ct_shadow.c), S0 + S1. The oracle plays alone; at each arrival at a registered entry the harness copies its WRAM, runs our C on the copy, lets the oracle run to the return the caller pushed (the stack climbing above the entry S) and compares the whole 128 KB less the bytes the call pushed (and C3/0002's workspace $0308-$0316 for the VM handlers, as --sweepops), plus the registers the caller reads. Entries: C1/AF22 (battleRngBase; 92 calls, A's low byte and X); C0/ACFD (CtBuildVelocityPriority; 3150 calls, WRAM); C1/DC64 (battleHitCore; not reached by the attract); the 211 opcode handlers of move.c g_ctVmOps through CtFieldRunnerOne (X = the new IP, the carry); the battle AI's walk C1/AFD2, its 41 condition handlers (the ROM's table at C1/B80D) and the commit C1/8C3E, run WHOLE (CtBattleAiWalkWhole / CondWhole: --sweepaieval's stop at C1/8C53 is where the sweep cuts its comparison, inside the commit; the cartridge's calls return). `skipped` 2097 is mostly op 95's body C0/5410 (1828) and op 94's C0/5215 (265) run as subroutines of ops B6/B5 with the same X and Y -- graded at B6's and B5's own entries. `unported` 57 = 48 VM cases CtFieldRunnerOne traps (the sound posts E8/EA/EB/EC, 8 op FF, 1 op 83) and 3 AI commits (each counted at the walk, the commit and condition 00) whose target resolver only the live battle host has (battle.c's flag 1; resolvers 05/06/07/17). Under the logical rule nothing was interrupted. A count change with mismatched 0 means the demo itself ran differently: re-pin only after confirming that. Eight mutations, all killed. ==== MUTATION [0] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION [7] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_ai.c; its find is there verbatim, the same edit. RE-PINNED 2026-12-15 (F11, ops AF/B0 into g_ctVmOps): the shadow registers two more handlers (281 -> 283 entries) and now runs C0/3002's body against the cartridge on every PC's visit -- the B0 line is pinned, 0 mismatched. The census gains C0/3002 (116 -> 117 routines, +1397 calls: B0's); op 0x83's dead scratch gains $01AE, $01C5-01C6 and $01CD-01D5: the run that registered C0/3002 reports them dead (written, then overwritten before a read; a dead byte is not compared). Why registering 3002 moved them is not traced here. ==== MUTATION(S) [4] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== RE-PINNED 2026-12-22 (F11, the movers in one body, live_vm_op_gaps.md): ops 9A and A0 enter g_ctVmOps (283 -> 286 entries), and the animation drain C0/CAD9 now stores the frame it stages at $01EE (CC0B, CF2B, D553), so the byte is compared instead of reported dead; 0 mismatched before and after. The demo reaches A0's own handler (C0/5129) 92 times: the live VM's body gives the cartridge's 128 KB, A and X on each (the new line)."
     },
     {
       "name": "shadow-route-magus-fight",
@@ -53815,7 +53815,7 @@
       ],
       "expect": [
         "C1DC64 battle hit roll (battleHitCore)  calls 11  matched 11  mismatched 0  interrupted 0  exits 0  skipped 0",
-        "shadow: 285 entries, 108 reached, 371504 calls, matched 335091, mismatched 0, interrupted 0, exits 0, skipped 1252, unported 133, dead 35025, unresolved 3",
+        "shadow: 286 entries, 108 reached, 371504 calls, matched 335091, mismatched 0, interrupted 0, exits 0, skipped 1252, unported 133, dead 35025, unresolved 3",
         "shadow: ended at oracle frame 16270, location 00AC",
         "  dead scratch C0CAD9: 7E:01C5-01C6 7E:01CD-01D9",
         "CD16A6 battle effect op (CD/16A6)       calls 1704  matched 773  mismatched 0  interrupted 0  exits 0  skipped 0  dead 930  unresolved 1",
@@ -53905,7 +53905,82 @@
         }
       ],
       "note_pass": "the oracle loads a public battery save (Magus' Castle) and plays the route to the Magus fight: 88644 calls to 87 registered routines, the hit roll C1/DC64's 11 among them, every graded one equal to our C on a copy of its WRAM",
-      "notes": "THE SHADOW'S FIRST ROUTE (docs/SHADOW_PROPOSAL.md, S2; tools/shadow_routes/magus_fight.btn, every timing this project's, written leg by leg with tools/shadow_route.py from the oracle's pictures). The oracle boots with saves/public/fantasyanime/ctsave07-azala.srm (one of the 51 public saves under saves/public/, gitignored: SOURCES.md and SHA256SUMS there say where each came from), loads slot 1 and goes down the dark stairway (the Vamp ambush, fought by attacking), up into Magus's hall, through the summoning, and attacks in the fight until the party falls at frame 16270. It reaches what the attract does not: C1/DC64 (11 calls), AI conditions 08, 0B, 11 and 18. 0 mismatched. `unported` 133 = the VM cases CtFieldRunnerOne traps and 11 AI commits whose target resolver only the live battle host has (counted at the walk, the commit and condition 00). The route is frame-timed under the logical rule: a count change with mismatched 0 means the oracle's run changed (re-pin only after confirming that); the last line's location says the route still ended in the fight's room. ==== MUTATION [3] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (battle.c:18241, the gather's bit-14 arm `1DD3-1F1A, through C0:FD00` (rom[] read now CtRomByte(gRom, 0x400000L, ...))). ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [6] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_move.c; its find is there verbatim, the same edit. ==== MUTATION [7] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_move.c; its find is there verbatim, the same edit. ==== MUTATION [8] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_move.c; its find is there verbatim, the same edit. ==== MUTATION [9] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_move.c; its find is there verbatim, the same edit. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_formula.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_walk.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_walk.c; its find is there verbatim, the same edit. ==== MUTATION [5] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_walk.c; its find is there verbatim, the same edit. RE-PINNED 2026-12-15 (F11, ops AF/B0 into g_ctVmOps): the shadow registers two more handlers (281 -> 283 entries) and now runs C0/3002's body against the cartridge on every PC's visit -- the B0 line is pinned, 0 mismatched. ==== RE-PINNED 2026-12-22 (F11, the movers in one body, live_vm_op_gaps.md): ops 9A and A0 enter g_ctVmOps (283 -> 285 entries), and the animation drain C0/CAD9 now stores the frame it stages at $01EE (CC0B, CF2B, D553), so the byte is compared instead of reported dead; 0 mismatched before and after."
+      "notes": "THE SHADOW'S FIRST ROUTE (docs/SHADOW_PROPOSAL.md, S2; tools/shadow_routes/magus_fight.btn, every timing this project's, written leg by leg with tools/shadow_route.py from the oracle's pictures). The oracle boots with saves/public/fantasyanime/ctsave07-azala.srm (one of the 51 public saves under saves/public/, gitignored: SOURCES.md and SHA256SUMS there say where each came from), loads slot 1 and goes down the dark stairway (the Vamp ambush, fought by attacking), up into Magus's hall, through the summoning, and attacks in the fight until the party falls at frame 16270. It reaches what the attract does not: C1/DC64 (11 calls), AI conditions 08, 0B, 11 and 18. 0 mismatched. `unported` 133 = the VM cases CtFieldRunnerOne traps and 11 AI commits whose target resolver only the live battle host has (counted at the walk, the commit and condition 00). The route is frame-timed under the logical rule: a count change with mismatched 0 means the oracle's run changed (re-pin only after confirming that); the last line's location says the route still ended in the fight's room. ==== MUTATION [3] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (battle.c:18241, the gather's bit-14 arm `1DD3-1F1A, through C0:FD00` (rom[] read now CtRomByte(gRom, 0x400000L, ...))). ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [6] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_move.c; its find is there verbatim, the same edit. ==== MUTATION [7] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_move.c; its find is there verbatim, the same edit. ==== MUTATION [8] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_move.c; its find is there verbatim, the same edit. ==== MUTATION [9] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_move.c; its find is there verbatim, the same edit. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_formula.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_walk.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_walk.c; its find is there verbatim, the same edit. ==== MUTATION [5] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_walk.c; its find is there verbatim, the same edit. RE-PINNED 2026-12-15 (F11, ops AF/B0 into g_ctVmOps): the shadow registers two more handlers (281 -> 283 entries) and now runs C0/3002's body against the cartridge on every PC's visit -- the B0 line is pinned, 0 mismatched. ==== RE-PINNED 2026-12-22 (F11, the movers in one body, live_vm_op_gaps.md): ops 9A and A0 enter g_ctVmOps (283 -> 286 entries), and the animation drain C0/CAD9 now stores the frame it stages at $01EE (CC0B, CF2B, D553), so the byte is compared instead of reported dead; 0 mismatched before and after."
+    },
+    {
+      "name": "shadow-route-new-game-plus",
+      "argv": [
+        "build/ct.exe",
+        "--shadow",
+        "--frames",
+        "720",
+        "--btnfile",
+        "tools/shadow_routes/new_game_plus.btn"
+      ],
+      "env": {
+        "CT_ORACLE_LOGICAL": "1",
+        "CT_ORACLE_SRAM": "saves/public/zophar/chrono-3.srm"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/zophar/chrono-3.srm",
+        "tools/shadow_routes/new_game_plus.btn"
+      ],
+      "expect": [
+        "FFFAED new game + (CtMenuSaveLoadPlus)  calls 1  matched 1  mismatched 0  interrupted 0  exits 0  skipped 0",
+        "shadow: ended at oracle frame 721, location 0000"
+      ],
+      "pin": [
+        "^FFFAED ",
+        "^shadow: ended"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "mutations": [
+        {
+          "file": "src/menu_save.c",
+          "find": "{ 0x05B0, 0x2C23, 0x7E, 0x0033 } };",
+          "replace": "{ 0x05B0, 0x2C23, 0x7E, 0x0030 } };   /* MUT: the names without the gold */",
+          "why": "FF:FBC1's second record is 33 bytes: the eight names and the three bytes of gold after them"
+        },
+        {
+          "file": "src/menu_save.c",
+          "find": "CT_PLUS_GEAR[4] = { 0x27, 0x28, 0x2A, 0x29 }",
+          "replace": "CT_PLUS_GEAR[4] = { 0x27, 0x28, 0x29, 0x2A }",
+          "why": "FF:FBCF's order is the order the old pieces enter the bag in, and the piece Ayla goes without"
+        },
+        {
+          "file": "src/menu_save.c",
+          "find": "for (int pc = PLUS_CHARS - 1; pc >= 0; pc--) ",
+          "replace": "for (int pc = 0; pc < PLUS_CHARS; pc++) ",
+          "why": "FB8C counts the characters down, so the last one's old gear takes the bag's first free slots"
+        },
+        {
+          "file": "src/menu_save.c",
+          "find": "PLUS_ITEM_STORY = 0x10",
+          "replace": "PLUS_ITEM_STORY = 0x04",
+          "why": "FFBA8 `AND #10`: the story's items are bit 4 of $7700"
+        },
+        {
+          "file": "src/menu_save.c",
+          "find": "  (void)CtVmC2Command(wram, rom, (int)romLen, 0x07, y, 0x30);",
+          "replace": "  /* MUT: no leaf 07 */",
+          "why": "FB96-FB98: leaf 07 fills the MP, which an equip does not"
+        },
+        {
+          "file": "src/menu_save.c",
+          "find": "  glb[B7_MAGIC_LEARNED_CHARS] = sram[base + 0x07E3];",
+          "replace": "  /* MUT: $7F:01E0 left at the wipe's 0 */",
+          "why": "FB3F-FB43: who may learn magic passes, or Spekkio's lessons are lost with the techs kept"
+        },
+        {
+          "file": "src/menu_save.c",
+          "find": "  glb[B7_NEW_GAME_PLUS] = PLUS_MARK;",
+          "replace": "  /* MUT: no New Game + mark */",
+          "why": "FBB9-FBBB: the mark the scripts of 008 read"
+        }
+      ],
+      "notes": "NEW GAME +: WHAT A FINISHED GAME HANDS ON (disasm/notes/new_game_plus.md; FF/FAED, src/menu_save.c CtMenuSaveLoadPlus). The cartridge plays from power-on with a public battery that has a finished game and three saves: the load screen, Down to the top row, Right to New Game +, A, save 3 (six characters short of HP and MP), A. At C2/E6D8's `JSL FF/FAED` the C routine runs on a copy of the same WRAM and battery, and every live byte of the 128 KB is compared at its RTL. By hand (2026-12-23) the same comparison matched on every valid save of the public and local batteries with a finished game: 54 of 54."
     },
     {
       "name": "shadow-route-menu-items-equip",
@@ -53929,7 +54004,7 @@
       "expect": [
         "C28791 inventory add (CtMenuInvAdd)     calls 4  matched 4  mismatched 0  interrupted 0  exits 0  skipped 0",
         "C287D5 inventory remove (CtMenuInvRemove) calls 8  matched 8  mismatched 0  interrupted 0  exits 0  skipped 0",
-        "shadow: 285 entries, 48 reached, 25016 calls, matched 21369, mismatched 0, interrupted 0, exits 0, skipped 0, unported 3, dead 3644, unresolved 0",
+        "shadow: 286 entries, 48 reached, 25016 calls, matched 21369, mismatched 0, interrupted 0, exits 0, skipped 0, unported 3, dead 3644, unresolved 0",
         "shadow: ended at oracle frame 3361, location 00AE",
         "  dead scratch C0CAD9: 7E:01C5-01C6 7E:01CD-01D9",
         "FFFAA3 save load (CtMenuSaveLoad)       calls 1  matched 1  mismatched 0  interrupted 0  exits 0  skipped 0",
@@ -53976,7 +54051,7 @@
         }
       ],
       "note_pass": "the oracle loads a public battery save and works the X-menu: four Tonics on Crono and four equipment changes -- 12 calls to the inventory routines C2/8791 / C2/87D5, every one equal to our C",
-      "notes": "THE SHADOW'S MENU ROUTE (docs/SHADOW_PROPOSAL.md, S2; tools/shadow_routes/menu_items_equip.btn, every timing this project's). From saves/public/fantasyanime/ctsave07-azala.srm, slot 1: X, Item, Tonic on Crono (four used before his HP is full), Equip: the Flint Edge in place of the Slasher and back, the first helm and armour candidates, and B to the field. C2/8791 (add) 4 calls and C2/87D5 (remove) 8, graded on all 128 KB, A and X. ITS FIRST RUN FOUND A PORT DEFECT: C2/87FA, the inventory's find, records the slot it found in $04C7 (STX) and zeroes $04C8 (880E-8811), and mInvFind did neither (7E:04C7 oracle 13 port 00 on the first equip change); it also scans all 256 slots (an 8-bit X wrapping), the add's empty-slot search with it, where the port stopped at $F2, and the add's sum is 8-bit before its cap -- menu.c now does all three. Quick tier: 3360 frames. ==== MUTATION [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_save.c; the same edit. RE-PINNED 2026-12-15 (F11, ops AF/B0 into g_ctVmOps): the shadow registers two more handlers (281 -> 283 entries) and now runs C0/3002's body against the cartridge on every PC's visit -- the B0 line is pinned, 0 mismatched. ==== RE-PINNED 2026-12-22 (F11, the movers in one body, live_vm_op_gaps.md): ops 9A and A0 enter g_ctVmOps (283 -> 285 entries), and the animation drain C0/CAD9 now stores the frame it stages at $01EE (CC0B, CF2B, D553), so the byte is compared instead of reported dead; 0 mismatched before and after."
+      "notes": "THE SHADOW'S MENU ROUTE (docs/SHADOW_PROPOSAL.md, S2; tools/shadow_routes/menu_items_equip.btn, every timing this project's). From saves/public/fantasyanime/ctsave07-azala.srm, slot 1: X, Item, Tonic on Crono (four used before his HP is full), Equip: the Flint Edge in place of the Slasher and back, the first helm and armour candidates, and B to the field. C2/8791 (add) 4 calls and C2/87D5 (remove) 8, graded on all 128 KB, A and X. ITS FIRST RUN FOUND A PORT DEFECT: C2/87FA, the inventory's find, records the slot it found in $04C7 (STX) and zeroes $04C8 (880E-8811), and mInvFind did neither (7E:04C7 oracle 13 port 00 on the first equip change); it also scans all 256 slots (an 8-bit X wrapping), the add's empty-slot search with it, where the port stopped at $F2, and the add's sum is 8-bit before its cap -- menu.c now does all three. Quick tier: 3360 frames. ==== MUTATION [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_save.c; the same edit. RE-PINNED 2026-12-15 (F11, ops AF/B0 into g_ctVmOps): the shadow registers two more handlers (281 -> 283 entries) and now runs C0/3002's body against the cartridge on every PC's visit -- the B0 line is pinned, 0 mismatched. ==== RE-PINNED 2026-12-22 (F11, the movers in one body, live_vm_op_gaps.md): ops 9A and A0 enter g_ctVmOps (283 -> 286 entries), and the animation drain C0/CAD9 now stores the frame it stages at $01EE (CC0B, CF2B, D553), so the byte is compared instead of reported dead; 0 mismatched before and after."
     },
     {
       "name": "battle-loader-pointers-gato",

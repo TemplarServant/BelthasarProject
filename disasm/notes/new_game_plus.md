@@ -47,6 +47,9 @@ The question, C2/E6AE:
 A cart with the flag and no valid save would turn C2/E743 for ever (every one of the four rows is 0). READ. The erase clears
 the flag with the last save, so only a damaged battery gets there.
 
+The rule for the port: it does not hang there. With no save to choose, New Game + starts a plain new game. This is a deliberate
+difference (the Orchestrator session's review, 2026-12-23).
+
 ## 3. What passes: FF/FAED
 
 On top of C2/956E's new game:
@@ -54,7 +57,7 @@ On top of C2/956E's new game:
 1. `slot+0000`, 580 bytes, to `$7E:2400`: the bag (`$2400` ids, `$2500` counts) and the sheets from `$2600` with the
    learned techs, whole.
 2. `slot+05B0`, 33 bytes, to `$7E:2C23`: the eight names and the gold.
-3. `$7F01E0` = `slot+07E3`.
+3. `$7F01E0` = `slot+07E3`: who may learn magic (`B7_MAGIC_LEARNED_CHARS`).
 4. For the characters 6 down to 0, the equipment of a new game (CC:0000 + 50 x character, offsets 29, 2A, 28, 27 in this
    order; Ayla has no 29) goes on through C2/8004 leaf 0A: the old piece into the bag (C2/8791), the new one out of it when
    it is there (C2/87D5).
@@ -66,25 +69,33 @@ On top of C2/956E's new game:
 |---|---|
 | level, experience, stats, techs and their points | the equipment worn (it is in the bag) |
 | the bag, less step 6's items | the story, the chests, the doors: `$7F0000-01FF` but 01E0 |
-| the names | the party and the reserves (`$2980`: none, as in a new game) |
+| the names, and Spekkio's lessons (`$7F01E0`) | the party and the reserves (`$2980`: none, as in a new game) |
 | the gold | the settings (`$2990..`: a new game's), the play clock, the save count |
 
 Who reads the mark: `16 CF 10 86` in the scripts 1C (@0B95, the right telepod of 008) and 126 (@05CB). `$7F01E0` is read by the
-scripts 26 and 11C (bits 01 to 10); what it stands for was not looked for.
+scripts 26 and 11C.
 
-MEASURED, three batteries and a source row each other than the default where there is one (zophar/chrono-5 row 1,
-technoplaza/ct-state20 row 1, zophar/chrono-6 row 0): the seven steps written out in Python give the cartridge's
-`$2400-$297F`, `$2C23-$2C55`, `$7F01E0` byte for byte. On zophar/chrono (level 63, 28917 G), against a plain new game from
-the same battery, nothing else of `$2400-$2CFF` or `$7F0000-01FF` differs but `$29AD`. The game then goes on as a new one:
-the reboot, "Battle Mode".
+MEASURED on three batteries (zophar/chrono-5 row 1, technoplaza/ct-state20 row 1, zophar/chrono-6 row 0): the seven steps
+written out in Python give the cartridge's `$2400-$297F`, `$2C23-$2C55`, `$7F01E0` byte for byte. On zophar/chrono (level 63, 28917 G), against a plain new game from
+the same battery, nothing outside the copies differs in `$2400-$2CFF` or `$7F0000-01FF` but `$29AD`, 01CF
+and 01E0. The game then goes on as a new one: the reboot, "Battle Mode".
 
 ## 4. A cart without a finished game
 
 `$30:7FE2` = 0: the single bar, no toggle, A starts the new game. This is what the port does today, on every cart.
 
-## 5. In the port, today
+## 5. In the port
+
+* FF/FAED is `CtMenuSaveLoadPlus` (`src/menu_save.c`), over the wipe the caller runs. The gate C2/8004 is `CtVmC2Command`
+  (`src/move.c`), so the equipment, the HP and the MP go through the code the scripts' ops use. The mark is
+  `B7_NEW_GAME_PLUS`.
+* Graded by the shadow (`ct.exe --shadow`, entry FFFAED): at the cartridge's own `JSL FF/FAED` the C runs on a copy of the same
+  WRAM and battery, and every live byte is compared at the RTL. 54 of 54 matched: each valid save of every public and local
+  battery with a finished game, as the source. Check `shadow-route-new-game-plus`.
+* The screen is not ported: nothing calls the routine in the game yet.
+
+What the screen starts from:
 
 * `src/field_menu.c`, screen $0E: the list alone; `src/menu_load.c`: three saves and row 3, `$0D4C` always FF.
 * `src/menu_save_pic.c` `CtMenuDrawLoader`: the bar comes from a baked tilemap (`ctMenuChromeLoaderTM`); a window from a ROM
   list has its drawer already (`mRomWindowCells`).
-* C2/8004's leaves 0A, 06 and 07 are in `src/move.c` (static).

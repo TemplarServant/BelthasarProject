@@ -9,6 +9,7 @@
 
 enum {
   B7_ATTRACT_STEP             = 0x0062,   // the attract's step counter in the story page: 0 = back to the title for loc 1B1; cleared by C6/E2AF (a button in an overworld scene) and by the battery scan's wipe (C2/95D2)
+  B7_NEW_GAME_PLUS            = 0x01CF,   // bit 4: this game began as a New Game + (FF/FBBB `STA $7F01CF`, the whole byte); the scripts' `16 CF 10 86` reads it. Bits 6 and 7 are the menu's
   B7_MAGIC_LEARNED_CHARS      = 0x01E0,   // bit k: character k may learn magic; a tech whose record has bit 7 is learned only with it set (C1/F48A-F49E `AND $7F01E0`)
   B7_BATTLE_OUTCOME           = 0x01EC,   // the fight's outcome for the field: 0 a victory (C1/817A) or an escape (C1/81F8), 1 a defeat (C1/813F); the field's return reads it (C0/072E, C0/0289), the music's too (C0/1BF2), and the exit's last-form branch (CD/03F9)
   B7_SONG_HELD                = 0x01ED,   // non-zero: the song in $7E:29AE goes on across a location or a world -- the field's load (C0/1B53) and the overworld's loader, zoning object and play-song op keep it (C2/2F0F, C2/2FAE, C2/18F3); set by C6/E63F, cleared by C6/E645
