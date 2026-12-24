@@ -50668,7 +50668,7 @@
         "tools/endings_cmp.py",
         "10f",
         "--scenes",
-        "10F,113"
+        "10F,002,113"
       ],
       "env": {},
       "inputs": [
@@ -50679,15 +50679,22 @@
       ],
       "expect": [
         "ending: 10f scene 10F: 1 visit(s), 0 frame(s) differ of 1301, d +0",
+        "ending: 10f scene 002: 1 visit(s), 0 frame(s) differ of 2151, d +0",
         "ending: 10f scene 113: 1 visit(s), 0 frame(s) differ of 2525, d +0"
       ],
       "pin": [
         "^ending: 10f scene "
       ],
       "timeout_s": 600,
-      "note_pass": "the ending of story 8A..98: scenes 10F and 113, pixel for pixel the cartridge's",
-      "notes": "THE OTHER ENDINGS' PICTURE (issue #36; disasm/notes/other_endings_picture.md): both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story counter $7F0000 at 8A, and each chooses the ending, takes the exits, loads and plays alone; tools/endings_cmp.py sets every frame of the port beside the cartridge's f + 2 + d, the whole 256x224. The expected lines name only the scenes that match: 002 differs (its BG3 characters under op 29's font, sec. 4 C) -- so a fix there turns nothing red here.",
+      "note_pass": "the ending of story 8A..98: scenes 10F, 002 and 113, pixel for pixel the cartridge's",
+      "notes": "THE OTHER ENDINGS' PICTURE (issue #36; disasm/notes/other_endings_picture.md): both sides start in scene 052, three frames after saves/ending_re/ending_052_f1745 (recipe lg_end_core_defeated), with the story counter $7F0000 at 8A, and each chooses the ending, takes the exits, loads and plays alone; tools/endings_cmp.py sets every frame of the port beside the cartridge's f + 2 + d, the whole 256x224. 002, whose BG3 map shows op 29's font through the fade in, is the cartridge's since 2026-12-24 (sec. 4 C; field_bg3_chars_past_file.md sec. 5).",
       "mutations": [
+        {
+          "file": "src/scene.c",
+          "find": "    const uint16_t* w = known ? vram + a : sd->file3[j];",
+          "replace": "    const uint16_t* w = known && !file /* MUT */ ? vram + a : sd->file3[j];",
+          "why": "C0/6E27 ships op 29's font over BG3's characters 000-03F while the map still names them: drawn from the room's file, 002 keeps its glows (31 frames)"
+        },
         {
           "file": "src/move.c",
           "find": "          r[FV_BRIGHT_FADE_RATE] = (uint8_t)lo;",
@@ -72155,6 +72162,17 @@
         "tile-ids caption BG2: cells 56608 agree 56608 animated 0 wrong 0, no id 0; metatiles 56608 wrong 0",
         "tile-ids caption BG3: cells 5368 agree 440 animated 0 wrong 0, no id another program's layer 4928; metatiles 5368 wrong 0",
         "tile-ids caption: 61 frames, 0 with a pixel that differs",
+        "tile-ids font BG1: cells 93728 agree 93728 animated 3174 wrong 0, no id 0; metatiles 93728 wrong 0",
+        "tile-ids font BG2: cells 93728 agree 93728 animated 0 wrong 0, no id 0; metatiles 93728 wrong 0",
+        "tile-ids font BG3: cells 4330 agree 0 animated 0 wrong 0, no id another program's layer 4204, never loaded 126; metatiles 4330 wrong 0",
+        "tile-ids font: 101 frames, 0 with a pixel that differs",
+        "tile-ids sides-font BG1: cells 90528 agree 90528 animated 2976 wrong 0, no id 0; metatiles 90528 wrong 0",
+        "tile-ids sides-font BG2: cells 90528 agree 90528 animated 0 wrong 0, no id 0; metatiles 90528 wrong 0",
+        "tile-ids sides-font BG3: cells 4196 agree 0 animated 0 wrong 0, no id another program's layer 4070, never loaded 126; metatiles 4196 wrong 0",
+        "tile-ids sides-font outside BG1: cells 114400 agree 114400 animated 2181 wrong 0, no id 0; metatiles 114400 wrong 0",
+        "tile-ids sides-font outside BG2: cells 114400 agree 114400 animated 0 wrong 0, no id 0; metatiles 114400 wrong 0",
+        "tile-ids sides-font outside BG3: cells 6749 agree 0 animated 0 wrong 0, no id another program's layer 6625, never loaded 124; metatiles 6749 wrong 0",
+        "tile-ids sides-font: 101 frames, 0 with a pixel that differs; outside 100, 0",
         "tile-ids sides BG1: cells 90528 agree 90528 animated 606 wrong 0, no id 0; metatiles 90528 wrong 0",
         "tile-ids sides BG2: cells 90528 agree 90528 animated 2178 wrong 0, no id 0; metatiles 90528 wrong 0",
         "tile-ids sides BG3: cells 7688 agree 7688 animated 0 wrong 0, no id 0; metatiles 7688 wrong 0",
@@ -72185,6 +72203,12 @@
       "note_pass": "every visible cell of the field's map shows the character its id names, read again from the ROM's packet, or has no id",
       "notes": "docs/DECOUPLING_PLAN.md, P6 step 8; disasm/notes/field_tile_ids.md. CT_TILECHECK compares each visible cell's character with the one its id names (packet, place), each cell of the map with the metatile it says it is a corner of ($F6:2100 / $F6:21C0), and the picture worked out from the packets' characters with the canvas. The cases: animated tiles and the menu's reload, a script's copy at frame 39, a fight (its tiles step a frame late), a tileset that animates tiles without a packet for them (1BF: no id), a caption's BG3 (057: no id). The counts are pinned so a cell that loses its id shows. 'kept' walks from 0AC down to 1BF, whose animated characters are the packet 0AC left at $7F:6000 (C0/6D67 loads nothing for $FF). The three 'sides' cases read the widescreen's sides and the extra lines too (mods), and the background that goes on past the room's edge. 2026-12-24: `copies` counts 242 cells of BG3 more, with no id: loc 01B names characters past the end of its file (disasm/notes/field_bg3_chars_past_file.md sec. 3), and the port draws them from VRAM; that room was compared with the cartridge there (sec. 4: 0 px, $7F:5080-$607F the same).",
       "mutations": [
+        {
+          "file": "src/scene.c",
+          "find": "sd->ids.bg3[j] = sd->swap3[j] || sd->ids.set3 < 0 ?",
+          "replace": "sd->ids.bg3[j] = /* MUT */ sd->ids.set3 < 0 ?",
+          "why": "a character op 29's font replaced keeps the old one's id: an art pack would draw the old art there"
+        },
         {
           "file": "src/tile_ids.c",
           "find": "    t->bg12[c0 + j] = id; t->dma[c0 + j] = 1;",

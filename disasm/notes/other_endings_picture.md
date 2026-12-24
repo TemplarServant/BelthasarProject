@@ -79,6 +79,7 @@ f2369 (cause A). The whole passage and what follows it also stay a frame late (d
 $5000, where the location's BG3 tileset is; the map's BG3 tilemap still names those tiles until ops 2A / 2B clear it. In 002
 the cartridge shows letters where the map has glows, through the fade in (f1366-f1398, 896 px). The port draws BG3 from the
 VRAM image only once the tilemap at $7000 has been written (`g_bg3Plane`), so until then it draws the art.
+Closed 2026-12-24: field_bg3_chars_past_file.md sec. 5; `10f` 6000 / 6000.
 
 **D. 0AC's flames are a step out of phase.** `EA 41` uploads a song inside the op (C7/0004, 22 frames). On the cartridge it hands
 back on line 215 (`--hookpc FDC2C1`): the field's IRQ of line 211 has already read `$0153` = 1 at C0/ECDB and stepped the tiles

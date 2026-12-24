@@ -16,6 +16,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - In the widescreen, the sides of a fight go dark as evenly as its middle when the picture fades: they went twice as dark.
 - L+R+Select+Start (the console's reset) during a race goes to the title, where it went back to the room; it does nothing in the
   title's first second, in a gate's journey and in the first second of a fight, as on the cartridge.
+- An ending's scene that opens under the captions' letters shows those letters in its lights through the fade in, as on the
+  cartridge.
 - Buttons pressed in the first second of a fight, before the windows come up, do nothing, as on the cartridge: Party moved the
   windows to the other side.
 
