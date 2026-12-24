@@ -156,6 +156,8 @@ def sequence_tables(rom, raw_offsets):
     out += [
         ('$D2:0000 (32 bytes the stages copy)', 0x120000, 0x120020),
         ('gate warp: radii, sprites, brightness ($FD:DD96-DE14)', 0x3DDD96, 0x3DDE15),
+        # FD/DB36's first TAX moves the whole accumulator, B = $3F (gate_warp_fd_family.md): $FD:DDF5 + $3F00
+        ('gate warp: the first brightness of FF 83 ($FE:1CF5)', 0x3E1CF5, 0x3E1CF6),
         ('gate warp: the plot bit masks ($FD:ED79, 16)', 0x3DED79, 0x3DED89),
         ('gate warp: the colours ($FD:F001-F120)', 0x3DF001, 0x3DF121),
         ('gate warp: the colour scales ($FD:F181, 64)', 0x3DF181, 0x3DF1C1),

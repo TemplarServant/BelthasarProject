@@ -45125,6 +45125,46 @@
       ]
     },
     {
+      "name": "seq-gwarp-83-with-no-dump-vs-oracle",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--gwarpcmp",
+        "saves/field_re/scene8_gate_warp_f2300.state",
+        "900"
+      ],
+      "env": {
+        "PEEK_POKE": "7F269C=83",
+        "GWARPCMP_NODUMP": "ct_assets.dat"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "saves/field_re/scene8_gate_warp_f2300.state"
+      ],
+      "expect": [
+        "gwarpcmp: the native warp reads ct_assets.dat alone",
+        "gwarpcmp: FF 83: native JML C0:0000; WRAM / VRAM / CGRAM / OAM graded on 769 frames (from the poll's, 112): 0 / 0 differ (first -1 / -1); registers on 766 (from the first NMI's): 0 differ (first -1); picture 0 frames differ (first -1) -- IDENTICAL",
+        "gwarpcmp: FF 83 exits at frame 880; 702 frames lit, the first 115"
+      ],
+      "pin": [
+        "^gwarpcmp: the native warp reads ",
+        "^gwarpcmp: FF 83: ",
+        "^gwarpcmp: FF 83 exits "
+      ],
+      "timeout_s": 60,
+      "notes": "The warp with an empty image and the container's tables, as a player with no dump runs it. The first frame's brightness is read at $FE:1CF5 (the accumulator's high byte goes with FD/DB36's TAX, disasm/notes/gate_warp_fd_family.md); ct_assets.dat did not hold that byte and the register was 00, not 17 (the picture is black on that frame either way).",
+      "note_pass": "the gate warp's FF 83 reads every table from ct_assets.dat, the byte past its brightness table included",
+      "mutations": [
+        {
+          "file": "src/seq_gwarp.c",
+          "find": "      setA(g, rom8(g, 0xFDDDF5u + g->x)); reg(sp, 0x00, A8);",
+          "replace": "      setA(g, rom8(g, 0xFDDDF6u + g->x)); reg(sp, 0x00, A8);",
+          "why": "the byte after the packed one: 00 with no dump on the first frame"
+        }
+      ]
+    },
+    {
       "name": "seq-gwarp-83-native-vs-oracle",
       "tier": "quick",
       "argv": [
