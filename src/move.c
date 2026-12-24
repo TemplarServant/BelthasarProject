@@ -4366,6 +4366,7 @@ const CtVmOpInfo g_ctVmOps[CT_VM_NOPS] = {
   { 0xD2, 0x38E8, "inparty"   }, { 0xCF, 0x388D, "inroster"  },
   { 0xD0, 0x38BE, "addreserve"}, { 0xD1, 0x38D3, "dropparty" },
   { 0xD3, 0x3919, "joinparty" }, { 0xD4, 0x394E, "leaveparty"},
+  { 0xD6, 0x3A07, "leaveslot" },
   { 0xD7, 0x37F9, "itemcount" }, { 0xC8, 0x3757, "reqack"    },
   { 0xDD, 0x3B1B, "chgloc"    }, { 0xDE, 0x3B45, "chgloc1"   },
   { 0x30, 0x66B2, "brF8b1"    }, { 0x31, 0x66BC, "brF8b7"    },
@@ -4827,7 +4828,7 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0xCF: case 0xD0: case 0xD1: case 0xD2: case 0xD7:
-      case 0xD3: case 0xD4: case 0xD5:
+      case 0xD3: case 0xD4: case 0xD5: case 0xD6:
       case 0xF8: case 0xF9: case 0xFA:
         // The $C2 party family; the body (CtVmPartyGateFamily) is shared with the live VM and sets ip, carry and ok
         // itself (the carry varies).

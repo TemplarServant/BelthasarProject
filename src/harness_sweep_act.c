@@ -912,9 +912,9 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     r[0x01D9] = 0x5A; r[0x01DA] = 0x5A; r[FV_SCRIPT_IP_SPILL] = 0x5A; r[FV_SCRIPT_IP_SPILL + 1] = 0x5A;
     for (int k = 0; k < 0x40; k++) r[FV_LOCAL_VARS + k] = (uint8_t)(0x40 + k);   // 0xC7's $7F0200
   }
-  // ---- the $C2 party gate (0xCF/0xD0/0xD1/0xD2/0xD3/0xD4/0xD7/0xF8/0xF9/0xFA).
+  // ---- the $C2 party gate (0xCF/0xD0/0xD1/0xD2/0xD3/0xD4/0xD6/0xD7/0xF8/0xF9/0xFA).
   if (OPS[oi].op == 0xCF || OPS[oi].op == 0xD0 || OPS[oi].op == 0xD1 || OPS[oi].op == 0xD2 ||
-      OPS[oi].op == 0xD3 || OPS[oi].op == 0xD4 || OPS[oi].op == 0xD7 ||
+      OPS[oi].op == 0xD3 || OPS[oi].op == 0xD4 || OPS[oi].op == 0xD6 || OPS[oi].op == 0xD7 ||
       OPS[oi].op == 0xF8 || OPS[oi].op == 0xF9 || OPS[oi].op == 0xFA) {
     // The operand is a PC char-id (or, for 0xD7, an item id). Real ids are 0-6, but one exceeds 7:
     // C2/8C93 does `LDX $C0 / LDA $FFF9BB,X` with an 8-bit X and no mask, so an id past the table's
@@ -941,13 +941,13 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     r[BR_RECRUITED_CHARS_MASK] = 0x5A;                                  // poison the TSB target
     // op 0xD3/0xD4's object slots and the char-id array they index. Row 2 puts the hole at slot 1, the
     // only way to reach `3998 BMI ->39B1`, the branch that jumps into the compaction instead of falling
-    // through to slot 2.
+    // through to slot 2. The three slots' chars are ids PC[] holds, so a leaver goes out of each of them.
     static const uint8_t OBJ97[5] = { 0x02, 0x80, 0x02, 0x02, 0x80 };
     static const uint8_t OBJ99[5] = { 0x05, 0x05, 0x80, 0x05, 0x80 };
     static const uint8_t OBJ9B[5] = { 0x08, 0x08, 0x08, 0x80, 0x80 };
     r[FV_PARTY_LEAD] = OBJ97[sv]; r[FV_PARTY_MEMBER2] = OBJ99[sv]; r[FV_PARTY_MEMBER3] = OBJ9B[sv];
     for (int k = 0; k < 0x100; k++) { r[FV_OBJ_STATE + k] = 0x5A; r[FV_OBJ_LOAD_ID + k] = 0x5A; }
-    r[FV_OBJ_LOAD_ID + 0x02] = 0x01; r[FV_OBJ_LOAD_ID + 0x05] = 0x03; r[FV_OBJ_LOAD_ID + 0x08] = 0x06;
+    r[FV_OBJ_LOAD_ID + 0x02] = 0x01; r[FV_OBJ_LOAD_ID + 0x05] = 0x03; r[FV_OBJ_LOAD_ID + 0x08] = 0x02;
     for (int k = 0; k < 10; k++) r[FV_PC_OBJECT + k] = (uint8_t)(k == 2 ? 0x80 : 0x10 + k); // 0xD3
     r[0x0178] = 0x5A; r[0x01DB] = 0x5A;
     // the seven PC records. The accessory picks both the max-HP bonus arm ($A0 = +25%, $A1 = +50%,
