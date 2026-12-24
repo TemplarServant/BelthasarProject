@@ -72365,7 +72365,9 @@
         "noise:135:420+saves/attract_zombor_pre.lakewram",
         "noise:8:20",
         "noise:87:20",
-        "noise:398:20"
+        "noise:398:20",
+        "noise:197:20",
+        "noise:19:902+flare@display"
       ],
       "env": {},
       "inputs": [
@@ -72374,7 +72376,9 @@
         "tools/artmap_check.py",
         "tools/artpack_check.py",
         "tools/port_ab.py",
-        "saves/attract_zombor_pre.lakewram"
+        "saves/attract_zombor_pre.lakewram",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/display_tall_cmp.py"
       ],
       "expect": [
         "artmap-check: 12:20 unedited ok: 5 pictures, 0 differ; pixels 1204224: the map as drawn 1182065, another picture's 0, not the map's 22159",
@@ -72389,14 +72393,16 @@
         "artmap-check: 135:420+saves/attract_zombor_pre.lakewram noise ok: 3 pictures of 3, 428272 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 8:20 noise ok: 3 pictures of 3, 420899 pixels of other art, 0 wrong, 29148 kept, 0 mirrored",
         "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
+        "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
+        "artmap-check: 197:20 noise ok: 3 pictures of 3, 582891 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
+        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288061 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
       ],
       "pin": [
         "^artmap-check: "
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. 2026-12-24: 135 had 252 and 85 `kept` pixels before the frames between recorded a fighter under an effect's light (#465); they take the pack's art now (the same tree with main just before #465: 252, with it: 0; the plain picture is the same).",
+      "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. 2026-12-24: 135 had 252 and 85 `kept` pixels before the frames between recorded a fighter under an effect's light (#465); they take the pack's art now (the same tree with main just before #465: 252, with it: 0; the plain picture is the same). 197: a sub screen the colour math adds to some layers only; 19 under Lucca's Flare: a fight's effect on the lines above and below.",
       "mutations": [
         {
           "file": "src/maphd.h",
@@ -72409,12 +72415,6 @@
           "find": "(c & CT_CELL_FX ? end - x : x);",
           "replace": "(c & CT_CELL_FX ? (7 - px) * n + (flip ? n - 1 - sub->i : sub->i) : x);",
           "why": "A flipped cell flips the art's pixels too, not the character's pixels alone."
-        },
-        {
-          "file": "src/field_maphd.c",
-          "find": "if (fw && fieldColPassOn(fw) && j->map->cov) {",
-          "replace": "if (0) {",
-          "why": "The map drawn again takes the colour window's math, as the frame did; without it no pixel there compares equal and the art is lost."
         },
         {
           "file": "src/field_maphd.c",
@@ -72450,7 +72450,7 @@
           "file": "src/field_maphd.c",
           "find": "const int after = fw && !windows && ",
           "replace": "const int after = 0 && ",
-          "why": "The frame's own colour math (the fixed colour, the colour window) on the map's pixels."
+          "why": "The map drawn again takes the frame's own colour math (the fixed colour, the colour window); without it no pixel there compares equal and the art is lost."
         },
         {
           "file": "src/map_layers.c",
@@ -72491,7 +72491,7 @@
         "tools/artmap_check.py",
         "list:12",
         "list:96",
-        "running:433:1600",
+        "running:433:2400",
         "refusals"
       ],
       "env": {},
@@ -72505,7 +72505,7 @@
       "expect": [
         "artmap-check: list:12 ok: art pack: <pack>: 7 sheets of the scenery (location 12-12) written; the locations and the sheets say the same: yes; 738 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 12-12) written, 7 already there left as they are",
         "artmap-check: list:96 ok: art pack: <pack>: 7 sheets of the scenery (location 96-96) written; the locations and the sheets say the same: yes; 808 characters with their rows, 0 wrong; again: art pack: <pack>: 0 sheets of the scenery (location 96-96) written, 7 already there left as they are",
-        "artmap-check: running:433:1600 ok: art-export: f400 202 written, 0 kept; 22 pictures, 0 other; 0 differ; the files are the command line's: yes",
+        "artmap-check: running:433:2400 ok: art-export: f600 202 written, 0 kept; 21 pictures, 0 other; 0 differ; the files are the command line's: yes",
         "artmap-check: as exported: art pack: <pack>: 1x art, 0 pictures good (0 in colours of their own), 0 refused | art pack: <pack>: scenery: 39 sheets good (0 in colours of their own), 0 refused; exit 0",
         "artmap-check: another size: 128x56, and the sheet is 128x64 at 1x",
         "artmap-check: another palette: its palette is not the exported picture's, in its order",
@@ -72531,7 +72531,7 @@
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "The scenery's sheets as files: `--art-export-map <pack> location <n>` writes the sheets the location uses, the lists of locations and sheets agree both ways, every character is shown in the palette row its text names first, a second export leaves what is there; then the sheets `--art-check` refuses, each with its reason, the paint no map shows, names the game never looks for, and the command lines it does not take. `running:433:1600`: the export the options offer, in the middle of the demo, leaves the demo's pictures as they are and writes the files the command line does.",
+      "notes": "The scenery's sheets as files: `--art-export-map <pack> location <n>` writes the sheets the location uses, the lists of locations and sheets agree both ways, every character is shown in the palette row its text names first, a second export leaves what is there; then the sheets `--art-check` refuses, each with its reason, the paint no map shows, names the game never looks for, and the command lines it does not take. `running:433:2400`: the export the options offer, in the middle of the demo, leaves the demo's pictures as they are and writes the files the command line does.",
       "mutations": [
         {
           "file": "src/artmap.c",

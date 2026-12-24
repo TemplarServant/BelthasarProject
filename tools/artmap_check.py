@@ -21,6 +21,8 @@ Without either word a case takes both. `own<r>` takes both with the sheets in co
 every row; the noise is of colours no palette of the game has, part transparent (less than half: clear), and `as painted` counts the pixels of the picture that show one
 of them unchanged, as the cells of that row do where nothing is mixed with them. `own<r><s>`: a picture for each of two rows.
 
+`+flare` in place of a WRAM image: the forest fight under Lucca's Flare (scene 19, whose effect reaches the extra lines at frames 896 to 904), as
+tools/display_tall_cmp.py has it.
 `~<t>` takes the picture between each frame and the last at that moment (of 256), `~<t>!` made by moving the frame's pixels
 (motion.c). Those are 16 pixels to one of the game's; in `noise` each has to be one of the four, and `off their place` counts the ones a moving
 map shows at another part of a pixel. `@16:9`, `@display`: in that widescreen (`display`: on a 1920 x 1080 screen, with the lines above and below, and the sides past the room).
@@ -28,7 +30,7 @@ map shows at another part of a pixel. `@16:9`, `@display`: in that widescreen (`
 `list:<location>`: the export's lists against each other and against the files: the location's sheets, those sheets' locations, the
 characters' palette rows against the rows the picture shows them in. A second export writes nothing over what is there.
 `running:<scene>:<frames>`: every sheet exported a quarter of the way into a run (CT_ART_EXPORT_AT: the options' button), whose pictures
-have to be the ones of a run without; and the files the command line's.
+have to be the ones of a run without (no ROM file: a table out of use reads as zeros); and the files the command line's.
 `refusals`: sheets a pack may hold by mistake, each with its reason by --art-check, and the command lines it does not take.
 """
 import importlib.util
@@ -139,6 +141,11 @@ def run(case, root):
     own_row = only[3:] if only and only.startswith('own') else ''
     case = case.split(':', 1)[1] if only and not own_row else case
     tmp = tempfile.mkdtemp(dir=root)
+    if wram == 'flare':                                        # (display_tall_cmp.py's fight, whose effect takes the extra lines)
+        import display_tall_cmp
+        args, more = display_tall_cmp.fight_args('fight-flare', tmp)
+        wram, scene = args[-1], args[1]
+        env += ['%s=%s' % kv for kv in more.items()]
 
     def go(name, scale, extra, every):
         d = os.path.join(tmp, name)
@@ -249,7 +256,7 @@ def running(case, root):
     for name, extra in (('plain', []), ('exports', ['CT_ART_EXPORT_AT=%d:%s' % (frames // 4, os.path.join(tmp, 'pack'))])):
         d = os.path.join(tmp, name)
         os.makedirs(d)
-        runs.append((d, art.port_ab.run_uploaded(art.EXE, scene, frames, every, d, 1, [], extra, None)))
+        runs.append((d, art.port_ab.run_uploaded(art.EXE, scene, frames, every, d, 1, [], extra + ['CT_ROM=' + os.path.join(tmp, 'none')], None)))
     export(os.path.join(tmp, 'line'), 'sheet', '0-255', 1)
     for _, p in runs:
         p.wait(120)
