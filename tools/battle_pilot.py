@@ -23,6 +23,10 @@ fight), `$95DB` = 0 (the command row, not a submenu), `$9609` = 0 (no target sel
       PILOT_HEALTECH (`seat:row`): heals the lowest PC under it with that row of the seat's tech list (Aura) before any
         item;
       PILOT_ETHER (MP): an Ether to the PC whose MP falls under it;
+      PILOT_HEALITEMS (item ids in hex, in order, `BF,C3`): one of these to the lowest PC under the heal threshold, the
+        first the bag still holds, before the Tonics (a late party carries Full Tonics and Elixirs, no Tonic);
+      PILOT_ONLY: with PILOT_TARGETS, no attack while none of them lives -- the window idles instead of taking the
+        game's default target (a boss's hands); heals still go;
       PILOT_HOLD (`addr:val`, hex): holds every attack while that WRAM byte reads the value (a counter stance); heals
         still go;
       PILOT_PRIO (`seat:row:addr:val`, addr/val hex): the seat takes that tech row on the target while the byte reads the
@@ -98,6 +102,8 @@ class Pilot:
         self.buff = [[int(x) for x in d.split(':')] for d in os.environ.get('PILOT_BUFF', '').split(',') if d]
         self.waited = 0                                           # frames a window has idled for its partner's gauge
         self.busy = set()                                         # seats given a command whose gauge has not reloaded yet
+        self.healitems = [int(x, 16) for x in os.environ.get('PILOT_HEALITEMS', '').split(',') if x]
+        self.stock = {}                                          # PILOT_HEALITEMS: an item's count at first sight less those chosen
         if os.environ.get('PILOT_HEAL'):                          # (route_walk's pilot takes the default threshold)
             self.heal = float(os.environ['PILOT_HEAL']) / 100
 
@@ -190,6 +196,15 @@ class Pilot:
                 self.goal = ('tech', who, self.healtech[seat])
                 self.pending[who] = rd16(w, 0x5E2D + who * 0x80 + 3)
                 return 'healtech->%d' % who, press(walk(row, 1) + [0x100])
+        if lives and self.healitems and min(lives)[0] < heal:
+            who = min(lives)[1]
+            for iid in self.healitems:
+                have = sum(n for i, n in bag if i == iid)
+                if min(have, self.stock.setdefault(iid, have)) > 0:       # (the bag may not show a chosen one yet)
+                    self.stock[iid] -= 1
+                    self.goal = (iid, who)
+                    self.pending[who] = rd16(w, 0x5E2D + who * 0x80 + 3)
+                    return 'item %02X->%d' % (iid, who), press(walk(row, 2) + [0x100])
         if lives:
             ratio, who = min(lives)
             mids = sum(n for iid, n in bag if iid == MIDTONIC) - self.spentMid
@@ -225,6 +240,8 @@ class Pilot:
             # PILOT_HOLD (`addr:val`, hex): while that WRAM byte holds the value -- an enemy's counter stance (Heckran's
             # challenge to attack: $B1D0 = 11 from that message until the one that ends the stance) -- no attack:
             # the window idles (the battle runs on, Active)
+            return 'wait', [(0, 4)]
+        if tgt is None and self.prefer and os.environ.get('PILOT_ONLY'):
             return 'wait', [(0, 4)]
         for d in self.duals:
             # PILOT_DUAL (`a:b:row:mpA:mpB`, comma-separated): seat a's window with seat b alive and both MPs held -- b ready
