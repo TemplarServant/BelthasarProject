@@ -36,6 +36,11 @@ and asked for again at every room of another size. Refused, `fieldLoad` failed, 
 - Only the main thread calls `CtNeed`: the parallel loops draw pictures and the sound's thread runs its driver; neither loads a
   room or decompresses.
 
+## Not seen
+
+The message box itself: the check reads the output and the report. Android and Switch were not run. On Android SDL shows its own
+dialog; on Switch there is no `ct_crash.txt` (src/crash_report_nx.c), and whether SDL shows a message there is not known.
+
 ## Memory over a long run
 
 Private bytes, before the change: the demo over and over, 300,000 frames and 768 room changes, starts at 107 MB (102 without the
