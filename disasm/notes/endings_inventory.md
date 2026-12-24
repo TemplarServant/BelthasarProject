@@ -8,7 +8,7 @@ compared are in `other_endings_picture.md` (its runs start in 052 with `$7F0000`
 Audited 2026-12-23 with a control-flow walk (both arms of every branch, no overlapping decode in the scenes named here),
 each claim then re-read by a second pass. Nothing in the audit was run. **What it changed**: 1D3's won and lost arms were
 swapped (sec. 2); the chain at 8A is the story's, not an ending (sec. 4); the telepod meets one fight, not ten (sec. 6);
-157 is behind a gate (sec. 2); two more ways to Lavos, one of which the port cannot run as it stands (secs. 6 and 7).
+157 is behind a gate (sec. 2); two more ways to Lavos, one of which the port could not run (secs. 6 and 7; fixed since).
 
 Condition op: `16 aa vv cc nn` tests `$7F00aa` (`$7F01aa` when cc bit 7) against vv -- cc 0 `==`, 1 `!=`, 2 `>`, 3 `<`,
 4 `>=`, 6 `&` (`sequence_table.md` sec. 9.18) -- and jumps nn when it is false. `CF pc nn` (C0/388D, `C2/8004` A = 3)
@@ -173,23 +173,25 @@ Read from the slots (record offsets of `save_write.md` sec. 1.4); New Game + is 
   held; `lg_end_core_defeated` finishes the fights, setting HP four times.
 - HYPOTHESIS: that a New Game + file at each storyline is let through 1D2 / 1D3 as the scripts read. No run has done it.
 
-## 7. A gap in the port on one of these ways: the Black Omen (READ, not run)
+## 7. The Black Omen's way was broken in the port, and is fixed (MEASURED)
 
-World 6's script (loc 1F6) calls two natives by op 34 that `obNative` (`src/world_vehicle.c`) does not have; it names them on
-stderr and goes on without the store:
+World 6's script (loc 1F6) stores the story's next step in `$7F00DA` and the way in, `$7F00CE`, through two natives the port did not have
+(C2/7C4F, C2/7C48), and queues tiles with an op it had no arm for (33). A player who beat Queen Zeal's last form met it again, and
+further on a black screen for ever. Fixed on 2026-12-23: twelve steps and 2341 pictures of 1F6 are the cartridge's, 06B to the shell's
+first form in 15B (black_omen_after_zeal.md). Every op and routine the eight worlds' scripts reach is now in the port
+(tools/world_script_census.py); the last were those of world 0 after a defeat by Lavos (lavos_defeat_map.md).
 
-    C2/7C48: LDA $00 / STA $7F00CE / RTS        C2/7C4F: LDA $00 / STA $7F00DA / RTS
+**Still seeded**: both runs begin in 06B with the won fight's writes poked. The played proof is sec. 9's first line:
 
-    06AB: 13 00 00 02 / 34 4F 7C / 15 AD / 1B 08 / 05 6B 00 08 09                    $7F00DA = 2, to 06B
-    087A: 13 00 00 04 / 34 4F 7C / 13 00 00 06 / 34 48 7C / 15 AD / 1B 10 / 05 D3 01 07 0A   DA = 4, CE = 6, to 1D3
-    0A9E: 13 00 00 06 / 34 4F 7C / 15 AD / 1B 20 / 05 D3 01 07 0A                    DA = 6, to 1D3
-
-The scenes test those values: 06B @002F DA = 2, 1D3 @0B92 DA = 4, @0BBB DA = 6. 066 @039F leaves DA = 1 after Queen Zeal, so in the
-port it would stay 1 and those arms would not run. Whether the player is stuck there is HYPOTHESIS until run.
-
-The same script calls C2/7BD8 (a table fill) and, by op 4E, C6/E318, E340 (they set HDMA channels 1 and 2 up), E368 and E391 (they swap
-those tables), none of them in the port. Their part is the picture. A byte search also finds op-4E-like words with targets
-the port lacks in world 0 (C6/E7FA, E90F, E9F5) and world 4 (C6/E6D0); whether those are instructions was not read.
+- Start: the end of leg 155 (scene 135, storyline D5; Marle 54, Magus 54, Ayla 54, Crono 50; 21 Revives, 32 Full Tonics, 52 of item C3).
+  A branch leg, so the route itself does not move.
+- The way, walked once on the cartridge in 2026-11 with a party of level 43 (its states are gone, its order is known): 136 137 138, the
+  pillar 061 062 063 by its left orb, 139 13A 13B 13C 13D 13E 13F, 13C again, 140 141 142 143 (a save point; the Giga Mutant), 061 062
+  063 by its right orb, 144 145 (the Terra Mutant), 146, 060 (the Lavos Spawn: the head, no magic), 1C2 (a save point), 1C3.
+- The three fights: Queen Zeal (12000), the Mammon Machine (18000), Queen Zeal's last form (the head 20000, no magic on it, hands left
+  alone). The level 43 party won all three.
+- Then nothing is pressed but the text: 066, 1F6, 06B, 1F6, 1D3, 1F6, 1D3, 15B. The leg ends inside 15B.
+- What it has to show: `$7F00DA` 01 02 03 04 05 06 and `$7F00CE` 06 written by the two sides themselves, and the same places in the same order.
 
 ## 8. What no graded run covers
 
@@ -206,7 +208,7 @@ held and four HP pokes, 1DA to the Core won is 41460. The rest are **estimates**
 
 | order | what | start | frames, estimated | what it would prove |
 |---|---|---|---|---|
-| 1 | the Black Omen's way, 066 1F6 06B 1F6 1D3 | to be made by recipe: no state after Queen Zeal is known | not estimated | sec. 7's gap; it can break a normal game |
+| 1 | the Black Omen's way, 066 1F6 06B 1F6 1D3 | the end of leg 155 | not estimated | that a played win over Queen Zeal leads to Lavos (sec. 7), with nothing poked |
 | 2 | L | ch27 slot 2 | 55000-80000 | the telepod, `$7F00CE` = 7, 17B's rooms, 157, `FF 2D` by the story |
 | 3 | B1 | ch27 slot 0 | 90000 | `FF 26` then `FF 2A` by the story |
 | 4 | B2 | ct-state26 or chrono-6 slot 1 | 110000-140000 | 054, 051's sending, 056's hold |
@@ -223,7 +225,6 @@ held and four HP pokes, 1DA to the Core won is 41460. The rest are **estimates**
 
 ## 10. Open questions
 
-- Sec. 7: what the player sees in the port after Queen Zeal, and what follows from it.
 - Whether the Ocean Palace's Lavos, then 1DB and 1DF, can be won by a party a recipe can make.
 - Whether a New Game + file at each storyline is let through as the scripts read (HYPOTHESIS; no run has done it).
 - Entries 8 and 12: no call site in any script walked.
