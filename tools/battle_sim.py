@@ -27,6 +27,10 @@ r"""Any battle, port against the rule's cartridge: every enemy formation the ROM
   from=F           grade the value sequences from frame F on (default: two frames after both sides staged). The boot
                    lays some bytes in another order within its frames ($96DB, $9907, $968C: the port stores the
                    entrance's values on the staging frame); a mechanism of the fight itself is graded past it
+  vram=1           the port's VRAM starts as the cartridge's (battle_ab.run vram), so its enemies are drawn from the
+                   fight's OBJ VRAM image, as in the game. Without it (the default) the WRAM seed has no VRAM and they
+                   are drawn from their sheets: a corpse is then drawn whole for one picture after its dissolve
+                   (disasm/notes/battle_death_dissolve_order.md). A check that grades a death's pictures sets it.
 
 Why a new staging: CT has no formation table: the fight takes the enemy objects on screen (C0/0557 reads `$1101,Y`),
 and op 0x83 (C0/46DF) is what makes an object an enemy -- its id, its slot (`$0D00` from operand 2), its mode (operand 2
@@ -347,7 +351,7 @@ def grade(label, rows_c, rows_p, cth, pth, total, regs=None, gfrom=None):
 
 
 def fight(placed, tag, party=(0, 1, 2), inv=None, drive='mash', hp=None, hpat=600, total=1500, verbose=False, mon=(), poke=(),
-          gfrom=None):
+          gfrom=None, vram=False):
     # placed == []: gato_wait's own fight (GATO as the scene loaded it) -- the baseline the staging is measured against
     combo = int(drive[6:], 16) if drive.startswith('combo:') else None
     if combo is not None:
@@ -390,8 +394,9 @@ def fight(placed, tag, party=(0, 1, 2), inv=None, drive='mash', hp=None, hpat=60
     want = regions() + [r for r in mon if r not in regions()]
     # (the scratch files are named by the run's options too: two checks on one formation run side by side in the suite)
     import hashlib
-    key = hashlib.sha1(repr((party, inv, drive, hp, hpat, total, sorted(mon), sorted(poke))).encode()).hexdigest()[:8]
-    regs, rows_c, rows_p, cth, pth, plog = ab.run(pk, drv, total, 'sim_' + tag + '_' + key, regs=want, raw=True, timed=timed)
+    key = hashlib.sha1(repr((party, inv, drive, hp, hpat, total, sorted(mon), sorted(poke)) + ((vram,) if vram else ())).encode()).hexdigest()[:8]
+    regs, rows_c, rows_p, cth, pth, plog = ab.run(pk, drv, total, 'sim_' + tag + '_' + key, regs=want, raw=True, timed=timed, vram=vram)
+    if vram: pth.pop(total, None)            # (its picture is the cartridge's next frame, past the recording)
     label = tag + ' [' + (' '.join('%02X %s' % (p[0], names()[p[0]]) for p in placed) or 'GATO as loaded') + ']'
     out = grade(label, rows_c, rows_p, cth, pth, total, regs=want, gfrom=gfrom)
     if verbose:
@@ -415,6 +420,7 @@ def options(args):
     if 'hpat' in o: kw['hpat'] = int(o['hpat'])
     if 'frames' in o: kw['total'] = int(o['frames'])
     if 'from' in o: kw['gfrom'] = int(o['from'])
+    if 'vram' in o: kw['vram'] = o['vram'] == '1'
     if 'poke' in o: kw['poke'] = [(int(a, 16) & 0xFFFF, int(v, 16)) for a, v in (x.split(':') for x in o['poke'].split(','))]
     if 'mon' in o: kw['mon'] = [(int(a, 16) & 0xFFFF, int(n)) for a, n in (x.split(':') for x in o['mon'].split(','))]
     return kw
