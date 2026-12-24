@@ -71001,6 +71001,93 @@
           "why": "CGADSUB bit 5 puts the backdrop in the math: a pixel with no main layer takes the sub screen's (locations 039, 057, 081, 082, 084 and 097)."
         }
       ]
+    },
+    {
+      "name": "fight-draw-list-names-the-entry-of-every-piece",
+      "argv": [
+        "python",
+        "tools/fight_list_check.py",
+        "tank",
+        "status",
+        "lost"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/fight_list_check.py",
+        "tools/dragon_tank_cmp.py",
+        "saves/field_re/tank/tele01c.state",
+        "saves/field_re/tank/tele01c.lakewram",
+        "saves/field_re/m81_nuns_lake.state",
+        "saves/field_re/m81_nuns_lake.lakewram",
+        "saves/lavos_re/l1df_lost.state",
+        "saves/lavos_re/l1df_lost.lakewram"
+      ],
+      "expect": [
+        "fight-list: tank: 5386 pictures, 221934 pieces: another entry on 0, not in the list 0, no entry at the place 0, pictures with one 0; 224430 entries listed, 0 laid by another, 0 shown outside the list | pc=43088 enemy=167996 dissolve=344 fx=5812 popup=3933 shadow=98 bracket=416 hand=247",
+        "fight-list: status: 2562 pictures, 64552 pieces: another entry on 0, not in the list 0, no entry at the place 0, pictures with one 0; 66079 entries listed, 0 laid by another, 0 shown outside the list | pc=20496 enemy=40992 icon=1571 fx=404 popup=969 shadow=108 hand=12",
+        "fight-list: lost: 2457 pictures, 82875 pieces: another entry on 0, not in the list 0, no entry at the place 0, pictures with one 0; 81803 entries listed, 0 laid by another, 0 shown outside the list | pc=29484 enemy=49008 fx=1085 popup=1368 shadow=114 trail=288 bracket=1504 hand=24"
+      ],
+      "pin": [
+        "^fight-list: "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "the fight's draw list names, for every piece of the picture, the OAM entry that lies at the piece's place: effect cells beside ones that left the picture, status icons, afterimages, the menu's bracket and hand",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 8. CT_FIGHTLISTCHECK, over three fights from recipes' states with their OBJ VRAM image (tools/fight_list_check.py says why these). The port against itself: that the entries are the cartridge's is battle-oam-builder-on-the-cartridges-wram-vs-oracle's. The counts of pictures, pieces and entries are the run's coverage and move with the fights' play; re-pin them only with the six difference counts (another entry, not in the list, no entry, pictures with one, laid by another, shown outside) at 0.",
+      "mutations": [
+        {
+          "file": "src/battle_draw.c",
+          "find": "      g_bRunSlot = k; g_bRunAt = c;",
+          "replace": "      static int lk, lc, la; la = (k != lk || c >= lc) ? cnt - 1 : la - 1; lk = k; lc = c;   /* MUT */\n      g_bRunSlot = k; g_bRunAt = la;",
+          "why": "an effect cell counted among the painted ones: the builder lays the cell that left the picture and the painter skips it, so every later one names its neighbour (the tank's fight)"
+        },
+        {
+          "file": "src/battle_oam.c",
+          "find": "  CtFightListBegin();",
+          "replace": "  /* MUT */",
+          "why": "CF/E83A lays every entry anew: a list not cleared answers with an older build's"
+        }
+      ]
+    },
+    {
+      "name": "fight-draw-list-names-the-entry-of-every-piece-over-the-attract",
+      "argv": [
+        "python",
+        "tools/fight_list_check.py",
+        "attract"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/fight_list_check.py"
+      ],
+      "expect": [
+        "fight-list: attract: 1570 pictures, 53180 pieces: another entry on 0, not in the list 0, no entry at the place 0, pictures with one 0; 53559 entries listed, 0 laid by another, 0 shown outside the list | pc=18840 enemy=26780 fx=1051 popup=1482 shadow=467 trail=464 cloud=4096"
+      ],
+      "pin": [
+        "^fight-list: "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "the same over the demo's three fights: afterimages, and the critical hit's cloud, which moves every entry 16 back",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 8. The demo needs no state. The port against itself: that the entries are the cartridge's is battle-oam-builder-on-the-cartridges-wram-vs-oracle's. The counts of pictures, pieces and entries are the run's coverage and move with the fights' play; re-pin them only with the six difference counts (another entry, not in the list, no entry, pictures with one, laid by another, shown outside) at 0.",
+      "mutations": [
+        {
+          "file": "src/battle_oam.c",
+          "find": "  CtFightListBegin();",
+          "replace": "  /* MUT */",
+          "why": "CF/E83A lays every entry anew: a list not cleared answers with an older build's"
+        },
+        {
+          "file": "src/fight_list.c",
+          "find": "(d->first + CLOUD_COUNT) * 4",
+          "replace": "d->first * 4   /* MUT */",
+          "why": "CD/2BFC moves entries 4-111 to 20-127 to make room for the cloud"
+        }
+      ]
     }
   ],
   "excluded": [

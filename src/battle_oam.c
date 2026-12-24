@@ -19,6 +19,7 @@
 #include "romview.h"
 #include "battle.h"
 #include "battle_oam_check.h"
+#include "fight_list.h"
 
 #define OAM_BASE      0x0700                 // the mirror: $0700-$08FF (128 x X Y name attr) ...
 #define OAM_HI        0x0200                 // ... and its high table $0900-$091F at image offset 0x200
@@ -120,10 +121,11 @@ static void groupsCopy(OamB* b, int src, int groups) {
 }
 // CF/EB31-EB91 (and its twin CF/EA27-EA87): `count` cells at the cursor, each X/Y = the cell's offset ($9F47 + cmb*16
 // + 4i) + base, the attribute's palette and priority replaced (`AND #C1FF / ORA $36`), X bit 8 by CF/EB60's rule.
-static void cellsLay(OamB* b, int cmb, int baseX, int baseY) {
+static void cellsLay(OamB* b, int cmb, int baseX, int baseY, int copy) {   // copy: the afterimage's, else 0
   uint8_t attr = (uint8_t)(b->m[BR_OBJ_PALETTE + cmb] | b->m[BR_OBJ_PRIORITY + cmb]);   // CF/EB1B-EB21 ($9930,X | $99A9,X)
   int n = rb(b, ROM_CELL_COUNT + b->m[BR_CELL_LAYOUT + cmb] * 2);   // CF/EB25-EB2F ($9670,X)
   int y42 = (cmb * 16) & 0xFF;                                      // CF/EACD-EAD5
+  CtFightListLaid(cmb, b->tag & 15, copy, b->c9, n ? n : 0x100);
   do {
     int ox = rd(b, BR_CELL_OFFSET + y42) | (rd(b, BR_CELL_OFFSET + 1 + y42) << 8);
     int oy = rd(b, BR_CELL_OFFSET + 2 + y42) | (rd(b, BR_CELL_OFFSET + 3 + y42) << 8);
@@ -152,6 +154,7 @@ static void fxObject(OamB* b, int mx) {
   int cell = rb(b, ROM_FX_FRAME_BASE + f * 2) | (rb(b, ROM_FX_FRAME_BASE + f * 2 + 1) << 8);   // CF/EF2B-EF33
   int n = cnt4 >> 2;                                                // CF/EF38-EF3D ($C8, DEC 8-bit)
   int c = b->c9;
+  CtFightListLaid(mx % 11, CT_BOAMTAG_FX, mx / 11, c, n ? n : 0x100);
   do {
     int x = (rd(b, BR_FX_FRAME_TABLE + cell) + px) & 0xFFFF;       // CF/EF42-EF4D
     int y = (rd(b, BR_FX_FRAME_TABLE + 1 + cell) + py) & 0xFFFF;   // CF/EF51-EF5C
@@ -190,6 +193,7 @@ static void statusIcon(OamB* b, int cmb) {
   wr(b, OAM_BASE + c + 1, (uint8_t)(rb(b, ROM_ICON_REC + 1 + i) + m[BR_FOOT_Y + cmb]));
   wr(b, OAM_BASE + c + 2, rb(b, ROM_ICON_REC + 2 + i));
   wr(b, OAM_BASE + c + 3, (uint8_t)(rb(b, ROM_ICON_REC + 3 + i) | m[BR_OBJ_PRIORITY_BASE]));
+  CtFightListLaid(cmb, CT_BOAMTAG_ICON, 0, c, 1);
   b->c9 = (c + 4) & 0xFFFF; gStat[CT_BOAM_ICONS]++;
 }
 // CF/EE9F: a combatant's number row, four entries copied from $922D + 16 * cmb while `$A3D4,X` (CF/EEA5), and the whole
@@ -199,6 +203,7 @@ static void numberRow(OamB* b, int cmb) {
   if (!b->m[BR_POPUP_ROW_ON + cmb]) return;
   wr(b, BR_OAM_HIGH_TABLE + hiByte(b, b->c9), b->m[BR_POPUP_OAM_HIGH + cmb]);
   for (int k = 0; k < 16; k++) wr(b, OAM_BASE + b->c9 + k, b->m[BR_POPUP_OAM + 16 * cmb + k]);
+  CtFightListLaid(cmb, CT_BOAMTAG_NUMBER, 0, b->c9, 4);
   b->c9 = (b->c9 + 16) & 0xFFFF; gStat[CT_BOAM_NUMBERS]++;
 }
 // CF/EDB8: the entry's first OAM, one of three.
@@ -222,6 +227,7 @@ static void groundShadow(OamB* b, int cmb) {
   // place; op C9's flip of `$9F46` reaches the entry a frame later, with E1's swapped rows). On the cartridge's WRAM
   // (no host) the bytes are the compose's own.
   wr(b, OAM_BASE + c + 3, b->h ? b->h->shadowAttrCmp : (uint8_t)(m[BR_OBJ_PRIORITY_BASE] | m[BR_OAM_PALETTE_BITS]));
+  CtFightListLaid(cmb, CT_BOAMTAG_SHADOW, 0, c, 1);
   b->c9 = (c + 0x10) & 0xFFFF; gStat[CT_BOAM_SHADOWS]++;           // CF/EAB6-EABD
 }
 // CF/E92C: the afterimage, on the frames its countdown `$AB7C,X` lands: four more copies of the cells at the history
@@ -246,7 +252,7 @@ static void afterimage(OamB* b, int cmb) {
     int src = rb(b, ROM_TEMPLATE_PTR + obj * 2) | (rb(b, ROM_TEMPLATE_PTR + obj * 2 + 1) << 8);   // CF/E99C-E9B6
     groupsCopy(b, src, ((b->c7 + 1) >> 4) & 0xFFFF);
     if (m[BR_HIDDEN + cmb]) continue;                               // CF/E9CB-E9D0
-    cellsLay(b, cmb, bx & 0xFFFF, by & 0xFFFF);
+    cellsLay(b, cmb, bx & 0xFFFF, by & 0xFFFF, k);
   }
 }
 
@@ -262,6 +268,7 @@ void CtBattleOamBuild(const uint8_t* mem, const CtBattleHost* h, uint8_t* oam) {
     for (int e = 4; e < 128; e++) oam[e * 4 + 1] = 0xF0;
     for (int k = 1; k < 0x20; k++) oam[OAM_HI + k] = 0xAA;
   }
+  CtFightListBegin();                                               // (the mirror's list, made new with it)
   tmplBuild(&b); gStat[CT_BOAM_BUILDS]++;
   // CF/E83F-E8A1: the list. Key = the foot Y, id = obj | 40; a front combatant ($A5C1,X) a second entry, key FE, id obj.
   uint8_t key[24], id[24]; int n = 0;
@@ -290,7 +297,7 @@ void CtBattleOamBuild(const uint8_t* mem, const CtBattleHost* h, uint8_t* oam) {
         b.tag = (uint8_t)(CT_BOAMTAG_CELL | cmb << 4);
         if (!mem[BR_HIDDEN + cmb])                                  // CF/EAD7
           cellsLay(&b, cmb, (mem[BR_FOOT_X + cmb] + sext8(mem[BR_DRAW_OFFSET_X + cmb])) & 0xFFFF,
-                   (mem[BR_FOOT_Y + cmb] + sext8(mem[BR_DRAW_OFFSET_Y + cmb])) & 0xFFFF);   // CF/EADD-EB14
+                   (mem[BR_FOOT_Y + cmb] + sext8(mem[BR_DRAW_OFFSET_Y + cmb])) & 0xFFFF, 0);   // CF/EADD-EB14
         if (mem[BR_ACTION_ACTIVE] && !mem[BR_SHOWDAMAGE_STATE]) { b.tag = (uint8_t)(CT_BOAMTAG_FX | cmb << 4); fxObjects(&b, cmb, 0); }   // CF/E8F7 -> CF/EDF7
         if (b.dp39[obj]) { b.dp39[obj] = 0x80; goto trail; }        // CF/E8FA-E904
       }

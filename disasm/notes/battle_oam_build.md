@@ -598,7 +598,9 @@ priority pass's SNAP / STAMP marks, the line limits' listing -- so `battle_piece
 piece is paired with the first entry, 127 down to 0, not yet paired, of its class (the builder's tag: cell PC /
 enemy, number, icon, effect, shadow, trail, cloud; entries 0-3 the host's bracket / hand latch) at its place (x mod
 512, y mod 256, size, flips). The walk lays entries in that order (a number row's digits too, since 2026-12-22:
-battle_enemy_cells.md, "A number row's own order"). On every picture measured every piece found its entry.
+battle_enemy_cells.md, "A number row's own order"). On every picture measured every piece found its entry. (Since
+2026-12-23 the entry comes from the builder's own list, by combatant, kind and place in the run: object_list_above_oam.md
+sec. 8. The search by place is `CT_FIGHTLISTCHECK`'s.)
 
 **Where the painter stays.**
 

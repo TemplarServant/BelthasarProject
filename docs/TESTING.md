@@ -1331,6 +1331,14 @@ which `sweepdraw-b271-gate` and `field-oam-party-walk-game-vs-cartridge` hold to
 run's coverage and move with the scene's play; re-pin them only with the last two at 0. Two planted faults, on scene 167: a
 refused object given entries, and the records read at the pass's end.
 
+### fight-draw-list-names-the-entry-of-every-piece / fight-draw-list-names-the-entry-of-every-piece-over-the-attract
+
+The fight's draw list (src/fight_list.c) names, for every piece of the picture, the OAM entry found at the piece's place
+(`tools/fight_list_check.py`, `CT_FIGHTLISTCHECK=1`; disasm/notes/object_list_above_oam.md sec. 8). The port against itself: the entries
+are held to the cartridge by `battle-oam-builder-on-the-cartridges-wram-vs-oracle`. The counts of pictures, pieces and entries are
+coverage and move with the fights' play; re-pin them only with the six difference counts at 0. Three planted faults: a list not
+cleared between builds, an effect cell counted without its number (only the Dragon Tank's fight sees it), the cloud's 16 entries dropped.
+
 ### magus-vortex-entry5-stage-logic-vs-oracle (`tools/ending_stage_cmp.py --drives 85`)
 
 $C3 entry 5 (`$7E:7092`, A = 85), the vortex after Magus's fight -- reached from no `FF` op: scene 0AC's `FF 9B` sets `$0139 =
