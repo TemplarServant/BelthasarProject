@@ -53449,6 +53449,45 @@
       ]
     },
     {
+      "name": "options-fill-bottom-lines-effect-circle-closes",
+      "argv": [
+        "python",
+        "tools/fill_effect_circle_check.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/fill_effect_circle_check.py"
+      ],
+      "expect": [
+        "fill-circle: f980: held 1; 12 uncovered lines, 5 with the disc, 7 without; 0 differ from the ROM's record",
+        "fill-circle: f990: held 1; 12 uncovered lines, 5 with the disc, 7 without; 0 differ from the ROM's record",
+        "fill-circle: f1000: held 1; 12 uncovered lines, 5 with the disc, 7 without; 0 differ from the ROM's record"
+      ],
+      "pin": [
+        "^fill-circle: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "note_pass": "the mod \"Fill the bottom lines\": an effect's circle closes on the lines the lowered fight window uncovers, as the game's own line records draw it",
+      "notes": "Found by playing (2026-12-24, Fire Whirl on the Naga-ettes): under the red disc a column stood down to the lowered window. The lines the HUD leaves took every register of the nearest arena line, the window edges with them. CD/35A5 draws the disc into $C161 / $C4E1, 4 bytes a line, down to line DE; only channel 7's table leaves the buffer on the HUD's band. Those lines now read their own record (btFxBandRow, battle_effects.c). Before: 12 of 12 lines differ. The off picture does not change.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (wideWinBuf[best]) memcpy(R.reg + 0x26, rd + wideWinBuf[best] + 4 * line, 4);",
+          "replace": "  (void)rd;   // MUT: the nearest arena line's window",
+          "why": "the disc's last visible width repeated down to the window: the column the player saw"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "rd + wideWinBuf[best] + 4 * line, 4);",
+          "replace": "rd + wideWinBuf[best] + 4 * (line - 2), 4);   // MUT",
+          "why": "the records two lines late: the disc's end is too long"
+        }
+      ]
+    },
+    {
       "name": "options-fill-bottom-lines-fight-keeps-the-held-picture",
       "tier": "full",
       "argv": [

@@ -262,6 +262,9 @@ picture, and channel 5's table gives those lines the box's window (one word for 
 the line): with the option on they take the line's own word of the iris buffer (`fieldCh5Rows`), so the gate's BG3
 swirl no longer shows as a strip right across the screen above the box (scene 8, the owner, 2026-10-25; seen
 2026-10-26, check `options-fill-bottom-lines-window-rows-follow-the-picture`).
+In a fight the lines a lowered window leaves take the registers of the nearest arena line, except an effect's circle: its
+edges are the ROM's own records of those lines, which it draws under the window (CD/35A5, down to line DE; `btFxBandRow`,
+check `options-fill-bottom-lines-effect-circle-closes`).
 
 ## The overscan scale
 
