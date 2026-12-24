@@ -388,7 +388,6 @@ void CtSceneTouch(CtScene* sc, int obj);           // fire the touch slot (walk-
 void CtSceneRequestFn(CtScene* sc, int obj, int slot, int prio);
 void CtSceneActorSetFacing(CtScene* sc, int i, int facing);
 int  CtSceneExplore(const CtScene* sc);            // 0 = control locked (op 0xE3 00)
-void CtSceneSkipPadLatch(CtScene* sc);            // the next tick's C0/0097 has run already (the pass a pause ends in)
 void CtSceneSetLoadFadeIn(CtScene* sc, int on);   // 1 = this frame is a C0/2848 fade-in ramp frame,
                                                   // not a C0/0097 main-loop frame (see CtScene.loadFadeIn)
 int  CtSceneBright(const CtScene* sc);             // op 0xF0 screen fade level 0..15 (15 = full)

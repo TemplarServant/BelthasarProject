@@ -1423,9 +1423,7 @@ with the state cached, ~4 min the first time). Re-pin only when leg 118's pad ch
 L+R+Select+Start alone resets the machine from any module's pad latch (C2/851B): the field, the overworld and a fight, a tap and
 a long hold each; and ten taps around the menus, whose NMI runs the same latch -- on the X menu's screen, on the shop's, while
 the light goes down before them, lit again after, and inside the stretches with the NMI off, where nothing resets; and one
-with the world map up, followed into the demo. Then the combo inside the Start pause, and held through each stretch another NMI
-owns: the title's opening, a race's and the race, the ending, the fight's boot, the gate warp (disasm/notes/reset.md). The frames
-of the reset and of the boot's first location are the cartridge's.
+with the world map up, followed into the demo. The frames of C0/FF00 and of the boot's first location are the cartridge's.
 
 ### ow-party-exchange-comes-up-as-the-cartridges (`tools/ow_exch_open_cmp.py`)
 
@@ -4349,18 +4347,3 @@ the rule's cartridge from the press to a step taken in the cave: the watched byt
 state is a public battery save (Jackie's ch04) edited by the tool -- the saved place and the story bit `$7F:01F0`. Three drives:
 the bit set, the bit set with Confirm on B, the bit clear (nothing happens). A re-pin is right only when a drive changes.
 disasm/notes/ow_event_cells.md sec. 6.
-
-### start-pause-under-the-widescreen-and-the-frames-between (`python tools/pause_mods_check.py walk forest action`)
-
-The pause with the 16:9 widescreen and the frames between on, the port alone: from its second frame on one picture at t = 0, 128 and
-256 of every slot, and the sides at the view's half brightness. disasm/notes/start_pause.md, "Under the mods".
-
-### start-pause-on-the-field / -in-a-fight-vs-rule-cartridge (`python tools/start_pause_cmp.py field|fight`)
-
-Start's pause, port against the rule's cartridge: the watched bytes on every frame and the pictures on the frames sampled, from
-before the pause to after it. Field: standing and walking (with the music's level), a box writing its text, a scene that holds
-the control (no pause), an exit's fade and its black frame. Fight: the command row with a cursor press inside and Party held
-across the end, a blow with its damage number moving, Start held down, Start pressed over and over from the boot, a demo's flag, and (`wake`) a
-different key on every frame across the two ends of the stretch where the fight's NMI reads no pad.
-The states are recipes' (party3_field, s439_marle_choice, scene7_talk_obj13, scene468_stairs_to_120, gato_wait). The victory: Start in the cheer, on the
-first box and after it (GATO's last hit point poked on both sides). A re-pin is right only when a drive changes. disasm/notes/start_pause.md.

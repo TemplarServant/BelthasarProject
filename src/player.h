@@ -28,7 +28,6 @@ int CtJoypadPoll(uint8_t* ram, uint16_t hw);
 // The decoded words CtJoypadPoll would leave for `hw`, without writing $00F0-$00FF: held ($F8 | $F9 << 8), and newly
 // pressed ($F6 | $F7 << 8, against RAM's $F2 / $F3 of the frame before).
 uint16_t CtJoypadHeldWord(const uint8_t* ram, uint16_t hw);
-uint8_t CtJoypadRawNew(const uint8_t* r, uint16_t hw);
 uint16_t CtJoypadNewWord(const uint8_t* ram, uint16_t hw);
 void CtJoypadLatchNew(uint8_t* ram, uint16_t hw);     // C0/0097-009F: the new presses into $0151 (raw) and $0150 (decoded)
 // The $4218 word of a pad word in the controller's serial order (LakeSnes' currentState, field_pad.h's PAD_*).
