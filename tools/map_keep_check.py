@@ -3,6 +3,9 @@ r"""What a change of the field's map leaves as it was, against the whole map dra
 
     python tools/map_keep_check.py [case ...]
     python tools/map_keep_check.py rooms:<first>-<last>[:<frames>] [...]   # every room of a range, in 4:3 and wide with the extra lines
+    python tools/map_keep_check.py legs:<first>-<last>[:43|:wide]          # the playthrough's legs, on the port, in both or in one
+
+(The legs start from tools/playthrough.py's states of the route: a leg without one is said and counted. MAP_KEEP_JOBS: how many at once, 3.)
 
 Every frame of a case: the canvas's blocks in their nine planes, and the six layers' pictures at each bake, against the same drawn apart;
 and that no pass writes on them once they are ready. Prints, per case, how many frames and bakes, whether something was kept and
@@ -112,11 +115,54 @@ def rooms(what):
           % (span, len(jobs) - len(none), busy, *total, ' '.join(bad) or 'none', ', '.join(none) or 'none'), flush=True)
 
 
+def leg(i, wide):
+    """A leg of the route played on the port from its start, in a process and a scratch of its own (playthrough.py keeps both to itself)."""
+    code = ('import os, sys; sys.path.insert(0, "tools"); import playthrough as P\n'
+            'L = P.route(); i = int(sys.argv[1]); st = P.start_of(L, i); print("leg", L[i]["name"])\n'
+            'if st != "boot" and not os.path.exists(st): sys.exit("no state")\n'
+            'P.port_timeline(st, L[i]["pad"], P.last_key(L, i)); print(P.PORT_STDOUT)')
+    with tempfile.TemporaryDirectory(prefix='ct_mapkeep_') as tmp:
+        e = dict(os.environ, PT_FIELD=os.path.abspath(os.path.join(ROOT, EXE)), PT_TMP=tmp, CT_MAPVERIFY='1' if wide else '2', OMP_NUM_THREADS='1')
+        if wide:
+            path = os.path.join(tmp, 'mods.ini')
+            with open(path, 'w') as f:
+                f.write(WIDE)
+            e.update(CT_SETTINGS=path, CT_OVERLAY_SHOT=os.path.join(tmp, 'e.bmp') + '@999999:9', CT_OVERLAY_SHOT_SIZE='1920x1080')
+        r = subprocess.run([sys.executable, '-c', code, str(i)], cwd=ROOT, env=e, capture_output=True, text=True, errors='replace')
+    name = re.search(r'^leg (\S+)', r.stdout, re.M)
+    m = OUT.search(r.stdout)
+    return (name.group(1) if name else str(i)), ([int(v) for v in m.groups()] if m else (r.stderr.strip().splitlines() or ['no mapverify line'])[-1])
+
+
+def legs(what):
+    span, _, view = what[5:].partition(':')
+    a, b = (int(v) for v in span.split('-'))
+    jobs = [(i, w) for i in range(a, b + 1) for w in (False, True) if view in ('', 'wide' if w else '43')]
+    total, none, bad = [0] * 10, [], []
+    with ThreadPoolExecutor(int(os.environ.get('MAP_KEEP_JOBS', '3'))) as ex:
+        for (i, w), (name, g) in zip(jobs, ex.map(lambda j: leg(*j), jobs)):
+            name += ' wide' if w else ' 4:3'
+            if isinstance(g, str):
+                none.append(name)
+                print('leg %s: %s' % (name, g), flush=True)
+                continue
+            total = [t + v for t, v in zip(total, g)]
+            if sum(g[6:10]):
+                bad.append(name)
+            print('leg %s: %d frames, %d bakes; blocks kept %d, drawn again %d; cells kept %d, drawn %d; canvas %d px, layers %d px differ, '
+                  '%d written on, %d not compared' % (name, *g), flush=True)
+    print('map-keep legs %s: %d of %d runs; %d frames, %d bakes; blocks kept %d, drawn again %d; cells kept %d, drawn %d; canvas %d px, '
+          'layers %d px differ, %d written on, %d not compared; wrong: %s; not run: %s'
+          % (span, len(jobs) - len(none), len(jobs), *total, ', '.join(bad) or 'none', ', '.join(none) or 'none'), flush=True)
+
+
 def main():
     names = sys.argv[1:] or list(CASES)
     for n in [n for n in names if n.startswith('rooms:')]:
         rooms(n)
-    names = [n for n in names if not n.startswith('rooms:')]
+    for n in [n for n in names if n.startswith('legs:')]:
+        legs(n)
+    names = [n for n in names if not n.startswith(('rooms:', 'legs:'))]
     with tempfile.TemporaryDirectory(prefix='ct_mapkeep_') as tmp, ThreadPoolExecutor(2) as ex:
         for n, g in zip(names, ex.map(lambda n: case(n, tmp), names)):
             if isinstance(g, str):
