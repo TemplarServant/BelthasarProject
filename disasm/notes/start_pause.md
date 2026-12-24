@@ -92,3 +92,12 @@ Checks: `start-pause-on-the-field-vs-rule-cartridge`, `start-pause-in-a-fight-vs
 
 Not reproduced or not looked at: Start on the very frame a scripted scene change is armed (one frame wide); the developer keys in the
 pause (D1/E84B, E86A behind CD/3FFF, 00 in the ROM).
+
+## The fight's pictures need the state's VRAM (2026-12-24)
+
+`start_pause_cmp.py` seeded the port with the state's WRAM alone. While the windows came up (f280 to f292) the port drew Lucca and
+the cartridge drew scraps, 565 px a frame (box 119-150, 129-159). It was the test's: the party is poked into GATO's state, whose VRAM
+holds other tiles at her seat, and the cartridge shows them until CF/E3F8 ships hers. With the VRAM seeded as well (the port then
+draws from the image, as in the game) every picture from f262 to f301 is the same. A fight the game itself begins has no such
+difference: the forest's in the route's leg 20 (f1055), the leg's pad on both sides, 17 pictures from f1048 to f1090, 0 px. The same
+cause as the corpse of `battle_death_dissolve_order.md`.

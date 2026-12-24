@@ -47,7 +47,6 @@ KNOWN = {
     ('effect op', 0xAD): "picture: program 13, the enemies' tech 1A",
     ('effect op', 0xAE): "picture: program 13, the enemies' tech 1A",
     ('effect op', 0xDD): "picture: program 13, the enemies' tech 1A",
-    ('effect op', 0xF8): "picture: program 8E, the enemies' tech A5",
 }
 
 

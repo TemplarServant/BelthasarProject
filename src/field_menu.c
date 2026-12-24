@@ -748,6 +748,7 @@ void fieldMenuInput(FieldMain* fm) {
         if (fm->ldrCur < CT_MENU_SAVE_SLOTS) {             // E64C `CMP #03 / BCC` -> a save slot
           fm->s7[MR_SAVE_SLOT_LAST] = (uint8_t)fm->ldrCur;                // E652/E654 STA $79 / STA $0414
           int n = CtMenuSaveLoad(fieldSram(), CT_SRAM_BYTES, fm->ldrCur, fm->s7);   // E657 JSL $FF:FAA3
+          if (n) fieldSaveRepair(fm->s7);              // (not the ROM's: save_repair.h)
           fieldLoaderStereo(fm->s7);                       // E65B BRA -> E694
           fm->ldrPendSlot = fm->ldrCur;
           if (fm->selftest) printf("loader: LOAD slot %d -> %d bytes unpacked (FF/FAA3), loc=%03X\n",

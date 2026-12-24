@@ -12,6 +12,7 @@
 #include "macos.h"
 #include "scene.h"
 #include "assets.h"
+#include "save_repair.h"
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
@@ -104,6 +105,28 @@ int fieldModeSramCheck(int argc, char** argv, int i) {
     printf("sramcheck: slot=%d base=0x%04X sig=%04X stored=%04X computed=%04X %s\n",
            k, CtMenuSaveSlotBase(k), sig, stored, calc,
            sig != 0xE41B ? "EMPTY" : (stored == calc ? "MATCH" : "MISMATCH"));
+  }
+  return 0;
+}
+
+// The --saverepair mode: each slot of each battery file unpacked, repaired (save_repair.h) and repaired again.
+int fieldModeSaveRepair(int argc, char** argv, int i) {
+  enum { WRAM = 0x20000 };
+  static uint8_t before[WRAM], w[WRAM], once[WRAM];
+  for (i++; i < argc; i++) {
+    FILE* f = fopen(argv[i], "rb"); enum { SRAM = 0x2000 }; unsigned char img[SRAM];
+    const size_t got = f ? fread(img, 1, sizeof img, f) : 0;
+    if (f) fclose(f);
+    if (got != sizeof img) { printf("saverepair: %s FAIL (%d bytes)\n", argv[i], (int)got); continue; }
+    for (int k = 0; k < CT_MENU_SAVE_SLOTS; k++) {
+      if (!CtMenuSaveSlotValid(img, (long)sizeof img, k)) continue;
+      memset(w, 0, sizeof w); CtMenuSaveLoad(img, (long)sizeof img, k, w); memcpy(before, w, sizeof w);
+      const unsigned did = CtSaveRepair(w); memcpy(once, w, sizeof w);
+      const unsigned again = CtSaveRepair(w); int n = 0;
+      printf("saverepair: %s slot %d story %02X did %02X", argv[i], k, before[WRAM / 2], did);
+      for (int a = 0; a < WRAM; a++) if (before[a] != once[a]) { n++; printf(" %05X:%02X>%02X", a, before[a], once[a]); }
+      printf(" (%d bytes); again %02X %s\n", n, again, memcmp(w, once, sizeof w) ? "DIFFERENT" : "same");
+    }
   }
   return 0;
 }

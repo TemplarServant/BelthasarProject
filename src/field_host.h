@@ -20,6 +20,7 @@ typedef struct {
 extern HostDbg dbg;
 extern int g_ruleAudio;
 extern int g_hostInteractive;
+void hostNotice(const char* text);   // src/field.c: a few lines over the picture for ten seconds
 void CtHostPaceReanchor(void);   // src/field.c: the frame pacing starts again from the next frame
 extern CtFrameWindows g_frameWin;            // this frame's windows (frame.h; field_window.c)
 extern CtFrameScreen g_frameScreen;          // this frame's screen level (frame.h; field_frames.c): main()'s compose, the overworld's frame

@@ -3136,6 +3136,10 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
     case 0xEA:                                                     // CD/1864 `REP #20 / LDA [$40] / STA $2000 / STA $2200 /
       s[BR_CGRAM_BASE] = s[BR_CGRAM_LIVE] = PB(0); s[BR_CGRAM_BASE + 1] = s[BR_CGRAM_LIVE + 1] = PB(1);   //   INC $40`: colour 0 of both pages := the word
       *pp = (int)p + 1; break;
+    case 0xF8: {                                                   // CD/17BE `F8 a b`: colour b := colour a, each page its own
+      int from = PB(0) * 2, to = PB(1) * 2;                        //   ($2000,X -> $2000,Y; $2200,X -> $2200,Y), `INC $40`
+      for (int k = 0; k < 2; k++) { s[BR_CGRAM_BASE + to + k] = s[BR_CGRAM_BASE + from + k]; s[BR_CGRAM_LIVE + to + k] = s[BR_CGRAM_LIVE + from + k]; }
+      *pp = (int)p + 1; break; }
     case 0xAF: battleFxOpAF(h, PB(0)); break;                      // CD/20F3: object b's triangle := the three PC feet
     case 0xE3: battleFxTriFrom(s, PB(0), 0x5DA0, 0x5DA2, 0x5DA4, 0x5DA1, 0x5DA3, 0x5DA5); break;   // CD/18DF
     case 0xB8: battleFxOpB8(h, PB(0)); break;                      // CD/1F47 -> CD/3924: the wedge fill of object b

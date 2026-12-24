@@ -97,6 +97,7 @@ static void lzMiss(size_t start, uintptr_t caller, const char* kind) {
   fflush(f);
 }
 void ct_lz_use_assets(const void* assets, const uint8_t* rom) { g_lzAssets = (const CtAssets*)assets; g_lzRom = rom; }
+int ct_lz_has_assets(void) { return g_lzAssets != NULL; }
 const uint8_t* ct_lz_asset(size_t start, size_t* outLen, long* cyc7e, long* cyc7f) {
   uint32_t n = 0;
   const uint8_t* e = g_lzAssets ? CtAssetGet(g_lzAssets, CT_ASSET_LZ, (uint32_t)start, &n) : NULL;

@@ -1,7 +1,6 @@
 // map_layers.c -- a pixel of the field's map from its layers (map_layers.h). Each rule names the bake's (scene.c).
 #include "map_layers.h"
 #include "ct_need.h"
-#include "tone.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,9 +63,8 @@ enum { OWN = 1 << 24 };
 static int artAt(const CtMapTile* t, int at) {
   const int v = t->px[at];
   if (!v || !t->rgb) return v;
-  int own = OWN;
-  for (int z = 0; z < 3; z++) own |= CtTone(t->rgb[at * 3 + z], t->was[v * 3 + z], t->now[v * 3 + z], t->keep[v]) << (z * 8);
-  return own;
+  const uint8_t* const c = t->rgb + at * 3, (* const to)[256] = t->tone[v];
+  return OWN | to[0][c[0]] | to[1][c[1]] << 8 | to[2][c[2]] << 16;
 }
 static int tilePlace(const CtMapSub* sub, const CtMapTile* t, uint32_t c, int px, int py, int flip) {
   const int n = sub->n, x = px * n + (flip ? n - 1 - sub->i : sub->i), y = py * n + sub->j, end = 8 * n - 1;
@@ -85,6 +83,17 @@ int CtMapCellColour(const CtMapLayers* m, const CtMapSub* sub, const CtMapTile* 
   const int v = sub ? tilePixel(sub, t, cell, px, py, 0) : cellPixel(m, L, cell, px, py);
   if (v) { uint8_t own[3]; memcpy(rgb, colourOf(m, inRow(cell, v), own), 3); }
   return v != 0;
+}
+void CtMapCellColours(const CtMapLayers* m, const CtMapSub* sub, const CtMapTile* t, int L, uint32_t cell, int py, const int* col, const uint8_t* pt, int k,
+                      int n, uint8_t* rgb, uint8_t* cov) {
+  int at[4] = { 0 }, from = 0, step = cell & CT_CELL_FX ? -1 : 1; uint8_t own[3];
+  if (sub) { const CtMapSub s = { sub->n, 0, sub->j, sub->tile }; from = tilePlace(&s, t, cell, 0, py, 0);
+             for (int i = 0; i < k; i++) at[i] = (2 * i + 1) * sub->n / (2 * k); }   // (maphd.h CtMapHdPoint)
+  for (int i = 0; i < n; i++) {
+    const int px = col[i] & 7, v = sub ? artAt(t, from + (px * sub->n + at[pt[i]]) * step) : cellPixel(m, L, cell, px, py);
+    if (!v) continue;
+    cov[i] = 1; if (rgb) memcpy(rgb + i * 3, colourOf(m, inRow(cell, v), own), 3);
+  }
 }
 static int subPixel(const CtMapLayers* m, const CtMapSub* sub, int L, uint32_t c, int x, int y, int px, int py, uint8_t* art) {
   CtMapTile t; int mx, my, meta, corner;
@@ -182,6 +191,19 @@ void CtMapLayersAlone(const CtMapLayers* m, int layer, CtMapLayers* out) {
   *out = *m;
   out->s.mainT = layer & ~m->vramOff; out->s.subT = 0; out->s.blendEn = 0; out->s.backEn = 0;
 }
+// Where layer L's row y starts in its map, at canvas column x0: the cells of the row, the pixel in it, its line.
+static const uint32_t* layerRowFrom(const CtMapLayers* m, int L, int x0, int y, int* sx, int* ly) {
+  int x = x0 + m->ox[L];
+  if (L == 2 && y >= m->rowY0 && y - m->rowY0 < m->rowN) x += m->rowDx[y - m->rowY0];
+  *sx = wrap(x, m->gw[L] * 8); *ly = wrap(y + m->oy[L], m->gh[L] * 8);
+  return m->grid[L] + (size_t)(*ly >> 3) * m->gw[L];
+}
+// The pixels of the row that the tilemap in VRAM has over the map (CtMapRing), or NULL: none of these n.
+static const uint8_t* layerMask(const CtMapLayers* m, int L, int x0, int y, int n) {
+  const uint8_t* mask = m->ring[L].mask ? m->ring[L].mask + (size_t)y * m->W + x0 : NULL; int k = 0;
+  while (mask && k < n && !mask[k]) k++;
+  return mask && k < n ? mask : NULL;
+}
 
 // Layer L's colours along canvas row y from x0, n of them: the palette entry of each pixel (0 = nothing there) and its
 // priority. By the cell where nothing but the layer's scroll decides it, else pixel by pixel. `art`: set where a cell has
@@ -189,8 +211,7 @@ void CtMapLayersAlone(const CtMapLayers* m, int layer, CtMapLayers* out) {
 static void layerRow(const CtMapLayers* m, const CtMapSub* sub, int L, int x0, int y, int n, int* idx, uint8_t* pri, uint8_t* art) {
   memset(idx, 0, (size_t)n * sizeof *idx);
   if (!m->grid[L]) return;
-  const uint8_t* mask = m->ring[L].mask ? m->ring[L].mask + (size_t)y * m->W + x0 : NULL;
-  if (mask) { int k = 0; while (k < n && !mask[k]) k++; if (k == n) mask = NULL; }
+  const uint8_t* const mask = layerMask(m, L, x0, y, n);
   if (mask || ((m->still & (1 << L)) && m->W > 256)) {
     for (int x = 0; x < n; x++) {
       int px, py; const uint32_t c = cellAt(m, L, x0 + x, y, 1, &px, &py);
@@ -200,11 +221,7 @@ static void layerRow(const CtMapLayers* m, const CtMapSub* sub, int L, int x0, i
     }
     return;
   }
-  int sx = x0 + m->ox[L];
-  if (L == 2 && y >= m->rowY0 && y - m->rowY0 < m->rowN) sx += m->rowDx[y - m->rowY0];
-  const int GW = m->gw[L] * 8, ly = wrap(y + m->oy[L], m->gh[L] * 8);
-  const uint32_t* row = m->grid[L] + (size_t)(ly >> 3) * m->gw[L];
-  sx = wrap(sx, GW);
+  int sx, ly; const int GW = m->gw[L] * 8; const uint32_t* row = layerRowFrom(m, L, x0, y, &sx, &ly);
   for (int x = 0; x < n; ) {
     const uint32_t c = row[sx >> 3]; int px = sx & 7, k = 8 - px; if (k > n - x) k = n - x;
     CtMapTile t;
@@ -286,6 +303,135 @@ void CtMapRowAt(const CtMapLayers* m, const CtMapSub* sub, int off, int x, int y
   for (int at = 0; at < n; ) {
     const int cx = wrap(x + at, m->W); int k = m->W - cx < BLK ? m->W - cx : BLK; if (k > n - at) k = n - at;
     rowDraw(m, sub, off, cx, y, k, *out, (size_t)at);
+    at += k;
+  }
+}
+
+// ---- a row of other art, all its points at once ----
+// What CtMapRowAt gives at each `sub->i` of a row, as one row of n * sub->n points: a point is its layer picture's place, front
+// to back (topsMake: BG3.1 6 ... BG3.0 1), in the top byte over its colour (B, G, R down), 0 = nothing there, so the front one of
+// two is the greater number.
+enum { HD_MAX = 256 };                                // (pixels at a time)
+static const uint8_t kPlace[3][2] = { { 3, 5 }, { 2, 4 }, { 1, 6 } };   // [layer][priority]
+static uint32_t pack(const uint8_t* rgb) { return rgb[0] | (uint32_t)rgb[1] << 8 | (uint32_t)rgb[2] << 16; }
+int CtMapHdInksMake(const CtMapLayers* m, CtMapHdInks* o) {
+  if (m->glow) return 0;                              // (a mod's row takes its neighbour: CtMapRowAt's)
+  for (int L = 0; L < 3; L++)
+    for (int p = 0; p < 2; p++)
+      for (int v = 0; v < 128; v++) o->ink[L][p][v] = v % (L == 2 ? 4 : 16) ? pack(m->pal[v]) | (uint32_t)kPlace[L][p] << 24 : 0;
+  return 1;
+}
+// One point of a cell's art: its place in the art, `at`.
+static uint32_t hdPoint(const CtMapTile* t, int at, const uint32_t* ink, uint32_t place) {
+  const int v = t->rgb ? artAt(t, at) : t->px[at];
+  return v & OWN ? ((uint32_t)v & 0xFFFFFF) | place : ink[v];
+}
+static void layerRowHd(const CtMapLayers* m, const CtMapHdInks* inks, const CtMapSub* sub, int L, int x0, int y, int n, uint32_t* to, uint8_t* art) {
+  const int k = sub->n;
+  memset(to, 0, (size_t)n * k * sizeof *to);
+  if (!m->grid[L]) return;
+  const uint8_t* const mask = layerMask(m, L, x0, y, n);
+  const int still = (m->still & (1 << L)) && m->W > 256;
+  if (mask || still) {                                // pixel by pixel, as layerRow
+    for (int x = 0; x < n; x++) {
+      int px, py, meta, corner; const uint32_t c = CtMapCellAt(m, L, x0 + x, y, &px, &py, &meta, &corner);
+      if (!(c & CT_CELL_ON)) continue;
+      const int p = (c & CT_CELL_PRIO) != 0; const uint32_t* const ink = inks->ink[L][p] + CT_CELL_BASE(c); CtMapTile t;
+      if (!sub->tile(CtMapCellId(m, L, c), CT_CELL_BASE(c), meta, corner, &t)) {
+        const uint32_t v = ink[cellPixel(m, L, c, px, py)];
+        for (int i = 0; i < k; i++) to[x * k + i] = v;
+        continue;
+      }
+      if (art) art[x] = 1;
+      for (int i = 0; i < k; i++) {
+        const CtMapSub s = { k, i, sub->j, sub->tile };
+        to[x * k + i] = hdPoint(&t, tilePlace(&s, &t, c, px, py, still && stillStep(m, x0 + x) >= 256), ink, (uint32_t)kPlace[L][p] << 24);
+      }
+    }
+    return;
+  }
+  int sx, ly; const int GW = m->gw[L] * 8; const uint32_t* row = layerRowFrom(m, L, x0, y, &sx, &ly);
+  for (int x = 0; x < n; ) {
+    const uint32_t c = row[sx >> 3]; const int px = sx & 7; int w = 8 - px; if (w > n - x) w = n - x;
+    if (c & CT_CELL_ON) {
+      const int p = (c & CT_CELL_PRIO) != 0, base = CT_CELL_BASE(c), step = c & CT_CELL_FX ? -1 : 1;
+      const uint32_t* const ink = inks->ink[L][p] + base; uint32_t* d = to + x * k; CtMapTile t;
+      if (sub->tile(CtMapCellId(m, L, c), base, m->meta[L][(size_t)(ly >> 3) * m->gw[L] + (sx >> 3)], ((ly >> 3) & 1) * 2 + ((sx >> 3) & 1), &t)) {
+        const CtMapSub s = { k, 0, sub->j, sub->tile };
+        const int at = tilePlace(&s, &t, c, px, ly & 7, 0);
+        if (art) memset(art + x, 1, (size_t)w);
+        if (t.rgb) for (int q = 0; q < w * k; q++) d[q] = hdPoint(&t, at + q * step, ink, (uint32_t)kPlace[L][p] << 24);
+        else { const uint8_t* const from = t.px + at; for (int q = 0; q < w * k; q++) d[q] = ink[from[q * step]]; }
+      } else
+        for (int q = 0; q < w; q++) { const uint32_t v = ink[cellPixel(m, L, c, px + q, ly & 7)]; for (int i = 0; i < k; i++) *d++ = v; }
+    }
+    x += w; sx += w; if (sx >= GW) sx -= GW;
+  }
+}
+// The colour math of five bits a colour, on the three at once (mathPixel).
+static uint32_t mathPoint(uint32_t d, uint32_t s, int subOp, int half) {
+  d = d >> 3 & 0x1F1F1F; s = s >> 3 & 0x1F1F1F;
+  uint32_t r = subOp ? (d | 0x202020) - s : d + s;    // (bit 5 of each: no borrow; past 31)
+  const uint32_t top = (r >> 5 & 0x010101) * 31;
+  if (subOp) { r = r & 0x1F1F1F & top; if (half) r = r >> 1 & 0x0F0F0F; }
+  else if (half) r = r >> 1 & 0x1F1F1F;
+  else r = (r | top) & 0x1F1F1F;
+  return r << 3 | (r >> 2 & 0x070707);
+}
+enum { BLOCK = 8 };                                   // (a fixed count: the compiler does them together)
+static void nearer(uint32_t* to, const uint32_t* other, int n) {
+  for (int x = 0; x < n; x += BLOCK)
+    for (int q = 0; q < BLOCK; q++) { const int32_t a = (int32_t)to[x + q], b = (int32_t)other[x + q]; to[x + q] = (uint32_t)(a > b ? a : b); }
+}
+// fieldColWindowApply's work on a map's pixel, on the points of a row.
+static void afterRow(const CtMapHdMath* a, const uint32_t* top, const uint32_t* under, uint32_t* to, int n) {
+  const uint32_t fix = (a->fix[0] | (uint32_t)a->fix[1] << 8 | (uint32_t)a->fix[2] << 16) << 3, back = pack(a->back);
+  uint8_t on[8] = { (a->on & 0x20) != 0 };
+  for (int L = 0; L < 3; L++) on[kPlace[L][0]] = on[kPlace[L][1]] = (a->on >> L) & 1;
+  for (int x = 0; x < n; x++) {
+    const uint32_t s = under ? under[x] : 0;
+    if (a->sub && s) to[x] = top[x] ? top[x] : back;
+    if (a->kept || !on[top[x] >> 24] || (a->held && s)) continue;
+    to[x] = a->sub && s ? mathPoint(to[x], s, a->subOp, a->half) : mathPoint(to[x], fix, a->subOp, a->halfFix);
+  }
+}
+static void rowDrawHd(const CtMapLayers* m, const CtMapHdInks* inks, const CtMapSub* sub, int off, const CtMapHdMath* after, int x0, int y, int n, uint8_t* rgb, uint8_t* cov, uint8_t* art) {
+  const int mt = m->s.mainT & ~off & 7, st = m->s.subT & ~off & 7, all = mt | st, w = n * sub->n;
+  uint32_t lay[HD_MAX * 4 + BLOCK], front[HD_MAX * 4 + BLOCK], under[HD_MAX * 4 + BLOCK];
+  const int math = st && (m->s.backEn || (m->s.blendEn & mt));
+  const uint32_t back = pack(m->s.backdrop); const int both = math || (after && st);
+  uint32_t top[HD_MAX * 4 + BLOCK];                   // (for `after`: the main screen before the math)
+  int in = 0, inUnder = 0;                            // (what each screen has so far)
+  for (int L = 0; L < 3; L++) {
+    if (!(all & (1 << L))) continue;
+    const int main = (mt >> L) & 1, other = both && (st >> L) & 1;
+    uint32_t* const to = main && !in ? front : lay;
+    layerRowHd(m, inks, sub, L, x0, y, n, to, art);
+    if (other) { if (inUnder) nearer(under, to, w); else memcpy(under, to, (size_t)w * sizeof *to); inUnder = 1; }
+    if (main) { if (in) nearer(front, to, w); in = 1; }
+  }
+  if (!in) memset(front, 0, (size_t)w * sizeof *front);
+  if (both && !inUnder) memset(under, 0, (size_t)w * sizeof *under);
+  if (cov) { static const uint8_t bit[8] = { 0, 4, 2, 1, 2, 1, 4 }; for (int x = 0; x < w; x++) cov[x] = bit[front[x] >> 24]; }   // (by the place)
+  if (after) memcpy(top, front, (size_t)w * sizeof *top);
+  if (math) {
+    uint8_t on[8] = { m->s.backEn != 0 };             // (by the place in front: whether its layer takes the math)
+    for (int L = 0; L < 3; L++) on[kPlace[L][0]] = on[kPlace[L][1]] = (m->s.blendEn >> L) & 1;
+    for (int x = 0; x < w; x++) {
+      const uint32_t f = front[x] ? front[x] : back;
+      front[x] = under[x] && on[front[x] >> 24] ? mathPoint(f, under[x], m->s.subOp != 0, m->s.half != 0) : f;
+    }
+  } else for (int x = 0; x < w; x += BLOCK)
+    for (int q = 0; q < BLOCK; q++) { const uint32_t f = front[x + q]; front[x + q] = f ? f : back; }
+  if (after) afterRow(after, top, both ? under : NULL, front, w);
+  for (int x = 0; x < w - 1; x++) memcpy(rgb + x * 3, front + x, 4);
+  memcpy(rgb + (w - 1) * 3, front + w - 1, 3);
+}
+void CtMapRowHd(const CtMapLayers* m, const CtMapHdInks* inks, const CtMapSub* sub, int off, const CtMapHdMath* after, int x, int y, int n, uint8_t* rgb, uint8_t* cov, uint8_t* art) {
+  y = wrap(y, m->H);
+  for (int at = 0; at < n; ) {
+    const int cx = wrap(x + at, m->W); int k = m->W - cx < HD_MAX ? m->W - cx : HD_MAX; if (k > n - at) k = n - at;
+    rowDrawHd(m, inks, sub, off, after, cx, y, k, rgb + (size_t)at * sub->n * 3, cov ? cov + (size_t)at * sub->n : NULL, art ? art + at : NULL);
     at += k;
   }
 }
