@@ -474,6 +474,16 @@ The Telepod's `FF 80` driven by TB_AUTOADV finds the screen black too: its warp,
 checks recorded (f2516 for f2517), and every picture is the same one -- the warp's 880 frames and the arrival's 300 still equal the
 cartridge's, and the arrival's frame has the hash it had, a frame before. Only the frame numbers of those checks changed.
 
+That one frame is the cartridge's, measured from one WRAM (scene8_gate_c2200, the DD on f98; `--hookpc 3FAF` and `3FD3`, logical frames; the port's
+`gatewarp: the native program takes over`):
+
+| `$0119` at the op | cartridge: op / jump | port before | port |
+|---|---|---|---|
+| 0F, its own fade | f102 / f117 | f117 | f117 |
+| 00 (`PEEK_POKE=7E0119=00`, `CT_POKEWRAM=0119=00`) | f102 / f102 | f103 | f102 |
+
+Check: `field-gate-op-on-a-black-screen-jumps-in-its-visit-vs-cartridge`.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 * **The native warp's hand-over (`src/field.c`).** The warp runs native (src/seq_gwarp.c, gate_warp_fd_family.md sec.
