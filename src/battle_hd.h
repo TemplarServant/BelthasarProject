@@ -21,8 +21,4 @@ typedef struct BattleHdArena {
 // The replaced figures of the picture whose sprites are `fp` (the first `under` of them behind the arena's priority tiles, the
 // others over them), before a sprite is drawn. In a reference run the pieces take the art themselves.
 void battleHdFrame(CtHdFrame* h, CtFramePieces* fp, int under, const CtFrameObjs* fo, CtAssets* a, const BattleHdArena* ar);
-// Once the effect layer went over the finished picture `fb`: its pixels under the replaced figures go into the frames between's
-// `pic` (field_host.h g_motPic), so that a figure's pixel under an effect is not taken for something drawn over the fight.
-// Both 256x224, their first column at x of the presented picture.
-void battleHdSettle(const CtHdFrame* h, const uint8_t* fb, uint8_t* pic, int x);
 #endif

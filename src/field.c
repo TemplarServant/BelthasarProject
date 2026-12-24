@@ -1431,7 +1431,8 @@ void plot(uint8_t* fb, int x, int y, int r, int g, int b) {
     if (g_bObjPrioMask && g_bObjSubPrio >= 0 && g_fw == CAMW) g_bObjPrioMask[(size_t)y * CAMW + x] = (uint8_t)g_bObjSubPrio;
     if (g_bObjPalMask) g_bObjPalMask[(size_t)y * g_fw + x] = (uint8_t)((g_bObjPalCur < 0 || sub) ? 0xFF : g_bObjPalCur);   // (a BG pixel is on top of a mixed one)
     if (g_mot) { g_mot->own[(size_t)y * g_fw + x] = (uint8_t)g_motOwn; int n0 = g_mot->nspx; CtMotSpritePixel(g_mot, x, y, r, g, b, g_motOwn);
-                 if (g_mot->nspx > n0) g_mot->spx[n0].pal = (uint8_t)(g_bObjPalCur < 0 ? 0xFF : g_bObjPalCur & 7); } }
+                 if (g_mot->nspx > n0) { g_mot->spx[n0].pal = (uint8_t)(g_bObjPalCur < 0 || sub ? 0xFF : g_bObjPalCur & 7);
+                                         g_mot->spx[n0].prio = (uint8_t)(g_bObjSubPrio < 0 ? 0xFF : g_bObjSubPrio); } } }
 }
 
 // Window 1's edges as HDMA channel 5 hands them out: the channel's table in the set FD/C2C1 built this frame (`$0153`
