@@ -11,6 +11,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ## [Unreleased]
 
 ### Without a ROM file
+- The Epoch over the Black Omen shows its name and can land on it from as far as on the cartridge; without a ROM file the name
+  was missing and the Epoch had to come twice as close.
 - Frog takes the Masamune at the Magic Cave, and the Blackbird takes the party's equipment, as on the cartridge. Since 0.25.0
   the game played without a ROM file lost the Masamune and left Frog his old sword, and the Blackbird left everyone their
   equipment and the menu a wrong attack for Marle, Lucca and Ayla. A save made after either scene keeps the error.

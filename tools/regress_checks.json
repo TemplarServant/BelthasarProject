@@ -58748,6 +58748,46 @@
       ]
     },
     {
+      "name": "leg-window-omen-marker-with-no-dump-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/leg_window_cmp.py",
+        "omen-marker-no-dump"
+      ],
+      "env": {},
+      "expect": [
+        "legwindow: omen-marker-no-dump leg 138 f7600+340: 12 steps compared, 0 differing"
+      ],
+      "pin": [
+        "^legwindow: omen-marker-"
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/leg_window_cmp.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "note_pass": "with no ROM beside it the port names the Black Omen under the Epoch, on the cartridge's frame",
+      "notes": "C2/49CF reads the Omen's box C2:4956 and names the place by a constant (C2/4A0F `LDA #4C`); ct_assets.dat held neither the box nor the name C6:F28A, so a port with no dump met the Omen four frames late, over half the area, and drew no name. disasm/notes/ow_vehicle.md.",
+      "mutations": [
+        {
+          "file": "src/world_epoch.c",
+          "find": "WR_OMEN_Y + 1] << 8), 0x4956)",
+          "replace": "WR_OMEN_Y + 1] << 8), 0x495E)",
+          "why": "the Omen's box read past the container's table: 0 with no dump, the name late"
+        },
+        {
+          "file": "src/world_epoch.c",
+          "find": "ram[WR_PLACE_NAME_ID] = 0x4C;",
+          "replace": "ram[WR_PLACE_NAME_ID] = 0x05;",
+          "why": "a name the container does not hold: the banner stays clear"
+        }
+      ]
+    },
+    {
       "name": "leg-window-op-d5-equips-with-no-dump-vs-cartridge",
       "argv": [
         "python",
