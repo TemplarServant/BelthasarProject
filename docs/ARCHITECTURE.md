@@ -177,6 +177,7 @@ macOS integration's interface).
 | `menu_shop_pic.c` | The shop's drawer: it reads `CtFrameShop` (`frame.h`) alone, no WRAM. That part borrows the shop's two tilemaps for the frame. |
 | `menu_load.c` | The load screen (menu mode 0, screen `$0E`): the cursor and its graph, and the fill of its frame part (`CtMenuLoaderFill`). |
 | `menu_config.c` | The Config screen (menu screen 4): its toggle machine, and the fill of its frame part (`CtMenuConfigFill`). |
+| `save_repair.c` | What a save lost to the no-ROM defects of 0.25.0-0.37.0, put back as a slot is loaded (docs/DECISIONS.md, 2026-12-24); the copy of the file kept before it is written. |
 | `menu_save.c` | The save screen's write and checksum, the slot gate and load (`FF/F9C4`, `FF/FAA3`), the new-game wipes (C2/95BB, C2/956E) and the boot SRAM scan (C2/8D6A), moved out of `menu.c` unchanged; and the fill of the Save screen's frame part (`CtMenuSaveFill`). |
 | `menu_save_pic.c` | The drawer of the save and load screens and the overwrite prompt: it reads `CtFrameSaveMenu` (`frame.h`) alone, no WRAM or SRAM. |
 | `menu_tech.c` | The Tech screen (menu screen 3): the tech lists and their costs, and `CtMenuTechFill`, which describes the screen as a frame part (`CtFrameTechMenu`). |

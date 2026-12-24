@@ -263,7 +263,23 @@ The one it takes sets `$B18B = seat` and loses bit6 (`AND #BF`; writers C1:B98B 
 **Participant check (C1/B9B7-BA30).** `$B3E7[owner] = 1`, and each nibble != F of `$93F3` sets `$B3E7[nib] = 1`. For
 each flagged seat, FD/A8A5 sets `$B3EA = 1` if block+0x1D bit7, block+0x21|+0x26 bit7, or block+0x1E & 0x86. Any
 failure → FD/A93C cancels the whole action; for each flagged seat FD/A8CE does `$93EE/$93EF[s*7] = 0`, `$93F3 = FF`,
-`$AFAB = $99DD = $9F22 = $B158[s]`, `$B188 = $B03A = 0`; then JMP C1/BD6B. Not exercised on the oracle (O4).
+`$AFAB = $99DD = $9F22 = $B158[s]`, `$B188 = $B03A = 0`; then JMP C1/BD6B.
+
+**Who is asked, and when (2026-12-24, both sides under the rule).** A technique confirmed while an enemy acts waits for the end of
+that action, so there is room for a partner to fall. Two places ask:
+- **The sweep C1/B575** (C1/8809 and C1/883D, at the end of every action the handler C1/8461 runs) asks each command's whole group
+  through the same nibbles. A partner killed by the blow, confused (enemy 81, tech 33), put to sleep (35, tech 84) or stopped
+  (96, tech 89) as the technique waits: `$93EE` / `$B188` / the ATB of both are reset on the action's last frame, no MP is
+  spent. The port did this already (the same frames, every picture).
+- **The executor's own check** is for what no sweep has seen. Poison (C1/88C5) is one: its action 7F runs from the timers'
+  dispatch, not from C1/8461, and has no C1/B575 after it. The pass that ran it goes on to C1/8461 on the frame it closes, which
+  pops the FIFO and finds the partner dead: f898, `$99D4` 00 -> FF, `$B3E7` = 01 01, everything reset for both, MP kept, an item
+  back in the bag. The port asked only the seat that confirmed, and left by an older path when that one was dead: the item was
+  lost, the ATB did not start over, the dead command stayed in the queue.
+- **C1/8511 does not ask whether the seat is dead**: only `$B03A,X` bit 7, which C1/B223 takes at the NEXT head. The port asked. So
+  a character in chaos whom poison fells on the pass her turn comes still strikes (FD/AB30): f898 dead, f900 `$A013` = 1. On both sides now.
+- Berserk between the two was only tried by a poke (`$5ECE` = 80 between f774 and f776): no enemy's record has it (the
+  category 4 headers are the party's own, CC/213F 15, 35, 58).
 
 **Kind** from `$93EF`: bit7 attack BA68, bit6 item BA83, bit5 tech BB49. A tech also requires `$93F0` ∈ {1,3}.
 
@@ -479,8 +495,7 @@ byte-identical to today). Clear the owner's and partners' queue records.
   (span 586); with his default weapon it stays grey and A does nothing.
 - **O3.** The meaning of flag bits 0-5 of +2 (CC/1ACC & 3F, e.g. 03 for Cyclone and Ice Sword 2) is not derived; they
   are carried into `$9EE5`.
-- **O4.** The dispatch abort (FD/A8A5 / FD/A93C, a participant disabled between confirm and dispatch) is ROM-read
-  only. It needs a capture with a status poked after the confirm.
+- **O4 (closed 2026-12-24).** The dispatch abort (FD/A8A5 / FD/A93C): measured, sec. 6.
 - **O5.** C1/D70D-D71C: the effect walk stops when `$7E:(B1F5 + id*11)` bit7 and `$B200` bit7. The address looks
   odd; verify on the oracle before porting.
 - **O6.** Untested: the ally-target duals (group 0x81, Aura Whirl / Cure Wave), the accessory halving A2/A3, the

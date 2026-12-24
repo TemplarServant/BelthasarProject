@@ -62,10 +62,6 @@ Omen legs has to show it.
 A walk by control flow of the eight scripts, 7719 instructions: no reached op is without a `case` now. The ROM's ops 06, 2D, 3A,
 41, 42 and 50 have handlers and no `case`; no reached script uses them, so they are not ported.
 
-Still missing:
-
-- World 0, $7F:159E-1970, picture only: C2/26A8, 27DE, 6400, 65B2, 68F4 and C6/E7FA, E90F, E9F5. It is the first defeat by Lavos: 1DC
-  @0091 sets $7F01F4 bit 0 and leaves for 1F0, whose bootstrap ($7F:0434, $1BAB bit 0) runs the block and returns to 1DC. The port
-  leaves and returns on the cartridge's frames (f120, f962), with the ordinary map in place of the turning Mode 7 one.
+The eight routines of world 0's defeat scene, the last ones missing, are ported: lavos_defeat_map.md.
 
 Checks: world-scripts-reach-nothing-the-port-lacks, black-omen-after-zeal-vs-cartridge.

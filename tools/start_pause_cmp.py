@@ -15,9 +15,10 @@ Every drive presses Start, lets the pause stand with buttons pressed meanwhile, 
          ($CE16). `demo`: a demo's flag (bit 5 of $CD27, poked on both sides) refuses it. `victory`: in the cheer, on the first
          box and after it (GATO's last hit point poked on both sides). `blow`, `blow2`: a pause inside a blow (two in the second),
          followed through the hit, the blow's end and the enemy's answer: hit points, roll cursors ($26, $B3E6), $A013. `wake`: a different key on every frame across the
-         two ends of the stretch where the fight's NMI reads no pad ($7E = 0, CD/09F1): pad_readers.md. `side`: Party held as that
-         stretch begins, up to its last frame: on the next (f279) the cartridge's CD/092F takes the $F8 the field left and
-         moves the side, and the port does not (it seeds the band, CD/0507, ahead of it): pad_readers.md.
+         two ends of the stretch where the fight's NMI reads no pad ($7E = 0, CD/09F1): pad_readers.md. `side`: Party held from
+         before that stretch to past its end; `tap`: let go inside it. Either way $F8 keeps it to the end and CD/092F moves the
+         side on the first frame that hears it, f279, once (`side2`, `tap2`: the windows begin at the top). `sideL`, `sideR`,
+         `nobody`, `nobody2`: L, R or no button held there, and the side stays.
 
 The watched bytes are compared on every frame, the pictures on the frames named (the port's frame f is the cartridge's f + 2
 on the field and f + 1 in a fight, paused or not).
@@ -33,6 +34,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import button_map_cmp as B  # noqa: E402  (the drive, on both sides)
+from ctlib import lake  # noqa: E402  (a state's VRAM)
 
 FIELD = [(0x0407, 1), (0x0400, 3), (0x0119, 1), (0x0111, 1), (0x011F, 1), (0x0126, 1), (0x0134, 2), (0x0150, 2), (0x0153, 1),
          (0x0158, 2), (0x01F8, 1), (0x00F0, 1), (0x1800, 8), (0x1880, 8), (0x1E00, 2)]
@@ -55,7 +57,11 @@ START = ('Start', 2)
 def attack(wait):
     return [('confirm', 8), ('-', 640), ('confirm', 2), ('-', 24), ('confirm', 2), ('-', wait), START, ('-', 40), START, ('-', 40)]
 
-POKES = {'demo': '400:CD27=20', 'victory': '600:6130=01'}    # a demo fight's flag; GATO on his last hit point
+POKES = {'demo': '400:CD27=20', 'victory': '600:6130=01',    # a demo fight's flag; GATO on his last hit point
+         'side2': '219:2989=90', 'nobody2': '219:2989=90', 'tap2': '219:2989=90'}   # the windows at the top (bit 1 of $2989, before CF/FB7D reads it)
+
+held = lambda key, n=100: [('confirm', 8), ('-', 200), (key, n), ('-', 160 - n)]
+ARMED = (276, 279, 280, 282, 288, 292, 293, 294, 300, 340)   # (the windows come up from f279)
 
 # place: {drive: (state, presses, watched, first frame, pictures)}
 PLACES = {
@@ -82,7 +88,14 @@ PLACES = {
                  PAD, 222, ()),
         'victory': (GATO, attack(125)[:5] + [('-', 162), START, ('-', 28), START, ('-', 40), START, ('-', 28), START, ('-', 153), START, ('-', 28), START, ('-', 60)],
                     FIGHT + [(0x6130, 2)], 610, range(836, 1010, 10)),
-        'side': (GATO, [('confirm', 8), ('-', 200), ('party', 24), ('-', 48)], PAD, 222, ()),   # (to f278, the last deaf frame)
+        'side': (GATO, held('party'), PAD, 222, ARMED),
+        'tap': (GATO, held('party', 24), PAD, 222, ARMED),
+        'tap2': (GATO, held('party', 24), PAD, 222, ARMED),
+        'side2': (GATO, held('party'), PAD, 222, ARMED),
+        'sideL': (GATO, held('L'), PAD, 222, ARMED),
+        'sideR': (GATO, held('R'), PAD, 222, ARMED),
+        'nobody': (GATO, held('-'), PAD, 222, ARMED),
+        'nobody2': (GATO, held('-'), PAD, 222, ARMED),
         'demo': (GATO, [('confirm', 8), ('-', 480), START, ('-', 30), START, ('-', 20)], FIGHT, 310, ()),
     },
 }
@@ -104,8 +117,10 @@ def sound(path):
 def one(place, name, verbose):
     src, presses, watch, first, shots = PLACES[place][name]
     lag, tag = (1 if place == 'fight' else 2), 'pause_%s_%s' % (place, name)
-    c, p, _, end = B.drive('state', src, presses, watch, B.MAPS['factory'], tag, sorted({f + d for f in shots for d in (0, lag)}),
-                         ({'PEEK_POKE_AT': POKES[name]}, {'CT_POKEWRAM_LIST': POKES[name]}) if name in POKES else ({}, {}))
+    more = ({'PEEK_POKE_AT': POKES[name]}, {'CT_POKEWRAM_LIST': POKES[name]}) if name in POKES else ({}, {})
+    if place == 'fight' and shots:                          # (the VRAM too: the fight's figures are drawn from it, battle_sim.py vram=1)
+        more[1].update(lake.seed_vram_env(os.path.join(B.ROOT, src[0]), os.path.join(B.OUT, tag + '.vram')))
+    c, p, _, end = B.drive('state', src, presses, watch, B.MAPS['factory'], tag, sorted({f + d for f in shots for d in (0, lag)}), more)
     s = 'start-pause: %s %s: ' % (place, name)
     if end - 1 not in c or end - 1 not in p:
         return s + 'NO DATA (cartridge %d frames, port %d)' % (len(c), len(p))

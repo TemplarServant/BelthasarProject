@@ -10,6 +10,26 @@ The binding text of the rules is in [CLAUDE.md](../CLAUDE.md). The timing model 
 
 ---
 
+## 2026-12-24: A save an earlier version damaged is repaired as it is loaded
+
+**Decision (delegated by the owner).** Played without a ROM file, versions up to 0.37.0 lost data the cartridge keeps: from
+0.25.0, op D5 wrote an item over a character's number (#487); from 0.36.0, op 66 cleared eight story flags for one (#491). The loss went into the
+save. Loading such a slot now puts back what can be told apart from a sound save: the characters' numbers, the Masamune (into
+the bag), and the story flags that block the Millennial Fair, the queen's rescue and the return from 600 A.D.
+- **An exception to "as the ROM does"**, for harm of the port's own making only. The cartridge makes none of these states, and
+  every rule states what marks the damage.
+- **Always on, with no option.** Who needs it would not know to turn it on.
+- **In an interactive run, from the Load screen, and nowhere else**: not during play, not from a snapshot, not headless.
+- **The file changes when the player saves.** The file as it was is copied beside it first, never over an earlier copy. With no
+  copy possible the game is saved all the same, by a whole new file put in the old one's place, and the player is told; if that
+  fails too (a full disk) the old file stays as it was and the message is NOT SAVED.
+- **The player is told**, in a few lines over the picture.
+- **Left out:** two more flags whose loss traps the player where the game cannot be saved, and what leaves no mark: Masamune
+  given up when a later scene wrote over the mark, the gold the Blackbird took. Nor are the
+  weapons the numbers became in the bag (item 04, a Lode Sword, for Frog) taken away: they may be the player's own.
+
+**Where.** `src/save_repair.c`; `fieldSaveRepair` and `fieldSramStore` in `src/field_state.c`; disasm/notes/save_write.md, "Repair".
+
 ## 2026-12-24: The scenery in an art pack
 
 **Decision (delegated; the owner may still change the format).** The scenery of an art pack is one picture a graphics packet
