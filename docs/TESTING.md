@@ -4296,3 +4296,10 @@ load brings it to `$2993`; the field also makes one on the Config screen (party3
 (s439_marle_choice); the fight is GATO's (gato_wait). Field and overworld: 0 frames differ in the watched bytes. Fight: the same
 changes in the same order, within a menu pass, which is the port's offset under the factory's map too. A re-pin is right only
 when a drive changes. The table of readers: disasm/notes/pad_readers.md.
+
+**The worlds' scripts and the Black Omen after Queen Zeal** (2026-12-23). `world-scripts-reach-nothing-the-port-lacks` (quick) walks the eight
+worlds' event scripts by control flow and fails on an op with no `case` or a new missing op 34 / 4E routine; its missing counts
+only go down, with the port of the routine. `black-omen-after-zeal-vs-cartridge` (full) follows 06B - 1F6 - 1D3 - 15B against the
+rule's cartridge, the steps by frame and all 2341 pictures of 1F6, the port with no dump; seeded from the recipe
+lg_end_core_defeated with the won fight's writes given to both sides.
+disasm/notes/black_omen_after_zeal.md.

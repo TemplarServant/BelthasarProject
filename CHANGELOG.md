@@ -102,6 +102,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cut where the margin begins, and the Black Omen's sky has no dark line at the horizon (#441).
 
 ### Endings
+- The Black Omen can be finished: after Queen Zeal's last form the party goes on to Lavos. The game started that fight again, and further on
+  it stood on a black screen. The light under the Omen as it falls is the cartridge's too. The game data gains a table: the setup opens
+  by itself, once, the first time you start this version.
 - The developers' room now ends: once everyone in its last room has talked, the fast credits roll and "The End" stays,
   as on the cartridge. The game stopped on a held screen there.
 - "The End" of the main ending plays its last song, half a minute in: it stayed silent.

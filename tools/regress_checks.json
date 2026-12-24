@@ -49976,6 +49976,133 @@
       "notes": "Roadmap G1a. From the oracle's own run (saves/ending_re/ending_052_f1745.*: Jackie's ch27, the core beaten). The cartridge under the same pad: 10F f82, 002 f1040, 04F f2038, 050 f8054, control f11888, 051 f13474, 055 f13986, control f28650, 051 f44407. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): the loads are the cartridge's NMI-off stretches (10F 7, 002 40, 04F 40, 051 46/45, 055 34; 050 54 against 55, was 52), so 002 f1039 -> f1038, 050 f8051 -> f8052 (04F's fade-in a frame later, the cartridge's 0F f2137 against the port's f2135, was f2134), 055 f13983 -> f13985 (its resume f14020 = the cartridge's); control backs f11885 / f28652 ride the A grid (from the cartridge's f14100 state every binary returns 055's control at f28653, the cartridge's f28650). RE-PINNED 2026-10-22 (disasm/notes/field_load_cost.md sec. 13: a clocked JSL debits the SPC cycles it ran; an op DF / E1 reboot's load posts before the frame's slice): 050 f8052 -> f8051 (the cartridge's f8054, i.e. the port's f8052: one frame early again). 04F's init posts `10 48` 40 frames after the load's posts on the port, 41 on the cartridge (peek f2039 -> f2080), and its upload ends on the cartridge 20 master cycles before a vblank (the last token on f2103 line 224 h 1344): 24 frames crossed. The port's upload is shorter than the cartridge's in APU cycles (409,528 against 410,014 from the $2143 store to the E0; the old binary's 409,702) and now returns on line 223 for 229 -- 23 NMIs: the fade-in a frame earlier. OPEN: the post's frame and the upload's ~0.1%. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (src/field.c:12805 (the walked-load branch of the pendKind hold); the chain loads 10F, 002, 04F, 050, 051, 055 as field locations, each priced here; CT_FIELD_MEMMON prints $0100/$011F with the frame of every change). RE-PINNED 2026-11-19 (the in-load sound JSLs' fixes and the world exit's NMI-off stretch, field_load_cost.md sec. 18): the frames moved with the loads' lengths; what is graded is unchanged. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
     },
     {
+      "name": "world-scripts-reach-nothing-the-port-lacks",
+      "argv": [
+        "python",
+        "tools/world_script_census.py"
+      ],
+      "env": {},
+      "expect": [
+        "world-scripts: 7719 instructions, 0 op(s) with no case, 5 C2 native(s) and 3 far target(s) missing"
+      ],
+      "pin": [
+        "^world-scripts: \\d+ instructions"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/world_script_census.py"
+      ],
+      "note_pass": "every op the eight worlds' scripts can reach has a case in obRun; the missing C2 / C6 routines are the 8 of world 0's defeat scene, picture only",
+      "notes": "A walk by control flow of the eight worlds' event scripts against the C source (disasm/notes/black_omen_after_zeal.md). An op with no case parks its object for ever and a missing op 34 / 4E routine is stepped over: ops 33 and 48 and the stores C2/7C48 / 7C4F stopped the story after Queen Zeal. The missing counts may only go DOWN, with the port of the routine: world 0's defeat scene (C2/26A8, 27DE, 6400, 65B2, 68F4, C6/E7FA, E90F, E9F5).",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "      case 0x33: owQueueUpload(ram, op); adv = 8; break;",
+          "replace": "      /* MUT: no op 33 */",
+          "why": "an op with no case parks its object silently"
+        },
+        {
+          "file": "src/world_vehicle.c",
+          "find": "  if (addr == 0x7C48 || addr == 0x7C4F) {",
+          "replace": "  if (addr == 0x7C48) {   /* MUT */",
+          "why": "an op 34 target with no native is stepped over"
+        },
+        {
+          "file": "src/world.c",
+          "find": "      case 0x48: {",
+          "replace": "      case 0x148: {   /* MUT: no op 48 */",
+          "why": "C2/1AFB: the child that brightens the fixed colour $47 parks (picture only: the story's steps do not see it)"
+        }
+      ]
+    },
+    {
+      "name": "black-omen-after-zeal-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/black_omen_cmp.py",
+        "--picture",
+        "--no-dump"
+      ],
+      "env": {},
+      "expect": [
+        "black-omen: 12/12 steps the cartridge's, to loc 1D3 on f4357",
+        "black-omen: picture 2341/2341 frames identical over 1F6's 3 visits"
+      ],
+      "pin": [
+        "^black-omen: \\d+/\\d+ steps",
+        "^black-omen: picture \\d+/\\d+"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/black_omen_cmp.py",
+        "tools/endings_cmp.py"
+      ],
+      "note_pass": "after Queen Zeal the party goes through world 1F6 three times and reaches the shell's first form (15B): every step on the cartridge's frame and every frame of 1F6 its picture, the port with no dump",
+      "notes": "disasm/notes/black_omen_after_zeal.md. Location, $7F00DA, $7F00CE, storyline and $7F01F6 by frame, port against the rule's cartridge, from 06B to 15B and back to 1D3; and the whole 256x224 of every frame of world 1F6 (port f = cartridge f + 1; a visit's first frame still shows the field, f + 2). The port runs without the ROM image (CT_NO_ROM), so a table missing from ct_assets.dat (C2:7C28) shows here. SEEDED: Queen Zeal's fight is not fought; both sides get what the won fight writes on f441. Re-pin only with the oracle's evidence.",
+      "mutations": [
+        {
+          "file": "src/world_vehicle.c",
+          "find": "    ram[B7_IMAGE(addr == 0x7C48 ? B7_LAVOS_APPROACH : B7_OMEN_STORY_STEP)] = ram[0x00];",
+          "replace": "    if (addr == 0x7C48) ram[B7_IMAGE(B7_LAVOS_APPROACH)] = ram[0x00];   /* MUT */",
+          "why": "C2/7C4F: without $7F00DA Zeal's last form is fought again"
+        },
+        {
+          "file": "src/world_vehicle.c",
+          "find": "    ram[B7_IMAGE(addr == 0x7C48 ? B7_LAVOS_APPROACH : B7_OMEN_STORY_STEP)] = ram[0x00];",
+          "replace": "    if (addr == 0x7C4F) ram[B7_IMAGE(B7_OMEN_STORY_STEP)] = ram[0x00];   /* MUT */",
+          "why": "C2/7C48: $7F00CE = 06, how the party comes to Lavos"
+        },
+        {
+          "file": "src/world.c",
+          "find": "      case 0x33: owQueueUpload(ram, op); adv = 8; break;",
+          "replace": "      /* MUT: no op 33 */",
+          "why": "C2/17D2: without it the second passage parks on a black screen"
+        },
+        {
+          "file": "src/world.c",
+          "find": "        ram[a] = (uint8_t)(ram[a] + op[3]);",
+          "replace": "        ram[a] = (uint8_t)(ram[a] - op[3]);   /* MUT */",
+          "why": "C2/1AFB: op 48 brightens the light"
+        },
+        {
+          "file": "src/world_vehicle.c",
+          "find": "tiles[y + 0x20] = owRB(0x027C28 + k);",
+          "replace": "tiles[y + 0x20] = 0;   /* MUT */",
+          "why": "C2/7BD8: the light's tiles, from C2:7C28"
+        },
+        {
+          "file": "src/world.c",
+          "find": "    case 0xC6E318:  ",
+          "replace": "    case 0xC6F318:  ",
+          "why": "C6/E318: the light's window 1 on HDMA channel 1"
+        },
+        {
+          "file": "src/world.c",
+          "find": "    case 0xC6E340:  ",
+          "replace": "    case 0xC6F340:  ",
+          "why": "C6/E340: the light's window 2 on HDMA channel 2"
+        },
+        {
+          "file": "src/world.c",
+          "find": "      src += 2 * step; dst += step;",
+          "replace": "      src += step; dst += step;   /* MUT */",
+          "why": "C6/E368: the circle is squashed to half its height"
+        },
+        {
+          "file": "src/world.c",
+          "find": "  if (two) buf += 0x620;",
+          "replace": "  /* MUT: no second buffer */",
+          "why": "C6/E391: channel 2's own tables"
+        }
+      ]
+    },
+    {
       "name": "other-endings-0ef-picture-vs-rule-cartridge",
       "tier": "full",
       "argv": [
@@ -57231,7 +57358,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "tab-data: 389 tables, 1035884 bytes identical"
+        "tab-data: 390 tables, 1035916 bytes identical"
       ],
       "pin": [
         "^tab-data: "
