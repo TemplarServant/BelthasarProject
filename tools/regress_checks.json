@@ -18257,8 +18257,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "      case 0x13: ram[op[1] | (op[2] << 8)] = op[3]; adv = 4; break;",
-          "replace": "      case 0x13: adv = 4; break;   // MUT: 'abs := imm' stores nothing",
+          "find": "        if (a < 0x2000 || a >= 0x6000) ram[a] = op[3];",
+          "replace": "        (void)a;   // MUT: 'abs := imm' stores nothing",
           "why": "C2/12B8 ('abs := imm') is what actually sets this world's colour math now: world 1's load script opens with `13 45 00 02 / 13 46 00 04` at $7F:0405 (visible in the CT_OWBOOTSTRAP dump of $7F:0400). Drop the store and $0046 never reaches 04, so 600 A.D. composites with math off for BG3."
         },
         {
@@ -50442,7 +50442,7 @@
       ],
       "env": {},
       "expect": [
-        "world-scripts: 7719 instructions, 0 op(s) with no case, 5 C2 native(s) and 3 far target(s) missing"
+        "world-scripts: 7719 instructions, 0 op(s) with no case, 0 C2 native(s) and 0 far target(s) missing"
       ],
       "pin": [
         "^world-scripts: \\d+ instructions"
@@ -50453,8 +50453,8 @@
         "Chrono_Trigger_USA_SNES.sfc",
         "tools/world_script_census.py"
       ],
-      "note_pass": "every op the eight worlds' scripts can reach has a case in obRun; the missing C2 / C6 routines are the 8 of world 0's defeat scene, picture only",
-      "notes": "A walk by control flow of the eight worlds' event scripts against the C source (disasm/notes/black_omen_after_zeal.md). An op with no case parks its object for ever and a missing op 34 / 4E routine is stepped over: ops 33 and 48 and the stores C2/7C48 / 7C4F stopped the story after Queen Zeal. The missing counts may only go DOWN, with the port of the routine: world 0's defeat scene (C2/26A8, 27DE, 6400, 65B2, 68F4, C6/E7FA, E90F, E9F5).",
+      "note_pass": "every op the eight worlds' scripts can reach has a case in obRun, and every C2 / C6 routine they call is ported",
+      "notes": "A walk by control flow of the eight worlds' event scripts against the C source (disasm/notes/black_omen_after_zeal.md). An op with no case parks its object for ever and a missing op 34 / 4E routine is stepped over: ops 33 and 48 and the stores C2/7C48 / 7C4F stopped the story after Queen Zeal. Nothing is missing since world 0's defeat scene was ported (disasm/notes/lavos_defeat_map.md): a missing count above 0 is a regression.",
       "mutations": [
         {
           "file": "src/world.c",
@@ -50473,6 +50473,98 @@
           "find": "      case 0x48: {",
           "replace": "      case 0x148: {   /* MUT: no op 48 */",
           "why": "C2/1AFB: the child that brightens the fixed colour $47 parks (picture only: the story's steps do not see it)"
+        }
+      ]
+    },
+    {
+      "name": "world-0-defeat-map-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/defeat_map_cmp.py",
+        "--no-dump",
+        "--wide"
+      ],
+      "env": {},
+      "expect": [
+        "defeat-map: 1DC f0 -> 1F0 f120 -> 1DC f962, the cartridge's frames",
+        "defeat-map: picture 842/842 frames identical over world 1F0",
+        "defeat-map: wide 398x224: the middle 842/842 frames the cartridge's, 842 with black sides",
+        "defeat-map: frames between: 1 of world 1F0's frames have any"
+      ],
+      "pin": [
+        "^defeat-map: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ending_re/ending_052_f1745.state",
+        "tools/defeat_map_cmp.py",
+        "tools/endings_cmp.py"
+      ],
+      "note_pass": "after the party falls to Lavos, world 1F0's map turns in perspective on the cartridge's picture, every frame of the visit, with no dump; the widescreen's sides are black",
+      "notes": "disasm/notes/lavos_defeat_map.md. Scene 1DC leaves for world 1F0 with $7F01F4 bit 0; the world's script builds a mode-7 plane (C2/26A8, 68F4, 27DE, 6400, 65B2, C6/E7FA) and turns it a frame at a time (C6/E90F, E9F5). The whole 256x224 of the 842 frames, port f = cartridge f + 1 (the visit's first frame still shows the field, f + 2), the port without the ROM image. lavos-lost-final-battle-reaches-1dc-in-the-port grades the locations alone, which is why the ordinary map stood there unseen. Lines 3 and 4 grade the mods: the 16:9 picture's middle is the cartridge's and its sides the same plane; no frames between under mode 7 (the 1 is the visit's first frame, black, before the script turns mode 7 on). The fight is not fought: both sides start in 1DC by the ROM's own loader with the story's bytes poked.",
+      "mutations": [
+        {
+          "file": "src/field_worldloop.c",
+          "find": "(g_owFrameLines.bgmode & 7) == 7));",
+          "replace": "0));   /* MUT */",
+          "why": "$1E = 07 (C2/01CE): without it the plane is drawn as the ordinary map"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "for (int layer = 0; layer < 2; layer++) {",
+          "replace": "for (int layer = 0; layer < 1; layer++) {   /* MUT */",
+          "why": "C6/E7FA: the second layer's cells over the first's"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "    if (((r + 1) & 3) == 0) at += 0x2C0;",
+          "replace": "    /* MUT */",
+          "why": "C6/E8A8: the next row of mode-7 chars every fourth row"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "(int)((p >> 8) + ((p >> 7) & 1));",
+          "replace": "(int)(p >> 8);   /* MUT */",
+          "why": "C6/ED4E: the centre's shift is rounded on bit 7"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "    if (siNeg) { m[1] =",
+          "replace": "    if (0) { m[1] =",
+          "why": "C6/EC09: B and C change sign with the sine"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "    across += step; down += step;",
+          "replace": "    /* MUT */",
+          "why": "C6/EB23: the tilt, a step every line pair"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "    obPutW(ram + WR_HDMA_TABLE5 + 1 + 3 * h, obW(ram + WR_HDMA_TABLE5_PTRS + 2 * h));",
+          "replace": "    /* MUT */",
+          "why": "C2/02F2: the NMI refreshes channel 5's table (M7D)"
+        },
+        {
+          "file": "src/world_vehicle.c",
+          "find": "  if (CtWorldMapNative(ram, addr)) return;",
+          "replace": "  /* MUT */",
+          "why": "C2/26A8, 27DE, 6400, 65B2, 68F4: the plane is never built"
+        },
+        {
+          "file": "src/field_worldloop.c",
+          "find": "  if (owOwnPic && owWideW > CAMW) memset(g_wfb, 0,",
+          "replace": "  if (0) memset(g_wfb, 0,",
+          "why": "the widescreen's sides are the tile maps' over the plane's VRAM"
+        },
+        {
+          "file": "src/field_worldloop.c",
+          "find": "&& !owLoading && !owOwnPic;",
+          "replace": "&& !owLoading;",
+          "why": "the frames between are drawn from the tile maps"
         }
       ]
     },
@@ -57817,7 +57909,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "tab-data: 390 tables, 1035933 bytes identical"
+        "tab-data: 391 tables, 1035957 bytes identical"
       ],
       "pin": [
         "^tab-data: "
@@ -58623,7 +58715,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 798 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 799 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
