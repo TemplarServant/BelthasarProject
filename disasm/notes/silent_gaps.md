@@ -55,8 +55,10 @@ The control: the reader of the overworld was not told of world 6. It found C2/7C
   command 71; an object class past 7.
 - **Reached, without effect**: op DC (`$7E:010A-010E` has one reader, the arm for a fight's outcome 2, and no store of 2
   exists); op D2's scratch bytes; op 47's length in three scans that never meet it; init op 96 at loc 047.
-- **Undecided**: op 06 on the track of a co-actor that is FF in an enemy's action. The ROM parks the track until
-  `$A124 + FF` is 0, the port goes on. The seven refusals of a window or sub-screen setting in `host_text.c` and
+- **Closed 2026-12-24, no difference**: op 06 on the track of a co-actor that is FF in an enemy's action. One fight
+  does it (enemy 18's counter, scene 1D3): same length, same pictures.
+  [battle_co_actor_ff_and_stale_mark.md](battle_co_actor_ff_and_stale_mark.md) sec. 1.
+- **Undecided**: the seven refusals of a window or sub-screen setting in `host_text.c` and
   `field_window.c` draw nothing when met and touch no state; no scan says whether a scene meets one.
 
 What was not read: every store of every handler that HAS a case (ops 3F and 40 of the overworld were found to leave two
