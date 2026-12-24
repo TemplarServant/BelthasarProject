@@ -58456,7 +58456,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 778 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 782 check(s) read 264 state file(s): 247 made by recipes, 17 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -72716,7 +72716,7 @@
       "tier": "full",
       "timeout_s": 200,
       "note_pass": "a spell fells the first of its list and the second counters: the berserk seat's turn goes before the counter, on the cartridge's frame; the seats' tile countdown runs at every close with a PC hit",
-      "notes": "disasm/notes/battle_status_render.md, last section. Lucca's Flare on a Hetake (1 HP) and GATO; Marle, berserk, waits. The cartridge clears $B188 on f1420, before GATO's counter (f1422-f1635). The picture line is not pinned: f1421 differs (the dead Hetake drawn once more), with or without the status.",
+      "notes": "disasm/notes/battle_status_render.md, last section. Lucca's Flare on a Hetake (1 HP) and GATO; Marle, berserk, waits. The cartridge clears $B188 on f1420, before GATO's counter (f1422-f1635). The picture line is not pinned: this run seeds no VRAM, and without it the dead Hetake is drawn once more on f1421 (battle-sim-corpse-stays-hidden-as-a-counter-opens-vs-rule-cartridge grades the pictures).",
       "mutations": [
         {
           "file": "src/battle.c",
@@ -72729,6 +72729,190 @@
           "find": "h->actCloseWiped && battleClosePcVictim(h)) {   //",
           "replace": "h->actCloseWiped && (s[BR_PC_DOOMED] | s[BR_PC_DOOMED + 1] | s[BR_PC_DOOMED + 2])) {   //",
           "why": "$A118 only when a seat falls: C1/41AF sets it for every PC in the list"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-corpse-stays-hidden-as-a-counter-opens-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "5E,92",
+        "party=2,1,0",
+        "drive=640:r,652:d,664:a,676:d,688:d,700:d,712:d,724:d,736:d,748:d,760:a,776:a,1700:a,1712:a",
+        "hpat=700",
+        "poke=5FB0:01,5FB1:00,5EB0:01,5EB1:00,6130:FF,6131:03,6132:FF,6133:03",
+        "mon=A0A8:11,96F5:11,B188:3",
+        "frames=1860",
+        "from=702",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e5E_92 [5E Hetake 92 Gato]: wram same values in the same order on both sides",
+        "sim e5E_92 [5E Hetake 92 Gato]: port frame - cartridge frame per change: +0 x118",
+        "sim e5E_92 [5E Hetake 92 Gato]: deaths cartridge [1356] port [1356]",
+        "sim e5E_92 [5E Hetake 92 Gato]: picture 1158 frames exact at lags +1:715 +2:443; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|deaths|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "a spell fells the first enemy and the second's counter fells Marle: every picture is the cartridge's, the corpse in none after its dissolve",
+      "notes": "disasm/notes/battle_death_dissolve_order.md, \"The corpse as a counter opens\". Lucca's Flare on a Hetake (1 HP) and GATO; Marle at 1 HP. The Hetake's routine ends on f1420, GATO's counter opens on f1422.",
+      "mutations": [
+        {
+          "file": "src/battle_formula.c",
+          "find": "g_ctBattleObjUploadHook(s, -2, 3 + slot);",
+          "replace": "g_ctBattleObjUploadHook(s, -1, 3 + slot);",
+          "why": "the corpse's own tiles shipped again at its dissolve's end: it is drawn whole as the counter opens"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-two-corpses-then-a-counter-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "5E,3F,92",
+        "party=2,1,0",
+        "drive=740:r,752:d,764:a,776:d,788:d,800:d,812:d,824:d,836:d,848:d,860:a,876:a",
+        "hpat=600",
+        "poke=5FB0:01,5FB1:00,60B0:01,60B1:00,6130:FF,6131:03,6132:FF,6133:03,AFAE:FF,AFB0:FF,AFB1:FF,5EB0:01,5EB1:00",
+        "mon=A0A8:11,96F5:11,B188:3",
+        "frames=1980",
+        "from=702",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e5E_3F_92 [5E Hetake 3F Yodu De 92 Gato]: wram same values in the same order on both sides",
+        "sim e5E_3F_92 [5E Hetake 3F Yodu De 92 Gato]: port frame - cartridge frame per change: +0 x109",
+        "sim e5E_3F_92 [5E Hetake 3F Yodu De 92 Gato]: deaths cartridge [1449] port [1449]",
+        "sim e5E_3F_92 [5E Hetake 3F Yodu De 92 Gato]: picture 1278 frames exact at lags +1:758 +2:520; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|deaths|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "two enemies felled by one spell dissolve one after the other, the third counters, a seat already down: every picture is the cartridge's",
+      "notes": "disasm/notes/battle_death_dissolve_order.md, \"The corpse as a counter opens\". The enemies' ATB timers ($AFAE, $AFB0, $AFB1) are set to FF on both sides so the spell comes first.",
+      "mutations": [
+        {
+          "file": "src/battle_formula.c",
+          "find": "g_ctBattleObjUploadHook(s, -2, 3 + slot);",
+          "replace": "g_ctBattleObjUploadHook(s, -1, 3 + slot);",
+          "why": "the corpse's own tiles shipped again at its dissolve's end: it is drawn whole as the counter opens"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-counter-over-a-corpse-to-the-victory-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "5E,92",
+        "party=2,1,0",
+        "drive=640:r,652:d,664:a,676:d,688:d,700:d,712:d,724:d,736:d,748:d,760:a,776:a,1700:a,1712:a,1900:a,1912:a",
+        "hpat=700",
+        "poke=5FB0:01,5FB1:00,6130:B4,6131:00,6132:FF,6133:03",
+        "mon=A0A8:11,96F5:11,B188:3",
+        "frames=2400",
+        "from=702",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e5E_92 [5E Hetake 92 Gato]: wram same values in the same order on both sides",
+        "sim e5E_92 [5E Hetake 92 Gato]: port frame - cartridge frame per change: +0 x127",
+        "sim e5E_92 [5E Hetake 92 Gato]: deaths cartridge [1356, 1975] port [1356, 1975]",
+        "sim e5E_92 [5E Hetake 92 Gato]: picture 1698 frames exact at lags +1:814 +2:884; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|deaths|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "the enemy that countered over a corpse is the next blow's target and its death ends the fight on the cartridge's frames",
+      "notes": "disasm/notes/battle_death_dissolve_order.md, \"The corpse as a counter opens\". GATO keeps 8 HP after the spell; the next physical blow fells him (f1975).",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  s[BR_TARGET_DELISTED + cmb]++; ",
+          "replace": "  ",
+          "why": "CF/FE2D's INC $A0A8,X: the dead enemies stay in the target lists"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-corpse-of-a-physical-blow-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "5E,92",
+        "party=2,1,0",
+        "drive=640:a,652:a,664:a,1100:a,1112:a,1300:a,1312:a",
+        "hpat=600",
+        "poke=5FB0:01,5FB1:00,6130:FF,6131:03,6132:FF,6133:03",
+        "mon=A0A8:11,96F5:11,B188:3",
+        "frames=1440",
+        "from=702",
+        "vram=1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e5E_92 [5E Hetake 92 Gato]: wram same values in the same order on both sides",
+        "sim e5E_92 [5E Hetake 92 Gato]: port frame - cartridge frame per change: +0 x56",
+        "sim e5E_92 [5E Hetake 92 Gato]: deaths cartridge [778] port [778]",
+        "sim e5E_92 [5E Hetake 92 Gato]: picture 738 frames exact at lags +1:392 +2:346; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|deaths|picture)"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "an enemy felled by a physical blow leaves the picture and the lists on the cartridge's frame, and the next blow goes to the other",
+      "notes": "disasm/notes/battle_death_dissolve_order.md, \"The corpse as a counter opens\". Crono's Att. on the Hetake (1 HP), then on GATO.",
+      "mutations": [
+        {
+          "file": "src/battle_formula.c",
+          "find": "    h->mem[BR_PRESENT + 3 + slot] = 0;                                // CF/FE7B",
+          "replace": "    // CF/FE7B",
+          "why": "CF/FE7B's STZ $96F5,X: the dead enemy stays present"
         }
       ]
     },
