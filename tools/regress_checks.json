@@ -1253,7 +1253,7 @@
         "no-memory: a location that is not in the data: told (exit 5)",
         "no-memory: a save over a file: written",
         "no-memory: the save file after a refusal: 0 torn, 0 without telling",
-        "no-memory: without ahead, held, layers, ring: the game goes on"
+        "no-memory: without ahead, held, layers, ring, seen: the game goes on"
       ],
       "pin": [
         "^no-memory: "
@@ -1300,8 +1300,8 @@
         },
         {
           "file": "src/scene.c",
-          "find": "      if (!sd->layRgb[i] || !sd->layCov[i]) {              // (none this time; the next call asks again for this one)\n",
-          "replace": "      if (0) {\n",
+          "find": "      if (!sd->layRgb[i] || !sd->layCov[i]) { sd->layAll = 1; return 0; }\n",
+          "replace": "",
           "why": "a mod's layers drawn into a block that was refused: the game crashes over an ornament"
         },
         {
@@ -72392,6 +72392,7 @@
       ],
       "expect": [
         "map-keep demo: 4687 frames, 1331 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep early: 3305 frames, 421 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep zombor: 441 frames, 123 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep flare: 961 frames, 256 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep waves: 401 frames, 349 bakes; kept no blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
@@ -72405,14 +72406,15 @@
         "map-keep stir-135: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep stir-230: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
         "map-keep stir-28: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
-        "map-keep stir-87: 600 frames, 600 bakes; kept no blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared"
+        "map-keep stir-87: 600 frames, 600 bakes; kept no blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep refused: 301 frames, 105 bakes; kept no blocks, no cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared"
       ],
       "pin": [
         "^map-keep "
       ],
       "timeout_s": 600,
       "note_pass": "what a change of the field's map leaves as it was is what drawing the whole map from nothing gives: the canvas in nine planes and the six layers' pictures",
-      "notes": "2026-12-24. After a bake the canvas's blocks and the layers' cells that look the same stay (src/map_layers.c canvasKeep, src/scene.c CtFieldSceneLayers). CT_MAPVERIFY (src/map_verify.c) draws them apart every time and compares; it also looks at them again a frame later, so a pass that writes on them shows. `stir`: 600 made-up changes of a room's first frame one after the other (cells, colours, characters, a layer's place, changes taken back before the next bake, a pass drawing on the layers), for what the game does too seldom to show. The demo to field frame 5000 (rooms one after the other, script tile copies, captions, fades), Zombor's fight, Lucca's Flare, the window on BG2's waves, the still backdrops, margins of a made-up ct_wide.dat, a room with animated tiles and an art pack exported from the tree's own data. `tools/map_keep_check.py rooms:0-511` runs every room (not in the suite: about half an hour).",
+      "notes": "2026-12-24. After a bake the canvas's blocks and the layers' cells that look the same stay (src/map_layers.c canvasKeep, src/scene.c CtFieldSceneLayers). CT_MAPVERIFY (src/map_verify.c) draws them apart every time and compares; it also looks at them again a frame later, so a pass that writes on them shows. `stir`: 600 made-up changes of a room's first frame one after the other (cells, colours, characters, a layer's place, changes taken back before the next bake, a pass drawing on the layers), for what the game does too seldom to show. The demo to field frame 5000 (rooms one after the other, script tile copies, captions, fades), its first 3480 frames on the wide screen (`early`: at 3410 the sides ask for the layers between 0AD's load and its bake; drawn from the last bake's cells, the sides were missing for 50 frames, 2026-12-24), Zombor's fight, Lucca's Flare, the window on BG2's waves, the still backdrops, margins of a made-up ct_wide.dat, a room with animated tiles and an art pack exported from the tree's own data, and `refused`: no memory for the cells the last bake drew (CT_SPAREFAIL=seen), so nothing is kept. `tools/map_keep_check.py rooms:0-511` runs every room (not in the suite: about half an hour).",
       "mutations": [
         {
           "file": "src/scene.c",
@@ -72455,6 +72457,18 @@
           "find": "    int all[3] = { sd->layAll, sd->layAll, sd->layAll }, looks[3];",
           "replace": "    int all[3] = { 0, 0, 0 }, looks[3];",
           "why": "What a pass drew on the layers' pictures stays there."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "CtMapSeenLook(sd->laySeen[L], &m, L) : 2, whole",
+          "replace": "CtMapSeenLook(sd->laySeen[L], &m, L) : 0, whole",
+          "why": "With no memory for the cells the last bake drew, the layers' pictures stay the first ones."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "m.grid[L] = cells[L];",
+          "replace": "m.grid[L] = sd->bakeGen && sd->grid[L] && sd->gridW[L] == m.gw[L] && sd->gridH[L] == m.gh[L] ? sd->grid[L] : cells[L];",
+          "why": "The layers drawn from the last bake's cells: what a script or a load has changed since is missing, for who asks before the next one."
         }
       ]
     },

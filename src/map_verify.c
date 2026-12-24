@@ -1,8 +1,8 @@
 // map_verify.c -- CT_MAPVERIFY=1 (docs/DEBUG_SURFACE.md): the map drawn from nothing against the one the bakes keep part of
 // (map_layers.c canvasKeep, scene.c CtFieldSceneLayers). Every frame, once its map is ready: each block the canvas has, in its
 // nine planes, against the same block composed apart; the six layers' pictures against the room's tables drawn tile by tile
-// (CtFieldSceneLayerWhole). What was compared is held, and looked at again a frame later and before the next bake: a pass that
-// writes on it shows. CT_MAPVERIFY=2 composes the whole room every bake, not only what the frame asks for.
+// (CtFieldSceneLayerWhole), then and each time they are made, whoever asks. What was compared is held, and looked at again a
+// frame later and before the next bake: a pass that writes on it shows. CT_MAPVERIFY=2 composes the whole room every bake, not only what the frame asks for.
 // CT_MAPVERIFY=3 does it once, for 600 changes of a scene the game itself seldom makes (mapStir), and the run ends there.
 #include <stdio.h>
 #include <stdlib.h>
@@ -87,6 +87,21 @@ static void mapStir(void* scene, int loc) {
     compare(scene, i, loc);
   }
 }
+// Every time the layers' pictures are made, whoever asks and whenever (field_wide.c does before a room's first bake).
+static void layersMade(void* scene, const CtSceneLayers* o) {
+  static uint8_t* whole; static size_t cap;
+  for (int i = 0; i < 6; i++) {
+    const size_t k = (size_t)o->w[i] * o->h[i];
+    if (k * 4 > cap) { free(whole); whole = (uint8_t*)malloc(k * 4); cap = whole ? k * 4 : 0; if (!whole) { s_lost++; return; } }
+    CtFieldSceneLayerWhole(scene, i, whole, whole + k * 3);
+    long bad = 0;
+    if (memcmp(o->rgb[i], whole, k * 3) || memcmp(o->cov[i], whole + k * 3, k))
+      for (size_t q = 0; q < k; q++) bad += memcmp(o->rgb[i] + q * 3, whole + q * 3, 3) || o->cov[i][q] != whole[k * 3 + q];
+    if (bad && s_again++ < 8) printf("mapverify: %ld px of the layers' picture %d differ as it is made\n", bad, i);
+    s_layPx += bad;
+  }
+}
+void CtMapVerifyStart(void) { if (mode()) gMapLayersMade = layersMade; }
 static int room(uint8_t** p, size_t n) { free(*p); *p = (uint8_t*)malloc(n); return *p != NULL; }
 void CtMapVerify(void* scene, int frameNo, int loc) {
   if (!mode()) return;

@@ -7,7 +7,7 @@ r"""What a change of the field's map leaves as it was, against the whole map dra
 
 (The legs start from tools/playthrough.py's states of the route: a leg without one is said and counted. MAP_KEEP_JOBS: how many at once, 3.)
 
-Every frame of a case: the canvas's blocks in their nine planes, and the six layers' pictures at each bake, against the same drawn apart;
+Every frame of a case: the canvas's blocks in their nine planes, and the six layers' pictures each time they are made, against the same drawn apart;
 and that no pass writes on them once they are ready. Prints, per case, how many frames and bakes, whether something was kept and
 something drawn again (so a case that stops testing shows), and the pixels that differ:
 `map-keep <case>: <frames> frames, <bakes> bakes; kept blocks, cells; drawn blocks, cells; <n> px differ`.
@@ -63,6 +63,8 @@ def pack(tmp):
 def case(name, tmp):
     if name == 'demo':                               # (rooms one after the other, script tile copies, captions, fades)
         return run(['--scene', 433], 5000)
+    if name == 'early':                              # (the sides ask for the layers between a room's load and its bake: 0AD, at 3410)
+        return run(['--scene', 433], 3480, wide=True, whole=False)
     if name == 'demo-wide':                          # (all of it; not one of the suite's)
         return run(['--scene', 433], 9000, wide=True, whole=False)
     if name == 'zombor':
@@ -93,7 +95,7 @@ def case(name, tmp):
     raise SystemExit('map-keep: no case ' + name)
 
 
-CASES = ('demo', 'zombor', 'flare', 'waves', 'light', 'still', 'margins', 'pack', 'stir-206', 'stir-19', 'stir-12', 'stir-135', 'stir-230', 'stir-28', 'stir-87', 'refused')
+CASES = ('demo', 'early', 'zombor', 'flare', 'waves', 'light', 'still', 'margins', 'pack', 'stir-206', 'stir-19', 'stir-12', 'stir-135', 'stir-230', 'stir-28', 'stir-87', 'refused')
 
 
 def rooms(what):

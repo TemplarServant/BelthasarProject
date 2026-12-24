@@ -146,6 +146,8 @@ void CtMapCanvasBlock(int block, const CtMapRow* to);   // that block composed i
 extern long gMapBlocks[2], gMapCells[2];         // since the start: kept over a bake, composed again -- blocks, layers' cells
 
 // CT_MAPVERIFY (map_verify.c): what the bakes kept against the whole drawn from nothing, and that no pass writes on it.
+void CtMapVerifyStart(void);                           // the game starts: the layers' pictures are looked at each time they are made
+extern void (*gMapLayersMade)(void* scene, const CtSceneLayers* o);   // (scene.c calls it; NULL: nobody looks)
 void CtMapVerify(void* scene, int frameNo, int loc);   // the frame's map is ready
 void CtMapVerifyBake(void);                            // ...and a bake is about to change it, or its scene to close
 void CtMapCanvasForget(void);                   // the scene is about to close: its cells are gone

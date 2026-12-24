@@ -1317,29 +1317,42 @@ static uint32_t cornerCell(const Corner* c, const uint8_t* present, int nchips) 
   if (c->chip >= nchips || !present[c->chip]) return 0;
   return CT_CELL_ON | c->chip | (uint32_t)c->base << 10 | (c->fx ? CT_CELL_FX : 0) | (c->fy ? CT_CELL_FY : 0) | (c->prio ? CT_CELL_PRIO : 0);
 }
-static int sceneGrid(SceneData* sd, int L) {
+// Its size, 0 when the scene has no such layer.
+static int gridSize(const SceneData* sd, int L, int* gw, int* gh) {
+  const uint16_t* tiles = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t;
+  const int lw = L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, lh = L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3;
+  *gw = *gh = 0;
+  if (!tiles || !(L == 2 ? sd->meta3 : sd->meta12) || !(L == 2 ? sd->pres3 : sd->pres12) || lw <= 0 || lh <= 0 || (L == 2 && !sd->has_l3)) return 0;
+  int LW = lw * 16, LH = lh * 16;
+  if (L && (sd->mapBuilt & (1 << L))) mapRingDims(lw, lh, &LW, &LH);
+  *gw = LW / 8; *gh = LH / 8;
+  return 1;
+}
+// ...as the room's tables stand now; `meta` NULL: not asked for.
+static void gridFill(const SceneData* sd, int L, int gw, int gh, uint32_t* grid, int16_t* meta) {
   const uint16_t* tiles = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t;
   const int lw = L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, lh = L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3;
   const Meta* metas = L == 2 ? sd->meta3 : sd->meta12; const uint8_t* present = L == 2 ? sd->pres3 : sd->pres12;
   const int nmeta = L == 2 ? 256 : 512, nchips = L == 2 ? sd->nchips3 : 768, mapRing = L && (sd->mapBuilt & (1 << L));
-  if (!tiles || !metas || !present || lw <= 0 || lh <= 0 || (L == 2 && !sd->has_l3)) return 0;
-  int LW = lw * 16, LH = lh * 16;
-  if (mapRing) mapRingDims(lw, lh, &LW, &LH);
-  const int gw = LW / 8, gh = LH / 8;
-  if (sd->gridW[L] != gw || sd->gridH[L] != gh || !sd->grid[L]) {
-    free(sd->grid[L]); sd->grid[L] = (uint32_t*)CtNeed((size_t)gw * gh * sizeof(uint32_t)); sd->gridW[L] = gw; sd->gridH[L] = gh;
-    free(sd->meta[L]); sd->meta[L] = (int16_t*)CtNeed((size_t)gw * gh * sizeof(int16_t));
-    if (!sd->grid[L] || !sd->meta[L]) { sd->gridW[L] = 0; return 0; }
-  }
   for (int y = 0; y < gh; y++)
     for (int x = 0; x < gw; x++) {
       int mr = y / 2, mc = x / 2; const int k = (y & 1) * 2 + (x & 1);
       if (mapRing) mapRingCell(lw, lh, mc, mr, &mr, &mc);
       int tk = tiles[mr * lw + mc];
       if (sd->held[L]) { const uint16_t hv = sd->held[L][(mr * 2 + k / 2) * (lw * 2) + mc * 2 + (k & 1)]; if (hv != 0xFFFF) tk = hv; }
-      sd->grid[L][(size_t)y * gw + x] = tk < nmeta ? cornerCell(&metas[tk].c[k], present, nchips) : 0;
-      sd->meta[L][(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1);
+      grid[(size_t)y * gw + x] = tk < nmeta ? cornerCell(&metas[tk].c[k], present, nchips) : 0;
+      if (meta) meta[(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1);
     }
+}
+static int sceneGrid(SceneData* sd, int L) {
+  int gw, gh;
+  if (!gridSize(sd, L, &gw, &gh)) return 0;
+  if (sd->gridW[L] != gw || sd->gridH[L] != gh || !sd->grid[L]) {
+    free(sd->grid[L]); sd->grid[L] = (uint32_t*)CtNeed((size_t)gw * gh * sizeof(uint32_t)); sd->gridW[L] = gw; sd->gridH[L] = gh;
+    free(sd->meta[L]); sd->meta[L] = (int16_t*)CtNeed((size_t)gw * gh * sizeof(int16_t));
+    if (!sd->grid[L] || !sd->meta[L]) { sd->gridW[L] = 0; return 0; }
+  }
+  gridFill(sd, L, gw, gh, sd->grid[L], sd->meta[L]);
   return 1;
 }
 // The last bake's layers (map_layers.h): the three grids, the tilemap's own cells, and what else decided each pixel.
@@ -1411,6 +1424,7 @@ int CtMapSeenSame(const CtMapSeen* s, const CtMapLayers* m, int L) {
   return s->grid && s->gw == m->gw[L] && s->gh == m->gh[L] && !memcmp(s->pal, m->pal, sizeof s->pal) &&
          !memcmp(s->chr, m->chr[L], (size_t)m->nchr[L] * 64) && !memcmp(s->grid, m->grid[L], (size_t)s->gw * s->gh * sizeof *s->grid);
 }
+void (*gMapLayersMade)(void* scene, const CtSceneLayers* o);
 long gMapCells[2];                                        // (CT_MAPVERIFY: the layers' cells kept, and drawn)
 // Row gy of layer L's cells in its two pictures, `lo` its priority 0 and `hi` its priority 1: every cell, or the stale ones.
 static void layerCells(SceneData* sd, const CtMapLayers* m, int L, int gy, int lo, int hi, int all) {
@@ -1432,9 +1446,20 @@ static void layerCells(SceneData* sd, const CtMapLayers* m, int L, int gy, int l
 int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
   SceneData* sd = (SceneData*)h;
   if (!sd || !o) return 0;
-  if (sd->layDirty || !sd->layRgb[0]) {
-    CtMapLayers m;
-    if (!CtFieldSceneMapLayers(sd, &m)) return 0;
+  const int made = sd->layDirty || !sd->layRgb[0];
+  if (made) {
+    // The cells as they are now, not the last bake's (CtFieldSceneMapLayers): a script's tile copy, or a new room's map, may
+    // stand in the tables before the bake that shows it, and who asks then (field_wide.c fieldHiddenBg) asks about them.
+    static uint32_t* cells[3]; static size_t room[3];
+    CtMapLayers m; memset(&m, 0, sizeof m); m.pal = (const uint8_t (*)[3])sd->pal;
+    for (int L = 0; L < 3; L++) {
+      if (!gridSize(sd, L, &m.gw[L], &m.gh[L])) continue;
+      const size_t n = (size_t)m.gw[L] * m.gh[L];
+      if (n > room[L]) { free(cells[L]); cells[L] = (uint32_t*)CtSpare(n * sizeof(uint32_t), "layers"); room[L] = cells[L] ? n : 0; }
+      if (!cells[L]) { sd->layAll = 1; return 0; }
+      gridFill(sd, L, m.gw[L], m.gh[L], cells[L], NULL);
+      m.grid[L] = cells[L]; m.chr[L] = L == 2 ? sd->chips3 : sd->chips12; m.nchr[L] = L == 2 ? sd->nchips3 : 768;
+    }
     static const int ordLay[6] = { 2, 1, 0, 1, 0, 2 };
     int all[3] = { sd->layAll, sd->layAll, sd->layAll }, looks[3];
     for (int i = 0; i < 6; i++) {
@@ -1469,6 +1494,7 @@ int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
   }
   for (int i = 0; i < 6; i++) { o->rgb[i] = sd->layRgb[i]; o->cov[i] = sd->layCov[i]; o->w[i] = sd->layW[i]; o->h[i] = sd->layH[i]; }
   sceneSetup(sd, o);
+  if (made && gMapLayersMade) gMapLayersMade(sd, o);
   return 1;
 }
 // Picture i of the six from the room's own tables, tile by tile, into `rgb` and `cov` (its size): what CT_MAPVERIFY compares them with.
