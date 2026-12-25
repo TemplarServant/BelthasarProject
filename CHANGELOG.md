@@ -10,6 +10,30 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+## [0.39.0-preview] - 2026-12-25
+
+The game data changes: the setup opens by itself, once, the first time you start this version, says why, and asks for your ROM
+file. Your saves are not touched.
+
+New here: New Game + on the Load screen, Start pauses the game, the world map and the Epoch's time gauge are right with the
+widescreen and the frames between (#473), and one tab in F1, *SNES limits*, lifts the console's limits.
+
+**If an earlier version damaged a save, load it in this one, read the message, and save.** Without a ROM file beside the game,
+0.36.0 and 0.37.0 could lose story events (Marle never joined at the Millennial Fair, among others) and 0.25.0 to 0.37.0
+could lose the Masamune. The Load screen now repairs the cases listed under "Without a ROM file" and keeps a copy of the old
+file. Nothing else is repaired: a save stopped at the escape from Guardia's prison, the bike's key in 2300 A.D., the Northern
+Ruins or the Black Omen's elevator, or whose gold the Blackbird took, stays as it is. Go on from an earlier save there.
+
+### Without a ROM file
+- With the last of Config's eight windows, a dialogue box and its text have the right colours after a load or after the menu
+  closes; the field kept the colours it had.
+- When a new version has to make the game's data again, the setup screen says so, and that your save is not touched. In 0.38.0
+  it opened with no reason given.
+- A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
+  characters' numbers and attack are right again, and the Millennial Fair, the queen's rescue and the return from 600 A.D.
+  can go on. A message says what was repaired. The file changes only when you save, and a copy of the old one is kept
+  beside it. New Game + from such a save puts the characters' numbers and attack right too.
+
 ### Field
 - Start pauses the game, on the field and in a fight, as on the cartridge: the picture darkens and everything stops until Start
   is pressed again. On the field the music plays on; in a fight it fades out and comes back.
@@ -48,7 +72,25 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ### Endings
 - After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
-  in its place. The game data gains a table: the setup opens by itself.
+  in its place.
+
+### Menu
+- In Config's button editor Start brings the factory's buttons back, as on the cartridge. It did nothing.
+- New option (F1, Controls), off by default: erase a save with one controller. On the screen that loads a game, hold Select and
+  Start for one second and the game asks "Erase old save?", with the hand on No.
+- A second controller is the console's controller 2. The game listens to it in one place, as on the cartridge: on the screen that
+  loads a game its Select + Start asks "Erase old save?", and controller 1 answers.
+- New Game +: once the game is finished, the Load screen offers it beside New Game, asks which save to use, and starts the
+  story again with that save's levels, techs, items, names and gold, as on the cartridge. A battery brought from another
+  emulator with a finished game has it too.
+- On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
+  another window colour.
+- On the Load screen, A pressed together with Up or Down takes the row next to the hand, as on the cartridge: beside an empty slot
+  it loaded a save the hand was not on. A save erased there and picked this way loads, and so does a slot no save was ever
+  in, with whatever it holds: an empty room, the title, or a black screen the game does not come back from. The saves are not
+  touched. On New Game +'s question it can start a plain new game, as on the cartridge.
+- The Save screen tells a used slot from an empty one as the cartridge does, by its signature and its checksum. A save
+  with no one in the leader's place, which 0.38.0 calls "No data", shows the others from the top line.
 
 ### Mods
 - Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
@@ -70,45 +112,19 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Fights on the wide screen no longer slow down for a moment each time an animated tile or colour of the
   place changes.
 
-### Without a ROM file
-- With the last of Config's eight windows, a dialogue box and its text have the right colours after a load or after the menu
-  closes; the field kept the colours it had.
-- When a new version has to make the game's data again, the setup screen says so, and that your save is not touched. In 0.38.0
-  it opened with no reason given.
-- A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
-  characters' numbers and attack are right again, and the Millennial Fair, the queen's rescue and the return from 600 A.D.
-  can go on. A message says what was repaired. The file changes only when you save, and a copy of the old one is kept
-  beside it. New Game + from such a save puts the characters' numbers and attack right too.
-
-### Menu
-- In Config's button editor Start brings the factory's buttons back, as on the cartridge. It did nothing.
-- New option (F1, Controls), off by default: erase a save with one controller. On the screen that loads a game, hold Select and
-  Start for one second and the game asks "Erase old save?", with the hand on No.
-- A second controller is the console's controller 2. The game listens to it in one place, as on the cartridge: on the screen that
-  loads a game its Select + Start asks "Erase old save?", and controller 1 answers.
-- New Game +: once the game is finished, the Load screen offers it beside New Game, asks which save to use, and starts the
-  story again with that save's levels, techs, items, names and gold, as on the cartridge. A battery brought from another
-  emulator with a finished game has it too.
-- On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
-  another window colour.
-- On the Load screen, A pressed together with Up or Down takes the row next to the hand, as on the cartridge: beside an empty slot
-  it loaded a save the hand was not on. A save erased there and picked this way loads, and so does a slot no save was ever
-  in, with whatever it holds: an empty room, the title, or a black screen the game does not come back from. The saves are not
-  touched. On New Game +'s question it can start a plain new game, as on the cartridge.
-- The Save screen tells a used slot from an empty one as the cartridge does, by its signature and its checksum. A save
-  with no one in the leader's place, which 0.38.0 calls "No data", shows the others from the top line.
+### System
+- When the system has no memory left for the game, or a room cannot be loaded, the game shows a message, writes the details to
+  `ct_crash.txt` and stops, with your saves untouched. It closed without a word on entering a room, or crashed. The message was
+  tried on Windows in a window and in full screen, and in full screen with OpenGL and Vulkan too; if it does not show, look in
+  `ct_crash.txt`.
+- The game no longer asks for the map's memory again at each room of another size.
 
 ### Under the hood
 - Five small tables of the game (the Load screen's cursor, a new game's settings, the leader's poses on the world map, the shop's
   comparison, New Game +'s worn pieces) are read from the data the setup makes from your ROM; the programs no longer hold them.
 - Tests: the game with no ROM file is checked on its own: every instruction of the rooms' scripts, each of the 512 locations
-  as it opens, the special scenes and the reboot after Magus's fight is lost; a leg of the route that asks for something
-  `ct_assets.dat` lacks now fails.
-
-### System
-- When the system has no memory left for the game, or a room cannot be loaded, the game says so, writes the details to
-  `ct_crash.txt` and stops, with your saves untouched. It closed without a word on entering a room, or crashed. It also no
-  longer asks for the map's memory again at each room of another size.
+  as it opens, the special scenes and the reboot after Magus's fight is lost; a part of the recorded story that asks for
+  something `ct_assets.dat` lacks now fails.
 
 ## [0.38.0-preview] - 2026-12-24
 
@@ -657,7 +673,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.38.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.0-preview...HEAD
+[0.39.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.38.0-preview...v0.39.0-preview
 [0.38.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.37.0-preview...v0.38.0-preview
 [0.37.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.36.0-preview...v0.37.0-preview
 [0.36.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.35.0-preview...v0.36.0-preview
