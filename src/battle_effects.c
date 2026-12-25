@@ -1153,11 +1153,50 @@ void CtBattleFxLineDo(CtBattleFxLine* c, uint8_t* rgb, const uint8_t* cov, int n
     }
 }
 // The lines of a compose: what the HDMA left each (`regs`), whether it is the arena's (`ok`) or the HUD band's (`hud`), and
-// whose registers draw it (`use`: its own; a band line's, the nearest arena line's; -1: nobody's). One reading a frame serves
-// every picture of it: a line's pixels take its registers and nothing of the other lines'.
-typedef struct { BtFxRegs regs[256]; uint8_t ok[256], hud[256]; int16_t use[256]; } BtFxLines;
+// whose registers draw it (`use`: its own; a band line's, the nearest arena line's, as `band` has them for this line; -1:
+// nobody's). `rec`: the record the line's BG3 scroll, colour math and window edges were read from, or 0: held. One reading a
+// frame serves every picture of it: a line's pixels take its registers and nothing of the other lines'.
+typedef struct { BtFxRegs regs[256], band[256]; uint8_t ok[256], hud[256]; int16_t use[256]; uint16_t rec[256][3]; } BtFxLines;
+static const BtFxRegs* btFxRegsOf(const BtFxLines* o, int line) { return o->use[line] == line ? &o->regs[line] : &o->band[line]; }
+// A band row that shows the arena takes the registers of arena row `best`, except what a program writes a line at a time,
+// four bytes a record. There the row takes its own record, counted on from the best row's: the tables only leave the
+// records for the band. docs/WIDESCREEN.md.
+//   $C161 / $C4E1  a record a line: a circle's edges (CD/35A5, to line DE), BG3's scroll (ops B3, EB, ED, F3, to line 211)
+//   $BD89          BG3's scroll, 32 records over and over (CD/0706)
+//   $BB05          the colour ramp, 96 records over and over, each one setting B, G or R (CD/2D51)
+static uint16_t btFxRecOn(uint16_t p, int d) {      // the record d lines on from p, or 0
+  static const struct { uint16_t at, size; uint8_t loop; } T[] = {
+    { BR_FX_LINE_BUFFER_A, 0x380, 0 }, { BR_FX_LINE_BUFFER_B, 0x380, 0 },
+    { BR_ARENA_BG3_SCROLL_REC, 0x80, 1 }, { BR_COLRAMP_REC, 0x180, 1 } };
+  for (int i = 0; i < 4; i++) {
+    int o = p - T[i].at;
+    if (o < 0 || o >= T[i].size) continue;
+    o += 4 * d;
+    if (T[i].loop) o = ((o % T[i].size) + T[i].size) % T[i].size;
+    return o >= 0 && o < T[i].size ? (uint16_t)(T[i].at + o) : 0;
+  }
+  return 0;
+}
+static BtFxRegs btFxBandRow(const BtFxLines* o, const uint8_t* mem, int best, int line) {
+  BtFxRegs R = o->regs[best];
+  const uint8_t* rd = mem;
+  for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
+  uint16_t p = line < 212 ? btFxRecOn(o->rec[best][0], line - best) : 0;
+  if (p) { R.hs3 = (rd[p] | (rd[p + 1] << 8)) & 0x3FF; R.vs3 = (rd[p + 2] | (rd[p + 3] << 8)) & 0x3FF; }
+  for (int l = best + 1; l <= line; l++) {                      // (COLDATA: each record sets one of the three, the rest hold)
+    if (!(p = btFxRecOn(o->rec[best][1], l - best))) break;
+    const uint8_t v = rd[p + 2];
+    if (v & 0x80) R.fixB = v & 0x1F;
+    if (v & 0x40) R.fixG = v & 0x1F;
+    if (v & 0x20) R.fixR = v & 0x1F;
+  }
+  p = line <= 0xDE ? btFxRecOn(o->rec[best][2], line - best) : 0;
+  if (p) memcpy(R.reg + 0x26, rd + p, 4);
+  return R;
+}
+static BtFxRegs s_fxEdge[2]; static int s_fxEdgeOn[2];   // (the arena's first and last line's, for the lines past the screen: CtBattleFxBandLine)
 static BtFxLines s_fxView, s_fxWide;
-static int gBtWideSig = -1, gBtWideH, gBtWideFrame = -1;   // (the last widescreen reading's arena setup, its rows, its frame)
+static int gBtWideSig = -1, gBtWideFrame = -1;             // (the last widescreen reading's arena setup, its frame)
 static int btFxNearest(const BtFxLines* o, int H, int line, int sig);
 // The registers of the H lines, as the HDMA leaves them. 0 = there is no compose.
 static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost* h, int wide) {
@@ -1205,6 +1244,7 @@ static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost*
   const int fix0 = wide ? gBattleFxFixFrameStart : gBattleFxFixCarry;
   int fixR = fix0 & 0x1F, fixG = (fix0 >> 5) & 0x1F, fixB = (fix0 >> 10) & 0x1F;
   static int dbgF = -2; if (dbgF == -2) { const char* e = getenv("CT_BATTLE_FXLINES"); dbgF = e ? atoi(e) : -1; }
+  uint16_t rec[3] = { 0, 0, 0 };                                   // (channels 1, 3, 5: the record this line read, or 0)
   for (int line = 0; line < H; line++) {
     const uint8_t* rd = mem;                                       // this run is line `line`'s (h 1104): the cuts
     for (int k = 0; k < gBattleFxCutN && !tail; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
@@ -1213,6 +1253,7 @@ static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost*
       BtHdmaCh* c = &ch[i];
       if (c->term || !c->doT) continue;
       from[i] = c->base;
+      if (i & 1) rec[i >> 1] = c->rep & 0x80 ? c->ind : 0;
       for (int j = 0; j < c->unit; j++) {
         uint8_t v = rd[c->ind++];
         switch (i) {
@@ -1263,6 +1304,7 @@ static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost*
     o->hud[line] = from[2] == 0xC02B || from[2] == 0xC02F || from[3] == 0xC02B || from[3] == 0xC02F;
     R->TM = TM; R->TS = TS; R->TMW = TMW; R->TSW = TSW; R->cgwsel = cgwsel; R->cgadsub = cgadsub;
     R->fixR = fixR; R->fixG = fixG; R->fixB = fixB; R->hs3 = hs3; R->vs3 = vs3; memcpy(R->reg, reg, sizeof R->reg);
+    if (tail) memset(o->rec[line], 0, sizeof o->rec[line]); else memcpy(o->rec[line], rec, sizeof rec);
     if (!wide) gBattleFxRowModelled[line] = (uint8_t)ok;
     if (ok && !wide) {                                             // the row, for the sprites' pass
       BtFxRow* rw = &gBattleFxRow[line];
@@ -1286,7 +1328,21 @@ static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost*
       if (k == ns) { sigs[ns] = s; cnts[ns++] = 0; }
       if (++cnts[k] > bestN) { bestN = cnts[k]; sigBulk = s; }
     } }
-  if (wide) { gBtWideSig = sigBulk; gBtWideH = H; gBtWideFrame = h->frames; }
+  if (wide) {
+    gBtWideSig = sigBulk; gBtWideFrame = h->frames;
+    for (int e = 0; e < 2; e++) {
+      int best = -1;
+      for (int k = 0; k < H && best < 0; k++) { const int l = e ? H - 1 - k : k;
+        if (o->ok[l] && BT_FX_SIG(o->regs[l]) == sigBulk) best = l; }
+      s_fxEdgeOn[e] = best >= 0;
+      if (best < 0) continue;
+      s_fxEdge[e] = o->regs[best];                                 // (its window: the buffer's first or last record)
+      if (btFxRecOn(o->rec[best][2], (e ? 0xDE : 0) - best)) {
+        const BtFxRegs R = btFxBandRow(o, mem, best, e ? 0xDE : 0);
+        memcpy(s_fxEdge[e].reg + 0x26, R.reg + 0x26, 4);
+      }
+    }
+  }
   if (wide)
     for (int line = 0; line < H; line++) {
       // (the band's rows, and its border lines: an arena row touching the band whose layer set is not the arena's -- the
@@ -1296,7 +1352,7 @@ static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost*
         for (int e = -1; e <= 1; e += 2) { int n = line + e;
           if (n >= 0 && n < H && !o->ok[n] && o->hud[n]) band = 1; }
       const int best = band ? btFxNearest(o, H, line, sigBulk) : -1;
-      if (best >= 0) o->use[line] = (int16_t)best;
+      if (best >= 0) { o->use[line] = (int16_t)best; o->band[line] = btFxBandRow(o, mem, best, line); }
     }
   // The band rows the view shows as arena (a mod: a lowered HUD or message window leaves the top of its band to the
   // arena, host_text.c fillBoxArenaRows): the same rule as the widescreen's sides of the band, and the sprites there take
@@ -1304,7 +1360,11 @@ static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost*
   if (!wide && arenaRows)
     for (int line = 0; line < H; line++) {
       const int best = gBattleFxArenaRows[line] && !o->ok[line] ? btFxNearest(o, H, line, sigBulk) : -1;
-      if (best >= 0) { o->use[line] = (int16_t)best; gBattleFxRow[line] = gBattleFxRow[best]; }
+      if (best < 0) continue;
+      const BtFxRegs R = o->band[line] = btFxBandRow(o, mem, best, line);
+      o->use[line] = (int16_t)best; gBattleFxRow[line] = gBattleFxRow[best];
+      memcpy(gBattleFxRow[line].w, R.reg + 0x26, 4); gBattleFxRow[line].hs3 = (uint16_t)R.hs3; gBattleFxRow[line].vs3 = (uint16_t)R.vs3;
+      gBattleFxRow[line].fix[0] = (uint8_t)R.fixR; gBattleFxRow[line].fix[1] = (uint8_t)R.fixG; gBattleFxRow[line].fix[2] = (uint8_t)R.fixB;
     }
   for (int line = H; line <= 224; line++) {                        // the runs below the picture: channel 3, for the carry
     const uint8_t* rd = mem;
@@ -1344,7 +1404,7 @@ static void btFxDraw(const BtFxLines* o, uint8_t* fb, int W, int H, const uint8_
   int line;
   #pragma omp parallel for schedule(dynamic, 8)
   for (line = 0; line < H; line++)
-    if (o->use[line] >= 0) btFxRowPixels(fb + (size_t)line * W * 3, W, cov + (size_t)line * W, h, x0, wide, line, &o->regs[o->use[line]], 0);
+    if (o->use[line] >= 0) btFxRowPixels(fb + (size_t)line * W * 3, W, cov + (size_t)line * W, h, x0, wide, line, btFxRegsOf(o, line), 0);
 }
 void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h) {
   if (H > 256) H = 256;
@@ -1354,7 +1414,7 @@ void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const
 }
 int CtBattleFxWideRead(int H, const uint8_t* mem, const CtBattleHost* h) { return btFxRead(&s_fxWide, H, mem, h, 1); }
 int CtBattleFxWideLine(CtBattleFxLine* c, int W, const CtBattleHost* h, int x0, int line) {
-  if (s_fxWide.use[line] < 0 || !btFxLineOf(c, h, W, x0, 1, line, &s_fxWide.regs[s_fxWide.use[line]], 0)) return 0;
+  if (s_fxWide.use[line] < 0 || !btFxLineOf(c, h, W, x0, 1, line, btFxRegsOf(&s_fxWide, line), 0)) return 0;
   memset(c->have, 0, sizeof c->have); return 1;
 }
 void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h, int x0) {
@@ -3177,11 +3237,7 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
 // that row's registers leave the arena as it is.
 int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtBattleHost* h, int x0, int line, int edge) {
   if (!h || gBtWideFrame != h->frames || gBtWideSig < 0) return 0;
-  int best = -1;
-  for (int k = 0; k < gBtWideH && best < 0; k++) {
-    const int l = edge ? gBtWideH - 1 - k : k;
-    if (s_fxWide.ok[l] && BT_FX_SIG(s_fxWide.regs[l]) == gBtWideSig) best = l;
-  }
-  if (best < 0 || !btFxLineOf(c, h, W, x0, 1, line, &s_fxWide.regs[best], 1)) return 0;
+  edge = edge != 0;
+  if (!s_fxEdgeOn[edge] || !btFxLineOf(c, h, W, x0, 1, line, &s_fxEdge[edge], 1)) return 0;
   memset(c->have, 0, sizeof c->have); return 1;
 }
