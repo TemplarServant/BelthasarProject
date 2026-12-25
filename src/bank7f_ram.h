@@ -18,6 +18,7 @@ enum {
   B7_SONG_HELD                = 0x01ED,   // non-zero: the song in $7E:29AE goes on across a location or a world -- the field's load (C0/1B53) and the overworld's loader, zoning object and play-song op keep it (C2/2F0F, C2/2FAE, C2/18F3); set by C6/E63F, cleared by C6/E645
   B7_BATTLE_KILLED_SLOTS      = 0x01EE,   // bit k: enemy slot k's death was on record at the fight's end (FD/AAB0-AACE from DEATH_LATCHED), the list the field keeps
   B7_TEXT_ARGS                = 0x0200,   // [0..] the text engine's arguments in bank $7F: the item id a treasure's message names (C0/1E69), a battle message's (C1/BC28)
+  B7_WORLD_SCRIPTS            = 0x0400,   // the world's packets as they are unpacked: the triggers C6:FFC0[+15] (C2/2A44, their tables copied out from C2/2A7E on), then over them the scripts C6:FFE0[+16] (C2/2A16) the objects run from
   B7_FIELD_HDMA_BGSC          = 0x14F0,   // the field HDMA channel 0's record: BG1SC .. BG4SC ($2107-$210A), FD/C129-C14C
   B7_FIELD_HDMA_BOX_BGSC      = 0x14F4,   // channel 0's record on the text box's lines (FD/C151-C164): 1C, BG2's map | 1, 1C, 00
   B7_FIELD_HDMA_TM            = 0x1520,   // the field HDMA table's TM byte, +1 its TS (channel 4, $212C: `64 $1520 70 $1520`; C0/25B6, C0/266B); the last death's CD/0079 writes PPU_STAGE_TM without BG1 there
@@ -40,6 +41,8 @@ enum {
   B7_GW_SCROLL                = 0x7024,   // [4 * band] the gate warp's BG1 scroll, H then V a word each, two bands (FD/DCC7-DCE3)
   B7_GW_HDMA_WINDOW           = 0x74AC,   // the gate warp's HDMA table of channel 5 (WH0 / WH1): `F0 p F0 p 00`
   B7_GW_STORY_SAVE            = 0x74B3,   // the story page $7F:0000-01FF while the gate warp uses it as scratch (FD/EAA6), put back at the end
+  B7_WORLD_COLOURS            = 0x8C00,   // [2 * colour] the overworld's 256 colours as unpacked, copied to the CGRAM shadow $7E:0920 (C2/2D2E; the time gauge's C2/73F5)
+  B7_WORLD_UNPACK             = 0x9000,   // where the overworld's tile and map packets are unpacked before they go to VRAM (C2/2768-27DE and C2/2CC4-2D0D; the time gauge's C2/7389, C2/7361)
 };
 
 #endif

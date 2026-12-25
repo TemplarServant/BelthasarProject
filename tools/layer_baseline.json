@@ -339,7 +339,7 @@
   "world.c": 3,
   "world.h": 1,
   "world_epoch.c": 4,
-  "world_map.c": 9,
+  "world_map.c": 4,
   "world_vehicle.c": 4
  }
 }

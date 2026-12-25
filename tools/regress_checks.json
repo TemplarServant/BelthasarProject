@@ -62943,13 +62943,13 @@
       "mutations": [
         {
           "file": "src/world_map.c",
-          "find": "      if (c) { c->pendDx = (int16_t)obW(ram + 0x1BF1); c->pendDy = (int16_t)obW(ram + 0x1BF3); }",
+          "find": "      if (c) { c->pendDx = (int16_t)obW(ram + WR_CAM_STEP_X); c->pendDy = (int16_t)obW(ram + WR_CAM_STEP_Y); }",
           "replace": "      (void)0;   /* MUT: the visit takes the camera's own copy of the deltas */",
           "why": "the copy is 0 after the descent: the first visit gives FFFC / 0002, a pixel off each way"
         },
         {
           "file": "src/world_map.c",
-          "find": "        obPutW(ram + 0x1BF1, 0); obPutW(ram + 0x1BF3, 0);",
+          "find": "        obPutW(ram + WR_CAM_STEP_X, 0); obPutW(ram + WR_CAM_STEP_Y, 0);",
           "replace": "        /* MUT: the visit leaves $1BF1 / $1BF3 standing */",
           "why": "C2/7751-7754 `STZ $1BF1 / STZ $1BF3`: left standing, the (1, 1) is taken again on every visit"
         }
