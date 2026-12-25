@@ -390,6 +390,8 @@ carried on by mechanisms that quantise time:
   pitches, value for value (what differs is one `81` stop sent twice in its poll, store 46584, the counted poll's class). On
   the tape, the sound posted just before (`19 98 80 00`, $7E:3795, cartridge f2859) comes 17,089 APU cycles early, one frame:
   its JSL waits for the tape's cycle, and the engine's next pitches come a frame late (33 twice). The leg is SAME both ways.
+  That frame is the SPC clock's, not the race's order: on the port's own clock each of the leg's 96 commands falls between the
+  same two pitches as on the cartridge.
   **What this says about the route:** it is ONE way through the game. Where the game branches on what the player does
   (a minigame won or lost, a choice in a box, an optional fight) only the branch the route took is exercised. Branch
   legs are the tool for the others; none but 47b exists yet.
