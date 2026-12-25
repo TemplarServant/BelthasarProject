@@ -15061,7 +15061,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;\n        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;",
+          "find": "        PUT16(r, TMP_JUMP_DISTANCE, d);\n        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;",
           "replace": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;\n        h.ip = (ip + 2 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;",
           "why": "op 0x10 JUMPS, it does not advance: 62C2's `TXA` takes X = ip+1, the operand's OWN address, and 62C4 adds the operand to that. ip+2 is an off-by-one on every forward branch in every script -- 3720 static sites across the 504 parseable scenes, 3.3% of all of them."
         },
@@ -15073,7 +15073,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;    // 62D6, 16-bit as above",
+          "find": "        PUT16(r, TMP_JUMP_DISTANCE, d);   // 62D6, 16-bit as above",
           "replace": "        r[0x01D9] = (uint8_t)d; (void)0;    // 62D6, 16-bit as above",
           "why": "62C0/62D6's `STA $D9` is a SIXTEEN-bit store (62BB `REP #20`), so it lands on $01D9 AND $01DA, and `AND #00FF` has already cleared the high half. The runner's scratch is shared direct page."
         },
@@ -16619,7 +16619,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "        r[0x01DB] = script[(ip + 2) & 0xFFFF];     // 6328 / 632C STA $DB (16-bit): two\n        r[0x01DC] = script[(ip + 3) & 0xFFFF];",
+          "find": "        r[TMP_CMP_RIGHT] = script[(ip + 2) & 0xFFFF];   // 6328 / 632C STA $DB (16-bit): two\n        r[TMP_CMP_RIGHT + 1] = script[(ip + 3) & 0xFFFF];",
           "replace": "        r[0x01DB] = script[(ip + 3) & 0xFFFF];     /* MUT: op 0x13 reads F0 01 as $F001 */\n        r[0x01DC] = script[(ip + 2) & 0xFFFF];",
           "why": "op 0x13 reads F0 01 as $F001: neither arrival matches and $7F01A3 stays 00"
         },
@@ -55972,13 +55972,13 @@
         },
         {
           "file": "src/move.c",
-          "find": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;\n        h.ip = (ip + 1 + d) & 0xFFFF;",
+          "find": "        PUT16(r, TMP_JUMP_DISTANCE, d);\n        h.ip = (ip + 1 + d) & 0xFFFF;",
           "replace": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;\n        h.ip = (ip + 2 + d) & 0xFFFF;   /* MUT: base ip+2 */",
           "why": "op 10 (C0/62B5) jumps from ip+1: an off-by-one target shows as the returned IP in X"
         },
         {
           "file": "src/move.c",
-          "find": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;             // 66DA (16-bit)\n        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;",
+          "find": "        PUT16(r, TMP_JUMP_DISTANCE, d);   // 66DA (16-bit)\n        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;",
           "replace": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;             // 66DA (16-bit)\n        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 0; h.ok = 1; break;   /* MUT: yields */",
           "why": "op 2D (C0/66A5) with nothing held skips and continues the visit (the arm the attract takes, 1908 calls; the held-button arm is never reached without input): proves the carry compare"
         },
