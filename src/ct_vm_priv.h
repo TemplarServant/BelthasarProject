@@ -58,6 +58,12 @@ static inline void w8(Mem* m, uint32_t a, int v) {
 }
 static inline int r16(Mem* m, uint32_t a) { return r8(m, a) | (r8(m, a + 1) << 8); }
 static inline void w16(Mem* m, uint32_t a, int v) { w8(m, a, v & 0xFF); w8(m, a + 1, (v >> 8) & 0xFF); }
+// The same of a byte or word a *_ram.h names: `o` is the name, plus an index into it (WRAM_AT where the address is kept).
+// Macros, not functions: one more inline level moves gcc's inlining, and a naming step must leave the objects as they were.
+#define ram8(m, o)         r8((m), WRAM_AT(o))
+#define ram16(m, o)        r16((m), WRAM_AT(o))
+#define setRam8(m, o, v)   w8((m), WRAM_AT(o), (v))
+#define setRam16(m, o, v)  w16((m), WRAM_AT(o), (v))
 
 // ---- Live scene scheduler's slot ----
 typedef struct { int addr; int ret[8]; int prio, dc, tb;
