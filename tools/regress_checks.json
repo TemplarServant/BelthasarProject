@@ -54856,6 +54856,87 @@
       ]
     },
     {
+      "name": "options-restart-goes-to-the-title-with-no-dump",
+      "argv": [
+        "python",
+        "tools/reset_ask_check.py"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/reset_ask_check.py",
+        "tools/soft_reset_cmp.py",
+        "tools/playthrough.py",
+        "saves/field_re/s19_power_tab.state",
+        "saves/ow_w0.state",
+        "saves/battle_re/gato_press_action.state",
+        "saves/battle_re/party3_field.state",
+        "saves/field_re/shop90_lake.state",
+        "saves/attract_race_handoff_f6150.state",
+        "saves/ending_re/ending_pre_ff2b.state",
+        "saves/field_re/colsave3.srm",
+        "saves/downloaded/ctjackie/srm/ch24.srm",
+        "saves/field_re/scene468_stairs_to_120.state",
+        "tools/soft_reset_visits.py",
+        "tools/load_any_slot.py",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm",
+        "saves/battle_re/gato_wait.state",
+        "saves/race_re/race_user.state",
+        "saves/field_re/scene8_gate_c2200.state"
+      ],
+      "expect": [
+        "reset-ask: the window, Restart, Yes: the game resets",
+        "reset-ask: the window, Restart, No: the game goes on",
+        "reset-ask: the window, Restart, then the back button: the game goes on",
+        "reset-ask: the window, Restart, then the options button: the game goes on"
+      ],
+      "pin": [
+        "^reset-ask: "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "the F1 options' Restart reaches the title from every kind of place the game has with no ROM file, and only after a Yes",
+      "notes": "The console's RESET button as an option (disasm/notes/reset.md). The request is taken by the combo's own path, which field-soft-reset-lrselstart-vs-cartridge grades against the cartridge; here: that it is taken at once where the combo is heard, waits where it is not, is met at the port's own limit where nothing hears for long (the ending, a boot that stopped), and that the title starts afresh.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "    if (ch & CT_OVL_RESET) { fieldResetAsk(); open = 0; }\n",
+          "replace": "    if (ch & CT_OVL_RESET) open = 0;   /* MUT */\n",
+          "why": "the window closes and nobody hears the Yes"
+        },
+        {
+          "file": "src/field_pad.c",
+          "find": "port) || g_padResetAsk) g_padSoftReset = 1;",
+          "replace": "port)) g_padSoftReset = 1;   /* MUT */",
+          "why": "no latch takes the request: only the native stages reset"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "static int resetAskLate(void) { return g_padResetAsk > RESET_ASK_FRAMES; }",
+          "replace": "static int resetAskLate(void) { return 0; }   /* MUT */",
+          "why": "the ending's $0396 and a boot that stopped hear nothing: the request is never met"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "    *(fm->raceOn ? &fm->raceEnded : &fm->endEnded) = 2;\n",
+          "replace": "    ;   /* MUT */\n",
+          "why": "a race, whose own test hears, is left at the limit instead of at once"
+        },
+        {
+          "file": "src/field_flow.c",
+          "find": "  fm->seqOpen = 0; fm->seqHold = 0; fm->seqBri0 = 0;",
+          "replace": "  /* MUT: the title stays open */ fm->seqHold = 0; fm->seqBri0 = 0;",
+          "why": "a reset inside the title finds the title already open: it goes on from where it was"
+        },
+        {
+          "file": "src/overlay.cpp",
+          "find": "g_askReset = true; ImGui::OpenPopup(ask); }",
+          "replace": "yes = 1; }   /* MUT */",
+          "why": "the button resets without asking: No is never reached"
+        }
+      ]
+    },
+    {
       "name": "options-overlay-reads-the-settings-file",
       "tier": "quick",
       "argv": [
@@ -73605,8 +73686,8 @@
         },
         {
           "file": "src/field_flow.c",
-          "find": "  if (nmiOff || fm->coldResetReq || fm->coldResetHold || fm->fade == 3 || fm->loadAtTop) return 0;",
-          "replace": "  if (nmiOff || fm->coldResetReq || fm->coldResetHold || fm->fade == 3) return 0;   /* MUT: latch in a load's last frame */",
+          "find": "  if (fm->coldResetReq || fm->fade == 3 || fm->loadAtTop) return 0;",
+          "replace": "  if (fm->coldResetReq || fm->fade == 3) return 0;   /* MUT: latch in a load's last frame */",
           "why": "the location load runs with the NMI off to its last frame; a held combo re-resets a frame early"
         },
         {

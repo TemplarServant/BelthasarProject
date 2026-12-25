@@ -15,6 +15,7 @@ enum {
   CT_OVL_CLOSE   = 2,   // the player closed the overlay
   CT_OVL_QUIT    = 4,   // the player asked to leave the game
   CT_OVL_RESTART = 8,   // an option that takes effect on the next start changed (the render driver)
+  CT_OVL_RESET   = 16,  // the player asked for the console's RESET, and confirmed it
 };
 
 int  CtOverlayInit(CtPresenter* pr);                      // 1 = the overlay is available (on pr's backend)

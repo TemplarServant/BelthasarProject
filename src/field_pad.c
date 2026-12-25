@@ -216,6 +216,9 @@ uint16_t g_padNow = 0;
 // C2/851B's soft reset: the latch met L+R+Select+Start alone (`CMP #3030` -> `JML C0FF00`); the frame loop takes the
 // cold init C0/000E in the latch's own frame, the way CF/E702's `JML C0:FF00` is taken.
 int g_padSoftReset = 0;
+// The F1 options' "Restart the game" (field_flow.c fieldResetAsk): the next latch that listens takes it as the combo. The
+// player's own buttons are left as they are.
+int g_padResetAsk = 0;
 
 static uint16_t fieldPadPort(uint16_t serial) {
   static uint16_t prevPort = 0;
@@ -226,7 +229,7 @@ static uint16_t fieldPadPort(uint16_t serial) {
 }
 void fieldPadNmi(uint16_t serial) {
   uint16_t port = fieldPadPort(serial);
-  if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;
+  if (CtJoypadPoll(CtWramSys(fieldWram()), port) || g_padResetAsk) g_padSoftReset = 1;
 }
 // ...and an NMI that reads no pad (a fight's until its band is armed, `$7E` = 0: CD/0C95 -> CD/09F1): the register alone.
 void fieldPadNmiDeaf(uint16_t serial) { (void)fieldPadPort(serial); }

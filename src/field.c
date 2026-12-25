@@ -1568,6 +1568,7 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
     if (ch & CT_OVL_VIDEO) hostApplyVideo(pr);
     if (ch & CT_OVL_CLOSE) open = 0;
     if (ch & CT_OVL_QUIT) { quit = 1; open = 0; }
+    if (ch & CT_OVL_RESET) { fieldResetAsk(); open = 0; }
     hostDrawPicture(pr);
     CtOverlayRender();
     CtPresentSwap(pr);
@@ -2029,6 +2030,7 @@ int main(int argc, char** argv) {
     if (CtMacTakeSettingsRequest() && CtOverlayAvailable()) fm->optionsReq = 1;
 #endif
     if (fm->optionsReq && fieldOptionsModal(fm->pr, fm->audioDev)) fm->running = 0;
+    fieldResetAskFrame(fm);
     // CT_ART_EXPORT_AT=<frame>:<folder> (probe): the options' Export the scenery, as the game runs.
     { static const char* ex; static int asked; if (!asked) { asked = 1; ex = getenv("CT_ART_EXPORT_AT"); }
       const char* to = ex ? strchr(ex, ':') : NULL; int kept = 0;

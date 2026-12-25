@@ -3404,6 +3404,13 @@ free, the free run reaching the last load 158 frames sooner. What free drops: th
 scripts, a load's and the menu reload's black, the battle's boot / exit / in-fight upload stalls, the overworld's inline
 sound JSL -- the SNES's busy time, not anything the game does.
 
+### options-restart-goes-to-the-title-with-no-dump (`python tools/reset_ask_check.py`)
+
+The F1 options' *Restart the game*, with `ct_assets.dat` alone: asked for in every kind of place the game has (and twice in a row), among them those where
+L+R+Select+Start is not heard, each run must reach the title, with the title's light coming up as after every other reset. Where
+the combo is heard it must give the same frames. Then the window itself, worked by a virtual controller: Yes resets; No, the back
+button and the options button do not. The reset is graded against the cartridge by `field-soft-reset-lrselstart-vs-cartridge`.
+
 ### options-overlay-reads-the-settings-file (`python tools/options_overlay_check.py`)
 
 The player's options: a `ct_settings.ini` written to a temp folder (4:3, window x3, integer scale, A on Space, sync

@@ -32,6 +32,7 @@ static void ovPadApply(void) {                             // ImGui on its own h
 }
 // a binding being captured: the button, and which slot (0 / 1 = keyboard keys, 2 = the controller)
 static int g_capBtn = -1, g_capSlot = 0;
+static bool g_askReset;                                    // "Restart the game?" is up
 static int g_selTab = -1;                                  // CtOverlaySelectTab: the tab to open on
 extern "C" void CtOverlaySelectTab(int tab) { g_selTab = tab; }
 
@@ -115,6 +116,14 @@ extern "C" int CtOverlayProcessEvent(const SDL_Event* e) {
     }
     if (e->type == SDL_KEYUP || e->type == SDL_CONTROLLERBUTTONUP) return 1;
   }
+  if (g_askReset) {                                        // what closes the options answers the question with No first
+    const int k = e->type == SDL_KEYDOWN && !e->key.repeat ? e->key.keysym.sym : 0;
+    if (k == SDLK_ESCAPE || k == SDLK_F1 || k == SDLK_AC_BACK ||
+        (e->type == SDL_CONTROLLERBUTTONDOWN && (e->cbutton.button == CT_PAD_OPTIONS_BUTTON || e->cbutton.button == SDL_CONTROLLER_BUTTON_B))) {
+      g_askReset = false;
+      return 1;
+    }
+  }
   ImGui_ImplSDL2_ProcessEvent(e);
   const ImGuiIO& io = ImGui::GetIO();
   if ((e->type == SDL_KEYDOWN || e->type == SDL_KEYUP) && io.WantTextInput) return 1;
@@ -192,6 +201,27 @@ static void artPackRows(CtSettings* s) {
     n = -1;
   }
   if (wrote[0]) ImGui::TextDisabled("%s", wrote);
+}
+
+// "Restart the game": the console's RESET button, asked about first. 1 = the player said yes.
+static int resetRow(void) {
+  static const char* ask = "Restart the game?";
+  int yes = 0;
+  if (ImGui::Button("Restart the game")) { g_askReset = true; ImGui::OpenPopup(ask); }
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip("The console's RESET button: back to the title. Your saves stay; what you have not saved is lost.");
+  const ImVec2 mid = ImGui::GetMainViewport()->GetCenter();
+  ImGui::SetNextWindowPos(mid, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+  if (ImGui::BeginPopupModal(ask, NULL, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+    ImGui::TextUnformatted("What you have not saved is lost.");
+    if (ImGui::Button("No, go on playing")) g_askReset = false;
+    ImGui::SetItemDefaultFocus();
+    ImGui::SameLine();
+    if (ImGui::Button("Yes, restart")) { g_askReset = false; yes = 1; }
+    if (!g_askReset) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+  } else g_askReset = false;
+  return yes;
 }
 
 extern "C" int CtOverlayFrame(void) {
@@ -459,6 +489,8 @@ extern "C" int CtOverlayFrame(void) {
   }
   ImGui::Separator();
   if (ImGui::Button("Back to the game")) ch |= CT_OVL_CLOSE;
+  ImGui::SameLine();
+  if (resetRow()) ch |= CT_OVL_RESET;
   ImGui::SameLine();
   if (ImGui::Button("Quit the game")) ch |= CT_OVL_QUIT;
   ImGui::End();

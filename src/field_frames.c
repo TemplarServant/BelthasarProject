@@ -477,6 +477,8 @@ void fieldStateRoundTrip(FieldMain* fm) {
 // main()'s frame loop: the cold reset (C0/000E). Moved out unchanged (D8).
 void fieldColdResetFrame(FieldMain* fm) {
   if (fm->coldResetReq) {
+    if (g_padResetAsk >= 3) hostNotice("");               // (the options' request had to wait: its notice goes)
+    g_padResetAsk = 0;                                     // (whatever reset the machine, the player's request is met)
     uint8_t* cw = fieldColdInit(fm->audio, fm->coldResetWhy, fm->frameNo, &fm->coldResetCyc, &fm->coldResetWall);
     fm->coldResetHold = 1; fm->fadeBri = 0;
     fieldMenuAbandon(fm);                              // (the reset left a menu: its visit does not come back)

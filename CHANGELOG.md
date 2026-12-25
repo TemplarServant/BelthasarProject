@@ -10,6 +10,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Options
+- F1 has *Restart the game*, the console's RESET button: back to the title, after a question. Saves stay; what was not saved is
+  lost. Where the game cannot restart at once it says it is about to, and does so within a few seconds.
+
 ### Field
 - Start pauses the game, on the field and in a fight, as on the cartridge: the picture darkens and everything stops until Start
   is pressed again. On the field the music plays on; in a fight it fades out and comes back.

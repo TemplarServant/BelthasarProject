@@ -1,6 +1,7 @@
 // field_flow.c - field.c main()'s frame-loop blocks for the field's flow: the X press that opens the menu, a text box's
 // open, the wide latch, a resume's end, the door, the move, the transfer consumer, the fades, a $C3 sequence's steps and
 // the menu phase. Moved out of field.c unchanged (docs/ROADMAP.md D8).
+#include "seq_ram.h"
 #include "rom_verify.h"
 #include "romview.h"     // the ROM's small tables in ct_assets.dat (CT_ASSET_TABLE)
 #include "SDL.h"
@@ -521,17 +522,42 @@ void fieldVisitsAbandon(FieldMain* fm) {
   CtScenePollLocChange(fm->f.vm, NULL, NULL, NULL, NULL, NULL);
 }
 
+// The options' "Restart the game" (F1): the console's RESET button, `$00:FF00`, which is where L+R+Select+Start ends too. The
+// request waits for the first NMI that hears the combo (fieldPadFrame, the world's, the menus', a stage's own) and is taken there
+// as the combo is. When none has heard within RESET_ASK_FRAMES the machine is reset all the same: the button of the console asks
+// no program. The limit is the port's own, not the cartridge's: above the longest of the short deaf stretches (a fight's opening
+// and exit, op FF's jump, a stage's opening, the gate warp), so only what does not end soon meets it -- `$0396` in the ending, a
+// boot that stopped. A location's load is not cut: it always ends. Counted in the loop's frames, which go on when the game's
+// logic stands. disasm/notes/reset.md.
+enum { RESET_ASK_FRAMES = 120 };
+static int resetAskLate(void) { return g_padResetAsk > RESET_ASK_FRAMES; }
+void fieldResetAsk(void) { if (!g_padResetAsk) g_padResetAsk = 1; }        // (a second request changes nothing)
+void fieldResetAskFrame(FieldMain* fm) {
+  // CT_RESET_ASK_AT=<frame>[,<frame>...] (probe): asked as the window asks
+  for (const char* q = getenv("CT_RESET_ASK_AT"); q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+    if (fm->frameNo == atoi(q)) { printf("reset: asked at f%d\n", fm->frameNo); fieldResetAsk(); }
+  if (!g_padResetAsk) return;
+  if (++g_padResetAsk == 3) hostNotice("The game restarts in a moment.");
+  // a native stage of bank C3: its NMI's own test (C3/0A9E, shut by `$0396`), left by the exit its combo takes
+  if (fm->seqOpen > 0 && fm->seqHold <= 0 && (fm->raceOn || fm->endOn) && !CtWramSys(fieldWram())[SR_SOFT_RESET_LOCK])
+    *(fm->raceOn ? &fm->raceEnded : &fm->endEnded) = 2;
+}
+
 // C2/851B, from this frame's pad latch: L+R+Select+Start alone -> `JML C0:FF00`, in whatever module the NMI found (the field,
 // the world, the menus' C2/8420, the fight's CD/091A). `nmiOff`: no NMI ran in this frame, so no latch looked. Returns 1 when
 // the machine was reset.
 int fieldSoftReset(FieldMain* fm, int nmiOff) {
-  if (!g_padSoftReset) return 0;
+  const int late = resetAskLate();
+  if (!g_padSoftReset && !late) return 0;
   g_padSoftReset = 0;
   // (no latch while the NMI is off: the reset's own C0/000E and a location's load, to the load's last frame)
-  if (nmiOff || fm->coldResetReq || fm->coldResetHold || fm->fade == 3 || fm->loadAtTop) return 0;
-  // (in a fight the battle NMI's latch, CD/091A -> C2/84D2, jumps out of the module as CF/E702 does)
+  if (fm->coldResetReq || fm->fade == 3 || fm->loadAtTop) return 0;
+  if (!late && (nmiOff || fm->coldResetHold)) return 0;
+  if (fm->coldResetHold && fm->pendKind) return 0;         // (the reset's own boot, about to load)
+  fm->haltColour = 0;                                      // (a boot that stopped, C0/2E1E or C2/0021: left only by the options' request)
   fm->coldResetReq = 1;
-  fm->coldResetWhy = fm->seqOpen > 0 && !fm->e5FieldWaits ? "C3/0AB5 L+R+Select+Start JML 00:FF00" : "C2/851B L+R+Select+Start JML C0:FF00";
+  fm->coldResetWhy = g_padResetAsk ? "the options' Restart, 00:FF00"
+                   : fm->seqOpen > 0 && !fm->e5FieldWaits ? "C3/0AB5 L+R+Select+Start JML 00:FF00" : "C2/851B L+R+Select+Start JML C0:FF00";
   fieldColdResetFrame(fm);
   return 1;
 }
@@ -551,7 +577,7 @@ void fieldPadFrame(FieldMain* fm) {
   if (fm->seqOpen > 0) {
     const int stageHears = !fm->raceOn && !fm->endOn && fm->seqHold <= 0 && !titleIntro.resetLock;
     fieldPadNmiDeaf(fm->padSerial);
-    if ((stageHears || fm->e5FieldWaits > 0) && CtJoypadPort(fm->padSerial) == 0x3030) g_padSoftReset = 1;
+    if ((stageHears || fm->e5FieldWaits > 0) && (CtJoypadPort(fm->padSerial) == 0x3030 || g_padResetAsk)) g_padSoftReset = 1;
   } else if (jumped || fightDeaf || fm->gwPhase == 3) fieldPadNmiDeaf(fm->padSerial);
   else fieldPadNmi(fm->padSerial);
 }
