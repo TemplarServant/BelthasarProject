@@ -395,11 +395,42 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   CtHdFrame* const hd = cur->hd; const uint8_t* owners = cur->own;
   const CtMapHdPic* const map = mapPic(cur, w);
   if (hd) { hd->map = map; CtHdWithout(hd, cur, fb, k); fb = hd->plain; owners = hd->plainOwn; }
-  // every pixel of the frame as a k x k block at its owner's shift; the nearer owner wins an overlap (wins(), above)
+  // What stands still and no moving block touches is copied whole, a row at a time. `slow`: the pixels left for the loop
+  // below, which are those that move and those a moving block lands on (so an overlap has all its blocks, in their order).
+  static uint8_t* slow; static size_t slowN;
+  const size_t cells = (size_t)w * CT_MOT_H;
+  if (slowN < cells) { free(slow); slow = (uint8_t*)malloc(cells); slowN = slow ? cells : 0; }
+  if (!slow) { still(cur, fb, w, k, out); return; }
+  static int whole = -1; if (whole < 0) whole = getenv("CT_MOT_WHOLE") != NULL;   // (check: every pixel by the loop)
+  const int each = map || whole;                   // (a pack's scenery: every pixel by its art)
+  memset(slow, each, cells);
+  if (!each) {
+    for (int y = 0; y < CT_MOT_H; y++)
+      for (int x = 0; x < w; x++) {
+        const int own = owners[(size_t)y * w + x], o = own & 0x7F;
+        if (own == CT_HD_AWAY || !(sx[o] | sy[o])) continue;
+        slow[(size_t)y * w + x] = 1;
+        const int cx0 = floorDiv(x * k + sx[o], k), cx1 = floorDiv(x * k + sx[o] + k - 1, k);
+        const int cy0 = floorDiv(y * k + sy[o], k), cy1 = floorDiv(y * k + sy[o] + k - 1, k);
+        for (int cy = cy0; cy <= cy1; cy++) for (int cx = cx0; cx <= cx1; cx++)
+          if ((unsigned)cx < (unsigned)w && (unsigned)cy < CT_MOT_H) slow[(size_t)cy * w + cx] = 1;
+      }
+    upscale(fb, w, k, out);
+    for (int y = 0; y < CT_MOT_H; y++) {
+      const uint8_t* orow = owners + (size_t)y * w, * lrow = slow + (size_t)y * w;
+      uint8_t* dp = depth + (size_t)y * k * W;
+      for (int x = 0; x < w; x++)
+        if (!lrow[x] && orow[x] != CT_HD_AWAY) memset(dp + (size_t)x * k, orow[x], (size_t)k);
+      for (int j = 1; j < k; j++) memcpy(dp + (size_t)j * W, dp, (size_t)W);
+    }
+  }
+  // every other pixel of the frame as a k x k block at its owner's shift; the nearer owner wins an overlap (wins(), above)
   for (int y = 0; y < CT_MOT_H; y++) {
-    const uint8_t* orow = owners + y * w;
+    const uint8_t* orow = owners + y * w, * lrow = slow + (size_t)y * w;
     const uint8_t* srow = fb + (size_t)y * w * 3;
+    if (!memchr(lrow, 1, (size_t)w)) continue;
     for (int x = 0; x < w; x++) {
+      if (!lrow[x]) continue;
       int own = orow[x], o = own & 0x7F;
       if (own == CT_HD_AWAY) continue;             // (a figure's other art covers it: what it uncovers is the map canvas)
       int X0 = x * k + sx[o], Y0 = y * k + sy[o];

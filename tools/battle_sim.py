@@ -10,7 +10,8 @@ r"""Any battle, port against the rule's cartridge: every enemy formation the ROM
     python tools/battle_sim.py items <enemies> [-jN]         # every battle consumable (battle_ab.ITEMS), Crono alone
 
   <enemies>  hex ids `3E,3F,31` (each with the slot operand its own op 0x83 has in the ROM, placed in a row), or a
-             catalogued formation `@048:9` (scene 048, the formation holding object 9: ids, slot operands, layout)
+             catalogued formation `@048:9` (scene 048, the formation holding object 9: ids, slot operands, layout), or
+             each one placed `2E/04/8/38,2E/05/5/40` (id / slot operand, hex; tile x / y), up to six
   party=0,1,2      the party (char ids 0-6; default 0,1,2), every tech learned, 99 MP (battle_ab.pokes_for)
   inv=BD:05,C2:01  the bag ($2400 ids / $2500 counts, in that order); default the state's own
   drive=mash       A every 12 frames from f640 (the default: every PC attacks the first target)
@@ -27,10 +28,16 @@ r"""Any battle, port against the rule's cartridge: every enemy formation the ROM
   from=F           grade the value sequences from frame F on (default: two frames after both sides staged). The boot
                    lays some bytes in another order within its frames ($96DB, $9907, $968C: the port stores the
                    entrance's values on the staging frame); a mechanism of the fight itself is graded past it
-  vram=1           the port's VRAM starts as the cartridge's (battle_ab.run vram), so its enemies are drawn from the
-                   fight's OBJ VRAM image, as in the game. Without it (the default) the WRAM seed has no VRAM and they
-                   are drawn from their sheets: a corpse is then drawn whole for one picture after its dissolve
-                   (disasm/notes/battle_death_dissolve_order.md). A check that grades a death's pictures sets it.
+  vram=0           the port's VRAM left empty. By default it starts as the cartridge's (battle_ab.run vram), so its figures are
+                   drawn from the fight's OBJ VRAM image, as in the game. With vram=0 they are drawn from their sheets: a
+                   corpse is drawn whole for one picture after its dissolve
+                   (disasm/notes/battle_death_dissolve_order.md), and a staged party member whose tiles are not up yet
+                   is drawn as itself where the cartridge shows the tiles of the scene (f276-288)
+
+The buttons are the same on both sides for the whole run: the drive goes on in the field when the fight is over
+(battle_ab.port_field_pad). The last picture
+(f = frames) is left out of the count, and a line says so: its frame of the cartridge is past the recording. The one
+before it may have no match for the same reason.
 
 Why a new staging: CT has no formation table: the fight takes the enemy objects on screen (C0/0557 reads `$1101,Y`),
 and op 0x83 (C0/46DF) is what makes an object an enemy -- its id, its slot (`$0D00` from operand 2), its mode (operand 2
@@ -41,8 +48,8 @@ own op 0x83 runs on both sides: the bytes `83 id op2 / 8B x y / 89 20 / AA 03 / 
 at $7F:3000+ (the ROM's runner reads ops from $7F:2001 + IP; the port's seed takes the image from the WRAM,
 ct_vm.c CtSceneSeedFromWram) and an object's IP `$1180,X` is pointed there. The objects are gato_wait's five non-party
 PC objects 3-7 (parked on B0, `$1100` = 80 -> 00 so the runner visits them, C0/5ACC), fresh to the allocators; GATO
-(object 8) leaves the field (`$1110` = 80: C0/0617 stages only mode 5/6). Hence at most five enemies (five hosts;
-C0/052E itself takes six candidates). The fight then starts from the A that closes TABAN's box.
+(object 8) leaves the field (`$1110` = 80: C0/0617 stages only mode 5/6). A sixth enemy takes GATO's own object (C0/052E
+takes six candidates, no more). The fight then starts from the A that closes TABAN's box.
 
 The catalog reads every scene script's object fn0 for `83 id op2` and the coordinate op after it (8B tiles / 8D
 pixels): a formation is the enemies of one scene whose places chain within 7 tiles of each other, fit one screen (16 x 14 tiles) and
@@ -76,6 +83,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROM = os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc')
 CACHE = os.path.join(ROOT, 'build', '_battle_sim', 'catalog.json')
 HOSTS = [3, 4, 5, 6, 7]               # gato_wait's non-party PC objects: the enemies' field objects
+SIXTH = 8                             # ... and GATO's own, for a sixth enemy: C0/052E takes six candidates
 PROG = 0x13000                        # $7F:3000, inside the script image, past every shipped script (<= 0x16FA)
 ARENA = (8, 8)                        # GATO's tile (scene 6 obj8 fn0 `8B 08 08`)
 SCREEN = (16, 14)
@@ -198,11 +206,12 @@ def layout(enemies):
 
 def staging_pokes(placed):
     """The WRAM bytes that make gato_wait stage `placed` [(id, op2, tx, ty)] through the field's own op 0x83."""
-    if not 1 <= len(placed) <= len(HOSTS):
-        raise SystemExit('battle_sim: 1..%d enemies, got %d' % (len(HOSTS), len(placed)))
+    hosts = HOSTS + [SIXTH]
+    if not 1 <= len(placed) <= len(hosts):
+        raise SystemExit('battle_sim: 1..%d enemies, got %d' % (len(hosts), len(placed)))
     pk = {0x1110: 0x80}                                       # GATO (obj8) leaves: C0/0617 stages only mode 5/6
     for k, (eid, op2, tx, ty) in enumerate(placed):
-        o = HOSTS[k]
+        o = hosts[k]                                          # (the sixth is GATO's object, back under another op 0x83)
         base = PROG + k * 0x10
         for j, b in enumerate([0x83, eid, op2, 0x8B, tx & 0xFF, ty & 0xFF, 0x89, 0x20, 0xAA, 0x03, 0xB2]):
             pk[base + j] = b
@@ -220,6 +229,11 @@ def parse_enemies(spec, cat):
             if f['scene'] == sc and any(e['obj'] == o for e in f['enemies']):
                 return f['enemies'], 'f%03X_%d' % (sc, o)
         raise SystemExit('battle_sim: no catalogued formation holds scene %03X obj %d' % (sc, o))
+    if '/' in spec:                                           # each enemy placed by hand: id/op2/x/y
+        out = [dict(zip(('id', 'op2', 'x', 'y'), (int(v, 16 if k < 2 else 10) for k, v in enumerate(e.split('/')))))
+               for e in spec.split(',')]
+        # the places are in the tag, so in the label and in the work files' names: two layouts can run at once
+        return out, 'p' + '_'.join('%02X.%X.%d.%d' % (e['id'], e['op2'], e['x'], e['y']) for e in out)
     ids = [int(x, 16) for x in spec.split(',')]
     return [dict(id=i, op2=own_op2(i, cat)) for i in ids], 'e' + '_'.join('%02X' % i for i in ids)
 
@@ -395,10 +409,12 @@ def fight(placed, tag, party=(0, 1, 2), inv=None, drive='mash', hp=None, hpat=60
     # (the scratch files are named by the run's options too: two checks on one formation run side by side in the suite)
     import hashlib
     key = hashlib.sha1(repr((party, inv, drive, hp, hpat, total, sorted(mon), sorted(poke)) + ((vram,) if vram else ())).encode()).hexdigest()[:8]
-    regs, rows_c, rows_p, cth, pth, plog = ab.run(pk, drv, total, 'sim_' + tag + '_' + key, regs=want, raw=True, timed=timed, vram=vram)
-    if vram: pth.pop(total, None)            # (its picture is the cartridge's next frame, past the recording)
+    regs, rows_c, rows_p, cth, pth, plog = ab.run(pk, drv, total, 'sim_' + tag + '_' + key, regs=want, raw=True, timed=timed, vram=vram, field_pad=True)
+    # the last picture is the cartridge's next frame, past the recording: left out, and said so
+    left_out = vram and pth.pop(total, None) is not None
     label = tag + ' [' + (' '.join('%02X %s' % (p[0], names()[p[0]]) for p in placed) or 'GATO as loaded') + ']'
     out = grade(label, rows_c, rows_p, cth, pth, total, regs=want, gfrom=gfrom)
+    if left_out: out.append("sim %s: last picture, port f%d, left out: the cartridge's is past the recording" % (label, total))
     if verbose:
         for a in (0xAF02, 0x993C, 0x2380) + tuple(r[0] for r in mon):
             for side, rows in (('cartridge', rows_c), ('port', rows_p)):
@@ -420,7 +436,7 @@ def options(args):
     if 'hpat' in o: kw['hpat'] = int(o['hpat'])
     if 'frames' in o: kw['total'] = int(o['frames'])
     if 'from' in o: kw['gfrom'] = int(o['from'])
-    if 'vram' in o: kw['vram'] = o['vram'] == '1'
+    kw['vram'] = o.get('vram', '1') == '1'
     if 'poke' in o: kw['poke'] = [(int(a, 16) & 0xFFFF, int(v, 16)) for a, v in (x.split(':') for x in o['poke'].split(','))]
     if 'mon' in o: kw['mon'] = [(int(a, 16) & 0xFFFF, int(n)) for a, n in (x.split(':') for x in o['mon'].split(','))]
     return kw
