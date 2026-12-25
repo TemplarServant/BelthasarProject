@@ -10,7 +10,12 @@ enum {
   WR_FORCE_BLANK              = 0x001C,   // the overworld's forced-blank byte, 80 = blank: the NMI pushes `LDA $1C / ORA $1D / STA $2100` (C2/031F); the fade-out object sets 80 at brightness 0 (C2/20FA), the fade-in clears it (C2/2152); the BG3 animators drop HDMA channel 1 while bit 7 is set
   WR_BRIGHTNESS               = 0x001D,   // the overworld's brightness 0..0F, ORed with FORCE_BLANK into INIDISP by the NMI (C2/031F-0323): DEC a frame by the fade-out object op 28 (C2/20F6), set 1 and INC to 0F by the fade-in object op 29 (C2/2152, C2/216F-2185)
   WR_BGMODE_SHADOW            = 0x001E,   // the BGMODE shadow: the NMI pushes `LDA $1E / STA $2105` (C2/01CE); the boot sets 09, mode 1 with BG3 priority (C2/0143-014A)
+  WR_BG1HOFS_SHADOW           = 0x0020,   // the BG1 horizontal scroll shadow (word): the NMI's scroll copy `LDA $20 / STA $210D / LDA $21 / STA $210D` (C2/01D8-01DF)
+  WR_BG2HOFS_SHADOW           = 0x0022,   // the BG2 horizontal scroll shadow (word): `LDA $22 / STA $210F`, twice (C2/01EC-01F3)
+  WR_BG3HOFS_SHADOW           = 0x0024,   // the BG3 horizontal scroll shadow (word): `LDA $24 / STA $2111`, twice (C2/0200-0207)
+  WR_BG1VOFS_SHADOW           = 0x0026,   // the BG1 vertical scroll shadow (word): `LDA $26 / STA $210E`, twice (C2/01E2-01E9)
   WR_BG2VOFS_SHADOW           = 0x0028,   // the BG2 vertical scroll shadow (word, low byte here): the NMI's scroll copy `LDA $28 / STA $2110 / LDA $29 / STA $2110` (C2/01F6-01FD); the Dactyl's C2/51CD `LDA $0028` (absolute) takes its low byte as the old facing
+  WR_BG3VOFS_SHADOW           = 0x002A,   // the BG3 vertical scroll shadow (word): `LDA $2A / STA $2112`, twice (C2/020A-0211)
   WR_M7A_SHADOW               = 0x002C,   // the M7A shadow (word, low byte here): the NMI pushes `LDA $2C / STA $211B / LDA $2D / STA $211B` (C2/0214-021B); the boot sets the high byte 01 (C2/014B)
   WR_M7D_SHADOW               = 0x0032,   // the M7D shadow (word, low byte here): the NMI pushes `LDA $32 / STA $211E / LDA $33 / STA $211E` (C2/0232-0239); the boot sets the high byte 01 (C2/014B-0151)
   WR_W12SEL_SHADOW            = 0x0038,   // the W12SEL shadow, the windows of BG1 and BG2: the NMI pushes `LDA $38 / STA $2123` (C2/0250)

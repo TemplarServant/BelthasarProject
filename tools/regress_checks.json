@@ -31276,7 +31276,7 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    owFarLzTo(ram, 0x7F, 0x9000, 0xFDF0, 0x0009);",
+          "find": "    owFarLzTo(ram, 0x7F, B7_WORLD_UNPACK, 0xFDF0, 0x0009);",
           "replace": "    (void)0;   /* MUT */",
           "why": "1F6's `34 5A 7B` (C2/7B5A) decompresses its picture data into $7F:9000"
         },
@@ -66607,8 +66607,8 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    CtWorldHdmaSet(1, 0x42, 0x0D, 0x8A35); CtWorldHdmaSet(2, 0x42, 0x0F, 0x8A35);",
-          "replace": "    CtWorldHdmaSet(2, 0x42, 0x0F, 0x8A35);  /* MUT */",
+          "find": "    CtWorldHdmaSet(1, 0x42, 0x0D, WR_HDMA_TABLE1); CtWorldHdmaSet(2, 0x42, 0x0F, WR_HDMA_TABLE1);",
+          "replace": "    CtWorldHdmaSet(2, 0x42, 0x0F, WR_HDMA_TABLE1);  /* MUT */",
           "why": "BG1 keeps its plain scroll under the static"
         },
         {
