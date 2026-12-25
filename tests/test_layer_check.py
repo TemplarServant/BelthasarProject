@@ -16,11 +16,14 @@ SPEC.loader.exec_module(layer_check)
 # Accessors as the engine writes them: a function over a pointer, one over another accessor, a macro over a local
 # pointer, one over a struct's bytes.
 HELPERS = """
-struct Host { uint8_t* mem; uint8_t* rom; };
+struct Host { uint8_t* mem; uint8_t* rom; uint8_t* sram; };
 static unsigned rd16(const uint8_t* s, int a) { return s[a & 0xFFFF] | (s[(a + 1) & 0xFFFF] << 8); }
 static void add16(uint8_t* s, int a, int n) { put(s, a, rd16(s, a) + n); }
 #define SB(a) s[(a) & 0xFFFF]
 static int romByte(const uint8_t* rom, int a) { return rom[a]; }
+static int pw(const uint8_t* p, int off) { return p[off] | (p[off + 1] << 8); }
+struct Bus { uint8_t* w; const uint8_t* cart; };
+static uint8_t rd(const struct Bus* b, uint32_t a) { return b->w[a & 0xFFFF]; }
 """
 
 
@@ -53,6 +56,7 @@ class RawOffsetForms(unittest.TestCase):
             ("w8(m, 0x7E1B00 + i, 0);", {"bank": 1}),
             ("w8(sc->mem, 0x7F0C00 + i, r8(sc->mem, 0x7F0D00));", {"bank": 2}),
             ("lw16(h->mem, 0x7F6001u, 0);", {"bank": 1}),
+            ("uint32_t a = 0x7F4000u + i;", {"bank": 1}),
             ("static const uint32_t STEP[2] = { 0x7E1900u, 0x7E1980u };", {"bank": 2}),
         ])
 
@@ -63,6 +67,8 @@ class RawOffsetForms(unittest.TestCase):
             ("add16(s, 0xB1D2, 1);", {"accessor": 1}),
             ("SB(0xB03A + i) = 0;", {"accessor": 1}),
             ("i = r8(m, WRAM_AT(0x1B00) + i);", {"accessor": 1}),
+            ("i = pw(s, 0x1800 + i);", {"accessor": 1}),            # its parameter is called p: the call's pointer decides
+            ("i = rd(bus, i | 0x0386);", {"accessor": 1}),
         ])
 
     def test_pointer(self):
@@ -71,6 +77,10 @@ class RawOffsetForms(unittest.TestCase):
             ("memset(h->mem + 0x5D80, 0, 8);", {"pointer": 1}),
             ("obPutW(ram + i + 0x1B5B, 1);", {"pointer": 1}),
             ("unsigned char* t = s + 0x9890; memset(t + 0x1D00, 0, 8);", {"pointer": 2}),
+            ("memcpy(v, s + (i ? 0xB400 : 0xB600), 8);", {"pointer": 1}),
+            ("obPutW(ram + ((0x0283 + i) & 0xFFFF), 1);", {"pointer": 1}),
+            ("t = ram + 0x10000 + 0x9000 + 32 * i;", {"pointer": 1}),
+            ("t = s + 0x10000 + (i ? 4 : 0) + 0x1508 + i * 8;", {"pointer": 1}),
         ])
 
     def test_what_stays_out(self):
@@ -85,6 +95,11 @@ class RawOffsetForms(unittest.TestCase):
             "s[0x10000 + i] = 0;",
             "if (a >= 0x7E0000 && a < 0x7F0200) i = a - 0x7F0200;",
             "enum { NAME = 0x7E1B00, OTHER = 0x1B00 };",
+            "i = pw(rom, 0x26FA) + pw(h->rom, 0x26FA);",
+            "sr[0x1FE1] = h->sram[0x1FF0 + i];",
+            "g_fieldVram[0x7000 + i] = 0;",
+            "i = h->rom[0x26FA + i];",
+            "i = i + 0x0386 | 0x0400;",
             "i = rom[i * 0x100] + romByte(rom, 0x26FA);",
             "s[0x10 + i] = 0;",
             "i = i + 0x1B00;",
