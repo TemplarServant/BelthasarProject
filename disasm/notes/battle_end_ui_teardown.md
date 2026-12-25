@@ -795,6 +795,7 @@ select opened at f676, no button after it; `battle_sim.py fight 5E party=0,1 hp=
 | `$9609` -> 00 | f805 | f801 | f805 |
 | `$9613` -> FF | f805 | never | f805 |
 
-Four frames, those of `field-battle-end-uiteardown` (f1955 / f1959), whose own scene exists only as a port seed. The sixteen
+Four frames, those of `field-battle-end-uiteardown` (f1955 / f1959), whose own scene exists only as a port seed. f1959 there is
+the port's value, resting on this table, not a cartridge measurement of that scene. The sixteen
 enemies whose scripts carry turn op 0A, each alone, at full HP and at 1 HP (32 fights, 1500 frames): the whole monitored WRAM
 the cartridge's in the same order, every change at +0.
