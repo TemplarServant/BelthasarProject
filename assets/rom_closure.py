@@ -413,6 +413,7 @@ def menu_tables(rom):
     # the Tech screen's TM lines: the record C2/F362 copies to $7E:9100 (HDMA channel 2 -> $212C), its length first
     t('tech screen TM lines ($FF:BBDA)', FF + 0xBBDA, FF + 0xBBDA + 1 + rom[FF + 0xBBDA])
     t('gear comparison order ($C2:A644, 7)', C2 + 0xA644, C2 + 0xA644 + 7)
+    t('New Game + worn pieces ($FF:FBCF, 4)', FF + 0xFBCF, FF + 0xFBCF + 4)
     t('Tab stat bytes ($C2:B315, X 0-6)', C2 + 0xB315, C2 + 0xB315 + 7)
     t('gear slot labels ($C2:A3BA, 4 x 10)', C2 + 0xA3BA, C2 + 0xA3BA + 40)
     t('item classes ($C2:88A7)', C2 + 0x88A7, C2 + 0x88A7 + 5)

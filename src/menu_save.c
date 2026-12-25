@@ -158,7 +158,7 @@ int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int slot, unsigned c
 // first equipment put on through C2/8004 and the story's items taken out of the bag. new_game_plus.md sec. 3.
 typedef struct { unsigned short from, addr; unsigned char bank; unsigned short len; } CtPlusRec;
 static const CtPlusRec CT_PLUS_RECS[2] = { { 0x0000, 0x2400, 0x7E, 0x0580 }, { 0x05B0, 0x2C23, 0x7E, 0x0033 } };
-static const unsigned char CT_PLUS_GEAR[4] = { 0x27, 0x28, 0x2A, 0x29 };   // FF:FBCF: the sheet's four worn pieces
+#define CT_PLUS_GEAR 0x3FFBCFL              // FF:FBCF: the sheet's four worn pieces
 enum { PLUS_CHARS = 7, PLUS_AYLA = 5, PLUS_BAG_SLOTS = 0xF2, PLUS_ITEM_STORY = 0x10, PLUS_MARK = 0x10 };
 int CtMenuSaveLoadPlus(const unsigned char* sram, long sramLen, int slot, unsigned char* wram, const unsigned char* rom,
                        long romLen, const unsigned char* charBase, long charBaseLen) {
@@ -181,7 +181,7 @@ int CtMenuSaveLoadPlus(const unsigned char* sram, long sramLen, int slot, unsign
   int y = 0;
   for (int pc = PLUS_CHARS - 1; pc >= 0; pc--)        // FB4D-FB8E: the last character first,
     for (int k = (pc == PLUS_AYLA) ? 2 : 3; k >= 0; k--)   // ...the last piece first; Ayla's weapon is her own (FB72)
-      y = CtVmC2Command(wram, rom, (int)romLen, 0x0A, pc, charBase[pc * 0x50 + CT_PLUS_GEAR[k]]);   // FB84
+      y = CtVmC2Command(wram, rom, (int)romLen, 0x0A, pc, charBase[pc * 0x50 + CtRomByte(rom, romLen, CT_PLUS_GEAR + k)]);   // FB84
   y = CtVmC2Command(wram, rom, (int)romLen, 0x06, y, 0x30);     // FB92: HP full (X = 2830's low byte, the last call's)
   (void)CtVmC2Command(wram, rom, (int)romLen, 0x07, y, 0x30);   // FB98: MP full
   for (int i = 0; i < PLUS_BAG_SLOTS; i++)            // FB9E-FBB7
