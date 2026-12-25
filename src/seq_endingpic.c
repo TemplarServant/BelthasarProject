@@ -323,7 +323,7 @@ static void regs5654(CtSeqStagePic* sp, const uint8_t* w) {
 // $7E:9DBC -- `$7B` set (the last screens): the centre = page A's r1 / r2 + $80 (ADC on the carry) and $5654. Else the centre
 // from $1408 / $140A, $1404 / $1406 = $1400 / $1402, $140C = -r5, $140E = $27 - r6.
 static void hook9DBC(CtSeqStagePic* sp, uint8_t* w, unsigned slot) {
-  if (w[SR_END_LAST_SCREENS]) {
+  if (w[SR_END_SINGLE_MATRIX]) {
     if (!slot) { static int said; if (!said++) fprintf(stderr, "endingpic: UNDERIVED -- hook $9DBC in slot 0 (the carry the NMI leaves)\n"); }
     unsigned a = rw(w, SR_PAGE_A_REG + 0x02) + 0x0080; int c = a > 0xFFFF;   // 9DC2 ADC #0080 (carry clear)
     ww(w, SR_PAGE_A_REG + 0x06, a);
@@ -379,7 +379,7 @@ static void draw8850(uint8_t* w) {
   unsigned t = (unsigned)a + 0x40; a = t > 0xFF ? 0xFF : (uint8_t)t;  // 887A CLC / ADC #40 / BCC; LDA #FF
   w[SR_OVL_ENDING_WINDOW_HDMA + 8] = w[SR_OVL_ENDING_WINDOW_HDMA + 0xB] = a;
   w[0x16] = 0; w[0x18] = 0;
-  if (!w[SR_END_LAST_SCREENS]) { w[SR_OVL_ENDING_WINDOW_HDMA + 6] = w[SR_OVL_ENDING_WINDOW_HDMA + 9] = 0x10; CtSeqPicOam0D5E(w, 0x88B9); }
+  if (!w[SR_END_SINGLE_MATRIX]) { w[SR_OVL_ENDING_WINDOW_HDMA + 6] = w[SR_OVL_ENDING_WINDOW_HDMA + 9] = 0x10; CtSeqPicOam0D5E(w, 0x88B9); }
   else { w[SR_OVL_ENDING_WINDOW_HDMA + 6] = w[SR_OVL_ENDING_WINDOW_HDMA + 9] = 0x20; CtSeqPicOam0D5E(w, 0x88DA); }
 }
 unsigned CtEndingPicHook(CtSeqStagePic* sp, uint8_t* w, unsigned slot, unsigned hook, const CtRaceIo* io) {
@@ -402,7 +402,7 @@ unsigned CtEndingPicHook(CtSeqStagePic* sp, uint8_t* w, unsigned slot, unsigned 
       sp->vaddr = 0x4800; sp->vmain = 0x00; CtSeqStagePicDma(sp, w, 0x08, 0x18, 0x350B, 0x0400);   // 8D7D $90A7: the low bytes
       sp->vaddr = 0x4800; sp->vmain = 0x80; CtSeqStagePicDma(sp, w, 0x08, 0x19, 0x9E7A, 0x0400);   // 8D8C: the high, $7E:9E7A's
       CtSeqPicHdma36CC(sp, w, 0x9023);                                // 8DAC
-      reg(sp, 0x0F, 0x00); reg(sp, 0x0F, 0x00);                       // 8DC1 (D = $2100, TDC: 0) BG4HOFS
+      reg(sp, 0x0F, 0x00); reg(sp, 0x0F, 0x00);                       // 8DC1 (D = $2100, TDC: 0) BG2HOFS
       reg(sp, 0x0B, 0x46); reg(sp, 0x0C, 0x00); reg(sp, 0x07, 0x44); reg(sp, 0x08, 0x48); reg(sp, 0x09, 0x60);
       reg(sp, 0x05, 0x04); reg(sp, 0x31, 0x82); reg(sp, 0x2C, 0x13); reg(sp, 0x2D, 0x00); reg(sp, 0x2E, 0x00); reg(sp, 0x2F, 0x00);
       return 0;
@@ -442,7 +442,7 @@ unsigned CtEndingPicHook(CtSeqStagePic* sp, uint8_t* w, unsigned slot, unsigned 
       ww(w, SR_END_TOP_HOFS, 0xFF50);                                 // 8BA8
       return hook;
     }
-    case 0x9E19:                                                      // BG4's scroll = page A's r7, `$1404` = r1, then $9E2B
+    case 0x9E19:                                                      // BG2's H scroll = page A's r7, `$1404` = r1, then $9E2B
       reg(sp, 0x0F, w[SR_PAGE_A_REG + 0xE]); reg(sp, 0x0F, w[SR_PAGE_A_REG + 0xF]); ww(w, SR_END_LOW_HOFS, rw(w, SR_PAGE_A_REG + 0x02));
       return CtEndingPicHook(sp, w, slot, 0x9E2B, io) == 0x9E2B ? hook : 0;
     default: {
@@ -462,7 +462,7 @@ static void pre9B46(uint8_t* w, unsigned* x, unsigned* y, unsigned* wm) {
 // $7E:9ABD (D = $0A00) -- `$7B` (16-bit) set: one matrix for the whole screen ($56B4; the hook $9DBC writes it). Else the
 // per-line matrix again only when page A's r0, r5, r6 or r8 changed since the last build ($30-$37).
 static void task9ABD(uint8_t* w, const CtRaceIo* io) {
-  if (rw(w, SR_END_LAST_SCREENS)) { CtSeqMatrix56B4(w, io); return; }   // 9AC1 LDA $007B / BEQ; JMP $56B4
+  if (rw(w, SR_END_SINGLE_MATRIX)) { CtSeqMatrix56B4(w, io); return; }   // 9AC1 LDA $007B / BEQ; JMP $56B4
   if (rw(w, SR_PAGE_A_REG) == rw(w, SR_MATRIX_BUILT_REG) && rw(w, SR_PAGE_A_REG + 0x0A) == rw(w, SR_MATRIX_BUILT_REG + 2)
       && rw(w, SR_PAGE_A_REG + 0x0C) == rw(w, SR_MATRIX_BUILT_REG + 4) && rw(w, SR_PAGE_A_REG + 0x10) == rw(w, SR_MATRIX_BUILT_REG + 6))
     return;                                                           // 9AC9 .. 9AE1 RTS
@@ -574,7 +574,7 @@ void CtEndingPicThread(CtSeqStagePic* sp, uint8_t* w) {
   (void)sp;
   if (rw(w, SR_OVL_THREAD_CALL_OPERAND) != 0x8930) return;            // (the call the setup's world load made)
   if (rw(w, 0x21)) return;                                            // 8930 LDA $21 / BNE
-  if (rw(w, SR_END_LAST_SCREENS)) { ww(w, 0x2B, 0x0800); ww(w, 0x25, 0x0040); }   // 8944
+  if (rw(w, SR_END_SINGLE_MATRIX)) { ww(w, 0x2B, 0x0800); ww(w, 0x25, 0x0040); }   // 8944
   else { ww(w, 0x25, 0x0020); ww(w, 0x2B, 0x0400); }                  // 8938
   unsigned a = rw(w, SR_PAGE_B_REG) & 0x01FF; ww(w, 0x27, a); ww(w, 0x56, a);   // 894E
   ww(w, 0x23, rw(w, 0x4E));
@@ -587,7 +587,7 @@ void CtEndingPicThread(CtSeqStagePic* sp, uint8_t* w) {
   CtSeqPicScale0307(w, c);                                            // 897F JSL C3/0307
   CtSeqPicRun09E9(w, 0x0C00, 0x0200);                                 // 8984 JSR $B574
   unsigned x = rw(w, 0x56);
-  if (!w[SR_END_LAST_SCREENS]) w[SR_OVL_PLANET_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;   // 8991 CPX #0080 / BCC; CPX #0100 / BCC
+  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_PLANET_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;   // 8991 CPX #0080 / BCC; CPX #0100 / BCC
   else w[SR_OVL_PLANET_LIST_B] = x < 0x80 ? 0x11 : x < 0x100 ? 0x05 : 0x02;
   s_threadC = x >= 0x0100;                                            // the last CPX's carry (below $80 the first one's: clear)
   ww(w, 0x21, rw(w, 0x21) + 1);                                       // 89BB INC $21

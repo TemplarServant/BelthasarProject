@@ -290,7 +290,7 @@ the sprite at -(page B's r1 / r2 + `$6D` / `$6F`), its window's HDMA bytes, ever
 own bytes $A0F6 / $A0FA, the list through $A03D), $9D45 (r5 down, then $9D48), the calls $8A01 (its planet: packets $C6 / $C9 / $CC,
 the 4bpp-nibble characters of packet $B7 through $353C -- low nibble first -- the map of packet $BA, the palette $93, HDMA from $9003)
 and $8AF5 (HDMA from $900E, the tables' counts $64, BG2's scroll $FF70), the hooks $8B52 (the tables' counts from r5 / 2, BG2's
-scroll, $140C / $140E) and $9E19 (BG4's scroll, then $9E2B).
+scroll, $140C / $140E) and $9E19 (BG2's H scroll, then $9E2B).
 
 ⚠ $A03D WITH ITS `BCS` LIVE (entry 10's $9C58; $9BF9 patches it out): a skipped sprite (y >= $E0) jumps back to the loop's top OVER
 the `SEP #20` -- the rest of the list runs with a 16-bit A: `DEC $19` a word, each `LDA $2180` the byte twice (the high byte is

@@ -136,7 +136,7 @@ void CtRacePicSetupB(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   CtSeqPicWrite(&sp->p, 0x30, 0x02, 0);
   CtSeqPicWrite(&sp->p, 0x2C, 0x17, 0); CtSeqPicWrite(&sp->p, 0x2D, 0x04, 0);
   sp->vmain = 0x02; sp->vaddr = 0x0B00;
-  CtSeqStagePicVramRead(sp, w, 0xC995, 0x14);
+  CtSeqStagePicVramRead(sp, w, SR_RACE_START_LINE_KEPT, 0x14);
 }
 // $7E:388B -- CGRAM from $7E:2200, 512 bytes.
 void CtRacePicCgram(CtSeqStagePic* sp, const uint8_t* w) { sp->cgadd = 0; CtSeqStagePicDma(sp, w, 0x00, 0x22, BR_CGRAM_LIVE, 0x200); }
@@ -667,7 +667,7 @@ static void bike4FAD(K* k) {
     unsigned x = rw(w, 0xFE); ww(w, 0xF0, x);
     ww(w, SR_RACE_FRAME_ROWS_END, rw(w, SR_OVL_RACE_BIKE1_ROWS_END + x)); ww(w, SR_RACE_FRAME_ROWS, rw(w, SR_OVL_RACE_BIKE1_ROWS + x));
     a = rw(w, SR_RACE_FRAME_ZOOM);
-    a = ((a - 0x80) & 0x8000) ? rw(w, SR_OVL_RACE_BIKE1_FAR_COUNTS + x) : ((a - 0x100) & 0x8000) ? 5 : 2;
+    a = ((a - 0x80) & 0x8000) ? rw(w, SR_OVL_RACE_BIKE1_NEAR_COUNTS + x) : ((a - 0x100) & 0x8000) ? 5 : 2;
     w[SR_OVL_RACE_BIKE1_LIST] = (uint8_t)a;
     a = rw(w, SR_PAGE_B_REG);
     if ((a - 0x80) & 0x8000) { a = 0x80; ww(w, SR_PAGE_B_REG, a); }

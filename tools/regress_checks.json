@@ -30099,8 +30099,8 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "  if (rw(w, SR_END_LAST_SCREENS)) { CtSeqMatrix56B4(w, io); return; }",
-          "replace": "  if (rw(w, SR_END_LAST_SCREENS)) return;",
+          "find": "  if (rw(w, SR_END_SINGLE_MATRIX)) { CtSeqMatrix56B4(w, io); return; }",
+          "replace": "  if (rw(w, SR_END_SINGLE_MATRIX)) return;",
           "why": "$9ABD with $7B builds one matrix ($56B4)"
         },
         {
@@ -30129,8 +30129,8 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "  if (!w[SR_END_LAST_SCREENS]) w[SR_OVL_PLANET_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;",
-          "replace": "  if (!w[SR_END_LAST_SCREENS]) w[SR_OVL_PLANET_LIST] = 0x09;",
+          "find": "  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_PLANET_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;",
+          "replace": "  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_PLANET_LIST] = 0x09;",
           "why": "the planet's list count by its size"
         },
         {
