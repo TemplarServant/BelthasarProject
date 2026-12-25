@@ -8,6 +8,7 @@
 
 enum {
   MR_PLUS_CHARACTER           = 0x0000,   // New Game +'s counter of characters, 6 down to 0 (FF/FB4B `STA $00`, FF/FB8C `DEC $00`); its high byte keeps the last copy's address (FF/FB21)
+  MR_MVN_ADDRESS              = 0x0000,   // the WRAM address of the save's record being copied (word), for the trampoline MR_MVN_THUNK (FF/FA3A `STA $00 / LDX $00`; the load FF/FAD1); it stays after the last one
   MR_PLUS_PIECE               = 0x0004,   // New Game +'s counter of worn pieces (FF/FB62 `STA $04`, a word; FF/FB88 `DEC $04`, a byte)
   MR_PLUS_SHEET_PTR           = 0x0016,   // New Game +'s long pointer into the first sheets, CC:0000 + $50 a character (FF/FB59-FB6B)
   MR_ERA_WIDTH                = 0x0026,   // the save summary's era line: the width in pixels of the name drawn last (C2/D3E2 `LDA $0234 / STA $26`), 0 = none, no cells (C2/D3E7); the other screens keep their own scratch in the byte
@@ -44,6 +45,7 @@ enum {
   MR_PLAY_CLOCK_HOUR_UNITS    = 0x0404,   // the play clock's hours, units digit 0..9: the fifth of C2/85AE's counters (limit 0A); C2/F2CC draws HH = $0405 x 10 + $0404
   MR_PLAY_CLOCK_HOUR_TENS     = 0x0405,   // the play clock's hours, tens digit 0..9: the sixth of C2/85AE's counters (limit 0A)
   MR_PLAY_CLOCK_OVERFLOW      = 0x0406,   // the play clock's overflow latch: 1 once all six counters wrapped (C2/85CB `LDA #01 / STA $06`, D = $0400); non-zero makes the TIME box show 99:59 (C2/F290-F296)
+  MR_CUSTOM_BUTTON_MAP        = 0x0408,   // [row] the player's own button map $0408..$0410, nine pad-mask bytes (C2:FCA9 on a new game, C2/95BB; kept in the save): what MR_BUTTON_MAP takes when Config's Control Pad is Custom
   MR_RIBBON_OPTION            = 0x0411,   // the main ribbon's option 0..5: C2/9A45 `STA $0411` on every move; C2/9A7D `LDA $0411 / INC A / STA $67` picks the screen, C2/9B54 the preview builder ($9B65[2 * option]); C2/99D9 zeroes it at the open unless the cursor memory $0D88 is on
   MR_EQUIP_MEMBER_ROW         = 0x0412,   // the Equip member select's window row 0..2, kept across visits: C2/9D43 `LDA $54 / STA $0412`, $71 = $0412 + $0413 the roster index (C2/9D48); C2/A029-A043 = min(X, 2); C2/A2CD puts the cursor back from it; STZ at the open / a ribbon move unless CFG_WORK + 2 (C2/99D9, C2/9A48)
   MR_EQUIP_MEMBER_SCROLL      = 0x0413,   // the Equip member window's scroll (the roster index of its first row): C2/9D5B steps it (Down while < $0FC4, Up while > 0), C2/A032-A043 = max(X - 2, 0); $71 = $0412 + $0413 (C2/9D48)
@@ -148,11 +150,34 @@ enum {
   MR_CGRAM_SHADOW             = 0x9480,   // [2 * colour] the menu's CGRAM shadow, 256 colour words: C2/86BF-86D7 DMAs its 512 bytes to $2122 from CGADD 0 when $0D15 is set; the dim row C2/A0E7 reads it
   MR_PPU_SHADOW_TM            = 0x9689,   // the menu's shadow of TM ($212C): byte 9 of the sixteen $9680..$968F the menu NMI copies to $2123-$2132 (C2/85F9 LDX #9680 / LDY #2123 / LDA #0F / MVN $00,$7E); the Form screen stores 17 (BG1-3 + OBJ) at C2/C7D5. (The battle's $9689 is BR_PC_DWELL_TIMER: another program's use of the byte)
   MR_MVN_THUNK                = 0x9690,   // the WRAM trampoline `MVN dst,src / RTL` the save code builds and calls by JSL 7E:9690: 54 30 .. 6B (FF/FA0E LDA #3054 / STA $9690, FF/FAA6-FAB0 for the load); +1 the destination bank, +2 the source bank, +3 RTL (6B). The menu NMI's block-move request builds its own at the same place (C2/862C)
+  MR_COPY_LIST                = 0x9890,   // [k] the list a pass works from, copied here from the cartridge or the WRAM first: the save's records (FF/FA1A and FF/FAA3, 8 of 5 bytes; New Game +'s 2 of 7, FF/FB05), and the button map being edited (C2/C5CA)
+};
+
+// A save's own bytes, as offsets in its slot ($7B, FF/FBD3): the pack FF:FA7B lays the WRAM's records end to end, so each
+// is the WRAM byte named after it.
+enum {
+  SV_PARTY_CHAR_ID            = 0x0580,   // [party slot] BR_PARTY_CHAR_ID $2980: the summary's faces (C2/D1C1 `LDA $300580,X`)
+  SV_CONFIG_WINDOW            = 0x0591,   // BR_CONFIG_CURSOR_MEMORY $2991, whose & 7 is the window's colour: the slot is drawn in it (C2/D26D `LDA $300591,X / AND #07 / STA $0D79,Y`)
+  SV_SAVE_COUNT               = 0x059C,   // MR_SAVE_COUNT $299C (word): the "Save #" (C2/D21B `LDA $30059C,X`, capped at 999)
+  SV_CHAR_NAME                = 0x05B0,   // [6 * char id] BR_CHAR_NAME $2C23: the summary's names (C2/D1F4 `LDA #05B0 / ADC $7B`)
+  SV_GOLD                     = 0x05E0,   // BR_GOLD $2C53 (24 bits), the first of the ten bytes C2/D238 copies for the summary
+  SV_PLAY_CLOCK               = 0x05E3,   // FR_PLAY_CLOCK_FRAMES $0400: +0 frames, +1 seconds, +2 minutes, +3 tens of minutes, +4 hours, +5 tens of hours, +6 the clock is full (C2/F28D prints them)
+  SV_LOCATION                 = 0x05F3,   // MR_FIELD_LOCATION $0100 (word): the summary's era (C2/D22C `LDA $3005F3,X / AND #01FF`)
+  SV_LEAD_TILE_X              = 0x05F5,   // MR_FIELD_LEAD_TILE_X $0102
+  SV_LEAD_TILE_Y              = 0x05F6,   // MR_FIELD_LEAD_TILE_Y $0103
+  SV_LEAD_FACING              = 0x05F7,   // MR_FIELD_LEAD_FACING $0104
+  SV_STORY                    = 0x0603,   // $7F:0000, the story's progress: the slot's chapter (C2/D276 `LDA $300603,X`)
+  SV_GOLD_HIDDEN              = 0x0793,   // $7F:0190, bit 7: the summary shows no gold (C2/D24E `LDA $300793,X / AND #0080`)
+  SV_MAGIC_LEARNED_CHARS      = 0x07E3,   // B7_MAGIC_LEARNED_CHARS $7F:01E0: New Game + takes it over (FF/FB3F-FB43)
 };
 
 // The cart's battery past the three saves, as offsets from $30:6000.
 enum {
+  SR_LAST_SLOT                = 0x1FE0,   // $30:7FE0, the slot saved last (FF/FA65 `LDA $79 / STA $307FE0`): the Load screen opens on it (C2/E7CF)
+  SR_NEXT_FILE_ID             = 0x1FE1,   // $30:7FE1, the next playthrough's number: a New Game copies it to MR_FILE_ID $299E (C2/E666), and a save moves it on while the two agree, so once a playthrough (FF/FA6B-FA75)
   SR_GAME_FINISHED            = 0x1FE2,   // $30:7FE2, FF once Lavos is beaten (op FF 9F, C2/8D65); 0 by the blank cart's start (C2/8053): the Load screen's "New Game +" (C2/E7F9)
+  SR_SLOT_CHECKSUM            = 0x1FF0,   // [2 * slot] $30:7FF0,X, the slot's sum by FF/FBE7 (FF/FA58; the test FF/F9E3)
+  SR_SLOT_SIGNATURE           = 0x1FF8,   // [2 * slot] $30:7FF8,X, E41B in a slot that holds a save (FF/FA5C-FA5F; the test FF/F9D8); the erase puts 2 * slot in its low byte (C2/E8B7)
 };
 
 #endif
