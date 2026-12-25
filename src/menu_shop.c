@@ -300,7 +300,7 @@ void CtMenuShopOpen(CtMenuShop* s, const uint8_t* mem, const uint8_t* glb, const
   }
   s->roster[s->nRoster] = 0xFF;
   // FF/F813: $85 = $73, or $75 (every member) once $7F0000 >= $49 and $7F00BA bit0 is clear.
-  s->nParty = (glb && glb[B7_STORY] >= 0x49 && !(glb[B7_STOLEN_FLAGS] & 1)) ? s->nRoster : nActive;
+  s->nParty = (glb && glb[B7_STORYLINE] >= 0x49 && !(glb[B7_STOLEN_FLAGS] & 1)) ? s->nRoster : nActive;
   // $FF:C213's `0E` copy puts the graph $FF:B63D in $9380; C2/DBE8 wraps the party row at $85 (cell 12's Left =
   // the last member, the last member's Right = cell 12); C2/DACA backs the first 0x48 bytes up at $9990.
   mShopNavLoad(s, rom, romLen, 0x3FB63DL);

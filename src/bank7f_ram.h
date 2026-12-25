@@ -8,7 +8,7 @@
 #define B7_IMAGE(o) (0x10000 + (o))
 
 enum {
-  B7_STORY                    = 0x0000,   // the story's progress, a byte that only grows: the scripts, the overworld (C2/26E8) and the menus (FF/F813, C2/D276) branch on it
+  B7_STORYLINE                = 0x0000,   // the story's step, a byte: op 0x5A stores it (C0/6A12), op 0x18 branches while it is below its operand (C0/6448), op 0x55 reads it into a variable (C0/699A)
   B7_ATTRACT_STEP             = 0x0062,   // the attract's step counter in the story page: 0 = back to the title for loc 1B1; cleared by C6/E2AF (a button in an overworld scene) and by the battery scan's wipe (C2/95D2)
   B7_EQUIP_STOLEN             = 0x00B4,   // [char id] 1: the character's equipment is taken (the Blackbird's script, scene 371 @044A); a weapon put on clears it (C2/9D11), the fight's boot stages it a seat (CF/FBCC, BR_EQUIP_STOLEN)
   B7_STOLEN_FLAGS             = 0x00BA,   // what the Blackbird has taken: bit 0 the equipment (scene 371 @071E; C2/9881, CF/FBB8, FF/F820), bit 1 the bag is back (C2/988D, CF/FBD6)
