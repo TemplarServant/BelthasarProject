@@ -530,6 +530,11 @@ int CtMenuSaveSlotValid(const unsigned char* sram, long sramLen, int slot);
 // eight-record table. Returns the byte count (0x0834), 0 on failure. It neither validates (FF/F9C4, the caller's)
 // nor reboots (C2/8320's `JML $C0:0000`, also the caller's).
 int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int slot, unsigned char* wram);
+// FF/FAED, New Game +: what a finished game hands on to a new one, over C2/956E's wipe (the caller's): the bag and the
+// sheets, the names and the gold, $7F:01E0; every character in the first equipment, the old in the bag; HP and MP full; the
+// story's items gone; $7F:01CF = 10. 0 on failure (nothing written). disasm/notes/new_game_plus.md.
+int CtMenuSaveLoadPlus(const unsigned char* sram, long sramLen, int slot, unsigned char* wram, const unsigned char* rom,
+                       long romLen, const unsigned char* charBase, long charBaseLen);
 // C2/95BB and C2/956E, the two wipes the boot scan and the mode-0 shell run. `charBase` is the baked
 // $CC:0000 char-sheet template (0x280 bytes); NULL leaves $7E:2600 alone.
 void CtMenuNewGameWipeLight(unsigned char* wram);
@@ -542,8 +547,17 @@ int CtMenuSaveBootScan(const unsigned char* sram, long sramLen,
 
 // ---- The load screen (menu mode 0 / screen $0E, C2/E60B). Rows 0..2 = the save slots, 3 = "New Game". The
 // citations are in the comments of menu_load.c and over CtMenuDrawLoader (menu_save_pic.c).
+// New Game + (new_game_plus.md): the screen's state past the cursor. The side of the top row is node 3's X ($7E:9392), kept
+// in the WRAM; ask = substate 2, "Start using which data?".
+typedef struct CtMenuLoaderPlus {
+  int shown;                    // "New Game +" stands on the top row: drawn as the screen opens (C2/E7F9), and by nothing after it
+  int ask;                      // the question is up: the top row cannot be stood on ($0D4C = 0)
+  int leftRow;                  // B left it this frame: 1 + the save still lit until C2/E743's next call
+} CtMenuLoaderPlus;
+enum { CT_LOADER_X_NEW = 0x08, CT_LOADER_X_PLUS = 0x78 };               // the hand's X on "New Game" / "New Game +"
+int  CtMenuLoaderPlusOn(const CtMenuHost* h);                          // $30:7FE2: the cart has a finished game
 int  CtMenuLoaderOccupancy(const CtMenuHost* h, unsigned char* occ);   // $0D49..$0D4C (occ may be NULL)
-int  CtMenuLoaderStep(const CtMenuHost* h, int row, int up);           // C2/E743 (up = $005A bit3)
+int  CtMenuLoaderStep(const CtMenuHost* h, int row, int up, int ask);  // C2/E743 (up = $005A bit3)
 // The screen's own $7E:9380 node graph (C2/EA27, stride 6). `dir` is the ROM's index from its $F5 scan: 0 Right,
 // 1 Left, 2 Down, 3 Up; Left/Right stay put.
 int  CtMenuLoaderNeighbour(int row, int dir);
@@ -553,7 +567,7 @@ const char* CtMenuLoaderChapter(int storyline, int used);              // C2/D26
 const char* CtMenuLoaderEra(int locId);                                // C2/D3AD -> $FF:D296/$FF:D396
 void CtMenuLoaderEraStep(const CtMenuHost* h, int row, unsigned char* wram);   // C2/D3AD-D3E5: the era drawn last ($0D77, $26)
 int  CtMenuLoaderErase(unsigned char* sram, long sramLen, int slot);   // C2/E8B7: the save out of the list; 1 = written
-void CtMenuLoaderFill(const CtMenuHost* h, int cursor, int ask, CtFrameSaveMenu* f);   // ask: "Erase old save?", 4 Yes / 5 No
+void CtMenuLoaderFill(const CtMenuHost* h, int cursor, int ask, const CtMenuLoaderPlus* p, CtFrameSaveMenu* f);   // ask: "Erase old save?", 4 Yes / 5 No
 void CtMenuDrawLoader(const CtMenuHost* h, uint8_t* fb, const CtFrameSaveMenu* f);   // menu_save_pic.c: its chrome included
 // Screen $0D's battle-mode selector (C2/E576), drawn from the ROM: the title and the labels (string $24 of $FF:C457 over
 // $FF:F008 / $FF:F488 and the menu font), the window ($FF:C429's op 04), the hand at the row's node ($FF:B7FA) and the
@@ -695,6 +709,7 @@ void CtMenuShopSpawnFrame(CtMenuShop* s);
 void CtMenuShopFill(const CtMenuHost* h, const CtMenuShop* s, CtFrameShop* f);
 void CtMenuDrawShop(const CtMenuHost* h, uint8_t* fb, const CtFrameShop* f);
 // The ROM's per-item price rule C2/DB9F (word $7F:01CD multiplier) and the sell price C2/DF51.
+int  CtMenuItemFlags(const uint8_t* rom, long romLen, int id);   // $7700[id] as C2/98C0 builds it: bits 1-4 of the item's record
 int  CtMenuShopBuyPrice(const uint8_t* rom, long romLen, const uint8_t* glb, int id);
 int  CtMenuShopSellPrice(const uint8_t* rom, long romLen, int id);
 // The menu sprite machine's per-character request ($1811 + charId*0x40 = anim), as C2/DD7C writes it.

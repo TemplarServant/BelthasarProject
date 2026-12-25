@@ -20,7 +20,8 @@ $30:7FE0, the row the screen opens on (C2/E7CF), one comparison and one line for
 the slot's base + $05F3) with the checksum FF/FBE7 makes of it; the slot becomes the last one saved ($30:7FE0), the row
 the list opens on.
 
-`--walk u,d,...` then moves the cursor, a press (u = Up, d = Down) every STEP frames on both sides, and compares every
+`--walk u,d,...` then moves the cursor, a press (u = Up, d = Down, l = Left, r = Right, a, b; n = none) every STEP
+frames on both sides, and compares every
 frame from the settled opening on: the whole picture, and the era line alone (the summary's first line, x 32-103,
 y 149-164). One line a row the cursor stands on, and the sum:
 
@@ -68,9 +69,9 @@ SHIFT = O0 + 3 - P0          # the port's frame p of the walk is the cartridge's
 BAT = 0x2000                 # a state ends in the cart's RAM; controller 2's pressed and latched words are right before it
 LEVEL = 0                    # controller 2's level on the port, frames after its step's first
 ERA = (32, 149, 104, 165)    # C2/D3E7: nine cells of BG3 rows 17-18 from column 4
-KEYS = {'u': 0x10, 'd': 0x20, 'a': 0x100, 'b': 0x01, 'n': 0, 'e': 0x800C, 'x': 0x800E, 'h': 0x800C, 'p': 0x8020, 'q': 0x8100,
+KEYS = {'u': 0x10, 'd': 0x20, 'l': 0x40, 'r': 0x80, 'a': 0x100, 'b': 0x01, 'n': 0, 'e': 0x800C, 'x': 0x800E, 'h': 0x800C, 'p': 0x8020, 'q': 0x8100,
         'E': 0xC00C, 'S': 0xC008, 'V': 0xC004, 'L': 0xC400, 'A': 0xC100, 'H': 0xC00C}   # (capitals: both controllers hold it)
-NAMES = {'u': 'Up', 'd': 'Down', 'a': 'A', 'b': 'B', 'n': 'nothing', 'e': 'erase', 'x': 'erase + Y', 'h': 'erase, held', 'p': '2: Down', 'q': '2: A',
+NAMES = {'u': 'Up', 'd': 'Down', 'l': 'Left', 'r': 'Right', 'a': 'A', 'b': 'B', 'n': 'nothing', 'e': 'erase', 'x': 'erase + Y', 'h': 'erase, held', 'p': '2: Down', 'q': '2: A',
          'E': 'both: erase', 'S': 'both: Start', 'V': 'both: Select', 'L': 'both: L', 'A': 'both: A', 'H': 'both: erase, held'}
 
 

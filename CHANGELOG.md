@@ -45,7 +45,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
   characters' numbers and attack are right again, and the Millennial Fair, the queen's rescue and the return from 600 A.D.
   can go on. A message says what was repaired. The file changes only when you save, and a copy of the old one is kept
-  beside it.
+  beside it. New Game + from such a save puts the characters' numbers and attack right too.
 
 ### Menu
 - In Config's button editor Start brings the factory's buttons back, as on the cartridge. It did nothing.
@@ -53,6 +53,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   Start for one second and the game asks "Erase old save?", with the hand on No.
 - A second controller is the console's controller 2. The game listens to it in one place, as on the cartridge: on the screen that
   loads a game its Select + Start asks "Erase old save?", and controller 1 answers.
+- New Game +: once the game is finished, the Load screen offers it beside New Game, asks which save to use, and starts the
+  story again with that save's levels, techs, items, names and gold, as on the cartridge. A battery brought from another
+  emulator with a finished game has it too.
+- On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
+  another window colour.
 
 ## [0.38.0-preview] - 2026-12-24
 

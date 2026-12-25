@@ -795,6 +795,12 @@ static int ctVmBitMask(const uint8_t* rom, int romLen, int off) {
   return off < romLen ? MR(off) : 0;
 }
 
+int CtVmC2Command(uint8_t* r, const uint8_t* rom, int romLen, int leaf, int y, int x) {
+  int ey = 0;
+  (void)ctVmC2Gate(r, rom, romLen, leaf, y, x, &ey);
+  return ey;
+}
+
 // C0/39E1 and C0/39F4 -- the two OBJ palette-row shifts op 0xD4 runs when it compacts the party.
 // $20 bytes each: row $21C0 -> $21A0, then row $21E0 -> $21C0.
 static void ctVm39E1(uint8_t* r) { for (int k = 0; k < 0x20; k++) r[BR_CGRAM_BASE + 0x1A0 + k] = r[BR_CGRAM_BASE + 0x1C0 + k]; }

@@ -153,16 +153,34 @@ void fieldSramSink(int off, int v) {
 // next writes it, and the file as it was is copied beside it first. An interactive run only: a headless one loads what the
 // file holds, as the cartridge does (CT_SAVE_REPAIR=1 repairs there too, for the checks).
 static int g_sramKeepOriginal = 0;
-void fieldSaveRepair(uint8_t* wram) {
+enum { SLOT_SHEETS = BR_CHAR_SHEET - 0x2400 };       // (a slot begins with $7E:2400: FF/FAA3, FF/FAED)
+static int saveRepairOn(void) {
   const char* e = getenv("CT_SAVE_REPAIR");
-  if (!g_hostInteractive && !(e && *e == '1')) return;
-  const unsigned did = CtSaveRepair(wram);
-  if (!did) return;
+  return g_hostInteractive || (e && *e == '1');
+}
+static void saveRepairSay(unsigned did, char* text) {
   g_sramKeepOriginal = 1;
-  char text[400]; CtSaveRepairText(did, text, sizeof text);
   hostNotice(text);
   for (char* p = text; *p; p++) if (*p == '\n') *p = ' ';
   printf("save-repair: %02X %s\n", did, text);
+}
+void fieldSaveRepair(uint8_t* wram) {
+  if (!saveRepairOn()) return;
+  const unsigned did = CtSaveRepair(wram);
+  if (!did) return;
+  char text[400]; CtSaveRepairText(did, text, sizeof text);
+  saveRepairSay(did, text);
+}
+// The battery New Game + takes `slot` from: the cart's own, or a copy with that slot's sheets put right. The sheets alone: the
+// story starts over and FF/FAED leaves the Masamune behind. Before the copy, since the new game's gear is worked out on them.
+const uint8_t* fieldSaveRepairPlus(int slot) {
+  static uint8_t cart[CT_SRAM_BYTES];
+  if (!saveRepairOn()) return fieldSram();
+  memcpy(cart, fieldSram(), sizeof cart);
+  if (!CtSaveRepairSheets(cart + CtMenuSaveSlotBase(slot) + SLOT_SHEETS)) return fieldSram();
+  char text[] = "An older version damaged this save.\nThe party's status is right in this new game.";
+  saveRepairSay(CT_REPAIR_SHEETS, text);
+  return cart;
 }
 void fieldSramStore(void) {                // a save, and the VM's store above
   if (g_sramKeepOriginal) {
