@@ -247,7 +247,7 @@
   "battle_draw.c": 27,
   "battle_effects.c": 179,
   "battle_formula.c": 39,
-  "battle_hud.c": 199,
+  "battle_hud.c": 4,
   "battle_oam.c": 2,
   "battle_pc.c": 2,
   "battle_script.c": 116,

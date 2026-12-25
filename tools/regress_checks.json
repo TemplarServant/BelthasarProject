@@ -5792,7 +5792,7 @@
       "mutations": [
         {
           "file": "src/battle_hud.c",
-          "find": "  s[MR_VWF_MODE] = 0;\n  memset(s + 0xB400, 0, 0x400);                                // CD/0239",
+          "find": "  s[MR_VWF_MODE] = 0;\n  memset(s + BR_MSG_STRIP, 0, 0x400);                                // CD/0239",
           "replace": "  s[MR_VWF_MODE] = 0x80;   /* MUT: the pen from x 0 */\n  memset(s + 0xB400, 0, 0x400);                                // CD/0239",
           "why": "The pen X is the ROM's own $0234, set to 8 by C2/57DF (`LDA $0214 / CMP #02 / BNE / LDA #00 / BRA / LDA #08 / STA $0234`; `LDA $0214 / BPL / STZ $0234`) because CD/0272 zeroes $0214: the engine draws the line into the strip from pixel 8 (oracle ink x 8..154 at both band positions). With bit 7 set the pen starts at 0."
         },
@@ -12687,7 +12687,7 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "      bsSet9499(s, BS_R16(s, 0x5E34 + k * 0x80)); bsDigits2(s); bsBlankZeros(s);",
+          "find": "      bsSetNumber(s, BS_R16(s, BR_CUR_MP + k * 0x80)); bsDigits2(s); bsBlankZeros(s);",
           "replace": "      bsSet9499(s, BS_R16(s, 0x5E34 + k * 0x80)); bsDigits2(s); s[0x949E] += 0x61; s[0x949F] += 0x61; bsBlankZeros(s);",
           "why": "the MP column on the NAME charset's digits (0xD4 + d) instead of C1/0174's CC/F903 tiles (0x73 + d), one pixel off"
         },
@@ -12744,7 +12744,7 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "  bsSet9499(s, BS_R(s, 0x1583 + rec)); bsDigits2(s); bsBlankZeros(s); // C1/0A37-0A44",
+          "find": "  bsSetNumber(s, BS_R(s, BR_ITEM_STAGE + 3 + rec)); bsDigits2(s); bsBlankZeros(s); // C1/0A37-0A44",
           "replace": "  bsSet9499(s, BS_R(s, 0x1583 + rec)); bsDigits2(s); s[0x949E] += 0x61; s[0x949F] += 0x61; bsBlankZeros(s); // C1/0A37-0A44",
           "why": "the item COUNT on the name charset's digits instead of C1/0174's 0x73 + d"
         }
@@ -49475,7 +49475,7 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "  if (!BS_R(s, 0x1583 + rec) || !BS_R(s, 0x1580 + rec)) return;      // C1/09B2-09BC",
+          "find": "  if (!BS_R(s, BR_ITEM_STAGE + 3 + rec) || !BS_R(s, BR_ITEM_STAGE + rec)) return;      // C1/09B2-09BC",
           "replace": "  if (!BS_R(s, 0x1580 + rec)) return;",
           "why": "a spent stack (count 0) is drawn with its name and ':' (C1/09B2's `LDA $1583,X / BEQ` dropped)"
         }
@@ -49571,7 +49571,7 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "      BS_W(s, 0x0CC0 + X + r * 0x40 + 2 * c, bsRom8(tb + k)); BS_W(s, 0x0CC1 + X + r * 0x40 + 2 * c, 0x29);",
+          "find": "      BS_W(s, BR_STRIP_TEXT + X + r * 0x40 + 2 * c, bsRom8(tb + k)); BS_W(s, BR_STRIP_TEXT + 1 + X + r * 0x40 + 2 * c, 0x29);",
           "replace": "      if (bsRom8(tb + k) != 0xFF) BS_W(s, 0x0CC0 + X + r * 0x40 + 2 * c, bsRom8(tb + k)); BS_W(s, 0x0CC1 + X + r * 0x40 + 2 * c, 0x29);",
           "why": "the command window's blank cells not written (C1/0785): 'Gato' shows through Crono's window"
         },
