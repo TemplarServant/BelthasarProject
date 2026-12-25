@@ -513,6 +513,8 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   `menu-naming-window-colour-3-vs-oracle` / `-6-` (`marle --colour N`: the same one with the window colour
   set in Config, `$2991`, on both sides: the opening, the screen and the close). These replaced the own-reference
   `field-atbsel-shot-*` / `field-atbsel-typewriter-step*` pins (CT_ATBSELSHOT is gone).
+* `field-window-colours-with-no-dump-vs-cartridge` (tools/window_colours_cmp.py): each of Config's eight windows with no ROM file
+  beside the game, against the cartridge in six places, with no read ct_assets.dat has no table for.
 * `field-atbsel-flag-*` drive the real selector (Down or not, then A) and pin the `atbselcfg:` line C2/E24C's
   confirm prints; `field-atbsel-cursor-sfx*` its row blip and the $0D76 throttle; `field-naming-*` the keyboard's
   sounds and silences. A run that ends with the screen up prints its tallies from the menu block's frame cap.

@@ -43407,6 +43407,60 @@
       ]
     },
     {
+      "name": "field-window-colours-with-no-dump-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/window_colours_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm",
+        "saves/field_re/tent_keeper_lake.state",
+        "saves/field_re/tent_keeper.lakewram",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram",
+        "saves/field_re/shop90_lake.state",
+        "saves/field_re/shop90.lakewram",
+        "saves/field_re/s439_marle_choice_lake.state",
+        "saves/field_re/s439_marle_choice.lakewram",
+        "saves/field_re/tank/tele01c.state"
+      ],
+      "expect": [
+        "window 0: load 0 byte(s), box 0 px, menu 0 frame(s), shop 0 px, naming 0 frame(s), fight 0 px differ",
+        "window 1: load 0 byte(s), box 0 px, menu 0 frame(s), shop 0 px, naming 0 frame(s), fight 0 px differ",
+        "window 2: load 0 byte(s), box 0 px, menu 0 frame(s), shop 0 px, naming 0 frame(s), fight 0 px differ",
+        "window 3: load 0 byte(s), box 0 px, menu 0 frame(s), shop 0 px, naming 0 frame(s), fight 0 px differ",
+        "window 4: load 0 byte(s), box 0 px, menu 0 frame(s), shop 0 px, naming 0 frame(s), fight 0 px differ",
+        "window 5: load 0 byte(s), box 0 px, menu 0 frame(s), shop 0 px, naming 0 frame(s), fight 0 px differ",
+        "window 6: load 0 byte(s), box 0 px, menu 0 frame(s), shop 0 px, naming 0 frame(s), fight 0 px differ",
+        "window 7: load 0 byte(s), box 0 px, menu 0 frame(s), shop 0 px, naming 0 frame(s), fight 0 px differ",
+        "window-colours: 8 window(s), 0 differ, 0 read(s) ct_assets.dat has no table for"
+      ],
+      "pin": [
+        "^window \\d: ",
+        "^window-colours: "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "each of Config's eight windows, with no ROM file beside the game, has the cartridge's colours after a save's load, in a dialogue box, the menu, a shop, the naming screen and a fight; no byte is missing from ct_assets.dat",
+      "mutations": [
+        {
+          "file": "src/field_scene.c",
+          "find": "(long)(s[BR_CONFIG_CURSOR_MEMORY] & 7) * 16 + 2;",
+          "replace": "(long)(s[BR_CONFIG_CURSOR_MEMORY] & 3) * 16 + 2;   /* MUT */",
+          "why": "the window cut to two bits: the field's row 0 is window 0-3's in windows 4-7"
+        },
+        {
+          "file": "src/field_scene.c",
+          "find": "    memcpy(s + 0x2002, src, 0x1E); }",
+          "replace": "    memcpy(s + 0x2002, src, 0x0E); }   /* MUT */",
+          "why": "the copy stopped at the window's own record: colours 8 and 12-15 stay what they were"
+        }
+      ],
+      "notes": "tools/window_colours_cmp.py; disasm/notes/textbox.md, 'Window colour schemes'. MEASURED before the fix, with the ranges of 0.38.0: windows 0-6 the same as now, window 7 `load 44 byte(s), box 5600 px` and FF/B2xx read with no table (fieldPaletteText). C0/70E9-7107 copies $1E bytes from FF/B212 + v * 16; the pack ended at FF/B28F, 16 bytes short of the last window's."
+    },
+    {
       "name": "menu-boot-loader-any-slot-vs-oracle",
       "argv": [
         "python",
@@ -61243,7 +61297,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 853 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 854 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
