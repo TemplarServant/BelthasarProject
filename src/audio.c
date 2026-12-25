@@ -15,6 +15,7 @@
 #endif
 #include "audio.h"
 #include "assets.h"
+#include "sound/keep_music.h"
 #include "sound/lockstep.h"
 #include "sound/machine.h"
 #include "sound/timing.h"
@@ -78,6 +79,7 @@ struct CtAudio {
                                      //   and the stretch a seeded state runs before the machine takes over at $0299
   SndMachine* mach;                  // the sound machine in C (sound/machine.h): the game's (CT_AUDIO_SPC=machine)
   int spc;                           // SPC_REF / SPC_MACHINE / SPC_BOTH (the lockstep: both, the game hears the reference)
+  SndKeep* keep;                     // the mod "the music keeps its voices" (sound/keep_music.h): running beside `mach`, or NULL
   int machPending;                   // the machine takes over at the vendored core's next $0299 (a seeded or loaded state)
   int   ready;
   double cycleCarry;                 // fractional APU cycles across frames; a clocked JSL's SPC time is DEBITED here
@@ -134,6 +136,7 @@ static int spcModeWanted(void) {
 }
 static int machineRuns(const CtAudio* a) { return a->spc == SPC_MACHINE && !a->machPending; }
 static void W(CtAudio* a, int k, uint8_t v) {
+  if (a->keep) SndKeepPort(a->keep, k, v);
   if (a->spc != SPC_MACHINE || a->machPending) a->apu->inPorts[k] = v;
   if (a->spc != SPC_REF) SndMachinePortWrite(a->mach, k, v);
 }
@@ -185,6 +188,7 @@ static int refRun(CtAudio* a, int cycles, int toLoop) {   // toLoop: stop at $02
   }
   return ran;
 }
+static void keepStop(CtAudio* a) { SndKeepFree(a->keep); a->keep = NULL; }   // (the machine's own sound again)
 static int tapeRoom(CtAudio* a, int cycles);   // (the cartridge's clock, below: the SPC never passes a store not yet made)
 static int apuRun(CtAudio* a, int cycles) {
   int ran;
@@ -200,6 +204,10 @@ static int apuRun(CtAudio* a, int cycles) {
       a->machPending = 0;
     }
     ran += SndMachineRun(a->mach, cycles - ran);
+    if (a->keep && !SndKeepRun(a->keep)) {              // (out of step: CtAudioSetKeepMusic starts it again)
+      fprintf(stderr, "[audio] the song's own machine lost its step at cycle %llu\n", (unsigned long long)SndMachineCycles(a->mach));
+      keepStop(a);
+    }
   } else {
     uint32_t start = a->apu->cycles;
     if (a->spc == SPC_BOTH) CtSndLockstepRunStart(a->apu);
@@ -419,6 +427,7 @@ static int g_tapeAnyVal;            // a store whose VALUE the port does not sha
 static int g_tapeBehind;             // ...the last store came late: the code is priced until the port waits again
 static int g_tapeWatch;              // CT_APUTAPE_WATCH=1: the tape is only read against -- the port keeps its own clock
 static int32_t g_tapeLast;           // ...the last store's lead
+static long g_tapeOwed;              // ...the code run free since the last store (tapeOwedRun)
 static void ldWalk(long cycles) {        // wall time passes: the raster walks and queues the background it meets
   while (cycles > 0) {
     int next = (ld.hPos < 16) ? 16 : (ld.hPos < 536) ? 536 : (ld.hPos < 1104) ? 1104 : LD_MASTER_PER_LINE;
@@ -469,8 +478,10 @@ static void ldRun(long cycles) {         // the loader's CPU spends `cycles` -- 
   // 45,592, 50 by the end, the driver's loop 10 cycles off against timer 0 from there).)
   if (g_tapeState == 1 && !g_tapePoll && !g_tapeWatch) {
     if (g_tapeBehind) { ldWalk(cycles); ld.stolen = 0; ld.irqPending = 0; }
+    else g_tapeOwed += cycles;                             // (held by the next store's cycle; with none left, tapeOwedRun's)
     return;
   }
+  if (g_tapePoll && g_tapeOwed > 0) g_tapeOwed = g_tapeOwed > cycles ? g_tapeOwed - cycles : 0;   // (code before a poll: the SPC answered meanwhile)
   while (cycles > 0) {
     if (ld.stolen > 0) { long b = ld.stolen; ld.stolen = 0; ldWalk(b); continue; }   // the background runs first (it may queue more)
     if (ld.irqPending) { ldIrqWait(); continue; }
@@ -644,7 +655,14 @@ static void tapeHold(CtAudio* a, int k, uint8_t v) {       // the SPC is level w
     g_tapeCredited += (long)(-lead / LD_APU_PER_MASTER);    // (nothing to win back: the SPC's echo was late)
     g_tapeBehind = 1;
   } else g_tapeBehind = 0;
-  g_tapeJslStored = 1;
+  g_tapeJslStored = 1; g_tapeOwed = 0;
+}
+// The code after a JSL's last store, at its exit: no store follows, so the tape holds none of its time, and it is C7's own --
+// real under the rule. Free, a song whose last echo came just short of a vblank returned before it where the cartridge's RTL is
+// past it (route leg 89's `10 48`: line 224 for the cartridge's 229; song_load_freeze.md sec. 12).
+static void tapeOwedRun(void) {
+  long c = g_tapeOwed; g_tapeOwed = 0;
+  if (c > 0 && g_tapeState == 1 && !g_tapeWatch) { g_tapePoll++; ldRun(c); g_tapePoll--; }
 }
 static void    Wc(CtAudio* a, int k, uint8_t v) {   // snes_cpuWrite -> writeBBus $2140+k
   ldCatch(a);
@@ -659,7 +677,7 @@ static void    Wc(CtAudio* a, int k, uint8_t v) {   // snes_cpuWrite -> writeBBu
 }
 static uint8_t Rc(CtAudio* a, int k)            { ldCatch(a); return R(a, k); }   // snes_cpuRead  -> readBBus
 static void ldStart(int mode, int vPos) {
-  memset(&ld, 0, sizeof ld); ld.active = 1; ld.mode = (mode >= 0 && mode <= 2) ? mode : 0;
+  memset(&ld, 0, sizeof ld); g_tapeOwed = 0; ld.active = 1; ld.mode = (mode >= 0 && mode <= 2) ? mode : 0;
   ld.vPos = (vPos >= 0 && vPos < LD_LINES_PER_FRAME) ? vPos : 12; ld.budget = 400LL * LD_MASTER_PER_LINE * LD_LINES_PER_FRAME;
 }
 // The rule's start (NMI on): the clock's origin is the SPC's progress into this frame's slice (master cycles past the
@@ -669,7 +687,7 @@ static int ldStartRule(CtAudio* a) {
   if (!CtAudioRuleOn() || a->ruleOff || a->engineMode == 2 || a->ruleNmiOff) return 0;
   long spcPos = a->cycleCarry < 0 ? (long)(-a->cycleCarry / LD_APU_PER_MASTER) : 0;   // master cycles past the vblank
   long frame = (long)LD_MASTER_PER_LINE * LD_LINES_PER_FRAME;
-  memset(&ld, 0, sizeof ld); ld.active = 1; ld.mode = a->engineMode; ld.ifast = 1; ld.nmiWait = a->ruleNmiWait; g_ldA = a;
+  memset(&ld, 0, sizeof ld); g_tapeOwed = 0; ld.active = 1; ld.mode = a->engineMode; ld.ifast = 1; ld.nmiWait = a->ruleNmiWait; g_ldA = a;
   ld.irqLine = a->ruleIrqLine;
   ld.hd = a->hdma.prog ? &a->hdma : NULL;
   ld.hdmaOverLine = (double)a->hdmaOver / 225.0;
@@ -1982,6 +2000,7 @@ static CtAudio* audioInit(const uint8_t* rom, long romLen, const CtAssets* snd, 
 
 void CtAudioFree(CtAudio* a) {
   if (!a) return;
+  keepStop(a);
   if (a->apu == g_mixApu) { mixFlushHash(); g_mixApu = NULL; }
   if (a->mach) { if (a->spc == SPC_BOTH) CtSndLockstepDetach(a->apu); SndMachineFree(a->mach); }
   if (a->apu) apu_free(a->apu);
@@ -2055,7 +2074,8 @@ void CtAudioSamples(CtAudio* a, int16_t* out, int samples) {
     for (; i < n; i++) { unsigned r = (a->fifoHead + i) % CT_AUD_FIFO; fr[i * 2] = a->fifo[r * 2]; fr[i * 2 + 1] = a->fifo[r * 2 + 1]; }
     for (; i < 534; i++) { fr[i * 2] = fr[(n - 1) * 2]; fr[i * 2 + 1] = fr[(n - 1) * 2 + 1]; }
     a->fifoHead = (a->fifoHead + n) % CT_AUD_FIFO; a->fifoLen = 0;
-  } else if (machineRuns(a)) SndMachineNewest(a->mach, fr, 534);
+  } else if (a->keep) SndKeepNewest(a->keep, fr, 534);
+  else if (machineRuns(a)) SndMachineNewest(a->mach, fr, 534);
   else dsp_getSamples(a->apu->dsp, fr, 534);
   // CT_AUDIO_PCM=<path>: the frame as played at 32040 Hz (int16 L,R), 534 samples a frame; a drained frame's 536 are read
   // down to 534 by the nearest sample, centred, so frame k of the file is output frame k (the same layout as ct.exe
@@ -2105,6 +2125,24 @@ static int instantJsl(CtAudio* a, unsigned fifoAt) {
   return 1;
 }
 void CtAudioSetInstant(CtAudio* a, int on) { if (a) a->instant = on ? 1 : 0; }
+// CT_KEEP_MUSIC_TAP=<path>: every sample of the mod's two parts and of the console's machine, int16 L,R each: 12 bytes.
+static void keepTap(void* c, const int16_t* music, const int16_t* sfx, const int16_t* con) {
+  FILE* f = (FILE*)c;
+  fwrite(music, 2, 2, f); fwrite(sfx, 2, 2, f); fwrite(con, 2, 2, f);
+}
+static void keepTapOn(CtAudio* a) {
+  static FILE* f = (FILE*)1;
+  if (f == (FILE*)1) { const char* e = getenv("CT_KEEP_MUSIC_TAP"); f = (e && *e) ? fopen(e, "wb") : NULL; }
+  if (f && a->keep) SndKeepSetTap(a->keep, keepTap, f);
+}
+void CtAudioSetKeepMusic(CtAudio* a, int on) {
+  if (!a) return;
+  if (!on) { if (a->keep) keepStop(a); return; }
+  if (a->keep || !a->ready || !machineRuns(a)) return;
+  a->keep = SndKeepNew(a->mach, machineSink, a);       // (NULL inside an upload: the next frame asks again)
+  keepTapOn(a);
+}
+struct SndKeep* CtAudioKeep(CtAudio* a) { return a ? a->keep : NULL; }
 // C7/0157's dispatch from `LDA $05` to the handler's first instruction, by the command's path (the listing at
 // CtAudioService's call).
 static long sndDispatchCost(int latch, uint8_t cmd) {
@@ -2202,6 +2240,7 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   // is C7's own -- real under the rule. Free, a JSL whose last poll ended just short of a vblank returned before it where
   // the cartridge's RTL is past it: leg 121's `70 01` at f24339, its driver's answer at line 225 h 1 and the RTL at h 400
   // on the cartridge, 110 master cycles BEFORE the vblank on the tape's clock -- the fight's stager a frame early.)
+  tapeOwedRun();                                       // (...and so is what ran since the last store)
   { const int tailPriced = 1;                          // (the tape's mode: priced as a poll's time is)
     g_tapePoll += tailPriced;
     ldRun(I_SEP + I_LDA_DP + 2 * I_SEP + 3 * I_PLX16 + I_PLP + I_PLX16 + I_PLP + 42);   // $0192 SEP / STZ $00 / REP / REP / PLY PLX PLA (16) / PLP / PLD / PLB / RTL = 304
@@ -2267,6 +2306,7 @@ int CtAudioWaitReplyNibble(CtAudio* a, int* frames) {
 // oracle's state (song, resident sets, timers) and a clocked load runs the transfer the oracle runs.
 void CtAudioSeedFromApu(CtAudio* a, const Apu* src) {
   if (!a || !src || !a->apu) return;
+  keepStop(a);
   Apu* d = a->apu; Snes* shell = d->snes; Spc* spc = d->spc; Dsp* dsp = d->dsp;
   memcpy(d, src, sizeof *d); d->snes = shell; d->spc = spc; d->dsp = dsp;
   { void* mem = spc->mem; SpcReadHandler r = spc->read; SpcWriteHandler w = spc->write; SpcIdleHandler i = spc->idle;
@@ -2280,6 +2320,7 @@ void CtAudioSeedFromApu(CtAudio* a, const Apu* src) {
   mixSnapshot(d);
 }
 #define CT_APUSTATE_MAGIC 0x50415443u   /* 'CTAP' LE */
+#define CT_KEEPSTATE_MAGIC 0x4D4B5443u  /* 'CTKM' LE */
 // The sound machine's savestate (sound/machine.h: its restore point and the host's inputs since) is "CTSM"; the
 // reference's is the vendored core's state, "CTAP". Either loads into the machine (a "CTAP" one runs to $0299 first).
 int CtAudioSaveState(CtAudio* a, const char* path) {
@@ -2289,6 +2330,13 @@ int CtAudioSaveState(CtAudio* a, const char* path) {
     if (!SndMachineSave(a->mach, &b, &n)) return 0;
     FILE* f = fopen(path, "wb");
     int ok = f && fwrite(b, 1, (size_t)n, f) == (size_t)n;
+    // With the mod "the music keeps its voices" the song's own machine follows, then its length and "CTKM".
+    uint8_t* kb = NULL; long kn = 0;
+    if (ok && a->keep && SndKeepSave(a->keep, &kb, &kn)) {
+      uint32_t tail[2] = { (uint32_t)kn, CT_KEEPSTATE_MAGIC };
+      ok = fwrite(kb, 1, (size_t)kn, f) == (size_t)kn && fwrite(tail, 4, 2, f) == 2;
+    }
+    free(kb);
     if (f) fclose(f);
     free(b);
     return ok;
@@ -2306,14 +2354,21 @@ int CtAudioLoadState(CtAudio* a, const char* path) {
   if (!a || !a->apu || !path) return 0;
   FILE* f = fopen(path, "rb");
   if (!f) return 0;
+  const int keepWas = a->keep != NULL;                 // (the mod is on: it goes on from the state)
+  keepStop(a);
   uint32_t hdr[2] = { 0, 0 }; uint8_t* buf = NULL;
   if (fread(hdr, 4, 1, f) == 1 && hdr[0] == 0x4D535443u) {   // the machine's
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
     int ok = 0;
     if (a->mach && a->spc == SPC_MACHINE && n > 0 && (buf = (uint8_t*)malloc((size_t)n)) && fread(buf, 1, (size_t)n, f) == (size_t)n) {
       audReset(a);
-      ok = SndMachineLoad(a->mach, buf, n);
-      if (ok) { a->machPending = 0; a->ready = 1; a->cycleCarry = 0.0; a->mutedFrame = 0; audReset(a); }
+      uint32_t tail[2] = { 0, 0 };                     // (the mod's part, left out where the mod is off)
+      if (n > 8) memcpy(tail, buf + n - 8, 8);
+      long kn = tail[1] == CT_KEEPSTATE_MAGIC && (long)tail[0] < n - 8 ? (long)tail[0] : -1;
+      long mn = kn >= 0 ? n - 8 - kn : n;
+      ok = SndMachineLoad(a->mach, buf, mn);
+      if (ok) { a->machPending = 0; a->ready = 1; a->cycleCarry = 0.0; a->mutedFrame = 0; audReset(a);
+                if (keepWas && kn >= 0) { a->keep = SndKeepLoad(a->mach, buf + mn, kn, machineSink, a); keepTapOn(a); } }
     }
     if (!ok) fprintf(stderr, "[loadstate] %s: a sound machine state, this SPC cannot take it\n", path);
     fclose(f); free(buf);
@@ -2406,6 +2461,12 @@ int CtAudioRunCycles(CtAudio* a, int cycles) { return a ? apuRun(a, cycles) : 0;
 // CtAudioAdvance: the SPC time of `master` CPU cycles before a post inside this frame's slice (a location load's CPU work
 // from the vblank to its first `JSL C7/0004`), run now and owed by the slice (cycleCarry), so no time is run twice.
 void CtAudioFrameOrigin(CtAudio* a, long master) { if (a && master > 0) a->cycleCarry -= (double)master * LD_APU_PER_MASTER; }
+// The rule: the CPU reads the SPC's ports where its NMI's waits leave the beam (rulePostAt, where it posts too: ldStartRule).
+void CtAudioRunToCpu(CtAudio* a) {
+  if (!a || !CtAudioRuleOn() || a->ruleOff || a->engineMode == 2 || a->ruleNmiOff) return;
+  long at = a->cycleCarry < 0 ? (long)(-a->cycleCarry / LD_APU_PER_MASTER) : 0;
+  CtAudioAdvance(a, a->rulePostAt - at);
+}
 void CtAudioAdvance(CtAudio* a, long master) {
   if (!a || master <= 0) return;
   double want = (double)master * LD_APU_PER_MASTER;

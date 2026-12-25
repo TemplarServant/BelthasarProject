@@ -86,6 +86,7 @@
 #include "tables/ct_charbase.h"
 #include "field_menu.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 #include "battle_ram.h"
 
 // The pictures of the Equip/Status screen (C2/9C29), one a frame: the draw and the frame's own steps around it pick the same.
@@ -122,10 +123,11 @@ static void fieldMenuDrawDone(FieldMain* fm, const CtMenuHost* mh) {
   if (fm->menuScreen == 0x0E) {
     // the composed list's signature, on the first frame each cursor row is drawn (the undimmed picture;
     // the hash catches the row geometry, a per-scanline scroll)
-    if (fm->selftest && fm->ldrShot != fm->ldrCur) { fm->ldrShot = fm->ldrCur;
+    const int row = fm->ldrPlus.heldRow ? fm->ldrPlus.heldRow - 1 : fm->ldrCur;
+    if (fm->selftest && fm->ldrShot != row) { fm->ldrShot = row;
       uint32_t lf = 2166136261u;
       for (size_t k = 0; k < (size_t)CAMW * CAMH * 3; k++) lf = (lf ^ fm->fb[k]) * 16777619u;
-      printf("loader: row %d drawn %dx%d fnv32=%08X\n", fm->ldrCur, CAMW, CAMH, lf); }
+      printf("loader: row %d drawn %dx%d fnv32=%08X\n", row, CAMW, CAMH, lf); }
   }
   else if (fm->menuScreen == 0) fm->menuClockKept = 0;
   else if (fm->menuScreen == 1) {
@@ -451,6 +453,55 @@ static void fieldNamingFill(const FieldMain* fm, CtFrameNaming* f) {
   f->prompt = fm->nmMsgShow;
 }
 
+// The load list's "Erase old save? Yes / No" ($68 = 3). Controller 2's Select + Start alone (C2/E61B `LDA $0420 / CMP #30`: held,
+// no edge) with the cursor on a save opens it (C2/E891, the hand on Yes), before the list reads its own pad; controller 1
+// answers (C2/E705). 1 = the list does not run in this frame. boot_loader.md sec. 5.
+// The one-controller option (a mod, settings.h eraseOnePad): Select + Start alone for 60 frames, both pressed on this list, the
+// cursor on a save. Another button stops the count until both are up again. 1 = ask now.
+static int fieldLoaderOnePad(FieldMain* fm) {
+  const uint16_t chord = PAD_SEL | PAD_ST, held = fm->padSerial & 0xFFF;
+  if (held & ~chord) fm->ldrHoldArm = 0;
+  else if (!held) fm->ldrHoldArm = 1;
+  if (held != chord || !fm->ldrHoldArm || fm->ldrCur >= CT_MENU_SAVE_SLOTS) { fm->ldrHold = 0; return 0; }
+  if (++fm->ldrHold < 60) return 0;
+  fm->ldrHold = fm->ldrHoldArm = 0;
+  return 1;
+}
+static uint8_t ldrBefore[CT_SRAM_BYTES];                   // the battery as it was before a Yes: what the picture still shows
+static int fieldLoaderAsk(FieldMain* fm, int up, int down, int aNew, int bNew) {
+  if (fm->ldrAskEnd == 1) {                                // the frame after a Yes: C2/E906's yield is over
+    fm->ldrAskEnd = 2; fm->ldrAsk = 0;                     // its rows (C2/E90C); the summary is the list's own next frame's
+    fieldMenuSfx(fm->s7, 0x00);                            // C2/E73A
+    return 1;
+  }
+  fm->ldrAskEnd = 0;
+  if (!fm->ldrAsk) {
+    const int onePad = CtSettingsGet()->eraseOnePad && fieldLoaderOnePad(fm);
+    if (!onePad && (fm->s7[MR_PAD2_HELD + 1] != 0x30 || fm->ldrCur >= CT_MENU_SAVE_SLOTS)) return 0;
+    fieldMenuSfx(fm->s7, 0x00);                            // C2/E62C
+    fm->ldrAsk = onePad ? 5 : 4;
+    return 1;
+  }
+  const int first = fm->s7[MR_NAV_SUBSTATE_SEEN] != 3, was = fm->ldrAsk;
+  fm->s7[MR_NAV_SUBSTATE_SEEN] = 3;
+  if (up || down) fm->ldrAsk = CtMenuLoaderNeighbour(was, down ? 2 : 3);   // C2/E9E5: the lowest bit of $F5
+  if (first || !(aNew || bNew)) {
+    if (fm->ldrAsk != was) fieldMenuSfx(fm->s7, 0x00);     // C2/E715
+    return 1;
+  }
+  const int yes = aNew && fm->ldrAsk == 4;                 // C2/E70B BMI: A first, then B, which is No (C2/E719)
+  if (!yes) { fm->ldrAsk = 0; fieldMenuSfx(fm->s7, 0x00); return 1; }   // C2/E73A
+  memcpy(ldrBefore, fieldSram(), sizeof ldrBefore);
+  if (CtMenuLoaderErase(fieldSram(), CT_SRAM_BYTES, fm->ldrCur)) {
+    CtMenuHost lh; fieldLoaderHost(&lh);
+    if (!CtMenuLoaderOccupancy(&lh, NULL)) fm->s7[MR_NAV_NODE + 6 * 3] = CT_LOADER_X_NEW;   // C2/E8DE, with the mark's 0
+    fieldSramStore();                                      // (the battery)
+    fm->ldrAskEnd = 1;                                     // C2/E906: this frame's picture is still the prompt's
+    if (fm->selftest) printf("loader: save %d erased (C2/E8B7)\n", fm->ldrCur);
+  }
+  return 1;
+}
+
 // fieldMenuShellFrame's draw of the open screen: the load list, the selector, the shop, the ribbon, Equip/Status,
 // Item, Tech, Config, Exchange, Form, Save and the placeholders, over the host mh the frame set up. It reads and draws:
 // what a frame of the menu leaves for the next one is fieldMenuDrawBegin's and fieldMenuDrawDone's.
@@ -459,7 +510,8 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld
     CtMenuHost lh2; fieldLoaderHost(&lh2);
     memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
     CtFrameSaveMenu f;
-    CtMenuLoaderFill(&lh2, fm->ldrCur, &f);
+    if (fm->ldrAskEnd == 1) lh2.sram = ldrBefore; else if (fm->ldrAskEnd == 2) lh2.sramPanel = ldrBefore;
+    CtMenuLoaderFill(&lh2, fm->ldrCur, fm->ldrAsk, &fm->ldrPlus, &f);
     CtMenuDrawLoader(&lh2, fm->fb, &f);
   } else
   if (fm->menuScreen == 0x0D) {                                    // screen $0D: the selector ($68 = 2, and C2/83CA's
@@ -623,6 +675,97 @@ static int menuArrowCell(const FieldMain* fm, int uHeld, int dHeld, int cell) {
   return cell;
 }
 
+// A on the list or on New Game +'s question (C2/E647, C2/E6C5): it takes `row`, $54 as the frame's own direction left it --
+// whatever the slot holds, for C2/E743, which walks the hand off an empty row, has not run and FF/FAA3 checks nothing: an
+// erased save, one cut short as it was written, the bytes of a slot never used. `was` is the row still lit. boot_loader.md sec. 5.
+static void fieldLoaderPick(FieldMain* fm, const CtMenuHost* lh, int was, int row) {
+  CtMenuLoaderPlus* p = &fm->ldrPlus;
+  fm->ldrCur = row;
+  fieldMenuSfx(fm->s7, 0x00);                          // E647 / E6C5 JSR C2/EAC2
+  if (fm->ldrCur < CT_MENU_SAVE_SLOTS) {               // E64C / E6CA `CMP #03 / BCC` -> a save slot
+    fm->s7[MR_SAVE_SLOT_LAST] = (uint8_t)fm->ldrCur;   // E652/E654, E6D3/E6D5 STA $79 / STA $0414
+    if (p->ask) {                                      // E6D8 JSL $FF:FAED, over the wipe E65D has done
+      CtMenuSaveLoadPlus(fieldSaveRepairPlus(fm->ldrCur), CT_SRAM_BYTES, fm->ldrCur, fm->s7, lh->rom, lh->romLen,
+                         ctCharBase, (long)sizeof ctCharBase);   // (the repair: not the ROM's, save_repair.h)
+      fm->s7[MR_FIELD_LOCATION] = 0; fm->s7[MR_FIELD_LOCATION + 1] = 0;              // (as New Game's, below)
+      fm->ldrPendSlot = -1;
+      if (fm->selftest) printf("loader: NEW GAME + from slot %d (FF/FAED), $7F01CF=%02X\n", fm->ldrCur, fm->glb[B7_NEW_GAME_PLUS]);
+    } else {
+      int n = CtMenuSaveLoad(fieldSram(), CT_SRAM_BYTES, fm->ldrCur, fm->s7);   // E657 JSL $FF:FAA3
+      if (n) fieldSaveRepair(fm->ldrCur, fm->s7);      // (not the ROM's: save_repair.h)
+      fm->ldrPendSlot = fm->ldrCur;
+      if (fm->selftest) printf("loader: LOAD slot %d -> %d bytes unpacked (FF/FAA3), loc=%03X\n",
+                               fm->ldrCur, n, fm->s7[MR_FIELD_LOCATION] | (fm->s7[MR_FIELD_LOCATION + 1] << 8));
+    }
+  } else {                                             // the New Game row
+    if (!p->ask) {                                     // (E6D0 JMP C2/E683: the question comes after E65D)
+      CtMenuNewGameWipe(fm->s7, ctCharBase, (long)sizeof ctCharBase);   // E65D JSR C2/956E
+      fm->glb[0x61] = 1;                               // E660 LDA #01 / STA $7F0061
+      // E666 `LDA $30:7FE1 / STA $299E` -- the snapshot half of the playthrough counter (FF/FA6F compares
+      // it). The blank-cart route (C2/8000's short circuit) does not take it; it zeroes $30:7FE1/7FE2.
+      fm->s7[MR_FILE_ID] = fieldSram()[0x1FE1];        // E666/E66A
+      if (CtMenuLoaderPlusOn(lh) && fm->s7[MR_NAV_NODE + 6 * 3] == CT_LOADER_X_PLUS) {
+        p->leftRow = 1 + was;
+        p->ask = 1;                                    // E66D-E680: New Game + asks for its save (C2/E841, INC $68)
+        if (fm->selftest) printf("loader: New Game + asks for its save\n");
+        return;
+      }
+    }
+    unsigned char occ[4];
+    CtMenuLoaderOccupancy(lh, occ);
+    int empty = 0;
+    while (empty < CT_MENU_SAVE_SLOTS && occ[empty]) empty++;
+    fm->s7[MR_SAVE_SLOT_LAST] = (uint8_t)(empty < CT_MENU_SAVE_SLOTS ? empty : 0);   // E683-E691: the first empty slot
+    fm->s7[MR_FIELD_LOCATION] = 0; fm->s7[MR_FIELD_LOCATION + 1] = 0;                // the reboot re-enters scene 0 (a wipe does not clear
+    fm->ldrPendSlot = -1;                                                            //   $0100, C0/0066's X)
+    if (fm->selftest) printf("loader: NEW GAME (C2/E65D) -> $7F0061=1, $299E=%02X (snapshot of $30:7FE1), reboot\n",
+                             fm->s7[MR_FILE_ID]);
+  }
+  p->heldRow = 1 + was;
+  fieldLoaderStereo(fm->s7);                           // E694
+  fm->menuCloseReq = 1; fm->ldrFadeF = 1;              // JMP C2/8320: `LDA #FF / JSR C2/8255` (every task), C2/834D,
+}                                                      //   C2/83CA -2 a frame from the A frame, then C2/832F
+
+// Screen $0E, the boot's load list (C2/E61B, substate 1) and New Game +'s question over it (C2/E6AE, substate 2). `dir1` is
+// the direction C2/E9E5 takes (0 Right, 1 Left, 2 Down, 3 Up, -1 none), `nav` all of $F5 (its copy $5A). new_game_plus.md.
+static void fieldLoaderInput(FieldMain* fm, int dir1, int nav, int aNew, int bNew) {
+  CtMenuLoaderPlus* p = &fm->ldrPlus;
+  CtMenuHost lh; fieldLoaderHost(&lh);
+  const int substate = p->ask ? 2 : 1;
+  p->leftRow = p->heldRow = 0;
+  if (!p->ask && fieldLoaderAsk(fm, dir1 == 3, dir1 == 2, aNew, bNew)) return;   // "Erase old save?", substate 3
+  if (fm->s7[MR_NAV_SUBSTATE_SEEN] != substate) aNew = bNew = 0;       // C2/E984: a press is dropped on the substate's first call
+  fm->s7[MR_NAV_SUBSTATE_SEEN] = (uint8_t)substate;
+  if (p->ask && bNew) {                                // C2/E6DF: back to the list, on "New Game +" still
+    fieldMenuSfx(fm->s7, 0x00);
+    p->leftRow = 1 + fm->ldrCur;
+    p->ask = 0; fm->ldrCur = 3;                        // E6E2 DEC $68 / E6E4 DEC $0D4C / E6E7
+    if (fm->selftest) printf("loader: New Game + question left\n");
+    return;
+  }
+  // C2/E61B: Up/Down move the cursor over the four rows and C2/E743 settles it onto the next non-empty one, the same press
+  // (on the question's first call with no press: the top row is off). The list has no B arm (C2/E635/E638 test A alone).
+  int was = fm->ldrCur;                                //   E9E7 `STA $81` snapshots the row first
+  int moved = dir1 >= 2 ? CtMenuLoaderNeighbour(was, dir1) : was;
+  if (aNew) {                                          // C2/E638 BMI, C2/E6B4 BMI: A, before C2/E743
+    fieldLoaderPick(fm, &lh, was, moved);
+    return;
+  }
+  fm->ldrCur = CtMenuLoaderStep(&lh, moved, nav & 8, p->ask);          // $005A bit3 = the press was Up
+  if (fm->ldrCur == 3 && (nav & 3) && CtMenuLoaderPlusOn(&lh)) {       // C2/E75D-E777: Left or Right on the top row
+    fm->s7[MR_NAV_NODE + 6 * 3] ^= CT_LOADER_X_NEW ^ CT_LOADER_X_PLUS;
+    fieldMenuSfx(fm->s7, 0x00);
+    if (fm->selftest) printf("loader: top row side %02X\n", fm->s7[MR_NAV_NODE + 6 * 3]);
+  }
+  if (p->ask) fm->s7[MR_ERA_WIDTH] = 0;                // C2/D39C jumps over the era with A still 16 bits wide: D410's STZ $25
+                                                       //   clears $26 too, and the era drawn last shows no more
+  else CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);   // C2/E7AC JSR C2/D36C: the new row's summary
+  if (fm->ldrCur != was) {
+    fieldMenuSfx(fm->s7, 0x00);                        // C2/E641, C2/E6BD CMP $54 / BEQ -> silent
+    if (fm->selftest) printf("loader: %s row %d -> %d\n", nav & 8 ? "Up" : "Down", was, fm->ldrCur);
+  }
+}
+
 // the menu's input: the ribbon and every screen's cursor. Moved out of fieldMenuShellFrame unchanged (D8).
 void fieldMenuInput(FieldMain* fm) {
   {                                                    // ribbon input. L/R move the cursor
@@ -728,45 +871,8 @@ void fieldMenuInput(FieldMain* fm) {
         if (fm->menuScreen >= 1 && fm->menuScreen <= 4) menuSfx(fm->s7, 0x00, "screen-open");
       fm->menuEnterFirst = 1;
     } else
-    if (fm->menuScreen == 0x0E) {                          // ---- Screen $0E (C2/E60B): the load list, substate 1
-      int aE = aNew, uE = uHeld && !fm->prevUBtn, dE = dHeld && !fm->prevDBtn;
-      if (fm->s7[MR_NAV_SUBSTATE_SEEN] != 1) aE = 0;                     // C2/E984: A dropped on the substate's first call
-      fm->s7[MR_NAV_SUBSTATE_SEEN] = 1;
-      CtMenuHost lh; fieldLoaderHost(&lh);
-      // C2/E61B: Up/Down move the cursor over the four rows and C2/E743 settles it onto the next non-empty one;
-      // A confirms. There is no B arm (the dispatch has only `BMI` for A -- C2/E635/E638).
-      if (uE || dE) {                                  // the move of C2/E9E5, then the settle of C2/E743, the same press;
-        int was = fm->ldrCur;                              //   E9E7 `STA $81` snapshots the row first
-        int moved = CtMenuLoaderNeighbour(fm->ldrCur, uE ? 3 : 2);   // dir 3 = Up, 2 = Down
-        fm->ldrCur = CtMenuLoaderStep(&lh, moved, uE);     // $005A bit3 = the press was Up
-        CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);      // C2/E7AC JSR C2/D36C: the new row's summary
-        if (fm->ldrCur != was) fieldMenuSfx(fm->s7, 0x00);     // C2/E641 CMP $54 / BEQ -> silent
-        if (fm->selftest) printf("loader: %s row %d -> %d\n", uE ? "Up" : "Down", was, fm->ldrCur);
-      }
-      if (aE) {                                        // A -- C2/E638 BMI -> C2/E647
-        fieldMenuSfx(fm->s7, 0x00);                        // E647 JSR C2/EAC2
-        if (fm->ldrCur < CT_MENU_SAVE_SLOTS) {             // E64C `CMP #03 / BCC` -> a save slot
-          fm->s7[MR_SAVE_SLOT_LAST] = (uint8_t)fm->ldrCur;                // E652/E654 STA $79 / STA $0414
-          int n = CtMenuSaveLoad(fieldSram(), CT_SRAM_BYTES, fm->ldrCur, fm->s7);   // E657 JSL $FF:FAA3
-          if (n) fieldSaveRepair(fm->s7);              // (not the ROM's: save_repair.h)
-          fieldLoaderStereo(fm->s7);                       // E65B BRA -> E694
-          fm->ldrPendSlot = fm->ldrCur;
-          if (fm->selftest) printf("loader: LOAD slot %d -> %d bytes unpacked (FF/FAA3), loc=%03X\n",
-                               fm->ldrCur, n, fm->s7[MR_FIELD_LOCATION] | (fm->s7[MR_FIELD_LOCATION + 1] << 8));
-        } else {                                       // E65D: the New Game row
-          CtMenuNewGameWipe(fm->s7, ctCharBase, (long)sizeof ctCharBase);   // E65D JSR C2/956E
-          fm->glb[0x61] = 1;                               // E660 LDA #01 / STA $7F0061
-          // E666 `LDA $30:7FE1 / STA $299E` -- the snapshot half of the playthrough counter (FF/FA6F compares
-          // it). The blank-cart route (C2/8000's short circuit) does not take it; it zeroes $30:7FE1/7FE2.
-          fm->s7[MR_FILE_ID] = fieldSram()[0x1FE1];            // E666/E66A
-          fieldLoaderStereo(fm->s7);                       // E683 -> E694 (the cheat arm E673 is not ported)
-          fm->s7[MR_FIELD_LOCATION] = 0; fm->s7[MR_FIELD_LOCATION + 1] = 0;              // the reboot re-enters scene 0 (a wipe does not clear
-          fm->ldrPendSlot = -1;                            //   $0100, C0/0066's X)
-          if (fm->selftest) printf("loader: NEW GAME (C2/E65D) -> $7F0061=1, $299E=%02X (snapshot of $30:7FE1), reboot\n",
-                               fm->s7[MR_FILE_ID]);
-        }
-        fm->menuCloseReq = 1; fm->ldrFadeF = 1;                    // JMP C2/8320: `LDA #FF / JSR C2/8255` (every task), C2/834D,
-      }                                                //   C2/83CA -2 a frame from the A frame, then C2/832F
+    if (fm->menuScreen == 0x0E) {                          // ---- Screen $0E (C2/E60B): the load list, substate 1,
+      fieldLoaderInput(fm, dir1, dirNav, aNew, bNew);      //   and New Game +'s question, substate 2
     } else
     if (fm->menuScreen == 0x0D) {                          // ---- Screen $0D (C2/E1E3): the selector, the naming
       int aE = aNew, bE = bNew;
@@ -1002,13 +1108,13 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
     // The 21-cell machine (disasm/notes/menu2_config_toggles.md): the cursor mover C2/E9E2 walks the
     // nav graph FF/B5A0 (live at $7E:9380), the per-cell handlers off the C2/BFFF table change
     // $0D86..$0D91, and B packs them into $2990-92 on the way out (C2/BF67 -> C2/934F), so a setting
-    // is in save record 0 once the player leaves. B is the only exit; X/L/R/Select/Start do nothing.
+    // is in save record 0 once the player leaves. B is the only exit; X/L/R/Select do nothing.
     { CtMenuConfigIO cio; memset(&cio, 0, sizeof cio);
       cio.a = aNew; cio.b = bNew;
       cio.dir = (rHeld && !fm->prevRBtn) ? 0 : (lHeld && !fm->prevLBtn) ? 1     // C2/E9F4's own scan order,
               : (dHeld && !fm->prevDBtn) ? 2 : (uHeld && !fm->prevUBtn) ? 3 : -1;  // Right, Left, Down, Up
-      cio.start = 0;                                 // the button editor's restore-defaults (C2/C188)
-                                                     // is on START, which Belthasar does not bind
+      cio.start = fm->s7[MR_PAD_NEW] & 0x01;             // C2/C186 LDA $F0 / BIT #01: the button itself, new; the
+                                                     // editor (substate 2) alone looks at it
       fm->menuCfgFresh = 0;
       int cfgBack = CtMenuConfigFrame(fm->s7, &fm->menuCfgCur, &fm->menuCfgSub, &cio);
       if (cio.winLoad) fm->menuWinColour = fm->s7[MR_CFG_WORK + 6] & 7;   // C2/C13D -> C2/C511 on cell 6's edit
@@ -2045,8 +2151,8 @@ void fieldMenuSaveInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
         printf("menusfx-menu: save-jingle -> cmd=%02X id=%02X pan=%02X posted, $0D76=%d (C2/CF37)\n",
                jc, ji, jp, jt);
       // Then the save: C2/CF4A `LDX $79 / LDA #FF / STA $0D49,X` marks the slot occupied and C2/CF51
-      // `JSL $FF:F9FB` packs it into SRAM. The port's slot list reads occupancy back through the
-      // signature (the FF/F9C4 gate C2/D171 uses), so the $0D49 mark is not needed.
+      // `JSL $FF:F9FB` packs it into SRAM. The port's slot list reads occupancy back through FF/F9C4's
+      // test (C2/D171's), so the $0D49 mark is not needed.
       memcpy(fm->menuSaveShowSram, fieldSram(), sizeof fm->menuSaveShowSram);   // the picture before the write
       fm->menuSaveRowsHold = 2; fm->menuSavePanelHold = 3;
       int ok = CtMenuSaveWrite(fieldSram(), CT_SRAM_BYTES, fm->menuSaveCur,

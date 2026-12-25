@@ -46,7 +46,9 @@ def port224(lw, k, phase, ini):
                CT_SHOTS=os.path.join(t.OUT, 'pf'), CT_SHOTS_AT=str(k), CT_SHOTS_EXIT='1',
                CT_DUMPWRAM=os.path.join(t.OUT, 'pf%d.wram' % k), CT_DUMPWRAM_AT=str(k),
                CT_SEED_VRAM=lw[:-len('.lakewram')] + '.raw.vram',
-               CT_SETTINGS=ini, CT_OVERLAY_SHOT='1')   # CT_OVERLAY_SHOT: the interactive flag headless
+               CT_SRAM=os.path.join(t.OUT, '_fill.srm'), CT_SRAM_FRESH='1',   # (an interactive run: not the player's battery)
+               CT_SETTINGS=ini,                         # CT_OVERLAY_SHOT: the interactive flag headless; its own picture's
+               CT_OVERLAY_SHOT=os.path.join(t.OUT, '_fill.bmp') + '@%d:9' % (k + 1000))   # frame is past the run's end
     subprocess.run([t.FIELD, '--assets', 'ct_assets.dat', '--scene', '254', '--loadwram', lw,
                     '--walkscript', t.walk(k + 4, phase)], cwd=t.ROOT, env=env, capture_output=True)
     d = open(os.path.join(t.OUT, 'pf_f%d.raw' % k), 'rb').read()

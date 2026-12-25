@@ -131,6 +131,24 @@ python tools/regress.py --only field-stairs-run-three-flights
 python tools/regress.py --mutate field-stairs-run-three-flights
 ```
 
+## 7. A state cut inside the ramp (2026-12-24)
+
+A state cut between 284D and 2866 holds the fact in the CPU's PC alone. A WRAM seed (`--loadwram`) has no PC: the port
+started its main loop at once, at the seed's brightness, without the ramp's frames of the scheduler and of FD/E39C.
+`CT_SEED_LOADFADE=1` makes it go on with the ramp. The criterion is the state's: `$0119` in 01..0E, `$0100` < 1F0, and the
+cartridge's first frame from it stores `$0119` at C0:284F (tools/playthrough.py `seed_in_load_fade`). A script's slow fade
+(a step every 9 or 10 frames) passes through the same values and is not the ramp; there the key would be wrong.
+
+Of the 63 seed files the suite gives the port two are inside, and the checks on them had pinned the result as the port's:
+
+| seed | what was read as the port's | with the ramp |
+|---|---|---|
+| `blackbird_re/ff23_story_f18` (`$0119` = 01) | the stage 3 frames early, the colour cycles a step behind (730 px) | sequence_table.md sec. 14 |
+| `lavos_re/l1df_lost` (`$0119` = 02) | everything 104 frames late | request, ack, 1F7, 1DC on the cartridge's f258 / f1993 / f2189 / f3138 |
+
+`tools/seed_fade_check.py` (check `seeds-inside-the-load-fade-say-so`) fails on a check that gives the port such a seed and
+does not say so; a tool that carries its seeds itself asks with `playthrough.load_fade_env(state)`.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference

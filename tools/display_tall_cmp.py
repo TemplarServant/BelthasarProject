@@ -55,6 +55,7 @@ Prints, per case:
 import os, struct, subprocess, sys, tempfile
 import numpy as np
 from ctlib import newgame_names
+import playthrough
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'build', 'Belthasar.exe')
@@ -93,10 +94,10 @@ FIGHT_CASES = {'fight': 400, 'fight-flare': 918, 'fight-flare-column': 940}   # 
 
 
 # The stages (R6): entry 3's story run (the Blackbird over the ocean: saves/blackbird_re/ff23_story_f18.*, from its recipe),
-# frame 200 -- the sky, the planet and the sea past the screen's top and bottom, against CT_TALL_NOSTAGE's black bands.
+# frame 204 (the cartridge's f205) -- the sky, the planet and the sea past the screen's top and bottom, against CT_TALL_NOSTAGE's black bands.
 STAGE_SEED = 'saves/blackbird_re/ff23_story_f18'
-STAGE_CASES = {'stage': 200, 'gate': 2900}
-# ...and the gate warp (R6): the Telepod's warp of field-scene8-gate-warp-flow at f2900 -- the tunnel's layer and its
+STAGE_CASES = {'stage': 204, 'gate': 2899}
+# ...and the gate warp (R6): the Telepod's warp of field-scene8-gate-warp-flow at f2899 (f2900 before the op jumped in its own visit) -- the tunnel's layer and its
 # sub-screen sprite texture past the top and bottom (the sides take it too).
 GATE_FLAGS = 'saves/field_re/telepod_entry09.flags'
 
@@ -108,7 +109,7 @@ def stage_run(case):
                 {'CT_NOPACE': '1', 'TB_AUTOADV': '1', 'CT_CALLFN': '11:1:2:100', 'CT_POKEWRAM': newgame_names.POKE},
                 [GATE_FLAGS])
     return (['--scene', '107', '--loadwram', STAGE_SEED + '.lakewram', '--walkscript', 'n:1200'],
-            {'CT_SEED_VRAM': STAGE_SEED + '.state', 'CT_NOPACE': '1'}, [STAGE_SEED + '.lakewram', STAGE_SEED + '.state'])
+            dict(playthrough.load_fade_env(STAGE_SEED + '.state'), CT_SEED_VRAM=STAGE_SEED + '.state', CT_NOPACE='1'), [STAGE_SEED + '.lakewram', STAGE_SEED + '.state'])
 
 
 # The title (R6): a fresh boot's title sequence at f450, the pendulum's rod going on past the screen's top (mode 7's plane;

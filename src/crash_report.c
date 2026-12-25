@@ -106,6 +106,14 @@ static void reportTail(void) {
   say("Please attach this file (%s) to your report; keep %s for when you are asked for it.\n", CRASH_TXT, CRASH_STATE);
 }
 
+void CtCrashStop(const char* what) {
+  if (!g_installed) return;
+  openReport();
+  reportHead(what);
+  say("Please attach this file (%s) to your report.\n", CRASH_TXT);
+  closeReport();
+}
+
 #ifdef _WIN32
 
 typedef BOOL (WINAPI *MiniDumpWriteDumpFn)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION,

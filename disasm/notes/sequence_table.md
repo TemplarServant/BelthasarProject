@@ -2559,7 +2559,14 @@ overlay RNG `$039B` aside), the markers on the same frames. The story run: `FF 2
 **The picture (stage 2, seq_picture.md sec. 9)**: native for `FF 2B` and `FF 2E` since 2026-10-17, exact NMI for NMI
 (`ending-ff2b-picture-native-vs-oracle`, `ending-ff2e-picture-native-vs-oracle`) and drawn in play (FF 2E two frames early from
 the song's second marker); entries 10 and 15 graded from the FF 2B / FF 2E hand-offs with the op's operand changed in the script
-(seq_picture.md sec. 9, which also has `glb[$6E]`'s derivation; 8A01's `$038C = 01` and 8AF5's measured there). **Open
+(seq_picture.md sec. 9, which also has `glb[$6E]`'s derivation; 8A01's `$038C = 01` and 8AF5's measured there). 
+**Where a script reads the song's marker (2026-12-24).** `F5` (C3/0C2A) reads `$2142` in the main loop, which starts after the
+stage's NMI has waited out the pad latch: the beam stands at line 228 (measured h ~190), about 205 SPC cycles into the frame's
+slice, where the CPU posts too. The port read the port at the slice's head. A marker the driver writes in between came a frame
+late, and one picture's fade or one record's start with it (`FF 2B`'s fireworks from f3483 of 02D). audio.c `CtAudioRunToCpu` runs the SPC up to there, owed by the slice. The stages still open one frame after the op's
+own (d = -1 beside the cartridge through 02D and 056, and 058 after it), the picture the same: time only.
+
+**Open
 questions.** No natural drive reaches entries 10 / 15 yet (the oracle walked `glb[$6D]` bit 7's branch from the core to the fair).
 
 ---
@@ -2590,11 +2597,42 @@ in the same frame: the field clears both IPs), world 1F6, loc 1DD f1029. Native 
 the reboot into 1F6, whose world script needed two more natives (C2/7B5A: C6:FDF0's packet 3 into $7F:9000; C2/7B9F:
 C6:FEA0's packet 18 into $7E:C600, both through C3/0557), and 1DD at f1010 (the cartridge f1011).
 
-**The picture is native too (2026-10-17, seq_picture.md sec. 5)**: exact NMI for NMI; in play 6 frames early and the colour
-cycles below one step behind. **Open.** A real capture at the Blackbird would grade the context too (the song playing, the party). Since 2026-10-15 the
-grade also takes palette records 0 and 1 ($0520-$0537, the moon's light chain's): exact. Records 2-11 -- the field's own
-colour cycles, which FD/E39C keeps running -- are one step behind the cartridge's in the port from the first frame on (one
-service fewer before the first NMI; not yet located): the picture's, open.
+**The picture is native too (2026-10-17, seq_picture.md sec. 5)**: exact NMI for NMI, and in play too (2026-12-24, below). A real capture at the Blackbird would grade the context too (the song playing, the party). Since 2026-10-15 the
+grade also takes palette records 0 and 1 ($0520-$0537, the moon's light chain's): exact.
+
+**In play, frame for frame (2026-12-24).** The stage "some frames early" and records 2-11 (the field's own colour cycles, which
+FD/E39C keeps running) "one step behind" were the seed's, not the port's: ff23_story_f18 is cut inside the load's ramp C0/2848,
+and a WRAM seed started past it (field_load_fade_in.md sec. 7). With the ramp (`CT_SEED_LOADFADE=1`), from that state:
+
+| | cartridge | port |
+|---|---|---|
+| `$0119` 02, 03, 04 (the ramp) | f0-f2 | f0-f2 |
+| 1F6 staged; `$0119` 03, 02, 01, 00 (C0/3FBB) | f3; f4-f7 | f3; f4-f7 |
+| `$0384` = 23 | f8 | f9 |
+| 1DD | f1010 | f1010 |
+
+Every picture f9-f1012 is the cartridge's at port -1 (1,004 of 1,004). `$0384` is a frame apart because the
+cartridge stores it at the jump (C3/0038) and the port opens the stage at the head of its next field frame, counting the 17 black
+frames from the jump; both screens are black then. That is the `opening at f9` of the port's log.
+**Picture f608, the frame after the END (2026-12-25).** It read as 12,818 pixels at brightness 1 on lines 133-223 against the
+port's black. The cartridge is black there; the photograph was wrong. On the rule's cartridge (`--cputrace`, CPUTRACE_BEAM=1):
+
+| | site | line |
+|---|---|---|
+| the last picture's `$2100 = 01` | C3/090A | 225 (vblank) |
+| `$2100 = 80` | $7E:3035, C0/0B55 | 228 (vblank) |
+| `$2100 = 8F` | C2/0021 | 229 (vblank) |
+| `$420B = 80`, 540,028 cycles | C2/26D0 | 3, ending on line 134 of the next picture |
+
+No write reaches `$2100` during a picture. The harness runs a frame up to its vblank, but that one DMA crosses the vblank and
+line 0, so call 608 stops at line 134 of the next picture (`CT_ORACLE_RUNFRAME_TRACE=1`: `call 608 ran frames 9401-9402 (to V=134)`).
+The PPU core keeps two field buffers, and the photograph took the one being drawn: 133 new black lines over f607's, two
+pictures old. snes_setPixels (snes/snes_other.c) now takes the last whole picture when a run stops past the vblank. No frame
+is lost: call 609 stops at the next vblank, and the lag is the same before and after.
+Line 0 counts too: (0,0) clears inVblank and swaps the field at once (snes.c, ppu_handleFrameStart). Measured with that DMA cut
+short in gdb by 22,080 bytes, so that call 608 stops on line 0: the field's own buffer is f607's picture whole (0 px apart),
+the other field's is the black picture that ran under the DMA. (No state here stops on line 0 by itself.)
+The change moves pictures alone, so the route's cached states are taken over it: tools/playthrough.py PICTURE_ONLY.
 
 ## 15. ENTRY 4 (`FF 24`, scene 301: the Tyranno Lair, Lavos falls) -- stage 1 (2026-10-15)
 
@@ -2674,7 +2712,7 @@ ever executed. The real ones are `FF 07` (scene 476) and `FF 26` (scene 432, loc
 it is the object's loop -- so `ct.py script` (which stops at the RETURN) does not show where these sites are; tools'
 iter_ops from the RETURN + 1 does.
 
-**Where the story calls it.** No script and no exit leads to loc 1DC; the lost final battle does, through world 1F7 (DERIVED 2026-12-17). Loc 1DF (the Lavos Core, scene 479, script 298) obj0 fn0: `4A 21 2A 7E 01` ($2A21 = 01), `D8 93 E0` (the fight; its flags set `$2A1F` bit 5, so C0/0298 takes C0/0304 on a loss instead of the game over), `48 EC 01 7F 06` (loc[6] := `$7F01EC`, the outcome), `12 06 00 00 14`: a win (0) waits, fades and leaves by `DF 52 02` (FF 9F first with glb[168] bit 7); a loss fades, posts sound 0D, sets glb[241] bit 2 and leaves by `DF F7 03` -- world 1F7 (writer C0:3B89). World 1F7's object script then ends with op 05, C2/1100, whose 7-byte record names loc 1DC tile (7,7) (`STA $0100` at C2/1138, writer C2:113B). MEASURED under the rule from saves/lavos_re/l1df_lost.state (recipe lg_lavos_1df_lost: Jackie's ch27 at 479, the party at 1 HP, no input): `$0117` = 21 f258, `$7F01EC` = 01 f1597, ack f1993, 1F7 f2189, 1DC f3138; the port is on those spans (lavos-lost-final-battle-reaches-1dc-in-the-port). The 1DC arm below then reads glb[170] bit 5: Its obj1 loop (0x0017..):
+**Where the story calls it.** No script and no exit leads to loc 1DC; the lost final battle does, through world 1F7 (DERIVED 2026-12-17). Loc 1DF (the Lavos Core, scene 479, script 298) obj0 fn0: `4A 21 2A 7E 01` ($2A21 = 01), `D8 93 E0` (the fight; its flags set `$2A1F` bit 5, so C0/0298 takes C0/0304 on a loss instead of the game over), `48 EC 01 7F 06` (loc[6] := `$7F01EC`, the outcome), `12 06 00 00 14`: a win (0) waits, fades and leaves by `DF 52 02` (FF 9F first with glb[168] bit 7); a loss fades, posts sound 0D, sets glb[241] bit 2 and leaves by `DF F7 03` -- world 1F7 (writer C0:3B89). World 1F7's object script then ends with op 05, C2/1100, whose 7-byte record names loc 1DC tile (7,7) (`STA $0100` at C2/1138, writer C2:113B). MEASURED under the rule from saves/lavos_re/l1df_lost.state (recipe lg_lavos_1df_lost: Jackie's ch27 at 479, the party at 1 HP, no input): `$0117` = 21 f258, `$7F01EC` = 01 f1597, ack f1993, 1F7 f2189, 1DC f3138; the port has the same four frames (lavos-lost-final-battle-reaches-1dc-in-the-port; until 2026-12-24 its seed, cut inside C0/2848's ramp, started past it and they came 104 frames later). The fight's pictures against the cartridge, from the room reached by play: field_tile_ids.md sec. 4. The 1DC arm below then reads glb[170] bit 5: Its obj1 loop (0x0017..):
 `16 AA 20 06 69` (glb[170] & 20): clear -- lines 56/57, `65 05 AA` (the bit set), `CHANGELOC 1F0`; set -- the operator's and the
 director's lines (58-65), `66 05 AA` (cleared), `FF 07`. Jackie's ch27 has glb[170] = 57 (bit 5 clear): the oracle state that
 reaches the op is ch27 with the byte at 77 (saves/lavos_re/ch27_aa77.state: CTLS WRAM at +85, its CRC32 at [12:16]), then

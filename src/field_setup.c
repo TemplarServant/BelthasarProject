@@ -91,6 +91,7 @@
 #include "field_menu.h"
 #include "tables/ct_charbase.h"
 #include "field_setup.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
+#include "field_state.h"   // owCurtainFill
 #include "field_ram.h"
 #include "field_tests.h"
 #include "battle_ram.h"
@@ -153,7 +154,7 @@ void fieldStateInit(FieldMain* fm) {
   // battleDemoAbortFrame). coldResetHold: the field frame loop is
   // dead until that reboot's load (the CPU is in the reset, not in C0/0097); coldResetCyc: the reset's CPU time, owed
   // as black frames by the load; battleInidisp: $2100 as the battle's NMI wrote it this frame (CD/0900-0925).
-  fm->coldResetHold = 0; fm->coldResetCyc = 0; fm->coldResetWall = 0; fm->battleInidisp = 0x0F;
+  fm->coldResetHold = 0; fm->haltColour = 0; fm->coldResetCyc = 0; fm->coldResetWall = 0; fm->battleInidisp = 0x0F;
   // ---- X-button menu (C0/1920 X edge -> C0/192F gates -> JSL C2/8000 A=1 at C0/1960; exit C2/82B4 RTL -> resume
   // C0/1964-1984) ----
   // menuPhase: 0 off; 1 = entry fade (15 frames, C0/1949 DEC $19 1/frame); 2 = the menu screen (the module owns the
@@ -685,6 +686,7 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   owFrameLinesFill(&g_owFrameLines, &fm->wd);              // (the frame's line records, as the world frame fills them)
   owFrameMapFill(&g_owFrameMap, &fm->wd);
   owWipeRowsFill(&g_frameWin, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines);
+  owCurtainFill(&g_frameWin, fm->wd.wram, &g_owFrameLines);
   owFrameObjsFill(&g_owFrameObjs, &fm->wd, &g_owFramePalette);
   owLeadPoseFrame(&fm->wd);
   { const CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);

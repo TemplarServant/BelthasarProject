@@ -152,7 +152,9 @@ void fieldTalkFrame(FieldMain* fm) {
     } else if (fm->tbWaiting && fm->isChoice) {                        // a choice's prompt page
       if (fm->tbPage + 1 < fm->tbN) { fm->tbPage++; fm->tbReveal = 0; fm->choiceSel = 0; fm->tbLineStepDue = 0; fm->tbBreakAt = -1; fm->tbBufPos = -1; fm->tbBufN = 0;
                               CtSceneTextboxPage(fm->f.vm); }
-      else CtSceneAdvance(fm->f.vm);
+      // C0/201C-2031: with $0162 = 1 and no code left ($0215 = 0) state 7 arms the cursor this frame and reads no press; a
+      // press still held takes the option on the next one (C0/1AF2). textbox.md, "The press on the frame the text ends".
+      else if (fm->decSt != 1 || fm->bx[BR_MSG_ENGINE_ANSWER] != 0) CtSceneAdvance(fm->f.vm);
     } else if (fm->tbWaiting) {                                    // plain text
       if (fm->tbMore) {
         CtSceneTextboxPage(fm->f.vm);                                      // 2086: state 8 -- the page ramp
@@ -215,18 +217,20 @@ static void fieldFrameEdgeFill(CtFrameEdge* e, const Field* f, int haveLayers) {
 }
 
 // The canvas pixels this frame's passes read, composed before the first of them (map_layers.h CtMapCanvasNeed): the picture's
-// -- its sides and extra lines, a fight's sides at whichever end the camera leaves them, its raise --, as far as a line record
+// -- its sides and extra lines, a fight's where the room's edge leaves its view, its raise --, as far as a line record
 // moves a row, and 32 more all round: the frames between uncover the map at a camera up to 32 pixels away (motion.c), and the
 // mosaic takes the line above.
 static void fieldMapNeed(const CtFrameMap* m, const FieldMain* fm) {
   const int wide = fm->battlePhase && hostWideW() > m->cw ? hostWideW() - m->cw : 0, tall = hostPicH() > CAMH ? hostPicH() - CAMH : 0;
+  const int left = wide ? fieldWideViewX(&fm->f, hostWideW(), fm->camx) : 0;   // (a fight's camera is its view's)
+  const int fight = fm->battlePhase && tall, top = fight ? fieldTallViewYOf(fm, hostPicH()) : tall;
   int x0 = 0, x1 = 0, y0 = 0, y1 = 0;
   for (int y = 0; y < CAMH; y++)
     for (int k = 0; k < 4; k += 2) {
       const int dx = m->lineD[y][k], dy = m->lineD[y][k + 1];
       if (dx < x0) x0 = dx; if (dx > x1) x1 = dx; if (dy < y0) y0 = dy; if (dy > y1) y1 = dy;
     }
-  CtMapCanvasNeed(m->camX - wide + x0 - 32, m->camY - tall + y0 - 32, m->cw + 2 * wide + x1 - x0 + 64, m->ch + 2 * tall + m->bRaise + y1 - y0 + 64);
+  CtMapCanvasNeed(m->camX - left + x0 - 32, m->camY - top + y0 - 32, m->cw + wide + x1 - x0 + 64, m->ch + (fight ? tall : 2 * tall) + m->bRaise + y1 - y0 + 64);
 }
 
 // The frame's map part (frame.h CtFrameMap): the bake's planes, borrowed from the scene handle, and the crop's state as
@@ -264,7 +268,7 @@ void fieldFrameMapFill(CtFrameMap* m, const FieldMain* fm) {
     for (int k = 0; k < 4; k++) m->lineD[y][k] = arenaD[y * 4 + k];
     m->lineRow[y] = arenaRow[y];
   }
-  if (sd) fieldMapNeed(m, fm);
+  if (sd) { fieldMapNeed(m, fm); CtMapVerify(sd, fm->frameNo, fm->f.loc); }
 }
 
 // The layers of the frame's map, for the passes that work a pixel out from them (map_layers.h); NULL when there is no
@@ -644,7 +648,7 @@ void fieldLoaderFrame(FieldMain* fm) {
         else { w[MR_FIELD_LEAD_TILE_X] = (uint8_t)((int)fm->px >> 4); w[MR_FIELD_LEAD_TILE_Y] = (uint8_t)((int)fm->py >> 4); w[MR_FIELD_LEAD_FACING] = (uint8_t)fm->pfac; } }
       CtMenuNewGameWipe(w, ctCharBase, (long)sizeof ctCharBase);
       w[0x10000 + 0x61] = 1;
-      { uint8_t* sr = fieldSram(); sr[0x1FE2] = 0; sr[0x1FE1] = 0; }
+      { uint8_t* sr = fieldSram(); sr[SR_GAME_FINISHED] = 0; sr[0x1FE1] = 0; }
       if (fm->selftest) printf("loader: blank cart -> C2/956E wipe, $7F0061=1, reboot (C2/832F)\n");
       fm->ldrRebootPend = -1;
     }

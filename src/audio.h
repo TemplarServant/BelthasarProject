@@ -73,6 +73,8 @@ void      CtAudioSetPostLine(CtAudio* a, int vPos);     // the raster line the n
 // (CtAudioRulePadWait). Off the rule nothing here is read.
 int       CtAudioRuleOn(void);
 void      CtAudioSetRulePost(CtAudio* a, long postAt, long nmiWait);
+// ...and the SPC run up to there, before a read of its ports by the main loop (a $C3 script's `F5`).
+void      CtAudioRunToCpu(CtAudio* a);
 void      CtAudioSetRuleNmiOff(CtAudio* a, int off);    // the caller's JSLs run with the NMI off: the listing's clock
 void      CtAudioSetRuleOff(CtAudio* a, int off);       // this SPC does not stand for the cartridge's: the listing's clock
 // The V-IRQ armed while the CPU sits in a JSL (the rule): its handler waits for that line's H-blank (the field's C0/ECCC
@@ -141,6 +143,11 @@ void      CtAudioSetInstant(CtAudio* a, int on);
 // `ct.exe --sndtiming <out>`: the sound machine's cost table (CT_ASSET_SND_TIMING) from the ROM; returns its bytes, 0 = failed.
 int       CtAudioTimingExport(const uint8_t* rom, long romLen, const char* path);
 int       CtAudioRunCycles(CtAudio* a, int cycles);
+// The mod "the music keeps its voices" (sound/keep_music.h), asked for every frame: a sound effect no longer takes two of
+// the song's voices. The output only: the ports, the waits and every frame of the game stay as they are. Starts in the
+// middle of a song, at the first frame no upload is under way.
+void CtAudioSetKeepMusic(CtAudio* a, int on);
+struct SndKeep* CtAudioKeep(CtAudio* a);              // (the checks) the running mod, or NULL
 void CtAudioAdvance(CtAudio* a, long master);       // run the SPC for CPU work before a post, owed by the frame's slice
 void CtAudioFrameOrigin(CtAudio* a, long master);   // the frame grid begins `master` cycles earlier (no SPC is run)
 CtAudio* CtAudioInitPowerOn(const uint8_t* rom, long romLen, const CtAssets* snd);   // the SPC at power-on: no upload yet

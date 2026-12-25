@@ -310,7 +310,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       const int bdet = edge->bgX;                        // (both sides: the fight's do not ask what Steam covers)
       // The row's battle scroll (the shake, a line wave). The HUD band's rows carry no arena records (arenaRow != 3: the
       // view's HUD covers them), but their sides are the arena: they take the nearest arena row's, towards the screen's
-      // middle first -- as their colour math does (btFxCompose's band rows) -- so the sides beside the HUD shake with the rest.
+      // middle first -- as their colour math does (btFxRead's band rows) -- so the sides beside the HUD shake with the rest.
       static int16_t bwD[CAMH * 2];
       for (int y = 0; y < CAMH; y++) {
         int src = y, dir = y < CAMH / 2 ? 1 : -1;
@@ -323,7 +323,9 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         g_bwBand[y] = (uint8_t)(src != y);
       }
       rowD = bwD; rowStep = 2;
-      for (int y = 0; y < CAMH; y++)
+      int y;
+      #pragma omp parallel for schedule(static)
+      for (y = 0; y < CAMH; y++)                          // (a row of its own: its pixels, its layers)
         for (int x = 0; x < bwW; x++) {
           int ux = fm->camx - bx0 + x, sy = fm->camy + y; size_t i = (size_t)y * bwW + x;
           int ax = ux + bwD[y * 2], ay = sy + bwD[y * 2 + 1];   // (the map moves under the room's edge with the shake)

@@ -1,5 +1,6 @@
 // seq_pic.c -- see seq_pic.h.
 #include "seq_pic.h"
+#include "obj_limits.h"   // the PPU's sprite limits of a line
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -173,7 +174,8 @@ static void sprites(CtSeqPic* p, Line* L, int line) {
   memset(L->objPix, 0, sizeof L->objPix);
   if (L->blank) return;
   int idx = L->oamIndex, found = 0, tiles = 0;
-  uint8_t list[32];
+  uint8_t list[CT_OBJ_ALL];
+  const int maxObj = CtObjLineMax();                                   // (the flags below stay the PPU's: C3/02DD's seed reads them)
   for (int i = 0; i < 128; i++) {
     uint8_t y = (uint8_t)(p->oam[idx] >> 8), row = (uint8_t)(line - y);
     int size = kObjSize[L->objSize][(p->highOam[idx >> 3] >> ((idx & 7) + 1)) & 1];
@@ -181,7 +183,8 @@ static void sprites(CtSeqPic* p, Line* L, int line) {
       int x = (p->oam[idx] & 0xFF) | (((p->highOam[idx >> 3] >> (idx & 7)) & 1) << 8);
       if (x > 255) x -= 512;
       if (x > -size) {
-        if (++found > 32) { found = 32; p->rangeOver = 1; break; }       // STAT77 bit 6
+        if (++found > CT_OBJ_LINE) p->rangeOver = 1;                    // STAT77 bit 6
+        if (found > maxObj) { found = maxObj; break; }
         list[found - 1] = (uint8_t)idx;
       }
     }
@@ -199,7 +202,7 @@ static void sprites(CtSeqPic* p, Line* L, int line) {
     if (at & 0x8000) row = (uint8_t)(size - 1 - row);
     for (int col = 0; col < size; col += 8) {
       if (col + x <= -8 || col + x >= 256) continue;
-      if (++tiles > 34) { p->timeOver = 1; break; }                   // STAT77 bit 7
+      if (i <= CT_OBJ_LINE && ++tiles > CT_OBJ_SLIVERS) { p->timeOver = 1; if (!g_objNoLimits) break; }   // STAT77 bit 7
       int uc = hf ? size - 1 - col : col;
       uint8_t t = (uint8_t)((((tile >> 4) + (row / 8)) << 4) | (((tile & 0xF) + (uc / 8)) & 0xF));
       int base = (at & 0x100) ? L->objAdr2 : L->objAdr1;
@@ -211,7 +214,7 @@ static void sprites(CtSeqPic* p, Line* L, int line) {
         if (v && sc >= 0 && sc < 256) { L->objPix[sc] = (uint8_t)(0x80 + 16 * pal + v); L->objPri[sc] = (uint8_t)((at & 0x3000) >> 12); }
       }
     }
-    if (tiles > 34) break;
+    if (tiles > CT_OBJ_SLIVERS && !g_objNoLimits) break;
   }
 }
 

@@ -12,6 +12,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "scene.h"
+#include "ct_need.h"
 #include "field_vm.h"
 #include "lz.h"
 #include "assets.h"
@@ -71,7 +72,7 @@ typedef struct { Corner c[4]; } Meta;
 
 static void load_chips(const uint8_t* rom, uint32_t off, int bpp, int n, int base,
                        uint8_t* chips, uint8_t* present) {
-  uint8_t* buf = malloc(0x20000);
+  uint8_t* buf = CtNeed(0x20000);
   size_t len = ct_lz_decompress(rom, buf, off);
   int avail = (int)(len / (8 * bpp));
   if (n > avail) n = avail;
@@ -506,9 +507,11 @@ static void draw_pass(uint8_t* px, uint8_t* cov, int W, int H, int targets, uint
     // a still backdrop (a mod): drawn apart, then every canvas column takes the one stillCol gives it
     uint8_t* tp = NULL; uint8_t* tc = NULL; uint8_t* tm = NULL;
     if ((still & order_bit[i]) && W > 256) {
-      tp = (uint8_t*)malloc((size_t)W * H * 3); tc = (uint8_t*)calloc((size_t)W * H, 1);
-      tm = priomask ? (uint8_t*)calloc((size_t)W * H, 1) : NULL;
+      tp = (uint8_t*)CtSpare((size_t)W * H * 3, "still"); tc = (uint8_t*)CtSpare((size_t)W * H, "still");
+      tm = priomask ? (uint8_t*)CtSpare((size_t)W * H, "still") : NULL;
       if (!tp || !tc || (priomask && !tm)) { free(tp); free(tc); free(tm); tp = tc = tm = NULL; }
+      if (tc) memset(tc, 0, (size_t)W * H);
+      if (tm) memset(tm, 0, (size_t)W * H);
     }
     uint8_t* lvl = gDrawLvl;
     if (tp) gDrawLvl = NULL;                           // (the still canvas is not the screen: the copy below marks)
@@ -545,7 +548,10 @@ typedef struct {
   uint8_t* chips12; uint8_t* pres12; Meta* meta12;
   uint8_t* chips3;  uint8_t* pres3;  Meta* meta3; int nchips3;
   int nfile3;                  // BG3's characters 0 .. nfile3-1 are the room's file's; the others (to nchips3: a tilemap
-  uint16_t past3[CT_BG3_CHARS][8];    // word names 1024) are what VRAM holds there, present while it is known (CtFieldSceneBg3Chars)
+                               // word names 1024) are what VRAM holds there, present while it is known (CtFieldSceneBg3Chars)
+  uint16_t chr3[CT_BG3_CHARS][8];     // each character as chips3 has it, in VRAM's words
+  uint16_t (*file3)[8];               // ...and as the file has it, while VRAM holds another there (NULL: none yet)
+  uint8_t swap3[CT_BG3_CHARS];        // 1: a character of the file VRAM no longer holds (op 29's font), drawn from VRAM
   uint8_t pal[128][3];
   uint16_t *l1t, *l2t, *l3t;
   uint8_t* tprio;              // per-tile props prio: bit0 = upper half (prop1&0x40),
@@ -587,6 +593,7 @@ typedef struct {
   uint8_t* bakeCov; int bakeCovW, bakeCovH; // the last CtFieldSceneBake's main-screen coverage: per pixel the layer bit
                                            //   (L1 1, L2 2, L3 4) of the pixel on top, 0 = backdrop
   uint8_t* layRgb[6]; uint8_t* layCov[6]; int layW[6], layH[6], layDirty;   // CtFieldSceneLayers, built on demand
+  CtMapSeen* laySeen[3]; int layAll;       // ...what they were made of; 1: all of them again (CtFieldSceneLayersForget)
   uint32_t* grid[3]; int16_t* meta[3]; CtTileIds ids; uint8_t rec[14]; int gridW[3], gridH[3]; uint8_t gridOk[3];   // CtFieldSceneMapLayers' cells, built on demand
   int bakedO[4];                           // the layer offsets the last bake drew at (l2ox l2oy l3ox l3oy then)
   uint32_t bakeGen;                        // which bake the bake* planes are (CtFieldSceneBakeGen): 0 before the first
@@ -611,7 +618,7 @@ typedef struct {
 // BG3's characters, empty: the file's `n` first, then room up to the 1024 a tilemap word names.
 static void sceneBg3Room(SceneData* sd, int n) {
   sd->nfile3 = n; sd->nchips3 = n > 0x400 ? n : 0x400;
-  sd->chips3 = calloc(sd->nchips3, 64); sd->pres3 = calloc(sd->nchips3, 1);
+  sd->chips3 = CtNeedZero(sd->nchips3, 64); sd->pres3 = CtNeedZero(sd->nchips3, 1);
 }
 
 // The canvas in metatiles: the largest layer's, and twice that along a side whose margin a fight asked for and the
@@ -625,13 +632,14 @@ static void sceneCanvasCells(const SceneData* sd, int* cw, int* ch) {
 }
 static void CtFreeSceneData(SceneData* sd) {
   free(sd->chips12); free(sd->pres12); free(sd->meta12);
-  free(sd->chips3); free(sd->pres3); free(sd->meta3);
+  free(sd->chips3); free(sd->pres3); free(sd->meta3); free(sd->file3);
   free(sd->l1t); free(sd->l2t); free(sd->l3t); free(sd->tprio);
   for (int i = 0; i < 3; i++) { free(sd->held[i]); sd->held[i] = NULL; sd->heldN[i] = 0; }
   for (int i = 0; i < 3; i++) { free(sd->rovMask[i]); sd->rovMask[i] = NULL; sd->rov[i].n = 0; }
   free(sd->animChips); free(sd->chipAnimDesc); free(sd->palAnimDesc); free(sd->prevChips); free(sd->bakeCov); free(sd->bakeMotCov); free(sd->bakeMain); free(sd->bakeMainLvl); free(sd->bakeSubLvl); free(sd->bakeSub); free(sd->bakeSubCov);
   for (int i = 0; i < 6; i++) { free(sd->layRgb[i]); free(sd->layCov[i]); sd->layRgb[i] = sd->layCov[i] = NULL; }
-  for (int i = 0; i < 3; i++) { free(sd->grid[i]); sd->grid[i] = NULL; free(sd->meta[i]); sd->meta[i] = NULL; }
+  for (int i = 0; i < 3; i++) { free(sd->grid[i]); sd->grid[i] = NULL; free(sd->meta[i]); sd->meta[i] = NULL;
+                                if (sd->laySeen[i]) free(sd->laySeen[i]->grid); free(sd->laySeen[i]); sd->laySeen[i] = NULL; }
 }
 
 // Build a scene's render data from the ROM (decode tilesets/map/palette, bake the
@@ -644,8 +652,8 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
   sd->sm_full = (h[10] == 0x80);
   sd->sm_l = h[10]; sd->sm_t = h[11]; sd->sm_r = h[12]; sd->sm_b = h[13];
 
-  sd->chips12 = calloc(768, 64);
-  sd->pres12 = calloc(768, 1);
+  sd->chips12 = CtNeedZero(768, 64);
+  sd->pres12 = CtNeedZero(768, 1);
   const uint8_t* chipsets = rom + SCENE_TS + ts_l12 * 8;
   for (int slot = 0; slot < 6; slot++) {
     uint8_t cs = chipsets[slot];
@@ -654,21 +662,21 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
   }
   uint8_t cs6 = chipsets[6];
   if (cs6 != 0xFF && cs6 < 204) {
-    uint8_t* anim = malloc(0x20000);
+    uint8_t* anim = CtNeed(0x20000);
     size_t al = ct_lz_decompress(rom, anim, ptr3(rom, TS_PTRS, cs6));
     int nac = (int)(al / 32);
-    uint8_t* achips = malloc((size_t)(nac > 0 ? nac : 1) * 64);
+    uint8_t* achips = CtNeed((size_t)(nac > 0 ? nac : 1) * 64);
     for (int j = 0; j < nac; j++) decode_tile(anim + (size_t)j * 32, 4, achips + (size_t)j * 64);
     free(anim);
-    uint8_t* desc = malloc(0x4000);
+    uint8_t* desc = CtNeed(0x4000);
     int dl = build_chip_anim_desc(rom, ts_l12, desc);
     apply_chip_anim_data(sd->chips12, sd->pres12, achips, nac, desc, dl, frame);
     free(achips); free(desc);
   }
 
-  uint8_t* abuf = malloc(0x20000);
+  uint8_t* abuf = CtNeed(0x20000);
   size_t alen = ct_lz_decompress(rom, abuf, ptr3(rom, ASM_PTRS, ts_l12 % 64));
-  sd->meta12 = calloc(512, sizeof(Meta));
+  sd->meta12 = CtNeedZero(512, sizeof(Meta));
   parse_metas(abuf, alen, 512, 16, 1, sd->meta12);
   free(abuf);
 
@@ -677,12 +685,12 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
     uint32_t pp = SCENE_PAL + pal_i * 210; int pi = 16;
     for (int s = 0; s < 7; s++) { pi++; for (int c = 0; c < 15; c++) { snes_rgb(rd16(rom, pp), sd->pal[pi++]); pp += 2; } }
   }
-  uint8_t* pdesc = malloc(0x4000);
+  uint8_t* pdesc = CtNeed(0x4000);
   int pdl = build_pal_anim_desc(rom, pal_i, pdesc);
   apply_pal_anim_data(sd->pal, pdesc, pdl, frame);
   free(pdesc);
 
-  uint8_t* md = malloc(0x20000);
+  uint8_t* md = CtNeed(0x20000);
   size_t mdlen = ct_lz_decompress(rom, md, ptr3(rom, MAP_PTRS, map_i));
   int size = md[0], bits = md[1];
   sd->screen_flags = md[4]; sd->effect_flags = md[5];
@@ -693,9 +701,9 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
   int has_l3 = (bits & 0x80) != 0;
   sd->w1 = w1; sd->h1 = h1; sd->w2 = w2; sd->h2 = h2; sd->w3 = w3; sd->h3 = h3; sd->has_l3 = has_l3;
   size_t mp = 6;
-  sd->l1t = malloc((size_t)w1 * h1 * 2);
-  sd->l2t = malloc((size_t)w2 * h2 * 2);
-  sd->l3t = has_l3 ? malloc((size_t)w3 * h3 * 2) : NULL;
+  sd->l1t = CtNeed((size_t)w1 * h1 * 2);
+  sd->l2t = CtNeed((size_t)w2 * h2 * 2);
+  sd->l3t = has_l3 ? CtNeed((size_t)w3 * h3 * 2) : NULL;
   for (int i = 0; i < w1 * h1; i++) sd->l1t[i] = md[mp + i];
   mp += (size_t)w1 * h1;
   for (int i = 0; i < w2 * h2; i++) sd->l2t[i] = md[mp + i];
@@ -703,9 +711,9 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
   if (has_l3) { for (int i = 0; i < w3 * h3; i++) sd->l3t[i] = md[mp + i]; mp += (size_t)w3 * h3; }
 
   int sw = w1 > w2 ? w1 : w2, shh = h1 > h2 ? h1 : h2;
-  uint8_t* a1 = calloc((size_t)sw * shh, 1);
-  uint8_t* a2 = calloc((size_t)sw * shh, 1);
-  sd->tprio = calloc((size_t)sw * shh, 1); sd->tpw = sw; sd->tph = shh;
+  uint8_t* a1 = CtNeedZero((size_t)sw * shh, 1);
+  uint8_t* a2 = CtNeedZero((size_t)sw * shh, 1);
+  sd->tprio = CtNeedZero((size_t)sw * shh, 1); sd->tpw = sw; sd->tph = shh;
   { int n = sw * shh, cnt = 0; size_t i = mp;
     while (cnt < n && i + 2 < mdlen) {
       uint8_t b0 = md[i], b1 = md[i + 1], b2 = md[i + 2]; i += 3; int rep = 1;
@@ -718,15 +726,15 @@ static void CtLoadSceneFromRom(const uint8_t* rom, int index, int frame,
   free(a1); free(a2); free(md);
 
   if (has_l3 && ts_l3 < 204 && ptr3(rom, TS_PTRS, ts_l3) != 0) {
-    uint8_t* b3 = malloc(0x20000);
+    uint8_t* b3 = CtNeed(0x20000);
     size_t l3len = ct_lz_decompress(rom, b3, ptr3(rom, TS_PTRS, ts_l3));
     int n = (int)(l3len / 16); sceneBg3Room(sd, n);
     for (int j = 0; j < n; j++) { decode_tile(b3 + (size_t)j * 16, 2, sd->chips3 + (size_t)j * 64); sd->pres3[j] = 1; }
     free(b3);
     if (ts_l3 < 19 && ptr3(rom, ASM3_PTRS, ts_l3) != 0) {
-      uint8_t* a3 = malloc(0x20000);
+      uint8_t* a3 = CtNeed(0x20000);
       size_t a3len = ct_lz_decompress(rom, a3, ptr3(rom, ASM3_PTRS, ts_l3));
-      sd->meta3 = calloc(256, sizeof(Meta));
+      sd->meta3 = CtNeedZero(256, sizeof(Meta));
       parse_metas(a3, a3len, 256, 4, 0, sd->meta3);
       free(a3);
     }
@@ -790,11 +798,11 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
 
   int CW, CH; sceneCanvasCells(sd, &CW, &CH);
   int W = CW * 16, H = CH * 16;
-  uint8_t* main_px = calloc((size_t)W * H, 3);
-  uint8_t* main_cov = calloc((size_t)W * H, 1);
-  uint8_t* sub_px = calloc((size_t)W * H, 3);
-  uint8_t* sub_cov = calloc((size_t)W * H, 1);
-  uint8_t* priomask = outPrio ? calloc((size_t)W * H, 1) : NULL;
+  uint8_t* main_px = CtNeedZero((size_t)W * H, 3);
+  uint8_t* main_cov = CtNeedZero((size_t)W * H, 1);
+  uint8_t* sub_px = CtNeedZero((size_t)W * H, 3);
+  uint8_t* sub_cov = CtNeedZero((size_t)W * H, 1);
+  uint8_t* priomask = outPrio ? CtNeedZero((size_t)W * H, 1) : NULL;
   uint8_t palc[128][3]; memcpy(palc, sd->pal, sizeof(palc));
 
   LInfo li1 = { sd->l1t, sd->w1, sd->h1, sd->meta12, 512, sd->chips12, sd->pres12, 768, NULL, 1, 1, 0, 0, 0, sd->held[0] };
@@ -808,8 +816,8 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   // The priority mask follows layer order, not the main screen: the SNES priority ladder (OBJ prio 3 > BG1.1 >
   // BG2.1 > OBJ prio 2 > ...) does not depend on TM/TS, so both passes feed it (a scene may put BG1/BG2 on the sub
   // screen alone; disasm/notes/field_sprite_prio_and_player_gate.md).
-  uint8_t* mlvl = outCov ? calloc((size_t)W * H, 1) : NULL;   // each screen's top BG pixel against the sprites
-  uint8_t* slvl = outCov ? calloc((size_t)W * H, 1) : NULL;
+  uint8_t* mlvl = outCov ? CtNeedZero((size_t)W * H, 1) : NULL;   // each screen's top BG pixel against the sprites
+  uint8_t* slvl = outCov ? CtNeedZero((size_t)W * H, 1) : NULL;
   gDrawLvl = mlvl;
   gDrawRowDx = sd->l3RowN ? sd->l3RowDx : NULL; gDrawRowN = sd->l3RowN; gDrawRowY0 = sd->l3RowY0;
   draw_pass(main_px, main_cov, W, H, main_t, palc, &li1, &li2, &li3, priomask, sd->stillBits, sd->stillVx, sd->stillVw);
@@ -818,8 +826,8 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   gDrawLvl = NULL;
   gDrawRowDx = NULL;
   if (sd->glowBand && (main_t & BL1) && (sub_t & BL3)) {   // (CtFieldSceneSetGlowBand: the glow's lowest row, the band's)
-    uint8_t* gp = calloc((size_t)W * H, 3); uint8_t* gc = calloc((size_t)W * H, 1);
-    uint8_t* up = calloc((size_t)W * H, 3); uint8_t* uc = calloc((size_t)W * H, 1);
+    uint8_t* gp = CtNeedZero((size_t)W * H, 3); uint8_t* gc = CtNeedZero((size_t)W * H, 1);
+    uint8_t* up = CtNeedZero((size_t)W * H, 3); uint8_t* uc = CtNeedZero((size_t)W * H, 1);
     if (gp && gc && up && uc) {
       draw_pass(gp, gc, W, H, BL1, palc, &li1, &li2, &li3, NULL, sd->stillBits, sd->stillVx, sd->stillVw);   // BG1 alone
       draw_pass(up, uc, W, H, main_t & ~BL1, palc, &li1, &li2, &li3, NULL, sd->stillBits, sd->stillVx, sd->stillVw);
@@ -836,7 +844,7 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
 
   // The colour math is the PPU's, in 5 bits (snes/ppu.c ppu_handlePixel): add or subtract the sub-screen colour,
   // halve, then clamp to 0..31. The palette holds conv5 values, so >> 3 recovers each channel's 5 bits exactly.
-  uint8_t* pre = outCov ? malloc((size_t)W * H * 3) : NULL;   // the main screen as it stands before the math
+  uint8_t* pre = outCov ? CtNeed((size_t)W * H * 3) : NULL;   // the main screen as it stands before the math
   int keepSub = outCov && sub_t;                               // (and the sub screen, for a window that limits the math)
   gSceneBlend = blend_en; gSceneSubOp = sub_op; gSceneHalf = half;
   if (pre) memcpy(pre, main_px, (size_t)W * H * 3);
@@ -874,7 +882,7 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   for (int i = 0; i < W * H; i++)
     if (!main_cov[i] && !(sub_t && sub_cov[i] && back_en)) memcpy(main_px + (size_t)i * 3, palc[0], 3);
   uint8_t* mot = NULL;
-  if (outCov && (mot = malloc((size_t)W * H)))
+  if (outCov && (mot = CtNeed((size_t)W * H)))
     for (int i = 0; i < W * H; i++) mot[i] = main_cov[i] ? main_cov[i] : (sub_t && sub_cov[i] && back_en) ? sub_cov[i] : 0;
 
   // crop to the scroll mask (metatiles; sm_full => whole layer 1)
@@ -887,34 +895,34 @@ static uint8_t* CtComposeScene(const SceneData* sd, int blend, int full, int* ou
   int cw = cx1 - cx0, ch = cy1 - cy0;
   uint8_t* out;
   if (cw > 0 && ch > 0 && (cw != W || ch != H)) {
-    out = malloc((size_t)cw * ch * 3);
+    out = CtNeed((size_t)cw * ch * 3);
     for (int y = 0; y < ch; y++)
       memcpy(out + (size_t)y * cw * 3, main_px + ((size_t)(cy0 + y) * W + cx0) * 3, (size_t)cw * 3);
     *outW = cw; *outH = ch;
     free(main_px);
     if (outPrio) {                                     // crop the priority mask to match
-      uint8_t* pm = malloc((size_t)cw * ch);
+      uint8_t* pm = CtNeed((size_t)cw * ch);
       for (int y = 0; y < ch; y++) memcpy(pm + (size_t)y * cw, priomask + (size_t)(cy0 + y) * W + cx0, (size_t)cw);
       free(priomask); *outPrio = pm;
     }
     if (outCov) {                                      // ...and the main-screen coverage
-      uint8_t* cm = malloc((size_t)cw * ch);
+      uint8_t* cm = CtNeed((size_t)cw * ch);
       for (int y = 0; y < ch; y++) memcpy(cm + (size_t)y * cw, main_cov + (size_t)(cy0 + y) * W + cx0, (size_t)cw);
       *outCov = cm;
-      uint8_t* mm = mot ? malloc((size_t)cw * ch) : NULL;
+      uint8_t* mm = mot ? CtNeed((size_t)cw * ch) : NULL;
       if (mm) for (int y = 0; y < ch; y++) memcpy(mm + (size_t)y * cw, mot + (size_t)(cy0 + y) * W + cx0, (size_t)cw);
       free(mot); mot = mm;
-      uint8_t* pp = pre ? malloc((size_t)cw * ch * 3) : NULL;
+      uint8_t* pp = pre ? CtNeed((size_t)cw * ch * 3) : NULL;
       if (pp) for (int y = 0; y < ch; y++) memcpy(pp + (size_t)y * cw * 3, pre + ((size_t)(cy0 + y) * W + cx0) * 3, (size_t)cw * 3);
       free(pre); pre = pp;
       for (int q = 0; q < 2; q++) {
         uint8_t** lv = q ? &slvl : &mlvl;
-        uint8_t* t = *lv ? malloc((size_t)cw * ch) : NULL;
+        uint8_t* t = *lv ? CtNeed((size_t)cw * ch) : NULL;
         if (t) for (int y = 0; y < ch; y++) memcpy(t + (size_t)y * cw, *lv + (size_t)(cy0 + y) * W + cx0, (size_t)cw);
         free(*lv); *lv = t;
       }
       if (keepSub) {
-        uint8_t* sp = malloc((size_t)cw * ch * 3); uint8_t* sc = malloc((size_t)cw * ch);
+        uint8_t* sp = CtNeed((size_t)cw * ch * 3); uint8_t* sc = CtNeed((size_t)cw * ch);
         if (sp && sc)
           for (int y = 0; y < ch; y++) {
             memcpy(sp + (size_t)y * cw * 3, sub_px + ((size_t)(cy0 + y) * W + cx0) * 3, (size_t)cw * 3);
@@ -962,7 +970,7 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
   sd->sm_l = h[10]; sd->sm_t = h[11]; sd->sm_r = h[12]; sd->sm_b = h[13];
 
   // tileset L12
-  sd->chips12 = calloc(768, 64); sd->pres12 = calloc(768, 1); sd->meta12 = calloc(512, sizeof(Meta));
+  sd->chips12 = CtNeedZero(768, 64); sd->pres12 = CtNeedZero(768, 1); sd->meta12 = CtNeedZero(512, sizeof(Meta));
   const uint8_t* ts = CtAssetGet(a, CT_ASSET_TILESET12, (uint32_t)ts12, &n);
   if (ts) {
     const uint8_t* q = ts;
@@ -975,10 +983,10 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
     if (bakeAnim) apply_chip_anim_data(sd->chips12, sd->pres12, animchips, nanim, q, dl, frame);
     if (nanim > 0 && dl > 0) {                          // retain for per-frame re-bake (field anim)
       sd->nAnimChips = nanim;
-      sd->animChips = malloc((size_t)nanim * 64); memcpy(sd->animChips, animchips, (size_t)nanim * 64);
+      sd->animChips = CtNeed((size_t)nanim * 64); memcpy(sd->animChips, animchips, (size_t)nanim * 64);
       sd->chipAnimDescLen = dl;
-      sd->chipAnimDesc = malloc((size_t)dl); memcpy(sd->chipAnimDesc, q, (size_t)dl);
-      sd->prevChips = malloc(768 * 64); memcpy(sd->prevChips, sd->chips12, 768 * 64);
+      sd->chipAnimDesc = CtNeed((size_t)dl); memcpy(sd->chipAnimDesc, q, (size_t)dl);
+      sd->prevChips = CtNeed(768 * 64); memcpy(sd->prevChips, sd->chips12, 768 * 64);
     }
   }
 
@@ -990,7 +998,7 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
   if (pa) {
     if (bakeAnim) apply_pal_anim_data(sd->pal, pa, (int)n, frame);
     sd->palAnimDescLen = (int)n;
-    sd->palAnimDesc = malloc((size_t)n); memcpy(sd->palAnimDesc, pa, (size_t)n);
+    sd->palAnimDesc = CtNeed((size_t)n); memcpy(sd->palAnimDesc, pa, (size_t)n);
   }
   sd->animFrame = frame;
 
@@ -1001,14 +1009,14 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
     sd->has_l3 = m[6]; sd->screen_flags = m[7]; sd->effect_flags = m[8];
     const uint8_t* t = m + 9;
     int n1 = sd->w1 * sd->h1, n2 = sd->w2 * sd->h2, n3 = sd->has_l3 ? sd->w3 * sd->h3 : 0;
-    sd->l1t = malloc((size_t)n1 * 2);
+    sd->l1t = CtNeed((size_t)n1 * 2);
     for (int i = 0; i < n1; i++) sd->l1t[i] = (uint16_t)(t[i * 2] | (t[i * 2 + 1] << 8));
     t += (size_t)n1 * 2;
-    sd->l2t = malloc((size_t)n2 * 2);
+    sd->l2t = CtNeed((size_t)n2 * 2);
     for (int i = 0; i < n2; i++) sd->l2t[i] = (uint16_t)(t[i * 2] | (t[i * 2 + 1] << 8));
     t += (size_t)n2 * 2;
     if (sd->has_l3) {
-      sd->l3t = malloc((size_t)n3 * 2);
+      sd->l3t = CtNeed((size_t)n3 * 2);
       for (int i = 0; i < n3; i++) sd->l3t[i] = (uint16_t)(t[i * 2] | (t[i * 2 + 1] << 8));
       t += (size_t)n3 * 2;
     }
@@ -1016,12 +1024,12 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
     int sw = sd->w1 > sd->w2 ? sd->w1 : sd->w2, shh = sd->h1 > sd->h2 ? sd->h1 : sd->h2;
     sd->tpw = sw; sd->tph = shh;
     if ((size_t)(t - m) + (size_t)sw * shh <= n) {
-      sd->tprio = malloc((size_t)sw * shh);
+      sd->tprio = CtNeed((size_t)sw * shh);
       memcpy(sd->tprio, t, (size_t)sw * shh);
       // ...then the layer-scroll bytes md[1..3], when the pack carries them (extract_assets.py).
       const uint8_t* ms = t + (size_t)sw * shh;
       if ((size_t)(ms - m) + 3 <= n) { sd->md1 = ms[0]; sd->md2 = ms[1]; sd->md3 = ms[2]; sd->haveMdScroll = 1; }
-    } else sd->tprio = calloc((size_t)sw * shh, 1);
+    } else sd->tprio = CtNeedZero((size_t)sw * shh, 1);
     if (getenv("CT_SCNDBG")) {
       int nz = 0; for (int i = 0; i < sw * shh; i++) nz += sd->tprio[i] != 0;
       fprintf(stderr, "[scn] map dims L1 %dx%d L2 %dx%d blobLen=%u used=%d tprio nz=%d l2t[8*64+24]=%03X\n",
@@ -1038,7 +1046,7 @@ static void CtLoadSceneFromAssets(const CtAssets* a, int index, int frame, Scene
     memcpy(sd->chips3, q, (size_t)nc * 64); q += (size_t)nc * 64;
     memcpy(sd->pres3, q, nc); q += nc;
     int has_metas = q[0]; q += 1;
-    if (has_metas) { sd->meta3 = calloc(256, sizeof(Meta)); deserialize_metas(q, 256, sd->meta3); }
+    if (has_metas) { sd->meta3 = CtNeedZero(256, sizeof(Meta)); deserialize_metas(q, 256, sd->meta3); }
   }
 }
 
@@ -1046,7 +1054,7 @@ uint8_t* CtRenderSceneFromAssets(const CtAssets* a, int index, int frame, int bl
                                  int* outW, int* outH) {
   SceneData sd;
   CtLoadSceneFromAssets(a, index, frame, &sd, 1);
-  if (sd.w1 == 0) { CtFreeSceneData(&sd); *outW = 0; *outH = 0; return calloc(1, 3); }
+  if (sd.w1 == 0) { CtFreeSceneData(&sd); *outW = 0; *outH = 0; return CtNeedZero(1, 3); }
   uint8_t* out = CtComposeScene(&sd, blend, full, outW, outH, NULL, NULL);
   CtFreeSceneData(&sd);
   return out;
@@ -1059,7 +1067,7 @@ uint8_t* CtRenderSceneFromAssets(const CtAssets* a, int index, int frame, int bl
 uint8_t* CtRenderFieldBase(const CtAssets* a, int index, int frame, int* outW, int* outH, uint8_t** outPrioMask) {
   SceneData sd;
   CtLoadSceneFromAssets(a, index, frame, &sd, 1);
-  if (sd.w1 == 0) { CtFreeSceneData(&sd); *outW = 0; *outH = 0; if (outPrioMask) *outPrioMask = NULL; return calloc(1, 3); }
+  if (sd.w1 == 0) { CtFreeSceneData(&sd); *outW = 0; *outH = 0; if (outPrioMask) *outPrioMask = NULL; return CtNeedZero(1, 3); }
   uint8_t* out = CtComposeScene(&sd, 1, 1, outW, outH, outPrioMask, NULL);
   CtFreeSceneData(&sd);
   return out;
@@ -1071,7 +1079,7 @@ uint8_t* CtRenderFieldBase(const CtAssets* a, int index, int frame, int* outW, i
 // bytes; our layers are u16 so one copy each). Collision props (flag bit 3) are not
 // mutated here (the viewer's collision stays the load-time snapshot). ----
 void* CtFieldSceneOpen(const CtAssets* a, int index, int frame) {
-  SceneData* sd = malloc(sizeof(SceneData));
+  SceneData* sd = CtNeed(sizeof(SceneData));
   if (!sd) return NULL;
   CtLoadSceneFromAssets(a, index, frame, sd, 0);
   if (sd->w1 == 0) { CtFreeSceneData(sd); free(sd); return NULL; }
@@ -1240,8 +1248,9 @@ int CtFieldSceneBakeExt(void* h, const uint16_t* planes, int w, int hgt, const u
   if (!sd || !sd->meta12 || !sd->chips12 || !planes || w <= 0 || hgt <= 0) return 0;
   int W = w * 16, H = hgt * 16, n = w * hgt;
   memset(rgb, 0, (size_t)W * H * 3); memset(cov, 0, (size_t)W * H);
-  uint16_t* t = (uint16_t*)malloc(sizeof(uint16_t) * (size_t)n);
-  uint8_t* chips = (uint8_t*)malloc(768 * 64); uint8_t* pres = (uint8_t*)malloc(768); Meta* metas = (Meta*)malloc(512 * sizeof(Meta));
+  uint16_t* t = (uint16_t*)CtSpare(sizeof(uint16_t) * (size_t)n, "margins");
+  uint8_t* chips = (uint8_t*)CtSpare(768 * 64, "margins"); uint8_t* pres = (uint8_t*)CtSpare(768, "margins");
+  Meta* metas = (Meta*)CtSpare(512 * sizeof(Meta), "margins");
   if (!t || !chips || !pres || !metas) { free(t); free(chips); free(pres); free(metas); return 0; }
   memcpy(chips, sd->chips12, 768 * 64); memcpy(pres, sd->pres12, 768); memcpy(metas, sd->meta12, 512 * sizeof(Meta));
   for (int sl = 0; sl < 6; sl++)
@@ -1306,67 +1315,47 @@ int CtFieldSceneLayerOffsetsBaked(void* h, int* o2x, int* o2y, int* o3x, int* o3
   *o2x = sd->bakedO[0]; *o2y = sd->bakedO[1]; *o3x = sd->bakedO[2]; *o3y = sd->bakedO[3];
   return 1;
 }
-int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
-  SceneData* sd = (SceneData*)h;
-  if (!sd || !o) return 0;
-  if (sd->layDirty || !sd->layRgb[0]) {
-    uint8_t palc[128][3]; memcpy(palc, sd->pal, sizeof palc);
-    LInfo li[3] = {
-      { sd->l1t, sd->w1, sd->h1, sd->meta12, 512, sd->chips12, sd->pres12, 768, NULL, 1, 1, 0, 0, 0, sd->held[0] },
-      { sd->l2t, sd->w2, sd->h2, sd->meta12, 512, sd->chips12, sd->pres12, 768, NULL, 1, 1, 0, 0, (sd->mapBuilt & 0x02) != 0, sd->held[1] },
-      { sd->l3t, sd->w3, sd->h3, sd->meta3, 256, sd->chips3, sd->pres3, sd->nchips3, NULL, 1, 1, 0, 0, (sd->mapBuilt & 0x04) != 0, sd->held[2] } };
-    static const int ordLay[6] = { 2, 1, 0, 1, 0, 2 }, ordPri[6] = { 0, 0, 0, 1, 1, 1 };
-    static const uint8_t ordBit[6] = { BL3, BL2, BL1, BL2, BL1, BL3 };
-    for (int i = 0; i < 6; i++) {
-      LInfo* L = &li[ordLay[i]];
-      int LW = L->lw * 16, LH = L->lh * 16;
-      if (L->mapRing) mapRingDims(L->lw, L->lh, &LW, &LH);
-      if (LW <= 0 || LH <= 0) { LW = LH = 16; }
-      if (sd->layW[i] != LW || sd->layH[i] != LH || !sd->layRgb[i]) {
-        free(sd->layRgb[i]); free(sd->layCov[i]);
-        sd->layRgb[i] = malloc((size_t)LW * LH * 3); sd->layCov[i] = malloc((size_t)LW * LH);
-        sd->layW[i] = LW; sd->layH[i] = LH;
-      }
-      if (!sd->layRgb[i] || !sd->layCov[i]) return 0;
-      memset(sd->layRgb[i], 0, (size_t)LW * LH * 3); memset(sd->layCov[i], 0, (size_t)LW * LH);
-      if (ordLay[i] == 2 && !sd->has_l3) continue;
-      draw_layer(sd->layRgb[i], sd->layCov[i], LW, LH, L->tiles, L->lw, L->lh, L->metas, L->nmeta, L->chips, L->present,
-                 L->nchips, palc, ordPri[i], ordBit[i], NULL, L->tprio, L->tpw, L->tph, 0, 0, L->mapRing, L->held);
-    }
-    sd->layDirty = 0;
-  }
-  for (int i = 0; i < 6; i++) { o->rgb[i] = sd->layRgb[i]; o->cov[i] = sd->layCov[i]; o->w[i] = sd->layW[i]; o->h[i] = sd->layH[i]; }
-  sceneSetup(sd, o);
-  return 1;
-}
 // One period of layer L in cells (map_layers.h): what draw_layer reads at each 8x8 corner.
 static uint32_t cornerCell(const Corner* c, const uint8_t* present, int nchips) {
   if (c->chip >= nchips || !present[c->chip]) return 0;
   return CT_CELL_ON | c->chip | (uint32_t)c->base << 10 | (c->fx ? CT_CELL_FX : 0) | (c->fy ? CT_CELL_FY : 0) | (c->prio ? CT_CELL_PRIO : 0);
 }
-static int sceneGrid(SceneData* sd, int L) {
+// Its size, 0 when the scene has no such layer.
+static int gridSize(const SceneData* sd, int L, int* gw, int* gh) {
+  const uint16_t* tiles = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t;
+  const int lw = L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, lh = L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3;
+  *gw = *gh = 0;
+  if (!tiles || !(L == 2 ? sd->meta3 : sd->meta12) || !(L == 2 ? sd->pres3 : sd->pres12) || lw <= 0 || lh <= 0 || (L == 2 && !sd->has_l3)) return 0;
+  int LW = lw * 16, LH = lh * 16;
+  if (L && (sd->mapBuilt & (1 << L))) mapRingDims(lw, lh, &LW, &LH);
+  *gw = LW / 8; *gh = LH / 8;
+  return 1;
+}
+// ...as the room's tables stand now; `meta` NULL: not asked for.
+static void gridFill(const SceneData* sd, int L, int gw, int gh, uint32_t* grid, int16_t* meta) {
   const uint16_t* tiles = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t;
   const int lw = L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, lh = L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3;
   const Meta* metas = L == 2 ? sd->meta3 : sd->meta12; const uint8_t* present = L == 2 ? sd->pres3 : sd->pres12;
   const int nmeta = L == 2 ? 256 : 512, nchips = L == 2 ? sd->nchips3 : 768, mapRing = L && (sd->mapBuilt & (1 << L));
-  if (!tiles || !metas || !present || lw <= 0 || lh <= 0 || (L == 2 && !sd->has_l3)) return 0;
-  int LW = lw * 16, LH = lh * 16;
-  if (mapRing) mapRingDims(lw, lh, &LW, &LH);
-  const int gw = LW / 8, gh = LH / 8;
-  if (sd->gridW[L] != gw || sd->gridH[L] != gh || !sd->grid[L]) {
-    free(sd->grid[L]); sd->grid[L] = (uint32_t*)malloc((size_t)gw * gh * sizeof(uint32_t)); sd->gridW[L] = gw; sd->gridH[L] = gh;
-    free(sd->meta[L]); sd->meta[L] = (int16_t*)malloc((size_t)gw * gh * sizeof(int16_t));
-    if (!sd->grid[L] || !sd->meta[L]) { sd->gridW[L] = 0; return 0; }
-  }
   for (int y = 0; y < gh; y++)
     for (int x = 0; x < gw; x++) {
       int mr = y / 2, mc = x / 2; const int k = (y & 1) * 2 + (x & 1);
       if (mapRing) mapRingCell(lw, lh, mc, mr, &mr, &mc);
       int tk = tiles[mr * lw + mc];
       if (sd->held[L]) { const uint16_t hv = sd->held[L][(mr * 2 + k / 2) * (lw * 2) + mc * 2 + (k & 1)]; if (hv != 0xFFFF) tk = hv; }
-      sd->grid[L][(size_t)y * gw + x] = tk < nmeta ? cornerCell(&metas[tk].c[k], present, nchips) : 0;
-      sd->meta[L][(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1);
+      grid[(size_t)y * gw + x] = tk < nmeta ? cornerCell(&metas[tk].c[k], present, nchips) : 0;
+      if (meta) meta[(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1);
     }
+}
+static int sceneGrid(SceneData* sd, int L) {
+  int gw, gh;
+  if (!gridSize(sd, L, &gw, &gh)) return 0;
+  if (sd->gridW[L] != gw || sd->gridH[L] != gh || !sd->grid[L]) {
+    free(sd->grid[L]); sd->grid[L] = (uint32_t*)CtNeed((size_t)gw * gh * sizeof(uint32_t)); sd->gridW[L] = gw; sd->gridH[L] = gh;
+    free(sd->meta[L]); sd->meta[L] = (int16_t*)CtNeed((size_t)gw * gh * sizeof(int16_t));
+    if (!sd->grid[L] || !sd->meta[L]) { sd->gridW[L] = 0; return 0; }
+  }
+  gridFill(sd, L, gw, gh, sd->grid[L], sd->meta[L]);
   return 1;
 }
 // The last bake's layers (map_layers.h): the three grids, the tilemap's own cells, and what else decided each pixel.
@@ -1404,6 +1393,136 @@ int CtFieldSceneMapLayers(void* h, CtMapLayers* o) {
   builtOf = sd; builtGen = sd->bakeGen;
   return 1;
 }
+static int seenChars(const CtMapLayers* m, int L) { return m->nchr[L] < CT_CELL_CHARS ? m->nchr[L] : CT_CELL_CHARS; }   // (a file may have more: no cell shows them)
+int CtMapSeenLook(CtMapSeen* s, const CtMapLayers* m, int L) {
+  static int again = -1; if (again < 0) again = getenv("CT_MAPAGAIN") != NULL;   // (a check's: everything is drawn after every bake)
+  const int gw = m->grid[L] ? m->gw[L] : 0, gh = m->grid[L] ? m->gh[L] : 0, n = seenChars(m, L); const size_t bytes = (size_t)gw * gh * sizeof *s->grid;
+  int look = 0;
+  if (gw != s->gw || gh != s->gh || (bytes && !s->grid)) {
+    free(s->grid); s->grid = bytes ? (uint32_t*)CtSpare(bytes, "seen") : NULL; s->gw = s->gh = 0;
+    if (bytes && !s->grid) { s->gw = -1; return 2; }      // (no memory: all of it, now and the next time)
+    s->gw = gw; s->gh = gh; look = 2;
+  }
+  if (!bytes) return look;
+  if (look || memcmp(s->grid, m->grid[L], bytes)) { memcpy(s->grid, m->grid[L], bytes); look = 2; }
+  for (int c = 0; c < n; c++) {
+    const uint8_t* now = m->chr[L] + c * 64;
+    s->stale[c] = memcmp(s->chr + c * 64, now, 64) != 0;
+    if (!s->stale[c] && look < 2) continue;
+    memcpy(s->chr + c * 64, now, 64); s->used[c] = 0; look |= 1;
+    for (int i = 0; i < 64; i++) s->used[c] |= now[i] < 16 ? (uint16_t)(1u << now[i]) : 0xFFFF;
+    s->used[c] &= 0xFFFE;                                  // (0: clear)
+  }
+  if (memcmp(s->pal, m->pal, sizeof s->pal)) {
+    uint8_t moved[128 + 16] = { 0 };
+    for (int i = 0; i < 128; i++) moved[i] = memcmp(s->pal[i], m->pal[i], 3) != 0;
+    for (int i = 0; i < 128; i++) { s->tint[i] = 0; for (int v = 1; v < 16; v++) s->tint[i] |= (uint16_t)(moved[i + v] << v); }
+    memcpy(s->pal, m->pal, sizeof s->pal); look |= 1;
+  } else memset(s->tint, 0, sizeof s->tint);
+  return look > 2 || again ? 2 : look;
+}
+// ...without taking it: 1 it is what the last look saw.
+int CtMapSeenSame(const CtMapSeen* s, const CtMapLayers* m, int L) {
+  if (!m->grid[L]) return !s->gw;
+  return s->grid && s->gw == m->gw[L] && s->gh == m->gh[L] && !memcmp(s->pal, m->pal, sizeof s->pal) &&
+         !memcmp(s->chr, m->chr[L], (size_t)seenChars(m, L) * 64) && !memcmp(s->grid, m->grid[L], (size_t)s->gw * s->gh * sizeof *s->grid);
+}
+void (*gMapLayersMade)(void* scene, const CtSceneLayers* o);
+long gMapCells[2];                                        // (CT_MAPVERIFY: the layers' cells kept, and drawn)
+// Row gy of layer L's cells in its two pictures, `lo` its priority 0 and `hi` its priority 1: every cell, or the stale ones.
+static void layerCells(SceneData* sd, const CtMapLayers* m, int L, int gy, int lo, int hi, int all) {
+  static const uint8_t bitOf[3] = { BL1, BL2, BL3 };
+  const int gw = m->gw[L], W = gw * 8;
+  for (int gx = 0; gx < gw; gx++) {
+    const uint32_t c = m->grid[L][(size_t)gy * gw + gx];
+    if (!(c & CT_CELL_ON) || !(all || CtMapSeenStale(sd->laySeen[L], c))) continue;
+    const int i = c & CT_CELL_PRIO ? hi : lo; const uint8_t* const chr = m->chr[L] + (size_t)CT_CELL_CHAR(c) * 64;
+    const uint8_t (*const pal)[3] = m->pal + CT_CELL_BASE(c);
+    for (int y = 0; y < 8; y++) {
+      const uint8_t* const s = chr + (c & CT_CELL_FY ? 7 - y : y) * 8; const size_t q = (size_t)(gy * 8 + y) * W + gx * 8;
+      uint8_t* const rgb = sd->layRgb[i] + q * 3, * const cov = sd->layCov[i] + q;
+      memset(rgb, 0, 24); memset(cov, 0, 8);
+      for (int x = 0; x < 8; x++) { const int v = s[c & CT_CELL_FX ? 7 - x : x]; if (v) { memcpy(rgb + x * 3, pal[v], 3); cov[x] = bitOf[L]; } }
+    }
+  }
+}
+int CtFieldSceneLayers(void* h, CtSceneLayers* o) {
+  SceneData* sd = (SceneData*)h;
+  if (!sd || !o) return 0;
+  const int made = sd->layDirty || !sd->layRgb[0];
+  if (made) {
+    // The cells as they are now, not the last bake's (CtFieldSceneMapLayers): a script's tile copy, or a new room's map, may
+    // stand in the tables before the bake that shows it, and who asks then (field_wide.c fieldHiddenBg) asks about them.
+    static uint32_t* cells[3]; static size_t room[3];
+    CtMapLayers m; memset(&m, 0, sizeof m); m.pal = (const uint8_t (*)[3])sd->pal;
+    for (int L = 0; L < 3; L++) {
+      if (!gridSize(sd, L, &m.gw[L], &m.gh[L])) continue;
+      const size_t n = (size_t)m.gw[L] * m.gh[L];
+      if (n > room[L]) { free(cells[L]); cells[L] = (uint32_t*)CtSpare(n * sizeof(uint32_t), "cells"); room[L] = cells[L] ? n : 0; }
+      if (!cells[L]) { sd->layAll = 1; return 0; }
+      gridFill(sd, L, m.gw[L], m.gh[L], cells[L], NULL);
+      m.grid[L] = cells[L]; m.chr[L] = L == 2 ? sd->chips3 : sd->chips12; m.nchr[L] = L == 2 ? sd->nchips3 : 768;
+    }
+    static const int ordLay[6] = { 2, 1, 0, 1, 0, 2 };
+    int all[3] = { sd->layAll, sd->layAll, sd->layAll }, looks[3];
+    for (int i = 0; i < 6; i++) {
+      const int L = ordLay[i], lw = L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, lh = L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3;
+      int LW = lw * 16, LH = lh * 16;
+      if (L && (sd->mapBuilt & (1 << L))) mapRingDims(lw, lh, &LW, &LH);
+      if (LW <= 0 || LH <= 0) { LW = LH = 16; }
+      if (sd->layW[i] != LW || sd->layH[i] != LH || !sd->layRgb[i] || !sd->layCov[i]) {
+        free(sd->layRgb[i]); free(sd->layCov[i]);
+        sd->layRgb[i] = CtSpare((size_t)LW * LH * 3, "layers"); sd->layCov[i] = CtSpare((size_t)LW * LH, "layers");
+        sd->layW[i] = LW; sd->layH[i] = LH; all[L] = 1;
+      }
+      if (!sd->layRgb[i] || !sd->layCov[i]) { sd->layAll = 1; return 0; }
+    }
+    for (int L = 0; L < 3; L++) {
+      static const int lo[3] = { 2, 1, 0 }, hi[3] = { 4, 3, 5 };
+      if (!sd->laySeen[L] && (sd->laySeen[L] = (CtMapSeen*)CtSpare(sizeof(CtMapSeen), "seen")) != NULL) memset(sd->laySeen[L], 0, sizeof(CtMapSeen));   // (none: all of it, every time)
+      const int look = sd->laySeen[L] ? CtMapSeenLook(sd->laySeen[L], &m, L) : 2, whole = all[L] || look == 2;
+      looks[L] = look;
+      if (whole)
+        for (int i = 0; i < 6; i++) if (ordLay[i] == L) { memset(sd->layRgb[i], 0, (size_t)sd->layW[i] * sd->layH[i] * 3); memset(sd->layCov[i], 0, (size_t)sd->layW[i] * sd->layH[i]); }
+      if ((!whole && !look) || !m.grid[L]) continue;
+      int y;
+      #pragma omp parallel for schedule(static)
+      for (y = 0; y < m.gh[L]; y++) layerCells(sd, &m, L, y, lo[L], hi[L], whole);
+    }
+    sd->layDirty = sd->layAll = 0;
+    static int count = -1; if (count < 0) count = getenv("CT_MAPVERIFY") != NULL;
+    for (int L = 0; count && L < 3; L++)
+      for (int q = 0; m.grid[L] && q < m.gw[L] * m.gh[L]; q++)
+        if (m.grid[L][q] & CT_CELL_ON) gMapCells[all[L] || !sd->laySeen[L] || looks[L] == 2 || CtMapSeenStale(sd->laySeen[L], m.grid[L][q])]++;
+  }
+  for (int i = 0; i < 6; i++) { o->rgb[i] = sd->layRgb[i]; o->cov[i] = sd->layCov[i]; o->w[i] = sd->layW[i]; o->h[i] = sd->layH[i]; }
+  sceneSetup(sd, o);
+  if (made && gMapLayersMade) gMapLayersMade(sd, o);
+  return 1;
+}
+// Picture i of the six from the room's own tables, tile by tile, into `rgb` and `cov` (its size): what CT_MAPVERIFY compares them with.
+void CtFieldSceneLayerWhole(void* h, int i, uint8_t* rgb, uint8_t* cov) {
+  SceneData* sd = (SceneData*)h; static const int ordLay[6] = { 2, 1, 0, 1, 0, 2 };
+  const int L = ordLay[i], W = sd->layW[i], H = sd->layH[i], mapRing = L && (sd->mapBuilt & (1 << L));
+  memset(rgb, 0, (size_t)W * H * 3); memset(cov, 0, (size_t)W * H);
+  if (L == 2 ? sd->has_l3 : 1)
+    draw_layer(rgb, cov, W, H, L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t, L == 0 ? sd->w1 : L == 1 ? sd->w2 : sd->w3, L == 0 ? sd->h1 : L == 1 ? sd->h2 : sd->h3,
+               L == 2 ? sd->meta3 : sd->meta12, L == 2 ? 256 : 512, L == 2 ? sd->chips3 : sd->chips12, L == 2 ? sd->pres3 : sd->pres12,
+               L == 2 ? sd->nchips3 : 768, sd->pal, i >= 3, L == 0 ? BL1 : L == 1 ? BL2 : BL3, NULL, NULL, 0, 0, 0, 0, mapRing, sd->held[L]);
+}
+// CT_MAPVERIFY=3 (map_verify.c mapStir): the scene changed as the game may, by `n`: a cell, a colour, a character, a layer's place.
+// 1, 2 and 3 are put back by the same call again (they swap).
+void CtFieldSceneStir(void* h, int kind, unsigned n) {
+  SceneData* sd = (SceneData*)h; const int L = n % 3;
+  uint16_t* const t = L == 0 ? sd->l1t : L == 1 ? sd->l2t : sd->l3t; const int cells = L == 0 ? sd->w1 * sd->h1 : L == 1 ? sd->w2 * sd->h2 : sd->w3 * sd->h3;
+  uint8_t* const chips = L == 2 ? sd->chips3 : sd->chips12; const int nchips = L == 2 ? sd->nchips3 : 768;
+  n /= 3;
+  if (kind == 1 && t && cells > 1) { uint16_t* a = &t[n % cells]; uint16_t* b = &t[n / 7 % cells]; const uint16_t v = *a; *a = *b; *b = v; }
+  if (kind == 2) { uint8_t* c = sd->pal[n % 128]; const uint8_t v = c[0]; c[0] = c[1]; c[1] = c[2]; c[2] = v; if (c[0] == c[1] && c[1] == c[2]) c[n % 3] ^= 0x80; }
+  if (kind == 3 && chips && nchips > 1) for (int i = 0; i < 64; i++) { uint8_t* a = &chips[n % nchips * 64 + i]; uint8_t* b = &chips[n / 11 % nchips * 64 + i]; const uint8_t v = *a; *a = *b; *b = v; }
+  if (kind == 4) { sd->l2ox += n % 5 - 2; sd->l3oy += n / 5 % 5 - 2; }
+}
+void CtFieldSceneLayersForget(void* h) { SceneData* sd = (SceneData*)h; if (sd) sd->layAll = 1; }
 // The layer each pixel of the last bake moves with (SceneData.bakeMotCov), the coverage's size; NULL before the first.
 const uint8_t* CtFieldSceneMotionCoverage(void* h) {
   SceneData* sd = (SceneData*)h;
@@ -1572,7 +1691,7 @@ int CtFieldSceneSetRing(void* h, const uint16_t* vram, const uint8_t* known, con
   for (int L = 0; L < 3; L++) {                           // the canvas pixels the cells cover (the screen's only)
     const RingOv* o = &sd->rov[L];
     if (!o->n) continue;
-    if (!sd->rovMask[L] && !(sd->rovMask[L] = (uint8_t*)malloc((size_t)W * H))) { sd->rov[L].n = 0; continue; }
+    if (!sd->rovMask[L] && !(sd->rovMask[L] = (uint8_t*)CtSpare((size_t)W * H, "ring"))) { sd->rov[L].n = 0; continue; }
     memset(sd->rovMask[L], 0, (size_t)W * H);
     if (o->lines) {                                       // (a line at a time: the screen, whole)
       for (int qy = 0; qy < 224; qy++)
@@ -1719,33 +1838,52 @@ void CtFieldSceneTileEra(void* h, int vramWord, int n, int era) {
   SceneData* sd = (SceneData*)h;
   if (sd) CtTileIdsEra(&sd->ids, vramWord, n, era);
 }
-// BG3's characters past the end of the room's file, from the VRAM image ($5000 + 8 words each): the load ships $1000 bytes
-// whatever the file's length (C0/6E19), the window's text lines stand at $5800 (C0/6ECB), and a word can name the tilemaps
-// ($6000 on). `charKnown` answers for $5000-$5FFF, `mapKnown` for $6000-$77FF: a character with a word not known stays
-// absent. Returns 1 when one the map names changed (the bake's input). disasm/notes/field_bg3_chars_past_file.md.
+// BG3's characters from the VRAM image ($5000 + 8 words each). The load ships $1000 bytes whatever the file's length
+// (C0/6E19), the window's text lines stand at $5800 (C0/6ECB), and a word can name the tilemaps ($6000 on); op 29 writes its
+// font over 000-03F (C0/6E27) and C0/6F5E its own over 0FC-0FF, the map's tilemap standing. `charKnown` answers for
+// $5000-$5FFF, `mapKnown` for $6000-$77FF: a character with a word not known is the file's, past the file absent. One of the
+// file's that VRAM holds no more has no id either: an art pack's picture is the old character's. Returns 1 when one the
+// map names changed (the bake's input). disasm/notes/field_bg3_chars_past_file.md.
+static int bg3FileWords(SceneData* sd) {                        // the file's characters as VRAM's words, once
+  if (sd->file3) return 1;
+  sd->file3 = calloc(CT_BG3_CHARS, sizeof *sd->file3); if (!sd->file3) return 0;
+  for (int j = 0; j < sd->nfile3 && j < CT_BG3_CHARS; j++)
+    for (int y = 0; y < 8; y++) {
+      unsigned w = 0;
+      for (int x = 0; x < 8; x++) { const uint8_t v = sd->chips3[(size_t)j * 64 + y * 8 + x]; w |= (unsigned)(v & 1) << (7 - x) | (unsigned)(v >> 1 & 1) << (15 - x); }
+      sd->file3[j][y] = sd->chr3[j][y] = (uint16_t)w;
+    }
+  return 1;
+}
 int CtFieldSceneBg3Chars(void* h, const uint16_t* vram, const uint8_t* charKnown, const uint8_t* mapKnown) {
   SceneData* sd = (SceneData*)h;
   static const uint8_t yes[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
   uint8_t moved[CT_BG3_CHARS]; int any = 0;
-  if (!sd || !sd->has_l3 || !sd->chips3 || !sd->pres3 || !vram) return 0;
-  for (int j = sd->nfile3; j < 0x400; j++) {
-    int a = 0x5000 + j * 8, on = !memcmp(a < 0x6000 ? charKnown + a - 0x5000 : mapKnown + a - 0x6000, yes, 8);
+  if (!sd || !sd->has_l3 || !sd->chips3 || !sd->pres3 || !vram || !bg3FileWords(sd)) return 0;
+  for (int j = 0; j < CT_BG3_CHARS; j++) {
+    const int a = 0x5000 + j * 8, known = !memcmp(a < 0x6000 ? charKnown + a - 0x5000 : mapKnown + a - 0x6000, yes, 8);
+    const int file = j < sd->nfile3, on = known || file;
+    const uint16_t* w = known ? vram + a : sd->file3[j];
     moved[j] = 0;
-    if (on == sd->pres3[j] && (!on || !memcmp(sd->past3[j], vram + a, 16))) continue;
+    if (file) {
+      sd->swap3[j] = known && memcmp(w, sd->file3[j], 16) != 0;
+      if (j < 256) sd->ids.bg3[j] = sd->swap3[j] || sd->ids.set3 < 0 ? CT_TILE_NONE : CT_TILE_ID(sd->ids.set3, j);
+    }
+    if (on == sd->pres3[j] && (!on || !memcmp(sd->chr3[j], w, 16))) continue;
     if (on) {
       uint8_t b[16];
-      for (int k = 0; k < 8; k++) { b[2 * k] = (uint8_t)vram[a + k]; b[2 * k + 1] = (uint8_t)(vram[a + k] >> 8); }
-      memcpy(sd->past3[j], vram + a, 16); decode_tile(b, 2, sd->chips3 + (size_t)j * 64);
+      for (int k = 0; k < 8; k++) { b[2 * k] = (uint8_t)w[k]; b[2 * k + 1] = (uint8_t)(w[k] >> 8); }
+      memcpy(sd->chr3[j], w, 16); decode_tile(b, 2, sd->chips3 + (size_t)j * 64);
     }
     sd->pres3[j] = (uint8_t)on; moved[j] = 1; any = 1;
   }
   if (!any) return 0;
-#define PAST3(c) ((c) >= sd->nfile3 && (c) < 0x400 && moved[c])
-  for (int i = 0; i < 0x800; i++) if (PAST3(vram[CT_VRAM_BG3_MAP + i] & 0x3FF)) return 1;       // BG3's tilemap (the ring's cells)
+#define MOVED3(c) ((c) < CT_BG3_CHARS && moved[c])
+  for (int i = 0; i < 0x800; i++) if (MOVED3(vram[CT_VRAM_BG3_MAP + i] & 0x3FF)) return 1;       // BG3's tilemap (the ring's cells)
   if (sd->l3t && sd->meta3)
     for (int i = 0; i < sd->w3 * sd->h3; i++)
-      if (sd->l3t[i] < 256) for (int k = 0; k < 4; k++) if (PAST3(sd->meta3[sd->l3t[i]].c[k].chip)) return 1;
-#undef PAST3
+      if (sd->l3t[i] < 256) for (int k = 0; k < 4; k++) if (MOVED3(sd->meta3[sd->l3t[i]].c[k].chip)) return 1;
+#undef MOVED3
   return 0;
 }
 // The field's live CGADSUB ($0BE0, see sceneEffect). Returns 1 when it changes the bake's input.
@@ -1846,7 +1984,7 @@ int CtFieldScenePicHold(void* h, int layer, int x0, int y0, int x1, int y1, cons
         int cx = x * 2 + (k & 1), cy = y * 2 + k / 2;
         if (win && !(picInWin(cx, win[0], win[2], cmx) && picInWin(cy, win[1], win[3], cmy))) continue;
         if (!sd->held[layer]) {
-          sd->held[layer] = (uint16_t*)malloc((size_t)w * hh * 4 * sizeof(uint16_t));
+          sd->held[layer] = (uint16_t*)CtSpare((size_t)w * hh * 4 * sizeof(uint16_t), "held");
           if (!sd->held[layer]) return n;
           memset(sd->held[layer], 0xFF, (size_t)w * hh * 4 * sizeof(uint16_t));
         }

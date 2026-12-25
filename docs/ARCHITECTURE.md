@@ -71,6 +71,7 @@ macOS integration's interface).
 | `main.c` | `ct.exe`: the oracle harness. Now only `main()`: the mode dispatch over `MainArgs`; every mode family moved out of it unchanged to the files below (docs/ROADMAP.md D8). |
 | `harness_sweep_field.c`, `harness_sweep_battle.c` | The micro-execution sweeps (`--sweep*`): the field engine's; the overworld's and the battle's. |
 | `harness_sweep_act.c` | `--sweepact` (the activate invoke's four guards, C0/5AC5), `--sweepops` (the field VM's opcodes) and `--sweepbits` (ops 63-66 with no dump), moved out of `harness_sweep_field.c` unchanged. |
+| `harness_sweep_scripts.c` | `--sweepbits` with `CT_SWEEPSCRIPTS=<directory>`: every instruction of the field scripts, with the dump and with no dump (`tools/sweep_scripts.py`). |
 | `harness_sweep_battle_ai.c` | The battle logic sweeps (`--sweepaitarget`, `--sweepaieval`, `--sweeptechpass`, `--sweepmoveclass`, `--sweephitroll`, `--sweepstatfetch`, `--sweeprevalidate`, `--sweeprng`, `--sweepredirect`, `--sweepmuldiv`, `--sweepdeadflag`, `--sweepdeadflagpc`), moved out of `harness_sweep_battle.c` unchanged. |
 | `harness_seq.c` | The sequence stages' harness (the native stages and the translations against the oracle). |
 | `harness_ow.c` | The overworld's probes and checks (`--owwatch` ... `--owprobe`). |
@@ -142,6 +143,7 @@ macOS integration's interface).
 | `field_state.c` | field.c's process state and small host helpers: the process-lifetime $7E image, the cart's SRAM, a scene's free, the title sequence's sound mailbox, the location song's lookup, the X-menu resume snapshot, the loader's menu host, the window wipe's per-line window 2 and the wide picture's assembly, moved out of `field.c` unchanged. |
 | `field_frames.c` | field.c main()'s small frame-loop blocks: the lockstep oracle's frame, a talk, the arena's apart and scroll, the animation tick, the frame legs, a stage's title, the state round trip, a cold reset, the BG windows and BG3 plane, the load's posts, the loader, the choice box, the fight's HUD, the battle test's shot and a stage end's reboot, moved out of `field.c` unchanged; the shared reboot macro `FIELD_REBOOT_PEND` is in `field_main.h`. |
 | `map_layers.c` | a pixel of the field's map worked out from its layers (the rules of scene.c's bake, one pixel at a time); checked against the canvas by CT_LAYERCHECK; draws what window 1 shows, the split arena rows and a fight's layer alone |
+| `map_verify.c` | CT_MAPVERIFY: what a bake left of the map as it was, against the same drawn from nothing |
 | `tile_ids.c` | Which picture of the ROM each character of the field's map is (a packet and a place in it): from the load's list and from the animated tiles' DMAs. `tile_ids_check.c` is `CT_TILECHECK`, which reads the art again by the ids. |
 | `field_menubuf.c` | The menu's tilemap buffers ($7E:3E00-$5DFF) as the field host models them: C2's writers it follows (window programs, tabs, equip and list screens), the four records into VRAM and their drain C2/8663, moved out of `field.c` unchanged. |
 | `field_sprite.c` | The field's sprites: the sprite-animation player (`animTickActor`), the sprite pixel plot with priority halves, window clip and stencil (`spritePixels`, `drawSprite`), the boot OBJ sheet and the OAM pass (`fieldOamDraw`), moved out of `field.c` unchanged. |
@@ -193,7 +195,7 @@ macOS integration's interface).
 | `title_pic.c` | The drawer of the title and the credits: reads that part alone, nothing of the machine. |
 | `title_intro_mods.c` | The title sequence's picture at the host's options (wider, sharper, frames between: `CtTitleIntroRenderEx`). A mod, outside the ROM mandate; compiled as part of `title_pic.c`, whose static compositor it draws with. |
 | `audio.c` | The sound system: the bank `$C7` driver upload, the song loader, the command channel, and pricing of each transfer on SPC time. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead. |
-| `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; the references and tests `lockstep.c`, `fuzz.c`, `mixer_replay.c`, `mixer_dsp.c`, `timing_build.c`. |
+| `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; `keep_music.c`, a mod: the song on a machine of its own, so that a sound effect takes no voice from it; the references and tests `lockstep.c`, `fuzz.c`, `keep_check.c`, `mixer_replay.c`, `mixer_dsp.c`, `timing_build.c`. |
 | `seq_stage.c`, `seq_stagelib.c` | The `$C3` stage machine every sequence stage shares (declared in `seq_race.h`): the script interpreter `C3/0AFF`, the overlay and common init, the stage NMI and its song check, the fades, the curtain `C3/01E4`; and the overlay's routines several entries call (the RNG `C3/02DD`, the stars, the mode-7 matrix). |
 | `seq_race.c`, `seq_ending.c`, `seq_entry3.c` ... `seq_entry7.c` | The `$C3` sequence stages, native: the motorcycle race, the ending, and entries 3, 4, 5, 6 and 7, each one's setup and tasks on that machine. |
 | `seq_racepic.c`, `seq_endingpic.c`, `seq_entry*pic.c`, `seq_pic.c` | Those stages' pictures, native, over a stage picture of their own (`seq_pic.c`). |
@@ -210,7 +212,8 @@ macOS integration's interface).
 | `ct_shadow.c` | `ct.exe --shadow`: routine-level validation against the oracle ([SHADOW_PROPOSAL.md](SHADOW_PROPOSAL.md)). |
 | `settings.c` | `ct_settings.ini`: the player's options. Headless runs never read it. |
 | `omp_policy.c` | gcc builds only (`CT_OPENMP`): parks the option pictures' OpenMP threads between pictures (issue #6). |
-| `crash_report.c` | The player's crash report (host only): on a fault, `ct_crash.txt` (the fault, the frame, the location, the mode), a snapshot through `fieldCrashSave` and, on Windows, a minidump. |
+| `crash_report.c` | The player's crash report (host only): on a fault, `ct_crash.txt` (the fault, the frame, the location, the mode), a snapshot through `fieldCrashSave` and, on Windows, a minidump. `CtCrashStop` writes the same file when the game must stop with no fault (`fieldStop`, field.c: no memory left, a location that is not in the data). |
+| `ct_need.h` (in `assets.c`) | `CtNeed` / `CtNeedZero`: the memory a room, a fight or a decompression cannot do without. Refused, it calls the host (`fieldStop`: the report, a message, exit code 5); it never returns NULL. `CtSpare`: what the game goes on without; it may. |
 | `debug_sections.c` | A debugging aid: the program's writable sections to a file, to diff two runs' globals (Windows only). |
 | `overlay.cpp` | The F1 options overlay (Dear ImGui) over the paused game. |
 | `overlay_stub.c` | The no-overlay build, used when `third_party/imgui` is absent. |
@@ -338,7 +341,8 @@ since 2026-10-11). They are exact by construction and graded per instruction aga
 - **Presenter.** `field.c` composes a 256x224 picture (wider in widescreen) and hands it to `present.c`, which
   draws it through SDL_Renderer, OpenGL 3.3 or Vulkan, placed by the scaling and aspect options. A backend that
   fails to start falls back to SDL_Renderer. With nearest filtering the three backends give identical pixels
-  (`tools/backends_compare.py`, which needs a GPU and is not in the suite).
+  (`tools/backends_compare.py`, which needs a GPU and is not in the suite). Where a window's line falls exactly
+  between two of the picture's (1280x720: line 22 and every 45th after it) Vulkan may take the other of the two.
 - **Overlay.** `overlay.cpp` draws the options with Dear ImGui over the paused game; `settings.c` stores them.
 - **Mods.** These are the options that go beyond the cartridge. They are opt-in, and the ROM-accuracy rule does not
   bind them ([DECISIONS.md](DECISIONS.md), 2026-10-10):
@@ -354,6 +358,10 @@ since 2026-10-11). They are exact by construction and graded per instruction aga
     256 columns must equal the vanilla picture (`tools/widescreen_check.py`). Menus are pillarboxed.
   - *Free sync*. Waits that exist only because the hardware was busy (song uploads, load stalls, the menu reload's
     black frames) cost no frames.
+  - *No sprite limits*. The SNES draws at most 32 sprites and 34 of their 8-pixel slivers a line; the mod draws them all, in
+    every picture backend (`obj_limits.h`). The engine's OAM does not change.
+  - *Ignore the SNES's limits*. One switch for the free sync, the instant uploads, the music that keeps its voices, no sprite
+    limits and the filled bottom lines (`CtSettingsIgnoreSnesLimits`). The file keeps the five, not the switch.
 
 ## Where the reverse-engineering notes live
 

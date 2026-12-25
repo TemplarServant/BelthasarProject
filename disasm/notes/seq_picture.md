@@ -125,15 +125,15 @@ $4242.
 
 **In play** (field.c): the stage is given g_stagePic (opened with g_fieldVram) and drawn after each NMI. A seeded start
 (`--loadwram`) skips the location's entry fill, so its VRAM image had the tiles and no tilemaps: `fieldSeedVramTilemaps` builds
-them from the seed's map as C0/0A73 would (the VRAM image only). The story drive then shows the panorama, 56614 / 57344 pixels
-the cartridge's (`entry3-story-picture-in-the-port-vs-oracle`, a ratchet), with two residuals of the FIELD, not the picture:
+them from the seed's map as C0/0A73 would (the VRAM image only). The story drive then shows the panorama, every pixel
+the cartridge's (`entry3-story-picture-in-the-port-vs-oracle`). Until 2026-12-24 it was 56614 / 57344, with two residuals that
+were the seed's, cut inside the load's ramp C0/2848 (field_load_fade_in.md sec. 7; the check now says so to the port):
 - the stage runs 3 frames early (the port's f200 = the cartridge's f205, P+2 and 3): the `FF 23` call comes early because the
   seed (ff23_story_f18) was captured inside the location load's ramp C0/2848 (`$0119` 01 rising to 04 on the cartridge), which
   a seeded start does not resume, so the op's own fade starts from 01 -- an artefact of the seed, not of a played load. (The
   opening is the cartridge's 18 frames since it is priced whole -- sequence_table.md sec. 15; it was 17, the stage 6 early);
 - the water's and the city's colours: palette records 2-11 (the field's colour cycles FD/E39C keeps running) one step behind
-  the cartridge's from the first frame (sequence_table.md sec. 14) -- OPEN; likely the same seed's doing (three field frames
-  fewer before the op), not measured.
+  the cartridge's from the first frame: the ramp's frames the seed skipped (sequence_table.md sec. 14).
 Not exercised: the mosaic ($C4 is 0 on the story's arm).
 
 ## 6. Entry 4, Lavos falls (src/seq_entry4pic.c) -- DONE (2026-10-17)

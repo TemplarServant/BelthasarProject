@@ -406,6 +406,101 @@ right. Reverted. Not derived yet: what the raster really takes in a park (which 
 whether `$0128` is the mask at that point, the field IRQ at line 211's part); measure a few parks' cycles on the cartridge
 (`--hookpc C70004` with CT_HOOK_CYCLES) against both models before trying again.
 
+## 12. A song that comes back below line 211 leaves the field's IRQ ahead of the flip (2026-12-24)
+
+FD/C2C1 flips `$0153` bit 0 once a pass, after the event runner; the field's IRQ of line 211 (C0/ECCC) reads it at C0/ECDB and
+steps the animated tiles (FD/E022) on one of its two values. Normally the flip comes first: the pass ends at the top of the
+frame. An op whose `JSL C7/0004` waits for the SPC can come back anywhere, and between line 211 and the vblank it comes back
+after the IRQ: that frame's IRQ read the value the pass before left, and the tile animation stays one step apart from then on.
+
+Measured in 0AC (`EA 41`, the port's f11012 of `endings_cmp.py 159`; `--hookpc FDC2C1`): the upload hands back on line 215,
+`$051D` = 37 on the cartridge, 36 in the port, and the two flames are out of phase to the end of the scene.
+
+The port: ct_vm.c knows the raster line the priced JSL comes back on, and says so (`CtSceneIrqBeforeFlip`, a static of the
+tick: CtScene's layout is the .state's); field.c feeds it to `fieldIrqPreFlip`, which the battle's return already used.
+
+The lines are 211-224: C0/ECEB holds the CPU to line 211's H-blank, so a return on 211 is already after the IRQ, and from
+225 on the next IRQ is a whole pass away.
+
+**On the cartridge's clock (`playthrough.py cmp --clock`) the line has to be the cartridge's too.** Route leg 89, 0A5's
+`10 48`: both sides make the last store (`$2140` = E0) on line 223, at the same APU cycle; the cartridge then waits for the
+echo, runs C7/0614-0616 with the cull C7/0A12 and is at C7/0192 on line 228, past the vblank. On the tape the port came back
+on line 224: code runs free there (each store waits for its cycle), and what C7 runs after its last store has no store to
+hold it. The pass resumed a frame early, and the test above took the IRQ for the earlier one: the 0A6's candle flames stood
+two frames ahead (the leg's end picture at port -4 for -2). `tapeOwedRun` (src/audio.c) prices that code at the JSL's exit,
+less the time the SPC took to answer meanwhile: line 228, as on the port's own clock. The game never runs this mode.
+
+**Route leg 94, whose pin moved with the rule**: the last `10 40`, after a fight. On the cartridge (`--peek`, PEEK_WRITEWATCH)
+the last store falls on line 215 of f37730, `$0153` turns 01 after it in the same frame, and FD/E022 does not step `$051D` in
+that frame (the next step is f37732's): so the IRQ of line 211 read the value before the flip. That order is deduced from the
+writes; C0/ECDB itself was not logged there. The port returns on line 217. Over the leg's last 151 pictures, on the
+cartridge's clock, the port is identical at a constant offset of -2; before the rule 65 differed at the best offset. The
+pinned end picture went from port -1 to +0. The real offset is -2: the check grades the last picture alone and prints the
+offset nearest 0 at which it fits, and that picture also stands at +0. `--hookpc` leaves a leg's timeline after its first
+fight: measure there with `--peek`.
+
+**Route leg 22, a field song (`10 16`)**: on the cartridge the last store falls on line 216 of f10473, `$0153` turns 01 after it
+in the same frame, and `$051D` is not stepped there (it is in f10475 and f10477, whose IRQ reads 01): the order is deduced from
+the writes here too. The port comes back on line 219 on the tape and on 220 on its own clock, and its 151 pictures around the
+place are the cartridge's at a constant -2.
+
+**The other legs where the rule fires.** Of the route's 215 legs on the cartridge's clock, it fires in 15. The last 151 pictures of
+each were laid against the cartridge's, before the rule and with it, at the best constant offset. With it, 14 legs are identical
+(22, 60, 61, 67, 82, 94, 95, 105, 125, 159, 137h, 137k, 137w, 137ag); before it 137k had 38 pictures that differed, 94 had 65 and
+159 had 75. Leg 62 has 25 that differ both ways at one offset, and no wrong picture: each of the cartridge's 151 is one of the
+port's, at -1 up to a room change and at -2 after it. The offset moves in the ~50 black frames of that load: load clock.
+That covers each leg's end: a firing in the middle of a leg shows there only if its effect lasts that long.
+
+**The port's own clock, the returns on 211-224 (2026-12-25).** Over the 92 legs that had a start state, 17,272 JSLs of every
+engine, 47 come back on lines 211-224, and six of those belong to a field script's op. Each was laid against the cartridge's
+`$051D` (`--peek`, PEEK_WRITEWATCH=051D:1), frame by frame for 400 frames from the op, with the test and with it switched off
+(`$051D` of the port less the cartridge's, after the return):
+
+| leg | op, the port's frame | the port's return | with the test | without it |
+|---|---|---|---|---|
+| 22 | `10 16`, f10437 | line 220, 35 vblanks | 0 | +1 |
+| 60 | `10 37`, f5379 | line 212, 18 | 0 | -1 |
+| 61 | `10 0C`, f14304 | line 218, 1 | 0 | -1 |
+| 67 | `10 10`, f33591 | line 212, 19 | 0 | -1 |
+| 82 | `10 46`, f518 | line 219, 41 | 0 | -1 |
+| 82 | `10 46`, f28918 | line 211, 18 | **+1** | (enters the op 1 behind: the leg's first song) |
+
+Leg 60's first song in 1,656 frames of both builds (f5370-f7025): three bytes of the 128 KB differ, `$051D`, `$05B1` and
+`$05B6`, the tile animation's own -- no roll, position or script. Leg 89's `10 48` (f359) comes back on line 228 on the port's
+clock, outside the range: 0 with the test and without it. Leg 92's two (`18 FF`, f29754 and f103123) are a location load's own
+posts, not a pass of the runner: the test does not see them, and `$051D` is the cartridge's.
+
+*Known wrong, left as it is: leg 82's f28918.* The port's last store is 180 APU cycles behind the cartridge's (under three
+lines, after 18 frames), which puts its return on line 211 where the cartridge's is just above it: the test fires and the
+cartridge's IRQ found the flip made. The two torches of the room stand one step ahead: at the constant offset of -2, 51 of 92
+pictures are identical and the rest differ by at most 135 pixels, all in the two flames in the picture looked at. The pace of
+an upload to a few lines is timing the port does not reproduce (CLAUDE.md); on the cartridge's clock the leg's end is identical (above).
+
+*`--hookpc` is no measure of a leg:* it steps the machine on another timeline than the leg's `--peek`, so the lines it gave for
+these returns were not the leg's.
+
+**OPEN: leg 60's second `10 37` (loc 071, the port's f6409), the case of sec. 11.** Both sides begin it in step (4 APU cycles
+apart at the first store), then the port loses about 170 APU cycles a frame, is 3,169 behind at the last store and comes back
+on line 246, one frame after the cartridge; `$051D` stands 1 ahead from there, with the line-211 test or without it. The same
+song in loc 1D0 (f5379) ends 30 behind. The room's HDMA, priced at the field's mean, is the suspect, not a finding. The pace of
+an upload is not reproduced, so nothing was changed.
+
+**OPEN, read in the code and not measured:**
+
+1. *A JSL that comes back on 211-224 without crossing a vblank.* The runner's loop clears `sndPosted` before the test reads it,
+   so only a resume (`sndResuming`) counts. Such a JSL would spend some 240 lines in C7 from the top of the frame; not looked
+   for. Whoever closes this must first settle the line the test reads: a command that never touches the ports (`$1E05` bit 7
+   clear, or one C7's dispatch drops) leaves CtAudioService early with no frames while `lastEndLine` still holds the PREVIOUS
+   JSL's line, and fieldSoundPostVm hands that back as this one's. Harmless while only a resume counts; with same-frame returns
+   counted, a song that came back on 211-224 would fire the test again on a later pass.
+2. *The battle return's post.* The chain C0/0304 posts too (C0/0330's C0/595C) and its segments flip `$0153` like a pass, but
+   the test is made in CtSceneTick alone.
+
+Builds: the 92 legs ran on 3bccb076 (sha256 6ee6d77ce38f45dd19671103790979e09c386d956402946c4aa206a2b48e44e8); the `$051D`
+columns on e052f39 with a switch for the test and the traces (measurement only, not kept; leg 60's
+bytes 53e0ef19a12ac2952e14cb1cde4affaea0757739715fe76a6ff4cd41eed97469, the rest
+bd8234b87bc33a27f1d59286149485af55392156c04f267d344f919e677b63f9).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference

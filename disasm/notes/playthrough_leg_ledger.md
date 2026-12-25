@@ -384,6 +384,14 @@ carried on by mechanisms that quantise time:
   46_johnny's state: Up off Johnny's lane, one boost before the line): SAME, the run-out's pictures 0 px, loc 0E1 on the
   cartridge's frame. The scene in 0E1 after it is a frame early in the port (control back f4573 / f4574); 0DF's after
   the lost race is two late (f3243 / f3241): the location's load clock (timing). sequence_table.md sec. 12, "The WIN".
+  On the cartridge's clock (`cmp 47b_race_win --clock`, 2026-12-25) it is the one route leg whose tape is still lost, at store
+  25072 of 72668: the cartridge's $2141 is 4A and the port's 33. It is the harness, not the game. Both are the race engine's
+  pitch (command 89, a store a frame outside any JSL: $7E:4BD7 / 4BDC). On its own clock the port sends the cartridge's 2371
+  pitches, value for value (what differs is one `81` stop sent twice in its poll, store 46584, the counted poll's class). On
+  the tape, the sound posted just before (`19 98 80 00`, $7E:3795, cartridge f2859) comes 17,089 APU cycles early, one frame:
+  its JSL waits for the tape's cycle, and the engine's next pitches come a frame late (33 twice). The leg is SAME both ways.
+  That frame is the SPC clock's, not the race's order: on the port's own clock each of the leg's 96 commands falls between the
+  same two pitches as on the cartridge.
   **What this says about the route:** it is ONE way through the game. Where the game branches on what the player does
   (a minigame won or lost, a choice in a box, an optional fight) only the branch the route took is exercised. Branch
   legs are the tool for the others; none but 47b exists yet.
@@ -773,6 +781,51 @@ and the port's equal play, nothing more. The storyline byte stays D5 through the
 done was not looked for.
 
 Not played: 0B3's and 0B4's chests, and every other side quest.
+
+## Side quests: the Black Omen to Queen Zeal (2026-12-25)
+
+Eight branch legs off leg 155, the route's last party (Marle, Magus, Ayla), one after the other; the fights played on the
+cartridge by `tools/battle_pilot.py`. 288,353 frames. No state is a capture: each leg starts from the end of the one before.
+
+| leg | frames | what it plays | cartridge's clock | port's own clock |
+|---|---|---|---|---|
+| `155h_omen_to_zeal` | 35864 | up from 135 by 136, 137, 138, 061 and 062 to 063 | SAME, 0 px | DIFFERENT: the party falls at f28314 |
+| `155i_omen_063_up` | 1092 | 063, 064, 063, out to 139 | SAME, 0 px | SAME, 0 px |
+| `155j_omen_halls_a` | 55902 | 139 to 13F and the fights between | SAME, 0 px | DIFFERENT: 13B at f31190, not f10260, then 1C1 |
+| `155k_omen_halls_b` | 40701 | 13F, 13C, 140, 141, 142 to the hall 143 | SAME, 0 px | SAME, 0 px |
+| `155l_omen_143_fight` | 12452 | the fight of 143, 061, 062, to 063 | SAME, 0 px | SAME, 0 px |
+| `155m_omen_144_145` | 69470 | 065, 063, 144, the fight of 145 | SAME, 0 px | DIFFERENT: 145 at f63864, not f48320 |
+| `155n_omen_146_060` | 19174 | 146, the fight of 060, 1C2, to 1C3 | SAME, 0 px | DIFFERENT: the end picture, 389 px |
+| `155o_omen_queen_zeal` | 53698 | Queen Zeal in 1C3, 1A6 and 06B, the scenes after (1F6, 1D3, 15B), the hand-back on 1D3 | SAME, 0 px | SAME, 0 px |
+
+The four that differ on the port's own clock are timing, shown three ways:
+
+- **The cartridge's clock.** The same port, pad and start, fed the cartridge's sound stores and load ends, plays all four SAME.
+- **The same events a frame or two away** (`tools/playthrough_align.py`: the pad moved with the port's event where the event is
+  the cartridge's, a few frames off). With these moves every graded chain agrees to the leg's end, and the story, items, stats,
+  party, gold, location and tile there are the cartridge's (`SYNC-ONLY`, end regions same):
+
+  | leg | moves (cartridge frame, frames) |
+  |---|---|
+  | 155h | f3750 -1, f8165 +1, f33859 -1, f34944 -1 |
+  | 155j | f4727 -2, f10015 +1, f34963 -1, f39751 +1, f49608 -2 |
+  | 155m | f19824 +1, f37167 -1 |
+  | 155n | f13167 +1, f14799 -1, f18745 -1 |
+
+  Unmoved, 155h, 155j and 155m go another way: the keys fall out of step with the menus and the rolls change.
+- **155n's picture.** Its chains hold the same values; what differs is the light of the two capsules and the two green lamps of 1C3.
+  No single delay from -40 to +60 brings it to 0 px, because the room's animations do not share one delay: against the
+  cartridge's last frame the play clock `$0400` and the counter `$051D` are equal at port -3, and the palette blocks' counters
+  `$0530` / `$053C` / `$0548` / `$0554` at port -1. From one state on both sides (155n's end, 10, 17, 30, 40, 60 and 100 idle
+  frames) the picture is 0 px each time: the room is drawn right, and only the phases differ.
+
+A trap met here: 155h begins with a direction held, and a run of the port must be given the pad of the frame before the leg
+(`last_key`), as `cmp` does. Without it the port is a frame off from the start and shows differences that are not there.
+`playthrough_align.py` and `playthrough_triage.py` did not pass it; they do now.
+
+Measured on main 9c5a4303 with the fight fixes of [battle_action_clock_stall.md](battle_action_clock_stall.md) and
+[battle_end_ui_teardown.md](battle_end_ui_teardown.md) sec. 10. One process at low priority on the shared PC: 58 minutes on the
+cartridge's clock and 17 on the port's own, run second.
 
 ## Side quests: Fiona's Forest (2026-12-13)
 

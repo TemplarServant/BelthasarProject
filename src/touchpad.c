@@ -3,6 +3,8 @@
 #include "touchpad.h"
 #include "settings.h"
 #include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define TP_FINGERS 10
@@ -17,6 +19,20 @@ void CtTouchPadSetOutput(int w, int h) { if (w > 0 && h > 0) { g_outW = w; g_out
 void CtTouchPadReset(void) { memset(g_fing, 0, sizeof g_fing); g_tapLatch = 0; }
 
 void CtTouchPadNewFrame(void) { g_tapLatch = 0; }
+
+// CT_TOUCHES="x,y@frame;..." (harness): a finger goes down there (0..1 of the drawable, as SDL gives it) and stays.
+void CtTouchPadTest(int frameNo) {
+  const char* q = getenv("CT_TOUCHES");
+  for (int id = 1; q && *q; id++) {
+    float x = 0, y = 0; int f = -1;
+    if (sscanf(q, "%f,%f@%d", &x, &y, &f) == 3 && f == frameNo) {
+      SDL_Event e; memset(&e, 0, sizeof e);
+      e.type = SDL_FINGERDOWN; e.tfinger.touchId = 1; e.tfinger.fingerId = id; e.tfinger.x = x; e.tfinger.y = y;
+      SDL_PushEvent(&e);
+    }
+    q = strchr(q, ';'); if (q) q++;
+  }
+}
 
 // The controls, at the current size. Index 0 is the d-pad.
 static int tpLayout(CtTouchControl* c) {

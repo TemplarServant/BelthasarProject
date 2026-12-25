@@ -20,6 +20,7 @@ the bag), and the story flags that block the Millennial Fair, the queen's rescue
   every rule states what marks the damage.
 - **Always on, with no option.** Who needs it would not know to turn it on.
 - **In an interactive run, from the Load screen, and nowhere else**: not during play, not from a snapshot, not headless.
+- **New Game + from a damaged save** puts the characters' numbers right and nothing else: the rest does not pass to the new game.
 - **The file changes when the player saves.** The file as it was is copied beside it first, never over an earlier copy. With no
   copy possible the game is saved all the same, by a whole new file put in the old one's place, and the player is told; if that
   fails too (a full disk) the old file stays as it was and the message is NOT SAVED.
@@ -82,6 +83,9 @@ grids of cells, and the picture is composed from them a 32x32 block at a time, f
   frame's rectangle asks for it first.
 - **Rejected.** Drawing each screen pixel from the cells directly: every pass that asks what lies under a pixel (the
   sprites, the windows, the frames between) would work it out again.
+- **Since 2026-12-24** a change of the map (a colour, an animated tile) composes again only the blocks with a cell that looks
+  different, and so do the layers' pictures the frames between and the art packs read: most changes touch a few cells, or none.
+  `CT_MAPVERIFY` compares what was kept with the whole drawn from nothing (`tools/map_keep_check.py`).
 
 **Where.** `src/map_layers.c` (`CtMapCanvas`), `src/field_frames.c` (`fieldMapNeed`); [DECOUPLING_PLAN.md](DECOUPLING_PLAN.md), P3.
 
@@ -286,7 +290,7 @@ start begin at the reset).
 **Decision (owner).** The game must not need the ROM once `ct_assets.dat` is extracted, and the sound came first: the
 cartridge's sound driver ran as ROM code on the vendored SPC700, which is emulation (2026-10-09). The frames the game
 waits on the sound processor (a song's upload, a command's echo) are part of the vanilla game, so the C keeps their
-exact cost. An instant upload is a mod (the F1 overlay's Sync tab, off by default).
+exact cost. An instant upload is a mod (the F1 overlay's SNES limits tab, off by default).
 
 **What was done.** The sound processor's whole program in C: the driver routine by routine (`src/sound/driver.c`),
 run on its own clock with the timers and ports (`src/sound/machine.c`), and the S-DSP (`src/sound/mixer.c`); the

@@ -61,13 +61,13 @@ LAYERS = {
         'seq_entry5', 'seq_entry6', 'seq_entry7', 'seq_entry13', 'seq_gwarp',
         'vwf', 'tileanim',
     ],
-    'data': ['assets', 'datapack', 'lz', 'romview', 'rom_verify', 'rom_census', 'data_revision', 'tables/*'],
+    'data': ['assets', 'ct_need', 'datapack', 'lz', 'romview', 'rom_verify', 'rom_census', 'data_revision', 'tables/*'],
     'render': [
-        'scene', 'sheet', 'oam', 'hdma_table', 'wipe', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
+        'scene', 'sheet', 'oam', 'hdma_table', 'wipe', 'obj_limits', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
         'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'seq_entry13pic', 'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'host_world', 'world_pic', 'menu_pic', 'menu_equip_pic', 'menu_tech_pic', 'menu_form_pic', 'menu_config_pic', 'menu_save_pic', 'menu_shop_pic', 'menu_name_pic', 'title_pic',
-        'field_canvas', 'map_layers', 'tile_ids', 'tile_ids_check',
+        'field_canvas', 'map_layers', 'map_verify', 'tile_ids', 'tile_ids_check',
     ],
-    'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/machine', 'sound/mixer', 'sound/timing'],
+    'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/keep_music', 'sound/machine', 'sound/mixer', 'sound/timing'],
     'mod': ['widext', 'fieldnative', 'hdraster', 'artpack', 'artmap', 'maphd', 'tone', 'artfile', 'png', 'motion', 'scene_art', 'title_intro_mods', 'art/*'],
     'platform': [
         'present', 'present_vk', 'settings', 'overlay', 'overlay_stub', 'launcher', 'launcher_ui', 'launcher_ui_stub',
@@ -77,7 +77,7 @@ LAYERS = {
     'host': ['field', 'field_*', 'battle_hd'],
     'verify': [
         'main', 'main_args', 'harness_*', 'ct_shadow', 'ct_cpu_infra', 'ct_lake_state', 'ct_vm_bridge', 'seq_xlat',
-        'seq_ppu', 'viewer', 'ct_world', 'sound/lockstep', 'sound/fuzz', 'sound/mixer_replay', 'sound/mixer_dsp',
+        'seq_ppu', 'viewer', 'ct_world', 'sound/lockstep', 'sound/fuzz', 'sound/keep_check', 'sound/mixer_replay', 'sound/mixer_dsp',
         'sound/timing_build',
     ],
 }
@@ -97,6 +97,7 @@ ALLOWED = {
 
 RAW_IDX = re.compile(r'\[(0x[0-9A-Fa-f]{3,5})(\s*[-+][^\]]*)?\]')
 RAW_RW = re.compile(r'\b[rw](?:8|16)\(\s*[A-Za-z_]\w*\s*,\s*0x7[EF][0-9A-Fa-f]{4}')
+RAW_RAM = re.compile(r'\b(?:ram|setRam)(?:8|16)\(\s*[A-Za-z_][\w>.-]*\s*,\s*0x[0-9A-Fa-f]{3,5}')   # ct_vm_priv.h's by-name accessors handed a number
 
 
 def strip_comments(src):
@@ -161,7 +162,7 @@ def measure():
         if bad:
             cross[rk] = sorted(set(bad))
         if lay not in ('verify',):
-            n = len(RAW_IDX.findall(src)) + len(RAW_RW.findall(src))
+            n = len(RAW_IDX.findall(src)) + len(RAW_RW.findall(src)) + len(RAW_RAM.findall(src))
             if n:
                 raw[rk] = n
     return files, unclassified, cross, raw

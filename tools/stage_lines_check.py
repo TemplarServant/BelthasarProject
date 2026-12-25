@@ -25,6 +25,8 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import playthrough  # noqa: E402
 A = lambda n, gap=30: ','.join(['n:%d,a:2' % gap] * n)
 STAGES = {
     # name: (scene, the state (.lakewram and .state), the pad, frames, one picture in)
@@ -64,7 +66,7 @@ def drive(exe, stage, out, wide=False, shots=True, more=None):
         env.update(TB_AUTOADV='1', CT_CALLFN='11:1:2:100')
     else:
         argv += ['--loadwram', state + '.lakewram']
-        env.update(CT_SEED_VRAM=state + '.state', CT_AUDIO_SEEDSTATE=state + '.state')
+        env.update(playthrough.load_fade_env(state + '.state'), CT_SEED_VRAM=state + '.state', CT_AUDIO_SEEDSTATE=state + '.state')
     if wide:
         ini = os.path.join(out, 'o.ini')
         with open(ini, 'w') as f:

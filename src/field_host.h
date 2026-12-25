@@ -30,6 +30,7 @@ void fieldFramePaletteFill(CtFramePalette* p, const uint8_t* cgram);   // (field
 extern CtAudio* g_fieldAudio;
 
 int hostSoundInstant(void);
+int hostKeepMusic(void);
 uint32_t ctFnv32(const uint8_t* p, size_t n);
 FILE* mapEditsOpen(void);
 int hostWideW(void);
@@ -52,5 +53,8 @@ extern int g_fw, g_fx;
 // ---- shared with field_caption.c ----
 extern uint8_t g_ringKnown[0x1800];      // the VRAM words the field's image knows
 extern int g_sndTraceFrame;              // CT_SNDTRACE: the field loop's frame                    // the picture being composed: its width and the view's left
+
+// The game cannot go on: the report, a message to the player, and out with an error code (field.c). Does not return.
+void fieldStop(const char* what);
 
 #endif

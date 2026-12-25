@@ -66,6 +66,7 @@
 #include "seq_gwarp.h"   // the gate warp (op 0xFF $80-$8F, bank $FD)
 #include "seq_race.h"    // the race (entry 0, `FF 00` / `FF 09`): logic
 #include "seq_pic.h"     // the race's picture (src/seq_racepic.c)
+#include "obj_limits.h"  // the PPU's sprite limits of a line (a mod drops them)
 #include "seq_ending.h"   // the ending's $C3 stage (FF 2A/2B/2E/2F)
 #include "seq_endingpic.h"   // its picture (entries 11, 14, 15)
 #include "seq_entry3.h"   // entry 3 (FF 23, after the Blackbird)
@@ -135,6 +136,7 @@
 #include "map_layers.h"
 #include "tile_ids_check.h"
 #include "crash_report.h"
+#include "ct_need.h"
 
 
 HostDbg dbg;   // the debug env vars, read once at main() entry (field_host.h)
@@ -367,7 +369,7 @@ void hostSyncSound(SDL_AudioDeviceID dev, int16_t* in, int n, Uint32 q, int fram
 int g_hostInteractive = 0;
 static int g_hostOutW, g_hostOutH;       // the output's size as the last draw found it
 static int hostDisplayPic(int* W, int* H);
-// Free sync mode (a mod: settings.h `sync`, the F1 overlay's Sync tab): waits that exist only because the SNES's CPU,
+// Free sync mode (a mod: settings.h `sync`, the F1 overlay's SNES limits tab): waits that exist only because the SNES's CPU,
 // SPC or DMA was busy (song uploads that park the field's scripts or the battle's boot and exit, a location load, the
 // reload after the menu, the overworld's inline sound JSL) cost no frames. The scripts, fades and designed waits are
 // unchanged. Frame-perfect (the default, and always headless) keeps the waits.
@@ -394,6 +396,19 @@ void costSig(const char* what, int frame, int arg) {
   const uint8_t* w = CtWramSys(fieldWram()); if (!w) return;
   printf("costsig: %s %03X f%d clock=%02X%02X%02X%02X rng=%02X party=%08X story=%08X\n", what, arg, frame,
          w[MR_PLAY_CLOCK_MINUTE_TENS], w[MR_PLAY_CLOCK_MINUTE_UNITS], w[BR_PLAY_CLOCK_SECONDS], w[FR_PLAY_CLOCK_FRAMES], w[FR_RANDOM_CURSOR], costFnv(w + 0x2400, 0x900), costFnv(w + 0x10000, 0x400));
+}
+// The music keeps its voices under a sound effect (a mod: settings.h keepMusic, sound/keep_music.h). CT_KEEP_MUSIC=1/0 says
+// so for a headless run, which never reads the option.
+int hostKeepMusic(void) {
+  static int env = -2;
+  if (env == -2) { const char* e = getenv("CT_KEEP_MUSIC"); env = e && *e ? atoi(e) != 0 : -1; }
+  return env >= 0 ? env : g_hostInteractive && CtSettingsGet()->keepMusic;
+}
+// The PPU's sprite limits of a line (obj_limits.h): dropped by the mod "No sprite limits"; headless only by CT_NO_SPRITE_LIMITS
+// (tools/sprite_limits_check.py).
+static void hostObjLimits(void) {
+  static int env = -1; if (env < 0) { const char* e = getenv("CT_NO_SPRITE_LIMITS"); env = e && *e && *e != '0'; }
+  g_objNoLimits = env || (g_hostInteractive && CtSettingsGet()->noSpriteLimits);
 }
 // Instant sound uploads (a mod: settings.h instantUploads; the free mode implies it): a song or sound-set upload costs
 // no frames. The sound machine takes the upload's time between two frames (src/audio.c CtAudioSetInstant), so the new
@@ -1416,20 +1431,20 @@ int battleObjCellBegin(int x, int y, int size) {
 }
 void battleObjCellEnd(void) { g_bCellKeep = NULL; }
 void battleObjCellLimits(void) {
-  memset(g_bCellKeepTab, 0, sizeof g_bCellKeepTab);
-  for (int p = 0; p < 224; p++) {                          // the picture's rows = the PPU's lines 1-224
-    int found[32], nf = 0;
+  memset(g_bCellKeepTab, g_objNoLimits ? 0xFF : 0, sizeof g_bCellKeepTab);   // (the mod: every sliver kept)
+  for (int p = 0; p < 224 && !g_objNoLimits; p++) {        // the picture's rows = the PPU's lines 1-224
+    int found[CT_OBJ_LINE], nf = 0;
     for (int k = g_bCellN - 1; k >= 0; k--) {              // range: the first 32 in range, OAM index 0 up
       const int row = p - g_bCell[k].y, size = g_bCell[k].size, x = g_bCell[k].x;
       if (row < 0 || row >= size || x <= -size || x > 255) continue;
-      if (nf == 32) break;                                 // range over
+      if (nf == CT_OBJ_LINE) break;                                 // range over
       found[nf++] = k;
     }
     int tiles = 0;
-    for (int q = nf - 1; q >= 0 && tiles <= 34; q--) {     // time: the slivers, last found first, at most 34
+    for (int q = nf - 1; q >= 0 && tiles <= CT_OBJ_SLIVERS; q--) {     // time: the slivers, last found first, at most 34
       const int k = found[q], row = p - g_bCell[k].y, size = g_bCell[k].size, x = g_bCell[k].x;
       for (int col = 0; col < size; col += 8)
-        if (col + x > -8 && col + x < 256) { if (++tiles > 34) break; g_bCellKeepTab[k][row] |= (uint8_t)(1 << (col >> 3)); }
+        if (col + x > -8 && col + x < 256) { if (++tiles > CT_OBJ_SLIVERS) break; g_bCellKeepTab[k][row] |= (uint8_t)(1 << (col >> 3)); }
     }
   }
   { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_OBJLINETRACE"); tr = (e && *e) ? 1 : 0; }
@@ -1537,9 +1552,10 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
   SDL_ShowCursor(SDL_ENABLE);                        // the overlay is clicked
   while (open) {
     SDL_Event e;
+    fieldPadTest(1);
     while (SDL_PollEvent(&e)) {
       if (e.type == SDL_QUIT) { quit = 1; open = 0; }
-      else if (e.type == SDL_CONTROLLERDEVICEADDED) fieldPadOpen();
+      else if (fieldPadEvent(&e)) continue;          // a controller came or went, or it is controller 2's button
       if (CtOverlayProcessEvent(&e)) continue;       // a binding being captured, a widget typing
       if (e.type == SDL_KEYDOWN && !e.key.repeat && (e.key.keysym.sym == SDLK_F1 || e.key.keysym.sym == SDLK_ESCAPE)) open = 0;
 #ifdef __ANDROID__
@@ -1548,6 +1564,7 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
       if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == CT_PAD_OPTIONS_BUTTON) open = 0;
     }
     int ch = CtOverlayFrame();
+    hostObjLimits();
     if (ch & CT_OVL_VIDEO) hostApplyVideo(pr);
     if (ch & CT_OVL_CLOSE) open = 0;
     if (ch & CT_OVL_QUIT) { quit = 1; open = 0; }
@@ -1632,11 +1649,15 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
             if (fieldColPassOn(&g_frameWin)) colObjPal[i] = 0xFF;
           }
     }
+    // (what a letter covers, kept: with OBJ on the sub screen the sprite there is the letter's sub pixel, below)
+    const int capObj = g_frameCaption.on && fieldColPassOn(&g_frameWin) && g_frameWin.colAddSub && g_frameWin.colObjSub;
+    if (capObj) memcpy(g_capUnder, fm->fb, (size_t)g_fw * fm->ch * 3);
     if (g_frameCaption.on)                                 // the caption plane's priority-1 cells: the front layer
       for (int y = 0; y < fm->ch; y++) fieldBg3PlaneRow(fm->fb, y, 1, &g_frameCaption, &g_framePalette, NULL, 0, 0);
     if (g_frameCaption.on && fieldColPassOn(&g_frameWin))  // ...a pixel of BG3 for the colour math, as the priority-0 ones
       for (size_t i = 0; i < (size_t)g_fw * fm->ch; i++)
-        if (fm->mot->own[i] == CT_MOT_CAPF || (fm->mot->own[i] == CT_MOT_CAPB && colObjPal[i] == 0xFF)) colObjPal[i] = FIELD_COL_CAPTION;
+        if (fm->mot->own[i] == CT_MOT_CAPF || (fm->mot->own[i] == CT_MOT_CAPB && colObjPal[i] == 0xFF))
+          colObjPal[i] = capObj && colObjPal[i] != 0xFF ? FIELD_COL_CAPTION_OBJ : FIELD_COL_CAPTION;
     if (cover && g_frameCaption.on)
       for (int i = 0; i < g_fw * CAMH; i++) if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;
     if (fm->f.vm && fieldBg3WindowBare(&g_frameWin, CtWramSys(fieldWram())))   // (the backdrop alone: over every sprite)
@@ -1695,6 +1716,31 @@ static void fieldCrashContext(FieldMain* fm) {
   if (selftest >= 0 && fm->frameNo == selftest) { volatile int* volatile nowhere = NULL; *nowhere = 0; }
 }
 
+// The game cannot go on (no memory left, a room that is not in the data): the report, a message, and out with an error
+// code. No save is being written here -- the menu writes one whole, and asks for none of this memory while it does. The
+// reserve gives back what the message itself needs.
+enum { STOP_RESERVE = 1 << 20, STOP_EXIT = 5 };
+static void* s_stopReserve;
+void fieldStop(const char* what) {
+  free(s_stopReserve); s_stopReserve = NULL;
+  CtCrashStop(what);
+  printf("FAIL: the game stopped: %s\n", what); fflush(stdout); fflush(stderr);
+  // (g_hostInteractive's own test: this may come before the options are read)
+  const char* vd = getenv("SDL_VIDEODRIVER");
+  if (!g_fieldMain.selftest && !g_noPace && !getenv("CT_NOPACE") && !(vd && !strcmp(vd, "dummy"))) {
+    static char msg[512];
+    snprintf(msg, sizeof msg, "The game had to stop: %s.\n\nYour saved games were not touched. Close other programs before you "
+             "start it again.\nThe details are in ct_crash.txt.", what);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Belthasar", msg, NULL);
+  }
+  _Exit(STOP_EXIT);
+}
+static void fieldNoMemory(size_t bytes) {
+  static char what[96];
+  snprintf(what, sizeof what, "the system has no memory left (%lu bytes were refused)", (unsigned long)bytes);
+  fieldStop(what);
+}
+
 int main(int argc, char** argv) {
   FieldMain* const fm = &g_fieldMain;   // main()'s state (D8): the loop's blocks become functions over it
 #ifdef _OPENMP
@@ -1729,6 +1775,10 @@ int main(int argc, char** argv) {
     if (launcherStatus) return launcherStatus == 2 ? 0 : launcherStatus; }
 #endif
   dbgInit();                                     // cache the debug env flags (hot loops read dbg.*)
+  CtCrashInstall();                               // the player's crash report (ct_crash.txt): host only
+  s_stopReserve = malloc(STOP_RESERVE); if (s_stopReserve) memset(s_stopReserve, 1, STOP_RESERVE);
+  CtNeedOnFail(fieldNoMemory);
+  CtMapVerifyStart();
   { const int art = fieldModeArt(argc, argv); if (art >= 0) return art; }   // (an art pack's files: they need no tables)
 #ifdef CT_DATAFREE
   // A data-free build holds the generated tables as zeroed storage: fill them from the pack made from the player's
@@ -1897,14 +1947,20 @@ int main(int argc, char** argv) {
   if (SDL_Init(SDL_INIT_VIDEO) != 0) { printf("FAIL: SDL_Init: %s\n", SDL_GetError()); return 4; }
   // The player's options (settings.h): read only by an interactive run -- a headless one (--selftest, CT_NOPACE, the
   // dummy video driver) keeps the defaults, so nothing a player saved can move a regression check.
+  int noScreen;                                        // the dummy video driver: a test's run
   { const char* vd = SDL_GetCurrentVideoDriver();
-    g_hostInteractive = !fm->selftest && !g_noPace && !(vd && !strcmp(vd, "dummy"));
+    noScreen = vd && !strcmp(vd, "dummy");
+    g_hostInteractive = !fm->selftest && !g_noPace && !noScreen;
     if (getenv("CT_OVERLAY_SHOT")) g_hostInteractive = 1; }   // (the probe below: the overlay without a visible window)
   CtSettingsLoad(g_hostInteractive);
+  hostObjLimits();
 #if defined(__ANDROID__) || defined(__SWITCH__)
   { CtSettings* st = CtSettingsGet(); st->fullscreen = 1; st->backend = CT_BACKEND_SDL; }   // the screen; OpenGL ES
 #endif
-  if (g_hostInteractive && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();
+  // The machine's controllers are the player's: a test's run leaves them alone even when CT_OVERLAY_SHOT makes it interactive
+  // (a button held on one would reach the test's game).
+  if (g_hostInteractive && !noScreen && SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) fieldPadOpen();
+  if (getenv("CT_OVERLAY_SHOT")) printf("overlay-shot: the machine's controllers: %s\n", SDL_WasInit(SDL_INIT_GAMECONTROLLER) ? "open" : "left alone");
   fm->audioOn = (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0);
   fm->audioDev = 0;
   fm->audioHz = 48000; fm->audioSamplesPerFrame = 0;
@@ -1944,7 +2000,6 @@ int main(int argc, char** argv) {
   // op C8's screen (C0/0CC7's fade: the shop, the save point, the naming, the loader, `C8 00`'s exchange); MENU_RIBBON =
   // the X path's mode 1, the ribbon (neither that nor the Y path's exchange).
   fieldStateInit(fm);                             // the frame loop's state, before the first frame (D8: fieldStateInit)
-  CtCrashInstall();                               // the player's crash report (ct_crash.txt): host only
   CtCrashSetSaver(fieldCrashSave, fm);
   while (fm->running && !g_shotsExit) {
     fieldCrashContext(fm);
@@ -1961,7 +2016,8 @@ int main(int argc, char** argv) {
                                                      // pipeline frame with no C0/00BF in it -> no VM tick)
     fm->optionsReq = 0;                              // F1 (or the controller's Guide): the options overlay, this pass
     g_touchOn = g_hostInteractive && CtTouchPadEnabled(g_padUsed);
-    CtTouchPadNewFrame();
+    CtTouchPadNewFrame(); CtTouchPadTest(fm->frameNo);
+    if (fm->frameNo == 0 && getenv("CT_NOTICE")) hostNotice(getenv("CT_NOTICE"));   // (harness: a notice of its own)
     fieldPollEvents(fm);   // the window's events (moved out of main() unchanged, D8)
     hostCursorUpdate(fm->pr);
     // The stick has no button event that says the controller is in use: a push of it does.
@@ -1977,6 +2033,12 @@ int main(int argc, char** argv) {
     { static const char* ex; static int asked; if (!asked) { asked = 1; ex = getenv("CT_ART_EXPORT_AT"); }
       const char* to = ex ? strchr(ex, ':') : NULL; int kept = 0;
       if (to && fm->frameNo == atoi(ex)) { const int n = CtMapArtExport(to + 1, 0, 0, 255, 0, -1, &kept); printf("art-export: f%d %d written, %d kept\n", fm->frameNo, n, kept); } }
+    // CT_SETTINGS_AT=<frame>:<section>.<key>=<value>[,...] (probe): an option changed as the game runs, as the overlay does.
+    { static const char* sa; static int asked; if (!asked) { asked = 1; sa = getenv("CT_SETTINGS_AT"); }
+      for (const char* q = sa; q && *q; ) {
+        char one[320] = ""; int at = -1;
+        if (sscanf(q, "%d:%319[^,]", &at, one) == 2 && at == fm->frameNo) printf("settings: f%d %s%s\n", at, one, CtSettingsSet(one) ? "" : " NOT READ");
+        q = strchr(q, ','); if (q) q++; } }
     // CT_OVERLAY_SHOT=<out.bmp>[@frame][:tab] (probe): at that frame (default 60) draw the overlay over the picture on
     // tab 0..3, save the window as a BMP and leave -- how the overlay is checked headless (SDL_VIDEODRIVER=dummy).
     { const char* os = getenv("CT_OVERLAY_SHOT");
@@ -2543,16 +2605,7 @@ int main(int argc, char** argv) {
         } else if (fm->ffPro == 2) fm->ffPro = 3;                    // the frame after the jump: the target starts
       }
     }
-    fm->gwId = fm->f.vm ? CtSceneGateWarp(fm->f.vm) : -1;
-    if (fm->gwId >= 0 && !fm->gwPhase) {
-      uint8_t* gw0 = CtWramSys(fieldWram());
-      fm->gwOp = fm->gwId; fm->gwPhase = 1; fm->gwCtr = 0;
-      fm->gwLoop = (fm->gwId == 0x81) ? 0x00FF : (fm->gwId == 0x82) ? 0x009F : 0x02FF;
-      printf("gatewarp: op-0xFF %02X -> FD/%s, $0119=%02X + %d setup + %d loop, then reboot into loc %03X\n",
-             fm->gwOp, fm->gwId == 0x80 ? "DA00" : fm->gwId == 0x81 ? "DA5F" : fm->gwId == 0x82 ? "DABE" : "DB1D",
-             gw0 ? gw0[FR_INIDISP_SHADOW] : 0, fm->GW_SETUP, fm->gwLoop,
-             gw0 ? (gw0[MR_FIELD_LOCATION] | (gw0[MR_FIELD_LOCATION + 1] << 8)) : -1);
-    }
+    fieldGateWarpRequest(fm);
     if (fm->gwPhase && !fm->rebootReq) {
       fieldGateWarpFrame(fm);   // the gate warp's frame (moved out of main() unchanged, D8)
     }
@@ -2909,7 +2962,12 @@ int main(int argc, char** argv) {
     else if (!fm->battlePhase && !fm->inWorld && fm->f.vm && !fm->loadFadeEntry && fm->fade != 3 && !fm->coldResetHold && !fm->fieldHeld &&
         !fm->gameOver && CtSceneSequence(fm->f.vm) < 0 && !fm->rebootReq && fm->ffPro != 1 && fm->ffPro != 2) {   // (op 0xFF's own fade: the
       if (g_fieldAudio) CtAudioPorts(g_fieldAudio, NULL, g_ctApuOut);   // what a script's pointer read of $2140-3 finds
-        CtSceneTick(fm->f.vm); g_vmTickedFrame = 1; }   // the event VM: frozen in battle and on the overworld      //  scheduler is inside its visit)
+        CtSceneTick(fm->f.vm); g_vmTickedFrame = 1;     // the event VM: frozen in battle and on the overworld      //  scheduler is inside its visit)
+        if (CtSceneIrqBeforeFlip()) fm->fieldIrqPreFlip = 1;   // (a song's upload came back below line 211)
+        // A gate op that finds the screen black has no fade to run: 3FBB `LDA $19 / BEQ ->3FD3`, the quiesce and the
+        // `JML $FD:FFxx` all in this visit, so the warp's program opens on the op's own frame (gate_warp_fd_family.md).
+        if (!fm->gwPhase && CtSceneGateWarp(fm->f.vm) >= 0 && !CtSceneFfFading(fm->f.vm)) {
+          fm->ffPro = 3; fm->ffGo = 1; fieldGateWarpRequest(fm); fieldGateWarpFrame(fm); } }
     else if (fm->gameOver && !fm->battlePhase && fm->f.vm) {      // ...what the defeat's passes DO run: C0/02A0's `JSR C0/00EB` (the camera,
       if (fm->goPhase == 2) CtSceneDefeatFadeFrame(fm->f.vm);  //   FD/C2C1, FD/E39C -- the room's colour animation goes on) and the fade's
       else CtSceneReturnWaitFrame(fm->f.vm);               //   C0/881E + FD/FFF7
@@ -3339,6 +3397,14 @@ int main(int argc, char** argv) {
           const int nb = fm->tbTop > 0 ? fm->tbTop - 1 : fm->tbTop + TB_H < CAMH ? fm->tbTop + TB_H : -1;
           if (nb >= 0) memset(g_frameWin.objOffRow + fm->tbTop, g_frameWin.objOffRow[nb], (size_t)TB_H);
         }
+        // (The widescreen, a mod: channel 4 has whole lines and the box only the middle's 256 columns. Where the line next
+        //  to the box's has sprites, the box's lines lose them in those columns alone: what stands beside it stays.)
+        else if (g_fw > CAMW && (fm->tbActive || fm->tbClose) && fm->tbTop >= 0) {
+          const int end = fm->tbTop + boxDy + TB_H < CAMH ? fm->tbTop + boxDy + TB_H : CAMH;
+          const int nb = fm->tbTop > 0 ? fm->tbTop - 1 : end;
+          if (nb < CAMH && !g_frameWin.objOffRow[nb])
+            for (int y = fm->tbTop; y < end; y++) if (g_frameWin.objOffRow[y]) g_frameWin.objOffRow[y] = CT_OBJ_OFF_BOX;
+        }
       }
       g_objSubBoth = (uint8_t)(g_objSubOn && both);
       g_objSubMixed = 0;
@@ -3537,7 +3603,7 @@ int main(int argc, char** argv) {
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;
         if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.bg3On || g_frameWin.colOn || g_frameWin.colObjMath) {   // ...and what is composed over them: the iris, BG3's window, the colour window, the sprites' colour math, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];
-          fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->irisOff = g_frameWin.bgMask; fx->colOn = g_frameWin.colOn; fx->capOn = g_frameCaption.on;
+          fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->irisOff = g_frameWin.bgMask; fx->colOn = g_frameWin.colOn; fx->colObjSub = g_frameWin.colObjSub; fx->capOn = g_frameCaption.on;
           fx->bg3M = g_frameWin.bg3On ? g_bg3WinM : NULL;
           if (g_frameWin.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frameWin.bgL[y]; fx->irisR[y] = g_frameWin.bgR[y]; }
           if (g_frameWin.colOn) for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
@@ -3595,6 +3661,9 @@ int main(int argc, char** argv) {
       int br = vmb < fm->fadeBri ? vmb : fm->fadeBri;
       if (fm->fieldResume) br = fm->menuT > 15 ? 15 : fm->menuT;                          // C0/2824's $0119, this frame's own
       if (fm->fieldEntry) br = 15 - fm->menuT < 0 ? 0 : 15 - fm->menuT;                   // C0/1949 / C0/0CD4's, as the menu block's
+      // Ops DF / E1 (C0/3B71) and FF 96 (C0/4181) spin to the vblank that ends the frame of their visit and blank the
+      // screen in it: 3B76 / 4186 `JSR C0/0B4E`, `LDA #80 / STA $2100`. A picture still lit is gone with that frame.
+      if (fm->f.vm && (CtSceneReboot(fm->f.vm) || CtSceneColdReset(fm->f.vm))) br = 0;
       g_frameScreen.level = br; g_frameScreen.motLevel = br;   // (the frame's screen part: the level as drawn)
       if (fm->defeatHold) { g_frameScreen.over = 1; g_frameScreen.levelOver = br; }   // (the defeat wait's sprites come after: applied below, on all)
       const CtFrameScreen* scr = &g_frameScreen;
@@ -3724,6 +3793,9 @@ int main(int argc, char** argv) {
       if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); g_frameScreen.blankFrom = 211;
         for (int y = 211; y < CAMH; y++) CtMotFixRow(fm->mot, y); }
     }
+    if (fm->haltColour)                                         // C0/2E1E: no layer on, `$2100` = 0F, `$4200` = 81 (no V-IRQ: 224 lines)
+      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) {
+        const int v = fm->haltColour >> (i % 3 * 5) & 31; fm->fb[i] = (uint8_t)(v << 3 | v >> 2); }
     if (fm->gwN) {
       // The gate warp, native (the warp machine above opened it): one frame of its program -- vblank to vblank, as the
       // cartridge's under the rule -- then its picture. The frame it reaches `JML $C0:0000` inside the vblank draws nothing:

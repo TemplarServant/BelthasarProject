@@ -38,7 +38,7 @@ endif()
 # change how the shared files preprocess, so every target compiles them itself.
 # The sequence stages, native (disasm/notes/sequence_table.md): the $C3 stage machine they share, the race, the ending,
 # entries 3 / 4 / 5 / 6 / 7 / 13, the gate warp, and the compositor that draws their pictures.
-set(CT_SRC_SEQ src/seq_stage.c src/seq_stagelib.c src/seq_race.c src/seq_racepic.c src/seq_pic.c src/seq_ending.c
+set(CT_SRC_SEQ src/obj_limits.c src/seq_stage.c src/seq_stagelib.c src/seq_race.c src/seq_racepic.c src/seq_pic.c src/seq_ending.c
                src/seq_endingpic.c src/seq_entry3.c src/seq_entry3pic.c src/seq_entry4.c src/seq_entry4pic.c src/seq_entry6.c
                src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c
                src/seq_entry13.c src/seq_entry13pic.c src/seq_gwarp.c)
@@ -52,20 +52,21 @@ set(CT_SRC_HOST src/settings.c src/present.c src/present_vk.c src/motion.c src/f
                 src/scene_art.c)
 # The sound machine in C (src/audio.c; disasm/notes/audio_spc_driver.md).
 set(CT_SRC_SOUND src/audio.c src/sound/driver.c src/sound/lockstep.c src/sound/machine.c src/sound/coro.c
+                 src/sound/keep_music.c
                  src/sound/timing.c src/sound/timing_build.c src/sound/mixer.c src/sound/mixer_dsp.c)
 # The rule's CPU infra, the ROM reader and checks, the oracle-state loader.
 set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.c src/ct_lake_state.c)
 # The link order is the order below (it lays out the image): the files between the lists (move.c, title_intro.c,
 # seq_ppu.c, seq_xlat.c, hdma_table.c, wipe.c, touchpad.c) stand where they always stood, outside the named lists, so
 # grouping them by subsystem would move code in the image.
-set(CT_FIELD_SRC src/field.c src/map_layers.c src/tile_ids_check.c src/field_modes.c src/field_treasure.c src/field_window.c src/field_sfx.c src/field_caption.c src/field_winrom.c src/field_collide.c src/field_wide.c src/field_wide_scenes.c src/field_sprite.c src/field_hd.c src/sheet.c src/field_tilecopy.c src/field_load.c src/field_battle.c src/field_pad.c src/field_lock.c src/field_menu.c src/field_setup.c src/field_tests.c src/field_menuloop.c src/field_worldloop.c src/field_audioloop.c src/field_bcompose.c src/field_bpieces_cmp.c src/field_bpieces_oam.c src/field_tall.c src/field_maphd.c src/field_frameloop.c src/field_flow.c src/field_nmi.c src/field_sound.c src/field_scene.c src/field_state.c src/save_repair.c src/field_frames.c src/field_menubuf.c src/battle_draw.c src/battle_pieces.c src/battle_hd.c src/host_world.c src/world_pic.c src/host_text.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c src/draw_list.c ${CT_SRC_SOUND}
+set(CT_FIELD_SRC src/field.c src/map_layers.c src/map_verify.c src/tile_ids_check.c src/field_modes.c src/field_treasure.c src/field_window.c src/field_sfx.c src/field_caption.c src/field_winrom.c src/field_collide.c src/field_wide.c src/field_wide_scenes.c src/field_sprite.c src/field_hd.c src/sheet.c src/field_tilecopy.c src/field_load.c src/field_battle.c src/field_pad.c src/field_lock.c src/field_menu.c src/field_setup.c src/field_tests.c src/field_menuloop.c src/field_worldloop.c src/field_audioloop.c src/field_bcompose.c src/field_bpieces_cmp.c src/field_bpieces_oam.c src/field_tall.c src/field_maphd.c src/field_frameloop.c src/field_flow.c src/field_nmi.c src/field_sound.c src/field_scene.c src/field_state.c src/save_repair.c src/field_frames.c src/field_menubuf.c src/battle_draw.c src/battle_pieces.c src/battle_hd.c src/host_world.c src/world_pic.c src/host_text.c ${CT_SRC_SEQ} ${CT_SRC_ENGINE} ${CT_SRC_HOST} src/move.c src/draw_list.c ${CT_SRC_SOUND}
                  src/title_intro.c src/title_pic.c src/seq_ppu.c src/seq_xlat.c src/hdma_table.c src/wipe.c ${CT_SRC_ROM}
                  src/touchpad.c ${SNES_SRC} src/crash_report.c)
 # The host's pictures at the options (the title's mode 7 at the internal resolution, the frames between, a stage's
 # wide picture): drawn on every core -- MSVC's /openmp and gcc's -fopenmp below, Android's -fopenmp
 # (android/CMakeLists.cmake). Every file with an `omp parallel for` is here (title_pic.c includes title_intro_mods.c),
 # and field.c for main()'s OMP_WAIT_POLICY.
-set(CT_OMP_SRC src/title_pic.c src/fieldnative.c src/field.c src/field_maphd.c src/maphd.c src/motion.c src/seq_pic.c src/world_pic.c)
+set(CT_OMP_SRC src/battle_effects.c src/field_bcompose.c src/map_layers.c src/scene.c src/title_pic.c src/fieldnative.c src/field.c src/field_maphd.c src/maphd.c src/motion.c src/seq_pic.c src/world_pic.c)
 
 # THE F1 OPTIONS OVERLAY's library (Dear ImGui -- tools/get_imgui.ps1 puts it in third_party/imgui, git-ignored like
 # SDL2): its core and the SDL / SDL_Renderer / OpenGL backends, the same on the desktop and on Android.
@@ -112,7 +113,7 @@ endfunction()
 
 add_executable(ct
   src/main.c
-  src/harness_sweep_field.c src/harness_sweep_act.c  # the field sweeps, out of main.c (D8)
+  src/harness_sweep_field.c src/harness_sweep_act.c src/harness_sweep_scripts.c  # the field sweeps, out of main.c (D8)
   src/harness_sweep_battle.c src/harness_sweep_battle_ai.c  # the overworld and battle sweeps, out of main.c (D8)
   src/harness_seq.c  # the sequence stages' harness, out of main.c (D8)
   src/harness_ow.c  # out of main.c (D8)
@@ -154,8 +155,8 @@ add_executable(ct
   src/world.c src/world_epoch.c src/world_dactyl.c src/world_map.c src/world_vehicle.c src/vwf.c
   src/wipe.c     # the window wipe C3/01E4 + C3/02DD and the overworld's window object, native (ct_vm.c; --wipeaudit)
   src/audio.c
-  src/sound/driver.c src/sound/machine.c src/sound/coro.c src/sound/timing.c src/sound/timing_build.c   # the sound machine in C (CT_AUDIO_SPC)
-  src/sound/lockstep.c src/sound/fuzz.c   # ... against the vendored SPC700, instruction by instruction (CT_AUDIO_SPC=lockstep)
+  src/sound/driver.c src/sound/machine.c src/sound/keep_music.c src/sound/coro.c src/sound/timing.c src/sound/timing_build.c   # the sound machine in C (CT_AUDIO_SPC)
+  src/sound/lockstep.c src/sound/fuzz.c src/sound/keep_check.c   # ... against the vendored SPC700, instruction by instruction (CT_AUDIO_SPC=lockstep)
   src/sound/mixer.c src/sound/mixer_dsp.c src/sound/mixer_replay.c   # --mixreplay: the native mixer against the vendored S-DSP
   src/field_cost.c   # ct_vm.c: the load's object pass, priced op by op (ct_vm_op_cycles)
   src/menu.c src/menu_shop.c src/menu_load.c src/menu_save.c src/menu_config.c src/menu_tech.c src/menu_form.c src/menu_equip.c src/menu_cost.c src/menu_pic.c src/menu_equip_pic.c src/menu_tech_pic.c src/menu_form_pic.c src/menu_config_pic.c src/menu_save_pic.c src/menu_shop_pic.c   # --shadow: the inventory routines C2/8791 / C2/87D5 (ct_shadow.c)
@@ -172,6 +173,7 @@ add_executable(ct
   src/seq_entry4.c src/seq_entry4pic.c src/seq_entry6.c src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c # --seqstage: entry 4 (FF 24, the Tyranno Lair: Lavos falls), native (sequence_table.md sec. 15)
   src/seq_ppu.c  # --seqppucmp: the sequence stages' vendored-PPU picture, graded against the oracle's own frame
   src/seq_gwarp.c  # --gwarpcmp: the gate warp, native (seq_gwarp.c), lockstepped against the oracle
+  src/obj_limits.c # the picture's sprite limits of a line (seq_pic.c)
   src/seq_pic.c  # --seqpiccmp: the sequence stages' NATIVE picture, graded against the oracle's own frame
   src/scene_art.c src/widext.c # --racepiccmp RACEPICCMP_ART / _STEAM: the stage's art past its edge (mods), previewed
   ${SNES_SRC}

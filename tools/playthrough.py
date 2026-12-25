@@ -29,10 +29,15 @@ same pad from the same WRAM and sound (`Belthasar --scene <loc> --loadwram`, CT_
 as the walkscript's raw `H` tokens, one frame later: the port's keys are the cartridge's + 1).
 Graded: the chain of locations ($0100), the storyline's values ($7F:0000) and the party ($2980-$2982) in order, and the
 leg's last values -- the things a player sees happen, with no frame tolerance needed. Each change's frame on both sides is
-printed (the offset, informational). One line a leg:
+printed (the offset, informational). A leg in which the port reads a ROM byte that ct_assets.dat has no table for is
+DIFFERENT too, whatever it shows: a player has no ROM and gets 0 there. One line a leg:
 
     playthrough: 01_bedroom SAME -- locs 000 001 | story 00 01 | party 00 80 80 | end loc 001 story 01 ...
     playthrough: 3/3 legs SAME
+
+A leg whose port was stopped before its last picture (killed, crashed, out of time) says nothing about the game: it is neither
+SAME nor DIFFERENT, `playthrough: <leg> NOT FINISHED -- <why>`, and counts as not SAME. PT_PORT_SECONDS=<n> stops the port
+after n seconds of wall clock.
 
 `cmp ... --clock` (or PT_CLOCK=1) grades the port ON THE CARTRIDGE'S CLOCK: the leg's SPC stores are read off the cartridge
 (oracle_tape) and the port makes each on the same SPC cycle (CT_APUTAPE, src/audio.c). A song upload's last line and a
@@ -72,6 +77,7 @@ MON = [('loc', '7E0100', '0100', 2), ('story', '7F0000', '10000', 1), ('party', 
 GRADED = [k for k, _, _, _ in MON if k != 'bri']
 CLOCK = '--clock' in sys.argv or os.environ.get('PT_CLOCK') == '1'      # cmp on the cartridge's clock (oracle_tape)
 PORT_STDERR = ''
+PORT_EXIT = 0                                                # its exit code; None: PT_PORT_SECONDS stopped it
 
 
 # ------------------------------------------------------------------------------------------------------------ the route
@@ -440,15 +446,33 @@ def _legacy_oracle_shas():
     return _SHA['legacy']
 
 
+# {an oracle's key: the key of the oracle before it}, for a change of the oracle that moves its pictures and nothing else.
+# What was made under the second is accepted under the first where it holds no picture: the states (key_fresh) and the
+# cache's timelines and tapes (_cart_key), never its pictures. Exact keys: any other change of the oracle matches no pair
+# and stales everything, as before. A pair needs its proof: the same states from the two oracles.
+#   2026-12-25: snes/snes_other.c snes_setPixels photographs the last whole picture where a run stops inside one. It swaps
+#   the field, copies the buffer out and swaps back. The key also takes in what came with it, none of it the oracle's: two modes of
+#   ct.exe (--keepmusic, --sweepfxtri), and declarations in scene.h, audio.h and battle_ram.h. Proof: 13 legs played again without a
+#   cache (field, fights, race, world map, menu, Epoch, Black Omen; 78,433 frames), their 13 end states the same byte for byte.
+PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed84de4ce5cf74324703293a0baa077d0'}
+
+
+def _older_shas(picture=False):
+    """The oracle keys accepted besides the current one, for an entry that holds a picture or one that does not."""
+    shas = _legacy_oracle_shas()
+    before = None if picture else PICTURE_ONLY.get(_oracle_sha())
+    return shas + [before] if before else shas
+
+
 def key_fresh(keyfile, make):
     """A cached state's key file still names what would make it now: make(oracle_sha) is the key under an oracle
-    hash. A key made under an earlier oracle hash (_legacy_oracle_shas) counts once and is rewritten."""
+    hash. A key made under an earlier oracle hash (_older_shas) counts once and is rewritten."""
     if not os.path.exists(keyfile):
         return False
     stored = open(keyfile).read().strip()
     if stored == make(_oracle_sha()):
         return True
-    if os.environ.get('PT_ORACLE_KEY') != 'exe' and any(stored == make(x) for x in _legacy_oracle_shas()):
+    if os.environ.get('PT_ORACLE_KEY') != 'exe' and any(stored == make(x) for x in _older_shas()):
         open(keyfile, 'w').write(make(_oracle_sha()))
         return True
     return False
@@ -473,7 +497,7 @@ def _oracle_sha():
 
 def key_selftest():
     """Prove oracle_source_sha's rules (src4:) and the older forms' migration, on a temporary copy of the oracle's closure."""
-    global ORACLE_KEYS
+    global ORACLE_KEYS, CART_CACHE
     import json
     import tempfile
     _ABSENT = object()
@@ -578,6 +602,52 @@ def key_selftest():
                 print('PASS an unseen src2 key is refused')
             else:
                 print('FAIL an unseen src2 key is refused'); fails += 1
+            # A change of the oracle that moves its pictures alone (PICTURE_ONLY): the pair, an oracle before both.
+            saved_cache, saved_pairs, saved_env = CART_CACHE, dict(PICTURE_ONLY), os.environ.pop('PT_NOCACHE', None)
+            CART_CACHE, start = os.path.join(tmp, 'cart'), os.path.join(tmp, 'start.state')
+            os.makedirs(CART_CACHE, exist_ok=True)
+            with open(start, 'wb') as f:
+                f.write(b'a state')
+            before, third = 'src4:selftest-before', 'src4:selftest-third'
+            PICTURE_ONLY.clear()
+            PICTURE_ONLY[current] = before
+
+            def taken(what, sha):
+                """Is an entry of this kind made under oracle `sha` accepted now?"""
+                if what == 'state':
+                    with open(keyfile, 'w', encoding='utf-8', newline='') as f:
+                        f.write(make(sha))
+                    return key_fresh(keyfile, make)
+                old = _cart_key_under(what, start, [], '', sha)
+                with open(old, 'wb') as f:
+                    f.write(sha.encode())
+                now = _cart_key(what, start, [])
+                got = os.path.exists(now)
+                for p in (old, now):
+                    if os.path.exists(p):
+                        os.remove(p)
+                return got
+            try:
+                for what in ('state', 'timeline', 'tape', 'picture'):
+                    for who, sha, want in (('the oracle before', before, what != 'picture'), ('a third oracle', third, False)):
+                        got = taken(what, sha)
+                        say = "a %s of %s's is %s" % (what, who, 'accepted' if want else 'refused')
+                        if got == want:
+                            print('PASS ' + say)
+                        else:
+                            print('FAIL ' + say); fails += 1
+                PICTURE_ONLY.clear()
+                PICTURE_ONLY[third] = before
+                if not taken('state', before) and not taken('timeline', before):
+                    print("PASS another oracle's pair accepts nothing")
+                else:
+                    print("FAIL another oracle's pair accepts nothing"); fails += 1
+            finally:
+                CART_CACHE = saved_cache
+                PICTURE_ONLY.clear()
+                PICTURE_ONLY.update(saved_pairs)
+                if saved_env is not None:
+                    os.environ['PT_NOCACHE'] = saved_env
         finally:
             ORACLE_KEYS = saved_keys
             for key, saved in (('legacy', saved_legacy), ('src', saved_src)):
@@ -640,7 +710,7 @@ def keys_report(legs, migrate):
                 migratable = os.environ.get('PT_ORACLE_KEY') != 'exe'
                 if migratable:
                     if legacy_shas is None:
-                        legacy_shas = _legacy_oracle_shas()
+                        legacy_shas = _older_shas()
                     migratable = any(stored == key_of(legs, i, x) for x in legacy_shas)
                 if migratable:
                     if migrate:
@@ -919,7 +989,7 @@ _SHA = {}
 def _cart_key(kind, start, pad, extra=''):
     path = _cart_key_under(kind, start, pad, extra, None)
     if path and not os.path.exists(path) and os.environ.get('PT_ORACLE_KEY') != 'exe':
-        for legacy in _legacy_oracle_shas():              # an entry made under an earlier oracle hash: re-keyed once
+        for legacy in _older_shas(picture=kind == 'picture'):   # an entry made under an earlier oracle hash: re-keyed once
             old = _cart_key_under(kind, start, pad, extra, legacy)
             if old and os.path.exists(old):
                 try:
@@ -1065,6 +1135,16 @@ def seed_in_load_fade(start, w):
     return ans
 
 
+def load_fade_env(seed):
+    """The port's environment for this seed (a state, or the .lakewram beside one): CT_SEED_LOADFADE=1 when the cartridge
+    is inside the load's ramp there (seed_in_load_fade), else nothing. A tool that starts the port from a seed adds it."""
+    st = seed[:-len('.lakewram')] + '.state' if seed.endswith('.lakewram') else seed
+    if not os.path.exists(st):
+        return {}
+    from ctlib import lake
+    return {'CT_SEED_LOADFADE': '1'} if seed_in_load_fade(st, lake.wram(st)) else {}
+
+
 def port_timeline(start, pad, first=0):
     """The port's graded bytes on change, and its pictures around the leg's last frame ({offset: rgb bytes}).
     `first` is the pad of the frame before `pad` begins (walkscript)."""
@@ -1090,13 +1170,18 @@ def port_timeline(start, pad, first=0):
     if not boot:                                         # (the seed's OBJ tiles, which a WRAM image does not carry)
         env['CT_SEED_VRAM'] = os.path.join(TMP, 'seed.raw.vram')
     where = ['--boot'] if boot else ['--scene', str(loc), '--loadwram', lw]   # (--boot: the port's own power-on)
-    r = subprocess.run([FIELD, '--assets', 'ct_assets.dat'] + where +
-                       ['--walkscript', walkscript(argpad(pad), first) if first else walkscript(argpad(pad))], cwd=ROOT, env=env,
-                       capture_output=True, text=True,
-                       errors='replace')
-    global PORT_STDOUT, PORT_STDERR
-    PORT_STDOUT = r.stdout or ''
-    PORT_STDERR = r.stderr or ''
+    global PORT_STDOUT, PORT_STDERR, PORT_EXIT
+    limit = float(os.environ.get('PT_PORT_SECONDS') or 0) or None
+    p = subprocess.Popen([FIELD, '--assets', 'ct_assets.dat'] + where +
+                         ['--walkscript', walkscript(argpad(pad), first) if first else walkscript(argpad(pad))], cwd=ROOT, env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace')
+    try:
+        PORT_STDOUT, PORT_STDERR = p.communicate(timeout=limit)
+        PORT_EXIT = p.returncode
+    except subprocess.TimeoutExpired:
+        p.kill()
+        PORT_STDOUT, PORT_STDERR = p.communicate()
+        PORT_EXIT = None
     pics = {}
     for f in at:
         fn = os.path.join(TMP, 'p_f%d.raw' % f)
@@ -1106,7 +1191,7 @@ def port_timeline(start, pad, first=0):
             pics[f - end] = b''.join(d[8 + y * pw * 3:8 + y * pw * 3 + 768] for y in range(224))
             os.remove(fn)
     out = []
-    for line in r.stdout.splitlines():
+    for line in PORT_STDOUT.splitlines():
         m = re.match(r'fmemmon f(\d+) loc=\S+\s+(.*)', line)
         if not m:
             continue
@@ -1200,6 +1285,27 @@ def port_reboot(locs):
     return 'WRONG REBOOT of the port at f%d, no fall: %s' % (f, m.group(1) + ' at f' + m.group(2) if m else 'no reset line')
 
 
+def port_unfinished(pics):
+    """Why the port's run says nothing about the leg, or None: it was stopped or left with an error, or it made none of the
+    pictures around the leg's end (the last thing a whole run does)."""
+    if PORT_EXIT is None:
+        return 'the port was stopped after %s s (PT_PORT_SECONDS)' % os.environ['PT_PORT_SECONDS']
+    if PORT_EXIT:
+        return 'the port left with exit code %d' % PORT_EXIT
+    return None if pics else "the port made no picture of the leg's end"
+
+
+def uncovered_reads(path):
+    """The ROM pages (`C2:8000`) the port asked for and no table of ct_assets.dat covers (CT_ROMVIEW_MISSLOG, src/romview.c;
+    `tools/rom_census.py --viewmiss` names the callers), or the packed streams it lacks (CT_LZ_MISSLOG, src/lz.c). With the ROM beside the port the bytes come from it and the leg plays
+    right; a player has no ROM and gets 0 there."""
+    if not os.path.exists(path):
+        return []
+    with open(path) as fh:
+        offs = {int(line.split()[0], 16) for line in fh if line.strip()}
+    return ['%02X:%04X' % (0xC0 + (o >> 16), o & 0xFFFF) for o in sorted(offs)]
+
+
 def cmp_leg(legs, i, verbose):
     lg = legs[i]
     start = start_of(legs, i)
@@ -1216,7 +1322,18 @@ def cmp_leg(legs, i, verbose):
     otl = oracle_timeline(start, lg['pad'])
     if CLOCK:                                                # ...and its lit frames: a load's black ends on the cartridge's
         load_tapes(start, lg['pad'], otl)
+    missing = {v: os.path.join(TMP, v.lower() + '.txt') for v in ('CT_ROMVIEW_MISSLOG', 'CT_LZ_MISSLOG')}
+    for v, path in missing.items():
+        if os.path.exists(path):
+            os.remove(path)
+        os.environ[v] = path
     ptl, pics = port_timeline(start, lg['pad'], last_key(legs, i))
+    cut = port_unfinished(pics)
+    if cut:
+        print('playthrough: %s NOT FINISHED -- %s; its last change is at f%d of %d' % (
+            lg['name'], cut, ptl[-1][0] if ptl else 0, sum(n for _, n in lg['pad'])))
+        return False
+    pages = [p for path in missing.values() for p in uncovered_reads(path)]
     if start == 'boot':
         # The power-on leg: before its first lit frame the cartridge's RAM is the power-on fill (the emulator's, not the
         # game's) until the reset's own stores -- C2/956E's wipe after the driver upload, f23 on the rule's cartridge --
@@ -1234,7 +1351,9 @@ def cmp_leg(legs, i, verbose):
     o, p = chains(otl), chains(ptl)
     k, npx = picture_grade(oracle_picture(start, lg['pad'], cache=True), pics)
     fell = None if '000' in [v for _, v in o['loc']] else port_reboot(p['loc'])
-    same = all([v for _, v in o[k2]] == [v for _, v in p[k2]] for k2 in o) and npx == 0
+    same = all([v for _, v in o[k2]] == [v for _, v in p[k2]] for k2 in o) and npx == 0 and not pages
+    if pages:
+        print('playthrough: %s reads the ROM where ct_assets.dat has no table: %s' % (lg['name'], ' '.join(pages)))
     if CLOCK:
         m = re.search(r'^aputape: MISMATCH.*$', PORT_STDERR, re.M)
         print("playthrough: %s on the cartridge's clock%s" % (lg['name'], ' -- ' + m.group(0) if m else ''))
@@ -1381,7 +1500,8 @@ def main():
         jobs = [int(x[2:] or os.cpu_count() or 1) for x in a if x.startswith('-j')]
         if jobs and jobs[0] > 1 and len(todo) > 1:
             # -jN: the legs graded N at a time, each its own `cmp <leg>` with its own scratch (PT_TMP), printed in route
-            # order. The start states are made above, once; a child finds them keyed and current.
+            # order. The start states are made above, once; a child finds them keyed and current. The longest legs start first:
+            # one begun near the end would run on alone.
             from concurrent.futures import ThreadPoolExecutor
             def one(i):
                 env = dict(os.environ, PT_TMP=os.path.join(TMP, 'j%d' % i), PT_CLOCK='1' if CLOCK else '0')
@@ -1391,7 +1511,8 @@ def main():
                                       text=True, errors='replace').stdout
             res = []
             with ThreadPoolExecutor(jobs[0]) as ex:
-                for out in ex.map(one, todo):
+                runs = {i: ex.submit(one, i) for i in sorted(todo, key=lambda i: -sum(n for _, n in legs[i]['pad']))}
+                for out in (runs[i].result() for i in todo):
                     m = re.search(r'^playthrough: (\d+)/(\d+) legs SAME$', out, re.M)
                     sys.stdout.write(out[:m.start()] if m else out); sys.stdout.flush()
                     res.append(None if not m or m.group(2) == '0' else m.group(1) == '1')

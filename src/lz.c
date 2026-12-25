@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "lz.h"
+#include "ct_need.h"
 #include "assets.h"
 #include "romview.h"
 // A byte of the ROM's tables (location records, pointer lists, the world header): from the container's named
@@ -381,7 +382,7 @@ long ct_map_load_cycles_w(const uint8_t* rom, size_t romLen, int loc, const uint
   size_t me = 0x361E00u + (size_t)mapId * 3;
   if (me + 3 > romLen) return -1;
   size_t src = ct_lz_hirom_offset((unsigned)RB(me) | ((unsigned)RB(me + 1) << 8) | ((unsigned)RB(me + 2) << 16));
-  uint8_t* m = (uint8_t*)malloc(0x20000);
+  uint8_t* m = (uint8_t*)CtNeed(0x20000);
   if (!m) return -1;
   size_t len = ct_lz_decompress_bounded(rom, romLen, m, 0x20000, src);
   long k = -1;
@@ -616,7 +617,7 @@ long ct_lz_world_load_cycles(const uint8_t* rom, size_t romLen, int world, const
   unsigned idx = RB(hdr + 0x15);
   if (idx & 0x80) { if (why) *why = "C2/2A44: no packet (the lists read $7F:0400 as it stands)"; return -1; }
   size_t e = ct_lz_hirom_offset(0xC6FFC0) + (size_t)idx * 3;
-  uint8_t* img = (uint8_t*)malloc(0x10000);
+  uint8_t* img = (uint8_t*)CtNeed(0x10000);
   if (!img) return -1;
   size_t len = ct_lz_decompress_bounded(rom, romLen, img, 0x10000,
                    ct_lz_hirom_offset((unsigned)RB(e) | ((unsigned)RB(e + 1) << 8) | ((unsigned)RB(e + 2) << 16)));
@@ -681,7 +682,7 @@ long ct_lz_load_cost(const uint8_t* rom, size_t romLen, int loc, long* outDma, i
     cyc += ct_lz_rom_cycles(rom, romLen, src, 0);
     n++;
     // C0/A33B then builds what it decompressed; the fallback model needs the decompressed image.
-    uint8_t* img = (uint8_t*)malloc(0x20000);
+    uint8_t* img = (uint8_t*)CtNeed(0x20000);
     if (img) {
       size_t mlen = ct_lz_decompress_bounded(rom, romLen, img, 0x20000, src);
       { long w = ct_map_load_cycles(rom, romLen, loc);   /* C0/A33B walked; the model where it stops */
@@ -745,7 +746,7 @@ long ct_lz_return_cost(const uint8_t* rom, size_t romLen, int loc) {
   if (me + 3 <= romLen) {
     size_t src = ct_lz_hirom_offset((unsigned)RB(me) | ((unsigned)RB(me + 1) << 8) | ((unsigned)RB(me + 2) << 16));
     cyc += ct_lz_rom_cycles(rom, romLen, src, 0);
-    uint8_t* img = (uint8_t*)malloc(0x20000);
+    uint8_t* img = (uint8_t*)CtNeed(0x20000);
     if (img) {
       size_t mlen = ct_lz_decompress_bounded(rom, romLen, img, 0x20000, src);
       { long w = ct_map_load_cycles(rom, romLen, loc);   /* C0/A33B walked; the model where it stops */
@@ -779,7 +780,7 @@ int ct_lz_map_header_byte(const uint8_t* rom, size_t romLen, int loc, int idx) {
   size_t me = 0x361E00u + (size_t)mapId * 3;
   if (me + 3 > romLen) return -1;
   size_t src = ct_lz_hirom_offset((unsigned)RB(me) | ((unsigned)RB(me + 1) << 8) | ((unsigned)RB(me + 2) << 16));
-  uint8_t* img = (uint8_t*)malloc(0x20000);
+  uint8_t* img = (uint8_t*)CtNeed(0x20000);
   if (!img) return -1;
   size_t mlen = ct_lz_decompress_bounded(rom, romLen, img, 0x20000, src);
   int v = ((size_t)idx < mlen) ? img[idx] : -1;
@@ -795,7 +796,7 @@ int ct_lz_load_tiles(const uint8_t* rom, size_t romLen, int loc, uint8_t* vram64
   const size_t REC = 0x360000u + (size_t)loc * 14;
   if (REC + 14 > romLen) return 0;
   int n = 0;
-  uint8_t* buf = (uint8_t*)malloc(0x20000);
+  uint8_t* buf = (uint8_t*)CtNeed(0x20000);
   if (!buf) return 0;
   const unsigned tileset = RB(REC + 1);
   if (tileset != 0xFF) {
@@ -875,7 +876,7 @@ int ct_lz_load_assembly(const uint8_t* rom, size_t romLen, int loc, uint8_t* asm
   size_t pp = 0x362100u + (size_t)tileset * 3;
   if (pp + 3 > romLen) return 0;
   size_t src = ct_lz_hirom_offset((unsigned)RB(pp) | ((unsigned)RB(pp + 1) << 8) | ((unsigned)RB(pp + 2) << 16));
-  uint8_t* buf = (uint8_t*)malloc(0x20000);
+  uint8_t* buf = (uint8_t*)CtNeed(0x20000);
   if (!buf) return 0;
   size_t len = ct_lz_decompress_bounded(rom, romLen, buf, 0x20000, src);
   if (len > 0x1000) len = 0x1000;
@@ -896,7 +897,7 @@ int ct_lz_load_assembly3(const uint8_t* rom, size_t romLen, int loc, uint8_t* as
   size_t pp = 0x3621C0u + (size_t)b3 * 3;
   if (pp + 3 > romLen) return 0;
   size_t src = ct_lz_hirom_offset((unsigned)RB(pp) | ((unsigned)RB(pp + 1) << 8) | ((unsigned)RB(pp + 2) << 16));
-  uint8_t* buf = (uint8_t*)malloc(0x20000);
+  uint8_t* buf = (uint8_t*)CtNeed(0x20000);
   if (!buf) return 0;
   size_t len = ct_lz_decompress_bounded(rom, romLen, buf, 0x20000, src);
   if (len > 0x800) len = 0x800;
@@ -926,7 +927,7 @@ int ct_lz_map_to_wram(const uint8_t* rom, size_t romLen, int loc, uint8_t* s7e) 
   size_t me = 0x361E00u + (size_t)mapId * 3;
   if (me + 3 > romLen) return 0;
   size_t src = ct_lz_hirom_offset((unsigned)RB(me) | ((unsigned)RB(me + 1) << 8) | ((unsigned)RB(me + 2) << 16));
-  uint8_t* img = (uint8_t*)malloc(0x20000);
+  uint8_t* img = (uint8_t*)CtNeed(0x20000);
   if (!img) return 0;
   size_t n = ct_lz_decompress_bounded(rom, romLen, img, 0x20000, src);
   if (n < 6) { free(img); return 0; }
