@@ -251,7 +251,7 @@ static inline void ctFramePaletteSet(CtFramePalette* p, int i, uint16_t bgr) {
   p->rgb[i][0] = (uint8_t)((r << 3) | (r >> 2)); p->rgb[i][1] = (uint8_t)((g << 3) | (g >> 2)); p->rgb[i][2] = (uint8_t)((b << 3) | (b >> 2));
 }
 
-// The overworld's line records this frame (host_world.c g_owFrameLines): the registers its NMI pushed (the direct page
+// The overworld's line records this frame (host_world.c g_owFrame.lines): the registers its NMI pushed (the direct page
 // as the last pass left it, C2/01D5-02AD, and HDMAEN / WH0 / WH1, C2/025F-0326) and, line by line, the words its HDMA
 // channels hand out from the tables in WRAM as the pass left them, decoded per B-bus target (an indirect channel's
 // `n ptr` records walked from the frame's top), with window 1's edges and BG3's per-line H. Filled once a frame after the
@@ -278,7 +278,7 @@ typedef struct CtFrameLines {
   uint16_t bg3h[240];           // BG3's H on row y (owBg3HLine: the scroll latch, or the wave's word)
 } CtFrameLines;
 
-// The overworld's map this frame (host_world.c g_owFrameMap): the layers' scroll as the NMI latched it (the frame before
+// The overworld's map this frame (host_world.c g_owFrame.map): the layers' scroll as the NMI latched it (the frame before
 // the pass's), the streamed tilemaps and the tiles' pixels. A cell is the SNES's tilemap word: the tile in bits 0-9, its
 // palette in 10-12, the priority in 13, the flips in 14-15. Filled once a frame after the world's pass, before the first
 // compose; the overworld's drawers (world_pic.c) read it through one sampler and no VRAM.
@@ -311,6 +311,31 @@ typedef struct CtFrameWorldM7 {
   uint8_t px[256][64];          // the tiles as colour indexes (0 = clear)
   CtFrameWorldObjs objs;        // its sprites (`o` alone)
 } CtFrameWorldM7;
+
+// The overworld's frame (host_world.c g_owFrame): everything its drawers (world_pic.c) read, filled once a frame by
+// owFrameFill after the world's pass, before the first compose.
+enum { CT_WORLD_LAND,   // the walkable world
+       CT_WORLD_GAUGE,  // the time gauge (mode 7)
+       CT_WORLD_MAP,    // the world map, and a script's mode 7 (world 0's defeat scene)
+       CT_WORLD_OFF };  // the NMI-off stretches round those two: black
+enum { CT_WORLD_VIEW_SNES,     // the 256 columns by 224 lines
+       CT_WORLD_VIEW_WIDE,     // the widescreen's width (a mod)
+       CT_WORLD_VIEW_TOP, CT_WORLD_VIEW_BOTTOM,   // the taller picture's lines above and below the 224 (a mod)
+       CT_WORLD_VIEW_N };
+#define CT_WORLD_WIDE_COLS 128
+typedef struct CtFrameWorld {
+  int kind;                      // CT_WORLD_*
+  int level;                     // 0..15: the brightness the picture is shown at
+  int W, H;                      // the whole picture's size: 256 x 224 without the mods
+  const CtFramePalette* pal;     // its colours
+  const CtFrameWindows* win;     // the frame's windows (the rows a wide picture's curtain leaves to the assembly)
+  CtFrameLines lines;
+  CtFrameWorldMap map;
+  CtFrameWorldObjs objs;
+  CtFrameWorldM7 m7;             // filled for the gauge and the world map alone
+  CtFrameWorldView view[CT_WORLD_VIEW_N];   // the views of the land; past the first, only those W and H ask for
+  uint16_t wideCell[CT_WORLD_VIEW_N - 1][2][CT_WORLD_WIDE_COLS * 32];   // ...and the wider cells those are drawn from
+} CtFrameWorld;
 
 // The field's text box this frame. The box: its place, its open band, its lines of text, the decision's hand, its colours
 // (fieldTextBoxFill, field_frames.c). And the window as its HDMA hands it out line by line: channel 4's lines (TM's BG3

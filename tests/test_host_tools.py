@@ -297,5 +297,146 @@ set_target_properties(ct_viewer PROPERTIES SUFFIX ".exe")
         self.assertEqual(subprocess.run([str(self.output / "ct.exe")]).returncode, 4)
 
 
+class RouteStateChecks(unittest.TestCase):
+    """A state of the playthrough's route that is not there is a SKIP; a peek that fails is an error that says why."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.playthrough = load_tool("playthrough")
+        cls.regress = load_tool("regress")
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.states = self.root / "states"
+        self.states.mkdir()
+        patch = mock.patch.object(self.playthrough, "STATES", str(self.states))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def stop_line(self, call, *args):
+        with self.assertRaises(SystemExit) as raised:
+            call(*args)
+        return str(raised.exception.code)
+
+    def test_missing_route_state_is_graded_as_a_skip(self):
+        raw = str(self.root / "seed.raw")
+        for call, args in ((self.playthrough.need_state, ()), (self.playthrough.peek_wram, (raw,)),
+                           (self.playthrough.oracle_play, ([(0, 1)], str(self.root / "end.state")))):
+            line = self.stop_line(call, str(self.states / "07_merchant.state"), *args)
+            self.assertRegex(line, r"^route state .*states/07_merchant\.state does not exist: SKIP$")
+            result = self.regress.grade({"expect": ["never printed"]}, "a line\r\n" + line + "\r\n", 1.0)
+            self.assertEqual(result["status"], "SKIP")
+            self.assertIn("07_merchant.state", result["note"])
+
+    def test_a_result_printed_before_the_stop_is_not_hidden(self):
+        stop = "route state saves/playthrough/07_merchant.state does not exist: SKIP\n"
+        check = {"expect": ["leg a SAME"], "pin": ["^leg . (SAME|DIFFERENT)"]}
+        for before in ("leg a SAME\n", "leg a DIFFERENT\n"):
+            result = self.regress.grade(check, before + stop, 1.0)
+            self.assertEqual(result["status"], "FAIL")
+            self.assertIn("07_merchant.state", result["note"])
+        self.assertEqual(self.regress.grade(check, "a note\n" + stop, 1.0)["status"], "SKIP")
+
+    CMP = {"expect": ["playthrough: 01_a SAME -- x", "playthrough: 3/3 legs SAME"], "pin": ["^playthrough: [0-9]"]}
+
+    def compare(self, legs):
+        """cmp_many over {name: verdict line, or None for a leg whose state is not there}, graded as the suite does."""
+        names = list(legs)
+
+        def one(k):
+            if legs[names[k]] is None:
+                return "", 1, "route state saves/playthrough/%s.state does not exist: SKIP\n" % names[k]
+            line = "playthrough: %s %s -- x\n" % (names[k], legs[names[k]])
+            return line + "playthrough: %d/1 legs SAME\n" % (legs[names[k]] == "SAME"), 0, ""
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            stop, res = "", None
+            try:
+                res = self.playthrough.cmp_many(names, one, 2)
+            except SystemExit as e:
+                stop = str(e.code)
+        text = out.getvalue() + err.getvalue() + stop
+        return res, text, self.regress.grade(self.CMP, text, 1.0)
+
+    def test_the_longest_leg_starts_first_and_the_verdicts_keep_the_routes_order(self):
+        started, size = [], [5, 90, 40]
+
+        def one(k):
+            started.append(k)
+            return "leg %d\nplaythrough: 1/1 legs SAME\n" % k, 0, ""
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            res = self.playthrough.cmp_many(["a", "b", "c"], one, 1, size=lambda k: size[k])
+        self.assertEqual((res, started, out.getvalue()), ([True] * 3, [1, 2, 0], "leg 0\nleg 1\nleg 2\n"))
+
+    def test_a_leg_without_its_state_does_not_hide_a_different_leg(self):
+        res, text, result = self.compare({"01_a": "SAME", "02_b": None, "03_c": "DIFFERENT"})
+        self.assertEqual(res, [True, False, False])
+        self.assertIn("playthrough: NOT GRADED 02_b -- route state saves/playthrough/02_b.state does not exist\n", text)
+        self.assertIn("playthrough: 03_c DIFFERENT", text)
+        self.assertEqual(result["status"], "FAIL")
+
+    def test_a_leg_without_its_state_fails_a_check_whose_others_are_same(self):
+        res, _, result = self.compare({"01_a": "SAME", "02_b": None, "03_c": "SAME"})
+        self.assertEqual((res, result["status"]), ([True, False, True], "FAIL"))
+
+    def test_a_compare_none_of_whose_legs_has_a_state_is_a_skip(self):
+        self.assertEqual(self.compare({"01_a": None, "02_b": None})[2]["status"], "SKIP")
+
+    def play(self, start, out, rc, writes=True):
+        """oracle_play with a cartridge that writes its state (or not) and ends with exit code rc."""
+        def run(argv, env=None, **_):
+            if writes:
+                Path(env["PEEK_SAVE"]).write_bytes(b"new")
+            return subprocess.CompletedProcess(argv, rc, "", "why")
+        with mock.patch.object(self.playthrough.subprocess, "run", run), \
+                mock.patch.object(self.playthrough, "TMP", str(self.root / "tmp")), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            return self.playthrough.oracle_play(str(start), [(0, 1)], str(out)), err.getvalue()
+
+    def test_a_failed_play_leaves_no_older_state_behind(self):
+        start, out = self.states / "01_a.state", self.states / "02_b.state"
+        for rc, writes in ((3, True), (3, False), (0, False)):
+            start.write_bytes(b"start")
+            out.write_bytes(b"old")
+            ok, err = self.play(start, out, rc, writes)
+            self.assertFalse(ok)
+            self.assertIn("failed (exit code %d):\nwhy" % rc, err)
+            self.assertEqual([p.name for p in self.states.iterdir()], ["01_a.state"])
+
+    def test_a_play_over_its_own_start_state(self):
+        start = self.states / "01_a.state"
+        start.write_bytes(b"start")
+        self.assertFalse(self.play(start, start, 3)[0])
+        self.assertEqual(start.read_bytes(), b"start")
+        self.assertTrue(self.play(start, start, 0)[0])
+        self.assertEqual(start.read_bytes(), b"new")
+        self.assertEqual([p.name for p in self.states.iterdir()], ["01_a.state"])
+
+    def test_another_missing_state_is_a_failure(self):
+        line = self.stop_line(self.playthrough.need_state, str(self.root / "cut.state"))
+        self.assertTrue(line.endswith("cut.state does not exist"), line)
+        self.assertEqual(self.regress.grade({"expect": ["never printed"]}, line, 1.0)["status"], "FAIL")
+
+    def test_failed_peek_shows_its_output_and_never_reads_an_older_file(self):
+        state = self.states / "07_merchant.state"
+        state.write_bytes(b"x")
+        raw = self.root / "seed.raw"
+        Path(str(raw) + ".wram").write_bytes(b"an earlier run's")
+        with mock.patch.object(self.playthrough, "CT", sys.executable):   # python knows no --peek: exit code 2, a usage text
+            line = self.stop_line(self.playthrough.peek_wram, str(state), str(raw))
+        self.assertIn("failed (exit code 2)", line)
+        self.assertIn("--peek", line.split("\n", 1)[1])
+        self.assertEqual(self.regress.grade({"expect": ["never printed"]}, line, 1.0)["status"], "FAIL")
+
+    def test_power_on_needs_no_file(self):
+        self.playthrough.need_state("boot")
+
+    def test_advice_names_the_command_for_a_route_state(self):
+        advice = "\n".join(self.regress.skip_advice({"saves/playthrough/07_merchant.state": 2}))
+        self.assertIn("tools/playthrough.py play", advice)
+        self.assertIn("07_merchant.state  (2 checks)", advice)
+
+
 if __name__ == "__main__":
     unittest.main()

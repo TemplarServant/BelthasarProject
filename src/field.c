@@ -1916,6 +1916,7 @@ int main(int argc, char** argv) {
     return fieldModeOwBootstrap(fm);   // the CT_OWBOOTSTRAP headless mode (moved out of main() unchanged, D8)
   }
   if (getenv("CT_OWBOAT_SHOT") && fm->haveWorld && (g_owObjFromCapture = 1) && worldInit(&fm->assets, &fm->wd, 0)) return fieldModeOwBoatShot(fm);   // (moved out of main() unchanged, D8)
+  if (getenv("CT_OWEDGE_TEST") && fm->haveWorld) return fieldModeOwEdgeTest(fm);   // the camera over the map's edges, every world
   // headless check of the boat-ride VM: CT_OWRIDE_TEST=<wram> loads an oracle overworld WRAM
   // (e.g. the ferry .001 state) into the world engine and runs the ambient VM, printing the boat
   // object ($0C30) pc+pos whenever pc advances -- so its scripted sail path can be checked pc-for-pc
