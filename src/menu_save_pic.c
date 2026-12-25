@@ -62,15 +62,15 @@ static void saveSummary(const CtMenuHost* h, uint8_t* fb, const CtFrameSaveSumma
     saveVwf(h, fb, CT_LOADER_ASK2, 32, y + 32);
   }
   if (!s->on) return;
-  for (int j = 0; j < 3; j++) {                                      // the party: BG1 rows 17-18 / 20-21 / 23-24
+  for (int j = 0, py = y - 4; j < 3; j++) {                          // the party: BG1 rows 17-18 / 20-21 / 23-24
     const CtFrameSaveMember* c = &s->member[j];
-    if (!c->on) continue;
-    int py = y - 4 + 24 * j;
-    saveBlit16(fb, ctLoaderIcon[c->charId], 120, py);                // BG1 cols 15-16
+    if (!c->on) continue;                                            // C2/D41B: no one there, and the next one takes the line
+    if (c->charId < 7) saveBlit16(fb, ctLoaderIcon[c->charId], 120, py);   // BG1 cols 15-16 (C2/D481 reads on past its seven)
     mText(h, fb, c->name, 144, py);
     mText(h, fb, "LV", 192, py);       mStatCap(h, fb, c->lv, 7, 232, py);   // string 17: cap 7
     mText(h, fb, "HP", 144, py + 8);   mNumR(h, fb, c->hp, 184, py + 8);
     mText(h, fb, "MP", 192, py + 8);   mNumR(h, fb, c->mp, 232, py + 8);
+    py += 24;                                                        // C2/D440-D446
   }
 }
 // The text of one row (32 lines from y0), laid over the chrome. On a non-cursor row (`dim`) `math=07` has BG1 and BG3 in the

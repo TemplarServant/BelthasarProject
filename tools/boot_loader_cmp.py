@@ -51,6 +51,12 @@ the walk's last frame, what the pick left in the WRAM: `$0414` (the slot), the b
 
     boot-loader: <name> picked: slot <n>, <a> byte(s) of the sheets and the bag, <b> of $7F0000-01FF differ
 
+`z+n` is L + R + Select + Start. `--loaded` looks at what the pick led to: the place's own pictures (8 lines down, as the field's
+are), each against the cartridge's of that frame and of the three before and after it, for the load may end a frame or two apart;
+`--no-rom` runs the port without the ROM file:
+
+    boot-loader: <name> loaded: <n> lit frame(s), <m> not the cartridge's
+
 `--save` loads the row the list opens on (A) and goes to the Save screen of the game's own menu: X, Left (the Save tab), A
 (the screen), Down, Up. The save has to stand where the menu can save (the overworld or a save point) and in slot 0: the
 cartridge opens the screen on $0414, the slot loaded (C2/D097). Each picture is compared settled, the era line at y 140-155,
@@ -74,11 +80,12 @@ STEP = 10                    # frames between two presses of the walk
 SHIFT = O0 + 3 - P0          # the port's frame p of the walk is the cartridge's p + SHIFT: the settled frames, the pad latch
 #                              a frame before the menu reads it, a frame's state on the next picture (menu_audit_cmp.py)
 BAT = 0x2000                 # a state ends in the cart's RAM; controller 2's pressed and latched words are right before it
+LOADED = False               # --loaded
 LEVEL = 0                    # controller 2's level on the port, frames after its step's first
 ERA = (32, 149, 104, 165)    # C2/D3E7: nine cells of BG3 rows 17-18 from column 4
-KEYS = {'u': 0x10, 'd': 0x20, 'l': 0x40, 'r': 0x80, 'a': 0x100, 'b': 0x01, 'n': 0, 'e': 0x800C, 'x': 0x800E, 'h': 0x800C, 'p': 0x8020, 'q': 0x8100,
+KEYS = {'u': 0x10, 'd': 0x20, 'l': 0x40, 'r': 0x80, 'a': 0x100, 'b': 0x01, 'n': 0, 'e': 0x800C, 'x': 0x800E, 'h': 0x800C, 'p': 0x8020, 'q': 0x8100, 'z': 0xC0C,
         'E': 0xC00C, 'S': 0xC008, 'V': 0xC004, 'L': 0xC400, 'A': 0xC100, 'H': 0xC00C}   # (capitals: both controllers hold it)
-NAMES = {'u': 'Up', 'd': 'Down', 'l': 'Left', 'r': 'Right', 'a': 'A', 'b': 'B', 'n': 'nothing', 'e': 'erase', 'x': 'erase + Y', 'h': 'erase, held', 'p': '2: Down', 'q': '2: A',
+NAMES = {'u': 'Up', 'd': 'Down', 'l': 'Left', 'r': 'Right', 'a': 'A', 'b': 'B', 'n': 'nothing', 'e': 'erase', 'x': 'erase + Y', 'h': 'erase, held', 'p': '2: Down', 'q': '2: A', 'z': 'L + R + Select + Start',
          'E': 'both: erase', 'S': 'both: Start', 'V': 'both: Select', 'L': 'both: L', 'A': 'both: A', 'H': 'both: erase, held'}
 
 
@@ -164,7 +171,7 @@ ONEPAD = [   # (the case, the option, the pad as (mask, from, frames) after the 
     ('Select first', 1, [('S', 10, 90), ('T', 30, 70)], 95), ('with Y at the start', 1, [('SSY', 10, 5), ('SS', 15, 90)], 110),
     ('Y in the middle', 1, [('SS', 10, 90), ('Y', 40, 2)], 105), ('held since before the list', 1, [('SS', -120, 230)], 105),
     ('option off, held 120', 0, [('SS', 10, 120)], 135)]
-HOLD = {'u': 0x0800, 'd': 0x0400, 'l': 0x0200, 'r': 0x0100, 'a': 0x80, 'b': 0x08, 'n': 0}   # (the same)
+HOLD = {'u': 0x0800, 'd': 0x0400, 'l': 0x0200, 'r': 0x0100, 'a': 0x80, 'b': 0x08, 'n': 0, 'z': 0x33}   # (the same)
 MASK = {'SS': 0x03, 'S': 0x02, 'T': 0x01, 'SSY': 0x07, 'Y': 0x04}   # CT_HOLDBTN's ($00F2) bits
 
 
@@ -268,6 +275,13 @@ def main():
     pick = '--picked' in args
     if pick:
         args.remove('--picked')
+    global LOADED
+    if '--loaded' in args:
+        args.remove('--loaded')
+        LOADED = True
+    if '--no-rom' in args:
+        args.remove('--no-rom')
+        os.environ['CT_NO_ROM'] = '1'
     if '--flag' in args:
         args.remove('--flag')
         d = bytearray(open(args[0], 'rb').read())
@@ -355,6 +369,14 @@ def compare(srm, tag, walk, save, onepad=False, pads=False, pick=False):
     got = shots2(st, start % (40 + STEP - 2) + ',' + ','.join('%X:%d' % (KEYS[k], held[k]) + ',0:%d' % (STEP - held[k]) * (held[k] < STEP) for k in walk),
                  [f + SHIFT for f in frames], env, os.path.abspath('build/_bootldr/%s_os' % tag),
                  os.path.abspath(ost))
+    if LOADED:
+        first = P0 + STEP * (1 + max(i for i, k in enumerate(walk) if 'a' in k)) + 20        # (the list has faded)
+        here = {f: fb.load('%s_f%d.raw' % (shot, f)) for f in frames if f >= first}
+        there = {f: fb.load(got[f + SHIFT]) for f in here}
+        lit = [f for f in here if any(here[f][2]) or any(there[f][2])]
+        # (a frame near the end may have its picture past it)
+        off = [f for f in lit if f < end - 3 and all(differ(there[g], here[f], (0, 0, pw, ph), 8) for g in range(f - 3, f + 4) if g in there)]
+        print('boot-loader: %s loaded: %d lit frame(s), %d not the cartridge\'s' % (tag, len(lit), len(off)))
     era = pic = 0
     row = [0, 0]
     for f in frames:

@@ -825,8 +825,8 @@ sub 2, per frame: NOTHING else -- C2/CF74 is a bare RTS, there is no redraw
 
 After a successful save, mark `menuSaveOcc[slot] = 0xFF` (`C2/CF4C`) so a second A on the same slot
 takes the prompt branch. **Do not** recompute the occupancy from the signature on Save-screen entry —
-the ROM builds it once at menu open (§2.8). ⭐ The engine currently derives occupancy from
-`CtMenuSaveSlot()` on every press; that agrees today only because the writer maintains the signature.
+the ROM builds it once at menu open (§2.8). The engine asks `CtMenuSaveSlot()` on every press: the same test as
+`$0D49`'s, and only a save changes the battery while the screen is up.
 
 ### 7.4 Rendering the prompt (`CtMenuRenderSave`, new `promptOpen` argument)
 
@@ -1246,7 +1246,7 @@ Every item below was produced from scratch in this pass and matched the dossier.
 * The engine-side assertions in §7 are true today: `src/field.c:8613`
   `menuSfxSilent("save-overwrite-prompt-not-ported")`, `src/field.c:8550-8551`
   `(menuSaveCur +- 1) % CT_MENU_SAVE_SLOTS`, and `src/field.c:8560` deriving occupancy from
-  `CtMenuSaveSlot()` on every press (the ⭐ in §7.3). Only the `src/menu.c` line number is stale (D9).
+  `CtMenuSaveSlot()` on every press (§7.3). Only the `src/menu.c` line number is stale (D9).
 
 ### AV.6 EVIDENCE THE ORIGINAL PASS DID NOT HAVE
 
