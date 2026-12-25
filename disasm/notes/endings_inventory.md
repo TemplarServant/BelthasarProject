@@ -231,5 +231,4 @@ held and four HP pokes, 1DA to the Core won is 41460. The rest are **estimates**
 - `$7F00DA` stays 6 after the Black Omen's way and `$7F00CE` is written by only some of the ways in; what a later visit to 1D3
   does with the stale values was not run.
 - Flags of a real file that could divert 10F at `$7F015C` = 1 or in B: `$7F0152`, `$7F016E`, `$7F0154`, `$7F00D2` with `$7F0144`.
-- The title's New Game + arm (`C2/E66D`, `C2/E841`) is not in the port: it writes `$30:7FE2` and never reads it, so New Game + is
-  entered only with a file that carries the flag. The Load screen's erase prompt (`C2/E61B`, `E705`, `E8B7`) is missing too.
+- New Game + starts in the port since 2026-12-23 (`new_game_plus.md`); no ending has been reached from a game started there.

@@ -57,7 +57,12 @@ def run_uploaded(exe, scene, frames, every, out, scale, ini, extra, wram, place=
                             stderr=subprocess.STDOUT)
 
 
-def compare_uploaded(dirs, scale, last):
+def ended(p):
+    """How a run ended, for one that ended too soon: Windows' code of a fault as Windows writes it."""
+    return 'killed, out of time' if p.late else 'exit 0x%08X' % (p.returncode & 0xFFFFFFFF)
+
+
+def compare_uploaded(dirs, scale, last, procs):
     sides = []
     for d in dirs:
         p = os.path.join(d, 'up.txt')
@@ -68,7 +73,7 @@ def compare_uploaded(dirs, scale, last):
     differ = [f for f in both if a[f] != b[f]]
     small = [(f, s[f][0]) for f in both for s in (a, b)
              if any(int(v) % scale for v in s[f][0].split('x')) or int(s[f][0].split('x')[1]) < 224 * scale]
-    early = [n for n, s in zip('AB', sides) if last not in s]   # (a run that died or hung, on both sides alike)
+    early = [(n, p) for n, s, p in zip('AB', sides, procs) if last not in s]   # (a run that died or hung, on both sides alike)
     one = len(set(a) ^ set(b))
     for n, d in zip('AB', dirs):                             # (what a side says of its own drawing: a pass over nothing shows)
         for l in open(os.path.join(d, 'run.log'), errors='replace'):
@@ -79,8 +84,8 @@ def compare_uploaded(dirs, scale, last):
              (': ' + ', '.join('f%d' % f for f in differ[:8])) if differ else ''))
     if small:
         print('port-ab: %d not %d times as large (f%d %s)' % (len(small), scale, *small[0]))
-    for n in early:
-        print('port-ab: side %s ended before f%d' % (n, last))
+    for n, p in early:
+        print('port-ab: side %s ended before f%d (%s)' % (n, last, ended(p)))
     return bool(both) and not one and not differ and not small and not early
 
 
@@ -126,12 +131,13 @@ def main():
     else:
         procs = [run(os.path.abspath(e), o.scene, o.frames, o.every, d, o.mods) for e, d in zip((o.a, o.b), dirs)]
     for p in procs:
+        p.late = False
         try:
             p.wait(timeout=o.timeout)
         except subprocess.TimeoutExpired:
-            p.kill()
+            p.late = True; p.kill(); p.wait()
     if o.uploaded:
-        ok = compare_uploaded(dirs, o.scale, o.frames // o.every * o.every)
+        ok = compare_uploaded(dirs, o.scale, o.frames // o.every * o.every, procs)
         if not o.keep:
             shutil.rmtree(root, ignore_errors=True)
         sys.exit(0 if ok else 1)
@@ -142,6 +148,9 @@ def main():
     one = len(names[0] ^ names[1])
     print('port-ab: %d pictures, %d on one side only, %d differ%s'
           % (len(both), one, len(differ), (': ' + ', '.join(differ[:8])) if differ else ''))
+    for n, p in zip('AB', procs):
+        if one and (p.late or p.returncode):
+            print('port-ab: side %s: %s' % (n, ended(p)))
     if not o.keep:
         shutil.rmtree(root, ignore_errors=True)
     sys.exit(0 if both and not one and not differ else 1)

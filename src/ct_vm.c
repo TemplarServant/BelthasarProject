@@ -11,6 +11,7 @@
 #include "move.h"
 #include "seq_xlat.h"      // CtXlatWipeCall: the window wipe C3/01E4 translated
 #include "ct_vm.h"
+#include "ct_need.h"
 #include "field_vm.h"
 #include "battle_ram.h"
 #include "player.h"      // CT_PAD_*: the decoded pad word's bits
@@ -168,6 +169,8 @@ int gE0CWait;                                   // C0/21E1's entry 0C (C0/264F):
 int gAheadSpec;   // the next pass is running on a copy (CtSceneHdmaAheadFrame): no host work, no counters
 static int gAheadStop;   // ...and it met a JSL C7:0004 it cannot price (the host's SPC): the pass is taken as far as that visit
 int gHdmaBuilt;                                  // the tables in $7F are a builder's (CtScenePubCounter)
+static int gIrqBeforeFlip; // the line-211 IRQ came before this tick's FD/C2C1 (a song's JSL came back after it)
+int CtSceneIrqBeforeFlip(void) { return gIrqBeforeFlip; }
 static int gFfFadeBegan;   // this tick's pass took op 0xFF's first `DEC $19` (a static: CtScene's layout is the .state's)
 void CtHdmaTableBuild(uint8_t* wram128) {
   if (!wram128) return;
@@ -1447,11 +1450,11 @@ void CtSceneSetAtbMode(CtScene* sc, int active) {
 // caller runs CtWramLocationLoad() first, so a scene rebuild (state reload) is not a location change.
 CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8_t* gmem, int sceneNo) {
   if (rawLen < 1) return NULL;
-  CtScene* sc = (CtScene*)calloc(1, sizeof *sc);
+  CtScene* sc = (CtScene*)CtNeedZero(1, sizeof *sc);
   if (!sc) return NULL;
   sc->mem = (Mem*)w;
   if (!sc->mem) {
-    sc->mem = (Mem*)malloc(sizeof *sc->mem);
+    sc->mem = (Mem*)CtNeed(sizeof *sc->mem);
     if (!sc->mem) { free(sc); return NULL; }
     sc->ownMem = 1;
     memInit(sc->mem, NULL);                          // gmem is copied in below
@@ -1470,7 +1473,7 @@ CtScene* CtSceneCreateIn(CtWram* w, const uint8_t* raw0, int rawLen, const uint8
   // battle-return regroup, IP 16FF), C0:5D50 -> $7F3720 / 3740 / 3760 (op 0xD9's walk programs, IP 171F / 173F / 175F) and
   // C0:5D68 -> $7F3780, i.e. raw[0x1700..0x1785]. The gap reads 0 (op 0x00, Return). battle_forest_return.md AD.3a.
   size_t sysHi = 0x1786, cap = ((size_t)rawLen + 8 > sysHi ? (size_t)rawLen + 8 : sysHi) + 8;
-  sc->raw = (uint8_t*)calloc(cap, 1);
+  sc->raw = (uint8_t*)CtNeedZero(cap, 1);
   if (!sc->raw) { free(sc); return NULL; }
   memcpy(sc->raw, raw0, rawLen); sc->rawLen = rawLen;
   memcpy(sc->raw + 0x1700, ctRegroupReturn, sizeof ctRegroupReturn);     // C0/5CF8 MVN
@@ -1738,6 +1741,7 @@ void CtSceneTick(CtScene* sc) {
   if (!sc->loadFadeIn && body && !parked) tbMachineTick(sc);
 
   gVmTick++;
+  gIrqBeforeFlip = 0;                            // (this tick's alone, statics: CtScene's layout is the .state's)
   gFfFadeBegan = 0;                              // (op 0xFF's own fade begun by this tick's pass: see the runner's end)
   // The song-upload freeze, decided first (the sndWait fields; song_load_freeze.md sec. 6). While the main
   // loop is parked inside `JSL $C7:0004` only the NMI's work happens (the upload flush below, the fade
@@ -2042,6 +2046,9 @@ void CtSceneTick(CtScene* sc) {
   // The order is C0/00BF's: 00C4 the runner, 00C7 `JSL FD/C2C1` (builds the HDMA table set `$0153` bit 0 names and
   // flips the bit), 00CD `JSL FD/FFF7`, then 00D3 `JSR C0/A810` (whose A905 `JSR C0/7170` uploads a base palette),
   // 00D6 the drain, 00DB the draw. The NMI's FD/C1EE programs the set the bit names. frame_wiring.md.
+  // A sound command's `JSL C7/0004` in the runner that comes back between line 211 and the vblank leaves the field's IRQ
+  // (C0/ECCC) ahead of this flip: C0/ECDB read `$0153` as the pass before left it. song_load_freeze.md sec. 12.
+  gIrqBeforeFlip = vmRuleIfast() && (sc->sndPosted || sndResuming) && sc->rasterLine >= 211 && sc->rasterLine < 225;
   CtHdmaTableBuild(sc->mem->s);
   // C0/00CD `JSL FD/FFF7` (-> FD/E39C): one frame of the twelve palette-effect records $0520..$05AF (op 0x88's
   // `88 4x` fade to white, `88 5x` scale), writing the CGRAM page $7E:2200 the NMI uploads; the same body the
@@ -2182,7 +2189,7 @@ static size_t ctAheadStatics(uint8_t* buf, int save) {
 #define AV(x) { (void*)&(x), sizeof(x) }
     AV(gLoadPostMode), AV(gLoadPostOn), AV(gLoadPostN), AV(gLoadPostDone), AV(gLoadPost), AV(gLoadPostCyc),
     AV(gLoadPostObjsLeft), AV(g_ctVmItemOps), AV(g_ctVmAnimOps), AV(g_ctVmPartyOps), AV(gWmDropped), AV(gSlotSeen),
-    AV(gSlotSeenN), AV(gE0CWait), AV(gHdmaBuilt), AV(gFfFadeBegan), AV(g_initLastOp), AV(g_leadPlaceSeq), AV(gOpCostSum),
+    AV(gSlotSeenN), AV(gE0CWait), AV(gHdmaBuilt), AV(gFfFadeBegan), AV(gIrqBeforeFlip), AV(g_initLastOp), AV(g_leadPlaceSeq), AV(gOpCostSum),
     AV(gOpCostN), AV(g_ranB0), AV(g_landedB0), AV(g_solidCalls), AV(g_solidGated), AV(g_solidHits), AV(gUnplMover), AV(g_leadTk),
     AV(g_folPushed), AV(g_folInl), AV(g_daRingPend), AV(g_daObj), AV(g_daPreAC), AV(g_daPreAD),
     AV(g_daSaveIdx), AV(g_daSave), AV(g_leadDefer), AV(g_leadDeferTick), AV(g_leadDeferX), AV(g_leadDeferY),
@@ -2270,7 +2277,7 @@ void CtSceneHdmaAheadFrame(CtScene* sc) {
   gAheadMem.s[0x00F6] = 0; gAheadMem.s[0x00F7] = 0;          //   (and C2/8555's mapping of it)
   if (ctAheadStatics(NULL, 0) > sizeof gAheadKeep) return;
   ctAheadStatics(gAheadKeep, 1);
-  if (!gAheadKeepMv) gAheadKeepMv = (uint8_t*)malloc(CtVmMoveStatics(NULL, 0));
+  if (!gAheadKeepMv) gAheadKeepMv = (uint8_t*)CtSpare(CtVmMoveStatics(NULL, 0), "ahead");
   if (!gAheadKeepMv) return;
   CtVmMoveStatics(gAheadKeepMv, 1);
   CtVramSinkFn vs = g_ctVramSink; g_ctVramSink = NULL;

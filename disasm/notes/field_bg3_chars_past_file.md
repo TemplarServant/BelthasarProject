@@ -36,10 +36,11 @@ Characters 200 and up are the tilemaps themselves (`$6000` on), which the port's
 
 ## 2. What the port draws
 
-`CtFieldSceneBg3Chars` (src/scene.c) decodes the characters from the file's end to 3FF out of the VRAM image, before the
-frame's bake. `SceneData.nfile3` keeps how many came from the file: a character past it is VRAM's, not the asset's.
+`CtFieldSceneBg3Chars` (src/scene.c) takes every character, 000 to 3FF, from the VRAM image before the frame's bake (until
+2026-12-24 only those from the file's end on: sec. 5). `SceneData.nfile3` keeps how many the file has.
 
-A character is drawn only while its eight words are known (`g_bg3CharKnown`, or the tilemaps' own flags). Not known:
+A character's eight words may not be known (`g_bg3CharKnown`, or the tilemaps' own flags): then the file's is drawn, and past
+the file none. Not known:
 
 - after a menu, all of them: C2/94F4 clears VRAM and the menu loads its own. `$5000-$57FF` is known again after the return;
 - after a fight begins, `$5800-$5FFF`: the boot ships `$FF:8C60` x `$1000` there (CC/E047) and the message box its strips.
@@ -57,7 +58,7 @@ name characters past the file.
 | 08D | 248 | 30C: word `$6860`, inside BG2's tilemap |
 
 **The limit of this count**: it reads the maps as the ROM stores them. A script that copies map cells, writes tilemap words
-or replaces characters (ops E4/E5, 29, a DMA of its own) can name others, and no script was read for it.
+(ops E4/E5, a DMA of its own) can name others, and no script was read for those. Op 29: sec. 5.
 
 ## 4. Measured
 
@@ -78,3 +79,37 @@ The rule's cartridge against the port, on the cartridge's clock:
 The regression checks `field-picture-glass-shows-the-text-line-in-vram-vs-cartridge` and
 `field-picture-glass-shows-the-loads-tail-vs-cartridge` pin the two pictures. Characters 0F4 and 0F5 stand in the leg's own
 starting VRAM too, so a load that ships nothing passes the second one; its planted fault ships zeros past the file.
+
+## 5. A character of the file that VRAM holds no more: op 29 (2026-12-24)
+
+C0/3E84 -> C0/6E27: `LDX #0000 / STX $0300`, bank FD, `JSL C3/0002` decompresses $FD:0000 to `$7F:5080`, and `$48` = 5000, `$4B` =
+7F:5080, `$4E` = 0400 go to C0/2DC8. So the font lies over characters 000-03F whatever the room's file, and nothing brings the
+file's back. BG3's tilemap stands until ops 2A / 2B (or the captions' first line) write it: until then the map shows letters. In 002
+with the counter at 8A the cartridge does so through the fade in (`endings_cmp.py 10f`, f1366-f1398, 896 px, 31 frames).
+
+The port had the characters right in its VRAM image and drew the file's. Now a known character is VRAM's in the file's range too.
+No room, op or counter is named: the comparison is the character's words. What follows from it:
+
+- **Art packs**: such a character has no id (`CtTileIds.bg3`), so no picture of the old one is drawn there; the id comes back
+  with the character. `tile_ids_check.py`, case `font` (scene 10E): 126 cells, "never loaded".
+- **The frames between and the widescreen** read the same decoded characters (`CtMapLayers.chr`): the native drawer equals the
+  composed frame through 002 (1,300 frames, 256 and 16:9), and the sides' cells equal the canvas in the fourteen other rooms below.
+
+**The rooms.** Every script read, an op at a time by the interpreter's own lengths, for op 29 (32 locations have it), against the room's
+BG3 map and file:
+
+| | locations |
+|---|---|
+| the map names characters the font changes | 001 002 00C (35 each) 024 (4) 02E (13) 03C (7) 056 (4) 09B (7) 0AC (4) 0FC (19) 10E (42) 14E (9) 18E (42) 18F (35) 192 (6) |
+| none of those named | 057 0CB 11A |
+| no BG3 map, or no file for it | 025 026 02B 02C 02D 03F 04F 05B-05F 0F0 10F 159 190 194 1A0 1CC |
+
+All fifteen are scenes of the endings, and the player reaches them there. Every frame of each against
+the cartridge: 002 (10F at 8A, 6000 of 6000), 09B 14E 18E 18F 192 (190, 13500 of 13500), 024 (025a, 13000), 02E 03C (025b), 0AC (159),
+001 00C 0FC 10E (E at 8D, 17500) and 056 (B, 15900 and 10000). 025b, 159, E and B were measured with the endings' own fixes
+(ending_scenes_forced.md) in the same build; without them 025b's 02C keeps 53 frames of a cause of its own.
+
+C0/6F5E's characters 0FC-0FF (`$FF:9260`) go over the file's the same way: no room's map names one that it changes.
+
+Over the 512 scenes entered cold, 40 frames each, five of those rooms already show such a character: 02E, 03C, 056, 0FC and 10E,
+9790 cells of 2,623,708. They lose the file's id (`never loaded`, from 287 to 10077), and no other cell's id moves.

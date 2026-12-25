@@ -18,8 +18,8 @@ The control: the reader of the overworld was not told of world 6. It found C2/7C
 
 | where | what the ROM does | who reaches it | the port |
 |---|---|---|---|
-| `world_vehicle.c` `obNative`, op 34 -> C2/7C4F, C2/7C48 | `STA $7F00DA`, `STA $7F00CE` from `$00` | world 6, `$7F:0AAF`, `0C7F`, `0EA2` and `0C86` | prints and steps over: script 1CF never sees `$7F00DA` = 2, so 06B leads to the last fight with Zeal again |
-| `world.c` `obRun`, op 33 (C2/17D2) | queues a VRAM upload, 8 bytes | world 6, `$7F:0C10`-`0C38`, six times | the object parks: no fade-in and no way out to 1D3 |
+| `world_vehicle.c` `obNative`, op 34 -> C2/7C4F, C2/7C48 | `STA $7F00DA`, `STA $7F00CE` from `$00` | world 6, `$7F:0AAF`, `0C7F`, `0EA2` and `0C86` | prints and steps over: script 1CF never sees `$7F00DA` = 2, so 06B leads to the last fight with Zeal again -- **closed** (check `black-omen-after-zeal-vs-cartridge`) |
+| `world.c` `obRun`, op 33 (C2/17D2) | queues a VRAM upload, 8 bytes | world 6, `$7F:0C10`-`0C38`, six times | the object parks: no fade-in and no way out to 1D3 -- **closed** (check `black-omen-after-zeal-vs-cartridge`) |
 | `field_menu.c`, the Load screen | **New Game+**: C2/E66D (`$30:7FE2`, `$9392` = 78), C2/E75D (left / right), C2/E6AE -> FF/FAED | any battery on which loc 1DF ran `FF 9F` | the flag is written and never read: a finished game starts from nothing |
 | `menu.c` `CtMenuItemApply`, item C9 | **Power Meal**: C2/B10D rolls against C2:B13D (5, 20, 50, 100) for ONE character: HP and MP full, HP full, MP, HP | the item is given in 08A; enemies 92, A1, A2 and C1 carry it for a charm | HP and MP of the whole party, always |
 | `battle.c` `battleDispatchScheduled` | C1/B9FA-BA2A asks FD/A8A5 of EVERY participant of a dual or triple tech | a partner felled by poison between the last sweep and the action; blows and statuses are the sweep C1/B575's | **closed** (battle_dual_triple_techs.md sec. 6) |
@@ -39,8 +39,8 @@ The control: the reader of the overworld was not told of world 6. It found C2/7C
 
 | where | what is missing | who reaches it |
 |---|---|---|
-| `obNative` 26A8, 27DE, 6400, 65B2, 68F4; `CtWorldObjOp4E` C6:E7FA, E90F, E9F5 | world 0's turning map (script 159E), whole | the Day of Lavos after a lost last fight, the first time and every other one after it (loc 1DC sets `$7F01F4` bit 0) |
-| `CtWorldObjOp4E` C6:E318, E340, E368, E391; op 48; op 34 -> C2/7BD8 | the falling Omen's window circles, its glow, the tiles op 33 uploads | world 6 |
+| `obNative` 26A8, 27DE, 6400, 65B2, 68F4; `CtWorldObjOp4E` C6:E7FA, E90F, E9F5 | world 0's turning map (script 159E), whole | the Day of Lavos after a lost last fight, the first time and every other one after it (loc 1DC sets `$7F01F4` bit 0) -- **closed** (lavos_defeat_map.md) |
+| `CtWorldObjOp4E` C6:E318, E340, E368, E391; op 48; op 34 -> C2/7BD8 | the falling Omen's window circles, its glow, the tiles op 33 uploads | world 6 -- **closed** (the same check) |
 | `battleFleeProgOp` AD, AE, DD | the triangle between three enemies | program 13, the enemies' tech 1A: the Guardian (0DB), Lavos (1D3) |
 | `battle_script.c` op 12 on track 4 | the third victim and those after it do not slide to the point | PC tech 37 (Black Hole), the enemies' AA and AB |
 | `battle_script.c` ops 73 / 74 with role 08 | the sixth victim's effect sprite is not put before it | six scripts, only with six victims |

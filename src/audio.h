@@ -73,6 +73,8 @@ void      CtAudioSetPostLine(CtAudio* a, int vPos);     // the raster line the n
 // (CtAudioRulePadWait). Off the rule nothing here is read.
 int       CtAudioRuleOn(void);
 void      CtAudioSetRulePost(CtAudio* a, long postAt, long nmiWait);
+// ...and the SPC run up to there, before a read of its ports by the main loop (a $C3 script's `F5`).
+void      CtAudioRunToCpu(CtAudio* a);
 void      CtAudioSetRuleNmiOff(CtAudio* a, int off);    // the caller's JSLs run with the NMI off: the listing's clock
 void      CtAudioSetRuleOff(CtAudio* a, int off);       // this SPC does not stand for the cartridge's: the listing's clock
 // The V-IRQ armed while the CPU sits in a JSL (the rule): its handler waits for that line's H-blank (the field's C0/ECCC

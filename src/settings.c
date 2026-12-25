@@ -108,6 +108,7 @@ static void setKey(CtSettings* s, const char* sec, const char* key, const char* 
     else if (!strcmp(key, "music_keeps_voices")) s->keepMusic = iv != 0;
   } else if (!strcmp(sec, "controls")) {
     if (!strcmp(key, "pad_stick")) { s->padStick = iv != 0; return; }
+    if (!strcmp(key, "erase_save_one_controller")) { s->eraseOnePad = iv != 0; return; }
     for (int b = 0; b < CT_BTN_COUNT; b++) {
       char k1[32], k2[32], kp[32];
       snprintf(k1, sizeof k1, "key_%s", BTN_KEY[b]); snprintf(k2, sizeof k2, "key2_%s", BTN_KEY[b]);
@@ -160,7 +161,7 @@ int CtSettingsSave(void) {
           s->wideSteamMargins, s->tallEdgeBlack ? "black" : "sides", s->fillBottomLines, s->sceneAdjust, s->renderScale, s->interpolate, s->artPack, s->vsync, s->displaySync,
           s->renderDriver);
   fprintf(f, "[sound]\nvolume=%d\nmute=%d\nmusic_keeps_voices=%d\n\n", s->volume, s->mute, s->keepMusic);
-  fprintf(f, "[controls]\npad_stick=%d\n", s->padStick);
+  fprintf(f, "[controls]\npad_stick=%d\nerase_save_one_controller=%d\n", s->padStick, s->eraseOnePad);
   for (int b = 0; b < CT_BTN_COUNT; b++) {
     fprintf(f, "key_%s=%s\n", BTN_KEY[b], s->keys[b][0] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][0]) : "");
     fprintf(f, "key2_%s=%s\n", BTN_KEY[b], s->keys[b][1] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][1]) : "");

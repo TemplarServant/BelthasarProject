@@ -39,11 +39,12 @@ static int masamune(uint8_t* m) {
 
 // A sheet's first byte is its character's number, 0-6: the new game's template (FD/B34D) and a fight's return (C1/B472) write
 // it and no script does. The attack is worked out from it (C2/916E), so the derived bytes are made again.
-static int sheets(uint8_t* m) {
+int CtSaveRepairSheets(uint8_t* sheets) {
   int n = 0;
   for (int p = 0; p < 7; p++) {
-    if (m[SHEET(p)] == p) continue;
-    m[SHEET(p)] = (uint8_t)p; CtMenuSheetRecalc(m + SHEET(p)); n = 1;
+    uint8_t* sheet = sheets + p * 0x50;
+    if (sheet[0] == p) continue;
+    sheet[0] = (uint8_t)p; CtMenuSheetRecalc(sheet); n = 1;
   }
   return n;
 }
@@ -66,7 +67,7 @@ unsigned CtSaveRepair(uint8_t* m) {
   if (!m) return 0;
   unsigned did = 0;
   if (masamune(m)) did |= CT_REPAIR_MASAMUNE;
-  if (sheets(m)) did |= CT_REPAIR_SHEETS;
+  if (CtSaveRepairSheets(m + BR_CHAR_SHEET)) did |= CT_REPAIR_SHEETS;
   if (fair(m)) did |= CT_REPAIR_FAIR;
   if (queen(m)) did |= CT_REPAIR_QUEEN;
   if (homeward(m)) did |= CT_REPAIR_RETURN;

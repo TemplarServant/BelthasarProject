@@ -52,6 +52,7 @@ uint32_t CtTouchPadButtons(void);   // the buttons held now (1 << CT_BTN_*)
 void     CtTouchPadReset(void);     // forget every finger (the options overlay opened / closed, the app paused)
 // Once per frame, before the events: a tap that went down and up inside the last frame has been held for that frame.
 void     CtTouchPadNewFrame(void);
+void     CtTouchPadTest(int frameNo);        // CT_TOUCHES (harness)
 void     CtTouchPadBuild(CtTouchDraw* d);   // the controls to draw, with what is pressed
 
 #ifdef __cplusplus

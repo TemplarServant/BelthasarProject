@@ -67,6 +67,8 @@ typedef struct CtSettings {
   int keys[CT_BTN_COUNT][CT_BIND_KEYS];   // SDL_Scancode per button
   int pad[CT_BTN_COUNT];                  // SDL_GameControllerButton per button (-1 = none)
   int padStick;                 // the left stick also drives the d-pad
+  int eraseOnePad;              // a mod: on the load list, Select + Start held one second on the one controller ask "Erase
+                                //   old save?" with the hand on No; off = controller 2 alone does, as on the cartridge
   // the on-screen virtual gamepad (touchpad.h): a host option, on by default on Android only
   int touchPad;                 // shown while no controller is connected
   int touchOpacity;             // 10..100 (%)

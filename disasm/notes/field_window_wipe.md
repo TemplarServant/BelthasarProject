@@ -458,6 +458,38 @@ Not covered by a cartridge call: the 2300 A.D. haze (C6/E27E from the world map,
 routine through the same entry; its `$50` mode is whatever its object's +$22 holds, and the native code follows the ROM for
 any mode (`CMP #01` for the fill byte, `CMP #02` for the walk's direction and first carry).
 
+## The curtain as an intent (2026-12-24)
+
+The frame says what the curtain is beside the lines it is drawn from (src/frame.h `CtFrameCurtain`, docs/DECOUPLING_PLAN.md P3).
+Nothing draws from it yet.
+
+* **What a wipe is.** Not a phase alone: the edge is ragged, and each step moves runs of lines by amounts read from the chain at
+  $C0:FE00, entered at the step's seed. That seed -- `$0386` as C3/02DD leaves it -- is the only input a step has beside the
+  step before it. So: the mode (`$0350`: 1 to the right from 0, 2 to the left from 255), the step (`$0351`, 1..31) and the seeds
+  of steps 1 to it. Then a step is, for each run: `n = (s & 1F) + 3` lines (one more on a mode 2 step's first run: the carry of
+  027A `CMP #02`), `d = (s & 3) + 8`, the edge `+ d` held at 255 or `- d - 1` held at 0; `s` goes through the chain once before
+  each. Where a mode 2 run reaches 0 the accumulator's high byte is 03 from there on (02CF `TDC`, D = $0300), so the next run is
+  over 700 lines long: the rest of that step moves by one amount.
+* **Which step is shown.** The odd ones and the even ones go to a table each. The field's channel 7 takes set A's or B's
+  (`$0153`), after the next C0/22D8's step (`fieldWipeFill`); the overworld's channel 2 the half `$7E:8A43` points at, the call
+  before's. The step shown is the last of that parity.
+* **Where it comes from.** One record after each of the game's calls (wipe.h `CtWipeStoryStep`: ctWipeFrame, and op 4E's
+  owWindowCallHook), in a variable of the port's own: not in CtScene, no `.state` holds it. It keeps the 2A0 bytes the call
+  left -- both tables and the working copy -- and stands while they are those bytes: after another writer (the iris, the quad, a
+  direct store), a location or a `.state` loaded inside a wipe, the frame has lines and no intent until the next wipe begins.
+* **The other edge** is WH2 or WH3's shadow on the field (`$013C` bit 0 says which one moves), WH0's on the overworld; the field's
+  table hands out 212 lines and the last one stays, the overworld's 224.
+* **With a text box open.** Channel 7's table is the same in the three modes of FD/C2C1 (field_hdma_tables.md): the box takes no
+  line from the curtain. Whether the game ever shows the two together the scripts do not settle: they hold 17 wipe ops in 13
+  scripts (loc 01A, 01C, 07D, 086, 087, 0A5, 0AD, 0E6, 112, 16E, 1B6, 1B8, 1B9), none right after a box op of its own function,
+  and in all 13 some other object can open a box. The two together have NOT been seen in the game: the check alone brings them
+  about, opening a box by hand, above and below.
+* **The proof.** `CtWipeEdges` makes the lines from the intent alone, not through the ROM routine's port; `CT_CURTAINCHECK=1`
+  compares. MEASURED on the demo's 9000 field frames: 265 of the field's and 304 of the overworld's, 0 lines differ. 103 more
+  overworld frames have channel 2 on over a table that is all 00, `$0352` still the field's 17C8: no wipe of the overworld's.
+  `.state` files the build before this one wrote inside a wipe (the four ops, a closed curtain, one under a box) give the same 71
+  pictures each; the overworld has no `.state` of its own (the snapshot is the field's).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/field.c` (fieldWipeWindow and the picture's table).
