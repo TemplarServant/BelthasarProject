@@ -26,12 +26,13 @@
 #include "world_ram.h"
 
 // The request each of the two buffers was built from ($7F:17C8, set A's, and $7F:1AC8, set B's), for the picture: the rows
-// alone do not say it, and $0350-$0354 hold one request, the last. Not the game's state: nothing here reads it, and no .state
-// holds it. It answers for a buffer only while the buffer holds, byte for byte, what that request left there: after the quad,
-// the wipe, a direct store or another WRAM (a location, a .state) there is no circle until C0/21E1 builds one.
-enum { CIRCLE_BYTES = 0x1C0 };                                               // 224 lines, C3/01C6's fill
-static struct { uint8_t on, cx, cy, r, arg, left[CIRCLE_BYTES]; } gCircleAsk[2];
-static const uint16_t kCircleBuf[2] = { 0x17C8, 0x1AC8 };
+// alone do not say it, and the cells of the request ($0350-$0354, $0360-$0367) hold one, the last. Not the game's state: nothing here reads it, and no .state
+// holds it. It answers for a buffer only while the buffer holds, byte for byte, what that request left there: after the wipe,
+// a direct store or another WRAM (a location, a .state) there is no shape until C0/21E1 builds one.
+enum { WIN1_BYTES = 0x1C0 };                                                 // 224 lines, C3/01C6's fill
+enum { WIN1_CIRCLE = 1, WIN1_QUAD = 2 };
+static struct { uint8_t what, cx, cy, r, arg, corner[8], left[WIN1_BYTES]; uint16_t foot; } gWin1Ask[2];
+static const uint16_t kWin1Buf[2] = { 0x17C8, 0x1AC8 };
 
 CtWipeStory g_fieldWipeStory;             // the field's wipe as it was stepped, for the picture (wipe.h)
 
@@ -189,19 +190,29 @@ void ctIrisCircle(Mem* m, uint8_t arg) {
 void CtIrisCircleImage(uint8_t* w128, uint8_t arg) {
   if (w128) ctIrisCircle((Mem*)w128, arg);
 }
+// After a build into the buffer at `at`: what was asked for, and what it left there.
+static int win1Built(const Mem* m, int at, int what) {
+  const int k = at == kWin1Buf[1];
+  gWin1Ask[k].what = (uint8_t)what;
+  memcpy(gWin1Ask[k].left, (const uint8_t*)m + 0x10000 + kWin1Buf[k], WIN1_BYTES);
+  return k;
+}
+// The buffer this picture shows, or -1 when it is not as a `what` left it.
+static int win1Shown(const uint8_t* w128, int what) {
+  const int k = w128[FR_HDMA_BUILD_FLAGS] & 1;                               // set A is shown while bit 0 is clear
+  return gWin1Ask[k].what == what && !memcmp(gWin1Ask[k].left, w128 + 0x10000 + kWin1Buf[k], WIN1_BYTES) ? k : -1;
+}
 void ctCircleBuild(Mem* m, uint8_t arg) {
   ctIrisCircle(m, arg);
   if (gAheadSpec) return;
   const uint8_t* s = m->s;
-  const int k = (s[WR_CIRCLE_LINES_PTR] | s[WR_CIRCLE_LINES_PTR + 1] << 8) == kCircleBuf[1];
-  gCircleAsk[k].on = 1; gCircleAsk[k].arg = arg;
-  gCircleAsk[k].cx = s[WR_CIRCLE_X]; gCircleAsk[k].cy = s[WR_CIRCLE_Y]; gCircleAsk[k].r = s[WR_CIRCLE_RADIUS];
-  memcpy(gCircleAsk[k].left, (const uint8_t*)m + 0x10000 + kCircleBuf[k], CIRCLE_BYTES);
+  const int k = win1Built(m, s[WR_CIRCLE_LINES_PTR] | s[WR_CIRCLE_LINES_PTR + 1] << 8, WIN1_CIRCLE);
+  gWin1Ask[k].cx = s[WR_CIRCLE_X]; gWin1Ask[k].cy = s[WR_CIRCLE_Y]; gWin1Ask[k].r = s[WR_CIRCLE_RADIUS]; gWin1Ask[k].arg = arg;
 }
 int CtVmCircleAsked(const uint8_t* w128, int* cx, int* cy, int* r, int* arg) {
-  const int k = w128[FR_HDMA_BUILD_FLAGS] & 1;                                            // set A is shown while bit 0 is clear
-  if (!gCircleAsk[k].on || memcmp(gCircleAsk[k].left, w128 + 0x10000 + kCircleBuf[k], CIRCLE_BYTES)) return 0;
-  *cx = gCircleAsk[k].cx; *cy = gCircleAsk[k].cy; *r = gCircleAsk[k].r; *arg = gCircleAsk[k].arg;
+  const int k = win1Shown(w128, WIN1_CIRCLE);
+  if (k < 0) return 0;
+  *cx = gWin1Ask[k].cx; *cy = gWin1Ask[k].cy; *r = gWin1Ask[k].r; *arg = gWin1Ask[k].arg;
   return 1;
 }
 // C0/2214-225F (the open) and C0/226F-22BA (the close): the window's shadows, the circle's parameters from $013A/$013B/
@@ -409,6 +420,21 @@ static void ctPolyQuad(Mem* m) {                                             // 
 void CtPolyQuadImage(uint8_t* w128) {
   if (w128) ctPolyQuad((Mem*)w128);
 }
+static void ctQuadBuild(Mem* m) {
+  const int at = m->s[FV_QUAD_LINES_PTR] | m->s[FV_QUAD_LINES_PTR + 1] << 8;   // (a flat quad leaves it one lower: 0FAA DEC $50)
+  ctPolyQuad(m);
+  if (gAheadSpec) return;
+  const int k = win1Built(m, at, WIN1_QUAD);
+  memcpy(gWin1Ask[k].corner, m->s + FV_QUAD_CORNERS, 8);
+  gWin1Ask[k].foot = (uint16_t)(m->s[FV_QUAD_FOOT] | m->s[FV_QUAD_FOOT + 1] << 8);
+}
+int CtVmQuadAsked(const uint8_t* w128, int* x, int* y, int* foot) {
+  const int k = win1Shown(w128, WIN1_QUAD);
+  if (k < 0) return 0;
+  for (int i = 0; i < 4; i++) { x[i] = gWin1Ask[k].corner[2 * i]; y[i] = gWin1Ask[k].corner[2 * i + 1]; }
+  *foot = gWin1Ask[k].foot;
+  return 1;
+}
 // C0/2409: entry 6, one frame of the line.
 static void ctLineStep(Mem* m) {
   int cnt = r8(m, 0x7F1CE8);
@@ -424,7 +450,7 @@ static void ctLineStep(Mem* m) {
     w8(m, 0x7E0360u + (uint32_t)k, r8(m, 0x7F1CEAu + 2u * (uint32_t)k));
   w8(m, 0x7E0128, r8(m, 0x7E0128) | 0x20);                                   // 2483 TSB $28 (HDMA channel 5)
   w16(m, 0x7E0350, r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8); w8(m, 0x7E0352, 0x7F);   // 2487 LDA $53 / BEQ / STX $0350
-  ctPolyQuad(m);                                                             // 24A3 JSL C3/0011
+  ctQuadBuild(m);                                                            // 24A3 JSL C3/0011
   for (int k = 0; k < 8; k++) {                                              // 24A7-250D: value += delta, 16-bit, CLC
     uint32_t v = 0x7F1CE9u + 2u * (uint32_t)k, d = 0x7F1CF9u + 2u * (uint32_t)k;
     w16(m, v, (r16(m, v) + r16(m, d)) & 0xFFFF);
