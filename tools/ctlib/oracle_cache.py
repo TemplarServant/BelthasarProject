@@ -23,6 +23,10 @@ PEEK_SHOTS_AT. They are stored by role (argument OUT, env PEEK_SAVE, ...) and a 
 names, so a tool that puts its pid in a temporary name still hits. A hit returns the same CompletedProcess (stdout,
 stderr, exit code).
 
+A run writes in a folder of its own (<cache>/_run/<name>.tmp) and the entry is made from there; only then does each file
+take its place at the path the call named, by a rename. Two runs that name one path at the same time (two suites in one
+tree, a check that outlived its time limit) so never mix their bytes, in the cache or at the path: the last rename wins.
+
 Opt-in by environment: CT_ORACLE_CACHE=<dir> turns it on (tools/regress.py sets build/_oracle_cache for its checks and
 their tools, through tools/oracle_cache_site/sitecustomize.py; `--no-oracle-cache` turns it off, `--clear-oracle-cache`
 empties it). Only subprocess.run / check_output calls are routed (a Popen is not), and only for the modes above.
@@ -32,6 +36,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import time
 import zlib
 
@@ -244,6 +249,50 @@ def _finish(argv, kwargs, rc, out, err):
     return subprocess.CompletedProcess(argv, rc, o, e)
 
 
+def _own_outputs(argv, env, cwd, folder):
+    """The same call with every output in `folder`: (argv, env, [(output folder in it, the folder the call named)],
+    [(the path the run is given, the path the call wrote)]). An output that is no file (NUL, /dev/null) stays as named."""
+    argv, env, places, names = list(argv), dict(env), [], []
+
+    def own(path, prefix=False):
+        dst = _abs(path, cwd)
+        named_dir, base = os.path.split(dst)
+        if not prefix and (base.lower() in ('', 'nul') or os.path.exists(dst) and not os.path.isfile(dst)):
+            return path
+        sub = os.path.join(folder, str(len(places)))
+        os.makedirs(sub)
+        places.append((sub, named_dir))
+        names.append((os.path.join(sub, base), path))
+        return names[-1][0]
+    oi = mode_of(argv)[1]
+    if oi is not None:
+        argv[oi] = own(argv[oi])
+    for k in ENV_OUTS:
+        if env.get(k):
+            env[k] = own(env[k], k == 'PEEK_SHOTS')
+    return argv, env, places, names
+
+
+def _hand_over(src, dst):
+    """Move the finished file src to dst in one step, so nobody reads or writes half of it."""
+    dst = os.path.realpath(dst)
+    os.makedirs(os.path.dirname(dst) or '.', exist_ok=True)
+    try:
+        os.replace(src, dst)
+        return
+    except OSError:
+        pass                                                   # another disk, or (Windows) somebody holds dst open
+    beside = '%s.%d.part' % (dst, os.getpid())
+    try:
+        shutil.copyfile(src, beside)
+        os.replace(beside, dst)
+    except OSError:
+        shutil.copyfile(src, dst)
+    finally:
+        if os.path.exists(beside):
+            os.remove(beside)
+
+
 def _ct_run_snapshot(argv, outs, real_run, kw):
     """CT_ORACLE_VERIFY=1 (a measurement switch): run ct.exe itself first and keep what it printed and wrote."""
     t0 = time.time()
@@ -278,6 +327,12 @@ def _verify_report(argv, cwd, ref, r, outs, t0):
     line = '%s %s\n' % ('SAME' if not bad else 'DIFF[' + ','.join(bad) + ']', json.dumps(argv[1:]))
     with open(os.path.join(cwd, 'build', '_oracle_verify.log'), 'a', encoding='utf-8') as fh:
         fh.write(line)
+
+
+def _run_folder(cache):
+    """A new folder for one run's files; prune() drops one a killed run left behind (`.tmp`, an hour old)."""
+    os.makedirs(os.path.join(cache, '_run'), exist_ok=True)
+    return tempfile.mkdtemp(prefix='%d_' % os.getpid(), suffix='.tmp', dir=os.path.join(cache, '_run'))
 
 
 def run(argv, kwargs, real_run, cache=None):
@@ -328,11 +383,16 @@ def run(argv, kwargs, real_run, cache=None):
                     blobs[role] = zlib.decompress(fh.read())
                 if _want_size(role) not in (None, len(blobs[role])):
                     raise ValueError('a truncated dump in the cache')
-            for role, data in blobs.items():
-                dst = outs[role]
-                os.makedirs(os.path.dirname(dst) or '.', exist_ok=True)
-                with open(dst, 'wb') as fh:
-                    fh.write(data)
+            if blobs:
+                folder = _run_folder(cache)
+                try:
+                    for i, (role, data) in enumerate(blobs.items()):
+                        src = os.path.join(folder, str(i))
+                        with open(src, 'wb') as fh:
+                            fh.write(data)
+                        _hand_over(src, outs[role])
+                finally:
+                    shutil.rmtree(folder, ignore_errors=True)
             with open(os.path.join(ent, 'stdout'), 'rb') as fh:
                 out = fh.read()
             with open(os.path.join(ent, 'stderr'), 'rb') as fh:
@@ -341,32 +401,55 @@ def run(argv, kwargs, real_run, cache=None):
             return _finish(argv, kwargs, m['rc'], out, err)
         except (OSError, ValueError, KeyError, zlib.error):
             shutil.rmtree(ent, ignore_errors=True)            # a bad entry is dropped and the run made for real
+    try:
+        folder = _run_folder(cache)
+    except OSError:
+        return real_run(argv, **kwargs)
+    try:
+        return _run_and_store(argv, xargv, kwargs, env, cwd, real_run, ent, folder)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _run_and_store(argv, xargv, kwargs, env, cwd, real_run, ent, folder):
+    """Make the run in `folder`, store it at `ent` when it is whole, and hand its files over to the paths argv and env name."""
+    own_argv, own_env, places, names = _own_outputs(argv, env, cwd, folder)
+    outs = _outputs(own_argv, own_env, cwd)
     kw = {k: v for k, v in kwargs.items() if k not in ('stdout', 'stderr', 'capture_output', 'text', 'universal_newlines',
                                                        'encoding', 'errors', 'check')}
+    kw['env'] = own_env
     verify = None
     if xargv is not argv and os.environ.get('CT_ORACLE_VERIFY') == '1':
-        verify = _ct_run_snapshot(argv, outs, real_run, kw)
+        verify = _ct_run_snapshot(own_argv, outs, real_run, kw)
     t0 = time.time()
-    r = real_run(xargv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+    r = real_run(xargv[:1] + own_argv[1:], stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
     if xargv is not argv and r.returncode == ORACLE_REFUSED[0] and ORACLE_REFUSED[1] in (r.stderr or b''):
         return real_run(argv, **kwargs)
     if verify is not None:
-        _verify_report(argv, cwd, verify, r, outs, t0)
+        _verify_report(own_argv, cwd, verify, r, outs, t0)
+    out, err = r.stdout or b'', r.stderr or b''
+    for own, named in names:                                   # the run prints the path it was given ("peek: fb -> ...")
+        out, err = (b.replace(os.fsencode(own), os.fsencode(named)) for b in (out, err))
+    own_dirs = [sub for sub, _ in places]
     roles, whole = [], True
     for role, p in outs.items():
-        try:
-            if os.path.isfile(p) and os.stat(p).st_mtime >= t0 - 2:
-                roles.append(role)
-                if _want_size(role) not in (None, os.stat(p).st_size):
-                    whole = False                             # a dump cut short: never stored
-        except OSError:
-            whole = False
+        if os.path.dirname(p) in own_dirs and os.path.isfile(p):
+            roles.append(role)
+            if _want_size(role) not in (None, os.stat(p).st_size):
+                whole = False                                 # a dump cut short: never stored
     if mode_of(argv)[1] is not None and 'out' not in roles:
         whole = False                                         # --peek / --fb wrote no dump: nothing to replay
     if r.returncode != 0:
         whole = False                                         # a run that did not finish (killed, crashed): never stored
-    if not whole:
-        return _finish(argv, kwargs, r.returncode, r.stdout, r.stderr)
+    if whole:
+        _store(ent, argv, cwd, roles, outs, out, err, t0)
+    for sub, named_dir in places:
+        for f in os.listdir(sub):
+            _hand_over(os.path.join(sub, f), os.path.join(named_dir, f))
+    return _finish(argv, kwargs, r.returncode, out, err)
+
+
+def _store(ent, argv, cwd, roles, outs, out, err, t0):
     tmp = '%s.tmp%d_%d' % (ent, os.getpid(), int(t0 * 1e6) % 1000000)
     try:
         os.makedirs(tmp, exist_ok=True)
@@ -376,11 +459,11 @@ def run(argv, kwargs, real_run, cache=None):
             with open(os.path.join(tmp, 'r_' + role.replace(':', '_')), 'wb') as fh:
                 fh.write(data)
         with open(os.path.join(tmp, 'stdout'), 'wb') as fh:
-            fh.write(r.stdout or b'')
+            fh.write(out)
         with open(os.path.join(tmp, 'stderr'), 'wb') as fh:
-            fh.write(r.stderr or b'')
+            fh.write(err)
         with open(os.path.join(tmp, 'meta.json'), 'w', encoding='utf-8') as fh:
-            json.dump({'rc': r.returncode, 'roles': roles, 'argv': argv, 'cwd': cwd}, fh)
+            json.dump({'rc': 0, 'roles': roles, 'argv': argv, 'cwd': cwd}, fh)
         if os.path.exists(ent):
             shutil.rmtree(tmp, ignore_errors=True)
         else:
@@ -388,7 +471,6 @@ def run(argv, kwargs, real_run, cache=None):
             os.replace(tmp, ent)
     except OSError:
         shutil.rmtree(tmp, ignore_errors=True)
-    return _finish(argv, kwargs, r.returncode, r.stdout, r.stderr)
 
 
 def install():
