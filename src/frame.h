@@ -679,7 +679,24 @@ typedef struct CtFrameTitleMove {    // what moves between two frames (the frame
   int16_t  m7[4];                    // $211B-$211E, the pendulum's matrix
   uint16_t bg1h, bg1v;               // $210D / $210E: BG1's scroll, or mode 7's
 } CtFrameTitleMove;
-enum { CT_FRAME_OAM_BYTES = 544, CT_FRAME_VRAM_WORDS = 32768 };   // the PPU's OAM (512 + 32 bytes) and VRAM, whole
+enum { CT_FRAME_OAM_HIGH = 512, CT_FRAME_OAM_BYTES = 544,           // the PPU's OAM: four bytes an entry, then the high bits, two an entry
+       CT_FRAME_VRAM_WORDS = 32768 };                              // ...and VRAM, whole
+// What the title's sprites show: the figures drawn into the frame's OAM, in its order (an earlier figure is in front), each
+// a package of pieces put down at one place. (The credits' letters are text, not figures: none here.)
+typedef enum CtTitleFigId {
+  CT_TITLE_FIG_CLOCK_TOP, CT_TITLE_FIG_CLOCK_BOTTOM,         // the clock's face, the C of the logo, in two halves
+  CT_TITLE_FIG_H, CT_TITLE_FIG_R, CT_TITLE_FIG_O1, CT_TITLE_FIG_N, CT_TITLE_FIG_O2,   // HRONO, sliding out of it
+  CT_TITLE_FIG_HANDS,                                        // the clock's hands
+  CT_TITLE_FIG_1995, CT_TITLE_FIG_SQUARE,                    // the line under the logo
+  CT_TITLE_FIG_COPYRIGHT,                                    // the opening's block
+  CT_TITLE_FIGS
+} CtTitleFigId;
+typedef struct CtFrameTitleFig {
+  uint8_t id;                        // CtTitleFigId
+  uint8_t first, count;              // its OAM entries
+  int16_t x, y;                      // where the package stands
+} CtFrameTitleFig;
+typedef struct CtFrameTitleFigs { CtFrameTitleFig e[16]; int n; } CtFrameTitleFigs;
 typedef struct CtFrameTitle {
   uint8_t  mode, tm, ts;             // $2105 (7 the pendulum, 2 the logo, 0 the credits) / $212C / $212D
   uint8_t  bg1sc, bg2sc, bg12nba, obsel;   // $2107 / $2108 / $210B / $2101
@@ -689,6 +706,7 @@ typedef struct CtFrameTitle {
   uint16_t bg3h;                     // $2111: where the offset table is read from
   uint16_t offs[64];                 // BG3's tilemap words: mode 2's offset per column (the logo's ripple)
   uint8_t  oam[CT_FRAME_OAM_BYTES];
+  CtFrameTitleFigs figs;             // what those sprites are, latched with them
   uint16_t cgram[256];
   uint16_t vram[CT_FRAME_VRAM_WORDS];
   // What the options (mods) read beside it:

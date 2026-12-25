@@ -157,6 +157,41 @@ int fieldModeLoadCheck(int argc, char** argv, int i) {
   return 0;
 }
 
+// --titlefigs <frames>: the title sequence run on its own, and every frame's sprites built again from its list of figures
+// (frame.h CtFrameTitleFigs) against the OAM the ROM's tasks drew. Then each figure's frames and where it stood in the first
+// and the last of them.
+int fieldModeTitleFigs(int argc, char** argv, int i) {
+  const int frames = i + 1 < argc ? atoi(argv[i + 1]) : CtTitleIntroFrames();
+  static CtTitleIntro m;
+  static uint8_t oam[CT_FRAME_OAM_BYTES];
+  struct { int first, last, n, x0, y0, x1, y1; } seen[CT_TITLE_FIGS];
+  long figs = 0, pieces = 0; int bad = 0, firstBad = -1, most = 0;
+  memset(seen, 0, sizeof seen);
+  CtTitleIntroReset(&m);
+  for (int f = 0; f < frames; f++) {
+    CtTitleIntroTick(&m);
+    const CtFrameTitleFigs* l = &m.pic.figs;
+    const int n = CtTitleFigsOam(l, oam);
+    int same = !memcmp(oam, m.pic.oam, CT_FRAME_OAM_HIGH);                   // (the entries past the last are parked in both)
+    for (int s = 0; s < n; s++)
+      if (((oam[CT_FRAME_OAM_HIGH + (s >> 2)] ^ m.pic.oam[CT_FRAME_OAM_HIGH + (s >> 2)]) >> ((s & 3) * 2)) & 3) same = 0;
+    if (!same) { bad++; if (firstBad < 0) firstBad = f; }
+    figs += l->n; pieces += n; if (n > most) most = n;
+    for (int k = 0; k < l->n; k++) {
+      const CtFrameTitleFig* e = &l->e[k];
+      if (!seen[e->id].n++) { seen[e->id].first = f; seen[e->id].x0 = e->x; seen[e->id].y0 = e->y; }
+      seen[e->id].last = f; seen[e->id].x1 = e->x; seen[e->id].y1 = e->y;
+    }
+  }
+  for (int k = 0; k < CT_TITLE_FIGS; k++)
+    printf("titlefigs: %s: %d frames, f%d (%d,%d) .. f%d (%d,%d)\n", CtTitleFigName(k), seen[k].n, seen[k].first, seen[k].x0, seen[k].y0,
+           seen[k].last, seen[k].x1, seen[k].y1);
+  printf("titlefigs: %d frames, %ld figures, %ld sprites (%d in a frame at most), %d frames whose OAM is not its figures'%s", frames, figs,
+         pieces, most, bad, bad ? "" : "\n");
+  if (bad) printf(" (first f%d)\n", firstBad);
+  return bad != 0;
+}
+
 // The --seqstage mode.
 int fieldModeSeqStage(int argc, char** argv, int i) {
   // --seqstage <entry> <frames> [page]: run one entry of the $C3 sequence table standalone ($7E:3000's common

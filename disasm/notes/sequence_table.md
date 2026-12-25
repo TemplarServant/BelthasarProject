@@ -221,6 +221,10 @@ The five pages (`$7E:6CAC` BG pointers, `$6CB6` OAM pointers, streams at `$6CC0.
 | 4 | KEIZO KOKUBO, KATSUHISA HIGUCHI | PROGRAM |
 | 5 | YASUHIKO KAMATA, MASANORI HOSHINO, TETSUYA TAKAHASHI | GRAPHIC |
 
+**The hardware's sprite limits never act on the credits** (MEASURED 2026-12-24 on the cartridge's OAM, from power-on, inside each
+page): pages 1-5 have 16, 25, 30, 7 and 7 sprites in all, and at most 8, 15, 13, 7 and 7 on a line (the limits: 32 sprites, 34
+slivers).
+
 ### 6.4 The three tasks, and the clock
 
 ```

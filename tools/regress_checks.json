@@ -487,6 +487,77 @@
       ]
     },
     {
+      "name": "title-figures-are-the-title-sprites",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--titlefigs",
+        "2010"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "titlefigs: clock top: 1420 frames, f590 (216,130) .. f2009 (56,58)",
+        "titlefigs: clock bottom: 1420 frames, f590 (216,194) .. f2009 (56,122)",
+        "titlefigs: H: 1265 frames, f745 (90,82) .. f2009 (103,82)",
+        "titlefigs: R: 1265 frames, f745 (90,82) .. f2009 (119,82)",
+        "titlefigs: O: 1265 frames, f745 (90,82) .. f2009 (134,82)",
+        "titlefigs: N: 1265 frames, f745 (91,82) .. f2009 (154,82)",
+        "titlefigs: O (last): 1265 frames, f745 (91,82) .. f2009 (169,82)",
+        "titlefigs: hands: 976 frames, f1034 (58,100) .. f2009 (58,100)",
+        "titlefigs: 1995: 736 frames, f1274 (120,208) .. f2009 (120,208)",
+        "titlefigs: SQUARE: 736 frames, f1274 (184,208) .. f2009 (184,208)",
+        "titlefigs: copyright: 110 frames, f0 (144,176) .. f109 (144,176)",
+        "titlefigs: 2010 frames, 11723 figures, 126440 sprites (100 in a frame at most), 0 frames whose OAM is not its figures'"
+      ],
+      "pin": [
+        "^titlefigs: "
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "note_pass": "every frame of the title sequence: the list of figures (the clock, HRONO, the hands, the lines of text) gives the OAM the ROM's tasks drew, entry for entry (src/frame.h CtFrameTitleFigs; disasm/notes/title_intro.md)",
+      "mutations": [
+        {
+          "file": "src/title_intro.c",
+          "find": "        t->pic.figs = t->figs; t->figs.n = 0;\n",
+          "replace": "        t->figs.n = 0; t->pic.figs = t->figs;\n",
+          "why": "the list is latched with the sprites, before the tasks start the next one"
+        },
+        {
+          "file": "src/title_intro.c",
+          "find": "case CT_TITLE_FIG_CLOCK_BOTTOM: return 0x60BC;",
+          "replace": "case CT_TITLE_FIG_CLOCK_BOTTOM: return 0x603F;",
+          "why": "each figure is its own package"
+        },
+        {
+          "file": "src/title_intro.c",
+          "find": "  ctDrawPkg(t, CT_TITLE_FIG_1995);",
+          "replace": "  ctDrawPkg(t, CT_TITLE_FIG_SQUARE);",
+          "why": "a figure under another's name changes what is drawn and the list"
+        },
+        {
+          "file": "src/title_intro.c",
+          "find": "      figAdd(&t->figs, CT_TITLE_FIG_COPYRIGHT, 0, 0x90, 0xB0);",
+          "replace": "      /* MUT */",
+          "why": "the first frame's sprites come from the seed, the block with them"
+        },
+        {
+          "file": "src/title_intro.c",
+          "find": "    slot = e->first;",
+          "replace": "    slot = k ? e->first : 1;",
+          "why": "a figure starts at the entry it was drawn at"
+        },
+        {
+          "file": "src/title_intro.c",
+          "find": "  figAdd(&t->figs, id, (y & 0x1FF) >> 2, t->cell[CT_TI_C15], t->cell[CT_TI_C17]);",
+          "replace": "  figAdd(&t->figs, id, (y & 0x1FF) >> 2, t->cell[CT_TI_C15] + (id == CT_TITLE_FIG_HANDS), t->cell[CT_TI_C17]);",
+          "why": "a figure stands where the task put the pen"
+        }
+      ]
+    },
+    {
       "name": "title-sequence-sound-reaches-driver",
       "argv": [
         "build/Belthasar.exe",
