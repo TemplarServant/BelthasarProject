@@ -58735,6 +58735,7 @@
         "tools/seed_fade_check.py"
       ],
       "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
         "tools/seed_fade_check.py",
         "tools/playthrough.py"
       ],
