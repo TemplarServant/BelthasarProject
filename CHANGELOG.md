@@ -14,6 +14,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Start pauses the game, on the field and in a fight, as on the cartridge: the picture darkens and everything stops until Start
   is pressed again. On the field the music plays on; in a fight it fades out and comes back.
 - In the widescreen, the sides of a fight go dark as evenly as its middle when the picture fades: they went twice as dark.
+- A save can no longer damage the save file: if the game or the computer stops while it is being written, the old file is still
+  there, whole. If a save cannot be written (a full disk, a read-only file), the game says so; before, it said nothing.
 - L+R+Select+Start (the console's reset) during a race goes to the title, where it went back to the room; it does nothing in the
   title's first second, in a gate's journey and in the first second of a fight, as on the cartridge.
 - Buttons pressed in the first second of a fight, before the windows come up, do nothing, as on the cartridge: Party moved the
