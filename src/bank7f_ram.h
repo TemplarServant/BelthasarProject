@@ -25,6 +25,7 @@ enum {
   B7_FIELD_HDMA_BOX_END_MATH  = 0x1530,   // [2 * set] channel 6's one line under the box: CGADSUB, then COLDATA (E0, FD/C1A7-C1AA; the CGADSUB from $0BE0 every pass)
   B7_FIELD_HDMA_GRADIENT      = 0x1538,   // [2 * line] the box's colour-math gradient, set A: CGADSUB, COLDATA a line (FD/D52D)
   B7_FIELD_HDMA_GRADIENT_B    = 0x1600,   // the gradient's copy for set B (FD/D5C3 MVN of $1538-$1637)
+  B7_OPENED_DOORS             = 0x1CC8,   // [2 * k] the location's opened doors, sixteen words, a map cell each (row << 8 | column), 8080 = empty: C0/28AA empties the list at a load, C0/28C5-28DB appends the door the lead stepped on ($015B) unless it is there
   B7_GW_HDMA_M7AB             = 0x6000,   // the gate warp's HDMA table of channel 1 (M7A / M7B, indirect): `F0 p F0 p 00` (FD/EE01-EE87)
   B7_GW_HDMA_M7CD             = 0x6007,   // the gate warp's HDMA table of channel 2 (M7C / M7D): `F0 p F0 p 00`
   B7_GW_HDMA_CENTER           = 0x600E,   // the gate warp's HDMA table of channel 3 (M7X / M7Y): `70 p 70 p 00`
