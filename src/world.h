@@ -10,6 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "sound_port.h"
+#include "frame.h"        // CtFrameWorldFig: what the OAM build says it drew
 
 typedef struct CtWorldCam {
   uint16_t bg1h, bg2h;   // $20/$21, $22/$23 -- unwrapped camera X, 0..1535
@@ -144,6 +145,7 @@ int CtWorldAnimFrame(const uint8_t* B, int* dx, int* dy, int* name, int* flip);
 int CtWorldAnimPiece(const uint8_t* B, int piece, int* dx, int* dy, int* name, int* flip);  // piece i of the descriptor's list
 uint16_t CtWorldAnimPtrForId(unsigned id);         // op 0x30 == C2/1CDA: $C3:E000[id], the direct 8-bit index
 int CtWorldAnimIdForPtr(int ptr, int lo, int hi);   // inverse of op 0x30: the $C3:E000 id that yields ptr, or -1
+int CtWorldAnimIdForDesc(int desc, int lo, int hi); // the first of those ids whose script opens with this frame (op 4), or -1
 int CtWorldAnimDesc(const uint8_t* B);          // the op-4 descriptor pointer the anim sub-VM is parked on, or -1
 int CtWorldAnimDescPiece(int desc, int piece, int* dx, int* dy, int* name, int* flip);   // piece i of the bank-$C3 descriptor at `desc`
 
@@ -159,16 +161,18 @@ void CtWorldDrawListReset(uint8_t* ram);    // C2/0C4D -- at the top of the worl
 // C2/032E + C2/034D + C2/0CEA/0D08: park the OAM shadow and decode the list into $7E:0700/$0900 -- after the
 // object pass (C2/0336). The next NMI DMAs it to OAM, so the raster shows the previous frame's build.
 void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV);
-// The picture's record of that build (render-only, no RAM): which object's piece each OAM entry is (block * 16 +
-// piece, -1 = none; a key that survives entries moving between slots), and every piece without C2/0D97's -15..255
-// X cut (for the widescreen's sides), in OAM order (first in front).
-typedef struct CtWorldPiece { int16_t x, y; uint16_t word; uint8_t size; int key; int16_t ox, oy; } CtWorldPiece;   // ox/oy: its object's place
+// The picture's record of that build (render-only, no RAM): the figures it drew (frame.h CtFrameWorldFigs) and every
+// piece of theirs without C2/0D97's -15..255 X cut (for the widescreen's sides), both in OAM order (first in front).
+typedef struct CtWorldPiece { int16_t x, y; uint16_t word; uint8_t size, fig; } CtWorldPiece;
 #define CT_OW_WIDE_MAX 256
-const int* CtWorldOamKeys(void);                                    // [128], the last build's (the object: block)
-const int16_t* CtWorldOamObjPos(void);                              // [128][2], that object's place on screen
+const CtFrameWorldFigs* CtWorldOamFigs(void);                       // the last build's
+int CtWorldOamLost(void);                                           // frames shown that found no free node, and pieces past
+                                                                    //   CT_OW_WIDE_MAX, since the start (0: nothing left out)
+int CtWorldOamFromFigs(const uint8_t* ram, const CtFrameWorldFigs* figs, uint8_t* oam);   // the OAM made again from the figures
+                                                                    //   alone (0x220 bytes); returns its entries
 int CtWorldOamBlock(int blk, uint8_t* out);                         // (the widescreen's ghosts) block blk as the last build drew
                                                                     //   it (64 bytes into out); 1 = its script stood on op 0x31
-int CtWorldGhostStep(uint8_t* B, int key, uint16_t scrollH, uint16_t scrollV, CtWorldPiece* out, int max, int* ox, int* oy);
+int CtWorldGhostStep(uint8_t* B, uint16_t scrollH, uint16_t scrollV, CtWorldPiece* out, int max, CtFrameWorldFig* fig);
 int CtWorldOamWide(const CtWorldPiece** out);                       // the last build's pieces, their count
 int  CtWorldObjShown(int blockAddr);        // != 0 iff that block enqueued a frame this frame
 // The lead block's animation: C2/3404's C2/1CDA installs (stand every idle frame, walk on a press, the

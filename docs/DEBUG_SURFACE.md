@@ -380,6 +380,7 @@ field_modes.c, battle_draw.c, host_world.c, world_pic.c and the rest of the host
 | `CT_OWDBG` | log the overworld idle-fidget counters per frame during CT_OWIDLE_SHOT | src/field.c — Belthasar.exe |
 | `CT_OWIDLE_SHOT` | <base> — worldtest overworld idle-fidget captures at fixed ticks (200..276), written as <base>.tN.raw | src/field.c — Belthasar.exe (at field.c:1698,1852) |
 | `CT_OWLANDCMP` | `1` — on every lit frame of the walkable world, the cells the 224 lines show as the ROM streams them against the whole world's; one line at the exit | src/field_worldloop.c — Belthasar.exe |
+| `CT_OWFIGCMP` | `1` — on every overworld frame, the OAM made again from the frame's figures (`CtFrameWorldFigs`) against the one the picture shows, and how many figures were left out; one line at the exit. `list`: also each figure shown, once: its world, its object's class, its place in the party, its pose and its frame | src/field_worldloop.c — Belthasar.exe |
 | `CT_OWEDGE_TEST` | `1` — headless: the camera walked over the map's edges in every world, each frame's 256 view against the widescreen's middle and the taller picture's bands, exit | src/field_setup.c — Belthasar.exe |
 | `CT_OWRIDE_FRAMES` | frames for CT_OWRIDE_TEST (default 1200) | src/field.c — Belthasar.exe |
 | `CT_OWRIDE_FULL` | with CT_OWRIDE_TEST, copy the WHOLE oracle wram (not just object blocks $0B30-$1B30) | src/field.c — Belthasar.exe |

@@ -77,7 +77,7 @@ static void worldObjLine(const CtFrameWorldObjs* fw, int y, uint8_t* pix, uint8_
   for (int i = 0; i < 128; i++) {
     const CtFrameObj* q = &fo->e[i];
     int size = q->size;
-    const int plc = fw->placard[i];
+    const int plc = fw->fig[i] == fw->placard;
     int row = owObjRow(q->y, line, plc, fw->placardDy);
     if (row < 0 || row >= size) continue;
     int x = q->x < 0 ? q->x + 512 : q->x;
@@ -91,7 +91,7 @@ static void worldObjLine(const CtFrameWorldObjs* fw, int y, uint8_t* pix, uint8_
     int i = found[k - 1];
     const CtFrameObj* q = &fo->e[i];
     int size = q->size;
-    const int plc = fw->placard[i];
+    const int plc = fw->fig[i] == fw->placard;
     int row = owObjRow(q->y, line, plc, fw->placardDy);
     int x = q->x < 0 ? q->x + 512 : q->x;
     if (x > 255 && !(X0 > 0 && x < W - X0 + 32)) x -= 512;
@@ -566,8 +566,9 @@ void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView*
           if (oamTag[i] < 0) {
             int ox, oy, key;
             // (an object's pieces move together: its place, not the piece's -- an animation's frames list other pieces)
-            if (X0 > 0) { const CtFrameObjFree* q = &fo->piece[i]; ox = q->ox; oy = q->oy; key = q->key; }
-            else { ox = fo->ox[i]; oy = fo->oy[i]; key = fo->key[i]; }
+            const int g = X0 > 0 ? fo->piece[i].fig : fo->fig[i];
+            if (g != CT_FRAME_NO_FIG) { const CtFrameWorldFig* q = &fr->figs.e[g]; ox = q->x; oy = q->y; key = q->key; }
+            else { ox = fo->o.e[i].x; oy = fo->o.e[i].y; key = 0x10000 + i; }   // (an entry no figure of this world made)
             oamTag[i] = CtMotSprite(g_mot, key, ox + mp->bg1h, oy + mp->bg1v);
           }
           tag = oamTag[i];

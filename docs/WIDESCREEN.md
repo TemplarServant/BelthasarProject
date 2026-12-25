@@ -359,7 +359,7 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   built round the moved camera, each per-line table (HDMA scroll, the windows, the fixed colour) at its nearest view
   line, the objects from their uncut pieces (never from OAM past the view: a parked entry would show). The world wraps,
   so the view stands in the picture's middle. The era placard, screen-fixed at the bottom left, keeps its place against
-  the picture's bottom edge as the widescreen keeps it against the left one (`g_owPlacardDy`); its row does not wrap at 256
+  the picture's bottom edge as the widescreen keeps it against the left one (`CtFrameWorldObjs.placardDy`); its row does not wrap at 256
   lines as an OAM entry's does, and the lines outside the view draw the uncut pieces at 256 columns too (issue #446, check
   `display-extra-lines-world-map-in-a-tall-window`). A piece wholly above or below the view is not recorded, so it is not drawn. Not under the mode-7
   pictures (the time gauge, the world map screen, a script's BGMODE 7) nor the menu's shell: black there. `CT_TALL_NOWORLD` (measurement)
