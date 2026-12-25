@@ -3805,6 +3805,11 @@ two mutations. disasm/notes/battle_picture_lags.md sec. 5.
 `battle-picture-seq-party-falls-return-vs-cartridge` is Magus felling the whole party and the return to the field: the
 fight's last pictures at port -1 (`111 of 111`, f890-f1000), the field's at port -2 (`200 of 200`, f1001-f1200). Two
 mutations (the return's waits leave the palette records still; the field a frame early).
+`battle-picture-seq-snow-after-a-fight-vs-cartridge` is Death Peak's blizzard after a fight, run away from (`41 of 41`,
+f1000-f1040) and won (`41 of 41`, f2070-f2110), at the field's port -2: the snow falls where the cartridge has it. One mutation (the
+field's page left alive under the fight). Of four fights won there with other pads, three come back in the cartridge's frame and
+one a frame early (f2063 for f2064, the song upload's pace), a frame the port held by compensation before; the check's is one of
+the three (battle_boot.md, "The field's page under the fight").
 `battle-picture-seq-core-eras-vs-cartridge` and `battle-picture-seq-core-attacked-vs-cartridge` are the last battle's arena, from
 the Lavos Core's room reached by play (recipe `lg_lavos_core_arrival`): left alone through the eras `$CD42` = 0, 3, 1
 (`1867 of 1867`, f234-f2100) and 2 (`201 of 201`, f3700-f3900), and attacked through 0 and 3 (`1467 of 1467`, f234-f1700). Eras 4

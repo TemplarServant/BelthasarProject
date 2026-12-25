@@ -3860,6 +3860,11 @@ static void battleShadowStage(uint8_t* m) {
 // boot reaches them only after the song's upload (CF/FB8E `JSL CD/0000`); through it the pages are the field's. A PC's
 // row is the seat's, not a per-character table. battle_boot.md.
 static void battleBootPalettes(CtBattleHost* h) {
+  // CC/E2FD-E309, the stager's head: `TDC / LDX #00FF / STA $1D00,X / DEX / BPL`. The field's page $1D00-$1DFF goes, the window
+  // wave's switches $1DF9 / $1DFD with it, so the exit's tail builds the field's tables with one scroll a layer; C0/0914's MVN
+  // brings the page back at the return. Three stretches, not one: the port has seated the combatants' feet ($1D0C-$1D16,
+  // $1D23-$1D2D) already, at the entry. battle_boot.md, "The field's page under the fight".
+  memset(h->mem + 0x1D00, 0, 0x0C); memset(h->mem + 0x1D17, 0, 0x0C); memset(h->mem + 0x1D2E, 0, 0xD2);
   { uint8_t* s = h->mem;
     if (gRom) {
       for (int k = 0; k < 8; k++) if ((long)(0x3F9C68 + k) < gRomLen) s[BR_CGRAM_BASE + 16 + k] = CtRomByte(gRom, 0x400000L, (long)(0x3F9C68 + k));
