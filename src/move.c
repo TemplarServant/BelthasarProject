@@ -251,35 +251,46 @@ static void ctMoveStepAnim5614(uint8_t* r, int idx) {
   r[FV_OBJ_ANIM_TIMER + idx] = 0x00;
 }
 
+// The scratch of the map copies, C0/AF4E.
+enum {
+  TMP_COPY_COLS      = 0x01DB,   // word: the rectangle's width less one (C0/AFB6, B02E, B09F)
+  TMP_COPY_ROWS_LEFT = 0x01DD,   // word: the rows still to copy after this one, the height less one at first (C0/AFBD, B0A6), counted down (C0/AFFE, B0CB)
+  TMP_COPY_COLS_LEFT = 0x01E3,   // the columns still to merge in this row (C0/AFDC, AFF4)
+  TMP_COPY_SRC_COL   = 0x01DF,   // word: the column each row of the source begins at (C0/AFC7, B00A); C0/B0B3 stores it with the plane's own column added, and nothing reads that
+  TMP_COPY_DST_COL   = 0x01E1,   // word: ...and of the destination (C0/AFCF, B015; C0/B0BE)
+  TMP_COPY_BIT       = 0x01D9,   // the bit taken from the source's cell, ORed into the destination's (C0/AFE3, AFEA)
+  TMP_COPY_PLANE     = 0x01F0,   // word: the map plane to copy in, added to both corners (C0/AF5A `STX $F0`, C0/B0AD, B0B8 `ADC $F0`)
+};
+
 // C0/B096: the 2D block move behind op 0xE4. Copies a tile rectangle within bank $7E one row at a time with
 // MVN $7E,$7E. The rect is staged in DP: $013E/$013F = (x1,y1), $0140/$0141 = (x2,y2) inclusive, $0142/$0143 =
 // (xd,yd). `base` is the plane the caller selected. A row is base + y*$100 + x, so the 16-bit LDA $3E is already
 // the offset; the row advance backs up by width+1 and adds $100.
 static void ctB096(uint8_t* r, int base) {
-  r[0x01DC] = 0x00;                                   // B096 STZ $DC -- 8-bit, A is narrow here
-  r[0x01DE] = 0x00;                                   // B098 STZ $DE
-  r[0x01DB] = (uint8_t)((r[FV_TILE_COPY_SRC_END] - r[FV_TILE_COPY_SRC]) & 0xFF);   // B09A/B09D SEC/SBC -- 8-bit, width
-  r[0x01DD] = (uint8_t)((r[FV_TILE_COPY_SRC_END + 1] - r[FV_TILE_COPY_SRC + 1]) & 0xFF);   // B0A1/B0A4 -- 8-bit, height
+  r[TMP_COPY_COLS + 1] = 0x00;                        // B096 STZ $DC -- 8-bit, A is narrow here
+  r[TMP_COPY_ROWS_LEFT + 1] = 0x00;                   // B098 STZ $DE
+  r[TMP_COPY_COLS] = (uint8_t)((r[FV_TILE_COPY_SRC_END] - r[FV_TILE_COPY_SRC]) & 0xFF);   // B09A/B09D SEC/SBC -- 8-bit, width
+  r[TMP_COPY_ROWS_LEFT] = (uint8_t)((r[FV_TILE_COPY_SRC_END + 1] - r[FV_TILE_COPY_SRC + 1]) & 0xFF);   // B0A1/B0A4 -- 8-bit, height
   // B0A8 REP #20: 16-bit from here to B0E3.
   int src = ((r[FV_TILE_COPY_SRC] | (r[FV_TILE_COPY_SRC + 1] << 8)) + base) & 0xFFFF;   // B0AA/B0AD/B0AF TAX
   { int v = src & 0x00FF;                             // B0B0 AND #00FF / B0B3 STA $DF -- 16-bit; not read
-    r[0x01DF] = (uint8_t)v; r[0x01E0] = (uint8_t)(v >> 8); }   // here, but still a write
+    PUT16(r, TMP_COPY_SRC_COL, v); }                           // here, but still a write
   int dst = ((r[FV_TILE_COPY_DST] | (r[FV_TILE_COPY_DST + 1] << 8)) + base) & 0xFFFF;   // B0B5/B0B8/B0BA TAY
   { int v = dst & 0x00FF;                             // B0BB / B0BE STA $E1 -- 16-bit, also dead
-    r[0x01E1] = (uint8_t)v; r[0x01E2] = (uint8_t)(v >> 8); }
+    PUT16(r, TMP_COPY_DST_COL, v); }
   for (;;) {
-    int n = r[0x01DB] | (r[0x01DC] << 8);             // B0C0 LDA $DB -- 16-bit
+    int n = r[TMP_COPY_COLS] | (r[TMP_COPY_COLS + 1] << 8);   // B0C0 LDA $DB -- 16-bit
     for (int k = 0; k <= n; k++)                      // B0C3 MVN moves A+1 bytes
       r[(dst + k) & 0xFFFF] = r[(src + k) & 0xFFFF];  //   both banks are $7E, so offset 0 in the image
     src = (src + n + 1) & 0xFFFF;                     // MVN leaves X and Y at end+1
     dst = (dst + n + 1) & 0xFFFF;
-    int hh = r[0x01DD] | (r[0x01DE] << 8);            // B0C7 LDA $DD -- 16-bit
+    int hh = r[TMP_COPY_ROWS_LEFT] | (r[TMP_COPY_ROWS_LEFT + 1] << 8);   // B0C7 LDA $DD -- 16-bit
     if (hh == 0) break;                               // B0C9 BEQ ->B0E3
     // Note: B0CB DEC $DD is 16-bit here and writes $01DE too; the same `C6 DD` in the bit-6/7 merges runs with
     // A 8-bit.
     hh = (hh - 1) & 0xFFFF;
-    r[0x01DD] = (uint8_t)hh; r[0x01DE] = (uint8_t)(hh >> 8);
-    int wd = r[0x01DB] | (r[0x01DC] << 8);
+    PUT16(r, TMP_COPY_ROWS_LEFT, hh);
+    int wd = r[TMP_COPY_COLS] | (r[TMP_COPY_COLS + 1] << 8);
     src = (src - wd - 1 + 0x100) & 0xFFFF;            // B0CD-B0D6 TXA/SBC/DEC/ADC #0100/TAX
     dst = (dst - wd - 1 + 0x100) & 0xFFFF;            // B0D7-B0E0, the same for the destination
   }
@@ -289,34 +300,34 @@ static void ctB096(uint8_t* r, int base) {
 // for two immediates; they merge one bit per tile into the $7E:30C0 plane, keeping the other seven, and add no
 // base ($01F0 is ignored; the plane is fixed in the opcodes).
 static void ctAF4EMergeBit(uint8_t* r, int andSrc, int andDst) {
-  r[0x01DC] = 0x00; r[0x01DE] = 0x00;                 // AFAB / AFAD
+  r[TMP_COPY_COLS + 1] = 0x00; r[TMP_COPY_ROWS_LEFT + 1] = 0x00;   // AFAB / AFAD
   r[0x01E4] = 0x00;                                   // AFAF -- dead, but still a write
-  r[0x01DB] = (uint8_t)((r[FV_TILE_COPY_SRC_END] - r[FV_TILE_COPY_SRC]) & 0xFF);   // AFB1-AFB6 width
-  r[0x01DD] = (uint8_t)((r[FV_TILE_COPY_SRC_END + 1] - r[FV_TILE_COPY_SRC + 1]) & 0xFF);   // AFB8-AFBD height
+  r[TMP_COPY_COLS] = (uint8_t)((r[FV_TILE_COPY_SRC_END] - r[FV_TILE_COPY_SRC]) & 0xFF);   // AFB1-AFB6 width
+  r[TMP_COPY_ROWS_LEFT] = (uint8_t)((r[FV_TILE_COPY_SRC_END + 1] - r[FV_TILE_COPY_SRC + 1]) & 0xFF);   // AFB8-AFBD height
   int x = r[FV_TILE_COPY_SRC] | (r[FV_TILE_COPY_SRC + 1] << 8);               // AFC1 TAX -- the raw corner, no `ADC $F0`
   { int v = x & 0x00FF;                               // AFC4 / AFC7 STA $DF -- 16-bit, read back:
-    r[0x01DF] = (uint8_t)v; r[0x01E0] = (uint8_t)(v >> 8); }   //   the row advance ORs it back in
+    PUT16(r, TMP_COPY_SRC_COL, v); }                           //   the row advance ORs it back in
   int y = r[FV_TILE_COPY_DST] | (r[FV_TILE_COPY_DST + 1] << 8);               // AFC9 TAY
   { int v = y & 0x00FF;                               // AFCC / AFCF STA $E1 -- 16-bit, also live
-    r[0x01E1] = (uint8_t)v; r[0x01E2] = (uint8_t)(v >> 8); }
+    PUT16(r, TMP_COPY_DST_COL, v); }
   for (;;) {
-    r[0x01E3] = r[0x01DB];                            // AFDA/AFDC -- column counter, reset per row
+    r[TMP_COPY_COLS_LEFT] = r[TMP_COPY_COLS];         // AFDA/AFDC -- column counter, reset per row
     for (;;) {
-      int s = r[(0x30C0 + x) & 0xFFFF] & andSrc;      // AFDE / AFE1 AND #01 (or #02 for bit 7)
-      r[0x01D9] = (uint8_t)s;                         // AFE3
-      int d = r[(0x30C0 + y) & 0xFFFF];               // AFE5
-      r[(0x30C0 + y) & 0xFFFF] = (uint8_t)((d & andDst) | s);   // AFE8 AND #FE / AFEA ORA / AFEC
+      int s = r[(FR_TILE_PROP0 + x) & 0xFFFF] & andSrc;   // AFDE / AFE1 AND #01 (or #02 for bit 7)
+      r[TMP_COPY_BIT] = (uint8_t)s;                   // AFE3
+      int d = r[(FR_TILE_PROP0 + y) & 0xFFFF];        // AFE5
+      r[(FR_TILE_PROP0 + y) & 0xFFFF] = (uint8_t)((d & andDst) | s);   // AFE8 AND #FE / AFEA ORA / AFEC
       // The merge runs width+1 times but INX/INY only width times: the counter is tested before the decrement.
-      if (r[0x01E3] == 0) break;                      // AFEF / AFF1 BEQ ->AFFA
-      r[0x01E3] = (uint8_t)(r[0x01E3] - 1);           // AFF3 DEC A / AFF4
+      if (r[TMP_COPY_COLS_LEFT] == 0) break;          // AFEF / AFF1 BEQ ->AFFA
+      r[TMP_COPY_COLS_LEFT] = (uint8_t)(r[TMP_COPY_COLS_LEFT] - 1);   // AFF3 DEC A / AFF4
       x = (x + 1) & 0xFFFF; y = (y + 1) & 0xFFFF;     // AFF6 INX / AFF7 INY
     }
-    if (r[0x01DD] == 0) break;                        // AFFA / AFFC BEQ ->B01A
-    r[0x01DD] = (uint8_t)(r[0x01DD] - 1);             // AFFE `C6 DD` -- 8-bit here, unlike B0CB
+    if (r[TMP_COPY_ROWS_LEFT] == 0) break;            // AFFA / AFFC BEQ ->B01A
+    r[TMP_COPY_ROWS_LEFT] = (uint8_t)(r[TMP_COPY_ROWS_LEFT] - 1);   // AFFE `C6 DD` -- 8-bit here, unlike B0CB
     // B000 REP #20, then the row advance masks rather than subtracts: keep the new row, restore the saved
     // starting column from $01DF / $01E1.
-    x = (((x + 0x100) & 0xFF00) | (r[0x01DF] | (r[0x01E0] << 8))) & 0xFFFF;   // B002-B00C
-    y = (((y + 0x100) & 0xFF00) | (r[0x01E1] | (r[0x01E2] << 8))) & 0xFFFF;   // B00D-B017
+    x = (((x + 0x100) & 0xFF00) | (r[TMP_COPY_SRC_COL] | (r[TMP_COPY_SRC_COL + 1] << 8))) & 0xFFFF;   // B002-B00C
+    y = (((y + 0x100) & 0xFF00) | (r[TMP_COPY_DST_COL] | (r[TMP_COPY_DST_COL + 1] << 8))) & 0xFFFF;   // B00D-B017
   }
 }
 
@@ -324,11 +335,11 @@ static void ctAF4EMergeBit(uint8_t* r, int andSrc, int andDst) {
 // merge two bits). Bits 0-5 pick a base and call C0/B096; bits 6 and 7 run the inline merges above.
 static void ctVmAF4E(uint8_t* r) {
   if (r[FV_TILE_COPY_PLANE_MASK] == 0) return;                         // AF4E / AF50 BNE / AF52 RTS -- no writes
-  static const int BASE[6] = { 0x3000, 0x3040, 0x3080, 0x30C0, 0x7000, 0x7040 };
+  static const int BASE[6] = { FR_MAP_BG1_CELLS, FR_MAP_BG2_CELLS, FR_MAP_BG3_CELLS, FR_TILE_PROP0, FR_TILE_PROP1, FR_TILE_PROP2 };
   for (int b = 0; b < 6; b++) {                       // AF53/AF61/AF6F/AF7D/AF8B/AF99
     if (!(r[FV_TILE_COPY_PLANE_MASK] & (1 << b))) continue;            // `89 xx BIT #imm` sets only Z -> BEQ = clear
-    r[0x01F0] = (uint8_t)BASE[b];                     // AF5A STX $F0 -- 16-bit, both bytes
-    r[0x01F1] = (uint8_t)(BASE[b] >> 8);
+    r[TMP_COPY_PLANE] = (uint8_t)BASE[b];             // AF5A STX $F0 -- 16-bit, both bytes
+    r[TMP_COPY_PLANE + 1] = (uint8_t)(BASE[b] >> 8);
     ctB096(r, BASE[b]);                               // AF5C / AF6A / AF78 / AF86 / AF94 / AFA2
   }
   if (r[FV_TILE_COPY_PLANE_MASK] & 0x40) ctAF4EMergeBit(r, 0x01, 0xFE);   // AFA7 -> AFAB, plane bit 0
