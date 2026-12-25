@@ -41,9 +41,7 @@ def main():
     work = os.path.join(L.SCRATCH, 'songpark')
     os.makedirs(work, exist_ok=True)
     base = L.cart_state(legs, i, AT)
-    raw = os.path.join(work, 'seed.raw')
-    subprocess.run([P.CT, '--peek', base, raw, '--btnscript', '0:0'], cwd=ROOT, env=P.RULE, capture_output=True)
-    b118 = open(raw + '.wram', 'rb').read()[0x0118]
+    b118 = P.peek_wram(base, os.path.join(work, 'seed.raw'))[0x0118]
     poked = os.path.join(work, 'poked.state')
     if os.path.exists(poked):
         os.remove(poked)
