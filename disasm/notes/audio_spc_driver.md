@@ -352,7 +352,7 @@ same routines now run as the sound processor's whole program, compared instructi
 
 The user's decision: the frames the game waits on the sound processor (a song's upload, a command's echo) are the
 vanilla game -- the exact cost, a native SPC700-cycle model of the C driver's paths; an instant upload is a mod (the F1
-overlay's Sync tab). So the C is no longer the driver's tick alone: it is the sound processor's whole program, in its
+overlay's SNES limits tab). So the C is no longer the driver's tick alone: it is the sound processor's whole program, in its
 own time.
 
 - **The program** (`src/sound/driver.c`, `SndDrvProgram`): the boot ROM (`$FFC0`: the direct page cleared, `$BBAA`, the
@@ -414,7 +414,7 @@ own time.
   identical; the fuzz (600 actions, seed 2) 190,578,577 instructions, 60/60 events, 29/29 commands, 8/8 upload kinds, 7/7
   look-ahead handlers; the attract's PCM (`CT_AUDIO_PCM`) machine against reference identical (5,981,334 samples) with the
   picture; the quick tier's 412 Belthasar runs, the 58 with sound PCM-identical (26.8M samples), all 412 printing the same.
-- **The mod**: `instant_sound_uploads` (settings, the F1 overlay's Sync tab; the free mode has it too): the uploads park
+- **The mod**: `instant_sound_uploads` (settings, the F1 overlay's SNES limits tab; the free mode has it too): the uploads park
   nothing (field.c `hostSoundInstant`: the field's scripts, the battle's boot and exit, the world's pass, the menu's
   exchange, the title's 37 + 6) and the machine takes their time between two frames (`CtAudioSetInstant`: not owed to the
   next frames, its output -- the old song's release -- not played), so the new song starts with the scene. Off by default

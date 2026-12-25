@@ -32424,8 +32424,8 @@
         },
         {
           "file": "src/world_pic.c",
-          "find": "  int line = y, found[32], nf = 0, tiles = 0;",
-          "replace": "  int line = y - 1, found[32], nf = 0, tiles = 0;   /* MUT: the sprites follow the map down */",
+          "find": "  int line = y, found[CT_OBJ_ALL], nf = 0, tiles = 0;",
+          "replace": "  int line = y - 1, found[CT_OBJ_ALL], nf = 0, tiles = 0;   /* MUT: the sprites follow the map down */",
           "why": "ppu_runLine(S) evaluates sprites against S-1 and writes row S-1, so the OBJ line of output row y is y; `y - 1` was the mirror of the BG's missing line and now pushes every overworld sprite one row down"
         }
       ],
@@ -54854,6 +54854,101 @@
       ]
     },
     {
+      "name": "options-snes-limits-switch-sets-the-four",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/snes_limits_switch_check.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/snes_limits_switch_check.py"
+      ],
+      "expect": [
+        "snes-limits: all off, the switch: frame_perfect 0 0 0 -> free 1 1 1",
+        "snes-limits: all off, the switch twice: frame_perfect 0 0 0 -> frame_perfect 0 0 0",
+        "snes-limits: all on, the switch: free 1 1 1 -> frame_perfect 0 0 0",
+        "snes-limits: the sprites alone on, the switch: frame_perfect 0 1 0 -> free 1 1 1",
+        "snes-limits: free sync alone on, the switch: free 0 0 0 -> free 1 1 1",
+        "snes-limits: all on, the free sync: free 1 1 1 -> frame_perfect 1 1 1",
+        "snes-limits: all off, the sprites: frame_perfect 0 0 0 -> frame_perfect 0 1 0",
+        "snes-limits: all off, the bottom lines: frame_perfect 0 0 0 -> frame_perfect 0 0 1",
+        "snes-limits: all off, no row: frame_perfect 0 0 0 -> frame_perfect 0 0 0"
+      ],
+      "pin": [
+        "^snes-limits: "
+      ],
+      "timeout_s": 120,
+      "note_pass": "F1's \"Ignore the SNES's limits\", worked by a controller, turns its four options on together and off together, and each row turns its own",
+      "notes": "2026-12-25. A MOD check: the switch is derived from the four options, so the file the window leaves is what it did. With the free sync on the instant music row is disabled (the free sync has it always).",
+      "mutations": [
+        {
+          "file": "src/settings.c",
+          "find": "  s->instantUploads = s->fillBottomLines = s->noSpriteLimits = on != 0;",
+          "replace": "  s->instantUploads = s->noSpriteLimits = on != 0;   /* MUT: the bottom lines left as they were */",
+          "why": "the switch turns on and off every option below it"
+        },
+        {
+          "file": "src/settings.c",
+          "find": "  return n == 4 ? 2 : n != 0;",
+          "replace": "  return n ? 2 : 0;   /* MUT: one option alone counts as all */",
+          "why": "with only some on, the switch turns the others on"
+        },
+        {
+          "file": "src/settings.c",
+          "find": "  fprintf(f, \"\\n[timing]\\nsync=%s\\ninstant_sound_uploads=%d\\n\", s->sync == CT_SYNC_FREE ? \"free\" : \"frame_perfect\",",
+          "replace": "  fprintf(f, \"\\n[timing]\\nsync=%s\\ninstant_sound_uploads=%d\\n\", s->sync == CT_SYNC_FREE ? \"Free\" : \"frame_perfect\",   /* MUT */",
+          "why": "the file is written with the names it is read with"
+        }
+      ]
+    },
+    {
+      "name": "options-no-sprite-limits-gives-back-zombors-thigh",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/sprite_limits_check.py"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "tools/sprite_limits_check.py"
+      ],
+      "expect": [
+        "sprite-limits: off: f9632 against f9631 / f9633 on the cut rows: 50 / 50 px differ",
+        "sprite-limits: on: 50 px changed at f9632, rows 88-89, columns 120-155; 0 / 0 of them differ from f9631 / f9633",
+        "sprite-limits: on: f9631 and f9633 against off: 0 px differ",
+        "sprite-limits: the settings file: f9631-f9633 against on: 0 px differ"
+      ],
+      "pin": [
+        "^sprite-limits: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the mod \"No sprite limits\" draws the piece of Zombor's thigh the PPU's 34 slivers a line cut, and nothing else; off, it is missing as on the cartridge",
+      "notes": "2026-12-24 (the owner saw the thigh blink in the README's clip and asked for one switch over the SNES's limits). A MOD check. The cut itself is the cartridge's: saves/attract_087_leg_rule.state + 521 frames is the port's f9632, 0 px apart, with 40 slivers on rows 88-89 (disasm/notes/battle_enemy_cells.md, \"Zombor's thigh\"). Over the demo's 11,592 pictures the limits cut two, f9632 and f9635.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  memset(g_bCellKeepTab, g_objNoLimits ? 0xFF : 0, sizeof g_bCellKeepTab);",
+          "replace": "  memset(g_bCellKeepTab, 0, sizeof g_bCellKeepTab);   /* MUT: no sliver kept with the mod on */",
+          "why": "with the mod on the limits' walk is skipped, so the table has to say every sliver is kept"
+        },
+        {
+          "file": "src/field.c",
+          "find": "  g_objNoLimits = env || (g_hostInteractive && CtSettingsGet()->noSpriteLimits);",
+          "replace": "  g_objNoLimits = env || !g_hostInteractive || CtSettingsGet()->noSpriteLimits;   /* MUT: on in a headless run */",
+          "why": "the option is off by default and a headless run draws the cartridge's picture, the thigh cut"
+        },
+        {
+          "file": "src/settings.c",
+          "find": "    else if (!strcmp(key, \"no_sprite_limits\")) s->noSpriteLimits = iv != 0;",
+          "replace": "    else if (!strcmp(key, \"no_sprite_limit\")) s->noSpriteLimits = iv != 0;   /* MUT: not the name the file is saved with */",
+          "why": "the settings file's key turns the option on"
+        }
+      ]
+    },
+    {
       "name": "options-fill-bottom-lines-fight-keeps-the-held-picture",
       "tier": "full",
       "argv": [
@@ -68661,7 +68756,7 @@
       "mutations": [
         {
           "file": "src/field.c",
-          "find": "        if (col + x > -8 && col + x < 256) { if (++tiles > 34) break; g_bCellKeepTab[k][row] |= (uint8_t)(1 << (col >> 3)); }",
+          "find": "        if (col + x > -8 && col + x < 256) { if (++tiles > CT_OBJ_SLIVERS) break; g_bCellKeepTab[k][row] |= (uint8_t)(1 << (col >> 3)); }",
           "replace": "        if (col + x > -8 && col + x < 256) { if (++tiles > 340) break; g_bCellKeepTab[k][row] |= (uint8_t)(1 << (col >> 3)); } /* MUT: no time limit */",
           "why": "34 slivers a line, the front entries lose theirs"
         }
