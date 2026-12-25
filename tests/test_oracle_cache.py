@@ -138,6 +138,21 @@ class RunsAtTheSamePath(unittest.TestCase):
         release()
         self.assert_stored("a")
 
+    def test_a_relative_cache_and_a_run_in_another_folder(self):
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(self.root)
+        (self.root / "elsewhere").mkdir()
+
+        def run(real):
+            return self.oracle_cache.run([str(self.exe), "--peek", str(self.root / "a"), str(self.out)],
+                                         dict(cwd=str(self.root / "elsewhere"), capture_output=True, text=True,
+                                              env=dict(os.environ, PEEK_THUMBS=str(self.thumbs))), real, cache="cache")
+        self.assertEqual(run(self.real).returncode, 0)
+        self.assert_files("a")
+        self.assertEqual(run(self.refuse).returncode, 0)
+        self.assertEqual(list((self.root / "elsewhere").iterdir()), [])
+
     def test_a_failed_run_is_not_stored(self):
         self.assertEqual(self.run_state("a", FALSE_EXIT="3").returncode, 3)
         self.assert_files("a")               # (what it wrote is where the call named it)

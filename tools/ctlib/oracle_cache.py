@@ -25,7 +25,9 @@ stderr, exit code).
 
 A run writes in a folder of its own (<cache>/_run/<name>.tmp) and the entry is made from there; only then does each file
 take its place at the path the call named, by a rename. Two runs that name one path at the same time (two suites in one
-tree, a check that outlived its time limit) so never mix their bytes, in the cache or at the path: the last rename wins.
+tree, a check that outlived its time limit) so never mix their bytes in the cache. At the path the last rename wins, but
+for Windows, which refuses a rename over a file somebody holds open: the file is then copied over it (_hand_over), and
+whoever is reading or writing that path at the moment may see the two mixed. The entry is whole all the same.
 
 Opt-in by environment: CT_ORACLE_CACHE=<dir> turns it on (tools/regress.py sets build/_oracle_cache for its checks and
 their tools, through tools/oracle_cache_site/sitecustomize.py; `--no-oracle-cache` turns it off, `--clear-oracle-cache`
@@ -282,7 +284,7 @@ def _hand_over(src, dst):
         os.replace(src, dst)
         return
     except OSError:
-        pass                                                   # another disk, or (Windows) somebody holds dst open
+        pass                               # another disk, or (Windows) somebody holds dst open: see the top of the file
     beside = '%s.%d.part' % (dst, os.getpid())
     try:
         shutil.copyfile(src, beside)
@@ -348,6 +350,7 @@ def run(argv, kwargs, real_run, cache=None):
         return real_run(argv, **kwargs)
     if not all(kwargs.get(k) in (None, subprocess.PIPE, subprocess.DEVNULL, subprocess.STDOUT) for k in ('stdout', 'stderr')):
         return real_run(argv, **kwargs)
+    cache = os.path.abspath(cache)                             # (the run is given paths in it, and may have another cwd)
     argv = list(argv)
     env = kwargs.get('env')
     env = dict(env) if env is not None else dict(os.environ)
