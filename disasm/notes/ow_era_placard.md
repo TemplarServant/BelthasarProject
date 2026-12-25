@@ -184,9 +184,11 @@ Every way in sets one of the seven first (C2/26D6 copies the page at the world's
 
 - **Op E2** (the place from locals) stands once, in 10F (the party waking up): its place is `$7F0166`, which only 002, 074 and 00C write,
   with 01, 75 and 0C.
-- **The Epoch's gauge**: the choice 01F7 never becomes a trip there. C2/479A sends it to 01B0 (with wings) or 01D8 (without).
+- **The Epoch's gauge**: the choice 01F7 never becomes a trip there. C2/4799 sends it to 01B0 (with wings) or 01D8 (without).
   The locations with a gauge of their own (0F3, 1B0, 1D8, 1D9) keep the choice in `$02AF`, and the trip to 1999 A.D. leaves
   by the ops above; 1D3 and 1DA store 01D9 in it.
+- **The worlds' own entrances** ($7E:7E00, seven bytes a record after the count; C2/24A5 takes the destination): the eight worlds'
+  packets hold 80, 74, 20, 25, 7, 14, 7 and 1 records, and none leads to 1F7.
 - **The worlds' scripts**: no op 05 in the eight names 1F7, and no op writes 1F7 to `$0100` or `$02AF`. World 7's own trips
   (`$7F:0E00`-`0E7D`) leave it for 1D9, 1D8 and 1B0.
 
@@ -194,3 +196,10 @@ Not read: eight locations whose script pointers are the table's empty ones (1C0,
 320-322). No exit and no script leads to them.
 
 So the placard at 1999 A.D. is data the game does not reach, and no capture of the port grades it.
+
+## Pose $95 shares the placard's tiles and never meets it (2026-12-25)
+
+World 4 (12,000 B.C.) shows pose $95 (C3:FCA5, one piece, tile 1A0: the placard's first) at one place, `$7F:147C`. Its script
+runs only from the bootstrap arm `$7F:0485`, taken when `$1BAA` & 40 is set (`$7F:0428`). The placard's (`$7F:055F`) is started at
+`$7F:0461`, in the arm left when no flag is set, and by nothing else; every other arm ends (op 52) without it. So no frame has
+both, whatever the pose's height, and telling the placard by its pose instead of its tiles changes no picture there.

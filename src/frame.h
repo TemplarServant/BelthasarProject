@@ -335,7 +335,7 @@ typedef struct CtFrameWorldFig {
   int16_t x, y;                  // its place on the screen
   int key;                       // its object's block, for as long as the object lives (a copy: a key of its own)
   uint8_t first, count;          // its OAM entries
-  uint16_t piece; uint8_t pieces;    // its pieces without the 256 view's cut (CtFrameWorldObjs)
+  uint8_t pieces;                // how many pieces it has without the 256 view's cut (CtFrameWorldObjs.piece)
 } CtFrameWorldFig;
 typedef struct CtFrameWorldFigs { CtFrameWorldFig e[CT_WORLD_FIG_MAX]; int n, list; } CtFrameWorldFigs;   // list: the ROM's; the copies after
 

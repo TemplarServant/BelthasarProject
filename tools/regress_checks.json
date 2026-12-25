@@ -74126,6 +74126,12 @@
           "why": "the era placard is screen-fixed at the bottom left: in the taller picture it keeps its place against the picture's bottom edge (R6), as the widescreen keeps it against the left one"
         },
         {
+          "file": "src/host_world.c",
+          "find": "  fo->placardDx = -(W - CAMW) / 2;",
+          "replace": "  fo->placardDx = 0;",
+          "why": "...and against its left one: the widescreen draws the placard at the picture's own edge, not at the 256 view's"
+        },
+        {
           "file": "src/field_tall.c",
           "find": "int fieldTallPresented(const FieldMain* fm) { return fieldTallShown(fm) || fieldTallBattle(fm); }",
           "replace": "int fieldTallPresented(const FieldMain* fm) { return fieldTallShown(fm); }   /* MUT */",
@@ -78464,7 +78470,7 @@
       ],
       "timeout_s": 300,
       "note_pass": "the Epoch's flight, the time gauge and the arrival: the Epoch, its shadow and the gauge's era markers are figures of their own classes, and make the OAM on every lit frame",
-      "notes": "The drive of ow-epoch-time-gauge-vs-oracle (the public save ch24). One black frame is counted apart: the way back from the gauge puts the stashed OAM shadow back (C2/2E23), and the first NMI after it ships it under no light.",
+      "notes": "The drive of ow-epoch-time-gauge-vs-oracle (the public save ch24). One black frame is counted apart: the way back from the gauge puts back (C2/2E72) the OAM shadow C2/2E23 stashed, and the first NMI after it ships it under no light.",
       "mutations": [
         {
           "file": "src/world.c",

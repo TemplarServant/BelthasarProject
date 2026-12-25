@@ -857,7 +857,7 @@ void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV) {   // $2
     *fig = (CtFrameWorldFig){ .cls = nodeIx >= 0 ? g_owNode[nodeIx].cls : 0, .slot = nodeIx >= 0 ? g_owNode[nodeIx].slot : 0,
                               .descBank = bank, .desc = desc, .base = owlW(ram, (uint16_t)(n + 0x09)), .attr = ram[n + 0x08],
                               .x = (int16_t)cx, .y = (int16_t)cy, .key = blk >= 0 ? blk : 64 + (nodeIx & 63),
-                              .first = (uint8_t)(ram[0x4D] & 0x7F), .piece = (uint16_t)g_owWideN };
+                              .first = (uint8_t)(ram[0x4D] & 0x7F) };
     for (int k = 0; k < count; k++) {
       const uint8_t* q = owAnimPtr(ram, bank, (uint16_t)(desc + 1 + k * 4));
       if (!q) break;

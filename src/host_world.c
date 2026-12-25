@@ -101,7 +101,7 @@ static void owGhosts(World* w) {
     const int ox = fig.x, oy = fig.y;
     if (ox < -X0 - 48 || ox > CAMW + X0 + 48 || oy < -48 || oy > CAMH + 80 || ++g->age > 600) { g->on = 0; continue; }
     if (!n || w->figShow.n >= CT_WORLD_FIG_MAX) continue;
-    fig.key = g->own ? 256 + k : g->key; fig.piece = (uint16_t)w->wideShowN;
+    fig.key = g->own ? 256 + k : g->key;
     for (int i = 0; i < n && w->wideShowN < CT_OW_WIDE_MAX; i++, fig.pieces++) {
       pc[i].fig = (uint8_t)w->figShow.n; w->wideShow[w->wideShowN++] = pc[i];
     }

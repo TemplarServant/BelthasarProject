@@ -133,7 +133,7 @@ static void owLandCmpFrame(const FieldMain* fm, const CtFrameWorld* fr) {
 // CT_OWFIGCMP=1: on every frame of the overworld, its OAM made again from the frame's figures against the one the picture
 // shows (the entries past the figures' are the ones C2/034D parks); one line at the exit. =list: each figure the run shows,
 // once -- its world, its class, its place in the party, its pose (C3:E000's id whose script opens with it) and its frame.
-// (Black frames are counted apart: the way back from the gauge or the map puts the shadow stashed before it back, C2/2E23,
+// (Black frames are counted apart: the way back from the gauge or the map puts the shadow C2/2E23 stashed back, C2/2E72,
 // and its first frame shows that OAM under no light, with no figures of it.)
 static struct { long frames, figs, entries, differ, black; int most; } owfc;
 static void owFigCmpEnd(void) {
