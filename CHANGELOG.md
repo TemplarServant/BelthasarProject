@@ -26,6 +26,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - An ending's scene that opens under the captions' letters shows those letters in its lights through the fade in, as on the
   cartridge.
 - In the widescreen, a character standing beside a dialogue box no longer disappears while the box is open.
+- A save can no longer damage the save file: if the game or the computer stops while it is being written, the old file is still
+  there, whole. If a save cannot be written (a full disk, a read-only file), the game says so; before, it said nothing.
 
 ### World map
 - With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn right: they

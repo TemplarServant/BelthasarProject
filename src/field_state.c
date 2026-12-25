@@ -125,6 +125,7 @@ CtWram* fieldWram(void) { if (!g_wram) g_wram = CtWramCreate(); return g_wram; }
 // (CT_SRAM_BYTES: field_menu.h)
 static uint8_t g_sram[CT_SRAM_BYTES];
 static int g_sramReady = 0;
+static int g_sramUnread = 0;               // there is a file and it could not be read: it is not written over
 static const char* fieldSramPath(void) {
   const char* p = getenv("CT_SRAM");
   return (p && *p) ? p : "ct_sram.srm";
@@ -136,8 +137,11 @@ uint8_t* fieldSram(void) {
     // CT_SRAM_FRESH=1 boots from the erased cart and ignores any file on disk, so a save-write check is
     // idempotent (a second run would otherwise find the slot the first one wrote).
     if (!getenv("CT_SRAM_FRESH") && !g_sramForceFresh) {
-      FILE* f = fopen(fieldSramPath(), "rb");
-      if (f) { size_t n = fread(g_sram, 1, sizeof g_sram, f); (void)n; fclose(f); }
+      g_sramUnread = !CtSaveFileRead(fieldSramPath(), g_sram, sizeof g_sram);
+      if (g_sramUnread) {
+        printf("save-file: there is one, and it could not be read\n");
+        hostNotice("The save file could not be read.\nNothing will be saved over it: close the game and look at the file.");
+      }
     }
     g_sramReady = 1;
   }
@@ -190,19 +194,28 @@ const uint8_t* fieldSaveRepairPlus(int slot) {
   saveRepairSay(CT_REPAIR_SHEETS, text);
   return cart;
 }
+static void notSaved(void) {
+  char text[] = "NOT SAVED: the save file could not be written.\nMake sure the disk has room, that the file and its folder can be\n"
+                "written and that no other program has it open, then save again.";
+  char unread[] = "NOT SAVED: the save file could not be read when the game started.\nClose the game and look at the file.";
+  char* t = g_sramUnread ? unread : text;
+  hostNotice(t);
+  for (char* p = t; *p; p++) if (*p == '\n') *p = ' ';
+  printf("save-file: %s\n", t);
+}
 void fieldSramStore(void) {                // a save, and the VM's store above
-  if (g_sramKeepOriginal) {
+  if (g_sramKeepOriginal && !g_sramUnread) {
     char copy[1200];
     const int kept = CtSaveRepairKeepOriginal(fieldSramPath(), copy, sizeof copy);
     // No copy: the player's progress is worth more than the damaged file, but that one goes only once the new one is whole.
     const int saved = kept || CtSaveRepairSwapIn(fieldSramPath(), g_sram, sizeof g_sram);
     printf("save-repair: %s\n", kept ? "the file as it was is kept beside it" : saved ? "saved, with no copy of the file as it was" : "NOT SAVED");
-    if (!saved) { hostNotice("NOT SAVED: the save file could not be written.\nFree some disk space and save again."); return; }
+    if (!saved) { notSaved(); return; }
     g_sramKeepOriginal = 0;
     if (!kept) { hostNotice("Saved. The old save file could not be copied."); return; }
   }
-  FILE* f = fopen(fieldSramPath(), "wb");
-  if (f) { fwrite(g_sram, 1, sizeof g_sram, f); fclose(f); }
+  if (!g_sramUnread && CtSaveRepairSwapIn(fieldSramPath(), g_sram, sizeof g_sram)) return;
+  notSaved();
 }
 
 // (CT_WRAMLIFE=1 / --wramlife, the $7E lifetime probe: field_load.c)
