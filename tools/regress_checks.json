@@ -26232,7 +26232,8 @@
         "SDL_AUDIODRIVER": "dummy",
         "CT_NOPACE": "1",
         "CT_SEQBETWEENCHECK": "1",
-        "CT_SEED_VRAM": "saves/blackbird_re/ff23_story_f18.state"
+        "CT_SEED_VRAM": "saves/blackbird_re/ff23_story_f18.state",
+        "CT_SEED_LOADFADE": "1"
       },
       "inputs": [
         "ct_assets.dat",
@@ -30930,7 +30931,7 @@
         "tools/frame_region_cmp.py",
         "saves/blackbird_re/ff23_story_f18.state",
         "205",
-        "200",
+        "204",
         "0",
         "0",
         "256",
@@ -30950,7 +30951,8 @@
         "FRAME_CMP_ORACLE_ARGS": "--btnscript 0:205",
         "CT_AUDIO_LOCKSTEP": "1",
         "CT_AUDIO_SEEDSTATE": "saves/blackbird_re/ff23_story_f18.state",
-        "CT_SEED_VRAM": "saves/blackbird_re/ff23_story_f18.state"
+        "CT_SEED_VRAM": "saves/blackbird_re/ff23_story_f18.state",
+        "CT_SEED_LOADFADE": "1"
       },
       "inputs": [
         "ct_assets.dat",
@@ -30960,7 +30962,7 @@
         "tools/frame_region_cmp.py"
       ],
       "expect": [
-        "frame-region-cmp: port f200 vs oracle f205 box (0,0)-(256,224) -> 56614 / 57344 identical"
+        "frame-region-cmp: port f204 vs oracle f205 box (0,0)-(256,224) -> 57344 / 57344 identical"
       ],
       "pin": [
         "^frame-region-cmp: "
@@ -30980,8 +30982,8 @@
           "why": "a seeded start builds the location's tilemaps into the VRAM image, which entry 3 reads"
         }
       ],
-      "note_pass": "the story's panorama as the port plays it: the native picture drawn from the field's VRAM, 56614 / 57344 pixels the cartridge's (a ratchet: the seed's early call and the field's colour cycles one step behind are the field's, not the picture's)",
-      "notes": "A RATCHET. The port plays the story drive (scene 107 from ff23_story_f18) and presents frame 200; the cartridge's frame that matches is f205: P+2 and 3 frames more -- the FF 23 call comes 3 frames early because the seed (ff23_story_f18) was captured inside the location load's ramp C0/2848 ($0119 = 01 rising to 04 by C0:284F on the cartridge), which a seeded start does not resume, so the op's own fade (C0/3FBB) starts from 01 instead of 04: an artefact of this seed, not of a played load. (The opening itself is the cartridge's 18 frames since 2026-10-17: seqOpeningHold, the jump's vblank wait $31B0 priced; before it the stage ran 6 frames early.) The 730 pixels left are the water's and the city's colours: palette records 2-11, the field's own colour cycles FD/E39C keeps running, one step behind the cartridge's in the port from the first frame (sequence_table.md sec. 14, OPEN). The picture's own code is exact NMI for NMI (entry3-picture-native-vs-oracle). ==== 2026-10-22, RE-PINNED (the cartridge's frame only; the count is the same 56614): ff23_story_f18 is now made by a recipe from today's rule's attract hand-off (tools/fixtures/lategame.json). On it the cartridge's FF 23 opening is 17 frames, not the old capture's 18 (its vblank wait $31B0 reached at v224 h898 instead of h1356: entry3-picture-native-vs-oracle's note), so the frame that matches the port's f200 is f204 (f203 37525, f205 38181, f206 45938 identical); the port's opening keeps the formula's 18 -- a one-frame edge of the CPU-timing class, the same 56614 pixels. RE-PINNED 2026-10-29 (the cartridge's frame only; the count is the same 56614): the port's opening of the story's FF 23 is the cartridge's 17 frames now (field.c seqOpeningHold priced from C0/0B5D's phase 0, the story's setup 113324 in place), so the port's f200 is the cartridge's f205 (f204 now 45940 / f206 lower): the one-frame edge above is closed. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code."
+      "note_pass": "the story's panorama as the port plays it: the native picture drawn from the field's VRAM, every pixel of the cartridge's picture f205",
+      "notes": "A RATCHET. The port plays the story drive (scene 107 from ff23_story_f18) and presents frame 200; the cartridge's frame that matches is f205: P+2 and 3 frames more -- the FF 23 call comes 3 frames early because the seed (ff23_story_f18) was captured inside the location load's ramp C0/2848 ($0119 = 01 rising to 04 by C0:284F on the cartridge), which a seeded start does not resume, so the op's own fade (C0/3FBB) starts from 01 instead of 04: an artefact of this seed, not of a played load. (The opening itself is the cartridge's 18 frames since 2026-10-17: seqOpeningHold, the jump's vblank wait $31B0 priced; before it the stage ran 6 frames early.) The 730 pixels left are the water's and the city's colours: palette records 2-11, the field's own colour cycles FD/E39C keeps running, one step behind the cartridge's in the port from the first frame (sequence_table.md sec. 14, OPEN). The picture's own code is exact NMI for NMI (entry3-picture-native-vs-oracle). ==== 2026-10-22, RE-PINNED (the cartridge's frame only; the count is the same 56614): ff23_story_f18 is now made by a recipe from today's rule's attract hand-off (tools/fixtures/lategame.json). On it the cartridge's FF 23 opening is 17 frames, not the old capture's 18 (its vblank wait $31B0 reached at v224 h898 instead of h1356: entry3-picture-native-vs-oracle's note), so the frame that matches the port's f200 is f204 (f203 37525, f205 38181, f206 45938 identical); the port's opening keeps the formula's 18 -- a one-frame edge of the CPU-timing class, the same 56614 pixels. RE-PINNED 2026-10-29 (the cartridge's frame only; the count is the same 56614): the port's opening of the story's FF 23 is the cartridge's 17 frames now (field.c seqOpeningHold priced from C0/0B5D's phase 0, the story's setup 113324 in place), so the port's f200 is the cartridge's f205 (f204 now 45940 / f206 lower): the one-frame edge above is closed. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== 2026-12-24, NO LONGER A RATCHET (56614 -> 57344 of 57344; the port's f200 -> f204): both residuals above were the seed's. ff23_story_f18 is cut inside C0/2848's ramp and the check now says so (CT_SEED_LOADFADE=1): the port raises `$0119` 02, 03, 04 on f0-f2 as the cartridge, FF 23's own fade starts from 04 (0 on f7 on both), and the colour cycles FD/E39C -- one step behind only because the seed skipped the ramp's frames -- are the cartridge's. Against the cartridge's f205: port f202 46242, f203 38160, f204 57344, f205 37213 of 57344. The whole span f9-f1012 at that lag: 1003 of 1004 pictures (disasm/notes/sequence_table.md sec. 14)."
     },
     {
       "name": "entry4-picture-native-vs-oracle",
@@ -52175,7 +52177,8 @@
         "CT_SHOTS": "build/_ff23_story",
         "CT_SHOTS_AT": "1200",
         "CT_SHOTS_EXIT": "1",
-        "CT_SEED_VRAM": "saves/blackbird_re/ff23_story_f18.state"
+        "CT_SEED_VRAM": "saves/blackbird_re/ff23_story_f18.state",
+        "CT_SEED_LOADFADE": "1"
       },
       "inputs": [
         "ct_assets.dat",
@@ -52184,12 +52187,12 @@
       ],
       "expect": [
         "loctrace: -> loc 1F6 tile(145,53) facing=1 style=0",
-        "sequence: entry 3 (the story's panorama) opening at f5 -- 5728360 + 49152 + 113324 cycles = 17 black frame(s)",
-        "sequence: op-0xFF 23 -> JML $C3:0000 ($0384=35) = sequence-table entry 3, and the overlay's machine plays it. (at f5)",
+        "sequence: entry 3 (the story's panorama) opening at f9 -- 5728360 + 49152 + 113324 cycles = 17 black frame(s)",
+        "sequence: op-0xFF 23 -> JML $C3:0000 ($0384=35) = sequence-table entry 3, and the overlay's machine plays it. (at f9)",
         "sequence: entry 3 (native) ended after 599 frames from C3:0000",
         "sequence: the panorama ended ($7E:0000=1) -> reboot into loc 1F6",
         "reboot: JML C0:0000 -> loc 1F6 tile(145,53) bits01",
-        "fmemmon f1006 loc=1DD  0100=DD01*"
+        "fmemmon f1010 loc=1DD  0100=DD01*"
       ],
       "pin": [
         "^loctrace: ",
@@ -52215,11 +52218,11 @@
           "file": "src/field_sound.c",
           "find": "(int)((c + 204 + 122) / 357368) + 1, 1);",
           "replace": "(int)((c + 204 + 122) / 357368), 1);   /* MUT */",
-          "why": "the opening ends at the vblank $31B0 waits for: the stage's first NMI is the frame after (1DD on the cartridge's f1011)"
+          "why": "the opening ends at the vblank $31B0 waits for: the stage's first NMI is the frame after (1DD on the cartridge's f1010)"
         }
       ],
       "note_pass": "after the Blackbird the story's panorama (`FF 23`, scene 107's story arm) plays through in the port: loc 1F6 staged, the native entry-3 stage to its END, the reboot into the Epoch's world 1F6 (its natives C2/7B5A / 7B9F) and on to 1DD -- the cartridge's path",
-      "notes": "Roadmap G1a item 1. The cartridge from the same state (saves/blackbird_re/ff23_story_f18: the attract's hand-off at loc 06B with the story's two bytes, $7F0057 bit 2 clear and the storyline D3): 1F6 f3, `FF 23` f8, the END f583, 1DD f1011. A real capture at the Blackbird would grade the context too (the song, the party). | 2026-10-17 RE-PINNED (frames only, -1; the values unchanged): a native stage's END now reboots in the frame of the NMI that ENDed, as the cartridge (field.c, after the frame's picture: $7E:0000 = 1 and C0/0000 in the same frame), one host frame less than before. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): 1DD f1010 -> f1007 -- world 6's load 40 -> 37 black frames, the cartridge's stretch (NMI off f608 -> on f645, 13,040,138 cycles against the port's 13,040,576); this uncovers the port's 3 frames early at FF 23's opening (f5 against the cartridge's f8, END f605 against f608), which the long world load had hidden. | 2026-10-29 RE-PINNED (frames only, -1; the values unchanged): the opening is the cartridge's now -- 17 black frames, not 18. Measured on the rule's cartridge (--cputrace CPUTRACE_BEAM from ff23_handoff_f25): C3:0000 -> $7E:3010 6,074,428 cycles, ending at v 224 h 898, 7E:3013 17 frames after the jump, its first regular NMI (C3/08B3) at J+18. The port held 18: the story arm's setup was a --callrom figure (120000; in place 113324, $7E:671F -> $7E:300D) and seqOpeningHold started the stretch at the jump's 4449 into its vblank where the rule's phase hold starts it at C0/0B5D (326 short of C3:0000's frame; field.c). Now the first stage frame is J+18 and the END J+599 (f603; the cartridge's 7E:303B f607 with its J f8 -- this fixture starts mid-ramp, so the port's J is f4), 1DD f1006 (the cartridge's f1010, the same 4 apart). ==== MUTATION [2] RE-TARGETED 2026-11-03 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] FILE MOVED 2026-12-15 (D8, world.c's split): src/world.c -> src/world_vehicle.c; the same edit. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
+      "notes": "Roadmap G1a item 1. The cartridge from the same state (saves/blackbird_re/ff23_story_f18: the attract's hand-off at loc 06B with the story's two bytes, $7F0057 bit 2 clear and the storyline D3): 1F6 f3, `FF 23` f8, the END f583, 1DD f1011. A real capture at the Blackbird would grade the context too (the song, the party). | 2026-10-17 RE-PINNED (frames only, -1; the values unchanged): a native stage's END now reboots in the frame of the NMI that ENDed, as the cartridge (field.c, after the frame's picture: $7E:0000 = 1 and C0/0000 in the same frame), one host frame less than before. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): 1DD f1010 -> f1007 -- world 6's load 40 -> 37 black frames, the cartridge's stretch (NMI off f608 -> on f645, 13,040,138 cycles against the port's 13,040,576); this uncovers the port's 3 frames early at FF 23's opening (f5 against the cartridge's f8, END f605 against f608), which the long world load had hidden. | 2026-10-29 RE-PINNED (frames only, -1; the values unchanged): the opening is the cartridge's now -- 17 black frames, not 18. Measured on the rule's cartridge (--cputrace CPUTRACE_BEAM from ff23_handoff_f25): C3:0000 -> $7E:3010 6,074,428 cycles, ending at v 224 h 898, 7E:3013 17 frames after the jump, its first regular NMI (C3/08B3) at J+18. The port held 18: the story arm's setup was a --callrom figure (120000; in place 113324, $7E:671F -> $7E:300D) and seqOpeningHold started the stretch at the jump's 4449 into its vblank where the rule's phase hold starts it at C0/0B5D (326 short of C3:0000's frame; field.c). Now the first stage frame is J+18 and the END J+599 (f603; the cartridge's 7E:303B f607 with its J f8 -- this fixture starts mid-ramp, so the port's J is f4), 1DD f1006 (the cartridge's f1010, the same 4 apart). ==== MUTATION [2] RE-TARGETED 2026-11-03 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] FILE MOVED 2026-12-15 (D8, world.c's split): src/world.c -> src/world_vehicle.c; the same edit. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== RE-PINNED 2026-12-24 (frames only, +4; the values unchanged), the cartridge beside it: the seed is cut inside C0/2848's ramp and the check says so now (CT_SEED_LOADFADE=1). ct.exe --monitor from the same state, against the port's log: `$0119` 02 03 04 on f0-f2 and 03 02 01 00 on f4-f7 on both, 1F6 f3 on both, 1DD f1010 on both (the f1011 above was the fixture of before 2026-10-22). `opening at f9`: the cartridge stores $0384 at C3/0038 on f8; the port opens the stage at the head of the next field frame, f9, and counts its 17 black frames from the jump. It is that log's label, not a frame of play: every picture f9-f1012 but one is the cartridge's at port -1 (sequence_table.md sec. 14)."
     },
     {
       "name": "tyranno-ff24-chain-plays-through-in-the-port",
@@ -60244,7 +60247,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 837 check(s) read 310 state file(s): 247 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 839 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -60252,6 +60255,48 @@
       "timeout_s": 60,
       "note_pass": "every state file a check reads comes from a recipe (tools/fixtures/, made from the ROM), a public source (tools/third_party_saves.json, verified by SHA-256) or the shrinking list of the owner's captures still waiting for their recipes (tools/private_captures.json): no check depends on a file that exists on one machine only and is not on that list",
       "notes": "2026-10-22, the owner: nothing may depend exclusively on one machine. The suite on a fresh clone (the cloud sessions) SKIPs every check whose input is not there -- before this, 336 of 952 checks, and the number grew because nothing stopped a new check pinned on a local capture. This check fails on such a check (UNCLASSIFIED: give it a recipe or a public source) and on a list entry no check reads (STALE). Re-pin only when the private count goes DOWN (a check moved onto a recipe-made twin, docs/ROADMAP.md 1.1) or the recipe / third-party counts change with it. RE-PINNED 2026-10-22 (the attract family): saves/attract_cena_inicial.state, attract_loc0AD_flea.state, attract_race_handoff_rule_f8247.state and attract_entry3_handoff_rule_f8859.state are off the private list -- their checks read the recipe-made twins of tools/fixtures/attract_rule.json (and attract.json's attract_entry3_handoff_f6750.state) -- so 115 -> 119 recipe files, 113 -> 109 private captures, 324 -> 277 checks still on one (47 checks read no private capture any more; slot1-runner and the HDMA census keep other families' captures). || RE-PINNED 2026-10-22 (recipes-rest): saves/field_re/magus_scene.lakewram and magus_scene_lake.state made by tools/recipes/fxr_magus_scene.json and taken off tools/private_captures.json -- the rest family has no private capture left; on the merged main: 225 made by recipes, 3 private (other families' catedral_party3 and pre_scene_19f) read by 3 checks. RE-PINNED 2026-10-22 (the five recipe families merged with 4bdb397, graded in a clean-room clone -- setup from the ROM, the public saves fetched, every fixture made by its recipe): after all five families: 2 private captures left (pre_scene_19f, read by 2 checks), 226 states made by recipes, 11 public battery saves. ==== 2026-10-23, RE-PINNED DOWN TO ZERO (the late game's last two): saves/field_re/pre_scene_19f.* is made by the recipe lg_ocean_palace_19f (Jackie's ch22 played through the Ocean Palace to the aftermath; ocean-palace-aftermath-chain-vs-oracle and ow-1f5-wave-and-light-vs-oracle pass on it with their pins unchanged). No check reads a private capture any more: tools/private_captures.json is empty, and any new check on a local capture fails here as UNCLASSIFIED. ==== RE-PINNED 2026-10-24 (629 -> 632 checks): the 16 attract frame_region_cmp checks share one port run (tools/regress_share.py), so the three that start the oracle from `boot` carry the group's argv, which names saves/attract_cena_inicial_rule.state for the other rectangles; the same 239 files, 0 unclassified, 0 stale. ==== RE-PINNED 2026-10-24 (632 -> 628 checks): four of the eight checks the owner removed (docs/MUTATION_AUDIT.md) read state files; the same 239 files, 0 unclassified, 0 stale. Re-pinned 628 -> 627 on 2026-10-24: field-battle-cyclone-fx-not-replayed removed (its state file is still read by 13 checks). (646 on 2026-11-14: attract-07d-effect-reaches-the-row-above-the-hud-vs-rule-cartridge reads the attract's recipe state.) (693 on 2026-12-19: battle-oam-attract-fights-front-flags-and-afterimage-steps-vs-rule-cartridge reads the attract's recipe state.) (714 on 2026-12-23: the four menu checks and the box check on renamed characters; ctsave10-ocean_palace.srm is the twelfth public battery read.) (719 on 2026-12-23: the three era checks of tools/boot_loader_cmp.py read three more public batteries; the two window colour checks of tools/naming_cmp.py read Marle's recipe state.) (724 on 2026-12-23: the five checks of the menus' pad, all on states already read.)"
+    },
+    {
+      "name": "seeds-inside-the-load-fade-say-so",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/seed_fade_check.py"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/seed_fade_check.py",
+        "tools/playthrough.py"
+      ],
+      "expect": [
+        "seed-fade: 63 seed file(s) read, 2 inside the load's ramp, 18 check(s) start the port from them and say so, 0 do not; 1 not judged"
+      ],
+      "pin": [
+        "^seed-fade: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "every state cut inside the load's fade-in ramp is given to the port with CT_SEED_LOADFADE=1: the state's $0119 and the cartridge's first frame decide, no list of names",
+      "notes": "2026-12-24. C0/2848's ramp runs in a loop of its own and only the CPU's PC says so; a WRAM seed loses it, and the port then starts as if the load had ended. Three checks had pinned the result (entry3-story-picture 730 px and one step of the colour cycles, the panorama 4 frames, the lost final battle 104 frames) as the port's. The check reads every seed the suite hands the port, takes `$0119` 01..0E in a field location as a suspect and asks the cartridge who writes the byte on the state's first frame (C0:284F = the ramp; a script's slow fade passes through the same values and is not one). Before the fix it named four checks; the tools that carry their seeds themselves ask through playthrough.load_fade_env. Not judged: a `.state` in the ramp that a check gives a tool which writes a .lakewram of its own (the tool may use it on the cartridge only); it is named, so a new one changes this pin. Re-pin the counts when a seed or a check is added; never pin a BAD line.",
+      "mutations": [
+        {
+          "file": "tools/fight_list_check.py",
+          "find": "env.update(playthrough.load_fade_env(state + '.state'), CT_AUDIO_SEEDSTATE",
+          "replace": "env.update(CT_AUDIO_SEEDSTATE",
+          "why": "the tool's case `lost` starts from saves/lavos_re/l1df_lost, inside the ramp, and must ask"
+        },
+        {
+          "file": "tools/seq_between_art.py",
+          "find": ", **playthrough.load_fade_env(vram))",
+          "replace": ")",
+          "why": "entry 3's seed saves/blackbird_re/ff23_story_f18 is inside the ramp"
+        },
+        {
+          "file": "tools/regress_checks.json",
+          "find": "\"CT_SHOTS\": \"build/_l1df_lost\",",
+          "replace": "\"CT_SEED_LOADFADE\": \"0\", \"CT_SHOTS\": \"build/_l1df_lost\",",
+          "why": "a check whose own env hands the port the seed must carry CT_SEED_LOADFADE=1"
+        }
+      ]
     },
     {
       "name": "no-script-shadows-the-stdlib",
@@ -67620,6 +67665,82 @@
       ]
     },
     {
+      "name": "battle-picture-seq-core-eras-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_picture_seq_cmp.py",
+        "core-eras-0-3-1",
+        "core-era-2"
+      ],
+      "env": {},
+      "expect": [
+        "battlepicseq: core-eras-0-3-1 core_arrival.state f234-f2100: 1867 of 1867 whole frames are the cartridge's at port -1",
+        "battlepicseq: core-era-2 core_arrival.state f3700-f3900: 201 of 201 whole frames are the cartridge's at port -1"
+      ],
+      "pin": [
+        "^battlepicseq: core-era"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/battle_picture_seq_cmp.py",
+        "tools/playthrough.py",
+        "saves/lavos_re/core_arrival.state"
+      ],
+      "note_pass": "the Lavos Core's fight left alone: every whole picture of its arena in the eras $CD42 = 0, 3, 1 and 2, and of the changes to 3, 1 and 2, is the cartridge's",
+      "notes": "2026-12-24. The last battle's arena against the cartridge, from the room reached by play (recipe lg_lavos_core_arrival, $0119 = 0F: past the load's ramp), no pad, the party's HP raised to 999 on frame 1 on both sides so the fight lasts. The cartridge's $CD42 (op F2, D1/ECF3): 0, 3 at f448, 1 at f1845, 2 at f3722. The first two pictures of the fight, f232 and f233, are not at this lag and are left out. NOT IN THIS CHECK: eras 4 (compared once, one picture every 23 frames: field-tile-ids-through-the-era-backgrounds) and 5 (not reached), the pictures f2101-f3699, the changes back. disasm/notes/field_tile_ids.md sec. 4.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  if (h->frames != 2) battleObjSlotFrame(h); ",
+          "replace": "  if (0) battleObjSlotFrame(h);   /* MUT */ ",
+          "why": "D1/F54D JSL FD/FFF7 -> FD/E39C: the palette records turn the Core's arena every other frame"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "(long)(0x11ECDB + ((n * 4 + k) & 0xFFFF)));",
+          "replace": "(long)(0x11ECDB + ((n * 4 + (k ^ 1)) & 0xFFFF)));   /* MUT */",
+          "why": "D1/ED0B reads the era's four packets in order from D1:ECDB + era * 4"
+        }
+      ]
+    },
+    {
+      "name": "battle-picture-seq-core-attacked-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_picture_seq_cmp.py",
+        "core-attacked"
+      ],
+      "env": {},
+      "expect": [
+        "battlepicseq: core-attacked core_arrival.state f234-f1700: 1467 of 1467 whole frames are the cartridge's at port -1"
+      ],
+      "pin": [
+        "^battlepicseq: core-attacked "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/battle_picture_seq_cmp.py",
+        "tools/playthrough.py",
+        "saves/lavos_re/core_arrival.state"
+      ],
+      "note_pass": "the Lavos Core attacked, A pressed every 20 frames: the party's attacks and the Core's over eras 0 and 3, every whole picture the cartridge's",
+      "notes": "2026-12-24. The same state as battle-picture-seq-core-eras-vs-cartridge, the party's HP as it came, A every 20 frames: $CD42 0, then 3 at f930. The party falls at f2584 (its ack), past the span.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "  if (h->frames != 2) battleObjSlotFrame(h); ",
+          "replace": "  if (0) battleObjSlotFrame(h);   /* MUT */ ",
+          "why": "D1/F54D JSL FD/FFF7 -> FD/E39C: the palette records turn the Core's arena every other frame"
+        }
+      ]
+    },
+    {
       "name": "battle-picture-seq-forest-boot-vs-cartridge",
       "argv": [
         "python",
@@ -73213,7 +73334,7 @@
         }
       ],
       "note_pass": "the field's extra lines in the display's picture (a mod, R2 of X13): the room's map above and below the game's 224 lines, the view held inside the room as the widescreen's sides hold it, past a room's top or bottom what the sides show past an edge (or black, the option); the objects drawn there too (R3), and the per-line effects (BG3's line scroll, the windows, the colour math) taken from the nearest line (R4); the dialogue boxes placed in proportion of the taller picture (R5); the world map's rows above and below the view and its era placard at the picture's bottom (R6); a fight's arena past the view, its HUD strip in proportion and its spell effects going on there (R6); a native stage's layers past the screen's top and bottom (R6, entry 3's Blackbird; the gate warp's tunnel with its sub-screen texture); the title's mode-7 plane past them (R6, the pendulum's rod); the game's own lines untouched",
-      "notes": "docs/ROADMAP.md X13 R2 (issue #53). tools/display_tall_cmp.py runs seven field scenes at 1920x1080 (480 x 270 at 4x) in the hidden window of CT_OVERLAY_SHOT_SIZE, with widescreen=display (extra_lines_past_edge sides and black) and with the widescreen off, and finds where the 256 picture's lines 0-210 stand in the taller one. src/field.c fieldTallRows draws the lines from the baked canvas (no objects: R3), fieldTallViewY places the view, hostPadH shows them. Scene 8 (a room 224 lines tall) differs 13063 px: \"Fill the bottom lines\"' hold, which the extra lines turn on, moves its world one line under the boxes; scene 28 differs 10742 px: the skywalk's still sky is held to the wide picture's middle (fieldWideStillBits), as in every widescreen. The option `black` changes none of these cases: none has a background past its top or bottom. The fill past a room's top and bottom is the open decision's recommended option (asked 2026-12-13): the sides' rule by default, black as an option. ==== 2026-12-13 R3 (the objects in the extra lines, fieldTallSprites): each line adds 'objects N px', the extra lines' pixels that differ from a run with CT_TALL_NOOBJ (the lines without objects). Scene 5: 476 px -- the girl whose feet stood on the view's top line drawn whole above it, an NPC in the lines below; the other cases have no object there. Every value pinned before is unchanged. R4 (issue #55): scenes 423 and 246 scroll BG3 a line at a time in rooms taller than the picture; `effects` counts what the per-line effects change in the extra lines against a run with CT_TALL_NOFX. R5 (issue #56): box-top / box-bottom load saves/field_re/wide_box_07a.state (the Queen's chamber) and press A to open the cutscene's boxes; the box is found as the rows the run with CT_TALL_NOBOX (the box at the SNES's lines in the view) shows elsewhere. Scene 8's 256-picture difference grows (13063 -> 20081 px) because its Taban box left the view for the picture's bottom. R6 (issue #57), the world map: case `world` loads saves/field_re/ow_w0.lakewram (1000 A.D.) and compares with a run with CT_TALL_NOWORLD (black bands); the extra lines are pinned by FNV-1a (a mod, no cartridge truth: looked at). R6, the fights: cases fight / fight-flare (saves/battle_re/forest_pre_wrapped.lakewram, the Flare poked as wide_fx_cmp.py does) against CT_TALL_NOBATTLE (black bands) and CT_TALL_NOBOX (the HUD at its SNES lines). ==== 2026-12-14 R6 (the special sequences): case `stage` runs entry 3's story (saves/blackbird_re/ff23_story_f18.*, from its recipe) to f200 against CT_TALL_NOSTAGE's black bands: seq_pic.c draws the layers past line 1 and line 224 under the nearest line's registers, the stage's one-screen BG1 left out as in the sides; the planet and the sea go on (579 of the 960 columns next to the view keep its edge line's colour; the rest is space or the planet's curve). The top rows show the sea's map from its bottom (a 32-row map wraps), as the sides repeat a 256-wide layer. ==== 2026-12-14 R6 (the title): case `title` boots fresh to f450 (the pendulum swinging) and reads the screen itself (CT_OVERLAY_SHOT's BMP at 1x: the host draws the title, CtTitleIntroRenderTall, so the game frame CT_WIDESHOTS writes is not it), against CT_TALL_NOTITLE: the rod goes on above the screen's top (69 px); only mode 7's plane goes on past the top and bottom, the tiled modes (the logo) stay black there as past the sides. ==== 2026-12-14 R6 (the gate warp): case `gate` runs field-scene8-gate-warp-flow's Telepod warp (saves/field_re/telepod_entry09.flags, from its recipe) to f2900 against CT_TALL_NOSTAGE: the warp's native picture now has the widescreen's sides (before: a 256 picture, black sides) and the taller picture's lines, its sub-screen sprite texture taken 256 columns along into the sides and 224 lines along into the extra lines (seq_pic.c g_seqPicWideSubTexture). ==== 2026-12-14 R6 (a fight's own effects in the bands): each fight case adds 'effects N px', the extra lines' pixels that differ from a run with CT_TALL_NOFX. New case fight-flare-column (f940: the Flare's fire a column of the screen's whole height): 6195 px -- the column goes on above and below, each band under the arena row nearest its edge as this frame's widescreen compose read it (battle_effects.c CtBattleFxBandRow), BG3's fire mirrored at the screen's edge where its map has nothing past it (as the sides mirror it). f918 (the fire a band of rows inside the view) and f400 change nothing there. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_frameloop.c; its find is there verbatim, the same edit. ==== MUTATION [5] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [7] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [8] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_worldloop.c; its find is there verbatim, the same edit. ==== MUTATION [9] RE-TARGETED 2026-12-15 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it; file moved: src/field.c -> src/field_tall.c. ==== MUTATION [20] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. 2026-12-22: scene 5's objects 476 -> 621 px. A girl in the bottom left corner showed only the top of her head, in the sides' rows: the ROM had not latched her, and the extra lines skipped such objects (display-extra-lines-draw-objects-not-latched). 2026-12-24, the frame numbers one lower, the cartridge measured: from saves/field_re/scene8_gate_c2200.state with $0119 = 00 (`PEEK_POKE=7E0119=00 --hookpc 3FAF` / `3FD3`, logical frames) op FF 80 is reached on f102, four after the DD (f98), and C0/3FD3 jumps in that visit; the port from the same WRAM opens the warp on f102 (it was f103), and with the screen lit both on f117. This drive enters the room cold, $0119 = 00: the `gate` case reads f2899, the picture f2900 was."
+      "notes": "docs/ROADMAP.md X13 R2 (issue #53). tools/display_tall_cmp.py runs seven field scenes at 1920x1080 (480 x 270 at 4x) in the hidden window of CT_OVERLAY_SHOT_SIZE, with widescreen=display (extra_lines_past_edge sides and black) and with the widescreen off, and finds where the 256 picture's lines 0-210 stand in the taller one. src/field.c fieldTallRows draws the lines from the baked canvas (no objects: R3), fieldTallViewY places the view, hostPadH shows them. Scene 8 (a room 224 lines tall) differs 13063 px: \"Fill the bottom lines\"' hold, which the extra lines turn on, moves its world one line under the boxes; scene 28 differs 10742 px: the skywalk's still sky is held to the wide picture's middle (fieldWideStillBits), as in every widescreen. The option `black` changes none of these cases: none has a background past its top or bottom. The fill past a room's top and bottom is the open decision's recommended option (asked 2026-12-13): the sides' rule by default, black as an option. ==== 2026-12-13 R3 (the objects in the extra lines, fieldTallSprites): each line adds 'objects N px', the extra lines' pixels that differ from a run with CT_TALL_NOOBJ (the lines without objects). Scene 5: 476 px -- the girl whose feet stood on the view's top line drawn whole above it, an NPC in the lines below; the other cases have no object there. Every value pinned before is unchanged. R4 (issue #55): scenes 423 and 246 scroll BG3 a line at a time in rooms taller than the picture; `effects` counts what the per-line effects change in the extra lines against a run with CT_TALL_NOFX. R5 (issue #56): box-top / box-bottom load saves/field_re/wide_box_07a.state (the Queen's chamber) and press A to open the cutscene's boxes; the box is found as the rows the run with CT_TALL_NOBOX (the box at the SNES's lines in the view) shows elsewhere. Scene 8's 256-picture difference grows (13063 -> 20081 px) because its Taban box left the view for the picture's bottom. R6 (issue #57), the world map: case `world` loads saves/field_re/ow_w0.lakewram (1000 A.D.) and compares with a run with CT_TALL_NOWORLD (black bands); the extra lines are pinned by FNV-1a (a mod, no cartridge truth: looked at). R6, the fights: cases fight / fight-flare (saves/battle_re/forest_pre_wrapped.lakewram, the Flare poked as wide_fx_cmp.py does) against CT_TALL_NOBATTLE (black bands) and CT_TALL_NOBOX (the HUD at its SNES lines). ==== 2026-12-14 R6 (the special sequences): case `stage` runs entry 3's story (saves/blackbird_re/ff23_story_f18.*, from its recipe) to f200 against CT_TALL_NOSTAGE's black bands: seq_pic.c draws the layers past line 1 and line 224 under the nearest line's registers, the stage's one-screen BG1 left out as in the sides; the planet and the sea go on (579 of the 960 columns next to the view keep its edge line's colour; the rest is space or the planet's curve). The top rows show the sea's map from its bottom (a 32-row map wraps), as the sides repeat a 256-wide layer. ==== 2026-12-14 R6 (the title): case `title` boots fresh to f450 (the pendulum swinging) and reads the screen itself (CT_OVERLAY_SHOT's BMP at 1x: the host draws the title, CtTitleIntroRenderTall, so the game frame CT_WIDESHOTS writes is not it), against CT_TALL_NOTITLE: the rod goes on above the screen's top (69 px); only mode 7's plane goes on past the top and bottom, the tiled modes (the logo) stay black there as past the sides. ==== 2026-12-14 R6 (the gate warp): case `gate` runs field-scene8-gate-warp-flow's Telepod warp (saves/field_re/telepod_entry09.flags, from its recipe) to f2900 against CT_TALL_NOSTAGE: the warp's native picture now has the widescreen's sides (before: a 256 picture, black sides) and the taller picture's lines, its sub-screen sprite texture taken 256 columns along into the sides and 224 lines along into the extra lines (seq_pic.c g_seqPicWideSubTexture). ==== 2026-12-14 R6 (a fight's own effects in the bands): each fight case adds 'effects N px', the extra lines' pixels that differ from a run with CT_TALL_NOFX. New case fight-flare-column (f940: the Flare's fire a column of the screen's whole height): 6195 px -- the column goes on above and below, each band under the arena row nearest its edge as this frame's widescreen compose read it (battle_effects.c CtBattleFxBandRow), BG3's fire mirrored at the screen's edge where its map has nothing past it (as the sides mirror it). f918 (the fire a band of rows inside the view) and f400 change nothing there. ==== MUTATION [0] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [3] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [4] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_frameloop.c; its find is there verbatim, the same edit. ==== MUTATION [5] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [7] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. ==== MUTATION [8] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_worldloop.c; its find is there verbatim, the same edit. ==== MUTATION [9] RE-TARGETED 2026-12-15 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it; file moved: src/field.c -> src/field_tall.c. ==== MUTATION [20] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_tall.c; its find is there verbatim, the same edit. 2026-12-22: scene 5's objects 476 -> 621 px. A girl in the bottom left corner showed only the top of her head, in the sides' rows: the ROM had not latched her, and the extra lines skipped such objects (display-extra-lines-draw-objects-not-latched). 2026-12-24, the frame numbers one lower, the cartridge measured: from saves/field_re/scene8_gate_c2200.state with $0119 = 00 (`PEEK_POKE=7E0119=00 --hookpc 3FAF` / `3FD3`, logical frames) op FF 80 is reached on f102, four after the DD (f98), and C0/3FD3 jumps in that visit; the port from the same WRAM opens the warp on f102 (it was f103), and with the screen lit both on f117. This drive enters the room cold, $0119 = 00: the `gate` case reads f2899, the picture f2900 was. ==== 2026-12-24: the case `stage` starts inside C0/2848's ramp and says so now (playthrough.load_fade_env), which puts the panorama 4 frames later: its frame is 204 (the cartridge's f205, entry3-story-picture-in-the-port-vs-oracle) where it was 200. Every pinned value is the same, the fnv too."
     },
     {
       "name": "seq-frames-between-entry4-in-the-port",
@@ -73319,6 +73440,7 @@
         "CT_AUDIO_LOCKSTEP": "1",
         "CT_AUDIO_SEEDSTATE": "saves/lavos_re/l1df_lost.state",
         "CT_FIELD_MEMMON": "0100:2,0117:1",
+        "CT_SEED_LOADFADE": "1",
         "CT_SHOTS": "build/_l1df_lost",
         "CT_SHOTS_AT": "3300",
         "CT_SHOTS_EXIT": "1"
@@ -73329,18 +73451,18 @@
         "saves/lavos_re/l1df_lost.lakewram"
       ],
       "expect": [
-        "fmemmon f362 loc=1DF  0100=DF01  0117=21*",
-        "fmemmon f2096 loc=1DF  0100=DF01  0117=00*",
-        "fmemmon f2292 loc=1F7  0100=F701*  0117=00",
+        "fmemmon f258 loc=1DF  0100=DF01  0117=21*",
+        "fmemmon f1993 loc=1DF  0100=DF01  0117=00*",
+        "fmemmon f2189 loc=1F7  0100=F701*  0117=00",
         "ow-op05: C2/1100 -> loc 1DC",
-        "fmemmon f3241 loc=1DC  0100=DC01*  0117=00"
+        "fmemmon f3138 loc=1DC  0100=DC01*  0117=00"
       ],
       "pin": [
         "^fmemmon "
       ],
       "timeout_s": 120,
       "note_pass": "the lost final battle reaches the Day of Lavos in the port as on the cartridge: loc 1DF's obj0 reads $7F01EC after `D8 93 E0` and leaves for world 1F7 (`DF F7 03`), whose object script enters loc 1DC by op 05 (C2/1100)",
-      "notes": "Roadmap G1 (a), 2026-12-17. From saves/lavos_re/l1df_lost.* (recipe lg_lavos_1df_lost: Jackie's ch27 teleported to scene 479 with the party at 1 HP, no input). The cartridge under the rule from the same state: the fight's request $0117=21 at f258, its ack $0117=00 at f1993 ($7F01EC=01 from f1597), $0100=1F7 at f2189 (writer C0:3B89, op DF), $0100=1DC at f3138 (writer C2:113B, C2/1100's `STA $0100`). The port starts the scene from the WRAM 104 frames later (the teleport's state is mid-load), then is on the cartridge's spans: request to 1F7 1930 frames (the cartridge's 1931), 1F7 to 1DC 949 (949). sequence_table.md sec. 16.",
+      "notes": "Roadmap G1 (a), 2026-12-17. From saves/lavos_re/l1df_lost.* (recipe lg_lavos_1df_lost: Jackie's ch27 teleported to scene 479 with the party at 1 HP, no input). The cartridge under the rule from the same state: the fight's request $0117=21 at f258, its ack $0117=00 at f1993 ($7F01EC=01 from f1597), $0100=1F7 at f2189 (writer C0:3B89, op DF), $0100=1DC at f3138 (writer C2:113B, C2/1100's `STA $0100`). The port starts the scene from the WRAM 104 frames later (the teleport's state is mid-load), then is on the cartridge's spans: request to 1F7 1930 frames (the cartridge's 1931), 1F7 to 1DC 949 (949). sequence_table.md sec. 16. ==== RE-PINNED 2026-12-24: f362 / f2096 / f2292 / f3241 -> f258 / f1993 / f2189 / f3138, which are the cartridge's four frames above, each one. The 104 frames were not a state `mid-load`: the state is cut inside C0/2848's fade-in ramp, which a WRAM seed does not carry, and the check now says so (CT_SEED_LOADFADE=1).",
       "mutations": [
         {
           "file": "src/field_battle.c",
@@ -74430,12 +74552,12 @@
         "saves/lavos_re/l1df_lost.lakewram"
       ],
       "expect": [
-        "tile-ids eras 4 0 BG1: cells 3924352 agree 3924352 animated 0 wrong 0, no id 0; metatiles 3924352 wrong 0",
-        "tile-ids eras 4 0 BG2: cells 1631424 agree 1631424 animated 0 wrong 0, no id 0; metatiles 218946 wrong 0",
+        "tile-ids eras 4 0 BG1: cells 3927680 agree 3927680 animated 0 wrong 0, no id 0; metatiles 3927680 wrong 0",
+        "tile-ids eras 4 0 BG2: cells 1727936 agree 1727936 animated 0 wrong 0, no id 0; metatiles 292370 wrong 0",
         "tile-ids eras 4 0 BG3: cells 0 agree 0 animated 0 wrong 0, no id 0; metatiles 0 wrong 0",
         "tile-ids eras 4 0: 4301 frames, 0 with a pixel that differs",
-        "tile-ids eras 3 1 BG1: cells 5371840 agree 5371840 animated 0 wrong 0, no id 0; metatiles 5371840 wrong 0",
-        "tile-ids eras 3 1 BG2: cells 2178016 agree 2178016 animated 0 wrong 0, no id 0; metatiles 15264 wrong 0",
+        "tile-ids eras 3 1 BG1: cells 5374912 agree 5374912 animated 0 wrong 0, no id 0; metatiles 5374912 wrong 0",
+        "tile-ids eras 3 1 BG2: cells 2267104 agree 2267104 animated 0 wrong 0, no id 0; metatiles 15264 wrong 0",
         "tile-ids eras 3 1 BG3: cells 0 agree 0 animated 0 wrong 0, no id 0; metatiles 0 wrong 0",
         "tile-ids eras 3 1: 5901 frames, 0 with a pixel that differs"
       ],
@@ -74445,7 +74567,7 @@
       "tier": "full",
       "timeout_s": 400,
       "note_pass": "after a fight changes its background every visible cell shows the character its id names",
-      "notes": "disasm/notes/field_tile_ids.md section 4. The Lavos Core changes its background by itself (op F2, D1/ECF3): the four packets of the era are D1:ECDB's, one per $800 words of VRAM from $2000. Two runs of the port, without a pad (eras 4 and 0) and with A pressed (3 and 1); no run reached era 2, nor 5, which loads no packet.",
+      "notes": "disasm/notes/field_tile_ids.md section 4. The Lavos Core changes its background by itself (op F2, D1/ECF3): the four packets of the era are D1:ECDB's, one per $800 words of VRAM from $2000. Two runs of the port, without a pad (eras 4 and 0) and with A pressed (3 and 1); no run reached era 2, nor 5, which loads no packet. ==== RE-PINNED 2026-12-24 (the counts of cells and of BG2's metatiles only; 0 wrong, 0 without an id and 0 pixels as before): the seed is cut inside C0/2848's ramp and the tool says so now (playthrough.load_fade_env), so the fight begins 104 frames earlier, on the cartridge's f258. The cartridge beside it, the same HP and pad, both under the lockstep: $CD42 = 04 at f1944 and 00 at f3847 without a pad, 03 at f3114 and 01 at f5413 with A, the port on the same four frames, and every picture compared the cartridge's (174 of 174 and 244 of 244, one every 23 frames from f300, port -1). The check itself runs without sound (CT_NOAUDIO), where the changes come 44 to 48 frames later (f1988 / f3891, f3162 / f5461).",
       "mutations": [
         {
           "file": "src/tile_ids.c",
@@ -75292,7 +75414,7 @@
       "expect": [
         "fight-list: tank: 5386 pictures, 221934 pieces: another entry on 0, not in the list 0, no entry at the place 0, pictures with one 0; 224430 entries listed, 0 laid by another, 0 shown outside the list | pc=43088 enemy=167996 dissolve=344 fx=5812 popup=3933 shadow=98 bracket=416 hand=247",
         "fight-list: status: 2562 pictures, 64552 pieces: another entry on 0, not in the list 0, no entry at the place 0, pictures with one 0; 66079 entries listed, 0 laid by another, 0 shown outside the list | pc=20496 enemy=40992 icon=1571 fx=404 popup=969 shadow=108 hand=12",
-        "fight-list: lost: 2457 pictures, 82875 pieces: another entry on 0, not in the list 0, no entry at the place 0, pictures with one 0; 81803 entries listed, 0 laid by another, 0 shown outside the list | pc=29484 enemy=49008 fx=1085 popup=1368 shadow=114 trail=288 bracket=1504 hand=24"
+        "fight-list: lost: 2456 pictures, 82843 pieces: another entry on 0, not in the list 0, no entry at the place 0, pictures with one 0; 81771 entries listed, 0 laid by another, 0 shown outside the list | pc=29472 enemy=48988 fx=1085 popup=1368 shadow=114 trail=288 bracket=1504 hand=24"
       ],
       "pin": [
         "^fight-list: "
@@ -75300,7 +75422,7 @@
       "tier": "full",
       "timeout_s": 600,
       "note_pass": "the fight's draw list names, for every piece of the picture, the OAM entry that lies at the piece's place: effect cells beside ones that left the picture, status icons, afterimages, the menu's bracket and hand",
-      "notes": "disasm/notes/object_list_above_oam.md sec. 8. CT_FIGHTLISTCHECK, over three fights from recipes' states with their OBJ VRAM image (tools/fight_list_check.py says why these). The port against itself: that the entries are the cartridge's is battle-oam-builder-on-the-cartridges-wram-vs-oracle's. The counts of pictures, pieces and entries are the run's coverage and move with the fights' play; re-pin them only with the six difference counts (another entry, not in the list, no entry, pictures with one, laid by another, shown outside) at 0.",
+      "notes": "disasm/notes/object_list_above_oam.md sec. 8. CT_FIGHTLISTCHECK, over three fights from recipes' states with their OBJ VRAM image (tools/fight_list_check.py says why these). The port against itself: that the entries are the cartridge's is battle-oam-builder-on-the-cartridges-wram-vs-oracle's. The counts of pictures, pieces and entries are the run's coverage and move with the fights' play; re-pin them only with the six difference counts (another entry, not in the list, no entry, pictures with one, laid by another, shown outside) at 0. ==== RE-PINNED 2026-12-24, `lost` (the counts only, 2457 -> 2456 pictures and 82875 -> 82843 pieces; every 0 as before): the seed is cut inside C0/2848's ramp and the tool says so now (playthrough.load_fade_env): the fight begins on the cartridge's f258. The case's own drive (CT_BATTLE_MASHA) confirms without a pad, which no cartridge pad does, so the cartridge was compared under A held every other frame from f258 on both sides: 106 of 106 pictures (one every 23 frames, f300-f2715, port -1), then the ack one frame early (f2731 against f2732, the exit fade's lattice: battle_exit_fade_poll.md) and all 216 pictures f2715-f2930 a frame of the port's in order.",
       "mutations": [
         {
           "file": "src/battle_draw.c",
