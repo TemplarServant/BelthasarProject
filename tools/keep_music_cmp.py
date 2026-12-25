@@ -147,6 +147,8 @@ def option():
 
 
 def main():
+    global OUT
+    OUT = os.path.join(OUT, sys.argv[1] if len(sys.argv) > 1 else 'church')   # (the suite runs the three at once, and each empties its own)
     os.makedirs(os.path.join(ROOT, OUT), exist_ok=True)
     if sys.argv[1:] == ['option']:
         return option()
