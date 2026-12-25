@@ -495,7 +495,7 @@ int runLifeTrace(const char* romPath, const char* statePath, const char* wspec,
       // The field code runs with DP = $0100, so the direct-page shorthands $6D/$76/$77/$78/$79/$6B live at
       // $016D/$0176/...; a raw r[0x76] reads the wrong byte.
       printf("=== f%d in=%03X BEGIN $76=%02X $77=%02X $78=%02X $79=%02X $09A0=%02X $6B=%02X pool=%02X%02X%02X%02X\n",
-             fno, btn, r[FV_ANIM_QUEUE_HEAD], r[FV_ANIM_QUEUE_TAIL], r[FV_JOINER_ANIMATES_FIRST], r[FV_ANIM_UPLOAD_CURSOR], r[FR_OBJ_UPLOAD_USED], r[FV_DRAIN_RASTER_DEADLINE],
+             fno, btn, r[FV_ANIM_QUEUE_HEAD], r[FV_ANIM_QUEUE_TAIL], r[0x178], r[FV_ANIM_UPLOAD_CURSOR], r[FR_OBJ_UPLOAD_USED], r[FV_DRAIN_RASTER_DEADLINE],
              r[FV_ARENA_OWNER], r[0x0BC1], r[0x0BC2], r[0x0BC3]);
       CtWriteLogStart();
       int seen = 0;
@@ -528,7 +528,7 @@ int runLifeTrace(const char* romPath, const char* statePath, const char* wspec,
       }
       CtWriteLogStop();
       printf("--- f%d END $76=%02X $77=%02X $78=%02X $79=%02X $09A0=%02X pool=%02X%02X%02X%02X",
-             fno, r[FV_ANIM_QUEUE_HEAD], r[FV_ANIM_QUEUE_TAIL], r[FV_JOINER_ANIMATES_FIRST], r[FV_ANIM_UPLOAD_CURSOR], r[FR_OBJ_UPLOAD_USED],
+             fno, r[FV_ANIM_QUEUE_HEAD], r[FV_ANIM_QUEUE_TAIL], r[0x178], r[FV_ANIM_UPLOAD_CURSOR], r[FR_OBJ_UPLOAD_USED],
              r[FV_ARENA_OWNER], r[0x0BC1], r[0x0BC2], r[0x0BC3]);
       for (int i = 0; i < nw; i++) {
         char hex[2048]; ctHexRegion(r, w[i].off, w[i].len, hex, sizeof hex);
