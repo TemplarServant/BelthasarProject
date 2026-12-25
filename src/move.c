@@ -25,6 +25,9 @@ enum {
   POSE_BYTES_MAX = 0x600,     // the tiles of the largest pose, 48 of 32 bytes (a 24-piece sprite's two chips a piece)
 };
 
+// A 16-bit store of the ROM's (`STA $D9` after REP #20, `STX $C3` after REP #10): the low byte, then the high one.
+#define PUT16(r, at, v) do { (r)[at] = (uint8_t)(v); (r)[(at) + 1] = (uint8_t)((v) >> 8); } while (0)
+
 // One velocity component through the hardware multiplier: AD08 STA $4202 = speed, $4203 = |table value|, and
 // the ROM reads $4217, the product's high byte: (speed * |t|) >> 8. The sign comes from the angle index
 // (AD10 CPX #80, X = the $C0:F800 index), not from the table byte; the two differ only at index $80, whose
@@ -469,7 +472,7 @@ int CtVmItemFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
     // The target is spill + disp, with the displacement read at the spill.
     if (a == 0) {
       int disp = script[spill];                                  // 379D / 3847
-      r[TMP_JUMP_DISTANCE] = (uint8_t)disp; r[TMP_JUMP_DISTANCE + 1] = 0x00;   // 37A6 STA $D9 (16-bit)
+      PUT16(r, TMP_JUMP_DISTANCE, disp);   // 37A6 STA $D9 (16-bit)
       *outIp = (spill + disp) & 0xFFFF; return 1;                // 37AA ADC $D9
     }
     *outIp = (spill + 1) & 0xFFFF; return 1;                     // 3796 LDX $C7 / INX / SEC
@@ -1976,7 +1979,7 @@ static int ctVmCompare(const uint8_t* r, int mode) {
 static void ctVmBranchTakenAt(uint8_t* r, int base, CtHRet* h) {
   base &= 0xFFFF;
   int disp = r[FV_SCRIPT_IMAGE + 1 + base];
-  r[TMP_JUMP_DISTANCE] = (uint8_t)disp; r[TMP_JUMP_DISTANCE + 1] = 0x00;
+  PUT16(r, TMP_JUMP_DISTANCE, disp);
   h->ip = (base + disp) & 0xFFFF; h->carry = 1; h->ok = 1;
 }
 
@@ -3492,7 +3495,7 @@ int CtVmResultFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
           h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 6576 INX / INX / SEC
         }
         int d = script[ip + 2];          // 657B
-        r[TMP_JUMP_DISTANCE] = (uint8_t)d; r[TMP_JUMP_DISTANCE + 1] = 0x00;   // 6584 STA $D9 -- 16-bit, so $01DA
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 6584 STA $D9 -- 16-bit, so $01DA
         h.ip = (ip + 2 + d) & 0xFFFF;                      // 6586-658A TXA / CLC / ADC $D9 / TAX
         h.carry = 1; h.ok = 1; break;                      //   is zeroed
       }
@@ -3560,14 +3563,14 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         // so the target is ip + 1 + operand; SEC. events.md.
         int d = script[(ip + 1) & 0xFFFF];
         // 62C0 STA $D9 is 16-bit (62BB REP #20): $01D9 and $01DA, the high byte already cleared by 62BD AND #00FF.
-        r[TMP_JUMP_DISTANCE] = (uint8_t)d; r[TMP_JUMP_DISTANCE + 1] = 0x00;
+        PUT16(r, TMP_JUMP_DISTANCE, d);
         h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x11: {
         // C0/62CB: jump backward: op 0x10 with SBC for ADC; 62DC BRA ->62C6 reuses op 0x10's tail.
         //   62D8 8A TXA / 62D9 38 SEC / 62DA E5 D9 SBC $D9   -> target = ip + 1 - operand
         int d = script[(ip + 1) & 0xFFFF];
-        r[TMP_JUMP_DISTANCE] = (uint8_t)d; r[TMP_JUMP_DISTANCE + 1] = 0x00;   // 62D6, 16-bit as above
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 62D6, 16-bit as above
         h.ip = (ip + 1 - d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x12: {
@@ -3578,13 +3581,13 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         r[TMP_CMP_RIGHT] = script[(ip + 2) & 0xFFFF];   // 62F5 / 62F9 STA $DB
         int mode = script[(ip + 3) & 0xFFFF];      // 62FC
         // 6301 STX $C3 (X = ip+4) is 16-bit (SEP #10 comes at 6304): $01C3 and $01C4.
-        r[TMP_JUMP_IP] = (uint8_t)(ip + 4); r[TMP_JUMP_IP + 1] = (uint8_t)((ip + 4) >> 8);
+        PUT16(r, TMP_JUMP_IP, ip + 4);
         // 6303 ASL A is 8-bit and 6307 JSR ($6467,X) has sixteen entries, so a mode >= $10 dispatches past the
         // table. That target is not derived, so the port traps.
         if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
         if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }  // 630C-6312
         { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
-          r[TMP_JUMP_DISTANCE] = (uint8_t)disp; r[TMP_JUMP_DISTANCE + 1] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 630A BCS ->6349
+          PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 630A BCS ->6349
         break;
       }
       case 0x13: {
@@ -3599,13 +3602,13 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         int mode = script[(ip + 4) & 0xFFFF];      // 6332, after 6330 SEP #20
         // 6337 STX $C3 with X = ip+5, still 16-bit (SEP #10 at 633A): the displacement is one byte further out than
         // in the siblings.
-        r[TMP_JUMP_IP] = (uint8_t)(ip + 5); r[TMP_JUMP_IP + 1] = (uint8_t)((ip + 5) >> 8);
+        PUT16(r, TMP_JUMP_IP, ip + 5);
         // The off-table bound is 8: 633D JSR ($6477,X) starts at entry 8 of the C0/6467 table, and what follows its
         // last entry is handler code ($6487: A5 D9).
         if (mode >= 0x08) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
         if (ctVmCompare(r, 8 | mode)) { h.ip = (ip + 6) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
         { int base = (ip + 5) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
-          r[TMP_JUMP_DISTANCE] = (uint8_t)disp; r[TMP_JUMP_DISTANCE + 1] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 6340 BCS ->6349
+          PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 6340 BCS ->6349
         break;
       }
       case 0x14: {
@@ -3616,12 +3619,12 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         int v2 = script[(ip + 2) & 0xFFFF];        // 6378 / 6381 ASL / 6382 TAX
         r[TMP_CMP_RIGHT] = r[FV_LOCAL_VARS + ((v2 * 2) & 0xFFFF)];   // 6385 / 6389 STA $DB (8-bit)
         int mode = script[(ip + 3) & 0xFFFF];      // 638D
-        r[TMP_JUMP_IP] = (uint8_t)(ip + 4); r[TMP_JUMP_IP + 1] = (uint8_t)((ip + 4) >> 8);   // 6392 STX $C3
+        PUT16(r, TMP_JUMP_IP, ip + 4);   // 6392 STX $C3
         // Dispatched from the table base C0/6467, so the bound is $10 (as 0x12/0x16; 0x13/0x15 use 8).
         if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
         if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
         { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
-          r[TMP_JUMP_DISTANCE] = (uint8_t)disp; r[TMP_JUMP_DISTANCE + 1] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 639B BCS ->6349
+          PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 639B BCS ->6349
         break;
       }
       case 0x15: {
@@ -3636,11 +3639,11 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         { int a = FV_LOCAL_VARS + ((v2 * 2) & 0xFFFF);
           r[TMP_CMP_RIGHT] = r[a]; r[TMP_CMP_RIGHT + 1] = r[a + 1]; }   // 63C2 / 63C6 STA $DB (16-bit)
         int mode = script[(ip + 3) & 0xFFFF];      // 63CC, after 63CA SEP #20
-        r[TMP_JUMP_IP] = (uint8_t)(ip + 4); r[TMP_JUMP_IP + 1] = (uint8_t)((ip + 4) >> 8);   // 63D1 STX $C3
+        PUT16(r, TMP_JUMP_IP, ip + 4);   // 63D1 STX $C3
         if (mode >= 0x08) { h.ip = ip; h.carry = 0; h.ok = 0; break; }         // the 16-bit half again
         if (ctVmCompare(r, 8 | mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
         { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
-          r[TMP_JUMP_DISTANCE] = (uint8_t)disp; r[TMP_JUMP_DISTANCE + 1] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 63DA BCC ->63DF / 63DC BRL ->6349
+          PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 63DA BCC ->63DF / 63DC BRL ->6349
         break;
       }
       case 0x16: {
@@ -3650,7 +3653,7 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         r[TMP_STORY_BYTE_INDEX] = (uint8_t)li;            // 63EC STA $D9 -- overwritten at 6410/6427
         r[TMP_CMP_RIGHT] = script[(ip + 2) & 0xFFFF];   // 63EF / 63F3 STA $DB
         int mb = script[(ip + 3) & 0xFFFF];        // 63F6 / 63FA BPL ->6418
-        r[TMP_JUMP_IP] = (uint8_t)(ip + 4); r[TMP_JUMP_IP + 1] = (uint8_t)((ip + 4) >> 8);   // 63FD / 6419 STX $C3
+        PUT16(r, TMP_JUMP_IP, ip + 4);   // 63FD / 6419 STX $C3
         int mode = (mb & 0x80) ? (mb & 0x7F) : mb;        // 63FF AND #7F, on the bit-7 arm only
         r[TMP_CMP_MODE] = (uint8_t)mode;                  // 6401 / 641B STA $DD
         int g = (mb & 0x80) ? ((li | 0x0100) & 0xFFFF) : li;   // 640A ORA #0100
@@ -3658,7 +3661,7 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }   // same off-table case
         if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }  // 643B-6441
         { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
-          r[TMP_JUMP_DISTANCE] = (uint8_t)disp; r[TMP_JUMP_DISTANCE + 1] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 6436 BCC ->643B / 6438 BRL ->6349
+          PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 6436 BCC ->643B / 6438 BRL ->6349
         break;
       }
       case 0x18: {
@@ -3669,7 +3672,7 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
           h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 644E INX / INX / SEC
         }
         int d = script[(ip + 2) & 0xFFFF];                      // 6453
-        r[TMP_JUMP_DISTANCE] = (uint8_t)d; r[TMP_JUMP_DISTANCE + 1] = 0x00;   // 645C STA $D9 -- 16-bit
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 645C STA $D9 -- 16-bit
         h.ip = (ip + 2 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;    // 645E-6462
       }
       default: return 0;
@@ -3693,7 +3696,7 @@ int CtVmObjBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
         // The branch base is ip+2, the displacement's own offset (663F/6640 TYX / INX with Y = ip+1); op 0x2D has
         // no INX and bases at ip+1.
         int d = script[ip + 2];             // 6641
-        r[TMP_JUMP_DISTANCE] = (uint8_t)d; r[TMP_JUMP_DISTANCE + 1] = 0x00;   // 664A STA $D9 -- 16-bit
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 664A STA $D9 -- 16-bit
         h.ip = (ip + 2 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x28: {
@@ -3710,7 +3713,7 @@ int CtVmObjBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
           h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;    // 668A TYX / INX / INX
         }
         int d = script[ip + 2];             // 6691
-        r[TMP_JUMP_DISTANCE] = (uint8_t)d; r[TMP_JUMP_DISTANCE + 1] = 0x00;   // 669A (16-bit)
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 669A (16-bit)
         h.ip = (ip + 2 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       default: return 0;
@@ -3734,7 +3737,7 @@ int CtVmPadBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
         // The base is ip+1: C0/66D0 is a bare TYX with no INX (ops 0x27/0x28 do TYX / INX), which also makes this
         // op two bytes where they are three.
         int d = script[((ip + 1) & 0xFFFF)];             // 66D1
-        r[TMP_JUMP_DISTANCE] = (uint8_t)d; r[TMP_JUMP_DISTANCE + 1] = 0x00;   // 66DA (16-bit)
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 66DA (16-bit)
         h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x30: case 0x31: case 0x34: case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
@@ -3770,7 +3773,7 @@ int CtVmPadBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
           h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;     // 6701 INY / TYX / SEC
         }
         int disp = script[ip + 1];                  // 66D1 (X = ip+1 after TYX)
-        r[TMP_JUMP_DISTANCE] = (uint8_t)disp; r[TMP_JUMP_DISTANCE + 1] = 0x00;   // 66DA STA $D9, 16-bit after
+        PUT16(r, TMP_JUMP_DISTANCE, disp);   // 66DA STA $D9, 16-bit after
         h.ip = (ip + 1 + disp) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // AND #00FF; 66DE ADC $D9
       }
       default: return 0;
