@@ -446,15 +446,33 @@ def _legacy_oracle_shas():
     return _SHA['legacy']
 
 
+# {an oracle's key: the key of the oracle before it}, for a change of the oracle that moves its pictures and nothing else.
+# What was made under the second is accepted under the first where it holds no picture: the states (key_fresh) and the
+# cache's timelines and tapes (_cart_key), never its pictures. Exact keys: any other change of the oracle matches no pair
+# and stales everything, as before. A pair needs its proof: the same states from the two oracles.
+#   2026-12-25: snes/snes_other.c snes_setPixels photographs the last whole picture where a run stops inside one. It swaps
+#   the field, copies the buffer out and swaps back. The key also takes in what came with it, none of it the oracle's: two modes of
+#   ct.exe (--keepmusic, --sweepfxtri), and declarations in scene.h, audio.h and battle_ram.h. Proof: 13 legs played again without a
+#   cache (field, fights, race, world map, menu, Epoch, Black Omen; 78,433 frames), their 13 end states the same byte for byte.
+PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed84de4ce5cf74324703293a0baa077d0'}
+
+
+def _older_shas(picture=False):
+    """The oracle keys accepted besides the current one, for an entry that holds a picture or one that does not."""
+    shas = _legacy_oracle_shas()
+    before = None if picture else PICTURE_ONLY.get(_oracle_sha())
+    return shas + [before] if before else shas
+
+
 def key_fresh(keyfile, make):
     """A cached state's key file still names what would make it now: make(oracle_sha) is the key under an oracle
-    hash. A key made under an earlier oracle hash (_legacy_oracle_shas) counts once and is rewritten."""
+    hash. A key made under an earlier oracle hash (_older_shas) counts once and is rewritten."""
     if not os.path.exists(keyfile):
         return False
     stored = open(keyfile).read().strip()
     if stored == make(_oracle_sha()):
         return True
-    if os.environ.get('PT_ORACLE_KEY') != 'exe' and any(stored == make(x) for x in _legacy_oracle_shas()):
+    if os.environ.get('PT_ORACLE_KEY') != 'exe' and any(stored == make(x) for x in _older_shas()):
         open(keyfile, 'w').write(make(_oracle_sha()))
         return True
     return False
@@ -479,7 +497,7 @@ def _oracle_sha():
 
 def key_selftest():
     """Prove oracle_source_sha's rules (src4:) and the older forms' migration, on a temporary copy of the oracle's closure."""
-    global ORACLE_KEYS
+    global ORACLE_KEYS, CART_CACHE
     import json
     import tempfile
     _ABSENT = object()
@@ -584,6 +602,52 @@ def key_selftest():
                 print('PASS an unseen src2 key is refused')
             else:
                 print('FAIL an unseen src2 key is refused'); fails += 1
+            # A change of the oracle that moves its pictures alone (PICTURE_ONLY): the pair, an oracle before both.
+            saved_cache, saved_pairs, saved_env = CART_CACHE, dict(PICTURE_ONLY), os.environ.pop('PT_NOCACHE', None)
+            CART_CACHE, start = os.path.join(tmp, 'cart'), os.path.join(tmp, 'start.state')
+            os.makedirs(CART_CACHE, exist_ok=True)
+            with open(start, 'wb') as f:
+                f.write(b'a state')
+            before, third = 'src4:selftest-before', 'src4:selftest-third'
+            PICTURE_ONLY.clear()
+            PICTURE_ONLY[current] = before
+
+            def taken(what, sha):
+                """Is an entry of this kind made under oracle `sha` accepted now?"""
+                if what == 'state':
+                    with open(keyfile, 'w', encoding='utf-8', newline='') as f:
+                        f.write(make(sha))
+                    return key_fresh(keyfile, make)
+                old = _cart_key_under(what, start, [], '', sha)
+                with open(old, 'wb') as f:
+                    f.write(sha.encode())
+                now = _cart_key(what, start, [])
+                got = os.path.exists(now)
+                for p in (old, now):
+                    if os.path.exists(p):
+                        os.remove(p)
+                return got
+            try:
+                for what in ('state', 'timeline', 'tape', 'picture'):
+                    for who, sha, want in (('the oracle before', before, what != 'picture'), ('a third oracle', third, False)):
+                        got = taken(what, sha)
+                        say = "a %s of %s's is %s" % (what, who, 'accepted' if want else 'refused')
+                        if got == want:
+                            print('PASS ' + say)
+                        else:
+                            print('FAIL ' + say); fails += 1
+                PICTURE_ONLY.clear()
+                PICTURE_ONLY[third] = before
+                if not taken('state', before) and not taken('timeline', before):
+                    print("PASS another oracle's pair accepts nothing")
+                else:
+                    print("FAIL another oracle's pair accepts nothing"); fails += 1
+            finally:
+                CART_CACHE = saved_cache
+                PICTURE_ONLY.clear()
+                PICTURE_ONLY.update(saved_pairs)
+                if saved_env is not None:
+                    os.environ['PT_NOCACHE'] = saved_env
         finally:
             ORACLE_KEYS = saved_keys
             for key, saved in (('legacy', saved_legacy), ('src', saved_src)):
@@ -646,7 +710,7 @@ def keys_report(legs, migrate):
                 migratable = os.environ.get('PT_ORACLE_KEY') != 'exe'
                 if migratable:
                     if legacy_shas is None:
-                        legacy_shas = _legacy_oracle_shas()
+                        legacy_shas = _older_shas()
                     migratable = any(stored == key_of(legs, i, x) for x in legacy_shas)
                 if migratable:
                     if migrate:
@@ -925,7 +989,7 @@ _SHA = {}
 def _cart_key(kind, start, pad, extra=''):
     path = _cart_key_under(kind, start, pad, extra, None)
     if path and not os.path.exists(path) and os.environ.get('PT_ORACLE_KEY') != 'exe':
-        for legacy in _legacy_oracle_shas():              # an entry made under an earlier oracle hash: re-keyed once
+        for legacy in _older_shas(picture=kind == 'picture'):   # an entry made under an earlier oracle hash: re-keyed once
             old = _cart_key_under(kind, start, pad, extra, legacy)
             if old and os.path.exists(old):
                 try:

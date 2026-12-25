@@ -117,11 +117,16 @@
       ],
       "inputs": [],
       "expect": [
-        "playthrough key selftest: OK"
+        "playthrough key selftest: OK",
+        "PASS a state of the oracle before's is accepted",
+        "PASS a picture of the oracle before's is refused",
+        "PASS a state of a third oracle's is refused",
+        "PASS a picture of a third oracle's is refused",
+        "PASS another oracle's pair accepts nothing"
       ],
       "tier": "quick",
       "timeout_s": 120,
-      "notes": "THE ORACLE SOURCE KEY (tools/playthrough.py oracle_source_sha, form src4:; docs/TESTING.md, section on the oracle key): the key is the oracle closure text without comments and blank runs, and without its headers' declarations of names nothing else in the closure has (_drop_unused: prototypes on one line or more, extern variables, types of pointers to functions, CT_ macros) -- a port-only declaration in a header the oracle includes (src/scene.h, src/ct_vm.h, src/move.h) cannot change ct_oracle, so adding or removing one must not re-key every cached playthrough state (2026-12-22: a macro's value, an extern line and a two-line prototype did, and the route was being played again: 91 states came out byte-identical, from a byte-identical oracle); a declaration of a name the closure uses, a second one of it, a call, a macro a system header may read or a variable's definition does re-key. The older forms (src3: one-line prototypes dropped; src2: every prototype kept) are accepted once through _legacy_oracle_shas / key_fresh and rewritten, and an older key this clone saw under the current one migrates the same way, while an unseen one is refused. key-selftest proves each rule on a temporary copy of the closure and never touches the real tree or build/_playthrough_oracle_keys.json.",
+      "notes": "THE ORACLE SOURCE KEY (tools/playthrough.py oracle_source_sha, form src4:; docs/TESTING.md, section on the oracle key): the key is the oracle closure text without comments and blank runs, and without its headers' declarations of names nothing else in the closure has (_drop_unused: prototypes on one line or more, extern variables, types of pointers to functions, CT_ macros) -- a port-only declaration in a header the oracle includes (src/scene.h, src/ct_vm.h, src/move.h) cannot change ct_oracle, so adding or removing one must not re-key every cached playthrough state (2026-12-22: a macro's value, an extern line and a two-line prototype did, and the route was being played again: 91 states came out byte-identical, from a byte-identical oracle); a declaration of a name the closure uses, a second one of it, a call, a macro a system header may read or a variable's definition does re-key. The older forms (src3: one-line prototypes dropped; src2: every prototype kept) are accepted once through _legacy_oracle_shas / key_fresh and rewritten, and an older key this clone saw under the current one migrates the same way, while an unseen one is refused. key-selftest proves each rule on a temporary copy of the closure and never touches the real tree or build/_playthrough_oracle_keys.json. ==== 2026-12-25, PICTURE_ONLY: a change of the oracle that moves its pictures alone names the exact pair of keys; what was made under the key before is accepted where it holds no picture (states, timelines, tapes), its pictures are not, and no third oracle's entry is.",
       "mutations": [
         {
           "file": "tools/playthrough.py",
@@ -140,6 +145,18 @@
           "find": "        own = [oracle_source_sha_v3(), oracle_source_sha_v2()]\n",
           "replace": "        own = [oracle_source_sha_v2()]   # MUT: the src3 form forgotten\n",
           "why": "every state made before 2026-12-23 would be played again"
+        },
+        {
+          "file": "tools/playthrough.py",
+          "find": "_older_shas(picture=kind == 'picture')",
+          "replace": "_older_shas()",
+          "why": "the cache would hand back a picture photographed before the oracle's photo was repaired"
+        },
+        {
+          "file": "tools/playthrough.py",
+          "find": "PICTURE_ONLY.get(_oracle_sha())",
+          "replace": "next(iter(PICTURE_ONLY.values()), None)",
+          "why": "the pair is exact: under any other oracle it accepts nothing"
         }
       ]
     },
@@ -31043,14 +31060,83 @@
           "why": "the field draws entry 3's native picture after each of its NMIs"
         },
         {
-          "file": "src/field.c",
-          "find": "  if (fm->camSeeded) fieldSeedVramTilemaps(&fm->f);",
-          "replace": "  /* MUT */",
-          "why": "a seeded start builds the location's tilemaps into the VRAM image, which entry 3 reads"
+          "file": "src/field_scene.c",
+          "find": "  memcpy(g_stagePic.p.vram, g_fieldVram, sizeof g_stagePic.p.vram);",
+          "replace": "  /* MUT: the stage opens on an empty VRAM */",
+          "why": "entry 3 draws with the field's VRAM: the location's tiles, BG1's rows and BG2's maps are what its picture is made of"
         }
       ],
       "note_pass": "the story's panorama as the port plays it: the native picture drawn from the field's VRAM, every pixel of the cartridge's picture f205",
-      "notes": "A RATCHET. The port plays the story drive (scene 107 from ff23_story_f18) and presents frame 200; the cartridge's frame that matches is f205: P+2 and 3 frames more -- the FF 23 call comes 3 frames early because the seed (ff23_story_f18) was captured inside the location load's ramp C0/2848 ($0119 = 01 rising to 04 by C0:284F on the cartridge), which a seeded start does not resume, so the op's own fade (C0/3FBB) starts from 01 instead of 04: an artefact of this seed, not of a played load. (The opening itself is the cartridge's 18 frames since 2026-10-17: seqOpeningHold, the jump's vblank wait $31B0 priced; before it the stage ran 6 frames early.) The 730 pixels left are the water's and the city's colours: palette records 2-11, the field's own colour cycles FD/E39C keeps running, one step behind the cartridge's in the port from the first frame (sequence_table.md sec. 14, OPEN). The picture's own code is exact NMI for NMI (entry3-picture-native-vs-oracle). ==== 2026-10-22, RE-PINNED (the cartridge's frame only; the count is the same 56614): ff23_story_f18 is now made by a recipe from today's rule's attract hand-off (tools/fixtures/lategame.json). On it the cartridge's FF 23 opening is 17 frames, not the old capture's 18 (its vblank wait $31B0 reached at v224 h898 instead of h1356: entry3-picture-native-vs-oracle's note), so the frame that matches the port's f200 is f204 (f203 37525, f205 38181, f206 45938 identical); the port's opening keeps the formula's 18 -- a one-frame edge of the CPU-timing class, the same 56614 pixels. RE-PINNED 2026-10-29 (the cartridge's frame only; the count is the same 56614): the port's opening of the story's FF 23 is the cartridge's 17 frames now (field.c seqOpeningHold priced from C0/0B5D's phase 0, the story's setup 113324 in place), so the port's f200 is the cartridge's f205 (f204 now 45940 / f206 lower): the one-frame edge above is closed. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== 2026-12-24, NO LONGER A RATCHET (56614 -> 57344 of 57344; the port's f200 -> f204): both residuals above were the seed's. ff23_story_f18 is cut inside C0/2848's ramp and the check now says so (CT_SEED_LOADFADE=1): the port raises `$0119` 02, 03, 04 on f0-f2 as the cartridge, FF 23's own fade starts from 04 (0 on f7 on both), and the colour cycles FD/E39C -- one step behind only because the seed skipped the ramp's frames -- are the cartridge's. Against the cartridge's f205: port f202 46242, f203 38160, f204 57344, f205 37213 of 57344. The whole span f9-f1012 at that lag: 1003 of 1004 pictures (disasm/notes/sequence_table.md sec. 14)."
+      "notes": "A RATCHET. The port plays the story drive (scene 107 from ff23_story_f18) and presents frame 200; the cartridge's frame that matches is f205: P+2 and 3 frames more -- the FF 23 call comes 3 frames early because the seed (ff23_story_f18) was captured inside the location load's ramp C0/2848 ($0119 = 01 rising to 04 by C0:284F on the cartridge), which a seeded start does not resume, so the op's own fade (C0/3FBB) starts from 01 instead of 04: an artefact of this seed, not of a played load. (The opening itself is the cartridge's 18 frames since 2026-10-17: seqOpeningHold, the jump's vblank wait $31B0 priced; before it the stage ran 6 frames early.) The 730 pixels left are the water's and the city's colours: palette records 2-11, the field's own colour cycles FD/E39C keeps running, one step behind the cartridge's in the port from the first frame (sequence_table.md sec. 14, OPEN). The picture's own code is exact NMI for NMI (entry3-picture-native-vs-oracle). ==== 2026-10-22, RE-PINNED (the cartridge's frame only; the count is the same 56614): ff23_story_f18 is now made by a recipe from today's rule's attract hand-off (tools/fixtures/lategame.json). On it the cartridge's FF 23 opening is 17 frames, not the old capture's 18 (its vblank wait $31B0 reached at v224 h898 instead of h1356: entry3-picture-native-vs-oracle's note), so the frame that matches the port's f200 is f204 (f203 37525, f205 38181, f206 45938 identical); the port's opening keeps the formula's 18 -- a one-frame edge of the CPU-timing class, the same 56614 pixels. RE-PINNED 2026-10-29 (the cartridge's frame only; the count is the same 56614): the port's opening of the story's FF 23 is the cartridge's 17 frames now (field.c seqOpeningHold priced from C0/0B5D's phase 0, the story's setup 113324 in place), so the port's f200 is the cartridge's f205 (f204 now 45940 / f206 lower): the one-frame edge above is closed. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== 2026-12-24, NO LONGER A RATCHET (56614 -> 57344 of 57344; the port's f200 -> f204): both residuals above were the seed's. ff23_story_f18 is cut inside C0/2848's ramp and the check now says so (CT_SEED_LOADFADE=1): the port raises `$0119` 02, 03, 04 on f0-f2 as the cartridge, FF 23's own fade starts from 04 (0 on f7 on both), and the colour cycles FD/E39C -- one step behind only because the seed skipped the ramp's frames -- are the cartridge's. Against the cartridge's f205: port f202 46242, f203 38160, f204 57344, f205 37213 of 57344. The whole span f9-f1012 at that lag: 1003 of 1004 pictures (disasm/notes/sequence_table.md sec. 14). ==== 2026-12-25, MUTATION [1] REPLACED: it dropped the seed's own tilemap build (field.c, fieldSeedVramTilemaps) and survived, before CT_SEED_LOADFADE too. The check names the state (CT_AUDIO_SEEDSTATE, CT_SEED_VRAM), and the state's whole VRAM goes into the field's image, those tilemaps included: at the stage's opening the image is the same 65,536 bytes with and without the build. The build only counts for a WRAM image started with no state. The new fault is on what the check measures, the handing of the image to the stage."
+    },
+    {
+      "name": "entry3-story-end-and-world-1f6-vs-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/frame_region_cmp.py",
+        "saves/blackbird_re/ff23_story_f18.state",
+        "608",
+        "607",
+        "0",
+        "0",
+        "256",
+        "224",
+        "saves/blackbird_re/ff23_story_f18.state",
+        "701",
+        "700",
+        "0",
+        "0",
+        "256",
+        "224",
+        "--",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "107",
+        "--loadwram",
+        "saves/blackbird_re/ff23_story_f18.lakewram",
+        "--walkscript",
+        "n:1200"
+      ],
+      "env": {
+        "CT_ORACLE_LOGICAL": "1",
+        "CT_AUDIO_LOCKSTEP": "1",
+        "CT_AUDIO_SEEDSTATE": "saves/blackbird_re/ff23_story_f18.state",
+        "CT_SEED_VRAM": "saves/blackbird_re/ff23_story_f18.state",
+        "CT_SEED_LOADFADE": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/blackbird_re/ff23_story_f18.state",
+        "saves/blackbird_re/ff23_story_f18.lakewram",
+        "tools/frame_region_cmp.py"
+      ],
+      "expect": [
+        "frame-region-cmp: port f607 vs oracle f608 box (0,0)-(256,224) -> 57344 / 57344 identical",
+        "frame-region-cmp: port f700 vs oracle f701 box (0,0)-(256,224) -> 57344 / 57344 identical"
+      ],
+      "pin": [
+        "^frame-region-cmp: "
+      ],
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/world_vehicle.c",
+          "find": "    owFarLzTo(ram, 0x7F, 0x9000, 0xFDF0, 0x0009);",
+          "replace": "    (void)0;   /* MUT */",
+          "why": "1F6's `34 5A 7B` (C2/7B5A) decompresses its picture data into $7F:9000"
+        },
+        {
+          "file": "snes/snes_other.c",
+          "find": "  bool midPicture = !snes->inVblank && !ppu->frameInterlace;",
+          "replace": "  bool midPicture = false;   /* MUT */",
+          "why": "the harness's call 608 stops at line 134 of the next picture: without this the photograph is that picture's top over f607's bottom"
+        }
+      ],
+      "note_pass": "after the story's panorama: the picture on the frame it ENDs (black on both) and the Epoch's world 1F6 once it is up, every pixel the cartridge's",
+      "notes": "Two pictures of one run (the same drive as entry3-story-picture-in-the-port-vs-oracle, the port one frame ahead in number). f608: the END, `$2100 = 80` at $7E:3035 on line 228 of the frame before, black from there on. Until 2026-12-25 the oracle's photograph had 12,818 lit pixels on lines 133-223: the harness's, not the cartridge's (sequence_table.md sec. 14). f701: world 1F6 lit, with the picture data C2/7B5A decompresses. The whole span f9-f1012 was compared by hand at this lag: 1004 of 1004."
     },
     {
       "name": "entry4-picture-native-vs-oracle",
@@ -34506,6 +34592,7 @@
         "Chrono_Trigger_USA_SNES.sfc",
         "tools/hdart_check.py",
         "tools/port_ab.py",
+        "saves/attract_zombor_pre.lakewram",
         "saves/battle_re/forest_pre_wrapped.lakewram"
       ],
       "expect": [
@@ -52505,12 +52592,6 @@
           "why": "without the native stage the port held on `FF 23` for good: after the Blackbird the Epoch's world never came"
         },
         {
-          "file": "src/world_vehicle.c",
-          "find": "    owFarLzTo(ram, 0x7F, 0x9000, 0xFDF0, 0x0009);",
-          "replace": "    (void)0;   /* MUT */",
-          "why": "1F6's `34 5A 7B` (C2/7B5A) decompresses its picture data into $7F:9000"
-        },
-        {
           "file": "src/field_sound.c",
           "find": "(int)((c + 204 + 122) / 357368) + 1, 1);",
           "replace": "(int)((c + 204 + 122) / 357368), 1);   /* MUT */",
@@ -52518,7 +52599,7 @@
         }
       ],
       "note_pass": "after the Blackbird the story's panorama (`FF 23`, scene 107's story arm) plays through in the port: loc 1F6 staged, the native entry-3 stage to its END, the reboot into the Epoch's world 1F6 (its natives C2/7B5A / 7B9F) and on to 1DD -- the cartridge's path",
-      "notes": "Roadmap G1a item 1. The cartridge from the same state (saves/blackbird_re/ff23_story_f18: the attract's hand-off at loc 06B with the story's two bytes, $7F0057 bit 2 clear and the storyline D3): 1F6 f3, `FF 23` f8, the END f583, 1DD f1011. A real capture at the Blackbird would grade the context too (the song, the party). | 2026-10-17 RE-PINNED (frames only, -1; the values unchanged): a native stage's END now reboots in the frame of the NMI that ENDed, as the cartridge (field.c, after the frame's picture: $7E:0000 = 1 and C0/0000 in the same frame), one host frame less than before. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): 1DD f1010 -> f1007 -- world 6's load 40 -> 37 black frames, the cartridge's stretch (NMI off f608 -> on f645, 13,040,138 cycles against the port's 13,040,576); this uncovers the port's 3 frames early at FF 23's opening (f5 against the cartridge's f8, END f605 against f608), which the long world load had hidden. | 2026-10-29 RE-PINNED (frames only, -1; the values unchanged): the opening is the cartridge's now -- 17 black frames, not 18. Measured on the rule's cartridge (--cputrace CPUTRACE_BEAM from ff23_handoff_f25): C3:0000 -> $7E:3010 6,074,428 cycles, ending at v 224 h 898, 7E:3013 17 frames after the jump, its first regular NMI (C3/08B3) at J+18. The port held 18: the story arm's setup was a --callrom figure (120000; in place 113324, $7E:671F -> $7E:300D) and seqOpeningHold started the stretch at the jump's 4449 into its vblank where the rule's phase hold starts it at C0/0B5D (326 short of C3:0000's frame; field.c). Now the first stage frame is J+18 and the END J+599 (f603; the cartridge's 7E:303B f607 with its J f8 -- this fixture starts mid-ramp, so the port's J is f4), 1DD f1006 (the cartridge's f1010, the same 4 apart). ==== MUTATION [2] RE-TARGETED 2026-11-03 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] FILE MOVED 2026-12-15 (D8, world.c's split): src/world.c -> src/world_vehicle.c; the same edit. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== RE-PINNED 2026-12-24 (frames only, +4; the values unchanged), the cartridge beside it: the seed is cut inside C0/2848's ramp and the check says so now (CT_SEED_LOADFADE=1). ct.exe --monitor from the same state, against the port's log: `$0119` 02 03 04 on f0-f2 and 03 02 01 00 on f4-f7 on both, 1F6 f3 on both, 1DD f1010 on both (the f1011 above was the fixture of before 2026-10-22). `opening at f9`: the cartridge stores $0384 at C3/0038 on f8; the port opens the stage at the head of the next field frame, f9, and counts its 17 black frames from the jump. It is that log's label, not a frame of play: every picture f9-f1012 but one is the cartridge's at port -1 (sequence_table.md sec. 14)."
+      "notes": "Roadmap G1a item 1. The cartridge from the same state (saves/blackbird_re/ff23_story_f18: the attract's hand-off at loc 06B with the story's two bytes, $7F0057 bit 2 clear and the storyline D3): 1F6 f3, `FF 23` f8, the END f583, 1DD f1011. A real capture at the Blackbird would grade the context too (the song, the party). | 2026-10-17 RE-PINNED (frames only, -1; the values unchanged): a native stage's END now reboots in the frame of the NMI that ENDed, as the cartridge (field.c, after the frame's picture: $7E:0000 = 1 and C0/0000 in the same frame), one host frame less than before. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): 1DD f1010 -> f1007 -- world 6's load 40 -> 37 black frames, the cartridge's stretch (NMI off f608 -> on f645, 13,040,138 cycles against the port's 13,040,576); this uncovers the port's 3 frames early at FF 23's opening (f5 against the cartridge's f8, END f605 against f608), which the long world load had hidden. | 2026-10-29 RE-PINNED (frames only, -1; the values unchanged): the opening is the cartridge's now -- 17 black frames, not 18. Measured on the rule's cartridge (--cputrace CPUTRACE_BEAM from ff23_handoff_f25): C3:0000 -> $7E:3010 6,074,428 cycles, ending at v 224 h 898, 7E:3013 17 frames after the jump, its first regular NMI (C3/08B3) at J+18. The port held 18: the story arm's setup was a --callrom figure (120000; in place 113324, $7E:671F -> $7E:300D) and seqOpeningHold started the stretch at the jump's 4449 into its vblank where the rule's phase hold starts it at C0/0B5D (326 short of C3:0000's frame; field.c). Now the first stage frame is J+18 and the END J+599 (f603; the cartridge's 7E:303B f607 with its J f8 -- this fixture starts mid-ramp, so the port's J is f4), 1DD f1006 (the cartridge's f1010, the same 4 apart). ==== MUTATION [2] RE-TARGETED 2026-11-03 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] FILE MOVED 2026-12-15 (D8, world.c's split): src/world.c -> src/world_vehicle.c; the same edit. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== RE-PINNED 2026-12-24 (frames only, +4; the values unchanged), the cartridge beside it: the seed is cut inside C0/2848's ramp and the check says so now (CT_SEED_LOADFADE=1). ct.exe --monitor from the same state, against the port's log: `$0119` 02 03 04 on f0-f2 and 03 02 01 00 on f4-f7 on both, 1F6 f3 on both, 1DD f1010 on both (the f1011 above was the fixture of before 2026-10-22). `opening at f9`: the cartridge stores $0384 at C3/0038 on f8; the port opens the stage at the head of the next field frame, f9, and counts its 17 black frames from the jump. It is that log's label, not a frame of play: every picture f9-f1012 but one is the cartridge's at port -1 (sequence_table.md sec. 14). ==== 2026-12-25, MUTATION [1] MOVED to entry3-story-end-and-world-1f6-vs-cartridge: C2/7B5A's packet is only pixels (8,402 of them from f655), and this check reads the log, not the picture, so the fault survived."
     },
     {
       "name": "tyranno-ff24-chain-plays-through-in-the-port",
@@ -61004,7 +61085,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 850 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 851 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -61026,7 +61107,7 @@
         "tools/playthrough.py"
       ],
       "expect": [
-        "seed-fade: 63 seed file(s) read, 2 inside the load's ramp, 18 check(s) start the port from them and say so, 0 do not; 1 not judged"
+        "seed-fade: 63 seed file(s) read, 2 inside the load's ramp, 19 check(s) start the port from them and say so, 0 do not; 1 not judged"
       ],
       "pin": [
         "^seed-fade: "
