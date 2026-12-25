@@ -204,6 +204,13 @@ recipe's state (`tools/fixtures.py make all`, or `make <path>` for one), a publi
 battery save (`tools/fetch_saves.py`), or one of the owner's captures that no recipe
 makes yet — so a state anyone can make does not read like a file only one machine has.
 
+A state of the playthrough's route (`saves/playthrough/<leg>.state`) is no declared input: most tools make the ones they
+lack (`playthrough.py` `ensure_states`). A tool that only opens one goes through `need_state` / `peek_wram`, which stops the
+run with `route state <path> does not exist: SKIP`; `regress.py` reads that line and reports a **SKIP** with the path, only
+when the run had graded nothing before it: with a result already printed it is a FAIL. In a `cmp` of several legs the leg
+without its state is `NOT GRADED`, counts as not SAME and fails the check, so it hides no other leg's verdict. A state
+that is there but that `ct.exe --peek` cannot load is a FAIL, with what `ct.exe` printed.
+
 **An oracle state a tool makes belongs to the oracle that made it.** A tool that saves
 its own state (`PEEK_SAVE=… ct.exe --peek …`) makes it on every run when that is cheap
 (owwin_step_cmp, wipe_step_cmp, reload_cost_cmp, naming_cmp's boot drives: under 5 s), or
@@ -3626,6 +3633,14 @@ oracle from the shapes; a generator that gains a table without `python tools/gen
 platform while a developer's tree, which has the real files, never notices (5ebf30b's `ctMenuChromeExchTM`, PR #2). A
 FAIL is fixed by `python tools/gen/shapes.py make` and committing `tools/gen/shapes/`, never by re-pinning. It SKIPs in a
 tree with no generated files.
+
+### setup-screen-says-the-data-is-another-versions (`python tools/setup_old_data_cmp.py`)
+
+The setup screen on data folders the check makes itself, at the window's smallest size, with a stand-in for the setup: another
+version's data (with and without the ROM) gives the reason and says that the save is not touched; no data, a container cut short,
+a file that is none, and data a failed setup had already made new give none. It opens the screen by CT_LAUNCHER_SHOT, so it does
+not grade that the screen opens by itself. Its lines are words, not measures: a re-pin is right only when the screen's pages change.
+docs/ROM.md, "The player's start".
 
 ### battle-message-window-typed-boxes-sequence-vs-cartridge / battle-message-window-reward-line-sequence-vs-cartridge (`python tools/battle_msg_window_cmp.py typed-boxes | reward-line-comes-and-goes`)
 

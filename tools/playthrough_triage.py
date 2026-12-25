@@ -41,9 +41,7 @@ REGIONS = [('story', 0x10000, 0x10200), ('items', 0x2400, 0x2600), ('stats', 0x2
 def wram_of(state, tmp):
     """A state's WRAM through a peek of 0 frames, in the leg's own scratch (P.wram_of's is shared: threads, a running cmp)."""
     os.makedirs(tmp, exist_ok=True)
-    raw = os.path.join(tmp, 'w_%s.raw' % os.path.basename(state))
-    subprocess.run([P.CT, '--peek', state, raw, '--btnscript', '0:0'], cwd=P.ROOT, env=P.RULE, capture_output=True)
-    return open(raw + '.wram', 'rb').read()
+    return P.peek_wram(state, os.path.join(tmp, 'w_%s.raw' % os.path.basename(state)))
 
 
 def lead_tile(w):
@@ -77,10 +75,7 @@ def oracle_at(lg, start, tmp, f):
         if n >= f:
             break
         pad.append((b, min(k, f - n))); n += min(k, f - n)
-    raw = os.path.join(tmp, 'orc_f%d.raw' % f)
-    subprocess.run([P.CT, '--peek', start, raw, '--frames', str(f), '--btnscript', P.btnscript(pad) or '0:0'],
-                   cwd=P.ROOT, env=P.RULE, capture_output=True)
-    return open(raw + '.wram', 'rb').read()
+    return P.peek_wram(start, os.path.join(tmp, 'orc_f%d.raw' % f), P.btnscript(pad) or '0:0', f)
 
 
 def first_divergence(lg, start, tmp, before=0):

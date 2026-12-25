@@ -653,8 +653,7 @@ static void owObjsDecode(CtFrameObjs* fo, const World* w, uint8_t obsel, const C
     }
   }
 }
-CtFrameWorldObjs g_owFrameObjs;            // the frame's sprite part (owFrameObjsFill), what the OBJ lines read
-int g_owPlacardDx, g_owPlacardDy, g_owPlacardN, g_owPlacardName[8];
+static int g_owPlacardDx, g_owPlacardDy, g_owPlacardN, g_owPlacardName[8];
 // The era placard's pieces (a mod: the widescreen / the taller picture move them), told by their place and name.
 static int owPlacardAt(int y, int tile) {
   if ((!g_owPlacardDx && !g_owPlacardDy) || y < 184 || y > 200) return 0;
@@ -662,7 +661,7 @@ static int owPlacardAt(int y, int tile) {
   return 0;
 }
 // The world's sprite part, once a frame: after the pass and the placard's search, before the first compose.
-void owFrameObjsFill(CtFrameWorldObjs* fo, const World* w, const CtFramePalette* fp) {
+static void owFrameObjsFill(CtFrameWorldObjs* fo, const World* w, const CtFramePalette* fp) {
   _Static_assert(CT_FRAME_FREE_MAX >= CT_OW_WIDE_MAX, "the part holds every piece of the build");
   owObjsDecode(&fo->o, w, OW_OBSEL, fp);
   fo->placardDx = g_owPlacardDx; fo->placardDy = g_owPlacardDy;
@@ -701,7 +700,6 @@ int owWin1Line(const uint8_t* wram, int en, int wh0, int wh1, int line, int* l, 
   *l = wh0; *r = wram[p & 0xFFFF];
   return 1;
 }
-int g_owWide;
 
 // An indirect HDMA channel's value on a line (C2/7C56 / 7C97's wave on BG2): the channel of `en` whose B-bus target is
 // `bbad`, its table walked from the frame's top (`n ptr` records; 81..FF = n - 80 lines, one unit a line). Screen row
@@ -745,9 +743,8 @@ static inline const uint8_t* owZp(const uint8_t* wr) { return g_owZpHave ? g_owZ
 // The frame's line records (frame.h CtFrameLines), what every reader of the overworld's picture reads: the registers
 // as the NMI pushed them (owZp's direct page, CtWorldNmiLatch's HDMAEN / WH0 / WH1) and each table line's HDMA words,
 // window 1's edges and BG3's H, decoded from the WRAM as the world's pass left it. Filled once a frame, after the pass
-// and before the first compose (field_worldloop.c; the boat shot's compose in field_setup.c).
-CtFrameLines g_owFrameLines;
-void owFrameLinesFill(CtFrameLines* fl, const World* w) {
+// and before the first compose (owFrameFill).
+static void owFrameLinesFill(CtFrameLines* fl, const World* w) {
   memset(fl, 0, sizeof *fl);
   CtWorldNmiLatch(&fl->hdmaen, &fl->wh0, &fl->wh1);
   const uint8_t* wr = w->wram, *zp = owZp(wr);
@@ -786,11 +783,10 @@ void owFrameLinesFill(CtFrameLines* fl, const World* w) {
 // The frame's map part (frame.h CtFrameWorldMap), once a frame after the pass and before the first compose: the scroll the
 // NMI latched, the tilemaps the streamer keeps, and the tiles' pixels -- BG1 / BG2 4bpp from VRAM byte $4000, BG3 2bpp from
 // byte $E000 (its address wraps at 64 KB) with its 64x32 tilemap at byte $F000, two 32-wide screens.
-CtFrameWorldMap g_owFrameMap;
-void owFrameMapFill(CtFrameWorldMap* mp, const World* w) {
+static void owFrameMapFill(CtFrameWorldMap* mp, const World* w, int wide) {
   const CtWorldCam* cs = owPicCam(w);
   mp->bg1h = cs->bg1h; mp->bg1v = cs->bg1v; mp->bg2h = cs->bg2h; mp->bg2v = cs->bg2v; mp->bg3h = cs->bg3h; mp->bg3v = cs->bg3v;
-  mp->haveBg3 = w->haveBg3; mp->wide = g_owWide;
+  mp->haveBg3 = w->haveBg3; mp->wide = wide;
   for (int bg = 0; bg < 2; bg++)
     for (int r = 0; r < 32; r++) for (int c = 0; c < 64; c++) mp->cell[bg][r * 64 + c] = CtWorldStreamChip(&w->stm, bg, c * 8, r * 8);
   for (int t = 0; t < 1024; t++)
@@ -812,10 +808,58 @@ void owFrameMapFill(CtFrameWorldMap* mp, const World* w) {
 }
 // The mode-7 screens' part (the time gauge, the world map): the plane's 128x128 cells and 256 tiles (VRAM words, the cell
 // in the low byte and the pixel in the high one), and the screen's own sprites under its OBSEL.
-CtFrameWorldM7 g_owFrameM7;
-void owFrameM7Fill(CtFrameWorldM7* m7, const World* w, int gauge, const CtFramePalette* fp) {
+static void owFrameM7Fill(CtFrameWorldM7* m7, const World* w, int gauge, const CtFramePalette* fp) {
   for (int i = 0; i < 128 * 128; i++) { m7->cell[i] = w->vram[i * 2]; m7->px[i >> 6][i & 63] = w->vram[i * 2 + 1]; }
   owObjsDecode(&m7->objs.o, w, gauge ? OW_OBSEL_GAUGE : OW_OBSEL_MAP, fp);
+}
+// The era placard's pieces: the descriptor its own script parked on, and how far the picture's shape moves them (a mod:
+// it keeps its place against the picture's left and bottom edges).
+static void owPlacardFind(const World* w, int W, int H) {
+  g_owPlacardDx = 0; g_owPlacardDy = 0; g_owPlacardN = 0;
+  if ((W <= CAMW && H <= CAMH) || !w->wram) return;
+  for (int b = OWOBJ_BASE; b < OWOBJ_END && !g_owPlacardN; b += OWOBJ_STRIDE) {
+    const uint8_t* B = w->wram + b;
+    if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM || B[OWOBJ_ATTR] != 0x31 || B[OWOBJ_ANIMBK] != 0xC3) continue;
+    if (CtWorldAnimIdForPtr(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8), 0x75, 0x7B) < 0) continue;
+    int dx, dy, nm, fl, n = CtWorldAnimPiece(B, 0, &dx, &dy, &nm, &fl);
+    for (int q = 0; q < n && q < 8; q++) { CtWorldAnimPiece(B, q, &dx, &dy, &nm, &fl); g_owPlacardName[g_owPlacardN++] = nm; }
+    g_owPlacardDx = -(W - CAMW) / 2;
+    g_owPlacardDy = H - CAMH - (H - CAMH) / 2;   // (the bottom band's lines)
+  }
+}
+// One of the mods' views: W columns with the 256 in the middle, the picture moved `shift` lines down the map, its cells
+// built round the frame's camera moved with it.
+static void owViewFill(CtFrameWorld* fr, const World* w, int v, int shift, const uint8_t* const ext[2]) {
+  _Static_assert(CT_WORLD_WIDE_COLS == CT_WORLD_VIEW_W, "the frame's wide cells are the build's");
+  CtFrameWorldView vw = ctFrameWorldViewSnes(&fr->map);
+  static CtWorldStream stm;
+  CtWorldCam c2 = *owPicCam(w); c2.bg1v = (uint16_t)(c2.bg1v + shift); c2.bg2v = (uint16_t)(c2.bg2v + shift);
+  memset(&stm, 0, sizeof stm); stm.ext[0] = ext[0]; stm.ext[1] = ext[1];
+  CtWorldTilemapViewInto(&stm, w->wram, &c2, fr->wideCell[v - 1]);
+  if (stm.view) { vw.cell[0] = stm.view[0]; vw.cell[1] = stm.view[1]; vw.cols = CT_WORLD_VIEW_W; }
+  vw.W = fr->W; vw.X0 = (fr->W - CAMW) / 2; vw.y0 = shift; vw.band = v != CT_WORLD_VIEW_WIDE;
+  fr->view[v] = vw;
+}
+// The overworld's frame (frame.h CtFrameWorld): once a frame, after the world's pass and before the first compose.
+CtFrameWorld g_owFrame;
+void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, const OwFrameAsk* ask) {
+  fr->pal = &g_owFramePalette; fr->win = win; fr->level = ask->level;
+  owFrameLinesFill(&fr->lines, w);
+  const int mode7 = (fr->lines.bgmode & 7) == 7;
+  fr->kind = ask->scripted && fr->lines.on && mode7 ? CT_WORLD_MAP : ask->kind;   // ($1E = 07 by a script: world 0's defeat scene)
+  fr->W = ask->W; fr->H = mode7 ? CAMH : ask->H;       // (no lines past the 224 under a mode-7 picture)
+  owFrameMapFill(&fr->map, w, fr->W > CAMW);
+  owPlacardFind(w, fr->W, fr->H);
+  owFrameObjsFill(&fr->objs, w, fr->pal);
+  fr->view[CT_WORLD_VIEW_SNES] = ctFrameWorldViewSnes(&fr->map);
+  const uint8_t* ext[2] = { NULL, NULL };
+  if (ask->ext && fr->W > CAMW) owExtGrids(w, ext);    // (past 1999's patch: another era's map, a mod)
+  if (fr->W > CAMW) owViewFill(fr, w, CT_WORLD_VIEW_WIDE, 0, ext);
+  if (fr->H > CAMH) {
+    const int top = (fr->H - CAMH) / 2;
+    owViewFill(fr, w, CT_WORLD_VIEW_TOP, -top, ext); owViewFill(fr, w, CT_WORLD_VIEW_BOTTOM, fr->H - CAMH - top, ext);
+  }
+  if (fr->kind == CT_WORLD_GAUGE || fr->kind == CT_WORLD_MAP) owFrameM7Fill(&fr->m7, w, fr->kind == CT_WORLD_GAUGE, fr->pal);
 }
 // Bank C2's NMI on after an NMI-off stretch (`LDA #81 / STA $4200`, then C2/046E's wait for `$4B`): C cycles cross
 // floor(C / F) vblanks, and the NMI comes a frame earlier when the stretch ends inside the vblank it last crossed
