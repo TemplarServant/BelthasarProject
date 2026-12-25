@@ -451,6 +451,56 @@ each were laid against the cartridge's, before the rule and with it, at the best
 port's, at -1 up to a room change and at -2 after it. The offset moves in the ~50 black frames of that load: load clock.
 That covers each leg's end: a firing in the middle of a leg shows there only if its effect lasts that long.
 
+**The port's own clock, the returns on 211-224 (2026-12-25).** Over the 92 legs that had a start state, 17,272 JSLs of every
+engine, 47 come back on lines 211-224, and six of those belong to a field script's op. Each was laid against the cartridge's
+`$051D` (`--peek`, PEEK_WRITEWATCH=051D:1), frame by frame for 400 frames from the op, with the test and with it switched off
+(`$051D` of the port less the cartridge's, after the return):
+
+| leg | op, the port's frame | the port's return | with the test | without it |
+|---|---|---|---|---|
+| 22 | `10 16`, f10437 | line 220, 35 vblanks | 0 | +1 |
+| 60 | `10 37`, f5379 | line 212, 18 | 0 | -1 |
+| 61 | `10 0C`, f14304 | line 218, 1 | 0 | -1 |
+| 67 | `10 10`, f33591 | line 212, 19 | 0 | -1 |
+| 82 | `10 46`, f518 | line 219, 41 | 0 | -1 |
+| 82 | `10 46`, f28918 | line 211, 18 | **+1** | (enters the op 1 behind: the leg's first song) |
+
+Leg 60's first song in 1,656 frames of both builds (f5370-f7025): three bytes of the 128 KB differ, `$051D`, `$05B1` and
+`$05B6`, the tile animation's own -- no roll, position or script. Leg 89's `10 48` (f359) comes back on line 228 on the port's
+clock, outside the range: 0 with the test and without it. Leg 92's two (`18 FF`, f29754 and f103123) are a location load's own
+posts, not a pass of the runner: the test does not see them, and `$051D` is the cartridge's.
+
+*Known wrong, left as it is: leg 82's f28918.* The port's last store is 180 APU cycles behind the cartridge's (under three
+lines, after 18 frames), which puts its return on line 211 where the cartridge's is just above it: the test fires and the
+cartridge's IRQ found the flip made. The two torches of the room stand one step ahead: at the constant offset of -2, 51 of 92
+pictures are identical and the rest differ by at most 135 pixels, all in the two flames in the picture looked at. The pace of
+an upload to a few lines is timing the port does not reproduce (CLAUDE.md); on the cartridge's clock the leg's end is identical (above).
+
+*`--hookpc` is no measure of a leg:* it steps the machine on another timeline than the leg's `--peek`, so the lines it gave for
+these returns were not the leg's.
+
+**OPEN: leg 60's second `10 37` (loc 071, the port's f6409), the case of sec. 11.** Both sides begin it in step (4 APU cycles
+apart at the first store), then the port loses about 170 APU cycles a frame, is 3,169 behind at the last store and comes back
+on line 246, one frame after the cartridge; `$051D` stands 1 ahead from there, with the line-211 test or without it. The same
+song in loc 1D0 (f5379) ends 30 behind. The room's HDMA, priced at the field's mean, is the suspect, not a finding. The pace of
+an upload is not reproduced, so nothing was changed.
+
+**OPEN, read in the code and not measured:**
+
+1. *A JSL that comes back on 211-224 without crossing a vblank.* The runner's loop clears `sndPosted` before the test reads it,
+   so only a resume (`sndResuming`) counts. Such a JSL would spend some 240 lines in C7 from the top of the frame; not looked
+   for. Whoever closes this must first settle the line the test reads: a command that never touches the ports (`$1E05` bit 7
+   clear, or one C7's dispatch drops) leaves CtAudioService early with no frames while `lastEndLine` still holds the PREVIOUS
+   JSL's line, and fieldSoundPostVm hands that back as this one's. Harmless while only a resume counts; with same-frame returns
+   counted, a song that came back on 211-224 would fire the test again on a later pass.
+2. *The battle return's post.* The chain C0/0304 posts too (C0/0330's C0/595C) and its segments flip `$0153` like a pass, but
+   the test is made in CtSceneTick alone.
+
+Builds: the 92 legs ran on 3bccb076 (sha256 6ee6d77ce38f45dd19671103790979e09c386d956402946c4aa206a2b48e44e8); the `$051D`
+columns on e052f39 with a switch for the test and the traces (measurement only, not kept; leg 60's
+bytes 53e0ef19a12ac2952e14cb1cde4affaea0757739715fe76a6ff4cd41eed97469, the rest
+bd8234b87bc33a27f1d59286149485af55392156c04f267d344f919e677b63f9).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference
