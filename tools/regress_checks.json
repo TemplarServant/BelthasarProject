@@ -8181,8 +8181,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "  d[0x6E] = (uint8_t)(((byte1 >> 2) & 0x10) | 0x20);                 // both tails: prio from byte1",
-          "replace": "  d[0x6E] = (uint8_t)((byte1 >> 2) & 0x10);  /* MUT: the prio-2 base bit dropped */",
+          "find": "  ram[FR_PROBE_CELL_PRIO] = (uint8_t)(((byte1 >> 2) & 0x10) | 0x20); // both tails: prio from byte1",
+          "replace": "  ram[FR_PROBE_CELL_PRIO] = (uint8_t)((byte1 >> 2) & 0x10);  /* MUT: the prio-2 base bit dropped */",
           "why": "Both tails of C0/9AD3 (9B41 / 9B62) build the OBJ priority $1D6E as the byte-1 prio bit OR $20; without the $20 base every decode's $1D6E reads $00/$10 where the oracle's reads $20/$30."
         }
       ]
@@ -8262,8 +8262,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "  if (CtCollisionZGate(ram)) { wr16(d, 0x2E, 0); wr16(d, 0x30, 0); return; }  // 9C96 SOLID -> STZ $2E/$30",
-          "replace": "  if (!CtCollisionZGate(ram)) { wr16(d, 0x2E, 0); wr16(d, 0x30, 0); return; }  /* MUT: the z-gate carry read inverted */",
+          "find": "  if (CtCollisionZGate(ram)) { wr16(ram, FR_LEAD_VEL_REQ_X, 0); wr16(ram, FR_LEAD_VEL_REQ_Y, 0); return; } // 9C96 SOLID -> STZ $2E/$30",
+          "replace": "  if (!CtCollisionZGate(ram)) { wr16(ram, FR_LEAD_VEL_REQ_X, 0); wr16(ram, FR_LEAD_VEL_REQ_Y, 0); return; }  /* MUT: the z-gate carry read inverted */",
           "why": "C0/9C37 returns carry SET for SOLID and C0/9C96 zeroes the velocity accumulators only then; reading the carry inverted wall-stops every walkable commit, so $1D2E/$1D30 read 00 where the oracle keeps the step."
         }
       ]
@@ -8316,8 +8316,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "  else { d[0x6A] = (uint8_t)((byte2 & 0x18) >> 3); d[0x6C] = (uint8_t)(byte2 & 0x20); }      // 9B62 solid tail",
-          "replace": "  else { d[0x6A] = (uint8_t)((byte2 & 0x18) >> 4); d[0x6C] = (uint8_t)(byte2 & 0x20); }      /* MUT: solid tail's z one bit low */",
+          "find": "  else { ram[FR_PROBE_CELL_PLANE] = (uint8_t)((byte2 & 0x18) >> 3); ram[FR_PROBE_CELL_ANY_PLANE] = (uint8_t)(byte2 & 0x20); } // 9B62 solid tail",
+          "replace": "  else { ram[FR_PROBE_CELL_PLANE] = (uint8_t)((byte2 & 0x18) >> 4); ram[FR_PROBE_CELL_ANY_PLANE] = (uint8_t)(byte2 & 0x20); }      /* MUT: solid tail's z one bit low */",
           "why": "C0/9B62, the SOLID tail of the shape decoder C0/9AD3, takes the z-plane $1D6A from byte2 bits 3-4 (`AND #18 / LSR x3`); shifting by four reads bit 4 alone, so every solid verdict with byte2 = $1B/$3F/$FF stores the wrong $6A"
         }
       ]
@@ -8347,8 +8347,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "  d[0x31] = north ? 0xFF : 0; d[0x2F] = 0;",
-          "replace": "  d[0x31] = 0; d[0x2F] = 0;   /* MUT: NORTH never sign-extends $30 */",
+          "find": "  ram[FR_LEAD_VEL_REQ_Y + 1] = north ? 0xFF : 0; ram[FR_LEAD_VEL_REQ_X + 1] = 0;",
+          "replace": "  ram[FR_LEAD_VEL_REQ_Y + 1] = 0; ram[FR_LEAD_VEL_REQ_X + 1] = 0;   /* MUT: NORTH never sign-extends $30 */",
           "why": "C0/8BF9 (NORTH) stores $1D31 = FF so the 16-bit $1D30 the feeler and commit arithmetic add is negative; leaving it 0 makes an up move a +$F0..+$FF one -- the feelers probe below the player and the commit (9C67 $68 = $64 + $30) moves him down"
         }
       ]
@@ -9945,8 +9945,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "  wr16(d, 0x30, 0xFFF0);                                   // 8B1C",
-          "replace": "  wr16(d, 0x30, 0xFFF8);                                   /* MUT: half the slide-up */",
+          "find": "  wr16(ram, FR_LEAD_VEL_REQ_Y, 0xFFF0);                    // 8B1C",
+          "replace": "  wr16(ram, FR_LEAD_VEL_REQ_Y, 0xFFF8);                                   /* MUT: half the slide-up */",
           "why": "C0/8B1C is EAST's slide: when the foot feeler is blocked and the head feeler is clear the handler turns the move into up-right with $1D30 = -16; that is how holding RIGHT climbs the scene-13 slope, so a -8 slide makes the port's 8A6D velocity differ from the micro-executed ROM's on the first climbing frame"
         }
       ]
@@ -15078,8 +15078,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "      if (collActorBox(facing, rd16(r, 0x1800 + X), rd16(r, 0x1880 + X), moverX, moverY, carryIn)) { g_solidHits++; return 1; }",
-          "replace": "      if (collActorBox(facing, rd16(r, 0x1800 + X), rd16(r, 0x1880 + X), moverX, moverY, carryIn)) { g_solidHits++; return 0; }   /* MUT: the accept path returns CLC */",
+          "find": "      if (collActorBox(facing, rd16(r, MR_FIELD_OBJ_X + X), rd16(r, MR_FIELD_OBJ_Y + X), moverX, moverY, carryIn)) { g_solidHits++; return 1; }",
+          "replace": "      if (collActorBox(facing, rd16(r, MR_FIELD_OBJ_X + X), rd16(r, MR_FIELD_OBJ_Y + X), moverX, moverY, carryIn)) { g_solidHits++; return 0; }   /* MUT: the accept path returns CLC */",
           "why": "C0/5B95's scan returns SEC when a candidate lies in the per-heading box (5BE6 JSR ($5BF2,X) accept). The fault leaves the count and loses the carry: the mover keeps its heading, takes another path, and the counts read entered=304 reached=46 deflected=3."
         },
         {
@@ -22051,7 +22051,7 @@
         },
         {
           "file": "src/collision.c",
-          "find": "  d[0x34] = d[0x5E];                                                // 9D6A",
+          "find": "  ram[FV_LEAD_SHAPE] = ram[FR_PROBE_CELL_WALK_SHAPE];               // 9D6A",
           "replace": "  /* MUT: the commit stops publishing the tile mode */",
           "why": "C0/9D6A's `LDA $5E / STA $34` is the ONLY per-step writer of $1D34; without it no tile can ever announce itself as a ladder"
         }
