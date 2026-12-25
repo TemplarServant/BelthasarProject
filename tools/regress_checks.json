@@ -83,6 +83,54 @@
       ]
     },
     {
+      "name": "every-mutation-compiles",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/mutation_compile.py",
+        "--jobs",
+        "2"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "needs_tool": [
+        "gcc",
+        "clang"
+      ],
+      "expect": [
+        "mutation-compile: OK"
+      ],
+      "pin": [
+        "^mutation-compile: OK"
+      ],
+      "timeout_s": 1800,
+      "note_pass": "every mutation of the suite that edits a C file compiles, so --mutate runs a mutant and not a build error",
+      "notes": "2026-12-25: 22 of 3,503 mutations no longer compiled (sc->mode, sc->fy, a static that moved to another file, a cut that left half a comment), so what they claimed to prove had not been proved since. Most were broken by a change to the code that never touched the check, so the CI sweeps them all on every pull request, in a job of its own; the ROM among the inputs is not read, it keeps the CI's build jobs from running the sweep again. Red: tools/mutation_compile.py names the mutation and the compiler's first error; write it again so that it does what its why says. NOT CHECKED lines name the faults this system cannot compile.",
+      "mutations": [
+        {
+          "edits": [
+            {
+              "file": "src/battle_hud.c",
+              "find": "  unsigned maskNow = battleHoldBtnMask(h);\n",
+              "replace": "  unsigned maskThis = battleHoldBtnMask(h);   /* MUT */\n"
+            },
+            {
+              "file": "src/battle_hud.c",
+              "find": "  h->fleeMaskPrev = maskNow;\n",
+              "replace": "  h->fleeMaskPrev = maskThis;\n"
+            },
+            {
+              "file": "src/battle_hud.c",
+              "find": "(maskNow & 0x30) == 0x30;\n",
+              "replace": "(maskThis & 0x30) == 0x30;\n"
+            }
+          ],
+          "why": "a variable renamed in the code alone: the game still builds, and field-battle-flee-counter-forest's fault, which names it, does not"
+        }
+      ]
+    },
+    {
       "name": "every-mutation-names-one-place",
       "tier": "quick",
       "argv": [
@@ -2437,7 +2485,7 @@
         {
           "file": "src/ct_vm.c",
           "find": "    if (vmSharedOp(sc->mem, B, sc->header, addr, obj, &sh)) {",
-          "replace": "    if (vmSharedOp(sc->mem, B, sc->header, addr, obj, &sh)) {\n      if (op == 0x22) { int po = vmSlotTarget(sc->mem, op, B[addr + 1]) / 2; if (po >= 0 && po < sc->nobj) w8(sc->mem, LOC + B[addr + 3] * 2, ((int)sc->fy[po] >> 4) & 0xFF); }   /* MUT */",
+          "replace": "    if (vmSharedOp(sc->mem, B, sc->header, addr, obj, &sh)) {\n      if (op == 0x22) { int po = vmSlotTarget(sc->mem, op, B[addr + 1]) / 2; if (po >= 0 && po < sc->nobj) w8(sc->mem, LOC + B[addr + 3] * 2, ((ram16(sc->mem, MR_FIELD_OBJ_Y + po * 2) + (int16_t)ram16(sc->mem, FV_OBJ_VEL_Y + po * 2)) >> 8) & 0xFF); }   /* MUT: with the step of this frame in it already */",
           "why": "the lead's step lands at C0/A810, after the event pass: obj0's `22 00 09 0A` at f205 must read row 0A"
         }
       ],
@@ -3439,7 +3487,7 @@
         {
           "file": "src/battle_hud.c",
           "find": "  int held = (h->joyAutoRead & 0x0030) == 0x0030 || (h->fleeMaskPrev & 0x30) == 0x30;",
-          "replace": "  int held = (input & CT_BIN_LRH) != 0 || (maskNow & 0x30) == 0x30;   /* MUT: no auto-read lag */",
+          "replace": "  int held = (h->joyAutoRead & 0x0030) == 0x0030 || (maskNow & 0x30) == 0x30;   /* MUT: no auto-read lag */",
           "why": "$4218 holds the pad the NMI latched at the start of the frame = last frame's buttons (oracle: held from f240, first INC f241); counting the current frame moves the threshold a frame early"
         }
       ]
@@ -9621,7 +9669,7 @@
         {
           "file": "src/ct_vm.c",
           "find": "*placed = a->defined && !a->dead && a->hasPos",
-          "replace": "*placed = a->defined && !a->dead && a->hasPos && !(a->colorGated && sc->portalCtr <= 0)",
+          "replace": "*placed = a->defined && !a->dead && a->hasPos && !(a->colorGated && ram8((Mem*)sc->mem, FR_IRIS_RADIUS) == 0)",
           "why": "The retired heuristic: 'an object whose script carries an 88 8x palette blob is the Telepod vortex, drawn only while the iris is open'. C0/A88D and C0/B127 gate the draw list on $1100 bit7 / $1A81 in 1..7F / the camera window and nothing else; Manoria's four flame objects carry `88 82` in a prio-7 loop (the BLUE of the flame), so the term hid them for the whole cutscene -- defect #15 'the nun does not catch fire'."
         },
         {
@@ -21942,7 +21990,7 @@
         {
           "file": "src/ct_vm.c",
           "find": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n",
-          "replace": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n    if (sc->mode[obj] <= 2 && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: a RETURN resets a PC's looping animeset even with control locked */\n",
+          "replace": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n    if (vmMode(sc, obj) <= 2 && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: a RETURN resets a PC's looping animeset even with control locked */\n",
           "why": "the RETURN-time anim reclaim stops asking whether control is active, so a cutscene's own `AA n` is thrown away by the RETURN on the very next byte -- Crono keeps the standing pose through the whole soda minigame, the reported defect"
         },
         {
@@ -23570,7 +23618,7 @@
         {
           "file": "src/ct_vm.c",
           "find": "    CtSceneReinitObj(sc, o);                                 // 1A22 STA $6D / 1A24 JSR C0/597D",
-          "replace": "    if (!(sc->mode[o] >= 0 && sc->mode[o] <= 2)) continue; /* MUT: only objects that already HAVE a slot */ CtSceneReinitObj(sc, o);                                 // 1A22 STA $6D / 1A24 JSR C0/597D",
+          "replace": "    if (vmMode(sc, o) > 2) continue; /* MUT: only objects that already HAVE a slot */ CtSceneReinitObj(sc, o);                                 // 1A22 STA $6D / 1A24 JSR C0/597D",
           "why": "C0/1A03 respawns every character's object, not just the current slot holders -- scene 8 has ONE PC object loaded (Crono) and six aborted ones, so restricting the walk leaves slot 0 with no object at all after the swap"
         },
         {
@@ -26068,8 +26116,8 @@
         {
           "file": "src/ct_vm.c",
           "find": "    int tx = (r8(m, X + MR_FIELD_OBJ_X + 1) << 1) & 0xFF;       // B155-B158",
-          "replace": "    int tx = ((int)sc->fx[o] / 16 * 2) & 0xFF;                 /* MUT: the host float again */",
-          "why": "the sweep derives the tile from the host float instead of the $1801,X byte: the unplaced obj21 (fill $FF, float 0) is admitted, claims slot 2 at the load, and the demo's sparkles fall back to attribute 0"
+          "replace": "    int tx = (r8(m, X + MR_FIELD_OBJ_X + 1) == 0xFF ? 0 : r8(m, X + MR_FIELD_OBJ_X + 1) << 1) & 0xFF;   /* MUT: an unplaced object at tile 0, as the host float had it */",
+          "why": "the sweep takes an unplaced object's tile as 0, as the host float the port kept beside $1801,X did (the float is gone since #454): the unplaced obj21 (fill $FF) is admitted, claims slot 2 at the load, and the demo's sparkles fall back to attribute 0"
         }
       ],
       "notes": "USER REPORT 2026-09-10: scene 8 (the Telepod) drawing the demo's sparkles and some NPCs with the wrong palette after the recent commits (disasm/notes/objpal_allocator.md section 9). Pins the fresh-entry OBJ palette sweep C0/B0E6 (ct_vm.c palSweepB0E6, one [palsweep] verdict per candidate object at the load: class $1100, visibility $1A81, the tile bytes $1801/$1881 doubled as B155/B161 double them, the camera box), the demo's sparkle obj15 at f699 ($0F81 = 06: slot 3 of $0B80, share key $1400 = 980D = the E4:0D98 white/blue record, visible $1A81 = 01), the slot table ($0B80: obj24, obj13, obj28 as the ROM loads them; obj20 holds the sparkles' slot in the demo) and the f700 frame's fnv with the sparkles on screen. The demo is issued through CT_CALLFN (obj12's fn2, the touch request at prio 2, at frame 100) and driven with an A press every 30 frames.\n\nFIXTURE: saves/field_re/telepod_entry09.flags = `ct.exe --loadstate saves/field_re/scene8_taban_moving.state --dumpflags` with byte 0 (the storyline) set from $0A back to $09, the value the scene is entered with: at $0A obj14 (Marle)'s fn0 `16 00 0A 03 02 / 91` (mode 3 = CMP/BCC->CLC, falls through to the HIDE only while storyline < $0A) keeps her visible and claiming a slot at the load, which the entry never has; and under the real fair state's flags (saves/menu_open_fair.state, storyline $08) the demo does not run -- it loops on message 82 with the player at (120,112). The oracle's own mid-demo states (scene8_taban_moving*.state) hold storyline $0A because obj13's `5A 0A` sets it inside the scene.\n\nMECHANISM (why the two mutations): the allocator's decisions had never been visible before 6f77b68's per-object default fill (the pre-fill build never uploaded a row, every sprite drew from its own baked record). With the fill the trigger fired and two inputs turned out to be the port's, not the ROM's: (1) the tile came from the host float where the ROM reads the BYTE -- an object the script has not placed yet carries the fill's $FF (tile $FE, outside every box) while its float is 0 (inside): obj21 (`82 56 / AA 00 / 00`, placed only by its fn3) claimed slot 2 at the load and the sparkles found no slot; (2) the init pass (runFunc, the C0/5709 analogue) placed objects host-side only, so the words were not in WRAM at the sweep. Ops 8B/8C/8D now mirror their handlers' stores (C0/4B74, C0/4BC3, C0/4C27) at the init pass and live. Re-pin only after an oracle-validated allocator, loader or demo-timing change. ==== 2026-09-27 (d), RE-PINNED: the anim drain C0/CA76 stops at the ROM's line $6B on the zelda3 model's virtual beam that advances with the pass's visits (the user's decision; src/ct_vbeam.h, two visits a pass) -- the port had passed 0xF0 (no deadline) and emptied the queue every frame -- and the facing tail C0/554B's `STZ $1601,X` (the walk-anim timer) runs for all ten facing opcodes in the live VM (move.c CtVmFacingFamily; it stored the facing of five and nothing else). disasm/notes/anim_drain_cad9.md sec. 16. A self-pin (the render hash); the palsweep, objrow and alloc lines are unchanged. ==== 2026-09-28 (the count after a load), 0 (RE-PINNED): after a location load the scheduler's countdown $1001,X is the fill's 00 (C0/5786), re-armed only by an fn0 `87` (C0/488B), so the first queue build (C0/59F0 `LDA $01,X / BEQ`) visits EVERY object -- measured on the rule oracle at 16E, 0AD, 0E6, 112 and on loc 468's stairs; the port wrote the period there. (Same commit: op 0x0A's kill is only $1100 = 80 and a later load op revives the object; the follower PC arms' stores; C0/286C's C0/6F79.) A PORT-ONLY PIN of a cold start (`--scene N`, no location load before it): its value moved with the count after a load -- the scene's init now leaves every $1001,X at the fill's 00 and the first build visits every object, where the port's objects of period 4 first ran 3 frames later. Every sweep line and the allocator's table are unchanged; obj15's count phase at f699 and the final frame's hash moved. RE-PINNED 2026-10-13: C0/2881 -> C0/B0E6, the entry's sweep, is ported whole (ct_vm.c palSweepB0E6: the rising edge's stores, C0/7170, C0/6F9A, C0/AB45, C0/A9CD, C0/CAD9 until it pops, C0/B1B2, C0/EA42, then C0/B271) and runs on every location change too (the user's scene-8 gate return: obj22's box, check field-gate-return-008-dead-npc-box-cancelled-vs-rule-cartridge). A fresh entry now takes its OBJ slots and first animation frames at the load, as the ROM's entry does; every vs-oracle check holds (attract-01b-placement-priority-pair, attract-kill-revive-112, inn-wake, world-exit, field-door-follower). RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): C0/4557 stores the op's operand to $1101,X and 7F to $1200,X (tools/romdis.py 4557); obj15's row now reads 1100=0471 / 1200=7F00, the cartridge's own words in scene8_taban_moving.state and scene8_gate_cutscene.state ($111E = 0471, $121E = 7F00). 2026-12-15 (F11, the scheduler in one body, CtVmSchedFamily): the live VM now publishes its levels into $1C00,X around the call ops, so this row reads the object's running level 03 (the level-3 function an op 02-07 installed: 602E / 60F7 / 6193 STA $1C00,X) where it read the load's stale 07. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. || 2026-12-23: the drive starts in the scene without a new game, so the records at $7E:2C23 are poked with the names the new game's op 0x4E writes (disasm/notes/boot_loader.md sec. 2); the text and the panels read them there, and an empty name moves the lines."
@@ -26539,7 +26587,7 @@
         {
           "file": "src/ct_vm.c",
           "find": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n",
-          "replace": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n    if (r8(sc->mem, 0x7E011F) != 0 && sc->mode[obj] <= 2 && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: a RETURN resets the lead's looping animeset too */\n",
+          "replace": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n    if (r8(sc->mem, 0x7E011F) != 0 && vmMode(sc, obj) <= 2 && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: a RETURN resets the lead's looping animeset too */\n",
           "why": "the RETURN arm takes the lead too: mode 0 after fn8, and fn9's step walks"
         }
       ],
@@ -31758,7 +31806,7 @@
         {
           "file": "src/field_pad.c",
           "find": "  if (CtJoypadPoll(CtWramSys(fieldWram()), port)) g_padSoftReset = 1;",
-          "replace": "  if (CtJoypadPoll(CtWramSys(fieldWram()), prevPort)) g_padSoftReset = 1;   /* MUT: the latch a frame behind */",
+          "replace": "  if (CtJoypadPoll(CtWramSys(fieldWram()), g_padAutoRead)) g_padSoftReset = 1;   /* MUT: the latch a frame behind */",
           "why": "the latch built one frame behind the host's word: the projection (our WRAM before the tick against the cartridge's after its frame) sees every press a frame late"
         }
       ],
@@ -32529,7 +32577,7 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "  if (!gRomImg || CtHdmaBuildNative(wram128, gRomImg, gRomImgLen) != 0) wram128[FR_HDMA_BUILD_FLAGS] ^= 0x01;",
+          "find": "  if (!gRomImg || CtHdmaBuildNative(wram128, gRomImg, gRomImgLen) != 0) wram128[FR_HDMA_BUILD_FLAGS] ^= 0x01;\n  else gHdmaBuilt = 1;",
           "replace": "  (void)0;   /* MUT: FD/C2C1 never runs -- no table set built, $0153 never flips */",
           "why": "C0/00C7 FD/C2C1 (CtHdmaTableBuild -> src/hdma_table.c) flips $0153 bit 0 every main-loop frame (C2CE TSB / C2DA TRB); the NMI's FD/C1EE programs the HDMA table set the bit names, so the wipe draws from the wrong buffer without it. The arm lines carry $0153: 16E's is the cartridge's (01 at f578)."
         },
@@ -37276,7 +37324,7 @@
         {
           "file": "src/battle.c",
           "find": "        battleOpenAction(h, cmb, 0);",
-          "replace": "        if (h->mvActive[slot]) { s[BR_ATB_TIMER + cmb] = s[BR_ATB_RELOAD + cmb]; battleAtbRearm(s, cmb); } else battleOpenAction(h, cmb, 0);   // MUT: the old mover abort",
+          "replace": "        if (BT_MVACTIVE(h, slot)) { s[BR_ATB_TIMER + cmb] = s[BR_ATB_RELOAD + cmb]; battleAtbRearm(s, cmb); } else battleOpenAction(h, cmb, 0);   // MUT: the old mover abort",
           "why": "C1/8461-84D6 never reads $98A7: the 'mid-segment abort' was the op 00 turn seen from outside"
         }
       ]
@@ -41582,7 +41630,7 @@
         {
           "file": "src/field_flow.c",
           "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back",
-          "replace": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 || (fm->s7[MR_WORLD_LOOP_STATE] == 1 && xHeld && (fm->s7[MR_WORLD_LOOP_STATE] = 5)))   /* MUT: the host's own poll */",
+          "replace": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 || (fm->s7[MR_WORLD_LOOP_STATE] == 1 && (CtJoypadHeldWord(fm->s7, port) & CT_PAD_MENU) && (fm->s7[MR_WORLD_LOOP_STATE] = 5)))   /* MUT: the host's own poll */",
           "why": "the poll as it was, before the pass and on any frame: it opens inside a step and inside the event"
         },
         {
@@ -46699,7 +46747,7 @@
         {
           "file": "src/ct_vm.c",
           "find": "    sc->st[0].prio = 7;                              // C0/595C leaves $1001 alone: obj0 keeps the load's count",
-          "replace": "    sc->st[0].prio = 7; ctSetDc(sc, 0, 1);   /* MUT: obj0 re-armed after C0/595C */",
+          "replace": "    sc->st[0].prio = 7; ctSetDc(sc, 0, 1);   // MUT: obj0 re-armed after C0/595C",
           "why": "C0/595C writes nothing of obj0's own state; re-arming obj0's count to 1 after it puts 01 in the fill row"
         }
       ]
@@ -48120,7 +48168,12 @@
             {
               "file": "src/world_map.c",
               "find": "  c->leadDx = dx; c->leadDy = dy; c->leadStore = (dx || dy);",
-              "replace": "  { int ab = owBg3AnimatorBlock(ram); if (ab) owBg3Drift(c, ram, (uint16_t)(ram[ab] | (ram[ab + 1] << 8)), ram + ab + 0x22); }   /* MUT: ticked before the pass */\n  c->leadDx = dx; c->leadDy = dy; c->leadStore = (dx || dy);"
+              "replace": "  { extern int owBg3AnimatorBlock(const uint8_t* ram); int ab = owBg3AnimatorBlock(ram); if (ab) owBg3Drift(c, ram, (uint16_t)(ram[ab] | (ram[ab + 1] << 8)), ram + ab + 0x22); }   /* MUT: ticked before the pass */\n  c->leadDx = dx; c->leadDy = dy; c->leadStore = (dx || dy);"
+            },
+            {
+              "file": "src/world.c",
+              "find": "static int owBg3AnimatorBlock(const uint8_t* ram) {",
+              "replace": "int owBg3AnimatorBlock(const uint8_t* ram) {"
             }
           ],
           "why": "the drift ticked before the object pass misses its spawn frame: the clouds one px apart every fourth frame of both crossings."
@@ -48901,7 +48954,7 @@
         {
           "file": "src/battle.c",
           "find": "    battleWindowSideFrame(h);                                  // CD/092F-0972: Y moves the battle windows to the other side",
-          "replace": "    /* MUT */",
+          "replace": "    (void)0;   /* MUT */",
           "why": "CD/092F-0972: Y toggles the battle windows' side"
         },
         {
@@ -53803,7 +53856,7 @@
         {
           "file": "src/world.c",
           "find": "    B[0x28] = (uint8_t)(ram[MR_FIELD_LEAD_FACING] & 3);",
-          "replace": "    B[0x28] = (uint8_t)(facingInit & 3);   /* MUT: the host's facing */",
+          "replace": "    B[0x28] = 1;   /* MUT: the host's facing, 1 at a world's start (host_world.c) */",
           "why": "the lead's init takes the host's wd.pfac (1): Crono faces down"
         },
         {
@@ -54075,7 +54128,7 @@
         {
           "file": "src/ct_vm.c",
           "find": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n",
-          "replace": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n    if (r8(sc->mem, 0x7E011F) != 0 && (sc->mode[obj] == 1 || sc->mode[obj] == 2) && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: every RETURN resets a follower's looping animeset */\n",
+          "replace": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n    if (r8(sc->mem, 0x7E011F) != 0 && (vmMode(sc, obj) == 1 || vmMode(sc, obj) == 2) && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: every RETURN resets a follower's looping animeset */\n",
           "why": "The reclaim on every RETURN (the old model): fn8's RETURN over the hostage's running fn7 puts her on anim 0 with the control open -- the escape drive's $1684 / $1784 differ from f1215 and 'hostage off anim 9' reads f1215 on the port."
         }
       ]
@@ -61714,9 +61767,23 @@
       "notes": "THE ATB'S HANDLER RUNS WHOLE WHILE A PC'S TURN IS PENDING (2026-11-20). C1/8461 (the status dispatch's array 12) leaves by C1/860D: `LDA $B188 / ORA $B189 / ORA $B18A / BNE` keeps `$B186` bit 0 while any PC's record is pending (bit 7 from the ready moment to the action's reload), so C1/8318's dispatch calls the handler on EVERY odd pass, cursor or no cursor, and its entry check C1/847E reads the combatant at the cursor - 1 again (`LDA $B185 / BNE / LDA $AEC7`, `DEC`, `$B163,X`). An enemy at ATB 0 whose mode request is not one of 0 / 4 / 6 / 0A-10 is refused by C1/84B8 (`LDA $9826,X / BEQ`) until its walk's C1/3833 `INC $9829,X` sets the latch. MEASURED on the rule's cartridge, route leg 51's second fight (PEEK_WRITEWATCH; seat 0 ready, `$B188` = 81, from f7066): enemy 6 = `$B163[0A]`, refused on the pass of f7070 (`$982C` = 00); `$982C` = 01 by C1/3836 on f7072; on the next odd pass (`$0027` = FD, f7074; `$B185` = 00, the cursor wrapped) `$982C` = 00 by C1/84C0 and C1/8D34 and `$986F` = 06 by C1/A712 -- its turn. The port ran only the exit's sweep C1/883D on such a pass (it keeps no `$B188`) and gave the turn when the cursor came round to the enemy again, f7082: eight frames late, every position after it eight frames behind (the pan of a sound a pixel or sixteen off -- the cartridge's tape: `18 51 98` for the port's `18 51 88`). Now the dispatch runs the handler itself. The window grades the enemy's arrival latch, mode request, move target and angle and three position words from the fight's start (f5236) to f7420: 423 steps. One mutation. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_status.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/battle_status.c",
-          "find": "        battleTurnHandler12(h); if (h->stActOpenAt >= 0) { h->stResumeX = -1; return; }",
-          "replace": "        battleDisabledSweep883D(h); if (battleH12Tail(h, LL_CONT_DISPATCH, -1)) { h->stResumeX = -1; return; }  /* MUT */",
+          "edits": [
+            {
+              "file": "src/battle_status.c",
+              "find": "        battleTurnHandler12(h); if (h->stActOpenAt >= 0) { h->stResumeX = -1; return; }",
+              "replace": "        extern int battleH12Tail(CtBattleHost* h, int cont, int slot); battleDisabledSweep883D(h); if (battleH12Tail(h, LL_CONT_DISPATCH, -1)) { h->stResumeX = -1; return; }  /* MUT */"
+            },
+            {
+              "file": "src/battle.c",
+              "find": "static int battleH12Tail(CtBattleHost* h, int cont, int slot);",
+              "replace": "int battleH12Tail(CtBattleHost* h, int cont, int slot);"
+            },
+            {
+              "file": "src/battle.c",
+              "find": "static int battleH12Tail(CtBattleHost* h, int cont, int slot) {",
+              "replace": "int battleH12Tail(CtBattleHost* h, int cont, int slot) {"
+            }
+          ],
           "why": "only the exit's sweep on a pass the cursor did not arm: the enemy's turn waits for the cursor"
         }
       ]
@@ -68656,9 +68723,18 @@
       "notes": "THE BOOT ON THE FIGHT'S DIAGONAL (disasm/notes/battle_picture_lags.md sec. 3, battle_hud_band_anim.md sec. 5). The forest recipe's boot, f174-f300, was 97 of 127 at e7e4c6b (f231-f278: the band and the entrance a frame or two AHEAD of the fight's own lag). Three mechanisms, each measured on the rule's cartridge (`--monitor` rows, both sides; `$7C` is equal on both sides in every row). (1) THE SEED STANDS A FRAME. CD/04FD is `LDA #08 / LDX #0080 / JSR CD/3B71` (the post), `JSR CD/3E7D` (a frame's wait), `LDA #17 / STA $CA1F / LDA #FF / STA $CA1E`, `JSR CD/3E7D`, `RTL`: the main thread seeds when its wait returns, after that frame's NMI has made its two animator calls (CD/08F5, CD/08F8) on an idle band. `$1E01` 08 on row f229, `$CA1E/$CA1F` FF 17 on f230, 01 16 on f231 .. 01 00 on f242, 00 00 on f243 where `$E5` first reads 1 (the entrance loop) and `$0027` 1 on f306. The port seeded ahead of the frame's animator (01 16 on row f230): the band, the entrance loop and every pose it publishes a row early, and an idle frame before the first head. (2) D1/FE4C IS THE V-IRQ'S, ON AN EVEN `$7C`. The fight's IRQ D1/FE97 (re-armed by D1's NMI, D1/E792 `LDA #A1 / STA $4200`) turns HDMA off, blanks the picture's last lines and then `LDA $7C / AND #01 / BNE` -- an even frame runs `JSR D1/FE4C` (the preset service: a changed side or a pending `$CA24` installs through CE:EE6E), an odd one `JSL FD/FFFD`. The open's last step raises `$CA24` on row f242 (`$7C` 43): not consumed; row f243 (`$7C` 44) has it consumed and the settled tables (`$C8F5` 89BD), on picture f245 -- the open's last ramp stands on f243 AND f244. The flee's box: `$CCEC` 10 on row f851 (`$7C` 2A4) with `$CA24` 00 in that same row, its band on picture f853. The port ran the service at the head of every tick: every request waited a frame, right by accident on an even frame and a picture early on an odd one (f244: 3828 px, the ramp a row off on every third line of the strip). battleIrqFrame runs it at the tick's end on an even `$7C`, and the installed tables are on the screen from the next frame (battlePresetKeepOld). (3) THE LADDER'S POSES ARE THE MAIN THREAD'S. C1/3686's loop waits a frame and calls C1/369A, which publishes through C1/1C66: `$9907` 30 on row f244 and Crono's ready cell on picture f247, like an action script's pose (battleOamPosesBefore / battleOamPosesKeep, with the ladder's own pcLadderPose). NOT IN THIS CHECK: f173 is the FIELD's last picture, on the field's diagonal (the port's f171, as f172 is its f170); the fight's own pictures start on f174. Re-pin only with every frame it loses explained against the cartridge. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_hud.c; its find is there verbatim, the same edit. ==== MUTATION [2] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_hud.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/battle.c",
-          "find": "  if (bandSeed) { s[BR_HUD_BAND_STEPS] = 0x17; s[BR_HUD_BAND_MODE] = 0xFF; }        // CD/0507-050F\n",
-          "replace": "  if (bandSeed) { s[BR_HUD_BAND_STEPS] = 0x17; s[BR_HUD_BAND_MODE] = 0xFF; battleHudAnimTick(h); battleHudAnimTick(h); }   /* MUT: the seed met by its own frame's animator */\n",
+          "edits": [
+            {
+              "file": "src/battle.c",
+              "find": "  if (bandSeed) { s[BR_HUD_BAND_STEPS] = 0x17; s[BR_HUD_BAND_MODE] = 0xFF; }        // CD/0507-050F\n",
+              "replace": "  if (bandSeed) { s[BR_HUD_BAND_STEPS] = 0x17; s[BR_HUD_BAND_MODE] = 0xFF; extern void battleHudAnimTick(CtBattleHost* h); battleHudAnimTick(h); battleHudAnimTick(h); }   /* MUT: the seed met by its own frame's animator */\n"
+            },
+            {
+              "file": "src/battle_hud.c",
+              "find": "static void battleHudAnimTick(CtBattleHost* h) {",
+              "replace": "void battleHudAnimTick(CtBattleHost* h) {"
+            }
+          ],
           "why": "CD/04FD seeds after `JSR CD/3E7D`, i.e. after the NMI of that frame: `$CA1E/$CA1F` read FF 17 for a whole row (f230) and the first step is the next frame's (01 16 on f231)"
         },
         {
@@ -71083,7 +71159,7 @@
         {
           "file": "src/ct_vm.c",
           "find": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n",
-          "replace": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n    if (r8(sc->mem, 0x7E011F) != 0 && sc->mode[obj] <= 2 && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: a RETURN resets the lead's looping animeset too */\n",
+          "replace": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n    if (r8(sc->mem, 0x7E011F) != 0 && vmMode(sc, obj) <= 2 && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: a RETURN resets the lead's looping animeset too */\n",
           "why": "the RETURN arm takes the lead too (the old stand-in): Crono's nod is zeroed on f6090"
         }
       ],
@@ -71621,7 +71697,7 @@
         {
           "file": "src/field_worldloop.c",
           "find": "else if ((fm->owEnterReq || g_owLead.enterReq) && !fm->owVehicleModule && !fm->owEventModule && fm->wd.entryLatch != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)",
-          "replace": "else if (((fm->owEnterReq || g_owLead.enterReq) || fm->talkPressed) && !fm->owVehicleModule   /* MUT */ && !fm->owEventModule && fm->wd.entryLatch != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)",
+          "replace": "else if (((fm->owEnterReq || g_owLead.enterReq) || (CtJoypadNewWord(fm->s7, CtJoypadPort(fm->padSerial)) & CT_PAD_CONFIRM)) && !fm->owVehicleModule   /* MUT */ && !fm->owEventModule && fm->wd.entryLatch != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)",
           "why": "the phase-blind edge arm back: the entrance on the step's arrival frame, the fade a picture early"
         }
       ],
@@ -72666,7 +72742,7 @@
         {
           "file": "src/ct_vm.c",
           "find": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n",
-          "replace": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n    if (r8(sc->mem, 0x7E011F) != 0 && (sc->mode[obj] == 1 || sc->mode[obj] == 2) && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: every RETURN resets a follower's looping animeset */\n",
+          "replace": "    if (s->prio < 7 && !any) s->ret[7] = addr;\n    if (r8(sc->mem, 0x7E011F) != 0 && (vmMode(sc, obj) == 1 || vmMode(sc, obj) == 2) && sc->actors[obj].animMode == 1) { sc->actors[obj].animMode = 0; sc->actors[obj].animIndex = 0; sc->actors[obj].animGen++; w8(sc->mem, 0x7E1680u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1780u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1601u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7E1681u + (uint32_t)obj * 2, 0); w8(sc->mem, 0x7F0B01u + (uint32_t)obj * 2, 0); }   /* MUT: every RETURN resets a follower's looping animeset */\n",
           "why": "a follower's RETURN resets its looping animeset (the old stand-in): the trail's walk a step late, 180 px at f48874"
         }
       ],
@@ -76071,7 +76147,7 @@
         {
           "file": "src/battle_hud.c",
           "find": "  int held = (h->joyAutoRead & 0x0030) == 0x0030 ||",
-          "replace": "  int held = (CtJoypadHeldWord(s, h->joyAutoRead) & 0x0030) == 0x0030 ||",
+          "replace": "  extern uint16_t CtJoypadHeldWord(const uint8_t* ram, uint16_t hw);   /* MUT */\n  int held = (CtJoypadHeldWord(s, h->joyAutoRead) & 0x0030) == 0x0030 ||",
           "why": "CF/E70B reads $4218 itself: running away does not follow the map."
         }
       ],

@@ -1,7 +1,8 @@
 # The ROM-free CI (docs/TESTING.md, "The GitHub CI"). The repository is public and the ROM never comes near it, so a
 # runner here builds from the shapes (tools/gen/shapes.py: every generated file's declarations, every array zero) and
 # runs what needs no ROM: the build on Linux and Windows (and on macOS when the run is started by hand), the suite's
-# ROM-free checks, the host-tool tests, the data-free Belthasar, and the tree's leak check by name and kind. Everything that grades the game SKIPs here: the suite with the
+# ROM-free checks, the host-tool tests, the data-free Belthasar, the planted faults' syntax, and the tree's leak check by
+# name and kind. Everything that grades the game SKIPs here: the suite with the
 # ROM (tools/regress.py after tools/setup.py) stays the gate for behaviour.
 name: CI
 
@@ -40,6 +41,22 @@ jobs:
           # android/gradle/wrapper/gradle-wrapper.jar is SDL2 2.32.10's android-project/gradle/wrapper/gradle-wrapper.jar,
           # byte for byte (an old wrapper SDL ships, not on Gradle's published list); any other jar fails.
           allow-checksums: 2c23278a62dc9f96ab11bee897d9f53e6479d6419135e4560ce822a6431df5e5
+
+  # A planted fault (tools/regress_checks.json) the compiler refuses proves nothing, and a change to the code breaks one
+  # without touching its check. So every one of them is compiled here, whatever the pull request changed.
+  faults:
+    name: Every planted fault compiles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: SDL2's headers
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libsdl2-dev
+      - name: The sweep
+        run: python tools/mutation_compile.py
 
   build:
     name: Build + ROM-free checks (${{ matrix.os }})
