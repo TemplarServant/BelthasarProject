@@ -31,6 +31,7 @@ int runSweepRevalidate(const char* romPath);
 int runSweepRng(const char* romPath);
 int runSweepRedirect(const char* romPath);
 int runSweepMulDiv(const char* romPath);
+int runSweepFxTri(const char* romPath);
 int runSweepDeadFlag(const char* romPath);
 int runSweepDeadFlagPc(const char* romPath);
 int runSweepDraw(const char* romPath);

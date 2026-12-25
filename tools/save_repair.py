@@ -6,6 +6,7 @@ the sound save itself (with the sword in the bag, not in the hand).
   python tools/save_repair.py          the rules over every public save and over each damage (Belthasar --saverepair)
   python tools/save_repair.py play     each damage loaded from the Load screen, saved from the menu and loaded again
   python tools/save_repair.py plus     New Game + from a save with wrong numbers, against the same save with the right ones
+  python tools/save_repair.py slots    A with Down onto a slot the list shows empty: only a whole save is repaired
 """
 import glob
 import os
@@ -181,7 +182,7 @@ def copies():
         open(p, 'ab').close()                                    # every name is taken
     save('no copy can be made', 'saved, with no copy of the file as it was',
          lambda: read(srm) != was and len(read(srm)) == 0x2000 and read(srm)[STORY + 0x55] & 0x80)
-    os.mkdir(srm + '.new')                                       # and no whole new file either
+    os.makedirs(srm + '.new/kept')                               # and no whole new file either (an empty folder is taken away)
     save('nothing can be written', 'NOT SAVED', lambda: read(srm) == was)
     shutil.rmtree(d)
     return bad
@@ -259,6 +260,42 @@ def plus():
     return bad
 
 
+def slots():
+    """The hand on a sound save, A and Down on one frame: the slot below loads whatever it holds (boot_loader.md sec. 5)."""
+    bad = 0
+    good = slot_of('fantasyanime/ctsave01-kidnapping.srm', 0)
+    dmg = next(c[1] for c in cases() if c[0] == 'blackbird')
+    dmg[0x5F3:0x5F8] = good[0x5F3:0x5F8]
+    junk = bytes(range(1, 0x81)) * 20                            # (no sheet has its number: the rule would fire)
+
+    def lay(slot, sign, off=0):
+        b, one = bytearray(cart(good)), cart(slot)
+        b[0xA00:0x1400] = slot
+        b[0x1FF2:0x1FF4] = bytes((one[0x1FF0] ^ off, one[0x1FF1]))
+        b[0x1FFA:0x1FFC] = bytes(sign)
+        b[0x1FE0], b[0x1FE2] = 0, 1                              # (the list opens on the first; New Game + is there)
+        return bytes(b)
+    for what, was, want in (('a save the list erased', lay(dmg, (0x02, 0xE4)), 1), ('its checksum wrong', lay(dmg, (0x1B, 0xE4), 1), 0),
+                            ('its signature another', lay(dmg, (0x60, 0x60)), 0), ('never a save', lay(junk, (0x60, 0x60), 1), 0)):
+        got = []
+        for tag, walk, at in (('load', 'n:198,s:1,n:196', 335), ('plus', PLUS[:PLUS.rindex(',')] + ',n:60', 385)):
+            srm = os.path.join(OUT, 's_%s.srm' % tag)
+            with open(srm, 'wb') as fh:
+                fh.write(was)
+            wram = srm + '.wram'
+            if os.path.exists(wram):
+                os.remove(wram)
+            got.append(sum(x.startswith('save-repair: ') for x in run(srm, walk, True, CT_HOLDBTN='480@%d:1' % at, CT_DUMPWRAM=wram,
+                                                                      CT_DUMPWRAM_AT=str(at + 40))))
+            took = os.path.exists(wram) and (read(wram)[0x414] == 1 if tag == 'load' else read(wram)[0x101CF] == 0x10)
+            if read(srm) != was or not took:                     # (the slot was loaded, and the game still ran 40 frames on)
+                got[-1] = -1
+        ok = got == [want, want]
+        bad += not ok
+        print('save-repair: %s: %s' % (what, ('repaired' if want else 'left as it is') + ', from the list and from New Game +' if ok else 'WRONG %s' % got))
+    return bad
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    sys.exit(1 if {'play': play, 'plus': plus}.get(''.join(sys.argv[1:]), rules)() else 0)
+    sys.exit(1 if {'play': play, 'plus': plus, 'slots': slots}.get(''.join(sys.argv[1:]), rules)() else 0)

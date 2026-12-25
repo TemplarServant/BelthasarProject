@@ -29,6 +29,9 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import playthrough  # noqa: E402
+
 FIGHT = ['--walkscript', '.:1,a:2,.:2,a:2,.:2,a:2,.:2,a:2,.:500']
 GATO = 'saves/battle_re/gato_wait.lakewram'
 CORE = 'saves/lavos_re/l1df_lost.lakewram'                  # the Lavos Core (1DF), whose party gets its HP back
@@ -61,6 +64,8 @@ def run(tmp, scene, frames, extra=(), seed=None, more=None, mods=False):
         with open(ini, 'w') as f:
             f.write(MODS)
         env.update(CT_SETTINGS=ini, CT_OVERLAY_SHOT=os.path.join(tmp, 'o%d.bmp@%d:9' % (scene, frames)), CT_OVERLAY_SHOT_SIZE='1920x1080')
+    if seed:
+        env.update(playthrough.load_fade_env(os.path.join(ROOT, seed)))
     argv = [os.path.join(ROOT, 'build', 'Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', str(scene)]
     r = subprocess.run(argv + (['--loadwram', seed] if seed else []) + list(extra), cwd=ROOT, env=env, stdout=subprocess.PIPE,
                        stderr=subprocess.DEVNULL, timeout=600)

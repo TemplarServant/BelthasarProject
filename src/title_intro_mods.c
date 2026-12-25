@@ -19,7 +19,8 @@ static void tiEvalSpritesEx(const CtFrameTitle* t, int line, uint8_t* pix, uint8
   const uint8_t* o = t->oam;
   const uint8_t* hi = t->oam + 0x200;
   const int dxA = w1 - 256 - x0;
-  uint8_t found[32];
+  uint8_t found[CT_OBJ_ALL];
+  const int maxObj = CtObjLineMax(), maxSliver = CtObjSliverMax();
   int nfound = 0, ntiles = 0;
   memset(pix, 0, (size_t)w1);
   for (int i = 0; i < 128; i++) {
@@ -30,7 +31,7 @@ static void tiEvalSpritesEx(const CtFrameTitle* t, int line, uint8_t* pix, uint8
       int x = o[i * 4] | (((hi[i >> 2] >> ((i & 3) * 2)) & 1) << 8);
       if (x > 255) x -= 512;
       if (x > -size) {
-        if (++nfound > 32) { nfound = 32; break; }
+        if (++nfound > maxObj) { nfound = maxObj; break; }
         found[nfound - 1] = (uint8_t)i;
       }
     }
@@ -52,7 +53,7 @@ static void tiEvalSpritesEx(const CtFrameTitle* t, int line, uint8_t* pix, uint8
     if (attr & 0x80) row = (uint8_t)(size - 1 - row);
     for (int c = 0; c < size; c += 8) {
       if (c + x <= -8 || c + x >= 256) continue;
-      if (++ntiles > 34) break;
+      if (++ntiles > maxSliver) break;
       int usedCol = hFlip ? size - 1 - c : c;
       uint8_t used = (uint8_t)((((tile >> 4) + (row / 8)) << 4) | (((tile & 0xF) + (usedCol / 8)) & 0xF));
       int adr1 = (t->obsel & 7) << 13;
@@ -70,7 +71,7 @@ static void tiEvalSpritesEx(const CtFrameTitle* t, int line, uint8_t* pix, uint8
         }
       }
     }
-    if (ntiles > 34) break;
+    if (ntiles > maxSliver) break;
   }
 }
 
