@@ -30234,7 +30234,7 @@
         },
         {
           "file": "src/seq_ending.c",
-          "find": "    case 0x8C05: memset(w + 0x0900, 0, 0x20); return h;",
+          "find": "    case 0x8C05: memset(w + BR_OAM_HIGH_TABLE, 0, 0x20); return h;",
           "replace": "    case 0x8C05: return h;",
           "why": "$8C05 clears the OAM's high table"
         },
@@ -30252,7 +30252,7 @@
         },
         {
           "file": "src/seq_ending.c",
-          "find": "    case 0x9702: memmove(w + 0x2200, w + 0xC995, 0x0101); return 0;",
+          "find": "    case 0x9702: memmove(w + BR_CGRAM_LIVE, w + SR_END_PALETTES, 0x0101); return 0;",
           "replace": "    case 0x9702: return 0;",
           "why": "$9702 copies the world's palette"
         }
@@ -30432,8 +30432,8 @@
         },
         {
           "file": "src/seq_ending.c",
-          "find": "    w[0xA0F6] = (uint8_t)((n << 2) | 0xE0); w[0xA0FA] = (uint8_t)(w[0xA0F6] + 2);",
-          "replace": "    w[0xA0F6] = (uint8_t)((n << 2) | 0xE0); w[0xA0FA] = (uint8_t)(w[0xA0F6] + 1);",
+          "find": "    w[SR_OVL_ENTRY10_ANIM_TILE] = (uint8_t)((n << 2) | 0xE0); w[SR_OVL_ENTRY10_ANIM_TILE + 4] = (uint8_t)(w[SR_OVL_ENTRY10_ANIM_TILE] + 2);",
+          "replace": "    w[SR_OVL_ENTRY10_ANIM_TILE] = (uint8_t)((n << 2) | 0xE0); w[SR_OVL_ENTRY10_ANIM_TILE + 4] = (uint8_t)(w[SR_OVL_ENTRY10_ANIM_TILE] + 1);",
           "why": "$9C58 cycles the list's tiles two apart"
         },
         {
@@ -30733,8 +30733,8 @@
       "mutations": [
         {
           "file": "src/seq_ending.c",
-          "find": "      if ((w[FR_SEQUENCE_ENTRY] & 0x0F) == 0x0F) { wr(w, 0x0A20, 0x9315); return 0; }",
-          "replace": "      if (0) { wr(w, 0x0A20, 0x9315); return 0; }   /* MUT */",
+          "find": "      if ((w[FR_SEQUENCE_ENTRY] & 0x0F) == 0x0F) { wr(w, SR_PAGE_A_IP, 0x9315); return 0; }",
+          "replace": "      if (0) { wr(w, SR_PAGE_A_IP, 0x9315); return 0; }   /* MUT */",
           "why": "entry 15 leaves entry 14's path at $8CD0"
         }
       ]
@@ -30770,7 +30770,7 @@
       "mutations": [
         {
           "file": "src/seq_ending.c",
-          "find": "    case 0x9D45: wr(w, 0x0A0A, rd(w, 0x0A0A) - 1); task9D48(w); return t;   // 9D45 DEC $0A0A, then $9D48",
+          "find": "    case 0x9D45: wr(w, SR_PAGE_A_REG + 2 * 5, rd(w, SR_PAGE_A_REG + 2 * 5) - 1); task9D48(w); return t;   // 9D45 DEC $0A0A, then $9D48",
           "replace": "    case 0x9D45: task9D48(w); return t;   /* MUT */",
           "why": "$9D45 turns page A's r5 down every frame"
         }
@@ -50565,7 +50565,7 @@
         },
         {
           "file": "src/seq_ending.c",
-          "find": "static void task90C1(uint8_t* w) { wr(w, 0x0A04, (rd(w, 0x0A04) + rd(w, 0x0B10)) & 0x03FF); }",
+          "find": "static void task90C1(uint8_t* w) { wr(w, SR_PAGE_A_REG + 2 * 2, (rd(w, SR_PAGE_A_REG + 2 * 2) + rd(w, SR_PAGE_B_REG + 2 * 8)) & 0x03FF); }",
           "replace": "static void task90C1(uint8_t* w) { (void)w; }   /* MUT */",
           "why": "task $90C1 turns page A's r2 by page B's r8 every frame"
         },

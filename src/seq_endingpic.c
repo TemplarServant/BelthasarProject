@@ -101,8 +101,8 @@ void CtEndingPicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   }
   w[WR_LZ_DEST_PTR + 2] = 0;                                                      // 8655
   ww(w, SR_COPY_SIZE, 0x0100);
-  CtSeqPicCopy36AA(w, io, 0x96, BR_CGRAM_BASE); CtSeqPicCopy36AA(w, io, 0x99, 0xC995);
-  CtSeqPicCopy36AA(w, io, 0x9C, 0xCA95); CtSeqPicCopy36AA(w, io, 0x9F, 0xCB95);
+  CtSeqPicCopy36AA(w, io, 0x96, BR_CGRAM_BASE); CtSeqPicCopy36AA(w, io, 0x99, SR_END_PALETTES);
+  CtSeqPicCopy36AA(w, io, 0x9C, SR_END_PALETTES + 0x100); CtSeqPicCopy36AA(w, io, 0x9F, SR_END_PALETTES + 0x200);
   ww(w, SR_COPY_SIZE, 0x0040);                                        // 8681
   CtSeqPicCopy36AA(w, io, 0x90, 0x2100);
   ww(w, BR_CGRAM_BASE + 0x1E2, 0x77BD); ww(w, BR_CGRAM_BASE + 0x1E4, 0x4631);
@@ -408,7 +408,7 @@ unsigned CtEndingPicHook(CtSeqStagePic* sp, uint8_t* w, unsigned slot, unsigned 
       return 0;
     case 0x9EFC:                                                      // the rolling text's line: $1414 (32 bytes) to `$48`'s row
       sp->vaddr = (uint16_t)rw(w, 0x48); sp->vmain = 0x00;            //   (the low bytes), BG2's scroll `$46`
-      CtSeqStagePicDma(sp, w, 0x00, 0x18, 0x1414, 0x0020);
+      CtSeqStagePicDma(sp, w, 0x00, 0x18, SR_END_TEXT_LINE, 0x0020);
       reg(sp, w[SR_OVL_TEXT_SCROLL_REG_LO], w[0x46]);                 //   -- the register its two `STA $2110` name (entry 13
       reg(sp, w[SR_OVL_TEXT_SCROLL_REG_HI], w[0x47]);                 //   writes BG3's, $2112, over them)
       return hook;
