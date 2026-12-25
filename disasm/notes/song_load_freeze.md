@@ -419,11 +419,22 @@ Measured in 0AC (`EA 41`, the port's f11012 of `endings_cmp.py 159`; `--hookpc F
 The port: ct_vm.c knows the raster line the priced JSL comes back on, and says so (`CtSceneIrqBeforeFlip`, a static of the
 tick: CtScene's layout is the .state's); field.c feeds it to `fieldIrqPreFlip`, which the battle's return already used.
 
-Which returns count: any command whose JSL a script waits for, on the frame its LAST return of that pass falls, whether the
-JSL crossed vblanks (the resume tick) or came back in its own frame (`sndReturned`; derived from the same order, no scene
-measured shows it). The lines are 211-224: C0/ECEB holds the CPU to line 211's H-blank, so a return on 211 is already after
-the IRQ, and from 225 on the next IRQ is a whole pass away. One flip is late, never two: a pass flips once, a frame has one
-such IRQ, and a parked loop flips nothing.
+The lines are 211-224: C0/ECEB holds the CPU to line 211's H-blank, so a return on 211 is already after the IRQ, and 225 is
+the line the cartridge takes the vblank's NMI on -- from there the flip comes before the next IRQ, the normal order. One flip
+is late, never two: a pass flips once, a frame has one such IRQ, and a parked loop flips nothing. With several JSLs in a pass
+the last one's return line is the one that counts.
+
+**Open, read in the code and not measured:**
+
+1. *A JSL that comes back below line 211 without crossing a vblank.* The runner's loop clears `sndPosted` before the test
+   reads it, so the test is true only on a resume (`sndResuming`). Such a JSL would have to begin after the vblank and spend
+   some 240 lines in C7; not looked for. Whoever closes this must first settle the line the test reads: a command that
+   never touches the ports (`$1E05` bit 7 clear, or one C7's dispatch drops) leaves CtAudioService early with no frames, and
+   `lastEndLine` still holds the PREVIOUS JSL's line, which fieldSoundPostVm hands back as this one's. Harmless while only a
+   resume counts; with same-frame returns counted, a song that came back on 211-224 would fire the test again on a later pass.
+   (The instant uploads' mod is another such case: 0 frames, and the upload's own end line.)
+2. *The battle return's post.* The chain C0/0304 posts too (C0/0330's C0/595C), and its segments flip `$0153` like a pass, but
+   the test is made in CtSceneTick alone; fieldBattleResume's segments take the normal order whatever line the JSL returns on.
 
 **On the cartridge's clock (`--clock`) the line has to be the cartridge's too.** Route leg 89, 0A5's `10 48` (`--hookpc 3C47`,
 `00C7`, `ECDB`): the JSL posted on the cartridge's f358 comes back on f377, line 229 h 120, 19 vblanks on, and f377's IRQ finds
