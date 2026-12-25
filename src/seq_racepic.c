@@ -61,7 +61,7 @@ static unsigned rows3EB7(uint8_t* w, unsigned x, unsigned y) {
 // $7E:3ED3 -- eight rows through WMDATA: each the 32 bytes from $7F:(Y + $0200) down (a mirror), then 32 zeros; Y += $40.
 static unsigned stream3ED3(uint8_t* w, unsigned* wm, unsigned y) {
   for (int k = 0; k < 8; k++) {
-    unsigned x = (y + rw(w, SR_MIRROR_ROW_START)) & 0xFFFF;
+    unsigned x = (y + rw(w, 0x10000 + SR_MIRROR_ROW_START)) & 0xFFFF;
     for (int i = 0; i < 0x20; i++) { w[*wm & 0x1FFFF] = w[0x10000 | x]; *wm = (*wm + 1) & 0x1FFFF; x = (x - 1) & 0xFFFF; }
     for (int i = 0; i < 0x20; i++) { w[*wm & 0x1FFFF] = 0; *wm = (*wm + 1) & 0x1FFFF; }
     y = (y + 0x40) & 0xFFFF;
@@ -106,15 +106,15 @@ void CtRacePicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   x = rows3EB7(w, x, (SR_RACE_BIKE1_SHEET_ALT + 0x0C08) & 0xFFFF); x = rows3EB7(w, x, (SR_RACE_BIKE1_SHEET_ALT + 0x140C) & 0xFFFF);
   x = rows3EB7(w, x, (SR_RACE_BIKE1_SHEET_ALT + 0x1A0C) & 0xFFFF);
   unsigned wm = 0x15A00, y;                                            // 3BAC: WMADD $7F:5A00, stride $0200 = $20
-  ww(w, SR_MIRROR_ROW_START, 0x0020);
+  ww(w, 0x10000 + SR_MIRROR_ROW_START, 0x0020);
   y = 0x0A00; y = stream3ECD(w, &wm, y); y = stream3ECD(w, &wm, y); y = stream3ECD(w, &wm, y);
   y = 0x2C00; y = stream3ECD(w, &wm, y); y = stream3ECD(w, &wm, y);
   wm = 0x17800; y = 0x3800; y = stream3ECD(w, &wm, y); y = stream3ECD(w, &wm, y); y = stream3ECD(w, &wm, y);
-  ww(w, SR_MIRROR_ROW_START, 0x0018);
+  ww(w, 0x10000 + SR_MIRROR_ROW_START, 0x0018);
   unpack(w, io, 0x0C);                                                 // 3BEC: packet 0C into $7F:8A00
   wm = 0x1AE00; y = 0x8A00;
   for (int k = 0; k < 0x0C; k++) y = stream3ED3(w, &wm, y);            // 3BFA: twelve
-  w[SR_RACE_MIRROR_BLOCKS_LEFT] = 0;
+  w[0x10000 + SR_RACE_MIRROR_BLOCKS_LEFT] = 0;
   fill(w, SR_M7AB_LINES - 0x100, 0x1000, mpyl(sp)); fill(w, SR_SCALED_TILES, 0x1200, mpyl(sp));   // 3C09 / 3C25 from $2134
   ww(w, SR_SCALE_LAST_END, 0x0A00);                                   // 3C41
   for (unsigned c = 0, t = 0x3D45; c < 8 && w[t] != 0xFF; c++, t += 5) {   // 3C46 JSR $36CC: the HDMA channels
