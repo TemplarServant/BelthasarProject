@@ -12,11 +12,13 @@ The stamp is src/data/gen_stamp.json (ignored by git, like the tables; a mutatio
 table it holds two hashes:
 
     generator   its entry of tools/gen/manifest*.json (command, recipes) and the generator's script with every module of
-                tools/gen/ and assets/ it imports, read by tools/gen/data_revision.py's rule: empty lines and whole-line
-                `#` comments do not count. One generator's edit makes only its own tables old.
+                tools/gen/, assets/ and tools/ it imports, directly or not, and the same for a generator whose file it
+                reads (makers()); by tools/gen/data_revision.py's rule, empty lines and whole-line `#` comments do not
+                count. A generator's edit makes its own tables old, a shared module's edit the tables of all it serves.
     file        the table itself (line endings aside), so a table copied over by hand is not taken for the stamped one.
 
-tools/setup.py and `make` write an entry when a generator has just run. As with the data's revision, the oracle's source
+tools/setup.py and `make` write a table's entry after its generator ended well, with the hash the generator had when it
+started: a run cut short leaves an entry that does not match the table, or none, and the build refuses either. As with the data's revision, the oracle's source
 and the recipes' own scripts are not in the hash.
 
 verdict() answers one of:
@@ -29,6 +31,7 @@ verdict() answers one of:
                 no stamp at all, a table that declares something else than its shape
 """
 import ast
+import functools
 import hashlib
 import json
 import os
@@ -39,7 +42,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'src', 'data')
 STAMP = os.path.join(DATA, 'gen_stamp.json')
 SHAPE_MARK = b'/* SHAPE of a generated file'
-MODULE_DIRS = ('tools/gen', 'assets')
+MODULE_DIRS = ('tools/gen', 'assets', 'tools')
 MAKE = 'python tools/gen_stamp.py make'
 BOOTSTRAP = 'CT_BUILD_BOOTSTRAP'      # set by the setup and `make`: the oracle that runs the generators is built first
 
@@ -57,18 +60,28 @@ def read(rel):
         return None
 
 
-def tables():
-    """{'src/data/x.h': its manifest entry}, for every table the manifests say a generator makes."""
-    out = {}
-    d = rooted('tools/gen')
+@functools.lru_cache(None)
+def generators():
+    """Every entry of tools/gen/manifest*.json."""
+    out, d = [], rooted('tools/gen')
     for n in sorted(os.listdir(d)):
         if n.startswith('manifest') and n.endswith('.json'):
             with open(os.path.join(d, n), encoding='utf-8') as f:
-                for g in json.load(f)['generators']:
-                    out.update({o: g for o in g['out'] if o.startswith('src/data/')})
+                out += json.load(f)['generators']
     return out
 
 
+def tables():
+    """{'src/data/x.h': its manifest entry}, for every table the manifests say a generator makes."""
+    return {o: g for g in generators() for o in g['out'] if o.startswith('src/data/')}
+
+
+@functools.lru_cache(None)
+def parsed(rel):
+    return ast.parse(read(rel) or b'', rel)
+
+
+@functools.lru_cache(None)
 def sources(script):
     """The generator's script and every module of MODULE_DIRS it imports, directly or not."""
     seen, todo = set(), [script]
@@ -77,23 +90,49 @@ def sources(script):
         if rel in seen:
             continue
         seen.add(rel)
-        for node in ast.walk(ast.parse(read(rel) or b'', rel)):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else \
-                    [node.module] if isinstance(node, ast.ImportFrom) and node.module else []
+        for node in ast.walk(parsed(rel)):
+            names, dirs = [], MODULE_DIRS
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom):          # `from pkg import mod` may name a module of the package
+                base = node.module + '.' if node.module else ''
+                names = [base[:-1]] * bool(base) + [base + a.name for a in node.names]
+                if node.level:
+                    dirs = [os.path.dirname(rel)]
             for name in names:
-                todo += [p for p in ('%s/%s.py' % (d, name.split('.')[0]) for d in MODULE_DIRS)
-                         if os.path.isfile(rooted(p))]
-    return sorted(seen)
+                parts = name.split('.')
+                for d in dirs:
+                    for k in range(1, len(parts) + 1):
+                        p = '/'.join([d] + parts[:k])
+                        todo += [q for q in (p + '.py', p + '/__init__.py') if os.path.isfile(rooted(q))]
+    return tuple(sorted(seen))
+
+
+def makers(g):
+    """The other generators whose output this one reads: a file of the manifests that its script names in a string
+    (ow_gullmap reads saves/ow_gulls.spr, dlg_cursor saves/ct_window.bin)."""
+    said = [n.value.replace('\\', '/') for n in ast.walk(parsed(g['cmd'][0]))
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    return [m for m in generators() if m['cmd'][0] != g['cmd'][0] and
+            any(('/' + s).endswith('/' + os.path.basename(o)) for o in m['out'] for s in said)]
 
 
 def generator_hash(g):
-    h = hashlib.sha1(json.dumps([g['cmd'], g.get('recipes', []), bool(g.get('stdout'))]).encode())
-    for rel in sources(g['cmd'][0]):
-        h.update(b'\0' + rel.encode() + b'\0')
-        for line in (read(rel) or b'').split(b'\n'):
-            line = line.rstrip()
-            if line and not line.lstrip().startswith(b'#'):
-                h.update(line + b'\n')
+    """Of all that decides the table: the generator, what it imports, and the generators whose files it reads."""
+    h, todo, seen = hashlib.sha1(), [g], []
+    while todo:
+        g = todo.pop(0)
+        if g in seen:
+            continue
+        seen.append(g)
+        todo += makers(g)
+        h.update(json.dumps([g['cmd'], g.get('recipes', []), bool(g.get('stdout'))]).encode())
+        for rel in sources(g['cmd'][0]):
+            h.update(b'\0' + rel.encode() + b'\0')
+            for line in (read(rel) or b'').split(b'\n'):
+                line = line.rstrip()
+                if line and not line.lstrip().startswith(b'#'):
+                    h.update(line + b'\n')
     return h.hexdigest()
 
 
@@ -107,13 +146,14 @@ def load():
         return None
 
 
-def stamp(outs):
-    """Record that the generators as they are now have just made these tables (a shape is not one)."""
+def stamp(outs, generator):
+    """Record that the generator with this generator_hash() (asked before it ran) has made these tables, now whole in
+    their place (a shape is not one)."""
     made, have = tables(), load() or {}
     for o in outs:
         data = read(o) if o in made else None
         if data is not None and not data.startswith(SHAPE_MARK):
-            have[o] = {'generator': generator_hash(made[o]), 'file': hashlib.sha1(data).hexdigest()}
+            have[o] = {'generator': generator, 'file': hashlib.sha1(data).hexdigest()}
     if have:
         with open(STAMP + '.tmp', 'w', encoding='utf-8', newline='\n') as f:
             json.dump({'tables': have}, f, indent=1, sort_keys=True)
@@ -153,7 +193,7 @@ def verdict():
         if not isinstance(e, dict):
             bad.append((o, 'no entry in the stamp'))
         elif e.get('generator') != hashes[key]:
-            bad.append((o, '%s changed since it was made' % made[o]['cmd'][0]))
+            bad.append((o, '%s, or a file it is made with, changed since' % made[o]['cmd'][0]))
         elif e.get('file') != hashlib.sha1(data[o]).hexdigest():
             bad.append((o, 'not the file that was stamped'))
     return ('stale', bad) if bad else ('current', [])
@@ -177,6 +217,11 @@ def make():
     for o in [o for o, _ in bad] if load() is not None else sorted(made):
         if made[o] not in gens:
             gens.append(made[o])
+    order = []                                      # a generator whose file another reads runs before it
+    for g in [q for p in gens for q in makers(p) + [p]]:
+        if g not in order:
+            order.append(g)
+    gens = order
     if any(g.get('status') != 'rom' for g in gens) and not os.path.isfile(rooted('build/ct.exe')):
         print('gen_stamp: building the oracle the generators run (build/ct.exe)', flush=True)
         if subprocess.run([sys.executable, rooted('tools/build.py'), 'ct'], cwd=ROOT,
@@ -188,9 +233,10 @@ def make():
             if os.path.isfile(rooted(o)):
                 with open(rooted(o), 'rb') as f:
                     before[o] = f.read()
+        was = generator_hash(g)
         ok, msg = setup.run_generator(g)
         if ok:
-            stamp(g['out'])
+            stamp(g['out'], was)
         else:
             failed += 1
             for o, b in before.items():

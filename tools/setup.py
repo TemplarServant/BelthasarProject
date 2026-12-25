@@ -236,9 +236,10 @@ def main():
 
     def run_stage(gens):
         for g in gens:
+            was = gen_stamp.generator_hash(g)
             ok, msg = run_generator(g)
             if ok:
-                gen_stamp.stamp(g['out'])
+                gen_stamp.stamp(g['out'], was)
             say('%-40s %s' % (', '.join(os.path.basename(o) for o in g['out'])[:40], msg))
             missing.extend(o for o in g['out'] if is_shape(o))
             progress()

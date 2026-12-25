@@ -35,10 +35,12 @@ SDL2 is present — on Windows fetch it once with `tools\get_sdl2.ps1`).
   and the other targets are unaffected. The design, the pack and the loader's checks:
   [ROM.md](ROM.md#the-data-free-belthasar).
 - **Tables from an older generator are refused.** `src/data/*.h` are made from the ROM and git does not track them, so a
-  pull that changes a generator (`tools/gen/*.py`, or an `assets/*.py` it imports) leaves the old tables behind. Each
+  pull that changes a generator (`tools/gen/*.py`, a module of `tools/gen/`, `assets/` or `tools/` it imports, or the
+  generator of a file it reads) leaves the old tables behind. Each
   one has an entry in `src/data/gen_stamp.json`: a hash of the generator that made it and one of the table. When either
   is not today's the build stops before compiling, lists the tables, and names the command that makes just those again
-  from your ROM: `python tools/gen_stamp.py make` (`check` only asks). Nothing is deleted. A folder made before the
+  from your ROM: `python tools/gen_stamp.py make` (`check` only asks). Nothing is deleted. An entry is written only after
+  its table is whole, so a run cut short is refused too. A folder made before the
   stamp existed builds with a warning, unless a table declares something else than its shape in `tools/gen/shapes/`:
   that one is old for certain, and refused. A tree with no tables, or with the shapes (no ROM), and a data-free
   Belthasar built alone are not asked. `CT_BUILD_BOOTSTRAP=1` builds all the same: `tools/setup.py` and `make` set it

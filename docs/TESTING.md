@@ -3587,9 +3587,9 @@ moves for an oracle-verified reason, never for a difference. disasm/notes/field_
 ### build-refuses-tables-of-an-older-generator (`python tools/gen_stamp_cmp.py`)
 
 `tools/build.py` compiles `src/data/*.h` only when today's generators made them (`tools/gen_stamp.py`). The check makes a
-toy project in `build/_gen_stamp/` (three generators, one C file) and drives the real `build.py` through each state:
-no tables, shapes, no stamp, a right stamp, a changed generator, a changed module two generators share, a table that is
-not the one stamped. What must build is compiled and run; what must be refused has to name the table and the command and
+toy project in `build/_gen_stamp/` (five generators, one C file) and drives the real `build.py` through each state:
+no tables, shapes, no stamp, a right stamp, a changed generator, a changed module two generators share, a changed
+generator of a file another reads, a table that is not the one stamped, a `make` killed half way. What must build is compiled and run; what must be refused has to name the table and the command and
 leave the folder as it was. No ROM needed.
 
 ### gen-shapes-match-generated (`python tools/gen/shapes.py check`)
