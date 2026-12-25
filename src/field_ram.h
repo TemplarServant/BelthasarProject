@@ -79,7 +79,10 @@ enum {
   FR_OBJ_UPLOAD_SRC_A         = 0x0940,   // [2 * entry] the OBJ tile upload queue's pair-A source address in bank $7F (word a entry): the NMI's C0/B1DA `LDY $40,X / STY $4372` (D = $0900); pair B's at +$20 ($0960, B1EE)
   FR_OBJ_UPLOAD_DST_A         = 0x0950,   // [2 * entry] the OBJ tile upload queue's pair-A VRAM address (word a entry): C0/B1D5 `LDY $50,X / STY $2116`; pair B's at +$20 ($0970, B1E9); appended by the drain (C0/CCA8 STA $0950,X)
   FR_OBJ_UPLOAD_LEN_A         = 0x0980,   // [2 * entry] the OBJ tile upload queue's pair-A byte count (word a entry): C0/B1DF `LDY $80,X / STY $4375`; pair B's at +$10 ($0990, B1F3)
+  FR_OBJ_UPLOAD_LEN_B         = 0x0990,   // [2 * entry] the OBJ tile upload queue's pair-B byte count (C0/CCA9 `STA $0990,X`, C0/B1F3)
   FR_OBJ_UPLOAD_USED          = 0x09A0,   // [2 * entry] the OBJ tile upload queue's used marks, 0 ends the NMI's walk: C0/B1D1 `LDA $A0,X / BEQ`, C0/B201 `STZ $A0` after it; raised by the drain's append (C0/CCAC)
+  FR_OBJPAL_CHAIN_PREV        = 0x0B00,   // [2 * obj] the objects that share an OBJ palette slot, a chain: the one before this, 80 = none (C0/7235, C0/7357)
+  FR_OBJPAL_CHAIN_NEXT        = 0x0B01,   // [2 * obj] ...the one after this, 80 = none, the newest: the slot's owner (C0/7238, C0/7352)
   FR_OBJPAL_SLOT_OWNER        = 0x0B80,   // [slot] the eight OBJ palette slots' owners $0B80-$0B87: 80 = free, else the newest chain member's object index (C0/7155 sets all eight to 80; C0/72D7 stores the claimer)
   FR_BG2_HALF_CAMERA          = 0x0BC9,   // bit 7 = the half-camera map mode (map header byte 1 bit 6: C0/A397-A3A4 STZ / `LDA #80 / STA $0BC9`): BG2 streams its own window $1D12-$1D18 and takes its own committers (C0/93F5 / 9428 `LDA $0BC9 / BMI`)
   FR_MAP_HAS_BG3              = 0x0BCA,   // 1 when the map has a BG3 plane (map header byte 1 bit 7: C0/A385-A394 `LDA $7EB501 / BPL / LDA #01 / STA $0BCA`, else STZ); C0/0AD8's BG3 build tests bit 0
@@ -126,6 +129,7 @@ enum {
   FR_CAM_PHASE_Y              = 0x1D96,   // the camera's Y phase = camera pixel Y mod 16 (0..15); the align C0/885A glides it to 0
   FR_TILEMAP_ORIGIN           = 0x1D99,   // [2 * layer] [2 * layer] each layer's tilemap origin, column then row (+1), stepped with the layer's own scroll: zeroed by C0/74C7-74D1 (STZ $99 / $9B / $9D) and per layer by C0/74D4 / 74E8 / 74F7; C0/1B36 places a chip at (2 x col - $1D0A + $1D99) & 3F, (2 x row - $1D0E + $1D9A) & 1F
   FR_BG3_WAVE_PHASE           = 0x1DFB,   // the BG3 window wave's phase: the HDMA builder's field tail FD/C5E2 / C732 steps it 1 a build (X = $1DFB & 3E into C0:FF30) while $1DF9 / $1DFD are set; BG3's vertical committers move it 4 a pixel (C0/93E1)
+  FR_BG2_WAVE_ON              = 0x1DFD,   // non-zero gives HDMA channel 2 (BG2's scroll) the wave FD/C4B5-C550 builds; set by C0/2675
   FR_SOUND_DRIVER_READY       = 0x1E05,   // the sound driver's ready latch and the loader's song id: E0 at the boot (C7/0139) and at a load's end (C7/0614), the song id (bit 7 clear) while it loads (C7/01B1); C7/0157 `LDA $05 / BPL` drops every command while bit 7 is clear
   FR_SOUND_DRIVER_MODE        = 0x1E10,   // the sound driver's mode, 0 field / non-zero battle (the sample set and the ARAM $2F00 table it selects): C0/1BBF stores FF before the battle song, the driver normalises it to 1 (C7/04C2-04D0); C0/1C11 and C0/1C90 store 0 on the way back
   FR_SOUND_INSTR_ARAM_START   = 0x1E60,   // [2 * slot] the resident instruments' ARAM start addresses (17 words): [0] the arena base dest + size of block 2 = $4901, set once at the boot (C7/0108-0114); [k + 1] = [k] + the sample's length (C7/06A9, C7/02B5)
