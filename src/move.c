@@ -9,6 +9,7 @@
 #include <string.h>      // memcpy (CtVmMoveStatics)
 #include "move.h"
 #include "draw_list.h"   // whose each OAM entry is, recorded at the copy
+#include "bank7f_ram.h"
 #include "field_vm.h"   // the field's work-RAM bytes by name (P1)
 #include "battle_ram.h"
 #include "field_ram.h"
@@ -18,6 +19,11 @@
 #include "collision.h"   // CtCollisionActorMovable (the 5B95 actor-collision)
 #include "lz.h"          // ct_lz_decompress = the ported JSL C3/0002 the object loader calls
 #include "ct_vbeam.h"    // the anim drain's virtual beam (CtAnimDrainPass, scanline < 0)
+
+enum {
+  BANK_BYTES     = 0x10000,   // a bank of the ROM or of the work RAM: the most a DMA or an unpacked sheet can fill
+  POSE_BYTES_MAX = 0x600,     // the tiles of the largest pose, 48 of 32 bytes (a 24-piece sprite's two chips a piece)
+};
 
 // One velocity component through the hardware multiplier: AD08 STA $4202 = speed, $4203 = |table value|, and
 // the ROM reads $4217, the product's high byte: (speed * |t|) >> 8. The sign comes from the angle index
@@ -720,7 +726,7 @@ static int ctVmC2_82E1(uint8_t* r) {
     if (a < 0xAE || a >= 0xB3) continue;                 // 82FE CMP #AE / BCC ; 8302 CMP #B3 / BCS
     y = a;                                               // 8306 TAY -- and it outlives the routine
     if (r[FV_ROCK_READY_BY_ACCESSORY + a] == 0) continue;                    // 8307 LDA $03F6,Y / 830A BEQ
-    r[0x27A9 + a] = 0x80;                                // 830C LDA #80 / 830E STA $27A9,Y
+    r[BR_TECH_LEARNED_BITS + 32 - 0xAE + a] = 0x80;      // 830C LDA #80 / 830E STA $27A9,Y
   }
   return y;
 }
@@ -952,7 +958,7 @@ static void ctAnimMode(uint8_t* r, int y, int k) {
 // the player asked to run and did not move: the run-into-wall head-shake.
 static void ctAnimRunTail(uint8_t* r, int y) {
   r[BR_FIELD_IDLE_COUNTER] = 0; r[BR_FIELD_IDLE_COUNTER + 1] = 0;                          // A18C STZ $58 / A18E STZ $59
-  if (r[FV_LEAD_VEL_X] || r[FV_LEAD_VEL_X + 1] || y != r[FV_PARTY_LEAD] || r[0x01E5])
+  if (r[FV_LEAD_VEL_X] || r[FV_LEAD_VEL_X + 1] || y != r[FV_PARTY_LEAD] || r[FV_ANIM_RUN])
     ctAnimMode(r, y, 0x06);                              // A1A4, k = $06 run
   else
     ctAnimMode(r, y, 0x17);                              // A1BB, k = $17 head-shake
@@ -990,7 +996,7 @@ static void ctAnimIdleChain(uint8_t* r, const uint8_t* rom, int romLen, int y) {
 }
 
 void CtPlayerAnimSelect(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
-  r[0x01E5] = 0;                                         // 9E84 STZ $E5
+  r[FV_ANIM_RUN] = 0;                                    // 9E84 STZ $E5
   int y = idx;                                           // 9E86 LDY $6D
   if (r[FV_LEAD_SHAPE] != 0) {                                  // 9E88 LDA $1D34 / 9E8B BEQ ->9EAF
     if (r[FV_LEAD_SHAPE] & 0x04) {                              // 9E8D BIT #04 / 9E8F BNE ->9E95
@@ -1001,14 +1007,14 @@ void CtPlayerAnimSelect(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
       ctAnimMode(r, y, 0x1B);                            // A254, k = $1B
       return;
     }
-    r[0x01E5] = 1;                                       // 9E91 INC $E5 (from the STZ above) / BRA ->9EAF
+    r[FV_ANIM_RUN] = 1;                                  // 9E91 INC $E5 (from the STZ above) / BRA ->9EAF
   }
   // The index. The negative fold is EOR #FF / CLC / ADC #21 = (0x20 - a) & 0xFF, not a negate, and only the X
   // axis is shifted, so the axes occupy different bits. AND #7E keeps bits 1..6: an even index into 64 words.
   int bx = r[FV_LEAD_PREADJ_X];                                    // 9EAF
   if (bx & 0x80) bx = ((bx ^ 0xFF) + 0x21) & 0xFF;       // 9EB2 BPL ->9EB9 / 9EB4-9EB8
   int sh = (bx >> 3) & 0xFF;                             // 9EB9 LSR A x3
-  r[0x01DB] = (uint8_t)sh;                               // 9EBC STA $DB
+  r[FV_ANIM_SHIFT] = (uint8_t)sh;                        // 9EBC STA $DB
   int by = r[FV_LEAD_PREADJ_X + 1];                                    // 9EBE
   if (by & 0x80) by = ((by ^ 0xFF) + 0x21) & 0xFF;       // 9EC1 BPL ->9EC8 / 9EC3-9EC7
   // 9ECA AND #7E. CtAnimDispatch9FF7 masks again for the follower entries (C0/9F1C, 9F6B, 9FCF) that compute
@@ -1372,7 +1378,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         // 4E8E: start. The heading comes from the operand as is (no C0/ABA2).
         int ee = script[(ip + 1) & 0xFFFF];        // 4E8E TYX/INX / 4E90 LDA $7F2001,X
         // 4E94 REP #20 makes 4E99 STA $EE 16-bit ($01EE and $01EF), the high byte cleared by 4E96 AND #00FF.
-        r[FV_HEADING] = (uint8_t)ee; r[0x01EF] = 0x00;        // 4E99 STA $EE -- DP = $0100, so $01EE
+        r[FV_HEADING] = (uint8_t)ee; r[FV_HEADING + 1] = 0x00;  // 4E99 STA $EE -- DP = $0100, so $01EE
         r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));      // 4E9E LDA $F700,X / 4EA3 STA $1600,X
         r[FV_OBJ_STEP_FREE + idx] = 0x80;                          // 4EA6 LDA #80 / 4EA8 STA $7F0B00,X --
                                                           //   a literal here; op 0x96 mirrors $1000
@@ -1398,7 +1404,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
           h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 4ED9 TYX/INX x3 / SEC
         }
         int ee = script[(ip + 1) & 0xFFFF];         // 4EE1
-        r[FV_HEADING] = (uint8_t)ee; r[0x01EF] = 0x00;         // 4EEA STA $EE -- 16-bit, so $01EF zeroed
+        r[FV_HEADING] = (uint8_t)ee; r[FV_HEADING + 1] = 0x00;  // 4EEA STA $EE -- 16-bit, so $01EF zeroed
         r[FV_OBJ_STEP_TICKET + idx] = script[(ip + 2) & 0xFFFF];// 4EEF / 4EF5 the ticket
         r[FV_OBJ_STEP_FREE + idx] = 0x80;                           // 4EFA STA $7F0B00,X -- a literal, as 0x92
         r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1);  // 4EFE INC $1A80,X -- increment, not set
@@ -1419,7 +1425,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         // The heading load is 16-bit (4F2F) and the duration load 8-bit (4F46; SEP #20 at 4F44 between them). The
         // heading's AND #00FF drops the high half, so STA $EE zeroes $01EF.
         int ee = r[FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF)];   // 4F2D / 4F2F
-        r[FV_HEADING] = (uint8_t)ee; r[0x01EF] = 0x00;        // 4F36 STA $EE (16-bit)
+        r[FV_HEADING] = (uint8_t)ee; r[FV_HEADING + 1] = 0x00;  // 4F36 STA $EE (16-bit)
         r[FV_OBJ_STEP_TICKET + idx] = r[FV_LOCAL_VARS + ((script[(ip + 2) & 0xFFFF] * 2) & 0xFFFF)];  // 4F46/4F4C
         r[FV_OBJ_STEP_FREE + idx] = 0x80;                          // 4F4F/4F51 -- a literal, like 0x92's
         r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1); // 4F55 INC $1A80,X (8-bit)
@@ -1653,12 +1659,12 @@ static void ctVmPartyClear(uint8_t* r) {
 static void ctVmPartyDest(uint8_t* r, const uint8_t* S, int ip, int step, int row) {
   int a = S[(ip + step) & 0xFFFF];                               // 3309
   r[0x01DB] = (uint8_t)a;                                        // 330D STA $DB
-  r[0x10000 + row]     = (uint8_t)(a & 0x7F);                    // 3311 STA $7F3728
+  r[B7_IMAGE(row)]     = (uint8_t)(a & 0x7F);                    // 3311 STA $7F3728
   int b = S[(ip + step + 1) & 0xFFFF];                           // 3316
   r[0x01DD] = (uint8_t)b;                                        // 331A STA $DD
-  r[0x10000 + row + 1] = (uint8_t)(b & 0x7F);                    // 331E STA $7F3729
+  r[B7_IMAGE(row) + 1] = (uint8_t)(b & 0x7F);                    // 331E STA $7F3729
   // 3322-333C: the two BMI pairs collapse to the two sign bits, high one first.
-  r[0x10000 + row + 3] = (uint8_t)(((a & 0x80) ? 2 : 0) | ((b & 0x80) ? 1 : 0));   // 333C
+  r[B7_IMAGE(row) + 3] = (uint8_t)(((a & 0x80) ? 2 : 0) | ((b & 0x80) ? 1 : 0));   // 333C
 }
 
 // Ops 0xD9 (C0/326C, scatter the party onto the walk programs $7F3720 / 3740 / 3760) and 0xDA (C0/345A, hand the
@@ -1757,7 +1763,7 @@ pwdone:
 // $80-$BF below $2000 as the low-RAM mirror of $7E. Anything else (ROM, MMIO) is not modelled: returns -1.
 static int ctFlatAddr24(int bank, int addr) {
   if (bank == 0x7E) return addr & 0xFFFF;
-  if (bank == 0x7F) return 0x10000 + (addr & 0xFFFF);
+  if (bank == 0x7F) return B7_IMAGE(addr & 0xFFFF);
   if ((bank <= 0x3F || (bank >= 0x80 && bank <= 0xBF)) && (addr & 0xFFFF) < 0x2000) return addr & 0xFFFF;
   return -1;
 }
@@ -1817,7 +1823,7 @@ int CtVmVarFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
                  K.len = 3; K.sw = (op == 0x52) ? 16 : 8; } break;
     case 0x53: case 0x54: {
                  int g = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);
-                 val = r[0x10000 + (g & 0xFFFF)] | (r[0x10000 + ((g + 1) & 0xFFFF)] << 8);
+                 val = r[B7_IMAGE(g & 0xFFFF)] | (r[B7_IMAGE((g + 1) & 0xFFFF)] << 8);
                  r[0x01D9] = (uint8_t)val; r[0x01DA] = (uint8_t)(val >> 8);   // 694A / 6971
                  dst = 0x10200 + ((script[(ip + 3) & 0xFFFF] * 2) & 0xFFFF);
                  K.len = 4; K.sw = (op == 0x54) ? 16 : 8; } break;
@@ -1871,11 +1877,11 @@ int CtVmPokeFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
       int xs = (ip + 4) & 0xFFFF;
       r[0x01D9] = (uint8_t)xs; r[0x01DA] = (uint8_t)(xs >> 8);       // 6813 STX $D9 (16-bit)
       int off = (sel * 2) & 0xFFFF;                                  // 681A / 6837 ASL A
-      int lo = r[0x10000 + ((0x0200 + off) & 0xFFFF)];               // 681E / 6839 LDA $7F0200,X
+      int lo = r[B7_IMAGE((FV_LOCAL_VARS + off) & 0xFFFF)];          // 681E / 6839 LDA $7F0200,X
       if (op == 0x4C) {
         ctVmPokeLong(r, p, lo, 0);                                   // 6822 (8-bit)
       } else {
-        int hi2 = r[0x10000 + ((0x0201 + off) & 0xFFFF)];
+        int hi2 = r[B7_IMAGE((FV_LOCAL_VARS + 1 + off) & 0xFFFF)];
         ctVmPokeLong(r, p, lo | (hi2 << 8), 1);                      // 683D (16-bit)
       }
       *outIp = (ip + 5) & 0xFFFF; return 1;        // 6824/6841 LDX $D9 / INX
@@ -2006,10 +2012,10 @@ int CtVmTextFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   // 3651 LDX $6D is 16-bit, so this index takes $016E as its high byte (5A9C's STX $6D wrote the low byte only; 3699's
   // LDA $6D takes the low byte only).
   int x6 = (idx & 0xFF) | (r[FR_CURRENT_OBJECT + 1] << 8);
-  int a0 = 0x10000 + ((0x0A00 + x6) & 0xFFFF);
+  int a0 = B7_IMAGE((0x0A00 + x6) & 0xFFFF);
   if (r[a0] != 0) {                                      // 3653 / 3657 BNE -- ours completed
     r[a0] = 0x00;                                        // 365D / 365F
-    r[0x10000 + ((0x0A80 + x6) & 0xFFFF)] = r[FV_DECISION_RESULT_LINE];   // 3663 LDA $66 / 3665 -- 8-bit both
+    r[B7_IMAGE((0x0A80 + x6) & 0xFFFF)] = r[FV_DECISION_RESULT_LINE];     // 3663 LDA $66 / 3665 -- 8-bit both
     r[FR_DECISION_STATE] = 0x00;                                    // 3669 STZ $62
     h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; *out = h; return 1;   // 366B TYX / three INX / SEC
   }
@@ -3454,7 +3460,7 @@ int CtVmResultFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
           h.ip = (ip + 2) & 0xFFFF;                        // Y = ip+1 at 6564 TYX / 6565 INX
         } else {
           int gi = script[ip + 1] | (script[ip + 2] << 8);
-          val = r[0x10000 + (gi & 0xFFFF)] | (r[0x10000 + ((gi + 1) & 0xFFFF)] << 8);   // 6558
+          val = r[B7_IMAGE(gi & 0xFFFF)] | (r[B7_IMAGE((gi + 1) & 0xFFFF)] << 8);       // 6558
           h.ip = (ip + 3) & 0xFFFF;                        // 6556's extra INY
         }
         r[FV_OBJ_RESULT + idx] = (uint8_t)val;                   // 655E STA $7F0A80,X (16-bit)
@@ -3632,7 +3638,7 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         int mode = (mb & 0x80) ? (mb & 0x7F) : mb;        // 63FF AND #7F, on the bit-7 arm only
         r[0x01DD] = (uint8_t)mode;                        // 6401 / 641B STA $DD
         int g = (mb & 0x80) ? ((li | 0x0100) & 0xFFFF) : li;   // 640A ORA #0100
-        r[0x01D9] = r[0x10000 + g];                       // 6410 / 6427 LDA $7F0000,X / 642B STA $D9
+        r[0x01D9] = r[B7_IMAGE(g)];                       // 6410 / 6427 LDA $7F0000,X / 642B STA $D9
         if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }   // same off-table case
         if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }  // 643B-6441
         { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
@@ -3860,20 +3866,20 @@ int g_ctVramMapDma = 0;                                  // 1 while the sink is 
 // A word read from a cell OUTSIDE the layer's own map ($0BCB-$0BD5, under a mask that reaches further, $1D1E..) is
 // whatever earlier rooms left in $7E:3000 there, not the cartridge's in the port's WRAM: such words go to the image
 // marked (g_ctVramMapDma 2), one flag a buffer word. field_bg_tilemap.md.
-static uint8_t gBgOut[0x1800 / 2];                       // per word of $7E:C800-$DFFF
+static uint8_t gBgOut[FV_TILEMAP_STAGE_BYTES / 2];       // per word of $7E:C800-$DFFF
 static uint8_t gBgCellOut;                               // the cell bgRec last read is outside the layer's map
 // Which words of $7E:C800-$DFFF the port's WRAM holds as the cartridge's (one flag a word; a static, since a CtScene
 // member would break every saved state): 1 where the last writer was one the port follows, 0 where it was not (a
 // fight, a menu, the overworld, a stage, the caption plane's C0/75A0 / C0/278F). A column's DMA ships 32 words, more
 // than its builder wrote: the rest are known exactly when this flag says so. field_bg_tilemap.md.
-static uint8_t gBgKnownW[0x1800 / 2];
+static uint8_t gBgKnownW[FV_TILEMAP_STAGE_BYTES / 2];
 // A fight: field.c forgets every word at the boot (fieldMapVouchForget) and keeps, at the ack, those the fight left as
 // they were (the port's battle writes this RAM as the cartridge's does: CD/1052's fill, CD/107D's blocks).
 // field_bg_tilemap.md.
-static uint8_t gBgKnownFight[0x1800 / 2], gBgWramFight[0x1800];
-void CtVmBgKnownFightEnter(const uint8_t* r) { memcpy(gBgKnownFight, gBgKnownW, sizeof gBgKnownW); memcpy(gBgWramFight, r + 0xC800, sizeof gBgWramFight); }
+static uint8_t gBgKnownFight[FV_TILEMAP_STAGE_BYTES / 2], gBgWramFight[FV_TILEMAP_STAGE_BYTES];
+void CtVmBgKnownFightEnter(const uint8_t* r) { memcpy(gBgKnownFight, gBgKnownW, sizeof gBgKnownW); memcpy(gBgWramFight, r + FV_TILEMAP_STAGE, sizeof gBgWramFight); }
 void CtVmBgKnownFightLeave(const uint8_t* r) {
-  for (int i = 0; i < 0x1800 / 2; i++)
+  for (int i = 0; i < FV_TILEMAP_STAGE_BYTES / 2; i++)
     if (gBgKnownFight[i] && r[FV_TILEMAP_STAGE + i * 2] == gBgWramFight[i * 2] && r[FV_TILEMAP_STAGE + 1 + i * 2] == gBgWramFight[i * 2 + 1]) gBgKnownW[i] = 1;
   memset(gBgKnownFight, 0, sizeof gBgKnownFight);
 }
@@ -3887,7 +3893,7 @@ void CtVmBgWramMark(int lo, int hi, int known) {                // bytes [lo, hi
 // $7E:3000-$7FFF (field.c fieldMapVouch*: a seed's whole image; the load's six character packets, which C0/6D2F
 // decompresses to $7E:3000 one over the other before C0/A33B lays the map's own cells; the cells themselves -- and none
 // after a fight, a menu, the overworld or a stage, which use that RAM for their own). All zero = no byte vouched for.
-uint8_t g_ctMapVouch[0x5000];
+uint8_t g_ctMapVouch[FV_MAP_CELLS_BYTES];
 static void bgPutW(const uint8_t* r, int a) {
   gBgOut[(gBgW - (r + 0xC800)) >> 1] = gBgCellOut;
   gBgKnownW[(gBgW - (r + 0xC800)) >> 1] = (uint8_t)!gBgCellOut;
@@ -3911,7 +3917,7 @@ static void bgDma(const uint8_t* r, int word, int buf, int bytes) {
 static int bgRec(const uint8_t* r, int L, int row, int col) {
   int X = ((row & 0xFF) << 8) | (col & 0xFF);
   gBgCellOut = (uint8_t)((col & 0xFF) >= r[FR_MAP_BG1_WIDTH + L * 4] || (row & 0xFF) >= r[FR_MAP_BG1_HEIGHT + L * 4]);
-  if (gBgCellOut && X + 0xC0 < 0x5000 && g_ctMapVouch[X + L * 0x40] && (L == 2 || g_ctMapVouch[X + 0xC0])) gBgCellOut = 0;
+  if (gBgCellOut && X + 0xC0 < FV_MAP_CELLS_BYTES && g_ctMapVouch[X + L * 0x40] && (L == 2 || g_ctMapVouch[X + 0xC0])) gBgCellOut = 0;
   if (L == 0) return 0xB000 + (((r[FR_TILE_PROP0 + X] & 1) << 8) | r[FR_MAP_BG1_CELLS + X]) * 8;
   if (L == 1) return 0xB000 + ((((r[FR_TILE_PROP0 + X] >> 1) & 1) << 8) | r[FR_MAP_BG2_CELLS + X]) * 8;
   return 0xC000 + r[FR_MAP_BG3_CELLS + X] * 8;
@@ -4168,11 +4174,11 @@ int CtVmCaptionFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         r[WR_LZ_SRC_PTR + 2] = 0xFD;                                // 6E35
         r[WR_LZ_DEST_PTR + 2] = 0x7F;                                // 6E3A
         {
-          static uint8_t scr29[0x10000];
+          static uint8_t scr29[BANK_BYTES];
           int sz29 = (int)ct_lz_decompress_bounded(rom, (size_t)romLen, scr29,
                                                    sizeof scr29, (size_t)0x3D0000);
           r[BR_LZ_OUTPUT_LENGTH] = (uint8_t)sz29; r[BR_LZ_OUTPUT_LENGTH + 1] = (uint8_t)(sz29 >> 8);   // C3/0002's size report
-          for (int q = 0; q < sz29 && 0x5080 + q < 0x10000; q++)
+          for (int q = 0; q < sz29 && 0x5080 + q < BANK_BYTES; q++)
             r[FV_BG3_CHARS_STAGE + q] = scr29[q];                   // $7F:5080 upward
         }
         // 6E27 ignores the size report: unlike the object loader (C0/466B) it does not advance $71, and the DMA
@@ -4546,15 +4552,15 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
             r[WR_LZ_DEST_PTR] = (uint8_t)cur83; r[WR_LZ_DEST_PTR + 1] = (uint8_t)(cur83 >> 8);    // 4814
             r[WR_LZ_DEST_PTR + 2] = 0x7F;                                                 // 4822
             if (sBk83 >= 0xC0) {
-              static uint8_t scr83[0x10000];
+              static uint8_t scr83[BANK_BYTES];
               int src83 = ((sBk83 - 0xC0) << 16) | (sLo83 & 0xFFFF);
               if (src83 + 2 <= romLen) {
                 int sz83 = (int)ct_lz_decompress_bounded(rom, (size_t)romLen, scr83,
                                                          sizeof scr83, (size_t)src83);
                 r[BR_LZ_OUTPUT_LENGTH] = (uint8_t)sz83; r[BR_LZ_OUTPUT_LENGTH + 1] = (uint8_t)(sz83 >> 8);  // 4825 JSL $C3:0002
                 g_ctLzSpriteCycles += ct_lz_rom_cycles(rom, (size_t)romLen, (size_t)src83, 1);   // the load's black window
-                for (int q = 0; q < sz83 && cur83 + q < 0x10000; q++)
-                  r[0x10000 + cur83 + q] = scr83[q];
+                for (int q = 0; q < sz83 && cur83 + q < BANK_BYTES; q++)
+                  r[B7_IMAGE(cur83) + q] = scr83[q];
                 cur83 = (cur83 + sz83) & 0xFFFF;                              // 4831 $71 += $0306
                 r[FV_SPRITE_HEAP_CURSOR] = (uint8_t)cur83; r[FV_SPRITE_HEAP_CURSOR + 1] = (uint8_t)(cur83 >> 8);
               }
@@ -5006,14 +5012,14 @@ static void ctAnimBlit(uint8_t* r, const uint8_t* rom, int romLen, int idx,
       // `LDA [$CD],Y` is a 24-bit add, so it can carry out of $CF into the next bank.
       int base = ((gfxBank & 0xFF) << 16) | gfxAddr;
       for (int i = 0; i < 32; i++)
-        r[0x10000 + ((d + i) & 0xFFFF)] =
+        r[B7_IMAGE((d + i) & 0xFFFF)] =
             MR(0xFD00 + romRead24Flat(r, rom, romLen, base + off + i));   // E546 LDA $FD00,X
     } else {                                                // C0/E687
       int sb = (gfxBank == 0x7F || gfxBank == 0xD2 || gfxBank == 0xD3 || gfxBank == 0xD4)
              ? gfxBank : 0xD5;                              // E699-E6B3, else E6B6's hardcoded $D5
       int x = (gfxAddr + off) & 0xFFFF;                     // E691 CLC / ADC $CD -- a 16-bit add
       for (int i = 0; i < 32; i++)
-        r[0x10000 + ((d + i) & 0xFFFF)] =
+        r[B7_IMAGE((d + i) & 0xFFFF)] =
             (uint8_t)romRead24Flat(r, rom, romLen, ((sb & 0xFF) << 16) + x + i);
     }
   }
@@ -5106,16 +5112,16 @@ static void ctAnimTemplateTo(uint8_t* r, const uint8_t* rom, int romLen, int idx
     int p = (dst + base + e * 8) & 0xFFFF;
     int xd = romRead24(r, rom, romLen, recBank, rec + recOff + e * 2);     // CCC5 LDA [$D3],Y
     int yd = romRead24(r, rom, romLen, recBank, rec + recOff + 1 + e * 2); // CCD8
-    r[0x10000 + p]     = (uint8_t)xd;                                     // +2
-    r[0x10000 + p + 1] = (uint8_t)((xd & 0x80) ? 0xFF : 0x00);            // +3, CCCB BPL sign-extend
-    r[0x10000 + p + 2] = (uint8_t)yd;                                     // +4
+    r[B7_IMAGE(p)]     = (uint8_t)xd;                                     // +2
+    r[B7_IMAGE(p) + 1] = (uint8_t)((xd & 0x80) ? 0xFF : 0x00);            // +3, CCCB BPL sign-extend
+    r[B7_IMAGE(p) + 2] = (uint8_t)yd;                                     // +4
     // +6: the tile advances by 2 per piece, plus one extra $10 in class 2 only, at a point that differs between its
     // geometries (DA02, non-$68: before piece 8; DCA9, $68: before piece 4). `jumpAt` < 0 means none.
     int tn = tile + e * 2 + ((jumpAt >= 0 && e >= jumpAt) ? 0x10 : 0);
-    r[0x10000 + p + 4] = (uint8_t)(tn & 0xFF);                            // CD35 / DA00-DA03
-    int pr = e8Test ? ((r[0x10000 + p + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])
+    r[B7_IMAGE(p) + 4] = (uint8_t)(tn & 0xFF);                            // CD35 / DA00-DA03
+    int pr = e8Test ? ((r[B7_IMAGE(p) + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])
                     : ((e < 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16]);
-    r[0x10000 + p + 5] = (uint8_t)(attr | pr);                            // +7
+    r[B7_IMAGE(p) + 5] = (uint8_t)(attr | pr);                            // +7
   }
 }
 
@@ -5295,8 +5301,8 @@ static void ctOamEmit(uint8_t* r, int cls, int pieces, int instantiate) {
   r[0x01C3] = (uint8_t)sx;   r[0x01C4] = (uint8_t)(sx >> 8);  // B79C STA $C3
   r[0x01E5] = 0;             r[0x01E6] = 0;                   // B79E STZ $E5 (16-bit: clears the pair)
   r[0x01D9] = (uint8_t)base; r[0x01DA] = (uint8_t)(base >> 8);// B7A4 STA $D9
-  #define CT_LIVE(o)  r[0x10000 + ((0x4BC0 + base + (o)) & 0xFFFF)]
-  #define CT_STAGE(o) r[0x10000 + ((0x4802 + base + (o)) & 0xFFFF)]
+  #define CT_LIVE(o)  r[B7_IMAGE((0x4BC0 + base + (o)) & 0xFFFF)]
+  #define CT_STAGE(o) r[B7_IMAGE((0x4802 + base + (o)) & 0xFFFF)]
   // The X half runs in groups of four, each walking its pieces backwards and ending in its own ORA #$AA and
   // high-table store. The destinations are not contiguous: class 2's third byte goes to $4B40 (C0BA / C310 family).
   static const int HIDST[3][3] = { { 0x4F00, 0, 0 }, { 0x4F00, 0x4F01, 0 },
@@ -5325,7 +5331,7 @@ static void ctOamEmit(uint8_t* r, int cls, int pieces, int instantiate) {
     hi = ((hi << 2) | bit) & 0xFF;                            // B7BB-B7BF, 2 bits per sprite
   }
   r[0x01E5] = (uint8_t)hiBeforeLast; r[0x01E6] = (uint8_t)bit;   // B7C5 STA $E5 (not on the last) / B7B9 STA $E6
-  r[0x10000 + ((HIDST[cls][g] + w) & 0xFFFF)] = (uint8_t)(hi | 0xAA);   // B7D0 ORA / B7D4 STA
+  r[B7_IMAGE((HIDST[cls][g] + w) & 0xFFFF)] = (uint8_t)(hi | 0xAA);     // B7D0 ORA / B7D4 STA
   }
   // The Y half. `mode` 0 = B7DD/B922 ($C6 != 0), 1 = B83A/B9A5 ($C6 == 0 and screen-Y bit7 set),
   // 2 = B882/B9F7 ($C6 == 0, bit7 clear). All three clamp to #$E0 but on different conditions.
@@ -5361,7 +5367,7 @@ static int ctOamEmitClass3(uint8_t* r) {
   int base = r[FV_OBJ_TEMPLATE_OFFSET + w] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + w] << 8);            // C752 LDA $001700,X / C756 TAX
   r[0x01C5] = (uint8_t)sy;   r[0x01C6] = (uint8_t)(sy >> 8);  // C74A STA $C5 -- 16-bit, bit 8 -> $C6
   r[0x01C3] = (uint8_t)sx;   r[0x01C4] = (uint8_t)(sx >> 8);  // C750 STA $C3
-  #define CT_LIVE3(o) r[0x10000 + ((0x4BC0 + base + (o)) & 0xFFFF)]
+  #define CT_LIVE3(o) r[B7_IMAGE((0x4BC0 + base + (o)) & 0xFFFF)]
   static const int HIDST3[6] = { 0x4F00, 0x4F01, 0x4B40, 0x4B41, 0x4F80, 0x4F81 };
   for (int g = 0; g < 6; g++) {
     int gb = (base + g * 0x20) & 0xFFFF;                      // C765-C76A TXA / CLC / ADC #0020
@@ -5376,7 +5382,7 @@ static int ctOamEmitClass3(uint8_t* r) {
       if (e < 3) r[0x01E5 + e] = (uint8_t)b8;                 // C6F5/C707/C719 STA $E5 / $E6 / $E7
       hi |= b8 << (2 * e);                                    // C72B-C735: piece 0 lands in bits 0-1
     }
-    r[0x10000 + ((HIDST3[g] + w) & 0xFFFF)] = (uint8_t)(hi | 0xAA);   // C737 ORA #AA / C75E STA
+    r[B7_IMAGE((HIDST3[g] + w) & 0xFFFF)] = (uint8_t)(hi | 0xAA);     // C737 ORA #AA / C75E STA
   }
   // C7C5-C7DD: X reloads from $1700,X and the Y-range classifier runs on the screen Y as in the other emitters
   // ($C6 != 0 -> path A, then $C5 bit 7 picks B over C).
@@ -5460,10 +5466,10 @@ static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int h
                                    { 0x4F00, 0x4F01, 0x4B40, 0x4B41, 0x4F80, 0x4F81 } };
   int base = r[FV_OBJ_TEMPLATE_OFFSET + obj] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + obj] << 8);
   for (int e = 0; e < 4 * ent; e++) {
-    int o = 0x10000 + ((0x4BC0 + base + e * 8) & 0xFFFF), m = (mc + e * 4) & 0xFFFF;
+    int o = B7_IMAGE((0x4BC0 + base + e * 8) & 0xFFFF), m = (mc + e * 4) & 0xFFFF;
     r[m] = r[o]; r[(m + 1) & 0xFFFF] = r[o + 1]; r[(m + 2) & 0xFFFF] = r[o + 6]; r[(m + 3) & 0xFFFF] = r[o + 7];
   }
-  for (int g = 0; g < ent; g++) r[(hc + g) & 0xFFFF] = r[0x10000 + ((HIDST[cls][g] + obj) & 0xFFFF)];
+  for (int g = 0; g < ent; g++) r[(hc + g) & 0xFFFF] = r[B7_IMAGE((HIDST[cls][g] + obj) & 0xFFFF)];
   CtDrawListPlaced(r, (CtFieldDraw){ (int16_t)(obj >> 1), of.by, of.frame, of.piece, (uint8_t)((mc - 0x0700) >> 2), (uint8_t)(4 * ent) });          // (here, not at the pass's end: the next object may write these records)
 }
 int CtAnimDrawPass(uint8_t* r, int* unresolved) {
@@ -5691,7 +5697,7 @@ static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
     // JSL $C3:0002, the shared LZ (ct_lz_decompress): the sheet goes to $7F:cur and the byte count to $0306, which
     // is what moves $71. Only a HiROM packet bank ($C0..) is decompressed.
     if (sBk >= 0xC0) {
-      static uint8_t scratch[0x10000];
+      static uint8_t scratch[BANK_BYTES];
       int src = ((sBk - 0xC0) << 16) | (sLo & 0xFFFF);
       if (src + 2 <= romLen) {
         int sz = (int)ct_lz_decompress_bounded(rom, (size_t)romLen, scratch,
@@ -5700,8 +5706,8 @@ static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         // zeroes the accumulator before a load.
         g_ctLzSpriteCycles += ct_lz_rom_cycles(rom, (size_t)romLen, (size_t)src, 1);
         r[BR_LZ_OUTPUT_LENGTH] = (uint8_t)sz; r[BR_LZ_OUTPUT_LENGTH + 1] = (uint8_t)(sz >> 8);             // C3/0002's report
-        for (int q = 0; q < sz && cur + q < 0x10000; q++)                    // ... to $7F:cur
-          r[0x10000 + cur + q] = scratch[q];
+        for (int q = 0; q < sz && cur + q < BANK_BYTES; q++)                 // ... to $7F:cur
+          r[B7_IMAGE(cur) + q] = scratch[q];
         cur = (cur + sz) & 0xFFFF;                         // 46C2-46C8: $71 += $0306
         r[FV_SPRITE_HEAP_CURSOR] = (uint8_t)cur; r[FV_SPRITE_HEAP_CURSOR + 1] = (uint8_t)(cur >> 8);
       }
@@ -5804,18 +5810,18 @@ static void ctVramDma(const uint8_t* r, uint8_t* vram, int vmaddr, int src, int 
   // $1880 are the field's until a record's frame changes).
   if (!vram) {
     if (!g_ctVramSink) return;
-    int n = (len == 0) ? 0x10000 : len, a = src & 0xFFFF, first = n < 0x10000 - a ? n : 0x10000 - a;
-    vmVramDma(vmaddr, r + 0x10000 + a, first);                // (the source bank $7F, its 16-bit wrap kept)
-    if (n > first) vmVramDma((vmaddr + first / 2) & 0x7FFF, r + 0x10000, n - first);
+    int n = (len == 0) ? BANK_BYTES : len, a = src & 0xFFFF, first = n < BANK_BYTES - a ? n : BANK_BYTES - a;
+    vmVramDma(vmaddr, r + B7_IMAGE(0) + a, first);                // (the source bank $7F, its 16-bit wrap kept)
+    if (n > first) vmVramDma((vmaddr + first / 2) & 0x7FFF, r + B7_IMAGE(0), n - first);
     return;
   }
   // VMADD is a word address into 32K words; the byte index below masks to 0xFFFF, which folds word $8000 onto $0000
   // as the hardware does.
   int w = vmaddr;
-  int n = (len == 0) ? 0x10000 : len;
+  int n = (len == 0) ? BANK_BYTES : len;
   int i, hi = 0;
   for (i = 0; i < n; i++) {
-    uint8_t b = r[0x10000 + ((src + i) & 0xFFFF)];        // the source bank is $7F, fixed at B1C9
+    uint8_t b = r[B7_IMAGE((src + i) & 0xFFFF)];          // the source bank is $7F, fixed at B1C9
     if (!hi) { vram[(w * 2) & 0xFFFF] = b; hi = 1; }      // $2118
     else     { vram[(w * 2 + 1) & 0xFFFF] = b; hi = 0;    // $2119
                w = w + 1; }
@@ -5845,11 +5851,11 @@ void CtObjRebuildLive(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
 void CtObjFightPoseTiles(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int cls = r[FV_OBJ_CLASS + idx] & 3;
   if (cls == 3) return;
-  static const int STRIDE[3] = { 0x28, 0x50, 0x78 }, SPAN[3] = { 0x200, 0x400, 0x600 };
+  static const int STRIDE[3] = { 0x28, 0x50, 0x78 }, SPAN[3] = { 0x200, 0x400, POSE_BYTES_MAX };
   int a = r[FV_OBJ_ARENA_BASE + idx] | (r[FV_OBJ_ARENA_BASE + 1 + idx] << 8), span = SPAN[cls];
   int v68 = ((r[FV_OBJ_TILE_BASE + idx] & 0xFF) == 0x68);
-  static uint8_t save[0x600], chips[0x600];
-  for (int i = 0; i < span; i++) save[i] = r[0x10000 + ((a + i) & 0xFFFF)];
+  static uint8_t save[POSE_BYTES_MAX], chips[POSE_BYTES_MAX];
+  for (int i = 0; i < span; i++) save[i] = r[B7_IMAGE((a + i) & 0xFFFF)];
   int rec = ctAnimRec(r, idx, STRIDE[cls]), bk = r[FV_OBJ_ASM_BANK + idx];
   //                                            dOff   wOff  n  word
   static const CtBlitSeg C0S[1]  = { { 0x000, 0x00, 16, 0 } };                                          // CC17
@@ -5863,7 +5869,7 @@ void CtObjFightPoseTiles(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   const CtBlitSeg* segs = cls == 0 ? C0S : cls == 1 ? C1S : v68 ? C2B : C2A;
   int nseg = cls == 2 ? 5 : 1;
   for (int k = 0; k < nseg; k++) ctAnimBlit(r, rom, romLen, idx, rec, bk, &segs[k]);
-  for (int i = 0; i < span; i++) { chips[i] = r[0x10000 + ((a + i) & 0xFFFF)]; r[0x10000 + ((a + i) & 0xFFFF)] = save[i]; }
+  for (int i = 0; i < span; i++) { chips[i] = r[B7_IMAGE((a + i) & 0xFFFF)]; r[B7_IMAGE((a + i) & 0xFFFF)] = save[i]; }
   // the upload, as ctAnimAppend queues it: A = lenA bytes from the arena to the slot, B = lenB bytes from the arena +
   // srcBOff to the slot + dstBOff (words)
   int dstBOff, srcBOff, lenA, lenB;
@@ -5888,7 +5894,7 @@ void CtObjStageBig(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   ctVramDma(r, NULL, 0x0400, 0x3800, 0x0C00);                     // E196-E1C0
   int base = r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8);
   for (int k = 0; k < 24; k++) {
-    int o = 0x10000 + ((0x4BC0 + base + k * 8) & 0xFFFF);
+    int o = B7_IMAGE((0x4BC0 + base + k * 8) & 0xFFFF);
     int xd = romRead24(r, rom, romLen, recBank, rec + 0xC0 + k * 2), yd = romRead24(r, rom, romLen, recBank, rec + 0xC1 + k * 2);
     r[o + 2] = (uint8_t)xd; r[o + 3] = (uint8_t)((xd & 0x80) ? 0xFF : 0x00);   // E1D2-E1E0
     r[o + 4] = (uint8_t)yd;                                                       // E1E5-E1E7
