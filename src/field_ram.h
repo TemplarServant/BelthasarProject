@@ -131,10 +131,10 @@ enum {
   FR_PROBE_X                  = 0x1D66,   // the point the collision tests, X (word, 256 a cell): the high byte is the cell
   FR_PROBE_Y                  = 0x1D68,   // ...and its Y (word)
   FR_PROBE_CELL_PLANE         = 0x1D6A,   // the probed cell's z plane as the decode C0/9AD3 leaves it (STZ $6A; walk C0/9B41 `$5C & 03`, solid C0/9B62 `($5C & 18) >> 3`); the commit C0/9D54 stores it to $0155, C0/9DFA tests it at an arrival
-  FR_PROBE_CELL_ANY_PLANE     = 0x1D6C,   // non-zero: the probed cell is for every z plane, and the lead's plane stays (C0/9C53, C0/9D54)
+  FR_PROBE_CELL_KEEPS_PLANE   = 0x1D6C,   // non-zero: the step leaves the lead's plane as it is (C0/9D54), and the cell is solid to a lead on plane 3, free on any other (C0/9C53)
   FR_PROBE_CELL_PRIO          = 0x1D6E,   // [2] the OAM priority pair the probed cell gives the lead's object (C0/9D60-9D67)
   FR_DOOR_PROBE_X             = 0x1D70,   // the point the door test reads, X (word): the committed one (C0/9C65)
-  FR_DOOR_PROBE_Y             = 0x1D72,   // ...and Y (word): one cell further the way the lead steps (C0/9C6E-9C85)
+  FR_DOOR_PROBE_Y             = 0x1D72,   // ...and Y (word): one cell above when the velocity Y is negative, else one below, at 0 too (C0/9C6E-9C85)
   FR_TILEMAP_VRAM_ADDR        = 0x1D7C,   // [2 * layer] [2 * layer] each layer's tilemap VRAM word address (word): $6000 / $6800 / $7000 at the entry fill (C0/0A73-0A7F LDX / STX); the NMI's uploads C0/EAD8-EB43 DMA to it, FD/C129 ORs its high byte into BGnSC, C0/1B36 adds it to the chip's slot
   FR_TILEMAP_VRAM_BACK        = 0x1D82,   // the tilemap back buffer's VRAM word address (word), $7800 (C0/0A85 LDX #7800 / STX $1D82): the rebuild swaps it with $1D7C ($7C <-> $82) and the NMI's arm 3 uploads to it
   FR_TILEMAP_SIZE_BITS        = 0x1D84,   // [layer] [layer] each layer's BGnSC size bits $1D84 / $1D85 / $1D86: 01 (64x32) at the entry fill (C0/0A8B-0A93), 02 (32x64) from C0/79AE (`STA $85`), C0/7D45 (`STA $86`) and op 0x29's $0BE9 (C0/0AF6); FD/C129-C147 OR them into the HDMA's BGnSC records

@@ -114,7 +114,7 @@ enum {
   BR_PC_LADDER_ENTRANCE       = 0x5DDD,   // the PC pose ladder was armed by the entrance: 1 from C1/3504, STZ by the defeat's C1/3563 (0 at the victory); C1/36EF reads it on a zero dwell, both arms reaching C1/3705
   BR_PC_LADDER_DEFEAT         = 0x5DDE,   // 1 = the pose ladder's defeat arm (C1/3566; STZ at the entrance C1/3509): C1/36AC then skips the dead check, so a fallen PC plays the defeat window
   BR_PC_LADDER_WINDOW         = 0x5DF1,   // [2 * seat] the PC pose ladder's window offset (word): 0000 / 0030 the entrance (C1/34EB / C1/34F7), 0028 the victory (C1/35CA), 0020 the defeat (C1/355A); C1/3617 / C1/3621 add it to the seat's dwell and pose pointers ($1CBA / $1C99)
-  BR_MOVE_REQ_BY_COMBATANT    = 0x5E0A,   // [combatant] ENEMY_MOVE_REQ indexed by combatant (= $5E0D - 3, enemies only): C1/DE07 `STA $5E0A,X` zeroes a dying enemy's request (X = the victim, CPX #03 first), the turn gate C1/84A3 reads it
+  BR_MOVE_REQ_BY_COMBATANT    = 0x5E0A,   // [combatant] ENEMY_MOVE_REQ indexed by combatant (= $5E0D - 3): 04 with STOP, a character's too (C1/B216-B21F); C1/DE07 `STA $5E0A,X` zeroes a dying enemy's request (X = the victim, CPX #03 first), the turn gate C1/84A3 reads it
   BR_ENEMY_MOVE_REQ           = 0x5E0D,   // [slot] the move mode the AI requested ($AEE5, C1/982D); goes live into $974A at C1/336A
   BR_TARGET_REQ_BY_COMBATANT  = 0x5E12,   // [combatant] ENEMY_TARGET_REQ indexed by combatant (= $5E15 - 3, enemies only): the dead-flag sweep C1/B248 `LDA $5E12,Y` (CPY #03 first) takes a gone enemy's target, and drops its remembered $B23F / $B2B3 when that target is gone too
   BR_ENEMY_TARGET_REQ         = 0x5E15,   // [slot] the target the AI's evaluation stored (TARGET_LIST[0], C1/9836); C1/3742 refreshes the mover's $9752 from it
@@ -631,7 +631,7 @@ enum {
   BR_AI_LAST_COMMIT_STATE     = 0xB24A,   // [slot] AI_COMMIT_STATE as the slot's last walk left it (C1/B025-B02C, C1/879A-87A2; STZ C1/8C14): non-zero keeps the enemy out of its turn at the scanner (C1/84C0 `LDA $B247,X` by combatant)
   BR_AI_EVAL_SLOT             = 0xB252,   // the enemy slot the AI walk is on (C1/8C09)
   BR_AI_SECTION_WALK          = 0xB263,   // [slot] the section the AI walk is on: INC per section (C1/B082, C1/87E7), 0 at the block's end (C1/B08B); AI_SECTION takes it when it differs (C1/8C6D-8CBB)
-  BR_AI_SECTION_BY_COMBATANT  = 0xB268,   // [combatant] AI_SECTION indexed by combatant (= $B26B - 3, enemies only): FF when the chaos bit changes (C1/B1FD, C1/B20E)
+  BR_AI_SECTION_BY_COMBATANT  = 0xB268,   // [combatant] AI_SECTION indexed by combatant (= $B26B - 3): FF when the chaos bit changes (C1/B1FD, C1/B20E), with no test for a character -- theirs lands on $B268-$B26A, slots 5-7 of AI_SECTION_WALK
   BR_AI_SECTION               = 0xB26B,   // [slot] the section the last evaluation chose, FF none (FD/B7DB)
   BR_AI_SECTION_ENTRY         = 0xB273,   // the script entry a commit takes (word, bank $CC): the first past the section's conditions (C1/8C60), moved on by op 04's random pick (C1/98CE-993E); AI_TURN_ENTRY and AI_COMMITTED_ENTRY copy it (C1/8C97, C1/8CC0)
   BR_WEAPON_EFFECT_STRUCK     = 0xB29A,   // [combatant] the weapon's extra-effect selector (attacker +$46, not FF) by the target it struck (C1/E98C-E99F); eleven bytes zeroed at each effect's head (C1/D6E7, C1/D880, C1/D986); never read

@@ -8364,8 +8364,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "  else { ram[FR_PROBE_CELL_PLANE] = (uint8_t)((byte2 & 0x18) >> 3); ram[FR_PROBE_CELL_ANY_PLANE] = (uint8_t)(byte2 & 0x20); } // 9B62 solid tail",
-          "replace": "  else { ram[FR_PROBE_CELL_PLANE] = (uint8_t)((byte2 & 0x18) >> 4); ram[FR_PROBE_CELL_ANY_PLANE] = (uint8_t)(byte2 & 0x20); }      /* MUT: solid tail's z one bit low */",
+          "find": "  else { ram[FR_PROBE_CELL_PLANE] = (uint8_t)((byte2 & 0x18) >> 3); ram[FR_PROBE_CELL_KEEPS_PLANE] = (uint8_t)(byte2 & 0x20); } // 9B62 solid tail",
+          "replace": "  else { ram[FR_PROBE_CELL_PLANE] = (uint8_t)((byte2 & 0x18) >> 4); ram[FR_PROBE_CELL_KEEPS_PLANE] = (uint8_t)(byte2 & 0x20); }      /* MUT: solid tail's z one bit low */",
           "why": "C0/9B62, the SOLID tail of the shape decoder C0/9AD3, takes the z-plane $1D6A from byte2 bits 3-4 (`AND #18 / LSR x3`); shifting by four reads bit 4 alone, so every solid verdict with byte2 = $1B/$3F/$FF stores the wrong $6A"
         }
       ]
