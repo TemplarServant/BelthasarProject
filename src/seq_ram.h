@@ -13,16 +13,36 @@ enum {
   SR_STAGE_END                = 0x0000,   // the stage's END flag (word): non-zero ends the stage -- the main loop $7E:3023 `LDA $00 / BEQ` leaves for `JML $C0:0000`; set by the script's END op (C3/0B95, $7E:0000 = 0001), the fade-out task $34E3 (34F6 INC $00) and the attract's button $4283 (4288 INC $00); STZ after the setup's NMI ($7E:301E)
   SR_FRAME_COUNT              = 0x0008,   // the stage NMI's frame counter (word): C3/090D `REP #20 / INC $08` a frame; zeroed by the common init's clear of $0000-$00FF ($7E:3092); the tasks pace on it (6BE5 `LDA $08 / CMP #005A`, 7391 `AND #03`, 78AB `AND #07`, 643B `AND #0F`) and the seed C3/02DD folds its low byte in (02E8 `ADC $0008`)
   SR_OAM_CURSOR               = 0x0011,   // the OAM shadow's cursor (word): the offset into $0700 of the next free sprite -- the builders read and store it ($701E `LDX $11` .. 708F `STX $11`, $A03D `LDY $11`, the stars $579B `LDY $11`); the vblank hook $380B closes the high table from it (3874 `LDA $11 / LSR / LSR / AND #03`) and resets it to 0 with $13 = 0900 ($7E:3838-3840)
+  SR_OAM_HIGH_PTR             = 0x0013,   // the OAM shadow's high-table pointer (word): the address of the byte the next sprite's two bits rotate into ($701E 706A `LDA ($13) / ROR A`, 7085 `INC $13` after every fourth sprite; $A03D `LDX $13`); the vblank hook $380B puts it back to 0900 with OAM_CURSOR = 0 ($7E:3838-3840)
   SR_SPRITE_ORIGIN_X          = 0x0015,   // the sprite builders' origin X (word): the x every sprite of a list is offset by -- $701E `ADC $15` (704F), $A03D `CLC / ADC $15`, C3/0D5E / C3/0DBC's callers store it before the call (660D the sparkle's x, 8223 `STA $15` the Epoch, 886A the planet); the credits' OAM pen ($6C71)
   SR_SPRITE_ORIGIN_Y          = 0x0017,   // the sprite builders' origin Y (word): the y every sprite of a list is offset by -- $701E 7071-7077 (the list's dy + $17), $A03D A067 `ADC $17`, $3B19 `CLC / ADC $17`; stored by the callers (6615 the sparkle's y, 8213 `$0B04 - $F4`, 8857 the planet); the credits' OAM pen ($6C71)
+  SR_E5_FRAME_LIST_PTR        = 0x001B,   // entry 5's party records: the address half of the long pointer `[$1B]` to the frame's list in bank E4 -- the tile words (6E47 `STA $1B`, 6EA0 `INC $1B` x 2 a word) or, past them, the sprites' offsets ($701E: + 0020); its bank is FRAME_LIST_BANK
   SR_E5_FRAME_LIST_BANK       = 0x001D,   // entry 5's party records: the bank byte of the long pointer `[$1B]` to the frame's tile list in bank E4 -- 6E57 / 7029 `LDA $E42302,X / STA $1D` (16-bit at 7029), read by 6E9E `LDA [$1B]` and 704F `LDA [$1B],Y`
+  SR_E5_WARP_COL_DX           = 0x001F,   // entry 5's warp matrix (word, 8.8): the room map's column step a screen column = cos(page A's r5) x r0 (73F6); the pass patches twice it into 74BA (7446-7449)
+  SR_E5_WARP_ROW_DX           = 0x0021,   // entry 5's warp matrix (word, 8.8): the room map's column step a screen row = sin(page A's r5) x r0 (742A); the pass patches twice it into 74A6 (744D-7450)
+  SR_E5_WARP_COL_DY           = 0x0023,   // entry 5's warp matrix (word, 8.8): the room map's row step a screen column = -ROW_DX (7430); patched into 74AF (745A-745C)
+  SR_E5_WARP_ROW_DY           = 0x0025,   // entry 5's warp matrix (word, 8.8): the room map's row step a screen row = COL_DX (73F8); patched into 749D (7454-7456)
+  SR_E5_WARP_CENTER_X         = 0x0027,   // entry 5: the warp's centre across, page A's r1 (7437); the pass's first column comes from it (7460-7475)
+  SR_E5_WARP_CENTER_Y         = 0x0029,   // entry 5: the warp's centre down, page A's r2 (743E); the pass's first row comes from it (7477-748B)
+  SR_E5_WARP_ROW_Y            = 0x002F,   // entry 5's warp pass: the room map's row (8.8) at the screen row's start, + ROW_DY a row (749B-74A0)
+  SR_E5_WARP_ROW_X            = 0x0031,   // entry 5's warp pass: the room map's column, doubled (8.8), at the screen row's start, + 2 x ROW_DX a row (74A4-74A9)
+  SR_E5_WARP_COLS_LEFT        = 0x0033,   // entry 5's warp pass: the words left in the row, from 0020 (7499; 74D2 `DEC $33`)
+  SR_E5_WARP_ROWS_LEFT        = 0x0035,   // entry 5's warp pass: the rows left, from 001B (7444; 74D6 `DEC $35`)
   SR_SCALE_LAST_END           = 0x0037,   // the scaler C3/0307's out pointer where the last frame ended (word): a shorter frame clears from its own end up to here (031B `LDA $37 / SBC $2D`), then $37 = its end; the setups start it at 0A00 (the race 3C41, the ending 882D)
+  SR_E5_WARP_X                = 0x0037,   // entry 5's warp pass: the room map's column, doubled (8.8), of the word being read (74B8-74BD)
+  SR_E5_WARP_Y                = 0x0039,   // entry 5's warp pass: the room map's row (8.8) of the word being read (74AD-74B2); its high byte x 40 through $4202
+  SR_E5_WARP_READY            = 0x003B,   // entry 5: non-zero once a warp pass has ended (74DA `INC $3B`): the vblank hook $783C sends WARP_MAP and clears it (783C, 7865)
+  SR_E5_WINDOW1_DRAWN         = 0x003D,   // entry 5: window 1's radius as its table $7E:F000 was last drawn: page B's r6 (7325 `LDA $0B0C / CMP $3D`); the setup's 1 is the first `differs` (7141)
+  SR_E5_WINDOW2_DRAWN         = 0x003F,   // entry 5: window 2's radius as its table $7E:F280 was last drawn: page B's r0 (733C `LDA $0B00 / CMP $3F`); 1 from the setup (7144)
+  SR_E5_TILES_VRAM            = 0x0041,   // entry 5: the VRAM word address the record's new tiles go to, `$56,X` of the record whose frame changed (773C), FFFF none (7724): the vblank hook $7868 sends RECORD_TILES there
   SR_E5_MOSAIC_PERIOD         = 0x0049,   // entry 5: the frames between two mosaic steps, the reload of $4A (7199 `LDA $49 / STA $4A`)
   SR_E5_MOSAIC_TIMER          = 0x004A,   // entry 5: the countdown to the next mosaic step (7195 `DEC $4A / BNE`)
   SR_E5_RANDOM_SCRIPT         = 0x004B,   // entry 5: non-zero lets the scripts' call $7286 send page A to one of four scripts by the overlay RNG (7286 `LDA $004B / BEQ`)
   SR_E5_MOSAIC_STEP           = 0x004C,   // entry 5: the mosaic's size 0-7, `$2106 = $4C << 4 | 1` (7380-738E); FF = a size drawn at random every fourth frame
   SR_E5_MOSAIC_DRAWN          = 0x004D,   // entry 5: the last size drawn at random (7397-73A4 `AND #30 / ADC #20`): the next draw must differ
+  SR_E5_WAVE_PHASE            = 0x004F,   // entry 5: the phase of BG3's wave, + page B's r8 a frame (73B6-73BB); the new bottom line is its sine >> 2
   SR_END_SINGLE_MATRIX        = 0x007B,   // the ending: non-zero while mode 7 takes one matrix for the whole screen (9AC1), with no horizon split, page A's registers sent as they are (9DBC) and the planet's sheet scaled in $40 rows (8934) and drawn from its second list (888D); the scripts' op F1 sets it (915F in entry 10, 95DD in entry 11) and clears it (9651)
+  SR_E5_ORBIT_ANGLE           = 0x00A9,   // entry 5: the angle the party's four records share on their orbits, + page B's r2 a frame (76A5-76AB); a record's own `$5B,X` is added to it
   SR_DMA_DMAP                 = 0x00F0,   // the VRAM DMA helpers' DMAP: $7E:38E7 (source $0303-$0305, size $0306) and $7E:38C3 (source $F4, size $F8); COPY_SIZE for $7E:36AA, a scratch elsewhere
   SR_COPY_SIZE                = 0x00F0,   // the raw copy $7E:36AA's size (word, on the caller's D page): 36B9 `LDA $F0 / DEC A` before C3/099C or C3/09A0's `MVN`
   SR_DMA_BBAD                 = 0x00F2,   // the VRAM DMA helpers' BBAD (18 / 19 = $2118 / $2119), with DMA_DMAP; a scratch everywhere else
@@ -45,10 +65,12 @@ enum {
   SR_PAGE_B_REG               = 0x0B00,   // [2 * reg] script page B's sixteen word registers $0B00-$0B1F (reg n at +2n), the D page of the C3/0AFF interpreter run by $7E:3754 (`LDA #0B00 / TCD`); r0 here the stars' depth step (579F `LDA $0B00`)
   SR_STAR_X                   = 0x0C00,   // [4 * star] the stars' X, a byte: an RNG draw at the setup (577A) and at a star's rebirth (57B3), moved a frame by page B's r1 (57C9)
   SR_SCALED_TILES             = 0x0C00,   // the scaled frame's tiles for the vblank's upload: C3/09E9's code at $7E:B574 reformats the scaler's rows into them (3CF5 `LDX #0C00`); the race's hook $5221 and the ending's $89C0 DMA from here; $0C00-$1DFF cleared by the race's setup (3C25)
+  SR_E5_ROOM_MAP              = 0x0C00,   // entry 5: the setup's copy of the room's tilemap, $800 bytes from $7E:C800 (70A3-70AC): what the warp reads (74CA `LDA $0C00,X`)
   SR_STAR_Y                   = 0x0C01,   // [4 * star] the stars' Y, a byte: as STAR_X (5780, 57B9), moved by page B's r2 (57D2)
   SR_STAR_DEPTH               = 0x0E00,   // [4 * star] the stars' depth 0..7F, 4 bytes a star: an RNG draw & 7F at the setup $7E:5777 (5786 `AND #7F / STA $0E00,X`), moved a frame by page B's r0 in $7E:579B (57A4 / 57AD `ADC $0E00,Y`, 57C0 `AND #7F / STA $0E00,Y`); a star that leaves 0..7F is drawn again
   SR_RACE_FRAME_COLUMNS       = 0x1400,   // [14 * bike] a bike's frame request, 14 bytes the main thread copies to $1F-$2C for the scaler C3/0307 (51D9 / 51EA `LDX #1400` / `#140E`, 51F4 `LDY #001F / LDA #000D / MVN`): this word -> $1F, the frame's columns of 16 pixels (4 / 3)
   SR_END_WORLD_HOFS           = 0x1400,   // the ending: the turning world's scroll H (word), page A's r1 + ORBIT_X (9B25-9B2B); the next frame's hook $9DBC copies it to LOW_HOFS (9DF5)
+  SR_E5_WARP_MAP              = 0x1400,   // entry 5: the warp's tilemap, written by the pass (74CD `STA $0000,Y` from Y = 1400), sent to VRAM $6000 by the vblank hook $783C
   SR_RACE_FRAME_STATE         = 0x1402,   // [14 * bike] the request's state (word): 1 = asked for (the main thread takes it, 51D4 / 51E5), 2 = its tiles ready (51DF / 51F0), 0 once the bike's sprite task has raised the hook $5221's flag for it (4FAD, 5054)
   SR_END_WORLD_VOFS           = 0x1402,   // the ending: the turning world's scroll V (word), page A's r2 + ORBIT_Y (9B35-9B3B); copied to LOW_VOFS (9DFB)
   SR_RACE_FRAME_SOURCE        = 0x1404,   // [14 * bike] the request's -> $23: the frame's address in the bikes' sheets in bank $7F, from $528B (5024) / $51B1 (50A4)
@@ -79,6 +101,7 @@ enum {
   SR_RACE_ROAD_TURN_Y         = 0x1442,   // the road's V offset for the camera's turn: minus cos(page A's r5) * r2, bits 8-23 (444D-445D)
   SR_RACE_BIKE2_UNPLACED      = 0x1444,   // non-zero: the second bike is no longer turned nor projected (4DA5 / 4E7D `LDA $1444 / BNE`): the finish's 474F `INC $1444`, once that bike is hidden (`$88`); the setup clears it (462F)
   SR_RACE_LINE_DIVISOR        = 0x1446,   // [row] the race's perspective divisor by screen row, 0 not computed yet: $7E:4EEB searches it once a row (4F0C-4F20)
+  SR_E5_RECORD_TILES          = 0x1C00,   // entry 5: a record's sixteen tiles, built by $6E42 (Y = 1C00) and sent by the vblank hook $7868 in two rows of eight, $1C00 and $1D00
   SR_OVL_THREAD_CALL_OPERAND  = 0x3024,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand (word) of the main loop's 3023 `JSR`, the main thread's pass a frame: the race's $51D1 (3CE4), the ending's $8930 (8794, 87D0), $3176 (an RTS) for none
   SR_OVL_357B_PRE_CALL_OPERAND = 0x35FD,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand (word) of 35FC `JSR` in the matrix builder $357B: the stage's routine that gives the first line and distance -- the race's $45B0 (3CDE), the ending's $9B46 (86EC), entry 6's $8042 / $801F
   SR_OVL_357B_SIN_OPERAND     = 0x360B,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand (word) of 360A `LDA #imm` in the matrix builder $357B's loop, the sine product the divider takes: written by the builder itself (35CE / 35ED)
@@ -120,8 +143,15 @@ enum {
   SR_OVL_ENTRY3_FADE1_OPERAND = 0x6A5F,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand of 6A5E `LDA #01`, byte +3 of palette records 0 and 1 for the moon's first fade ($6A51); the attract's arm of the setup writes 06 (67C4)
   SR_OVL_ENTRY3_FADE2_OPERAND = 0x6A82,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand of 6A81 `LDA #04`, byte +3 of palette records 0 and 1 for the second fade ($6A74); the attract's arm writes 08
   SR_OVL_ENTRY3_FADE3_OPERAND = 0x6AAB,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand of 6AAA `LDA #03`, byte +3 of palette records 0 and 1 for the third fade ($6A97); the attract's arm writes 08 (67D2)
+  SR_OVL_E5_TILE_COPY_BASE    = 0x6EAC,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 6EAB's `ADC #imm` in entry 5's straight tile copy: the character's sheet, E4:2000,X (6E4D)
   SR_OVL_ENTRY5_TILE_MVN_BANK = 0x6EB4,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the source-bank operand of 6EB2's `MVN` in entry 5's tile copy $6EA8: the record's sheet bank E4:2002,X (6E5D)
+  SR_OVL_E5_TILE_FLIP_BASE    = 0x6EBA,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 6EB9's `ADC #imm` in entry 5's mirrored tile copy: the same sheet
   SR_OVL_ENTRY5_TILE_PEA_BANK = 0x6EC3,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the low byte of 6EC2's `PEA` operand (then PLB) in entry 5's WMDATA tile copy $6EB6: the record's sheet bank E4:2002,X (6E5D)
+  SR_OVL_E5_SPRITE_WORD       = 0x7035,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 7034's `LDA #imm`: the first sprite's tile and attribute word, the record's `$58,X` (7788)
+  SR_OVL_E5_WARP_ROW_DY       = 0x749E,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 749D's `ADC #imm`: ROW_DY
+  SR_OVL_E5_WARP_ROW_DX2      = 0x74A7,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 74A6's `ADC #imm`: 2 x ROW_DX
+  SR_OVL_E5_WARP_COL_DY       = 0x74B0,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 74AF's `ADC #imm`: COL_DY
+  SR_OVL_E5_WARP_COL_DX2      = 0x74BB,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 74BA's `ADC #imm`: 2 x COL_DX
   SR_OVL_ENTRY5_FACING_TABLE  = 0x771D,   // [quadrant] the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 5's facing by quadrant, four bytes 03 01 02 00: $76A5 `$65,X` = $771D[((`$A9` + `$5B,X`) + 80) >> 8 & 3] & 3 (76C7-76D5)
   SR_OVL_ENTRY6_COLDATA_HDMA  = 0x7BE2,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 6's COLDATA HDMA table (list entry `40 32 E2 7B 7E`, indirect), this byte the first entry's line count: task $7BF2 takes 2 off a frame down to 02 (7BFD)
   SR_OVL_ENTRY6_CGADSUB_HDMA_COUNT = 0x7C36,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 6's CGADSUB HDMA table $7C30 (`40 31 30 7C 7E`: 54 $7C3D / 53 $7C3D / n $7C3D / 01 $350B), its third entry's line count: hook $7F58 `$46` - A7
@@ -152,6 +182,7 @@ enum {
   SR_RACE_TILE_UPLOAD         = 0xE100,   // 64 bytes the race's hook $44FE sends to VRAM $5180 every vblank (5277 `LDX #E100`); cleared by the setup (3E42-3E52)
   SR_M7AB_LINES               = 0xF100,   // [4 * line] the per-line mode-7 matrix's M7A and M7B (a word each), which the HDMA table $355F gives $211B / $211C (`F0 $F100`, ..): built by $7E:357B (361C, 362A; Y 4 a line)
   SR_M7CD_LINES               = 0xF488,   // [4 * line] the per-line mode-7 matrix's M7C and M7D (a word each), which the HDMA table $356D gives $211D / $211E (`F0 $F488`, ..): built with M7AB_LINES
+  SR_E5_WAVE_TABLE            = 0xF500,   // [2 * line] entry 5: BG3's scroll a line, the source of its HDMA channels 2 and 3 (through the table $7377), moved up a word a frame (73AA), the last word $F6BE new
   SR_UNPACK_BUFFER            = 0x10200,   // bank $7F: where the setups unpack a packet before its upload ($89ED `LDX #7F00 / STX $0304 / LDX #0200 / STX $0303`)
   SR_END_MIRROR_BLOCK         = 0x10202,   // bank $7F, the ending's sheet load $87DD: the address of the 16-row block being mirrored (word), from 4E00 down by 0400 (8804-8821)
   SR_END_MIRROR_BLOCKS_LEFT   = 0x10204,   // bank $7F, the same load: the blocks still to mirror (880A `LDX #000F`, 8826 `DEC $0204`)
