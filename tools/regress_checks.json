@@ -56598,6 +56598,42 @@
       ]
     },
     {
+      "name": "wide-box-keeps-what-stands-beside-it",
+      "argv": [
+        "python",
+        "tools/wide_box_sides_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "tools/wide_box_sides_cmp.py"
+      ],
+      "expect": [
+        "wide-box-sides: fill 0: 170 pictures, the box in 114; the sides change in 0 of them, 0 px at most",
+        "wide-box-sides: fill 1: 170 pictures, the box in 114; the sides change in 0 of them, 0 px at most"
+      ],
+      "pin": [
+        "^wide-box-sides: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "note_pass": "in the widescreen (a mod) a figure standing beside an open dialogue box stays on the screen",
+      "notes": "Found by playing (2026-12-24): a figure in the widescreen's side went away as a dialogue box opened. On the cartridge channel 4 takes OBJ off TM / TS on the box's lines, and the port drops the sprites on those lines (CtFrameWindows.objOffRow) -- over the whole width of the wide picture, where the box has only the middle's 256 columns. The box's lines now lose them in those columns alone (CT_OBJ_OFF_BOX, field.c); any other line channel 4 takes OBJ off is as it was, and so is the vanilla picture. Before: the sides changed in 116 and 154 of the 170 pictures (220 and 235 px).",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "g_frameWin.objOffRow[y] = CT_OBJ_OFF_BOX;",
+          "replace": "g_frameWin.objOffRow[y] = 1;   // MUT: over the whole width",
+          "why": "the box's lines lose the sprites beside it too"
+        },
+        {
+          "file": "src/field.c",
+          "find": "const int end = fm->tbTop + boxDy + TB_H < CAMH ? fm->tbTop + boxDy + TB_H : CAMH;",
+          "replace": "const int end = fm->tbTop + TB_H;   // MUT: the box where the ROM has it",
+          "why": "with the bottom lines filled the box stands lower: its last lines still lose the sprites beside it"
+        }
+      ]
+    },
+    {
       "name": "wide-race-curtain-crosses-the-whole-picture",
       "argv": [
         "python",

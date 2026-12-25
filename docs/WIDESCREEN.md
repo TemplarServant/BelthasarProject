@@ -136,6 +136,10 @@ every pass has the loop's colours near and far (`fieldWideSceneTint` in field_wi
 The figures past the 256 columns take the scene's light and cover one another as in the view (issues #421 and #423): the colour math goes by the
 number of the palette row they had or would get (`fieldWideObjPal`), and they are painted in the order the ROM's draw list would have them (`fieldWidePaintKey`). Section 7.
 
+A dialogue box covers the middle's 256 columns, and what stands beside it stays. On the cartridge channel 4 takes the sprites
+off the box's lines, whole lines, for the box is as wide as the picture there; in the widescreen those lines lose them under the
+box alone (`CT_OBJ_OFF_BOX`, field.c; check `wide-box-keeps-what-stands-beside-it`).
+
 ## The special sequences and fights
 
 The `$C3` stages (the race, the panoramas, the ending) draw their sides from their own layers at their own scroll
