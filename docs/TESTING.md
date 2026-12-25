@@ -1487,6 +1487,12 @@ with the world map up, followed into the demo. Then the combo inside the Start p
 owns: the title's opening, a race's and the race, the ending, the fight's boot, the gate warp (disasm/notes/reset.md). The frames
 of the reset and of the boot's first location are the cartridge's.
 
+### soft-reset-ends-every-visit-vs-cartridge (`tools/soft_reset_visits.py`)
+
+One tap of the four buttons in 16 more places, and two other taps on the title: whether the machine resets, the boot's locations
+(one frame allowed, and printed) and the picture 300-2600 frames later, 0 px, so nothing of what was interrupted is left. Where
+each NMI hears or not is in disasm/notes/reset.md. Re-pin only when a state's recipe changes.
+
 ### ow-party-exchange-comes-up-as-the-cartridges (`tools/ow_exch_open_cmp.py`)
 
 The overworld's exchange screen, the 14 pictures around its build and fade against the cartridge's: opened afresh, and after

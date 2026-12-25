@@ -474,6 +474,7 @@ void fieldWorldAbandon(FieldMain* fm) {
   fm->owGaugePh = 0; fm->owGaugeT = 0; fm->owGaugeN = 0; fm->owGaugeEarly = 0; fm->owGaugeTrip = 0;
   fm->owExitWait = 0; fm->owExitOff = 0; fm->owExit3Pend = 0;
   fm->owMainStall = 0; fm->owMainBusy = 0; fm->owPassHold = 0; fm->owPassResume = 0;
+  fm->owVehicleModule = 0; fm->owEventModule = 0;        // ($027E / $0280, cleared: no module to step out of on the next world)
 }
 
 void fieldWorldPassFrame(FieldMain* fm, int owLoading, int owResumeFrame) {

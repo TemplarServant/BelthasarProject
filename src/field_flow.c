@@ -498,8 +498,27 @@ void fieldMenuAbandon(FieldMain* fm) {
   fm->menuPhase = 0; fm->menuT = 0; mbClose();
   fm->menuStashOw = -1; fm->menuOwStashT = -1; fm->menuBagHidden = 0;
   fm->menuShopOn = 0; fm->menuSavePtOn = 0; fm->menuNameOn = 0; fm->menuNameOut = 0; fm->menuLoaderOn = 0; fm->ldrRebootPend = -2;
+  fm->ldrCur = -1; fm->ldrPendSlot = -1;                 // (the save list)
+  fm->menuItemInfo = -1; fm->menuMemSlide = 0; fm->menuEqListFall = 0;   // (an item's panel, the short slides)
   fieldMenuExchDone(fm);
   mSave.valid = 0;
+}
+
+// ...and what else the machine's reset (C0/FF00 -> C0/000E) cuts short: a fight up to its return's last wait, op FF's fade, a
+// gate warp, a stage of bank C3, a change of room this very frame's pass committed (the NMI jumped out before the main loop
+// took it). The cold init cleared the WRAM they ran on and the boot goes on from location 0: nothing of them may reach a later
+// frame. reset.md.
+void fieldVisitsAbandon(FieldMain* fm) {
+  fm->battlePhase = 0; fm->battleExitPoll = 0; fm->battleTailLeft = 0; fm->battleBootPostAt = -1;
+  fm->battleReturnHold = 0; fm->battleReturnWait = -1; fm->battleReturnStall = 0;
+  fm->ffPro = 0; fm->ffGo = 0;
+  fm->gwN = NULL; fm->gwNState = 0; fm->gwPhase = 0; fm->gwId = -1;
+  fm->seqOpen = 0; fm->seqHold = 0; fm->seqBri0 = 0; fm->seqId = -1; fm->e5FieldWaits = 0;
+  fm->raceOn = 0; fm->raceEnded = 0; fm->endOn = 0; fm->endEnded = 0;
+  fm->pendWorld = -1; fm->rebootReq = 0;
+  if (!fm->f.vm) return;
+  CtSceneSequenceDone(fm->f.vm); CtSceneGateWarpDone(fm->f.vm);
+  CtScenePollLocChange(fm->f.vm, NULL, NULL, NULL, NULL, NULL);
 }
 
 // C2/851B, from this frame's pad latch: L+R+Select+Start alone -> `JML C0:FF00`, in whatever module the NMI found (the field,
@@ -511,16 +530,30 @@ int fieldSoftReset(FieldMain* fm, int nmiOff) {
   // (no latch while the NMI is off: the reset's own C0/000E and a location's load, to the load's last frame)
   if (nmiOff || fm->coldResetReq || fm->coldResetHold || fm->fade == 3 || fm->loadAtTop) return 0;
   // (in a fight the battle NMI's latch, CD/091A -> C2/84D2, jumps out of the module as CF/E702 does)
-  fm->battlePhase = 0; fm->coldResetReq = 1; fm->coldResetWhy = "C2/851B L+R+Select+Start JML C0:FF00";
+  fm->coldResetReq = 1;
+  fm->coldResetWhy = fm->seqOpen > 0 && !fm->e5FieldWaits ? "C3/0AB5 L+R+Select+Start JML 00:FF00" : "C2/851B L+R+Select+Start JML C0:FF00";
   fieldColdResetFrame(fm);
   return 1;
 }
 
-// The NMIs that are not the field's, for the combo this frame's latch met: the gate warp's (FD/DE15) reads no pad, nor does the
-// one a $C3 stage opens behind (C3/0548, to $7E:3019's `STA $4200 = A1`); the title's (C3/08B3) resets unless $0396 is set
-// (C3/0AA5). The stages of seq_stage.c answer for themselves (fieldStageEndReboot). disasm/notes/reset.md.
-void fieldSoftResetUnheard(FieldMain* fm) {
-  if (fm->gwPhase == 3 || (fm->seqOpen > 0 && (fm->seqHold > 0 || titleIntro.resetLock))) g_padSoftReset = 0;
+// The pad at this frame's head, read by the NMI that is installed. C2/84D2, the latch that fills `$00F0-$00FF` and resets the
+// machine on L+R+Select+Start, is the field's (C0/EC15), the world's, the menus' and the fight's service's (CD/091A, CD/09C6).
+// Deaf, the bytes stand and nothing resets: the fight's boot (`$7E` = 0: CD/09F1), its exit tail (D1/F4C0, installed at
+// CD/0418) and the gate warp (FD/DE15). No NMI at all from op FF's jump (C0/3FD3 `JSR C0/0B4E`, `$4200` = 0) until its stage
+// has opened. A stage of bank C3 reads the pad into `$02` alone and has its own test (C3/0A9E, shut by `$0396`): the native
+// ones run it themselves (seq_stage.c), this runs the title's. Entry 5 opens from C0/260E with the field's NMI still on through
+// two waits: that latch hears. reset.md.
+void fieldPadFrame(FieldMain* fm) {
+  const int seq = fm->f.vm ? CtSceneSequence(fm->f.vm) : -1;
+  const int jumped = seq >= 0 && !fm->seqOpen && !CtEntry5StageHas((uint8_t)seq)
+                     && (fm->ffPro == 2 || (!fm->ffPro && !CtSceneFfFading(fm->f.vm)));
+  const int fightDeaf = fm->battlePhase && (fm->battleExitPoll || fm->battleTailLeft > 0 || CtBattleNmiDeaf(&fm->liveHost));
+  if (fm->seqOpen > 0) {
+    const int stageHears = !fm->raceOn && !fm->endOn && fm->seqHold <= 0 && !titleIntro.resetLock;
+    fieldPadNmiDeaf(fm->padSerial);
+    if ((stageHears || fm->e5FieldWaits > 0) && CtJoypadPort(fm->padSerial) == 0x3030) g_padSoftReset = 1;
+  } else if (jumped || fightDeaf || fm->gwPhase == 3) fieldPadNmiDeaf(fm->padSerial);
+  else fieldPadNmi(fm->padSerial);
 }
 
 // main()'s frame loop: C0/2824's end of the field's return from the menu (C0/2842-2844). Moved out unchanged (D8).

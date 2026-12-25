@@ -1145,9 +1145,9 @@ def load_fade_env(seed):
     return {'CT_SEED_LOADFADE': '1'} if seed_in_load_fade(st, lake.wram(st)) else {}
 
 
-def port_timeline(start, pad, first=0):
+def port_timeline(start, pad, first=0, battery=None):
     """The port's graded bytes on change, and its pictures around the leg's last frame ({offset: rgb bytes}).
-    `first` is the pad of the frame before `pad` begins (walkscript)."""
+    `first` is the pad of the frame before `pad` begins (walkscript); `battery` a .srm the port starts with (none: erased)."""
     boot = start == 'boot'                                   # the route's first leg: power-on, an erased cartridge
     if not boot:
         w = wram_of(start)
@@ -1163,6 +1163,9 @@ def port_timeline(start, pad, first=0):
                # left in the tree's ct_sram.srm would change the port's legs), and a save a leg makes lands in its own
                # scratch, never over the player's file
                CT_SRAM_FRESH='1', CT_SRAM=os.path.join(TMP, 'port.srm'))
+    if battery:
+        del env['CT_SRAM_FRESH']
+        shutil.copyfile(battery, env['CT_SRAM'])
     if boot:
         env.pop('CT_AUDIO_SEEDSTATE', None)              # (the port's own power-on: its SPC boots as the cartridge's does)
     if not boot and seed_in_load_fade(start, w):
