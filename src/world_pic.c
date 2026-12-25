@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <math.h>
+#include "obj_limits.h"
 #include "frame.h"
 #include "motion.h"
 #include "field_canvas.h"
@@ -57,7 +58,8 @@ static inline int owObjRow(int oamY, int line, int plc, int placardDy) { return 
 static void worldObjLine(const CtFrameWorldObjs* fw, int y, uint8_t* pix, uint8_t* pri, uint8_t* oi, int W, int X0) {
   const CtFrameObjs* fo = &fw->o;
   memset(pix, 0, (size_t)W);
-  int line = y, found[32], nf = 0, tiles = 0;
+  int line = y, found[CT_OBJ_ALL], nf = 0, tiles = 0;
+  const int maxObj = CtObjLineMax(), maxSliver = CtObjSliverMax();
   for (int i = 0; i < 128; i++) {
     const CtFrameObj* q = &fo->e[i];
     int size = q->size;
@@ -68,7 +70,7 @@ static void worldObjLine(const CtFrameWorldObjs* fw, int y, uint8_t* pix, uint8_
     if (x > 255 && !(X0 > 0 && x < W - X0 + 32)) x -= 512;
     if (plc) x += fw->placardDx;
     if (x + X0 <= -size) continue;
-    if (++nf > 32) { nf = 32; break; }
+    if (++nf > maxObj) { nf = maxObj; break; }
     found[nf - 1] = i;
   }
   for (int k = nf; k > 0; k--) {
@@ -84,7 +86,7 @@ static void worldObjLine(const CtFrameWorldObjs* fw, int y, uint8_t* pix, uint8_
     if (q->vflip) row = size - 1 - row;
     for (int col = 0; col < size; col += 8) {
       if (!(col + x + X0 > -8 && col + x + X0 < W)) continue;
-      if (++tiles > 34) break;
+      if (++tiles > maxSliver) break;
       int usedCol = hflip ? size - 1 - col : col;
       uint8_t usedTile = (uint8_t)((((tile >> 4) + (row / 8)) << 4) | (((tile & 0xF) + (usedCol / 8)) & 0xF));
       const uint8_t* tp = fo->tilePx[(q->tile & 0x100) | usedTile] + (row & 7) * 8;

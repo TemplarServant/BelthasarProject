@@ -66,6 +66,7 @@
 #include "seq_gwarp.h"   // the gate warp (op 0xFF $80-$8F, bank $FD)
 #include "seq_race.h"    // the race (entry 0, `FF 00` / `FF 09`): logic
 #include "seq_pic.h"     // the race's picture (src/seq_racepic.c)
+#include "obj_limits.h"  // the PPU's sprite limits of a line (a mod drops them)
 #include "seq_ending.h"   // the ending's $C3 stage (FF 2A/2B/2E/2F)
 #include "seq_endingpic.h"   // its picture (entries 11, 14, 15)
 #include "seq_entry3.h"   // entry 3 (FF 23, after the Blackbird)
@@ -368,7 +369,7 @@ void hostSyncSound(SDL_AudioDeviceID dev, int16_t* in, int n, Uint32 q, int fram
 int g_hostInteractive = 0;
 static int g_hostOutW, g_hostOutH;       // the output's size as the last draw found it
 static int hostDisplayPic(int* W, int* H);
-// Free sync mode (a mod: settings.h `sync`, the F1 overlay's Sync tab): waits that exist only because the SNES's CPU,
+// Free sync mode (a mod: settings.h `sync`, the F1 overlay's SNES limits tab): waits that exist only because the SNES's CPU,
 // SPC or DMA was busy (song uploads that park the field's scripts or the battle's boot and exit, a location load, the
 // reload after the menu, the overworld's inline sound JSL) cost no frames. The scripts, fades and designed waits are
 // unchanged. Frame-perfect (the default, and always headless) keeps the waits.
@@ -395,6 +396,12 @@ void costSig(const char* what, int frame, int arg) {
   const uint8_t* w = CtWramSys(fieldWram()); if (!w) return;
   printf("costsig: %s %03X f%d clock=%02X%02X%02X%02X rng=%02X party=%08X story=%08X\n", what, arg, frame,
          w[MR_PLAY_CLOCK_MINUTE_TENS], w[MR_PLAY_CLOCK_MINUTE_UNITS], w[BR_PLAY_CLOCK_SECONDS], w[FR_PLAY_CLOCK_FRAMES], w[FR_RANDOM_CURSOR], costFnv(w + 0x2400, 0x900), costFnv(w + 0x10000, 0x400));
+}
+// The PPU's sprite limits of a line (obj_limits.h): dropped by the mod "No sprite limits"; headless only by CT_NO_SPRITE_LIMITS
+// (tools/sprite_limits_check.py).
+static void hostObjLimits(void) {
+  static int env = -1; if (env < 0) { const char* e = getenv("CT_NO_SPRITE_LIMITS"); env = e && *e && *e != '0'; }
+  g_objNoLimits = env || (g_hostInteractive && CtSettingsGet()->noSpriteLimits);
 }
 // Instant sound uploads (a mod: settings.h instantUploads; the free mode implies it): a song or sound-set upload costs
 // no frames. The sound machine takes the upload's time between two frames (src/audio.c CtAudioSetInstant), so the new
@@ -1417,20 +1424,20 @@ int battleObjCellBegin(int x, int y, int size) {
 }
 void battleObjCellEnd(void) { g_bCellKeep = NULL; }
 void battleObjCellLimits(void) {
-  memset(g_bCellKeepTab, 0, sizeof g_bCellKeepTab);
-  for (int p = 0; p < 224; p++) {                          // the picture's rows = the PPU's lines 1-224
-    int found[32], nf = 0;
+  memset(g_bCellKeepTab, g_objNoLimits ? 0xFF : 0, sizeof g_bCellKeepTab);   // (the mod: every sliver kept)
+  for (int p = 0; p < 224 && !g_objNoLimits; p++) {        // the picture's rows = the PPU's lines 1-224
+    int found[CT_OBJ_LINE], nf = 0;
     for (int k = g_bCellN - 1; k >= 0; k--) {              // range: the first 32 in range, OAM index 0 up
       const int row = p - g_bCell[k].y, size = g_bCell[k].size, x = g_bCell[k].x;
       if (row < 0 || row >= size || x <= -size || x > 255) continue;
-      if (nf == 32) break;                                 // range over
+      if (nf == CT_OBJ_LINE) break;                                 // range over
       found[nf++] = k;
     }
     int tiles = 0;
-    for (int q = nf - 1; q >= 0 && tiles <= 34; q--) {     // time: the slivers, last found first, at most 34
+    for (int q = nf - 1; q >= 0 && tiles <= CT_OBJ_SLIVERS; q--) {     // time: the slivers, last found first, at most 34
       const int k = found[q], row = p - g_bCell[k].y, size = g_bCell[k].size, x = g_bCell[k].x;
       for (int col = 0; col < size; col += 8)
-        if (col + x > -8 && col + x < 256) { if (++tiles > 34) break; g_bCellKeepTab[k][row] |= (uint8_t)(1 << (col >> 3)); }
+        if (col + x > -8 && col + x < 256) { if (++tiles > CT_OBJ_SLIVERS) break; g_bCellKeepTab[k][row] |= (uint8_t)(1 << (col >> 3)); }
     }
   }
   { static int tr = -1; if (tr < 0) { const char* e = getenv("CT_BATTLE_OBJLINETRACE"); tr = (e && *e) ? 1 : 0; }
@@ -1550,6 +1557,7 @@ static int fieldOptionsModal(CtPresenter* pr, SDL_AudioDeviceID dev) {
       if (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == CT_PAD_OPTIONS_BUTTON) open = 0;
     }
     int ch = CtOverlayFrame();
+    hostObjLimits();
     if (ch & CT_OVL_VIDEO) hostApplyVideo(pr);
     if (ch & CT_OVL_CLOSE) open = 0;
     if (ch & CT_OVL_QUIT) { quit = 1; open = 0; }
@@ -1937,6 +1945,7 @@ int main(int argc, char** argv) {
     g_hostInteractive = !fm->selftest && !g_noPace && !noScreen;
     if (getenv("CT_OVERLAY_SHOT")) g_hostInteractive = 1; }   // (the probe below: the overlay without a visible window)
   CtSettingsLoad(g_hostInteractive);
+  hostObjLimits();
 #if defined(__ANDROID__) || defined(__SWITCH__)
   { CtSettings* st = CtSettingsGet(); st->fullscreen = 1; st->backend = CT_BACKEND_SDL; }   // the screen; OpenGL ES
 #endif
