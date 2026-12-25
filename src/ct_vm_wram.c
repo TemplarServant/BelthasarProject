@@ -65,7 +65,7 @@ static void memLoadInit0B86(Mem* m) {
   s[FR_HDMA_BUILD_FLAGS] = 0; s[MR_FIELD_TEXTBOX_SIDE] = 0; s[MR_FIELD_TEXTBOX_STATE] = 0;       // 0BD2 / 0BD4 / 0BD6
   s[0x012F] = 0; s[FV_STRING_TABLE_PTR + 2] = 0; s[FR_TEXTBOX_POS_REQ] = 0;       // 0BD8 / 0BDA / 0BDC
   s[FV_TILE_COPY_PLANE_MASK] = 0; s[FV_TILE_COPY_STYLE] = 0; s[FR_NMI_TILEMAP_JOB] = 0;       // 0BDE / 0BE0 / 0BE2
-  s[FR_IRQ_MAP_JOBS] = 0; s[0x0178] = 0; s[FR_NO_BG3_TILESET] = 0;       // 0BE4 / 0BE6 / 0BE8
+  s[FR_IRQ_MAP_JOBS] = 0; s[FV_JOINER_ANIMATES_FIRST] = 0; s[FR_NO_BG3_TILESET] = 0;       // 0BE4 / 0BE6 / 0BE8
   s[FR_DECISION_STATE] = 0;                                     // 0BEA STZ $62   <- the d-pad gate
   s[FR_DECISION_CURSOR_LINE] = 0x80;                                  // 0BEC LDA #80 / 0BEE STA $63
   s[FR_WINDOW_FX_STATE] = 0; s[FR_SCRIPT_REQUEST_FLAGS] = 0;                      // 0BF0 / 0BF2

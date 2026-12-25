@@ -224,7 +224,7 @@ int runSweepC98a(const char* romPath) {
     r[FV_OBJ_STATE + idx] = (uint8_t)ST[si];
     r[FV_ANIM_QUEUE_HEAD] = (uint8_t)Q76[i76];                 // DP = $0100, so $76 is at $7E0176
     r[FV_ANIM_QUEUE_TAIL] = (uint8_t)Q77[i77];
-    r[0x0178] = (uint8_t)F78[i78];
+    r[FV_JOINER_ANIMATES_FIRST] = (uint8_t)F78[i78];
     r[FV_OBJ_ANIM_QUEUE_NEXT + idx] = (uint8_t)LNK[il];
     r[FV_OBJ_ANIM_QUEUE_NEXT + other] = 0xFF;                      // the peer starts unlinked, so a link into it shows
     r[FV_OBJ_ANIM_PLAY + idx] = (uint8_t)mode;
@@ -250,7 +250,7 @@ int runSweepC98a(const char* romPath) {
     int aB = work[FV_OBJ_ANIM_TIMER + idx] != r[FV_OBJ_ANIM_TIMER + idx] || work[FV_OBJ_ANIM_PHASE + idx] != r[FV_OBJ_ANIM_PHASE + idx]
           || work[FV_OBJ_ANIM_OP_STATE + idx] != r[FV_OBJ_ANIM_OP_STATE + idx];
     int qB = work[FV_OBJ_ANIM_QUEUE_NEXT + idx] != r[FV_OBJ_ANIM_QUEUE_NEXT + idx] || work[FV_OBJ_ANIM_QUEUE_NEXT + other] != r[FV_OBJ_ANIM_QUEUE_NEXT + other]
-          || work[FV_ANIM_QUEUE_HEAD] != r[FV_ANIM_QUEUE_HEAD] || work[FV_ANIM_QUEUE_TAIL] != r[FV_ANIM_QUEUE_TAIL] || work[0x0178] != r[0x0178];
+          || work[FV_ANIM_QUEUE_HEAD] != r[FV_ANIM_QUEUE_HEAD] || work[FV_ANIM_QUEUE_TAIL] != r[FV_ANIM_QUEUE_TAIL] || work[FV_JOINER_ANIMATES_FIRST] != r[FV_JOINER_ANIMATES_FIRST];
     if (aB) animBad++;
     if (qB) queueBad++;
     if (!aB && !qB) ok++;
@@ -263,9 +263,9 @@ int runSweepC98a(const char* romPath) {
                TMR[ti], ST[si], Q76[i76], Q77[i77], F78[i78], LNK[il], mode, MOD[di], BASE[bi],
                PH[pi], REP[ri],
                work[FV_OBJ_ANIM_TIMER+idx], work[FV_OBJ_ANIM_PHASE+idx], work[FV_OBJ_ANIM_OP_STATE+idx], work[FV_OBJ_ANIM_QUEUE_NEXT+idx],
-               work[FV_OBJ_ANIM_QUEUE_NEXT+other], work[FV_ANIM_QUEUE_HEAD], work[FV_ANIM_QUEUE_TAIL], work[0x0178],
+               work[FV_OBJ_ANIM_QUEUE_NEXT+other], work[FV_ANIM_QUEUE_HEAD], work[FV_ANIM_QUEUE_TAIL], work[FV_JOINER_ANIMATES_FIRST],
                r[FV_OBJ_ANIM_TIMER+idx], r[FV_OBJ_ANIM_PHASE+idx], r[FV_OBJ_ANIM_OP_STATE+idx], r[FV_OBJ_ANIM_QUEUE_NEXT+idx],
-               r[FV_OBJ_ANIM_QUEUE_NEXT+other], r[FV_ANIM_QUEUE_HEAD], r[FV_ANIM_QUEUE_TAIL], r[0x0178]); }
+               r[FV_OBJ_ANIM_QUEUE_NEXT+other], r[FV_ANIM_QUEUE_HEAD], r[FV_ANIM_QUEUE_TAIL], r[FV_JOINER_ANIMATES_FIRST]); }
     }
   }
   printf("sweepc98a: CtAnimTimerTick vs micro-executed C0/C98A -> %d/%d byte-exact (%d mismatch: "
