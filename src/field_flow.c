@@ -1293,7 +1293,7 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
     const int menuNmi = (fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4;
     // The init chain (C .. C+15) has the NMI off: no latch, and C2/807F-8083 leaves 1 in both repeat counters as it ends, so what
     // is held then repeats at the menu's first latch. (C2/940D's fill cleared $0D18 and $0D19.)
-    if (menuNmi) fieldPadMenuNmi(fm->padSerial);
+    if (menuNmi) fieldPadMenuNmi(fm->padSerial, fm->frameNo);
     else if (fm->menuPhase != 2) fieldPadNmi(fm->padSerial);
     else if (fm->menuShellF == fm->menuShellS0 - 1) {
       fm->s7[FR_PAD_REPEAT_RELOAD] = fm->s7[FR_PAD_REPEAT_COUNT] = 1;

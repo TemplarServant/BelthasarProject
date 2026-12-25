@@ -126,6 +126,20 @@ uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, int st, 
 // C2/8545 (the button config $2993-$299A -> $F6-$FB) and C2/85AE (the play clock, CtMenuClockTick). CtJoypadPoll is the
 // first two. The latch is built from this frame's word, before the tick (this host's phase convention); the battle
 // keeps the previous frame's (g_padAutoRead). disasm/notes/frame_wiring.md.
+// Controller 2's word. The game reads it in the menu alone (C2/848A); CT_HOLDBTN2 = "mask@from:len,..." holds buttons there
+// (serial masks, as `--btnscript`; harness).
+static uint16_t fieldPad2Serial(int frameNo) {
+  static const char* spec = (const char*)1;
+  uint16_t ob = 0;
+  if (spec == (const char*)1) spec = getenv("CT_HOLDBTN2");
+  for (const char* q = spec; q && *q; ) {
+    unsigned mask = 0, from = 0, len = 0;
+    if (sscanf(q, "%x@%u:%u", &mask, &from, &len) == 3 && (unsigned)frameNo >= from && (unsigned)frameNo < from + len) ob |= (uint16_t)mask;
+    while (*q && *q != ',') q++;
+    if (*q == ',') q++;
+  }
+  return ob;
+}
 uint16_t g_padAutoRead = 0;   // the battle's $4218 | $4219 << 8: the previous frame's controller
 // CT_WS_BATTLE_LEAD=1 (harness only, route drives): the battle takes this frame's word instead. A route drives the
 // port's keys one frame after the cartridge's, so without it the battle meets each press one frame late (four at a
@@ -153,11 +167,13 @@ void fieldPadNmiDeaf(uint16_t serial) { (void)fieldPadPort(serial); }
 // in a list that scrolls) makes this frame's countdown 1, so what is held repeats at once; after the latch $0D19 is 1 while
 // nothing but START is held and steps down to 0 on each frame `$F4` has something, and picks the reload of C2/84D0: 32 frames
 // before the first repeat, then 5. The request stands for one frame (C2/84BB). menu2_config_toggles.md, AV-4.
-void fieldPadMenuNmi(uint16_t serial) {
+void fieldPadMenuNmi(uint16_t serial, int frameNo) {
   static const uint8_t period[2] = { 0x05, 0x20 };                      // C2/84D0
   uint8_t* m = CtWramSys(fieldWram());
   if (m[MR_FAST_SCROLL_REQ]) m[FR_PAD_REPEAT_RELOAD] = m[FR_PAD_REPEAT_COUNT] = 1;   // 28476-2847F
   fieldPadNmi(serial);                                                  // 28487 JSR C2/84EC
+  const uint16_t port2 = CtJoypadPort(fieldPad2Serial(frameNo));        // 2848A LDA $421A / STA $041F
+  m[MR_PAD2_HELD] = (uint8_t)port2; m[MR_PAD2_HELD + 1] = (uint8_t)(port2 >> 8);
   if (!((m[MR_PAD_HELD] & 0xFE) | m[MR_PAD_HELD + 1])) m[MR_PAD_REPEAT_RATE] = 1;    // 28496 AND #FFFE / BEQ; 284AB
   else if (m[MR_PAD_NAV] | m[MR_PAD_NAV + 1]) m[MR_PAD_REPEAT_RATE] = 0;             // 2849E-284A7: DEC, floor 0
   m[FR_PAD_REPEAT_RELOAD] = period[m[MR_PAD_REPEAT_RATE] & 1];          // 284B2-284B8
