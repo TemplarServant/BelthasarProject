@@ -713,7 +713,24 @@ as an item, which stays there; 66 (from 0.36.0) cleared a whole flag byte.
 | Queen | story 1C, `$7F00A0` bit 20 clear, `$7F00A1` bits 0-1 set | `$7F00A0` \|= 20 |
 | Return from 600 A.D. | story >= 08, `$7F0055` & 88 = 0 | `$7F0055` \|= 80 |
 
+New Game + (`FF/FAED`, new_game_plus.md) copies the sheets too, so the wrong numbers went on into the new game (measured in loc 002: 2
+bytes for Frog's, 9 for the Blackbird's). There the Numbers rule alone runs, on a copy of the battery and before `FF/FAED`, which works the
+new game's gear out on the sheets; `CtMenuSaveLoadPlus` stays the ROM's. The story starts over and the Masamune is not carried.
+
 The order matters: the wrong number is the only trace of the lost sword. Measured before it was written (2026-12-24): none of 160 distinct
 battery saves, 196 leg end states and 31,579 frames of 30 legs where the game could be saved meets a condition. The return's
 does hold for a few frames of Marle's joining and in the time tunnel, where the player has no control: the rules are for a
 loaded slot, not for a game in progress.
+
+Measured again on the cartridge over the whole route (2026-12-24): all 215 legs of `tools/playthrough/route.txt`, the late
+game's branches included, 5.47 million frames, stories 00 to D5, with the bytes the rules read followed frame by frame.
+
+| Rule | Where its condition holds |
+|---|---|
+| Fair, Queen | nowhere |
+| Numbers | the first 22 frames after power-on, before the new game's template is copied |
+| Masamune | covered by Numbers: it needs a sheet whose number is wrong |
+| Return from 600 A.D. | 19 legs, 268 to 1,168 frames each: never with the player in control (`$011F`), never where C2/9875 allows a save |
+
+So no slot the cartridge can write along the route meets a rule. C2/9875's gate read the same way does see the frames where a
+save is possible: 7,204 of them in leg 85, 5,809 in leg 105.

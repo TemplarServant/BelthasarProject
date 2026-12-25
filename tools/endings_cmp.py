@@ -210,9 +210,10 @@ def spans(locs, a, b):
     return out
 
 
-def align(pg, cg, fr):
+def align(pg, cg, fr, also=None):
     """[d] for the frames `fr`, one each: the path with the fewest frames that are not identical, a change of d costing
-    as much as MOVE of them (a still picture matches at many d; it must not look like a change of time)."""
+    as much as MOVE of them (a still picture matches at many d; it must not look like a change of time). `also(f, d)`: what
+    else a frame costs at d (ending_rooms_cmp.py: the state, which tells apart the shifts a black screen cannot)."""
     ds = sorted(SHIFTS, key=abs)
     cost = {d: abs(d) * 0.01 for d in ds}
     back = []
@@ -222,7 +223,7 @@ def align(pg, cg, fr):
         new = {}
         for d in ds:
             src = d if cost[d] <= cost[lo] + MOVE else lo
-            new[d] = cost[src] + (0 if src == d else MOVE) + (pg[f] != cg.get(f + 2 + d))
+            new[d] = cost[src] + (0 if src == d else MOVE) + (pg[f] != cg.get(f + 2 + d)) + (also(f, d) if also else 0)
             step[d] = src
         back.append(step); cost = new
     d = min(ds, key=lambda d: cost[d])

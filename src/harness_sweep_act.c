@@ -1700,7 +1700,10 @@ int runSweepOps(const char* romPath) {
 // dump, from ct_assets.dat alone. Every index over three values of the byte, the ROM's handler against the port twice -- with
 // the dump, and with an empty image and the container's tables. The whole 128 KB, the IP and the carry are compared. Past
 // index 7 (15 for the setting ops) the ROM reads on beyond the masks; no script does, and only the dump run is graded there.
+// CT_SWEEPSCRIPTS=<directory>: every instruction of the scripts instead of these four ops (harness_sweep_scripts.c).
 int runSweepBits(const char* romPath, const char* datPath) {
+  const char* scripts = getenv("CT_SWEEPSCRIPTS");
+  if (scripts && *scripts) return runSweepScripts(romPath, datPath, scripts);
   static const int OPB[4] = { 0x63, 0x64, 0x65, 0x66 };
   static const uint8_t VAL[3] = { 0xFF, 0x00, 0x5A };
   static uint8_t pre[0x20000], work[0x20000];

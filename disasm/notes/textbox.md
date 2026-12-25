@@ -324,6 +324,14 @@ the page-ramp phase (`apart f101..f479`). Check `field-decision-cursor-machine-0
 (state 7 never arms the cursor), KILLED. Scene 434's `C0 40 03` box runs the same machine
 (`$0164/$0165 = 00/03`, `$0166 = 00`) and completes on its pinned frame.
 
+### The press on the frame the text ends (2026-12-24)
+
+C0/201C-2031: with `$0162` = 1 and no code left (`$0215` = 0) state 7 arms the cursor (`$0162` = 2) and returns; it reads no
+press. C0/1AF2 takes A on a later frame, from `$F8`, with `$0162` = 2. So a press on the very frame a question's text ends
+arms nothing and answers nothing by itself: if it is still held on the next frame, that frame answers. The port gave that
+press to `CtSceneAdvance` as well, which spent it, and the answer came one press later. field_frames.c `fieldTalkFrame`: with
+`$0162` = 1 and `$0215` = 0 the press is left alone.
+
 ### $0215 IS SEEDED WITH THE WINDOW, not only at the reveal's end (2026-09-06, same day)
 
 Reported again after the port landed: *"the line after selecting 'May I have it back?' -> YES

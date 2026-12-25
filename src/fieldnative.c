@@ -349,9 +349,10 @@ int CtFieldRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uin
       if (mp && !spr) { memcpy(o, mp, 3); continue; }     // (the map past the room's edge hides it there, as in the frame)
       if (fx && fx->capOn && inView) {                   // ...its front cells over everything
         size_t ci = (size_t)capY * fx->capW + capX;
+        const uint8_t under[3] = { c[0], c[1], c[2] }; const int obj = spr && !part && fx->colObjSub;   // (the sprite it covers: its sub pixel)
         if (!bare && fx->capOpq[1][ci]) { memcpy(c, fx->capRgb[1] + ci * 3, 3); capFront = 1; sprPal = 0xFF; subMixed = part = 0;
-          if (colIn && (fx->colMath & BL3) && sT && sc) {   // (a letter is BG3 on the main screen: plus the sub pixel)
-            const uint8_t* s = lrow[st] + tab[st * W + X] * 3; subMixed = 1;
+          if (colIn && (fx->colMath & BL3) && (obj || (sT && sc))) {   // (a letter is BG3 on the main screen: plus the sub pixel)
+            const uint8_t* s = obj ? under : lrow[st] + tab[st * W + X] * 3; subMixed = 1;
             for (int ch = 0; ch < 3; ch++) {
               int d = c[ch] >> 3, v = s[ch] >> 3, r = L->subOp ? d - v : d + v;
               if (L->half) r >>= 1;
