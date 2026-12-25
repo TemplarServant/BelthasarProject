@@ -206,6 +206,37 @@ typedef struct CtFrameMap {
   uint8_t lineRow[224];         // per line: whose records those are (field_frames.c fieldArenaScrollFrame)
 } CtFrameMap;
 
+// A fight's picture, line by line: what the HDMA hands the PPU on each line, read once a picture from the tables in WRAM as
+// that picture has them (battle_effects.c CtBattleLinesFill). The arena's scroll, the flee's mosaic, the effect layer and its
+// colour math, the widescreen's sides and the extra lines read it, never the tables. Registers, not intents: an effect is a
+// program of lines. The cartridge feeds lines 0..210 (its V-IRQ stops the HDMA at 211 and blanks the screen); the ones after
+// are the tables read on, for the mods that show them.
+enum { CT_FIGHT_LINES = 224, CT_FIGHT_IRQ_LINE = 211 };
+typedef struct CtFrameFightRegs {
+  int TM, TS, TMW, TSW, cgwsel, cgadsub, fixR, fixG, fixB, hs3, vs3;   // (hs3 / vs3: BG3's scroll)
+  uint8_t reg[0x40];            // the registers $2100-$213F the channels write (the windows' edges, the map bases, $2105)
+} CtFrameFightRegs;
+typedef struct CtFrameFight {
+  int on;                       // 0: no fight's picture this frame, nothing below counts
+  int16_t words[4];             // the counters' BG1 x y, BG2 x y the records were filled from
+  int16_t scroll[CT_FIGHT_LINES][4];    // BG1 dx dy, BG2 dx dy: each layer's scroll less the counters' (the shake, a line wave)
+  uint8_t arena[CT_FIGHT_LINES];        // bit 0 / 1: BG1's / BG2's scroll is the arena's (CD/06B4's records), not the HUD band's
+  int mosaics;                  // the lines with a mosaic
+  uint8_t mosSize[CT_FIGHT_LINES];      // the block (1 = none)
+  int16_t mosSrc[CT_FIGHT_LINES];       // the line its pixels are taken from (-1 = the one above the picture)
+  uint8_t mosBand[CT_FIGHT_LINES];      // the line reads the HUD band's shadow
+  int fx;                       // the registers below count (the fight's module runs)
+  CtFrameFightRegs regs[CT_FIGHT_LINES];
+  uint8_t own[CT_FIGHT_LINES];          // the effect layer draws the line from regs
+  uint8_t hud[CT_FIGHT_LINES];          // the line is the HUD band's
+  // For the mods that show the arena on the HUD band's lines: the registers of the nearest arena line, with the records that a
+  // program writes line by line counted on to this one.
+  uint8_t near[CT_FIGHT_LINES];         // band[] holds them
+  uint8_t side[CT_FIGHT_LINES];         // ...and the widescreen's sides take them there
+  CtFrameFightRegs band[CT_FIGHT_LINES];
+  CtFrameFightRegs edge[2]; int edgeOn[2];   // the arena's first and last line's, for the lines past the screen
+} CtFrameFight;
+
 // The canvas pixel (an index into rgb and the planes) at canvas (x, y), wrapped; and the one under picture pixel (x, y).
 static inline size_t ctFrameMapWrap(const CtFrameMap* m, int x, int y) {
   x %= m->W; if (x < 0) x += m->W;

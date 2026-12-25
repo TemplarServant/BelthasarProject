@@ -203,10 +203,11 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   // The run-off's mosaic (battleMosaicApply), before the effect layer and the sprites. The line above the picture is
   // the arena's own, as the rows below were drawn: the canvas at the row's scroll, under the frame's brightness.
   static uint8_t mosFb[CAMW * CAMH * 3];           // (the mosaic's picture: the foreground pass puts its blocks back)
-  uint8_t mosBand[CAMH];
-  g_bMosOn = !fm->defeatHold && CtBattleMosaicRows(bmem, CAMH, g_bMosSize, g_bMosSrc, mosBand) > 0;
+  const CtFrameFight* const F = &g_frameFight;
+  g_bMosOn = !fm->defeatHold && F->mosaics > 0;
   if (g_bMosOn) {
-    battleMosaicArenaRows(mosBand);
+    memcpy(g_bMosSize, F->mosSize, CAMH); memcpy(g_bMosSrc, F->mosSrc, sizeof F->mosSrc);
+    battleMosaicArenaRows(F->mosBand);
     for (int y = 0; y < CAMH; y++)                 // (the band rows the view shows as arena, a mod: gBattleFxArenaRows)
       if (gBattleFxArenaRows[y]) { g_bMosSize[y] = g_bMosArenaSize[y]; g_bMosSrc[y] = g_bMosArenaSrc[y]; }
     static uint8_t mosPre[CAMW * CAMH * 3]; uint8_t mosAbove[CAMW * 3];
@@ -290,7 +291,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
           cvwin[y * CAMW + x] = (sx >= 0 && sy >= 0 && sx < cvW && sy < cvH) ? cvs[(size_t)sy * cvW + sx] : 0;
         }
       }
-      CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, bmem, &fm->liveHost);   // BG3 through the windows + colour math
+      CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, F, &fm->liveHost);   // BG3 through the windows + colour math
       memcpy(fxFrontFb, fb, sizeof fxFrontFb); fxFrontOn = 1;   // BG3's priority pixels come back after the sprites
     } }
   const int16_t* rowD = arenaD; int rowStep = 4;   // (the arena's place line by line, in the picture shown)
@@ -310,7 +311,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
       const int bdet = edge->bgX;                        // (both sides: the fight's do not ask what Steam covers)
       // The row's battle scroll (the shake, a line wave). The HUD band's rows carry no arena records (arenaRow != 3: the
       // view's HUD covers them), but their sides are the arena: they take the nearest arena row's, towards the screen's
-      // middle first -- as their colour math does (btFxRead's band rows) -- so the sides beside the HUD shake with the rest.
+      // middle first -- as their colour math does (CtBattleLinesFill's band rows) -- so the sides beside the HUD shake with the rest.
       static int16_t bwD[CAMH * 2];
       for (int y = 0; y < CAMH; y++) {
         int src = y, dir = y < CAMH / 2 ? 1 : -1;
@@ -375,7 +376,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         battleMosaicTop(bwRaiseTop, fm->bRaise, bwW, bx0);
         memcpy(g_bMosWideLast, g_bwFb + bwRow * (size_t)(CAMH - 1 - fm->bRaise), bwRow);   // (for the lines below: fieldTallMosaic)
       }
-      if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, bmem, &fm->liveHost, bx0);
+      if (cvs) CtBattleFxLayerComposeWide(g_bwFb, bwW, CAMH, bcov, F, &fm->liveHost, bx0);
       if (fm->bRaise) {
         memmove(g_bwFb + bwRow * (size_t)fm->bRaise, g_bwFb, bwRow * (size_t)(CAMH - fm->bRaise));
         memcpy(g_bwFb, bwRaiseTop, bwRow * (size_t)fm->bRaise);

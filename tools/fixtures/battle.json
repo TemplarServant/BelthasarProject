@@ -375,6 +375,12 @@
       },
       "kind": "rawstate",
       "doc": "fx_forest_bat3 with Crono's crit rate $5E72 = FF -- the private file's own poke on bat3_lake."
+    },
+    {
+      "path": "saves/battle_re/death_peak_snow.state",
+      "recipe": "fx_death_peak_snow",
+      "kind": "state",
+      "doc": "Death Peak's blizzard (loc 0F6), a step from a fight: the exit's tail over a room whose BG3 has a scroll a line"
     }
   ]
 }

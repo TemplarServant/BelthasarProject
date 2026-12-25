@@ -402,7 +402,7 @@ static const uint16_t* battleFleeObjPal(const CtBattleHost* h, int cmb, const ui
   return tmp;
 }
 // The run-off's mosaic on the arena composite, before the sprites: program op 90 (CD/2EF7) keeps $BE9A, the $2106
-// shadow, and HDMA channel 6 feeds it on the arena's lines (CtBattleMosaicRows -> g_bMosSize / g_bMosSrc). `fb` is W
+// shadow, and HDMA channel 6 feeds it on the arena's lines (CtBattleLinesFill -> g_bMosSize / g_bMosSrc). `fb` is W
 // wide with the view's column 0 at vx; `above` = the composite's line above the picture, or NULL. battle_flee.md.
 uint8_t g_bMosSize[CAMH]; int16_t g_bMosSrc[CAMH]; int g_bMosOn;
 uint8_t g_bMosArenaSize[CAMH]; int16_t g_bMosArenaSrc[CAMH]; uint8_t g_bMosWideLast[CT_MOT_W * 3];

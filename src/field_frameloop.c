@@ -317,19 +317,18 @@ void fieldPictureFrame(FieldMain* fm) {
     }                                                                //   records' counters in a fight: above)
   }
   // ...and past the screen's edges as far as this frame's line records move a layer from its staged scroll (a fight's
-  // wave or shake, CtBattleArenaScrollDelta): those lines show the tilemap's cells there (scene.c RingOv mx / my).
+  // wave or shake, CtFrameFight.scroll): those lines show the tilemap's cells there (scene.c RingOv mx / my).
   int ringMargin = fm->battlePhase ? 0 : -1;                    // (-1: no fight -- scene.c's ringPad ends)
   int ringL = 0, ringR = 0;                                  // (across, each side's own reach: x + d shows x)
   if (ringOn && fm->battlePhase) {
-    static int16_t rd[CAMH * 4]; static uint8_t rr[CAMH];
-    CtBattleArenaScrollDelta(CtSceneMem7E(fm->f.vm), CAMH, rd, rr);
+    const CtFrameFight* const F = &g_frameFight;
     for (int y = 0; y < CAMH; y++)
       for (int k = 0; k < 4; k++) {
-        if (!rr[y]) continue;                                // (not the HUD band's lines: the port draws those itself)
-        int a = rd[y * 4 + k] < 0 ? -rd[y * 4 + k] : rd[y * 4 + k];
+        if (!F->arena[y]) continue;                                // (not the HUD band's lines: the port draws those itself)
+        int a = F->scroll[y][k] < 0 ? -F->scroll[y][k] : F->scroll[y][k];
         if (a > ringMargin) ringMargin = a;
-        if (!(k & 1) && rd[y * 4 + k] > ringR) ringR = rd[y * 4 + k];
-        if (!(k & 1) && -rd[y * 4 + k] > ringL) ringL = -rd[y * 4 + k];
+        if (!(k & 1) && F->scroll[y][k] > ringR) ringR = F->scroll[y][k];
+        if (!(k & 1) && -F->scroll[y][k] > ringL) ringL = -F->scroll[y][k];
       }
   }
   // The widescreen's fight (a mod): its sides draw the arena from the same canvas, so the margin past the view is kept
