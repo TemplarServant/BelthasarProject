@@ -75927,7 +75927,7 @@
         "sim e5E [5E Hetake]: wram same values in the same order on both sides",
         "sim e5E [5E Hetake]: port frame - cartridge frame per change: +0 x47",
         "sim e5E [5E Hetake]: deaths cartridge [801] port [801]",
-        "sim e5E [5E Hetake]: picture 727 frames exact at lags +0:1 +1:304 +2:422; 1 with no exact match (worst port f845: 143 px)",
+        "sim e5E [5E Hetake]: picture 727 frames exact at lags +1:304 +2:423; 0 with no exact match",
         "cartridge f805 $9609=00",
         "port f805 $9609=00",
         "cartridge f805 $9613=FF",
@@ -75940,7 +75940,7 @@
       "tier": "full",
       "timeout_s": 200,
       "note_pass": "the target hand closes on the menu pass after the last enemy's death, four frames later, not on the death",
-      "notes": "disasm/notes/battle_end_ui_teardown.md sec. 10. Crono fells the lone Hetake (1 HP) while Marle's target select is open: death f801, C1/1561's cancel at f805 on the rule's cartridge. The port closed it at f801 and never wrote $9613 before 2026-12-24. The same four frames as field-battle-end-uiteardown's f1955 / f1959, whose scene only exists as a port seed.",
+      "notes": "disasm/notes/battle_end_ui_teardown.md sec. 10. Crono fells the lone Hetake (1 HP) while Marle's target select is open: death f801, C1/1561's cancel at f805 on the rule's cartridge. The port closed it at f801 and never wrote $9613 before 2026-12-24. The same four frames as field-battle-end-uiteardown's f1955 / f1959, whose scene only exists as a port seed. The picture's line: with the cartridge's VRAM at the start (battle_sim.py's default since 2026-12-25) the one picture with no match is gone; no other line moved.",
       "mutations": [
         {
           "file": "src/battle_command.c",
@@ -75974,7 +75974,7 @@
         "sim e43 [43 Side Kick]: wram same values in the same order on both sides",
         "sim e43 [43 Side Kick]: port frame - cartridge frame per change: +0 x11",
         "sim e43 [43 Side Kick]: deaths cartridge [897] port [897]",
-        "sim e43 [43 Side Kick]: picture 877 frames exact at lags +1:282 +2:595; 1 with no exact match (worst port f1150: 2 px)"
+        "sim e43 [43 Side Kick]: picture 877 frames exact at lags +1:282 +2:595; 0 with no exact match"
       ],
       "pin": [
         "^sim .*(wram|per change|deaths|picture)"
@@ -75982,7 +75982,7 @@
       "tier": "full",
       "timeout_s": 200,
       "note_pass": "the hand stays on an enemy that leaves by its own action, and A queues the command",
-      "notes": "disasm/notes/battle_end_ui_teardown.md sec. 10 (playthrough leg 155j). A lone Side Kick (43) leaves the fight by its own action (turn op 0A, tech 93): off the alive list $AF02 at f897, on screen and in the target list until its action closes at f1058. Crono's hand is on it since f643. Port against the rule's cartridge, each on its own clock.",
+      "notes": "disasm/notes/battle_end_ui_teardown.md sec. 10 (playthrough leg 155j). A lone Side Kick (43) leaves the fight by its own action (turn op 0A, tech 93): off the alive list $AF02 at f897, on screen and in the target list until its action closes at f1058. Crono's hand is on it since f643. Port against the rule's cartridge, each on its own clock. The picture's line: with the cartridge's VRAM at the start (battle_sim.py's default since 2026-12-25) the one picture with no match is gone; no other line moved.",
       "mutations": [
         {
           "file": "src/battle.c",
@@ -76016,7 +76016,7 @@
         "sim e43 [43 Side Kick]: wram same values in the same order on both sides",
         "sim e43 [43 Side Kick]: port frame - cartridge frame per change: +0 x13",
         "sim e43 [43 Side Kick]: deaths cartridge [897] port [897]",
-        "sim e43 [43 Side Kick]: picture 877 frames exact at lags +1:284 +2:593; 1 with no exact match (worst port f1150: 2 px)"
+        "sim e43 [43 Side Kick]: picture 877 frames exact at lags +1:284 +2:593; 0 with no exact match"
       ],
       "pin": [
         "^sim .*(wram|per change|deaths|picture)"
@@ -76024,7 +76024,7 @@
       "tier": "full",
       "timeout_s": 200,
       "note_pass": "Attack chosen while the last enemy leaves opens the target select, never a blow",
-      "notes": "disasm/notes/battle_end_ui_teardown.md sec. 10 (playthrough leg 155j). A lone Side Kick (43) leaves the fight by its own action (turn op 0A, tech 93): off the alive list $AF02 at f897, on screen and in the target list until its action closes at f1058. Crono's hand is on it since f643. Port against the rule's cartridge, each on its own clock.",
+      "notes": "disasm/notes/battle_end_ui_teardown.md sec. 10 (playthrough leg 155j). A lone Side Kick (43) leaves the fight by its own action (turn op 0A, tech 93): off the alive list $AF02 at f897, on screen and in the target list until its action closes at f1058. Crono's hand is on it since f643. Port against the rule's cartridge, each on its own clock. The picture's line: with the cartridge's VRAM at the start (battle_sim.py's default since 2026-12-25) the one picture with no match is gone; no other line moved.",
       "mutations": [
         {
           "file": "src/battle_command.c",
