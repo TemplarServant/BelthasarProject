@@ -50713,8 +50713,8 @@
       "mutations": [
         {
           "file": "src/seq_entry7.c",
-          "find": "  wr(w, 0x0399, 0x0080);                                              // 6336 LDX #0080 / STX $0399",
-          "replace": "  wr(w, 0x0399, 0x007F);                                              /* MUT: the reset countdown one frame short */",
+          "find": "  wr(w, SR_EXIT_COUNTDOWN, 0x0080);                                   // 6336 LDX #0080 / STX $0399",
+          "replace": "  wr(w, SR_EXIT_COUNTDOWN, 0x007F);                                              /* MUT: the reset countdown one frame short */",
           "why": "The setup at $7E:6336 loads the reset countdown $0399 = 0080; after the pad press task $63F5 DECs it every frame and at 0 `JML $00FF00` resets the console. 7F resets a frame early, so the pinned `cold init at f2527` and the title's `(at f2605)` move."
         }
       ]

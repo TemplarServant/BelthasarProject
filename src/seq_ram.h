@@ -11,6 +11,7 @@
 
 enum {
   SR_STAGE_END                = 0x0000,   // the stage's END flag (word): non-zero ends the stage -- the main loop $7E:3023 `LDA $00 / BEQ` leaves for `JML $C0:0000`; set by the script's END op (C3/0B95, $7E:0000 = 0001), the fade-out task $34E3 (34F6 INC $00) and the attract's button $4283 (4288 INC $00); STZ after the setup's NMI ($7E:301E)
+  SR_PAD                      = 0x0002,   // the stage's pad (word): the NMI stores `$4218` here a frame (C3/0A99 `LDA $4218 / STA $02`); a routine that waits for any button reads it (entry 7's end 63D5, the attract's button 424F)
   SR_RACE_PAD                 = 0x0006,   // the race: this frame's pad (word), what the camera $4339 and the race step $485D read: the task $42BD rotates $02 (the NMI's `$4218`) into it, and the two frames before into $02 and $04
   SR_FRAME_COUNT              = 0x0008,   // the stage NMI's frame counter (word): C3/090D `REP #20 / INC $08` a frame; zeroed by the common init's clear of $0000-$00FF ($7E:3092); the tasks pace on it (6BE5 `LDA $08 / CMP #005A`, 7391 `AND #03`, 78AB `AND #07`, 643B `AND #0F`) and the seed C3/02DD folds its low byte in (02E8 `ADC $0008`)
   SR_OAM_CURSOR               = 0x0011,   // the OAM shadow's cursor (word): the offset into $0700 of the next free sprite -- the builders read and store it ($701E `LDX $11` .. 708F `STX $11`, $A03D `LDY $11`, the stars $579B `LDY $11`); the vblank hook $380B closes the high table from it (3874 `LDA $11 / LSR / LSR / AND #03`) and resets it to 0 with $13 = 0900 ($7E:3838-3840)
@@ -48,6 +49,7 @@ enum {
   SR_E5_TILES_VRAM            = 0x0041,   // entry 5: the VRAM word address the record's new tiles go to, `$56,X` of the record whose frame changed (773C), FFFF none (7724): the vblank hook $7868 sends RECORD_TILES there
   SR_E6_DIVE_PASS             = 0x0044,   // entry 6: the dive's pass counter (word; 8042 `LDA $0044 / INC A`): an odd pass builds the upper half of the per-line matrix, an even one the lower
   SR_RACE_STORY               = 0x0044,   // the race: non-zero on the story's call `FF 09` (word; 3B48 `LDA $0384 / AND #0F / BEQ / INC $44`), 0 on `FF 00` and the demo's: the pad turns the camera (4339), the HUD's panel and the minimap change
+  SR_E7_SPARKLES_RETIRE       = 0x0044,   // entry 7: non-zero retires the sparkles (word; the script's 6353 `F1 0044 01`, before the text comes): one drawn anew then stands at y = E0, below the picture (65B8 `LDA #E0 / LDY $0044 / BNE`)
   SR_E6_SPLIT_LINE            = 0x0046,   // entry 6: the line where mode 7 ends and mode 1 begins (word): 00A8 + a draw & SHAKE_MASK a frame (7F8E); the HDMA tables' third counts are it less A7 (7F62-7F6D), and the Epoch stands on it (7F93, 7FA6)
   SR_E5_MOSAIC_PERIOD         = 0x0049,   // entry 5: the frames between two mosaic steps, the reload of $4A (7199 `LDA $49 / STA $4A`)
   SR_E5_MOSAIC_TIMER          = 0x004A,   // entry 5: the countdown to the next mosaic step (7195 `DEC $4A / BNE`)
@@ -104,6 +106,7 @@ enum {
   SR_STAR_X                   = 0x0C00,   // [4 * star] the stars' X, a byte: an RNG draw at the setup (577A) and at a star's rebirth (57B3), moved a frame by page B's r1 (57C9)
   SR_SCALED_TILES             = 0x0C00,   // the scaled frame's tiles for the vblank's upload: C3/09E9's code at $7E:B574 reformats the scaler's rows into them (3CF5 `LDX #0C00`); the race's hook $5221 and the ending's $89C0 DMA from here; $0C00-$1DFF cleared by the race's setup (3C25)
   SR_E5_ROOM_MAP              = 0x0C00,   // entry 5: the setup's copy of the room's tilemap, $800 bytes from $7E:C800 (70A3-70AC): what the warp reads (74CA `LDA $0C00,X`)
+  SR_E7_SPARKLES              = 0x0C00,   // [8 * sparkle] entry 7's twenty-four sparkles: +0 x, +1 y, +2 the frames before it shows, +3 its picture counting down from 0A, +4 the frames left of that picture, 04 each (65AE-65DB, 65E9-6617)
   SR_STAR_Y                   = 0x0C01,   // [4 * star] the stars' Y, a byte: as STAR_X (5780, 57B9), moved by page B's r2 (57D2)
   SR_STAR_DEPTH               = 0x0E00,   // [4 * star] the stars' depth 0..7F, 4 bytes a star: an RNG draw & 7F at the setup $7E:5777 (5786 `AND #7F / STA $0E00,X`), moved a frame by page B's r0 in $7E:579B (57A4 / 57AD `ADC $0E00,Y`, 57C0 `AND #7F / STA $0E00,Y`); a star that leaves 0..7F is drawn again
   SR_RACE_FRAME_COLUMNS       = 0x1400,   // [14 * bike] a bike's frame request, 14 bytes the main thread copies to $1F-$2C for the scaler C3/0307 (51D9 / 51EA `LDX #1400` / `#140E`, 51F4 `LDY #001F / LDA #000D / MVN`): this word -> $1F, the frame's columns of 16 pixels (4 / 3)
