@@ -148,7 +148,13 @@ class RunsAtTheSamePath(unittest.TestCase):
             return self.oracle_cache.run([str(self.exe), "--peek", str(self.root / "a"), str(self.out)],
                                          dict(cwd=str(self.root / "elsewhere"), capture_output=True, text=True,
                                               env=dict(os.environ, PEEK_THUMBS=str(self.thumbs))), real, cache="cache")
-        self.assertEqual(run(self.real).returncode, 0)
+        make = tempfile.mkdtemp
+
+        def before_3_12(dir, **kw):              # (Python 3.12 answers an absolute path whatever `dir` is)
+            made = make(dir=dir, **kw)
+            return made if os.path.isabs(dir) else os.path.relpath(made)
+        with mock.patch.object(tempfile, "mkdtemp", before_3_12):
+            self.assertEqual(run(self.real).returncode, 0)
         self.assert_files("a")
         self.assertEqual(run(self.refuse).returncode, 0)
         self.assertEqual(list((self.root / "elsewhere").iterdir()), [])
