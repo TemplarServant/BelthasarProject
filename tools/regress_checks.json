@@ -35604,7 +35604,7 @@
         },
         {
           "file": "src/battle_script.c",
-          "find": "          wr16(s, 0xA89E + x2, sx); wr16(s, 0xA8C4 + x2, sy); wr16(s, 0xA9CE + x2, 0xFF);   // C1/71DB-71E9",
+          "find": "          wr16(s, BR_FX_MOVER_STEP_X + x2, sx); wr16(s, BR_FX_MOVER_STEP_Y + x2, sy); wr16(s, BR_FX_HOP_DECEL + x2, 0xFF);   // C1/71DB-71E9",
           "replace": "          wr16(s, 0xA89E + x2, sx); wr16(s, 0xA8C4 + x2, sy); wr16(s, 0xA9CE + x2, 0xFE);   /* MUT: FE */",
           "why": "C1/719B-71A4: $B5 = 7FFF / 80 (C1/00D7) = FF is the velocity decrement; FE changes the apex frame and every height"
         },
