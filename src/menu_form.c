@@ -83,7 +83,7 @@ void CtMenuExchWaveInit(uint8_t* m, const uint8_t* rom, long romLen) {
   }
   for (int i = 0; i < 0x680; i++) m[MR_BG3_MAP_BUF + 0x180 + i] = m[MR_BG3_MAP_BUF + i];   // 3FF6CC-3FF6D5: byte by byte, over itself
   CtRomCopy(m + MR_CGRAM_SHADOW + 2 * 24, rom, romLen, 0x3FF706, 16);                          // 3FF6D8-3FF6E1
-  CtRomCopy(m + MR_BG1_SCROLL_HDMA, rom, romLen, 0x3FF6FE, 8);                           // 3FF6E4-3FF6ED
+  CtRomCopy(m + MR_HDMA_CH2_TABLE, rom, romLen, 0x3FF6FE, 8);                           // 3FF6E4-3FF6ED
   m[MR_FORM_WAVE_PHASE] = 0; m[MR_FORM_WAVE_TICK] = 0;                                    // 2CEA8 STZ $0F10 (16-bit)
   CtRomCopy(m + 0x0F12, rom, romLen, 0x3FD57A, 12);                          // 2CEB4-2CEBD MVN $7E,$FF
 }
@@ -192,32 +192,32 @@ void CtMenuExchValidate(uint8_t* m) {
   if (m[MR_FORM_RESERVE_COUNT] >= 5 && (m[0x5A] & 0x80)) {                        // 2C80B-2C816: C2/C85B
     if (m[0x5A] & 0x08) {                                          //   Up off the top of the reserve column
       m[0x54] = 3;
-      if (m[0x80]) { m[0x80]--; m[MR_PIN_HAND_Y_OFS] = 0xD0; }                //   (C2/C8BA's redraw is the picture's)
+      if (m[MR_SCREEN_SCROLL]) { m[MR_SCREEN_SCROLL]--; m[MR_PIN_HAND_Y_OFS] = 0xD0; }                //   (C2/C8BA's redraw is the picture's)
     } else {                                                       //   Down off its bottom
       int lim = m[MR_FORM_RESERVE_COUNT] - 3;
       m[0x54] = 6;
-      if (m[0x80] + 1 < lim) { m[0x80]++; m[MR_PIN_HAND_Y_OFS] = 0x30; }
+      if (m[MR_SCREEN_SCROLL] + 1 < lim) { m[MR_SCREEN_SCROLL]++; m[MR_PIN_HAND_Y_OFS] = 0x30; }
     }
   }
   uint8_t e;
   for (int guard = 0; ; guard++) {                                 // 2C819-2C83B
     if (!(m[MR_FORM_FREE_ACTIVE_COUNT] | m[MR_FORM_RESERVE_COUNT])) { m[0x54] = 0; e = 0x40; break; }
-    int k = m[0x54] < 3 ? m[0x54] : m[0x54] + m[0x80];
+    int k = m[0x54] < 3 ? m[0x54] : m[0x54] + m[MR_SCREEN_SCROLL];
     e = (k < 9) ? m[MR_FORM_PANEL + k] : 0x80;
     if (!(e & 0xC0) || guard > 16) break;
     mExchRedrive(m);
   }
   m[MR_FORM_CURSOR_ENTRY] = e;                                                   // 2C83D
   m[MR_HDMAEN_SHADOW] &= (uint8_t)~0x04;                                     // 2C843 TRB $0D13
-  m[0x56] = 0; m[0x7F] = m[0x54];                                  // 2C848-2C84C
+  m[0x56] = 0; m[MR_SCREEN_CELL] = m[0x54];                                  // 2C848-2C84C
   if (m[0x54] >= 3) m[0x56] = 1;                                   // 2C84E-2C852
 }
 // C2/C674 (screen 7's A, C2/C7F7: refused while $0F0D carries the lock bit): the first pick. $0DA8 = the scroll, $54 =
 // $0D9C = $7F, $0F00 = $0F0D. Returns 0 when refused (no blip: C2/C7FA's BVS goes straight to the RTS).
 int CtMenuExchPick(uint8_t* m) {
   if (!m || (m[MR_FORM_CURSOR_ENTRY] & 0x40)) return 0;                          // 2C7F7 BIT $0F0D / BVS
-  m[MR_FORM_PICK_SCROLL] = m[0x80];                                             // 2C677
-  m[0x54] = m[0x7F]; m[MR_PIN_HAND_CELL] = m[0x7F];                          // 2C67C-2C680
+  m[MR_FORM_PICK_SCROLL] = m[MR_SCREEN_SCROLL];                                             // 2C677
+  m[0x54] = m[MR_SCREEN_CELL]; m[MR_PIN_HAND_CELL] = m[MR_SCREEN_CELL];                          // 2C67C-2C680
   m[MR_FORM_PICK_FIRST] = m[MR_FORM_CURSOR_ENTRY];                                           // 2C6A8-2C6AB
   return 1;
 }
@@ -236,7 +236,7 @@ int CtMenuExchSecond(uint8_t* m, const uint8_t* glb, int a) {
     CtMenuExchRoster(m, glb);                                      // 2C77C JSR C2/CD2B
     swapped = 1;
   }
-  m[0x54] = m[0x7F];                                               // 2C6E1
+  m[0x54] = m[MR_SCREEN_CELL];                                               // 2C6E1
   m[MR_FORM_PICK_FIRST] = 0xFF; m[MR_FORM_PICK_SECOND] = 0xFF;                              // 2C6EA-2C6EF
   return swapped;
 }
@@ -253,8 +253,8 @@ void CtMenuExchFill(const CtMenuHost* h, const CtMenuExchState* s, CtFrameExchMe
   if (!h || !h->mem) return;
   const uint8_t* m = h->mem;
   for (int r = 0; r < 3; r++) mFormMemberFill(m, m[MR_FORM_PANEL + r], &f->active[r]);
-  for (int k = 0; k < 4 && m[0x80] + k < 6; k++) {                    // the reserves from the scroll, never dim
-    mFormMemberFill(m, m[MR_FORM_PANEL + 3 + m[0x80] + k], &f->reserve[k]);
+  for (int k = 0; k < 4 && m[MR_SCREEN_SCROLL] + k < 6; k++) {                    // the reserves from the scroll, never dim
+    mFormMemberFill(m, m[MR_FORM_PANEL + 3 + m[MR_SCREEN_SCROLL] + k], &f->reserve[k]);
     f->reserve[k].dim = 0;
   }
   // The hand: the graph's (x, y), H-flipped on the reserve column ($56 != 0: C2/E964-E977 `LDA #40 / TSB $0773`). The

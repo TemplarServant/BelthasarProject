@@ -222,7 +222,7 @@ void CtMenuNewGameWipe(unsigned char* wram, const unsigned char* charBase, long 
   memset(wram + BR_PARTY_CHAR_ID, 0x80, 9);                     // 9595 STA $2980 (#0080) then 959E-95A7 MVN
                                                       //   $2980 -> $2981 x8: the 0x80 propagates over
                                                       //   $2981..$2988, so all nine roster slots read empty
-  wram[BR_RECRUITED_CHARS_MASK] = 0x80; wram[BR_RECRUITED_CHARS_MASK + 1] = 0x00;           // 959B STA $29AF (the same 16-bit #0080)
+  wram[BR_RECRUITED_CHARS_MASK] = 0x80; wram[BR_PC_STAGE_REC] = 0x00;           // 959B STA $29AF (the same 16-bit #0080)
   memset(wram + BR_CHAR_CMD_CURSOR_MEMORY, 0, 0x1E);                     // 95AA-95B6
 }
 
