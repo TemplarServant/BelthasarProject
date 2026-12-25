@@ -1195,7 +1195,7 @@ void CtMenuRecalcDerived(const uint8_t* sheet, uint8_t* out11) {        // C2/91
   int atk;                                                              // C2/91DB, per character class
   switch (sheet[0] & 7) {
     case 1: case 2: atk = (2 * (out11[4] + wpnPow)) / 3;                              break;  // Marle, Lucca
-    case 5:         atk = (16 * out11[0] + ctEqAyla[sheet[0x12] % 100]) / 9;          break;  // Ayla
+    case 5:         atk = ((16 * out11[0] + ctEqAyla[sheet[0x12] & 0x7F]) & 0xFFFF) / 9; break;  // Ayla (C2/924C, 9254: 8 and 16 bits)
     default:        atk = (5 * wpnPow + 12 * out11[0]) / 9;                           break;  // Crono/Robo/Frog/Magus
   }
   out11[7] = (uint8_t)(atk > 255 ? 255 : atk);                          // +0x3D Attack
