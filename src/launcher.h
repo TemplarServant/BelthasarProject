@@ -40,6 +40,9 @@ void CtLauncherSetupFree(CtSetupJob* j);
 
 // 1 when the data folder holds everything the game needs.
 int CtLauncherReady(const CtLauncher* L);
+// 1 when the data folder holds a ct_assets.dat that another version's setup made (its revision stamp, assets.h): the data
+// is made again, and the screen says why. 0 with no data, or a file that is no container.
+int CtLauncherOldData(const CtLauncher* L);
 
 // The system's own file chooser for the dump (Windows: the common Open dialog; Linux: zenity or kdialog when present).
 // 1 = a file was chosen (its path, UTF-8, in `out`); 0 = cancelled or no chooser.

@@ -73,6 +73,15 @@ int CtLauncherReady(const CtLauncher* L) {
       ;
 }
 
+int CtLauncherOldData(const CtLauncher* L) {
+  char p[1200];
+  snprintf(p, sizeof p, "%sct_assets.dat", L->data);
+  CtAssets a;
+  if (!CtAssetsOpen(&a, p)) return 0;
+  CtAssetsClose(&a);
+  return !CtAssetsFileCurrent(p);
+}
+
 // The per-user folder versions up to 0.5.0 kept the data in (SDL_GetPrefPath's, built by hand: that call creates it):
 // %APPDATA%\BelthasarProject\Belthasar\, $XDG_DATA_HOME or ~/.local/share/BelthasarProject/Belthasar/. Read once, below.
 static int oldDataFolder(char* out, size_t n) {
@@ -468,7 +477,7 @@ int CtLauncherConfigure(int* argc, char*** argv) {
     return 1;
   }
   takeOldData(&L);
-  if (dropped || !CtLauncherReady(&L)) {
+  if (dropped || !CtLauncherReady(&L) || getenv("CT_LAUNCHER_SHOT")) {   // (the screen's picture, whatever the folder holds)
     int r = CtLauncherUi(&L, dropped);
     if (!r) return 2;
   }
