@@ -14582,7 +14582,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "    if (r[0x0178] == 2) { r[0x0178] = 0; front = 1; }       // C9E4-C9EA: the one-shot jumps the queue",
+          "find": "    if (r[FV_JOINER_ANIMATES_FIRST] == 2) { r[FV_JOINER_ANIMATES_FIRST] = 0; front = 1; }   // C9E4-C9EA: the one-shot jumps the queue",
           "replace": "    if (r[0x0178] != 0) { r[0x0178] = 0; front = 1; }       // C9E4-C9EA: the one-shot jumps the queue",
           "why": "C9E4-C9EA's one-shot is an EXACT compare against 2, and it CONSUMES the flag. Any other value leaves states 1 and 2 joining the tail like everyone else."
         },
@@ -15514,7 +15514,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  static const int HIDST3[6] = { 0x4F00, 0x4F01, 0x4B40, 0x4B41, 0x4F80, 0x4F81 };",
+          "find": "  static const int HIDST3[6] = { B7_OBJ_HIGH_PAIR_A, B7_OBJ_HIGH_PAIR_A + 1, B7_OBJ_HIGH_PAIR_C, B7_OBJ_HIGH_PAIR_C + 1, B7_OBJ_HIGH_PAIR_E, B7_OBJ_HIGH_PAIR_E + 1 };",
           "replace": "  static const int HIDST3[6] = { 0x4F00, 0x4F01, 0x4B40, 0x4F02, 0x4F80, 0x4F81 };  /* MUT */",
           "why": "C0/C79A stores class 3's FOURTH high-table byte at $4B41, not at the $4F02 a contiguous layout would suggest -- the same trap class 2's third byte ($4B40, C0/C786) already sprang once."
         },
@@ -24907,7 +24907,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "    case 0x55: { val = r[0x10000];                                            // 699A, 8-bit\n                 dst = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);",
+          "find": "    case 0x55: { val = r[B7_IMAGE(B7_STORYLINE)];                             // 699A, 8-bit\n                 dst = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);",
           "replace": "    case 0x55: { val = r[0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF)];   // MUT: the old reversed store\n                 dst = 0x10000;",
           "why": "the reversed store copies loc[16] (0 at entry) INTO the storyline: the f0 line reads storyline=0"
         }
@@ -25402,8 +25402,8 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "r[B7_IMAGE((0x0A80 + x6) & 0xFFFF)] = r[FV_DECISION_RESULT_LINE];",
-          "replace": "r[B7_IMAGE((0x0A80 + x6) & 0xFFFF)] = (uint8_t)(r[FV_DECISION_RESULT_LINE] - r[FR_DECISION_FIRST_LINE]);   /* MUT: the result is the option INDEX, not the cursor's LINE */",
+          "find": "r[B7_IMAGE((FV_OBJ_RESULT - BANK_BYTES + x6) & 0xFFFF)] = r[FV_DECISION_RESULT_LINE];",
+          "replace": "r[B7_IMAGE((FV_OBJ_RESULT - BANK_BYTES + x6) & 0xFFFF)] = (uint8_t)(r[FV_DECISION_RESULT_LINE] - r[FR_DECISION_FIRST_LINE]);   /* MUT: the result is the option INDEX, not the cursor's LINE */",
           "why": "C0/36CC writes the cursor's LINE ($66, ranging over $64..$65) as the result, and $64 = (operand2>>2)&3 is the FIRST option line -- so result = optFirst + sel. Drop the optFirst term on `C0 29 06` (optFirst = 1) and picking the SECOND option yields result 1 instead of 2; op 0x1A's `CASE result==2` at 05B3 then misses, the script falls through to the ACCEPT path, and box 0x2B opens -- Marle joins the party however you answer."
         }
       ],
