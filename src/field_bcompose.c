@@ -323,7 +323,9 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
         g_bwBand[y] = (uint8_t)(src != y);
       }
       rowD = bwD; rowStep = 2;
-      for (int y = 0; y < CAMH; y++)
+      int y;
+      #pragma omp parallel for schedule(static)
+      for (y = 0; y < CAMH; y++)                          // (a row of its own: its pixels, its layers)
         for (int x = 0; x < bwW; x++) {
           int ux = fm->camx - bx0 + x, sy = fm->camy + y; size_t i = (size_t)y * bwW + x;
           int ax = ux + bwD[y * 2], ay = sy + bwD[y * 2 + 1];   // (the map moves under the room's edge with the shake)

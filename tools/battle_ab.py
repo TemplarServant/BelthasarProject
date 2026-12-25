@@ -127,6 +127,17 @@ def port_script(drive, start, total):
     return ','.join(parts)
 
 
+def port_field_pad(drive, total):
+    """The same drive for the port's field (--walkscript; its key frames are the cartridge's + 1): the fight reads port_script
+    and nothing of this, the field before and after the fight reads this, as the cartridge's one controller."""
+    parts, f = ['a:8'], 7
+    for at, b, hold in drive:
+        if at > f: parts.append('.:%d' % (at - f)); f = at
+        parts.append('H%X:%d' % (BTN[b], hold)); f += hold
+    parts.append('.:%d' % max(1, total - f))
+    return ','.join(parts)
+
+
 def thumbs(path):
     if not os.path.exists(path): return {}
     d = open(path, 'rb').read(); out = {}
@@ -163,11 +174,12 @@ def timeline(rows, regs):
 BUILD = os.environ.get('CT_BUILD_DIR') or 'build'   # CT_BUILD_DIR=build_alt: another set of exes (tools/build.py)
 
 
-def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False):
+def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False, field_pad=False):
     """regs: other regions than regions()'s; raw: return the per-frame rows ({frame: {addr: hex}}) instead of the
     timelines of fields() (tools/battle_victory_teardown_cmp.py); timed: (frame, {addr: value}) -- WRAM bytes written
     on that frame on both sides (the cartridge's PEEK_POKE_AT, the port's CT_POKEWRAM_AT: port field frame f = cartridge
     frame f on this fixture), e.g. an enemy's staged HP once the fight has booted (tools/battle_sim.py)."""
+    # field_pad: the drive goes on in the port's field when the fight is over, as on the cartridge (port_field_pad)
     os.makedirs(OUT, exist_ok=True)
     tag += os.environ.get('BATTLE_AB_TAG', '')            # (BATTLE_AB_TAG=_x: keep two runs' files apart)
     regs = regs or regions()
@@ -226,7 +238,7 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False):
         # BATTLE_AB_ASSETS=<file>: the port reads another container (an older setup's data under this build)
         r = subprocess.run([os.path.abspath(os.path.join(BUILD, 'Belthasar.exe')), '--assets',
                             os.environ.get('BATTLE_AB_ASSETS') or 'ct_assets.dat', '--scene', '6',
-                            '--loadwram', lw, '--walkscript', 'a:8'], env=penv, capture_output=True, text=True,
+                            '--loadwram', lw, '--walkscript', port_field_pad(drive, total) if field_pad else 'a:8'], env=penv, capture_output=True, text=True,
                            errors='replace')
         p = r.stdout
         # The battle's frame 0 on the field's clock: src/field.c prints it on stderr, and only under CT_BATTLE_TRACE.

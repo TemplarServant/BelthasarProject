@@ -535,6 +535,11 @@ The per-class attack formulas, table `C2/91DB` raw = `EB 91 23 92 23 92 EB 91 EB
 | 1,2 (Marle/Lucca) | `C2/9223` | `2*(derived[4] + $0DB5)` | 3 |
 | 5 (Ayla) | `C2/923C` | `16*derived[0] + word $CC:2D69[level*2]` | 9 |
 
+Ayla's word at any level (MEASURED, 2026-12-25): `C2/9180 SEP #30` leaves A and X at 8 bits, so `C2/924C ASL A` drops the level's
+bit 7 and the word is level & 7F: 128 words are read, 100 of them the table's and 28 what follows it in the ROM. `C2/9254 ADC` adds in
+16 bits: level 116's word, FFFD, wraps. No level past 99 can be earned; a slot no save was ever in can hold one. The port had 100
+words and took the level modulo 100. Check `menu-ayla-attack-every-level-vs-oracle` (tools/ayla_level_cmp.py), levels 1-255.
+
 `C2/9137` is the write-back wrapper (the one the menu calls everywhere except the live preview):
 ```
 29138: JSR C2/916E

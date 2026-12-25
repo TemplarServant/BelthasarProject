@@ -13,7 +13,7 @@ says what each option draws that the SNES does not, and why. The history of each
 | Past a room's top and bottom | `extra_lines_past_edge` | with "The display's": what the field's extra lines show past a room's top or bottom -- `sides` (the default: what the sides show past an edge) or `black` ([below](#the-displays-picture)) |
 | Steam margins | `steam_margins` | past a room's edge, the strip the Steam release draws there (needs a Steam copy; greyed without one) |
 | Scene adjustments | `scene_adjustments` | art direction for the wide picture, scene by scene ([below](#scene-adjustments); greyed without the widescreen) |
-| Fill the bottom lines | `fill_bottom_lines` | the field's and the fights' lines 211-223, which the SNES blanks, drawn; the dialogue window, the fight's HUD and its message window lowered in proportion |
+| Fill the bottom lines (SNES limits tab) | `fill_bottom_lines` | the field's and the fights' lines 211-223, which the SNES blanks, drawn; the dialogue window, the fight's HUD and its message window lowered in proportion |
 | Frames between (60+ fps) | `interpolation` | pictures between two game frames on a faster display |
 | Follow the screen's refresh (60 Hz) | `display_sync` | with VSync on a screen within 1.25% of 60 Hz, one game frame for each refresh, the game and its sound at the screen's exact rate ([ROADMAP.md](ROADMAP.md) X14) |
 | Scale: Integer, overscan | `scale=overscan` | the next integer scale up, filling the screen's height; only lines the game keeps empty are cut |
@@ -135,6 +135,10 @@ every pass has the loop's colours near and far (`fieldWideSceneTint` in field_wi
 
 The figures past the 256 columns take the scene's light and cover one another as in the view (issues #421 and #423): the colour math goes by the
 number of the palette row they had or would get (`fieldWideObjPal`), and they are painted in the order the ROM's draw list would have them (`fieldWidePaintKey`). Section 7.
+
+A dialogue box covers the middle's 256 columns, and what stands beside it stays. On the cartridge channel 4 takes the sprites
+off the box's lines, whole lines, for the box is as wide as the picture there; in the widescreen those lines lose them under the
+box alone (`CT_OBJ_OFF_BOX`, field.c; check `wide-box-keeps-what-stands-beside-it`).
 
 ## The special sequences and fights
 
@@ -262,6 +266,10 @@ picture, and channel 5's table gives those lines the box's window (one word for 
 the line): with the option on they take the line's own word of the iris buffer (`fieldCh5Rows`), so the gate's BG3
 swirl no longer shows as a strip right across the screen above the box (scene 8, the owner, 2026-10-25; seen
 2026-10-26, check `options-fill-bottom-lines-window-rows-follow-the-picture`).
+In a fight the lines a lowered window leaves take the registers of the nearest arena line, except what an effect writes a
+line at a time, which goes on from that line's record: a circle's edges (the ROM draws them on those lines too, under the
+window: CD/35A5, down to line DE), BG3's wave and the colour ramp, whose 32 and 96 records come round again (`btFxRecOn`,
+check `options-fill-bottom-lines-effect-circle-closes`).
 
 ## The overscan scale
 
