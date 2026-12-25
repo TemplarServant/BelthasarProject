@@ -532,15 +532,16 @@ static void mShopEqList(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long ro
   mShopEqRows(s, rom, romLen);
   s->upQ |= SHOP_UP_FC1B | SHOP_UP_FBF1;                                         // C2:FC1B in A463, C2:FBF1 in E0F1
 }
-// C2/E18A: C2/916E on the copy (the Third Eye doubles Evade), the seven stat rows compared through C2/E1DC =
-// 36 38 3B 39 37 3A 3C (00 equal / 08 higher / 1C lower, the new value written into the copy), the member's panel cells
+// C2/E18A: C2/916E on the copy (the Third Eye doubles Evade), the seven stat rows compared through C2/E1DC, in the
+// order of C2:A644 (00 equal / 08 higher / 1C lower, the new value written into the copy), the member's panel cells
 // (C2/DE21: Attack/Defense new vs the copy's +3D/+3E), the stat numbers (C2:C318 = string $05) and the description.
 static void mShopCompare(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long romLen) {
-  static const uint8_t kRow[7] = { 0x36, 0x38, 0x3B, 0x39, 0x37, 0x3A, 0x3C };
   uint8_t d[11]; CtMenuRecalcDerived(s->copy, d);
   for (int i = 0; i < 7; i++) {
-    int old = s->copy[kRow[i]], nw = d[kRow[i] - 0x36];
-    s->copy[kRow[i]] = (uint8_t)nw;                                              // 2E1AA STA $9A90,X
+    const int at = CtRomByte(rom, romLen, 0x02A644L + i);                        // the sheet's byte
+    if (at < 0x36 || at > 0x3C) continue;
+    int old = s->copy[at], nw = d[at - 0x36];
+    s->copy[at] = (uint8_t)nw;                                                   // 2E1AA STA $9A90,X
     s->cmp7[i] = (uint8_t)(nw == old ? 0x00 : nw >= old ? 0x08 : 0x1C);           // 2E1B0 CPX $00 / BCS
   }
   mShopPanel(s, s->member, s->eqBy[s->member], d[7], s->copy[0x3D], d[8], s->copy[0x3E]);   // C2/DE21, Y = 8*$71
