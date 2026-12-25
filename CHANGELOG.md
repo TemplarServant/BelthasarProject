@@ -37,6 +37,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   in its place. The game data gains a table: the setup opens by itself.
 
 ### Mods
+- The frames between, in a fight: a frame with something moving costs half the time to draw, for the same picture. On a fast
+  screen the frame rate fell on a critical hit.
 - Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
 - Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
   `--art-export-map` does.
