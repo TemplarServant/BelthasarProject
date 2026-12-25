@@ -22,6 +22,8 @@ typedef char ct_wram_layout_assert[
   (offsetof(Mem, g) == 0x10000 && offsetof(Mem, l) == 0x10200 && sizeof(Mem) == 0x20000) ? 1 : -1];
 #define GLB 0x7F0000u
 #define LOC 0x7F0200u
+// The 24-bit address of a byte a *_ram.h names: the names are offsets into that image, $7F:0000 at 0x10000.
+#define WRAM_AT(o) (0x7E0000u + (uint32_t)(o))
 
 static inline int r8(Mem* m, uint32_t a) {
   if (a >= 0x7E0000 && a < 0x7F0000) return m->s[a - 0x7E0000];
@@ -56,6 +58,12 @@ static inline void w8(Mem* m, uint32_t a, int v) {
 }
 static inline int r16(Mem* m, uint32_t a) { return r8(m, a) | (r8(m, a + 1) << 8); }
 static inline void w16(Mem* m, uint32_t a, int v) { w8(m, a, v & 0xFF); w8(m, a + 1, (v >> 8) & 0xFF); }
+// The same of a byte or word a *_ram.h names: `o` is the name, plus an index into it (WRAM_AT where the address is kept).
+// Macros, not functions: one more inline level moves gcc's inlining, and a naming step must leave the objects as they were.
+#define ram8(m, o)         r8((m), WRAM_AT(o))
+#define ram16(m, o)        r16((m), WRAM_AT(o))
+#define setRam8(m, o, v)   w8((m), WRAM_AT(o), (v))
+#define setRam16(m, o, v)  w16((m), WRAM_AT(o), (v))
 
 // ---- Live scene scheduler's slot ----
 typedef struct { int addr; int ret[8]; int prio, dc, tb;
