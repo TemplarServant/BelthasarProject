@@ -50748,7 +50748,7 @@
       "mutations": [
         {
           "file": "src/seq_entry6.c",
-          "find": "    if (n & 1) wr(w, 0x0A0E, rd(w, 0x0A0E) + 1);                      // 8049 BIT #0001 / BEQ; 8054 INC $0E",
+          "find": "    if (n & 1) wr(w, SR_PAGE_A_REG + 2 * 7, rd(w, SR_PAGE_A_REG + 2 * 7) + 1);   // 8049 BIT #0001 / BEQ; 8054 INC $0E",
           "replace": "    (void)n;   /* MUT: $8042's INC $0E dropped */",
           "why": "page A's r7 counts every other redraw on the cartridge (f43 01, f44 02 ...): without it 82D1 never redraws and $0A0E / $0A34 stay 0"
         },
@@ -50760,7 +50760,7 @@
         },
         {
           "file": "src/seq_entry6.c",
-          "find": "    case 0x7FC4: wr(w, 0x0B0C, rd(w, 0x0B38)); return t;              // 7FC4 LDA $0B38 / STA $0B0C",
+          "find": "    case 0x7FC4: wr(w, SR_PAGE_B_REG + 2 * 6, rd(w, SR_E6_CIRCLE_RADIUS)); return t;   // 7FC4 LDA $0B38 / STA $0B0C",
           "replace": "    case 0x7FC4: return t;   /* MUT: page B's r6 not taken from the divide */",
           "why": "page B's r6 follows $0B38 = 0400 / r0 + 3 (+ the SBC's carry) while $7FC4 runs"
         }
