@@ -57955,10 +57955,10 @@
       "notes": "2026-12-13 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate: the vanilla picture runs none of this). The survey of the 60 dual / triple techs at 16:9 (tools/wide_fx_cmp.py combo) found one seam: 73 (Marle/Lucca/Ayla), whose flashes subtract the fixed colour (CGADSUB 87) that channel 3's HDMA writes. COLDATA carries over between frames (gBattleFxFixCarry): the view's compose starts from the previous frame's last value and leaves this frame's for the next one. The widescreen's compose of the same frame ran after it and started from that next-frame value, so on a frame whose top lines keep the carried components the sides took the next frame's colour. btFxCompose now keeps the carry as the view's compose began (gBattleFxFixFrameStart) and the wide compose starts from it. Before: worst excess 54 at f1188, 27 frames at 40 or more; after: 30, none. The other 59 combos were under 34 before.",
       "mutations": [
         {
-          "file": "src/field_frames.c",
-          "find": "  CtBattleLinesFill(&g_frameFight, fight ? CtSceneMem7E(fm->f.vm) : NULL, &fm->liveHost);",
-          "replace": "  for (int k = 0; k < 2; k++) CtBattleLinesFill(&g_frameFight, fight ? CtSceneMem7E(fm->f.vm) : NULL, &fm->liveHost);   /* MUT: read twice */",
-          "why": "The tables read twice in one picture: the second read starts from the fixed colour the first left for the next frame, and 73's flashes give the sides other colours again."
+          "file": "src/battle_effects.c",
+          "find": "  return F->side[line] ? &F->band[line] : F->own[line] ? &F->regs[line] : NULL;",
+          "replace": "  static CtFrameFightRegs m[CT_FIGHT_LINES];   /* MUT: the next picture's fixed colour */\n  if (F->side[line] || !F->own[line]) return F->side[line] ? &F->band[line] : NULL;\n  m[line] = F->regs[line]; m[line].fixR = gBattleFxFixCarry & 0x1F; m[line].fixG = (gBattleFxFixCarry >> 5) & 0x1F; m[line].fixB = (gBattleFxFixCarry >> 10) & 0x1F;\n  return &m[line];",
+          "why": "The sides take the fixed colour the picture leaves for the next one, and the view its own lines': 73's flashes give the sides other colours."
         }
       ]
     },
