@@ -45,6 +45,12 @@
 > (`FR_IRIS_RADIUS`). The `ct_vm*.c` files read a named byte with `ram8` / `ram16` and write it with
 > `setRam8` / `setRam16`; `WRAM_AT(name)` is its 24-bit address, where one is kept or added to. The six left are the
 > `D = $0300` base the circle's and the quad's routines share.
+> **The count tells the truth (2026-12-25).** Until here `tools/layer_check.py` saw a raw offset only as
+> `[0x1D2A + ..]` or as `r8(m, 0x7E....)` with a bare name for the first argument. `r8(sc->mem, 0x7E1800)`,
+> `rd16(s, 0xAAFC)`, `[(0x5E4B + b) & 0xFFFF]` and `memcpy(v, s + 0xB400, n)` went uncounted, and an array's declared size
+> counted. It now reads four forms (index, bank, accessor, pointer; its text says each one and what stays out), so on
+> the same sources the number goes from 1,510 to 4,400, and the earlier totals above are of the old count. With the new
+> one the first baseline (2026-12-15) would have been 15,984. Both leave out `field_tests.c`, a test like the harness's.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a

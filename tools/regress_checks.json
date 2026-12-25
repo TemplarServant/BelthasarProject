@@ -13994,7 +13994,7 @@
       ],
       "timeout_s": 30,
       "note_pass": "no source crosses the layer rules or writes raw WRAM offsets beyond tools/layer_baseline.json",
-      "notes": "2026-12-15 (docs/DECOUPLING_PLAN.md, phase P0; docs/ROADMAP.md D9): a RATCHET read from the sources, no build. Every file in src/ is in one layer of the plan's target (core, data, render, audio, mod, platform, host, verify). Two measures, per file, against tools/layer_baseline.json: the #includes that cross the plan's dependency rules (core includes core and data only; nothing outside verify includes the vendored snes headers; ...) and the hex WRAM-style indexes ([0x1D2A], r8(m, 0x7E....)) outside the verify layer. Neither may rise; a new file must be put in a layer. Lower the baseline with `python tools/layer_check.py --update` when a phase removes crossings or names bytes. Baseline 2026-12-15: 132 crossings (core 60, render 9, audio 6, host 57), 12,960 raw offsets.",
+      "notes": "2026-12-15 (docs/DECOUPLING_PLAN.md, phase P0; docs/ROADMAP.md D9): a RATCHET read from the sources, no build. Every file in src/ is in one layer of the plan's target (core, data, render, audio, mod, platform, host, verify). Two measures, per file, against tools/layer_baseline.json: the #includes that cross the plan's dependency rules (core includes core and data only; nothing outside verify includes the vendored snes headers; ...) and the hex WRAM-style indexes ([0x1D2A], r8(m, 0x7E....)) outside the verify layer. Neither may rise; a new file must be put in a layer. Lower the baseline with `python tools/layer_check.py --update` when a phase removes crossings or names bytes. Baseline 2026-12-15: 132 crossings (core 60, render 9, audio 6, host 57), 12,960 raw offsets. 2026-12-25: the count reads four forms (an index, a literal with a WRAM bank, an accessor's address argument, a pointer's sum; the tool's text lists them and what stays out), one mutation each; the same sources read 1,510 before and 4,400 now, field_tests.c (a test) left out of both.",
       "mutations": [
         {
           "file": "src/collision.c",
@@ -14007,6 +14007,24 @@
           "find": "#include \"player.h\"",
           "replace": "#include \"player.h\"\nstatic int layerCheckMutant(unsigned char* m) { return m[0x1D2A]; }",
           "why": "One more raw WRAM offset in a core file than its baseline: the ratchet fails."
+        },
+        {
+          "file": "src/player.c",
+          "find": "#include \"player.h\"",
+          "replace": "#include \"player.h\"\nstatic const unsigned int layerCheckMutant[1] = { 0x7E1D2A };",
+          "why": "A literal with a WRAM bank, here in a table of addresses: the bank form counts it."
+        },
+        {
+          "file": "src/player.c",
+          "find": "#include \"player.h\"",
+          "replace": "#include \"player.h\"\nstatic int layerCheckRead(const uint8_t* m, int a) { return m[a & 0xFFFF]; }\nstatic int layerCheckMutant(const uint8_t* m) { return layerCheckRead(m, 0x1D2A); }",
+          "why": "A number as the address argument of an accessor nobody listed: the check finds the accessor in the source and counts the call."
+        },
+        {
+          "file": "src/player.c",
+          "find": "#include \"player.h\"",
+          "replace": "#include \"player.h\"\nstatic const uint8_t* layerCheckMutant(const uint8_t* m) { return m + 0x1D2A; }",
+          "why": "A WRAM pointer plus a number: the pointer form counts it."
         }
       ]
     },
