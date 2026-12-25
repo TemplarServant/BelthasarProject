@@ -64,6 +64,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   as it opens, the special scenes and the reboot after Magus's fight is lost; a leg of the route that asks for something
   `ct_assets.dat` lacks now fails.
 
+### System
+- When the system has no memory left for the game, or a room cannot be loaded, the game says so, writes the details to
+  `ct_crash.txt` and stops, with your saves untouched. It closed without a word on entering a room, or crashed. It also no
+  longer asks for the map's memory again at each room of another size.
+
 ## [0.38.0-preview] - 2026-12-24
 
 The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.

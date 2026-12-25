@@ -25,6 +25,10 @@ void CtCrashSetContext(int frame, int loc, const char* mode);
 typedef int (*CtCrashSaver)(void* ctx, const char* path);
 void CtCrashSetSaver(CtCrashSaver fn, void* ctx);
 
+// The game cannot go on and no fault happened (a room that could not be loaded): the same report, `what` in place of the
+// fault and no snapshot -- the scene it would write is the one being torn down. The caller tells the player and leaves.
+void CtCrashStop(const char* what);
+
 #ifdef __cplusplus
 }
 #endif
