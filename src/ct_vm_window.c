@@ -24,6 +24,8 @@
 #include "ct_vm_window.h"
 #include "field_ram.h"
 #include "world_ram.h"
+#include "battle_ram.h"   // BR_FIELD_SCROLL_COUNTERS
+#include "bank7f_ram.h"
 
 // The request each of the two buffers was built from ($7F:17C8, set A's, and $7F:1AC8, set B's), for the picture: the rows
 // alone do not say it, and the cells of the request ($0350-$0354, $0360-$0367) hold one, the last. Not the game's state: nothing here reads it, and no .state
@@ -43,11 +45,11 @@ CtWipeStory g_fieldWipeStory;             // the field's wipe as it was stepped,
 // $013C < 2, it clears them (C0/2307). field_window_wipe.md.
 void ctWipeFrame(CtScene* sc) {
   Mem* m = sc->mem;
-  if (r8(m, 0x7E0139) != 3) return;
-  if (r8(m, 0x7E0350)) {
-    w8(m, 0x7F1522, 0x17); w8(m, 0x7F1523, 0x17);                     // 22DD
-    w8(m, 0x7E0BD9, 0x88); w8(m, 0x7E0BDA, 0x88); w8(m, 0x7E0BDB, 0x88);
-    w8(m, 0x7E0BDC, 0x00); w8(m, 0x7E0BDD, 0xFF);
+  if (ram8(m, FR_WINDOW_FX_STATE) != 3) return;
+  if (ram8(m, FV_WIPE_MODE)) {
+    setRam8(m, FV_TMW_SHADOW, 0x17); setRam8(m, FV_TSW_SHADOW, 0x17);  // 22DD
+    setRam8(m, FR_W12SEL_SHADOW, 0x88); setRam8(m, FR_W34SEL_SHADOW, 0x88); setRam8(m, FR_WOBJSEL_SHADOW, 0x88);
+    setRam8(m, FR_WH2_SHADOW, 0x00); setRam8(m, FR_WH3_SHADOW, 0xFF);
     // JSL C3/000E -> C3/01E4 (wipe.c CtWipeRoutine): the first call's fill, every call's step through $C0:FE00 with
     // C3/02DD's seed, the tables at $7F:17C8 / $7F:18A8, $51's count and $50's clear on the 32nd call, $0386's update.
     // The registers it reads: X = 0004 (C0/21EA `DEC A / ASL A / TAX` of state 3) and the data bank 00 (--wipedump).
@@ -59,22 +61,23 @@ void ctWipeFrame(CtScene* sc) {
       // completes; the tables are not stepped. Reported once.
       static int said = 0;
       if (!said) { said = 1; printf("wipe: C3/01E4 not run (%s, r=%d) -- the count is kept, the tables are not stepped%s", gRomImg ? "a bank it cannot address" : "no ROM image", xr, "\n"); }
-      int mode = r8(m, 0x7E0350), stp = r8(m, 0x7E0351);
+      int mode = ram8(m, FV_WIPE_MODE), stp = ram8(m, FV_WIPE_STEP);
       if (stp == 0) {                                                 // 01FA: the fill, 00 (mode 1) or FF (mode 2)
-        uint32_t base = ((uint32_t)(r8(m, 0x7E0352) | (r8(m, 0x7E0353) << 8)) + 0x01C0) & 0xFFFF;
-        uint32_t bank = (r8(m, 0x7E0354) & 1) ? 0x7F0000 : 0x7E0000; // 0211 LDA $54 / LSR / BCC
+        uint32_t base = ((uint32_t)(ram8(m, FV_WIPE_TABLE_PTR) | (ram8(m, FV_WIPE_TABLE_PTR + 1) << 8)) + 0x01C0) & 0xFFFF;
+        uint32_t bank = (ram8(m, FV_WIPE_TABLE_PTR + 2) & 1) ? 0x7F0000 : 0x7E0000;  // 0211 LDA $54 / LSR / BCC
         for (uint32_t i = 0; i < 0xE0; i++) w8(m, bank | ((base + i) & 0xFFFF), mode == 1 ? 0x00 : 0xFF);
       }
       stp++;                                                          // 0234 INC A / STA $51
-      if (stp >= 0x20) { w8(m, 0x7E0351, 0); w8(m, 0x7E0350, 0); }    // 0237 CMP #20 / BMI / 023B STZ $51 / STZ $50
-      else w8(m, 0x7E0351, (uint8_t)stp);
+      if (stp >= 0x20) { setRam8(m, FV_WIPE_STEP, 0); setRam8(m, FV_WIPE_MODE, 0); }  // 0237 CMP #20 / BMI / 023B STZ $51 / STZ $50
+      else setRam8(m, FV_WIPE_STEP, (uint8_t)stp);
     }
-    w8(m, 0x7E0128, (uint8_t)(r8(m, 0x7E0128) | 0x80));               // 22FE LDA #80 / TSB $28
-    w8(m, 0x7E0119, 0x0F); sc->bright = 0x0F;                         // 2302 LDA #0F / STA $19
-  } else if (r8(m, 0x7E013C) < 2) {                                   // 2307 LDA $3C / CMP #02 / BCS
-    w8(m, 0x7F1522, 0); w8(m, 0x7F1523, 0);
-    w8(m, 0x7E0BD9, 0); w8(m, 0x7E0BDA, 0); w8(m, 0x7E0BDB, 0); w8(m, 0x7E0BDD, 0);
-    w8(m, 0x7E0128, (uint8_t)(r8(m, 0x7E0128) & ~0x80));
+    setRam8(m, FR_HDMAEN_SHADOW, (uint8_t)(ram8(m, FR_HDMAEN_SHADOW) | 0x80));  // 22FE LDA #80 / TSB $28
+    setRam8(m, FR_INIDISP_SHADOW, 0x0F); sc->bright = 0x0F;           // 2302 LDA #0F / STA $19
+  } else if (ram8(m, FV_WIPE_EDGE) < 2) {                             // 2307 LDA $3C / CMP #02 / BCS
+    setRam8(m, FV_TMW_SHADOW, 0); setRam8(m, FV_TSW_SHADOW, 0);
+    setRam8(m, FR_W12SEL_SHADOW, 0); setRam8(m, FR_W34SEL_SHADOW, 0); setRam8(m, FR_WOBJSEL_SHADOW, 0);
+    setRam8(m, FR_WH3_SHADOW, 0);
+    setRam8(m, FR_HDMAEN_SHADOW, (uint8_t)(ram8(m, FR_HDMAEN_SHADOW) & ~0x80));
   }
 }
 
@@ -95,8 +98,8 @@ static void irisFill(Mem* m, uint32_t bank, uint16_t x, uint16_t n) {        // 
   irisMvn(m, bank, x, (uint16_t)(x + 2), n);                                 // 01CA TXY / INY / INY ... MVN
 }
 void ctIrisCircle(Mem* m, uint8_t arg) {
-  w8(m, 0x7E0351, 0); w8(m, 0x7E0353, 0); w8(m, 0x7E0355, 0);              // 0089-008D STZ $51 / $53 / $55
-  uint32_t bank = (r8(m, 0x7E0358) & 1) ? 0x7F0000u : 0x7E0000u;           // 008F LDA $58 / LSR / BCS -> DB 7F, else 7E
+  setRam8(m, WR_CIRCLE_X + 1, 0); setRam8(m, WR_CIRCLE_Y + 1, 0); setRam8(m, WR_CIRCLE_RADIUS + 1, 0);  // 0089-008D STZ $51 / $53 / $55
+  uint32_t bank = (ram8(m, WR_CIRCLE_LINES_PTR + 2) & 1) ? 0x7F0000u : 0x7E0000u;  // 008F LDA $58 / LSR / BCS -> DB 7F, else 7E
   uint16_t base = irisD16(m, 0x56), cx = irisD16(m, 0x50), cy = irisD16(m, 0x52), r = irisD16(m, 0x54);
   if (r == 0) {                                                              // 009E LDA $54 / BNE
     irisW16(m, 0xF0, 0x01C0); irisFill(m, bank, base, 0x01C0);              // 00A2 PLA / LDA #01C0 / JSR C3/01C6
@@ -218,64 +221,66 @@ int CtVmCircleAsked(const uint8_t* w128, int* cx, int* cy, int* r, int* arg) {
 // C0/2214-225F (the open) and C0/226F-22BA (the close): the window's shadows, the circle's parameters from $013A/$013B/
 // $013C, `TSB $28` #20 (HDMA channel 5 on), the buffer by $0153, and `LDA #00 / JSL C3/0008`.
 static void ctIrisBuild(Mem* m) {
-  w8(m, 0x7F1522, 0x17); w8(m, 0x7F1523, 0x17);
-  w8(m, 0x7E0BD9, 0x22); w8(m, 0x7E0BDA, 0x00); w8(m, 0x7E0BDB, 0x00);
-  w8(m, 0x7E0350, r8(m, 0x7E013A)); w8(m, 0x7E0352, r8(m, 0x7E013B)); w8(m, 0x7E0354, r8(m, 0x7E013C));
-  w8(m, 0x7E0128, r8(m, 0x7E0128) | 0x20);
-  uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 223E LDA $53 / BEQ
-  w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
+  setRam8(m, FV_TMW_SHADOW, 0x17); setRam8(m, FV_TSW_SHADOW, 0x17);
+  setRam8(m, FR_W12SEL_SHADOW, 0x22); setRam8(m, FR_W34SEL_SHADOW, 0x00); setRam8(m, FR_WOBJSEL_SHADOW, 0x00);
+  setRam8(m, WR_CIRCLE_X, ram8(m, FR_IRIS_CENTER_X)); setRam8(m, WR_CIRCLE_Y, ram8(m, FR_IRIS_CENTER_Y));
+  setRam8(m, WR_CIRCLE_RADIUS, ram8(m, FR_IRIS_RADIUS));
+  setRam8(m, FR_HDMAEN_SHADOW, ram8(m, FR_HDMAEN_SHADOW) | 0x20);
+  uint16_t buf = ram8(m, FR_HDMA_BUILD_FLAGS) ? 0x17C8 : 0x1AC8;            // 223E LDA $53 / BEQ
+  setRam16(m, WR_CIRCLE_LINES_PTR, buf); setRam8(m, WR_CIRCLE_LINES_PTR + 2, 0x7F);
   ctCircleBuild(m, 0x00);
 }
 static void ctIrisStep(Mem* m) {
-  int st = r8(m, 0x7E0139);
+  int st = ram8(m, FR_WINDOW_FX_STATE);
   if (st == 1) {                                                             // C0/220E
-    if (r8(m, 0x7E013C) >= r8(m, 0x7E013D)) {                                // 220E LDA $3C / CMP $3D / BCS ->2263
-      w8(m, 0x7E0139, 0); w8(m, 0x7E013C, r8(m, 0x7E013C) - 1);              // 2263 STZ $39 / DEC $3C / BRA ->2214
+    if (ram8(m, FR_IRIS_RADIUS) >= ram8(m, FR_IRIS_TARGET_RADIUS)) {        // 220E LDA $3C / CMP $3D / BCS ->2263
+      setRam8(m, FR_WINDOW_FX_STATE, 0); setRam8(m, FR_IRIS_RADIUS, ram8(m, FR_IRIS_RADIUS) - 1);  // 2263 STZ $39 / DEC $3C / BRA ->2214
     }
     ctIrisBuild(m);
-    w8(m, 0x7E013C, r8(m, 0x7E013C) + 1);                                    // 2260 INC $3C
+    setRam8(m, FR_IRIS_RADIUS, ram8(m, FR_IRIS_RADIUS) + 1);                // 2260 INC $3C
   } else if (st == 2) {                                                      // C0/2269
-    if (r8(m, 0x7E013C) == 0) {                                              // 2269 LDA $3C / BEQ ->22BC
-      w8(m, 0x7E0139, 0); w8(m, 0x7F1522, 0); w8(m, 0x7F1523, 0);            // 22BC STZ $39 / ...
-      w8(m, 0x7E0BD9, 0); w8(m, 0x7E0BDA, 0); w8(m, 0x7E0BDB, 0);
-      w8(m, 0x7E0128, r8(m, 0x7E0128) & ~0x20);                              // 22D3 LDA #20 / TRB $28
+    if (ram8(m, FR_IRIS_RADIUS) == 0) {                                     // 2269 LDA $3C / BEQ ->22BC
+      setRam8(m, FR_WINDOW_FX_STATE, 0); setRam8(m, FV_TMW_SHADOW, 0); setRam8(m, FV_TSW_SHADOW, 0);  // 22BC STZ $39 / ...
+      setRam8(m, FR_W12SEL_SHADOW, 0); setRam8(m, FR_W34SEL_SHADOW, 0); setRam8(m, FR_WOBJSEL_SHADOW, 0);
+      setRam8(m, FR_HDMAEN_SHADOW, ram8(m, FR_HDMAEN_SHADOW) & ~0x20);      // 22D3 LDA #20 / TRB $28
     } else {
-      w8(m, 0x7E013C, r8(m, 0x7E013C) - 1);                                  // 226D DEC $3C
+      setRam8(m, FR_IRIS_RADIUS, ram8(m, FR_IRIS_RADIUS) - 1);              // 226D DEC $3C
       ctIrisBuild(m);
     }
   }
 }
 void ctIrisFrame(CtScene* sc) {
   ctIrisStep(sc->mem);
-  sc->irisState = r8(sc->mem, 0x7E0139);                                     // the C mirror the host reads
+  sc->irisState = ram8(sc->mem, FR_WINDOW_FX_STATE);                        // the C mirror the host reads
 }
 
 // ---- The circle as the colour window: C0/21E1's entries 4 and 5 (`FF 97` / `FF 98`) ----
 // C0/232A (entry 4) is the iris's opening with the window as the colour window (WOBJSEL $0BDB = 20, CGWSEL $0BDE =
 // 12) and C3/0077's argument 1 (an ellipse); C0/238A (entry 5) closes it into C0/23E2. field_iris_window.md.
 static void ctColCircleBuild(Mem* m) {
-  w8(m, 0x7F1522, 0x17); w8(m, 0x7F1523, 0x17);                             // 2330-2336
-  w8(m, 0x7E0BD9, 0x00); w8(m, 0x7E0BDA, 0x00);                             // 233A-233F
-  w8(m, 0x7E0BDB, 0x20); w8(m, 0x7E0BDE, 0x12);                             // 2342-2349
-  w8(m, 0x7E0350, r8(m, 0x7E013A)); w8(m, 0x7E0352, r8(m, 0x7E013B)); w8(m, 0x7E0354, r8(m, 0x7E013C));   // 234C-2358
-  w8(m, 0x7E0128, r8(m, 0x7E0128) | 0x20);                                  // 235B TSB $28
-  uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 235F LDA $53 / BEQ
-  w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
+  setRam8(m, FV_TMW_SHADOW, 0x17); setRam8(m, FV_TSW_SHADOW, 0x17);         // 2330-2336
+  setRam8(m, FR_W12SEL_SHADOW, 0x00); setRam8(m, FR_W34SEL_SHADOW, 0x00);   // 233A-233F
+  setRam8(m, FR_WOBJSEL_SHADOW, 0x20); setRam8(m, FR_CGWSEL_SHADOW, 0x12);  // 2342-2349
+  setRam8(m, WR_CIRCLE_X, ram8(m, FR_IRIS_CENTER_X)); setRam8(m, WR_CIRCLE_Y, ram8(m, FR_IRIS_CENTER_Y));  // 234C-2358
+  setRam8(m, WR_CIRCLE_RADIUS, ram8(m, FR_IRIS_RADIUS));
+  setRam8(m, FR_HDMAEN_SHADOW, ram8(m, FR_HDMAEN_SHADOW) | 0x20);           // 235B TSB $28
+  uint16_t buf = ram8(m, FR_HDMA_BUILD_FLAGS) ? 0x17C8 : 0x1AC8;            // 235F LDA $53 / BEQ
+  setRam16(m, WR_CIRCLE_LINES_PTR, buf); setRam8(m, WR_CIRCLE_LINES_PTR + 2, 0x7F);
   ctCircleBuild(m, 0x01);                                                    // 237B LDA #01 / JSL C3/0008
 }
 static void ctLineClose(Mem* m);   // C0/23E2 (below, with the quad)
 void ctColCircleFrame(CtScene* sc) {
   Mem* m = sc->mem;
-  int st = r8(m, 0x7E0139);
+  int st = ram8(m, FR_WINDOW_FX_STATE);
   if (st == 4) {                                                             // C0/232A
-    if (r8(m, 0x7E013C) >= r8(m, 0x7E013D)) {                                // 232A LDA $3C / CMP $3D / BCS ->2384
-      w8(m, 0x7E0139, 0); w8(m, 0x7E013C, r8(m, 0x7E013C) - 1);              // 2384 STZ $39 / DEC $3C / BRA ->2330
+    if (ram8(m, FR_IRIS_RADIUS) >= ram8(m, FR_IRIS_TARGET_RADIUS)) {        // 232A LDA $3C / CMP $3D / BCS ->2384
+      setRam8(m, FR_WINDOW_FX_STATE, 0); setRam8(m, FR_IRIS_RADIUS, ram8(m, FR_IRIS_RADIUS) - 1);  // 2384 STZ $39 / DEC $3C / BRA ->2330
     }
     ctColCircleBuild(m);
-    w8(m, 0x7E013C, r8(m, 0x7E013C) + 1);                                    // 2381 INC $3C
+    setRam8(m, FR_IRIS_RADIUS, ram8(m, FR_IRIS_RADIUS) + 1);                // 2381 INC $3C
   } else if (st == 5) {                                                      // C0/238A
-    if (r8(m, 0x7E013C) == 0) ctLineClose(m);                                // 238A LDA $3C / BEQ ->23E2
-    else { w8(m, 0x7E013C, r8(m, 0x7E013C) - 1); ctColCircleBuild(m); }      // 238E DEC $3C, 2390..
+    if (ram8(m, FR_IRIS_RADIUS) == 0) ctLineClose(m);                       // 238A LDA $3C / BEQ ->23E2
+    else { setRam8(m, FR_IRIS_RADIUS, ram8(m, FR_IRIS_RADIUS) - 1); ctColCircleBuild(m); }  // 238E DEC $3C, 2390..
   }
 }
 
@@ -284,29 +289,30 @@ void ctColCircleFrame(CtScene* sc) {
 // stays until `FF 9C` -> C0/23E2. field_iris_window.md.
 void ctFixedCircleFrame(CtScene* sc) {
   Mem* m = sc->mem;
-  int st = r8(m, 0x7E0139), nine = st >= 9;
-  w8(m, 0x7F1522, 0x17); w8(m, 0x7F1523, 0x00);                             // 2514-251C / 2589-2591
+  int st = ram8(m, FR_WINDOW_FX_STATE), nine = st >= 9;
+  setRam8(m, FV_TMW_SHADOW, 0x17); setRam8(m, FV_TSW_SHADOW, 0x00);         // 2514-251C / 2589-2591
   if (!nine) {
-    w8(m, 0x7E0BD9, 0x00); w8(m, 0x7E0BDB, 0x00); w8(m, 0x7E0BDA, 0x03);     // 2520-252A
-    w8(m, 0x7E0BDE, 0x22);                                                   // 252D
-    w8(m, 0x7E0350, 0x7C); w8(m, 0x7E0352, 0x06); w8(m, 0x7E0354, 0x29);     // 2532-253E
-    w8(m, 0x7E0128, r8(m, 0x7E0128) | 0x20);                                // 2541 TSB $28
-    w16(m, 0x7E1D8D, 0x0100); w16(m, 0x7E1D8F, 0xF01D); w16(m, 0x7E1D91, 0x01C0);   // 2545-2556 (16-bit)
+    setRam8(m, FR_W12SEL_SHADOW, 0x00); setRam8(m, FR_WOBJSEL_SHADOW, 0x00); setRam8(m, FR_W34SEL_SHADOW, 0x03);  // 2520-252A
+    setRam8(m, FR_CGWSEL_SHADOW, 0x22);                                     // 252D
+    setRam8(m, WR_CIRCLE_X, 0x7C); setRam8(m, WR_CIRCLE_Y, 0x06); setRam8(m, WR_CIRCLE_RADIUS, 0x29);  // 2532-253E
+    setRam8(m, FR_HDMAEN_SHADOW, ram8(m, FR_HDMAEN_SHADOW) | 0x20);         // 2541 TSB $28
+    setRam16(m, BR_FIELD_SCROLL_COUNTERS + 2 * 3, 0x0100); setRam16(m, BR_FIELD_SCROLL_COUNTERS + 2 * 4, 0xF01D);  // 2545-2556 (16-bit)
+    setRam16(m, BR_FIELD_SCROLL_COUNTERS + 2 * 5, 0x01C0);
   } else {
-    w8(m, 0x7E0BD9, 0x20); w8(m, 0x7E0BDB, 0x00); w8(m, 0x7E0BDA, 0x02);     // 2595-25A1
-    w8(m, 0x7E0BDE, 0x22);                                                   // 25A4
-    w8(m, 0x7E0BDF, 0x04); w8(m, 0x7E0BE0, 0x04);                            // 25A9-25AE
-    w8(m, 0x7E0BD7, 0x04); w8(m, 0x7F1520, 0x04);                            // 25B1-25B6
-    w8(m, 0x7E0BD8, 0x13); w8(m, 0x7F1521, 0x13);                            // 25BA-25BF
-    w16(m, 0x7E1D8D, 0x0100);                                                // 25C3-25C8 (16-bit)
-    w8(m, 0x7E0350, 0x7C); w8(m, 0x7E0352, 0x06); w8(m, 0x7E0354, 0x27);     // 25CD-25D9
-    w8(m, 0x7E0128, r8(m, 0x7E0128) | 0x20);                                // 25DC TSB $28
+    setRam8(m, FR_W12SEL_SHADOW, 0x20); setRam8(m, FR_WOBJSEL_SHADOW, 0x00); setRam8(m, FR_W34SEL_SHADOW, 0x02);  // 2595-25A1
+    setRam8(m, FR_CGWSEL_SHADOW, 0x22);                                     // 25A4
+    setRam8(m, FR_MAP_CGADSUB, 0x04); setRam8(m, FR_CGADSUB_SHADOW, 0x04);  // 25A9-25AE
+    setRam8(m, FR_TM_SHADOW, 0x04); setRam8(m, B7_IMAGE(B7_FIELD_HDMA_TM), 0x04);  // 25B1-25B6
+    setRam8(m, FR_TS_SHADOW, 0x13); setRam8(m, B7_IMAGE(B7_FIELD_HDMA_TM) + 1, 0x13);  // 25BA-25BF
+    setRam16(m, BR_FIELD_SCROLL_COUNTERS + 2 * 3, 0x0100);                  // 25C3-25C8 (16-bit)
+    setRam8(m, WR_CIRCLE_X, 0x7C); setRam8(m, WR_CIRCLE_Y, 0x06); setRam8(m, WR_CIRCLE_RADIUS, 0x27);  // 25CD-25D9
+    setRam8(m, FR_HDMAEN_SHADOW, ram8(m, FR_HDMAEN_SHADOW) | 0x20);         // 25DC TSB $28
   }
-  uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 255B / 25E0 LDA $53 / BEQ
-  w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
+  uint16_t buf = ram8(m, FR_HDMA_BUILD_FLAGS) ? 0x17C8 : 0x1AC8;            // 255B / 25E0 LDA $53 / BEQ
+  setRam16(m, WR_CIRCLE_LINES_PTR, buf); setRam8(m, WR_CIRCLE_LINES_PTR + 2, 0x7F);
   ctCircleBuild(m, 0x00);                                                    // 2577 / 25FC LDA #00 / JSL C3/0008
-  if (st == 7 || st == 9) w8(m, 0x7E0139, (uint8_t)(st + 1));                // 257D / 2602 CMP #07|#09 / BNE / INC $39
-  else w8(m, 0x7E0139, 0);                                                   // 2586 / 260B STZ $39
+  if (st == 7 || st == 9) setRam8(m, FR_WINDOW_FX_STATE, (uint8_t)(st + 1));  // 257D / 2602 CMP #07|#09 / BNE / INC $39
+  else setRam8(m, FR_WINDOW_FX_STATE, 0);                                   // 2586 / 260B STZ $39
 }
 
 // ---- Quad window: C0/21E1's entries 6 and 0E (disasm/notes/field_quad_window.md) ----
@@ -437,36 +443,38 @@ int CtVmQuadAsked(const uint8_t* w128, int* x, int* y, int* foot) {
 }
 // C0/2409: entry 6, one frame of the line.
 static void ctLineStep(Mem* m) {
-  int cnt = r8(m, 0x7F1CE8);
-  if (cnt) w8(m, 0x7F1CE8, cnt - 1);                                         // 2409 LDA $7F1CE8 / BEQ / DEC A / STA
+  int cnt = ram8(m, FV_QUAD_COUNTDOWN);
+  if (cnt) setRam8(m, FV_QUAD_COUNTDOWN, cnt - 1);                          // 2409 LDA $7F1CE8 / BEQ / DEC A / STA
   else {                                                                     // 2416 STZ $39, the X deltas zeroed
-    w8(m, 0x7E0139, 0);
-    w16(m, 0x7F1CF9, 0); w16(m, 0x7F1CFD, 0); w16(m, 0x7F1D01, 0); w16(m, 0x7F1D05, 0);
+    setRam8(m, FR_WINDOW_FX_STATE, 0);
+    setRam16(m, FV_QUAD_CHAN_DELTA + 2 * 0, 0); setRam16(m, FV_QUAD_CHAN_DELTA + 2 * 2, 0);
+    setRam16(m, FV_QUAD_CHAN_DELTA + 2 * 4, 0); setRam16(m, FV_QUAD_CHAN_DELTA + 2 * 6, 0);
   }
-  w8(m, 0x7F1522, 0x17); w8(m, 0x7F1523, 0x17);                             // 242F TMW / TSW
-  w8(m, 0x7E0BD9, 0x00); w8(m, 0x7E0BDA, 0x00); w8(m, 0x7E0BDB, 0x20);       // 2439 W12SEL / W34SEL / WOBJSEL
-  w8(m, 0x7E0BDE, 0x12);                                                     // 2446 CGWSEL
+  setRam8(m, FV_TMW_SHADOW, 0x17); setRam8(m, FV_TSW_SHADOW, 0x17);         // 242F TMW / TSW
+  setRam8(m, FR_W12SEL_SHADOW, 0x00); setRam8(m, FR_W34SEL_SHADOW, 0x00); setRam8(m, FR_WOBJSEL_SHADOW, 0x20);  // 2439 W12SEL / W34SEL / WOBJSEL
+  setRam8(m, FR_CGWSEL_SHADOW, 0x12);                                       // 2446 CGWSEL
   for (int k = 0; k < 8; k++)                                                // 244B-2480: channel k's high byte -> $0360+k
-    w8(m, 0x7E0360u + (uint32_t)k, r8(m, 0x7F1CEAu + 2u * (uint32_t)k));
-  w8(m, 0x7E0128, r8(m, 0x7E0128) | 0x20);                                   // 2483 TSB $28 (HDMA channel 5)
-  w16(m, 0x7E0350, r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8); w8(m, 0x7E0352, 0x7F);   // 2487 LDA $53 / BEQ / STX $0350
+    setRam8(m, FV_QUAD_CORNERS + (uint32_t)k, ram8(m, FV_QUAD_CHAN_VALUE + 1 + 2u * (uint32_t)k));
+  setRam8(m, FR_HDMAEN_SHADOW, ram8(m, FR_HDMAEN_SHADOW) | 0x20);           // 2483 TSB $28 (HDMA channel 5)
+  setRam16(m, FV_QUAD_LINES_PTR, ram8(m, FR_HDMA_BUILD_FLAGS) ? 0x17C8 : 0x1AC8);  // 2487 LDA $53 / BEQ / STX $0350
+  setRam8(m, FV_QUAD_LINES_PTR + 2, 0x7F);
   ctQuadBuild(m);                                                            // 24A3 JSL C3/0011
   for (int k = 0; k < 8; k++) {                                              // 24A7-250D: value += delta, 16-bit, CLC
-    uint32_t v = 0x7F1CE9u + 2u * (uint32_t)k, d = 0x7F1CF9u + 2u * (uint32_t)k;
+    uint32_t v = WRAM_AT(FV_QUAD_CHAN_VALUE) + 2u * (uint32_t)k, d = WRAM_AT(FV_QUAD_CHAN_DELTA) + 2u * (uint32_t)k;
     w16(m, v, (r16(m, v) + r16(m, d)) & 0xFFFF);
   }
 }
 // C0/23E2: entry 0E (`FF 9C`), the line's teardown.
 static void ctLineClose(Mem* m) {
-  w8(m, 0x7E0139, 0);                                                        // 23E2 STZ $39
-  w8(m, 0x7F1522, 0x00); w8(m, 0x7F1523, 0x00);
-  w8(m, 0x7E0BD9, 0x00); w8(m, 0x7E0BDA, 0x00); w8(m, 0x7E0BDB, 0x00);
-  w8(m, 0x7E0BDE, 0x02);                                                     // 23F9 CGWSEL
-  w8(m, 0x7E0121, 0xE0); w8(m, 0x7E0122, 0xE0);                              // 23FE STA $21 / STA $22
-  w8(m, 0x7E0128, r8(m, 0x7E0128) & ~0x20);                                  // 2404 TRB $28
+  setRam8(m, FR_WINDOW_FX_STATE, 0);                                        // 23E2 STZ $39
+  setRam8(m, FV_TMW_SHADOW, 0x00); setRam8(m, FV_TSW_SHADOW, 0x00);
+  setRam8(m, FR_W12SEL_SHADOW, 0x00); setRam8(m, FR_W34SEL_SHADOW, 0x00); setRam8(m, FR_WOBJSEL_SHADOW, 0x00);
+  setRam8(m, FR_CGWSEL_SHADOW, 0x02);                                       // 23F9 CGWSEL
+  setRam8(m, FR_COLDATA_SHADOW, 0xE0); setRam8(m, FV_COLDATA_TARGET, 0xE0);  // 23FE STA $21 / STA $22
+  setRam8(m, FR_HDMAEN_SHADOW, ram8(m, FR_HDMAEN_SHADOW) & ~0x20);          // 2404 TRB $28
 }
 void ctLineFrame(CtScene* sc) {
-  int st = r8(sc->mem, 0x7E0139);
+  int st = ram8(sc->mem, FR_WINDOW_FX_STATE);
   if (st == 6) ctLineStep(sc->mem);
   else if (st == 0x0E) ctLineClose(sc->mem);
 }
