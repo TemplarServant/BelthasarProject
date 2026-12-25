@@ -65,7 +65,9 @@ the port none: disasm/notes/boot_loader.md sec. 5.3):
 
     boot-loader: <name> save screen: 3 picture(s), era line <a> px, picture <b> px at most
 """
+import atexit
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -75,6 +77,7 @@ import vwf_cost_proto  # noqa: E402  (slot_sum: FF/FBE7's checksum)
 from ctlib import fb, lake, peekshots  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DIR = os.environ.get('BOOTLDR_TMP') or 'build/_bootldr/%d' % os.getpid()   # a folder a run: the suite plays several at once
 O0, P0 = 257, 325            # the settled list: the cartridge's frames after its f120 state, the port's from power-on
 STEP = 10                    # frames between two presses of the walk
 SHIFT = O0 + 3 - P0          # the port's frame p of the walk is the cartridge's p + SHIFT: the settled frames, the pad latch
@@ -147,15 +150,15 @@ def save_screen(tag, st, start, env, port, penv):
         no, np = no + wait, np + wait
         if name:
             stops.append((name, no, np - 1))
-    shot = 'build/_bootldr/%s_s' % tag
-    srm = 'build/_bootldr/%s_p.srm' % tag                  # (the port's battery is its own copy: a Save screen may write)
+    shot = DIR + '/%s_s' % tag
+    srm = DIR + '/%s_p.srm' % tag                  # (the port's battery is its own copy: a Save screen may write)
     open(srm, 'wb').write(open(penv['CT_SRAM'], 'rb').read())
-    subprocess.run(port + ['build/_bootldr/%s_end.raw' % tag, '--frames', str(np), '--walkscript',
+    subprocess.run(port + [DIR + '/%s_end.raw' % tag, '--frames', str(np), '--walkscript',
                            'n:198,s:1,n:%d,' % (P0 - 199) + ','.join(p)],
                    env=dict(penv, CT_SRAM=srm, CT_SHOTS=shot, CT_SHOTS_AT=','.join(str(s[2]) for s in stops)),
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
     got = peekshots.shots(st, start % 40 + ',' + ','.join(o), [s[1] for s in stops], env=env,
-                          prefix=os.path.abspath('build/_bootldr/%s_os' % tag))
+                          prefix=os.path.abspath(DIR + '/%s_os' % tag))
     px = []
     for name, fo, fp in stops:
         a, b = fb.load(got[fo]), fb.load('%s_f%d.raw' % (shot, fp))
@@ -214,12 +217,12 @@ def shots2(st, script, frames, env, prefix, end=None):
 def one_pad(srm, tag, st, start, env, port, penv):
     got, was = {}, open(srm, 'rb').read()
     for name, keys, n in (('list', '0:20', 20), ('prompt', '800C:2,0:8,20:2,0:20', 32), ('yes', '800C:2,0:8,100:2,0:20', 32)):
-        end = os.path.abspath('build/_bootldr/%s_%s.state' % (tag, name))
-        pic = shots2(st, start % 40 + ',' + keys, [O0 + n], env, os.path.abspath('build/_bootldr/%s_%s' % (tag, name)), end)
+        end = os.path.abspath(DIR + '/%s_%s.state' % (tag, name))
+        pic = shots2(st, start % 40 + ',' + keys, [O0 + n], env, os.path.abspath(DIR + '/%s_%s' % (tag, name)), end)
         got[name] = fb.load(pic[O0 + n])
 
     def run(case, on, holds, at, tail=''):
-        ini, bat, shot = ('build/_bootldr/%s_one%s' % (tag, e) for e in ('.ini', '.srm', '.raw'))
+        ini, bat, shot = (DIR + '/%s_one%s' % (tag, e) for e in ('.ini', '.srm', '.raw'))
         open(ini, 'w').write('[controls]\nerase_save_one_controller=%d\n' % on)
         open(bat, 'wb').write(was)
         subprocess.run(port + [shot, '--frames', str(P0 + at), '--walkscript', 'n:198,s:1,n:%d' % (P0 - 199 + 10) + tail],
@@ -235,7 +238,7 @@ def one_pad(srm, tag, st, start, env, port, penv):
     print('boot-loader: %s one controller, held 60 frames, then A: %s, battery %s' % (
         tag, kept[0], 'as it was' if kept[1] == was else 'changed'))
     bat = run('', 1, [('SS', 10, 60)], 110, ',n:70,u:1,n:9,a:1,n:19')[1]
-    cart = battery(os.path.abspath('build/_bootldr/%s_yes.state' % tag))
+    cart = battery(os.path.abspath(DIR + '/%s_yes.state' % tag))
     print('boot-loader: %s one controller, held 60 frames, then Up and A: battery %s, %d byte(s) written' % (
         tag, "the cartridge's" if bat == cart else 'NOT the cartridge\'s', sum(a != b for a, b in zip(was, bat))))
 
@@ -254,7 +257,7 @@ def edited(srm, edits, row):
         d[0x1FF0 + 2 * slot:0x1FF2 + 2 * slot] = vwf_cost_proto.slot_sum(bytes(d), slot).to_bytes(2, 'little')
     if row is not None:
         d[0x1FE0] = row
-    out = 'build/_bootldr/%s%s.srm' % (os.path.splitext(os.path.basename(srm))[0], '' if row is None else '-row%d' % row)
+    out = DIR + '/%s%s.srm' % (os.path.splitext(os.path.basename(srm))[0], '' if row is None else '-row%d' % row)
     open(out, 'wb').write(d)
     return out
 
@@ -262,6 +265,8 @@ def edited(srm, edits, row):
 def main():
     args = sys.argv[1:]
     opt = {}
+    if not os.environ.get('BOOTLDR_TMP'):                    # BOOTLDR_TMP=<folder>: the run's files are kept there
+        atexit.register(shutil.rmtree, os.path.join(ROOT, DIR), True)
     for k in ('--edit', '--open', '--loc', '--walk', '--fill', '--erase'):
         while k in args:
             i = args.index(k)
@@ -287,8 +292,8 @@ def main():
         d = bytearray(open(args[0], 'rb').read())
         d[0x1FE2] = 1
         os.chdir(ROOT)
-        os.makedirs('build/_bootldr', exist_ok=True)
-        args[0] = 'build/_bootldr/%s-flag.srm' % os.path.splitext(os.path.basename(args[0]))[0]
+        os.makedirs(DIR, exist_ok=True)
+        args[0] = DIR + '/%s-flag.srm' % os.path.splitext(os.path.basename(args[0]))[0]
         open(args[0], 'wb').write(d)
     onepad = '--one-pad' in args
     if onepad:
@@ -301,15 +306,15 @@ def main():
         args.remove('--save')
     srm = args[0] if args else 'saves/field_re/colsave3.srm'
     os.chdir(ROOT)
-    os.makedirs('build/_bootldr', exist_ok=True)
+    os.makedirs(DIR, exist_ok=True)
     tag = os.path.splitext(os.path.basename(srm))[0]
     if '--loc' in opt:
         loc = opt['--loc'][0]
         tag += '-' + loc.replace(':', '-')
-        srm = moved(srm, loc, 'build/_bootldr/%s.srm' % tag)
+        srm = moved(srm, loc, DIR + '/%s.srm' % tag)
     if '--fill' in opt or '--erase' in opt:
         tag += ''.join('-%s' % f.replace(':', 'x') for f in opt.get('--fill', [])) + ''.join('-e%s' % s for s in opt.get('--erase', []))
-        srm = spare(srm, opt.get('--fill', []), opt.get('--erase', []), 'build/_bootldr/%s.srm' % tag)
+        srm = spare(srm, opt.get('--fill', []), opt.get('--erase', []), DIR + '/%s.srm' % tag)
     tag += '-walk' * bool(walk) + '-pads' * pads + '-save' * save
     edits, rows = opt.get('--edit', []), [int(r) for r in opt.get('--open', [])]
     if not edits and not rows:
@@ -322,18 +327,18 @@ def main():
 def compare(srm, tag, walk, save, onepad=False, pads=False, pick=False):
     # a run that writes nothing must not be graded on a previous run's frames (a stale _p.raw from an older build would
     # read as a pass)
-    for f in os.listdir('build/_bootldr'):
+    for f in os.listdir(DIR):
         if f.startswith(tag + '_'):
-            os.remove(os.path.join('build/_bootldr', f))
-    st = 'build/_bootldr/%s_f120.state' % tag
+            os.remove(os.path.join(DIR, f))
+    st = DIR + '/%s_f120.state' % tag
     env = dict(os.environ, CT_ORACLE_LOGICAL='1', CT_ORACLE_SRAM=srm)
-    subprocess.run([os.path.abspath('build/ct.exe'), '--fb', 'build/_bootldr/%s_f120.raw' % tag, '--frames', '120'],
+    subprocess.run([os.path.abspath('build/ct.exe'), '--fb', DIR + '/%s_f120.raw' % tag, '--frames', '120'],
                    env=dict(env, PEEK_SAVE=st), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
     start = '0:13,8:2,0:100,8:2,0:100,8:2,0:%d'
-    oraw = 'build/_bootldr/%s_o.raw' % tag
+    oraw = DIR + '/%s_o.raw' % tag
     subprocess.run([os.path.abspath('build/ct.exe'), '--peek', st, oraw, '--btnscript', start % 40], env=env,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
-    praw = 'build/_bootldr/%s_p.raw' % tag
+    praw = DIR + '/%s_p.raw' % tag
     penv = dict(os.environ, CT_SRAM=srm, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')
     port = [os.path.abspath('build/Belthasar.exe'), '--assets', 'ct_assets.dat', '--boot', '--selftest']
     subprocess.run(port + [praw, '--frames', str(P0), '--walkscript', 'n:198,s:1,n:126'], env=penv,
@@ -352,12 +357,12 @@ def compare(srm, tag, walk, save, onepad=False, pads=False, pick=False):
 
     end = P0 + STEP * (len(walk) + 1)
     frames = list(range(P0, end))
-    shot = 'build/_bootldr/%s_s' % tag
-    pwram = os.path.abspath('build/_bootldr/%s_port.wram' % tag)
+    shot = DIR + '/%s_s' % tag
+    pwram = os.path.abspath(DIR + '/%s_port.wram' % tag)
     held = {k: STEP if k in 'hH' else 2 for k in KEYS}      # (controller 2's level lasts as long on both sides)
-    psrm, ost = 'build/_bootldr/%s_port.srm' % tag, 'build/_bootldr/%s_end.state' % tag
+    psrm, ost = DIR + '/%s_port.srm' % tag, DIR + '/%s_end.state' % tag
     open(psrm, 'wb').write(open(srm, 'rb').read())        # (the port writes its battery: its own copy)
-    subprocess.run(port + ['build/_bootldr/%s_end.raw' % tag, '--frames', str(end), '--walkscript', 'n:198,s:1,n:%d,' % (
+    subprocess.run(port + [DIR + '/%s_end.raw' % tag, '--frames', str(end), '--walkscript', 'n:198,s:1,n:%d,' % (
         P0 - 199 + STEP) + ','.join('%s:1,n:%d' % ('n' if pads or KEYS[k] & 0x8000 or '+' in k else k, STEP - 1) for k in walk)],
         env=dict(penv, CT_SRAM=psrm, **{'CT_VPADS' if pads else 'CT_HOLDBTN2': '+0@0,+1@0,' * pads + ','.join(
             '%s%X@%d:%d' % ('%d:' % n if pads else '', KEYS[k] & 0xFFF, P0 + STEP * (i + 1) + LEVEL, held[k])
@@ -367,7 +372,7 @@ def compare(srm, tag, walk, save, onepad=False, pads=False, pick=False):
                  CT_SHOTS=shot, CT_SHOTS_AT=','.join(map(str, frames))), stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, timeout=600)
     got = shots2(st, start % (40 + STEP - 2) + ',' + ','.join('%X:%d' % (KEYS[k], held[k]) + ',0:%d' % (STEP - held[k]) * (held[k] < STEP) for k in walk),
-                 [f + SHIFT for f in frames], env, os.path.abspath('build/_bootldr/%s_os' % tag),
+                 [f + SHIFT for f in frames], env, os.path.abspath(DIR + '/%s_os' % tag),
                  os.path.abspath(ost))
     if LOADED:
         first = P0 + STEP * (1 + max(i for i, k in enumerate(walk) if 'a' in k)) + 20        # (the list has faded)
