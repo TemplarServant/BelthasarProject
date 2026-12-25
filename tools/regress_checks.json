@@ -45971,8 +45971,8 @@
       "mutations": [
         {
           "file": "src/seq_race.c",
-          "find": "    if (!(rd(r, 0x0397) & 1)) { wr(r, 0x0A20, 0x404D); wr(r, 0x0B20, 0x415E); }",
-          "replace": "    if ((rd(r, 0x0397) & 1)) { wr(r, 0x0A20, 0x404D); wr(r, 0x0B20, 0x415E); }   /* MUT */",
+          "find": "    if (!(rd(r, SR_RACE_DEMO_VISITS) & 1)) { wr(r, SR_PAGE_A_IP, 0x404D); wr(r, SR_PAGE_B_IP, 0x415E); }",
+          "replace": "    if ((rd(r, SR_RACE_DEMO_VISITS) & 1)) { wr(r, SR_PAGE_A_IP, 0x404D); wr(r, SR_PAGE_B_IP, 0x415E); }   /* MUT */",
           "why": "the setup's two camera runs alternate on `$0397` (kept across visits): the other one is another race"
         },
         {
@@ -46018,8 +46018,8 @@
       "mutations": [
         {
           "file": "src/seq_race.c",
-          "find": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[0x0351] & 1) ? 0x3D64 : 0x3D6B;   // STX $4302",
-          "replace": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[0x0351] & 1) ? 0x3D6B : 0x3D64;   /* MUT */",
+          "find": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[SR_CURTAIN_STEP] & 1) ? 0x3D64 : 0x3D6B;   // STX $4302",
+          "replace": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[SR_CURTAIN_STEP] & 1) ? 0x3D6B : 0x3D64;   /* MUT */",
           "why": "task $3D72 points HDMA channel 0 at the half C3/01E4 just wrote ($0351's parity)"
         },
         {
@@ -50217,14 +50217,14 @@
       "mutations": [
         {
           "file": "src/seq_race.c",
-          "find": "  { r->c = 0; unsigned a = adc(r, rd(r, 0x0A0A), 0x0040);              // 4361",
-          "replace": "  { r->c = 0; unsigned a = adc(r, rd(r, 0x0A0A), 0x0030);   /* MUT */",
+          "find": "  { r->c = 0; unsigned a = adc(r, rd(r, SR_PAGE_A_REG + 2 * 5), 0x0040);   // 4361",
+          "replace": "  { r->c = 0; unsigned a = adc(r, rd(r, SR_PAGE_A_REG + 2 * 5), 0x0030);   /* MUT */",
           "why": "4361 ADC #0040: the masks' quarter is the angle rounded to the nearest $80 -- off by $10 the d-pad steers the wrong way near a boundary"
         },
         {
           "file": "src/seq_race.c",
-          "find": "      if (pad & 0x0010) { x++; if (!(x < 0x000C)) x = 0x000C; } else if (x) x--;\n      wr(r, 0x0A3A, x); }",
-          "replace": "      if (pad & 0x0010) { x++; if (!(x < 0x000B)) x = 0x000B; } else if (x) x--;   /* MUT */\n      wr(r, 0x0A3A, x); }",
+          "find": "      if (pad & 0x0010) { x++; if (!(x < 0x000C)) x = 0x000C; } else if (x) x--;\n      wr(r, SR_RACE_CAMERA_R, x); }",
+          "replace": "      if (pad & 0x0010) { x++; if (!(x < 0x000B)) x = 0x000B; } else if (x) x--;   /* MUT */\n      wr(r, SR_RACE_CAMERA_R, x); }",
           "why": "43C1 CPX #000C: R's turn counter tops out at 12"
         }
       ],
@@ -50303,8 +50303,8 @@
         },
         {
           "file": "src/seq_race.c",
-          "find": "  wr(r, 0xF0, t); wr(r, 0x02, rd(r, 0x04)); wr(r, 0x04, rd(r, 0x06)); wr(r, 0x06, t);",
-          "replace": "  wr(r, 0xF0, t); wr(r, 0x06, t);   /* MUT: no rotation */",
+          "find": "  wr(r, 0xF0, t); wr(r, 0x02, rd(r, 0x04)); wr(r, 0x04, rd(r, SR_RACE_PAD)); wr(r, SR_RACE_PAD, t);",
+          "replace": "  wr(r, 0xF0, t); wr(r, SR_RACE_PAD, t);   /* MUT: no rotation */",
           "why": "$42BD rotates the pad's three words: the race reads $06"
         },
         {
@@ -69142,7 +69142,7 @@
         },
         {
           "file": "src/seq_race.c",
-          "find": "  w[0x08] = 0;                                                        // 4763 STZ $08",
+          "find": "  w[SR_FRAME_COUNT] = 0;                                              // 4763 STZ $08",
           "replace": "  /* MUT: the frame counter runs on */",
           "why": "4763 `STZ $08`: the camera's task $416D steps on the counter's bit 1"
         },
