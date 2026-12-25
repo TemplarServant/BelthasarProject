@@ -326,6 +326,7 @@ static void ctB096(uint8_t* r, int base) {
 // base ($01F0 is ignored; the plane is fixed in the opcodes).
 static void ctAF4EMergeBit(uint8_t* r, int andSrc, int andDst) {
   r[TMP_COPY_COLS + 1] = 0x00; r[TMP_COPY_ROWS_LEFT + 1] = 0x00;   // AFAB / AFAD
+  // ($E4 keeps its number: nothing the ROM does with it here proves one meaning.)
   r[0x01E4] = 0x00;                                   // AFAF -- dead, but still a write
   r[TMP_COPY_COLS] = (uint8_t)((r[FV_TILE_COPY_SRC_END] - r[FV_TILE_COPY_SRC]) & 0xFF);   // AFB1-AFB6 width
   r[TMP_COPY_ROWS_LEFT] = (uint8_t)((r[FV_TILE_COPY_SRC_END + 1] - r[FV_TILE_COPY_SRC + 1]) & 0xFF);   // AFB8-AFBD height
@@ -2111,6 +2112,7 @@ int CtVmTextFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
     r[FV_OBJ_TEXTBOX_LATCH + idx] = 0x01;                            // 3586/3588
     r[FR_TEXTBOX_STRING_ID] = script[(ip + 1) & 0xFFFF];              // 358C-358E operand / 3592 STA $2A
     r[FR_TEXTBOX_SPEAKER_OBJ] = (uint8_t)idx;                           // 3594/3596 LDA $6D -- 8-bit, so the low byte only
+    // ($32 keeps its number: the ROM proves no single meaning for it.)
     r[0x0132] = 0x00;                                   // 3598 STZ $32
     r[MR_FIELD_TEXTBOX_STATE] = 0x01;                                   // 359A/359C STA $29 -- the in-flight latch
     r[FR_TEXTBOX_POS_REQ] = (uint8_t)pos;                           // 359E STZ $30 (0xBB) | 35E3/362A LDA #imm / STA $30
@@ -2149,6 +2151,7 @@ int CtVmTextFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   r[FR_DECISION_FIRST_LINE] = (uint8_t)((o2 >> 2) & 0x03);               // 368D LDA $D9 / LSR / LSR / 3691 / 3693
   r[FR_DECISION_STATE] = 0x01;                                      // 3695 / 3697 -- the pair of 3669's 0
   r[FR_TEXTBOX_SPEAKER_OBJ] = (uint8_t)idx;                              // 3699 LDA $6D -- 8-bit, low byte only
+  // ($32 keeps its number: the ROM proves no single meaning for it.)
   r[0x0132] = 0x00;                                      // 369D STZ $32
   r[MR_FIELD_TEXTBOX_STATE] = 0x01;                                      // 369F / 36A1 -- arms arm B next frame
   // 36A5 TRB $54 clears bit 5 (ops 0x2A/0x2B/0x32 set bits of the same byte with TSB).
@@ -5612,6 +5615,7 @@ static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int h
 int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   int drawn = 0, unres = 0; gCtDrawSkipped = 0; gCtDrawClsMask = 0;
   r[FV_OAM_HIGH_CURSOR_GROUP_C] = 0x01; r[FV_OAM_HIGH_CURSOR_GROUP_C + 1] = 0x09;                      // B271 LDX #0901 / B274 STX $89
+  // ($83 / $84, $87 / $88 and $8B / $8C keep their numbers: the ROM proves no single meaning for them.)
   r[0x018B] = 0x00; r[0x018C] = 0x00;                      // B276 / B279
   r[FV_OAM_HIGH_CURSOR_MAIN] = 0x07; r[FV_OAM_HIGH_CURSOR_MAIN + 1] = 0x09;                      // B27B LDX #0907 / B27E STX $81
   r[0x0183] = 0x00; r[0x0184] = 0x00;                      // B280 / B283
