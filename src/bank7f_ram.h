@@ -25,14 +25,26 @@ enum {
   B7_BATTLE_KILLED_SLOTS      = 0x01EE,   // bit k: enemy slot k's death was on record at the fight's end (FD/AAB0-AACE from DEATH_LATCHED), the list the field keeps
   B7_TEXT_ARGS                = 0x0200,   // [0..] the text engine's arguments in bank $7F: the item id a treasure's message names (C0/1E69), a battle message's (C1/BC28)
   B7_HDMA_WINDOW_PARITY       = 0x0351,   // bit 0 picks the table HDMA channel 7's records point at (`LDA $0351` with DB = $7F, FD/C439 and FD/C477); not the wipe's step $7E:0351
+  B7_FIELD_HDMA_TABLES        = 0x0F80,   // [$57 * channel] the field's eight HDMA tables, set A; set B's lie $2B8 further (FD/C2C1's two mode tables FD:C2DF / C2E5, programmed by FD/C1EE)
   B7_FIELD_HDMA_BGSC          = 0x14F0,   // the field HDMA channel 0's record: BG1SC .. BG4SC ($2107-$210A), FD/C129-C14C
   B7_FIELD_HDMA_BOX_BGSC      = 0x14F4,   // channel 0's record on the text box's lines (FD/C151-C164): 1C, BG2's map | 1, 1C, 00
+  B7_FIELD_HDMA_BOX_BG1_TOP   = 0x14F8,   // channel 1's record on the lines of a text box at the top: BG1's scroll X, Y (0, 0037; FD/C16A-C173)
+  B7_FIELD_HDMA_BOX_BG3_TOP   = 0x14FC,   // channel 3's record on those lines: BG3's scroll X, Y (0, FFF1; FD/C176-C17F)
+  B7_FIELD_HDMA_BOX_BG1_BOTTOM = 0x1500,   // channel 1's record on the lines of a text box at the bottom (0, FFBC; FD/C182-C18B)
+  B7_FIELD_HDMA_BOX_BG3_BOTTOM = 0x1504,   // channel 3's record on those lines (0, FF76; FD/C18E-C197)
+  B7_FIELD_HDMA_BG1_SCROLL    = 0x1508,   // [4 * set] channel 1's record: BG1's scroll X, Y (words), from $1D87 every pass (FD/C5A7, FD/C6F7)
+  B7_FIELD_HDMA_BG2_SCROLL    = 0x1510,   // [4 * set] channel 2's record: BG2's scroll X, Y
+  B7_FIELD_HDMA_BG3_SCROLL    = 0x1518,   // [4 * set] channel 3's record: BG3's scroll X, Y; not written while a layer has the wave
   B7_FIELD_HDMA_TM            = 0x1520,   // the field HDMA table's TM byte, +1 its TS (channel 4, $212C: `64 $1520 70 $1520`; C0/25B6, C0/266B); the last death's CD/0079 writes PPU_STAGE_TM without BG1 there
   B7_FIELD_HDMA_BOX_TM        = 0x1524,   // channel 4's record on the box's text lines: TM, TS, TMW, TSW (05 00 00 00, FD/C1C5-C1D2)
   B7_FIELD_HDMA_BOX_EDGE_TM   = 0x1528,   // channel 4's record on the box's top and bottom lines (01 00 00 00, FD/C1D7-C1E4)
+  B7_FIELD_HDMA_MATH          = 0x152C,   // [2 * set] channel 6's record: CGADSUB, COLDATA, from $0BE0 and $0121 every pass (FD/C6E7)
   B7_FIELD_HDMA_BOX_END_MATH  = 0x1530,   // [2 * set] channel 6's one line under the box: CGADSUB, then COLDATA (E0, FD/C1A7-C1AA; the CGADSUB from $0BE0 every pass)
+  B7_FIELD_HDMA_BOX_WINDOW    = 0x1534,   // [2 * set] channel 5's record on the box's lines: window 1's left 00, right FF (FD/C19A-C1A0)
   B7_FIELD_HDMA_GRADIENT      = 0x1538,   // [2 * line] the box's colour-math gradient, set A: CGADSUB, COLDATA a line (FD/D52D)
   B7_FIELD_HDMA_GRADIENT_B    = 0x1600,   // the gradient's copy for set B (FD/D5C3 MVN of $1538-$1637)
+  B7_FIELD_HDMA_WINDOW        = 0x17C8,   // [2 * line] set A's lines for channel 5: window 1's left and right ($2126 / $2127); channel 7's list takes a byte a line from the same place, or from E0 bytes further (FD/C439, FD/C477)
+  B7_FIELD_HDMA_WINDOW_B      = 0x1AC8,   // [2 * line] set B's lines for channel 5
   B7_OPENED_DOORS             = 0x1CC8,   // [2 * k] the location's opened doors, sixteen words, a map cell each (row << 8 | column), 8080 = empty: C0/28AA empties the list at a load, C0/28C5-28DB appends the door the lead stepped on ($015B) unless it is there
   B7_MENU_STASH_OBJ_X         = 0x1D09,   // [2 * party slot] what C0/013D-01A4 keeps of the field while the menu (or a shop, a naming screen) has the WRAM under it: the X word of the slot's object ($1800,Y, C0/0149-014C), put into the object the slot names after it (C0/1A7B-1A7F); the three are only put back when the party changed (C0/1A1B returns otherwise)
   B7_MENU_STASH_OBJ_Y         = 0x1D0F,   // [2 * party slot] ...its Y word ($1880,Y, C0/0150-0153; back at C0/1A82-1A86)
@@ -42,6 +54,10 @@ enum {
   B7_MENU_STASH_WALK_TILE     = 0x1D1E,   // [2 * member] ...the walk programs' destination tiles, $7F:3728 / 3748 / 3768 (C0/017B-018F)
   B7_MENU_STASH_SHOVE_TILE    = 0x1D24,   // ...the shove program's destination tile, $7F:3781 (C0/0193-0197)
   B7_MENU_STASH_WINDOW_WAVE   = 0x1D26,   // ...the window wave's switch $1DF9 (C0/019D-01A0; back at C0/01FF)
+  B7_FIELD_HDMA_WAVE          = 0x1D27,   // [4 * line] the wave's sixteen lines, set A: the layer's scroll X, Y a line, then the same again (FD/C5E2)
+  B7_FIELD_HDMA_WAVE_B        = 0x1DA7,   // [4 * line] the wave's lines, set B (FD/C732)
+  B7_BATTLE_STASH_CGADSUB     = 0x22C0,   // the field's $0BE0 in the copy of $0920-$1DFF a fight's start keeps at $7F:2000 (C0/0918), which channel 6 shows while the fight ends (FD/C42E)
+  B7_BATTLE_STASH_SCROLL      = 0x3467,   // [2 * k] the field's six scroll words $1D87..$1D91 in the same copy (FD/C403-C424)
   B7_OBJ_PIECES_STAGED        = 0x4802,   // [$1700,X + 8 * piece] the pieces of an object's pose, 8 bytes each: X and Y offsets (words), tile, attribute; the anim drain writes them (C0/CCB6-CDBE)
   B7_OBJ_HIGH_PAIR_C          = 0x4B40,   // [2 * obj] B7_OBJ_HIGH_PAIR_A's third and fourth bytes
   B7_OBJ_PIECES_LIVE          = 0x4BC0,   // [$1700,X + 8 * piece] the object's OAM records: X and Y on the screen, tile, attribute at +0, +1, +6, +7 (C0/B798 builds them, C0/B36E copies them to the OAM mirror)

@@ -58960,7 +58960,7 @@
         },
         {
           "file": "src/hdma_table.c",
-          "find": "      dp8(h, 0xEE, ldp8(h, 0xEE) + ldp8(h, 0xD9));               // CC7E CLC / ADC $D9",
+          "find": "      dp8(h, TMP_HDMA_WAVE_LINE, ldp8(h, TMP_HDMA_WAVE_LINE) + ldp8(h, TMP_HDMA_RUN_LEFT));               // CC7E CLC / ADC $D9",
           "replace": "      (void)0;   /* MUT: $EE does not count a remainder run's lines */",
           "why": "CC7E adds each remainder run to $01EE, the line count that picks the next run's wave dword ($EE & 0F): without it the box-and-wave drives' later entries point at the wrong dword"
         },
@@ -58972,7 +58972,7 @@
         },
         {
           "file": "src/hdma_table.c",
-          "find": "  if (ldp8(h, 0x53) & 0x80) tailBattle(h, s);                     // C3F8 LDA $53 / BMI",
+          "find": "  if (ldp8(h, FR_HDMA_BUILD_FLAGS) & 0x80) tailBattle(h, s);                     // C3F8 LDA $53 / BMI",
           "replace": "  if (0) tailBattle(h, s);   /* MUT: the exit tail's words ignored */",
           "why": "mode 0 under $53 bit 7 (the battle's exit tail, C0/0AFF) copies the battle's $7F:3467.. words, not the field's $1D87.."
         }

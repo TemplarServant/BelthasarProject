@@ -282,7 +282,6 @@
   "field_wide.c": 2,
   "field_window.c": 11,
   "field_worldloop.c": 14,
-  "hdma_table.c": 45,
   "host_world.c": 65,
   "lz.c": 16,
   "menu.c": 2,
