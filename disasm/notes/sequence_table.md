@@ -2627,8 +2627,12 @@ port's black. The cartridge is black there; the photograph was wrong. On the rul
 No write reaches `$2100` during a picture. The harness runs a frame up to its vblank, but that one DMA crosses the vblank and
 line 0, so call 608 stops at line 134 of the next picture (`CT_ORACLE_RUNFRAME_TRACE=1`: `call 608 ran frames 9401-9402 (to V=134)`).
 The PPU core keeps two field buffers, and the photograph took the one being drawn: 133 new black lines over f607's, two
-pictures old. snes_setPixels (snes/snes_other.c) now takes the last whole picture when a run stops inside one. No frame
+pictures old. snes_setPixels (snes/snes_other.c) now takes the last whole picture when a run stops past the vblank. No frame
 is lost: call 609 stops at the next vblank, and the lag is the same before and after.
+Line 0 counts too: (0,0) clears inVblank and swaps the field at once (snes.c, ppu_handleFrameStart). Measured with that DMA cut
+short in gdb by 22,080 bytes, so that call 608 stops on line 0: the field's own buffer is f607's picture whole (0 px apart),
+the other field's is the black picture that ran under the DMA. (No state here stops on line 0 by itself.)
+The change moves pictures alone, so the route's cached states are taken over it: tools/playthrough.py PICTURE_ONLY.
 
 ## 15. ENTRY 4 (`FF 24`, scene 301: the Tyranno Lair, Lavos falls) -- stage 1 (2026-10-15)
 

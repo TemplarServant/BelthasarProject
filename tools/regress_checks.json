@@ -117,11 +117,16 @@
       ],
       "inputs": [],
       "expect": [
-        "playthrough key selftest: OK"
+        "playthrough key selftest: OK",
+        "PASS a state of the oracle before's is accepted",
+        "PASS a picture of the oracle before's is refused",
+        "PASS a state of a third oracle's is refused",
+        "PASS a picture of a third oracle's is refused",
+        "PASS another oracle's pair accepts nothing"
       ],
       "tier": "quick",
       "timeout_s": 120,
-      "notes": "THE ORACLE SOURCE KEY (tools/playthrough.py oracle_source_sha, form src4:; docs/TESTING.md, section on the oracle key): the key is the oracle closure text without comments and blank runs, and without its headers' declarations of names nothing else in the closure has (_drop_unused: prototypes on one line or more, extern variables, types of pointers to functions, CT_ macros) -- a port-only declaration in a header the oracle includes (src/scene.h, src/ct_vm.h, src/move.h) cannot change ct_oracle, so adding or removing one must not re-key every cached playthrough state (2026-12-22: a macro's value, an extern line and a two-line prototype did, and the route was being played again: 91 states came out byte-identical, from a byte-identical oracle); a declaration of a name the closure uses, a second one of it, a call, a macro a system header may read or a variable's definition does re-key. The older forms (src3: one-line prototypes dropped; src2: every prototype kept) are accepted once through _legacy_oracle_shas / key_fresh and rewritten, and an older key this clone saw under the current one migrates the same way, while an unseen one is refused. key-selftest proves each rule on a temporary copy of the closure and never touches the real tree or build/_playthrough_oracle_keys.json.",
+      "notes": "THE ORACLE SOURCE KEY (tools/playthrough.py oracle_source_sha, form src4:; docs/TESTING.md, section on the oracle key): the key is the oracle closure text without comments and blank runs, and without its headers' declarations of names nothing else in the closure has (_drop_unused: prototypes on one line or more, extern variables, types of pointers to functions, CT_ macros) -- a port-only declaration in a header the oracle includes (src/scene.h, src/ct_vm.h, src/move.h) cannot change ct_oracle, so adding or removing one must not re-key every cached playthrough state (2026-12-22: a macro's value, an extern line and a two-line prototype did, and the route was being played again: 91 states came out byte-identical, from a byte-identical oracle); a declaration of a name the closure uses, a second one of it, a call, a macro a system header may read or a variable's definition does re-key. The older forms (src3: one-line prototypes dropped; src2: every prototype kept) are accepted once through _legacy_oracle_shas / key_fresh and rewritten, and an older key this clone saw under the current one migrates the same way, while an unseen one is refused. key-selftest proves each rule on a temporary copy of the closure and never touches the real tree or build/_playthrough_oracle_keys.json. ==== 2026-12-25, PICTURE_ONLY: a change of the oracle that moves its pictures alone names the exact pair of keys; what was made under the key before is accepted where it holds no picture (states, timelines, tapes), its pictures are not, and no third oracle's entry is.",
       "mutations": [
         {
           "file": "tools/playthrough.py",
@@ -140,6 +145,18 @@
           "find": "        own = [oracle_source_sha_v3(), oracle_source_sha_v2()]\n",
           "replace": "        own = [oracle_source_sha_v2()]   # MUT: the src3 form forgotten\n",
           "why": "every state made before 2026-12-23 would be played again"
+        },
+        {
+          "file": "tools/playthrough.py",
+          "find": "_older_shas(picture=kind == 'picture')",
+          "replace": "_older_shas()",
+          "why": "the cache would hand back a picture photographed before the oracle's photo was repaired"
+        },
+        {
+          "file": "tools/playthrough.py",
+          "find": "PICTURE_ONLY.get(_oracle_sha())",
+          "replace": "next(iter(PICTURE_ONLY.values()), None)",
+          "why": "the pair is exact: under any other oracle it accepts nothing"
         }
       ]
     },
@@ -31046,7 +31063,7 @@
         },
         {
           "file": "snes/snes_other.c",
-          "find": "  bool midPicture = !snes->inVblank && snes->vPos > 0 && !ppu->frameInterlace;",
+          "find": "  bool midPicture = !snes->inVblank && !ppu->frameInterlace;",
           "replace": "  bool midPicture = false;   /* MUT */",
           "why": "the harness's call 608 stops at line 134 of the next picture: without this the photograph is that picture's top over f607's bottom"
         }
