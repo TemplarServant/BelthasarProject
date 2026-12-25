@@ -13,6 +13,9 @@
 #include "field_vm.h"
 #include "battle_ram.h"
 #include "field_ram.h"
+#include "menu_ram.h"
+#include "world_ram.h"
+#include "bank7f_ram.h"
 #include "ct_vm_mover.h"
 #include "ct_vm_wram.h"
 #include "ct_vm_objload.h"
@@ -41,8 +44,8 @@
 // render. A page code (09-0C) restarts it (2161 `LDA #00`), a line code (05-08) steps it (215B `LDA $31 / CMP #03 /
 // BNE -> INC A`, so line 3 wraps to 0); both `STZ $32` and clear the line buffer (JSR C0/20B2). Other codes leave it.
 static void tbLineStep(Mem* m, int code) {
-  if (code >= 0x09 && code <= 0x0C) w8(m, 0x7E0131, 0);
-  else if (code >= 0x05 && code <= 0x08) { int l = r8(m, 0x7E0131); w8(m, 0x7E0131, (uint8_t)(l == 3 ? 0 : l + 1)); }
+  if (code >= 0x09 && code <= 0x0C) setRam8(m, FR_TEXTBOX_LINE, 0);
+  else if (code >= 0x05 && code <= 0x08) { int l = ram8(m, FR_TEXTBOX_LINE); setRam8(m, FR_TEXTBOX_LINE, (uint8_t)(l == 3 ? 0 : l + 1)); }
 }
 void CtSceneTextboxLineStep(CtScene* sc, int code) { if (sc) tbLineStep(sc->mem, code); }
 
@@ -51,7 +54,7 @@ void CtSceneTextboxLineStep(CtScene* sc, int code) { if (sc) tbLineStep(sc->mem,
 int gTbResumeArmed = 0;
 void tbMachineTick(CtScene* sc) {
   Mem* m = sc->mem;
-  uint8_t st = (uint8_t)r8(m, 0x7E0129);
+  uint8_t st = (uint8_t)ram8(m, MR_FIELD_TEXTBOX_STATE);
   gTbResumeArmed = 0;
   if (st == 0) return;
   // $0131 is the line cursor. Its writers are these handlers (1FB9 STZ, 1FC2 INC, 1FEE STZ) and the typewriter's head
@@ -63,78 +66,78 @@ void tbMachineTick(CtScene* sc) {
     // so 1FB4 (the clear, $0131 = 0) belongs to the next frame.
     sc->tbPageArmed = 0;
   } else if (st == 1 || st == 8) {                            // 1FB4 (JSR C0/20B2: the line buffer is the host's)
-    w8(m, 0x7E0129, (uint8_t)(st + 1));
-    w8(m, 0x7E0131, 0);                                       // 1FB9 STZ $31
-    w8(m, 0x7E0136, 1);                                       // 1FBB LDA #01 / STA $36: the NMI uploads the blank lines
+    setRam8(m, MR_FIELD_TEXTBOX_STATE, (uint8_t)(st + 1));
+    setRam8(m, FR_TEXTBOX_LINE, 0);                           // 1FB9 STZ $31
+    setRam8(m, FR_TEXTBOX_UPLOAD_REQ, 1);                     // 1FBB LDA #01 / STA $36: the NMI uploads the blank lines
   } else if ((st >= 2 && st <= 4) || (st >= 9 && st <= 0xB)) {  // 1FC0
-    w8(m, 0x7E0129, (uint8_t)(st + 1));
-    w8(m, 0x7E0131, (uint8_t)(r8(m, 0x7E0131) + 1));          // 1FC2 INC $31
+    setRam8(m, MR_FIELD_TEXTBOX_STATE, (uint8_t)(st + 1));
+    setRam8(m, FR_TEXTBOX_LINE, (uint8_t)(ram8(m, FR_TEXTBOX_LINE) + 1));  // 1FC2 INC $31
   } else if (st == 0xC) {                                     // 1FC5
-    w8(m, 0x7E0129, 6);
-    tbLineStep(m, r8(m, 0x7E0215));                           // 1FC9 JSR C0/2126: the page's own code
+    setRam8(m, MR_FIELD_TEXTBOX_STATE, 6);
+    tbLineStep(m, ram8(m, BR_MSG_ENGINE_ANSWER));             // 1FC9 JSR C0/2126: the page's own code
   } else if (st == 5) {                                       // 1FCD
-    if (r8(m, 0x7E0126) == 0) {
-      int req = r8(m, 0x7E0130), pos;
+    if (ram8(m, MR_FIELD_TEXTBOX_SIDE) == 0) {
+      int req = ram8(m, FR_TEXTBOX_POS_REQ), pos;
       if (req == 1 || req == 2) pos = req;
-      else pos = (r8(m, 0x7E0A80 + r8(m, 0x7E012E)) & 0x80) ? 1 : 2;   // 1FDD LDX $2E / LDA $0A80,X / BPL
-      w8(m, 0x7E0126, (uint8_t)pos);
-      w8(m, 0x7E0127, 0);
-      w8(m, 0x7E0131, 0);                                     // 1FEE STZ $31
+      else pos = (ram8(m, FV_OBJ_SCREEN_Y + ram8(m, FR_TEXTBOX_SPEAKER_OBJ)) & 0x80) ? 1 : 2;  // 1FDD LDX $2E / LDA $0A80,X / BPL
+      setRam8(m, MR_FIELD_TEXTBOX_SIDE, (uint8_t)pos);
+      setRam8(m, MR_FIELD_TEXTBOX_HEIGHT, 0);
+      setRam8(m, FR_TEXTBOX_LINE, 0);                         // 1FEE STZ $31
       w8(m, 0x7E0133, 0);                                     // 1FF0 STZ $33
-      w8(m, 0x7E0136, 0);                                     // 1FF2 STZ $36: no upload while the window opens
+      setRam8(m, FR_TEXTBOX_UPLOAD_REQ, 0);                   // 1FF2 STZ $36: no upload while the window opens
       // $0215 is seeded with the window (04), so a box does not inherit the previous box's 00 ("the string
       // is finished") during its ramp, which would arm a multi-page decision's cursor on the first page.
       // Afterwards it holds 0x10 while typing, each break code as consumed, and the code the string ended on.
-      w8(m, 0x7E0215, 0x04);
+      setRam8(m, BR_MSG_ENGINE_ANSWER, 0x04);
     } else {                                                  // 1FF8: the open ramp
-      int c = r8(m, 0x7E0127), open = (c == 0x28);
+      int c = ram8(m, MR_FIELD_TEXTBOX_HEIGHT), open = (c == 0x28);
       for (int k = 0; k < 4 && !open; k++) { c++; open = (c == 0x28); }
-      w8(m, 0x7E0127, (uint8_t)c);
-      if (open) w8(m, 0x7E0129, 6);                           // 2045
+      setRam8(m, MR_FIELD_TEXTBOX_HEIGHT, (uint8_t)c);
+      if (open) setRam8(m, MR_FIELD_TEXTBOX_STATE, 6);        // 2045
     }
   } else if (st == 7) {
     // C0/201C: state 7 branches on $0162 before the press latch $0134: 0 = the plain box; 1 arms the cursor ($0163 =
     // $0164, $0162 = 2) once no control code is pending in $0215; 3 = confirmed -> 2058 (close). textbox.md.
-    int d = r8(m, 0x7E0162);
-    int t34 = r8(m, 0x7E0134) | (r8(m, 0x7E0135) << 8);
+    int d = ram8(m, FR_DECISION_STATE);
+    int t34 = ram8(m, FR_TEXTBOX_WAIT) | (ram8(m, FR_TEXTBOX_WAIT + 1) << 8);
     if (d == 0 && t34 != 0 && t34 != 0xFFFF) {
       // 20A9 `CPX #FFFF / BEQ` / 20AE `DEX / STX $34`: the pause's count. An in-string `03 n` left $0134 = n * 15 (C0/21A8,
       // CtSceneTextboxPause) and only this frame tick spends it; A does not (C0/1AB8 spends FFFF only).
       t34--;
-      w8(m, 0x7E0134, (uint8_t)t34); w8(m, 0x7E0135, (uint8_t)(t34 >> 8));
-    } else if (d == 0 && t34 == 0 && r8(m, 0x7E0215) == 0x03) {
+      setRam8(m, FR_TEXTBOX_WAIT, (uint8_t)t34); setRam8(m, FR_TEXTBOX_WAIT + 1, (uint8_t)(t34 >> 8));
+    } else if (d == 0 && t34 == 0 && ram8(m, BR_MSG_ENGINE_ANSWER) == 0x03) {
       // 2058 on the pause code: 2096 `LDA $0216 / BEQ ->2081`. A pause that ran out types on (`LDA #06 / STA $29`), and
       // `03 00` (no count) closes the box with no press (2081 `LDA #0D / STA $29`).
-      if (r8(m, 0x7E0216)) { w8(m, 0x7E0129, 6); gTbResumeArmed = 1; }   // 209B ... RTL: the typewriter is next frame's
-      else w8(m, 0x7E0129, 0x0D);
+      if (ram8(m, FR_TEXT_PAUSE_COUNT)) { setRam8(m, MR_FIELD_TEXTBOX_STATE, 6); gTbResumeArmed = 1; }  // 209B ... RTL: the typewriter is next frame's
+      else setRam8(m, MR_FIELD_TEXTBOX_STATE, 0x0D);
     } else if (d == 0 && t34 == 0) {
       // 20A5 `LDX $34 / BEQ ->2058`: advance now, no press. The typewriter reached state 7 through 21D8 alone (a
       // self-turning page code, 0x09/0x0A), which leaves $0134 at 0. 2058 on the code: a page code -> 2086
       // `LDA #08 / STA $29`; a line code -> 8 when the window is full ($0131 == 3), else back to 6. (A pressed box
       // never gets here with $0134 == 0: the host's press turns the page or closes it in the same frame.)
-      int c = r8(m, 0x7E0215);
-      if ((c >= 0x09 && c <= 0x0C) || (c >= 0x05 && c <= 0x08 && r8(m, 0x7E0131) == 3)) w8(m, 0x7E0129, 8);
-      else if (c >= 0x05 && c <= 0x08) w8(m, 0x7E0129, 6);
+      int c = ram8(m, BR_MSG_ENGINE_ANSWER);
+      if ((c >= 0x09 && c <= 0x0C) || (c >= 0x05 && c <= 0x08 && ram8(m, FR_TEXTBOX_LINE) == 3)) setRam8(m, MR_FIELD_TEXTBOX_STATE, 8);
+      else if (c >= 0x05 && c <= 0x08) setRam8(m, MR_FIELD_TEXTBOX_STATE, 6);
     } else if (d == 1) {
-      if (r8(m, 0x7E0215) == 0) {                               // 2024/2027: the last page
-        w8(m, 0x7E0163, (uint8_t)r8(m, 0x7E0164));              // 2029-202B
-        w8(m, 0x7E0162, 2);                                     // 202D-202F
+      if (ram8(m, BR_MSG_ENGINE_ANSWER) == 0) {                 // 2024/2027: the last page
+        setRam8(m, FR_DECISION_CURSOR_LINE, (uint8_t)ram8(m, FR_DECISION_FIRST_LINE));  // 2029-202B
+        setRam8(m, FR_DECISION_STATE, 2);                       // 202D-202F
       }
     } else if (d == 3) {                                        // 20A0 -> 2058 -> 2081
-      w8(m, 0x7E0129, 0x0D);
+      setRam8(m, MR_FIELD_TEXTBOX_STATE, 0x0D);
     }
     /* d == 0: the host's plain-box press path owns it. d == 2: 20A4 RTL, nothing. */
   } else if (st == 0x0D && !sc->tbCloseArmed) {              // 2032
-    int c = r8(m, 0x7E0127), done = 0;
+    int c = ram8(m, MR_FIELD_TEXTBOX_HEIGHT), done = 0;
     if (c == 0) done = 1;
     else if (!--c) done = 1;
     else if (!--c) done = 1;
     else if (!--c) done = 1;
     else --c;                                    /* the 4th DEC is not tested */
-    w8(m, 0x7E0127, (uint8_t)c);
+    setRam8(m, MR_FIELD_TEXTBOX_HEIGHT, (uint8_t)c);
     if (done) {                                                // 204D / 204F / 2051
-      w8(m, 0x7E0129, 0); w8(m, 0x7E0126, 0);
-      w8(m, 0x7E0154, (uint8_t)(r8(m, 0x7E0154) & ~0x20));
+      setRam8(m, MR_FIELD_TEXTBOX_STATE, 0); setRam8(m, MR_FIELD_TEXTBOX_SIDE, 0);
+      setRam8(m, FR_SCRIPT_REQUEST_FLAGS, (uint8_t)(ram8(m, FR_SCRIPT_REQUEST_FLAGS) & ~0x20));
     }
   }
   if (st != 0x0D) sc->tbCloseArmed = 0;                       // the arm frame passes; the ramp starts next tick
@@ -199,7 +202,8 @@ void ctXferReorigin(CtScene* sc, int layer) {
   if (layer == 0) { sc->bgD2x -= b1x; sc->bgD2y -= b1y; sc->bgD3x -= b1x; sc->bgD3y -= b1y; }
   else if (layer == 1) { sc->bgD2x = b1x; sc->bgD2y = b1y; }
   else { sc->bgD3x = b1x; sc->bgD3y = b1y; }
-  static const int org[3] = { 0x1D99, 0x1D9B, 0x1D9D }, ctr[3] = { 0x1D87, 0x1D8B, 0x1D8F };
+  static const int org[3] = { FR_TILEMAP_ORIGIN, FR_TILEMAP_ORIGIN + 2, FR_TILEMAP_ORIGIN + 4 };
+  static const int ctr[3] = { BR_FIELD_SCROLL_COUNTERS, BR_FIELD_SCROLL_COUNTERS + 4, BR_FIELD_SCROLL_COUNTERS + 8 };
   s[org[layer]] = s[org[layer] + 1] = 0;
   for (int k = 0; k < 4; k++) s[ctr[layer] + k] = 0;
   CtVmBgAddr7F9A(s);                                  // 74E3 JSR C0/7F9A
@@ -231,14 +235,14 @@ static void ctE0C00DE(CtScene* sc) {                                            
   CtHdmaTableBuild(sc->mem->s); ctObjSlotFrame(sc);
 }
 static void ctE0CCircle(Mem* m) {                                                          // C0/2725
-  w8(m, 0x7E0354, r8(m, 0x7E013C));
-  uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 272A LDA $53 / BEQ
-  w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
+  setRam8(m, WR_CIRCLE_RADIUS, ram8(m, FR_IRIS_RADIUS));
+  uint16_t buf = ram8(m, FR_HDMA_BUILD_FLAGS) ? 0x17C8 : 0x1AC8;             // 272A LDA $53 / BEQ
+  setRam16(m, WR_CIRCLE_LINES_PTR, buf); setRam8(m, WR_CIRCLE_LINES_PTR + 2, 0x7F);
   ctCircleBuild(m, 0x80);                                                    // 2746 LDA #80 / JSL C3/0008
 }
 static int ctE0CDec(Mem* m) {                                                // DEC $1DFF / BNE: 1 = the loop goes on
-  uint8_t v = (uint8_t)(r8(m, 0x7E1DFF) - 1);
-  w8(m, 0x7E1DFF, v);
+  uint8_t v = (uint8_t)(ram8(m, FR_CIRCLE_WARP_FRAMES) - 1);
+  setRam8(m, FR_CIRCLE_WARP_FRAMES, v);
   return v != 0;
 }
 // 264F-2688: the entry's own frame (the main loop's head ran before it, C0/00B1).
@@ -250,16 +254,17 @@ void ctEntry0CBegin(CtScene* sc) {
     ctXferReorigin(sc, 2);                                                   // 265F JSR C0/74F7
   }
   ctE0C00DE(sc);                                                             // 2662
-  w8(m, 0x7E0146, 0x02);                                                     // 2665
-  w8(m, 0x7F1520, 0x13); w8(m, 0x7F1522, 0x11); w8(m, 0x7E1DFD, 0x11);       // 2669-2675
-  w8(m, 0x7F14F1, r8(m, 0x7E1D7F)); w8(m, 0x7F1523, r8(m, 0x7E1D7F));        // 2678-267F
-  w8(m, 0x7E1DFF, 0x20);                                                     // 2683
+  setRam8(m, FR_NMI_TILEMAP_JOB, 0x02);                                      // 2665
+  setRam8(m, B7_IMAGE(B7_FIELD_HDMA_TM), 0x13); setRam8(m, FV_TMW_SHADOW, 0x11); setRam8(m, FR_BG2_WAVE_ON, 0x11);  // 2669-2675
+  setRam8(m, B7_IMAGE(B7_FIELD_HDMA_BGSC) + 1, ram8(m, FR_TILEMAP_VRAM_ADDR + 3));  // 2678-267F
+  setRam8(m, FV_TSW_SHADOW, ram8(m, FR_TILEMAP_VRAM_ADDR + 3));
+  setRam8(m, FR_CIRCLE_WARP_FRAMES, 0x20);                                   // 2683
   gE0CWait = 1;
   if (gAheadSpec) return;          // (the pass ends in 2688's wait: what its NMI does below is not the pass's)
   // 2688 JSR C0/EC60: this wait's NMI takes `$46` = 02 -- EAFC `LDX $1D7E / STX $48 / JSR C0/7F62` ($0800 bytes of the
   // buffer to BG2's word), `STZ $46` (the next tick's, xferNmi46), EB06 `LDA $1D7D / ORA #01 / STA $7F14F0`.
-  ctXferUpload(s, 0x1D7E);
-  w8(m, 0x7F14F0, (uint8_t)(r8(m, 0x7E1D7D) | 0x01));
+  ctXferUpload(s, FR_TILEMAP_VRAM_ADDR + 2);
+  setRam8(m, B7_IMAGE(B7_FIELD_HDMA_BGSC), (uint8_t)(ram8(m, FR_TILEMAP_VRAM_ADDR + 1) | 0x01));
   sc->xferNmi46 = 1;
 }
 // One frame inside the routine, from the wait the CPU stood in to the next one. Returns 1 when 2722's wait has ended
@@ -270,27 +275,27 @@ int ctEntry0CFrame(CtScene* sc) {
   case 1: goto L268B;
   case 2:
     if (ctE0CDec(m)) goto L268B;                                             // 2691 DEC $1DFF / BNE ->268B
-    w8(m, 0x7E0BD9, 0x22); w8(m, 0x7E0BDA, 0x00); w8(m, 0x7E0BDB, 0x00);     // 2696-26A0
-    w8(m, 0x7E0350, 0x78); w8(m, 0x7E0352, 0x20);                            // 26A3-26AA
-    w8(m, 0x7E013C, 0x01);                                                   // 26AD
-    w8(m, 0x7E0128, (uint8_t)(r8(m, 0x7E0128) | 0x20));                      // 26B1 TSB $28
-    w8(m, 0x7E1DFF, 0x14);                                                   // 26B5
+    setRam8(m, FR_W12SEL_SHADOW, 0x22); setRam8(m, FR_W34SEL_SHADOW, 0x00); setRam8(m, FR_WOBJSEL_SHADOW, 0x00);  // 2696-26A0
+    setRam8(m, WR_CIRCLE_X, 0x78); setRam8(m, WR_CIRCLE_Y, 0x20);            // 26A3-26AA
+    setRam8(m, FR_IRIS_RADIUS, 0x01);                                        // 26AD
+    setRam8(m, FR_HDMAEN_SHADOW, (uint8_t)(ram8(m, FR_HDMAEN_SHADOW) | 0x20));  // 26B1 TSB $28
+    setRam8(m, FR_CIRCLE_WARP_FRAMES, 0x14);                                 // 26B5
     goto L26BA;
   case 3:
     if (ctE0CDec(m)) goto L26BA;                                             // 26C7 / 26CA
-    w8(m, 0x7E1DFF, 0x20);                                                   // 26CC
+    setRam8(m, FR_CIRCLE_WARP_FRAMES, 0x20);                                 // 26CC
     goto L26D1;
   case 4:
     if (ctE0CDec(m)) goto L26D1;                                             // 26DA / 26DD
-    w8(m, 0x7E1DFF, 0x14);                                                   // 26DF
+    setRam8(m, FR_CIRCLE_WARP_FRAMES, 0x14);                                 // 26DF
     goto L26E4;
   case 5:
     if (ctE0CDec(m)) goto L26E4;                                             // 26F1 / 26F4
-    w8(m, 0x7E0139, 0x0D);                                                   // 26F6
-    w8(m, 0x7E1DFD, 0x00); w8(m, 0x7F1522, 0x00); w8(m, 0x7F1523, 0x00);     // 26FA-2704
-    w8(m, 0x7E0BD9, 0x00); w8(m, 0x7E0BDA, 0x00); w8(m, 0x7E0BDB, 0x00);     // 2708-270E
-    w8(m, 0x7E0128, (uint8_t)(r8(m, 0x7E0128) & ~0x20));                     // 2711 TRB $28
-    w8(m, 0x7F14F1, (uint8_t)(r8(m, 0x7E1D7F) | r8(m, 0x7E1D85)));           // 2715-271B
+    setRam8(m, FR_WINDOW_FX_STATE, 0x0D);                                    // 26F6
+    setRam8(m, FR_BG2_WAVE_ON, 0x00); setRam8(m, FV_TMW_SHADOW, 0x00); setRam8(m, FV_TSW_SHADOW, 0x00);  // 26FA-2704
+    setRam8(m, FR_W12SEL_SHADOW, 0x00); setRam8(m, FR_W34SEL_SHADOW, 0x00); setRam8(m, FR_WOBJSEL_SHADOW, 0x00);  // 2708-270E
+    setRam8(m, FR_HDMAEN_SHADOW, (uint8_t)(ram8(m, FR_HDMAEN_SHADOW) & ~0x20));  // 2711 TRB $28
+    setRam8(m, B7_IMAGE(B7_FIELD_HDMA_BGSC) + 1, (uint8_t)(ram8(m, FR_TILEMAP_VRAM_ADDR + 3) | ram8(m, FR_TILEMAP_SIZE_BITS + 1)));  // 2715-271B
     ctE0C00DE(sc);                                                           // 271F
     gE0CWait = 6; return 0;                                                  // 2722 BRL C0/EC60
   default:
@@ -301,7 +306,7 @@ L268B:
   gE0CWait = 2; return 0;                                                    // 268E
 L26BA:
   ctE0CCircle(m);
-  w8(m, 0x7E013C, (uint8_t)(r8(m, 0x7E013C) + 2));                           // 26BD INC $3C / INC $3C
+  setRam8(m, FR_IRIS_RADIUS, (uint8_t)(ram8(m, FR_IRIS_RADIUS) + 2));        // 26BD INC $3C / INC $3C
   ctE0C00DE(sc);
   gE0CWait = 3; return 0;                                                    // 26C4
 L26D1:
@@ -310,7 +315,7 @@ L26D1:
   gE0CWait = 4; return 0;                                                    // 26D7
 L26E4:
   ctE0CCircle(m);
-  w8(m, 0x7E013C, (uint8_t)(r8(m, 0x7E013C) - 2));                           // 26E7 DEC $3C / DEC $3C
+  setRam8(m, FR_IRIS_RADIUS, (uint8_t)(ram8(m, FR_IRIS_RADIUS) - 2));        // 26E7 DEC $3C / DEC $3C
   ctE0C00DE(sc);
   gE0CWait = 5; return 0;                                                    // 26EE
 }
@@ -332,14 +337,14 @@ void ctXferStyleFrame(CtScene* sc) {
   uint8_t* s = sc->mem->s;
   int st = sc->xferStyle & 7, k = ++sc->xferStep, v46 = 0;
   switch (st) {
-  case 1: if (k == 1) { ctXferBuild(s, 0); ctXferReorigin(sc, 0); v46 = 1; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, 0x1D7C); } break;
-  case 2: if (k == 1) { ctXferBuild(s, 1); ctXferReorigin(sc, 1); v46 = 2; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, 0x1D7E); } break;
-  case 3: if (k == 1) { ctXferBuild(s, 0); v46 = 3; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, 0x1D82); }
+  case 1: if (k == 1) { ctXferBuild(s, 0); ctXferReorigin(sc, 0); v46 = 1; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, FR_TILEMAP_VRAM_ADDR); } break;
+  case 2: if (k == 1) { ctXferBuild(s, 1); ctXferReorigin(sc, 1); v46 = 2; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, FR_TILEMAP_VRAM_ADDR + 2); } break;
+  case 3: if (k == 1) { ctXferBuild(s, 0); v46 = 3; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, FR_TILEMAP_VRAM_BACK); }
           else if (k == 2) { ctXferBuild(s, 1); ctXferSwapBg1(s); ctXferReorigin(sc, 0); ctXferReorigin(sc, 1); v46 = 2;
-                             ctXferUpload(s, 0x1D7E); }
-          else if (k == 3) { ctXferBuild(s, 0); ctXferSwapBg1(s); ctXferReorigin(sc, 0); v46 = 1; ctXferUpload(s, 0x1D7C); }
+                             ctXferUpload(s, FR_TILEMAP_VRAM_ADDR + 2); }
+          else if (k == 3) { ctXferBuild(s, 0); ctXferSwapBg1(s); ctXferReorigin(sc, 0); v46 = 1; ctXferUpload(s, FR_TILEMAP_VRAM_ADDR); }
           break;
-  case 4: if (k == 1) { ctXferBuild(s, 2); ctXferReorigin(sc, 2); v46 = 4; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, 0x1D80); } break;
+  case 4: if (k == 1) { ctXferBuild(s, 2); ctXferReorigin(sc, 2); v46 = 4; s[FV_TILE_COPY_STYLE] = 0; ctXferUpload(s, FR_TILEMAP_VRAM_ADDR + 4); } break;
   }
   CtHdmaTableBuild(s);                                // C0/00DE: JSL FD/C2C1 (a table set built, $0153 bit 0 flips)...
   if (kXferStyleFrames[st] && k == kXferStyleFrames[st]) {   // 17BF / 17E8 / 185C / 1885 JSR C0/87F1: the right columns
@@ -385,10 +390,10 @@ void CtSceneExitCommit(CtScene* sc) {
   // (C0/0066 dispatches on $0100), so an op 0xE0 and a positional map exit go through the same five bytes.
   // The immediate variants are another path: 0xDD/0xDE (C0/3B1B) write $0100 on the spot and leave the
   // delivery to the next reboot; 0xDF/0xE1 (C0/3B4B) reboot themselves at the vblank.
-  sc->lcLoc    = r8(sc->mem, 0x7E0100) | (r8(sc->mem, 0x7E0101) << 8);
-  sc->lcX      = r8(sc->mem, 0x7E0102);
-  sc->lcY      = r8(sc->mem, 0x7E0103);
-  sc->lcFacing = r8(sc->mem, 0x7E0104) & 3;
+  sc->lcLoc    = ram8(sc->mem, MR_FIELD_LOCATION) | (ram8(sc->mem, MR_FIELD_LOCATION + 1) << 8);
+  sc->lcX      = ram8(sc->mem, MR_FIELD_LEAD_TILE_X);
+  sc->lcY      = ram8(sc->mem, MR_FIELD_LEAD_TILE_Y);
+  sc->lcFacing = ram8(sc->mem, MR_FIELD_LEAD_FACING) & 3;
   sc->lcStyle  = 0;
   sc->locChange = 1;
   sc->exitCommitted = 1;
