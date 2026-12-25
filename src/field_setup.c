@@ -732,13 +732,15 @@ static long owEdgeLines(int m) {
   return n;
 }
 // A wave on both layers, as an HDMA table writes one: the PPU keeps ten bits of each word, so near an edge a line's scroll
-// is not the camera's own number any more. (Compared 8 pixels in: the ROM streams no cell past the 256 x 224.)
+// is not the camera's own number any more. Down, the cells repeat every 256 lines and the world is ten bits high, so the
+// words are written as the eight bits that say the same to the PPU. (Compared 8 pixels in: the ROM streams no cell past
+// the 256 x 224.)
 static void owEdgeWave(CtFrameLines* fl, const CtFrameWorldMap* mp) {
   fl->hdmaen |= 0x0A;
   for (int y = 0; y < CAMH; y++) {
     const int d = (y >> 2 & 15) - 7;
     fl->word[CT_OWLN_BG1H][y] = (uint16_t)((mp->bg1h + d) & 0x3FF); fl->word[CT_OWLN_BG2H][y] = (uint16_t)((mp->bg2h - d) & 0x3FF);
-    fl->word[CT_OWLN_BG1V][y] = (uint16_t)((mp->bg1v + d) & 0x3FF); fl->word[CT_OWLN_BG2V][y] = (uint16_t)((mp->bg2v - d) & 0x3FF);
+    fl->word[CT_OWLN_BG1V][y] = (uint16_t)((mp->bg1v + d) & 0xFF); fl->word[CT_OWLN_BG2V][y] = (uint16_t)((mp->bg2v - d) & 0xFF);
     fl->have[y] |= 1u << CT_OWLN_BG1H | 1u << CT_OWLN_BG2H | 1u << CT_OWLN_BG1V | 1u << CT_OWLN_BG2V;
   }
 }

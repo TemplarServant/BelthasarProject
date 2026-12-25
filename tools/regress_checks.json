@@ -78109,15 +78109,15 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "  if (dir > 0) { v++; if (v >= limit) v = 0; }",
-          "replace": "  if (dir > 0) { v++; if (v >= limit) v = 8; }   /* MUT */",
+          "find": "uint16_t val = (uint16_t)(*h + 1); if (val >= 0x600) val = 0;",
+          "replace": "uint16_t val = (uint16_t)(*h + 1); if (val >= 0x600) val = 8;",
           "why": "C2/0610: the camera starts again at 0 past the edge"
         },
         {
           "file": "src/world.c",
-          "find": "if (gridRow >= 0x1800) gridRow = 0; }\n    owStageWrite(",
-          "replace": "if (gridRow >= 0x1800) gridRow = 0x17A0; }\n    owStageWrite(",
-          "why": "a streamed column goes on at the map's top row past the bottom edge"
+          "find": "int rr = (int)st->e7[bg] + 0x1C; if (rr >= 0x80) rr -= 0x80;",
+          "replace": "int rr = (int)st->e7[bg] + 0x1C; if (rr >= 0x80) rr = 0x7F;",
+          "why": "C2/0740: the row that enters below goes on at the map's top past the bottom edge"
         },
         {
           "file": "src/world.c",
