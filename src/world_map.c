@@ -265,7 +265,7 @@ void CtWorldMapEnter(uint8_t* ram, uint8_t* vram) {
   obPutW(ram + 0x4E, OWOBJ_BASE);                                      // C2/0471
   for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE) obPutW(ram + b, 0);
   // C2/6965: the label's parameters and its (empty) buffer to VRAM $6200
-  memset(ram + WR_TEXT_STRIP, 0, 0x401);                               // C2/5798
+  memset(ram + WR_TEXT_STRIP, 0, 0x400);                               // C2/5798: `STA $8621` + MVN 03FE -> $8621-$8A20
   unsigned w = (obW(ram + MR_FIELD_LOCATION) & 0x01FF) - 0x01F0;
   uint8_t id = (uint8_t)owRomW(0x69F0 + w);
   if (id == 0x6C && ram[WR_STORYLINE] < 0x36) id = 0x6F;

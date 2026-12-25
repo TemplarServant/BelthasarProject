@@ -356,7 +356,7 @@ int obEpoch(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       obPutW(B + 0x2A, (uint16_t)tx); obPutW(B + 0x2C, (uint16_t)(ty & 0x3FF));
     }
     owEpochProps(ram, B, obW(B + 0x2A), obW(B + 0x2C));                // 465F-466C
-    obPutW(ram + WR_PLACARD_COUNTER, 0);                               // 466F STZ $1BF7 (M = 16)
+    ram[WR_PLACARD_COUNTER] = 0;                                       // 466F STZ $1BF7 (M = 8: C2/4A58 ends in C2/62AE's SEP #20)
     B[2]++;                                                            // 4672 INC $0002,X
   }
     /* FALLTHROUGH: 4675 */
