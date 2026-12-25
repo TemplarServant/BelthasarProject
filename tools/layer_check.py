@@ -32,15 +32,20 @@ A file's layer is the table below; a header is its source's (or the table's). Tw
                        0xAAFC)`, `ram8(m, 0x1C00 + x)`, `SB(0xB03A + y)`, `WRAM_AT(0x0F00)`. The accessors are read
                        from the sources (a definition of a line or two that indexes a WRAM pointer by its parameter,
                        or hands it to one that does), so a new one is counted without a change here;
-             pointer   a WRAM pointer plus a number: `memcpy(v, s + 0xB400, n)`, `obW(ram + 0x1B5B + i)`.
+             pointer   a WRAM pointer plus a number, wherever it stands in the sum: `memcpy(v, s + 0xB400, n)`,
+                       `obW(ram + 0x1B5B + i)`, `s + (odd ? 0xB400 : 0xB600)`, `ram + ((0x0283 + o) & 0xFFFF)`.
              One place counts once. A named constant (an enum in a *_ram.h, as src/battle_ram.h does) does not count,
              nor does a number added to one (`BR_CGRAM_LIVE + 0x100`): naming the byte is phase P1's work.
+             An address made with `|` (`D | 0x0386`) is a sum. The bank form lets a name's own definition through, which
+             is an enumerator or a #define: an assignment to a variable counts.
              Out on purpose: an array's declared size; bank $7F's base (0x10000 in the flat image, 0x7F0000 on the
-             bus) and the bus decoder's bounds; masks, shifts and factors; what one of the last two forms reads through
-             a pointer that is not WRAM (the cartridge, VRAM, CGRAM, a file's image), and both over src/sound/, whose
-             memory is the sound CPU's; numbers under 0x100 (a direct-page byte and a field of a record look the same);
+             bus) and the bus decoder's bounds; masks, shifts and factors; what is read through
+             a pointer whose name says it is not WRAM (NOT_WRAM: the cartridge, SRAM, VRAM, CGRAM, a file's image), and
+             the last two forms over src/sound/, whose memory is the sound CPU's; numbers under 0x100 (a direct-page byte and a field of a record look the same);
              a number that reaches the access through a variable or a table of 16-bit words, and one handed to a longer
-             routine (CtSeqScript(w, 0x0A00, ..)): nothing in the text says it is an address.
+             routine (CtSeqScript(w, 0x0A00, ..)): nothing in the text says it is an address. Not seen either: a sum on
+             a pointer whose name says nothing (VAGUE: `p + 0x1D00`), a pointer reached through an array or a call
+             (`q[i] + 0x1D00`, `CtSceneMem7E(vm) + 0x1D00`), and a direct page added in a macro (`DP(0x15)`).
 
 Both are ratchets against tools/layer_baseline.json: no file may cross more rules or write more raw offsets than its
 baseline, and every source must be in the table (a new file says what layer it is). --update lowers the baseline to
@@ -114,7 +119,8 @@ ALLOWED = {
 # The forms of a raw WRAM offset (the module's text says what each one is and what stays out). A literal's own value is
 # never judged beyond its size: the check cannot know what a number means, only that a number stands where a name should.
 BANK = re.compile(r'(?<![\w.])0x7[EF](?!0000)[0-9A-Fa-f]{4}[uUlL]*(?!\w)')
-NAMED = re.compile(r'(?:\b[A-Za-z_]\w*\s*=\s*|#\s*define\s+\w+\s+\(?\s*)$')   # `NAME = 0x7E1B00` in an enum, `#define NAME 0x7F0200u`
+ENUMERATOR = re.compile(r'\b[A-Za-z_]\w*\s*=\s*$')          # `NAME = 0x7E1B00`, inside an enum's braces only
+DEFINE = re.compile(r'#\s*define\s+\w+\s+\(?\s*$')          # `#define NAME 0x7F0200u`
 LOW = re.compile(r'(?<![\w.])0x[0-9A-Fa-f]{3,5}[uUlL]*(?!\w)')
 CALL = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
 BYTE = r'(?:uint8_t|unsigned\s+char)'
@@ -123,6 +129,9 @@ NOT_CALLS = {'if', 'while', 'for', 'switch', 'return', 'sizeof', 'defined'}
 # Bytes that are not WRAM: the cartridge, the video and sound memories, a file's image, a buffer of pixels. An access
 # through one of these names is not counted by the two forms that read the pointer (a pointer's sum, an accessor).
 NOT_WRAM = re.compile(r'rom|vram|vr$|cgram|oam|aram|sram|srm|^sr$|img|image|file|bmp|pix|^px$|^rgb|spc|dsp|^buf|^out|^dst$|^src$|^tiles?|chr|pal$|^b$|^p$|^base$', re.I)
+# ...of those, the names that say nothing of the bytes behind them: a helper that calls its parameter so is an accessor all
+# the same, and what counts is the pointer each call hands it.
+VAGUE = re.compile(r'^(?:b|p|src|dst|base|buf)$', re.I)
 NAME = re.compile(r'\b(?:[BFMSW]R|FV|B7|OWOBJ|TMP|SW|CT)_[A-Z0-9_]+\b')   # a byte's name: NAME + 0x100 is a place inside a named thing
 SHORT_BODY = 260   # an accessor is a function or macro of a line or two; a routine that takes an address is not one
 
@@ -183,7 +192,7 @@ def address_literal(expr):
         if int(m.group(0).rstrip('uUlL'), 16) in (0x10000, 0x20000):
             continue   # bank $7F's base in the flat image, as 0x7F0000 is on the bus; the image's size
         before, after = expr[:m.start()].rstrip(), expr[m.end():].lstrip()
-        if re.search(r'(?:[&|^%*/<>=!-]|\w\[)$', before) or re.match(r'[*%/]|<<|>>|[<>=!]=|&&|\|\|', after):
+        if re.search(r'(?:[&^%*/<>=!-]|\|\||\w\[)$', before) or re.match(r'[*%/]|<<|>>|[<>=!]=|&&|\|\|', after):
             continue
         if expr.count('[', 0, m.start()) > expr.count(']', 0, m.start()):
             continue   # inside an inner index: that index is its own access
@@ -218,18 +227,28 @@ def definitions(src):
     return out
 
 
+def not_wram(name, vague_ok=False):
+    return bool(NOT_WRAM.search(name)) and not (vague_ok and VAGUE.match(name))
+
+
+def pointed(expr):
+    """The name of the pointer an argument or an indexed expression reads through: `h->mem`, `(a->rom + 4)` -> mem, rom."""
+    m = re.match(r'[\s(&*]*(?:\([^()]*\*\s*\)\s*)?((?:[A-Za-z_]\w*(?:->|\.))*)([A-Za-z_]\w*)', expr)
+    return m.group(2) if m else ''
+
+
 def pointers(src):
     return {n for n in PTR_DECL.findall(src) if not NOT_WRAM.search(n)}
 
 
 def accessors_of(defs, known, ptrs, written):
-    """{name: the positions of its address arguments}: the functions and macros that index WRAM bytes by a parameter,
+    """{name: (the positions of its address arguments, that of its WRAM pointer or -1)}: the functions and macros that index WRAM bytes by a parameter,
     or hand the parameter to one that does. `written` are the pointers declared anywhere in the file: a macro reads the
     one in scope where it is used."""
     found = {}
     for name, params, body, _ in defs:
         names = [(re.findall(r'\w+', re.sub(r'\[[^\]]*\]', '', p)) or [''])[-1] for p in params.split(',')]
-        own = {n for p, n in zip(params.split(','), names) if re.search(BYTE + r'\s*\*', p) and not NOT_WRAM.search(n)}
+        own = {n for p, n in zip(params.split(','), names) if re.search(BYTE + r'\s*\*', p) and not not_wram(n, True)}
         macro_ptr = {n for n in names if n and re.search(r'\(?\b%s\b\)?\s*\[' % n, body)} if not re.search(r'\w+\s+\w', params) else set()
         if not re.search(r'\w+\s+\w', params):
             macro_ptr |= written
@@ -244,11 +263,11 @@ def accessors_of(defs, known, ptrs, written):
             for ix in re.finditer(r'([A-Za-z_][\w>.-]*)\)?\s*\[', body):
                 ptr = re.split(r'->|\.', ix.group(1))[-1]
                 end = closing(body, ix.end() - 1)
-                if end > 0 and re.search(word, body[ix.end():end]) and not NOT_WRAM.search(ptr) \
+                if end > 0 and re.search(word, body[ix.end():end]) and not not_wram(ptr, ptr in own) \
                         and (ptr in own or ptr in ptrs or ptr in macro_ptr):
                     ok = True
             for c in CALL.finditer(body):
-                for pos in known.get(c.group(1), ()):
+                for pos in known.get(c.group(1), ((), -1))[0]:
                     end = closing(body, c.end() - 1)
                     args = arguments(body[c.end():end]) if end > 0 else []
                     if pos < len(args) and re.search(word, args[pos]):
@@ -259,7 +278,7 @@ def accessors_of(defs, known, ptrs, written):
             if ok:
                 hit.append(i)
         if hit:
-            found[name] = tuple(hit)
+            found[name] = (tuple(hit), next((i for i, n in enumerate(names) if n in own), -1))
     return found
 
 
@@ -282,7 +301,7 @@ def accessor_table(texts):
         before = (dict(shared), {p: dict(v) for p, v in local.items()})
         for p in texts:
             known = dict(shared)
-            known.update({d[0]: () for d in defs[p]})      # a file's own definition hides the shared one
+            known.update({d[0]: ((), -1) for d in defs[p]})      # a file's own definition hides the shared one
             known.update(local[p])
             got = accessors_of(defs[p], known, ptrs[p], written[p])
             local[p] = got
@@ -314,27 +333,33 @@ def raw_offsets(src, local=None, own_names=(), shared=None, members=()):
         inner = src[m.end():end]
         if not address_literal(inner):
             continue
+        who = re.search(r'([A-Za-z_]\w*)\s*$', line)
+        if who and not_wram(who.group(1), True):
+            continue
         if re.search(r'(?:^|[;{(,]|\bstatic\b|\bconst\b)\s*(?:(?:static|const|unsigned|struct|extern)\s+)*(?:u?int\d*_t|char|int|short|long|float|double|unsigned|size_t|[A-Z]\w+)\s+\**[^;=()]*$', line) \
                 and '=' not in re.split(r'[;{]', line)[-1]:
             continue
         add('index', m.start())
     # r8(m, 0x7E1B00 + x), lw16(w, 0x7F6001, v), a table of 0x7E.... addresses: every literal with a WRAM bank
+    enums = [(m.end(), closing(src, m.end() - 1)) for m in re.finditer(r'\benum\b[^;{()]*\{', src)]
     for m in BANK.finditer(src):
         before = src[max(0, m.start() - 120):m.start()]
-        if NAMED.search(before) or re.search(r'(?:[<>]=?|-)\s*$', before):
+        if DEFINE.search(before) or (ENUMERATOR.search(before) and any(a <= m.start() < b for a, b in enums)) or re.search(r'(?:[<>]=?|-)\s*$', before):
             continue   # a name's own definition; the bounds of the bus decoder (ct_vm_priv.h r8 / w8)
         add('bank', m.start())
     # rd16(s, 0xAAFC), ram8(m, 0x1C00 + x), SB(0xB03A + y), WRAM_AT(0x0F00): the address argument of an accessor
     for m in CALL.finditer(src):
-        pos = calls.get(m.group(1))
+        pos, at_ptr = calls.get(m.group(1), ((), -1))
         if m.group(1) in CASTS:
-            pos = (0,)
+            pos, at_ptr = (0,), -1
         if not pos:
             continue
         end = closing(src, m.end() - 1)
         if end < 0 or re.match(r'\s*\{', src[end + 1:end + 8]) or re.search(r'#\s*define\s+$', src[max(0, m.start() - 40):m.start()]):
             continue
         args = arguments(src[m.end():end])
+        if 0 <= at_ptr < len(args) and not_wram(pointed(args[at_ptr])):
+            continue   # the cartridge's bytes, or the picture's, through the same helper
         for i in pos:
             if i < len(args) and address_literal(args[i]):
                 add('accessor', m.start())
@@ -342,14 +367,28 @@ def raw_offsets(src, local=None, own_names=(), shared=None, members=()):
     # memcpy(v, s + 0xB400, n), obW(ram + 0x1B5B + i): a WRAM pointer plus a number
     for fn, at in functions(src):
         names = pointers(fn) | set(members)
-        for m in re.finditer(r'(?:\b[A-Za-z_]\w*(?:->|\.))*\b([A-Za-z_]\w*)\s*\+\s*((?:[A-Za-z_]\w*\s*\+\s*)?)(0x[0-9A-Fa-f]{3,5}[uUlL]*)(?!\w)(?!\s*[*%/])', fn):
-            whole = m.group(0)
+        for m in re.finditer(r'(?:\b[A-Za-z_]\w*(?:->|\.))*\b([A-Za-z_]\w*)\s*\+(?![+=])', fn):
+            whole = fn[m.start():m.end()] + summands(fn, m.end())
             if not address_literal(whole):
                 continue
             if m.group(1) not in names or (m.group(1) in members and '->' not in whole and '.' not in whole and m.group(1) not in pointers(fn)):
                 continue
             add('pointer', at + m.start(1))
     return out
+
+
+def summands(src, i):
+    """The rest of a sum that starts at src[i]: up to the bracket, the comma or the operator that ends it."""
+    start = i
+    while i < len(src):
+        if src[i] in '([':
+            i = closing(src, i)
+            if i < 0:
+                return ''
+        elif src[i] in ')],;?:={}<>!&|^':
+            break
+        i += 1
+    return src[start:i]
 
 
 def functions(src):

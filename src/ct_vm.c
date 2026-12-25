@@ -44,7 +44,8 @@
 #define SCRIPT_IP(program) (SCRIPT_AT(program) - 1)
 // (`(int)WRAM_AT(name) + k`, below: an int index is added as an int, as the number was, or gcc orders the loops anew.)
 
-// The field's scratch bytes, $C3-$FF of its direct page, by what each routine keeps there.
+// The field's scratch bytes, from $C3 up in its direct page, by what each routine keeps there. Not all of that range is
+// scratch: $F8, $FA-$FC and $FE last, and have FV_ / FR_ names of their own.
 enum {
   TMP_ACTIVE_LEFT   = 0x01C3,   // the window an object is active in, in tiles: four columns past the camera's left (C0/A8A5, A8D1)
   TMP_ACTIVE_RIGHT  = 0x01C4,   // ...four past its right (C0/A8B1, A8D5)
