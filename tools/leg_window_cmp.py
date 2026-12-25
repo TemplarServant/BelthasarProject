@@ -378,8 +378,7 @@ def port_keys(prev, pad):
 
 def port_timeline(state, prev, pad, cells, work, no_rom=False):
     raw = os.path.join(work, 'seed.raw')
-    subprocess.run([P.CT, '--peek', state, raw, '--btnscript', '0:0'], cwd=ROOT, env=P.RULE, capture_output=True)
-    w = open(raw + '.wram', 'rb').read()
+    w = P.peek_wram(state, raw)
     lw = os.path.join(work, 'seed.lakewram')
     open(lw, 'wb').write(b'#lakewram\nRAM:131072:' + w)
     loc = (w[0x100] | (w[0x101] << 8)) & 0x1FF

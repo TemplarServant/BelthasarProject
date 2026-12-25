@@ -297,5 +297,67 @@ set_target_properties(ct_viewer PROPERTIES SUFFIX ".exe")
         self.assertEqual(subprocess.run([str(self.output / "ct.exe")]).returncode, 4)
 
 
+class RouteStateChecks(unittest.TestCase):
+    """A state of the playthrough's route that is not there is a SKIP; a peek that fails is an error that says why."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.playthrough = load_tool("playthrough")
+        cls.regress = load_tool("regress")
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.states = self.root / "states"
+        self.states.mkdir()
+        patch = mock.patch.object(self.playthrough, "STATES", str(self.states))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def stop_line(self, call, *args):
+        with self.assertRaises(SystemExit) as raised:
+            call(*args)
+        return str(raised.exception.code)
+
+    def test_missing_route_state_is_graded_as_a_skip(self):
+        raw = str(self.root / "seed.raw")
+        for call, args in ((self.playthrough.need_state, ()), (self.playthrough.peek_wram, (raw,)),
+                           (self.playthrough.oracle_play, ([(0, 1)], str(self.root / "end.state")))):
+            line = self.stop_line(call, str(self.states / "07_merchant.state"), *args)
+            self.assertRegex(line, r"^route state .*states/07_merchant\.state does not exist: SKIP$")
+            result = self.regress.grade({"expect": ["never printed"]}, "a line\r\n" + line + "\r\n", 1.0)
+            self.assertEqual(result["status"], "SKIP")
+            self.assertIn("07_merchant.state", result["note"])
+
+    def test_skip_wins_over_a_signature_that_matches(self):
+        out = "leg SAME\nroute state saves/playthrough/07_merchant.state does not exist: SKIP\n"
+        self.assertEqual(self.regress.grade({"expect": ["leg SAME"]}, out, 1.0)["status"], "SKIP")
+
+    def test_another_missing_state_is_a_failure(self):
+        line = self.stop_line(self.playthrough.need_state, str(self.root / "cut.state"))
+        self.assertTrue(line.endswith("cut.state does not exist"), line)
+        self.assertEqual(self.regress.grade({"expect": ["never printed"]}, line, 1.0)["status"], "FAIL")
+
+    def test_failed_peek_shows_its_output_and_never_reads_an_older_file(self):
+        state = self.states / "07_merchant.state"
+        state.write_bytes(b"x")
+        raw = self.root / "seed.raw"
+        Path(str(raw) + ".wram").write_bytes(b"an earlier run's")
+        with mock.patch.object(self.playthrough, "CT", sys.executable):   # python knows no --peek: exit code 2, a usage text
+            line = self.stop_line(self.playthrough.peek_wram, str(state), str(raw))
+        self.assertIn("failed (exit code 2)", line)
+        self.assertIn("--peek", line.split("\n", 1)[1])
+        self.assertEqual(self.regress.grade({"expect": ["never printed"]}, line, 1.0)["status"], "FAIL")
+
+    def test_power_on_needs_no_file(self):
+        self.playthrough.need_state("boot")
+
+    def test_advice_names_the_command_for_a_route_state(self):
+        advice = "\n".join(self.regress.skip_advice({"saves/playthrough/07_merchant.state": 2}))
+        self.assertIn("tools/playthrough.py play", advice)
+        self.assertIn("07_merchant.state  (2 checks)", advice)
+
+
 if __name__ == "__main__":
     unittest.main()

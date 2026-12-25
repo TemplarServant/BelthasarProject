@@ -895,14 +895,46 @@ def find(legs, name):
 
 
 # --------------------------------------------------------------------------------------------------------- the cartridge
+def need_state(state):
+    """Stop here when a start state is not there ('boot' is power-on, no file). A route state (STATES, made by `play`) ends
+    the run with the line tools/regress.py grades as a SKIP (ROUTE_SKIP there); any other missing state is an error."""
+    if state == 'boot' or os.path.exists(state):
+        return
+    path = os.path.abspath(state)
+    inside = os.path.normcase(path).startswith(os.path.normcase(os.path.abspath(STATES)) + os.sep)
+    shown = path
+    if os.path.normcase(path).startswith(os.path.normcase(ROOT) + os.sep):
+        shown = os.path.relpath(path, ROOT)
+    shown = shown.replace(os.sep, '/')
+    sys.exit('route state %s does not exist: SKIP' % shown if inside else 'state %s does not exist' % shown)
+
+
+def peek_wram(state, raw, btn='0:0', frames=None):
+    """`ct.exe --peek` of a state into raw (and its .wram / .vram / .oam); returns the WRAM. A state that is not there, or
+    a peek that fails, stops the run and says so: the files an earlier run left at raw are never read in its place."""
+    need_state(state)
+    for ext in ('', '.wram', '.vram', '.oam'):
+        if os.path.exists(raw + ext):
+            os.remove(raw + ext)
+    r = subprocess.run([CT, '--peek', state, raw] + (['--frames', str(frames)] if frames is not None else []) +
+                       ['--btnscript', btn], cwd=ROOT, env=RULE, capture_output=True, text=True, errors='replace')
+    if r.returncode or not os.path.exists(raw + '.wram'):
+        sys.exit('ct.exe --peek %s failed (exit code %d):\n%s' % (state, r.returncode, (r.stdout + r.stderr).strip()))
+    with open(raw + '.wram', 'rb') as f:
+        return f.read()
+
+
 def oracle_play(start, pad, out_state, png=None):
     """Play pad from start ('boot' = power-on, erased cartridge); write the end state (and its picture)."""
+    need_state(start)
     os.makedirs(os.path.dirname(out_state), exist_ok=True)
     os.makedirs(TMP, exist_ok=True)
     raw = os.path.join(TMP, 'end.raw')
     frames = sum(n for _, n in pad)
-    subprocess.run([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(argpad(pad)) or '0:0'],
-                   cwd=ROOT, env=dict(RULE, PEEK_SAVE=out_state), capture_output=True)
+    r = subprocess.run([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(argpad(pad)) or '0:0'],
+                       cwd=ROOT, env=dict(RULE, PEEK_SAVE=out_state), capture_output=True, text=True, errors='replace')
+    if r.returncode:
+        sys.stderr.write('ct.exe --peek %s failed (exit code %d):\n%s\n' % (start, r.returncode, (r.stdout + r.stderr).strip()))
     if png:
         subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'ct.py'), 'fb2png', raw, png], cwd=ROOT,
                        capture_output=True)
@@ -965,6 +997,7 @@ def oracle_timeline(start, pad, mon=None):
         import json
         with open(ck, 'r') as f:
             return [(f_, d) for f_, d in json.load(f)]
+    need_state(start)
     r = subprocess.run([CT, ROM, '--monitor', ','.join('%s:%d' % (a, n) for _, a, _, n in mon), '--from', start,
                         '--input', btnscript(argpad(pad)), '--frames', str(frames), '--diff'], cwd=ROOT, env=RULE,
                        capture_output=True, text=True, errors='replace')
@@ -1015,6 +1048,7 @@ def oracle_tape(start, pad, out):
         shutil.copyfile(ck, out)
         with open(out, 'rb') as f:
             return f.read().count(bytes((10,)))
+    need_state(start)
     raw = os.path.join(TMP, 'tape.raw')
     pr = subprocess.Popen([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(argpad(pad)) or '0:0'], cwd=ROOT,
                           env=dict(RULE, PEEK_APUTRACE='0:%d' % frames), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -1035,9 +1069,7 @@ def oracle_tape(start, pad, out):
 
 
 def wram_of(state):
-    raw = os.path.join(TMP, 'seed.raw')
-    subprocess.run([CT, '--peek', state, raw, '--btnscript', '0:0'], cwd=ROOT, env=RULE, capture_output=True)
-    return open(raw + '.wram', 'rb').read()
+    return peek_wram(state, os.path.join(TMP, 'seed.raw'))
 
 
 SHOTS = range(-6, 7)            # the port's frames shot around the leg's end: the picture's offset is reported, not assumed
@@ -1406,9 +1438,12 @@ def main():
             def one(i):
                 env = dict(os.environ, PT_TMP=os.path.join(TMP, 'j%d' % i), PT_CLOCK='1' if CLOCK else '0')
                 os.makedirs(env['PT_TMP'], exist_ok=True)
-                return subprocess.run([sys.executable, os.path.abspath(__file__), 'cmp', legs[i]['name']] +
-                                      (['-v'] if '-v' in a else []), cwd=ROOT, env=env, capture_output=True,
-                                      text=True, errors='replace').stdout
+                r = subprocess.run([sys.executable, os.path.abspath(__file__), 'cmp', legs[i]['name']] +
+                                   (['-v'] if '-v' in a else []), cwd=ROOT, env=env, capture_output=True,
+                                   text=True, errors='replace')
+                if r.returncode:                          # it stopped before its verdict: say why
+                    sys.stderr.write('playthrough: cmp %s stopped (exit code %d):\n%s' % (legs[i]['name'], r.returncode, r.stderr))
+                return r.stdout
             res = []
             with ThreadPoolExecutor(jobs[0]) as ex:
                 for out in ex.map(one, todo):

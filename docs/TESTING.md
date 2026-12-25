@@ -204,6 +204,11 @@ recipe's state (`tools/fixtures.py make all`, or `make <path>` for one), a publi
 battery save (`tools/fetch_saves.py`), or one of the owner's captures that no recipe
 makes yet — so a state anyone can make does not read like a file only one machine has.
 
+A state of the playthrough's route (`saves/playthrough/<leg>.state`) is no declared input: most tools make the ones they
+lack (`playthrough.py` `ensure_states`). A tool that only opens one goes through `need_state` / `peek_wram`, which stops the
+run with `route state <path> does not exist: SKIP`; `regress.py` reads that line and reports a **SKIP** with the path. A state
+that is there but that `ct.exe --peek` cannot load is a FAIL, with what `ct.exe` printed.
+
 **An oracle state a tool makes belongs to the oracle that made it.** A tool that saves
 its own state (`PEEK_SAVE=… ct.exe --peek …`) makes it on every run when that is cheap
 (owwin_step_cmp, wipe_step_cmp, reload_cost_cmp, naming_cmp's boot drives: under 5 s), or

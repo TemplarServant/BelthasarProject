@@ -27,7 +27,8 @@ order, in one worker beside the batch. Checks that run the same command (argv, e
 env_rule: run_key) share one process and each is graded on its output (run_group);
 tools/regress_share.py proves when several checks can be given the same command. Checks
 whose declared inputs are missing are skipped with the missing file named (they stay in the
-suite so the needed capture stays discoverable).
+suite so the needed capture stays discoverable). A check whose tool stops because a state of the
+playthrough's route is not there is a SKIP too, read off the line the tool prints (ROUTE_SKIP).
 
 Exit status: 1 iff any check FAILed (SKIPs do not fail the suite).
 --check-inputs exits 1 if any input is missing or its sha256 disagrees with the
@@ -93,9 +94,13 @@ ORIGINS = (
     ("rom", "made from the ROM", "python tools/setup.py --rom <your ROM>"),
     ("recipe", "states made by a recipe", "python tools/fixtures.py make all"),
     ("third-party", "public battery saves", "python tools/fetch_saves.py"),
+    ("route", "states of the playthrough's route", "python tools/playthrough.py play <leg>"),
     ("private", "the owner's captures, no recipe yet (tools/private_captures.json)", None),
     ("unknown", "from none of the above", None),
 )
+# What a tool prints when it stops for want of a state of the route (tools/playthrough.py need_state). No check declares
+# those states as inputs -- most tools make the ones they lack -- so the SKIP is read off the run's own output.
+ROUTE_SKIP = re.compile(r"^route state (.+) does not exist: SKIP\r?$", re.M)
 ROM_MADE = ("Chrono_Trigger_USA_SNES.sfc", "ct_assets.dat", "ct_tables.dat")
 _origins = None
 
@@ -123,6 +128,8 @@ def input_origin(path):
         _origins = (recipe, third, private)
     recipe, third, private = _origins
     path = path.replace("\\", "/")
+    if path.startswith("saves/playthrough/"):
+        return "route"
     base = re.sub(r"\.(wram|vram|oam)$", "", path)   # a `peek` fixture's sidecars: the origin of its path
     if path in ROM_MADE or path.startswith(("src/data/", "src/xlat/")):
         return "rom"
@@ -263,6 +270,10 @@ def run_group(group):
 
 
 def grade(check, out, secs):
+    m = ROUTE_SKIP.search(out)
+    if m:
+        return {"status": "SKIP", "secs": secs, "note": "missing route state: " + m.group(1), "out": out,
+                "missing": [m.group(1)]}
     for want in check.get("expect", []):
         if want not in out:
             return {"status": "FAIL", "secs": secs,
@@ -1060,7 +1071,7 @@ def main():
     missing = {}
     for c in checks:
         if results[c["name"]]["status"] == "SKIP":
-            for p in missing_inputs(c):
+            for p in missing_inputs(c) or results[c["name"]].get("missing", []):
                 missing[p] = missing.get(p, 0) + 1
     for line in skip_advice(missing):
         print(line)
