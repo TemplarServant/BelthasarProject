@@ -129,7 +129,7 @@ uint16_t g_fieldVram[0x8000];
 int g_ringForeign;
 // The bytes of the WRAM map's page ($7E:3000-$7FFF) the port vouches for (move.c g_ctMapVouch, which bgRec reads for a
 // cell outside its layer's own map): none once another program has had the RAM.
-extern uint8_t g_ctMapVouch[0x5000];
+extern uint8_t g_ctMapVouch[FV_MAP_CELLS_BYTES];
 extern uint8_t* g_ctLzMapVouch;                          // (lz.c ct_lz_map_to_wram marks the cells it writes)
 // ...and move.c's provenance of $7E:C800-$DFFF (the column tails, CtVmBgWramMark): the same writers the port does not
 // follow -- a fight (the boot), a menu (the open), the overworld, a stage -- leave it not known; the load's packets and

@@ -27,6 +27,7 @@
 #include "wipe.h"                     // CtWipeRoutine: the window wipe C3/01E4 and its seed C3/02DD, native
 #define CTPI 3.14159265358979323846
 #include "ct_vm_priv.h"
+#include "field_ram.h"
 #include "ct_vm_objload.h"
 
 static uint32_t romU16(uint32_t off) { return (uint32_t)CtRomByte(gRomImg, gRomImgLen, (long)(off)) | ((uint32_t)CtRomByte(gRomImg, gRomImgLen, (long)(off + 1)) << 8); }
@@ -46,8 +47,8 @@ static const struct { int kind, a, b; } kPalDispatch[12] = {   // kind 0 = fixed
 
 // C0/7324-732C (and the copies at 728A / 71F2): a 16-bit compare of $1400.
 static int palShareKeyEq(Mem* m, int aX, int bX) {
-  return r8(m, 0x7E1400u + (uint32_t)aX) == r8(m, 0x7E1400u + (uint32_t)bX)
-      && r8(m, 0x7E1401u + (uint32_t)aX) == r8(m, 0x7E1401u + (uint32_t)bX);
+  return ram8(m, FV_OBJ_PAL_OFFSET + aX) == ram8(m, FV_OBJ_PAL_OFFSET + bX)
+      && ram8(m, FV_OBJ_PAL_OFFSET + 1 + aX) == ram8(m, FV_OBJ_PAL_OFFSET + 1 + bX);
 }
 
 // The 48-byte palette upload of every claim and share tail (C0/71BC / 724B / 72E3, MVN `54 7E E4`).
@@ -57,47 +58,47 @@ static int palShareKeyEq(Mem* m, int aX, int bX) {
 static void palUpload(Mem* m, int objX, int attr) {
   if (!gRomImg || gRomImgLen < 0x250000) return;                 // no ROM image -> leave as-is
   uint32_t dst = 0x2100u + (uint32_t)attr * 16u + 2u;            // 72E5-72EF
-  uint32_t src = 0x240000u + (uint32_t)(r8(m, 0x7E1400u + (uint32_t)objX)
-                                     | (r8(m, 0x7E1401u + (uint32_t)objX) << 8));
+  uint32_t src = 0x240000u + (uint32_t)(ram8(m, FV_OBJ_PAL_OFFSET + objX)
+                                     | (ram8(m, FV_OBJ_PAL_OFFSET + 1 + objX) << 8));
   if (src + 24 > (uint32_t)gRomImgLen) return;
   for (int k = 0; k < 24; k++) {
-    w8(m, 0x7E0000u + dst + (uint32_t)k, CtRomByte(gRomImg, gRomImgLen, (long)(src + (uint32_t)k)));                 // MVN #1
-    w8(m, 0x7E0000u + dst + 0x200u + (uint32_t)k, CtRomByte(gRomImg, gRomImgLen, (long)(src + (uint32_t)k)));        // MVN #2
+    setRam8(m, dst + (uint32_t)k, CtRomByte(gRomImg, gRomImgLen, (long)(src + (uint32_t)k)));                        // MVN #1
+    setRam8(m, dst + 0x200u + (uint32_t)k, CtRomByte(gRomImg, gRomImgLen, (long)(src + (uint32_t)k)));               // MVN #2
   }
 }
 
 // The claim tail, identical in all three copies (C0/71A0-71B9 / 722F-7248 / 72C7-72E0).
 static void palClaim(Mem* m, int objX, int slot) {
-  w8(m, 0x7E0B00u + (uint32_t)objX, 0x80);                       // 72CD: PREV := nil
-  w8(m, 0x7E0B01u + (uint32_t)objX, 0x80);                       // 72D0: NEXT := nil
-  w8(m, 0x7E0B80u + (uint32_t)slot, (uint8_t)objX);              // 72D7: slot owner := me
+  setRam8(m, FV_OBJ_PAL_PREV + objX, 0x80);            // 72CD: PREV := nil
+  setRam8(m, FV_OBJ_PAL_NEXT + objX, 0x80);            // 72D0: NEXT := nil
+  setRam8(m, FR_OBJPAL_SLOT_OWNER + slot, (uint8_t)objX);  // 72D7: slot owner := me
   int attr = (slot << 1) & 0x0E;                                 // 72DA-72DC
-  w8(m, 0x7E0F81u + (uint32_t)objX, (uint8_t)attr);              // 72E0
+  setRam8(m, FV_OBJ_PALETTE + objX, (uint8_t)attr);    // 72E0
   palUpload(m, objX, attr);
 }
 
 int palAllocScan(Mem* m, int objX, int lo, int end);
 // C0/7170: the gate, the dispatch, and the two passes. Returns 1 if a slot was assigned.
 int palAlloc7170(Mem* m, int obj) {
-  if (r8(m, 0x7E0154) & 0x80) return 0;                          // 7170-7172: script owns the table
-  int objX = obj * 2, cls = r8(m, 0x7E1100u + (uint32_t)objX);
+  if (ram8(m, FR_SCRIPT_REQUEST_FLAGS) & 0x80) return 0;         // 7170-7172: script owns the table
+  int objX = obj * 2, cls = ram8(m, FV_OBJ_STATE + objX);
   if (cls & 0x80) return 0;                                      // 7176-7179: class bit7
   if (cls >= 12) return 0;                                       // tripwire: the ROM would dispatch
                                                                  // through $7199; never emitted
   int kind = kPalDispatch[cls].kind, lo = kPalDispatch[cls].a, end = kPalDispatch[cls].b;
   if (kind == 0) {                                               // C0/7199: one fixed slot; no
-    int slot = lo, own = r8(m, 0x7E0B80u + (uint32_t)slot);      //   other slot is tried
+    int slot = lo, own = ram8(m, FR_OBJPAL_SLOT_OWNER + slot);  //   other slot is tried
     if (own & 0x80) { palClaim(m, objX, slot); return 1; }       // 719E BPL not taken -> claim
     if (!palShareKeyEq(m, own, objX)) return 0;                  // 71F2-71FC mismatch -> 71EB CLC/RTS
     // Note: the ROM's anomaly is kept. C0/7210 (`80 9E`) branches to C0/71B0, two bytes past `71AE LDX $C3`,
     // so X still holds the occupant's obj*2 from 720B: the ROM writes $0B80 + occupant*2 (anywhere in
     // $0B80..$0BFE) and derives the attribute from the occupant index. Do not unify the three tails.
-    w8(m, 0x7E0B00u + (uint32_t)objX, (uint8_t)own);             // 7202: my PREV := occupant
-    w8(m, 0x7E0B01u + (uint32_t)objX, 0x80);                     // 7207: my NEXT := nil
-    w8(m, 0x7E0B01u + (uint32_t)own,  (uint8_t)objX);            // 720D: occupant's NEXT := me
-    w8(m, 0x7E0B80u + (uint32_t)own,  (uint8_t)objX);            // 71B0 with X = occupant (!)
+    setRam8(m, FV_OBJ_PAL_PREV + objX, (uint8_t)own);  // 7202: my PREV := occupant
+    setRam8(m, FV_OBJ_PAL_NEXT + objX, 0x80);          // 7207: my NEXT := nil
+    setRam8(m, FV_OBJ_PAL_NEXT + own,  (uint8_t)objX);  // 720D: occupant's NEXT := me
+    setRam8(m, FR_OBJPAL_SLOT_OWNER + own,  (uint8_t)objX);  // 71B0 with X = occupant (!)
     int attr = ((own * 2) & 0x0E);                               // 71B4/71B5, from the occupant idx
-    w8(m, 0x7E0F81u + (uint32_t)objX, (uint8_t)attr);            // 71B9
+    setRam8(m, FV_OBJ_PALETTE + objX, (uint8_t)attr);  // 71B9
     palUpload(m, objX, attr);                                    // 71B7 keeps $1400[me] as source
     return 1;
   }
@@ -106,38 +107,38 @@ int palAlloc7170(Mem* m, int obj) {
 // The scan itself, C0/721C (slots 0-4) and C0/72B4 (slots 1-3): the share pass, then the claim pass.
 int palAllocScan(Mem* m, int objX, int lo, int end) {
   for (int s = lo; s < end; s++) {                               // pass 1 share (72B6 / 721E).
-    int own = r8(m, 0x7E0B80u + (uint32_t)s);                    //   Does not skip self: a re-entry
+    int own = ram8(m, FR_OBJPAL_SLOT_OWNER + s);       //   Does not skip self: a re-entry
     if (own & 0x80) continue;                                    //   self-shares, as in the ROM.
     if (!palShareKeyEq(m, own, objX)) continue;                  // 7329 BNE -> 7312 next slot
-    w8(m, 0x7E0B00u + (uint32_t)objX, (uint8_t)own);             // 7332: my PREV := old newest
-    w8(m, 0x7E0B01u + (uint32_t)objX, 0x80);                     // 7337: my NEXT := nil
-    w8(m, 0x7E0B01u + (uint32_t)own,  (uint8_t)objX);            // 733D: old newest's NEXT := me
-    w8(m, 0x7E0B80u + (uint32_t)s,    (uint8_t)objX);            // 7340 -> 72D5/72D7 (X = the SLOT)
+    setRam8(m, FV_OBJ_PAL_PREV + objX, (uint8_t)own);  // 7332: my PREV := old newest
+    setRam8(m, FV_OBJ_PAL_NEXT + objX, 0x80);          // 7337: my NEXT := nil
+    setRam8(m, FV_OBJ_PAL_NEXT + own,  (uint8_t)objX);  // 733D: old newest's NEXT := me
+    setRam8(m, FR_OBJPAL_SLOT_OWNER + s,    (uint8_t)objX);  // 7340 -> 72D5/72D7 (X = the SLOT)
     int attr = (s << 1) & 0x0E;
-    w8(m, 0x7E0F81u + (uint32_t)objX, (uint8_t)attr);
+    setRam8(m, FV_OBJ_PALETTE + objX, (uint8_t)attr);
     palUpload(m, objX, attr);
     return 1;
   }
   for (int s = lo; s < end; s++)                                 // pass 2 claim (72C0-72C5 / 7228)
-    if (r8(m, 0x7E0B80u + (uint32_t)s) & 0x80) { palClaim(m, objX, s); return 1; }
+    if (ram8(m, FR_OBJPAL_SLOT_OWNER + s) & 0x80) { palClaim(m, objX, s); return 1; }
   return 0;                                                      // 72B2 / 734A: CLC, nothing written
 }
 
 // C0/734C: the release, a doubly-linked unlink with four branches. $0F81,X is not cleared: the slot is
 // recovered from it here (7361 / 7373) and it feeds the sprite's OAM attribute (src/oam.c).
 void palRelease734C(Mem* m, int obj) {
-  if (r8(m, 0x7E0154) & 0x80) return;                            // 734C-734E: same gate as allocate
+  if (ram8(m, FR_SCRIPT_REQUEST_FLAGS) & 0x80) return;           // 734C-734E: same gate as allocate
   int objX = obj * 2;
-  int nxt = r8(m, 0x7E0B01u + (uint32_t)objX);                   // 7352
-  int prv = r8(m, 0x7E0B00u + (uint32_t)objX);                   // 7357 / 737E
-  int slot = r8(m, 0x7E0F81u + (uint32_t)objX) >> 1;             // 735E-7362 / 7370-7374: LSR
+  int nxt = ram8(m, FV_OBJ_PAL_NEXT + objX);           // 7352
+  int prv = ram8(m, FV_OBJ_PAL_PREV + objX);           // 7357 / 737E
+  int slot = ram8(m, FV_OBJ_PALETTE + objX) >> 1;      // 735E-7362 / 7370-7374: LSR
   if (nxt & 0x80) {                                              // I am the newest (7355 BPL n/t)
-    if (prv & 0x80) w8(m, 0x7E0B80u + (uint32_t)slot, 0x80);     // 7370-7377: sole owner -> free
-    else { w8(m, 0x7E0B80u + (uint32_t)slot, (uint8_t)prv);      // 7365: slot := my PREV
-           w8(m, 0x7E0B01u + (uint32_t)prv, 0x80); }             // 736B: PREV's NEXT := nil
-  } else if (prv & 0x80) w8(m, 0x7E0B00u + (uint32_t)nxt, 0x80); // 7390-7394: I was the original
-  else { w8(m, 0x7E0B00u + (uint32_t)nxt, (uint8_t)prv);         // 7385: middle unlink (the one
-         w8(m, 0x7E0B01u + (uint32_t)prv, (uint8_t)nxt); }       // 738B:  branch not oracle-measured)
+    if (prv & 0x80) setRam8(m, FR_OBJPAL_SLOT_OWNER + slot, 0x80);  // 7370-7377: sole owner -> free
+    else { setRam8(m, FR_OBJPAL_SLOT_OWNER + slot, (uint8_t)prv);  // 7365: slot := my PREV
+           setRam8(m, FV_OBJ_PAL_NEXT + prv, 0x80); }  // 736B: PREV's NEXT := nil
+  } else if (prv & 0x80) setRam8(m, FV_OBJ_PAL_PREV + nxt, 0x80);  // 7390-7394: I was the original
+  else { setRam8(m, FV_OBJ_PAL_PREV + nxt, (uint8_t)prv);  // 7385: middle unlink (the one
+         setRam8(m, FV_OBJ_PAL_NEXT + prv, (uint8_t)nxt); }  // 738B:  branch not oracle-measured)
 }
 
 // Ops 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 (C0/6240, 624B, 4867, 4876, 3C05) run move.c's CtVmObjByteFamily, the graded body
