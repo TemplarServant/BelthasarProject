@@ -36,6 +36,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   four seconds early, with nothing on the screen.
 - A character felled by poison just before a chosen command starts: the item goes back to the bag (it was lost), and a dual or
   triple technique is called off for everyone in it, as on the cartridge.
+- Magus's Black Hole pulls in every enemy it catches: from the third on they stayed where they stood.
+- Water II, and the other techniques that draw something over each target, draw it in front of the sixth target too.
 
 ### Endings
 - After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
