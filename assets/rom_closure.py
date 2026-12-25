@@ -676,6 +676,8 @@ def world_tables(rom):
     # bank C2's tables, each from its reader (a word read at the largest index: + 2)
     t('BG tilemap rebuild words (C2:0556/055C/0562, layer 0-2)', C2 + 0x0556, C2 + 0x0562 + 4 + 2)
     t('row fade steps (C2:2062, d & 3F and d < 40)', C2 + 0x2062, C2 + 0x2062 + 0x40)
+    t('leader walk poses (C2:397F, facing * 2 + the step)', C2 + 0x397F, C2 + 0x397F + 8)
+    t('leader standing poses (C2:39AA, facing)', C2 + 0x39AA, C2 + 0x39AA + 4)
     t('boarding boxes (C2:324C/3254/325C, 8 bytes)', C2 + 0x324C, C2 + 0x325C + 8)
     t('Epoch velocities (C2:4899/489B + 4 dir, dir < 4)', C2 + 0x4899, C2 + 0x489B + 12 + 2)
     t('Epoch poses (C2:48C5/48C9 + facing & 3)', C2 + 0x48C5, C2 + 0x48C9 + 3 + 2)
