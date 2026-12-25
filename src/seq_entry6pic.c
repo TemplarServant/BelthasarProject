@@ -20,25 +20,25 @@ static unsigned rw(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void ww(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
 
 // $7E:89ED -- the packets' destination: `$0303-$0305` = $7F:0200 (two 16-bit stores: $0304 = $7F00, then $0303 = $0200).
-static void dest89ED(uint8_t* w) { ww(w, 0x0304, 0x7F00); ww(w, 0x0303, 0x0200); }
+static void dest89ED(uint8_t* w) { ww(w, WR_LZ_DEST_PTR + 1, 0x7F00); ww(w, WR_LZ_DEST_PTR, 0x0200); }
 // $7E:7A68 -- the window's tables and the backdrop: `$37` = $0A00, the circle's table pointer `$0356-$0358` = $7E:E060, `$4C` = 1,
 // `$4E` = $84F6; $E0 bytes of $FF - sin / 2 (C0:F900 by 3) at $7E:E260 through WMDATA; $E0..FF at $E000, $00, FF..E1 at $E030; packet
 // $72 to VRAM $4400, $7B to $5000, $75 read through WMDATA as the backdrop map's attributes at $6000 (7 rows of 32: tiles $90 +
 // $10 a row, 16 up and 16 back), six tiles patched at $6056 / $6076; then $7F:0200, $800 bytes, from the product ($2134, B -> A).
 static void setup7A68(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
-  ww(w, 0x0037, 0x0A00);
-  ww(w, WR_CIRCLE_LINES_PTR, 0xE060); w[WR_CIRCLE_LINES_PTR + 2] = 0x7E;
-  ww(w, 0x004C, 0x0001); ww(w, 0x004E, 0x84F6);
+  ww(w, SR_SCALE_LAST_END, 0x0A00);
+  ww(w, WR_CIRCLE_LINES_PTR, SR_E6_CIRCLE_LINES); w[WR_CIRCLE_LINES_PTR + 2] = 0x7E;
+  ww(w, SR_E6_BLAST_FRAMES_LEFT, 0x0001); ww(w, SR_E6_BLAST_PTR, 0x84F6);
   uint8_t a = 0;
   for (unsigned k = 0; k < 0xE0; k++) {                               // 7A98 .. 7AAC
     uint8_t s = io ? CtRomByte(io->rom, io->romLen, 0xF900 + 3 * k) : 0;
     a = (uint8_t)(s >> 1); w[0x00F0] = a;
-    w[0xE260 + k] = (uint8_t)(0xFF - a);
+    w[SR_E6_TURN_DISTANCES + k] = (uint8_t)(0xFF - a);
   }
   w[0x00F4] = 0;                                                      // (7AAA DEC $F4 to 0)
   a = 0xE0;
-  for (unsigned k = 0; k < 0x20; k++) { w[0xE000 + k] = a; a++; }     // 7AB6
-  for (unsigned k = 0; k < 0x20; k++) { w[0xE030 + k] = a; a--; }     // 7AC6
+  for (unsigned k = 0; k < 0x20; k++) { w[SR_E6_COLDATA_UP + k] = a; a++; }   // 7AB6
+  for (unsigned k = 0; k < 0x20; k++) { w[SR_E6_COLDATA_DOWN + k] = a; a--; }   // 7AC6
   dest89ED(w);
   CtSeqPicUnpack(w, io, 0x72);
   sp->vmain = 0x80; sp->vaddr = 0x4400; w[SR_DMA_DMAP] = 0x01; w[SR_DMA_BBAD] = 0x18;
@@ -47,7 +47,7 @@ static void setup7A68(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   sp->vaddr = 0x5000; CtSeqPicDma38E7(sp, w);
   CtSeqPicUnpack(w, io, 0x75);
   sp->vaddr = 0x6000;
-  unsigned wm = 0x10200;                                              // 7B16 STX $2181 (the bank C3/0557 left: $7F)
+  unsigned wm = SR_UNPACK_BUFFER;                                     // 7B16 STX $2181 (the bank C3/0557 left: $7F)
   uint8_t f0 = 0x90;
   for (int r = 0; r < 7; r++) {
     for (int k = 0; k < 0x10; k++) { sp->p.vram[sp->vaddr & 0x7FFF] = (uint16_t)(f0 | (w[wm++ & 0x1FFFF] << 8)); sp->vaddr++; f0++; }
@@ -59,7 +59,7 @@ static void setup7A68(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   static const uint16_t at[2] = { 0x6056, 0x6076 }; static const uint8_t v0[2] = { 0xB7, 0xC7 };
   for (int k = 0; k < 2; k++) for (int i = 0; i < 3; i++) { unsigned v = at[k] + (unsigned)i; sp->p.vram[v & 0x7FFF] = (uint16_t)((sp->p.vram[v & 0x7FFF] & 0xFF00) | (uint8_t)(v0[k] + i)); }
   sp->vaddr = (uint16_t)(0x6076 + 3);
-  { long m = CtSeqPicMpy(sp); for (unsigned i = 0; i < 0x800; i++) w[0x10200 + i] = (uint8_t)m; }   // 7B7E: DMAP $80 from $2134
+  { long m = CtSeqPicMpy(sp); for (unsigned i = 0; i < 0x800; i++) w[SR_UNPACK_BUFFER + i] = (uint8_t)m; }   // 7B7E: DMAP $80 from $2134
 }
 // $7E:78DD-79A1 -- the setup's uploads before the script (the logic's FD/FFEE call sits between them: no overlap).
 void CtEntry6PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
@@ -72,19 +72,19 @@ void CtEntry6PicSetupA(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   CtSeqPicRows37A6(w);
   sp->vaddr = 0x0000; sp->vmain = 0x00;                               // 790C
   w[SR_DMA_DMAP] = 0; w[SR_DMA_BBAD] = 0x18; ww(w, SR_DMA_SOURCE, 0x2200); w[SR_DMA_SOURCE + 2] = 0x7F; ww(w, SR_DMA_SIZE, 0x2000);
-  CtSeqStagePicDma(sp, w, 0x00, 0x18, 0x12200, 0x2000);               // 792F JSL $7E:38C3, twice
-  CtSeqStagePicDma(sp, w, 0x00, 0x18, 0x12200, 0x2000);
-  w[WR_LZ_DEST_PTR + 2] = 0x7E; ww(w, 0x0303, 0x2020);
+  CtSeqStagePicDma(sp, w, 0x00, 0x18, SR_M7_MAP_ROWS, 0x2000);        // 792F JSL $7E:38C3, twice
+  CtSeqStagePicDma(sp, w, 0x00, 0x18, SR_M7_MAP_ROWS, 0x2000);
+  w[WR_LZ_DEST_PTR + 2] = 0x7E; ww(w, WR_LZ_DEST_PTR, 0x2020);
   CtSeqPicUnpack(w, io, 0x6C);                                        // 7942: the palette page
   for (unsigned i = 0; i < 0x40; i++) w[BR_CGRAM_BASE + 0x140 + i] = w[BR_CGRAM_BASE + 0xA0 + i];  // 794B MVN $7E,$7E
   ww(w, 0x00F0, 0x0020);
   CtSeqPicCopy36AA(w, io, 0x6F, 0x2180);                              // 795D
-  ww(w, 0x2000, 0x6F69);                                              // 7966
+  ww(w, BR_CGRAM_BASE, 0x6F69);                                       // 7966
   for (unsigned i = 0; i < 0x200; i++) w[BR_CGRAM_LIVE + i] = w[BR_CGRAM_BASE + i];   // 796F $38AF
   setup7A68(sp, w, io);                                               // 7976
-  w[WR_LZ_DEST_PTR + 2] = 0x7F; ww(w, 0x0303, 0x0A00);
+  w[WR_LZ_DEST_PTR + 2] = 0x7F; ww(w, WR_LZ_DEST_PTR, 0x0A00);
   CtSeqPicUnpack(w, io, 0x78);                                        // 7984: the Epoch's frames, $7F:0A00
-  CtSeqPicGen09E9(w, 0xB574, 0x0C00, 0x0200);                         // 798C: WMADD $7E:B574, X = $0C00, Y = $0200
+  CtSeqPicGen09E9(w, 0xB574, SR_SCALED_TILES, 0x0200);                // 798C: WMADD $7E:B574, X = $0C00, Y = $0200
 }
 // $7E:79D0-79F7 (D = $2100) -- TM / TS / TMW 13, COLDATA $E0, SETINI $41, W12SEL / WOBJSEL 22, BG1SC $60, BG12NBA $04.
 void CtEntry6PicSetupB(CtSeqStagePic* sp) {
@@ -97,30 +97,30 @@ void CtEntry6PicSetupB(CtSeqStagePic* sp) {
 // $7F:0A00 (C3/0307: `$1F` = 4 groups, `$25` = $21 rows, `$2B` = $400, `$29` = `$27` x 2 -- the ASL's carry into C3/0307) and
 // reformatted at $0C00 ($B574), `$21` = 1; hook $824A sends it and clears `$21`.
 void CtEntry6PicThread(uint8_t* w) {
-  if (rw(w, 0x0021)) return;                                          // 8278 LDA $21 / BNE
-  ww(w, 0x0023, 0x0A00); ww(w, 0x002D, 0x0200); ww(w, 0x002F, 0x0200);
-  unsigned a = rw(w, 0x0027); int c = (int)((a >> 15) & 1); ww(w, 0x0029, (a << 1) & 0xFFFF);
-  ww(w, 0x0025, 0x0021); ww(w, 0x001F, 0x0004); ww(w, 0x002B, 0x0400);
+  if (rw(w, SR_E6_EPOCH_READY)) return;                               // 8278 LDA $21 / BNE
+  ww(w, SR_SCALE_SOURCE, 0x0A00); ww(w, SR_SCALE_OUT_ROW, 0x0200); ww(w, SR_SCALE_OUT, 0x0200);
+  unsigned a = rw(w, SR_SCALE_ROW_STEP); int c = (int)((a >> 15) & 1); ww(w, SR_SCALE_COL_STEP, (a << 1) & 0xFFFF);
+  ww(w, SR_SCALE_ROWS, 0x0021); ww(w, SR_SCALE_GROUPS, 0x0004); ww(w, SR_SCALE_ROWS_END, 0x0400);
   CtSeqPicScale0307(w, c);
-  CtSeqPicRun09E9(w, 0x0C00, 0x0200);                                 // 82A5 JSR $B574
-  ww(w, 0x0021, 0x0001);
+  CtSeqPicRun09E9(w, SR_SCALED_TILES, 0x0200);                        // 82A5 JSR $B574
+  ww(w, SR_E6_EPOCH_READY, 0x0001);
 }
 // $7E:8042 -- $357B's pre-routine during the dive: `$0044` + 1; odd -- the tail `DEX / DEX`, page A's r7 + 1, the limit $01C0,
 // X = $FF, Y = 0; even -- `INX / INX`, the limit `$46` x 4, X = $20, Y = $200 (the table built in two halves, a frame each).
 static void pre8042(uint8_t* w, unsigned* x, unsigned* y, unsigned* wm) {
   (void)wm;
-  unsigned n = (rw(w, 0x0044) + 1) & 0xFFFF; ww(w, 0x0044, n);
-  if (n & 1) { ww(w, 0x3634, 0xCACA); ww(w, 0x0A0E, rw(w, 0x0A0E) + 1); ww(w, 0x3637, 0x01C0); *x = 0x00FF; *y = 0x0000; }
-  else { ww(w, 0x3634, 0xE8E8); ww(w, 0x3637, (rw(w, 0x0046) << 2) & 0xFFFF); *x = 0x0020; *y = 0x0200; }
+  unsigned n = (rw(w, SR_E6_DIVE_PASS) + 1) & 0xFFFF; ww(w, SR_E6_DIVE_PASS, n);
+  if (n & 1) { ww(w, SR_OVL_357B_STEP_OPS, 0xCACA); ww(w, SR_PAGE_A_REG + 2 * 7, rw(w, SR_PAGE_A_REG + 2 * 7) + 1); ww(w, SR_OVL_357B_LIMIT_OPERAND, 0x01C0); *x = 0x00FF; *y = 0x0000; }
+  else { ww(w, SR_OVL_357B_STEP_OPS, 0xE8E8); ww(w, SR_OVL_357B_LIMIT_OPERAND, (rw(w, SR_E6_SPLIT_LINE) << 2) & 0xFFFF); *x = 0x0020; *y = 0x0200; }
 }
 // $7E:801F -- after the turn: the limit $0318, Y = $68, X read through WMDATA from $7E:E260 (7A68's table; the tail $3634, which
 // $79F8 copied from $368D, reads the next one each line).
 static void pre801F(uint8_t* w, unsigned* x, unsigned* y, unsigned* wm) {
-  ww(w, 0x3637, 0x0318); *y = 0x0068;
-  *x = w[0xE260]; *wm = 0xE261;
+  ww(w, SR_OVL_357B_LIMIT_OPERAND, 0x0318); *y = 0x0068;
+  *x = w[SR_E6_TURN_DISTANCES]; *wm = SR_E6_TURN_DISTANCES + 1;
 }
 void CtEntry6Pic357B(uint8_t* w, const CtRaceIo* io) {
-  unsigned p = rw(w, 0x35FD);
+  unsigned p = rw(w, SR_OVL_357B_PRE_CALL_OPERAND);
   if (p == 0x8042) CtSeqPic357B(w, io, pre8042);
   else if (p == 0x801F) CtSeqPic357B(w, io, pre801F);
   else { static unsigned said; if (said != p) { said = p; fprintf(stderr, "entry6pic: UNDERIVED $357B pre-routine $%04X\n", p); } }
@@ -128,10 +128,10 @@ void CtEntry6Pic357B(uint8_t* w, const CtRaceIo* io) {
 // $7E:7F58 -- the HDMA tables' bytes from `$46` and page B's r1: $7C5A = $FF - `$46`, $7C44 / $7C52 / $7C36 = `$46` - $A7, $7C58 =
 // $0100 - r1 (its SBC on the carry the last one left).
 static void hook7F58(uint8_t* w) {
-  w[SR_OVL_ENTRY6_BG1_VOFS_BELOW] = (uint8_t)(0xFF - w[0x46]);
-  unsigned d = (unsigned)w[0x46] - 0xA7; int c = w[0x46] >= 0xA7;
+  w[SR_OVL_ENTRY6_BG1_VOFS_BELOW] = (uint8_t)(0xFF - w[SR_E6_SPLIT_LINE]);
+  unsigned d = (unsigned)w[SR_E6_SPLIT_LINE] - 0xA7; int c = w[SR_E6_SPLIT_LINE] >= 0xA7;
   w[SR_OVL_ENTRY6_BGMODE_HDMA_COUNT] = w[SR_OVL_ENTRY6_BG1_SCROLL_HDMA_COUNT] = w[SR_OVL_ENTRY6_CGADSUB_HDMA_COUNT] = (uint8_t)d;
-  ww(w, 0x7C58, (0x0100 - rw(w, 0x0B02) - (c ? 0 : 1)) & 0xFFFF);
+  ww(w, SR_OVL_ENTRY6_BG1_HOFS_BELOW, (0x0100 - rw(w, SR_PAGE_B_REG + 2 * 1) - (c ? 0 : 1)) & 0xFFFF);
 }
 unsigned CtEntry6PicHook(CtSeqStagePic* sp, uint8_t* w, unsigned hook) {
   if (CtSeqPicCommonHook(sp, w, hook)) return hook;
@@ -142,7 +142,7 @@ unsigned CtEntry6PicHook(CtSeqStagePic* sp, uint8_t* w, unsigned hook) {
       return hook;
     }
     case 0x824A:                                                      // the Epoch's frame: $0C00, $400 bytes, to VRAM $4000
-      if (w[0x21]) { sp->vaddr = 0x4000; sp->vmain = 0x80; CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x0C00, 0x400); w[0x21] = 0; }
+      if (w[SR_E6_EPOCH_READY]) { sp->vaddr = 0x4000; sp->vmain = 0x80; CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_SCALED_TILES, 0x400); w[SR_E6_EPOCH_READY] = 0; }
       return hook;
     case 0x7F58: hook7F58(w); return hook;
     case 0x7A35:                                                      // the dive: COLDATA $E0, TS / TMW 0, mode 1, TM $11, HDMA
@@ -173,17 +173,17 @@ static unsigned rngW(Cpu6* k, unsigned adr, int word) { return word ? rw(k->w, a
 static void rng16(Cpu6* k) {
   uint8_t* w = k->w; unsigned a = k->a;
   int nc = (int)((a >> 15) & 1); a = ((a << 1) | (unsigned)k->c) & 0xFFFF; k->c = nc;   // 02DD ROL A
-  a = adc16(k, a, rw(w, 0x0386)); ww(w, 0x0386, a);                   // ADC $0386 / STA $0386
+  a = adc16(k, a, rw(w, FR_C3_SEED)); ww(w, FR_C3_SEED, a);           // ADC $0386 / STA $0386
   a = k->x & 0xFFFF;                                                  // TXA
-  a = adc16(k, a, rw(w, 0x0386)); a = adc16(k, a, rw(w, 0x0008));
+  a = adc16(k, a, rw(w, FR_C3_SEED)); a = adc16(k, a, rw(w, SR_FRAME_COUNT));
   { unsigned v = k->dbr7e ? rngW(k, 0x2137, 1) : (0x21 | ((unsigned)CtSeqPicReg(&k->sp->p, 0x38) << 8)); k->c = a >= v; }   // CMP $2137
-  a = adc16(k, a, k->dbr7e ? rngW(k, 0x213C, 1) : w[0x0351]);         // ADC $213C
+  a = adc16(k, a, k->dbr7e ? rngW(k, 0x213C, 1) : w[SR_CURTAIN_STEP]);   // ADC $213C
   a = sbc16(k, a, k->dbr7e ? rngW(k, 0x213D, 1) : (unsigned)CtSeqPicReg(&k->sp->p, 0x3E) << 8);   // SBC $213D
-  a = adc16(k, a, rw(w, 0x0386)); a = adc16(k, a, rw(w, 0x00F0));
+  a = adc16(k, a, rw(w, FR_C3_SEED)); a = adc16(k, a, rw(w, 0x00F0));
   a ^= rw(w, 0x00F2);
   a = adc16(k, a, rw(w, 0x00F4));
   a = sbc16(k, a, k->dbr7e ? rngW(k, 0x213D, 1) : (unsigned)CtSeqPicReg(&k->sp->p, 0x3E) << 8);   // SBC $213D
-  ww(w, 0x0386, a); k->a = a;
+  ww(w, FR_C3_SEED, a); k->a = a;
 }
 unsigned CtSeqRng02DD16(CtSeqStagePic* sp, uint8_t* w, unsigned a, int* c, unsigned x) {
   static CtSeqStagePic none;                                          // (no picture: OAM's and STAT77's bytes are not known)
@@ -216,19 +216,19 @@ static uint8_t rng8w(Cpu6* k, uint8_t a) {
 // the next caller's (A = the last word's high byte : the OAM index's low nibble).
 static void draw3A97(Cpu6* k, unsigned list) {
   uint8_t* w = k->w;
-  unsigned wm = list, y = rw(w, 0x11);
+  unsigned wm = list, y = rw(w, SR_OAM_CURSOR);
   uint8_t n = w[wm++ & 0x1FFFF]; w[0x19] = n;
   unsigned hi = 0x00, lo = n;                                         // 3A9C LDA #007E (B = 0), LDA $2180
   for (;;) {
     if (--w[0x19] == 0) break;                                        // 3AA9 DEC $19 / BEQ
-    w[(0x0702 + y) & 0x1FFF] = w[wm++ & 0x1FFFF];
-    uint8_t attr = w[wm++ & 0x1FFFF]; w[0x0A] = attr; w[(0x0703 + y) & 0x1FFF] = attr & 0xEF;
+    w[(WR_OAM_SHADOW + 2 + y) & 0x1FFF] = w[wm++ & 0x1FFFF];
+    uint8_t attr = w[wm++ & 0x1FFFF]; w[0x0A] = attr; w[(WR_OAM_SHADOW + 3 + y) & 0x1FFF] = attr & 0xEF;
     uint8_t xb = w[wm++ & 0x1FFFF];
     unsigned v = (xb & 0x80) ? (0xFF00u | xb) : xb;                   // ORA #FF00 / BIT #0080 / AND #00FF
-    k->c = 0; v = adc16(k, v, rw(w, 0x15));                           // CLC / ADC $15
-    unsigned p = rw(w, 0x13) & 0x1FFF; uint8_t h = w[p];
+    k->c = 0; v = adc16(k, v, rw(w, SR_SPRITE_ORIGIN_X));             // CLC / ADC $15
+    unsigned p = rw(w, SR_OAM_HIGH_PTR) & 0x1FFF; uint8_t h = w[p];
     if (v & 0x8000) {                                                 // 3AD0 BMI: off the left edge, bit 8 set
-      w[(0x0700 + y) & 0x1FFF] = (uint8_t)v;
+      w[(WR_OAM_SHADOW + y) & 0x1FFF] = (uint8_t)v;
       if (attr & 0x10) { h = (uint8_t)((h >> 1) | 0x80); h = (uint8_t)((h >> 1) | 0x80); k->c = 1; }   // SEC / ROR / SEC / ROR
       else { h = (uint8_t)((h >> 1) | 0x80); k->c = h & 1; h >>= 1; }                               // SEC / ROR / LSR
     } else {
@@ -236,24 +236,24 @@ static void draw3A97(Cpu6* k, unsigned list) {
       if (!((v - 0x0100) & 0x8000)) {                                 // 3B39: off the right edge
         k->c = (h >> 1) & 1; w[p] = (uint8_t)(h >> 2);                // LSR / LSR
         wm++;                                                         // 3B41 LDA $2180 (the y byte)
-        w[(0x0701 + y) & 0x1FFF] = 0xE0; hi = (v >> 8) & 0xFF;        // 3B44 LDA #E0 -> 3B28
-        y = (y + 4) & 0xFFFF; lo = y & 0x0F; if (!(y & 0x0F)) w[0x13]++;
+        w[(WR_OAM_SHADOW + 1 + y) & 0x1FFF] = 0xE0; hi = (v >> 8) & 0xFF;   // 3B44 LDA #E0 -> 3B28
+        y = (y + 4) & 0xFFFF; lo = y & 0x0F; if (!(y & 0x0F)) w[SR_OAM_HIGH_PTR]++;
         continue;
       }
-      w[(0x0700 + y) & 0x1FFF] = (uint8_t)v;
+      w[(WR_OAM_SHADOW + y) & 0x1FFF] = (uint8_t)v;
       if (attr & 0x10) { h >>= 1; k->c = h & 1; h = (uint8_t)((h >> 1) | 0x80); }   // LSR / SEC / ROR
       else { k->c = (h >> 1) & 1; h >>= 2; }                                         // LSR / LSR
     }
     w[p] = h;                                                         // 3B07 STA ($13)
     uint8_t yb = w[wm++ & 0x1FFFF];
     unsigned u = (yb & 0x80) ? (0xFF00u | yb) : yb;
-    k->c = 0; u = adc16(k, u, rw(w, 0x17));                           // 3B19 CLC / ADC $17
+    k->c = 0; u = adc16(k, u, rw(w, SR_SPRITE_ORIGIN_Y));             // 3B19 CLC / ADC $17
     if (u & 0x8000) u = 0x00E0;                                       // 3B1C BMI -> LDA #00E0
     else { k->c = u >= 0x00E0; if (!((u - 0x00E0) & 0x8000)) u = 0x00E0; }   // 3B1E CMP #00E0 / BMI
-    w[(0x0701 + y) & 0x1FFF] = (uint8_t)u; hi = (u >> 8) & 0xFF;
-    y = (y + 4) & 0xFFFF; lo = y & 0x0F; if (!(y & 0x0F)) w[0x13]++;  // 3B2B INY x 4 / TYA / AND #0F / INC $13
+    w[(WR_OAM_SHADOW + 1 + y) & 0x1FFF] = (uint8_t)u; hi = (u >> 8) & 0xFF;
+    y = (y + 4) & 0xFFFF; lo = y & 0x0F; if (!(y & 0x0F)) w[SR_OAM_HIGH_PTR]++;   // 3B2B INY x 4 / TYA / AND #0F / INC $13
   }
-  ww(w, 0x11, y);                                                     // 3A92 REP #20 / STY $11
+  ww(w, SR_OAM_CURSOR, y);                                            // 3A92 REP #20 / STY $11
   k->a = (hi << 8) | lo;
   (void)k->sp;
 }
@@ -262,16 +262,16 @@ void CtSeqPicList3A97(uint8_t* w, unsigned list) { Cpu6 kk = { NULL, w, 0, 0, 0,
 // page B's r5), the lists $8109 at y - $28, $819B at $46 + ($12 + the next draw & 1), $8122 at y - $28.
 static void task7F7D(Cpu6* k) {
   uint8_t* w = k->w;
-  unsigned a = adc16(k, rw(w, 0x0B02), 0x0080); ww(w, 0x15, a); k->a = a;
+  unsigned a = adc16(k, rw(w, SR_PAGE_B_REG + 2 * 1), 0x0080); ww(w, SR_SPRITE_ORIGIN_X, a); k->a = a;
   rng16(k);
-  a = k->a & rw(w, 0x4A); k->c = 0; a = adc16(k, a, 0x00A8);
-  ww(w, 0x46, a); ww(w, 0x0B0A, a);
-  k->c = 1; a = sbc16(k, a, 0x0028); ww(w, 0x17, a);
-  draw3A97(k, 0x8109);
+  a = k->a & rw(w, SR_E6_SHAKE_MASK); k->c = 0; a = adc16(k, a, 0x00A8);
+  ww(w, SR_E6_SPLIT_LINE, a); ww(w, SR_PAGE_B_REG + 2 * 5, a);
+  k->c = 1; a = sbc16(k, a, 0x0028); ww(w, SR_SPRITE_ORIGIN_Y, a);
+  draw3A97(k, SR_OVL_ENTRY6_LIGHTNING_LIST);
   rng16(k);
-  a = k->a & 0x0001; a = adc16(k, a, rw(w, 0x46)); a = adc16(k, a, 0x0012); ww(w, 0x17, a);
+  a = k->a & 0x0001; a = adc16(k, a, rw(w, SR_E6_SPLIT_LINE)); a = adc16(k, a, 0x0012); ww(w, SR_SPRITE_ORIGIN_Y, a);
   draw3A97(k, 0x819B);
-  k->c = 1; a = sbc16(k, rw(w, 0x46), 0x0028); ww(w, 0x17, a);
+  k->c = 1; a = sbc16(k, rw(w, SR_E6_SPLIT_LINE), 0x0028); ww(w, SR_SPRITE_ORIGIN_Y, a);
   draw3A97(k, 0x8122);
 }
 // C3/0077 -- a circle into a window table (D = $0300; A's low byte the mode, from the caller): the centre (`$50`, `$52`), the
@@ -382,12 +382,12 @@ static void task7FCB(Cpu6* k) {
   k->c = 0;                                                           // 7FE6 CLC
   { unsigned t = (unsigned)w[SR_PAGE_B_REG + 4] - r6 - 1; w[SR_OVL_ENTRY6_WINDOW_HDMA] = w[SR_OVL_ENTRY6_COLOUR_WINDOW_HDMA] = (uint8_t)t; k->c = (int)(t <= 0xFF && w[SR_PAGE_B_REG + 4] >= r6 + 1); }   // SBC $0C
   { unsigned t = (unsigned)r6 << 1; k->c = (int)(t >> 8); w[SR_OVL_ENTRY6_COLOUR_WINDOW_HDMA + 3] = (uint8_t)t; w[SR_OVL_ENTRY6_WINDOW_HDMA + 3] = (uint8_t)(t | 0x80); }   // ASL / ORA #80
-  unsigned a = (rw(w, 0x0B0C) + 1) & 0xFFFF; k->c = (int)((a >> 15) & 1); a = (a << 1) & 0xFFFF;   // REP / LDA $0C / INC / ASL
+  unsigned a = (rw(w, SR_PAGE_B_REG + 2 * 6) + 1) & 0xFFFF; k->c = (int)((a >> 15) & 1); a = (a << 1) & 0xFFFF;   // REP / LDA $0C / INC / ASL
   if (!a) return;
   for (unsigned x = 0, n = a; n; n--, x += 2) {                       // 8006 .. 801C
-    unsigned v = adc16(k, w[0xE060 + x], rw(w, 0x0B02));             // LDA $E060,X / AND #00FF / ADC $02
+    unsigned v = adc16(k, w[SR_E6_CIRCLE_LINES + x], rw(w, SR_PAGE_B_REG + 2 * 1));   // LDA $E060,X / AND #00FF / ADC $02
     if (v & 0x8000) v = 0;
-    ww(w, 0xE0E0 + x, v | 0xFF00);
+    ww(w, SR_E6_WINDOW_LINES + x, v | 0xFF00);
   }
 }
 // $7E:80D3 -- a draw & 6 picks one of four tile / attr words at $80E1 (X = it), into `$F0`.
@@ -395,7 +395,7 @@ static void pick80D3(Cpu6* k) {
   uint8_t* w = k->w;
   rng16(k);
   unsigned a = k->a & 0x0006; k->x = a;
-  a = rw(w, 0x80E1 + a); ww(w, 0x00F0, a); k->a = a;
+  a = rw(w, SR_OVL_ENTRY6_LIGHTNING_WORDS + a); ww(w, 0x00F0, a); k->a = a;
 }
 // $7E:80A6 (8-bit A) -- two sprites of the lightning through WMDATA: an 8-bit draw & $18 picks four bytes at a time from $80E9
 // (X), the third + `$F0` (x); called twice ($F0 = $38, then $C0), the four sprites go to $7E:8112 on.
@@ -418,9 +418,9 @@ static unsigned spark80A6(Cpu6* k, unsigned wm) {
 static void task8079(Cpu6* k) {
   uint8_t* w = k->w;
   k->dbr7e = 1;                                                       // 8079 PHK / PLB
-  pick80D3(k); ww(w, 0x810A, k->a);
-  pick80D3(k); ww(w, 0x810E, k->a);
-  unsigned wm = 0x8112;                                               // 8089 $2181 = $8112, $2183 = $7E
+  pick80D3(k); ww(w, SR_OVL_ENTRY6_LIGHTNING_LIST + 1, k->a);
+  pick80D3(k); ww(w, SR_OVL_ENTRY6_LIGHTNING_LIST + 5, k->a);
+  unsigned wm = SR_OVL_ENTRY6_LIGHTNING_LIST + 9;                     // 8089 $2181 = $8112, $2183 = $7E
   k->a = 0x0000; k->a = 0x007E;                                       // LDA #0000 / SEP / LDA #7E
   w[0x00F0] = 0x38; k->a = 0x0038; wm = spark80A6(k, wm);
   w[0x00F0] = 0xC0; k->a = (k->a & 0xFF00) | 0xC0; spark80A6(k, wm);
@@ -430,18 +430,18 @@ static void task8079(Cpu6* k) {
 // page B's r1 / r2 through $3A97.
 static void task835B(Cpu6* k) {
   uint8_t* w = k->w;
-  unsigned c = (rw(w, 0x004C) - 1) & 0xFFFF; ww(w, 0x004C, c);       // 835F DEC $4C
+  unsigned c = (rw(w, SR_E6_BLAST_FRAMES_LEFT) - 1) & 0xFFFF; ww(w, SR_E6_BLAST_FRAMES_LEFT, c);   // 835F DEC $4C
   if (!c) {
     for (unsigned guard = 0; guard < 0x100; guard++) {
-      ww(w, 0x004E, rw(w, 0x004E) + 2);                               // 8363 INC $4E / INC $4E
-      unsigned n = w[rw(w, 0x004E)];                                  // LDA ($4E) / AND #00FF
-      if (n) { ww(w, 0x004C, n); break; }
-      ww(w, 0x004E, 0x84F6);                                          // 836E: the table again
+      ww(w, SR_E6_BLAST_PTR, rw(w, SR_E6_BLAST_PTR) + 2);             // 8363 INC $4E / INC $4E
+      unsigned n = w[rw(w, SR_E6_BLAST_PTR)];                         // LDA ($4E) / AND #00FF
+      if (n) { ww(w, SR_E6_BLAST_FRAMES_LEFT, n); break; }
+      ww(w, SR_E6_BLAST_PTR, 0x84F6);                                 // 836E: the table again
     }
-    ww(w, 0x004E, rw(w, 0x004E) + 1);                                 // 8377 INC $4E
+    ww(w, SR_E6_BLAST_PTR, rw(w, SR_E6_BLAST_PTR) + 1);               // 8377 INC $4E
   }
-  ww(w, 0x15, rw(w, 0x0B02)); ww(w, 0x17, rw(w, 0x0B04));
-  k->a = rw(w, rw(w, 0x004E));                                        // 8383 LDA ($4E)
+  ww(w, SR_SPRITE_ORIGIN_X, rw(w, SR_PAGE_B_REG + 2 * 1)); ww(w, SR_SPRITE_ORIGIN_Y, rw(w, SR_PAGE_B_REG + 2 * 2));
+  k->a = rw(w, rw(w, SR_E6_BLAST_PTR));                               // 8383 LDA ($4E)
   draw3A97(k, k->a);
 }
 // $7E:7BF2 (8-bit) -- the HDMA table's opening ($7E:7BE2..): while $7BE2 is not 2, it - 2, $7BE8 + 2, $7BEB + 1; then while

@@ -31492,8 +31492,8 @@
         },
         {
           "file": "src/seq_entry6pic.c",
-          "find": "      ww(w, 0x004E, 0x84F6);                                          // 836E: the table again",
-          "replace": "      ww(w, 0x004E, 0x84F9);",
+          "find": "      ww(w, SR_E6_BLAST_PTR, 0x84F6);                                 // 836E: the table again",
+          "replace": "      ww(w, SR_E6_BLAST_PTR, 0x84F9);",
           "why": "$835B's table starts again at $84F6"
         },
         {
