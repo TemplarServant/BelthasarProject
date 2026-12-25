@@ -198,14 +198,13 @@ int CtMenuSaveLoadPlus(const unsigned char* sram, long sramLen, int slot, unsign
 // Run by both boot-scan arms: $7F:0000-01FF, $7E:0400-04FF and $7E:2990-29AF zeroed, then 12 bytes from $C2:FCA6 to
 // $2990 and 9 from $C2:FCA9 to $0408. $2990 = 0x84 has bit 6 clear until the Battle-Mode screen sets it.
 // boot_loader.md.
-static const unsigned char CT_WIPE_FCA6[12] = { 0x84,0xA0,0x01,0x80,0x08,0x40,0x08,0x02,0x04,0x10,0x20,0x40 };
 void CtMenuNewGameWipeLight(unsigned char* wram) {
   if (!wram) return;
   memset(wram + 0x10000, 0, 0x200);                   // $7F:0000-01FF
   memset(wram + 0x0400, 0, 0x100);                    // $7E:0400-04FF
   memset(wram + 0x2990, 0, 0x20);                     // $7E:2990-29AF
-  memcpy(wram + 0x2990, CT_WIPE_FCA6, 12);            // $C2:FCA6, 12 bytes
-  memcpy(wram + 0x0408, CT_WIPE_FCA6 + 3, 9);         // $C2:FCA9 == FCA6+3, 9 bytes
+  for (int i = 0; i < 12; i++) wram[0x2990 + i] = mnuRom(0x02FCA6L + i);
+  for (int i = 0; i < 9; i++) wram[0x0408 + i] = mnuRom(0x02FCA9L + i);
 }
 
 // ---- C2/956E, the full new-game wipe ----
