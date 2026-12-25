@@ -461,9 +461,11 @@ The eleven packages, `$603F..$6211`: clock face (31 + 13 sprites), the five HRON
 "© 1995" (8), "SQUARE" (3), the clock hands (9), the copyright block (14).
 
 **By name** (2026-12-24). `CtFrameTitleFigs` (src/frame.h) lists the packages drawn into a frame's OAM, in its order: which one, the
-pen's place, its entries. `ctDrawPkg` writes it as it draws and the OAM hook `$380B` latches both. `CtTitleFigsOam` builds the
-sprites from the list and the packages alone; `Belthasar --titlefigs 2010` finds the tasks' OAM entry for entry on every frame,
-100 sprites at most (check `title-figures-are-the-title-sprites`). No drawer reads the list yet.
+pen's place, its entries. `ctDrawPkg` writes it as it draws and the OAM hook `$380B` latches both. `CtTitleFigSprites`
+(src/title_figs.c) gives the sprites from the list and the packages alone, and the drawers take the title's sprites from it, not
+from the OAM; `Belthasar --titlefigs 2010` finds the tasks' OAM entry for entry on every frame, 100 sprites at most (check
+`title-figures-are-the-title-sprites`). The credits' letters are text and still come from the OAM (`CtFrameTitle.text`). One
+evaluator draws both pictures, the ROM's and the options'; the widescreen moves the copyright because it is the copyright.
 
 ### 6.6 ⭐ `$7E:5B99` + `$7E:34AB` + `$7E:34C2` — the exit, and the fade into the demo
 

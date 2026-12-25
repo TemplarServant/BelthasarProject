@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include "obj_limits.h"
 #include "title_pic.h"
+#include "title_figs.h"
 #include "tables/title_intro.h"
 
 #define CT_M7_FIELD 1024                 // the mode-7 field is 128 tiles x 8 px on each axis
@@ -118,46 +119,45 @@ static int tiBgPixel(const CtFrameTitle* t, const TiLine* L, int x, int y, int l
   return px ? 16 * pal + px : 0;
 }
 
-// ppu_evaluateSprites: 8x8/16x16 (OBSEL = 0), name base $4000, and both hardware limits -- 32
-// sprites and 34 8x1 slivers per line (the title never reaches them: at most 20 sprites a line).
-static void tiEvalSprites(const CtFrameTitle* t, int line, uint8_t* pix, uint8_t* prio) {
-  const uint8_t* o = t->oam;
-  const uint8_t* hi = t->oam + 0x200;
+// The frame's sprites, in the OAM's order: the title's from its figures, the credits' letters from the OAM.
+static int tiSprites(const CtFrameTitle* t, CtTitleSprite s[128]) {
+  if (!t->text) return CtTitleFigSprites(&t->figs, s);
+  for (int i = 0; i < 128; i++) {
+    const uint8_t* o = t->oam + i * 4;
+    const int hi = t->oam[CT_FRAME_OAM_HIGH + (i >> 2)] >> ((i & 3) * 2);
+    const int x = o[0] | ((hi & 1) << 8);
+    s[i] = (CtTitleSprite){ (int16_t)(x > 255 ? x - 512 : x), o[1], o[2], o[3], (hi & 2) ? 16 : 8, -1 };
+  }
+  return 128;
+}
+
+// ppu_evaluateSprites over one line: 8x8/16x16 (OBSEL = 0) and both hardware limits -- 32 sprites and 34 8x1 slivers per line
+// (the title never reaches them: at most 20 sprites a line), which a mod drops (obj_limits.h). pix/prio are w1 columns wide
+// (the view's column xv at xv + x0; the ROM's own picture: 256, 0). Every sprite stays where the PPU puts it, inside the
+// view's 256 columns -- except the copyright block's, which the widescreen moves by the right side's width so that the block
+// keeps its place against the screen's right end.
+static void tiEvalSprites(const CtFrameTitle* t, const CtTitleSprite* spr, int n, int line, uint8_t* pix, uint8_t* prio, int w1, int x0) {
   uint8_t found[CT_OBJ_ALL];
   const int maxObj = CtObjLineMax(), maxSliver = CtObjSliverMax();
   int nfound = 0, ntiles = 0;
-  memset(pix, 0, 256);
-  for (int i = 0; i < 128; i++) {
-    int y = o[i * 4 + 1];
-    int size = ((hi[i >> 2] >> ((i & 3) * 2 + 1)) & 1) ? 16 : 8;
-    uint8_t row = (uint8_t)(line - y);
-    if (row < size) {
-      int x = o[i * 4] | (((hi[i >> 2] >> ((i & 3) * 2)) & 1) << 8);
-      if (x > 255) x -= 512;
-      if (x > -size) {
-        if (++nfound > maxObj) { nfound = maxObj; break; }
-        found[nfound - 1] = (uint8_t)i;
-      }
-    }
+  memset(pix, 0, (size_t)w1);
+  for (int i = 0; i < n; i++) {
+    if ((uint8_t)(line - spr[i].y) >= spr[i].size || spr[i].x <= -spr[i].size) continue;
+    if (++nfound > maxObj) { nfound = maxObj; break; }
+    found[nfound - 1] = (uint8_t)i;
   }
   for (int k = nfound; k > 0; k--) {
-    int i = found[k - 1];
-    int y = o[i * 4 + 1];
-    int size = ((hi[i >> 2] >> ((i & 3) * 2 + 1)) & 1) ? 16 : 8;
-    uint8_t row = (uint8_t)(line - y);
-    int x = o[i * 4] | (((hi[i >> 2] >> ((i & 3) * 2)) & 1) << 8);
-    if (x > 255) x -= 512;
-    if (x <= -size) continue;
-    int tile = o[i * 4 + 2];
-    int attr = o[i * 4 + 3];
-    int pal = (attr >> 1) & 7;
-    int hFlip = attr & 0x40;
+    const CtTitleSprite* s = &spr[found[k - 1]];
+    const int size = s->size, x = s->x, attr = s->attr, pal = (attr >> 1) & 7, hFlip = attr & 0x40;
+    const int edge = s->fig == CT_TITLE_FIG_COPYRIGHT;
+    const int lo = edge ? -x0 : 0, hi = edge ? w1 - x0 : 256, move = edge ? w1 - 256 - x0 : 0;
+    uint8_t row = (uint8_t)(line - s->y);
     if (attr & 0x80) row = (uint8_t)(size - 1 - row);
     for (int c = 0; c < size; c += 8) {
       if (c + x <= -8 || c + x >= 256) continue;
       if (++ntiles > maxSliver) break;
       int usedCol = hFlip ? size - 1 - c : c;
-      uint8_t used = (uint8_t)((((tile >> 4) + (row / 8)) << 4) | (((tile & 0xF) + (usedCol / 8)) & 0xF));
+      uint8_t used = (uint8_t)((((s->tile >> 4) + (row / 8)) << 4) | (((s->tile & 0xF) + (usedCol / 8)) & 0xF));
       // OBSEL: `objTileAdr1 = (val & 7) << 13` and `objTileAdr2 = objTileAdr1 + (((val & 0x18) +
       // 8) << 9)` -- $02 for the title ($4000 / $5000), $00 for the credits ($0000 / $1000).
       int adr1 = (t->obsel & 7) << 13;
@@ -168,10 +168,10 @@ static void tiEvalSprites(const CtFrameTitle* t, int line, uint8_t* pix, uint8_t
         int sh = hFlip ? px : 7 - px;
         int v = ((p1 >> sh) & 1) | (((p1 >> (8 + sh)) & 1) << 1) |
                 (((p2 >> sh) & 1) << 2) | (((p2 >> (8 + sh)) & 1) << 3);
-        int sc = c + x + px;
-        if (v > 0 && sc >= 0 && sc < 256) {
-          pix[sc] = (uint8_t)(0x80 + 16 * pal + v);
-          prio[sc] = (uint8_t)((attr & 0x30) >> 4);
+        int sc = c + x + px + move;
+        if (v > 0 && sc >= lo && sc < hi) {
+          pix[sc + x0] = (uint8_t)(0x80 + 16 * pal + v);
+          prio[sc + x0] = (uint8_t)((attr & 0x30) >> 4);
         }
       }
     }
@@ -238,9 +238,11 @@ void CtTitleIntroRender(const CtFrameTitle* t, unsigned char* fb, int w, int h) 
   int bri = t->bri & 0x0F;
   if (t->bri & 0x80) return;
   const TiLine L = tiLineOf(t);
+  CtTitleSprite spr[128];
+  const int nspr = tiSprites(t, spr);
   for (int y = 0; y < h; y++) {
     int line = y + 1;                                // the SNES renders scanlines 1..224
-    tiEvalSprites(t, line - 1, objPix, objPrio);
+    tiEvalSprites(t, spr, nspr, line - 1, objPix, objPrio, 256, 0);
     TiM7Start m7 = tiM7Starts(&L, line & 0xFF);
     unsigned char* row = fb + (size_t)y * w * 3;
     for (int x = 0; x < w; x++) {

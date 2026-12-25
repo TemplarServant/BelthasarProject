@@ -56,7 +56,7 @@ LAYERS = {
         'world', 'world_dactyl', 'world_epoch', 'world_map', 'world_vehicle', 'ct_owobj',
         'menu', 'menu_config', 'menu_equip', 'menu_form', 'menu_load', 'menu_save', 'save_repair', 'menu_shop', 'menu_tech',
         'menu_priv', 'menu_cost', 'field_cost',
-        'title_intro',
+        'title_intro', 'title_figs',
         'seq_stage', 'seq_stagelib', 'seq_stage_int', 'seq_wram', 'seq_race', 'seq_ending', 'seq_entry3', 'seq_entry4',
         'seq_entry5', 'seq_entry6', 'seq_entry7', 'seq_entry13', 'seq_gwarp',
         'vwf', 'tileanim',

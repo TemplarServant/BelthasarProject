@@ -75,6 +75,8 @@
 #include "battle_ram.h"
 #include "menu_ram.h"
 #include "world_ram.h"
+#include "title_figs.h"
+#include "obj_limits.h"
 
 // The --menucost mode.
 int fieldModeMenuCost(int argc, char** argv, int i) {
@@ -157,39 +159,98 @@ int fieldModeLoadCheck(int argc, char** argv, int i) {
   return 0;
 }
 
-// --titlefigs <frames>: the title sequence run on its own, and every frame's sprites built again from its list of figures
-// (frame.h CtFrameTitleFigs) against the OAM the ROM's tasks drew. Then each figure's frames and where it stood in the first
-// and the last of them.
+// The PPU's sprite limits (src/obj_limits.h) on the title's drawers, where the title itself never reaches them: figures put
+// down until a line has more than its 32 sprites, or more than its 34 slivers, drawn with the limits and without. A line past
+// its 32 sprites loses the later ones; past its 34 slivers, the earlier ones (the PPU fetches them last).
+static int titleLimitsPic(CtFrameTitle* p, int id, int n, int step, int y, int noLimits, int wide, unsigned char* out) {
+  const int was = g_objNoLimits;
+  p->figs.n = 0;
+  for (int k = 0, first = 0; k < n; k++) { CtTitleFigAdd(&p->figs, id, first, k * step, y); first += p->figs.e[k].count; }
+  g_objNoLimits = noLimits;
+  if (wide) CtTitleIntroRenderEx(p, NULL, 256, out, CAMW, 0, 1); else CtTitleIntroRender(p, out, CAMW, CAMH);
+  g_objNoLimits = was;
+  return CAMW * CAMH * 3;
+}
+static int titleLimits(CtFrameTitle* p) {
+  static unsigned char some[CAMW * CAMH * 3], all[sizeof some], cut[sizeof some], wide[sizeof some];
+  int bad = 0;
+  p->bri = 15; p->tm = 0x10; p->ts = 0;                   // (the sequence ends dark: the sprites alone, at full level)
+  // 1995 is 8 small sprites on one line: five are 40, and the limit leaves four. The copyright's rows are large ones.
+  const int n = titleLimitsPic(p, CT_TITLE_FIG_1995, 4, 45, 100, 1, 0, some);
+  titleLimitsPic(p, CT_TITLE_FIG_1995, 5, 45, 100, 0, 0, cut);
+  titleLimitsPic(p, CT_TITLE_FIG_1995, 5, 45, 100, 1, 0, all);
+  bad += memcmp(cut, some, n) != 0; bad += !memcmp(all, some, n);
+  titleLimitsPic(p, CT_TITLE_FIG_1995, 5, 45, 100, 0, 1, wide); bad += memcmp(wide, cut, n) != 0;
+  titleLimitsPic(p, CT_TITLE_FIG_1995, 5, 45, 100, 1, 1, wide); bad += memcmp(wide, all, n) != 0;
+  printf("titlefigs: limits: 40 sprites on a line: with them the fifth figure is %s, without them it is %s\n",
+         memcmp(cut, some, n) ? "WRONG" : "gone", memcmp(all, some, n) ? "drawn" : "GONE");
+  titleLimitsPic(p, CT_TITLE_FIG_COPYRIGHT, 3, 30, 60, 0, 0, cut);
+  titleLimitsPic(p, CT_TITLE_FIG_COPYRIGHT, 3, 30, 60, 1, 0, all);
+  int x0 = CAMW, x1 = -1, px = 0;
+  for (int i = 0; i < n; i += 3) if (memcmp(cut + i, all + i, 3)) { const int x = i / 3 % CAMW; px++; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+  bad += !px;
+  titleLimitsPic(p, CT_TITLE_FIG_COPYRIGHT, 3, 30, 60, 0, 1, wide); bad += memcmp(wide, cut, n) != 0;
+  titleLimitsPic(p, CT_TITLE_FIG_COPYRIGHT, 3, 30, 60, 1, 1, wide); bad += memcmp(wide, all, n) != 0;
+  printf("titlefigs: limits: three copyrights: %d pixels of theirs gone with the limits, columns %d..%d\n", px, x0, x1);
+  printf("titlefigs: limits: the two drawers and the option: %d wrong\n", bad);
+  // The widescreen (a mod): how far each figure stands from its place in the view's 256 columns.
+  enum { WIDE = 398, SIDE = (WIDE - CAMW) / 2 };
+  static unsigned char big[WIDE * CAMH * 3];
+  int moved[CT_TITLE_FIGS], others = 0;
+  for (int id = 0; id < CT_TITLE_FIGS; id++) {
+    titleLimitsPic(p, id, 1, 0, 100, 0, 0, all);
+    CtTitleIntroRenderEx(p, NULL, 256, big, WIDE, SIDE, 1);
+    int a = CAMW, b = WIDE;
+    for (int i = 0; i < CAMW * CAMH; i++) if ((all[i * 3] | all[i * 3 + 1] | all[i * 3 + 2]) && i % CAMW < a) a = i % CAMW;
+    for (int i = 0; i < WIDE * CAMH; i++) if ((big[i * 3] | big[i * 3 + 1] | big[i * 3 + 2]) && i % WIDE < b) b = i % WIDE;
+    moved[id] = a < CAMW && b < WIDE ? b - SIDE - a : 999;
+    if (id != CT_TITLE_FIG_COPYRIGHT) others += moved[id] != 0;
+  }
+  printf("titlefigs: widescreen, %d columns a side: the copyright moves %d, %d of the others move\n", SIDE, moved[CT_TITLE_FIG_COPYRIGHT], others);
+  return bad + others + (moved[CT_TITLE_FIG_COPYRIGHT] != SIDE);
+}
+
+// --titlefigs <frames>: the title sequence run on its own, and every frame's sprites as its drawer takes them -- from the list
+// of figures (frame.h CtFrameTitleFigs) -- against the OAM the ROM's tasks drew. Then each figure's frames, where it stood in
+// the first and the last of them, and the sprite limits.
 int fieldModeTitleFigs(int argc, char** argv, int i) {
   const int frames = i + 1 < argc ? atoi(argv[i + 1]) : CtTitleIntroFrames();
   static CtTitleIntro m;
-  static uint8_t oam[CT_FRAME_OAM_BYTES];
+  CtTitleSprite spr[128];
   struct { int first, last, n, x0, y0, x1, y1; } seen[CT_TITLE_FIGS];
-  long figs = 0, pieces = 0; int bad = 0, firstBad = -1, most = 0;
+  long figs = 0, sprites = 0; int bad = 0, firstBad = -1, most = 0;
   memset(seen, 0, sizeof seen);
   CtTitleIntroReset(&m);
   for (int f = 0; f < frames; f++) {
     CtTitleIntroTick(&m);
     const CtFrameTitleFigs* l = &m.pic.figs;
-    const int n = CtTitleFigsOam(l, oam);
-    int same = !memcmp(oam, m.pic.oam, CT_FRAME_OAM_HIGH);                   // (the entries past the last are parked in both)
-    for (int s = 0; s < n; s++)
-      if (((oam[CT_FRAME_OAM_HIGH + (s >> 2)] ^ m.pic.oam[CT_FRAME_OAM_HIGH + (s >> 2)]) >> ((s & 3) * 2)) & 3) same = 0;
-    if (!same) { bad++; if (firstBad < 0) firstBad = f; }
-    figs += l->n; pieces += n; if (n > most) most = n;
+    const int n = CtTitleFigSprites(l, spr);
+    int same = 1, at = 0;
+    for (int s = 0; s < 128; s++) {
+      const uint8_t* o = m.pic.oam + s * 4;
+      const int hi = m.pic.oam[CT_FRAME_OAM_HIGH + (s >> 2)] >> ((s & 3) * 2);
+      if (s >= n) { if (o[1] != 0xE0) same = 0; continue; }                   // (the entries past the last are parked)
+      const int x = spr[s].x & 0x1FF;
+      if (o[0] != (x & 0xFF) || (hi & 1) != x >> 8 || (hi >> 1 & 1) != (spr[s].size == 16) || o[1] != spr[s].y || o[2] != spr[s].tile ||
+          o[3] != spr[s].attr) same = 0;
+    }
+    figs += l->n; sprites += n; if (n > most) most = n;
     for (int k = 0; k < l->n; k++) {
       const CtFrameTitleFig* e = &l->e[k];
+      if (e->first != at) same = 0;
+      at += e->count;
       if (!seen[e->id].n++) { seen[e->id].first = f; seen[e->id].x0 = e->x; seen[e->id].y0 = e->y; }
       seen[e->id].last = f; seen[e->id].x1 = e->x; seen[e->id].y1 = e->y;
     }
+    if (!same) { bad++; if (firstBad < 0) firstBad = f; }
   }
   for (int k = 0; k < CT_TITLE_FIGS; k++)
     printf("titlefigs: %s: %d frames, f%d (%d,%d) .. f%d (%d,%d)\n", CtTitleFigName(k), seen[k].n, seen[k].first, seen[k].x0, seen[k].y0,
            seen[k].last, seen[k].x1, seen[k].y1);
   printf("titlefigs: %d frames, %ld figures, %ld sprites (%d in a frame at most), %d frames whose OAM is not its figures'%s", frames, figs,
-         pieces, most, bad, bad ? "" : "\n");
+         sprites, most, bad, bad ? "" : "\n");
   if (bad) printf(" (first f%d)\n", firstBad);
-  return bad != 0;
+  return (bad + titleLimits(&m.pic)) != 0;
 }
 
 // The --seqstage mode.

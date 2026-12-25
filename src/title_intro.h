@@ -42,8 +42,6 @@ typedef struct CtTitleIntro {
   uint16_t wave[64];               // $0C00 -- the offset-per-tile table BG1 ripples on
   uint16_t waveTail[64];           // (host mod, no ROM cell) the columns the table pushed off its right end, newest first:
                                    // the ripple past the 32nd column, which only the widescreen's right side shows
-  uint8_t  anchorLo, anchorHi;     // (host mod) the OAM slots [lo, hi) the copyright block drew this frame -- the widescreen
-                                   // anchors them to the screen's right end
   CtFrameTitleFigs figs;           // (no ROM cell) what the tasks have drawn into the OAM shadow so far, by name
   uint8_t  oam[0x220];             // $0700 -- the OAM shadow the tasks draw into
   uint8_t  f[10];                  // $00F0..$00F9 -- the multiply/divide scratch ($F8 is read back)
@@ -99,10 +97,6 @@ long CtTitleIntroStageSetupCycles(int stage);
 // Advance one NMI. Returns 1 while the sequence is still running -- 0 once its fade-out task has
 // walked the brightness to zero and set $7E:0000, which is the frame the stage reboots on.
 int  CtTitleIntroTick(CtTitleIntro* t);
-// The sprites a list of figures stands for, as OAM bytes, from the packages alone (entries past the last: parked, y = $E0, their
-// high bits 0). Returns how many entries it wrote.
-int  CtTitleFigsOam(const CtFrameTitleFigs* f, uint8_t oam[CT_FRAME_OAM_BYTES]);
-const char* CtTitleFigName(int id);
 int  CtTitleIntroFrames(void);          // how many frames the sequence plays before the demo
 
 #endif

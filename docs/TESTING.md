@@ -2522,10 +2522,12 @@ mismatches. It exists because the pixel checks drive no buttons: without it the 
 suppression and `$7E:34C2`'s fade have no cell-level pin at all. ⚠ It grades the DERIVATION, not the
 shipped C -- the pixel checks and `boot-natural-blank-cart`'s fade line do that.
 
-**title-figures-are-the-title-sprites** (quick, under a second; `Belthasar --titlefigs 2010`) builds every frame's sprites from
-the list of figures the tasks leave beside the OAM (src/frame.h `CtFrameTitleFigs`) and compares them with that OAM, entry for
-entry; the pinned lines also say in which frames each figure is drawn and where it stands in the first and the last. The
-`0 frames` never moves.
+**title-figures-are-the-title-sprites** (quick, under a second; `Belthasar --titlefigs 2010`) takes every frame's sprites as the
+drawer does, from the list of figures the tasks leave beside the OAM (src/frame.h `CtFrameTitleFigs`), and compares them with that
+OAM, entry for entry; the pinned lines also say in which frames each figure is drawn and where it stands in the first and the
+last. The `0 frames` never moves. The title never reaches the PPU's sprite limits, so the check puts down more figures than a line
+holds and draws them with "No sprite limits" off and on, in both drawers; and it measures that the widescreen moves the copyright
+alone.
 
 Nine mutations across the four, all KILLED: the 1-based scanline, the `$F8` carry and `C3/0D5E`'s
 size bit (the copyright block goes 8x8) on the swing; the offset-per-tile "this is BG1" bit, the

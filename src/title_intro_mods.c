@@ -4,7 +4,7 @@
 // CtTitleIntroRenderEx. The ROM's own picture is CtTitleIntroRender (title_pic.c).
 //
 // Not a translation unit of its own: title_pic.c includes this file at its end, because the mod draws with that file's
-// static compositor (TiLine, tiBgPixel, tiOPT, tiAdds, the mode-7 fetch tiM7Tile / tiM7Starts). CMake lists title_pic.c
+// static compositor (TiLine, tiSprites, tiEvalSprites, tiBgPixel, tiOPT, tiAdds, the mode-7 fetch tiM7Tile / tiM7Starts). CMake lists title_pic.c
 // alone, and its OpenMP option (CT_OMP_SRC) is the one the parallel
 // loop below needs.
 #ifndef CT_TITLE_INTRO_MODS_HOST
@@ -12,69 +12,6 @@
 #endif
 
 // ---- The host's options: wider, sharper, between two frames (title_pic.h CtTitleIntroRenderEx) ---------------------
-// tiEvalSprites for the host's wide picture: pix/prio are w1 columns wide (the view's column xv at xv + x0). Every sprite
-// stays where the PPU puts it, inside the view's 256 columns -- except the copyright block's (the latch's anchor slots),
-// which the widescreen moves by the right side's width so the block keeps its place against the screen's right end.
-static void tiEvalSpritesEx(const CtFrameTitle* t, int line, uint8_t* pix, uint8_t* prio, int w1, int x0) {
-  const uint8_t* o = t->oam;
-  const uint8_t* hi = t->oam + 0x200;
-  const int dxA = w1 - 256 - x0;
-  uint8_t found[CT_OBJ_ALL];
-  const int maxObj = CtObjLineMax(), maxSliver = CtObjSliverMax();
-  int nfound = 0, ntiles = 0;
-  memset(pix, 0, (size_t)w1);
-  for (int i = 0; i < 128; i++) {
-    int y = o[i * 4 + 1];
-    int size = ((hi[i >> 2] >> ((i & 3) * 2 + 1)) & 1) ? 16 : 8;
-    uint8_t row = (uint8_t)(line - y);
-    if (row < size) {
-      int x = o[i * 4] | (((hi[i >> 2] >> ((i & 3) * 2)) & 1) << 8);
-      if (x > 255) x -= 512;
-      if (x > -size) {
-        if (++nfound > maxObj) { nfound = maxObj; break; }
-        found[nfound - 1] = (uint8_t)i;
-      }
-    }
-  }
-  for (int k = nfound; k > 0; k--) {
-    int i = found[k - 1];
-    int y = o[i * 4 + 1];
-    int size = ((hi[i >> 2] >> ((i & 3) * 2 + 1)) & 1) ? 16 : 8;
-    uint8_t row = (uint8_t)(line - y);
-    int x = o[i * 4] | (((hi[i >> 2] >> ((i & 3) * 2)) & 1) << 8);
-    if (x > 255) x -= 512;
-    if (x <= -size) continue;
-    const int anch = i >= t->anchorLo && i < t->anchorHi;
-    const int lo = anch ? -x0 : 0, hiX = anch ? w1 - x0 : 256, sh = anch ? dxA : 0;
-    int tile = o[i * 4 + 2];
-    int attr = o[i * 4 + 3];
-    int pal = (attr >> 1) & 7;
-    int hFlip = attr & 0x40;
-    if (attr & 0x80) row = (uint8_t)(size - 1 - row);
-    for (int c = 0; c < size; c += 8) {
-      if (c + x <= -8 || c + x >= 256) continue;
-      if (++ntiles > maxSliver) break;
-      int usedCol = hFlip ? size - 1 - c : c;
-      uint8_t used = (uint8_t)((((tile >> 4) + (row / 8)) << 4) | (((tile & 0xF) + (usedCol / 8)) & 0xF));
-      int adr1 = (t->obsel & 7) << 13;
-      int base = (attr & 1) ? adr1 + (((t->obsel & 0x18) + 8) << 9) : adr1;
-      uint16_t p1 = tiVram(t, base + used * 16 + (row & 7));
-      uint16_t p2 = tiVram(t, base + used * 16 + 8 + (row & 7));
-      for (int px = 0; px < 8; px++) {
-        int shb = hFlip ? px : 7 - px;
-        int v = ((p1 >> shb) & 1) | (((p1 >> (8 + shb)) & 1) << 1) |
-                (((p2 >> shb) & 1) << 2) | (((p2 >> (8 + shb)) & 1) << 3);
-        int sc = c + x + px + sh;
-        if (v > 0 && sc >= lo && sc < hiX) {
-          pix[sc + x0] = (uint8_t)(0x80 + 16 * pal + v);
-          prio[sc + x0] = (uint8_t)((attr & 0x30) >> 4);
-        }
-      }
-    }
-    if (ntiles > maxSliver) break;
-  }
-}
-
 // tiGetPixel for the tiled modes, with the view's edges: outside the SNES's 256 columns there are no sprites and no tiled
 // layer (their maps wrap) but a slide's BG1. (Mode 7's rows are tiRowM7's.)
 static void tiOPTEx(const CtFrameTitle* t, const TiLine* L, int layer, int* lx, int* ly);
@@ -221,9 +158,11 @@ void CtTitleIntroRenderTall(const CtFrameTitle* t, const CtFrameTitleMove* prev,
   enum { TI_WMAX = 1024 };
   static uint8_t objPixL[224][TI_WMAX], objPrioL[224][TI_WMAX];
   if (w1 > TI_WMAX) return;
+  CtTitleSprite spr[128];
+  const int nspr = tiSprites(t, spr);
   for (int y = 0; y < 224; y++) {
     memset(objPrioL[y], 0, (size_t)w1);
-    tiEvalSpritesEx(t, y, objPixL[y], objPrioL[y], w1, x0);
+    tiEvalSprites(t, spr, nspr, y, objPixL[y], objPrioL[y], w1, x0);
   }
   static const uint8_t noObj[TI_WMAX] = { 0 };
   int yy;

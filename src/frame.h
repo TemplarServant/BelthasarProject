@@ -705,13 +705,13 @@ typedef struct CtFrameTitle {
   CtFrameTitleMove at;
   uint16_t bg3h;                     // $2111: where the offset table is read from
   uint16_t offs[64];                 // BG3's tilemap words: mode 2's offset per column (the logo's ripple)
-  uint8_t  oam[CT_FRAME_OAM_BYTES];
-  CtFrameTitleFigs figs;             // what those sprites are, latched with them
+  CtFrameTitleFigs figs;             // the title's sprites: its figures, latched with the OAM
+  uint8_t  text;                     // 1: the sprites are text, not figures (the credits' letters), read from the OAM
+  uint8_t  oam[CT_FRAME_OAM_BYTES];  // the OAM as the hook uploads it (the title's is what its figures give: --titlefigs)
   uint16_t cgram[256];
   uint16_t vram[CT_FRAME_VRAM_WORDS];
   // What the options (mods) read beside it:
   uint16_t offsTail[64];             // the ripple past the table's 32nd column
-  uint8_t  anchorLo, anchorHi;       // the OAM slots [lo, hi) of the copyright block, which the widescreen moves to its edge
   int16_t  slideFrom, slideEnd; uint8_t slideOn;   // BG1's slide (the logo coming in): from where to where
 } CtFrameTitle;
 
