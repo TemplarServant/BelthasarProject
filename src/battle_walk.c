@@ -21,7 +21,7 @@ enum {
   TMP_GATHER_COMBATANT    = 0x0088,   // word: the combatant (C1/1C58), doubled from C1/1CD9 on
   TMP_GATHER_CELL         = 0x008C,   // word: the cell word (C1/1CFA); on a mirrored cell, then the address of its tile (C1/1DD3)
   // the PC walk C1/2DA9
-  TMP_WALK_REAIMED        = 0x0080,   // non-zero: the re-aim turned the seat, so its pose is published (C1/2F80-2F94, 2F05)
+  TMP_WALK_REAIMED        = 0x0080,   // non-zero: the re-aim turned the seat, so its pose is published (C1/2F80-2F94, 2F05). The scan C1/2F97 zeroes it first (C1/2FB9); between the re-aim and the test a berserk's palette arm leaves its row here, Y (C1/3113)
   TMP_WALK_REAIM_SEAT     = 0x0081,   // the seat whose turn to re-aim it is (C1/2F29)
   TMP_WALK_POSE_ROW       = 0x0082,   // word: the facing's place in the pose table (C1/2E9D, 2EE1); the enemy walk adds the window's (C1/33CC)
   TMP_WALK_ROSTER_PLACE   = 0x0092,   // word: the place in the roster, 0..2 (C1/2DFF, 2F13)
@@ -131,7 +131,7 @@ static void battlePcWalk(CtBattleHost* h) {
   uint8_t* s = h->mem;
   static int wt = -1; if (wt < 0) { const char* t = getenv("CT_BATTLE_WALKTRACE"); wt = (t && *t) ? 1 : 0; }
   int first = 0;
-  s[0x84] = 0x03;                                                // C1/2DA9 LDA #03 / STA $84
+  s[0x84] = 0x03;                                                // C1/2DA9-2DAB LDA #03 / STA $84; each seat's scan stores its own, 00 or 03 by $A09B (C1/2F99-2FA4), before it reads it (C1/3056)
   for (int k = 0; k < 3; k++) if (BT_PCDEFER(h, k)) { first = k; BT_PCDEFER(h, k) = 0; break; }   // C1/2DAD-2DFA
   for (int k = 0; k < 3; k++) s[BR_GROUP_MEMBERS + k] = (uint8_t)((first + k) % 3);   // the roster $992D-$992F
   int lx[11], ly[11];                                            // the live feet (host) or the staged ones (seed)
