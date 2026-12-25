@@ -11581,7 +11581,7 @@
         },
         {
           "file": "src/battle_script.c",
-          "find": "      if (idx < 0x58) m[BR_FX_OBJ_ORDER + idx] = (uint8_t)((o & 0x3F) | (op == 0x73 ? 0x80 : 0x40));   // C1/6084-608B",
+          "find": "      m[BR_FX_OBJ_ORDER + idx] = (uint8_t)((o & 0x3F) | (op == 0x73 ? 0x80 : 0x40));   // C1/6084-608B",
           "replace": "      (void)idx;   /* MUT: no order entry */",
           "why": "op 73/74 put the object in the OAM order beside a combatant; an object with no $A3DF entry is never composed"
         },
@@ -12813,8 +12813,8 @@
         },
         {
           "file": "src/battle_script.c",
-          "find": "    battleAscSetFacing(h, c, ctBattleFaceTab[battleAtan2(lx, ly, gx, gy) & 0xFF]);",
-          "replace": "    /* MUT: no C1/51A6 facing stamp */;",
+          "find": "  if (t < 8 && c >= 0 && c < 11)\n    battleAscSetFacing(h, c, ctBattleFaceTab[battleAtan2(lx, ly, gx, gy) & 0xFF]);",
+          "replace": "  if (t < 8 && c >= 0 && c < 11)\n    /* MUT: no C1/51A6 facing stamp */;",
           "why": "Without the slide arm's $96DB store Crono faces the approach's direction for the whole spin -- no ascface lines."
         }
       ]
@@ -37815,8 +37815,8 @@
       "mutations": [
         {
           "file": "src/battle_script.c",
-          "find": "        else { h->ascMvOn[t] = 1; h->ascParkLen[t] = len; (*adv) = 0; }   // parked on the op, $A3A9 := its length",
-          "replace": "        else if (h->ascMvN[t] > 0) { h->ascMvOn[t] = 1; h->ascParkLen[t] = len; (*adv) = 0; }   // MUT: a zero count does not park",
+          "find": "        h->ascMvOn[t] = 1; h->ascParkLen[t] = len; (*adv) = 0;    // parked on the op, $A3A9 := its length",
+          "replace": "        if (h->ascMvN[t] > 0) { h->ascMvOn[t] = 1; h->ascParkLen[t] = len; (*adv) = 0; }   // MUT: a zero count does not park",
           "why": "CF/F091 -> CF/F18B: a zero-count slide sets $A19D on its first tick, so it parks one frame (Crono's `98 02 19` from his own home)"
         },
         {
@@ -60192,7 +60192,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 829 check(s) read 310 state file(s): 247 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 832 check(s) read 310 state file(s): 247 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -76378,6 +76378,138 @@
         }
       ],
       "notes": "New Game + (FF/FAED) from a save whose character numbers op D5 spoilt, played to loc 002 with no ROM file: the 128 KB of WRAM are those of the same save with the right numbers. Not repaired headless; the file is unchanged by the start and copied beside before the next write (here the erase of a save, after the console's reset). disasm/notes/save_write.md, \"Repair\"."
+    },
+    {
+      "name": "battle-sim-black-hole-slides-every-victim-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "@030:10",
+        "party=6",
+        "drive=tech:6",
+        "mon=1D0C:11,1D23:11,A33B:3",
+        "from=1000",
+        "frames=1700",
+        "vram=1"
+      ],
+      "env": {},
+      "expect": [
+        "sim f030_10 [45 Jinn Bottle 23 Octoblush 23 Octoblush 23 Octoblush]: wram same values in the same order on both sides",
+        "sim f030_10 [45 Jinn Bottle 23 Octoblush 23 Octoblush 23 Octoblush]: port frame - cartridge frame per change: +0 x60",
+        "sim f030_10 [45 Jinn Bottle 23 Octoblush 23 Octoblush 23 Octoblush]: picture 700 frames exact at lags +1:345 +2:355; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*: wram ",
+        "^sim .*: port frame - cartridge frame per change",
+        "^sim .*: picture "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "Black Hole (tech 37) on scene 030's four enemies, a staged fight: all four feet slide to the point, on the cartridge's frames and in its pictures",
+      "notes": "C1/5024-503F: op 12 on track 4 arms the mover of every combatant of the $A018 list (C1/5135), mode 0 of CF/EFAF. The port moved the list's first alone: the third and fourth enemies stood still from f1481 to f1561. $A33B-$A33D are the three's `$A337`: up at the arm (f1480), down with the action's wipe (CC/F0A6, f1633). disasm/notes/battle_enemy_anim_script.md, 'op 12 on track 4'.",
+      "mutations": [
+        {
+          "file": "src/battle_script.c",
+          "find": "  int cs[11], nc = battleAscCmbs(h, 4, cs);\n  for (int i = 0; i < nc; i++) {\n    int c = cs[i], x2",
+          "replace": "  int cs[11], nc = battleAscCmbs(h, 4, cs); if (nc > 1) nc = 1;   /* MUT */\n  for (int i = 0; i < nc; i++) {\n    int c = cs[i], x2",
+          "why": "only the first of the list slides"
+        },
+        {
+          "file": "src/battle.c",
+          "find": "  memset(h->mem + BR_MOVER_LIVE, 0, 0x72);                          // CC/F0A6-F0AD",
+          "replace": "  /* MUT: the movers' arrays are kept */                            // CC/F0A6-F0AD",
+          "why": "the movers' flags outlive the action"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-water-ii-sixth-victims-sprite-order-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "2E/03/8/36,2E/04/8/38,2E/05/5/40,2E/06/11/40,2E/07/5/43,2E/08/11/43",
+        "party=4",
+        "drive=tech:5",
+        "mon=A3DF:88,AB4F:8",
+        "frames=1400",
+        "vram=1"
+      ],
+      "env": {},
+      "expect": [
+        "sim p2E.3.8.36_2E.4.8.38_2E.5.5.40_2E.6.11.40_2E.7.5.43_2E.8.11.43 [2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent]: wram same values in the same order on both sides",
+        "sim p2E.3.8.36_2E.4.8.38_2E.5.5.40_2E.6.11.40_2E.7.5.43_2E.8.11.43 [2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent]: port frame - cartridge frame per change: +0 x41",
+        "sim p2E.3.8.36_2E.4.8.38_2E.5.5.40_2E.6.11.40_2E.7.5.43_2E.8.11.43 [2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent 2E Decedent]: picture 1123 frames exact at lags +1:591 +2:532; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*: wram ",
+        "^sim .*: port frame - cartridge frame per change",
+        "^sim .*: picture "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "Water II (tech 26) on six enemies, a staged fight: the sixth victim's object goes into the order matrix, as on the cartridge",
+      "notes": "C1/6059-608B: ops 73 / 74 read $A014,X for any role; role 08 is the sixth victim ($A01C). The port knew the first five. disasm/notes/silent_gaps.md sec. 4.",
+      "mutations": [
+        {
+          "file": "src/battle_script.c",
+          "find": "x = battleAscRoleOf(h, a1);     // C1/6063-606A",
+          "replace": "x = (a1 < 8) ? battleAscRoleOf(h, a1) : -1;     // C1/6063-606A",
+          "why": "the sixth victim's role is not read"
+        }
+      ]
+    },
+    {
+      "name": "battle-sim-tech-5d-order-of-a-role-nobody-fills-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "@081:20",
+        "drive=combo:5D",
+        "mon=A3DF:88",
+        "frames=1500",
+        "vram=1"
+      ],
+      "env": {},
+      "expect": [
+        "sim f081_20 [1E Nagaette 1E Nagaette 1E Nagaette 1E Nagaette 1E Nagaette]: wram same values in the same order on both sides",
+        "sim f081_20 [1E Nagaette 1E Nagaette 1E Nagaette 1E Nagaette 1E Nagaette]: port frame - cartridge frame per change: +0 x35",
+        "sim f081_20 [1E Nagaette 1E Nagaette 1E Nagaette 1E Nagaette 1E Nagaette]: picture 1227 frames exact at lags +1:704 +2:523; 0 with no exact match"
+      ],
+      "pin": [
+        "^sim .*: wram ",
+        "^sim .*: port frame - cartridge frame per change",
+        "^sim .*: picture "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/gato_wait.state",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "note_pass": "the dual tech 5D on five enemies, a staged fight: its track 13 names role 08, which nobody fills, and the matrix takes object 5's byte where the ROM's 8-bit sum puts it",
+      "notes": "C1/607E-6083: `CLC / LDA $AF / ADC $80 / TAX` is 8-bit with B = 0, so role FF lands on object * 11 - 1. The port skipped the store.",
+      "mutations": [
+        {
+          "file": "src/battle_script.c",
+          "find": "      int idx = (o * 11 + x) & 0xFF; ",
+          "replace": "      int idx = (x == 0xFF) ? 0x57 : (o * 11 + x) & 0xFF;   /* MUT */ ",
+          "why": "a role nobody fills goes elsewhere"
+        }
+      ]
     }
   ],
   "excluded": [

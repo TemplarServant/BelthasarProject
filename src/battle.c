@@ -2182,6 +2182,7 @@ void CtBattlePcLadderWipe(CtBattleHost* h) {
   memset(h->mem + 0xA240, 0, 0x40);                                 // CC/F074-F07B: the effect objects' points and offsets
   memset(h->mem + 0xA124, 0, 0x84);                                 // CC/F07D-F084 (the blink counters $A17C/$A187 among them)
   memset(h->mem + 0xA1A8, 0, 0x40);                                 // CC/F09D-F0A4: the effect objects' animation state
+  memset(h->mem + BR_MOVER_LIVE, 0, 0x72);                          // CC/F0A6-F0AD `STZ $A337,X`: the movers' $A337-$A3A8
   memset(h->mem + 0xA3B9, 0, 8);                                    // CC/F0AF-F0B5: the palette cycles
   memset(h->mem + 0xA3DF, 0, 0x58);                                 // CC/F0C4-F0CB: the before/after matrix
   memset(h->mem + 0xA437, 0xFF, 8);                                 // CC/F0CD-F0D6: no object follows anything
