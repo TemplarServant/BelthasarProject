@@ -106,7 +106,7 @@
       ],
       "timeout_s": 1800,
       "note_pass": "every mutation of the suite that edits a C file compiles, so --mutate runs a mutant and not a build error",
-      "notes": "2026-12-25: 22 of 3,503 mutations no longer compiled (sc->mode, sc->fy, a static that moved to another file, a cut that left half a comment), so what they claimed to prove had not been proved since. Most were broken by a change to the code that never touched the check, so the CI sweeps them all on every pull request, in a job of its own; the ROM among the inputs is not read, it keeps the CI's build jobs from running the sweep again. Red: tools/mutation_compile.py names the mutation and the compiler's first error; write it again so that it does what its why says. NOT CHECKED lines name the faults this system cannot compile.",
+      "notes": "2026-12-25: 22 of 3,503 mutations no longer compiled (sc->mode, sc->fy, a static that moved to another file, a cut that left half a comment), so what they claimed to prove had not been proved since. Most were broken by a change to the code that never touched the check, so the CI sweeps them all on every pull request, in a job of its own; the ROM among the inputs is not read, it keeps the CI's build jobs from running the sweep again. Red: tools/mutation_compile.py names the mutation and the compiler's first error; write it again so that it does what its why says. A file that does not compile unedited is UNPROVEN, a failure; NOT CHECKED lines name the faults of another system.",
       "mutations": [
         {
           "edits": [
@@ -26115,8 +26115,8 @@
         },
         {
           "file": "src/ct_vm.c",
-          "find": "    int tx = (r8(m, X + MR_FIELD_OBJ_X + 1) << 1) & 0xFF;       // B155-B158",
-          "replace": "    int tx = (r8(m, X + MR_FIELD_OBJ_X + 1) == 0xFF ? 0 : r8(m, X + MR_FIELD_OBJ_X + 1) << 1) & 0xFF;   /* MUT: an unplaced object at tile 0, as the host float had it */",
+          "find": "    int tx = (r8(m, X + MR_FIELD_OBJ_X + 1) << 1) & 0xFF;       // B155-B158\n    int ty = (r8(m, X + MR_FIELD_OBJ_Y + 1) << 1) & 0xFF;       // B161-B164",
+          "replace": "    int tx = (r8(m, X + MR_FIELD_OBJ_X + 1) == 0xFF ? 0 : r8(m, X + MR_FIELD_OBJ_X + 1) << 1) & 0xFF;   /* MUT: an unplaced object at tile 0, as the host float had it */\n    int ty = (r8(m, X + MR_FIELD_OBJ_Y + 1) == 0xFF ? 0 : r8(m, X + MR_FIELD_OBJ_Y + 1) << 1) & 0xFF;",
           "why": "the sweep takes an unplaced object's tile as 0, as the host float the port kept beside $1801,X did (the float is gone since #454): the unplaced obj21 (fill $FF) is admitted, claims slot 2 at the load, and the demo's sparkles fall back to attribute 0"
         }
       ],
@@ -71697,7 +71697,7 @@
         {
           "file": "src/field_worldloop.c",
           "find": "else if ((fm->owEnterReq || g_owLead.enterReq) && !fm->owVehicleModule && !fm->owEventModule && fm->wd.entryLatch != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)",
-          "replace": "else if (((fm->owEnterReq || g_owLead.enterReq) || (CtJoypadNewWord(fm->s7, CtJoypadPort(fm->padSerial)) & CT_PAD_CONFIRM)) && !fm->owVehicleModule   /* MUT */ && !fm->owEventModule && fm->wd.entryLatch != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)",
+          "replace": "else if (((fm->owEnterReq || g_owLead.enterReq) || (fm->s7[MR_PAD_NEW] & 0x80)) && !fm->owVehicleModule   /* MUT */ && !fm->owEventModule && fm->wd.entryLatch != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)",
           "why": "the phase-blind edge arm back: the entrance on the step's arrival frame, the fade a picture early"
         }
       ],

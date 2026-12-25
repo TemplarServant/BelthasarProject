@@ -11,12 +11,12 @@ check runs. A call to a function that does not exist is an error too: the link w
 checks. A change to the CODE breaks a fault as easily as one to the fault, so the CI runs the whole sweep on every pull
 request (.github/workflows/ci.yml, a job of its own). Prints
 
-    mutation-compile: <n> planted fault(s) in C: <c> compile, <r> refused, <s> stale, <u> not checked
-    mutation-compile: OK              (or one REFUSED / STALE line a fault, and "mutation-compile: FAIL")
+    mutation-compile: <n> planted fault(s) in C: <c> compile, <r> refused, <s> stale, <b> unproven, <u> not checked
+    mutation-compile: OK              (or one REFUSED / STALE / UNPROVEN line a fault, and "mutation-compile: FAIL")
 
-"Not checked" is a fault in a file that does not compile here unedited (a library or a system this machine lacks), or in
-code another system builds (its "os"): it is named, one NOT CHECKED line each, and is never counted among those that
-compile.
+"Unproven" is a fault in a file that does not compile here unedited, or that no source includes: nothing was learned about
+it, so the run fails. "Not checked" is a fault in code another system builds (its "os"): named, never counted among those
+that compile, and no failure. A NAME that is no check, and a run that compiled no fault at all, fail too.
 """
 import json
 import os
@@ -106,9 +106,9 @@ def main():
                 if m.get('os', os.name) != os.name:
                     return name, k, 'unchecked', 'code built where os.name is "%s"' % m['os']
                 if None in us:
-                    return name, k, 'unchecked', 'no source includes ' + ', '.join(f for f in files if not units[f])
+                    return name, k, 'unproven', 'no source includes ' + ', '.join(f for f in files if not units[f])
                 if any(bare[u] for u in us):
-                    return name, k, 'unchecked', next(u + ' does not compile here: ' + bare[u] for u in sorted(us) if bare[u])
+                    return name, k, 'unproven', next(u + ' does not compile here: ' + bare[u] for u in sorted(us) if bare[u])
                 lab = labs.get()
                 try:
                     stale, originals, resolved = regress._resolve_mutation(lab, m)
@@ -126,13 +126,18 @@ def main():
             res = list(ex.map(one, todo))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    n = {w: sum(1 for r in res if r[2] == w) for w in ('compile', 'refused', 'stale', 'unchecked')}
-    print('mutation-compile: %d planted fault(s) in C: %d compile, %d refused, %d stale, %d not checked'
-          % (len(res), n['compile'], n['refused'], n['stale'], n['unchecked']))
+    n = {w: sum(1 for r in res if r[2] == w) for w in ('compile', 'refused', 'stale', 'unproven', 'unchecked')}
+    print('mutation-compile: %d planted fault(s) in C: %d compile, %d refused, %d stale, %d unproven, %d not checked'
+          % (len(res), n['compile'], n['refused'], n['stale'], n['unproven'], n['unchecked']))
     for name, k, what, text in res:
         if what != 'compile':
             print('mutation-compile: %s %s@%d: %s' % ('NOT CHECKED' if what == 'unchecked' else what.upper(), name, k, text))
-    bad = n['refused'] + n['stale']
+    unknown = sorted(set(args) - {c['name'] for c in data['checks']})
+    for a in unknown:
+        print('mutation-compile: no check is named ' + a)
+    if not n['compile']:
+        print('mutation-compile: no fault was compiled')
+    bad = unknown or n['refused'] + n['stale'] + n['unproven'] or not n['compile']
     print('mutation-compile: ' + ('FAIL' if bad else 'OK'))
     return 1 if bad else 0
 

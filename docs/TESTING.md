@@ -2631,8 +2631,9 @@ is listed as NOT HERE and counts neither way.
 mutant the compiler refuses is a BUILD FAILED, which proves nothing, and nobody sees it until that check is mutated again:
 the first sweep found 22 of 3,503, most of them broken by a change to the code (a field that moved to WRAM, a function
 that moved to another file), not to the check. The tool applies each one that edits a `.c` or a `.h` and only compiles the
-file it edits, with the oracle's definitions too where the file has any. It names what it could not check (NOT CHECKED: a
-file this system does not compile, a fault with another system's `"os"`) and never counts it as good. It needs gcc or
+file it edits, with the oracle's definitions too where the file has any. A file that does not compile unedited leaves its
+faults UNPROVEN, and the run fails; so do a NAME that is no check and a run that compiled nothing. A fault with another
+system's `"os"` is NOT CHECKED: named, never counted as good, no failure. It needs gcc or
 clang: without either the check SKIPs (`needs_tool`). The CI runs the whole sweep on Linux in a job of its own on every
 pull request, whatever it changed; the check declares the ROM, which it does not read, so that the CI's build jobs leave
 it to that one. Red: write the fault again so that it still does what its `why` says. If it then compiles and SURVIVES,

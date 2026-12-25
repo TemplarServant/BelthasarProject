@@ -4,12 +4,16 @@
 Run with python3 -m unittest discover -s tests. Reads no source of the game and no ROM.
 """
 
+import contextlib
+import io
+import json
 import os
 from pathlib import Path
 import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import mutation_compile  # noqa: E402
@@ -45,6 +49,25 @@ class Verdict(unittest.TestCase):
         self.assertEqual(mutation_compile.includer(self.tree, "inner.h"), "src/a.c")
         self.assertEqual(mutation_compile.includer(self.tree, "tail.c"), "src/a.c")
         self.assertIsNone(mutation_compile.includer(self.tree, "nobody.h"))
+
+
+    @unittest.skipUnless(CC, "no gcc or clang")
+    def test_nothing_proved_is_a_failure(self):
+        fault = {"file": "src/a.c", "find": "return 0;", "replace": "return 1;"}
+        cases = (("int f(void) { return 0; }\n", {}, [], 0),                         # it compiles
+                 ("int f(void) { return 0; }\n", {}, ["nobody"], 1),                 # no check has that name
+                 ("int f(void) { return 0; } broken\n", {}, [], 1),                  # the file never compiled
+                 ("int f(void) { return 0; }\n", {"os": "none"}, [], 1))             # the only fault is another system's
+        os.makedirs(os.path.join(self.tree, "tools"))
+        for text, extra, names, want in cases:
+            with self.subTest(text=text, extra=extra, names=names):
+                self.write("a.c", text)
+                Path(self.tree, "tools", "regress_checks.json").write_text(
+                    json.dumps({"checks": [{"name": "c", "mutations": [dict(fault, **extra)]}]}), encoding="utf-8")
+                with mock.patch.object(mutation_compile, "ROOT", self.tree), \
+                     mock.patch.object(mutation_compile.obj_identity, "sdl_flags", lambda: []), \
+                     mock.patch.object(sys, "argv", ["x", "--jobs", "1"] + names), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(mutation_compile.main(), want)
 
 
 class NeedsTool(unittest.TestCase):
