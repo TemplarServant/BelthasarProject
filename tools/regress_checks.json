@@ -2191,7 +2191,7 @@
         {
           "file": "src/ct_vm_frame.c",
           "find": "  } else if (st == 1 || st == 8) {                            // 1FB4 (JSR C0/20B2: the line buffer is the host's)",
-          "replace": "  } else if (st == 1 || st == 8) { w8(m, 0x7E0129, 4); /* MUT */ } else if (st == 1 || st == 8) {  // 1FB4",
+          "replace": "  } else if (st == 1 || st == 8) { setRam8(m, MR_FIELD_TEXTBOX_STATE, 4); /* MUT */ } else if (st == 1 || st == 8) {  // 1FB4",
           "why": "States 2 and 3 skipped: the window's resolve and ramp come two frames early. C0/1FB4 -> 1FC0 walk $0129 one state per frame (1 at f3, 2/3/4/5 at f4-f7, $0126 at f8)."
         },
         {
@@ -2214,8 +2214,8 @@
         },
         {
           "file": "src/ct_vm_frame.c",
-          "find": "      if (open) w8(m, 0x7E0129, 6);                           // 2045",
-          "replace": "      if (open) w8(m, 0x7E0129, 7);  /* MUT */",
+          "find": "      if (open) setRam8(m, MR_FIELD_TEXTBOX_STATE, 6);        // 2045",
+          "replace": "      if (open) setRam8(m, MR_FIELD_TEXTBOX_STATE, 7);  /* MUT */",
           "why": "The ramp's end going straight to the wait state: no typewriter, the box accepts the next press 55 frames early and the cycle count doubles."
         }
       ],
@@ -25370,13 +25370,13 @@
       "mutations": [
         {
           "file": "src/ct_vm_frame.c",
-          "find": "      if (r8(m, 0x7E0215) == 0) {                               // 2024/2027: the last page\n        w8(m, 0x7E0163, (uint8_t)r8(m, 0x7E0164));              // 2029-202B\n        w8(m, 0x7E0162, 2);                                     // 202D-202F\n      }",
+          "find": "      if (ram8(m, BR_MSG_ENGINE_ANSWER) == 0) {                 // 2024/2027: the last page\n        setRam8(m, FR_DECISION_CURSOR_LINE, (uint8_t)ram8(m, FR_DECISION_FIRST_LINE));  // 2029-202B\n        setRam8(m, FR_DECISION_STATE, 2);                       // 202D-202F\n      }",
           "replace": "      (void)0;   /* MUT: state 7 never arms the cursor ($0162 stays 1) */",
           "why": "C0/2029-202F is the only place the cursor goes LIVE: `LDA $64 / STA $63 / LDA #02 / STA $62`. Without it $0162 never leaves 1, the A press is never taken as the CONFIRM (C0/1AF9 only fires on $0162 == 2), state 7 never sees the 3 that closes the box (C0/20A0 -> 2058), and the conversation stalls on its first decision -- no COMPLETE, no second box."
         },
         {
           "file": "src/ct_vm_frame.c",
-          "find": "      w8(m, 0x7E0215, 0x04);",
+          "find": "      setRam8(m, BR_MSG_ENGINE_ANSWER, 0x04);",
           "replace": "      /* MUT: $0215 not seeded with the window -- the box inherits the previous one's */",
           "why": "C0/1FCD seeds $0215 when it creates the window: MEASURED on the oracle, box 0x2B opens at f212 with the previous box's 00 still in the byte and it becomes 04 at f217, the frame the window appears. Without the seed a box carries the PREVIOUS box's value through its whole ramp, and an inherited 00 means 'the string is finished' -- so any path that reaches state 7 without passing our reveal (a WRAM seed, an F5 restore, a re-entry) arms a multi-page decision's cursor on page 0: the first press confirms and the prompt page is never shown."
         }

@@ -45,6 +45,8 @@
 > (`FR_IRIS_RADIUS`). The `ct_vm*.c` files read a named byte with `ram8` / `ram16` and write it with
 > `setRam8` / `setRam16`; `WRAM_AT(name)` is its 24-bit address, where one is kept or added to. The six left are the
 > `D = $0300` base the circle's and the quad's routines share.
+> `src/ct_vm_frame.c` the same day (94 -> 1): three new names (`FR_TEXT_PAUSE_COUNT`, `FR_BG2_WAVE_ON`,
+> `FR_CIRCLE_WARP_FRAMES`); `$0133` keeps its number, a byte C0/1FF0 clears and no reader found.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a
