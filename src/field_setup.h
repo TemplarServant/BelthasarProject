@@ -5,6 +5,8 @@
 #ifndef CT_FIELD_SETUP_H
 #define CT_FIELD_SETUP_H
 
+#include "field_vm.h"   // (FV_MAP_CELLS_BYTES)
+
 void fieldStateInit(FieldMain* fm);
 void fieldPowerOnAudio(FieldMain* fm);
 void fieldWorldCaptureStart(FieldMain* fm);
@@ -12,6 +14,7 @@ int fieldModeWalkTest(FieldMain* fm);
 void fieldAudioOpen(FieldMain* fm);
 int fieldWindowOpen(FieldMain* fm);
 int fieldModeOwBoatShot(FieldMain* fm);
+int fieldModeOwEdgeTest(FieldMain* fm);
 int fieldModeOwRideTest(FieldMain* fm);
 void fieldFreshEntry(FieldMain* fm);
 void fieldSeedFromLoadWram(FieldMain* fm);
@@ -39,7 +42,7 @@ extern uint8_t* g_titleMail;
 extern int g_sramForceFresh;
 extern int g_presentFrame0;                   // the first present's number
 extern int g_noPace;                          // CT_NOPACE: no 60fps governor / vsync (headless drives)
-extern uint8_t g_ctMapVouch[0x5000];          // (move.c's)
+extern uint8_t g_ctMapVouch[FV_MAP_CELLS_BYTES];   // (move.c's)
 void CtVmBgWramMark(int lo, int hi, int known);
 void fieldMSaveClear(void);
 void titleSoundWait(void* ctx);

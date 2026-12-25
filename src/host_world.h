@@ -88,26 +88,21 @@ typedef struct {
 extern int g_owObjFromCapture;
 extern int g_owCaptureStart;
 extern int g_owNoMarker;
-extern int g_owPlacardDx, g_owPlacardDy, g_owPlacardN, g_owPlacardName[8];
-extern int g_owWide;
 extern uint8_t g_owZpShow[0x100];
 // The overworld's palette part (frame.h CtFramePalette): World.cgw, word for word and as RGB888, filled wherever cgw is
 // written (worldPalRefresh: the NMI's upload C2/01A6, the loader's DMA, a capture's seed). The picture's only colours.
 extern CtFramePalette g_owFramePalette;
-// The overworld's line records (frame.h CtFrameLines): the registers the NMI pushed and the HDMA tables' words line by
-// line, filled once a frame after the world's pass (owFrameLinesFill) and read by every reader of the picture.
-extern CtFrameLines g_owFrameLines;
-// The overworld's sprite part (frame.h CtFrameWorldObjs), filled once a frame before the first compose.
-extern CtFrameWorldObjs g_owFrameObjs;
+// The overworld's frame (frame.h CtFrameWorld), and what its filler is told of the frame besides the world itself.
+typedef struct OwFrameAsk {
+  int kind;            // the screen the world's sub-programs are in (CT_WORLD_*)
+  int scripted;        // none of them runs: a script's mode 7 is the world map's screen
+  int level;
+  int W, H;            // the picture asked for (the mods; 256 x 224 without them)
+  int ext;             // the scene adjustments' geography past a map's edge (a mod)
+} OwFrameAsk;
+extern CtFrameWorld g_owFrame;
+void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, const OwFrameAsk* ask);
 void owLeadPoseFrame(World* w);
-void owFrameObjsFill(CtFrameWorldObjs* fo, const World* w, const CtFramePalette* fp);
-void owFrameLinesFill(CtFrameLines* fl, const World* w);
-// The overworld's map part (frame.h CtFrameWorldMap), filled once a frame before the first compose, and the mode-7
-// screens' (CtFrameWorldM7), filled on the frames that show one.
-extern CtFrameWorldMap g_owFrameMap;
-extern CtFrameWorldM7 g_owFrameM7;
-void owFrameMapFill(CtFrameWorldMap* mp, const World* w);
-void owFrameM7Fill(CtFrameWorldM7* m7, const World* w, int gauge, const CtFramePalette* fp);
 extern int g_owZpHave;
 extern int g_owExitPosted;
 extern long g_owExitWall;

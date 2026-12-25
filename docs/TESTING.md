@@ -3634,6 +3634,14 @@ platform while a developer's tree, which has the real files, never notices (5ebf
 FAIL is fixed by `python tools/gen/shapes.py make` and committing `tools/gen/shapes/`, never by re-pinning. It SKIPs in a
 tree with no generated files.
 
+### setup-screen-says-the-data-is-another-versions (`python tools/setup_old_data_cmp.py`)
+
+The setup screen on data folders the check makes itself, at the window's smallest size, with a stand-in for the setup: another
+version's data (with and without the ROM) gives the reason and says that the save is not touched; no data, a container cut short,
+a file that is none, and data a failed setup had already made new give none. It opens the screen by CT_LAUNCHER_SHOT, so it does
+not grade that the screen opens by itself. Its lines are words, not measures: a re-pin is right only when the screen's pages change.
+docs/ROM.md, "The player's start".
+
 ### battle-message-window-typed-boxes-sequence-vs-cartridge / battle-message-window-reward-line-sequence-vs-cartridge (`python tools/battle_msg_window_cmp.py typed-boxes | reward-line-comes-and-goes`)
 
 How the battle's message window comes and goes, frame by frame (disasm/notes/battle_message_window.md sec. 6): the
