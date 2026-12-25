@@ -10531,16 +10531,23 @@
         "charbase: wipe (port f291, cartridge f340) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
         "charbase: shell (port f420, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
         "charbase: bypass (CT_NAMEAS, port f420, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
-        "charbase: seed (scene 2 loaded directly, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT"
+        "charbase: seed (scene 2 loaded directly, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
+        "charbase: gold (FF FF FF before the wipe) = 3/3 bytes vs the cartridge -> BYTE-EXACT"
       ],
       "pin": [
         "^charbase: "
       ],
       "tier": "quick",
       "timeout_s": 180,
-      "note_pass": "2026-12-14: the sheets $2600-287F, 640/640 bytes in all four cases.",
+      "note_pass": "2026-12-14: the sheets $2600-287F, 640/640 bytes in all four cases; 2026-12-25: the gold the same wipe clears, 3/3.",
       "notes": "ROADMAP D7 (#41): ct_charbase.h is ROM $CC:0000 as the ROM has it (tools/gen/ct_charbase.py, no oracle run), the derived block +0x36..+0x40 at 0xFF for chars 0-6. The cartridge from power-on on a blank cart (attract_boot, the title's B at f239): C2/956E's wipe at f21 and at C2/8000's short circuit f322 (C2/8048) leaves the block at 0xFF; the ATB/naming shell's open recomputes it at f372-f374 (C2/8139 -> C2/9875 -> C2/99B2 -> C2/9137 / C2/916E; --monitor --writer: C2:9160, then $0D38 by C2:8163). Graded on the whole 0x280 bytes: the port's natural boot 10 frames after its wipe against the cartridge's f340 (the 0xFF window); past the naming shell's open against the cartridge at the bedroom (recipe bedroom; nothing else writes $2600 between); the same with CT_NAMEAS, whose bypass now leaves the open's sheets; and a direct scene load, whose seed (field_load.c) runs the C2/99B2 pass on the ROM records. It replaces the baked block the generator took from the oracle's gato_wait. ==== MUTATION [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_save.c; the same edit.",
       "mutations": [
+        {
+          "file": "src/menu_save.c",
+          "find": "  memset(wram + BR_GOLD, 0, 3); ",
+          "replace": "  memset(wram + BR_GOLD, 0, 2);   /* MUT: two bytes */",
+          "why": "the wipe clears two of the gold's three bytes: $2C55 keeps the FF from before it, 16,711,680 G"
+        },
         {
           "file": "src/field_load.c",
           "find": "        CtMenuRecalcDerived(sh, d);\n        memcpy(sh + 0x36, d, 11);",
