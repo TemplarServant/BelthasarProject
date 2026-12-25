@@ -197,6 +197,13 @@ frame of free roam: 16 of 16 opened. It is an arm of the lead's visit now (host_
 reads `$027C` = 5 alone (field_flow.c fieldMenuOpenInput), the Epoch's `C2/45BD` and the pterodactyl's `C2/4EBE` included.
 Check: `ow-menu-opens-on-the-leads-input-frame-vs-cartridge` (tools/ow_menu_press_cmp.py).
 
+**No one in the first place (MEASURED, 2026-12-25).** With `$2980` bit 7 set `C2/3404-340B` returns before the phase table:
+the party does not walk, is not drawn and no button is read, so the menu does not open and the game stands there. The
+cartridge, from a save edited that way: Down for 20 frames and X for two leave `$0283`, `$0285` and `$027C` as they were; with
+the leader back in place the same drive walks 24 pixels and opens the menu. The port ran the visit anyway (world_map.c, the
+lead's slot). Whether the game itself can leave that place empty was not looked for. Check: the last two lines of
+`ow-menu-opens-on-the-leads-input-frame-vs-cartridge`.
+
 **The way back empties the upload queue (2026-12-23, issue 425).** The stash `C2/2E23` takes the direct page with the NMI's VRAM
 queue in it (`$5E/$5F`, `$60-$DF`). Inside the flying Epoch an animated-tile upload (`$5F` = 20, four rows of 64 bytes
 from `$7E:C880..` or `$7E:C9C0..` to VRAM `$1800..`) waits there one pass in four, so an X on

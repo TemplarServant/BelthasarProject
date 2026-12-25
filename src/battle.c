@@ -1305,33 +1305,11 @@ static void battleRemoveDead(CtBattleHost* h) {
 // two independent moments, by two routines, and gates the state, never the render: the hand OBJ is not emitted
 // once $9609 == 0, and C1/1C3A repaints the command strip from $95D5 (via C1/0C2D).
 //
-// (1) The target hand closes on its own when the eligible-target set empties (not a battle-end rule). The
-//     target-select handler C1/1561 re-runs the cursor builder C1/1F79, which rebuilds the compacted lists
-//     $99C0/$A62D and raises $9613 = 0xFF (C1/1FD9) when every $A62D entry is FF; C1/1561 then takes the
-//     B-cancel tail: STZ $9614 (11577) / STZ $960E (1157A) / DEC $9609 (1157D). The non-empty branch is
-//     battle_queue_death.md C.1's re-resolve off a dead target.
-//     Not ported: the builder's per-actor gates $96F5,X / $9FF7,X / $A0A8,X / $A09B,X (C1/2047-2062); the test
-//     here is the alive list $AF02 plus the $AF15 bit 6 hidden skip, the same as step G's victory scan.
-static void battleTargetSetRevalidate(CtBattleHost* h) {
-  uint8_t* s = h->mem;
-  if (s[BR_TARGET_SELECT_OPEN] != 1) return;                                  // only while target-select is held
-  if (battleGroupPcSide(s[BR_TARGET_GROUP])) return;                    // the PC side's list is rebuilt by its own tick
-                                                               //   (battlePcTargetTick) -- $9614 indexes that list
-  int first = -1;
-  for (int slot = 0; slot < 8; slot++)                         // == step G's own "any enemy" scan
-    if (s[BR_ENEMY_ALIVE_ID + slot] != 0xFF && !(s[BR_ENEMY_HIDDEN_FLAGS + slot] & 0x40)) { first = slot; break; }
-  if (first < 0) {                                             // $9613=0xFF (C1/1FD9) -> the C1/1561 tail:
-    s[BR_TARGET_CURSOR] = 0;                                             //   STZ $9614  (C1/11569 + 11577)
-    s[0x960E] = 0;                                             //   STZ $960E  (C1/1157A)
-    s[BR_TARGET_SELECT_OPEN] = 0;                                             //   DEC $9609  (C1/1157D)
-    battleTrace(h, "target-empty");
-    return;
-  }
-  // C.1, the non-empty branch: nothing to do here. `$9614` indexes the list the pass's C1/1F79 rebuilds from live RAM,
-  // so when the cursor's enemy drops out the same index lands on the next entry at the next pass, or past the end,
-  // which cancels (C1/1FD9, C1/1564).
-  (void)first;
-}
+// (1) The target hand closes on its own when the eligible-target set empties (not a battle-end rule): the menu pass's
+//     C1/1561 re-runs C1/1F79, which raises $9613 = 0xFF (C1/1FD9) when nothing is lit, and takes the cancel tail. It is
+//     battleEnemyTargetPass + battleEnemyTargetEmpty (battle_command.c), on the one list C1/2045-2076 builds
+//     (battleEnemyList). The alive list $AF02 has no part in it: an enemy that leaves by its own action is off $AF02
+//     while its action still runs, and the hand stays on it.
 // (2) The command menu, the ready queue and the current actor are torn down by C1/1BAA, called once per party
 //     seat, on all three outcomes: victory via C1/356D (C1/358B/3593/359B, one frame apart through C1/007E, then
 //     the $95D5 = 0xFF force at C1/35A1-35A3 and the C1/0C2D repaint), defeat via C1/8143 `JSR C1/B7F2` and flee
@@ -2182,6 +2160,7 @@ void CtBattlePcLadderWipe(CtBattleHost* h) {
   memset(h->mem + 0xA240, 0, 0x40);                                 // CC/F074-F07B: the effect objects' points and offsets
   memset(h->mem + 0xA124, 0, 0x84);                                 // CC/F07D-F084 (the blink counters $A17C/$A187 among them)
   memset(h->mem + 0xA1A8, 0, 0x40);                                 // CC/F09D-F0A4: the effect objects' animation state
+  memset(h->mem + BR_MOVER_LIVE, 0, 0x72);                          // CC/F0A6-F0AD `STZ $A337,X`: the movers' $A337-$A3A8
   memset(h->mem + 0xA3B9, 0, 8);                                    // CC/F0AF-F0B5: the palette cycles
   memset(h->mem + 0xA3DF, 0, 0x58);                                 // CC/F0C4-F0CB: the before/after matrix
   memset(h->mem + 0xA437, 0xFF, 8);                                 // CC/F0CD-F0D6: no object follows anything
@@ -2559,7 +2538,7 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
     BT_ENFACING(h, atk - 3) = h->mvFacing[atk - 3];
   }
   battlePcAtkArm(h);                                            // arm Crono's physical approach mover (no-op for enemies)
-  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0;   // arm the late one-shot popup
+  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0; h->actScriptEnd = 0;   // arm the late one-shot popup
   h->actSpan   = battleActionSpan(h, atk, isTech);                // per-attack $A013 span + mem[$9877] (once)
   battleFxStageCfg(h);                                            // C1/4693 / C1/45BB / C1/476F: $987A..$9886
   // Note: $95DB is the command sub-mode (0 command level / 1 Tech / 2 Item), not an action gate; the confirm clears
@@ -2832,7 +2811,7 @@ static void battleDispatchOpen(CtBattleHost* h) {
   }
   if (techId == 0 && itemId == 0) battlePcAtkArm(h);           // physical: the op-18 engage walk (battlePcAtkArm)
   else { h->pcAtkAnchored = 0; h->pcAtkMvActive = 0; h->pcAtkArrRel = -1; h->pcAtkRetEndRel = -1; h->actPhysScript = 0; }
-  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0;
+  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0; h->actScriptEnd = 0;
   h->actSpan   = battleActionSpan(h, actor, techId > 0);       // $9877 + $A013 span (item route if actItemId>0, else
                                                                //   PC tech if techId>0, else physical)
   battleFxStageCfg(h);                                         // C1/4693 / C1/45BB / C1/476F: $987A..$9886
@@ -3348,6 +3327,25 @@ static int battleCmdMsgTick(CtBattleHost* h, int aHeld) {
   if (getenv("CT_BATTLE_TRACE")) fprintf(stderr, "cmdmsg f%d done\n", h->frames);
   return 1;
 }
+// The action's own script, one frame of it: loaded once, on the first pass the staging pre-roll has ended (C1/4623 loads
+// it before the waits C1/4841-48EB, and C1/40B0 runs it after them: nothing in between can skip it), then ticked.
+// `isTech` / `pcSide` are battleAscArm's. battle_action_clock_stall.md.
+static void battleActScriptFrame(CtBattleHost* h, int rel, int isTech, int pcSide) {
+  if (rel < battleActPreroll(h)) return;
+  if (!h->actScriptEnd) {
+    battleAscArm(h, h->mem[BR_ANIM_SELECTOR], isTech, pcSide);
+    h->actScriptEnd = 1; h->actEndHold = 0; h->actSpan = 0x7FFF;
+  }
+  battleAscTick(h, rel);
+}
+// A frame the main thread spends inside a `JSL C7/0004` (sndStall) is not a frame of the action: its waits are C1/007E's,
+// made one after the other by that same thread (C1/4841-4867, C1/40B0-40CE, C1/40E1-41BA), so the stall puts off what is
+// left and drops none of it. The action's clock (rel = frames - actStart) stands with it.
+static void battleActClockHold(CtBattleHost* h) {
+  if (!h->actActive) return;
+  if (h->fxStageAct == h->actStart) h->fxStageAct++;               // (the staging's key follows its action)
+  h->actStart++;
+}
 static void battleAdvanceAction(CtBattleHost* h) {
   uint8_t* s = h->mem;
   battleDeathSfxTick(h);                                         // CD/0043's $CCEA wait, then the #95 post
@@ -3399,33 +3397,25 @@ static void battleAdvanceAction(CtBattleHost* h) {
   // no per-action length in the ROM. The pinned spans (CT_SPAN_ENEMY_AVG, battlePcTechSpan, battlePcItemSpan) remain
   // only as the fallback when there is no ROM or no script.
   if (!isPc && h->animParsed) {
-    int pr = battleActPreroll(h);
-    if (rel == pr) { battleAscArm(h, s[BR_ANIM_SELECTOR], h->actIsTech, 0); h->actScriptEnd = 1; h->actEndHold = 0; h->actSpan = 0x7FFF; }
-    if (rel >= pr) battleAscTick(h, rel);
+    battleActScriptFrame(h, rel, h->actIsTech, 0);
   }
   // ---- The PC tech's own script. PC scripts resolve through CD/5EF0[$9877*2] (techs) into bank CE (C1/4617 then
   // C1/4623 `LDA $CE0000,X`), not the CD tables the enemy arm reads. The script owns the caster's and its co-actors'
   // feet, facings and poses (battleAscSetPos).
   if (isPc && h->actIsTech) {
-    int pr = battleActPreroll(h);
-    if (rel == pr) { battleAscArm(h, s[BR_ANIM_SELECTOR], 1, 1); h->actScriptEnd = 1; h->actEndHold = 0; h->actSpan = 0x7FFF; }
-    if (rel >= pr) battleAscTick(h, rel);
+    battleActScriptFrame(h, rel, 1, 1);
   }
   // ---- The PC physical's (battlePcAtkArm): CD/5EC6[$9877] into bank CE, armed where the pre-roll ends, closed by
   // its op 01 as a tech's is.
   if (isPc && h->actPhysScript) {
-    int pr = battleActPreroll(h);
-    if (rel == pr) { battleAscArm(h, s[BR_ANIM_SELECTOR], 0, 1); h->actScriptEnd = 1; h->actEndHold = 0; h->actSpan = 0x7FFF; }
-    if (rel >= pr) battleAscTick(h, rel);
+    battleActScriptFrame(h, rel, 0, 1);
   }
   // ---- The PC item's own script, a bank-CE multi-track script like a tech's: C1/475B takes the item id ($AE93),
   // makes `sub = id - 0xBC`, reads the 7-byte config CD/5C26[sub*7] (+0 -> $9877, battleActionSpan), and C1/47C6
   // `LDA $CD63F0,X / STA $9878` + C1/47D7 `LDA $CE0000,X` load the script header. Its sounds are its own op-0x78/
   // 0x79/0x7A; op 0x7A's pan is the resolved target's X ($A2B0), not the caster's. Closed by its op 01.
   if (isPc && h->actItemId > 0) {
-    int pr = battleActPreroll(h);
-    if (rel == pr) { battleAscArm(h, s[BR_ANIM_SELECTOR], 2, 1); h->actScriptEnd = 1; h->actEndHold = 0; h->actSpan = 0x7FFF; }
-    if (rel >= pr) battleAscTick(h, rel);
+    battleActScriptFrame(h, rel, 2, 1);
   }
   if (h->actScriptEnd && h->ascStall && h->actSpan == 0x7FFF) {     // an underived opcode stopped the script (a tech's
     h->actSpan = rel + 2;                                            //   or an enemy's): it can never reach its 01 --
@@ -6014,8 +6004,7 @@ static int battleIterAfterSweep(CtBattleHost* h) {
     }
   }
   battleRemoveDead(h);                                        // Target 2(a): drop dead PCs from queue+FIFO (Q2)
-  // (battle_queue_death.md Q1, the hand re-resolving off a dead target, is the non-empty branch of
-  //  battleTargetSetRevalidate, run every render frame above.)
+  // (battle_queue_death.md Q1, the hand re-resolving off a dead target, is the menu pass's own: battleEnemyTargetPass.)
   // (E) The PC turn is the ready scanner's (C1/8511, battleTurnHandler12): the cursor's $B163 walk sets the $93EE latch
   //     and enqueues (battle_atb_reload.md sec. D, battle_status_pipeline.md sec. 5b).
   // (F) No new turn dispatches while any window animates (battle_actionfx.md item 1: $95D5 reads FF through the whole
@@ -6052,7 +6041,10 @@ static int battleTickBody(CtBattleHost* h, int endRequest) {
   // ...and a JSL C7/0004 the SPC kept past the vblank (sndStall, the rule only): this frame's NMI runs its service, the
   // main thread is still inside the JSL, so nothing of it runs (the frame A dispatch, the boot's loops, the turns).
   int sndStalled = 0;
-  if (h->sndStall > 0) { h->sndStall--; sndStalled = 1; }
+  { static int at = -2, n = 0;                                   // CT_BATTLE_SNDSTALL=<battle frame>:<frames>: a stall of our own
+    if (at == -2) { const char* e = getenv("CT_BATTLE_SNDSTALL"); if (!e || sscanf(e, "%d:%d", &at, &n) != 2) at = -1; }
+    if (at >= 0 && h->frames == at) h->sndStall += n; }          //   (tools/battle_stall.py)
+  if (h->sndStall > 0) { h->sndStall--; sndStalled = 1; battleActClockHold(h); }
   // ---- The HUD band (battle_hud_band_anim.md). The arm is the battle boot: C1/0038 `JSL CD/000C` -> CD/04FD
   // `LDA #$17 / STA $CA1F / LDA #$FF / STA $CA1E`, and C1/003C-0040 then block on CD/0012 until the 23 steps are done.
   // The arm frame is battleBootBandArm; CtBattleHudRender reads the band out of $CA1E/$CA1F.
@@ -6353,11 +6345,6 @@ static int battleTickMain(CtBattleHost* h, int fxTd, int wasFrozen) {
   //       the A-dismiss then ends the battle (return 1 -> fieldBattleFinish). The scheduler stays frozen throughout
   //       (the tick-gated victory check returns 0 while victoryHold != 0), so step G cannot re-enter victory.
   if (h->victoryHold > 0) h->victoryHold++;                    // celebration/handoff elapsed real frames
-  // battle_end_ui_teardown.md (1): the target hand closes the moment the eligible-target set empties, a general rule
-  // (C1/1561 re-runs the C1/1F79 builder every tick). It runs on the render frame, ahead of both the $A013-freeze return
-  // and the logic-tick gate, because the killing blow lands at a span end inside the acting PC's freeze (while another
-  // PC holds the cursor) and because once victoryHold is set step F never runs again.
-  battleTargetSetRevalidate(h);
   // battle_end_ui_teardown.md (2): the queue/command-menu teardown (C1/1BAA x3 + the C1/35A3 $95D5 force). The ROM
   // reaches it from the victory scan (C1/8167 -> C1/8186 -> C1/356D) and runs it at once; the gap between the $AF02
   // delist and the teardown is the scan waiting for the dying enemy's death routine (CD/0043's 43 frames,

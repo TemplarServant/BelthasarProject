@@ -716,6 +716,26 @@ ran apart from there (the party fell at f46719 on the port only).
   cap b (`CMP $45 / BCS`); six bytes.
 With them the program runs to its end on the port (`$CA32` 00 within a frame of the cartridge's).
 
+## 2026-12-24 -- the triangle between three enemies (ops DD, AD, AE; program 13, the enemies' tech 1A)
+
+- `DD o` (CD/191E, `JSL D1/F5CD`): object o's triangle `$CAEA..$CAF4` := the script's three points `$5DA0-$5DA5`.
+- `AD o` (CD/21C0): the scale `$CAFC,X` := FF, the centre `$CAD4/$CAD6,X` := where two medians meet. The middle of 0-1 and the
+  middle of 0-2 (each from its second point, the half cut toward it); 4 added to a coordinate of the first when the two are within
+  FC..03 of each other; each line to the vertex across taken left to right, its 8.8 slope by CD/38E5 and its height at x = 0;
+  x = the difference of the heights over the difference of the slopes (CD/23BB brings the dividend up to eight bits and the
+  divisor down by the rest, CD/3BAB divides by subtraction, 0 for a 0), of which the low byte stays; y from the first line. The
+  cut bits put the centre far off when a line is steep: (98,87) (D0,8F) (30,8F) gives (C7,8F). It is the ROM's, and it shows.
+- `AE o` (CD/2173): the tail of BA / BB / BE, by itself.
+
+`ct.exe --sweepfxtri` runs the three in a row, port and ROM code, on 6,000 triangles, flat and upright edges among them: the
+objects' block, the window buffers and the pair are equal in all. In a fight: tech 1A is the Guardian's counter while more than two
+enemies stand. Four staged fights of it (the Guardian and two Bits at four sets of places, tools/battle_sim.py) on the rule's
+cartridge: the same triangle and centre on the same frame, and every picture the cartridge's (1,027 each). Who uses it:
+of the 256 entries of the enemies' AI (CC/8B08) only two name tech 1A, both in the counter's last section, with the targets fixed
+seats: D4, the Guardian (CC/BFF9 `02 1A 01 2B 2C`: seats 7 and 8, the Bits of 0DB), and C2, Lavos's copy of him (CC/B7B4 `02 1A 01
+2B 2D`: seats 7 and 9, DC and DD of 1D3). No other enemy's tech has the effect (11). The copy, staged with DC and DD at 1D3's
+places: the same triangle, centre (84,75), and every picture the cartridge's (1,227).
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Comment blocks that stood in `src/battle_effects.c`; the code keeps the ROM reference and points here. Each block is as it

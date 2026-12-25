@@ -90,6 +90,7 @@ int main(int argc, char** argv) {
   if (argc == 4 && (!strcmp(argv[1], "--hdmabuild") || !strcmp(argv[1], "--hdmabuildxlat"))) return runHdmaBuild(argc, argv);
   if (argc == 4 && !strcmp(argv[1], "--hdmabuildcmp")) return runHdmaBuildCmp(argc, argv);
   if ((argc == 3 || argc == 4) && !strcmp(argv[1], "--snddrvfuzz")) return runSndDrvFuzz(argc, argv);
+  if (argc >= 3 && !strcmp(argv[1], "--keepmusic")) return runKeepMusic(argc, argv);
   if (argc >= 4 && !strcmp(argv[1], "--snddrvsongs")) return runSndDrvSongs(argc, argv);
   if ((argc >= 3 && argc <= 5) && !strcmp(argv[1], "--hdmafuzz")) return runHdmaFuzz(argc, argv);
   if ((argc == 3 || argc == 4) && !strcmp(argv[1], "--racestep")) return runRaceStep(argc, argv);
@@ -238,6 +239,7 @@ int main(int argc, char** argv) {
   if (m.doSweepMoveClass) return CT_NOT_ORACLE(runSweepMoveClass(m.romPath));
   if (m.doSweepDeadFlag) return CT_NOT_ORACLE(runSweepDeadFlag(m.romPath));
   if (m.doSweepDeadFlagPc) return CT_NOT_ORACLE(runSweepDeadFlagPc(m.romPath));
+  if (m.doSweepFxTri) return CT_NOT_ORACLE(runSweepFxTri(m.romPath));
   if (m.doSweepMulDiv) return CT_NOT_ORACLE(runSweepMulDiv(m.romPath));
   if (m.doSweepHitRoll) return CT_NOT_ORACLE(runSweepHitRoll(m.romPath));
   if (m.doSweepStatFetch) return CT_NOT_ORACLE(runSweepStatFetch(m.romPath));

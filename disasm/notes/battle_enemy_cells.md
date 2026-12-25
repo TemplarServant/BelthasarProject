@@ -300,6 +300,18 @@ lowest entries in range, and the one lost is the first digit's (x 116-123); the 
 132-139), 78, 77 and 71 px. `battleFxPopupRender` lays both kinds of row from the last glyph to the first now. No fixture
 has a MISS on a full line: its order is the same writer's (C1/5BFF-5CAB), read and not measured.
 
+**Zombor's thigh (2026-12-24).** The owner saw a piece of Zombor's leg blink in the README's clip. MEASURED on the rule's
+cartridge, `saves/attract_087_leg_rule.state` + 521 frames (the demo's f9632): Marle's star comes up beside Zombor, rows 88
+and 89 of the picture hold 20 entries in range, 40 slivers, and the last six are not drawn: the picture's columns 120-155 on
+those two rows show the bridge, 50 px of the thigh. The port's picture is the cartridge's, 0 px of 256x224 apart. One frame
+before and after, no row holds more than 34. Over the demo (11,592 pictures) the limits cut two, f9632 and f9635.
+
+**The mod "No sprite limits"** (`no_sprite_limits`, src/obj_limits.h; off by default) draws every entry and sliver in the six
+places that apply the rule: the fight (`battleObjCellLimits`), the field (`fieldOamDraw`), the world map (`worldObjLine`), the
+title and its wide renderer (title_pic.c, title_intro_mods.c) and the $C3 stages (seq_pic.c `sprites`, whose
+STAT77 flags stay the PPU's: entry 6's random numbers read them). tools/sprite_limits_check.py: at f9632 the pixels it gives
+back are those of f9631 and f9633, where nothing is cut.
+
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
 Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the ROM reference and points here.

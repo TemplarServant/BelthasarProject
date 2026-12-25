@@ -5,14 +5,27 @@
 // of a byte where the script clears one. The cartridge produces neither state: each rule below says what tells the damage
 // apart and why no sound save looks like it. This is the one place where the port departs from the ROM on purpose, for
 // harm of its own making (docs/DECISIONS.md, 2026-12-24). disasm/notes/save_write.md, "Repair".
+#ifndef _WIN32
+#define _DEFAULT_SOURCE 1             // (realpath, fsync, fileno)
+#endif
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "battle_ram.h"
 #include "menu.h"
 #include "save_repair.h"
 #ifdef _WIN32
+#include <io.h>
 __declspec(dllimport) int __stdcall MoveFileExA(const char* from, const char* to, unsigned long flags);   // (not <windows.h>)
+__declspec(dllimport) void __stdcall Sleep(unsigned long ms);
+__declspec(dllimport) unsigned long __stdcall GetFileAttributesA(const char* path);
+__declspec(dllimport) void* __stdcall CreateFileA(const char* path, unsigned long access, unsigned long share, void* sec, unsigned long how, unsigned long flags, void* like);
+__declspec(dllimport) unsigned long __stdcall GetFinalPathNameByHandleA(void* h, char* out, unsigned long cap, unsigned long flags);
+__declspec(dllimport) int __stdcall CloseHandle(void* h);
+#else
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 #define SHEET(p) (BR_CHAR_SHEET + (p) * 0x50)
@@ -88,11 +101,23 @@ void CtSaveRepairText(unsigned what, char* out, int cap) {
   if (n < cap) snprintf(out + n, (size_t)(cap - n), "\nSave the game to keep this.");
 }
 
-static int writeWhole(const char* path, const uint8_t* data, size_t n) {   // the whole file, or none
+// CT_SRAM_FAULT (a check's: tools/save_file.py): `half` / `whole` end the process there, with half the new file written or with
+// the whole of it and the old one still in its place; `full` is a disk with room for half; `read` is a file that cannot be read.
+static int faultAt(const char* what) { const char* e = getenv("CT_SRAM_FAULT"); return e && !strcmp(e, what); }
+static int onDisk(FILE* f) {                                     // out of the system's memory too: the power may go
+  if (fflush(f) != 0) return 0;
+#ifdef _WIN32
+  return _commit(_fileno(f)) == 0;
+#else
+  return fsync(fileno(f)) == 0 || errno == EINVAL || errno == ENOSYS;   // (a file system that has no such call)
+#endif
+}
+static int writeWhole(const char* path, const uint8_t* data, size_t n, size_t room) {   // the whole file, or none (`room`: what fits)
   FILE* f = fopen(path, "wb");
   if (!f) return 0;
-  int ok = fwrite(data, 1, n, f) == n; ok = fclose(f) == 0 && ok;
-  if (!ok) remove(path);
+  int ok = fwrite(data, 1, room, f) == n; ok = onDisk(f) && ok;
+  ok = fclose(f) == 0 && ok;
+  if (!ok && !faultAt("half")) remove(path);
   return ok;
 }
 
@@ -109,26 +134,86 @@ int CtSaveRepairKeepOriginal(const char* path, char* copy, int cap) {
     char num[8] = ""; if (k > 1) snprintf(num, sizeof num, "-%d", k);
     snprintf(copy, (size_t)cap, "%.*s.before-repair%s%s", (int)(dot - path), path, num, dot);
     if ((f = fopen(copy, "rb")) != NULL) { fclose(f); continue; }   // never over an earlier copy
-    if (writeWhole(copy, buf, n)) return 1;
+    if (writeWhole(copy, buf, n, n)) return 1;
     failed++;
   }
   return 0;
 }
 
-int CtSaveRepairSwapIn(const char* path, const uint8_t* data, int n) {
-  char tmp[1200];
-  if (snprintf(tmp, sizeof tmp, "%s.new", path) >= (int)sizeof tmp || !writeWhole(tmp, data, (size_t)n)) return 0;
+// Where the file really is: a link's own target, so that the swap replaces the file and not the link. 0 = a link to a file that is
+// not there.
+static int resolve(const char* path, char* real, size_t cap) {
 #ifdef _WIN32
-  if (MoveFileExA(tmp, path, 1 /* MOVEFILE_REPLACE_EXISTING */)) return 1;
+  const unsigned long at = GetFileAttributesA(path);
+  if (at != 0xFFFFFFFFul && (at & 0x400)) {                      // FILE_ATTRIBUTE_REPARSE_POINT
+    void* h = CreateFileA(path, 0, 7, NULL, 3 /* OPEN_EXISTING */, 0x80, NULL);
+    if (h == (void*)-1) return 0;
+    const unsigned long n = GetFinalPathNameByHandleA(h, real, (unsigned long)cap, 0); CloseHandle(h);
+    return n > 0 && n < cap;
+  }
+#elif !defined(__SWITCH__)
+  struct stat st;
+  char* r = realpath(path, NULL);
+  if (r) { const int fits = snprintf(real, cap, "%s", r) < (int)cap; free(r); return fits; }
+  if (lstat(path, &st) == 0 && S_ISLNK(st.st_mode)) return 0;
+#endif
+  return snprintf(real, cap, "%s", path) < (int)cap;
+}
+// `path` and its .new as an end on the way left them: a whole .new alone is the battery (a first save, or the Switch's swap,
+// cut short) and goes to its place; beside a whole file it is stale. 0 = there is a battery, and it is not at `path`.
+static int settle(const char* path, const char* tmp, int n) {
+  long size[2] = { -1, -1 };
+  for (int k = 0; k < 2; k++) {
+    FILE* f = fopen(k ? tmp : path, "rb");
+    if (!f && !k && errno != ENOENT) return 0;
+    if (f) { if (fseek(f, 0, SEEK_END) == 0) size[k] = ftell(f); fclose(f); }
+    else size[k] = -2;                                           // (none)
+  }
+  if (size[0] == n && size[1] != -2) remove(tmp);
+  if (size[0] != -2 || size[1] != n) return 1;
+  if (rename(tmp, path) != 0) return 0;
+  printf("save-file: put in place from its .new\n");
+  return 1;
+}
+
+int CtSaveRepairSwapIn(const char* path, const uint8_t* data, int n) {
+  char real[1200], tmp[1210];
+  if (!resolve(path, real, sizeof real)) return writeWhole(path, data, (size_t)n, (size_t)n);   // (nothing there to lose)
+  snprintf(tmp, sizeof tmp, "%s.new", real);
+  if (!settle(real, tmp, n)) return 0;
+#if !defined(_WIN32) && !defined(__SWITCH__)
+  if (access(real, F_OK) == 0 && access(real, W_OK) != 0) return 0;   // (a rename asks the folder alone)
+#endif
+  const int half = faultAt("half");
+  const int whole = writeWhole(tmp, data, (size_t)n, half || faultAt("full") ? (size_t)n / 2 : (size_t)n);
+  if (half || (whole && faultAt("whole"))) _Exit(9);
+  if (!whole) return 0;
+#ifdef _WIN32
+  for (int k = 0; k < 5; k++) {                                  // (a virus scanner, a backup: another program has it open a moment)
+    if (k) Sleep(40);
+    if (MoveFileExA(tmp, real, 1 | 8 /* MOVEFILE_REPLACE_EXISTING, _WRITE_THROUGH */)) return 1;
+  }
 #else
-  if (rename(tmp, path) == 0) return 1;
+  if (rename(tmp, real) == 0) return 1;
 #ifdef __SWITCH__
-  if (remove(path) == 0 && rename(tmp, path) == 0) return 1;     // (the SD card's rename does not replace a file)
-  FILE* f = fopen(path, "rb");
+  if (remove(real) == 0 && rename(tmp, real) == 0) return 1;     // (the SD card's rename does not replace a file)
+  FILE* f = fopen(real, "rb");
   if (!f) return 0;                                              // (.new is then the only whole file: it stays)
   fclose(f);
 #endif
 #endif
   remove(tmp);
   return 0;
+}
+
+int CtSaveFileRead(const char* path, uint8_t* data, int n) {
+  char real[1200], tmp[1210];
+  if (!resolve(path, real, sizeof real)) return 1;
+  snprintf(tmp, sizeof tmp, "%s.new", real);
+  if (!settle(real, tmp, n)) return 0;
+  FILE* f = fopen(real, "rb");
+  if (!f) return errno == ENOENT;
+  const size_t got = fread(data, 1, (size_t)n, f); (void)got;
+  const int ok = !ferror(f); fclose(f);
+  return ok && !faultAt("read");
 }

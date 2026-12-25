@@ -67,7 +67,7 @@ def to_port(f, warps):
     return f + sum(d for g, d in warps if g <= f)
 
 
-def port_run(lg, start, tmp, pad, dump_at):
+def port_run(lg, start, tmp, pad, dump_at, before=0):
     """The port's chains for a pad (the cmp's monitors), and its WRAM at frame dump_at."""
     w = T.wram_of(start, tmp)
     lw = os.path.join(tmp, 'seed.lakewram')
@@ -82,7 +82,7 @@ def port_run(lg, start, tmp, pad, dump_at):
                CT_DUMPWRAM=dump, CT_DUMPWRAM_AT=str(dump_at),
                CT_SHOTS=os.path.join(tmp, 'p'), CT_SHOTS_AT=str(dump_at + 2), CT_SHOTS_EXIT='1')
     r = subprocess.run([P.FIELD, '--assets', 'ct_assets.dat', '--scene', str(loc), '--loadwram', lw,
-                        '--walkscript', P.walkscript(pad)], cwd=P.ROOT, env=env, capture_output=True, text=True,
+                        '--walkscript', P.walkscript(pad, before)], cwd=P.ROOT, env=env, capture_output=True, text=True,
                        errors='replace')
     out = []
     for line in r.stdout.splitlines():
@@ -220,7 +220,7 @@ def align(legs, i):
     warps = []
     while True:
         pend = to_port(end, warps)
-        p, w = port_run(lg, start, tmp, runs_of(warp(fr, warps)), pend)
+        p, w = port_run(lg, start, tmp, runs_of(warp(fr, warps)), pend, P.last_key(legs, i))
         mm = first_mismatch(o, p, warps, end)
         ws = ' '.join('f%d%+d' % (g, d) for g, d in warps) or '-'
         if mm is None:

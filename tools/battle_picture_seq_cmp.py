@@ -30,6 +30,7 @@ SCRATCH = os.path.join(WORK, 'run%d' % os.getpid())           # (one run's own f
 # name: the recipe's state, the pad from it (button word, frames), the cartridge's pictures [a, b] and the port's lag;
 # `poke` = `frame:addr=value`, written on that frame on both sides; `vram`: the port's
 # first tiles are the state's own VRAM (a scene that loaded tiles before the state, which its WRAM does not hold).
+CORE_HP = '1:2603=E7,2604=03,26A3=E7,26A4=03,2793=E7,2794=03'      # Crono's, Lucca's and Ayla's HP: 999
 SEQUENCES = {
     # The forest's fight run away from (the recipe: walk left into the Hetakes, hold L + R). f840-f1140 is the flee:
     # the Hetakes walking under the "Ran away" box (their feet stepping every fourth frame while the box's band opens
@@ -90,6 +91,13 @@ SEQUENCES = {
     # the statue's palette records ($0520), 152-342 px (disasm/notes/battle_picture_lags.md, "Magus fells the party").
     'magus-party-falls': dict(state='saves/field_re/magus_fight_before.state', pad=[], poke='300:5E30=01', vram=1, a=890, b=1000, lag=-1),
     'magus-party-fallen': dict(state='saves/field_re/magus_fight_before.state', pad=[], poke='300:5E30=01', vram=1, a=1001, b=1200, lag=-2),
+    # The Lavos Core (loc 1DF, reached by play: the recipe), whose fight changes the arena's era by itself (op F2,
+    # `$CD42`: disasm/notes/field_tile_ids.md sec. 4). With the party's HP raised on frame 1 and no pad the cartridge goes 0,
+    # 3 (f448), 1 (f1845), 2 (f3722). Attacked, the party as it came: 0, then 3 (f930). The state is
+    # past the load's fade-in ramp (disasm/notes/field_load_fade_in.md sec. 7).
+    'core-eras-0-3-1': dict(state='saves/lavos_re/core_arrival.state', pad=[], poke=CORE_HP, vram=1, a=234, b=2100, lag=-1),
+    'core-era-2': dict(state='saves/lavos_re/core_arrival.state', pad=[], poke=CORE_HP, vram=1, a=3700, b=3900, lag=-1),
+    'core-attacked': dict(state='saves/lavos_re/core_arrival.state', pad=[(0x100, 2), (0, 18)] * 90, vram=1, a=234, b=1700, lag=-1),
 }
 
 
@@ -132,7 +140,7 @@ def run(name):
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_LOCKSTEP='1',
                CT_AUDIO_SEEDSTATE=st, CT_WS_BATTLE_LEAD='1', CT_SHOTS=os.path.join(SCRATCH, 'po'),
                CT_SHOTS_AT=','.join(str(f + lag) for f in range(a, b + 1)), CT_SHOTS_EXIT='1', CT_SRAM_FRESH='1',
-               CT_SRAM=os.path.join(SCRATCH, 'port.srm'))
+               CT_SRAM=os.path.join(SCRATCH, 'port.srm'), **P.load_fade_env(st))
     if d.get('vram'):
         sv = os.path.join(SCRATCH, 'seed.raw')
         subprocess.run([P.CT, '--peek', st, sv, '--btnscript', '0:1'], cwd=ROOT, env=dict(P.RULE), capture_output=True)
