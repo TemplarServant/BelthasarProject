@@ -42976,7 +42976,6 @@
         "python",
         "tools/boot_loader_cmp.py",
         "saves/public/fantasyanime/ctsave16-lavos.srm",
-        "--flag",
         "--walk",
         "d,h,a,u,n,h"
       ],
@@ -42990,8 +42989,8 @@
         "saves/public/fantasyanime/ctsave16-lavos.srm"
       ],
       "expect": [
-        "boot-loader: ctsave16-lavos-flag-walk walk d,h,a,u,n,h: 70 frame(s), era line 0 differ, picture 0 differ",
-        "boot-loader: ctsave16-lavos-flag-walk battery: 0 byte(s) differ, written 1FFA=1B>02"
+        "boot-loader: ctsave16-lavos-walk walk d,h,a,u,n,h: 70 frame(s), era line 0 differ, picture 0 differ",
+        "boot-loader: ctsave16-lavos-walk battery: 0 byte(s) differ, written 1FFA=1B>02"
       ],
       "tier": "quick",
       "timeout_s": 180,
@@ -43004,7 +43003,7 @@
           "why": "the window is not drawn, as when FF:C391 was not in the data."
         }
       ],
-      "notes": "The walk of menu-erase-one-save-keeps-the-others-and-the-flag-vs-oracle with no ROM image (CT_NO_ROM). ldrPrompt reads the window's op 04 of the script FF:C391 (C2/ED31); its bytes were not in ct_assets.dat, so a game without the ROM file would have drawn the words without the window (21 of 70 frames, up to 4297 px); found before any release had this screen. Re-pin only with the oracle's evidence."
+      "notes": "The walk of menu-erase-one-save-keeps-the-others-and-the-flag-vs-oracle with no ROM image (CT_NO_ROM), on a cart with no finished game: the tool names its files after the cart and its options, and two checks with the same ones clear each other's pictures when they run together. ldrPrompt reads the window's op 04 of the script FF:C391 (C2/ED31); its bytes were not in ct_assets.dat, so a game without the ROM file would have drawn the words without the window (21 of 70 frames, up to 4297 px); found before any release had this screen. Re-pin only with the oracle's evidence."
     },
     {
       "name": "menu-erase-a-save-one-controller-option",
