@@ -9,6 +9,7 @@
 #include <string.h>      // memcpy (CtVmMoveStatics)
 #include "move.h"
 #include "draw_list.h"   // whose each OAM entry is, recorded at the copy
+#include "bank7f_ram.h"
 #include "field_vm.h"   // the field's work-RAM bytes by name (P1)
 #include "battle_ram.h"
 #include "field_ram.h"
@@ -18,6 +19,56 @@
 #include "collision.h"   // CtCollisionActorMovable (the 5B95 actor-collision)
 #include "lz.h"          // ct_lz_decompress = the ported JSL C3/0002 the object loader calls
 #include "ct_vbeam.h"    // the anim drain's virtual beam (CtAnimDrainPass, scanline < 0)
+
+enum {
+  BANK_BYTES     = 0x10000,   // a bank of the ROM or of the work RAM: the most a DMA or an unpacked sheet can fill
+  POSE_BYTES_MAX = 0x600,     // the tiles of the largest pose, 48 of 32 bytes (a 24-piece sprite's two chips a piece)
+};
+
+// A 16-bit store of the ROM's (`STA $D9` after REP #20, `STX $C3` after REP #10): the low byte, then the high one.
+#define PUT16(r, at, v) do { (r)[at] = (uint8_t)(v); (r)[(at) + 1] = (uint8_t)((v) >> 8); } while (0)
+
+// The scratch of the movers.
+enum {
+  TMP_VEL_Y        = 0x01DB,   // word: the step's speed down, from the heading and the table $C0:F800 (C0/AD1E, AD32; its sign byte C0/AD7B), added to the object's Y (C0/AD91); C0/AC69 keeps its low byte (C0/AC8C)
+  TMP_VEL_X        = 0x01DD,   // word: the same to the right (C0/AD50, AD5D; the sign C0/AD67), added to the object's X (C0/AD89)
+  TMP_NEXT_X       = 0x01DF,   // word: the X the step leads to (C0/AD8B); its high byte is the tile's column (C0/AD95)
+  TMP_NEXT_PROP1   = 0x01E1,   // the second property byte of the tile the step leads to (C0/ADAC, ADFE)
+  TMP_NEXT_PROP2   = 0x01E5,   // ...and the third: bit 7 a wall, bit 6 the priority (C0/ADB2, AE04)
+  TMP_PRIO_MODE    = 0x01D9,   // the object's FV_OBJ_PRIO_MODE while its two halves are taken apart (C0/ADD7, ADE0; op 0x8E: C0/4CB7, 4CBE)
+  TMP_SPEED_X      = 0x01D9,   // the speed to the side without its sign, added to the other for the choice of walk or run (C0/5638, 5643)
+  TMP_SNAP_OWN_POS = 0x01D9,   // word: the object's own X, then Y, to the whole pixel, compared with the target's (C0/30C3, 30CD, 30D9)
+  TMP_FACE_TARGET  = 0x01D9,   // word: the object to turn to (C0/55B8, 55DA)
+  TMP_ARC_GRAVITY  = 0x01C1,   // op 0x7A's third operand: the object's $1B81, and half of it times the leg's ticks comes off the speed down (C0/4D38, 4DD5-4DEA); the ticks themselves when the leg has none (C0/4DF4)
+  TMP_WRAPPER_IP   = 0x01E3,   // word: ops 0xB5 and 0xB6 keep the script's place here over the op they wrap (C0/3546, 354F `STY $E3`, then `LDX $E3`)
+  TMP_VIEW_LEFT    = 0x01DB,   // the camera's left column in 16-pixel tiles, taken from the object's X (C0/5480, 548B; op 0x28: C0/6662, 666E)
+  TMP_VIEW_TOP     = 0x01DD,   // ...and its top row (C0/5486, 549A; op 0x28: C0/6668, 667E)
+};
+
+// The scratch of the sprites: what shows, the animations' clock, and the pieces' way to the OAM.
+enum {
+  TMP_ACTIVE_LEFT         = 0x01C3,   // the window an object is active in, in tiles: four columns past the camera's left (C0/A8A5, A8D1)
+  TMP_ACTIVE_RIGHT        = 0x01C4,   // ...four past its right (C0/A8B1, A8D5)
+  TMP_ACTIVE_TOP          = 0x01C5,   // ...two rows above its top (C0/A8BD, A8DD)
+  TMP_ACTIVE_BOTTOM       = 0x01C6,   // ...and five below its bottom (C0/A8C9, A8E1)
+  TMP_SCROLL_PIXEL_X      = 0x01D9,   // word: the scroll's place inside its 8-pixel column (C0/AB4F)
+  TMP_SCROLL_PIXEL_Y      = 0x01DB,   // word: ...and inside its row (C0/AB57)
+  TMP_CAMERA_X            = 0x01DD,   // word: the camera in pixels, taken from the object's X (C0/AB65, AB7D)
+  TMP_CAMERA_Y            = 0x01DF,   // word: ...and from its Y (C0/AB73, AB92)
+  TMP_ANIM_DURATIONS      = 0x01C1,   // word: where the animation's four durations are, 4 * the mode past the object's table (C0/CA26, CA2E)
+  TMP_ANIM_NEW_FRAME      = 0x01EE,   // the frame to change to, until FV_OBJ_FRAME takes it (C0/CC0B, CC12; CF2B, CF32; D297, D553, D615)
+  TMP_PIECE_SCREEN_X      = 0x01C3,   // word: the object's place on the screen, added to each piece's (C0/B79C, B7AF; C750, C6EB)
+  TMP_PIECE_SCREEN_Y      = 0x01C5,   // word: ...its bit 8 and bit 7 choose the clamp (C0/B796, B7E1; C74A, C7E6)
+  TMP_PIECE_GROUP         = 0x01D9,   // word: the first record of the pieces in hand, where the backward loop ends (C0/B7A4, B7C1; class 3: C75A, C761)
+  TMP_PIECE_GROUP_END     = 0x01E7,   // word: the same for the second and the third group of four (C0/BAC0)
+  TMP_PIECE_HIGH_BITS     = 0x01E5,   // the OAM high-table byte as it fills, two bits a piece (C0/B79E, B7BB, B7C5)
+  TMP_PIECE_X_BIT8        = 0x01E6,   // this piece's bit 8 of X, ORed into it (C0/B7B9, B7BF)
+  TMP_PIECE_GROUP_BIT8    = 0x01E5,   // [0-2] class 3 keeps bit 8 of X of a group's first three pieces here (C0/C6F5, C707, C719), joined at C72D-C735
+  TMP_PIECE_RECORDS_LEFT  = 0x01C9,   // class 3's countdown of 24 records (C0/C7E0, C7F5; C7FD, C81A)
+  TMP_OAM_CURSOR_MAIN     = 0x01DB,   // word: the main sprite group's next entry in the OAM mirror (C0/B297, B2C4)
+  TMP_OAM_CURSOR_GROUP_B  = 0x01DD,   // word: ...group B's (C0/B2A3, B2DC)
+  TMP_OAM_CURSOR_GROUP_C  = 0x01DF,   // word: ...and group C's (C0/B292, B2F2)
+};
 
 // One velocity component through the hardware multiplier: AD08 STA $4202 = speed, $4203 = |table value|, and
 // the ROM reads $4217, the product's high byte: (speed * |t|) >> 8. The sign comes from the angle index
@@ -40,7 +91,7 @@ static void ctMoveVelAC69(uint8_t* r, const uint8_t* rom, int idx) {
   int sp = r[FV_OBJ_SPEED + idx];                                 // AC71 -> $4202
   int ang = r[FV_HEADING];                                      // AC77 LDX $EE
   int vy = acfdMul(rom, sp, ang);                           // AC79-ACA9
-  r[0x01DB] = (uint8_t)vy;                                  // AC8C / ACA5 STA $DB
+  r[TMP_VEL_Y] = (uint8_t)vy;                               // AC8C / ACA5 STA $DB
   r[FV_OBJ_VEL_Y + idx] = (uint8_t)vy;
   r[FV_OBJ_VEL_Y + 1 + idx] = (uint8_t)((vy & 0x80) ? 0xFF : 0x00);   // ACAF / ACB6
   int vx = acfdMul(rom, sp, (ang + 0x40) & 0xFF);           // ACB9-ACE9 -- the quarter turn
@@ -59,39 +110,39 @@ void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {
   for (int pass = 0; ; pass++) {
     // The two components: $DB = Y (angle), $DD = X (angle + $40).
     int ang = r[FV_HEADING];                                  // AD0B LDX $EE   |  AE3F on the retry
-    r[0x01DB] = (uint8_t)acfdMul(rom, sp, ang);            // AD0D..AD32    |  AE41..AE6A
-    r[0x01DD] = (uint8_t)acfdMul(rom, sp, (ang + 0x40) & 0xFF);  // AD34..AD5D  |  AE6B..AE96
+    r[TMP_VEL_Y] = (uint8_t)acfdMul(rom, sp, ang);         // AD0D..AD32    |  AE41..AE6A
+    r[TMP_VEL_X] = (uint8_t)acfdMul(rom, sp, (ang + 0x40) & 0xFF);   // AD34..AD5D  |  AE6B..AE96
     // Sign-extension bytes for the 16-bit adds below.
-    int dd = r[0x01DD], db = r[0x01DB];
+    int dd = r[TMP_VEL_X], db = r[TMP_VEL_Y];
     if (dd == 0) {                                        // AD61 BEQ ->AD6F  |  AE99 BEQ ->AEA7
       // First difference: only the first copy has AD6F STZ $DE on this path (the second goes to AEA7 LDA $DB).
-      if (pass == 0) r[0x01DE] = 0x00;                    // AD6F only
+      if (pass == 0) r[TMP_VEL_X + 1] = 0x00;             // AD6F only
       if (db == 0) break;                                 // AD73 BEQ ->ADEB  |  AEA9 BEQ ->AF18
-    } else r[0x01DE] = (uint8_t)((dd & 0x80) ? 0xFF : 0x00);   // AD65/AD67 or AD6B  |  AE9D/AE9F or AEA3
-    r[0x01DC] = (uint8_t)((db & 0x80) ? 0xFF : 0x00);     // AD77..AD7F  |  AEAD..AEB5
+    } else r[TMP_VEL_X + 1] = (uint8_t)((dd & 0x80) ? 0xFF : 0x00);   // AD65/AD67 or AD6B  |  AE9D/AE9F or AEA3
+    r[TMP_VEL_Y + 1] = (uint8_t)((db & 0x80) ? 0xFF : 0x00);   // AD77..AD7F  |  AEAD..AEB5
     // The tentative position and its cell.
     int wx = r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8);    // AD85 LDA $1800,X (A is 16-bit here)
-    int tx = (wx + (r[0x01DD] | (r[0x01DE] << 8))) & 0xFFFF;   // AD89 ADC $DD, a 16-bit add
-    r[0x01DF] = (uint8_t)tx; r[0x01E0] = (uint8_t)(tx >> 8);   // AD8B STA $DF, a 16-bit store
+    int tx = (wx + (r[TMP_VEL_X] | (r[TMP_VEL_X + 1] << 8))) & 0xFFFF;   // AD89 ADC $DD, a 16-bit add
+    PUT16(r, TMP_NEXT_X, tx);                                  // AD8B STA $DF, a 16-bit store
     int wy = r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8);    // AD8D
-    int ty = (wy + (r[0x01DB] | (r[0x01DC] << 8))) & 0xFFFF;   // AD91 ADC $DB (not stored)
+    int ty = (wy + (r[TMP_VEL_Y] | (r[TMP_VEL_Y + 1] << 8))) & 0xFFFF;   // AD91 ADC $DB (not stored)
     int cell = ((((ty >> 8) & 0xFF) << 8) | ((tx >> 8) & 0xFF)) & 0xFFFF;   // AD93/AD95/AD97, see above
     cell &= (r[FR_MAP_MASK_X] | (r[FR_MAP_MASK_Y] << 8));               // AD99 AND $1D1E (16-bit)
     // The two property planes (long,X reads, so they cross the bank boundary), read on every arm before any test.
-    r[0x01E1] = r[FR_TILE_PROP1 + cell];                         // ADA8/ADAC  |  ADFA/ADFE  |  AED5/AED9
-    r[0x01E5] = r[FR_TILE_PROP2 + cell];                         // ADAE/ADB2  |  AE00/AE04  |  AEDB/AEDF
+    r[TMP_NEXT_PROP1] = r[FR_TILE_PROP1 + cell];                 // ADA8/ADAC  |  ADFA/ADFE  |  AED5/AED9
+    r[TMP_NEXT_PROP2] = r[FR_TILE_PROP2 + cell];                 // ADAE/ADB2  |  AE00/AE04  |  AEDB/AEDF
     if (pass == 0) {
       // AD9F-ADA6: the $1C80,Y bit-0 gate decides only whether the bounce test at ADB4 runs; both arms compute
       // the priority the same way.
-      if ((r[FV_OBJ_COLLISION_FLAGS + idx] & 1) && (r[0x01E5] & 0x80)) {  // ADB4 BMI ->AE27
+      if ((r[FV_OBJ_COLLISION_FLAGS + idx] & 1) && (r[TMP_NEXT_PROP2] & 0x80)) {   // ADB4 BMI ->AE27
         r[FR_RANDOM_CURSOR] = (uint8_t)(r[FR_RANDOM_CURSOR] + 1);             // AE29 INC $F8
         r[FV_HEADING] = CtRomByte(rom, 0x10000, 0xFE00 + r[FR_RANDOM_CURSOR]);   // AE2D LDA $FE00,X / AE30 STA $EE
         continue;                                          // AE34 BRL ->AE37 -- run the second copy
       }
-    } else if (r[0x01E5] & 0x80) {
+    } else if (r[TMP_NEXT_PROP2] & 0x80) {
       // Second difference: the retry has no $1C80 gate, and its BMI (AEE1 -> AF27) zeroes both components and
       // stores them, so a second blocked cell ends the step instead of bouncing again.
-      r[0x01DB] = 0x00; r[0x01DD] = 0x00;                 // AF29 STZ $DB / AF2B STZ $DD
+      r[TMP_VEL_Y] = 0x00; r[TMP_VEL_X] = 0x00;           // AF29 STZ $DB / AF2B STZ $DD
       break;                                              // AF2D BRL ->AF18
     }
     // Priority.
@@ -99,17 +150,17 @@ void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {
     if (p & 0x80) {                                       // ADB9 BPL ->ADD7  |  AE09  |  AEE6
       // Not crossed: $0C01 takes the $7E7040 plane, $0C00 the $7E7000 one. Ops 0x8B (C0/4B74) and 0x8E
       // (C0/4C74) cross them.
-      r[FV_OBJ_PRIO + 1 + idx] = (uint8_t)(((r[0x01E5] & 0x40) >> 2) | 0x20);   // ADBD..ADC7
-      r[FV_OBJ_PRIO + idx] = (uint8_t)(((r[0x01E1] & 0x40) >> 2) | 0x20);   // ADCA..ADD2
+      r[FV_OBJ_PRIO + 1 + idx] = (uint8_t)(((r[TMP_NEXT_PROP2] & 0x40) >> 2) | 0x20);   // ADBD..ADC7
+      r[FV_OBJ_PRIO + idx] = (uint8_t)(((r[TMP_NEXT_PROP1] & 0x40) >> 2) | 0x20);   // ADCA..ADD2
     } else {
-      r[0x01D9] = (uint8_t)p;                             // ADD7 STA $D9
+      r[TMP_PRIO_MODE] = (uint8_t)p;                      // ADD7 STA $D9
       r[FV_OBJ_PRIO + 1 + idx] = (uint8_t)(p & 0x30);              // ADDB AND #30 / ADDD
       r[FV_OBJ_PRIO + idx] = (uint8_t)((p << 4) & 0x30);       // ADE2-ADE6 four 8-bit ASLs / ADE8
     }
     break;
   }
-  r[FV_OBJ_VEL_X + idx] = r[0x01DD];                            // ADEB/ADED/ADEF  |  AF18/AF1A/AF1C
-  r[FV_OBJ_VEL_Y + idx] = r[0x01DB];                            // ADF2/ADF4       |  AF1F/AF21
+  r[FV_OBJ_VEL_X + idx] = r[TMP_VEL_X];                         // ADEB/ADED/ADEF  |  AF18/AF1A/AF1C
+  r[FV_OBJ_VEL_Y + idx] = r[TMP_VEL_Y];                         // ADF2/ADF4       |  AF1F/AF21
 }
 
 // C0/AA07, one axis of the clamp path (AA29 normal / AA7E clamp): adds the signed 8-bit velocity to the position.
@@ -212,7 +263,7 @@ static void ctMoveStepAnim5614(uint8_t* r, int idx) {
     r[FV_OBJ_ANIM_PLAY + idx] = 0x00;                               // 562D STZ $1780,X, then falls through
   }
   int vx = r[FV_OBJ_VEL_X + idx]; if (vx & 0x80) vx = ((vx ^ 0xFF) + 1) & 0xFF;   // 5630-5637
-  r[0x01D9] = (uint8_t)vx;                                // 5638 STA $D9 (DP = $0100)
+  r[TMP_SPEED_X] = (uint8_t)vx;                           // 5638 STA $D9 (DP = $0100)
   int vy = r[FV_OBJ_VEL_Y + idx]; if (vy & 0x80) vy = ((vy ^ 0xFF) + 1) & 0xFF;   // 563A-5641
   int sp = (vy + vx) & 0xFF;                              // 5642 CLC / 5643 ADC $D9 -- 8-bit
   int k;
@@ -225,35 +276,46 @@ static void ctMoveStepAnim5614(uint8_t* r, int idx) {
   r[FV_OBJ_ANIM_TIMER + idx] = 0x00;
 }
 
+// The scratch of the map copies, C0/AF4E.
+enum {
+  TMP_COPY_COLS      = 0x01DB,   // word: the rectangle's width less one (C0/AFB6, B02E, B09F)
+  TMP_COPY_ROWS_LEFT = 0x01DD,   // word: the rows still to copy after this one, the height less one at first (C0/AFBD, B0A6), counted down (C0/AFFE, B0CB)
+  TMP_COPY_COLS_LEFT = 0x01E3,   // the columns still to merge in this row (C0/AFDC, AFF4)
+  TMP_COPY_SRC_COL   = 0x01DF,   // word: the column each row of the source begins at (C0/AFC7, B00A); C0/B0B3 stores it with the plane's own column added, and nothing reads that
+  TMP_COPY_DST_COL   = 0x01E1,   // word: ...and of the destination (C0/AFCF, B015; C0/B0BE)
+  TMP_COPY_BIT       = 0x01D9,   // the bit taken from the source's cell, ORed into the destination's (C0/AFE3, AFEA)
+  TMP_COPY_PLANE     = 0x01F0,   // word: the map plane to copy in, added to both corners (C0/AF5A `STX $F0`, C0/B0AD, B0B8 `ADC $F0`)
+};
+
 // C0/B096: the 2D block move behind op 0xE4. Copies a tile rectangle within bank $7E one row at a time with
 // MVN $7E,$7E. The rect is staged in DP: $013E/$013F = (x1,y1), $0140/$0141 = (x2,y2) inclusive, $0142/$0143 =
 // (xd,yd). `base` is the plane the caller selected. A row is base + y*$100 + x, so the 16-bit LDA $3E is already
 // the offset; the row advance backs up by width+1 and adds $100.
 static void ctB096(uint8_t* r, int base) {
-  r[0x01DC] = 0x00;                                   // B096 STZ $DC -- 8-bit, A is narrow here
-  r[0x01DE] = 0x00;                                   // B098 STZ $DE
-  r[0x01DB] = (uint8_t)((r[FV_TILE_COPY_SRC_END] - r[FV_TILE_COPY_SRC]) & 0xFF);   // B09A/B09D SEC/SBC -- 8-bit, width
-  r[0x01DD] = (uint8_t)((r[FV_TILE_COPY_SRC_END + 1] - r[FV_TILE_COPY_SRC + 1]) & 0xFF);   // B0A1/B0A4 -- 8-bit, height
+  r[TMP_COPY_COLS + 1] = 0x00;                        // B096 STZ $DC -- 8-bit, A is narrow here
+  r[TMP_COPY_ROWS_LEFT + 1] = 0x00;                   // B098 STZ $DE
+  r[TMP_COPY_COLS] = (uint8_t)((r[FV_TILE_COPY_SRC_END] - r[FV_TILE_COPY_SRC]) & 0xFF);   // B09A/B09D SEC/SBC -- 8-bit, width
+  r[TMP_COPY_ROWS_LEFT] = (uint8_t)((r[FV_TILE_COPY_SRC_END + 1] - r[FV_TILE_COPY_SRC + 1]) & 0xFF);   // B0A1/B0A4 -- 8-bit, height
   // B0A8 REP #20: 16-bit from here to B0E3.
   int src = ((r[FV_TILE_COPY_SRC] | (r[FV_TILE_COPY_SRC + 1] << 8)) + base) & 0xFFFF;   // B0AA/B0AD/B0AF TAX
   { int v = src & 0x00FF;                             // B0B0 AND #00FF / B0B3 STA $DF -- 16-bit; not read
-    r[0x01DF] = (uint8_t)v; r[0x01E0] = (uint8_t)(v >> 8); }   // here, but still a write
+    PUT16(r, TMP_COPY_SRC_COL, v); }                           // here, but still a write
   int dst = ((r[FV_TILE_COPY_DST] | (r[FV_TILE_COPY_DST + 1] << 8)) + base) & 0xFFFF;   // B0B5/B0B8/B0BA TAY
   { int v = dst & 0x00FF;                             // B0BB / B0BE STA $E1 -- 16-bit, also dead
-    r[0x01E1] = (uint8_t)v; r[0x01E2] = (uint8_t)(v >> 8); }
+    PUT16(r, TMP_COPY_DST_COL, v); }
   for (;;) {
-    int n = r[0x01DB] | (r[0x01DC] << 8);             // B0C0 LDA $DB -- 16-bit
+    int n = r[TMP_COPY_COLS] | (r[TMP_COPY_COLS + 1] << 8);   // B0C0 LDA $DB -- 16-bit
     for (int k = 0; k <= n; k++)                      // B0C3 MVN moves A+1 bytes
       r[(dst + k) & 0xFFFF] = r[(src + k) & 0xFFFF];  //   both banks are $7E, so offset 0 in the image
     src = (src + n + 1) & 0xFFFF;                     // MVN leaves X and Y at end+1
     dst = (dst + n + 1) & 0xFFFF;
-    int hh = r[0x01DD] | (r[0x01DE] << 8);            // B0C7 LDA $DD -- 16-bit
+    int hh = r[TMP_COPY_ROWS_LEFT] | (r[TMP_COPY_ROWS_LEFT + 1] << 8);   // B0C7 LDA $DD -- 16-bit
     if (hh == 0) break;                               // B0C9 BEQ ->B0E3
     // Note: B0CB DEC $DD is 16-bit here and writes $01DE too; the same `C6 DD` in the bit-6/7 merges runs with
     // A 8-bit.
     hh = (hh - 1) & 0xFFFF;
-    r[0x01DD] = (uint8_t)hh; r[0x01DE] = (uint8_t)(hh >> 8);
-    int wd = r[0x01DB] | (r[0x01DC] << 8);
+    PUT16(r, TMP_COPY_ROWS_LEFT, hh);
+    int wd = r[TMP_COPY_COLS] | (r[TMP_COPY_COLS + 1] << 8);
     src = (src - wd - 1 + 0x100) & 0xFFFF;            // B0CD-B0D6 TXA/SBC/DEC/ADC #0100/TAX
     dst = (dst - wd - 1 + 0x100) & 0xFFFF;            // B0D7-B0E0, the same for the destination
   }
@@ -263,34 +325,34 @@ static void ctB096(uint8_t* r, int base) {
 // for two immediates; they merge one bit per tile into the $7E:30C0 plane, keeping the other seven, and add no
 // base ($01F0 is ignored; the plane is fixed in the opcodes).
 static void ctAF4EMergeBit(uint8_t* r, int andSrc, int andDst) {
-  r[0x01DC] = 0x00; r[0x01DE] = 0x00;                 // AFAB / AFAD
+  r[TMP_COPY_COLS + 1] = 0x00; r[TMP_COPY_ROWS_LEFT + 1] = 0x00;   // AFAB / AFAD
   r[0x01E4] = 0x00;                                   // AFAF -- dead, but still a write
-  r[0x01DB] = (uint8_t)((r[FV_TILE_COPY_SRC_END] - r[FV_TILE_COPY_SRC]) & 0xFF);   // AFB1-AFB6 width
-  r[0x01DD] = (uint8_t)((r[FV_TILE_COPY_SRC_END + 1] - r[FV_TILE_COPY_SRC + 1]) & 0xFF);   // AFB8-AFBD height
+  r[TMP_COPY_COLS] = (uint8_t)((r[FV_TILE_COPY_SRC_END] - r[FV_TILE_COPY_SRC]) & 0xFF);   // AFB1-AFB6 width
+  r[TMP_COPY_ROWS_LEFT] = (uint8_t)((r[FV_TILE_COPY_SRC_END + 1] - r[FV_TILE_COPY_SRC + 1]) & 0xFF);   // AFB8-AFBD height
   int x = r[FV_TILE_COPY_SRC] | (r[FV_TILE_COPY_SRC + 1] << 8);               // AFC1 TAX -- the raw corner, no `ADC $F0`
   { int v = x & 0x00FF;                               // AFC4 / AFC7 STA $DF -- 16-bit, read back:
-    r[0x01DF] = (uint8_t)v; r[0x01E0] = (uint8_t)(v >> 8); }   //   the row advance ORs it back in
+    PUT16(r, TMP_COPY_SRC_COL, v); }                           //   the row advance ORs it back in
   int y = r[FV_TILE_COPY_DST] | (r[FV_TILE_COPY_DST + 1] << 8);               // AFC9 TAY
   { int v = y & 0x00FF;                               // AFCC / AFCF STA $E1 -- 16-bit, also live
-    r[0x01E1] = (uint8_t)v; r[0x01E2] = (uint8_t)(v >> 8); }
+    PUT16(r, TMP_COPY_DST_COL, v); }
   for (;;) {
-    r[0x01E3] = r[0x01DB];                            // AFDA/AFDC -- column counter, reset per row
+    r[TMP_COPY_COLS_LEFT] = r[TMP_COPY_COLS];         // AFDA/AFDC -- column counter, reset per row
     for (;;) {
-      int s = r[(0x30C0 + x) & 0xFFFF] & andSrc;      // AFDE / AFE1 AND #01 (or #02 for bit 7)
-      r[0x01D9] = (uint8_t)s;                         // AFE3
-      int d = r[(0x30C0 + y) & 0xFFFF];               // AFE5
-      r[(0x30C0 + y) & 0xFFFF] = (uint8_t)((d & andDst) | s);   // AFE8 AND #FE / AFEA ORA / AFEC
+      int s = r[(FR_TILE_PROP0 + x) & 0xFFFF] & andSrc;   // AFDE / AFE1 AND #01 (or #02 for bit 7)
+      r[TMP_COPY_BIT] = (uint8_t)s;                   // AFE3
+      int d = r[(FR_TILE_PROP0 + y) & 0xFFFF];        // AFE5
+      r[(FR_TILE_PROP0 + y) & 0xFFFF] = (uint8_t)((d & andDst) | s);   // AFE8 AND #FE / AFEA ORA / AFEC
       // The merge runs width+1 times but INX/INY only width times: the counter is tested before the decrement.
-      if (r[0x01E3] == 0) break;                      // AFEF / AFF1 BEQ ->AFFA
-      r[0x01E3] = (uint8_t)(r[0x01E3] - 1);           // AFF3 DEC A / AFF4
+      if (r[TMP_COPY_COLS_LEFT] == 0) break;          // AFEF / AFF1 BEQ ->AFFA
+      r[TMP_COPY_COLS_LEFT] = (uint8_t)(r[TMP_COPY_COLS_LEFT] - 1);   // AFF3 DEC A / AFF4
       x = (x + 1) & 0xFFFF; y = (y + 1) & 0xFFFF;     // AFF6 INX / AFF7 INY
     }
-    if (r[0x01DD] == 0) break;                        // AFFA / AFFC BEQ ->B01A
-    r[0x01DD] = (uint8_t)(r[0x01DD] - 1);             // AFFE `C6 DD` -- 8-bit here, unlike B0CB
+    if (r[TMP_COPY_ROWS_LEFT] == 0) break;            // AFFA / AFFC BEQ ->B01A
+    r[TMP_COPY_ROWS_LEFT] = (uint8_t)(r[TMP_COPY_ROWS_LEFT] - 1);   // AFFE `C6 DD` -- 8-bit here, unlike B0CB
     // B000 REP #20, then the row advance masks rather than subtracts: keep the new row, restore the saved
     // starting column from $01DF / $01E1.
-    x = (((x + 0x100) & 0xFF00) | (r[0x01DF] | (r[0x01E0] << 8))) & 0xFFFF;   // B002-B00C
-    y = (((y + 0x100) & 0xFF00) | (r[0x01E1] | (r[0x01E2] << 8))) & 0xFFFF;   // B00D-B017
+    x = (((x + 0x100) & 0xFF00) | (r[TMP_COPY_SRC_COL] | (r[TMP_COPY_SRC_COL + 1] << 8))) & 0xFFFF;   // B002-B00C
+    y = (((y + 0x100) & 0xFF00) | (r[TMP_COPY_DST_COL] | (r[TMP_COPY_DST_COL + 1] << 8))) & 0xFFFF;   // B00D-B017
   }
 }
 
@@ -298,11 +360,11 @@ static void ctAF4EMergeBit(uint8_t* r, int andSrc, int andDst) {
 // merge two bits). Bits 0-5 pick a base and call C0/B096; bits 6 and 7 run the inline merges above.
 static void ctVmAF4E(uint8_t* r) {
   if (r[FV_TILE_COPY_PLANE_MASK] == 0) return;                         // AF4E / AF50 BNE / AF52 RTS -- no writes
-  static const int BASE[6] = { 0x3000, 0x3040, 0x3080, 0x30C0, 0x7000, 0x7040 };
+  static const int BASE[6] = { FR_MAP_BG1_CELLS, FR_MAP_BG2_CELLS, FR_MAP_BG3_CELLS, FR_TILE_PROP0, FR_TILE_PROP1, FR_TILE_PROP2 };
   for (int b = 0; b < 6; b++) {                       // AF53/AF61/AF6F/AF7D/AF8B/AF99
     if (!(r[FV_TILE_COPY_PLANE_MASK] & (1 << b))) continue;            // `89 xx BIT #imm` sets only Z -> BEQ = clear
-    r[0x01F0] = (uint8_t)BASE[b];                     // AF5A STX $F0 -- 16-bit, both bytes
-    r[0x01F1] = (uint8_t)(BASE[b] >> 8);
+    r[TMP_COPY_PLANE] = (uint8_t)BASE[b];             // AF5A STX $F0 -- 16-bit, both bytes
+    r[TMP_COPY_PLANE + 1] = (uint8_t)(BASE[b] >> 8);
     ctB096(r, BASE[b]);                               // AF5C / AF6A / AF78 / AF86 / AF94 / AFA2
   }
   if (r[FV_TILE_COPY_PLANE_MASK] & 0x40) ctAF4EMergeBit(r, 0x01, 0xFE);   // AFA7 -> AFAB, plane bit 0
@@ -371,11 +433,11 @@ int ctVmC1Gate(uint8_t* r, int leaf, int y) {          // declared in move.h; ct
       return 0x00;                                              // only Y's low byte is compared
     case 1: {  // C1/D005 AddItem
       int free = 0, got = 0;                                // D010 STX $AEF9 = 0 / D013 STZ $AEFB
-      r[0xAEF9] = 0x00; r[0xAEFA] = 0x00; r[FV_ADD_ITEM_FREE_FOUND] = 0x00;
+      r[FV_ADD_ITEM_FREE_SLOT] = 0x00; r[FV_ADD_ITEM_FREE_SLOT + 1] = 0x00; r[FV_ADD_ITEM_FREE_FOUND] = 0x00;
       for (i = 0; i < 0x100; i++) {
         if (r[BR_INVENTORY_ID + i] == 0 && !got) {                   // D016/D019/D01B/D01E: capture the
           free = i; got = 1;                                //   first free slot, once
-          r[0xAEF9] = (uint8_t)i; r[0xAEFA] = (uint8_t)(i >> 8);   // D020 STX $AEF9 (16-bit)
+          r[FV_ADD_ITEM_FREE_SLOT] = (uint8_t)i; r[FV_ADD_ITEM_FREE_SLOT + 1] = (uint8_t)(i >> 8);   // D020 STX $AEF9 (16-bit)
           r[FV_ADD_ITEM_FREE_FOUND] = 0x01;                                 // D023 INC $AEFB
         }
         if (r[BR_INVENTORY_ID + i] == r[FV_C1_GATE_ARG]) {                   // D029 -- already held
@@ -421,7 +483,7 @@ int ctVmC1Gate(uint8_t* r, int leaf, int y) {          // declared in move.h; ct
     }
     default: { // C1/D0ED SubGold
       int g = ((r[BR_GOLD] | (r[BR_GOLD + 1] << 8)) - y) & 0xFFFF;      // D0F7-D0FB (16-bit SBC)
-      r[0xAEF9] = (uint8_t)g; r[0xAEFA] = (uint8_t)(g >> 8);      // D0FE STA $AEF9 -- always
+      r[FV_SUB_GOLD_LOW_LEFT] = (uint8_t)g; r[FV_SUB_GOLD_LOW_LEFT + 1] = (uint8_t)(g >> 8);   // D0FE STA $AEF9 -- always
       if ((r[BR_GOLD] | (r[BR_GOLD + 1] << 8)) < y) {                   // D101 BCS -- a borrow happened
         if (r[BR_GOLD + 2] == 0) return 0x00;                          // D10B BEQ -- broke, no change
         r[BR_GOLD + 2] = (uint8_t)(r[BR_GOLD + 2] - 1);                     // D10D DEC $2C55
@@ -431,6 +493,11 @@ int ctVmC1Gate(uint8_t* r, int leaf, int y) {          // declared in move.h; ct
     }
   }
 }
+
+// The scratch of the branch ops. The bytes serve other values in other routines, under other names.
+enum {
+  TMP_JUMP_DISTANCE = 0x01D9,   // word: how far a taken branch jumps, `STA $D9` before `TXA / CLC / ADC $D9 / TAX` (C0/62C0, C0/6356, C0/664A, C0/66DA, C0/6584, C0/37A6; ops 0xCF and 0xD2: C0/390E, 3912)
+};
 
 // ---- The $C1 item and gold ops: C0/3780 (0xC9), 37B1 (0xCA), 37C7 (0xC7), 37E3 (0xCB), 3827 (0xCC),
 // 385B (0xCD), 3874 (0xCE) ----
@@ -458,7 +525,7 @@ int CtVmItemFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
     // The target is spill + disp, with the displacement read at the spill.
     if (a == 0) {
       int disp = script[spill];                                  // 379D / 3847
-      r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00;               // 37A6 STA $D9 (16-bit)
+      PUT16(r, TMP_JUMP_DISTANCE, disp);   // 37A6 STA $D9 (16-bit)
       *outIp = (spill + disp) & 0xFFFF; return 1;                // 37AA ADC $D9
     }
     *outIp = (spill + 1) & 0xFFFF; return 1;                     // 3796 LDX $C7 / INX / SEC
@@ -487,7 +554,7 @@ static int ctVmC2Insert(uint8_t* r, int a) {
 // BRA ->8CD1. Returns 0 when the id in $04C0 is found, $FF when not, with the index in Y.
 // Note: 8CD1 STA $C2 writes the limit to $7E:04C2 on every call, and slot 0 is always read (do-while).
 static int ctVmC2Find(uint8_t* r, int limit, int* yOut) {
-  r[0x04C2] = (uint8_t)limit;                            // 8CD1 STA $C2
+  r[FV_C2_FIND_LIMIT] = (uint8_t)limit;                  // 8CD1 STA $C2
   int y = 0;                                             // 8CD3 LDY #00 / 8CD5 TYX (X = 0)
   for (;;) {
     if (r[BR_PARTY_CHAR_ID + y] == r[FV_C2_GATE_ARG_Y]) { *yOut = y; return 0x00; }   // 8CD9 CMP $C0 / 8CDB BEQ -> TXA
@@ -720,7 +787,7 @@ static int ctVmC2_82E1(uint8_t* r) {
     if (a < 0xAE || a >= 0xB3) continue;                 // 82FE CMP #AE / BCC ; 8302 CMP #B3 / BCS
     y = a;                                               // 8306 TAY -- and it outlives the routine
     if (r[FV_ROCK_READY_BY_ACCESSORY + a] == 0) continue;                    // 8307 LDA $03F6,Y / 830A BEQ
-    r[0x27A9 + a] = 0x80;                                // 830C LDA #80 / 830E STA $27A9,Y
+    r[BR_TECH_LEARNED_BITS + 32 - 0xAE + a] = 0x80;      // 830C LDA #80 / 830E STA $27A9,Y
   }
   return y;
 }
@@ -780,7 +847,7 @@ static int ctVmC2Gate(uint8_t* r, const uint8_t* rom, int romLen, int leaf, int 
   r[FV_C2_GATE_RESULT] = (uint8_t)a;                                // 8C4D STA $C1
   // Leaves 6, 7 and 10 open with REP #30 and return without restoring it, so the gate's STA $C1 runs 16-bit and also
   // zeroes $04C2 (the scan limit of leaves 0 and 3).
-  if (wide) r[0x04C2] = (uint8_t)(a >> 8);
+  if (wide) r[FV_C2_GATE_RESULT + 1] = (uint8_t)(a >> 8);
   int ey = ctVmC2Epilogue(r, rom, romLen);               // 8C4F JSR C2/834D
   if (exitY) *exitY = ey;
   return a & 0xFF;                                       // 8C52 LDA #00 / XBA / 8C55 LDA $C1
@@ -812,9 +879,9 @@ static void ctVm39F4(uint8_t* r) { for (int k = 0; k < 0x20; k++) r[BR_CGRAM_BAS
 int CtVmMoveSnap30B3(uint8_t* r, int idx) {
   r[FV_OBJ_VEL_X + idx] = 0x00;                                // 30B5 STZ -- 8-bit, REP #20 is at 30BB
   r[FV_OBJ_VEL_Y + idx] = 0x00;                                // 30B8
-  int tgt = r[0x01E9] | (r[0x01EA] << 8);                // 30C5 LDX $E9 (16-bit)
+  int tgt = r[FV_MOVE_TARGET_OBJ] | (r[FV_MOVE_TARGET_OBJ + 1] << 8);   // 30C5 LDX $E9 (16-bit)
   int sx = (r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8)) & 0xFFF0;   // 30BD / 30C0
-  r[0x01D9] = (uint8_t)sx; r[0x01DA] = (uint8_t)(sx >> 8);        // 30C3 STA $D9 (16-bit)
+  PUT16(r, TMP_SNAP_OWN_POS, sx);                                 // 30C3 STA $D9 (16-bit)
   int tx = (r[MR_FIELD_OBJ_X + tgt] | (r[MR_FIELD_OBJ_X + 1 + tgt] << 8)) & 0xFFF0;   // 30C7 / 30CA
   int xEqual = (tx == sx);                               // 30CD CMP $D9 / 30CF BNE ->30EB
   if (!xEqual) {
@@ -823,7 +890,7 @@ int CtVmMoveSnap30B3(uint8_t* r, int idx) {
   }
   // Both paths now recompute the Y pair -- the aligned one at 30D1, the adjusted one at 3105.
   int sy = (r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8)) & 0xFFF0;   // 30D3 / 3107
-  r[0x01D9] = (uint8_t)sy; r[0x01DA] = (uint8_t)(sy >> 8);        // 30D9 / 310D -- overwrites sx
+  PUT16(r, TMP_SNAP_OWN_POS, sy);                                 // 30D9 / 310D -- overwrites sx
   int ty = (r[MR_FIELD_OBJ_Y + tgt] | (r[MR_FIELD_OBJ_Y + 1 + tgt] << 8)) & 0xFFF0;   // 30DD / 3111
   if (ty == sy) {
     if (xEqual) return 0;                                // 30E7 SEP #20 / 30E9 CLC -- fully aligned
@@ -859,7 +926,7 @@ void CtAnimTimerTick(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   if (st == 0) front = 1;                                   // C99A BEQ -> C9D0
   else if (st & 0x80) return;                               // C99C BMI -> RTS (never enqueues)
   else if (st == 1 || st == 2) {                            // C99E/C9A2 BEQ -> C9E2
-    if (r[0x0178] == 2) { r[0x0178] = 0; front = 1; }       // C9E4-C9EA: the one-shot jumps the queue
+    if (r[FV_JOINER_ANIMATES_FIRST] == 2) { r[FV_JOINER_ANIMATES_FIRST] = 0; front = 1; }   // C9E4-C9EA: the one-shot jumps the queue
     else front = 0;                                         // C9EC.. == C9A6.. byte for byte
   } else front = 0;                                         // C9A6: the tail
   if (front) {                                              // C9D0-C9E0
@@ -883,7 +950,7 @@ void CtAnimTimerTick(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int c1 = sum & 0xFFFF;
   // CA26 STA $C1 is a 16-bit store to $01C1/$01C2 (DP = $0100); op 0x88's blob arm (C0/4A23) writes the same
   // scratch.
-  r[0x01C1] = (uint8_t)c1; r[0x01C2] = (uint8_t)(c1 >> 8);
+  PUT16(r, TMP_ANIM_DURATIONS, c1);
   int ix = ((r[FV_OBJ_ANIM_PHASE + idx] & 0xFF) + c1 + (sum > 0xFFFF)) & 0xFFFF;  // phase-indexed offset into $E4
   int a = (0x240000 + ix < romLen) ? MR(0x240000 + ix) : 0;
   if (a != 0) { r[FV_OBJ_ANIM_TIMER + idx] = (uint8_t)a; return; }     // CA72: store, phase persists
@@ -952,7 +1019,7 @@ static void ctAnimMode(uint8_t* r, int y, int k) {
 // the player asked to run and did not move: the run-into-wall head-shake.
 static void ctAnimRunTail(uint8_t* r, int y) {
   r[BR_FIELD_IDLE_COUNTER] = 0; r[BR_FIELD_IDLE_COUNTER + 1] = 0;                          // A18C STZ $58 / A18E STZ $59
-  if (r[FV_LEAD_VEL_X] || r[FV_LEAD_VEL_X + 1] || y != r[FV_PARTY_LEAD] || r[0x01E5])
+  if (r[FV_LEAD_VEL_X] || r[FV_LEAD_VEL_X + 1] || y != r[FV_PARTY_LEAD] || r[FV_ANIM_RUN])
     ctAnimMode(r, y, 0x06);                              // A1A4, k = $06 run
   else
     ctAnimMode(r, y, 0x17);                              // A1BB, k = $17 head-shake
@@ -990,7 +1057,7 @@ static void ctAnimIdleChain(uint8_t* r, const uint8_t* rom, int romLen, int y) {
 }
 
 void CtPlayerAnimSelect(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
-  r[0x01E5] = 0;                                         // 9E84 STZ $E5
+  r[FV_ANIM_RUN] = 0;                                    // 9E84 STZ $E5
   int y = idx;                                           // 9E86 LDY $6D
   if (r[FV_LEAD_SHAPE] != 0) {                                  // 9E88 LDA $1D34 / 9E8B BEQ ->9EAF
     if (r[FV_LEAD_SHAPE] & 0x04) {                              // 9E8D BIT #04 / 9E8F BNE ->9E95
@@ -1001,14 +1068,14 @@ void CtPlayerAnimSelect(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
       ctAnimMode(r, y, 0x1B);                            // A254, k = $1B
       return;
     }
-    r[0x01E5] = 1;                                       // 9E91 INC $E5 (from the STZ above) / BRA ->9EAF
+    r[FV_ANIM_RUN] = 1;                                  // 9E91 INC $E5 (from the STZ above) / BRA ->9EAF
   }
   // The index. The negative fold is EOR #FF / CLC / ADC #21 = (0x20 - a) & 0xFF, not a negate, and only the X
   // axis is shifted, so the axes occupy different bits. AND #7E keeps bits 1..6: an even index into 64 words.
   int bx = r[FV_LEAD_PREADJ_X];                                    // 9EAF
   if (bx & 0x80) bx = ((bx ^ 0xFF) + 0x21) & 0xFF;       // 9EB2 BPL ->9EB9 / 9EB4-9EB8
   int sh = (bx >> 3) & 0xFF;                             // 9EB9 LSR A x3
-  r[0x01DB] = (uint8_t)sh;                               // 9EBC STA $DB
+  r[FV_ANIM_SHIFT] = (uint8_t)sh;                        // 9EBC STA $DB
   int by = r[FV_LEAD_PREADJ_X + 1];                                    // 9EBE
   if (by & 0x80) by = ((by ^ 0xFF) + 0x21) & 0xFF;       // 9EC1 BPL ->9EC8 / 9EC3-9EC7
   // 9ECA AND #7E. CtAnimDispatch9FF7 masks again for the follower entries (C0/9F1C, 9F6B, 9FCF) that compute
@@ -1084,8 +1151,8 @@ int CtObjActiveGate(uint8_t* r, int idx) {
       int c4 = r[FR_CAM_RIGHT] + 4; if (c4 > 0xFF) c4 = 0xFF;  // A8AB ADC #04 / A8AD BCC / A8AF LDA #FF
       int c5 = r[FR_CAM_TOP] - 2; if (c5 < 0)    c5 = 0x00;  // A8B7 SBC #02 / A8B9 BCS / A8BB LDA #00
       int c6 = r[FR_CAM_BOTTOM] + 5; if (c6 > 0xFF) c6 = 0xFF;  // A8C3 ADC #05 / A8C5 BCC / A8C7 LDA #FF
-      r[0x01C3] = (uint8_t)c3; r[0x01C4] = (uint8_t)c4;  // A8A5 / A8B1
-      r[0x01C5] = (uint8_t)c5; r[0x01C6] = (uint8_t)c6;  // A8BD / A8C9
+      r[TMP_ACTIVE_LEFT] = (uint8_t)c3; r[TMP_ACTIVE_RIGHT] = (uint8_t)c4;   // A8A5 / A8B1
+      r[TMP_ACTIVE_TOP] = (uint8_t)c5; r[TMP_ACTIVE_BOTTOM] = (uint8_t)c6;   // A8BD / A8C9
       // The compares use the tile coordinate doubled by an 8-bit ASL: bit 7 of $1801/$1881 is lost.
       int tx = (r[MR_FIELD_OBJ_X + 1 + idx] << 1) & 0xFF;            // A8CD LDA $1801,X / A8D0 ASL A
       int ty = (r[MR_FIELD_OBJ_Y + 1 + idx] << 1) & 0xFF;            // A8D9 LDA $1881,X / A8DC ASL A
@@ -1127,23 +1194,33 @@ void CtVmTouchRedirect(uint8_t* r) {
                                                        //   pass instead of waiting out its cadence
 }
 
+// The scratch of the calls to another object, ops 0x02-0x07.
+enum {
+  TMP_CALL_TARGET       = 0x01DB,   // word: the called object's index, the high byte cleared (C0/5FBE, 6086, 6122, 61AF `STA $DB`, then `STZ $DC`)
+  TMP_CALL_TARGET_LEVEL = 0x01D9,   // the level the target runs at now (C0/5FD5, 609D, 6139, 61C1)
+  TMP_CALL_OPERAND      = 0x01DD,   // the op's second operand: the level asked for in the high nibble, the function's number in the low one (C0/5FDD, 60A6, 6142, 61CA)
+  TMP_CALL_LEVEL        = 0x01DF,   // the level asked for, compared with the target's (C0/5FE3, 60AC, 6148, 61D0)
+  TMP_CALL_SAVE_OFFSET  = 0x01E1,   // word: level * 128 + target, the place in FV_CALL_SAVE (C0/5FFF, 6050, 60C8, 6164)
+  TMP_CALL_FUNCS_OFFSET = 0x01E3,   // word: target * 16, the target's row in the script's function table (C0/6015, 6062, 60DE, 617A)
+};
+
 // C0/5FB6 op 0x02, the priority call, and C0/5FBE its body (the target index in A; op 0x05 joins there). Three bytes:
 // the target, then priority (high nibble) | function slot (low nibble); every arm exits ip+3, SEC. $7F0580 holds a
 // 128-byte row per priority level. `ct.exe --sweepop02` checks it. call_wait_latch_preempt.md.
 static int ctVmCall02(uint8_t* r, const uint8_t* script, int ip, int tgt, int* carry) {
   *carry = 1;                                          // 603C SEC on every path
   // The DP staging ($01D9-$01E4) is shared scratch, written as the ROM writes it.
-  r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;          // 5FBE STA $DB / 5FC1 STZ $DC
+  r[TMP_CALL_TARGET] = (uint8_t)tgt; r[TMP_CALL_TARGET + 1] = 0x00;   // 5FBE STA $DB / 5FC1 STZ $DC
   // 5FC3 / 5FC8 / 5FCD -- three reject gates, each `-> 6039`, before any further staging.
   if (r[FV_OBJ_CALL_BUSY + tgt] != 0 || (r[FV_OBJ_STATE + tgt] & 0x80) || (r[FV_OBJ_SCHED_PERIOD + tgt] & 0x80))
     return (ip + 3) & 0xFFFF;
   int cur  = r[FV_OBJ_LEVEL + tgt];                          // 5FD2 the target's current priority
-  r[0x01D9] = (uint8_t)cur;                            // 5FD5 STA $D9
+  r[TMP_CALL_TARGET_LEVEL] = (uint8_t)cur;             // 5FD5 STA $D9
   int op2  = script[(ip + 2) & 0xFFFF];         // 5FD9 operand 2
-  r[0x01DD] = (uint8_t)op2;                            // 5FDD STA $DD
+  r[TMP_CALL_OPERAND] = (uint8_t)op2;                  // 5FDD STA $DD
   int newp = (op2 >> 4) & 0x0F;                        // 5FDF-5FE2 LSR A x4: operand 2 is newPrio:slot,
                                                        //   high nibble and low nibble
-  r[0x01DF] = (uint8_t)newp;                           // 5FE3 STA $DF
+  r[TMP_CALL_LEVEL] = (uint8_t)newp;                   // 5FE3 STA $DF
   int slot = op2 & 0x0F;                               // 6019 / 6064 AND #000F
   // The object's script-function pointer table, $7F2001 + idx*16 + slot*2, read 16-bit. The call arm
   // (6014-6021) and the defer arm (605E-606E) compute it identically.
@@ -1151,10 +1228,10 @@ static int ctVmCall02(uint8_t* r, const uint8_t* script, int ip, int tgt, int* c
   int fn  = script[ent] | (script[(ent + 1) & 0xFFFF] << 8);
   if (newp < cur) {                                    // 5FE9 BCS not taken -> the CALL
     int e1 = (cur * 128 + tgt) & 0xFFFF;
-    r[0x01E1] = (uint8_t)e1; r[0x01E2] = (uint8_t)(e1 >> 8);        // 5FFF STA $E1 (16-bit)
+    PUT16(r, TMP_CALL_SAVE_OFFSET, e1);                             // 5FFF STA $E1 (16-bit)
     int e3 = (tgt * 16) & 0xFFFF;
-    r[0x01E3] = (uint8_t)e3; r[0x01E4] = (uint8_t)(e3 >> 8);        // 6015 STA $E3 (16-bit)
-    int sav = 0x10580 + e1;
+    PUT16(r, TMP_CALL_FUNCS_OFFSET, e3);                            // 6015 STA $E3 (16-bit)
+    int sav = FV_CALL_SAVE + e1;
     r[sav]     = r[FV_OBJ_IP + tgt];                      // 6003/6008: save the target's live IP at its
     r[sav + 1] = r[FV_OBJ_IP + 1 + tgt];                      //   current level, for op 0x00 to resume
     r[FV_OBJ_IP + tgt] = (uint8_t)fn;                     // 6027
@@ -1166,12 +1243,12 @@ static int ctVmCall02(uint8_t* r, const uint8_t* script, int ip, int tgt, int* c
     // level for op 0x00 to pick up on its way back down, only when the slot is empty (6053 LDA $7F0580,X / 6057
     // BNE ->6078 drops it otherwise). $1180, $1C00 and the mover are untouched.
     int e1 = (newp * 128 + tgt) & 0xFFFF;
-    r[0x01E1] = (uint8_t)e1; r[0x01E2] = (uint8_t)(e1 >> 8);        // 6050 STA $E1 (16-bit)
-    int park = 0x10580 + e1;
+    PUT16(r, TMP_CALL_SAVE_OFFSET, e1);                             // 6050 STA $E1 (16-bit)
+    int park = FV_CALL_SAVE + e1;
     if ((r[park] | (r[park + 1] << 8)) == 0) {
       // $E3 is staged only here, past 6057 BNE ->6078; the call arm always stages it.
       int e3 = (tgt * 16) & 0xFFFF;
-      r[0x01E3] = (uint8_t)e3; r[0x01E4] = (uint8_t)(e3 >> 8);      // 6062 STA $E3 (16-bit)
+      PUT16(r, TMP_CALL_FUNCS_OFFSET, e3);                          // 6062 STA $E3 (16-bit)
       r[park] = (uint8_t)fn; r[park + 1] = (uint8_t)(fn >> 8);      // 6074
     }
   }
@@ -1180,7 +1257,7 @@ static int ctVmCall02(uint8_t* r, const uint8_t* script, int ip, int tgt, int* c
 }
 
 int CtVmOp02(uint8_t* r, int ip, int* carry) {         // 5FB6 INY / 5FBA LDA $7F2001,X
-  return ctVmCall02(r, r + 0x12001, ip, r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)], carry);
+  return ctVmCall02(r, r + FV_SCRIPT_IMAGE + 1, ip, r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)], carry);
 }
 
 // C0/6109: op 0x04, the blocking priority call: it issues the call, then parks on its own opcode byte until the
@@ -1194,27 +1271,27 @@ static int ctVmCall04(uint8_t* r, const uint8_t* script, int idx, int ip, int tg
     // 611B INX (X = ip+1) with no INY: the operand is read without moving the IP.
     // 611C TDC / 611D XBA zeroes the accumulator's high half so the 8-bit LDA + 16-bit TAX at 6126
     // yields a clean index; $01DC is then STZ'd so the $DB pair reads as a 16-bit value at 6162.
-    r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;        // 6122 STA $DB (8-bit) / 6124 STZ $DC
+    r[TMP_CALL_TARGET] = (uint8_t)tgt; r[TMP_CALL_TARGET + 1] = 0x00;   // 6122 STA $DB (8-bit) / 6124 STZ $DC
     if (r[FV_OBJ_CALL_BUSY + tgt] != 0) {                        // 6127 -> 61A4: park, not skip
       *carry = 0; return ip; }
     if ((r[FV_OBJ_STATE + tgt] & 0x80) || (r[FV_OBJ_SCHED_PERIOD + tgt] & 0x80)) {   // 612C / 6131 -> 6114
       *carry = 1; return (ip + 3) & 0xFFFF; }
     int cur = r[FV_OBJ_LEVEL + tgt];                         // 6136 the target's current priority
-    r[0x01D9] = (uint8_t)cur;                          // 6139
+    r[TMP_CALL_TARGET_LEVEL] = (uint8_t)cur;           // 6139
     int op2 = script[(ip + 2) & 0xFFFF];        // 613E (X = ip+2, again without INY)
-    r[0x01DD] = (uint8_t)op2;                          // 6142
+    r[TMP_CALL_OPERAND] = (uint8_t)op2;                // 6142
     int newp = (op2 >> 4) & 0x0F;                      // 6144-6147 LSR A x4
-    r[0x01DF] = (uint8_t)newp;                         // 6148
+    r[TMP_CALL_LEVEL] = (uint8_t)newp;                 // 6148
     // 614A CMP $D9: requested vs current priority. 614C BEQ and 614E BCS park, so the call is issued only when
     // requested < current (a lower number is more urgent).
     if (newp >= cur) { *carry = 0; return ip; }        // -> 61A4
     int e1 = (cur * 0x80 + tgt) & 0xFFFF;              // 6152-6162: $4202*$4203 then + $DB
-    r[0x01E1] = (uint8_t)e1; r[0x01E2] = (uint8_t)(e1 >> 8);   // 6164 STA $E1 -- 16-bit
-    int sav = 0x10580 + e1;                            // 616D STA $7F0580,X -- also 16-bit
+    PUT16(r, TMP_CALL_SAVE_OFFSET, e1);                        // 6164 STA $E1 -- 16-bit
+    int sav = FV_CALL_SAVE + e1;                       // 616D STA $7F0580,X -- also 16-bit
     r[sav]     = r[FV_OBJ_IP + tgt];                      // 6168: save the target's live IP at its
     r[sav + 1] = r[FV_OBJ_IP + 1 + tgt];                      //   current level, for op 0x00 to resume
     int e3 = (tgt * 16) & 0xFFFF;                      // 6171-6179 AND #00FF / ASL A x4
-    r[0x01E3] = (uint8_t)e3; r[0x01E4] = (uint8_t)(e3 >> 8);   // 617A STA $E3 -- 16-bit
+    PUT16(r, TMP_CALL_FUNCS_OFFSET, e3);                       // 617A STA $E3 -- 16-bit
     int ent = (e3 + (op2 & 0x0F) * 2) & 0xFFFF;               // 617C-6185: + slot*2
     int fn  = script[ent] | (script[(ent + 1) & 0xFFFF] << 8);              // 6186 -- a 16-bit read
     r[FV_OBJ_IP + tgt] = (uint8_t)fn;                     // 618C STA $1180,X -- 16-bit
@@ -1226,7 +1303,7 @@ static int ctVmCall04(uint8_t* r, const uint8_t* script, int idx, int ip, int tg
     *carry = 0; return ip;                             // 61A4 TYX / CLC / RTS -- park on our own byte
   }
   // Poll, C0/61A7.
-  r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;          // 61AF / 61B1
+  r[TMP_CALL_TARGET] = (uint8_t)tgt; r[TMP_CALL_TARGET + 1] = 0x00;   // 61AF / 61B1
   // 61B4 / 61B9: the target went away. This exit (61D8) clears the latch without writing $01D9/$01DD/$01DF,
   // which the completion arm does write.
   if ((r[FV_OBJ_STATE + tgt] & 0x80) || (r[FV_OBJ_SCHED_PERIOD + tgt] & 0x80)) {
@@ -1234,11 +1311,11 @@ static int ctVmCall04(uint8_t* r, const uint8_t* script, int idx, int ip, int tg
     *carry = 1; return (ip + 3) & 0xFFFF;              // 61E0 -> ip+3, continue
   }
   int cur = r[FV_OBJ_LEVEL + tgt];                           // 61BE
-  r[0x01D9] = (uint8_t)cur;                            // 61C1
+  r[TMP_CALL_TARGET_LEVEL] = (uint8_t)cur;             // 61C1
   int op2 = script[(ip + 2) & 0xFFFF];          // 61C6
-  r[0x01DD] = (uint8_t)op2;                            // 61CA
+  r[TMP_CALL_OPERAND] = (uint8_t)op2;                  // 61CA
   int newp = (op2 >> 4) & 0x0F;                        // 61CC-61CF
-  r[0x01DF] = (uint8_t)newp;                           // 61D0
+  r[TMP_CALL_LEVEL] = (uint8_t)newp;                   // 61D0
   // 61D2 CMP $D9 again: while the target is at or above the requested urgency it is still running our call, so
   // 61D4/61D6 park. Once op 0x00 has lowered its urgency (a higher number), the call is complete.
   if (newp >= cur) { *carry = 0; return ip; }          // -> 61E6 TYX / CLC / RTS
@@ -1247,7 +1324,7 @@ static int ctVmCall04(uint8_t* r, const uint8_t* script, int idx, int ip, int tg
 }
 
 int CtVmOp04(uint8_t* r, int idx, int ip, int* carry) {   // 611E / 61AB read the target themselves
-  return ctVmCall04(r, r + 0x12001, idx, ip, r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)], carry);
+  return ctVmCall04(r, r + FV_SCRIPT_IMAGE + 1, idx, ip, r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)], carry);
 }
 
 // C0/6086: op 0x03's body: it parks while the target is unavailable (60B0/60B2 -> 6106) and continues once it has
@@ -1255,22 +1332,22 @@ int CtVmOp04(uint8_t* r, int idx, int ip, int* carry) {   // 611E / 61AB read th
 // call_wait_latch_preempt.md.
 static void ctVmCall03(uint8_t* r, const uint8_t* script, int ip, int tgt, CtHRet* hp) {
   hp->ok = 1;
-  r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;          // 6086 STA $DB / 6089 STZ $DC
+  r[TMP_CALL_TARGET] = (uint8_t)tgt; r[TMP_CALL_TARGET + 1] = 0x00;   // 6086 STA $DB / 6089 STZ $DC
   if (r[FV_OBJ_CALL_BUSY + tgt] != 0) {                          // 608B -> 6106 park
     hp->ip = ip; hp->carry = 0; return; }
   if ((r[FV_OBJ_STATE + tgt] & 0x80) || (r[FV_OBJ_SCHED_PERIOD + tgt] & 0x80)) {   // 6090 / 6095 -> 6100 skip
     hp->ip = (ip + 3) & 0xFFFF; hp->carry = 1; return; }
-  int cur = r[FV_OBJ_LEVEL + tgt];  r[0x01D9] = (uint8_t)cur;         // 609A / 609D
+  int cur = r[FV_OBJ_LEVEL + tgt];  r[TMP_CALL_TARGET_LEVEL] = (uint8_t)cur;   // 609A / 609D
   int op2 = script[(ip + 2) & 0xFFFF];                   // 60A2 (609F TYX/INX/INX)
-  r[0x01DD] = (uint8_t)op2;                                     // 60A6
-  int newp = (op2 >> 4) & 0x0F;  r[0x01DF] = (uint8_t)newp;     // 60A8-60AC
+  r[TMP_CALL_OPERAND] = (uint8_t)op2;                           // 60A6
+  int newp = (op2 >> 4) & 0x0F;  r[TMP_CALL_LEVEL] = (uint8_t)newp;   // 60A8-60AC
   if (newp >= cur) { hp->ip = ip; hp->carry = 0; return; }      // 60B0 BEQ / 60B2 BCS -> 6106
   int e1 = (cur * 0x80 + tgt) & 0xFFFF;                         // 60B4-60C6
-  r[0x01E1] = (uint8_t)e1; r[0x01E2] = (uint8_t)(e1 >> 8);      // 60C8 STA $E1 (16-bit)
-  int sav = 0x10580 + e1;
+  PUT16(r, TMP_CALL_SAVE_OFFSET, e1);                           // 60C8 STA $E1 (16-bit)
+  int sav = FV_CALL_SAVE + e1;
   r[sav] = r[FV_OBJ_IP + tgt]; r[sav + 1] = r[FV_OBJ_IP + 1 + tgt];       // 60CC / 60D1
   int e3 = (tgt * 16) & 0xFFFF;                                 // 60D5-60DD
-  r[0x01E3] = (uint8_t)e3; r[0x01E4] = (uint8_t)(e3 >> 8);      // 60DE STA $E3 (16-bit)
+  PUT16(r, TMP_CALL_FUNCS_OFFSET, e3);                          // 60DE STA $E3 (16-bit)
   int ent = (e3 + (op2 & 0x0F) * 2) & 0xFFFF;                    // 60E0-60E9
   int fn = script[ent] | (script[(ent + 1) & 0xFFFF] << 8);                          // 60EA (16-bit)
   r[FV_OBJ_IP + tgt] = (uint8_t)fn; r[FV_OBJ_IP + 1 + tgt] = (uint8_t)(fn >> 8);   // 60F0
@@ -1282,7 +1359,7 @@ static void ctVmCall03(uint8_t* r, const uint8_t* script, int ip, int tgt, CtHRe
 // C0/61F2 / 6207 / 6225 / 623B: `LDA $97,X` with X = the script's operand. $0197/$0199/$019B hold the three
 // party slots' object indices (spilled by op 0x80's arms), so these ops name their target by party slot. Bit 7
 // set = the slot is empty, and each op then skips its call with a three-byte advance.
-int ctVmPartySlotTarget(const uint8_t* r, int slot) { return r[(0x0197 + slot) & 0x1FFFF]; }   // declared in move.h
+int ctVmPartySlotTarget(const uint8_t* r, int slot) { return r[(FV_PARTY_LEAD + slot) & 0x1FFFF]; }   // declared in move.h
 
 // C0/5228, C0/52D3 and C0/536B: one move-toward-an-actor body in three variants. `anim` = writes the facing $1600 and
 // calls C0/5614 / C0/568B (ops 0x94/0x95, 0x98/0x99; not 0x9E/0x9F); `legged` = keeps the $1A80 leg counter, ticket
@@ -1310,7 +1387,7 @@ static void ctVmMoveActorOp(uint8_t* r, const uint8_t* rom, const uint8_t* scrip
   }
   r[FV_HEADING_TARGET_X] = r[MR_FIELD_OBJ_X + 1 + tgt];                        // 522D / 52D8 / 5370
   r[FV_HEADING_TARGET_Y] = r[MR_FIELD_OBJ_Y + 1 + tgt];                        // 5232 / 52DD / 5375
-  r[0x01E9] = (uint8_t)tgt; r[0x01EA] = (uint8_t)(tgt >> 8);   // 5237 STX $E9 -- 16-bit
+  r[FV_MOVE_TARGET_OBJ] = (uint8_t)tgt; r[FV_MOVE_TARGET_OBJ + 1] = (uint8_t)(tgt >> 8);   // 5237 STX $E9 -- 16-bit
   r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx];                        // 523B / 52E6 / 537E
   r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];                        // 5240 / 52EB / 5383
   // Adjacency is wrap-exact on each axis (CMP / INC A / CMP / DEC A DEC A / CMP, 8-bit), not a signed |d| <= 1.
@@ -1372,7 +1449,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         // 4E8E: start. The heading comes from the operand as is (no C0/ABA2).
         int ee = script[(ip + 1) & 0xFFFF];        // 4E8E TYX/INX / 4E90 LDA $7F2001,X
         // 4E94 REP #20 makes 4E99 STA $EE 16-bit ($01EE and $01EF), the high byte cleared by 4E96 AND #00FF.
-        r[FV_HEADING] = (uint8_t)ee; r[0x01EF] = 0x00;        // 4E99 STA $EE -- DP = $0100, so $01EE
+        r[FV_HEADING] = (uint8_t)ee; r[FV_HEADING + 1] = 0x00;  // 4E99 STA $EE -- DP = $0100, so $01EE
         r[FV_OBJ_FACING + idx] = MR(0xF700 + (ee & 0xFF));      // 4E9E LDA $F700,X / 4EA3 STA $1600,X
         r[FV_OBJ_STEP_FREE + idx] = 0x80;                          // 4EA6 LDA #80 / 4EA8 STA $7F0B00,X --
                                                           //   a literal here; op 0x96 mirrors $1000
@@ -1398,7 +1475,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
           h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 4ED9 TYX/INX x3 / SEC
         }
         int ee = script[(ip + 1) & 0xFFFF];         // 4EE1
-        r[FV_HEADING] = (uint8_t)ee; r[0x01EF] = 0x00;         // 4EEA STA $EE -- 16-bit, so $01EF zeroed
+        r[FV_HEADING] = (uint8_t)ee; r[FV_HEADING + 1] = 0x00;  // 4EEA STA $EE -- 16-bit, so $01EF zeroed
         r[FV_OBJ_STEP_TICKET + idx] = script[(ip + 2) & 0xFFFF];// 4EEF / 4EF5 the ticket
         r[FV_OBJ_STEP_FREE + idx] = 0x80;                           // 4EFA STA $7F0B00,X -- a literal, as 0x92
         r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1);  // 4EFE INC $1A80,X -- increment, not set
@@ -1419,7 +1496,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         // The heading load is 16-bit (4F2F) and the duration load 8-bit (4F46; SEP #20 at 4F44 between them). The
         // heading's AND #00FF drops the high half, so STA $EE zeroes $01EF.
         int ee = r[FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF)];   // 4F2D / 4F2F
-        r[FV_HEADING] = (uint8_t)ee; r[0x01EF] = 0x00;        // 4F36 STA $EE (16-bit)
+        r[FV_HEADING] = (uint8_t)ee; r[FV_HEADING + 1] = 0x00;  // 4F36 STA $EE (16-bit)
         r[FV_OBJ_STEP_TICKET + idx] = r[FV_LOCAL_VARS + ((script[(ip + 2) & 0xFFFF] * 2) & 0xFFFF)];  // 4F46/4F4C
         r[FV_OBJ_STEP_FREE + idx] = 0x80;                          // 4F4F/4F51 -- a literal, like 0x92's
         r[FV_OBJ_LEG_ARMED + idx] = (uint8_t)(r[FV_OBJ_LEG_ARMED + idx] + 1); // 4F55 INC $1A80,X (8-bit)
@@ -1452,7 +1529,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         r[FV_HEADING_TARGET_X] = r[MR_FIELD_OBJ_X + 1 + tgt];                      // 5444 / 5447
         r[FV_HEADING_TARGET_Y] = r[MR_FIELD_OBJ_Y + 1 + tgt];                      // 5449 / 544C
         // 544E STX $E9 is written although this op never calls C0/30B3.
-        r[0x01E9] = (uint8_t)tgt; r[0x01EA] = (uint8_t)(tgt >> 8);
+        r[FV_MOVE_TARGET_OBJ] = (uint8_t)tgt; r[FV_MOVE_TARGET_OBJ + 1] = (uint8_t)(tgt >> 8);
         r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx];                      // 5452 / 5455
         r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];                      // 5457 / 545A
         int sy = r[MR_FIELD_OBJ_Y + 1 + idx], sx2 = r[MR_FIELD_OBJ_X + 1 + idx];
@@ -1466,10 +1543,10 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         }
         // Not adjacent: the camera-window test. These two writes happen on both remaining arms; on the step arm
         // C0/ACFD overwrites them.
-        r[0x01DB] = (uint8_t)(r[FR_CAM_LEFT] >> 1);            // 547C LDA $1D0A (8-bit) / 547F LSR / 5480
-        r[0x01DD] = (uint8_t)(r[FR_CAM_TOP] >> 1);            // 5482 / 5485 / 5486
-        int dx = (r[FV_HEADING_FROM_X] - r[0x01DB]) & 0xFF;
-        int dy = (r[FV_HEADING_FROM_Y] - r[0x01DD]) & 0xFF;
+        r[TMP_VIEW_LEFT] = (uint8_t)(r[FR_CAM_LEFT] >> 1);     // 547C LDA $1D0A (8-bit) / 547F LSR / 5480
+        r[TMP_VIEW_TOP] = (uint8_t)(r[FR_CAM_TOP] >> 1);      // 5482 / 5485 / 5486
+        int dx = (r[FV_HEADING_FROM_X] - r[TMP_VIEW_LEFT]) & 0xFF;
+        int dy = (r[FV_HEADING_FROM_Y] - r[TMP_VIEW_TOP]) & 0xFF;
         if (dx >= 0x02 && dx <= 0x0D && dy >= 0x02 && dy <= 0x0C) {   // the same asymmetric box op
           moveArriveAnim(r, idx);                         // 0x28 uses -- 548D..54A4 all -> 54B6
           h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
@@ -1602,7 +1679,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         // C0/3546 (0xB5) and C0/354F (0xB6): perpetual wrappers around op 0x94 / op 0x95 (JSR C0/5215 / C0/5410): STY
         // $E3 (16-bit) / LDX $E3 discards the inner handler's IP, but its writes stand. 0xB5 always yields (CLC); 0xB6
         // passes the inner carry through. field_moveto_reaim_and_snap.md.
-        r[0x01E3] = (uint8_t)ip; r[0x01E4] = (uint8_t)(ip >> 8);      // 3546 / 354F STY $E3
+        PUT16(r, TMP_WRAPPER_IP, ip);                                 // 3546 / 354F STY $E3
         ctVmMoveActorOp(r, rom, script, idx, ip, op == 0xB6, 1, 0, 2, &h);    // 3548 / 3551 JSR
         h.ip = ip;                                                    // 354B / 3554 LDX $E3
         if (op == 0xB5) h.carry = 0;                                  // 354D CLC -- 0xB6 has none
@@ -1614,6 +1691,21 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
   return 1;
 }
 
+// The scratch of the party ops and of the loaders of objects and characters.
+enum {
+  TMP_RELEASE_SAVE_OFFSET = 0x01D9,   // word: level * 128 + object, the place in FV_CALL_SAVE, as TMP_CALL_SAVE_OFFSET is for the calls (C0/32E1, 32E6; C0/34B9, 34BE; C0/350C, 3511)
+  TMP_WALK_DEST_X         = 0x01DB,   // op 0xD9: the tile column a member walks to (`96 x y` in its walk program); bit 7 goes into the facing (C0/330D, 3322)
+  TMP_WALK_DEST_Y         = 0x01DD,   // ...and the row, likewise (C0/331A, 3326, 3332)
+  TMP_REGROUP_IP          = 0x01C3,   // word: op 0xDA's place in the script while it lets a member go (C0/349F, 34DE; C0/34F4, 3531)
+  TMP_CHAR_ID             = 0x01D9,   // the playable character asked for: op 0xD3 (a word there: C0/3925, 3933), 0xD4 (C0/3957, 3963), 0xD6 (C0/3A10, 3A1C), the loads (C0/421A, 4224, 426A)
+  TMP_JOINER_OBJ          = 0x01DB,   // op 0xD3: the object that holds the character (C0/393B, 3941, 3947)
+  TMP_TABLE_ENTRY         = 0x01D9,   // word: an entry's number, added to itself twice for a table of 3-byte pointers (C0/45B1, 45B4; C0/4672, 4675; C0/4521, 4524; C0/4805, 4808; C0/484C, 484F)
+  TMP_SPRITE_ID           = 0x01E3,   // the graphics' number, the first byte of the object's record (C0/4624, 466B; C0/4773, 47FE, 4845)
+  TMP_OBJ_SLOT_OPERAND    = 0x01E1,   // op 0x83's second operand: the OBJ slot in the low bits, bit 7 for FV_OBJ_STATE 6 (C0/479F, 47EC)
+  TMP_TILE_BASE_ROW       = 0x01D9,   // word: the slot's row of tiles, while its column is made (C0/47B6, 47C0)
+  TMP_OBJ_SLOT            = 0x01D9,   // the slot, for the template's offset (C0/47C2, 47CB)
+};
+
 // C0/32C8 and its four copies (ops 0xD9 / 0xDA): release one party slot's object. `xr` = the index the reads use
 // (32CA's 16-bit LDX $97, or TAX at 3350, 33D7, 34A3, 34F6); `lit` = the literal parked in $1180 ($171F / $173F /
 // $175F for 0xD9, $16FF for 0xDA). field_d9_party_walk.md.
@@ -1622,7 +1714,7 @@ static void ctVmPartyRelease(uint8_t* r, int dp, int xr, int lit) {
   int prod = (prio * 0x80) & 0xFFFF;                             // 32CF/32D2 $4202 x $4203 -> $4216
   int dpv  = r[dp] | (r[dp + 1] << 8);                           // 32DF ADC $97 -- a 16-bit read
   int off  = (prod + dpv) & 0xFFFF;                              // 32DB/32DC/32DF CLC / LDA / ADC
-  r[0x01D9] = (uint8_t)off; r[0x01DA] = (uint8_t)(off >> 8);     // 32E1 STA $D9 (16-bit)
+  PUT16(r, TMP_RELEASE_SAVE_OFFSET, off);                        // 32E1 STA $D9 (16-bit)
   int slot = r[(0x1180 + xr) & 0xFFFF] | (r[(0x1181 + xr) & 0xFFFF] << 8);   // 32E3 (16-bit)
   // STA $7F0580,X is a long store, so the 24-bit sum could leave WRAM; guarded, not modelled (no reachable offset
   // gets near it).
@@ -1652,13 +1744,13 @@ static void ctVmPartyClear(uint8_t* r) {
 // sign bits name. Three rows of stride $20 at $7F3728 / $7F3748 / $7F3768.
 static void ctVmPartyDest(uint8_t* r, const uint8_t* S, int ip, int step, int row) {
   int a = S[(ip + step) & 0xFFFF];                               // 3309
-  r[0x01DB] = (uint8_t)a;                                        // 330D STA $DB
-  r[0x10000 + row]     = (uint8_t)(a & 0x7F);                    // 3311 STA $7F3728
+  r[TMP_WALK_DEST_X] = (uint8_t)a;                               // 330D STA $DB
+  r[B7_IMAGE(row)]     = (uint8_t)(a & 0x7F);                    // 3311 STA $7F3728
   int b = S[(ip + step + 1) & 0xFFFF];                           // 3316
-  r[0x01DD] = (uint8_t)b;                                        // 331A STA $DD
-  r[0x10000 + row + 1] = (uint8_t)(b & 0x7F);                    // 331E STA $7F3729
+  r[TMP_WALK_DEST_Y] = (uint8_t)b;                               // 331A STA $DD
+  r[B7_IMAGE(row) + 1] = (uint8_t)(b & 0x7F);                    // 331E STA $7F3729
   // 3322-333C: the two BMI pairs collapse to the two sign bits, high one first.
-  r[0x10000 + row + 3] = (uint8_t)(((a & 0x80) ? 2 : 0) | ((b & 0x80) ? 1 : 0));   // 333C
+  r[B7_IMAGE(row) + 3] = (uint8_t)(((a & 0x80) ? 2 : 0) | ((b & 0x80) ? 1 : 0));   // 333C
 }
 
 // Ops 0xD9 (C0/326C, scatter the party onto the walk programs $7F3720 / 3740 / 3760) and 0xDA (C0/345A, hand the
@@ -1695,10 +1787,10 @@ int CtVmPartyWalkFamily(uint8_t* r, const uint8_t* S, int ip, const CtVmPartyHoo
     r[FR_PLAYER_CONTROL] = 0x00;                                             // 32C8 STZ $1F
     // Slot 0 is released without a bit-7 test, and takes its read index from a 16-bit LDX $97 rather than a
     // zero-extended TAX.
-    PW_REL(0x0197, r[FV_PARTY_LEAD] | (r[FV_PARTY_LEAD + 1] << 8), 0x171F);   // 32CA..3301
+    PW_REL(FV_PARTY_LEAD, r[FV_PARTY_LEAD] | (r[FV_PARTY_LEAD + 1] << 8), 0x171F);   // 32CA..3301
     ctVmPartyDest(r, S, ip, 1, 0x3728);                              // 3306..333C
     static const struct { int dp, lit, row, step, phase; } SL[2] = {
-      { 0x0199, 0x173F, 0x3748, 3, 0x03 }, { 0x019B, 0x175F, 0x3768, 5, 0x02 } };
+      { FV_PARTY_MEMBER2, 0x173F, 0x3748, 3, 0x03 }, { FV_PARTY_MEMBER3, 0x175F, 0x3768, 5, 0x02 } };
     for (int s = 0; s < 2; s++) {
       if (r[SL[s].dp] & 0x80) {                                   // 3344 BPL / 33CB BPL
         r[FV_LOCAL_VARS + 0x1FC] = (uint8_t)SL[s].phase;                        // 3346 #03 / 33CD #02
@@ -1727,15 +1819,15 @@ int CtVmPartyWalkFamily(uint8_t* r, const uint8_t* S, int ip, const CtVmPartyHoo
       h.ip = (ip + 1) & 0xFFFF; h.carry = 1; h.ok = 1; goto pwdone;     // 349A LDX $C7 / INX / SEC
     }
     // 349F STX $C3: a second 16-bit IP spill, to a different pair than $C7 (0xD9 reloads from $C7 only).
-    r[0x01C3] = (uint8_t)ip; r[0x01C4] = (uint8_t)(ip >> 8);      // 349F
-    PW_REL(0x0199, r[FV_PARTY_MEMBER2], 0x16FF);               // 34A1..34D9
+    PUT16(r, TMP_REGROUP_IP, ip);                                 // 349F
+    PW_REL(FV_PARTY_MEMBER2, r[FV_PARTY_MEMBER2], 0x16FF);     // 34A1..34D9
     if (r[FV_PARTY_MEMBER3] & 0x80) {                                       // 34E2/34E4 BPL ->34F4
       r[FV_LOCAL_VARS + 0x1FE] = 0x02;                                          // 34E6/34E8
       r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] | 0x01);                    // 34EE/34F0 TSB $54
       h.ip = ip; h.carry = 0; h.ok = 1; goto pwdone;                    // 34EC LDX $C7 / CLC
     }
-    r[0x01C3] = (uint8_t)ip; r[0x01C4] = (uint8_t)(ip >> 8);      // 34F4 STX $C3 (same value)
-    PW_REL(0x019B, r[FV_PARTY_MEMBER3], 0x16FF);               // 34F6..352C
+    PUT16(r, TMP_REGROUP_IP, ip);                                 // 34F4 STX $C3 (same value)
+    PW_REL(FV_PARTY_MEMBER3, r[FV_PARTY_MEMBER3], 0x16FF);     // 34F6..352C
     r[FV_LOCAL_VARS + 0x1FE] = 0x01;                                            // 3533/3535
     r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] | 0x01);                      // 3539/353B TSB $54
     h.ip = ip; h.carry = 0; h.ok = 1; goto pwdone;                      // 3531 LDX $C3 / CLC
@@ -1757,7 +1849,7 @@ pwdone:
 // $80-$BF below $2000 as the low-RAM mirror of $7E. Anything else (ROM, MMIO) is not modelled: returns -1.
 static int ctFlatAddr24(int bank, int addr) {
   if (bank == 0x7E) return addr & 0xFFFF;
-  if (bank == 0x7F) return 0x10000 + (addr & 0xFFFF);
+  if (bank == 0x7F) return B7_IMAGE(addr & 0xFFFF);
   if ((bank <= 0x3F || (bank >= 0x80 && bank <= 0xBF)) && (addr & 0xFFFF) < 0x2000) return addr & 0xFFFF;
   return -1;
 }
@@ -1793,6 +1885,14 @@ static void ctVmPokeLong(uint8_t* r, int full24, int val, int wide) {
   if (fb >= 0) r[fb] = (uint8_t)(val >> 8);
 }
 
+// The scratch of the ops on the script's variables.
+enum {
+  TMP_VAR_VALUE    = 0x01D9,   // a byte or a word: the value on its way to a variable (ops 0x50-0x59: C0/68CE, 68DB; 0x4F: C0/68AB; 0x21-0x24: C0/65B6, 6604; 0x7F: C0/6D14; 0xD7: C0/380B, 381C), or what the arithmetic ops take the variable with (C0/6A25, 6A3A; 0x65, 0x66: C0/6B86, 6B9A)
+  TMP_VAR_VALUE_Y  = 0x01DB,   // the second value of ops 0x21 and 0x22, the object's tile row (C0/65BB, 65E1)
+  TMP_BIT_OPERAND  = 0x01DB,   // ops 0x65 and 0x66: the bit's number, with the page in bit 7 (C0/6B7E, 6B88; C0/6BAC)
+  TMP_VAR_OP_IP    = 0x01D9,   // word: the script's place while X indexes the variables (C0/6813, 6824; C0/6830; C0/67BD, 67D2)
+};
+
 // The variable-assignment grid: ops 0x50-0x56, 0x58, 0x59, ROM C0/68C6..6A11. Locals ($7F0200 + 2n) and globals
 // ($7F0000 + word) copied into one another or loaded from the script. Shared with the live VM (ct_vm.c step() and
 // runFunc). A local word is little-endian in WRAM, like C0/42C9's LDA #0008 / STA $0D00,X on the same array.
@@ -1806,34 +1906,34 @@ int CtVmVarFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   int val, dst;
   switch (op) {
     case 0x50: { val = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);
-                 r[0x01D9] = (uint8_t)val; r[0x01DA] = (uint8_t)(val >> 8);   // 68CE, 16-bit
-                 dst = 0x10200 + ((script[(ip + 3) & 0xFFFF] * 2) & 0xFFFF);
+                 PUT16(r, TMP_VAR_VALUE, val);                                // 68CE, 16-bit
+                 dst = FV_LOCAL_VARS + ((script[(ip + 3) & 0xFFFF] * 2) & 0xFFFF);
                  K.len = 4; K.sw = 16; } break;
     case 0x51: case 0x52: {
-                 int s = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
+                 int s = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
                  val = r[s] | (r[s + 1] << 8);                                // 68F6 / 6920
-                 r[0x01D9] = (uint8_t)val; r[0x01DA] = (uint8_t)(val >> 8);   // 68FA / 6924
-                 dst = 0x10200 + ((script[(ip + 2) & 0xFFFF] * 2) & 0xFFFF);
+                 PUT16(r, TMP_VAR_VALUE, val);                                // 68FA / 6924
+                 dst = FV_LOCAL_VARS + ((script[(ip + 2) & 0xFFFF] * 2) & 0xFFFF);
                  K.len = 3; K.sw = (op == 0x52) ? 16 : 8; } break;
     case 0x53: case 0x54: {
                  int g = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);
-                 val = r[0x10000 + (g & 0xFFFF)] | (r[0x10000 + ((g + 1) & 0xFFFF)] << 8);
-                 r[0x01D9] = (uint8_t)val; r[0x01DA] = (uint8_t)(val >> 8);   // 694A / 6971
-                 dst = 0x10200 + ((script[(ip + 3) & 0xFFFF] * 2) & 0xFFFF);
+                 val = r[B7_IMAGE(g & 0xFFFF)] | (r[B7_IMAGE((g + 1) & 0xFFFF)] << 8);
+                 PUT16(r, TMP_VAR_VALUE, val);                                // 694A / 6971
+                 dst = FV_LOCAL_VARS + ((script[(ip + 3) & 0xFFFF] * 2) & 0xFFFF);
                  K.len = 4; K.sw = (op == 0x54) ? 16 : 8; } break;
-    case 0x55: { val = r[0x10000];                                            // 699A, 8-bit
-                 dst = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
+    case 0x55: { val = r[B7_IMAGE(B7_STORYLINE)];                             // 699A, 8-bit
+                 dst = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
                  K.len = 2; K.sw = 8; } break;
     case 0x56: { val = script[(ip + 1) & 0xFFFF];
-                 r[0x01D9] = (uint8_t)val;         // 69AC STA $D9 -- 8-bit, the REP is at 69AF
-                 dst = 0x10000 + ((script[(ip + 2) & 0xFFFF] |
-                                  (script[(ip + 3) & 0xFFFF] << 8)) & 0xFFFF);
+                 r[TMP_VAR_VALUE] = (uint8_t)val;   // 69AC STA $D9 -- 8-bit, the REP is at 69AF
+                 dst = B7_IMAGE((script[(ip + 2) & 0xFFFF] |
+                                 (script[(ip + 3) & 0xFFFF] << 8)) & 0xFFFF);
                  K.len = 4; K.sw = 8; } break;
-    default:   { int s = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
+    default:   { int s = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
                  val = r[s] | (r[s + 1] << 8);                                // 69D1 / 69F8
-                 r[0x01D9] = (uint8_t)val; r[0x01DA] = (uint8_t)(val >> 8);   // 69D5 / 69FC
-                 dst = 0x10000 + ((script[(ip + 2) & 0xFFFF] |
-                                  (script[(ip + 3) & 0xFFFF] << 8)) & 0xFFFF);
+                 PUT16(r, TMP_VAR_VALUE, val);                                // 69D5 / 69FC
+                 dst = B7_IMAGE((script[(ip + 2) & 0xFFFF] |
+                                 (script[(ip + 3) & 0xFFFF] << 8)) & 0xFFFF);
                  K.len = 4; K.sw = (op == 0x59) ? 16 : 8; } break;            // 0x58 / 0x59
   }
   r[dst] = (uint8_t)val;
@@ -1869,13 +1969,13 @@ int CtVmPokeFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
       int p = ctVmPtr67E3(r, script, ip);
       int sel = script[(ip + 4) & 0xFFFF];                    // 680F / 682C (8-bit)
       int xs = (ip + 4) & 0xFFFF;
-      r[0x01D9] = (uint8_t)xs; r[0x01DA] = (uint8_t)(xs >> 8);       // 6813 STX $D9 (16-bit)
+      PUT16(r, TMP_VAR_OP_IP, xs);                                   // 6813 STX $D9 (16-bit)
       int off = (sel * 2) & 0xFFFF;                                  // 681A / 6837 ASL A
-      int lo = r[0x10000 + ((0x0200 + off) & 0xFFFF)];               // 681E / 6839 LDA $7F0200,X
+      int lo = r[B7_IMAGE((FV_LOCAL_VARS + off) & 0xFFFF)];          // 681E / 6839 LDA $7F0200,X
       if (op == 0x4C) {
         ctVmPokeLong(r, p, lo, 0);                                   // 6822 (8-bit)
       } else {
-        int hi2 = r[0x10000 + ((0x0201 + off) & 0xFFFF)];
+        int hi2 = r[B7_IMAGE((FV_LOCAL_VARS + 1 + off) & 0xFFFF)];
         ctVmPokeLong(r, p, lo | (hi2 << 8), 1);                      // 683D (16-bit)
       }
       *outIp = (ip + 5) & 0xFFFF; return 1;        // 6824/6841 LDX $D9 / INX
@@ -1929,13 +2029,22 @@ int CtVmSchedFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
   return 1;
 }
 
+// The scratch of the compare-and-branch ops, 0x12-0x16 (op 0x28 takes the movers' TMP_VIEW_LEFT and TMP_VIEW_TOP).
+enum {
+  TMP_CMP_LEFT         = 0x01D9,   // a byte, or a word in modes 8-15: the variable's value (C0/62F1, 6324, 6374, 63B5, 642B), which C0/6467's handlers compare
+  TMP_CMP_RIGHT        = 0x01DB,   // the same size: what it is compared with, a script operand or a second variable (C0/62F9, 632C, 6389, 63C6, 63F3)
+  TMP_CMP_MODE         = 0x01DD,   // op 0x16's mode without its page bit (C0/6401, 641B)
+  TMP_JUMP_IP          = 0x01C3,   // word: where the jump's distance is in the script, kept while X indexes the handlers (C0/6301, 6337, 6392, 63D1, 63FD `STX $C3`)
+  TMP_STORY_BYTE_INDEX = 0x01D9,   // op 0x16's operand, the story byte's number, until the byte itself takes its place (C0/63EC, C0/642B)
+};
+
 // C0/6467: the comparison predicate table (6307 / 6433 JSR ($6467,X), X = mode*2). A handler exits CLC when the
 // predicate holds, so the branch ops jump on SEC. Modes 0-7 compare the 8-bit $01D9 with $01DB, 8-15 the 16-bit pairs.
 // Note: src/ct_vm.c's cmp_ masks the mode with & 7. events.md.
 static int ctVmCompare(const uint8_t* r, int mode) {
   int wide = (mode & 8) != 0;
-  int l  = wide ? (r[0x01D9] | (r[0x01DA] << 8)) : r[0x01D9];
-  int rr = wide ? (r[0x01DB] | (r[0x01DC] << 8)) : r[0x01DB];
+  int l  = wide ? (r[TMP_CMP_LEFT] | (r[TMP_CMP_LEFT + 1] << 8)) : r[TMP_CMP_LEFT];
+  int rr = wide ? (r[TMP_CMP_RIGHT] | (r[TMP_CMP_RIGHT + 1] << 8)) : r[TMP_CMP_RIGHT];
   switch (mode & 7) {
     case 0:  return l == rr;               // 6487 / 64CF  CMP / BEQ -> CLC
     case 1:  return l != rr;               // 648F / 64DB  CMP / BNE -> CLC
@@ -1954,9 +2063,25 @@ static int ctVmCompare(const uint8_t* r, int mode) {
 static void ctVmBranchTakenAt(uint8_t* r, int base, CtHRet* h) {
   base &= 0xFFFF;
   int disp = r[FV_SCRIPT_IMAGE + 1 + base];
-  r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00;
+  PUT16(r, TMP_JUMP_DISTANCE, disp);
   h->ip = (base + disp) & 0xFFFF; h->carry = 1; h->ok = 1;
 }
+
+// The scratch of the ops on the text box, the captions, the change of place, the screen's fade and drift, and an object's
+// placement.
+enum {
+  TMP_DECISION_LINES   = 0x01D9,   // ops 0xC0, 0xC3 and 0xC4's second operand: the choice's last line in bits 0-1, its first in bits 2-3 (C0/3687, 368D)
+  TMP_DEST_OPERAND     = 0x01D9,   // word: the first operand of ops 0xDD, 0xDE and 0xE0: the location in bits 0-8, the facing above it (C0/3AC3, 3AD4, 3ADB; C0/3B23, 3B34, 3B3B)
+  TMP_FADE_OPERAND     = 0x01D9,   // op 0xF0's operand: the rate in the low nibble, the brightness in the high one (C0/3CD7, 3CE1, 3CF1)
+  TMP_DRIFT_SPEED      = 0x01DB,   // word: op 0xE6's drift, for each FV_SCROLL_DRIFT its mask names (C0/3DFC, 3E16, 3E1F, 3E28)
+  TMP_DRIFT_MASK       = 0x01D9,   // ...and that mask (C0/3E06, 3E10)
+  TMP_CAPTION_RECORD   = 0x01D9,   // op 0x29: the caption asked for (C0/3EA2, 3EAD, 3EBB)
+  TMP_CAPTION_COUNT    = 0x01DD,   // ...and how many the walk has passed (C0/3EB9, 3EBD, 3ECB)
+  TMP_CAPTION_COL      = 0x01D9,   // word: the caption line's column, for its VRAM address and its length (C0/27F7, 2805, 2812, 2815)
+  TMP_PLACE_TILE       = 0x01D9,   // the tile an object is put on, its column, then its row: together, the index in the property planes (C0/4B7F, 4B91, 4B9D; C0/4BDB, 4BF5, 4C01)
+  TMP_PLACE_PRIO_HIGH  = 0x01D9,   // the priority from the tile's first plane, until FV_OBJ_PRIO + 1 takes it (C0/4BA9, 4BBA; C0/4C59, 4C6A; C0/4C95, 4CA6)
+  TMP_SCHED_PERIOD     = 0x01D9,   // op 0x87: the new period, before the halted flag joins it (C0/487F, 4886)
+};
 
 // Ops 0xBB / 0xC1 / 0xC2 and 0xC0 / 0xC3 / 0xC4 -- the text box and the decision box: request, park, complete. One body
 // for the graded runner and ct_vm.c's step() (F11); the live VM mirrors its host fields (the box's string, the decision's
@@ -2006,10 +2131,10 @@ int CtVmTextFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   // 3651 LDX $6D is 16-bit, so this index takes $016E as its high byte (5A9C's STX $6D wrote the low byte only; 3699's
   // LDA $6D takes the low byte only).
   int x6 = (idx & 0xFF) | (r[FR_CURRENT_OBJECT + 1] << 8);
-  int a0 = 0x10000 + ((0x0A00 + x6) & 0xFFFF);
+  int a0 = B7_IMAGE((FV_OBJ_TEXTBOX_LATCH - BANK_BYTES + x6) & 0xFFFF);
   if (r[a0] != 0) {                                      // 3653 / 3657 BNE -- ours completed
     r[a0] = 0x00;                                        // 365D / 365F
-    r[0x10000 + ((0x0A80 + x6) & 0xFFFF)] = r[FV_DECISION_RESULT_LINE];   // 3663 LDA $66 / 3665 -- 8-bit both
+    r[B7_IMAGE((FV_OBJ_RESULT - BANK_BYTES + x6) & 0xFFFF)] = r[FV_DECISION_RESULT_LINE];   // 3663 LDA $66 / 3665 -- 8-bit both
     r[FR_DECISION_STATE] = 0x00;                                    // 3669 STZ $62
     h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; *out = h; return 1;   // 366B TYX / three INX / SEC
   }
@@ -2019,7 +2144,7 @@ int CtVmTextFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
   r[a0] = 0x01;                                          // 3674 / 3676
   r[FR_TEXTBOX_STRING_ID] = script[(ip + 1) & 0xFFFF];                 // 367C / 3680
   int o2 = script[(ip + 2) & 0xFFFF];                    // 3683
-  r[0x01D9] = (uint8_t)o2;                               // 3687 STA $D9 -- the whole byte
+  r[TMP_DECISION_LINES] = (uint8_t)o2;                   // 3687 STA $D9 -- the whole byte
   r[FV_DECISION_LAST_LINE] = (uint8_t)(o2 & 0x03);                      // 3689 AND #03 / 368B
   r[FR_DECISION_FIRST_LINE] = (uint8_t)((o2 >> 2) & 0x03);               // 368D LDA $D9 / LSR / LSR / 3691 / 3693
   r[FR_DECISION_STATE] = 0x01;                                      // 3695 / 3697 -- the pair of 3669's 0
@@ -2050,14 +2175,14 @@ void CtVmChangeLocFade(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
     h.ip = ip; h.carry = 0; h.ok = 1; *out = h; return;         // 3AEE TYX / CLC
   }
   int w1 = script[((ip + 1) & 0xFFFF)] | (script[((ip + 2) & 0xFFFF)] << 8);  // 3ABF
-  r[0x01D9] = (uint8_t)w1; r[0x01DA] = (uint8_t)(w1 >> 8);      // 3AC3 STA $D9 (16-bit)
+  PUT16(r, TMP_DEST_OPERAND, w1);                               // 3AC3 STA $D9 (16-bit)
   int loc = w1 & 0x01FF;                                        // 3AC5 AND #01FF -- nine bits
   r[FR_DEST_LOCATION] = (uint8_t)loc; r[FR_DEST_LOCATION + 1] = (uint8_t)(loc >> 8);    // 3AC8 STA $12 (16-bit)
   int w2 = script[((ip + 3) & 0xFFFF)] | (script[((ip + 4) & 0xFFFF)] << 8);  // 3ACC
   r[FR_DEST_TILE_X] = (uint8_t)w2; r[FR_DEST_TILE_Y] = (uint8_t)(w2 >> 8);      // 3AD0 STA $14 (16-bit)
   // $0116 is built from the first operand's high byte: the shifted middle nibble is stored, then bit 7 is ORed
   // in with TSB.
-  int hb = r[0x01DA];                                           // 3AD4 LDA $DA
+  int hb = r[TMP_DEST_OPERAND + 1];                             // 3AD4 LDA $DA
   r[FR_DEST_FACING] = (uint8_t)((hb >> 1) & 0x0F);                      // 3AD6/3AD7/3AD9
   r[FR_DEST_FACING] = (uint8_t)(r[FR_DEST_FACING] | (hb & 0x80));               // 3ADF TSB $16
   r[FR_TRANSFER_REQ] = (uint8_t)(r[FR_TRANSFER_REQ] | 0x80);                      // 3AE5 -- the one-shot latch
@@ -2082,6 +2207,24 @@ void CtVmChangeLocVars(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
   r[FR_INIDISP_SHADOW] = 0x0F;                                                  // 3BFA-3BFC
 }
 
+// The scratch of the colour ops: 0x2E and 0x88 (an effect on some colours, or a run of colours in the script), 0xF1 (the
+// fixed colour) and 0xFE (the four-cornered window).
+enum {
+  TMP_COLOR_EFFECT      = 0x01D9,   // the first operand: the effect in the high nibble, its own number in the low one (C0/4A56, 4A81; C0/489C, 4931)
+  TMP_COLOR_RANGE       = 0x01D9,   // op 0x88's second operand: the record's byte 2 in the low nibble, the first colour in the high one (C0/494B, 4962; C0/49A1, 49C4)
+  TMP_COLOR_NIBBLES     = 0x01DD,   // two nibbles, each doubled into a byte of the record (C0/4AA7, 4ABC; C0/49A8, 49D0)
+  TMP_COLOR_NIBBLE      = 0x01D9,   // the nibble's other half while it is doubled (C0/4AC4, 4AD7; C0/49D8, 49EB)
+  TMP_COLOR_PALETTE     = 0x01DB,   // op 0x88: the first colour of the object's palette (C0/4941, 4997, 4A03)
+  TMP_COLOR_DEST        = 0x01DD,   // word: 2 * the colour the run goes to (C0/4AF2, 4B13; C0/4A11, 4A35)
+  TMP_COLOR_SOURCE      = 0x01DB,   // word: the run's address in bank $7F, read again for the second copy (C0/4B0A, 4B1A; C0/4A2C, 4A3C)
+  TMP_RUN_LAST_BYTE     = 0x01C1,   // word: a run in the script to copy, its length less one as MVN takes it (C0/4B01, 4B0D; C0/4A23, 4A2F; op 0x4E: C0/6865, 686F)
+  TMP_COLDATA_PLANES    = 0x01D9,   // op 0xF1: the colour planes the fixed colour is for, its bits 5-7 (C0/3D14, 3D1A; 3D33)
+  TMP_QUAD_FRAMES       = 0x01F4,   // op 0xFE: how many frames the window moves for, the divisor (C0/3F2C, 3F64)
+  TMP_QUAD_START        = 0x01F0,   // word: the channel's start << 8 (C0/3F35, 3F45, 3F55)
+  TMP_QUAD_CHAN_OFFSET  = 0x01F6,   // word: 2 * the channel (C0/3F37, 3F91, 3F9F)
+  TMP_QUAD_CHANS_LEFT   = 0x01EE,   // the channels still to fill, from 8 (C0/3F3D, 3FA3)
+};
+
 // Op 0x2E, ROM C0/4A4E: one op, three jobs selected by the high nibble of operand 1: $40/$50 claim a colour-effect
 // record (a $0520 slot through C0/4B2C, for the fades FD/E82C / FD/E5A4), $80 copies an inline palette blob twice,
 // anything else is a two-byte no-op; the three arms have different lengths. Shared with the live VM (ct_vm.c
@@ -2089,7 +2232,7 @@ void CtVmChangeLocVars(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
 void CtVmColorSlotOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
   r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);      // 4A4E STY $C7 (16-bit)
   int o1 = script[(ip + 1) & 0xFFFF];                    // 4A52
-  r[0x01D9] = (uint8_t)o1;                                      // 4A56 STA $D9
+  r[TMP_COLOR_EFFECT] = (uint8_t)o1;                            // 4A56 STA $D9
   int hi = o1 & 0xF0;                                           // 4A58
   if (hi == 0x40 || hi == 0x50) {                               // 4A5A / 4A61 -- both to 4A72
     int y = ctVmOp88Alloc(r);                                   // 4A72 JSR C0/4B2C
@@ -2100,14 +2243,14 @@ void CtVmColorSlotOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
     r[BR_OBJSLOT_REC + 1 + y] = script[(ip + 2) & 0xFFFF];           // 4A97
     r[BR_OBJSLOT_REC + 2 + y] = script[(ip + 3) & 0xFFFF];           // 4A9F
     int dd = script[(ip + 4) & 0xFFFF];                  // 4AA3
-    r[0x01DD] = (uint8_t)dd;                                    // 4AA7 STA $DD -- 8-bit here
+    r[TMP_COLOR_NIBBLES] = (uint8_t)dd;                         // 4AA7 STA $DD -- 8-bit here
     r[BR_OBJSLOT_REC + 5 + y] = script[(ip + 5) & 0xFFFF];           // 4AAE
     r[BR_OBJSLOT_REC + 4 + y] = 0x00;                                       // 4AB3
     r[BR_OBJSLOT_REC + 3 + y] = 0x08;                                       // 4AB8
     // The last two fields each replicate one nibble into both halves of the byte.
-    r[0x01D9] = (uint8_t)((dd & 0xF0) >> 4);                    // 4AC0 x4 LSR / 4AC4 STA $D9
+    r[TMP_COLOR_NIBBLE] = (uint8_t)((dd & 0xF0) >> 4);          // 4AC0 x4 LSR / 4AC4 STA $D9
     r[BR_OBJSLOT_REC + 7 + y] = (uint8_t)((dd & 0xF0) | ((dd & 0xF0) >> 4));    // 4ACC
-    r[0x01D9] = (uint8_t)((dd & 0x0F) << 4);                    // 4AD3 x4 ASL / 4AD7 STA $D9
+    r[TMP_COLOR_NIBBLE] = (uint8_t)((dd & 0x0F) << 4);          // 4AD3 x4 ASL / 4AD7 STA $D9
     r[BR_OBJSLOT_REC + 8 + y] = (uint8_t)((dd & 0x0F) | ((dd & 0x0F) << 4));    // 4ADF
     out->ip = (ip + 6) & 0xFFFF; out->carry = 1; out->ok = 1; return;     // 4AE2 SEC
   }
@@ -2118,14 +2261,14 @@ void CtVmColorSlotOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
   // IP advance depends on the script.
   int o2 = script[(ip + 2) & 0xFFFF];                    // 4AE8
   int ddw = (o2 * 2) & 0xFFFF;                                  // 4AF1 ASL A (16-bit)
-  r[0x01DD] = (uint8_t)ddw; r[0x01DE] = (uint8_t)(ddw >> 8);    // 4AF2 STA $DD -- 16-bit,
+  PUT16(r, TMP_COLOR_DEST, ddw);                                // 4AF2 STA $DD -- 16-bit,
                                                                 // unlike the same store above
   // REP #20 from 4AEC is still in force, so 4AFA reads two bytes.
   int word = script[(ip + 3) & 0xFFFF] | (script[(ip + 4) & 0xFFFF] << 8);
   int cnt = (word - 3) & 0xFFFF;                                // 4AFE x3 DEC A
-  r[0x01C1] = (uint8_t)cnt; r[0x01C2] = (uint8_t)(cnt >> 8);    // 4B01 STA $C1 (16-bit)
+  PUT16(r, TMP_RUN_LAST_BYTE, cnt);                           // 4B01 STA $C1 (16-bit)
   int src = (ip + 5 + 0x2001) & 0xFFFF;                         // 4B05/4B06 TXA / ADC #2001
-  r[0x01DB] = (uint8_t)src; r[0x01DC] = (uint8_t)(src >> 8);    // 4B0A STA $DB (16-bit)
+  PUT16(r, TMP_COLOR_SOURCE, src);                              // 4B0A STA $DB (16-bit)
   // `54 7E 7F` MVN: destination bank first, so it reads bank $7F (the script) and writes $7E. It moves A+1 bytes,
   // A being the length less three. The second move re-reads the same source from $DB and lands $200 lower.
   for (int pass = 0; pass < 2; pass++) {
@@ -2143,7 +2286,7 @@ void CtVmColorSlotOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
 void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);      // 4892 STY $C7 (16-bit)
   int sel = script[(ip + 1) & 0xFFFF];                   // 4896
-  if (sel != 0) r[0x01D9] = (uint8_t)sel;                       // 489C -- not on the zero arm
+  if (sel != 0) r[TMP_COLOR_EFFECT] = (uint8_t)sel;             // 489C -- not on the zero arm
   int pal = r[FV_OBJ_PALETTE + idx];
   if (sel == 0) {
     // 48C0 restore.
@@ -2175,8 +2318,8 @@ void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
     r[FV_OBJ_PAL_ROTATE_REF + idx] = (uint8_t)y; r[FV_OBJ_PAL_ROTATE_REF + 1 + idx] = (uint8_t)(y >> 8);     // 492B, 16-bit
     r[BR_OBJSLOT_REC + y] = (uint8_t)sel;                               // 4933
     int db = ((pal << 3) + 0x80) & 0xFF;                        // 493B-4941 STA $DB
-    r[0x01DB] = (uint8_t)db;
-    int o2 = script[(ip + 2) & 0xFFFF];  r[0x01D9] = (uint8_t)o2;     // 4947/494B
+    r[TMP_COLOR_PALETTE] = (uint8_t)db;
+    int o2 = script[(ip + 2) & 0xFFFF];  r[TMP_COLOR_RANGE] = (uint8_t)o2;   // 4947/494B
     r[BR_OBJSLOT_REC + 5 + y] = script[(ip + 3) & 0xFFFF];           // 4952
     r[BR_OBJSLOT_REC + 4 + y] = 0x00;                                       // 4957
     r[BR_OBJSLOT_REC + 2 + y] = (uint8_t)(o2 & 0x0F);                       // 495F
@@ -2190,18 +2333,18 @@ void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
     r[BR_OBJSLOT_REC + y] = (uint8_t)(sel & 0xF0);                      // 4982
     r[BR_OBJSLOT_REC + 6 + y] = (uint8_t)(sel & 0x0F);                      // 4989
     int db = ((pal << 3) + 0x80) & 0xFF;                        // 4991-4997
-    r[0x01DB] = (uint8_t)db;
-    int o2 = script[(ip + 2) & 0xFFFF];  r[0x01D9] = (uint8_t)o2;     // 499D/49A1
-    int o3 = script[(ip + 3) & 0xFFFF];  r[0x01DD] = (uint8_t)o3;     // 49A4/49A8
+    r[TMP_COLOR_PALETTE] = (uint8_t)db;
+    int o2 = script[(ip + 2) & 0xFFFF];  r[TMP_COLOR_RANGE] = (uint8_t)o2;   // 499D/49A1
+    int o3 = script[(ip + 3) & 0xFFFF];  r[TMP_COLOR_NIBBLES] = (uint8_t)o3;   // 49A4/49A8
     r[BR_OBJSLOT_REC + 5 + y] = script[(ip + 4) & 0xFFFF];           // 49AF
     r[BR_OBJSLOT_REC + 4 + y] = 0x00;                                       // 49B4
     r[BR_OBJSLOT_REC + 3 + y] = 0x08;                                       // 49B9
     r[BR_OBJSLOT_REC + 2 + y] = (uint8_t)(o2 & 0x0F);                       // 49C1
     r[BR_OBJSLOT_REC + 1 + y] = (uint8_t)(((o2 >> 4) + db) & 0xFF);         // 49CD
     // 49D0-49F3: each nibble of operand 3 is replicated into both halves of its own byte.
-    r[0x01D9] = (uint8_t)((o3 & 0xF0) >> 4);                    // 49D8
+    r[TMP_COLOR_NIBBLE] = (uint8_t)((o3 & 0xF0) >> 4);          // 49D8
     r[BR_OBJSLOT_REC + 7 + y] = (uint8_t)((o3 & 0xF0) | ((o3 & 0xF0) >> 4));// 49E0
-    r[0x01D9] = (uint8_t)((o3 & 0x0F) << 4);                    // 49EB
+    r[TMP_COLOR_NIBBLE] = (uint8_t)((o3 & 0x0F) << 4);          // 49EB
     r[BR_OBJSLOT_REC + 8 + y] = (uint8_t)((o3 & 0x0F) | ((o3 & 0x0F) << 4));// 49F3
     out->ip = (ip + 5) & 0xFFFF; out->carry = 1; out->ok = 1; return;     // 49F6
   }
@@ -2210,15 +2353,15 @@ void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
     // (REP #20 from 4A0B), so the count is a word at ip+2, and three DEC A make MVN move count-2 bytes. The exit
     // rebuilds the IP from X (4A46 SBC #2001): ip + count + 2.
     int db = ((pal << 3) + 0x80) & 0xFF;                        // 49FD-4A03
-    r[0x01DB] = (uint8_t)db;
+    r[TMP_COLOR_PALETTE] = (uint8_t)db;
     int dd = (((sel & 0x0F) | db) * 2) & 0xFFFF;                // 4A05-4A11 STA $DD (16-bit)
-    r[0x01DD] = (uint8_t)dd; r[0x01DE] = (uint8_t)(dd >> 8);
+    PUT16(r, TMP_COLOR_DEST, dd);
     int cnt = script[(ip + 2) & 0xFFFF] |
               (script[(ip + 3) & 0xFFFF] << 8);          // 4A1C, 16-bit
     int n = (cnt - 3) & 0xFFFF;                                 // 4A20-4A22 DEC A x3
-    r[0x01C1] = (uint8_t)n; r[0x01C2] = (uint8_t)(n >> 8);      // 4A23 STA $C1 (16-bit)
+    PUT16(r, TMP_RUN_LAST_BYTE, n);                           // 4A23 STA $C1 (16-bit)
     int sadr = (ip + 4 + 0x2001) & 0xFFFF;                      // 4A27-4A2C STA $DB (16-bit)
-    r[0x01DB] = (uint8_t)sadr; r[0x01DC] = (uint8_t)(sadr >> 8);
+    PUT16(r, TMP_COLOR_SOURCE, sadr);
     for (int k = 0; k <= n; k++)                                // 4A32 MVN $7E,$7F
       r[(dd + 0x2200 + k) & 0xFFFF] = script[(ip + 4 + k) & 0xFFFF];   // = $7F:(sadr + k)
     for (int k = 0; k <= n; k++)                                // 4A40, dest $2000, same source
@@ -2238,7 +2381,7 @@ static void ctPcPlaceDefault(uint8_t* r, int idx);
 // a 256-byte pitch, so the planes at +$00 and +$40 do not overlap (the same layout as the plane at $7E7080).
 static void ctVmTileAttr(uint8_t* r, int idx, int t) {
   int a1 = ((r[FR_TILE_PROP1 + t] & 0x40) >> 2) | 0x20;     // AND #40 / LSR / LSR / ORA #20
-  r[0x01D9] = (uint8_t)a1;                           // 4BA9 / 4C59 -- $D9 is reused, no longer the tile
+  r[TMP_PLACE_PRIO_HIGH] = (uint8_t)a1;              // 4BA9 / 4C59 -- $D9 is reused, no longer the tile
   int a2 = ((r[FR_TILE_PROP2 + t] & 0x40) >> 2) | 0x20;     // the second plane
   r[FV_OBJ_PRIO + idx] = (uint8_t)a2;                     // 4BB7 / 4C67 -- from $7E7040
   r[FV_OBJ_PRIO + 1 + idx] = (uint8_t)a1;                     // 4BBA / 4C6A -- from $7E7000, via $D9
@@ -2260,9 +2403,9 @@ static void ctVmPcLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int 
   }
   // 429C / 4310 / 43C3 -- one skeleton, three per-slot constants.
   static const struct { int spill, slotTbl, oamBase, tplBase; } PS[3] = {
-    { 0x0197, 0x0B89, 0x0008, 0x0000 },                // 42B3 / 42C4 / 42CC / 42D2
-    { 0x0199, 0x0B8A, 0x0020, 0x0020 },                // 4327 / 4339 / 4341 / 4347
-    { 0x019B, 0x0B8B, 0x0028, 0x0040 },                // 43DA / 43EC / 43F4 / 43FA
+    { FV_PARTY_LEAD,    FV_OBJ_SLOT_OWNER + 1, 0x0008, 0x0000 },   // 42B3 / 42C4 / 42CC / 42D2
+    { FV_PARTY_MEMBER2, FV_OBJ_SLOT_OWNER + 2, 0x0020, 0x0020 },   // 4327 / 4339 / 4341 / 4347
+    { FV_PARTY_MEMBER3, FV_OBJ_SLOT_OWNER + 3, 0x0028, 0x0040 },   // 43DA / 43EC / 43F4 / 43FA
   };
   r[FV_OBJ_STATE + idx] = (uint8_t)slot;                     // 429E -- A still holds the slot number
   r[FV_OBJ_COLLISION_FLAGS + idx] = 0x00;                              // 42A1 STZ $1C80,X
@@ -2275,7 +2418,7 @@ static void ctVmPcLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int 
   r[PS[slot].spill + 1] = (uint8_t)(idx >> 8);
   ctPcLoad(r, rom, romLen, idx, id, yIn);                    // 42B5 / 4329 / 43DC JSR C0/448D
   if (slot != 0) {                                     // 432E / 43E1 -- the leader has no such
-    if (r[0x0178]) { r[0x0178] = 0x02;                 //   block; slots 1 and 2 both do
+    if (r[FV_JOINER_ANIMATES_FIRST]) { r[FV_JOINER_ANIMATES_FIRST] = 0x02;   //   block; slots 1 and 2 both do
          r[FV_OBJ_ANIM_TIMER + idx] = 0x00; } }       //   `LDA $78 / BEQ / LDA #02 / STZ $1601,X`
   r[PS[slot].slotTbl]     = (uint8_t)idx;              // 42C4 STX $0B89 -- 16-bit, see above
   r[PS[slot].slotTbl + 1] = (uint8_t)(idx >> 8);
@@ -2334,7 +2477,7 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
         }
         if (op == 0xD7) {
           // 380B STA $D9 (8-bit) then the count is mirrored into the scene array at operand2*2.
-          r[0x01D9] = (uint8_t)a;                                     // 380B
+          r[TMP_VAR_VALUE] = (uint8_t)a;                              // 380B
           int slot = script[spill];                              // 380F LDA $7F2001,X
           r[FV_LOCAL_VARS + ((slot * 2) & 0xFFFF)] = (uint8_t)a;            // 381E STA $7F0200,X
           out->ip = (spill + 1) & 0xFFFF; out->carry = 1; out->ok = 1; return 1;  // 3822 LDX $C7 / INX / SEC
@@ -2343,7 +2486,7 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
         // displacement is read at the spill and added to it.
         if (a == 0) { out->ip = (spill + 1) & 0xFFFF; out->carry = 1; out->ok = 1; return 1; }   // 38FE/3900/SEC
         int disp = script[spill];                                // 3905 / 38AA
-        r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00;                  // 390E STA $D9, 16-bit after
+        PUT16(r, TMP_JUMP_DISTANCE, disp);                            // 390E STA $D9, 16-bit after
         out->ip = (spill + disp) & 0xFFFF; out->carry = 1; out->ok = 1; return 1; //   AND #00FF; 3912 ADC $D9
       }
       case 0xD5: {
@@ -2361,12 +2504,12 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
         int arg = script[(ip + 1) & 0xFFFF];
         int spill = (ip + 2) & 0xFFFF;
         r[FV_SCRIPT_IP_SPILL] = (uint8_t)spill; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(spill >> 8);   // 3922
-        r[0x01D9] = (uint8_t)arg; r[0x01DA] = 0x00;                   // 3925 STA $D9 / 3927 STZ $DA
+        PUT16(r, TMP_CHAR_ID, arg);                                   // 3925 STA $D9 / 3927 STZ $DA
         ctVmC2Gate(r, rom, romLen, 1, arg, spill, 0);                 // 3929 LDA #01 / 392B JSL
-        r[0x0178] = 0x01;                                             // 392F LDA #01 / 3931 STA $78
-        int t = r[(0x018D + arg) & 0x1FFFF];                          // 3933 LDX $D9 (16-bit) / 3937
+        r[FV_JOINER_ANIMATES_FIRST] = 0x01;                           // 392F LDA #01 / 3931 STA $78
+        int t = r[(FV_PC_OBJECT + arg) & 0x1FFFF];                    // 3933 LDX $D9 (16-bit) / 3937
         if (!(t & 0x80)) {                                            // 3939 BMI ->394B
-          r[0x01DB] = (uint8_t)t;                                     // 393B STA $DB
+          r[TMP_JOINER_OBJ] = (uint8_t)t;                             // 393B STA $DB
           if (r[FV_PARTY_MEMBER2] & 0x80) r[FV_PARTY_MEMBER2] = (uint8_t)t;               // 393D LDA $99 / 393F BPL
           else r[FV_PARTY_MEMBER3] = (uint8_t)t;                                // 3947 LDA $DB / 3949 STA $9B
         }
@@ -2379,7 +2522,7 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
         int arg = script[(ip + 1) & 0xFFFF];
         int spill = (ip + 2) & 0xFFFF;
         r[FV_SCRIPT_IP_SPILL] = (uint8_t)spill; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(spill >> 8);   // 3955 STX $C7, 16-bit
-        r[0x01D9] = (uint8_t)arg;                                     // 3957 STA $D9 -- 8-bit,
+        r[TMP_CHAR_ID] = (uint8_t)arg;                                // 3957 STA $D9 -- 8-bit,
         int carry = 0, gx = spill, done = 0;                          //   $01DA is not touched
         int s0 = r[FV_PARTY_LEAD];                                           // 395B LDA $97
         if (!(s0 & 0x80)) {                                           // 395D BMI ->3994
@@ -2439,9 +2582,9 @@ int CtVmPartyGateFamily(uint8_t* r, const uint8_t* rom, int romLen,
         int arg = script[(ip + 1) & 0xFFFF];
         int spill = (ip + 2) & 0xFFFF;
         r[FV_SCRIPT_IP_SPILL] = (uint8_t)spill; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(spill >> 8);   // 3A0E STX $C7, 16-bit
-        r[0x01D9] = (uint8_t)arg;                                     // 3A10 STA $D9
+        r[TMP_CHAR_ID] = (uint8_t)arg;                                // 3A10 STA $D9
         int carry = 0;
-        static const int slotAt[3] = { 0x0197, 0x0199, 0x019B };
+        static const int slotAt[3] = { FV_PARTY_LEAD, FV_PARTY_MEMBER2, FV_PARTY_MEMBER3 };
         for (int k = 0; k < 3; k++) {                                 // 3A14 / 3A31 / 3A4C
           int sl = r[slotAt[k]];
           if (sl & 0x80) continue;                                    // BMI -> the next slot
@@ -2512,7 +2655,7 @@ int CtVmScreenModeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
         r[FR_IRIS_CENTER_X] = r[FV_SCRIPT_IMAGE + 1 + ((ip + 2) & 0xFFFF)];         // 4039 / 4194
         r[FR_IRIS_CENTER_Y] = r[FV_SCRIPT_IMAGE + 1 + ((ip + 3) & 0xFFFF)];         // 4040 / 419B
         r[FR_IRIS_TARGET_RADIUS] = r[FV_SCRIPT_IMAGE + 1 + ((ip + 4) & 0xFFFF)];         // 4047 / 41A2
-        r[0x013C] = 0x00;                                     // 404D / 41A8 STZ $3C
+        r[FR_IRIS_RADIUS] = 0x00;                             // 404D / 41A8 STZ $3C
         r[FR_WINDOW_FX_STATE] = (uint8_t)(sc == 0x90 ? 0x01 : 0x04);      // 404F / 41AA -- the only difference
         out->ip = (ip + 5) & 0xFFFF; out->carry = 0; out->ok = 1; break;
       }
@@ -2551,7 +2694,7 @@ int CtVmScreenModeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
           r[FV_WIPE_TABLE_PTR] = 0xC8; r[FV_WIPE_TABLE_PTR + 1] = 0x17;                 // 40A0 STX $0352 -- 16-bit
           r[FV_WIPE_TABLE_PTR + 2] = 0x7F;                                   // 40A5 -- so $0352-4 = $7F:17C8
           r[FR_WINDOW_FX_STATE] = 0x03;                                   // 40AA
-          r[0x013C] = (uint8_t)c;                             // 40AE
+          r[FV_WIPE_EDGE] = (uint8_t)c;                       // 40AE
           out->ip = ip; out->carry = 0; out->ok = 1; break;            // 40B1 TYX -- parks until done
         }
         // 4061 CMP #03 / 4063 BNE: any mode other than 3 is somebody else's, so park.
@@ -2587,8 +2730,8 @@ int CtVmReadPtrFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   int bk = script[(ip + 3) & 0xFFFF];         // 67B2 / 67B6
   int vi = script[(ip + 4) & 0xFFFF];         // 67B9 -- the destination local index
   r[FV_PEEK_PTR] = (uint8_t)lo; r[FV_PEEK_PTR + 1] = (uint8_t)mid; r[FV_PEEK_PTR + 2] = (uint8_t)bk;
-  r[0x01D9] = (uint8_t)(ip + 4); r[0x01DA] = (uint8_t)((ip + 4) >> 8);   // 67BD, 16-bit
-  int a = 0x10200 + ((vi * 2) & 0xFFFF);             // 67C4 ASL A -- the stride-two array
+  PUT16(r, TMP_VAR_OP_IP, ip + 4);                                       // 67BD, 16-bit
+  int a = FV_LOCAL_VARS + ((vi * 2) & 0xFFFF);       // 67C4 ASL A -- the stride-two array
   int fa = ctFlatAddr24(bk, (mid << 8) | lo);        // 6797 / 67CA LDA [$CD]
   unsigned io = (unsigned)((mid << 8) | lo);
   if ((bk <= 0x3F || (bk >= 0x80 && bk <= 0xBF)) && io >= 0x2140 && io <= 0x2143) {   // the SPC's output ports (B bus)
@@ -2612,7 +2755,7 @@ int CtVmLocalIncFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   int op = script[ip];
   if (op != 0x71 && op != 0x72 && op != 0x73 && op != 0x75 && op != 0x76 && op != 0x77) return 0;
   int v = script[ip + 1];
-  int a = 0x10200 + ((v * 2) & 0xFFFF);
+  int a = FV_LOCAL_VARS + ((v * 2) & 0xFFFF);
   switch (op) {
     case 0x71: r[a] = (uint8_t)(r[a] + 1); break;                     // 6C78-6C7D, 8-bit INC
     case 0x73: r[a] = (uint8_t)(r[a] - 1); break;                     // 6CB0-6CB5, 8-bit DEC
@@ -2642,19 +2785,19 @@ int CtVmLocalArithFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
   int len = (op == 0x60) ? 4 : 3, wide = (op == 0x5E || op == 0x60);
   int src;
   if (op == 0x60) { src = o1 | (script[(ip + 2) & 0xFFFF] << 8);
-                    r[0x01D9] = (uint8_t)src; r[0x01DA] = (uint8_t)(src >> 8); }  // 6AD1, 16-bit
+                    PUT16(r, TMP_VAR_VALUE, src); }                               // 6AD1, 16-bit
   else if (op == 0x5E || op == 0x61) {
-    int s = 0x10200 + ((o1 * 2) & 0xFFFF);
+    int s = FV_LOCAL_VARS + ((o1 * 2) & 0xFFFF);
     src = r[s] | (r[s + 1] << 8);                                   // 6A81 / 6AFE, 16-bit
-    r[0x01D9] = (uint8_t)src; r[0x01DA] = (uint8_t)(src >> 8);      // 6A85 / 6B02
+    PUT16(r, TMP_VAR_VALUE, src);                                   // 6A85 / 6B02
   } else if (op == 0x63 || op == 0x64) {
     int mt = (op == 0x63) ? 0xFF20 : 0xFF28;                        // 6B29 / 6B54 -- no mask
     src = ctVmBitMask(rom, romLen, mt + o1);
-    r[0x01D9] = (uint8_t)src;                                       // 6B2C / 6B57, 8-bit
-  } else { src = o1; r[0x01D9] = (uint8_t)src; }                    // 6A25 / 6AA9 / ..., 8-bit
+    r[TMP_VAR_VALUE] = (uint8_t)src;                                // 6B2C / 6B57, 8-bit
+  } else { src = o1; r[TMP_VAR_VALUE] = (uint8_t)src; }             // 6A25 / 6AA9 / ..., 8-bit
   int di = (op == 0x60) ? script[(ip + 3) & 0xFFFF]
                         : script[(ip + 2) & 0xFFFF];
-  int a = 0x10200 + ((di * 2) & 0xFFFF);
+  int a = FV_LOCAL_VARS + ((di * 2) & 0xFFFF);
   int cur = wide ? (r[a] | (r[a + 1] << 8)) : r[a], res;
   switch (op) {
     case 0x5B: case 0x5E: res = cur + src; break;                   // 6A39 / 6A96 CLC / ADC
@@ -2666,7 +2809,7 @@ int CtVmLocalArithFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
     // 0 on every path.
     default: { res = cur;
                do { res = (res & 0xFF) >> 1;
-                    r[0x01D9] = (uint8_t)(r[0x01D9] - 1); } while (r[0x01D9] != 0); } break;
+                    r[TMP_VAR_VALUE] = (uint8_t)(r[TMP_VAR_VALUE] - 1); } while (r[TMP_VAR_VALUE] != 0); } break;
   }
   r[a] = (uint8_t)res;
   if (wide) r[a + 1] = (uint8_t)(res >> 8);
@@ -2719,7 +2862,7 @@ int CtVmScreenFxOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;     // 3D77 INX / SEC -- two bytes
       }
       r[FV_COLDATA_TARGET] = (uint8_t)o1;                                      // 3D10 STA $22
-      r[0x01D9] = (uint8_t)(o1 & 0xE0);                             // 3D14 STA $D9
+      r[TMP_COLDATA_PLANES] = (uint8_t)(o1 & 0xE0);                 // 3D14 STA $D9
       r[FR_COLDATA_SHADOW] = (uint8_t)((r[FR_COLDATA_SHADOW] & 0x1F) | (o1 & 0xE0));      // 3D1C -- mode from the operand
       int o2 = script[((ip + 2) & 0xFFFF)];                    // 3D1E
       if (o2 == 0) {                                                // 3D22 BEQ ->3D44
@@ -2742,7 +2885,7 @@ int CtVmScreenFxOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
       }
       // 3D2F (fallthrough, and the BRA at 3D5D) recomputes $01D9/$0121 from $0122 = o1, so both stores rewrite the
       // values already there; kept because the ROM issues them.
-      r[0x01D9] = (uint8_t)(r[FV_COLDATA_TARGET] & 0xE0);                      // 3D33 STA $D9
+      r[TMP_COLDATA_PLANES] = (uint8_t)(r[FV_COLDATA_TARGET] & 0xE0);          // 3D33 STA $D9
       r[FR_COLDATA_SHADOW] = (uint8_t)((r[FR_COLDATA_SHADOW] & 0x1F) | (r[FV_COLDATA_TARGET] & 0xE0));   // 3D3B STA $21
       r[FR_ACK_FADE_FLAGS] = (uint8_t)(r[FR_ACK_FADE_FLAGS] | 0x18);                      // 3D3F TSB $18 -- request it
       h.ip = (ip + 3) & 0xFFFF; h.carry = 0; h.ok = 1; break;       // 3D41 INX / CLC -- yields
@@ -2752,21 +2895,21 @@ int CtVmScreenFxOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
       // Each pair gets a per-frame delta in 8.8 fixed point through the hardware divider and a seeded running value;
       // $0139 = 6 then arms the effect dispatcher C0/21E1. Single exit, ip+18, CLC.
       int D = script[((ip + 1) & 0xFFFF)];           // 3F28
-      r[0x01F4] = (uint8_t)D;                             // 3F2C STA $F4 -- 8-bit, $01F5 untouched
+      r[TMP_QUAD_FRAMES] = (uint8_t)D;                    // 3F2C STA $F4 -- 8-bit, $01F5 untouched
       r[FV_QUAD_COUNTDOWN] = (uint8_t)D;                            // 3F2E STA $7F1CE8, the live countdown
       int c7 = (ip + 2) & 0xFFFF;
       r[FV_SCRIPT_IP_SPILL] = (uint8_t)c7; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(c7 >> 8);     // 3F33 STX $C7 (16-bit)
-      r[0x01F0] = 0x00;                                   // 3F35 -- once, outside the loop, so the
+      r[TMP_QUAD_START] = 0x00;                           // 3F35 -- once, outside the loop, so the
                                                           // 16-bit word at $01F0 always reads a<<8
-      r[0x01F6] = 0x00; r[0x01F7] = 0x00;                 // 3F37 / 3F39
-      r[0x01EE] = 0x08;                                   // 3F3B -- the channel count is hardcoded
+      r[TMP_QUAD_CHAN_OFFSET] = 0x00; r[TMP_QUAD_CHAN_OFFSET + 1] = 0x00;   // 3F37 / 3F39
+      r[TMP_QUAD_CHANS_LEFT] = 0x08;                      // 3F3B -- the channel count is hardcoded
       for (int i = 0; i < 8; i++) {
         int a = script[(c7 & 0xFFFF)];               // 3F41
-        r[0x01F1] = (uint8_t)a;                           // 3F45 STA $F1
+        r[TMP_QUAD_START + 1] = (uint8_t)a;               // 3F45 STA $F1
         int b = script[((c7 + 1) & 0xFFFF)];         // 3F48
         c7 = (c7 + 2) & 0xFFFF;
         r[FV_SCRIPT_IP_SPILL] = (uint8_t)c7; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(c7 >> 8);   // 3F4D STX $C7
-        int f0 = r[0x01F0] | (r[0x01F1] << 8);            // 3F55 SBC $F0 reads the word = a<<8
+        int f0 = r[TMP_QUAD_START] | (r[TMP_QUAD_START + 1] << 8);   // 3F55 SBC $F0 reads the word = a<<8
         int diff = (((b << 8) & 0xFFFF) - f0) & 0xFFFF;   // 3F4F XBA / 3F50 LDA #00 / 3F54 SEC/SBC
         int q;
         if (diff == 0) {                                  // 3F57 BEQ ->3F91
@@ -2777,15 +2920,15 @@ int CtVmScreenFxOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
           int mag = ((diff ^ 0xFFFF) + 1) & 0xFFFF;       // 3F5B EOR #FFFF / 3F5E INC A
           q = ((ctSnesDiv16(mag, D) ^ 0xFFFF) + 1) & 0xFFFF;       // 3F75 EOR #FFFF / 3F78 INC A
         }
-        int xi = r[0x01F6] | (r[0x01F7] << 8);            // 3F91 LDX $F6 (16-bit)
+        int xi = r[TMP_QUAD_CHAN_OFFSET] | (r[TMP_QUAD_CHAN_OFFSET + 1] << 8);   // 3F91 LDX $F6 (16-bit)
         r[FV_QUAD_CHAN_DELTA + xi]     = (uint8_t)q;                 // 3F93 STA $7F1CF9,X -- 16-bit on all
         r[FV_QUAD_CHAN_DELTA + xi + 1] = (uint8_t)(q >> 8);          //      three arms
-        int cur = r[0x01F0] | (r[0x01F1] << 8);           // 3F97 LDA $F0 (16-bit) = a<<8
+        int cur = r[TMP_QUAD_START] | (r[TMP_QUAD_START + 1] << 8);   // 3F97 LDA $F0 (16-bit) = a<<8
         r[FV_QUAD_CHAN_VALUE + xi]     = (uint8_t)cur;               // 3F99 STA $7F1CE9,X (16-bit)
         r[FV_QUAD_CHAN_VALUE + xi + 1] = (uint8_t)(cur >> 8);
         xi = (xi + 2) & 0xFFFF;
-        r[0x01F6] = (uint8_t)xi; r[0x01F7] = (uint8_t)(xi >> 8);   // 3F9F STX $F6 -- also $01F7
-        r[0x01EE] = (uint8_t)(r[0x01EE] - 1);             // 3FA3 DEC $EE
+        PUT16(r, TMP_QUAD_CHAN_OFFSET, xi);                        // 3F9F STX $F6 -- also $01F7
+        r[TMP_QUAD_CHANS_LEFT] = (uint8_t)(r[TMP_QUAD_CHANS_LEFT] - 1);   // 3FA3 DEC $EE
       }
       r[FR_WINDOW_FX_STATE] = 0x06;                                   // 3FA7/3FA9 -- arms C0/21E1's dispatcher
       h.ip = (ip + 18) & 0xFFFF; h.carry = 0; h.ok = 1; break;     // 3FAB LDX $C7 / CLC
@@ -2815,7 +2958,7 @@ int CtVmOp7A(uint8_t* r, const uint8_t* rom, const uint8_t* script, int ip, int 
       r[FV_HEADING_TARGET_X] = script[((ip + 1) & 0xFFFF)];      // 4D26 / 4D2A -- target tile X
       r[FV_HEADING_TARGET_Y] = script[((ip + 2) & 0xFFFF)];      // 4D2D / 4D31 -- target tile Y
       int o3 = script[((ip + 3) & 0xFFFF)];
-      r[0x01C1] = (uint8_t)o3;                           // 4D34 / 4D38 STA $C1
+      r[TMP_ARC_GRAVITY] = (uint8_t)o3;                  // 4D34 / 4D38 STA $C1
       r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx];                       // 4D3C / 4D3F -- this object's tile X
       r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];                       // 4D41 / 4D44 -- ...and tile Y
       CtMoveDirAngle(r, rom);                            // 4D46 JSR C0/ABA2 -- writes $01EE itself
@@ -3011,7 +3154,7 @@ int CtVmFadeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* sc
         // $011B = high, and LDA #02 / TSB $18 (the wait op 0xF2 spins on); low == 0 -> $0119 = high (the brightness
         // byte). events.md.
         int v = script[((ip + 1) & 0xFFFF)];          // 3CD2
-        r[0x01D9] = (uint8_t)v;                            // 3CD7 STA $D9
+        r[TMP_FADE_OPERAND] = (uint8_t)v;                  // 3CD7 STA $D9
         int lo = v & 0x0F, hi = (v >> 4) & 0x0F;
         if (lo != 0) {
           r[FV_BRIGHT_FADE_RATE] = (uint8_t)lo;                         // 3CDD
@@ -3069,12 +3212,12 @@ int CtVmChangeLocNow(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
   if (op != 0xDD && op != 0xDE) return 0;
   if (op == 0xDE) r[MR_FIELD_LOAD_RAMP_SKIP] = 0x01;                                   // 3B45 LDA #01 / 3B47 STA $1E
   int w1 = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);   // 3B1F
-  r[0x01D9] = (uint8_t)w1; r[0x01DA] = (uint8_t)(w1 >> 8);            // 3B23 STA $D9 (16-bit)
+  PUT16(r, TMP_DEST_OPERAND, w1);                                     // 3B23 STA $D9 (16-bit)
   int loc = w1 & 0x01FF;                                              // 3B25 AND #01FF -- nine bits
   r[MR_FIELD_LOCATION] = (uint8_t)loc; r[MR_FIELD_LOCATION + 1] = (uint8_t)(loc >> 8);          // 3B28 STA $00 (16-bit)
   int w2 = script[(ip + 3) & 0xFFFF] | (script[(ip + 4) & 0xFFFF] << 8);   // 3B2C
   r[MR_FIELD_LEAD_TILE_X] = (uint8_t)w2; r[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(w2 >> 8);            // 3B30 STA $02 (16-bit)
-  int hb = r[0x01DA];                                                 // 3B34 LDA $DA
+  int hb = r[TMP_DEST_OPERAND + 1];                                   // 3B34 LDA $DA
   r[MR_FIELD_LEAD_FACING] = (uint8_t)((hb >> 1) & 0x0F);                            // 3B36 LSR / 3B37 AND #0F
   r[MR_FIELD_LEAD_FACING] = (uint8_t)(r[MR_FIELD_LEAD_FACING] | (hb & 0x80));                     // 3B3F TSB $04
   out->ip = (ip + 5) & 0xFFFF; out->carry = 1; out->ok = 1;           // 3B41 INX / INX / 3B43 SEC
@@ -3135,7 +3278,7 @@ int CtVmStageFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
   int op = script[ip];
   (void)rom; (void)romLen; (void)idx;
   if (op == 0x5A) {                                                   // 6A12 INY / TYX / LDA $7F2001,X / STA $7F0000
-    r[0x10000] = script[(ip + 1) & 0xFFFF];
+    r[B7_IMAGE(B7_STORYLINE)] = script[(ip + 1) & 0xFFFF];
     out->ip = (ip + 2) & 0xFFFF;                                      // 6A1C INX
   } else if (op == 0xB8) {
     r[FV_STRING_TABLE_PTR] = script[(ip + 1) & 0xFFFF];                            // 3559 / 355D
@@ -3204,13 +3347,13 @@ int CtVmFaceToFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         // inactive target exits SEC at 5603, the turn CLC at 55FE. field_party_slot_table.md.
         int tgt;
         if (op == 0xA8) tgt = script[((ip + 1) & 0xFFFF)];        // 55A4 / 55A8 TAX
-        else            tgt = r[(0x0197 + script[((ip + 1) & 0xFFFF)]) & 0x1FFFF];  // 560E
+        else            tgt = r[(FV_PARTY_LEAD + script[((ip + 1) & 0xFFFF)]) & 0x1FFFF];   // 560E
         if (r[FV_OBJ_STATE + tgt] & 0x80) {                                  // 55A9 / 55AC BMI ->5600
           h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 5600 TYX / INX / INX / SEC
         }
         r[FV_HEADING_TARGET_X] = r[MR_FIELD_OBJ_X + 1 + tgt];                                   // 55AE the target's tile X
         r[FV_HEADING_TARGET_Y] = r[MR_FIELD_OBJ_Y + 1 + tgt];                                   // 55B3 ...and tile Y
-        r[0x01D9] = (uint8_t)tgt; r[0x01DA] = 0x00;                    // 55B8 STX $D9 -- X is 16-bit
+        PUT16(r, TMP_FACE_TARGET, tgt);                                // 55B8 STX $D9 -- X is 16-bit
         r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx];                                   // 55BC this object's tile X
         r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];                                   // 55C1 ...and tile Y
         // 55C6-55CE: when both tiles match, the routine re-stages the sub-tile positions and aims with those (self
@@ -3258,7 +3401,7 @@ int CtVmObjByteFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         // $01D9 gets the value before the bit-7 merge; $1000 (the period) and $1001 (the live countdown) both take
         // (old & 0x80) | v, keeping the halted flag in bit 7 and restarting the countdown at once.
         int v = (script[((ip + 1) & 0xFFFF)] + 1) & 0xFF;
-        r[0x01D9] = (uint8_t)v;                           // 487F, pre-merge
+        r[TMP_SCHED_PERIOD] = (uint8_t)v;                 // 487F, pre-merge
         int old = r[FV_OBJ_SCHED_PERIOD + idx];                        // 4881
         r[FV_OBJ_SCHED_PERIOD + idx] = (uint8_t)((old & 0x80) | v);    // 4888
         r[FV_OBJ_SCHED_COUNTDOWN + idx] = (uint8_t)((old & 0x80) | v);    // 488B
@@ -3300,11 +3443,11 @@ int CtVmPlaceFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         // tile foot).
         int tx = script[((ip + 1) & 0xFFFF)];        // 4B74 INY / 4B76 LDA $7F2001,X
         r[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)tx;                    // 4B7C
-        r[0x01D9] = (uint8_t)tx;                          // 4B7F STA $D9  -- DP = $0100
+        r[TMP_PLACE_TILE] = (uint8_t)tx;                  // 4B7F STA $D9  -- DP = $0100
         r[MR_FIELD_OBJ_X + idx] = 0x80;                           // 4B83
         int ty = script[((ip + 2) & 0xFFFF)];        // 4B86 INY / 4B88 LDA $7F2001,X
         r[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)ty;                    // 4B8E
-        r[0x01DA] = (uint8_t)ty;                          // 4B91 STA $DA
+        r[TMP_PLACE_TILE + 1] = (uint8_t)ty;              // 4B91 STA $DA
         r[MR_FIELD_OBJ_Y + idx] = 0xFF;                           // 4B95
         // 4B98 LDA $0F80,X / 4B9B BPL ->4BBF: bit 7 gates the priority block; clear = $0C00/$0C01 are left alone.
         if (r[FV_OBJ_PRIO_MODE + idx] & 0x80) {
@@ -3321,11 +3464,11 @@ int CtVmPlaceFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         int vxi = script[((ip + 1) & 0xFFFF)];       // 4BC3 INY / 4BC5
         int tx = r[FV_LOCAL_VARS + ((vxi * 2) & 0xFFFF)];       // 4BCE ASL (16-bit) / 4BD2
         r[MR_FIELD_OBJ_X + 1 + idx] = (uint8_t)tx;                    // 4BD8
-        r[0x01D9] = (uint8_t)tx;                          // 4BDB STA $D9
+        r[TMP_PLACE_TILE] = (uint8_t)tx;                  // 4BDB STA $D9
         int vyi = script[((ip + 2) & 0xFFFF)];       // 4BDD INY / 4BDF
         int ty = r[FV_LOCAL_VARS + ((vyi * 2) & 0xFFFF)];       // 4BE8 ASL (16-bit) / 4BEC
         r[MR_FIELD_OBJ_Y + 1 + idx] = (uint8_t)ty;                    // 4BF2
-        r[0x01DA] = (uint8_t)ty;                          // 4BF5 STA $DA
+        r[TMP_PLACE_TILE + 1] = (uint8_t)ty;              // 4BF5 STA $DA
         r[MR_FIELD_OBJ_Y + idx] = 0xFF;                           // 4BF7/4BF9 -- Y sub-position only
         if (r[FV_OBJ_PRIO_MODE + idx] & 0x80) {                     // 4BFC / 4BFF BPL ->4C23
           ctVmTileAttr(r, idx, (tx | (ty << 8)) & 0xFFFF);   // 4C01 LDX $D9 (16-bit) / 4C03-4C22
@@ -3344,7 +3487,7 @@ int CtVmPlaceFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
           int cell = (r[MR_FIELD_OBJ_X + 1 + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8)) & 0xFFFF;
           // Both reads are long,X, which crosses the bank boundary; r[] is one flat image.
           int a1 = ((r[FR_TILE_PROP1 + cell] & 0x40) >> 2) | 0x20;   // 4C8B/4C8F/4C91/4C92/4C93
-          r[0x01D9] = (uint8_t)a1;                            // 4C95 STA $D9 -- DP = $0100
+          r[TMP_PLACE_PRIO_HIGH] = (uint8_t)a1;               // 4C95 STA $D9 -- DP = $0100
           int a2 = ((r[FR_TILE_PROP2 + cell] & 0x40) >> 2) | 0x20;   // 4C97..4C9F
           // Crossed, as in op 0x8B: the $7E7040 plane feeds $0C00 and $7E7000 feeds $0C01 (C0/ACFD assigns them the
           // other way).
@@ -3353,7 +3496,7 @@ int CtVmPlaceFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         } else {
           // 4CB7: fixed priority packed into the operand's nibbles, the law of C0/ADD7 (CtBuildVelocityPriority's
           // bit-7-clear arm).
-          r[0x01D9] = (uint8_t)v;                        // 4CB7 STA $D9 (A still holds the operand)
+          r[TMP_PRIO_MODE] = (uint8_t)v;                 // 4CB7 STA $D9 (A still holds the operand)
           r[FV_OBJ_PRIO + 1 + idx] = (uint8_t)(v & 0x30);         // 4CB9 AND #30 / 4CBB STA $0C01,X
           // 4CC0-4CC3: four 8-bit ASL A put bits 0-1 of the operand into bits 4-5.
           r[FV_OBJ_PRIO + idx] = (uint8_t)((v << 4) & 0x30);  // 4CC4 AND #30 / 4CC6 STA $0C00,X
@@ -3400,7 +3543,7 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         int bank = script[(ip + 3) & 0xFFFF];                  // 6853 / 6857 CMP #7E
         int len4E = script[(ip + 4) & 0xFFFF] | (script[(ip + 5) & 0xFFFF] << 8); // 685E
         int cnt = (len4E - 3) & 0xFFFF;                               // 6862-6864 DEC A x3, 16-bit
-        r[0x01C1] = (uint8_t)cnt; r[0x01C2] = (uint8_t)(cnt >> 8);    // 6865 STA $C1 (16-bit)
+        PUT16(r, TMP_RUN_LAST_BYTE, cnt);                             // 6865 STA $C1 (16-bit)
         // 6869 TXA / CLC / ADC #2001: the source is the script itself at $7F:2001 + ip + 6 (`script` is that page)
         int dbase = (bank == 0x7E) ? 0x00000 : 0x10000;               // the only difference: MVN's
         for (int k = 0; k <= cnt; k++)                                //   destination bank byte
@@ -3411,7 +3554,7 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         // C0/68A5: local variable = immediate. Three bytes: the value first (ip+1), the index second (ip+2). The index
         // is doubled (68B7 ASL A, stride 2), and the store is 8-bit (SEP #20 at 68B9).
         int v = script[(ip + 1) & 0xFFFF];          // 68A7
-        r[0x01D9] = (uint8_t)v;                            // 68AB STA $D9
+        r[TMP_VAR_VALUE] = (uint8_t)v;                     // 68AB STA $D9
         int vi = script[(ip + 2) & 0xFFFF];         // 68AE
         r[FV_LOCAL_VARS + ((vi * 2) & 0xFFFF)] = (uint8_t)v;     // 68BD STA $7F0200,X
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
@@ -3422,10 +3565,10 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         // operand2. A low nibble >= 8 reads past each table's eight masks, as in the ROM (both read from `rom`).
         // events.md.
         int o1 = script[(ip + 1) & 0xFFFF];         // 6B7A
-        r[0x01DB] = (uint8_t)o1;                           // 6B7E STA $DB
+        r[TMP_BIT_OPERAND] = (uint8_t)o1;                  // 6B7E STA $DB
         int mt = (op == 0x65) ? 0xFF20 : 0xFF28;           // 6B83 / 6BB1 LDA $FFxx,X
         int m = ctVmBitMask(rom, romLen, mt + (o1 & 0x0F));
-        r[0x01D9] = (uint8_t)m;                            // 6B86 STA $D9
+        r[TMP_VAR_VALUE] = (uint8_t)m;                     // 6B86 STA $D9
         int a = 0x10000 + ((((o1 >> 7) & 1) << 8) | script[(ip + 2) & 0xFFFF]);
         r[a] = (uint8_t)(op == 0x65 ? (r[a] | m) : (r[a] & m));        // 6B9A ORA / 6BC8 AND
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
@@ -3449,12 +3592,12 @@ int CtVmResultFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         int val;
         if (op == 0x19) {
           int vi = script[ip + 1];       // 653D
-          int a = 0x10200 + ((vi * 2) & 0xFFFF);           // 6546 ASL A
+          int a = FV_LOCAL_VARS + ((vi * 2) & 0xFFFF);     // 6546 ASL A
           val = r[a] | (r[a + 1] << 8);                    // 6548, 16-bit
           h.ip = (ip + 2) & 0xFFFF;                        // Y = ip+1 at 6564 TYX / 6565 INX
         } else {
           int gi = script[ip + 1] | (script[ip + 2] << 8);
-          val = r[0x10000 + (gi & 0xFFFF)] | (r[0x10000 + ((gi + 1) & 0xFFFF)] << 8);   // 6558
+          val = r[B7_IMAGE(gi & 0xFFFF)] | (r[B7_IMAGE((gi + 1) & 0xFFFF)] << 8);       // 6558
           h.ip = (ip + 3) & 0xFFFF;                        // 6556's extra INY
         }
         r[FV_OBJ_RESULT + idx] = (uint8_t)val;                   // 655E STA $7F0A80,X (16-bit)
@@ -3470,7 +3613,7 @@ int CtVmResultFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
           h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // 6576 INX / INX / SEC
         }
         int d = script[ip + 2];          // 657B
-        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;          // 6584 STA $D9 -- 16-bit, so $01DA
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 6584 STA $D9 -- 16-bit, so $01DA
         h.ip = (ip + 2 + d) & 0xFFFF;                      // 6586-658A TXA / CLC / ADC $D9 / TAX
         h.carry = 1; h.ok = 1; break;                      //   is zeroed
       }
@@ -3493,13 +3636,13 @@ int CtVmObjQueryFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t
         // ASL), unlike the stride-2 $7F0200 accesses here.
         int o = (op == 0x21) ? script[((ip + 1) & 0xFFFF)]
                              : ctVmPartySlotTarget(r, script[((ip + 1) & 0xFFFF)]);   // 65F4
-        r[0x01D9] = r[MR_FIELD_OBJ_X + 1 + o];                            // 65B3 / 65B6 (8-bit; $01DA untouched)
-        r[0x01DB] = r[MR_FIELD_OBJ_Y + 1 + o];                            // 65B8 / 65BB (8-bit; $01DC untouched)
+        r[TMP_VAR_VALUE] = r[MR_FIELD_OBJ_X + 1 + o];                     // 65B3 / 65B6 (8-bit; $01DA untouched)
+        r[TMP_VAR_VALUE_Y] = r[MR_FIELD_OBJ_Y + 1 + o];                   // 65B8 / 65BB (8-bit; $01DC untouched)
         int vx = script[((ip + 2) & 0xFFFF)];            // 65BF
         int vy = script[((ip + 3) & 0xFFFF)];            // 65D4
         // Both bytes are loaded before either is stored, X first, so if vx == vy the Y byte survives.
-        r[FV_LOCAL_VARS + ((vx * 2) & 0xFFFF)] = r[0x01D9];         // 65C8 ASL (16-bit) / 65CE
-        r[FV_LOCAL_VARS + ((vy * 2) & 0xFFFF)] = r[0x01DB];         // 65DD ASL (16-bit) / 65E3
+        r[FV_LOCAL_VARS + ((vx * 2) & 0xFFFF)] = r[TMP_VAR_VALUE];   // 65C8 ASL (16-bit) / 65CE
+        r[FV_LOCAL_VARS + ((vy * 2) & 0xFFFF)] = r[TMP_VAR_VALUE_Y];   // 65DD ASL (16-bit) / 65E3
         h.ip = (ip + 4) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x20: {
@@ -3514,9 +3657,9 @@ int CtVmObjQueryFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t
         // 0x21/0x22: 0x24 names the object by party slot and BRAs into 0x23's body at 6600.
         int o = (op == 0x23) ? script[ip + 1]
                              : ctVmPartySlotTarget(r, script[ip + 1]);   // 6628
-        r[0x01D9] = r[FV_OBJ_FACING + o];                            // 6601 / 6604
+        r[TMP_VAR_VALUE] = r[FV_OBJ_FACING + o];                     // 6601 / 6604
         int vf = script[ip + 2];            // 6608
-        r[FV_LOCAL_VARS + ((vf * 2) & 0xFFFF)] = r[0x01D9];         // 6611 ASL (16-bit) / 6617
+        r[FV_LOCAL_VARS + ((vf * 2) & 0xFFFF)] = r[TMP_VAR_VALUE];   // 6611 ASL (16-bit) / 6617
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       default: return 0;
@@ -3538,31 +3681,31 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         // so the target is ip + 1 + operand; SEC. events.md.
         int d = script[(ip + 1) & 0xFFFF];
         // 62C0 STA $D9 is 16-bit (62BB REP #20): $01D9 and $01DA, the high byte already cleared by 62BD AND #00FF.
-        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;
+        PUT16(r, TMP_JUMP_DISTANCE, d);
         h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x11: {
         // C0/62CB: jump backward: op 0x10 with SBC for ADC; 62DC BRA ->62C6 reuses op 0x10's tail.
         //   62D8 8A TXA / 62D9 38 SEC / 62DA E5 D9 SBC $D9   -> target = ip + 1 - operand
         int d = script[(ip + 1) & 0xFFFF];
-        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;    // 62D6, 16-bit as above
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 62D6, 16-bit as above
         h.ip = (ip + 1 - d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x12: {
         // C0/62DE: branch on a scene-local variable. Five bytes: var, comparand, mode, disp. 62E9 ASL A / 62ED LDA
         // $7F0200,X: stride 2.
         int v = script[(ip + 1) & 0xFFFF];
-        r[0x01D9] = r[FV_LOCAL_VARS + ((v * 2) & 0xFFFF)];      // 62F1 STA $D9 (8-bit)
-        r[0x01DB] = script[(ip + 2) & 0xFFFF];     // 62F5 / 62F9 STA $DB
+        r[TMP_CMP_LEFT] = r[FV_LOCAL_VARS + ((v * 2) & 0xFFFF)];   // 62F1 STA $D9 (8-bit)
+        r[TMP_CMP_RIGHT] = script[(ip + 2) & 0xFFFF];   // 62F5 / 62F9 STA $DB
         int mode = script[(ip + 3) & 0xFFFF];      // 62FC
         // 6301 STX $C3 (X = ip+4) is 16-bit (SEP #10 comes at 6304): $01C3 and $01C4.
-        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);
+        PUT16(r, TMP_JUMP_IP, ip + 4);
         // 6303 ASL A is 8-bit and 6307 JSR ($6467,X) has sixteen entries, so a mode >= $10 dispatches past the
         // table. That target is not derived, so the port traps.
         if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
         if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }  // 630C-6312
         { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
-          r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }                       // 630A BCS ->6349
+          PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 630A BCS ->6349
         break;
       }
       case 0x13: {
@@ -3570,84 +3713,84 @@ int CtVmJumpCmpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         // at 62EB (its only one is at 6330), so the local read, its $D9 spill, the script fetch and its $DB spill are
         // all 16-bit, which makes operand 2 a two-byte immediate.
         int v = script[(ip + 1) & 0xFFFF];         // 6315 (8-bit) / 631E ASL / 631F TAX
-        { int a = 0x10200 + ((v * 2) & 0xFFFF);
-          r[0x01D9] = r[a]; r[0x01DA] = r[a + 1]; }       // 6320 / 6324 STA $D9 (16-bit)
-        r[0x01DB] = script[(ip + 2) & 0xFFFF];     // 6328 / 632C STA $DB (16-bit): two
-        r[0x01DC] = script[(ip + 3) & 0xFFFF];     //   script bytes
+        { int a = FV_LOCAL_VARS + ((v * 2) & 0xFFFF);
+          r[TMP_CMP_LEFT] = r[a]; r[TMP_CMP_LEFT + 1] = r[a + 1]; }   // 6320 / 6324 STA $D9 (16-bit)
+        r[TMP_CMP_RIGHT] = script[(ip + 2) & 0xFFFF];   // 6328 / 632C STA $DB (16-bit): two
+        r[TMP_CMP_RIGHT + 1] = script[(ip + 3) & 0xFFFF];   //   script bytes
         int mode = script[(ip + 4) & 0xFFFF];      // 6332, after 6330 SEP #20
         // 6337 STX $C3 with X = ip+5, still 16-bit (SEP #10 at 633A): the displacement is one byte further out than
         // in the siblings.
-        r[0x01C3] = (uint8_t)(ip + 5); r[0x01C4] = (uint8_t)((ip + 5) >> 8);
+        PUT16(r, TMP_JUMP_IP, ip + 5);
         // The off-table bound is 8: 633D JSR ($6477,X) starts at entry 8 of the C0/6467 table, and what follows its
         // last entry is handler code ($6487: A5 D9).
         if (mode >= 0x08) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
         if (ctVmCompare(r, 8 | mode)) { h.ip = (ip + 6) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
         { int base = (ip + 5) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
-          r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }                 // 6340 BCS ->6349
+          PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 6340 BCS ->6349
         break;
       }
       case 0x14: {
         // C0/6361: op 0x12 with the right operand a second local. Five bytes: [var1][var2][mode][disp]. Both SEP #20
         // are present (636E, 6383), so the reads and spills are 8-bit and $01DA/$01DC are untouched.
         int v1 = script[(ip + 1) & 0xFFFF];        // 6363 / 636C ASL / 636D TAX
-        r[0x01D9] = r[FV_LOCAL_VARS + ((v1 * 2) & 0xFFFF)];     // 6370 / 6374 STA $D9 (8-bit)
+        r[TMP_CMP_LEFT] = r[FV_LOCAL_VARS + ((v1 * 2) & 0xFFFF)];   // 6370 / 6374 STA $D9 (8-bit)
         int v2 = script[(ip + 2) & 0xFFFF];        // 6378 / 6381 ASL / 6382 TAX
-        r[0x01DB] = r[FV_LOCAL_VARS + ((v2 * 2) & 0xFFFF)];     // 6385 / 6389 STA $DB (8-bit)
+        r[TMP_CMP_RIGHT] = r[FV_LOCAL_VARS + ((v2 * 2) & 0xFFFF)];   // 6385 / 6389 STA $DB (8-bit)
         int mode = script[(ip + 3) & 0xFFFF];      // 638D
-        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);   // 6392 STX $C3
+        PUT16(r, TMP_JUMP_IP, ip + 4);   // 6392 STX $C3
         // Dispatched from the table base C0/6467, so the bound is $10 (as 0x12/0x16; 0x13/0x15 use 8).
         if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }
         if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
         { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
-          r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }                 // 639B BCS ->6349
+          PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 639B BCS ->6349
         break;
       }
       case 0x15: {
         // C0/63A4: both operands are local words. Five bytes: [var1][var2][mode][disp]. Its only SEP #20 is at 63CA,
         // after both reads, so all four accesses are 16-bit.
         int v1 = script[(ip + 1) & 0xFFFF];        // 63A6 -- 8-bit, the REP #20 is at 63AA
-        { int a = 0x10200 + ((v1 * 2) & 0xFFFF);
-          r[0x01D9] = r[a]; r[0x01DA] = r[a + 1]; }       // 63B1 / 63B5 STA $D9 (16-bit)
+        { int a = FV_LOCAL_VARS + ((v1 * 2) & 0xFFFF);
+          r[TMP_CMP_LEFT] = r[a]; r[TMP_CMP_LEFT + 1] = r[a + 1]; }   // 63B1 / 63B5 STA $D9 (16-bit)
         // 63B9's 16-bit LDA reads script[ip+2] and [ip+3], but 63BD AND #00FF drops the upper one: the index is one
         // byte.
         int v2 = script[(ip + 2) & 0xFFFF];
-        { int a = 0x10200 + ((v2 * 2) & 0xFFFF);
-          r[0x01DB] = r[a]; r[0x01DC] = r[a + 1]; }       // 63C2 / 63C6 STA $DB (16-bit)
+        { int a = FV_LOCAL_VARS + ((v2 * 2) & 0xFFFF);
+          r[TMP_CMP_RIGHT] = r[a]; r[TMP_CMP_RIGHT + 1] = r[a + 1]; }   // 63C2 / 63C6 STA $DB (16-bit)
         int mode = script[(ip + 3) & 0xFFFF];      // 63CC, after 63CA SEP #20
-        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);   // 63D1 STX $C3
+        PUT16(r, TMP_JUMP_IP, ip + 4);   // 63D1 STX $C3
         if (mode >= 0x08) { h.ip = ip; h.carry = 0; h.ok = 0; break; }         // the 16-bit half again
         if (ctVmCompare(r, 8 | mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }
         { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
-          r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }                 // 63DA BCC ->63DF / 63DC BRL ->6349
+          PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 63DA BCC ->63DF / 63DC BRL ->6349
         break;
       }
       case 0x16: {
         // C0/63E6: branch on a global (storyline) byte. Five bytes: index, comparand, mode byte, disp. The mode byte's
         // bit 7 selects the high page and is masked off before dispatch (63FC arm only).
         int li = script[(ip + 1) & 0xFFFF];
-        r[0x01D9] = (uint8_t)li;                          // 63EC STA $D9 -- overwritten at 6410/6427
-        r[0x01DB] = script[(ip + 2) & 0xFFFF];     // 63EF / 63F3 STA $DB
+        r[TMP_STORY_BYTE_INDEX] = (uint8_t)li;            // 63EC STA $D9 -- overwritten at 6410/6427
+        r[TMP_CMP_RIGHT] = script[(ip + 2) & 0xFFFF];   // 63EF / 63F3 STA $DB
         int mb = script[(ip + 3) & 0xFFFF];        // 63F6 / 63FA BPL ->6418
-        r[0x01C3] = (uint8_t)(ip + 4); r[0x01C4] = (uint8_t)((ip + 4) >> 8);   // 63FD / 6419 STX $C3
+        PUT16(r, TMP_JUMP_IP, ip + 4);   // 63FD / 6419 STX $C3
         int mode = (mb & 0x80) ? (mb & 0x7F) : mb;        // 63FF AND #7F, on the bit-7 arm only
-        r[0x01DD] = (uint8_t)mode;                        // 6401 / 641B STA $DD
+        r[TMP_CMP_MODE] = (uint8_t)mode;                  // 6401 / 641B STA $DD
         int g = (mb & 0x80) ? ((li | 0x0100) & 0xFFFF) : li;   // 640A ORA #0100
-        r[0x01D9] = r[0x10000 + g];                       // 6410 / 6427 LDA $7F0000,X / 642B STA $D9
+        r[TMP_CMP_LEFT] = r[B7_IMAGE(g)];                 // 6410 / 6427 LDA $7F0000,X / 642B STA $D9
         if (mode >= 0x10) { h.ip = ip; h.carry = 0; h.ok = 0; break; }   // same off-table case
         if (ctVmCompare(r, mode)) { h.ip = (ip + 5) & 0xFFFF; h.carry = 1; h.ok = 1; break; }  // 643B-6441
         { int base = (ip + 4) & 0xFFFF, disp = script[base];                 // C0/6349: the branch taken
-          r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00; h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }                       // 6436 BCC ->643B / 6438 BRL ->6349
+          PUT16(r, TMP_JUMP_DISTANCE, disp); h.ip = (base + disp) & 0xFFFF; h.carry = 1; h.ok = 1; }   // 6436 BCC ->643B / 6438 BRL ->6349
         break;
       }
       case 0x18: {
         // C0/6442: branch on the storyline byte ($7F0000). Three bytes, SEC on both exits; op 0x1A's twin: 6448 CMP
         // $7F2001,X / 644C BCS ->6452 takes the displacement when storyline >= operand and falls through to ip+3 when
         // it is less. The branch base is ip+2.
-        if (r[0x10000] < script[(ip + 1) & 0xFFFF]) {           // 644C BCS not taken
+        if (r[B7_IMAGE(B7_STORYLINE)] < script[(ip + 1) & 0xFFFF]) {   // 644C BCS not taken
           h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 644E INX / INX / SEC
         }
         int d = script[(ip + 2) & 0xFFFF];                      // 6453
-        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;                      // 645C STA $D9 -- 16-bit
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 645C STA $D9 -- 16-bit
         h.ip = (ip + 2 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;    // 645E-6462
       }
       default: return 0;
@@ -3671,24 +3814,24 @@ int CtVmObjBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
         // The branch base is ip+2, the displacement's own offset (663F/6640 TYX / INX with Y = ip+1); op 0x2D has
         // no INX and bases at ip+1.
         int d = script[ip + 2];             // 6641
-        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;             // 664A STA $D9 -- 16-bit
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 664A STA $D9 -- 16-bit
         h.ip = (ip + 2 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x28: {
         // C0/6655: skip unless the object is inside a box around the camera. The camera halves are read 8-bit and
         // shifted right once, so the box is in half-tiles.
         int o = script[ip + 1];             // 6659
-        r[0x01DB] = (uint8_t)(r[FR_CAM_LEFT] >> 1);                // 665E / 6661 LSR (8-bit) / 6662
-        r[0x01DD] = (uint8_t)(r[FR_CAM_TOP] >> 1);                // 6664 / 6667 / 6668
-        int dx = (r[MR_FIELD_OBJ_X + 1 + o] - r[0x01DB]) & 0xFF;          // 666A / 666D SEC / 666E SBC
-        int dy = (r[MR_FIELD_OBJ_Y + 1 + o] - r[0x01DD]) & 0xFF;          // 667A / 667D SEC / 667E SBC
+        r[TMP_VIEW_LEFT] = (uint8_t)(r[FR_CAM_LEFT] >> 1);         // 665E / 6661 LSR (8-bit) / 6662
+        r[TMP_VIEW_TOP] = (uint8_t)(r[FR_CAM_TOP] >> 1);          // 6664 / 6667 / 6668
+        int dx = (r[MR_FIELD_OBJ_X + 1 + o] - r[TMP_VIEW_LEFT]) & 0xFF;   // 666A / 666D SEC / 666E SBC
+        int dy = (r[MR_FIELD_OBJ_Y + 1 + o] - r[TMP_VIEW_TOP]) & 0xFF;    // 667A / 667D SEC / 667E SBC
         // Six separate branches, all landing on 668F: dx==0, dx==1, dx>=$0E, dy==0, dy==1, dy>=$0D.
         // So the box is dx in [2,$0D] and dy in [2,$0C], one smaller on the Y axis.
         if (dx >= 0x02 && dx <= 0x0D && dy >= 0x02 && dy <= 0x0C) {
           h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;    // 668A TYX / INX / INX
         }
         int d = script[ip + 2];             // 6691
-        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;             // 669A (16-bit)
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 669A (16-bit)
         h.ip = (ip + 2 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       default: return 0;
@@ -3712,7 +3855,7 @@ int CtVmPadBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
         // The base is ip+1: C0/66D0 is a bare TYX with no INX (ops 0x27/0x28 do TYX / INX), which also makes this
         // op two bytes where they are three.
         int d = script[((ip + 1) & 0xFFFF)];             // 66D1
-        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;             // 66DA (16-bit)
+        PUT16(r, TMP_JUMP_DISTANCE, d);   // 66DA (16-bit)
         h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x30: case 0x31: case 0x34: case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
@@ -3748,7 +3891,7 @@ int CtVmPadBranchFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_
           h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;     // 6701 INY / TYX / SEC
         }
         int disp = script[ip + 1];                  // 66D1 (X = ip+1 after TYX)
-        r[0x01D9] = (uint8_t)disp; r[0x01DA] = 0x00;                  // 66DA STA $D9, 16-bit after
+        PUT16(r, TMP_JUMP_DISTANCE, disp);   // 66DA STA $D9, 16-bit after
         h.ip = (ip + 1 + disp) & 0xFFFF; h.carry = 1; h.ok = 1; break;   // AND #00FF; 66DE ADC $D9
       }
       default: return 0;
@@ -3780,7 +3923,7 @@ static void vm27EB(uint8_t* r, int x) {
   x = (x + 1) & 0xFFFF;                                              // 27EB INX
   r[FV_CAPTION_CURSOR] = (uint8_t)x; r[FV_CAPTION_CURSOR + 1] = (uint8_t)(x >> 8);             // 27EC STX $0BE1
   int col = r[FV_CAPTION_COLUMN] & 0x1F;                                        // 27EF-27F4 (16-bit AND #001F)
-  r[0x01D9] = (uint8_t)col; r[0x01DA] = 0x00;                        // 27F7 STA $D9 (D = $0100, 16-bit)
+  PUT16(r, TMP_CAPTION_COL, col);                                    // 27F7 STA $D9 (D = $0100, 16-bit)
   int va = (((r[FV_CAPTION_ROW] & 0x3F) << 5) + col + 0x7000) & 0xFFFF;      // 27F9-280A ASL x5 / ADC $D9 / ADC #7000
   r[FV_CAPTION_VRAM_ADDR] = (uint8_t)va; r[FV_CAPTION_VRAM_ADDR + 1] = (uint8_t)(va >> 8);           // 280B STA $0BE5
   int n = (0x40 - col - col) & 0xFFFF;                               // 280E-2815 #0040 - $D9 - $D9: the row's bytes
@@ -3860,20 +4003,20 @@ int g_ctVramMapDma = 0;                                  // 1 while the sink is 
 // A word read from a cell OUTSIDE the layer's own map ($0BCB-$0BD5, under a mask that reaches further, $1D1E..) is
 // whatever earlier rooms left in $7E:3000 there, not the cartridge's in the port's WRAM: such words go to the image
 // marked (g_ctVramMapDma 2), one flag a buffer word. field_bg_tilemap.md.
-static uint8_t gBgOut[0x1800 / 2];                       // per word of $7E:C800-$DFFF
+static uint8_t gBgOut[FV_TILEMAP_STAGE_BYTES / 2];       // per word of $7E:C800-$DFFF
 static uint8_t gBgCellOut;                               // the cell bgRec last read is outside the layer's map
 // Which words of $7E:C800-$DFFF the port's WRAM holds as the cartridge's (one flag a word; a static, since a CtScene
 // member would break every saved state): 1 where the last writer was one the port follows, 0 where it was not (a
 // fight, a menu, the overworld, a stage, the caption plane's C0/75A0 / C0/278F). A column's DMA ships 32 words, more
 // than its builder wrote: the rest are known exactly when this flag says so. field_bg_tilemap.md.
-static uint8_t gBgKnownW[0x1800 / 2];
+static uint8_t gBgKnownW[FV_TILEMAP_STAGE_BYTES / 2];
 // A fight: field.c forgets every word at the boot (fieldMapVouchForget) and keeps, at the ack, those the fight left as
 // they were (the port's battle writes this RAM as the cartridge's does: CD/1052's fill, CD/107D's blocks).
 // field_bg_tilemap.md.
-static uint8_t gBgKnownFight[0x1800 / 2], gBgWramFight[0x1800];
-void CtVmBgKnownFightEnter(const uint8_t* r) { memcpy(gBgKnownFight, gBgKnownW, sizeof gBgKnownW); memcpy(gBgWramFight, r + 0xC800, sizeof gBgWramFight); }
+static uint8_t gBgKnownFight[FV_TILEMAP_STAGE_BYTES / 2], gBgWramFight[FV_TILEMAP_STAGE_BYTES];
+void CtVmBgKnownFightEnter(const uint8_t* r) { memcpy(gBgKnownFight, gBgKnownW, sizeof gBgKnownW); memcpy(gBgWramFight, r + FV_TILEMAP_STAGE, sizeof gBgWramFight); }
 void CtVmBgKnownFightLeave(const uint8_t* r) {
-  for (int i = 0; i < 0x1800 / 2; i++)
+  for (int i = 0; i < FV_TILEMAP_STAGE_BYTES / 2; i++)
     if (gBgKnownFight[i] && r[FV_TILEMAP_STAGE + i * 2] == gBgWramFight[i * 2] && r[FV_TILEMAP_STAGE + 1 + i * 2] == gBgWramFight[i * 2 + 1]) gBgKnownW[i] = 1;
   memset(gBgKnownFight, 0, sizeof gBgKnownFight);
 }
@@ -3887,7 +4030,7 @@ void CtVmBgWramMark(int lo, int hi, int known) {                // bytes [lo, hi
 // $7E:3000-$7FFF (field.c fieldMapVouch*: a seed's whole image; the load's six character packets, which C0/6D2F
 // decompresses to $7E:3000 one over the other before C0/A33B lays the map's own cells; the cells themselves -- and none
 // after a fight, a menu, the overworld or a stage, which use that RAM for their own). All zero = no byte vouched for.
-uint8_t g_ctMapVouch[0x5000];
+uint8_t g_ctMapVouch[FV_MAP_CELLS_BYTES];
 static void bgPutW(const uint8_t* r, int a) {
   gBgOut[(gBgW - (r + 0xC800)) >> 1] = gBgCellOut;
   gBgKnownW[(gBgW - (r + 0xC800)) >> 1] = (uint8_t)!gBgCellOut;
@@ -3911,7 +4054,7 @@ static void bgDma(const uint8_t* r, int word, int buf, int bytes) {
 static int bgRec(const uint8_t* r, int L, int row, int col) {
   int X = ((row & 0xFF) << 8) | (col & 0xFF);
   gBgCellOut = (uint8_t)((col & 0xFF) >= r[FR_MAP_BG1_WIDTH + L * 4] || (row & 0xFF) >= r[FR_MAP_BG1_HEIGHT + L * 4]);
-  if (gBgCellOut && X + 0xC0 < 0x5000 && g_ctMapVouch[X + L * 0x40] && (L == 2 || g_ctMapVouch[X + 0xC0])) gBgCellOut = 0;
+  if (gBgCellOut && X + 0xC0 < FV_MAP_CELLS_BYTES && g_ctMapVouch[X + L * 0x40] && (L == 2 || g_ctMapVouch[X + 0xC0])) gBgCellOut = 0;
   if (L == 0) return 0xB000 + (((r[FR_TILE_PROP0 + X] & 1) << 8) | r[FR_MAP_BG1_CELLS + X]) * 8;
   if (L == 1) return 0xB000 + ((((r[FR_TILE_PROP0 + X] >> 1) & 1) << 8) | r[FR_MAP_BG2_CELLS + X]) * 8;
   return 0xC000 + r[FR_MAP_BG3_CELLS + X] * 8;
@@ -4168,11 +4311,11 @@ int CtVmCaptionFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         r[WR_LZ_SRC_PTR + 2] = 0xFD;                                // 6E35
         r[WR_LZ_DEST_PTR + 2] = 0x7F;                                // 6E3A
         {
-          static uint8_t scr29[0x10000];
+          static uint8_t scr29[BANK_BYTES];
           int sz29 = (int)ct_lz_decompress_bounded(rom, (size_t)romLen, scr29,
                                                    sizeof scr29, (size_t)0x3D0000);
           r[BR_LZ_OUTPUT_LENGTH] = (uint8_t)sz29; r[BR_LZ_OUTPUT_LENGTH + 1] = (uint8_t)(sz29 >> 8);   // C3/0002's size report
-          for (int q = 0; q < sz29 && 0x5080 + q < 0x10000; q++)
+          for (int q = 0; q < sz29 && 0x5080 + q < BANK_BYTES; q++)
             r[FV_BG3_CHARS_STAGE + q] = scr29[q];                   // $7F:5080 upward
         }
         // 6E27 ignores the size report: unlike the object loader (C0/466B) it does not advance $71, and the DMA
@@ -4190,18 +4333,18 @@ int CtVmCaptionFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         // 3E9C: the operand's bit 7 picks the mode, its low seven bits the record.
         int b29 = script[ip + 1];      // 3E9C LDA $7F2001,X
         r[FR_BG3_SIZE_REQUEST] = (uint8_t)((b29 & 0x80) ? 0x02 : 0x01);   // 3EA6 / 3EB1 -- the only difference
-        r[0x01D9] = (uint8_t)(b29 & 0x7F);               // 3EA2 / 3EAD: the clear arm stores the raw
+        r[TMP_CAPTION_RECORD] = (uint8_t)(b29 & 0x7F);   // 3EA2 / 3EAD: the clear arm stores the raw
         r[FV_SCRIPT_IP_SPILL] = (uint8_t)(ip + 1);                   //   byte, which already has bit 7 clear, so
         r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)((ip + 1) >> 8);            //   both arms leave b & $7F. 3EB4 (16-bit)
         // 3EB6: walk records until the counter reaches $D9. A record ends at the first byte with bit 7 set, and the
         // INX at 3ECA steps past it, so X lands on the next record's start. Operand 0 exits before the first compare
         // with X = 0.
         int x29 = 0;                                     // 3EB6 LDX #0000
-        r[0x01DD] = 0x00;                                // 3EB9 STZ $DD
-        while ((r[0x01D9] & 0xFF) != (r[0x01DD] & 0xFF) && 0x3DA000 + x29 < romLen) {   // 3EBB/3EBD/3EBF CMP / BEQ (no ROM: no table)
+        r[TMP_CAPTION_COUNT] = 0x00;                     // 3EB9 STZ $DD
+        while ((r[TMP_CAPTION_RECORD] & 0xFF) != (r[TMP_CAPTION_COUNT] & 0xFF) && 0x3DA000 + x29 < romLen) {   // 3EBB/3EBD/3EBF CMP / BEQ (no ROM: no table)
           int by29 = (0x3DA000 + x29 < romLen) ? MR(0x3DA000 + x29) : 0;   // 3EC1
           x29 = (x29 + 1) & 0xFFFF;                                  // 3EC7 or 3ECA -- both INX
-          if (by29 & 0x80) r[0x01DD] = (uint8_t)(r[0x01DD] + 1);     // 3ECB INC $DD, 8-bit
+          if (by29 & 0x80) r[TMP_CAPTION_COUNT] = (uint8_t)(r[TMP_CAPTION_COUNT] + 1);   // 3ECB INC $DD, 8-bit
         }
         r[FV_CAPTION_CURSOR] = (uint8_t)x29; r[FV_CAPTION_CURSOR + 1] = (uint8_t)(x29 >> 8);   // 3ECF STX $0BE1 (16-bit)
         // The loop exits only through a taken BEQ (CMP sets carry on equality) and nothing after it touches carry,
@@ -4284,7 +4427,7 @@ int CtVmRandOp7F(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
         int t = (r[FR_RANDOM_CURSOR] + 1) & 0xFF;                     // 6D0B LDA $F8 / 6D0D INC A (8-bit)
         r[FR_RANDOM_CURSOR] = (uint8_t)t;                             // 6D0E STA $F8
         int b = CtRomByte(rom, romLen, 0xFE00 + t);                 // 6D11 LDA $FE00,X
-        r[0x01D9] = (uint8_t)b;                             // 6D14 STA $D9
+        r[TMP_VAR_VALUE] = (uint8_t)b;                      // 6D14 STA $D9
         int v = script[ip + 1];           // 6D18
         r[FV_LOCAL_VARS + ((v * 2) & 0xFFFF)] = (uint8_t)b;       // 6D21 ASL A / 6D27 STA $7F0200,X (8-bit)
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 6D2B INY / TYX / SEC
@@ -4321,8 +4464,8 @@ int CtVmScrollFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         // 16-bit LDY $DB / STY with the same value.
         int v = script[ip + 1] | (script[ip + 2] << 8);
         int mask = script[ip + 3];
-        r[0x01DB] = (uint8_t)v; r[0x01DC] = (uint8_t)(v >> 8);          // 3DFC STA $DB (16-bit)
-        r[0x01D9] = (uint8_t)mask;                                      // 3E06 STA $D9 (8-bit)
+        PUT16(r, TMP_DRIFT_SPEED, v);                                   // 3DFC STA $DB (16-bit)
+        r[TMP_DRIFT_MASK] = (uint8_t)mask;                              // 3E06 STA $D9 (8-bit)
         r[FV_SCROLL_DRIFT_FRAMES] = script[ip + 4];                   // 3E0D STA $1D4D
         if (mask & 0x01) { r[FV_SCROLL_DRIFT] = (uint8_t)v; r[FV_SCROLL_DRIFT + 1] = (uint8_t)(v >> 8); }   // 3E18 STY
         if (mask & 0x02) { r[FV_SCROLL_DRIFT + 2] = (uint8_t)v; r[FV_SCROLL_DRIFT + 3] = (uint8_t)(v >> 8); }   // 3E21
@@ -4454,7 +4597,7 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         // C0/421E: load a PC, party-aware. Two bytes, SEC on every path (disasm/notes/pc_loader_op80.md). Not the
         // same as op 0x81 (C0/4476), the always-NPC loader.
         int id = script[(ip + 1) & 0xFFFF];           // 4220 LDA $7F2001,X
-        r[0x01D9] = (uint8_t)id;                             // 4224 STA $D9 (8-bit)
+        r[TMP_CHAR_ID] = (uint8_t)id;                        // 4224 STA $D9 (8-bit)
         // 4226-4268: a seven-way CMP #n / BNE chain storing this object's index into $018D + id (which object holds
         // PC id); there is no default arm, so an id > 6 stores nothing.
         if (id <= 6) r[FV_PC_OBJECT + id] = (uint8_t)idx;          // 422A LDA $6D / STA $8D (8-bit)
@@ -4473,7 +4616,7 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         int id = 0;
         for (int k = 0; k < 7; k++) if (PCIMM[k].op == op) { id = PCIMM[k].id; break; }
         r[FV_PC_OBJECT + id] = (uint8_t)idx;                     // 41E4/41E6 LDA $6D / STA $8D+id
-        r[0x01D9] = (uint8_t)id;                           // 421A STA $D9
+        r[TMP_CHAR_ID] = (uint8_t)id;                      // 421A STA $D9
         ctVmPcLoad(r, rom, romLen, idx, id, ip, &h);       // 421C BRA ->426A, with Y unmoved
         break;
       }
@@ -4514,12 +4657,12 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         r[FV_OBJ_SOLID + idx] = 0x01;                                  // 46EF    the only surviving IP
         int rec83 = ctLoaderWalk(r, rom, romLen, idx, id83, 0x24F600, 10);   // 46E4-476A
         int e383 = (romLen > rec83) ? MR(rec83) : 0;            // 476F $E4F600,X
-        r[0x01E3] = (uint8_t)e383;                               // 4773 STA $E3
+        r[TMP_SPRITE_ID] = (uint8_t)e383;                        // 4773 STA $E3
         // The three graphics arms. 4777 LDA $1101,X / CMP #F8 / BCC; the walk above has already run for every id.
         if (id83 >= 0xF8) {
           // 4845 ROM-direct: the sheet is read straight out of a ROM bank, not staged in $7F, so 4861 overwrites the
           // prologue's $1200,X = $7F. 8 of 1471 sites.
-          r[0x01D9] = (uint8_t)e383; r[0x01DA] = 0x00;           // 484C (16-bit, high byte zeroed)
+          PUT16(r, TMP_TABLE_ENTRY, e383);                       // 484C (16-bit, high byte zeroed)
           int a83 = ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3, 1);          // 4858
           r[FV_OBJ_GFX_ADDR + idx] = (uint8_t)a83; r[FV_OBJ_GFX_ADDR + 1 + idx] = (uint8_t)(a83 >> 8);
           r[FV_OBJ_GFX_BANK + idx] = (uint8_t)ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3 + 2, 0);  // 4861
@@ -4537,7 +4680,7 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
             if (k83 >= 16) { h.ip = ip; h.carry = 0; h.ok = 0; break; }  // 5CB0 LDX #4010 / BRL
             r[FV_GFX_SLOT_SPRITE_ID + k83] = (uint8_t)e383;                     // 5CB6-5CBD    C0/2E1E: SEI, force
             r[FR_GFX_SLOT_OWNER + k83] = (uint8_t)idx;                      //   blank, then `2E65 BRA ->2E65`
-            r[0x01D9] = (uint8_t)e383; r[0x01DA] = 0x00;         // 4805 -- the second $D9 spill
+            PUT16(r, TMP_TABLE_ENTRY, e383);                     // 4805 -- the second $D9 spill
             int sLo83 = ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3, 1);       // 480F
             int sBk83 = ctLoaderTbl(r, rom, romLen, 0xAF, e383 * 3 + 2, 0);   // 481D
             int cur83 = r[FV_SPRITE_HEAP_CURSOR] | (r[FV_SPRITE_HEAP_CURSOR + 1] << 8);
@@ -4546,15 +4689,15 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
             r[WR_LZ_DEST_PTR] = (uint8_t)cur83; r[WR_LZ_DEST_PTR + 1] = (uint8_t)(cur83 >> 8);    // 4814
             r[WR_LZ_DEST_PTR + 2] = 0x7F;                                                 // 4822
             if (sBk83 >= 0xC0) {
-              static uint8_t scr83[0x10000];
+              static uint8_t scr83[BANK_BYTES];
               int src83 = ((sBk83 - 0xC0) << 16) | (sLo83 & 0xFFFF);
               if (src83 + 2 <= romLen) {
                 int sz83 = (int)ct_lz_decompress_bounded(rom, (size_t)romLen, scr83,
                                                          sizeof scr83, (size_t)src83);
                 r[BR_LZ_OUTPUT_LENGTH] = (uint8_t)sz83; r[BR_LZ_OUTPUT_LENGTH + 1] = (uint8_t)(sz83 >> 8);  // 4825 JSL $C3:0002
                 g_ctLzSpriteCycles += ct_lz_rom_cycles(rom, (size_t)romLen, (size_t)src83, 1);   // the load's black window
-                for (int q = 0; q < sz83 && cur83 + q < 0x10000; q++)
-                  r[0x10000 + cur83 + q] = scr83[q];
+                for (int q = 0; q < sz83 && cur83 + q < BANK_BYTES; q++)
+                  r[B7_IMAGE(cur83) + q] = scr83[q];
                 cur83 = (cur83 + sz83) & 0xFFFF;                              // 4831 $71 += $0306
                 r[FV_SPRITE_HEAP_CURSOR] = (uint8_t)cur83; r[FV_SPRITE_HEAP_CURSOR + 1] = (uint8_t)(cur83 >> 8);
               }
@@ -4566,16 +4709,16 @@ int CtVmLoaderFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         }
         // Common tail, C0/4799-47FD; all three arms converge here.
         int op283 = script[ip832];                          // 479B, read back via the $C7 spill
-        r[0x01E1] = (uint8_t)op283;                              // 479F
+        r[TMP_OBJ_SLOT_OPERAND] = (uint8_t)op283;                // 479F
         int n83 = ((op283 & 0x7F) + 1) & 0xFF;                   // 47A1/47A3 -- INC A is 8-bit
         // No allocation here: 47A9 claims $0B88+n unconditionally (`E2 10 AA A5 6D 9D 88 0B`: no scan, no test, no
         // branch).
         r[FV_OBJ_SLOT_OWNER + n83] = (uint8_t)idx;                          // 47A9 STA $0B88,X
         int v83 = ((n83 & 0xFE) << 4) & 0xFFFF;                  // 47AF-47B5 AND #00FE / ASL x4
-        r[0x01D9] = (uint8_t)v83; r[0x01DA] = (uint8_t)(v83 >> 8);            // 47B6 STA $D9, 16-bit
+        PUT16(r, TMP_TILE_BASE_ROW, v83);                                     // 47B6 STA $D9, 16-bit
         int dv83 = (v83 + ((n83 & 1) << 3)) & 0xFFFF;            // 47B9-47C0 AND #0001 / ASL x3 / ADC
         // 47C2 STX $D9 runs under SEP #10, so only $01D9 is written; $01DA keeps the high half of the store above.
-        r[0x01D9] = (uint8_t)n83;                                             // 47C2 STX $D9, 8-bit
+        r[TMP_OBJ_SLOT] = (uint8_t)n83;                                       // 47C2 STX $D9, 8-bit
         r[FV_OBJ_TILE_BASE + idx] = (uint8_t)dv83; r[FV_OBJ_TILE_BASE + 1 + idx] = (uint8_t)(dv83 >> 8);   // 47C6, 16-bit
         int tv83 = (n83 << 5) & 0xFFFF;                          // 47CF AND #00FF (clears B) / 47D2 ASL x5
         r[FV_OBJ_TEMPLATE_OFFSET + idx] = (uint8_t)tv83;
@@ -5006,14 +5149,14 @@ static void ctAnimBlit(uint8_t* r, const uint8_t* rom, int romLen, int idx,
       // `LDA [$CD],Y` is a 24-bit add, so it can carry out of $CF into the next bank.
       int base = ((gfxBank & 0xFF) << 16) | gfxAddr;
       for (int i = 0; i < 32; i++)
-        r[0x10000 + ((d + i) & 0xFFFF)] =
+        r[B7_IMAGE((d + i) & 0xFFFF)] =
             MR(0xFD00 + romRead24Flat(r, rom, romLen, base + off + i));   // E546 LDA $FD00,X
     } else {                                                // C0/E687
       int sb = (gfxBank == 0x7F || gfxBank == 0xD2 || gfxBank == 0xD3 || gfxBank == 0xD4)
              ? gfxBank : 0xD5;                              // E699-E6B3, else E6B6's hardcoded $D5
       int x = (gfxAddr + off) & 0xFFFF;                     // E691 CLC / ADC $CD -- a 16-bit add
       for (int i = 0; i < 32; i++)
-        r[0x10000 + ((d + i) & 0xFFFF)] =
+        r[B7_IMAGE((d + i) & 0xFFFF)] =
             (uint8_t)romRead24Flat(r, rom, romLen, ((sb & 0xFF) << 16) + x + i);
     }
   }
@@ -5090,7 +5233,7 @@ static void ctAnimTemplateTo(uint8_t* r, const uint8_t* rom, int romLen, int idx
                              int recOff, int e8Test, int jumpAt, int dst, int track);
 static void ctAnimTemplate(uint8_t* r, const uint8_t* rom, int romLen, int idx,
                            int rec, int recBank, int pieces, int recOff, int e8Test, int jumpAt) {
-  ctAnimTemplateTo(r, rom, romLen, idx, rec, recBank, pieces, recOff, e8Test, jumpAt, 0x4802, 1);
+  ctAnimTemplateTo(r, rom, romLen, idx, rec, recBank, pieces, recOff, e8Test, jumpAt, B7_OBJ_PIECES_STAGED, 1);
 }
 static void ctAnimTemplateTo(uint8_t* r, const uint8_t* rom, int romLen, int idx, int rec, int recBank, int pieces,
                              int recOff, int e8Test, int jumpAt, int dst, int track) {
@@ -5106,16 +5249,16 @@ static void ctAnimTemplateTo(uint8_t* r, const uint8_t* rom, int romLen, int idx
     int p = (dst + base + e * 8) & 0xFFFF;
     int xd = romRead24(r, rom, romLen, recBank, rec + recOff + e * 2);     // CCC5 LDA [$D3],Y
     int yd = romRead24(r, rom, romLen, recBank, rec + recOff + 1 + e * 2); // CCD8
-    r[0x10000 + p]     = (uint8_t)xd;                                     // +2
-    r[0x10000 + p + 1] = (uint8_t)((xd & 0x80) ? 0xFF : 0x00);            // +3, CCCB BPL sign-extend
-    r[0x10000 + p + 2] = (uint8_t)yd;                                     // +4
+    r[B7_IMAGE(p)]     = (uint8_t)xd;                                     // +2
+    r[B7_IMAGE(p) + 1] = (uint8_t)((xd & 0x80) ? 0xFF : 0x00);            // +3, CCCB BPL sign-extend
+    r[B7_IMAGE(p) + 2] = (uint8_t)yd;                                     // +4
     // +6: the tile advances by 2 per piece, plus one extra $10 in class 2 only, at a point that differs between its
     // geometries (DA02, non-$68: before piece 8; DCA9, $68: before piece 4). `jumpAt` < 0 means none.
     int tn = tile + e * 2 + ((jumpAt >= 0 && e >= jumpAt) ? 0x10 : 0);
-    r[0x10000 + p + 4] = (uint8_t)(tn & 0xFF);                            // CD35 / DA00-DA03
-    int pr = e8Test ? ((r[0x10000 + p + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])
+    r[B7_IMAGE(p) + 4] = (uint8_t)(tn & 0xFF);                            // CD35 / DA00-DA03
+    int pr = e8Test ? ((r[B7_IMAGE(p) + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])
                     : ((e < 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16]);
-    r[0x10000 + p + 5] = (uint8_t)(attr | pr);                            // +7
+    r[B7_IMAGE(p) + 5] = (uint8_t)(attr | pr);                            // +7
   }
 }
 
@@ -5128,7 +5271,7 @@ static int ctAnimClass0(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int fb = CtFieldFrameLookup(r, rom, romLen, idx);
   if (fb < 0) return 0;                                   // CC01 BCS not taken -> CC03 RTS, C clear
   if (fb == r[FV_OBJ_FRAME + idx]) return 0;                    // CC04 CMP / CC07 BNE -> CC09 CLC/RTS
-  r[0x01EE] = (uint8_t)fb;                                // CC0B STA $EE (DP = $0100)
+  r[TMP_ANIM_NEW_FRAME] = (uint8_t)fb;                    // CC0B STA $EE (DP = $0100)
   if (!CtArenaAlloc(r, idx, 1)) return 0;                 // CC0D JSR E952 / CC10 BCC -> CC09:
                                                           //   pool full -> the frame is dropped and
                                                           //   $0F01 keeps its old value
@@ -5164,7 +5307,7 @@ static int ctAnimClass1(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int fb = CtFieldFrameLookup(r, rom, romLen, idx);       // CF21 / D28A JSR C0/CB3A
   if (fb < 0) return 0;                                   // D28D BCS not taken -> D28F RTS
   if (fb == r[FV_OBJ_FRAME + idx]) return 0;                    // CF24-CF2A / D290-D296
-  r[0x01EE] = (uint8_t)fb;                                // CF2B / D297 STA $EE
+  r[TMP_ANIM_NEW_FRAME] = (uint8_t)fb;                    // CF2B / D297 STA $EE
   if (!CtArenaAlloc(r, idx, 2)) return 0;                 // CF2D / D299 JSR C0/E97A -- two slots;
                                                           //   CF30 / D29C BCC -> drop the frame
   r[FV_OBJ_FRAME + idx] = (uint8_t)fb;                          // CF32-CF34 / D29E-D2A0
@@ -5208,7 +5351,7 @@ static int ctAnimClass2(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
     int fb = CtFieldFrameLookup(r, rom, romLen, idx);     // D546 / D608 JSR C0/CB3A
     if (fb < 0) return 0;                                 // D549 BCS not taken -> D54B RTS
     if (fb == r[FV_OBJ_FRAME + idx]) return 0;                  // D54C-D552 the equality guard
-    r[0x01EE] = (uint8_t)fb;                              // D553 / D615 STA $EE
+    r[TMP_ANIM_NEW_FRAME] = (uint8_t)fb;                  // D553 / D615 STA $EE
     if (!CtArenaAlloc(r, idx, 3)) return 0;               // D555 / D617 JSR C0/E9AA -- three slots
     r[FV_OBJ_FRAME + idx] = (uint8_t)fb;                        // D55A-D55C / D61C-D61E
     rec = ctAnimRec(r, idx, 0x78);                        // the commit moved $0F01, so re-resolve
@@ -5291,16 +5434,16 @@ static void ctOamEmit(uint8_t* r, int cls, int pieces, int instantiate) {
   int base = r[FV_OBJ_TEMPLATE_OFFSET + w] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + w] << 8);            // B7A0 $D9 = the record base
   // These three are stores into the direct page (D = $0100), all 16-bit (REP #20 from B78D). $01D9 is the byte a
   // frame ends on (the last emit's record base); $01C6 is the mode the Y half reads back as $C6 != 0.
-  r[0x01C5] = (uint8_t)sy;   r[0x01C6] = (uint8_t)(sy >> 8);  // B796 STA $C5
-  r[0x01C3] = (uint8_t)sx;   r[0x01C4] = (uint8_t)(sx >> 8);  // B79C STA $C3
-  r[0x01E5] = 0;             r[0x01E6] = 0;                   // B79E STZ $E5 (16-bit: clears the pair)
-  r[0x01D9] = (uint8_t)base; r[0x01DA] = (uint8_t)(base >> 8);// B7A4 STA $D9
-  #define CT_LIVE(o)  r[0x10000 + ((0x4BC0 + base + (o)) & 0xFFFF)]
-  #define CT_STAGE(o) r[0x10000 + ((0x4802 + base + (o)) & 0xFFFF)]
+  PUT16(r, TMP_PIECE_SCREEN_Y, sy);                           // B796 STA $C5
+  PUT16(r, TMP_PIECE_SCREEN_X, sx);                           // B79C STA $C3
+  r[TMP_PIECE_HIGH_BITS] = 0;             r[TMP_PIECE_X_BIT8] = 0;   // B79E STZ $E5 (16-bit: clears the pair)
+  PUT16(r, TMP_PIECE_GROUP, base);                            // B7A4 STA $D9
+  #define CT_LIVE(o)  r[B7_IMAGE((B7_OBJ_PIECES_LIVE + base + (o)) & 0xFFFF)]
+  #define CT_STAGE(o) r[B7_IMAGE((B7_OBJ_PIECES_STAGED + base + (o)) & 0xFFFF)]
   // The X half runs in groups of four, each walking its pieces backwards and ending in its own ORA #$AA and
   // high-table store. The destinations are not contiguous: class 2's third byte goes to $4B40 (C0BA / C310 family).
-  static const int HIDST[3][3] = { { 0x4F00, 0, 0 }, { 0x4F00, 0x4F01, 0 },
-                                   { 0x4F00, 0x4F01, 0x4B40 } };
+  static const int HIDST[3][3] = { { B7_OBJ_HIGH_PAIR_A, 0, 0 }, { B7_OBJ_HIGH_PAIR_A, B7_OBJ_HIGH_PAIR_A + 1, 0 },
+                                   { B7_OBJ_HIGH_PAIR_A, B7_OBJ_HIGH_PAIR_A + 1, B7_OBJ_HIGH_PAIR_C } };
   for (int g = 0; g * 4 < pieces; g++) {
   // The accumulator is in the direct page: B7B9 STA $E6 (this piece's X bit 8), B7BB-B7BF A = ($E5 << 2) | $E6,
   // and B7C5 STA $E5 for every piece but the group's last (CPX $D9 / BEQ comes first). So a group leaves $E5 = the
@@ -5308,7 +5451,7 @@ static void ctOamEmit(uint8_t* r, int cls, int pieces, int instantiate) {
   int hi = 0, hiBeforeLast = 0, bit = 0;
   // From the second group on the loop's end is a direct-page word too: BAB6 `STZ $E5`, then BABA-BAC0 `LDA $D9 / CLC /
   // ADC #0020 / STA $E7` (16-bit; the third group's C087 adds #0040), the `CPX $E7` the group's last piece meets.
-  if (g) { int eb = (base + 0x20 * g) & 0xFFFF; r[0x01E7] = (uint8_t)eb; r[0x01E8] = (uint8_t)(eb >> 8); }
+  if (g) { int eb = (base + 0x20 * g) & 0xFFFF; PUT16(r, TMP_PIECE_GROUP_END, eb); }
   for (int e = g * 4 + 3; e >= g * 4; e--) {                  // B7A6 starts at the last piece
     int o = e * 8;
     int xd;
@@ -5324,8 +5467,8 @@ static void ctOamEmit(uint8_t* r, int cls, int pieces, int instantiate) {
     hiBeforeLast = hi;
     hi = ((hi << 2) | bit) & 0xFF;                            // B7BB-B7BF, 2 bits per sprite
   }
-  r[0x01E5] = (uint8_t)hiBeforeLast; r[0x01E6] = (uint8_t)bit;   // B7C5 STA $E5 (not on the last) / B7B9 STA $E6
-  r[0x10000 + ((HIDST[cls][g] + w) & 0xFFFF)] = (uint8_t)(hi | 0xAA);   // B7D0 ORA / B7D4 STA
+  r[TMP_PIECE_HIGH_BITS] = (uint8_t)hiBeforeLast; r[TMP_PIECE_X_BIT8] = (uint8_t)bit;   // B7C5 STA $E5 (not on the last) / B7B9 STA $E6
+  r[B7_IMAGE((HIDST[cls][g] + w) & 0xFFFF)] = (uint8_t)(hi | 0xAA);     // B7D0 ORA / B7D4 STA
   }
   // The Y half. `mode` 0 = B7DD/B922 ($C6 != 0), 1 = B83A/B9A5 ($C6 == 0 and screen-Y bit7 set),
   // 2 = B882/B9F7 ($C6 == 0, bit7 clear). All three clamp to #$E0 but on different conditions.
@@ -5359,13 +5502,13 @@ static int ctOamEmitClass3(uint8_t* r) {
   int sy = (r[FV_OBJ_SCREEN_Y + w] | (r[FV_OBJ_SCREEN_Y + 1 + w] << 8)) & 0x01FF;   // C743 LDA $000A80,X / C747 AND #01FF
   int sx = r[FV_OBJ_SCREEN_X + w] | (r[FV_OBJ_SCREEN_X + 1 + w] << 8);              // C74C LDA $000A00,X
   int base = r[FV_OBJ_TEMPLATE_OFFSET + w] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + w] << 8);            // C752 LDA $001700,X / C756 TAX
-  r[0x01C5] = (uint8_t)sy;   r[0x01C6] = (uint8_t)(sy >> 8);  // C74A STA $C5 -- 16-bit, bit 8 -> $C6
-  r[0x01C3] = (uint8_t)sx;   r[0x01C4] = (uint8_t)(sx >> 8);  // C750 STA $C3
-  #define CT_LIVE3(o) r[0x10000 + ((0x4BC0 + base + (o)) & 0xFFFF)]
-  static const int HIDST3[6] = { 0x4F00, 0x4F01, 0x4B40, 0x4B41, 0x4F80, 0x4F81 };
+  PUT16(r, TMP_PIECE_SCREEN_Y, sy);                           // C74A STA $C5 -- 16-bit, bit 8 -> $C6
+  PUT16(r, TMP_PIECE_SCREEN_X, sx);                           // C750 STA $C3
+  #define CT_LIVE3(o) r[B7_IMAGE((B7_OBJ_PIECES_LIVE + base + (o)) & 0xFFFF)]
+  static const int HIDST3[6] = { B7_OBJ_HIGH_PAIR_A, B7_OBJ_HIGH_PAIR_A + 1, B7_OBJ_HIGH_PAIR_C, B7_OBJ_HIGH_PAIR_C + 1, B7_OBJ_HIGH_PAIR_E, B7_OBJ_HIGH_PAIR_E + 1 };
   for (int g = 0; g < 6; g++) {
     int gb = (base + g * 0x20) & 0xFFFF;                      // C765-C76A TXA / CLC / ADC #0020
-    r[0x01D9] = (uint8_t)gb; r[0x01DA] = (uint8_t)(gb >> 8);  // C75A STX $D9 (after the JSR, 16-bit)
+    PUT16(r, TMP_PIECE_GROUP, gb);                            // C75A STX $D9 (after the JSR, 16-bit)
     int hi = 0;
     for (int e = 0; e < 4; e++) {                             // C6E7, FORWARD over the group's four
       int o = g * 0x20 + e * 8;
@@ -5373,10 +5516,10 @@ static int ctOamEmitClass3(uint8_t* r) {
       int s = (xd + sx) & 0xFFFF;                             // C6EA CLC / C6EB ADC $C3
       CT_LIVE3(o) = (uint8_t)s;                               // C6EF STA $4BC0,X -> +0
       int b8 = (s >> 8) & 1;                                  // C6F2 XBA / C6F3 AND #01
-      if (e < 3) r[0x01E5 + e] = (uint8_t)b8;                 // C6F5/C707/C719 STA $E5 / $E6 / $E7
+      if (e < 3) r[TMP_PIECE_GROUP_BIT8 + e] = (uint8_t)b8;   // C6F5/C707/C719 STA $E5 / $E6 / $E7
       hi |= b8 << (2 * e);                                    // C72B-C735: piece 0 lands in bits 0-1
     }
-    r[0x10000 + ((HIDST3[g] + w) & 0xFFFF)] = (uint8_t)(hi | 0xAA);   // C737 ORA #AA / C75E STA
+    r[B7_IMAGE((HIDST3[g] + w) & 0xFFFF)] = (uint8_t)(hi | 0xAA);     // C737 ORA #AA / C75E STA
   }
   // C7C5-C7DD: X reloads from $1700,X and the Y-range classifier runs on the screen Y as in the other emitters
   // ($C6 != 0 -> path A, then $C5 bit 7 picks B over C).
@@ -5387,7 +5530,7 @@ static int ctOamEmitClass3(uint8_t* r) {
   }
   if (mode == 0)                                              // path A: the last ADC $C5 is the flag
     return ((CT_LIVE3(23 * 8 + 4) + (sy & 0xFF)) > 0xFF) ? 1 : 0;             // C97C-C97F
-  r[0x01C9] = 0;                                              // C7E0/C7FD STA $C9 = #18, C7F5/C81A
+  r[TMP_PIECE_RECORDS_LEFT] = 0;                              // C7E0/C7FD STA $C9 = #18, C7F5/C81A
   return ((base + 24 * 8) > 0xFFFF) ? 1 : 0;                  //   DEC it to 0; C7EF/C814 ADC #0008
   #undef CT_LIVE3
 }
@@ -5454,16 +5597,16 @@ static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int h
     if (q->by != of.by || q->frame != of.frame || q->piece != of.piece + e) of.by = -1;
   }
   if (of.by < 0) of = (CtRecordOf){ -1, 0xFF, 0 };
-  static const int HIDST[4][6] = { { 0x4F00 },
-                                   { 0x4F00, 0x4F01 },
-                                   { 0x4F00, 0x4F01, 0x4B40 },
-                                   { 0x4F00, 0x4F01, 0x4B40, 0x4B41, 0x4F80, 0x4F81 } };
+  static const int HIDST[4][6] = { { B7_OBJ_HIGH_PAIR_A },
+                                   { B7_OBJ_HIGH_PAIR_A, B7_OBJ_HIGH_PAIR_A + 1 },
+                                   { B7_OBJ_HIGH_PAIR_A, B7_OBJ_HIGH_PAIR_A + 1, B7_OBJ_HIGH_PAIR_C },
+                                   { B7_OBJ_HIGH_PAIR_A, B7_OBJ_HIGH_PAIR_A + 1, B7_OBJ_HIGH_PAIR_C, B7_OBJ_HIGH_PAIR_C + 1, B7_OBJ_HIGH_PAIR_E, B7_OBJ_HIGH_PAIR_E + 1 } };
   int base = r[FV_OBJ_TEMPLATE_OFFSET + obj] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + obj] << 8);
   for (int e = 0; e < 4 * ent; e++) {
-    int o = 0x10000 + ((0x4BC0 + base + e * 8) & 0xFFFF), m = (mc + e * 4) & 0xFFFF;
+    int o = B7_IMAGE((B7_OBJ_PIECES_LIVE + base + e * 8) & 0xFFFF), m = (mc + e * 4) & 0xFFFF;
     r[m] = r[o]; r[(m + 1) & 0xFFFF] = r[o + 1]; r[(m + 2) & 0xFFFF] = r[o + 6]; r[(m + 3) & 0xFFFF] = r[o + 7];
   }
-  for (int g = 0; g < ent; g++) r[(hc + g) & 0xFFFF] = r[0x10000 + ((HIDST[cls][g] + obj) & 0xFFFF)];
+  for (int g = 0; g < ent; g++) r[(hc + g) & 0xFFFF] = r[B7_IMAGE((HIDST[cls][g] + obj) & 0xFFFF)];
   CtDrawListPlaced(r, (CtFieldDraw){ (int16_t)(obj >> 1), of.by, of.frame, of.piece, (uint8_t)((mc - 0x0700) >> 2), (uint8_t)(4 * ent) });          // (here, not at the pass's end: the next object may write these records)
 }
 int CtAnimDrawPass(uint8_t* r, int* unresolved) {
@@ -5474,10 +5617,10 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   r[0x0183] = 0x00; r[0x0184] = 0x00;                      // B280 / B283
   r[FV_OAM_HIGH_CURSOR_GROUP_B] = 0x1A; r[FV_OAM_HIGH_CURSOR_GROUP_B + 1] = 0x09;                      // B285 LDX #091A / B288 STX $85
   r[0x0187] = 0x00; r[0x0188] = 0x00;                      // B28A / B28D
-  r[0x01DF] = 0x10; r[0x01E0] = 0x07;                      // B28F LDX #0710 / B292 STX $DF
-  r[0x01DB] = 0x70; r[0x01DC] = 0x07;                      // B294 LDX #0770 / B297 STX $DB
+  r[TMP_OAM_CURSOR_GROUP_C] = 0x10; r[TMP_OAM_CURSOR_GROUP_C + 1] = 0x07;   // B28F LDX #0710 / B292 STX $DF
+  r[TMP_OAM_CURSOR_MAIN] = 0x70; r[TMP_OAM_CURSOR_MAIN + 1] = 0x07;   // B294 LDX #0770 / B297 STX $DB
   r[FR_CURRENT_OBJECT + 1] = 0x00;                                        // B299 LDA #00 / B29E STA $6E ($2183 is a PPU reg)
-  r[0x01DD] = 0xA0; r[0x01DE] = 0x08;                      // B2A0 LDX #08A0 / B2A3 STX $DD
+  r[TMP_OAM_CURSOR_GROUP_B] = 0xA0; r[TMP_OAM_CURSOR_GROUP_B + 1] = 0x08;   // B2A0 LDX #08A0 / B2A3 STX $DD
   CtDrawListBegin(r);
   for (int Y = 0x7E; Y >= 0; Y -= 2) {                     // B2A5 LDY #007E ... B2C0 DEY DEY / BPL
     int obj = r[FV_DRAW_BUCKET_HEAD + Y];                               // B2A8 LDA $0E00,Y
@@ -5494,9 +5637,9 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
       else if (c == 0) {                                   // B30C BCC ->B30F: CLC = draw it
         int prio = r[FV_OBJ_PRIO_MODE + obj] & 0x0C;                 // B334 LDA $0F80,X / B337 AND #0C
         int hi, mn;                                        // the group's (high, main) cursor pair
-        if (prio == 0)          { hi = 0x0181; mn = 0x01DB; }   // B339 BEQ ->B341
-        else if (prio & 0x04)   { hi = 0x0185; mn = 0x01DD; }   // B33B BIT #04 / BNE ->B397
-        else                    { hi = 0x0189; mn = 0x01DF; }   // B33F BRA ->B3BB
+        if (prio == 0)          { hi = FV_OAM_HIGH_CURSOR_MAIN; mn = TMP_OAM_CURSOR_MAIN; }   // B339 BEQ ->B341
+        else if (prio & 0x04)   { hi = FV_OAM_HIGH_CURSOR_GROUP_B; mn = TMP_OAM_CURSOR_GROUP_B; }   // B33B BIT #04 / BNE ->B397
+        else                    { hi = FV_OAM_HIGH_CURSOR_GROUP_C; mn = TMP_OAM_CURSOR_GROUP_C; }   // B33F BRA ->B3BB
         // The stride is per class (B309 dispatches on it: B316 / B31C / B323). Group-0 arms: class 0 (B341) writes one
         // high byte and advances $10; class 1 (B3FB) two and $20; class 2 (B4D4) three and $30; class 3 (B5CB) six and
         // $60. So the entry count is 1/2/3/6 by class. oam.md.
@@ -5521,8 +5664,8 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   // PREVIOUS frame's high-water mark ($017B/$017D/$017F), then publish the new mark. `LDA #E0` is the
   // off-screen Y, `STA $0001,X` is the entry's Y byte, and each loop has its own upper bound so it
   // cannot run into the next group's block.
-  { static const int CUR[3] = { 0x01DB, 0x01DD, 0x01DF };   // B2C4 / B2DC / B2F2, in that order
-    static const int MARK[3] = { 0x017B, 0x017D, 0x017F };
+  { static const int CUR[3] = { TMP_OAM_CURSOR_MAIN, TMP_OAM_CURSOR_GROUP_B, TMP_OAM_CURSOR_GROUP_C };   // B2C4 / B2DC / B2F2, in that order
+    static const int MARK[3] = { FR_OAM_MAIN_END_MARK, FR_OAM_GROUP_B_END_MARK, FR_OAM_GROUP_C_END_MARK };
     static const int LIM[3] = { 0x08A0, 0x0900, 0x0770 };   // B2D3 / B2E9 / B2FF
     for (int g = 0; g < 3; g++) {
       int x = r[CUR[g]] | (r[CUR[g] + 1] << 8);
@@ -5587,7 +5730,7 @@ int CtAnimDrainPass(uint8_t* r, const uint8_t* rom, int romLen, int scanline) {
 
 // `[$dp],Y` on one of the four base pointers: a 24-bit add that can carry out of the base bank.
 static int ctLoaderTbl(const uint8_t* r, const uint8_t* rom, int romLen, int dp, int y, int wide) {
-  int base = ((r[0x0100 + dp + 2] & 0xFF) << 16) | r[0x0100 + dp] | (r[0x0100 + dp + 1] << 8);
+  int base = ((r[FV_DIRECT_PAGE + dp + 2] & 0xFF) << 16) | r[FV_DIRECT_PAGE + dp] | (r[FV_DIRECT_PAGE + dp + 1] << 8);
   int lo = romRead24Flat(r, rom, romLen, base + y);
   return wide ? (lo | (romRead24Flat(r, rom, romLen, base + y + 1) << 8)) : lo;
 }
@@ -5612,7 +5755,7 @@ static int ctLoaderWalk(uint8_t* r, const uint8_t* rom, int romLen, int idx, int
   int f1 = (romLen > rec + 1) ? MR(rec + 1) : 0;          // 45A8 $E4F024,X
   // 45B1 STA $D9 is 16-bit after 45AE AND #00FF, so $01DA is zeroed. $01BF/$01C0, $01D9/$01DA and $01E3 are all C0/4590
   // writes to the shared direct page.
-  r[0x01D9] = (uint8_t)f1; r[0x01DA] = 0x00;
+  PUT16(r, TMP_TABLE_ENTRY, f1);
   int y1 = f1 * 3;                                         // 45B3-45B6: *3 (a 3-byte pointer table)
   int a1 = ctLoaderTbl(r, rom, romLen, 0xB2, y1, 1);       // 45B9 LDA [$B2],Y -- the 16-bit address
   r[FV_OBJ_ASM_ADDR + idx] = (uint8_t)a1; r[FV_OBJ_ASM_ADDR + 1 + idx] = (uint8_t)(a1 >> 8);
@@ -5660,7 +5803,7 @@ static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
   // first $FF slot, records id and owner and returns carry clear, and the caller queues a decompression and advances
   // the cursor.
   int e3 = (romLen > rec) ? MR(rec) : 0;                  // 4620 $E4F023,X
-  r[0x01E3] = (uint8_t)e3;                                 // 4624 STA $E3 -- DP is $0100, so $01E3
+  r[TMP_SPRITE_ID] = (uint8_t)e3;                          // 4624 STA $E3 -- DP is $0100, so $01E3
   int k;
   for (k = 0; k < 16; k++) if (r[FV_GFX_SLOT_SPRITE_ID + k] == (uint8_t)e3) break;          // 5C95 CMP $0920,X
   if (k < 16) {                                            // HIT (5CC2 LDA $0930,X / SEC)
@@ -5678,7 +5821,7 @@ static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
     r[FR_GFX_SLOT_OWNER + k] = (uint8_t)idx;
     // The 6-byte request record: a 24-bit source from the 3-byte packet table [$AF], and a 24-bit destination, the
     // cursor in bank $7F.
-    r[0x01D9] = (uint8_t)e3; r[0x01DA] = 0x00;             // 4672 STA $D9 -- the second spill, which
+    PUT16(r, TMP_TABLE_ENTRY, e3);                         // 4672 STA $D9 -- the second spill, which
     int y = e3 * 3;                                        // 466D-4679: *3   overwrites 45B1's
     int sLo = ctLoaderTbl(r, rom, romLen, 0xAF, y, 1);     // 467A LDA [$AF],Y / STA $0300
     int sBk = ctLoaderTbl(r, rom, romLen, 0xAF, y + 2, 0); // 46B2 (after INY INY) / STA $0302
@@ -5691,7 +5834,7 @@ static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
     // JSL $C3:0002, the shared LZ (ct_lz_decompress): the sheet goes to $7F:cur and the byte count to $0306, which
     // is what moves $71. Only a HiROM packet bank ($C0..) is decompressed.
     if (sBk >= 0xC0) {
-      static uint8_t scratch[0x10000];
+      static uint8_t scratch[BANK_BYTES];
       int src = ((sBk - 0xC0) << 16) | (sLo & 0xFFFF);
       if (src + 2 <= romLen) {
         int sz = (int)ct_lz_decompress_bounded(rom, (size_t)romLen, scratch,
@@ -5700,8 +5843,8 @@ static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         // zeroes the accumulator before a load.
         g_ctLzSpriteCycles += ct_lz_rom_cycles(rom, (size_t)romLen, (size_t)src, 1);
         r[BR_LZ_OUTPUT_LENGTH] = (uint8_t)sz; r[BR_LZ_OUTPUT_LENGTH + 1] = (uint8_t)(sz >> 8);             // C3/0002's report
-        for (int q = 0; q < sz && cur + q < 0x10000; q++)                    // ... to $7F:cur
-          r[0x10000 + cur + q] = scratch[q];
+        for (int q = 0; q < sz && cur + q < BANK_BYTES; q++)                 // ... to $7F:cur
+          r[B7_IMAGE(cur) + q] = scratch[q];
         cur = (cur + sz) & 0xFFFF;                         // 46C2-46C8: $71 += $0306
         r[FV_SPRITE_HEAP_CURSOR] = (uint8_t)cur; r[FV_SPRITE_HEAP_CURSOR + 1] = (uint8_t)(cur >> 8);
       }
@@ -5726,7 +5869,7 @@ static int ctPcLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int id,
   int rec = ctLoaderWalk(r, rom, romLen, idx, id, 0x24F000, 5);       // C0/449B-4518
   // The PC tail, C0/4518-4551.
   int e0 = (romLen > rec) ? MR(rec) : 0;                  // 4518 LDA $E4F000,X
-  r[0x01D9] = (uint8_t)e0; r[0x01DA] = 0x00;               // 4521 STA $D9 -- 16-bit, so $01DA is
+  PUT16(r, TMP_TABLE_ENTRY, e0);                           // 4521 STA $D9 -- 16-bit, so $01DA is
   int y = e0 * 3;                                          // 4523-4528: *3   zeroed
   int a = ctLoaderTbl(r, rom, romLen, 0xAF, y, 1);         // 4529 LDA [$AF],Y
   r[FV_OBJ_GFX_ADDR + idx] = (uint8_t)a; r[FV_OBJ_GFX_ADDR + 1 + idx] = (uint8_t)(a >> 8);  // 452D (16-bit)
@@ -5804,18 +5947,18 @@ static void ctVramDma(const uint8_t* r, uint8_t* vram, int vmaddr, int src, int 
   // $1880 are the field's until a record's frame changes).
   if (!vram) {
     if (!g_ctVramSink) return;
-    int n = (len == 0) ? 0x10000 : len, a = src & 0xFFFF, first = n < 0x10000 - a ? n : 0x10000 - a;
-    vmVramDma(vmaddr, r + 0x10000 + a, first);                // (the source bank $7F, its 16-bit wrap kept)
-    if (n > first) vmVramDma((vmaddr + first / 2) & 0x7FFF, r + 0x10000, n - first);
+    int n = (len == 0) ? BANK_BYTES : len, a = src & 0xFFFF, first = n < BANK_BYTES - a ? n : BANK_BYTES - a;
+    vmVramDma(vmaddr, r + B7_IMAGE(0) + a, first);                // (the source bank $7F, its 16-bit wrap kept)
+    if (n > first) vmVramDma((vmaddr + first / 2) & 0x7FFF, r + B7_IMAGE(0), n - first);
     return;
   }
   // VMADD is a word address into 32K words; the byte index below masks to 0xFFFF, which folds word $8000 onto $0000
   // as the hardware does.
   int w = vmaddr;
-  int n = (len == 0) ? 0x10000 : len;
+  int n = (len == 0) ? BANK_BYTES : len;
   int i, hi = 0;
   for (i = 0; i < n; i++) {
-    uint8_t b = r[0x10000 + ((src + i) & 0xFFFF)];        // the source bank is $7F, fixed at B1C9
+    uint8_t b = r[B7_IMAGE((src + i) & 0xFFFF)];          // the source bank is $7F, fixed at B1C9
     if (!hi) { vram[(w * 2) & 0xFFFF] = b; hi = 1; }      // $2118
     else     { vram[(w * 2 + 1) & 0xFFFF] = b; hi = 0;    // $2119
                w = w + 1; }
@@ -5845,11 +5988,11 @@ void CtObjRebuildLive(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
 void CtObjFightPoseTiles(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int cls = r[FV_OBJ_CLASS + idx] & 3;
   if (cls == 3) return;
-  static const int STRIDE[3] = { 0x28, 0x50, 0x78 }, SPAN[3] = { 0x200, 0x400, 0x600 };
+  static const int STRIDE[3] = { 0x28, 0x50, 0x78 }, SPAN[3] = { 0x200, 0x400, POSE_BYTES_MAX };
   int a = r[FV_OBJ_ARENA_BASE + idx] | (r[FV_OBJ_ARENA_BASE + 1 + idx] << 8), span = SPAN[cls];
   int v68 = ((r[FV_OBJ_TILE_BASE + idx] & 0xFF) == 0x68);
-  static uint8_t save[0x600], chips[0x600];
-  for (int i = 0; i < span; i++) save[i] = r[0x10000 + ((a + i) & 0xFFFF)];
+  static uint8_t save[POSE_BYTES_MAX], chips[POSE_BYTES_MAX];
+  for (int i = 0; i < span; i++) save[i] = r[B7_IMAGE((a + i) & 0xFFFF)];
   int rec = ctAnimRec(r, idx, STRIDE[cls]), bk = r[FV_OBJ_ASM_BANK + idx];
   //                                            dOff   wOff  n  word
   static const CtBlitSeg C0S[1]  = { { 0x000, 0x00, 16, 0 } };                                          // CC17
@@ -5863,7 +6006,7 @@ void CtObjFightPoseTiles(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   const CtBlitSeg* segs = cls == 0 ? C0S : cls == 1 ? C1S : v68 ? C2B : C2A;
   int nseg = cls == 2 ? 5 : 1;
   for (int k = 0; k < nseg; k++) ctAnimBlit(r, rom, romLen, idx, rec, bk, &segs[k]);
-  for (int i = 0; i < span; i++) { chips[i] = r[0x10000 + ((a + i) & 0xFFFF)]; r[0x10000 + ((a + i) & 0xFFFF)] = save[i]; }
+  for (int i = 0; i < span; i++) { chips[i] = r[B7_IMAGE((a + i) & 0xFFFF)]; r[B7_IMAGE((a + i) & 0xFFFF)] = save[i]; }
   // the upload, as ctAnimAppend queues it: A = lenA bytes from the arena to the slot, B = lenB bytes from the arena +
   // srcBOff to the slot + dstBOff (words)
   int dstBOff, srcBOff, lenA, lenB;
@@ -5888,7 +6031,7 @@ void CtObjStageBig(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   ctVramDma(r, NULL, 0x0400, 0x3800, 0x0C00);                     // E196-E1C0
   int base = r[FV_OBJ_TEMPLATE_OFFSET + idx] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + idx] << 8);
   for (int k = 0; k < 24; k++) {
-    int o = 0x10000 + ((0x4BC0 + base + k * 8) & 0xFFFF);
+    int o = B7_IMAGE((B7_OBJ_PIECES_LIVE + base + k * 8) & 0xFFFF);
     int xd = romRead24(r, rom, romLen, recBank, rec + 0xC0 + k * 2), yd = romRead24(r, rom, romLen, recBank, rec + 0xC1 + k * 2);
     r[o + 2] = (uint8_t)xd; r[o + 3] = (uint8_t)((xd & 0x80) ? 0xFF : 0x00);   // E1D2-E1E0
     r[o + 4] = (uint8_t)yd;                                                       // E1E5-E1E7
@@ -5995,10 +6138,10 @@ void CtObjScreenPos(uint8_t* r, int idx) {
   int phy = (r[BR_FIELD_SCROLL_COUNTERS + 2] | (r[BR_FIELD_SCROLL_COUNTERS + 3] << 8)) & 7;                          // AB51
   int camX = ((((r[FR_CAM_LEFT] | (r[FR_CAM_LEFT + 1] << 8)) & 0xFF) << 3) + phx) & 0xFFFF;   // AB59 ASL x3 + $D9
   int camY = ((((r[FR_CAM_TOP] | (r[FR_CAM_TOP + 1] << 8)) & 0xFF) << 3) + phy) & 0xFFFF;   // AB67
-  r[0x01D9] = (uint8_t)phx;  r[0x01DA] = (uint8_t)(phx >> 8);            // the DP scratch the ROM
-  r[0x01DB] = (uint8_t)phy;  r[0x01DC] = (uint8_t)(phy >> 8);            // leaves behind
-  r[0x01DD] = (uint8_t)camX; r[0x01DE] = (uint8_t)(camX >> 8);
-  r[0x01DF] = (uint8_t)camY; r[0x01E0] = (uint8_t)(camY >> 8);
+  PUT16(r, TMP_SCROLL_PIXEL_X, phx);                                     // the DP scratch the ROM
+  PUT16(r, TMP_SCROLL_PIXEL_Y, phy);                                     // leaves behind
+  PUT16(r, TMP_CAMERA_X, camX);
+  PUT16(r, TMP_CAMERA_Y, camY);
   int wx = (r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8)) >> 4;              // AB75 LSR A x4
   int sx = (wx - camX) & 0xFFFF;
   if (wx < camX) sx |= 0x0100;                                           // AB7F BCC -> ORA #0100
