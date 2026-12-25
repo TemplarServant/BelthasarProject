@@ -659,7 +659,7 @@ void battleForcedPhysicalOpen(CtBattleHost* h) {
   h->actTgtN = 1; h->actTgtList[0] = t; h->actTgtVal[0] = h->actValue; h->actTgtApply[0] = 1;
   battlePcAtkArm(h);                                               // the physical's own script (actPhysScript)
   h->sfxAtkPosted = 0; h->actStart = h->frames; h->actApplied = 0; h->popupSpawned = 0;
-  h->ascLoaded = 0;
+  h->ascLoaded = 0; h->actScriptEnd = 0;
   h->actSpan = battleActionSpan(h, y, 0);
   battleFxStageCfg(h);                                             // C1/4693: $987A..$9886
   s[BR_ACTION_ACTIVE] = 1;                                                   // C1/40A6
