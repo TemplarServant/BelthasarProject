@@ -61919,6 +61919,39 @@
       ]
     },
     {
+      "name": "playthrough-a-port-cut-short-is-not-graded",
+      "argv": [
+        "python",
+        "tools/playthrough.py",
+        "cmp",
+        "00_newgame"
+      ],
+      "env": {
+        "PT_PORT_SECONDS": "0.2"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "playthrough: 00_newgame NOT FINISHED -- the port was stopped after 0.2 s (PT_PORT_SECONDS)",
+        "playthrough: 0/1 legs SAME"
+      ],
+      "tier": "full",
+      "timeout_s": 1800,
+      "note_pass": "a port stopped before its leg's last picture is neither SAME nor DIFFERENT, and it does not pass: on 2026-12-25 leg 95, cut by a time limit on a full machine, read as `DIFFERENT ... end picture none`.",
+      "mutations": [
+        {
+          "file": "tools/playthrough.py",
+          "find": "        PORT_EXIT = None\n",
+          "replace": "        PORT_EXIT = 0\n",
+          "why": "a stopped port taken for one that ended"
+        }
+      ]
+    },
+    {
       "name": "playthrough-leg-00-vs-rule-cartridge-on-its-clock",
       "argv": [
         "python",
