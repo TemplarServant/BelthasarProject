@@ -50986,8 +50986,8 @@
         },
         {
           "file": "src/world_epoch.c",
-          "find": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + 0x0292) + (up ? 0xFFE8 : 0x0018)));",
-          "replace": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + 0x0292) + (up ? 0xFFF0 : 0x0018)));   /* MUT */",
+          "find": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + WR_EPOCH_Y) + (up ? 0xFFE8 : 0x0018)));",
+          "replace": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + WR_EPOCH_Y) + (up ? 0xFFF0 : 0x0018)));   /* MUT */",
           "why": "the parked shadow sits 0x18 above the craft's record (C2/49AB ADC #FFE8)"
         }
       ],
@@ -76174,7 +76174,7 @@
         },
         {
           "file": "src/world_epoch.c",
-          "find": "    if (!(obW(ram + 0x00F8) & 0x0080)) return 0;                       // 30CF BIT #0080",
+          "find": "    if (!(obW(ram + BR_JOYPAD_HELD_WORD) & 0x0080)) return 0;          // 30CF BIT #0080",
           "replace": "    if (!(obW(ram + 0x00F2) & 0x0080)) return 0;                       // MUT: the raw A",
           "why": "C2/30CF reads the decoded $F8: the map's Confirm no longer boards the Epoch (epoch)."
         }

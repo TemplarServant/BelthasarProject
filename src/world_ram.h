@@ -28,6 +28,8 @@ enum {
   WR_COLDATA_RED_SHADOW       = 0x0048,   // the fixed colour's red: the NMI pushes `LDA $48 / ORA #20 / STA $2132` (C2/02A9-02AD)
   WR_COLDATA_GREEN_SHADOW     = 0x0049,   // the fixed colour's green: the NMI pushes `LDA $49 / ORA #40 / STA $2132` (C2/02A2-02A6)
   WR_HDMAEN_SHADOW            = 0x004A,   // the HDMAEN shadow: the NMI pushes `LDA $4A / STA $420C` (C2/0326); the natives TSB their channels (C6/E448 #02, C2/7A88 #06), zeroed before the menu (C2/2540)
+  WR_VIEW_COL                 = 0x00E3,   // [2 * layer] the map column at the screen's left edge, in 8-pixel cells (word): op 3E makes the layer's scroll of it (C2/09DB `LDA $E3,X / ASL x3 / STA $20,X`), and half of it + 8 is the region cell under the screen's middle (C2/2F54)
+  WR_VIEW_ROW                 = 0x00E7,   // [2 * layer] ...and the row at its top (word; C2/09E2 `LDA $E7,X / ASL x3 / STA $26,X`, C2/2F5C)
   WR_MUSIC_REGION             = 0x00EB,   // the music-zone object's region under the lead, FF none: C2/2FA5 `$EB = FF`, C2/3004 STA $EB from the region map, FF outside the {0,1,7} / on-foot gate (C2/3038); C2/3077 `LDA $EB / TAX / LDA $1B9B,X` picks the region's song
   WR_RETURN_LOCATION          = 0x0105,   // the location being left (word), the return record's first field: `LDA $0100 / STA $0105 / STA $04FC` (C2/1100; state 3 C2/2475 the same); the field's commit copies $0100 there too (C0/3B79)
   WR_RETURN_TILE_X            = 0x0107,   // the return column: (the BG2 stream cursor $E5 + 10) mod C0, stored 16-bit (C2/1109-1118, mirrored to $04FE) -- its high byte is then overwritten by the row
@@ -45,9 +47,13 @@ enum {
   WR_EPOCH_X                  = 0x0290,   // the Epoch's map X in pixels (word): its step writes it (C2/4675), the boarding box C2:3254 and the Omen's test C2:4946 sit on it
   WR_EPOCH_Y                  = 0x0292,   // the Epoch's map Y in pixels (word), with EPOCH_X (C2/4675; riding, the lead's place is $0290 / $0292, C2/346D)
   WR_EPOCH_FLAGS              = 0x0294,   // the Epoch's record byte: bits 0-1 members aboard (C2/3AB1 INC, C2/34C8 DEC), 2 the time-gauge script's flag, 3 over the Black Omen (C2/4A0A), 4 in the time gauge (the BG3 animators and the banner skip), 5 wings, 6 riding, 7 present (C2/30EF)
+  WR_DACTYL_X                 = 0x029A,   // the Dactyl's map X in pixels (word): its step writes it (C2/4FCA), the boarding box is tested on it (C2/3168), the lead rides at it (C2/347B)
+  WR_DACTYL_Y                 = 0x029C,   // ...and its map Y (word; C2/4FD0, C2/316D, C2/3481)
   WR_DACTYL_FLAGS             = 0x029E,   // vehicle B's record byte (the Dactyls, loc 1F3): bits 0-1 members aboard (C2/34E8 DEC), 5 landing, 6 riding (C2/500D TRB), 7 present (C2/3159)
+  WR_EPOCH_WORLD              = 0x029F,   // the world the Epoch is on, a location 1F0-1F7 (word): it is boarded, landed beside, shadowed and marked on the map only where it equals $0100 & 01FF (C2/30FC, C2/48F4, C2/4973, C2/684C)
   WR_OMEN_X                   = 0x02A2,   // the Black Omen's map X in pixels (word): its marker tests the Omen's box C2:4956 on it against the Epoch's (C2/49F0 `LDX $02A2`)
   WR_OMEN_Y                   = 0x02A4,   // the Black Omen's map Y in pixels (word), with OMEN_X (C2/49F5)
+  WR_TRIP_LOCATION            = 0x02AF,   // the time gauge's answer to the Epoch (word): 0 as it opens (C2/43F9, C2/45DD), FFFF for no trip (C2/6BF2), else the location to go to (C2/6BCC), which the Epoch turns into the End of Time's, the Day of Lavos's or the cockpit's (C2/472A-47D4)
   WR_IDLE_COUNTER             = 0x02B1,   // [slot] the members' no-input counters $02B1-$02B3: the lead's idle arm INCs slot 0 (C2/35BD), at F0 the fidget pose and FE parked (C2/35C7-35D5), every press zeroes it (C2/3697); a follower's walk arm `STZ $02B1,X` (C2/418B); C2/2C3B-2C41 zeroes the three
   WR_LZ_SRC_PTR               = 0x0300,   // the decompressor C3/0002's source, a long pointer to the packet ($0300 the address, $0302 the bank; C3/0563-057B): the picture loaders fill it from C6:<table>[x], the time gauge's C2/71F9 from C2:7220[i]
   WR_LZ_DEST_PTR              = 0x0303,   // the decompressor C3/0002's destination, a long pointer ($0303 the address -> WMADD C3/056D, $0305 the bank C3/0582)
