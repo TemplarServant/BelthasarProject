@@ -45,12 +45,19 @@ The victory's and the flee's sequences (`gLastEnd.t`, `fleeT`) count their own f
 
 ## 3. Where a stall comes from
 
-On leg 155h it came from the harness, not from the game: the port sent a menu blip twice (the driver's counted poll), and
-`tapeHold` (src/audio.c) took the resend for the cartridge's next command, which has the same four bytes, 20 frames later.
+On leg 155h it came from a run of ours, not from the game: a scratch script that did not give the port the pad of the frame
+before the leg (`last_key`; the leg begins mid-walk). The port ran one frame off the cartridge's clock tape, sent a menu
+blip twice (the driver's counted poll), and `tapeHold` (src/audio.c) took the resend for the cartridge's next command, which
+has the same four bytes, 20 frames later. With that pad the whole leg (35,864 frames) makes the tape's 211,552 stores, no
+command is sent twice and nothing stalls.
 
 On the port's own clock (no tape) a stall inside a fight has not been seen: legs 155h (its first 4,600 frames) and 155j (39,300), run with
 CT_SNDTRACE=1, four fights, print no "the main thread stalls". An SFX post is answered within one of the driver's
 loops. So this is a guard on a mechanism of the ROM, not the cure of something players met.
+
+The load goes by `actScriptEnd` (0 until the script is loaded), so every opening of an action clears it with `ascLoaded`. The
+close already did; four openings did not (battle.c's enemy and PC openings, battle_move.c, battle_status.c). A temporary
+warning at those four, over the 416 fight checks: 2,283 openings, none with the field still set.
 
 ## 4. Checked
 

@@ -2537,7 +2537,7 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
     BT_ENFACING(h, atk - 3) = h->mvFacing[atk - 3];
   }
   battlePcAtkArm(h);                                            // arm Crono's physical approach mover (no-op for enemies)
-  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0;   // arm the late one-shot popup
+  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0; h->actScriptEnd = 0;   // arm the late one-shot popup
   h->actSpan   = battleActionSpan(h, atk, isTech);                // per-attack $A013 span + mem[$9877] (once)
   battleFxStageCfg(h);                                            // C1/4693 / C1/45BB / C1/476F: $987A..$9886
   // Note: $95DB is the command sub-mode (0 command level / 1 Tech / 2 Item), not an action gate; the confirm clears
@@ -2810,7 +2810,7 @@ static void battleDispatchOpen(CtBattleHost* h) {
   }
   if (techId == 0 && itemId == 0) battlePcAtkArm(h);           // physical: the op-18 engage walk (battlePcAtkArm)
   else { h->pcAtkAnchored = 0; h->pcAtkMvActive = 0; h->pcAtkArrRel = -1; h->pcAtkRetEndRel = -1; h->actPhysScript = 0; }
-  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0;
+  h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0; h->actScriptEnd = 0;
   h->actSpan   = battleActionSpan(h, actor, techId > 0);       // $9877 + $A013 span (item route if actItemId>0, else
                                                                //   PC tech if techId>0, else physical)
   battleFxStageCfg(h);                                         // C1/4693 / C1/45BB / C1/476F: $987A..$9886
