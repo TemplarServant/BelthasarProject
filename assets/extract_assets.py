@@ -492,6 +492,7 @@ def rom_tables(rom):
         ('FD colour-slot descriptors (FD:FA77, its closure)', 0x3DFA77, os_desc_end),
         ('FF window tiles (FF:9E10, 8 x 0x280)', 0x3F9E10, 0x3F9E10 + 8 * 0x280),
         ('FF text palettes (FF:B210, 8 x 16)', 0x3FB210, 0x3FB290),
+        ('FF erase prompt (FF:C391, C2/ED31 program: its window is op 04 at C3A4)', 0x3FC391, 0x3FC3AB),
         ('FF naming grid (FF:C9AC, 80)', 0x3FC9AC, 0x3FC9FC),
     ] + rom_closure.location_tables(rom) + rom_closure.sequence_tables(rom, _lz_skipped()) + rom_closure.sprite_tables(rom, _lz_skipped()) + rom_closure.party_tables(rom) + rom_closure.menu_tables(rom) + rom_closure.world_tables(rom) + rom_closure_battle.battle_tables(rom)
 

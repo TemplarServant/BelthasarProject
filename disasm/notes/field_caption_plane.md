@@ -118,8 +118,7 @@ flagged -- all killed.
 - **Not exercised by a capture:** the 64x32 size (`$0BE9` = 1, operand bit 7 clear: scenes 002, 00C, 024 ...), rows
   >= 32, a scrolled BG3 (`2C a b`, `E6` -- scene 002's obj17 fn3 alternates `E6 10 / E6 00`), the plane in scene 002 over
   a location's own BG3 (its fn0 `29 02` without `2A/2B`: the lines land on the map's tilemap).
-- **A sprite under a letter, with BG3 alone on the main screen** (sec. 10): the letter's sub pixel would be the
-  sprite's; the port adds the map's. Never met: in scene 057 no letter lies over a sprite the window shows.
+- **A sprite under a letter, with BG3 alone on the main screen** -- closed 2026-12-24 (sec. 10, the last point).
 - **One flag for two halves.** A map build through C0/7F62 rewrites only `$7000`; the port drops the plane for both.
 - **A seed has no VRAM.** A state taken mid-roll seeds the port without the plane (the first frames of the check are the
   seed's); the check starts after the port's own load.
@@ -236,6 +235,10 @@ lines 28-90, 1 / 0 on the others). Three things follow, and the port had each wr
   the rest. In 05B-05D the lines are written while the screen is black, so nothing showed it. The compose now runs the
   arm on the job it finds in `$46`, as it already did for style 4's map (C0/EB2F).
 
+- **A letter over a sprite takes the sprite as its sub pixel** (2026-12-24). With OBJ on the sub screen the sub pixel under a letter
+  is the sprite's, not the map's behind it. In ending K (`ending_rooms_cmp.py k`) 057's people stand under the letters. The port
+  keeps the picture the letters cover (`g_capUnder`) and adds that colour (`FIELD_COL_CAPTION_OBJ`).
+
 Measured: both sides leave 05B by its own exit with the location byte changed (`E1 5C 00 08 08` -> `E1 57 ..`), so the port
 loads the scene itself. Port f9-f2300 against the cartridge's f+2, at that one alignment: 2,292 of 2,292 pictures identical, eleven
 screens of credits coming and going, the camera's scroll and the scene's people included. The first eight frames are the
@@ -244,7 +247,7 @@ seed's, which has no VRAM. `python tools/caption_plane_cmp.py 057`, check
 
 The frames between (a mod, src/fieldnative.c) had the second point wrong too: they added the sub screen outside the
 rectangle, so with the mod on the whole map lit up between two right frames (1,297 of 1,300 frames differed at rest).
-They now follow the same rule: `native_fx_check.py lit`, 0 of 800 differ.
+They now follow the same rule: `native_fx_check.py lit`, 0 of 800 differ. With people under the letters (2026-12-24): `people`, 0 of 2000.
 
 ## 11. A clear shows the sprites of the frame before (closed 2026-12-23)
 

@@ -11,6 +11,8 @@ enum {
 };
 // Repairs the 128 KB WRAM a slot was just unpacked into. Returns what it changed (0 = a sound save, untouched).
 unsigned CtSaveRepair(uint8_t* wram);
+// The CT_REPAIR_SHEETS rule alone, on the seven sheets as they lie in $7E:2600 and in a slot. 1 = one was wrong.
+int CtSaveRepairSheets(uint8_t* sheets);
 // The words for the player, a line a repair.
 void CtSaveRepairText(unsigned what, char* out, int cap);
 // `path` with `.before-repair` ahead of its extension, numbered when that name is taken; copies the file there.

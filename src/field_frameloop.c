@@ -492,6 +492,20 @@ void fieldDebugMenuKeys(FieldMain* fm) {
   fm->prevF5 = f5b; fm->prevF9 = f9b;
 }
 
+// The op's request taken up: FD's program is due (its phase 1), $0100 is where its reboot lands.
+void fieldGateWarpRequest(FieldMain* fm) {
+  fm->gwId = fm->f.vm ? CtSceneGateWarp(fm->f.vm) : -1;
+  if (fm->gwId >= 0 && !fm->gwPhase) {
+    uint8_t* gw0 = CtWramSys(fieldWram());
+    fm->gwOp = fm->gwId; fm->gwPhase = 1; fm->gwCtr = 0;
+    fm->gwLoop = (fm->gwId == 0x81) ? 0x00FF : (fm->gwId == 0x82) ? 0x009F : 0x02FF;
+    printf("gatewarp: op-0xFF %02X -> FD/%s, $0119=%02X + %d setup + %d loop, then reboot into loc %03X\n",
+           fm->gwOp, fm->gwId == 0x80 ? "DA00" : fm->gwId == 0x81 ? "DA5F" : fm->gwId == 0x82 ? "DABE" : "DB1D",
+           gw0 ? gw0[FR_INIDISP_SHADOW] : 0, fm->GW_SETUP, fm->gwLoop,
+           gw0 ? (gw0[MR_FIELD_LOCATION] | (gw0[MR_FIELD_LOCATION + 1] << 8)) : -1);
+  }
+}
+
 // main()'s frame loop, the block under `if (fm->gwPhase && !fm->rebootReq)`: moved out unchanged (D8).
 void fieldGateWarpFrame(FieldMain* fm) {
   uint8_t* gw = CtWramSys(fieldWram());

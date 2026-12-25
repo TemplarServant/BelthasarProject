@@ -29,7 +29,8 @@ same pad from the same WRAM and sound (`Belthasar --scene <loc> --loadwram`, CT_
 as the walkscript's raw `H` tokens, one frame later: the port's keys are the cartridge's + 1).
 Graded: the chain of locations ($0100), the storyline's values ($7F:0000) and the party ($2980-$2982) in order, and the
 leg's last values -- the things a player sees happen, with no frame tolerance needed. Each change's frame on both sides is
-printed (the offset, informational). One line a leg:
+printed (the offset, informational). A leg in which the port reads a ROM byte that ct_assets.dat has no table for is
+DIFFERENT too, whatever it shows: a player has no ROM and gets 0 there. One line a leg:
 
     playthrough: 01_bedroom SAME -- locs 000 001 | story 00 01 | party 00 80 80 | end loc 001 story 01 ...
     playthrough: 3/3 legs SAME
@@ -1200,6 +1201,17 @@ def port_reboot(locs):
     return 'WRONG REBOOT of the port at f%d, no fall: %s' % (f, m.group(1) + ' at f' + m.group(2) if m else 'no reset line')
 
 
+def uncovered_reads(path):
+    """The ROM pages (`C2:8000`) the port asked for and no table of ct_assets.dat covers (CT_ROMVIEW_MISSLOG, src/romview.c;
+    `tools/rom_census.py --viewmiss` names the callers), or the packed streams it lacks (CT_LZ_MISSLOG, src/lz.c). With the ROM beside the port the bytes come from it and the leg plays
+    right; a player has no ROM and gets 0 there."""
+    if not os.path.exists(path):
+        return []
+    with open(path) as fh:
+        offs = {int(line.split()[0], 16) for line in fh if line.strip()}
+    return ['%02X:%04X' % (0xC0 + (o >> 16), o & 0xFFFF) for o in sorted(offs)]
+
+
 def cmp_leg(legs, i, verbose):
     lg = legs[i]
     start = start_of(legs, i)
@@ -1216,7 +1228,13 @@ def cmp_leg(legs, i, verbose):
     otl = oracle_timeline(start, lg['pad'])
     if CLOCK:                                                # ...and its lit frames: a load's black ends on the cartridge's
         load_tapes(start, lg['pad'], otl)
+    missing = {v: os.path.join(TMP, v.lower() + '.txt') for v in ('CT_ROMVIEW_MISSLOG', 'CT_LZ_MISSLOG')}
+    for v, path in missing.items():
+        if os.path.exists(path):
+            os.remove(path)
+        os.environ[v] = path
     ptl, pics = port_timeline(start, lg['pad'], last_key(legs, i))
+    pages = [p for path in missing.values() for p in uncovered_reads(path)]
     if start == 'boot':
         # The power-on leg: before its first lit frame the cartridge's RAM is the power-on fill (the emulator's, not the
         # game's) until the reset's own stores -- C2/956E's wipe after the driver upload, f23 on the rule's cartridge --
@@ -1234,7 +1252,9 @@ def cmp_leg(legs, i, verbose):
     o, p = chains(otl), chains(ptl)
     k, npx = picture_grade(oracle_picture(start, lg['pad'], cache=True), pics)
     fell = None if '000' in [v for _, v in o['loc']] else port_reboot(p['loc'])
-    same = all([v for _, v in o[k2]] == [v for _, v in p[k2]] for k2 in o) and npx == 0
+    same = all([v for _, v in o[k2]] == [v for _, v in p[k2]] for k2 in o) and npx == 0 and not pages
+    if pages:
+        print('playthrough: %s reads the ROM where ct_assets.dat has no table: %s' % (lg['name'], ' '.join(pages)))
     if CLOCK:
         m = re.search(r'^aputape: MISMATCH.*$', PORT_STDERR, re.M)
         print("playthrough: %s on the cartridge's clock%s" % (lg['name'], ' -- ' + m.group(0) if m else ''))

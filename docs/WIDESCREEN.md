@@ -141,7 +141,7 @@ number of the palette row they had or would get (`fieldWideObjPal`), and they ar
 The `$C3` stages (the race, the panoramas, the ending) draw their sides from their own layers at their own scroll
 (`seq_pic.c`, `g_seqPicWideSide`); a stage's scene layer whose map is one screen wide is left out of the sides instead
 of repeated (`g_seqPicWideSkip`: the Black Omen panorama's machinery). A fight's arena is composed as wide as the
-picture round the battle's own 256 view, its colour math and the HUD's bands by line (`btFxCompose`). An effect that
+picture round the battle's own 256 view, its colour math and the HUD's bands by line (`btFxRead`). An effect that
 fills BG3's map only across the view (the Flare's fire) goes on in the sides with the view's own columns mirrored at its
 edges, on the lines where BG3 has no pixel of its own beside the view -- unless the effect's program has placed or moved
 it: such a figure (Frog Squash's frog, an iceberg, a bolt) stands in one place and is drawn once
@@ -363,7 +363,7 @@ below the game's 224 show the room's map there, by the sides' rules turned verti
   rows it drew, `g_bBoxRow`) placed in proportion, and the lines they leave take the nearest arena line's effects
   (`fillBoxArenaRows`). No fighter is drawn in the bands, as none is in the sides (the battle's sprites are the
   view's). A fight's own effects (a spell's window, its colour math, BG3's fire) go on into the bands as into the sides: each band
-  under the arena row nearest its edge as the frame's widescreen compose read it (`CtBattleFxBandRow`), BG3 mirrored at
+  under the arena row nearest its edge as the frame's widescreen compose read it (`CtBattleFxBandLine`), BG3 mirrored at
   the screen's edge where its map has nothing past it, the crit flash over them; `CT_TALL_NOFX` leaves them out. That
   compose runs for a taller picture 256 columns wide too (a window taller than wide, issue #446; check
   `display-extra-lines-fight-in-a-tall-window`). `CT_TALL_NOBATTLE` (measurement) leaves a fight's bands black.

@@ -335,7 +335,11 @@ C2/C555: PHP / REP #30
          LDX #$0408 / LDY #$2993 / LDA #$0008 / MVN $7E,$7E   ; Custom: $0408..$0410 -> $2993..$299B
 ```
 
-Substate 2 (`C2/BF6D` + `C2/C183`):
+Substate 2 (`C2/BF6D` + `C2/C183`; menu_audit_cmp.py `cfgstart`, 2026-12-24). Start is read off `$F0`, the button itself and a
+new press, so it obeys from the editor's first frame (C2/E984 drops only the mapped edges there), a held Start acts once, and on
+the grid it does nothing. It brings back the nine bytes of FF/FCA9's C2 mirror in `$0408` and `$0F00` both, committed or not,
+with the ordinary blip each time, and leaves "Custom" and the cursor alone; Right or Left with it moves the row on from its
+default. Nothing asks the player first.
 
 ```
 C2/BF6D: 20 84 E9   JSR C2/E984

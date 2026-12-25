@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+r"""The fight's picture does not depend on how it is drawn: on how many cores.
+
+    python tools/fight_rows_check.py [case ...]
+
+Each case runs Belthasar twice on the same frames and compares the pictures as they go to the screen, twice as large, with the
+sides and the extra lines on (tools/port_ab.py --uploaded). The second run differs in one variable:
+  cores    OMP_NUM_THREADS 1 against 8: the effect layer's lines take nothing of each other (src/battle_effects.c btFxRowPixels) --
+           Lucca's Flare, and the end of Zombor's fight, whose map changes colours and tiles
+Prints, per case, `fight-rows <case>: <n> pictures, <d> differ` -- summed over its runs; a run that failed says so.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import display_tall_cmp as D  # noqa: E402
+
+EXE = os.path.join('build', 'Belthasar.exe')
+CASES = {'cores': ('OMP_NUM_THREADS=1', 'OMP_NUM_THREADS=8', ('flare', 'zombor'))}
+
+
+def one(job):
+    case, what, tmp = job
+    a, b, _ = CASES[case]
+    env, frames = {}, 200
+    args = ['--scene', what]
+    if what == 'flare':
+        d = os.path.join(tmp, case)
+        os.makedirs(d, exist_ok=True)
+        args, env = D.fight_args('fight-flare', d)
+        frames = 960
+    elif what == 'zombor':
+        args, frames = ['--scene', '135', '--loadwram', os.path.join('saves', 'attract_zombor_pre.lakewram')], 440
+    both = ['OMP_NUM_THREADS=2'] if case != 'cores' else []
+    cmd = [sys.executable, os.path.join('tools', 'port_ab.py'), EXE, '--uploaded', '--scale', '2', '--every', '3', '--frames', str(frames),
+           '--ini', 'video.widescreen=display', '--ini', 'video.extra_lines_past_edge=sides', '--env-a', a] + args
+    for e in both + [b]:
+        cmd += ['--env-b', e]
+    out = subprocess.run(cmd, cwd=ROOT, env=dict(os.environ, **env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600).stdout
+    m = re.search(r'port-ab: (\d+) uploaded pictures .*?, (\d+) on one side only, (\d+) differ', out)
+    return case, what, (int(m.group(1)), int(m.group(2)) + int(m.group(3))) if m and 'ended before' not in out else None
+
+
+def main():
+    names = sys.argv[1:] or list(CASES)
+    with tempfile.TemporaryDirectory(prefix='ct_fightrows_') as tmp, ThreadPoolExecutor(2) as ex:
+        done = list(ex.map(one, [(c, w, tmp) for c in names for w in CASES[c][2]]))
+    for c in names:
+        rows = [(w, r) for k, w, r in done if k == c]
+        lost = [w for w, r in rows if r is None]
+        if lost:
+            print('fight-rows %s: no pictures of %s' % (c, ', '.join(lost)))
+        else:
+            print('fight-rows %s: %d pictures, %d differ%s' % (c, sum(r[0] for _, r in rows), sum(r[1] for _, r in rows),
+                                                              ''.join(' (%s %d)' % (w, r[1]) for w, r in rows if r[1])))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

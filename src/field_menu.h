@@ -25,6 +25,7 @@ extern CtMenuHost menuExchMh;              // the exchange's last host
 uint8_t* fieldSram(void);
 void fieldSramStore(void);
 void fieldSaveRepair(uint8_t* wram);
+const uint8_t* fieldSaveRepairPlus(int slot);
 void menuItemPanelPoses(const uint8_t* s7);
 void menuTechPanelPoses(const uint8_t* s7);
 void fieldMenuTestFrame(FieldMain* fm, CtMenuHost* mhp, int* closeReqp);

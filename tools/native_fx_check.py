@@ -2,7 +2,7 @@
 r"""The field's native frames between over what is composed on the map: the iris, the colour window, the caption plane, the
 sprites' colour math.
 
-    python tools/native_fx_check.py [roll] [line] [gate] [lit] [moon] [disc] [circle] [fair] [burrow] [sunkeep] [epoch] [square]
+    python tools/native_fx_check.py [roll] [line] [gate] [lit] [people] [moon] [disc] [circle] [fair] [burrow] [sunkeep] [epoch] [square]
                                     [margin-low] [margin-high] [margin-bg2] [margin-bg3] [omen]
                                     [margin-walk]     # default: all
 
@@ -15,6 +15,7 @@ be the composed frame (CT_NATIVECHECK). The runs:
   gate  the Telepod's gate and the arrival's iris: field-scene8-gate-warp-flow's own drive, 400 frames past it
   lit   the captions and the colour window at once, the map and the sprites on the sub screen alone: scene 057's credits
         (tools/caption_plane_cmp.py 057), 900 frames
+  people  the same scene with people under the letters: ending K walked to it (tools/ending_rooms_cmp.py k), the 057 part alone
   moon  window 1 on BG3 (issue #429), C0/2514's circle: BG3 stands inside it alone. `$0139` = 07 poked in loc 109, whose
         script does the same (`FF 99`), 200 frames; the player stands on the part of the moon the window hides
   disc  the same window from C0/2589 (`$0139` = 09, `FF 9A`): BG3 stands outside it alone, the rest on the sub screen.
@@ -82,6 +83,21 @@ def leg(name):
         return P.PORT_STDOUT
     finally:
         shutil.rmtree(P.TMP, ignore_errors=True)
+
+
+def people():
+    """The drawer's lines over ending K's 057 (the pad and the start are tools/ending_rooms_cmp.py's)."""
+    import ending_rooms_cmp as R
+    E = R.E
+    story, pokes, pad, frames, _ = R.CASES['k']
+    shutil.rmtree(E.OUT, ignore_errors=True); os.makedirs(E.OUT)
+    os.environ['CT_NATIVECHECK'] = '1@3560'
+    try:
+        E.port_run(E.cut(E.STATE, {**pokes, 0x10000: story}, 3), {}, E.pad_of(pad, frames + 20), range(0, frames + 1), {})
+        with open(os.path.join(E.OUT, 'p.log'), errors='replace') as f:
+            return f.read()
+    finally:
+        del os.environ['CT_NATIVECHECK']; shutil.rmtree(E.OUT, ignore_errors=True)
 
 
 def run(argv, extra):
@@ -201,12 +217,12 @@ def case(name):
 
 
 def main():
-    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'moon', 'disc', 'circle', *LEGS, *MARGINS, 'margin-walk']:
+    for name in sys.argv[1:] or ['roll', 'line', 'gate', 'lit', 'people', 'moon', 'disc', 'circle', *LEGS, *MARGINS, 'margin-walk']:
         if name == 'margin-walk':
             print(walk()); continue
         if name in MARGINS:
             print('native-fx: %s: every field frame %s, %s differ, %s px' % (name, *(margin(name) or ('0', '?', '?')))); continue
-        fx, al = counts(leg(name)) if name in LEGS else run(*case(name))
+        fx, al = counts(leg(name)) if name in LEGS else counts(people()) if name == 'people' else run(*case(name))
         tail = '; every field frame %s, %s differ, %s px' % al if al else ''
         if not fx:
             print('native-fx: %s: no native frame with an effect was checked%s' % (name, tail)); continue

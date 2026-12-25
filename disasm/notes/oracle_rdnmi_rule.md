@@ -64,6 +64,12 @@ the full suite 782 pass / 0 fail / 10 skip (the baseline's ten missing inputs) w
 and nothing else moved -- the attract's checks after 087 (Zombor's legs, the 1B0 / 1F0 legs) pass on their old pairs
 although 087's store and 1F0's moved 5 and 9 frames earlier on the cartridge.
 
+### The picture goes out in that vblank (2026-12-24)
+
+After the spin DF / E1 run 3B76 `JSR C0/0B4E`, and FF 96 its 4186: `LDA #80 / STA $2100`. The vblank the spin ends in is the
+one that opens the next picture, so that picture is black, whatever `$0119` holds. The port showed the lit scene once more. It
+shows only when the op runs with the screen lit: ending E's 10F -> 001 (`ending_rooms_cmp.py e`). field.c, `br = 0`.
+
 ## 3. How a load begun at the vblank is phased (the NMI-off rule, measured)
 
 A DF/E1 store (and an op-0xE0 commit, C0/0C9A) leaves the main loop at line ~228 -- the head of an iteration, right after

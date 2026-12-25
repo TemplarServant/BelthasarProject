@@ -293,6 +293,7 @@ int raceSndPostFrames(void* c) {
 uint8_t raceSndPort(void* c, int n) {
   (void)c; uint8_t in[4], out[4];
   if (!g_fieldAudio) return 0;
+  CtAudioRunToCpu(g_fieldAudio);     // (read after the NMI's pad latch, line 228: sequence_table.md sec. 13)
   CtAudioPorts(g_fieldAudio, in, out); return out[n & 3];
 }
 // A native stage's opening, priced whole (disasm/notes/sequence_table.md sec. 15). The stretch is the rule's NMI-off one:

@@ -20,6 +20,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   windows to the other side.
 - Party pressed as a fight begins moves its windows to the other side as they come up, as on the cartridge. The press was late,
   or lost if the button was let go.
+- In the endings: the people under the credits' letters show through them as on the cartridge, the fireworks
+  follow the music to the frame, torches keep their step after a song change, and a scene that cuts to black does so at once.
+- A question answered on the very frame its text ends takes the answer: it needed one more press.
+- An ending's scene that opens under the captions' letters shows those letters in its lights through the fade in, as on the
+  cartridge.
 
 ### World map
 - With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn right: they
@@ -42,12 +47,35 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
 - Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
   `--art-export-map` does.
+- Fights on the wide screen: with an art pack, a frame of magic costs less than half to draw, for the same picture.
 
 ### Without a ROM file
 - A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
   characters' numbers and attack are right again, and the Millennial Fair, the queen's rescue and the return from 600 A.D.
   can go on. A message says what was repaired. The file changes only when you save, and a copy of the old one is kept
-  beside it.
+  beside it. New Game + from such a save puts the characters' numbers and attack right too.
+
+### Menu
+- In Config's button editor Start brings the factory's buttons back, as on the cartridge. It did nothing.
+- New option (F1, Controls), off by default: erase a save with one controller. On the screen that loads a game, hold Select and
+  Start for one second and the game asks "Erase old save?", with the hand on No.
+- A second controller is the console's controller 2. The game listens to it in one place, as on the cartridge: on the screen that
+  loads a game its Select + Start asks "Erase old save?", and controller 1 answers.
+- New Game +: once the game is finished, the Load screen offers it beside New Game, asks which save to use, and starts the
+  story again with that save's levels, techs, items, names and gold, as on the cartridge. A battery brought from another
+  emulator with a finished game has it too.
+- On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
+  another window colour.
+
+### Under the hood
+- Tests: the game with no ROM file is checked on its own: every instruction of the rooms' scripts, each of the 512 locations
+  as it opens, the special scenes and the reboot after Magus's fight is lost; a leg of the route that asks for something
+  `ct_assets.dat` lacks now fails.
+
+### System
+- When the system has no memory left for the game, or a room cannot be loaded, the game says so, writes the details to
+  `ct_crash.txt` and stops, with your saves untouched. It closed without a word on entering a room, or crashed. It also no
+  longer asks for the map's memory again at each room of another size.
 
 ## [0.38.0-preview] - 2026-12-24
 

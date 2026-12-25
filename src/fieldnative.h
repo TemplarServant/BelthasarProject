@@ -20,7 +20,7 @@ typedef struct CtFieldNativeFx {
   int viewX;                                   // the view's column 0 in the picture (the widescreen's left side)
   int irisOn, irisOff; int16_t irisL[224], irisR[224];
   const uint8_t* bg3M;                         // (NULL: none)
-  int colOn, colMath, colHalf; uint8_t colFix[3]; int16_t colL[224], colR[224];
+  int colOn, colMath, colHalf, colObjSub; uint8_t colFix[3]; int16_t colL[224], colR[224];
   int objMath, objSub, objSelf, objPrevent;    // the sprites': on; the operand the sub screen's pixel, or their own; CGWSEL's prevent mode
   int capOn, capW, capH; uint8_t* capRgb[2]; uint8_t* capOpq[2];
 } CtFieldNativeFx;
