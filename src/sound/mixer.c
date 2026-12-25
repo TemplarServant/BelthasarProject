@@ -257,6 +257,8 @@ static void echoSample(CtMixer* m) {
   if (m->echoPos >= m->echoLength) m->echoPos = 0;
 }
 
+void ct_mixer_echo_sample(CtMixer* m) { echoSample(m); }
+
 static void noiseStep(CtMixer* m) {
   if (rateFires(m, m->noiseRate)) {
     int bit = (m->noise & 1) ^ ((m->noise >> 1) & 1);

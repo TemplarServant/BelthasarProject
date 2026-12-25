@@ -103,7 +103,7 @@ CT_TBL_CHECK(t56, sizeof(ctCredBgPtr) == 10);
 CT_TBL_CHECK(t57, sizeof(ctCredFont) == 2048);
 CT_TBL_CHECK(t58, sizeof(ctCredOamPtr) == 10);
 CT_TBL_CHECK(t59, sizeof(ctCredText) == 386);
-CT_TBL_CHECK(t60, sizeof(ctEqAyla) == 200);
+CT_TBL_CHECK(t60, sizeof(ctEqAyla) == 256);
 CT_TBL_CHECK(t61, sizeof(ctEqBonusIdx) == 242);
 CT_TBL_CHECK(t62, sizeof(ctEqBonusSet) == 512);
 CT_TBL_CHECK(t63, sizeof(ctEqMask) == 242);
@@ -253,7 +253,7 @@ const CtTableDesc ctTableDescs[] = {
   { "ctCredFont", (void*)ctCredFont, sizeof ctCredFont, 0xB69118EC66606B4FULL, 2, NULL, 0 },
   { "ctCredOamPtr", (void*)ctCredOamPtr, sizeof ctCredOamPtr, 0xF3985C54057BDB33ULL, 2, NULL, 0 },
   { "ctCredText", (void*)ctCredText, sizeof ctCredText, 0xF53C2F14F550BC3CULL, 1, NULL, 0 },
-  { "ctEqAyla", (void*)ctEqAyla, sizeof ctEqAyla, 0x61A03908B781F40FULL, 2, NULL, 0 },
+  { "ctEqAyla", (void*)ctEqAyla, sizeof ctEqAyla, 0x71FE8F08C082290DULL, 2, NULL, 0 },
   { "ctEqBonusIdx", (void*)ctEqBonusIdx, sizeof ctEqBonusIdx, 0x6154714C79991C06ULL, 1, NULL, 0 },
   { "ctEqBonusSet", (void*)ctEqBonusSet, sizeof ctEqBonusSet, 0xE918D70679683191ULL, 2, NULL, 0 },
   { "ctEqMask", (void*)ctEqMask, sizeof ctEqMask, 0x74A9949E37B47CC4ULL, 1, NULL, 0 },
@@ -359,7 +359,7 @@ const CtTableDesc ctTableDescs[] = {
   { "techTabX", (void*)techTabX, sizeof techTabX, 0xAEE8A310BE855BD6ULL, 2, NULL, 0 },
 };
 const int ctTableDescCount = (int)(sizeof ctTableDescs / sizeof ctTableDescs[0]);
-const unsigned long long ctTableSetHash = 0x4D6EFB93E72D8DD6ULL;
+const unsigned long long ctTableSetHash = 0x0BA2A82715B78C28ULL;
 
 /* The #defines: a compiled-in one (an array bound) with the shapes' value, which the loader compares with
    the pack's; a run-time one with its variable, which the loader fills from the pack. */
