@@ -61796,7 +61796,7 @@
               "replace": "  s[BR_COUNTDOWN_DUE_MASK] &= (uint8_t)~0x01;   /* MUT: C1/860D's test of the pending records left out */"
             }
           ],
-          "why": "only the exit's sweep on a pass the cursor did not arm: the enemy's turn waits for the cursor"
+          "why": "the enemy's turn waits for the cursor. Two paths keep it from waiting and cover each other, so both are out here: C1/860D-8623 leaves $B186 bit 0 set while a PC's record is pending ($B188-$B18A), which calls the handler on the next pass (src/battle.c battleH12Tail), and the dispatch runs the handler on a pass whose bit is clear while a record is pending (src/battle_status.c). With either one alone taken out the check still passes"
         }
       ]
     },

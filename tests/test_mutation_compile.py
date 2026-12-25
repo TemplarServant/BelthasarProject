@@ -39,17 +39,54 @@ class Verdict(unittest.TestCase):
                            ("return moved(s);", False), ("else return 1;", False)):
             with self.subTest(body=body):
                 self.write("a.c", '#include "part.h"\nint f(struct S* s) { %s }\n' % body)
-                self.assertEqual(mutation_compile.syntax(CC, [], self.tree, "src/a.c") == "", good)
+                self.assertEqual(mutation_compile.syntax(CC, [], self.tree, "src/a.c", []) == "", good)
 
     def test_the_source_that_compiles_a_part(self):
         self.write("inner.h", "")
         self.write("outer.h", '#include "inner.h"\n')
         self.write("a.c", '#include "outer.h"\n#include "tail.c"\n')
         self.write("tail.c", "")
-        self.assertEqual(mutation_compile.includer(self.tree, "inner.h"), "src/a.c")
-        self.assertEqual(mutation_compile.includer(self.tree, "tail.c"), "src/a.c")
-        self.assertIsNone(mutation_compile.includer(self.tree, "nobody.h"))
+        self.write("b.c", '#include "inner.h"\n')
+        self.assertEqual(mutation_compile.includers(self.tree, "inner.h"), ["src/a.c", "src/b.c"])
+        self.assertEqual(mutation_compile.includers(self.tree, "tail.c"), ["src/a.c"])
+        self.assertEqual(mutation_compile.includers(self.tree, "nobody.h"), [])
 
+    def sweep(self, *mutations):
+        """The tool's exit code and what it prints over these faults."""
+        os.makedirs(os.path.join(self.tree, "tools"), exist_ok=True)
+        Path(self.tree, "tools", "regress_checks.json").write_text(
+            json.dumps({"checks": [{"name": "c", "mutations": list(mutations)}]}), encoding="utf-8")
+        out = io.StringIO()
+        with mock.patch.object(mutation_compile, "ROOT", self.tree), \
+             mock.patch.object(mutation_compile.obj_identity, "sdl_flags", lambda: []), \
+             mock.patch.object(sys, "argv", ["x", "--jobs", "1"]), contextlib.redirect_stdout(out):
+            return mutation_compile.main(), out.getvalue()
+
+    @unittest.skipUnless(CC, "no gcc or clang")
+    def test_a_macro_is_compiled_where_it_is_used(self):
+        self.write("part.h", "#define KEPT(s) ((s) + 1)\n")
+        self.write("a.c", '#include "part.h"\nint a;\n')                               # includes the header, no use of it
+        self.write("b.c", '#include "part.h"\nint f(int s) { return KEPT(s); }\n')
+        fault = {"file": "src/part.h", "find": "((s) + 1)", "replace": "(moved(s))"}
+        code, out = self.sweep(fault)
+        self.assertEqual(code, 1)
+        self.assertIn("REFUSED c@0", out)
+        self.assertEqual(self.sweep(dict(fault, replace="((s) + 2)"))[0], 0)
+        self.write("b.c", "int f(int s) { return s; }\n")                                # and with no use at all
+        self.assertIn("NOT CHECKED c@0", self.sweep(fault)[1])
+
+    @unittest.skipUnless(CC, "no gcc or clang")
+    def test_a_fault_the_compiler_does_not_read(self):
+        self.write("a.c", "#if defined(NOBODY_SETS_THIS)\nint f(void) { return 0; }\n#endif\n"
+                          "int g(void) { return 7; }\nint h(void) { return __LINE__; }\n")
+        dead = {"file": "src/a.c", "find": "return 0;", "replace": "\nreturn gone(0);"}
+        live = {"file": "src/a.c", "find": "return 7;", "replace": "return 8;"}
+        code, out = self.sweep(live, dead, {"edits": [live, dead]}, dict(live, replace="return gone(7);"),
+                               {"file": "src/panel.cpp", "find": "x", "replace": "y"})
+        self.assertEqual(code, 1)
+        self.assertIn("5 planted fault(s) in C and C++: 1 compile, 1 refused, 0 stale, 0 unproven, 3 not checked", out)
+        for line in ("NOT CHECKED c@1: it changes nothing", "NOT CHECKED c@2: edit 1 changes nothing", "REFUSED c@3", "NOT CHECKED c@4: C++"):
+            self.assertIn(line, out)
 
     @unittest.skipUnless(CC, "no gcc or clang")
     def test_nothing_proved_is_a_failure(self):
