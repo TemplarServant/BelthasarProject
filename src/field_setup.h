@@ -12,6 +12,7 @@ int fieldModeWalkTest(FieldMain* fm);
 void fieldAudioOpen(FieldMain* fm);
 int fieldWindowOpen(FieldMain* fm);
 int fieldModeOwBoatShot(FieldMain* fm);
+int fieldModeOwEdgeTest(FieldMain* fm);
 int fieldModeOwRideTest(FieldMain* fm);
 void fieldFreshEntry(FieldMain* fm);
 void fieldSeedFromLoadWram(FieldMain* fm);

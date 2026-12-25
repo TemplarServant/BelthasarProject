@@ -51791,9 +51791,9 @@
       "notes": "disasm/notes/lavos_defeat_map.md. Scene 1DC leaves for world 1F0 with $7F01F4 bit 0; the world's script builds a mode-7 plane (C2/26A8, 68F4, 27DE, 6400, 65B2, C6/E7FA) and turns it a frame at a time (C6/E90F, E9F5). The whole 256x224 of the 842 frames, port f = cartridge f + 1 (the visit's first frame still shows the field, f + 2), the port without the ROM image. lavos-lost-final-battle-reaches-1dc-in-the-port grades the locations alone, which is why the ordinary map stood there unseen. Lines 3 and 4 grade the mods: the 16:9 picture's middle is the cartridge's and its sides the same plane; no frames between under mode 7 (the 1 is the visit's first frame, black, before the script turns mode 7 on). The fight is not fought: both sides start in 1DC by the ROM's own loader with the story's bytes poked.",
       "mutations": [
         {
-          "file": "src/field_worldloop.c",
-          "find": "(g_owFrameLines.bgmode & 7) == 7));",
-          "replace": "0));   /* MUT */",
+          "file": "src/host_world.c",
+          "find": "ask->scripted && fr->lines.on && mode7 ?",
+          "replace": "0 ?   /* MUT */",
           "why": "$1E = 07 (C2/01CE): without it the plane is drawn as the ordinary map"
         },
         {
@@ -73900,7 +73900,7 @@
         },
         {
           "file": "src/world_pic.c",
-          "find": "if (owMosaicOn(N->lines, 0) || owMosaicOn(N->lines, 1) || owMosaicOn(N->lines, 2)) return 0;",
+          "find": "if (owMosaicOn(&N->world->lines, 0) || owMosaicOn(&N->world->lines, 1) || owMosaicOn(&N->world->lines, 2)) return 0;",
           "replace": "",
           "why": "the frames between draw the world with no mosaic as the map opens and closes, as before the fix"
         }
@@ -73983,8 +73983,8 @@
           "why": "no sprite outside the view at 256 columns: no placard at the bottom, the bird cut at the view's edge"
         },
         {
-          "file": "src/field_worldloop.c",
-          "find": "g_owPlacardDy = owTall ? hostPicH() - CAMH - (hostPicH() - CAMH) / 2 : 0;",
+          "file": "src/host_world.c",
+          "find": "g_owPlacardDy = H - CAMH - (H - CAMH) / 2;",
           "replace": "g_owPlacardDy = 0;",
           "why": "the placard stays on the view's lines"
         }
@@ -74114,14 +74114,14 @@
           "why": "the box's band rows move whole: a box pixel equal to the world under it (the Queen's chamber's black floor and the box's darkest colour) is still the box's, not a hole to the world at its new place"
         },
         {
-          "file": "src/field_tall.c",
-          "find": "    CtWorldCam c2 = *cs; c2.bg1v = (uint16_t)(c2.bg1v + shift); c2.bg2v = (uint16_t)(c2.bg2v + shift);",
-          "replace": "    CtWorldCam c2 = *cs;   /* MUT */",
+          "file": "src/host_world.c",
+          "find": "  CtWorldCam c2 = *owPicCam(w); c2.bg1v = (uint16_t)(c2.bg1v + shift); c2.bg2v = (uint16_t)(c2.bg2v + shift);",
+          "replace": "  CtWorldCam c2 = *owPicCam(w);   /* MUT */",
           "why": "the world's extra lines read the map's rows from a tilemap built round the moved camera (R6): the view's own build stops 16 lines above the view, so the top band's rows would be another part of the map"
         },
         {
-          "file": "src/field_worldloop.c",
-          "find": "      g_owPlacardDy = owTall ? hostPicH() - CAMH - (hostPicH() - CAMH) / 2 : 0;   // (the bottom band's lines)",
+          "file": "src/host_world.c",
+          "find": "    g_owPlacardDy = H - CAMH - (H - CAMH) / 2;   // (the bottom band's lines)",
           "replace": "      g_owPlacardDy = 0;   /* MUT */",
           "why": "the era placard is screen-fixed at the bottom left: in the taller picture it keeps its place against the picture's bottom edge (R6), as the widescreen keeps it against the left one"
         },
@@ -78076,6 +78076,53 @@
           "find": "  if (neg) x = -x;",
           "replace": "  if (0) x = -x;",
           "why": "the crossing's sign is lost"
+        }
+      ]
+    },
+    {
+      "name": "ow-map-edges-wrap-the-same-in-every-view",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_OWEDGE_TEST": "1"
+      },
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "owedge: 3600 frames, 40 edges crossed, 0 frames differ (0 lines), pictures 73656F66"
+      ],
+      "pin": [
+        "^owedge: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "over the four edges and a corner of all eight worlds, the 256 view, the widescreen's middle and the taller picture's bands show the same map",
+      "notes": "The overworld is a torus: C2/0568 wraps the camera at $600 across and C2/066C at $400 down (world.c stepWrap). No recorded route is known to cross an edge, so this walks the camera over each one in every world, two pixels a frame, with the map streamed as in play. The 256 view is drawn from the streamed cells; the wide view and the bands from cells built straight from the block grid, a second road to the same picture. `differ` compares the two. The pictures' hash is the port's own, measured on b3fd7d8 before the overworld's frame became one struct (CtFrameWorld): it says the move changed no pixel, not that the cartridge shows it.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "int wcol = ((baseC + i) % 192 + 192) % 192, tc = (baseC + i) & (CT_WORLD_VIEW_W - 1);",
+          "replace": "int wcol = baseC + i < 0 ? 0 : baseC + i > 191 ? 191 : baseC + i, tc = (baseC + i) & (CT_WORLD_VIEW_W - 1);",
+          "why": "the wide view's columns stop at the map's edge"
+        },
+        {
+          "file": "src/world.c",
+          "find": "int wrow = ((baseR + j) % 128 + 128) % 128, tr = (baseR + j) & 0x1F;",
+          "replace": "int wrow = baseR + j < 0 ? 0 : baseR + j > 127 ? 127 : baseR + j, tr = (baseR + j) & 0x1F;",
+          "why": "its rows stop at the map's edge"
+        },
+        {
+          "file": "src/world.c",
+          "find": "if (gridRow >= 0x1800) gridRow = 0; }\n    owStageWrite(",
+          "replace": "if (gridRow >= 0x1800) gridRow = 0x17A0; }\n    owStageWrite(",
+          "why": "a streamed column stays on the map's last row past the bottom edge"
         }
       ]
     }

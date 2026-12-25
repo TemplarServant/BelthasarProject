@@ -18,7 +18,7 @@ int tallNoWorld(void);
 void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band);
 int fieldTallWorldOn(const FieldMain* fm);
 int fieldTallStageRows(const uint8_t* shown, int w);
-int fieldTallWorldRows(FieldMain* fm, const CtFrameWindows* fw, const uint8_t* shown, int w, int X0, int bright);
+int fieldTallWorldRows(const CtFrameWorld* fr, const uint8_t* shown);
 int fieldTallViewY(const Field* f, int H, int camy);
 void fieldTallSprites(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw, int w, int vy, int side);
 extern CtHdLines g_tallLines[2];           // the lines above the view and below it, with the objects they show

@@ -184,13 +184,14 @@ static OwWin1Mask owWin1Mask(const CtFrameLines* fl) {
 // The widescreen: a window over the backdrop (nothing inside it but CGRAM 0, as the flyover's) is drawn across the whole
 // width at the assembly, scaled as the field's curtain is: its rows go into the frame's windows here, once a frame after
 // the line records, and owWindow1Pass leaves those rows alone. (The taller picture's bands take the nearest row, R6.)
-void owWipeRowsFill(CtFrameWindows* fw, const CtFrameWorldMap* mp, const CtFramePalette* fp, const CtFrameLines* fl) {
+void owWipeRowsFill(CtFrameWindows* fw, const CtFrameWorld* fr) {
+  const CtFrameWorldMap* mp = &fr->map; const CtFrameLines* fl = &fr->lines;
   int l = 0, r = 0;
   memset(fw->wipeOn, 0, sizeof fw->wipeOn);
   if (!mp->wide || !owLnWin1(fl, 1, &l, &r)) return;
   const OwWin1Mask m = owWin1Mask(fl);
   if (!(m.bg1 || m.bg2 || m.bg3 || m.obj) || (mp->haveBg3 && (fl->tm & 0x04) && !m.bg3)) return;
-  memcpy(fw->wipeBd, fp->rgb[0], 3);
+  memcpy(fw->wipeBd, fr->pal->rgb[0], 3);
   for (int y = 0; y < CAMH; y++) {
     if (!owLnWin1(fl, y + 1, &l, &r) || l > r || (l <= 0 && r < 8)) continue;
     fw->wipeOn[y] = 1; fw->wipeL[y] = (int16_t)l; fw->wipeR[y] = (int16_t)r;
@@ -303,7 +304,8 @@ static void owComposeSub(const CtFrameWorldView* vw, const CtFrameWorldMap* mp, 
 // swirl, C2/6F85) or the shadows $2C-$33; the era markers are OBJ (OBSEL 03); the needle is window 1 (C2/6CC1).
 // ow_time_gauge.md; overworld.md, "Host drawing notes".
 static int owS13(unsigned v) { return ((int16_t)((v & 0x1FFF) << 3)) >> 3; }
-void worldComposeGauge(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette* fp, const CtFrameLines* fl) {
+void worldComposeGauge(uint8_t* fb, const CtFrameWorld* fr) {
+  const CtFrameWorldM7* m7 = &fr->m7; const CtFramePalette* fp = fr->pal; const CtFrameLines* fl = &fr->lines;
   const uint8_t wh0 = fl->wh0, wh1 = fl->wh1;                      // (the NMI's shadows: the last pass's)
   const int cgwsel = fl->cgwsel, cgadsub = fl->cgadsub, tm = fl->tm;
   const int fix[3] = { fl->fixR, fl->fixG, fl->fixB };            // R, G, B
@@ -355,7 +357,8 @@ void worldComposeGauge(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalet
     }
   }
 }
-void worldComposeMap(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette* fp, const CtFrameLines* fl) {
+void worldComposeMap(uint8_t* fb, const CtFrameWorld* fr) {
+  const CtFrameWorldM7* m7 = &fr->m7; const CtFramePalette* fp = fr->pal; const CtFrameLines* fl = &fr->lines;
   const uint8_t wh0 = fl->wh0, wh1 = fl->wh1;                      // (the NMI's shadows: the last pass's)
   const int cgwsel = fl->cgwsel, cgadsub = fl->cgadsub, tm = fl->tm;
   int fix[3] = { fl->fixR, fl->fixG, fl->fixB };                  // R, G, B
@@ -414,8 +417,9 @@ void worldComposeMap(uint8_t* fb, const CtFrameWorldM7* m7, const CtFramePalette
 }
 // The overworld's picture on one view (CtFrameWorldView). A pass changes no state; while g_mot is set every pixel's
 // owner is recorded (motion.h).
-void worldComposeAt(uint8_t* fb, const CtFrameWorldView* vw, const CtFrameWorldMap* mp, const CtFramePalette* fp, const CtFrameLines* fl,
-                    const CtFrameWindows* fw, const CtFrameWorldObjs* fo) {
+void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView* vw) {
+  const CtFrameWorldMap* mp = &fr->map; const CtFramePalette* fp = fr->pal; const CtFrameLines* fl = &fr->lines;
+  const CtFrameWindows* fw = fr->win; const CtFrameWorldObjs* fo = &fr->objs;
   const int W = vw->W, X0 = vw->X0;
   // The colour math is per world: the CGADSUB shadow $0046, pushed to $2131 every frame (C2/0296) and set by each
   // world's load script (op 0x13 at $7F:0405). Every register below is the shadow as the NMI pushed it before this
@@ -657,13 +661,13 @@ static long owFdiv(long a, long b) { long q = a / b; if ((a % b) && ((a < 0) != 
 static int owWrapD(int d, int n) { d %= n; if (d > n / 2) d -= n; if (d < -n / 2) d += n; return d; }
 int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w1, int t, int k, uint8_t* out) {
   const OwNat* N = (const OwNat*)cur->owNative;
-  if (!N || !N->map || !N->pal || !N->lines || !N->lines->on || !cur->valid || !prev || !prev->valid || cur->scene != prev->scene || cur->w != w1 ||
+  if (!N || !N->world || !N->world->lines.on || !cur->valid || !prev || !prev->valid || cur->scene != prev->scene || cur->w != w1 ||
       prev->w != w1 || N->view.W != w1 || k < 1) return 0;
-  const CtFrameWorldMap* mp = N->map; const CtFrameWorldView* vw = &N->view; const CtFramePalette* fp = N->pal;
+  const CtFrameWorldMap* mp = &N->world->map; const CtFrameWorldView* vw = &N->view; const CtFramePalette* fp = N->world->pal;
   int dcx = owWrapD(cur->camX - prev->camX, 1536), dcy = owWrapD(cur->camY - prev->camY, 1024);
   if (abs(dcx) > 32 || abs(dcy) > 32) return 0;
   // (a mosaic's blocks are the screen's, not the map's: this drawer has none, so the caller moves the frame as it was drawn)
-  if (owMosaicOn(N->lines, 0) || owMosaicOn(N->lines, 1) || owMosaicOn(N->lines, 2)) return 0;
+  if (owMosaicOn(&N->world->lines, 0) || owMosaicOn(&N->world->lines, 1) || owMosaicOn(&N->world->lines, 2)) return 0;
   const double tt = t / 256.0, back = 1.0 - tt;
   const int W = w1 * k, H = CAMH * k, X0k = vw->X0 * k;
   double o2x = cur->o2x - back * (cur->o2x - prev->o2x), o2y = cur->o2y - back * (cur->o2y - prev->o2y);
@@ -686,7 +690,7 @@ int owRasterNative(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t*
   const long c3x = FLK(camXt + o3x) + (long)(mp->bg3h - mp->bg1h - cur->o3x) * k;
   const long c3y = FLK(camYt + o3y) + (long)(mp->bg3v - mp->bg1v - cur->o3y) * k;
   // the registers, as worldComposeAt reads them (the frame's line records)
-  const CtFrameLines* fl = N->lines;
+  const CtFrameLines* fl = &N->world->lines;
   const int cgadsub = fl->cgadsub, tmain = fl->tm, cgwsel = fl->cgwsel;
   const int mathBg3 = (cgadsub & 0x04) != 0, mathHalf = (cgadsub & 0x40) != 0, mathSub = (cgadsub & 0x80) != 0;
   const int mathFix = !(cgwsel & 0x02), clip = (cgwsel >> 6) & 3, prevent = (cgwsel >> 4) & 3;
