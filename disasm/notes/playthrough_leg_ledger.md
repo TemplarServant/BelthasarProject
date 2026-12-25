@@ -22,7 +22,7 @@ end picture only (every gameplay chain equal; 71 aligned SYNC-ONLY, its run-away
 | 45 bike key | DIFFERENT (port: game over at f25745 -> title) | SYNC-ONLY, 1 warp [f4231+1], end regions same | **timing**: f4231 = the fade-in after 0D7's load (`$0119` 00 -> 01): the NMI-off load length class. With the keys 1 frame off from there, seat 0's queued window (cart f6584) met other presses and the party starved |
 | 48 lab32 road | GAMEPLAY-SAME | -- | timing |
 | 51 security | DIFFERENT (stats: Crono's HP, 2 bytes) | -- | **timing** (user decision 2026-11-07): fight 1's exit 2 frames early -> play clock -> C0/0C70's `$01F8` seed at 0E5 (17 vs 19) -> robot 0B's path (f4956) -> another fight. Measured chain in battle_exit_fade_poll.md |
-| 54 r-series | DIFFERENT (port: game over at f15692) | SYNC-ONLY, 3 warps [f349+1 f27828+1 f31177+2], end regions same | **timing**: all three on a load's fade-in (`$0119` 00 -> 01): the NMI-off load length class. The R-Series fight's win needs its presses on the frame -- one frame from f349 on lost it |
+| 54 r-series | DIFFERENT (port: game over at f15692) | SYNC-ONLY, 3 warps [f349+1 f27828+1 f31177+2], end regions same | **timing**: all three on a load's fade-in (`$0119` 00 -> 01): the NMI-off load length class. The R-Series fight's win needs its presses on the frame -- one frame from f349 on lost it. Graded again 2026-12-25: "The verdicts on legs that begin with a button held" |
 | 56 medina gate | GAMEPLAY-SAME | -- | timing |
 | 62 steel saber | (pinned SAME; DIFFERENT on the end picture, 54011 px, since the run-off's pre-roll is the cartridge's 21 -- 2026-11-10; every gameplay chain equal) | SYNC-ONLY, 12 warps [f213+1 f6428+2 f6927+2 f7729+1 f10032+1 f15069+1 f15890+1 f16426-1 f19248-1 f22850-1 f23192+1 f23368-1], end regions same | **timing**: the leg's four run-offs (opened f2254, f6159, f18909, f22547) keep the cartridge's offsets on both sides (`$CA32` +9, `$5D9B` +21, their falls +199 / +200, `$A013` 0 at +206); what moves is around them -- three world loads (1F1 f213, 1F0 f10032, 1F1 f23192), six load fade-ins (f6927, f7729, f15069, f15890, f16426, f23368), a fight exit (f6428) and the two fled fights' hand-backs (f19248, f22850). With the cartridge's pad unwarped the fourth fight begins a frame apart and its L+R hold loses a race to an action (`$9877` = 16 at f22451; the run-off opens 164 frames after the cartridge's), so the leg ends 161 frames behind on another picture. The old SAME had the run-off's extra frame cancelling an exit's missing one |
 | 63 zombor | DIFFERENT (port: game over) | SYNC-ONLY, 1 warp [f587+2], end regions same | **timing**: f587 = a load's fade-in (load length class) |
@@ -79,7 +79,7 @@ end picture only (every gameplay chain equal; 71 aligned SYNC-ONLY, its run-away
 | 124 blackbird decks | GAMEPLAY-SAME | -- | fixed with 123. The pinned cmp reads DIFFERENT since 2026-11-12 (end picture 14 px at +0): a light's colour cycle 19 frames out of step from the leg's first load -- the SEED, see "Seeds cut inside a blocking loop" below |
 | 125 blackbird wing | GAMEPLAY-SAME | -- | **picture FIXED** (2026-11-11; 312 px at +0): the party has just come into loc 1DE, its three members on one pixel, and the cartridge draws the third (Ayla) in front where the port drew the lead (Marle). C0/A810's party arm closes the loop itself and ends on `A88C RTS`: with the room's last object a party member the party tail (A846-A867) never runs, so the draw list keeps the loop's order -- bucket $66's chain 5, 2, 1 on the cartridge, 1, 2, 5 in the port (disasm/notes/field_draw_list_order.md sec. 6). The pinned cmp is SAME (0 px); `field-picture-party-stack-order-vs-cartridge` pins it |
 | 126 wing, dalton | GAMEPLAY-SAME | -- | **picture FIXED** (2026-11-11; 275 px at -2, all of it Ayla): not the "four-frame cycle two frames off the lag" of the first reading -- over the 67 frames around the leg's end the port never drew the cartridge's pose, at any camera shift. A frame's chip word carries an 11-bit tile index (the anim drain's `AND #07FF`, C0/E687 / C0/E534); the asset extractor read ten bits and capped a character's pack at 1024 tiles. Ayla's pack has 1120 and her frames 1D / 1E (29 frames in all) use tiles $400-$45F, drawn from the tiles 1024 below (disasm/notes/sprite_chip_tile_index.md). The pinned cmp is SAME (0 px); `playthrough-leg-126-ayla-frames-vs-cartridge` and `sprite-pack-tile-index-is-11-bits` pin it |
-| 127 winged epoch, 179 | GAMEPLAY-DIFFERENT (the port's end dump reads zeros) | SYNC-ONLY, 6 warps [f38+4 f1028+2 f17566+2 f20680-1 f21021+1 f32041+1], end regions same | **timing**: f38 is the leg's cut -- the route cuts it inside a walk (Down held from its first frame), the port's keys start a frame later, the lead walks a step behind from f1 (`$1802` 09C0 for 09D0) and control is taken four frames late; f1028 the fight's first window (`$95D5` -> 02); f17566 / f20680 / f21021 load fade-ins; f32041 a fight exit (`$95D5` -> 80) |
+| 127 winged epoch, 179 | GAMEPLAY-DIFFERENT (the port's end dump reads zeros) | SYNC-ONLY, 6 warps [f38+4 f1028+2 f17566+2 f20680-1 f21021+1 f32041+1], end regions same | **timing**: f38 is the leg's cut -- the route cuts it inside a walk (Down held from its first frame), the port's keys start a frame later, the lead walks a step behind from f1 (`$1802` 09C0 for 09D0) and control is taken four frames late; f1028 the fight's first window (`$95D5` -> 02); f17566 / f20680 / f21021 load fade-ins; f32041 a fight exit (`$95D5` -> 80). Graded again 2026-12-25: "The verdicts on legs that begin with a button held" |
 | 129 north cape | GAMEPLAY-SAME | -- | fixed with 123: the pinned cmp SAME (0 px at -3) |
 | 130 black omen, gaspar | GAMEPLAY-SAME | -- | **picture FIXED** (2026-11-11, found from 134; 1845 px): what was read here as "the End of Time's backdrop streaks, an animation's phase" was the window wave on BG3, missing in the port (disasm/notes/field_bg3_wave_and_obj_under_bg.md). The pinned cmp is SAME (0 px) |
 | 131 c. trigger | GAMEPLAY-SAME | -- | **picture FIXED** (2026-11-11; 3772 px, not "an animation's phase"): (1) the BG3 visit's camera deltas are the WRAM words `$1BF1` / `$1BF3` (a pixel off each way after the Epoch sets down; `leg-window-world-entry-bg3-vs-cartridge`); (2) the map's dust / mist is BG3 under a per-line H table that HDMA reads from RAM while the picture is drawn: its words are the running pass's (the rest of the camera is the NMI's latch) and a word is the NEXT line's; the port drew the latched table a word late (disasm/notes/ow_bg3_animator.md, its last section). The pinned cmp is SAME (0 px); `playthrough-leg-131-map-dust-line-table-vs-cartridge` pins it |
@@ -826,6 +826,39 @@ A trap met here: 155h begins with a direction held, and a run of the port must b
 Measured on main 9c5a4303 with the fight fixes of [battle_action_clock_stall.md](battle_action_clock_stall.md) and
 [battle_end_ui_teardown.md](battle_end_ui_teardown.md) sec. 10. One process at low priority on the shared PC: 58 minutes on the
 cartridge's clock and 17 on the port's own, run second.
+
+## The verdicts on legs that begin with a button held, graded again (2026-12-25)
+
+`playthrough_align.py` and `playthrough_triage.py` did not give the port the pad of the frame before the leg
+(`playthrough.py`, `last_key`), so on a leg that begins right after a frame with a button held the port could start a frame
+off. 35 of the route's 223 legs begin so: 53, 54, 87, 101, 102, 110, 112, 115, 124, 127, 136, 139-158, 101b, 155b, 155g, 155h.
+Eight of them had a verdict of one of the two tools in the rows above, and all eight were graded again with the fixed tools,
+then once more with the pad left out, on the same build (main 9c5a4303 with the fight fixes):
+
+| leg | triage | aligned, fixed tool | aligned, pad left out | in the row above |
+|---|---|---|---|---|
+| 54 | GAMEPLAY-SAME | 0 warps | 0 warps | DIFFERENT; 3 warps |
+| 87 | GAMEPLAY-SAME | 0 warps | 0 warps | GAMEPLAY-SAME |
+| 101 | GAMEPLAY-SAME | 1 [f7174-1] | 3 [f222+1 f2575+1 f7174-1] | GAMEPLAY-SAME |
+| 102 | GAMEPLAY-SAME | 1 [f120952-1] | 1, the same | DIFFERENT before its fixes; 3 warps |
+| 115 | GAMEPLAY-SAME | 0 warps | 0 warps | GAMEPLAY-SAME |
+| 124 | GAMEPLAY-SAME | 1 [f27003-1] | 1, the same | GAMEPLAY-SAME |
+| 127 | GAMEPLAY-SAME | 3 [f21021+1 f21658-1 f32041+1] | 12 | GAMEPLAY-DIFFERENT; 6 warps |
+| 136 | GAMEPLAY-SAME | 1 [f3578+1] | 1, the same | GAMEPLAY-SAME |
+
+- **No verdict of timing falls.** All eight are SYNC-ONLY with the end regions same, by either form of the tool. The triage
+  is the same in both forms too, with the port's end at +0.
+- **What the missing pad did** was add warps: nine on 127 and two on 101. The other six legs do not feel it.
+- **The triage of 54 and 127** reads GAMEPLAY-SAME now and DIFFERENT in the rows. The pad is not the reason, since the
+  form without it reads the same: it is what changed in the port and the tools since those rows were written, not traced to
+  one change.
+- **127's first warp, f38+4, is gone** in both forms. The row blames the leg's cut inside a walk; with the pad given, the
+  port needs no warp before f21021, so the cut costs nothing.
+- **What the warps left sit on:** f7174 (101), f27003 (124) and f21021 (127) are the picture's return after a load (`$0119`
+  00 -> 01); f3578 (136), f120952 (102) and f32041 (127) a fight's exit (`$95D5` -> 80); f21658 (127) a fight's first window
+  (`$95D5` -> 02).
+
+This grades the values and the frames, not the pictures.
 
 ## Side quests: Fiona's Forest (2026-12-13)
 
