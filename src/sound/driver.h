@@ -61,6 +61,8 @@ typedef struct SndDrv {
   SndDrvHost host;
   SndClock clk;
   int entry;            // where SndDrvProgram starts
+  int taking;           // port 0 is not a command now: an upload's tokens, the boot ROM's bytes, the post a refused song waits for
+                        //   (the program's own position, not RAM; sound/keep_music.h reads it)
   jmp_buf jb;           // the jumps to the main loop (`MOV SP,#$FF / JMP $0299`) and to the boot ROM (`JMP $FFC0`)
 } SndDrv;
 
@@ -71,5 +73,11 @@ void     SndDrvInit(SndDrv* d, const SndDrvHost* host);   // m, clk and entry ar
 // The program, from d->entry (the IPL at clk.cyc, or the main loop's top at $0299 with the RAM a running driver's).
 // Never returns: run it in a coroutine (sound/coro.h) and let SndClock.boundary give the time back.
 void     SndDrvProgram(SndDrv* d);
+
+// For the mod "the music keeps its voices" (sound/keep_music.h): the voices the effects own ($86), and the effects taken
+// out of a driver that stands at its main loop's top, as if each had ended there.
+uint8_t  SndDrvEffectVoices(const SndDrv* d);
+void     SndDrvDropEffects(SndDrv* d);
+int      SndDrvMeterOn(const SndDrv* d);   // command FF 01: the ports carry the voices' levels, not answers
 
 #endif

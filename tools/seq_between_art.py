@@ -26,6 +26,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import playthrough  # noqa: E402
+
 STAGES = {
     # name: (scene, the state's WRAM, the state, the pad, the last frame, the first frame dumped, options)
     # (the state seeds the VRAM and the sound processor: entry 6's script waits on the song's marker before it calls FF 26)
@@ -45,7 +48,7 @@ def run(exe, stage, out, between, steam):
                 'vsync=0\nsteam_margins=%d\n%s' % (steam, opts))
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_LOCKSTEP='1',
                CT_SETTINGS=ini, CT_SEED_VRAM=vram, CT_AUDIO_SEEDSTATE=vram, CT_WIDESHOTS=os.path.join(out, 'w'), CT_WIDESHOTS_EVERY='1',
-               CT_WIDESHOTS_FROM=str(first), CT_OVERLAY_SHOT='%s@%d:9' % (os.path.join(out, 'end.bmp'), end))
+               CT_WIDESHOTS_FROM=str(first), CT_OVERLAY_SHOT='%s@%d:9' % (os.path.join(out, 'end.bmp'), end), **playthrough.load_fade_env(vram))
     env.pop('CT_SEQBETWEENCHECK', None)
     if between:
         env['CT_SEQBETWEENCHECK'] = str(between)

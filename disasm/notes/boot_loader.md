@@ -316,6 +316,37 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
     → **`JML $C0:0000`**.
 * **cursor settle** `C2/E743`: while `$0D49,X == 0` step and `AND #03` — the cursor **skips empty
   slots**; the step is `DEX`, or `INX INX DEX` (= +1) when `$005A` bit 3 says the press was UP.
+* **A and a direction on one frame** (2026-12-24, MEASURED on the logical oracle, 24 cases). `C2/E984` moves `$54` along the
+  graph first; A then leaves (E638, and E6B4 on New Game +'s question) before the settle, so it takes the next row as it is:
+  * a save, or New Game: that row, with one sound. The picture and the hand stay on the old row while they fade, for C2/E743
+    has not redrawn them and C2/8320 has ended the hand's task.
+  * a save the list has erased: it loads whole (the erase wrote one byte of the signature).
+  * a slot never used: whatever its bytes are, for FF/FAA3 checks nothing. The battery does not change. What follows is C0/0066's,
+    on the `$0100` it left (`FIELD_REBOOT_PEND`): `CPX #01F0 / BMI` and `CPX #01FF / BMI` compare by the sign, and only the low
+    nine bits name the place (C0/092B, C2/274D):
+
+    | `$0100` | goes to |
+    |---|---|
+    | 0000-01EF, 81FF-FFFF | a location, `$0100 & 1FF` |
+    | 01F0-81EF | the overworld, `($0100 & 1FF) - 1F0` |
+    | 81F0-81FE | C0/2E1E: a plain screen of colour 7C00, for good |
+
+  * all 00: location 0, back to the title. All FF (a new battery's own bytes): location 1FF, a room of the ROM's with no one in it,
+    whose BG2 is an empty frame of the menu's; the field runs there, with no party.
+  * all 60 (the technoplaza batteries): C2/274D's index is under 0, so the header it reads (`C6/FD00,X`, eight words) is no
+    world's. The screen is off and so is the NMI (C2/0021). C2/2A71's lists, which no packet has written, are copied over the WRAM
+    and the stack, and C2/2B60's RTS leads nowhere. The port stops there: the screen off, nothing running, on any `$0100` that
+    names none of the eight worlds. NOT the cartridge's: the WRAM, which the port leaves as the slot filled it.
+  * MEASURED on the logical oracle (`tools/load_any_slot.py`, 15 cases, the port with no ROM file): from the list and from New Game +'s
+    question with FF, 00 and 60, and from the list with `$0100` = 03F1, 01F9, 81F0, 81FE, 81FF and FE12. The memory after the pick (the
+    sheets, the bag, the names, the gold, `$7F0000-01FF`) is the cartridge's, but for 60 and 01F9 from the list, where it is not
+    compared; every picture of the place is, from the list. New Game +'s three cases stop before the Battle Mode screen: the memory
+    and the battery alone. The load ends up to two frames later on the port.
+  * L + R + Select + Start: heard in room 1FF, which goes back to the title. Not heard on the plain screen, nor with the screen off.
+    MEASURED, the port the same (`coldResetHold`).
+  * the port (`fieldLoaderPick`) does the same, whatever the slot holds. Ayla's Attack past level 99 too: C2/924C
+    doubles the level in 8 bits, so the word of `CC/2D69` is level & 7F (menu2_equip_change.md).
+  * on "Erase old save?" the two together answer the row moved to, on both sides.
 * **default row** `C2/E7CF`: `$79 = $30:7FE0` (the last slot saved); if `$0D49|$0D4A|$0D4B == 0`,
   `$79 = 3` = New Game. Then `$54 = $79`.
 * `$0D4C` — the New-Game row's own occupancy byte — is `0xFF` (`E6E4 DEC $0D4C`) except on the
@@ -707,8 +738,8 @@ X runs on across the records exactly as it does in the writer, so record *k* rea
 | 6 | `$00:0290` | `$0011` | `+0x0805` the overworld anchor |
 | 7 | `$7E:2C7C` | `$001E` | `+0x0816` — total `0x0834` = 2100 bytes |
 
-⚠ `FF/FAA3` neither validates (that is `FF/F9C4`, run by the caller — the cursor can only rest on an
-occupied row) nor reboots (that is `C2/8320`).
+⚠ `FF/FAA3` neither validates (the list's hand rests only on an occupied row, C2/E743, but A with a direction leaves
+before it and loads any slot: sec. 5) nor reboots (that is `C2/8320`).
 
 ### 6.1 ⭐ Where the loaded game resumes
 
@@ -955,7 +986,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
     node1  slot 1     X 8  Y  85   Up 0  Dn 2  Lf 1  Rt 1
     node2  slot 2     X 8  Y 117   Up 1  Dn 3  Lf 2  Rt 2
     node3  New Game   X 8  Y  21   Up 2  Dn 0  Lf 3  Rt 3
-    (nodes 4/5 are the Yes and No of the erase, (184,87)/(184,103), not ported)
+    (nodes 4/5 are the Yes and No of the erase, (184,87)/(184,103))
   ```
 
   A four-node vertical ring: New Game is the row above slot 0, and Up/Down wrap through it. Left/Right stay put.
