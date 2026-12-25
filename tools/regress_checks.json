@@ -41409,11 +41409,13 @@
         "ow-menu-press: port      +1@1A8 - - - - - - +2@1A0 +1@1A0 - - - - - - +2@198",
         "ow-menu-press: 0 of 16 taps differ",
         "ow-menu-press: held: cartridge +5:05 +181:01 +182:05 port +5:05 +181:01 +182:05",
-        "ow-menu-press: event: cartridge +0:00 +32:01 port +0:00 +32:01"
+        "ow-menu-press: event: cartridge +0:00 +32:01 port +0:00 +32:01",
+        "ow-menu-press: no leader: cartridge 01@A801E000, 0 change(s) port 01@A801E000, 0 change(s)",
+        "ow-menu-press: leader: cartridge 01@A801E000 05@A801F800, 25 change(s) port 01@A801E000 05@A801F800, 25 change(s)"
       ],
       "timeout_s": 600,
       "note_pass": "X on the overworld is the lead's own poll: it opens the menu only with the lead on a cell, never inside a step or an event's walk, and a held X opens it again a frame after the close",
-      "notes": "Issue 425, points 1 and 5. C2/3567 (phase 1 of the table C2:345D) is the only frame the lead reads X on: C2/357F `BIT #0040` -> C2/35F3 `$027C` = 5 -> the idle path C2/35B3. The port took X on any frame of free roam, before the pass: over two steps of 8 frames, 16 of 16 two-frame taps opened the menu, 12 of them with the lead between two cells, where it walked on the spot through both fades; the cartridge opens it on 4. During an event cell's walk (`$0280` = 1, the table's second row, no pad read) the port opened it too (+60:05 and +150:05 on the build before). Now X is one of the arms of owLeadSlotVisit (src/host_world.c), next to Y and Select, and the open (src/field_flow.c fieldMenuOpenInput) follows `$027C` = 5 alone, whoever stored it. The drives: walking left from saves/ow_w0.state; the whirlpool's cell by ow_event_cmp.py's save.",
+      "notes": "Issue 425, points 1 and 5. C2/3567 (phase 1 of the table C2:345D) is the only frame the lead reads X on: C2/357F `BIT #0040` -> C2/35F3 `$027C` = 5 -> the idle path C2/35B3. The port took X on any frame of free roam, before the pass: over two steps of 8 frames, 16 of 16 two-frame taps opened the menu, 12 of them with the lead between two cells, where it walked on the spot through both fades; the cartridge opens it on 4. During an event cell's walk (`$0280` = 1, the table's second row, no pad read) the port opened it too (+60:05 and +150:05 on the build before). Now X is one of the arms of owLeadSlotVisit (src/host_world.c), next to Y and Select, and the open (src/field_flow.c fieldMenuOpenInput) follows `$027C` = 5 alone, whoever stored it. The drives: walking left from saves/ow_w0.state; the whirlpool's cell by ow_event_cmp.py's save. The last two lines: the save with no one in the first place ($2980 bit 7). C2/3404 returns at once, so the party neither walks nor opens the menu; the port did both. The leader back in place is the control.",
       "mutations": [
         {
           "file": "src/host_world.c",
@@ -41432,6 +41434,12 @@
           "find": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 && !fm->owMainBusy)             // C2/23DB, once a post's JSL is back",
           "replace": "        ? (fm->s7[MR_WORLD_LOOP_STATE] == 5 || (fm->s7[MR_WORLD_LOOP_STATE] == 1 && xHeld && (fm->s7[MR_WORLD_LOOP_STATE] = 5)))   /* MUT: the host's own poll */",
           "why": "the poll as it was, before the pass and on any frame: it opens inside a step and inside the event"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "    if (cls == 0x3404 && (ram[BR_PARTY_CHAR_ID] & 0x80)) {",
+          "replace": "    if (0) {   /* MUT */",
+          "why": "the lead's visit with no one in the first place, which C2/3404-340B skips: the party walks and the menu opens"
         }
       ]
     },
