@@ -803,7 +803,7 @@ void fieldMenuInput(FieldMain* fm) {
                                fm->s7[0x0071] = (uint8_t)(fm->s7[MR_TECH_MEMBER_ROW] + fm->s7[MR_TECH_MEMBER_SCROLL]);   // C2/B982 $54 = $0419 + 0B
                                fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[0x0071]];
                                fm->menuStat0412 = fm->menuStatDimSlot = fm->s7[MR_TECH_MEMBER_ROW];
-                               fm->s7[0x0D78] = 0xFF; fm->menuTechFresh = 1;   // C2/B98F STA $0D78; no list until the
+                               fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; fm->menuTechFresh = 1;   // C2/B98F STA $0D78; no list until the
                                g_strN = 0; g_strRun = 0; }             //   next frame's C2/BC6F ($84 = FF)
         if (fm->menuScreen == 1) {
           menuEquipWindow(fm);
@@ -1011,12 +1011,12 @@ void fieldMenuInput(FieldMain* fm) {
       CtMenuConfigItem(&ch, nameId, cn, sizeof cn, cv2, sizeof cv2);
       if (g_cfgPhase == 1) {
         if (g_cfgNameN < (int)strlen(cn)) g_cfgNameN++;
-        else { g_cfgPhase = 2; fm->s7[0x0D78] = (uint8_t)CtMenuConfigBarVal(&ch, nameId); g_cfgValN = 1; }   // 2FA0E
+        else { g_cfgPhase = 2; fm->s7[MR_DESC_DRAWN_VALUE_ID] = (uint8_t)CtMenuConfigBarVal(&ch, nameId); g_cfgValN = 1; }   // 2FA0E
       } else {
         // The value run types the id it latched at its start (C2/FA08 `LDA $0DCF / STA $020C / STA $0D78`), not
         // this frame's value: the old string goes on to its terminator and C2/F988's `LDA $00C0 / BNE` lets the
         // restart in on the pass after. menu2_config_toggles.md.
-        CtMenuConfigBarStr(fm->s7[0x0D78], cv2, sizeof cv2);
+        CtMenuConfigBarStr(fm->s7[MR_DESC_DRAWN_VALUE_ID], cv2, sizeof cv2);
         if (g_cfgValN < (int)strlen(cv2)) g_cfgValN++;
         else g_cfgPhase = 0;
       }
@@ -1085,7 +1085,7 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
       if (fm->menuOpt != optWas) mbTabStart(fm->s7, fm->menuOpt);   // C2/9A70 JSR C2/9B54, to the builder's first yield
       if (fm->menuOpt != optWas) { fm->menuOptShown = optWas; fm->menuRibbonWait = (fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2;
                                if (fm->menuOpt == 4) fm->menuWinDim = fm->menuWinColour;   // C2/CA27, before its yields
-                               if (fm->menuOpt == 1) fm->s7[MR_DESC_DRAWN_ID] = fm->s7[0x0D78] = 0xFF; }   // C2/AD5B STA $0D77 (16-bit)
+                               if (fm->menuOpt == 1) fm->s7[MR_DESC_DRAWN_ID] = fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; }   // C2/AD5B STA $0D77 (16-bit)
       else menuSfxSilent("ribbon-tab-nomove");
     }
     if (aNew) {                        // A / confirm (C2/9A77-9A81): $0067 := opt+1, $68 := 0,
@@ -1124,8 +1124,8 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
         int valId = CtMenuConfigBarVal(&ch, nameId);
         if (nameId != fm->s7[MR_DESC_DRAWN_ID]) {                  // 2F967 CMP $0D77 / BEQ: a new name -- name, then value
           fm->s7[MR_DESC_DRAWN_ID] = (uint8_t)nameId; g_cfgPhase = 1; g_cfgNameN = 0; g_cfgValN = 0;
-        } else if (!g_cfgPhase && valId != fm->s7[0x0D78]) {   // 2F988 ($00C0 idle) / 2F990 CMP $0D78: the value
-          g_cfgPhase = 2; g_cfgValN = 0; fm->s7[0x0D78] = (uint8_t)valId;   //   alone, cleared and typed again
+        } else if (!g_cfgPhase && valId != fm->s7[MR_DESC_DRAWN_VALUE_ID]) {   // 2F988 ($00C0 idle) / 2F990 CMP $0D78: the value
+          g_cfgPhase = 2; g_cfgValN = 0; fm->s7[MR_DESC_DRAWN_VALUE_ID] = (uint8_t)valId;   //   alone, cleared and typed again
         }
       }
       if (cfgBack) {
@@ -1827,7 +1827,7 @@ void fieldMenuEquipCharSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, in
   menuTechRefused: ;
   if (fm->menuScreen == 3) {
     fm->menuTechFresh = 0;                           // substate 1 (C2/B365) then 2: the list is C2/BC6F's now
-    if (eqGo && fm->menuStatSub == 1) fm->s7[0x0D78]--;  // C2/B39C DEC $0D78: the tech line redraws in the list
+    if (eqGo && fm->menuStatSub == 1) fm->s7[MR_DESC_DRAWN_VALUE_ID]--;  // C2/B39C DEC $0D78: the tech line redraws in the list
     else if (!eqGo && !bNew)     // C2/B520 -> C2/B55B JSR C2/BE16: the tab name, ten
       menuStrF2F3(fm->s7, 0x76 + fm->menuTechTab, 1, 96, 10);   //   characters a step at x 96
   }
@@ -1966,7 +1966,7 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
       if (fm->menuItemLabel == 0) {                     // A on Use/Move (C2/AA6C): the list, at the SAVED row
         fm->s7[MR_SCROLLBAR_HIDE] = 0;                             //   STZ $0D9A (the scrollbar back)
         fm->menuItemRow = fm->s7[MR_ITEM_LIST_ROW];                   //   LDA $0415 / STA $54
-        fm->s7[0x0D78] = 0xFF;                          //   LDA #FF / STA $0D78 (the line redrawn next frame)
+        fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF;                          //   LDA #FF / STA $0D78 (the line redrawn next frame)
         fm->menuItemLabel = -1; fm->menuItemSub = 2;        //   $68 := 2
       } else {                                      // A on Organize (C2/AA7E): $68 := 4, C2/AB4A from the
         fm->menuItemSub = 4; fm->menuItemOrg = 1;           //   next frame (above). The sort itself is silent:
@@ -2018,7 +2018,7 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
         menuSfxSilent("item-pick-cancel");
       } else {                                      // LIST B (C2/AAAD): up to the Use/Move label
         menuSfx(fm->s7, 0x00, "item-b-to-labels");      //   JSR C2/EAC2
-        fm->s7[0x0D78]--;                               //   C2/AAB0 DEC $0D78 (forces the next line)
+        fm->s7[MR_DESC_DRAWN_VALUE_ID]--;                               //   C2/AAB0 DEC $0D78 (forces the next line)
         fm->menuItemLabel = 0; fm->menuItemSub = 1;         //   $68 := 1, $54 := 0A
         fm->s7[MR_SCROLLBAR_HIDE]--;                               //   C2/AAB7 DEC $0D9A: the scrollbar off
         menuStrF2F3(fm->s7, 0, 0, 24, 1);                        //   C2/AAC3 LDA #00 / JMP C2/F2F3: the line blank
