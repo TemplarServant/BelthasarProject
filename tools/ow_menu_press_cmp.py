@@ -23,6 +23,13 @@ the whirlpool's cell.
 
     ow-menu-press: held: cartridge <...> port <...>
     ow-menu-press: event: cartridge <...> port <...>
+
+And that save with no one in the party's first place ($2980 bit 7), Down held for 20 frames and then X for two, `$027C` and
+the lead's place (`$0283`, `$0285`) first and last, and how often they change: C2/3404 returns at once, so nothing is walked and no menu opens. The
+same drive with the leader there, beside it:
+
+    ow-menu-press: no leader: cartridge <...> port <...>
+    ow-menu-press: leader: cartridge <...> port <...>
 """
 import concurrent.futures as cf
 import os
@@ -121,6 +128,33 @@ def event():
     return changes(c2, co, None)[0], changes(p2, po, None)[0]
 
 
+def party(lead):
+    """The save's world loaded with `lead` in the first place: Down, then X, on both sides."""
+    p = os.path.join(OUT, 'lead%02X.srm' % lead)
+    s = bytearray(open(os.path.join(EV.JK, 'srm', 'ch04.srm'), 'rb').read())
+    s[0x580] = lead
+    c = EV.V.slot_sum(bytes(s), 0)
+    s[0x1FF0:0x1FF2] = bytes([c & 0xFF, c >> 8])
+    open(p, 'wb').write(s)
+    boot = os.path.join(OUT, 'lead%02X.state' % lead)
+    subprocess.run([os.path.join(ROOT, 'build', 'ct.exe'), '--fb', os.path.join(OUT, 'lead%02X.raw' % lead), '--frames', '133'],
+                   cwd=ROOT, env=dict(os.environ, CT_ORACLE_LOGICAL='1', CT_ORACLE_SRAM=p, PEEK_SAVE=boot), capture_output=True)
+    c = ct(boot, '7E027C:1,7E0283:4', EV.DRIVE_O % 200 + ',20:20,0:40,200:2,0:60', 740, CT_ORACLE_SRAM=p)
+    b = belthasar(['--boot'], '027C:1,0283:4', EV.DRIVE_P % 200 + ',H20:20,n:40,H200:2,n:60', 640, 'lead%02X' % lead, CT_SRAM=p)
+
+    def seen(lines, pat, t0):                                    # (a row is printed when a cell changes: the last one before
+        out = []                                                 #  t0 is what stands there)
+        for m in filter(None, map(pat.match, lines)):
+            v = '%s@%s' % (m.group(2), m.group(3))
+            if int(m.group(1)) < t0:
+                out = [v]
+            elif not out or out[-1] != v:
+                out.append(v)
+        return ' '.join(out[:1] + out[-1:] * (len(out) > 1)) + ', %d change(s)' % (len(out) - 1)
+    return (seen(c, re.compile(r'\s+f(\d+)\s+7E027C=(..)\*?\s+7E0283=(\w{8})'), 610),
+            seen(b, re.compile(r'fmemmon f(\d+) .*?027C=(..).*?0283=(\w{8})'), 510))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     with cf.ThreadPoolExecutor(4) as ex:
@@ -129,7 +163,8 @@ def main():
     print('ow-menu-press: port      ' + ' '.join(p))
     print('ow-menu-press: %d of %d taps differ' % (sum(1 for a, b in zip(c, p) if a != b), len(c)))
     with cf.ThreadPoolExecutor(2) as ex:
-        for name, r in [(n, ex.submit(f)) for n, f in (('held', held), ('event', event))]:
+        for name, r in [(n, ex.submit(f)) for n, f in (('held', held), ('event', event),
+                                                         ('no leader', lambda: party(0x80)), ('leader', lambda: party(0)))]:
             print('ow-menu-press: %s: cartridge %s port %s' % ((name,) + r.result()))
 
 

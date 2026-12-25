@@ -49,6 +49,23 @@ typedef struct CtMapLayers {
 // The layers of the scene's last bake (borrowed, until its next one); 0 = none.
 int CtFieldSceneMapLayers(void* scene, CtMapLayers* out);
 
+// What a picture made from a layer was made of, so the next one draws only the cells that look different now: most of a room's
+// animation is a few colours or characters, many of them on no cell of the map.
+enum { CT_CELL_CHARS = CT_CELL_CHAR(~0u) + 1 };   // the characters a cell can name: BG3 has room for all of them
+typedef struct CtMapSeen {
+  uint32_t* grid; int gw, gh;
+  uint8_t chr[CT_CELL_CHARS * 64], pal[128][3];
+  uint16_t used[CT_CELL_CHARS]; // the colour numbers each character has (a bit each)
+  uint8_t stale[CT_CELL_CHARS];           // ...and whether it has changed
+  uint16_t tint[128];           // from each palette entry, which of the 16 have changed
+} CtMapSeen;
+// Layer L as it is now against `s`, which takes it: 0 it looks the same, 1 the cells CtMapSeenStale says do not, 2 draw it all.
+int CtMapSeenLook(CtMapSeen* s, const CtMapLayers* m, int L);
+int CtMapSeenSame(const CtMapSeen* s, const CtMapLayers* m, int L);
+static inline int CtMapSeenStale(const CtMapSeen* s, uint32_t cell) {
+  return (cell & CT_CELL_ON) && (s->stale[CT_CELL_CHAR(cell)] || (s->used[CT_CELL_CHAR(cell)] & s->tint[CT_CELL_BASE(cell)]));
+}
+
 // The id of layer L's cell (tile_ids.h); CT_TILE_NONE for one of the sprites' characters, and for any cell of a layer whose
 // characters are no longer the location's (vramOff: the caption's font).
 static inline int32_t CtMapCellId(const CtMapLayers* m, int L, uint32_t cell) {
@@ -120,12 +137,20 @@ typedef struct CtMapCanvas {
   int W, H;
   uint8_t* rgb; uint8_t* pre; uint8_t* sub;     // the picture; the main screen before the math; the sub screen
   uint8_t* cov; uint8_t* subCov; uint8_t* mainLvl; uint8_t* subLvl; uint8_t* prio; uint8_t* mot;
-  uint8_t* done;                                // a block each
+  uint8_t* done;                                // a block each (2: composed after the scene moved on from its bake)
 } CtMapCanvas;
 int CtMapCanvasBake(void* scene);               // the scene as it stands is the map from here on (1 = it is; no pixel yet)
 const CtMapCanvas* CtMapCanvasOf(void* scene);  // the canvas of that scene's last bake, or NULL
 void CtMapCanvasNeed(int x, int y, int w, int h);   // canvas pixels (x, y) to (x + w, y + h), wrapped, are about to be read
 void CtMapCanvasNeedAll(void);
+void CtMapCanvasBlock(int block, const CtMapRow* to);   // that block composed into other planes of the canvas's size
+extern long gMapBlocks[2], gMapCells[2];         // since the start: kept over a bake, composed again -- blocks, layers' cells
+
+// CT_MAPVERIFY (map_verify.c): what the bakes kept against the whole drawn from nothing, and that no pass writes on it.
+void CtMapVerifyStart(void);                           // the game starts: the layers' pictures are looked at each time they are made
+extern void (*gMapLayersMade)(void* scene, const CtSceneLayers* o);   // (scene.c calls it; NULL: nobody looks)
+void CtMapVerify(void* scene, int frameNo, int loc);   // the frame's map is ready
+void CtMapVerifyBake(void);                            // ...and a bake is about to change it, or its scene to close
 void CtMapCanvasForget(void);                   // the scene is about to close: its cells are gone
 
 // scene.c's own part of a bake, and what a sprite on the sub screen takes (CtFieldSceneMainScreen's decision).

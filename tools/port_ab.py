@@ -77,7 +77,7 @@ def compare_uploaded(dirs, scale, last, procs):
     one = len(set(a) ^ set(b))
     for n, d in zip('AB', dirs):                             # (what a side says of its own drawing: a pass over nothing shows)
         for l in open(os.path.join(d, 'run.log'), errors='replace'):
-            if l.startswith(('hdart:', 'artmap:')):
+            if l.startswith(('hdart:', 'artmap:', 'fightfx:')):
                 print(n, l.rstrip())
     print('port-ab: %d uploaded pictures (%s), %d on one side only, %d differ%s'
           % (len(both), ', '.join(sorted({a[f][0] for f in both})) or 'none', one, len(differ),

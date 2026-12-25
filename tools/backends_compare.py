@@ -5,7 +5,7 @@ r"""The three video backends (SDL_Renderer, OpenGL 3.3, Vulkan) against each oth
 
 Not a suite check: it needs a real video driver (the suite runs headless). For each backend and filter it runs
 Belthasar with a settings file (CT_SETTINGS) choosing that backend, window x3, fit, square pixels, and CT_OVERLAY_SHOT
-(the overlay's Sync tab at f40; the window, hidden, saved as a BMP), then compares the pictures:
+(the overlay's SNES limits tab at f40; the window, hidden, saved as a BMP), then compares the pictures:
 
     backends: nearest sdl vs opengl 768x672 -> 0 pixels differ (max 0)        (expected: identical)
     backends: linear  sdl vs opengl 768x672 -> N pixels differ (max 2)         (GL's interpolation rounds differently)

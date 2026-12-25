@@ -51,18 +51,19 @@ def from_leg(name, frames, after):
     state = P.start_of(legs, i)
     w = P.wram_of(state)
     walk = P.walkscript(P.argpad(first(legs[i]['pad'], frames)), P.last_key(legs, i)) + after
-    return w, (w[0x100] | w[0x101] << 8) & 0x1FF, walk, {'CT_AUDIO_LOCKSTEP': '1', 'CT_AUDIO_SEEDSTATE': state}
+    return w, (w[0x100] | w[0x101] << 8) & 0x1FF, walk, dict(P.load_fade_env(state), CT_AUDIO_LOCKSTEP='1', CT_AUDIO_SEEDSTATE=state)
 
 
 def from_check(name):
     with open(os.path.join(R.ROOT, 'tools', 'regress_checks.json'), encoding='utf-8') as fh:
         c = next(c for c in json.load(fh)['checks'] if c['name'] == name)
     a = c['argv']
-    with open(os.path.join(R.ROOT, a[a.index('--loadwram') + 1]), 'rb') as fh:
+    seed = os.path.join(R.ROOT, a[a.index('--loadwram') + 1])
+    with open(seed, 'rb') as fh:
         d = fh.read()
     if not d.startswith(HEAD):
         sys.exit('stages-no-rom: %s is not a WRAM image' % a[a.index('--loadwram') + 1])
-    return d[len(HEAD):len(HEAD) + 0x20000], int(a[a.index('--scene') + 1]), a[a.index('--walkscript') + 1], c['env']
+    return d[len(HEAD):len(HEAD) + 0x20000], int(a[a.index('--scene') + 1]), a[a.index('--walkscript') + 1], dict(P.load_fade_env(seed), **c['env'])
 
 
 def run(op):
