@@ -464,6 +464,26 @@ that began it never reaches C0/00C7, so FD/C2C1 does not flip `$0153` and the fi
 frame of the fade (leg 54: `$051D` BD -> CC over f30829-f30843, `$0153` = 01 throughout). ct_vm.c CtSceneTick ends after the
 runner on that tick (FD/FFF7 only). Check: `leg-window-op-ff-fade-keeps-the-table-set-vs-cartridge`.
 
+## A gate op that finds the screen black opens on its own frame (2026-12-24)
+
+C0/3FBB `LDA $19 / 3FBD BEQ ->3FD3`: with `$0119` = 00 there is no fade to run, and the quiesce and the `JML $FD:FFxx` are in the
+op's own visit (`--hookpc 3FD3` on 052's `FF 81`: f7, the frame of its C0/00BF). The port took the request up at the head of the
+next iteration, one play-clock tick (`$0400`) later: C0/0C70 seeded `$01F8` one high at the next load, and op F4's shake (C0/91F8,
+`$0400` bits 0-2) came out a frame out of phase. field.c takes it up after CtSceneTick (`fieldGateWarpRequest`).
+The Telepod's `FF 80` driven by TB_AUTOADV finds the screen black too: its warp, the reboot and the arrival come one frame earlier than the
+checks recorded (f2516 for f2517), and every picture is the same one -- the warp's 880 frames and the arrival's 300 still equal the
+cartridge's, and the arrival's frame has the hash it had, a frame before. Only the frame numbers of those checks changed.
+
+That one frame is the cartridge's, measured from one WRAM (scene8_gate_c2200, the DD on f98; `--hookpc 3FAF` and `3FD3`, logical frames; the port's
+`gatewarp: the native program takes over`):
+
+| `$0119` at the op | cartridge: op / jump | port before | port |
+|---|---|---|---|
+| 0F, its own fade | f102 / f117 | f117 | f117 |
+| 00 (`PEEK_POKE=7E0119=00`, `CT_POKEWRAM=0119=00`) | f102 / f102 | f103 | f102 |
+
+Check: `field-gate-op-on-a-black-screen-jumps-in-its-visit-vs-cartridge`.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 * **The native warp's hand-over (`src/field.c`).** The warp runs native (src/seq_gwarp.c, gate_warp_fd_family.md sec.

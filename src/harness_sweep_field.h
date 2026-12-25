@@ -17,6 +17,7 @@ int runSweepDoorList(const char* romPath);
 int runSweepAct(const char* romPath);
 int runSweepOps(const char* romPath);
 int runSweepBits(const char* romPath, const char* datPath);
+int runSweepScripts(const char* romPath, const char* datPath, const char* dir);
 int runSweepAcfd(const char* romPath);
 int runSweepAba2(const char* romPath);
 int runSweepVram(const char* romPath);

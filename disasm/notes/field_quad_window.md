@@ -134,6 +134,30 @@ half to apply) lets `fieldColWindowApply` run over the map's pixels with no wind
 sub pixel is left alone. The frames-between drawer falls back to reprojection on such frames. Check:
 `field-picture-fixed-colour-over-the-map-vs-cartridge`.
 
+## The window as an intent (2026-12-24)
+
+The frame says what the quad is beside the lines it is drawn from (src/frame.h `CtFrameQuad`, docs/DECOUPLING_PLAN.md P3), as the
+circle's and the curtain's (field_iris_window.md sec. 12, field_window_wipe.md). Nothing draws from it yet.
+
+* **What it says.** The four corners, `$0360`-`$0367`, in the order C3/0EFA walks the edges, and `$036A`: the line from which the
+  empty lines below start. The corners give that one -- it is the top of the first edge going up (0F96) -- unless all four are on
+  one line. Then no edge goes up, 0F96 does not run, and `$036A` is the quad's before. Scripts do that: of the 144 different FE
+  ops in the location scripts, those of locs 04C, 066-06B, 13F-141, 145, 16B, 16F and 179 begin or end flat.
+* **A flat quad** also comes out one byte early: 0FAA `DEC $50` undoes an `INC $50` that did not happen, so the empty word 01 00
+  is read as the pair (0, 1), a window two pixels wide at the screen's left edge, on every line the two MVNs cover. The lines are
+  the cartridge's (`--sweeppoly`), and the intent gives them. `$0350` is left one lower too: which buffer was built is read before.
+* **What it cannot say.** The bytes C3/0EFA does not write for those corners: with a flat quad, the lines between it and the old
+  `$036A`. `ctFrameQuadRows` finds them by making the lines twice, over 00 and over FF. In the scripts' ops: 4 bytes in all, at the
+  end of two ops of loc 141.
+* **Where it comes from.** C0/2409's own request, kept per buffer with the bytes it left (ct_vm_window.c `gWin1Ask`, one record
+  a buffer for the circle and the quad): not in CtScene, no `.state` holds it. After the wipe, a direct store, a location or a
+  `.state` there are lines and no intent until C0/21E1 builds again.
+* **How channel 5 hands it out** is the circle's too (`CtFrameWin1Table`): the lines, and the text box's band and window.
+* **The proof.** `CT_QUADCHECK=1` compares all 256 lines, every frame the channel runs. MEASURED: the 144 FE ops, each to its end
+  (6,921 frames, 38 of them flat); the lesson of loc 0FE played by its own script (700 frames, 476 with the box open); the 512
+  locations, three quads in each (57,048 frames): 0 lines differ. `.state` files the build before this one wrote inside a quad
+  give the same pictures.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 From `src/field.c` (the colour pass).

@@ -729,9 +729,13 @@ static int owHdmaWordAt(const uint8_t* wram, uint8_t en, uint8_t bbad, int line,
 }
 
 // The overworld's op 4E far call, native (wipe.h CtOwWindowObject) with the ROM the engine loaded.
+CtWipeStory g_owWipeStory;                // its wipe, for the picture (field_state.c owCurtainFill)
 int owWindowCallHook(uint8_t* ram128, uint32_t target) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-  return CtOwWindowObject(rom, rl, ram128, target);
+  CtWipeStoryStands(&g_owWipeStory, ram128);
+  const int r = CtOwWindowObject(rom, rl, ram128, target);
+  if (!r) CtWipeStoryStep(&g_owWipeStory, ram128);
+  return r;
 }
 
 // The direct page as the last pass left it (C2/01D5 runs before C2/051D's pass): the shadows the NMI pushes.

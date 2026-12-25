@@ -13,6 +13,12 @@ int  CtSceneEntry0CHold(const CtScene* sc);      // before the tick: the main lo
 // picture; the live byte when no copy was taken or the pass does not change it.
 void CtSceneHdmaAheadFrame(CtScene* sc);
 int  CtVmHdmaAhead(const uint8_t* w128, int off7f);
+// The circle C3/0077 last built into the buffer window 1's channel (HDMA 5) reads for this picture (ct_vm_window.c):
+// 1 and its parameters -- centre, radius, the argument in A --, or 0 when the buffer is not as that build left it.
+int  CtVmCircleAsked(const uint8_t* w128, int* cx, int* cy, int* r, int* arg);
+// The same of the quad C3/0EFA built: 1, its corners (x, y four times) and $036A as it left it.
+int  CtVmQuadAsked(const uint8_t* w128, int* x, int* y, int* foot);
+extern struct CtWipeStory g_fieldWipeStory;   // the field's wipe as it was stepped (wipe.h; ct_vm_window.c)
 const uint8_t* CtVmHdmaAheadBank(const uint8_t* w128);   // the whole bank $7F so (its +0 is $7F:0000)
 int   CtFieldSceneSetBg2Lines(void* h, const int16_t* hofs, const int16_t* vofs, int narrow);   // BG2's scroll, a pair a line (HDMA channel 2); NULL = one scroll
 
@@ -96,6 +102,10 @@ enum {
   FV_HEADING_TARGET_Y         = 0x01F3,   // the Y of the point the heading builder C0/ABA2 measures to (`LDA $F3 / SEC / SBC $F1`, C0/ABA4): a target object's tile Y $1881,X (C0/5235, 52E0, 5378, 544C, 55B6) or the script's (C0/4D31); the adjacency tests compare against it (C0/5245-5250). (The tile streamers C0/80DD / 8560 / 8686 reuse DP $F3 -- not in these sources.)
   FV_CHEST_SFX_ID             = 0x01FB,   // the chest's sound id: C0/1BA7 `LDA $FB` -> $1E01 with command 19 (its one caller the chest arm C0/16EB); 65 from the load's init (C0/0C54-0C56)
   FV_DOOR_SFX_ID              = 0x01FC,   // the door's sound id: C0/1B90 `LDA $FC` -> $1E01 with command 19 (the five door handlers C0/0D92, 0E8F, 1040, 1212, 149D); 53 from the load's init (C0/0C50-0C52)
+  FV_QUAD_LINES_PTR           = 0x0350,   // C3/0EFA's line buffer, a long pointer ($0350-$0352): C0/2487 stores $17C8 / $1AC8 and 7F
+  FV_QUAD_CORNERS             = 0x0360,   // [2 * corner] C3/0EFA's four corners, x then y: C0/244B-2480 stores the channels' high bytes
+  FV_QUAD_FOOT                = 0x036A,   // the line C3/0EFA's empty ones below start on (word): the top of the first edge going up (C3/0F98 STA $6A)
+  FV_WIPE_EDGE                = 0x013C,   // the window wipe's edge that moves: bit 0 set the window's right one, clear its left one (disasm/notes/field_window_wipe.md)
   FV_WIPE_MODE                = 0x0350,   // the window wipe's mode, 0 = no wipe running: op FF 92 / 94 store 1, FF 93 / 95 store 2 (C0/409A, after `LDA $0350 / BEQ` C0/4091 finds none running); C0/22D8 `LDA $0350 / BEQ` runs C3/01E4 on it each frame, whose 32nd call clears it (C3/023F); the op completes when it reads 0 (C0/4068)
   FV_WIPE_STEP                = 0x0351,   // the window wipe's step counter 0..1F: C0/4095 STZ $0351 at the arm, C3/01E4 `INC $51` a call (D = $0300, C3/0237) and clears it with the mode at 20; its bit 0 picks the table of the pair the step writes ($7F:17C8 odd / $18A8 even)
   FV_WIPE_TABLE_PTR           = 0x0352,   // the long pointer to the wipe's HDMA table pair, $7F:17C8: C0/40A0 `LDX #17C8 / STX $0352`, C0/40A5 `LDA #7F / STA $0354`; C3/01E4 writes its working table at [$54:$52 + $1C0] and the steps at $52 / $52 + $E0

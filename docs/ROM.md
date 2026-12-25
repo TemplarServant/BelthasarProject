@@ -231,6 +231,27 @@ Each is served in place of the ROM's bytes (src/lz.h `ct_lz_use_assets`, src/rom
 the container holds it; `CT_LZ_FROM_ROM` / `CT_TABLES_FROM_ROM` / `CT_AUDIO_FROM_ROM` keep the ROM as the reference.
 The census after these: 0 of 1024 pages -- the whole attract reads nothing from the ROM (it was 406; 183 before the overworld, 130 before the battle). Over the quick suite and the full tier's battle, menu and overworld checks, `CT_ROMVIEW_MISSLOG` + `tools/rom_census.py --viewmiss` (the reads past the tables, by caller) and `CT_LZ_MISSLOG` + `--lzmiss` (the LZ streams taken from a ROM image) find only debug modes that load a ROM file of their own (`--passcost`, the cost probes). CT_ROM_MEMPATCH (a measuring tool's in-memory instrumentation of the image) reaches the tables too (CtRomViewPatch). Package H, the gate: Belthasar runs with NO dump. When no ROM is found and the container is a ROM-free one (src/assets.c CtAssetsRomFree: it holds CT_ASSET_TABLE entries), the engine takes an EMPTY image (src/battle.c CtBattleUseEmptyRom: zeros, never read, guarded by CT_ROM_CENSUS) and reads everything from ct_assets.dat. `python tools/rom_free_gate.py` (the check rom-free-no-dump-gate) runs the whole attract with CT_NO_ROM=1 and with the dump: the pictures and the sound are identical and no page of the empty image is read. The launcher and the Android app start on a ROM-free ct_assets.dat alone; the dump is the setup's input only (tools/setup.py, the ROM screen), as in Ship of Harkinian. The ROM stays the oracle's and the tools' input (ct.exe, tools/romdis.py).
 
+### What sees a table the container lacks
+
+With the ROM beside the port a missing table is read from it and nothing shows; a player has no ROM and reads 0. Op D5 (the
+Masamune, the Blackbird) was wrong that way from 0.25.0 to 0.37.0, and op 66 (the story flags) in 0.36.0 and 0.37.0. Four checks look for the next one:
+
+- `field-script-instructions-with-no-dump` (quick): each distinct instruction of the 512 rooms' scripts, with the dump and with
+  `ct_assets.dat` alone, the whole WRAM compared.
+- `rooms-open-with-no-dump` (full): each of the 512 locations opened with no ROM, the overworld's maps from a save.
+- `sequence-stages-open-with-no-dump` (full): the sequence stages played from their scene with no ROM.
+- `tools/playthrough.py cmp`: a leg in which the port reads a page no table covers, or a packed stream the container lacks, is
+  DIFFERENT, whatever it shows.
+
+The first runs the script ops through `CtFieldRunnerOne`. The frame loop runs these ones itself:
+
+| Op | What it does | What covers it with no ROM |
+|---|---|---|
+| `DC`, `DF`, `E1` | writes the destination, then the location load | `rooms-open-with-no-dump` |
+| `E8`, `EA`, `EB`, `EC` | writes the sound mailbox (`CtVmSoundFamily` takes no ROM image) | the songs and effects: `snd-assets-data-identical` |
+| `FF` below `90` | a sequence stage or the gate warp | `07 09 23 24 26 2A 2D 2F`: `sequence-stages-open-with-no-dump`; `02 60 61 63`, the attract's: `rom-free-no-dump-gate`; `83`: `seq-gwarp-83-with-no-dump-vs-oracle`; `00 2B 2E 80 81 82`: the route's legs |
+| `FF 96` | the cold reboot after Magus's fight is lost | `field-op-ff96-reboot-with-no-dump` |
+
 ## What is never distributed, and why
 
 The game's program, graphics, music, text and data are copyrighted by Square Enix. Anything that contains them, in

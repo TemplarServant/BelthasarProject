@@ -33,6 +33,7 @@ void mtSnapshot(CtScene* vm, double px, double py, int pz, int pfac, MtSnap* o);
 void fieldLoaderHost(CtMenuHost* o);
 int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line, int* l, int* r);
 void fieldWipeFill(CtFrameWindows* fw, const uint8_t* wram, const CtFramePalette* pal);
+void owCurtainFill(CtFrameWindows* fw, const uint8_t* wram, const CtFrameLines* fl);   // the overworld's curtain, as an intent
 void fieldWipeDraw(const CtFrameWindows* fw, uint8_t* fb);
 int wideWipeEdge(int e, int w);
 void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc,

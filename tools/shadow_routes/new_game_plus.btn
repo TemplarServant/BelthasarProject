@@ -1,0 +1,12 @@
+# New Game + from a battery with a finished game -- a route for `ct.exe --shadow --btnfile` (docs/SHADOW_PROPOSAL.md).
+# It grades FF/FAED, what the finished game hands on (disasm/notes/new_game_plus.md), on the call C2/E6D8 makes.
+# Save: saves/public/zophar/chrono-3.srm (three saves, the flag $30:7FE2 set), given to the oracle as CT_ORACLE_SRAM. The
+# third save has six characters short of HP and MP, so the fill at the end shows.
+# Played under the logical rule (CT_ORACLE_LOGICAL=1). Grammar: --btnscript's `hexbtn:frames` (LakeSnes serial order).
+
+# Power-on, the title, the load screen, which opens on the last save (1).
+0:133,8:2,0:100,8:2,0:100,8:2,0:43
+# Down past saves 2 and 3 to the top row, Right to "New Game +", A: "Start using which data?", the hand on save 1.
+20:2,0:13,20:2,0:13,20:2,0:13,80:2,0:18,100:2,0:28
+# Down to save 3, A.
+20:2,0:13,20:2,0:13,100:2,0:200

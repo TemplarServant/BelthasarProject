@@ -13,6 +13,8 @@ Runs Belthasar with CT_TILECHECK=1 (src/tile_ids_check.c, docs/DEBUG_SURFACE.md)
   unknown   scene 1BF: its tileset animates tiles and has no packet for them
   kept      ...entered from 0AC, by its stairs: the characters are the packet 0AC left at $7F:6000
   caption   scene 057: BG3 is the caption's
+  font      scene 10E: op 29 writes its font over BG3's characters while the map names them, so they are the file's no more;
+  sides-font  ...and in the widescreen's sides
   sides, sides-still, sides-fight  the widescreen's sides and the extra lines (mods), 480 x 270: scene 005; scene 107, whose
             backdrop stands still and goes on past the room's edge; the fight
 Prints per case and layer, and apart for what lies outside the 256 x 224 view, the cells, those that agree, the animated ones, the wrong ones, the cells with no id by reason,
@@ -41,6 +43,7 @@ CASES = [('animated', 5, 500, ['--play', 'w:60;m:60;w:60;b:60;w:200'], None),
          ('unknown', 447, 60, [], None),
          ('kept', 172, 450, ['--at', '120', '740', '--walkscript', '.:30,' + 'a:2,.:18,' * 15 + 'd:400'], None),
          ('caption', 87, 60, [], None),
+         ('font', 0x10E, 100, [], None), ('sides-font', 0x10E, 100, [], None, {}, True),
          ('sides', 5, 100, [], None, {}, True),
          ('sides-still', 263, 60, [], None, {}, True),
          ('sides-fight', 6, 400, FIGHT, GATO, {}, True)]
