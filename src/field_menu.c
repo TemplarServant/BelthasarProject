@@ -324,10 +324,10 @@ void fieldMenuShellFrame(FieldMain* fm) {
   // $0412 $0413 $0415-$041A as they stood at the move; $0414 is not the move's), put back after the draw.
   const int hoverOld = fm->menuScreen == 0 && fm->menuRibbonWait > 0;
   uint8_t hoverNow[9];
-  if (hoverOld) { memcpy(hoverNow, fm->s7 + 0x0412, 9); memcpy(fm->s7 + 0x0412, fm->menuHoverCells, 9); fm->s7[MR_SAVE_SLOT_LAST] = hoverNow[2]; }
+  if (hoverOld) { memcpy(hoverNow, fm->s7 + MR_EQUIP_MEMBER_ROW, 9); memcpy(fm->s7 + MR_EQUIP_MEMBER_ROW, fm->menuHoverCells, 9); fm->s7[MR_SAVE_SLOT_LAST] = hoverNow[2]; }
   fieldMenuDrawBegin(fm, &mh);
   fieldMenuScreenDraw(fm, &mh, hoverOld);
-  if (hoverOld) memcpy(fm->s7 + 0x0412, hoverNow, 9);
+  if (hoverOld) memcpy(fm->s7 + MR_EQUIP_MEMBER_ROW, hoverNow, 9);
   fieldMenuDrawDone(fm, &mh);
   if (fm->menuSaveRowsHold > 0) fm->menuSaveRowsHold--;        // the frames C2/CF37's yields keep the old picture (above)
   if (fm->menuSavePanelHold > 0) fm->menuSavePanelHold--;
@@ -933,7 +933,7 @@ void fieldMenuInput(FieldMain* fm) {
           } else nameSfxSilent("backspace-at-0");      // the BEQ jumps over C2/E30D: a measured silence
         }
         if (stE) {                                     // Start -> C2/E22C JSR C2/E363, the commit, in its order:
-          uint8_t* recs = fm->s7 + 0x2C23;                 //   (1) C2/E369 STZ the character's own record's byte 0,
+          uint8_t* recs = fm->s7 + BR_CHAR_NAME;                 //   (1) C2/E369 STZ the character's own record's byte 0,
           uint8_t st[6] = {0, 0, 0, 0, 0, 0};          //   (2) C2/E390 the trim into $9890 (pre-cleared),
           uint8_t w6[6]; memcpy(w6, fm->nmCt, 6);          //   (3) C2/E3E0 the duplicate check, (4) C2/E37F the MVN
           for (int i = 5; i >= 0; i--) {               // C2/E3B3: trailing blanks go, walking down; a zero is
@@ -1067,7 +1067,7 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
       int optWas = fm->menuOpt;                          // C2/9A2C LDA $54 / CMP $0411 -- the pre-move tab
       fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, (rHeld && !fm->prevRBtn) ? +1 : -1);
       if (fm->menuOpt != optWas) {                       // (the old hover as built, for C2/9B54's yields)
-        memcpy(fm->menuHoverCells, fm->s7 + 0x0412, 9); fm->menuHoverStat0412 = fm->menuStat0412; fm->menuHoverSavePanel = fm->menuSaveHoverPanel;
+        memcpy(fm->menuHoverCells, fm->s7 + MR_EQUIP_MEMBER_ROW, 9); fm->menuHoverStat0412 = fm->menuStat0412; fm->menuHoverSavePanel = fm->menuSaveHoverPanel;
         fm->menuClockKept = 1;                           // C2/9A2F BNE ->9A45: no C2/9A3A
       }
       if (fm->menuOpt != optWas) fm->menuSaveHoverPanel = -1;  // a moved ribbon builds its preview afresh
@@ -1330,7 +1330,7 @@ void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHe
                                                      // $25. C2/A44D-A45A `INC $00C1 / LDA #DF / STA $0D13 /
                                                      // LDA #04 / STA $54 / PLP / JMP C2/EAC2`: the list is
                                                      // live and blips. menu2_equip_change.md.
-                                                     menuStrF2F3(fm->s7, fm->s7[0x0F25], 0, 24, 1);
+                                                     menuStrF2F3(fm->s7, fm->s7[MR_EQUIP_CANDIDATE_ID + 0x25], 0, 24, 1);
                                                      if (g_strRun) g_strWait++;
                                                      menuSfx(fm->s7, 0x00, "equip-list-drawn"); }
   } else if (fm->menuEqListFall > 0) {                 // C2/A64D's yield, then C2/A697's loop: no input read
@@ -1858,7 +1858,7 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
     fm->menuItemSubSeen = fm->menuItemSub;
   }
   if (fm->menuItemOrg == 1) {                           // -- Organize (C2/AB4A), frame 1: C2/AB62 sorts the bag and
-    memcpy(fm->menuItemShowBag, fm->s7 + 0x2400, 0x200);    //   C2/821E yields; the rows on screen stay the old ones
+    memcpy(fm->menuItemShowBag, fm->s7 + BR_INVENTORY_ID, 0x200);    //   C2/821E yields; the rows on screen stay the old ones
     CtMenuItemOrganize(fm->s7);
     fm->menuItemOrg = 2;
   } else if (fm->menuItemOrg == 2) {                    // frame 2: C2/AE43 + FBE3 (the sorted rows), $54 := 0A,
@@ -1991,7 +1991,7 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
         fm->menuItemPicked = absSlot; fm->menuItemSub = 3;  // C2/AAA2 INC $68
         fm->menuItemPinTask = 1;                        // C2/AAA4 -> C2/89E4: slot 6's task from now
       } else if (absSlot != fm->menuItemPicked) {       // PICKED A on a different slot (AAD5): move swap
-        memcpy(fm->menuItemShowBag, fm->s7 + 0x2400, 0x200);  // (the rows on screen are the old ones until
+        memcpy(fm->menuItemShowBag, fm->s7 + BR_INVENTORY_ID, 0x200);  // (the rows on screen are the old ones until
         CtMenuItemSwap(fm->s7, fm->menuItemPicked, absSlot);  //  C2/AE43, the frame after: C2/AAFF's yield)
         fm->menuItemAAFF = 1;
         // The swap body C2/AAE0-AAFE has no sound site: a move makes one sound.
@@ -2011,7 +2011,7 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
       }
     } else if (bNew) {
       if (fm->menuItemPicked >= 0) {
-        memcpy(fm->menuItemShowBag, fm->s7 + 0x2400, 0x200);
+        memcpy(fm->menuItemShowBag, fm->s7 + BR_INVENTORY_ID, 0x200);
         fm->menuItemAAFF = 1;                           // PICKED B (AAFF): the pick ends on the next frame
         // C2/AAD0 BVS ->AAFF branches OVER the C2/AAD5 sound site: cancelling a pick is the
         // screen's one silent input, and B on the LIST (below) does blip.

@@ -237,7 +237,7 @@ static void mShopBox(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long
   int mask = mShopEqMask(rom, romLen, s->curId);
   for (int k = 0; k < s->nRoster; k++) {                                         // 2DDDA LDA $104D,X / BMI
     int c = s->roster[k] & 7;
-    const uint8_t* sh = mem + 0x2600 + c * 0x50;                                 // 2DDDF JSR C2/8816
+    const uint8_t* sh = mem + BR_CHAR_SHEET + c * 0x50;                                 // 2DDDF JSR C2/8816
     s->atkOld[k] = s->atkNew[k] = sh[0x3D];                                      // 2DDE2 LDX $9ACD / STX $9B23
     s->defOld[k] = s->defNew[k] = sh[0x3E];
     s->anim[c] = 0;                                                              // 2DDEE STA $1811,Y
@@ -495,7 +495,7 @@ static void mShopGearHi(CtMenuShop* s) {
 }
 // C2/8820 -> C2/8839: the sheet of $0D5F[$71] into $9A90.
 static void mShopCopyLoad(CtMenuShop* s, const uint8_t* mem) {
-  memcpy(s->copy, mem + 0x2600 + (size_t)(s->roster[s->member] & 7) * 0x50, 0x50);
+  memcpy(s->copy, mem + BR_CHAR_SHEET + (size_t)(s->roster[s->member] & 7) * 0x50, 0x50);
 }
 // C2/A569: eight list rows into the BG3 buffer at $4FC6 + 0x80r (row 7 + 2r, column 3), from $0F00[$0FC8]; a 0 id ends
 // the list (the rest read the same 0). C2/A59A: attr $7E = 20, the name's 10 characters after its icon, or 10 FFs.
@@ -584,7 +584,7 @@ static void mShopEquipOpen2(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, lon
 // ids never), the copy's byte into the sheet and out of the bag (C2/87D5), SFX B5, C2/9137 (the recomputed block into
 // the sheet +03 / +36..+40 and into the copy) and the gear rows (C2/A6F0).
 static void mShopEquipCommit(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long romLen, CtMenuShopOut* o) {
-  uint8_t* sh = mem + 0x2600 + (size_t)(s->roster[s->member] & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(s->roster[s->member] & 7) * 0x50;
   CtMenuInvAdd(mem, sh[s->sheetOff], 1);                                         // 2D79F JSR C2/8791
   sh[s->sheetOff] = s->copy[s->sheetOff];                                        // 2D7A8 STA ($6F),Y
   CtMenuInvRemove(mem, s->copy[s->sheetOff], 1);                                 // 2D7AA JSR C2/87D5

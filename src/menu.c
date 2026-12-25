@@ -385,7 +385,7 @@ int CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out) {
   if (!mem || slot < 0 || slot > 8) return 0;
   int id = mem[BR_PARTY_CHAR_ID + slot];                       // $7E2980-82 active party, $2983-88 the reserve
   if (id & 0x80) return 0;                           // bit7 = empty slot
-  const uint8_t* sh = mem + 0x2600 + (size_t)(id & 7) * 0x50;   // the char sheet
+  const uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(id & 7) * 0x50;   // the char sheet
   out->charId = id & 7;
   out->hp    = sh[3] | (sh[4] << 8);                 // +3 curHP
   out->hpMax = sh[0x3F] | (sh[0x40] << 8);           // +0x3F: the effective max (string 06 prints $9ACF; +5 is
@@ -942,7 +942,7 @@ static void mPowerMealRoll(uint8_t* mem) {
 // max HP / +0x09 max MP); full restores set the pool to its max. A Tab is C2/B200's own loop (CtMenuItemTabApply = C2/B2E0). The caller
 // consumes the count separately (C2/87D5).
 static void mItemApplyOne(uint8_t* mem, ItemFx fx, int charId) {
-  uint8_t* sh = mem + 0x2600 + (size_t)(charId & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50;
   int kind = fx.kind, amt = fx.amt, pool = fx.pool;
   if (kind == ITFX_HP || (kind == ITFX_FULL && (pool & 1))) {          // HP pool
     int cur = sh[3] | (sh[4] << 8), mx = sh[0x3F] | (sh[0x40] << 8);   // +3 curHP, +0x3F eff maxHP
@@ -977,7 +977,7 @@ int CtMenuItemTabMask(const uint8_t* rom, long romLen, const uint8_t* mem, int a
   if (!x || !mem[BR_INVENTORY_COUNT + absSlot]) return 0;
   int pid = mem[BR_PARTY_CHAR_ID + tgtSlot];
   if (pid & 0x80) return 0;
-  const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
+  const uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
   return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x))] < CtRomByte(rom, 0x400000L, (long)(0x3FCF32L + x)) ? 2 : 0;    // C2/B293-B2A3
 }
 // C2/9137 on a sheet whose working copy C2/8820 just re-took: C2/916E's eleven derived bytes to +0x36..+0x40 and its
@@ -997,7 +997,7 @@ void CtMenuItemTabApply(const uint8_t* rom, long romLen, uint8_t* mem, int tgtSl
   if (!rom || romLen < 0x3FCF3AL || !mem || x < 1 || x > 6 || tgtSlot < 0 || tgtSlot > 2) return;
   int pid = mem[BR_PARTY_CHAR_ID + tgtSlot];
   if (pid & 0x80) return;
-  uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
   int o = 0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x));
   int w = (sh[o] | (sh[o + 1] << 8)) + 1;                              // C2/B2FC INC $000B,X (16-bit)
   sh[o] = (uint8_t)(w & 0xFF); sh[o + 1] = (uint8_t)((w >> 8) & 0xFF);
@@ -1039,7 +1039,7 @@ int CtMenuItemApply(uint8_t* mem, int absSlot, int targetSlot, int popAmt[3][2])
     if (!fx.all && m != (targetSlot & 3)) continue;
     int pid = mem[BR_PARTY_CHAR_ID + m];
     if (pid & 0x80) continue;
-    const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
+    const uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
     if (kind == ITFX_HP || (kind == ITFX_FULL && (pool & 1))) {
       popAmt[m][0] = (kind == ITFX_FULL) ? (sh[0x3F] | (sh[0x40] << 8)) : amt;
       if (popAmt[m][0] > 999) popAmt[m][0] = 999;
@@ -1210,7 +1210,7 @@ void CtMenuRecalcDerived(const uint8_t* sheet, uint8_t* out11) {        // C2/91
 // the effective max HP word +0x3F/+0x40 -- and clamp curHP (+0x03) to it.
 void CtMenuEquipWriteBack(uint8_t* mem, int charId) {
   if (!mem) return;
-  uint8_t* sh = mem + 0x2600 + (size_t)(charId & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50;
   uint8_t d[11]; CtMenuRecalcDerived(sh, d);
   for (int i = 0; i < 7; i++) sh[0x36 + i] = d[i];
   sh[0x3D] = d[7]; sh[0x3E] = d[8]; sh[0x3F] = d[9]; sh[0x40] = d[10];
@@ -1252,7 +1252,7 @@ void CtMenuOpenSheets(uint8_t* mem) {
 
 int CtMenuEquipApply(uint8_t* mem, uint8_t* glb, int charId, int gearSlot, int newId) {  // C2/9CC1
   if (!mem || gearSlot < 0 || gearSlot > 3) return 0;
-  uint8_t* sh = mem + 0x2600 + (size_t)(charId & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50;
   int off = ctEqSheetOff[gearSlot];                                     // C2/A4AB
   int old = sh[off];
   CtMenuInvAdd(mem, old, 1);           // C2/9CCE: the "full" return is ignored, as in the ROM
@@ -1310,7 +1310,7 @@ int CtMenuItemTargetMask(const uint8_t* mem, int absSlot, int tgtSlot) {
     if (i < 0 || i > 2) break;
     int pid = mem[BR_PARTY_CHAR_ID + i];
     if (pid & 0x80) continue;                                              // an empty slot restores nothing
-    const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
+    const uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
     int m = 0;
     if (doHp && (sh[3] | (sh[4] << 8)) < (sh[0x3F] | (sh[0x40] << 8))) m = 1;   // C2/B8AC, 16-bit
     m <<= 1;                                                                    // C2/B8B9 ASL
@@ -1348,15 +1348,15 @@ void CtMenuRestoreAmounts(int amtSrc, int nib, unsigned cur, int* out6) {
 static void mRestoreAmountsDp(uint8_t* mem, int amtSrc, int nib, unsigned cur, int* out6) {
   int a6[6]; if (!out6) out6 = a6;
   CtMenuRestoreAmounts(amtSrc, nib, cur, out6);
-  for (int k = 0; k < 6; k++) { mem[0x0022 + 2 * k] = (uint8_t)(out6[k] & 0xFF);
-                                mem[0x0023 + 2 * k] = (uint8_t)((out6[k] >> 8) & 0xFF); }
+  for (int k = 0; k < 6; k++) { mem[MR_RESTORE_AMOUNTS + 2 * k] = (uint8_t)(out6[k] & 0xFF);
+                                mem[MR_RESTORE_AMOUNTS + 1 + 2 * k] = (uint8_t)((out6[k] >> 8) & 0xFF); }
 }
 
 // C2/8E82 (HP) / C2/8EAB (MP), one pool of one character. `full` = $0DC0 bit 6 -> the amount is the max. The two
 // differ in two places: the HP one clamps the shown amount to 999 (`CMP #03E7`) and the MP one does not, and the MP
 // maximum is the sheet's +0x09/+0x0A. Returns what is displayed (before the clamp to the max).
 static int mPoolApply(uint8_t* mem, int charId, int mp, int amount, int full) {
-  uint8_t* sh = mem + 0x2600 + (size_t)(charId & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50;
   int curO = mp ? 7 : 3, maxO = mp ? 9 : 0x3F;
   int cur = sh[curO] | (sh[curO + 1] << 8), mx = sh[maxO] | (sh[maxO + 1] << 8);
   int shown = full ? mx : amount;
@@ -1391,7 +1391,7 @@ int ctTechCastPoseByte(int charId) { return ctTechCastPose[charId & 7]; }
 // every further A buzzes.
 int CtMenuTechTargetMask(const uint8_t* mem, int casterCharId, int techId, int tab, int tgtSlot) {
   if (!mem || techId < 0 || techId >= 0x75) return 0;
-  const uint8_t* csh = mem + 0x2600 + (size_t)(casterCharId & 7) * 0x50;
+  const uint8_t* csh = mem + BR_CHAR_SHEET + (size_t)(casterCharId & 7) * 0x50;
   if (csh[7] < CtMenuTechMp(casterCharId, techId, tab, csh[0x2A])) return 0;   // C2/B839
   int fx = ctTechFx[techId];
   int n = 1, i = tgtSlot;
@@ -1400,7 +1400,7 @@ int CtMenuTechTargetMask(const uint8_t* mem, int casterCharId, int techId, int t
     if (i < 0 || i > 2) break;
     int pid = mem[BR_PARTY_CHAR_ID + i];
     if (pid & 0x80) continue;
-    const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
+    const uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
     int m = 0;
     if ((fx & 0x80) && (sh[3] | (sh[4] << 8)) < (sh[0x3F] | (sh[0x40] << 8))) m = 1;   // C2/B8AC
     m <<= 1;
@@ -1419,7 +1419,7 @@ int CtMenuTechUse(uint8_t* mem, int casterCharId, int techId, int tab, int tgtSl
   if (shown6) for (int i = 0; i < 6; i++) shown6[i] = -1;
   if (!mem || techId < 0 || techId >= 0x75) return 0;
   if (!CtMenuTechFieldUsable(mem, casterCharId, techId)) return 0;     // C2/B401
-  uint8_t* csh = mem + 0x2600 + (size_t)(casterCharId & 7) * 0x50;
+  uint8_t* csh = mem + BR_CHAR_SHEET + (size_t)(casterCharId & 7) * 0x50;
   int cost = CtMenuTechMp(casterCharId, techId, tab, csh[0x2A]);       // C2/B427 -> C2/BC22
   if (csh[7] < cost) return 0;                                         // C2/B42D, an 8-bit compare
   int fx = ctTechFx[techId], nib = ctTechNib[techId];                  // $0DBD / $0DC0
@@ -1440,7 +1440,7 @@ int CtMenuTechUse(uint8_t* mem, int casterCharId, int techId, int tab, int tgtSl
 // caster's live sheet, 8-bit, no borrow.
 void CtMenuTechPay(uint8_t* mem, int casterCharId, int techId, int tab) {
   if (!mem || techId < 0) return;
-  uint8_t* csh = mem + 0x2600 + (size_t)(casterCharId & 7) * 0x50;
+  uint8_t* csh = mem + BR_CHAR_SHEET + (size_t)(casterCharId & 7) * 0x50;
   csh[7] = (uint8_t)((csh[7] - CtMenuTechMp(casterCharId, techId, tab, csh[0x2A])) & 0xFF);
 }
 

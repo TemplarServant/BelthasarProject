@@ -41314,7 +41314,7 @@
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "  for (int k = 0; k < 6; k++) { mem[0x0022 + 2 * k] = (uint8_t)(out6[k] & 0xFF);",
+          "find": "  for (int k = 0; k < 6; k++) { mem[MR_RESTORE_AMOUNTS + 2 * k] = (uint8_t)(out6[k] & 0xFF);",
           "replace": "  for (int k = 0; k < 6; k++) { (void)0;   // MUT: the low bytes not stored",
           "why": "C2/8ECC's `STA $0022,Y` lost: the six amount words of the cast are not on the direct page, $0026-$002D stay the fill's zeroes"
         },
@@ -71688,7 +71688,7 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "                                                     menuStrF2F3(fm->s7, fm->s7[0x0F25], 0, 24, 1);",
+          "find": "                                                     menuStrF2F3(fm->s7, fm->s7[MR_EQUIP_CANDIDATE_ID + 0x25], 0, 24, 1);",
           "replace": "                                                               /* MUT */",
           "why": "no C2/A447 call: the reopened list keeps the old line whole instead of typing it again"
         }
@@ -72032,7 +72032,7 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "if (hoverOld) { memcpy(hoverNow, fm->s7 + 0x0412, 9); memcpy(fm->s7 + 0x0412, fm->menuHoverCells, 9); fm->s7[MR_SAVE_SLOT_LAST] = hoverNow[2]; }",
+          "find": "if (hoverOld) { memcpy(hoverNow, fm->s7 + MR_EQUIP_MEMBER_ROW, 9); memcpy(fm->s7 + MR_EQUIP_MEMBER_ROW, fm->menuHoverCells, 9); fm->s7[MR_SAVE_SLOT_LAST] = hoverNow[2]; }",
           "replace": "if (hoverOld) memcpy(hoverNow, fm->s7 + 0x0412, 9);   /* MUT */",
           "why": "the ribbon move redraws the Item list from row 0 for the two frames the cartridge keeps the scrolled list"
         }

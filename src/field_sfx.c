@@ -47,7 +47,7 @@ int g_fieldSfxPosts = 0;
 void fieldSfxPost(uint8_t* m, uint32_t idAddr, const char* what) {
   if (!m) return;
   m[BR_SOUND_CMD + 1] = m[idAddr];                              // 1B90/1BA7 -> 1B92
-  m[BR_SOUND_CMD + 2] = m[0x0A00 + m[FV_PARTY_LEAD]];                  // 1B95 LDY $97 / 1B97 LDA $0A00,Y / 1B9A
+  m[BR_SOUND_CMD + 2] = m[FV_OBJ_SCREEN_X + m[FV_PARTY_LEAD]];                  // 1B95 LDY $97 / 1B97 LDA $0A00,Y / 1B9A
   m[BR_SOUND_CMD] = 0x19;                                   // 1B9D / 1B9F
   fieldSoundFlush(m);                                 // 1BA2
   g_fieldSfxPosts++;
@@ -163,8 +163,8 @@ int g_cfgPhase = 0, g_cfgNameN = -1, g_cfgValN = -1;
 // build left -- C2/A447 reads one of them (`LDX #0025 / LDA $0F00,X`).
 int menuEqCandidates(uint8_t* m, int gearSlot, int charId, uint8_t* cand, uint8_t* cnt) {
   int n = CtMenuEquipCandidates(m, gearSlot, charId, cand, cnt);
-  for (int k = 0; k < n && k < 0x62; k++) { m[0x0F00 + k] = cand[k]; m[0x0F62 + k] = cnt[k]; }
-  if (n < 0x62) m[0x0F00 + n] = 0;
+  for (int k = 0; k < n && k < 0x62; k++) { m[MR_EQUIP_CANDIDATE_ID + k] = cand[k]; m[MR_EQUIP_CANDIDATE_COUNT + k] = cnt[k]; }
+  if (n < 0x62) m[MR_EQUIP_CANDIDATE_ID + n] = 0;
   return n;
 }
 void menuStrF2F3(uint8_t* m, int id, int kind, int x, int per) {
