@@ -3464,6 +3464,19 @@ CT_POKEWRAM_AT), A mashed. Pins the staged ids, the death palette page's 37 stat
 and, as a PINNED RESIDUAL, the deaths: the port 4 and 8 frames early, the same drift gato_wait's own unstaged fight
 shows under the same mash (`fight native`). Re-pin the deaths only from a fix that moves them toward the cartridge.
 
+### battle-sim-attack-confirmed-as-the-last-enemy-leaves-vs-rule-cartridge, battle-sim-attack-reopened-as-the-last-enemy-leaves-vs-rule-cartridge
+
+A lone Side Kick (43) leaves the fight by its own action (turn op 0A) with Crono's hand on it: off the alive list `$AF02` at
+f897, a target until its action closes at f1058. A at f930 queues the command; B at f930 and Attack again at f960 opens the
+target select once more. Pins the whole monitored WRAM and the menu's bytes at +0. Re-pin only if the cartridge's side
+changed. disasm/notes/battle_end_ui_teardown.md sec. 10.
+
+### battle-action-stalled-by-a-sound-drops-nothing (`python tools/battle_stall.py -j4`)
+
+The port alone: a 17-frame stall of the main thread on sixteen frames of an action (a PC's blow, tech and item, an enemy's
+action). The script's trace is the same line for line, the close 17 frames later. The line counts and the frames move with
+the actions of GATO's fight; "the script whole each time" must stay. disasm/notes/battle_action_clock_stall.md.
+
 ### battle-sim-next-action-on-the-cartridges-pass-vs-rule-cartridge (`python tools/battle_sim.py sweep 8F,02 hp=1 -j2`)
 
 Census family 3 (disasm/notes/battle_queue_death.md, addendum 2026-10-16): the next action opens on the cartridge's own
