@@ -265,7 +265,7 @@ static void battleShakeFrame(CtBattleHost* h) {
 // `$2C74..$2C7A` after the fill in the same NMI, so the picture takes the layers' places from these.
 uint8_t gArenaFillWords[12];
 const uint8_t* gArenaFillMem;
-// The HDMA the picture has (btFxRead): 0 the fight's program; in the exit tail, 1 the FIELD's channels -- an NMI whose
+// The HDMA the picture has (CtBattleLinesFill): 0 the fight's program; in the exit tail, 1 the FIELD's channels -- an NMI whose
 // D1/F4E6 `STA $420C` found DB = 0 --, 2 none (DB = $7E: CD/0428's poll). With none the registers hold what the last line
 // left, but for what D1/F4C0 stores itself with long addresses: INIDISP (D1/F4ED, `$45`) and the six scrolls (F4F8-F545).
 int gBattleTailHdma;
@@ -838,7 +838,8 @@ void battlePresetKeepOld(CtBattleHost* h) {
 void CtBattlePictureTables(CtBattleHost* h, int begin) {
   if (!h || !h->mem || gPresetOldH != h) return;
   if (begin) {
-    if (gPresetSwapped || gPresetOldF != h->frames) return;
+    // (in the exit tail the fight's frames stand still, and the picture's tables are the field's)
+    if (gPresetSwapped || gPresetOldF != h->frames || gBattleTailHdma) return;
     gPresetSwapN = 1 + gBattleFxCutN;
     for (int k = 0; k < gPresetSwapN; k++) {                       // the page, then each line cut's copy of it
       uint8_t* m = k ? gBattleLineCutRam[k - 1] : h->mem;
@@ -861,42 +862,10 @@ void CtBattlePictureTables(CtBattleHost* h, int begin) {
 // stands. The compose leaves the components of that line here for the next compose (--sweepfxcompose sets them from the
 // oracle's PPU). R | G << 5 | B << 10.
 int gBattleFxFixCarry = 0;
-// ...and the carry as the view's compose of this frame began: the widescreen's compose of the same frame (a mod) starts
-// from it too, not from what the view's walk left for the next frame.
-static int gBattleFxFixFrameStart = 0;
 // The MOSAIC register row by row: HDMA channel 6 feeds $2106 (CD/0A91-0A9B, table $7E:C975; the shadows `$BE9A` /
 // `$C150`). A run on line L sets the lines after it and anchors the blocks' rows there; runs above a line cut read that
 // cut's copy. battle_flee.md, "The MOSAIC" and its source notes.
-// size[r]: the block size on fb row r (1 = no mosaic); src[r]: the fb row its BG pixels come from (-1 = the line above
-// the picture); band[r]: the row reads the HUD band's shadow. Returns the number of rows with a mosaic.
-int CtBattleMosaicRows(const uint8_t* mem, int H, uint8_t* size, int16_t* src, uint8_t* band) {
-  int n = 0, val = 0, start = 0, term = 0, doT = 1, inBand = 0;
-  for (int r = 0; r < H; r++) { size[r] = 1; src[r] = (int16_t)r; band[r] = 0; }
-  if (!mem) return 0;
-  const uint8_t* mrd = gBattleFxCutN ? gBattleFxCutSnap[0] : mem; // dma_initHdma (line 0: before the cut)
-  uint16_t tbl = 0xC975, ind = 0;
-  uint8_t rep = mrd[tbl++];
-  if (!rep) return 0;                                              // no table: nothing feeds the register
-  ind = (uint16_t)(mrd[tbl] | (mrd[(uint16_t)(tbl + 1)] << 8)); tbl += 2;
-  for (int line = 0; line < H; line++) {
-    mrd = mem;                                                     // this run is line `line`'s (h 1104): the cuts
-    for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { mrd = gBattleFxCutSnap[k]; break; }
-    if (!term) {
-      if (doT) { val = mrd[(uint16_t)(ind + 1)]; inBand = ind == 0xC14F; ind += 2; start = line; }   // dma_doHdma: $2105, $2106
-      rep--; doT = (rep & 0x80) != 0;
-      if ((rep & 0x7F) == 0) {
-        rep = mrd[tbl++];
-        if (!rep) term = 1;                                        // the table's end: the register holds
-        else { ind = (uint16_t)(mrd[tbl] | (mrd[(uint16_t)(tbl + 1)] << 8)); tbl += 2; }
-        doT = 1;
-      }
-    }
-    band[line] = (uint8_t)inBand;
-    int sz = (val >> 4) + 1;                                       // row `line` of the fb = PPU line line + 1
-    if (sz > 1 && (val & 0x0F)) { size[line] = (uint8_t)sz; src[line] = (int16_t)(line + 1 - (line + 1 - start) % sz - 1); n++; }
-  }
-  return n;
-}
+// CtBattleLinesFill reads it with the other channels.
 // gBattleFxFront[y * 256 + x] = 1 where the pixel this compositor wrote is BG3 in front of the sprites: mode 1 with $2105
 // bit 3 (ppu.c's actMode 8: BG3's priority tiles ahead of OBJ priority 3). field.c puts those pixels back after drawing
 // the combatants (the attract 07D's Frog Squash frog covers the enemies that way).
@@ -952,8 +921,7 @@ static int battleFxSubObjOnly(int TS, int TSW, int cgwsel, int cgadsub, const ui
 // A line under its registers (R = what the HDMA left for it): what decides its pixels, and which of its columns' it shares. It
 // reads nothing of another line's pixels and marks its own line only: the lines are drawn on every core. `past`: a line of a
 // taller picture past the screen's, `line` the line it would be. 0 = no math, no BG3, no window on it: the arena stands.
-typedef struct BtFxRegs { int TM, TS, TMW, TSW, cgwsel, cgadsub, fixR, fixG, fixB, hs3, vs3; uint8_t reg[0x40]; } BtFxRegs;
-static int btFxLineOf(CtBattleFxLine* c, const CtBattleHost* h, int W, int x0, int wide, int line, const BtFxRegs* R, int past) {
+static int btFxLineOf(CtBattleFxLine* c, const CtBattleHost* h, int W, int x0, int wide, int line, const CtFrameFightRegs* R, int past) {
     const uint8_t* ws = h->fxWinSel;
     const int TM = R->TM, TS = R->TS, TMW = R->TMW, TSW = R->TSW, cgwsel = R->cgwsel, cgadsub = R->cgadsub;
     const int hs3 = R->hs3, vs3 = R->vs3; const uint8_t* reg = R->reg;
@@ -1006,7 +974,7 @@ static void btFxOutMake(void) {
 // What the line does to a pixel of column x whose arena layer is `layer` (0 BG1, 1 BG2, 2 BG3, 5 the backdrop), whatever the
 // arena's colour there: s_actOut[mul * arena + add], 5 bits a channel; and what it marks (the view's).
 static void btFxAct(const CtBattleFxLine* c, int x, int layer, CtBattleFxAct* o) {
-    const CtBattleHost* h = c->h; const BtFxRegs* R = c->R; const uint8_t* ws = h->fxWinSel; const uint8_t* reg = R->reg;
+    const CtBattleHost* h = c->h; const CtFrameFightRegs* R = c->R; const uint8_t* ws = h->fxWinSel; const uint8_t* reg = R->reg;
     const int TM = R->TM, TS = R->TS, TMW = R->TMW, TSW = R->TSW, cgwsel = R->cgwsel, cgadsub = R->cgadsub, wide = c->wide, line = c->line, ly = c->ly;
     const int fixR = R->fixR, fixG = R->fixG, fixB = R->fixB, hs3 = R->hs3, vs3 = R->vs3, tmA = TM & 0x03;
     const int subRest = c->subRest, subObj = c->subObj, subArena = c->subArena, subMore = c->subMore, once = c->once;
@@ -1133,7 +1101,7 @@ static inline void btFxActDo(const CtBattleFxAct* a, uint8_t* d) {
   d[0] = s_actOut[m * (d[0] >> 3) + a->add[0]]; d[1] = s_actOut[m * (d[1] >> 3) + a->add[1]]; d[2] = s_actOut[m * (d[2] >> 3) + a->add[2]];
 }
 // One row of a picture `d`, its arena layers `cv`.
-static void btFxRowPixels(uint8_t* d, int W, const uint8_t* cv, const CtBattleHost* h, int x0, int wide, int line, const BtFxRegs* R, int past) {
+static void btFxRowPixels(uint8_t* d, int W, const uint8_t* cv, const CtBattleHost* h, int x0, int wide, int line, const CtFrameFightRegs* R, int past) {
   CtBattleFxLine c;
   if (!btFxLineOf(&c, h, W, x0, wide, line, R, past)) return;
   for (int x = 0; x < W; x++, d += 3) {
@@ -1153,12 +1121,6 @@ void CtBattleFxLineDo(CtBattleFxLine* c, uint8_t* rgb, const uint8_t* cov, int n
       btFxActDo(a, rgb);
     }
 }
-// The lines of a compose: what the HDMA left each (`regs`), whether it is the arena's (`ok`) or the HUD band's (`hud`), and
-// whose registers draw it (`use`: its own; a band line's, the nearest arena line's, as `band` has them for this line; -1:
-// nobody's). `rec`: the record the line's BG3 scroll, colour math and window edges were read from, or 0: held. One reading a
-// frame serves every picture of it: a line's pixels take its registers and nothing of the other lines'.
-typedef struct { BtFxRegs regs[256], band[256]; uint8_t ok[256], hud[256]; int16_t use[256]; uint16_t rec[256][3]; } BtFxLines;
-static const BtFxRegs* btFxRegsOf(const BtFxLines* o, int line) { return o->use[line] == line ? &o->regs[line] : &o->band[line]; }
 // A band row that shows the arena takes the registers of arena row `best`, except what a program writes a line at a time,
 // four bytes a record. There the row takes its own record, counted on from the best row's: the tables only leave the
 // records for the band. docs/WIDESCREEN.md.
@@ -1178,59 +1140,73 @@ static uint16_t btFxRecOn(uint16_t p, int d) {      // the record d lines on fro
   }
   return 0;
 }
-static BtFxRegs btFxBandRow(const BtFxLines* o, const uint8_t* mem, int best, int line) {
-  BtFxRegs R = o->regs[best];
+static uint16_t s_fxRec[CT_FIGHT_LINES][3];        // the record the line's BG3 scroll, colour math and window edges were read from, or 0
+static CtFrameFightRegs btFxBandRow(const CtFrameFight* o, const uint8_t* mem, int best, int line) {
+  CtFrameFightRegs R = o->regs[best];
   const uint8_t* rd = mem;
   for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
-  uint16_t p = line < 212 ? btFxRecOn(o->rec[best][0], line - best) : 0;
+  uint16_t p = line < 212 ? btFxRecOn(s_fxRec[best][0], line - best) : 0;
   if (p) { R.hs3 = (rd[p] | (rd[p + 1] << 8)) & 0x3FF; R.vs3 = (rd[p + 2] | (rd[p + 3] << 8)) & 0x3FF; }
   for (int l = best + 1; l <= line; l++) {                      // (COLDATA: each record sets one of the three, the rest hold)
-    if (!(p = btFxRecOn(o->rec[best][1], l - best))) break;
+    if (!(p = btFxRecOn(s_fxRec[best][1], l - best))) break;
     const uint8_t v = rd[p + 2];
     if (v & 0x80) R.fixB = v & 0x1F;
     if (v & 0x40) R.fixG = v & 0x1F;
     if (v & 0x20) R.fixR = v & 0x1F;
   }
-  p = line <= 0xDE ? btFxRecOn(o->rec[best][2], line - best) : 0;
+  p = line <= 0xDE ? btFxRecOn(s_fxRec[best][2], line - best) : 0;
   if (p) memcpy(R.reg + 0x26, rd + p, 4);
   return R;
 }
-static BtFxRegs s_fxEdge[2]; static int s_fxEdgeOn[2];   // (the arena's first and last line's, for the lines past the screen: CtBattleFxBandLine)
-static BtFxLines s_fxView, s_fxWide;
-static int gBtWideSig = -1, gBtWideFrame = -1;             // (the last widescreen reading's arena setup, its frame)
-static int btFxNearest(const BtFxLines* o, int H, int line, int sig);
-// The registers of the H lines, as the HDMA leaves them. 0 = there is no compose.
-static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost* h, int wide) {
+#define BT_FX_SIG(R) (((R).TM & 0xFF) | (((R).cgwsel & 0xFF) << 8) | (((R).cgadsub & 0xFF) << 16))
+// The arena line a band's line takes its registers from: the nearest with the arena's setup `sig`, towards the screen's
+// middle first (the arena the band borders, not the margin rows past it). -1 = none.
+static int btFxNearest(const CtFrameFight* o, int line, int sig) {
+  const int dir = line < CT_FIGHT_LINES / 2 ? 1 : -1;
+  for (int d = 1; d < 256; d++) {
+    const int a = line + dir * d, b = line - dir * d;
+    if (a >= 0 && a < CT_FIGHT_LINES && o->own[a] && BT_FX_SIG(o->regs[a]) == sig) return a;
+    if (b >= 0 && b < CT_FIGHT_LINES && o->own[b] && BT_FX_SIG(o->regs[b]) == sig && d > 64) return b;
+  }
+  return -1;
+}
+// The fight's eight channels: 0, 3-7 the effect layer's (battle_effect_orbit.md sec. 8.4, 9, 10), 1 and 2 the arena's scroll
+// (tables CD/09F1 sets up; sec. 8.3), 6 $2105 and the MOSAIC. In the order of `BT_CH_*`, not the DMA's.
+enum { BT_CH_BASES, BT_CH_BG3, BT_CH_SCREENS, BT_CH_MATH, BT_CH_MODE, BT_CH_WIN, BT_CH_BG1, BT_CH_BG2, BT_CHANNELS };
+void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* h) {
   if (!s_actOut[191]) btFxOutMake();
-  int arenaRows = 0;                                               // (the view's band rows shown as arena: the same rule)
-  if (!wide) for (int l = 0; l < H; l++) arenaRows |= gBattleFxArenaRows[l];
-  memset(o->ok, 0, sizeof o->ok); memset(o->hud, 0, sizeof o->hud); memset(o->use, 0xFF, sizeof o->use);
-  if (!wide) memset(gBattleFxRow, 0, sizeof gBattleFxRow);
-  if (!mem || !h || !h->mvInited) return 0;
-  static const uint16_t tblFight[6] = { 0xC867, 0xC8EE, 0xC91B, 0xC948, 0xC975, 0 };
-  static const int unitFight[6] = { 4, 4, 4, 4, 2, 4 };
+  const int H = CT_FIGHT_LINES;
+  o->on = mem != NULL; o->fx = mem && h && h->mvInited; o->mosaics = 0; o->edgeOn[0] = o->edgeOn[1] = 0;
+  if (!mem) return;
+  static const uint16_t tblFight[BT_CHANNELS] = { 0xC867, 0xC8EE, 0xC91B, 0xC948, 0xC975, 0, 0xC894, 0xC8C1 };
+  static const int unitFight[BT_CHANNELS] = { 4, 4, 4, 4, 2, 4, 4, 4 };
   // The exit tail (gBattleTailHdma): the FIELD's program, FD/C1EE's channels over the table set `$0153 & 0F` names (FD/C264-C2BD:
-  // $7F:0F80 or $7F:1238, a channel every $57 bytes) -- 0 the map bases, 3 BG3's scroll, 4 TM / TS and their windows, 5
-  // window 1's edges ($2126, mode 1), 6 CGADSUB and COLDATA ($2131, mode 1), none for BGMODE. CGWSEL, BGMODE and window 2
-  // keep what the fight's last line left (gBtRegHeld); in the frames without HDMA every one of these does. BG3's scroll
-  // does not: D1/F52D-F545 store `$2C78` / `$2C7A` into it on every tail NMI (long stores), and channel 3 goes on from there.
-  static const uint16_t tblField[6] = { 0 * 0x57, 3 * 0x57, 4 * 0x57, 6 * 0x57, 0, 5 * 0x57 };
-  static const int unitField[6] = { 4, 4, 4, 2, 0, 2 };
-  static const uint8_t onField[6] = { 0x01, 0x08, 0x10, 0x40, 0, 0x20 };   // (their bits of `$28`, the mask C0/0AFF returns)
+  // $7F:0F80 or $7F:1238, a channel every $57 bytes) -- 0 the map bases, 1 / 2 / 3 the layers' scrolls, 4 TM / TS and their
+  // windows, 5 window 1's edges ($2126, mode 1), 6 CGADSUB and COLDATA ($2131, mode 1), none for BGMODE. CGWSEL, BGMODE, the
+  // mosaic and window 2 keep what the fight's last line left (gBtRegHeld); in the frames without HDMA every one of these does.
+  // The scrolls do not: D1/F4F5-F545 store `$2C70`-`$2C7A` into them on every tail NMI (long stores), and the channels go on
+  // from there.
+  static const uint16_t tblField[BT_CHANNELS] = { 0 * 0x57, 3 * 0x57, 4 * 0x57, 6 * 0x57, 0, 5 * 0x57, 1 * 0x57, 2 * 0x57 };
+  static const int unitField[BT_CHANNELS] = { 4, 4, 4, 2, 0, 2, 4, 4 };
+  static const uint8_t onField[BT_CHANNELS] = { 0x01, 0x08, 0x10, 0x40, 0, 0x20, 0x02, 0x04 };   // (their bits of `$28`, the mask C0/0AFF returns)
   static uint8_t gBtRegHeld[0x40];
   const int tail = gBattleTailHdma;
   const int* unit = tail ? unitField : unitFight;
   const uint16_t setBase = (mem[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 0x1238 : 0x0F80;
   const uint8_t hdmaen = tail == 1 ? mem[FR_HDMAEN_SHADOW] : 0;
-  const uint8_t* fw = tail ? CtBattleArenaFillWords(mem) : NULL;    // ($2C70-$2C7B as this NMI stored them, before its drift)
+  // The scroll counters the records were filled from, as the picture has them ($2C70..$2C7B: a drifting layer's step is not a shake).
+  const uint8_t* const words = CtBattleArenaFillWords(mem);
+  const uint8_t* const sw = words ? words : mem + BR_BATTLE_SCROLL;
+  int base[4], cur[4]; for (int k = 0; k < 4; k++) o->words[k] = (int16_t)(base[k] = cur[k] = (sw[k * 2] | (sw[k * 2 + 1] << 8)) & 0x3FF);
+  const uint8_t* fw = tail ? words : NULL;
   if (tail) mem += 0x10000;                                        // (the tables and their records are bank $7F's)
-  BtHdmaCh ch[6];
+  BtHdmaCh ch[BT_CHANNELS];
   const uint8_t* early = !tail && gBattleFxCutN ? gBattleFxCutSnap[0] : mem;  // the tables the runs below the first cut read
-  for (int i = 0; i < 6; i++) {                                    // dma_initHdma (line 0: before the cut)
+  for (int i = 0; i < BT_CHANNELS; i++) {                          // dma_initHdma (line 0: before the cut)
     BtHdmaCh* c = &ch[i];
     c->mem = mem; c->unit = unit[i];
-    c->tbl = tail ? (uint16_t)(setBase + tblField[i]) : i == 5 ? h->fxWinTbl : tblFight[i];
-    c->rep = early[c->tbl++]; c->term = c->rep == 0 || (tail && !(hdmaen & onField[i]));
+    c->tbl = tail ? (uint16_t)(setBase + tblField[i]) : i == BT_CH_WIN ? (h ? h->fxWinTbl : 0) : tblFight[i];
+    c->rep = early[c->tbl++]; c->term = c->rep == 0 || (tail && !(hdmaen & onField[i])) || (i == BT_CH_WIN && !h);
     c->ind = c->base = (uint16_t)(early[c->tbl] | (early[(uint16_t)(c->tbl + 1)] << 8)); c->tbl += 2;
     c->doT = 1;
   }
@@ -1238,42 +1214,48 @@ static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost*
   // The entry each channel's registers came from (its base, at the last transfer): the table steps to its NEXT entry a
   // line before that entry's first transfer, so `ch[i].base` on a band's last row is already the next band's.
   // battle_effect_orbit.md, source notes.
-  uint16_t from[6]; for (int i = 0; i < 6; i++) from[i] = ch[i].base;
+  uint16_t from[BT_CHANNELS]; for (int i = 0; i < BT_CHANNELS; i++) from[i] = ch[i].base;
+  int rowOf[2] = { -1, -1 };                                       // (the record BG1's / BG2's scroll was read from)
+  static const int rowLo[2] = { BR_ARENA_BG1_SCROLL_REC, BR_ARENA_BG2_SCROLL_REC };
+  int mosAt = 0, mosBand = 0;                                      // (the mosaic's anchor line, whose shadow it is)
   int hs3 = fw ? (fw[8] | (fw[9] << 8)) & 0x3FF : 0, vs3 = fw ? (fw[10] | (fw[11] << 8)) & 0x3FF : 0, sp = 0, sp2 = 0;
-  const uint8_t* ws = h->fxWinSel;                                 // $2123 $2124 $2125 $212A $212B
-  if (!wide) gBattleFxFixFrameStart = gBattleFxFixCarry;
-  const int fix0 = wide ? gBattleFxFixFrameStart : gBattleFxFixCarry;
-  int fixR = fix0 & 0x1F, fixG = (fix0 >> 5) & 0x1F, fixB = (fix0 >> 10) & 0x1F;
+  static const uint8_t noWin[5];
+  const uint8_t* ws = h ? h->fxWinSel : noWin;                     // $2123 $2124 $2125 $212A $212B
+  int fixR = gBattleFxFixCarry & 0x1F, fixG = (gBattleFxFixCarry >> 5) & 0x1F, fixB = (gBattleFxFixCarry >> 10) & 0x1F;
   static int dbgF = -2; if (dbgF == -2) { const char* e = getenv("CT_BATTLE_FXLINES"); dbgF = e ? atoi(e) : -1; }
   uint16_t rec[3] = { 0, 0, 0 };                                   // (channels 1, 3, 5: the record this line read, or 0)
   for (int line = 0; line < H; line++) {
     const uint8_t* rd = mem;                                       // this run is line `line`'s (h 1104): the cuts
     for (int k = 0; k < gBattleFxCutN && !tail; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
-    if (line == 211) {                                             // the V-IRQ D1/FE97: `STA $420C` = 0
-      if (!wide) gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);
-      if (tail) for (int i = 0; i < 6; i++) ch[i].term = 1;
+    if (line == CT_FIGHT_IRQ_LINE) {                               // the V-IRQ D1/FE97: `STA $420C` = 0, the registers hold
+      if (o->fx) { gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10); memcpy(gBtRegHeld, reg, sizeof gBtRegHeld); }
+      if (tail) for (int i = 0; i < BT_CHANNELS; i++) ch[i].term = 1;   // (the fight's tables are read on: frame.h)
     }
-    for (int i = 0; i < 6; i++) {                                  // dma_doHdma: transfers
+    for (int i = 0; i < BT_CHANNELS; i++) {                        // dma_doHdma: transfers
       BtHdmaCh* c = &ch[i];
       if (c->term || !c->doT) continue;
       from[i] = c->base;
-      if (i & 1) rec[i >> 1] = c->rep & 0x80 ? c->ind : 0;
+      if ((i & 1) && i < BT_CH_BG1) rec[i >> 1] = c->rep & 0x80 ? c->ind : 0;
+      if (i >= BT_CH_BG1) rowOf[i - BT_CH_BG1] = c->ind;
+      if (i == BT_CH_MODE) { mosAt = line; mosBand = c->ind == BR_BAND_BGMODE; }
       for (int j = 0; j < c->unit; j++) {
         uint8_t v = rd[c->ind++];
         switch (i) {
-          case 0: reg[0x07 + j] = v; break;
-          case 1: if (j < 2) { hs3 = ((v << 8) | (sp & 0xF8) | (sp2 & 7)) & 0x3FF; sp = sp2 = v; }   // ppu.c $2111
+          case BT_CH_BASES: reg[0x07 + j] = v; break;
+          case BT_CH_BG3: if (j < 2) { hs3 = ((v << 8) | (sp & 0xF8) | (sp2 & 7)) & 0x3FF; sp = sp2 = v; }   // ppu.c $2111
                   else { vs3 = ((v << 8) | sp) & 0x3FF; sp = v; } break;                              //       $2112
-          case 2: reg[0x2C + j] = v; break;
-          case 3: reg[(tail ? 0x31 : 0x30) + j] = v;
+          case BT_CH_SCREENS: reg[0x2C + j] = v; break;
+          case BT_CH_MATH: reg[(tail ? 0x31 : 0x30) + j] = v;
                   if (j == (tail ? 1 : 2)) { if (v & 0x80) fixB = v & 0x1F; if (v & 0x40) fixG = v & 0x1F; if (v & 0x20) fixR = v & 0x1F; }
                   break;
-          case 4: reg[0x05 + j] = v; break;
-          case 5: reg[0x26 + j] = v; break;
+          case BT_CH_MODE: reg[0x05 + j] = v; break;
+          case BT_CH_WIN: reg[0x26 + j] = v; break;
+          default: { int* const w = &cur[(i - BT_CH_BG1) * 2 + (j >> 1)];   // BG1's / BG2's (H, V), low byte then high
+                  *w = j & 1 ? (*w & 0xFF) | ((v & 3) << 8) : v; } break;
         }
       }
     }
-    for (int i = 0; i < 6; i++) {                                  // dma_doHdma: updates
+    for (int i = 0; i < BT_CHANNELS; i++) {                        // dma_doHdma: updates
       BtHdmaCh* c = &ch[i];
       if (c->term) continue;
       c->rep--; c->doT = (c->rep & 0x80) != 0;
@@ -1285,6 +1267,15 @@ static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost*
         c->doT = 1;
       }
     }
+    // The arena's scroll and the mosaic (CD/0A91-0A9B; the shadows `$BE9A` / `$C150`, battle_flee.md): a run on line L sets the
+    // lines after it and anchors the blocks' rows there.
+    for (int k = 0; k < 4; k++) o->scroll[line][k] = (int16_t)((((cur[k] - base[k]) + 0x200) & 0x3FF) - 0x200);
+    o->arena[line] = 0;
+    for (int b = 0; b < 2; b++) if (tail || (rowOf[b] >= rowLo[b] && rowOf[b] < rowLo[b] + 0x80)) o->arena[line] |= (uint8_t)(1 << b);
+    { const int sz = (reg[0x06] >> 4) + 1, mos = sz > 1 && (reg[0x06] & 0x0F);   // row `line` of the fb = PPU line line + 1
+      o->mosSize[line] = (uint8_t)(mos ? sz : 1); o->mosSrc[line] = (int16_t)(mos ? line - (line + 1 - mosAt) % sz : line);
+      o->mosBand[line] = (uint8_t)mosBand; o->mosaics += mos; }
+    if (!o->fx) continue;
     // row `line` of the fb = PPU line line+1, rendered with the transfers of lines 0..line
     int TM = reg[0x2C], TS = reg[0x2D], TMW = reg[0x2E], TSW = reg[0x2F];
     int cgwsel = reg[0x30], cgadsub = reg[0x31];
@@ -1293,116 +1284,101 @@ static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost*
              "BG3SC=%02X bg3=(%d,%d) mode=%02X sel=%02X/%02X/%02X log=%02X/%02X\n", h->frames, line + 1, TM, TS, TMW, TSW,
              cgwsel, cgadsub, fixR, fixG, fixB, reg[0x26], reg[0x27], reg[0x28], reg[0x29], reg[0x09], hs3, vs3, reg[0x05],
              ws[0], ws[1], ws[2], ws[3], ws[4]);
-    int bg3Main = (TM & 0x04) != 0, addSub = (cgwsel & 0x02) != 0;
+    const int addSub = (cgwsel & 0x02) != 0;
     int subRest = battleFxSubRest(TM, TS, TMW, TSW, cgwsel, cgadsub, ws);   // the sub screen = the main screen less BG3
     // Whose line this is: the effect's registers reach a line only through the shadow blocks: channel 4's entry at $BE8D
     // (D1/E7AF) and channel 5's at $BE95, or a per-line colour ramp's records $BB05..$BC84 (`80 00` / `80 10`, cleared by
     // CD/0CF7). The HUD band's lines ($C02B / $C02F) are CtBattleHudRender's. battle_effect_orbit.md sec. 9.
-    if (tail) { from[2] = 0xBE8D; from[3] = 0xBE95; }              // (the field's program has no band: every line is the arena's)
-    const int ok = from[2] == 0xBE8D && (from[3] == 0xBE95 || (from[3] >= 0xBB05 && from[3] < 0xBB05 + 0x180))
+    if (tail) { from[2] = BR_PPU_HDMA_TM; from[3] = BR_PPU_HDMA_CGWSEL; }              // (the field's program has no band: every line is the arena's)
+    const int ok = from[2] == BR_PPU_HDMA_TM && (from[3] == BR_PPU_HDMA_CGWSEL || (from[3] >= BR_COLRAMP_REC && from[3] < BR_COLRAMP_REC + 0x180))
                    && !(cgwsel & 0x01) && (!(addSub && (TS & 0x1B) && (cgadsub & 0x3F)) || subRest
                                            || battleFxSubObjOnly(TS, TSW, cgwsel, cgadsub, ws)
                                            || battleFxSubArena(TM, TS, TMW, TSW, cgwsel, cgadsub, ws)
                                            || battleFxSubMore(TM, TS, TMW, TSW, cgwsel, cgadsub, ws));
-    BtFxRegs* R = &o->regs[line]; o->ok[line] = (uint8_t)ok; if (ok) o->use[line] = (int16_t)line;
+    CtFrameFightRegs* R = &o->regs[line]; o->own[line] = (uint8_t)ok;
     o->hud[line] = from[2] == 0xC02B || from[2] == 0xC02F || from[3] == 0xC02B || from[3] == 0xC02F;
     R->TM = TM; R->TS = TS; R->TMW = TMW; R->TSW = TSW; R->cgwsel = cgwsel; R->cgadsub = cgadsub;
     R->fixR = fixR; R->fixG = fixG; R->fixB = fixB; R->hs3 = hs3; R->vs3 = vs3; memcpy(R->reg, reg, sizeof R->reg);
-    if (tail) memset(o->rec[line], 0, sizeof o->rec[line]); else memcpy(o->rec[line], rec, sizeof rec);
-    if (!wide) gBattleFxRowModelled[line] = (uint8_t)ok;
-    if (ok && !wide) {                                             // the row, for the sprites' pass
-      BtFxRow* rw = &gBattleFxRow[line];
-      rw->on = 1; rw->cgwsel = (uint8_t)cgwsel; rw->cgadsub = (uint8_t)cgadsub; rw->ts = (uint8_t)TS; rw->tsw = (uint8_t)TSW;
-      rw->bg3sc = reg[0x09]; rw->big3 = (reg[0x05] & 0x40) != 0; rw->hs3 = (uint16_t)hs3; rw->vs3 = (uint16_t)vs3;
-      rw->fix[0] = (uint8_t)fixR; rw->fix[1] = (uint8_t)fixG; rw->fix[2] = (uint8_t)fixB;
-      rw->w[0] = reg[0x26]; rw->w[1] = reg[0x27]; rw->w[2] = reg[0x28]; rw->w[3] = reg[0x29];
-    }
+    if (tail) memset(s_fxRec[line], 0, sizeof s_fxRec[line]); else memcpy(s_fxRec[line], rec, sizeof rec);
   }
-  // The widescreen's sides of the HUD band: the middle is the HUD's own (CtBattleHudRender), but the sides show the
-  // arena, with the arena's effect as the nearest arena row has it (a tech's flash covers the whole screen). The
+  if (!o->fx) return;
+  // For the mods that show the arena on the HUD band's lines (the widescreen's sides, a lowered window): the arena's effect as
+  // the nearest arena row has it (a tech's flash covers the whole screen). The
   // arena's setup is the TM, CGWSEL and CGADSUB most arena rows carry, so a band's edge line with its own setup (the
   // HUD's border) is not taken for the arena.
   int sigBulk = -1;
-  #define BT_FX_SIG(R) (((R).TM & 0xFF) | (((R).cgwsel & 0xFF) << 8) | (((R).cgadsub & 0xFF) << 16))
-  if (wide || arenaRows) { static int sigs[256], cnts[256]; int ns = 0, bestN = 0;
+  { int sigs[CT_FIGHT_LINES], cnts[CT_FIGHT_LINES], ns = 0, bestN = 0;
     for (int l = 0; l < H; l++) {
-      if (!o->ok[l]) continue;
+      if (!o->own[l]) continue;
       int s = BT_FX_SIG(o->regs[l]), k = 0;
       while (k < ns && sigs[k] != s) k++;
       if (k == ns) { sigs[ns] = s; cnts[ns++] = 0; }
       if (++cnts[k] > bestN) { bestN = cnts[k]; sigBulk = s; }
     } }
-  if (wide) {
-    gBtWideSig = sigBulk; gBtWideFrame = h->frames;
-    for (int e = 0; e < 2; e++) {
-      int best = -1;
-      for (int k = 0; k < H && best < 0; k++) { const int l = e ? H - 1 - k : k;
-        if (o->ok[l] && BT_FX_SIG(o->regs[l]) == sigBulk) best = l; }
-      s_fxEdgeOn[e] = best >= 0;
-      if (best < 0) continue;
-      s_fxEdge[e] = o->regs[best];                                 // (its window: the buffer's first or last record)
-      if (btFxRecOn(o->rec[best][2], (e ? 0xDE : 0) - best)) {
-        const BtFxRegs R = btFxBandRow(o, mem, best, e ? 0xDE : 0);
-        memcpy(s_fxEdge[e].reg + 0x26, R.reg + 0x26, 4);
-      }
+  for (int e = 0; e < 2; e++) {
+    int best = -1;
+    for (int k = 0; k < H && best < 0; k++) { const int l = e ? H - 1 - k : k;
+      if (o->own[l] && BT_FX_SIG(o->regs[l]) == sigBulk) best = l; }
+    o->edgeOn[e] = best >= 0;
+    if (best < 0) continue;
+    o->edge[e] = o->regs[best];                                    // (its window: the buffer's first or last record)
+    if (btFxRecOn(s_fxRec[best][2], (e ? 0xDE : 0) - best)) {
+      const CtFrameFightRegs R = btFxBandRow(o, mem, best, e ? 0xDE : 0);
+      memcpy(o->edge[e].reg + 0x26, R.reg + 0x26, 4);
     }
   }
-  if (wide)
-    for (int line = 0; line < H; line++) {
-      // (the band's rows, and its border lines: an arena row touching the band whose layer set is not the arena's -- the
-      //  HUD's edge line under the top HUD, TM 05 without math)
-      int band = !o->ok[line] && o->hud[line];
-      if (!band && o->ok[line] && BT_FX_SIG(o->regs[line]) != sigBulk)
-        for (int e = -1; e <= 1; e += 2) { int n = line + e;
-          if (n >= 0 && n < H && !o->ok[n] && o->hud[n]) band = 1; }
-      const int best = band ? btFxNearest(o, H, line, sigBulk) : -1;
-      if (best >= 0) { o->use[line] = (int16_t)best; o->band[line] = btFxBandRow(o, mem, best, line); }
-    }
-  // The band rows the view shows as arena (a mod: a lowered HUD or message window leaves the top of its band to the
-  // arena, host_text.c fillBoxArenaRows): the same rule as the widescreen's sides of the band, and the sprites there take
-  // that row's math too.
-  if (!wide && arenaRows)
-    for (int line = 0; line < H; line++) {
-      const int best = gBattleFxArenaRows[line] && !o->ok[line] ? btFxNearest(o, H, line, sigBulk) : -1;
-      if (best < 0) continue;
-      const BtFxRegs R = o->band[line] = btFxBandRow(o, mem, best, line);
-      o->use[line] = (int16_t)best; gBattleFxRow[line] = gBattleFxRow[best];
-      memcpy(gBattleFxRow[line].w, R.reg + 0x26, 4); gBattleFxRow[line].hs3 = (uint16_t)R.hs3; gBattleFxRow[line].vs3 = (uint16_t)R.vs3;
-      gBattleFxRow[line].fix[0] = (uint8_t)R.fixR; gBattleFxRow[line].fix[1] = (uint8_t)R.fixG; gBattleFxRow[line].fix[2] = (uint8_t)R.fixB;
-    }
-  if (!wide) memcpy(gBtRegHeld, reg, sizeof gBtRegHeld);
-  return 1;
-}
-// The arena line a band's line takes its registers from: the nearest with the arena's setup `sig`, towards the screen's
-// middle first (the arena the band borders, not the margin rows past it). -1 = none.
-static int btFxNearest(const BtFxLines* o, int H, int line, int sig) {
-  const int dir = line < H / 2 ? 1 : -1;
-  for (int d = 1; d < 256; d++) {
-    const int a = line + dir * d, b = line - dir * d;
-    if (a >= 0 && a < H && o->ok[a] && BT_FX_SIG(o->regs[a]) == sig) return a;
-    if (b >= 0 && b < H && o->ok[b] && BT_FX_SIG(o->regs[b]) == sig && d > 64) return b;
+  for (int line = 0; line < H; line++) {
+    // (the band's rows, and its border lines: an arena row touching the band whose layer set is not the arena's -- the
+    //  HUD's edge line under the top HUD, TM 05 without math)
+    int band = !o->own[line] && o->hud[line];
+    if (!band && o->own[line] && BT_FX_SIG(o->regs[line]) != sigBulk)
+      for (int e = -1; e <= 1; e += 2) { int n = line + e;
+        if (n >= 0 && n < H && !o->own[n] && o->hud[n]) band = 1; }
+    const int best = band || !o->own[line] ? btFxNearest(o, line, sigBulk) : -1;
+    o->near[line] = best >= 0; o->side[line] = (uint8_t)(band && best >= 0);
+    if (best >= 0) o->band[line] = btFxBandRow(o, mem, best, line);
   }
-  return -1;
 }
-static void btFxDraw(const BtFxLines* o, uint8_t* fb, int W, int H, const uint8_t* cov, const CtBattleHost* h, int x0, int wide) {
+// The registers a line is drawn from, or NULL: nobody's. The view: its own; a band row it shows as arena (a mod: a lowered HUD
+// or message window leaves the top of its band to the arena, host_text.c fillBoxArenaRows), the nearest arena row's.
+static const CtFrameFightRegs* btFxViewRegs(const CtFrameFight* F, int line) {
+  return F->own[line] ? &F->regs[line] : gBattleFxArenaRows[line] && F->near[line] ? &F->band[line] : NULL;
+}
+static const CtFrameFightRegs* btFxSideRegs(const CtFrameFight* F, int line) {
+  return F->side[line] ? &F->band[line] : F->own[line] ? &F->regs[line] : NULL;
+}
+static void btFxDraw(const CtFrameFight* F, uint8_t* fb, int W, int H, const uint8_t* cov, const CtBattleHost* h, int x0, int wide) {
   int line;
   #pragma omp parallel for schedule(dynamic, 8)
-  for (line = 0; line < H; line++)
-    if (o->use[line] >= 0) btFxRowPixels(fb + (size_t)line * W * 3, W, cov + (size_t)line * W, h, x0, wide, line, btFxRegsOf(o, line), 0);
+  for (line = 0; line < H; line++) {
+    const CtFrameFightRegs* R = wide ? btFxSideRegs(F, line) : btFxViewRegs(F, line);
+    if (R) btFxRowPixels(fb + (size_t)line * W * 3, W, cov + (size_t)line * W, h, x0, wide, line, R, 0);
+  }
 }
-void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h) {
-  if (H > 256) H = 256;
+void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const CtFrameFight* F, const CtBattleHost* h) {
+  if (H > CT_FIGHT_LINES) H = CT_FIGHT_LINES;
   if (W > 0 && H > 0 && W <= 256) memset(gBattleFxFront, 0, (size_t)W * H);
   memset(gBattleFxArenaOff, 0, sizeof gBattleFxArenaOff);
-  if (btFxRead(&s_fxView, H, fb && cov && W > 0 && H > 0 ? mem : NULL, h, 0)) btFxDraw(&s_fxView, fb, W, H, cov, h, 0, 0);
+  memset(gBattleFxRow, 0, sizeof gBattleFxRow);
+  if (!F->fx || !fb || !cov || W <= 0 || H <= 0) return;
+  for (int line = 0; line < H; line++) {                           // the rows, for the sprites' pass
+    const CtFrameFightRegs* R = btFxViewRegs(F, line); BtFxRow* rw = &gBattleFxRow[line];
+    gBattleFxRowModelled[line] = F->own[line];
+    if (!R) continue;
+    rw->on = 1; rw->cgwsel = (uint8_t)R->cgwsel; rw->cgadsub = (uint8_t)R->cgadsub; rw->ts = (uint8_t)R->TS; rw->tsw = (uint8_t)R->TSW;
+    rw->bg3sc = R->reg[0x09]; rw->big3 = (R->reg[0x05] & 0x40) != 0; rw->hs3 = (uint16_t)R->hs3; rw->vs3 = (uint16_t)R->vs3;
+    rw->fix[0] = (uint8_t)R->fixR; rw->fix[1] = (uint8_t)R->fixG; rw->fix[2] = (uint8_t)R->fixB;
+    memcpy(rw->w, R->reg + 0x26, 4);
+  }
+  btFxDraw(F, fb, W, H, cov, h, 0, 0);
 }
-int CtBattleFxWideRead(int H, const uint8_t* mem, const CtBattleHost* h) { return btFxRead(&s_fxWide, H, mem, h, 1); }
-int CtBattleFxWideLine(CtBattleFxLine* c, int W, const CtBattleHost* h, int x0, int line) {
-  if (s_fxWide.use[line] < 0 || !btFxLineOf(c, h, W, x0, 1, line, btFxRegsOf(&s_fxWide, line), 0)) return 0;
+int CtBattleFxWideLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line) {
+  const CtFrameFightRegs* R = F->fx ? btFxSideRegs(F, line) : NULL;
+  if (!R || !btFxLineOf(c, h, W, x0, 1, line, R, 0)) return 0;
   memset(c->have, 0, sizeof c->have); return 1;
 }
-void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, const uint8_t* mem, const CtBattleHost* h, int x0) {
-  if (CtBattleFxWideRead(H, mem, h)) btFxDraw(&s_fxWide, fb, W, H, cov, h, x0, 1);
+void CtBattleFxLayerComposeWide(uint8_t* fb, int W, int H, const uint8_t* cov, const CtFrameFight* F, const CtBattleHost* h, int x0) {
+  if (F->fx) btFxDraw(F, fb, W, H, cov, h, x0, 1);
 }
 // BG3's front pixels, once the sprites are in `fb`. Marked 1: the compositor's pixel comes back (`atCompose`), in front
 // of every OBJ and BG1/BG2 priority tile. Marked 2: ppu_handlePixel's math against the sub screen, now the pixel under
@@ -1523,52 +1499,6 @@ int CtBattleFxRowRegs(int y, uint8_t* cgwsel, uint8_t* cgadsub, uint16_t* fix) {
   return 1;
 }
 // ct --sweepfxline: battleFxLine on a bare $7E page (it reads nothing of the host but `mem` and the ROM).
-// The arena's BG1/BG2 scroll, line by line (HDMA channels 1 / 2, tables $7E:C894 / $C8C1, set up by CD/09F1): per fb
-// row each layer's (H, V) minus the staged $2C70..$2C76 -- the shake and a line wave. `arena` (optional): per row, bit
-// 0 / 1 = BG1's / BG2's last transfer came from CD/06B4's records ($BC89.. / $BD09..). battle_effect_orbit.md sec. 8.3.
-void CtBattleArenaScrollDelta(const uint8_t* mem, int H, int16_t* d, uint8_t* arena) {
-  static const uint16_t tbl[2] = { 0xC894, 0xC8C1 };
-  #define W16(a) ((int)(mem[(uint16_t)(a)] | (mem[(uint16_t)((a) + 1)] << 8)))
-  int base[4] = { W16(0x2C70) & 0x3FF, W16(0x2C72) & 0x3FF, W16(0x2C74) & 0x3FF, W16(0x2C76) & 0x3FF };
-  { const uint8_t* fw = CtBattleArenaFillWords(mem);                 // (the words the records were filled from: a
-    if (fw) for (int k = 0; k < 4; k++) base[k] = (fw[k * 2] | (fw[k * 2 + 1] << 8)) & 0x3FF; }   //   drifting layer's step is not a shake)
-  int cur[4] = { base[0], base[1], base[2], base[3] };
-  int from[2] = { -1, -1 };
-  static const int lo[2] = { 0xBC89, 0xBD09 };
-  BtHdmaCh ch[2];
-  for (int i = 0; i < 2; i++) {                                    // dma_initHdma
-    BtHdmaCh* c = &ch[i];
-    c->mem = mem; c->unit = 4; c->tbl = tbl[i];
-    c->rep = mem[c->tbl++]; c->term = c->rep == 0;
-    c->ind = c->base = (uint16_t)(mem[c->tbl] | (mem[(uint16_t)(c->tbl + 1)] << 8)); c->tbl += 2;
-    c->doT = 1;
-  }
-  for (int line = 0; line < H; line++) {
-    for (int i = 0; i < 2; i++) {                                  // dma_doHdma: transfers
-      BtHdmaCh* c = &ch[i];
-      if (c->term || !c->doT) continue;
-      int b0 = mem[c->ind], b1 = mem[(uint16_t)(c->ind + 1)], b2 = mem[(uint16_t)(c->ind + 2)], b3 = mem[(uint16_t)(c->ind + 3)];
-      from[i] = c->ind;
-      c->ind = (uint16_t)(c->ind + 4);
-      cur[i * 2] = ((b1 << 8) | b0) & 0x3FF; cur[i * 2 + 1] = ((b3 << 8) | b2) & 0x3FF;
-    }
-    for (int i = 0; i < 2; i++) {                                  // dma_doHdma: updates
-      BtHdmaCh* c = &ch[i];
-      if (c->term) continue;
-      c->rep--; c->doT = (c->rep & 0x80) != 0;
-      uint8_t nr = mem[c->tbl];
-      if ((c->rep & 0x7F) == 0) {
-        c->rep = nr; c->tbl++;
-        if (c->rep == 0) c->term = 1;
-        else { c->ind = c->base = (uint16_t)(mem[c->tbl] | (mem[(uint16_t)(c->tbl + 1)] << 8)); c->tbl += 2; }
-        c->doT = 1;
-      }
-    }
-    for (int k = 0; k < 4; k++) d[line * 4 + k] = (int16_t)((((cur[k] - base[k]) + 0x200) & 0x3FF) - 0x200);
-    if (arena) arena[line] = (uint8_t)(((from[0] >= lo[0] && from[0] < lo[0] + 0x80) ? 1 : 0) | ((from[1] >= lo[1] && from[1] < lo[1] + 0x80) ? 2 : 0));
-  }
-  #undef W16
-}
 // ct --sweepshake: the battle NMI's CD/0929-092C pair (CD/06B4, then CD/0B51 -> CD/0C48) on a bare $7E page.
 void CtBattleShakeNmiMem(uint8_t* mem) {
   static CtBattleHost scratch;
@@ -3281,12 +3211,11 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
 
 // The taller picture's lines past the screen (a mod, the display's picture: field.c fieldTallRows): the line `line` would be
 // (< 0 above, >= 224 below; W wide, the view's column 0 at x0) takes the
-// effect of the arena row nearest its edge (`edge` 0 the top, 1 the bottom) as this frame's widescreen compose read it --
-// the sides' rule for the HUD band's rows. 0 when no widescreen compose ran this frame, no row is the arena's or
+// effect of the arena row nearest its edge (`edge` 0 the top, 1 the bottom) --
+// the sides' rule for the HUD band's rows. 0 when the frame has no effect layer, no row is the arena's or
 // that row's registers leave the arena as it is.
-int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtBattleHost* h, int x0, int line, int edge) {
-  if (!h || gBtWideFrame != h->frames || gBtWideSig < 0) return 0;
+int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line, int edge) {
   edge = edge != 0;
-  if (!s_fxEdgeOn[edge] || !btFxLineOf(c, h, W, x0, 1, line, &s_fxEdge[edge], 1)) return 0;
+  if (!h || !F->fx || !F->edgeOn[edge] || !btFxLineOf(c, h, W, x0, 1, line, &F->edge[edge], 1)) return 0;
   memset(c->have, 0, sizeof c->have); return 1;
 }

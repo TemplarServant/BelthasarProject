@@ -1580,7 +1580,7 @@ int runSweepShake(const char* romPath) {
   CtOracleDestroy(s); free(rom);
   return (bad || lost || ok == 0) ? 1 : 0;
 }
-// --sweeparenascroll <state> <f0> <f1> -- the battle arena's BG1/BG2 scroll per scanline (battle.c CtBattleArenaScrollDelta:
+// --sweeparenascroll <state> <f0> <f1> -- the battle arena's BG1/BG2 scroll per scanline (battle_effects.c CtBattleLinesFill:
 // HDMA channels 1/2 over the records CD/06B4 fills, minus the staged $2C70..$2C76) against the oracle's PPU. For each frame F:
 // the frame is stepped instruction by instruction and, on each new vPos v, the PPU's BG1/BG2 hScroll/vScroll are sampled (the
 // values line v renders with: the transfers of lines 0..v-1); then the frame is run again from its saved start and the
@@ -1591,7 +1591,7 @@ int runSweepArenaScroll(const char* romPath, const char* statePath, int f0, int 
   Snes* s = ctLoadStateOracle(romPath, statePath, &rom);
   if (!s) return 2;
   static uint8_t w[0x20000];
-  int16_t d[224 * 4];
+  static CtFrameFight lines;
   int reg[225][4];
   long rows = 0, same[4] = { 0, 0, 0, 0 }, shifted = 0; int shown = 0;
   for (int f = 0; f < f0; f++) CtOracleRunFrame(s);
@@ -1614,7 +1614,8 @@ int runSweepArenaScroll(const char* romPath, const char* statePath, int f0, int 
     sh_free(sv);
     CtOracleRunFrame(s);
     memcpy(w, s->ram, 0x20000);
-    CtBattleArenaScrollDelta(w, 224, d, NULL);
+    CtBattleLinesFill(&lines, w, NULL);
+    const int16_t* d = lines.scroll[0];
     int base[4] = { (w[0x2C70] | (w[0x2C71] << 8)) & 0x3FF, (w[0x2C72] | (w[0x2C73] << 8)) & 0x3FF,
                     (w[0x2C74] | (w[0x2C75] << 8)) & 0x3FF, (w[0x2C76] | (w[0x2C77] << 8)) & 0x3FF };
     for (int y = 0; y < 224; y++) {
@@ -1660,6 +1661,7 @@ int runSweepFxCompose(const char* romPath, const char* statePath, int f0, int f1
   // of the sprite pass, CtBattleFxFrontApply and CtBattleFxObjMath run as in field.c, and every OBJ pixel of a modelled row
   // must match. That line also grades the non-sprite pixels without the V-IRQ's forced-blank rows (field.c blanks them).
   long oBad = 0, oPx = 0, oMath = 0, oPal4 = 0, oNsBad = 0, oNsPx = 0; int oBadFrames = 0, oNsBadFrames = 0;
+  int cN = 0, cBad = 0, cOn = 0;                                   // frames whose fixed colour the last one's lines left
   long oRegRows = 0, oRegBad = 0;                                  // drawn rows, and those whose registers the PPU met otherwise
   for (int f = 0; f < f0; f++) CtOracleRunFrame(s);
   for (int F = f0; F <= f1; F++) {
@@ -1672,8 +1674,11 @@ int runSweepFxCompose(const char* romPath, const char* statePath, int f0, int f1
     memset(g_ppuMainPix, 0xFF, 240 * 256 * sizeof(uint16_t));
     extern uint8_t g_ctLineCutRam[4][0x10000]; extern int g_ctLineCutAt[4], g_ctLineCutN; extern long g_ctLineCutSeq;
     long lcs = g_ctLineCutSeq;
-    { extern int gBattleFxFixCarry;                           // COLDATA as the frame begins (the carry, battle.c)
-      gBattleFxFixCarry = s->ppu->fixedColorR | (s->ppu->fixedColorG << 5) | (s->ppu->fixedColorB << 10); }
+    { extern int gBattleFxFixCarry;                           // COLDATA as the frame begins (the carry, battle_effects.c):
+      const int fix = s->ppu->fixedColorR | (s->ppu->fixedColorG << 5) | (s->ppu->fixedColorB << 10);   // the PPU's, and what the
+      if (F > f0) { cN++; cOn += fix != 0; if (gBattleFxFixCarry != fix) { cBad++;                       // last frame's lines left
+        if (getenv("FXCOMPOSE_LINES")) printf("  f%d: the port leaves the fixed colour %04X, the ppu has %04X\n", F, gBattleFxFixCarry, fix); } }
+      gBattleFxFixCarry = fix; }
     g_ppuMainPixOn = 1; CtOracleRunFrame(s); g_ppuMainPixOn = 0; snes_setPixels(s, fbTrue);
     { extern const uint8_t* gBattleFxCutSnap[4]; extern int gBattleFxCutLine[4], gBattleFxCutN;   // the line cuts: the
       gBattleFxCutN = g_ctLineCutSeq != lcs ? g_ctLineCutN : 0;                                    //   frame's NMI held
@@ -1707,7 +1712,9 @@ int runSweepFxCompose(const char* romPath, const char* statePath, int f0, int f1
       for (int x = 0; x < 256; x++)
         for (int c = 0; c < 3; c++) rgb[(y * 256 + x) * 3 + c] = PXR(fbBase, x, y, c);
     { extern uint8_t gBattleFxRowModelled[256]; memset(gBattleFxRowModelled, 0, 256); }
-    CtBattleFxLayerCompose(rgb, 256, 224, covWin, s->ram, &hh);
+    static CtFrameFight lines;
+    CtBattleLinesFill(&lines, s->ram, &hh);
+    CtBattleFxLayerCompose(rgb, 256, 224, covWin, &lines, &hh);
     { extern int gBattleFxCutN; gBattleFxCutN = 0; }
     static uint8_t atc[256 * 224 * 3], rgbO[256 * 224 * 3], objPal[256 * 224];
     memcpy(atc, rgb, sizeof atc);
@@ -1796,6 +1803,8 @@ int runSweepFxCompose(const char* romPath, const char* statePath, int f0, int f1
                     PXR(fbTrue, fxx, fy, 0), PXR(fbTrue, fxx, fy, 1), PXR(fbTrue, fxx, fy, 2));
     #undef PXR
   }
+  printf("sweepfxcompose-carry: f%d..f%d -> %d of %d frame(s) begin with another fixed colour than the last one's lines left (%d with one)\n",
+         f0 + 1, f1, cBad, cN, cOn);
   printf("sweepfxcompose: f%d..f%d -> %d frame(s) differ, %ld/%ld non-sprite px differ; the effect itself changed %ld px\n",
          f0, f1, badFrames, totalBad, totalPx, fxPx);
   printf("sweepfxcompose-obj: f%d..f%d -> %d frame(s) differ, %ld/%ld sprite px differ (%ld of palettes 4-7); the clip and "

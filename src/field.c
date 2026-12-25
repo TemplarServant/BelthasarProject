@@ -787,6 +787,7 @@ CtMotFrame* g_mot;
 int g_motOwn;
 CtMotFrame g_motBuf[2];                   // this frame's record and the previous one's (hostPresent swaps them)
 static CtFrameMap g_frameMap;             // the frame's map part (frame.h): fieldFrameMapFill, once a frame
+CtFrameFight g_frameFight;                // a fight's picture line by line (frame.h): fieldFightLinesFill, once a frame
 int g_motIdx;
 int g_motViewX;                           // the 256-wide view's left in this frame's picture (the widescreen's sides)
 // The widescreen field (settings.h widescreen): the field's compositor draws a picture wider than 256 -- the same passes,
@@ -3296,6 +3297,7 @@ int main(int argc, char** argv) {
     // picture shows it -- the camera's lag behind the HDMA set and the +1 line above, the same for the three -- and the
     // canvas pixel under the screen's first is the camera. The field's picture only, 256 wide (the widescreen, a mod,
     // draws the map past the tilemap's 256 columns and keeps the map in the middle too).
+    fieldFightLinesFill(fm);
     if (fm->f.sd) {
       fieldPictureFrame(fm);   // the field picture's frame (moved out of main() unchanged, D8)
     }
@@ -3317,7 +3319,7 @@ int main(int argc, char** argv) {
     CtHdFrame* const hd = fm->hd = CtHdGet();              // (the replaced figures, a mod: NULL when off)
     if (hd) hd->on = 0;
     if (fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);   // (a side installed this frame: the picture's tables, to the HUD)
-    // In battle the arena's BG1/BG2 scroll is the battle HDMA's (channels 1/2, CtBattleArenaScrollDelta): the shake and any
+    // In battle the arena's BG1/BG2 scroll is the battle HDMA's (channels 1/2, CtFrameFight.scroll): the shake and any
     // line wave move each row of the field picture by that row's (dx, dy). The field picture is one canvas of both layers,
     // so a row whose two layers move apart cannot be drawn from it: such a row keeps the staged view and is reported once.
     // (arenaD / arenaRow: the rows' scroll records, at file scope since the battle compose moved out of main(), D8)

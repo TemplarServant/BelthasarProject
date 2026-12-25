@@ -4247,7 +4247,7 @@
       "mutations": [
         {
           "file": "src/field_bcompose.c",
-          "find": "      CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, bmem, &fm->liveHost);   // BG3 through the windows + colour math",
+          "find": "      CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, F, &fm->liveHost);   // BG3 through the windows + colour math",
           "replace": "      /* MUT: no arena BG3 / colour math */",
           "why": "the song's beam (and every other BG3 effect) is not drawn: the spotlight is gone"
         }
@@ -35842,18 +35842,18 @@
       "tier": "full",
       "timeout_s": 600,
       "note_pass": "the arena's per-line BG1/BG2 scroll the port derives from the battle HDMA (channels 1/2) matches the cartridge's PPU on every line of the Zombor's two screen shakes",
-      "notes": "THE ARENA'S BG1/BG2 SCROLL, LINE BY LINE (battle.c CtBattleArenaScrollDelta, the port's consumer field.c's battle compose). The NMI's CD/09F1 points HDMA channel 1 at $210D (table $7E:C894) and channel 2 at $210F ($C8C1), mode 43 (indirect, four bytes a line: each scroll register written twice, so after a transfer it holds the record's 10-bit word whatever the PPU's shared latch held); the records are CD/06B4's (sweepshake-cd06b4-cd0b51). The port draws the arena from the field picture at the D8's camera -- the view of the staged values $2C70..$2C76 -- so the function returns each row's (H, V) minus those, and field.c moves the row by it (a row whose two layers would move apart keeps the staged view and is reported: the field canvas holds both layers in one picture). GRADED: on the attract's Zombor leg (f7721..f7885 of saves/attract_cena_inicial.state, the two screen shakes of the triple tech), each frame is stepped and the oracle PPU's BG1/BG2 hScroll/vScroll are sampled on every new line (the values that line renders with), and the frame's end-of-frame WRAM goes through the port's function: every row, all four registers identical; 12144 of the rows carry a non-zero shift. RE-SEEDED 2026-10-22 (nothing on one machine only, docs/ROADMAP.md 1.1): the cartridge is the 087 leg's start under the rule, saves/attract_087_leg_rule.state (tools/fixtures/attract_rule.json: power-on + 9112 under CT_ORACLE_LOGICAL / VIRTUAL_BEAM), in place of the owner's real-time capture saves/attract_cena_inicial.state. The window keeps its place against the Zombor's effect program 4D (op AA's first frame, battle-fxprog-zombor-aa-mode4-shake: the capture's f7741, the twin's f620): 20 frames before it to 144 after, f7721..f7885 -> f600..f764, the same 165 frames x 224 rows, every row identical on all four registers. Liveness 12144 -> 11264 shifted rows: under the rule the shake runs 32 frames from its arm to its stop (80 51) where the real-time capture ran 39 -- its lag frames (the same change battle-fxprog-zombor-aa-mode4-shake shows); wider windows (f560..f820 here, f7680..f7940 on the capture) leave the identity on both histories alike. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_effects.c; its find is there verbatim, the same edit.",
+      "notes": "THE ARENA'S BG1/BG2 SCROLL, LINE BY LINE (battle_effects.c CtBattleLinesFill, the port's consumer field.c's battle compose). The NMI's CD/09F1 points HDMA channel 1 at $210D (table $7E:C894) and channel 2 at $210F ($C8C1), mode 43 (indirect, four bytes a line: each scroll register written twice, so after a transfer it holds the record's 10-bit word whatever the PPU's shared latch held); the records are CD/06B4's (sweepshake-cd06b4-cd0b51). The port draws the arena from the field picture at the D8's camera -- the view of the staged values $2C70..$2C76 -- so the function returns each row's (H, V) minus those, and field.c moves the row by it (a row whose two layers would move apart keeps the staged view and is reported: the field canvas holds both layers in one picture). GRADED: on the attract's Zombor leg (f7721..f7885 of saves/attract_cena_inicial.state, the two screen shakes of the triple tech), each frame is stepped and the oracle PPU's BG1/BG2 hScroll/vScroll are sampled on every new line (the values that line renders with), and the frame's end-of-frame WRAM goes through the port's function: every row, all four registers identical; 12144 of the rows carry a non-zero shift. RE-SEEDED 2026-10-22 (nothing on one machine only, docs/ROADMAP.md 1.1): the cartridge is the 087 leg's start under the rule, saves/attract_087_leg_rule.state (tools/fixtures/attract_rule.json: power-on + 9112 under CT_ORACLE_LOGICAL / VIRTUAL_BEAM), in place of the owner's real-time capture saves/attract_cena_inicial.state. The window keeps its place against the Zombor's effect program 4D (op AA's first frame, battle-fxprog-zombor-aa-mode4-shake: the capture's f7741, the twin's f620): 20 frames before it to 144 after, f7721..f7885 -> f600..f764, the same 165 frames x 224 rows, every row identical on all four registers. Liveness 12144 -> 11264 shifted rows: under the rule the shake runs 32 frames from its arm to its stop (80 51) where the real-time capture ran 39 -- its lag frames (the same change battle-fxprog-zombor-aa-mode4-shake shows); wider windows (f560..f820 here, f7680..f7940 on the capture) leave the identity on both histories alike. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_effects.c; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "      cur[i * 2] = ((b1 << 8) | b0) & 0x3FF; cur[i * 2 + 1] = ((b3 << 8) | b2) & 0x3FF;",
-          "replace": "      cur[i * 2] = ((b0 << 8) | b1) & 0x3FF; cur[i * 2 + 1] = ((b3 << 8) | b2) & 0x3FF;   /* MUT: byte order */",
+          "find": "                  *w = j & 1 ? (*w & 0xFF) | ((v & 3) << 8) : v; } break;",
+          "replace": "                  *w = j & 1 ? ((*w & 3) << 8) | v : v; } break;   /* MUT: byte order */",
           "why": "mode 3 writes the record's low byte first: after the two $210D writes H = (second << 8) | first"
         },
         {
           "file": "src/battle_effects.c",
-          "find": "      cur[i * 2] = ((b1 << 8) | b0) & 0x3FF; cur[i * 2 + 1] = ((b3 << 8) | b2) & 0x3FF;",
-          "replace": "      cur[i * 2] = ((b1 << 8) | b0) & 0x3FF; cur[i * 2 + 1] = ((b3 << 8) | b1) & 0x3FF;   /* MUT: V from the wrong byte */",
+          "find": "int* const w = &cur[(i - BT_CH_BG1) * 2 + (j >> 1)];",
+          "replace": "int* const w = &cur[(i - BT_CH_BG1) * 2 + (j > 2)];   /* MUT: V from the wrong byte */",
           "why": "the V register's two writes are the record's bytes 2 and 3 (the latch holds byte 2 for the second)"
         }
       ],
@@ -36085,8 +36085,8 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "    const int ok = from[2] == 0xBE8D && (from[3] == 0xBE95 || (from[3] >= 0xBB05 && from[3] < 0xBB05 + 0x180))",
-          "replace": "    const int ok = from[2] == 0xBE8D && (from[3] == 0xBE95)   /* MUT: no ramp rows */",
+          "find": "const int ok = from[2] == BR_PPU_HDMA_TM && (from[3] == BR_PPU_HDMA_CGWSEL || (from[3] >= BR_COLRAMP_REC && from[3] < BR_COLRAMP_REC + 0x180))",
+          "replace": "const int ok = from[2] == BR_PPU_HDMA_TM && (from[3] == BR_PPU_HDMA_CGWSEL)   /* MUT: no ramp rows */",
           "why": "the frog's lines take channel 5 from the program's per-line records at $BB05..; refused, the compositor leaves those rows to the arena"
         },
         {
@@ -37989,8 +37989,8 @@
         },
         {
           "file": "src/field_bcompose.c",
-          "find": "      CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, bmem, &fm->liveHost);   // BG3 through the windows + colour math",
-          "replace": "      { const int k = fm->liveHost.palK[1];   /* MUT: the whole-arena factor */\n        if (k >= 0) for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) { int v5 = (k * (fb[i] >> 3)) >> 8; fb[i] = (uint8_t)((v5 << 3) | (v5 >> 2)); } }\n      CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, bmem, &fm->liveHost);   // BG3 through the windows + colour math",
+          "find": "      CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, F, &fm->liveHost);   // BG3 through the windows + colour math",
+          "replace": "      { const int k = fm->liveHost.palK[1];   /* MUT: the whole-arena factor */\n        if (k >= 0) for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) { int v5 = (k * (fb[i] >> 3)) >> 8; fb[i] = (uint8_t)((v5 << 3) | (v5 >> 2)); } }\n      CtBattleFxLayerCompose(fb, CAMW, CAMH, cvwin, F, &fm->liveHost);   // BG3 through the windows + colour math",
           "why": "palette 1's factor over the whole arena: the room goes black after the Frog Squash"
         },
         {
@@ -38611,8 +38611,8 @@
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "    const int ok = from[2] == 0xBE8D && (from[3] == 0xBE95 || (from[3] >= 0xBB05 && from[3] < 0xBB05 + 0x180))\n",
-          "replace": "    const int ok = ch[2].base == 0xBE8D && (ch[3].base == 0xBE95 || (ch[3].base >= 0xBB05 && ch[3].base < 0xBB05 + 0x180))   /* MUT: the table's pointer, a line early */\n",
+          "find": "    const int ok = from[2] == BR_PPU_HDMA_TM && (from[3] == BR_PPU_HDMA_CGWSEL || (from[3] >= BR_COLRAMP_REC && from[3] < BR_COLRAMP_REC + 0x180))",
+          "replace": "    const uint16_t bS = ch[BT_CH_SCREENS].base, bM = ch[BT_CH_MATH].base;   /* MUT: the table's pointer, a line early */\n    const int ok = bS == BR_PPU_HDMA_TM && (bM == BR_PPU_HDMA_CGWSEL || (bM >= BR_COLRAMP_REC && bM < BR_COLRAMP_REC + 0x180))",
           "why": "the table steps to its next entry on the last line of a band; the row rendered then still has this band's registers (row 7 above the top HUD shows the effect's layer on the cartridge)"
         }
       ]
@@ -55335,7 +55335,6 @@
         }
       ]
     },
-
     {
       "name": "frames-between-only-what-moves-is-the-whole-redraw",
       "argv": [
@@ -57956,10 +57955,10 @@
       "notes": "2026-12-13 (docs/ROADMAP.md X5, issue #47; a MOD, outside the ROM mandate: the vanilla picture runs none of this). The survey of the 60 dual / triple techs at 16:9 (tools/wide_fx_cmp.py combo) found one seam: 73 (Marle/Lucca/Ayla), whose flashes subtract the fixed colour (CGADSUB 87) that channel 3's HDMA writes. COLDATA carries over between frames (gBattleFxFixCarry): the view's compose starts from the previous frame's last value and leaves this frame's for the next one. The widescreen's compose of the same frame ran after it and started from that next-frame value, so on a frame whose top lines keep the carried components the sides took the next frame's colour. btFxCompose now keeps the carry as the view's compose began (gBattleFxFixFrameStart) and the wide compose starts from it. Before: worst excess 54 at f1188, 27 frames at 40 or more; after: 30, none. The other 59 combos were under 34 before.",
       "mutations": [
         {
-          "file": "src/battle_effects.c",
-          "find": "  const int fix0 = wide ? gBattleFxFixFrameStart : gBattleFxFixCarry;\n",
-          "replace": "  const int fix0 = gBattleFxFixCarry;\n",
-          "why": "The sides' compose starts from the carry the view's compose left for the next frame: 73's flashes give the sides other colours again (excess 54, 27 frames at 40 or more)."
+          "file": "src/field_frames.c",
+          "find": "  CtBattleLinesFill(&g_frameFight, fight ? CtSceneMem7E(fm->f.vm) : NULL, &fm->liveHost);",
+          "replace": "  for (int k = 0; k < 2; k++) CtBattleLinesFill(&g_frameFight, fight ? CtSceneMem7E(fm->f.vm) : NULL, &fm->liveHost);   /* MUT: read twice */",
+          "why": "The tables read twice in one picture: the second read starts from the fixed colour the first left for the next frame, and 73's flashes give the sides other colours again."
         }
       ]
     },
@@ -63803,7 +63802,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the Tyrano Lair's skull door shakes with the floor under a fight: priority tiles take the arena's scroll records too",
-      "notes": "A LAYER'S PRIORITY TILES ARE ON THE SAME SCROLL RECORDS AS THE REST OF IT (field.c, the foreground passes; disasm/notes/battle_picture_lags.md sec. 7). In a fight BG1's and BG2's scroll is the battle HDMA's, a record a line (`$BC89..` / `$BD09..`, filled by CD/06B4 from the arena's words and the shake), and the port draws the map through each row's record less the staged scroll (battle.c CtBattleArenaScrollDelta -> field.c arenaD). The pass that re-draws the map's priority-1 pixels over the sprites sampled the canvas at the unshaken place. Measured on the rule's cartridge, playthrough leg 102 (the Tyrano Lair's hall, loc 12A): the records read (00B0, 0040 + n), n a new amount 0-7 every two to four rows of f8309-f8401 (7 on row f8399), the HDMA tables `$C894` / `$C8C1` point every arena band at them (`A0->BC89` x5; under a message box `88->BC89 18->CA06 A0->BC89..`), VRAM is the same on f8342-f8352, and the skull door at the top of the hall moves with the floor on every picture: against the port's still door, 132-624 px on each picture measured of f8340-f8400 (every second one) whose records hold an amount (0 px on f8350, f8352, f8358, f8388, f8398: none). The port's rows of those cells were the cartridge's already. The leg is played from its start. Re-pin only against the cartridge. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
+      "notes": "A LAYER'S PRIORITY TILES ARE ON THE SAME SCROLL RECORDS AS THE REST OF IT (field.c, the foreground passes; disasm/notes/battle_picture_lags.md sec. 7). In a fight BG1's and BG2's scroll is the battle HDMA's, a record a line (`$BC89..` / `$BD09..`, filled by CD/06B4 from the arena's words and the shake), and the port draws the map through each row's record less the staged scroll (battle_effects.c CtBattleLinesFill -> field.c arenaD). The pass that re-draws the map's priority-1 pixels over the sprites sampled the canvas at the unshaken place. Measured on the rule's cartridge, playthrough leg 102 (the Tyrano Lair's hall, loc 12A): the records read (00B0, 0040 + n), n a new amount 0-7 every two to four rows of f8309-f8401 (7 on row f8399), the HDMA tables `$C894` / `$C8C1` point every arena band at them (`A0->BC89` x5; under a message box `88->BC89 18->CA06 A0->BC89..`), VRAM is the same on f8342-f8352, and the skull door at the top of the hall moves with the floor on every picture: against the port's still door, 132-624 px on each picture measured of f8340-f8400 (every second one) whose records hold an amount (0 px on f8350, f8352, f8358, f8388, f8398: none). The port's rows of those cells were the cartridge's already. The leg is played from its start. Re-pin only against the cartridge. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
       "mutations": [
         {
           "file": "src/field.c",
@@ -68123,14 +68122,14 @@
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "    for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { mrd = gBattleFxCutSnap[k]; break; }",
-          "replace": "    /* MUT: the runs above the cut read the live shadow */",
+          "find": "        uint8_t v = rd[c->ind++];",
+          "replace": "        uint8_t v = (i == BT_CH_MODE ? mem : rd)[c->ind++];   /* MUT: the runs above the cut read the live shadow */",
           "why": "the service's op 90 writes `$BE9A` on line 64 (the line cut): HDMA's run of line 0 was made before it and read the size the frame began with -- the top 80 lines stay 8-line blocks on this frame"
         },
         {
           "file": "src/battle_effects.c",
-          "find": "      if (doT) { val = mrd[(uint16_t)(ind + 1)]; inBand = ind == 0xC14F; ind += 2; start = line; }   // dma_doHdma: $2105, $2106",
-          "replace": "      if (doT) { val = mrd[(uint16_t)(ind + 1)]; inBand = ind == 0xC14F; ind += 2; start = 0; }   // dma_doHdma: $2105, $2106",
+          "find": "mosAt = line; mosBand",
+          "replace": "mosAt = 0; mosBand",
           "why": "snes/ppu.c:953 `mosaicStartLine = vPos` on every $2106 write: the run of line 80 anchors its own grid, so the 9-line blocks below start at line 80, not on a multiple of 9 from the top"
         },
         {
@@ -74351,7 +74350,7 @@
         },
         {
           "file": "src/field_tall.c",
-          "find": "      if (CtBattleFxBandLine(&fx, w, &fm->liveHost, g_bwX, r - vy, r > vy)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
+          "find": "      if (CtBattleFxBandLine(&fx, w, &g_frameFight, &fm->liveHost, g_bwX, r - vy, r > vy)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);",
           "replace": "      ;   /* MUT */",
           "why": "a fight's own effects (a spell's window and colour math) go on into the extra lines, as into the sides"
         },
@@ -78351,8 +78350,8 @@
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "  if (!wide) memcpy(gBtRegHeld, reg, sizeof gBtRegHeld);\n",
-          "replace": "  if (!wide) memcpy(gBtRegHeld, reg, sizeof gBtRegHeld);\n  if (!wide) gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);   /* MUT */\n",
+          "find": "  if (!o->fx) return;\n  // For the mods that show",
+          "replace": "  if (o->fx && !tail) gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);   /* MUT */\n  if (!o->fx) return;\n  // For the mods that show",
           "why": "the V-IRQ D1/FE97 stores 0 into $420C at line 211: a colour ramp read on to line 223 hands the next picture another fixed colour"
         }
       ],
@@ -78392,6 +78391,64 @@
           "find": "memset(h->mem + 0x1D2E, 0, 0xD2);",
           "replace": "/* MUT */",
           "why": "the page's tail left alive keeps $1DF9 = 1 under the fight: the snow comes back a frame out of phase, ~20,000 px a picture"
+        }
+      ]
+    },
+    {
+      "name": "fight-lines-are-the-cartridges-registers",
+      "argv": [
+        "python",
+        "tools/fight_lines_cmp.py"
+      ],
+      "env": {},
+      "expect": [
+        "fightlines: core-lost f234-f1882 at port -1: 1649 pictures, 347939 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 265824 lines scrolled apart, 65906 of BG3, 0 in a mosaic, 60394 with a fixed colour",
+        "fightlines: demo-frog-squash f225-f460 at port +6518: 236 pictures, 49796 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 11328 lines scrolled apart, 11328 of BG3, 0 in a mosaic, 42252 with a fixed colour",
+        "fightlines: forest-flee f840-f1140 at port -1: 301 pictures, 63511 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 16272 lines scrolled apart, 16272 of BG3, 24595 in a mosaic, 14916 with a fixed colour",
+        "fightlines: peak-flee f350-f1000 at port -1: 647 pictures, 136517 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 30554 lines scrolled apart, 30554 of BG3, 24595 in a mosaic, 27997 with a fixed colour"
+      ],
+      "pin": [
+        "^fightlines: "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/fight_lines_cmp.py",
+        "tools/battle_picture_seq_cmp.py",
+        "tools/playthrough.py",
+        "saves/lavos_re/core_arrival.state",
+        "saves/attract_07d_battle_f4540.state",
+        "saves/battle_re/forest_holdleft_pre.state",
+        "saves/battle_re/death_peak_snow.state"
+      ],
+      "note_pass": "every line of a fight's record (scrolls, mosaic, screens, colour math, fixed colour) is what the cartridge's PPU drew it with, in 2833 pictures of four fights",
+      "notes": "THE FIGHT'S LINES (frame.h CtFrameFight; battle_effects.c CtBattleLinesFill), filled once a picture and read by every drawer. The port's dump (CT_FIGHT_LINES_DUMP) against the PPU's registers per line (ct --peek, PEEK_LINES). core-lost: the Lavos Core fells a party at 1 HP -- windows opening and closing, the exit's tail with the field's channels. demo-frog-squash: a colour ramp that runs under the V-IRQ's blank, so the fixed colour the next picture begins with is line 210's. forest-flee: the mosaic and the line cuts. peak-flee: Death Peak's snow (loc 0F6), where the field's BG3 has a scroll a line: the exit's tail over it has one, for the fight's boot cleared the wave's switch `$1DF9` (CC/E308) -- the only room with fights whose field scrolls by the line (`$1DFD`, BG2's, is C0/21E1's entry 0C alone).",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "  const int tail = gBattleTailHdma;",
+          "replace": "  const int tail = 0;   /* MUT */",
+          "why": "D1/F4F5's tail runs the FIELD's channels (FD/C1EE): read from the fight's tables, 70 pictures of the party's fall have other registers"
+        },
+        {
+          "file": "src/field_frames.c",
+          "find": "  if (fight && fm->battlePhase) CtBattlePictureTables(&fm->liveHost, 1);\n  CtBattleLinesFill",
+          "replace": "  CtBattleLinesFill",
+          "why": "the V-IRQ D1/FE97 installs a window's tables after the picture's lines: read in the same picture, each window opens or closes a picture early"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "mosAt = line; mosBand",
+          "replace": "mosAt = 0; mosBand",
+          "why": "each $2106 write anchors the mosaic's rows at its own line (snes/ppu.c mosaicStartLine)"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "        uint8_t v = rd[c->ind++];",
+          "replace": "        uint8_t v = mem[c->ind++];   /* MUT */",
+          "why": "the battle NMI's service writes the records at line 64: the lines above read them as they were"
         }
       ]
     }

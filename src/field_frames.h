@@ -14,6 +14,7 @@ void fieldFrameLegsFrame(FieldMain* fm);
 void fieldStageTitleFrame(FieldMain* fm);
 void fieldStateRoundTrip(FieldMain* fm);
 void fieldColdResetFrame(FieldMain* fm);
+void fieldFightLinesFill(FieldMain* fm);
 void fieldArenaScrollFrame(FieldMain* fm);
 void fieldBgWindowFrame(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map);
 void fieldBg3WindowFrame(FieldMain* fm, const CtFrameWindows* fw, const CtFrameMap* map);
