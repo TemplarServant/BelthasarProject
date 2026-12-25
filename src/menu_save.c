@@ -113,15 +113,17 @@ int CtMenuSaveWrite(unsigned char* sram, long sramLen, int slot, unsigned char* 
 // ---- FF/F9C4, the slot validity gate ----
 // A = $8080 on a bad signature ($7FF8,X != E41B), $4040 on a bad checksum (FF/FBE7 against $7FF0,X), $0000 = used. The
 // full gate; CtMenuSaveSlot (the summary view) stops at the signature. save_write.md.
+int CtMenuSaveSlotSums(const unsigned char* sram, long sramLen, int slot) {
+  if (!sram || sramLen < 0x2000 || slot < 0 || slot >= CT_MENU_SAVE_SLOTS) return 0;
+  size_t sumOff = (0x7FF0u + (size_t)slot * 2) & ((size_t)sramLen - 1);   // FF/F9E3
+  return ctSaveChecksum(sram + CT_SAVE_SLOT_BASE[slot])                   // FF/F9E0 JSR FF/FBE7
+         == (unsigned)(sram[sumOff] | (sram[sumOff + 1] << 8));
+}
 int CtMenuSaveSlotValid(const unsigned char* sram, long sramLen, int slot) {
   if (!sram || sramLen < 0x2000 || slot < 0 || slot >= CT_MENU_SAVE_SLOTS) return 0;
-  size_t mask = (size_t)sramLen - 1;
-  size_t sigOff = (0x7FF8u + (size_t)(slot & 3) * 2) & mask;      // FF/F9D8
-  size_t sumOff = (0x7FF0u + (size_t)(slot & 3) * 2) & mask;      // FF/F9E3
-  if ((sram[sigOff] | (sram[sigOff + 1] << 8)) != 0xE41B) return 0;        // -> $8080
-  unsigned sum = ctSaveChecksum(sram + CT_SAVE_SLOT_BASE[slot]);           // FF/F9E0 JSR FF/FBE7
-  if (sum != (unsigned)(sram[sumOff] | (sram[sumOff + 1] << 8))) return 0; // -> $4040
-  return 1;                                                               // -> $0000 = used
+  size_t sigOff = (0x7FF8u + (size_t)slot * 2) & ((size_t)sramLen - 1);   // FF/F9D8
+  if ((sram[sigOff] | (sram[sigOff + 1] << 8)) != 0xE41B) return 0;       // -> $8080
+  return CtMenuSaveSlotSums(sram, sramLen, slot);                         // -> $4040 on a bad one, $0000 = used
 }
 
 // ---- FF/FAA3, the load, the inverse of FF/F9FB ----

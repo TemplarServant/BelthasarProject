@@ -1759,7 +1759,8 @@ with the cartridge's evidence: the lines count differences, and 0 is the only ri
 ### New Game + (`menu-boot-loader-new-game-plus-vs-oracle`, `menu-boot-loader-dim-row-text-vs-oracle`, `new-game-plus-mark-path`, `shadow-route-new-game-plus`)
 
 The Load screen of a cart with a finished game, every pixel of 160 frames against the cartridge; the same screen of a cart
-without one, where Left and Right do nothing; the mark in the battery file from the end of the game to the next start; and
+without one, where Left and Right do nothing; A with a direction on one frame, on the list over an erased save and on the question
+(`menu-boot-loader-a-with-direction-vs-oracle`, `menu-boot-loader-question-a-with-direction-vs-oracle`); the mark in the battery file from the end of the game to the next start; and
 FF/FAED, what the save hands on, byte for byte. disasm/notes/new_game_plus.md. 0 is the only right count of differences.
 
 ### The menus' pad: held arrows, START, L / R and a Custom control pad

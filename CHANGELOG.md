@@ -85,6 +85,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   emulator with a finished game has it too.
 - On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
   another window colour.
+- On the Load screen, A pressed together with Up or Down takes the row next to the hand, as on the cartridge: beside an empty slot
+  it loaded a save the hand was not on. A save erased there and picked this way loads. On New Game +'s question it can start a plain
+  new game, as on the cartridge.
 
 ### Under the hood
 - Tests: the game with no ROM file is checked on its own: every instruction of the rooms' scripts, each of the 512 locations

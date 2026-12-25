@@ -33,7 +33,7 @@ The control: the reader of the overworld was not told of world 6. It found C2/7C
 | `field_menu.c` `cio.start = 0` | Start in Config's button editor puts the default buttons back (C2/C188) | the handler is there, its input is a constant 0 |
 | `field_flow.c`, the title's pad | any button leaves the title; L or R held goes to the demo ($7E:5B99) | A and Start only. In PR 476 |
 | `field_flow.c` `fieldSoftReset` | L+R+Select+Start resets the console in a race, and does nothing in the title's first frames (`$0396`) | the room again; a reset. In PR 476 |
-| `field_menu.c`, the Load screen | Select+Start on the SECOND pad erases the save under the hand (C2/E61B, E891, E8B7) | the second pad is not read there |
+| `field_menu.c`, the Load screen | Select+Start on the SECOND pad erases the save under the hand (C2/E61B, E891, E8B7) | **closed** (boot_loader.md sec. 5) |
 
 ## 3. The picture
 

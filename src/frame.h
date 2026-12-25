@@ -624,7 +624,8 @@ typedef struct CtFrameSaveSummary {   // the bottom windows: one save's era, pla
   int on;                       // 0: both windows are blank
   char era[32];
   int ask;                      // New Game + chooses its save: 1 = "Start using which data?" stands in the place of the
-                                //   era, the time, the gold and the number; 2 = nothing does (the question just left)
+                                //   era, the time, the gold and the number; 2 = nothing does (the question just left);
+                                //   3 = it stands over them (it just opened: C2/E743 clears them on the next frame)
   int hh, mm, gold, saveNo;
   CtFrameSaveMember member[3];
 } CtFrameSaveSummary;
