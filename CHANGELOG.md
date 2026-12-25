@@ -48,6 +48,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Fights on the wide screen: with an art pack, a frame of magic costs less than half to draw, for the same picture.
 - "Fill the bottom lines": in a fight, a technique's circle, wave or rainbow goes on down to the window (Fire Whirl, Water,
   Aura Whirl): its last line was repeated, and a circle ended as a column.
+- The frames between, in a fight: a frame with something moving costs half the time to draw, for the same picture. On a fast
+  screen the frame rate fell on a critical hit.
 
 ### Without a ROM file
 - A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
