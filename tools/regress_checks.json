@@ -59724,6 +59724,14 @@
         "playthrough: 155e_fort_traps SAME -- locs 0B8 0B3 0B4 | story D5 | party 010005 | gold 36504 | hp 895 (1) | ctrl 6 | end picture 0 px at port -2",
         "playthrough: 155f_fort_last_stand SAME -- locs 0B4 | story D5 | party 010005 | gold 39504 | hp 939 (2) | ctrl 2 | end picture 0 px at port +0",
         "playthrough: 155g_fort_ozzies_end SAME -- locs 0B4 0B5 0B4 0B5 | story D5 | party 010005 | gold 39504 | hp 861 (2) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 155h_omen_to_zeal DIFFERENT -- locs 135 136 137 138 061 062 063 | story D5 | party 010605 | gold 80454 | hp 919 (1) | ctrl 17 | end picture not graded, the port's party fell at f28314",
+        "playthrough: 155i_omen_063_up SAME -- locs 063 064 063 139 | story D5 | party 010605 | gold 80454 | hp 919 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 155j_omen_halls_a DIFFERENT -- locs 139 13A 13B 13C 13D 13E 13F | story D5 | party 010605 | gold 89504 | hp 919 (1) | ctrl 17 | end picture 53935 px at port +4",
+        "playthrough: 155k_omen_halls_b SAME -- locs 13F 13C 140 141 142 143 | story D5 | party 010605 | gold 98354 | hp 919 (1) | ctrl 13 | end picture 0 px at port +0",
+        "playthrough: 155l_omen_143_fight SAME -- locs 143 061 062 063 | story D5 | party 010605 | gold 100354 | hp 919 (1) | ctrl 7 | end picture 0 px at port +0",
+        "playthrough: 155m_omen_144_145 DIFFERENT -- locs 063 065 063 144 145 | story D5 | party 010605 | gold 114454 | hp 919 (1) | ctrl 19 | end picture 34567 px at port +0",
+        "playthrough: 155n_omen_146_060 DIFFERENT -- locs 145 146 060 1C2 1C3 | story D5 | party 010605 | gold 119704 | hp 919 (1) | ctrl 5 | end picture 389 px at port -1",
+        "playthrough: 155o_omen_queen_zeal SAME -- locs 1C3 1A6 06B 1F6 06B 1F6 1D3 1F6 1D3 15B 1D3 | story D5 D6 | party 010605 | gold 119704 | hp 919 (1) | ctrl 7 | end picture 0 px at port -2",
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite DIFFERENT -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture not graded, the port's party fell at f18845",
@@ -59762,7 +59770,7 @@
         "playthrough: 137be_ruins_east_wing_repaired SAME -- locs 044 043 041 1F1 0BA 1F1 041 043 044 045 046 045 044 043 041 1F1 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 17 | end picture 0 px at port -1",
         "playthrough: 137bf_ruins_1000_ad SAME -- locs 1F1 1F0 041 043 044 045 046 045 044 043 041 042 049 042 041 1F0 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
         "playthrough: 137bg_ruins_600_ad_again SAME -- locs 1F0 1F1 041 043 044 045 046 045 044 043 041 042 041 1F1 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
-        "playthrough: 186/215 legs SAME"
+        "playthrough: 190/223 legs SAME"
       ],
       "pin": [
         "^playthrough: [0-9]"
@@ -59974,6 +59982,14 @@
         "playthrough: 155e_fort_traps SAME -- locs 0B8 0B3 0B4 | story D5 | party 010005 | gold 36504 | hp 895 (1) | ctrl 6 | end picture 0 px at port -2",
         "playthrough: 155f_fort_last_stand SAME -- locs 0B4 | story D5 | party 010005 | gold 39504 | hp 939 (2) | ctrl 2 | end picture 0 px at port +0",
         "playthrough: 155g_fort_ozzies_end SAME -- locs 0B4 0B5 0B4 0B5 | story D5 | party 010005 | gold 39504 | hp 861 (2) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 155h_omen_to_zeal SAME -- locs 135 136 137 138 061 062 063 | story D5 | party 010605 | gold 80454 | hp 919 (1) | ctrl 17 | end picture 0 px at port -1",
+        "playthrough: 155i_omen_063_up SAME -- locs 063 064 063 139 | story D5 | party 010605 | gold 80454 | hp 919 (1) | ctrl 5 | end picture 0 px at port +0",
+        "playthrough: 155j_omen_halls_a SAME -- locs 139 13A 13B 13C 13D 13E 13F | story D5 | party 010605 | gold 89504 | hp 919 (1) | ctrl 17 | end picture 0 px at port +0",
+        "playthrough: 155k_omen_halls_b SAME -- locs 13F 13C 140 141 142 143 | story D5 | party 010605 | gold 98354 | hp 919 (1) | ctrl 13 | end picture 0 px at port +0",
+        "playthrough: 155l_omen_143_fight SAME -- locs 143 061 062 063 | story D5 | party 010605 | gold 100354 | hp 919 (1) | ctrl 7 | end picture 0 px at port +0",
+        "playthrough: 155m_omen_144_145 SAME -- locs 063 065 063 144 145 | story D5 | party 010605 | gold 114454 | hp 919 (1) | ctrl 19 | end picture 0 px at port +0",
+        "playthrough: 155n_omen_146_060 SAME -- locs 145 146 060 1C2 1C3 | story D5 | party 010605 | gold 119704 | hp 919 (1) | ctrl 5 | end picture 0 px at port -1",
+        "playthrough: 155o_omen_queen_zeal SAME -- locs 1C3 1A6 06B 1F6 06B 1F6 1D3 1F6 1D3 15B 1D3 | story D5 D6 | party 010605 | gold 119704 | hp 919 (1) | ctrl 7 | end picture 0 px at port -2",
         "playthrough: 137f_sapling_planted SAME -- locs 1D0 1D1 1D0 1D9 1F7 1D9 1F6 1A8 | story D5 | party 010605 | gold 53684 | hp 688 (2) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137g_fiona_marco_sunken_desert SAME -- locs 1A8 1F6 1F1 09E 1F1 09F | story D5 | party 010605 010603 | gold 53684 | hp 688 (1) | ctrl 5 | end picture 0 px at port +0",
         "playthrough: 137h_sunken_desert_to_retinite SAME -- locs 09F 0A0 0A1 | story D5 | party 010603 | gold 59384 | hp 688 (1) | ctrl 9 | end picture 0 px at port -2",
@@ -60012,7 +60028,7 @@
         "playthrough: 137be_ruins_east_wing_repaired SAME -- locs 044 043 041 1F1 0BA 1F1 041 043 044 045 046 045 044 043 041 1F1 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 17 | end picture 0 px at port -1",
         "playthrough: 137bf_ruins_1000_ad SAME -- locs 1F1 1F0 041 043 044 045 046 045 044 043 041 042 049 042 041 1F0 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
         "playthrough: 137bg_ruins_600_ad_again SAME -- locs 1F0 1F1 041 043 044 045 046 045 044 043 041 042 041 1F1 | story D5 | party 030406 | gold 154374 | hp 269 (1) | ctrl 7 | end picture 0 px at port -1",
-        "playthrough: 215/215 legs SAME"
+        "playthrough: 223/223 legs SAME"
       ],
       "pin": [
         "^playthrough: \\S+ (SAME|DIFFERENT) ",

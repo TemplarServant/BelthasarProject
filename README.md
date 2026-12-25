@@ -147,9 +147,9 @@ own end (below); the game is **not yet verified playable from start to finish** 
   comes from the SNES's limits -- the battle exit's release following the sound uploads' pace, and the random rolls it
   moves -- are not reproduced, by the owner's decision of 2026-11-07 ([CLAUDE.md](CLAUDE.md)).
 - **One playthrough is graded from New Game to "The End".** `tools/playthrough.py` grades one route against the
-  cartridge leg by leg: 161 legs from power-on to the end (4.8 million frames) and 54 branch legs off them. On the
-  cartridge's clock -- the port's sound processor fed at the cartridge's cycles -- all 215 are the cartridge's; on the
-  port's own clock 29 of them part from it where a fight's exit lands a frame or two away and the rolls its clock seeds
+  cartridge leg by leg: 161 legs from power-on to the end (4.8 million frames) and 62 branch legs off them. On the
+  cartridge's clock -- the port's sound processor fed at the cartridge's cycles -- all 223 are the cartridge's; on the
+  port's own clock 33 of them part from it where a fight's exit lands a frame or two away and the rolls its clock seeds
   move with it (the timing class above), each traced in
   [disasm/notes/playthrough_leg_ledger.md](disasm/notes/playthrough_leg_ledger.md).
 - **Side quests, parties and endings are graded in part.** Six side quests are played to their end: Ozzie's Fort,
