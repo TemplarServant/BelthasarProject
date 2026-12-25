@@ -2573,7 +2573,7 @@ int CtVmScreenModeFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
         r[FR_IRIS_CENTER_X] = r[FV_SCRIPT_IMAGE + 1 + ((ip + 2) & 0xFFFF)];         // 4039 / 4194
         r[FR_IRIS_CENTER_Y] = r[FV_SCRIPT_IMAGE + 1 + ((ip + 3) & 0xFFFF)];         // 4040 / 419B
         r[FR_IRIS_TARGET_RADIUS] = r[FV_SCRIPT_IMAGE + 1 + ((ip + 4) & 0xFFFF)];         // 4047 / 41A2
-        r[FV_IRIS_RADIUS] = 0x00;                             // 404D / 41A8 STZ $3C
+        r[FR_IRIS_RADIUS] = 0x00;                             // 404D / 41A8 STZ $3C
         r[FR_WINDOW_FX_STATE] = (uint8_t)(sc == 0x90 ? 0x01 : 0x04);      // 404F / 41AA -- the only difference
         out->ip = (ip + 5) & 0xFFFF; out->carry = 0; out->ok = 1; break;
       }
