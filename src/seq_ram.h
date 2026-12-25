@@ -3,8 +3,9 @@
 // the notes in disasm/notes/ or the ROM routine derive for the byte. The SR_OVL_* names are bytes of the C3 overlay's
 // own code and tables as they sit in WRAM (a patched operand, a list's count, a table's line count). A byte that means
 // another thing in another stage carries its stage's prefix (SR_RACE_*, SR_END_*, SR_E5_*); one whose meaning changes
-// with the routine, not the stage, has a name for each ($00F0, $0C00). A scratch and a byte without a derived meaning keep their numbers in the code. A place in bank $7F is $10000 + its offset. A byte another
-// engine names with the same meaning is read by that name (battle_ram.h, menu_ram.h, world_ram.h, field_ram.h).
+// with the routine, not the stage, has a name for each ($00F0, $0C00). A scratch and a byte without a derived meaning
+// keep their numbers in the code. A place in bank $7F is $10000 + its offset. A byte another engine names with the same
+// meaning is read by that name (battle_ram.h, menu_ram.h, world_ram.h, field_ram.h).
 #ifndef CT_SEQ_RAM_H
 #define CT_SEQ_RAM_H
 
