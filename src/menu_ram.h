@@ -154,11 +154,9 @@ enum {
   MR_PPU_SHADOW_TM            = 0x9689,   // the menu's shadow of TM ($212C): byte 9 of the sixteen $9680..$968F the menu NMI copies to $2123-$2132 (C2/85F9 LDX #9680 / LDY #2123 / LDA #0F / MVN $00,$7E); the Form screen stores 17 (BG1-3 + OBJ) at C2/C7D5. (The battle's $9689 is BR_PC_DWELL_TIMER: another program's use of the byte)
   MR_MVN_THUNK                = 0x9690,   // the WRAM trampoline `MVN dst,src / RTL` the save code builds and calls by JSL 7E:9690: 54 30 .. 6B (FF/FA0E LDA #3054 / STA $9690, FF/FAA6-FAB0 for the load); +1 the destination bank, +2 the source bank, +3 RTL (6B). The menu NMI's block-move request builds its own at the same place (C2/862C)
   MR_COPY_LIST                = 0x9890,   // [k] the list a pass works from, copied here from the cartridge or the WRAM first: the save's records (FF/FA1A and FF/FAA3, 8 of 5 bytes; New Game +'s 2 of 7, FF/FB05), and the button map being edited (C2/C5CA)
-};
 
-// A save's own bytes, as offsets in its slot ($7B, FF/FBD3): the pack FF:FA7B lays the WRAM's records end to end, so each
-// is the WRAM byte named after it.
-enum {
+  // A save's own bytes, as offsets in its slot ($7B, FF/FBD3): the pack FF:FA7B lays the WRAM's records end to end, so each
+  // is the WRAM byte named after it.
   SV_PARTY_CHAR_ID            = 0x0580,   // [party slot] BR_PARTY_CHAR_ID $2980: the summary's faces (C2/D1C1 `LDA $300580,X`)
   SV_CONFIG_WINDOW            = 0x0591,   // BR_CONFIG_CURSOR_MEMORY $2991, whose & 7 is the window's colour: the slot is drawn in it (C2/D26D `LDA $300591,X / AND #07 / STA $0D79,Y`)
   SV_SAVE_COUNT               = 0x059C,   // MR_SAVE_COUNT $299C (word): the "Save #" (C2/D21B `LDA $30059C,X`, capped at 999)
