@@ -680,7 +680,8 @@ ROM's own gates already).
   INSIDE the acting PC's freeze while the OTHER PC holds the cursor. Empty eligible set → `STZ $9614` /
   `STZ $960E` / `DEC $9609`; non-empty → the `battle_queue_death.md` C.1 re-resolve. One helper, one rule.
   Its eligibility test mirrors step G's own scan (`$AF02` + the `$AF15` bit6 hidden skip) so the two can
-  never disagree; the ROM's extra per-actor gates (`$96F5`/`$9FF7`/`$A0A8`/`$A09B`) stay unmodelled (OPEN).
+  never disagree; the ROM's extra per-actor gates (`$96F5`/`$9FF7`/`$A0A8`/`$A09B`) stayed unmodelled until
+  2026-12-24: sec. 10 -- the function is gone, the menu pass closes the hand.
 * **`battleQueueRemoveTeardown`** (== C1/1BAA) + **`battleEndTeardown`** (== C1/356D, `$95D5=0xFF` forced
   AFTER the per-seat loop). Per the adversarial pass it is **NOT victory-gated**: the defeat path calls it
   too (the ROM reaches C1/1BAA from C1/8143 `JSR C1/B7F2` as well as C1/356D).
@@ -758,3 +759,43 @@ the comment as it stood.
       RTS), before the ladder's arm (35B1-35DD) and the 64-frame `$5DC9` hold (C1/3681-3693), and C1/818B goes on to C1/83BB's
       rewards and FD/AD17 at once. The writer is op D8's first operand (C0/3A91 -> $2989), e.g. the Day of Lavos's fights
       (`D8 91 E0`).
+
+## 10. THE LIST IS C1/2045'S EVERYWHERE; NO BLOW WITHOUT A TARGET (2026-12-24)
+
+Sec. 6.1's `battleTargetSetRevalidate` closed the hand when the ALIVE list `$AF02` emptied, on every render frame. The ROM's
+builder never reads `$AF02`: C1/20A9 -> C1/2045-2076 takes X = 3..0A with `$96F5,X` set and `$9FF7,X` bit 7, `$A0A8,X` (but for
+group 04) and `$A09B,X` clear. The two part when an enemy leaves by its own action (turn op 0A, C1/9CB3: curHP 0,
+`$AEFF = $AF0A = FF`): `$AF02` is empty from the turn, the enemy is on screen and in the list until its action is over.
+
+**Measured, the rule's cartridge, playthrough leg 155j** (the last Side Kick, id 43, tech 93, CD/D99F), Ayla in target select:
+
+| frame | `$AF02` slot 5 | `$9609` | `$9613` | `$95D5` | `$A013` | |
+|---|---|---|---|---|---|---|
+| 39088 | 43 | 01 | 00 | 02 | 00 | Attack: the hand on it |
+| 39096 | FF | 01 | 00 | 02 | 00 | its turn: off the alive list, still a target |
+| 39109 | FF | 01 | 00 | 02 | 01 | its action opens |
+| 39111 | FF | 00 | 00 | FF | 01 | A: the command is queued |
+| 39257 | FF | 00 | 00 | FF | 00 | the action ends as its script does |
+
+The port closed the hand on the turn. The A then opened Attack again, and with the alive list empty `battle_command.c` had a
+branch of its own, "no enemy at all: never in a measured fight", that opened the seat's blow at once -- on top of the enemy's
+action. The ROM has no such branch: C1/129C-12B9 posts the latch reset, `$960D := 07`, `JSR C1/1F79`, `INC $A4EE`,
+`INC $9609` whatever the list holds, and an empty list cancels on the next pass (C1/1561-157D).
+
+Now: `battleTargetSetRevalidate` is gone; the hand is closed by the menu pass (battleEnemyTargetPass +
+battleEnemyTargetEmpty), on `battleEnemyList` (C1/2045-2076); Attack always opens the target select. The enemies whose
+scripts hold op 0A (bank CC, walked by FD/BA4A): 09 0F 3A 43 5D 5F 7E 7F 80 96 A0 DC F3 F8 FA FB.
+
+The hand after the last kill, the same staged scene on both sides (a Hetake at 1 HP, Crono's blow confirmed at f652, Marle's
+select opened at f676, no button after it; `battle_sim.py fight 5E party=0,1 hp=1 drive=640:a,652:a,676:a`):
+
+| | cartridge | port before | port now |
+|---|---|---|---|
+| the Hetake dies (`$AF02` empty) | f801 | f801 | f801 |
+| `$9609` -> 00 | f805 | f801 | f805 |
+| `$9613` -> FF | f805 | never | f805 |
+
+Four frames, those of `field-battle-end-uiteardown` (f1955 / f1959), whose own scene exists only as a port seed. f1959 there is
+the port's value, resting on this table, not a cartridge measurement of that scene. The sixteen
+enemies whose scripts carry turn op 0A, each alone, at full HP and at 1 HP (32 fights, 1500 frames): the whole monitored WRAM
+the cartridge's in the same order, every change at +0.

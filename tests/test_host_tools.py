@@ -359,6 +359,16 @@ class RouteStateChecks(unittest.TestCase):
         text = out.getvalue() + err.getvalue() + stop
         return res, text, self.regress.grade(self.CMP, text, 1.0)
 
+    def test_the_longest_leg_starts_first_and_the_verdicts_keep_the_routes_order(self):
+        started, size = [], [5, 90, 40]
+
+        def one(k):
+            started.append(k)
+            return "leg %d\nplaythrough: 1/1 legs SAME\n" % k, 0, ""
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            res = self.playthrough.cmp_many(["a", "b", "c"], one, 1, size=lambda k: size[k])
+        self.assertEqual((res, started, out.getvalue()), ([True] * 3, [1, 2, 0], "leg 0\nleg 1\nleg 2\n"))
+
     def test_a_leg_without_its_state_does_not_hide_a_different_leg(self):
         res, text, result = self.compare({"01_a": "SAME", "02_b": None, "03_c": "DIFFERENT"})
         self.assertEqual(res, [True, False, False])

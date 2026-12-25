@@ -1280,8 +1280,8 @@ program's end (`stops=0`). Untiered (full run only). Input made by recipe `lg_ty
 
 After the Blackbird, scenes 102-107's controller takes its story arm (`$7F0057` bit 2 clear, the storyline D3): `DD F6 03
 91 35` stages the Epoch's world 1F6 and `FF 23` opens entry 3 natively (src/seq_entry3.c, 18 black frames), which runs to
-its END; the teardown reboots into 1F6 (its world natives C2/7B5A / 7B9F) and the world script goes on to 1DD at f1007
-(the pin of 2026-10-22; its notes record the port 3 frames early at FF 23's opening, f5 against the cartridge's f8) from
+its END; the teardown reboots into 1F6 (its world natives C2/7B5A / 7B9F) and the world script goes on to 1DD at f1010, as the
+cartridge (the seed is cut inside the load's ramp and the check says so, CT_SEED_LOADFADE=1), from
 saves/blackbird_re/ff23_story_f18.*. The picture is graded by entry3-story-picture-in-the-port-vs-oracle. Untiered
 (full run only). Input made by recipe `lg_blackbird_story_poked` (tools/fixtures/lategame.json).
 
@@ -1338,6 +1338,19 @@ The sound commands of two endings against the cartridge's (`tools/sound_post_cmp
 figure is how far apart the two sound processors were at the store, in frames; the F6's displayed frame (f281 against f297) is the
 opening's, by design. FF 2E from Leene's Square: song 7 is posted 1,800 frames after the script clears `$0384`. About three
 minutes. Re-pin a port frame that moves with a stage's opening; never a missing command.
+
+### keep-music-song-exact / keep-music-effects-over-song / keep-music-song-changes / keep-music-church-cursor / keep-music-option-file / keep-music-with-instant-uploads / keep-music-with-instant-uploads-church / keep-music-both-mods-over-the-attract / keep-music-state-of-another-build
+
+The mod "the music keeps its voices" (`music_keeps_voices`, src/sound/keep_music.c), off everywhere else in the suite. The
+first two compare samples: the song under effects against the song with none, and the effects against the console playing
+the same song at volume 0. The third turns the mod on in the middle of an effect and goes through song changes, fades and
+pauses: the same notes in order. The fourth is the game (`tools/keep_music_cmp.py`, the recipe `party3_field`): the menu's
+cursor in the cathedral. The fifth is the option: a headless run, a file without the key and one that says 0 sound as today,
+one that says 1 has the mod, and turned on and off as the song plays the frames before and after are today's. The next
+three have both sound mods on, this one and the instant uploads: songs changed under effects play the notes of the songs with
+no effect, and the attract is the same game. The last loads a savestate's part of the mod with another version, another size
+and a bad answer: left out, the sound loads. The zeros, "no step lost", "as today" and "identical" are the verdict and never move; the counts move only with the generator
+(src/sound/keep_check.c) or the script.
 
 ### options-widescreen-ff2d-names-and-the-end-stand-once
 
@@ -1753,7 +1766,8 @@ with the cartridge's evidence: the lines count differences, and 0 is the only ri
 ### New Game + (`menu-boot-loader-new-game-plus-vs-oracle`, `menu-boot-loader-dim-row-text-vs-oracle`, `new-game-plus-mark-path`, `shadow-route-new-game-plus`)
 
 The Load screen of a cart with a finished game, every pixel of 160 frames against the cartridge; the same screen of a cart
-without one, where Left and Right do nothing; the mark in the battery file from the end of the game to the next start; and
+without one, where Left and Right do nothing; A with a direction on one frame, on the list over an erased save and on the question
+(`menu-boot-loader-a-with-direction-vs-oracle`, `menu-boot-loader-question-a-with-direction-vs-oracle`); the mark in the battery file from the end of the game to the next start; and
 FF/FAED, what the save hands on, byte for byte. disasm/notes/new_game_plus.md. 0 is the only right count of differences.
 
 ### The menus' pad: held arrows, START, L / R and a Custom control pad
@@ -3399,6 +3413,13 @@ depend on a player's saved options -- and `CT_OVERLAY_SHOT` draws the F1 overlay
 Controls tab at f40 under the dummy video driver and saves the window. Graded: the window is 896x672, the picture fills
 its width on the middle line, the overlay's tabs are drawn. Needs `third_party/imgui` (`tools/get_imgui.ps1`).
 
+### options-no-sprite-limits-gives-back-zombors-thigh (`python tools/sprite_limits_check.py`)
+
+A MOD check (outside the ROM mandate): with "No sprite limits" on, the picture of the attract's fight where the PPU's 34
+slivers a line cut Zombor's right thigh (f9632, rows 88-89) holds the 50 px the pictures beside it have, and nothing else
+changes; off, they are missing as on the cartridge. Set once by `CT_NO_SPRITE_LIMITS` and once by the settings file. It covers
+the fight's pieces only: no picture of the demo has a line over the limit on the field, the world map, the title or a stage.
+
 ### options-fill-bottom-lines-fight-keeps-the-held-picture (`python tools/fill_battle_hold_check.py`)
 
 A MOD check (outside the ROM mandate): with "Fill the bottom lines" on and the camera at a room's bottom the field holds
@@ -3510,6 +3531,19 @@ Here the Guardia prison's two Blue Shields (scene 048 obj9/obj10), both at 1 HP 
 CT_POKEWRAM_AT), A mashed. Pins the staged ids, the death palette page's 37 states (the same sequence on both sides)
 and, as a PINNED RESIDUAL, the deaths: the port 4 and 8 frames early, the same drift gato_wait's own unstaged fight
 shows under the same mash (`fight native`). Re-pin the deaths only from a fix that moves them toward the cartridge.
+
+### battle-sim-attack-confirmed-as-the-last-enemy-leaves-vs-rule-cartridge, battle-sim-attack-reopened-as-the-last-enemy-leaves-vs-rule-cartridge
+
+A lone Side Kick (43) leaves the fight by its own action (turn op 0A) with Crono's hand on it: off the alive list `$AF02` at
+f897, a target until its action closes at f1058. A at f930 queues the command; B at f930 and Attack again at f960 opens the
+target select once more. Pins the whole monitored WRAM and the menu's bytes at +0. Re-pin only if the cartridge's side
+changed. disasm/notes/battle_end_ui_teardown.md sec. 10.
+
+### battle-action-stalled-by-a-sound-drops-nothing (`python tools/battle_stall.py -j4`)
+
+The port alone: a 17-frame stall of the main thread on sixteen frames of an action (a PC's blow, tech and item, an enemy's
+action). The script's trace is the same line for line, the close 17 frames later. The line counts and the frames move with
+the actions of GATO's fight; "the script whole each time" must stay. disasm/notes/battle_action_clock_stall.md.
 
 ### battle-sim-next-action-on-the-cartridges-pass-vs-rule-cartridge (`python tools/battle_sim.py sweep 8F,02 hp=1 -j2`)
 
@@ -3695,6 +3729,14 @@ passes CT_SEED_LOADFADE=1, on which field.c goes on with the ramp. Five legs sta
 cartridge's (`55 steps compared, 0 differing`; all 55 differed). One mutation, the port's resume (the harness's
 answer is cached beside the state, so a mutation of the question is never run).
 
+### seeds-inside-the-load-fade-say-so (`tools/seed_fade_check.py`)
+
+Every check that starts the port from such a seed says so. No list of names: each `.lakewram` the suite gives the port is
+read, `$0119` in 01..0E at a field location makes it a suspect, and the cartridge is asked as above. A check whose env lacks
+CT_SEED_LOADFADE=1 and whose tool does not ask either is named and fails; a suspect with no `.state` beside it fails too. A
+`.state` in the ramp given to a tool that writes its own `.lakewram` is not judged, but named and counted in the pin. A new tool
+adds `playthrough.load_fade_env(state)` to the port's environment. Three mutations (two tools that stop asking, a check's key).
+
 ### leg-window-windows-side-follows-the-hand-vs-cartridge (`tools/leg_window_cmp.py windows-side-follows-the-hand`)
 
 The battle windows move out of the target hand's way (disasm/notes/battle_hud_strip_position.md sec. 6): leg 113's
@@ -3755,6 +3797,10 @@ two mutations. disasm/notes/battle_picture_lags.md sec. 5.
 `battle-picture-seq-party-falls-return-vs-cartridge` is Magus felling the whole party and the return to the field: the
 fight's last pictures at port -1 (`111 of 111`, f890-f1000), the field's at port -2 (`200 of 200`, f1001-f1200). Two
 mutations (the return's waits leave the palette records still; the field a frame early).
+`battle-picture-seq-core-eras-vs-cartridge` and `battle-picture-seq-core-attacked-vs-cartridge` are the last battle's arena, from
+the Lavos Core's room reached by play (recipe `lg_lavos_core_arrival`): left alone through the eras `$CD42` = 0, 3, 1
+(`1867 of 1867`, f234-f2100) and 2 (`201 of 201`, f3700-f3900), and attacked through 0 and 3 (`1467 of 1467`, f234-f1700). Eras 4
+and 5 are not in these two. Mutations: the palette records stand still; an era's packets out of order.
 
 `battle-rows-gato-won-exit-vs-cartridge` (`tools/battle_rows_cmp.py`: a recipe's state under its pad, the named
 cells of EVERY row of a span against the cartridge's `--monitor`) is that fight's exit, rows f2100-f2300 of

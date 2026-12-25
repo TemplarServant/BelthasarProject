@@ -66,5 +66,5 @@ void CtMapHdRef(void* scene, CtSceneLayers* layers) {
   if (!on || !CtFieldSceneMapLayers(scene, &m)) return;
   const CtHdFrame* h = CtHdGet(); const int n = CtMapArtFor(&m);
   if (n) s = (CtMapSub){ n, h->phaseX % n, h->phaseY % n, CtMapArtTile };
-  if (layers) CtMapArtLayers(&m, layers); else CtMapArtWhole(n ? &s : NULL);
+  if (layers) { CtMapArtLayers(&m, layers); CtFieldSceneLayersForget(scene); } else CtMapArtWhole(n ? &s : NULL);
 }

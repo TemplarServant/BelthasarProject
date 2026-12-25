@@ -57,6 +57,7 @@ static int mShopRawPrice(const uint8_t* rom, long romLen, int id) {             
   return a < 0 ? 0 : (CtRomByte(rom, 0x400000L, (long)(a + 1)) | (CtRomByte(rom, 0x400000L, (long)(a + 2)) << 8));
 }
 int CtMenuItemFlags(const uint8_t* rom, long romLen, int id) {                // $7700[id] (C2/98C0 AND #1E)
+  if (id >= 0xF2) return 0;                                                      // C2/98E8: the table is built up to F1
   long a = mShopItemRec(rom, romLen, id);
   return a < 0 ? 0 : (CtRomByte(rom, 0x400000L, (long)(a)) & 0x1E);
 }
