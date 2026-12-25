@@ -120,8 +120,21 @@ enum {
   FR_LAYER_MAP_BUILT          = 0x1D35,   // bit 1 BG2 / bit 2 BG3: the layer's tilemap is built whole from the map and never streamed (= $1D36 OR has-own-speed, C0/A4A5 / A4F5): C0/78EC `BIT #02`, C0/7CB5 `BIT #04`, C0/0AB4 uploads both halves (C0/7F77); op 0x29 sets bit 2 (C0/3E84)
   FR_LAYER_DETACHED           = 0x1D36,   // bit 1 BG2 / bit 2 BG3: the layer is detached from the camera (the map header's byte 1 bit 4 -> BG2, bit 5 -> BG3, C0/A3A7-A3BF; op 0x29 ORs 04, C0/3E84); C0/9252-92C8 gives a detached layer its own speed only
   FR_SCROLL_FRAC              = 0x1D3B,   // [2 * layer + axis] [2 * layer + axis] the layers' scroll fraction accumulators $1D3B..$1D40 (BG1 X, Y, BG2 X, Y, BG3 X, Y), signed 4.4: C0/9238-92C8 accumulate, C0/92CA-931E extract the whole pixels and keep the remainder
+  FR_PROBE_SLOPE_Y            = 0x1D56,   // the probe's Y inside the cell / 4, what a slope's height is compared with (C0/9ADD-9AE1)
   FR_PROBE_CELL_PROP0         = 0x1D58,   // the probed cell's first property byte ($7E:30C0,X, the fetch C0/9AB2-9AD1): its bits 2-7 are the collision shape the decode C0/9AD3 dispatches on (C0/9AE3 `LDA $58 / AND #FC / LSR / LSR`)
+  FR_PROBE_CELL_PROP1         = 0x1D5A,   // the probed cell's second property byte ($7E:7000,X, C0/9AB8-9ABC): bits 0-3 the conveyor's way and speed (C0/9D6E), bit 4 a door (C0/9D43), bit 6 the priority's bit 4 for the first of the pair
+  FR_PROBE_CELL_PROP2         = 0x1D5C,   // the probed cell's third property byte ($7E:7040,X, C0/9ABE-9AC2): the z planes of its walkable and its solid part
+  FR_PROBE_CELL_WALK_SHAPE    = 0x1D5E,   // what the probed cell makes of the lead's step: 04 on a cell of shape 1E, else 0 (C0/9AD3, 9BDD); the commit copies it to $1D34 (C0/9D6A)
+  FR_PROBE_SLOPE_INDEX        = 0x1D60,   // the probed cell's shape - 2, the index into the slope tables C0/9BF5 / 9C0B / 9C21 (C0/9AEF)
+  FR_LEAD_PROBE_FROM_X        = 0x1D62,   // the lead's position X (word) the handlers C0/8AB5-90xx build their probes from; the commit adds the velocity to it (C0/9C5E)
+  FR_LEAD_PROBE_FROM_Y        = 0x1D64,   // ...and its Y (word, C0/9C67)
+  FR_PROBE_X                  = 0x1D66,   // the point the collision tests, X (word, 256 a cell): the high byte is the cell
+  FR_PROBE_Y                  = 0x1D68,   // ...and its Y (word)
   FR_PROBE_CELL_PLANE         = 0x1D6A,   // the probed cell's z plane as the decode C0/9AD3 leaves it (STZ $6A; walk C0/9B41 `$5C & 03`, solid C0/9B62 `($5C & 18) >> 3`); the commit C0/9D54 stores it to $0155, C0/9DFA tests it at an arrival
+  FR_PROBE_CELL_ANY_PLANE     = 0x1D6C,   // non-zero: the probed cell is for every z plane, and the lead's plane stays (C0/9C53, C0/9D54)
+  FR_PROBE_CELL_PRIO          = 0x1D6E,   // [2] the OAM priority pair the probed cell gives the lead's object (C0/9D60-9D67)
+  FR_DOOR_PROBE_X             = 0x1D70,   // the point the door test reads, X (word): the committed one (C0/9C65)
+  FR_DOOR_PROBE_Y             = 0x1D72,   // ...and Y (word): one cell further the way the lead steps (C0/9C6E-9C85)
   FR_TILEMAP_VRAM_ADDR        = 0x1D7C,   // [2 * layer] [2 * layer] each layer's tilemap VRAM word address (word): $6000 / $6800 / $7000 at the entry fill (C0/0A73-0A7F LDX / STX); the NMI's uploads C0/EAD8-EB43 DMA to it, FD/C129 ORs its high byte into BGnSC, C0/1B36 adds it to the chip's slot
   FR_TILEMAP_VRAM_BACK        = 0x1D82,   // the tilemap back buffer's VRAM word address (word), $7800 (C0/0A85 LDX #7800 / STX $1D82): the rebuild swaps it with $1D7C ($7C <-> $82) and the NMI's arm 3 uploads to it
   FR_TILEMAP_SIZE_BITS        = 0x1D84,   // [layer] [layer] each layer's BGnSC size bits $1D84 / $1D85 / $1D86: 01 (64x32) at the entry fill (C0/0A8B-0A93), 02 (32x64) from C0/79AE (`STA $85`), C0/7D45 (`STA $86`) and op 0x29's $0BE9 (C0/0AF6); FD/C129-C147 OR them into the HDMA's BGnSC records

@@ -2093,7 +2093,7 @@
       "mutations": [
         {
           "file": "src/battle_ai.c",
-          "find": "  aiPtrSet(s, 0xB1D4, slot, p + CtRomByte(rom, 0x400000L, (long)(ROM_AI_ACTION_LEN + CtRomByte(rom, 0x400000L, (long)(q)))));",
+          "find": "  aiPtrSet(s, BR_AI_TURN_ENTRY, slot, p + CtRomByte(rom, 0x400000L, (long)(ROM_AI_ACTION_LEN + CtRomByte(rom, 0x400000L, (long)(q)))));",
           "replace": "  (void)q; /* MUT: the turn never steps the AI cursor */",
           "why": "battleAiAdvance is C1/8E57-8E72: the turn steps $B1D4 over the entry it stands on by FD/BA4A[op]. Without the step GATO's eval re-commits block 0's attack every turn, so the second enemy-arrive (f785, 9877=10 AE93=10, the song) never comes."
         }
@@ -5840,7 +5840,7 @@
       "mutations": [
         {
           "file": "src/battle_hud.c",
-          "find": "  s[MR_VWF_MODE] = 0;\n  memset(s + 0xB400, 0, 0x400);                                // CD/0239",
+          "find": "  s[MR_VWF_MODE] = 0;\n  memset(s + BR_MSG_STRIP, 0, 0x400);                                // CD/0239",
           "replace": "  s[MR_VWF_MODE] = 0x80;   /* MUT: the pen from x 0 */\n  memset(s + 0xB400, 0, 0x400);                                // CD/0239",
           "why": "The pen X is the ROM's own $0234, set to 8 by C2/57DF (`LDA $0214 / CMP #02 / BNE / LDA #00 / BRA / LDA #08 / STA $0234`; `LDA $0214 / BPL / STZ $0234`) because CD/0272 zeroes $0214: the engine draws the line into the strip from pixel 8 (oracle ink x 8..154 at both band positions). With bit 7 set the pen starts at 0."
         },
@@ -6699,7 +6699,7 @@
         },
         {
           "file": "src/battle_formula.c",
-          "find": "    int rate = s[(0x5E72 + ab) & 0xFFFF];",
+          "find": "    int rate = s[(BR_COMBATANT_CRIT_RATE + ab) & 0xFFFF];",
           "replace": "    int rate = s[(0x5E71 + ab) & 0xFFFF];   /* MUT: +0x44 */",
           "why": "the crit rate is the attacker's block +$45 (C1/ED8C `LDA $5E72,X`; Crono $0A, Marle $14). The neighbouring byte is a different stat entirely."
         },
@@ -8229,8 +8229,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "  d[0x6E] = (uint8_t)(((byte1 >> 2) & 0x10) | 0x20);                 // both tails: prio from byte1",
-          "replace": "  d[0x6E] = (uint8_t)((byte1 >> 2) & 0x10);  /* MUT: the prio-2 base bit dropped */",
+          "find": "  ram[FR_PROBE_CELL_PRIO] = (uint8_t)(((byte1 >> 2) & 0x10) | 0x20); // both tails: prio from byte1",
+          "replace": "  ram[FR_PROBE_CELL_PRIO] = (uint8_t)((byte1 >> 2) & 0x10);  /* MUT: the prio-2 base bit dropped */",
           "why": "Both tails of C0/9AD3 (9B41 / 9B62) build the OBJ priority $1D6E as the byte-1 prio bit OR $20; without the $20 base every decode's $1D6E reads $00/$10 where the oracle's reads $20/$30."
         }
       ]
@@ -8310,8 +8310,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "  if (CtCollisionZGate(ram)) { wr16(d, 0x2E, 0); wr16(d, 0x30, 0); return; }  // 9C96 SOLID -> STZ $2E/$30",
-          "replace": "  if (!CtCollisionZGate(ram)) { wr16(d, 0x2E, 0); wr16(d, 0x30, 0); return; }  /* MUT: the z-gate carry read inverted */",
+          "find": "  if (CtCollisionZGate(ram)) { wr16(ram, FR_LEAD_VEL_REQ_X, 0); wr16(ram, FR_LEAD_VEL_REQ_Y, 0); return; } // 9C96 SOLID -> STZ $2E/$30",
+          "replace": "  if (!CtCollisionZGate(ram)) { wr16(ram, FR_LEAD_VEL_REQ_X, 0); wr16(ram, FR_LEAD_VEL_REQ_Y, 0); return; }  /* MUT: the z-gate carry read inverted */",
           "why": "C0/9C37 returns carry SET for SOLID and C0/9C96 zeroes the velocity accumulators only then; reading the carry inverted wall-stops every walkable commit, so $1D2E/$1D30 read 00 where the oracle keeps the step."
         }
       ]
@@ -8364,8 +8364,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "  else { d[0x6A] = (uint8_t)((byte2 & 0x18) >> 3); d[0x6C] = (uint8_t)(byte2 & 0x20); }      // 9B62 solid tail",
-          "replace": "  else { d[0x6A] = (uint8_t)((byte2 & 0x18) >> 4); d[0x6C] = (uint8_t)(byte2 & 0x20); }      /* MUT: solid tail's z one bit low */",
+          "find": "  else { ram[FR_PROBE_CELL_PLANE] = (uint8_t)((byte2 & 0x18) >> 3); ram[FR_PROBE_CELL_ANY_PLANE] = (uint8_t)(byte2 & 0x20); } // 9B62 solid tail",
+          "replace": "  else { ram[FR_PROBE_CELL_PLANE] = (uint8_t)((byte2 & 0x18) >> 4); ram[FR_PROBE_CELL_ANY_PLANE] = (uint8_t)(byte2 & 0x20); }      /* MUT: solid tail's z one bit low */",
           "why": "C0/9B62, the SOLID tail of the shape decoder C0/9AD3, takes the z-plane $1D6A from byte2 bits 3-4 (`AND #18 / LSR x3`); shifting by four reads bit 4 alone, so every solid verdict with byte2 = $1B/$3F/$FF stores the wrong $6A"
         }
       ]
@@ -8395,8 +8395,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "  d[0x31] = north ? 0xFF : 0; d[0x2F] = 0;",
-          "replace": "  d[0x31] = 0; d[0x2F] = 0;   /* MUT: NORTH never sign-extends $30 */",
+          "find": "  ram[FR_LEAD_VEL_REQ_Y + 1] = north ? 0xFF : 0; ram[FR_LEAD_VEL_REQ_X + 1] = 0;",
+          "replace": "  ram[FR_LEAD_VEL_REQ_Y + 1] = 0; ram[FR_LEAD_VEL_REQ_X + 1] = 0;   /* MUT: NORTH never sign-extends $30 */",
           "why": "C0/8BF9 (NORTH) stores $1D31 = FF so the 16-bit $1D30 the feeler and commit arithmetic add is negative; leaving it 0 makes an up move a +$F0..+$FF one -- the feelers probe below the player and the commit (9C67 $68 = $64 + $30) moves him down"
         }
       ]
@@ -9993,8 +9993,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "  wr16(d, 0x30, 0xFFF0);                                   // 8B1C",
-          "replace": "  wr16(d, 0x30, 0xFFF8);                                   /* MUT: half the slide-up */",
+          "find": "  wr16(ram, FR_LEAD_VEL_REQ_Y, 0xFFF0);                    // 8B1C",
+          "replace": "  wr16(ram, FR_LEAD_VEL_REQ_Y, 0xFFF8);                                   /* MUT: half the slide-up */",
           "why": "C0/8B1C is EAST's slide: when the foot feeler is blocked and the head feeler is clear the handler turns the move into up-right with $1D30 = -16; that is how holding RIGHT climbs the scene-13 slope, so a -8 slide makes the port's 8A6D velocity differ from the micro-executed ROM's on the first climbing frame"
         }
       ]
@@ -12742,8 +12742,8 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "      bsSet9499(s, BS_R16(s, 0x5E34 + k * 0x80)); bsDigits2(s); bsBlankZeros(s);",
-          "replace": "      bsSet9499(s, BS_R16(s, 0x5E34 + k * 0x80)); bsDigits2(s); s[0x949E] += 0x61; s[0x949F] += 0x61; bsBlankZeros(s);",
+          "find": "      bsSetNumber(s, BS_R16(s, BR_CUR_MP + k * 0x80)); bsDigits2(s); bsBlankZeros(s);",
+          "replace": "      bsSetNumber(s, BS_R16(s, BR_CUR_MP + k * 0x80)); bsDigits2(s); s[0x949E] += 0x61; s[0x949F] += 0x61; bsBlankZeros(s);",
           "why": "the MP column on the NAME charset's digits (0xD4 + d) instead of C1/0174's CC/F903 tiles (0x73 + d), one pixel off"
         },
         {
@@ -12799,8 +12799,8 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "  bsSet9499(s, BS_R(s, 0x1583 + rec)); bsDigits2(s); bsBlankZeros(s); // C1/0A37-0A44",
-          "replace": "  bsSet9499(s, BS_R(s, 0x1583 + rec)); bsDigits2(s); s[0x949E] += 0x61; s[0x949F] += 0x61; bsBlankZeros(s); // C1/0A37-0A44",
+          "find": "  bsSetNumber(s, BS_R(s, BR_ITEM_STAGE + 3 + rec)); bsDigits2(s); bsBlankZeros(s); // C1/0A37-0A44",
+          "replace": "  bsSetNumber(s, BS_R(s, BR_ITEM_STAGE + 3 + rec)); bsDigits2(s); s[0x949E] += 0x61; s[0x949F] += 0x61; bsBlankZeros(s); // C1/0A37-0A44",
           "why": "the item COUNT on the name charset's digits instead of C1/0174's 0x73 + d"
         }
       ],
@@ -15126,8 +15126,8 @@
       "mutations": [
         {
           "file": "src/collision.c",
-          "find": "      if (collActorBox(facing, rd16(r, 0x1800 + X), rd16(r, 0x1880 + X), moverX, moverY, carryIn)) { g_solidHits++; return 1; }",
-          "replace": "      if (collActorBox(facing, rd16(r, 0x1800 + X), rd16(r, 0x1880 + X), moverX, moverY, carryIn)) { g_solidHits++; return 0; }   /* MUT: the accept path returns CLC */",
+          "find": "      if (collActorBox(facing, rd16(r, MR_FIELD_OBJ_X + X), rd16(r, MR_FIELD_OBJ_Y + X), moverX, moverY, carryIn)) { g_solidHits++; return 1; }",
+          "replace": "      if (collActorBox(facing, rd16(r, MR_FIELD_OBJ_X + X), rd16(r, MR_FIELD_OBJ_Y + X), moverX, moverY, carryIn)) { g_solidHits++; return 0; }   /* MUT: the accept path returns CLC */",
           "why": "C0/5B95's scan returns SEC when a candidate lies in the per-heading box (5BE6 JSR ($5BF2,X) accept). The fault leaves the count and loses the carry: the mover keeps its heading, takes another path, and the counts read entered=304 reached=46 deflected=3."
         },
         {
@@ -16212,7 +16212,7 @@
       "mutations": [
         {
           "file": "src/ct_vm_wram.c",
-          "find": "  memset(m->s + 0x1D00, 0, 0x100);                   // C0/7F95",
+          "find": "  memset(m->s + MR_FIELD_WINDOW_PAGE, 0, 0x100);                   // C0/7F95",
           "replace": "  memset(m->s + 0x1D00, 0, 0xFF);  /* MUT: the $1D page clear one byte short */",
           "why": "C0/7F87 -> C0/7F95 DMAs 256 zero bytes over $7E:1D00-1DFF; a clear that stops one byte short leaves the stamped $1DFF alive, which is exactly the edge the probe watches from inside the window."
         }
@@ -22099,7 +22099,7 @@
         },
         {
           "file": "src/collision.c",
-          "find": "  d[0x34] = d[0x5E];                                                // 9D6A",
+          "find": "  ram[FV_LEAD_SHAPE] = ram[FR_PROBE_CELL_WALK_SHAPE];               // 9D6A",
           "replace": "  /* MUT: the commit stops publishing the tile mode */",
           "why": "C0/9D6A's `LDA $5E / STA $34` is the ONLY per-step writer of $1D34; without it no tile can ever announce itself as a ladder"
         }
@@ -25305,7 +25305,7 @@
       "mutations": [
         {
           "file": "src/ct_vm_wram.c",
-          "find": "  memset(m->hi + (0x0580 - 0x0400), 0, 0x1B40 - 0x0580);   // C0/58CA",
+          "find": "  memset(m->hi + (B7_LOAD_CLEARED - 0x0400), 0, B7_LOAD_CLEARED_END - B7_LOAD_CLEARED);   // C0/58CA",
           "replace": "  /* MUT: the location load leaves $7F:0580-1B3F alone */",
           "why": "C0/58CA is one of the location load's four DMA clears (wram_load_census.md 1) and it covers the per-object textbox latch $7F:0A00,X. op 0xBB reads that latch to choose its arm (C0/3580: clear = post the box and park, set = clear it and advance past the op), so a latch left non-zero across the load makes the scene's FIRST box vanish. Measured on this exact drive: Mom's `BB 06` at body $030A runs with $7F:0A10 = $0B and takes the COMPLETE arm; the bedroom's first box becomes her next line (`BB 07`) and Mom's wake-up line is never shown -- the user's 'example of a text that does not occur' (capture spliced to saves/field_re/txtmiss_lake.state)."
         }
@@ -27237,19 +27237,19 @@
         },
         {
           "file": "src/battle_formula.c",
-          "find": "  s[0x16] = s[(0x5E2D + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
+          "find": "  s[0x16] = s[(BR_COMBATANT_BLOCK + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
           "replace": "  s[0x16] = s[(0x5E2D + s[BR_ATTACK_HEADER + 4] + b4) & 0xFFFF];             // D17A-D18A",
           "why": "D17A reads the ATTACKER's stat selector $AEE9 and D18D the TARGET's $AEEA -- two different bytes of the staged effect header. Reading one for both makes hit and evade the same stat."
         },
         {
           "file": "src/battle_formula.c",
-          "find": "  s[0x18] = s[(0x5E2D + s[BR_ATTACK_HEADER + 4] + b6) & 0xFFFF];             // D18D-D19D",
+          "find": "  s[0x18] = s[(BR_COMBATANT_BLOCK + s[BR_ATTACK_HEADER + 4] + b6) & 0xFFFF];             // D18D-D19D",
           "replace": "  s[0x18] = s[(0x5E2D + s[BR_ATTACK_HEADER + 4] + b4) & 0xFFFF];             // D18D-D19D",
           "why": "the evade stat comes through the TARGET's base $B1F6, the hit stat through the attacker's $B1F4. Using one base for both reads both stats out of the same combatant's block."
         },
         {
           "file": "src/battle_formula.c",
-          "find": "  s[0x16] = s[(0x5E2D + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
+          "find": "  s[0x16] = s[(BR_COMBATANT_BLOCK + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
           "replace": "  s[0x16] = s[(0x5E2E + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
           "why": "$5E2D is the combatant block array's base -- the same one battleBlock() returns from. One byte out reads every stat shifted by one within the block."
         }
@@ -35659,7 +35659,7 @@
         },
         {
           "file": "src/battle_script.c",
-          "find": "          wr16(s, 0xA89E + x2, sx); wr16(s, 0xA8C4 + x2, sy); wr16(s, 0xA9CE + x2, 0xFF);   // C1/71DB-71E9",
+          "find": "          wr16(s, BR_FX_MOVER_STEP_X + x2, sx); wr16(s, BR_FX_MOVER_STEP_Y + x2, sy); wr16(s, BR_FX_HOP_DECEL + x2, 0xFF);   // C1/71DB-71E9",
           "replace": "          wr16(s, 0xA89E + x2, sx); wr16(s, 0xA8C4 + x2, sy); wr16(s, 0xA9CE + x2, 0xFE);   /* MUT: FE */",
           "why": "C1/719B-71A4: $B5 = 7FFF / 80 (C1/00D7) = FF is the velocity decrement; FE changes the apex frame and every height"
         },
@@ -37271,7 +37271,7 @@
         },
         {
           "file": "src/battle_ai.c",
-          "find": "  aiWs(s, 0xB1D4 + y, p); aiWs(s, 0xB1E4 + y, p); aiWs(s, 0xB1D2, p);   // 8CC0-8CC9",
+          "find": "  aiWs(s, BR_AI_TURN_ENTRY + y, p); aiWs(s, BR_AI_COMMITTED_ENTRY + y, p); aiWs(s, BR_AI_SCRIPT_PTR, p);   // 8CC0-8CC9",
           "replace": "  aiWs(s, 0xB1D4 + y, p); aiWs(s, 0xB1D2, p);   // MUT: the eval does not commit $B1E4",
           "why": "C1/8CA2 / 8CC6 commit $B1E4; the turn executes only a committed pointer (C1/8D6B)"
         }
@@ -45846,7 +45846,7 @@
         },
         {
           "file": "src/battle_ai.c",
-          "find": "  if ((s[BR_COMBATANT_BLOCK + 0x21 + x] | s[BR_COMBATANT_BLOCK + 0x26 + x]) & 0x80) aiWs(s, 0xB1D2, 0x8D08);                     // B4C1-B4DD",
+          "find": "  if ((s[BR_COMBATANT_BLOCK + 0x21 + x] | s[BR_COMBATANT_BLOCK + 0x26 + x]) & 0x80) aiWs(s, BR_AI_SCRIPT_PTR, 0x8D08);                     // B4C1-B4DD",
           "replace": "  if (0) aiWs(s, 0xB1D2, 0x8D08);  /* MUT */",
           "why": "C1/B4AA swaps the script for CC/8D08 when the enemy's block +$21|+$26 has bit 7"
         },
@@ -49535,7 +49535,7 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "  if (!BS_R(s, 0x1583 + rec) || !BS_R(s, 0x1580 + rec)) return;      // C1/09B2-09BC",
+          "find": "  if (!BS_R(s, BR_ITEM_STAGE + 3 + rec) || !BS_R(s, BR_ITEM_STAGE + rec)) return;      // C1/09B2-09BC",
           "replace": "  if (!BS_R(s, 0x1580 + rec)) return;",
           "why": "a spent stack (count 0) is drawn with its name and ':' (C1/09B2's `LDA $1583,X / BEQ` dropped)"
         }
@@ -49631,7 +49631,7 @@
         },
         {
           "file": "src/battle_hud.c",
-          "find": "      BS_W(s, 0x0CC0 + X + r * 0x40 + 2 * c, bsRom8(tb + k)); BS_W(s, 0x0CC1 + X + r * 0x40 + 2 * c, 0x29);",
+          "find": "      BS_W(s, BR_STRIP_TEXT + X + r * 0x40 + 2 * c, bsRom8(tb + k)); BS_W(s, BR_STRIP_TEXT + 1 + X + r * 0x40 + 2 * c, 0x29);",
           "replace": "      if (bsRom8(tb + k) != 0xFF) BS_W(s, 0x0CC0 + X + r * 0x40 + 2 * c, bsRom8(tb + k)); BS_W(s, 0x0CC1 + X + r * 0x40 + 2 * c, 0x29);",
           "why": "the command window's blank cells not written (C1/0785): 'Gato' shows through Crono's window"
         },
@@ -53773,8 +53773,8 @@
       "mutations": [
         {
           "file": "src/ct_vm_camera.c",
-          "find": "  camPut16(s, 0x1D0A, caxX); camPut16(s, 0x1D0C, caxX + 0x20);",
-          "replace": "  if (caxY < y0 * 2) caxY = y0 * 2; camPut16(s, 0x1D0A, caxX); camPut16(s, 0x1D0C, caxX + 0x20);   /* MUT: the old guard */",
+          "find": "  camPut16(s, FR_CAM_LEFT, caxX); camPut16(s, FR_CAM_RIGHT, caxX + 0x20);",
+          "replace": "  if (caxY < y0 * 2) caxY = y0 * 2; camPut16(s, FR_CAM_LEFT, caxX); camPut16(s, FR_CAM_RIGHT, caxX + 0x20);   /* MUT: the old guard */",
           "why": "the invented guard: the camera at Y 32, the box above Crono drawn at the bottom"
         }
       ]
@@ -53816,8 +53816,8 @@
       "mutations": [
         {
           "file": "src/ct_vm_camera.c",
-          "find": "  camPut16(s, 0x1D0A, caxX); camPut16(s, 0x1D0C, caxX + 0x20);",
-          "replace": "  if (caxY < y0 * 2) caxY = y0 * 2; camPut16(s, 0x1D0A, caxX); camPut16(s, 0x1D0C, caxX + 0x20);   /* MUT: the old guard */",
+          "find": "  camPut16(s, FR_CAM_LEFT, caxX); camPut16(s, FR_CAM_RIGHT, caxX + 0x20);",
+          "replace": "  if (caxY < y0 * 2) caxY = y0 * 2; camPut16(s, FR_CAM_LEFT, caxX); camPut16(s, FR_CAM_RIGHT, caxX + 0x20);   /* MUT: the old guard */",
           "why": "the box drops to the bottom ($0126 = 02)"
         }
       ]
@@ -58266,7 +58266,7 @@
       "mutations": [
         {
           "file": "src/battle_formula.c",
-          "find": "  battlePutW16(s, 0xAD89, value & 0xFFFF);                         // (EC0C",
+          "find": "  battlePutW16(s, BR_STAGE_AMOUNT, value & 0xFFFF);                         // (EC0C",
           "replace": "  /* MUT */                                                        // (EC0C",
           "why": "C1/EBF8 negates $AD89 in place for a restore: the word stays FFCE after a Tonic"
         }
@@ -59013,7 +59013,7 @@
         },
         {
           "file": "src/hdma_table.c",
-          "find": "      dp8(h, 0xEE, ldp8(h, 0xEE) + ldp8(h, 0xD9));               // CC7E CLC / ADC $D9",
+          "find": "      dp8(h, TMP_HDMA_WAVE_LINE, ldp8(h, TMP_HDMA_WAVE_LINE) + ldp8(h, TMP_HDMA_RUN_LEFT));               // CC7E CLC / ADC $D9",
           "replace": "      (void)0;   /* MUT: $EE does not count a remainder run's lines */",
           "why": "CC7E adds each remainder run to $01EE, the line count that picks the next run's wave dword ($EE & 0F): without it the box-and-wave drives' later entries point at the wrong dword"
         },
@@ -59025,7 +59025,7 @@
         },
         {
           "file": "src/hdma_table.c",
-          "find": "  if (ldp8(h, 0x53) & 0x80) tailBattle(h, s);                     // C3F8 LDA $53 / BMI",
+          "find": "  if (ldp8(h, FR_HDMA_BUILD_FLAGS) & 0x80) tailBattle(h, s);                     // C3F8 LDA $53 / BMI",
           "replace": "  if (0) tailBattle(h, s);   /* MUT: the exit tail's words ignored */",
           "why": "mode 0 under $53 bit 7 (the battle's exit tail, C0/0AFF) copies the battle's $7F:3467.. words, not the field's $1D87.."
         }

@@ -140,6 +140,8 @@ void palRelease734C(Mem* m, int obj) {
   else { setRam8(m, FV_OBJ_PAL_PREV + nxt, (uint8_t)prv);  // 7385: middle unlink (the one
          setRam8(m, FV_OBJ_PAL_NEXT + prv, (uint8_t)nxt); }  // 738B:  branch not oracle-measured)
 }
+// Scratch op 0x87 leaves in the direct page: the new period, before the halted flag joins it (C0/487F, 4886; move.c).
+enum { TMP_SCHED_PERIOD = 0x01D9 };
 
 // Ops 0x08 / 0x09 / 0x84 / 0x87 / 0xE3 (C0/6240, 624B, 4867, 4876, 3C05) run move.c's CtVmObjByteFamily, the graded body
 // (F11): the busy flag $1C01,X, the solidity byte $1B01,X, the scheduler period $1000/$1001,X (and $D9) and the control
@@ -150,7 +152,7 @@ void vmObjByteOp(Mem* m, CtVmActor* a, const uint8_t* B, int hdr, int addr, int 
   uint8_t op = B[addr]; CtHRet h; uint32_t X = (uint32_t)obj * 2;
   CtVmObjByteFamily(m->s, gRomImg, (int)gRomImgLen, B - hdr, addr + hdr, (int)X, &h);
   if (op == 0x84) a->solid = m->s[FV_OBJ_SOLID + X] & 1;
-  else if (op == 0x87) a->moveAnim = m->s[0x01D9];
+  else if (op == 0x87) a->moveAnim = m->s[TMP_SCHED_PERIOD];
 }
 // The placement ops 0x8B (C0/4B74, a tile), 0x8C (C0/4BC3, two locals' tile), 0x8D (C0/4C27, raw 1/16 px words) and the
 // OAM priority byte op 0x8E (C0/4C74) run move.c's CtVmPlaceFamily, the graded body (F11): the position words
