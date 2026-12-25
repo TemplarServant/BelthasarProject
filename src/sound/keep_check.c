@@ -127,7 +127,10 @@ static int checkSong(const uint8_t* rom, long romLen, int argc, char** argv) {
     }
     if (f >= fxFrom && rn(6) == 0) {
       int e = rn(3) ? rn(256) : 0;                     // (0: the menu's cursor)
-      if (validSfx(s[0].a, e)) { post(s[0].a, rn(3) ? 0x18 : 0x19, (uint8_t)e, (uint8_t)rn(256)); effects++; }
+      if (validSfx(s[0].a, e)) {                        // (drawn in order: C leaves the order of a call's arguments open)
+        int pan = rn(256), hi = rn(3);
+        post(s[0].a, hi ? 0x18 : 0x19, (uint8_t)e, (uint8_t)pan); effects++;
+      }
     }
     if (changes && f > from && rn(40) == 0) {
       int w = rn(7), arg = rn(256);
