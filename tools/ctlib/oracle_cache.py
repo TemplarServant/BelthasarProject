@@ -29,7 +29,8 @@ tree, a check that outlived its time limit) so never mix their bytes, in the cac
 
 Opt-in by environment: CT_ORACLE_CACHE=<dir> turns it on (tools/regress.py sets build/_oracle_cache for its checks and
 their tools, through tools/oracle_cache_site/sitecustomize.py; `--no-oracle-cache` turns it off, `--clear-oracle-cache`
-empties it). Only subprocess.run / check_output calls are routed (a Popen is not), and only for the modes above.
+empties it; CT_ORACLE_FRESH=1 makes every run again and replaces its entry). Only subprocess.run / check_output calls are
+routed (a Popen is not), and only for the modes above.
 """
 import hashlib
 import json
@@ -64,7 +65,7 @@ _OS_VARS = {
     'SESSIONNAME', 'PROMPT', 'PSMODULEPATH', 'PWD', 'OLDPWD', 'SHLVL', 'TERM', 'SHELL', 'LANG', 'MSYSTEM', 'ORIGINAL_PATH',
     'EXEPATH', 'MSYS', 'MINGW_PREFIX', 'MSYSTEM_PREFIX', 'HOSTNAME', 'INFOPATH', 'MANPATH', 'ACLOCAL_PATH',
     'PKG_CONFIG_PATH', 'CONFIG_SITE', 'DISPLAY', 'PYTHONPATH', 'PYTHONIOENCODING', 'PYTHONUTF8', 'PYTHONHASHSEED',
-    'CT_ORACLE_CACHE', 'CT_ORACLE_CACHE_ALIAS', 'CT_ORACLE_VERIFY', 'ONEDRIVE', 'ONEDRIVECONSUMER', 'DRIVERDATA', 'CHROME_CRASHPAD_PIPE_NAME', '_', 'TERM_PROGRAM',
+    'CT_ORACLE_CACHE', 'CT_ORACLE_CACHE_ALIAS', 'CT_ORACLE_VERIFY', 'CT_ORACLE_FRESH', 'ONEDRIVE', 'ONEDRIVECONSUMER', 'DRIVERDATA', 'CHROME_CRASHPAD_PIPE_NAME', '_', 'TERM_PROGRAM',
     'TERM_PROGRAM_VERSION', 'COLORTERM', 'WT_SESSION', 'WT_PROFILE_ID', 'VSCODE_GIT_IPC_HANDLE', 'GIT_ASKPASS',
     'SDL_VIDEODRIVER', 'SDL_AUDIODRIVER',
 }
@@ -371,6 +372,8 @@ def run(argv, kwargs, real_run, cache=None):
     outs = _outputs(argv, env, cwd)
     ent = os.path.join(cache, key[:2], key)
     meta = os.path.join(ent, 'meta.json')
+    if os.environ.get('CT_ORACLE_FRESH') == '1':
+        shutil.rmtree(ent, ignore_errors=True)
     if os.path.isfile(meta):
         try:
             with open(meta, encoding='utf-8') as fh:

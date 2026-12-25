@@ -15,6 +15,8 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
+import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
 SIZES = {"": 983040, ".wram": 131072, ".vram": 65536, ".oam": 1568}
@@ -146,6 +148,14 @@ class RunsAtTheSamePath(unittest.TestCase):
             return self.real(argv, **kw)
         self.run_state("a", count)
         self.assertEqual(len(calls), 1)
+
+    def test_a_bad_entry_is_replaced_when_asked(self):
+        self.run_state("a")
+        for thumbs in (self.root / "cache").glob("*/*/r_env_PEEK_THUMBS"):
+            thumbs.write_bytes(zlib.compress(b"b" * THUMBS))
+        with mock.patch.dict(os.environ, CT_ORACLE_FRESH="1"):
+            self.run_state("a")
+        self.assert_stored("a")
 
     def test_nothing_is_left_behind(self):
         self.run_state("a")
