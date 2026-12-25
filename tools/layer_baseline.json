@@ -249,7 +249,7 @@
   "battle_hud.c": 4,
   "battle_oam.c": 2,
   "battle_pc.c": 2,
-  "battle_status.c": 94,
+  "battle_status.c": 1,
   "battle_victory.c": 21,
   "battle_walk.c": 32,
   "collision.c": 46,
