@@ -6,6 +6,7 @@
 // Note (title_intro.md sec. 3): the scanline is 1-based (lines 1..224 enter the mode-7 matrix).
 #include <string.h>
 #include <stdlib.h>
+#include "obj_limits.h"
 #include "title_pic.h"
 #include "tables/title_intro.h"
 
@@ -122,7 +123,8 @@ static int tiBgPixel(const CtFrameTitle* t, const TiLine* L, int x, int y, int l
 static void tiEvalSprites(const CtFrameTitle* t, int line, uint8_t* pix, uint8_t* prio) {
   const uint8_t* o = t->oam;
   const uint8_t* hi = t->oam + 0x200;
-  uint8_t found[32];
+  uint8_t found[CT_OBJ_ALL];
+  const int maxObj = CtObjLineMax(), maxSliver = CtObjSliverMax();
   int nfound = 0, ntiles = 0;
   memset(pix, 0, 256);
   for (int i = 0; i < 128; i++) {
@@ -133,7 +135,7 @@ static void tiEvalSprites(const CtFrameTitle* t, int line, uint8_t* pix, uint8_t
       int x = o[i * 4] | (((hi[i >> 2] >> ((i & 3) * 2)) & 1) << 8);
       if (x > 255) x -= 512;
       if (x > -size) {
-        if (++nfound > 32) { nfound = 32; break; }
+        if (++nfound > maxObj) { nfound = maxObj; break; }
         found[nfound - 1] = (uint8_t)i;
       }
     }
@@ -153,7 +155,7 @@ static void tiEvalSprites(const CtFrameTitle* t, int line, uint8_t* pix, uint8_t
     if (attr & 0x80) row = (uint8_t)(size - 1 - row);
     for (int c = 0; c < size; c += 8) {
       if (c + x <= -8 || c + x >= 256) continue;
-      if (++ntiles > 34) break;
+      if (++ntiles > maxSliver) break;
       int usedCol = hFlip ? size - 1 - c : c;
       uint8_t used = (uint8_t)((((tile >> 4) + (row / 8)) << 4) | (((tile & 0xF) + (usedCol / 8)) & 0xF));
       // OBSEL: `objTileAdr1 = (val & 7) << 13` and `objTileAdr2 = objTileAdr1 + (((val & 0x18) +
@@ -173,7 +175,7 @@ static void tiEvalSprites(const CtFrameTitle* t, int line, uint8_t* pix, uint8_t
         }
       }
     }
-    if (ntiles > 34) break;
+    if (ntiles > maxSliver) break;
   }
 }
 

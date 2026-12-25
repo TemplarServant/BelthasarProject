@@ -1019,15 +1019,12 @@ static void battleMenuInput(CtBattleHost* h, int cur, BattleMenuKey k, const cha
     if (k.a) s[BR_TARGET_ROW_DRAWN] = 0xFF;                                   // C1/127B `LDA #FF / STA $A0D7`
     if (k.a && s[BR_CMD_CURSOR + cur] == 0) {                                 // C1/127B -> C1/129C: Att opens the target select
       s[BR_CMD_HAND_REDRAW_REQ] += 2;                                            //   C1/12A2 / C1/12A5 `INC $A43F` twice (the hand goes)
-      int tgt = battleFirstEnemy(s);
-      if (tgt >= 0) {
-        battleTargetMsgPost(h, 0xFF, 0x0B);                      //   C1/129C `LDA #FF / JSL CD/002D`: the latch reset
-        s[BR_TARGET_SELECT_OPEN] = 1;                                           //   C1/12B6 INC $9609
-        s[BR_TARGET_GROUP] = 7;                                           //   C1/12A8 `LDA #07 / STA $960D`
-        battleEnemyTargetPass(h, 0);                             //   C1/12B0 JSR C1/1F79 (C1/1F83 `STZ $960C`, C1/20A9)
-        s[BR_TARGET_HAND_MOVED]++;                                             //   C1/12B3 INC $A4EE: the hand has a new place
-        battleTrace(h, "target-select");
-      } else battleOpenAction(h, cur, 0);                        //   (no enemy at all: never in a measured fight)
+      battleTargetMsgPost(h, 0xFF, 0x0B);                        //   C1/129C `LDA #FF / JSL CD/002D`: the latch reset
+      s[BR_TARGET_SELECT_OPEN] = 1;                              //   C1/12B6 INC $9609, whatever the list holds: an empty one
+      s[BR_TARGET_GROUP] = 7;                                    //   C1/12A8 `LDA #07 / STA $960D`      cancels on the next pass
+      battleEnemyTargetPass(h, 0);                               //   C1/12B0 JSR C1/1F79 (C1/1F83 `STZ $960C`, C1/20A9)
+      s[BR_TARGET_HAND_MOVED]++;                                 //   C1/12B3 INC $A4EE: the hand has a new place
+      battleTrace(h, "target-select");
     } else if (k.a && s[BR_CMD_CURSOR + cur] == 1) {                    // C1/12BC: the Tech list, behind $A0A7 bit 0
       if (!(s[BR_CMD_VETO_FLAGS] & 1)) {
         bsTechBuild(s);                                          //   C1/12D1 JSR C1/0A88: $99E3 (the next head posts the list)
