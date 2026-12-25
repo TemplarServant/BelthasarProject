@@ -481,7 +481,8 @@ int fieldTallRows(FieldMain* fm, const CtFrameMap* map, const CtFrameWindows* fw
     for (int r = 0; r < H; r++) {                    //  the arena row nearest the band's edge, as the sides beside the HUD take it
       if (r == vy) { r += CAMH - 1; continue; }
       uint8_t* row = g_tallPic + (size_t)r * w * 3;
-      CtBattleFxBandRow(row, w, g_tallCov + (size_t)r * w, &fm->liveHost, g_bwX, r - vy, r > vy);
+      CtBattleFxLine fx;
+      if (CtBattleFxBandLine(&fx, w, &fm->liveHost, g_bwX, r - vy, r > vy)) CtBattleFxLineDo(&fx, row, g_tallCov + (size_t)r * w, 1);
     }
   }
   if (bright > 0 && !bt)                            // the objects over them (R3), before the brightness (a fight's: not yet)
