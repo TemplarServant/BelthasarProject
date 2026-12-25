@@ -59,6 +59,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
   another window colour.
 
+### Under the hood
+- Tests: the game with no ROM file is checked on its own: every instruction of the rooms' scripts, each of the 512 locations
+  as it opens, the special scenes and the reboot after Magus's fight is lost; a leg of the route that asks for something
+  `ct_assets.dat` lacks now fails.
+
 ## [0.38.0-preview] - 2026-12-24
 
 The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.
