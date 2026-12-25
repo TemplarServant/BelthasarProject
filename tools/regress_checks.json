@@ -12695,7 +12695,7 @@
         {
           "file": "src/battle_hud.c",
           "find": "      bsSetNumber(s, BS_R16(s, BR_CUR_MP + k * 0x80)); bsDigits2(s); bsBlankZeros(s);",
-          "replace": "      bsSet9499(s, BS_R16(s, 0x5E34 + k * 0x80)); bsDigits2(s); s[0x949E] += 0x61; s[0x949F] += 0x61; bsBlankZeros(s);",
+          "replace": "      bsSetNumber(s, BS_R16(s, BR_CUR_MP + k * 0x80)); bsDigits2(s); s[0x949E] += 0x61; s[0x949F] += 0x61; bsBlankZeros(s);",
           "why": "the MP column on the NAME charset's digits (0xD4 + d) instead of C1/0174's CC/F903 tiles (0x73 + d), one pixel off"
         },
         {
@@ -12752,7 +12752,7 @@
         {
           "file": "src/battle_hud.c",
           "find": "  bsSetNumber(s, BS_R(s, BR_ITEM_STAGE + 3 + rec)); bsDigits2(s); bsBlankZeros(s); // C1/0A37-0A44",
-          "replace": "  bsSet9499(s, BS_R(s, 0x1583 + rec)); bsDigits2(s); s[0x949E] += 0x61; s[0x949F] += 0x61; bsBlankZeros(s); // C1/0A37-0A44",
+          "replace": "  bsSetNumber(s, BS_R(s, BR_ITEM_STAGE + 3 + rec)); bsDigits2(s); s[0x949E] += 0x61; s[0x949F] += 0x61; bsBlankZeros(s); // C1/0A37-0A44",
           "why": "the item COUNT on the name charset's digits instead of C1/0174's 0x73 + d"
         }
       ],
