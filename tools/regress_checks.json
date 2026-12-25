@@ -22584,7 +22584,7 @@
       "mutations": [
         {
           "file": "src/menu.c",
-          "find": "    case 5:         atk = (16 * out11[0] + ctEqAyla[sheet[0x12] % 100]) / 9;          break;  // Ayla",
+          "find": "    case 5:         atk = ((16 * out11[0] + ctEqAyla[sheet[0x12] & 0x7F]) & 0xFFFF) / 9; break;  // Ayla (C2/924C, 9254: 8 and 16 bits)",
           "replace": "    case 5:         atk = (5 * wpnPow + 12 * out11[0]) / 9;  /* MUT: Ayla loses her own divide */ break;",
           "why": "Ayla's attack is a per-LEVEL term out of CC/2D69, not the weapon formula (C2/91DB case 5) -- char 5's atk must stop matching the ROM's own byte"
         },
@@ -22612,6 +22612,42 @@
         "CT_NOPACE": "1",
         "SDL_AUDIODRIVER": "dummy"
       }
+    },
+    {
+      "name": "menu-ayla-attack-every-level-vs-oracle",
+      "argv": [
+        "python",
+        "tools/ayla_level_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/ow_w0.state"
+      ],
+      "expect": [
+        "ayla-level: 255 level(s), 156 of them past 99: 0 not the cartridge's"
+      ],
+      "pin": [
+        "^ayla-level: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "Ayla's Attack at every level, those past 99 too, is the one the cartridge's C2/916E works out",
+      "notes": "C2/924C doubles the level in 8 bits and C2/9254 adds in 16, so the word is CC/2D69's level & 7F and level 116's wraps. The port had 100 words and took the level modulo 100.",
+      "mutations": [
+        {
+          "file": "src/menu.c",
+          "find": "    case 5:         atk = ((16 * out11[0] + ctEqAyla[sheet[0x12] & 0x7F]) & 0xFFFF) / 9; break;",
+          "replace": "    case 5:         atk = ((16 * out11[0] + ctEqAyla[sheet[0x12] % 100]) & 0xFFFF) / 9; break;   /* MUT */",
+          "why": "the level modulo 100, as before: the levels past 99 take another's word"
+        },
+        {
+          "file": "src/menu.c",
+          "find": "    case 5:         atk = ((16 * out11[0] + ctEqAyla[sheet[0x12] & 0x7F]) & 0xFFFF) / 9; break;",
+          "replace": "    case 5:         atk = (16 * out11[0] + ctEqAyla[sheet[0x12] & 0x7F]) / 9; break;   /* MUT */",
+          "why": "the sum without C2/9254's 16 bits: level 116 stands at 255"
+        }
+      ]
     },
     {
       "name": "field-menu-equip-commit",
