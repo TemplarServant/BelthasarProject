@@ -37,15 +37,27 @@
 // controller button; the defaults are the table above. The left stick also drives the d-pad when padStick is set.
 const uint16_t PAD_OF_BTN[CT_BTN_COUNT] = {
   PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_A, PAD_B, PAD_X, PAD_Y, PAD_L, PAD_R, PAD_SEL, PAD_ST };
-SDL_GameController* g_pad;                 // the first connected controller (an interactive run only)
+SDL_GameController* g_pad;                 // the player's controller, the first connected (an interactive run only)
+// The next one connected: the console's controller 2, with the same bindings. The game hears it in the menu's NMI alone (C2/848A
+// `LDA $421A / STA $041F`, fieldPad2Serial), so nothing else here reads it. The fight's own read, C1/834B `LDA $421B / AND #20`,
+// is dead code: C1/8345 `LDA $C1FFFF / BEQ` jumps over it, and that byte is 00.
+static SDL_GameController* g_pad2;
 #define PAD_STICK_DEAD 16000
-uint16_t fieldStickPad(void) {
-  if (!g_pad || !CtSettingsGet()->padStick) return 0;
-  int x = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTX);
-  int y = SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTY);
+static uint16_t padStickOf(SDL_GameController* pad) {
+  if (!pad || !CtSettingsGet()->padStick) return 0;
+  int x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
+  int y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
   uint16_t ob = 0;
   if (x > PAD_STICK_DEAD) ob |= PAD_RIGHT; else if (x < -PAD_STICK_DEAD) ob |= PAD_LEFT;
   if (y > PAD_STICK_DEAD) ob |= PAD_DOWN;  else if (y < -PAD_STICK_DEAD) ob |= PAD_UP;
+  return ob;
+}
+uint16_t fieldStickPad(void) { return padStickOf(g_pad); }
+static uint16_t padWordOf(SDL_GameController* pad) {   // what a controller holds, stick and all
+  const CtSettings* st = CtSettingsGet();
+  uint16_t ob = padStickOf(pad);
+  for (int b = 0; pad && b < CT_BTN_COUNT; b++)
+    if (st->pad[b] >= 0 && SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)st->pad[b])) ob |= PAD_OF_BTN[b];
   return ob;
 }
 // The fingers on the virtual gamepad (touchpad.h), as the same buttons: like the stick, a level with no events.
@@ -64,11 +76,7 @@ uint16_t fieldKeyPad(void) {
     for (int b = 0; b < CT_BTN_COUNT; b++)
       for (int k = 0; k < CT_BIND_KEYS; k++)
         if (st->keys[b][k] > 0 && st->keys[b][k] < SDL_NUM_SCANCODES && kb[st->keys[b][k]]) ob |= PAD_OF_BTN[b];
-  if (g_pad) {
-    for (int b = 0; b < CT_BTN_COUNT; b++)
-      if (st->pad[b] >= 0 && SDL_GameControllerGetButton(g_pad, (SDL_GameControllerButton)st->pad[b])) ob |= PAD_OF_BTN[b];
-    ob |= fieldStickPad();
-  }
+  ob |= padWordOf(g_pad);
   ob |= fieldTouchPad();
   return ob;
 }
@@ -86,11 +94,71 @@ uint16_t fieldPadButtonOf(int button) {      // ...and a controller button event
   for (int b = 0; b < CT_BTN_COUNT; b++) if (st->pad[b] >= 0 && st->pad[b] == button) ob |= PAD_OF_BTN[b];
   return ob;
 }
-void fieldPadOpen(void) {                    // the first controller SDL knows, if none is open
-  if (g_pad) return;
-  for (int i = 0; i < SDL_NumJoysticks(); i++)
-    if (SDL_IsGameController(i) && (g_pad = SDL_GameControllerOpen(i)) != NULL) break;
-  CtOverlaySetPadName(g_pad ? SDL_GameControllerName(g_pad) : NULL);
+static SDL_JoystickID padId(SDL_GameController* pad) {
+  return pad ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) : -1;
+}
+static const char* g_vpads;                  // CT_VPADS (below): the run's controllers are its own
+void fieldPadOpen(void) {                    // the first controller SDL knows, if none is open, and the next one
+  for (int i = 0; i < SDL_NumJoysticks() && !(g_pad && g_pad2); i++) {
+    const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
+    if (!SDL_IsGameController(i) || id == padId(g_pad) || id == padId(g_pad2)) continue;
+    if (g_vpads && !SDL_JoystickIsVirtual(i)) continue;
+    SDL_GameController* pad = SDL_GameControllerOpen(i);
+    if (!g_pad) g_pad = pad; else g_pad2 = pad;
+  }
+  CtOverlaySetPad(g_pad);
+}
+// The controllers' events, for whoever polls (the frame, the F1 window). The player's controller gone, the other one takes its
+// place. A button is an event of the player's controller alone.
+int fieldPadEvent(const SDL_Event* e) {
+  if (e->type == SDL_CONTROLLERDEVICEADDED) { fieldPadOpen(); return 1; }
+  if (e->type == SDL_CONTROLLERDEVICEREMOVED) {
+    if (g_pad && e->cdevice.which == padId(g_pad)) {
+      SDL_GameControllerClose(g_pad); g_pad = g_pad2; g_pad2 = NULL; g_padUsed = 0; fieldPadOpen();
+    } else if (g_pad2 && e->cdevice.which == padId(g_pad2)) {
+      SDL_GameControllerClose(g_pad2); g_pad2 = NULL; fieldPadOpen();
+    }
+    return 1;
+  }
+  return (e->type == SDL_CONTROLLERBUTTONDOWN || e->type == SDL_CONTROLLERBUTTONUP) && e->cbutton.which != padId(g_pad);
+}
+// CT_VPADS="+N@f,-N@f,N:mask@f:len,..." (harness): SDL's virtual controllers in place of the machine's, through all of the above
+// -- number N (0-3) is connected or disconnected at frame f, or holds buttons (serial masks, as CT_HOLDBTN2; 1000 = the button that opens the options,
+// 2000 = the left stick to the right). The F1 window's frames count on. A line is printed when what the game makes of them changes.
+void fieldPadTest(int inOptions) {
+  static int frameNo = -1;
+  static SDL_JoystickID vid[4] = { -1, -1, -1, -1 };
+  static char was[80];
+  if (++frameNo == 0 && (g_vpads = getenv("CT_VPADS")) != NULL) {
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+    SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+  }
+  if (!g_vpads) return;
+  const CtSettings* st = CtSettingsGet();
+  unsigned hold[4] = { 0 };
+  for (const char* q = g_vpads; *q; ) {
+    unsigned n = 0, mask = 0; int f = 0, len = 0;
+    if (sscanf(q, "+%u@%d", &n, &f) == 2 && n < 4 && f == frameNo && vid[n] < 0)
+      vid[n] = SDL_JoystickGetDeviceInstanceID(SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX,
+                                                                        SDL_CONTROLLER_BUTTON_MAX, 0));
+    else if (sscanf(q, "-%u@%d", &n, &f) == 2 && n < 4 && f == frameNo) {
+      for (int i = SDL_NumJoysticks() - 1; i >= 0; i--)
+        if (SDL_JoystickGetDeviceInstanceID(i) == vid[n]) { SDL_JoystickDetachVirtual(i); vid[n] = -1; break; }
+    } else if (sscanf(q, "%u:%x@%d:%d", &n, &mask, &f, &len) == 4 && n < 4 && frameNo >= f && frameNo < f + len) hold[n] |= mask;
+    while (*q && *q != ',') q++;
+    if (*q == ',') q++;
+  }
+  for (int n = 0; n < 4; n++) {
+    SDL_Joystick* j = vid[n] >= 0 ? SDL_JoystickFromInstanceID(vid[n]) : NULL;   // (open only once the game opened it)
+    if (!j) continue;
+    for (int b = 0; b < CT_BTN_COUNT; b++) SDL_JoystickSetVirtualButton(j, st->pad[b], (hold[n] & PAD_OF_BTN[b]) != 0);
+    SDL_JoystickSetVirtualButton(j, CT_PAD_OPTIONS_BUTTON, (hold[n] & 0x1000) != 0);
+    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_LEFTX, hold[n] & 0x2000 ? 32767 : 0);
+  }
+  int one = -1, two = -1; char now[80];
+  for (int n = 0; n < 4; n++) if (vid[n] >= 0) { if (vid[n] == padId(g_pad)) one = n; if (vid[n] == padId(g_pad2)) two = n; }
+  snprintf(now, sizeof now, "one=%d %03X two=%d %03X used=%d options=%d", one, fieldKeyPad(), two, padWordOf(g_pad2), g_padUsed, inOptions);
+  if (strcmp(was, now)) { printf("[pads] f%d %s\n", frameNo, now); fflush(stdout); snprintf(was, sizeof was, "%s", now); }
 }
 
 uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, int st, int x, int frameNo) {
@@ -130,7 +198,7 @@ uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, int st, 
 // (serial masks, as `--btnscript`; harness).
 static uint16_t fieldPad2Serial(int frameNo) {
   static const char* spec = (const char*)1;
-  uint16_t ob = 0;
+  uint16_t ob = padWordOf(g_pad2);
   if (spec == (const char*)1) spec = getenv("CT_HOLDBTN2");
   for (const char* q = spec; q && *q; ) {
     unsigned mask = 0, from = 0, len = 0;
