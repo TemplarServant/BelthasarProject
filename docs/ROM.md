@@ -124,6 +124,11 @@ The screen's bar follows the setup's `setup: progress K/N` lines: one per genera
 replay (the replay is most of the setup's time); the whole output goes to `setup.log`. A run with any
 argument starting with `-`, or with `CT_NOPACE` set (the suite's), never reaches the launcher.
 
+A new version whose data revision changed opens this screen by itself on the first start (`CtLauncherReady`). The screen
+then says that the data in the folder was made by another version and has to be made again, and that the save is not
+touched (`CtLauncherOldData`; the check `setup-screen-says-the-data-is-another-versions` opens the screen itself and grades what it says). With the ROM still in the folder the
+setup starts at once.
+
 ## What the build does with it
 
 Everything derived from the ROM is generated on your machine:

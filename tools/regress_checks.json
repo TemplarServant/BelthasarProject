@@ -174,6 +174,63 @@
       ]
     },
     {
+      "name": "setup-screen-says-the-data-is-another-versions",
+      "argv": [
+        "python",
+        "tools/setup_old_data_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "setupold: old       page choose, says why, fits, files kept",
+        "setupold: old+rom   page running, says why, fits, files kept",
+        "setupold: none      page choose, nothing to say, fits, files kept",
+        "setupold: none+rom  page running, nothing to say, fits, files kept",
+        "setupold: cut       page choose, nothing to say, fits, files kept",
+        "setupold: noise     page choose, nothing to say, fits, files kept",
+        "setupold: renewed   page failed, nothing to say, fits, files kept",
+        "setupold: the reason is in the picture: yes",
+        "setupold: 0 wrong"
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "notes": "THE SETUP SCREEN SAYS WHY (src/launcher_ui.cpp, src/launcher.c CtLauncherOldData). A new version whose data revision changed opens the setup by itself; a player who only updated saw it with no reason given. The real screen at its smallest size, on folders of the check's own: another version's data and no data, with and without the ROM, a container cut short and a file that is none (no reason given: that is another case), and a setup that made the data new before it failed. The screen is opened by CT_LAUNCHER_SHOT: that it opens by itself is CtLauncherReady's, not graded here. The setup is a stand-in; the save and the old data keep their bytes. docs/ROM.md, 'The player's start'.",
+      "mutations": [
+        {
+          "file": "src/launcher.c",
+          "find": "  return !CtAssetsFileCurrent(p);\n",
+          "replace": "  return 0;   /* MUT: no data is another version's */\n",
+          "why": "the screen opens with no reason, as before"
+        },
+        {
+          "file": "src/launcher_ui.cpp",
+          "find": "      if (oldData && phase != DONE) {\n",
+          "replace": "      if (oldData && phase == CHOOSE) {   /* MUT: the first page alone */\n",
+          "why": "with the ROM in the folder the setup starts by itself: that page is the only one the player sees"
+        },
+        {
+          "file": "src/launcher.c",
+          "find": "  if (!CtAssetsOpen(&a, p)) return 0;\n  CtAssetsClose(&a);\n",
+          "replace": "  if (CtAssetsOpen(&a, p)) CtAssetsClose(&a);   /* MUT: no data is old data */\n",
+          "why": "a first start has no data, and a file cut short says nothing of its version"
+        },
+        {
+          "file": "src/launcher_ui.cpp",
+          "find": "        statusLine(0, why);\n",
+          "replace": "        /* MUT: the reason is known and not drawn */\n",
+          "why": "the console line alone would pass: the picture must hold the reason"
+        },
+        {
+          "file": "src/launcher_ui.cpp",
+          "find": "        CtLauncherSetupFree(job); job = NULL;\n        oldData = CtLauncherOldData(L);\n",
+          "replace": "        CtLauncherSetupFree(job); job = NULL;   /* MUT: asked once, as the screen opens */\n",
+          "why": "a setup that failed after it made the data: the page still said it was another version's"
+        }
+      ]
+    },
+    {
       "name": "tables-pack-inside-assets-identical",
       "argv": [
         "python",
