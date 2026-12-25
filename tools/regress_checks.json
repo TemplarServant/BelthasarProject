@@ -40743,7 +40743,7 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "                               fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; fm->menuTechFresh = 1;   // C2/B98F STA $0D78; no list until the",
+          "find": "                               fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; fm->menuTechFresh = 1;   // C2/B991 STA $0D78; no list until the",
           "replace": "                               fm->s7[0x0D78] = 0xFF; fm->menuTechFresh = 0;   // MUT",
           "why": "the build frame (C2/B979) draws the list and the bar a frame before C2/BC6F / C2/BE16 do"
         },

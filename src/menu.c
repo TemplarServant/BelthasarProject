@@ -1874,7 +1874,7 @@ static void asUpload(void) {
   int c = asW[MR_VWF_PEN_X];   // 2FB1C-2FB26: LSR / ADC #00, three times
   for (int k = 0; k < 3; k++) c = (c >> 1) + (c & 1);
   int b = (asW16(MR_TYPEWRITER_PEN_LAID) & 0xF8) >> 2;   // 2FB30-2FB37
-  int x = (b + asW16(MR_TYPEWRITER_ROW_OFFSET) + asW16(MR_TYPEWRITER_MAP_CELL)) & 0xFFFF;
+  int x = (b + asW16(MR_TYPEWRITER_CELL_OFFSET) + asW16(MR_TYPEWRITER_MAP_CELL)) & 0xFFFF;
   int col = b >> 1;
   int y = (c - col) & 0xFFFF;
   int a = (col - 1 + asW16(MR_TYPEWRITER_CELL_TILE) + 0x10) & 0xFFFF;   // 2FB4D-2FB55
@@ -1892,7 +1892,7 @@ void CtMenuAtbSelRestage(const uint8_t* rom, long romLen, int row) {
   asS16(MR_TYPEWRITER_MAP_CELL, 0x5248); asS16(MR_TYPEWRITER_MAP_VRAM, 0x6A20);   // 2E5E4-2E5ED
   asS16(BR_MSG_TABLE_PTR, 0xCF3B); asW[BR_MSG_TABLE_PTR + 2] = 0xFF;   // 2E5F0-2E5F8
   asW[MR_TYPEWRITER_CHARS_PER_FRAME] = 2; asS16(MR_TYPEWRITER_MAP_BYTES, 0x0200);   // 2E5FA-2E603
-  asW[MR_VWF_MODE] = 0; asW[BR_MSG_DEST_PTR + 2] = 0x7E; asW[MR_TYPEWRITER_STRIP_GEN_SEEN] = 0; asS16(MR_TYPEWRITER_ROW_OFFSET, 0);   // 2FA4C-2FA59
+  asW[MR_VWF_MODE] = 0; asW[BR_MSG_DEST_PTR + 2] = 0x7E; asW[MR_TYPEWRITER_STRIP_GEN_SEEN] = 0; asS16(MR_TYPEWRITER_CELL_OFFSET, 0);   // 2FA4C-2FA59
   memset(asW + (asW16(MR_TYPEWRITER_MAP_CELL) & 0xFFC0), 0, (size_t)asW16(MR_TYPEWRITER_MAP_BYTES));   // 2FA5C-2FA6F: STZ + MVN
   asS16(BR_MSG_DEST_PTR, MR_VWF_STRIP_BUF); asS16(MR_TYPEWRITER_CELL_TILE, 0x3101); asS16(MR_TYPEWRITER_PEN_LAID, 8);   // 2FA72-2FA81
   asS16(MR_TYPEWRITER_STRIP_VRAM, 0x7800); asS16(MR_TYPEWRITER_STRIP_SRC, MR_VWF_STRIP_BUF);   // 2FA84-2FA8D
@@ -1909,7 +1909,7 @@ int CtMenuAtbSelTick(const uint8_t* rom, long romLen) {
   int r = asW[BR_MSG_ENGINE_ANSWER];
   if (r == 0) { asTask = 0; return 0; }                           // 2FABC BEQ -> RTS (C2/8216)
   if (r == 5) {                                                   // 2FAC2-2FAE3
-    asW[MR_TYPEWRITER_ROW_OFFSET] = (uint8_t)((asW[MR_TYPEWRITER_ROW_OFFSET] & 0xE0) + 0x80);
+    asW[MR_TYPEWRITER_CELL_OFFSET] = (uint8_t)((asW[MR_TYPEWRITER_CELL_OFFSET] & 0xE0) + 0x80);
     asW[MR_TYPEWRITER_CELL_TILE] = (uint8_t)((asW[MR_TYPEWRITER_CELL_TILE] & 0xC0) + 0x41);
     asW[MR_TYPEWRITER_STRIP_GEN_SEEN] = 0; asW[MR_TYPEWRITER_STRIP_VRAM_HI] = (uint8_t)(asW[MR_TYPEWRITER_STRIP_VRAM_HI] + 2); asW[MR_TYPEWRITER_PEN_LAID] = 8;
   }
