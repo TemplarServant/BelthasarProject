@@ -39,6 +39,10 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
   PEEK_PCM, PEEK_ARAM, CT_DSP_RAWPCM, PEEK_SHOTS' frames). regress.py keys every such run of a check -- its own argv and
   its python tools' (`tools/oracle_cache_site/sitecustomize.py` on PYTHONPATH, CT_ORACLE_CACHE) -- in
   `build/_oracle_cache`, zlib-compressed, LRU-capped at `CT_ORACLE_CACHE_GB` (default 24; it was 8 and sat full).
+  The path of a file the run READS is in the key, so a state or a battery a tool makes for it goes in the folder
+  `tools/ctlib/workdir.py` `run_folder(kind)` names after the run (the tool's arguments and the CT_* settings), never after the
+  process's number, the time or a random name: until 2026-12-25 seven tools did, and their cartridge side ran again on every
+  suite and left another entry. Outputs may have any name.
 - **The oracle alone, `build/ct_oracle.exe`** (2026-10-16). The cache used to key on ct.exe's sha256, and ct.exe links
   nearly the whole port (battle.c, ct_vm.c, menu.c ...) -- so EVERY port edit threw every cartridge run away. ct_oracle
   is ct.exe's own main.c built with `CT_ORACLE_ONLY`: only `--peek / --monitor / --hdma / --fb` (and `--serve`, the

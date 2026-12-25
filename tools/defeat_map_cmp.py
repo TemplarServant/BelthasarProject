@@ -31,9 +31,10 @@ import hashlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import endings_cmp as E  # noqa: E402
+from ctlib.workdir import run_folder  # noqa: E402
 
 FIELD = os.environ.get('DEFEATMAP_PORT') or E.FIELD
-OUT = os.path.join(E.ROOT, 'build', '_defeatmap', str(os.getpid()))
+OUT = os.path.join(E.ROOT, run_folder('_defeatmap'))
 SEED = {0x10000: 0xD6, 0x100CE: 4, 0x101ED: 1, 0x100DD: 0, 0x100AA: 0, 0x101F4: 0}
 SCENE, SETTLE, FRAMES = 0x1DC, 120, 1000
 PAD = E.pad_of('(100:4,0:26)*40', FRAMES)
