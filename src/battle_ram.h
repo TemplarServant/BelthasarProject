@@ -37,6 +37,7 @@ enum {
   BR_MSG_DEST_PTR             = 0x0210,   // the long pointer to the buffer the text engine composes the message's glyphs into: 7E:B400 (CD/0267 LDX #B400 / STX $0210, LDA #7E / STA $0212)
   BR_MSG_CHAR_QUOTA           = 0x0213,   // the characters the text engine C2/0009 renders this call: 01 a frame from the frame service (CD/04DF `LDA #01 / STA $0213 / JSL C2/0009`), the caller's A at CD/027F (40: the whole string)
   BR_MSG_ENGINE_ANSWER        = 0x0215,   // the text engine C2/0009's answer: 10 while the string is not finished, 0 on the call that reads the terminator; CD/04ED copies it to MSG_DRAW_STATE
+  BR_MSG_PAUSE_LENGTH         = 0x0216,   // the byte after the text's pause code (03 n), left by the text engine with its answer 3 (C2/5945-5947 `LDA [$31] / STA $16`, D = $0200): the field's textbox waits n * 15 frames, and at 0 keeps the wait it has (C0/21A8-21BE)
   BR_LZ_OUTPUT_LENGTH         = 0x0306,   // the decompressor C3/0002's output length (word): C3/08A6 stores the end offset - the start ($0303) there (D = $0300); C1/4884 puts two zero bytes after the frame packet at $2D00 + it
   BR_PLAY_CLOCK_SECONDS       = 0x0401,   // the play clock's seconds 0..59: the second of C2/85AE's six counters at $0400 (limits C2:85D0 = 3C 3C 0A 06 0A 0A); the Wondershot's routine takes it mod 10 for its scale (C1/EE2B `LDA $0401`, C1/C92A)
   BR_OBJSLOT_REC              = 0x0520,   // [12 * k] the twelve palette-effect (objslot) records $0520-$05AF; byte 0: mode << 4 | count, 0 off (FD/E3BD, D1/F43C)

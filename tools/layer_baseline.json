@@ -258,7 +258,6 @@
   "ct_vm_camera.c": 28,
   "ct_vm_frame.c": 106,
   "ct_vm_objload.c": 36,
-  "ct_vm_textbox.c": 25,
   "ct_vm_window.c": 6,
   "ct_vm_wram.c": 33,
   "field.c": 51,
