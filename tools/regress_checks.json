@@ -13862,7 +13862,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "      r[0x01DB] = 0x00; r[0x01DD] = 0x00;                 // AF29 STZ $DB / AF2B STZ $DD",
+          "find": "      r[TMP_VEL_Y] = 0x00; r[TMP_VEL_X] = 0x00;           // AF29 STZ $DB / AF2B STZ $DD",
           "replace": "      r[0x01DB] = 0x00; r[0x01DD] = 0x00; r[FV_OBJ_STEP_TICKET + idx] = 0;                 // AF29 STZ $DB / AF2B STZ $DD   /* MUT: the AF27 stall drops the ticket (the old model) */",
           "why": "C0/ACFD's stall AF27 only zeroes the velocity (STZ $DB / $DD): the ticket stored before it stands and C0/A810 counts it down at zero speed; dropping it puts object 27's $1A37 a step apart on f64 (ours 0D, oracle 0C)"
         }
@@ -16013,13 +16013,13 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "      if (pass == 0) r[0x01DE] = 0x00;                    // AD6F only",
+          "find": "      if (pass == 0) r[TMP_VEL_X + 1] = 0x00;             // AD6F only",
           "replace": "      r[0x01DE] = 0x00;                    // AD6F only",
           "why": "THE FIRST DIFFERENCE BETWEEN THE TWO COPIES, and it is two bytes of ROM rather than a matter of opinion: the first copy does `AD6F STZ $DE` on this path and the second goes straight to `AEA7 LDA $DB`. Every branch displacement around it is 2 smaller in the second copy, which is how a missing instruction shows up in the encoding."
         },
         {
           "file": "src/move.c",
-          "find": "    r[0x01DD] = (uint8_t)acfdMul(rom, sp, (ang + 0x40) & 0xFF);  // AD34..AD5D  |  AE6B..AE96",
+          "find": "    r[TMP_VEL_X] = (uint8_t)acfdMul(rom, sp, (ang + 0x40) & 0xFF);   // AD34..AD5D  |  AE6B..AE96",
           "replace": "    r[0x01DD] = (uint8_t)acfdMul(rom, sp, (ang + 0x80) & 0xFF);  // AD34..AD5D  |  AE6B..AE96",
           "why": "the X component is the Y component's angle plus a QUARTER turn ($40), which is what makes the pair a sine and a cosine. Half a turn makes them antiparallel."
         },
@@ -16031,7 +16031,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "      if ((r[FV_OBJ_COLLISION_FLAGS + idx] & 1) && (r[0x01E5] & 0x80)) {  // ADB4 BMI ->AE27",
+          "find": "      if ((r[FV_OBJ_COLLISION_FLAGS + idx] & 1) && (r[TMP_NEXT_PROP2] & 0x80)) {   // ADB4 BMI ->AE27",
           "replace": "      if ((r[0x01E5] & 0x80)) {  // ADB4 BMI ->AE27",
           "why": "AD9F-ADA6's `$1C80,Y` bit-0 gate does NOT select the priority law -- both arms compute that identically. All it decides is whether the BOUNCE test at ADB4 exists at all, and the ADFA arm simply has no BMI. Ungating it makes every blocked object bounce."
         },
@@ -56566,7 +56566,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  r[FV_OBJ_VEL_X + idx] = r[0x01DD];                            // ADEB/ADED/ADEF  |  AF18/AF1A/AF1C",
+          "find": "  r[FV_OBJ_VEL_X + idx] = r[TMP_VEL_X];                         // ADEB/ADED/ADEF  |  AF18/AF1A/AF1C",
           "replace": "  r[FV_OBJ_VEL_X + idx] = (uint8_t)(r[0x01DD] + 1);             /* MUT: velocity off by one */",
           "why": "C0/ACFD's velocity store $1900,X (3150 graded calls)"
         },
