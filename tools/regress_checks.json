@@ -69839,7 +69839,7 @@
         },
         {
           "file": "src/field_menubuf.c",
-          "find": "      case 0xFC45: mbUpload(0x6F40, 0x5C80, 0x80); break;",
+          "find": "      case 0xFC45: mbUpload(MB_VRAM_BG3 + 32 * 58, BG3_CELL(58, 0), 0x80); break;",
           "replace": "      case 0xFC45: break;   /* MUT */",
           "why": "FC45 carries the model's BG3 rows 58-61 ($7E:5C80) to $6F40: without the drain the words stay what they were and the known count is not the cartridge's"
         }
