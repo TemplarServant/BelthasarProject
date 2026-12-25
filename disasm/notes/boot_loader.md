@@ -316,6 +316,16 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
     → **`JML $C0:0000`**.
 * **cursor settle** `C2/E743`: while `$0D49,X == 0` step and `AND #03` — the cursor **skips empty
   slots**; the step is `DEX`, or `INX INX DEX` (= +1) when `$005A` bit 3 says the press was UP.
+* **A and a direction on one frame** (2026-12-24, MEASURED on the logical oracle, 24 cases). `C2/E984` moves `$54` along the
+  graph first; A then leaves (E638, and E6B4 on New Game +'s question) before the settle, so it takes the next row as it is:
+  * a save, or New Game: that row, with one sound. The picture and the hand stay on the old row while they fade, for C2/E743
+    has not redrawn them and C2/8320 has ended the hand's task.
+  * a save the list has erased: it loads whole (the erase wrote one byte of the signature).
+  * a slot never used: whatever its bytes are, for FF/FAA3 checks nothing. All 00: back to the title. All FF: an empty frame of the
+    menu, still there 800 frames on. All 60 (the technoplaza batteries): a black screen. The battery does not change.
+  * the port (`fieldLoaderPick`) does the same, but for a slot whose checksum does not hold (FF, 60: no save was ever there): A is
+    not heard, and the direction moves the hand as it does alone.
+  * on "Erase old save?" the two together answer the row moved to, on both sides.
 * **default row** `C2/E7CF`: `$79 = $30:7FE0` (the last slot saved); if `$0D49|$0D4A|$0D4B == 0`,
   `$79 = 3` = New Game. Then `$54 = $79`.
 * `$0D4C` — the New-Game row's own occupancy byte — is `0xFF` (`E6E4 DEC $0D4C`) except on the
@@ -955,7 +965,7 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
     node1  slot 1     X 8  Y  85   Up 0  Dn 2  Lf 1  Rt 1
     node2  slot 2     X 8  Y 117   Up 1  Dn 3  Lf 2  Rt 2
     node3  New Game   X 8  Y  21   Up 2  Dn 0  Lf 3  Rt 3
-    (nodes 4/5 are the Yes and No of the erase, (184,87)/(184,103), not ported)
+    (nodes 4/5 are the Yes and No of the erase, (184,87)/(184,103))
   ```
 
   A four-node vertical ring: New Game is the row above slot 0, and Up/Down wrap through it. Left/Right stay put.

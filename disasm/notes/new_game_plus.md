@@ -41,6 +41,10 @@ The question, C2/E6AE:
 * Its first frame walks the cursor off row 3 (C2/E743) to the first save, and sounds.
 * Up / Down go over the saves alone.
 * A: `$79` and `$0414` = the row, `JSL FF/FAED`, then the list's own exit C2/E694 (F3, `$29AD`, C2/8320).
+* A with Up on the first save, or with Down on the third: `$54` = 3 and `C2/E6CC` sends it to E683, a plain new game's end
+  (`$7F01CF` = 0; E65D's wipe is done). A with a direction in general: `boot_loader.md` sec. 5. MEASURED.
+* Opened by A with a direction from a save's row, the question's first frame has its text over that save's summary (C2/E841 writes
+  BG3's rows, C2/E743 clears the rest on the next frame), the bar still on the save and the hand on "New Game +". MEASURED.
 * B: sound 0, back to substate 1, `$0D4C` = FF, `$54` = 3, the text's rows cleared, `$0D84` = 0. The hand is on
   "New Game +" still. The wipe stays done; a save picked next loads over it.
 

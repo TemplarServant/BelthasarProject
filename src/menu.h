@@ -526,6 +526,7 @@ unsigned CtMenuSaveSlotBase(int slot);
 // FF/F9C4, the full slot gate: signature $E41B at $30:7FF8+slot*2 and the FF/FBE7 checksum matching $30:7FF0+slot*2.
 // Returns 1 = used (the ROM's A = $0000), 0 = empty/corrupt ($8080 / $4040).
 int CtMenuSaveSlotValid(const unsigned char* sram, long sramLen, int slot);
+int CtMenuSaveSlotSums(const unsigned char* sram, long sramLen, int slot);   // the checksum alone: 1 on an erased save too
 // FF/FAA3, the load: unpack slot `slot` of the bank-$30 image into the flat 128 KB `wram` through the writer's
 // eight-record table. Returns the byte count (0x0834), 0 on failure. It neither validates (FF/F9C4, the caller's)
 // nor reboots (C2/8320's `JML $C0:0000`, also the caller's).
@@ -552,7 +553,8 @@ int CtMenuSaveBootScan(const unsigned char* sram, long sramLen,
 typedef struct CtMenuLoaderPlus {
   int shown;                    // "New Game +" stands on the top row: drawn as the screen opens (C2/E7F9), and by nothing after it
   int ask;                      // the question is up: the top row cannot be stood on ($0D4C = 0)
-  int leftRow;                  // B left it this frame: 1 + the save still lit until C2/E743's next call
+  int leftRow;                  // the hand alone has moved this frame (B left it, A opened it): 1 + the row lit until C2/E743's next call
+  int heldRow;                  // A took a save or a new game: 1 + the row the picture keeps, the hand with it, as it fades
 } CtMenuLoaderPlus;
 enum { CT_LOADER_X_NEW = 0x08, CT_LOADER_X_PLUS = 0x78 };               // the hand's X on "New Game" / "New Game +"
 int  CtMenuLoaderPlusOn(const CtMenuHost* h);                          // $30:7FE2: the cart has a finished game
