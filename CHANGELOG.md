@@ -23,6 +23,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - In the endings: the people under the credits' letters show through them as on the cartridge, the fireworks
   follow the music to the frame, torches keep their step after a song change, and a scene that cuts to black does so at once.
 - A question answered on the very frame its text ends takes the answer: it needed one more press.
+- An ending's scene that opens under the captions' letters shows those letters in its lights through the fade in, as on the
+  cartridge.
 
 ### World map
 - With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn right: they
