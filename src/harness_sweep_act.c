@@ -482,7 +482,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     // run for each follower slot: sv 4 kills the leader for slot 1, and ii does it for slot 2.
     int noLead = (sv == 4) || (ii == 1 && sv == 3);
     r[FV_PARTY_LEAD] = (uint8_t)(noLead ? 0x80 : 0x04);   // an input for slots 1/2, an output for 0
-    r[0x0178] = (uint8_t)(sv & 1);                          // the $78 block, taken both ways
+    r[FV_JOINER_ANIMATES_FIRST] = (uint8_t)(sv & 1);                          // the $78 block, taken both ways
     // The arrival staging the default placement reads. These are inputs (written by the
     // ChangeLocation handler C0/3B1B, not by this opcode), so they are seeded, not poisoned.
     r[MR_FIELD_LEAD_TILE_X] = 0x11; r[MR_FIELD_LEAD_TILE_Y] = 0x22; r[MR_FIELD_LEAD_FACING] = (uint8_t)(sv * 3);
@@ -949,7 +949,7 @@ static void sweepOpsSeedCase(Snes* s, const uint8_t* rom, uint8_t* r, const CtVm
     for (int k = 0; k < 0x100; k++) { r[FV_OBJ_STATE + k] = 0x5A; r[FV_OBJ_LOAD_ID + k] = 0x5A; }
     r[FV_OBJ_LOAD_ID + 0x02] = 0x01; r[FV_OBJ_LOAD_ID + 0x05] = 0x03; r[FV_OBJ_LOAD_ID + 0x08] = 0x02;
     for (int k = 0; k < 10; k++) r[FV_PC_OBJECT + k] = (uint8_t)(k == 2 ? 0x80 : 0x10 + k); // 0xD3
-    r[0x0178] = 0x5A; r[0x01DB] = 0x5A;
+    r[FV_JOINER_ANIMATES_FIRST] = 0x5A; r[0x01DB] = 0x5A;
     // the seven PC records. The accessory picks both the max-HP bonus arm ($A0 = +25%, $A1 = +50%,
     // anything else = +0) and C2/82E1's triple-tech relic window [$AE,$B3); $B3 is the first id outside.
     static const uint8_t ACC[7] = { 0xA0, 0xA1, 0x00, 0xAE, 0xB0, 0xB2, 0xB3 };
