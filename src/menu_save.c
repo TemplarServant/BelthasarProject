@@ -202,9 +202,9 @@ void CtMenuNewGameWipeLight(unsigned char* wram) {
   if (!wram) return;
   memset(wram + 0x10000, 0, 0x200);                   // $7F:0000-01FF
   memset(wram + 0x0400, 0, 0x100);                    // $7E:0400-04FF
-  memset(wram + 0x2990, 0, 0x20);                     // $7E:2990-29AF
-  for (int i = 0; i < 12; i++) wram[0x2990 + i] = mnuRom(0x02FCA6L + i);
-  for (int i = 0; i < 9; i++) wram[0x0408 + i] = mnuRom(0x02FCA9L + i);
+  memset(wram + MR_CONFIG, 0, 0x20);                // $7E:2990-29AF
+  for (int i = 0; i < 12; i++) wram[MR_CONFIG + i] = mnuRom(0x02FCA6L + i);
+  for (int i = 0; i < 9; i++) wram[MR_PAD_MAP + i] = mnuRom(0x02FCA9L + i);
 }
 
 // ---- C2/956E, the full new-game wipe ----
