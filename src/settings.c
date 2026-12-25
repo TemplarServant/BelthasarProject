@@ -50,17 +50,18 @@ void CtSettingsDefaults(CtSettings* s) {
   s->touchOpacity = 45; s->touchScale = 100;
   s->sync = CT_SYNC_FRAME_PERFECT;
   s->instantUploads = 0;
+  s->keepMusic = 0;
   s->noSpriteLimits = 0;
 }
 
 int CtSettingsSnesLimitsIgnored(const CtSettings* s) {
   const int n = (s->sync == CT_SYNC_FREE) + (s->sync == CT_SYNC_FREE || s->instantUploads) + (s->fillBottomLines != 0) +
-                (s->noSpriteLimits != 0);              // (the free sync has the instant uploads)
-  return n == 4 ? 2 : n != 0;
+                (s->noSpriteLimits != 0) + (s->keepMusic != 0);   // (the free sync has the instant uploads)
+  return n == 5 ? 2 : n != 0;
 }
 void CtSettingsIgnoreSnesLimits(CtSettings* s, int on) {
   s->sync = on ? CT_SYNC_FREE : CT_SYNC_FRAME_PERFECT;
-  s->instantUploads = s->fillBottomLines = s->noSpriteLimits = on != 0;
+  s->instantUploads = s->fillBottomLines = s->noSpriteLimits = s->keepMusic = on != 0;
 }
 
 CtSettings* CtSettingsGet(void) {
@@ -116,6 +117,7 @@ static void setKey(CtSettings* s, const char* sec, const char* key, const char* 
   } else if (!strcmp(sec, "sound")) {
     if (!strcmp(key, "volume")) s->volume = clampi(iv, 0, 100);
     else if (!strcmp(key, "mute")) s->mute = iv != 0;
+    else if (!strcmp(key, "music_keeps_voices")) s->keepMusic = iv != 0;
   } else if (!strcmp(sec, "controls")) {
     if (!strcmp(key, "pad_stick")) { s->padStick = iv != 0; return; }
     if (!strcmp(key, "erase_save_one_controller")) { s->eraseOnePad = iv != 0; return; }
@@ -135,6 +137,13 @@ static void setKey(CtSettings* s, const char* sec, const char* key, const char* 
     if (!strcmp(key, "sync")) s->sync = !strcmp(val, "free") ? CT_SYNC_FREE : CT_SYNC_FRAME_PERFECT;
     else if (!strcmp(key, "instant_sound_uploads")) s->instantUploads = iv != 0;
   }
+}
+
+int CtSettingsSet(const char* assign) {
+  char sec[32], key[64], val[256] = "";
+  if (!assign || sscanf(assign, "%31[^.].%63[^=]=%255[^\n]", sec, key, val) < 2) return 0;
+  setKey(CtSettingsGet(), sec, key, val);
+  return 1;
 }
 
 int CtSettingsLoad(int interactive) {
@@ -170,7 +179,7 @@ int CtSettingsSave(void) {
           s->widescreen == CT_WIDE_16_9 ? "16:9" : s->widescreen == CT_WIDE_16_10 ? "16:10" : s->widescreen == CT_WIDE_21_9 ? "21:9" : s->widescreen == CT_WIDE_DISPLAY ? "display" : "off",
           s->wideSteamMargins, s->tallEdgeBlack ? "black" : "sides", s->fillBottomLines, s->noSpriteLimits, s->sceneAdjust, s->renderScale, s->interpolate, s->artPack, s->vsync, s->displaySync,
           s->renderDriver);
-  fprintf(f, "[sound]\nvolume=%d\nmute=%d\n\n", s->volume, s->mute);
+  fprintf(f, "[sound]\nvolume=%d\nmute=%d\nmusic_keeps_voices=%d\n\n", s->volume, s->mute, s->keepMusic);
   fprintf(f, "[controls]\npad_stick=%d\nerase_save_one_controller=%d\n", s->padStick, s->eraseOnePad);
   for (int b = 0; b < CT_BTN_COUNT; b++) {
     fprintf(f, "key_%s=%s\n", BTN_KEY[b], s->keys[b][0] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][0]) : "");

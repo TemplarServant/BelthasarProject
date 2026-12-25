@@ -419,7 +419,47 @@ own time.
   exchange, the title's 37 + 6) and the machine takes their time between two frames (`CtAudioSetInstant`: not owed to the
   next frames, its output -- the old song's release -- not played), so the new song starts with the scene. Off by default
   and always headless: the vanilla game byte-identical.
-- **Pinned**: `snddrv-lockstep-attract`, `snddrv-lockstep-fuzz` (with the save test), `snddrv-songs-direct`,
+- **The mod "the music keeps its voices"** (2026-12-25; `music_keeps_voices`, the F1 overlay's SNES limits tab, `src/sound/keep_music.c`).
+  On the console commands 18 / 19 (`$0D45` / `$0D51`) key off voices 7-6 / 5-4 and own them until the effect ends, and while
+  any effect plays (`$86` nonzero, `$0312`) the music has no vibrato and no tremolo. The case the owner heard: the cathedral's
+  inner rooms (song `$3C`), whose bass is voice 7 (instrument `$25`, ~70 Hz) and the menu cursor's sound (18, id 00) on 7-6;
+  with the cursor moving, the 40-110 Hz band falls from 864 to 535 (the mod: 864). The nave's song (`$10`) plays on voices
+  0-5 only, its bass on 5: the cursor takes nothing from it.
+  - A second machine plays the song: the CPU's stores but the two commands. From the first one only the voices an effect
+    keyed are taken, sample by sample, with an echo of their own (its registers, a separate ring and FIR history); the
+    output is the clamped sum. Who a voice's sound belongs to changes when the S-DSP takes the key-on, so releases stay whole.
+  - The first machine is untouched and the only one the game reads: its samples, the ports, every frame are the same.
+  - The two do not run cycle for cycle (an effect's work delays the first one's answers), so a store reaches the song's
+    machine at its own cycle but never before that machine has answered the store before; without that, an upload is lost.
+    After the answer it also gets the time the CPU gave the first one, 64 cycles at most: a token is answered (`$110E`)
+    before the ports that came with it are read (`$1110`, `$1116`), and a machine that is behind would find the next ones.
+  - Which answer is waited for: in an upload every one; outside it only the echo of the store both machines got. The first
+    machine also stores its tick's 00 (`$02DD`) and answers an effect twice, as it is queued (`$0892`) and as it runs, the
+    second time after the command of a song the game asked for right behind the effect (`18`, then `10`, 0.4 ms later).
+    Waiting for those from the song's machine made it lose its step.
+  - A tick that outlasts timer 0's period is counted once: on the console heavy effects slow the song itself (48 ms in 40 s
+    of an effect every 6 frames, song `$3C`; 42, 5 and 12 ms in 20 s on `$10`, `$15` and `$24`). The mod's song does not lose them, so it runs ahead
+    of the marker the game reads by that much. The marker stays the console's: what the game does on it keeps its frame.
+  - Turned on in a song, the second machine is a copy of the first at that instruction, the effects taken out at the next
+    `$0299`. A savestate with the mod on carries its part after the machine's, a version and its size first; if they, or the
+    answer waited for (-1..255), do not fit, that part is left out: the sound loads and the mod starts anew in the next frame
+    (`--keepmusic state`). With the mod off the file is the one it was.
+    A build older than the mod refuses the sound of a state saved with it on (measured with main `e052f390`, 2026-12-25: the F5
+    file says so on stderr) and loads the rest: the same picture and the same lines as from a state saved with it off. With
+    `--loadstate` it is silent until the next song (the Diablos' fight brings the sound back, quieter); with F9 the song that
+    was playing goes on.
+  - Cost: 0.14 ms a frame of sound off, 0.30 on (the cloud container). Off, one pointer test.
+  - The option: no key, 0 and every headless run sound as before; 1 is the mod; turned on and off as the song plays, every
+    frame of sound before and after is the one of a run without it (`keep-music-option-file`).
+  - With the instant uploads (the F1 switch turns both on): ten runs over pairs of songs, changed 7 to 10 times each with effects playing,
+    give the notes of the songs with no effect, at most 0.18 ms apart, and the console's machine the same samples
+    (`--keepmusic instant`); the attract's first 6,500 frames, 22 songs and 18 effects, are the same game
+    (`tools/keep_music_cmp.py both`).
+  - Proofs: `ct.exe --keepmusic` (src/sound/keep_check.c): the song under effects = the song with none; 366 starts alone and
+    the effects over songs `$3C`, `$10`, `$15`, `$24` = the console's with the song at volume 0. Over `$03` one sample in 1,800
+    frames differs, with its echo: when an effect ends the driver writes the song's volume to its voice a sample before the
+    next note is keyed (voice 6 volume 13 against 00, the same cycle), and the mod, as the console, plays that sample at it.
+- **Pinned**: `keep-music-*` (the mod); `snddrv-lockstep-attract`, `snddrv-lockstep-fuzz` (with the save test), `snddrv-songs-direct`,
   `snd-machine-pcm-attract` (quick) and `snd-machine-pcm-quick` (full), `snd-assets-data-identical` (958 items: the cost
   table and block 0's data), `snd-assets-container-equals-rom`; mutations of the walker's cost, a loop's mark, the timer
   prescaler, the reset's cycles, the S-DSP's catch-up, the savestate's timers and the driver's logic each fail them.

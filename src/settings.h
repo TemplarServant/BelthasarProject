@@ -63,6 +63,8 @@ typedef struct CtSettings {
   // sound
   int volume;                   // 0..100, the host's output gain
   int mute;
+  int keepMusic;                // a mod: sound effects no longer take two of the song's eight voices (sound/keep_music.h);
+                                //   off = the SNES's: the bass, or whatever plays there, falls silent under an effect
   // controls
   int keys[CT_BTN_COUNT][CT_BIND_KEYS];   // SDL_Scancode per button
   int pad[CT_BTN_COUNT];                  // SDL_GameControllerButton per button (-1 = none)
@@ -84,11 +86,12 @@ void        CtSettingsDefaults(CtSettings* s);
 // Reads the file (CT_SETTINGS, else ct_settings.ini next to the executable) when `interactive`; returns 1 if a file
 // was read. A headless run keeps the defaults.
 int         CtSettingsLoad(int interactive);
+int         CtSettingsSet(const char* assign);   // "section.key=value", read as the file's line is; 0 = not of that form
 int         CtSettingsSave(void);                // writes the file it loaded from (or the default path); 1 = written
 const char* CtSettingsPath(void);
 const char* CtSettingsButtonName(int btn);        // "Up" .. "Start"
-// "Ignore the SNES's limits" (the overlay's switch): the free sync, the instant uploads, the bottom lines and no sprite limits
-// together. It is no option of its own: the four are what the file keeps. 0 = none is on, 1 = some, 2 = all.
+// "Ignore the SNES's limits" (the overlay's switch): the free sync, the instant uploads, the music that keeps its voices, the
+// bottom lines and no sprite limits together. It is no option of its own: the five are what the file keeps. 0 = none is on, 1 = some, 2 = all.
 int         CtSettingsSnesLimitsIgnored(const CtSettings* s);
 void        CtSettingsIgnoreSnesLimits(CtSettings* s, int on);
 #ifdef __cplusplus
