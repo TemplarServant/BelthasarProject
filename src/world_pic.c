@@ -279,13 +279,14 @@ static void owComposeSub(const CtFrameWorldView* vw, const CtFrameWorldMap* mp, 
       if (owLn(fl, CT_OWLN_BG2V, ly + OW_HDMA_LINE, &hv)) v2 = hv;
     }
     if ((hdmaEn & 0x08) && owLn(fl, CT_OWLN_BG1V, ly + OW_HDMA_LINE, &hv)) v1 = hv;
+    const int lineH[2] = { owLandH(vw, 0, h1), owLandH(vw, 1, h2) }, lineV[2] = { owLandV(vw, 0, v1), owLandV(vw, 1, v2) };
     if (tsub & 0x10) owObjLineAt(fo, vw, y, opix, opri, oidx, NULL, 0); else memset(opix, 0, (size_t)W);
     uint8_t* d = owSubScr + (size_t)y * W * 3;
     for (int x = 0; x < W; x++) {
       int ci[2][2] = { { -1, -1 }, { -1, -1 } };                     // [bg][prio]
       for (int bg = 0; bg < 2; bg++) {
         if (!(tsub & (1 << bg))) continue;
-        const int hofs = owLandH(vw, bg, bg == 0 ? h1 : h2), vofs = owLandV(vw, bg, bg == 0 ? v1 : v2);
+        const int hofs = lineH[bg], vofs = lineV[bg];
         const int mo = owMosaicOn(fl, bg);
         int wx = hofs + (mo ? owMosaicX(x, X0, mz) : x) - X0, wy = vofs + (mo ? owMosY(vw, y, mz) : owRowY(vw, y)) + OW_BG_VLINE;
         int pr; const int v = owMapPx(mp, vw, bg, wx, wy, &pr);
@@ -474,6 +475,7 @@ void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView*
       if (owLn(fl, CT_OWLN_BG2H, ly + OW_HDMA_LINE, &hv)) bg2hL = hv;
       if (owLn(fl, CT_OWLN_BG2V, ly + OW_HDMA_LINE, &hv)) bg2vL = hv; }
     if (hdmaEn & 0x08) { uint16_t hv; if (owLn(fl, CT_OWLN_BG1V, ly + OW_HDMA_LINE, &hv)) bg1vL = hv; }
+    const int lineH[2] = { owLandH(vw, 0, bg1hL), owLandH(vw, 1, bg2hL) }, lineV[2] = { owLandV(vw, 0, bg1vL), owLandV(vw, 1, bg2vL) };
     for (int x = 0; x < W; x++) {
       int p0 = -1, p1 = -1, p0bg = 5, p1bg = 5;
       bgCover[y * W + x] = 0;
@@ -488,7 +490,7 @@ void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView*
           int sx = x - X0, in2 = (sx >= l2 && sx <= r2) ^ ((fl->w12sel & (0x04 << (4 * bg))) != 0);
           if (in2) continue;
         }
-        const int hofs = owLandH(vw, bg, bg == 0 ? bg1hL : bg2hL), vofs = owLandV(vw, bg, bg == 0 ? bg1vL : bg2vL);
+        const int hofs = lineH[bg], vofs = lineV[bg];
         const int mo = owMosaicOn(fl, bg);              // (the mosaic: the line's own scroll, the block's first pixel)
         int wx = hofs + (mo ? owMosaicX(x, X0, mz) : x) - X0, wy = vofs + (mo ? owMosY(vw, y, mz) : owRowY(vw, y)) + OW_BG_VLINE;
         int pr; const int v = owMapPx(mp, vw, bg, wx, wy, &pr);
