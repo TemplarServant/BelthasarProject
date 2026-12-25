@@ -153,6 +153,8 @@ int runSeqPicCmp(const char* romPath, const char* statePath, int frames) {
   static CtSeqPic q;
   static uint8_t rgb[256 * 224 * 3];
   long totalBad = 0; int badFrames = 0, first = -1;
+  const int tables = getenv("SEQPICCMP_TABLES") != NULL;
+  long tabWrites = 0; int tabFrames = 0, tabMoved = 0;
   for (int k = 0; k < frames; k++) {
     while (s->inVblank) cpu_runOpcode(s->cpu);
     seqPicFromPpu(&q, s->ppu);
@@ -164,10 +166,23 @@ int runSeqPicCmp(const char* romPath, const char* statePath, int frames) {
       if (c->hdmaActive) en |= (uint8_t)(1 << i);
     }
     int late = getenv("SEQPICCMP_LATE") != NULL;                      // (the tables as the frame ends: see --seqppucmp)
-    if (!late) CtSeqPicFrame(&q, ch, en, seqPpuCmpRead, s, rgb);
+    static CtFrameStageLines tl;
+    if (!late || tables) CtSeqPicLinesFill(&tl, ch, en, seqPpuCmpRead, s);
+    if (!late) CtSeqPicFrame(&q, &tl, rgb);
     uint32_t fr = s->frames;
     while (!s->inVblank && fr == s->frames) cpu_runOpcode(s->cpu);
-    if (late) CtSeqPicFrame(&q, ch, en, seqPpuCmpRead, s, rgb);
+    if (tables) {                                                     // (what the tables give at the picture's end, against its start)
+      static CtFrameStageLines te;
+      CtSeqPicLinesFill(&te, ch, en, seqPpuCmpRead, s);
+      int w = 0, other = 0;
+      for (int y = 0; y <= 224; y++) {
+        w += te.n[y];
+        other |= te.n[y] != tl.n[y] || memcmp(te.reg[y], tl.reg[y], te.n[y]) || memcmp(te.val[y], tl.val[y], te.n[y]);
+      }
+      tabWrites += w; tabFrames += w != 0; tabMoved += other;
+      if (other) printf("seqpictables: frame %d (INIDISP %02X as it begins): the tables read otherwise at its end\n", k, q.r[0x00]);
+    }
+    if (late) { CtSeqPicLinesFill(&tl, ch, en, seqPpuCmpRead, s); CtSeqPicFrame(&q, &tl, rgb); }
     int bad = 0;
     for (int y = 0; y < 224; y++) {
       const uint8_t* b = &s->ppu->pixelBuffer[(y + (s->ppu->evenFrame ? 0 : 239)) * 2048];
@@ -184,6 +199,8 @@ int runSeqPicCmp(const char* romPath, const char* statePath, int frames) {
   printf("seqpiccmp: %d frame(s) from %s -> %d differ (%ld pixels)%s\n", frames, statePath, badFrames, totalBad,
          first >= 0 ? "" : " -- the native compositor reproduces the cartridge's picture");
   if (first >= 0) printf("seqpiccmp: first differing frame %d\n", first);
+  if (tables) printf("seqpictables: %d frames with HDMA of %d (%ld writes), %d whose tables read otherwise at the picture's end\n",
+                     tabFrames, frames, tabWrites, tabMoved);
   CtOracleDestroy(s); free(rom);
   return 0;
 }
@@ -1389,7 +1406,6 @@ int runSeqStage(int argc, char** argv) {
 static int seqBetweenFixCase(const char* name, uint8_t cgadsub, const int fa[3], const int fb[3], uint16_t backdrop) {
   static CtSeqPic p; static CtSeqPicRec ra, rb;
   static uint8_t pa[256 * 224 * 3], pb[256 * 224 * 3], q[256 * 224 * 3];
-  CtSeqPicHdma ch[8]; memset(ch, 0, sizeof ch);
   CtSeqPicReset(&p);
   p.cgram[0] = backdrop;
   CtSeqPicWrite(&p, 0x2C, 0x00, 0); CtSeqPicWrite(&p, 0x2D, 0x00, 0);   // TM / TS: no layer, the backdrop alone
@@ -1398,10 +1414,10 @@ static int seqBetweenFixCase(const char* name, uint8_t cgadsub, const int fa[3],
   CtSeqPicRec* const save = g_seqPicRec;
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x20 | fa[0]), 0); CtSeqPicWrite(&p, 0x32, (uint8_t)(0x40 | fa[1]), 0);
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x80 | fa[2]), 0);
-  g_seqPicRec = &ra; CtSeqPicFrame(&p, ch, 0, NULL, NULL, pa);
+  g_seqPicRec = &ra; CtSeqPicFrame(&p, NULL, pa);
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x20 | fb[0]), 0); CtSeqPicWrite(&p, 0x32, (uint8_t)(0x40 | fb[1]), 0);
   CtSeqPicWrite(&p, 0x32, (uint8_t)(0x80 | fb[2]), 0);
-  g_seqPicRec = &rb; CtSeqPicFrame(&p, ch, 0, NULL, NULL, pb);
+  g_seqPicRec = &rb; CtSeqPicFrame(&p, NULL, pb);
   g_seqPicRec = save;
   const size_t n = sizeof pa;
   int ok = 1;

@@ -701,6 +701,17 @@ typedef struct CtFrameShop {
   const uint16_t (*bg3)[32];    // the candidate list's
 } CtFrameShop;
 
+// What HDMA writes into the picture's registers in a sequence stage's frame (the race, entries 3-7, the endings, the gate
+// warp: seq_pic.c), line by line: line n's registers are what stood before and every write of lines 0 to n - 1 (line 0: the
+// transfer before the first line). Filled once a frame from the stage's tables (CtSeqPicLinesFill); the drawer reads this and
+// no table. Eight channels of four bytes at most a line, in the hardware's order.
+enum { CT_STAGE_LINE_WRITES = 32 };
+typedef struct CtFrameStageLines {
+  uint8_t n[225];
+  uint8_t reg[225][CT_STAGE_LINE_WRITES];   // $21xx
+  uint8_t val[225][CT_STAGE_LINE_WRITES];
+} CtFrameStageLines;
+
 // The title sequence's picture and the credits' (title_intro.c, the $C3 machine; drawn by title_pic.c, which reads this
 // and nothing else of the machine): the layer setup its tasks write, what its vblank hooks latched for this frame, and
 // the tiles. One value of each per frame: neither sequence changes a register between two lines.

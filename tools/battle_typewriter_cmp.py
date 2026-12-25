@@ -82,37 +82,25 @@ def cart_frames(start, pad, n):
 
 def port_held(start, pad):
     """{leg frame: wait} the port holds the step on."""
-    err = []
-    real = subprocess.run
-
-    def run(*a, **k):
-        r = real(*a, **k)
-        e = getattr(r, 'stderr', None)
-        if e:
-            err.append(e.decode('utf-8', 'replace') if isinstance(e, bytes) else e)
-        return r
     had = os.environ.get('CT_BATTLE_TRACE')
     os.environ['CT_BATTLE_TRACE'] = '1'
-    P.subprocess.run = run
     try:
         P.MON = [('a013', '7EA013', 'A013', 1)]
         P.port_timeline(start, pad)
     finally:
-        P.subprocess.run = real
         if had is None:
             os.environ.pop('CT_BATTLE_TRACE', None)
         else:
             os.environ['CT_BATTLE_TRACE'] = had
     base = None
     held = {}
-    for e in err:
-        for ln in e.splitlines():
-            m = re.search(r'begins at field f(\d+)', ln)
-            if m:
-                base = int(m.group(1))
-            m = re.match(r'typeheld f(\d+) wait (\d+)', ln)
-            if m and base is not None:
-                held[base + int(m.group(1))] = int(m.group(2))
+    for ln in P.PORT_STDERR.splitlines():
+        m = re.search(r'begins at field f(\d+)', ln)
+        if m:
+            base = int(m.group(1))
+        m = re.match(r'typeheld f(\d+) wait (\d+)', ln)
+        if m and base is not None:
+            held[base + int(m.group(1))] = int(m.group(2))
     return held
 
 

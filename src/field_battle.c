@@ -39,7 +39,7 @@
 #include "bank7f_ram.h"
 
 // (as field.c declares them: move.c's map vouch and lz.c's hooks)
-extern uint8_t g_ctMapVouch[0x5000];
+extern uint8_t g_ctMapVouch[FV_MAP_CELLS_BYTES];
 extern uint8_t* g_ctLzMapVouch;
 void CtVmBgWramMark(int lo, int hi, int known);
 void CtVmBgKnownFightEnter(const uint8_t* r); void CtVmBgKnownFightLeave(const uint8_t* r);

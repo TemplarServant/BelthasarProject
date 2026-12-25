@@ -191,6 +191,63 @@
       ]
     },
     {
+      "name": "setup-screen-says-the-data-is-another-versions",
+      "argv": [
+        "python",
+        "tools/setup_old_data_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "setupold: old       page choose, says why, fits, files kept",
+        "setupold: old+rom   page running, says why, fits, files kept",
+        "setupold: none      page choose, nothing to say, fits, files kept",
+        "setupold: none+rom  page running, nothing to say, fits, files kept",
+        "setupold: cut       page choose, nothing to say, fits, files kept",
+        "setupold: noise     page choose, nothing to say, fits, files kept",
+        "setupold: renewed   page failed, nothing to say, fits, files kept",
+        "setupold: the reason is in the picture: yes",
+        "setupold: 0 wrong"
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "notes": "THE SETUP SCREEN SAYS WHY (src/launcher_ui.cpp, src/launcher.c CtLauncherOldData). A new version whose data revision changed opens the setup by itself; a player who only updated saw it with no reason given. The real screen at its smallest size, on folders of the check's own: another version's data and no data, with and without the ROM, a container cut short and a file that is none (no reason given: that is another case), and a setup that made the data new before it failed. The screen is opened by CT_LAUNCHER_SHOT: that it opens by itself is CtLauncherReady's, not graded here. The setup is a stand-in; the save and the old data keep their bytes. docs/ROM.md, 'The player's start'.",
+      "mutations": [
+        {
+          "file": "src/launcher.c",
+          "find": "  return !CtAssetsFileCurrent(p);\n",
+          "replace": "  return 0;   /* MUT: no data is another version's */\n",
+          "why": "the screen opens with no reason, as before"
+        },
+        {
+          "file": "src/launcher_ui.cpp",
+          "find": "      if (oldData && phase != DONE) {\n",
+          "replace": "      if (oldData && phase == CHOOSE) {   /* MUT: the first page alone */\n",
+          "why": "with the ROM in the folder the setup starts by itself: that page is the only one the player sees"
+        },
+        {
+          "file": "src/launcher.c",
+          "find": "  if (!CtAssetsOpen(&a, p)) return 0;\n  CtAssetsClose(&a);\n",
+          "replace": "  if (CtAssetsOpen(&a, p)) CtAssetsClose(&a);   /* MUT: no data is old data */\n",
+          "why": "a first start has no data, and a file cut short says nothing of its version"
+        },
+        {
+          "file": "src/launcher_ui.cpp",
+          "find": "        statusLine(0, why);\n",
+          "replace": "        /* MUT: the reason is known and not drawn */\n",
+          "why": "the console line alone would pass: the picture must hold the reason"
+        },
+        {
+          "file": "src/launcher_ui.cpp",
+          "find": "        CtLauncherSetupFree(job); job = NULL;\n        oldData = CtLauncherOldData(L);\n",
+          "replace": "        CtLauncherSetupFree(job); job = NULL;   /* MUT: asked once, as the screen opens */\n",
+          "why": "a setup that failed after it made the data: the page still said it was another version's"
+        }
+      ]
+    },
+    {
       "name": "tables-pack-inside-assets-identical",
       "argv": [
         "python",
@@ -2239,7 +2296,7 @@
         {
           "file": "src/ct_vm_frame.c",
           "find": "  } else if (st == 1 || st == 8) {                            // 1FB4 (JSR C0/20B2: the line buffer is the host's)",
-          "replace": "  } else if (st == 1 || st == 8) { w8(m, 0x7E0129, 4); /* MUT */ } else if (st == 1 || st == 8) {  // 1FB4",
+          "replace": "  } else if (st == 1 || st == 8) { setRam8(m, MR_FIELD_TEXTBOX_STATE, 4); /* MUT */ } else if (st == 1 || st == 8) {  // 1FB4",
           "why": "States 2 and 3 skipped: the window's resolve and ramp come two frames early. C0/1FB4 -> 1FC0 walk $0129 one state per frame (1 at f3, 2/3/4/5 at f4-f7, $0126 at f8)."
         },
         {
@@ -2262,8 +2319,8 @@
         },
         {
           "file": "src/ct_vm_frame.c",
-          "find": "      if (open) w8(m, 0x7E0129, 6);                           // 2045",
-          "replace": "      if (open) w8(m, 0x7E0129, 7);  /* MUT */",
+          "find": "      if (open) setRam8(m, MR_FIELD_TEXTBOX_STATE, 6);        // 2045",
+          "replace": "      if (open) setRam8(m, MR_FIELD_TEXTBOX_STATE, 7);  /* MUT */",
           "why": "The ramp's end going straight to the wait state: no typewriter, the box accepts the next press 55 frames early and the cycle count doubles."
         }
       ],
@@ -9705,8 +9762,8 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "(r[0x10000 + p + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16]",
-          "replace": "(r[0x10000 + p + 2] >= 0xE0) ? r[FV_OBJ_PRIO + 1 + y16]",
+          "find": "(r[B7_IMAGE(p) + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16]",
+          "replace": "(r[B7_IMAGE(p) + 2] >= 0xE0) ? r[FV_OBJ_PRIO + 1 + y16]",
           "why": "C0/CD4F's `CMP #E8` moved to E0: the Cathedral's obj9 has units at Y offsets -31 and -15 with $0C00 / $0C01 = 30 / 20; -31 must take the TOP byte (attr 31) and -15 the bottom one (21), and with E0 both take the bottom byte."
         }
       ]
@@ -9853,7 +9910,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  r[0x01C1] = (uint8_t)c1; r[0x01C2] = (uint8_t)(c1 >> 8);",
+          "find": "  PUT16(r, TMP_ANIM_DURATIONS, c1);",
           "replace": "  // MUT: CA26's store dropped",
           "why": "C0/CA26 `STA $C1`: without it the blob's 0009 survives the frames the cartridge's reload overwrites -- first divergence f2"
         },
@@ -13862,7 +13919,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "      r[0x01DB] = 0x00; r[0x01DD] = 0x00;                 // AF29 STZ $DB / AF2B STZ $DD",
+          "find": "      r[TMP_VEL_Y] = 0x00; r[TMP_VEL_X] = 0x00;           // AF29 STZ $DB / AF2B STZ $DD",
           "replace": "      r[0x01DB] = 0x00; r[0x01DD] = 0x00; r[FV_OBJ_STEP_TICKET + idx] = 0;                 // AF29 STZ $DB / AF2B STZ $DD   /* MUT: the AF27 stall drops the ticket (the old model) */",
           "why": "C0/ACFD's stall AF27 only zeroes the velocity (STZ $DB / $DD): the ticket stored before it stands and C0/A810 counts it down at zero speed; dropping it puts object 27's $1A37 a step apart on f64 (ours 0D, oracle 0C)"
         }
@@ -14582,7 +14639,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "    if (r[0x0178] == 2) { r[0x0178] = 0; front = 1; }       // C9E4-C9EA: the one-shot jumps the queue",
+          "find": "    if (r[FV_JOINER_ANIMATES_FIRST] == 2) { r[FV_JOINER_ANIMATES_FIRST] = 0; front = 1; }   // C9E4-C9EA: the one-shot jumps the queue",
           "replace": "    if (r[0x0178] != 0) { r[0x0178] = 0; front = 1; }       // C9E4-C9EA: the one-shot jumps the queue",
           "why": "C9E4-C9EA's one-shot is an EXACT compare against 2, and it CONSUMES the flag. Any other value leaves states 1 and 2 joining the tail like everyone else."
         },
@@ -14697,7 +14754,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;          // 5FBE STA $DB / 5FC1 STZ $DC",
+          "find": "  r[TMP_CALL_TARGET] = (uint8_t)tgt; r[TMP_CALL_TARGET + 1] = 0x00;   // 5FBE STA $DB / 5FC1 STZ $DC",
           "replace": "  r[0x01DB] = (uint8_t)tgt; (void)0;          // 5FBE STA $DB / 5FC1 STZ $DC",
           "why": "5FC1's `STZ $DC`. The routine's scratch is SHARED direct page, not private locals -- this whole staging block was missing until op 0x05 reached the same body and --sweepops reported `$001DB C=5A RO=02` on its first case."
         },
@@ -15109,7 +15166,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;\n        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;",
+          "find": "        PUT16(r, TMP_JUMP_DISTANCE, d);\n        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;",
           "replace": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;\n        h.ip = (ip + 2 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;",
           "why": "op 0x10 JUMPS, it does not advance: 62C2's `TXA` takes X = ip+1, the operand's OWN address, and 62C4 adds the operand to that. ip+2 is an off-by-one on every forward branch in every script -- 3720 static sites across the 504 parseable scenes, 3.3% of all of them."
         },
@@ -15121,7 +15178,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;    // 62D6, 16-bit as above",
+          "find": "        PUT16(r, TMP_JUMP_DISTANCE, d);   // 62D6, 16-bit as above",
           "replace": "        r[0x01D9] = (uint8_t)d; (void)0;    // 62D6, 16-bit as above",
           "why": "62C0/62D6's `STA $D9` is a SIXTEEN-bit store (62BB `REP #20`), so it lands on $01D9 AND $01DA, and `AND #00FF` has already cleared the high half. The runner's scratch is shared direct page."
         },
@@ -15514,7 +15571,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  static const int HIDST3[6] = { 0x4F00, 0x4F01, 0x4B40, 0x4B41, 0x4F80, 0x4F81 };",
+          "find": "  static const int HIDST3[6] = { B7_OBJ_HIGH_PAIR_A, B7_OBJ_HIGH_PAIR_A + 1, B7_OBJ_HIGH_PAIR_C, B7_OBJ_HIGH_PAIR_C + 1, B7_OBJ_HIGH_PAIR_E, B7_OBJ_HIGH_PAIR_E + 1 };",
           "replace": "  static const int HIDST3[6] = { 0x4F00, 0x4F01, 0x4B40, 0x4F02, 0x4F80, 0x4F81 };  /* MUT */",
           "why": "C0/C79A stores class 3's FOURTH high-table byte at $4B41, not at the $4F02 a contiguous layout would suggest -- the same trap class 2's third byte ($4B40, C0/C786) already sprang once."
         },
@@ -16013,13 +16070,13 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "      if (pass == 0) r[0x01DE] = 0x00;                    // AD6F only",
+          "find": "      if (pass == 0) r[TMP_VEL_X + 1] = 0x00;             // AD6F only",
           "replace": "      r[0x01DE] = 0x00;                    // AD6F only",
           "why": "THE FIRST DIFFERENCE BETWEEN THE TWO COPIES, and it is two bytes of ROM rather than a matter of opinion: the first copy does `AD6F STZ $DE` on this path and the second goes straight to `AEA7 LDA $DB`. Every branch displacement around it is 2 smaller in the second copy, which is how a missing instruction shows up in the encoding."
         },
         {
           "file": "src/move.c",
-          "find": "    r[0x01DD] = (uint8_t)acfdMul(rom, sp, (ang + 0x40) & 0xFF);  // AD34..AD5D  |  AE6B..AE96",
+          "find": "    r[TMP_VEL_X] = (uint8_t)acfdMul(rom, sp, (ang + 0x40) & 0xFF);   // AD34..AD5D  |  AE6B..AE96",
           "replace": "    r[0x01DD] = (uint8_t)acfdMul(rom, sp, (ang + 0x80) & 0xFF);  // AD34..AD5D  |  AE6B..AE96",
           "why": "the X component is the Y component's angle plus a QUARTER turn ($40), which is what makes the pair a sine and a cosine. Half a turn makes them antiparallel."
         },
@@ -16031,7 +16088,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "      if ((r[FV_OBJ_COLLISION_FLAGS + idx] & 1) && (r[0x01E5] & 0x80)) {  // ADB4 BMI ->AE27",
+          "find": "      if ((r[FV_OBJ_COLLISION_FLAGS + idx] & 1) && (r[TMP_NEXT_PROP2] & 0x80)) {   // ADB4 BMI ->AE27",
           "replace": "      if ((r[0x01E5] & 0x80)) {  // ADB4 BMI ->AE27",
           "why": "AD9F-ADA6's `$1C80,Y` bit-0 gate does NOT select the priority law -- both arms compute that identically. All it decides is whether the BOUNCE test at ADB4 exists at all, and the ADFA arm simply has no BMI. Ungating it makes every blocked object bounce."
         },
@@ -16667,7 +16724,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "        r[0x01DB] = script[(ip + 2) & 0xFFFF];     // 6328 / 632C STA $DB (16-bit): two\n        r[0x01DC] = script[(ip + 3) & 0xFFFF];",
+          "find": "        r[TMP_CMP_RIGHT] = script[(ip + 2) & 0xFFFF];   // 6328 / 632C STA $DB (16-bit): two\n        r[TMP_CMP_RIGHT + 1] = script[(ip + 3) & 0xFFFF];",
           "replace": "        r[0x01DB] = script[(ip + 3) & 0xFFFF];     /* MUT: op 0x13 reads F0 01 as $F001 */\n        r[0x01DC] = script[(ip + 2) & 0xFFFF];",
           "why": "op 0x13 reads F0 01 as $F001: neither arrival matches and $7F01A3 stays 00"
         },
@@ -24562,7 +24619,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "int ctVmPartySlotTarget(const uint8_t* r, int slot) { return r[(0x0197 + slot) & 0x1FFFF]; }   // declared in move.h",
+          "find": "int ctVmPartySlotTarget(const uint8_t* r, int slot) { return r[(FV_PARTY_LEAD + slot) & 0x1FFFF]; }   // declared in move.h",
           "replace": "int ctVmPartySlotTarget(const uint8_t* r, int slot) { return r[(0x0197 + slot / 2) & 0x1FFFF]; }   /* MUT: the operand halved */",
           "why": "C0/65EB / 661F / 5605 read `LDA $97,X` with X = the operand, which is the ALREADY-DOUBLED slot index (0/2/4). Halving it (the old paraphrase's factor-of-two error) resolves n=04 to $0199's object, so the pinned `op=A9 n=04 -> $019B=06 obj=3` line reads 04/obj=2."
         }
@@ -24907,7 +24964,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "    case 0x55: { val = r[0x10000];                                            // 699A, 8-bit\n                 dst = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);",
+          "find": "    case 0x55: { val = r[B7_IMAGE(B7_STORYLINE)];                             // 699A, 8-bit\n                 dst = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);",
           "replace": "    case 0x55: { val = r[0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF)];   // MUT: the old reversed store\n                 dst = 0x10000;",
           "why": "the reversed store copies loc[16] (0 at entry) INTO the storyline: the f0 line reads storyline=0"
         }
@@ -25402,8 +25459,8 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "r[0x10000 + ((0x0A80 + x6) & 0xFFFF)] = r[FV_DECISION_RESULT_LINE];",
-          "replace": "r[0x10000 + ((0x0A80 + x6) & 0xFFFF)] = (uint8_t)(r[FV_DECISION_RESULT_LINE] - r[FR_DECISION_FIRST_LINE]);   /* MUT: the result is the option INDEX, not the cursor's LINE */",
+          "find": "r[B7_IMAGE((FV_OBJ_RESULT - BANK_BYTES + x6) & 0xFFFF)] = r[FV_DECISION_RESULT_LINE];",
+          "replace": "r[B7_IMAGE((FV_OBJ_RESULT - BANK_BYTES + x6) & 0xFFFF)] = (uint8_t)(r[FV_DECISION_RESULT_LINE] - r[FR_DECISION_FIRST_LINE]);   /* MUT: the result is the option INDEX, not the cursor's LINE */",
           "why": "C0/36CC writes the cursor's LINE ($66, ranging over $64..$65) as the result, and $64 = (operand2>>2)&3 is the FIRST option line -- so result = optFirst + sel. Drop the optFirst term on `C0 29 06` (optFirst = 1) and picking the SECOND option yields result 1 instead of 2; op 0x1A's `CASE result==2` at 05B3 then misses, the script falls through to the ACCEPT path, and box 0x2B opens -- Marle joins the party however you answer."
         }
       ],
@@ -25454,13 +25511,13 @@
       "mutations": [
         {
           "file": "src/ct_vm_frame.c",
-          "find": "      if (r8(m, 0x7E0215) == 0) {                               // 2024/2027: the last page\n        w8(m, 0x7E0163, (uint8_t)r8(m, 0x7E0164));              // 2029-202B\n        w8(m, 0x7E0162, 2);                                     // 202D-202F\n      }",
+          "find": "      if (ram8(m, BR_MSG_ENGINE_ANSWER) == 0) {                 // 2024/2027: the last page\n        setRam8(m, FR_DECISION_CURSOR_LINE, (uint8_t)ram8(m, FR_DECISION_FIRST_LINE));  // 2029-202B\n        setRam8(m, FR_DECISION_STATE, 2);                       // 202D-202F\n      }",
           "replace": "      (void)0;   /* MUT: state 7 never arms the cursor ($0162 stays 1) */",
           "why": "C0/2029-202F is the only place the cursor goes LIVE: `LDA $64 / STA $63 / LDA #02 / STA $62`. Without it $0162 never leaves 1, the A press is never taken as the CONFIRM (C0/1AF9 only fires on $0162 == 2), state 7 never sees the 3 that closes the box (C0/20A0 -> 2058), and the conversation stalls on its first decision -- no COMPLETE, no second box."
         },
         {
           "file": "src/ct_vm_frame.c",
-          "find": "      w8(m, 0x7E0215, 0x04);",
+          "find": "      setRam8(m, BR_MSG_ENGINE_ANSWER, 0x04);",
           "replace": "      /* MUT: $0215 not seeded with the window -- the box inherits the previous one's */",
           "why": "C0/1FCD seeds $0215 when it creates the window: MEASURED on the oracle, box 0x2B opens at f212 with the previous box's 00 still in the byte and it becomes 04 at f217, the frame the window appears. Without the seed a box carries the PREVIOUS box's value through its whole ramp, and an inherited 00 means 'the string is finished' -- so any path that reaches state 7 without passing our reveal (a WRAM seed, an F5 restore, a re-entry) arms a multi-page decision's cursor on page 0: the first press confirms and the prompt page is never shown."
         }
@@ -26468,6 +26525,101 @@
           "find": "            if (half) s >>= 1;",
           "replace": "            ;   /* MUT */",
           "why": "the colour math's half is taken on the sums between too: without it the subtracting case is not its frame at t=256"
+        }
+      ]
+    },
+    {
+      "name": "stage-tables-read-once-a-frame",
+      "argv": [
+        "python",
+        "tools/stage_lines_check.py",
+        "race",
+        "entry3",
+        "gate"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/race_re/race_user.lakewram",
+        "saves/race_re/race_user.state",
+        "saves/blackbird_re/ff23_story_f18.lakewram",
+        "saves/blackbird_re/ff23_story_f18.state",
+        "saves/field_re/telepod_entry09.flags"
+      ],
+      "expect": [
+        "stage-lines: race: 2737 frames, 5044291 writes (15 on a line at most), 0 frames whose tables changed under the picture, 2659 unlike the frame before",
+        "stage-lines: entry3: 581 frames, 263774 writes (5 on a line at most), 0 frames whose tables changed under the picture, 447 unlike the frame before",
+        "stage-lines: gate: 879 frames, 1728096 writes (18 on a line at most), 0 frames whose tables changed under the picture, 766 unlike the frame before"
+      ],
+      "tier": "quick",
+      "timeout_s": 600,
+      "note_pass": "the sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h CtFrameStageLines), and nobody writes them before the picture is done (disasm/notes/seq_picture.md sec. 10)",
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "    w[i].doTransfer = (w[i].rep & 0x80) != 0;",
+          "replace": "    w[i].doTransfer = 1;",
+          "why": "a run without bit 7 writes on its first line only."
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "memset(out->n, 0, sizeof out->n);",
+          "replace": "",
+          "why": "a frame's record starts empty."
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n",
+          "replace": "  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n  if (sp->hdmaen & 2) ((uint8_t*)w)[((uint32_t)(sp->ch[1].aBank & 1) << 16) | (uint16_t)(sp->ch[1].aAdr + 1)] ^= 1;\n",
+          "why": "a store into a table while the picture is drawn is seen."
+        }
+      ]
+    },
+    {
+      "name": "stage-tables-read-once-a-frame-every-stage",
+      "argv": [
+        "python",
+        "tools/stage_lines_check.py",
+        "entry4",
+        "entry5",
+        "entry6",
+        "entry7",
+        "ending-2b-2e",
+        "ending-2d"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/tyranno_re/tele301_req.lakewram",
+        "saves/tyranno_re/tele301_req.state",
+        "saves/race_re/race_user.lakewram",
+        "saves/race_re/race_user.state",
+        "saves/lavos_re/cockpit_1b0_f1700.lakewram",
+        "saves/lavos_re/cockpit_1b0_f1700.state",
+        "saves/lavos_re/tele476_aa77.lakewram",
+        "saves/lavos_re/tele476_aa77.state",
+        "saves/ending_re/ending_pre_ff2b.lakewram",
+        "saves/ending_re/ending_pre_ff2b.state",
+        "saves/ending_re/dev_room_talks_done.lakewram",
+        "saves/ending_re/dev_room_talks_done.state"
+      ],
+      "expect": [
+        "stage-lines: entry4: 1065 frames, 0 writes (0 on a line at most), 0 frames whose tables changed under the picture, 0 unlike the frame before",
+        "stage-lines: entry5: 1157 frames, 2073344 writes (8 on a line at most), 0 frames whose tables changed under the picture, 1157 unlike the frame before",
+        "stage-lines: entry6: 696 frames, 1317729 writes (15 on a line at most), 0 frames whose tables changed under the picture, 578 unlike the frame before",
+        "stage-lines: entry7: 403 frames, 0 writes (0 on a line at most), 0 frames whose tables changed under the picture, 0 unlike the frame before",
+        "stage-lines: ending-2b-2e: 10654 frames, 10743088 writes (21 on a line at most), 0 frames whose tables changed under the picture, 4454 unlike the frame before",
+        "stage-lines: ending-2d: 2199 frames, 81363 writes (1 on a line at most), 0 frames whose tables changed under the picture, 1 unlike the frame before"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "the sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h CtFrameStageLines), and nobody writes them before the picture is done (disasm/notes/seq_picture.md sec. 10)",
+      "mutations": [
+        {
+          "file": "src/seq_pic.c",
+          "find": "  for (int line = 0; line <= 224; line++) hdmaRun(",
+          "replace": "  for (int line = 0; line < 224; line++) hdmaRun(",
+          "why": "the transfer after the last line counts: it leaves the registers the stage's code finds."
         }
       ]
     },
@@ -29952,8 +30104,8 @@
         },
         {
           "file": "src/seq_pic.c",
-          "find": "  if (rd) { hdmaInit(ch, en, w, rd, ctx); hdmaRun(p, ch, en, w, rd, ctx, 0); }",
-          "replace": "  if (rd) { hdmaInit(ch, en, w, rd, ctx); }   /* MUT */",
+          "find": "  if (t) lineWrites(p, t, 0);\n",
+          "replace": "  /* MUT */\n",
           "why": "HDMA's first transfer comes before line 1: without it every per-line register lands a line late"
         },
         {
@@ -32954,14 +33106,14 @@
         },
         {
           "file": "src/move.c",
-          "find": "    int pr = e8Test ? ((r[0x10000 + p + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])\n                    : ((e < 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16]);\n",
-          "replace": "    int pr = (e8Test ? r[0x10000 + p + 2] >= 0xE8 : e >= 4) ? r[0x0F80 + y16] & 0x30 : (r[0x0F80 + y16] << 4) & 0x30;   /* MUT: re-derived from $0F80 */\n",
+          "find": "    int pr = e8Test ? ((r[B7_IMAGE(p) + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])\n                    : ((e < 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16]);\n",
+          "replace": "    int pr = (e8Test ? r[B7_IMAGE(p) + 2] >= 0xE8 : e >= 4) ? r[0x0F80 + y16] & 0x30 : (r[0x0F80 + y16] << 4) & 0x30;   /* MUT: re-derived from $0F80 */\n",
           "why": "the other two PCs' 3B re-derived every frame (both halves): their arms over the console"
         },
         {
           "file": "src/move.c",
-          "find": "    int pr = e8Test ? ((r[0x10000 + p + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])\n                    : ((e < 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16]);\n",
-          "replace": "    int pr = (e8Test ? r[0x10000 + p + 2] >= 0xE8 : e >= 4) ? (r[0x0F80 + y16] << 4) & 0x30 : r[0x0F80 + y16] & 0x30;   /* MUT: $0F80's nibbles swapped */\n",
+          "find": "    int pr = e8Test ? ((r[B7_IMAGE(p) + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])\n                    : ((e < 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16]);\n",
+          "replace": "    int pr = (e8Test ? r[B7_IMAGE(p) + 2] >= 0xE8 : e >= 4) ? (r[0x0F80 + y16] << 4) & 0x30 : r[0x0F80 + y16] & 0x30;   /* MUT: $0F80's nibbles swapped */\n",
           "why": "$0F80 read with its nibbles swapped (the old cutscene branch): 2B -> top behind, bottom FRONT -- Crono's legs over the console, the reported picture"
         }
       ]
@@ -35021,7 +35173,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  if (fb == r[FV_OBJ_FRAME + idx]) return 0;                    // CC04 CMP / CC07 BNE -> CC09 CLC/RTS\n  r[0x01EE]",
+          "find": "  if (fb == r[FV_OBJ_FRAME + idx]) return 0;                    // CC04 CMP / CC07 BNE -> CC09 CLC/RTS\n  r[TMP_ANIM_NEW_FRAME]",
           "replace": "  if (fb == r[FV_OBJ_FRAME + idx] || fb == 0xFF) return 0;   // MUT\n  r[0x01EE]",
           "why": "$0F01,X = $FF is not `no frame yet` once a frame was drawn: the change to it is staged and shown."
         }
@@ -39513,7 +39665,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "        r[0x01D9] = r[MR_FIELD_OBJ_X + 1 + o];                            // 65B3 / 65B6 (8-bit; $01DA untouched)\n        r[0x01DB] = r[MR_FIELD_OBJ_Y + 1 + o];",
+          "find": "        r[TMP_VAR_VALUE] = r[MR_FIELD_OBJ_X + 1 + o];                     // 65B3 / 65B6 (8-bit; $01DA untouched)\n        r[TMP_VAR_VALUE_Y] = r[MR_FIELD_OBJ_Y + 1 + o];",
           "replace": "        r[0x01D9] = 0; (void)o;   /* MUT: the C actor record (0), not $1801/$1881 */\n        r[0x01DB] = 0;",
           "why": "op 0x21/0x22 in the init pass read the lead's C record (0: its arrival is the host's) instead of $1801/$1881"
         },
@@ -45299,8 +45451,8 @@
         },
         {
           "file": "src/ct_vm_wram.c",
-          "find": "static uint32_t doorCell(int x) { return 0x7E3000u + (uint32_t)(x & 0xFFFF); }",
-          "replace": "static uint32_t doorCell(int x) { return 0x7E3000u + (uint32_t)(x & 0x7FFF); }   // MUT: no bank-$7F wrap",
+          "find": "static uint32_t doorCell(int x) { return WRAM_AT(FR_MAP_BG1_CELLS) + (uint32_t)(x & 0xFFFF); }",
+          "replace": "static uint32_t doorCell(int x) { return WRAM_AT(FR_MAP_BG1_CELLS) + (uint32_t)(x & 0x7FFF); }   // MUT: no bank-$7F wrap",
           "why": "`STA $7E3000,X` with a 16-bit X: a block reaching above row 0 wraps X to $FFxx and lands at $7F:2Fxx; masked to 15 bits it lands in $7E instead."
         }
       ],
@@ -45367,7 +45519,7 @@
         },
         {
           "file": "src/ct_vm_wram.c",
-          "find": "  for (int k = 0; k < 0x20; k++) m->hi[0x1CC8 - 0x0400 + k] = 0x80;",
+          "find": "  for (int k = 0; k < 0x20; k++) m->hi[B7_OPENED_DOORS - 0x0400 + k] = 0x80;",
           "replace": "  (void)0;   // MUT: no C0/28AA",
           "why": "C0/0091 `JSR C0/28AA` empties the list on every location load; without it the stairs' loads keep the poked 2935."
         },
@@ -45994,6 +46146,12 @@
           "find": "      unsigned t = (unsigned)(v & 0x1F) + 3 + (unsigned)c; c = t > 0xFF; y = ((unsigned)b << 8) | (t & 0xFF);",
           "replace": "      unsigned t = (unsigned)(v & 0x1F) + 3; c = t > 0xFF; y = ((unsigned)b << 8) | (t & 0xFF);   /* MUT */",
           "why": "the run length's ADC takes the carry the CMP #02 left: the close's first run is one longer"
+        },
+        {
+          "file": "src/seq_pic.c",
+          "find": "  CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);\n  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n",
+          "replace": "  CtSeqPicFrame(&sp->p, &sp->lines, rgb);\n  CtSeqPicLinesFill(&sp->lines, sp->ch, sp->hdmaen, stageRead, (void*)w);   /* MUT */\n",
+          "why": "the tables are read after the frame's code has run: read before it, the picture has the frame before's"
         }
       ],
       "notes": "RE-SEEDED 2026-10-22 (nothing on one machine only, docs/ROADMAP.md 1.1): the hand-off state is recipe-made, saves/attract_race_handoff_rule_f8164.state (tools/fixtures/attract_rule.json: the power-on under the rule + 8164 frames, C3:0000 at its f19 as the old saves/attract_race_handoff_rule_f8247.state, saved under an earlier rule). Every graded value is the same: the setup NMI 47 frames after the hand-off, the stage ended at the same frame, 0 race-WRAM and 0 picture differences, the one state frame (1, register 26). The whole-WRAM count on frame 1 is 54 bytes (was 53): outside the race's own WRAM -- the play clock $0400 (0F/0E, was 01/00: the old state's history) and the stack page ($06D1-$06D2, was $06D2 alone). ==== MUTATION [1] FILE MOVED 2026-11-03 (tools/mutation_retarget.py): file moved: src/seq_race.c -> src/seq_stage.c; its find is there verbatim, the same edit."
@@ -56548,13 +56706,13 @@
         },
         {
           "file": "src/move.c",
-          "find": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;\n        h.ip = (ip + 1 + d) & 0xFFFF;",
+          "find": "        PUT16(r, TMP_JUMP_DISTANCE, d);\n        h.ip = (ip + 1 + d) & 0xFFFF;",
           "replace": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;\n        h.ip = (ip + 2 + d) & 0xFFFF;   /* MUT: base ip+2 */",
           "why": "op 10 (C0/62B5) jumps from ip+1: an off-by-one target shows as the returned IP in X"
         },
         {
           "file": "src/move.c",
-          "find": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;             // 66DA (16-bit)\n        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;",
+          "find": "        PUT16(r, TMP_JUMP_DISTANCE, d);   // 66DA (16-bit)\n        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 1; h.ok = 1; break;",
           "replace": "        r[0x01D9] = (uint8_t)d; r[0x01DA] = 0x00;             // 66DA (16-bit)\n        h.ip = (ip + 1 + d) & 0xFFFF; h.carry = 0; h.ok = 1; break;   /* MUT: yields */",
           "why": "op 2D (C0/66A5) with nothing held skips and continues the visit (the arm the attract takes, 1908 calls; the held-button arm is never reached without input): proves the carry compare"
         },
@@ -56566,7 +56724,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  r[FV_OBJ_VEL_X + idx] = r[0x01DD];                            // ADEB/ADED/ADEF  |  AF18/AF1A/AF1C",
+          "find": "  r[FV_OBJ_VEL_X + idx] = r[TMP_VEL_X];                         // ADEB/ADED/ADEF  |  AF18/AF1A/AF1C",
           "replace": "  r[FV_OBJ_VEL_X + idx] = (uint8_t)(r[0x01DD] + 1);             /* MUT: velocity off by one */",
           "why": "C0/ACFD's velocity store $1900,X (3150 graded calls)"
         },
@@ -61085,7 +61243,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 851 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 853 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -61107,7 +61265,7 @@
         "tools/playthrough.py"
       ],
       "expect": [
-        "seed-fade: 63 seed file(s) read, 2 inside the load's ramp, 19 check(s) start the port from them and say so, 0 do not; 1 not judged"
+        "seed-fade: 63 seed file(s) read, 2 inside the load's ramp, 21 check(s) start the port from them and say so, 0 do not; 1 not judged"
       ],
       "pin": [
         "^seed-fade: "
@@ -63845,7 +64003,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "  r[0x01E3] = (uint8_t)e3;                                 // 4624 STA $E3 -- DP is $0100, so $01E3",
+          "find": "  r[TMP_SPRITE_ID] = (uint8_t)e3;                          // 4624 STA $E3 -- DP is $0100, so $01E3",
           "replace": "  /* MUT: the NPC loader leaves $01E3 alone */",
           "why": "C0/4620 `LDA $E4F023,X / STA $E3` before `JSR C0/5C90`: `$01E3` is 25, then 61 on rows f6181 / f6183, and C2/7759 begins its phase on that word"
         }
@@ -67677,7 +67835,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "          r[0x10000 + cur + q] = scratch[q];",
+          "find": "          r[B7_IMAGE(cur) + q] = scratch[q];",
           "replace": "          (void)scratch;   /* MUT: the sheet only measured */",
           "why": "JSL C3:0002 writes the sheet at $7F:$71; the drain's blit reads the chips from there (C0/E687)"
         }
@@ -72185,7 +72343,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "if (gBgCellOut && X + 0xC0 < 0x5000 && g_ctMapVouch[X + L * 0x40]",
+          "find": "if (gBgCellOut && X + 0xC0 < FV_MAP_CELLS_BYTES && g_ctMapVouch[X + L * 0x40]",
           "replace": "if (0 && gBgCellOut && X + 0xC0 < 0x5000 && g_ctMapVouch[X + L * 0x40]",
           "why": "no cell is vouched for: the cells come from the reconstruction"
         }
@@ -75635,14 +75793,14 @@
         "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 197:20 noise ok: 3 pictures of 3, 582891 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288061 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
+        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288079 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
       ],
       "pin": [
         "^artmap-check: "
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. 2026-12-24: 135 had 252 and 85 `kept` pixels before the frames between recorded a fighter under an effect's light (#465); they take the pack's art now (the same tree with main just before #465: 252, with it: 0; the plain picture is the same). 197: a sub screen the colour math adds to some layers only; 19 under Lucca's Flare: a fight's effect on the lines above and below.",
+      "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. 2026-12-24: 135 had 252 and 85 `kept` pixels before the frames between recorded a fighter under an effect's light (#465); they take the pack's art now (the same tree with main just before #465: 252, with it: 0; the plain picture is the same). 197: a sub screen the colour math adds to some layers only; 19 under Lucca's Flare: a fight's effect on the lines above and below. 2026-12-25: 1288061 -> 1288079: #528 closes the Flare's circle in the band of the fight's window; 297 pixels change at frame 900 (480x270), and with btFxRecOn returning 0 the count is 1288061 again.",
       "mutations": [
         {
           "file": "src/maphd.h",

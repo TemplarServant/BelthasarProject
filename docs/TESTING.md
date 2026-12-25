@@ -204,6 +204,13 @@ recipe's state (`tools/fixtures.py make all`, or `make <path>` for one), a publi
 battery save (`tools/fetch_saves.py`), or one of the owner's captures that no recipe
 makes yet — so a state anyone can make does not read like a file only one machine has.
 
+A state of the playthrough's route (`saves/playthrough/<leg>.state`) is no declared input: most tools make the ones they
+lack (`playthrough.py` `ensure_states`). A tool that only opens one goes through `need_state` / `peek_wram`, which stops the
+run with `route state <path> does not exist: SKIP`; `regress.py` reads that line and reports a **SKIP** with the path, only
+when the run had graded nothing before it: with a result already printed it is a FAIL. In a `cmp` of several legs the leg
+without its state is `NOT GRADED`, counts as not SAME and fails the check, so it hides no other leg's verdict. A state
+that is there but that `ct.exe --peek` cannot load is a FAIL, with what `ct.exe` printed.
+
 **An oracle state a tool makes belongs to the oracle that made it.** A tool that saves
 its own state (`PEEK_SAVE=… ct.exe --peek …`) makes it on every run when that is cheap
 (owwin_step_cmp, wipe_step_cmp, reload_cost_cmp, naming_cmp's boot drives: under 5 s), or
@@ -3627,6 +3634,14 @@ platform while a developer's tree, which has the real files, never notices (5ebf
 FAIL is fixed by `python tools/gen/shapes.py make` and committing `tools/gen/shapes/`, never by re-pinning. It SKIPs in a
 tree with no generated files.
 
+### setup-screen-says-the-data-is-another-versions (`python tools/setup_old_data_cmp.py`)
+
+The setup screen on data folders the check makes itself, at the window's smallest size, with a stand-in for the setup: another
+version's data (with and without the ROM) gives the reason and says that the save is not touched; no data, a container cut short,
+a file that is none, and data a failed setup had already made new give none. It opens the screen by CT_LAUNCHER_SHOT, so it does
+not grade that the screen opens by itself. Its lines are words, not measures: a re-pin is right only when the screen's pages change.
+docs/ROM.md, "The player's start".
+
 ### battle-message-window-typed-boxes-sequence-vs-cartridge / battle-message-window-reward-line-sequence-vs-cartridge (`python tools/battle_msg_window_cmp.py typed-boxes | reward-line-comes-and-goes`)
 
 How the battle's message window comes and goes, frame by frame (disasm/notes/battle_message_window.md sec. 6): the
@@ -4401,6 +4416,17 @@ of 40,000 frames on the port's own clock drifts three or four frames (the SPC's 
 layers' phases with it -- 470-593 px on these pictures, none of them behaviour. Each case plays leg 159 from its start
 (a seed inside a fight does not start the port's), so the last one is a replay of 103,900 frames: timeouts 5400-7200 s.
 Mutations: each rule's own line (nine in all).
+
+### stage-tables-read-once-a-frame / stage-tables-read-once-a-frame-every-stage (`python tools/stage_lines_check.py STAGE ...`)
+
+The sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h `CtFrameStageLines`) and the
+picture is drawn from those (disasm/notes/seq_picture.md sec. 10). Each stage is played in the port from its recipe's
+state. Pinned: the stage frames and the writes the records hold, that no frame's tables changed before its picture was
+done (`0 frames whose tables changed under the picture` never moves), and how many frames are unlike the one before. The
+quick check plays the race, entry 3 and the gate warp; the full one the other entries and the endings (entry 5, the vortex, by a poke of its request byte `$0139`: no recipe stands there). A change of a
+stage's code or of its length moves the other counts: compare the pictures first (`--against` a build of main). That the
+reading comes after the frame's code is graded by the pictures against the cartridge (a planted fault of
+`attract-race-picture-native-vs-oracle`).
 
 ### seq-frames-between-entry3-with-its-art-past-the-edge / seq-frames-between-entry6-with-its-art-past-the-edge (`python tools/seq_between_art.py entry3|entry6`)
 
