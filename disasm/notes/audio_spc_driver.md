@@ -438,7 +438,7 @@ own time.
     second time after the command of a song the game asked for right behind the effect (`18`, then `10`, 0.4 ms later).
     Waiting for those from the song's machine made it lose its step.
   - A tick that outlasts timer 0's period is counted once: on the console heavy effects slow the song itself (48 ms in 40 s
-    of an effect every 6 frames, song `$3C`; 5 to 12 ms on `$10` and `$15`). The mod's song does not lose them, so it runs ahead
+    of an effect every 6 frames, song `$3C`; 42, 5 and 12 ms in 20 s on `$10`, `$15` and `$24`). The mod's song does not lose them, so it runs ahead
     of the marker the game reads by that much. The marker stays the console's: what the game does on it keeps its frame.
   - Turned on in a song, the second machine is a copy of the first at that instruction, the effects taken out at the next
     `$0299`. A savestate with the mod on carries its part after the machine's, a version and its size first; if they, or the
