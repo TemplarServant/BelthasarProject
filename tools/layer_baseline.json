@@ -238,7 +238,7 @@
  },
  "raw": {
   "artmap.c": 2,
-  "audio.c": 140,
+  "audio.c": 4,
   "battle.c": 129,
   "battle.h": 44,
   "battle_ai.h": 1,

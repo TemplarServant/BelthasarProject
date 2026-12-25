@@ -16939,12 +16939,12 @@
           "edits": [
             {
               "file": "src/audio.c",
-              "find": "  mb[0x00] = 0x00;                                     // $C7:0192: STZ $1E00 on every exit",
+              "find": "  mem7E[BR_SOUND_CMD] = 0x00;                          // $C7:0192: STZ $1E00 on every exit",
               "replace": "  /* MUT: the service never consumes the request */"
             },
             {
               "file": "src/audio.c",
-              "find": "  SM8(m, 0x1E00, 0);                                            // $0192",
+              "find": "  SM8(m, BR_SOUND_CMD, 0);                                      // $0192",
               "replace": "  /* MUT: nor does the song loader's own exit */"
             }
           ]
@@ -59574,20 +59574,20 @@
       "mutations": [
         {
           "file": "src/audio.c",
-          "find": "  SM8(m, 0x1E00, cmd); SM8(m, 0x1E01, (unsigned)songId);\n",
+          "find": "  SM8(m, BR_SOUND_CMD, cmd); SM8(m, BR_SOUND_CMD + 1, (unsigned)songId);\n",
           "replace": "  /* MUT */\n",
           "why": "the loader posts the page's $1E00/$1E01: a direct load with an unposted page sends command $00 for song $00 and the driver's mover runs over its code"
         },
         {
           "file": "src/audio.c",
-          "find": "    SM16(m, 0x1E62 + y, base + M16(m, 0x1E40 + x));     // 02B5",
-          "replace": "    SM16(m, 0x1E62 + y, base + M16(m, 0x1E40 + x) + 2); /* MUT */ // 02B5",
+          "find": "    SM16(m, FR_SOUND_INSTR_ARAM_START + 2 + y, base + M16(m, FR_SOUND_RESIDENT_LENGTH + x));   // 02B5",
+          "replace": "    SM16(m, FR_SOUND_INSTR_ARAM_START + 2 + y, base + M16(m, FR_SOUND_RESIDENT_LENGTH + x) + 2); /* MUT */ // 02B5",
           "why": "the defragmenter's new fence is the destination base plus the moved length (C7/02B5 ADC $40,X / STA $1E62,Y)"
         },
         {
           "file": "src/audio.c",
-          "find": "      SM16(m, 0x1E62 + firstFree * 2, base + (unsigned)len);",
-          "replace": "      SM16(m, 0x1E62 + firstFree * 2, base + (unsigned)len + 1); /* MUT */",
+          "find": "      SM16(m, FR_SOUND_INSTR_ARAM_START + 2 + firstFree * 2, base + (unsigned)len);",
+          "replace": "      SM16(m, FR_SOUND_INSTR_ARAM_START + 2 + firstFree * 2, base + (unsigned)len + 1); /* MUT */",
           "why": "the append's fence is the slot's base plus the block's length"
         }
       ]
@@ -73730,13 +73730,13 @@
       "mutations": [
         {
           "file": "src/audio.c",
-          "find": "    mb[0x00] = t[0]; mb[0x01] = t[1]; mb[0x02] = t[2]; mb[0x03] = t[3];",
-          "replace": "    mb[0x00] = t[0]; mb[0x02] = t[2]; mb[0x03] = t[3];   /* MUT: keep the caller's id */",
+          "find": "    mem7E[BR_SOUND_CMD] = t[0]; mem7E[BR_SOUND_CMD + 1] = t[1]; mem7E[BR_SOUND_CMD + 2] = t[2]; mem7E[BR_SOUND_CMD + 3] = t[3];",
+          "replace": "    mem7E[BR_SOUND_CMD] = t[0]; mem7E[BR_SOUND_CMD + 2] = t[2]; mem7E[BR_SOUND_CMD + 3] = t[3];   /* MUT: keep the caller's id */",
           "why": "C7/072B `LDA $C70A98,X / STA $00` (M = 16) writes $1E01 too: the song is the table's, not the caller's"
         },
         {
           "file": "src/audio.c",
-          "find": "  if ((mb[0x05] & 0x80) && cmd >= 0x30 && cmd < 0x40 && a->rom && 0x70A98L + 64 <= a->romLen) {",
+          "find": "  if ((mem7E[FR_SOUND_DRIVER_READY] & 0x80) && cmd >= 0x30 && cmd < 0x40 && a->rom && 0x70A98L + 64 <= a->romLen) {",
           "replace": "  if (0) {   /* MUT: $30-$3F dropped */",
           "why": "C7/017D `CMP #40 / BCS / JMP 071D`: without the macro the command does nothing"
         }
