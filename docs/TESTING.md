@@ -1709,6 +1709,12 @@ puts slot 2 of ctsave02-future.srm at 1DA (`--loc`, the checksum made again) and
 `menu-save-screen-era-unknown-vs-oracle` loads ctsave16-lavos.srm's slot 0 and goes to the menu's Save screen. Re-pin only
 with the cartridge's evidence: the lines count differences, and 0 is the only right number.
 
+### New Game + (`menu-boot-loader-new-game-plus-vs-oracle`, `menu-boot-loader-dim-row-text-vs-oracle`, `new-game-plus-mark-path`, `shadow-route-new-game-plus`)
+
+The Load screen of a cart with a finished game, every pixel of 160 frames against the cartridge; the same screen of a cart
+without one, where Left and Right do nothing; the mark in the battery file from the end of the game to the next start; and
+FF/FAED, what the save hands on, byte for byte. disasm/notes/new_game_plus.md. 0 is the only right count of differences.
+
 ### The menus' pad: held arrows, START, L / R and a Custom control pad
 
 Five `tools/menu_audit_cmp.py` drives, every frame against the rule's cartridge: `itemhold` (`menu-item-held-arrow-vs-oracle`: an

@@ -645,6 +645,9 @@ void fieldMenuFrame(FieldMain* fm) {
     CtMenuHost lh; fieldLoaderHost(&lh);                   //   $30:7FE0's slot, else New Game)
     fm->ldrCur = CtMenuLoaderDefaultRow(&lh);
     fm->ldrAsk = fm->ldrAskEnd = fm->ldrHold = fm->ldrHoldArm = 0;
+    memset(&fm->ldrPlus, 0, sizeof fm->ldrPlus);
+    fm->ldrPlus.shown = CtMenuLoaderPlusOn(&lh);           // C2/E7F9
+    fm->s7[MR_NAV_NODE + 6 * 3] = CT_LOADER_X_NEW;         // C2/E7C9 JSR C2/ED31: the graph, node 3's X
     CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7);          // C2/E7E8 JSR C2/D36C
     if (fm->selftest) printf("loader: screen $0E open, %d slot(s), cursor row %d\n",
                          CtMenuLoaderOccupancy(&lh, NULL), fm->ldrCur);
