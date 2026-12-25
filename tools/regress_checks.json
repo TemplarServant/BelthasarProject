@@ -24907,7 +24907,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "    case 0x55: { val = r[B7_IMAGE(B7_STORYLINE)];                             // 699A, 8-bit\n                 dst = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);",
+          "find": "    case 0x55: { val = r[B7_IMAGE(B7_STORYLINE)];                             // 699A, 8-bit\n                 dst = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);",
           "replace": "    case 0x55: { val = r[0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF)];   // MUT: the old reversed store\n                 dst = 0x10000;",
           "why": "the reversed store copies loc[16] (0 at entry) INTO the storyline: the f0 line reads storyline=0"
         }
@@ -39513,7 +39513,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "        r[0x01D9] = r[MR_FIELD_OBJ_X + 1 + o];                            // 65B3 / 65B6 (8-bit; $01DA untouched)\n        r[0x01DB] = r[MR_FIELD_OBJ_Y + 1 + o];",
+          "find": "        r[TMP_VAR_VALUE] = r[MR_FIELD_OBJ_X + 1 + o];                     // 65B3 / 65B6 (8-bit; $01DA untouched)\n        r[TMP_VAR_VALUE_Y] = r[MR_FIELD_OBJ_Y + 1 + o];",
           "replace": "        r[0x01D9] = 0; (void)o;   /* MUT: the C actor record (0), not $1801/$1881 */\n        r[0x01DB] = 0;",
           "why": "op 0x21/0x22 in the init pass read the lead's C record (0: its arrival is the host's) instead of $1801/$1881"
         },

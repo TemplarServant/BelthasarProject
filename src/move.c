@@ -1870,6 +1870,14 @@ static void ctVmPokeLong(uint8_t* r, int full24, int val, int wide) {
   if (fb >= 0) r[fb] = (uint8_t)(val >> 8);
 }
 
+// The scratch of the ops on the script's variables.
+enum {
+  TMP_VAR_VALUE    = 0x01D9,   // a byte or a word: the value on its way to a variable (ops 0x50-0x59: C0/68CE, 68DB; 0x4F: C0/68AB; 0x21-0x24: C0/65B6, 6604; 0x7F: C0/6D14), or what the arithmetic ops take the variable with (C0/6A25, 6A3A; 0x65, 0x66: C0/6B86, 6B9A)
+  TMP_VAR_VALUE_Y  = 0x01DB,   // the second value of ops 0x21 and 0x22, the object's tile row (C0/65BB, 65E1)
+  TMP_BIT_OPERAND  = 0x01DB,   // ops 0x65 and 0x66: the bit's number, with the page in bit 7 (C0/6B7E, 6B88; C0/6BAC)
+  TMP_VAR_OP_IP    = 0x01D9,   // word: the script's place while X indexes the variables (C0/6813, 6824; C0/6830; C0/67BD, 67D2)
+};
+
 // The variable-assignment grid: ops 0x50-0x56, 0x58, 0x59, ROM C0/68C6..6A11. Locals ($7F0200 + 2n) and globals
 // ($7F0000 + word) copied into one another or loaded from the script. Shared with the live VM (ct_vm.c step() and
 // runFunc). A local word is little-endian in WRAM, like C0/42C9's LDA #0008 / STA $0D00,X on the same array.
@@ -1883,34 +1891,34 @@ int CtVmVarFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   int val, dst;
   switch (op) {
     case 0x50: { val = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);
-                 r[0x01D9] = (uint8_t)val; r[0x01DA] = (uint8_t)(val >> 8);   // 68CE, 16-bit
-                 dst = 0x10200 + ((script[(ip + 3) & 0xFFFF] * 2) & 0xFFFF);
+                 PUT16(r, TMP_VAR_VALUE, val);                                // 68CE, 16-bit
+                 dst = FV_LOCAL_VARS + ((script[(ip + 3) & 0xFFFF] * 2) & 0xFFFF);
                  K.len = 4; K.sw = 16; } break;
     case 0x51: case 0x52: {
-                 int s = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
+                 int s = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
                  val = r[s] | (r[s + 1] << 8);                                // 68F6 / 6920
-                 r[0x01D9] = (uint8_t)val; r[0x01DA] = (uint8_t)(val >> 8);   // 68FA / 6924
-                 dst = 0x10200 + ((script[(ip + 2) & 0xFFFF] * 2) & 0xFFFF);
+                 PUT16(r, TMP_VAR_VALUE, val);                                // 68FA / 6924
+                 dst = FV_LOCAL_VARS + ((script[(ip + 2) & 0xFFFF] * 2) & 0xFFFF);
                  K.len = 3; K.sw = (op == 0x52) ? 16 : 8; } break;
     case 0x53: case 0x54: {
                  int g = script[(ip + 1) & 0xFFFF] | (script[(ip + 2) & 0xFFFF] << 8);
                  val = r[B7_IMAGE(g & 0xFFFF)] | (r[B7_IMAGE((g + 1) & 0xFFFF)] << 8);
-                 r[0x01D9] = (uint8_t)val; r[0x01DA] = (uint8_t)(val >> 8);   // 694A / 6971
-                 dst = 0x10200 + ((script[(ip + 3) & 0xFFFF] * 2) & 0xFFFF);
+                 PUT16(r, TMP_VAR_VALUE, val);                                // 694A / 6971
+                 dst = FV_LOCAL_VARS + ((script[(ip + 3) & 0xFFFF] * 2) & 0xFFFF);
                  K.len = 4; K.sw = (op == 0x54) ? 16 : 8; } break;
     case 0x55: { val = r[B7_IMAGE(B7_STORYLINE)];                             // 699A, 8-bit
-                 dst = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
+                 dst = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
                  K.len = 2; K.sw = 8; } break;
     case 0x56: { val = script[(ip + 1) & 0xFFFF];
-                 r[0x01D9] = (uint8_t)val;         // 69AC STA $D9 -- 8-bit, the REP is at 69AF
-                 dst = 0x10000 + ((script[(ip + 2) & 0xFFFF] |
-                                  (script[(ip + 3) & 0xFFFF] << 8)) & 0xFFFF);
+                 r[TMP_VAR_VALUE] = (uint8_t)val;   // 69AC STA $D9 -- 8-bit, the REP is at 69AF
+                 dst = B7_IMAGE((script[(ip + 2) & 0xFFFF] |
+                                 (script[(ip + 3) & 0xFFFF] << 8)) & 0xFFFF);
                  K.len = 4; K.sw = 8; } break;
-    default:   { int s = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
+    default:   { int s = FV_LOCAL_VARS + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);
                  val = r[s] | (r[s + 1] << 8);                                // 69D1 / 69F8
-                 r[0x01D9] = (uint8_t)val; r[0x01DA] = (uint8_t)(val >> 8);   // 69D5 / 69FC
-                 dst = 0x10000 + ((script[(ip + 2) & 0xFFFF] |
-                                  (script[(ip + 3) & 0xFFFF] << 8)) & 0xFFFF);
+                 PUT16(r, TMP_VAR_VALUE, val);                                // 69D5 / 69FC
+                 dst = B7_IMAGE((script[(ip + 2) & 0xFFFF] |
+                                 (script[(ip + 3) & 0xFFFF] << 8)) & 0xFFFF);
                  K.len = 4; K.sw = (op == 0x59) ? 16 : 8; } break;            // 0x58 / 0x59
   }
   r[dst] = (uint8_t)val;
@@ -1946,7 +1954,7 @@ int CtVmPokeFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
       int p = ctVmPtr67E3(r, script, ip);
       int sel = script[(ip + 4) & 0xFFFF];                    // 680F / 682C (8-bit)
       int xs = (ip + 4) & 0xFFFF;
-      r[0x01D9] = (uint8_t)xs; r[0x01DA] = (uint8_t)(xs >> 8);       // 6813 STX $D9 (16-bit)
+      PUT16(r, TMP_VAR_OP_IP, xs);                                   // 6813 STX $D9 (16-bit)
       int off = (sel * 2) & 0xFFFF;                                  // 681A / 6837 ASL A
       int lo = r[B7_IMAGE((FV_LOCAL_VARS + off) & 0xFFFF)];          // 681E / 6839 LDA $7F0200,X
       if (op == 0x4C) {
@@ -2691,8 +2699,8 @@ int CtVmReadPtrFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   int bk = script[(ip + 3) & 0xFFFF];         // 67B2 / 67B6
   int vi = script[(ip + 4) & 0xFFFF];         // 67B9 -- the destination local index
   r[FV_PEEK_PTR] = (uint8_t)lo; r[FV_PEEK_PTR + 1] = (uint8_t)mid; r[FV_PEEK_PTR + 2] = (uint8_t)bk;
-  r[0x01D9] = (uint8_t)(ip + 4); r[0x01DA] = (uint8_t)((ip + 4) >> 8);   // 67BD, 16-bit
-  int a = 0x10200 + ((vi * 2) & 0xFFFF);             // 67C4 ASL A -- the stride-two array
+  PUT16(r, TMP_VAR_OP_IP, ip + 4);                                       // 67BD, 16-bit
+  int a = FV_LOCAL_VARS + ((vi * 2) & 0xFFFF);       // 67C4 ASL A -- the stride-two array
   int fa = ctFlatAddr24(bk, (mid << 8) | lo);        // 6797 / 67CA LDA [$CD]
   unsigned io = (unsigned)((mid << 8) | lo);
   if ((bk <= 0x3F || (bk >= 0x80 && bk <= 0xBF)) && io >= 0x2140 && io <= 0x2143) {   // the SPC's output ports (B bus)
@@ -2716,7 +2724,7 @@ int CtVmLocalIncFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
   int op = script[ip];
   if (op != 0x71 && op != 0x72 && op != 0x73 && op != 0x75 && op != 0x76 && op != 0x77) return 0;
   int v = script[ip + 1];
-  int a = 0x10200 + ((v * 2) & 0xFFFF);
+  int a = FV_LOCAL_VARS + ((v * 2) & 0xFFFF);
   switch (op) {
     case 0x71: r[a] = (uint8_t)(r[a] + 1); break;                     // 6C78-6C7D, 8-bit INC
     case 0x73: r[a] = (uint8_t)(r[a] - 1); break;                     // 6CB0-6CB5, 8-bit DEC
@@ -2746,19 +2754,19 @@ int CtVmLocalArithFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
   int len = (op == 0x60) ? 4 : 3, wide = (op == 0x5E || op == 0x60);
   int src;
   if (op == 0x60) { src = o1 | (script[(ip + 2) & 0xFFFF] << 8);
-                    r[0x01D9] = (uint8_t)src; r[0x01DA] = (uint8_t)(src >> 8); }  // 6AD1, 16-bit
+                    PUT16(r, TMP_VAR_VALUE, src); }                               // 6AD1, 16-bit
   else if (op == 0x5E || op == 0x61) {
-    int s = 0x10200 + ((o1 * 2) & 0xFFFF);
+    int s = FV_LOCAL_VARS + ((o1 * 2) & 0xFFFF);
     src = r[s] | (r[s + 1] << 8);                                   // 6A81 / 6AFE, 16-bit
-    r[0x01D9] = (uint8_t)src; r[0x01DA] = (uint8_t)(src >> 8);      // 6A85 / 6B02
+    PUT16(r, TMP_VAR_VALUE, src);                                   // 6A85 / 6B02
   } else if (op == 0x63 || op == 0x64) {
     int mt = (op == 0x63) ? 0xFF20 : 0xFF28;                        // 6B29 / 6B54 -- no mask
     src = ctVmBitMask(rom, romLen, mt + o1);
-    r[0x01D9] = (uint8_t)src;                                       // 6B2C / 6B57, 8-bit
-  } else { src = o1; r[0x01D9] = (uint8_t)src; }                    // 6A25 / 6AA9 / ..., 8-bit
+    r[TMP_VAR_VALUE] = (uint8_t)src;                                // 6B2C / 6B57, 8-bit
+  } else { src = o1; r[TMP_VAR_VALUE] = (uint8_t)src; }             // 6A25 / 6AA9 / ..., 8-bit
   int di = (op == 0x60) ? script[(ip + 3) & 0xFFFF]
                         : script[(ip + 2) & 0xFFFF];
-  int a = 0x10200 + ((di * 2) & 0xFFFF);
+  int a = FV_LOCAL_VARS + ((di * 2) & 0xFFFF);
   int cur = wide ? (r[a] | (r[a + 1] << 8)) : r[a], res;
   switch (op) {
     case 0x5B: case 0x5E: res = cur + src; break;                   // 6A39 / 6A96 CLC / ADC
@@ -2770,7 +2778,7 @@ int CtVmLocalArithFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8
     // 0 on every path.
     default: { res = cur;
                do { res = (res & 0xFF) >> 1;
-                    r[0x01D9] = (uint8_t)(r[0x01D9] - 1); } while (r[0x01D9] != 0); } break;
+                    r[TMP_VAR_VALUE] = (uint8_t)(r[TMP_VAR_VALUE] - 1); } while (r[TMP_VAR_VALUE] != 0); } break;
   }
   r[a] = (uint8_t)res;
   if (wide) r[a + 1] = (uint8_t)(res >> 8);
@@ -3504,7 +3512,7 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         int bank = script[(ip + 3) & 0xFFFF];                  // 6853 / 6857 CMP #7E
         int len4E = script[(ip + 4) & 0xFFFF] | (script[(ip + 5) & 0xFFFF] << 8); // 685E
         int cnt = (len4E - 3) & 0xFFFF;                               // 6862-6864 DEC A x3, 16-bit
-        r[0x01C1] = (uint8_t)cnt; r[0x01C2] = (uint8_t)(cnt >> 8);    // 6865 STA $C1 (16-bit)
+        PUT16(r, TMP_RUN_LAST_BYTE, cnt);                             // 6865 STA $C1 (16-bit)
         // 6869 TXA / CLC / ADC #2001: the source is the script itself at $7F:2001 + ip + 6 (`script` is that page)
         int dbase = (bank == 0x7E) ? 0x00000 : 0x10000;               // the only difference: MVN's
         for (int k = 0; k <= cnt; k++)                                //   destination bank byte
@@ -3515,7 +3523,7 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         // C0/68A5: local variable = immediate. Three bytes: the value first (ip+1), the index second (ip+2). The index
         // is doubled (68B7 ASL A, stride 2), and the store is 8-bit (SEP #20 at 68B9).
         int v = script[(ip + 1) & 0xFFFF];          // 68A7
-        r[0x01D9] = (uint8_t)v;                            // 68AB STA $D9
+        r[TMP_VAR_VALUE] = (uint8_t)v;                     // 68AB STA $D9
         int vi = script[(ip + 2) & 0xFFFF];         // 68AE
         r[FV_LOCAL_VARS + ((vi * 2) & 0xFFFF)] = (uint8_t)v;     // 68BD STA $7F0200,X
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
@@ -3526,10 +3534,10 @@ int CtVmWramOpFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         // operand2. A low nibble >= 8 reads past each table's eight masks, as in the ROM (both read from `rom`).
         // events.md.
         int o1 = script[(ip + 1) & 0xFFFF];         // 6B7A
-        r[0x01DB] = (uint8_t)o1;                           // 6B7E STA $DB
+        r[TMP_BIT_OPERAND] = (uint8_t)o1;                  // 6B7E STA $DB
         int mt = (op == 0x65) ? 0xFF20 : 0xFF28;           // 6B83 / 6BB1 LDA $FFxx,X
         int m = ctVmBitMask(rom, romLen, mt + (o1 & 0x0F));
-        r[0x01D9] = (uint8_t)m;                            // 6B86 STA $D9
+        r[TMP_VAR_VALUE] = (uint8_t)m;                     // 6B86 STA $D9
         int a = 0x10000 + ((((o1 >> 7) & 1) << 8) | script[(ip + 2) & 0xFFFF]);
         r[a] = (uint8_t)(op == 0x65 ? (r[a] | m) : (r[a] & m));        // 6B9A ORA / 6BC8 AND
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
@@ -3597,13 +3605,13 @@ int CtVmObjQueryFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t
         // ASL), unlike the stride-2 $7F0200 accesses here.
         int o = (op == 0x21) ? script[((ip + 1) & 0xFFFF)]
                              : ctVmPartySlotTarget(r, script[((ip + 1) & 0xFFFF)]);   // 65F4
-        r[0x01D9] = r[MR_FIELD_OBJ_X + 1 + o];                            // 65B3 / 65B6 (8-bit; $01DA untouched)
-        r[0x01DB] = r[MR_FIELD_OBJ_Y + 1 + o];                            // 65B8 / 65BB (8-bit; $01DC untouched)
+        r[TMP_VAR_VALUE] = r[MR_FIELD_OBJ_X + 1 + o];                     // 65B3 / 65B6 (8-bit; $01DA untouched)
+        r[TMP_VAR_VALUE_Y] = r[MR_FIELD_OBJ_Y + 1 + o];                   // 65B8 / 65BB (8-bit; $01DC untouched)
         int vx = script[((ip + 2) & 0xFFFF)];            // 65BF
         int vy = script[((ip + 3) & 0xFFFF)];            // 65D4
         // Both bytes are loaded before either is stored, X first, so if vx == vy the Y byte survives.
-        r[FV_LOCAL_VARS + ((vx * 2) & 0xFFFF)] = r[0x01D9];         // 65C8 ASL (16-bit) / 65CE
-        r[FV_LOCAL_VARS + ((vy * 2) & 0xFFFF)] = r[0x01DB];         // 65DD ASL (16-bit) / 65E3
+        r[FV_LOCAL_VARS + ((vx * 2) & 0xFFFF)] = r[TMP_VAR_VALUE];   // 65C8 ASL (16-bit) / 65CE
+        r[FV_LOCAL_VARS + ((vy * 2) & 0xFFFF)] = r[TMP_VAR_VALUE_Y];   // 65DD ASL (16-bit) / 65E3
         h.ip = (ip + 4) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x20: {
@@ -3618,9 +3626,9 @@ int CtVmObjQueryFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t
         // 0x21/0x22: 0x24 names the object by party slot and BRAs into 0x23's body at 6600.
         int o = (op == 0x23) ? script[ip + 1]
                              : ctVmPartySlotTarget(r, script[ip + 1]);   // 6628
-        r[0x01D9] = r[FV_OBJ_FACING + o];                            // 6601 / 6604
+        r[TMP_VAR_VALUE] = r[FV_OBJ_FACING + o];                     // 6601 / 6604
         int vf = script[ip + 2];            // 6608
-        r[FV_LOCAL_VARS + ((vf * 2) & 0xFFFF)] = r[0x01D9];         // 6611 ASL (16-bit) / 6617
+        r[FV_LOCAL_VARS + ((vf * 2) & 0xFFFF)] = r[TMP_VAR_VALUE];   // 6611 ASL (16-bit) / 6617
         h.ip = (ip + 3) & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       default: return 0;
@@ -4388,7 +4396,7 @@ int CtVmRandOp7F(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
         int t = (r[FR_RANDOM_CURSOR] + 1) & 0xFF;                     // 6D0B LDA $F8 / 6D0D INC A (8-bit)
         r[FR_RANDOM_CURSOR] = (uint8_t)t;                             // 6D0E STA $F8
         int b = CtRomByte(rom, romLen, 0xFE00 + t);                 // 6D11 LDA $FE00,X
-        r[0x01D9] = (uint8_t)b;                             // 6D14 STA $D9
+        r[TMP_VAR_VALUE] = (uint8_t)b;                      // 6D14 STA $D9
         int v = script[ip + 1];           // 6D18
         r[FV_LOCAL_VARS + ((v * 2) & 0xFFFF)] = (uint8_t)b;       // 6D21 ASL A / 6D27 STA $7F0200,X (8-bit)
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;      // 6D2B INY / TYX / SEC
