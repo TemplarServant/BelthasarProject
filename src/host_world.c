@@ -858,9 +858,10 @@ void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, co
   owFrameObjsFill(&fr->objs, w, fr->pal);
   const uint8_t* ext[2] = { NULL, NULL };
   if (ask->ext && fr->W > CAMW) owExtGrids(w, ext);    // (past 1999's patch: another era's map, a mod)
-  owFrameLandFill(&fr->land, w, ext);
+  const int land = fr->W > CAMW || fr->H > CAMH || ask->land;   // (the game without the mods draws none of it)
+  if (land) owFrameLandFill(&fr->land, w, ext);
   const int X0 = (fr->W - CAMW) / 2, top = (fr->H - CAMH) / 2;
-  const CtFrameWorldLand* ld = &fr->land;
+  const CtFrameWorldLand* ld = land ? &fr->land : NULL;
   fr->view[CT_WORLD_VIEW_SNES]   = (CtFrameWorldView){ .W = CAMW };
   fr->view[CT_WORLD_VIEW_WIDE]   = (CtFrameWorldView){ .land = ld, .W = fr->W, .X0 = X0 };
   fr->view[CT_WORLD_VIEW_TOP]    = (CtFrameWorldView){ .land = ld, .W = fr->W, .X0 = X0, .y0 = -top, .band = 1 };

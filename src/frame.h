@@ -335,7 +335,7 @@ typedef struct CtFrameWorld {
   const CtFrameWindows* win;     // the frame's windows (the rows a wide picture's curtain leaves to the assembly)
   CtFrameLines lines;
   CtFrameWorldMap map;
-  CtFrameWorldLand land;
+  CtFrameWorldLand land;         // filled for a picture larger than 256 x 224, or asked for (OwFrameAsk)
   CtFrameWorldObjs objs;
   CtFrameWorldM7 m7;             // filled for the gauge and the world map alone
   CtFrameWorldView view[CT_WORLD_VIEW_N];   // the views of the land; past the first, the mods' (W and H)

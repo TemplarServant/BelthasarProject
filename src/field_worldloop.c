@@ -115,10 +115,13 @@ static void owLandCmpEnd(void) {
   int n = 0; for (int i = 0; i < 8; i++) n += owlc.worlds >> i & 1;
   printf("owland: %ld frames of %d world(s), %d edges crossed, %ld differ (%ld cells)\n", owlc.lit, n, owlc.edges, owlc.differ, owlc.cells);
 }
-static void owLandCmpFrame(const FieldMain* fm, const CtFrameWorld* fr) {
+static int owLandCmpOn(void) {
   static int on = -1;
   if (on < 0) { const char* e = getenv("CT_OWLANDCMP"); on = e && *e; if (on) atexit(owLandCmpEnd); }
-  if (!on) return;
+  return on;
+}
+static void owLandCmpFrame(const FieldMain* fm, const CtFrameWorld* fr) {
+  if (!owLandCmpOn()) return;
   if (fr->kind != CT_WORLD_LAND || fr->level <= 0) { owlc.had = 0; return; }
   const int h = fr->map.bg1h, v = fr->map.bg1v; const long bad = owLandCompare(fr);
   owlc.lit++; owlc.worlds |= 1 << (fm->wd.world & 7); owlc.cells += bad;
@@ -215,7 +218,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // Which of the world's screens the frame is in, and the level it is shown at: the scene's own fade, under the world's
   // INIDISP as this frame's NMI took it ($1C force blank, $1D level). (The menu's two fades are the world's own objects:
   // C2/2EC1 -> class $20A2, C2/2EC4 -> class $2105, world.c obFade.)
-  OwFrameAsk ask = { .W = owWideW, .H = fieldTallWorldOn(fm) ? hostPicH() : CAMH, .ext = CtSettingsGet()->sceneAdjust && fm->wd.extOn,
+  OwFrameAsk ask = { .W = owWideW, .H = fieldTallWorldOn(fm) ? hostPicH() : CAMH, .ext = CtSettingsGet()->sceneAdjust && fm->wd.extOn, .land = owLandCmpOn(),
                      .scripted = fm->owGaugePh == 0 && fm->owMapPh == 0, .level = (owIni & 0x80) ? 0 : (owIni & 0x0F) };
   if (fm->fadeBri < ask.level) ask.level = fm->fadeBri;
   ask.kind = fm->owGaugePh == 3 || fm->owGaugePh == 4 ? CT_WORLD_GAUGE : fm->owMapPh == 3 || fm->owMapPh == 4 ? CT_WORLD_MAP
