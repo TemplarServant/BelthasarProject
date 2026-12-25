@@ -7,6 +7,9 @@
 #define CT_MENU_RAM_H
 
 enum {
+  MR_PLUS_CHARACTER           = 0x0000,   // New Game +'s counter of characters, 6 down to 0 (FF/FB4B `STA $00`, FF/FB8C `DEC $00`); its high byte keeps the last copy's address (FF/FB21)
+  MR_PLUS_PIECE               = 0x0004,   // New Game +'s counter of worn pieces (FF/FB62 `STA $04`, a word; FF/FB88 `DEC $04`, a byte)
+  MR_PLUS_SHEET_PTR           = 0x0016,   // New Game +'s long pointer into the first sheets, CC:0000 + $50 a character (FF/FB59-FB6B)
   MR_ERA_WIDTH                = 0x0026,   // the save summary's era line: the width in pixels of the name drawn last (C2/D3E2 `LDA $0234 / STA $26`), 0 = none, no cells (C2/D3E7); the other screens keep their own scratch in the byte
   MR_ZERO_WORD                = 0x0051,   // the menu's zero word $51/$52: STZ $51 with 16-bit A at the menu's open (C2/80FF; the only other store is STZ at C2/F419), read as a constant 0 by `LDX $51` / `LDY $51` / `LDA $51` all over bank C2 (C2/C1CC the button row's scan start, FF/F741 the wave table's Y, C2/A0EA, C2/D259)
   MR_CURSOR_CELL              = 0x0054,   // the menu's cursor cell, the node the hand is on: stepped by the mover C2/E9E2 (C2/EA48 STA $54), set by the screens (C2/C650 STX $54 the Form entry, C2/C0AE, C2/D4C0); C2/BFD8 copies it to $0417; bit 7 is the mover's cross-page flag (C2/EA4C TRB $54)
@@ -56,6 +59,7 @@ enum {
   MR_BG3_HOFS                 = 0x0D0C,   // BG3's H scroll shadow (word): the NMI's C2/85D6 sends $0D04-$0D0F to $210D-$2112, two writes a register, so $0D0C/$0D0D -> $2111; the exchange picture's FF/F716 steps it every fourth frame (FF/F71F)
   MR_BG3_VOFS                 = 0x0D0E,   // BG3's V scroll shadow (word): C2/85D6 sends $0D0E/$0D0F to $2112 each NMI; FFFF at the open (C2/80F3), 01F0 by C2/CB04, 01FF by FF/F694 (the exchange picture), 0001 by the ATB selector C2/E576
   MR_INIDISP_SHADOW           = 0x0D10,   // the menu's brightness, the low nibble: the NMI sends it to $2100, 0 becoming the force blank (C2/8455-845B); the fades C2/83DA-83F2 ramp it (TRB #0F / TSB)
+  MR_PAD2_HELD                = 0x041F,   // controller 2's buttons, read by the menu's NMI alone: C2/848A `LDA $421A / STA $041F` (two bytes)
   MR_HDMAEN_SHADOW            = 0x0D13,   // the HDMA channels the menu NMI enables: C2/8442 `LDA $13 / AND #7F / STA $420C` (DP $0D00); bit 7 asks the NMI to run the queued table copy $7E:9690 and is cleared by it (C2/8626); bit 2 = an overlay's channel (C2/AE0D #39, TSB / TRB #04)
   MR_NAV_SUBSTATE_SEEN        = 0x0D17,   // the substate the input reader C2/E984 last ran in: C2/E98D `LDA $68 / CMP $0D17 / STA $0D17 / BNE` -- a new substate's first call drops the presses
   MR_FAST_SCROLL_REQ          = 0x0D18,   // the fast-scroll request: C2/EA5E DECs it while START is held in a scrollable list ($57 != 0), C2/9E72 / C2/B6AA DEC it at a member scroll's end; negative skips a list's slide loop (C2/9F90, C2/ACBC, C2/B783, C2/D87B, C2/D95E `LDA $0D18 / BMI`); non-zero makes the NMI put 1 in the repeat counters $FC / $FD (C2/8476) before it clears it (C2/84BB); STZ every frame of the Tech member select (C2/B545)
@@ -137,6 +141,11 @@ enum {
   MR_CGRAM_SHADOW             = 0x9480,   // [2 * colour] the menu's CGRAM shadow, 256 colour words: C2/86BF-86D7 DMAs its 512 bytes to $2122 from CGADD 0 when $0D15 is set; the dim row C2/A0E7 reads it
   MR_PPU_SHADOW_TM            = 0x9689,   // the menu's shadow of TM ($212C): byte 9 of the sixteen $9680..$968F the menu NMI copies to $2123-$2132 (C2/85F9 LDX #9680 / LDY #2123 / LDA #0F / MVN $00,$7E); the Form screen stores 17 (BG1-3 + OBJ) at C2/C7D5. (The battle's $9689 is BR_PC_DWELL_TIMER: another program's use of the byte)
   MR_MVN_THUNK                = 0x9690,   // the WRAM trampoline `MVN dst,src / RTL` the save code builds and calls by JSL 7E:9690: 54 30 .. 6B (FF/FA0E LDA #3054 / STA $9690, FF/FAA6-FAB0 for the load); +1 the destination bank, +2 the source bank, +3 RTL (6B). The menu NMI's block-move request builds its own at the same place (C2/862C)
+};
+
+// The cart's battery past the three saves, as offsets from $30:6000.
+enum {
+  SR_GAME_FINISHED            = 0x1FE2,   // $30:7FE2, FF once Lavos is beaten (op FF 9F, C2/8D65); 0 by the blank cart's start (C2/8053): the Load screen's "New Game +" (C2/E7F9)
 };
 
 #endif

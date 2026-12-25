@@ -96,8 +96,8 @@ FIGHT_CASES = {'fight': 400, 'fight-flare': 918, 'fight-flare-column': 940}   # 
 # The stages (R6): entry 3's story run (the Blackbird over the ocean: saves/blackbird_re/ff23_story_f18.*, from its recipe),
 # frame 204 (the cartridge's f205) -- the sky, the planet and the sea past the screen's top and bottom, against CT_TALL_NOSTAGE's black bands.
 STAGE_SEED = 'saves/blackbird_re/ff23_story_f18'
-STAGE_CASES = {'stage': 204, 'gate': 2900}
-# ...and the gate warp (R6): the Telepod's warp of field-scene8-gate-warp-flow at f2900 -- the tunnel's layer and its
+STAGE_CASES = {'stage': 204, 'gate': 2899}
+# ...and the gate warp (R6): the Telepod's warp of field-scene8-gate-warp-flow at f2899 (f2900 before the op jumped in its own visit) -- the tunnel's layer and its
 # sub-screen sprite texture past the top and bottom (the sides take it too).
 GATE_FLAGS = 'saves/field_re/telepod_entry09.flags'
 

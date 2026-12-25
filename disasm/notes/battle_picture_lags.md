@@ -321,7 +321,7 @@ channel to its next entry in the update of the entry's last line (snes/dma.c dma
 after; a row is rendered with the transfers of lines 0..row (snes.c: the line at h 512, the HDMA at h 1104). So on the
 last row of a band the table pointer is already the next band's and the registers are still this band's.
 
-battle_effects.c btFxCompose asked the pointer (`ch[i].base`) whose row it was: the last arena row above the top HUD read as
+battle_effects.c btFxRead asked the pointer (`ch[i].base`) whose row it was: the last arena row above the top HUD read as
 the HUD's and was left out of the effect's compose (and the HUD's own last row read as the arena's, where the strip's
 renderer covers it). It keeps the base of each channel's last transfer now (`from[]`).
 

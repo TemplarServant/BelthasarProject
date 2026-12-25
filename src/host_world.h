@@ -125,6 +125,7 @@ long owBlackOmenCyc(World* w);
 void worldEnterAt(World* w, int px, int py);
 void worldOverlayIntroSeed(World* w);
 int owWin1Line(const uint8_t* wram, int en, int wh0, int wh1, int line, int* l, int* r);
+extern struct CtWipeStory g_owWipeStory;   // the overworld's wipe as it was stepped (wipe.h)
 int owWindowCallHook(uint8_t* ram128, uint32_t target);
 int owNmiOffFrames(long cyc, int* early);
 long owRebuildCycles(int world);

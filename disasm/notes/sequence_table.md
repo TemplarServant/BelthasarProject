@@ -2559,7 +2559,14 @@ overlay RNG `$039B` aside), the markers on the same frames. The story run: `FF 2
 **The picture (stage 2, seq_picture.md sec. 9)**: native for `FF 2B` and `FF 2E` since 2026-10-17, exact NMI for NMI
 (`ending-ff2b-picture-native-vs-oracle`, `ending-ff2e-picture-native-vs-oracle`) and drawn in play (FF 2E two frames early from
 the song's second marker); entries 10 and 15 graded from the FF 2B / FF 2E hand-offs with the op's operand changed in the script
-(seq_picture.md sec. 9, which also has `glb[$6E]`'s derivation; 8A01's `$038C = 01` and 8AF5's measured there). **Open
+(seq_picture.md sec. 9, which also has `glb[$6E]`'s derivation; 8A01's `$038C = 01` and 8AF5's measured there). 
+**Where a script reads the song's marker (2026-12-24).** `F5` (C3/0C2A) reads `$2142` in the main loop, which starts after the
+stage's NMI has waited out the pad latch: the beam stands at line 228 (measured h ~190), about 205 SPC cycles into the frame's
+slice, where the CPU posts too. The port read the port at the slice's head. A marker the driver writes in between came a frame
+late, and one picture's fade or one record's start with it (`FF 2B`'s fireworks from f3483 of 02D). audio.c `CtAudioRunToCpu` runs the SPC up to there, owed by the slice. The stages still open one frame after the op's
+own (d = -1 beside the cartridge through 02D and 056, and 058 after it), the picture the same: time only.
+
+**Open
 questions.** No natural drive reaches entries 10 / 15 yet (the oracle walked `glb[$6D]` bit 7's branch from the core to the fair).
 
 ---

@@ -91,6 +91,7 @@
 #include "field_menu.h"
 #include "tables/ct_charbase.h"
 #include "field_setup.h"   // (the field_*.c files: field.c split up, docs/ROADMAP.md D8)
+#include "field_state.h"   // owCurtainFill
 #include "field_ram.h"
 #include "field_tests.h"
 #include "battle_ram.h"
@@ -685,6 +686,7 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   owFrameLinesFill(&g_owFrameLines, &fm->wd);              // (the frame's line records, as the world frame fills them)
   owFrameMapFill(&g_owFrameMap, &fm->wd);
   owWipeRowsFill(&g_frameWin, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines);
+  owCurtainFill(&g_frameWin, fm->wd.wram, &g_owFrameLines);
   owFrameObjsFill(&g_owFrameObjs, &fm->wd, &g_owFramePalette);
   owLeadPoseFrame(&fm->wd);
   { const CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);

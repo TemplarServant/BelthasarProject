@@ -642,5 +642,5 @@ Handed over by the session that reviewed the menus' keys; each is a pointer, to 
 - START does not bring the default buttons back in Config (C2/C186).
 - The arrow of the members' scroll bar is wrong for 3 frames.
 - On the Load screen Up + Down moves the cursor; on the cartridge it does not.
-- The "New Game +" button is missing.
+- The "New Game +" button was missing: in since 2026-12-23 (`new_game_plus.md`).
 - The Save tab ignores `$0414` (C2/D097).

@@ -30,8 +30,11 @@
 
 // ---- The load screen: menu mode 0, screen $0E (C2/E60B, builder C2/E7C3; disasm/notes/boot_loader.md) ----
 // The cursor $0054 = 0..2 the slot buttons, 3 = "New Game"; $0D49+row nonzero = the row may hold it (FF/F9C4 per slot;
-// $0D4C is 0xFF except on the New-Game+ path, not ported). C2/E743 walks it off empty rows; C2/E7CF starts it on
+// $0D4C is FF, and 0 while New Game + asks for its save). C2/E743 walks it off empty rows; C2/E7CF starts it on
 // $30:7FE0, the last slot saved, or on 3 when all are empty.
+
+// C2/E7F9 LDA $30:7FE2: op FF 9F leaves FF there when Lavos is beaten. It is the cart's, whatever its saves are.
+int CtMenuLoaderPlusOn(const CtMenuHost* h) { return h && h->sram && h->sramLen >= 0x2000 && h->sram[SR_GAME_FINISHED]; }
 
 // C2/E7C3's occupancy scan, as the four bytes the ROM keeps at $0D49..$0D4C. Returns the number of occupied save
 // slots (0..3).
@@ -42,41 +45,45 @@ int CtMenuLoaderOccupancy(const CtMenuHost* h, unsigned char* occ) {
     if (occ) occ[s] = (unsigned char)(used ? 1 : 0);
     n += used;
   }
-  if (occ) occ[3] = 0xFF;                    // $0D4C: "New Game" is always selectable here
+  if (occ) occ[3] = 0xFF;                    // $0D4C: "New Game" can be stood on (C2/E67A's 0: CtMenuLoaderStep)
   return n;
 }
 
 // ---- The screen's node graph ($7E:9380) ----
 // Six bytes a node (C2/EA27: row*6): the hand's OAM X, Y, then Up, Down, Left, Right (C2/E9E5 takes the lowest set bit
 // of $F5; the table $C2:EA1F maps R/L/D/U to +5/+4/+3/+2). A four-node vertical ring with New Game above slot 0;
-// Left/Right stay put. Nodes 4/5, the New-Game+ prompt pair, are not ported. boot_loader.md.
-static const unsigned char CT_LOADER_NODE[4][6] = {
+// Left/Right stay put; node 3's X is the side of the top row (CtMenuLoaderFill). Nodes 4/5 are the pair "Erase old save?"
+// answers, Yes and No (FF/B61E). boot_loader.md.
+static const unsigned char CT_LOADER_NODE[6][6] = {
   { 8,  53, 3, 1, 0, 0 },
   { 8,  85, 0, 2, 1, 1 },
   { 8, 117, 1, 3, 2, 2 },
   { 8,  21, 2, 0, 3, 3 },
+  { 184,  87, 5, 5, 4, 4 },
+  { 184, 103, 4, 4, 5, 5 },
 };
 // The neighbour a direction press moves to. `dir`: 0 Right, 1 Left, 2 Down, 3 Up (the ROM's index from the $F5
 // scan); the node byte is +5-dir.
 int CtMenuLoaderNeighbour(int row, int dir) {
-  if (row < 0 || row > 3 || dir < 0 || dir > 3) return row;
-  return CT_LOADER_NODE[row][5 - dir] & 3;
+  if (row < 0 || row > 5 || dir < 0 || dir > 3) return row;
+  return CT_LOADER_NODE[row][5 - dir];
 }
 // The hand's OAM position for a row, from the node (+0 X, +1 Y).
 void CtMenuLoaderHandOam(int row, int* x, int* y) {
-  if (row < 0 || row > 3) row = 0;
+  if (row < 0 || row > 5) row = 0;
   if (x) *x = CT_LOADER_NODE[row][0];
   if (y) *y = CT_LOADER_NODE[row][1];
 }
 
 // C2/E743, the cursor settle, after the graph move: while $0D49,X is 0 the row steps -1 when the press was Up ($5A bit
 // 3, latched from $F5 by C2/E9F2) and +1 otherwise, `AND #03`. boot_loader.md.
-int CtMenuLoaderStep(const CtMenuHost* h, int row, int up) {
+int CtMenuLoaderStep(const CtMenuHost* h, int row, int up, int ask) {
   unsigned char occ[4];
   CtMenuLoaderOccupancy(h, occ);
+  if (ask) occ[3] = 0;                                 // C2/E67A STZ $0D4C
   int x = row & 3;
-  for (int guard = 0; guard < 8; guard++) {            // the ROM's loop is unbounded; $0D4C != 0
-    if (occ[x]) return x;                              //   guarantees it terminates within 4 steps
+  for (int guard = 0; guard < 8; guard++) {            // the ROM's loop is unbounded: the list opens on a cart with a save
+    if (occ[x]) return x;                              //   alone (C2/8D6A), so a row that is not 0 is within 4 steps
     x = up ? ((x + 3) & 3) : ((x + 1) & 3);            // E753-E755: DEX on Up, INX INX DEX otherwise
   }
   return 3;
@@ -89,7 +96,7 @@ int CtMenuLoaderDefaultRow(const CtMenuHost* h) {
   if (!n) return 3;                          // E7DE BNE / E7E0 LDA #03: nothing to load
   int last = (h && h->sram && h->sramLen >= 0x2000) ? h->sram[0x1FE0] : 0;   // E7CF LDA $307FE0
   if (last < 0 || last > 3) last = 0;
-  return occ[last] ? last : CtMenuLoaderStep(h, last, 0);
+  return occ[last] ? last : CtMenuLoaderStep(h, last, 0, 0);
 }
 
 // The chapter title a slot shows: C2/D266's storyline -> C2/D27C's threshold walk. `storyline` is the slot's own
@@ -126,20 +133,46 @@ void mGlyph(const CtMenuHost* h, uint8_t* fb, int code, int x, int y) {
   if (h->drawGlyph) h->drawGlyph(fb, code, x, y);
 }
 
-// Fill the load screen's part (frame.h). `cursor` 0..2 = a save slot, 3 = New Game.
-void CtMenuLoaderFill(const CtMenuHost* h, int cursor, CtFrameSaveMenu* f) {
+// C2/E8B7, the Yes of "Erase old save?": the low byte of the slot's signature becomes the slot's index twice over (`LDA $79 /
+// ASL A / TAX / STA $30:7FF8,X`) and nothing else of the save changes; with no save left (C2/E8CF-E8D8) $30:7FE2, the New
+// Game+ flag, is cleared. boot_loader.md sec. 5.
+int CtMenuLoaderErase(unsigned char* sram, long sramLen, int slot) {
+  if (!sram || sramLen < 0x2000 || slot < 0 || slot >= CT_MENU_SAVE_SLOTS) return 0;
+  const size_t mask = (size_t)sramLen - 1;
+  int left = 0;
+  sram[(0x7FF8u + (size_t)slot * 2) & mask] = (unsigned char)(slot * 2);
+  for (int s = 0; s < CT_MENU_SAVE_SLOTS; s++) left |= CtMenuSaveSlotValid(sram, sramLen, s);
+  if (!left) sram[0x7FE2u & mask] = 0;
+  return 1;
+}
+
+// Fill the load screen's part (frame.h). `cursor` 0..2 = a save slot, 3 = New Game; `ask` = the node the hand is on while the
+// list asks "Erase old save?" (C2/E891), 0 when it does not.
+void CtMenuLoaderFill(const CtMenuHost* h, int cursor, int ask, const CtMenuLoaderPlus* p, CtFrameSaveMenu* f) {
   memset(f, 0, sizeof *f);
   if (cursor < 0) cursor = 0; else if (cursor > 3) cursor = 3;
+  const int hand = cursor;
+  if (p && p->leftRow) cursor = p->leftRow - 1;        // C2/E6E7-E702: the hand moves, the bar and the party wait for C2/E743
   f->cursor = cursor;
   mSaveSlotsFill(h, f);
   // The bottom-left summary window and the party window are the cursor slot's, blank while the cursor sits on New
   // Game or an empty slot.
-  mSaveSummaryFill(h, cursor, &f->sum);
+  CtMenuHost hp = *h; if (h->sramPanel) hp.sram = h->sramPanel;   // (after an erase, a frame behind the rows)
+  mSaveSummaryFill(&hp, cursor, &f->sum);
   // ...and its era line is what C2/D36C has drawn so far, not the slot's own (CtMenuLoaderEraStep).
   if (f->sum.on) snprintf(f->sum.era, sizeof f->sum.era, "%s",
                           h->mem && h->mem[MR_ERA_WIDTH] ? ctLoaderEra[h->mem[MR_DESC_DRAWN_ID] & 7] : "");
+  f->sum.ask = !p ? 0 : p->ask ? 1 : p->leftRow ? 2 : 0;                         // C2/E841: $0D84 = 1, the party's window alone is drawn (C2/D399)
+  f->plus = p && p->shown;
   // The hand, from the node table: OAM (8, 53/85/117/21). An OBJ renders one line below its OAM Y
   // (ct-field-sprite-pos), so the top left is OAM_Y + 1.
   f->hand.on = 1;
-  CtMenuLoaderHandOam(cursor, &f->hand.x, &f->hand.y); f->hand.y++;
+  CtMenuLoaderHandOam(hand, &f->hand.x, &f->hand.y); f->hand.y++;
+  if (hand == 3 && f->plus && h->mem) f->hand.x = h->mem[MR_NAV_NODE + 6 * 3];   // $9392: C2/E76F's EOR #70
+  if (ask) {
+    f->hand.on = 0;                                    // ($54 is the prompt's)
+    f->prompt = f->promptHand.on = 1;
+    f->promptColour = h->mem ? h->mem[MR_CFG_WORK + 6] & 7 : 0;
+    CtMenuLoaderHandOam(ask, &f->promptHand.x, &f->promptHand.y); f->promptHand.y++;
+  }
 }
