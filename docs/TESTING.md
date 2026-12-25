@@ -206,7 +206,9 @@ makes yet — so a state anyone can make does not read like a file only one mach
 
 A state of the playthrough's route (`saves/playthrough/<leg>.state`) is no declared input: most tools make the ones they
 lack (`playthrough.py` `ensure_states`). A tool that only opens one goes through `need_state` / `peek_wram`, which stops the
-run with `route state <path> does not exist: SKIP`; `regress.py` reads that line and reports a **SKIP** with the path. A state
+run with `route state <path> does not exist: SKIP`; `regress.py` reads that line and reports a **SKIP** with the path, only
+when the run had graded nothing before it: with a result already printed it is a FAIL. In a `cmp` of several legs the leg
+without its state is `NOT GRADED`, counts as not SAME and fails the check, so it hides no other leg's verdict. A state
 that is there but that `ct.exe --peek` cannot load is a FAIL, with what `ct.exe` printed.
 
 **An oracle state a tool makes belongs to the oracle that made it.** A tool that saves

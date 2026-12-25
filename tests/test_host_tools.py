@@ -330,9 +330,78 @@ class RouteStateChecks(unittest.TestCase):
             self.assertEqual(result["status"], "SKIP")
             self.assertIn("07_merchant.state", result["note"])
 
-    def test_skip_wins_over_a_signature_that_matches(self):
-        out = "leg SAME\nroute state saves/playthrough/07_merchant.state does not exist: SKIP\n"
-        self.assertEqual(self.regress.grade({"expect": ["leg SAME"]}, out, 1.0)["status"], "SKIP")
+    def test_a_result_printed_before_the_stop_is_not_hidden(self):
+        stop = "route state saves/playthrough/07_merchant.state does not exist: SKIP\n"
+        check = {"expect": ["leg a SAME"], "pin": ["^leg . (SAME|DIFFERENT)"]}
+        for before in ("leg a SAME\n", "leg a DIFFERENT\n"):
+            result = self.regress.grade(check, before + stop, 1.0)
+            self.assertEqual(result["status"], "FAIL")
+            self.assertIn("07_merchant.state", result["note"])
+        self.assertEqual(self.regress.grade(check, "a note\n" + stop, 1.0)["status"], "SKIP")
+
+    CMP = {"expect": ["playthrough: 01_a SAME -- x", "playthrough: 3/3 legs SAME"], "pin": ["^playthrough: [0-9]"]}
+
+    def compare(self, legs):
+        """cmp_many over {name: verdict line, or None for a leg whose state is not there}, graded as the suite does."""
+        names = list(legs)
+
+        def one(k):
+            if legs[names[k]] is None:
+                return "", 1, "route state saves/playthrough/%s.state does not exist: SKIP\n" % names[k]
+            line = "playthrough: %s %s -- x\n" % (names[k], legs[names[k]])
+            return line + "playthrough: %d/1 legs SAME\n" % (legs[names[k]] == "SAME"), 0, ""
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            stop, res = "", None
+            try:
+                res = self.playthrough.cmp_many(names, one, 2)
+            except SystemExit as e:
+                stop = str(e.code)
+        text = out.getvalue() + err.getvalue() + stop
+        return res, text, self.regress.grade(self.CMP, text, 1.0)
+
+    def test_a_leg_without_its_state_does_not_hide_a_different_leg(self):
+        res, text, result = self.compare({"01_a": "SAME", "02_b": None, "03_c": "DIFFERENT"})
+        self.assertEqual(res, [True, False, False])
+        self.assertIn("playthrough: NOT GRADED 02_b -- route state saves/playthrough/02_b.state does not exist\n", text)
+        self.assertIn("playthrough: 03_c DIFFERENT", text)
+        self.assertEqual(result["status"], "FAIL")
+
+    def test_a_leg_without_its_state_fails_a_check_whose_others_are_same(self):
+        res, _, result = self.compare({"01_a": "SAME", "02_b": None, "03_c": "SAME"})
+        self.assertEqual((res, result["status"]), ([True, False, True], "FAIL"))
+
+    def test_a_compare_none_of_whose_legs_has_a_state_is_a_skip(self):
+        self.assertEqual(self.compare({"01_a": None, "02_b": None})[2]["status"], "SKIP")
+
+    def play(self, start, out, rc, writes=True):
+        """oracle_play with a cartridge that writes its state (or not) and ends with exit code rc."""
+        def run(argv, env=None, **_):
+            if writes:
+                Path(env["PEEK_SAVE"]).write_bytes(b"new")
+            return subprocess.CompletedProcess(argv, rc, "", "why")
+        with mock.patch.object(self.playthrough.subprocess, "run", run), \
+                mock.patch.object(self.playthrough, "TMP", str(self.root / "tmp")), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            return self.playthrough.oracle_play(str(start), [(0, 1)], str(out)), err.getvalue()
+
+    def test_a_failed_play_leaves_no_older_state_behind(self):
+        start, out = self.states / "01_a.state", self.states / "02_b.state"
+        for rc, writes in ((3, True), (3, False), (0, False)):
+            start.write_bytes(b"start")
+            out.write_bytes(b"old")
+            ok, err = self.play(start, out, rc, writes)
+            self.assertFalse(ok)
+            self.assertIn("failed (exit code %d):\nwhy" % rc, err)
+            self.assertEqual([p.name for p in self.states.iterdir()], ["01_a.state"])
+
+    def test_a_play_over_its_own_start_state(self):
+        start = self.states / "01_a.state"
+        start.write_bytes(b"start")
+        self.assertFalse(self.play(start, start, 3)[0])
+        self.assertEqual(start.read_bytes(), b"start")
+        self.assertTrue(self.play(start, start, 0)[0])
+        self.assertEqual(start.read_bytes(), b"new")
+        self.assertEqual([p.name for p in self.states.iterdir()], ["01_a.state"])
 
     def test_another_missing_state_is_a_failure(self):
         line = self.stop_line(self.playthrough.need_state, str(self.root / "cut.state"))

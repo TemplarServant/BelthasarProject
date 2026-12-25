@@ -925,20 +925,32 @@ def peek_wram(state, raw, btn='0:0', frames=None):
 
 
 def oracle_play(start, pad, out_state, png=None):
-    """Play pad from start ('boot' = power-on, erased cartridge); write the end state (and its picture)."""
+    """Play pad from start ('boot' = power-on, erased cartridge); write the end state (and its picture). True when the
+    cartridge wrote it. The state is written beside out_state and moved there at the end, so start and out_state may be the
+    same file; when the run fails, what an earlier one left at out_state goes too: it would pass for this run's."""
     need_state(start)
     os.makedirs(os.path.dirname(out_state), exist_ok=True)
     os.makedirs(TMP, exist_ok=True)
     raw = os.path.join(TMP, 'end.raw')
+    part = '%s.%d.part' % (out_state, os.getpid())
+    for p in [part] + [raw + ext for ext in ('', '.wram', '.vram', '.oam')]:
+        if os.path.exists(p):
+            os.remove(p)
     frames = sum(n for _, n in pad)
     r = subprocess.run([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(argpad(pad)) or '0:0'],
-                       cwd=ROOT, env=dict(RULE, PEEK_SAVE=out_state), capture_output=True, text=True, errors='replace')
-    if r.returncode:
+                       cwd=ROOT, env=dict(RULE, PEEK_SAVE=part), capture_output=True, text=True, errors='replace')
+    if r.returncode or not os.path.exists(part):
         sys.stderr.write('ct.exe --peek %s failed (exit code %d):\n%s\n' % (start, r.returncode, (r.stdout + r.stderr).strip()))
+        same = start != 'boot' and os.path.exists(out_state) and os.path.samefile(start, out_state)
+        for p in [part] + ([] if same else [out_state]):
+            if os.path.exists(p):
+                os.remove(p)
+        return False
+    os.replace(part, out_state)
     if png:
         subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'ct.py'), 'fb2png', raw, png], cwd=ROOT,
                        capture_output=True)
-    return os.path.exists(out_state)
+    return True
 
 
 # The cartridge's side of a leg's compare never changes while the route, the start state and the oracle stand, and it
@@ -1161,7 +1173,8 @@ def oracle_picture(start, pad, cache=False):
     if ck and os.path.exists(ck):
         with open(ck, 'rb') as f:
             return f.read()
-    oracle_play(start, pad, os.path.join(TMP, 'cmp_end.state'))
+    if not oracle_play(start, pad, os.path.join(TMP, 'cmp_end.state')):
+        sys.exit('playthrough: no picture of the cartridge from %s' % start)
     o = open(os.path.join(TMP, 'end.raw'), 'rb').read()
     px = bytearray()
     for y in range(224):
@@ -1250,8 +1263,7 @@ def cmp_leg(legs, i, verbose):
     if lg['oracle_only']:
         print('playthrough: %s oracle-only (%s)' % (lg['name'], lg['note']))
         return None
-    if start != 'boot' and not os.path.exists(start):
-        sys.exit('playthrough: %s has no start state (%s): run `play all` first' % (lg['name'], start))
+    need_state(start)
     os.makedirs(TMP, exist_ok=True)                          # (a cached cartridge side makes no file of its own here)
     if CLOCK:                                                # the cartridge's clock: its SPC stores, replayed (CT_APUTAPE)
         tape = os.path.join(TMP, 'aputape.txt')
@@ -1303,6 +1315,32 @@ def cmp_leg(legs, i, verbose):
 
 
 # ------------------------------------------------------------------------------------------------------------- commands
+def cmp_many(names, one, jobs):
+    """Several legs graded by one(k) -> (stdout, exit code, stderr) of `cmp <names[k]>`, printed in order. Returns [True SAME /
+    False / None not a graded leg (oracle-only)]. A leg whose run stopped before its verdict (its start state is not there,
+    ct.exe failed) is NOT GRADED: it counts among the legs and not among the SAME ones, so the check over them FAILs and
+    the others' verdicts stay in sight. Only when every leg stopped for want of a state is the whole run a SKIP."""
+    from concurrent.futures import ThreadPoolExecutor
+    res, why = [], []
+    with ThreadPoolExecutor(jobs) as ex:
+        for name, (out, rc, err) in zip(names, ex.map(one, range(len(names)))):
+            m = re.search(r'^playthrough: (\d+)/(\d+) legs SAME$', out, re.M)
+            sys.stdout.write(out[:m.start()] if m else out)
+            if m and not rc:
+                res.append(None if m.group(2) == '0' else m.group(1) == '1')
+                continue
+            last = (err.strip().splitlines() or ['no output'])[-1]
+            why.append(last)
+            print('playthrough: NOT GRADED %s -- %s' % (name, last[:-len(': SKIP')] if last.endswith(': SKIP') else last))
+            sys.stderr.write('playthrough: cmp %s stopped (exit code %d):\n%s\n' % (
+                name, rc, '\n'.join('  ' + l for l in err.strip().splitlines()[-12:])))
+            res.append(False)
+            sys.stdout.flush()
+    if why and len(why) == len(names) and all(w.startswith('route state ') and w.endswith(': SKIP') for w in why):
+        sys.exit(why[0])
+    return res
+
+
 def main():
     global TMP
     sys.stdout.reconfigure(line_buffering=True)      # a watched run shows each line as it is made
@@ -1434,22 +1472,22 @@ def main():
         if jobs and jobs[0] > 1 and len(todo) > 1:
             # -jN: the legs graded N at a time, each its own `cmp <leg>` with its own scratch (PT_TMP), printed in route
             # order. The start states are made above, once; a child finds them keyed and current.
-            from concurrent.futures import ThreadPoolExecutor
-            def one(i):
-                env = dict(os.environ, PT_TMP=os.path.join(TMP, 'j%d' % i), PT_CLOCK='1' if CLOCK else '0')
+            def one(k):
+                env = dict(os.environ, PT_TMP=os.path.join(TMP, 'j%d' % todo[k]), PT_CLOCK='1' if CLOCK else '0')
                 os.makedirs(env['PT_TMP'], exist_ok=True)
-                r = subprocess.run([sys.executable, os.path.abspath(__file__), 'cmp', legs[i]['name']] +
+                r = subprocess.run([sys.executable, os.path.abspath(__file__), 'cmp', legs[todo[k]]['name']] +
                                    (['-v'] if '-v' in a else []), cwd=ROOT, env=env, capture_output=True,
                                    text=True, errors='replace')
-                if r.returncode:                          # it stopped before its verdict: say why
-                    sys.stderr.write('playthrough: cmp %s stopped (exit code %d):\n%s' % (legs[i]['name'], r.returncode, r.stderr))
-                return r.stdout
-            res = []
-            with ThreadPoolExecutor(jobs[0]) as ex:
-                for out in ex.map(one, todo):
-                    m = re.search(r'^playthrough: (\d+)/(\d+) legs SAME$', out, re.M)
-                    sys.stdout.write(out[:m.start()] if m else out); sys.stdout.flush()
-                    res.append(None if not m or m.group(2) == '0' else m.group(1) == '1')
+                return r.stdout, r.returncode, r.stderr
+            res = cmp_many([legs[i]['name'] for i in todo], one, jobs[0])
+        elif len(todo) > 1:
+            def one(k):                                   # in this process, one after the other; a leg that stops stops alone
+                try:
+                    r = cmp_leg(legs, todo[k], '-v' in a)
+                except SystemExit as e:
+                    return '', 1, str(e.code)
+                return 'playthrough: %d/%d legs SAME\n' % (bool(r), r is not None), 0, ''
+            res = cmp_many([legs[i]['name'] for i in todo], one, 1)
         else:
             res = [cmp_leg(legs, i, '-v' in a) for i in todo]
         graded = [r for r in res if r is not None]

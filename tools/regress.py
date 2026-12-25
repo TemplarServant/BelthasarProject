@@ -272,6 +272,13 @@ def run_group(group):
 def grade(check, out, secs):
     m = ROUTE_SKIP.search(out)
     if m:
+        # A SKIP only when the run stopped there with nothing graded: a result printed before the stop is not hidden.
+        wants, pins = check.get("expect", []), check.get("pin") or []
+        if any(any(w in l for w in wants) or any(re.search(rx, l) for rx in pins)
+               for l in out.splitlines() if not ROUTE_SKIP.match(l)):
+            return {"status": "FAIL", "secs": secs, "out": out,
+                    "note": "stopped part way, missing route state: " + m.group(1),
+                    "first_miss": next((w for w in wants if w not in out), m.group(0).strip())}
         return {"status": "SKIP", "secs": secs, "note": "missing route state: " + m.group(1), "out": out,
                 "missing": [m.group(1)]}
     for want in check.get("expect", []):
