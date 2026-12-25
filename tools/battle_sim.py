@@ -34,7 +34,9 @@ r"""Any battle, port against the rule's cartridge: every enemy formation the ROM
                    is drawn as itself where the cartridge shows the tiles of the scene (f276-288)
 
 The buttons are the same on both sides for the whole run: the drive goes on in the field when the fight is over
-(battle_ab.port_field_pad). The last pictures may have no match: their frame of the cartridge is past the recording.
+(battle_ab.port_field_pad). The last picture
+(f = frames) is left out of the count, and a line says so: its frame of the cartridge is past the recording. The one
+before it may have no match for the same reason.
 
 Why a new staging: CT has no formation table: the fight takes the enemy objects on screen (C0/0557 reads `$1101,Y`),
 and op 0x83 (C0/46DF) is what makes an object an enemy -- its id, its slot (`$0D00` from operand 2), its mode (operand 2
@@ -400,9 +402,11 @@ def fight(placed, tag, party=(0, 1, 2), inv=None, drive='mash', hp=None, hpat=60
     import hashlib
     key = hashlib.sha1(repr((party, inv, drive, hp, hpat, total, sorted(mon), sorted(poke)) + ((vram,) if vram else ())).encode()).hexdigest()[:8]
     regs, rows_c, rows_p, cth, pth, plog = ab.run(pk, drv, total, 'sim_' + tag + '_' + key, regs=want, raw=True, timed=timed, vram=vram, field_pad=True)
-    if vram: pth.pop(total, None)            # (its picture is the cartridge's next frame, past the recording)
+    # the last picture is the cartridge's next frame, past the recording: left out, and said so
+    left_out = vram and pth.pop(total, None) is not None
     label = tag + ' [' + (' '.join('%02X %s' % (p[0], names()[p[0]]) for p in placed) or 'GATO as loaded') + ']'
     out = grade(label, rows_c, rows_p, cth, pth, total, regs=want, gfrom=gfrom)
+    if left_out: out.append("sim %s: last picture, port f%d, left out: the cartridge's is past the recording" % (label, total))
     if verbose:
         for a in (0xAF02, 0x993C, 0x2380) + tuple(r[0] for r in mon):
             for side, rows in (('cartridge', rows_c), ('port', rows_p)):
