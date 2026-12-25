@@ -433,10 +433,16 @@ own time.
     machine at its own cycle but never before that machine has answered the store before; without that, an upload is lost.
   - A tick that outlasts timer 0's period is counted once: on the console heavy effects slow the song itself (48 ms in 40 s
     of an effect every 6 frames, song `$3C`; 5 to 12 ms on `$10` and `$15`). The mod's song does not lose them, so it runs ahead
-    of the marker the game reads by that much.
+    of the marker the game reads by that much. The marker stays the console's: what the game does on it keeps its frame.
   - Turned on in a song, the second machine is a copy of the first at that instruction, the effects taken out at the next
     `$0299`. A savestate with the mod on carries its part after the machine's; with the mod off the file is the one it was.
+    A build older than the mod refuses the sound of a state saved with it on (measured with main `e052f390`, 2026-12-25: the F5
+    file says so on stderr) and loads the rest: the same picture and the same lines as from a state saved with it off. With
+    `--loadstate` it is silent until the next song (the Diablos' fight brings the sound back, quieter); with F9 the song that
+    was playing goes on.
   - Cost: 0.14 ms a frame of sound off, 0.30 on (the cloud container). Off, one pointer test.
+  - The option: no key, 0 and every headless run sound as before; 1 is the mod; turned on and off as the song plays, every
+    frame of sound before and after is the one of a run without it (`keep-music-option-file`).
   - Proofs: `ct.exe --keepmusic` (src/sound/keep_check.c): the song under effects = the song with none; 366 starts alone and
     the effects over songs `$3C`, `$10`, `$15`, `$24` = the console's with the song at volume 0. Over `$03` one sample in 1,800
     frames differs, with its echo: when an effect ends the driver writes the song's volume to its voice a sample before the

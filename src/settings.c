@@ -127,6 +127,13 @@ static void setKey(CtSettings* s, const char* sec, const char* key, const char* 
   }
 }
 
+int CtSettingsSet(const char* assign) {
+  char sec[32], key[64], val[256] = "";
+  if (!assign || sscanf(assign, "%31[^.].%63[^=]=%255[^\n]", sec, key, val) < 2) return 0;
+  setKey(CtSettingsGet(), sec, key, val);
+  return 1;
+}
+
 int CtSettingsLoad(int interactive) {
   CtSettings* s = CtSettingsGet();
   const char* e = getenv("CT_SETTINGS");

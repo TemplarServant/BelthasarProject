@@ -84,6 +84,7 @@ void        CtSettingsDefaults(CtSettings* s);
 // Reads the file (CT_SETTINGS, else ct_settings.ini next to the executable) when `interactive`; returns 1 if a file
 // was read. A headless run keeps the defaults.
 int         CtSettingsLoad(int interactive);
+int         CtSettingsSet(const char* assign);   // "section.key=value", read as the file's line is; 0 = not of that form
 int         CtSettingsSave(void);                // writes the file it loaded from (or the default path); 1 = written
 const char* CtSettingsPath(void);
 const char* CtSettingsButtonName(int btn);        // "Up" .. "Start"

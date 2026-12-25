@@ -10,6 +10,16 @@ Three runs of the same frames: the mod off, the mod on, the mod on with the curs
   - the music: the song's part is the same, sample for sample, whether the cursor moves or not.
 
     keepmusic-church: 48 cursor sounds; the game identical, its own machine identical, the music identical in <n> / <n> samples
+
+    python tools/keep_music_cmp.py option
+
+The option of ct_settings.ini (`music_keeps_voices` under [sound]), read as a run with a window reads it. The same frames,
+and the sound that goes to the speakers (CT_AUDIO_PCM), against a run told CT_KEEP_MUSIC=0 or 1:
+  - nobody asks: a headless run, and a run whose file lacks the key, sound as 0; the file saying 0 too;
+  - the file says 1: as 1;
+  - turned on and off as the song plays (CT_SETTINGS_AT): as 0 up to the frame it goes on and from the one it goes off.
+
+    keepmusic-option: headless as today, no key as today, key=0 as today, key=1 the mod; turned on at 600: 0 of 600 frames before it differ, <n> of 200 with it, 0 of <n> after it goes off at 800; the game identical
 """
 import array
 import os
@@ -45,8 +55,61 @@ def read(name):
         return f.read()
 
 
+ON, OFF, BLOCK = 600, 800, 534 * 4           # the switch's frames; a frame of CT_AUDIO_PCM
+
+
+def start_option(name, ini, extra):
+    base = os.path.join(OUT, 'o_' + name)
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_FORCE='1',
+               CT_AUDIO_LOCKSTEP='1', CT_AUDIO_SPC='machine', CT_MENUSFX='1', CT_AUDIO_PCM=base + '.pcm',
+               CT_SHOTS=base, CT_SHOTS_AT=str(FRAMES), CT_SHOTS_EXIT='1', **extra)
+    if 'CT_KEEP_MUSIC' not in extra:
+        env.pop('CT_KEEP_MUSIC', None)
+    if ini is not None:                                  # (a run that reads the file: a window, not shown)
+        with open(os.path.join(ROOT, base + '.ini'), 'w') as f:
+            f.write('[video]\nvsync=0\ninterpolation=0\n\n[sound]\n' + ini)
+        env.update(CT_SETTINGS=base + '.ini', CT_OVERLAY_SHOT=base + '.bmp@%d:9' % (FRAMES + 900), CT_OVERLAY_SHOT_SIZE='256x224')
+    argv = [os.path.join(ROOT, 'build', 'Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', '130', '--loadwram', STATE,
+            '--walkscript', 'n:400,m:1,n:60,%s,n:%d' % (MOVES, FRAMES)]
+    return subprocess.Popen(argv, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+
+def option():
+    key = 'music_keeps_voices=%d\n'
+    at = '%d:sound.music_keeps_voices=1,%d:sound.music_keeps_voices=0' % (ON, OFF)
+    todo = [('off', '', {'CT_KEEP_MUSIC': '0'}), ('on', '', {'CT_KEEP_MUSIC': '1'}), ('headless', None, {}), ('nokey', '', {}),
+            ('key0', key % 0, {}), ('key1', key % 1, {}), ('switch', '', {'CT_SETTINGS_AT': at})]
+    for f in os.listdir(os.path.join(ROOT, OUT)):
+        if f.startswith('o_'):
+            os.remove(os.path.join(ROOT, OUT, f))
+    text = {}
+    for i in range(0, len(todo), 4):
+        runs = [(t[0], start_option(*t)) for t in todo[i:i + 4]]
+        for name, r in runs:
+            text[name] = [l for l in r.communicate(timeout=100)[0].decode('utf-8', 'replace').splitlines()
+                          if l.startswith(('menusfx', 'settings:'))]
+    pcm = {t[0]: read('o_%s.pcm' % t[0]) for t in todo}
+    pic = {t[0]: read('o_%s_f%d.raw' % (t[0], FRAMES)) for t in todo}
+    off, on, sw = pcm['off'], pcm['on'], pcm['switch']
+    n = len(off) // BLOCK
+    diff = [k for k in range(n) if sw[k * BLOCK:(k + 1) * BLOCK] != off[k * BLOCK:(k + 1) * BLOCK]]
+    before, held, after = (sum(a <= k < b for k in diff) for a, b in ((0, ON), (ON, OFF), (OFF, n)))
+    switched = [l for l in text['switch'] if l.startswith('settings:')]
+    game = all(pic[x] == pic['off'] and [l for l in text[x] if l.startswith('menusfx')] == text['off'] for x in pic) and text['off']
+    says = lambda x: 'as today' if pcm[x] == off else 'the mod' if pcm[x] == on else 'NEITHER'
+    print('keepmusic-option: headless %s, no key %s, key=0 %s, key=1 %s; turned on at %d: %d of %d frames before it differ, '
+          '%d of %d with it, %d of %d after it goes off at %d; the game %s'
+          % (says('headless'), says('nokey'), says('key0'), says('key1'), ON, before, ON, held, OFF - ON, after, n - OFF, OFF,
+             'identical' if game else 'DIFFERS'))
+    ok = (off != on and [says(x) for x in ('headless', 'nokey', 'key0', 'key1')] == ['as today'] * 3 + ['the mod']
+          and not before and held and not after and len(switched) == 2 and len(sw) == len(off) and game)
+    return 0 if ok else 1
+
+
 def main():
     os.makedirs(os.path.join(ROOT, OUT), exist_ok=True)
+    if sys.argv[1:] == ['option']:
+        return option()
     for f in os.listdir(os.path.join(ROOT, OUT)):
         if f.rsplit('.', 1)[-1] in ('raw', 'tap', 'pic'):
             os.remove(os.path.join(ROOT, OUT, f))

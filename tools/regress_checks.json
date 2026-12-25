@@ -58681,6 +58681,54 @@
       ]
     },
     {
+      "name": "keep-music-option-file",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/keep_music_cmp.py",
+        "option"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "keepmusic-option: headless as today, no key as today, key=0 as today, key=1 the mod; turned on at 600: 0 of 600 frames before it differ, 174 of 200 with it, 0 of 301 after it goes off at 800; the game identical"
+      ],
+      "pin": [
+        "^keepmusic-option: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "the mod is off until someone asks, headless and with a window; music_keeps_voices=1 in ct_settings.ini turns it on; turned on and off as the song plays, the sound is today's up to the one frame and from the other",
+      "notes": "tools/keep_music_cmp.py option: Belthasar seven times, the sound that goes to the speakers. disasm/notes/audio_spc_driver.md, 'The mod'. 2026-12-25.",
+      "mutations": [
+        {
+          "file": "src/settings.c",
+          "find": "  s->keepMusic = 0;",
+          "replace": "  s->keepMusic = 1; /* MUT */",
+          "why": "the mod on with nobody asking: the option's default"
+        },
+        {
+          "file": "src/field.c",
+          "find": "return env >= 0 ? env : g_hostInteractive && CtSettingsGet()->keepMusic;",
+          "replace": "return env >= 0 ? env : 1; /* MUT */",
+          "why": "the mod on with nobody asking: every run, the headless ones too"
+        },
+        {
+          "file": "src/settings.c",
+          "find": "\"music_keeps_voices\")) s->keepMusic = iv != 0;",
+          "replace": "\"music_keeps_voices\")) s->keepMusic = 0; /* MUT */",
+          "why": "the file's key does nothing"
+        },
+        {
+          "file": "src/audio.c",
+          "find": "if (!on) { if (a->keep) keepStop(a); return; }",
+          "replace": "if (!on) return; /* MUT */",
+          "why": "turned off, the mod goes on"
+        }
+      ]
+    },
+    {
       "name": "snddrv-songs-direct",
       "tier": "quick",
       "argv": [
