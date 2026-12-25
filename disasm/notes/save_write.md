@@ -705,6 +705,17 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
     FF/FAC6-FAD1  $9691 = the record's bank, $00 = its address -- the last record's stand
   ```
 
+## The battery's file (not the ROM's)
+
+`fieldSramStore` (src/field_state.c) writes the whole 8 KB on every store: a save, op FF 9F's `$30:7FE2`. Up to 0.38.0 it went
+straight over the old file, which `fopen(.., "wb")` empties first: a process that ended there, or a full disk, left the player
+with neither the old saves nor the new one, and in silence. Now `CtSaveRepairSwapIn` writes `<file>.new`, flushes it to the disk
+and puts it in the file's place with one rename, so what is there is the old file or the new one, whole. If it cannot, the old
+file stays and the player is told (the folder has to take a new file; the launcher asks that of it before the game starts, so
+there it can only fail later on). The Switch's SD card has no rename over a file: the old one goes first, and a start that
+finds the `.new` alone, and whole, puts it in place. A file that is there and cannot be read is never written over (a rename
+asks only the folder), and a link keeps: the file it names is the one replaced. `tools/save_file.py`.
+
 ## Repair of saves damaged by versions up to 0.37.0 (not the ROM's)
 
 `src/save_repair.c`, run on WRAM right after `FF/FAA3`'s copy, in an interactive run. The damage came from two ops reading tables
