@@ -16164,7 +16164,7 @@
       "mutations": [
         {
           "file": "src/ct_vm_wram.c",
-          "find": "  memset(m->s + 0x1D00, 0, 0x100);                   // C0/7F95",
+          "find": "  memset(m->s + MR_FIELD_WINDOW_PAGE, 0, 0x100);                   // C0/7F95",
           "replace": "  memset(m->s + 0x1D00, 0, 0xFF);  /* MUT: the $1D page clear one byte short */",
           "why": "C0/7F87 -> C0/7F95 DMAs 256 zero bytes over $7E:1D00-1DFF; a clear that stops one byte short leaves the stamped $1DFF alive, which is exactly the edge the probe watches from inside the window."
         }
@@ -25257,7 +25257,7 @@
       "mutations": [
         {
           "file": "src/ct_vm_wram.c",
-          "find": "  memset(m->hi + (0x0580 - 0x0400), 0, 0x1B40 - 0x0580);   // C0/58CA",
+          "find": "  memset(m->hi + (B7_LOAD_CLEARED - 0x0400), 0, B7_LOAD_CLEARED_END - B7_LOAD_CLEARED);   // C0/58CA",
           "replace": "  /* MUT: the location load leaves $7F:0580-1B3F alone */",
           "why": "C0/58CA is one of the location load's four DMA clears (wram_load_census.md 1) and it covers the per-object textbox latch $7F:0A00,X. op 0xBB reads that latch to choose its arm (C0/3580: clear = post the box and park, set = clear it and advance past the op), so a latch left non-zero across the load makes the scene's FIRST box vanish. Measured on this exact drive: Mom's `BB 06` at body $030A runs with $7F:0A10 = $0B and takes the COMPLETE arm; the bedroom's first box becomes her next line (`BB 07`) and Mom's wake-up line is never shown -- the user's 'example of a text that does not occur' (capture spliced to saves/field_re/txtmiss_lake.state)."
         }
@@ -53720,8 +53720,8 @@
       "mutations": [
         {
           "file": "src/ct_vm_camera.c",
-          "find": "  camPut16(s, 0x1D0A, caxX); camPut16(s, 0x1D0C, caxX + 0x20);",
-          "replace": "  if (caxY < y0 * 2) caxY = y0 * 2; camPut16(s, 0x1D0A, caxX); camPut16(s, 0x1D0C, caxX + 0x20);   /* MUT: the old guard */",
+          "find": "  camPut16(s, FR_CAM_LEFT, caxX); camPut16(s, FR_CAM_RIGHT, caxX + 0x20);",
+          "replace": "  if (caxY < y0 * 2) caxY = y0 * 2; camPut16(s, FR_CAM_LEFT, caxX); camPut16(s, FR_CAM_RIGHT, caxX + 0x20);   /* MUT: the old guard */",
           "why": "the invented guard: the camera at Y 32, the box above Crono drawn at the bottom"
         }
       ]
@@ -53763,8 +53763,8 @@
       "mutations": [
         {
           "file": "src/ct_vm_camera.c",
-          "find": "  camPut16(s, 0x1D0A, caxX); camPut16(s, 0x1D0C, caxX + 0x20);",
-          "replace": "  if (caxY < y0 * 2) caxY = y0 * 2; camPut16(s, 0x1D0A, caxX); camPut16(s, 0x1D0C, caxX + 0x20);   /* MUT: the old guard */",
+          "find": "  camPut16(s, FR_CAM_LEFT, caxX); camPut16(s, FR_CAM_RIGHT, caxX + 0x20);",
+          "replace": "  if (caxY < y0 * 2) caxY = y0 * 2; camPut16(s, FR_CAM_LEFT, caxX); camPut16(s, FR_CAM_RIGHT, caxX + 0x20);   /* MUT: the old guard */",
           "why": "the box drops to the bottom ($0126 = 02)"
         }
       ]
