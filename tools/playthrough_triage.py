@@ -51,8 +51,9 @@ def lead_tile(w):
     return w[0x1801 + lead], w[0x1881 + lead]
 
 
-def port_at(lg, start, tmp, f):
-    """The port's WRAM at frame f of the leg (a flat 128 KB image), from the leg's start state; None if it never got there."""
+def port_at(lg, start, tmp, f, before=0):
+    """The port's WRAM at frame f of the leg (a flat 128 KB image), from the leg's start state; None if it never got there.
+    `before`: the pad of the frame before the leg (P.last_key), as `cmp` gives it."""
     w = wram_of(start, tmp)
     lw = os.path.join(tmp, 'seed.lakewram')
     open(lw, 'wb').write(b'#lakewram\nRAM:131072:' + w)       # always: the start state may have been replayed since
@@ -65,7 +66,7 @@ def port_at(lg, start, tmp, f):
                CT_SRAM=os.path.join(tmp, 'port.srm'), CT_DUMPWRAM=dump, CT_DUMPWRAM_AT=str(f),
                CT_SHOTS=os.path.join(tmp, 'p'), CT_SHOTS_AT=str(f + 1), CT_SHOTS_EXIT='1')
     subprocess.run([P.FIELD, '--assets', 'ct_assets.dat', '--scene', str(loc), '--loadwram', lw,
-                    '--walkscript', P.walkscript(lg['pad'])], cwd=P.ROOT, env=env, capture_output=True)
+                    '--walkscript', P.walkscript(lg['pad'], before)], cwd=P.ROOT, env=env, capture_output=True)
     return open(dump, 'rb').read() if os.path.exists(dump) else None
 
 
@@ -82,11 +83,11 @@ def oracle_at(lg, start, tmp, f):
     return open(raw + '.wram', 'rb').read()
 
 
-def first_divergence(lg, start, tmp):
+def first_divergence(lg, start, tmp, before=0):
     """Bisect the leg for the first frame whose gameplay regions differ on both sides (the port at f or f+1)."""
     def differs(f):
         c = oracle_at(lg, start, tmp, f)
-        reps = [diff(c, p) for p in (port_at(lg, start, tmp, f), port_at(lg, start, tmp, f + 1)) if p is not None]
+        reps = [diff(c, p) for p in (port_at(lg, start, tmp, f, before), port_at(lg, start, tmp, f + 1, before)) if p is not None]
         return min(reps, key=len) if reps and all(reps) else ([] if reps else ['port: no dump'])
     lo, hi = 0, sum(n for _, n in lg['pad'])
     rep = differs(hi)
@@ -127,7 +128,8 @@ def triage(legs, i):
     tmp = os.path.join(P.TMP, 'tri_%s' % lg['name'])
     c = wram_of(st, tmp)
     end = sum(n for _, n in lg['pad'])
-    ends = [port_at(lg, start, tmp, end), port_at(lg, start, tmp, end + 1)]
+    before = P.last_key(legs, i)
+    ends = [port_at(lg, start, tmp, end, before), port_at(lg, start, tmp, end + 1, before)]
     best = None
     for k, p in enumerate(ends):
         if p is None:
@@ -141,7 +143,7 @@ def triage(legs, i):
         return 'triage: %s NO PORT DUMP (the port did not reach the leg\'s last frame)' % lg['name']
     line = 'triage: %s GAMEPLAY-DIFFERENT -- %s' % (lg['name'], ' | '.join(best))
     if FIRST:
-        fd = first_divergence(lg, start, tmp)
+        fd = first_divergence(lg, start, tmp, before)
         line += '\n  first divergence: %s' % ('f%d -- %s' % (fd[0], ' | '.join(fd[1])) if fd else 'none at a frame boundary')
     return line
 
