@@ -3345,6 +3345,9 @@ explicitly as an input dimension instead.
   exits with 2, because both would write the same captures. `--mutate` works in its labs, trees of their own, so it runs
   beside a suite; two of them are refused, and so is `--mutate-jobs 0`, which edits the tree itself, beside a suite. The lock is the system's and goes with the process
   (`tests/test_regress_lock.py`). To run two, use two worktrees.
+  A suite killed outright (`kill -9`, the Task Manager) frees the lock but leaves the programs it had started, which go on
+  writing the same captures: before the next suite, look for the Belthasar and ct processes with no parent and stop those
+  whose path is in this tree, and no others.
 
 ## Suite wall-clock (2026-09-06)
 
