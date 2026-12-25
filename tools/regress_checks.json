@@ -9657,8 +9657,8 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "(r[0x10000 + p + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16]",
-          "replace": "(r[0x10000 + p + 2] >= 0xE0) ? r[FV_OBJ_PRIO + 1 + y16]",
+          "find": "(r[B7_IMAGE(p) + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16]",
+          "replace": "(r[B7_IMAGE(p) + 2] >= 0xE0) ? r[FV_OBJ_PRIO + 1 + y16]",
           "why": "C0/CD4F's `CMP #E8` moved to E0: the Cathedral's obj9 has units at Y offsets -31 and -15 with $0C00 / $0C01 = 30 / 20; -31 must take the TOP byte (attr 31) and -15 the bottom one (21), and with E0 both take the bottom byte."
         }
       ]
@@ -14534,7 +14534,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "    if (r[0x0178] == 2) { r[0x0178] = 0; front = 1; }       // C9E4-C9EA: the one-shot jumps the queue",
+          "find": "    if (r[FV_JOINER_ANIMATES_FIRST] == 2) { r[FV_JOINER_ANIMATES_FIRST] = 0; front = 1; }   // C9E4-C9EA: the one-shot jumps the queue",
           "replace": "    if (r[0x0178] != 0) { r[0x0178] = 0; front = 1; }       // C9E4-C9EA: the one-shot jumps the queue",
           "why": "C9E4-C9EA's one-shot is an EXACT compare against 2, and it CONSUMES the flag. Any other value leaves states 1 and 2 joining the tail like everyone else."
         },
@@ -15466,7 +15466,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  static const int HIDST3[6] = { 0x4F00, 0x4F01, 0x4B40, 0x4B41, 0x4F80, 0x4F81 };",
+          "find": "  static const int HIDST3[6] = { B7_OBJ_HIGH_PAIR_A, B7_OBJ_HIGH_PAIR_A + 1, B7_OBJ_HIGH_PAIR_C, B7_OBJ_HIGH_PAIR_C + 1, B7_OBJ_HIGH_PAIR_E, B7_OBJ_HIGH_PAIR_E + 1 };",
           "replace": "  static const int HIDST3[6] = { 0x4F00, 0x4F01, 0x4B40, 0x4F02, 0x4F80, 0x4F81 };  /* MUT */",
           "why": "C0/C79A stores class 3's FOURTH high-table byte at $4B41, not at the $4F02 a contiguous layout would suggest -- the same trap class 2's third byte ($4B40, C0/C786) already sprang once."
         },
@@ -24823,7 +24823,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "    case 0x55: { val = r[0x10000];                                            // 699A, 8-bit\n                 dst = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);",
+          "find": "    case 0x55: { val = r[B7_IMAGE(B7_STORYLINE)];                             // 699A, 8-bit\n                 dst = 0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF);",
           "replace": "    case 0x55: { val = r[0x10200 + ((script[(ip + 1) & 0xFFFF] * 2) & 0xFFFF)];   // MUT: the old reversed store\n                 dst = 0x10000;",
           "why": "the reversed store copies loc[16] (0 at entry) INTO the storyline: the f0 line reads storyline=0"
         }
@@ -25318,8 +25318,8 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "r[0x10000 + ((0x0A80 + x6) & 0xFFFF)] = r[FV_DECISION_RESULT_LINE];",
-          "replace": "r[0x10000 + ((0x0A80 + x6) & 0xFFFF)] = (uint8_t)(r[FV_DECISION_RESULT_LINE] - r[FR_DECISION_FIRST_LINE]);   /* MUT: the result is the option INDEX, not the cursor's LINE */",
+          "find": "r[B7_IMAGE((FV_OBJ_RESULT - BANK_BYTES + x6) & 0xFFFF)] = r[FV_DECISION_RESULT_LINE];",
+          "replace": "r[B7_IMAGE((FV_OBJ_RESULT - BANK_BYTES + x6) & 0xFFFF)] = (uint8_t)(r[FV_DECISION_RESULT_LINE] - r[FR_DECISION_FIRST_LINE]);   /* MUT: the result is the option INDEX, not the cursor's LINE */",
           "why": "C0/36CC writes the cursor's LINE ($66, ranging over $64..$65) as the result, and $64 = (operand2>>2)&3 is the FIRST option line -- so result = optFirst + sel. Drop the optFirst term on `C0 29 06` (optFirst = 1) and picking the SECOND option yields result 1 instead of 2; op 0x1A's `CASE result==2` at 05B3 then misses, the script falls through to the ACCEPT path, and box 0x2B opens -- Marle joins the party however you answer."
         }
       ],
@@ -32799,14 +32799,14 @@
         },
         {
           "file": "src/move.c",
-          "find": "    int pr = e8Test ? ((r[0x10000 + p + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])\n                    : ((e < 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16]);\n",
-          "replace": "    int pr = (e8Test ? r[0x10000 + p + 2] >= 0xE8 : e >= 4) ? r[0x0F80 + y16] & 0x30 : (r[0x0F80 + y16] << 4) & 0x30;   /* MUT: re-derived from $0F80 */\n",
+          "find": "    int pr = e8Test ? ((r[B7_IMAGE(p) + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])\n                    : ((e < 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16]);\n",
+          "replace": "    int pr = (e8Test ? r[B7_IMAGE(p) + 2] >= 0xE8 : e >= 4) ? r[0x0F80 + y16] & 0x30 : (r[0x0F80 + y16] << 4) & 0x30;   /* MUT: re-derived from $0F80 */\n",
           "why": "the other two PCs' 3B re-derived every frame (both halves): their arms over the console"
         },
         {
           "file": "src/move.c",
-          "find": "    int pr = e8Test ? ((r[0x10000 + p + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])\n                    : ((e < 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16]);\n",
-          "replace": "    int pr = (e8Test ? r[0x10000 + p + 2] >= 0xE8 : e >= 4) ? (r[0x0F80 + y16] << 4) & 0x30 : r[0x0F80 + y16] & 0x30;   /* MUT: $0F80's nibbles swapped */\n",
+          "find": "    int pr = e8Test ? ((r[B7_IMAGE(p) + 2] >= 0xE8) ? r[FV_OBJ_PRIO + 1 + y16] : r[FV_OBJ_PRIO + y16])\n                    : ((e < 4) ? r[FV_OBJ_PRIO + y16] : r[FV_OBJ_PRIO + 1 + y16]);\n",
+          "replace": "    int pr = (e8Test ? r[B7_IMAGE(p) + 2] >= 0xE8 : e >= 4) ? (r[0x0F80 + y16] << 4) & 0x30 : r[0x0F80 + y16] & 0x30;   /* MUT: $0F80's nibbles swapped */\n",
           "why": "$0F80 read with its nibbles swapped (the old cutscene branch): 2B -> top behind, bottom FRONT -- Crono's legs over the console, the reported picture"
         }
       ]
@@ -66609,7 +66609,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "          r[0x10000 + cur + q] = scratch[q];",
+          "find": "          r[B7_IMAGE(cur) + q] = scratch[q];",
           "replace": "          (void)scratch;   /* MUT: the sheet only measured */",
           "why": "JSL C3:0002 writes the sheet at $7F:$71; the drain's blit reads the chips from there (C0/E687)"
         }
@@ -71041,7 +71041,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "if (gBgCellOut && X + 0xC0 < 0x5000 && g_ctMapVouch[X + L * 0x40]",
+          "find": "if (gBgCellOut && X + 0xC0 < FV_MAP_CELLS_BYTES && g_ctMapVouch[X + L * 0x40]",
           "replace": "if (0 && gBgCellOut && X + 0xC0 < 0x5000 && g_ctMapVouch[X + L * 0x40]",
           "why": "no cell is vouched for: the cells come from the reconstruction"
         }
