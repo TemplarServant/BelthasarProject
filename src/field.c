@@ -397,6 +397,13 @@ void costSig(const char* what, int frame, int arg) {
   printf("costsig: %s %03X f%d clock=%02X%02X%02X%02X rng=%02X party=%08X story=%08X\n", what, arg, frame,
          w[MR_PLAY_CLOCK_MINUTE_TENS], w[MR_PLAY_CLOCK_MINUTE_UNITS], w[BR_PLAY_CLOCK_SECONDS], w[FR_PLAY_CLOCK_FRAMES], w[FR_RANDOM_CURSOR], costFnv(w + 0x2400, 0x900), costFnv(w + 0x10000, 0x400));
 }
+// The music keeps its voices under a sound effect (a mod: settings.h keepMusic, sound/keep_music.h). CT_KEEP_MUSIC=1/0 says
+// so for a headless run, which never reads the option.
+int hostKeepMusic(void) {
+  static int env = -2;
+  if (env == -2) { const char* e = getenv("CT_KEEP_MUSIC"); env = e && *e ? atoi(e) != 0 : -1; }
+  return env >= 0 ? env : g_hostInteractive && CtSettingsGet()->keepMusic;
+}
 // The PPU's sprite limits of a line (obj_limits.h): dropped by the mod "No sprite limits"; headless only by CT_NO_SPRITE_LIMITS
 // (tools/sprite_limits_check.py).
 static void hostObjLimits(void) {
@@ -2025,6 +2032,12 @@ int main(int argc, char** argv) {
     { static const char* ex; static int asked; if (!asked) { asked = 1; ex = getenv("CT_ART_EXPORT_AT"); }
       const char* to = ex ? strchr(ex, ':') : NULL; int kept = 0;
       if (to && fm->frameNo == atoi(ex)) { const int n = CtMapArtExport(to + 1, 0, 0, 255, 0, -1, &kept); printf("art-export: f%d %d written, %d kept\n", fm->frameNo, n, kept); } }
+    // CT_SETTINGS_AT=<frame>:<section>.<key>=<value>[,...] (probe): an option changed as the game runs, as the overlay does.
+    { static const char* sa; static int asked; if (!asked) { asked = 1; sa = getenv("CT_SETTINGS_AT"); }
+      for (const char* q = sa; q && *q; ) {
+        char one[320] = ""; int at = -1;
+        if (sscanf(q, "%d:%319[^,]", &at, one) == 2 && at == fm->frameNo) printf("settings: f%d %s%s\n", at, one, CtSettingsSet(one) ? "" : " NOT READ");
+        q = strchr(q, ','); if (q) q++; } }
     // CT_OVERLAY_SHOT=<out.bmp>[@frame][:tab] (probe): at that frame (default 60) draw the overlay over the picture on
     // tab 0..3, save the window as a BMP and leave -- how the overlay is checked headless (SDL_VIDEODRIVER=dummy).
     { const char* os = getenv("CT_OVERLAY_SHOT");

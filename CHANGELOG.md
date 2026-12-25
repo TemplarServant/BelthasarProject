@@ -57,10 +57,14 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   Aura Whirl): its last line was repeated, and a circle ended as a column.
 - The frames between, in a fight: a frame with something moving costs half the time to draw, for the same picture. On a fast
   screen the frame rate fell on a critical hit.
-- F1's *Sync* tab is now *SNES limits*: *Ignore the SNES's limits* turns on, at once, no loading waits (the free sync), instant
-  music loading, no sprite limits and the filled bottom lines. Each can still be set alone, and all are off by default.
 - New: *No sprite limits*. Every figure is drawn whole; the SNES drops pieces of a big enemy or of an effect when a line of the
   screen needs more than 32 sprites or 34 pieces of 8 pixels (Zombor's thigh blinks in the demo, as on the cartridge).
+- The music keeps its voices: the bass in the cathedral's rooms no longer stops when the menu's cursor moves, nor does any song
+  lose its bass, its melody or its vibrato to a sound effect. On the console an effect takes two of the song's eight voices, and
+  many effects also make the song fall behind (48 ms in 40 seconds, measured in those rooms); the mod's does not. Off by
+  default (F1, *SNES limits*: *The music keeps its voices*).
+- F1's *Sync* tab is now *SNES limits*: *Ignore the SNES's limits* turns on, at once, no loading waits (the free sync), instant
+  music loading, the music that keeps its voices, no sprite limits and the filled bottom lines. Each can still be set alone, and all are off by default.
 
 ### Without a ROM file
 - A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
