@@ -290,6 +290,36 @@ def stop_checks_on_signals():
             signal.signal(num, stop)
 
 
+SUITE_LOCK = None         # (kept open while the suite runs: the system frees the lock with the process, however it ends)
+
+
+def one_suite_per_tree(root=ROOT):
+    """Refuse to start while another suite runs in this tree: the checks of both would write the same files (their
+    captures, build/_regress_sram). The lock is the system's, on build/_regress.lock: a suite that died holds nothing."""
+    global SUITE_LOCK
+    os.makedirs(os.path.join(root, "build"), exist_ok=True)
+    f = open(os.path.join(root, "build", "_regress.lock"), "a+", encoding="utf-8", errors="replace")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(1 << 20)                  # (past the text: a locked byte cannot be read)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.seek(0)
+        print("regress: another suite is running in this tree (%s): %s" % (root, f.readline().strip()))
+        print("regress: wait for it, stop it, or use another worktree")
+        f.close()
+        sys.exit(2)
+    f.seek(0)
+    f.truncate()
+    f.write("process %d: %s\n" % (os.getpid(), " ".join(sys.argv[1:]) or "the full suite"))
+    f.flush()
+    SUITE_LOCK = f
+
+
 def run_key(check):
     """Two checks with this key run the same process: the same argv, env and env_rule."""
     return json.dumps([check["argv"], check.get("env") or {}, check.get("env_rule") or {}], sort_keys=True)
@@ -1009,6 +1039,8 @@ def main():
         sys.exit(do_summary(data))
     if args.repin_failed:
         sys.exit(do_repin_failed(data))
+    if not args.list:
+        one_suite_per_tree()
     if args.pin:
         sys.exit(do_pin(data, args.pin, args.jobs))
 
