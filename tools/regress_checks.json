@@ -650,6 +650,36 @@
       "notes": "CONTINUE A SAVED GAME, end to end, on a cart carrying a save the ROM itself made. The scan's OTHER arm ($7F0061=2) is what makes scene 0 reach its second `C8 41` (0x00CE) and the mode-0 shell actually DRAW screen $0E; '1 slot(s), cursor row 0' grades the FF/F9C4 occupancy scan plus C2/E7CF's default row ($30:7FE0). A on the row runs FF/FAA3 and the C2/8320 reboot re-enters at the LOADED $0100. ** mover(232,336) is the ORACLE's own post-load position **: the ROM's live $0283/$0285 after IT loads this same slot read 232/336, and those bytes are in NO save record -- they are derived from the arrival tile $0102/$0103 = (29,42)*8 at overworld entry. So this line grades the resume against the cartridge, not our arithmetic against itself. ⚠ The walkscript presses START at frame 90, not 40: $7E:5B99, the overlay task that reads the button, is not installed until the title sequence's 50th frame, and the ROM IGNORES the button before that (measured -- a press at boot 150 leaves $7F0060 and $0070 at zero for the next 120 frames). The 50 extra frames and the 16 of $7E:34C2's fade-out are why every later token moved with it; the SPACING between the cursor presses is unchanged, and it has to be (at 20-frame gaps the d-pad's own repeat is what the loader sees).\n\nRE-TIMED (+43) when the title's SETUP HOLD landed. $7E:5978 keeps working for 43 frames after it loads the song, with the NMI still disabled and the screen black, so the port now holds too -- which pushed every machine frame 43 later in the boot. The START press has to stay on the far side of MACHINE frame 48, which is where $7E:5B99 enters the task list (measured: `--monitor 7E0920:12 --from build/_ti/f140.state --diff` shows it appear at f48); at frame 90 it would now land at machine frame ~22 and the ROM would ignore it, which is the SECOND time this exact trap has bitten these checks. The cursor-press SPACING is unchanged.\n2026-09-25: the load list is the menu shell's screen $0E (C0/0CC7's fade, C2/8000 mode 0, P = S0 + 1), live from f236 -- the drive's presses moved 50 frames on; the fade-out line is the shell's close (C2/8320 -> C2/83CA) counted on the list. || RE-PINNED 2026-10-01 AT THE RULE FLIP (CLAUDE.md: the infinitely fast CPU, the line cuts and NMI-on work free are the default now; tools/rule_flip/attract.json): PASS as is -- passes unchanged under the switches (the triage's CONTENT flag came from pin lines that are a subset of the expect lines; every expect line is printed under the rule on the final binary). The loader screen, its cursor and the load of slot 0 into loc 1F1 are unchanged. | 2026-10-10 re-pinned on the recipe-made fixture (name_saved): the row-0 picture's hash E22C51EE -> 30ECB0BF (the slot's gold, time and party are the recipe's game); row 3, the load, the reboot and mover(232,336) unchanged. Re-validated: the cartridge booted with this battery (CT_ORACLE_SRAM, Start x3) draws the same Load screen as the port, 57344 / 57344 (python tools/boot_loader_cmp.py saves/ct_real_save.srm). | RE-PINNED 2026-10-22 (the power-on, disasm/notes/boot_loader.md sec. 10 and field_load_cost.md sec. 12): --boot and a cold --scene 433 start at the reset now -- the SPC in its boot ROM, C0/0053's driver upload on the loader clock, the cartridge's 33 black frames before loc 0, the title's opening priced (74 frames), the overlay's END in its own frame; --scene 433 numbers the power-on run from frame 91 (ATTRACT_FRAME0). UNVERIFIED HERE (its saves are not in this checkout): the Start press moves to the power-on's title (n:133 -> n:198) and every port frame after it +65 (the tools' port offsets with it); to be confirmed on a machine with the inputs. ==== MUTATION [2] RE-TARGETED 2026-11-04 (by hand, the contributor refactor): its find no longer matched the current source; the same break on the code as it is now. ==== MUTATION [1] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== MUTATION [1] FILE MOVED 2026-12-15 (tools/mutation_retarget.py): file moved: src/field.c -> src/field_main.h; its find is there verbatim, the same edit. ==== MUTATIONS [2], [3], [4], [5], [6], [7] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_load.c; the same edit. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_save.c; the same edit. ==== MUTATION(S) [8] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC."
     },
     {
+      "name": "boot-no-lead-no-animation",
+      "argv": [
+        "python",
+        "tools/no_lead_check.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/ct_real_save.srm"
+      ],
+      "expect": [
+        "no-lead: the boot, exit 0: 5 place(s) with no lead, the lead's animation on 0 frame(s)",
+        "no-lead: scene 1, exit 0: 0 place(s) with no lead, the lead's animation runs"
+      ],
+      "pin": [
+        "^no-lead: "
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "the five places of the boot that load no character run no lead's animation; scene 1 runs it",
+      "notes": "$0197 keeps its sentinel 80 where no script loads the lead, and the gate of the draw order in src/field.c reads it. This fault was boot-natural-new-game-row's, by the picture, and went blind there: since the sprites on the picture are the ROM's OAM the gate draws nothing, it keeps fieldLeadAnimFrame from writing $0F01,X.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "    if (fm->f.vm && !CtScenePlayerLoaded(fm->f.vm)) { /* $0197 == 0x80: none */ }",
+          "replace": "    if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1 && !CtScenePlayerLoaded(fm->f.vm)) { /* MUT */ }",
+          "why": "the object-count shorthand back on the gate: scene 0, the boot script, has one object, so the animation of a lead that is not there runs in it"
+        }
+      ]
+    },
+    {
       "name": "boot-natural-new-game-row",
       "argv": [
         "build/Belthasar.exe",
@@ -688,12 +718,6 @@
       "tier": "quick",
       "timeout_s": 120,
       "mutations": [
-        {
-          "file": "src/field.c",
-          "find": "    if (fm->f.vm && !CtScenePlayerLoaded(fm->f.vm)) { /* $0197 == 0x80: none */ }",
-          "replace": "    if (fm->f.vm && CtSceneActorCount(fm->f.vm) > 1 && !CtScenePlayerLoaded(fm->f.vm)) { /* MUT */ }",
-          "why": "The lead PC is drawn only when SOMETHING loads one: the ROM keeps the lead's object offset in $0197 and leaves the 0x80 'none' sentinel there otherwise. Putting the house 'CtSceneActorCount > 1' shorthand back on the gate turns it off for a one-object scene, and scene 0 -- the boot script this path reboots into -- is one of exactly three in 512 that has one. Oracle mid-window: $0197 = 80, zero on-screen OAM entries, zero non-black pixels; with the term the port draws 208 px of Crono on a map the ROM leaves empty."
-        },
         {
           "file": "src/field_menu.c",
           "find": "      fm->s7[MR_FILE_ID] = fieldSram()[0x1FE1];        // E666/E66A",
@@ -60820,7 +60844,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 844 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 845 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
