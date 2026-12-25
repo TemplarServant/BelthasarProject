@@ -74126,6 +74126,55 @@
       ]
     },
     {
+      "name": "battle-sim-hand-closes-on-the-pass-after-the-last-kill-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "5E",
+        "party=0,1",
+        "hp=1",
+        "drive=640:a,652:a,676:a",
+        "frames=1000",
+        "mon=9609:1,9613:1,95D5:1,A013:1",
+        "-v"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state",
+        "tools/battle_sim.py",
+        "tools/battle_ab.py"
+      ],
+      "expect": [
+        "sim e5E [5E Hetake]: wram same values in the same order on both sides",
+        "sim e5E [5E Hetake]: port frame - cartridge frame per change: +0 x47",
+        "sim e5E [5E Hetake]: deaths cartridge [801] port [801]",
+        "sim e5E [5E Hetake]: picture 727 frames exact at lags +0:1 +1:304 +2:422; 1 with no exact match (worst port f845: 143 px)",
+        "cartridge f805 $9609=00",
+        "port f805 $9609=00",
+        "cartridge f805 $9613=FF",
+        "port f805 $9613=FF"
+      ],
+      "pin": [
+        "^sim .*(wram|per change|deaths|picture)",
+        "f805 \\$96"
+      ],
+      "tier": "full",
+      "timeout_s": 200,
+      "note_pass": "the target hand closes on the menu pass after the last enemy's death, four frames later, not on the death",
+      "notes": "disasm/notes/battle_end_ui_teardown.md sec. 10. Crono fells the lone Hetake (1 HP) while Marle's target select is open: death f801, C1/1561's cancel at f805 on the rule's cartridge. The port closed it at f801 and never wrote $9613 before 2026-12-24. The same four frames as field-battle-end-uiteardown's f1955 / f1959, whose scene only exists as a port seed.",
+      "mutations": [
+        {
+          "file": "src/battle_command.c",
+          "find": "  if (!battleEnemyGroupHandled(s[BR_TARGET_GROUP]) || !(s[BR_TARGET_NONE_LIT] & 0x80)) return 0;\n",
+          "replace": "  return 0;   /* MUT: an empty list never cancels the select */\n",
+          "why": "C1/1564's cancel gone: the hand stays up after the last kill"
+        }
+      ]
+    },
+    {
       "name": "battle-sim-attack-confirmed-as-the-last-enemy-leaves-vs-rule-cartridge",
       "argv": [
         "python",

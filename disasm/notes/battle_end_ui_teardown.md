@@ -785,3 +785,16 @@ action. The ROM has no such branch: C1/129C-12B9 posts the latch reset, `$960D :
 Now: `battleTargetSetRevalidate` is gone; the hand is closed by the menu pass (battleEnemyTargetPass +
 battleEnemyTargetEmpty), on `battleEnemyList` (C1/2045-2076); Attack always opens the target select. The enemies whose
 scripts hold op 0A (bank CC, walked by FD/BA4A): 09 0F 3A 43 5D 5F 7E 7F 80 96 A0 DC F3 F8 FA FB.
+
+The hand after the last kill, the same staged scene on both sides (a Hetake at 1 HP, Crono's blow confirmed at f652, Marle's
+select opened at f676, no button after it; `battle_sim.py fight 5E party=0,1 hp=1 drive=640:a,652:a,676:a`):
+
+| | cartridge | port before | port now |
+|---|---|---|---|
+| the Hetake dies (`$AF02` empty) | f801 | f801 | f801 |
+| `$9609` -> 00 | f805 | f801 | f805 |
+| `$9613` -> FF | f805 | never | f805 |
+
+Four frames, those of `field-battle-end-uiteardown` (f1955 / f1959), whose own scene exists only as a port seed. The sixteen
+enemies whose scripts carry turn op 0A, each alone, at full HP and at 1 HP (32 fights, 1500 frames): the whole monitored WRAM
+the cartridge's in the same order, every change at +0.
