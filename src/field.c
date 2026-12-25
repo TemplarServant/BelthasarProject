@@ -1990,7 +1990,8 @@ int main(int argc, char** argv) {
                                                      // pipeline frame with no C0/00BF in it -> no VM tick)
     fm->optionsReq = 0;                              // F1 (or the controller's Guide): the options overlay, this pass
     g_touchOn = g_hostInteractive && CtTouchPadEnabled(g_padUsed);
-    CtTouchPadNewFrame();
+    CtTouchPadNewFrame(); CtTouchPadTest(fm->frameNo);
+    if (fm->frameNo == 0 && getenv("CT_NOTICE")) hostNotice(getenv("CT_NOTICE"));   // (harness: a notice of its own)
     fieldPollEvents(fm);   // the window's events (moved out of main() unchanged, D8)
     hostCursorUpdate(fm->pr);
     // The stick has no button event that says the controller is in use: a push of it does.
