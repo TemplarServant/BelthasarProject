@@ -99,6 +99,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   with no one in the leader's place, which 0.38.0 calls "No data", shows the others from the top line.
 
 ### Under the hood
+- Five small tables of the game (the Load screen's cursor, a new game's settings, the leader's poses on the world map, the shop's
+  comparison, New Game +'s worn pieces) are read from the data the setup makes from your ROM; the programs no longer hold them.
 - Tests: the game with no ROM file is checked on its own: every instruction of the rooms' scripts, each of the 512 locations
   as it opens, the special scenes and the reboot after Magus's fight is lost; a leg of the route that asks for something
   `ct_assets.dat` lacks now fails.

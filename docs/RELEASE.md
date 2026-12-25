@@ -88,6 +88,27 @@ On Linux the Python is the player's `python3` unless `--python DIR` names one to
 The scanner's two controls: the developer's `src/data/*.h` (tables made from the ROM) must come out NOT CLEAN, and an
 executable with 64 ROM bytes inside must be found.
 
+### Game data and program constants
+
+The game's data comes from the player's ROM (`ct_assets.dat`), never from the source, however short the table. Data is
+what the game's makers chose and the player meets: where a cursor stands, the settings a new game starts with, which pose
+a character takes, the order of a list, a script's operands. What the program needs to work on the console's memory is not
+data: an address, a size, a bit mask, the order of the bit planes.
+
+A search finer than the scanner's (0.39.0: every shared run of 16 bytes, numbers of 1 or 2 bytes kept in 2 or 4, the
+columns of a struct, against the ROM and the decompressed data) found these in the programs. They stay in the source:
+
+| ROM | Source | Why it stays |
+|---|---|---|
+| `FF/FA7B`, 40 bytes | `src/menu_save.c` `CT_SAVE_RECS` | the save's eight blocks: address, bank, size |
+| `FF/FBC1`, 14 bytes | `src/menu_save.c` `CT_PLUS_RECS` | the two blocks New Game + copies: address, bank, size |
+| `C3/09D9`, 16 bytes | `src/seq_racepic.c` `tab09D9` | the order of the bit planes |
+| `C0/FF20`, 16 bytes | `src/move.c` `kMask` | bit masks, set and clear |
+| `C2/055C`, 12 bytes | `src/world.c` `BASES` | six WRAM addresses |
+
+The scanner alone does not show such a table: in a binary it is sure to find only runs of 39 bytes or more, and it does
+not count a window with fewer than 8 distinct values. The Load screen's cursor table (`FF/B6F9`) passed that way in 0.38.0.
+
 ## The data's revision
 
 A release whose extractor changed asks every player for a new setup (the data's revision stamp,
