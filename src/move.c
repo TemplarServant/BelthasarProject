@@ -1141,23 +1141,33 @@ void CtVmTouchRedirect(uint8_t* r) {
                                                        //   pass instead of waiting out its cadence
 }
 
+// The scratch of the calls to another object, ops 0x02-0x07.
+enum {
+  TMP_CALL_TARGET       = 0x01DB,   // word: the called object's index, the high byte cleared (C0/5FBE, 6086, 6122, 61AF `STA $DB`, then `STZ $DC`)
+  TMP_CALL_TARGET_LEVEL = 0x01D9,   // the level the target runs at now (C0/5FD5, 609D, 6139, 61C1)
+  TMP_CALL_OPERAND      = 0x01DD,   // the op's second operand: the level asked for in the high nibble, the function's number in the low one (C0/5FDD, 60A6, 6142, 61CA)
+  TMP_CALL_LEVEL        = 0x01DF,   // the level asked for, compared with the target's (C0/5FE3, 60AC, 6148, 61D0)
+  TMP_CALL_SAVE_OFFSET  = 0x01E1,   // word: level * 128 + target, the place in FV_CALL_SAVE (C0/5FFF, 6050, 60C8, 6164)
+  TMP_CALL_FUNCS_OFFSET = 0x01E3,   // word: target * 16, the target's row in the script's function table (C0/6015, 6062, 60DE, 617A)
+};
+
 // C0/5FB6 op 0x02, the priority call, and C0/5FBE its body (the target index in A; op 0x05 joins there). Three bytes:
 // the target, then priority (high nibble) | function slot (low nibble); every arm exits ip+3, SEC. $7F0580 holds a
 // 128-byte row per priority level. `ct.exe --sweepop02` checks it. call_wait_latch_preempt.md.
 static int ctVmCall02(uint8_t* r, const uint8_t* script, int ip, int tgt, int* carry) {
   *carry = 1;                                          // 603C SEC on every path
   // The DP staging ($01D9-$01E4) is shared scratch, written as the ROM writes it.
-  r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;          // 5FBE STA $DB / 5FC1 STZ $DC
+  r[TMP_CALL_TARGET] = (uint8_t)tgt; r[TMP_CALL_TARGET + 1] = 0x00;   // 5FBE STA $DB / 5FC1 STZ $DC
   // 5FC3 / 5FC8 / 5FCD -- three reject gates, each `-> 6039`, before any further staging.
   if (r[FV_OBJ_CALL_BUSY + tgt] != 0 || (r[FV_OBJ_STATE + tgt] & 0x80) || (r[FV_OBJ_SCHED_PERIOD + tgt] & 0x80))
     return (ip + 3) & 0xFFFF;
   int cur  = r[FV_OBJ_LEVEL + tgt];                          // 5FD2 the target's current priority
-  r[0x01D9] = (uint8_t)cur;                            // 5FD5 STA $D9
+  r[TMP_CALL_TARGET_LEVEL] = (uint8_t)cur;             // 5FD5 STA $D9
   int op2  = script[(ip + 2) & 0xFFFF];         // 5FD9 operand 2
-  r[0x01DD] = (uint8_t)op2;                            // 5FDD STA $DD
+  r[TMP_CALL_OPERAND] = (uint8_t)op2;                  // 5FDD STA $DD
   int newp = (op2 >> 4) & 0x0F;                        // 5FDF-5FE2 LSR A x4: operand 2 is newPrio:slot,
                                                        //   high nibble and low nibble
-  r[0x01DF] = (uint8_t)newp;                           // 5FE3 STA $DF
+  r[TMP_CALL_LEVEL] = (uint8_t)newp;                   // 5FE3 STA $DF
   int slot = op2 & 0x0F;                               // 6019 / 6064 AND #000F
   // The object's script-function pointer table, $7F2001 + idx*16 + slot*2, read 16-bit. The call arm
   // (6014-6021) and the defer arm (605E-606E) compute it identically.
@@ -1165,10 +1175,10 @@ static int ctVmCall02(uint8_t* r, const uint8_t* script, int ip, int tgt, int* c
   int fn  = script[ent] | (script[(ent + 1) & 0xFFFF] << 8);
   if (newp < cur) {                                    // 5FE9 BCS not taken -> the CALL
     int e1 = (cur * 128 + tgt) & 0xFFFF;
-    r[0x01E1] = (uint8_t)e1; r[0x01E2] = (uint8_t)(e1 >> 8);        // 5FFF STA $E1 (16-bit)
+    PUT16(r, TMP_CALL_SAVE_OFFSET, e1);                             // 5FFF STA $E1 (16-bit)
     int e3 = (tgt * 16) & 0xFFFF;
-    r[0x01E3] = (uint8_t)e3; r[0x01E4] = (uint8_t)(e3 >> 8);        // 6015 STA $E3 (16-bit)
-    int sav = 0x10580 + e1;
+    PUT16(r, TMP_CALL_FUNCS_OFFSET, e3);                            // 6015 STA $E3 (16-bit)
+    int sav = FV_CALL_SAVE + e1;
     r[sav]     = r[FV_OBJ_IP + tgt];                      // 6003/6008: save the target's live IP at its
     r[sav + 1] = r[FV_OBJ_IP + 1 + tgt];                      //   current level, for op 0x00 to resume
     r[FV_OBJ_IP + tgt] = (uint8_t)fn;                     // 6027
@@ -1180,12 +1190,12 @@ static int ctVmCall02(uint8_t* r, const uint8_t* script, int ip, int tgt, int* c
     // level for op 0x00 to pick up on its way back down, only when the slot is empty (6053 LDA $7F0580,X / 6057
     // BNE ->6078 drops it otherwise). $1180, $1C00 and the mover are untouched.
     int e1 = (newp * 128 + tgt) & 0xFFFF;
-    r[0x01E1] = (uint8_t)e1; r[0x01E2] = (uint8_t)(e1 >> 8);        // 6050 STA $E1 (16-bit)
-    int park = 0x10580 + e1;
+    PUT16(r, TMP_CALL_SAVE_OFFSET, e1);                             // 6050 STA $E1 (16-bit)
+    int park = FV_CALL_SAVE + e1;
     if ((r[park] | (r[park + 1] << 8)) == 0) {
       // $E3 is staged only here, past 6057 BNE ->6078; the call arm always stages it.
       int e3 = (tgt * 16) & 0xFFFF;
-      r[0x01E3] = (uint8_t)e3; r[0x01E4] = (uint8_t)(e3 >> 8);      // 6062 STA $E3 (16-bit)
+      PUT16(r, TMP_CALL_FUNCS_OFFSET, e3);                          // 6062 STA $E3 (16-bit)
       r[park] = (uint8_t)fn; r[park + 1] = (uint8_t)(fn >> 8);      // 6074
     }
   }
@@ -1194,7 +1204,7 @@ static int ctVmCall02(uint8_t* r, const uint8_t* script, int ip, int tgt, int* c
 }
 
 int CtVmOp02(uint8_t* r, int ip, int* carry) {         // 5FB6 INY / 5FBA LDA $7F2001,X
-  return ctVmCall02(r, r + 0x12001, ip, r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)], carry);
+  return ctVmCall02(r, r + FV_SCRIPT_IMAGE + 1, ip, r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)], carry);
 }
 
 // C0/6109: op 0x04, the blocking priority call: it issues the call, then parks on its own opcode byte until the
@@ -1208,27 +1218,27 @@ static int ctVmCall04(uint8_t* r, const uint8_t* script, int idx, int ip, int tg
     // 611B INX (X = ip+1) with no INY: the operand is read without moving the IP.
     // 611C TDC / 611D XBA zeroes the accumulator's high half so the 8-bit LDA + 16-bit TAX at 6126
     // yields a clean index; $01DC is then STZ'd so the $DB pair reads as a 16-bit value at 6162.
-    r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;        // 6122 STA $DB (8-bit) / 6124 STZ $DC
+    r[TMP_CALL_TARGET] = (uint8_t)tgt; r[TMP_CALL_TARGET + 1] = 0x00;   // 6122 STA $DB (8-bit) / 6124 STZ $DC
     if (r[FV_OBJ_CALL_BUSY + tgt] != 0) {                        // 6127 -> 61A4: park, not skip
       *carry = 0; return ip; }
     if ((r[FV_OBJ_STATE + tgt] & 0x80) || (r[FV_OBJ_SCHED_PERIOD + tgt] & 0x80)) {   // 612C / 6131 -> 6114
       *carry = 1; return (ip + 3) & 0xFFFF; }
     int cur = r[FV_OBJ_LEVEL + tgt];                         // 6136 the target's current priority
-    r[0x01D9] = (uint8_t)cur;                          // 6139
+    r[TMP_CALL_TARGET_LEVEL] = (uint8_t)cur;           // 6139
     int op2 = script[(ip + 2) & 0xFFFF];        // 613E (X = ip+2, again without INY)
-    r[0x01DD] = (uint8_t)op2;                          // 6142
+    r[TMP_CALL_OPERAND] = (uint8_t)op2;                // 6142
     int newp = (op2 >> 4) & 0x0F;                      // 6144-6147 LSR A x4
-    r[0x01DF] = (uint8_t)newp;                         // 6148
+    r[TMP_CALL_LEVEL] = (uint8_t)newp;                 // 6148
     // 614A CMP $D9: requested vs current priority. 614C BEQ and 614E BCS park, so the call is issued only when
     // requested < current (a lower number is more urgent).
     if (newp >= cur) { *carry = 0; return ip; }        // -> 61A4
     int e1 = (cur * 0x80 + tgt) & 0xFFFF;              // 6152-6162: $4202*$4203 then + $DB
-    r[0x01E1] = (uint8_t)e1; r[0x01E2] = (uint8_t)(e1 >> 8);   // 6164 STA $E1 -- 16-bit
-    int sav = 0x10580 + e1;                            // 616D STA $7F0580,X -- also 16-bit
+    PUT16(r, TMP_CALL_SAVE_OFFSET, e1);                        // 6164 STA $E1 -- 16-bit
+    int sav = FV_CALL_SAVE + e1;                       // 616D STA $7F0580,X -- also 16-bit
     r[sav]     = r[FV_OBJ_IP + tgt];                      // 6168: save the target's live IP at its
     r[sav + 1] = r[FV_OBJ_IP + 1 + tgt];                      //   current level, for op 0x00 to resume
     int e3 = (tgt * 16) & 0xFFFF;                      // 6171-6179 AND #00FF / ASL A x4
-    r[0x01E3] = (uint8_t)e3; r[0x01E4] = (uint8_t)(e3 >> 8);   // 617A STA $E3 -- 16-bit
+    PUT16(r, TMP_CALL_FUNCS_OFFSET, e3);                       // 617A STA $E3 -- 16-bit
     int ent = (e3 + (op2 & 0x0F) * 2) & 0xFFFF;               // 617C-6185: + slot*2
     int fn  = script[ent] | (script[(ent + 1) & 0xFFFF] << 8);              // 6186 -- a 16-bit read
     r[FV_OBJ_IP + tgt] = (uint8_t)fn;                     // 618C STA $1180,X -- 16-bit
@@ -1240,7 +1250,7 @@ static int ctVmCall04(uint8_t* r, const uint8_t* script, int idx, int ip, int tg
     *carry = 0; return ip;                             // 61A4 TYX / CLC / RTS -- park on our own byte
   }
   // Poll, C0/61A7.
-  r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;          // 61AF / 61B1
+  r[TMP_CALL_TARGET] = (uint8_t)tgt; r[TMP_CALL_TARGET + 1] = 0x00;   // 61AF / 61B1
   // 61B4 / 61B9: the target went away. This exit (61D8) clears the latch without writing $01D9/$01DD/$01DF,
   // which the completion arm does write.
   if ((r[FV_OBJ_STATE + tgt] & 0x80) || (r[FV_OBJ_SCHED_PERIOD + tgt] & 0x80)) {
@@ -1248,11 +1258,11 @@ static int ctVmCall04(uint8_t* r, const uint8_t* script, int idx, int ip, int tg
     *carry = 1; return (ip + 3) & 0xFFFF;              // 61E0 -> ip+3, continue
   }
   int cur = r[FV_OBJ_LEVEL + tgt];                           // 61BE
-  r[0x01D9] = (uint8_t)cur;                            // 61C1
+  r[TMP_CALL_TARGET_LEVEL] = (uint8_t)cur;             // 61C1
   int op2 = script[(ip + 2) & 0xFFFF];          // 61C6
-  r[0x01DD] = (uint8_t)op2;                            // 61CA
+  r[TMP_CALL_OPERAND] = (uint8_t)op2;                  // 61CA
   int newp = (op2 >> 4) & 0x0F;                        // 61CC-61CF
-  r[0x01DF] = (uint8_t)newp;                           // 61D0
+  r[TMP_CALL_LEVEL] = (uint8_t)newp;                   // 61D0
   // 61D2 CMP $D9 again: while the target is at or above the requested urgency it is still running our call, so
   // 61D4/61D6 park. Once op 0x00 has lowered its urgency (a higher number), the call is complete.
   if (newp >= cur) { *carry = 0; return ip; }          // -> 61E6 TYX / CLC / RTS
@@ -1261,7 +1271,7 @@ static int ctVmCall04(uint8_t* r, const uint8_t* script, int idx, int ip, int tg
 }
 
 int CtVmOp04(uint8_t* r, int idx, int ip, int* carry) {   // 611E / 61AB read the target themselves
-  return ctVmCall04(r, r + 0x12001, idx, ip, r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)], carry);
+  return ctVmCall04(r, r + FV_SCRIPT_IMAGE + 1, idx, ip, r[FV_SCRIPT_IMAGE + 1 + ((ip + 1) & 0xFFFF)], carry);
 }
 
 // C0/6086: op 0x03's body: it parks while the target is unavailable (60B0/60B2 -> 6106) and continues once it has
@@ -1269,22 +1279,22 @@ int CtVmOp04(uint8_t* r, int idx, int ip, int* carry) {   // 611E / 61AB read th
 // call_wait_latch_preempt.md.
 static void ctVmCall03(uint8_t* r, const uint8_t* script, int ip, int tgt, CtHRet* hp) {
   hp->ok = 1;
-  r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;          // 6086 STA $DB / 6089 STZ $DC
+  r[TMP_CALL_TARGET] = (uint8_t)tgt; r[TMP_CALL_TARGET + 1] = 0x00;   // 6086 STA $DB / 6089 STZ $DC
   if (r[FV_OBJ_CALL_BUSY + tgt] != 0) {                          // 608B -> 6106 park
     hp->ip = ip; hp->carry = 0; return; }
   if ((r[FV_OBJ_STATE + tgt] & 0x80) || (r[FV_OBJ_SCHED_PERIOD + tgt] & 0x80)) {   // 6090 / 6095 -> 6100 skip
     hp->ip = (ip + 3) & 0xFFFF; hp->carry = 1; return; }
-  int cur = r[FV_OBJ_LEVEL + tgt];  r[0x01D9] = (uint8_t)cur;         // 609A / 609D
+  int cur = r[FV_OBJ_LEVEL + tgt];  r[TMP_CALL_TARGET_LEVEL] = (uint8_t)cur;   // 609A / 609D
   int op2 = script[(ip + 2) & 0xFFFF];                   // 60A2 (609F TYX/INX/INX)
-  r[0x01DD] = (uint8_t)op2;                                     // 60A6
-  int newp = (op2 >> 4) & 0x0F;  r[0x01DF] = (uint8_t)newp;     // 60A8-60AC
+  r[TMP_CALL_OPERAND] = (uint8_t)op2;                           // 60A6
+  int newp = (op2 >> 4) & 0x0F;  r[TMP_CALL_LEVEL] = (uint8_t)newp;   // 60A8-60AC
   if (newp >= cur) { hp->ip = ip; hp->carry = 0; return; }      // 60B0 BEQ / 60B2 BCS -> 6106
   int e1 = (cur * 0x80 + tgt) & 0xFFFF;                         // 60B4-60C6
-  r[0x01E1] = (uint8_t)e1; r[0x01E2] = (uint8_t)(e1 >> 8);      // 60C8 STA $E1 (16-bit)
-  int sav = 0x10580 + e1;
+  PUT16(r, TMP_CALL_SAVE_OFFSET, e1);                           // 60C8 STA $E1 (16-bit)
+  int sav = FV_CALL_SAVE + e1;
   r[sav] = r[FV_OBJ_IP + tgt]; r[sav + 1] = r[FV_OBJ_IP + 1 + tgt];       // 60CC / 60D1
   int e3 = (tgt * 16) & 0xFFFF;                                 // 60D5-60DD
-  r[0x01E3] = (uint8_t)e3; r[0x01E4] = (uint8_t)(e3 >> 8);      // 60DE STA $E3 (16-bit)
+  PUT16(r, TMP_CALL_FUNCS_OFFSET, e3);                          // 60DE STA $E3 (16-bit)
   int ent = (e3 + (op2 & 0x0F) * 2) & 0xFFFF;                    // 60E0-60E9
   int fn = script[ent] | (script[(ent + 1) & 0xFFFF] << 8);                          // 60EA (16-bit)
   r[FV_OBJ_IP + tgt] = (uint8_t)fn; r[FV_OBJ_IP + 1 + tgt] = (uint8_t)(fn >> 8);   // 60F0

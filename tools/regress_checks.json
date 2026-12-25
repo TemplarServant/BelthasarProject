@@ -14649,7 +14649,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  r[0x01DB] = (uint8_t)tgt; r[0x01DC] = 0x00;          // 5FBE STA $DB / 5FC1 STZ $DC",
+          "find": "  r[TMP_CALL_TARGET] = (uint8_t)tgt; r[TMP_CALL_TARGET + 1] = 0x00;   // 5FBE STA $DB / 5FC1 STZ $DC",
           "replace": "  r[0x01DB] = (uint8_t)tgt; (void)0;          // 5FBE STA $DB / 5FC1 STZ $DC",
           "why": "5FC1's `STZ $DC`. The routine's scratch is SHARED direct page, not private locals -- this whole staging block was missing until op 0x05 reached the same body and --sweepops reported `$001DB C=5A RO=02` on its first case."
         },
