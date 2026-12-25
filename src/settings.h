@@ -61,6 +61,8 @@ typedef struct CtSettings {
   // sound
   int volume;                   // 0..100, the host's output gain
   int mute;
+  int keepMusic;                // a mod: sound effects no longer take two of the song's eight voices (sound/keep_music.h);
+                                //   off = the SNES's: the bass, or whatever plays there, falls silent under an effect
   // controls
   int keys[CT_BTN_COUNT][CT_BIND_KEYS];   // SDL_Scancode per button
   int pad[CT_BTN_COUNT];                  // SDL_GameControllerButton per button (-1 = none)

@@ -419,7 +419,29 @@ own time.
   exchange, the title's 37 + 6) and the machine takes their time between two frames (`CtAudioSetInstant`: not owed to the
   next frames, its output -- the old song's release -- not played), so the new song starts with the scene. Off by default
   and always headless: the vanilla game byte-identical.
-- **Pinned**: `snddrv-lockstep-attract`, `snddrv-lockstep-fuzz` (with the save test), `snddrv-songs-direct`,
+- **The mod "the music keeps its voices"** (2026-12-25; `music_keeps_voices` in ct_settings.ini, `src/sound/keep_music.c`).
+  On the console commands 18 / 19 (`$0D45` / `$0D51`) key off voices 7-6 / 5-4 and own them until the effect ends, and while
+  any effect plays (`$86` nonzero, `$0312`) the music has no vibrato and no tremolo. The case the owner heard: the cathedral's
+  inner rooms (song `$3C`), whose bass is voice 7 (instrument `$25`, ~70 Hz) and the menu cursor's sound (18, id 00) on 7-6;
+  with the cursor moving, the 40-110 Hz band falls from 864 to 535 (the mod: 864). The nave's song (`$10`) plays on voices
+  0-5 only, its bass on 5: the cursor takes nothing from it.
+  - A second machine plays the song: the CPU's stores but the two commands. From the first one only the voices an effect
+    keyed are taken, sample by sample, with an echo of their own (its registers, a separate ring and FIR history); the
+    output is the clamped sum. Who a voice's sound belongs to changes when the S-DSP takes the key-on, so releases stay whole.
+  - The first machine is untouched and the only one the game reads: its samples, the ports, every frame are the same.
+  - The two do not run cycle for cycle (an effect's work delays the first one's answers), so a store reaches the song's
+    machine at its own cycle but never before that machine has answered the store before; without that, an upload is lost.
+  - A tick that outlasts timer 0's period is counted once: on the console heavy effects slow the song itself (48 ms in 40 s
+    of an effect every 6 frames, song `$3C`; 5 to 12 ms on `$10` and `$15`). The mod's song does not lose them, so it runs ahead
+    of the marker the game reads by that much.
+  - Turned on in a song, the second machine is a copy of the first at that instruction, the effects taken out at the next
+    `$0299`. A savestate with the mod on carries its part after the machine's; with the mod off the file is the one it was.
+  - Cost: 0.14 ms a frame of sound off, 0.30 on (the cloud container). Off, one pointer test.
+  - Proofs: `ct.exe --keepmusic` (src/sound/keep_check.c): the song under effects = the song with none; 366 starts alone and
+    the effects over songs `$3C`, `$10`, `$15`, `$24` = the console's with the song at volume 0. Over `$03` one sample in 1,800
+    frames differs, with its echo: when an effect ends the driver writes the song's volume to its voice a sample before the
+    next note is keyed (voice 6 volume 13 against 00, the same cycle), and the mod, as the console, plays that sample at it.
+- **Pinned**: `keep-music-*` (the mod); `snddrv-lockstep-attract`, `snddrv-lockstep-fuzz` (with the save test), `snddrv-songs-direct`,
   `snd-machine-pcm-attract` (quick) and `snd-machine-pcm-quick` (full), `snd-assets-data-identical` (958 items: the cost
   table and block 0's data), `snd-assets-container-equals-rom`; mutations of the walker's cost, a loop's mark, the timer
   prescaler, the reset's cycles, the S-DSP's catch-up, the savestate's timers and the driver's logic each fail them.

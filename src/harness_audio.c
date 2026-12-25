@@ -382,6 +382,14 @@ int runSndDrvSongs(int argc, char** argv) {
   return CtSndSongs(rom, rl, (uint8_t)strtol(argv[2], NULL, 16), argc - 3, argv + 3);
 }
 
+// --keepmusic song|effects|cost ... (with CT_AUDIO_SPC=machine): the mod "the music keeps its voices" against the console's
+// machine without it, sample for sample (src/sound/keep_check.c).
+int runKeepMusic(int argc, char** argv) {
+  extern int CtKeepMusicCheck(const uint8_t* rom, long romLen, int argc, char** argv);
+  long rl = 0; const uint8_t* rom = CtRomImage(&rl);
+  return CtKeepMusicCheck(rom, rl, argc - 2, argv + 2);
+}
+
 // --sndassets <ct_assets.dat>: every datum the sound loader takes, from the ROM and from the container's CT_ASSET_SND_*
 // entries side by side (src/audio.c CtAudioDataCompare) -- `snd-data: N items identical`, or the first difference.
 int runSndAssets(int argc, char** argv, int i) {

@@ -37,6 +37,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   in its place. The game data gains a table: the setup opens by itself.
 
 ### Mods
+- The music keeps its voices: a sound effect no longer silences part of the song. On the console it takes two of the song's
+  eight voices, so the bass of the cathedral's rooms stops when the menu's cursor moves, and the vibrato stops with it. Off
+  by default; for now `music_keeps_voices=1` under `[sound]` in ct_settings.ini.
 - Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
 - Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
   `--art-export-map` does.

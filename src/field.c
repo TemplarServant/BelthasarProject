@@ -395,6 +395,13 @@ void costSig(const char* what, int frame, int arg) {
   printf("costsig: %s %03X f%d clock=%02X%02X%02X%02X rng=%02X party=%08X story=%08X\n", what, arg, frame,
          w[MR_PLAY_CLOCK_MINUTE_TENS], w[MR_PLAY_CLOCK_MINUTE_UNITS], w[BR_PLAY_CLOCK_SECONDS], w[FR_PLAY_CLOCK_FRAMES], w[FR_RANDOM_CURSOR], costFnv(w + 0x2400, 0x900), costFnv(w + 0x10000, 0x400));
 }
+// The music keeps its voices under a sound effect (a mod: settings.h keepMusic, sound/keep_music.h). CT_KEEP_MUSIC=1/0 says
+// so for a headless run, which never reads the option.
+int hostKeepMusic(void) {
+  static int env = -2;
+  if (env == -2) { const char* e = getenv("CT_KEEP_MUSIC"); env = e && *e ? atoi(e) != 0 : -1; }
+  return env >= 0 ? env : g_hostInteractive && CtSettingsGet()->keepMusic;
+}
 // Instant sound uploads (a mod: settings.h instantUploads; the free mode implies it): a song or sound-set upload costs
 // no frames. The sound machine takes the upload's time between two frames (src/audio.c CtAudioSetInstant), so the new
 // song starts with the scene. Off (the default, and always headless): the SNES's timing.

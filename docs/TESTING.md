@@ -1318,6 +1318,15 @@ figure is how far apart the two sound processors were at the store, in frames; t
 opening's, by design. FF 2E from Leene's Square: song 7 is posted 1,800 frames after the script clears `$0384`. About three
 minutes. Re-pin a port frame that moves with a stage's opening; never a missing command.
 
+### keep-music-song-exact / keep-music-effects-over-song / keep-music-song-changes / keep-music-church-cursor
+
+The mod "the music keeps its voices" (`music_keeps_voices`, src/sound/keep_music.c), off everywhere else in the suite. The
+first two compare samples: the song under effects against the song with none, and the effects against the console playing
+the same song at volume 0. The third turns the mod on in the middle of an effect and goes through song changes, fades and
+pauses: the same notes in order. The fourth is the game (`tools/keep_music_cmp.py`, the recipe `party3_field`): the menu's
+cursor in the cathedral. The zeros and "identical" are the verdict and never move; the counts move only with the generator
+(src/sound/keep_check.c) or the script.
+
 ### options-widescreen-ff2d-names-and-the-end-stand-once
 
 A mod's check: FF 2D's last screen in 16:9 has black sides and the 256 picture in the middle (`tools/widescreen_check.py

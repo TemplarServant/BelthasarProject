@@ -50,6 +50,7 @@ void CtSettingsDefaults(CtSettings* s) {
   s->touchOpacity = 45; s->touchScale = 100;
   s->sync = CT_SYNC_FRAME_PERFECT;
   s->instantUploads = 0;
+  s->keepMusic = 0;
 }
 
 CtSettings* CtSettingsGet(void) {
@@ -104,6 +105,7 @@ static void setKey(CtSettings* s, const char* sec, const char* key, const char* 
   } else if (!strcmp(sec, "sound")) {
     if (!strcmp(key, "volume")) s->volume = clampi(iv, 0, 100);
     else if (!strcmp(key, "mute")) s->mute = iv != 0;
+    else if (!strcmp(key, "music_keeps_voices")) s->keepMusic = iv != 0;
   } else if (!strcmp(sec, "controls")) {
     if (!strcmp(key, "pad_stick")) { s->padStick = iv != 0; return; }
     for (int b = 0; b < CT_BTN_COUNT; b++) {
@@ -157,7 +159,7 @@ int CtSettingsSave(void) {
           s->widescreen == CT_WIDE_16_9 ? "16:9" : s->widescreen == CT_WIDE_16_10 ? "16:10" : s->widescreen == CT_WIDE_21_9 ? "21:9" : s->widescreen == CT_WIDE_DISPLAY ? "display" : "off",
           s->wideSteamMargins, s->tallEdgeBlack ? "black" : "sides", s->fillBottomLines, s->sceneAdjust, s->renderScale, s->interpolate, s->artPack, s->vsync, s->displaySync,
           s->renderDriver);
-  fprintf(f, "[sound]\nvolume=%d\nmute=%d\n\n", s->volume, s->mute);
+  fprintf(f, "[sound]\nvolume=%d\nmute=%d\nmusic_keeps_voices=%d\n\n", s->volume, s->mute, s->keepMusic);
   fprintf(f, "[controls]\npad_stick=%d\n", s->padStick);
   for (int b = 0; b < CT_BTN_COUNT; b++) {
     fprintf(f, "key_%s=%s\n", BTN_KEY[b], s->keys[b][0] ? SDL_GetScancodeName((SDL_Scancode)s->keys[b][0]) : "");

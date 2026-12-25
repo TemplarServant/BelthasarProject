@@ -52,6 +52,7 @@ set(CT_SRC_HOST src/settings.c src/present.c src/present_vk.c src/motion.c src/f
                 src/scene_art.c)
 # The sound machine in C (src/audio.c; disasm/notes/audio_spc_driver.md).
 set(CT_SRC_SOUND src/audio.c src/sound/driver.c src/sound/lockstep.c src/sound/machine.c src/sound/coro.c
+                 src/sound/keep_music.c
                  src/sound/timing.c src/sound/timing_build.c src/sound/mixer.c src/sound/mixer_dsp.c)
 # The rule's CPU infra, the ROM reader and checks, the oracle-state loader.
 set(CT_SRC_ROM src/ct_cpu_infra.c src/rom_verify.c src/rom_census.c src/romview.c src/ct_lake_state.c)
@@ -154,8 +155,8 @@ add_executable(ct
   src/world.c src/world_epoch.c src/world_dactyl.c src/world_map.c src/world_vehicle.c src/vwf.c
   src/wipe.c     # the window wipe C3/01E4 + C3/02DD and the overworld's window object, native (ct_vm.c; --wipeaudit)
   src/audio.c
-  src/sound/driver.c src/sound/machine.c src/sound/coro.c src/sound/timing.c src/sound/timing_build.c   # the sound machine in C (CT_AUDIO_SPC)
-  src/sound/lockstep.c src/sound/fuzz.c   # ... against the vendored SPC700, instruction by instruction (CT_AUDIO_SPC=lockstep)
+  src/sound/driver.c src/sound/machine.c src/sound/keep_music.c src/sound/coro.c src/sound/timing.c src/sound/timing_build.c   # the sound machine in C (CT_AUDIO_SPC)
+  src/sound/lockstep.c src/sound/fuzz.c src/sound/keep_check.c   # ... against the vendored SPC700, instruction by instruction (CT_AUDIO_SPC=lockstep)
   src/sound/mixer.c src/sound/mixer_dsp.c src/sound/mixer_replay.c   # --mixreplay: the native mixer against the vendored S-DSP
   src/field_cost.c   # ct_vm.c: the load's object pass, priced op by op (ct_vm_op_cycles)
   src/menu.c src/menu_shop.c src/menu_load.c src/menu_save.c src/menu_config.c src/menu_tech.c src/menu_form.c src/menu_equip.c src/menu_cost.c src/menu_pic.c src/menu_equip_pic.c src/menu_tech_pic.c src/menu_form_pic.c src/menu_config_pic.c src/menu_save_pic.c src/menu_shop_pic.c   # --shadow: the inventory routines C2/8791 / C2/87D5 (ct_shadow.c)
