@@ -9,6 +9,7 @@ int runSongLoad(const char* romPath, const char* songSpec, const char* statePath
 int runMixReplay(int argc, char** argv);
 int runMixFuzz(int argc, char** argv);
 int runSndDrvFuzz(int argc, char** argv);
+int runKeepMusic(int argc, char** argv);
 int runSndDrvSongs(int argc, char** argv);
 int runSndAssets(int argc, char** argv, int i);
 int runSndTiming(int argc, char** argv, int i);

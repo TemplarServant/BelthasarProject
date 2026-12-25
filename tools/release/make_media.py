@@ -5,7 +5,8 @@ r"""Make the README's screenshots and clip (docs/media/) from the port running t
 
 Every picture is the C engine's own output (build/Belthasar.exe --boot, headless), never the oracle's: three runs of
 the cold start through the attract demo, one with every option at its default (CT_SHOTS) and two with every graphics
-mod on (WIDE_INI: the widescreen at 16:9, the Steam margins, the scene adjustments, the bottom lines filled;
+mod on (WIDE_INI: the widescreen at 16:9, the Steam margins, the scene adjustments, the bottom lines filled, no
+sprite limits;
 CT_WIDESHOTS: first the stills, then every frame of the clip). The Steam margins need ct_wide.dat in the repository's
 root (tools/setup.py makes it from the owner's Steam copy); without it the margins stay off and the sides show the room
 alone. Two more runs draw one scene at 4x, without and with an art pack (tools/release/example_pack.py). The frames picked are listed in SHOTS and CLIP; each is scaled 2x with nearest-neighbour. The clip (the Zombor
@@ -40,7 +41,7 @@ PACK_AT, PACK_BOX = 4680, (656, 260, 906, 520)   # the art pack's scene: its fra
 OVERLAY_SIZE = '1194x1000'                       # tall enough for the Video tab's rows
 OVERLAY = 9910                                  # the F1 overlay's Video tab over the widescreen picture; ends the run
 # The frames-between and internal-resolution mods change no still (CT_WIDESHOTS takes the engine's own 1x frame).
-WIDE_INI = '[video]\nwidescreen=16:9\nsteam_margins=1\nscene_adjustments=1\nfill_bottom_lines=1\nvsync=0\n'
+WIDE_INI = '[video]\nwidescreen=16:9\nsteam_margins=1\nscene_adjustments=1\nfill_bottom_lines=1\nno_sprite_limits=1\nvsync=0\n'
 
 
 def load_raw(path):

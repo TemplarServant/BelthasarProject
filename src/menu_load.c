@@ -151,6 +151,7 @@ int CtMenuLoaderErase(unsigned char* sram, long sramLen, int slot) {
 void CtMenuLoaderFill(const CtMenuHost* h, int cursor, int ask, const CtMenuLoaderPlus* p, CtFrameSaveMenu* f) {
   memset(f, 0, sizeof *f);
   if (cursor < 0) cursor = 0; else if (cursor > 3) cursor = 3;
+  if (p && p->heldRow) cursor = p->heldRow - 1;        // C2/E638, C2/E6B4: A leaves before C2/E743, and C2/8320 ends the hand's task
   const int hand = cursor;
   if (p && p->leftRow) cursor = p->leftRow - 1;        // C2/E6E7-E702: the hand moves, the bar and the party wait for C2/E743
   f->cursor = cursor;
@@ -162,7 +163,7 @@ void CtMenuLoaderFill(const CtMenuHost* h, int cursor, int ask, const CtMenuLoad
   // ...and its era line is what C2/D36C has drawn so far, not the slot's own (CtMenuLoaderEraStep).
   if (f->sum.on) snprintf(f->sum.era, sizeof f->sum.era, "%s",
                           h->mem && h->mem[MR_ERA_WIDTH] ? ctLoaderEra[h->mem[MR_DESC_DRAWN_ID] & 7] : "");
-  f->sum.ask = !p ? 0 : p->ask ? 1 : p->leftRow ? 2 : 0;                         // C2/E841: $0D84 = 1, the party's window alone is drawn (C2/D399)
+  f->sum.ask = !p ? 0 : p->ask ? (p->leftRow ? 3 : 1) : p->leftRow ? 2 : 0;      // C2/E841: $0D84 = 1, the party's window alone is drawn (C2/D399)
   f->plus = p && p->shown;
   // The hand, from the node table: OAM (8, 53/85/117/21). An OBJ renders one line below its OAM Y
   // (ct-field-sprite-pos), so the top left is OAM_Y + 1.

@@ -20,7 +20,7 @@ extern int g_placardEra, g_placardX, g_placardW, g_placardPx;
 extern uint8_t g_wipeNext[0x20000];
 uint8_t* fieldSram(void);
 void fieldSramStore(void);
-void fieldSaveRepair(uint8_t* wram);    // a slot was just unpacked there: what an earlier version lost, put back (save_repair.h)
+void fieldSaveRepair(int slot, uint8_t* wram);    // `slot` was just unpacked there: what an earlier version lost, put back (save_repair.h)
 void fieldSramSink(int off, int v);     // g_ctSramSink: op FF 9F's store
 void fieldFree(Field* f);
 void titleSoundMail(void* ctx, int off, uint8_t v);

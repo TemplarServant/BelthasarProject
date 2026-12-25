@@ -197,6 +197,7 @@ void fieldAudioFrame(FieldMain* fm, Field* fq) {
       static int ruleSeededFirst = 1;
       if (fm->ruleSeeded && ruleSeededFirst) { ruleSeededFirst = 0; continue; }
       CtAudioSetInstant(fm->audio, hostSoundInstant());   // (the mod: the next frames' uploads cost none)
+      CtAudioSetKeepMusic(fm->audio, hostKeepMusic());    // (the mod: an effect leaves the song its voices)
       CtAudioFrame(fm->audio);
       if (fm->audioDev && fm->audioBuf) {
         // The level gate, from the vendored LakeSnes reference (_vendor_LakeSnes/main.c:323

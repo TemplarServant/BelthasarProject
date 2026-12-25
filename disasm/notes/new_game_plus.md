@@ -41,6 +41,10 @@ The question, C2/E6AE:
 * Its first frame walks the cursor off row 3 (C2/E743) to the first save, and sounds.
 * Up / Down go over the saves alone.
 * A: `$79` and `$0414` = the row, `JSL FF/FAED`, then the list's own exit C2/E694 (F3, `$29AD`, C2/8320).
+* A with Up on the first save, or with Down on the third: `$54` = 3 and `C2/E6CC` sends it to E683, a plain new game's end
+  (`$7F01CF` = 0; E65D's wipe is done). A with a direction in general: `boot_loader.md` sec. 5. MEASURED.
+* Opened by A with a direction from a save's row, the question's first frame has its text over that save's summary (C2/E841 writes
+  BG3's rows, C2/E743 clears the rest on the next frame), the bar still on the save and the hand on "New Game +". MEASURED.
 * B: sound 0, back to substate 1, `$0D4C` = FF, `$54` = 3, the text's rows cleared, `$0D84` = 0. The hand is on
   "New Game +" still. The wipe stays done; a save picked next loads over it.
 
@@ -66,6 +70,8 @@ On top of C2/956E's new game:
    it is there (C2/87D5).
 5. Leaves 06 and 07: HP and MP full.
 6. Bag slots 00..F1 whose item has bit 4 of `$7700,id` are emptied: 10 3D 42 50 51 52 54 79 7A 8B 90 AA B3 B5 D4-DC DE-E3.
+   Ids F2-FF have no entry (C2/98E8 ends `$7700` at F1) and stay: only a slot no save was ever in holds them. MEASURED with a slot
+   of FF; the port read a record past the table there and emptied the bag.
 7. `$7F01CF` = 10, the New Game + mark.
 
 | passes | does not |
