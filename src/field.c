@@ -1778,6 +1778,7 @@ int main(int argc, char** argv) {
   CtCrashInstall();                               // the player's crash report (ct_crash.txt): host only
   s_stopReserve = malloc(STOP_RESERVE); if (s_stopReserve) memset(s_stopReserve, 1, STOP_RESERVE);
   CtNeedOnFail(fieldNoMemory);
+  CtMapVerifyStart();
   { const int art = fieldModeArt(argc, argv); if (art >= 0) return art; }   // (an art pack's files: they need no tables)
 #ifdef CT_DATAFREE
   // A data-free build holds the generated tables as zeroed storage: fill them from the pack made from the player's
