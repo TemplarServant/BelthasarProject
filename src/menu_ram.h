@@ -8,6 +8,8 @@
 
 enum {
   MR_PLUS_CHARACTER           = 0x0000,   // New Game +'s counter of characters, 6 down to 0 (FF/FB4B `STA $00`, FF/FB8C `DEC $00`); its high byte keeps the last copy's address (FF/FB21)
+  MR_PAD_MAP                  = 0x0408,   // [row] the custom button map, nine pad-mask bytes (C2/95BB: the defaults from C2:FCA9)
+  MR_CONFIG                   = 0x2990,   // Config's block, 32 bytes (C2/95BB: the first twelve from C2:FCA6)
   MR_PLUS_PIECE               = 0x0004,   // New Game +'s counter of worn pieces (FF/FB62 `STA $04`, a word; FF/FB88 `DEC $04`, a byte)
   MR_PLUS_SHEET_PTR           = 0x0016,   // New Game +'s long pointer into the first sheets, CC:0000 + $50 a character (FF/FB59-FB6B)
   MR_ERA_WIDTH                = 0x0026,   // the save summary's era line: the width in pixels of the name drawn last (C2/D3E2 `LDA $0234 / STA $26`), 0 = none, no cells (C2/D3E7); the other screens keep their own scratch in the byte

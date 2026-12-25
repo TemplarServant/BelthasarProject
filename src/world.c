@@ -1029,8 +1029,8 @@ int CtWorldAnimDescPiece(int desc, int piece, int* dx, int* dy, int* name, int* 
 // interactive lead path: C2/3549 (init), 35D7 (idle: stand), 35CD (the fidget), 3694 (a press: walk), 36DF (blocked:
 // stand). Stand id = C2:39AA[facing], walk id = C2:397F[facing*2 + (+26 & 1)], both +$0C for Magus ($7E2980 = 6).
 // disasm/notes/ow_player_sprite.md.
-static const uint8_t kLeadStandId[4] = { 0x03, 0x00, 0x06, 0x09 };                        // C2:39AA
-const uint8_t kLeadWalkId[8]  = { 0x04, 0x05, 0x01, 0x02, 0x07, 0x08, 0x0A, 0x0B };  // C2:397F
+static unsigned leadStandId(unsigned facing) { return owRB(0x0239AA + (facing & 3)); }               // C2:39AA
+unsigned leadWalkId(unsigned at) { return owRB(0x02397F + (at & 7)); }                           // C2:397F, facing * 2 + the step
 void leadInstall(uint8_t* B, unsigned id) {                     // C2/1CDA
   obPutW(B + OWOBJ_ANIM, CtWorldAnimPtrForId(id));                     // 1CE1 LDA $C3E000,X / STA $000B,X
   B[OWOBJ_ANIMBK] = 0xC3;                                              // 1CEB LDA #C3 / STA $000D,X
@@ -1064,18 +1064,18 @@ void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked, i
     if (dir < 0) {                                                     // C2/35B3, no button at all
       B[0x28] &= 0x7F;                                                 // 35B5-35BA
       uint8_t c = (uint8_t)(ram[WR_IDLE_COUNTER] + 1); ram[WR_IDLE_COUNTER] = c;         // 35BD INC $02B1
-      if (c < 0xF0) leadInstall(B, kLeadStandId[B[0x28] & 3] + magus); // 35C3 BCC ->35D7: the stand, every idle frame
+      if (c < 0xF0) leadInstall(B, leadStandId(B[0x28]) + magus); // 35C3 BCC ->35D7: the stand, every idle frame
       else { if (c != 0xFF) leadInstall(B, 0xA2); ram[WR_IDLE_COUNTER] = 0xFE; } // 35C7-35D5: the fidget once, then park at $FE
     } else {
       int cur = B[0x28];
       if (!((cur & 0x7F) == dir && (cur & 0x80))) {                    // 362A CMP #dir / BNE / 362E BMI ->3697
         B[0x28] = (uint8_t)(0x80 | dir);                               // 368B STA $0028,X
-        leadInstall(B, kLeadWalkId[dir * 2 + (B[0x26] & 1)] + magus);  // 3694 JSR C2/3953
+        leadInstall(B, leadWalkId(dir * 2 + (B[0x26] & 1)) + magus);  // 3694 JSR C2/3953
       }
       ram[WR_IDLE_COUNTER] = 0;                                                 // 3697 STZ $02B1
       if (blocked) {                                                   // C2/36B6 (C2/39C3 returned carry set:
         B[0x28] &= 0x7F;                                               //  the step was refused -- no STZ $1BF7)
-        leadInstall(B, kLeadStandId[B[0x28] & 3] + magus);             // 36DF JSR C2/3987
+        leadInstall(B, leadStandId(B[0x28]) + magus);             // 36DF JSR C2/3987
       } else {
         // 36B4 BCC ->36E7: only an issued step zeroes $1BF7, the counter the placard script ramps (op 0x11,
         // C2/12A1) and shows itself at $78. A refused press does not reset it, so walking into a cliff still
@@ -1107,7 +1107,7 @@ void leadInit(uint8_t* ram, uint8_t* B) {
       obPutW(ram + 0x1B5B + i * 2, obW(B + OWOBJ_XPOS));
       obPutW(ram + 0x1B7B + i * 2, obW(B + OWOBJ_YPOS));
     }
-    leadInstall(B, kLeadStandId[B[0x28] & 3] + magus);                 // 3549 JSR C2/3987
+    leadInstall(B, leadStandId(B[0x28]) + magus);                 // 3549 JSR C2/3987
   }
   // 3550-3564: the four properties about its cell (C2/39D5 into +22..+25) and C2/39AE -- both of the top pair carry bit 2 (an
   // entrance or an event's cell) -- `TSB $0282 #03`: the scanner (class $3264) looks at the cell it arrived on.
@@ -1143,14 +1143,14 @@ void CtWorldLeadArrive(uint8_t* ram) {
 void folStand(uint8_t* ram, uint8_t* B) {                       // C2/416C -> C2/3987
   B[0x28] &= 0x7F;                                                     // 416E LDA $0028,X / AND #7F / STA
   int mg = (ram[BR_PARTY_CHAR_ID + B[0x24]] == 6) ? 0x0C : 0;                    // 4177 LDA $7E2980,X / STA $00 (3998 CMP #06)
-  leadInstall(B, kLeadStandId[B[0x28] & 3] + mg);                      // 3992 LDA $C239AA,X ... JMP C2/1CDA
+  leadInstall(B, leadStandId(B[0x28]) + mg);                      // 3992 LDA $C239AA,X ... JMP C2/1CDA
 }
 void folWalkArm(uint8_t* ram, uint8_t* B) {                     // C2/4184
   ram[WR_IDLE_COUNTER + B[0x24]] = 0;                                           // 418B STZ $02B1,X (X = the slot)
   if ((B[0x28] & 0x7F) == B[0x27] && (B[0x28] & 0x80)) return;         // 418F-419C: same way, already walking
   B[0x28] |= 0x80;                                                     // 41A1 ORA #80
   int mg = (ram[BR_PARTY_CHAR_ID + B[0x24]] == 6) ? 0x0C : 0;
-  leadInstall(B, kLeadWalkId[((B[0x28] << 1) & 0xFF) + (B[0x26] & 1)] + mg);   // 41B1 JSR C2/3953 (3958 ASL A)
+  leadInstall(B, leadWalkId(((B[0x28] << 1) & 0xFF) + (B[0x26] & 1)) + mg);   // 41B1 JSR C2/3953 (3958 ASL A)
 }
 void folFaceFromVel(uint8_t* B) {                               // C2/40E4
   B[0x27] = B[0x28] & 0x7F;                                            // 40E6-40EB: the old facing
