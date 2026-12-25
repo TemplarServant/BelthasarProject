@@ -155,6 +155,7 @@ typedef struct MainArgs {
   int doSweepMoveClass;
   int doSweepDeadFlag;
   int doSweepDeadFlagPc;
+  int doSweepFxTri;
   int doSweepMulDiv;
   int doSweepHitRoll;
   int doSweepStatFetch;
