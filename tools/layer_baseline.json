@@ -257,7 +257,7 @@
   "ct_vm_objload.c": 1,
   "ct_vm_priv.h": 4,
   "ct_vm_window.c": 6,
-  "ct_vm_wram.c": 28,
+  "ct_vm_wram.c": 5,
   "field.c": 37,
   "field_audioloop.c": 1,
   "field_battle.c": 2,

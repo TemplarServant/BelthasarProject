@@ -44914,8 +44914,8 @@
         },
         {
           "file": "src/ct_vm_wram.c",
-          "find": "static uint32_t doorCell(int x) { return 0x7E3000u + (uint32_t)(x & 0xFFFF); }",
-          "replace": "static uint32_t doorCell(int x) { return 0x7E3000u + (uint32_t)(x & 0x7FFF); }   // MUT: no bank-$7F wrap",
+          "find": "static uint32_t doorCell(int x) { return WRAM_AT(FR_MAP_BG1_CELLS) + (uint32_t)(x & 0xFFFF); }",
+          "replace": "static uint32_t doorCell(int x) { return WRAM_AT(FR_MAP_BG1_CELLS) + (uint32_t)(x & 0x7FFF); }   // MUT: no bank-$7F wrap",
           "why": "`STA $7E3000,X` with a 16-bit X: a block reaching above row 0 wraps X to $FFxx and lands at $7F:2Fxx; masked to 15 bits it lands in $7E instead."
         }
       ],
@@ -44982,7 +44982,7 @@
         },
         {
           "file": "src/ct_vm_wram.c",
-          "find": "  for (int k = 0; k < 0x20; k++) m->hi[0x1CC8 - 0x0400 + k] = 0x80;",
+          "find": "  for (int k = 0; k < 0x20; k++) m->hi[B7_OPENED_DOORS - 0x0400 + k] = 0x80;",
           "replace": "  (void)0;   // MUT: no C0/28AA",
           "why": "C0/0091 `JSR C0/28AA` empties the list on every location load; without it the stairs' loads keep the poked 2935."
         },
