@@ -10,12 +10,21 @@
 #include "lz.h"
 #include "battle_ram.h"
 #include "bank7f_ram.h"
+#include "field_vm.h"
+#include "field_ram.h"
+#include "menu_ram.h"
 
 #define BR_T  18      // a conditional branch taken (FastROM: opcode + operand + one idle)
 #define BR_NT 12      //   ... not taken
 
 typedef struct { uint8_t* w; const uint8_t* rom; long romLen; const char* why; int drawn; } Walk;
 
+// The draw pass's direct-page temporaries, as move.c names them.
+enum {
+  TMP_OAM_CURSOR_MAIN     = 0x01DB,   // word: the main sprite group's next entry in the OAM mirror (C0/B297, B2C4)
+  TMP_OAM_CURSOR_GROUP_B  = 0x01DD,   // word: ...group B's (C0/B2A3, B2DC)
+  TMP_OAM_CURSOR_GROUP_C  = 0x01DF,   // word: ...and group C's (C0/B292, B2F2)
+};
 static int  b8(Walk* c, long a) { return c->w[a & 0x1FFFF]; }
 static int  w16(Walk* c, long a) { return b8(c, a) | (b8(c, a + 1) << 8); }
 static void sb(Walk* c, long a, int v) { c->w[a & 0x1FFFF] = (uint8_t)v; }
@@ -41,23 +50,23 @@ static void unpriced(Walk* c, const char* why) { if (!c->why) c->why = why; }
 // ---- C0/7506 + C0/7553: the camera from the arrival tile ($0102/$0103) against the map's bounds ($1D1A-$1D1D)
 static long camera(Walk* c) {
   long k = 110;                                            // CAMX_HEAD  7506-7511
-  int lo = b8(c, 0x1D1A), hi = b8(c, 0x1D1B), t = b8(c, 0x0102), s = (lo + 8) & 0xFF;
-  if (t == s) { k += 132; sb(c, 0x1D0A, lo << 1); sb(c, 0x1D0C, (lo << 1) + 0x20); }          // CAMX_EQ
+  int lo = b8(c, FR_SCROLL_BOUND_LEFT), hi = b8(c, FR_SCROLL_BOUND_RIGHT), t = b8(c, MR_FIELD_LEAD_TILE_X), s = (lo + 8) & 0xFF;
+  if (t == s) { k += 132; sb(c, FR_CAM_LEFT, lo << 1); sb(c, FR_CAM_RIGHT, (lo << 1) + 0x20); }          // CAMX_EQ
   else if (t > s) {
     k += 156;                                              // CAMX_GT  752E-753B
-    int a = ((t - 8) << 1) & 0xFF; sb(c, 0x1D0A, a);
-    if (((hi - 8) & 0xFF) >= t) { k += 82; sb(c, 0x1D0C, a + 0x20); }                          // CAMX_GT_IN
-    else { k += 138; int e = ((hi + 1) << 1) & 0xFF; sb(c, 0x1D0C, e); sb(c, 0x1D0A, e - 0x20); } // CAMX_GT_CLAMP
-  } else { k += 138; sb(c, 0x1D0A, lo << 1); sb(c, 0x1D0C, (lo << 1) + 0x20); }                // CAMX_LT
+    int a = ((t - 8) << 1) & 0xFF; sb(c, FR_CAM_LEFT, a);
+    if (((hi - 8) & 0xFF) >= t) { k += 82; sb(c, FR_CAM_RIGHT, a + 0x20); }                          // CAMX_GT_IN
+    else { k += 138; int e = ((hi + 1) << 1) & 0xFF; sb(c, FR_CAM_RIGHT, e); sb(c, FR_CAM_LEFT, e - 0x20); } // CAMX_GT_CLAMP
+  } else { k += 138; sb(c, FR_CAM_LEFT, lo << 1); sb(c, FR_CAM_RIGHT, (lo << 1) + 0x20); }  // CAMX_LT
   k += 150;                                                // CAMY_HEAD  RTS + 7553-755E
-  lo = b8(c, 0x1D1C); hi = b8(c, 0x1D1D); t = b8(c, 0x0103); s = (lo + 8) & 0xFF;
-  if (t == s) { k += 132; sb(c, 0x1D0E, lo << 1); sb(c, 0x1D10, (lo << 1) + 0x1C); }          // CAMY_EQ
+  lo = b8(c, FR_SCROLL_BOUND_TOP); hi = b8(c, FR_SCROLL_BOUND_BOTTOM); t = b8(c, MR_FIELD_LEAD_TILE_Y); s = (lo + 8) & 0xFF;
+  if (t == s) { k += 132; sb(c, FR_CAM_TOP, lo << 1); sb(c, FR_CAM_BOTTOM, (lo << 1) + 0x1C); }          // CAMY_EQ
   else if (t > s) {
     k += 156;
-    int a = ((t - 8) << 1) & 0xFF; sb(c, 0x1D0E, a);
-    if (((hi - 6) & 0xFF) >= t) { k += 82; sb(c, 0x1D10, a + 0x1C); }
-    else { k += 138; int e = ((hi + 1) << 1) & 0xFF; sb(c, 0x1D10, e); sb(c, 0x1D0E, e - 0x1C); }
-  } else { k += 138; sb(c, 0x1D0E, lo << 1); sb(c, 0x1D10, (lo << 1) + 0x1C); }
+    int a = ((t - 8) << 1) & 0xFF; sb(c, FR_CAM_TOP, a);
+    if (((hi - 6) & 0xFF) >= t) { k += 82; sb(c, FR_CAM_BOTTOM, a + 0x1C); }
+    else { k += 138; int e = ((hi + 1) << 1) & 0xFF; sb(c, FR_CAM_BOTTOM, e); sb(c, FR_CAM_TOP, e - 0x1C); }
+  } else { k += 138; sb(c, FR_CAM_TOP, lo << 1); sb(c, FR_CAM_BOTTOM, (lo << 1) + 0x1C); }
   return k + 40;                                           // CAMY_RTS
 }
 
@@ -65,11 +74,11 @@ static long camera(Walk* c) {
 static long doors28E1(Walk* c) {
   long k = 36;                                             // D28E1_HEAD
   for (int i = 0; i < 16; i++) {
-    int v = w16(c, 0x11CC8 + 2 * i);
+    int v = w16(c, B7_IMAGE(B7_OPENED_DOORS) + 2 * i);
     k += 40;                                               // D28E1_ENTRY  LDA $7F1CC8,X
     if (v & 0x8000) return k + 76;                         // D28E1_END
     k += 142;                                              // D28E1_CALL   JSR 28F9 .. LDA $7E3000,X
-    int tile = b8(c, 0x3000 + v);
+    int tile = b8(c, FR_MAP_BG1_CELLS + v);
     static const int tv[4] = { 0xE6, 0xEC, 0xEE, 0xFA }, hit[4] = { 214, 326, 326, 522 };
     int j;
     for (j = 0; j < 4; j++) { k += 12; if (tile == tv[j]) { k += hit[j]; break; } k += 12; }   // CMP / BEQ arms
@@ -109,17 +118,17 @@ static long chestsA712(Walk* c, int loc) {
     if (x >= hi) return k + 76;                            // A712_DONE
     int n = ((x - base) >> 2) & 0xFFFF, bit = rom8(c, 0xC0, 0xFF20 + (n & 7));
     k += 898;                                              // A712_CLOSED
-    if (b8(c, 0x10001 + ((n >> 3) & 0x3F)) & bit) {
+    if (b8(c, B7_IMAGE(B7_CHESTS_TAKEN) + ((n >> 3) & 0x3F)) & bit) {
       // An opened chest: C0/A7E1's BNE taken (A7E6 SEC, +6) and A785's BCC not taken (-6), then A787 `LDA $7E30C0,X /
       // BIT #01 / BEQ` and, on bit 0, A78F's tile: FE -> FF (A7A3), E0 -> E1 (A79B), else untouched
       // (disasm/notes/field_load_cost.md sec. 17).
-      int tx = (rom8(c, 0xF5, x) | (rom8(c, 0xF5, x + 1) << 8)) & w16(c, 0x1D1E);   // A771-A779
-      if (!(b8(c, 0x30C0 + tx) & 0x01)) k += 32 + 12 + BR_T;                           // A787-A78D -> A7A9
+      int tx = (rom8(c, 0xF5, x) | (rom8(c, 0xF5, x + 1) << 8)) & w16(c, FR_MAP_MASK_X);   // A771-A779
+      if (!(b8(c, FR_TILE_PROP0 + tx) & 0x01)) k += 32 + 12 + BR_T;                           // A787-A78D -> A7A9
       else {
-        int t = b8(c, 0x3000 + tx);
+        int t = b8(c, FR_MAP_BG1_CELLS + tx);
         k += 32 + 12 + BR_NT + 0x20 + 12;                                               // A787-A78D, A78F LDA / CMP #FE
-        if (t == 0xFE) { k += BR_T + 0xC + 32; sb(c, 0x3000 + tx, 0xFF); }              // A795 BEQ, A7A3 LDA #FF / STA
-        else if (t == 0xE0) { k += BR_NT + 0xC + BR_NT + 0xC + 32 + BR_T; sb(c, 0x3000 + tx, 0xE1); }   // A79B, A7A1 BRA
+        if (t == 0xFE) { k += BR_T + 0xC + 32; sb(c, FR_MAP_BG1_CELLS + tx, 0xFF); }  // A795 BEQ, A7A3 LDA #FF / STA
+        else if (t == 0xE0) { k += BR_NT + 0xC + BR_NT + 0xC + 32 + BR_T; sb(c, FR_MAP_BG1_CELLS + tx, 0xE1); }  // A79B, A7A1 BRA
         else k += BR_NT + 0xC + BR_T;                                                  // A797 CMP #E0 / A799 BNE
       }
     }
@@ -128,7 +137,7 @@ static long chestsA712(Walk* c, int loc) {
 
 // ---- C0/7170 -> ($7181,X): the OBJ palette allocator (the port's is ct_vm_objload.c palAlloc7170)
 static void palClaim(Walk* c, int x, int slot) {
-  sb(c, 0x0B00 + x, 0x80); sb(c, 0x0B01 + x, 0x80); sb(c, 0x0B80 + slot, x); sb(c, 0x0F81 + x, (slot << 1) & 0x0E);
+  sb(c, FV_OBJ_PAL_PREV + x, 0x80); sb(c, FV_OBJ_PAL_NEXT + x, 0x80); sb(c, FR_OBJPAL_SLOT_OWNER + slot, x); sb(c, FV_OBJ_PALETTE + x, (slot << 1) & 0x0E);
 }
 // C0/72B4 (classes 5 / 6, slots 1-3) is C0/721C (slots 0-4) instruction for instruction, only `LDX #01` / `CPX #04`
 // for `LDX #00` / `CPX #05`, so every arm costs the same (7285 = 731D, 727A = 7312, 72AA = 7342).
@@ -137,14 +146,14 @@ static long palScan(Walk* c, int x, int lo, int end) {
   long k = 12;                                             // _INI
   int s;
   for (s = lo; s < end; s++) {                             // pass 1: share an in-use slot with the same $1400 key
-    int own = b8(c, 0x0B80 + s);
+    int own = b8(c, FR_OBJPAL_SLOT_OWNER + s);
     k += 26;                                               // _TOP
     if (!(own & 0x80)) {
       k += 176;                                            // P721C_USED
-      if (w16(c, 0x1400 + own) == w16(c, 0x1400 + x)) {
+      if (w16(c, FV_OBJ_PAL_OFFSET + own) == w16(c, FV_OBJ_PAL_OFFSET + x)) {
         k += 208 + tail;                                   // P721C_SHARE
-        sb(c, 0x0B00 + x, own); sb(c, 0x0B01 + x, 0x80); sb(c, 0x0B01 + own, x);
-        sb(c, 0x0B80 + s, x); sb(c, 0x0F81 + x, (s << 1) & 0x0E);
+        sb(c, FV_OBJ_PAL_PREV + x, own); sb(c, FV_OBJ_PAL_NEXT + x, 0x80); sb(c, FV_OBJ_PAL_NEXT + own, x);
+        sb(c, FR_OBJPAL_SLOT_OWNER + s, x); sb(c, FV_OBJ_PALETTE + x, (s << 1) & 0x0E);
         return k;
       }
       k += 80;                                             // P721C_NEXT
@@ -156,7 +165,7 @@ static long palScan(Walk* c, int x, int lo, int end) {
   }
   k += 12;                                                 // _INI2
   for (s = lo; s < end; s++) {                             // pass 2: claim the first free slot
-    int own = b8(c, 0x0B80 + s);
+    int own = b8(c, FR_OBJPAL_SLOT_OWNER + s);
     k += 26;                                               // _TOP2
     if (own & 0x80) { k += 148 + tail; palClaim(c, x, s); return k; }        // _CLAIM
     k += 42;                                               // P721C_USED2
@@ -167,16 +176,16 @@ static long palScan(Walk* c, int x, int lo, int end) {
 }
 static long pal7170(Walk* c, int x) {
   long k = 20;                                             // P7170_HEAD
-  if (b8(c, 0x0154) & 0x80) return k + BR_T + 0x28;             // 7170 `LDA $54` with D = $0100 (the engine's DP)
+  if (b8(c, FR_SCRIPT_REQUEST_FLAGS) & 0x80) return k + BR_T + 0x28;  // 7170 `LDA $54` with D = $0100 (the engine's DP)
   k += BR_NT + 0x2E;                                         // P7170_CLS
-  int t = b8(c, 0x1100 + x);
+  int t = b8(c, FV_OBJ_STATE + x);
   if (t & 0x80) return k + BR_T + 0x28;
   k += BR_NT + 0x4C + 40;                                    // P7170_JMP + P7170_RTS
   if (t <= 2) {
     k += (t == 0) ? 12 : 36;                               // P7199 / P7212 / P7217
     int slot = 5 + t;
     k += 26;                                               // P719B
-    if (!(b8(c, 0x0B80 + slot) & 0x80)) { unpriced(c, "palette: C0/7199 share"); return k; }
+    if (!(b8(c, FR_OBJPAL_SLOT_OWNER + slot) & 0x80)) { unpriced(c, "palette: C0/7199 share"); return k; }
     k += BR_NT + 0xB5C;                                     // P71A0_CLAIM
     palClaim(c, x, slot);
     return k;
@@ -190,20 +199,20 @@ static long pal7170(Walk* c, int x) {
 // ---- C0/6F9A -> ($6FA7,X): classes 3/4 take a VRAM slot from $0B88 (C0/6FBA)
 static long vram6F9A(Walk* c, int x) {
   long k = 174;                                            // V6F9A
-  int t = b8(c, 0x1100 + x);
+  int t = b8(c, FV_OBJ_STATE + x);
   if (t != 3 && t != 4) return k + 40;                     // V6FB9
-  if (b8(c, 0x1201 + x) & 3) {
+  if (b8(c, FV_OBJ_CLASS + x) & 3) {
     // C0/6FC1 BEQ not taken, `BRA C0/7008` (100 with the head): a class 1-3 object takes two adjacent slots, the pairs
     // $0C/$0D .. $16/$17 of $0B88 in order (`LDA $0B88,X / BPL / LDA $0B89,X / BPL`, then `INX / INX / CPX #18 / BMI`).
     // The claim is C0/6FCC's (618) with the second `STA $0B89,X` (+26), on the even slot.
     k += 100;
     for (int s = 0x0C; s < 0x18; s += 2) {
       k += 26;                                             // LDA $0B88,X
-      if (b8(c, 0x0B88 + s) & 0x80) {
+      if (b8(c, FV_OBJ_SLOT_OWNER + s) & 0x80) {
         k += BR_NT + 0x1A;                                   // ...free: LDA $0B89,X
-        if (b8(c, 0x0B89 + s) & 0x80) {
+        if (b8(c, FV_OBJ_SLOT_OWNER + 1 + s) & 0x80) {
           k += BR_NT + 0x284;
-          sb(c, 0x0B88 + s, x); sb(c, 0x0B89 + s, x); sw(c, 0x0D00 + x, s << 4); sw(c, 0x1700 + x, s << 5);
+          sb(c, FV_OBJ_SLOT_OWNER + s, x); sb(c, FV_OBJ_SLOT_OWNER + 1 + s, x); sw(c, FV_OBJ_TILE_BASE + x, s << 4); sw(c, FV_OBJ_TEMPLATE_OFFSET + x, s << 5);
           return k;
         }
       }
@@ -215,9 +224,9 @@ static long vram6F9A(Walk* c, int x) {
   k += 88;                                                 // V6FBA
   for (int s = 0x19; s > 0; s--) {
     k += 26;                                               // V6FC7
-    if (b8(c, 0x0B88 + s) & 0x80) {
+    if (b8(c, FV_OBJ_SLOT_OWNER + s) & 0x80) {
       k += 618;                                            // V6FCC
-      sb(c, 0x0B88 + s, x); sw(c, 0x0D00 + x, ((s & 0xFE) << 4) + ((s & 1) << 3)); sw(c, 0x1700 + x, s << 5);
+      sb(c, FV_OBJ_SLOT_OWNER + s, x); sw(c, FV_OBJ_TILE_BASE + x, ((s & 0xFE) << 4) + ((s & 1) << 3)); sw(c, FV_OBJ_TEMPLATE_OFFSET + x, s << 5);
       return k;
     }
     k += 48;                                               // V7003
@@ -230,19 +239,19 @@ static long vram6F9A(Walk* c, int x) {
 static long b127(Walk* c, int x, int* vis) {
   *vis = 0;
   long k = 26;                                             // B127_HEAD
-  int a = b8(c, 0x1A81 + x);
+  int a = b8(c, FV_OBJ_VISIBLE + x);
   if (a == 0) return k + BR_T + 0x34;
   k += BR_NT;
   if (a & 0x80) return k + BR_T + 0x34;
   k += BR_NT + 0x32;                                         // B127_CAM
-  int c3 = (b8(c, 0x1D0A) - 4) & 0xFF;
+  int c3 = (b8(c, FR_CAM_LEFT) - 4) & 0xFF;
   if (c3 & 0x80) { k += BR_NT + 0xC; c3 = 0; } else k += BR_T;
   k += 116;                                                // B127_CAM2
-  int c4 = (b8(c, 0x1D0C) + 4) & 0xFF, c5 = b8(c, 0x1D0E);
+  int c4 = (b8(c, FR_CAM_RIGHT) + 4) & 0xFF, c5 = b8(c, FR_CAM_TOP);
   if (c5 & 0x80) { k += BR_NT + 0xC; c5 = 0; } else k += BR_T;
   k += 168;                                                // B127_CAM3
-  int c6 = (b8(c, 0x1D10) + 5) & 0xFF;
-  int px = (b8(c, 0x1801 + x) << 1) & 0xFF, py = (b8(c, 0x1881 + x) << 1) & 0xFF;
+  int c6 = (b8(c, FR_CAM_BOTTOM) + 5) & 0xFF;
+  int px = (b8(c, MR_FIELD_OBJ_X + 1 + x) << 1) & 0xFF, py = (b8(c, MR_FIELD_OBJ_Y + 1 + x) << 1) & 0xFF;
   if (px < c3) return k + BR_T + 0x34;
   k += BR_NT + 0x14;
   if (px >= c4) return k + BR_T + 0x34;
@@ -251,8 +260,8 @@ static long b127(Walk* c, int x, int* vis) {
   k += BR_NT + 0x14;
   if (py >= c6) return k + BR_T + 0x34;
   k += BR_NT + 0x188;                                        // B127_VIS
-  sb(c, 0x0E80 + x, 0x80); sb(c, 0x0E81 + x, 0x80); sb(c, 0x0F00 + x, 0x80);
-  sb(c, 0x1681 + x, 0); sb(c, 0x1601 + x, 0); sb(c, 0x1B00 + x, 0); sb(c, 0x0F01 + x, 0xFF);
+  sb(c, FV_OBJ_DRAW_PREV + x, 0x80); sb(c, FV_OBJ_DRAW_NEXT + x, 0x80); sb(c, FV_OBJ_ACTIVE + x, 0x80);
+  sb(c, FV_OBJ_ANIM_MODE + 1 + x, 0); sb(c, FV_OBJ_FACING + 1 + x, 0); sb(c, MR_FIELD_OBJ_STAGED_PASSES + x, 0); sb(c, FV_OBJ_FRAME + x, 0xFF);
   k += pal7170(c, x) + vram6F9A(c, x);
   *vis = 1;
   return k;
@@ -260,35 +269,35 @@ static long b127(Walk* c, int x, int* vis) {
 
 // ---- C0/AB45 (the screen position) and C0/A9CD (the draw-list bucket by screen Y / 2)
 static long ab45(Walk* c, int x) {
-  int dd = ((b8(c, 0x1D0A) << 3) + (w16(c, 0x1D87) & 7)) & 0xFFFF;
-  int df = ((b8(c, 0x1D0E) << 3) + (w16(c, 0x1D89) & 7)) & 0xFFFF;
+  int dd = ((b8(c, FR_CAM_LEFT) << 3) + (w16(c, BR_FIELD_SCROLL_COUNTERS) & 7)) & 0xFFFF;
+  int df = ((b8(c, FR_CAM_TOP) << 3) + (w16(c, FV_CAM_STEPS_Y) & 7)) & 0xFFFF;
   long k = 632;                                            // AB45_HEAD
-  int sx = (w16(c, 0x1800 + x) >> 4) - dd;
+  int sx = (w16(c, MR_FIELD_OBJ_X + x) >> 4) - dd;
   if (sx < 0) { k += BR_NT + 0x12; sx = (sx & 0xFFFF) | 0x100; } else k += BR_T;
-  sw(c, 0x0A00 + x, sx & 0x1FF);
+  sw(c, FV_OBJ_SCREEN_X + x, sx & 0x1FF);
   k += 180;                                                // AB45_MID
-  int sy = (w16(c, 0x1880 + x) >> 4) - df;
+  int sy = (w16(c, MR_FIELD_OBJ_Y + x) >> 4) - df;
   if (sy < 0) { k += BR_NT + 0x12; sy = (sy & 0xFFFF) | 0x100; } else k += BR_T;
-  sw(c, 0x0A80 + x, sy & 0x1FF);
+  sw(c, FV_OBJ_SCREEN_Y + x, sy & 0x1FF);
   return k + 116;                                          // AB45_END
 }
 static long a9cd(Walk* c, int x) {
   long k = 64;                                             // A9CD_HEAD
-  if (!(b8(c, 0x0E01 + x) & 0x80)) return k + BR_T + 0x28;
+  if (!(b8(c, FV_OBJ_DRAW_UNLINKED + x) & 0x80)) return k + BR_T + 0x28;
   k += BR_NT + 0x58;                                         // A9CD_MID
-  int y = (b8(c, 0x0A80 + x) >> 1) & 0xFE, head = b8(c, 0x0E00 + y);
+  int y = (b8(c, FV_OBJ_SCREEN_Y + x) >> 1) & 0xFE, head = b8(c, FV_DRAW_BUCKET_HEAD + y);
   if (head & 0x80) {
-    sb(c, 0x0E00 + y, x); sb(c, 0x0E01 + x, 0); sb(c, 0x0E80 + x, 0x80); sb(c, 0x0E81 + x, 0x80);
+    sb(c, FV_DRAW_BUCKET_HEAD + y, x); sb(c, FV_OBJ_DRAW_UNLINKED + x, 0); sb(c, FV_OBJ_DRAW_PREV + x, 0x80); sb(c, FV_OBJ_DRAW_NEXT + x, 0x80);
     return k + BR_NT + 0xC0;                                // A9CD_EMPTY
   }
-  sb(c, 0x0E80 + head, x); sb(c, 0x0E81 + x, head); sb(c, 0x0E00 + y, x); sb(c, 0x0E01 + x, 0);
+  sb(c, FV_OBJ_DRAW_PREV + head, x); sb(c, FV_OBJ_DRAW_NEXT + x, head); sb(c, FV_DRAW_BUCKET_HEAD + y, x); sb(c, FV_OBJ_DRAW_UNLINKED + x, 0);
   return k + BR_T + 0x100;                                   // A9CD_INSERT
 }
 
 // ---- C0/CAD9, class 0 (C0/CBDC): the frame lookup, the arena grant, 16 pieces, the OAM template
 static long cb3a(Walk* c, int x, int* frame) {
   long k = 26;                                             // CB3A_HEAD
-  int m = b8(c, 0x1600 + x), b1480 = w16(c, 0x1480 + x), b1500 = w16(c, 0x1500 + x), d6;
+  int m = b8(c, FV_OBJ_FACING + x), b1480 = w16(c, FV_OBJ_ANIM_FACING_STRIDE + x), b1500 = w16(c, FV_OBJ_ANIM_SEQ_BASE + x), d6;
   if (m == 0) { k += 116; d6 = b1500; }                    // CB3A_M0
   else {
     k += 24;                                               // CB3A_NZ
@@ -296,8 +305,8 @@ static long cb3a(Walk* c, int x, int* frame) {
     else if (!(m & 0x80) && m > 2) { k += 258; d6 = b1480 * 3 + b1500; }   // CB3A_M3
     else { k += 168; d6 = b1480 + b1500; }                 // CB3A_M1
   }
-  if (b8(c, 0x1780 + x) == 2) { unpriced(c, "CB3A: $1780 = 2 (C0/CB8D)"); return k; }
-  d6 = (d6 + b8(c, 0x1680 + x) * 4 + b8(c, 0x1681 + x)) & 0xFFFF;
+  if (b8(c, FV_OBJ_ANIM_PLAY + x) == 2) { unpriced(c, "CB3A: $1780 = 2 (C0/CB8D)"); return k; }
+  d6 = (d6 + b8(c, FV_OBJ_ANIM_MODE + x) * 4 + b8(c, FV_OBJ_ANIM_MODE + 1 + x)) & 0xFFFF;
   *frame = rom8(c, 0xE4, d6);
   if (*frame == 0xFF) { unpriced(c, "CB3A: the sequence terminator (C0/CBC8)"); return k; }
   return k + 482;                                          // CB3A_TAIL
@@ -319,16 +328,16 @@ static long e687(Walk* c, int cf) {
 static int arenaGrant(Walk* c, int x, int cls, long* k) {
   if (cls == 0) {
     for (int i = 0; i < 4; i++)
-      if (b8(c, 0x0BC0 + i) & 0x80) { *k += 340 + 86L * i; sb(c, 0x0BC0 + i, x); sw(c, 0x0D80 + x, 0x3800 + (i << 9)); return i; }
+      if (b8(c, FV_ARENA_OWNER + i) & 0x80) { *k += 340 + 86L * i; sb(c, FV_ARENA_OWNER + i, x); sw(c, FV_OBJ_ARENA_BASE + x, 0x3800 + (i << 9)); return i; }
     *k += 402;
     return -1;
   }
   long steps = 0;                                          // C0/E97C-E9A6: a position whose first slot is taken costs 86,
   for (int i = 0; i < 3; i++) {                            //   whose second is 124
-    if (!(b8(c, 0x0BC0 + i) & 0x80)) { steps += 86; continue; }
-    if (!(b8(c, 0x0BC1 + i) & 0x80)) { steps += 124; continue; }
+    if (!(b8(c, FV_ARENA_OWNER + i) & 0x80)) { steps += 86; continue; }
+    if (!(b8(c, FV_ARENA_OWNER + 1 + i) & 0x80)) { steps += 124; continue; }
     *k += 410 + steps;
-    sb(c, 0x0BC0 + i, x); sb(c, 0x0BC1 + i, x); sw(c, 0x0D80 + x, 0x3800 + (i << 9));
+    sb(c, FV_ARENA_OWNER + i, x); sb(c, FV_ARENA_OWNER + 1 + i, x); sw(c, FV_OBJ_ARENA_BASE + x, 0x3800 + (i << 9));
     return i;
   }
   *k += 58 + steps;
@@ -348,11 +357,11 @@ static long pieces(Walk* c, int cf, int fbank, int d3, int n) {
   return k;
 }
 static long cad9(Walk* c, int x) {
-  int a = b8(c, 0x1A81 + x);
-  if ((b8(c, 0x1100 + x) & 0x80) || a == 0 || (a & 0x80) || b8(c, 0x0F00 + x) == 0) {
+  int a = b8(c, FV_OBJ_VISIBLE + x);
+  if ((b8(c, FV_OBJ_STATE + x) & 0x80) || a == 0 || (a & 0x80) || b8(c, FV_OBJ_ACTIVE + x) == 0) {
     unpriced(c, "CAD9 gate"); return 232;
   }
-  const int cls = b8(c, 0x1201 + x) & 3, s3 = b8(c, 0x1780 + x) == 3;
+  const int cls = b8(c, FV_OBJ_CLASS + x) & 3, s3 = b8(c, FV_OBJ_ANIM_PLAY + x) == 3;
   // class 3: C0/CAFB `CMP #02 / BEQ` not taken -> `CLC / RTS`, nothing drawn (loc 01C's object $1A: 308 to the RTS)
   if (cls == 3) return 308;
   if (cls == 2) { unpriced(c, "CAD9: class 2 (C0/D4F7)"); return 232; }
@@ -360,7 +369,7 @@ static long cad9(Walk* c, int x) {
   int frame = 0;
   if (cls == 0) {
     k = 232;                                               // CAD9_GATE (class 0)
-    if (s3) { k += 302 - 18; frame = b8(c, 0x1301 + x); }  // C0/CBF9 `LDA $1301,X / BRA ->CC04`: no CB3A, no BCS
+    if (s3) { k += 302 - 18; frame = b8(c, FV_OBJ_STATIC_FRAME + x); }  // C0/CBF9 `LDA $1301,X / BRA ->CC04`: no CB3A, no BCS
     else { k += 304; k += cb3a(c, x, &frame); }            // CBDC_HEAD
   } else {
     // class 1, C0/CEF5: its first half C0/D28A (the second, C0/D30D, is a later visit's: $1B00 & 7F, which C0/B127 zeroed)
@@ -369,33 +378,33 @@ static long cad9(Walk* c, int x) {
     k += cb3a(c, x, &frame);
   }
   if (c->why) return k;
-  if (frame == b8(c, 0x0F01 + x)) return k + 108;          // C0/CC07 / D293 BNE not taken: drawn already, CLC
+  if (frame == b8(c, FV_OBJ_FRAME + x)) return k + 108;  // C0/CC07 / D293 BNE not taken: drawn already, CLC
   k += 122;                                                // CC01_CC10 / D28D_GRANT: STA $EE, JSR the grant
   if (arenaGrant(c, x, cls, &k) < 0) return k + 70;        // C0/CC10 / D29C BCC: no room, CLC
-  sb(c, 0x0F01 + x, frame);
-  int cf = b8(c, 0x1200 + x), fbank = b8(c, 0x1300 + x);
+  sb(c, FV_OBJ_FRAME + x, frame);
+  int cf = b8(c, FV_OBJ_GFX_BANK + x), fbank = b8(c, FV_OBJ_ASM_BANK + x);
   if (cls == 1) {
-    int d3 = (frame * 0x50 + w16(c, 0x1380 + x)) & 0xFFFF;
+    int d3 = (frame * 0x50 + w16(c, FV_OBJ_ASM_ADDR + x)) & 0xFFFF;
     k += 648 + pieces(c, cf, fbank, d3, 16) + 136;         // D29C_OK, the first 16 tiles, D304_END (INC $1B00, SEC)
-    sb(c, 0x1B00 + x, b8(c, 0x1B00 + x) + 1);
+    sb(c, MR_FIELD_OBJ_STAGED_PASSES + x, b8(c, MR_FIELD_OBJ_STAGED_PASSES + x) + 1);
     // ...and SEC sends C0/B10C `BCS ->B109` back into C0/CAD9 at once: C0/CF19 now finds $1B00 & 7F set and takes the
     // second half C0/D30D -- the other 16 tiles (from +$20), the upload queue's entry, the 8 template entries (+$40,
     // each sign-tested by C0/D3C2 + $1A n: 12 more when negative) -- and leaves CLC.
     k += 18 + 40 + 268 + 338;                              // BCS taken, JSR CAD9, CAD9_GATE1, CEF5 -> BRL D30D
     k += 3656 + 16 * longRead(fbank, 1) + pieces(c, cf, fbank, d3 + 0x20, 16);
-    int t = w16(c, 0x1700 + x);
+    int t = w16(c, FV_OBJ_TEMPLATE_OFFSET + x);
     for (int i = 0; i < 8; i++) {
       int sg = mem8(c, fbank, d3 + 0x40 + 2 * i), v = mem8(c, fbank, d3 + 0x41 + 2 * i);
       if (sg & 0x80) k += 12;
-      sb(c, 0x14802 + t + 8 * i, sg); sb(c, 0x14803 + t + 8 * i, (sg & 0x80) ? 0xFF : 0); sb(c, 0x14804 + t + 8 * i, v);
+      sb(c, B7_IMAGE(B7_OBJ_PIECES_STAGED) + t + 8 * i, sg); sb(c, B7_IMAGE(B7_OBJ_PIECES_STAGED) + 1 + t + 8 * i, (sg & 0x80) ? 0xFF : 0); sb(c, B7_IMAGE(B7_OBJ_PIECES_STAGED) + 2 + t + 8 * i, v);
     }
-    sb(c, 0x1B00 + x, b8(c, 0x1B00 + x) + 1);
+    sb(c, MR_FIELD_OBJ_STAGED_PASSES + x, b8(c, MR_FIELD_OBJ_STAGED_PASSES + x) + 1);
     int q = b8(c, 0x0079);                                 // C0/D37E-D3AC: the upload queue's entry, two $200-byte rows
-    sw(c, 0x0980 + q, 0x0200); sw(c, 0x0990 + q, 0x0200);
-    sb(c, 0x09A0 + q, b8(c, 0x09A0 + q) + 1); sb(c, 0x09A2 + q, 0); sb(c, 0x0079, q + 2);
+    sw(c, FR_OBJ_UPLOAD_LEN_A + q, 0x0200); sw(c, FR_OBJ_UPLOAD_LEN_B + q, 0x0200);
+    sb(c, FR_OBJ_UPLOAD_USED + q, b8(c, FR_OBJ_UPLOAD_USED + q) + 1); sb(c, FR_OBJ_UPLOAD_USED + 2 + q, 0); sb(c, 0x0079, q + 2);
     return k;
   }
-  int d3 = (frame * 0x28 + w16(c, 0x1380 + x)) & 0xFFFF;
+  int d3 = (frame * 0x28 + w16(c, FV_OBJ_ASM_ADDR + x)) & 0xFFFF;
   k += 648;                                                // CC10_CC5D
   k += pieces(c, cf, fbank, d3, 16);
   int tb[8];
@@ -406,18 +415,18 @@ static long cad9(Walk* c, int x) {
     k += (tb[2 * i] & 0x80) ? 42 : 30;                     // TPLn_NEG / TPLn_POS
     k += rest[i] + (i < 3 ? 2 : 1) * longRead(fbank, 1);
   }
-  int t = w16(c, 0x1700 + x);
-  for (int i = 0; i < 8; i++) sb(c, 0x14802 + t + (i / 2) * 8 + (i & 1) * 2, tb[i]);
+  int t = w16(c, FV_OBJ_TEMPLATE_OFFSET + x);
+  for (int i = 0; i < 8; i++) sb(c, B7_IMAGE(B7_OBJ_PIECES_STAGED) + t + (i / 2) * 8 + (i & 1) * 2, tb[i]);
   k += 388;                                                // CD2C
   for (int i = 0; i < 4; i++) {
     k += (tb[2 * i + 1] < 0xE8) ? 102 : 114;               // ATTRn_LO / ATTRn_HI
     if (i < 3) k += 44;                                    // ATTRn_JOIN
   }
   k += 144;                                                // CDBF
-  sb(c, 0x1B00 + x, b8(c, 0x1B00 + x) + 1);
+  sb(c, MR_FIELD_OBJ_STAGED_PASSES + x, b8(c, MR_FIELD_OBJ_STAGED_PASSES + x) + 1);
   int q = b8(c, 0x0079);                                   // C0/CCAC-CCB4: the upload queue's entry, two $100-byte rows
-  sw(c, 0x0980 + q, 0x0100); sw(c, 0x0990 + q, 0x0100);
-  sb(c, 0x09A0 + q, b8(c, 0x09A0 + q) + 1); sb(c, 0x09A2 + q, 0); sb(c, 0x0079, q + 2);
+  sw(c, FR_OBJ_UPLOAD_LEN_A + q, 0x0100); sw(c, FR_OBJ_UPLOAD_LEN_B + q, 0x0100);
+  sb(c, FR_OBJ_UPLOAD_USED + q, b8(c, FR_OBJ_UPLOAD_USED + q) + 1); sb(c, FR_OBJ_UPLOAD_USED + 2 + q, 0); sb(c, 0x0079, q + 2);
   return k;
 }
 
@@ -426,8 +435,8 @@ static long b1b2(Walk* c) {
   long k = 228;                                            // B1B2_HEAD
   for (int q = 0; q < 16; q += 2) {
     k += 26;                                               // B1B2_TEST
-    if (b8(c, 0x09A0 + q) == 0) { sb(c, 0x09A0, 0); return k + 78; }         // B1B2_END
-    k += 4654 + 8L * (w16(c, 0x0980 + q) + w16(c, 0x0990 + q) - 0x200);   // B1B2_ENTRY (two $100-byte DMAs, the traces'
+    if (b8(c, FR_OBJ_UPLOAD_USED + q) == 0) { sb(c, FR_OBJ_UPLOAD_USED, 0); return k + 78; }         // B1B2_END
+    k += 4654 + 8L * (w16(c, FR_OBJ_UPLOAD_LEN_A + q) + w16(c, FR_OBJ_UPLOAD_LEN_B + q) - 0x200);  // B1B2_ENTRY (two $100-byte DMAs, the traces'
                                                            //   mean sync) + 8 a byte past them (class 1's are $200 each)
   }
   unpriced(c, "B1B2 queue overflow");
@@ -437,20 +446,20 @@ static long b1b2(Walk* c) {
 // after the first; a run that reaches the last slot leaves by C0/EA59, 52 less); 446 when it owns none
 static long ea42(Walk* c, int x) {
   int i = 0;
-  while (i < 4 && b8(c, 0x0BC0 + i) != x) i++;
+  while (i < 4 && b8(c, FV_ARENA_OWNER + i) != x) i++;
   if (i == 4) return 446;
   int r = 0;
-  while (i + r < 4 && b8(c, 0x0BC0 + i + r) == x) { sb(c, 0x0BC0 + i + r, 0x80); r++; }
+  while (i + r < 4 && b8(c, FV_ARENA_OWNER + i + r) == x) { sb(c, FV_ARENA_OWNER + i + r, 0x80); r++; }
   return 254 + 100L * i + 144L * (r - 1) - (i + r == 4 ? 52 : 0);
 }
 
 // ---- C0/B0E6: the per-object sweep
 static long b0e6(Walk* c) {
-  int n = b8(c, 0x12000) * 2;
+  int n = b8(c, FV_SCRIPT_IMAGE) * 2;
   long k = 94;                                             // B0E6_PRO
   for (int x = 0; ; ) {
     k += 46;                                               // B0E6_OBJ
-    int t = b8(c, 0x1100 + x);
+    int t = b8(c, FV_OBJ_STATE + x);
     if (t & 0x80) k += 18;                                 // B0E6_DEAD
     else {
       k += 24;                                             // B0E6_CLS
@@ -463,7 +472,7 @@ static long b0e6(Walk* c) {
           sb(c, 0x0079, 0);                                // C0/B107 `STZ $79`
           long ka = ab45(c, x), kb = a9cd(c, x), kd = cad9(c, x), ke = b1b2(c), kf = ea42(c, x);
           if (getenv("CT_PASSCOST_DEBUG"))
-            printf("passcost: obj %d class %d: ab45 %ld a9cd %ld cad9 %ld b1b2 %ld ea42 %ld\n", x / 2, b8(c, 0x1201 + x) & 3,
+            printf("passcost: obj %d class %d: ab45 %ld a9cd %ld cad9 %ld b1b2 %ld ea42 %ld\n", x / 2, b8(c, FV_OBJ_CLASS + x) & 3,
                    ka, kb, kd, ke, kf);
           k += 342 + ka + kb + kd + ke + kf;              // B0E6_DRAW
           c->drawn++;
@@ -481,11 +490,11 @@ static long b0e6(Walk* c) {
 // ---- C0/B271: the draw pass; C0/B309 per object (C0/B701 -> C0/B8CA + C0/E9E2, then stage 2)
 static long b8ca(Walk* c, int x) {
   long k = 2140;                                           // B8CA_X (the prologue and the X half)
-  int t = w16(c, 0x1700 + x), sy = w16(c, 0x0A80 + x) & 0x1FF, c5 = sy & 0xFF, c6 = sy >> 8;
+  int t = w16(c, FV_OBJ_TEMPLATE_OFFSET + x), sy = w16(c, FV_OBJ_SCREEN_Y + x) & 0x1FF, c5 = sy & 0xFF, c6 = sy >> 8;
   long rec = 0x14800 + t;
   int disp[5];
   for (int i = 0; i < 4; i++) disp[i] = b8(c, rec + 4 + 8 * i);
-  disp[4] = b8(c, 0x14BE4 + t);
+  disp[4] = b8(c, B7_IMAGE(B7_OBJ_PIECES_LIVE) + 0x24 + t);
   if (c6) {                                                // arm A (Y >= $100): five checks, the fifth $4BE4,X
     k += 12;                                               // B8CA_A_ENTRY
     for (int i = 0; i < 5; i++) {
@@ -524,10 +533,10 @@ static long b8ca(Walk* c, int x) {
 // arm A (screen Y >= $100, C0/BF1C): no carry -> E0, else >= E0 kept (18 more when it is clamped after a carry); arm B
 // ($80-$FF, C0/BD80): >= E0 clamped (6 more); arm C (< $80, C0/BE46): positive kept, else >= E0 kept (24) or clamped (30)
 static long bcdc(Walk* c, int x) {
-  int t = w16(c, 0x1700 + x), sy = w16(c, 0x0A80 + x) & 0x1FF, c5 = sy & 0xFF, c6 = sy >> 8;
+  int t = w16(c, FV_OBJ_TEMPLATE_OFFSET + x), sy = w16(c, FV_OBJ_SCREEN_Y + x) & 0x1FF, c5 = sy & 0xFF, c6 = sy >> 8;
   long k = c6 ? 6080 : (c5 & 0x80) ? 6100 : 6022;
   for (int i = 0; i < 8; i++) {
-    int d = b8(c, 0x14804 + t + 8 * i), sum = d + c5, v = sum & 0xFF;
+    int d = b8(c, B7_IMAGE(B7_OBJ_PIECES_STAGED) + 2 + t + 8 * i), sum = d + c5, v = sum & 0xFF;
     if (c6) k += (sum >= 0x100 && v < 0xE0) ? 18 : 0;
     else if (c5 & 0x80) k += (v >= 0xE0) ? 6 : 0;
     else k += (v < 0x80) ? 0 : (v >= 0xE0) ? 24 : 30;
@@ -537,16 +546,16 @@ static long bcdc(Walk* c, int x) {
 static long b309(Walk* c, int x) {
   // C0/B701: an object whose tiles are not all in VRAM yet is not drawn (SEC, C0/B30E RTS) -- class 0 with $1B00 = 0
   // (C0/B71B), class 1 with fewer than its two halves (C0/B742 -> B73C)
-  const int cls = b8(c, 0x1201 + x) & 3, s = b8(c, 0x1B00 + x);
+  const int cls = b8(c, FV_OBJ_CLASS + x) & 3, s = b8(c, MR_FIELD_OBJ_STAGED_PASSES + x);
   if (cls == 0 && s == 0) return 278;
   if (cls == 1 && !(s & 0x80) && s < 2) return s ? 362 : 314;
   if (cls == 1 && !(s & 0x80)) {
     // both halves in: C0/B744 JSR C0/BCDC, C0/E9FF (the pair C0/EA42 has already freed: not found), $1B00 = 80, then
     // C0/B3DF's eight OAM entries in the $0F80 group's list (+$20 to its cursor): 4626 / 4698 / 4686 by group
-    for (int i = 0; i < 3; i++) if (b8(c, 0x0BC0 + i) == x) { unpriced(c, "E9FF finds a pair"); return 0; }
-    int g = b8(c, 0x0F80 + x) & 0x0C, cur = g == 0 ? 0x01DB : (g & 4) ? 0x01DD : 0x01DF;
+    for (int i = 0; i < 3; i++) if (b8(c, FV_ARENA_OWNER + i) == x) { unpriced(c, "E9FF finds a pair"); return 0; }
+    int g = b8(c, FV_OBJ_PRIO_MODE + x) & 0x0C, cur = g == 0 ? TMP_OAM_CURSOR_MAIN : (g & 4) ? TMP_OAM_CURSOR_GROUP_B : TMP_OAM_CURSOR_GROUP_C;
     long k = (g == 0 ? 4626 : (g & 4) ? 4698 : 4686) + bcdc(c, x);
-    sb(c, 0x1B00 + x, 0x80);
+    sb(c, MR_FIELD_OBJ_STAGED_PASSES + x, 0x80);
     sw(c, cur, w16(c, cur) + 0x20);
     return k;
   }
@@ -560,53 +569,53 @@ static long b309(Walk* c, int x) {
     // Then C0/B30C's BCC to the class's OAM leg C0/B5AF and by the group ($0F80 & 0C): C0/B6AA (4, traced: 9932 with
     // the 24-pass C0/B61F copy), C0/B5CB (0: the BEQ taken, no BRL, -72), C0/B653 (8: BNE not taken + BRL, -6); its
     // cursors $0181/5/9 += 6 and $01DB/D/F += $60.
-    int c5 = b8(c, 0x0A80 + x), c6 = b8(c, 0x0A81 + x) & 1, xt = w16(c, 0x1700 + x);
+    int c5 = b8(c, FV_OBJ_SCREEN_Y + x), c6 = b8(c, FV_OBJ_SCREEN_Y + 1 + x) & 1, xt = w16(c, FV_OBJ_TEMPLATE_OFFSET + x);
     long k = 40 + 168 + 7272, t;
     if (!c6 && (c5 & 0x80)) t = 5950;
     else if (!c6) {
       t = 196 + 23 * BR_T + BR_NT + 0x42;
       for (int i = 0; i < 24; i++) {
-        int v = (b8(c, 0x14BC4 + xt + 8 * i) + c5) & 0xFF;
+        int v = (b8(c, B7_IMAGE(B7_OBJ_PIECES_LIVE) + 4 + xt + 8 * i) + c5) & 0xFF;
         t += 220 + (!(v & 0x80) ? 18 : v >= 0xE0 ? 42 : 48);
       }
     } else {
       t = 126 + 66;
       for (int i = 0; i < 24; i++) {
-        int s = b8(c, 0x14BC4 + xt + 8 * i) + c5, v = s & 0xFF;
+        int s = b8(c, B7_IMAGE(B7_OBJ_PIECES_LIVE) + 4 + xt + 8 * i) + c5, v = s & 0xFF;
         t += 64 + ((s > 0xFF || !(v & 0x80)) ? 62 : 68);
       }
     }
-    int g = b8(c, 0x0F80 + x) & 0x0C;
+    int g = b8(c, FV_OBJ_PRIO_MODE + x) & 0x0C;
     k += t + 9932 - (g == 0 ? 72 : (g & 4) ? 0 : 6);
-    int hi = g == 0 ? 0x0181 : (g & 4) ? 0x0185 : 0x0189, cur = g == 0 ? 0x01DB : (g & 4) ? 0x01DD : 0x01DF;
+    int hi = g == 0 ? FV_OAM_HIGH_CURSOR_MAIN : (g & 4) ? FV_OAM_HIGH_CURSOR_GROUP_B : FV_OAM_HIGH_CURSOR_GROUP_C, cur = g == 0 ? TMP_OAM_CURSOR_MAIN : (g & 4) ? TMP_OAM_CURSOR_GROUP_B : TMP_OAM_CURSOR_GROUP_C;
     sw(c, hi, w16(c, hi) + 6); sw(c, cur, w16(c, cur) + 0x60);
     return k;
   }
   if (cls) { unpriced(c, "B701: class 2 drawn (C0/B4B8)"); return 0; }
   if (s & 0x80) { unpriced(c, "B701: $1B00"); return 0; }
   long k = 232 + b8ca(c, x);                               // B309_HEAD
-  for (int i = 0; i < 4; i++) if (b8(c, 0x0BC0 + i) == x) { unpriced(c, "E9E2 finds a slot"); return k; }
+  for (int i = 0; i < 4; i++) if (b8(c, FV_ARENA_OWNER + i) == x) { unpriced(c, "E9E2 finds a slot"); return k; }
   k += 502 + 438;                                          // E9E2, B309_MID
-  sb(c, 0x1B00 + x, 0x80);
-  int g = b8(c, 0x0F80 + x) & 0x0C, cur;
-  if (g == 0) { k += 370; cur = 0x01DB; }                  // B309_G0
-  else if (g & 4) { k += 412; cur = 0x01DD; }              // B309_G1
-  else { k += 424; cur = 0x01DF; }                         // B309_G2
+  sb(c, MR_FIELD_OBJ_STAGED_PASSES + x, 0x80);
+  int g = b8(c, FV_OBJ_PRIO_MODE + x) & 0x0C, cur;
+  if (g == 0) { k += 370; cur = TMP_OAM_CURSOR_MAIN; }                  // B309_G0
+  else if (g & 4) { k += 412; cur = TMP_OAM_CURSOR_GROUP_B; }              // B309_G1
+  else { k += 424; cur = TMP_OAM_CURSOR_GROUP_C; }                         // B309_G2
   sw(c, cur, w16(c, cur) + 0x10);
   return k + 1568;                                         // B309_OAM
 }
 static long b271(Walk* c) {
   long k = 488;                                            // B271_HEAD
-  sw(c, 0x01DB, 0x0770); sw(c, 0x01DD, 0x08A0); sw(c, 0x01DF, 0x0710);
+  sw(c, TMP_OAM_CURSOR_MAIN, 0x0770); sw(c, TMP_OAM_CURSOR_GROUP_B, 0x08A0); sw(c, TMP_OAM_CURSOR_GROUP_C, 0x0710);
   for (int y = 0x7E; y >= 0; y -= 2) {
     k += 32;                                               // B271_BUCKET
-    int head = b8(c, 0x0E00 + y);
+    int head = b8(c, FV_DRAW_BUCKET_HEAD + y);
     if (head & 0x80) k += 18;                              // B271_EMPTY
     else {
       k += 72 + b309(c, head);                             // B271_HEADOBJ
       for (int o = head, guard = 0; guard < 128; guard++) {
         k += 60;                                           // B271_CHAIN
-        int nx = b8(c, 0x0E81 + o);
+        int nx = b8(c, FV_OBJ_DRAW_NEXT + o);
         if (nx & 0x80) { k += 18; break; }                 // B271_CHAIN_END
         k += 72 + b309(c, nx) + 18;                        // B271_CHAIN_OBJ + B271_CHAIN_BRA
         o = nx;
@@ -616,7 +625,7 @@ static long b271(Walk* c) {
     k += 24 + (y > 0 ? BR_T : BR_NT);                      // B271_DEY
   }
   k += 40;                                                 // B271_FILLS
-  static const int cur[3] = { 0x01DB, 0x01DD, 0x01DF }, mark[3] = { 0x017B, 0x017D, 0x017F },
+  static const int cur[3] = { TMP_OAM_CURSOR_MAIN, TMP_OAM_CURSOR_GROUP_B, TMP_OAM_CURSOR_GROUP_C }, mark[3] = { FR_OAM_MAIN_END_MARK, FR_OAM_GROUP_B_END_MARK, FR_OAM_GROUP_C_END_MARK },
                    end[3] = { 0x08A0, 0x0900, 0x0770 }, tailc[3] = { 84, 84, 96 };
   for (int g = 0; g < 3; g++) {                            // hide the stale tail up to last frame's mark
     int p = w16(c, cur[g]), prev = w16(c, mark[g]);
@@ -645,15 +654,15 @@ static long row79CF(int row, int col) {
   return (col & 1) ? ((row & 1) ? 10394 : 10220) : ((row & 1) ? 10028 : 10010);
 }
 static long b78EC(Walk* c) {
-  if (b8(c, 0x1D35) & 0x02) {                              // 7900 BEQ not taken -> BRL C0/794E
+  if (b8(c, FR_LAYER_MAP_BUILT) & 0x02) {                              // 7900 BEQ not taken -> BRL C0/794E
     long k = 284 + 326194;                                 // the head and the 32 rows at column 0 (rows 0-31)
-    if (b8(c, 0x0BCF) != 0x10) k += 326718;                // 7991: 32 rows at column $20
-    else if (b8(c, 0x0BD1) != 0x10) { k += 326800; sb(c, 0x1D85, 2); }   // 79AE: rows 32-63, $85 := 2
+    if (b8(c, FR_MAP_BG2_WIDTH) != 0x10) k += 326718;                // 7991: 32 rows at column $20
+    else if (b8(c, FR_MAP_BG2_HEIGHT) != 0x10) { k += 326800; sb(c, FR_TILEMAP_SIZE_BITS + 1, 2); }  // 79AE: rows 32-63, $85 := 2
     else k += 326378;                                      // 7976: rows 0-31 again
     return k;
   }
-  if (b8(c, 0x0BC9) & 0x80) {                              // 7908 BMI -> BRL C0/792F: rows $16..$18 at column $12
-    int col = b8(c, 0x1D12), r = b8(c, 0x1D16), r1 = b8(c, 0x1D18);
+  if (b8(c, FR_BG2_HALF_CAMERA) & 0x80) {  // 7908 BMI -> BRL C0/792F: rows $16..$18 at column $12
+    int col = b8(c, FV_BG2_HALF_CAM_LEFT), r = b8(c, FV_BG2_HALF_CAM_TOP), r1 = b8(c, FV_BG2_HALF_CAM_BOTTOM);
     long k = 380 + 40;                                     // the caller's JSR .. 7937, and the RTS
     for (int guard = 0; guard < 256; guard++, r = (r + 1) & 0xFF) {
       int a = (r + 1) & 0xFF;                              // 7944 LDA $5A / INC A / CMP $18
@@ -684,38 +693,38 @@ static long b204(int n) { return 11898 + (long)n * 60 + (n - 1) * BR_T + BR_NT +
 // not. With the parity even the two sets cost the same (set A 18 + 12, set B 12 + 18), the configuration PASS_REST and
 // the reload's C0/01A5 call were measured on; an odd parity takes set A's BCS (+6) and leaves set B's BCC (-6).
 static long hdmaCh7Arm(Walk* c) {
-  if (!(b8(c, 0x10351) & 1)) return 0;
-  return (b8(c, 0x0153) & 1) ? 6 : -6;
+  if (!(b8(c, B7_IMAGE(B7_HDMA_WINDOW_PARITY)) & 1)) return 0;
+  return (b8(c, FR_HDMA_BUILD_FLAGS) & 1) ? 6 : -6;
 }
 #define PASS_BG3  (298554L + 17000 + 248)   // C0/7CB5 (the BG3 builder), C0/7F62 (its upload), C0/0AD8-0AF3's arm
 
 static long pass286C(Walk* c, int loc) {
   // The configuration the traces cover: every arm below is the ROM's, taken on the flags it reads.
-  if (b8(c, 0x0126) != 0)   { unpriced(c, "pass: $0126 != 0 (the FD:C2DF/C2E5 handlers 1-2)"); return -1; }
-  if (b8(c, 0x1DFD)) { unpriced(c, "pass: $1DFD (the HDMA handlers' channel-2 wave arm)"); return -1; }
+  if (b8(c, MR_FIELD_TEXTBOX_SIDE) != 0)   { unpriced(c, "pass: $0126 != 0 (the FD:C2DF/C2E5 handlers 1-2)"); return -1; }
+  if (b8(c, FR_BG2_WAVE_ON)) { unpriced(c, "pass: $1DFD (the HDMA handlers' channel-2 wave arm)"); return -1; }
   // `$1DF9` (the window wave on channel 3, 8-bit at C32B / C887 and 16-bit at C5C5): C0/0B28's FD:C2C1 takes the wave's
   // arms -- channel 3's band, the tail's sixteen-dword wave step C5E2 / C732 -- where PASS_REST holds the plain ones.
   // Measured with `ct.exe --callrom FDC2C1 --long --regdp 0100 --regdb 7F` on Death Peak 0F6's load (leg 137 f14943,
   // $1DF9 = 01, $0126 = 0): 9,504 master cycles (280 refresh) against 3,426 (120) with $1DF9 / $1DFA poked to 0, the same
   // state: +5,918.
-  long waveArm = b8(c, 0x1DF9) ? 5918 : 0;
+  long waveArm = b8(c, MR_FIELD_WINDOW_WAVE_ON) ? 5918 : 0;
   // $0153 bit 7 is FD/C3F8's battle-exit arm (C0/0AFF sets it around its own two calls): no trace of a pass ran it
-  if (b8(c, 0x0153) & 0x80) { unpriced(c, "pass: $0153 bit 7 (FD/C3F8's battle-exit arm)"); return -1; }
-  int n = b8(c, 0x12000);
+  if (b8(c, FR_HDMA_BUILD_FLAGS) & 0x80) { unpriced(c, "pass: $0153 bit 7 (FD/C3F8's battle-exit arm)"); return -1; }
+  int n = b8(c, FV_SCRIPT_IMAGE);
   long k = PASS_REST + waveArm, d0, d1, d2, d3;
   // C0/0AF6 `LDA $0BE9 / BEQ`: op 0x29's plane size (C0/3EA6 / 3EB1, the only writers besides C0/0C6D's clear) goes to
   // BG3SC's size byte -- the BEQ not taken and `STA $1D86` for the taken BEQ PASS_REST holds: 12 + 26 - 18. C0/0AF6 is
   // $0BE9's only reader (an absolute-operand scan of banks C0 / C2 / FD).
-  if (b8(c, 0x0BE9)) { k += 20; sb(c, 0x1D86, b8(c, 0x0BE9)); }
+  if (b8(c, FR_BG3_SIZE_REQUEST)) { k += 20; sb(c, FR_TILEMAP_SIZE_BITS + 2, b8(c, FR_BG3_SIZE_REQUEST)); }
   k += hdmaCh7Arm(c);                                      // C0/0B28's FD:C2C1 (below)
   k += (d0 = doors28E1(c));
-  k += (d1 = chestsA712(c, w16(c, 0x0100) & 0x1FF));   // C0/A742 `LDA $0100 / AND #01FF` (the loader's own location)
+  k += (d1 = chestsA712(c, w16(c, MR_FIELD_LOCATION) & 0x1FF));  // C0/A742 `LDA $0100 / AND #01FF` (the loader's own location)
   k += (d2 = camera(c));
   // C0/74AC `LDA $0BC9 / BPL`: with bit 7, 74B1-74C5 derive the BG2 window C0/792F builds from the camera just set
   // (+198: the BPL not taken and the block)
-  if (b8(c, 0x0BC9) & 0x80) {
-    int x = (b8(c, 0x1D0A) >> 1) & 0xFE, y = b8(c, 0x1D0E) >> 1;
-    sb(c, 0x1D12, x); sb(c, 0x1D14, x + 0x20); sb(c, 0x1D16, y); sb(c, 0x1D18, y + 0x1C);
+  if (b8(c, FR_BG2_HALF_CAMERA) & 0x80) {
+    int x = (b8(c, FR_CAM_LEFT) >> 1) & 0xFE, y = b8(c, FR_CAM_TOP) >> 1;
+    sb(c, FV_BG2_HALF_CAM_LEFT, x); sb(c, FV_BG2_HALF_CAM_RIGHT, x + 0x20); sb(c, FV_BG2_HALF_CAM_TOP, y); sb(c, FV_BG2_HALF_CAM_BOTTOM, y + 0x1C);
     k += 198;
   }
   k += (d3 = b78EC(c)) - B78_STD;                          // C0/78EC's arm, in place of the standard one PASS_REST holds
@@ -724,41 +733,41 @@ static long pass286C(Walk* c, int loc) {
   // C0/7F77 -- `LDX #1000 / STX $4E / BRA 7F67`, C0/7F62's 0x800 bytes doubled: 16384 + the BRA -- and branches over the
   // other (BEQ not taken + BRA 0AC3: +12). C0/87F1 then skips, on bit 1, its BG2 row C0/8365 (`BIT #02 / BNE` taken:
   // -9936, 087 against 16E) and, on bit 2, its BG3 row C0/83A5 (-8996, the standard against 087).
-  if (b8(c, 0x1D35) & 0x02) k += 16402 + 12 - 9936;
-  else if (b8(c, 0x0BC9) & 0x80) {
+  if (b8(c, FR_LAYER_MAP_BUILT) & 0x02) k += 16402 + 12 - 9936;
+  else if (b8(c, FR_BG2_HALF_CAMERA) & 0x80) {
     // C0/8806 BPL not taken + JSR C0/8385 + BRA: C0/8365 on the half camera ($1D14 / $1D16): +12 when its C0/7BA9 row
     // is odd like the standard's ($0E - 1). An even row is 460 less: C0/7BAD's BEQ taken skips C0/7C45's half row
     // (7C56-7C7E, 418) and its two BRLs (disasm/notes/field_load_cost.md, "C0/78EC, BG2's tilemap build").
     k += 12;
-    if (((b8(c, 0x1D16) - 1) & 1) == 0) k -= 460;
+    if (((b8(c, FV_BG2_HALF_CAM_TOP) - 1) & 1) == 0) k -= 460;
   }
-  if (b8(c, 0x1D35) & 0x04) k -= 8996;
+  if (b8(c, FR_LAYER_MAP_BUILT) & 0x04) k -= 8996;
   // FD:C1EE's `LDA $013C / BIT #01 / BNE`: the $2129 arm is `LDA #29` alone where $2128's is `LDA #28 / BRA` (-12)
-  if (b8(c, 0x013C) & 1) k -= 12;
+  if (b8(c, FV_WIPE_EDGE) & 1) k -= 12;
   if (getenv("CT_PASSCOST_DEBUG")) printf("passcost: doors %ld chests %ld camera %ld 78EC %ld n %d\n", d0, d1, d2, d3, n);
-  if ((b8(c, 0x0BCA) & 1) && !b8(c, 0x01BB)) {
-    if (b8(c, 0x1D35) & 0x04) {
+  if ((b8(c, FR_MAP_HAS_BG3) & 1) && !b8(c, FR_NO_BG3_TILESET)) {
+    if (b8(c, FR_LAYER_MAP_BUILT) & 0x04) {
       // C0/7CB5 `BIT #04 / BEQ` not taken -> C0/7CE7: 64 rows of C0/7D66 from even columns (9114 an even row, 9132 an
       // odd one: 583,872), then by $0BD3 / $0BD5 the loop arm 7D0D / 7D28 / 7D45 (the last sets `$1D86 := 2`); then
       // C0/0AE1's C0/7F77 (+16402 over C0/7F62) and the BRA (-6). disasm/notes/field_load_cost.md sec. 10.
       long arm = 11576;
-      if (b8(c, 0x0BD3) != 0x10) arm = 11916;
-      else if (b8(c, 0x0BD5) != 0x10) { arm = 11998; sb(c, 0x1D86, 2); }
+      if (b8(c, FR_MAP_BG3_WIDTH) != 0x10) arm = 11916;
+      else if (b8(c, FR_MAP_BG3_HEIGHT) != 0x10) { arm = 11998; sb(c, FR_TILEMAP_SIZE_BITS + 2, 2); }
       k += 583872 + arm + 17000 + 16402 + 248 - 6;
     } else k += PASS_BG3;
   }
   k += a7e9(n) + b204(n);
   // the tables C0/B0E6 finds: C0/6F79 ($0B88), C0/7155 ($0B80), C0/E935 ($0BC0), C0/B204 (the $0E00 page, then
   // $0F01/$0F02 per object), C0/A7E9 ($0F00/$0F01 per object); C0/01B4-01C1 set the three fill marks
-  for (int i = 0; i < 0x1E; i++) sb(c, 0x0B88 + i, 0x80);
-  for (int i = 0; i < 8; i++) { sb(c, 0x0B80 + i, 0x80); sb(c, 0x0BC0 + i, 0x80); }
-  for (int i = 0; i < 0x100; i++) sb(c, 0x0E00 + i, 0x80);
-  for (int i = 0; i < n; i++) { sb(c, 0x0F00 + 2 * i, 0x00); sb(c, 0x0F01 + 2 * i, 0xFF); sb(c, 0x0F02 + 2 * i, 0x00); }
-  sw(c, 0x017B, 0x08A0); sw(c, 0x017D, 0x0900); sw(c, 0x017F, 0x0770);
+  for (int i = 0; i < 0x1E; i++) sb(c, FV_OBJ_SLOT_OWNER + i, 0x80);
+  for (int i = 0; i < 8; i++) { sb(c, FR_OBJPAL_SLOT_OWNER + i, 0x80); sb(c, FV_ARENA_OWNER + i, 0x80); }
+  for (int i = 0; i < 0x100; i++) sb(c, FV_DRAW_BUCKET_HEAD + i, 0x80);
+  for (int i = 0; i < n; i++) { sb(c, FV_OBJ_ACTIVE + 2 * i, 0x00); sb(c, FV_OBJ_FRAME + 2 * i, 0xFF); sb(c, FV_OBJ_ACTIVE + 2 + 2 * i, 0x00); }
+  sw(c, FR_OAM_MAIN_END_MARK, 0x08A0); sw(c, FR_OAM_GROUP_B_END_MARK, 0x0900); sw(c, FR_OAM_GROUP_C_END_MARK, 0x0770);
   { long e = b0e6(c), f = c->why ? 0 : b271(c); k += e + f;
     if (getenv("CT_PASSCOST_DEBUG")) printf("passcost: a7e9+b204 %ld b0e6 %ld b271 %ld\n", a7e9(n) + b204(n), e, f); }
   // C0/0B28's FD:C1EE picks the HDMA table by `$0153 & 0F`, which FD:C2C1 flipped just before (bit 0)
-  k += (((b8(c, 0x0153) ^ 1) & 0x0F) == 0) ? BR_T : BR_NT + 0x12;
+  k += (((b8(c, FR_HDMA_BUILD_FLAGS) ^ 1) & 0x0F) == 0) ? BR_T : BR_NT + 0x12;
   return k;
 }
 
@@ -782,26 +791,26 @@ static int vmCmp(int op, int d9, int db, long* k) {        // the $6467 comparat
 }
 static long vm595C(Walk* c) {
   long k = 116;                                            // VM_HEAD
-  int pos = w16(c, 0x12003);
+  int pos = w16(c, FV_SCRIPT_IMAGE + 3);
   for (int guard = 0; guard < 64; guard++) {
-    int op = b8(c, 0x12001 + pos);
+    int op = b8(c, FV_SCRIPT_IMAGE + 1 + pos);
     k += 32;                                               // VM_TOP
     if (op == 0) return k + 58;                            // VM_END
     k += 154;                                              // VM_DISPATCH
     int c3, truth;
     if (op == 0x12) {
-      int d9 = b8(c, 0x10200 + b8(c, 0x12001 + pos + 1) * 2), db = b8(c, 0x12001 + pos + 2);
-      int cmp = b8(c, 0x12001 + pos + 3);
+      int d9 = b8(c, FV_LOCAL_VARS + b8(c, FV_SCRIPT_IMAGE + 1 + pos + 1) * 2), db = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 2);
+      int cmp = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 3);
       if ((cmp & 0x7F) >= 8) { unpriced(c, "slot-1 op 12: comparator >= 8"); return k; }
       k += 440;                                            // OP12_HEAD
       truth = vmCmp(cmp & 7, d9, db, &k);
       c3 = pos + 4;
       k += truth ? 122 : 294;                              // OP12_FALL / OP12_JUMP
     } else if (op == 0x16) {
-      int idx = b8(c, 0x12001 + pos + 1), db = b8(c, 0x12001 + pos + 2), cmp = b8(c, 0x12001 + pos + 3), d9;
+      int idx = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 1), db = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 2), cmp = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 3), d9;
       k += 184;                                            // OP16_HEAD
-      if (cmp & 0x80) { k += 258; d9 = b8(c, 0x10000 + (idx | 0x100)); cmp &= 0x7F; }   // OP16_HI
-      else { k += 330; d9 = b8(c, 0x10000 + idx); }                                   // OP16_LO
+      if (cmp & 0x80) { k += 258; d9 = b8(c, B7_IMAGE(B7_STORYLINE) + (idx | 0x100)); cmp &= 0x7F; }   // OP16_HI
+      else { k += 330; d9 = b8(c, B7_IMAGE(B7_STORYLINE) + idx); }                                   // OP16_LO
       if (cmp >= 8) { unpriced(c, "slot-1 op 16: comparator >= 8"); return k; }
       truth = vmCmp(cmp, d9, db, &k);
       c3 = pos + 4;
@@ -809,9 +818,9 @@ static long vm595C(Walk* c) {
     } else if (op == 0xE4) {
       // C0/3D97 -> C0/AF4E, the map copy: the handler ct_vm_op_cycles prices for the load's runners; only the runner
       // around it differs (VM_TOP / VM_DISPATCH / VM_BRA here). disasm/notes/field_load_cost.md sec. 17.
-      int fl = b8(c, 0x12001 + pos + 7);
-      int dx = (b8(c, 0x12001 + pos + 3) - b8(c, 0x12001 + pos + 1)) & 0xFF;
-      int dy = (b8(c, 0x12001 + pos + 4) - b8(c, 0x12001 + pos + 2)) & 0xFF;
+      int fl = b8(c, FV_SCRIPT_IMAGE + 1 + pos + 7);
+      int dx = (b8(c, FV_SCRIPT_IMAGE + 1 + pos + 3) - b8(c, FV_SCRIPT_IMAGE + 1 + pos + 1)) & 0xFF;
+      int dy = (b8(c, FV_SCRIPT_IMAGE + 1 + pos + 4) - b8(c, FV_SCRIPT_IMAGE + 1 + pos + 2)) & 0xFF;
       if (!fl) k += 672;
       else {
         k += 672 + 266;
@@ -824,7 +833,7 @@ static long vm595C(Walk* c) {
       // set to 1, one straight path (VM_OP_STRAIGHT's 306), stored so a later op 12 of the run reads it. MEASURED, playthrough
       // leg 55 (loc 1D0, the exchange screen's reload): the walk refused it and the load estimate stood in, 3 frames short.
       k += 306;                                            // = VM_OP_STRAIGHT[0x75] (the dispatch's JSR to the RTS)
-      sb(c, 0x10200 + b8(c, 0x12001 + pos + 1) * 2, 1);
+      sb(c, FV_LOCAL_VARS + b8(c, FV_SCRIPT_IMAGE + 1 + pos + 1) * 2, 1);
       truth = 1; c3 = pos + 1;                             // the next op, 2 bytes on
     } else {
       static char msg[48];
@@ -832,7 +841,7 @@ static long vm595C(Walk* c) {
       unpriced(c, msg);
       return k;
     }
-    pos = truth ? c3 + 1 : c3 + b8(c, 0x12001 + c3);
+    pos = truth ? c3 + 1 : c3 + b8(c, FV_SCRIPT_IMAGE + 1 + c3);
     k += 18;                                               // VM_BRA
   }
   unpriced(c, "slot-1 run too long");
@@ -874,7 +883,7 @@ static long loadPackets(Walk* c, int loc) {
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "6DCF", k);
   // C0/6DCF: the BG3 tileset (record byte 2) -> $7F:5080 + a $1000 DMA; FF sets $BB
   int b3 = CtRomByte(c->rom, c->romLen, (long)(REC + 2));
-  if (b3 == 0xFF) { k += 160; sb(c, 0x01BB, 1); }
+  if (b3 == 0xFF) { k += 160; sb(c, FR_NO_BG3_TILESET, 1); }
   else k += 824 + pack(c, ptr24(c, 0x362220L + (long)b3 * 3), 1) + dma2DC8(0x1000);
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "7084", k);
   k += 40 + 10152 + 40 + 2820 + 40;                        // JSR 7084, C0/7084, JSR 7F7E, C0/7F7E, JSR A33B
@@ -903,7 +912,7 @@ static long loadPackets(Walk* c, int loc) {
   k += 40;                                                 // JSR 0A14
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "0A14", k);
   // C0/0A14: the BG3 assembly -> $7E:C000, unless $BB
-  if (b8(c, 0x01BB)) k += 78;
+  if (b8(c, FR_NO_BG3_TILESET)) k += 78;
   else if (b3 == 0xFF) k += 160;
   else k += 586 + pack(c, ptr24(c, 0x3621C0L + (long)b3 * 3), 0);
   k += 40;                                                 // JSR 56D4
@@ -915,7 +924,7 @@ static long loadPackets(Walk* c, int loc) {
     long sp = ptr24(c, 0x3CF9F0L + (long)sid * 3);
     k += 7186 + pack(c, sp, 1);
     size_t so = (size_t)(((sp >> 16) & 0x3F) << 16 | (sp & 0xFFFF));
-    if (!ct_lz_decompress_bounded(c->rom, (size_t)c->romLen, c->w + 0x12000, 0xE000, so)) unpriced(c, "script packet");
+    if (!ct_lz_decompress_bounded(c->rom, (size_t)c->romLen, c->w + FV_SCRIPT_IMAGE, 0xE000, so)) unpriced(c, "script packet");
   }
   return k;
 }
@@ -925,10 +934,10 @@ static long prePass(Walk* c, int loc, int caller, long slot1, const char* slot1W
   long k = 610;                                            // C0/0B5D -> C0/01A5 (0B4E's tail, 0B64, 0B75, D = $0100)
   // C0/01A5 -> C0/0960: C0/0905 (the $7F:2000 -> $7E:0920 MVN, 246,000), FD:C2C1, FD:C1EE, the three fill marks;
   // FD:C1EE's table by `$0153 & 0F` after FD:C2C1's flip of bit 0 (the port's $0153 is the menu's, as restored)
-  k += 251060 + ((((b8(c, 0x0153) ^ 1) & 0x0F) == 0) ? BR_T : BR_NT + 0x12) + hdmaCh7Arm(c);
-  sb(c, 0x0153, b8(c, 0x0153) ^ 1);
+  k += 251060 + ((((b8(c, FR_HDMA_BUILD_FLAGS) ^ 1) & 0x0F) == 0) ? BR_T : BR_NT + 0x12) + hdmaCh7Arm(c);
+  sb(c, FR_HDMA_BUILD_FLAGS, b8(c, FR_HDMA_BUILD_FLAGS) ^ 1);
   k += loadPackets(c, loc);
-  sb(c, 0x1DF9, b8(c, B7_IMAGE(B7_MENU_STASH_WINDOW_WAVE)));                           // C0/01FF `LDA $7F1D26 / STA $1DF9`
+  sb(c, MR_FIELD_WINDOW_WAVE_ON, b8(c, B7_IMAGE(B7_MENU_STASH_WINDOW_WAVE)));  // C0/01FF `LDA $7F1D26 / STA $1DF9`
   k += 454;                                                // C0/01DB-0208: the four copies, $1DF9, JSR 595C
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "595C", k);
   // obj0's slot-1 run, walked here over the image (vm595C: ops 00 / 12 / 16 / 75 / E4, its constants graded on the reload
@@ -945,14 +954,14 @@ static long prePass(Walk* c, int loc, int caller, long slot1, const char* slot1W
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "tail", k);
   // C0/0209-024B: $AE, $7F:03FE
   k += 100;                                                // TDC XBA LDA $AE / BMI taken / LDA $7F03FE
-  if (!(b8(c, 0x01AE) & 0x80)) unpriced(c, "C0/020F: $01AE >= 0");
-  int fe = b8(c, 0x103FE);
+  if (!(b8(c, FV_BIG_SPRITE_OBJ) & 0x80)) unpriced(c, "C0/020F: $01AE >= 0");
+  int fe = b8(c, FV_LOCAL_VARS + 0x1FE);
   if (fe == 0) k += 18; else if (fe >= 3) k += 42; else unpriced(c, "C0/021F: $7F03FE 1-2");
   k += 40;                                                 // RTS
-  int n = b8(c, 0x12000);
+  int n = b8(c, FV_SCRIPT_IMAGE);
   long b192 = 168 + (long)n * 62 + (n - 1) * BR_T + BR_NT + 0x4C + 340;   // C0/B192 (+ C0/E935)
   if (caller == CT_RELOAD_CALLER_X) {
-    if (b8(c, 0x2980) != b8(c, 0x0194) || b8(c, 0x2981) != b8(c, 0x0195) || b8(c, 0x2982) != b8(c, 0x0196))
+    if (b8(c, BR_PARTY_CHAR_ID) != b8(c, MR_FIELD_PARTY_SHADOW) || b8(c, BR_PARTY_CHAR_ID + 1) != b8(c, MR_FIELD_PARTY_SHADOW + 1) || b8(c, BR_PARTY_CHAR_ID + 2) != b8(c, MR_FIELD_PARTY_SHADOW + 2))
       unpriced(c, "C0/1A1C: the party changed in the menu");
     k += 272 + 40 + b192 + 40;                             // JSR 1A03 + C0/1A03, JSR B192, B192, JSR 2824
   } else {
@@ -1081,11 +1090,11 @@ long ct_vm_op_cycles(const uint8_t* rom, long romLen, const uint8_t* w, const ui
       long base;
       int g = op == 0x82 ? CtRomByte(rom, romLen, 0x24F023L + 5L * id) : CtRomByte(rom, romLen, 0x24F600L + 10L * id);
       if (op == 0x83 && id >= 0xF8) { base = 3812; goto tail83; }   // C0/477E BRL ->4845: the sheet straight from the table
-      for (k = 0; k < 16 && W8(0x0920 + k) != g; k++) ;
-      if (k == 16) for (j = 0; j < 16 && W8(0x0920 + j) != 0xFF; j++) ;
+      for (k = 0; k < 16 && W8(FV_GFX_SLOT_SPRITE_ID + k) != g; k++) ;
+      if (k == 16) for (j = 0; j < 16 && W8(FV_GFX_SLOT_SPRITE_ID + j) != 0xFF; j++) ;
       if (j == 16) { if (why && !*why) *why = "C0/5CB0: no free sheet slot (the diagnostic halt)"; j = 15; }
       if (op == 0x82) {
-        int p = W8(0x0173), arm = (((p - 1) & 0x80) != 0) ? 0 : (p == 1 ? -6 : 6);
+        int p = W8(FV_OP82_LOAD_COUNT), arm = (((p - 1) & 0x80) != 0) ? 0 : (p == 1 ? -6 : 6);
         return (k < 16 ? 3064 + 92L * k : 5166 + 92L * j) + arm;
       }
       base = k < 16 ? 3778 + 92L * k : 5916 + 92L * j;   // C0/4789 shares, C0/47FE decompresses (C0/4842 BRL 4799)
@@ -1108,9 +1117,9 @@ long ct_vm_op_cycles(const uint8_t* rom, long romLen, const uint8_t* w, const ui
       return base;
     }
     // ---- the placements: with $0F80,X bit 7 (AUTO) the tile's property pair is looked up (C0/4B98 / 4BFC / 4C42)
-    case 0x8B: return (W8(0x0F80 + X) & 0x80) ? 852 : 538;
-    case 0x8C: return (W8(0x0F80 + X) & 0x80) ? 1028 : 714;
-    case 0x8D: return (W8(0x0F80 + X) & 0x80) ? 882 : 502;
+    case 0x8B: return (W8(FV_OBJ_PRIO_MODE + X) & 0x80) ? 852 : 538;
+    case 0x8C: return (W8(FV_OBJ_PRIO_MODE + X) & 0x80) ? 1028 : 714;
+    case 0x8D: return (W8(FV_OBJ_PRIO_MODE + X) & 0x80) ? 882 : 502;
     case 0x8E: return (OPB(1) & 0x80) ? 730 : 526;          // C0/4C7F `BIT #80 / BEQ`: the operand's own bit 7
     // ---- the PC loaders C0/41E4-421E (57 5C 62 6A 68 6C 6D: the slot is the op; 80: C0/4226's chain of compares), then
     // C0/426A: which party slot ($7E2980-82) the PC is in -- the lead (C0/429C), slot 1 (C0/4310), slot 2 (C0/43C3) or
@@ -1123,34 +1132,34 @@ long ct_vm_op_cycles(const uint8_t* rom, long romLen, const uint8_t* w, const ui
       if (op == 0x80) { id = OPB(1); k = e80[id < 7 ? id : 7]; }
       else { id = op == 0x57 ? 0 : op == 0x5C ? 1 : op == 0x62 ? 2 : op == 0x6A ? 3 : op == 0x68 ? 4 : op == 0x6C ? 5 : 6;
              k = op == 0x6D ? 142 : 160; }
-      int slot = id == W8(0x2980) ? 0 : id == W8(0x2981) ? 1 : id == W8(0x2982) ? 2 : 3;
-      int a4 = W8(0x0104), own;
+      int slot = id == W8(BR_PARTY_CHAR_ID) ? 0 : id == W8(BR_PARTY_CHAR_ID + 1) ? 1 : id == W8(BR_PARTY_CHAR_ID + 2) ? 2 : 3;
+      int a4 = W8(MR_FIELD_LEAD_FACING), own;
       if (slot == 3) return k + 370;
       if (slot == 0) own = 1, k += 3470;
       else {
-        own = (W8(0x0197) & 0x80) != 0;
-        k += (slot == 1 ? 3662 : 3712) + (own ? 0 : 102) + (W8(0x0178) ? 58 : 0);
+        own = (W8(FV_PARTY_LEAD) & 0x80) != 0;
+        k += (slot == 1 ? 3662 : 3712) + (own ? 0 : 102) + (W8(FV_JOINER_ANIMATES_FIRST) ? 58 : 0);
       }
       if (own) k += ((a4 & 8) ? -12 : 0) + ((a4 & 4) ? 6 : 0);
       return k;
     }
     // ---- the comparisons (C0/62DE-6440): the op's own cycles + the comparator's arm
-    case 0x12: return vmCmpOp(0x12, OPB(3), W8(0x10200 + 2 * OPB(1)), OPB(2), why);
+    case 0x12: return vmCmpOp(0x12, OPB(3), W8(FV_LOCAL_VARS + 2 * OPB(1)), OPB(2), why);
     case 0x13: return vmCmpOp(0x13, 8 + (OPB(4) & 7),
-                              (unsigned)(W8(0x10200 + 2 * OPB(1)) | W8(0x10201 + 2 * OPB(1)) << 8),
+                              (unsigned)(W8(FV_LOCAL_VARS + 2 * OPB(1)) | W8(FV_LOCAL_VARS + 1 + 2 * OPB(1)) << 8),
                               (unsigned)(OPB(2) | OPB(3) << 8), why);
-    case 0x14: return vmCmpOp(0x14, OPB(3), W8(0x10200 + 2 * OPB(1)), W8(0x10200 + 2 * OPB(2)), why);
+    case 0x14: return vmCmpOp(0x14, OPB(3), W8(FV_LOCAL_VARS + 2 * OPB(1)), W8(FV_LOCAL_VARS + 2 * OPB(2)), why);
     case 0x15: return vmCmpOp(0x15, 8 + (OPB(3) & 7),
-                              (unsigned)(W8(0x10200 + 2 * OPB(1)) | W8(0x10201 + 2 * OPB(1)) << 8),
-                              (unsigned)(W8(0x10200 + 2 * OPB(2)) | W8(0x10201 + 2 * OPB(2)) << 8), why);
+                              (unsigned)(W8(FV_LOCAL_VARS + 2 * OPB(1)) | W8(FV_LOCAL_VARS + 1 + 2 * OPB(1)) << 8),
+                              (unsigned)(W8(FV_LOCAL_VARS + 2 * OPB(2)) | W8(FV_LOCAL_VARS + 1 + 2 * OPB(2)) << 8), why);
     case 0x16: {
       int m = OPB(3), hi = (m & 0x80) != 0;
-      return vmCmpOp(0x16, m & 0x7F, W8(0x10000 + OPB(1) + (hi ? 0x100 : 0)), OPB(2), why) + (hi ? 42 : 0);
+      return vmCmpOp(0x16, m & 0x7F, W8(B7_IMAGE(B7_STORYLINE) + OPB(1) + (hi ? 0x100 : 0)), OPB(2), why) + (hi ? 42 : 0);
     }
-    case 0x18: return (W8(0x10000) >= OPB(1)) ? 400 : 228;      // C0/6448 `CMP / BCS`: the jump
+    case 0x18: return (W8(B7_IMAGE(B7_STORYLINE)) >= OPB(1)) ? 400 : 228;      // C0/6448 `CMP / BCS`: the jump
     case 0x0B: return (OPB(1) == X) ? 342 : 348;                // C0/627A `CPX $6D / BNE`: itself ends the visit
-    case 0x1A: return (W8(0x10A80 + X) == OPB(1)) ? 256 : 428;  // C0/6570 `CMP / BNE`: the case's jump
-    case 0xAC: return W8(0x1780 + X) ? 414 : 452;               // C0/2F85 `BNE`: $1680 = FF only from a zero $1780
+    case 0x1A: return (W8(FV_OBJ_RESULT + X) == OPB(1)) ? 256 : 428;  // C0/6570 `CMP / BNE`: the case's jump
+    case 0xAC: return W8(FV_OBJ_ANIM_PLAY + X) ? 414 : 452;  // C0/2F85 `BNE`: $1680 = FF only from a zero $1780
     // ---- C0/6846 (4E): the script's own bytes copied out, `4E dst(2) bank len(2) data`: `MVN $7E,$7F` (C0/6897) when the
     // bank is 7E, else `MVN $7F,$7F` (C0/6872), len - 2 bytes at 46 each (the WRAM read, the write, two idles; the
     // traces' MVN from ROM costs 44, C2/8369)
@@ -1194,7 +1203,7 @@ long ct_vm_op_cycles(const uint8_t* rom, long romLen, const uint8_t* w, const ui
     // `BNE` jumps when the PC is absent. Found in slot 0 / 1 / 2, absent: the handler's head, the scan and its tail.
     case 0xD2: {
       int id = OPB(1), i = 0;
-      while (i < 3 && W8(0x2980 + i) != id) i++;
+      while (i < 3 && W8(BR_PARTY_CHAR_ID + i) != id) i++;
       static const short d2[4] = { 522, 630, 738, 960 };
       return ct_c28004_cycles(rom, romLen, w) + d2[i];
     }
@@ -1289,7 +1298,7 @@ long ct_c28004_cycles(const uint8_t* rom, long romLen, const uint8_t* w) {
   k += 102 + 322;                                          // FF:F9B8's RTL; C2/82E1's head (its 3-byte MVN)
   for (int i = 0; i < 7; i++) {
     int v = w[BR_CHAR_SHEET + 0x2A + 0x50 * i];
-    if (v < 0xAE) k += 98; else if (v >= 0xB3) k += 122; else k += w[(0x03F6 + v) & 0xFFFF] ? 216 : 178;
+    if (v < 0xAE) k += 98; else if (v >= 0xB3) k += 122; else k += w[(FV_ROCK_READY_BY_ACCESSORY + v) & 0xFFFF] ? 216 : 178;
     k += 90 + (i < 6 ? 18 : 12);
   }
   return k + 376;                                          // C2/831E .. C2/800D's RTL
@@ -1324,11 +1333,11 @@ long ct_field_load_cycles(const uint8_t* rom, long romLen, const uint8_t* wram, 
   long k = LOAD_FIXED;
   if (loc & 0x100) k += 18;                                // C0/092F `AND #01 / BNE`: the record's second page
   // C0/1B53: `LDA $7F01ED / BEQ` -- set, the song C0/1B59 kept; else the record's byte 0 (FF: no song, C0/1B7D BMI)
-  if (b8(&c, 0x101ED)) k += 252;
+  if (b8(&c, B7_IMAGE(B7_SONG_HELD))) k += 252;
   else k += (CtRomByte(rom, romLen, REC) & 0x80) ? 372 : 516;
   r.packets = loadPackets(&c, loc);                        // C0/0960 -> C0/56D4 (the map cells and the script land in c)
   r.anim = ct_fd_de98_cycles(rom, romLen, loc) + ct_fd_e292_cycles(rom, romLen, loc);
-  const int n = b8(&c, 0x12000);
+  const int n = b8(&c, FV_SCRIPT_IMAGE);
   r.objects = (578 + 80L * n)                              // C0/B192
             + (11966 + 78L * n) + (326 + 66L * n)          // C0/B204, C0/A7E9
             + (8190 + 1124L * n) + 50886                   // C0/5709's fills (its three C0/2DF1 DMAs: $200 + $100 + $15C0)
