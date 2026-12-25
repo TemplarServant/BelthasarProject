@@ -234,7 +234,7 @@ static void ctE0CCircle(Mem* m) {                                               
   w8(m, 0x7E0354, r8(m, 0x7E013C));
   uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 272A LDA $53 / BEQ
   w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
-  ctIrisCircle(m, 0x80);                                                     // 2746 LDA #80 / JSL C3/0008
+  ctCircleBuild(m, 0x80);                                                    // 2746 LDA #80 / JSL C3/0008
 }
 static int ctE0CDec(Mem* m) {                                                // DEC $1DFF / BNE: 1 = the loop goes on
   uint8_t v = (uint8_t)(r8(m, 0x7E1DFF) - 1);
