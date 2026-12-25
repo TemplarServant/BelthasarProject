@@ -48,7 +48,7 @@ The victory's and the flee's sequences (`gLastEnd.t`, `fleeT`) count their own f
 On leg 155h it came from the harness, not from the game: the port sent a menu blip twice (the driver's counted poll), and
 `tapeHold` (src/audio.c) took the resend for the cartridge's next command, which has the same four bytes, 20 frames later.
 
-On the port's own clock (no tape) a stall inside a fight has not been seen: legs 155h and 155j played whole with
+On the port's own clock (no tape) a stall inside a fight has not been seen: legs 155h (its first 4,600 frames) and 155j (39,300), run with
 CT_SNDTRACE=1, four fights, print no "the main thread stalls". An SFX post is answered within one of the driver's
 loops. So this is a guard on a mechanism of the ROM, not the cure of something players met.
 
