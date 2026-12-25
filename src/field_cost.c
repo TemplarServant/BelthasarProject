@@ -9,6 +9,7 @@
 #include "field_cost.h"
 #include "lz.h"
 #include "battle_ram.h"
+#include "field_vm.h"
 
 #define BR_T  18      // a conditional branch taken (FastROM: opcode + operand + one idle)
 #define BR_NT 12      //   ... not taken
@@ -1128,7 +1129,7 @@ long ct_vm_op_cycles(const uint8_t* rom, long romLen, const uint8_t* w, const ui
       if (slot == 0) own = 1, k += 3470;
       else {
         own = (W8(0x0197) & 0x80) != 0;
-        k += (slot == 1 ? 3662 : 3712) + (own ? 0 : 102) + (W8(0x0178) ? 58 : 0);
+        k += (slot == 1 ? 3662 : 3712) + (own ? 0 : 102) + (W8(FV_JOINER_ANIMATES_FIRST) ? 58 : 0);
       }
       if (own) k += ((a4 & 8) ? -12 : 0) + ((a4 & 4) ? 6 : 0);
       return k;

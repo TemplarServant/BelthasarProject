@@ -49,8 +49,9 @@
 > `FR_CIRCLE_WARP_FRAMES`); `$0133` keeps its number, a byte C0/1FF0 clears and no reader found.
 > `src/ct_vm_objload.c` (38 -> 1): two new names, the links of an OBJ palette slot's sharers (`FV_OBJ_PAL_PREV`,
 > `FV_OBJ_PAL_NEXT`); `$01D9` keeps its number, a direct-page scratch.
-> `src/ct_vm_wram.c` (28 -> 5): two new names (`FR_MENU_REFUSED`, `B7_OPENED_DOORS`). The five left are the port's own
-> seeds at `$1BA7` / `$1BA8` / `$1BAA`, and `$012F` and `$0178`, which the load clears and whose meaning is not derived.
+> `src/ct_vm_wram.c` (28 -> 4): two new names (`FR_MENU_REFUSED`, `B7_OPENED_DOORS`). The four left are the port's own
+> seeds at `$1BA7` / `$1BA8` / `$1BAA`, and `$012F`, which the load clears and whose meaning is not derived; `$0178`,
+> cleared next to it, is `FV_JOINER_ANIMATES_FIRST`, the name `src/move.c`'s step derived.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a
