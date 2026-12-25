@@ -33,6 +33,7 @@ int  CtBattleBootSheetFrame(const struct CtBattleHost* h);   // the frame CC/E1B
 // The field's work-RAM bytes by name (offsets into the $7E plane), as the ROM addresses them -- phase P1 of
 // docs/DECOUPLING_PLAN.md, one byte at a time, as src/battle_ram.h does for the battle.
 enum {
+  FV_DIRECT_PAGE        = 0x0100,   // the field's direct page: an instruction's $dp is this + dp
                                     // D = $0100 (C0/58AA PLD), read by the loaders (C0/456C LDA $71)
   // The party (C0/42B3 and siblings store the three slots' object indices, X = object * 2; bit 7 = empty).
   // The party's velocity ring (party_follower_ring.md sec. 2): 128 entries, the head pushed by C0/9E3F, a cursor per member.
@@ -77,6 +78,7 @@ enum {
   FV_OAM_HIGH_CURSOR_GROUP_B  = 0x0185,   // the draw pass's OAM high-table write pointer (word) for group B: C0/B285 `LDX #091A / STX $85`, C0/B397-B3A2 `LDX $0185 / STA $0000,X / INX / STX $0185`
   FV_OAM_HIGH_CURSOR_GROUP_C  = 0x0189,   // the draw pass's OAM high-table write pointer (word) for group C: C0/B271 `LDX #0901 / STX $89`, C0/B3BB-B3C6 `LDX $0189 / STA $0000,X / INX / STX $0189`
   FV_PC_OBJECT                = 0x018D,   // [char id] the object (index x 2) that holds each playable character, by character id 0..6; bit 7 = none here: op 80's chain `LDA $6D / STA $8D + id` (C0/4226-4268) and its seven one-byte siblings (C0/41E4..4214), the join reads it (C0/3933); the load fills 80 (C0/0C26-0C32)
+  FV_JOINER_ANIMATES_FIRST    = 0x0178,   // a character that joins has its new pose drawn ahead of the queue: op 0xD3 asks (C0/392F-3931, 1), its slot's load arms it (C0/432E-4336, C0/43E1-43E9, 2, its anim timer 0), the anim queue takes it once (C0/C9E2-C9EA)
   FV_PARTY_LEAD         = 0x0197,   // $97: the lead's object index
   FV_PARTY_MEMBER2      = 0x0199,   // $99: the second member's (C0/A26B's LDY $99)
   FV_PARTY_MEMBER3      = 0x019B,   // $9B: the third member's (C0/A2CE's LDY $9B)
@@ -95,6 +97,7 @@ enum {
   FV_SCREEN_MODE_SUB    = 0x01DF,   // $DF: op 0xFF's sub-command (C0/3FB5 STA $DF), read back by its < $90 exit (3FDC)
   FV_ANIM_RUN           = 0x01E5,   // $E5: the run flag the anim arms clear (9E84 / 9ED1 / 9F20 / 9F6F STZ $E5)
   FV_TOUCH_LATCH        = 0x01EB,   // $EB: C0/881E's touch verdict, bit 7 = no hit
+  FV_MOVE_TARGET_OBJ          = 0x01E9,   // the object a mover goes to, index x 2, a word: `STX $E9` (C0/5237, C0/544E), read by the last pixels' alignment (C0/30C5 `LDX $E9`)
   FV_HEADING                  = 0x01EE,   // the heading a mover's step is built from (00 right, 40 down, 80 left, C0 up): the script's (C0/4E99, 4EEA, 4F36) or C0/ABA2's (AC24), + 30 past a solid object (4FC7, 529D), a random one at a wall (AE30); C0/ACFD reads it (AD0B). The animation drain reuses the byte (CC0B)
   FV_HEADING_FROM_X           = 0x01F0,   // the X C0/ABA2 measures from (`SBC $F0`, C0/ABB0 / ABD3): the mover's own tile X $1801,X (C0/4F7F, 5147, 523E)
   FV_HEADING_FROM_Y           = 0x01F1,   // the Y C0/ABA2 measures from (`SBC $F1`, C0/ABA7): the mover's own tile Y $1881,X (C0/4F84, 514C, 5243)
@@ -118,6 +121,7 @@ enum {
   FV_ROCK_TRIPLE_READY        = 0x04A4,   // [combo 0..4] the five rock-triple availability flags $04A4-$04A8: FF/F978 `STZ $A4,X`, FF/F9AE `INC $A4,X` when no member is absent and the three prerequisite techs are learned; read by C2/8307 as `$03F6,Y` with Y = the accessory id AE..B2 (FV_ROCK_READY_BY_ACCESSORY) and by the battle (C1/DAC6, C1/DB51)
   FV_C2_GATE_ARG_Y            = 0x04C0,   // the party gate C2/8C36's Y argument (C2/8C44 `STY $C0`, D = $0400, 8-bit): the character id its party leaves work on -- the search C2/8CD9 `CMP $C0`, the place C2/8C95 `LDX $C0` / 8C9C `LDA $C0 / STA $2980,Y`, the equip's sheet C2/8D8F `LDA $C0 / STA $4202`; a leaf that takes no character (11, 12) leaves the caller's Y there
   FV_C2_GATE_RESULT           = 0x04C1,   // the party gate's answer: C2/8C4D `STA $C1` after the leaf `JSR ($8C5B,X)`, kept across the epilogue C2/834D and returned in A (C2/8C52 `LDA #00 / XBA / LDA $C1`); 00 found / FF not found for the searches, the count held for leaf 12
+  FV_C2_FIND_LIMIT            = 0x04C2,   // how many entries of the party list the gate's search looks at, 9 or 3: C2/8CD1 `STA $C2`; the byte after the answer, which a leaf that ends 16-bit writes over (C2/8C4D)
   FV_C2_EQUIP_SHEET_PTR       = 0x04C3,   // the address of the character's sheet in the equip leaf C2/8D8F (word): $2600 + id x $50 -- C2/8DA9-8DB1 / 8DED-8DF5 `LDA $4216 / CLC / ADC #2600 / STA $C3`; the slot's address is `$C2894F,X + $C3` (C2/8DC4, 8DFF) and C2/8DDA / 8E18 `LDY $C3` hand it to C2/8D1C
   FV_C2_EQUIP_NEW_ITEM        = 0x04C5,   // the item the equip leaf C2/8D8F puts on, kept while $C9 carries the old one into the bag: C2/8D9F `LDA $C9 / STA $C5`, C2/8E0C `LDA $C5 / STA $C9 / STA $0000,X` before C2/87D5 takes it out of the bag
   FV_C2_ITEM_ID               = 0x04C9,   // the item id bank C2's bag routines work on: the party gate stores its X argument there (C2/8C46 `STX $C9`, D = $0400), leaf 12 counts it (C2/8E1E `LDA $C9` -> C2/87FA), the add C2/8791 / the take C2/87D5 `LDA $04C9`, the equip leaf swaps the old and new ids through it (C2/8E07, 8E0E); a leaf that takes no item leaves the caller's X there
@@ -144,6 +148,8 @@ enum {
   FV_OBJ_ACTIVE               = 0x0F00,   // [2 * obj] the object's activation latch, 80 = active (in the party / shown and inside the camera window), 0 not: C0/A88D's verdict (A8F2 STA / A915 STZ); the drain C0/CAE9, the collision scans C0/5B99 and C0/6635 skip a 0
   FV_OBJ_FRAME                = 0x0F01,   // [2 * obj] the object's committed animation frame (the frame its staged tiles show), FF = none: the drain's commit C0/CC12-CC14 (CF32, D29E) behind the equality guard CC04; the frame record = $1380,X + $0F01,X * stride (C0/CC17); FF from C0/A7E9 and op 0x8E
   FV_OBJ_PRIO_MODE            = 0x0F80,   // [2 * obj] the object's priority / OAM-group byte, op 0x8E's operand (C0/4C7C STA $0F80,X; 80 at the load C0/585E): bit 7 = priorities follow the tile planes (C0/ADB4, 4B98, 4BFC), else its nibbles are the fixed pair; bits 2-3 the draw group (C0/B334 AND #0C)
+  FV_OBJ_PAL_PREV             = 0x0B00,   // [2 * obj] the object that held the object's palette slot before it (index x 2), 80 = none: the slots' sharers are a chain, the newest its owner ($0B80). Claimed 80 (C0/72CD), shared = the old owner (C0/7202), relinked when one leaves (C0/7357-7390)
+  FV_OBJ_PAL_NEXT             = 0x0B01,   // [2 * obj] the object that joined the same palette slot after it (index x 2), 80 = none, i.e. it is the newest (C0/72D0, C0/7207; C0/7352 `LDA $0B01,X / BPL` parts the two cases)
   FV_OBJ_PALETTE              = 0x0F81,   // [2 * obj] the object's OBJ palette bits (palette slot * 2, the OAM attribute's bits 1-3): op 0x33's C0/3723 STA $0F81,X; ORed into every OAM attribute (C0/CD47), the CGRAM row $0F81,X * 8 + $80 (op 0x88, C0/49F8); 0 at the load (C0/585E-5872)
   FV_OBJ_SCHED_PERIOD         = 0x1000,   // [2 * obj] the object's scheduler period (op 0x87, C0/4888: operand + 1; 04 at the load C0/5772), bit 7 = paused (op 0x0B C0/6269 sets, C0/6282 clears; the invokes skip on it, C0/6131 / 61B9); the movers reload the step ticket from it (C0/517C LDA $1000,X / STA $1A01,X)
   FV_OBJ_SCHED_COUNTDOWN      = 0x1001,   // [2 * obj] the object's live scheduler countdown: the queue build C0/59F0 leaves an object out until it expires; op 0x87 restarts it with the period (C0/488B), the invokes zero it so the target is eligible at once (C0/31AA, 3301, 5B15)
@@ -207,8 +213,12 @@ enum {
   FV_BG2_PHASE_Y              = 0x1D97,   // BG2's Y phase (0..15; 0..31 in the half-camera mode C0/964D): C0/9579 / 95AF step it a pixel and flag $1D74 / $1D75 at the crossings
   FV_BG3_PHASE_Y              = 0x1D98,   // BG3's Y phase (0..15): C0/9721 / 975F step it a pixel (`LDA $98 / CMP #0F`) and flag $1D74 / $1D75 at the crossings
   FV_C1_GATE_ARG              = 0xAEF7,   // the C1 call gate's argument (word), the item id or the gold amount Y brings: each leaf's first instruction is STY $AEF7 (C1/CFE9, C1/D005, C1/D056, C1/D086, C1/D0A2, C1/D0ED); the item leaves compare its low byte (C1/CFF7, C1/D029 CMP $AEF7), the gold leaves the word (C1/D091 CPX $AEF7)
+  FV_ADD_ITEM_FREE_SLOT       = 0xAEF9,   // AddItem's first free inventory slot, a word: C1/D010 `STX $AEF9` (0), D020 the slot found, D034 `LDX $AEF9` where the new item goes
+  FV_SUB_GOLD_LOW_LEFT        = 0xAEF9,   // SubGold's difference, the gold's low word less the price, before the borrow is looked at: C1/D0FE `STA $AEF9`
   FV_ADD_ITEM_FREE_FOUND      = 0xAEFB,   // AddItem's latch, 1 once the walk has taken its first free inventory slot into $AEF9: C1/D013 STZ $AEFB, C1/D01B `LDA $AEFB / BNE` skips later free slots, C1/D023 INC $AEFB
   FV_TILEMAP_STAGE            = 0xC800,   // [0x800 * layer + byte] the field's tilemap staging buffers $7E:C800 / $D000 / $D800 (BG1 / BG2 / BG3), tilemap words: a layer's whole build (C0/75E9 / 78EC / 7CB5) goes to $C800 and the NMI DMAs $0800 bytes of it (C0/EAD8-EB43, C0/7F62); the edge rows go to each layer's buffer and the columns to +$80 (C0/8243.., C0/8345..); the caption plane zeroes $C800-$CFFF (C0/75A0) and uploads it to BG3 (C0/7F58 / 7F5D). A fight uses the same RAM for its own (BR_WINDOW_REG_STAGE $C861 ..)
+  FV_TILEMAP_STAGE_BYTES      = 0x1800,   // the size of those three buffers, $7E:C800-$DFFF
+  FV_MAP_CELLS_BYTES          = 0x5000,   // the size of $7E:3000-$7FFF, which holds the location's map cells (C0/A33B)
   FV_LOCAL_VARS               = 0x10200,   // [2 * var] the location's local variables $7F:0200, a word a variable (the ops index it with the operand doubled): C0/37DD / C0/5566 / C0/4B67 `LDA $7F0200,X`, C0/381E / C0/65CE STA; op 0x8C reads two of them (C0/4BD2, C0/4BEC), C0/3BB1-3BF2 four
   FV_CALL_SAVE          = 0x10580,  // $7F:0580: the saved IPs, a $80-byte row per level, indexed by X (C0/6005)
   FV_CALL_LATCH         = 0x10980,  // $7F:0980,X: op 04/07's wait latch, 1 while its call runs (C0/6109 / 61A0 / 61D8)
