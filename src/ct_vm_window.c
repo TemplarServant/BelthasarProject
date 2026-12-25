@@ -33,6 +33,8 @@ enum { CIRCLE_BYTES = 0x1C0 };                                               // 
 static struct { uint8_t on, cx, cy, r, arg, left[CIRCLE_BYTES]; } gCircleAsk[2];
 static const uint16_t kCircleBuf[2] = { 0x17C8, 0x1AC8 };
 
+CtWipeStory g_fieldWipeStory;             // the field's wipe as it was stepped, for the picture (wipe.h)
+
 // ---- Window wipe: op 0xFF 0x92-0x95 (C0/405D, C0/40EF, C0/40B3, C0/4145) arm $0350 / $0139 = 3 and park until C3/01E4
 //      clears $0350: move.c's CtVmScreenModeFamily. field_window_wipe.md.
 // C0/00B1 JSR C0/21E1, entry 3 = C0/22D8, once per frame before the object pass: while $0350 is set it arms the
@@ -48,7 +50,9 @@ void ctWipeFrame(CtScene* sc) {
     // JSL C3/000E -> C3/01E4 (wipe.c CtWipeRoutine): the first call's fill, every call's step through $C0:FE00 with
     // C3/02DD's seed, the tables at $7F:17C8 / $7F:18A8, $51's count and $50's clear on the 32nd call, $0386's update.
     // The registers it reads: X = 0004 (C0/21EA `DEC A / ASL A / TAX` of state 3) and the data bank 00 (--wipedump).
+    if (!gAheadSpec) CtWipeStoryStands(&g_fieldWipeStory, (const uint8_t*)m);
     int xr = (gAheadSpec ? CtWipePeek : CtWipeRoutine)(gRomImg, gRomImgLen, m->s, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB);
+    if (!gAheadSpec && !xr) CtWipeStoryStep(&g_fieldWipeStory, (const uint8_t*)m);
     if (xr) {
       // No ROM (a harness without one): the routine cannot run. The count the op waits on is kept so the flow
       // completes; the tables are not stepped. Reported once.

@@ -73467,6 +73467,117 @@
       "note_pass": "the same in each of the 512 locations: the iris, the colour circle, the fixed circles and the warp's, one after the other"
     },
     {
+      "name": "curtain-from-its-intent-equals-the-lines",
+      "argv": [
+        "python",
+        "tools/curtain_intent_check.py",
+        "cases"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "curtain-intent: the demo: 265 field frames, 304 overworld, 0 lines differ; 103 frames of other lines",
+        "curtain-intent: FF 92: 31 field frames, 0 overworld, 0 lines differ; 0 frames of other lines",
+        "curtain-intent: FF 93: 31 field frames, 0 overworld, 0 lines differ; 0 frames of other lines",
+        "curtain-intent: FF 94: 100 field frames, 0 overworld, 0 lines differ; 0 frames of other lines",
+        "curtain-intent: FF 95: 100 field frames, 0 overworld, 0 lines differ; 0 frames of other lines",
+        "curtain-intent: a box above: 31 field frames, 0 overworld, 0 lines differ; 0 frames of other lines",
+        "curtain-intent: a box below: 31 field frames, 0 overworld, 0 lines differ; 0 frames of other lines",
+        "curtain-intent: a store into the table: 50 field frames, 0 overworld, 0 lines differ; 50 frames of other lines",
+        "curtain-intent: a store into the copy: 10 field frames, 0 overworld, 0 lines differ; 21 frames of other lines",
+        "curtain-intent: an iris after a closed curtain: 80 field frames, 0 overworld, 0 lines differ; 30 frames of other lines"
+      ],
+      "tier": "quick",
+      "timeout_s": 300,
+      "note_pass": "the window wipe's lines made again from its direction, its step and the steps' seeds (src/frame.h CtFrameCurtain) are the lines the picture is drawn from, on every frame of the demo's curtains, the field's and the overworld's, of the four ops FF 92-95 and under a text box; one another writer ended has no intent (disasm/notes/field_window_wipe.md, \"The curtain as an intent\")",
+      "mutations": [
+        {
+          "file": "src/wipe.c",
+          "find": "st->seed[k] = w[FR_C3_SEED];",
+          "replace": "st->seed[k] = w[0x0355];",
+          "why": "the step's seed is $0386; $0355 went on through the chain."
+        },
+        {
+          "file": "src/wipe.c",
+          "find": "+ (back && !y) + shut",
+          "replace": "+ shut",
+          "why": "the first run of a mode 2 step is a line longer."
+        },
+        {
+          "file": "src/wipe.c",
+          "find": "{ v = 0; shut = 0x300; }",
+          "replace": "v = 0;",
+          "why": "02CF TDC leaves the high byte 03: the next run has no end."
+        },
+        {
+          "file": "src/wipe.c",
+          "find": "e[y] - by - 1",
+          "replace": "e[y] - by",
+          "why": "SBC under a clear carry."
+        },
+        {
+          "file": "src/wipe.c",
+          "find": "(st->steps & 1) == (odd != 0) || !st->steps ? st->steps : st->steps - 1",
+          "replace": "st->steps",
+          "why": "the other parity's table shows the step before."
+        },
+        {
+          "file": "src/wipe.c",
+          "find": "st->steps && memcmp(st->left, w + st->at, CT_WIPE_BYTES)",
+          "replace": "0",
+          "why": "tables another writer changed are no wipe's."
+        },
+        {
+          "file": "src/field_state.c",
+          "find": " CtWipeStoryStep(&story, g_wipeNext);",
+          "replace": "",
+          "why": "the field shows the table after the next call."
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "fw->curtain.right = wram[FV_WIPE_EDGE] & 1;",
+          "replace": "fw->curtain.right = 0;",
+          "why": "$013C bit 0: which edge moves."
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "fw->curtain.lines = 0x64 + 0x70;  ",
+          "replace": "fw->curtain.lines = 224;  ",
+          "why": "channel 7 hands out 212 lines."
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "&story, !setA);",
+          "replace": "&story, setA);",
+          "why": "the set $0153 names."
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "&g_owWipeStory, p == base);",
+          "replace": "&g_owWipeStory, p != base);",
+          "why": "the half the table names."
+        }
+      ]
+    },
+    {
+      "name": "curtain-from-its-intent-in-every-location",
+      "argv": [
+        "python",
+        "tools/curtain_intent_check.py",
+        "scenes"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "curtain-intent: 512 scenes: 40464 frames, 0 lines differ; without a curtain: 000 1AF 1B1 1C0 1C4 1C5 1C6 1C7 1CD 1CE 1CF"
+      ],
+      "tier": "full",
+      "timeout_s": 1200,
+      "note_pass": "the same in each of the 512 locations, a curtain each way"
+    },
+    {
       "name": "field-tile-ids-name-the-art-on-the-screen",
       "argv": [
         "python",

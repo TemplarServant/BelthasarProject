@@ -98,6 +98,7 @@
 #include "field_tests.h"
 #include "field_menuloop.h"
 #include "field_worldloop.h"
+#include "world_ram.h"
 #include "field_audioloop.h"
 #include "field_bcompose.h"
 #include "field_tall.h"
@@ -336,17 +337,59 @@ int fieldWipeWindow(const uint8_t* wram, const uint8_t* tab, int setA, int line,
 // before the lines are drawn). The shadows the gates read are this frame's. field_window_wipe.md;
 // gate_warp_fd_family.md sec. 10.
 uint8_t g_wipeNext[0x20000];
+// CT_CURTAINCHECK=1: the window's lines the picture is drawn from against the ones made from the curtain's intent.
+static long cuField, cuWorld, cuBad, cuOther, cuTold;
+static void curtainTotals(void) {
+  printf("curtaincheck: %ld field frames, %ld overworld frames, %ld lines differ; %ld frames of other lines\n", cuField, cuWorld, cuBad, cuOther);
+  fflush(stdout);
+}
+static int curtainCheckOn(void) {
+  static int on = -1;
+  if (on < 0) { on = getenv("CT_CURTAINCHECK") != NULL; if (on) atexit(curtainTotals); }
+  return on;
+}
+static void curtainCheck(const CtFrameCurtain* c, int world, const int16_t* L, const int16_t* R) {
+  if (!c->on) { cuOther++; return; }
+  long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
+  uint8_t e[224];
+  CtWipeEdges(rom, rl, c->mode, c->step, c->seed, e);
+  if (world) cuWorld++; else cuField++;
+  for (int y = 0; y < 224; y++) {
+    const int v = e[y < c->lines ? y : c->lines - 1], l = c->right ? c->still : v, r = c->right ? v : c->still;
+    if (L[y] == l && R[y] == r) continue;
+    cuBad++;
+    if (cuTold++ < 12) printf("curtaincheck: mode %d step %d line %d: rows %d..%d intent %d..%d\n", c->mode, c->step, y, L[y], R[y], l, r);
+  }
+}
+static void curtainFrom(CtFrameCurtain* c, const CtWipeStory* st, int odd) {
+  c->mode = st->mode; c->step = CtWipeStoryShown(st, odd); c->on = c->step > 0;
+  memcpy(c->seed, st->seed, sizeof c->seed);
+}
+// The overworld's: channel 2's table names the half (`$7E:8A43`), the edge that moves is window 1's right one. A field circle is
+// not this picture's.
+void owCurtainFill(CtFrameWindows* fw, const uint8_t* wram, const CtFrameLines* fl) {
+  memset(&fw->curtain, 0, sizeof fw->curtain); memset(&fw->circle, 0, sizeof fw->circle);
+  uint8_t dm, bb; uint16_t tb;
+  if (!wram || !(fl->hdmaen & 0x04) || !CtWorldHdmaGet(2, &dm, &bb, &tb) || bb != 0x27) return;
+  const uint32_t p = wram[WR_HDMA_TABLE2 + 1] | wram[WR_HDMA_TABLE2 + 2] << 8, base = g_owWipeStory.at;
+  if (CtWipeStoryStands(&g_owWipeStory, wram) && (p == base || p == base + 0xE0)) curtainFrom(&fw->curtain, &g_owWipeStory, p == base);
+  fw->curtain.right = 1; fw->curtain.still = fl->wh0; fw->curtain.lines = 224;
+  if (curtainCheckOn()) curtainCheck(&fw->curtain, 1, fl->win1L, fl->win1R);
+}
 // The wipe's window on each row (in the view's columns, before the clip) and its colour, into the frame's windows: the
 // view draws it from there (fieldWipeDraw), the widescreen across the whole width (fieldWideAssemble), the extra lines
 // from their nearest row (fieldTallRows).
 void fieldWipeFill(CtFrameWindows* fw, const uint8_t* wram, const CtFramePalette* pal) {
   memset(fw->wipeOn, 0, sizeof fw->wipeOn);
+  memset(&fw->curtain, 0, sizeof fw->curtain);
+  static CtWipeStory story; story = g_fieldWipeStory;
+  if (wram) CtWipeStoryStands(&story, wram);
   int l, r;
   const uint8_t* tab = wram;
   if (wram && wram[FR_WINDOW_FX_STATE] == 3 && wram[0x0350]) {             // the next C0/22D8 steps C3/01E4 (22D8's first arm)
     long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
     memcpy(g_wipeNext, wram, sizeof g_wipeNext);
-    if (CtWipePeek(rom, rl, g_wipeNext, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB) == 0) tab = g_wipeNext;
+    if (CtWipePeek(rom, rl, g_wipeNext, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB) == 0) { tab = g_wipeNext; CtWipeStoryStep(&story, g_wipeNext); }
   }
   int setA = wram && !(wram[FR_HDMA_BUILD_FLAGS] & 1);
   { static int tr = -1; if (tr < 0) tr = getenv("CT_WIPETRACE") ? 1 : 0;      // why a frame is (not) masked
@@ -359,6 +402,14 @@ void fieldWipeFill(CtFrameWindows* fw, const uint8_t* wram, const CtFramePalette
                wram[0x118A8], wram[0x118A8 + 60], wram[0x118A8 + 120],
                on ? "masked" : "NOT masked", on ? l : -1, on ? r : -1); } }
   if (!fieldWipeWindow(wram, tab, setA, 1, &l, &r)) return;
+  curtainFrom(&fw->curtain, &story, !setA);
+  fw->curtain.right = wram[FV_WIPE_EDGE] & 1; fw->curtain.still = fw->curtain.right ? wram[FR_WH2_SHADOW] : wram[FR_WH3_SHADOW];
+  fw->curtain.lines = 0x64 + 0x70;                                                   // channel 7: E4, F0
+  if (curtainCheckOn()) {
+    int16_t L[224], R[224];
+    for (int y = 0; y < 224; y++) { int a = 0, b = 0; fieldWipeWindow(wram, tab, setA, y + 1, &a, &b); L[y] = (int16_t)a; R[y] = (int16_t)b; }
+    curtainCheck(&fw->curtain, 0, L, R);
+  }
   uint16_t c0 = pal->cgram[0];                                                       // CGRAM 0, the backdrop
   int cr = c0 & 0x1F, cg = (c0 >> 5) & 0x1F, cb = (c0 >> 10) & 0x1F;
   fw->wipeBd[0] = (uint8_t)((cr << 3) | (cr >> 2)); fw->wipeBd[1] = (uint8_t)((cg << 3) | (cg >> 2)); fw->wipeBd[2] = (uint8_t)((cb << 3) | (cb >> 2));

@@ -89,6 +89,16 @@ typedef struct CtFrameCircle {
   int boxTop, boxLines;         // the lines the text box's window takes instead of the circle's (0: no box)
   int boxL, boxR;               // ...and that window
 } CtFrameCircle;
+// The curtain (the window wipe C3/01E4), as what it is: which way it goes, how far, and its ragged edge's seeds. wipe.h
+// CtWipeEdges makes the moving edge's lines from them. disasm/notes/field_window_wipe.md, "The curtain as an intent".
+typedef struct CtFrameCurtain {
+  int on;                       // the lines are a wipe's (0: none, or tables whose wipe nobody saw begin)
+  int mode, step;               // $0350: 1 the edge goes right, 2 left; the step shown, 1..31 ($0351)
+  uint8_t seed[32];             // each step's, 1..step
+  int right;                    // the edge that moves is the window's right one (else its left)
+  int still;                    // ...and where the other one stands
+  int lines;                    // how many lines the table hands out; past them the last one stays
+} CtFrameCurtain;
 typedef struct CtFrameWindows {
   CtFrameCircle circle;         // window 1 this frame, map's or colour math's
   int16_t bgL[256], bgR[256];   // window 1's edges per line
@@ -114,6 +124,7 @@ typedef struct CtFrameWindows {
   int colObjMain;               // the main screen holds OBJ (TM bit 4)
   uint8_t objOffRow[224];       // per line: the sprites are on neither screen (TM / TS / CGADSUB as HDMA hands them out)
   int objOff;                   // ...on some line
+  CtFrameCurtain curtain;       // the screen wipe as what it is, the field's (window 2) or the overworld's (window 1); its lines:
   uint8_t wipeOn[224];          // per line: the screen wipe (C3/01E4) is drawn on it
   int16_t wipeL[224], wipeR[224];   // ...its open span
   uint8_t wipeBd[3];            // ...and the colour outside it (RGB)
