@@ -17,7 +17,8 @@ port's frame P is the oracle's thumbnail P + SHIFT (tools/menu_audit_cmp.py meas
 
     shop-equip-cmp: f<A>-f<B>: <N> of <M> frame(s) differ [first ...]
 
-and one line per run of differing frames with the thumbnail's bounding box (screen pixels). `--peek F` also compares the
+the same for the port with no ROM (CT_NO_ROM=1: its tables from ct_assets.dat alone), and one line per run of differing
+frames with the thumbnail's bounding box (screen pixels). `--peek F` also compares the
 full-resolution frame F (oracle --peek F+SHIFT against the port's CT_SHOTS F) and writes PNGs under build/_shopeq/.
 """
 import os
@@ -85,7 +86,7 @@ def port_seed():
     return seed
 
 
-def run_port(thumbs, shots=()):
+def run_port(thumbs, shots=(), **more):
     walk, t, hold = [], 0, []
     for m, f in DRIVE:
         if m in HOLD:
@@ -99,7 +100,7 @@ def run_port(thumbs, shots=()):
     walk.append('n:%d' % (END - t))
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1',
                CT_SHOTS_THUMBS=thumbs, CT_SHOTS_THUMBS_EVERY='1', CT_HOLDBTN=','.join(hold),
-               CT_DUMPWRAM=os.path.join(OUT, '_p_end.wram'), CT_DUMPWRAM_AT=str(END - 4))
+               CT_DUMPWRAM=os.path.join(OUT, '_p_end.wram'), CT_DUMPWRAM_AT=str(END - 4), **more)
     if shots:
         env.update(CT_SHOTS=os.path.join(OUT, '_p'), CT_SHOTS_AT=','.join(str(f) for f in shots))
     subprocess.run([FIELD, '--assets', 'ct_assets.dat', '--scene', '5', '--loadwram', port_seed(), '--selftest',
@@ -158,6 +159,13 @@ def main():
     for name, lo, hi in (('bag $2400-$25FF', 0x2400, 0x2600), ('Crono sheet $2600-$264F', 0x2600, 0x2650)):
         n = sum(1 for a in range(lo, hi) if not pw or ow[a] != pw[a])
         print('shop-equip-cmp: %s: %d byte(s) differ' % (name, n))
+    nt = os.path.join(OUT, 'n.thumbs')
+    if os.path.exists(nt):
+        os.remove(nt)
+    run_port(nt, CT_NO_ROM='1')
+    n = load_thumbs(nt) if os.path.exists(nt) else {}
+    print('shop-equip-cmp: with no ROM f%d-f%d: %d of %d frame(s) differ' % (
+        F0, F1, sum(1 for f in range(F0, F1 + 1) if f not in n or f + SHIFT not in o or n[f] != o[f + SHIFT]), F1 - F0 + 1))
     run = None
     for f, bb in bad + [(None, None)]:
         if run and f == run[1] + 1 and bb == run[2]:
