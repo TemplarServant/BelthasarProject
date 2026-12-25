@@ -30,6 +30,7 @@
 #include "bank7f_ram.h"
 #include "move.h"      // CtVmC2Command: C2/8004, which equips the characters of a New Game +
 #include "battle_ram.h"
+#include "field_ram.h"  // the play clock
 
 // -------------------------------------------------------------- Screen 6 = Save (disasm/notes/save_write.md)
 // The SRAM is $30:6000-7FFF. A slot is valid when its signature word $30:7FF8,X is 0xE41B and its checksum word
@@ -96,17 +97,17 @@ int CtMenuSaveWrite(unsigned char* sram, long sramLen, int slot, unsigned char* 
     off += CT_SAVE_RECS[i].len;
   }
   unsigned sum = ctSaveChecksum(sram + base);         // FF/FA54 JSR FF/FBE7
-  sram[0x1FF0 + slot * 2] = (unsigned char)(sum & 0xFF);          // FF/FA58 STA $30:7FF0,X
-  sram[0x1FF1 + slot * 2] = (unsigned char)(sum >> 8);
-  sram[0x1FF8 + slot * 2] = 0x1B;                                  // FF/FA5C LDA #E41B
-  sram[0x1FF9 + slot * 2] = 0xE4;                                  // FF/FA5F STA $30:7FF8,X
-  sram[0x1FE0] = (unsigned char)slot;                              // FF/FA65 LDA $79 / STA $30:7FE0
+  sram[SR_SLOT_CHECKSUM + slot * 2] = (unsigned char)(sum & 0xFF);          // FF/FA58 STA $30:7FF0,X
+  sram[SR_SLOT_CHECKSUM + 1 + slot * 2] = (unsigned char)(sum >> 8);
+  sram[SR_SLOT_SIGNATURE + slot * 2] = 0x1B;                                  // FF/FA5C LDA #E41B
+  sram[SR_SLOT_SIGNATURE + 1 + slot * 2] = 0xE4;                                  // FF/FA5F STA $30:7FF8,X
+  sram[SR_LAST_SLOT] = (unsigned char)slot;                              // FF/FA65 LDA $79 / STA $30:7FE0
   // FF/FA6B `LDA $30:7FE1 / CMP $299E / BNE / INC A / STA $30:7FE1`. $299E has two sites in the ROM: C2/E66A's `LDA
   // $30:7FE1 / STA $299E` on the loader's New Game row, and this compare. So the pair is a playthrough counter with
   // an idempotence guard: New Game copies the SRAM byte into $299E, and a save advances the SRAM byte only while it
   // still matches, so only the first save of a playthrough bumps it. (The per-save counter is $299C, FF/FA05.)
-  if (sram[0x1FE1] == wram[MR_FILE_ID])                                // FF/FA6F CMP $299E / FA72 BNE
-    sram[0x1FE1] = (unsigned char)(sram[0x1FE1] + 1);              // FA74 INC A / FA75 STA $30:7FE1
+  if (sram[SR_NEXT_FILE_ID] == wram[MR_FILE_ID])                                // FF/FA6F CMP $299E / FA72 BNE
+    sram[SR_NEXT_FILE_ID] = (unsigned char)(sram[SR_NEXT_FILE_ID] + 1);              // FA74 INC A / FA75 STA $30:7FE1
   return (int)off;                                    // bytes packed: 0x0834 when the table is intact
 }
 
@@ -139,7 +140,7 @@ int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int slot, unsigned c
   wram[MR_MVN_THUNK] = 0x54; wram[MR_MVN_THUNK + 2] = 0x30; wram[MR_MVN_THUNK + 3] = 0x6B;
   wram[MR_SAVE_SLOT_BASE] = (unsigned char)(0x6000 + base); wram[MR_SAVE_SLOT_BASE + 1] = (unsigned char)((0x6000 + base) >> 8);
   for (int i = 0; i < 8; i++) {                       // FF/FAC4..FAE9, the eight MVNs
-    unsigned char* t = wram + 0x9890 + i * 5;
+    unsigned char* t = wram + MR_COPY_LIST + i * 5;
     t[0] = (unsigned char)CT_SAVE_RECS[i].addr; t[1] = (unsigned char)(CT_SAVE_RECS[i].addr >> 8);
     t[2] = CT_SAVE_RECS[i].bank; t[3] = (unsigned char)CT_SAVE_RECS[i].len; t[4] = (unsigned char)(CT_SAVE_RECS[i].len >> 8);
   }
@@ -148,7 +149,7 @@ int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int slot, unsigned c
     memcpy(wram + dst, sram + base + off, CT_SAVE_RECS[i].len);
     off += CT_SAVE_RECS[i].len;
     wram[MR_MVN_THUNK + 1] = CT_SAVE_RECS[i].bank;               // FF/FAC6-FAC9
-    wram[0x0000] = (unsigned char)CT_SAVE_RECS[i].addr; wram[0x0001] = (unsigned char)(CT_SAVE_RECS[i].addr >> 8);   // FAD1
+    wram[MR_MVN_ADDRESS] = (unsigned char)CT_SAVE_RECS[i].addr; wram[MR_MVN_ADDRESS + 1] = (unsigned char)(CT_SAVE_RECS[i].addr >> 8);   // FAD1
   }
   return (int)off;                                    // 0x0834 with the ROM's table intact
 }
@@ -171,13 +172,13 @@ int CtMenuSaveLoadPlus(const unsigned char* sram, long sramLen, int slot, unsign
   wram[MR_SAVE_SLOT_BASE] = (unsigned char)(0x6000 + base); wram[MR_SAVE_SLOT_BASE + 1] = (unsigned char)((0x6000 + base) >> 8);
   for (int i = 0; i < 2; i++) {                       // FB05, the records' own copy; FB0E-FB39, the two MVNs
     const CtPlusRec* p = &CT_PLUS_RECS[i];
-    unsigned char* t = wram + 0x9890 + i * 7;
+    unsigned char* t = wram + MR_COPY_LIST + i * 7;
     t[0] = (unsigned char)p->from; t[1] = (unsigned char)(p->from >> 8); t[2] = (unsigned char)p->addr; t[3] = (unsigned char)(p->addr >> 8);
     t[4] = p->bank; t[5] = (unsigned char)p->len; t[6] = (unsigned char)(p->len >> 8);
     memcpy(wram + p->addr, sram + base + p->from, p->len);
     wram[MR_MVN_THUNK + 1] = p->bank;                 // FB13
   }
-  glb[B7_MAGIC_LEARNED_CHARS] = sram[base + 0x07E3];  // FB3F-FB43
+  glb[B7_MAGIC_LEARNED_CHARS] = sram[base + SV_MAGIC_LEARNED_CHARS];  // FB3F-FB43
   int y = 0;
   for (int pc = PLUS_CHARS - 1; pc >= 0; pc--)        // FB4D-FB8E: the last character first,
     for (int k = (pc == PLUS_AYLA) ? 2 : 3; k >= 0; k--)   // ...the last piece first; Ayla's weapon is her own (FB72)
@@ -202,27 +203,27 @@ static const unsigned char CT_WIPE_FCA6[12] = { 0x84,0xA0,0x01,0x80,0x08,0x40,0x
 void CtMenuNewGameWipeLight(unsigned char* wram) {
   if (!wram) return;
   memset(wram + 0x10000, 0, 0x200);                   // $7F:0000-01FF
-  memset(wram + 0x0400, 0, 0x100);                    // $7E:0400-04FF
-  memset(wram + 0x2990, 0, 0x20);                     // $7E:2990-29AF
-  memcpy(wram + 0x2990, CT_WIPE_FCA6, 12);            // $C2:FCA6, 12 bytes
-  memcpy(wram + 0x0408, CT_WIPE_FCA6 + 3, 9);         // $C2:FCA9 == FCA6+3, 9 bytes
+  memset(wram + FR_PLAY_CLOCK_FRAMES, 0, 0x100);                    // $7E:0400-04FF
+  memset(wram + BR_CONFIG_ATB, 0, 0x20);                     // $7E:2990-29AF
+  memcpy(wram + BR_CONFIG_ATB, CT_WIPE_FCA6, 12);            // $C2:FCA6, 12 bytes
+  memcpy(wram + MR_CUSTOM_BUTTON_MAP, CT_WIPE_FCA6 + 3, 9);         // $C2:FCA9 == FCA6+3, 9 bytes
 }
 
 // ---- C2/956E, the full new-game wipe ----
-// C2/95BB, then $2400-25FF = 0, $2600 = 0x280 bytes of $CC:0000 (the char-sheet template), gold $2C53/2C54 = 0,
+// C2/95BB, then $2400-25FF = 0, $2600 = 0x280 bytes of $CC:0000 (the char-sheet template), gold $2C53-2C55 = 0,
 // $2980-2988 and $29AF = 0x80, $2C7C-2C99 = 0. `charBase` = the caller's baked $CC:0000 image; NULL leaves $2600 alone,
 // for a host that seeds the sheets itself. boot_loader.md.
 void CtMenuNewGameWipe(unsigned char* wram, const unsigned char* charBase, long charBaseLen) {
   if (!wram) return;
   CtMenuNewGameWipeLight(wram);                       // 9571 JSR C2/95BB
-  memset(wram + 0x2400, 0, 0x200);                    // 9574-9580
-  if (charBase && charBaseLen >= 0x280) memcpy(wram + 0x2600, charBase, 0x280);   // 9583-958C
-  wram[BR_GOLD] = wram[BR_GOLD + 1] = 0;                    // 958F-9592  (gold)
-  memset(wram + 0x2980, 0x80, 9);                     // 9595 STA $2980 (#0080) then 959E-95A7 MVN
+  memset(wram + BR_INVENTORY_ID, 0, 0x200);                    // 9574-9580
+  if (charBase && charBaseLen >= 0x280) memcpy(wram + BR_CHAR_SHEET, charBase, 0x280);   // 9583-958C
+  memset(wram + BR_GOLD, 0, 3);                       // 958F STZ $2C53, 9592 STZ $2C54: two words, one byte shared
+  memset(wram + BR_PARTY_CHAR_ID, 0x80, 9);                     // 9595 STA $2980 (#0080) then 959E-95A7 MVN
                                                       //   $2980 -> $2981 x8: the 0x80 propagates over
                                                       //   $2981..$2988, so all nine roster slots read empty
-  wram[BR_RECRUITED_CHARS_MASK] = 0x80; wram[0x29B0] = 0x00;           // 959B STA $29AF (the same 16-bit #0080)
-  memset(wram + 0x2C7C, 0, 0x1E);                     // 95AA-95B6
+  wram[BR_RECRUITED_CHARS_MASK] = 0x80; wram[BR_PC_STAGE_REC] = 0x00;           // 959B STA $29AF (the same 16-bit #0080)
+  memset(wram + BR_CHAR_CMD_CURSOR_MEMORY, 0, 0x1E);                     // 95AA-95B6
 }
 
 // ---- C2/8D6A, the boot SRAM scan, leaf 9 of the $C2 gate ----
@@ -249,18 +250,18 @@ int CtMenuSaveSlot(const CtMenuHost* h, int slot, CtMenuSaveSummary* out) {
   if (out) {
     out->used     = 1;
     // Gold is the 24-bit value at +0x05E0, the head of the 10-byte block C2/D238 MVNs (+0x059C is the save number).
-    out->gold     = sr[base + 0x05E0] | (sr[base + 0x05E1] << 8) | (sr[base + 0x05E2] << 16);
-    out->saveNo   = sr[base + 0x059C] | (sr[base + 0x059D] << 8);  // C2/D21B, capped at 999
+    out->gold     = sr[base + SV_GOLD] | (sr[base + SV_GOLD + 1] << 8) | (sr[base + SV_GOLD + 2] << 16);
+    out->saveNo   = sr[base + SV_SAVE_COUNT] | (sr[base + SV_SAVE_COUNT + 1] << 8);  // C2/D21B, capped at 999
     if (out->saveNo > 0x3E7) out->saveNo = 0x3E7;                  //   (CMP #$03E8 / BCC / LDA #$03E7)
-    out->locId    = (sr[base + 0x05F3] | (sr[base + 0x05F4] << 8)) & 0x1FF;  // C2/D22C $30:05F3 & 0x1FF
-    if (sr[base + 0x0793] & 0x80) out->gold = 0;                   // C2/D24E-D25E: $7F:0190 bit 7 -> `LDA $51` (0) over
+    out->locId    = (sr[base + SV_LOCATION] | (sr[base + SV_LOCATION + 1] << 8)) & 0x1FF;  // C2/D22C $30:05F3 & 0x1FF
+    if (sr[base + SV_GOLD_HIDDEN] & 0x80) out->gold = 0;                   // C2/D24E-D25E: $7F:0190 bit 7 -> `LDA $51` (0) over
                                                                    //   the panel's three gold bytes
     // The play clock follows the gold ($0400-$0406 at +0x05E3-05E9). C2/F28D prints two digits each of tens * 10 + units
     // (C2/F2CC, 8 bits), and 63:3B = 99:59 when $0406, the hours' overflow, is not 0.
-    if (sr[base + 0x05E9]) { out->hh = 0x63; out->mm = 0x3B; }
+    if (sr[base + SV_PLAY_CLOCK + 6]) { out->hh = 0x63; out->mm = 0x3B; }
     else {
-      out->mm = (uint8_t)(sr[base + 0x05E6] * 10 + sr[base + 0x05E5]);
-      out->hh = (uint8_t)(sr[base + 0x05E8] * 10 + sr[base + 0x05E7]);
+      out->mm = (uint8_t)(sr[base + SV_PLAY_CLOCK + 3] * 10 + sr[base + SV_PLAY_CLOCK + 2]);
+      out->hh = (uint8_t)(sr[base + SV_PLAY_CLOCK + 5] * 10 + sr[base + SV_PLAY_CLOCK + 4]);
     }
   }
   return 1;
@@ -321,9 +322,9 @@ void mSaveSlotsFill(const CtMenuHost* h, CtFrameSaveMenu* f) {
     CtFrameSaveSlot* o = &f->slot[i];
     int valid = h && CtMenuSaveSlotValid(h->sram, h->sramLen, i);
     int used = valid && CtMenuSaveSlot(h, i, NULL);
-    int story = used ? h->sram[CtMenuSaveSlotBase(i) + 0x0603] : 0;   // C2/D276 LDA $300603,X
+    int story = used ? h->sram[CtMenuSaveSlotBase(i) + SV_STORY] : 0;   // C2/D276 LDA $300603,X
     snprintf(o->title, sizeof o->title, "%s", CtMenuLoaderChapter(story, used));
-    o->colour = valid ? h->sram[CtMenuSaveSlotBase(i) + 0x0591] & 7 : 0;
+    o->colour = valid ? h->sram[CtMenuSaveSlotBase(i) + SV_CONFIG_WINDOW] & 7 : 0;
   }
 }
 // The two bottom windows: slot `slot`'s summary, off when there is no such slot or it is empty. The era caption is
@@ -339,11 +340,11 @@ void mSaveSummaryFill(const CtMenuHost* h, int slot, CtFrameSaveSummary* o) {
   const uint8_t* sr = h->sram; unsigned base = CtMenuSaveSlotBase(slot);
   for (int j = 0; j < 3; j++) {
     CtFrameSaveMember* c = &o->member[j];
-    int id = sr[base + 0x0580 + j];
+    int id = sr[base + SV_PARTY_CHAR_ID + j];
     if (id & 0x80) continue;
     const uint8_t* sheet = sr + base + 0x0200 + (size_t)(id & 7) * 0x50;
     c->on = 1; c->charId = id & 7;
-    CtNameText(sr + base + 0x05B0 + (id & 7) * 6, c->name);          // C2/D1F4: the slot's own records
+    CtNameText(sr + base + SV_CHAR_NAME + (id & 7) * 6, c->name);          // C2/D1F4: the slot's own records
     c->lv = sheet[0x12]; c->hp = sheet[3] | (sheet[4] << 8); c->mp = sheet[7] | (sheet[8] << 8);
   }
 }
