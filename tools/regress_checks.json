@@ -75635,14 +75635,14 @@
         "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 197:20 noise ok: 3 pictures of 3, 582891 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288061 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
+        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288079 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
       ],
       "pin": [
         "^artmap-check: "
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. 2026-12-24: 135 had 252 and 85 `kept` pixels before the frames between recorded a fighter under an effect's light (#465); they take the pack's art now (the same tree with main just before #465: 252, with it: 0; the plain picture is the same). 197: a sub screen the colour math adds to some layers only; 19 under Lucca's Flare: a fight's effect on the lines above and below.",
+      "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. 2026-12-24: 135 had 252 and 85 `kept` pixels before the frames between recorded a fighter under an effect's light (#465); they take the pack's art now (the same tree with main just before #465: 252, with it: 0; the plain picture is the same). 197: a sub screen the colour math adds to some layers only; 19 under Lucca's Flare: a fight's effect on the lines above and below. 2026-12-25: 1288061 -> 1288079: #528 closes the Flare's circle in the band of the fight's window; 297 pixels change at frame 900 (480x270), and with btFxRecOn returning 0 the count is 1288061 again.",
       "mutations": [
         {
           "file": "src/maphd.h",
