@@ -8,6 +8,10 @@
 //       apart. save=: the state saved and loaded back in place every <n> frames.
 //   ct.exe --keepmusic effects                            every effect alone, no song: the mod's effects equal the console's?
 //   ct.exe --keepmusic over <id> <frames> [seed=<n>] [save=<n>]   the effects while a song plays, with their echo
+//   ct.exe --keepmusic instant <id> <id2> <frames> [seed=<n>] [save=<n>]   both sound mods: the uploads that cost no frames
+//       (CtAudioSetInstant) and this one, song changes with effects playing: each song's notes are its notes alone, and
+//       the console's machine is the one of the same run without this mod
+//   ct.exe --keepmusic state                          a savestate whose part of the mod is another build's: the sound loads
 //   ct.exe --keepmusic play <id> <frames> <0|1>       nothing compared: to time the mod from outside
 // (CT_AUDIO_SPC=machine: the mod runs beside the sound machine in C only.)
 #include <stdio.h>
@@ -286,6 +290,134 @@ static int checkOver(const uint8_t* rom, long romLen, int argc, char** argv) {
   return rc;
 }
 
+// ---- both sound mods ----
+// The game's own way in (the mailbox and CtAudioService) with the instant uploads on: sides 0 and 2 get the effects, side 1
+// none; only side 0 has the mod.
+static void collect(void* c, const int16_t* lr, int n) {
+  Side* s = (Side*)c;
+  if (s->n + n > s->cap) { s->cap = (s->n + n) * 2; s->pcm = (int16_t*)realloc(s->pcm, (size_t)s->cap * 4); }
+  memcpy(s->pcm + s->n * 2, lr, (size_t)n * 4);
+  s->n += n;
+}
+static void call(Side* s, uint8_t cmd, uint8_t p1, uint8_t p2, uint8_t p3) {
+  uint8_t* mb = s->wram + 0x1E00;
+  mb[1] = p1; mb[2] = p2; mb[3] = p3; mb[0] = cmd;
+  CtAudioService(s->a, s->wram);
+}
+static int checkInstant(const uint8_t* rom, long romLen, int argc, char** argv) {
+  const int songs[2] = { (int)strtol(argv[1], NULL, 16), (int)strtol(argv[2], NULL, 16) }, frames = atoi(argv[3]);
+  enum { MARKS = 256 };
+  int saves = 0; long mark[2][MARKS] = { { 0 } }; int marks = 0;
+  g_rs = 1;
+  for (int i = 4; i < argc; i++) {
+    if (!strncmp(argv[i], "seed=", 5)) g_rs = (uint32_t)strtoul(argv[i] + 5, NULL, 0);
+    else if (!strncmp(argv[i], "save=", 5)) saves = atoi(argv[i] + 5);
+  }
+  Side s[3]; Parts p = { 0 }; Notes nt[2] = { { 0 } };
+  static int16_t out[800 * 2];
+  for (int i = 0; i < 3; i++) {
+    if (!sideOpen(&s[i], rom, romLen)) { printf("keepmusic: FAIL (no sound machine: CT_AUDIO_SPC=machine)\n"); return 3; }
+    for (int f = 0; f < 30; f++) CtAudioFrame(s[i].a);
+    CtAudioSetInstant(s[i].a, 1);
+    call(&s[i], 0x10, (uint8_t)songs[0], 0xFF, 0xFF);
+  }
+  CtAudioSetKeepMusic(s[0].a, 1);
+  if (!CtAudioKeep(s[0].a)) { printf("keepmusic: FAIL (the mod did not start)\n"); return 3; }
+  SndMachineSetSink(CtAudioMachine(s[2].a), collect, &s[2]);
+  SndMachineSetObserver(CtAudioMachine(s[1].a), noteObs, &nt[1]);
+  int effects = 0, during = 0, nsaves = 0, lost = 0, game = 0, last = -99; SndKeep* had = NULL;
+  for (int f = 0; f < frames; f++) {
+    CtAudioSetKeepMusic(s[0].a, 1);
+    if (!CtAudioKeep(s[0].a)) { lost++; break; }
+    if (saves && f && f % saves == 0) {
+      const char* path = "build/_keepmusic_instant.apu";
+      if (CtAudioSaveState(s[0].a, path) && CtAudioLoadState(s[0].a, path)) nsaves++;
+      remove(path); had = NULL;
+      if (!CtAudioKeep(s[0].a)) { lost++; break; }
+      if (CtAudioSaveState(s[2].a, path)) CtAudioLoadState(s[2].a, path);   // (a load starts the frame's cycles anew: both do it)
+      remove(path);
+    }
+    if (CtAudioKeep(s[0].a) != had) { had = CtAudioKeep(s[0].a); SndKeepSetTap(had, tap, &p); SndKeepSetSongObserver(had, noteObs, &nt[0]); }
+    if (rn(6) == 0) {
+      int e = rn(3) ? rn(256) : 0, hi = rn(3), pan = rn(256);
+      if (validSfx(s[0].a, e)) { call(&s[0], hi ? 0x18 : 0x19, (uint8_t)e, (uint8_t)pan, 0); call(&s[2], hi ? 0x18 : 0x19, (uint8_t)e, (uint8_t)pan, 0); effects++; last = f; }
+    }
+    if (f % 150 == 149 && marks < MARKS) {             // a song change, as the game asks for one
+      for (int i = 0; i < 2; i++) mark[i][marks] = nt[i].n;
+      marks++; during += f - last < 20;
+      for (int i = 0; i < 3; i++) { call(&s[i], 0x10, (uint8_t)songs[marks & 1], 0xFF, 0xFF); }
+      if (!CtAudioKeep(s[0].a)) { lost++; break; }
+    }
+    for (int i = 0; i < 3; i++) { CtAudioFrame(s[i].a); CtAudioSamples(s[i].a, out, 800); }
+    if (CtAudioApuCycles(s[0].a) != CtAudioApuCycles(s[2].a) || memcmp(s[0].wram, s[2].wram, 0x20000)) game++;
+  }
+  // The console's machine with the mod and without it, every sample
+  long n = p.n < s[2].n ? p.n : s[2].n, con = 0;
+  long late = s[2].n - p.n;                            // (the mod gives a sample out when both machines have made it)
+  for (long i = 0; i < n; i++) if (p.v[i * 6 + 4] != s[2].pcm[i * 2] || p.v[i * 6 + 5] != s[2].pcm[i * 2 + 1]) con++;
+  // Each song's key-ons against the song's alone, counted from its first: a load ends on another cycle on each side.
+  long same = 0, bad = 0, cut = 0; double far = 0;
+  for (int k = 0; k <= marks && !lost; k++) {
+    long i = k ? mark[0][k - 1] : 0, j = k ? mark[1][k - 1] : 0, ie = k < marks ? mark[0][k] : nt[0].n, je = k < marks ? mark[1][k] : nt[1].n;
+    uint64_t i0 = 0, j0 = 0;
+    if (i < ie) i0 = nt[0].at[i];
+    if (j < je) j0 = nt[1].at[j];
+    for (; i < ie && j < je; i++, j++) {
+      if (nt[0].v[i] != nt[1].v[j]) { bad++; continue; }
+      double d = ((double)(nt[0].at[i] - i0) - (double)(nt[1].at[j] - j0)) / 1025.28;
+      if (d < 0) d = -d;
+      if (d > far) far = d;
+      same++;
+    }
+    long left = (ie - i) + (je - j);                   // (a note on the frame of the next change: one side had it already)
+    cut += left; if (left > 1) bad += left;
+  }
+  printf("keepmusic: instant uploads, songs %02X and %02X: %d changes, %d with an effect playing, %d effects, %d savestates; %ld key-ons are the"
+         " songs' alone, %ld are not (%ld cut by a change), at most %.2f ms apart; the console's machine is as without the mod but in %ld of %ld samples and %d frames%s\n",
+         songs[0], songs[1], marks, during, effects, nsaves, same, bad, cut, far, con, n, game, lost ? "; OUT OF STEP" : "");
+  int rc = bad || con || game || lost || !marks || !during || same < 50 || late < 0 || late > 534 || far > 20;
+  for (int i = 0; i < 3; i++) sideClose(&s[i]);
+  for (int i = 0; i < 2; i++) { free(nt[i].v); free(nt[i].at); }
+  free(p.v);
+  return rc;
+}
+
+// ---- a savestate whose part of the mod does not fit ----
+static int checkState(const uint8_t* rom, long romLen) {
+  static const struct { const char* name; int at; uint32_t v; } T[] = {   // at: 0 the version, 1 the size, 2 the answer
+    { "as saved", -1, 0 }, { "another version", 0, 0xFFFF }, { "another size", 1, 0x10 }, { "answer 256", 2, 256 }, { "answer -2", 2, (uint32_t)-2 } };
+  const char* path = "build/_keepmusic_state.apu";
+  Side s; int rc = 0; int16_t* ref = NULL; long refN = 0;
+  if (!sideOpen(&s, rom, romLen)) { printf("keepmusic: FAIL (no sound machine: CT_AUDIO_SPC=machine)\n"); return 3; }
+  for (int f = 0; f < 30; f++) CtAudioFrame(s.a);
+  CtAudioLoadSong(s.a, s.wram, 0x3C, 0x10);
+  CtAudioSetKeepMusic(s.a, 1);
+  for (int f = 0; f < 200; f++) { if (f % 20 == 0) post(s.a, 0x18, 0x00, 0x80); CtAudioFrame(s.a); }
+  if (!CtAudioKeep(s.a) || !CtAudioSaveState(s.a, path)) { printf("keepmusic: FAIL (no state saved)\n"); return 3; }
+  FILE* f = fopen(path, "rb"); fseek(f, 0, SEEK_END); long n = ftell(f); rewind(f);
+  uint8_t* b = (uint8_t*)malloc((size_t)n), *c = (uint8_t*)malloc((size_t)n);
+  if (fread(b, 1, (size_t)n, f) != (size_t)n) n = 0;
+  fclose(f);
+  uint32_t part; memcpy(&part, b + n - 8, 4);
+  printf("keepmusic: a saved state's part of the mod:");
+  for (int k = 0; k < (int)(sizeof T / sizeof T[0]); k++) {
+    memcpy(c, b, (size_t)n);
+    if (T[k].at >= 0) memcpy(c + n - 8 - part + (T[k].at == 2 ? SndKeepAnswerAt() : T[k].at * 4), &T[k].v, 4);
+    f = fopen(path, "wb"); fwrite(c, 1, (size_t)n, f); fclose(f);
+    int ok = CtAudioLoadState(s.a, path), taken = CtAudioKeep(s.a) != NULL;
+    s.n = 0; s.from = CtAudioMachine(s.a)->mixed;
+    int again = -1;
+    for (int i = 0; i < 60; i++) { CtAudioSetKeepMusic(s.a, 1); if (again < 0 && CtAudioKeep(s.a)) again = i; CtAudioFrame(s.a); sideTake(&s); }
+    if (!k) { refN = s.n; ref = (int16_t*)malloc((size_t)refN * 4); memcpy(ref, s.pcm, (size_t)refN * 4); }
+    int sound = ok && s.n == refN && !memcmp(ref, s.pcm, (size_t)refN * 4);
+    printf("%s %s: %s, %s", k ? ";" : "", T[k].name, sound ? "the sound loads" : "THE SOUND DOES NOT", taken ? "the mod goes on" : again == 0 ? "the mod starts anew" : "THE MOD IS LOST");
+    rc |= !sound || taken != (k == 0) || again != 0;
+  }
+  printf("\n");
+  remove(path); free(b); free(c); free(ref); sideClose(&s);
+  return rc;
+}
+
 // The song with the cursor's sound every 20 frames, for a clock outside (`time`): off, then on; the difference is the mod's.
 static int playFor(const uint8_t* rom, long romLen, int id, int frames, int on) {
   Side s;
@@ -304,7 +436,9 @@ int CtKeepMusicCheck(const uint8_t* rom, long romLen, int argc, char** argv) {
   if (!strcmp(what, "song") && argc >= 5) return checkSong(rom, romLen, argc, argv);
   if (!strcmp(what, "effects")) return checkEffects(rom, romLen);
   if (!strcmp(what, "over") && argc >= 3) return checkOver(rom, romLen, argc, argv);
+  if (!strcmp(what, "instant") && argc >= 4) return checkInstant(rom, romLen, argc, argv);
+  if (!strcmp(what, "state")) return checkState(rom, romLen);
   if (!strcmp(what, "play") && argc >= 4) return playFor(rom, romLen, (int)strtol(argv[1], NULL, 16), atoi(argv[2]), atoi(argv[3]));
-  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | play <id> <frames> <0|1>\n");
+  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | instant <id> <id2> <frames> [seed=] [save=] | state | play <id> <frames> <0|1>\n");
   return 2;
 }

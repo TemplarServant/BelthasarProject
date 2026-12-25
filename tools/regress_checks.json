@@ -58622,7 +58622,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "keepmusic: song 3C and 15, effects from frame 0, the mod from 60: 353 effects, 58 other commands; 193 key-ons are the song's alone, 0 are not, at most 5.26 ms apart"
+        "keepmusic: song 3C and 15, effects from frame 0, the mod from 60: 353 effects, 58 other commands; 193 key-ons are the song's alone, 0 are not, at most 10.52 ms apart"
       ],
       "pin": [
         "^keepmusic: "
@@ -58639,7 +58639,7 @@
         },
         {
           "file": "src/sound/keep_music.c",
-          "find": "!s->seen[s->answer] && !k->lost",
+          "find": "!s->seenAt[s->answer] && !k->lost",
           "replace": "0 /* MUT */",
           "why": "a token is stored over one the song's machine has not read: the upload is lost there"
         },

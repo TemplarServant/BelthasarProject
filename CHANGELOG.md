@@ -42,10 +42,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   in its place. The game data gains a table: the setup opens by itself.
 
 ### Mods
-- The music keeps its voices: a sound effect no longer silences part of the song. On the console it takes two of the song's
-  eight voices, so the bass of the cathedral's rooms stops when the menu's cursor moves, and the vibrato stops with it. With
-  many effects the console's song also falls behind (48 ms in 40 seconds, measured in those rooms); the mod's does not. Off
-  by default; for now `music_keeps_voices=1` under `[sound]` in ct_settings.ini.
+- The music keeps its voices: the bass in the cathedral's rooms no longer stops when the menu's cursor moves, nor does any song
+  lose its bass, its melody or its vibrato to a sound effect. On the console an effect takes two of the song's eight voices, and
+  many effects also make the song fall behind (48 ms in 40 seconds, measured in those rooms); the mod's does not. Off by
+  default; for now `music_keeps_voices=1` under `[sound]` in ct_settings.ini.
 - Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
 - Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
   `--art-export-map` does.

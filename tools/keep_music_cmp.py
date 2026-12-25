@@ -20,6 +20,14 @@ and the sound that goes to the speakers (CT_AUDIO_PCM), against a run told CT_KE
   - turned on and off as the song plays (CT_SETTINGS_AT): as 0 up to the frame it goes on and from the one it goes off.
 
     keepmusic-option: headless as today, no key as today, key=0 as today, key=1 the mod; turned on at 600: 0 of 600 frames before it differ, <n> of 200 with it, 0 of <n> after it goes off at 800; the game identical
+
+    python tools/keep_music_cmp.py both
+
+Both sound mods as the file has them, `instant_sound_uploads=1` with `music_keeps_voices` 0 and 1: the cursor's sounds in the
+menu, then the Diablos' fight (its song and its sound set) with the party's blows. The game prints the same and draws the same
+last picture, its own sound machine makes the same samples, and the song's machine never loses its step.
+
+    keepmusic-both: 24 cursor sounds, 3 uploads, a fight; the game identical, its own machine identical in <n> samples, the sound to the speakers another, no step lost
 """
 import array
 import os
@@ -58,7 +66,7 @@ def read(name):
 ON, OFF, BLOCK = 600, 800, 534 * 4           # the switch's frames; a frame of CT_AUDIO_PCM
 
 
-def start_option(name, ini, extra):
+def start_option(name, ini, extra, script=None, err=subprocess.DEVNULL):
     base = os.path.join(OUT, 'o_' + name)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_FORCE='1',
                CT_AUDIO_LOCKSTEP='1', CT_AUDIO_SPC='machine', CT_MENUSFX='1', CT_AUDIO_PCM=base + '.pcm',
@@ -70,8 +78,34 @@ def start_option(name, ini, extra):
             f.write('[video]\nvsync=0\ninterpolation=0\n\n[sound]\n' + ini)
         env.update(CT_SETTINGS=base + '.ini', CT_OVERLAY_SHOT=base + '.bmp@%d:9' % (FRAMES + 900), CT_OVERLAY_SHOT_SIZE='256x224')
     argv = [os.path.join(ROOT, 'build', 'Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', '130', '--loadwram', STATE,
-            '--walkscript', 'n:400,m:1,n:60,%s,n:%d' % (MOVES, FRAMES)]
-    return subprocess.Popen(argv, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            '--walkscript', script or 'n:400,m:1,n:60,%s,n:%d' % (MOVES, FRAMES)]
+    return subprocess.Popen(argv, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=err)
+
+
+def both():
+    script = 'n:60,m:1,n:60,%s,x:2,n:60,l:150,n:900' % MOVES[:len(MOVES) // 2].rstrip(',')
+    ini = '\n[timing]\ninstant_sound_uploads=%d\n'
+    more = {'CT_SNDPOSTS': '1'}
+    runs = {}
+    for name, inst, keep in (('b_off', 1, 0), ('b_on', 1, 1), ('b_wait', 0, 0)):
+        base = os.path.join(OUT, 'o_' + name)
+        runs[name] = start_option(name, 'music_keeps_voices=%d\n' % keep + ini % inst, dict(more, CT_DSP_RAWPCM=base + '.dsp'),
+                                  script, subprocess.PIPE)
+    text = {n: [x.decode('utf-8', 'replace') for x in r.communicate(timeout=100)] for n, r in runs.items()}
+    a, b = text['b_off'][0].replace('b_off', ''), text['b_on'][0].replace('b_on', '')
+    game = a == b and read('o_b_off_f%d.raw' % FRAMES) == read('o_b_on_f%d.raw' % FRAMES)
+    dsp = read('o_b_off.dsp')
+    own = dsp == read('o_b_on.dsp')
+    posts = [l.split() for l in a.splitlines() if l.startswith('sndpost ')]
+    cursor = sum(l[2] == 'cmd=18' and l[3] == 'p1=00' for l in posts)
+    loads = sum(l[2] in ('cmd=10', 'cmd=11', 'cmd=14', 'cmd=15', 'cmd=70') for l in posts)
+    lost = text['b_on'][1].count('lost its step')
+    other = read('o_b_off.pcm') != read('o_b_on.pcm')
+    instant = read('o_b_off.pcm') != read('o_b_wait.pcm')
+    print('keepmusic-both: %d cursor sounds, %d uploads%s; the game %s, its own machine %s in %d samples, the sound to the speakers %s, %s'
+          % (cursor, loads, '' if instant else ' (NOT INSTANT)', 'identical' if game else 'DIFFERS',
+             'identical' if own else 'DIFFERS', len(dsp) // 4, 'another' if other else 'THE SAME', '%d STEPS LOST' % lost if lost else 'no step lost'))
+    return 0 if game and own and other and instant and not lost and cursor and loads > 1 else 1
 
 
 def option():
@@ -110,6 +144,8 @@ def main():
     os.makedirs(os.path.join(ROOT, OUT), exist_ok=True)
     if sys.argv[1:] == ['option']:
         return option()
+    if sys.argv[1:] == ['both']:
+        return both()
     for f in os.listdir(os.path.join(ROOT, OUT)):
         if f.rsplit('.', 1)[-1] in ('raw', 'tap', 'pic'):
             os.remove(os.path.join(ROOT, OUT, f))

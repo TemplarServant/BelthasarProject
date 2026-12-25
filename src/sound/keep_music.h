@@ -28,6 +28,7 @@ void SndKeepNewest(const SndKeep* k, int16_t* out, int n);   // the newest n sam
 // The state beside m's own (SndMachineSave): `buf` is the caller's to free. Load starts from an m already loaded.
 int  SndKeepSave(SndKeep* k, uint8_t** buf, long* len);
 SndKeep* SndKeepLoad(SndMachine* m, const uint8_t* buf, long len, void (*out)(void* ctx, const int16_t* lr, int n), void* ctx);
+long SndKeepAnswerAt(void);                            // (the checks: where the kept answer, an int, is in the saved part)
 
 // The parts, for the checks: every sample's music, effects and (as the console has it) first machine.
 void SndKeepSetTap(SndKeep* k, void (*tap)(void* ctx, const int16_t* music, const int16_t* sfx, const int16_t* console), void* ctx);
