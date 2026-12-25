@@ -42836,6 +42836,247 @@
       "notes": "tools/menu_audit_cmp.py drive cfgstart on saves/battle_re/party3_field.state (a recipe's). disasm/notes/menu2_config_toggles.md, Substate 2."
     },
     {
+      "name": "menu-erase-a-save-second-controller-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave02-future.srm",
+        "--walk",
+        "e,d,u,b,x,d,e,d,e,d,a,e,a,e,a,e,a,n,e"
+      ],
+      "env": {
+        "CT_ORACLE_VIRTUAL_BEAM": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave02-future.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave02-future-walk walk e,d,u,b,x,d,e,d,e,d,a,e,a,e,a,e,a,n,e: 200 frame(s), era line 0 differ, picture 0 differ",
+        "boot-loader: ctsave02-future-walk battery: 0 byte(s) differ, written 1FF8=1B>00 1FFA=1B>02 1FFC=1B>04"
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "controller 2's Select + Start opens \"Erase old save?\" on the load list (C2/E61B), the hand on Yes, controller 1 answers: B and No keep the save, Yes erases it, Y held too or the cursor on New Game opens nothing; every frame's picture and the battery are the cartridge's",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "fm->s7[MR_PAD2_HELD + 1] != 0x30 ||",
+          "replace": "!(fm->s7[MR_PAD2_HELD + 1] & 0x30) ||",
+          "why": "C2/E61E is CMP #30: Select + Start and nothing else."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": " || fm->ldrCur >= CT_MENU_SAVE_SLOTS)) return 0;",
+          "replace": ")) return 0;",
+          "why": "C2/E624 CMP #03 / BCS: never on New Game."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "    fm->ldrAsk = onePad ? 5 : 4;\n",
+          "replace": "    fm->ldrAsk = 5;\n",
+          "why": "C2/E89C LDA #04: the hand opens on Yes."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "const int yes = aNew && fm->ldrAsk == 4;",
+          "replace": "const int yes = fm->ldrAsk == 4;",
+          "why": "C2/E719: B is No whatever the row."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "if (fm->ldrAskEnd == 1) lh2.sram = ldrBefore; else ",
+          "replace": "",
+          "why": "C2/E906 yields before the rows are shipped: the frame of the A still shows the prompt."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "else if (fm->ldrAskEnd == 2) lh2.sramPanel = ldrBefore;",
+          "replace": "",
+          "why": "the summary is redrawn by the list, a frame after the rows."
+        }
+      ]
+    },
+    {
+      "name": "menu-erase-the-last-save-clears-the-new-game-plus-flag-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm",
+        "--flag",
+        "--walk",
+        "e,a,d,e,a,e,a,n"
+      ],
+      "env": {
+        "CT_ORACLE_VIRTUAL_BEAM": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave05-prehistoric-flag-walk battery: 0 byte(s) differ, written 1FE2=01>00 1FF8=1B>00 1FFA=1B>02 1FFC=1B>04"
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "all three saves erased, the New Game+ flag set before: each loses the low byte of its signature alone and the last one takes $30:7FE2 with it (C2/E8D8), byte for byte as on the cartridge",
+      "mutations": [
+        {
+          "file": "src/menu_load.c",
+          "find": "  if (!left) sram[0x7FE2u & mask] = 0;\n",
+          "replace": "",
+          "why": "C2/E8DA STA $307FE2, with no save left."
+        },
+        {
+          "file": "src/menu_load.c",
+          "find": "= (unsigned char)(slot * 2);",
+          "replace": "= 0;",
+          "why": "C2/E8C2-E8C6: the byte written is the slot twice over."
+        }
+      ]
+    },
+    {
+      "name": "menu-erase-one-save-keeps-the-others-and-the-flag-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave16-lavos.srm",
+        "--flag",
+        "--walk",
+        "d,h,a,u,n,h"
+      ],
+      "env": {
+        "CT_ORACLE_VIRTUAL_BEAM": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave16-lavos.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave16-lavos-flag-walk battery: 0 byte(s) differ, written 1FFA=1B>02"
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "one save erased of three, the New Game+ flag set before: one byte of the whole battery changes, the flag stays",
+      "mutations": [
+        {
+          "file": "src/menu_load.c",
+          "find": "  if (!left) sram[0x7FE2u & mask] = 0;",
+          "replace": "  sram[0x7FE2u & mask] = 0;",
+          "why": "C2/E8D8 BNE: a save is left."
+        }
+      ]
+    },
+    {
+      "name": "menu-erase-prompt-without-the-rom-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave16-lavos.srm",
+        "--walk",
+        "d,h,a,u,n,h"
+      ],
+      "env": {
+        "CT_ORACLE_VIRTUAL_BEAM": "1",
+        "CT_NO_ROM": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave16-lavos.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave16-lavos-walk walk d,h,a,u,n,h: 70 frame(s), era line 0 differ, picture 0 differ",
+        "boot-loader: ctsave16-lavos-walk battery: 0 byte(s) differ, written 1FFA=1B>02"
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "the erase prompt's window drawn from ct_assets.dat alone, as on a player's machine",
+      "mutations": [
+        {
+          "file": "src/menu_save_pic.c",
+          "find": "  if (h->rom && h->romLen > 0x3FC391L + 32 && CtRomByte(h->rom, 0x400000L, 0x3FC391L + 0x13) == 0x04)",
+          "replace": "  if (0)",
+          "why": "the window is not drawn, as when FF:C391 was not in the data."
+        }
+      ],
+      "notes": "The walk of menu-erase-one-save-keeps-the-others-and-the-flag-vs-oracle with no ROM image (CT_NO_ROM), on a cart with no finished game: the tool names its files after the cart and its options, and two checks with the same ones clear each other's pictures when they run together. ldrPrompt reads the window's op 04 of the script FF:C391 (C2/ED31); its bytes were not in ct_assets.dat, so a game without the ROM file would have drawn the words without the window (21 of 70 frames, up to 4297 px); found before any release had this screen. Re-pin only with the oracle's evidence."
+    },
+    {
+      "name": "menu-erase-a-save-one-controller-option",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave02-future.srm",
+        "--one-pad"
+      ],
+      "env": {
+        "CT_ORACLE_VIRTUAL_BEAM": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave02-future.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave02-future one controller, held 59 frames: list",
+        "boot-loader: ctsave02-future one controller, held 60 frames: prompt",
+        "boot-loader: ctsave02-future one controller, held 60 frames, looked at a frame early: list",
+        "boot-loader: ctsave02-future one controller, held 30 + 30: list",
+        "boot-loader: ctsave02-future one controller, Select first: prompt",
+        "boot-loader: ctsave02-future one controller, with Y at the start: list",
+        "boot-loader: ctsave02-future one controller, Y in the middle: list",
+        "boot-loader: ctsave02-future one controller, held since before the list: list",
+        "boot-loader: ctsave02-future one controller, option off, held 120: list",
+        "boot-loader: ctsave02-future one controller, held 60 frames, then A: list, battery as it was",
+        "boot-loader: ctsave02-future one controller, held 60 frames, then Up and A: battery the cartridge's, 1 byte(s) written"
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "note_pass": "the option (a mod, off by default) that opens \"Erase old save?\" with one controller: Select + Start alone, both pressed on the list, for 60 frames; let go before it, with another button or held since before the list nothing opens; the hand starts on No; the pictures and the battery a Yes leaves are the cartridge's own",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "  if (++fm->ldrHold < 60) return 0;",
+          "replace": "  if (++fm->ldrHold < 59) return 0;",
+          "why": "let go before the second is over, nothing opens (59 frames)."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  if (held != chord || !fm->ldrHoldArm ||",
+          "replace": "  if ((held && held != chord) || !fm->ldrHoldArm ||",
+          "why": "letting go starts the count again (30 + 30 frames)."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "CtSettingsGet()->eraseOnePad && fieldLoaderOnePad(fm)",
+          "replace": "fieldLoaderOnePad(fm)",
+          "why": "the option is off by default."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "onePad ? 5 : 4",
+          "replace": "4",
+          "why": "the hand starts on No."
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  if (held & ~chord) fm->ldrHoldArm = 0;",
+          "replace": "  if (0) fm->ldrHoldArm = 0;",
+          "why": "another button stops the count until both are up."
+        },
+        {
+          "file": "src/field_menuloop.c",
+          "find": "fm->ldrHold = fm->ldrHoldArm = 0;\n",
+          "replace": "fm->ldrHold = 0; fm->ldrHoldArm = 1;\n",
+          "why": "both buttons have to go down on the list."
+        }
+      ]
+    },
+    {
       "name": "menu-config-every-cell-vs-oracle",
       "argv": [
         "python",
@@ -57957,7 +58198,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "tab-data: 391 tables, 1035957 bytes identical"
+        "tab-data: 392 tables, 1035983 bytes identical"
       ],
       "pin": [
         "^tab-data: "
@@ -58763,7 +59004,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 802 check(s) read 310 state file(s): 247 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 807 check(s) read 310 state file(s): 247 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

@@ -35,7 +35,7 @@ void fieldPadOpen(void);
 uint16_t fieldLockInputBits(int scripted, int dx, int dy, int a, int b, int st, int x, int frameNo);
 void fieldPadNmi(uint16_t serial);
 void fieldPadNmiDeaf(uint16_t serial);
-void fieldPadMenuNmi(uint16_t serial);    // ...under the menu's NMI, which sets the repeat's rate
+void fieldPadMenuNmi(uint16_t serial, int frameNo);    // ...under the menu's NMI, which sets the repeat's rate
 
 // field.c's, used here
 extern int g_touchOn;                  // the touch screen drives the pad (touchpad.h)

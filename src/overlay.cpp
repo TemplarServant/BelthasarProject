@@ -376,6 +376,12 @@ extern "C" int CtOverlayFrame(void) {
       ImGui::Text("Controller: %s", g_padName[0] ? g_padName : "none connected");
       bool st = s->padStick != 0;
       if (ImGui::Checkbox("Left stick moves like the d-pad", &st)) s->padStick = st;
+      bool eo = s->eraseOnePad != 0;
+      if (ImGui::Checkbox("Erase a save with one controller", &eo)) s->eraseOnePad = eo;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("A mod: on the screen that loads a game, hold Select and Start for one second, with the hand on a\n"
+                          "save, and the game asks \"Erase old save?\". The hand starts on No, and any other button stops the\n"
+                          "count. Off (the default): only a second controller's Select and Start ask, as on the SNES.");
       ImGui::TextDisabled("Click to change (Esc cancels); right click clears.");
       if (ImGui::BeginTable("binds", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
         ImGui::TableSetupColumn("SNES button", ImGuiTableColumnFlags_WidthFixed, 110.0f);
@@ -394,7 +400,7 @@ extern "C" int CtOverlayFrame(void) {
       }
       if (ImGui::Button("Restore defaults")) {
         CtSettings d; CtSettingsDefaults(&d);
-        memcpy(s->keys, d.keys, sizeof s->keys); memcpy(s->pad, d.pad, sizeof s->pad); s->padStick = d.padStick;
+        memcpy(s->keys, d.keys, sizeof s->keys); memcpy(s->pad, d.pad, sizeof s->pad); s->padStick = d.padStick; s->eraseOnePad = d.eraseOnePad;
 #ifdef __ANDROID__
         s->touchPad = d.touchPad; s->touchOpacity = d.touchOpacity; s->touchScale = d.touchScale;
 #endif

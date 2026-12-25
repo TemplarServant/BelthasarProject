@@ -451,6 +451,53 @@ static void fieldNamingFill(const FieldMain* fm, CtFrameNaming* f) {
   f->prompt = fm->nmMsgShow;
 }
 
+// The load list's "Erase old save? Yes / No" ($68 = 3). Controller 2's Select + Start alone (C2/E61B `LDA $0420 / CMP #30`: held,
+// no edge) with the cursor on a save opens it (C2/E891, the hand on Yes), before the list reads its own pad; controller 1
+// answers (C2/E705). 1 = the list does not run in this frame. boot_loader.md sec. 5.
+// The one-controller option (a mod, settings.h eraseOnePad): Select + Start alone for 60 frames, both pressed on this list, the
+// cursor on a save. Another button stops the count until both are up again. 1 = ask now.
+static int fieldLoaderOnePad(FieldMain* fm) {
+  const uint16_t chord = PAD_SEL | PAD_ST, held = fm->padSerial & 0xFFF;
+  if (held & ~chord) fm->ldrHoldArm = 0;
+  else if (!held) fm->ldrHoldArm = 1;
+  if (held != chord || !fm->ldrHoldArm || fm->ldrCur >= CT_MENU_SAVE_SLOTS) { fm->ldrHold = 0; return 0; }
+  if (++fm->ldrHold < 60) return 0;
+  fm->ldrHold = fm->ldrHoldArm = 0;
+  return 1;
+}
+static uint8_t ldrBefore[CT_SRAM_BYTES];                   // the battery as it was before a Yes: what the picture still shows
+static int fieldLoaderAsk(FieldMain* fm, int up, int down, int aNew, int bNew) {
+  if (fm->ldrAskEnd == 1) {                                // the frame after a Yes: C2/E906's yield is over
+    fm->ldrAskEnd = 2; fm->ldrAsk = 0;                     // its rows (C2/E90C); the summary is the list's own next frame's
+    fieldMenuSfx(fm->s7, 0x00);                            // C2/E73A
+    return 1;
+  }
+  fm->ldrAskEnd = 0;
+  if (!fm->ldrAsk) {
+    const int onePad = CtSettingsGet()->eraseOnePad && fieldLoaderOnePad(fm);
+    if (!onePad && (fm->s7[MR_PAD2_HELD + 1] != 0x30 || fm->ldrCur >= CT_MENU_SAVE_SLOTS)) return 0;
+    fieldMenuSfx(fm->s7, 0x00);                            // C2/E62C
+    fm->ldrAsk = onePad ? 5 : 4;
+    return 1;
+  }
+  const int first = fm->s7[MR_NAV_SUBSTATE_SEEN] != 3, was = fm->ldrAsk;
+  fm->s7[MR_NAV_SUBSTATE_SEEN] = 3;
+  if (up || down) fm->ldrAsk = CtMenuLoaderNeighbour(was, down ? 2 : 3);   // C2/E9E5: the lowest bit of $F5
+  if (first || !(aNew || bNew)) {
+    if (fm->ldrAsk != was) fieldMenuSfx(fm->s7, 0x00);     // C2/E715
+    return 1;
+  }
+  const int yes = aNew && fm->ldrAsk == 4;                 // C2/E70B BMI: A first, then B, which is No (C2/E719)
+  if (!yes) { fm->ldrAsk = 0; fieldMenuSfx(fm->s7, 0x00); return 1; }   // C2/E73A
+  memcpy(ldrBefore, fieldSram(), sizeof ldrBefore);
+  if (CtMenuLoaderErase(fieldSram(), CT_SRAM_BYTES, fm->ldrCur)) {
+    fieldSramStore();                                      // (the battery)
+    fm->ldrAskEnd = 1;                                     // C2/E906: this frame's picture is still the prompt's
+    if (fm->selftest) printf("loader: save %d erased (C2/E8B7)\n", fm->ldrCur);
+  }
+  return 1;
+}
+
 // fieldMenuShellFrame's draw of the open screen: the load list, the selector, the shop, the ribbon, Equip/Status,
 // Item, Tech, Config, Exchange, Form, Save and the placeholders, over the host mh the frame set up. It reads and draws:
 // what a frame of the menu leaves for the next one is fieldMenuDrawBegin's and fieldMenuDrawDone's.
@@ -459,7 +506,8 @@ void fieldMenuScreenDraw(const FieldMain* fm, const CtMenuHost* mh, int hoverOld
     CtMenuHost lh2; fieldLoaderHost(&lh2);
     memset(fm->fb, 0, (size_t)CAMW * CAMH * 3);
     CtFrameSaveMenu f;
-    CtMenuLoaderFill(&lh2, fm->ldrCur, &f);
+    if (fm->ldrAskEnd == 1) lh2.sram = ldrBefore; else if (fm->ldrAskEnd == 2) lh2.sramPanel = ldrBefore;
+    CtMenuLoaderFill(&lh2, fm->ldrCur, fm->ldrAsk, &f);
     CtMenuDrawLoader(&lh2, fm->fb, &f);
   } else
   if (fm->menuScreen == 0x0D) {                                    // screen $0D: the selector ($68 = 2, and C2/83CA's
@@ -730,9 +778,17 @@ void fieldMenuInput(FieldMain* fm) {
     } else
     if (fm->menuScreen == 0x0E) {                          // ---- Screen $0E (C2/E60B): the load list, substate 1
       int aE = aNew, uE = uHeld && !fm->prevUBtn, dE = dHeld && !fm->prevDBtn;
-      if (fm->s7[MR_NAV_SUBSTATE_SEEN] != 1) aE = 0;                     // C2/E984: A dropped on the substate's first call
-      fm->s7[MR_NAV_SUBSTATE_SEEN] = 1;
       CtMenuHost lh; fieldLoaderHost(&lh);
+      if (fieldLoaderAsk(fm, uE, dE, aNew, bNew)) aE = uE = dE = 0;
+      else {
+        if (fm->s7[MR_NAV_SUBSTATE_SEEN] != 1) {                         // C2/E984: A dropped on the substate's first call
+          aE = 0;
+          int was = fm->ldrCur;                            // ...and C2/E743 on it: off the row an erased save left empty, by
+          fm->ldrCur = CtMenuLoaderStep(&lh, was, uE);     //   DEX on a press of Up ($5A = this frame's $F5), else INX
+          if (fm->ldrCur != was) { CtMenuLoaderEraStep(&lh, fm->ldrCur, fm->s7); fieldMenuSfx(fm->s7, 0x00); }
+        }
+        fm->s7[MR_NAV_SUBSTATE_SEEN] = 1;
+      }
       // C2/E61B: Up/Down move the cursor over the four rows and C2/E743 settles it onto the next non-empty one;
       // A confirms. There is no B arm (the dispatch has only `BMI` for A -- C2/E635/E638).
       if (uE || dE) {                                  // the move of C2/E9E5, then the settle of C2/E743, the same press;

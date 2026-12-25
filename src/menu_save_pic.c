@@ -190,9 +190,10 @@ static int ldrRowOfLine(int y) {
   int r = (y - CT_LDR_WIN0) / 32;                       // 0 = the New Game bar
   return r ? r - 1 : 3;
 }
+// `over` = a window over the list ("Erase old save?"): what tm does not map stays, and the window keeps out of the math.
 static void mChromeTMScroll(uint8_t* fb, const uint16_t* tm, const uint8_t (*pal)[16][3],
-                            int cursor) {
-  memset(fb, 0, (size_t)MW * MH * 3);                  // index 0 / unmapped tiles = backdrop black
+                            int cursor, int over) {
+  if (!over) memset(fb, 0, (size_t)MW * MH * 3);       // index 0 / unmapped tiles = backdrop black
   for (int py = 0; py < MH; py++) {
     int v = ctMenuLoaderBand[CT_MENU_LOADER_NBAND - 1].vofs;   // past the table the register holds
     for (int b = 0; b < CT_MENU_LOADER_NBAND; b++)      // (py is the scanline; the table's first is line 1)
@@ -218,7 +219,7 @@ static void mChromeTMScroll(uint8_t* fb, const uint16_t* tm, const uint8_t (*pal
         int val = g[gy * 8 + gx];
         const uint8_t* Pv = (val >= 8) ? mChromeInk(pal, pl, val) : P[val];   // (the slot's own row, C2/ED08)
         int r = Pv[0], gg = Pv[1], b2 = Pv[2];
-        if (isWin) {                                    // COLDATA carries a 5-bit intensity and
+        if (isWin && !over) {                           // COLDATA carries a 5-bit intensity and
           int dd = ldrGrad(py);                         //   CGADSUB adds/subtracts it in 5 bits
           int c0 = (r >> 3) + dd, c1 = (gg >> 3) + dd, c2 = (b2 >> 3) + dd;
           // Note the order: the sum is clamped at zero, then halved when this row is not the cursor's (`math=07
@@ -239,6 +240,23 @@ static void mChromeTMScroll(uint8_t* fb, const uint16_t* tm, const uint8_t (*pal
 // 0-2 (the save slots) are band 2's three blocks.
 static int ldrRowTop(int row) { return (row == 3) ? 9 : 41 + 32 * (row & 3); }
 
+// The load screen's "Erase old save?" (C2/E891): $FF:C391 through C2/ED31, whose op 04 is the Save screen's window (FF/C3A8: 8 x 10
+// tiles at (22, 2)); BG2's band 2 puts it at lines 41-120. $0D13 = 7F switches on channel 5, FF/BBD3's `28 00 50 EF 01 00`:
+// on those lines window 2 ends at 0xEF, so x 176-239 is out of the colour math, as under the Save screen's.
+static void ldrPrompt(const CtMenuHost* h, uint8_t* fb, const CtFrameSaveMenu* f) {
+  static uint16_t tm[64 * 32];
+  memset(tm, 0, sizeof tm);
+  if (h->rom && h->romLen > 0x3FC391L + 32 && CtRomByte(h->rom, 0x400000L, 0x3FC391L + 0x13) == 0x04)
+    mRomWindowCells(h, tm, CtRomPtr(h->rom, h->romLen, 0x3FC391L + 0x14, 6), f->promptColour);
+  mChromeTMScroll(fb, tm, ctMenuChromeLoaderPal, f->cursor, 1);
+  mText(h, fb, "Erase", 188, 53);
+  mText(h, fb, "old",   188, 65);
+  mText(h, fb, "save?", 188, 77);
+  mText(h, fb, "Yes",   200, 89);
+  mText(h, fb, "No",    200, 105);
+  mHandCursor(h, fb, f->promptHand.x, f->promptHand.y);
+}
+
 // The load screen. Every y is a BG map row through its layer's band
 // table ($210E BG1VOFS: 40 lines @ $FFFF then $01F7; $2112 BG3VOFS: 40 @ $01F1, 96 @ $01E7, 80 @ $01F7), map_line = (y
 // + vofs) & 0x1FF. The slot descriptions and the era go through the VWF (C2/EF65 in the ROM; saveVwf here).
@@ -252,7 +270,7 @@ void CtMenuDrawLoader(const CtMenuHost* host, uint8_t* fb, const CtFrameSaveMenu
   mSaveSlotColours(h, f->slot);
   // The BG2 chrome: the same tiles and gradient as the other menu screens, through this screen's per-line scroll; it
   // finishes its own colour math per line, so only what the text writes still needs halving.
-  mChromeTMScroll(fb, ctMenuChromeLoaderTM, ctMenuChromeLoaderPal, f->cursor);
+  mChromeTMScroll(fb, ctMenuChromeLoaderTM, ctMenuChromeLoaderPal, f->cursor, 0);
   memcpy(saveSnap, fb, sizeof saveSnap);
   mDim = 0;
   mText(h, fb, "New Game", 104, 23);                  // BG3 row 1, cols 13-20
@@ -270,4 +288,5 @@ void CtMenuDrawLoader(const CtMenuHost* host, uint8_t* fb, const CtFrameSaveMenu
   int8_t d5[MH];
   for (int y = 0; y < MH; y++) d5[y] = (int8_t)ldrGrad(y);
   for (int i = 0; i < 4; i++) if (i != f->cursor) saveHalveText(fb, ldrRowTop(i), d5);
+  if (f->prompt) ldrPrompt(h, fb, f);
 }
