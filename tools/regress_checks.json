@@ -58591,6 +58591,52 @@
       ]
     },
     {
+      "name": "build-refuses-tables-of-an-older-generator",
+      "argv": [
+        "python",
+        "tools/gen_stamp_cmp.py"
+      ],
+      "inputs": [],
+      "expect": [
+        "genstamp: every state right"
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "notes": "SRC/DATA FROM AN OLDER GENERATOR (tools/gen_stamp.py, asked by tools/build.py; docs/INFRA.md): git does not track the tables, so a pull that changes a generator leaves the old ones and the build compiled them without a word (2026-12-25: ctEqAyla's 100 words where the code reads 128, on two trees the same day). The check drives the real build.py over a toy project in build/_gen_stamp/ and runs what it builds: a right stamp builds; a changed generator, a changed module of it and a table that is not the one stamped are refused, naming the table and the command and touching nothing; no stamp warns and builds, unless a table is unlike its tracked shape; no tables, the shapes and a data-free Belthasar are not asked. No ROM.",
+      "mutations": [
+        {
+          "file": "tools/build.py",
+          "find": "    check_tables(want)\n\n",
+          "replace": "    # MUT: nobody asks\n\n",
+          "why": "the build asks before it compiles: without it an older generator's tables go in"
+        },
+        {
+          "file": "tools/gen_stamp.py",
+          "find": "        elif e.get('generator') != hashes[key]:\n",
+          "replace": "        elif not e.get('generator'):   # MUT: any generator's\n",
+          "why": "the generator's hash is compared with today's"
+        },
+        {
+          "file": "tools/gen_stamp.py",
+          "find": "                         if os.path.isfile(rooted(p))]\n",
+          "replace": "                         if False]   # MUT: the script alone\n",
+          "why": "a module the generator imports is part of the generator"
+        },
+        {
+          "file": "tools/gen_stamp.py",
+          "find": "        old = unlike_shape(real)\n",
+          "replace": "        old = []   # MUT: no stamp, no question\n",
+          "why": "a folder from before the stamp whose tables declare something else than the tree's shapes is old for certain"
+        },
+        {
+          "file": "tools/gen_stamp.py",
+          "find": " if load() is not None else sorted(made):\n",
+          "replace": ":   # MUT: only the ones it can tell\n",
+          "why": "with no stamp make runs every generator: the tables it cannot tell about are not known to be today's"
+        }
+      ]
+    },
+    {
       "name": "gen-shapes-match-generated",
       "argv": [
         "python",

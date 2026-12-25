@@ -14,7 +14,8 @@ file the build needs that comes from the game (docs/ROM.md):
   3. the generators marked "stage": "assets" in tools/gen/manifest*.json write the oracle captures ct_assets.dat packs
      (the overworld snapshots and sprite atlases, the window bitmaps: assets/extract_assets.py pack_world);
   4. assets/extract_assets.py builds ct_assets.dat (the scenes, sprites, scripts and text the engine loads);
-  5. the other generators write src/data/*.h and src/xlat/*.c;
+  5. the other generators write src/data/*.h and src/xlat/*.c, and src/data/gen_stamp.json records which generator
+     made each table: tools/build.py refuses the ones an older generator made (tools/gen_stamp.py);
   6. tools/gen/pack_tables.py packs the tables of src/data/*.h into ct_tables.dat, the file a data-free Belthasar
      (CT_DATAFREE) loads them from instead of compiling them in;
   7. optional, a mod's data: if a Steam copy of Chrono Trigger is installed (or --steam names its folder),
@@ -50,6 +51,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import gen_stamp  # noqa: E402
 from ctlib import rom as romlib  # noqa: E402
 
 ROM_AT = os.path.join(ROOT, 'Chrono_Trigger_USA_SNES.sfc')
@@ -221,7 +223,8 @@ def main():
         say('the oracle: %s' % a.oracle)
     else:
         say('building the oracle (build/ct.exe)')
-        if run([sys.executable, 'tools/build.py', 'ct']).returncode:
+        # (the tables here may be an older generator's: this oracle is what makes them again)
+        if run([sys.executable, 'tools/build.py', 'ct'], env=dict(os.environ, **{gen_stamp.BOOTSTRAP: '1'})).returncode:
             sys.exit('setup: the oracle did not build')
     progress()
 
@@ -234,6 +237,8 @@ def main():
     def run_stage(gens):
         for g in gens:
             ok, msg = run_generator(g)
+            if ok:
+                gen_stamp.stamp(g['out'])
             say('%-40s %s' % (', '.join(os.path.basename(o) for o in g['out'])[:40], msg))
             missing.extend(o for o in g['out'] if is_shape(o))
             progress()
