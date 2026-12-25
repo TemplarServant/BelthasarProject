@@ -42971,6 +42971,42 @@
       ]
     },
     {
+      "name": "menu-erase-prompt-without-the-rom-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave16-lavos.srm",
+        "--flag",
+        "--walk",
+        "d,h,a,u,n,h"
+      ],
+      "env": {
+        "CT_ORACLE_VIRTUAL_BEAM": "1",
+        "CT_NO_ROM": "1"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave16-lavos.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave16-lavos-flag-walk walk d,h,a,u,n,h: 70 frame(s), era line 0 differ, picture 0 differ",
+        "boot-loader: ctsave16-lavos-flag-walk battery: 0 byte(s) differ, written 1FFA=1B>02"
+      ],
+      "tier": "quick",
+      "timeout_s": 180,
+      "note_pass": "the erase prompt's window drawn from ct_assets.dat alone, as on a player's machine",
+      "mutations": [
+        {
+          "file": "src/menu_save_pic.c",
+          "find": "  if (h->rom && h->romLen > 0x3FC391L + 32 && CtRomByte(h->rom, 0x400000L, 0x3FC391L + 0x13) == 0x04)",
+          "replace": "  if (0)",
+          "why": "the window is not drawn, as when FF:C391 was not in the data."
+        }
+      ],
+      "notes": "The walk of menu-erase-one-save-keeps-the-others-and-the-flag-vs-oracle with no ROM image (CT_NO_ROM). ldrPrompt reads the window's op 04 of the script FF:C391 (C2/ED31); its bytes were not in ct_assets.dat, so the published game drew the words without the window: 21 of 70 frames, up to 4297 px. Re-pin only with the oracle's evidence."
+    },
+    {
       "name": "menu-erase-a-save-one-controller-option",
       "argv": [
         "python",
