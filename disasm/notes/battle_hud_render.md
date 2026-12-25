@@ -804,7 +804,7 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
      coloured CGRAM[pal * 16 + p] from the live page $2200, then the line's colour math. A tile outside the two runs
      is black.
      The gradient is channel 5's colour math ($C948: CGWSEL CGADSUB COLDATA SETINI), walked from line 0 as the HDMA
-     walks it (btFxCompose): a repeat entry transfers its next record every line, a plain one once; COLDATA sets the
+     walks it (btFxRead): a repeat entry transfers its next record every line, a plain one once; COLDATA sets the
      components its bits 5-7 name. Only the fixed colour is modelled (CGWSEL bit 1 clear in every band record);
      CGADSUB bit 0 applies it to BG1, bit 5 to the backdrop, bit 7 subtracts, bit 6 halves.
   ```
