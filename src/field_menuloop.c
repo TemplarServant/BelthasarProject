@@ -18,6 +18,7 @@
 #include "lz.h"          // ct_lz_load_cost: the ROM's cost of a location load
 #include "ct_vm.h"
 #include "field_vm.h"     // ct_vm.c / scene.c calls kept out of the oracle's headers
+#include "bank7f_ram.h"   // the bytes of bank $7F by name
 #include "ct_cpu_infra.h"    // the oracle, linked in for CT_FIELDLOCK
 #include "ct_lake_state.h"
 #include "battle.h"      // the battle module (the op 0xD8 handoff)
@@ -219,8 +220,8 @@ void fieldMenuOpenFrame(FieldMain* fm) {
   // shell) there is no position to keep: the ROM reads whatever sits at $1881 / $1901 / $1680, and so does this
   // (from power-on FF 00 00, so the New Game reboot goes to loc 000 tile (255, 0)).
   { int ly = fm->s7[BR_FIELD_PARTY_OBJ] | (fm->s7[BR_FIELD_PARTY_OBJ + 1] << 8);
-    if (ly & 0x80) { fm->s7[MR_FIELD_LEAD_TILE_X] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[MR_FIELD_LEAD_TILE_Y] = fm->s7[(0x1881 + ly) & 0xFFFF];
-                     fm->s7[MR_FIELD_LEAD_FACING] = fm->s7[(0x1600 + ly) & 0xFFFF]; } }
+    if (ly & 0x80) { fm->s7[MR_FIELD_LEAD_TILE_X] = fm->s7[(MR_FIELD_OBJ_X + 1 + ly) & 0xFFFF]; fm->s7[MR_FIELD_LEAD_TILE_Y] = fm->s7[(MR_FIELD_OBJ_Y + 1 + ly) & 0xFFFF];
+                     fm->s7[MR_FIELD_LEAD_FACING] = fm->s7[(FV_OBJ_FACING + ly) & 0xFFFF]; } }
   // C0/013D-01A4, the rest of the save, into the WRAM where C0/01A5's reload reads it back: each party slot's
   // ($0197,X >= 0) $1800 / $1880 and $0C00 words to $7F:1D09 / 1D0F / 1D15 + X, $01AB-$01AD to $7F:1D1B-1D1D,
   // $7F:3728 / 3748 / 3768 / 3781 to $7F:1D1E-1D25 and the window wave's $1DF9 to $7F:1D26 (C0/01FF puts it back).
@@ -229,16 +230,16 @@ void fieldMenuOpenFrame(FieldMain* fm) {
     int sl = fm->s7[BR_FIELD_PARTY_OBJ + x];
     if (sl & 0x80) continue;                                     // C0/0142-0144 `LDA $97,X / BMI`
     for (int b = 0; b < 2; b++) {
-      fm->s7[0x11D09 + x + b] = fm->s7[MR_FIELD_OBJ_X + sl + b]; fm->s7[0x11D0F + x + b] = fm->s7[MR_FIELD_OBJ_Y + sl + b];
-      fm->s7[0x11D15 + x + b] = fm->s7[FV_OBJ_PRIO + sl + b];
+      fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_X) + x + b] = fm->s7[MR_FIELD_OBJ_X + sl + b]; fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_Y) + x + b] = fm->s7[MR_FIELD_OBJ_Y + sl + b];
+      fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_PRIO) + x + b] = fm->s7[FV_OBJ_PRIO + sl + b];
     }
   }
-  fm->s7[0x11D1B] = fm->s7[MR_FIELD_FOLLOW_RING_HEAD]; fm->s7[0x11D1C] = fm->s7[MR_FIELD_FOLLOW_RING_CURSOR]; fm->s7[0x11D1D] = fm->s7[MR_FIELD_FOLLOW_RING_CURSOR + 1];
+  fm->s7[B7_IMAGE(B7_MENU_STASH_RING_HEAD)] = fm->s7[MR_FIELD_FOLLOW_RING_HEAD]; fm->s7[B7_IMAGE(B7_MENU_STASH_RING_CURSOR)] = fm->s7[MR_FIELD_FOLLOW_RING_CURSOR]; fm->s7[B7_IMAGE(B7_MENU_STASH_RING_CURSOR + 1)] = fm->s7[MR_FIELD_FOLLOW_RING_CURSOR + 1];
   for (int b = 0; b < 2; b++) {
-    fm->s7[0x11D1E + b] = fm->s7[0x13728 + b]; fm->s7[0x11D20 + b] = fm->s7[0x13748 + b];
-    fm->s7[0x11D22 + b] = fm->s7[0x13768 + b]; fm->s7[0x11D24 + b] = fm->s7[0x13781 + b];
+    fm->s7[B7_IMAGE(B7_MENU_STASH_WALK_TILE) + b] = fm->s7[FV_WALK_PROGRAM_TILE + b]; fm->s7[B7_IMAGE(B7_MENU_STASH_WALK_TILE + 2) + b] = fm->s7[FV_WALK_PROGRAM_TILE + 0x20 + b];
+    fm->s7[B7_IMAGE(B7_MENU_STASH_WALK_TILE + 4) + b] = fm->s7[FV_WALK_PROGRAM_TILE + 2 * 0x20 + b]; fm->s7[B7_IMAGE(B7_MENU_STASH_SHOVE_TILE) + b] = fm->s7[FV_SHOVE_PROGRAM_TILE + b];
   }
-  fm->s7[0x11D26] = fm->s7[MR_FIELD_WINDOW_WAVE_ON];
+  fm->s7[B7_IMAGE(B7_MENU_STASH_WINDOW_WAVE)] = fm->s7[MR_FIELD_WINDOW_WAVE_ON];
   mSave.px = fm->px; mSave.py = fm->py; mSave.pz = fm->pz; mSave.pfac = fm->pfac;   // camera lives in mem.s (VM frozen)
   // C0/013D-0164: `LDA $97,X / BMI / TAY`: slot k's object is the one the slot table $0197/$0199/$019B names, not
   // an object whose $1100 mode reads k (a scene's party ops rewrite the table before the menu opens), and an empty
@@ -491,7 +492,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
         for (int i = 0; i < 0x3000; i++) { vb[2 * i] = (uint8_t)g_fieldVram[0x2000 + i]; vb[2 * i + 1] = (uint8_t)(g_fieldVram[0x2000 + i] >> 8); }
         if (CtFieldSceneTileDma(fm->f.sd, 0x2000, vb, 0x6000)) g_irqMapDirty = 1; }   // (the flag re-bakes the BG)
       if (fm->f.sd) CtFieldSceneTileFrom(fm->f.sd, 0x2000, 0x6000, -1);   // ...and they are the load's again
-      fm->s7[MR_FIELD_WINDOW_WAVE_ON] = fm->s7[0x11D26];
+      fm->s7[MR_FIELD_WINDOW_WAVE_ON] = fm->s7[B7_IMAGE(B7_MENU_STASH_WINDOW_WAVE)];
       // Then C0/0206 `JSR C0/595C`: obj0's slot 1 run to its terminator over the fresh script, before the
       // reconcile (C0/1975 then C0/1978), the same trail the battle return (C0/0330) runs. A location whose
       // slot 1 re-posts its song or re-copies tiles does so here too.
@@ -523,7 +524,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       for (int x = 0; x < 6; x += 2) {
         int sv = fm->s7[BR_FIELD_PARTY_OBJ + x];
         if (sv & 0x80) continue;                                              // C0/1A74-1A76
-        int wx = fm->s7[0x11D09 + x] | (fm->s7[0x11D0A + x] << 8), wy = fm->s7[0x11D0F + x] | (fm->s7[0x11D10 + x] << 8);
+        int wx = fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_X) + x] | (fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_X + 1) + x] << 8), wy = fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_Y) + x] | (fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_Y + 1) + x] << 8);
         // The store is the object's position whatever it held: the VM's own takes the words unless it already
         // stands on them. (Leg 122's exchange, `C8 00` f85609-f107717: Ayla's object 6 is respawned for slot 2
         // with its VM position at 0000 FFFF while its page words, the restored stash's, already read 1780 19FF;
@@ -535,7 +536,7 @@ void fieldMenuCloseFrame(FieldMain* fm) {
           CtSceneSetActorPosF(fm->f.vm, sv / 2, (int16_t)wx / 16.0, (int16_t)wy / 16.0);
         fm->s7[MR_FIELD_OBJ_X + sv] = (uint8_t)wx; fm->s7[MR_FIELD_OBJ_X + 1 + sv] = (uint8_t)(wx >> 8);    // C0/1A7B-1A7F
         fm->s7[MR_FIELD_OBJ_Y + sv] = (uint8_t)wy; fm->s7[MR_FIELD_OBJ_Y + 1 + sv] = (uint8_t)(wy >> 8);    // C0/1A82-1A86
-        fm->s7[FV_OBJ_PRIO + sv] = fm->s7[0x11D15 + x]; fm->s7[FV_OBJ_PRIO + 1 + sv] = fm->s7[0x11D16 + x];   // C0/1A89-1A8D
+        fm->s7[FV_OBJ_PRIO + sv] = fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_PRIO) + x]; fm->s7[FV_OBJ_PRIO + 1 + sv] = fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_PRIO + 1) + x];   // C0/1A89-1A8D
         if (getenv("CT_MENUSFX")) {                    // what the object holds now (the VM's own position)
           double ox = -1, oy = -1;
           CtSceneLeadScriptPlaced(fm->f.vm, sv / 2, &ox, &oy);
@@ -548,13 +549,13 @@ void fieldMenuCloseFrame(FieldMain* fm) {
       // follower ring's cursors come back from the open's stash, `LDA $7F1D1B / STA $AB`, `$7F1D1C -> $AC`,
       // `$7F1D1D -> $AD`. The respawns' follower arm (C0/4356 `STZ $AB/$AC/$AD`) had zeroed them, and C0/A27D
       // moves a follower by the gap between two of them.
-      if (changed) { fm->s7[MR_FIELD_FOLLOW_RING_HEAD] = fm->s7[0x11D1B]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR] = fm->s7[0x11D1C]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR + 1] = fm->s7[0x11D1D]; }
+      if (changed) { fm->s7[MR_FIELD_FOLLOW_RING_HEAD] = fm->s7[B7_IMAGE(B7_MENU_STASH_RING_HEAD)]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR] = fm->s7[B7_IMAGE(B7_MENU_STASH_RING_CURSOR)]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR + 1] = fm->s7[B7_IMAGE(B7_MENU_STASH_RING_CURSOR + 1)]; }
       // Then C0/B192 (`197B` / `19F9` / the shop's `0D30`, each right before its C0/2824): every object's staging
       // counter $1B00,X := 0 (count $7F2000, 8-bit count and index) and `BRL C0/E935` (the arena owners $0BC0-0BC7
       // := 80). The sweep below (C0/B0E6) zeroes only an object it admits. menu2_shell_exit.md.
-      { uint8_t a = fm->s7[0x12000], y = 0;
+      { uint8_t a = fm->s7[FV_SCRIPT_IMAGE], y = 0;
         do { fm->s7[MR_FIELD_OBJ_STAGED_PASSES + y] = 0; y = (uint8_t)(y + 2); } while (--a);
-        memset(fm->s7 + 0x0BC0, 0x80, 8); }
+        memset(fm->s7 + FV_ARENA_OWNER, 0x80, 8); }
       fm->px = mSave.px; fm->py = mSave.py; fm->pz = mSave.pz; fm->pfac = mSave.pfac;
       // C0/2824 -> C0/286C's first JSR, C0/28E1: the map came back from C0/A33B with every door closed, and the
       // list (C0/01A5 does not run C0/28AA) opens again each one opened before the menu. (The render's copy of

@@ -9,6 +9,7 @@
 #include "field_cost.h"
 #include "lz.h"
 #include "battle_ram.h"
+#include "bank7f_ram.h"
 
 #define BR_T  18      // a conditional branch taken (FastROM: opcode + operand + one idle)
 #define BR_NT 12      //   ... not taken
@@ -927,7 +928,7 @@ static long prePass(Walk* c, int loc, int caller, long slot1, const char* slot1W
   k += 251060 + ((((b8(c, 0x0153) ^ 1) & 0x0F) == 0) ? BR_T : BR_NT + 0x12) + hdmaCh7Arm(c);
   sb(c, 0x0153, b8(c, 0x0153) ^ 1);
   k += loadPackets(c, loc);
-  sb(c, 0x1DF9, b8(c, 0x11D26));                           // C0/01FF `LDA $7F1D26 / STA $1DF9`
+  sb(c, 0x1DF9, b8(c, B7_IMAGE(B7_MENU_STASH_WINDOW_WAVE)));                           // C0/01FF `LDA $7F1D26 / STA $1DF9`
   k += 454;                                                // C0/01DB-0208: the four copies, $1DF9, JSR 595C
   if (getenv("CT_PASSCOST_DEBUG")) printf("pre: %-6s %ld\n", "595C", k);
   // obj0's slot-1 run, walked here over the image (vm595C: ops 00 / 12 / 16 / 75 / E4, its constants graded on the reload
