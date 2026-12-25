@@ -1066,6 +1066,16 @@ def seed_in_load_fade(start, w):
     return ans
 
 
+def load_fade_env(seed):
+    """The port's environment for this seed (a state, or the .lakewram beside one): CT_SEED_LOADFADE=1 when the cartridge
+    is inside the load's ramp there (seed_in_load_fade), else nothing. A tool that starts the port from a seed adds it."""
+    st = seed[:-len('.lakewram')] + '.state' if seed.endswith('.lakewram') else seed
+    if not os.path.exists(st):
+        return {}
+    from ctlib import lake
+    return {'CT_SEED_LOADFADE': '1'} if seed_in_load_fade(st, lake.wram(st)) else {}
+
+
 def port_timeline(start, pad, first=0):
     """The port's graded bytes on change, and its pictures around the leg's last frame ({offset: rgb bytes}).
     `first` is the pad of the frame before `pad` begins (walkscript)."""

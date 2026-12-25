@@ -142,7 +142,15 @@ place)`, given chunk by chunk with the bytes (`CtTileIdsEra`):
 | 5 | FF FF FF FF: no character is loaded, only the tilemap |
 
 The Lavos Core (1DF) changes eras by itself. Played on the port without a pad (4,301 frames: eras 4, 0) and with A pressed (5,901: 3,
-1): 13,105,632 cells, none wrong, none without an id, no pixel different. Eras 2 and 5 were not reached.
+1): 13,297,632 cells, none wrong, none without an id, no pixel different. Eras 2 and 5 were not reached.
+
+Against the cartridge (2026-12-24, `battle-picture-seq-core-eras-vs-cartridge`, `battle-picture-seq-core-attacked-vs-cartridge`;
+from the room reached by play, recipe lg_lavos_core_arrival): left alone with the party's HP at 999, `$CD42` is 0 from the start,
+3 at f448, 1 at f1845, 2 at f3722; attacked, 0 and then 3 at f930. The whole pictures f234-f2100, f3700-f3900 and, attacked,
+f234-f1700 are the cartridge's (3,535 of 3,535), the changes of era among them. Measured once, not pinned: from l1df_lost with the ramp (field_load_fade_in.md sec. 7) and the HP
+at 999, eras 0, 4, 0 without a pad (4 at f1944) and 0, 3, 1 with A, the changes on the cartridge's frames and one picture every 23
+frames the cartridge's (174 of 174, 244 of 244). Era 5 was not reached; the fight's first two pictures (f232, f233: another lag
+than the fight's) were not compared.
 
 **The widescreen's sides and the extra lines** (mods). They are the map's own cells further along, so the ids are the same ones;
 `CT_TILECHECK` reads them too, and past the room's edge the backgrounds that go on by themselves (`CtMapCellBeyond`, field_wide.c
@@ -174,5 +182,5 @@ colours are the game's numbers or, by the file's name, a picture's own (docs/ART
 - `$7F:6000` holds entry 6 whole (it can be longer than 128 characters); which of its characters each record shows is the FD
   tables' (`$FD:F290 / F310`).
 - The sides and the extra lines were read in three scenes, not in the 512.
-- Eras 2 and 5 of the Lavos Core's background.
+- Eras 2 and 5 of the Lavos Core's background, for the ids (era 2's pictures are the cartridge's, sec. 4).
 - Whether the port's cells are the cartridge's is the picture checks' to say, not this one's.
