@@ -2026,7 +2026,9 @@ static int songPre(SndDrv* d, uint8_t cmd) {
   AT(0x0D36);
   portW(d, 0x0D3A, 1, 0xFF); portW(d, 0x0D3C, 0, cmd);
   AT(0x0D3E);
+  d->taking = 1;
   while (!portR(d, 0x0D3E, 0)) AT(0x0D3E);
+  d->taking = 0;
   AT(0x0D42);
   ackPortsTail(d);
   return 0;
@@ -2703,6 +2705,7 @@ static void recv7(SndDrv* d, uint8_t* px) {
 // $100E: the session. `x` = the command that opened it (its echo goes on port 0 until the CPU's first token, x + 1).
 static void upload(SndDrv* d, uint8_t x) {
   AT(0x100E);
+  d->taking = 1;
   uint8_t want = (uint8_t)((x + 1) & 0x7F);
   M(0x9B) = want;
   uint8_t a;
@@ -2732,6 +2735,7 @@ static void upload(SndDrv* d, uint8_t x) {
     uint8_t kind = portR(d, 0x1033, 1);
     if (kind == 0xE0) {   // the session's end
       AT(0x1074);
+      d->taking = 0;
       portW(d, 0x1074, 1, 0); portW(d, 0x1077, 0, x);
       ackPortsTail(d);
       return;
@@ -2771,6 +2775,7 @@ static void upload(SndDrv* d, uint8_t x) {
 // $0299: the main loop -- the poll ($0B96: a command the CPU posted, port 0 nonzero and read twice the same, taken
 // whole, acked and run), then a tick each time timer 0 has counted. Never returns.
 static void mainLoop(SndDrv* d) {
+  d->taking = 0;
   for (;;) {
     AT(0x0299);
     AT(0x0B96);
@@ -2829,6 +2834,7 @@ static void driverBoot(SndDrv* d) {
 // last header (port 1 = 0).
 static void ipl(SndDrv* d) {
   AT(0xFFC0);
+  d->taking = 1;
   for (int x = 0xEF; x; x--) { AT(0xFFC5); M(x) = 0; AT(0xFFC7); }
   AT(0xFFC9);
   portW(d, 0xFFC9, 0, 0xAA); portW(d, 0xFFCC, 1, 0xBB);
@@ -2875,6 +2881,7 @@ static void ipl(SndDrv* d) {
     if (!c->err) { c->err = 3; c->errAt = 0xFFFB; c->errTo = to; }
     for (;;) d->host.stuck(d->host.ctx);
   }
+  d->taking = 0;
   driverBoot(d);
   mainLoop(d);
 }
@@ -2899,3 +2906,16 @@ void SndDrvProgram(SndDrv* d) {
 }
 
 void SndDrvInit(SndDrv* d, const SndDrvHost* host) { d->host = *host; }
+
+// ---- The mod's view of the effects (sound/keep_music.h) ----
+uint8_t SndDrvEffectVoices(const SndDrv* d) { return d->m[D_SFX_VOICES]; }
+int SndDrvMeterOn(const SndDrv* d) { return d->m[D_FLAGS2] >> 7; }
+void SndDrvDropEffects(SndDrv* d) {   // what $1D4C (endTrack) leaves of an effect's track, for all of them at once
+  uint8_t v = M(D_SFX_VOICES);
+  M(D_SFX_VOICES) = 0;
+  M(D_KEYED_S) = 0; M(D_TIE_S) = 0; M(D_SLUR_S) = 0; M(D_SLURON_S) = 0; M(D_ROLL_S) = 0;
+  M(D_EON_S) = 0; M(D_NON_S) = 0; M(D_PMON_S) = 0;
+  M(D_EON) = M(D_EON_M); M(D_NON) = M(D_NON_M); M(D_PMON) = M(D_PMON_M);
+  M(D_FLG) = (uint8_t)((M(D_FLG) & 0xE0) | M(D_NCK_M));
+  M(D_KON) &= (uint8_t)~v; M(D_VOLCHG) &= (uint8_t)~v; M(D_PITCHCHG) &= (uint8_t)~v;
+}

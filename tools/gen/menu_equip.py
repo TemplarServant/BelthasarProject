@@ -78,7 +78,8 @@ with open("src/data/menu_equip.h", "w") as f:
     emit(f, "ctEqRange", ROM[0x289DC:0x289E4],
          "C2/89DC -- INTERLEAVED [lo,hi) per gear slot: Weapon [00,5A) Helm [7B,94) Armor [5A,7B) Accessory [94,BC)")
     emit(f, "ctEqSheetOff", ROM[0x2A4AB:0x2A4AF], "C2/A4AB -- gear slot -> sheet offset: Weapon +29, Helm +27, Armor +28, Accessory +2A")
-    emit16(f, "ctEqAyla", [r16(0x0C2D69 + i * 2) for i in range(100)], "CC/2D69 -- Ayla's per-LEVEL attack term (C2/91DB case 5)")
+    emit16(f, "ctEqAyla", [r16(0x0C2D69 + i * 2) for i in range(128)],
+           "CC/2D69 -- Ayla's per-LEVEL attack term (C2/91DB case 5); C2/924C doubles the level in 8 bits, so 128 words")
     f.write("#endif\n")
 
 print("wrote src/data/menu_equip.h")

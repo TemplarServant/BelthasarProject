@@ -231,6 +231,12 @@
       "doc": "the same, as Belthasar --loadwram reads it"
     },
     {
+      "path": "saves/lavos_re/core_arrival.state",
+      "recipe": "lg_lavos_core_arrival",
+      "kind": "state",
+      "doc": "the Lavos Core's room (loc 1DF) reached by play, lit and before the last battle's request"
+    },
+    {
       "path": "saves/field_re/magus_anim44_1b0.state",
       "recipe": "lg_epoch_1f0",
       "pad": "0:30,2:2,0:60,10:2,0:100,(100:2,0:30)*23,100:2,0:6",

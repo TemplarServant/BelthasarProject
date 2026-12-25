@@ -28,6 +28,7 @@
 #include "harness_sweep_battle.h"
 #include "harness_util.h"
 #include "battle_ram.h"
+#include "battle_effects.h"
 
 // C2/62ED, the overworld's per-cell region nibble (the player's position -> music zone, `$1B9B,X` -> song, C2/2F25),
 // micro-executed against CtWorldRegion. The grid is seeded so each byte's two nibbles differ: on world 0's own data
@@ -2248,4 +2249,63 @@ int runBattleOamRom(const char* romPath, const char* statePath, const char* scri
            st[CT_BOAM_FX_FRONT], st[CT_BOAM_FX_BEHIND], st[CT_BOAM_SHADOWS], st[CT_BOAM_TRAILS], st[CT_BOAM_FRONT]); }
   CtOracleDestroy(s); free(rom);
   return bad ? 1 : 0;
+}
+
+// --sweepfxtri: the effect program's ops DD (CD/191E), AD (CD/21C0) and AE (CD/2173) in a row, as program 13 runs them,
+// micro-executed against battleFleeProgOp on random triangles. Compared: the two objects' block $CAD4-$CAFD after each op,
+// and all of $C000-$CC64 (the window buffers and the pair) after the fill. The operand is a byte of bank D1 that is 0 or 1.
+int runSweepFxTri(const char* romPath) {
+  int len = 0;
+  uint8_t* rom = CtReadFile(romPath, &len);
+  if (!rom) { printf("FAIL: cannot read ROM '%s'\n", romPath); return 2; }
+  if (!CtBattleLoadRom(romPath)) { printf("FAIL: battle ROM load\n"); return 2; }
+  Snes* s = CtOracleCreate(rom, len, NULL);
+  if (!s) { printf("FAIL: oracle load failed\n"); free(rom); return 3; }
+  for (int f = 0; f < 2; f++) CtOracleRunFrame(s);
+  enum { CASES = 6000 };
+  static uint8_t work[0x20000]; static CtBattleHost hh;
+  static const struct { int op; uint32_t addr; } OPS[3] = { { 0xDD, 0xCD191E }, { 0xAD, 0xCD21C0 }, { 0xAE, 0xCD2173 } };
+  int at[2] = { -1, -1 };
+  for (int p = 0; p < 0x10000 && (at[0] < 0 || at[1] < 0); p++) { int v = rom[0x110000 + p]; if (v < 2 && at[v] < 0) at[v] = p; }
+  int ok[3] = { 0 }, bad = 0, lost = 0, shown = 0, dirs[4] = { 0 };
+  uint32_t seed = 0x1A2B3C4D;
+  uint8_t* r = s->ram;
+  for (int n = 0; n < CASES; n++) {
+    int o = n & 1;
+    uint8_t v[6];
+    for (int i = 0; i < 6; i++) { seed = seed * 1664525u + 1013904223u; v[i] = (uint8_t)(seed >> 24); }
+    for (int i = 0; i < 3; i++) v[2 * i + 1] = (uint8_t)(v[2 * i + 1] % 0xD0);   // a line of the picture
+    if (n % 8 == 2) v[5] = v[3];                                   // flat edges, and points on one column
+    if (n % 8 == 3) v[3] = v[1];
+    if (n % 8 == 4) v[2] = v[0];
+    if (n % 8 == 5) v[4] = v[2];
+    dirs[(v[0] >= v[2]) * 2 + (v[1] >= v[3])]++;
+    for (int i = 0; i < 6; i++) r[BR_ASC_STORE + 0x20 + i] = v[i];
+    memset(r + BR_FX3D_X, 0, 0x2A);
+    memset(r + 0xC000, 0, 0xC65);
+    r[0x7C] = (uint8_t)((n >> 1) & 1);
+    r[0x40] = (uint8_t)at[o]; r[0x41] = (uint8_t)(at[o] >> 8); r[0x42] = 0xD1;
+    memcpy(work, r, 0x20000);
+    hh.mem = work;
+    for (int k = 0; k < 3; k++) {
+      int p = at[o];
+      battleFleeProgOp(&hh, 0, OPS[k].op, &p);
+      CtCallSetup in = { OPS[k].addr, 0, 0, 0, 0x0000, 0x7E, 1, 0, 0, 0, 400000, 1 };
+      CtCallResult out;
+      if (!CtOracleCallRoutine(s, &in, &out)) { lost++; break; }
+      int from = k == 2 ? 0xC000 : BR_FX3D_X, to = k == 2 ? 0xCC65 : BR_FX3D_X + 0x2A, d = -1;
+      for (int a = from; a < to && d < 0; a++) if (work[a] != r[a]) d = a;
+      if (d < 0) { ok[k]++; continue; }
+      bad++;
+      if (shown < 10) { shown++;
+        printf("  op %02X case %d object %d (%02X,%02X) (%02X,%02X) (%02X,%02X): first $%04X C=%02X ROM=%02X\n", OPS[k].op, n, o,
+               v[0], v[1], v[2], v[3], v[4], v[5], d, work[d], r[d]); }
+      break;
+    }
+  }
+  int armsOk = dirs[0] && dirs[1] && dirs[2] && dirs[3];
+  printf("sweepfxtri: ops DD / AD / AE vs micro-executed CD/191E, CD/21C0, CD/2173 -> %d/%d/%d of %d triangles exact (%d mismatch, "
+         "%d lost); the first edge's four directions: %d %d %d %d\n", ok[0], ok[1], ok[2], (int)CASES, bad, lost, dirs[0], dirs[1], dirs[2], dirs[3]);
+  CtOracleDestroy(s); free(rom);
+  return (bad || lost || !armsOk) ? 1 : 0;
 }

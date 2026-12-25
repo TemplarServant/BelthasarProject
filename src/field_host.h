@@ -30,6 +30,7 @@ void fieldFramePaletteFill(CtFramePalette* p, const uint8_t* cgram);   // (field
 extern CtAudio* g_fieldAudio;
 
 int hostSoundInstant(void);
+int hostKeepMusic(void);
 uint32_t ctFnv32(const uint8_t* p, size_t n);
 FILE* mapEditsOpen(void);
 int hostWideW(void);

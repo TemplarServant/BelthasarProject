@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import dragon_tank_cmp as tank  # noqa: E402
+import playthrough  # noqa: E402
 
 OUT = os.path.join(ROOT, 'build', '_fight_list')
 MASH = {'CT_BATTLE_MASHA': '1', 'TB_AUTOADV': '1'}
@@ -47,7 +48,7 @@ def run(name):
         seed = os.path.join(OUT, name + '_seed')
         subprocess.run([os.path.join(ROOT, 'build', 'ct.exe'), '--peek', state + '.state', seed, '--btnscript', '0:0'], cwd=ROOT,
                        env=dict(os.environ, CT_ORACLE_LOGICAL='1'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        env.update(CT_AUDIO_SEEDSTATE=state + '.state', CT_SEED_VRAM=seed + '.vram')
+        env.update(playthrough.load_fade_env(state + '.state'), CT_AUDIO_SEEDSTATE=state + '.state', CT_SEED_VRAM=seed + '.vram')
         cmd += ['--loadwram', state + '.lakewram', '--walkscript', walk]
     r = subprocess.run(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
     lines = [ln for ln in r.stdout.splitlines() if ln.startswith('fightlist')]

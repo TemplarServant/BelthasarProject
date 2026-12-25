@@ -101,7 +101,7 @@ def _cached(path, key):
 
 def capture_cart(cache, fresh):
     path = os.path.join(cache, 'cart_every1.bin')
-    key = _stamp(STATE, ROM) + '|frames=%d|rule=1' % CART_FRAMES   # (the rule's cartridge: a cache taken without it is stale)
+    key = _stamp(STATE, ROM) + '|frames=%d|rule=1|whole=1' % CART_FRAMES   # (the rule's cartridge, and its last whole picture where a run stops inside one: a cache taken without them is stale)
     if not fresh and _cached(path, key):
         return path
     print('attract-divergence: capturing the cartridge, every frame to f%d ...' % CART_FRAMES, flush=True)

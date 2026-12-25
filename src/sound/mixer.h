@@ -79,6 +79,10 @@ uint8_t ct_mixer_read(const CtMixer* m, uint8_t reg);
 // Run `frames` samples (32,040 Hz stereo frames) into out[2*i] = left, out[2*i+1] = right. out may be NULL (run silent).
 void    ct_mixer_render(CtMixer* m, int16_t* out, int frames);
 
+// One sample's echo and volumes over mixL/R and echoInL/R as the voices left them (ct_mixer_render's own last step), for a
+// caller that sums the voices itself (sound/keep_music.h). Moves the echo's position on.
+void    ct_mixer_echo_sample(CtMixer* m);
+
 // ---- the host's clock: the SPC's exact samples per displayed frame ----
 // The S-DSP makes a sample every 32 APU cycles; the APU runs 32,040 x 32 cycles a second against the master clock's
 // 1364 x 262 x 60 cycles. An even field is 1364 x 262 master cycles, an odd one 4 cycles shorter (line 240's short
