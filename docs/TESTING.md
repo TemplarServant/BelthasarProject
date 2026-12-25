@@ -1277,6 +1277,19 @@ its END; the teardown reboots into 1F6 (its world natives C2/7B5A / 7B9F) and th
 saves/blackbird_re/ff23_story_f18.*. The picture is graded by entry3-story-picture-in-the-port-vs-oracle. Untiered
 (full run only). Input made by recipe `lg_blackbird_story_poked` (tools/fixtures/lategame.json).
 
+### ending-scenes-<case>-vs-rule-cartridge (`python tools/ending_rooms_cmp.py <case>`)
+
+The endings' scenes no other check has (disasm/notes/ending_scenes_forced.md), six checks: 17b (the developers' room and its nine
+rooms), k (Marle's walk, 04F, 057), e (001, 00C, 0FC, 10E), b2 and b4 / b4-end (054, the fair, 02D, 056, 058). They prove the
+scenes, not the way to them: the story's counter is poked in scene 052 (recipe `lg_end_core_defeated`) on both sides, which then
+walk and play alone on one pad. Every frame: the picture, the location, who has control, every object's place, the roster and the
+story's flags. Full tier, 2-6 minutes each.
+
+### field-native-letters-over-people-equal-the-composed-frame (`python tools/native_fx_check.py people`)
+
+The frames between (a mod) over 057 as ending K walks to it: the credits' letters stand over people, and the native drawer's
+picture at t = 256, 1x is the composed frame's in 2000 frames of 2000 (disasm/notes/field_caption_plane.md sec. 10). Full tier, a minute.
+
 ### ending-story-plays-through-in-the-port (Belthasar, the oracle's own playthrough)
 
 The game's ending in the port itself: from saves/ending_re/ending_pre_ff2b.lakewram (Leene's Square, the talk to obj9

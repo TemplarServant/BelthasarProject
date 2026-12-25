@@ -20,6 +20,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   windows to the other side.
 - Party pressed as a fight begins moves its windows to the other side as they come up, as on the cartridge. The press was late,
   or lost if the button was let go.
+- In the endings: the people under the credits' letters show through them as on the cartridge, the fireworks
+  follow the music to the frame, torches keep their step after a song change, and a scene that cuts to black does so at once.
+- A question answered on the very frame its text ends takes the answer: it needed one more press.
 
 ### World map
 - With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn right: they
