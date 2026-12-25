@@ -28,6 +28,23 @@ enum {
 // A 16-bit store of the ROM's (`STA $D9` after REP #20, `STX $C3` after REP #10): the low byte, then the high one.
 #define PUT16(r, at, v) do { (r)[at] = (uint8_t)(v); (r)[(at) + 1] = (uint8_t)((v) >> 8); } while (0)
 
+// The scratch of the movers.
+enum {
+  TMP_VEL_Y        = 0x01DB,   // word: the step's speed down, from the heading and the table $C0:F800 (C0/AD1E, AD32; its sign byte C0/AD7B), added to the object's Y (C0/AD91); C0/AC69 keeps its low byte (C0/AC8C)
+  TMP_VEL_X        = 0x01DD,   // word: the same to the right (C0/AD50, AD5D; the sign C0/AD67), added to the object's X (C0/AD89)
+  TMP_NEXT_X       = 0x01DF,   // word: the X the step leads to (C0/AD8B); its high byte is the tile's column (C0/AD95)
+  TMP_NEXT_PROP1   = 0x01E1,   // the second property byte of the tile the step leads to (C0/ADAC, ADFE)
+  TMP_NEXT_PROP2   = 0x01E5,   // ...and the third: bit 7 a wall, bit 6 the priority (C0/ADB2, AE04)
+  TMP_PRIO_MODE    = 0x01D9,   // the object's FV_OBJ_PRIO_MODE while its two halves are taken apart (C0/ADD7, ADE0)
+  TMP_SPEED_X      = 0x01D9,   // the speed to the side without its sign, added to the other for the choice of walk or run (C0/5638, 5643)
+  TMP_SNAP_OWN_POS = 0x01D9,   // word: the object's own X, then Y, to the whole pixel, compared with the target's (C0/30C3, 30CD, 30D9)
+  TMP_FACE_TARGET  = 0x01D9,   // word: the object to turn to (C0/55B8, 55DA)
+  TMP_ARC_GRAVITY  = 0x01C1,   // op 0x7A's third operand: the object's $1B81, and half of it times the leg's ticks comes off the speed down (C0/4D38, 4DD5-4DEA); the ticks themselves when the leg has none (C0/4DF4)
+  TMP_WRAPPER_IP   = 0x01E3,   // word: ops 0xB5 and 0xB6 keep the script's place here over the op they wrap (C0/3546, 354F `STY $E3`, then `LDX $E3`)
+  TMP_VIEW_LEFT    = 0x01DB,   // the camera's left column in 16-pixel tiles, taken from the object's X (C0/5480, 548B; op 0x28: C0/6662, 666E)
+  TMP_VIEW_TOP     = 0x01DD,   // ...and its top row (C0/5486, 549A; op 0x28: C0/6668, 667E)
+};
+
 // One velocity component through the hardware multiplier: AD08 STA $4202 = speed, $4203 = |table value|, and
 // the ROM reads $4217, the product's high byte: (speed * |t|) >> 8. The sign comes from the angle index
 // (AD10 CPX #80, X = the $C0:F800 index), not from the table byte; the two differ only at index $80, whose
@@ -49,7 +66,7 @@ static void ctMoveVelAC69(uint8_t* r, const uint8_t* rom, int idx) {
   int sp = r[FV_OBJ_SPEED + idx];                                 // AC71 -> $4202
   int ang = r[FV_HEADING];                                      // AC77 LDX $EE
   int vy = acfdMul(rom, sp, ang);                           // AC79-ACA9
-  r[0x01DB] = (uint8_t)vy;                                  // AC8C / ACA5 STA $DB
+  r[TMP_VEL_Y] = (uint8_t)vy;                               // AC8C / ACA5 STA $DB
   r[FV_OBJ_VEL_Y + idx] = (uint8_t)vy;
   r[FV_OBJ_VEL_Y + 1 + idx] = (uint8_t)((vy & 0x80) ? 0xFF : 0x00);   // ACAF / ACB6
   int vx = acfdMul(rom, sp, (ang + 0x40) & 0xFF);           // ACB9-ACE9 -- the quarter turn
@@ -68,39 +85,39 @@ void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {
   for (int pass = 0; ; pass++) {
     // The two components: $DB = Y (angle), $DD = X (angle + $40).
     int ang = r[FV_HEADING];                                  // AD0B LDX $EE   |  AE3F on the retry
-    r[0x01DB] = (uint8_t)acfdMul(rom, sp, ang);            // AD0D..AD32    |  AE41..AE6A
-    r[0x01DD] = (uint8_t)acfdMul(rom, sp, (ang + 0x40) & 0xFF);  // AD34..AD5D  |  AE6B..AE96
+    r[TMP_VEL_Y] = (uint8_t)acfdMul(rom, sp, ang);         // AD0D..AD32    |  AE41..AE6A
+    r[TMP_VEL_X] = (uint8_t)acfdMul(rom, sp, (ang + 0x40) & 0xFF);   // AD34..AD5D  |  AE6B..AE96
     // Sign-extension bytes for the 16-bit adds below.
-    int dd = r[0x01DD], db = r[0x01DB];
+    int dd = r[TMP_VEL_X], db = r[TMP_VEL_Y];
     if (dd == 0) {                                        // AD61 BEQ ->AD6F  |  AE99 BEQ ->AEA7
       // First difference: only the first copy has AD6F STZ $DE on this path (the second goes to AEA7 LDA $DB).
-      if (pass == 0) r[0x01DE] = 0x00;                    // AD6F only
+      if (pass == 0) r[TMP_VEL_X + 1] = 0x00;             // AD6F only
       if (db == 0) break;                                 // AD73 BEQ ->ADEB  |  AEA9 BEQ ->AF18
-    } else r[0x01DE] = (uint8_t)((dd & 0x80) ? 0xFF : 0x00);   // AD65/AD67 or AD6B  |  AE9D/AE9F or AEA3
-    r[0x01DC] = (uint8_t)((db & 0x80) ? 0xFF : 0x00);     // AD77..AD7F  |  AEAD..AEB5
+    } else r[TMP_VEL_X + 1] = (uint8_t)((dd & 0x80) ? 0xFF : 0x00);   // AD65/AD67 or AD6B  |  AE9D/AE9F or AEA3
+    r[TMP_VEL_Y + 1] = (uint8_t)((db & 0x80) ? 0xFF : 0x00);   // AD77..AD7F  |  AEAD..AEB5
     // The tentative position and its cell.
     int wx = r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8);    // AD85 LDA $1800,X (A is 16-bit here)
-    int tx = (wx + (r[0x01DD] | (r[0x01DE] << 8))) & 0xFFFF;   // AD89 ADC $DD, a 16-bit add
-    r[0x01DF] = (uint8_t)tx; r[0x01E0] = (uint8_t)(tx >> 8);   // AD8B STA $DF, a 16-bit store
+    int tx = (wx + (r[TMP_VEL_X] | (r[TMP_VEL_X + 1] << 8))) & 0xFFFF;   // AD89 ADC $DD, a 16-bit add
+    PUT16(r, TMP_NEXT_X, tx);                                  // AD8B STA $DF, a 16-bit store
     int wy = r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8);    // AD8D
-    int ty = (wy + (r[0x01DB] | (r[0x01DC] << 8))) & 0xFFFF;   // AD91 ADC $DB (not stored)
+    int ty = (wy + (r[TMP_VEL_Y] | (r[TMP_VEL_Y + 1] << 8))) & 0xFFFF;   // AD91 ADC $DB (not stored)
     int cell = ((((ty >> 8) & 0xFF) << 8) | ((tx >> 8) & 0xFF)) & 0xFFFF;   // AD93/AD95/AD97, see above
     cell &= (r[FR_MAP_MASK_X] | (r[FR_MAP_MASK_Y] << 8));               // AD99 AND $1D1E (16-bit)
     // The two property planes (long,X reads, so they cross the bank boundary), read on every arm before any test.
-    r[0x01E1] = r[FR_TILE_PROP1 + cell];                         // ADA8/ADAC  |  ADFA/ADFE  |  AED5/AED9
-    r[0x01E5] = r[FR_TILE_PROP2 + cell];                         // ADAE/ADB2  |  AE00/AE04  |  AEDB/AEDF
+    r[TMP_NEXT_PROP1] = r[FR_TILE_PROP1 + cell];                 // ADA8/ADAC  |  ADFA/ADFE  |  AED5/AED9
+    r[TMP_NEXT_PROP2] = r[FR_TILE_PROP2 + cell];                 // ADAE/ADB2  |  AE00/AE04  |  AEDB/AEDF
     if (pass == 0) {
       // AD9F-ADA6: the $1C80,Y bit-0 gate decides only whether the bounce test at ADB4 runs; both arms compute
       // the priority the same way.
-      if ((r[FV_OBJ_COLLISION_FLAGS + idx] & 1) && (r[0x01E5] & 0x80)) {  // ADB4 BMI ->AE27
+      if ((r[FV_OBJ_COLLISION_FLAGS + idx] & 1) && (r[TMP_NEXT_PROP2] & 0x80)) {   // ADB4 BMI ->AE27
         r[FR_RANDOM_CURSOR] = (uint8_t)(r[FR_RANDOM_CURSOR] + 1);             // AE29 INC $F8
         r[FV_HEADING] = CtRomByte(rom, 0x10000, 0xFE00 + r[FR_RANDOM_CURSOR]);   // AE2D LDA $FE00,X / AE30 STA $EE
         continue;                                          // AE34 BRL ->AE37 -- run the second copy
       }
-    } else if (r[0x01E5] & 0x80) {
+    } else if (r[TMP_NEXT_PROP2] & 0x80) {
       // Second difference: the retry has no $1C80 gate, and its BMI (AEE1 -> AF27) zeroes both components and
       // stores them, so a second blocked cell ends the step instead of bouncing again.
-      r[0x01DB] = 0x00; r[0x01DD] = 0x00;                 // AF29 STZ $DB / AF2B STZ $DD
+      r[TMP_VEL_Y] = 0x00; r[TMP_VEL_X] = 0x00;           // AF29 STZ $DB / AF2B STZ $DD
       break;                                              // AF2D BRL ->AF18
     }
     // Priority.
@@ -108,17 +125,17 @@ void CtBuildVelocityPriority(uint8_t* r, const uint8_t* rom, int idx) {
     if (p & 0x80) {                                       // ADB9 BPL ->ADD7  |  AE09  |  AEE6
       // Not crossed: $0C01 takes the $7E7040 plane, $0C00 the $7E7000 one. Ops 0x8B (C0/4B74) and 0x8E
       // (C0/4C74) cross them.
-      r[FV_OBJ_PRIO + 1 + idx] = (uint8_t)(((r[0x01E5] & 0x40) >> 2) | 0x20);   // ADBD..ADC7
-      r[FV_OBJ_PRIO + idx] = (uint8_t)(((r[0x01E1] & 0x40) >> 2) | 0x20);   // ADCA..ADD2
+      r[FV_OBJ_PRIO + 1 + idx] = (uint8_t)(((r[TMP_NEXT_PROP2] & 0x40) >> 2) | 0x20);   // ADBD..ADC7
+      r[FV_OBJ_PRIO + idx] = (uint8_t)(((r[TMP_NEXT_PROP1] & 0x40) >> 2) | 0x20);   // ADCA..ADD2
     } else {
-      r[0x01D9] = (uint8_t)p;                             // ADD7 STA $D9
+      r[TMP_PRIO_MODE] = (uint8_t)p;                      // ADD7 STA $D9
       r[FV_OBJ_PRIO + 1 + idx] = (uint8_t)(p & 0x30);              // ADDB AND #30 / ADDD
       r[FV_OBJ_PRIO + idx] = (uint8_t)((p << 4) & 0x30);       // ADE2-ADE6 four 8-bit ASLs / ADE8
     }
     break;
   }
-  r[FV_OBJ_VEL_X + idx] = r[0x01DD];                            // ADEB/ADED/ADEF  |  AF18/AF1A/AF1C
-  r[FV_OBJ_VEL_Y + idx] = r[0x01DB];                            // ADF2/ADF4       |  AF1F/AF21
+  r[FV_OBJ_VEL_X + idx] = r[TMP_VEL_X];                         // ADEB/ADED/ADEF  |  AF18/AF1A/AF1C
+  r[FV_OBJ_VEL_Y + idx] = r[TMP_VEL_Y];                         // ADF2/ADF4       |  AF1F/AF21
 }
 
 // C0/AA07, one axis of the clamp path (AA29 normal / AA7E clamp): adds the signed 8-bit velocity to the position.
@@ -221,7 +238,7 @@ static void ctMoveStepAnim5614(uint8_t* r, int idx) {
     r[FV_OBJ_ANIM_PLAY + idx] = 0x00;                               // 562D STZ $1780,X, then falls through
   }
   int vx = r[FV_OBJ_VEL_X + idx]; if (vx & 0x80) vx = ((vx ^ 0xFF) + 1) & 0xFF;   // 5630-5637
-  r[0x01D9] = (uint8_t)vx;                                // 5638 STA $D9 (DP = $0100)
+  r[TMP_SPEED_X] = (uint8_t)vx;                           // 5638 STA $D9 (DP = $0100)
   int vy = r[FV_OBJ_VEL_Y + idx]; if (vy & 0x80) vy = ((vy ^ 0xFF) + 1) & 0xFF;   // 563A-5641
   int sp = (vy + vx) & 0xFF;                              // 5642 CLC / 5643 ADC $D9 -- 8-bit
   int k;
@@ -828,7 +845,7 @@ int CtVmMoveSnap30B3(uint8_t* r, int idx) {
   r[FV_OBJ_VEL_Y + idx] = 0x00;                                // 30B8
   int tgt = r[FV_MOVE_TARGET_OBJ] | (r[FV_MOVE_TARGET_OBJ + 1] << 8);   // 30C5 LDX $E9 (16-bit)
   int sx = (r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8)) & 0xFFF0;   // 30BD / 30C0
-  r[0x01D9] = (uint8_t)sx; r[0x01DA] = (uint8_t)(sx >> 8);        // 30C3 STA $D9 (16-bit)
+  PUT16(r, TMP_SNAP_OWN_POS, sx);                                 // 30C3 STA $D9 (16-bit)
   int tx = (r[MR_FIELD_OBJ_X + tgt] | (r[MR_FIELD_OBJ_X + 1 + tgt] << 8)) & 0xFFF0;   // 30C7 / 30CA
   int xEqual = (tx == sx);                               // 30CD CMP $D9 / 30CF BNE ->30EB
   if (!xEqual) {
@@ -837,7 +854,7 @@ int CtVmMoveSnap30B3(uint8_t* r, int idx) {
   }
   // Both paths now recompute the Y pair -- the aligned one at 30D1, the adjusted one at 3105.
   int sy = (r[MR_FIELD_OBJ_Y + idx] | (r[MR_FIELD_OBJ_Y + 1 + idx] << 8)) & 0xFFF0;   // 30D3 / 3107
-  r[0x01D9] = (uint8_t)sy; r[0x01DA] = (uint8_t)(sy >> 8);        // 30D9 / 310D -- overwrites sx
+  PUT16(r, TMP_SNAP_OWN_POS, sy);                                 // 30D9 / 310D -- overwrites sx
   int ty = (r[MR_FIELD_OBJ_Y + tgt] | (r[MR_FIELD_OBJ_Y + 1 + tgt] << 8)) & 0xFFF0;   // 30DD / 3111
   if (ty == sy) {
     if (xEqual) return 0;                                // 30E7 SEP #20 / 30E9 CLC -- fully aligned
@@ -1490,10 +1507,10 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         }
         // Not adjacent: the camera-window test. These two writes happen on both remaining arms; on the step arm
         // C0/ACFD overwrites them.
-        r[0x01DB] = (uint8_t)(r[FR_CAM_LEFT] >> 1);            // 547C LDA $1D0A (8-bit) / 547F LSR / 5480
-        r[0x01DD] = (uint8_t)(r[FR_CAM_TOP] >> 1);            // 5482 / 5485 / 5486
-        int dx = (r[FV_HEADING_FROM_X] - r[0x01DB]) & 0xFF;
-        int dy = (r[FV_HEADING_FROM_Y] - r[0x01DD]) & 0xFF;
+        r[TMP_VIEW_LEFT] = (uint8_t)(r[FR_CAM_LEFT] >> 1);     // 547C LDA $1D0A (8-bit) / 547F LSR / 5480
+        r[TMP_VIEW_TOP] = (uint8_t)(r[FR_CAM_TOP] >> 1);      // 5482 / 5485 / 5486
+        int dx = (r[FV_HEADING_FROM_X] - r[TMP_VIEW_LEFT]) & 0xFF;
+        int dy = (r[FV_HEADING_FROM_Y] - r[TMP_VIEW_TOP]) & 0xFF;
         if (dx >= 0x02 && dx <= 0x0D && dy >= 0x02 && dy <= 0x0C) {   // the same asymmetric box op
           moveArriveAnim(r, idx);                         // 0x28 uses -- 548D..54A4 all -> 54B6
           h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;
@@ -1626,7 +1643,7 @@ int CtVmMoverFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
         // C0/3546 (0xB5) and C0/354F (0xB6): perpetual wrappers around op 0x94 / op 0x95 (JSR C0/5215 / C0/5410): STY
         // $E3 (16-bit) / LDX $E3 discards the inner handler's IP, but its writes stand. 0xB5 always yields (CLC); 0xB6
         // passes the inner carry through. field_moveto_reaim_and_snap.md.
-        r[0x01E3] = (uint8_t)ip; r[0x01E4] = (uint8_t)(ip >> 8);      // 3546 / 354F STY $E3
+        PUT16(r, TMP_WRAPPER_IP, ip);                                 // 3546 / 354F STY $E3
         ctVmMoveActorOp(r, rom, script, idx, ip, op == 0xB6, 1, 0, 2, &h);    // 3548 / 3551 JSR
         h.ip = ip;                                                    // 354B / 3554 LDX $E3
         if (op == 0xB5) h.carry = 0;                                  // 354D CLC -- 0xB6 has none
@@ -1953,15 +1970,13 @@ int CtVmSchedFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* s
   return 1;
 }
 
-// The scratch of the compare-and-branch ops, 0x12-0x16 and 0x28.
+// The scratch of the compare-and-branch ops, 0x12-0x16 (op 0x28 takes the movers' TMP_VIEW_LEFT and TMP_VIEW_TOP).
 enum {
   TMP_CMP_LEFT         = 0x01D9,   // a byte, or a word in modes 8-15: the variable's value (C0/62F1, 6324, 6374, 63B5, 642B), which C0/6467's handlers compare
   TMP_CMP_RIGHT        = 0x01DB,   // the same size: what it is compared with, a script operand or a second variable (C0/62F9, 632C, 6389, 63C6, 63F3)
   TMP_CMP_MODE         = 0x01DD,   // op 0x16's mode without its page bit (C0/6401, 641B)
   TMP_JUMP_IP          = 0x01C3,   // word: where the jump's distance is in the script, kept while X indexes the handlers (C0/6301, 6337, 6392, 63D1, 63FD `STX $C3`)
   TMP_STORY_BYTE_INDEX = 0x01D9,   // op 0x16's operand, the story byte's number, until the byte itself takes its place (C0/63EC, C0/642B)
-  TMP_VIEW_LEFT        = 0x01DB,   // op 0x28: the camera's left column in 16-pixel tiles (C0/6662), taken from the object's X (C0/666E)
-  TMP_VIEW_TOP         = 0x01DD,   // ...and its top row (C0/6668, C0/667E)
 };
 
 // C0/6467: the comparison predicate table (6307 / 6433 JSR ($6467,X), X = mode*2). A handler exits CLC when the
@@ -2850,7 +2865,7 @@ int CtVmOp7A(uint8_t* r, const uint8_t* rom, const uint8_t* script, int ip, int 
       r[FV_HEADING_TARGET_X] = script[((ip + 1) & 0xFFFF)];      // 4D26 / 4D2A -- target tile X
       r[FV_HEADING_TARGET_Y] = script[((ip + 2) & 0xFFFF)];      // 4D2D / 4D31 -- target tile Y
       int o3 = script[((ip + 3) & 0xFFFF)];
-      r[0x01C1] = (uint8_t)o3;                           // 4D34 / 4D38 STA $C1
+      r[TMP_ARC_GRAVITY] = (uint8_t)o3;                  // 4D34 / 4D38 STA $C1
       r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx];                       // 4D3C / 4D3F -- this object's tile X
       r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];                       // 4D41 / 4D44 -- ...and tile Y
       CtMoveDirAngle(r, rom);                            // 4D46 JSR C0/ABA2 -- writes $01EE itself
@@ -3245,7 +3260,7 @@ int CtVmFaceToFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* 
         }
         r[FV_HEADING_TARGET_X] = r[MR_FIELD_OBJ_X + 1 + tgt];                                   // 55AE the target's tile X
         r[FV_HEADING_TARGET_Y] = r[MR_FIELD_OBJ_Y + 1 + tgt];                                   // 55B3 ...and tile Y
-        r[0x01D9] = (uint8_t)tgt; r[0x01DA] = 0x00;                    // 55B8 STX $D9 -- X is 16-bit
+        PUT16(r, TMP_FACE_TARGET, tgt);                                // 55B8 STX $D9 -- X is 16-bit
         r[FV_HEADING_FROM_X] = r[MR_FIELD_OBJ_X + 1 + idx];                                   // 55BC this object's tile X
         r[FV_HEADING_FROM_Y] = r[MR_FIELD_OBJ_Y + 1 + idx];                                   // 55C1 ...and tile Y
         // 55C6-55CE: when both tiles match, the routine re-stages the sub-tile positions and aims with those (self
