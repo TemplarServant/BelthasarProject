@@ -152,7 +152,9 @@ void fieldSramSink(int off, int v) {
 }
 // A save damaged by an earlier version (save_repair.h) is repaired in WRAM as it is loaded; the file changes when the game
 // next writes it, and the file as it was is copied beside it first. An interactive run only: a headless one loads what the
-// file holds, as the cartridge does (CT_SAVE_REPAIR=1 repairs there too, for the checks).
+// file holds, as the cartridge does (CT_SAVE_REPAIR=1 repairs there too, for the checks). Only a slot that holds a whole save,
+// one the list erased as well (every version signed and summed what it wrote): the rest, which A with a direction loads too, is
+// not the repair's.
 static int g_sramKeepOriginal = 0;
 enum { SLOT_SHEETS = BR_CHAR_SHEET - 0x2400 };       // (a slot begins with $7E:2400: FF/FAA3, FF/FAED)
 static int saveRepairOn(void) {
@@ -165,8 +167,13 @@ static void saveRepairSay(unsigned did, char* text) {
   for (char* p = text; *p; p++) if (*p == '\n') *p = ' ';
   printf("save-repair: %02X %s\n", did, text);
 }
-void fieldSaveRepair(uint8_t* wram) {
-  if (!saveRepairOn()) return;
+static int saveRepairSlot(int slot) {
+  const uint8_t* sig = fieldSram() + 0x1FF8 + slot * 2;
+  return saveRepairOn() && CtMenuSaveSlotSums(fieldSram(), CT_SRAM_BYTES, slot) &&
+         sig[1] == 0xE4 && (sig[0] == 0x1B || sig[0] == slot * 2);   // E41B, or what the list's erase leaves of it (C2/E8C6)
+}
+void fieldSaveRepair(int slot, uint8_t* wram) {
+  if (!saveRepairSlot(slot)) return;
   const unsigned did = CtSaveRepair(wram);
   if (!did) return;
   char text[400]; CtSaveRepairText(did, text, sizeof text);
@@ -176,7 +183,7 @@ void fieldSaveRepair(uint8_t* wram) {
 // story starts over and FF/FAED leaves the Masamune behind. Before the copy, since the new game's gear is worked out on them.
 const uint8_t* fieldSaveRepairPlus(int slot) {
   static uint8_t cart[CT_SRAM_BYTES];
-  if (!saveRepairOn()) return fieldSram();
+  if (!saveRepairSlot(slot)) return fieldSram();
   memcpy(cart, fieldSram(), sizeof cart);
   if (!CtSaveRepairSheets(cart + CtMenuSaveSlotBase(slot) + SLOT_SHEETS)) return fieldSram();
   char text[] = "An older version damaged this save.\nThe party's status is right in this new game.";
