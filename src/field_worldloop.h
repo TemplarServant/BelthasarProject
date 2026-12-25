@@ -28,6 +28,6 @@ int hostPicH(void);
 uint8_t* fieldColdInit(CtAudio* audio, const char* why, int frameNo, long* cyc, long* wall);
 void fieldWideAssemble(uint8_t* out, const uint8_t* wpic, const uint8_t* view, int w, int x0, int xc,
                        const CtFrameScreen* scr, CtMotFrame* m, const CtFrameWindows* fw);
-int fieldTallWorldRows(FieldMain* fm, const CtFrameWindows* fw, const uint8_t* shown, int w, int X0, int bright);
+int fieldTallWorldRows(const CtFrameWorld* fr, const uint8_t* shown);
 int fieldTallWorldOn(const FieldMain* fm);
 #endif
