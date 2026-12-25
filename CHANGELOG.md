@@ -37,7 +37,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   in its place. The game data gains a table: the setup opens by itself.
 
 ### Mods
-- "Fill the bottom lines": in a fight, a technique's circle (Fire Whirl's) closes above the window; it ran down to it as a column.
+- "Fill the bottom lines": in a fight, a technique's circle, wave or rainbow goes on down to the window (Fire Whirl, Water,
+  Aura Whirl): its last line was repeated, and a circle ended as a column.
 - Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
 - Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
   `--art-export-map` does.

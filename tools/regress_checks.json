@@ -53463,30 +53463,39 @@
       "expect": [
         "fill-circle: f980: held 1; 12 uncovered lines, 5 with the disc, 7 without; 0 differ from the ROM's record",
         "fill-circle: f990: held 1; 12 uncovered lines, 5 with the disc, 7 without; 0 differ from the ROM's record",
-        "fill-circle: f1000: held 1; 12 uncovered lines, 5 with the disc, 7 without; 0 differ from the ROM's record"
+        "fill-circle: f1000: held 1; 12 uncovered lines, 5 with the disc, 7 without; 0 differ from the ROM's record",
+        "fill-ramp: f1008: held 1; 12 uncovered lines, 12 with the ring, 0 differ from the ROM's records",
+        "fill-wave: f997: lines 160-171 crc 40927DD4"
       ],
       "pin": [
-        "^fill-circle: "
+        "^fill-"
       ],
       "tier": "full",
       "timeout_s": 300,
-      "note_pass": "the mod \"Fill the bottom lines\": an effect's circle closes on the lines the lowered fight window uncovers, as the game's own line records draw it",
-      "notes": "Found by playing (2026-12-24, Fire Whirl on the Naga-ettes): under the red disc a column stood down to the lowered window. The lines the HUD leaves took every register of the nearest arena line, the window edges with them. CD/35A5 draws the disc into $C161 / $C4E1, 4 bytes a line, down to line DE; only channel 7's table leaves the buffer on the HUD's band. Those lines now read their own record (btFxBandRow, battle_effects.c). Before: 12 of 12 lines differ. The off picture does not change.",
+      "note_pass": "the mod \"Fill the bottom lines\": on the lines the lowered fight window uncovers an effect's circle, colour ramp and wave go on, by the game's own line records",
+      "notes": "Found by playing (2026-12-24, Fire Whirl on the Naga-ettes): under the red disc a column stood down to the lowered window. The lines the HUD leaves took every register of the nearest arena line. What a program writes a line at a time now goes on from that line's record (btFxRecOn / btFxBandRow, battle_effects.c): the window edges at $C161 / $C4E1 (CD/35A5, to line DE), BG3's scroll there or at $BD89 (32 records over and over), the colour ramp at $BB05 (96 over and over). Found by running all 60 dual and triple techs and the 56 single ones with the option on: 38 had a circle wrong on those lines, and the wave or the ramp showed wrong in 7 of the 16 looked at closely. The wave is pinned by CRC: no independent reading of it. With the option off the picture does not change.",
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "  if (wideWinBuf[best]) memcpy(R.reg + 0x26, rd + wideWinBuf[best] + 4 * line, 4);",
-          "replace": "  (void)rd;   // MUT: the nearest arena line's window",
+          "find": "  if (p) memcpy(R.reg + 0x26, rd + p, 4);",
+          "replace": "  (void)p;   // MUT",
           "why": "the disc's last visible width repeated down to the window: the column the player saw"
         },
         {
           "file": "src/battle_effects.c",
-          "find": "rd + wideWinBuf[best] + 4 * line, 4);",
-          "replace": "rd + wideWinBuf[best] + 4 * (line - 2), 4);   // MUT",
-          "why": "the records two lines late: the disc's end is too long"
+          "find": "{ BR_COLRAMP_REC, 0x180, 1 } };",
+          "replace": "{ BR_COLRAMP_REC, 0x80, 1 } };   // MUT",
+          "why": "the ramp goes round in 32 records, not 96: green and red never come"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "{ BR_ARENA_BG3_SCROLL_REC, 0x80, 1 }",
+          "replace": "{ BR_ARENA_BG3_SCROLL_REC, 0, 1 }",
+          "why": "BG3's wave stops at the last arena line: a straight edge down to the window"
         }
       ]
     },
+
     {
       "name": "options-fill-bottom-lines-fight-keeps-the-held-picture",
       "tier": "full",
