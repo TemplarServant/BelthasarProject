@@ -35,6 +35,10 @@ DIFFERENT too, whatever it shows: a player has no ROM and gets 0 there. One line
     playthrough: 01_bedroom SAME -- locs 000 001 | story 00 01 | party 00 80 80 | end loc 001 story 01 ...
     playthrough: 3/3 legs SAME
 
+A leg whose port was stopped before its last picture (killed, crashed, out of time) says nothing about the game: it is neither
+SAME nor DIFFERENT, `playthrough: <leg> NOT FINISHED -- <why>`, and counts as not SAME. PT_PORT_SECONDS=<n> stops the port
+after n seconds of wall clock.
+
 `cmp ... --clock` (or PT_CLOCK=1) grades the port ON THE CARTRIDGE'S CLOCK: the leg's SPC stores are read off the cartridge
 (oracle_tape) and the port makes each on the same SPC cycle (CT_APUTAPE, src/audio.c). A song upload's last line and a
 fight's exit release follow the SPC driver's tick lattice, which follows C7's pace to a few hundred cycles -- timing the
@@ -73,6 +77,7 @@ MON = [('loc', '7E0100', '0100', 2), ('story', '7F0000', '10000', 1), ('party', 
 GRADED = [k for k, _, _, _ in MON if k != 'bri']
 CLOCK = '--clock' in sys.argv or os.environ.get('PT_CLOCK') == '1'      # cmp on the cartridge's clock (oracle_tape)
 PORT_STDERR = ''
+PORT_EXIT = 0                                                # its exit code; None: PT_PORT_SECONDS stopped it
 
 
 # ------------------------------------------------------------------------------------------------------------ the route
@@ -1091,13 +1096,18 @@ def port_timeline(start, pad, first=0):
     if not boot:                                         # (the seed's OBJ tiles, which a WRAM image does not carry)
         env['CT_SEED_VRAM'] = os.path.join(TMP, 'seed.raw.vram')
     where = ['--boot'] if boot else ['--scene', str(loc), '--loadwram', lw]   # (--boot: the port's own power-on)
-    r = subprocess.run([FIELD, '--assets', 'ct_assets.dat'] + where +
-                       ['--walkscript', walkscript(argpad(pad), first) if first else walkscript(argpad(pad))], cwd=ROOT, env=env,
-                       capture_output=True, text=True,
-                       errors='replace')
-    global PORT_STDOUT, PORT_STDERR
-    PORT_STDOUT = r.stdout or ''
-    PORT_STDERR = r.stderr or ''
+    global PORT_STDOUT, PORT_STDERR, PORT_EXIT
+    limit = float(os.environ.get('PT_PORT_SECONDS') or 0) or None
+    p = subprocess.Popen([FIELD, '--assets', 'ct_assets.dat'] + where +
+                         ['--walkscript', walkscript(argpad(pad), first) if first else walkscript(argpad(pad))], cwd=ROOT, env=env,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace')
+    try:
+        PORT_STDOUT, PORT_STDERR = p.communicate(timeout=limit)
+        PORT_EXIT = p.returncode
+    except subprocess.TimeoutExpired:
+        p.kill()
+        PORT_STDOUT, PORT_STDERR = p.communicate()
+        PORT_EXIT = None
     pics = {}
     for f in at:
         fn = os.path.join(TMP, 'p_f%d.raw' % f)
@@ -1107,7 +1117,7 @@ def port_timeline(start, pad, first=0):
             pics[f - end] = b''.join(d[8 + y * pw * 3:8 + y * pw * 3 + 768] for y in range(224))
             os.remove(fn)
     out = []
-    for line in r.stdout.splitlines():
+    for line in PORT_STDOUT.splitlines():
         m = re.match(r'fmemmon f(\d+) loc=\S+\s+(.*)', line)
         if not m:
             continue
@@ -1201,6 +1211,16 @@ def port_reboot(locs):
     return 'WRONG REBOOT of the port at f%d, no fall: %s' % (f, m.group(1) + ' at f' + m.group(2) if m else 'no reset line')
 
 
+def port_unfinished(pics):
+    """Why the port's run says nothing about the leg, or None: it was stopped or left with an error, or it made none of the
+    pictures around the leg's end (the last thing a whole run does)."""
+    if PORT_EXIT is None:
+        return 'the port was stopped after %s s (PT_PORT_SECONDS)' % os.environ['PT_PORT_SECONDS']
+    if PORT_EXIT:
+        return 'the port left with exit code %d' % PORT_EXIT
+    return None if pics else "the port made no picture of the leg's end"
+
+
 def uncovered_reads(path):
     """The ROM pages (`C2:8000`) the port asked for and no table of ct_assets.dat covers (CT_ROMVIEW_MISSLOG, src/romview.c;
     `tools/rom_census.py --viewmiss` names the callers), or the packed streams it lacks (CT_LZ_MISSLOG, src/lz.c). With the ROM beside the port the bytes come from it and the leg plays
@@ -1234,6 +1254,11 @@ def cmp_leg(legs, i, verbose):
             os.remove(path)
         os.environ[v] = path
     ptl, pics = port_timeline(start, lg['pad'], last_key(legs, i))
+    cut = port_unfinished(pics)
+    if cut:
+        print('playthrough: %s NOT FINISHED -- %s; its last change is at f%d of %d' % (
+            lg['name'], cut, ptl[-1][0] if ptl else 0, sum(n for _, n in lg['pad'])))
+        return False
     pages = [p for path in missing.values() for p in uncovered_reads(path)]
     if start == 'boot':
         # The power-on leg: before its first lit frame the cartridge's RAM is the power-on fill (the emulator's, not the
