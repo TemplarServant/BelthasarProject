@@ -11,5 +11,5 @@ static const uint8_t ctEqStatOff[7] = {0};
 static const uint8_t ctEqStatCap[7] = {0};
 static const uint8_t ctEqRange[8] = {0};
 static const uint8_t ctEqSheetOff[4] = {0};
-static const uint16_t ctEqAyla[100] = {0};
+static const uint16_t ctEqAyla[128] = {0};
 #endif

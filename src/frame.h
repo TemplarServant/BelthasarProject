@@ -110,6 +110,7 @@ typedef struct CtFrameCurtain {
   int still;                    // ...and where the other one stands
   int lines;                    // how many lines the table hands out; past them the last one stays
 } CtFrameCurtain;
+enum { CT_OBJ_OFF_BOX = 2 };
 typedef struct CtFrameWindows {
   CtFrameCircle circle;         // window 1 this frame, map's or colour math's
   CtFrameQuad quad;             // ...or this
@@ -136,7 +137,8 @@ typedef struct CtFrameWindows {
   int colObjOnSub;              // a sprite pixel is its own sub pixel
   int colObjMain;               // the main screen holds OBJ (TM bit 4)
   int colObjSub;                // the sub screen holds OBJ (TS bit 4)
-  uint8_t objOffRow[224];       // per line: the sprites are on neither screen (TM / TS / CGADSUB as HDMA hands them out)
+  uint8_t objOffRow[224];       // per line: the sprites are on neither screen (TM / TS / CGADSUB as HDMA hands them out);
+                                //   CT_OBJ_OFF_BOX: only in the middle's 256 columns (a text box's line in the widescreen)
   int objOff;                   // ...on some line
   CtFrameCurtain curtain;       // the screen wipe as what it is, the field's (window 2) or the overworld's (window 1); its lines:
   uint8_t wipeOn[224];          // per line: the screen wipe (C3/01E4) is drawn on it
@@ -622,7 +624,8 @@ typedef struct CtFrameSaveSummary {   // the bottom windows: one save's era, pla
   int on;                       // 0: both windows are blank
   char era[32];
   int ask;                      // New Game + chooses its save: 1 = "Start using which data?" stands in the place of the
-                                //   era, the time, the gold and the number; 2 = nothing does (the question just left)
+                                //   era, the time, the gold and the number; 2 = nothing does (the question just left);
+                                //   3 = it stands over them (it just opened: C2/E743 clears them on the next frame)
   int hh, mm, gold, saveNo;
   CtFrameSaveMember member[3];
 } CtFrameSaveSummary;

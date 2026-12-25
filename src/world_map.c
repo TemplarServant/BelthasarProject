@@ -724,6 +724,10 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
       else obPutW(B, 0);
       continue;
     }
+    if (cls == 0x3404 && (ram[BR_PARTY_CHAR_ID] & 0x80)) {   // C2/3404-340B: no one in the first place, no visit at all
+      int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
+      continue;
+    }
     // The lead's slot: C2/3725 `LDA $001C,X / STA $1BF1 / LDA $0020,X / STA $1BF3` -- its velocity, stored on the frames
     // its mover integrates. The mover itself is the host's (CtWorldStreamFrame held the delta); the store lands here.
     if (cls == 0x3404 && c && c->leadStore) { c->pendDx = c->leadDx; c->pendDy = c->leadDy; c->leadStore = 0;
