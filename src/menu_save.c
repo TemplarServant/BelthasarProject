@@ -128,8 +128,8 @@ int CtMenuSaveSlotValid(const unsigned char* sram, long sramLen, int slot) {
 
 // ---- FF/FAA3, the load, the inverse of FF/F9FB ----
 // The same table ($FF:FA7B -> $7E:9890) and a `MVN $30,$dd / RTL` trampoline at $7E:9690 whose destination bank is
-// patched per record (FF/FAC6); X runs on across the records. It neither validates (FF/F9C4 is the caller's, C2/E743)
-// nor reboots (C2/E694 -> `JML $C0:0000`). save_write.md.
+// patched per record (FF/FAC6); X runs on across the records. It neither validates (A with a direction loads any
+// slot, boot_loader.md sec. 5) nor reboots (C2/E694 -> `JML $C0:0000`). save_write.md.
 int CtMenuSaveLoad(const unsigned char* sram, long sramLen, int slot, unsigned char* wram) {
   if (!sram || !wram || sramLen < 0x2000 || slot < 0 || slot >= CT_MENU_SAVE_SLOTS) return 0;
   unsigned base = CT_SAVE_SLOT_BASE[slot], off = 0;

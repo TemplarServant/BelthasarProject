@@ -66,7 +66,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   it loaded a save the hand was not on. A save erased there and picked this way loads, and so does a slot no save was ever
   in, with whatever it holds: an empty room, the title, or a black screen the game does not come back from. The saves are not
   touched. On New Game +'s question it can start a plain new game, as on the cartridge.
-- The Save screen tells a used slot from an empty one as the cartridge does, by its signature and its checksum.
+- The Save screen tells a used slot from an empty one as the cartridge does, by its signature and its checksum. A save
+  with no one in the leader's place shows the others from the top line.
 - On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
   another window colour.
 

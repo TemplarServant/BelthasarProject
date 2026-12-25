@@ -246,11 +246,17 @@ Range: `Y` runs `$09FE` → `$0000` step −2, so **the full `$0A00` slot**, wal
 including the `0x834..0x9FF` tail the pack never fills. On a real cart that tail is the erase value
 `0xFF`, and it *is* part of the sum.
 
+The writes in their order, MEASURED (`ct.exe --callrom FFF9FB --writes`, 2026-12-24): the 2100 bytes of the records, the checksum
+(`$30:7FF0`), the signature (`$30:7FF8`), the slot (`$30:7FE0`), then `$30:7FE1` when it has to step. 2105 writes there, 241,356
+cycles, two thirds of a frame.
+
 ### 1.7 The signature
 
 The Save screen's "No data" and its question before writing are FF/F9C4's word too (`$0D49`, C2/D168-D17F): signature and checksum.
 The leader's bit 7 (C2/D1C9 `BMI`) only skips his name and level. Read off the listing 2026-12-24; the port emptied such a slot
-and wrote over it unasked, and asked on a slot whose checksum did not hold.
+and wrote over it unasked, and asked on a slot whose checksum did not hold. The summary leaves no gap: C2/D41B goes round the
+line's advance (C2/D440-D446) with the rest, so the next one of the party stands in the place of the one missing. MEASURED (check
+`menu-save-screen-no-leader-vs-oracle`); the port left the line empty.
 
 **`$E41B`**, a 16-bit word, at **`$30:7FF8 + (slot&3)*2`**. Written at `FA5C/FA5F`, read back by the
 validity test `FF/F9D8 LDA $7FF8,X / CMP #E41B`. On the real cart:
@@ -540,8 +546,8 @@ non-zero cursor, is NOT DERIVED. A port that hardcodes "8 records from index 0" 
 path and is dropping a real ROM input.
 
 **4.5 The play-clock sub-fields.** Record 2 is `$0400-$040F`, so `+0x05E3-+0x05E9` are the clock's frames, seconds,
-minute digits, hour digits and overflow. How the summary prints them (C2/F28D) is in boot_loader.md sec. 5.4. The reader's `if (leader & 0x80) return 0;` is **not** the ROM's rule
-— FF/F9C4 never consults the party byte for the used/empty verdict (in the ROM a `$FF` party slot only
+minute digits, hour digits and overflow. How the summary prints them (C2/F28D) is in boot_loader.md sec. 5.4. The reader's `if (leader & 0x80) return 0;` was **not** the ROM's rule
+(gone 2026-12-24, sec. 1.7) — FF/F9C4 never consults the party byte for the used/empty verdict (in the ROM a `$FF` party slot only
 suppresses that member's *line* in `C2/D19F`).
 
 **4.6 `$299E`'s high byte.** ⭐ The *mechanism* IS derived, contrary to the note currently in
@@ -643,8 +649,6 @@ every record, so it does not affect the pack, but it is part of the writer.
   `$54 == 3` → the same `C2/CF37`. Needs a screen this engine does not draw.
 - **The `$30:7FE1` bump** is now portable (§4.6) — it needs `C2/E666`'s new-game seeding of `$299E`
   ported alongside it, or the compare has no meaning.
-- **The reader's used/empty rule** should become the ROM's: signature **AND** checksum, and drop the
-  invented `leader & 0x80` test (§2.4, §4.5).
 
 ## Source notes (moved out of the source, 2026-12-10)
 
@@ -686,8 +690,8 @@ Detail that stood as comments in `src/menu.c`; the code keeps the ROM reference 
   / RTL`. Per record FF/FAC6 `LDA $9892,Y / STA $9691` patches only the destination bank, so the source bank stays $30
   = SRAM; Y = the record's destination address (FF/FACE), A = len-1 (FF/FAD3 `DEC A`). X runs on across the records as
   in the writer, so record k reads from base + the sum of the preceding lengths. The cursor advances by 5 to 0x28
-  (FF/FAE2/FAE6) = 8 records. Note: FF/FAA3 does not validate (FF/F9C4 is the caller's: the load screen lets the
-  cursor rest only on an occupied row, C2/E743, before its `JSL FF/FAA3` at C2/E657), and it does not reboot
+  (FF/FAE2/FAE6) = 8 records. Note: FF/FAA3 does not validate (the load screen's hand rests only on an occupied row,
+  C2/E743, but A with a direction reaches `JSL FF/FAA3` at C2/E657 before it: boot_loader.md sec. 5), and it does not reboot
   (C2/E694's tail `JMP C2/8320` ends `JML $C0:0000`, the field engine's re-entry, which re-reads the $0100 this load
   overwrote).
 * **The scratch FF/FAA3 leaves** (`src/menu.c`, above `wram[0x9690] = 0x54; wram[0x9692] = 0x30; wram[0x9693] ...`).

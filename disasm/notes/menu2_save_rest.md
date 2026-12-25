@@ -1246,7 +1246,7 @@ Every item below was produced from scratch in this pass and matched the dossier.
 * The engine-side assertions in §7 are true today: `src/field.c:8613`
   `menuSfxSilent("save-overwrite-prompt-not-ported")`, `src/field.c:8550-8551`
   `(menuSaveCur +- 1) % CT_MENU_SAVE_SLOTS`, and `src/field.c:8560` deriving occupancy from
-  `CtMenuSaveSlot()` on every press (the ⭐ in §7.3). Only the `src/menu.c` line number is stale (D9).
+  `CtMenuSaveSlot()` on every press (§7.3). Only the `src/menu.c` line number is stale (D9).
 
 ### AV.6 EVIDENCE THE ORIGINAL PASS DID NOT HAVE
 

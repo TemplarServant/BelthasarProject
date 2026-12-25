@@ -624,7 +624,7 @@
         },
         {
           "file": "src/menu_save_pic.c",
-          "find": "    saveBlit16(fb, ctLoaderIcon[c->charId], 120, py);                // BG1 cols 15-16",
+          "find": "    if (c->charId < 7) saveBlit16(fb, ctLoaderIcon[c->charId], 120, py);",
           "replace": "    saveBlit16(fb, ctLoaderIcon[0], 120, py);  /* MUT */",
           "why": "the face icons are PER CHARACTER: four 4bpp tiles at $FF:E55C + charId * 0x80 with a sixteen-colour palette of their own at $FF:CC84 + charId * 0x20 (the three party rows' cells carry CGRAM rows 4/5/6). Pinning them all to Crono's draws three Cronos."
         },
@@ -43111,6 +43111,122 @@
           "find": "  p->heldRow = 1 + was;\n",
           "replace": "",
           "why": "the picture jumps to the row picked as it fades"
+        }
+      ]
+    },
+    {
+      "name": "menu-boot-loader-any-slot-vs-oracle",
+      "argv": [
+        "python",
+        "tools/load_any_slot.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm"
+      ],
+      "expect": [
+        "load-any-slot: never written, FF: slot 2, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ; 121 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: all 00: slot 2, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ; 61 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: all 60: 0 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: New Game + from FF: slot 1, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ; 0 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: New Game + from 00: slot 1, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ; 0 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: New Game + from 60: slot 1, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ; 0 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: $0100 = 03F1: slot 2, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ; 75 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: $0100 = 01F9: 0 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: $0100 = 81F0: slot 2, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ; 130 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: $0100 = 81FE: slot 2, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ; 130 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: $0100 = 81FF: slot 2, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ; 121 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: $0100 = FE12: slot 2, 0 byte(s) of the sheets and the bag, 0 of $7F0000-01FF differ; 91 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: reset, FF: 193 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: reset, all 60: 0 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ",
+        "load-any-slot: reset, $0100 = 81F0: 360 lit frame(s), 0 not the cartridge's; battery: 0 byte(s) differ"
+      ],
+      "pin": [
+        "^load-any-slot: "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "a slot no save was ever in loads as on the cartridge, from the list and from New Game +, and leaves the battery alone",
+      "notes": "FF/FAA3 checks nothing and C2/E638 leaves before C2/E743 has walked the hand off an empty row, so A with a direction loads whatever the next slot holds. C0/0069-007A then sorts the $0100 it left by the sign: a location, the overworld, or C0/2E1E's plain screen. Each case: the bag, the sheets, the names, the gold and $7F0000-01FF after the pick; every picture of the place, within the three frames a load may end apart; the battery. All 60 and 01F9 name none of the eight worlds and the cartridge is lost there with the screen off, so the memory is not compared. The three `reset` cases press L + R + Select + Start: the cartridge hears it in room 1FF and not on the two stops. The port runs without the ROM file. disasm/notes/boot_loader.md sec. 5.",
+      "mutations": [
+        {
+          "file": "src/field_main.h",
+          "find": "if (!((rl - 0x1F0) & 0x8000)) {",
+          "replace": "if (rl >= 0x1F0) {",
+          "why": "the word compared without its sign: 81F0-FFFF go to the overworld, and the room of a slot of FF is lost"
+        },
+        {
+          "file": "src/field_main.h",
+          "find": "} else if (!((rl - 0x1FF) & 0x8000)) {",
+          "replace": "} else if (0) {",
+          "why": "no plain screen at 81F0-81FE: a location is loaded in its place"
+        },
+        {
+          "file": "src/field_main.h",
+          "find": "fm->pendDest = rl & 0x1FF;",
+          "replace": "fm->pendDest = rl;",
+          "why": "the location's number with the bits C0/092B drops"
+        },
+        {
+          "file": "src/field.c",
+          "find": "    if (fm->haltColour)                                         // C0/2E1E",
+          "replace": "    if (0)                                         // C0/2E1E",
+          "why": "the stop's screen without its colour"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "  int moved = dir1 >= 2 ? CtMenuLoaderNeighbour(was, dir1) : was;\n",
+          "replace": "  int moved = dir1 >= 2 ? CtMenuLoaderNeighbour(was, dir1) : was;\n  if (aNew && moved < CT_MENU_SAVE_SLOTS && !CtMenuSaveSlotSums(fieldSram(), CT_SRAM_BYTES, moved)) aNew = 0;\n",
+          "why": "A not heard on a slot whose checksum does not hold, as before 2026-12-24"
+        },
+        {
+          "file": "src/menu_shop.c",
+          "find": "  if (id >= 0xF2) return 0; ",
+          "replace": "  if (0) return 0; ",
+          "why": "$7700 read past F1, where C2/98E8 ends the table: New Game + empties a bag of FF"
+        }
+      ]
+    },
+    {
+      "name": "menu-save-screen-no-leader-vs-oracle",
+      "argv": [
+        "python",
+        "tools/boot_loader_cmp.py",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm",
+        "--loc",
+        "0:1F0",
+        "--edit",
+        "1:580=80",
+        "--save"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/public/fantasyanime/ctsave05-prehistoric.srm"
+      ],
+      "expect": [
+        "boot-loader: ctsave05-prehistoric-0-1F0 save screen: 3 picture(s), era line 0 px, picture 0 px at most"
+      ],
+      "pin": [
+        "save screen: "
+      ],
+      "tier": "quick",
+      "timeout_s": 300,
+      "note_pass": "a save with no one in the leader's place is a save, and the two others take the lines from the top",
+      "notes": "The leader's byte (+0x0580) of the second save has bit 7. C2/D1C9 skips his name and level, the slot is used all the same ($0D49 is FF/F9C4's word alone), and C2/D41B goes round the line's advance C2/D440-D446, so the next one is drawn in his place. disasm/notes/save_write.md sec. 1.7.",
+      "mutations": [
+        {
+          "file": "src/menu_save_pic.c",
+          "find": "    if (!c->on) continue;                                            // C2/D41B",
+          "replace": "    if (!c->on) { py += 24; continue; }                              // C2/D41B",
+          "why": "the empty place keeps its line"
+        },
+        {
+          "file": "src/menu_save.c",
+          "find": "  if (!CtMenuSaveSlotValid(sr, h->sramLen, slot)) return 0;\n  size_t base",
+          "replace": "  if (!CtMenuSaveSlotValid(sr, h->sramLen, slot) || sr[CT_SAVE_SLOT_BASE[slot] + 0x0580] & 0x80) return 0;\n  size_t base",
+          "why": "no leader, no save: \"No data\" over a sound one"
         }
       ]
     },
