@@ -406,6 +406,50 @@ right. Reverted. Not derived yet: what the raster really takes in a park (which 
 whether `$0128` is the mask at that point, the field IRQ at line 211's part); measure a few parks' cycles on the cartridge
 (`--hookpc C70004` with CT_HOOK_CYCLES) against both models before trying again.
 
+## 12. A song that comes back below line 211 leaves the field's IRQ ahead of the flip (2026-12-24)
+
+FD/C2C1 flips `$0153` bit 0 once a pass, after the event runner; the field's IRQ of line 211 (C0/ECCC) reads it at C0/ECDB and
+steps the animated tiles (FD/E022) on one of its two values. Normally the flip comes first: the pass ends at the top of the
+frame. An op whose `JSL C7/0004` waits for the SPC can come back anywhere, and between line 211 and the vblank it comes back
+after the IRQ: that frame's IRQ read the value the pass before left, and the tile animation stays one step apart from then on.
+
+Measured in 0AC (`EA 41`, the port's f11012 of `endings_cmp.py 159`; `--hookpc FDC2C1`): the upload hands back on line 215,
+`$051D` = 37 on the cartridge, 36 in the port, and the two flames are out of phase to the end of the scene.
+
+The port: ct_vm.c knows the raster line the priced JSL comes back on, and says so (`CtSceneIrqBeforeFlip`, a static of the
+tick: CtScene's layout is the .state's); field.c feeds it to `fieldIrqPreFlip`, which the battle's return already used.
+
+The lines are 211-224: C0/ECEB holds the CPU to line 211's H-blank, so a return on 211 is already after the IRQ, and from
+225 on the next IRQ is a whole pass away.
+
+**On the cartridge's clock (`playthrough.py cmp --clock`) the line has to be the cartridge's too.** Route leg 89, 0A5's
+`10 48`: both sides make the last store (`$2140` = E0) on line 223, at the same APU cycle; the cartridge then waits for the
+echo, runs C7/0614-0616 with the cull C7/0A12 and is at C7/0192 on line 228, past the vblank. On the tape the port came back
+on line 224: code runs free there (each store waits for its cycle), and what C7 runs after its last store has no store to
+hold it. The pass resumed a frame early, and the test above took the IRQ for the earlier one: the 0A6's candle flames stood
+two frames ahead (the leg's end picture at port -4 for -2). `tapeOwedRun` (src/audio.c) prices that code at the JSL's exit,
+less the time the SPC took to answer meanwhile: line 228, as on the port's own clock. The game never runs this mode.
+
+**Route leg 94, whose pin moved with the rule**: the last `10 40`, after a fight. On the cartridge (`--peek`, PEEK_WRITEWATCH)
+the last store falls on line 215 of f37730, `$0153` turns 01 after it in the same frame, and FD/E022 does not step `$051D` in
+that frame (the next step is f37732's): so the IRQ of line 211 read the value before the flip. That order is deduced from the
+writes; C0/ECDB itself was not logged there. The port returns on line 217. Over the leg's last 151 pictures, on the
+cartridge's clock, the port is identical at a constant offset of -2; before the rule 65 differed at the best offset. The
+pinned end picture went from port -1 to +0. The real offset is -2: the check grades the last picture alone and prints the
+offset nearest 0 at which it fits, and that picture also stands at +0. `--hookpc` leaves a leg's timeline after its first
+fight: measure there with `--peek`.
+
+**Route leg 22, a field song (`10 16`)**: on the cartridge the last store falls on line 216 of f10473, `$0153` turns 01 after it
+in the same frame, and `$051D` is not stepped there (it is in f10475 and f10477, whose IRQ reads 01): the order is deduced from
+the writes here too. The port comes back on
+line 219 on the tape and on 220 on its own clock, and its 151 pictures around the place are the cartridge's at a constant -2.
+
+**The other legs where the rule fires.** Of the route's 215 legs on the cartridge's clock, it fires in 15. The last 151 pictures of
+each were laid against the cartridge's, before the rule and with it, at the best constant offset. With it, 14 legs are identical
+(22, 60, 61, 67, 82, 94, 95, 105, 125, 159, 137h, 137k, 137w, 137ag); before it 137k had 38 pictures that differed, 94 had 65 and
+159 had 75. Leg 62 has 25 that differ both ways, at -1: not the rule's, open.
+That covers each leg's end: a firing in the middle of a leg shows there only if its effect lasts that long.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/ct_vm.c` (the scene tick and its services); the code keeps the ROM reference

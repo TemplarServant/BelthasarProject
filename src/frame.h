@@ -135,6 +135,7 @@ typedef struct CtFrameWindows {
   int colFixMap;                // the map's pixels take the fixed colour where no sub layer covers them
   int colObjOnSub;              // a sprite pixel is its own sub pixel
   int colObjMain;               // the main screen holds OBJ (TM bit 4)
+  int colObjSub;                // the sub screen holds OBJ (TS bit 4)
   uint8_t objOffRow[224];       // per line: the sprites are on neither screen (TM / TS / CGADSUB as HDMA hands them out)
   int objOff;                   // ...on some line
   CtFrameCurtain curtain;       // the screen wipe as what it is, the field's (window 2) or the overworld's (window 1); its lines:

@@ -1634,11 +1634,15 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
             if (fieldColPassOn(&g_frameWin)) colObjPal[i] = 0xFF;
           }
     }
+    // (what a letter covers, kept: with OBJ on the sub screen the sprite there is the letter's sub pixel, below)
+    const int capObj = g_frameCaption.on && fieldColPassOn(&g_frameWin) && g_frameWin.colAddSub && g_frameWin.colObjSub;
+    if (capObj) memcpy(g_capUnder, fm->fb, (size_t)g_fw * fm->ch * 3);
     if (g_frameCaption.on)                                 // the caption plane's priority-1 cells: the front layer
       for (int y = 0; y < fm->ch; y++) fieldBg3PlaneRow(fm->fb, y, 1, &g_frameCaption, &g_framePalette, NULL, 0, 0);
     if (g_frameCaption.on && fieldColPassOn(&g_frameWin))  // ...a pixel of BG3 for the colour math, as the priority-0 ones
       for (size_t i = 0; i < (size_t)g_fw * fm->ch; i++)
-        if (fm->mot->own[i] == CT_MOT_CAPF || (fm->mot->own[i] == CT_MOT_CAPB && colObjPal[i] == 0xFF)) colObjPal[i] = FIELD_COL_CAPTION;
+        if (fm->mot->own[i] == CT_MOT_CAPF || (fm->mot->own[i] == CT_MOT_CAPB && colObjPal[i] == 0xFF))
+          colObjPal[i] = capObj && colObjPal[i] != 0xFF ? FIELD_COL_CAPTION_OBJ : FIELD_COL_CAPTION;
     if (cover && g_frameCaption.on)
       for (int i = 0; i < g_fw * CAMH; i++) if (fm->mot->own[i] == CT_MOT_CAPF) cover[i] = CT_HDC_TOP;
     if (fm->f.vm && fieldBg3WindowBare(&g_frameWin, CtWramSys(fieldWram())))   // (the backdrop alone: over every sprite)
@@ -2578,16 +2582,7 @@ int main(int argc, char** argv) {
         } else if (fm->ffPro == 2) fm->ffPro = 3;                    // the frame after the jump: the target starts
       }
     }
-    fm->gwId = fm->f.vm ? CtSceneGateWarp(fm->f.vm) : -1;
-    if (fm->gwId >= 0 && !fm->gwPhase) {
-      uint8_t* gw0 = CtWramSys(fieldWram());
-      fm->gwOp = fm->gwId; fm->gwPhase = 1; fm->gwCtr = 0;
-      fm->gwLoop = (fm->gwId == 0x81) ? 0x00FF : (fm->gwId == 0x82) ? 0x009F : 0x02FF;
-      printf("gatewarp: op-0xFF %02X -> FD/%s, $0119=%02X + %d setup + %d loop, then reboot into loc %03X\n",
-             fm->gwOp, fm->gwId == 0x80 ? "DA00" : fm->gwId == 0x81 ? "DA5F" : fm->gwId == 0x82 ? "DABE" : "DB1D",
-             gw0 ? gw0[FR_INIDISP_SHADOW] : 0, fm->GW_SETUP, fm->gwLoop,
-             gw0 ? (gw0[MR_FIELD_LOCATION] | (gw0[MR_FIELD_LOCATION + 1] << 8)) : -1);
-    }
+    fieldGateWarpRequest(fm);
     if (fm->gwPhase && !fm->rebootReq) {
       fieldGateWarpFrame(fm);   // the gate warp's frame (moved out of main() unchanged, D8)
     }
@@ -2944,7 +2939,12 @@ int main(int argc, char** argv) {
     else if (!fm->battlePhase && !fm->inWorld && fm->f.vm && !fm->loadFadeEntry && fm->fade != 3 && !fm->coldResetHold && !fm->fieldHeld &&
         !fm->gameOver && CtSceneSequence(fm->f.vm) < 0 && !fm->rebootReq && fm->ffPro != 1 && fm->ffPro != 2) {   // (op 0xFF's own fade: the
       if (g_fieldAudio) CtAudioPorts(g_fieldAudio, NULL, g_ctApuOut);   // what a script's pointer read of $2140-3 finds
-        CtSceneTick(fm->f.vm); g_vmTickedFrame = 1; }   // the event VM: frozen in battle and on the overworld      //  scheduler is inside its visit)
+        CtSceneTick(fm->f.vm); g_vmTickedFrame = 1;     // the event VM: frozen in battle and on the overworld      //  scheduler is inside its visit)
+        if (CtSceneIrqBeforeFlip()) fm->fieldIrqPreFlip = 1;   // (a song's upload came back below line 211)
+        // A gate op that finds the screen black has no fade to run: 3FBB `LDA $19 / BEQ ->3FD3`, the quiesce and the
+        // `JML $FD:FFxx` all in this visit, so the warp's program opens on the op's own frame (gate_warp_fd_family.md).
+        if (!fm->gwPhase && CtSceneGateWarp(fm->f.vm) >= 0 && !CtSceneFfFading(fm->f.vm)) {
+          fm->ffPro = 3; fm->ffGo = 1; fieldGateWarpRequest(fm); fieldGateWarpFrame(fm); } }
     else if (fm->gameOver && !fm->battlePhase && fm->f.vm) {      // ...what the defeat's passes DO run: C0/02A0's `JSR C0/00EB` (the camera,
       if (fm->goPhase == 2) CtSceneDefeatFadeFrame(fm->f.vm);  //   FD/C2C1, FD/E39C -- the room's colour animation goes on) and the fade's
       else CtSceneReturnWaitFrame(fm->f.vm);               //   C0/881E + FD/FFF7
@@ -3572,7 +3572,7 @@ int main(int argc, char** argv) {
         motLayers[g_motIdx].still = fm->wideW > CAMW ? g_wideStill : 0; motLayers[g_motIdx].viewX = fm->wideX;
         if (g_frameCaption.on || g_frameWin.bgOn || g_frameWin.bg3On || g_frameWin.colOn || g_frameWin.colObjMath) {   // ...and what is composed over them: the iris, BG3's window, the colour window, the sprites' colour math, the captions
           CtFieldNativeFx* fx = &motFx[g_motIdx];
-          fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->irisOff = g_frameWin.bgMask; fx->colOn = g_frameWin.colOn; fx->capOn = g_frameCaption.on;
+          fx->viewX = fm->wideX; fx->irisOn = g_frameWin.bgOn; fx->irisOff = g_frameWin.bgMask; fx->colOn = g_frameWin.colOn; fx->colObjSub = g_frameWin.colObjSub; fx->capOn = g_frameCaption.on;
           fx->bg3M = g_frameWin.bg3On ? g_bg3WinM : NULL;
           if (g_frameWin.bgOn) for (int y = 0; y < 224; y++) { fx->irisL[y] = g_frameWin.bgL[y]; fx->irisR[y] = g_frameWin.bgR[y]; }
           if (g_frameWin.colOn) for (int y = 0; y < 224; y++) { fx->colL[y] = g_frameWin.colL[y]; fx->colR[y] = g_frameWin.colR[y]; }
@@ -3630,6 +3630,9 @@ int main(int argc, char** argv) {
       int br = vmb < fm->fadeBri ? vmb : fm->fadeBri;
       if (fm->fieldResume) br = fm->menuT > 15 ? 15 : fm->menuT;                          // C0/2824's $0119, this frame's own
       if (fm->fieldEntry) br = 15 - fm->menuT < 0 ? 0 : 15 - fm->menuT;                   // C0/1949 / C0/0CD4's, as the menu block's
+      // Ops DF / E1 (C0/3B71) and FF 96 (C0/4181) spin to the vblank that ends the frame of their visit and blank the
+      // screen in it: 3B76 / 4186 `JSR C0/0B4E`, `LDA #80 / STA $2100`. A picture still lit is gone with that frame.
+      if (fm->f.vm && (CtSceneReboot(fm->f.vm) || CtSceneColdReset(fm->f.vm))) br = 0;
       g_frameScreen.level = br; g_frameScreen.motLevel = br;   // (the frame's screen part: the level as drawn)
       if (fm->defeatHold) { g_frameScreen.over = 1; g_frameScreen.levelOver = br; }   // (the defeat wait's sprites come after: applied below, on all)
       const CtFrameScreen* scr = &g_frameScreen;

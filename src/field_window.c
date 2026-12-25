@@ -286,12 +286,13 @@ uint8_t fieldShippedMath(const uint8_t* w128, uint8_t* fix) {
   if (v & 0x80) fix[2] = v & 0x1F;
   return w128[0x1152C + b];
 }
+uint8_t g_capUnder[FIELD_WMAX * CAMH * 3];   // the picture under the caption plane's letters (fieldColWindowApply)
 void fieldColWindowRows(const uint8_t* w128) {
   g_frameWin.colOn = 0; g_frameWin.colObjMath = 0; g_frameWin.colFixMap = 0; g_frameWin.colObjOnSub = 0;
   if (!w128) return;
   const uint8_t tm = (uint8_t)CtVmHdmaAhead(w128, 0x1520), ts = (uint8_t)CtVmHdmaAhead(w128, 0x1521);   // (channel 4's, live)
   g_frameWin.colObjOnSub = (ts & 0x10) && !(ts & ~tm & 0x0F);
-  g_frameWin.colObjMain = (tm & 0x10) != 0;
+  g_frameWin.colObjMain = (tm & 0x10) != 0; g_frameWin.colObjSub = (ts & 0x10) != 0;
   uint8_t wobj = w128[FR_WOBJSEL_SHADOW], cgw = w128[FR_CGWSEL_SHADOW];
   g_frameWin.colMath = fieldShippedMath(w128, g_frameWin.colFix);             // the math every pass below uses: CGADSUB, COLDATA, CGWSEL
   g_frameWin.colHalf = (g_frameWin.colMath & 0x40) && !(cgw & 0x02);
@@ -313,7 +314,7 @@ void fieldColWindowRows(const uint8_t* w128) {
   g_frameWin.colOn = 1;
 }
 // The math over the composed frame: `objPal` = the OBJ palette of the sprite on top per pixel (0xFF where the BG shows);
-// FIELD_COL_CAPTION where a caption's letter does: BG3, already drawn;
+// FIELD_COL_CAPTION where a caption's letter does: BG3, already drawn (.._OBJ: its sub pixel is the sprite it covers);
 // the map's part (frame.h CtFrameMap): `cov` = the bake's main-layer bit per map pixel (0 = the backdrop), the bake's sub
 // screen, its layer bits and the main screen before the math.
 // What the pass below does to the map's pixels of a line, for one that draws them itself (map_layers.h CtMapRowHd): from column x
@@ -360,7 +361,8 @@ void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, 
     }
     for (int x = 0; x < cw; x++) {
       uint8_t op = objPal[(size_t)y * g_fw + x];
-      const int cap = op == FIELD_COL_CAPTION; if (cap) op = 0xFF;
+      const int capObj = op == FIELD_COL_CAPTION_OBJ;
+      const int cap = capObj || op == FIELD_COL_CAPTION; if (cap) op = 0xFF;
       const int inside = x >= L && x <= R;
       const int prevented = fw->colPrevent == 3 || (fw->colPrevent == 1 && !inside) || (fw->colPrevent == 2 && inside);
       // A sprite the main screen does not hold here (TM without OBJ, or a BG pixel over it) shows only through the sum with
@@ -401,9 +403,10 @@ void fieldColWindowApply(const CtFrameWindows* fw, uint8_t* fb, int cw, int ch, 
         }
         continue;
       }
-      int useSub = (op == 0xFF ? bgSub : sub) && subCov[bi];      // the sub pixel, else the fixed colour (not halved)
+      int useSub = capObj || ((op == 0xFF ? bgSub : sub) && subCov[bi]);   // the sub pixel, else the fixed colour (not halved)
+      const uint8_t* sp = capObj ? g_capUnder + ((size_t)y * g_fw + x) * 3 : useSub ? sub + bi * 3 : NULL;
       for (int k = 0; k < 3; k++) {
-        int c = d[k] >> 3, o = useSub ? (sub[bi * 3 + k] >> 3) : fw->colFix[k];
+        int c = d[k] >> 3, o = useSub ? (sp[k] >> 3) : fw->colFix[k];
         int r = (fw->colMath & 0x80) ? c - o : c + o;
         if (useSub ? (fw->colMath & 0x40) : fw->colHalf) r >>= 1;
         if (r > 31) r = 31; if (r < 0) r = 0;
