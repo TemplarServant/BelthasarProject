@@ -1409,6 +1409,26 @@ compares the header's cells: the decode (`C0/0316`) comes before obj0's slot 1 (
 grades the call a fight's return makes (`C0/0316`): leg 137v's script leaves `$0BE0` = 17 before the Mother Brain's fight,
 and the return stores the header's 00 over it. disasm/notes/battle_forest_return.md.
 
+### field-script-instructions-with-no-dump (`tools/sweep_scripts.py`)
+
+The 23,075 distinct instructions of the 512 rooms' scripts, each run by `CtFieldRunnerOne` over seven WRAM states as object 1
+and as object 8, once with the dump and once with `ct_assets.dat` alone: the 128 KB, the IP and the carry agree, and no ROM page
+is asked for that no table covers. The count moves only when the states or the decoder change. docs/ROM.md, "What sees a table
+the container lacks", lists the ops it leaves out.
+
+### rooms-open-with-no-dump (`tools/rooms_no_rom.py`)
+
+Each of the 512 locations opened with CT_NO_ROM=1 and played for 60 frames, with no uncovered read in CT_ROMVIEW_MISSLOG or
+CT_LZ_MISSLOG. The overworld's eight maps (1F0-1F7) open only by the game's own way in, so those load from the Load screen, a
+public save standing on them; the port must say where it is. A room must be itself on its first frame, and at the end itself or a room its script names in the
+ROM (ops DC-E1): 000, 00B and 052 go straight on. About two minutes. It never re-pins: a location that fails names the ROM page the container lacks.
+
+### sequence-stages-open-with-no-dump (`tools/stages_no_rom.py`)
+
+Ops `FF 07 09 23 24 26 2A 2D 2F` run from the scene that holds them with CT_NO_ROM=1: the stage opens and no read is left
+uncovered. The states are the ones the stages' picture checks play from, or a leg's start; `$7F0136` bit 7 (the Race Log) picks
+`FF 09`, `$7F006E` picks the endings' `FF 2A` and `FF 2F`. It grades no picture: the picture checks do, with the dump.
+
 ### leg-window-op-d5-equips-with-no-dump-vs-cartridge (`tools/leg_window_cmp.py op-d5-frog-takes-the-masamune-no-dump op-d5-blackbird-takes-the-equipment-no-dump`)
 
 Op D5 in its only two scenes, the port with no ROM (CT_NO_ROM=1; `no_rom` in a window): the bag whole and the seven sheets,

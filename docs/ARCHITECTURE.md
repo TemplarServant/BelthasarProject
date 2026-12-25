@@ -71,6 +71,7 @@ macOS integration's interface).
 | `main.c` | `ct.exe`: the oracle harness. Now only `main()`: the mode dispatch over `MainArgs`; every mode family moved out of it unchanged to the files below (docs/ROADMAP.md D8). |
 | `harness_sweep_field.c`, `harness_sweep_battle.c` | The micro-execution sweeps (`--sweep*`): the field engine's; the overworld's and the battle's. |
 | `harness_sweep_act.c` | `--sweepact` (the activate invoke's four guards, C0/5AC5), `--sweepops` (the field VM's opcodes) and `--sweepbits` (ops 63-66 with no dump), moved out of `harness_sweep_field.c` unchanged. |
+| `harness_sweep_scripts.c` | `--sweepbits` with `CT_SWEEPSCRIPTS=<directory>`: every instruction of the field scripts, with the dump and with no dump (`tools/sweep_scripts.py`). |
 | `harness_sweep_battle_ai.c` | The battle logic sweeps (`--sweepaitarget`, `--sweepaieval`, `--sweeptechpass`, `--sweepmoveclass`, `--sweephitroll`, `--sweepstatfetch`, `--sweeprevalidate`, `--sweeprng`, `--sweepredirect`, `--sweepmuldiv`, `--sweepdeadflag`, `--sweepdeadflagpc`), moved out of `harness_sweep_battle.c` unchanged. |
 | `harness_seq.c` | The sequence stages' harness (the native stages and the translations against the oracle). |
 | `harness_ow.c` | The overworld's probes and checks (`--owwatch` ... `--owprobe`). |
@@ -338,7 +339,8 @@ since 2026-10-11). They are exact by construction and graded per instruction aga
 - **Presenter.** `field.c` composes a 256x224 picture (wider in widescreen) and hands it to `present.c`, which
   draws it through SDL_Renderer, OpenGL 3.3 or Vulkan, placed by the scaling and aspect options. A backend that
   fails to start falls back to SDL_Renderer. With nearest filtering the three backends give identical pixels
-  (`tools/backends_compare.py`, which needs a GPU and is not in the suite).
+  (`tools/backends_compare.py`, which needs a GPU and is not in the suite). Where a window's line falls exactly
+  between two of the picture's (1280x720: line 22 and every 45th after it) Vulkan may take the other of the two.
 - **Overlay.** `overlay.cpp` draws the options with Dear ImGui over the paused game; `settings.c` stores them.
 - **Mods.** These are the options that go beyond the cartridge. They are opt-in, and the ROM-accuracy rule does not
   bind them ([DECISIONS.md](DECISIONS.md), 2026-10-10):
