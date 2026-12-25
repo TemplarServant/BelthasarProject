@@ -58938,20 +58938,20 @@
         },
         {
           "file": "src/ct_vm_window.c",
-          "find": "    if (r8(m, 0x7E013C) == 0) ctLineClose(m);                                // 238A LDA $3C / BEQ ->23E2",
-          "replace": "    if (r8(m, 0x7E013C) == 0) w8(m, 0x7E0139, 0);   /* MUT */",
+          "find": "    if (r8(m, WRAM_AT(FR_IRIS_RADIUS)) == 0) ctLineClose(m);",
+          "replace": "    if (r8(m, WRAM_AT(FR_IRIS_RADIUS)) == 0) w8(m, WRAM_AT(FR_WINDOW_FX_STATE), 0);   /* MUT */",
           "why": "C0/238A ends in C0/23E2: the window's registers torn down"
         },
         {
           "file": "src/ct_vm_window.c",
-          "find": "  w8(m, 0x7E0BDB, 0x20); w8(m, 0x7E0BDE, 0x12);                             // 2342-2349",
-          "replace": "  w8(m, 0x7E0BDB, 0x20); w8(m, 0x7E0BDE, 0x02);   /* MUT */",
+          "find": "  w8(m, WRAM_AT(FR_WOBJSEL_SHADOW), 0x20); w8(m, WRAM_AT(FR_CGWSEL_SHADOW), 0x12);  // 2342-2349",
+          "replace": "  w8(m, WRAM_AT(FR_WOBJSEL_SHADOW), 0x20); w8(m, WRAM_AT(FR_CGWSEL_SHADOW), 0x02);   /* MUT */",
           "why": "CGWSEL $12: the math only inside the colour window"
         },
         {
           "file": "src/ct_vm_window.c",
-          "find": "    w8(m, 0x7E013C, r8(m, 0x7E013C) + 1);                                    // 2381 INC $3C",
-          "replace": "    w8(m, 0x7E013C, r8(m, 0x7E013C) + 2);   /* MUT */",
+          "find": "    w8(m, WRAM_AT(FR_IRIS_RADIUS), r8(m, WRAM_AT(FR_IRIS_RADIUS)) + 1);     // 2381 INC $3C",
+          "replace": "    w8(m, WRAM_AT(FR_IRIS_RADIUS), r8(m, WRAM_AT(FR_IRIS_RADIUS)) + 2);   /* MUT */",
           "why": "C0/2381: the radius grows a step a frame"
         },
         {
@@ -58980,20 +58980,20 @@
         },
         {
           "file": "src/ct_vm_window.c",
-          "find": "  if (st == 7 || st == 9) w8(m, 0x7E0139, (uint8_t)(st + 1));",
-          "replace": "  if (0) w8(m, 0x7E0139, (uint8_t)(st + 1));   /* MUT */",
+          "find": "  if (st == 7 || st == 9) w8(m, WRAM_AT(FR_WINDOW_FX_STATE), (uint8_t)(st + 1));",
+          "replace": "  if (0) w8(m, WRAM_AT(FR_WINDOW_FX_STATE), (uint8_t)(st + 1));   /* MUT */",
           "why": "C0/257D / 2602: entries 7 and 9 run twice (7 -> 8, 9 -> 0A), the circle in both buffers"
         },
         {
           "file": "src/ct_vm_window.c",
-          "find": "w16(m, 0x7E1D8F, 0xF01D);",
-          "replace": "w16(m, 0x7E1D8F, 0x0000);   /* MUT */",
+          "find": "w16(m, WRAM_AT(BR_FIELD_SCROLL_COUNTERS + 2 * 4), 0xF01D);",
+          "replace": "w16(m, WRAM_AT(BR_FIELD_SCROLL_COUNTERS + 2 * 4), 0x0000);   /* MUT */",
           "why": "C0/254D: $1D8F = F01D (16-bit)"
         },
         {
           "file": "src/ct_vm_window.c",
-          "find": "    w8(m, 0x7E0BD8, 0x13); w8(m, 0x7F1521, 0x13);",
-          "replace": "    w8(m, 0x7E0BD8, 0x17); w8(m, 0x7F1521, 0x17);   /* MUT */",
+          "find": "    w8(m, WRAM_AT(FR_TS_SHADOW), 0x13); w8(m, WRAM_AT(B7_IMAGE(B7_FIELD_HDMA_TM) + 1), 0x13);",
+          "replace": "    w8(m, WRAM_AT(FR_TS_SHADOW), 0x17); w8(m, WRAM_AT(B7_IMAGE(B7_FIELD_HDMA_TM) + 1), 0x17);   /* MUT */",
           "why": "C0/25BA: entry 9's TS = 13"
         }
       ],

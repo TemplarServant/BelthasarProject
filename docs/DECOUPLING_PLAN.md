@@ -41,6 +41,9 @@
 > The stages (2026-12-22): 23 more names (`SR_*` entry 5's mosaic, the VRAM DMA helpers' parameters, the stars, the race's
 > result; `B7_GW_*` the gate warp's HDMA tables and the story page it puts aside), 95 indexes in eight files. The page
 > `$00F0-$00FB` is a scratch of every routine: only the DMA helpers' uses of it carry the names.
+> The VM's window effects (2026-12-25): `src/ct_vm_window.c` reads by name (raw offsets 169 -> 6), one name new
+> (`FR_IRIS_RADIUS`). An access that takes a 24-bit address (`r8` / `w8` / `r16` / `w16`) writes `WRAM_AT(name)`. Its six
+> left are the `D = $0300` base the circle's and the quad's routines share.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a

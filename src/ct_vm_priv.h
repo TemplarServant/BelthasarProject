@@ -22,6 +22,8 @@ typedef char ct_wram_layout_assert[
   (offsetof(Mem, g) == 0x10000 && offsetof(Mem, l) == 0x10200 && sizeof(Mem) == 0x20000) ? 1 : -1];
 #define GLB 0x7F0000u
 #define LOC 0x7F0200u
+// The 24-bit address of a byte a *_ram.h names: the names are offsets into that image, $7F:0000 at 0x10000.
+#define WRAM_AT(o) (0x7E0000u + (uint32_t)(o))
 
 static inline int r8(Mem* m, uint32_t a) {
   if (a >= 0x7E0000 && a < 0x7F0000) return m->s[a - 0x7E0000];
