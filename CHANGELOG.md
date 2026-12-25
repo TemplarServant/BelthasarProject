@@ -38,6 +38,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   triple technique is called off for everyone in it, as on the cartridge.
 - Magus's Black Hole pulls in every enemy it catches: from the third on they stayed where they stood.
 - Water II, and the other techniques that draw something over each target, draw it in front of the sixth target too.
+- The triangle of light between three enemies is drawn: the Guardian's counter while both Bits stand, and the same technique in a
+  fight with Lavos.
 
 ### Endings
 - After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
