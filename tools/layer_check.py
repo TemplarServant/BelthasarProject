@@ -97,6 +97,7 @@ ALLOWED = {
 
 RAW_IDX = re.compile(r'\[(0x[0-9A-Fa-f]{3,5})(\s*[-+][^\]]*)?\]')
 RAW_RW = re.compile(r'\b[rw](?:8|16)\(\s*[A-Za-z_]\w*\s*,\s*0x7[EF][0-9A-Fa-f]{4}')
+RAW_RAM = re.compile(r'\b(?:ram|setRam)(?:8|16)\(\s*[A-Za-z_][\w>.-]*\s*,\s*0x[0-9A-Fa-f]{3,5}')   # ct_vm_priv.h's by-name accessors handed a number
 
 
 def strip_comments(src):
@@ -161,7 +162,7 @@ def measure():
         if bad:
             cross[rk] = sorted(set(bad))
         if lay not in ('verify',):
-            n = len(RAW_IDX.findall(src)) + len(RAW_RW.findall(src))
+            n = len(RAW_IDX.findall(src)) + len(RAW_RW.findall(src)) + len(RAW_RAM.findall(src))
             if n:
                 raw[rk] = n
     return files, unclassified, cross, raw

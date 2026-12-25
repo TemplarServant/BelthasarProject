@@ -108,7 +108,6 @@ enum {
   FV_QUAD_LINES_PTR           = 0x0350,   // C3/0EFA's line buffer, a long pointer ($0350-$0352): C0/2487 stores $17C8 / $1AC8 and 7F
   FV_QUAD_CORNERS             = 0x0360,   // [2 * corner] C3/0EFA's four corners, x then y: C0/244B-2480 stores the channels' high bytes
   FV_QUAD_FOOT                = 0x036A,   // the line C3/0EFA's empty ones below start on (word): the top of the first edge going up (C3/0F98 STA $6A)
-  FV_IRIS_RADIUS              = 0x013C,   // the circle window's radius now, from 0 (ops FF 90 / FF 97: C0/404D, C0/41A8 `STZ $3C`) up to FR_IRIS_TARGET_RADIUS (C0/220E, C0/232A); the same byte as FV_WIPE_EDGE, which a wipe uses
   FV_WIPE_EDGE                = 0x013C,   // the window wipe's edge that moves: bit 0 set the window's right one, clear its left one (disasm/notes/field_window_wipe.md)
   FV_WIPE_MODE                = 0x0350,   // the window wipe's mode, 0 = no wipe running: op FF 92 / 94 store 1, FF 93 / 95 store 2 (C0/409A, after `LDA $0350 / BEQ` C0/4091 finds none running); C0/22D8 `LDA $0350 / BEQ` runs C3/01E4 on it each frame, whose 32nd call clears it (C3/023F); the op completes when it reads 0 (C0/4068)
   FV_WIPE_STEP                = 0x0351,   // the window wipe's step counter 0..1F: C0/4095 STZ $0351 at the arm, C3/01E4 `INC $51` a call (D = $0300, C3/0237) and clears it with the mode at 20; its bit 0 picks the table of the pair the step writes ($7F:17C8 odd / $18A8 even)

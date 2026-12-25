@@ -135,6 +135,25 @@ are bank $C2 words), X = (layer - 1) * 2:
   0A4C  $08 += 1 (>= $60 -> 0) ; 0A57  $0C = ($0C + $10) & $1FF ; 0A62  DEC $02
 ```
 
+## The fed tilemap against the whole world's cells (2026-12-25)
+
+Asked of the port before the picture reads the world as one map: does the streamed tilemap ever show a cell the whole world's
+block grid does not? A probe (branch claude/overworld-map-probe, 225657f0, not for merging) compares the BG1 and BG2 cells the
+256x224 picture shows on every lit frame, mode 7 aside. The port played these route legs from their start states:
+
+| leg | lit frames | worlds | frames that differ | the camera's largest step |
+|---|---|---|---|---|
+| 96 | 363 | 3 | 0 | 1 px |
+| 97 | 1,276 | 3 | 0 | 2 |
+| 98 | 819 | 3 | 0 | 2 |
+| 102 | 625 | 3 | 0 | 2 |
+| 104 | 6,345 | 3 | 0 | 8 |
+| 105 | 5,693 | 2, 4, 5 | 0 | 2 |
+| 107 | 1,311 | 2 | 0 | 1 |
+
+16,432 frames, none apart. Leg 108 is NOT measured: it draws no overworld frame. The five checks on legs 104 and 107 were not
+run with the probe; the same pad covers them. Build: sha256 d51861e5fa1a3127d5e9a014744c24425832250819b8d0f7ed237cf15530b43a.
+
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/host_world.c`; the code keeps the ROM reference and points here.
