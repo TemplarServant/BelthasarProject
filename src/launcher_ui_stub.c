@@ -6,16 +6,18 @@
 #include <stdio.h>
 
 int CtLauncherUi(CtLauncher* L, const char* dropped) {
-  char msg[512];
+  char msg[1800];                                          // (the folder's path is in one of them)
+  const char* why = CtLauncherOldData(L) ? "The game's data in its folder was made by another version of Belthasar, so it "
+                                           "has to be made again. Your save is not touched.\n\n" : "";
   const char* path = dropped;
   if (!path) {
     FILE* f = fopen(L->rom, "rb");                           // a ROM from an earlier, unfinished setup
     if (f) { fclose(f); path = L->rom; }
   }
   if (!path) {
-    snprintf(msg, sizeof msg, "Belthasar needs your own dump of Chrono Trigger (USA), made from your cartridge: drop "
+    snprintf(msg, sizeof msg, "%sBelthasar needs your own dump of Chrono Trigger (USA), made from your cartridge: drop "
              "the ROM file on Belthasar to set it up.\n\nSupported dump: %ld bytes, SHA-1 %s.\nThe game's data is made "
-             "from it in %s", (long)CT_ROM_SIZE, CT_ROM_SHA1, L->data);
+             "from it in %s", why, (long)CT_ROM_SIZE, CT_ROM_SHA1, L->data);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Belthasar", msg, NULL);
     return 0;
   }
@@ -23,7 +25,7 @@ int CtLauncherUi(CtLauncher* L, const char* dropped) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Belthasar", msg, NULL);
     return 0;
   }
-  printf("%s\nMaking the game's data from your ROM (about 15-20 minutes the first time)...\n", msg);
+  printf("%s%s\nMaking the game's data from your ROM (about 15-20 minutes the first time)...\n", why, msg);
   CtSetupJob* j = CtLauncherSetupStart(L, msg, sizeof msg);
   if (!j) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Belthasar", msg, NULL); return 0; }
   CtSetupStatus st;

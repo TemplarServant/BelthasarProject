@@ -24,6 +24,8 @@
 #define CTPI 3.14159265358979323846
 #include "ct_vm_priv.h"
 #include "ct_vm_wram.h"
+#include "bank7f_ram.h"
+#include "world_ram.h"
 
 // Cold init, the port's C0/000E (reset; in the ROM also the in-game load-game path, wram_lifetime.md sec. 3,
 // not ported). The only place the WRAM is zeroed; a location change must not come through here.
@@ -47,7 +49,7 @@ static void memLoadInit0B86(Mem* m) {
   s[FV_RELOAD_LOCATION] = s[MR_FIELD_LOCATION]; s[FV_RELOAD_LOCATION + 1] = s[MR_FIELD_LOCATION + 1];      // 0B86 LDX $00  / 0B88 STX $0A   (16-bit)
   s[FV_RELOAD_TILE_X] = s[MR_FIELD_LEAD_TILE_X]; s[FV_RELOAD_TILE_Y] = s[MR_FIELD_LEAD_TILE_Y];      // 0B8A LDX $02  / 0B8C STX $0C
   s[FV_RELOAD_FACING] = s[MR_FIELD_LEAD_FACING];                             // 0B8E LDA $04  / 0B90 STA $0E
-  s[0x0110] = 0; s[0x0111] = 0;                      // 0B92 / 0B94
+  s[FR_MENU_REFUSED] = 0; s[FR_PAUSE_REFUSED] = 0;   // 0B92 / 0B94
   s[FR_TRANSFER_REQ] = 0; s[FR_ACK_FADE_FLAGS] = 0;                      // 0B96 / 0B98  <- the op-0xE0 pending-change latch
   s[FV_CAMERA_ALIGN_BUSY] = 0; s[FR_IRQ_SERVICE_OFF] = 0;                      // 0B9A / 0B9C
   s[FR_COLDATA_SHADOW] = 0xE0;                                  // 0B9E LDA #E0 / 0BA0 STA $21
@@ -63,7 +65,7 @@ static void memLoadInit0B86(Mem* m) {
   s[FR_HDMA_BUILD_FLAGS] = 0; s[MR_FIELD_TEXTBOX_SIDE] = 0; s[MR_FIELD_TEXTBOX_STATE] = 0;       // 0BD2 / 0BD4 / 0BD6
   s[0x012F] = 0; s[FV_STRING_TABLE_PTR + 2] = 0; s[FR_TEXTBOX_POS_REQ] = 0;       // 0BD8 / 0BDA / 0BDC
   s[FV_TILE_COPY_PLANE_MASK] = 0; s[FV_TILE_COPY_STYLE] = 0; s[FR_NMI_TILEMAP_JOB] = 0;       // 0BDE / 0BE0 / 0BE2
-  s[FR_IRQ_MAP_JOBS] = 0; s[0x0178] = 0; s[FR_NO_BG3_TILESET] = 0;       // 0BE4 / 0BE6 / 0BE8
+  s[FR_IRQ_MAP_JOBS] = 0; s[FV_JOINER_ANIMATES_FIRST] = 0; s[FR_NO_BG3_TILESET] = 0;       // 0BE4 / 0BE6 / 0BE8
   s[FR_DECISION_STATE] = 0;                                     // 0BEA STZ $62   <- the d-pad gate
   s[FR_DECISION_CURSOR_LINE] = 0x80;                                  // 0BEC LDA #80 / 0BEE STA $63
   s[FR_WINDOW_FX_STATE] = 0; s[FR_SCRIPT_REQUEST_FLAGS] = 0;                      // 0BF0 / 0BF2
@@ -125,7 +127,7 @@ void memLocationLoad(Mem* m) {
   // C0/28AA resets the opened-door list (CtWramDoorListAppend's) to sixteen empty words ($7F:1CC8, 0x8080).
   // C0/0091 runs it after C0/56A6 on every field location load (not the overworld, C3 sequence, menu or
   // battle reload paths); nothing else touches the list before C0/2848, so running it here is equivalent.
-  for (int k = 0; k < 0x20; k++) m->hi[0x1CC8 - 0x0400 + k] = 0x80;
+  for (int k = 0; k < 0x20; k++) m->hi[B7_OPENED_DOORS - 0x0400 + k] = 0x80;
 }
 
 void memInit(Mem* m, const uint8_t* gmem) {
@@ -284,16 +286,16 @@ int gWm = 0, gWmDropped = 0;
 void CtWramCommitLocation(CtWram* w, int leadOff2) {
   Mem* m = (Mem*)w;
   if (!m) return;
-  w8(m, 0x7E0105, r8(m, 0x7E0100));                     // 0C9D LDX $00 / 0C9F STX $05
-  w8(m, 0x7E0106, r8(m, 0x7E0101));
-  w8(m, 0x7E0107, r8(m, 0x7E1801 + leadOff2));          // 0CA3/0CA6  lead tile X
-  w8(m, 0x7E0108, r8(m, 0x7E1881 + leadOff2));          // 0CA8/0CAB  lead tile Y
-  w8(m, 0x7E0109, r8(m, 0x7E1600 + leadOff2) ^ 1);      // 0CAD/0CB0 EOR #01 / 0CB2
-  w8(m, 0x7E0100, r8(m, 0x7E0112));                     // 0CB4 LDX $12 / 0CB6 STX $00
-  w8(m, 0x7E0101, r8(m, 0x7E0113));
-  w8(m, 0x7E0102, r8(m, 0x7E0114));                     // 0CB8 LDX $14 / 0CBA STX $02
-  w8(m, 0x7E0103, r8(m, 0x7E0115));
-  w8(m, 0x7E0104, r8(m, 0x7E0116));                     // 0CBC LDA $16 / 0CBE STA $04  (8-bit)
+  setRam8(m, WR_RETURN_LOCATION, ram8(m, MR_FIELD_LOCATION));  // 0C9D LDX $00 / 0C9F STX $05
+  setRam8(m, WR_RETURN_LOCATION + 1, ram8(m, MR_FIELD_LOCATION + 1));
+  setRam8(m, WR_RETURN_TILE_X, ram8(m, MR_FIELD_OBJ_X + 1 + leadOff2));  // 0CA3/0CA6  lead tile X
+  setRam8(m, WR_RETURN_TILE_Y, ram8(m, MR_FIELD_OBJ_Y + 1 + leadOff2));  // 0CA8/0CAB  lead tile Y
+  setRam8(m, WR_RETURN_FACING, ram8(m, FV_OBJ_FACING + leadOff2) ^ 1);  // 0CAD/0CB0 EOR #01 / 0CB2
+  setRam8(m, MR_FIELD_LOCATION, ram8(m, FR_DEST_LOCATION));  // 0CB4 LDX $12 / 0CB6 STX $00
+  setRam8(m, MR_FIELD_LOCATION + 1, ram8(m, FR_DEST_LOCATION + 1));
+  setRam8(m, MR_FIELD_LEAD_TILE_X, ram8(m, FR_DEST_TILE_X));  // 0CB8 LDX $14 / 0CBA STX $02
+  setRam8(m, MR_FIELD_LEAD_TILE_Y, ram8(m, FR_DEST_TILE_Y));
+  setRam8(m, MR_FIELD_LEAD_FACING, ram8(m, FR_DEST_FACING));  // 0CBC LDA $16 / 0CBE STA $04  (8-bit)
 }
 // 16-bit WRAM words are little-endian, as the 65816 stores them.
 // $1801,X / $1881,X: an object's tile, the high byte of its 16-bit position (1/16 px). The port's position is a double
@@ -305,8 +307,8 @@ int vmTileByte(double p) { return (((int)floor(p * 16.0)) & 0xFFFF) >> 8; }
 // Sixteen 16-bit tile indices into the $7E:3000 map ((row << 8) | col, the door request's $015B), $8080 = empty, packed.
 // C0/28AA resets it, C0/28C0 appends, C0/28E1 re-applies it after the map is decompressed afresh. `$7E3000,X` is
 // long-indexed with a 16-bit X, so the address can run past $7EFFFF into bank $7F.
-#define DOORLIST 0x7F1CC8u
-static uint32_t doorCell(int x) { return 0x7E3000u + (uint32_t)(x & 0xFFFF); }
+#define DOORLIST WRAM_AT(B7_IMAGE(B7_OPENED_DOORS))
+static uint32_t doorCell(int x) { return WRAM_AT(FR_MAP_BG1_CELLS) + (uint32_t)(x & 0xFFFF); }
 // C0/28C0, called from C0/0D49 with the tile index in $015B before the handler dispatch, so it runs for every door
 // request whatever the tile holds. Already listed or list full: nothing (a seventeenth door is not remembered).
 void CtWramDoorListAppend(CtWram* w, int tileIndex) {
