@@ -8,10 +8,16 @@
 #define B7_IMAGE(o) (0x10000 + (o))
 
 enum {
+  B7_STORY                    = 0x0000,   // the story's progress, a byte that only grows: the scripts, the overworld (C2/26E8) and the menus (FF/F813, C2/D276) branch on it
   B7_ATTRACT_STEP             = 0x0062,   // the attract's step counter in the story page: 0 = back to the title for loc 1B1; cleared by C6/E2AF (a button in an overworld scene) and by the battery scan's wipe (C2/95D2)
+  B7_EQUIP_STOLEN             = 0x00B4,   // [char id] 1: the character's equipment is taken (the Blackbird's script, scene 371 @044A); a weapon put on clears it (C2/9D11), the fight's boot stages it a seat (CF/FBCC, BR_EQUIP_STOLEN)
+  B7_STOLEN_FLAGS             = 0x00BA,   // what the Blackbird has taken: bit 0 the equipment (scene 371 @071E; C2/9881, CF/FBB8, FF/F820), bit 1 the bag is back (C2/988D, CF/FBD6)
   B7_LAVOS_APPROACH           = 0x00CE,   // how the party comes to Lavos: a world's script stores it (C2/7C48), scenes 06B, 1D3 and 1DC test it
   B7_OMEN_STORY_STEP          = 0x00DA,   // the step of the Black Omen's story after Queen Zeal: stored by world 1F6's script (C2/7C4F), tested by scenes 06B and 1D3
+  B7_SHOP_PRICE_FACTOR        = 0x01CD,   // (word) what the shops multiply a price by, in 256ths (C2/DBA2 `LDA $7F01CD`)
   B7_NEW_GAME_PLUS            = 0x01CF,   // bit 4: this game began as a New Game + (FF/FBBB `STA $7F01CF`, the whole byte); the scripts' `16 CF 10 86` reads it. Bits 6 and 7 are the menu's
+  B7_MENU_RULES               = 0x01CF,   // the menus' bits of the byte: bit 7 the lead stands on a save point (C2/98AC `LDA $7F01CE / BMI`), bit 6 the party exchange leaves the song alone (C2/CB8E)
+  B7_PARTY_LOCKED             = 0x01DF,   // bit 7 - character: the story keeps the character in the party (C2/CD55 `LDA $7F01DF / AND $FFF9BB,X`)
   B7_MAGIC_LEARNED_CHARS      = 0x01E0,   // bit k: character k may learn magic; a tech whose record has bit 7 is learned only with it set (C1/F48A-F49E `AND $7F01E0`)
   B7_BATTLE_OUTCOME           = 0x01EC,   // the fight's outcome for the field: 0 a victory (C1/817A) or an escape (C1/81F8), 1 a defeat (C1/813F); the field's return reads it (C0/072E, C0/0289), the music's too (C0/1BF2), and the exit's last-form branch (CD/03F9)
   B7_SONG_HELD                = 0x01ED,   // non-zero: the song in $7E:29AE goes on across a location or a world -- the field's load (C0/1B53) and the overworld's loader, zoning object and play-song op keep it (C2/2F0F, C2/2FAE, C2/18F3); set by C6/E63F, cleared by C6/E645

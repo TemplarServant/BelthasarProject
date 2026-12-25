@@ -26,6 +26,7 @@
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
 #include "menu_priv.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 #include "battle_ram.h"
 
 // ---- The shop: menu mode 2, screen $0C (disasm/notes/shop_screen.md) ----
@@ -70,7 +71,7 @@ static int mShopEqMask(const uint8_t* rom, long romLen, int id) {               
 // the product reaches 2^24. `INC $3F` is a 16-bit INC, so ceil() of 0xFFFF.xx wraps to 0, and then becomes 1.
 int CtMenuShopBuyPrice(const uint8_t* rom, long romLen, const uint8_t* glb, int id) {
   uint32_t p = (uint32_t)mShopRawPrice(rom, romLen, id);
-  uint32_t m = glb ? (uint32_t)(glb[0x1CD] | (glb[0x1CE] << 8)) : 0x100u;       // C2/DBA2 LDA $7F01CD
+  uint32_t m = glb ? (uint32_t)(glb[B7_SHOP_PRICE_FACTOR] | (glb[B7_SHOP_PRICE_FACTOR + 1] << 8)) : 0x100u;       // C2/DBA2 LDA $7F01CD
   uint32_t q = p * m;                                                            // C2/FD58 -> $3E..$41
   if ((q >> 24) & 0xFF) return 65000;                                            // C2/DBC5 LDA $41 / BNE -> $FDE8
   uint32_t r = (q >> 8) & 0xFFFF;
@@ -299,7 +300,7 @@ void CtMenuShopOpen(CtMenuShop* s, const uint8_t* mem, const uint8_t* glb, const
   }
   s->roster[s->nRoster] = 0xFF;
   // FF/F813: $85 = $73, or $75 (every member) once $7F0000 >= $49 and $7F00BA bit0 is clear.
-  s->nParty = (glb && glb[0x0000] >= 0x49 && !(glb[0x00BA] & 1)) ? s->nRoster : nActive;
+  s->nParty = (glb && glb[B7_STORY] >= 0x49 && !(glb[B7_STOLEN_FLAGS] & 1)) ? s->nRoster : nActive;
   // $FF:C213's `0E` copy puts the graph $FF:B63D in $9380; C2/DBE8 wraps the party row at $85 (cell 12's Left =
   // the last member, the last member's Right = cell 12); C2/DACA backs the first 0x48 bytes up at $9990.
   mShopNavLoad(s, rom, romLen, 0x3FB63DL);
