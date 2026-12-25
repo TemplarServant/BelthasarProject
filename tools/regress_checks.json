@@ -42788,6 +42788,54 @@
       "notes": "tools/menu_audit_cmp.py drive cfgpad2 on saves/battle_re/party3_field.state: X, Right x3 (Config), A, Right (cell 5), Down x3 (cell 8), A (Standard -> Custom, the editor at cell 15), Down x2 (the Menu row), Right x2 (C2/C1CC's cycle, C2/C20F's conflict passes: Menu X -> Y -> R and Warp's Y given back), Down (C2/C1AC commits), Right (Dash re-assigned), Left (C2/BF6D commits and leaves), Up (cell 7), A (substate 3, C2/C080), Right x2 (the value = the cell - 12), A (C2/BFC5), B, B. Graded f20-f686: the field after the close fades in a frame early on the port (the reload W short by a frame -- the open cost-model item of menu_shell_timing.md), which the window leaves out. The labels were the port's hardcoded Standard map until 2026-09-25 and the menu font lacked FF/C9FC (disasm/notes/menu2_config_toggles.md section 2.6). ==== MUTATION [1] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:10846, unchanged text; the file is LF now (the old find carried \\r\\n)). ==== MUTATIONS [0], [2], [3] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_config.c; the same edit. ==== MUTATION(S) [1] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC."
     },
     {
+      "name": "menu-config-start-restores-the-factory-pad-vs-oracle",
+      "argv": [
+        "python",
+        "tools/menu_audit_cmp.py",
+        "cfgstart",
+        "--ram",
+        "2990:3,2993:8,0408:9,0F00:9",
+        "--blips"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/party3_field.state",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "menu-audit: cfgstart f20-f710: 0 of 691 frame(s) differ",
+        "menu-audit: cfgstart blips: cartridge 23 port 23",
+        "menu-audit: ram $0408:9 oracle 800840080204102040 port 800840080204102040 -> same",
+        "menu-audit: ram $2993:8 oracle 8008400802041020 port 8008400802041020 -> same"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "note_pass": "Start in the Config's pad editor brings the factory's buttons back (C2/C188), committed or not, with its blip; on the grid it does nothing",
+      "mutations": [
+        {
+          "file": "src/field_menu.c",
+          "find": "      cio.start = fm->s7[MR_PAD_NEW] & 0x01; ",
+          "replace": "      cio.start = 0; ",
+          "why": "C2/C186 LDA $F0 / BIT #01: without it Start does nothing"
+        },
+        {
+          "file": "src/menu_config.c",
+          "find": "        mem[CFG_BTN_LIVE + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);\n        mem[CFG_BTN_WORK",
+          "replace": "        mem[CFG_BTN_WORK",
+          "why": "C2/C190's first MVN: the committed map ($0408) goes back too, not the working one alone"
+        },
+        {
+          "file": "src/field_menu.c",
+          "find": "      cio.start = fm->s7[MR_PAD_NEW] & 0x01; ",
+          "replace": "      cio.start = fm->s7[MR_PAD_HELD] & 0x01; ",
+          "why": "$F0 is the new press: a held Start acts, and blips, once"
+        }
+      ],
+      "notes": "tools/menu_audit_cmp.py drive cfgstart on saves/battle_re/party3_field.state (a recipe's). disasm/notes/menu2_config_toggles.md, Substate 2."
+    },
+    {
       "name": "menu-config-every-cell-vs-oracle",
       "argv": [
         "python",
@@ -58715,7 +58763,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 801 check(s) read 310 state file(s): 247 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 802 check(s) read 310 state file(s): 247 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

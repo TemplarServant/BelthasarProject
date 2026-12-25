@@ -47,6 +47,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   can go on. A message says what was repaired. The file changes only when you save, and a copy of the old one is kept
   beside it.
 
+### Menu
+- In Config's button editor Start brings the factory's buttons back, as on the cartridge. It did nothing.
+
 ## [0.38.0-preview] - 2026-12-24
 
 The game data changes: the setup opens by itself, once, the first time you start this version, and asks for your ROM file.

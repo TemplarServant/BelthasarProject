@@ -20,6 +20,7 @@ Prints the differing frames in runs, with the thumbnail's bounding box of the di
 `--peek F` compares the full-resolution frame F too and writes PNGs (build/_menuaudit/<drive>/o_F.png, p_F.png; with
 `--window A B` everything goes under build/_menuaudit/<drive>/wA-B/, so the suite's checks on one drive can run at once).
 `--ram ADDR:LEN,...` compares WRAM bytes at the drive's end (the oracle's --peek of `end` frames, the port's frame end-2).
+`--blips` counts the menu's sounds that reached the driver over the whole drive.
 `--tbframe` adds, for each --peek frame, the field dialogue box's frame alone (the bottom box, lines 131-210: its top
 ten and bottom eight lines and its edge columns 0-7 / 248-255 -- no text lands there): the window's tiles, palette and
 ramp, whatever the typewriter's timing.
@@ -27,6 +28,7 @@ ramp, whatever the typewriter's timing.
 Regression checks: the menu-*-vs-oracle checks (menu-item-tour-vs-oracle and the others in tools/regress_checks.json).
 """
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -48,7 +50,7 @@ SHIFT = int(os.environ.get('MENUAUDIT_SHIFT', '2'))
 MENU_PRESS = int(os.environ.get('MENUAUDIT_PRESS', '1'))
 
 
-PADWORD = ('openheld', 'itemkeys', 'techkeys', 'techmembers')           # drives whose masks go to the port as they are (walkscript H), two keys at once included
+PADWORD = ('cfgstart', 'openheld', 'itemkeys', 'techkeys', 'techmembers')           # drives whose masks go to the port as they are (walkscript H), two keys at once included
 
 
 def P(*pairs):                                          # (mask, frame) = a tap; (mask, frame, n) = held n frames
@@ -252,6 +254,15 @@ DRIVES = {
                   (0x80, 395), (0x40, 420), (0x10, 450), (0x100, 480), (0x80, 510), (0x80, 535), (0x100, 560),
                   (0x1, 600), (0x1, 640)),
                 20, 690, 740),
+    # Start in the pad editor (C2/C188) restores the factory map: on the grid it does nothing; A (Custom, the editor), Start on
+    # the next frame; Menu re-assigned twice and committed (Down), Dash re-assigned and not committed, Start; Start again
+    # with nothing to undo; Start with Right (the row moves on from its default); Left, B, B.
+    'cfgstart': ('saves/battle_re/party3_field.state', 'saves/battle_re/party3_field.lakewram', 130, {},
+                 P((0x200, 4), (0x80, 50), (0x80, 60), (0x80, 70), (0x100, 100), (0x80, 140), (0x20, 160), (0x20, 180),
+                   (0x20, 200), (0x8, 215), (0x100, 230), (0x8, 232), (0x20, 270), (0x20, 290), (0x80, 320), (0x80, 345),
+                   (0x20, 370), (0x80, 395), (0x8, 420), (0x8, 450), (0x88, 480), (0x10, 505), (0x80, 520), (0x8, 545, 30),
+                   (0x40, 590), (0x1, 620), (0x1, 660)),
+                 20, 710, 760),
     # L/R in the Equip gear panel (C2/A00B: R = the next member, L = the previous, wrapping over $0085): X, A (Equip),
     # A (Crono's gear), R x3, L, A (the weapon list), R, L (C2/93BF's page), B, B, B. An Iron Blade in bag slot 3 (the
     # equiplist poke) gives Crono a one-row list under the panel, so the frame C2/A45D rebuilds it after a switch shows.
@@ -562,8 +573,8 @@ def run_oracle(d, out, thumbs=None, total=None):
         env['PEEK_POKE'] = ','.join('%04X=%02X' % kv for kv in pokes.items())
     if thumbs:
         env.update(PEEK_THUMBS=thumbs, PEEK_THUMBS_EVERY='1')
-    subprocess.run([CT, '--peek', state, out, '--btnscript', oracle_script(presses, total or end)], cwd=ROOT,
-                   env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return subprocess.run([CT, '--peek', state, out, '--btnscript', oracle_script(presses, total or end)], cwd=ROOT, env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors='replace').stdout
 
 
 def run_port(d, outdir, thumbs, shots=(), dump_at=None, name=None):
@@ -608,9 +619,9 @@ def run_port(d, outdir, thumbs, shots=(), dump_at=None, name=None):
         env.update(CT_SHOTS=os.path.join(outdir, '_p'), CT_SHOTS_AT=','.join(str(f) for f in shots))
     if dump_at is not None:                             # the engine's WRAM at that frame (--ram)
         env.update(CT_DUMPWRAM=os.path.join(outdir, '_p_ram.wram'), CT_DUMPWRAM_AT=str(dump_at))
-    subprocess.run([FIELD, '--assets', 'ct_assets.dat', '--scene', str(scene), '--loadwram', sp, '--selftest',
-                    os.path.join(outdir, '_p_end.raw'), '--frames', str(end), '--walkscript', ','.join(walk)],
-                   cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return subprocess.run([FIELD, '--assets', 'ct_assets.dat', '--scene', str(scene), '--loadwram', sp, '--selftest',
+                           os.path.join(outdir, '_p_end.raw'), '--frames', str(end), '--walkscript', ','.join(walk)],
+                          cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors='replace').stdout
 
 
 def load_thumbs(path):
@@ -655,8 +666,14 @@ def main():
         for spec in sys.argv[sys.argv.index('--ram') + 1].split(','):
             a, n = spec.split(':')
             rams.append((int(a, 16), int(n)))
-    run_oracle(d, os.path.join(outdir, '_o_end.raw'), ot)
-    run_port(d, outdir, pt, peeks, dump_at=(d[7] - 2) if rams else None, name=name)
+    if '--blips' in sys.argv:
+        os.environ.update(PEEK_WRITEWATCH='1E00:1', CT_MENUSFX='1')
+    said = [run_oracle(d, os.path.join(outdir, '_o_end.raw'), ot),
+            run_port(d, outdir, pt, peeks, dump_at=(d[7] - 2) if rams else None, name=name)]
+    if '--blips' in sys.argv:                           # C2/EB03's `STA $1E00`, taken by the driver (C7/0196 clears it)
+        print('menu-audit: %s blips: cartridge %d port %d' % (
+            name, len(re.findall(r'\$1E00 = \w+ by C2/EB08\s+writewatch f\d+ \$1E00 = 00 by C7/', said[0])),
+            len(re.findall(r'^menusfx: cmd=\w+ .* posted', said[1], re.M))))
     o, p = load_thumbs(ot), load_thumbs(pt)
     bad = []
     for f in range(f0, f1 + 1):

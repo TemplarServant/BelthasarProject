@@ -283,6 +283,15 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
   (A) is handled, so **B is inert on this sub-state**.
   * `E64C LDA $54 / CMP #03 / BCC ->E652` — cursor < 3 is a SAVE SLOT: `STA $79 / STA $0414`,
     then **`E657 JSL $FF:FAA3`** = the load.
+  * **Erasing a save** (2026-12-24, measured with a second pad on the cartridge; the port has none of it). C2/E61B first looks at
+    `$0420`, the high byte of CONTROLLER 2 (C2/848A `LDA $421A / STA $041F`): exactly `30` = Select + Start and nothing else, held
+    (no edge), with the cursor on a save (`$54` < 3; New Game never). It blips, `$68 = 3`, C2/E891: `$79` = the slot, the row goes to
+    `$0F00`, the hand to node 4, and the window "Erase old save? Yes / No" opens over the list.
+    * sub 3 `C2/E705` is worked by controller 1. The hand opens on **Yes** (node 4), Down goes to No (5); A takes the row, B
+      is No whatever the row (C2/E719). A 2 frames after the chord already erases. Either way the list comes back on `$0F00`.
+    * `C2/E8B7`: `$0D49,X` and `$0D79,X` = 0 and one byte into `$30:7FF8 + 2 * slot`, the signature's low byte (`1B` becomes the
+      slot's index * 2): the save's own 0xA00 bytes stay, and nothing but the signature is wrong. When no save is left it also
+      clears `$30:7FE2`, the New Game+ flag. The row then settles off the empty slot (C2/E743).
   * cursor ≥ 3 is NEW GAME: `JSR C2/956E`, `$7F0061 = 1`, `$299E = $30:7FE1`, and when
     `$30:7FE2 != 0` and `$9392 == 0x78` the New-Game+ arm (`C2/E841`, sub-state 2).
   * both fall into `C2/E694`: sound cmd `$F3` with `$2990 & 8`, `$29AD = $0D00`, `JMP C2/8320`
@@ -749,7 +758,7 @@ NOT ported, and deliberately labelled rather than approximated:
   all sixteen table entries, censuses every call site in all 512 scenes, and measures the attract
   chain: it walks entries 2, 1, 0, 1, 3 and nothing else, and the gameplay footage between the
   stages is the FIELD and BATTLE engines running real locations.
-* The New-Game+ arm (`$30:7FE2`, `C2/E841`, sub-state 2/3) and the erase path (`C2/E8B7`).
+* The New-Game+ arm (`$30:7FE2`, `C2/E841`, sub-state 2/3) and the erase path (`C2/E8B7`, derived in section 5).
 * (The load screen itself is no longer on this list — see §5.1e: it is byte-exact.)
 * The `$7F01EC == 1` in-game load path (`C0/0283 -> C0/02CA -> C0/000E`, noted in `ct_vm.h`).
 
