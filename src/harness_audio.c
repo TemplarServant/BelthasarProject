@@ -382,7 +382,7 @@ int runSndDrvSongs(int argc, char** argv) {
   return CtSndSongs(rom, rl, (uint8_t)strtol(argv[2], NULL, 16), argc - 3, argv + 3);
 }
 
-// --keepmusic song|effects|cost ... (with CT_AUDIO_SPC=machine): the mod "the music keeps its voices" against the console's
+// --keepmusic song|effects|over|play ... (with CT_AUDIO_SPC=machine): the mod "the music keeps its voices" against the console's
 // machine without it, sample for sample (src/sound/keep_check.c).
 int runKeepMusic(int argc, char** argv) {
   extern int CtKeepMusicCheck(const uint8_t* rom, long romLen, int argc, char** argv);

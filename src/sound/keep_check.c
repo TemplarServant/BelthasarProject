@@ -8,12 +8,11 @@
 //       apart. save=: the state saved and loaded back in place every <n> frames.
 //   ct.exe --keepmusic effects                            every effect alone, no song: the mod's effects equal the console's?
 //   ct.exe --keepmusic over <id> <frames> [seed=<n>] [save=<n>]   the effects while a song plays, with their echo
-//   ct.exe --keepmusic cost <id> <frames>                 the time a frame of sound takes, off and on
+//   ct.exe --keepmusic play <id> <frames> <0|1>       nothing compared: to time the mod from outside
 // (CT_AUDIO_SPC=machine: the mod runs beside the sound machine in C only.)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "audio.h"
 #include "sound/keep_music.h"
@@ -287,21 +286,16 @@ static int checkOver(const uint8_t* rom, long romLen, int argc, char** argv) {
   return rc;
 }
 
-static double now(void) { struct timespec t; timespec_get(&t, TIME_UTC); return (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6; }
-static int checkCost(const uint8_t* rom, long romLen, int id, int frames) {
-  double ms[2] = { 0, 0 };
-  for (int on = 0; on < 2; on++) {
-    Side s;
-    if (!sideOpen(&s, rom, romLen)) return 3;
-    for (int f = 0; f < 30; f++) CtAudioFrame(s.a);
-    CtAudioLoadSong(s.a, s.wram, id, 0x10);
-    CtAudioSetKeepMusic(s.a, on);
-    double t = now();
-    for (int f = 0; f < frames; f++) { if (f % 20 == 0) post(s.a, 0x18, 0x00, 0x80); CtAudioFrame(s.a); }
-    ms[on] = (now() - t) / frames;
-    sideClose(&s);
-  }
-  printf("keepmusic: cost of a frame of sound: %.3f ms off, %.3f ms on\n", ms[0], ms[1]);
+// The song with the cursor's sound every 20 frames, for a clock outside (`time`): off, then on; the difference is the mod's.
+static int playFor(const uint8_t* rom, long romLen, int id, int frames, int on) {
+  Side s;
+  if (!sideOpen(&s, rom, romLen)) { printf("keepmusic: FAIL (no sound machine: CT_AUDIO_SPC=machine)\n"); return 3; }
+  for (int f = 0; f < 30; f++) CtAudioFrame(s.a);
+  CtAudioLoadSong(s.a, s.wram, id, 0x10);
+  CtAudioSetKeepMusic(s.a, on);
+  for (int f = 0; f < frames; f++) { if (f % 20 == 0) post(s.a, 0x18, 0x00, 0x80); CtAudioFrame(s.a); }
+  printf("keepmusic: song %02X played %d frames, the mod %s\n", id, frames, CtAudioKeep(s.a) ? "on" : "off");
+  sideClose(&s);
   return 0;
 }
 
@@ -310,7 +304,7 @@ int CtKeepMusicCheck(const uint8_t* rom, long romLen, int argc, char** argv) {
   if (!strcmp(what, "song") && argc >= 5) return checkSong(rom, romLen, argc, argv);
   if (!strcmp(what, "effects")) return checkEffects(rom, romLen);
   if (!strcmp(what, "over") && argc >= 3) return checkOver(rom, romLen, argc, argv);
-  if (!strcmp(what, "cost") && argc >= 3) return checkCost(rom, romLen, (int)strtol(argv[1], NULL, 16), atoi(argv[2]));
-  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | cost <id> <frames>\n");
+  if (!strcmp(what, "play") && argc >= 4) return playFor(rom, romLen, (int)strtol(argv[1], NULL, 16), atoi(argv[2]), atoi(argv[3]));
+  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | play <id> <frames> <0|1>\n");
   return 2;
 }
