@@ -25,6 +25,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A question answered on the very frame its text ends takes the answer: it needed one more press.
 - An ending's scene that opens under the captions' letters shows those letters in its lights through the fade in, as on the
   cartridge.
+- In the widescreen, a character standing beside a dialogue box no longer disappears while the box is open.
 
 ### World map
 - With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn right: they
