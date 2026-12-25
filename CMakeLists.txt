@@ -38,7 +38,7 @@ endif()
 # change how the shared files preprocess, so every target compiles them itself.
 # The sequence stages, native (disasm/notes/sequence_table.md): the $C3 stage machine they share, the race, the ending,
 # entries 3 / 4 / 5 / 6 / 7 / 13, the gate warp, and the compositor that draws their pictures.
-set(CT_SRC_SEQ src/seq_stage.c src/seq_stagelib.c src/seq_race.c src/seq_racepic.c src/seq_pic.c src/seq_ending.c
+set(CT_SRC_SEQ src/obj_limits.c src/seq_stage.c src/seq_stagelib.c src/seq_race.c src/seq_racepic.c src/seq_pic.c src/seq_ending.c
                src/seq_endingpic.c src/seq_entry3.c src/seq_entry3pic.c src/seq_entry4.c src/seq_entry4pic.c src/seq_entry6.c
                src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c
                src/seq_entry13.c src/seq_entry13pic.c src/seq_gwarp.c)
@@ -172,6 +172,7 @@ add_executable(ct
   src/seq_entry4.c src/seq_entry4pic.c src/seq_entry6.c src/seq_entry6pic.c src/seq_entry7.c src/seq_entry7pic.c src/seq_entry5.c src/seq_entry5pic.c # --seqstage: entry 4 (FF 24, the Tyranno Lair: Lavos falls), native (sequence_table.md sec. 15)
   src/seq_ppu.c  # --seqppucmp: the sequence stages' vendored-PPU picture, graded against the oracle's own frame
   src/seq_gwarp.c  # --gwarpcmp: the gate warp, native (seq_gwarp.c), lockstepped against the oracle
+  src/obj_limits.c # the picture's sprite limits of a line (seq_pic.c)
   src/seq_pic.c  # --seqpiccmp: the sequence stages' NATIVE picture, graded against the oracle's own frame
   src/scene_art.c src/widext.c # --racepiccmp RACEPICCMP_ART / _STEAM: the stage's art past its edge (mods), previewed
   ${SNES_SRC}

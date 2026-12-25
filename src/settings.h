@@ -47,6 +47,8 @@ typedef struct CtSettings {
                                 //   0 (the default) = what the widescreen's sides show past a room's edge
   int fillBottomLines;          // a mod: the field's and the fights' bottom 13 lines (211-223), which the ROM's V-IRQ
                                 //   blanks to upload VRAM, drawn like the rest; off = black, as on the SNES
+  int noSpriteLimits;           // a mod: every sprite of a line drawn, past the PPU's 32 sprites / 34 slivers (obj_limits.h);
+                                //   off = the pieces the SNES drops go missing, as on the cartridge
   int sceneAdjust;              // a mod, with the widescreen: art direction for the wide picture -- new art past the edge of
                                 //   a scene drawn for 256 columns (scene_art.h), Magus's castle's sky drawn higher
   char artPack[64];             // a mod: the art pack shown in place of the game's own art, a folder of packs/ (artpack.h);
@@ -85,6 +87,10 @@ int         CtSettingsLoad(int interactive);
 int         CtSettingsSave(void);                // writes the file it loaded from (or the default path); 1 = written
 const char* CtSettingsPath(void);
 const char* CtSettingsButtonName(int btn);        // "Up" .. "Start"
+// "Ignore the SNES's limits" (the overlay's switch): the free sync, the instant uploads, the bottom lines and no sprite limits
+// together. It is no option of its own: the four are what the file keeps. 0 = none is on, 1 = some, 2 = all.
+int         CtSettingsSnesLimitsIgnored(const CtSettings* s);
+void        CtSettingsIgnoreSnesLimits(CtSettings* s, int on);
 #ifdef __cplusplus
 }
 #endif
