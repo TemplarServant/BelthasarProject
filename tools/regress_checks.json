@@ -69899,7 +69899,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "        if (c) { c->bg3h = obW(ram + 0x24); c->bg3v = obW(ram + 0x2A); }",
+          "find": "        if (c) { c->bg3h = obW(ram + WR_BG3HOFS_SHADOW); c->bg3v = obW(ram + WR_BG3VOFS_SHADOW); }",
           "replace": "        /* MUT: the camera copy not taken back */",
           "why": "the picture draws the camera copy"
         }
@@ -78441,8 +78441,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "  owlPut(ram, OWL_FREE, 0xB3F0); owlPut(ram, OWL_FREE + 2, 0xB000);",
-          "replace": "  owlPut(ram, OWL_FREE, 0xB3F0); owlPut(ram, OWL_FREE + 2, 0xB3A0);",
+          "find": "  owlPut(ram, OWL_FREE, WR_DRAW_NODES + 63 * 0x10); owlPut(ram, OWL_FREE + 2, WR_DRAW_NODES);",
+          "replace": "  owlPut(ram, OWL_FREE, WR_DRAW_NODES + 63 * 0x10); owlPut(ram, OWL_FREE + 2, 0xB3A0);",
           "why": "a list that runs out of nodes says so (six are left free)"
         },
         {
