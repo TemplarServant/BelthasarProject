@@ -194,7 +194,7 @@ From `src/field.c` (the HDMA walks).
   the edges 01), an inset the builder decides. So a line whose glyph rows sit in the band's edge vanishes while the
   window still stands. The host walks channel 4 as dma_doHdma does -- the set FD/C1EE programs ($0153 & 0F: 0 ->
   $7F:10DC, else $7F:1394; DMAP 44, mode 4 indirect, bank $7F) -- and keeps, per fb row (PPU line row+1, after the
-  transfers of lines 0..row, as btFxCompose reads its channels), whether BG3 is on. The text is clipped by the window
+  transfers of lines 0..row, as btFxRead reads its channels), whether BG3 is on. The text is clipped by the window
   band like the window itself; the typewriter only fills the buffer (the upload beside fieldPadNmi).
 
 * **The host's BG2 line scroll** (`src/field.c`). BG2's scroll is HDMA channel 2's (FD/C1EE: DMAP 43 on $210F, BG2HOFS

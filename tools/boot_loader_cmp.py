@@ -20,11 +20,29 @@ $30:7FE0, the row the screen opens on (C2/E7CF), one comparison and one line for
 the slot's base + $05F3) with the checksum FF/FBE7 makes of it; the slot becomes the last one saved ($30:7FE0), the row
 the list opens on.
 
-`--walk u,d,...` then moves the cursor, a press (u = Up, d = Down) every STEP frames on both sides, and compares every
+`--walk u,d,...` then moves the cursor, a press (u = Up, d = Down, l = Left, r = Right, a, b; n = none) every STEP
+frames on both sides, and compares every
 frame from the settled opening on: the whole picture, and the era line alone (the summary's first line, x 32-103,
 y 149-164). One line a row the cursor stands on, and the sum:
 
     boot-loader: <name> walk <keys>: <F> frame(s), era line <a> differ, picture <b> differ
+
+In a walk `e` is controller 2's Select + Start, which opens "Erase old save? Yes / No" over the list, `x` the same with Y held
+too, `h` the same held for the whole step, `a` / `b` controller 1's A and B, `n` nothing. `p` and `q` are controller 2's Down and A, which do nothing. `--flag` sets $30:7FE2 (the New
+Game+ flag) in the battery first. After such a walk both sides' batteries are read back and compared, with the bytes that are
+no longer the battery's:
+
+    boot-loader: <name> battery: <n> byte(s) differ, written <offset=was>now ...>
+
+`--pads` drives the port's side of a walk with two of SDL's virtual controllers (CT_VPADS), through the code a player's go through.
+Capital letters are a program that shows one controller as two: both hold the button (E Select + Start, H held to the next press,
+S Start, V Select, L L, A A).
+
+`--one-pad` grades the option "Erase a save with one controller" (a mod, off by default): Select + Start held on controller 1.
+The port's picture has to be the cartridge's list or the cartridge's prompt with the hand on No, whichever the hold calls for,
+and a Yes after it has to leave the cartridge's battery:
+
+    boot-loader: <name> one controller, <case>: list | prompt | neither
 
 `--save` loads the row the list opens on (A) and goes to the Save screen of the game's own menu: X, Left (the Save tab), A
 (the screen), Down, Up. The save has to stand where the menu can save (the overworld or a save point) and in slot 0: the
@@ -35,20 +53,26 @@ the port none: disasm/notes/boot_loader.md sec. 5.3):
     boot-loader: <name> save screen: 3 picture(s), era line <a> px, picture <b> px at most
 """
 import os
+import struct
 import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vwf_cost_proto  # noqa: E402  (slot_sum: FF/FBE7's checksum)
-from ctlib import fb, peekshots  # noqa: E402
+from ctlib import fb, lake, peekshots  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 O0, P0 = 257, 325            # the settled list: the cartridge's frames after its f120 state, the port's from power-on
 STEP = 10                    # frames between two presses of the walk
 SHIFT = O0 + 3 - P0          # the port's frame p of the walk is the cartridge's p + SHIFT: the settled frames, the pad latch
 #                              a frame before the menu reads it, a frame's state on the next picture (menu_audit_cmp.py)
+BAT = 0x2000                 # a state ends in the cart's RAM; controller 2's pressed and latched words are right before it
+LEVEL = 0                    # controller 2's level on the port, frames after its step's first
 ERA = (32, 149, 104, 165)    # C2/D3E7: nine cells of BG3 rows 17-18 from column 4
-KEYS = {'u': 0x10, 'd': 0x20}
+KEYS = {'u': 0x10, 'd': 0x20, 'l': 0x40, 'r': 0x80, 'a': 0x100, 'b': 0x01, 'n': 0, 'e': 0x800C, 'x': 0x800E, 'h': 0x800C, 'p': 0x8020, 'q': 0x8100,
+        'E': 0xC00C, 'S': 0xC008, 'V': 0xC004, 'L': 0xC400, 'A': 0xC100, 'H': 0xC00C}   # (capitals: both controllers hold it)
+NAMES = {'u': 'Up', 'd': 'Down', 'l': 'Left', 'r': 'Right', 'a': 'A', 'b': 'B', 'n': 'nothing', 'e': 'erase', 'x': 'erase + Y', 'h': 'erase, held', 'p': '2: Down', 'q': '2: A',
+         'E': 'both: erase', 'S': 'both: Start', 'V': 'both: Select', 'L': 'both: L', 'A': 'both: A', 'H': 'both: erase, held'}
 
 
 def moved(srm, spec, out):
@@ -106,6 +130,84 @@ def save_screen(tag, st, start, env, port, penv):
           % (tag, len(px) - 1, max(e for e, _ in px[1:]), max(q for _, q in px[1:])))
 
 
+ONEPAD = [   # (the case, the option, the pad as (mask, from, frames) after the settled list's first frame, frames until the picture)
+    ('held 59 frames', 1, [('SS', 10, 59)], 75), ('held 60 frames', 1, [('SS', 10, 60)], 75),
+    ('held 60 frames, looked at a frame early', 1, [('SS', 10, 60)], 68), ('held 30 + 30', 1, [('SS', 10, 30), ('SS', 42, 30)], 80),
+    ('Select first', 1, [('S', 10, 90), ('T', 30, 70)], 95), ('with Y at the start', 1, [('SSY', 10, 5), ('SS', 15, 90)], 110),
+    ('Y in the middle', 1, [('SS', 10, 90), ('Y', 40, 2)], 105), ('held since before the list', 1, [('SS', -120, 230)], 105),
+    ('option off, held 120', 0, [('SS', 10, 120)], 135)]
+MASK = {'SS': 0x03, 'S': 0x02, 'T': 0x01, 'SSY': 0x07, 'Y': 0x04}   # CT_HOLDBTN's ($00F2) bits
+
+
+def shots2(st, script, frames, env, prefix, end=None):
+    """peekshots.shots for a script whose tokens may be controller 2's (bit 15 set: `800C:2` = its Select + Start, controller
+    1's pad up; bit 14 with it: both). The button scripts drive controller 1 alone; controller 2's buttons are part of the machine's state and stay
+    as the state has them, so the run is cut where they change and goes on from its own state with the new ones."""
+    runs = []                                             # (controller 2's buttons, [controller 1's tokens])
+    left = max(frames) - sum(int(t.split(':')[1]) for t in script.split(','))
+    for tok in script.split(',') + ['0:%d' % left] * (left > 0):
+        m, n = tok.split(':')
+        b = int(m, 16)
+        p2 = b & 0xFFF if b & 0x8000 else 0
+        b = b & 0xFFF if b & 0x4000 or not p2 else 0      # (bit 14 too: both controllers hold it)
+        if not runs or runs[-1][0] != p2:
+            runs.append((p2, []))
+        runs[-1][1].append('%X:%s' % (b, n))
+    got, done, cur, seg = {}, 0, st, prefix + '_seg.state'
+    for p2, toks in runs:
+        if p2 or done:
+            d = bytearray(lake.read_payload(cur)[0])
+            struct.pack_into('<H', d, len(d) - BAT - 4, p2)
+            lake.write_wrapped(seg, bytes(d))
+            cur = seg
+        n = sum(int(t.split(':')[1]) for t in toks)
+        want = sorted({f - done for f in frames if done < f <= done + n} | {n})
+        part = peekshots.shots(cur, ','.join(toks), want, env=dict(env, PEEK_SAVE=os.path.abspath(seg)),
+                               prefix='%s_%d' % (prefix, done))
+        for k, path in part.items():
+            if done + k in frames:
+                got[done + k] = path
+            else:
+                os.remove(path)
+        done, cur = done + n, seg
+    if end:
+        os.replace(seg, end)
+    return got
+
+
+def one_pad(srm, tag, st, start, env, port, penv):
+    got, was = {}, open(srm, 'rb').read()
+    for name, keys, n in (('list', '0:20', 20), ('prompt', '800C:2,0:8,20:2,0:20', 32), ('yes', '800C:2,0:8,100:2,0:20', 32)):
+        end = os.path.abspath('build/_bootldr/%s_%s.state' % (tag, name))
+        pic = shots2(st, start % 40 + ',' + keys, [O0 + n], env, os.path.abspath('build/_bootldr/%s_%s' % (tag, name)), end)
+        got[name] = fb.load(pic[O0 + n])
+
+    def run(case, on, holds, at, tail=''):
+        ini, bat, shot = ('build/_bootldr/%s_one%s' % (tag, e) for e in ('.ini', '.srm', '.raw'))
+        open(ini, 'w').write('[controls]\nerase_save_one_controller=%d\n' % on)
+        open(bat, 'wb').write(was)
+        subprocess.run(port + [shot, '--frames', str(P0 + at), '--walkscript', 'n:198,s:1,n:%d' % (P0 - 199 + 10) + tail],
+                       env=dict(penv, CT_SRAM=bat, CT_SETTINGS=os.path.abspath(ini),
+                                CT_HOLDBTN=','.join('%X@%d:%d' % (MASK[m], P0 + f, n) for m, f, n in holds)),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
+        p = fb.load(shot)
+        is_a = [n for n in ('list', 'prompt') if not differ(got[n], p, (0, 0, p[0], p[1]))]
+        return (is_a or ['neither'])[0], open(bat, 'rb').read()
+    for c in ONEPAD:
+        print('boot-loader: %s one controller, %s: %s' % (tag, c[0], run(*c)[0]))
+    kept = run('', 1, [('SS', 10, 60)], 100, ',n:70,a:1,n:19')
+    print('boot-loader: %s one controller, held 60 frames, then A: %s, battery %s' % (
+        tag, kept[0], 'as it was' if kept[1] == was else 'changed'))
+    bat = run('', 1, [('SS', 10, 60)], 110, ',n:70,u:1,n:9,a:1,n:19')[1]
+    cart = battery(os.path.abspath('build/_bootldr/%s_yes.state' % tag))
+    print('boot-loader: %s one controller, held 60 frames, then Up and A: battery %s, %d byte(s) written' % (
+        tag, "the cartridge's" if bat == cart else 'NOT the cartridge\'s', sum(a != b for a, b in zip(was, bat))))
+
+
+def battery(state):
+    return lake.read_payload(state)[0][-BAT:]
+
+
 def edited(srm, edits, row):
     d = bytearray(open(srm, 'rb').read())
     for e in edits:
@@ -130,6 +232,20 @@ def main():
             opt.setdefault(k, []).append(args[i + 1])
             del args[i:i + 2]
     walk = [k for k in opt.get('--walk', [''])[0].split(',') if k]
+    if '--flag' in args:
+        args.remove('--flag')
+        d = bytearray(open(args[0], 'rb').read())
+        d[0x1FE2] = 1
+        os.chdir(ROOT)
+        os.makedirs('build/_bootldr', exist_ok=True)
+        args[0] = 'build/_bootldr/%s-flag.srm' % os.path.splitext(os.path.basename(args[0]))[0]
+        open(args[0], 'wb').write(d)
+    onepad = '--one-pad' in args
+    if onepad:
+        args.remove('--one-pad')
+    pads = '--pads' in args
+    if pads:
+        args.remove('--pads')
     save = '--save' in args
     if save:
         args.remove('--save')
@@ -141,16 +257,16 @@ def main():
         loc = opt['--loc'][0]
         tag += '-' + loc.replace(':', '-')
         srm = moved(srm, loc, 'build/_bootldr/%s.srm' % tag)
-    tag += '-walk' * bool(walk) + '-save' * save
+    tag += '-walk' * bool(walk) + '-pads' * pads + '-save' * save
     edits, rows = opt.get('--edit', []), [int(r) for r in opt.get('--open', [])]
     if not edits and not rows:
-        compare(srm, tag, walk, save)
+        compare(srm, tag, walk, save, onepad, pads)
     for row in rows or ([None] if edits else []):
         b = edited(srm, edits, row)
         compare(b, os.path.splitext(os.path.basename(b))[0], walk, save)
 
 
-def compare(srm, tag, walk, save):
+def compare(srm, tag, walk, save, onepad=False, pads=False):
     # a run that writes nothing must not be graded on a previous run's frames (a stale _p.raw from an older build would
     # read as a pass)
     for f in os.listdir('build/_bootldr'):
@@ -176,19 +292,27 @@ def compare(srm, tag, walk, save):
           % (tag, w[0x67], w[0x0D79:0x0D7C].hex(' '), pw * ph - differ(o, p, (0, 0, pw, ph)), pw * ph))
     if save:
         save_screen(tag, st, start, env, port, penv)
+    if onepad:
+        one_pad(srm, tag, st, start, env, port, penv)
     if not walk:
         return
 
     end = P0 + STEP * (len(walk) + 1)
     frames = list(range(P0, end))
     shot = 'build/_bootldr/%s_s' % tag
+    held = {k: STEP if k in 'hH' else 2 for k in KEYS}      # (controller 2's level lasts as long on both sides)
+    psrm, ost = 'build/_bootldr/%s_port.srm' % tag, 'build/_bootldr/%s_end.state' % tag
+    open(psrm, 'wb').write(open(srm, 'rb').read())        # (the port writes its battery: its own copy)
     subprocess.run(port + ['build/_bootldr/%s_end.raw' % tag, '--frames', str(end), '--walkscript', 'n:198,s:1,n:%d,' % (
-        P0 - 199 + STEP) + ','.join('%s:1,n:%d' % (k, STEP - 1) for k in walk)],
-        env=dict(penv, CT_SHOTS=shot, CT_SHOTS_AT=','.join(map(str, frames))), stdout=subprocess.DEVNULL,
+        P0 - 199 + STEP) + ','.join('%s:1,n:%d' % ('n' if pads or KEYS[k] & 0x8000 else k, STEP - 1) for k in walk)],
+        env=dict(penv, CT_SRAM=psrm, **{'CT_VPADS' if pads else 'CT_HOLDBTN2': '+0@0,+1@0,' * pads + ','.join(
+            '%s%X@%d:%d' % ('%d:' % n if pads else '', KEYS[k] & 0xFFF, P0 + STEP * (i + 1) + LEVEL, held[k])
+            for i, k in enumerate(walk) for n in (0, 1) if (KEYS[k] & 0x8000 if n else pads and KEYS[k] & 0xC000 != 0x8000))},
+                 CT_SHOTS=shot, CT_SHOTS_AT=','.join(map(str, frames))), stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, timeout=600)
-    got = peekshots.shots(st, start % (40 + STEP - 2) + ',' + ','.join('%X:2,0:%d' % (KEYS[k], STEP - 2) for k in walk),
-                          [f + SHIFT for f in frames], env=env,
-                          prefix=os.path.abspath('build/_bootldr/%s_os' % tag))
+    got = shots2(st, start % (40 + STEP - 2) + ',' + ','.join('%X:%d' % (KEYS[k], held[k]) + ',0:%d' % (STEP - held[k]) * (held[k] < STEP) for k in walk),
+                 [f + SHIFT for f in frames], env, os.path.abspath('build/_bootldr/%s_os' % tag),
+                 os.path.abspath(ost))
     era = pic = 0
     row = [0, 0]
     for f in frames:
@@ -200,13 +324,20 @@ def compare(srm, tag, walk, save):
         k = (f - P0) // STEP
         if (f - P0) % STEP == STEP - 1:
             print('  %-7s f%d-f%d: era line %d px, picture %d px at most' % (
-                'open' if not k else '%d %s' % (k, 'Up' if walk[k - 1] == 'u' else 'Down'), f - STEP + 1, f, row[0], row[1]))
+                'open' if not k else '%d %s' % (k, NAMES[walk[k - 1]]), f - STEP + 1, f, row[0], row[1]))
             row = [0, 0]
     peekshots.clean(got)
     for f in frames:
         os.remove('%s_f%d.raw' % (shot, f))
     print('boot-loader: %s walk %s: %d frame(s), era line %d differ, picture %d differ'
           % (tag, ','.join(walk), len(frames), era, pic))
+    if set(walk) <= set('ud'):
+        return
+    was, port_bat = open(srm, 'rb').read(), open(psrm, 'rb').read()
+    cart = battery(ost)
+    print('boot-loader: %s battery: %d byte(s) differ, written %s' % (
+        tag, sum(a != b for a, b in zip(cart, port_bat)) if len(cart) == len(port_bat) else -1,
+        ' '.join('%04X=%02X>%02X' % (i, a, b) for i, (a, b) in enumerate(zip(was, cart)) if a != b) or 'nothing'))
 
 
 if __name__ == '__main__':

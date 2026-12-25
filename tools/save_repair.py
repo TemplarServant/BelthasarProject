@@ -5,6 +5,7 @@ the sound save itself (with the sword in the bag, not in the hand).
 
   python tools/save_repair.py          the rules over every public save and over each damage (Belthasar --saverepair)
   python tools/save_repair.py play     each damage loaded from the Load screen, saved from the menu and loaded again
+  python tools/save_repair.py plus     New Game + from a save with wrong numbers, against the same save with the right ones
 """
 import glob
 import os
@@ -103,14 +104,14 @@ def rules():
     return bad
 
 
-def run(srm, walk, repair):
+def run(srm, walk, repair, **more):
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_NO_ROM='1', CT_SRAM=srm)
     env.pop('CT_SRAM_FRESH', None)
     env.pop('CT_SAVE_REPAIR', None)
     if repair:
         env['CT_SAVE_REPAIR'] = '1'
     frames = sum(int(x.split(':')[1]) for x in walk.split(','))
-    env.update(CT_SHOTS=srm + '.shot', CT_SHOTS_AT=str(frames - 1), CT_SHOTS_EXIT='1')
+    env.update(CT_SHOTS=srm + '.shot', CT_SHOTS_AT=str(frames - 1), CT_SHOTS_EXIT='1', **more)
     r = subprocess.run([EXE, '--assets', 'ct_assets.dat', '--boot', '--walkscript', walk], cwd=ROOT, env=env,
                        capture_output=True, text=True, errors='replace', timeout=170)
     return [x for x in r.stdout.splitlines() if x.startswith('save-repair:')]
@@ -186,6 +187,78 @@ def copies():
     return bad
 
 
+PLUS = 'n:198,s:1,n:136,u:1,n:9,r:1,n:19,a:1,n:19,a:1'                      # "New Game +", with slot 0
+OPENING = ',n:209,a:1,n:299,a:1,n:59,s:1,n:59,s:1,n:59' + ',a:1,n:39' * 80    # the battle mode, the name, to loc 002
+BACK = 'n:198,s:1,n:136,u:1,n:9,r:1,n:19,a:1,n:19,b:1,n:19,d:1,n:19,a:1,n:420'   # B at the question, then that save loaded
+AGAIN = ',HC0C:3,n:260,s:1,n:136'                                            # the console's reset, and the list again
+
+
+def plus():
+    bad = 0
+    for name, dmg, good, bits in cases():
+        fresh = bytearray(dmg)
+        if name not in ('masamune', 'blackbird'):
+            continue                                             # (op 66's flags: a new game has none of them)
+        sound = bytearray(dmg)
+        for p in range(7):
+            sound[SHEET + p * 0x50] = p
+            if dmg[SHEET + p * 0x50] != p and name == 'blackbird':
+                sound[SHEET + p * 0x50 + 0x3D] ^= 0x15           # (cases() spoilt the attack there)
+        if name == 'masamune':
+            dmg[SHEET + 4 * 0x50 + 0x3D] ^= 0x15                  # his attack, worked out from another number
+
+        def start(tag, slot, repair, walk=PLUS + OPENING, **more):
+            srm = os.path.join(OUT, 'n_%s_%s.srm' % (name, tag))
+            for f in glob.glob(srm[:-4] + '.*'):
+                os.remove(f)
+            was = bytearray(cart(slot))
+            was[0x1FE2] = 0xFF                                   # the game is finished
+            with open(srm, 'wb') as fh:
+                fh.write(was)
+            at = sum(int(x.split(':')[1]) for x in (PLUS + OPENING).split(',')) - 3
+            out = run(srm, walk, repair, CT_DUMPWRAM=srm + '.wram', CT_DUMPWRAM_AT=str(at), **more)
+            return out, read(srm + '.wram'), srm, bytes(was)
+
+        _, want, _, _ = start('sound', sound, True)
+        told, got, srm, was = start('repaired', dmg, True)
+        silent, left, _, _ = start('left', dmg, False)
+        faults = []
+        if want[0x100] != 0x02 or want[0x101] or want[0x101CF] != 0x10:
+            faults.append('no New Game + in loc 002')
+        if got != want:
+            faults.append('%d bytes of WRAM are not the sound save\'s' % sum(a != b for a, b in zip(got, want)))
+        if silent or left == want:
+            faults.append('a headless run repairs')
+        if len(told) != 1 or not told[0].startswith('save-repair: 02 ') or read(srm) != was:
+            faults.append('it is not said, or the file is written')
+        walk = PLUS + OPENING + AGAIN
+        at = sum(int(x.split(':')[1]) for x in walk.split(','))
+        _, _, srm, was = start('kept', dmg, True, walk + ',n:20,a:1,n:20', CT_HOLDBTN2='C@%d:2' % at)      # the save erased
+        copy = srm[:-4] + '.before-repair.srm'
+        if read(srm) == was or not os.path.exists(copy) or read(copy) != was:
+            faults.append('the old file is not kept')
+        fresh[0x5F3:0x5F8] = good[0x5F3:0x5F8] = slot_of('fantasyanime/ctsave01-kidnapping.srm', 0)[0x5F3:0x5F8]   # the overworld
+        srm = os.path.join(OUT, 'n_%s_back.srm' % name)
+        for f in glob.glob(srm[:-4] + '.*'):
+            os.remove(f)
+        was = bytearray(cart(fresh))
+        was[0x1FE2] = 0xFF
+        with open(srm, 'wb') as fh:
+            fh.write(was)
+        told = run(srm, BACK, True)                              # (the load alone: what is said)
+        if len(told) != 1 or not told[0].startswith('save-repair: %02X ' % bits) or read(srm) != was:
+            faults.append('B and the same save loaded: not one notice of the whole repair: %s' % told)
+        run(srm, BACK + SAVE, True)
+        now, copy = read(srm), srm[:-4] + '.before-repair.srm'
+        if now == was or any(now[i] != good[i] for i in range(0xA00) if fresh[i] != good[i]) or \
+                not os.path.exists(copy) or read(copy) != was:
+            faults.append('B and the same save loaded, then saved: the repair is not whole')
+        bad += bool(faults)
+        print('save-repair: %-9s New Game +: %s' % (name, '; '.join(faults) or
+              'the same WRAM as from the sound save (%d bytes else), the old file kept; B and a plain load: one notice, all put back' % sum(a != b for a, b in zip(left, want))))
+    return bad
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    sys.exit(1 if (play() if sys.argv[1:] == ['play'] else rules()) else 0)
+    sys.exit(1 if {'play': play, 'plus': plus}.get(''.join(sys.argv[1:]), rules)() else 0)

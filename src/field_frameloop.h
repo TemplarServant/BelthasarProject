@@ -11,6 +11,7 @@ void fieldTextRevealFrame(FieldMain* fm);
 void fieldPictureFrame(FieldMain* fm);
 void fieldBattleDriftFrame(FieldMain* fm);
 void fieldDebugMenuKeys(FieldMain* fm);
+void fieldGateWarpRequest(FieldMain* fm);
 void fieldGateWarpFrame(FieldMain* fm);
 void fieldPlayScriptFrame(FieldMain* fm);
 void fieldDebugSaveKeys(FieldMain* fm);

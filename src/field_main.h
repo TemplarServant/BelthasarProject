@@ -221,9 +221,13 @@ typedef struct FieldMain {
   int menuSaveHoverPanel;
   int ldrCur;
   int ldrPrevDir;
+  int ldrAsk;             // the load list's "Erase old save?" ($68 = 3): 4 on Yes, 5 on No, 0 not up
+  int ldrHold, ldrHoldArm; // the one-controller option (settings.h eraseOnePad): the frames held, and both seen up on the list
+  int ldrAskEnd;          // the frame after its Yes (C2/E906's yield), then the list settles off the empty row
   int ldrDone;
   int seqSeen;
   int ldrPendSlot;
+  CtMenuLoaderPlus ldrPlus;   /* New Game +: the question, and what the era's tiles hold */
   int ldrFadeF;
   int noPcVisit;
   int noPcShot;

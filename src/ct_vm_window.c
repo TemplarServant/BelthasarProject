@@ -22,6 +22,19 @@
 #define CTPI 3.14159265358979323846
 #include "ct_vm_priv.h"
 #include "ct_vm_window.h"
+#include "field_ram.h"
+#include "world_ram.h"
+
+// The request each of the two buffers was built from ($7F:17C8, set A's, and $7F:1AC8, set B's), for the picture: the rows
+// alone do not say it, and the cells of the request ($0350-$0354, $0360-$0367) hold one, the last. Not the game's state: nothing here reads it, and no .state
+// holds it. It answers for a buffer only while the buffer holds, byte for byte, what that request left there: after the wipe,
+// a direct store or another WRAM (a location, a .state) there is no shape until C0/21E1 builds one.
+enum { WIN1_BYTES = 0x1C0 };                                                 // 224 lines, C3/01C6's fill
+enum { WIN1_CIRCLE = 1, WIN1_QUAD = 2 };
+static struct { uint8_t what, cx, cy, r, arg, corner[8], left[WIN1_BYTES]; uint16_t foot; } gWin1Ask[2];
+static const uint16_t kWin1Buf[2] = { 0x17C8, 0x1AC8 };
+
+CtWipeStory g_fieldWipeStory;             // the field's wipe as it was stepped, for the picture (wipe.h)
 
 // ---- Window wipe: op 0xFF 0x92-0x95 (C0/405D, C0/40EF, C0/40B3, C0/4145) arm $0350 / $0139 = 3 and park until C3/01E4
 //      clears $0350: move.c's CtVmScreenModeFamily. field_window_wipe.md.
@@ -38,7 +51,9 @@ void ctWipeFrame(CtScene* sc) {
     // JSL C3/000E -> C3/01E4 (wipe.c CtWipeRoutine): the first call's fill, every call's step through $C0:FE00 with
     // C3/02DD's seed, the tables at $7F:17C8 / $7F:18A8, $51's count and $50's clear on the 32nd call, $0386's update.
     // The registers it reads: X = 0004 (C0/21EA `DEC A / ASL A / TAX` of state 3) and the data bank 00 (--wipedump).
+    if (!gAheadSpec) CtWipeStoryStands(&g_fieldWipeStory, (const uint8_t*)m);
     int xr = (gAheadSpec ? CtWipePeek : CtWipeRoutine)(gRomImg, gRomImgLen, m->s, CT_WIPE_FIELD_X, CT_WIPE_FIELD_DB);
+    if (!gAheadSpec && !xr) CtWipeStoryStep(&g_fieldWipeStory, (const uint8_t*)m);
     if (xr) {
       // No ROM (a harness without one): the routine cannot run. The count the op waits on is kept so the flow
       // completes; the tables are not stepped. Reported once.
@@ -175,6 +190,31 @@ void ctIrisCircle(Mem* m, uint8_t arg) {
 void CtIrisCircleImage(uint8_t* w128, uint8_t arg) {
   if (w128) ctIrisCircle((Mem*)w128, arg);
 }
+// After a build into the buffer at `at`: what was asked for, and what it left there.
+static int win1Built(const Mem* m, int at, int what) {
+  const int k = at == kWin1Buf[1];
+  gWin1Ask[k].what = (uint8_t)what;
+  memcpy(gWin1Ask[k].left, (const uint8_t*)m + 0x10000 + kWin1Buf[k], WIN1_BYTES);
+  return k;
+}
+// The buffer this picture shows, or -1 when it is not as a `what` left it.
+static int win1Shown(const uint8_t* w128, int what) {
+  const int k = w128[FR_HDMA_BUILD_FLAGS] & 1;                               // set A is shown while bit 0 is clear
+  return gWin1Ask[k].what == what && !memcmp(gWin1Ask[k].left, w128 + 0x10000 + kWin1Buf[k], WIN1_BYTES) ? k : -1;
+}
+void ctCircleBuild(Mem* m, uint8_t arg) {
+  ctIrisCircle(m, arg);
+  if (gAheadSpec) return;
+  const uint8_t* s = m->s;
+  const int k = win1Built(m, s[WR_CIRCLE_LINES_PTR] | s[WR_CIRCLE_LINES_PTR + 1] << 8, WIN1_CIRCLE);
+  gWin1Ask[k].cx = s[WR_CIRCLE_X]; gWin1Ask[k].cy = s[WR_CIRCLE_Y]; gWin1Ask[k].r = s[WR_CIRCLE_RADIUS]; gWin1Ask[k].arg = arg;
+}
+int CtVmCircleAsked(const uint8_t* w128, int* cx, int* cy, int* r, int* arg) {
+  const int k = win1Shown(w128, WIN1_CIRCLE);
+  if (k < 0) return 0;
+  *cx = gWin1Ask[k].cx; *cy = gWin1Ask[k].cy; *r = gWin1Ask[k].r; *arg = gWin1Ask[k].arg;
+  return 1;
+}
 // C0/2214-225F (the open) and C0/226F-22BA (the close): the window's shadows, the circle's parameters from $013A/$013B/
 // $013C, `TSB $28` #20 (HDMA channel 5 on), the buffer by $0153, and `LDA #00 / JSL C3/0008`.
 static void ctIrisBuild(Mem* m) {
@@ -184,7 +224,7 @@ static void ctIrisBuild(Mem* m) {
   w8(m, 0x7E0128, r8(m, 0x7E0128) | 0x20);
   uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 223E LDA $53 / BEQ
   w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
-  ctIrisCircle(m, 0x00);
+  ctCircleBuild(m, 0x00);
 }
 static void ctIrisStep(Mem* m) {
   int st = r8(m, 0x7E0139);
@@ -221,7 +261,7 @@ static void ctColCircleBuild(Mem* m) {
   w8(m, 0x7E0128, r8(m, 0x7E0128) | 0x20);                                  // 235B TSB $28
   uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 235F LDA $53 / BEQ
   w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
-  ctIrisCircle(m, 0x01);                                                     // 237B LDA #01 / JSL C3/0008
+  ctCircleBuild(m, 0x01);                                                    // 237B LDA #01 / JSL C3/0008
 }
 static void ctLineClose(Mem* m);   // C0/23E2 (below, with the quad)
 void ctColCircleFrame(CtScene* sc) {
@@ -264,7 +304,7 @@ void ctFixedCircleFrame(CtScene* sc) {
   }
   uint16_t buf = r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8;                          // 255B / 25E0 LDA $53 / BEQ
   w16(m, 0x7E0356, buf); w8(m, 0x7E0358, 0x7F);
-  ctIrisCircle(m, 0x00);                                                     // 2577 / 25FC LDA #00 / JSL C3/0008
+  ctCircleBuild(m, 0x00);                                                    // 2577 / 25FC LDA #00 / JSL C3/0008
   if (st == 7 || st == 9) w8(m, 0x7E0139, (uint8_t)(st + 1));                // 257D / 2602 CMP #07|#09 / BNE / INC $39
   else w8(m, 0x7E0139, 0);                                                   // 2586 / 260B STZ $39
 }
@@ -380,6 +420,21 @@ static void ctPolyQuad(Mem* m) {                                             // 
 void CtPolyQuadImage(uint8_t* w128) {
   if (w128) ctPolyQuad((Mem*)w128);
 }
+static void ctQuadBuild(Mem* m) {
+  const int at = m->s[FV_QUAD_LINES_PTR] | m->s[FV_QUAD_LINES_PTR + 1] << 8;   // (a flat quad leaves it one lower: 0FAA DEC $50)
+  ctPolyQuad(m);
+  if (gAheadSpec) return;
+  const int k = win1Built(m, at, WIN1_QUAD);
+  memcpy(gWin1Ask[k].corner, m->s + FV_QUAD_CORNERS, 8);
+  gWin1Ask[k].foot = (uint16_t)(m->s[FV_QUAD_FOOT] | m->s[FV_QUAD_FOOT + 1] << 8);
+}
+int CtVmQuadAsked(const uint8_t* w128, int* x, int* y, int* foot) {
+  const int k = win1Shown(w128, WIN1_QUAD);
+  if (k < 0) return 0;
+  for (int i = 0; i < 4; i++) { x[i] = gWin1Ask[k].corner[2 * i]; y[i] = gWin1Ask[k].corner[2 * i + 1]; }
+  *foot = gWin1Ask[k].foot;
+  return 1;
+}
 // C0/2409: entry 6, one frame of the line.
 static void ctLineStep(Mem* m) {
   int cnt = r8(m, 0x7F1CE8);
@@ -395,7 +450,7 @@ static void ctLineStep(Mem* m) {
     w8(m, 0x7E0360u + (uint32_t)k, r8(m, 0x7F1CEAu + 2u * (uint32_t)k));
   w8(m, 0x7E0128, r8(m, 0x7E0128) | 0x20);                                   // 2483 TSB $28 (HDMA channel 5)
   w16(m, 0x7E0350, r8(m, 0x7E0153) ? 0x17C8 : 0x1AC8); w8(m, 0x7E0352, 0x7F);   // 2487 LDA $53 / BEQ / STX $0350
-  ctPolyQuad(m);                                                             // 24A3 JSL C3/0011
+  ctQuadBuild(m);                                                            // 24A3 JSL C3/0011
   for (int k = 0; k < 8; k++) {                                              // 24A7-250D: value += delta, 16-bit, CLC
     uint32_t v = 0x7F1CE9u + 2u * (uint32_t)k, d = 0x7F1CF9u + 2u * (uint32_t)k;
     w16(m, v, (r16(m, v) + r16(m, d)) & 0xFFFF);

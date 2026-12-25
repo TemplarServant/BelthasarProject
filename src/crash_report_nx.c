@@ -5,4 +5,5 @@
 
 void CtCrashInstall(void) {}
 void CtCrashSetContext(int frame, int loc, const char* mode) { (void)frame; (void)loc; (void)mode; }
+void CtCrashStop(const char* what) { (void)what; }
 void CtCrashSetSaver(CtCrashSaver fn, void* ctx) { (void)fn; (void)ctx; }
