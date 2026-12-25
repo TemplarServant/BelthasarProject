@@ -384,9 +384,12 @@ carried on by mechanisms that quantise time:
   46_johnny's state: Up off Johnny's lane, one boost before the line): SAME, the run-out's pictures 0 px, loc 0E1 on the
   cartridge's frame. The scene in 0E1 after it is a frame early in the port (control back f4573 / f4574); 0DF's after
   the lost race is two late (f3243 / f3241): the location's load clock (timing). sequence_table.md sec. 12, "The WIN".
-  On the cartridge's clock (`cmp 47b_race_win --clock`, 2026-12-25) it is the one route leg whose tape is still lost: at store
-  25072 of 72668 the cartridge's $2141 is 4A and the port's 33, two different commands and not one sent twice. The leg is SAME
-  all the same (end picture 0 px at +0); why the two sides send different commands there is not derived.
+  On the cartridge's clock (`cmp 47b_race_win --clock`, 2026-12-25) it is the one route leg whose tape is still lost, at store
+  25072 of 72668: the cartridge's $2141 is 4A and the port's 33. It is the harness, not the game. Both are the race engine's
+  pitch (command 89, a store a frame outside any JSL: $7E:4BD7 / 4BDC). On its own clock the port sends the cartridge's 2371
+  pitches, value for value (what differs is one `81` stop sent twice in its poll, store 46584, the counted poll's class). On
+  the tape, the sound posted just before (`19 98 80 00`, $7E:3795, cartridge f2859) comes 17,089 APU cycles early, one frame:
+  its JSL waits for the tape's cycle, and the engine's next pitches come a frame late (33 twice). The leg is SAME both ways.
   **What this says about the route:** it is ONE way through the game. Where the game branches on what the player does
   (a minigame won or lost, a choice in a box, an optional fight) only the branch the route took is exercised. Branch
   legs are the tool for the others; none but 47b exists yet.
