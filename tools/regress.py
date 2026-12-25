@@ -293,23 +293,26 @@ def stop_checks_on_signals():
 SUITE_LOCK = None         # (kept open while the suite runs: the system frees the lock with the process, however it ends)
 
 
-def one_suite_per_tree(root=ROOT):
+def one_suite_per_tree(root=ROOT, labs=False):
     """Refuse to start while another suite runs in this tree: the checks of both would write the same files (their
-    captures, build/_regress_sram). The lock is the system's, on build/_regress.lock: a suite that died holds nothing."""
+    captures, build/_regress_sram). The lock is the system's, on build/_regress.lock: a suite that died holds nothing.
+    labs: a --mutate that works in the mutation labs, which are trees of their own: it runs beside a suite, and only
+    another one in the same labs keeps it out (build/_mutlabs.lock)."""
     global SUITE_LOCK
     os.makedirs(os.path.join(root, "build"), exist_ok=True)
-    f = open(os.path.join(root, "build", "_regress.lock"), "a+", encoding="utf-8", errors="replace")
+    f = open(os.path.join(root, "build", "_mutlabs.lock" if labs else "_regress.lock"), "a+", encoding="utf-8", errors="replace")
     try:
         if os.name == "nt":
             import msvcrt
-            f.seek(1 << 20)                  # (past the text: a locked byte cannot be read)
+            f.seek(1 << 30)                  # (far past the text: nobody reads across a locked byte)
             msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         f.seek(0)
-        print("regress: another suite is running in this tree (%s): %s" % (root, f.readline().strip()))
+        print("regress: another %s (%s): %s" % ("--mutate is running in this tree's labs" if labs else
+                                               "suite is running in this tree", root, f.readline().strip()))
         print("regress: wait for it, stop it, or use another worktree")
         f.close()
         sys.exit(2)
@@ -1040,7 +1043,7 @@ def main():
     if args.repin_failed:
         sys.exit(do_repin_failed(data))
     if not args.list:
-        one_suite_per_tree()
+        one_suite_per_tree(labs=bool((args.mutate or args.mutate_all) and args.mutate_jobs > 0 and not args.pin))
     if args.pin:
         sys.exit(do_pin(data, args.pin, args.jobs))
 

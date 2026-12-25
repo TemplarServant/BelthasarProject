@@ -3341,8 +3341,9 @@ explicitly as an input dimension instead.
 - A check stopped by its limit, or by Ctrl+C or a signal to the suite, is killed with every program it started
   (`tests/test_regress_stop.py`; before 2026-12-25 Linux and macOS killed the check alone, and a Belthasar.exe writing
   pictures went on until the disk was full).
-- One suite at a time in a tree: a second `regress.py` there (`--only`, `--mutate` and `--pin` too) says who is running and
-  exits with 2, because both would write the same captures. The lock is the system's and goes with the process
+- One suite at a time in a tree: a second `regress.py` there (`--only` and `--pin` too) says who is running and
+  exits with 2, because both would write the same captures. `--mutate` works in its labs, trees of their own, so it runs
+  beside a suite; two of them are refused, and so is `--mutate-jobs 0`, which edits the tree itself, beside a suite. The lock is the system's and goes with the process
   (`tests/test_regress_lock.py`). To run two, use two worktrees.
 
 ## Suite wall-clock (2026-09-06)
