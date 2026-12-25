@@ -1426,7 +1426,8 @@ def main():
         jobs = [int(x[2:] or os.cpu_count() or 1) for x in a if x.startswith('-j')]
         if jobs and jobs[0] > 1 and len(todo) > 1:
             # -jN: the legs graded N at a time, each its own `cmp <leg>` with its own scratch (PT_TMP), printed in route
-            # order. The start states are made above, once; a child finds them keyed and current.
+            # order. The start states are made above, once; a child finds them keyed and current. The longest legs start first:
+            # one begun near the end would run on alone.
             from concurrent.futures import ThreadPoolExecutor
             def one(i):
                 env = dict(os.environ, PT_TMP=os.path.join(TMP, 'j%d' % i), PT_CLOCK='1' if CLOCK else '0')
@@ -1436,7 +1437,8 @@ def main():
                                       text=True, errors='replace').stdout
             res = []
             with ThreadPoolExecutor(jobs[0]) as ex:
-                for out in ex.map(one, todo):
+                runs = {i: ex.submit(one, i) for i in sorted(todo, key=lambda i: -sum(n for _, n in legs[i]['pad']))}
+                for out in (runs[i].result() for i in todo):
                     m = re.search(r'^playthrough: (\d+)/(\d+) legs SAME$', out, re.M)
                     sys.stdout.write(out[:m.start()] if m else out); sys.stdout.flush()
                     res.append(None if not m or m.group(2) == '0' else m.group(1) == '1')
