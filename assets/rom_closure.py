@@ -373,7 +373,7 @@ def menu_tables(rom):
             t('plaque ($FF:D5E4, 12 tiles)', a, a + 12 * 32)
             t('plaque palette', FF + ep, FF + ep + 32)
     # the cursor graphs (a length byte, then 6-byte cells) the menus load
-    for g in (0xB63D, 0xB6B0, 0xB731, 0xB77A, 0xB7A5, 0xB7FA):   # (+ the battle-mode selector's, C2/E576)
+    for g in (0xB63D, 0xB6B0, 0xB6F9, 0xB731, 0xB77A, 0xB7A5, 0xB7FA):   # (+ the battle-mode selector's, C2/E576)
         t('cursor graph ($FF:%04X)' % g, FF + g, FF + g + 1 + rom[FF + g])
     # the window programs (C2/ED31) and their operand lengths ($FF:BD18, ops 00-14: C2:ED59's eleven handlers)
     t('window program operand lengths ($FF:BD18)', FF + 0xBD18, FF + 0xBD18 + 0x15)
