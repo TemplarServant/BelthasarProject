@@ -30099,25 +30099,25 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "  if (rw(w, 0x007B)) { CtSeqMatrix56B4(w, io); return; }",
-          "replace": "  if (rw(w, 0x007B)) return;",
+          "find": "  if (rw(w, SR_END_LAST_SCREENS)) { CtSeqMatrix56B4(w, io); return; }",
+          "replace": "  if (rw(w, SR_END_LAST_SCREENS)) return;",
           "why": "$9ABD with $7B builds one matrix ($56B4)"
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "  CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x0C00, rw(w, 0x2B) ? rw(w, 0x2B) : 0x10000);",
-          "replace": "  CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x0C00, 0x0400);",
+          "find": "  CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_SCALED_TILES, rw(w, 0x2B) ? rw(w, 0x2B) : 0x10000);",
+          "replace": "  CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_SCALED_TILES, 0x0400);",
           "why": "$89C0 sends `$2B` bytes of the sheet"
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "    ww(w, 0x10202, rw(w, 0x10202) - 0x0400);",
-          "replace": "    ww(w, 0x10202, rw(w, 0x10202) - 0x03FF);",
+          "find": "    ww(w, SR_END_MIRROR_BLOCK, rw(w, SR_END_MIRROR_BLOCK) - 0x0400);",
+          "replace": "    ww(w, SR_END_MIRROR_BLOCK, rw(w, SR_END_MIRROR_BLOCK) - 0x03FF);",
           "why": "$87DD steps its block by $400 (SBC #03FF, the carry clear)"
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "    for (unsigned i = 0; i < 0x40; i++) w[0x10000 | ((0x2240 + r * 0x80 + i) & 0xFFFF)] = 0;",
+          "find": "    for (unsigned i = 0; i < 0x40; i++) w[0x10000 | ((SR_M7_MAP_ROWS - 0x10000 + 0x40 + r * 0x80 + i) & 0xFFFF)] = 0;",
           "replace": "    /* MUT */",
           "why": "$37CA zeroes the second half of each row"
         },
@@ -30129,8 +30129,8 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "  if (!w[0x7B]) w[SR_OVL_PLANET_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;",
-          "replace": "  if (!w[0x7B]) w[SR_OVL_PLANET_LIST] = 0x09;",
+          "find": "  if (!w[SR_END_LAST_SCREENS]) w[SR_OVL_PLANET_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;",
+          "replace": "  if (!w[SR_END_LAST_SCREENS]) w[SR_OVL_PLANET_LIST] = 0x09;",
           "why": "the planet's list count by its size"
         },
         {
@@ -30420,8 +30420,8 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "      CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x10000 | rw(w, 0x9D25 + x), 0x0800);",
-          "replace": "      CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x10000 | rw(w, 0x9D25 + x), 0x0400);",
+          "find": "      CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x10000 | rw(w, SR_OVL_ENTRY10_FRAME_SOURCE + x), 0x0800);",
+          "replace": "      CtSeqStagePicDma(sp, w, 0x01, 0x18, 0x10000 | rw(w, SR_OVL_ENTRY10_FRAME_SOURCE + x), 0x0400);",
           "why": "$9CE2 sends $800 bytes of the sprite's frame"
         },
         {
