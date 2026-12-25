@@ -258,7 +258,8 @@ The repository is public and the ROM never comes near it, so GitHub's runners te
   (`tools/gen/shapes.py install`) in place of the generated files, then `tools/build.py` (every target, its artifact
   check), and last the data-free `Belthasar` (`CT_DATAFREE=1`), the game a release ships.
 - **The suite without the ROM**: `tools/regress.py` (the few ROM-free checks pass, every other one SKIPs) and
-  `python -m unittest discover -s tests`. The job fails if a check FAILs or if none PASSes. Every SKIP is a check the run
+  `python -m unittest discover -s tests`. The job fails if a check FAILs or if none PASSes. The host-tool tests and the
+  data-free build run even then (not when the build failed, nor in a cancelled run): one red check does not hide them. Every SKIP is a check the run
   has not tested: a check that grades the game declares the ROM or a state made from it among its `inputs`, so it never
   runs on the shapes' zeros. The Android build (the NDK, SDL2's source) is not in the CI yet.
 

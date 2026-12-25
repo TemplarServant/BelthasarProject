@@ -92,6 +92,7 @@ jobs:
           exit $rc
 
       - name: The suite's ROM-free checks
+        id: suite
         run: |
           set -o pipefail
           python tools/regress.py 2>&1 | tee "$RUNNER_TEMP/regress.txt"
@@ -108,7 +109,11 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           echo "$line" | grep -Eq '^regress: [1-9][0-9]* pass, 0 fail' || { echo "::error::no check passed, or one failed: $line"; exit 1; }
 
+      # The next two run whatever the suite said, so a red check does not hide them; the job stays red. The suite step has an
+      # outcome only when every step before it, the build among them, passed; a cancelled run stops here.
       - name: Host-tool tests
+        if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), steps.suite.outcome) }}
         run: python -m unittest discover -s tests -v
       - name: The data-free Belthasar (the release's game)
+        if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), steps.suite.outcome) }}
         run: CT_DATAFREE=1 python tools/build.py Belthasar
