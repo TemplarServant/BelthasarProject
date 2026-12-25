@@ -45,6 +45,31 @@ enum {
   TMP_VIEW_TOP     = 0x01DD,   // ...and its top row (C0/5486, 549A; op 0x28: C0/6668, 667E)
 };
 
+// The scratch of the sprites: what shows, the animations' clock, and the pieces' way to the OAM.
+enum {
+  TMP_ACTIVE_LEFT         = 0x01C3,   // the window an object is active in, in tiles: four columns past the camera's left (C0/A8A5, A8D1)
+  TMP_ACTIVE_RIGHT        = 0x01C4,   // ...four past its right (C0/A8B1, A8D5)
+  TMP_ACTIVE_TOP          = 0x01C5,   // ...two rows above its top (C0/A8BD, A8DD)
+  TMP_ACTIVE_BOTTOM       = 0x01C6,   // ...and five below its bottom (C0/A8C9, A8E1)
+  TMP_SCROLL_PIXEL_X      = 0x01D9,   // word: the scroll's place inside its 8-pixel column (C0/AB4F)
+  TMP_SCROLL_PIXEL_Y      = 0x01DB,   // word: ...and inside its row (C0/AB57)
+  TMP_CAMERA_X            = 0x01DD,   // word: the camera in pixels, taken from the object's X (C0/AB65, AB7D)
+  TMP_CAMERA_Y            = 0x01DF,   // word: ...and from its Y (C0/AB73, AB92)
+  TMP_ANIM_DURATIONS      = 0x01C1,   // word: where the animation's four durations are, 4 * the mode past the object's table (C0/CA26, CA2E)
+  TMP_ANIM_NEW_FRAME      = 0x01EE,   // the frame to change to, until FV_OBJ_FRAME takes it (C0/CC0B, CC12; CF2B, CF32; D297, D553, D615)
+  TMP_PIECE_SCREEN_X      = 0x01C3,   // word: the object's place on the screen, added to each piece's (C0/B79C, B7AF; C750, C6EB)
+  TMP_PIECE_SCREEN_Y      = 0x01C5,   // word: ...its bit 8 and bit 7 choose the clamp (C0/B796, B7E1; C74A, C7E6)
+  TMP_PIECE_GROUP         = 0x01D9,   // word: the first record of the pieces in hand, where the backward loop ends (C0/B7A4, B7C1; class 3: C75A, C761)
+  TMP_PIECE_GROUP_END     = 0x01E7,   // word: the same for the second and the third group of four (C0/BAC0)
+  TMP_PIECE_HIGH_BITS     = 0x01E5,   // the OAM high-table byte as it fills, two bits a piece (C0/B79E, B7BB, B7C5)
+  TMP_PIECE_X_BIT8        = 0x01E6,   // this piece's bit 8 of X, ORed into it (C0/B7B9, B7BF)
+  TMP_PIECE_GROUP_BIT8    = 0x01E5,   // [0-2] class 3 keeps bit 8 of X of a group's first three pieces here (C0/C6F5, C707, C719), joined at C72D-C735
+  TMP_PIECE_RECORDS_LEFT  = 0x01C9,   // class 3's countdown of 24 records (C0/C7E0, C7F5; C7FD, C81A)
+  TMP_OAM_CURSOR_MAIN     = 0x01DB,   // word: the main sprite group's next entry in the OAM mirror (C0/B297, B2C4)
+  TMP_OAM_CURSOR_GROUP_B  = 0x01DD,   // word: ...group B's (C0/B2A3, B2DC)
+  TMP_OAM_CURSOR_GROUP_C  = 0x01DF,   // word: ...and group C's (C0/B292, B2F2)
+};
+
 // One velocity component through the hardware multiplier: AD08 STA $4202 = speed, $4203 = |table value|, and
 // the ROM reads $4217, the product's high byte: (speed * |t|) >> 8. The sign comes from the angle index
 // (AD10 CPX #80, X = the $C0:F800 index), not from the table byte; the two differ only at index $80, whose
@@ -925,7 +950,7 @@ void CtAnimTimerTick(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int c1 = sum & 0xFFFF;
   // CA26 STA $C1 is a 16-bit store to $01C1/$01C2 (DP = $0100); op 0x88's blob arm (C0/4A23) writes the same
   // scratch.
-  r[0x01C1] = (uint8_t)c1; r[0x01C2] = (uint8_t)(c1 >> 8);
+  PUT16(r, TMP_ANIM_DURATIONS, c1);
   int ix = ((r[FV_OBJ_ANIM_PHASE + idx] & 0xFF) + c1 + (sum > 0xFFFF)) & 0xFFFF;  // phase-indexed offset into $E4
   int a = (0x240000 + ix < romLen) ? MR(0x240000 + ix) : 0;
   if (a != 0) { r[FV_OBJ_ANIM_TIMER + idx] = (uint8_t)a; return; }     // CA72: store, phase persists
@@ -1126,8 +1151,8 @@ int CtObjActiveGate(uint8_t* r, int idx) {
       int c4 = r[FR_CAM_RIGHT] + 4; if (c4 > 0xFF) c4 = 0xFF;  // A8AB ADC #04 / A8AD BCC / A8AF LDA #FF
       int c5 = r[FR_CAM_TOP] - 2; if (c5 < 0)    c5 = 0x00;  // A8B7 SBC #02 / A8B9 BCS / A8BB LDA #00
       int c6 = r[FR_CAM_BOTTOM] + 5; if (c6 > 0xFF) c6 = 0xFF;  // A8C3 ADC #05 / A8C5 BCC / A8C7 LDA #FF
-      r[0x01C3] = (uint8_t)c3; r[0x01C4] = (uint8_t)c4;  // A8A5 / A8B1
-      r[0x01C5] = (uint8_t)c5; r[0x01C6] = (uint8_t)c6;  // A8BD / A8C9
+      r[TMP_ACTIVE_LEFT] = (uint8_t)c3; r[TMP_ACTIVE_RIGHT] = (uint8_t)c4;   // A8A5 / A8B1
+      r[TMP_ACTIVE_TOP] = (uint8_t)c5; r[TMP_ACTIVE_BOTTOM] = (uint8_t)c6;   // A8BD / A8C9
       // The compares use the tile coordinate doubled by an 8-bit ASL: bit 7 of $1801/$1881 is lost.
       int tx = (r[MR_FIELD_OBJ_X + 1 + idx] << 1) & 0xFF;            // A8CD LDA $1801,X / A8D0 ASL A
       int ty = (r[MR_FIELD_OBJ_Y + 1 + idx] << 1) & 0xFF;            // A8D9 LDA $1881,X / A8DC ASL A
@@ -5189,7 +5214,7 @@ static int ctAnimClass0(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int fb = CtFieldFrameLookup(r, rom, romLen, idx);
   if (fb < 0) return 0;                                   // CC01 BCS not taken -> CC03 RTS, C clear
   if (fb == r[FV_OBJ_FRAME + idx]) return 0;                    // CC04 CMP / CC07 BNE -> CC09 CLC/RTS
-  r[0x01EE] = (uint8_t)fb;                                // CC0B STA $EE (DP = $0100)
+  r[TMP_ANIM_NEW_FRAME] = (uint8_t)fb;                    // CC0B STA $EE (DP = $0100)
   if (!CtArenaAlloc(r, idx, 1)) return 0;                 // CC0D JSR E952 / CC10 BCC -> CC09:
                                                           //   pool full -> the frame is dropped and
                                                           //   $0F01 keeps its old value
@@ -5225,7 +5250,7 @@ static int ctAnimClass1(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
   int fb = CtFieldFrameLookup(r, rom, romLen, idx);       // CF21 / D28A JSR C0/CB3A
   if (fb < 0) return 0;                                   // D28D BCS not taken -> D28F RTS
   if (fb == r[FV_OBJ_FRAME + idx]) return 0;                    // CF24-CF2A / D290-D296
-  r[0x01EE] = (uint8_t)fb;                                // CF2B / D297 STA $EE
+  r[TMP_ANIM_NEW_FRAME] = (uint8_t)fb;                    // CF2B / D297 STA $EE
   if (!CtArenaAlloc(r, idx, 2)) return 0;                 // CF2D / D299 JSR C0/E97A -- two slots;
                                                           //   CF30 / D29C BCC -> drop the frame
   r[FV_OBJ_FRAME + idx] = (uint8_t)fb;                          // CF32-CF34 / D29E-D2A0
@@ -5269,7 +5294,7 @@ static int ctAnimClass2(uint8_t* r, const uint8_t* rom, int romLen, int idx) {
     int fb = CtFieldFrameLookup(r, rom, romLen, idx);     // D546 / D608 JSR C0/CB3A
     if (fb < 0) return 0;                                 // D549 BCS not taken -> D54B RTS
     if (fb == r[FV_OBJ_FRAME + idx]) return 0;                  // D54C-D552 the equality guard
-    r[0x01EE] = (uint8_t)fb;                              // D553 / D615 STA $EE
+    r[TMP_ANIM_NEW_FRAME] = (uint8_t)fb;                  // D553 / D615 STA $EE
     if (!CtArenaAlloc(r, idx, 3)) return 0;               // D555 / D617 JSR C0/E9AA -- three slots
     r[FV_OBJ_FRAME + idx] = (uint8_t)fb;                        // D55A-D55C / D61C-D61E
     rec = ctAnimRec(r, idx, 0x78);                        // the commit moved $0F01, so re-resolve
@@ -5352,10 +5377,10 @@ static void ctOamEmit(uint8_t* r, int cls, int pieces, int instantiate) {
   int base = r[FV_OBJ_TEMPLATE_OFFSET + w] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + w] << 8);            // B7A0 $D9 = the record base
   // These three are stores into the direct page (D = $0100), all 16-bit (REP #20 from B78D). $01D9 is the byte a
   // frame ends on (the last emit's record base); $01C6 is the mode the Y half reads back as $C6 != 0.
-  r[0x01C5] = (uint8_t)sy;   r[0x01C6] = (uint8_t)(sy >> 8);  // B796 STA $C5
-  r[0x01C3] = (uint8_t)sx;   r[0x01C4] = (uint8_t)(sx >> 8);  // B79C STA $C3
-  r[0x01E5] = 0;             r[0x01E6] = 0;                   // B79E STZ $E5 (16-bit: clears the pair)
-  r[0x01D9] = (uint8_t)base; r[0x01DA] = (uint8_t)(base >> 8);// B7A4 STA $D9
+  PUT16(r, TMP_PIECE_SCREEN_Y, sy);                           // B796 STA $C5
+  PUT16(r, TMP_PIECE_SCREEN_X, sx);                           // B79C STA $C3
+  r[TMP_PIECE_HIGH_BITS] = 0;             r[TMP_PIECE_X_BIT8] = 0;   // B79E STZ $E5 (16-bit: clears the pair)
+  PUT16(r, TMP_PIECE_GROUP, base);                            // B7A4 STA $D9
   #define CT_LIVE(o)  r[B7_IMAGE((B7_OBJ_PIECES_LIVE + base + (o)) & 0xFFFF)]
   #define CT_STAGE(o) r[B7_IMAGE((B7_OBJ_PIECES_STAGED + base + (o)) & 0xFFFF)]
   // The X half runs in groups of four, each walking its pieces backwards and ending in its own ORA #$AA and
@@ -5369,7 +5394,7 @@ static void ctOamEmit(uint8_t* r, int cls, int pieces, int instantiate) {
   int hi = 0, hiBeforeLast = 0, bit = 0;
   // From the second group on the loop's end is a direct-page word too: BAB6 `STZ $E5`, then BABA-BAC0 `LDA $D9 / CLC /
   // ADC #0020 / STA $E7` (16-bit; the third group's C087 adds #0040), the `CPX $E7` the group's last piece meets.
-  if (g) { int eb = (base + 0x20 * g) & 0xFFFF; r[0x01E7] = (uint8_t)eb; r[0x01E8] = (uint8_t)(eb >> 8); }
+  if (g) { int eb = (base + 0x20 * g) & 0xFFFF; PUT16(r, TMP_PIECE_GROUP_END, eb); }
   for (int e = g * 4 + 3; e >= g * 4; e--) {                  // B7A6 starts at the last piece
     int o = e * 8;
     int xd;
@@ -5385,7 +5410,7 @@ static void ctOamEmit(uint8_t* r, int cls, int pieces, int instantiate) {
     hiBeforeLast = hi;
     hi = ((hi << 2) | bit) & 0xFF;                            // B7BB-B7BF, 2 bits per sprite
   }
-  r[0x01E5] = (uint8_t)hiBeforeLast; r[0x01E6] = (uint8_t)bit;   // B7C5 STA $E5 (not on the last) / B7B9 STA $E6
+  r[TMP_PIECE_HIGH_BITS] = (uint8_t)hiBeforeLast; r[TMP_PIECE_X_BIT8] = (uint8_t)bit;   // B7C5 STA $E5 (not on the last) / B7B9 STA $E6
   r[B7_IMAGE((HIDST[cls][g] + w) & 0xFFFF)] = (uint8_t)(hi | 0xAA);     // B7D0 ORA / B7D4 STA
   }
   // The Y half. `mode` 0 = B7DD/B922 ($C6 != 0), 1 = B83A/B9A5 ($C6 == 0 and screen-Y bit7 set),
@@ -5420,13 +5445,13 @@ static int ctOamEmitClass3(uint8_t* r) {
   int sy = (r[FV_OBJ_SCREEN_Y + w] | (r[FV_OBJ_SCREEN_Y + 1 + w] << 8)) & 0x01FF;   // C743 LDA $000A80,X / C747 AND #01FF
   int sx = r[FV_OBJ_SCREEN_X + w] | (r[FV_OBJ_SCREEN_X + 1 + w] << 8);              // C74C LDA $000A00,X
   int base = r[FV_OBJ_TEMPLATE_OFFSET + w] | (r[FV_OBJ_TEMPLATE_OFFSET + 1 + w] << 8);            // C752 LDA $001700,X / C756 TAX
-  r[0x01C5] = (uint8_t)sy;   r[0x01C6] = (uint8_t)(sy >> 8);  // C74A STA $C5 -- 16-bit, bit 8 -> $C6
-  r[0x01C3] = (uint8_t)sx;   r[0x01C4] = (uint8_t)(sx >> 8);  // C750 STA $C3
+  PUT16(r, TMP_PIECE_SCREEN_Y, sy);                           // C74A STA $C5 -- 16-bit, bit 8 -> $C6
+  PUT16(r, TMP_PIECE_SCREEN_X, sx);                           // C750 STA $C3
   #define CT_LIVE3(o) r[B7_IMAGE((B7_OBJ_PIECES_LIVE + base + (o)) & 0xFFFF)]
   static const int HIDST3[6] = { B7_OBJ_HIGH_PAIR_A, B7_OBJ_HIGH_PAIR_A + 1, B7_OBJ_HIGH_PAIR_C, B7_OBJ_HIGH_PAIR_C + 1, B7_OBJ_HIGH_PAIR_E, B7_OBJ_HIGH_PAIR_E + 1 };
   for (int g = 0; g < 6; g++) {
     int gb = (base + g * 0x20) & 0xFFFF;                      // C765-C76A TXA / CLC / ADC #0020
-    r[0x01D9] = (uint8_t)gb; r[0x01DA] = (uint8_t)(gb >> 8);  // C75A STX $D9 (after the JSR, 16-bit)
+    PUT16(r, TMP_PIECE_GROUP, gb);                            // C75A STX $D9 (after the JSR, 16-bit)
     int hi = 0;
     for (int e = 0; e < 4; e++) {                             // C6E7, FORWARD over the group's four
       int o = g * 0x20 + e * 8;
@@ -5434,7 +5459,7 @@ static int ctOamEmitClass3(uint8_t* r) {
       int s = (xd + sx) & 0xFFFF;                             // C6EA CLC / C6EB ADC $C3
       CT_LIVE3(o) = (uint8_t)s;                               // C6EF STA $4BC0,X -> +0
       int b8 = (s >> 8) & 1;                                  // C6F2 XBA / C6F3 AND #01
-      if (e < 3) r[0x01E5 + e] = (uint8_t)b8;                 // C6F5/C707/C719 STA $E5 / $E6 / $E7
+      if (e < 3) r[TMP_PIECE_GROUP_BIT8 + e] = (uint8_t)b8;   // C6F5/C707/C719 STA $E5 / $E6 / $E7
       hi |= b8 << (2 * e);                                    // C72B-C735: piece 0 lands in bits 0-1
     }
     r[B7_IMAGE((HIDST3[g] + w) & 0xFFFF)] = (uint8_t)(hi | 0xAA);     // C737 ORA #AA / C75E STA
@@ -5448,7 +5473,7 @@ static int ctOamEmitClass3(uint8_t* r) {
   }
   if (mode == 0)                                              // path A: the last ADC $C5 is the flag
     return ((CT_LIVE3(23 * 8 + 4) + (sy & 0xFF)) > 0xFF) ? 1 : 0;             // C97C-C97F
-  r[0x01C9] = 0;                                              // C7E0/C7FD STA $C9 = #18, C7F5/C81A
+  r[TMP_PIECE_RECORDS_LEFT] = 0;                              // C7E0/C7FD STA $C9 = #18, C7F5/C81A
   return ((base + 24 * 8) > 0xFFFF) ? 1 : 0;                  //   DEC it to 0; C7EF/C814 ADC #0008
   #undef CT_LIVE3
 }
@@ -5535,10 +5560,10 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   r[0x0183] = 0x00; r[0x0184] = 0x00;                      // B280 / B283
   r[FV_OAM_HIGH_CURSOR_GROUP_B] = 0x1A; r[FV_OAM_HIGH_CURSOR_GROUP_B + 1] = 0x09;                      // B285 LDX #091A / B288 STX $85
   r[0x0187] = 0x00; r[0x0188] = 0x00;                      // B28A / B28D
-  r[0x01DF] = 0x10; r[0x01E0] = 0x07;                      // B28F LDX #0710 / B292 STX $DF
-  r[0x01DB] = 0x70; r[0x01DC] = 0x07;                      // B294 LDX #0770 / B297 STX $DB
+  r[TMP_OAM_CURSOR_GROUP_C] = 0x10; r[TMP_OAM_CURSOR_GROUP_C + 1] = 0x07;   // B28F LDX #0710 / B292 STX $DF
+  r[TMP_OAM_CURSOR_MAIN] = 0x70; r[TMP_OAM_CURSOR_MAIN + 1] = 0x07;   // B294 LDX #0770 / B297 STX $DB
   r[FR_CURRENT_OBJECT + 1] = 0x00;                                        // B299 LDA #00 / B29E STA $6E ($2183 is a PPU reg)
-  r[0x01DD] = 0xA0; r[0x01DE] = 0x08;                      // B2A0 LDX #08A0 / B2A3 STX $DD
+  r[TMP_OAM_CURSOR_GROUP_B] = 0xA0; r[TMP_OAM_CURSOR_GROUP_B + 1] = 0x08;   // B2A0 LDX #08A0 / B2A3 STX $DD
   CtDrawListBegin(r);
   for (int Y = 0x7E; Y >= 0; Y -= 2) {                     // B2A5 LDY #007E ... B2C0 DEY DEY / BPL
     int obj = r[FV_DRAW_BUCKET_HEAD + Y];                               // B2A8 LDA $0E00,Y
@@ -5555,9 +5580,9 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
       else if (c == 0) {                                   // B30C BCC ->B30F: CLC = draw it
         int prio = r[FV_OBJ_PRIO_MODE + obj] & 0x0C;                 // B334 LDA $0F80,X / B337 AND #0C
         int hi, mn;                                        // the group's (high, main) cursor pair
-        if (prio == 0)          { hi = 0x0181; mn = 0x01DB; }   // B339 BEQ ->B341
-        else if (prio & 0x04)   { hi = 0x0185; mn = 0x01DD; }   // B33B BIT #04 / BNE ->B397
-        else                    { hi = 0x0189; mn = 0x01DF; }   // B33F BRA ->B3BB
+        if (prio == 0)          { hi = FV_OAM_HIGH_CURSOR_MAIN; mn = TMP_OAM_CURSOR_MAIN; }   // B339 BEQ ->B341
+        else if (prio & 0x04)   { hi = FV_OAM_HIGH_CURSOR_GROUP_B; mn = TMP_OAM_CURSOR_GROUP_B; }   // B33B BIT #04 / BNE ->B397
+        else                    { hi = FV_OAM_HIGH_CURSOR_GROUP_C; mn = TMP_OAM_CURSOR_GROUP_C; }   // B33F BRA ->B3BB
         // The stride is per class (B309 dispatches on it: B316 / B31C / B323). Group-0 arms: class 0 (B341) writes one
         // high byte and advances $10; class 1 (B3FB) two and $20; class 2 (B4D4) three and $30; class 3 (B5CB) six and
         // $60. So the entry count is 1/2/3/6 by class. oam.md.
@@ -5582,8 +5607,8 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   // PREVIOUS frame's high-water mark ($017B/$017D/$017F), then publish the new mark. `LDA #E0` is the
   // off-screen Y, `STA $0001,X` is the entry's Y byte, and each loop has its own upper bound so it
   // cannot run into the next group's block.
-  { static const int CUR[3] = { 0x01DB, 0x01DD, 0x01DF };   // B2C4 / B2DC / B2F2, in that order
-    static const int MARK[3] = { 0x017B, 0x017D, 0x017F };
+  { static const int CUR[3] = { TMP_OAM_CURSOR_MAIN, TMP_OAM_CURSOR_GROUP_B, TMP_OAM_CURSOR_GROUP_C };   // B2C4 / B2DC / B2F2, in that order
+    static const int MARK[3] = { FR_OAM_MAIN_END_MARK, FR_OAM_GROUP_B_END_MARK, FR_OAM_GROUP_C_END_MARK };
     static const int LIM[3] = { 0x08A0, 0x0900, 0x0770 };   // B2D3 / B2E9 / B2FF
     for (int g = 0; g < 3; g++) {
       int x = r[CUR[g]] | (r[CUR[g] + 1] << 8);
@@ -6056,10 +6081,10 @@ void CtObjScreenPos(uint8_t* r, int idx) {
   int phy = (r[BR_FIELD_SCROLL_COUNTERS + 2] | (r[BR_FIELD_SCROLL_COUNTERS + 3] << 8)) & 7;                          // AB51
   int camX = ((((r[FR_CAM_LEFT] | (r[FR_CAM_LEFT + 1] << 8)) & 0xFF) << 3) + phx) & 0xFFFF;   // AB59 ASL x3 + $D9
   int camY = ((((r[FR_CAM_TOP] | (r[FR_CAM_TOP + 1] << 8)) & 0xFF) << 3) + phy) & 0xFFFF;   // AB67
-  r[0x01D9] = (uint8_t)phx;  r[0x01DA] = (uint8_t)(phx >> 8);            // the DP scratch the ROM
-  r[0x01DB] = (uint8_t)phy;  r[0x01DC] = (uint8_t)(phy >> 8);            // leaves behind
-  r[0x01DD] = (uint8_t)camX; r[0x01DE] = (uint8_t)(camX >> 8);
-  r[0x01DF] = (uint8_t)camY; r[0x01E0] = (uint8_t)(camY >> 8);
+  PUT16(r, TMP_SCROLL_PIXEL_X, phx);                                     // the DP scratch the ROM
+  PUT16(r, TMP_SCROLL_PIXEL_Y, phy);                                     // leaves behind
+  PUT16(r, TMP_CAMERA_X, camX);
+  PUT16(r, TMP_CAMERA_Y, camY);
   int wx = (r[MR_FIELD_OBJ_X + idx] | (r[MR_FIELD_OBJ_X + 1 + idx] << 8)) >> 4;              // AB75 LSR A x4
   int sx = (wx - camX) & 0xFFFF;
   if (wx < camX) sx |= 0x0100;                                           // AB7F BCC -> ORA #0100

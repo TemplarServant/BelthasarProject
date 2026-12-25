@@ -9805,7 +9805,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  r[0x01C1] = (uint8_t)c1; r[0x01C2] = (uint8_t)(c1 >> 8);",
+          "find": "  PUT16(r, TMP_ANIM_DURATIONS, c1);",
           "replace": "  // MUT: CA26's store dropped",
           "why": "C0/CA26 `STA $C1`: without it the blob's 0009 survives the frames the cartridge's reload overwrites -- first divergence f2"
         },
@@ -34865,7 +34865,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  if (fb == r[FV_OBJ_FRAME + idx]) return 0;                    // CC04 CMP / CC07 BNE -> CC09 CLC/RTS\n  r[0x01EE]",
+          "find": "  if (fb == r[FV_OBJ_FRAME + idx]) return 0;                    // CC04 CMP / CC07 BNE -> CC09 CLC/RTS\n  r[TMP_ANIM_NEW_FRAME]",
           "replace": "  if (fb == r[FV_OBJ_FRAME + idx] || fb == 0xFF) return 0;   // MUT\n  r[0x01EE]",
           "why": "$0F01,X = $FF is not `no frame yet` once a frame was drawn: the change to it is staged and shown."
         }
