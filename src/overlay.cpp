@@ -298,15 +298,6 @@ extern "C" int CtOverlayFrame(void) {
                           "the screen. Past 1999 A.D.'s world map (a patch of the world) the sides show 600 A.D.'s\n"
                           "geography in 1999's own tiles (the map editor can pick another era). Nothing else in the\n"
                           "game changes.");
-      bool fb = s->fillBottomLines != 0;
-      if (ImGui::Checkbox("Fill the bottom lines", &fb)) s->fillBottomLines = fb;
-      if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("A mod: the field and the fights draw their last 13 lines (211-223), which the original game\n"
-                          "leaves black -- it turns the screen off there to copy graphics, hidden by old TVs' borders.\n"
-                          "The dialogue window and the fights' HUD and message window move down in proportion to the\n"
-                          "taller picture: a box at the bottom keeps its margin to the new bottom edge, one at the top\n"
-                          "stays (a line at most). Off: the black strip at the bottom and the boxes where the SNES has\n"
-                          "them. Nothing else in the game changes.");
       bool ip = s->interpolate != 0;
       if (ImGui::Checkbox("Frames between (60+ fps)", &ip)) s->interpolate = ip;
       if (ImGui::IsItemHovered())
@@ -414,25 +405,53 @@ extern "C" int CtOverlayFrame(void) {
       }
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem("Sync", NULL, g_selTab == 3 ? ImGuiTabItemFlags_SetSelected : 0)) {
-      ImGui::RadioButton("Frame-perfect", &s->sync, CT_SYNC_FRAME_PERFECT);
-      ImGui::TextWrapped("Reproduces the SNES's timing frame by frame: the pauses while music loads, the load and menu "
-                         "waits, the frames the console spent for being slow.");
-      ImGui::RadioButton("Free", &s->sync, CT_SYNC_FREE);
-      ImGui::TextWrapped("Without the waits that only existed because of the hardware's limits, when they do not change the game.");
-      ImGui::Spacing();
-      ImGui::TextWrapped("In Free: location loads and the reload after the menu are not black; scripts do not stop while "
-                         "music loads; a battle starts and ends without waiting for the sound upload.");
-      ImGui::TextDisabled("Takes effect at once. The play clock counts fewer frames, as on a faster console.");
-      ImGui::Spacing();
+    if (ImGui::BeginTabItem("SNES limits", NULL, g_selTab == 3 ? ImGuiTabItemFlags_SetSelected : 0)) {
+      const int ign = CtSettingsSnesLimitsIgnored(s);
+      bool all = ign == 2;
+      if (ImGui::Checkbox("Ignore the SNES's limits", &all)) CtSettingsIgnoreSnesLimits(s, all);
+      if (ign == 1) { ImGui::SameLine(); ImGui::TextDisabled("(some are)"); }
+      ImGui::TextWrapped("Turns on everything below at once. Off (the default): the game waits, sounds and draws as on the "
+                         "console, with the waits and the cuts its hardware forced.");
       ImGui::Separator();
-      bool iu = s->instantUploads != 0;
-      if (ImGui::Checkbox("Instant sound uploads", &iu)) s->instantUploads = iu;
+      bool fr = s->sync == CT_SYNC_FREE;
+      if (ImGui::Checkbox("No loading waits (free sync)", &fr)) s->sync = fr ? CT_SYNC_FREE : CT_SYNC_FRAME_PERFECT;
       if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("A new song (or a battle's sound set) goes to the sound processor at once: the game does not\n"
+        ImGui::SetTooltip("A mod: without the waits that only existed because of the hardware's limits, when they do not change\n"
+                          "the game. Location loads and the reload after the menu are not black; scripts do not stop while\n"
+                          "music loads; a battle starts and ends without waiting for the sound upload. The play clock counts\n"
+                          "fewer frames, as on a faster console. Off (the default): the SNES's timing, frame by frame.");
+      ImGui::BeginDisabled(fr);
+      bool iu = fr || s->instantUploads != 0;
+      if (ImGui::Checkbox("Instant music loading", &iu)) s->instantUploads = iu;
+      ImGui::EndDisabled();
+      if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("A mod: a new song (or a battle's sound set) goes to the sound processor at once: the game does not\n"
                           "stand still while it uploads, as it did on the SNES. Scenes after a song change start up to\n"
                           "~0.6 s earlier, and the new song starts with them. Off (the default): the SNES's timing.\n"
-                          "Free sync has it always.");
+                          "No loading waits has it always.");
+      bool km = s->keepMusic != 0;
+      if (ImGui::Checkbox("The music keeps its voices", &km)) s->keepMusic = km;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("A mod: a sound effect no longer silences part of the music. The SNES has eight voices for everything,\n"
+                          "and an effect takes two of the song's: its bass or its melody goes missing until the effect ends.\n"
+                          "Many effects in a row also make the SNES's song fall behind; here it keeps its time. The game itself\n"
+                          "still follows the SNES's own song. Off (the default): the music as on the SNES.");
+      bool ns = s->noSpriteLimits != 0;
+      if (ImGui::Checkbox("No sprite limits", &ns)) s->noSpriteLimits = ns;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("A mod: every figure is drawn whole. The SNES draws at most 32 sprites, in 34 pieces of 8 pixels, on\n"
+                          "each line of the screen; past that, parts of a big enemy or of an effect go missing for a frame.\n"
+                          "Off (the default): the same parts missing as on the SNES. Nothing else in the game changes.");
+      bool fb = s->fillBottomLines != 0;
+      if (ImGui::Checkbox("Fill the bottom lines", &fb)) s->fillBottomLines = fb;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("A mod: the field and the fights draw their last 13 lines (211-223), which the original game\n"
+                          "leaves black -- it turns the screen off there to copy graphics, hidden by old TVs' borders.\n"
+                          "The dialogue window and the fights' HUD and message window move down in proportion to the\n"
+                          "taller picture: a box at the bottom keeps its margin to the new bottom edge, one at the top\n"
+                          "stays (a line at most). Off: the black strip at the bottom and the boxes where the SNES has\n"
+                          "them. Nothing else in the game changes.");
+      ImGui::TextDisabled("Takes effect at once.");
       ImGui::EndTabItem();
     }
     ImGui::EndTabBar();

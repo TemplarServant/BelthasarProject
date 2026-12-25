@@ -20,7 +20,9 @@ seed carries none). Prints
 
 This is the gate of the field sprite renderer's rewrite (stage 1): draw from these only where they are exact.
 """
+import atexit
 import os
+import shutil
 import subprocess
 import sys
 
@@ -65,7 +67,7 @@ os.chdir(ROOT)
 import playthrough as P            # noqa: E402
 import leg_window_cmp as L         # noqa: E402
 
-WORK = os.environ.get('OBJDATA_TMP') or os.path.join(ROOT, 'build', '_objdata')
+WORK = os.environ.get('OBJDATA_TMP') or os.path.join(ROOT, 'build', '_objdata', str(os.getpid()))   # a folder a run: the suite plays several at once
 
 
 def arg(name, default):
@@ -83,6 +85,8 @@ def main():
     vlo, vhi = (int(v, 16) for v in arg('--vram', '0000-1FFF').split('-'))
     verbose = '-v' in sys.argv
     os.makedirs(WORK, exist_ok=True)
+    if not os.environ.get('OBJDATA_TMP'):
+        atexit.register(shutil.rmtree, WORK, True)
     for fn in os.listdir(WORK):
         if fn.startswith(('c_f', 'p_f')):
             os.remove(os.path.join(WORK, fn))

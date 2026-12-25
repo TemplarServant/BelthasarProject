@@ -25,6 +25,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - A question answered on the very frame its text ends takes the answer: it needed one more press.
 - An ending's scene that opens under the captions' letters shows those letters in its lights through the fade in, as on the
   cartridge.
+- In the widescreen, a character standing beside a dialogue box no longer disappears while the box is open.
+- A save can no longer damage the save file: if the game or the computer stops while it is being written, the old file is still
+  there, whole. If a save cannot be written (a full disk, a read-only file), the game says so; before, it said nothing.
 
 ### World map
 - With the frames between or a widescreen on (mods), the world map (Select) and the Epoch's time gauge are drawn right: they
@@ -36,6 +39,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   four seconds early, with nothing on the screen.
 - A character felled by poison just before a chosen command starts: the item goes back to the bag (it was lost), and a dual or
   triple technique is called off for everyone in it, as on the cartridge.
+- Magus's Black Hole pulls in every enemy it catches: from the third on they stayed where they stood.
+- Water II, and the other techniques that draw something over each target, draw it in front of the sixth target too.
+- The triangle of light between three enemies is drawn: the Guardian's counter while both Bits stand, and the same technique in a
+  fight with Lavos.
+- When the last enemy leaves a fight by itself while you are choosing a target, the button no longer makes the character strike
+  with no command given: it confirms the command, as on the cartridge.
 
 ### Endings
 - After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
@@ -46,6 +55,20 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
   `--art-export-map` does.
 - Fights on the wide screen: with an art pack, a frame of magic costs less than half to draw, for the same picture.
+- "Fill the bottom lines": in a fight, a technique's circle, wave or rainbow goes on down to the window (Fire Whirl, Water,
+  Aura Whirl): its last line was repeated, and a circle ended as a column.
+- The frames between, in a fight: a frame with something moving costs half the time to draw, for the same picture. On a fast
+  screen the frame rate fell on a critical hit.
+- New: *No sprite limits*. Every figure is drawn whole; the SNES drops pieces of a big enemy or of an effect when a line of the
+  screen needs more than 32 sprites or 34 pieces of 8 pixels (Zombor's thigh blinks in the demo, as on the cartridge).
+- The music keeps its voices: the bass in the cathedral's rooms no longer stops when the menu's cursor moves, nor does any song
+  lose its bass, its melody or its vibrato to a sound effect. On the console an effect takes two of the song's eight voices, and
+  many effects also make the song fall behind (48 ms in 40 seconds, measured in those rooms); the mod's does not. Off by
+  default (F1, *SNES limits*: *The music keeps its voices*).
+- F1's *Sync* tab is now *SNES limits*: *Ignore the SNES's limits* turns on, at once, no loading waits (the free sync), instant
+  music loading, the music that keeps its voices, no sprite limits and the filled bottom lines. Each can still be set alone, and all are off by default.
+- Fights on the wide screen no longer slow down for a moment each time an animated tile or colour of the
+  place changes.
 
 ### Without a ROM file
 - A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
@@ -64,6 +87,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   emulator with a finished game has it too.
 - On the Load and Save screens, every pixel of a dimmed save's title is dimmed; a few stayed bright on a save made with
   another window colour.
+- On the Load screen, A pressed together with Up or Down takes the row next to the hand, as on the cartridge: beside an empty slot
+  it loaded a save the hand was not on. A save erased there and picked this way loads, and so does a slot no save was ever
+  in, with whatever it holds: an empty room, the title, or a black screen the game does not come back from. The saves are not
+  touched. On New Game +'s question it can start a plain new game, as on the cartridge.
+- The Save screen tells a used slot from an empty one as the cartridge does, by its signature and its checksum. A save
+  with no one in the leader's place, which 0.38.0 calls "No data", shows the others from the top line.
 
 ### Under the hood
 - Tests: the game with no ROM file is checked on its own: every instruction of the rooms' scripts, each of the 512 locations

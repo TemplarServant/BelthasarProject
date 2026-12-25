@@ -26,6 +26,7 @@ enum {
   B7_FIELD_HDMA_BOX_END_MATH  = 0x1530,   // [2 * set] channel 6's one line under the box: CGADSUB, then COLDATA (E0, FD/C1A7-C1AA; the CGADSUB from $0BE0 every pass)
   B7_FIELD_HDMA_GRADIENT      = 0x1538,   // [2 * line] the box's colour-math gradient, set A: CGADSUB, COLDATA a line (FD/D52D)
   B7_FIELD_HDMA_GRADIENT_B    = 0x1600,   // the gradient's copy for set B (FD/D5C3 MVN of $1538-$1637)
+  B7_OPENED_DOORS             = 0x1CC8,   // [2 * k] the location's opened doors, sixteen words, a map cell each (row << 8 | column), 8080 = empty: C0/28AA empties the list at a load, C0/28C5-28DB appends the door the lead stepped on ($015B) unless it is there
   B7_OBJ_PIECES_STAGED        = 0x4802,   // [$1700,X + 8 * piece] the pieces of an object's pose, 8 bytes each: X and Y offsets (words), tile, attribute; the anim drain writes them (C0/CCB6-CDBE)
   B7_OBJ_HIGH_PAIR_C          = 0x4B40,   // [2 * obj] B7_OBJ_HIGH_PAIR_A's third and fourth bytes
   B7_OBJ_PIECES_LIVE          = 0x4BC0,   // [$1700,X + 8 * piece] the object's OAM records: X and Y on the screen, tile, attribute at +0, +1, +6, +7 (C0/B798 builds them, C0/B36E copies them to the OAM mirror)

@@ -32,10 +32,13 @@
 
 static CtMapHd s_hd[2];                       // (this frame's and the last one's, as g_motBuf)
 static long s_frames, s_art, s_same, s_other, s_over;   // the census: pixels with art; shown; another colour there; a sprite's
+static long s_fxFrames, s_fxPts;                 // ...a fight's effects over it: the frames, the points of the art they changed
 static void report(void) {
   printf("artmap: frames %ld | pixels with art %ld: the map as drawn %ld, another picture's %ld, not the map's %ld\n",
          s_frames, s_art, s_same, s_other, s_over);
+  if (s_fxFrames) printf("fightfx: frames %ld with an effect over a pack's scenery | its points the effect changed %ld\n", s_fxFrames, s_fxPts);
 }
+static int counting(void) { static int on = -1; if (on < 0) on = getenv("CT_ART_PACK") != NULL; return on; }
 
 typedef struct Job {
   const CtFrameMap* map; const CtMapLayers* m; const CtFrameWindows* fw;   // (fw NULL: a fight, no window of the field's)
@@ -204,8 +207,7 @@ static CtMapHd* begin(FieldMain* fm, CtMapHd* h) {
   return h->n ? h : NULL;
 }
 static void census(const CtMapHdPic* p, const uint8_t* fb, const uint8_t* own) {
-  static int on = -1; if (on < 0) on = getenv("CT_ART_PACK") != NULL;
-  if (!on) return;
+  if (!counting()) return;
   s_frames++;
   for (size_t q = 0; q < (size_t)p->w * p->rows; q++) {
     if (!p->has[q]) continue;
@@ -238,7 +240,8 @@ void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const 
   for (y = 0; y < CAMH; y++) line[y] = (CtMapHdLine){ fm->camx - x0 + rowD[y * step], fm->camy + y + rowD[y * step + 1], y };
   const Job j = { map, &h->m, NULL, fm, line, CtMapHdInksMake(&h->m, &inks) ? &inks : NULL, w, 0, 0 };
   const int fx = map->cov && CtBattleFxWideRead(CAMH, CtSceneMem7E(fm->f.vm), &fm->liveHost);   // (one reading for the n * n + 1 pictures)
-  #pragma omp parallel for schedule(dynamic, 8) reduction(|: art)
+  const int count = fx && counting(); int points = 0;
+  #pragma omp parallel for schedule(dynamic, 8) reduction(|: art) reduction(+: points)
   for (y = 0; y < CAMH; y++) {
     uint8_t* const has = p->has + (size_t)y * w; Edge e; int any = 0;
     edgeOf(&j, &line[y], &e);
@@ -255,11 +258,15 @@ void fieldMapHdFight(FieldMain* fm, const CtFrameMap* map, int w, int x0, const 
         drawLine(&j, &one, y, &e, rgb, c, a); for (int x = 0; x < w; x++) { memcpy(to + (x * m + i) * 3, rgb + x * 3, 3); to4[x * m + i] = c[x]; }
       }
       if (!k) { for (int x = 0; x < w; x++) any |= has[x] = a[x] == 1; if (!any) break; }
+      uint8_t was[CT_MOT_W * 4 * 3]; const int look = count && lit && own; const size_t row = (size_t)w * m;
+      if (look) memcpy(was, to, row * 3);
       if (lit) CtBattleFxLineDo(&fxl, to, to4, m);
+      if (look) for (size_t x = 0; x < row; x++) points += memcmp(was + x * 3, to + x * 3, 3) != 0;
     }
     art |= any;
   }
   if (!art) return;
+  if (points) { s_fxFrames++; s_fxPts += points; }
   census(p, w > CAMW ? g_bwFb : fm->fb, w > CAMW ? NULL : fm->mot->own);
   fm->mot->map = h;
 }
