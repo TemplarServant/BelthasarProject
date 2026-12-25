@@ -54799,6 +54799,58 @@
     },
 
     {
+      "name": "frames-between-only-what-moves-is-the-whole-redraw",
+      "argv": [
+        "python",
+        "tools/port_ab.py",
+        "build/Belthasar.exe",
+        "--uploaded",
+        "--scale",
+        "4",
+        "--frames",
+        "9000",
+        "--every",
+        "20",
+        "--ini",
+        "video.widescreen=16:9",
+        "--env-a",
+        "CT_UPSHOTS_T=77",
+        "--env-a",
+        "CT_NATIVE_OFF=1",
+        "--env-b",
+        "CT_UPSHOTS_T=77",
+        "--env-b",
+        "CT_NATIVE_OFF=1",
+        "--env-b",
+        "CT_MOT_WHOLE=1"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "tools/port_ab.py"
+      ],
+      "expect": [
+        "port-ab: 455 uploaded pictures (1592x896), 0 on one side only, 0 differ"
+      ],
+      "tier": "full",
+      "timeout_s": 400,
+      "note_pass": "a frame between two frames that redraws only what moves (and what it crosses) is, pixel by pixel, the one that redraws every pixel, over the whole demo",
+      "notes": "Found by playing (2026-12-24: a drop in the frame rate on a critical hit, a 170 Hz screen). In a fight the frames between are CtMotRaster's (motion.c). When nothing moved it enlarged the picture whole; when any figure did, it placed all the picture's pixels one by one: 4.8 ms a picture against 1.2, where a 170 Hz screen has 5.9. Now what stands still and no moving block touches is enlarged whole, and the rest is placed as before, in the same order: 2.3 ms. CT_MOT_WHOLE=1 places every pixel. CT_NATIVE_OFF=1 sends the field's and the world's frames through the same drawer, for the coverage.",
+      "mutations": [
+        {
+          "file": "src/motion.c",
+          "find": "        slow[(size_t)y * w + x] = 1;",
+          "replace": "        // MUT",
+          "why": "what moves is copied as if it stood still: it stays where the frame has it"
+        },
+        {
+          "file": "src/motion.c",
+          "find": "if (own == CT_HD_AWAY || !(sx[o] | sy[o])) continue;",
+          "replace": "if (own == CT_HD_AWAY || !sx[o]) continue;   // MUT",
+          "why": "what moves straight up or down counts as standing still"
+        }
+      ]
+    },
+    {
       "name": "options-fill-bottom-lines-fight-keeps-the-held-picture",
       "tier": "full",
       "argv": [
