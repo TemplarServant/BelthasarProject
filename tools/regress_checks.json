@@ -31636,7 +31636,8 @@
           "file": "src/seq_xlat.h",
           "find": "    if (c->intWanted) { cpu_xlatInterrupt(c); goto dispatch; }                             \\",
           "replace": "    if (0 && c->intWanted) { cpu_xlatInterrupt(c); goto dispatch; }                        \\",
-          "why": "a translated boundary that never takes the pending NMI: the stage's whole frame machine lives in the NMI, so the lockstep must diverge on the first vblank"
+          "why": "a translated boundary that never takes the pending NMI: the stage's whole frame machine lives in the NMI, so the lockstep must diverge on the first vblank",
+          "unread": "the macro is used only in src/xlat/, generated from the ROM and absent from a clean clone"
         }
       ],
       "notes": "User decision 2026-09-14 (memory ct-seq-race-translation-decision, sequence_table.md section 11): the race depends on the CPU CLOCK -- the main loop's bike-frame decompression lands in VRAM when its cycles run out, and C3/02DD reads the PPU H/V counters mid-NMI -- so it is ported as its PROGRAM translated instruction by instruction (tools/gen/xlat.py over CPUTRACE_UNIQUE=1 CPUTRACE_FROM=C30000 traces of saves/attract_race_handoff_f6150.state, saves/attract_race_handoff_boot8300.state and saves/attract_entry3_handoff_f6750.state, --from C3:0000 --stop C0:0000 -- sequence_table.md 11.2 has the commands), each instruction handed to the vendored cpu.c core (cpu_xlatExec) over the vendored snes.c/dma.c/ppu.c/apu.c clock. ct.exe --xlatcmp loads the state twice, runs the oracle to C3:0000 (the field's op-0xFF handoff), and lockstepps: at every instruction boundary all registers, flags, the pending-interrupt latches, the master-cycle count and the beam must agree; at every frame all 128 KB of WRAM, VRAM, CGRAM, OAM and the PPU's line buffer. FIXTURE: saves/attract_race_handoff_f6150.state = the attract at f6150 from saves/attract_cena_inicial.state (5 frames before the handoff). | 2026-10-11 re-pinned on the recipe-made fixture (attract_race_handoff, power-on + 8177 frames under the rule, 5 frames before the handoff like the capture): the translated race runs IDENTICAL to the cartridge in lockstep for all 440 frames and exits at C0:0000 on frame 425 as before; only the instruction count moved, 5238700 -> 5238654 (the state arrives at C3:0000 at v=239 h=612)."
@@ -31714,7 +31715,8 @@
           "file": "src/seq_xlat.h",
           "find": "    if (X_PC != (uint32_t)(adr)) goto dispatch;                                            \\",
           "replace": "    (void)0;                                                                              \\",
-          "why": "a boundary that does not insist control is exactly at its own address lets a width change or a self-modified branch fall into the wrong label; the entry's tasks run such paths and the lockstep must catch it"
+          "why": "a boundary that does not insist control is exactly at its own address lets a width change or a self-modified branch fall into the wrong label; the entry's tasks run such paths and the lockstep must catch it",
+          "unread": "the macro is used only in src/xlat/, generated from the ROM and absent from a clean clone"
         }
       ],
       "notes": "Entry 3 also draws its transition with C3/02DD (the H/V-counter generator), so it is on the translation path too. It is NOT a second program: src/xlat/seq_c3.c is the union of three CPUTRACE_UNIQUE=1 CPUTRACE_FROM=C30000 traces (the race from saves/attract_race_handoff_boot8300.state and saves/attract_race_handoff_f6150.state, entry 3 from this state), each paired with its own WRAM image for the static extension -- the overlay's code is shared, the data around it is not. CPUTRACE_FROM matters: a unique trace that begins in the field hides every later execution of an instruction the field already ran (C0/FD library code), and the first translation made that way stopped at FD:E3A6 after 254,401 instructions. FIXTURE: saves/attract_entry3_handoff_f6750.state = saves/attract_race_handoff_f6150.state + 600 frames (--peek with PEEK_SAVE); C3:0000 is 17 frames in. | 2026-10-11 re-pinned on the recipe-made fixture (attract_entry3_handoff, power-on + 8776 frames under the rule, 17 frames before entry 3's handoff like the capture): IDENTICAL in lockstep for all 330 frames, exit on frame 299 as before; the instruction count moved, 3199762 -> 3199545."
@@ -61644,8 +61646,8 @@
         },
         {
           "file": "src/ct_vm.c",
-          "find": "    setRam8(sc->mem, FV_OBJ_IP + (uint32_t)target * 2, ipw & 0xFF);",
-          "replace": "    (void)ipw;   /* MUT: the low byte left to the callee's own visit */",
+          "find": "      ts->addr = (r[FV_OBJ_IP + tx] | (r[FV_OBJ_IP + 1 + tx] << 8)) - hdr;",
+          "replace": "      ts->addr = (r[FV_OBJ_IP + tx] | (r[FV_OBJ_IP + 1 + tx] << 8)) - hdr;\n      if (op == 0x02) r[FV_OBJ_IP + tx] = r[FV_CALL_SAVE + p0 * 0x80 + tx];   /* MUT: the low byte left to the callee's own visit */",
           "why": "op 02's install stores the callee's $1180,X at once (C0/6027): left to the callee's visit, the image keeps the idle PC for the cadence period (4 frames at each of the four calls)"
         },
         {

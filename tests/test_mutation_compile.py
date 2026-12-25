@@ -73,7 +73,7 @@ class Verdict(unittest.TestCase):
         self.assertIn("REFUSED c@0", out)
         self.assertEqual(self.sweep(dict(fault, replace="((s) + 2)"))[0], 0)
         self.write("b.c", "int f(int s) { return s; }\n")                                # and with no use at all
-        self.assertIn("NOT CHECKED c@0", self.sweep(fault)[1])
+        self.assertIn("UNREAD c@0", self.sweep(fault)[1])
 
     @unittest.skipUnless(CC, "no gcc or clang")
     def test_a_fault_the_compiler_does_not_read(self):
@@ -84,9 +84,14 @@ class Verdict(unittest.TestCase):
         code, out = self.sweep(live, dead, {"edits": [live, dead]}, dict(live, replace="return gone(7);"),
                                {"file": "src/panel.cpp", "find": "x", "replace": "y"})
         self.assertEqual(code, 1)
-        self.assertIn("5 planted fault(s) in C and C++: 1 compile, 1 refused, 0 stale, 0 unproven, 3 not checked", out)
-        for line in ("NOT CHECKED c@1: it changes nothing", "NOT CHECKED c@2: edit 1 changes nothing", "REFUSED c@3", "NOT CHECKED c@4: C++"):
+        self.assertIn("5 planted fault(s) in C and C++: 1 compile, 1 refused, 0 stale, 0 unproven, 2 unread, 1 not checked", out)
+        for line in ("UNREAD c@1: it changes nothing", "UNREAD c@2: edit 1 changes nothing", "REFUSED c@3", "NOT CHECKED c@4: C++"):
             self.assertIn(line, out)
+        self.assertEqual(self.sweep(live, dead)[0], 1)                                      # nobody declared it: a failure
+        code, out = self.sweep(live, dict(dead, unread="only elsewhere"))
+        self.assertEqual(code, 0)
+        self.assertRegex(out, "NOT CHECKED c@1: .*: only elsewhere")
+        self.assertEqual(self.sweep(dict(live, replace="return gone(7);", unread="x"))[0], 1)   # the field hides no refusal
 
     @unittest.skipUnless(CC, "no gcc or clang")
     def test_nothing_proved_is_a_failure(self):

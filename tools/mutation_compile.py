@@ -12,13 +12,14 @@ never uses the macro proves nothing. Nothing is built and no check runs. A call 
 checks. A change to the CODE breaks a fault as easily as one to the fault, so the CI runs the whole sweep on every pull
 request (.github/workflows/ci.yml, a job of its own). Prints
 
-    mutation-compile: <n> planted fault(s) in C and C++: <c> compile, <r> refused, <s> stale, <b> unproven, <u> not checked
-    mutation-compile: OK              (or one REFUSED / STALE / UNPROVEN line a fault, and "mutation-compile: FAIL")
+    mutation-compile: <n> planted fault(s) in C and C++: <c> compile, <r> refused, <s> stale, <b> unproven, <e> unread, <u> not checked
+    mutation-compile: OK              (or one REFUSED / STALE / UNPROVEN / UNREAD line a fault, and "mutation-compile: FAIL")
 
 "Unproven" is a fault in a file that does not compile here unedited, or that no source includes: nothing was learned about
-it, so the run fails. "Not checked" is a fault this tool cannot judge: in code another system builds (its "os"), in C++,
-or with an edit no source read here contains (under an #if none of the definitions turns on, in a macro nobody uses). It
-is named, never counted among those that compile, and is no failure. A NAME that is no check, and a run that compiled no fault at all, fail too.
+it, so the run fails. So does an "unread" one, with an edit no source read here contains (under an #if none of the
+definitions turns on, in a macro nobody uses), unless the mutation says why in a field of its own, "unread". "Not checked"
+is a fault this tool cannot judge: in code another system builds (its "os"), in C++, or unread and declared so. It is
+named, never counted among those that compile, and is no failure. A NAME that is no check, and a run that compiled no fault at all, fail too.
 """
 import json
 import os
@@ -95,12 +96,12 @@ def judge(cc, flags, tree, units, base, originals, resolved):
         for k, e in enumerate(resolved if len(resolved) > 1 else []):
             regress._apply_mutation([e])
             if all(text == base[at] for at, text in read().items()):
-                return 'unchecked', 'edit %d changes nothing the compiler reads here' % k
+                return 'unread', 'edit %d changes nothing the compiler reads here' % k
             restore()
         regress._apply_mutation(resolved)
         hit = [at for at, text in read().items() if text != base[at]]
         if not hit:
-            return 'unchecked', 'it changes nothing the compiler reads here'
+            return 'unread', 'it changes nothing the compiler reads here'
         err = next((e for e in (syntax(cc, flags, tree, u, variants(tree, u)[i]) for u, i in hit) if e), '')
         return ('refused', err) if err else ('compile', '')
     finally:
@@ -166,15 +167,18 @@ def main():
                     if stale:
                         return name, k, 'stale', stale
                     us = sorted({u for f in files for u in units[f] if u not in broken})
-                    return (name, k) + judge(cc, flags, lab, us, base, originals, resolved)
+                    what, text = judge(cc, flags, lab, us, base, originals, resolved)
+                    if what == 'unread' and m.get('unread'):
+                        what, text = 'unchecked', text + ': ' + m['unread']
+                    return name, k, what, text
                 finally:
                     labs.put(lab)
             res = list(ex.map(one, todo))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    n = {w: sum(1 for r in res if r[2] == w) for w in ('compile', 'refused', 'stale', 'unproven', 'unchecked')}
-    print('mutation-compile: %d planted fault(s) in C and C++: %d compile, %d refused, %d stale, %d unproven, %d not checked'
-          % (len(res), n['compile'], n['refused'], n['stale'], n['unproven'], n['unchecked']))
+    n = {w: sum(1 for r in res if r[2] == w) for w in ('compile', 'refused', 'stale', 'unproven', 'unread', 'unchecked')}
+    print('mutation-compile: %d planted fault(s) in C and C++: %d compile, %d refused, %d stale, %d unproven, %d unread, %d not checked'
+          % (len(res), n['compile'], n['refused'], n['stale'], n['unproven'], n['unread'], n['unchecked']))
     for name, k, what, text in res:
         if what != 'compile':
             print('mutation-compile: %s %s@%d: %s' % ('NOT CHECKED' if what == 'unchecked' else what.upper(), name, k, text))
@@ -183,7 +187,7 @@ def main():
         print('mutation-compile: no check is named ' + a)
     if not n['compile']:
         print('mutation-compile: no fault was compiled')
-    bad = unknown or n['refused'] + n['stale'] + n['unproven'] or not n['compile']
+    bad = unknown or n['refused'] + n['stale'] + n['unproven'] + n['unread'] or not n['compile']
     print('mutation-compile: ' + ('FAIL' if bad else 'OK'))
     return 1 if bad else 0
 

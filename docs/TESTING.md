@@ -2633,9 +2633,10 @@ the first sweep found 22 of 3,503, most of them broken by a change to the code (
 that moved to another file), not to the check. The tool applies each one that edits a `.c` or a `.h` and only compiles the
 file it edits (for a header, every source that includes it), with the oracle's definitions too where the file has any,
 and only counts a source in which the fault changes what the preprocessor hands the compiler. A file that does not compile unedited leaves its
-faults UNPROVEN, and the run fails; so do a NAME that is no check and a run that compiled nothing. A fault with another
-system's `"os"`, one in C++, and one with an edit no source reads (under an `#if` nothing turns on, in a macro nobody
-uses) are NOT CHECKED: named, never counted as good, no failure. It needs gcc or
+faults UNPROVEN, and the run fails; so do a NAME that is no check and a run that compiled nothing. One with
+an edit no source reads (under an `#if` nothing turns on, in a macro nobody uses) is UNREAD and fails too, unless the
+mutation's `"unread"` field says why. A fault with another system's `"os"`, one in C++ and a declared unread one are NOT
+CHECKED: named, never counted as good, no failure. It needs gcc or
 clang: without either the check SKIPs (`needs_tool`). The CI runs the whole sweep on Linux in a job of its own on every
 pull request, whatever it changed; the check declares the ROM, which it does not read, so that the CI's build jobs leave
 it to that one. Red: write the fault again so that it still does what its `why` says. If it then compiles and SURVIVES,
