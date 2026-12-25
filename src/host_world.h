@@ -102,6 +102,7 @@ typedef struct OwFrameAsk {
 } OwFrameAsk;
 extern CtFrameWorld g_owFrame;
 void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, const OwFrameAsk* ask);
+long owLandCompare(const CtFrameWorld* fr);
 void owLeadPoseFrame(World* w);
 extern int g_owZpHave;
 extern int g_owExitPosted;

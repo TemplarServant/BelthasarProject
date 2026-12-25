@@ -379,6 +379,7 @@ field_modes.c, battle_draw.c, host_world.c, world_pic.c and the rest of the host
 | `CT_OWBOAT_SHOT` | <out.raw> — headless: enter the overworld next to the coastal boat, run ambient VM, write the composed view, exit | src/field.c — Belthasar.exe |
 | `CT_OWDBG` | log the overworld idle-fidget counters per frame during CT_OWIDLE_SHOT | src/field.c — Belthasar.exe |
 | `CT_OWIDLE_SHOT` | <base> — worldtest overworld idle-fidget captures at fixed ticks (200..276), written as <base>.tN.raw | src/field.c — Belthasar.exe (at field.c:1698,1852) |
+| `CT_OWLANDCMP` | `1` — on every lit frame of the walkable world, the cells the 224 lines show as the ROM streams them against the whole world's; one line at the exit | src/field_worldloop.c — Belthasar.exe |
 | `CT_OWEDGE_TEST` | `1` — headless: the camera walked over the map's edges in every world, each frame's 256 view against the widescreen's middle and the taller picture's bands, exit | src/field_setup.c — Belthasar.exe |
 | `CT_OWRIDE_FRAMES` | frames for CT_OWRIDE_TEST (default 1200) | src/field.c — Belthasar.exe |
 | `CT_OWRIDE_FULL` | with CT_OWRIDE_TEST, copy the WHOLE oracle wram (not just object blocks $0B30-$1B30) | src/field.c — Belthasar.exe |

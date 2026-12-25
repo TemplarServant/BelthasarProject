@@ -108,6 +108,25 @@
 // to the next frame after it, as the branch's own `continue` did.
 // The overworld map stash (moved out of main() with the branch that uses it).
 static uint8_t owMapStash[0xF0 + 0x1000];
+// CT_OWLANDCMP=1: on every lit frame of the walkable world, the cells the 224 lines show as the ROM streams them against
+// the whole world's (host_world.c owLandCompare); one line at the exit.
+static struct { long lit, differ, cells; int edges, worlds, h, v, had; } owlc;
+static void owLandCmpEnd(void) {
+  int n = 0; for (int i = 0; i < 8; i++) n += owlc.worlds >> i & 1;
+  printf("owland: %ld frames of %d world(s), %d edges crossed, %ld differ (%ld cells)\n", owlc.lit, n, owlc.edges, owlc.differ, owlc.cells);
+}
+static void owLandCmpFrame(const FieldMain* fm, const CtFrameWorld* fr) {
+  static int on = -1;
+  if (on < 0) { const char* e = getenv("CT_OWLANDCMP"); on = e && *e; if (on) atexit(owLandCmpEnd); }
+  if (!on) return;
+  if (fr->kind != CT_WORLD_LAND || fr->level <= 0) { owlc.had = 0; return; }
+  const int h = fr->map.bg1h, v = fr->map.bg1v; const long bad = owLandCompare(fr);
+  owlc.lit++; owlc.worlds |= 1 << (fm->wd.world & 7); owlc.cells += bad;
+  // (an edge: the camera's step is small round the world and large on its numbers)
+  if (owlc.had) owlc.edges += (abs(h - owlc.h) > 0x5E0) + (abs(v - owlc.v) > 0x3E0);
+  owlc.h = h; owlc.v = v; owlc.had = 1;
+  if (bad && owlc.differ++ < 8) printf("owland: f%d world %d camera %d,%d: %ld cells differ\n", fm->frameNo, fm->wd.world, h, v, bad);
+}
 void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // The oracle runs here too, first, as on the field: its input comes from the same fieldLockInputBits and the
   // same parsed drive, so both machines get the same buttons on the same frame. Nothing here needs a scene: the
@@ -203,6 +222,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
            : fm->owGaugePh == 2 || fm->owGaugePh == 5 || fm->owMapPh == 2 || fm->owMapPh == 5 ? CT_WORLD_OFF : CT_WORLD_LAND;
   owFrameFill(&g_owFrame, &fm->wd, &g_frameWin, &ask);   // the overworld's frame (frame.h CtFrameWorld): after the pass, once
   const CtFrameWorld* fr = &g_owFrame;
+  owLandCmpFrame(fm, fr);
   owWipeRowsFill(&g_frameWin, fr);
   owCurtainFill(&g_frameWin, fm->wd.wram, &fr->lines);
   owLeadPoseFrame(&fm->wd);

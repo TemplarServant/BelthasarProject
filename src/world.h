@@ -63,7 +63,6 @@ void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram);
 // +0x40 a column, +0x80 a row, reset each NMI) that is DMA'd in whole 64/128-byte slots (queue $0060+),
 // so the slot bytes not written this frame carry the ring's old contents into VRAM; the port keeps that.
 // Cursors: $E3/$E5 per-BG 8 px column (wrap 192), $E7/$E9 8 px row (wrap 128).
-#define CT_WORLD_VIEW_W 128
 typedef struct CtWorldStream {
   uint16_t tilemap[2][0x800];  // BG1/BG2 64x32 word maps (screen 0 at +0x000, screen 1 at +0x400)
   uint16_t e3[2], e7[2];       // per-BG streaming cursors
@@ -73,20 +72,10 @@ typedef struct CtWorldStream {
   // of frame k+1. Kept as a one-frame pending queue.
   struct { uint8_t bg, isRow; uint16_t addr; int stage; } pend[8];
   int nPend;
-  // The widescreen mod's picture-only maps (CtWorldTilemapView): CT_WORLD_VIEW_W x 32 words a BG, row-major,
-  // wrapping at CT_WORLD_VIEW_W columns; a 21:9 picture with fine scroll needs more than 64 columns.
-  // NULL: use `tilemap`, the streamed layout.
-  uint16_t (*view)[CT_WORLD_VIEW_W * 32];
-  // The scene-adjustments mod's sides past a map's edge: where the BG2 block grid is empty (block 0), the view
-  // takes both BGs' blocks from these 96 x 64 grids (1999 A.D.'s map shows 1000 A.D.'s geography past its
-  // edge, drawn with its own blocks). NULL: none.
-  const uint8_t* ext[2];
 } CtWorldStream;
-// The map's tile (BG1 bg = 0, BG2 1) at layer pixel (wx, wy): the streamed 64x32 layout or the picture's wider one.
+// The map's tile (BG1 bg = 0, BG2 1) at layer pixel (wx, wy), from the streamed 64x32 layout.
 static inline uint16_t CtWorldStreamChip(const CtWorldStream* st, int bg, int wx, int wy) {
-  int row = (wy >> 3) & 0x1F;
-  if (st->view) return st->view[bg][row * CT_WORLD_VIEW_W + ((wx >> 3) & (CT_WORLD_VIEW_W - 1))];
-  int col = (wx >> 3) & 0x3F;
+  int row = (wy >> 3) & 0x1F, col = (wx >> 3) & 0x3F;
   return st->tilemap[bg][(col & 0x1F) + ((col & 0x20) << 5) + row * 0x20];
 }
 
@@ -96,11 +85,12 @@ void CtWorldStreamSeed(CtWorldStream* st, const uint8_t* ram, const uint16_t* vr
 // Build both 64x32 tilemaps around the camera (the C2 loader's full expansion) and align the cursors, for
 // when no live VRAM exists (ct_assets.dat mode). Each slot gets the world column/row nearest the camera.
 void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c);
-// The same maps as a picture-only build (RAM untouched, no cursors) in the widescreen's wider layout
-// (st->view, CT_WORLD_VIEW_W columns round the camera).
-void CtWorldTilemapView(CtWorldStream* st, const uint8_t* ram, const CtWorldCam* c);
-// ...into the caller's two maps (the display's taller picture, X13 R6: another camera's build beside the view's).
-void CtWorldTilemapViewInto(CtWorldStream* st, const uint8_t* ram, const CtWorldCam* c, uint16_t (*view)[CT_WORLD_VIEW_W * 32]);
+// The whole world as cells (BG1, BG2), row by row: 96 x 64 blocks of 2 x 2, straight from the block grids. `ext` (the
+// scene-adjustments mod's sides past a map's edge; NULL: none): where the BG2 grid is empty (block 0) both BGs' blocks come
+// from these 96 x 64 grids (1999 A.D.'s map shows 1000 A.D.'s geography past its edge, drawn with its own blocks).
+#define CT_WORLD_COLS 192
+#define CT_WORLD_ROWS 128
+void CtWorldLandCells(const uint8_t* ram, const uint8_t* const ext[2], uint16_t (*cell)[CT_WORLD_COLS * CT_WORLD_ROWS]);
 
 // Location entry. 7-byte records at $7E:7E00 (count $1B38, from desc[0x15]): [0] cell col | 0x80 (active),
 // [1] cell row, [2] name id, [3]/[4] dest word (& 0x1FF location, >> 9 facing/flags -> $0104), [5]/[6] dest

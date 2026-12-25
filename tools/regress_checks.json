@@ -74115,9 +74115,9 @@
         },
         {
           "file": "src/host_world.c",
-          "find": "  CtWorldCam c2 = *owPicCam(w); c2.bg1v = (uint16_t)(c2.bg1v + shift); c2.bg2v = (uint16_t)(c2.bg2v + shift);",
-          "replace": "  CtWorldCam c2 = *owPicCam(w);   /* MUT */",
-          "why": "the world's extra lines read the map's rows from a tilemap built round the moved camera (R6): the view's own build stops 16 lines above the view, so the top band's rows would be another part of the map"
+          "find": ".X0 = X0, .y0 = -top, .band = 1 };",
+          "replace": ".X0 = X0, .y0 = 0, .band = 1 };   /* MUT */",
+          "why": "the lines above the view show the map's rows above it (R6), not the view's own again"
         },
         {
           "file": "src/host_world.c",
@@ -78080,6 +78080,95 @@
       ]
     },
     {
+      "name": "ow-epoch-over-the-map-edges-vs-oracle",
+      "argv": [
+        "python",
+        "tools/epoch_board_cmp.py",
+        "--edges"
+      ],
+      "env": {},
+      "expect": [
+        "epoch-edges: 766 frames, 1 side and 1 bottom edge(s) crossed (cartridge f3334, f3766), 0 differ in the scrolls or the place",
+        "epoch-edges: port says owland: 2285 frames of 1 world(s), 2 edges crossed, 0 differ (0 cells)",
+        "epoch-edges: 62 pictures of 62, 0 differ, 0 px"
+      ],
+      "pin": [
+        "^epoch-edges: "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/downloaded/ctjackie/states/ch24.state",
+        "saves/downloaded/ctjackie/srm/ch24.srm",
+        "tools/epoch_board_cmp.py"
+      ],
+      "note_pass": "the Epoch flies over the map's side and bottom edges with the cartridge: the scrolls, its place and the picture",
+      "notes": "The overworld is a torus (C2/0568 wraps the camera at $600 across, C2/066C at $400 down). ch24 driven to the free flight on 1F6 as in ow-epoch-flight-vs-oracle, then Right 300 frames and Down 400, 2 px a frame. Compared under the rule: $20-$2B and $0290/$0292 on every frame, and every pixel of 62 pictures, each frame from 8 before to 8 after either crossing and every eighth one while an edge stands in the picture. The port's own line (CT_OWLANDCMP) says the cells the ROM streams are the whole world's (CtFrameWorldLand) on every lit frame of the run.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "  if (dir > 0) { v++; if (v >= limit) v = 0; }",
+          "replace": "  if (dir > 0) { v++; if (v >= limit) v = 8; }   /* MUT */",
+          "why": "C2/0610: the camera starts again at 0 past the edge"
+        },
+        {
+          "file": "src/world.c",
+          "find": "if (gridRow >= 0x1800) gridRow = 0; }\n    owStageWrite(",
+          "replace": "if (gridRow >= 0x1800) gridRow = 0x17A0; }\n    owStageWrite(",
+          "why": "a streamed column goes on at the map's top row past the bottom edge"
+        },
+        {
+          "file": "src/world.c",
+          "find": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4);",
+          "replace": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 2);",
+          "why": "a block's lower left word is its third"
+        }
+      ]
+    },
+    {
+      "name": "ow-whole-world-is-the-streamed-map-in-the-demo",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "433"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_NOAUDIO": "1",
+        "CT_OWLANDCMP": "1",
+        "CT_SHOTS": "build/_owland",
+        "CT_SHOTS_AT": "14000",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "expect": [
+        "owland: 1543 frames of 5 world(s), 1 edges crossed, 0 differ (0 cells)"
+      ],
+      "pin": [
+        "^owland: "
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "note_pass": "on every lit overworld frame of the demo the cells the ROM streams are the whole world's",
+      "notes": "The frame's map is the whole world and a camera (frame.h CtFrameWorldLand); the picture without the mods is still drawn from the 64 x 32 cells the ROM streams. CT_OWLANDCMP sets the two side by side, the cells the 224 lines show, frame by frame over the demo: five worlds, one edge (world 3's top, f9929).",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4);",
+          "replace": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 2);",
+          "why": "a block's lower left word is its third"
+        }
+      ]
+    },
+    {
       "name": "ow-map-edges-wrap-the-same-in-every-view",
       "argv": [
         "build/Belthasar.exe",
@@ -78096,7 +78185,8 @@
         "ct_assets.dat"
       ],
       "expect": [
-        "owedge: 3600 frames, 40 edges crossed, 0 frames differ (0 lines), pictures 73656F66"
+        "owedge: 3600 frames, 40 edges crossed, 0 frames differ (0 lines, 0 cells), pictures 73656F66",
+        "owedge: 720 frames again under a wave, 0 lines differ"
       ],
       "pin": [
         "^owedge: "
@@ -78104,19 +78194,37 @@
       "tier": "quick",
       "timeout_s": 120,
       "note_pass": "over the four edges and a corner of all eight worlds, the 256 view, the widescreen's middle and the taller picture's bands show the same map",
-      "notes": "The overworld is a torus: C2/0568 wraps the camera at $600 across and C2/066C at $400 down (world.c stepWrap). No recorded route is known to cross an edge, so this walks the camera over each one in every world, two pixels a frame, with the map streamed as in play. The 256 view is drawn from the streamed cells; the wide view and the bands from cells built straight from the block grid, a second road to the same picture. `differ` compares the two. The pictures' hash is the port's own, measured on b3fd7d8 before the overworld's frame became one struct (CtFrameWorld): it says the move changed no pixel, not that the cartridge shows it.",
+      "notes": "The overworld is a torus: C2/0568 wraps the camera at $600 across and C2/066C at $400 down (world.c stepWrap). The demo crosses one (world 3's top, f9929); this walks the camera over each one in every world, two pixels a frame, with the map streamed as in play. The 256 view is drawn from the streamed cells; the wide view and the bands from the whole world as one map (CtFrameWorldLand), a second road to the same picture. `differ` compares the two pictures, and `cells` the cells the 224 lines show. The second line is every fifth frame again under a wave on both layers, its words cut to the PPU's ten bits as an HDMA table's are, compared 8 pixels in from the view's edges: the ROM streams no cell past the 256 x 224. The pictures' hash is the port's own, measured on b3fd7d8 before the overworld's frame became one struct (CtFrameWorld): it says the move changed no pixel, not that the cartridge shows it.",
       "mutations": [
         {
-          "file": "src/world.c",
-          "find": "int wcol = ((baseC + i) % 192 + 192) % 192, tc = (baseC + i) & (CT_WORLD_VIEW_W - 1);",
-          "replace": "int wcol = baseC + i < 0 ? 0 : baseC + i > 191 ? 191 : baseC + i, tc = (baseC + i) & (CT_WORLD_VIEW_W - 1);",
+          "file": "src/world_pic.c",
+          "find": "if ((unsigned)c >= CT_LAND_COLS) c = (c % CT_LAND_COLS + CT_LAND_COLS) % CT_LAND_COLS;",
+          "replace": "if ((unsigned)c >= CT_LAND_COLS) c = c < 0 ? 0 : CT_LAND_COLS - 1;",
           "why": "the wide view's columns stop at the map's edge"
         },
         {
-          "file": "src/world.c",
-          "find": "int wrow = ((baseR + j) % 128 + 128) % 128, tr = (baseR + j) & 0x1F;",
-          "replace": "int wrow = baseR + j < 0 ? 0 : baseR + j > 127 ? 127 : baseR + j, tr = (baseR + j) & 0x1F;",
+          "file": "src/world_pic.c",
+          "find": "if ((unsigned)r >= CT_LAND_ROWS) r = (r % CT_LAND_ROWS + CT_LAND_ROWS) % CT_LAND_ROWS;",
+          "replace": "if ((unsigned)r >= CT_LAND_ROWS) r = r < 0 ? 0 : CT_LAND_ROWS - 1;",
           "why": "its rows stop at the map's edge"
+        },
+        {
+          "file": "src/world_pic.c",
+          "find": "vw->land->camX[bg] + ((h - vw->land->camX[bg] + 256) & 511) - 256 : h;",
+          "replace": "h : h;",
+          "why": "a line's own scroll counts the PPU's ten bits, not the world's pixels: across"
+        },
+        {
+          "file": "src/world_pic.c",
+          "find": "vw->land->camY[bg] + ((v - vw->land->camY[bg] + 128) & 255) - 128 : v;",
+          "replace": "v : v;",
+          "why": "...and down"
+        },
+        {
+          "file": "src/world.c",
+          "find": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4);",
+          "replace": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 2);",
+          "why": "a block's lower left word is its third"
         },
         {
           "file": "src/world.c",

@@ -93,7 +93,7 @@ What the sides show where the room ends, in order:
      the pan; with the scene adjustments on (below) the sky is drawn 5 lines higher.
 3. Otherwise **black**, as the room's own end.
 
-Past a world map's own patch see the scene adjustments (1999 A.D.). The world map's sides are composed from a picture-only map of 128 columns round the camera (`CtWorldTilemapView`):
+Past a world map's own patch see the scene adjustments (1999 A.D.). The world map's sides are composed from the whole world's cells (`CtFrameWorldLand`, frame.h):
 the streamed 64-column ring (512 px) is narrower than a 21:9 picture, whose left edge showed the far side of the ring.
 
 The Steam release has no margins for the world maps (they are the SNES's own size) nor for the special sequences but
@@ -168,8 +168,8 @@ art direction for the wide picture, scene by scene, where what the sides show by
   era's geography -- 600 A.D.'s by default (world 1's block grids from ct_assets.dat; the owner, 2026-10-26: it was
   1000 A.D.'s), or the era the map editor's Fill menu picks -- drawn with 1999's own blocks, tiles and colours (most of
   the terrain's blocks are the same in every era; a block only the fill era has draws as 1999's block of that number);
-  where the patch was redrawn the coast does not join yet (the owner adjusts it later). `CtWorldStream.ext`,
-  `CtWorldTilemapView`.
+  where the patch was redrawn the coast does not join yet (the owner adjusts it later). `CtWorldLandCells`'s
+  `ext`.
   **The map editor** paints those cells: `python tools/map_editor.py` (RPG Maker style: a block palette, the map with
   zoom and scrolling, BG2 ground / BG1 overlay, pencil, rectangle, fill, erase -- nothing on BG1, the open sea on BG2 --, restore -- back to the fill era's block --, pick, the Fill menu (the era past the patch),
   undo, the patch's border; the ROM's patch is locked). It draws from the player's ct_assets.dat and saves block

@@ -182,8 +182,8 @@ void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
   }
 }
 // The world's extra lines (a mod, R6): the map's rows above and below the view, composed by the world's own pass with
-// the picture moved by the band's lines (frame.h CtFrameWorldView.y0: the map's rows from a tilemap built round the moved
-// camera, each per-line table at its nearest view line, the objects from their uncut pieces), with the frame's
+// the picture moved by the band's lines (frame.h CtFrameWorldView.y0: the map's rows from the whole world, each
+// per-line table at its nearest view line, the objects from their uncut pieces), with the frame's
 // brightness and its nearest line's curtain. The world wraps: the view stands in the picture's middle. Not under the
 // mode-7 pictures (the time gauge, the world map) nor the menu's shell: black there.
 int fieldTallWorldOn(const FieldMain* fm) {
