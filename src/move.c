@@ -2168,6 +2168,24 @@ void CtVmChangeLocVars(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
   r[FR_INIDISP_SHADOW] = 0x0F;                                                  // 3BFA-3BFC
 }
 
+// The scratch of the colour ops: 0x2E and 0x88 (an effect on some colours, or a run of colours in the script), 0xF1 (the
+// fixed colour) and 0xFE (the four-cornered window).
+enum {
+  TMP_COLOR_EFFECT      = 0x01D9,   // the first operand: the effect in the high nibble, its own number in the low one (C0/4A56, 4A81; C0/489C, 4931)
+  TMP_COLOR_RANGE       = 0x01D9,   // op 0x88's second operand: the record's byte 2 in the low nibble, the first colour in the high one (C0/494B, 4962; C0/49A1, 49C4)
+  TMP_COLOR_NIBBLES     = 0x01DD,   // two nibbles, each doubled into a byte of the record (C0/4AA7, 4ABC; C0/49A8, 49D0)
+  TMP_COLOR_NIBBLE      = 0x01D9,   // the nibble's other half while it is doubled (C0/4AC4, 4AD7; C0/49D8, 49EB)
+  TMP_COLOR_PALETTE     = 0x01DB,   // op 0x88: the first colour of the object's palette (C0/4941, 4997, 4A03)
+  TMP_COLOR_DEST        = 0x01DD,   // word: 2 * the colour the run goes to (C0/4AF2, 4B13; C0/4A11, 4A35)
+  TMP_COLOR_SOURCE      = 0x01DB,   // word: the run's address in bank $7F, read again for the second copy (C0/4B0A, 4B1A; C0/4A2C, 4A3C)
+  TMP_RUN_LAST_BYTE     = 0x01C1,   // word: a run in the script to copy, its length less one as MVN takes it (C0/4B01, 4B0D; C0/4A23, 4A2F; op 0x4E: C0/6865, 686F)
+  TMP_COLDATA_PLANES    = 0x01D9,   // op 0xF1: the colour planes the fixed colour is for, its bits 5-7 (C0/3D14, 3D1A; 3D33)
+  TMP_QUAD_FRAMES       = 0x01F4,   // op 0xFE: how many frames the window moves for, the divisor (C0/3F2C, 3F64)
+  TMP_QUAD_START        = 0x01F0,   // word: the channel's start << 8 (C0/3F35, 3F45, 3F55)
+  TMP_QUAD_CHAN_OFFSET  = 0x01F6,   // word: 2 * the channel (C0/3F37, 3F91, 3F9F)
+  TMP_QUAD_CHANS_LEFT   = 0x01EE,   // the channels still to fill, from 8 (C0/3F3D, 3FA3)
+};
+
 // Op 0x2E, ROM C0/4A4E: one op, three jobs selected by the high nibble of operand 1: $40/$50 claim a colour-effect
 // record (a $0520 slot through C0/4B2C, for the fades FD/E82C / FD/E5A4), $80 copies an inline palette blob twice,
 // anything else is a two-byte no-op; the three arms have different lengths. Shared with the live VM (ct_vm.c
@@ -2175,7 +2193,7 @@ void CtVmChangeLocVars(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
 void CtVmColorSlotOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
   r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);      // 4A4E STY $C7 (16-bit)
   int o1 = script[(ip + 1) & 0xFFFF];                    // 4A52
-  r[0x01D9] = (uint8_t)o1;                                      // 4A56 STA $D9
+  r[TMP_COLOR_EFFECT] = (uint8_t)o1;                            // 4A56 STA $D9
   int hi = o1 & 0xF0;                                           // 4A58
   if (hi == 0x40 || hi == 0x50) {                               // 4A5A / 4A61 -- both to 4A72
     int y = ctVmOp88Alloc(r);                                   // 4A72 JSR C0/4B2C
@@ -2186,14 +2204,14 @@ void CtVmColorSlotOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
     r[BR_OBJSLOT_REC + 1 + y] = script[(ip + 2) & 0xFFFF];           // 4A97
     r[BR_OBJSLOT_REC + 2 + y] = script[(ip + 3) & 0xFFFF];           // 4A9F
     int dd = script[(ip + 4) & 0xFFFF];                  // 4AA3
-    r[0x01DD] = (uint8_t)dd;                                    // 4AA7 STA $DD -- 8-bit here
+    r[TMP_COLOR_NIBBLES] = (uint8_t)dd;                         // 4AA7 STA $DD -- 8-bit here
     r[BR_OBJSLOT_REC + 5 + y] = script[(ip + 5) & 0xFFFF];           // 4AAE
     r[BR_OBJSLOT_REC + 4 + y] = 0x00;                                       // 4AB3
     r[BR_OBJSLOT_REC + 3 + y] = 0x08;                                       // 4AB8
     // The last two fields each replicate one nibble into both halves of the byte.
-    r[0x01D9] = (uint8_t)((dd & 0xF0) >> 4);                    // 4AC0 x4 LSR / 4AC4 STA $D9
+    r[TMP_COLOR_NIBBLE] = (uint8_t)((dd & 0xF0) >> 4);          // 4AC0 x4 LSR / 4AC4 STA $D9
     r[BR_OBJSLOT_REC + 7 + y] = (uint8_t)((dd & 0xF0) | ((dd & 0xF0) >> 4));    // 4ACC
-    r[0x01D9] = (uint8_t)((dd & 0x0F) << 4);                    // 4AD3 x4 ASL / 4AD7 STA $D9
+    r[TMP_COLOR_NIBBLE] = (uint8_t)((dd & 0x0F) << 4);          // 4AD3 x4 ASL / 4AD7 STA $D9
     r[BR_OBJSLOT_REC + 8 + y] = (uint8_t)((dd & 0x0F) | ((dd & 0x0F) << 4));    // 4ADF
     out->ip = (ip + 6) & 0xFFFF; out->carry = 1; out->ok = 1; return;     // 4AE2 SEC
   }
@@ -2204,14 +2222,14 @@ void CtVmColorSlotOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
   // IP advance depends on the script.
   int o2 = script[(ip + 2) & 0xFFFF];                    // 4AE8
   int ddw = (o2 * 2) & 0xFFFF;                                  // 4AF1 ASL A (16-bit)
-  r[0x01DD] = (uint8_t)ddw; r[0x01DE] = (uint8_t)(ddw >> 8);    // 4AF2 STA $DD -- 16-bit,
+  PUT16(r, TMP_COLOR_DEST, ddw);                                // 4AF2 STA $DD -- 16-bit,
                                                                 // unlike the same store above
   // REP #20 from 4AEC is still in force, so 4AFA reads two bytes.
   int word = script[(ip + 3) & 0xFFFF] | (script[(ip + 4) & 0xFFFF] << 8);
   int cnt = (word - 3) & 0xFFFF;                                // 4AFE x3 DEC A
-  r[0x01C1] = (uint8_t)cnt; r[0x01C2] = (uint8_t)(cnt >> 8);    // 4B01 STA $C1 (16-bit)
+  PUT16(r, TMP_RUN_LAST_BYTE, cnt);                           // 4B01 STA $C1 (16-bit)
   int src = (ip + 5 + 0x2001) & 0xFFFF;                         // 4B05/4B06 TXA / ADC #2001
-  r[0x01DB] = (uint8_t)src; r[0x01DC] = (uint8_t)(src >> 8);    // 4B0A STA $DB (16-bit)
+  PUT16(r, TMP_COLOR_SOURCE, src);                              // 4B0A STA $DB (16-bit)
   // `54 7E 7F` MVN: destination bank first, so it reads bank $7F (the script) and writes $7E. It moves A+1 bytes,
   // A being the length less three. The second move re-reads the same source from $DB and lands $200 lower.
   for (int pass = 0; pass < 2; pass++) {
@@ -2229,7 +2247,7 @@ void CtVmColorSlotOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
 void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* script, int ip, int idx, CtHRet* out) {
   r[FV_SCRIPT_IP_SPILL] = (uint8_t)ip; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(ip >> 8);      // 4892 STY $C7 (16-bit)
   int sel = script[(ip + 1) & 0xFFFF];                   // 4896
-  if (sel != 0) r[0x01D9] = (uint8_t)sel;                       // 489C -- not on the zero arm
+  if (sel != 0) r[TMP_COLOR_EFFECT] = (uint8_t)sel;             // 489C -- not on the zero arm
   int pal = r[FV_OBJ_PALETTE + idx];
   if (sel == 0) {
     // 48C0 restore.
@@ -2261,8 +2279,8 @@ void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
     r[FV_OBJ_PAL_ROTATE_REF + idx] = (uint8_t)y; r[FV_OBJ_PAL_ROTATE_REF + 1 + idx] = (uint8_t)(y >> 8);     // 492B, 16-bit
     r[BR_OBJSLOT_REC + y] = (uint8_t)sel;                               // 4933
     int db = ((pal << 3) + 0x80) & 0xFF;                        // 493B-4941 STA $DB
-    r[0x01DB] = (uint8_t)db;
-    int o2 = script[(ip + 2) & 0xFFFF];  r[0x01D9] = (uint8_t)o2;     // 4947/494B
+    r[TMP_COLOR_PALETTE] = (uint8_t)db;
+    int o2 = script[(ip + 2) & 0xFFFF];  r[TMP_COLOR_RANGE] = (uint8_t)o2;   // 4947/494B
     r[BR_OBJSLOT_REC + 5 + y] = script[(ip + 3) & 0xFFFF];           // 4952
     r[BR_OBJSLOT_REC + 4 + y] = 0x00;                                       // 4957
     r[BR_OBJSLOT_REC + 2 + y] = (uint8_t)(o2 & 0x0F);                       // 495F
@@ -2276,18 +2294,18 @@ void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
     r[BR_OBJSLOT_REC + y] = (uint8_t)(sel & 0xF0);                      // 4982
     r[BR_OBJSLOT_REC + 6 + y] = (uint8_t)(sel & 0x0F);                      // 4989
     int db = ((pal << 3) + 0x80) & 0xFF;                        // 4991-4997
-    r[0x01DB] = (uint8_t)db;
-    int o2 = script[(ip + 2) & 0xFFFF];  r[0x01D9] = (uint8_t)o2;     // 499D/49A1
-    int o3 = script[(ip + 3) & 0xFFFF];  r[0x01DD] = (uint8_t)o3;     // 49A4/49A8
+    r[TMP_COLOR_PALETTE] = (uint8_t)db;
+    int o2 = script[(ip + 2) & 0xFFFF];  r[TMP_COLOR_RANGE] = (uint8_t)o2;   // 499D/49A1
+    int o3 = script[(ip + 3) & 0xFFFF];  r[TMP_COLOR_NIBBLES] = (uint8_t)o3;   // 49A4/49A8
     r[BR_OBJSLOT_REC + 5 + y] = script[(ip + 4) & 0xFFFF];           // 49AF
     r[BR_OBJSLOT_REC + 4 + y] = 0x00;                                       // 49B4
     r[BR_OBJSLOT_REC + 3 + y] = 0x08;                                       // 49B9
     r[BR_OBJSLOT_REC + 2 + y] = (uint8_t)(o2 & 0x0F);                       // 49C1
     r[BR_OBJSLOT_REC + 1 + y] = (uint8_t)(((o2 >> 4) + db) & 0xFF);         // 49CD
     // 49D0-49F3: each nibble of operand 3 is replicated into both halves of its own byte.
-    r[0x01D9] = (uint8_t)((o3 & 0xF0) >> 4);                    // 49D8
+    r[TMP_COLOR_NIBBLE] = (uint8_t)((o3 & 0xF0) >> 4);          // 49D8
     r[BR_OBJSLOT_REC + 7 + y] = (uint8_t)((o3 & 0xF0) | ((o3 & 0xF0) >> 4));// 49E0
-    r[0x01D9] = (uint8_t)((o3 & 0x0F) << 4);                    // 49EB
+    r[TMP_COLOR_NIBBLE] = (uint8_t)((o3 & 0x0F) << 4);          // 49EB
     r[BR_OBJSLOT_REC + 8 + y] = (uint8_t)((o3 & 0x0F) | ((o3 & 0x0F) << 4));// 49F3
     out->ip = (ip + 5) & 0xFFFF; out->carry = 1; out->ok = 1; return;     // 49F6
   }
@@ -2296,15 +2314,15 @@ void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
     // (REP #20 from 4A0B), so the count is a word at ip+2, and three DEC A make MVN move count-2 bytes. The exit
     // rebuilds the IP from X (4A46 SBC #2001): ip + count + 2.
     int db = ((pal << 3) + 0x80) & 0xFF;                        // 49FD-4A03
-    r[0x01DB] = (uint8_t)db;
+    r[TMP_COLOR_PALETTE] = (uint8_t)db;
     int dd = (((sel & 0x0F) | db) * 2) & 0xFFFF;                // 4A05-4A11 STA $DD (16-bit)
-    r[0x01DD] = (uint8_t)dd; r[0x01DE] = (uint8_t)(dd >> 8);
+    PUT16(r, TMP_COLOR_DEST, dd);
     int cnt = script[(ip + 2) & 0xFFFF] |
               (script[(ip + 3) & 0xFFFF] << 8);          // 4A1C, 16-bit
     int n = (cnt - 3) & 0xFFFF;                                 // 4A20-4A22 DEC A x3
-    r[0x01C1] = (uint8_t)n; r[0x01C2] = (uint8_t)(n >> 8);      // 4A23 STA $C1 (16-bit)
+    PUT16(r, TMP_RUN_LAST_BYTE, n);                           // 4A23 STA $C1 (16-bit)
     int sadr = (ip + 4 + 0x2001) & 0xFFFF;                      // 4A27-4A2C STA $DB (16-bit)
-    r[0x01DB] = (uint8_t)sadr; r[0x01DC] = (uint8_t)(sadr >> 8);
+    PUT16(r, TMP_COLOR_SOURCE, sadr);
     for (int k = 0; k <= n; k++)                                // 4A32 MVN $7E,$7F
       r[(dd + 0x2200 + k) & 0xFFFF] = script[(ip + 4 + k) & 0xFFFF];   // = $7F:(sadr + k)
     for (int k = 0; k <= n; k++)                                // 4A40, dest $2000, same source
@@ -2805,7 +2823,7 @@ int CtVmScreenFxOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;     // 3D77 INX / SEC -- two bytes
       }
       r[FV_COLDATA_TARGET] = (uint8_t)o1;                                      // 3D10 STA $22
-      r[0x01D9] = (uint8_t)(o1 & 0xE0);                             // 3D14 STA $D9
+      r[TMP_COLDATA_PLANES] = (uint8_t)(o1 & 0xE0);                 // 3D14 STA $D9
       r[FR_COLDATA_SHADOW] = (uint8_t)((r[FR_COLDATA_SHADOW] & 0x1F) | (o1 & 0xE0));      // 3D1C -- mode from the operand
       int o2 = script[((ip + 2) & 0xFFFF)];                    // 3D1E
       if (o2 == 0) {                                                // 3D22 BEQ ->3D44
@@ -2828,7 +2846,7 @@ int CtVmScreenFxOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
       }
       // 3D2F (fallthrough, and the BRA at 3D5D) recomputes $01D9/$0121 from $0122 = o1, so both stores rewrite the
       // values already there; kept because the ROM issues them.
-      r[0x01D9] = (uint8_t)(r[FV_COLDATA_TARGET] & 0xE0);                      // 3D33 STA $D9
+      r[TMP_COLDATA_PLANES] = (uint8_t)(r[FV_COLDATA_TARGET] & 0xE0);          // 3D33 STA $D9
       r[FR_COLDATA_SHADOW] = (uint8_t)((r[FR_COLDATA_SHADOW] & 0x1F) | (r[FV_COLDATA_TARGET] & 0xE0));   // 3D3B STA $21
       r[FR_ACK_FADE_FLAGS] = (uint8_t)(r[FR_ACK_FADE_FLAGS] | 0x18);                      // 3D3F TSB $18 -- request it
       h.ip = (ip + 3) & 0xFFFF; h.carry = 0; h.ok = 1; break;       // 3D41 INX / CLC -- yields
@@ -2838,21 +2856,21 @@ int CtVmScreenFxOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
       // Each pair gets a per-frame delta in 8.8 fixed point through the hardware divider and a seeded running value;
       // $0139 = 6 then arms the effect dispatcher C0/21E1. Single exit, ip+18, CLC.
       int D = script[((ip + 1) & 0xFFFF)];           // 3F28
-      r[0x01F4] = (uint8_t)D;                             // 3F2C STA $F4 -- 8-bit, $01F5 untouched
+      r[TMP_QUAD_FRAMES] = (uint8_t)D;                    // 3F2C STA $F4 -- 8-bit, $01F5 untouched
       r[FV_QUAD_COUNTDOWN] = (uint8_t)D;                            // 3F2E STA $7F1CE8, the live countdown
       int c7 = (ip + 2) & 0xFFFF;
       r[FV_SCRIPT_IP_SPILL] = (uint8_t)c7; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(c7 >> 8);     // 3F33 STX $C7 (16-bit)
-      r[0x01F0] = 0x00;                                   // 3F35 -- once, outside the loop, so the
+      r[TMP_QUAD_START] = 0x00;                           // 3F35 -- once, outside the loop, so the
                                                           // 16-bit word at $01F0 always reads a<<8
-      r[0x01F6] = 0x00; r[0x01F7] = 0x00;                 // 3F37 / 3F39
-      r[0x01EE] = 0x08;                                   // 3F3B -- the channel count is hardcoded
+      r[TMP_QUAD_CHAN_OFFSET] = 0x00; r[TMP_QUAD_CHAN_OFFSET + 1] = 0x00;   // 3F37 / 3F39
+      r[TMP_QUAD_CHANS_LEFT] = 0x08;                      // 3F3B -- the channel count is hardcoded
       for (int i = 0; i < 8; i++) {
         int a = script[(c7 & 0xFFFF)];               // 3F41
-        r[0x01F1] = (uint8_t)a;                           // 3F45 STA $F1
+        r[TMP_QUAD_START + 1] = (uint8_t)a;               // 3F45 STA $F1
         int b = script[((c7 + 1) & 0xFFFF)];         // 3F48
         c7 = (c7 + 2) & 0xFFFF;
         r[FV_SCRIPT_IP_SPILL] = (uint8_t)c7; r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)(c7 >> 8);   // 3F4D STX $C7
-        int f0 = r[0x01F0] | (r[0x01F1] << 8);            // 3F55 SBC $F0 reads the word = a<<8
+        int f0 = r[TMP_QUAD_START] | (r[TMP_QUAD_START + 1] << 8);   // 3F55 SBC $F0 reads the word = a<<8
         int diff = (((b << 8) & 0xFFFF) - f0) & 0xFFFF;   // 3F4F XBA / 3F50 LDA #00 / 3F54 SEC/SBC
         int q;
         if (diff == 0) {                                  // 3F57 BEQ ->3F91
@@ -2863,15 +2881,15 @@ int CtVmScreenFxOp(uint8_t* r, const uint8_t* script, int ip, CtHRet* out) {
           int mag = ((diff ^ 0xFFFF) + 1) & 0xFFFF;       // 3F5B EOR #FFFF / 3F5E INC A
           q = ((ctSnesDiv16(mag, D) ^ 0xFFFF) + 1) & 0xFFFF;       // 3F75 EOR #FFFF / 3F78 INC A
         }
-        int xi = r[0x01F6] | (r[0x01F7] << 8);            // 3F91 LDX $F6 (16-bit)
+        int xi = r[TMP_QUAD_CHAN_OFFSET] | (r[TMP_QUAD_CHAN_OFFSET + 1] << 8);   // 3F91 LDX $F6 (16-bit)
         r[FV_QUAD_CHAN_DELTA + xi]     = (uint8_t)q;                 // 3F93 STA $7F1CF9,X -- 16-bit on all
         r[FV_QUAD_CHAN_DELTA + xi + 1] = (uint8_t)(q >> 8);          //      three arms
-        int cur = r[0x01F0] | (r[0x01F1] << 8);           // 3F97 LDA $F0 (16-bit) = a<<8
+        int cur = r[TMP_QUAD_START] | (r[TMP_QUAD_START + 1] << 8);   // 3F97 LDA $F0 (16-bit) = a<<8
         r[FV_QUAD_CHAN_VALUE + xi]     = (uint8_t)cur;               // 3F99 STA $7F1CE9,X (16-bit)
         r[FV_QUAD_CHAN_VALUE + xi + 1] = (uint8_t)(cur >> 8);
         xi = (xi + 2) & 0xFFFF;
-        r[0x01F6] = (uint8_t)xi; r[0x01F7] = (uint8_t)(xi >> 8);   // 3F9F STX $F6 -- also $01F7
-        r[0x01EE] = (uint8_t)(r[0x01EE] - 1);             // 3FA3 DEC $EE
+        PUT16(r, TMP_QUAD_CHAN_OFFSET, xi);                        // 3F9F STX $F6 -- also $01F7
+        r[TMP_QUAD_CHANS_LEFT] = (uint8_t)(r[TMP_QUAD_CHANS_LEFT] - 1);   // 3FA3 DEC $EE
       }
       r[FR_WINDOW_FX_STATE] = 0x06;                                   // 3FA7/3FA9 -- arms C0/21E1's dispatcher
       h.ip = (ip + 18) & 0xFFFF; h.carry = 0; h.ok = 1; break;     // 3FAB LDX $C7 / CLC
