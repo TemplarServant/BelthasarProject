@@ -953,7 +953,7 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "    return (r8(sc->mem, 0x7E1100 + (uint32_t)off) & 0x80) ? 0 : 1;",
+          "find": "    return (ram8(sc->mem, FV_OBJ_STATE + (uint32_t)off) & 0x80) ? 0 : 1;",
           "replace": "    return 0;   // MUT: the face op keeps the visit running",
           "why": "back to the continuing tail: obj4's wait starts in the move's visit and ends three frames early (divergence at frame 38)"
         }
@@ -14048,7 +14048,7 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "          w8(m, X + 0x0F01, 0xFF);                              // A902  the \"no frame yet\" sentinel C0/CAD9 gates on",
+          "find": "          w8(m, X + FV_OBJ_FRAME, 0xFF);                        // A902  the \"no frame yet\" sentinel C0/CAD9 gates on",
           "replace": "          w8(m, X + 0x0F01, 0x00);                              /* MUT: frame 0 instead of the no-frame sentinel */",
           "why": "C0/A902 is the rising edge's `$0F01,X := FF`, the 'no frame yet' sentinel C0/CAD9's drain gates on; storing 0 makes the newly activated object look as if frame 0 were already loaded"
         }
@@ -16829,7 +16829,7 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "    if (s->addr >= 0) { uint32_t ipw = (uint32_t)(s->addr + CTW_IPOFF(sc));   // (an object its op 00 idled keeps\n      w8(sc->mem, 0x7E1180 + (uint32_t)n * 2, ipw & 0xFF);                     //   that 00 there: vmSchedOp)\n      w8(sc->mem, 0x7E1181 + (uint32_t)n * 2, (ipw >> 8) & 0xFF); }\n",
+          "find": "    if (s->addr >= 0) { uint32_t ipw = (uint32_t)(s->addr + CTW_IPOFF(sc));   // (an object its op 00 idled keeps\n      setRam8(sc->mem, FV_OBJ_IP + (uint32_t)n * 2, ipw & 0xFF);               //   that 00 there: vmSchedOp)\n      setRam8(sc->mem, FV_OBJ_IP + 1 + (uint32_t)n * 2, (ipw >> 8) & 0xFF); }\n",
           "replace": "    /* MUT: the runner's end-of-visit $1180,X writeback skipped */\n",
           "why": "C0/5ABC-5ABF `REP #20 / TXA / LDX $6D / STA $1180,X` is the runner writing the object's script pointer back to WRAM at the end of every visit. Skip it and $1180,X holds whatever the SEED left -- here 05B0, the first decision op, two boxes behind the live script at 05BD."
         }
@@ -26049,7 +26049,7 @@
         },
         {
           "file": "src/ct_vm.c",
-          "find": "    int tx = (r8(m, X + 0x1801) << 1) & 0xFF;                   // B155-B158",
+          "find": "    int tx = (r8(m, X + MR_FIELD_OBJ_X + 1) << 1) & 0xFF;       // B155-B158",
           "replace": "    int tx = ((int)sc->fx[o] / 16 * 2) & 0xFF;                 /* MUT: the host float again */",
           "why": "the sweep derives the tile from the host float instead of the $1801,X byte: the unplaced obj21 (fill $FF, float 0) is admitted, claims slot 2 at the load, and the demo's sparkles fall back to attribute 0"
         }
@@ -46674,7 +46674,7 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "    s->dc = r8(sc->mem, 0x7E1001u + (uint32_t)n * 2);",
+          "find": "    s->dc = ram8(sc->mem, FV_OBJ_SCHED_COUNTDOWN + (uint32_t)n * 2);",
           "replace": "    ctSetDc(sc, n, sc->actors[n].moveAnim > 0 ? sc->actors[n].moveAnim : 1);   /* MUT: the period, as the port used to */",
           "why": "the load writes each object's period into $1001: the fill row reads 04 04 and 16E's first build visits only the objects whose period is 1"
         },
@@ -53583,7 +53583,7 @@
         },
         {
           "file": "src/ct_vm.c",
-          "find": "          if (yf > 0xFF) w8(sc->mem, 0x7E1981 + X2, r8(sc->mem, 0x7E1981 + X2) + 1);   // AAE6 BCC / AAE8 INC $1981,X",
+          "find": "          if (yf > 0xFF) setRam8(sc->mem, FV_OBJ_VEL_Y + 1 + X2, ram8(sc->mem, FV_OBJ_VEL_Y + 1 + X2) + 1);   // AAE6 BCC / AAE8 INC $1981,X",
           "replace": "          /* MUT: the gravity's carry lost */",
           "why": "the jump's arc loses $1981's carry: the imps land elsewhere"
         }
@@ -61566,7 +61566,7 @@
         },
         {
           "file": "src/ct_vm.c",
-          "find": "    w8(sc->mem, 0x7E1180 + (uint32_t)target * 2, ipw & 0xFF);",
+          "find": "    setRam8(sc->mem, FV_OBJ_IP + (uint32_t)target * 2, ipw & 0xFF);",
           "replace": "    (void)ipw;   /* MUT: the low byte left to the callee's own visit */",
           "why": "op 02's install stores the callee's $1180,X at once (C0/6027): left to the callee's visit, the image keeps the idle PC for the cadence period (4 frames at each of the four calls)"
         },
