@@ -30861,8 +30861,8 @@
         },
         {
           "file": "src/seq_racepic.c",
-          "find": "  ww(w, 0x141C, a); ww(w, 0x1434, a >> 1); ww(w, 0x1430, a >> 2);",
-          "replace": "  ww(w, 0x141C, a); ww(w, 0x1434, a >> 2); ww(w, 0x1430, a >> 1);   /* MUT */",
+          "find": "  ww(w, SR_RACE_SKY_HOFS, a); ww(w, SR_RACE_BG3_HOFS, a >> 1); ww(w, SR_RACE_BG2_HOFS, a >> 2);",
+          "replace": "  ww(w, SR_RACE_SKY_HOFS, a); ww(w, SR_RACE_BG3_HOFS, a >> 2); ww(w, SR_RACE_BG2_HOFS, a >> 1);   /* MUT */",
           "why": "$7E:4447: BG3 scrolls at half the angle, BG2 at a quarter"
         },
         {
@@ -30891,7 +30891,7 @@
         },
         {
           "file": "src/seq_racepic.c",
-          "find": "    k->c = 1; a = ksbc(k, a, rw(w, 0x5171));",
+          "find": "    k->c = 1; a = ksbc(k, a, rw(w, SR_OVL_RACE_REST_OPERAND));",
           "replace": "    k->c = 1; a = ksbc(k, a, 0x0018);   /* MUT */",
           "why": "REST subtracts the routine's own immediate $7E:5171, stepped every 64 frames"
         },

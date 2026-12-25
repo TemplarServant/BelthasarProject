@@ -302,7 +302,7 @@
   "seq_entry7pic.c": 16,
   "seq_gwarp.c": 31,
   "seq_race.c": 96,
-  "seq_racepic.c": 141,
+  "seq_racepic.c": 1,
   "seq_stage.c": 38,
   "seq_stage_int.h": 6,
   "seq_stagelib.c": 7,
