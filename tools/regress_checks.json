@@ -2547,7 +2547,7 @@
         },
         {
           "file": "src/ct_vm.c",
-          "find": "  uint8_t d117 = sc->head117Set ? sc->head117 : (uint8_t)r8(sc->mem, 0x7E0117);",
+          "find": "  uint8_t d117 = sc->head117Set ? sc->head117 : (uint8_t)ram8(sc->mem, FR_TRANSFER_REQ);",
           "replace": "  uint8_t d117 = (uint8_t)r8(sc->mem, 0x7E0117);   /* MUT: the drain reads the live byte */",
           "why": "the drain takes its first DEC in the staging frame: every commit one frame early (f18/f84/f150)"
         }
@@ -16887,7 +16887,7 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "  uint8_t d117 = sc->head117Set ? sc->head117 : (uint8_t)r8(sc->mem, 0x7E0117);",
+          "find": "  uint8_t d117 = sc->head117Set ? sc->head117 : (uint8_t)ram8(sc->mem, FR_TRANSFER_REQ);",
           "replace": "  uint8_t d117 = (uint8_t)r8(sc->mem, 0x7E0117);   /* MUT: the drain reads the live byte */",
           "why": "C0/0C8A's drain reads $0117 after the host's controller staged the exit in the same frame: its first DEC lands in the staging frame and the commit one frame early (loc f27 against the cartridge's f28, field_door_list.md sec. 7.1)"
         },
@@ -28442,7 +28442,7 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "    else if (r8(sc->mem, 0x7E011D)) w8(sc->mem, 0x7E011D, r8(sc->mem, 0x7E011D) - 1);   // 1F30/1F42 -> DEC",
+          "find": "    else if (ram8(sc->mem, FV_BRIGHT_FADE_COUNTDOWN)) setRam8(sc->mem, FV_BRIGHT_FADE_COUNTDOWN, ram8(sc->mem, FV_BRIGHT_FADE_COUNTDOWN) - 1);   // 1F30/1F42 -> DEC",
           "replace": "    else if (0) w8(sc->mem, 0x7E011D, r8(sc->mem, 0x7E011D) - 1);   /* MUT: no countdown -- a step every frame */",
           "why": "Without the $011D countdown the fade steps every frame again and the port is black by f3290."
         },
@@ -32511,7 +32511,7 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "  if (!gRomImg || CtHdmaBuildNative(wram128, gRomImg, gRomImgLen) != 0) wram128[0x0153] ^= 0x01;",
+          "find": "  if (!gRomImg || CtHdmaBuildNative(wram128, gRomImg, gRomImgLen) != 0) wram128[FR_HDMA_BUILD_FLAGS] ^= 0x01;",
           "replace": "  (void)0;   /* MUT: FD/C2C1 never runs -- no table set built, $0153 never flips */",
           "why": "C0/00C7 FD/C2C1 (CtHdmaTableBuild -> src/hdma_table.c) flips $0153 bit 0 every main-loop frame (C2CE TSB / C2DA TRB); the NMI's FD/C1EE programs the HDMA table set the bit names, so the wipe draws from the wrong buffer without it. The arm lines carry $0153: 16E's is the cartridge's (01 at f578)."
         },
@@ -46617,7 +46617,7 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "    if (sc->ffFade) { w8(sc->mem, 0x7E0119, (uint8_t)(b19 - 1)); CtSceneSyncBright(sc); gFfFadeBegan = 1; }   // 3FC1 DEC $19",
+          "find": "    if (sc->ffFade) { setRam8(sc->mem, FR_INIDISP_SHADOW, (uint8_t)(b19 - 1)); CtSceneSyncBright(sc); gFfFadeBegan = 1; }   // 3FC1 DEC $19",
           "replace": "      /* MUT: the op's own frame takes no DEC gFfFadeBegan = 1; */",
           "why": "the loop's first DEC left to the host: $0119 at the op's frame reads the ramp's 0D (the cartridge's 0C) and every later value and the opening come a frame late"
         },
