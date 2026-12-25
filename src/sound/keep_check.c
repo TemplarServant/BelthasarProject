@@ -330,7 +330,7 @@ static int checkInstant(const uint8_t* rom, long romLen, int argc, char** argv) 
     CtAudioSetKeepMusic(s[0].a, 1);
     if (!CtAudioKeep(s[0].a)) { lost++; break; }
     if (saves && f && f % saves == 0) {
-      const char* path = "build/_keepmusic_instant.apu";
+      char path[64]; snprintf(path, sizeof path, "build/_keepmusic_instant%02X%02X_%d.apu", songs[0], songs[1], frames);
       if (CtAudioSaveState(s[0].a, path) && CtAudioLoadState(s[0].a, path)) nsaves++;
       remove(path); had = NULL;
       if (!CtAudioKeep(s[0].a)) { lost++; break; }

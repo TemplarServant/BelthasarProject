@@ -1332,15 +1332,17 @@ figure is how far apart the two sound processors were at the store, in frames; t
 opening's, by design. FF 2E from Leene's Square: song 7 is posted 1,800 frames after the script clears `$0384`. About three
 minutes. Re-pin a port frame that moves with a stage's opening; never a missing command.
 
-### keep-music-song-exact / keep-music-effects-over-song / keep-music-song-changes / keep-music-church-cursor / keep-music-option-file
+### keep-music-song-exact / keep-music-effects-over-song / keep-music-song-changes / keep-music-church-cursor / keep-music-option-file / keep-music-with-instant-uploads / keep-music-with-instant-uploads-church / keep-music-both-mods-over-the-attract / keep-music-state-of-another-build
 
 The mod "the music keeps its voices" (`music_keeps_voices`, src/sound/keep_music.c), off everywhere else in the suite. The
 first two compare samples: the song under effects against the song with none, and the effects against the console playing
 the same song at volume 0. The third turns the mod on in the middle of an effect and goes through song changes, fades and
 pauses: the same notes in order. The fourth is the game (`tools/keep_music_cmp.py`, the recipe `party3_field`): the menu's
 cursor in the cathedral. The fifth is the option: a headless run, a file without the key and one that says 0 sound as today,
-one that says 1 has the mod, and turned on and off as the song plays the frames before and after are today's. The zeros,
-"as today" and "identical" are the verdict and never move; the counts move only with the generator
+one that says 1 has the mod, and turned on and off as the song plays the frames before and after are today's. The next
+three have both sound mods on, this one and the instant uploads: songs changed under effects play the notes of the songs with
+no effect, and the attract is the same game. The last loads a savestate's part of the mod with another version, another size
+and a bad answer: left out, the sound loads. The zeros, "no step lost", "as today" and "identical" are the verdict and never move; the counts move only with the generator
 (src/sound/keep_check.c) or the script.
 
 ### options-widescreen-ff2d-names-and-the-end-stand-once
@@ -3402,6 +3404,13 @@ free) is read through `CT_SETTINGS` -- a headless run never reads the file on it
 depend on a player's saved options -- and `CT_OVERLAY_SHOT` draws the F1 overlay (Dear ImGui, src/overlay.cpp) on the
 Controls tab at f40 under the dummy video driver and saves the window. Graded: the window is 896x672, the picture fills
 its width on the middle line, the overlay's tabs are drawn. Needs `third_party/imgui` (`tools/get_imgui.ps1`).
+
+### options-no-sprite-limits-gives-back-zombors-thigh (`python tools/sprite_limits_check.py`)
+
+A MOD check (outside the ROM mandate): with "No sprite limits" on, the picture of the attract's fight where the PPU's 34
+slivers a line cut Zombor's right thigh (f9632, rows 88-89) holds the 50 px the pictures beside it have, and nothing else
+changes; off, they are missing as on the cartridge. Set once by `CT_NO_SPRITE_LIMITS` and once by the settings file. It covers
+the fight's pieces only: no picture of the demo has a line over the limit on the field, the world map, the title or a stage.
 
 ### options-fill-bottom-lines-fight-keeps-the-held-picture (`python tools/fill_battle_hold_check.py`)
 

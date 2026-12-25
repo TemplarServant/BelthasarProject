@@ -357,6 +357,10 @@ since 2026-10-11). They are exact by construction and graded per instruction aga
     256 columns must equal the vanilla picture (`tools/widescreen_check.py`). Menus are pillarboxed.
   - *Free sync*. Waits that exist only because the hardware was busy (song uploads, load stalls, the menu reload's
     black frames) cost no frames.
+  - *No sprite limits*. The SNES draws at most 32 sprites and 34 of their 8-pixel slivers a line; the mod draws them all, in
+    every picture backend (`obj_limits.h`). The engine's OAM does not change.
+  - *Ignore the SNES's limits*. One switch for the free sync, the instant uploads, the music that keeps its voices, no sprite
+    limits and the filled bottom lines (`CtSettingsIgnoreSnesLimits`). The file keeps the five, not the switch.
 
 ## Where the reverse-engineering notes live
 

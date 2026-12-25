@@ -22,6 +22,7 @@
 #include "draw_list.h"
 #include "battle_pieces.h"
 #include "field_ram.h"
+#include "obj_limits.h"   // the PPU's sprite limits of a line
 
 // ---- Sprite animation: the packed CT_ASSET_SPRITEANIM blob is the full anim set ([nAnims u8] then per anim [n u8] +
 // n x {U,D,L,R asm frame, delay}). animFrames() finds anim `ai` (falling back to 0 like the engine's get_anim); AnimPlay
@@ -466,21 +467,22 @@ int fieldOamDraw(const CtFrameObjs* fo, uint8_t* fb, uint8_t* front, int viewX, 
   g_lowCut = g_lowWin = 0;
   static uint8_t keep[128][16];                            // per entry and sprite row: the slivers drawn (bit per 8 px)
   memset(keep, 0, sizeof keep);
+  const int maxObj = CtObjLineMax(), maxSliver = CtObjSliverMax();
   for (int p = 1; p <= 224; p++) {                        // the PPU's lines 1-224 = the picture's rows 0-223
-    int found[32], nf = 0;
-    for (int e = 0; e < 128; e++) {                        // range: the first 32 in range, index 0 up
+    int found[CT_OBJ_ALL], nf = 0;
+    for (int e = 0; e < 128; e++) {                        // range: the first 32 in range, index 0 up (obj_limits.h)
       int y = fo->e[e].y, size = fo->e[e].size, x = fo->e[e].x;
       int row = (p - (y + 1)) & 0xFF;
       if (row >= size || x <= -size) continue;
-      if (nf == 32) break;                                 // range over
+      if (nf == maxObj) break;                             // range over
       found[nf++] = e;
     }
     int tiles = 0;
-    for (int k = nf - 1; k >= 0 && tiles <= 34; k--) {     // time: the slivers, last found first, at most 34
+    for (int k = nf - 1; k >= 0 && tiles <= maxSliver; k--) {     // time: the slivers, last found first, at most 34
       int e = found[k], y = fo->e[e].y, size = fo->e[e].size, x = fo->e[e].x;
       int row = (p - (y + 1)) & 0xFF;
       for (int col = 0; col < size; col += 8)
-        if (col + x > -8 && col + x < 256) { if (++tiles > 34) break; keep[e][row] |= (uint8_t)(1 << (col >> 3)); }
+        if (col + x > -8 && col + x < 256) { if (++tiles > maxSliver) break; keep[e][row] |= (uint8_t)(1 << (col >> 3)); }
     }
   }
   // THE WIDESCREEN (a mod; the vanilla picture is 256 wide and none of this applies): the sides show what the ROM put

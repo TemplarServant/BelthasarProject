@@ -63,7 +63,7 @@ LAYERS = {
     ],
     'data': ['assets', 'ct_need', 'datapack', 'lz', 'romview', 'rom_verify', 'rom_census', 'data_revision', 'tables/*'],
     'render': [
-        'scene', 'sheet', 'oam', 'hdma_table', 'wipe', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
+        'scene', 'sheet', 'oam', 'hdma_table', 'wipe', 'obj_limits', 'seq_pic', 'seq_racepic', 'seq_endingpic', 'seq_entry3pic',
         'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'seq_entry13pic', 'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'host_world', 'world_pic', 'menu_pic', 'menu_equip_pic', 'menu_tech_pic', 'menu_form_pic', 'menu_config_pic', 'menu_save_pic', 'menu_shop_pic', 'menu_name_pic', 'title_pic',
         'field_canvas', 'map_layers', 'tile_ids', 'tile_ids_check',
     ],

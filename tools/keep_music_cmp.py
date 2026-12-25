@@ -23,11 +23,12 @@ and the sound that goes to the speakers (CT_AUDIO_PCM), against a run told CT_KE
 
     python tools/keep_music_cmp.py both
 
-Both sound mods as the file has them, `instant_sound_uploads=1` with `music_keeps_voices` 0 and 1: the cursor's sounds in the
-menu, then the Diablos' fight (its song and its sound set) with the party's blows. The game prints the same and draws the same
-last picture, its own sound machine makes the same samples, and the song's machine never loses its step.
+Both sound mods as the file has them, `instant_sound_uploads=1` with `music_keeps_voices` 0 and 1: the attract demo's first
+6,500 frames, its songs changing between scenes and fights with their effects. The game prints the same and draws the same last
+picture, its own sound machine makes the same samples, and the song's machine never loses its step. A third run without the
+instant uploads shows that they were on.
 
-    keepmusic-both: 24 cursor sounds, 3 uploads, a fight; the game identical, its own machine identical in <n> samples, the sound to the speakers another, no step lost
+    keepmusic-both: 23 songs asked for, 40 effects; the game identical, its own machine identical in <n> samples, the sound to the speakers another, no step lost
 """
 import array
 import os
@@ -66,46 +67,42 @@ def read(name):
 ON, OFF, BLOCK = 600, 800, 534 * 4           # the switch's frames; a frame of CT_AUDIO_PCM
 
 
-def start_option(name, ini, extra, script=None, err=subprocess.DEVNULL):
+def start_option(name, ini, extra, game=None, frames=FRAMES, err=subprocess.DEVNULL):
     base = os.path.join(OUT, 'o_' + name)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_FORCE='1',
                CT_AUDIO_LOCKSTEP='1', CT_AUDIO_SPC='machine', CT_MENUSFX='1', CT_AUDIO_PCM=base + '.pcm',
-               CT_SHOTS=base, CT_SHOTS_AT=str(FRAMES), CT_SHOTS_EXIT='1', **extra)
+               CT_SHOTS=base, CT_SHOTS_AT=str(frames), CT_SHOTS_EXIT='1', **extra)
     if 'CT_KEEP_MUSIC' not in extra:
         env.pop('CT_KEEP_MUSIC', None)
     if ini is not None:                                  # (a run that reads the file: a window, not shown)
         with open(os.path.join(ROOT, base + '.ini'), 'w') as f:
             f.write('[video]\nvsync=0\ninterpolation=0\n\n[sound]\n' + ini)
-        env.update(CT_SETTINGS=base + '.ini', CT_OVERLAY_SHOT=base + '.bmp@%d:9' % (FRAMES + 900), CT_OVERLAY_SHOT_SIZE='256x224')
-    argv = [os.path.join(ROOT, 'build', 'Belthasar.exe'), '--assets', 'ct_assets.dat', '--scene', '130', '--loadwram', STATE,
-            '--walkscript', script or 'n:400,m:1,n:60,%s,n:%d' % (MOVES, FRAMES)]
+        env.update(CT_SETTINGS=base + '.ini', CT_OVERLAY_SHOT=base + '.bmp@%d:9' % (frames + 900), CT_OVERLAY_SHOT_SIZE='256x224')
+    argv = [os.path.join(ROOT, 'build', 'Belthasar.exe'), '--assets', 'ct_assets.dat'] + (game or
+            ['--scene', '130', '--loadwram', STATE, '--walkscript', 'n:400,m:1,n:60,%s,n:%d' % (MOVES, FRAMES)])
     return subprocess.Popen(argv, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=err)
 
 
 def both():
-    script = 'n:60,m:1,n:60,%s,x:2,n:60,l:150,n:900' % MOVES[:len(MOVES) // 2].rstrip(',')
-    ini = '\n[timing]\ninstant_sound_uploads=%d\n'
-    more = {'CT_SNDPOSTS': '1'}
-    runs = {}
-    for name, inst, keep in (('b_off', 1, 0), ('b_on', 1, 1), ('b_wait', 0, 0)):
-        base = os.path.join(OUT, 'o_' + name)
-        runs[name] = start_option(name, 'music_keeps_voices=%d\n' % keep + ini % inst, dict(more, CT_DSP_RAWPCM=base + '.dsp'),
-                                  script, subprocess.PIPE)
-    text = {n: [x.decode('utf-8', 'replace') for x in r.communicate(timeout=100)] for n, r in runs.items()}
-    a, b = text['b_off'][0].replace('b_off', ''), text['b_on'][0].replace('b_on', '')
-    game = a == b and read('o_b_off_f%d.raw' % FRAMES) == read('o_b_on_f%d.raw' % FRAMES)
+    ini, last, runs = 'music_keeps_voices=%d\n\n[timing]\ninstant_sound_uploads=%d\n', 6500, {}
+    for name, inst, keep, frames in (('b_off', 1, 0, last), ('b_on', 1, 1, last), ('b_wait', 0, 0, 2500)):
+        extra = {'CT_SNDPOSTS': '1', 'CT_DSP_RAWPCM': os.path.join(OUT, 'o_%s.dsp' % name)}
+        runs[name] = start_option(name, ini % (keep, inst), extra, ['--scene', '433'], frames, subprocess.PIPE)
+    text = {n: [x.decode('utf-8', 'replace').replace('o_' + n, '') for x in r.communicate(timeout=170)] for n, r in runs.items()}
+    a, b = text['b_off'][0], text['b_on'][0]
+    game = a == b and read('o_b_off_f%d.raw' % last) == read('o_b_on_f%d.raw' % last)
     dsp = read('o_b_off.dsp')
     own = dsp == read('o_b_on.dsp')
-    posts = [l.split() for l in a.splitlines() if l.startswith('sndpost ')]
-    cursor = sum(l[2] == 'cmd=18' and l[3] == 'p1=00' for l in posts)
-    loads = sum(l[2] in ('cmd=10', 'cmd=11', 'cmd=14', 'cmd=15', 'cmd=70') for l in posts)
+    posts = [l.split()[2] for l in a.splitlines() if l.startswith('sndpost ')]
+    songs, effects = sum(p in ('cmd=10', 'cmd=11', 'cmd=14', 'cmd=15') for p in posts), sum(p in ('cmd=18', 'cmd=19') for p in posts)
     lost = text['b_on'][1].count('lost its step')
     other = read('o_b_off.pcm') != read('o_b_on.pcm')
-    instant = read('o_b_off.pcm') != read('o_b_wait.pcm')
-    print('keepmusic-both: %d cursor sounds, %d uploads%s; the game %s, its own machine %s in %d samples, the sound to the speakers %s, %s'
-          % (cursor, loads, '' if instant else ' (NOT INSTANT)', 'identical' if game else 'DIFFERS',
-             'identical' if own else 'DIFFERS', len(dsp) // 4, 'another' if other else 'THE SAME', '%d STEPS LOST' % lost if lost else 'no step lost'))
-    return 0 if game and own and other and instant and not lost and cursor and loads > 1 else 1
+    wait = read('o_b_wait.dsp')
+    instant = wait != dsp[:len(wait)]
+    print('keepmusic-both: %d songs asked for%s, %d effects; the game %s, its own machine %s in %d samples, the sound to the speakers %s, %s'
+          % (songs, '' if instant else ' (NOT INSTANT)', effects, 'identical' if game else 'DIFFERS', 'identical' if own else 'DIFFERS',
+             len(dsp) // 4, 'another' if other else 'THE SAME', '%d STEPS LOST' % lost if lost else 'no step lost'))
+    return 0 if game and own and other and instant and not lost and songs > 1 and effects else 1
 
 
 def option():

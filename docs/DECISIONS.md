@@ -287,7 +287,7 @@ start begin at the reset).
 **Decision (owner).** The game must not need the ROM once `ct_assets.dat` is extracted, and the sound came first: the
 cartridge's sound driver ran as ROM code on the vendored SPC700, which is emulation (2026-10-09). The frames the game
 waits on the sound processor (a song's upload, a command's echo) are part of the vanilla game, so the C keeps their
-exact cost. An instant upload is a mod (the F1 overlay's Sync tab, off by default).
+exact cost. An instant upload is a mod (the F1 overlay's SNES limits tab, off by default).
 
 **What was done.** The sound processor's whole program in C: the driver routine by routine (`src/sound/driver.c`),
 run on its own clock with the timers and ports (`src/sound/machine.c`), and the S-DSP (`src/sound/mixer.c`); the

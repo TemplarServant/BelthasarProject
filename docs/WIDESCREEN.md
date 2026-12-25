@@ -13,7 +13,7 @@ says what each option draws that the SNES does not, and why. The history of each
 | Past a room's top and bottom | `extra_lines_past_edge` | with "The display's": what the field's extra lines show past a room's top or bottom -- `sides` (the default: what the sides show past an edge) or `black` ([below](#the-displays-picture)) |
 | Steam margins | `steam_margins` | past a room's edge, the strip the Steam release draws there (needs a Steam copy; greyed without one) |
 | Scene adjustments | `scene_adjustments` | art direction for the wide picture, scene by scene ([below](#scene-adjustments); greyed without the widescreen) |
-| Fill the bottom lines | `fill_bottom_lines` | the field's and the fights' lines 211-223, which the SNES blanks, drawn; the dialogue window, the fight's HUD and its message window lowered in proportion |
+| Fill the bottom lines (SNES limits tab) | `fill_bottom_lines` | the field's and the fights' lines 211-223, which the SNES blanks, drawn; the dialogue window, the fight's HUD and its message window lowered in proportion |
 | Frames between (60+ fps) | `interpolation` | pictures between two game frames on a faster display |
 | Follow the screen's refresh (60 Hz) | `display_sync` | with VSync on a screen within 1.25% of 60 Hz, one game frame for each refresh, the game and its sound at the screen's exact rate ([ROADMAP.md](ROADMAP.md) X14) |
 | Scale: Integer, overscan | `scale=overscan` | the next integer scale up, filling the screen's height; only lines the game keeps empty are cut |
