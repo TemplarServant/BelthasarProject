@@ -3793,6 +3793,9 @@ int main(int argc, char** argv) {
       if (!(ib && (ib[FR_IRQ_SERVICE_OFF] & 0x80))) { memset(fm->fb + (size_t)211 * CAMW * 3, 0, (size_t)13 * CAMW * 3); g_frameScreen.blankFrom = 211;
         for (int y = 211; y < CAMH; y++) CtMotFixRow(fm->mot, y); }
     }
+    if (fm->haltColour)                                         // C0/2E1E: no layer on, `$2100` = 0F, `$4200` = 81 (no V-IRQ: 224 lines)
+      for (size_t i = 0; i < (size_t)CAMW * CAMH * 3; i++) {
+        const int v = fm->haltColour >> (i % 3 * 5) & 31; fm->fb[i] = (uint8_t)(v << 3 | v >> 2); }
     if (fm->gwN) {
       // The gate warp, native (the warp machine above opened it): one frame of its program -- vblank to vblank, as the
       // cartridge's under the rule -- then its picture. The frame it reaches `JML $C0:0000` inside the vblank draws nothing:

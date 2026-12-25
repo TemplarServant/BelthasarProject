@@ -70,6 +70,8 @@ On top of C2/956E's new game:
    it is there (C2/87D5).
 5. Leaves 06 and 07: HP and MP full.
 6. Bag slots 00..F1 whose item has bit 4 of `$7700,id` are emptied: 10 3D 42 50 51 52 54 79 7A 8B 90 AA B3 B5 D4-DC DE-E3.
+   Ids F2-FF have no entry (C2/98E8 ends `$7700` at F1) and stay: only a slot no save was ever in holds them. MEASURED with a slot
+   of FF; the port read a record past the table there and emptied the bag.
 7. `$7F01CF` = 10, the New Game + mark.
 
 | passes | does not |
