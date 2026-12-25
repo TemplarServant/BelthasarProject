@@ -124,8 +124,10 @@ enum {
   BR_CUR_HP                   = 0x5E30,   // [0x80 * combatant] the current HP (word), the battle block $5E2D's +3 (C1/ED12 applies the damage)
   BR_MAX_HP                   = 0x5E32,   // [0x80 * combatant] the most HP (word), the battle block's +5 (C1/0366, C1/03E1, C1/B09D)
   BR_CUR_MP                   = 0x5E34,   // [0x80 * combatant] the current MP (word), the battle block's +7 (C1/041F, C1/066B; C1/ED27-ED65 spend and give it)
+  BR_COMBATANT_LEVEL          = 0x5E3F,   // [0x80 * combatant] the level, the battle block's +12: the hit roll's level term compares the two (C1/DFD6-DFDC), the PCs' and the magic formulas multiply by it (C1/E207, C1/FACD)
   BR_COMBATANT_ATTACK_REC     = 0x5E48,   // [0x80 * combatant] the battle block's +1B, the record of the combatant's own plain attack: what an enemy's attack op with first operand 1 runs (C1/9A02-9A14 into ACTION_REC_INDEX)
   BR_COMBATANT_STATUS         = 0x5E4A,   // [0x80 * combatant] the battle block's +1D, the status bytes: the first's bit 7 the combatant is down (C1/B283-B2B4); the scan C1/2FE3 reads the ones after it by CC's table
+  BR_COMBATANT_CRIT_RATE      = 0x5E72,   // [0x80 * combatant] the critical's rate in percent, the battle block's +45 (C1/ED8C, against a 0..99 roll; the boot's FD/B3F8)
   BR_ENEMY_BLOCK              = 0x5FAD,   // [0x80 * slot] an enemy slot's battle block (= COMBATANT_BLOCK + 3 * 0x80, FD:A811): +0 the enemy id (FD/B43C-B45D), +3 its HP
   BR_ARENA_GRID               = 0x7BFD,   // [(y & 0xF0) | (x >> 4)] the arena's 16x16 collision grid, a byte per 16 px tile: C0 the border, bit 6 solid ($2B23 bit 7 >> 1), bit 7 from $2A23 (CC/E45E-E4B8); the walk probe C1/6B78 stops on C0; CC/F110 copies it to $7CFD
   BR_MSG_WINDOW_ROWS          = 0x7FFD,   // [2 * cell] the message window's tilemap rows, 0x300 bytes, made once at the boot (CC/E4FC-E563): twelve rows, for the map at VRAM $7800

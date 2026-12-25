@@ -6651,7 +6651,7 @@
         },
         {
           "file": "src/battle_formula.c",
-          "find": "    int rate = s[(0x5E72 + ab) & 0xFFFF];",
+          "find": "    int rate = s[(BR_COMBATANT_CRIT_RATE + ab) & 0xFFFF];",
           "replace": "    int rate = s[(0x5E71 + ab) & 0xFFFF];   /* MUT: +0x44 */",
           "why": "the crit rate is the attacker's block +$45 (C1/ED8C `LDA $5E72,X`; Crono $0A, Marle $14). The neighbouring byte is a different stat entirely."
         },
@@ -27182,19 +27182,19 @@
         },
         {
           "file": "src/battle_formula.c",
-          "find": "  s[0x16] = s[(0x5E2D + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
+          "find": "  s[0x16] = s[(BR_COMBATANT_BLOCK + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
           "replace": "  s[0x16] = s[(0x5E2D + s[BR_ATTACK_HEADER + 4] + b4) & 0xFFFF];             // D17A-D18A",
           "why": "D17A reads the ATTACKER's stat selector $AEE9 and D18D the TARGET's $AEEA -- two different bytes of the staged effect header. Reading one for both makes hit and evade the same stat."
         },
         {
           "file": "src/battle_formula.c",
-          "find": "  s[0x18] = s[(0x5E2D + s[BR_ATTACK_HEADER + 4] + b6) & 0xFFFF];             // D18D-D19D",
+          "find": "  s[0x18] = s[(BR_COMBATANT_BLOCK + s[BR_ATTACK_HEADER + 4] + b6) & 0xFFFF];             // D18D-D19D",
           "replace": "  s[0x18] = s[(0x5E2D + s[BR_ATTACK_HEADER + 4] + b4) & 0xFFFF];             // D18D-D19D",
           "why": "the evade stat comes through the TARGET's base $B1F6, the hit stat through the attacker's $B1F4. Using one base for both reads both stats out of the same combatant's block."
         },
         {
           "file": "src/battle_formula.c",
-          "find": "  s[0x16] = s[(0x5E2D + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
+          "find": "  s[0x16] = s[(BR_COMBATANT_BLOCK + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
           "replace": "  s[0x16] = s[(0x5E2E + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A",
           "why": "$5E2D is the combatant block array's base -- the same one battleBlock() returns from. One byte out reads every stat shifted by one within the block."
         }
@@ -58206,7 +58206,7 @@
       "mutations": [
         {
           "file": "src/battle_formula.c",
-          "find": "  battlePutW16(s, 0xAD89, value & 0xFFFF);                         // (EC0C",
+          "find": "  battlePutW16(s, BR_STAGE_AMOUNT, value & 0xFFFF);                         // (EC0C",
           "replace": "  /* MUT */                                                        // (EC0C",
           "why": "C1/EBF8 negates $AD89 in place for a restore: the word stays FFCE after a Tonic"
         }
