@@ -24478,7 +24478,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "int ctVmPartySlotTarget(const uint8_t* r, int slot) { return r[(0x0197 + slot) & 0x1FFFF]; }   // declared in move.h",
+          "find": "int ctVmPartySlotTarget(const uint8_t* r, int slot) { return r[(FV_PARTY_LEAD + slot) & 0x1FFFF]; }   // declared in move.h",
           "replace": "int ctVmPartySlotTarget(const uint8_t* r, int slot) { return r[(0x0197 + slot / 2) & 0x1FFFF]; }   /* MUT: the operand halved */",
           "why": "C0/65EB / 661F / 5605 read `LDA $97,X` with X = the operand, which is the ALREADY-DOUBLED slot index (0/2/4). Halving it (the old paraphrase's factor-of-two error) resolves n=04 to $0199's object, so the pinned `op=A9 n=04 -> $019B=06 obj=3` line reads 04/obj=2."
         }
@@ -62777,7 +62777,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "  r[0x01E3] = (uint8_t)e3;                                 // 4624 STA $E3 -- DP is $0100, so $01E3",
+          "find": "  r[TMP_SPRITE_ID] = (uint8_t)e3;                          // 4624 STA $E3 -- DP is $0100, so $01E3",
           "replace": "  /* MUT: the NPC loader leaves $01E3 alone */",
           "why": "C0/4620 `LDA $E4F023,X / STA $E3` before `JSR C0/5C90`: `$01E3` is 25, then 61 on rows f6181 / f6183, and C2/7759 begins its phase on that word"
         }
