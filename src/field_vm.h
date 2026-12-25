@@ -13,6 +13,9 @@ int  CtSceneEntry0CHold(const CtScene* sc);      // before the tick: the main lo
 // picture; the live byte when no copy was taken or the pass does not change it.
 void CtSceneHdmaAheadFrame(CtScene* sc);
 int  CtVmHdmaAhead(const uint8_t* w128, int off7f);
+// The circle C3/0077 last built into the buffer window 1's channel (HDMA 5) reads for this picture (ct_vm_window.c):
+// 1 and its parameters -- centre, radius, the argument in A --, or 0 when the buffer is not as that build left it.
+int  CtVmCircleAsked(const uint8_t* w128, int* cx, int* cy, int* r, int* arg);
 const uint8_t* CtVmHdmaAheadBank(const uint8_t* w128);   // the whole bank $7F so (its +0 is $7F:0000)
 int   CtFieldSceneSetBg2Lines(void* h, const int16_t* hofs, const int16_t* vofs, int narrow);   // BG2's scroll, a pair a line (HDMA channel 2); NULL = one scroll
 
