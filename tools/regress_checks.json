@@ -58835,7 +58835,7 @@
         "24",
         "1500",
         "seed=5",
-        "save=17"
+        "save=71"
       ],
       "env": {
         "CT_AUDIO_SPC": "machine"
@@ -58844,7 +58844,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
-        "keepmusic: instant uploads, songs 15 and 24: 10 changes, 10 with an effect playing, 199 effects, 88 savestates; 80 key-ons are the songs' alone, 0 are not (0 cut by a change), at most 0.18 ms apart; the console's machine is as without the mod but in 0 of 915986 samples and 0 frames"
+        "keepmusic: instant uploads, songs 15 and 24: 10 changes, 10 with an effect playing, 199 effects, 21 savestates; 80 key-ons are the songs' alone, 0 are not (0 cut by a change), at most 0.02 ms apart; the console's machine is as without the mod but in 0 of 916321 samples and 0 frames"
       ],
       "pin": [
         "^keepmusic: "
@@ -58953,7 +58953,7 @@
         "ct_assets.dat"
       ],
       "expect": [
-        "keepmusic-both: 22 songs asked for, 18 effects; the game identical, its own machine identical in 3579895 samples, the sound to the speakers another, no step lost"
+        "keepmusic-both: 22 songs asked for, 18 effects; the game identical, its own machine identical in 3579895 samples, the sound to the speakers another, no step lost, the music gone in 0 of 106 seconds"
       ],
       "pin": [
         "^keepmusic-both: "

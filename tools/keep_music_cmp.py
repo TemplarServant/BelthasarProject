@@ -25,10 +25,11 @@ and the sound that goes to the speakers (CT_AUDIO_PCM), against a run told CT_KE
 
 Both sound mods as the file has them, `instant_sound_uploads=1` with `music_keeps_voices` 0 and 1: the attract demo's first
 6,500 frames, its songs changing between scenes and fights with their effects. The game prints the same and draws the same last
-picture, its own sound machine makes the same samples, and the song's machine never loses its step. A third run without the
+picture, its own sound machine makes the same samples, and the song's machine never loses its step; in every second the music
+is there: its part is at least a quarter as loud as what the effects leave of the console's sound. A third run without the
 instant uploads shows that they were on.
 
-    keepmusic-both: 23 songs asked for, 40 effects; the game identical, its own machine identical in <n> samples, the sound to the speakers another, no step lost
+    keepmusic-both: 22 songs asked for, 18 effects; the game identical, its own machine identical in <n> samples, the sound to the speakers another, no step lost, the music gone in 0 of 106 seconds
 """
 import array
 import os
@@ -87,6 +88,8 @@ def both():
     ini, last, runs = 'music_keeps_voices=%d\n\n[timing]\ninstant_sound_uploads=%d\n', 6500, {}
     for name, inst, keep, frames in (('b_off', 1, 0, last), ('b_on', 1, 1, last), ('b_wait', 0, 0, 2500)):
         extra = {'CT_SNDPOSTS': '1', 'CT_DSP_RAWPCM': os.path.join(OUT, 'o_%s.dsp' % name)}
+        if keep:
+            extra['CT_KEEP_MUSIC_TAP'] = os.path.join(OUT, 'o_b_on.tap')
         runs[name] = start_option(name, ini % (keep, inst), extra, ['--scene', '433'], frames, subprocess.PIPE)
     text = {n: [x.decode('utf-8', 'replace').replace('o_' + n, '') for x in r.communicate(timeout=170)] for n, r in runs.items()}
     a, b = text['b_off'][0], text['b_on'][0]
@@ -99,10 +102,16 @@ def both():
     other = read('o_b_off.pcm') != read('o_b_on.pcm')
     wait = read('o_b_wait.dsp')
     instant = wait != dsp[:len(wait)]
-    print('keepmusic-both: %d songs asked for%s, %d effects; the game %s, its own machine %s in %d samples, the sound to the speakers %s, %s'
+    tap, sec, loud, gone = words('o_b_on.tap'), 32000 * 6, 0, 0
+    for k in range(0, len(tap) - sec, sec):                       # (the parts of a sample: the music, the effects, the console's own)
+        music, fx, console = (sum(abs(x) for x in tap[k + c:k + sec:48]) for c in (0, 2, 4))
+        if console > fx + 40 * (sec // 48):
+            loud += 1
+            gone += music * 4 < console - fx
+    print('keepmusic-both: %d songs asked for%s, %d effects; the game %s, its own machine %s in %d samples, the sound to the speakers %s, %s, the music gone in %d of %d seconds'
           % (songs, '' if instant else ' (NOT INSTANT)', effects, 'identical' if game else 'DIFFERS', 'identical' if own else 'DIFFERS',
-             len(dsp) // 4, 'another' if other else 'THE SAME', '%d STEPS LOST' % lost if lost else 'no step lost'))
-    return 0 if game and own and other and instant and not lost and songs > 1 and effects else 1
+             len(dsp) // 4, 'another' if other else 'THE SAME', '%d STEPS LOST' % lost if lost else 'no step lost', gone, loud))
+    return 0 if game and own and other and instant and not lost and not gone and loud and songs > 1 and effects else 1
 
 
 def option():

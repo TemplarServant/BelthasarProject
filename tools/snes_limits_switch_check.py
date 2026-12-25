@@ -33,6 +33,7 @@ def text(v):
 
 
 def start(d, i, was, rows):
+    # (each press lasts one frame: a longer one repeats when the machine is busy and the frames are slow)
     keys, at = [UP, RIGHT, RIGHT, RIGHT, A, DOWN], 0
     for r in rows:
         keys += [DOWN if r > at else UP] * abs(r - at) + [A]
@@ -40,7 +41,7 @@ def start(d, i, was, rows):
     ini = os.path.join(d, '%d.ini' % i)
     with open(ini, 'w') as f:
         f.write(text(was))
-    spec = '+0@0,0:%X@10:3' % OPTIONS + ''.join(',0:%X@%d:3' % (k, 20 + 6 * n) for n, k in enumerate(keys))
+    spec = '+0@0,0:%X@10:3' % OPTIONS + ''.join(',0:%X@%d:1' % (k, 20 + 6 * n) for n, k in enumerate(keys))
     spec += ',0:%X@%d:3' % (OPTIONS, 30 + 6 * len(keys))
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOAUDIO='1', CT_SETTINGS=ini, CT_VPADS=spec,
                CT_SRAM=os.path.join(d, '%d.srm' % i), CT_OVERLAY_SHOT=os.path.join(d, '%d.bmp' % i) + '@30:9')
