@@ -67,7 +67,7 @@ LAYERS = {
         'seq_entry4pic', 'seq_entry5pic', 'seq_entry6pic', 'seq_entry7pic', 'seq_entry13pic', 'battle_draw', 'battle_oam', 'battle_pieces', 'battle_pieces_cmp', 'host_text', 'host_world', 'world_pic', 'menu_pic', 'menu_equip_pic', 'menu_tech_pic', 'menu_form_pic', 'menu_config_pic', 'menu_save_pic', 'menu_shop_pic', 'menu_name_pic', 'title_pic',
         'field_canvas', 'map_layers', 'tile_ids', 'tile_ids_check',
     ],
-    'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/machine', 'sound/mixer', 'sound/timing'],
+    'audio': ['audio', 'sound/coro', 'sound/driver', 'sound/keep_music', 'sound/machine', 'sound/mixer', 'sound/timing'],
     'mod': ['widext', 'fieldnative', 'hdraster', 'artpack', 'artmap', 'maphd', 'tone', 'artfile', 'png', 'motion', 'scene_art', 'title_intro_mods', 'art/*'],
     'platform': [
         'present', 'present_vk', 'settings', 'overlay', 'overlay_stub', 'launcher', 'launcher_ui', 'launcher_ui_stub',
@@ -77,7 +77,7 @@ LAYERS = {
     'host': ['field', 'field_*', 'battle_hd'],
     'verify': [
         'main', 'main_args', 'harness_*', 'ct_shadow', 'ct_cpu_infra', 'ct_lake_state', 'ct_vm_bridge', 'seq_xlat',
-        'seq_ppu', 'viewer', 'ct_world', 'sound/lockstep', 'sound/fuzz', 'sound/mixer_replay', 'sound/mixer_dsp',
+        'seq_ppu', 'viewer', 'ct_world', 'sound/lockstep', 'sound/fuzz', 'sound/keep_check', 'sound/mixer_replay', 'sound/mixer_dsp',
         'sound/timing_build',
     ],
 }

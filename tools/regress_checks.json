@@ -54854,7 +54854,7 @@
       ]
     },
     {
-      "name": "options-snes-limits-switch-sets-the-four",
+      "name": "options-snes-limits-switch-sets-the-five",
       "tier": "quick",
       "argv": [
         "python",
@@ -54866,32 +54866,33 @@
         "tools/snes_limits_switch_check.py"
       ],
       "expect": [
-        "snes-limits: all off, the switch: frame_perfect 0 0 0 -> free 1 1 1",
-        "snes-limits: all off, the switch twice: frame_perfect 0 0 0 -> frame_perfect 0 0 0",
-        "snes-limits: all on, the switch: free 1 1 1 -> frame_perfect 0 0 0",
-        "snes-limits: the sprites alone on, the switch: frame_perfect 0 1 0 -> free 1 1 1",
-        "snes-limits: free sync alone on, the switch: free 0 0 0 -> free 1 1 1",
-        "snes-limits: all on, the free sync: free 1 1 1 -> frame_perfect 1 1 1",
-        "snes-limits: all off, the sprites: frame_perfect 0 0 0 -> frame_perfect 0 1 0",
-        "snes-limits: all off, the bottom lines: frame_perfect 0 0 0 -> frame_perfect 0 0 1",
-        "snes-limits: all off, no row: frame_perfect 0 0 0 -> frame_perfect 0 0 0"
+        "snes-limits: all off, the switch: frame_perfect 0 0 0 0 -> free 1 1 1 1",
+        "snes-limits: all off, the switch twice: frame_perfect 0 0 0 0 -> frame_perfect 0 0 0 0",
+        "snes-limits: all on, the switch: free 1 1 1 1 -> frame_perfect 0 0 0 0",
+        "snes-limits: the sprites alone on, the switch: frame_perfect 0 0 1 0 -> free 1 1 1 1",
+        "snes-limits: free sync alone on, the switch: free 0 0 0 0 -> free 1 1 1 1",
+        "snes-limits: all on, the free sync: free 1 1 1 1 -> frame_perfect 1 1 1 1",
+        "snes-limits: all off, the music: frame_perfect 0 0 0 0 -> frame_perfect 0 1 0 0",
+        "snes-limits: all off, the sprites: frame_perfect 0 0 0 0 -> frame_perfect 0 0 1 0",
+        "snes-limits: all off, the bottom lines: frame_perfect 0 0 0 0 -> frame_perfect 0 0 0 1",
+        "snes-limits: all off, no row: frame_perfect 0 0 0 0 -> frame_perfect 0 0 0 0"
       ],
       "pin": [
         "^snes-limits: "
       ],
       "timeout_s": 120,
-      "note_pass": "F1's \"Ignore the SNES's limits\", worked by a controller, turns its four options on together and off together, and each row turns its own",
-      "notes": "2026-12-25. A MOD check: the switch is derived from the four options, so the file the window leaves is what it did. With the free sync on the instant music row is disabled (the free sync has it always).",
+      "note_pass": "F1's \"Ignore the SNES's limits\", worked by a controller, turns its five options on together and off together, and each row turns its own",
+      "notes": "2026-12-25. A MOD check: the switch is derived from the five options, so the file the window leaves is what it did. With the free sync on the instant music row is disabled (the free sync has it always).",
       "mutations": [
         {
           "file": "src/settings.c",
-          "find": "  s->instantUploads = s->fillBottomLines = s->noSpriteLimits = on != 0;",
-          "replace": "  s->instantUploads = s->noSpriteLimits = on != 0;   /* MUT: the bottom lines left as they were */",
+          "find": "  s->instantUploads = s->fillBottomLines = s->noSpriteLimits = s->keepMusic = on != 0;",
+          "replace": "  s->instantUploads = s->fillBottomLines = s->noSpriteLimits = on != 0;   /* MUT: the music left as they were */",
           "why": "the switch turns on and off every option below it"
         },
         {
           "file": "src/settings.c",
-          "find": "  return n == 4 ? 2 : n != 0;",
+          "find": "  return n == 5 ? 2 : n != 0;",
           "replace": "  return n ? 2 : 0;   /* MUT: one option alone counts as all */",
           "why": "with only some on, the switch turns the others on"
         },
@@ -58750,6 +58751,371 @@
       ]
     },
     {
+      "name": "keep-music-song-exact",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--keepmusic",
+        "song",
+        "24",
+        "900",
+        "60",
+        "60",
+        "seed=4",
+        "save=11"
+      ],
+      "env": {
+        "CT_AUDIO_SPC": "machine"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "keepmusic: song 24, effects from frame 60, the mod from 60: 129 effects, 76 savestates; 448560 samples, the music is the song's alone but in 0, the console's sound is not in 448026; the console's own song ends 0.7 ms late"
+      ],
+      "pin": [
+        "^keepmusic: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "with the mod 'the music keeps its voices' a song under random effects is, sample for sample, the same song with no effect at all, saved and loaded back every 11 frames",
+      "notes": "src/sound/keep_check.c; disasm/notes/audio_spc_driver.md, 'The mod'. Mod only: the option is off by default and headless, and no other check runs it. Two sound systems, one effect-free: 'the music is the song's alone but in 0' is the verdict; 'the console's sound is not in' says the effects did disturb the console's own.",
+      "mutations": [
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "if ((v == 0x18 || v == 0x19) && !k->m->d.taking)",
+          "replace": "if (0) /* MUT */",
+          "why": "an effect's command reaches the song's machine as well: the effect takes the song's voices there"
+        }
+      ]
+    },
+    {
+      "name": "keep-music-effects-over-song",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--keepmusic",
+        "over",
+        "24",
+        "900",
+        "seed=5",
+        "save=7"
+      ],
+      "env": {
+        "CT_AUDIO_SPC": "machine"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "keepmusic: effects over song 24: 43 effects, 128 savestates, 480600 samples, the effects are the console's with the song at volume 0 but in 0"
+      ],
+      "pin": [
+        "^keepmusic: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "the effects' part of the mod, with its own echo, is sample for sample what the console plays when the song's volume is 0",
+      "notes": "src/sound/keep_check.c; disasm/notes/audio_spc_driver.md, 'The mod'. Mod only: the option is off by default and headless, and no other check runs it. The reference is the console's machine: the same song at volume 0 (command 81) with the same effects on the same cycles. Not every seed gives 0: when an effect ends, the driver writes the song's volume to its voice a sample before the next note is keyed, and that sample of the effect's end is heard at the song's volume (0 in the reference) -- `over 03 1800 seed=6`, measured 2026-12-25.",
+      "mutations": [
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "      if (v->echo) { fx->echoInL",
+          "replace": "      if (0) { /* MUT */ fx->echoInL",
+          "why": "the effects lose their echo"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "if (k->s.owner & mx->voiceMask & bit)",
+          "replace": "if (SndDrvEffectVoices(&k->m->d) & mx->voiceMask & bit) /* MUT */",
+          "why": "a voice's sound belongs to who keyed it, not to who owns the voice now: an effect's release is cut"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "  memcpy(k->echo, p, KEEP_ARAM); p += KEEP_ARAM;\n  long na",
+          "replace": "  p += KEEP_ARAM; /* MUT */\n  long na",
+          "why": "the savestate forgets the effects' echo"
+        }
+      ]
+    },
+    {
+      "name": "keep-music-song-changes",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--keepmusic",
+        "song",
+        "3C",
+        "3000",
+        "60",
+        "0",
+        "seed=7",
+        "change=15"
+      ],
+      "env": {
+        "CT_AUDIO_SPC": "machine"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "keepmusic: song 3C and 15, effects from frame 0, the mod from 60: 353 effects, 58 other commands; 193 key-ons are the song's alone, 0 are not, at most 10.52 ms apart"
+      ],
+      "pin": [
+        "^keepmusic: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "the mod turned on in the middle of an effect plays the song's own notes, through song changes, fades, pauses and mono",
+      "notes": "src/sound/keep_check.c; disasm/notes/audio_spc_driver.md, 'The mod'. Mod only: the option is off by default and headless, and no other check runs it. The mod starts at frame 60 with effects under way, then 58 commands and song uploads: every key-on is the song's alone, in order, at most 5.26 ms (a tick) apart.",
+      "mutations": [
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "if ((v == 0x18 || v == 0x19) && !k->m->d.taking)",
+          "replace": "if (0) /* MUT */",
+          "why": "an effect's command reaches the song's machine as well: the effect takes the song's voices there"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "!s->seenAt[s->answer] && !k->lost",
+          "replace": "0 /* MUT */",
+          "why": "a token is stored over one the song's machine has not read: the upload is lost there"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "        SndDrvDropEffects(d);\n",
+          "replace": "        /* MUT */\n",
+          "why": "the copy keeps the effects it was taken with"
+        }
+      ]
+    },
+    {
+      "name": "keep-music-church-cursor",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/keep_music_cmp.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "keepmusic-church: 48 cursor sounds; the game identical, its own machine identical, the music identical in 564283 / 564283 samples"
+      ],
+      "pin": [
+        "^keepmusic-church: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "in the cathedral's inner rooms (song $3C, the bass on voice 7) the menu's cursor changes no sample of the music with the mod on, and the mod changes nothing of the game or of its own sound machine",
+      "notes": "tools/keep_music_cmp.py: Belthasar three times, the mod off, on, and on with the cursor left alone. disasm/notes/audio_spc_driver.md, 'The mod'. 2026-12-25.",
+      "mutations": [
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "if ((v == 0x18 || v == 0x19) && !k->m->d.taking)",
+          "replace": "if (0) /* MUT */",
+          "why": "an effect's command reaches the song's machine as well: the effect takes the song's voices there"
+        }
+      ]
+    },
+    {
+      "name": "keep-music-option-file",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/keep_music_cmp.py",
+        "option"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "saves/battle_re/party3_field.lakewram"
+      ],
+      "expect": [
+        "keepmusic-option: headless as today, no key as today, key=0 as today, key=1 the mod; turned on at 600: 0 of 600 frames before it differ, 174 of 200 with it, 0 of 301 after it goes off at 800; the game identical"
+      ],
+      "pin": [
+        "^keepmusic-option: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "the mod is off until someone asks, headless and with a window; music_keeps_voices=1 in ct_settings.ini turns it on; turned on and off as the song plays, the sound is today's up to the one frame and from the other",
+      "notes": "tools/keep_music_cmp.py option: Belthasar seven times, the sound that goes to the speakers. disasm/notes/audio_spc_driver.md, 'The mod'. 2026-12-25.",
+      "mutations": [
+        {
+          "file": "src/settings.c",
+          "find": "  s->keepMusic = 0;",
+          "replace": "  s->keepMusic = 1; /* MUT */",
+          "why": "the mod on with nobody asking: the option's default"
+        },
+        {
+          "file": "src/field.c",
+          "find": "return env >= 0 ? env : g_hostInteractive && CtSettingsGet()->keepMusic;",
+          "replace": "return env >= 0 ? env : 1; /* MUT */",
+          "why": "the mod on with nobody asking: every run, the headless ones too"
+        },
+        {
+          "file": "src/settings.c",
+          "find": "\"music_keeps_voices\")) s->keepMusic = iv != 0;",
+          "replace": "\"music_keeps_voices\")) s->keepMusic = 0; /* MUT */",
+          "why": "the file's key does nothing"
+        },
+        {
+          "file": "src/audio.c",
+          "find": "if (!on) { if (a->keep) keepStop(a); return; }",
+          "replace": "if (!on) return; /* MUT */",
+          "why": "turned off, the mod goes on"
+        }
+      ]
+    },
+    {
+      "name": "keep-music-with-instant-uploads",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--keepmusic",
+        "instant",
+        "15",
+        "24",
+        "1500",
+        "seed=5",
+        "save=71"
+      ],
+      "env": {
+        "CT_AUDIO_SPC": "machine"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "keepmusic: instant uploads, songs 15 and 24: 10 changes, 10 with an effect playing, 199 effects, 21 savestates; 80 key-ons are the songs' alone, 0 are not (0 cut by a change), at most 0.02 ms apart; the console's machine is as without the mod but in 0 of 916321 samples and 0 frames"
+      ],
+      "pin": [
+        "^keepmusic: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "the song's machine never loses its step when both sound mods are on: ten song changes with effects playing, saved and loaded on the way, play the notes of the songs with no effect at all, and the console's machine does not notice the mod",
+      "notes": "src/sound/keep_check.c; disasm/notes/audio_spc_driver.md, 'The mod'. Mod only. 2026-12-25.",
+      "mutations": [
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "if (k->m->d.taking || v == k->s.given)",
+          "replace": "if (1) /* MUT */",
+          "why": "the first machine's answer to an effect, given after the song's command, is waited for from the song's machine: it loses its step"
+        }
+      ]
+    },
+    {
+      "name": "keep-music-with-instant-uploads-church",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--keepmusic",
+        "instant",
+        "3C",
+        "10",
+        "1200",
+        "seed=1"
+      ],
+      "env": {
+        "CT_AUDIO_SPC": "machine"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "keepmusic: instant uploads, songs 3C and 10: 8 changes, 7 with an effect playing, 156 effects, 0 savestates; 72 key-ons are the songs' alone, 0 are not (0 cut by a change), at most 0.02 ms apart; the console's machine is as without the mod but in 0 of 700594 samples and 0 frames"
+      ],
+      "pin": [
+        "^keepmusic: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "the cathedral's two songs, changed eight times with effects playing and no waits: the notes of the songs alone",
+      "notes": "src/sound/keep_check.c; disasm/notes/audio_spc_driver.md, 'The mod'. Mod only. 2026-12-25.",
+      "mutations": [
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "gap < KEEP_SETTLE ? gap : KEEP_SETTLE",
+          "replace": "0 /* MUT */",
+          "why": "the next store comes at once after the answer: the song's machine loses the ports that came with an upload's token"
+        }
+      ]
+    },
+    {
+      "name": "keep-music-state-of-another-build",
+      "tier": "quick",
+      "argv": [
+        "build/ct.exe",
+        "--keepmusic",
+        "state"
+      ],
+      "env": {
+        "CT_AUDIO_SPC": "machine"
+      },
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        "keepmusic: a saved state's part of the mod: as saved: the sound loads, the mod goes on; another version: the sound loads, the mod starts anew; another size: the sound loads, the mod starts anew; answer 256: the sound loads, the mod starts anew; answer -2: the sound loads, the mod starts anew"
+      ],
+      "pin": [
+        "^keepmusic: "
+      ],
+      "timeout_s": 60,
+      "note_pass": "a savestate's part of the mod from another build, or with an answer that is no byte, is left out: the sound loads as it was and the mod starts anew in the next frame",
+      "notes": "src/sound/keep_check.c; disasm/notes/audio_spc_driver.md, 'The mod'. Mod only. 2026-12-25.",
+      "mutations": [
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "head[0] != KEEP_STATE_VERSION || ",
+          "replace": "/* MUT */ ",
+          "why": "another version's part is taken"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": " || head[1] != sizeof(KeepState))",
+          "replace": " /* MUT */)",
+          "why": "another size's part is taken"
+        },
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "k->s.answer < -1 || k->s.answer > 255 || ",
+          "replace": "/* MUT */ ",
+          "why": "an answer outside -1..255 indexes past the table"
+        }
+      ]
+    },
+    {
+      "name": "keep-music-both-mods-over-the-attract",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/keep_music_cmp.py",
+        "both"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "keepmusic-both: 22 songs asked for, 18 effects; the game identical, its own machine identical in 3579895 samples, the sound to the speakers another, no step lost, the music gone in 0 of 106 seconds"
+      ],
+      "pin": [
+        "^keepmusic-both: "
+      ],
+      "timeout_s": 180,
+      "note_pass": "with both sound mods on in the settings file the attract's scenes, song changes and fights are what they are without the kept music",
+      "notes": "tools/keep_music_cmp.py both: Belthasar three times, as a run with a window reads the file. disasm/notes/audio_spc_driver.md, 'The mod'. 2026-12-25.",
+      "mutations": [
+        {
+          "file": "src/sound/keep_music.c",
+          "find": "if ((v == 0x18 || v == 0x19) && !k->m->d.taking)",
+          "replace": "if (v == 0x18 || v == 0x19) /* MUT */",
+          "why": "an upload's tokens 18 and 19 are taken for effects and left out: the song's machine never gets its song"
+        },
+        {
+          "file": "src/settings.c",
+          "find": "\"instant_sound_uploads\")) s->instantUploads = iv != 0;",
+          "replace": "\"instant_sound_uploads\")) s->instantUploads = 0; /* MUT */",
+          "why": "the instant uploads are not on: the run proves nothing about both"
+        }
+      ]
+    },
+    {
       "name": "snddrv-songs-direct",
       "tier": "quick",
       "argv": [
@@ -60342,7 +60708,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 839 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 841 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"

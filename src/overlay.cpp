@@ -429,6 +429,13 @@ extern "C" int CtOverlayFrame(void) {
                           "stand still while it uploads, as it did on the SNES. Scenes after a song change start up to\n"
                           "~0.6 s earlier, and the new song starts with them. Off (the default): the SNES's timing.\n"
                           "No loading waits has it always.");
+      bool km = s->keepMusic != 0;
+      if (ImGui::Checkbox("The music keeps its voices", &km)) s->keepMusic = km;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("A mod: a sound effect no longer silences part of the music. The SNES has eight voices for everything,\n"
+                          "and an effect takes two of the song's: its bass or its melody goes missing until the effect ends.\n"
+                          "Many effects in a row also make the SNES's song fall behind; here it keeps its time. The game itself\n"
+                          "still follows the SNES's own song. Off (the default): the music as on the SNES.");
       bool ns = s->noSpriteLimits != 0;
       if (ImGui::Checkbox("No sprite limits", &ns)) s->noSpriteLimits = ns;
       if (ImGui::IsItemHovered())

@@ -194,7 +194,7 @@ macOS integration's interface).
 | `title_pic.c` | The drawer of the title and the credits: reads that part alone, nothing of the machine. |
 | `title_intro_mods.c` | The title sequence's picture at the host's options (wider, sharper, frames between: `CtTitleIntroRenderEx`). A mod, outside the ROM mandate; compiled as part of `title_pic.c`, whose static compositor it draws with. |
 | `audio.c` | The sound system: the bank `$C7` driver upload, the song loader, the command channel, and pricing of each transfer on SPC time. It drives the sound machine in C (`sound/`); `CT_AUDIO_SPC=ref` runs the vendored SPC700/DSP instead. |
-| `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; the references and tests `lockstep.c`, `fuzz.c`, `mixer_replay.c`, `mixer_dsp.c`, `timing_build.c`. |
+| `sound/*.c` | The sound processor in C: `driver.c` (the SPC700 program, routine by routine), `machine.c` (its clock, timers, ports and S-DSP), `mixer.c` (the S-DSP, sample-exact against `snes/dsp.c`), `timing.c` (the cost table's asset), `coro.c`; `keep_music.c`, a mod: the song on a machine of its own, so that a sound effect takes no voice from it; the references and tests `lockstep.c`, `fuzz.c`, `keep_check.c`, `mixer_replay.c`, `mixer_dsp.c`, `timing_build.c`. |
 | `seq_stage.c`, `seq_stagelib.c` | The `$C3` stage machine every sequence stage shares (declared in `seq_race.h`): the script interpreter `C3/0AFF`, the overlay and common init, the stage NMI and its song check, the fades, the curtain `C3/01E4`; and the overlay's routines several entries call (the RNG `C3/02DD`, the stars, the mode-7 matrix). |
 | `seq_race.c`, `seq_ending.c`, `seq_entry3.c` ... `seq_entry7.c` | The `$C3` sequence stages, native: the motorcycle race, the ending, and entries 3, 4, 5, 6 and 7, each one's setup and tasks on that machine. |
 | `seq_racepic.c`, `seq_endingpic.c`, `seq_entry*pic.c`, `seq_pic.c` | Those stages' pictures, native, over a stage picture of their own (`seq_pic.c`). |
@@ -359,8 +359,8 @@ since 2026-10-11). They are exact by construction and graded per instruction aga
     black frames) cost no frames.
   - *No sprite limits*. The SNES draws at most 32 sprites and 34 of their 8-pixel slivers a line; the mod draws them all, in
     every picture backend (`obj_limits.h`). The engine's OAM does not change.
-  - *Ignore the SNES's limits*. One switch for the free sync, the instant uploads, no sprite limits and the filled bottom
-    lines (`CtSettingsIgnoreSnesLimits`). The file keeps the four, not the switch.
+  - *Ignore the SNES's limits*. One switch for the free sync, the instant uploads, the music that keeps its voices, no sprite
+    limits and the filled bottom lines (`CtSettingsIgnoreSnesLimits`). The file keeps the five, not the switch.
 
 ## Where the reverse-engineering notes live
 
