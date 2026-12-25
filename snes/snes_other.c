@@ -145,7 +145,14 @@ void snes_setPixelFormat(Snes* snes, int pixelFormat) {
 
 void snes_setPixels(Snes* snes, uint8_t* pixelData) {
   // size is 4 (rgba) * 512 (w) * 480 (h)
-  ppu_putPixels(snes->ppu, pixelData);
+  // A run that stops inside a picture (snes_runFrame: one opcode -- a long DMA with the NMI off -- crossed the vblank and
+  // line 0) has the new frame's upper lines over the picture of two frames before, the same field's buffer. The last
+  // whole picture is the other field's (disasm/notes/sequence_table.md sec. 14, the panorama's f608).
+  Ppu* ppu = snes->ppu;
+  bool midPicture = !snes->inVblank && snes->vPos > 0 && !ppu->frameInterlace;
+  if(midPicture) ppu->evenFrame = !ppu->evenFrame;
+  ppu_putPixels(ppu, pixelData);
+  if(midPicture) ppu->evenFrame = !ppu->evenFrame;
 }
 
 void snes_setSamples(Snes* snes, int16_t* sampleData, int samplesPerFrame) {

@@ -2604,11 +2604,24 @@ and a WRAM seed started past it (field_load_fade_in.md sec. 7). With the ramp (`
 | `$0384` = 23 | f8 | f9 |
 | 1DD | f1010 | f1010 |
 
-Every picture f9-f1012 but one is the cartridge's at port -1 (1,003 of 1,004). `$0384` is a frame apart because the
+Every picture f9-f1012 is the cartridge's at port -1 (1,004 of 1,004). `$0384` is a frame apart because the
 cartridge stores it at the jump (C3/0038) and the port opens the stage at the head of its next field frame, counting the 17 black
 frames from the jump; both screens are black then. That is the `opening at f9` of the port's log.
-**Open**: the one picture, f608, after the END: the cartridge's has 12,818 pixels at brightness 1 on lines 133-223, the port's is
-black. Why the cartridge's is lit there was not derived.
+**Picture f608, the frame after the END (2026-12-25).** It read as 12,818 pixels at brightness 1 on lines 133-223 against the
+port's black. The cartridge is black there; the photograph was wrong. On the rule's cartridge (`--cputrace`, CPUTRACE_BEAM=1):
+
+| | site | line |
+|---|---|---|
+| the last picture's `$2100 = 01` | C3/090A | 225 (vblank) |
+| `$2100 = 80` | $7E:3035, C0/0B55 | 228 (vblank) |
+| `$2100 = 8F` | C2/0021 | 229 (vblank) |
+| `$420B = 80`, 540,028 cycles | C2/26D0 | 3, ending on line 134 of the next picture |
+
+No write reaches `$2100` during a picture. The harness runs a frame up to its vblank, but that one DMA crosses the vblank and
+line 0, so call 608 stops at line 134 of the next picture (`CT_ORACLE_RUNFRAME_TRACE=1`: `call 608 ran frames 9401-9402 (to V=134)`).
+The PPU core keeps two field buffers, and the photograph took the one being drawn: 133 new black lines over f607's, two
+pictures old. snes_setPixels (snes/snes_other.c) now takes the last whole picture when a run stops inside one. No frame
+is lost: call 609 stops at the next vblank, and the lag is the same before and after.
 
 ## 15. ENTRY 4 (`FF 24`, scene 301: the Tyranno Lair, Lavos falls) -- stage 1 (2026-10-15)
 
