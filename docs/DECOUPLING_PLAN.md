@@ -47,6 +47,8 @@
 > `D = $0300` base the circle's and the quad's routines share.
 > `src/ct_vm_frame.c` the same day (94 -> 1): three new names (`FR_TEXT_PAUSE_COUNT`, `FR_BG2_WAVE_ON`,
 > `FR_CIRCLE_WARP_FRAMES`); `$0133` keeps its number, a byte C0/1FF0 clears and no reader found.
+> `src/ct_vm_objload.c` (38 -> 1): two new names, the links of an OBJ palette slot's sharers (`FV_OBJ_PAL_PREV`,
+> `FV_OBJ_PAL_NEXT`); `$01D9` keeps its number, a direct-page scratch.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a

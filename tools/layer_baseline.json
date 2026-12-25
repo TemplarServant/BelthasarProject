@@ -254,7 +254,7 @@
   "ct_vm.c": 106,
   "ct_vm_frame.c": 1,
   "ct_vm_mover.c": 3,
-  "ct_vm_objload.c": 38,
+  "ct_vm_objload.c": 1,
   "ct_vm_priv.h": 4,
   "ct_vm_window.c": 6,
   "ct_vm_wram.c": 28,
