@@ -3,7 +3,7 @@
 // disasm/notes/seq_picture.md sec. 9 lists the setup's loads, the hooks and the tasks.
 //
 // The setup is $7E:8538 (before the script) and $9BB8 / $36CC / the layers (after it). Page A's first op `F0 87CC` (or
-// `F0 8790`) loads the world's sprite sheet and points the main thread at $8930, which scales the sheet by page B's r0
+// `F0 8790`) loads the ship's sprite sheet and points the main thread at $8930, which scales the sheet by page B's r0
 // (C3/0307) and reformats it ($B574).
 #include "seq_endingpic.h"
 #include "romview.h"     // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
@@ -134,7 +134,7 @@ void CtEndingPicSetupB(CtSeqStagePic* sp, uint8_t* w, const CtRaceIo* io) {
   reg(sp, 0x07, 0x70); reg(sp, 0x08, 0x74); reg(sp, 0x0B, 0x66);
 }
 
-// $7E:87DD-884D (D = the script page's, the data bank $00 then $7F) -- the world's sprite sheet: packet $D8 at $7F:0A00; then
+// $7E:87DD-884D (D = the script page's, the data bank $00 then $7F) -- the ship's sprite sheet: packet $D8 at $7F:0A00; then
 // ($3ED3 twice, fifteen times) its 16-row blocks from $7F:4E00 up, each row mirrored into WMDATA from $7F:5600 with 32 zeros
 // after it ($7F:0200 = $20, the source's offset; $7F:0202 the block, less $400 each time; $7F:0204 the count); `$0037` = $0A00;
 // the palettes $A5 at $2100 and $2300 ($36AA, `$F0` = $20 on the page).
@@ -362,25 +362,25 @@ static void hook9AF3(uint8_t* w, const CtRaceIo* io) {
 // $7E:89C0 -- the main thread's frame: once `$21` is set, `$2B` bytes from $00:0C00 to VRAM $5800 (DMAP 01, VMAIN $80); `$21`
 // cleared.
 static void hook89C0(CtSeqStagePic* sp, uint8_t* w) {
-  if (!w[0x21]) return;
+  if (!w[SR_END_SHIP_READY]) return;
   sp->vaddr = 0x5800; sp->vmain = 0x80;
-  CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_SCALED_TILES, rw(w, 0x2B) ? rw(w, 0x2B) : 0x10000);
-  w[0x21] = 0;
+  CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_SCALED_TILES, rw(w, SR_SCALE_ROWS_END) ? rw(w, SR_SCALE_ROWS_END) : 0x10000);
+  w[SR_END_SHIP_READY] = 0;
 }
-// $7E:8850 (8-bit) -- the planet: its sprite at ($0B02 - $4C, $0B04 - $4C / 2) through C3/0D5E (list $88B9, or $88DA with
+// $7E:8850 (8-bit) -- the ship: its sprites at ($0B02 - $4C, $0B04 - $4C / 2) through C3/0D5E (list $88B9, or $88DA with
 // `$7B`), and the window's HDMA bytes: $9070 = y / 2, $9073 = + the carry; $9077 / $907A = x, $9078 / $907B = x + $40 (or $FF
 // past the edge); $9076 / $9079 = $10 (or $20).
 static void draw8850(uint8_t* w) {
-  w[0xF4] = (uint8_t)(w[0x4C] >> 1);
-  uint8_t a = (uint8_t)(w[SR_PAGE_B_REG + 4] - w[0xF4]); w[0x17] = a;            // 8857 SEC / SBC $F4
+  w[0xF4] = (uint8_t)(w[SR_END_SHIP_HALF_WIDTH] >> 1);
+  uint8_t a = (uint8_t)(w[SR_PAGE_B_REG + 4] - w[0xF4]); w[SR_SPRITE_ORIGIN_Y] = a;   // 8857 SEC / SBC $F4
   int c = a & 1; a >>= 1; w[SR_OVL_ENDING_WINDOW_HDMA] = a;                              // 885F LSR A
   w[SR_OVL_ENDING_WINDOW_HDMA + 3] = (uint8_t)(a + c);                                       // 8864 ADC #00
-  a = (uint8_t)(w[SR_PAGE_B_REG + 2] - w[0x4C]); w[0x15] = a; w[SR_OVL_ENDING_WINDOW_HDMA + 7] = w[SR_OVL_ENDING_WINDOW_HDMA + 0xA] = a;   // 886A SEC / SBC $4C
+  a = (uint8_t)(w[SR_PAGE_B_REG + 2] - w[SR_END_SHIP_HALF_WIDTH]); w[SR_SPRITE_ORIGIN_X] = a; w[SR_OVL_ENDING_WINDOW_HDMA + 7] = w[SR_OVL_ENDING_WINDOW_HDMA + 0xA] = a;   // 886A SEC / SBC $4C
   unsigned t = (unsigned)a + 0x40; a = t > 0xFF ? 0xFF : (uint8_t)t;  // 887A CLC / ADC #40 / BCC; LDA #FF
   w[SR_OVL_ENDING_WINDOW_HDMA + 8] = w[SR_OVL_ENDING_WINDOW_HDMA + 0xB] = a;
-  w[0x16] = 0; w[0x18] = 0;
-  if (!w[SR_END_SINGLE_MATRIX]) { w[SR_OVL_ENDING_WINDOW_HDMA + 6] = w[SR_OVL_ENDING_WINDOW_HDMA + 9] = 0x10; CtSeqPicOam0D5E(w, 0x88B9); }
-  else { w[SR_OVL_ENDING_WINDOW_HDMA + 6] = w[SR_OVL_ENDING_WINDOW_HDMA + 9] = 0x20; CtSeqPicOam0D5E(w, 0x88DA); }
+  w[SR_SPRITE_ORIGIN_X + 1] = 0; w[SR_SPRITE_ORIGIN_Y + 1] = 0;
+  if (!w[SR_END_SINGLE_MATRIX]) { w[SR_OVL_ENDING_WINDOW_HDMA + 6] = w[SR_OVL_ENDING_WINDOW_HDMA + 9] = 0x10; CtSeqPicOam0D5E(w, SR_OVL_SHIP_LIST); }
+  else { w[SR_OVL_ENDING_WINDOW_HDMA + 6] = w[SR_OVL_ENDING_WINDOW_HDMA + 9] = 0x20; CtSeqPicOam0D5E(w, SR_OVL_SHIP_LIST_B); }
 }
 unsigned CtEndingPicHook(CtSeqStagePic* sp, uint8_t* w, unsigned slot, unsigned hook, const CtRaceIo* io) {
   if (CtSeqPicCommonHook(sp, w, hook)) return hook;
@@ -566,31 +566,31 @@ static unsigned div32E2(uint8_t* w, unsigned a, int* cp) {
   return a;
 }
 // $7E:8930 -- the main thread's pass (the loop $7E:3023 `JSR ($3024)`): unless the last frame is still to send (`$21`), the
-// world's sheet scaled by page B's r0 & $1FF (`$27`, `$56`): `$25` rows ($20, or $40 with `$7B`) up to `$2B` ($400 / $800),
+// ship's picture scaled by page B's r0 & $1FF (`$27`, `$56`): `$25` rows ($20, or $40 with `$7B`) up to `$2B` ($400 / $800),
 // from `$23` = `$4E`, `$4C` = $800 / `$27` ($32E2), `$29` = `$27` x 2, four groups (C3/0307, the data bank $7F), then
-// reformatted at $0C00 ($B574); the planet's list counts by the size ($88B9: 9 / 3 / 2, $88DA: $11 / 5 / 2 below $80 / $100);
+// reformatted at $0C00 ($B574); the ship's list counts by the size ($88B9: 9 / 3 / 2, $88DA: $11 / 5 / 2 below $80 / $100);
 // `$21` raised.
 void CtEndingPicThread(CtSeqStagePic* sp, uint8_t* w) {
   (void)sp;
   if (rw(w, SR_OVL_THREAD_CALL_OPERAND) != 0x8930) return;            // (the call the setup's world load made)
-  if (rw(w, 0x21)) return;                                            // 8930 LDA $21 / BNE
-  if (rw(w, SR_END_SINGLE_MATRIX)) { ww(w, 0x2B, 0x0800); ww(w, 0x25, 0x0040); }   // 8944
-  else { ww(w, 0x25, 0x0020); ww(w, 0x2B, 0x0400); }                  // 8938
-  unsigned a = rw(w, SR_PAGE_B_REG) & 0x01FF; ww(w, 0x27, a); ww(w, 0x56, a);   // 894E
-  ww(w, 0x23, rw(w, 0x4E));
-  ww(w, 0x2D, 0x0200); ww(w, 0x2F, 0x0200);                           // 8960
-  ww(w, 0xF2, rw(w, 0x27));
+  if (rw(w, SR_END_SHIP_READY)) return;                               // 8930 LDA $21 / BNE
+  if (rw(w, SR_END_SINGLE_MATRIX)) { ww(w, SR_SCALE_ROWS_END, 0x0800); ww(w, SR_SCALE_ROWS, 0x0040); }   // 8944
+  else { ww(w, SR_SCALE_ROWS, 0x0020); ww(w, SR_SCALE_ROWS_END, 0x0400); }   // 8938
+  unsigned a = rw(w, SR_PAGE_B_REG) & 0x01FF; ww(w, SR_SCALE_ROW_STEP, a); ww(w, SR_END_SHIP_STEP, a);   // 894E
+  ww(w, SR_SCALE_SOURCE, rw(w, SR_END_SHIP_PICTURE_PTR));
+  ww(w, SR_SCALE_OUT_ROW, 0x0200); ww(w, SR_SCALE_OUT, 0x0200);       // 8960
+  ww(w, 0xF2, rw(w, SR_SCALE_ROW_STEP));
   div32E2(w, 0x0800, &s_threadC);                                     // 896B LDA #0800 / JSR $32E2
-  ww(w, 0x4C, rw(w, 0xF4));
-  a = rw(w, 0x27); int c = (int)(a >> 15); ww(w, 0x29, (a << 1) & 0xFFFF);   // 8977 ASL A
-  ww(w, 0x1F, 0x0004);
+  ww(w, SR_END_SHIP_HALF_WIDTH, rw(w, 0xF4));
+  a = rw(w, SR_SCALE_ROW_STEP); int c = (int)(a >> 15); ww(w, SR_SCALE_COL_STEP, (a << 1) & 0xFFFF);   // 8977 ASL A
+  ww(w, SR_SCALE_GROUPS, 0x0004);
   CtSeqPicScale0307(w, c);                                            // 897F JSL C3/0307
-  CtSeqPicRun09E9(w, 0x0C00, 0x0200);                                 // 8984 JSR $B574
-  unsigned x = rw(w, 0x56);
-  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_PLANET_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;   // 8991 CPX #0080 / BCC; CPX #0100 / BCC
-  else w[SR_OVL_PLANET_LIST_B] = x < 0x80 ? 0x11 : x < 0x100 ? 0x05 : 0x02;
+  CtSeqPicRun09E9(w, SR_SCALED_TILES, 0x0200);                        // 8984 JSR $B574
+  unsigned x = rw(w, SR_END_SHIP_STEP);
+  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_SHIP_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;   // 8991 CPX #0080 / BCC; CPX #0100 / BCC
+  else w[SR_OVL_SHIP_LIST_B] = x < 0x80 ? 0x11 : x < 0x100 ? 0x05 : 0x02;
   s_threadC = x >= 0x0100;                                            // the last CPX's carry (below $80 the first one's: clear)
-  ww(w, 0x21, rw(w, 0x21) + 1);                                       // 89BB INC $21
+  ww(w, SR_END_SHIP_READY, rw(w, SR_END_SHIP_READY) + 1);             // 89BB INC $21
 }
 void CtEndingPicReset(void) { s_threadC = 0; }
 void CtEndingPicListA03D(uint8_t* w, unsigned list) { listA03D(w, list); }

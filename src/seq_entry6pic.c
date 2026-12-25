@@ -7,12 +7,13 @@
 // tasks $7F7D, $7FCB (C3/0077's circle), $8079, $835B, $7BF2, whose draws use C3/02DD with a 16-bit A (it reads $2138 and
 // $213E). disasm/notes/seq_picture.md sec. 8.
 #include "seq_entry6pic.h"
-#include "romview.h"     // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
+#include "romview.h"   // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
 #include "seq_racepic.h"
 #include <stdio.h>
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
 #include "seq_ram.h"
 #include "field_ram.h"
+#include "field_vm.h"   // FV_WIPE_STEP: C3/01E4's
 #include "battle_ram.h"
 #include "world_ram.h"
 
@@ -177,7 +178,7 @@ static void rng16(Cpu6* k) {
   a = k->x & 0xFFFF;                                                  // TXA
   a = adc16(k, a, rw(w, FR_C3_SEED)); a = adc16(k, a, rw(w, SR_FRAME_COUNT));
   { unsigned v = k->dbr7e ? rngW(k, 0x2137, 1) : (0x21 | ((unsigned)CtSeqPicReg(&k->sp->p, 0x38) << 8)); k->c = a >= v; }   // CMP $2137
-  a = adc16(k, a, k->dbr7e ? rngW(k, 0x213C, 1) : w[SR_CURTAIN_STEP]);   // ADC $213C
+  a = adc16(k, a, k->dbr7e ? rngW(k, 0x213C, 1) : w[FV_WIPE_STEP]);   // ADC $213C
   a = sbc16(k, a, k->dbr7e ? rngW(k, 0x213D, 1) : (unsigned)CtSeqPicReg(&k->sp->p, 0x3E) << 8);   // SBC $213D
   a = adc16(k, a, rw(w, FR_C3_SEED)); a = adc16(k, a, rw(w, 0x00F0));
   a ^= rw(w, 0x00F2);
@@ -426,8 +427,8 @@ static void task8079(Cpu6* k) {
   w[0x00F0] = 0xC0; k->a = (k->a & 0xFF00) | 0xC0; spark80A6(k, wm);
 }
 // $7E:835B (the data bank $7E) -- the explosion's frames: `$4C` counts the current one's frames down; at 0 the pointer `$4E` steps 3
-// through the table from $84F6 (a count byte, then the list's address; a 0 count starts it again) -- then the list drawn at
-// page B's r1 / r2 through $3A97.
+// through the table at $84F8 (a count byte, then the list's address; a 0 count starts it again from $84F6, two bytes before it)
+// -- then the list drawn at page B's r1 / r2 through $3A97.
 static void task835B(Cpu6* k) {
   uint8_t* w = k->w;
   unsigned c = (rw(w, SR_E6_BLAST_FRAMES_LEFT) - 1) & 0xFFFF; ww(w, SR_E6_BLAST_FRAMES_LEFT, c);   // 835F DEC $4C

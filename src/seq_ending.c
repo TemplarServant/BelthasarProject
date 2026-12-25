@@ -143,7 +143,7 @@ static void task992A(uint8_t* w, const CtRaceIo* io) {
   a = (a - 0x0300 - (1 - c)) & 0xFFFF;                                // 9969 SBC #0300
   a &= 0x03E0;                                                        // 8921 AND #03E0
   for (int k = 0; k < 5; k++) { c = (a >> 15) & 1; a = (a << 1) & 0xFFFF; }   // ASL x5
-  wr(w, SR_END_WORLD_FRAME, (a + 0x1200 + c) & 0xFFFF);               // 8929 ADC #1200 / STA $004E
+  wr(w, SR_END_SHIP_PICTURE_PTR, (a + 0x1200 + c) & 0xFFFF);          // 8929 ADC #1200 / STA $004E
 }
 
 // $7E:99B5 (D = 0) -- `$6D` / `$6F` = sin / cos of `$08` x 4 / x 2 times `$6B` (|sine| x `$6B` by $31BF, its bits 8-23, the
@@ -196,7 +196,7 @@ static void task9C58(uint8_t* w, const CtRaceIo* io) {
   if (io && io->pic) CtEndingPicListA03D(w, rd(w, SR_OVL_ENTRY10_LIST_PTR + ((unsigned)(w[0xA3] & 3) << 3)));   // 9CDB LDA $9D27,X / JMP $A03D
 }
 // $7E:891B -- the main thread's `$004E` from page A's r5: ((r5 + $10) & $3E0) << 5, + $1200 (the dispatcher's carry clear).
-static void task891B(uint8_t* w) { wr(w, SR_END_WORLD_FRAME, ((((rd(w, SR_PAGE_A_REG + 2 * 5) + 0x0010) & 0x03E0) << 5) + 0x1200) & 0xFFFF); }
+static void task891B(uint8_t* w) { wr(w, SR_END_SHIP_PICTURE_PTR, ((((rd(w, SR_PAGE_A_REG + 2 * 5) + 0x0010) & 0x03E0) << 5) + 0x1200) & 0xFFFF); }
 // $7E:37FA -- the object slots' service (FD/FFF7: the colour animations $0520..), `LDX $4202 / STX $F0` the open bus around it.
 void CtEndingTask37FA(uint8_t* w, const CtRaceIo* io) {
   wr(w, 0x00F0, 0x4242);

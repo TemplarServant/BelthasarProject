@@ -2,10 +2,10 @@
 // them (the attract's stages, the race, the gate warp, the endings; they run with D = $0000). Each name states what
 // the notes in disasm/notes/ or the ROM routine derive for the byte. The SR_OVL_* names are bytes of the C3 overlay's
 // own code and tables as they sit in WRAM (a patched operand, a list's count, a table's line count). A byte that means
-// another thing in another stage carries its stage's prefix (SR_RACE_*, SR_END_*, SR_E5_*); one whose meaning changes
+// another thing in another stage carries its stage's prefix (SR_RACE_*, SR_END_*, SR_E5_*, SR_E6_*); one whose meaning changes
 // with the routine, not the stage, has a name for each ($00F0, $0C00). A scratch and a byte without a derived meaning
 // keep their numbers in the code. A place in bank $7F is $10000 + its offset. A byte another engine names with the same
-// meaning is read by that name (battle_ram.h, menu_ram.h, world_ram.h, field_ram.h).
+// meaning is read by that name (battle_ram.h, menu_ram.h, world_ram.h, field_ram.h, field_vm.h).
 #ifndef CT_SEQ_RAM_H
 #define CT_SEQ_RAM_H
 
@@ -23,6 +23,7 @@ enum {
   SR_SCALE_GROUPS             = 0x001F,   // the scaler C3/0307's width: the 16-pixel groups of an out row (word; 034F `LDA $1F / STA $35`)
   SR_E5_WARP_ROW_DX           = 0x0021,   // entry 5's warp matrix (word, 8.8): the room map's column step a screen row = sin(page A's r5) x r0 (742A); the pass patches twice it into 74A6 (744D-7450)
   SR_E6_EPOCH_READY           = 0x0021,   // entry 6: non-zero while the Epoch's scaled frame waits for the vblank (word): the main thread's $8278 makes one only when it is 0 (8278 `LDA $21 / BNE`) and sets 1 (82AA); the hook $824A sends it and clears it
+  SR_END_SHIP_READY           = 0x0021,   // the ending: non-zero while the ship's scaled picture waits for the vblank (word): the main thread's $8930 makes one only when it is 0 (8930) and raises it (89BD); the hook $89C0 sends it to VRAM $5800 and clears it
   SR_E5_WARP_COL_DY           = 0x0023,   // entry 5's warp matrix (word, 8.8): the room map's row step a screen column = -ROW_DX (7430); patched into 74AF (745A-745C)
   SR_SCALE_SOURCE             = 0x0023,   // the scaler C3/0307's source, a byte a pixel (word, in the caller's data bank $7F; 0333 `ADC $23`)
   SR_E5_WARP_ROW_DY           = 0x0025,   // entry 5's warp matrix (word, 8.8): the room map's row step a screen row = COL_DX (73F8); patched into 749D (7454-7456)
@@ -53,14 +54,16 @@ enum {
   SR_E6_SHAKE_MASK            = 0x004A,   // entry 6: the bits a draw keeps for the shake of SPLIT_LINE (word; 7F88 `AND $4A`): the scripts' op F1 stores 00, 01 or 03 (7CB1, 7CD4, 7E96)
   SR_E5_RANDOM_SCRIPT         = 0x004B,   // entry 5: non-zero lets the scripts' call $7286 send page A to one of four scripts by the overlay RNG (7286 `LDA $004B / BEQ`)
   SR_E5_MOSAIC_STEP           = 0x004C,   // entry 5: the mosaic's size 0-7, `$2106 = $4C << 4 | 1` (7380-738E); FF = a size drawn at random every fourth frame
-  SR_E6_BLAST_FRAMES_LEFT     = 0x004C,   // entry 6: the frames left of the explosion's current picture (word; 835F `DEC $4C`), its count byte from the table $84F6; 1 from the setup
+  SR_E6_BLAST_FRAMES_LEFT     = 0x004C,   // entry 6: the frames left of the explosion's current picture (word; 835F `DEC $4C`), its count byte from the table $84F8; 1 from the setup
+  SR_END_SHIP_HALF_WIDTH      = 0x004C,   // the ending: half the scaled ship's width in pixels (word): 0800 / SCALE_ROW_STEP (896B-8975); $8850 centres its sprites with it (8852, 886E)
   SR_E5_MOSAIC_DRAWN          = 0x004D,   // entry 5: the last size drawn at random (7397-73A4 `AND #30 / ADC #20`): the next draw must differ
-  SR_E6_BLAST_PTR             = 0x004E,   // entry 6: the pointer into the explosion's table $84F6 (word): a count byte, then the sprite list's address (8367, 8383 `LDA ($4E)`), a count of 0 starts it again (836E)
-  SR_END_WORLD_FRAME          = 0x004E,   // the ending: the turning world's picture in bank $7F, the scaler's source (word; 8958 `LDA $4E / STA $23`): 1200 + 400 for each of the 32 angles, from page A's r5 (891B) or page B's r5 (992A, 8921); a script stores 0A00 (95E5)
+  SR_E6_BLAST_PTR             = 0x004E,   // entry 6: the pointer into the explosion's table $84F8 (word; 84F6, two bytes before it, starts it: 8363 steps first): a count byte, then the sprite list's address (8367, 8383 `LDA ($4E)`), a count of 0 starts it again (836E)
+  SR_END_SHIP_PICTURE_PTR     = 0x004E,   // the ending: the address in bank $7F of the ship's picture in hand, the scaler's source (word; 8958 `LDA $4E / STA $23`): 1200 + 400 for each of its 32 directions, from page A's r5 (891B) or page B's r5 (992A, 8921); a script stores 0A00, the ship from above (95E5)
   SR_E5_WAVE_PHASE            = 0x004F,   // entry 5: the phase of BG3's wave, + page B's r8 a frame (73B6-73BB); the new bottom line is its sine >> 2
+  SR_END_SHIP_STEP            = 0x0056,   // the ending: the ship's scale step in hand, page B's r0 & 01FF (word; 8956); the count of its sprite list follows it (8991)
   SR_END_CREDITS_PEN          = 0x0064,   // the ending: the credits page's first pen, x then y (a byte each; the scripts' op F2, 9100): the call $9919 copies it into the text drawer's operands $64D6 / $64DA
-  SR_END_SINGLE_MATRIX        = 0x007B,   // the ending: non-zero while mode 7 takes one matrix for the whole screen (9AC1), with no horizon split, page A's registers sent as they are (9DBC) and the planet's sheet scaled in $40 rows (8934) and drawn from its second list (888D); the scripts' op F1 sets it (915F in entry 10, 95DD in entry 11) and clears it (9651)
-  SR_E5_ORBIT_ANGLE           = 0x00A9,   // entry 5: the angle the party's four records share on their orbits, + page B's r2 a frame (76A5-76AB); a record's own `$5B,X` is added to it
+  SR_END_SINGLE_MATRIX        = 0x007B,   // the ending: non-zero while mode 7 takes one matrix for the whole screen (9AC1), with no horizon split, page A's registers sent as they are (9DBC) and the ship's picture scaled in $40 rows (8934) and drawn from its second list (888D); the scripts' op F1 sets it (915F in entry 10, 95DD in entry 11) and clears it (9651)
+  SR_E5_ORBIT_ANGLE           = 0x00A9,   // entry 5: the angle three of the party's records (0, 16 and 2C; 76AD-76BC) share on their orbits, + page B's r2 a frame (76A5-76AB); a record's own `$5B,X` is added to it
   SR_RACE_PAD_LANE_DOWN       = 0x00B6,   // the race: the d-pad bit that takes the first bike to a lower `$4E` (word), for where the camera looks: $4319,X (4376); 4A55 `BIT $B6`
   SR_RACE_PAD_LANE_UP         = 0x00B8,   // the race: the d-pad bit that takes the first bike to a higher `$4E` (word), for where the camera looks: $4329,X (437D); 4A2F `BIT $B8`
   SR_DMA_DMAP                 = 0x00F0,   // the VRAM DMA helpers' DMAP: $7E:38E7 (source $0303-$0305, size $0306) and $7E:38C3 (source $F4, size $F8); COPY_SIZE for $7E:36AA, a scratch elsewhere
@@ -70,8 +73,6 @@ enum {
   SR_DMA_SIZE                 = 0x00F8,   // the VRAM DMA helper $7E:38C3's size (word); a scratch everywhere else
   SR_MIRROR_ROW_START         = 0x0200,   // the mirrored row copy $7E:3ED3's start (word), an offset in the caller's data bank, $7F in both callers (the race's 3B84 `MVN $7F,$7F` leaves it so until 3C08 `PLB`, the ending's 87EC): 3EDB `ADC $0200` on the row's address, then 32 bytes read downwards from there
   SR_RACE_MIRROR_BLOCKS_LEFT  = 0x0202,   // the race's setup, an offset in bank $7F as MIRROR_ROW_START: the blocks of eight rows of packet 0C still to mirror (3BFA `LDA #0C / STA $0202`, 3C02 `DEC $0202 / BNE`)
-  SR_CURTAIN_STEP             = 0x0351,   // the step of the curtain C3/01E4, 1 to 1F, one a call (0234 `INC A / STA $51`, D = $0300; 0 starts it, 20 ends it); its bit 0 picks the HDMA table (entry 3's 684A, the race's `LDA $0351 / LSR A`). The rule's virtual beam gives it for `$213C` (snes/snes.c)
-  SR_CURTAIN_TABLE_PTR        = 0x0352,   // the curtain C3/01E4's line table, a long pointer (+2 the bank, its bit 0 picking $7E or $7F; 0208 `LDA $52`, 0211 `LDA $54 / LSR A`, D = $0300)
   SR_PALFADE_SOURCE           = 0x0360,   // the palette fade $6439's goal colours (word address; 644F `LDX $60`, D = $0300)
   SR_PALFADE_DEST             = 0x0362,   // the palette fade $6439's colours, the ones it steps (word address; 6451 `LDY $62`)
   SR_PALFADE_COLOURS          = 0x0364,   // the palette fade $6439's colour count (word; 6453 `LDA $64`)
@@ -94,7 +95,7 @@ enum {
   SR_VBLANK_HOOKS             = 0x0940,   // [2 * slot] the stage's eight vblank hooks (word): a routine of the overlay, 0 none, run by the stage NMI in the vblank (C3/08F2 -> $7E:39BE, 39C0-39D8); one that jumps to $39DE leaves the list
   SR_PAGE_A_REG               = 0x0A00,   // [2 * reg] script page A's sixteen word registers $0A00-$0A1F (reg n at +2n), the D page of the C3/0AFF interpreter run by $7E:3749 (`LDA #0A00 / TCD`); what a register drives is each stage's own (r0 the mode-7 scale 73C6 / 4EEB, r1 / r2 the scrolls 5654)
   SR_PAGE_A_IP                = 0x0A20,   // script page A's instruction pointer (word, D + $20 of the C3/0AFF interpreter): every setup stores it (54A1 `$0A20 = 552A`, 3C5C 3F14); a yield leaves it by C3/0CB3 `LDA ($20) / STA $20`, whose low byte is the A that 54BE `JSR $5777` starts from
-  SR_MATRIX_BUILT_REG         = 0x0A30,   // [2 * k] page A's registers as the last build of the per-line matrix $357B read them: r0, r5, r6, r8 (and the race's r11 at k = 4); equal to the registers, the build is skipped (the race's 42CE-42F0, the ending's 9AC9-9AE1)
+  SR_MATRIX_BUILT_REG         = 0x0A30,   // [2 * k] page A's registers as the last build of the per-line matrix $357B read them: r0, r5, r6, r8 (and the race's r11 at k = 4; entry 6 keeps r0, r5, r7 and no more, 82D5-82F0); equal to the registers, the build is skipped (the race's 42CE-42F0, the ending's 9AC9-9AE1)
   SR_RACE_CAMERA_R            = 0x0A3A,   // the race: how long R has been held, 0 to 0C, down again when it is not (word; $43B8, D = $0A00); a quarter of it is added to the camera's angle, page A's r5, a frame (434B-4357)
   SR_RACE_CAMERA_L            = 0x0A3C,   // the race: how long L has been held, as CAMERA_R (word; $43D5); a quarter of it is taken from the angle
   SR_PAGE_B_REG               = 0x0B00,   // [2 * reg] script page B's sixteen word registers $0B00-$0B1F (reg n at +2n), the D page of the C3/0AFF interpreter run by $7E:3754 (`LDA #0B00 / TCD`); r0 here the stars' depth step (579F `LDA $0B00`)
@@ -210,8 +211,8 @@ enum {
   SR_OVL_ENTRY6_LIGHTNING_SPRITES = 0x80E9,   // [x] the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 6's lightning sprite table, 4 bytes a sprite, two sprites a pick (X = an 8-bit draw & 18): $80A6 copies each to the list at $8112 through WMDATA, byte 0 as it is
   SR_OVL_ENTRY6_LIGHTNING_LIST = 0x8109,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 6's lightning, a sprite list for $7E:3A97, this byte its count (07): $8079 rewrites the first two sprites' words ($810A, $810E) and the four sprites from $8112 every frame
   SR_OVL_ENTRY6_EPOCH_LIST    = 0x82B0,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the Epoch's sprite list for C3/0D5E ($8205's 8242 `LDA #82B0 / JSL C3/0D5E`), this byte its count: 05 when `$27` >= 80, else 09 (822D-823C)
-  SR_OVL_PLANET_LIST          = 0x88B9,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the ending's planet sprite list for C3/0D5E ($8850, `$7B` clear), this byte its count by the main thread's size `$56`: 09 below 80, 03 below 100, else 02 (8991-89A1)
-  SR_OVL_PLANET_LIST_B        = 0x88DA,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the ending's planet sprite list for C3/0D5E with `$7B` set ($8850), this byte its count: 11 below 80, 05 below 100, else 02 (89A7-89B7)
+  SR_OVL_SHIP_LIST            = 0x88B9,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the ending's ship's sprite list for C3/0D5E ($8850, `$7B` clear), this byte its count by the main thread's size `$56`: 09 below 80, 03 below 100, else 02 (8991-89A1)
+  SR_OVL_SHIP_LIST_B          = 0x88DA,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the ending's ship's sprite list for C3/0D5E with `$7B` set ($8850), this byte its count: 11 below 80, 05 below 100, else 02 (89A7-89B7)
   SR_OVL_ENDING_BGMODE_HDMA   = 0x902F,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the ending's BGMODE HDMA table (list $8FF4's `40 05 2F 90 7E`, indirect): n $4529 / n' $4529 / 01 $452A (mode 1, then mode 7) -- this byte the first line count, page A's r6 / 2 (hook $9080)
   SR_OVL_ENDING_BGMODE_HDMA_B = 0x9039,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 10's last-world BGMODE HDMA table (list $900E's `40 05 39 90 7E`, indirect): n $452A / n' $452A / 01 $4529 (mode 7, then mode 1) -- this byte the first line count: 64 at the setup (8B25), min(page A's r5, E0) / 2 by hook $8B52
   SR_OVL_ENDING_BG1_SCROLL_HDMA = 0x9043,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the ending's BG1 scroll HDMA table (`43 0D 43 90 7E` in both lists, indirect): n $140C / n' $140C / 01 $1404 -- this byte the first line count: page A's r6 / 2 (hook $9080), or 64 (8B25) / r5's half (hook $8B52) on entry 10's last world

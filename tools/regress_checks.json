@@ -30105,7 +30105,7 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "  CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_SCALED_TILES, rw(w, 0x2B) ? rw(w, 0x2B) : 0x10000);",
+          "find": "  CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_SCALED_TILES, rw(w, SR_SCALE_ROWS_END) ? rw(w, SR_SCALE_ROWS_END) : 0x10000);",
           "replace": "  CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_SCALED_TILES, 0x0400);",
           "why": "$89C0 sends `$2B` bytes of the sheet"
         },
@@ -30129,8 +30129,8 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_PLANET_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;",
-          "replace": "  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_PLANET_LIST] = 0x09;",
+          "find": "  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_SHIP_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;",
+          "replace": "  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_SHIP_LIST] = 0x09;",
           "why": "the planet's list count by its size"
         },
         {
@@ -46018,8 +46018,8 @@
       "mutations": [
         {
           "file": "src/seq_race.c",
-          "find": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[SR_CURTAIN_STEP] & 1) ? 0x3D64 : 0x3D6B;   // STX $4302",
-          "replace": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[SR_CURTAIN_STEP] & 1) ? 0x3D6B : 0x3D64;   /* MUT */",
+          "find": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[FV_WIPE_STEP] & 1) ? 0x3D64 : 0x3D6B;   // STX $4302",
+          "replace": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[FV_WIPE_STEP] & 1) ? 0x3D6B : 0x3D64;   /* MUT */",
           "why": "task $3D72 points HDMA channel 0 at the half C3/01E4 just wrote ($0351's parity)"
         },
         {

@@ -192,7 +192,7 @@ answers a script's `F5` with the oracle's own SPC, so the END is the cartridge's
 9-bit x -- off the left edge bit 8 set, off the right edge y = $E0 -- whose exit A and carry the next RNG takes), $8205's own draw
 (`LDA #82B0 / JSL C3/0D5E`, missing from the logic), $7FCB (C3/0077's midpoint circle into the window table $E060, mirrored, and the
 HDMA bytes $7C5C..; then $E0E0 from it + page B's r1), $8079 (the lightning: two tile words from $80E1 by a 16-bit draw, four
-sprites through WMDATA at $8112 from $80E9 by 8-bit draws), $835B (the explosion's frames from the table $84F6), $7BF2 (an HDMA
+sprites through WMDATA at $8112 from $80E9 by 8-bit draws), $835B (the explosion's frames from the table $84F8), $7BF2 (an HDMA
 table opening, then channel 0's table address written at $4302).
 
 ⚠ C3/02DD WITH A 16-BIT A reads its three absolute operands as WORDS IN THE CALLER's DATA BANK. Under $00 (the dispatcher's): `CMP
@@ -222,19 +222,19 @@ $3448, or $A60A once `$9F` is set), $36CC's channels from $8FEA (M7A-D indirect 
 from $904D, BGMODE from $902F, the window from $9070, CGADSUB / COLDATA from $452B), the layers (mode 7, M7SEL $C0).
 
 **Page A's first op** `F0 87CC` (`F0 8790` reloads the map first: packet $84 doubled by $37A6, its VMAIN / VRAM address / M7SEL from
-`TDC` -- D's low byte): the main thread's call `$3024` = $8930, HDMA off, the world's sprite sheet (packet $D8 at $7F:0A00, its
+`TDC` -- D's low byte): the main thread's call `$3024` = $8930, HDMA off, the ship's sprite sheet (packet $D8 at $7F:0A00, its
 16-row blocks from $7F:4E00 up mirrored into $7F:5600 by $3ED3 -- the data bank $7F: the stride `$0200` is $7F:0200), `$0037` =
 $0A00, the palettes $A5 at $2100 / $2300 (`$F0` on the script page's direct page).
 
 **The hooks**: $9DBC (`$7B` clear: the mode-7 centre from $1408 / $140A and the scroll origin $1404-$140E; set: $5654 with page A's
 r1 / r2 + $80), $9080 (the HDMA tables' line counts from r6 / 2 and + the LSR's carry), $9AF3 (the orbit: page B's r6 as the radius,
-$33D6's signed products of cos / sin r5), $89C0 (the main thread's sheet, `$2B` bytes of $0C00, to VRAM $5800), $8850 (the planet:
+$33D6's signed products of cos / sin r5), $89C0 (the main thread's sheet, `$2B` bytes of $0C00, to VRAM $5800), $8850 (the ship:
 C3/0D5E's list $88B9 / $88DA, the window's HDMA bytes). **The tasks**: $9ABD (`$7B` set: one matrix, $56B4 -- entry 4's; else
 $357B with the pre-routine $9B46 only when r0 / r5 / r6 / r8 changed), $9BF9 (the shooting stars through $A03D: a list read through
 WMDATA, its `BCS` at $A074 patched to `NOP / NOP` while the task runs and put back from `$F0`), $8850, the credits' pages ($9B4F ->
 $64CA, entry 7's text drawer: its attribute is the operand at $6525, which the setup sets to $3F). **The main thread** $8930: the
 sheet scaled by page B's r0 & $1FF (C3/0307, `$25` / `$2B` by `$7B`, `$4C` = $800 / r0 by the divide $32E2 -- whose first `ROL $F0`
-takes the last pass's carry, the `CPX #0100` -- and $B574), the planet's list counts by the size.
+takes the last pass's carry, the `CPX #0100` -- and $B574), the ship's list counts by the size.
 
 The logic took the WRAM-only pieces it lacked: the tasks $37FA (the colour animations $0520..), $6439 (entry 7's palette fade),
 $99B5, $9D48 (the twinkle: four colour pairs swapped every 8th frame in $2000 and $2200), $891B, and the calls $9919 (the credits'

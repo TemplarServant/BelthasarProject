@@ -10,12 +10,13 @@
 // an `ADC` at 4C76; `SBC $F2` after a `ROR` at 4AE9; a callee ending on `SBC` at 4B7B -> 4C3F -> 4CD0), so it is one
 // variable threaded in program order. N is derived where a branch reads it (bit 15 of the result, M = 16).
 #include "seq_race.h"
-#include "romview.h"     // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
+#include "romview.h"   // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <stddef.h>   // NULL
 #include "seq_racepic.h"   // the picture, when the host draws it (io->pic)
 #include "seq_stage_int.h"   // R, rd / wr / neg, the task-list library, pgw16 (shared with seq_stage.c)
 #include "seq_ram.h"
 #include "field_ram.h"
+#include "field_vm.h"   // FV_WIPE_*: C3/01E4's arguments
 #include "battle_ram.h"
 
 static unsigned adc(R* r, unsigned a, unsigned v) { unsigned s = (a & 0xFFFF) + (v & 0xFFFF) + (unsigned)r->c; r->c = s > 0xFFFF; return s & 0xFFFF; }
@@ -480,7 +481,7 @@ int CtRaceStageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
     wr(r, FR_SEQUENCE_FADE_PERIOD, 0x0808); w[SR_HDMAEN_SHADOW] = 0x3E; wr(r, SR_RACE_POINTS, 0);
   } else {                                                            // 3C7C the attract's: the curtain and its window
     wr(r, FR_SEQUENCE_FADE_PERIOD, 0x0808);
-    wr(r, SR_CURTAIN_TABLE_PTR + 2, 0x007E); wr(r, SR_CURTAIN_TABLE_PTR, 0xE000); wr(r, SR_CURTAIN_STEP, 0);   // 3C82-3C8E (`STZ $0351` 16-bit: $0352's low byte too)
+    wr(r, FV_WIPE_TABLE_PTR + 2, 0x007E); wr(r, FV_WIPE_TABLE_PTR, 0xE000); wr(r, FV_WIPE_STEP, 0);   // 3C82-3C8E (`STZ $0351` 16-bit: $0352's low byte too)
     w[SR_OVL_ABORT_CURTAIN_OPERAND] = 0x02;                                                 // 3C93 STA $7E4259: $424D's `LDA #imm` -- the close
     if (io && io->pic) {                                              // 3C9B-3CB0, 16-bit stores: each writes the next register
       static const uint8_t wr16[][2] = { { 0x23, 0x22 }, { 0x24, 0x00 }, { 0x24, 0x22 }, { 0x25, 0x00 }, { 0x25, 0x22 },
@@ -522,7 +523,7 @@ static unsigned raceTask(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo* 
     case 0x424D: case 0x4283: return CtSeqTaskAbort(w, t, io);        // the attract's button
     case 0x3D72:                                                      // the attract's curtain: C3/01E4, then HDMA channel 0's
       CtSeqCurtain01E4(w, slot, io);                                  //   table by the call's parity (3D78 LDA $0351 / LSR A)
-      if (io && io->pic) io->pic->ch[0].aAdr = (w[SR_CURTAIN_STEP] & 1) ? 0x3D64 : 0x3D6B;   // STX $4302
+      if (io && io->pic) io->pic->ch[0].aAdr = (w[FV_WIPE_STEP] & 1) ? 0x3D64 : 0x3D6B;   // STX $4302
       return t;
     default:                                                          // the picture's tasks
       if (io && io->pic) CtRacePicTask(io->pic, w, slot, t, io);
