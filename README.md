@@ -75,8 +75,8 @@ Every picture is the C engine's own output during the attract demo (not the emul
 
 ### Widescreen
 
-With the graphics mods on -- the widescreen (16:9), the Steam margins, the scene adjustments and the bottom lines
-filled -- the field, the overworld and battles show more of the map at the sides, and the special scenes are drawn
+With the graphics mods on -- the widescreen (16:9), the Steam margins, the scene adjustments, the bottom lines
+filled and no sprite limits -- the field, the overworld and battles show more of the map at the sides, and the special scenes are drawn
 for the wide picture:
 
 | | |
@@ -121,23 +121,22 @@ The mods are switched on in the F1 overlay. With every option at its default, th
 The game boots like the cartridge does: the title sequence, the attract demo, the load screen, and a new game into
 Crono's bedroom. From there the field, battles, menus, shops, the overworld and the music run on the C engine. The
 project's owner plays it, reports what looks wrong, and each report is traced back to the ROM before it is fixed.
-One route through the game is graded against the cartridge from New Game to "The End", and six side quests off it to their
+One route through the game is graded against the cartridge from New Game to "The End", and seven side quests off it to their
 own end (below); the game is **not yet verified playable from start to finish** on every route.
 
 | Area | State | Notes |
 |---|---|---|
 | Field | Works | Event-script VM and scheduler, collision, movers, sprite priority and draw list, camera, textbox, doors and location changes, chests, naming screen, minigames met so far (the fair and its tent of horrors, the motorcycle race), iris and window wipes, the staff roll's caption plane. The field VM has a case for every opcode the game's scripts use, except one that has no effect. 216 opcodes are compared byte for byte with the ROM's own handlers. Two location changes that reset the stack cannot be compared that way; the engine runs them as the reboot they are. |
 | Battle | Works | ATB, the menu pass, physical attacks, techs (single, dual, triple), items, status effects, enemy AI from the ROM's condition tables, counters, death dissolve, rewards, level-up, running away. All 255 enemies were run on both sides against an idle party, for 1500 frames each: in 254 of the fights every action, all damage and every position are the cartridge's. In the other one the way back to the field after the party's defeat takes two frames more, a sound timing of the console that is [not reproduced by choice](disasm/notes/battle_exit_fade_poll.md) (2026-12-24; 45 of the enemies do not act in that time). |
-| Menus | Works | All six X-menu screens (Item, Equip, Tech, Config, Save, Form), the party exchange, shops, the load screen. Saving writes the 8 KB battery image to `ct_sram.srm`. Not in yet: New Game +. |
+| Menus | Works | All six X-menu screens (Item, Equip, Tech, Config, Save, Form), the party exchange, shops, the Load screen with New Game + and the erasing of a save. Saving writes the 8 KB battery image to `ct_sram.srm`. |
 | Overworld | Works | Camera and tilemap streaming, the Epoch and its time gauge, the Dactyls, the world map, the ferry, birds and boats, party followers, zoned music. |
 | Sound | Works | The bank `$C7` driver upload, the song loader, the command channel, and the sound processor's program itself as C (`src/sound/`), sample-exact against the vendored SPC700/DSP it replaced. |
 | Title and attract | Works | The title sequence is the overlay's own machine; the attract demo is audited against the cartridge frame by frame. |
-| Mods (F1) | Works | Widescreen (fixed shapes, or a picture that fills your display) with the Steam margins, the scene adjustments and the filled bottom lines, [art packs](#art-packs), internal resolution, frames between (60+ fps), the overscan scale, following the screen's refresh, free sync, instant sound uploads. Opt-in; with every option at its default the game is the vanilla game. |
+| Mods (F1) | Works | Widescreen (fixed shapes, or a picture that fills your display) with the Steam margins, the scene adjustments, [art packs](#art-packs), internal resolution, frames between (60+ fps), the overscan scale, following the screen's refresh, and one switch to [ignore the SNES's limits](#the-f1-options-overlay) (no loading waits, instant music, no missing sprite pieces, the bottom lines). Opt-in; with every option at its default the game is the vanilla game. |
 
 ### Not done
 
-- **New Game + is missing.** The game marks the battery save when Lavos falls, but the Load screen does not offer
-  "New Game +" yet. Other pieces the port skips are listed in [disasm/notes/silent_gaps.md](disasm/notes/silent_gaps.md).
+- **Pieces the port skips** are listed in [disasm/notes/silent_gaps.md](disasm/notes/silent_gaps.md).
 - **The vendored core stays as the reference.** `Belthasar` runs no emulated hardware: the sound driver, the `$C3`
   sequence stages, the gate warp, the window wipe, the overworld window and the HDMA table builder are native C. The
   vendored LakeSnes core remains the oracle, the sound's reference (`CT_AUDIO_SPC=ref`) and the in-game lockstep
@@ -147,14 +146,14 @@ own end (below); the game is **not yet verified playable from start to finish** 
   comes from the SNES's limits -- the battle exit's release following the sound uploads' pace, and the random rolls it
   moves -- are not reproduced, by the owner's decision of 2026-11-07 ([CLAUDE.md](CLAUDE.md)).
 - **One playthrough is graded from New Game to "The End".** `tools/playthrough.py` grades one route against the
-  cartridge leg by leg: 161 legs from power-on to the end (4.8 million frames) and 54 branch legs off them. On the
-  cartridge's clock -- the port's sound processor fed at the cartridge's cycles -- all 215 are the cartridge's; on the
-  port's own clock 29 of them part from it where a fight's exit lands a frame or two away and the rolls its clock seeds
+  cartridge leg by leg: 161 legs from power-on to the end (4.8 million frames) and 62 branch legs off them. On the
+  cartridge's clock -- the port's sound processor fed at the cartridge's cycles -- all 223 are the cartridge's; on the
+  port's own clock 33 of them part from it where a fight's exit lands a frame or two away and the rolls its clock seeds
   move with it (the timing class above), each traced in
   [disasm/notes/playthrough_leg_ledger.md](disasm/notes/playthrough_leg_ledger.md).
-- **Side quests, parties and endings are graded in part.** Six side quests are played to their end: Ozzie's Fort,
-  Fiona's Villa, the Geno Dome, the Sun Stone, the Rainbow Shell and the Northern Ruins. The others are not graded yet, and
-  other parties only on a few branches. The scenes of seven other endings are compared with the cartridge picture by
+- **Side quests, parties and endings are graded in part.** Seven side quests are played to their end: Ozzie's Fort,
+  Fiona's Villa, the Geno Dome, the Sun Stone, the Rainbow Shell, the Northern Ruins and the Black Omen to Queen Zeal. The
+  others are not graded yet, and other parties only on a few branches. The scenes of seven other endings are compared with the cartridge picture by
   picture, but no graded playthrough leads to one yet. How far this reaches is kept in
   [docs/ROADMAP.md](docs/ROADMAP.md#story-coverage) (G1).
 
@@ -272,10 +271,10 @@ folder in the macOS app and on Android and the Switch (`CT_SETTINGS` sets anothe
 
 | Tab | Options |
 |---|---|
-| Video | Window or fullscreen, window size, scaling (fit / integer / **integer, overscan** -- the next integer factor up, filling the screen's height and cutting only lines the game keeps empty -- / stretch), aspect (square pixels or 4:3), filtering, vsync, backend (SDL with its render driver, OpenGL 3.3 -- 4.1 on macOS -- or Vulkan; applied at the next start; Android and the Switch are always fullscreen and have SDL only). The mods live here too: **widescreen** (off, 16:9, 16:10, 21:9, or the display's: whole pixels, no border), what shows **past a room's top and bottom** (with the display's picture), the **Steam margins** (from your Steam copy), the **scene adjustments**, **fill the bottom lines**, the **art pack**, with buttons that export the party's art and the scenery, **internal resolution** (1x to 4x), **frames between** (draws the picture at the display's refresh rate between two 60 Hz frames, at a cost of one frame of latency), **follow the screen's refresh** (with VSync on a screen near 60 Hz, one game frame per refresh) |
+| Video | Window or fullscreen, window size, scaling (fit / integer / **integer, overscan** -- the next integer factor up, filling the screen's height and cutting only lines the game keeps empty -- / stretch), aspect (square pixels or 4:3), filtering, vsync, backend (SDL with its render driver, OpenGL 3.3 -- 4.1 on macOS -- or Vulkan; applied at the next start; Android and the Switch are always fullscreen and have SDL only). The mods live here too: **widescreen** (off, 16:9, 16:10, 21:9, or the display's: whole pixels, no border), what shows **past a room's top and bottom** (with the display's picture), the **Steam margins** (from your Steam copy), the **scene adjustments**, the **art pack**, with buttons that export the party's art and the scenery, **internal resolution** (1x to 4x), **frames between** (draws the picture at the display's refresh rate between two 60 Hz frames, at a cost of one frame of latency), **follow the screen's refresh** (with VSync on a screen near 60 Hz, one game frame per refresh) |
 | Audio | Volume, mute |
 | Controls | Two keys and a controller button for each SNES button; the left stick as the d-pad; restore defaults. On Android, the on-screen gamepad, its opacity and its size |
-| Sync | **Frame-perfect** (default) or **free**: in free mode, waits that exist only because the SNES was busy (song uploads, load stalls) cost no frames. **Instant sound uploads** (a mod, on by itself in free mode) sends a new song or a battle's sound set at once, without the SNES's wait |
+| SNES limits | **Ignore the SNES's limits** turns on all of these mods at once; each can be set on its own. **No loading waits** (free sync): waits that exist only because the SNES was busy (song uploads, load stalls) cost no frames. **Instant music loading** (always on with no loading waits): a new song or a battle's sound set loads at once. **The music keeps its voices**: a sound effect no longer silences part of the song, where the SNES takes two of its eight voices. **No sprite limits**: every figure is drawn whole, where the SNES drops pieces past 32 sprites, or 34 pieces of 8 pixels, a line. **Fill the bottom lines**: the 13 lines the SNES leaves black at the bottom |
 
 The mods do things the cartridge does not do, on purpose: they are outside the ROM-accuracy rule. Each is off by
 default, and with everything off the game is byte-identical to the vanilla engine. What each mod draws is in

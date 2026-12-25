@@ -1056,7 +1056,23 @@ C1/5135 (the arm) and C1/5127 (park, `LDA #00 / JMP C1/75BB`), re-visited until 
 combatant of the list `$A018`, then `$A3A9,4 := 2` and C1/512C: the op's length, no park. So the next op runs while the movers go
 on, and the mover outlives the track (`$A337`/CF/F03E are the combatant's). MEASURED, the rule's cartridge, playthrough leg 114, action
 AB: track 4's `12 2B` then `1B 2B` at f55429 (C1:564D) with cmb9's y stepping 40 frames on (CF:F07C), its `06 07` at f55462, the parked
-track 3's at f55502. battle.c: g_ascMvFree (the port still moves only the list's first combatant).
+track 3's at f55502.
+
+**2026-12-24, the whole list.** `battleAscSlideArmList` arms every member of `$A018` as C1/5135 does (base `$A35D/$A370`, count
+`$ABEB`, steps `$A888/$A8AE`, goal, facing, `$A337` = 1) and the combatants' service runs them as mode 0 (CF/F03E). Before it the
+port moved the first member alone. Mode 0 raises `$A19D` and leaves `$A337` set: the action's close clears it with the movers'
+other arrays (CC/F0A6-F0AD, `STZ $A337,X` x 72), which the port's wipe had left out.
+Who reads them: the service CF/EFAF, only while `$A013` is set, and the mover ops of a running script, which take a set `$A337` for
+an arm already made (C1/5003, 5241, 52B3, 62C0, 6767, 67EE, 69DF, 6A36, 6B0C, 6BA9, 6D2A and 6DD6). The close wipes them (C1/4119) before it clears `$A013` (C1/41BA), and the next
+action's open wipes them again (C1/405B): nothing reads what the close leaves.
+
+Three scripts have the op on track 4 (a scan of every track of every action's script; no op 10 or 11): the party's tech 37 and the
+enemies' AA and AB. AA and AB revive the fallen (AI action 10), who are two at most in the Guardian's, Lavos's and Giga Gaia's
+fights: one on track 3, one on the list. So only Black Hole has a list of two and more.
+
+Measured on the rule's cartridge, staged fights (tools/battle_sim.py): Black Hole on scene 030's four enemies, feet and pictures
+the same to f2098; the Guardian and two Bits felled at f1231 and revived by AA at f3119, feet and pictures the same to f3399. AB
+was not reached in a staged fight; it runs the same op.
 
 ## The pose engine names the tables by the staging, not by `$AF0D` (2026-11-17)
 

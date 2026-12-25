@@ -1,0 +1,12 @@
+{
+  "name": "lg_lavos_core_arrival",
+  "from": "lg_end_inner_lavos",
+  "doc": "The Lavos Core's room (loc 1DF) reached by play: lg_end_inner_lavos with A every 20 frames for 11520 frames -- the inner Lavos falls, 1DF from f11344 -- to 176 frames into the room, its own fade-in done ($0119 = 0F) and the last battle not yet asked for ($0117 = 0). Crono, Lucca and Ayla, as they left the fight before. lg_lavos_1df_lost is the same room by a teleport, cut inside C0/2848's ramp.",
+  "steps": [
+    ["pad", "(100:2,0:18)*576"]
+  ],
+  "expect": {
+    "loc": "0x1DF",
+    "wram": {"0x119": "0x0F", "0x117": "0x00", "0x10000": "0xD6"}
+  }
+}

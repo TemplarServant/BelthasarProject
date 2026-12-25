@@ -143,6 +143,11 @@ void      CtAudioSetInstant(CtAudio* a, int on);
 // `ct.exe --sndtiming <out>`: the sound machine's cost table (CT_ASSET_SND_TIMING) from the ROM; returns its bytes, 0 = failed.
 int       CtAudioTimingExport(const uint8_t* rom, long romLen, const char* path);
 int       CtAudioRunCycles(CtAudio* a, int cycles);
+// The mod "the music keeps its voices" (sound/keep_music.h), asked for every frame: a sound effect no longer takes two of
+// the song's voices. The output only: the ports, the waits and every frame of the game stay as they are. Starts in the
+// middle of a song, at the first frame no upload is under way.
+void CtAudioSetKeepMusic(CtAudio* a, int on);
+struct SndKeep* CtAudioKeep(CtAudio* a);              // (the checks) the running mod, or NULL
 void CtAudioAdvance(CtAudio* a, long master);       // run the SPC for CPU work before a post, owed by the frame's slice
 void CtAudioFrameOrigin(CtAudio* a, long master);   // the frame grid begins `master` cycles earlier (no SPC is run)
 CtAudio* CtAudioInitPowerOn(const uint8_t* rom, long romLen, const CtAssets* snd);   // the SPC at power-on: no upload yet

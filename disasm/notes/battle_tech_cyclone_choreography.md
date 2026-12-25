@@ -802,8 +802,8 @@ Detail that stood as comments in `src/battle.c` over the slide and its hop.
   -- `$DB` is C1/0222's bearing from the foot to the goal, C0/F700 the facing table -- unconditionally, before the
   count is known (the effect-object bodies C1/5042 / C1/63FC have no such store). C1/5024-503F: on track 4 the slide
   ops arm the movers of every combatant of the list `$A018` and leave by C1/512C (the op's length, no park): the track
-  goes on while the mover runs (`$A337` is the other tracks' park, C1/5003-5013). (`g_ascMvFree` is a static: the
-  host's struct is part of no state file, but this needs no member.)
+  goes on while the mover runs (`$A337` is the other tracks' park, C1/5003-5013). The port: `battleAscSlideArmList` arms
+  them all and the combatants' service runs them (battle_enemy_anim_script.md, "op 12 on track 4").
 * **The hop of a mode-1 slide (ops 98/99/9A/9B).** Ops 11/12 arm mover mode 0 (C1/51C7 `STA $A86D,Y` = 0, CF/F03E:
   position only); C1/6299's arm sets mode 1 (C1/639D) and, for a combatant (C1/635F-63D5):
 

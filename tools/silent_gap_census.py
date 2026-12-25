@@ -27,9 +27,6 @@ import script as fieldscript  # noqa: E402
 KNOWN = {
     ('field op', 0xDC): 'none: five bytes only an arm nobody takes reads ($7E:010A-010E)',
     ('init op', 0x96): 'none: loc 047 @0A99, behind two flags that are only ever set together',
-    ('effect op', 0xAD): "picture: program 13, the enemies' tech 1A",
-    ('effect op', 0xAE): "picture: program 13, the enemies' tech 1A",
-    ('effect op', 0xDD): "picture: program 13, the enemies' tech 1A",
 }
 
 
