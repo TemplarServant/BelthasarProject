@@ -41,6 +41,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Water II, and the other techniques that draw something over each target, draw it in front of the sixth target too.
 - The triangle of light between three enemies is drawn: the Guardian's counter while both Bits stand, and the same technique in a
   fight with Lavos.
+- When the last enemy leaves a fight by itself while you are choosing a target, the button no longer makes the character strike
+  with no command given: it confirms the command, as on the cartridge.
 
 ### Endings
 - After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
