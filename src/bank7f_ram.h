@@ -33,7 +33,7 @@ enum {
   B7_FIELD_HDMA_BOX_END_MATH  = 0x1530,   // [2 * set] channel 6's one line under the box: CGADSUB, then COLDATA (E0, FD/C1A7-C1AA; the CGADSUB from $0BE0 every pass)
   B7_FIELD_HDMA_GRADIENT      = 0x1538,   // [2 * line] the box's colour-math gradient, set A: CGADSUB, COLDATA a line (FD/D52D)
   B7_FIELD_HDMA_GRADIENT_B    = 0x1600,   // the gradient's copy for set B (FD/D5C3 MVN of $1538-$1637)
-  B7_OPENED_CELLS             = 0x1CC8,   // [2 * k] the map cells opened in this location (chests, doors), 16 words, a negative one ends the list: C0/28C4 appends, C0/28E1 puts them back on the map
+  B7_OPENED_DOORS             = 0x1CC8,   // [2 * k] the location's opened doors, sixteen words, a map cell each (row << 8 | column), 8080 = empty: C0/28AA empties the list at a load, C0/28C5-28DB appends the door the lead stepped on ($015B) unless it is there
   B7_MENU_STASH_OBJ_X         = 0x1D09,   // [2 * party slot] what C0/013D-01A4 keeps of the field while the menu (or a shop, a naming screen) has the WRAM under it: the X word of the slot's object ($1800,Y, C0/0149-014C), put into the object the slot names after it (C0/1A7B-1A7F); the three are only put back when the party changed (C0/1A1B returns otherwise)
   B7_MENU_STASH_OBJ_Y         = 0x1D0F,   // [2 * party slot] ...its Y word ($1880,Y, C0/0150-0153; back at C0/1A82-1A86)
   B7_MENU_STASH_OBJ_PRIO      = 0x1D15,   // [2 * party slot] ...its priority pair ($0C00,Y, C0/0157-015A; back at C0/1A89-1A8D)

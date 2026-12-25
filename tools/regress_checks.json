@@ -2239,7 +2239,7 @@
         {
           "file": "src/ct_vm_frame.c",
           "find": "  } else if (st == 1 || st == 8) {                            // 1FB4 (JSR C0/20B2: the line buffer is the host's)",
-          "replace": "  } else if (st == 1 || st == 8) { w8(m, 0x7E0129, 4); /* MUT */ } else if (st == 1 || st == 8) {  // 1FB4",
+          "replace": "  } else if (st == 1 || st == 8) { setRam8(m, MR_FIELD_TEXTBOX_STATE, 4); /* MUT */ } else if (st == 1 || st == 8) {  // 1FB4",
           "why": "States 2 and 3 skipped: the window's resolve and ramp come two frames early. C0/1FB4 -> 1FC0 walk $0129 one state per frame (1 at f3, 2/3/4/5 at f4-f7, $0126 at f8)."
         },
         {
@@ -2262,8 +2262,8 @@
         },
         {
           "file": "src/ct_vm_frame.c",
-          "find": "      if (open) w8(m, 0x7E0129, 6);                           // 2045",
-          "replace": "      if (open) w8(m, 0x7E0129, 7);  /* MUT */",
+          "find": "      if (open) setRam8(m, MR_FIELD_TEXTBOX_STATE, 6);        // 2045",
+          "replace": "      if (open) setRam8(m, MR_FIELD_TEXTBOX_STATE, 7);  /* MUT */",
           "why": "The ramp's end going straight to the wait state: no typewriter, the box accepts the next press 55 frames early and the cycle count doubles."
         }
       ],
@@ -10531,16 +10531,23 @@
         "charbase: wipe (port f291, cartridge f340) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
         "charbase: shell (port f420, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
         "charbase: bypass (CT_NAMEAS, port f420, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
-        "charbase: seed (scene 2 loaded directly, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT"
+        "charbase: seed (scene 2 loaded directly, cartridge at the bedroom) = 640/640 bytes vs the cartridge -> BYTE-EXACT",
+        "charbase: gold (FF FF FF before the wipe) = 3/3 bytes vs the cartridge -> BYTE-EXACT"
       ],
       "pin": [
         "^charbase: "
       ],
       "tier": "quick",
       "timeout_s": 180,
-      "note_pass": "2026-12-14: the sheets $2600-287F, 640/640 bytes in all four cases.",
+      "note_pass": "2026-12-14: the sheets $2600-287F, 640/640 bytes in all four cases; 2026-12-25: the gold the same wipe clears, 3/3.",
       "notes": "ROADMAP D7 (#41): ct_charbase.h is ROM $CC:0000 as the ROM has it (tools/gen/ct_charbase.py, no oracle run), the derived block +0x36..+0x40 at 0xFF for chars 0-6. The cartridge from power-on on a blank cart (attract_boot, the title's B at f239): C2/956E's wipe at f21 and at C2/8000's short circuit f322 (C2/8048) leaves the block at 0xFF; the ATB/naming shell's open recomputes it at f372-f374 (C2/8139 -> C2/9875 -> C2/99B2 -> C2/9137 / C2/916E; --monitor --writer: C2:9160, then $0D38 by C2:8163). Graded on the whole 0x280 bytes: the port's natural boot 10 frames after its wipe against the cartridge's f340 (the 0xFF window); past the naming shell's open against the cartridge at the bedroom (recipe bedroom; nothing else writes $2600 between); the same with CT_NAMEAS, whose bypass now leaves the open's sheets; and a direct scene load, whose seed (field_load.c) runs the C2/99B2 pass on the ROM records. It replaces the baked block the generator took from the oracle's gato_wait. ==== MUTATION [2] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_save.c; the same edit.",
       "mutations": [
+        {
+          "file": "src/menu_save.c",
+          "find": "  memset(wram + BR_GOLD, 0, 3); ",
+          "replace": "  memset(wram + BR_GOLD, 0, 2);   /* MUT: two bytes */",
+          "why": "the wipe clears two of the gold's three bytes: $2C55 keeps the FF from before it, 16,711,680 G"
+        },
         {
           "file": "src/field_load.c",
           "find": "        CtMenuRecalcDerived(sh, d);\n        memcpy(sh + 0x36, d, 11);",
@@ -25472,13 +25479,13 @@
       "mutations": [
         {
           "file": "src/ct_vm_frame.c",
-          "find": "      if (r8(m, 0x7E0215) == 0) {                               // 2024/2027: the last page\n        w8(m, 0x7E0163, (uint8_t)r8(m, 0x7E0164));              // 2029-202B\n        w8(m, 0x7E0162, 2);                                     // 202D-202F\n      }",
+          "find": "      if (ram8(m, BR_MSG_ENGINE_ANSWER) == 0) {                 // 2024/2027: the last page\n        setRam8(m, FR_DECISION_CURSOR_LINE, (uint8_t)ram8(m, FR_DECISION_FIRST_LINE));  // 2029-202B\n        setRam8(m, FR_DECISION_STATE, 2);                       // 202D-202F\n      }",
           "replace": "      (void)0;   /* MUT: state 7 never arms the cursor ($0162 stays 1) */",
           "why": "C0/2029-202F is the only place the cursor goes LIVE: `LDA $64 / STA $63 / LDA #02 / STA $62`. Without it $0162 never leaves 1, the A press is never taken as the CONFIRM (C0/1AF9 only fires on $0162 == 2), state 7 never sees the 3 that closes the box (C0/20A0 -> 2058), and the conversation stalls on its first decision -- no COMPLETE, no second box."
         },
         {
           "file": "src/ct_vm_frame.c",
-          "find": "      w8(m, 0x7E0215, 0x04);",
+          "find": "      setRam8(m, BR_MSG_ENGINE_ANSWER, 0x04);",
           "replace": "      /* MUT: $0215 not seeded with the window -- the box inherits the previous one's */",
           "why": "C0/1FCD seeds $0215 when it creates the window: MEASURED on the oracle, box 0x2B opens at f212 with the previous box's 00 still in the byte and it becomes 04 at f217, the frame the window appears. Without the seed a box carries the PREVIOUS box's value through its whole ramp, and an inherited 00 means 'the string is finished' -- so any path that reaches state 7 without passing our reveal (a WRAM seed, an F5 restore, a re-entry) arms a multi-page decision's cursor on page 0: the first press confirms and the prompt page is never shown."
         }
@@ -45317,8 +45324,8 @@
         },
         {
           "file": "src/ct_vm_wram.c",
-          "find": "static uint32_t doorCell(int x) { return 0x7E3000u + (uint32_t)(x & 0xFFFF); }",
-          "replace": "static uint32_t doorCell(int x) { return 0x7E3000u + (uint32_t)(x & 0x7FFF); }   // MUT: no bank-$7F wrap",
+          "find": "static uint32_t doorCell(int x) { return WRAM_AT(FR_MAP_BG1_CELLS) + (uint32_t)(x & 0xFFFF); }",
+          "replace": "static uint32_t doorCell(int x) { return WRAM_AT(FR_MAP_BG1_CELLS) + (uint32_t)(x & 0x7FFF); }   // MUT: no bank-$7F wrap",
           "why": "`STA $7E3000,X` with a 16-bit X: a block reaching above row 0 wraps X to $FFxx and lands at $7F:2Fxx; masked to 15 bits it lands in $7E instead."
         }
       ],
@@ -45385,7 +45392,7 @@
         },
         {
           "file": "src/ct_vm_wram.c",
-          "find": "  for (int k = 0; k < 0x20; k++) m->hi[0x1CC8 - 0x0400 + k] = 0x80;",
+          "find": "  for (int k = 0; k < 0x20; k++) m->hi[B7_OPENED_DOORS - 0x0400 + k] = 0x80;",
           "replace": "  (void)0;   // MUT: no C0/28AA",
           "why": "C0/0091 `JSR C0/28AA` empties the list on every location load; without it the stairs' loads keep the poked 2935."
         },
@@ -75653,14 +75660,14 @@
         "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 197:20 noise ok: 3 pictures of 3, 582891 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288061 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
+        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288079 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
       ],
       "pin": [
         "^artmap-check: "
       ],
       "tier": "quick",
       "timeout_s": 240,
-      "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. 2026-12-24: 135 had 252 and 85 `kept` pixels before the frames between recorded a fighter under an effect's light (#465); they take the pack's art now (the same tree with main just before #465: 252, with it: 0; the plain picture is the same). 197: a sub screen the colour math adds to some layers only; 19 under Lucca's Flare: a fight's effect on the lines above and below.",
+      "notes": "The scenery of an art pack, a mod (docs/ART_PACKS.md): the tiles of the field and of fights from PNG sheets, on the enlarged picture. `unedited`: the scene's sheets as exported, at 4x, against the plain game enlarged; `noise`: random colours at 2x against the game's own drawing of the same art, one of its four pixels at a time, woven. 12: BG3 over the room; 6: the widescreen's sides and the lines above and below; 75: a still background that goes on mirrored past the view; 12 between frames, by both drawers; 135: a fight, its arena, and at f420 the effect layer over it; 87 and 398: windows; 8: a figure mixed with the scenery, which keeps the game's (`kept`). Measured whole on 2026-12-24 the same way: the 512 scenes in the display's picture, 1,024 pictures, no pixel out of place. 2026-12-24: 135 had 252 and 85 `kept` pixels before the frames between recorded a fighter under an effect's light (#465); they take the pack's art now (the same tree with main just before #465: 252, with it: 0; the plain picture is the same). 197: a sub screen the colour math adds to some layers only; 19 under Lucca's Flare: a fight's effect on the lines above and below. 2026-12-25: 1288061 -> 1288079: #528 closes the Flare's circle in the band of the fight's window; 297 pixels change at frame 900 (480x270), and with btFxRecOn returning 0 the count is 1288061 again.",
       "mutations": [
         {
           "file": "src/maphd.h",

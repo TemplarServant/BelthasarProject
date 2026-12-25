@@ -74,7 +74,7 @@ static long camera(Walk* c) {
 static long doors28E1(Walk* c) {
   long k = 36;                                             // D28E1_HEAD
   for (int i = 0; i < 16; i++) {
-    int v = w16(c, B7_IMAGE(B7_OPENED_CELLS) + 2 * i);
+    int v = w16(c, B7_IMAGE(B7_OPENED_DOORS) + 2 * i);
     k += 40;                                               // D28E1_ENTRY  LDA $7F1CC8,X
     if (v & 0x8000) return k + 76;                         // D28E1_END
     k += 142;                                              // D28E1_CALL   JSR 28F9 .. LDA $7E3000,X
@@ -137,7 +137,7 @@ static long chestsA712(Walk* c, int loc) {
 
 // ---- C0/7170 -> ($7181,X): the OBJ palette allocator (the port's is ct_vm_objload.c palAlloc7170)
 static void palClaim(Walk* c, int x, int slot) {
-  sb(c, FR_OBJPAL_CHAIN_PREV + x, 0x80); sb(c, FR_OBJPAL_CHAIN_NEXT + x, 0x80); sb(c, FR_OBJPAL_SLOT_OWNER + slot, x); sb(c, FV_OBJ_PALETTE + x, (slot << 1) & 0x0E);
+  sb(c, FV_OBJ_PAL_PREV + x, 0x80); sb(c, FV_OBJ_PAL_NEXT + x, 0x80); sb(c, FR_OBJPAL_SLOT_OWNER + slot, x); sb(c, FV_OBJ_PALETTE + x, (slot << 1) & 0x0E);
 }
 // C0/72B4 (classes 5 / 6, slots 1-3) is C0/721C (slots 0-4) instruction for instruction, only `LDX #01` / `CPX #04`
 // for `LDX #00` / `CPX #05`, so every arm costs the same (7285 = 731D, 727A = 7312, 72AA = 7342).
@@ -152,7 +152,7 @@ static long palScan(Walk* c, int x, int lo, int end) {
       k += 176;                                            // P721C_USED
       if (w16(c, FV_OBJ_PAL_OFFSET + own) == w16(c, FV_OBJ_PAL_OFFSET + x)) {
         k += 208 + tail;                                   // P721C_SHARE
-        sb(c, FR_OBJPAL_CHAIN_PREV + x, own); sb(c, FR_OBJPAL_CHAIN_NEXT + x, 0x80); sb(c, FR_OBJPAL_CHAIN_NEXT + own, x);
+        sb(c, FV_OBJ_PAL_PREV + x, own); sb(c, FV_OBJ_PAL_NEXT + x, 0x80); sb(c, FV_OBJ_PAL_NEXT + own, x);
         sb(c, FR_OBJPAL_SLOT_OWNER + s, x); sb(c, FV_OBJ_PALETTE + x, (s << 1) & 0x0E);
         return k;
       }
