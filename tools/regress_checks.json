@@ -1253,7 +1253,8 @@
         "no-memory: a location that is not in the data: told (exit 5)",
         "no-memory: a save over a file: written",
         "no-memory: the save file after a refusal: 0 torn, 0 without telling",
-        "no-memory: without ahead, held, layers, ring: the game goes on"
+        "no-memory: without ahead, held, layers, ring, seen: the game goes on",
+        "no-memory: without cells: the game goes on"
       ],
       "pin": [
         "^no-memory: "
@@ -1300,8 +1301,8 @@
         },
         {
           "file": "src/scene.c",
-          "find": "      if (!sd->layRgb[i] || !sd->layCov[i]) {              // (none this time; the next call asks again for this one)\n",
-          "replace": "      if (0) {\n",
+          "find": "      if (!sd->layRgb[i] || !sd->layCov[i]) { sd->layAll = 1; return 0; }\n",
+          "replace": "",
           "why": "a mod's layers drawn into a block that was refused: the game crashes over an ornament"
         },
         {
@@ -1309,6 +1310,12 @@
           "find": "(uint8_t*)CtSpare((size_t)W * H, \"ring\")",
           "replace": "(uint8_t*)CtNeed(getenv(\"CT_SPAREFAIL\") ? (size_t)-1 / 2 : (size_t)W * H)",
           "why": "a few cells of the tilemap end the game"
+        },
+        {
+          "file": "src/scene.c",
+          "find": "      if (!cells[L]) { sd->layAll = 1; return 0; }\n",
+          "replace": "",
+          "why": "the cells a mod's layers are drawn from written into a block that was refused"
         }
       ]
     },
@@ -60708,7 +60715,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 841 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 842 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -74760,7 +74767,123 @@
       "note_pass": "the same in each of the 512 locations, three quads in each"
     },
     {
-      "name": "fight-picture-is-the-same-on-any-number-of-cores",
+      "name": "field-map-kept-over-a-change-equals-the-whole-drawn-again",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/map_keep_check.py"
+      ],
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/attract_zombor_pre.lakewram",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "tools/map_keep_check.py",
+        "tools/display_tall_cmp.py",
+        "tools/native_fx_check.py"
+      ],
+      "expect": [
+        "map-keep demo: 4687 frames, 1331 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep early: 3305 frames, 421 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep zombor: 441 frames, 123 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep flare: 961 frames, 256 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep waves: 401 frames, 349 bakes; kept no blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep light: 301 frames, 226 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep still: 201 frames, 42 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep margins: 201 frames, 82 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep pack: 201 frames, 68 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared; the pack on 201 frames, 21561344 of its pixels",
+        "map-keep stir-206: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-19: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-12: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-135: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-230: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-28: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep stir-87: 600 frames, 600 bakes; kept blocks, cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared",
+        "map-keep refused: 301 frames, 105 bakes; kept no blocks, no cells; drawn blocks, cells; 0 px differ, 0 written on, 0 not compared"
+      ],
+      "pin": [
+        "^map-keep "
+      ],
+      "timeout_s": 600,
+      "note_pass": "what a change of the field's map leaves as it was is what drawing the whole map from nothing gives: the canvas in nine planes and the six layers' pictures",
+      "notes": "2026-12-24. After a bake the canvas's blocks and the layers' cells that look the same stay (src/map_layers.c canvasKeep, src/scene.c CtFieldSceneLayers). CT_MAPVERIFY (src/map_verify.c) draws them apart every time and compares; it also looks at them again a frame later, so a pass that writes on them shows. `stir`: 600 made-up changes of a room's first frame one after the other (cells, colours, characters, a layer's place, changes taken back before the next bake, a pass drawing on the layers), for what the game does too seldom to show. The demo to field frame 5000 (rooms one after the other, script tile copies, captions, fades), its first 3480 frames on the wide screen (`early`: at 3410 the sides ask for the layers between 0AD's load and its bake; drawn from the last bake's cells, the sides were missing for 50 frames, 2026-12-24), Zombor's fight, Lucca's Flare, the window on BG2's waves, the still backdrops, margins of a made-up ct_wide.dat, a room with animated tiles and an art pack exported from the tree's own data (the line says on how many frames, and how many of its pixels: a pack not exported or not opened fails), and `refused`: no memory for the cells the last bake drew (CT_SPAREFAIL=seen), so nothing is kept. `tools/map_keep_check.py rooms:0-511` runs every room (not in the suite: about half an hour). Rooms 12 and 87 have a BG3, whose characters are 1024 (sceneBg3Room): with room for 768 of them such a room kept no block (2026-12-24).",
+      "mutations": [
+        {
+          "file": "src/scene.c",
+          "find": "    s->stale[c] = memcmp(s->chr + c * 64, now, 64) != 0;",
+          "replace": "    s->stale[c] = 0;   /* MUT: a character's change unseen */",
+          "why": "An animated tile keeps the picture it had."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "s->tint[i] |= (uint16_t)(moved[i + v] << v);",
+          "replace": "s->tint[i] |= (uint16_t)(moved[i] << v);   /* MUT: colour 0 only */",
+          "why": "A colour that changes is not drawn again."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "for (int c = 0; c < ((x & 7) + BLK + 7) >> 3; c++)",
+          "replace": "for (int c = 0; c < BLK >> 3; c++)",
+          "why": "The cell a block shares with the next one, where the layer stands off the canvas's cells, is not looked at."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "const int gw = m->gw[L], gh = m->gh[L], x = wrap(b % bw * BLK + m->ox[L], gw * 8), y = wrap(b / bw * BLK + m->oy[L], gh * 8);",
+          "replace": "const int gw = m->gw[L], gh = m->gh[L], x = wrap(b % bw * BLK + m->ox[L], gw * 8), y = wrap(b / bw * BLK + m->oy[L], gh * 8); if (b % bw * BLK >= gw * 8 || b / bw * BLK >= gh * 8) continue;   /* MUT: nothing past the layer's own end */",
+          "why": "A layer smaller than the room comes round again: the blocks past its end keep what they had."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "if (look || memcmp(s->grid, m->grid[L], bytes)) { memcpy(s->grid, m->grid[L], bytes); look = 2; }",
+          "replace": "if (look) memcpy(s->grid, m->grid[L], bytes);   /* MUT: other cells unseen */",
+          "why": "A script's tile copy, or a room of the same size, keeps the last one's cells."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "cv.done[todo[i]] = (uint8_t)(1 + late);",
+          "replace": "cv.done[todo[i]] = 1;",
+          "why": "A block composed after the scene moved on from its bake passes for the next one's."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "    int all[3] = { sd->layAll, sd->layAll, sd->layAll }, looks[3];",
+          "replace": "    int all[3] = { 0, 0, 0 }, looks[3];",
+          "why": "What a pass drew on the layers' pictures stays there."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "CtMapSeenLook(sd->laySeen[L], &m, L) : 2, whole",
+          "replace": "CtMapSeenLook(sd->laySeen[L], &m, L) : 0, whole",
+          "why": "With no memory for the cells the last bake drew, the layers' pictures stay the first ones."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "m.grid[L] = cells[L];",
+          "replace": "m.grid[L] = sd->bakeGen && sd->grid[L] && sd->gridW[L] == m.gw[L] && sd->gridH[L] == m.gh[L] ? sd->grid[L] : cells[L];",
+          "why": "The layers drawn from the last bake's cells: what a script or a load has changed since is missing, for who asks before the next one."
+        },
+        {
+          "file": "src/scene.c",
+          "find": "  if (!bytes) return look;\n",
+          "replace": "  if (!bytes) return look;\n  if (m->nchr[L] > 768) { free(s->grid); s->grid = NULL; s->gw = -1; return 2; }\n",
+          "why": "Room for 768 characters: a room with a BG3, which has 1024, keeps nothing."
+        },
+        {
+          "file": "src/artpack.c",
+          "find": "  if (env) snprintf(want, ART_PATH, \"%s\", env);",
+          "replace": "  if (env) want[0] = 0;",
+          "why": "The case with an art pack runs without one."
+        },
+        {
+          "file": "src/map_layers.c",
+          "find": "k.pal = NULL; k.ids = NULL;",
+          "replace": "k.s.mainT = k.s.subT = 0; k.pal = NULL; k.ids = NULL;",
+          "why": "A layer comes onto a screen, or leaves it, and the blocks stay as they were."
+        }
+      ]
+    },
+    {
+      "name": "fight-picture-does-not-depend-on-how-it-is-drawn",
       "tier": "quick",
       "argv": [
         "python",
@@ -74776,20 +74899,41 @@
         "tools/display_tall_cmp.py"
       ],
       "expect": [
-        "fight-rows cores: 468 pictures, 0 differ"
+        "fight-rows cores: 468 pictures, 0 differ",
+        "fight-rows pack: 321 pictures, 0 differ; the effect on 75 frames, 4607940 points",
+        "fight-rows again: 669 pictures, 0 differ",
+        "fight-rows asked: 468 pictures, 0 differ"
       ],
       "pin": [
         "^fight-rows "
       ],
       "timeout_s": 300,
-      "note_pass": "a fight's picture is the same on one core and on eight",
-      "notes": "2026-12-24. The effect layer's lines are drawn on every core (src/battle_effects.c btFxRowPixels, CtBattleFxLineDo). Port against port over the forest's fight with Lucca's Flare and Zombor's fight, enlarged twice, with the sides and the extra lines on: OMP_NUM_THREADS 1 against 8.",
+      "note_pass": "a fight's picture is the same on one core and on eight, and with only what changed of the map drawn again as with all of it",
+      "notes": "2026-12-24. The effect layer's lines, the wide arena's rows, the map's blocks and the layers' cells are drawn on every core, and after a change of the map (a colour, a character) only the cells that look different are drawn again (src/scene.c CtMapSeenLook). Port against port over the forest's fight with Lucca's Flare and Zombor's fight, enlarged twice, with the sides and the extra lines on: OMP_NUM_THREADS 1 against 8, CT_MAPAGAIN=1 (all of the map again) against none, CT_MAPPOISON=1 (what no pass asked for in magenta) against none. `pack`: 1 core against 8 again with the arena's scenery as an art pack exported from the tree's own data (without one fieldMapHdFight leaves before its loop), and both sides say on how many frames the effect changed the pack's scenery, and by how many points (4607940; 5210188 before a circle closed below the last arena line, btFxRecOn: with that rule off the old number is back). The rooms 012, 028 and 263 have animated tiles and colours.",
       "mutations": [
         {
           "file": "src/battle_effects.c",
           "find": "  CtBattleFxLine c;\n  if (!btFxLineOf(",
           "replace": "  static CtBattleFxLine c;   /* MUT: the line's state shared by the cores */\n  if (!btFxLineOf(",
           "why": "A line drawn on one core takes the registers of a line on another."
+        },
+        {
+          "file": "src/field_maphd.c",
+          "find": "    CtBattleFxLine fxl;\n",
+          "replace": "    static CtBattleFxLine fxl;   /* MUT: shared by the cores */\n",
+          "why": "With an art pack, an arena's line takes the effect of a line on another core."
+        },
+        {
+          "file": "src/field_maphd.c",
+          "find": "    CtBattleFxLine fx;   ",
+          "replace": "    static CtBattleFxLine fx;   ",
+          "why": "The same on the lines above and below the fight's view."
+        },
+        {
+          "file": "src/field_frames.c",
+          "find": "m->camY - top + y0 - 32,",
+          "replace": "m->camY + y0,   /* MUT: from the view's first line */",
+          "why": "The fight's upper lines are read without having been asked for."
         }
       ]
     },
@@ -74870,7 +75014,7 @@
       "tier": "quick",
       "timeout_s": 120,
       "note_pass": "every visible cell of the field's map shows the character its id names, read again from the ROM's packet, or has no id",
-      "notes": "docs/DECOUPLING_PLAN.md, P6 step 8; disasm/notes/field_tile_ids.md. CT_TILECHECK compares each visible cell's character with the one its id names (packet, place), each cell of the map with the metatile it says it is a corner of ($F6:2100 / $F6:21C0), and the picture worked out from the packets' characters with the canvas. The cases: animated tiles and the menu's reload, a script's copy at frame 39, a fight (its tiles step a frame late), a tileset that animates tiles without a packet for them (1BF: no id), a caption's BG3 (057: no id). The counts are pinned so a cell that loses its id shows. 'kept' walks from 0AC down to 1BF, whose animated characters are the packet 0AC left at $7F:6000 (C0/6D67 loads nothing for $FF). The three 'sides' cases read the widescreen's sides and the extra lines too (mods), and the background that goes on past the room's edge. 2026-12-24: `copies` counts 242 cells of BG3 more, with no id: loc 01B names characters past the end of its file (disasm/notes/field_bg3_chars_past_file.md sec. 3), and the port draws them from VRAM; that room was compared with the cartridge there (sec. 4: 0 px, $7F:5080-$607F the same).",
+      "notes": "docs/DECOUPLING_PLAN.md, P6 step 8; disasm/notes/field_tile_ids.md. CT_TILECHECK compares each visible cell's character with the one its id names (packet, place), each cell of the map with the metatile it says it is a corner of ($F6:2100 / $F6:21C0), and the picture worked out from the packets' characters with the canvas. The cases: animated tiles and the menu's reload, a script's copy at frame 39, a fight (its tiles step a frame late), a tileset that animates tiles without a packet for them (1BF: no id), a caption's BG3 (057: no id). The counts are pinned so a cell that loses its id shows. 'kept' walks from 0AC down to 1BF, whose animated characters are the packet 0AC left at $7F:6000 (C0/6D67 loads nothing for $FF). The three 'sides' cases read the widescreen's sides and the extra lines too (mods), and the background that goes on past the room's edge. 2026-12-24: `copies` counts 242 cells of BG3 more, with no id: loc 01B names characters past the end of its file (disasm/notes/field_bg3_chars_past_file.md sec. 3), and the port draws them from VRAM; that room was compared with the cartridge there (sec. 4: 0 px, $7F:5080-$607F the same). ==== MUTATION [1] RE-TARGETED 2026-12-24 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/scene.c",
@@ -74886,8 +75030,8 @@
         },
         {
           "file": "src/scene.c",
-          "find": "      sd->meta[L][(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1);",
-          "replace": "      { static int16_t* was[3]; static long left[3]; if (was[L] != sd->meta[L]) { was[L] = sd->meta[L]; left[L] = (long)gw * gh; } if (left[L] > 0) { left[L]--; sd->meta[L][(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1); } }   /* MUT: the load's */",
+          "find": "      if (meta) meta[(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1);",
+          "replace": "      if (meta) { static int16_t* was[3]; static long left[3]; if (was[L] != sd->meta[L]) { was[L] = sd->meta[L]; left[L] = (long)gw * gh; } if (left[L] > 0) { left[L]--; meta[(size_t)y * gw + x] = (int16_t)(tk < nmeta ? tk : -1); } }   /* MUT: the load's */",
           "why": "A script's copy ignored: the cell shows the metatile the copy put there and says it is the one the map was loaded with."
         },
         {

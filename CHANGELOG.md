@@ -65,6 +65,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   default (F1, *SNES limits*: *The music keeps its voices*).
 - F1's *Sync* tab is now *SNES limits*: *Ignore the SNES's limits* turns on, at once, no loading waits (the free sync), instant
   music loading, the music that keeps its voices, no sprite limits and the filled bottom lines. Each can still be set alone, and all are off by default.
+- Fights on the wide screen no longer slow down for a moment each time an animated tile or colour of the
+  place changes.
 
 ### Without a ROM file
 - A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
