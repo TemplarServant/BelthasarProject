@@ -182,7 +182,7 @@ def copies():
         open(p, 'ab').close()                                    # every name is taken
     save('no copy can be made', 'saved, with no copy of the file as it was',
          lambda: read(srm) != was and len(read(srm)) == 0x2000 and read(srm)[STORY + 0x55] & 0x80)
-    os.mkdir(srm + '.new')                                       # and no whole new file either
+    os.makedirs(srm + '.new/kept')                               # and no whole new file either (an empty folder is taken away)
     save('nothing can be written', 'NOT SAVED', lambda: read(srm) == was)
     shutil.rmtree(d)
     return bad

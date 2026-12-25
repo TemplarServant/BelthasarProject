@@ -1318,9 +1318,9 @@
           "why": "a room's load that ends the game quietly"
         },
         {
-          "file": "src/field_state.c",
-          "find": "  if (f) { fwrite(g_sram, 1, sizeof g_sram, f); fclose(f); }\n",
-          "replace": "  if (f) { extern void* CtNeed(size_t); fwrite(g_sram, 1, sizeof g_sram / 2, f); fflush(f); free(CtNeed(64)); fwrite(g_sram + sizeof g_sram / 2, 1, sizeof g_sram / 2, f); fclose(f); }\n",
+          "file": "src/save_repair.c",
+          "find": "  if (!settle(real, tmp, n)) return 0;\n#if",
+          "replace": "  { extern void* CtNeed(size_t); FILE* f = fopen(real, \"wb\"); fwrite(data, 1, n / 2, f); fflush(f); free(CtNeed(64)); fwrite(data + n / 2, 1, n - n / 2, f); fclose(f); return 1; }   /* MUT */\n#if",
           "why": "a block asked for in the middle of the write: refused, the player's file is cut in half"
         },
         {
@@ -60968,7 +60968,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 848 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 849 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -77401,6 +77401,80 @@
       "notes": "A with a direction loads the next slot whatever it holds (FF/FAA3 checks nothing), so the repair asks what the ROM's load does not: the checksum, and the signature every version wrote or what the list's own erase leaves of it (C2/E8B7). disasm/notes/save_write.md, Repair."
     },
     {
+      "name": "save-file-whole-old-or-new",
+      "argv": [
+        "python",
+        "tools/save_file.py"
+      ],
+      "inputs": [
+        "saves/public/fantasyanime/ctsave01-kidnapping.srm",
+        "saves/public/technoplaza/ct-state16.srm",
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "save-file: a save: the new file whole, nothing beside it",
+        "save-file: ended with half the new file written: the old file whole; the next start plays from it and saves",
+        "save-file: ended before the new file takes its place: the old file whole; the next start plays from it and saves",
+        "save-file: a full disk: the old file whole, and it is said",
+        "save-file: a file that cannot be replaced: the old file whole, and it is said",
+        "save-file: a folder that takes no new file: the old file whole, and it is said, the folder with it",
+        "save-file: a file that cannot be read: it is said, and nothing is saved over it",
+        "save-file: a new file alone, whole: put in place",
+        "save-file: a new file alone, cut short: left",
+        "save-file: a new file left beside a whole one: taken away"
+      ],
+      "pin": [
+        "^save-file: a save:"
+      ],
+      "tier": "full",
+      "timeout_s": 600,
+      "mutations": [
+        {
+          "file": "src/save_repair.c",
+          "find": "  snprintf(tmp, sizeof tmp, \"%s.new\", real);\n  if (!settle(real, tmp, n)) return 0;\n#if",
+          "replace": "  snprintf(tmp, sizeof tmp, \"%s\", real);\n#if",
+          "why": "straight over the old file, as before: an end half way leaves neither"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "  notSaved();\n}\n",
+          "replace": "}\n",
+          "why": "a save lost in silence"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "that the file and its folder can be",
+          "replace": "that the file can be",
+          "why": "the player is not told that the folder may be what refuses the save"
+        },
+        {
+          "file": "src/field_state.c",
+          "find": "  if (!g_sramUnread && CtSaveRepairSwapIn(",
+          "replace": "  if (CtSaveRepairSwapIn(",
+          "why": "a file that could not be read is written over: every save in it is gone"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "  if (size[0] != -2 || size[1] != n) return 1;\n",
+          "replace": "  return 1;\n",
+          "why": "the only whole file, under the name .new, is not looked at: the saves are gone"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "  if (size[0] != -2 || size[1] != n) return 1;\n",
+          "replace": "  if (size[0] != -2 || size[1] < 0) return 1;\n",
+          "why": "a cut file is taken for the battery"
+        },
+        {
+          "file": "src/save_repair.c",
+          "find": "  if (size[0] == n && size[1] != -2) remove(tmp);\n",
+          "replace": "",
+          "why": "an old .new stays, and comes back the day the player takes the save file away"
+        }
+      ],
+      "notes": "Every save is written beside the battery's file and then put in its place, so a process that ends on the way leaves the old file or the new one whole. CT_SRAM_FAULT ends it at the two places that matter and plays a full disk. A power cut is not tested: the file is flushed to the disk before the swap. On Windows a file that cannot be replaced is a read-only one; elsewhere the folder decides, and a folder stands in the new file's name."
+    },
+    {
       "name": "save-repair-rules",
       "argv": [
         "python",
@@ -77575,8 +77649,8 @@
         },
         {
           "file": "src/save_repair.c",
-          "find": "  if (snprintf(tmp, sizeof tmp, \"%s.new\", path) >= (int)sizeof tmp || !writeWhole(tmp, data, (size_t)n)) return 0;",
-          "replace": "  if (snprintf(tmp, sizeof tmp, \"%s.new\", path) >= (int)sizeof tmp || !writeWhole(tmp, data, (size_t)n)) return writeWhole(path, data, (size_t)n);",
+          "find": "  if (!whole) return 0;\n#ifdef _WIN32\n",
+          "replace": "  if (!whole) return writeWhole(path, data, (size_t)n, (size_t)n);\n#ifdef _WIN32\n",
           "why": "with no whole new file the old one is written over all the same"
         }
       ],
