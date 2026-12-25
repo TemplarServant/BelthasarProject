@@ -416,7 +416,7 @@ static void cfgCellDispatch(uint8_t* mem, int* cell, int* sub, int a, int b, int
                mem[CFG_WORK + 0x01] = v; mem[CFG_MIRROR + 1] = v;
                if (v) { *cell = 15; *sub = 2;                                    // became Custom -> the editor
                         for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[MR_CUSTOM_BUTTON_MAP + i]; }
-             } else if (mem[0x007F] == 8 && (dirBits & 1)) {                     // C2/C0EE: Right, twice
+             } else if (mem[MR_SCREEN_CELL] == 8 && (dirBits & 1)) {                     // C2/C0EE: Right, twice
                if (mem[CFG_WORK + 0x01]) { *cell = 15; *sub = 2;
                         for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[MR_CUSTOM_BUTTON_MAP + i]; }
                else { *cell = 3; mem[MR_CFG_BAR_CELL] = 3; }                              // Standard -> hop to cell 3
@@ -425,7 +425,7 @@ static void cfgCellDispatch(uint8_t* mem, int* cell, int* sub, int a, int b, int
              break; }
     default: break;
   }
-  mem[0x007F] = mem[MR_CFG_BAR_CELL];                             // C2/BFE4: $7F = $0417 after the handler ran
+  mem[MR_SCREEN_CELL] = mem[MR_CFG_BAR_CELL];                             // C2/BFE4: $7F = $0417 after the handler ran
   cfgCheckboxes(mem);                                    // C2/BFEC JSR C2/C3E4
   if (a) io->blip = 1;                                   // C2/BFFA: a blip on every A press, whatever it did
 }

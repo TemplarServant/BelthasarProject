@@ -44773,13 +44773,13 @@
       "mutations": [
         {
           "file": "src/menu_tech.c",
-          "find": "    r->usable = !dim[k] && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]                       // 2BDCF BIT $78 / BMI\n",
+          "find": "    r->usable = !dim[k] && h->mem[MR_MEMBER_INDEX] < h->mem[MR_ACTIVE_MEMBER_COUNT]                       // 2BDCF BIT $78 / BMI\n",
           "replace": "    r->usable = !dim[k]   // MUT\n",
           "why": "a reserve caster's field-usable techs in their bright colour"
         },
         {
           "file": "src/field_menu.c",
-          "find": "    if (tid >= 0 && fm->s7[0x0071] < fm->s7[MR_ACTIVE_MEMBER_COUNT]                  // 2B3EB LDA $78 / BPL: not a reserve caster",
+          "find": "    if (tid >= 0 && fm->s7[MR_MEMBER_INDEX] < fm->s7[MR_ACTIVE_MEMBER_COUNT]                  // 2B3EB LDA $78 / BPL: not a reserve caster",
           "replace": "                if (tid >= 0   // MUT",
           "why": "a reserve caster may cast from the menu"
         }
