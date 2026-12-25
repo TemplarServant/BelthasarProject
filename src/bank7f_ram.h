@@ -9,6 +9,7 @@
 
 enum {
   B7_STORY                    = 0x0000,   // the story's progress, a byte that only grows: the scripts, the overworld (C2/26E8) and the menus (FF/F813, C2/D276) branch on it
+  B7_STORYLINE                = 0x0000,   // the story's step, a byte: op 0x5A stores it (C0/6A12), op 0x18 branches while it is below its operand (C0/6448), op 0x55 reads it into a variable (C0/699A)
   B7_ATTRACT_STEP             = 0x0062,   // the attract's step counter in the story page: 0 = back to the title for loc 1B1; cleared by C6/E2AF (a button in an overworld scene) and by the battery scan's wipe (C2/95D2)
   B7_EQUIP_STOLEN             = 0x00B4,   // [char id] 1: the character's equipment is taken (the Blackbird's script, scene 371 @044A); a weapon put on clears it (C2/9D11), the fight's boot stages it a seat (CF/FBCC, BR_EQUIP_STOLEN)
   B7_STOLEN_FLAGS             = 0x00BA,   // what the Blackbird has taken: bit 0 the equipment (scene 371 @071E; C2/9881, CF/FBB8, FF/F820), bit 1 the bag is back (C2/988D, CF/FBD6)
@@ -31,6 +32,7 @@ enum {
   B7_FIELD_HDMA_BOX_END_MATH  = 0x1530,   // [2 * set] channel 6's one line under the box: CGADSUB, then COLDATA (E0, FD/C1A7-C1AA; the CGADSUB from $0BE0 every pass)
   B7_FIELD_HDMA_GRADIENT      = 0x1538,   // [2 * line] the box's colour-math gradient, set A: CGADSUB, COLDATA a line (FD/D52D)
   B7_FIELD_HDMA_GRADIENT_B    = 0x1600,   // the gradient's copy for set B (FD/D5C3 MVN of $1538-$1637)
+  B7_OPENED_DOORS             = 0x1CC8,   // [2 * k] the location's opened doors, sixteen words, a map cell each (row << 8 | column), 8080 = empty: C0/28AA empties the list at a load, C0/28C5-28DB appends the door the lead stepped on ($015B) unless it is there
   B7_MENU_STASH_OBJ_X         = 0x1D09,   // [2 * party slot] what C0/013D-01A4 keeps of the field while the menu (or a shop, a naming screen) has the WRAM under it: the X word of the slot's object ($1800,Y, C0/0149-014C), put into the object the slot names after it (C0/1A7B-1A7F)
   B7_MENU_STASH_OBJ_Y         = 0x1D0F,   // [2 * party slot] ...its Y word ($1880,Y, C0/0150-0153; back at C0/1A82-1A86)
   B7_MENU_STASH_OBJ_PRIO      = 0x1D15,   // [2 * party slot] ...its priority pair ($0C00,Y, C0/0157-015A; back at C0/1A89-1A8D)
@@ -39,6 +41,11 @@ enum {
   B7_MENU_STASH_WALK_TILE     = 0x1D1E,   // [2 * member] ...the walk programs' destination tiles, $7F:3728 / 3748 / 3768 (C0/017B-018F)
   B7_MENU_STASH_SHOVE_TILE    = 0x1D24,   // ...the shove program's destination tile, $7F:3781 (C0/0193-0197)
   B7_MENU_STASH_WINDOW_WAVE   = 0x1D26,   // ...the window wave's switch $1DF9 (C0/019D-01A0; back at C0/01FF)
+  B7_OBJ_PIECES_STAGED        = 0x4802,   // [$1700,X + 8 * piece] the pieces of an object's pose, 8 bytes each: X and Y offsets (words), tile, attribute; the anim drain writes them (C0/CCB6-CDBE)
+  B7_OBJ_HIGH_PAIR_C          = 0x4B40,   // [2 * obj] B7_OBJ_HIGH_PAIR_A's third and fourth bytes
+  B7_OBJ_PIECES_LIVE          = 0x4BC0,   // [$1700,X + 8 * piece] the object's OAM records: X and Y on the screen, tile, attribute at +0, +1, +6, +7 (C0/B798 builds them, C0/B36E copies them to the OAM mirror)
+  B7_OBJ_HIGH_PAIR_A          = 0x4F00,   // [2 * obj] the high OAM bytes of the object's first two groups of four pieces (C0/B7D4, read by C0/B341 / B3FB); the third and fourth at B7_OBJ_HIGH_PAIR_C (C0/B4D4), the last two at B7_OBJ_HIGH_PAIR_E (C0/B5CB)
+  B7_OBJ_HIGH_PAIR_E          = 0x4F80,   // [2 * obj] B7_OBJ_HIGH_PAIR_A's fifth and sixth bytes
   B7_GW_HDMA_M7AB             = 0x6000,   // the gate warp's HDMA table of channel 1 (M7A / M7B, indirect): `F0 p F0 p 00` (FD/EE01-EE87)
   B7_GW_HDMA_M7CD             = 0x6007,   // the gate warp's HDMA table of channel 2 (M7C / M7D): `F0 p F0 p 00`
   B7_GW_HDMA_CENTER           = 0x600E,   // the gate warp's HDMA table of channel 3 (M7X / M7Y): `70 p 70 p 00`
