@@ -25,7 +25,11 @@ static CtVk* g_vk;                                         // the Vulkan backend
 static PFN_vkVoidFunction vkLoader(const char* name, void* user) { return (PFN_vkVoidFunction)CtVkProc((CtVk*)user, name); }
 #endif
 static char g_backendName[160];
-static char g_padName[128];
+static SDL_GameController* g_ovPad;                       // the controller in use (field_pad.c's g_pad), or NULL
+static void ovPadApply(void) {                             // ImGui on its own hears the first one SDL lists, whichever it is
+  if (g_ovPad) ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_Manual, &g_ovPad, 1);
+  else ImGui_ImplSDL2_SetGamepadMode(ImGui_ImplSDL2_GamepadMode_AutoFirst);
+}
 // a binding being captured: the button, and which slot (0 / 1 = keyboard keys, 2 = the controller)
 static int g_capBtn = -1, g_capSlot = 0;
 static int g_selTab = -1;                                  // CtOverlaySelectTab: the tab to open on
@@ -75,6 +79,7 @@ extern "C" int CtOverlayInit(CtPresenter* pr) {
            : (ImGui_ImplSDL2_InitForSDLRenderer(win, ren) && ImGui_ImplSDLRenderer2_Init(ren));
   if (!ok) { ImGui::DestroyContext(); return 0; }
   g_ren = ren; g_gl = glc != NULL; g_vk = vk; g_ok = 1;
+  ovPadApply();
   return 1;
 }
 
@@ -88,8 +93,9 @@ extern "C" void CtOverlayShutdown(void) {
   g_ok = 0;
 }
 
-extern "C" void CtOverlaySetPadName(const char* name) {
-  snprintf(g_padName, sizeof g_padName, "%s", name ? name : "");
+extern "C" void CtOverlaySetPad(SDL_GameController* pad) {
+  g_ovPad = pad;
+  if (g_ok) ovPadApply();
 }
 
 extern "C" int CtOverlayProcessEvent(const SDL_Event* e) {
@@ -364,9 +370,16 @@ extern "C" int CtOverlayFrame(void) {
       ImGui::SliderInt("Gamepad size", &s->touchScale, 50, 150, "%d%%");
       ImGui::Separator();
 #endif
-      ImGui::Text("Controller: %s", g_padName[0] ? g_padName : "none connected");
+      const char* inUse = g_ovPad ? SDL_GameControllerName(g_ovPad) : NULL;
+      ImGui::Text("Controller: %s", inUse ? inUse : "none connected");
       bool st = s->padStick != 0;
       if (ImGui::Checkbox("Left stick moves like the d-pad", &st)) s->padStick = st;
+      bool eo = s->eraseOnePad != 0;
+      if (ImGui::Checkbox("Erase a save with one controller", &eo)) s->eraseOnePad = eo;
+      if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("A mod: on the screen that loads a game, hold Select and Start for one second, with the hand on a\n"
+                          "save, and the game asks \"Erase old save?\". The hand starts on No, and any other button stops the\n"
+                          "count. Off (the default): only a second controller's Select and Start ask, as on the SNES.");
       ImGui::TextDisabled("Click to change (Esc cancels); right click clears.");
       if (ImGui::BeginTable("binds", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV)) {
         ImGui::TableSetupColumn("SNES button", ImGuiTableColumnFlags_WidthFixed, 110.0f);
@@ -385,7 +398,7 @@ extern "C" int CtOverlayFrame(void) {
       }
       if (ImGui::Button("Restore defaults")) {
         CtSettings d; CtSettingsDefaults(&d);
-        memcpy(s->keys, d.keys, sizeof s->keys); memcpy(s->pad, d.pad, sizeof s->pad); s->padStick = d.padStick;
+        memcpy(s->keys, d.keys, sizeof s->keys); memcpy(s->pad, d.pad, sizeof s->pad); s->padStick = d.padStick; s->eraseOnePad = d.eraseOnePad;
 #ifdef __ANDROID__
         s->touchPad = d.touchPad; s->touchOpacity = d.touchOpacity; s->touchScale = d.touchScale;
 #endif

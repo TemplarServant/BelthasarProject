@@ -20,6 +20,7 @@ the bag), and the story flags that block the Millennial Fair, the queen's rescue
   every rule states what marks the damage.
 - **Always on, with no option.** Who needs it would not know to turn it on.
 - **In an interactive run, from the Load screen, and nowhere else**: not during play, not from a snapshot, not headless.
+- **New Game + from a damaged save** puts the characters' numbers right and nothing else: the rest does not pass to the new game.
 - **The file changes when the player saves.** The file as it was is copied beside it first, never over an earlier copy. With no
   copy possible the game is saved all the same, by a whole new file put in the old one's place, and the player is told; if that
   fails too (a full disk) the old file stays as it was and the message is NOT SAVED.

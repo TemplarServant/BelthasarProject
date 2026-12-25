@@ -258,7 +258,8 @@ The repository is public and the ROM never comes near it, so GitHub's runners te
   (`tools/gen/shapes.py install`) in place of the generated files, then `tools/build.py` (every target, its artifact
   check), and last the data-free `Belthasar` (`CT_DATAFREE=1`), the game a release ships.
 - **The suite without the ROM**: `tools/regress.py` (the few ROM-free checks pass, every other one SKIPs) and
-  `python -m unittest discover -s tests`. The job fails if a check FAILs or if none PASSes. Every SKIP is a check the run
+  `python -m unittest discover -s tests`. The job fails if a check FAILs or if none PASSes. The host-tool tests and the
+  data-free build run even then (not when the build failed, nor in a cancelled run): one red check does not hide them. Every SKIP is a check the run
   has not tested: a check that grades the game declares the ROM or a state made from it among its `inputs`, so it never
   runs on the shapes' zeros. The Android build (the NDK, SDL2's source) is not in the CI yet.
 
@@ -1277,6 +1278,19 @@ its END; the teardown reboots into 1F6 (its world natives C2/7B5A / 7B9F) and th
 saves/blackbird_re/ff23_story_f18.*. The picture is graded by entry3-story-picture-in-the-port-vs-oracle. Untiered
 (full run only). Input made by recipe `lg_blackbird_story_poked` (tools/fixtures/lategame.json).
 
+### ending-scenes-<case>-vs-rule-cartridge (`python tools/ending_rooms_cmp.py <case>`)
+
+The endings' scenes no other check has (disasm/notes/ending_scenes_forced.md), six checks: 17b (the developers' room and its nine
+rooms), k (Marle's walk, 04F, 057), e (001, 00C, 0FC, 10E), b2 and b4 / b4-end (054, the fair, 02D, 056, 058). They prove the
+scenes, not the way to them: the story's counter is poked in scene 052 (recipe `lg_end_core_defeated`) on both sides, which then
+walk and play alone on one pad. Every frame: the picture, the location, who has control, every object's place, the roster and the
+story's flags. Full tier, 2-6 minutes each.
+
+### field-native-letters-over-people-equal-the-composed-frame (`python tools/native_fx_check.py people`)
+
+The frames between (a mod) over 057 as ending K walks to it: the credits' letters stand over people, and the native drawer's
+picture at t = 256, 1x is the composed frame's in 2000 frames of 2000 (disasm/notes/field_caption_plane.md sec. 10). Full tier, a minute.
+
 ### ending-story-plays-through-in-the-port (Belthasar, the oracle's own playthrough)
 
 The game's ending in the port itself: from saves/ending_re/ending_pre_ff2b.lakewram (Leene's Square, the talk to obj9
@@ -1408,6 +1422,26 @@ image), and compares WRAM from `$0700` on: it needs the ROM only. `fight-return-
 compares the header's cells: the decode (`C0/0316`) comes before obj0's slot 1 (`C0/0330`), which writes some of them. The window
 grades the call a fight's return makes (`C0/0316`): leg 137v's script leaves `$0BE0` = 17 before the Mother Brain's fight,
 and the return stores the header's 00 over it. disasm/notes/battle_forest_return.md.
+
+### field-script-instructions-with-no-dump (`tools/sweep_scripts.py`)
+
+The 23,075 distinct instructions of the 512 rooms' scripts, each run by `CtFieldRunnerOne` over seven WRAM states as object 1
+and as object 8, once with the dump and once with `ct_assets.dat` alone: the 128 KB, the IP and the carry agree, and no ROM page
+is asked for that no table covers. The count moves only when the states or the decoder change. docs/ROM.md, "What sees a table
+the container lacks", lists the ops it leaves out.
+
+### rooms-open-with-no-dump (`tools/rooms_no_rom.py`)
+
+Each of the 512 locations opened with CT_NO_ROM=1 and played for 60 frames, with no uncovered read in CT_ROMVIEW_MISSLOG or
+CT_LZ_MISSLOG. The overworld's eight maps (1F0-1F7) open only by the game's own way in, so those load from the Load screen, a
+public save standing on them; the port must say where it is. A room must be itself on its first frame, and at the end itself or a room its script names in the
+ROM (ops DC-E1): 000, 00B and 052 go straight on. About two minutes. It never re-pins: a location that fails names the ROM page the container lacks.
+
+### sequence-stages-open-with-no-dump (`tools/stages_no_rom.py`)
+
+Ops `FF 07 09 23 24 26 2A 2D 2F` run from the scene that holds them with CT_NO_ROM=1: the stage opens and no read is left
+uncovered. The states are the ones the stages' picture checks play from, or a leg's start; `$7F0136` bit 7 (the Race Log) picks
+`FF 09`, `$7F006E` picks the endings' `FF 2A` and `FF 2F`. It grades no picture: the picture checks do, with the dump.
 
 ### leg-window-op-d5-equips-with-no-dump-vs-cartridge (`tools/leg_window_cmp.py op-d5-frog-takes-the-masamune-no-dump op-d5-blackbird-takes-the-equipment-no-dump`)
 
@@ -1708,6 +1742,12 @@ Load screen for a save of era 0 until another era has been shown, "???" after it
 puts slot 2 of ctsave02-future.srm at 1DA (`--loc`, the checksum made again) and grades every pixel of 70 frames;
 `menu-save-screen-era-unknown-vs-oracle` loads ctsave16-lavos.srm's slot 0 and goes to the menu's Save screen. Re-pin only
 with the cartridge's evidence: the lines count differences, and 0 is the only right number.
+
+### New Game + (`menu-boot-loader-new-game-plus-vs-oracle`, `menu-boot-loader-dim-row-text-vs-oracle`, `new-game-plus-mark-path`, `shadow-route-new-game-plus`)
+
+The Load screen of a cart with a finished game, every pixel of 160 frames against the cartridge; the same screen of a cart
+without one, where Left and Right do nothing; the mark in the battery file from the end of the game to the next start; and
+FF/FAED, what the save hands on, byte for byte. disasm/notes/new_game_plus.md. 0 is the only right count of differences.
 
 ### The menus' pad: held arrows, START, L / R and a Custom control pad
 

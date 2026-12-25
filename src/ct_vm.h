@@ -343,6 +343,9 @@ int  CtSceneOffMainLoop(const CtScene* sc);
 // the vblank, then reboots through C0/0000. 1 = the host owes that reboot; Done marks it taken. The scene's main
 // loop is dead from the op on (CtSceneTick does nothing), and the reboot throws the scene away.
 int  CtSceneReboot(const CtScene* sc);
+// This tick's `$0153` flip (FD/C2C1) came after the line-211 IRQ's read of it (C0/ECDB): a song's `JSL C7/0004` came back
+// between line 211 and the vblank.
+int  CtSceneIrqBeforeFlip(void);
 int  CtSceneColdReset(const CtScene* sc);
 void CtSceneRebootDone(CtScene* sc);
 const char* CtNewGameName(int id);             // char-id 0-7's name in a new game (7 = the Epoch), ASCII

@@ -823,8 +823,10 @@ void fieldFadeFrame(FieldMain* fm) {
                                 g_loadSpcLead == 6 ? GATE_WARP_SPC_LEAD : LOAD_SPC_LEAD);
         else if (fm->coldResetCyc && fm->audio) CtAudioAdvance(fm->audio, RESET_LOAD_SPC_LEAD);   // a reset's load: the scan and C0/005D first
         g_loadSpcLead = 0;
-        if (!fieldLoad(&fm->assets, &fm->f, fm->pendDest, gm)) fm->running = 0;
-        else {
+        if (!fieldLoad(&fm->assets, &fm->f, fm->pendDest, gm)) {
+          static char what[64]; snprintf(what, sizeof what, "the location %03X could not be loaded", fm->pendDest & 0xFFF);
+          fieldStop(what);
+        } else {
           fm->noPcShot = -1;              // a reload re-arms the no-PC check below: the New Game
                                       //   reboot re-enters the same scene 0, and the window the
                                       //   user sees is that one, not the one under the shell
@@ -870,7 +872,8 @@ void fieldFadeFrame(FieldMain* fm) {
           // The lead starts where its fn0 last wrote $1800/$1880: C0/42B8's arrival, or a later `8B`/`8D` in the same fn0
           // (ct_vm_objload.c pcLeadInitArm, which leaves the arrival's write to the host). The plane and $1D34 above stay the
           // arrival tile's (C0/9DDE reads $0102/$0103).
-          if (fm->f.vm) { int L = CtScenePlayerObj(fm->f.vm);
+          // With no object of the party's lead ($0197 bit 7) nobody takes it: the arrival is C0/42B8's, the lead's own op.
+          if (fm->f.vm && !(CtSceneMem7E(fm->f.vm)[FV_PARTY_LEAD] & 0x80)) { int L = CtScenePlayerObj(fm->f.vm);
                       if (!CtSceneLeadScriptPlaced(fm->f.vm, L, &fm->px, &fm->py)) CtSceneSetActorPosF(fm->f.vm, L, fm->px, fm->py); }
           // ...and C0/2881 -> C0/B0E6, the entry's sweep: the objects in the window are latched ($0F00,X = 80, C0:B175)
           // before any script's first visit, so one that dies on its first visit gets C0/A910's falling edge and its box
@@ -1293,7 +1296,7 @@ void fieldMenuPhaseFrame(FieldMain* fm) {
     const int menuNmi = (fm->menuPhase == 2 && fm->menuShellF >= fm->menuShellS0) || fm->menuPhase == 4;
     // The init chain (C .. C+15) has the NMI off: no latch, and C2/807F-8083 leaves 1 in both repeat counters as it ends, so what
     // is held then repeats at the menu's first latch. (C2/940D's fill cleared $0D18 and $0D19.)
-    if (menuNmi) fieldPadMenuNmi(fm->padSerial);
+    if (menuNmi) fieldPadMenuNmi(fm->padSerial, fm->frameNo);
     else if (fm->menuPhase != 2) fieldPadNmi(fm->padSerial);
     else if (fm->menuShellF == fm->menuShellS0 - 1) {
       fm->s7[FR_PAD_REPEAT_RELOAD] = fm->s7[FR_PAD_REPEAT_COUNT] = 1;

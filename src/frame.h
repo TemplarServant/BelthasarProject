@@ -74,9 +74,46 @@ typedef struct CtFrameWorldObjs {
 } CtFrameWorldObjs;
 
 // The field's windows this frame, as the ROM's tables hand them out line by line: window 1 on the map's layers (the
-// iris C0/21E1 through HDMA channel 5) and window 1 as the colour math's window (C0/2409). Still the per-line rows,
-// not yet the plan's intent ("an iris at (x, y), radius r"): that cut is at the circle's builder, a later step.
+// iris C0/21E1 through HDMA channel 5) and window 1 as the colour math's window (C0/2409). The per-line
+// rows; what they are, where the ROM says it, is .circle or .quad.
+//
+// The circle window 1 is, as C3/0077 was asked for it: what the rows below were made from, beside them. The picture is
+// drawn from the rows; ctFrameCircleRows (field_window.c) makes the same rows from this alone. disasm/notes/field_iris_window.md
+// sec. 12.
+typedef struct CtFrameCircle {
+  int on;                       // window 1's lines are a circle's (0: none, or lines nobody asked C3/0077 for)
+  int cx, cy, r;                // $0350, $0352, $0354
+  int half;                     // the argument's low 7 bits are 1: below the centre every other line, half as tall
+  int bare;                     // the argument's bit 7: the lines outside the circle are not written, they stay as they were
+} CtFrameCircle;
+// The four-sided window (C3/0EFA), as it was asked for: the corners. ctFrameQuadRows makes the rows from them.
+// disasm/notes/field_quad_window.md, "The window as an intent".
+typedef struct CtFrameQuad {
+  int on;                       // window 1's lines are a quad's
+  int x[4], y[4];               // $0360-$0367, in the order the edges are walked
+  int foot;                     // $036A: the line the empty ones below start on. The corners give it, except when all four are on one
+                                // line: then it is the quad's before
+} CtFrameQuad;
+// How window 1's channel (HDMA 5) hands its buffer out, a circle's or a quad's.
+typedef struct CtFrameWin1Table {
+  int lines;                    // how many lines the table hands out; past them the last one stays (212; with a box above 219, below 211, or 212 fully open)
+  int boxTop, boxLines;         // the lines the text box's window takes instead of the shape's (0: no box)
+  int boxL, boxR;               // ...and that window
+} CtFrameWin1Table;
+// The curtain (the window wipe C3/01E4), as what it is: which way it goes, how far, and its ragged edge's seeds. wipe.h
+// CtWipeEdges makes the moving edge's lines from them. disasm/notes/field_window_wipe.md, "The curtain as an intent".
+typedef struct CtFrameCurtain {
+  int on;                       // the lines are a wipe's (0: none, or tables whose wipe nobody saw begin)
+  int mode, step;               // $0350: 1 the edge goes right, 2 left; the step shown, 1..31 ($0351)
+  uint8_t seed[32];             // each step's, 1..step
+  int right;                    // the edge that moves is the window's right one (else its left)
+  int still;                    // ...and where the other one stands
+  int lines;                    // how many lines the table hands out; past them the last one stays
+} CtFrameCurtain;
 typedef struct CtFrameWindows {
+  CtFrameCircle circle;         // window 1 this frame, map's or colour math's
+  CtFrameQuad quad;             // ...or this
+  CtFrameWin1Table win1;        // ...and how its lines are handed out
   int16_t bgL[256], bgR[256];   // window 1's edges per line
   int bgOn;                     // it masks map layers on the main screen
   int bgMask;                   // which: TMW's bits 0 (BG1) and 1 (BG2)
@@ -98,8 +135,10 @@ typedef struct CtFrameWindows {
   int colFixMap;                // the map's pixels take the fixed colour where no sub layer covers them
   int colObjOnSub;              // a sprite pixel is its own sub pixel
   int colObjMain;               // the main screen holds OBJ (TM bit 4)
+  int colObjSub;                // the sub screen holds OBJ (TS bit 4)
   uint8_t objOffRow[224];       // per line: the sprites are on neither screen (TM / TS / CGADSUB as HDMA hands them out)
   int objOff;                   // ...on some line
+  CtFrameCurtain curtain;       // the screen wipe as what it is, the field's (window 2) or the overworld's (window 1); its lines:
   uint8_t wipeOn[224];          // per line: the screen wipe (C3/01E4) is drawn on it
   int16_t wipeL[224], wipeR[224];   // ...its open span
   uint8_t wipeBd[3];            // ...and the colour outside it (RGB)
@@ -582,6 +621,8 @@ typedef struct CtFrameSaveMember { int on, charId; char name[16]; int lv, hp, mp
 typedef struct CtFrameSaveSummary {   // the bottom windows: one save's era, play time, gold, number and party
   int on;                       // 0: both windows are blank
   char era[32];
+  int ask;                      // New Game + chooses its save: 1 = "Start using which data?" stands in the place of the
+                                //   era, the time, the gold and the number; 2 = nothing does (the question just left)
   int hh, mm, gold, saveNo;
   CtFrameSaveMember member[3];
 } CtFrameSaveSummary;
@@ -593,6 +634,7 @@ typedef struct CtFrameSaveMenu {
   int prompt;                   // the Save screen's "Erase old save?" is up:
   int promptColour;             // its window's colour (0-7)
   CtFrameHand promptHand;       // the hand on its Yes or No
+  int plus;                     // the Load screen of a cart with a finished game: "New Game" and "New Game +" side by side
 } CtFrameSaveMenu;
 
 // The shop (screen $0C, C2/D52B) as what it shows. Filled once a frame by CtMenuShopFill (menu_shop.c) from the shop's

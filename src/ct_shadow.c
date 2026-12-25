@@ -258,6 +258,17 @@ static int loadRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long 
   return CtMenuSaveLoad(s_snes->cart->ram, (long)s_snes->cart->ramSize, slot, w) ? CT_SH_RETURNS : CT_SH_UNPORTED;
 }
 
+// FF/FAED, New Game + (menu_save.c CtMenuSaveLoadPlus), entered by JSL from C2/E6D8: the slot in $79 as above. $7700, the
+// item flags it reads, is the shell's own page there; the C computes it from the item's record.
+static int plusRun(const CtShadowEntry* e, uint8_t* w, const uint8_t* rom, long romLen, const CtShadowRegs* in,
+                   CtShadowRegs* out) {
+  (void)e; (void)out;
+  if (!s_snes || !s_snes->cart->ram || romLen < 0x0C0280L) return CT_SH_UNPORTED;
+  int slot = w[(in->dp + 0x79) & 0xFFFF] & 3;
+  return CtMenuSaveLoadPlus(s_snes->cart->ram, (long)s_snes->cart->ramSize, slot, w, rom, romLen, rom + 0x0C0000L, 0x280)
+         ? CT_SH_RETURNS : CT_SH_UNPORTED;
+}
+
 // C1/2D9F, the idle walk's dispatch (battle.c battleIdleWalk via CtBattleIdleWalkProbe): `STZ $9912 / LDA $A4 / BEQ
 // (PCs) / JMP C1/3234 (enemy groups)`, from C1/10A9 every other frame; a publish runs the gather C1/1C4A into the
 // sprite mirror. Not ported: the PC group (still the host's).
@@ -318,6 +329,7 @@ static const CtShadowEntry k_fixed[] = {
   { 0xC12D9F, "battle idle walk (C1/2D9F)", 0x20, 0x20, 0, 0, battleGuard, idleWalkRun, 0, NULL },
   { 0xC13714, "battle mode machine (C1/3714)", 0x20, 0x20, 0, 0, battleGuard, modeMachineRun, 0, NULL },
   { 0xFFFAA3, "save load (CtMenuSaveLoad)", 0x00, 0x00, 1, 0, loadGuard, loadRun, 0, NULL },
+  { 0xFFFAED, "new game + (CtMenuSaveLoadPlus)", 0x00, 0x00, 1, 0, loadGuard, plusRun, 0, NULL },
   { 0xC257DF, "text set-up (CtVwfBegin)", 0x10, 0x00, 1, 0, vwfGuard, vwfRun, CT_SH_A16, NULL },
   { 0xC25823, "text run (CtVwfRun)", 0x10, 0x00, 1, 1, vwfGuard, vwfRun, CT_SH_A16, NULL },
 };

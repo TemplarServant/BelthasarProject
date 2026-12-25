@@ -128,7 +128,7 @@ own end (below); the game is **not yet verified playable from start to finish** 
 |---|---|---|
 | Field | Works | Event-script VM and scheduler, collision, movers, sprite priority and draw list, camera, textbox, doors and location changes, chests, naming screen, minigames met so far (the fair and its tent of horrors, the motorcycle race), iris and window wipes, the staff roll's caption plane. The field VM has a case for every opcode the game's scripts use, except one that has no effect. 216 opcodes are compared byte for byte with the ROM's own handlers. Two location changes that reset the stack cannot be compared that way; the engine runs them as the reboot they are. |
 | Battle | Works | ATB, the menu pass, physical attacks, techs (single, dual, triple), items, status effects, enemy AI from the ROM's condition tables, counters, death dissolve, rewards, level-up, running away. All 255 enemies were run on both sides against an idle party, for 1500 frames each: in 254 of the fights every action, all damage and every position are the cartridge's. In the other one the way back to the field after the party's defeat takes two frames more, a sound timing of the console that is [not reproduced by choice](disasm/notes/battle_exit_fade_poll.md) (2026-12-24; 45 of the enemies do not act in that time). |
-| Menus | Works | All six X-menu screens (Item, Equip, Tech, Config, Save, Form), the party exchange, shops, the load screen. Saving writes the 8 KB battery image to `ct_sram.srm`. Not in yet: New Game +. |
+| Menus | Works | All six X-menu screens (Item, Equip, Tech, Config, Save, Form), the party exchange, shops, the Load screen with New Game + and the erasing of a save. Saving writes the 8 KB battery image to `ct_sram.srm`. |
 | Overworld | Works | Camera and tilemap streaming, the Epoch and its time gauge, the Dactyls, the world map, the ferry, birds and boats, party followers, zoned music. |
 | Sound | Works | The bank `$C7` driver upload, the song loader, the command channel, and the sound processor's program itself as C (`src/sound/`), sample-exact against the vendored SPC700/DSP it replaced. |
 | Title and attract | Works | The title sequence is the overlay's own machine; the attract demo is audited against the cartridge frame by frame. |
@@ -136,8 +136,7 @@ own end (below); the game is **not yet verified playable from start to finish** 
 
 ### Not done
 
-- **New Game + is missing.** The game marks the battery save when Lavos falls, but the Load screen does not offer
-  "New Game +" yet. Other pieces the port skips are listed in [disasm/notes/silent_gaps.md](disasm/notes/silent_gaps.md).
+- **Pieces the port skips** are listed in [disasm/notes/silent_gaps.md](disasm/notes/silent_gaps.md).
 - **The vendored core stays as the reference.** `Belthasar` runs no emulated hardware: the sound driver, the `$C3`
   sequence stages, the gate warp, the window wipe, the overworld window and the HDMA table builder are native C. The
   vendored LakeSnes core remains the oracle, the sound's reference (`CT_AUDIO_SPC=ref`) and the in-game lockstep
