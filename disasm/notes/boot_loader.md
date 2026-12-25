@@ -344,9 +344,8 @@ Handler `C2/E60B` is a sub-state table `{E613, E61B, E6AE, E705}`.
     and the battery alone. The load ends up to two frames later on the port.
   * L + R + Select + Start: heard in room 1FF, which goes back to the title. Not heard on the plain screen, nor with the screen off.
     MEASURED, the port the same (`coldResetHold`).
-  * the port (`fieldLoaderPick`) does the same, whatever the slot holds. Known apart, on such a slot alone: Ayla's Attack at a level
-    past 99. C2/924C doubles the level in 8 bits, so the word of `CC/2D69` is level & 7F (64-7F lie past its 100 words); the port
-    takes level % 100.
+  * the port (`fieldLoaderPick`) does the same, whatever the slot holds. Ayla's Attack past level 99 too: C2/924C
+    doubles the level in 8 bits, so the word of `CC/2D69` is level & 7F (menu2_equip_change.md).
   * on "Erase old save?" the two together answer the row moved to, on both sides.
 * **default row** `C2/E7CF`: `$79 = $30:7FE0` (the last slot saved); if `$0D49|$0D4A|$0D4B == 0`,
   `$79 = 3` = New Game. Then `$54 = $79`.

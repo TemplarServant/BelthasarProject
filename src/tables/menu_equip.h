@@ -16,6 +16,6 @@ CT_TBL_EXTERN CT_TBL_CONST uint8_t ctEqStatOff[7];
 CT_TBL_EXTERN CT_TBL_CONST uint8_t ctEqStatCap[7];
 CT_TBL_EXTERN CT_TBL_CONST uint8_t ctEqRange[8];
 CT_TBL_EXTERN CT_TBL_CONST uint8_t ctEqSheetOff[4];
-CT_TBL_EXTERN CT_TBL_CONST uint16_t ctEqAyla[100];
+CT_TBL_EXTERN CT_TBL_CONST uint16_t ctEqAyla[128];
 #endif
 #endif
