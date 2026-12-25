@@ -187,6 +187,15 @@ const uint8_t* fieldSaveRepairPlus(int slot) {
   saveRepairSay(CT_REPAIR_SHEETS, text);
   return cart;
 }
+static void notSaved(void) {
+  char text[] = "NOT SAVED: the save file could not be written.\nMake sure the disk has room, that the file and its folder can be\n"
+                "written and that no other program has it open, then save again.";
+  char unread[] = "NOT SAVED: the save file could not be read when the game started.\nClose the game and look at the file.";
+  char* t = g_sramUnread ? unread : text;
+  hostNotice(t);
+  for (char* p = t; *p; p++) if (*p == '\n') *p = ' ';
+  printf("save-file: %s\n", t);
+}
 void fieldSramStore(void) {                // a save, and the VM's store above
   if (g_sramKeepOriginal && !g_sramUnread) {
     char copy[1200];
@@ -194,15 +203,12 @@ void fieldSramStore(void) {                // a save, and the VM's store above
     // No copy: the player's progress is worth more than the damaged file, but that one goes only once the new one is whole.
     const int saved = kept || CtSaveRepairSwapIn(fieldSramPath(), g_sram, sizeof g_sram);
     printf("save-repair: %s\n", kept ? "the file as it was is kept beside it" : saved ? "saved, with no copy of the file as it was" : "NOT SAVED");
-    if (!saved) { hostNotice("NOT SAVED: the save file could not be written.\nFree some disk space and save again."); return; }
+    if (!saved) { notSaved(); return; }
     g_sramKeepOriginal = 0;
     if (!kept) { hostNotice("Saved. The old save file could not be copied."); return; }
   }
   if (!g_sramUnread && CtSaveRepairSwapIn(fieldSramPath(), g_sram, sizeof g_sram)) return;
-  printf("save-file: NOT SAVED, the file is as it was\n");
-  hostNotice(g_sramUnread ? "NOT SAVED: the save file could not be read when the game started.\nClose the game and look at the file."
-                          : "NOT SAVED: the save file could not be written.\nMake sure the disk has room, the file is not read-only and no other\n"
-                            "program has it open, then save again.");
+  notSaved();
 }
 
 // (CT_WRAMLIFE=1 / --wramlife, the $7E lifetime probe: field_load.c)

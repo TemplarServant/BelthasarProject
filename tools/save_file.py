@@ -75,6 +75,26 @@ def locked(srm, was):
         os.chmod(srm, stat.S_IREAD | stat.S_IWRITE)
 
 
+def shut(srm, was):
+    """The folder takes no new file, though the one there can be written."""
+    d = os.path.dirname(srm)
+    if os.name == 'nt':
+        icacls = lambda *a: subprocess.run(['icacls', d, *a], check=True, capture_output=True)
+        icacls('/deny', '*S-1-1-0:(WD)')                         # (everyone: no new files)
+    elif os.geteuid() == 0:                                      # (root may write in any folder: the new one's name is taken)
+        os.makedirs(srm + '.new/kept')
+    else:
+        os.chmod(d, 0o555)
+    try:
+        said = play(srm, SAVED)
+        return len(said) == 1 and 'NOT SAVED' in said[0] and 'its folder' in said[0] and sr.read(srm) == was
+    finally:
+        if os.name == 'nt':
+            icacls('/remove:d', '*S-1-1-0')
+        else:
+            os.chmod(d, 0o755)
+
+
 def unread(srm, was):
     said = play(srm, SAVED, 'read')
     return len(said) == 2 and 'could not be read' in said[0] and 'NOT SAVED' in said[1] and sr.read(srm) == was
@@ -111,6 +131,7 @@ CASES = [('a save', a_save, 'the new file whole, nothing beside it'),
          ('ended before the new file takes its place', ended('whole'), 'the old file whole; the next start plays from it and saves'),
          ('a full disk', full, 'the old file whole, and it is said'),
          ('a file that cannot be replaced', locked, 'the old file whole, and it is said'),
+         ('a folder that takes no new file', shut, 'the old file whole, and it is said, the folder with it'),
          ('a file that cannot be read', unread, 'it is said, and nothing is saved over it'),
          ('a new file alone, whole', alone, 'put in place'),
          ('a new file alone, cut short', alone_cut, 'left'),
