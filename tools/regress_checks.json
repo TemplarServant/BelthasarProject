@@ -78233,68 +78233,6 @@
           "why": "a streamed column stays on the map's last row past the bottom edge"
         }
       ]
-    }
-  ],
-  "excluded": [
-    {
-      "name": "checksort",
-      "cmd": "build/ct.exe --checksort",
-      "reason": "No pass/fail success signature exists: it is a statefulness EXPERIMENT (rebuild the $0E00/$0E81 Y-bucket sprite list from scratch each frame) and by design prints large known mismatches - observed 2026-07-01: 'checksort: 3960 inserts over 180 frames -> head mismatches=1392 next mismatches=3780 (180 frames differ)'. It documents that the oracle list is stateful; it does not validate ported code."
-    },
-    {
-      "name": "movetest",
-      "cmd": "build/ct.exe --movetest",
-      "reason": "Interactive diagnostic with no verdict line ('can the player move?' probe): observed 101s runtime printing per-phase probe rows ('k=19: Right16 dX=0 dY=0 ...') and a $7F4Bxx change census. Superseded by checkctrl / playermove / playerframe, which validate the same layer with countable signatures."
-    },
-    {
-      "name": "attract-race-abort-xlat-core-fallback",
-      "cmd": "build/Belthasar.exe --assets ct_assets.dat --scene 433 --selftest --frames 7180",
-      "reason": "2026-10-18: Belthasar.exe runs the attract's FF 60 / FF 63 on the native stages (seq_race.c / seq_entry3.c, the $0384 bit-6 arm) and links no translated $C3 program (src/xlat/seq_c3.c is ct.exe's, for --xlatcmp), so the field has no translated stage whose core fallback to grade. The native abort is graded by attract-race-abort-to-title and attract-race-abort-native-vs-oracle."
-    },
-    {
-      "name": "npc-move-integration",
-      "cmd": "build/ct.exe --checkmove",
-      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it predicts the oracle's next $1800/$1880 from its own position and velocity with a formula written in the harness (runCheckMove) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
-    },
-    {
-      "name": "oam-stage1-assembly",
-      "cmd": "build/ct.exe --checkstage1",
-      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it recomputes the assembled OAM bytes from the oracle's own $0A00/$0A80 with a formula written in the harness (runCheckStage1) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
-    },
-    {
-      "name": "velocity-trig-circle",
-      "cmd": "build/ct.exe --checkvel",
-      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it tests that the oracle's own velocity lies on a circle the harness computes (runCheckVel) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
-    },
-    {
-      "name": "tile-prio-recompute",
-      "cmd": "build/ct.exe --checkprio",
-      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it recomputes $0C00/$0C01 from the oracle's own RAM with a formula written in the harness (runCheckPrio) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
-    },
-    {
-      "name": "field-camera-truce-inn",
-      "cmd": "build/ct.exe --checkfieldcam saves/ow_w0.state",
-      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it grades the oracle's own camera words against a clamp formula written in the harness (runCheckFieldCam) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
-    },
-    {
-      "name": "oracle-button-grammar",
-      "cmd": "build/ct.exe --monitor 7E00F2:2 --from saves/truce_market.state --btnscript 100:5,80:5,40:5 --diff",
-      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it reads the vendored oracle's own pad bytes under --btnscript (--monitor) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
-    },
-    {
-      "name": "wram-loadcensus-clearlist",
-      "cmd": "build/ct.exe --loadcensus saves/truce_market.state --censustele 2 8 8 1 --censuspost 60 --censusspans 0",
-      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it measures the oracle's own writes and DMA over a location load (--loadcensus) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
-    },
-    {
-      "name": "wram-loadcensus-natural-door",
-      "cmd": "build/ct.exe --loadcensus saves/truce_market.state --btnscript 0:10,20:60,0:200 --censuspre 40 --censuspost 60 --censusspans 0",
-      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it measures the oracle's own writes and DMA over a door walk (--loadcensus) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
-    },
-    {
-      "name": "field-battle-cyclone-fx-not-replayed",
-      "cmd": "build/Belthasar.exe --assets ct_assets.dat --battletest saves/battle_re/gato_cyclone.raw.wram",
-      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): the mechanism it guarded is gone -- it pinned the fix for a tech's effect replayed from a stale actTechId at GATO's song, and that id is read only on the PC paths now, with no reader that replays it; even breaking the CC/F06B wipe its picture shows left its output identical, so no mutation could prove it graded anything."
     },
     {
       "name": "ow-figures-make-the-oam-in-the-demo",
@@ -78541,6 +78479,68 @@
           "why": "every figure of the build is latched with the OAM the NMI took"
         }
       ]
+    }
+  ],
+  "excluded": [
+    {
+      "name": "checksort",
+      "cmd": "build/ct.exe --checksort",
+      "reason": "No pass/fail success signature exists: it is a statefulness EXPERIMENT (rebuild the $0E00/$0E81 Y-bucket sprite list from scratch each frame) and by design prints large known mismatches - observed 2026-07-01: 'checksort: 3960 inserts over 180 frames -> head mismatches=1392 next mismatches=3780 (180 frames differ)'. It documents that the oracle list is stateful; it does not validate ported code."
+    },
+    {
+      "name": "movetest",
+      "cmd": "build/ct.exe --movetest",
+      "reason": "Interactive diagnostic with no verdict line ('can the player move?' probe): observed 101s runtime printing per-phase probe rows ('k=19: Right16 dX=0 dY=0 ...') and a $7F4Bxx change census. Superseded by checkctrl / playermove / playerframe, which validate the same layer with countable signatures."
+    },
+    {
+      "name": "attract-race-abort-xlat-core-fallback",
+      "cmd": "build/Belthasar.exe --assets ct_assets.dat --scene 433 --selftest --frames 7180",
+      "reason": "2026-10-18: Belthasar.exe runs the attract's FF 60 / FF 63 on the native stages (seq_race.c / seq_entry3.c, the $0384 bit-6 arm) and links no translated $C3 program (src/xlat/seq_c3.c is ct.exe's, for --xlatcmp), so the field has no translated stage whose core fallback to grade. The native abort is graded by attract-race-abort-to-title and attract-race-abort-native-vs-oracle."
+    },
+    {
+      "name": "npc-move-integration",
+      "cmd": "build/ct.exe --checkmove",
+      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it predicts the oracle's next $1800/$1880 from its own position and velocity with a formula written in the harness (runCheckMove) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
+    },
+    {
+      "name": "oam-stage1-assembly",
+      "cmd": "build/ct.exe --checkstage1",
+      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it recomputes the assembled OAM bytes from the oracle's own $0A00/$0A80 with a formula written in the harness (runCheckStage1) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
+    },
+    {
+      "name": "velocity-trig-circle",
+      "cmd": "build/ct.exe --checkvel",
+      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it tests that the oracle's own velocity lies on a circle the harness computes (runCheckVel) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
+    },
+    {
+      "name": "tile-prio-recompute",
+      "cmd": "build/ct.exe --checkprio",
+      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it recomputes $0C00/$0C01 from the oracle's own RAM with a formula written in the harness (runCheckPrio) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
+    },
+    {
+      "name": "field-camera-truce-inn",
+      "cmd": "build/ct.exe --checkfieldcam saves/ow_w0.state",
+      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it grades the oracle's own camera words against a clamp formula written in the harness (runCheckFieldCam) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
+    },
+    {
+      "name": "oracle-button-grammar",
+      "cmd": "build/ct.exe --monitor 7E00F2:2 --from saves/truce_market.state --btnscript 100:5,80:5,40:5 --diff",
+      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it reads the vendored oracle's own pad bytes under --btnscript (--monitor) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
+    },
+    {
+      "name": "wram-loadcensus-clearlist",
+      "cmd": "build/ct.exe --loadcensus saves/truce_market.state --censustele 2 8 8 1 --censuspost 60 --censusspans 0",
+      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it measures the oracle's own writes and DMA over a location load (--loadcensus) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
+    },
+    {
+      "name": "wram-loadcensus-natural-door",
+      "cmd": "build/ct.exe --loadcensus saves/truce_market.state --btnscript 0:10,20:60,0:200 --censuspre 40 --censuspost 60 --censusspans 0",
+      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): it measures the oracle's own writes and DMA over a door walk (--loadcensus) -- no code of the port runs, so a port that differs from the formula passes it; it tested a derivation, not the port."
+    },
+    {
+      "name": "field-battle-cyclone-fx-not-replayed",
+      "cmd": "build/Belthasar.exe --assets ct_assets.dat --battletest saves/battle_re/gato_cyclone.raw.wram",
+      "reason": "REMOVED 2026-10-24 (the owner, docs/MUTATION_AUDIT.md): the mechanism it guarded is gone -- it pinned the fix for a tech's effect replayed from a stale actTechId at GATO's song, and that id is read only on the PC paths now, with no reader that replays it; even breaking the CC/F06B wipe its picture shows left its output identical, so no mutation could prove it graded anything."
     }
   ]
 }
