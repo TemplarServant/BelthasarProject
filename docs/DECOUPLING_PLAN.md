@@ -45,11 +45,18 @@
 > (`FR_IRIS_RADIUS`). The `ct_vm*.c` files read a named byte with `ram8` / `ram16` and write it with
 > `setRam8` / `setRam16`; `WRAM_AT(name)` is its 24-bit address, where one is kept or added to. The six left are the
 > `D = $0300` base the circle's and the quad's routines share.
+> `src/ct_vm_frame.c` the same day (94 -> 1): three new names (`FR_TEXT_PAUSE_COUNT`, `FR_BG2_WAVE_ON`,
+> `FR_CIRCLE_WARP_FRAMES`); `$0133` keeps its number, a byte C0/1FF0 clears and no reader found.
+> `src/ct_vm_objload.c` (38 -> 1): two new names, the links of an OBJ palette slot's sharers (`FV_OBJ_PAL_PREV`,
+> `FV_OBJ_PAL_NEXT`); `$01D9` keeps its number, a direct-page scratch.
+> `src/ct_vm_wram.c` (28 -> 4): two new names (`FR_MENU_REFUSED`, `B7_OPENED_DOORS`). The four left are the port's own
+> seeds at `$1BA7` / `$1BA8` / `$1BAA`, and `$012F`, which the load clears and whose meaning is not derived; `$0178`,
+> cleared next to it, is `FV_JOINER_ANIMATES_FIRST`, the name `src/move.c`'s step derived.
 > **The count tells the truth (2026-12-25).** Until here `tools/layer_check.py` saw a raw offset only as
 > `[0x1D2A + ..]` or as `r8(m, 0x7E....)` with a bare name for the first argument. `r8(sc->mem, 0x7E1800)`,
 > `rd16(s, 0xAAFC)`, `[(0x5E4B + b) & 0xFFFF]` and `memcpy(v, s + 0xB400, n)` went uncounted, and an array's declared size
 > counted. It now reads four forms (index, bank, accessor, pointer; its text says each one and what stays out), so on
-> the same sources the number goes from 1,510 to 4,383, and the earlier totals above are of the old count. With the new
+> the same sources the number goes from 1,035 to 3,806, and the earlier totals above are of the old count. With the new
 > one the first baseline (2026-12-15) would have been 15,957. Both leave out `field_tests.c`, a test like the harness's.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and

@@ -78,7 +78,7 @@ bytes from `$C2:FCA6` → `$7E:2990` (`84 A0 01 80 08 40 08 02 04 10 20 40`) and
 measured on the earliest new-game state (bit 6 clear until the Battle-Mode screen sets it).
 
 **C2/956E, the full wipe** — the light wipe, then `$7E:2400-25FF = 0`, `$CC:0000 + 0x280` →
-`$7E:2600` (the char-sheet template), gold `$2C53/54 = 0`, `$2980-2988 = 0x80` and `$29AF = 0x80`,
+`$7E:2600` (the char-sheet template), gold `$2C53-2C55 = 0` (two 16-bit STZ, one byte shared), `$2980-2988 = 0x80` and `$29AF = 0x80`,
 `$7E:2C7C-2C99 = 0`.
 
 ---
