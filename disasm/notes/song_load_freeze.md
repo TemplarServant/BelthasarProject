@@ -441,13 +441,14 @@ fight: measure there with `--peek`.
 
 **Route leg 22, a field song (`10 16`)**: on the cartridge the last store falls on line 216 of f10473, `$0153` turns 01 after it
 in the same frame, and `$051D` is not stepped there (it is in f10475 and f10477, whose IRQ reads 01): the order is deduced from
-the writes here too. The port comes back on
-line 219 on the tape and on 220 on its own clock, and its 151 pictures around the place are the cartridge's at a constant -2.
+the writes here too. The port comes back on line 219 on the tape and on 220 on its own clock, and its 151 pictures around the
+place are the cartridge's at a constant -2.
 
 **The other legs where the rule fires.** Of the route's 215 legs on the cartridge's clock, it fires in 15. The last 151 pictures of
 each were laid against the cartridge's, before the rule and with it, at the best constant offset. With it, 14 legs are identical
 (22, 60, 61, 67, 82, 94, 95, 105, 125, 159, 137h, 137k, 137w, 137ag); before it 137k had 38 pictures that differed, 94 had 65 and
-159 had 75. Leg 62 has 25 that differ both ways, at -1: not the rule's, open.
+159 had 75. Leg 62 has 25 that differ both ways at one offset, and no wrong picture: each of the cartridge's 151 is one of the
+port's, at -1 up to a room change and at -2 after it. The offset moves in the ~50 black frames of that load: load clock.
 That covers each leg's end: a firing in the middle of a leg shows there only if its effect lasts that long.
 
 ## Source notes (moved out of the source, 2026-12-10)
