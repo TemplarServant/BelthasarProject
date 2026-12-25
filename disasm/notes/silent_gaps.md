@@ -41,7 +41,6 @@ The control: the reader of the overworld was not told of world 6. It found C2/7C
 |---|---|---|
 | `obNative` 26A8, 27DE, 6400, 65B2, 68F4; `CtWorldObjOp4E` C6:E7FA, E90F, E9F5 | world 0's turning map (script 159E), whole | the Day of Lavos after a lost last fight, the first time and every other one after it (loc 1DC sets `$7F01F4` bit 0) -- **closed** (lavos_defeat_map.md) |
 | `CtWorldObjOp4E` C6:E318, E340, E368, E391; op 48; op 34 -> C2/7BD8 | the falling Omen's window circles, its glow, the tiles op 33 uploads | world 6 -- **closed** (the same check) |
-| `battleFleeProgOp` AD, AE, DD | the triangle between three enemies | program 13, the enemies' tech 1A: the Guardian (0DB), Lavos (1D3) |
 | `ct_vm.c` `ctTileCopyQueue`, 16 places | the host's copy of the 17th map rectangle; the ROM's own map in `$7F` is right | locs 047 and 100; no loss found, it is read again after the load |
 | `ct_vm.c` `colorGated` | which sprites a window clips is a stand-in, not the PPU's enable | 25 scripts; no difference measured |
 
@@ -63,6 +62,8 @@ The control: the reader of the overworld was not told of world 6. It found C2/7C
   and 5D on five, staged fights: the matrix, `$AB4F` and the pictures are the cartridge's.
 - **Undecided**: the seven refusals of a window or sub-screen setting in `host_text.c` and
   `field_window.c` draw nothing when met and touch no state; no scan says whether a scene meets one.
+- **Closed 2026-12-24, repaired**: effect ops AD, AE and DD, the triangle between three enemies (program 13, the enemies' tech
+  1A). battle_fx_program_census.md, "the triangle between three enemies".
 
 What was not read: every store of every handler that HAS a case (ops 3F and 40 of the overworld were found to leave two
 operands out, and nothing uses them); the menus' Equip and Form screens line by line; the NMI's jobs one by one; the scripts
