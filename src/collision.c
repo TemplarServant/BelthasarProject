@@ -49,7 +49,7 @@ int CtCollisionShapeSolid(int shapeFull, int subX, int subY) {
 }
 
 void CtCollisionShapeDecode(uint8_t* ram) {
-  ram[FR_PROBE_CELL_WALK_SHAPE] = 0; ram[FR_PROBE_SLOPE_INDEX] = 0; ram[FR_PROBE_CELL_PLANE] = 0; ram[FR_PROBE_CELL_ANY_PLANE] = 0; ram[FR_PROBE_CELL_PRIO] = 0; // 9AD3-9ADB clear outputs
+  ram[FR_PROBE_CELL_WALK_SHAPE] = 0; ram[FR_PROBE_SLOPE_INDEX] = 0; ram[FR_PROBE_CELL_PLANE] = 0; ram[FR_PROBE_CELL_KEEPS_PLANE] = 0; ram[FR_PROBE_CELL_PRIO] = 0; // 9AD3-9ADB clear outputs
   ram[FR_PROBE_SLOPE_Y] = (uint8_t)(ram[FR_PROBE_Y] >> 2);           // 9ADD: $56 = $68 >> 2 (Y proxy)
   uint8_t byte1 = ram[FR_PROBE_CELL_PROP1], byte2 = ram[FR_PROBE_CELL_PROP2];
   int shape = (ram[FR_PROBE_CELL_PROP0] & 0xFC) >> 2;                // 9AE3
@@ -59,8 +59,8 @@ void CtCollisionShapeDecode(uint8_t* ram) {
     if (ram[FR_LEAD_VEL_REQ_Y] != 0) ram[FR_LEAD_VEL_REQ_Y] = ((int8_t)ram[FR_LEAD_VEL_REQ_Y] < 0) ? 0xF0 : 0x10;
   }
   int walk = !CtCollisionShapeSolid((ram[FR_PROBE_CELL_PROP0] & 0xFC) >> 2, ram[FR_PROBE_X], ram[FR_PROBE_Y]);
-  if (walk) { ram[FR_PROBE_CELL_PLANE] = (uint8_t)(byte2 & 0x03); ram[FR_PROBE_CELL_ANY_PLANE] = (uint8_t)(byte2 & 0x04); } // 9B41 walk tail
-  else { ram[FR_PROBE_CELL_PLANE] = (uint8_t)((byte2 & 0x18) >> 3); ram[FR_PROBE_CELL_ANY_PLANE] = (uint8_t)(byte2 & 0x20); } // 9B62 solid tail
+  if (walk) { ram[FR_PROBE_CELL_PLANE] = (uint8_t)(byte2 & 0x03); ram[FR_PROBE_CELL_KEEPS_PLANE] = (uint8_t)(byte2 & 0x04); } // 9B41 walk tail
+  else { ram[FR_PROBE_CELL_PLANE] = (uint8_t)((byte2 & 0x18) >> 3); ram[FR_PROBE_CELL_KEEPS_PLANE] = (uint8_t)(byte2 & 0x20); } // 9B62 solid tail
   ram[FR_PROBE_CELL_PRIO] = (uint8_t)(((byte1 >> 2) & 0x10) | 0x20); // both tails: prio from byte1
   ram[FR_PROBE_CELL_PRIO + 1] = (uint8_t)(((byte2 >> 2) & 0x10) | 0x20); //            + prio from byte2
 }
@@ -392,7 +392,7 @@ void CtPlayerCollide(uint8_t* ram) {                      // C0/8A6D
 // C0/9C37 z-plane gate. carry SET = SOLID -> here 1 = solid (blocked), 0 = walkable.
 int CtCollisionZGate(const uint8_t* ram) {
   uint8_t plane = ram[FR_LEAD_PLANE];
-  if (ram[FR_PROBE_CELL_ANY_PLANE] != 0) return (plane == 3) ? 1 : 0; // 9C53: IGNORE_Z -> solid iff player plane 3
+  if (ram[FR_PROBE_CELL_KEEPS_PLANE] != 0) return (plane == 3) ? 1 : 0; // 9C53: IGNORE_Z -> solid iff player plane 3
   uint8_t z = ram[FR_PROBE_CELL_PLANE];                             // 9C3B
   if (z == 0) return 1;                                             // transition-solid
   if (z == 3) return 0;                                             // transition-walkable
@@ -483,7 +483,7 @@ void CtCollisionCommit(uint8_t* ram) {
       ram[FR_TRANSFER_REQ] |= 0x10;                                            // 9D4A/9D4F ORA #10
     }
   }
-  if (ram[FR_PROBE_CELL_ANY_PLANE] == 0) {                          // 9D54 plane update (unless IGNORE_Z)
+  if (ram[FR_PROBE_CELL_KEEPS_PLANE] == 0) {                          // 9D54 plane update (unless IGNORE_Z)
     ram[FR_LEAD_PLANE] = ram[FR_PROBE_CELL_PLANE];
     uint8_t px = ram[FV_PARTY_LEAD];
     ram[FV_OBJ_PRIO + px] = ram[FR_PROBE_CELL_PRIO]; ram[FV_OBJ_PRIO + 1 + px] = ram[FR_PROBE_CELL_PRIO + 1];
