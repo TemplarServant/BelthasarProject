@@ -124,6 +124,7 @@ enum {
   BR_CUR_HP                   = 0x5E30,   // [0x80 * combatant] the current HP (word), the battle block $5E2D's +3 (C1/ED12 applies the damage)
   BR_MAX_HP                   = 0x5E32,   // [0x80 * combatant] the most HP (word), the battle block's +5 (C1/0366, C1/03E1, C1/B09D)
   BR_CUR_MP                   = 0x5E34,   // [0x80 * combatant] the current MP (word), the battle block's +7 (C1/041F, C1/066B; C1/ED27-ED65 spend and give it)
+  BR_COMBATANT_ATTACK_REC     = 0x5E48,   // [0x80 * combatant] the battle block's +1B, the record of the combatant's own plain attack: what an enemy's attack op with first operand 1 runs (C1/9A02-9A14 into ACTION_REC_INDEX)
   BR_COMBATANT_STATUS         = 0x5E4A,   // [0x80 * combatant] the battle block's +1D, the status bytes: the first's bit 7 the combatant is down (C1/B283-B2B4); the scan C1/2FE3 reads the ones after it by CC's table
   BR_ENEMY_BLOCK              = 0x5FAD,   // [0x80 * slot] an enemy slot's battle block (= COMBATANT_BLOCK + 3 * 0x80, FD:A811): +0 the enemy id (FD/B43C-B45D), +3 its HP
   BR_ARENA_GRID               = 0x7BFD,   // [(y & 0xF0) | (x >> 4)] the arena's 16x16 collision grid, a byte per 16 px tile: C0 the border, bit 6 solid ($2B23 bit 7 >> 1), bit 7 from $2A23 (CC/E45E-E4B8); the walk probe C1/6B78 stops on C0; CC/F110 copies it to $7CFD
@@ -595,6 +596,7 @@ enum {
   BR_ENEMY_HIT_BY             = 0xB19E,   // [4 * slot] the enemy's 'last hit by' record (= $B192 + 4 * (slot + 3), C1/D508): +0 high nibble flags / low nibble the attacker, +1 the action; AI conditions 11-14 (C1/942A-9514) and target op 04 (C1/A43D) read it
   BR_CHAR_SEAT                = 0xB1BE,   // [character id] the character's seat, FF not in the party (FD/B29A; C1/D601, C1/C762)
   BR_AI_COND_PAIR             = 0xB1CF,   // the AI section's two-condition state: 1 a second condition follows (C1/AFE9), 80 after the first's target handshake (C1/AF0D-AF18), 0 otherwise (C1/8C0C)
+  BR_AI_SECTION_PTR           = 0xB1D0,   // the script section the AI's walk stands on (word, bank $CC): the enemy's script at the start (C1/AFDE), the next section's head after it (C1/B07B, C1/87E4); its second condition is at +4 (C1/B00E, C1/8756)
   BR_AI_SCRIPT_PTR            = 0xB1D2,   // the AI interpreter's pointer into the script bank $CC (word): the conditions and ops read `$CC0000,X` from it and step it (C1/AC17-AC1E, C1/871E, C1/8C53 ..); the eval loads it from the slot's turn entry (C1/8CA5)
   BR_AI_TURN_ENTRY            = 0xB1D4,   // [2 * slot] the script entry the enemy's next turn executes (word, bank $CC): the eval's choice (C1/8C9A, C1/8CC3), stepped by the turn (C1/8E72); 0 at the boot (FD/A989)
   BR_AI_COMMITTED_ENTRY       = 0xB1E4,   // [2 * slot] the script entry the slot's last evaluation committed (word; C1/8CA2, C1/8CC6): a turn whose AI_TURN_ENTRY differs steps over it with no action (C1/8D6B); 0 at the boot (FD/A989)
@@ -615,6 +617,7 @@ enum {
   BR_AI_EVAL_SLOT             = 0xB252,   // the enemy slot the AI walk is on (C1/8C09)
   BR_AI_SECTION_WALK          = 0xB263,   // [slot] the section the AI walk is on: INC per section (C1/B082, C1/87E7), 0 at the block's end (C1/B08B); AI_SECTION takes it when it differs (C1/8C6D-8CBB)
   BR_AI_SECTION               = 0xB26B,   // [slot] the section the last evaluation chose, FF none (FD/B7DB)
+  BR_AI_SECTION_ENTRY         = 0xB273,   // the script entry a commit takes (word, bank $CC): the first past the section's conditions (C1/8C60), moved on by op 04's random pick (C1/98CE-993E); AI_TURN_ENTRY and AI_COMMITTED_ENTRY copy it (C1/8C97, C1/8CC0)
   BR_WEAPON_EFFECT_STRUCK     = 0xB29A,   // [combatant] the weapon's extra-effect selector (attacker +$46, not FF) by the target it struck (C1/E98C-E99F); eleven bytes zeroed at each effect's head (C1/D6E7, C1/D880, C1/D986); never read
   BR_ACTION_TARGET            = 0xB2AE,   // the action's chosen target, before the resolver C1/C1DD (C1/BB85 from the command record +3, C1/AC3F from TARGET_LIST; C1/C78D stages it as $9606)
   BR_RESULT_LINE_FLAGS        = 0xB2AF,   // which results lines FD/AD17 posts: bit 7 the XP (C1/F7DA / F7E5; FD/AD1A), bit 4 the TP (C1/F4A2; FD/AD32), bit 6 the gold (C1/83EA; FD/AD4F), bit 5 the drops (FD/AC43, C1/8411; FD/AD67); 0 at the boot (FD/B75E)

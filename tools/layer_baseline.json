@@ -241,7 +241,6 @@
   "audio.c": 140,
   "battle.c": 129,
   "battle.h": 44,
-  "battle_ai.c": 156,
   "battle_ai.h": 1,
   "battle_command.c": 21,
   "battle_draw.c": 27,
