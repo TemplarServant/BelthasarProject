@@ -340,6 +340,7 @@ typedef struct FieldMain {
   int pendFac;
   int pendHasFlags;
   int pendStateLoc;
+  int f9Until;                                     // F9 pressed on a loading frame: the frame it is given up on; -1 none
   double pendX;
   double pendY;
   int pendTileX;
