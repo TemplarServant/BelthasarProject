@@ -56145,6 +56145,7 @@
         "tools/motion_still_check.py",
         "chancellor",
         "trees",
+        "hall",
         "pillars",
         "snow",
         "wind"
@@ -56161,6 +56162,7 @@
       "expect": [
         "motion-still: chancellor: 2961 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 115825, over all 0; seen through 3590568, hidden 0",
         "motion-still: trees: 3773 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 32026; seen through 0, hidden 0",
+        "motion-still: hall: 207 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 0; seen through 0, hidden 0",
         "motion-still: pillars: 301 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 0; seen through 570284, hidden 0",
         "motion-still: snow: 257 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 2377, over all 0; seen through 7757100, hidden 0",
         "motion-still: wind: 2721 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 73934, over all 40290; seen through 15090670, hidden 0",
@@ -56170,7 +56172,7 @@
         "^motion-still: "
       ],
       "timeout_s": 900,
-      "note_pass": "the frames between (a mod) redraw a frame from its own owners as the frame itself, with sprites behind BG3's priority 1 and seen through the light and the snow",
+      "note_pass": "the frames between (a mod) redraw a frame from its own owners as the frame itself, with sprites behind BG3's priority 1 and seen through the light and the snow, and one sprite over another of another priority",
       "notes": "disasm/notes/field_bg3_wave_and_obj_under_bg.md sec. 9. The owner's report: the Chancellor over his table with the frames between on.",
       "mutations": [
         {
@@ -56202,6 +56204,18 @@
           "find": "  if (bo == CT_MOT_BG3T) return 0;\n",
           "replace": "",
           "why": "a sprite wins over the level that is over all of them"
+        },
+        {
+          "file": "src/motion.c",
+          "find": "  if (!front || !back) return 0;",
+          "replace": "  return 0;",
+          "why": "sprites and foreground taken pairwise: 082 at leg 24's f71, a sprite where the foreground shows"
+        },
+        {
+          "file": "src/motion.c",
+          "find": "if (d.own == OWN_EMPTY || !wins(d.own, depth[q])) continue;",
+          "replace": "if (d.own == OWN_EMPTY) continue;",
+          "why": "the sprite that wins over the others goes over the foreground too"
         }
       ]
     },

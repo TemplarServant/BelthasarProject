@@ -228,7 +228,9 @@ answer, or a covered sprite comes back over what covers it, on every frame in wh
   the layers, with its own priority. Pairwise the three do not agree: a priority-3 sprite A over the foreground F, a
   later priority-2 sprite B over A, F over B. The PPU shows F. So where pixels of both kinds land on one cell, the
   sprites have a plane of their own (`knotFind`), and its winner meets the map. Real: loc 082 at leg 24's f71, 17 px in
-  two frames; small counts in 20 more legs of the route's first 100.
+  two frames; small counts in 20 more legs of the route's first 100. What it costs, at 4x, on twelve legs' first 200 to 700
+  frames (four of them in 256 and in 16:9, eight in 16:9; the fastest of 15 tries a frame): 0.00 to 0.04 ms a picture on
+  average, at most 0.18 ms on one frame, where the same drawing timed twice is up to 0.16 ms apart.
 
 Measured by CT_MOTSTILL=1: a frame redrawn with nothing moved must be the frame. Before, 804 frames of
 `yakra_defeat_039.state`'s run in 0C6 differed, 206 of the attract's in 0A5, 608 of legs 134 / 135's in 0F1 / 0F2 / 0F6;
