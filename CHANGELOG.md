@@ -10,6 +10,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+## [0.40.0-preview] - 2026-12-26
+
+Fixes to the fights, the Android app and the F9 key. The game's data does not change: coming from 0.39.0 or 0.39.1, nothing is
+asked and nothing has to be made again. Your saves are not touched.
+
 ### Battle
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
@@ -37,6 +42,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Frames between (60+ fps): a figure behind something in the foreground stays behind it. The Chancellor was drawn over his table
   whenever anyone in the room moved, and the bats before Magus's Lair over the dead trees.
 - Frames between: at the End of Time, the edge of a moving figure is no longer cut where it is seen through the light.
+- Frames between: the leader no longer jumps aside for an instant when a scene moves them to another spot.
 - With "Steam margins" on and a `ct_wide.dat` from another version, the game says so over the picture, and how to make it again.
   Before, the margins were missing and nothing said why.
 
@@ -46,6 +52,19 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Changing the phone's font size or display size with the game open no longer closes the game.
 - Press and hold the app's icon to open the screen that chooses the files again, to change the data, the Steam margins or the save
   (Android 7.1 or later). If the game is open, it asks before closing it.
+
+### The F5 and F9 keys (a capture of the moment, and back to it)
+- F9 pressed at the opening, the title or during the demo's story scenes now loads a room where everything moves. Crono could walk
+  in it before, but the people, the scenes and the play clock stood still.
+- F9 no longer breaks the game when it is pressed in a fight, a menu, a shop, a door, a gate, a race or an ending: it says that
+  it cannot load there, and changes nothing. While a song loads it waits for it.
+- F5 still writes its capture anywhere, but only one made in a room becomes the one F9 loads. A notice says so.
+
+### Coming from 0.38.0 or earlier
+The game's data changes. On Windows and Linux the setup screen opens by itself the first time, says why, and asks for your ROM
+file. On Android the screen that chooses the files opens and asks for the new `ct_assets.dat`: make it on a computer with this
+version's Windows or Linux package, and copy it to the phone. **Do not uninstall the app or clear its storage: that erases your
+save.**
 
 ## [0.39.1-preview] - 2026-12-26
 
@@ -741,7 +760,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.1-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.40.0-preview...HEAD
+[0.40.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.1-preview...v0.40.0-preview
 [0.39.1-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.0-preview...v0.39.1-preview
 [0.39.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.38.0-preview...v0.39.0-preview
 [0.38.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.37.0-preview...v0.38.0-preview
