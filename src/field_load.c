@@ -217,13 +217,14 @@ int fieldDebugNextCapture(void) {
   }
   return 9999;
 }
-void fieldDebugLogCapture(int n, const char* what, int frameNo, const uint8_t* w, double px, double py) {
+void fieldDebugLogCapture(int n, const char* what, int frameNo, const uint8_t* w, double px, double py, const char* notARoom) {
   FILE* lf = fopen("ct_debug_log.txt", "a");
   if (!lf) return;
   char ts[32] = "?"; time_t t = time(NULL); struct tm* lt = localtime(&t);
   if (lt) strftime(ts, sizeof ts, "%Y-%m-%d %H:%M:%S", lt);
-  fprintf(lf, "%03d  %s  %-5s frame %d  loc %03X  lead (%.0f,%.0f)\n", n, ts, what, frameNo,
-          w ? (w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8)) : 0, px, py);
+  fprintf(lf, "%03d  %s  %-5s frame %d  loc %03X  lead (%.0f,%.0f)%s%s%s\n", n, ts, what, frameNo,
+          w ? (w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8)) : 0, px, py,
+          notARoom ? "  [" : "", notARoom ? notARoom : "", notARoom ? ": ct_debug.state not updated]" : "");
   fclose(lf);
 }
 // CT_BYTEWATCH=<hex>[,<hex>..] (flat WRAM offsets, $7E at 0, $7F at 0x10000): one line per frame on which one of them

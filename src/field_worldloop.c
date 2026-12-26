@@ -806,16 +806,8 @@ if (owResumeFrame) {
   // (The ambient pass includes the spawner -- natives 754D/7598 + RNG -- and the music object.)
   // One of its opcodes can ask to leave: C2/1100 (object-VM op $05) writes the destination into $0100-$0104 and then
   // `LDA #02 / STA $027C` (how the attract advances; sequence_table.md 9). Polled below, right after the VM ran.
-  // A script can also move the camera through $00E3/$00E7 (a plain `13 E3 00 60`, stored at C2/12C8): read back here,
-  // on change only and only the tile part.
-  if (owBootstrapObjects()) {
-    uint16_t sh = (uint16_t)(fm->wd.wram[0xE3] | (fm->wd.wram[0xE4] << 8));
-    uint16_t sv = (uint16_t)(fm->wd.wram[0xE7] | (fm->wd.wram[0xE8] << 8));
-    if (sh != fm->wd.stm.e3[0] || sv != fm->wd.stm.e7[0]) {
-      CtWorldTilemapBuild(&fm->wd.stm, fm->wd.wram);   // the whole map moved: rebuild
-      printf("ow-script-cam: a script moved the camera to tile (%d,%d)\n", sh, sv);
-    }
-  }
+  // A script that moves the map stores the cursors $E3-$EA (ops 10 / 13) and asks for the rebuild itself, with op 3E
+  // (C2/1947) in the same visit: world.c, disasm/notes/overworld.md "Who writes the cursors".
   { static int ct = -1; if (ct < 0) { const char* e = getenv("CT_OWCAMTRACE"); ct = (e && *e) ? 1 : 0; }
     if (ct) printf("owcam t%d $24=%04X $2A=%04X $20=%04X $26=%04X $E3=%04X $E7=%04X ng=%d f%d loc%03X\n", fm->worldTick, CtWorldScrollAt(fm->wd.wram, WR_BG3HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG3VOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW),
                    fm->wd.wram[0xE3] | (fm->wd.wram[0xE4] << 8), fm->wd.wram[0xE7] | (fm->wd.wram[0xE8] << 8), fm->ngIntroT, fm->frameNo,

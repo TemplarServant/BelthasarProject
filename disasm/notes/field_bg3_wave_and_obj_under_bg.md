@@ -234,8 +234,14 @@ answer, or a covered sprite comes back over what covers it, on every frame in wh
 
 Measured by CT_MOTSTILL=1: a frame redrawn with nothing moved must be the frame. Before, 804 frames of
 `yakra_defeat_039.state`'s run in 0C6 differed, 206 of the attract's in 0A5, 608 of legs 134 / 135's in 0F1 / 0F2 / 0F6;
-now none. The one frame left on the legs run so far is leg 31's f3513 (loc 1B7): the frame's list holds one object at two
-places a pixel apart, and the pairing by object takes the first. That was so before.
+now none.
+
+**An object is listed at one place a frame.** The list of a frame names an object once for each of its sprites, and the last
+frame's is found by the object alone. The lead was listed first at the program's place (`fm->px` / `py`,
+`fieldSpriteOwners`) and then, by his OAM entries, at the VM's (`CtSceneActor`, `fieldFrameObjsFill`). On the frame a script
+puts him elsewhere the two part, and his sprites were moved by the distance between them: 36 frames in 16 of the route's 223
+legs (loc 1B7 1 px, 1D9 7 and 12 px, 173 16 and 32 px, 171). He is listed at the VM's place now, and CT_MOTSTILL counts the
+frames that hold an object at two.
 
 Open: a pixel of a sprite seen through light carries the light of the place it was drawn at until the next frame. The
 native drawer does not take these rooms (sec. 6). What a priority-3 sprite covers of the foreground is not in the frame,

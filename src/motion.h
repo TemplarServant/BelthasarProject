@@ -108,7 +108,9 @@ static inline void CtMotFixRow(CtMotFrame* m, int y) {           // a screen-fix
   if (m && (unsigned)y < CT_MOT_H) { uint8_t* r = m->own + y * m->w; for (int x = 0; x < m->w; x++) r[x] = CT_MOT_FIXED;
                                     memset(m->world + y * m->w, 0, (size_t)m->w); }   // (screen-fixed: no world pixel left there)
 }
-int  CtMotSprite(CtMotFrame* m, int key, int x, int y);   // the next drawn object: its owner tag (0 = the list is full)
+// The next drawn object: its owner tag (0 = the list is full). One of several sprites is listed once for each, all at the
+// object's one place this frame: the last frame's is found by the key alone (CT_MOTSTILL counts a frame that breaks this).
+int  CtMotSprite(CtMotFrame* m, int key, int x, int y);
 static inline void CtMotSpritePixel(CtMotFrame* m, int x, int y, int r, int g, int b, int own) {   // (a sprite's pixel)
   if (!m || m->nspx >= CT_MOT_MAXSPX || (own & 0x7F) < CT_MOT_SPR) return;
   m->spx[m->nspx].x = (int16_t)x; m->spx[m->nspx].y = (int16_t)y;
