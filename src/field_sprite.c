@@ -22,6 +22,7 @@
 #include "draw_list.h"
 #include "battle_pieces.h"
 #include "field_ram.h"
+#include "battle_ram.h"
 #include "obj_limits.h"   // the PPU's sprite limits of a line
 
 // ---- Sprite animation: the packed CT_ASSET_SPRITEANIM blob is the full anim set ([nAnims u8] then per anim [n u8] +
@@ -292,7 +293,7 @@ void fieldBootObjSheet(const uint8_t* s) {
 void fieldFrameObjsFill(CtFrameObjs* fo, CtScene* vm, const uint8_t* oamOv, const uint16_t* vramOv,
                         const uint8_t* cgramOv, int boot) {
   const uint8_t* m7 = CtSceneMem7E(vm);
-  const uint8_t* oam = oamOv ? oamOv : m7 + 0x0700;
+  const uint8_t* oam = oamOv ? oamOv : m7 + BR_OAM_MIRROR;
   for (int e = 0; e < 128; e++) {
     CtFrameObj* q = &fo->e[e];
     int x = oam[e * 4], y = oam[e * 4 + 1], name = oam[e * 4 + 2], attr = oam[e * 4 + 3];
@@ -555,18 +556,18 @@ void fieldDumpObjRow(CtScene* vm, int o, int frame) {
   fprintf(stderr, "[objrow %d] 0F80=%02X%02X 1100=%02X%02X 1180=%02X%02X 1200=%02X%02X 1280=%02X%02X 1300=%02X "
           "1380=%02X%02X 1400=%02X%02X 1480=%02X%02X 1500=%02X%02X 1580=%02X%02X 0D00=%02X 0C00=%02X%02X "
           "1C80=%02X 1A81=%02X 1B01=%02X 1000=%02X%02X 1080=%02X%02X 1C00=%02X\n",
-          o, s[0x0F80 + X], s[0x0F81 + X], s[FV_OBJ_STATE + X], s[0x1101 + X], s[FV_OBJ_IP + 1 + X], s[FV_OBJ_IP + X],
-          s[0x1200 + X], s[0x1201 + X],
-          s[0x1280 + X], s[0x1281 + X], s[0x1300 + X], s[0x1380 + X], s[0x1381 + X],
-          s[0x1400 + X], s[0x1401 + X], s[0x1480 + X], s[0x1481 + X], s[0x1500 + X], s[0x1501 + X],
-          s[0x1580 + X], s[0x1581 + X], s[0x0D00 + X], s[FV_OBJ_PRIO + X], s[FV_OBJ_PRIO + 1 + X],
-          s[0x1C80 + X], s[0x1A81 + X], s[0x1B01 + X],
+          o, s[FV_OBJ_PRIO_MODE + X], s[FV_OBJ_PALETTE + X], s[FV_OBJ_STATE + X], s[FV_OBJ_LOAD_ID + X], s[FV_OBJ_IP + 1 + X], s[FV_OBJ_IP + X],
+          s[FV_OBJ_GFX_BANK + X], s[FV_OBJ_CLASS + X],
+          s[FV_OBJ_GFX_ADDR + X], s[FV_OBJ_GFX_ADDR + 1 + X], s[FV_OBJ_ASM_BANK + X], s[FV_OBJ_ASM_ADDR + X], s[FV_OBJ_ASM_ADDR + 1 + X],
+          s[FV_OBJ_PAL_OFFSET + X], s[FV_OBJ_PAL_OFFSET + 1 + X], s[FV_OBJ_ANIM_FACING_STRIDE + X], s[FV_OBJ_ANIM_FACING_STRIDE + 1 + X], s[FV_OBJ_ANIM_SEQ_BASE + X], s[FV_OBJ_ANIM_SEQ_BASE + 1 + X],
+          s[FV_OBJ_ANIM_DUR_BASE + X], s[FV_OBJ_ANIM_DUR_BASE + 1 + X], s[FV_OBJ_TILE_BASE + X], s[FV_OBJ_PRIO + X], s[FV_OBJ_PRIO + 1 + X],
+          s[FV_OBJ_COLLISION_FLAGS + X], s[FV_OBJ_VISIBLE + X], s[FV_OBJ_SOLID + X],
           // ...and the three the location load's per-object fill owns (C0/571A-58AA, CtObjSceneDefaults):
           // $1000 = the scheduler period, whose bit 7 is the op-0x0B pause the activate guard C0/5AD1
           // refuses on; $1080 = the anim FIFO's free/link pair; $1C00 = the cold priority.
-          s[0x1000 + X], s[0x1001 + X], s[0x1080 + X], s[0x1081 + X], s[FV_OBJ_LEVEL + X]);
+          s[FV_OBJ_SCHED_PERIOD + X], s[FV_OBJ_SCHED_COUNTDOWN + X], s[FV_OBJ_RUN_QUEUE_NEXT + X], s[FV_OBJ_ANIM_QUEUE_NEXT + X], s[FV_OBJ_LEVEL + X]);
   fprintf(stderr, "[alloc] $71=%02X%02X 0920=", s[FV_SPRITE_HEAP_CURSOR], s[FV_SPRITE_HEAP_CURSOR + 1]);
-  for (int k = 0; k < 16; k++) fprintf(stderr, "%02X", s[0x920 + k]);
+  for (int k = 0; k < 16; k++) fprintf(stderr, "%02X", s[FV_GFX_SLOT_SPRITE_ID + k]);
   fprintf(stderr, " 0930=");
   for (int k = 0; k < 16; k++) fprintf(stderr, "%02X", s[FR_GFX_SLOT_OWNER + k]);
   fprintf(stderr, " 0B80=");

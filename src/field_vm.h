@@ -103,6 +103,9 @@ enum {
   FV_HEADING_FROM_Y           = 0x01F1,   // the Y C0/ABA2 measures from (`SBC $F1`, C0/ABA7): the mover's own tile Y $1881,X (C0/4F84, 514C, 5243)
   FV_HEADING_TARGET_X         = 0x01F2,   // the X of the point the heading builder C0/ABA2 measures to (`LDA $F2 / SEC / SBC $F0`, C0/ABAD / ABD0): a target object's tile X $1801,X (C0/5230, 52DB, 5373, 5447, 55B1) or the script's (C0/4D2A); the adjacency tests compare against it (C0/5256-5261). Every DP $F2 site in bank C0 is this one (33 sites, 4D2A-55DF and ABAD / ABD0)
   FV_HEADING_TARGET_Y         = 0x01F3,   // the Y of the point the heading builder C0/ABA2 measures to (`LDA $F3 / SEC / SBC $F1`, C0/ABA4): a target object's tile Y $1881,X (C0/5235, 52E0, 5378, 544C, 55B6) or the script's (C0/4D31); the adjacency tests compare against it (C0/5245-5250). (The tile streamers C0/80DD / 8560 / 8686 reuse DP $F3 -- not in these sources.)
+  FV_HEADING_INDEX_LOW        = 0x01F4,   // word: the low five bits of the heading table's index (C0/AC0D `STA $F4`, AC19 `ORA $F4 / TAX`)
+  FV_HEADING_DIST_LOW         = 0x01F6,   // the distance on the axis that gives those bits: X in the quadrants 00 and 80, Y in 40 and C0, where C0/ABA2 swaps the two (ABB4, ABC0, ABDA, ABE5)
+  FV_HEADING_DIST_HIGH        = 0x01F7,   // the distance on the other axis, the index's high five bits (ABAB, ABC3, ABCE, ABE8)
   FV_CHEST_SFX_ID             = 0x01FB,   // the chest's sound id: C0/1BA7 `LDA $FB` -> $1E01 with command 19 (its one caller the chest arm C0/16EB); 65 from the load's init (C0/0C54-0C56)
   FV_DOOR_SFX_ID              = 0x01FC,   // the door's sound id: C0/1B90 `LDA $FC` -> $1E01 with command 19 (the five door handlers C0/0D92, 0E8F, 1040, 1212, 149D); 53 from the load's init (C0/0C50-0C52)
   FV_QUAD_LINES_PTR           = 0x0350,   // C3/0EFA's line buffer, a long pointer ($0350-$0352): C0/2487 stores $17C8 / $1AC8 and 7F
