@@ -35,7 +35,7 @@ import sys
 import tempfile
 
 
-def run_uploaded(exe, scene, frames, every, out, scale, ini, extra, wram, place=None):
+def run_uploaded(exe, scene, frames, every, out, scale, ini, extra, wram, place=None, assets='ct_assets.dat'):
     opts = {'video': ['vsync=0', 'interpolation=0', 'render_scale=%d' % scale]}
     for o in ini:
         key, val = o.split('=', 1)
@@ -53,7 +53,7 @@ def run_uploaded(exe, scene, frames, every, out, scale, ini, extra, wram, place=
     env.update(e.split('=', 1) for e in extra)
     more = (['--loadwram', wram] if wram else []) + (['--at', *place.split(',')] if place else [])
     log = open(os.path.join(out, 'run.log'), 'wb')
-    return subprocess.Popen([exe, '--assets', 'ct_assets.dat', '--scene', str(scene)] + more, env=env, stdout=log,
+    return subprocess.Popen([exe, '--assets', assets, '--scene', str(scene)] + more, env=env, stdout=log,
                             stderr=subprocess.STDOUT)
 
 
