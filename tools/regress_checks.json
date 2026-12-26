@@ -31273,7 +31273,8 @@
       ],
       "env": {
         "CT_ORACLE_LOGICAL": "1",
-        "RACEPICCMP_SEEDVRAM": "1"
+        "RACEPICCMP_SEEDVRAM": "1",
+        "RACEPICCMP_CELL": "0200:4"
       },
       "inputs": [
         "Chrono_Trigger_USA_SNES.sfc",
@@ -31281,6 +31282,7 @@
       ],
       "expect": [
         "racepiccmp: the stage's setup made its NMI 75 frame(s) after the hand-off",
+        "racepiccmp: cell f1 (oracle frame 1248) cart/port 00000000/00000000",
         "racepiccmp: native stage ended (1) at frame 2738",
         "racepiccmp: 3000 frames -- first state difference -1, first race-WRAM difference -1, first picture difference -1 (0 px)"
       ],
@@ -31362,6 +31364,12 @@
           "find": "static const uint16_t tab09D9[8] = { 0x0000, 0x0200, 0x0100, 0x0300,",
           "replace": "static const uint16_t tab09D9[8] = { 0x0000, 0x0100, 0x0200, 0x0300,   /* MUT */",
           "why": "C3/09D9's offsets interleave the planes 0/2/1/3"
+        },
+        {
+          "file": "src/seq_racepic.c",
+          "find": "  ww(w, 0x10000 + SR_MIRROR_ROW_START, 0x0018);",
+          "replace": "  ww(w, 0x10000 + SR_MIRROR_ROW_START, 0x0018); ww(w, SR_MIRROR_ROW_START, 0x0018);   /* MUT */",
+          "why": "3B84's `MVN $7F,$7F` leaves the data bank at $7F until 3C08's `PLB`, so the setup's `STX $0200` and `STA $0202` write bank $7F: $7E:0200-0203 stay 0 on the cartridge"
         }
       ],
       "notes": "THE RACE's PICTURE, NATIVE (src/seq_racepic.c over the native compositor src/seq_pic.c; disasm/notes/seq_picture.md sec. 4). ct.exe --racepiccmp opens the native stage from the oracle's WRAM at Johnny's hand-off and lays it against the oracle NMI by NMI: the setup's uploads and HDMA, the road's self-patching matrix builder $357B, the bikes' projection $4D0D (signed products C3/094C, the restoring divide $32E2, the hardware divider's search C3/0E29, the carry threaded), the HUD and the sprites $4F54 (C3/0D0E, 0D5E, 0DBC; the routine's own immediate at $7E:5171 and the finish's RTS at $510D), the main thread $7E:51D1 run after each NMI (C3/0307 scales a bike frame into $7F:0200, C3/09E9's code at $7E:B574 reformats it into $0C00, the wait on $39 across NMIs), the hooks (OAM, the bike frames' VRAM, the scrolls, the curtain's bytes, the finish's $449C) and the score counted down after the finish ($44CE). RACEPICCMP_SEEDVRAM starts the native VRAM as the cartridge's: the field's leftovers the race never writes (race-picture-native-unseeded-vs-oracle shows they are never displayed). Not graded here: the attract's arm ($0384 bit 6: the curtain task $3D72 over C3/01E4's virtual beam), which the native stage does not open yet. NOT EXERCISED by this drive (their mutations survive; a drive that reaches them is still to capture): a bike's sprite past x 255 (C3/0D5E's $9801 and the high table's bit 8), a source row repeated (C3/0307's copy: a zoom past 1, $27 < $80), a column step's carry (C3/0307's ADC chain), $449C's LSR carry, and a score left on a step's exact value at the finish ($44CE). ==== MUTATION [2] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (seq_racepic.c:288, CtSeqPic357B's loop tail at $3634: the step is now decoded from the WRAM tail bytes (pre45B0 writes `NOP / INX` = E8EA for the race, step 1); doubling it steps the distance 2 a line, as the old `x + 2`)."
@@ -31386,7 +31394,7 @@
       ],
       "expect": [
         "racepiccmp: the stage's setup made its NMI 75 frame(s) after the hand-off",
-        "racepiccmp: frame 1: VRAM 6765 CGRAM 0 OAM 0 words differ; registers 0; HDMA 0; WRAM 185 bytes",
+        "racepiccmp: frame 1: VRAM 6765 CGRAM 0 OAM 0 words differ; registers 0; HDMA 0; WRAM 184 bytes",
         "racepiccmp: native stage ended (1) at frame 2738",
         "racepiccmp: 3000 frames -- first state difference 1, first race-WRAM difference -1, first picture difference -1 (0 px)"
       ],
@@ -46543,7 +46551,7 @@
       ],
       "expect": [
         "racepiccmp: the stage's setup made its NMI 47 frame(s) after the hand-off",
-        "racepiccmp: frame 1: VRAM 0 CGRAM 0 OAM 0 words differ; registers 1 26:80/00; HDMA 0; WRAM 54 bytes",
+        "racepiccmp: frame 1: VRAM 0 CGRAM 0 OAM 0 words differ; registers 1 26:80/00; HDMA 0; WRAM 53 bytes",
         "racepiccmp: native stage ended (1) at frame 378",
         "racepiccmp: 440 frames -- first state difference 1, first race-WRAM difference -1, first picture difference -1 (0 px)",
         "racepiccmp: the state differs on 1 frame(s), the last 1"

@@ -59,7 +59,9 @@ pixel (`race-picture-native-vs-oracle`); without the seed 6765 VRAM words differ
 
 What is ported:
 
-- the setup ($7E:3D8C, $7E:3B5D-3C4E, $7E:3CEA-3D44 with C3/09E9's code at $7E:B574, $7E:388B, the common init's PPU reset);
+- the setup ($7E:3D8C, $7E:3B5D-3C4E, $7E:3CEA-3D44 with C3/09E9's code at $7E:B574, $7E:388B, the common init's PPU reset). Its mirrored
+  copies keep their start and their count at `$0200` / `$0202` of bank $7F: 3B84's `MVN $7F,$7F` leaves the data bank there until
+  3C08's `PLB`;
 - the vblank hooks `380B`, `3843`, `5221`, `43F2`, `44FE`, `4643` / `464D` and the finish's `449C` (the sky's scrolls from the
   camera);
 - the tasks `42CE` / `357B` (the road's self-patching matrix), `428B`, `4447`, the fades, and:
