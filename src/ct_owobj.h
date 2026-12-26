@@ -13,6 +13,19 @@
 #define OWOBJ_CLASS_ENTRYSCAN 0x3264 // native class: the entrance scanner (C2/3264 -> $1B32/$1B34/$1B36, $1B58)
 #define OWOBJ_CLASS_NAMEBANNER 0x5628 // native class: the location-name banner (C2/5628, draws $1B58's name)
                                   //   (both spawned by a world's bootstrap on its interactive branch only)
+#define OWOBJ_CLASS_LEAD        0x3404 // the party's lead (ow_player_sprite.md)
+#define OWOBJ_CLASS_FOLLOWER    0x3AE2 // a party follower, +24 = its place in the party (ow_party_followers.md)
+#define OWOBJ_CLASS_EPOCH       0x42DD // the Epoch, and its shadow (ow_vehicle.md)
+#define OWOBJ_CLASS_EPOCH_SHADE 0x495E
+#define OWOBJ_CLASS_DACTYL      0x4CC5 // the lead's Dactyl and its shadow, the followers' (+24 as theirs) and theirs
+#define OWOBJ_CLASS_DACTYL_SHADE 0x504B
+#define OWOBJ_CLASS_DACTYL_MATE 0x5097
+#define OWOBJ_CLASS_DACTYL_MATE_SHADE 0x5494
+#define OWOBJ_CLASS_MAP_PARTY   0x67FA // the world map's marks: the party, the Epoch, the era's label (ow_world_map.md)
+#define OWOBJ_CLASS_MAP_EPOCH   0x683B
+#define OWOBJ_CLASS_MAP_ERA     0x68A3
+#define OWOBJ_CLASS_GAUGE_ERA   0x7143 // the time gauge's era markers (ow_time_gauge.md)
+#define OWOBJ_SLOT       0x24     // word: a follower's place in the party (the classes that carry one)
 #define OWOBJ_GOSUB      0x05     // word: one-deep gosub return pc (op 0x36 call / 0x37 return)
 #define OWOBJ_PC         0x07     // word: script pc (bank $7F)
 #define OWOBJ_WAIT       0x0A     // byte: wait/frame counter (ops 0x31/0x32/0x38/0x39)

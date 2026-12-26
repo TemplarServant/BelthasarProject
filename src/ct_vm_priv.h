@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include "ct_vm.h"
 #include "field_vm.h"
+#include "menu_ram.h"
 #include "move.h"
 
 // Script memory: global $7F0000, local $7F0200, system $7E0000; one CtWram for the whole process (a location change
@@ -226,10 +227,10 @@ static inline int vmMode(const CtScene* sc, int n) { return sc->mem->s[FV_OBJ_ST
 // The position `$1800,X` / `$1880,X` (12.4), in pixels: signed, since a figure that walks out past the room's first tile has
 // the word FFxx. What a caller sets is
 // cut to sixteenths.
-static inline double vmPosX(const CtScene* sc, int n) { const uint8_t* p = sc->mem->s + 0x1800 + n * 2; return (int16_t)(p[0] | p[1] << 8) / 16.0; }
-static inline double vmPosY(const CtScene* sc, int n) { const uint8_t* p = sc->mem->s + 0x1880 + n * 2; return (int16_t)(p[0] | p[1] << 8) / 16.0; }
-static inline void vmPosSetX(CtScene* sc, int n, double x) { w16(sc->mem, 0x7E1800u + (uint32_t)n * 2, (int)(x * 16.0) & 0xFFFF); }
-static inline void vmPosSetY(CtScene* sc, int n, double y) { w16(sc->mem, 0x7E1880u + (uint32_t)n * 2, (int)(y * 16.0) & 0xFFFF); }
+static inline double vmPosX(const CtScene* sc, int n) { const uint8_t* p = sc->mem->s + MR_FIELD_OBJ_X + n * 2; return (int16_t)(p[0] | p[1] << 8) / 16.0; }
+static inline double vmPosY(const CtScene* sc, int n) { const uint8_t* p = sc->mem->s + MR_FIELD_OBJ_Y + n * 2; return (int16_t)(p[0] | p[1] << 8) / 16.0; }
+static inline void vmPosSetX(CtScene* sc, int n, double x) { setRam16(sc->mem, MR_FIELD_OBJ_X + (uint32_t)n * 2, (int)(x * 16.0) & 0xFFFF); }
+static inline void vmPosSetY(CtScene* sc, int n, double y) { setRam16(sc->mem, MR_FIELD_OBJ_Y + (uint32_t)n * 2, (int)(y * 16.0) & 0xFFFF); }
 
 // ---- ct_vm.c's per-pass state the ct_vm*.c files share ----
 extern uint8_t g_ranB0[64], g_landedB0[64];   // op 0xB0 / 0xAF dispatched / landed on in this frame's pass

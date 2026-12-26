@@ -30,15 +30,18 @@
 // ($6400 <- $4600), FC45 ($6F40 <- $5C80), FC3E ($6F80 <- $5D00), drained by the menu's NMI (C2/8663) last-queued first
 // (mbDrain). Writers the model does not follow poison (mbPoison); BG3 rows 0-31 ($7E:4E00-$55FF) are never known.
 // disasm/notes/field_bg_tilemap.md.
-#define MB_LO 0x3E00
+#define MB_LO MR_BG2_MAP_BUF
 #define MB_N  0x2000
+#define BG2_CELL(row, col) (MR_BG2_MAP_BUF + 64 * (row) + 2 * (col))
+#define BG3_CELL(row, col) (MR_BG3_MAP_BUF + 64 * (row) + 2 * (col))
+enum { MB_VRAM_BG2 = 0x6000, MB_VRAM_BG3 = 0x6800 };             // the maps' VRAM words, 32 a row
 static uint8_t g_mb[MB_N], g_mbK[MB_N];
 int g_mbOn;                                               // the X path's menu (mode 1, the ribbon) is modelled
 static uint16_t g_mbQ[32]; static int g_mbQn;
 static int g_mbD24, g_mbD25, g_mbDAB;                            // C2/A71E / A85C's $0D24 / $0D25 / $0DAB
 static int g_mbStale59;                                          // mbListClose's row 59 (below)
 static int mbTrace(void) { static int t = -1; if (t < 0) t = getenv("CT_MENUBUF_TRACE") ? 1 : 0; return t; }
-static int mbKnowable(int a) { return a < 0x4E00 || a >= 0x5600; }   // (BG3 rows 0-31: the coverage boundary above)
+static int mbKnowable(int a) { return a < BG3_CELL(0, 0) || a >= BG3_CELL(32, 0); }  // (BG3 rows 0-31: the coverage boundary above)
 static int mbGet(int a, int* k) {
   if (a < MB_LO || a >= MB_LO + MB_N) { *k = 0; return 0; }
   *k = g_mbK[a - MB_LO]; return g_mb[a - MB_LO];
@@ -65,19 +68,19 @@ static void mbQueue(uint16_t rec) {                              // C2/8385 (onl
 static void mbUpload(int vram, int src, int words) {
   for (int i = 0; i < words; i++) {
     int k; int v = mbGetW(src + 2 * i, &k);
-    g_fieldVram[vram + i] = k ? (uint16_t)v : 0; g_ringKnown[vram + i - 0x6000] = (uint8_t)k;
+    g_fieldVram[vram + i] = k ? (uint16_t)v : 0; g_ringKnown[vram + i - MB_VRAM_BG2] = (uint8_t)k;
   }
 }
 void mbDrain(void) {                                      // C2/8663 from the menu's NMI: last queued first
   for (int i = g_mbQn - 1; i >= 0; i--)
     switch (g_mbQ[i]) {
-      case 0xFBF8: mbUpload(0x6400, 0x4600, 0x400); break;
-      case 0xFC06: mbUpload(0x6400, 0x4600, 0x400); break;
-      case 0xFC45: mbUpload(0x6F40, 0x5C80, 0x80); break;
-      case 0xFC3E: mbUpload(0x6F80, 0x5D00, 0x80); break;
+      case 0xFBF8: mbUpload(MB_VRAM_BG2 + 32 * 32, BG2_CELL(32, 0), 0x400); break;
+      case 0xFC06: mbUpload(MB_VRAM_BG2 + 32 * 32, BG2_CELL(32, 0), 0x400); break;
+      case 0xFC45: mbUpload(MB_VRAM_BG3 + 32 * 58, BG3_CELL(58, 0), 0x80); break;
+      case 0xFC3E: mbUpload(MB_VRAM_BG3 + 32 * 60, BG3_CELL(60, 0), 0x80); break;
     }
   if (g_mbStale59) {                                             // (mbListClose: the descent's last FC45, row 59 cells 1-12)
-    for (int a = 0x5CC2; a < 0x5CDA; a += 2) g_ringKnown[0x6F40 + (a - 0x5C80) / 2 - 0x6000] = 0;
+    for (int a = BG3_CELL(59, 1); a < BG3_CELL(59, 13); a += 2) g_ringKnown[MB_VRAM_BG3 + 32 * 58 + (a - BG3_CELL(58, 0)) / 2 - MB_VRAM_BG2] = 0;
     g_mbStale59 = 0;
   }
   g_mbQn = 0;
@@ -116,7 +119,7 @@ static void mbForgetRecordSpans(void) {
 void mbPoison(const char* why) {
   if (!g_mbOn) return;
   memset(g_mbK, 0, sizeof g_mbK);
-  for (int a = 0x5CBE; a <= 0x5D3E; a += 0x40) { mbPutW(a, 0, 1); }   // (fieldRingMenuOpen's census: C2/9819's 0000,
+  for (int a = BG3_CELL(58, 31); a <= BG3_CELL(60, 31); a += 0x40) { mbPutW(a, 0, 1); }  // (fieldRingMenuOpen's census: C2/9819's 0000,
   mbForgetRecordSpans();                                          //  which no screen draws -- FC45 / FC3E carry it)
   if (mbTrace()) printf("menubuf: poisoned (%s)\n", why);
 }
@@ -242,12 +245,12 @@ void mbProgram(const uint8_t* s7, int prog) {
 // (1FA0 1FA1 / 1FA2 1FA3 over rows 0-1, then rows 0-1 copied down to row 31), then FBF8.
 void mbMarble(void) {
   if (!g_mbOn) return;
-  mbPutW(0x5780, 0x3FA4, 1); mbPutW(0x5782, 0x3FA5, 1); mbMvn(0x5782, 0x5784, 0x1A); mbPutW(0x579E, 0x3FA6, 1);
-  mbPutW(0x57C0, 0x3FA7, 1); mbPutW(0x57C2, 0x3FAC, 1); mbMvn(0x57C2, 0x57C4, 0x1A); mbPutW(0x57DE, 0x3FA8, 1);
-  mbPutW(0x58C0, 0x3FA9, 1); mbPutW(0x58C2, 0x3FAA, 1); mbMvn(0x58C2, 0x58C4, 0x1A); mbPutW(0x58DE, 0x3FAB, 1);
-  mbMvn(0x57C0, 0x5800, 0xC0);
-  mbPutW(0x3E00, 0x1FA0, 1); mbPutW(0x3E02, 0x1FA1, 1); mbPutW(0x3E40, 0x1FA2, 1); mbPutW(0x3E42, 0x1FA3, 1);
-  mbMvn(0x3E00, 0x3E04, 0x3C); mbMvn(0x3E40, 0x3E44, 0x3C); mbMvn(0x3E00, 0x3E80, 0x780);
+  mbPutW(BG3_CELL(38, 0), 0x3FA4, 1); mbPutW(BG3_CELL(38, 1), 0x3FA5, 1); mbMvn(BG3_CELL(38, 1), BG3_CELL(38, 2), 0x1A); mbPutW(BG3_CELL(38, 15), 0x3FA6, 1);
+  mbPutW(BG3_CELL(39, 0), 0x3FA7, 1); mbPutW(BG3_CELL(39, 1), 0x3FAC, 1); mbMvn(BG3_CELL(39, 1), BG3_CELL(39, 2), 0x1A); mbPutW(BG3_CELL(39, 15), 0x3FA8, 1);
+  mbPutW(BG3_CELL(43, 0), 0x3FA9, 1); mbPutW(BG3_CELL(43, 1), 0x3FAA, 1); mbMvn(BG3_CELL(43, 1), BG3_CELL(43, 2), 0x1A); mbPutW(BG3_CELL(43, 15), 0x3FAB, 1);
+  mbMvn(BG3_CELL(39, 0), BG3_CELL(40, 0), 0xC0);
+  mbPutW(BG2_CELL(0, 0), 0x1FA0, 1); mbPutW(BG2_CELL(0, 1), 0x1FA1, 1); mbPutW(BG2_CELL(1, 0), 0x1FA2, 1); mbPutW(BG2_CELL(1, 1), 0x1FA3, 1);
+  mbMvn(BG2_CELL(0, 0), BG2_CELL(0, 2), 0x3C); mbMvn(BG2_CELL(1, 0), BG2_CELL(1, 2), 0x3C); mbMvn(BG2_CELL(0, 0), BG2_CELL(2, 0), 0x780);
   mbQueue(0xFBF8);
   if (mbTrace()) printf("menubuf: C2/9AAD\n");
 }
@@ -258,7 +261,7 @@ void mbTone(int r0412) {
   for (int k = 0; k < 3; k++)
     for (int r = 0; r < 6; r++)
       for (int c = 0; c < 12; c++) {
-        int a = 0x3E84 + k * 0x180 + r * 0x40 + 2 * c + 1, kn; int hi = mbGet(a, &kn);
+        int a = BG2_CELL(2, 2) + k * 0x180 + r * 0x40 + 2 * c + 1, kn; int hi = mbGet(a, &kn);
         if (kn) mbPut(a, (hi & 0x0F) | (k == r0412 ? 0x00 : 0x10), 1);
       }
 }
@@ -270,8 +273,8 @@ void mbTabStart(const uint8_t* s7, int tab) {
   if (!g_mbOn) return;
   if (tab != 0) { mbPoison("tab builder"); return; }
   mbProgram(s7, 0xBD74);                                          // 2A07F
-  mbRow(0x5D42, 0x61FF, 1);                                       // 2A085-2A094: BG3 row 61, cells 1-12
-  mbRow(0x5DC2, 0xFFFF, 1);                                       // 2A097-2A0A3: row 63 (A = FFFF after the MVN)
+  mbRow(BG3_CELL(61, 1), 0x61FF, 1);  // 2A085-2A094: BG3 row 61, cells 1-12
+  mbRow(BG3_CELL(63, 1), 0xFFFF, 1);  // 2A097-2A0A3: row 63 (A = FFFF after the MVN)
   mbQueue(0xFC3E);                                                // 2A0A6
 }
 void mbTabEnd(const uint8_t* s7, int tab) {
@@ -292,18 +295,18 @@ void mbEquipOpen(const uint8_t* s7) {
   if (!g_mbOn) return;
   mbProgram(s7, 0xBE26);
   mbQueue(0xFC06);                                                // 2A73F (FBEA before it: BG1)
-  mbRow(0x5CC2, 0x606F, 1);                                       // 2A745
+  mbRow(BG3_CELL(59, 1), 0x606F, 1);  // 2A745
   g_mbDAB = 0; g_mbD24 = 0; g_mbD25 = (8 * (3 - s7[MR_EQUIP_MEMBER_ROW])) & 0xFF;
 }
 void mbEquipStep(const uint8_t* s7, int last) {
   if (!g_mbOn) return;
   mbQueue(0xFC45);                                                // 2A78B
-  mbRowStep(0x5CC2, 6); mbRowStep(0x5D42, g_mbDAB);               // C2/A7B7
+  mbRowStep(BG3_CELL(59, 1), 6); mbRowStep(BG3_CELL(61, 1), g_mbDAB);  // C2/A7B7
   g_mbD24++;
   if (g_mbD24 >= g_mbD25 && !g_mbDAB) g_mbDAB = 6;                // 2A7A4-2A7AB
   if (last) {                                                     // C2/A321
     mbProgram(s7, 0xBE6D);
-    mbRow(0x5CC2, 0x40FF, 1);                                     // 2A341
+    mbRow(BG3_CELL(59, 1), 0x40FF, 1);  // 2A341
     mbQueue(0xFC45);                                              // 2A37E
   }
 }
@@ -315,10 +318,10 @@ void mbEquipCloseBuild(const uint8_t* s7) { if (g_mbOn) mbProgram(s7, 0xBE5B); }
 void mbEquipCloseSetup(const uint8_t* s7) {
   if (!g_mbOn) return;
   int r = s7[MR_EQUIP_MEMBER_ROW];
-  mbPutW(0x5D40, 0, 1); mbMvn(0x5D40, 0x5D42, 0x7E);             // 2A892
+  mbPutW(BG3_CELL(61, 0), 0, 1); mbMvn(BG3_CELL(61, 0), BG3_CELL(61, 1), 0x7E);  // 2A892
   mbTone(r);                                                      // 2A8A1
-  mbRow(0x5CC2, 0x60FF, 1);                                       // 2A8C2
-  mbRow(0x5D42, ((48 * r - 1) & 0x1FF) | 0x6000, 1);              // 2A8D4-2A8F4
+  mbRow(BG3_CELL(59, 1), 0x60FF, 1);  // 2A8C2
+  mbRow(BG3_CELL(61, 1), ((48 * r - 1) & 0x1FF) | 0x6000, 1);  // 2A8D4-2A8F4
   mbQueue(0xFC45);                                                // 2A8F8
   g_mbDAB = 0; g_mbD24 = 0;
   if (!r) g_mbD25 = 0x18; else { g_mbD25 = (8 * r) & 0xFF; g_mbDAB = 6; }
@@ -326,12 +329,12 @@ void mbEquipCloseSetup(const uint8_t* s7) {
 void mbEquipCloseStep(const uint8_t* s7, int last) {
   if (!g_mbOn) return;
   mbQueue(0xFC45);                                                // 2A94B
-  mbRowStep(0x5CC2, -6); mbRowStep(0x5D42, -g_mbDAB);             // C2/A970
+  mbRowStep(BG3_CELL(59, 1), -6); mbRowStep(BG3_CELL(61, 1), -g_mbDAB);  // C2/A970
   g_mbD24++;
   if (g_mbD24 >= g_mbD25) g_mbDAB = 0;                            // 2A964
   if (last) {                                                     // C2/A2CD
     mbProgram(s7, 0xBDEF);
-    mbRow(0x5D42, 0x61FF, 1);                                     // 2A304
+    mbRow(BG3_CELL(61, 1), 0x61FF, 1);  // 2A304
     mbTone(s7[MR_EQUIP_MEMBER_ROW]);                                           // 2A316
   }
 }
@@ -339,10 +342,10 @@ void mbEquipCloseStep(const uint8_t* s7, int last) {
 // and row 61 cells 1-28 a frame and queues FC45), then $FF:BEEC; its way out C2/A64D -> C2/A697 ($FF:BEBD, then
 // C2/A518's descent) and row 59 = 40FF. C2/A518's words are not followed: those cells are not known until C2/A85C
 // rewrites them (the gear panel's only way back to the members).
-static void mbListMoves(void) { mbForget(0x5CC2, 0x5CDA); mbForget(0x5D42, 0x5D7A); mbQueue(0xFC45); }
+static void mbListMoves(void) { mbForget(BG3_CELL(59, 1), BG3_CELL(59, 13)); mbForget(BG3_CELL(61, 1), BG3_CELL(61, 29)); mbQueue(0xFC45); }
 void mbListOpen(const uint8_t* s7) {
   if (!g_mbOn) return;
-  mbProgram(s7, 0xBEA4); mbRow(0x5CC2, 0x60FF, 1); mbListMoves(); mbProgram(s7, 0xBEEC);
+  mbProgram(s7, 0xBEA4); mbRow(BG3_CELL(59, 1), 0x60FF, 1); mbListMoves(); mbProgram(s7, 0xBEEC);
 }
 // The way out, C2/A64D (A22F / A216 / A3E2, C2/821E's yield, C2/A697's descent, C2/A45D's FC1B, C2/A66A-A679 row 59 =
 // 40FF), collapsed onto the press frame: the cells the descent moves (mbListMoves) are forgotten, its FC45 and row
@@ -350,6 +353,6 @@ void mbListOpen(const uint8_t* s7) {
 void mbListClose(const uint8_t* s7) {
   if (!g_mbOn) return;
   mbProgram(s7, 0xBEBD); mbListMoves();
-  mbRow(0x5CC2, 0x40FF, 1);                                       // C2/A66A `LDA #40FF / STA $5CC2`, C2/A670-A679's MVN
+  mbRow(BG3_CELL(59, 1), 0x40FF, 1);  // C2/A66A `LDA #40FF / STA $5CC2`, C2/A670-A679's MVN
   g_mbStale59 = 1;
 }
