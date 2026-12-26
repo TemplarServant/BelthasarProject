@@ -1154,6 +1154,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
+        "checkowcam: own copy: 6 of 6 planted differences seen",
         "checkowcam: 4500 shadow words checked over 750 frames (10 phases), 0 mismatches -- BYTE-EXACT"
       ],
       "pin": [
@@ -1168,6 +1169,12 @@
           "find": "    c->bg2v = stepWrap(c->bg2v, dy, 0x400);",
           "replace": "    /* MUT: BG2's vertical step dropped */",
           "why": "C2/066C, the V dispatcher, steps BG1 THEN BG2 one pixel per moved pixel; skipping BG2 leaves the $0028 shadow behind the oracle's on every vertical frame of the sweep."
+        },
+        {
+          "file": "src/harness_ow.c",
+          "find": "  for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(own + L[l].c[i].adr, kept + k, (size_t)L[l].c[i].len); k += L[l].c[i].len; }\n",
+          "replace": "  /* MUT */ (void)k;\n",
+          "why": "the cells under test come back from the cartridge with the rest of its RAM: the validator compares the cartridge with itself, and its own planted differences vanish"
         }
       ]
     },
@@ -1183,6 +1190,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
+        "checkowmove: own copy: 13 of 13 planted differences seen",
         "checkowmove: 11700 values checked over 900 frames (12 phases), 0 mismatches -- BYTE-EXACT"
       ],
       "pin": [
@@ -1197,6 +1205,12 @@
           "find": "    int px = m->posX + (m->velX > 0 ? 8 : m->velX < 0 ? -8 : 0);   // probe = pos +- 8 (C2/3A56)",
           "replace": "    int px = m->posX + (m->velX > 0 ? 16 : m->velX < 0 ? -16 : 0);  /* MUT: probe a 16px cell ahead */",
           "why": "C2/3A56 places the walk probe one 8px cell ahead (pos +- 8), which is also the step's arrival point; probing 16 px ahead changes the probe word $0D9A and the arrival frame on every horizontal step."
+        },
+        {
+          "file": "src/harness_ow.c",
+          "find": "  for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(own + L[l].c[i].adr, kept + k, (size_t)L[l].c[i].len); k += L[l].c[i].len; }\n",
+          "replace": "  /* MUT */ (void)k;\n",
+          "why": "the cells under test come back from the cartridge with the rest of its RAM: the validator compares the cartridge with itself, and its own planted differences vanish"
         }
       ]
     },
@@ -1212,6 +1226,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
+        "checkowstream: own copy: 4 of 4 planted differences seen",
         "checkowstream: 3280000 words checked over 800 frames (8 phases), 0 mismatches -- BYTE-EXACT"
       ],
       "pin": [
@@ -1226,6 +1241,18 @@
           "find": "  int so = ((vshadow - 8) & 0xF8) >> 2;",
           "replace": "  int so = (vshadow & 0xF8) >> 2;  /* MUT: the column slot not biased one tile up */",
           "why": "The column writer (C2/0773 / C2/07C2) stages its 30 words starting one tile ABOVE the screen, ((V - 8) / 8) * 2 into the 64-byte slot; without the -8 every streamed column lands two bytes (one row) off and the uploaded VRAM column differs."
+        },
+        {
+          "file": "src/harness_ow.c",
+          "find": "  for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(own + L[l].c[i].adr, kept + k, (size_t)L[l].c[i].len); k += L[l].c[i].len; }\n",
+          "replace": "  /* MUT */ (void)k;\n",
+          "why": "the cells under test come back from the cartridge with the rest of its RAM: the validator compares the cartridge with itself, and its own planted differences vanish"
+        },
+        {
+          "file": "src/world.c",
+          "find": "*h = val; owCellPut(ram, 0x20 + x, val);     // 05C5 STA $20,X",
+          "replace": "*h = val;   /* MUT */",
+          "why": "C2/05C5 STA $20,X: the scroll word the streamer leaves in WRAM, which the validator now reads"
         }
       ]
     },
@@ -1270,6 +1297,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
+        "checkowreturn: own copy: 13 of 13 planted differences seen",
         "checkowreturn: 1212 values (landing + 200-frame sweep), 0 mismatches -- BYTE-EXACT"
       ],
       "pin": [
@@ -1284,6 +1312,12 @@
           "find": "  int camY = m->posY - 112; if (camY < 0) camY += 0x400;",
           "replace": "  int camY = m->posY - 128; if (camY < 0) camY += 0x400;  /* MUT: the X centre used for Y */",
           "why": "The overworld landing centres the camera on the lead at (128, 112): the screen is 224 lines tall, so the vertical offset is 112; using 128 lands BG1V/BG2V and $E7/$E9 16 px off the oracle's."
+        },
+        {
+          "file": "src/harness_ow.c",
+          "find": "  for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(own + L[l].c[i].adr, kept + k, (size_t)L[l].c[i].len); k += L[l].c[i].len; }\n",
+          "replace": "  /* MUT */ (void)k;\n",
+          "why": "the cells under test come back from the cartridge with the rest of its RAM: the validator compares the cartridge with itself, and its own planted differences vanish"
         }
       ]
     },
@@ -31435,7 +31469,7 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    owFarLzTo(ram, 0x7F, 0x9000, 0xFDF0, 0x0009);",
+          "find": "    owFarLzTo(ram, 0x7F, B7_WORLD_UNPACK, 0xFDF0, 0x0009);",
           "replace": "    (void)0;   /* MUT */",
           "why": "1F6's `34 5A 7B` (C2/7B5A) decompresses its picture data into $7F:9000"
         },
@@ -51247,8 +51281,8 @@
         },
         {
           "file": "src/world_epoch.c",
-          "find": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + 0x0292) + (up ? 0xFFE8 : 0x0018)));",
-          "replace": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + 0x0292) + (up ? 0xFFF0 : 0x0018)));   /* MUT */",
+          "find": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + WR_EPOCH_Y) + (up ? 0xFFE8 : 0x0018)));",
+          "replace": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + WR_EPOCH_Y) + (up ? 0xFFF0 : 0x0018)));   /* MUT */",
           "why": "the parked shadow sits 0x18 above the craft's record (C2/49AB ADC #FFE8)"
         }
       ],
@@ -53892,6 +53926,111 @@
       "timeout_s": 900,
       "note_pass": "Lucca follows Crono on the overworld as the cartridge's C2/3AE2 does: 396 frames of lead and follower blocks identical",
       "notes": "USER REPORT 2026-10-04 (translated from Portuguese): 'in the original game the party also follows crono on the world map (overworld)'. disasm/notes/ow_party_followers.md. The world's bootstrap allocates two blocks of class $3AE2 (+24 = the party slot) beside the lead; the port allocated them and never ran them (CtWorldAmbientFrame skipped the class). C2/3AE2 walks the lead's TRAIL ring ($1B5A cursor, $1B5B X / $1B7B Y words), reset by the lead's init (C2/353B + 391C) and pushed on each step arrival (C2/3757 -> 3934): idle while the lead is within 16 px (slot 1; 32 for slot 2) or +3 < 8, else target the ring one entry back (two for slot 2), pick the L path to the lead's cell that C2/41B5's two scans (C2/4205 rows, 425A columns, C2/62AE & 3) leave open, walk it 1 px a frame and re-decide every 8 frames on a cell edge. The world load also zeroes $02B1-$02B3 (C2/2C3B-2C41), the idle counters (Lucca's fidget at $F0). Drive: out of the 600 A.D. cathedral (catedral_user, Crono + Lucca), then south / east / west / north with pauses, each side's walk started the same number of frames after its OWN world init (the port's entry from this door comes up 31 frames sooner, a separate matter) and the port's press one frame later (its --walkscript press lands a frame before the auto-joypad). Compared per frame: the lead's X/Y, Lucca's X/Y, facing +28, phase +02, anim pointer +0B and the ring cursor -- 396/396 identical; without the push 381 differ, without the counters' zeroing her fidget fires 46 frames early. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): the same 396 identical frames, port p169 -> p166 -- the world-1 load from the cathedral door is the ROM's walk, 39 black frames like the cartridge's (13,872,666 / 13,872,520 cycles), was 42; the remaining gap to the cartridge's follower init (f107 against the port's f72) lies after the load. ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:13724 (C2/3745-3757): the arrival now runs the ring push CtWorldLeadRingPush (C2/3934) and then CtWorldLeadArrive (C2/375F-376D, the cell scan); the mutation drops only the push)."
+    },
+    {
+      "name": "ow-lead-and-camera-cells-on-the-walk-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/ow_cells_cmp.py",
+        "walk"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/catedral_user.state",
+        "saves/field_re/catedral_user.lakewram",
+        "tools/ow_cells_cmp.py",
+        "tools/ow_follower_cmp.py"
+      ],
+      "expect": [
+        "ow-cells walk: aligned c201 p166; 408 frames; 0 differ in: lead.class lead.phase lead.place lead.walkpose lead.facing place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance",
+        "ow-cells walk: lead.velocity differs on 352 frames, first at +0: cartridge 0000000000000100 port 0000000000000000",
+        "ow-cells walk: lead.probe differs on 400 frames, first at +0: cartridge C8002001 port 00000000"
+      ],
+      "pin": [
+        "^ow-cells walk: "
+      ],
+      "mutations": [
+        {
+          "file": "src/host_world.c",
+          "find": "    LB[2] = (uint8_t)w->mv.phase;\n",
+          "replace": "/* MUT */\n",
+          "why": "the lead's phase byte +02 stands still: C2/36EA's INC and C2/3757's return"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "obPutW(ram + 0x24, c->bg3h); obPutW(ram + 0x2A, c->bg3v);",
+          "replace": "   /* MUT */",
+          "why": "$24 / $2A stay behind the BG3 drift C2/75FD"
+        },
+        {
+          "file": "src/world.c",
+          "find": "*v = val; owCellPut(ram, 0x26 + x, val);     // 071D STA $26,X",
+          "replace": "*v = val;   /* MUT */",
+          "why": "C2/071D STA $26,X: BG1's and BG2's vertical scroll words, on the way down"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "\n                               obPutW(ram + WR_CAM_STEP_X, (uint16_t)c->leadDx); obPutW(ram + WR_CAM_STEP_Y, (uint16_t)c->leadDy); }",
+          "replace": "\n }   /* MUT */",
+          "why": "C2/3725: the lead's step never reaches $1BF1 / $1BF3 on foot"
+        },
+        {
+          "file": "src/host_world.c",
+          "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(w->mv.posX >> 3);\n  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(w->mv.posY >> 3);\n",
+          "replace": "/* MUT */\n",
+          "why": "C2/3ACB: the lead's 8-pixel cells $0102 / $0103"
+        }
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "on a walk in 600 A.D. the lead's block, its place, the scrolls $20-$2B, the tile cursors, the camera step and the entrance latch read the cartridge's on every frame",
+      "notes": "The overworld's words the port keeps twice, WRAM and the host's structs, each counted by itself so that one hides no other. The drive and the alignment are ow-party-follower-walks-the-trail's. KNOWN DIFFERENCES, pinned as they are: lead.velocity (+1A..+21) and lead.probe (+2A..+2D). C2/3404's walk keeps both in the lead's block; the port keeps them in CtWorldMover and leaves the block's cells alone. They close when the mover works on the block itself instead of beside it, and these two lines go then. Any other cell named as different is a defect."
+    },
+    {
+      "name": "ow-step-out-of-the-epoch-elsewhere-and-walk-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/ow_cells_cmp.py",
+        "step-out"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/downloaded/ctjackie/states/ch24.state",
+        "saves/downloaded/ctjackie/srm/ch24.srm",
+        "tools/ow_cells_cmp.py",
+        "tools/ow_follower_cmp.py",
+        "tools/epoch_board_cmp.py"
+      ],
+      "expect": [
+        "ow-cells step-out: aligned c3119 p3543; 313 frames; 0 differ in: lead.class lead.phase lead.place lead.walkpose lead.facing place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance",
+        "ow-cells step-out: lead.velocity differs on 116 frames, first at +132: cartridge 0000FFFF00000000 port 0000000000000000",
+        "ow-cells step-out: lead.probe differs on 136 frames, first at +132: cartridge A0049801 port 00000000"
+      ],
+      "pin": [
+        "^ow-cells step-out: "
+      ],
+      "mutations": [
+        {
+          "file": "src/host_world.c",
+          "find": "    *L->vehicleModule = 0;\n    w->mv.posX = w->mv.probeX = (uint16_t)(ram[WR_PARTY_X] | (ram[WR_PARTY_X + 1] << 8));\n    w->mv.posY = w->mv.probeY = (uint16_t)(ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8));\n",
+          "replace": "    *L->vehicleModule = 0;\n",
+          "why": "out of a vehicle the walk starts where C2/34AD left the lead, not where the party boarded"
+        },
+        {
+          "file": "src/world_epoch.c",
+          "find": "  obPutW(ram + WR_CAM_STEP_X, obW(B + OWOBJ_VELXI)); obPutW(ram + WR_CAM_STEP_Y, obW(B + OWOBJ_VELYI));\n",
+          "replace": "/* MUT */\n",
+          "why": "C2/390C / 46B0: a vehicle's step never reaches $1BF1 / $1BF3"
+        }
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "the Epoch lands two cells from its parking place, the party steps out and walks from there: the lead's block, its place, the scrolls, the cursors and the camera step read the cartridge's on every frame",
+      "notes": "ow-epoch-landing boards again without a step, so nothing saw where the walk starts after a ride. The flight is epoch_board_cmp.py --edges' up to its free flight; then two cells right, the landing, and a walk with no A. The frames begin on the flight's last cells, for the vehicle's own camera step. KNOWN DIFFERENCES, pinned as they are: lead.velocity (+1A..+21) and lead.probe (+2A..+2D). C2/3404's walk keeps both in the lead's block; the port keeps them in CtWorldMover and leaves the block's cells alone. They close when the mover works on the block itself instead of beside it, and these two lines go then. Any other cell named as different is a defect."
     },
     {
       "name": "ow-party-follower-slot2-walks-the-trail-vs-rule-cartridge",
@@ -63223,13 +63362,13 @@
       "mutations": [
         {
           "file": "src/world_map.c",
-          "find": "      if (c) { c->pendDx = (int16_t)obW(ram + 0x1BF1); c->pendDy = (int16_t)obW(ram + 0x1BF3); }",
+          "find": "      if (c) { c->pendDx = (int16_t)obW(ram + WR_CAM_STEP_X); c->pendDy = (int16_t)obW(ram + WR_CAM_STEP_Y); }",
           "replace": "      (void)0;   /* MUT: the visit takes the camera's own copy of the deltas */",
           "why": "the copy is 0 after the descent: the first visit gives FFFC / 0002, a pixel off each way"
         },
         {
           "file": "src/world_map.c",
-          "find": "        obPutW(ram + 0x1BF1, 0); obPutW(ram + 0x1BF3, 0);",
+          "find": "        obPutW(ram + WR_CAM_STEP_X, 0); obPutW(ram + WR_CAM_STEP_Y, 0);",
           "replace": "        /* MUT: the visit leaves $1BF1 / $1BF3 standing */",
           "why": "C2/7751-7754 `STZ $1BF1 / STZ $1BF3`: left standing, the (1, 1) is taken again on every visit"
         }
@@ -66887,8 +67026,8 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    CtWorldHdmaSet(1, 0x42, 0x0D, 0x8A35); CtWorldHdmaSet(2, 0x42, 0x0F, 0x8A35);",
-          "replace": "    CtWorldHdmaSet(2, 0x42, 0x0F, 0x8A35);  /* MUT */",
+          "find": "    CtWorldHdmaSet(1, 0x42, 0x0D, WR_HDMA_TABLE1); CtWorldHdmaSet(2, 0x42, 0x0F, WR_HDMA_TABLE1);",
+          "replace": "    CtWorldHdmaSet(2, 0x42, 0x0F, WR_HDMA_TABLE1);  /* MUT */",
           "why": "BG1 keeps its plain scroll under the static"
         },
         {
@@ -70188,7 +70327,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "        if (c) { c->bg3h = obW(ram + 0x24); c->bg3v = obW(ram + 0x2A); }",
+          "find": "        if (c) { c->bg3h = obW(ram + WR_BG3HOFS_SHADOW); c->bg3v = obW(ram + WR_BG3VOFS_SHADOW); }",
           "replace": "        /* MUT: the camera copy not taken back */",
           "why": "the picture draws the camera copy"
         }
@@ -76463,7 +76602,7 @@
         },
         {
           "file": "src/world_epoch.c",
-          "find": "    if (!(obW(ram + 0x00F8) & 0x0080)) return 0;                       // 30CF BIT #0080",
+          "find": "    if (!(obW(ram + BR_JOYPAD_HELD_WORD) & 0x0080)) return 0;          // 30CF BIT #0080",
           "replace": "    if (!(obW(ram + 0x00F2) & 0x0080)) return 0;                       // MUT: the raw A",
           "why": "C2/30CF reads the decoded $F8: the map's Confirm no longer boards the Epoch (epoch)."
         }
@@ -78841,8 +78980,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "  owlPut(ram, OWL_FREE, 0xB3F0); owlPut(ram, OWL_FREE + 2, 0xB000);",
-          "replace": "  owlPut(ram, OWL_FREE, 0xB3F0); owlPut(ram, OWL_FREE + 2, 0xB3A0);",
+          "find": "  owlPut(ram, OWL_FREE, WR_DRAW_NODES + 63 * 0x10); owlPut(ram, OWL_FREE + 2, WR_DRAW_NODES);",
+          "replace": "  owlPut(ram, OWL_FREE, WR_DRAW_NODES + 63 * 0x10); owlPut(ram, OWL_FREE + 2, 0xB3A0);",
           "why": "a list that runs out of nodes says so (six are left free)"
         },
         {

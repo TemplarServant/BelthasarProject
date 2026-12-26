@@ -3172,6 +3172,17 @@ saves/field_re/catedral_party3.lakewram for the port). Her block `$0E70` runs C2
 box C2/3F27, the ring entry before Lucca's, `$02B3`); her X/Y, +28, +02 and +0B are compared beside the lead's and
 Lucca's. Mutation: slot 2 given slot 1's 16-px box.
 
+### ow-lead-and-camera-cells-on-the-walk-vs-rule-cartridge / ow-step-out-of-the-epoch-elsewhere-and-walk-vs-rule-cartridge (`python tools/ow_cells_cmp.py walk / step-out`)
+
+The overworld's words the port keeps twice, in WRAM and in the host's structs, read from WRAM on every frame against the
+cartridge: the lead's block (phase, place, velocity, facing, probe), `$0283`-`$0286`, `$0102` / `$0103`, the scrolls
+`$20`-`$2B`, the tile cursors `$E3`-`$EA`, the camera step `$1BF1` / `$1BF3` and the entrance `$1B32`. `walk` is
+ow_follower_cmp.py's walk in 600 A.D., with the mist drifting on BG3; `step-out` lands the Epoch away from its parking place
+and walks the party from there. Each cell is counted by itself. KNOWN and pinned: `lead.velocity` and `lead.probe`, which the
+port keeps outside the block. Another cell named as different is a defect: `place` or `lead.place` from the first step after
+the ride is the mover starting from the wrong spot, `camstep` a step not stored, `bg3h` / `bg3v` the drift's write.
+OW_CELLS_DUMP=1 prints each difference's first forty frames.
+
 ### battle-roly-rider-death-recolor-is-its-own-palette-vs-oracle
 
 The Roly Rider ambush (scene 119): the dying Roly's OBJ palette 4 on the port's live page, frame by frame from CF/FE20's
