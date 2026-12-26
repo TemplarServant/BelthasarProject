@@ -13,6 +13,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Battle
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
+- An enemy that turns in the middle of its attack (Atropos XR) turns when the cartridge's does, not at the start.
 
 ## [0.39.0-preview] - 2026-12-25
 
