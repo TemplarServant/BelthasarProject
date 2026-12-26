@@ -3832,6 +3832,16 @@ run away from, 136 frames into the run-off action. The run-off's loops call the 
 and with no chooser left the first pass repaints the strip without the command list, the hand and the bracket.
 `0 px differ at port +0`; with no pass under the run-off, 1007 px at every lag. One mutation.
 
+### fight-lines-are-the-cartridges-registers (`tools/fight_lines_cmp.py`)
+
+A fight is drawn from one record of its 224 lines (src/frame.h `CtFrameFight`), read once a picture from the HDMA tables
+(battle_effects.c `CtBattleLinesFill`). The check compares the record with the registers the cartridge's PPU drew each line
+with, over lines 0-210, in four fights: the Lavos Core felling a party at 1 HP (windows opening and closing, then the exit's
+tail, whose lines come from the FIELD's channels), the demo's Frog Squash (a colour ramp that goes on under the V-IRQ's blank),
+the forest's flee (the mosaic, the line cuts) and Death Peak's (BG3 with a scroll of its own a line, in the one room whose field
+has it). 0 of 597,763 lines unlike. Four mutations: the tail read from the fight's tables, a window's tables a picture early,
+the mosaic's anchor, the line cuts. A picture check does not see a wrong register whose layer shows nothing there.
+
 ### battle-picture-seq-forest-flee-vs-cartridge (`tools/battle_picture_seq_cmp.py forest-flee`)
 
 A fight's pictures frame by frame at ONE port lag (disasm/notes/battle_picture_lags.md): the forest recipe's fled

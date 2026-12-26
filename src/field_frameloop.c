@@ -302,21 +302,20 @@ void fieldTextRevealFrame(FieldMain* fm) {
 // when they do not agree (a line wave: fieldArenaApartFrame's). battle_fx_streamer.md.
 static int s_apart[2];
 static void fieldArenaShakeApart(const FieldMain* fm) {
-  static int16_t d[CAMH * 4]; static uint8_t row[CAMH];
+  const CtFrameFight* F = &g_frameFight;
   int n = 0;
   s_apart[0] = s_apart[1] = 0;
   if (!fm->battlePhase) return;
-  CtBattleArenaScrollDelta(CtSceneMem7E(fm->f.vm), CAMH, d, row);
   for (int y = 0; y < CAMH; y++) {
-    if (row[y] != 3) continue;
-    const int dx = d[y * 4 + 2] - d[y * 4], dy = d[y * 4 + 3] - d[y * 4 + 1];
+    if (F->arena[y] != 3) continue;
+    const int dx = F->scroll[y][2] - F->scroll[y][0], dy = F->scroll[y][3] - F->scroll[y][1];
     if (n++ && (dx != s_apart[0] || dy != s_apart[1])) { s_apart[0] = s_apart[1] = 0; return; }
     s_apart[0] = dx; s_apart[1] = dy;
   }
 }
 // The arena's line records less what the canvas has of them (above).
-void fieldArenaLines(const FieldMain* fm, int16_t* d, uint8_t* row) {
-  CtBattleArenaScrollDelta(CtSceneMem7E(fm->f.vm), CAMH, d, row);
+void fieldArenaLines(int16_t* d, uint8_t* row) {
+  memcpy(d, g_frameFight.scroll, sizeof g_frameFight.scroll); memcpy(row, g_frameFight.arena, sizeof g_frameFight.arena);
   for (int y = 0; y < CAMH; y++) { d[y * 4 + 2] = (int16_t)(d[y * 4 + 2] - s_apart[0]); d[y * 4 + 3] = (int16_t)(d[y * 4 + 3] - s_apart[1]); }
 }
 
@@ -341,12 +340,12 @@ void fieldPictureFrame(FieldMain* fm) {
     }                                                                //   records' counters in a fight: above)
   }
   // ...and past the screen's edges as far as this frame's line records move a layer from its staged scroll (a fight's
-  // wave or shake, CtBattleArenaScrollDelta): those lines show the tilemap's cells there (scene.c RingOv mx / my).
+  // wave or shake, CtFrameFight.scroll): those lines show the tilemap's cells there (scene.c RingOv mx / my).
   int ringMargin = fm->battlePhase ? 0 : -1;                    // (-1: no fight -- scene.c's ringPad ends)
   int ringL = 0, ringR = 0;                                  // (across, each side's own reach: x + d shows x)
   if (ringOn && fm->battlePhase) {
     static int16_t rd[CAMH * 4]; static uint8_t rr[CAMH];
-    fieldArenaLines(fm, rd, rr);
+    fieldArenaLines(rd, rr);
     for (int y = 0; y < CAMH; y++)
       for (int k = 0; k < 4; k++) {
         if (!rr[y]) continue;                                // (not the HUD band's lines: the port draws those itself)

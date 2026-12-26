@@ -207,7 +207,7 @@ observable on this capture: the objects are already within 0x10 when they first 
 ## 8. The effect program's op AA, the screen shake, the arena's line scroll and the white flash (2026-09-17)
 
 Port: `battleShakeArm` / `battleShakeStop` (D1/F6B4 / D1/F692), `battleShakeFrame` (CD/0B51), `battleScrollFill` (CD/06B4),
-the program op `case 0xAA` (CD/1C32), `battleObjSlotMode4` (FD/E82C, FD/E8D7), `CtBattleArenaScrollDelta` + field.c's
+the program op `case 0xAA` (CD/1C32), `battleObjSlotMode4` (FD/E82C, FD/E8D7), `CtBattleLinesFill` + field.c's
 battle compose. Checks: `sweepshake-cd06b4-cd0b51` (`ct --sweepshake`), `sweeparenascroll-zombor-shake`
 (`ct --sweeparenascroll`), `battle-fxprog-zombor-aa-mode4-shake` (tools/zombor_fxprog_cmp.py). Trace: `CT_BATTLE_SHAKETRACE=1`.
 
@@ -261,7 +261,7 @@ CD/0929 `JSR CD/06B4` (right before CD/0B51; the NMI's short path CD/0902 skips 
 The NMI's CD/09F1 points HDMA channel 1 at `$210D` (table `$C894`) and channel 2 at `$210F` (`$C8C1`), mode 43 (indirect,
 four bytes a line; each scroll register written twice, so after a transfer it holds the record's 10-bit word whatever the
 PPU's shared latch held). The port draws the arena from the field picture at the D8's camera, which is the view of the staged
-values `$2C70..$2C76`; `CtBattleArenaScrollDelta` walks the two channels as dma.c does and returns each fb row's (H, V) minus
+values `$2C70..$2C76`; `CtBattleLinesFill` walks the two channels as dma.c does and returns each fb row's (H, V) minus
 those, and field.c's battle compose samples the row that much further (the fill and the foreground pass alike). The field
 canvas holds both layers in one picture, so a row whose BG1 and BG2 would move apart keeps the staged view and is reported
 once (no capture has one: the Zombor's A8 moves all three layers together). Only rows whose last transfer came
@@ -503,6 +503,11 @@ only (337 px on f65380, 1822 on f65400); a second pass now hides a sprite of pri
 a BG1 / BG2 pixel.
 
 
+**Whose line it is, and what draws it** (2026-12-26). A fight's lines are read once a picture, before the picture is drawn, so the reading
+goes by the registers alone. The other layer's own picture (`bAlone`, field_bcompose.c) is made later in the same frame; the drawers ask
+for it (`btFxAloneNone`) and leave the arena where there is none. MEASURED on the rule's cartridge, the Lavos Core: tech 99 turns
+TM / TS 15 / 02 into 15 / 13 with CGADSUB 04 on f980, tech 7A on f3164, and the math is on the screen on that very picture.
+
 ## The sub screen's backdrop under the effect layer; the orbit's depth (2026-11-27)
 
 Two things the audit of legs 138-160 showed in Spekkio's fight (playthrough leg 150), both measured on the rule's
@@ -593,7 +598,7 @@ stood (the "port left / drew" sentences are the history of the fix the block doc
   on the same rows. The port's rows are the same; its picture took the layers' places from the live counters -- the
   starfield one step (2,1) ahead of the sprites, 4362 px on every picture of that fight at the fight's lag.
   CtBattleArenaFillWords hands the fill's words to the picture (field.c: the tilemap ring's scroll and the map's
-  offsets) and to CtBattleArenaScrollDelta's base (the step is not a shake).
+  offsets) and to CtBattleLinesFill's base (the step is not a shake).
   ```
 
 * **The palette-fade request (battleFxPalStage).**
@@ -773,7 +778,7 @@ stood (the "port left / drew" sentences are the history of the fix the block doc
   pixels BG3 took back in front (gBattleFxFront) are not the sprite's. Returns the pixels it changed.
   ```
 
-* **The arena's BG1/BG2 scroll, line by line (CtBattleArenaScrollDelta).**
+* **The arena's BG1/BG2 scroll, line by line (CtBattleArenaScrollDelta, since 2026-12-25 CtBattleLinesFill's channels 1 and 2).**
 
   ```
   ct --sweepfxline: battleFxLine on a bare $7E page (it reads nothing of the host but `mem` and the ROM).

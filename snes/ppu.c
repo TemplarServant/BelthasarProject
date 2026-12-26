@@ -77,6 +77,8 @@ uint16_t g_ppuMainPix[240 * 256];
 // each, R | G << 5 | B << 10), rebuilt from the PPU's own fields.
 uint8_t g_ppuLineCgwsel[240], g_ppuLineCgadsub[240];
 uint16_t g_ppuLineFix[240];
+// ...with its BG1 / BG2 / BG3 scrolls (h, v each), TM, TS and the picture row its mosaic shows (ct --peek, PEEK_LINES).
+uint16_t g_ppuLineBg[240][6]; int16_t g_ppuLineMos[240]; uint8_t g_ppuLineTm[240], g_ppuLineTs[240];
 
 static void ppu_handlePixel(Ppu* ppu, int x, int y);
 static int ppu_getPixel(Ppu* ppu, int x, int y, bool sub, int* r, int* g, int* b);
@@ -319,6 +321,12 @@ static void ppu_handlePixel(Ppu* ppu, int x, int y) {
     g_ppuLineCgwsel[y - 1] = (uint8_t)((ppu->clipMode << 6) | (ppu->preventMathMode << 4) | (ppu->addSubscreen ? 2 : 0) |
                                        (ppu->directColor ? 1 : 0));
     g_ppuLineFix[y - 1] = (uint16_t)(ppu->fixedColorR | (ppu->fixedColorG << 5) | (ppu->fixedColorB << 10));
+    int mos = 0, tm = 0, ts = 0;
+    for(int i = 0; i < 4; i++) mos |= ppu->bgLayer[i].mosaicEnabled;
+    for(int i = 0; i < 5; i++) { tm |= ppu->layer[i].mainScreenEnabled << i; ts |= ppu->layer[i].subScreenEnabled << i; }
+    for(int i = 0; i < 3; i++) { g_ppuLineBg[y - 1][i * 2] = ppu->bgLayer[i].hScroll & 0x3ff; g_ppuLineBg[y - 1][i * 2 + 1] = ppu->bgLayer[i].vScroll & 0x3ff; }
+    g_ppuLineMos[y - 1] = (int16_t)(y - 1 - (mos && ppu->mosaicSize > 1 ? (y - ppu->mosaicStartLine) % ppu->mosaicSize : 0));
+    g_ppuLineTm[y - 1] = (uint8_t)tm; g_ppuLineTs[y - 1] = (uint8_t)ts;
   }
   if(!ppu->forcedBlank) {
     int mainLayer = ppu_getPixel(ppu, x, y, false, &r, &g, &b);
