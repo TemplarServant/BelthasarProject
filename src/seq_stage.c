@@ -20,6 +20,8 @@
 #include "field_ram.h"
 #include "battle_ram.h"
 #include "world_ram.h"
+#include "bank7f_ram.h"
+#include "field_vm.h"   // FV_WIPE_*: the curtain's
 
 // ---- The $C3 script interpreter (C3/0AFF -> C3/0B03), over its register page in WRAM ----
 // The same machine title_intro.c runs for the title (sequence_table.md sec. 8.1), here over the page itself, because the
@@ -69,7 +71,7 @@ int CtSeqScript(uint8_t* w, unsigned page, const CtRaceIo* io, CtSeqCall call) {
     ip = pg16(r, page, 0x20);
     switch (a & 0x000F) {
       case 0xF:                                                          // 0B95 END: DEC $20 / $7E:0000 = 0001
-        pgw16(r, page, 0x20, ip - 1); wr(r, 0x0000, 0x0001); return 0;
+        pgw16(r, page, 0x20, ip - 1); wr(r, SR_STAGE_END, 0x0001); return 0;
       case 0xE: pgw16(r, page, 0x20, rd(r, ip)); continue;               // 0B9F JUMP
       case 0xD: pgw16(r, page, 0x20, rd(r, ip)); return 0;               // 0BA6 JUMP and yield
       case 0xC: return 0;                                                // 0BAA yield
@@ -78,11 +80,11 @@ int CtSeqScript(uint8_t* w, unsigned page, const CtRaceIo* io, CtSeqCall call) {
       case 0x8: vblAdd(r, rd(r, ip)); pgw16(r, page, 0x20, ip + 2); continue;    // 0BC4 -> C3/0CF8
       case 0x7: {                                                        // 0BCC -> C3/0CCD: the hook out of $0940
         unsigned x = rd(r, ip);
-        for (unsigned i = 0; i < 0x1000; i += 2) if (rd(r, 0x0940 + i) == x) { wr(r, 0x0940 + i, 0); break; }
+        for (unsigned i = 0; i < 0x1000; i += 2) if (rd(r, SR_VBLANK_HOOKS + i) == x) { wr(r, SR_VBLANK_HOOKS + i, 0); break; }
         pgw16(r, page, 0x20, ip + 2); continue;
       }
       case 0x6:                                                          // 0BD4 the sound command
-        wr(r, 0x1E00, rd(r, ip)); wr(r, 0x1E02, rd(r, ip + 2));
+        wr(r, BR_SOUND_CMD, rd(r, ip)); wr(r, BR_SOUND_CMD + 2, rd(r, ip + 2));
         pgw16(r, page, 0x20, ip + 4);
         if (!w[SR_SONG_POST_BUSY] && io && io->post) io->post(io->ctx);           // 0BE4 LDA $0388 / BNE / JSL C7/0004
         continue;
@@ -137,7 +139,7 @@ static int seqOverlay(uint8_t* w, const CtRaceIo* io) {
   const uint8_t* p = CtRomPtr(io->rom, io->romLen, 0x3E0003, 3);    // the $FE:0000 table (CT_ASSET_TABLE)
   if (!p) return -1;
   uint32_t a = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16);
-  size_t n = ct_lz_decompress_bounded(io->rom, (size_t)io->romLen, w + 0x3000, 0x10000 - 0x3000, ct_lz_hirom_offset(a));
+  size_t n = ct_lz_decompress_bounded(io->rom, (size_t)io->romLen, w + SR_OVL_START, 0x10000 - SR_OVL_START, ct_lz_hirom_offset(a));
   w[WR_LZ_SRC_PTR] = p[0]; w[WR_LZ_SRC_PTR + 1] = p[1]; w[WR_LZ_SRC_PTR + 2] = p[2];
   w[WR_LZ_DEST_PTR] = 0x00; w[WR_LZ_DEST_PTR + 1] = 0x30; w[WR_LZ_DEST_PTR + 2] = 0x7E;
   return n ? 0 : -1;
@@ -171,17 +173,19 @@ int CtSeqStageBegin(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   if (seqOverlay(w, io) < 0) return -1;
   // $7E:3063 -- the common init's WRAM: the shadows, then $0000-$00FF and $0900-$1DFF cleared (a DMA out of MPYL = 0)
   w[FR_SEQUENCE_FADE_PERIOD] = 4; w[FR_SEQUENCE_FADE_TIMER] = 4;
-  static const uint16_t z[] = { 0x0380, 0x0381, 0x0390, 0x0392, 0x0394, 0x0391, 0x0393, 0x0395, 0x0396, 0x0388, 0x038D, 0x038C, 0x0366 };
+  static const uint16_t z[] = { SR_RACE_WINNER, SR_RACE_PRIZE, SR_PAUSE_ALLOWED, SR_PAUSED, SR_PAUSE_START_HELD, 
+                                 SR_PAUSE_ALLOWED + 1, SR_PAUSED + 1, SR_PAUSE_START_HELD + 1, SR_SOFT_RESET_LOCK,
+                                 SR_SONG_POST_BUSY, SR_INIDISP_SHADOW, SR_HDMAEN_SHADOW, SR_PALFADE_STEPS_LEFT };
   for (unsigned k = 0; k < sizeof z / sizeof z[0]; k++) w[z[k]] = 0;
-  memset(w + 0x0000, 0, 0x100);
+  memset(w, 0, 0x100);
   CtDrawListClear();                                                  // (either clear below takes the field's list page $0E00)
   // 30BD LDA $0384 / BIT #80 / BEQ: with bit 7 (entry 5's A = 85, C0/260E) the clear starts at $0920 and the init ENDS there
   // (30D7 RTS): no song test, no driver reset, no OAM shadow, no $13, no PPU reset -- the field's song plays on.
-  if (operand & 0x80) { memset(w + 0x0920, 0, 0x14E0); return 0; }
-  memset(w + 0x0900, 0, 0x1500);
+  if (operand & 0x80) { memset(w + SR_TASKS, 0, 0x14E0); return 0; }
+  memset(w + BR_OAM_HIGH_TABLE, 0, 0x1500);
   if (!(operand & 0x20)) { w[FR_SEQUENCE_SONG] = 0; seqDriverReset(r, io); }   // 30E9 BIT #20 / BNE / STZ $038A / JSR $3177
-  memset(w + 0x0700, 0xE0, 0x200);                                    // JSR $3843: the OAM shadow, every sprite off screen
-  wr(r, 0x13, 0x0900);                                                // 30F9 LDX #0900 / STX $13
+  memset(w + WR_OAM_SHADOW, 0xE0, 0x200);                             // JSR $3843: the OAM shadow, every sprite off screen
+  wr(r, SR_OAM_HIGH_PTR, BR_OAM_HIGH_TABLE);                          // 30F9 LDX #0900 / STX $13
   if (io && io->pic) {                                                // 3102-3170: the PPU reset through D = $2100 (8-bit A = 0, X = 0)
     static const uint8_t seq[] = { 0x00, 0x80, 0x01, 0x02, 0x32, 0xE0, 0x02, 0, 0x03, 0, 0x05, 0, 0x06, 0, 0x07, 0, 0x08, 0, 0x09, 0, 0x0A, 0,
       0x0B, 0, 0x0C, 0, 0x0D, 0, 0x0D, 0, 0x0E, 0, 0x0E, 0, 0x0F, 0, 0x0F, 0, 0x10, 0, 0x10, 0, 0x11, 0, 0x11, 0, 0x12, 0, 0x12, 0,
@@ -204,46 +208,46 @@ int CtSeqStageNmiHooks(uint8_t* w, uint16_t joy, const CtRaceIo* io, CtSeqTaskFn
   R rr = { w, 0, io }, *r = &rr;
   CtSeqStagePic* pic = io ? io->pic : NULL;
   if (pic) { pic->hdmaen = 0; CtSeqPicWrite(&pic->p, 0x00, 0x80, 0); } // 08DC STZ $420C / 08ED LDA #80 / STA $2100
-  if (hook && !rd(r, 0x0392))                                         // 08F2 LDA $0392 / BNE / JSL $7E:39BE
+  if (hook && !rd(r, SR_PAUSED))                                      // 08F2 LDA $0392 / BNE / JSL $7E:39BE
     for (unsigned x = 0; x < 0x10; x += 2) {                          // 39C0 .. 39D8 CPX #0010
-      unsigned h = rd(r, 0x0940 + x);
+      unsigned h = rd(r, SR_VBLANK_HOOKS + x);
       if (!h) continue;
       unsigned k = hook(w, x, h, io);
-      if (k != h) wr(r, 0x0940 + x, k);                               // 39E3 STZ / 39F0 STA $0940,X
+      if (k != h) wr(r, SR_VBLANK_HOOKS + x, k);                      // 39E3 STZ / 39F0 STA $0940,X
     }
   if (pic) {                                                          // 08FD LDA $038C / STA $420C, 0903 $038D or $80 -> $2100
     pic->hdmaen = w[SR_HDMAEN_SHADOW];
     CtSeqPicWrite(&pic->p, 0x00, w[SR_INIDISP_SHADOW] ? w[SR_INIDISP_SHADOW] : 0x80, 0);
   }
-  wr(r, 0x08, rd(r, 0x08) + 1);                                       // 090F INC $08
-  memmove(w + 0x0950, w + 0x0920, 0x20);                              // 0911 MVN $0920 -> $0950, 32 bytes
-  wr(r, 0x02, joy);                                                   // 0A99 LDA $4218 / STA $02
+  wr(r, SR_FRAME_COUNT, rd(r, SR_FRAME_COUNT) + 1);                   // 090F INC $08
+  memmove(w + SR_TASKS_RUNNING, w + SR_TASKS, 0x20);                  // 0911 MVN $0920 -> $0950, 32 bytes
+  wr(r, SR_PAD, joy);                                                 // 0A99 LDA $4218 / STA $02
   if (pic) pic->joy = joy;
   if (joy == 0x3030 && !w[SR_SOFT_RESET_LOCK]) return 2;                          // 0A9E the soft reset (JML $00FF00)
-  if (rd(r, 0x0390)) {                                                // 0ABB the pause
-    if (w[0x03] & 0x10) {
-      if (!rd(r, 0x0394)) {
-        wr(r, 0x0394, rd(r, 0x0394) + 1);
-        unsigned p = (rd(r, 0x0392) + 1) & 1;
-        wr(r, 0x0392, p);
-        if (p) { wr(r, 0x1E00, 0x00F2); }                             // 0ADB `F2` -- JSL $377A
-        else { wr(r, 0x1E00, 0x4418); wr(r, 0x1E02, 0x0080); }        // 0AE7 `18 44 80 00`
+  if (rd(r, SR_PAUSE_ALLOWED)) {                                      // 0ABB the pause
+    if (w[SR_PAD + 1] & 0x10) {
+      if (!rd(r, SR_PAUSE_START_HELD)) {
+        wr(r, SR_PAUSE_START_HELD, rd(r, SR_PAUSE_START_HELD) + 1);
+        unsigned p = (rd(r, SR_PAUSED) + 1) & 1;
+        wr(r, SR_PAUSED, p);
+        if (p) { wr(r, BR_SOUND_CMD, 0x00F2); }                       // 0ADB `F2` -- JSL $377A
+        else { wr(r, BR_SOUND_CMD, 0x4418); wr(r, BR_SOUND_CMD + 2, 0x0080); }   // 0AE7 `18 44 80 00`
         if (io && io->post) io->post(io->ctx);
       }
-    } else wr(r, 0x0394, 0);
+    } else wr(r, SR_PAUSE_START_HELD, 0);
   }
   if (w[SR_PAUSED] && pic) {                                             // 0927 paused: $038D / 2, or $80
     unsigned b = w[SR_INIDISP_SHADOW] >> 1; CtSeqPicWrite(&pic->p, 0x00, (uint8_t)(b ? b : 0x80), 0);
   }
-  if (!rd(r, 0x0392)) {                                               // 0922 LDA $0392 / BEQ -> JSL $7E:398A
+  if (!rd(r, SR_PAUSED)) {                                            // 0922 LDA $0392 / BEQ -> JSL $7E:398A
     for (unsigned x = 0; x < 0x20; x += 2) {
-      unsigned t = rd(r, 0x0950 + x);
+      unsigned t = rd(r, SR_TASKS_RUNNING + x);
       if (!t || !run) continue;
       unsigned k = run(w, x, t, io);
-      if (k != t) wr(r, 0x0920 + x, k);
+      if (k != t) wr(r, SR_TASKS + x, k);
     }
   }
-  return rd(r, 0x0000) ? 1 : 0;
+  return rd(r, SR_STAGE_END) ? 1 : 0;
 }
 
 int CtSeqStageSong(uint8_t* w, const CtRaceIo* io) {
@@ -312,49 +316,50 @@ void CtSeqMul31BF(uint8_t* w, unsigned d) {
 // sequence_table.md sec. 18 walks it. Note: the close's clamp is `TDC`, which leaves B = $03, so the next refresh's `TAY`
 // takes Y = $03xx and the rest of the buffer walks on one step. The caller's data bank is $00, so C3/02DD's absolutes are
 // low RAM and the virtual beam (CtSeqRng02DD8). The field's window wipe has its own port of this routine (src/wipe.c).
+enum { CURTAIN_PAGE = 0x0300 };   // its direct page (C3/01E5); $F0-$F5 there are a scratch, the rest the wipe's cells (FV_WIPE_*)
 void CtSeqCurtain01E4(uint8_t* w, unsigned x, const CtRaceIo* io) {
-  uint8_t* d = w + 0x0300;
-  if (!d[0x50]) { d[0x51] = 0; d[0x50] = 0; return; }                // 01F2 LDA $50 / BEQ -> 023B
+  uint8_t* d = w + CURTAIN_PAGE;
+  if (!w[FV_WIPE_MODE]) { w[FV_WIPE_STEP] = 0; w[FV_WIPE_MODE] = 0; return; }   // 01F2 LDA $50 / BEQ -> 023B
   uint8_t a, b = 0;
-  if (d[0x51]) a = d[0x51];                                           // 01F6 LDA $51 / BNE -> 0234
+  if (w[FV_WIPE_STEP]) a = w[FV_WIPE_STEP];                           // 01F6 LDA $51 / BNE -> 0234
   else {
-    d[0xF0] = (d[0x50] == 1) ? 0x00 : 0xFF;                           // 01FA STZ $F0 / CMP #01 / LDA #FF / STA $F0
-    unsigned bank = (d[0x54] & 1) ? 0x10000 : 0;                      // 0211 LDA $54 / LSR A / BCC: $7F or $7E
-    unsigned s = (unsigned)(d[0x52] | (d[0x53] << 8)) + 0x01C0;       // 0206 REP #21 / LDA $52 / ADC #01C0 / TAX
+    d[0xF0] = (w[FV_WIPE_MODE] == 1) ? 0x00 : 0xFF;                   // 01FA STZ $F0 / CMP #01 / LDA #FF / STA $F0
+    unsigned bank = (w[FV_WIPE_TABLE_PTR + 2] & 1) ? 0x10000 : 0;     // 0211 LDA $54 / LSR A / BCC: $7F or $7E
+    unsigned s = (unsigned)(w[FV_WIPE_TABLE_PTR] | (w[FV_WIPE_TABLE_PTR + 1] << 8)) + 0x01C0;   // 0206 REP #21 / LDA $52 / ADC #01C0 / TAX
     for (unsigned i = 0; i <= 0xDF; i++) w[bank | ((s + i) & 0xFFFF)] = d[0xF0];   // STA long (16-bit) / MVN, A = DE
     x = (s + 0xDF) & 0xFFFF;                                          //   X past the MVN's last source byte
     a = 0x00; b = 0x03;                                               // 0233 TDC (D = $0300)
   }
-  a++; d[0x51] = a;                                                   // 0234 INC A / STA $51
+  a++; w[FV_WIPE_STEP] = a;                                           // 0234 INC A / STA $51
   int c = a >= 0x20;                                                  // 0237 CMP #20 / BMI
-  if (!((uint8_t)(a - 0x20) & 0x80)) { d[0x51] = 0; d[0x50] = 0; return; }   // 023B STZ $51 / STZ $50
-  d[0x57] = 0xC0; d[0x56] = 0xFE;                                     // 0242-0248
+  if (!((uint8_t)(a - 0x20) & 0x80)) { w[FV_WIPE_STEP] = 0; w[FV_WIPE_MODE] = 0; return; }   // 023B STZ $51 / STZ $50
+  w[FV_WIPE_RNG_PTR + 2] = 0xC0; w[FV_WIPE_RNG_PTR + 1] = 0xFE;       // 0242-0248
   { static int st = -1; if (st < 0) st = getenv("CT_XLAT_SEEDTRACE") ? 1 : 0;   // the seed's inputs, as seq_xlat.c traces them
     if (st) fprintf(stderr, "seedtrace stage f0 v=0 h=0 A=00FE X=%04X C=%d D=0300 B=00 $0386=%02X $0351=%02X $0008=%02X "
-                    "$00F0=%02X $00F2=%02X $00F4=%02X bus=21\n", x & 0xFFFF, c, w[FR_C3_SEED], w[0x0351], w[SR_FRAME_COUNT], w[0x00F0],
+                    "$00F0=%02X $00F2=%02X $00F4=%02X bus=21\n", x & 0xFFFF, c, w[FR_C3_SEED], w[FV_WIPE_STEP], w[SR_FRAME_COUNT], w[0x00F0],
                     w[0x00F2], w[0x00F4]); }
-  d[0x55] = CtSeqRng02DD8(w, 0xFE, &c, x);                            // 024A JSL C3/02DD / STA $55
-  unsigned base = (unsigned)(d[0x52] | (d[0x53] << 8));
+  w[FV_WIPE_RNG_PTR] = CtSeqRng02DD8(w, 0xFE, &c, x);                 // 024A JSL C3/02DD / STA $55
+  unsigned base = (unsigned)(w[FV_WIPE_TABLE_PTR] | (w[FV_WIPE_TABLE_PTR + 1] << 8));
   x = (base + 0x01C0) & 0xFFFF;                                       // 0252 LDA $52 / CLC / ADC #01C0 / TAX
   unsigned f4 = (x + 0x00E0) & 0xFFFF;                                // 0259 CLC / ADC #00E0 / STA $F4
   d[0xF4] = (uint8_t)f4; d[0xF5] = (uint8_t)(f4 >> 8);
-  unsigned wm = (d[0x51] & 1) ? base : (base + 0x00E0) & 0xFFFF;      // 025F LDA $51 / LSR A / LDA $52 / BCS / ADC #00E0
-  unsigned wb = (unsigned)(d[0x54] & 1) << 16;                        // 026E STA $2183 (bank $7E / $7F)
+  unsigned wm = (w[FV_WIPE_STEP] & 1) ? base : (base + 0x00E0) & 0xFFFF;   // 025F LDA $51 / LSR A / LDA $52 / BCS / ADC #00E0
+  unsigned wb = (unsigned)(w[FV_WIPE_TABLE_PTR + 2] & 1) << 16;       // 026E STA $2183 (bank $7E / $7F)
   wm |= wb;
-  if ((d[0x54] & 0xFE) != 0x7E) { static int said; if (!said++) fprintf(stderr, "seqcurtain: UNDERIVED -- the state's bank $%02X\n", d[0x54]); }
+  if ((w[FV_WIPE_TABLE_PTR + 2] & 0xFE) != 0x7E) { static int said; if (!said++) fprintf(stderr, "seqcurtain: UNDERIVED -- the state's bank $%02X\n", w[FV_WIPE_TABLE_PTR + 2]); }
   unsigned db = wb;                                                   // 0273 PHA / PLB: the walk's data bank is $54
   b = 0x00;                                                           // 0275 TDC / XBA: A = 03, B = 00
   unsigned y = 1;                                                     // 0277 LDY #0001
-  int close = d[0x50] == 2;                                           // 027A LDA $50 / CMP #02 / BEQ
-  c = d[0x50] >= 2;
+  int close = w[FV_WIPE_MODE] == 2;                                   // 027A LDA $50 / CMP #02 / BEQ
+  c = w[FV_WIPE_MODE] >= 2;
   const uint8_t* rom = io ? io->rom : NULL; long romLen = io ? io->romLen : 0;
   #define FE(i) CtRomByte(rom, romLen, 0xFE00 + (long)(i))
   for (;;) {
     y = (y - 1) & 0xFFFF;                                             // 0280 / 02AE DEY / BNE
     if (!y) {
-      uint8_t v = FE(d[0x55]); d[0x55] = v;                           // LDA [$55] / STA $55
+      uint8_t v = FE(w[FV_WIPE_RNG_PTR]); w[FV_WIPE_RNG_PTR] = v;     // LDA [$55] / STA $55
       unsigned t = (unsigned)(v & 0x1F) + 3 + (unsigned)c; c = t > 0xFF; y = ((unsigned)b << 8) | (t & 0xFF);   // AND #1F / ADC #03 / TAY
-      v = FE(d[0x55]); d[0x55] = v;
+      v = FE(w[FV_WIPE_RNG_PTR]); w[FV_WIPE_RNG_PTR] = v;
       t = (unsigned)(v & 0x03) + 8 + (unsigned)c; c = t > 0xFF; d[0xF2] = (uint8_t)t;   // AND #03 / ADC #08 / STA $F2
     }
     uint8_t m = w[db | x], r;
@@ -384,14 +389,14 @@ unsigned CtSeqTaskAbort(uint8_t* w, unsigned task, const CtRaceIo* io) {
     if (--w[SR_EXIT_COUNTDOWN]) return task;                                     // 4283 DEC $0399 / BNE -- 8-bit
     w[SR_STAGE_END]++; return task;                                         // 4288 INC $00 (the task stays: the END tears down)
   }
-  if (!(w[0x02] | w[0x03])) return task;                              // 424F LDX $02 / BEQ (X 16-bit)
-  if (w[0x0350]) return task;                                         // 4253 LDA $0350 / BNE
-  w[0x0350] = w[SR_OVL_ABORT_CURTAIN_OPERAND];                                              // 4258 LDA #imm / STA $0350
+  if (!(w[SR_PAD] | w[SR_PAD + 1])) return task;                      // 424F LDX $02 / BEQ (X 16-bit)
+  if (w[FV_WIPE_MODE]) return task;                                   // 4253 LDA $0350 / BNE
+  w[FV_WIPE_MODE] = w[SR_OVL_ABORT_CURTAIN_OPERAND];                                        // 4258 LDA #imm / STA $0350
   if (!w[SR_SONG_POST_BUSY]) {                                                   // 425D LDA $0388 / BNE
     w[BR_SOUND_CMD + 1] = 0xBA; w[BR_SOUND_CMD + 2] = 0x80; w[BR_SOUND_CMD] = 0x18;            // 4262 LDX #80BA / STX $1E01 / LDA #18 / STA $1E00
     if (io && io->sfx) io->sfx(io->ctx, 0x18, 0xBA, 0x80);            // 426D JSR $377E (the ports, as the bump's)
   }
   w[SR_EXIT_COUNTDOWN] = 0x20; w[SR_EXIT_COUNTDOWN + 1] = 0x00;                                 // 4270 LDX #0020 / STX $0399
-  w[0x10062] = 0x00;                                                  // 4276 LDA #00 / STA $7F0062
+  w[B7_IMAGE(B7_ATTRACT_STEP)] = 0x00;                                // 4276 LDA #00 / STA $7F0062
   return 0x4283;                                                      // 427C LDX #4283 / JMP $39B1
 }
