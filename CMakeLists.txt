@@ -219,6 +219,15 @@ if(MSVC)
   target_compile_definitions(ct_tables_proof PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
+# The Android file screen's questions asked on a desktop (tools/player_files_check.py): src/player_files.c and what it calls.
+add_executable(ct_player_files EXCLUDE_FROM_ALL
+  tests/player_files_ask.c src/player_files.c src/assets.c src/datapack.c src/tables/tables_storage.c)
+target_include_directories(ct_player_files PRIVATE src)
+target_compile_definitions(ct_player_files PRIVATE CT_DATAFREE)
+if(MSVC)
+  target_compile_definitions(ct_player_files PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
 # Interactive SDL2 viewer for the C scene engine. Built only when SDL2 is present
 # in third_party/SDL2 (downloaded, git-ignored). The headless 'ct' stays SDL-free;
 # ct_viewer only needs the renderer (scene.c/lz.c/assets.c), not the oracle core.

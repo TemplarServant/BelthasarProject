@@ -17,7 +17,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.RandomAccessFile;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,18 +24,13 @@ import java.util.List;
 // tools/setup.py) is copied into the app's data folder through the system's file picker; the APK never carries any of
 // it. Once ct_assets.dat is there the game starts at once on every launch. The files can also be copied by hand (adb
 // push) -- docs/ANDROID.md.
+// A new version may need the data made again: the screen then opens by itself, says so, and leaves the save and the options.
 // One picker takes every file at once; each is known by its CONTENT, not its name (a cloud drive may rename it), and
-// checked with the checks the engine makes (src/assets.c CtAssetsOpen, src/datapack.c CtDataPackFileHasTables,
-// src/widext.c's header): a file that fails is dropped with the reason and the one already there stays.
+// checked by the game's own code: a file that fails is dropped with the reason and the one already there stays.
 public class SetupActivity extends Activity {
     static final String ASSETS = "ct_assets.dat";
-    static final String TABLES = "ct_tables.dat";      // an earlier setup's separate table pack (today's are inside ASSETS)
     static final String WIDE = "ct_wide.dat";
     static final String SRAM = "ct_sram.srm";
-    static final int SRAM_BYTES = 8192;
-    static final int ROM_BYTES = 4 * 1024 * 1024;
-    static final int T_ASSET_TABLE = 37;               // src/assets.h CT_ASSET_TABLE: the container is a ROM-free one
-    static final int T_TABLES_HEADER = 64;             // tools/gen/pack_tables.py: the table pack's header entry
     private static final int PICK_FILES = 1;
     private TextView status;
     private Button start;
@@ -48,85 +42,27 @@ public class SetupActivity extends Activity {
         return d;
     }
 
-    // What a CTAS container holds: the entry types of its directory (null = not one the engine opens).
-    static final class Ctas { boolean assets, romFree, tables; }
+    // The checks are the game's own (src/player_files.c, in its library): the start (src/android.c) asks the same function,
+    // so this screen opens for every file the start would refuse, whatever a later version changes in them.
+    static native String assetsProblem(String dir);              // null = the game runs on this folder's ct_assets.dat
+    static native String wideProblem(String path);               // null = this version reads these Steam margins
+    static native String fileName(String path, String[] why);    // what a picked file is kept as; null = why[0]
 
-    static Ctas ctas(File f) {
-        long n = f.length();
-        if (!f.isFile() || n < 12) return null;
-        try (RandomAccessFile r = new RandomAccessFile(f, "r")) {
-            byte[] head = new byte[12];
-            r.readFully(head);
-            if (head[0] != 'C' || head[1] != 'T' || head[2] != 'A' || head[3] != 'S') return null;
-            long count = le32(head, 8);
-            if (12 + count * 16 > n) return null;
-            byte[] dir = new byte[(int) (count * 16)];
-            r.readFully(dir);
-            Ctas c = new Ctas();
-            for (int i = 0; i < count; i++) {
-                long type = le32(dir, i * 16), off = le32(dir, i * 16 + 8), len = le32(dir, i * 16 + 12);
-                if (off + len > n) return null;            // cut short: an entry runs past the end
-                if (type == T_TABLES_HEADER) c.tables = true;
-                else if (type >= 64 && type <= 67) continue;
-                else { c.assets = true; if (type == T_ASSET_TABLE) c.romFree = true; }
-            }
-            return c;
-        } catch (Exception e) {
-            return null;
+    private static boolean loadLibrary() {
+        try {
+            for (String l : GameActivity.LIBRARIES) System.loadLibrary(l);
+            return true;
+        } catch (UnsatisfiedLinkError e) {
+            return false;                                         // (SDL's activity shows its own message)
         }
     }
 
-    // null = a ct_assets.dat the game runs on: the engine opens it, it needs no ROM, the tables are inside or beside it.
-    String assetsProblem() {
-        File d = dataDir(), f = new File(d, ASSETS);
-        if (!f.isFile()) return "missing";
-        Ctas c = ctas(f);
-        if (c == null || !c.assets) return "damaged, or not a " + ASSETS;
-        if (!c.romFree) return "an older " + ASSETS + " that needs the ROM: make a new one with today's Belthasar";
-        if (!c.tables) {
-            Ctas t = ctas(new File(d, TABLES));
-            if (t == null || !t.tables) return "it has no tables: make a new one with today's Belthasar";
-        }
-        return null;
-    }
-
-    private static boolean wideOk(File f) {             // src/widext.c: "CTWD", version 3
-        if (!f.isFile() || f.length() < 20) return false;
-        try (RandomAccessFile r = new RandomAccessFile(f, "r")) {
-            byte[] h = new byte[8];
-            r.readFully(h);
-            return h[0] == 'C' && h[1] == 'T' && h[2] == 'W' && h[3] == 'D' && le32(h, 4) == 3;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    // The name a picked file is kept under, from what it holds; null with the reason in why[0] when it is none of them.
-    private static String kind(File f, String[] why) {
-        Ctas c = ctas(f);
-        if (c != null && c.assets) {
-            if (!c.romFree) { why[0] = "an older " + ASSETS + " that needs the ROM: make a new one with today's Belthasar"; return null; }
-            return ASSETS;
-        }
-        if (c != null && c.tables) return TABLES;
-        if (wideOk(f)) return WIDE;
-        long n = f.length();
-        if (n == SRAM_BYTES) return SRAM;
-        if (n == ROM_BYTES || n == ROM_BYTES + 512)
-            why[0] = "it looks like the ROM; the app takes the " + ASSETS + " a computer made from it";
-        else
-            why[0] = "it is not a " + ASSETS + ", a " + WIDE + " or an " + SRAM_BYTES + "-byte battery save";
-        return null;
-    }
-
-    private static long le32(byte[] b, int i) {
-        return (b[i] & 0xFFL) | (b[i + 1] & 0xFFL) << 8 | (b[i + 2] & 0xFFL) << 16 | (b[i + 3] & 0xFFL) << 24;
-    }
+    private String problem() { return assetsProblem(dataDir().getAbsolutePath()); }
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (assetsProblem() == null) { startGame(); return; }
+        if (!loadLibrary() || problem() == null) { startGame(); return; }
         buildUi();
     }
 
@@ -164,7 +100,8 @@ public class SetupActivity extends Activity {
                 + "  " + WIDE + "  the Steam release's widescreen margins (optional; made when Steam's copy is installed)\n"
                 + "  " + SRAM + "  your battery save (optional)\n"
                 + "then choose them below, all at once or one by one. Each file is checked before it is kept. They are "
-                + "copied into:\n" + dataDir().getAbsolutePath() + "\n(you can also copy them there by hand with adb push).");
+                + "copied into:\n" + dataDir().getAbsolutePath() + "\n(you can also copy them there by hand with adb push).\n"
+                + "A save and options already there stay: only a file you choose here replaces the one it is.");
         info.setPadding(0, pad / 2, 0, pad / 2);
         col.addView(info);
         status = new TextView(this);
@@ -182,9 +119,9 @@ public class SetupActivity extends Activity {
     private void refresh() {
         File d = dataDir();
         File assets = new File(d, ASSETS), wide = new File(d, WIDE), sram = new File(d, SRAM);
-        String ap = assetsProblem();
+        String ap = problem(), wp = wide.isFile() ? wideProblem(wide.getAbsolutePath()) : null;
         status.setText("ct_assets:      " + (ap == null ? assets.length() + " bytes" : ap) + "\n"
-                     + "Steam margins:  " + (wideOk(wide) ? wide.length() + " bytes" : "none (optional)") + "\n"
+                     + "Steam margins:  " + (!wide.isFile() ? "none (optional)" : wp == null ? wide.length() + " bytes" : wp) + "\n"
                      + "save:           " + (sram.isFile() ? sram.length() + " bytes" : "none"));
         start.setEnabled(ap == null);
     }
@@ -211,15 +148,14 @@ public class SetupActivity extends Activity {
             try {
                 copy(uris.get(k), tmp);
                 String[] why = { null };
-                String name = kind(tmp, why);
+                String name = fileName(tmp.getAbsolutePath(), why);
                 if (name == null) {
                     tmp.delete();
                     report.append("Not kept: ").append(why[0]).append(".\n");
                     continue;
                 }
                 File to = new File(dataDir(), name);
-                if (to.exists() && !to.delete()) throw new Exception("cannot replace " + to);
-                if (!tmp.renameTo(to)) throw new Exception("cannot write " + to);
+                if (!tmp.renameTo(to)) throw new Exception("cannot write " + to);   // (over the old one, which stays if it fails)
                 report.append("Kept as ").append(name).append(".\n");
             } catch (Exception e) {
                 tmp.delete();

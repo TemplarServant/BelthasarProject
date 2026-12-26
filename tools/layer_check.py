@@ -71,7 +71,7 @@ LAYERS = {
     'mod': ['widext', 'fieldnative', 'hdraster', 'artpack', 'artmap', 'maphd', 'tone', 'artfile', 'png', 'motion', 'scene_art', 'title_intro_mods', 'art/*'],
     'platform': [
         'present', 'present_vk', 'settings', 'overlay', 'overlay_stub', 'launcher', 'launcher_ui', 'launcher_ui_stub',
-        'macos', 'macos_menu', 'macos_paths', 'macos_window', 'android', 'nx', 'touchpad', 'crash_report',
+        'macos', 'macos_menu', 'macos_paths', 'macos_window', 'android', 'player_files', 'nx', 'touchpad', 'crash_report',
         'crash_report_nx', 'debug_sections', 'omp_policy',
     ],
     'host': ['field', 'field_*', 'battle_hd'],
