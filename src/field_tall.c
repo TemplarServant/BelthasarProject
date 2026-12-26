@@ -182,13 +182,13 @@ void fieldTallBoxPlace(FieldMain* fm, uint8_t* shown, int w, int band) {
   }
 }
 // The world's extra lines (a mod, R6): the map's rows above and below the view, composed by the world's own pass with
-// the picture moved by the band's lines (frame.h CtFrameWorldView.y0: the map's rows from a tilemap built round the moved
-// camera, each per-line table at its nearest view line, the objects from their uncut pieces), with the frame's
+// the picture moved by the band's lines (frame.h CtFrameWorldView.y0: the map's rows from the whole world, each
+// per-line table at its nearest view line, the objects from their uncut pieces), with the frame's
 // brightness and its nearest line's curtain. The world wraps: the view stands in the picture's middle. Not under the
 // mode-7 pictures (the time gauge, the world map) nor the menu's shell: black there.
 int fieldTallWorldOn(const FieldMain* fm) {
   return g_hostInteractive && hostPicH() > CAMH && fm->wd.wram && fm->inWorld && !fm->battlePhase && !fm->gameOver &&
-         fm->menuPhase != 2 && !fm->owGaugePh && !fm->owMapPh && (g_owFrameLines.bgmode & 7) != 7 && !tallNoWorld();
+         fm->menuPhase != 2 && !fm->owGaugePh && !fm->owMapPh && !tallNoWorld();
 }
 // A stage's taller picture (the race, the endings: seq_pic.c drew its extra lines into g_seqTall).
 int fieldTallStageRows(const uint8_t* shown, int w) {
@@ -203,9 +203,10 @@ int fieldTallStageRows(const uint8_t* shown, int w) {
   memcpy(g_tallPic + (size_t)(g_seqTallTop + CAMH) * w * 3, g_seqTall + (size_t)g_seqTallTop * w * 3, (size_t)w * g_seqTallBottom * 3);
   return 1;
 }
-int fieldTallWorldRows(FieldMain* fm, const CtFrameWindows* fw, const uint8_t* shown, int w, int X0, int bright) {
-  const int H = hostPicH();
-  if (w > FIELD_WMAX || !fieldTallWorldOn(fm)) return 0;
+int fieldTallWorldRows(const CtFrameWorld* fr, const uint8_t* shown) {
+  const int w = fr->W, H = fr->H, bright = fr->level;
+  const CtFrameWindows* fw = fr->win;
+  if (w > FIELD_WMAX || H <= CAMH) return 0;
   const size_t n = (size_t)w * H * 3;
   if (g_tallN < n) { free(g_tallPic); g_tallPic = (uint8_t*)malloc(n); g_tallN = g_tallPic ? n : 0; }
   if (!g_tallPic) return 0;
@@ -213,23 +214,11 @@ int fieldTallWorldRows(FieldMain* fm, const CtFrameWindows* fw, const uint8_t* s
   g_tallW = w; g_tallH = H; g_tallVy = vy;
   memcpy(g_tallPic + (size_t)vy * w * 3, shown, (size_t)w * CAMH * 3);
   static uint8_t band[FIELD_WMAX * CAMH * 3];
-  static uint16_t viewMap[2][CT_WORLD_VIEW_W * 32];
-  static CtWorldStream stm;
-  const CtWorldCam* cs = fm->wd.haveShow ? &fm->wd.camShow : &fm->wd.cam;
-  const uint8_t* eg[2] = { NULL, NULL };
-  if (CtSettingsGet()->sceneAdjust && fm->wd.extOn && w > CAMW) owExtGrids(&fm->wd, eg);
   uint8_t bd[3]; for (int c = 0; c < 3; c++) bd[c] = (uint8_t)(bright >= 15 ? fw->wipeBd[c] : bright <= 0 ? 0 : fw->wipeBd[c] * bright / 15);
   for (int side = 0; side < 2; side++) {
     const int rows = side ? nb : vy, y0 = side ? -(CAMH - nb) : 0;   // (the band's rows; the moved picture's first row)
     if (rows <= 0) continue;
-    const int shift = side ? nb : -vy;                 // (row y of the moved picture shows the view's line y + shift)
-    CtWorldCam c2 = *cs; c2.bg1v = (uint16_t)(c2.bg1v + shift); c2.bg2v = (uint16_t)(c2.bg2v + shift);
-    memset(&stm, 0, sizeof stm); stm.ext[0] = eg[0]; stm.ext[1] = eg[1];
-    CtWorldTilemapViewInto(&stm, fm->wd.wram, &c2, viewMap);
-    CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
-    if (stm.view) { vw.cell[0] = stm.view[0]; vw.cell[1] = stm.view[1]; vw.cols = CT_WORLD_VIEW_W; }
-    vw.W = w; vw.X0 = X0; vw.y0 = shift; vw.band = 1;
-    worldComposeAt(band, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, fw, &g_owFrameObjs);
+    worldComposeAt(band, fr, &fr->view[side ? CT_WORLD_VIEW_BOTTOM : CT_WORLD_VIEW_TOP]);
     for (int r = 0; r < rows; r++) {                   // (the band's row r: the moved picture's row r - y0)
       const int my = r - y0, ty = side ? vy + CAMH + r : r;
       uint8_t* o = g_tallPic + (size_t)ty * w * 3;

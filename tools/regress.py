@@ -27,7 +27,8 @@ order, in one worker beside the batch. Checks that run the same command (argv, e
 env_rule: run_key) share one process and each is graded on its output (run_group);
 tools/regress_share.py proves when several checks can be given the same command. Checks
 whose declared inputs are missing are skipped with the missing file named (they stay in the
-suite so the needed capture stays discoverable).
+suite so the needed capture stays discoverable). A check whose tool stops because a state of the
+playthrough's route is not there is a SKIP too, read off the line the tool prints (ROUTE_SKIP).
 
 Exit status: 1 iff any check FAILed (SKIPs do not fail the suite).
 --check-inputs exits 1 if any input is missing or its sha256 disagrees with the
@@ -41,6 +42,8 @@ import json
 import os
 import queue
 import re
+import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -86,6 +89,12 @@ def missing_inputs(check, root=ROOT):
             if not os.path.exists(os.path.join(root, p))]
 
 
+def missing_tool(check):
+    """"needs_tool": programs any one of which the check needs on PATH ("gcc", "clang"). What is missing, or ''."""
+    tools = check.get("needs_tool") or []
+    return "" if not tools or any(shutil.which(t) for t in tools) else "no %s on PATH" % " or ".join(tools)
+
+
 # Where a missing input comes from, and the command that makes it: (key, title, command). A SKIP's note names the files;
 # the section after the table (skip_advice) says what to run for them, so a recipe-made state does not read like a
 # capture nobody else has.
@@ -93,9 +102,13 @@ ORIGINS = (
     ("rom", "made from the ROM", "python tools/setup.py --rom <your ROM>"),
     ("recipe", "states made by a recipe", "python tools/fixtures.py make all"),
     ("third-party", "public battery saves", "python tools/fetch_saves.py"),
+    ("route", "states of the playthrough's route", "python tools/playthrough.py play <leg>"),
     ("private", "the owner's captures, no recipe yet (tools/private_captures.json)", None),
     ("unknown", "from none of the above", None),
 )
+# What a tool prints when it stops for want of a state of the route (tools/playthrough.py need_state). No check declares
+# those states as inputs -- most tools make the ones they lack -- so the SKIP is read off the run's own output.
+ROUTE_SKIP = re.compile(r"^route state (.+) does not exist: SKIP\r?$", re.M)
 ROM_MADE = ("Chrono_Trigger_USA_SNES.sfc", "ct_assets.dat", "ct_tables.dat")
 _origins = None
 
@@ -123,6 +136,8 @@ def input_origin(path):
         _origins = (recipe, third, private)
     recipe, third, private = _origins
     path = path.replace("\\", "/")
+    if path.startswith("saves/playthrough/"):
+        return "route"
     base = re.sub(r"\.(wram|vram|oam)$", "", path)   # a `peek` fixture's sidecars: the origin of its path
     if path in ROM_MADE or path.startswith(("src/data/", "src/xlat/")):
         return "rom"
@@ -168,6 +183,8 @@ def run_check(check, root=ROOT, extra_env=None):
     if miss:
         return {"status": "SKIP", "secs": 0.0,
                 "note": "missing input: " + ", ".join(miss), "out": ""}
+    if missing_tool(check):
+        return {"status": "SKIP", "secs": 0.0, "note": missing_tool(check), "out": ""}
     env = dict(os.environ)
     if root != ROOT:
         # a lab's checks run its own build (the rule _build applies): the shell's other tree (CT_BUILD_DIR: battle_ab,
@@ -203,6 +220,8 @@ def run_check(check, root=ROOT, extra_env=None):
             env[k] = str(v)
     env.update(extra_env or {})
     timeout = check.get("timeout_s", 120)
+    if STOPPED:
+        raise Stopped(check["name"])
     try:
         # Popen + communicate instead of run(): on a timeout the whole process tree is killed. A check whose argv is a
         # python tool spawns build\ct*.exe as a grandchild; run() would kill only the python child, leaving the exe as
@@ -213,17 +232,21 @@ def run_check(check, root=ROOT, extra_env=None):
                                  _cache_real_run(env, timeout), cache=ORACLE_CACHE)
             out = (r.stdout or "") + (r.stderr or "")
             return grade(check, out, time.time() - t0)
-        p = subprocess.Popen(argv, cwd=root, env=env,
+        p = subprocess.Popen(argv, cwd=root, env=env, start_new_session=os.name != "nt",
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
+        LIVE.add(p)
         try:
+            if STOPPED:                      # (the signal came between the launch and the line above)
+                kill_tree(p)
             so, se = p.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
-            else:
-                p.kill()
+            kill_tree(p)
             so, se = p.communicate()
             raise subprocess.TimeoutExpired(p.args, timeout, output=so, stderr=se)
+        finally:
+            LIVE.discard(p)
+        if STOPPED:
+            raise Stopped(check["name"])
         out = (so or "") + (se or "")
     except subprocess.TimeoutExpired as e:
         out = ""
@@ -239,6 +262,43 @@ def run_check(check, root=ROOT, extra_env=None):
     return grade(check, out, time.time() - t0)
 
 
+# The checks running now, each with every process it started. On Linux and macOS a check runs in a session of its own, so one
+# signal reaches all of it; for the same reason neither the terminal's Ctrl+C nor `timeout`'s signal reaches it by itself,
+# and stop_checks_on_signals passes them on. On Windows taskkill finds the tree and the console tells every process.
+LIVE = set()
+STOPPED = []
+
+
+class Stopped(Exception):
+    """The suite was told to stop: this check was killed or never started, and has no verdict."""
+
+
+def kill_tree(p):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+        return
+    try:
+        os.killpg(p.pid, signal.SIGKILL)     # (the session's leader: its pid is the group's)
+    except OSError:                          # (the group is gone)
+        p.kill()
+
+
+def stop_checks_on_signals():
+    if os.name == "nt":
+        return
+
+    def stop(num, _frame):
+        STOPPED.append(num)
+        for p in list(LIVE):
+            kill_tree(p)
+        if num == signal.SIGINT:
+            raise KeyboardInterrupt
+        sys.exit(128 + num)
+    for num in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(num) is not signal.SIG_IGN:      # (nohup, or a shell's background job)
+            signal.signal(num, stop)
+
+
 def run_key(check):
     """Two checks with this key run the same process: the same argv, env and env_rule."""
     return json.dumps([check["argv"], check.get("env") or {}, check.get("env_rule") or {}], sort_keys=True)
@@ -249,8 +309,8 @@ def run_group(group):
     first check that can run (all its inputs present) runs it and every other one is graded on the same output. A check
     with a missing input SKIPs on its own. tools/regress_share.py proves when checks can be given the same env.
     Returns [(check, result)]."""
-    out = [(c, run_check(c)) for c in group if missing_inputs(c)]
-    live = [c for c in group if not missing_inputs(c)]
+    out = [(c, run_check(c)) for c in group if missing_inputs(c) or missing_tool(c)]
+    live = [c for c in group if not missing_inputs(c) and not missing_tool(c)]
     if live:
         r = run_check(live[0])
         out.append((live[0], r))
@@ -263,6 +323,17 @@ def run_group(group):
 
 
 def grade(check, out, secs):
+    m = ROUTE_SKIP.search(out)
+    if m:
+        # A SKIP only when the run stopped there with nothing graded: a result printed before the stop is not hidden.
+        wants, pins = check.get("expect", []), check.get("pin") or []
+        if any(any(w in l for w in wants) or any(re.search(rx, l) for rx in pins)
+               for l in out.splitlines() if not ROUTE_SKIP.match(l)):
+            return {"status": "FAIL", "secs": secs, "out": out,
+                    "note": "stopped part way, missing route state: " + m.group(1),
+                    "first_miss": next((w for w in wants if w not in out), m.group(0).strip())}
+        return {"status": "SKIP", "secs": secs, "note": "missing route state: " + m.group(1), "out": out,
+                "missing": [m.group(1)]}
     for want in check.get("expect", []):
         if want not in out:
             return {"status": "FAIL", "secs": secs,
@@ -923,6 +994,7 @@ def main():
                     help="mutants at once, each in a lab at build/_mutlabs/<k> (default min(8, CPUs/2)); 0 = one at a "
                          "time in the working tree itself (the old path)")
     args = ap.parse_args()
+    stop_checks_on_signals()
 
     if args.check_inputs:
         sys.exit(do_check_inputs())
@@ -1060,7 +1132,7 @@ def main():
     missing = {}
     for c in checks:
         if results[c["name"]]["status"] == "SKIP":
-            for p in missing_inputs(c):
+            for p in missing_inputs(c) or results[c["name"]].get("missing", []):
                 missing[p] = missing.get(p, 0) + 1
     for line in skip_advice(missing):
         print(line)

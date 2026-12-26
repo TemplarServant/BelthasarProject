@@ -17,11 +17,13 @@ touch controls are drawn over the picture, and a Bluetooth or USB controller wor
   takes the ROM, which only the setup reads. The app and the desktop setup should be the same release: a container
   whose tables are laid out for another version, or that another version's setup made (the data's revision stamp,
   [ROM.md](ROM.md#the-data-free-belthasar)), is refused with a message.
-- **Each file is known by its content and checked before it is kept** (`SetupActivity`): a ROM-free `ct_assets.dat`
-  (the header and directory, as `CtAssetsOpen`; the tables inside, or an earlier setup's `ct_tables.dat` beside it), a
-  `ct_wide.dat` (`CTWD`, version 3), a save's 8192 bytes. A file that fails is dropped with the reason, the one already
-  there stays, and the game only starts on files that pass; `src/android.c` checks them again before the engine reads
-  them (a file replaced by hand) and says so instead of closing.
+- **Each file is known by its content and checked before it is kept**: this version's ROM-free `ct_assets.dat` with its
+  tables, its `ct_wide.dat`, a save's 8192 bytes. A file that fails is dropped with the reason, and the one already there
+  stays. The checks are C, `src/player_files.c`: the file screen (`SetupActivity`) asks them through JNI and the game's
+  start (`src/android.c`) asks the same ones, so a `ct_assets.dat` the start would refuse always opens the screen
+  (`python tools/player_files_check.py`, no ROM and no phone).
+- **After an update that needs the data made again** the file screen opens by itself and says why. Choose the new
+  `ct_assets.dat` there. The save and the options are not touched.
 
 ## Requirements (Windows)
 
@@ -95,8 +97,13 @@ adb push ct_wide.dat /sdcard/Android/data/org.belthasar.ct/files/
 adb push ct_sram.srm /sdcard/Android/data/org.belthasar.ct/files/
 ```
 
-To pick other files later, clear the app's storage (Settings > Apps > Belthasar > Storage). Saves live in the same
-folder, so back up `ct_sram.srm` before you clear it.
+The screen opens again by itself only when `ct_assets.dat` is missing or refused. To change a file while the game runs
+(add `ct_wide.dat`, say), push it by hand as above. **Do not clear the app's storage for that: the save is in the same
+folder and is erased with it.** If you must clear it, copy the save out first:
+
+```bat
+adb pull /sdcard/Android/data/org.belthasar.ct/files/ct_sram.srm
+```
 
 ## Controls
 

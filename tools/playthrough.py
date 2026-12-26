@@ -457,11 +457,26 @@ def _legacy_oracle_shas():
 PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed84de4ce5cf74324703293a0baa077d0'}
 
 
+# {an oracle's key: the key of the same oracle before it}, for a change of the source that compiles to the same program: what
+# was made under the second is accepted under the first whole, its pictures too, and what the second accepts (PICTURE_ONLY, a
+# pair of its own here) as well. Exact keys, as above. A pair needs its proof: the same ct_oracle.exe from the two sources.
+#   2026-12-26: src/world.h (#589, #590) gives the port's stream another shape and declares the port's own functions; the
+#   oracle includes it and uses neither. Proof: built in one folder from 84e09898 and from 3756a86b (tools/build.py
+#   ct_oracle), ct_oracle.exe is the same file byte for byte, and so are the sections and relocations of its 21 objects.
+SAME_PROGRAM = {'src4:9675b09f74fe466a56facc667a7596ef279600e5': 'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04'}
+
+
 def _older_shas(picture=False):
     """The oracle keys accepted besides the current one, for an entry that holds a picture or one that does not."""
-    shas = _legacy_oracle_shas()
-    before = None if picture else PICTURE_ONLY.get(_oracle_sha())
-    return shas + [before] if before else shas
+    shas, sha, seen = list(_legacy_oracle_shas()), _oracle_sha(), set()
+    while sha and sha not in seen:                          # back along the pairs; `seen` ends a ring
+        seen.add(sha)
+        if not picture and sha in PICTURE_ONLY:
+            shas.append(PICTURE_ONLY[sha])
+        sha = SAME_PROGRAM.get(sha)
+        if sha:
+            shas.append(sha)
+    return shas
 
 
 def key_fresh(keyfile, make):
@@ -604,6 +619,8 @@ def key_selftest():
                 print('FAIL an unseen src2 key is refused'); fails += 1
             # A change of the oracle that moves its pictures alone (PICTURE_ONLY): the pair, an oracle before both.
             saved_cache, saved_pairs, saved_env = CART_CACHE, dict(PICTURE_ONLY), os.environ.pop('PT_NOCACHE', None)
+            saved_same = dict(SAME_PROGRAM)
+            SAME_PROGRAM.clear()
             CART_CACHE, start = os.path.join(tmp, 'cart'), os.path.join(tmp, 'start.state')
             os.makedirs(CART_CACHE, exist_ok=True)
             with open(start, 'wb') as f:
@@ -642,10 +659,35 @@ def key_selftest():
                     print("PASS another oracle's pair accepts nothing")
                 else:
                     print("FAIL another oracle's pair accepts nothing"); fails += 1
+                # The same program from another source (SAME_PROGRAM), and what that source's own pair accepts.
+                same = 'src4:selftest-same'
+                PICTURE_ONLY.clear()
+                PICTURE_ONLY[same] = before
+                SAME_PROGRAM.clear()
+                SAME_PROGRAM[current] = same
+                got = [(taken(w, same), taken(w, before), taken(w, third)) for w in ('state', 'timeline', 'tape', 'picture')]
+                if got == [(True, True, False)] * 3 + [(True, False, False)]:
+                    print("PASS the same program's entries are accepted, pictures too, and its own pair's without them")
+                else:
+                    print("FAIL the same program's entries are accepted, pictures too, and its own pair's without them:", got); fails += 1
+                # Two such changes in a row: the program is the same from the first to the last. A ring of pairs ends.
+                older = 'src4:selftest-older'
+                PICTURE_ONLY.clear()
+                PICTURE_ONLY[older] = before
+                SAME_PROGRAM[same] = older
+                got = [(taken(w, same), taken(w, older), taken(w, before), taken(w, third)) for w in ('state', 'picture')]
+                SAME_PROGRAM[older] = current
+                got.append(taken('picture', older))
+                if got == [(True, True, True, False), (True, True, False, False), True]:
+                    print("PASS two pairs in a row are followed to the first program")
+                else:
+                    print("FAIL two pairs in a row are followed to the first program:", got); fails += 1
             finally:
                 CART_CACHE = saved_cache
                 PICTURE_ONLY.clear()
                 PICTURE_ONLY.update(saved_pairs)
+                SAME_PROGRAM.clear()
+                SAME_PROGRAM.update(saved_same)
                 if saved_env is not None:
                     os.environ['PT_NOCACHE'] = saved_env
         finally:
@@ -964,18 +1006,62 @@ def find(legs, name):
 
 
 # --------------------------------------------------------------------------------------------------------- the cartridge
+def need_state(state):
+    """Stop here when a start state is not there ('boot' is power-on, no file). A route state (STATES, made by `play`) ends
+    the run with the line tools/regress.py grades as a SKIP (ROUTE_SKIP there); any other missing state is an error."""
+    if state == 'boot' or os.path.exists(state):
+        return
+    path = os.path.abspath(state)
+    inside = os.path.normcase(path).startswith(os.path.normcase(os.path.abspath(STATES)) + os.sep)
+    shown = path
+    if os.path.normcase(path).startswith(os.path.normcase(ROOT) + os.sep):
+        shown = os.path.relpath(path, ROOT)
+    shown = shown.replace(os.sep, '/')
+    sys.exit('route state %s does not exist: SKIP' % shown if inside else 'state %s does not exist' % shown)
+
+
+def peek_wram(state, raw, btn='0:0', frames=None):
+    """`ct.exe --peek` of a state into raw (and its .wram / .vram / .oam); returns the WRAM. A state that is not there, or
+    a peek that fails, stops the run and says so: the files an earlier run left at raw are never read in its place."""
+    need_state(state)
+    for ext in ('', '.wram', '.vram', '.oam'):
+        if os.path.exists(raw + ext):
+            os.remove(raw + ext)
+    r = subprocess.run([CT, '--peek', state, raw] + (['--frames', str(frames)] if frames is not None else []) +
+                       ['--btnscript', btn], cwd=ROOT, env=RULE, capture_output=True, text=True, errors='replace')
+    if r.returncode or not os.path.exists(raw + '.wram'):
+        sys.exit('ct.exe --peek %s failed (exit code %d):\n%s' % (state, r.returncode, (r.stdout + r.stderr).strip()))
+    with open(raw + '.wram', 'rb') as f:
+        return f.read()
+
+
 def oracle_play(start, pad, out_state, png=None):
-    """Play pad from start ('boot' = power-on, erased cartridge); write the end state (and its picture)."""
+    """Play pad from start ('boot' = power-on, erased cartridge); write the end state (and its picture). True when the
+    cartridge wrote it. The state is written beside out_state and moved there at the end, so start and out_state may be the
+    same file; when the run fails, what an earlier one left at out_state goes too: it would pass for this run's."""
+    need_state(start)
     os.makedirs(os.path.dirname(out_state), exist_ok=True)
     os.makedirs(TMP, exist_ok=True)
     raw = os.path.join(TMP, 'end.raw')
+    part = '%s.%d.part' % (out_state, os.getpid())
+    for p in [part] + [raw + ext for ext in ('', '.wram', '.vram', '.oam')]:
+        if os.path.exists(p):
+            os.remove(p)
     frames = sum(n for _, n in pad)
-    subprocess.run([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(argpad(pad)) or '0:0'],
-                   cwd=ROOT, env=dict(RULE, PEEK_SAVE=out_state), capture_output=True)
+    r = subprocess.run([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(argpad(pad)) or '0:0'],
+                       cwd=ROOT, env=dict(RULE, PEEK_SAVE=part), capture_output=True, text=True, errors='replace')
+    if r.returncode or not os.path.exists(part):
+        sys.stderr.write('ct.exe --peek %s failed (exit code %d):\n%s\n' % (start, r.returncode, (r.stdout + r.stderr).strip()))
+        same = start != 'boot' and os.path.exists(out_state) and os.path.samefile(start, out_state)
+        for p in [part] + ([] if same else [out_state]):
+            if os.path.exists(p):
+                os.remove(p)
+        return False
+    os.replace(part, out_state)
     if png:
         subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'ct.py'), 'fb2png', raw, png], cwd=ROOT,
                        capture_output=True)
-    return os.path.exists(out_state)
+    return True
 
 
 # The cartridge's side of a leg's compare never changes while the route, the start state and the oracle stand, and it
@@ -1034,6 +1120,7 @@ def oracle_timeline(start, pad, mon=None):
         import json
         with open(ck, 'r') as f:
             return [(f_, d) for f_, d in json.load(f)]
+    need_state(start)
     r = subprocess.run([CT, ROM, '--monitor', ','.join('%s:%d' % (a, n) for _, a, _, n in mon), '--from', start,
                         '--input', btnscript(argpad(pad)), '--frames', str(frames), '--diff'], cwd=ROOT, env=RULE,
                        capture_output=True, text=True, errors='replace')
@@ -1084,6 +1171,7 @@ def oracle_tape(start, pad, out):
         shutil.copyfile(ck, out)
         with open(out, 'rb') as f:
             return f.read().count(bytes((10,)))
+    need_state(start)
     raw = os.path.join(TMP, 'tape.raw')
     pr = subprocess.Popen([CT, '--peek', start, raw, '--frames', str(frames), '--btnscript', btnscript(argpad(pad)) or '0:0'], cwd=ROOT,
                           env=dict(RULE, PEEK_APUTRACE='0:%d' % frames), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -1104,9 +1192,7 @@ def oracle_tape(start, pad, out):
 
 
 def wram_of(state):
-    raw = os.path.join(TMP, 'seed.raw')
-    subprocess.run([CT, '--peek', state, raw, '--btnscript', '0:0'], cwd=ROOT, env=RULE, capture_output=True)
-    return open(raw + '.wram', 'rb').read()
+    return peek_wram(state, os.path.join(TMP, 'seed.raw'))
 
 
 SHOTS = range(-6, 7)            # the port's frames shot around the leg's end: the picture's offset is reported, not assumed
@@ -1213,7 +1299,8 @@ def oracle_picture(start, pad, cache=False):
     if ck and os.path.exists(ck):
         with open(ck, 'rb') as f:
             return f.read()
-    oracle_play(start, pad, os.path.join(TMP, 'cmp_end.state'))
+    if not oracle_play(start, pad, os.path.join(TMP, 'cmp_end.state')):
+        sys.exit('playthrough: no picture of the cartridge from %s' % start)
     o = open(os.path.join(TMP, 'end.raw'), 'rb').read()
     px = bytearray()
     for y in range(224):
@@ -1312,8 +1399,7 @@ def cmp_leg(legs, i, verbose):
     if lg['oracle_only']:
         print('playthrough: %s oracle-only (%s)' % (lg['name'], lg['note']))
         return None
-    if start != 'boot' and not os.path.exists(start):
-        sys.exit('playthrough: %s has no start state (%s): run `play all` first' % (lg['name'], start))
+    need_state(start)
     os.makedirs(TMP, exist_ok=True)                          # (a cached cartridge side makes no file of its own here)
     if CLOCK:                                                # the cartridge's clock: its SPC stores, replayed (CT_APUTAPE)
         tape = os.path.join(TMP, 'aputape.txt')
@@ -1370,6 +1456,34 @@ def cmp_leg(legs, i, verbose):
 
 
 # ------------------------------------------------------------------------------------------------------------- commands
+def cmp_many(names, one, jobs, size=lambda k: 0):
+    """Several legs graded by one(k) -> (stdout, exit code, stderr) of `cmp <names[k]>`, printed in order; the largest
+    size(k) starts first. Returns [True SAME / False / None not a graded leg (oracle-only)]. A leg whose run stopped before its verdict (its start state is not there,
+    ct.exe failed) is NOT GRADED: it counts among the legs and not among the SAME ones, so the check over them FAILs and
+    the others' verdicts stay in sight. Only when every leg stopped for want of a state is the whole run a SKIP."""
+    from concurrent.futures import ThreadPoolExecutor
+    res, why = [], []
+    with ThreadPoolExecutor(jobs) as ex:
+        runs = {k: ex.submit(one, k) for k in sorted(range(len(names)), key=lambda k: -size(k))}
+        for k, name in enumerate(names):
+            out, rc, err = runs[k].result()
+            m = re.search(r'^playthrough: (\d+)/(\d+) legs SAME$', out, re.M)
+            sys.stdout.write(out[:m.start()] if m else out); sys.stdout.flush()
+            if m and not rc:
+                res.append(None if m.group(2) == '0' else m.group(1) == '1')
+                continue
+            last = (err.strip().splitlines() or ['no output'])[-1]
+            why.append(last)
+            print('playthrough: NOT GRADED %s -- %s' % (name, last[:-len(': SKIP')] if last.endswith(': SKIP') else last))
+            sys.stderr.write('playthrough: cmp %s stopped (exit code %d):\n%s\n' % (
+                name, rc, '\n'.join('  ' + l for l in err.strip().splitlines()[-12:])))
+            res.append(False)
+            sys.stdout.flush()
+    if why and len(why) == len(names) and all(w.startswith('route state ') and w.endswith(': SKIP') for w in why):
+        sys.exit(why[0])
+    return res
+
+
 def main():
     global TMP
     sys.stdout.reconfigure(line_buffering=True)      # a watched run shows each line as it is made
@@ -1502,20 +1616,23 @@ def main():
             # -jN: the legs graded N at a time, each its own `cmp <leg>` with its own scratch (PT_TMP), printed in route
             # order. The start states are made above, once; a child finds them keyed and current. The longest legs start first:
             # one begun near the end would run on alone.
-            from concurrent.futures import ThreadPoolExecutor
-            def one(i):
-                env = dict(os.environ, PT_TMP=os.path.join(TMP, 'j%d' % i), PT_CLOCK='1' if CLOCK else '0')
+            def one(k):
+                env = dict(os.environ, PT_TMP=os.path.join(TMP, 'j%d' % todo[k]), PT_CLOCK='1' if CLOCK else '0')
                 os.makedirs(env['PT_TMP'], exist_ok=True)
-                return subprocess.run([sys.executable, os.path.abspath(__file__), 'cmp', legs[i]['name']] +
-                                      (['-v'] if '-v' in a else []), cwd=ROOT, env=env, capture_output=True,
-                                      text=True, errors='replace').stdout
-            res = []
-            with ThreadPoolExecutor(jobs[0]) as ex:
-                runs = {i: ex.submit(one, i) for i in sorted(todo, key=lambda i: -sum(n for _, n in legs[i]['pad']))}
-                for out in (runs[i].result() for i in todo):
-                    m = re.search(r'^playthrough: (\d+)/(\d+) legs SAME$', out, re.M)
-                    sys.stdout.write(out[:m.start()] if m else out); sys.stdout.flush()
-                    res.append(None if not m or m.group(2) == '0' else m.group(1) == '1')
+                r = subprocess.run([sys.executable, os.path.abspath(__file__), 'cmp', legs[todo[k]]['name']] +
+                                   (['-v'] if '-v' in a else []), cwd=ROOT, env=env, capture_output=True,
+                                   text=True, errors='replace')
+                return r.stdout, r.returncode, r.stderr
+            res = cmp_many([legs[i]['name'] for i in todo], one, jobs[0],
+                           size=lambda k: sum(n for _, n in legs[todo[k]]['pad']))
+        elif len(todo) > 1:
+            def one(k):                                   # in this process, one after the other; a leg that stops stops alone
+                try:
+                    r = cmp_leg(legs, todo[k], '-v' in a)
+                except SystemExit as e:
+                    return '', 1, str(e.code)
+                return 'playthrough: %d/%d legs SAME\n' % (bool(r), r is not None), 0, ''
+            res = cmp_many([legs[i]['name'] for i in todo], one, 1)
         else:
             res = [cmp_leg(legs, i, '-v' in a) for i in todo]
         graded = [r for r in res if r is not None]

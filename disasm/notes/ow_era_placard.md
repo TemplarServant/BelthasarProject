@@ -148,3 +148,58 @@ frame, 0 differing, while the map around them already differs by 66–86% for un
 4. Which era each descriptor SPELLS is only confirmed for `$75` ("1000 A.D.", it matches the old
    `era_hud.h` capture) and `$76` (rendered and read). The rest are identified by world, not by reading
    the glyphs.
+
+## Nobody walks into world 7 (1999 A.D., location 1F7): its placard is never on the screen (2026-12-25)
+
+World 7's packet does carry a playable world: its bootstrap ($7F:0400) starts the placard's script (`$7F:048B`, op 30 7A) from one
+place only, `$7F:043A`, and the lead (`35 04 34`) at `$7F:04A8`. That is the arm left when every test before it fails:
+
+| op 26 (branch if set) | flag, as the story page holds it | goes to |
+|---|---|---|
+| `$7F:040F` `$1BA7` & 20 | `$7F01F0` bit 5 | `$7F:044E` |
+| `$7F:0414` `$1BA8` & 02 | `$7F01F1` bit 1 | `$7F:0453` |
+| `$7F:0419` `$1BA8` & 04 | `$7F01F1` bit 2 | `$7F:0458` |
+| `$7F:041E` `$1BA9` & 40 | `$7F01F2` bit 6 | `$7F:045D` |
+| `$7F:0423` `$1BAB` & 02 | `$7F01F4` bit 1 | `$7F:0462` |
+| `$7F:0428` `$1BAB` & 10 | `$7F01F4` bit 4 | `$7F:0467` |
+| `$7F:042D` `$1BAB` & 08 | `$7F01F4` bit 3 | `$7F:046C` |
+
+Every way in sets one of the seven first (C2/26D6 copies the page at the world's load):
+
+- **The exit table** ($E5:0000, 814 records): none leads to 1F7. The other seven worlds have 4 to 38 each.
+- **The field's scripts** (every script a location names; the raw bytes of ops DC-E1 with location 1F7, not only the ones the
+  walk reaches): 13 ops in 9 scripts, each a few ops after the op 65 that sets its flag, with no function entry and no
+  jump between the two.
+
+  | location | op at | flag set |
+  |---|---|---|
+  | 0DA | 02DF, 03BD | F0 bit 5 |
+  | 0DB | 0234 | F2 bit 6 |
+  | 1B0, 1D8 | 0616 / 051E | F4 bit 4 |
+  | 1B0, 1D8 | 07E8 / 06DC | F4 bit 3 |
+  | 1D2 | 0628 | F1 bit 1 |
+  | 1D3 | 00CD, 0C97 | F1 bit 2 |
+  | 1D9 | 063F | F4 bit 1 |
+  | 1DB, 1DF | 0331 / 0059 | F1 bit 2 |
+
+- **Op E2** (the place from locals) stands once, in 10F (the party waking up): its place is `$7F0166`, which only 002, 074 and 00C write,
+  with 01, 75 and 0C.
+- **The Epoch's gauge**: the choice 01F7 never becomes a trip there. C2/4799 sends it to 01B0 (with wings) or 01D8 (without).
+  The locations with a gauge of their own (0F3, 1B0, 1D8, 1D9) keep the choice in `$02AF`, and the trip to 1999 A.D. leaves
+  by the ops above; 1D3 and 1DA store 01D9 in it.
+- **The worlds' own entrances** ($7E:7E00, seven bytes a record after the count; C2/24A5 takes the destination): the eight worlds'
+  packets hold 80, 74, 20, 25, 7, 14, 7 and 1 records, and none leads to 1F7.
+- **The worlds' scripts**: no op 05 in the eight names 1F7, and no op writes 1F7 to `$0100` or `$02AF`. World 7's own trips
+  (`$7F:0E00`-`0E7D`) leave it for 1D9, 1D8 and 1B0.
+
+Not read: eight locations whose script pointers are the table's empty ones (1C0, 1C4-1C7, 1CD-1CF, scripts 231-235 and
+320-322). No exit and no script leads to them.
+
+So the placard at 1999 A.D. is data the game does not reach, and no capture of the port grades it.
+
+## Pose $95 shares the placard's tiles and never meets it (2026-12-25)
+
+World 4 (12,000 B.C.) shows pose $95 (C3:FCA5, one piece, tile 1A0: the placard's first) at one place, `$7F:147C`. Its script
+runs only from the bootstrap arm `$7F:0485`, taken when `$1BAA` & 40 is set (`$7F:0428`). The placard's (`$7F:055F`) is started at
+`$7F:0461`, in the arm left when no flag is set, and by nothing else; every other arm ends (op 52) without it. So no frame has
+both, whatever the pose's height, and telling the placard by its pose instead of its tiles changes no picture there.

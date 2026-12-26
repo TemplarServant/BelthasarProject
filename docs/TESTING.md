@@ -39,6 +39,12 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
   PEEK_PCM, PEEK_ARAM, CT_DSP_RAWPCM, PEEK_SHOTS' frames). regress.py keys every such run of a check -- its own argv and
   its python tools' (`tools/oracle_cache_site/sitecustomize.py` on PYTHONPATH, CT_ORACLE_CACHE) -- in
   `build/_oracle_cache`, zlib-compressed, LRU-capped at `CT_ORACLE_CACHE_GB` (default 24; it was 8 and sat full).
+  A run writes in a folder of its own (`build/_oracle_cache/_run`); the entry is made from there, and the files then move
+  to the paths the call named (`tests/test_oracle_cache.py`). Before 2026-12-25 it wrote at those paths and the entry was read
+  back from them: two suites in one tree stored a picture file half written, right in size, and a sound check failed from
+  then on. An entry stored that way does not look wrong. The sign is a check that fails with the cache and passes with
+  `--no-oracle-cache`; the cure is that check alone with `CT_ORACLE_FRESH=1` in the environment (`--only NAME`): its oracle
+  runs are made again and replace their entries. `--clear-oracle-cache` throws every entry away, which costs hours.
 - **The oracle alone, `build/ct_oracle.exe`** (2026-10-16). The cache used to key on ct.exe's sha256, and ct.exe links
   nearly the whole port (battle.c, ct_vm.c, menu.c ...) -- so EVERY port edit threw every cartridge run away. ct_oracle
   is ct.exe's own main.c built with `CT_ORACLE_ONLY`: only `--peek / --monitor / --hdma / --fb` (and `--serve`, the
@@ -203,6 +209,14 @@ makes it (`regress.py` `skip_advice`): made from the ROM (`tools/setup.py --rom`
 recipe's state (`tools/fixtures.py make all`, or `make <path>` for one), a public
 battery save (`tools/fetch_saves.py`), or one of the owner's captures that no recipe
 makes yet — so a state anyone can make does not read like a file only one machine has.
+A check that needs a program names it in `needs_tool` (a list; any one of them on PATH will do), and SKIPs without one.
+
+A state of the playthrough's route (`saves/playthrough/<leg>.state`) is no declared input: most tools make the ones they
+lack (`playthrough.py` `ensure_states`). A tool that only opens one goes through `need_state` / `peek_wram`, which stops the
+run with `route state <path> does not exist: SKIP`; `regress.py` reads that line and reports a **SKIP** with the path, only
+when the run had graded nothing before it: with a result already printed it is a FAIL. In a `cmp` of several legs the leg
+without its state is `NOT GRADED`, counts as not SAME and fails the check, so it hides no other leg's verdict. A state
+that is there but that `ct.exe --peek` cannot load is a FAIL, with what `ct.exe` printed.
 
 **An oracle state a tool makes belongs to the oracle that made it.** A tool that saves
 its own state (`PEEK_SAVE=… ct.exe --peek …`) makes it on every run when that is cheap
@@ -244,6 +258,7 @@ of an untiered check.
 The repository is public and the ROM never comes near it, so GitHub's runners test what needs no ROM. On every push to
 `main` and every pull request:
 
+- **Every planted fault compiles** (`tools/mutation_compile.py`, Linux; see "Every mutation must compile").
 - **No game file in the tree** (`tools/release/check_tracked.py`, also the quick check `tree-tracks-no-game-file`, which asks
   git for the tracked files and so fails in a copy that is no checkout, such as a mutation lab): no
   tracked file is one `tools/release/export_public.py` keeps out of the public tree (the ROM, `ct_assets.dat`,
@@ -506,6 +521,8 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   `menu-naming-window-colour-3-vs-oracle` / `-6-` (`marle --colour N`: the same one with the window colour
   set in Config, `$2991`, on both sides: the opening, the screen and the close). These replaced the own-reference
   `field-atbsel-shot-*` / `field-atbsel-typewriter-step*` pins (CT_ATBSELSHOT is gone).
+* `field-window-colours-with-no-dump-vs-cartridge` (tools/window_colours_cmp.py): each of Config's eight windows with no ROM file
+  beside the game, against the cartridge in six places, with no read ct_assets.dat has no table for.
 * `field-atbsel-flag-*` drive the real selector (Down or not, then A) and pin the `atbselcfg:` line C2/E24C's
   confirm prints; `field-atbsel-cursor-sfx*` its row blip and the $0D76 throttle; `field-naming-*` the keyboard's
   sounds and silences. A run that ends with the screen up prints its tallies from the menu block's frame cap.
@@ -2625,6 +2642,21 @@ is listed as NOT HERE and counts neither way.
 `find` that occurs twice or not at all (STALE), and nobody sees it until that check is mutated again. Red: make the
 `find` longer, or name every site under `edits`.
 
+**Every mutation must compile** (full check `every-mutation-compiles`, `python tools/mutation_compile.py`, 2026-12-25). A
+mutant the compiler refuses is a BUILD FAILED, which proves nothing, and nobody sees it until that check is mutated again:
+the first sweep found 22 of 3,503, most of them broken by a change to the code (a field that moved to WRAM, a function
+that moved to another file), not to the check. The tool applies each one that edits a `.c` or a `.h` and only compiles the
+file it edits (for a header, every source that includes it), with the oracle's definitions too where the file has any,
+and only counts a source in which the fault changes what the preprocessor hands the compiler. A file that does not compile unedited leaves its
+faults UNPROVEN, and the run fails; so do a NAME that is no check and a run that compiled nothing. One with
+an edit no source reads (under an `#if` nothing turns on, in a macro nobody uses) is UNREAD and fails too, unless the
+mutation's `"unread"` field says why. A fault with another system's `"os"`, one in C++ and a declared unread one are NOT
+CHECKED: named, never counted as good, no failure. It needs gcc or
+clang: without either the check SKIPs (`needs_tool`). The CI runs the whole sweep on Linux in a job of its own on every
+pull request, whatever it changed; the check declares the ROM, which it does not read, so that the CI's build jobs leave
+it to that one. Red: write the fault again so that it still does what its `why` says. If it then compiles and SURVIVES,
+the check does not watch what it says: that is the finding, not a reason for a weaker fault.
+
 **In parallel, in mutation labs** (`--mutate-jobs N`, default max(2, min(8, CPUs/2)); 2026-10-16). Each mutant runs in a
 LAB, `build/_mutlabs/<k>` (`tools/ctlib/mutlabs.py`): a copy of the working tree -- its uncommitted
 edits and its ignored inputs too (the ROM, `ct_assets.dat`, `saves/`, `third_party/`, `src/xlat/`,
@@ -3331,6 +3363,9 @@ explicitly as an input dimension instead.
   `argv` exact in the JSON anyway.
 - Timeouts (`timeout_s`) are set at roughly 5x the observed runtime (minimum 30 s);
   a TIMEOUT is reported as FAIL.
+- A check stopped by its limit, or by Ctrl+C or a signal to the suite, is killed with every program it started
+  (`tests/test_regress_stop.py`; before 2026-12-25 Linux and macOS killed the check alone, and a Belthasar.exe writing
+  pictures went on until the disk was full).
 
 ## Suite wall-clock (2026-09-06)
 
@@ -3626,6 +3661,14 @@ oracle from the shapes; a generator that gains a table without `python tools/gen
 platform while a developer's tree, which has the real files, never notices (5ebf30b's `ctMenuChromeExchTM`, PR #2). A
 FAIL is fixed by `python tools/gen/shapes.py make` and committing `tools/gen/shapes/`, never by re-pinning. It SKIPs in a
 tree with no generated files.
+
+### setup-screen-says-the-data-is-another-versions (`python tools/setup_old_data_cmp.py`)
+
+The setup screen on data folders the check makes itself, at the window's smallest size, with a stand-in for the setup: another
+version's data (with and without the ROM) gives the reason and says that the save is not touched; no data, a container cut short,
+a file that is none, and data a failed setup had already made new give none. It opens the screen by CT_LAUNCHER_SHOT, so it does
+not grade that the screen opens by itself. Its lines are words, not measures: a re-pin is right only when the screen's pages change.
+docs/ROM.md, "The player's start".
 
 ### battle-message-window-typed-boxes-sequence-vs-cartridge / battle-message-window-reward-line-sequence-vs-cartridge (`python tools/battle_msg_window_cmp.py typed-boxes | reward-line-comes-and-goes`)
 
@@ -4401,6 +4444,17 @@ of 40,000 frames on the port's own clock drifts three or four frames (the SPC's 
 layers' phases with it -- 470-593 px on these pictures, none of them behaviour. Each case plays leg 159 from its start
 (a seed inside a fight does not start the port's), so the last one is a replay of 103,900 frames: timeouts 5400-7200 s.
 Mutations: each rule's own line (nine in all).
+
+### stage-tables-read-once-a-frame / stage-tables-read-once-a-frame-every-stage (`python tools/stage_lines_check.py STAGE ...`)
+
+The sequence stages' HDMA tables are read once a frame into per-line records (src/frame.h `CtFrameStageLines`) and the
+picture is drawn from those (disasm/notes/seq_picture.md sec. 10). Each stage is played in the port from its recipe's
+state. Pinned: the stage frames and the writes the records hold, that no frame's tables changed before its picture was
+done (`0 frames whose tables changed under the picture` never moves), and how many frames are unlike the one before. The
+quick check plays the race, entry 3 and the gate warp; the full one the other entries and the endings (entry 5, the vortex, by a poke of its request byte `$0139`: no recipe stands there). A change of a
+stage's code or of its length moves the other counts: compare the pictures first (`--against` a build of main). That the
+reading comes after the frame's code is graded by the pictures against the cartridge (a planted fault of
+`attract-race-picture-native-vs-oracle`).
 
 ### seq-frames-between-entry3-with-its-art-past-the-edge / seq-frames-between-entry6-with-its-art-past-the-edge (`python tools/seq_between_art.py entry3|entry6`)
 

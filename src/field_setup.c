@@ -683,14 +683,12 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   uint8_t* sfb = malloc((size_t)CAMW * CAMH * 3);
   for (int f = 0; f < nfr; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
                                   owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v); }
-  owFrameLinesFill(&g_owFrameLines, &fm->wd);              // (the frame's line records, as the world frame fills them)
-  owFrameMapFill(&g_owFrameMap, &fm->wd);
-  owWipeRowsFill(&g_frameWin, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines);
-  owCurtainFill(&g_frameWin, fm->wd.wram, &g_owFrameLines);
-  owFrameObjsFill(&g_owFrameObjs, &fm->wd, &g_owFramePalette);
+  { const OwFrameAsk ask = { .kind = CT_WORLD_LAND, .level = 15, .W = CAMW, .H = CAMH };
+    owFrameFill(&g_owFrame, &fm->wd, &g_frameWin, &ask); }   // (the world's frame, as the frame loop fills it)
+  owWipeRowsFill(&g_frameWin, &g_owFrame);
+  owCurtainFill(&g_frameWin, fm->wd.wram, &g_owFrame.lines);
   owLeadPoseFrame(&fm->wd);
-  { const CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
-    worldComposeAt(sfb, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); }
+  worldComposeAt(sfb, &g_owFrame, &g_owFrame.view[CT_WORLD_VIEW_SNES]);
   FILE* of = fopen(getenv("CT_OWBOAT_SHOT"), "wb");
   if (of) { uint16_t wh[2] = { CAMW, CAMH }; fwrite(wh, 2, 2, of); fwrite(sfb, (size_t)CAMW * CAMH * 3, 1, of); fclose(of); }
   { uint32_t fnv = 2166136261u;                        // render canary over the composed OW view
@@ -713,6 +711,87 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   printf("owboat-shot: boat at world(%d,%d), %d ambient frames -> %s\n",
          bx, by, nfr, getenv("CT_OWBOAT_SHOT"));
   free(sfb); return 0;
+}
+
+enum { OWE_W = 398, OWE_H = 280 };
+// One frame of CT_OWEDGE_TEST: the 256 view beside the wide one and the bands, `m` pixels in from its edges; how many
+// lines do not show the same.
+static uint8_t oweSnes[CAMW * CAMH * 3], oweWide[OWE_W * CAMH * 3], oweBand[OWE_W * CAMH * 3];
+static long owEdgeLines(int m) {
+  const size_t len = (size_t)(CAMW - 2 * m) * 3; const int x0 = (OWE_W - CAMW) / 2 + m;
+  long n = 0;
+  worldComposeAt(oweSnes, &g_owFrame, &g_owFrame.view[CT_WORLD_VIEW_SNES]);
+  worldComposeAt(oweWide, &g_owFrame, &g_owFrame.view[CT_WORLD_VIEW_WIDE]);
+  for (int y = m; y < CAMH - m; y++) n += memcmp(oweSnes + (y * CAMW + m) * 3, oweWide + (y * OWE_W + x0) * 3, len) != 0;
+  for (int side = 0; side < 2; side++) {
+    const int shift = side ? (OWE_H - CAMH) / 2 : -(OWE_H - CAMH) / 2;
+    worldComposeAt(oweBand, &g_owFrame, &g_owFrame.view[side ? CT_WORLD_VIEW_BOTTOM : CT_WORLD_VIEW_TOP]);
+    for (int y = m; y < CAMH - m; y++)               // (the view's line y is the band's y - shift)
+      if (y - shift >= 0 && y - shift < CAMH) n += memcmp(oweSnes + (y * CAMW + m) * 3, oweBand + ((y - shift) * OWE_W + x0) * 3, len) != 0;
+  }
+  return n;
+}
+// A wave on both layers, as an HDMA table writes one: the PPU keeps ten bits of each word, so near an edge a line's scroll
+// is not the camera's own number any more. Down, the cells repeat every 256 lines and the world is ten bits high, so the
+// words are written as the eight bits that say the same to the PPU. (Compared 8 pixels in: the ROM streams no cell past
+// the 256 x 224.)
+static void owEdgeWave(CtFrameLines* fl, const CtFrameWorldMap* mp) {
+  fl->hdmaen |= 0x0A;
+  for (int y = 0; y < CAMH; y++) {
+    const int d = (y >> 2 & 15) - 7;
+    fl->word[CT_OWLN_BG1H][y] = (uint16_t)((mp->bg1h + d) & 0x3FF); fl->word[CT_OWLN_BG2H][y] = (uint16_t)((mp->bg2h - d) & 0x3FF);
+    fl->word[CT_OWLN_BG1V][y] = (uint16_t)((mp->bg1v + d) & 0xFF); fl->word[CT_OWLN_BG2V][y] = (uint16_t)((mp->bg2v - d) & 0xFF);
+    fl->have[y] |= 1u << CT_OWLN_BG1H | 1u << CT_OWLN_BG2H | 1u << CT_OWLN_BG1V | 1u << CT_OWLN_BG2V;
+  }
+}
+// CT_OWEDGE_TEST=1: the camera over the map's edges, in every world. The world is a torus (C2/0568 wraps the camera at
+// $600 across, C2/066C at $400 down): a walk crosses each of its four edges and one corner, streaming as it goes, and
+// every frame's picture is composed on the frame's views. The widescreen's middle and the lines the taller picture's two
+// bands share with the view are drawn from the whole world (CtFrameWorldLand); they must be the 256 view's own, and so must
+// the cells themselves (owLandCompare).
+int fieldModeOwEdgeTest(FieldMain* fm) {
+  enum { W = OWE_W, H = OWE_H, STEP = 2, N = 90 };
+  static const int8_t kDir[5][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 } };
+  int frames = 0, over = 0, bad = 0; long px = 0, cells = 0, waves = 0, waveBad = 0; uint32_t fnv = 2166136261u;
+  for (int id = 0; id < 8; id++) {
+    int wf = 0, wo = 0; uint32_t wh = 2166136261u;
+    for (int k = 0; k < 5; k++) {
+      if (!worldInit(&fm->assets, &fm->wd, id)) { printf("owedge: world %d does not load\n", id); return 1; }
+      worldEnterAt(&fm->wd, 768, 512);
+      // (the world's own script sets the layers' registers in its first passes)
+      for (int f = 0; f < 40; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
+                                     owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v); }
+      // (the camera stands N / 2 steps before the edge)
+      const int dx = kDir[k][0] * STEP, dy = kDir[k][1] * STEP;
+      CtWorldCam* c = &fm->wd.cam;
+      if (dx) c->bg1h = c->bg2h = (uint16_t)(dx > 0 ? 0x600 - N : N);
+      if (dy) c->bg1v = c->bg2v = (uint16_t)(dy > 0 ? 0x400 - N : N);
+      CtWorldTilemapBuild(&fm->wd.stm, fm->wd.wram, c);
+      worldPalRefresh(&fm->wd, 0, 256);
+      for (int f = 0; f < N; f++) {
+        const int h0 = c->bg1h, v0 = c->bg1v;
+        fm->wd.camShow = *c; fm->wd.haveShow = 1;
+        CtWorldStreamNmi(&fm->wd.stm); worldUploadQueueEmpty(fm->wd.wram);
+        const OwFrameAsk ask = { .kind = CT_WORLD_LAND, .level = 15, .W = W, .H = H };
+        owFrameFill(&g_owFrame, &fm->wd, &g_frameWin, &ask);
+        owWipeRowsFill(&g_frameWin, &g_owFrame);
+        cells += owLandCompare(&g_owFrame);
+        const long n = owEdgeLines(0);
+        if (n) { if (bad < 8) printf("owedge: world %d walk %d frame %d cam (%d,%d): %ld lines differ\n", id, k, f, h0, v0, n); bad++; px += n; }
+        wh = (wh ^ ctFnv32(oweSnes, sizeof oweSnes)) * 16777619u; wh = (wh ^ ctFnv32(oweWide, sizeof oweWide)) * 16777619u; wh = (wh ^ ctFnv32(oweBand, sizeof oweBand)) * 16777619u;
+        if (f % 5 == 0) { owEdgeWave(&g_owFrame.lines, &g_owFrame.map); const long m = owEdgeLines(8); waves++; waveBad += m;
+                          if (m && waveBad == m) printf("owedge: world %d walk %d frame %d cam (%d,%d): %ld lines differ under a wave\n", id, k, f, h0, v0, m); }
+        wf++;
+        CtWorldStreamApply(&fm->wd.stm, c, fm->wd.wram, dx, dy);
+        wo += abs(c->bg1h - h0) > 0x300 || abs(c->bg1v - v0) > 0x200;
+      }
+    }
+    printf("owedge: world %d: %d frames, %d edges crossed, pictures %08X\n", id, wf, wo, wh);
+    frames += wf; over += wo; fnv = (fnv ^ wh) * 16777619u;
+  }
+  printf("owedge: %d frames, %d edges crossed, %d frames differ (%ld lines, %ld cells), pictures %08X\n", frames, over, bad, px, cells, fnv);
+  printf("owedge: %ld frames again under a wave, %ld lines differ\n", waves, waveBad);
+  return bad || cells || waveBad || over < 40;
 }
 
 // CT_OWRIDE_TEST=<wram> (D8): the boat-ride VM on an oracle overworld WRAM, its pc and position as they advance.
