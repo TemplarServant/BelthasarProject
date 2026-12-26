@@ -304,7 +304,9 @@ void fieldSpriteOwners(FieldMain* fm) {
       }
     }
     if (fm->objsHeld) continue;                            // (the kept entries have theirs: fieldNmiObjs)
-    if (lead) { g_motOwn = CtMotSprite(fm->mot, o, (int)fm->px, (int)fm->py); continue; }
+    if (o < 0 || o >= CtSceneActorCount(fm->f.vm)) continue;
+    // (the lead too stands where the VM has him, the place his OAM entries carry -- fieldFrameObjsFill. fm->px / py part from
+    // it on the frame a script puts him elsewhere, and the record would hold him at two places.)
     int pl, sp, ax, ay, fa; CtSceneActor(fm->f.vm, o, &pl, &sp, &ax, &ay, &fa);
     g_motOwn = CtMotSprite(fm->mot, o, ax, ay);
   }
