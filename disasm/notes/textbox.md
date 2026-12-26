@@ -33,7 +33,10 @@ lines ADD grey +8..+1, bottom 40 SUBTRACT 0..7 (5 lines/step, FD/D52D builds the
 ## Window colour schemes (Options menu)
 ROM table FF:B210: 8 records x 16 bytes (8 BGR555 colours). scheme = $7E2991 & 7; loader
 C0/70E9 MVNs colours 1-7 into CGRAM row 0 and then FORCES entries 9-11 = 0C63/18C6/739C
-(text greys/white) so text is readable in all schemes. Scheme 0 (default) = GREY:
+(text greys/white) so text is readable in all schemes. The copy is $1E bytes from record v + 2, so it takes colours 8-15 from
+the next record, and the last window (v = 7) reads FF:B282-B29F, 16 bytes past the eight records; ct_assets.dat holds them too
+(it ended at FF:B28F until 2026-12-25: with no ROM file, fieldPaletteText left before the page's colours and the window's tiles;
+`field-window-colours-with-no-dump-vs-cartridge`, tools/window_colours_cmp.py). Scheme 0 (default) = GREY:
 3DCE 73FF 39CD 316B 2507 20E6 1CC5 0843.
 
 ## The C port (src/field.c)

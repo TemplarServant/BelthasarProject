@@ -287,7 +287,7 @@ def main():
         LOADED = True
     if '--no-rom' in args:
         args.remove('--no-rom')
-        os.environ['CT_NO_ROM'] = '1'
+        os.environ['CT_NO_ROM'] = '1'                      # (the port; ct.exe does not read it)
     if '--flag' in args:
         args.remove('--flag')
         d = bytearray(open(args[0], 'rb').read())

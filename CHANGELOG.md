@@ -10,6 +10,70 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Battle
+- The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
+  cartridge: they were a shade off.
+
+### Android
+- Closing the app from the recent apps and opening it again no longer crashes. It crashed on the first try and worked on the
+  second.
+- Changing the phone's font size or display size with the game open no longer closes the game.
+
+## [0.39.1-preview] - 2026-12-26
+
+**This version changes only the Android app.** On Windows and Linux the game is 0.39.0's: if you already play that one there,
+there is nothing to gain by updating.
+
+**On Android, if 0.39.0 stopped you after updating from 0.38.0 or earlier: install this one over it. Do not uninstall the
+app or clear its storage: that erases your save.**
+
+### Android
+- After an update that changes the game's data, the screen that chooses the files opens again and says why the old data no longer
+  serves. In 0.39.0 it refused the old data on every start and did not open, so the game could not start; the only way back was
+  clearing the app's storage, which erases the save. Your save stays as it is.
+- The data has to be made again on a computer: use this version's Windows or Linux package, or take the `ct_assets.dat` that
+  0.39.0 made. Copy it to the phone and choose it in the app.
+- The app takes the `ct_wide.dat` (the Steam margins) that the setup makes today. Since 0.36.0 it refused it.
+
+### Known, to be fixed in the next version
+- With "Fill the bottom lines" on (a mod), a technique's circle can still end as a column when the fight's windows are at the
+  top of the screen (Fire Whirl). Put the windows at the bottom, or turn that option off.
+- With the frames between on (a mod), a character standing behind a table can be drawn in front of it, in the frames between.
+  Turning the frames between off avoids it.
+- F9 (load the F5 state) pressed during a fight or in a menu leaves the game in a broken state. Use it only while walking in a
+  room.
+- On Android, if you swipe the app away from the recent apps and open it again at once, it can close by itself. Open it once
+  more and it starts. Going to the home screen and back is fine.
+
+### Coming from 0.38.0 or earlier
+The game's data changes. On Windows and Linux the setup screen opens by itself the first time, says why, and asks for your ROM
+file. On Android the screen that chooses the files opens and asks for the new `ct_assets.dat`. Your saves are not touched.
+Coming from 0.39.0, nothing is asked.
+
+## [0.39.0-preview] - 2026-12-25
+
+The game data changes: the setup opens by itself, once, the first time you start this version, says why, and asks for your ROM
+file. Your saves are not touched.
+
+New here: New Game + on the Load screen, Start pauses the game, the world map and the Epoch's time gauge are right with the
+widescreen and the frames between (#473), and one tab in F1, *SNES limits*, lifts the console's limits.
+
+**If an earlier version damaged a save, load it in this one, read the message, and save.** Without a ROM file beside the game,
+0.36.0 and 0.37.0 could lose story events (Marle never joined at the Millennial Fair, among others) and 0.25.0 to 0.37.0
+could lose the Masamune. The Load screen now repairs the cases listed under "Without a ROM file" and keeps a copy of the old
+file. Nothing else is repaired: a save stopped at the escape from Guardia's prison, the bike's key in 2300 A.D., the Northern
+Ruins or the Black Omen's elevator, or whose gold the Blackbird took, stays as it is. Go on from an earlier save there.
+
+### Without a ROM file
+- With the last of Config's eight windows, a dialogue box and its text have the right colours after a load or after the menu
+  closes; the field kept the colours it had.
+- When a new version has to make the game's data again, the setup screen says so, and that your save is not touched. In 0.38.0
+  it opened with no reason given.
+- A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
+  characters' numbers and attack are right again, and the Millennial Fair, the queen's rescue and the return from 600 A.D.
+  can go on. A message says what was repaired. The file changes only when you save, and a copy of the old one is kept
+  beside it. New Game + from such a save puts the characters' numbers and attack right too.
+
 ### Field
 - Start pauses the game, on the field and in a fight, as on the cartridge: the picture darkens and everything stops until Start
   is pressed again. On the field the music plays on; in a fight it fades out and comes back.
@@ -48,35 +112,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ### Endings
 - After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
-  in its place. The game data gains a table: the setup opens by itself.
-
-### Mods
-- Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
-- Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
-  `--art-export-map` does.
-- Fights on the wide screen: with an art pack, a frame of magic costs less than half to draw, for the same picture.
-- "Fill the bottom lines": in a fight, a technique's circle, wave or rainbow goes on down to the window (Fire Whirl, Water,
-  Aura Whirl): its last line was repeated, and a circle ended as a column.
-- The frames between, in a fight: a frame with something moving costs half the time to draw, for the same picture. On a fast
-  screen the frame rate fell on a critical hit.
-- New: *No sprite limits*. Every figure is drawn whole; the SNES drops pieces of a big enemy or of an effect when a line of the
-  screen needs more than 32 sprites or 34 pieces of 8 pixels (Zombor's thigh blinks in the demo, as on the cartridge).
-- The music keeps its voices: the bass in the cathedral's rooms no longer stops when the menu's cursor moves, nor does any song
-  lose its bass, its melody or its vibrato to a sound effect. On the console an effect takes two of the song's eight voices, and
-  many effects also make the song fall behind (48 ms in 40 seconds, measured in those rooms); the mod's does not. Off by
-  default (F1, *SNES limits*: *The music keeps its voices*).
-- F1's *Sync* tab is now *SNES limits*: *Ignore the SNES's limits* turns on, at once, no loading waits (the free sync), instant
-  music loading, the music that keeps its voices, no sprite limits and the filled bottom lines. Each can still be set alone, and all are off by default.
-- Fights on the wide screen no longer slow down for a moment each time an animated tile or colour of the
-  place changes.
-
-### Without a ROM file
-- When a new version has to make the game's data again, the setup screen says so, and that your save is not touched. In 0.38.0
-  it opened with no reason given.
-- A save damaged by 0.25.0 to 0.37.0 is repaired when it is loaded from the Load screen: the Masamune goes to the bag, the
-  characters' numbers and attack are right again, and the Millennial Fair, the queen's rescue and the return from 600 A.D.
-  can go on. A message says what was repaired. The file changes only when you save, and a copy of the old one is kept
-  beside it. New Game + from such a save puts the characters' numbers and attack right too.
+  in its place.
 
 ### Menu
 - In Config's button editor Start brings the factory's buttons back, as on the cartridge. It did nothing.
@@ -96,15 +132,39 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The Save screen tells a used slot from an empty one as the cartridge does, by its signature and its checksum. A save
   with no one in the leader's place, which 0.38.0 calls "No data", shows the others from the top line.
 
-### Under the hood
-- Tests: the game with no ROM file is checked on its own: every instruction of the rooms' scripts, each of the 512 locations
-  as it opens, the special scenes and the reboot after Magus's fight is lost; a leg of the route that asks for something
-  `ct_assets.dat` lacks now fails.
+### Mods
+- Art packs: a pack's scenery costs less than half the time to draw, for the same picture.
+- Art packs: *Export the scenery* (F1, Video) writes the tiles of every place and of the fights to `packs/original`, as
+  `--art-export-map` does.
+- Fights on the wide screen: with an art pack, a frame of magic costs less than half to draw, for the same picture.
+- "Fill the bottom lines": in a fight, a technique's circle, wave or rainbow goes on down to the window (Fire Whirl, Water,
+  Aura Whirl) when the windows are at the bottom of the screen: its last line was repeated, and a circle ended as a column.
+- The frames between, in a fight: a frame with something moving costs half the time to draw, for the same picture. On a fast
+  screen the frame rate fell on a critical hit.
+- New: *No sprite limits*. Every figure is drawn whole; the SNES drops pieces of a big enemy or of an effect when a line of the
+  screen needs more than 32 sprites or 34 pieces of 8 pixels (Zombor's thigh blinks in the demo, as on the cartridge).
+- The music keeps its voices: the bass in the cathedral's rooms no longer stops when the menu's cursor moves, nor does any song
+  lose its bass, its melody or its vibrato to a sound effect. On the console an effect takes two of the song's eight voices, and
+  many effects also make the song fall behind (48 ms in 40 seconds, measured in those rooms); the mod's does not. Off by
+  default (F1, *SNES limits*: *The music keeps its voices*).
+- F1's *Sync* tab is now *SNES limits*: *Ignore the SNES's limits* turns on, at once, no loading waits (the free sync), instant
+  music loading, the music that keeps its voices, no sprite limits and the filled bottom lines. Each can still be set alone, and all are off by default.
+- Fights on the wide screen no longer slow down for a moment each time an animated tile or colour of the
+  place changes.
 
 ### System
-- When the system has no memory left for the game, or a room cannot be loaded, the game says so, writes the details to
-  `ct_crash.txt` and stops, with your saves untouched. It closed without a word on entering a room, or crashed. It also no
-  longer asks for the map's memory again at each room of another size.
+- When the system has no memory left for the game, or a room cannot be loaded, the game shows a message, writes the details to
+  `ct_crash.txt` and stops, with your saves untouched. It closed without a word on entering a room, or crashed. The message was
+  tried on Windows in a window and in full screen, and in full screen with OpenGL and Vulkan too; if it does not show, look in
+  `ct_crash.txt`.
+- The game no longer asks for the map's memory again at each room of another size.
+
+### Under the hood
+- Five small tables of the game (the Load screen's cursor, a new game's settings, the leader's poses on the world map, the shop's
+  comparison, New Game +'s worn pieces) are read from the data the setup makes from your ROM; the programs no longer hold them.
+- Tests: the game with no ROM file is checked on its own: every instruction of the rooms' scripts, each of the 512 locations
+  as it opens, the special scenes and the reboot after Magus's fight is lost; a part of the recorded story that asks for
+  something `ct_assets.dat` lacks now fails.
 
 ## [0.38.0-preview] - 2026-12-24
 
@@ -653,7 +713,9 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.38.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.1-preview...HEAD
+[0.39.1-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.0-preview...v0.39.1-preview
+[0.39.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.38.0-preview...v0.39.0-preview
 [0.38.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.37.0-preview...v0.38.0-preview
 [0.37.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.36.0-preview...v0.37.0-preview
 [0.36.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.35.0-preview...v0.36.0-preview

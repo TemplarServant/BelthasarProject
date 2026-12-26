@@ -241,6 +241,11 @@ enum {
   FV_QUAD_CHAN_VALUE          = 0x11CE9,   // [2 * channel] the quad window's eight channels $7F:1CE9.., the running value in 8.8 (word): op 0xFE seeds each with its start << 8 (C0/3F99 STA $7F1CE9,X); the high bytes are the quad's four vertices (-> $0360 + k, C0/2409)
   FV_QUAD_CHAN_DELTA          = 0x11CF9,   // [2 * channel] the quad window's eight per-frame deltas $7F:1CF9.., signed 8.8 (word): (target - start) << 8 over the duration through the divider (C0/3F7B-3F93 STA $7F1CF9,X); C0/2409 zeroes the X channels' at the countdown's end
   FV_SCRIPT_IMAGE             = 0x12000,   // [k] the location's event script $7F:2000 as C0/56D4 decompresses it; its first byte is the object count (C0/A810 `LDA $7F2000 / ASL`, C0/5BBD and C0/9923's scans start from it), the ops follow from $7F:2001 (an IP counts from there)
+  FV_REGROUP_PROGRAM          = 0x13700,   // [byte] the engine's own scripts, copied past the location's (C0/5CEC): $7F:3700, what a follower runs to come back to the lead, 32 bytes (C0/5CEE-5CF8 from C0/5D37): after a battle and for op 0xDA; an IP counts from $7F:2001, so 16FF
+  FV_WALK_PROGRAM             = 0x13720,   // [0x20 * member] $7F:3720 / 3740 / 3760, the walk op 0xD9 sends each party member on (C0/5CFC-5D22, the same 32 bytes from C0/5D50 thrice; IP 171F at C0/32EE, 173F at C0/3373)
+  FV_WALK_PROGRAM_TILE        = 0x13728,   // [0x20 * member] ...its destination, the operands of the walk's op 0x96: column, row (+1), and the facing op 0xA6 takes after it (+3), from op 0xD9's operands (C0/3311, 331E, 333C; C0/3398, 33A5, 33C3)
+  FV_SHOVE_PROGRAM            = 0x13780,   // [byte] $7F:3780, the step aside of an object the lead pushes, `96 column row / FF 9D / 00`, 6 bytes (C0/5D26-5D30 from C0/5D68); IP 177F at C0/324F
+  FV_SHOVE_PROGRAM_TILE       = 0x13781,   // ...its destination, a word: column, row (+1) (C0/322A-322E `STA $7F2001,X`, X = 1780)
   FV_BG3_CHARS_STAGE          = 0x15080,   // [byte] the BG3 characters' decompression buffer $7F:5080: the location's BG3 tileset (C0/6DCF-6E21, $1000 bytes) and op 0x29's caption font $FD:0000 (C0/6E27 `LDX #5080 / STX $0303`, $0400 bytes) are decompressed there by JSL C3/0002 and sent to VRAM $5000 by C0/2DC8 ($4B = $5080, $4D = $7F)
 };
 

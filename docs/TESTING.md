@@ -43,6 +43,12 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
   `tools/ctlib/workdir.py` `run_folder(kind)` names after the run (the tool's arguments and the CT_* settings), never after the
   process's number, the time or a random name: until 2026-12-25 seven tools did, and their cartridge side ran again on every
   suite and left another entry. Outputs may have any name.
+  A run writes in a folder of its own (`build/_oracle_cache/_run`); the entry is made from there, and the files then move
+  to the paths the call named (`tests/test_oracle_cache.py`). Before 2026-12-25 it wrote at those paths and the entry was read
+  back from them: two suites in one tree stored a picture file half written, right in size, and a sound check failed from
+  then on. An entry stored that way does not look wrong. The sign is a check that fails with the cache and passes with
+  `--no-oracle-cache`; the cure is that check alone with `CT_ORACLE_FRESH=1` in the environment (`--only NAME`): its oracle
+  runs are made again and replace their entries. `--clear-oracle-cache` throws every entry away, which costs hours.
 - **The oracle alone, `build/ct_oracle.exe`** (2026-10-16). The cache used to key on ct.exe's sha256, and ct.exe links
   nearly the whole port (battle.c, ct_vm.c, menu.c ...) -- so EVERY port edit threw every cartridge run away. ct_oracle
   is ct.exe's own main.c built with `CT_ORACLE_ONLY`: only `--peek / --monitor / --hdma / --fb` (and `--serve`, the
@@ -164,6 +170,23 @@ python tools/check_select.py --selftest      # the C reader (check check-select-
 - **Windows**: MSVC has no gcov; build the map on Linux or WSL. The selection itself (check_select.py) runs anywhere
   given the map file.
 
+### The route's legs a change touches
+
+A change of behaviour also names the legs of the route (`tools/playthrough/route.txt`) that play what it changes, in its pull
+request, and runs them before it asks to be merged:
+
+```
+python tools/playthrough.py cmp 135_death_peak_0f6,136_death_peak_terrace [--clock] -j2
+```
+
+Name them by where the change can be seen: the rooms, the fights, the menu or the world map it is about, and the first leg
+after each -- a frame gained or lost shows where control comes back. The map cannot choose them: the whole route is one check in
+it, and the full tier alone runs that check. A shared mechanism (the start or the end of every fight, a load, a fade) needs `cmp
+all`. A session with no ROM or no states asks one that has them, and says so under Open until it is done.
+
+Why: on 2026-12-26 a correction of the snow after a fight passed its own check, and in the night's joined suite leg
+135_death_peak_0f6 was DIFFERENT: the control came back one frame early. These two legs take two minutes, three with `--clock`, with nothing cached.
+
 ## The one rule that matters: signatures, not exit codes
 
 Selfchecks now return a meaningful process exit (0 = success criteria, 1 = mismatch,
@@ -207,6 +230,7 @@ makes it (`regress.py` `skip_advice`): made from the ROM (`tools/setup.py --rom`
 recipe's state (`tools/fixtures.py make all`, or `make <path>` for one), a public
 battery save (`tools/fetch_saves.py`), or one of the owner's captures that no recipe
 makes yet — so a state anyone can make does not read like a file only one machine has.
+A check that needs a program names it in `needs_tool` (a list; any one of them on PATH will do), and SKIPs without one.
 
 A state of the playthrough's route (`saves/playthrough/<leg>.state`) is no declared input: most tools make the ones they
 lack (`playthrough.py` `ensure_states`). A tool that only opens one goes through `need_state` / `peek_wram`, which stops the
@@ -255,6 +279,7 @@ of an untiered check.
 The repository is public and the ROM never comes near it, so GitHub's runners test what needs no ROM. On every push to
 `main` and every pull request:
 
+- **Every planted fault compiles** (`tools/mutation_compile.py`, Linux; see "Every mutation must compile").
 - **No game file in the tree** (`tools/release/check_tracked.py`, also the quick check `tree-tracks-no-game-file`, which asks
   git for the tracked files and so fails in a copy that is no checkout, such as a mutation lab): no
   tracked file is one `tools/release/export_public.py` keeps out of the public tree (the ROM, `ct_assets.dat`,
@@ -517,6 +542,8 @@ every `field-naming-*` drive starts `wait:60; a:1;`.
   `menu-naming-window-colour-3-vs-oracle` / `-6-` (`marle --colour N`: the same one with the window colour
   set in Config, `$2991`, on both sides: the opening, the screen and the close). These replaced the own-reference
   `field-atbsel-shot-*` / `field-atbsel-typewriter-step*` pins (CT_ATBSELSHOT is gone).
+* `field-window-colours-with-no-dump-vs-cartridge` (tools/window_colours_cmp.py): each of Config's eight windows with no ROM file
+  beside the game, against the cartridge in six places, with no read ct_assets.dat has no table for.
 * `field-atbsel-flag-*` drive the real selector (Down or not, then A) and pin the `atbselcfg:` line C2/E24C's
   confirm prints; `field-atbsel-cursor-sfx*` its row blip and the $0D76 throttle; `field-naming-*` the keyboard's
   sounds and silences. A run that ends with the screen up prints its tallies from the menu block's frame cap.
@@ -2636,6 +2663,21 @@ is listed as NOT HERE and counts neither way.
 `find` that occurs twice or not at all (STALE), and nobody sees it until that check is mutated again. Red: make the
 `find` longer, or name every site under `edits`.
 
+**Every mutation must compile** (full check `every-mutation-compiles`, `python tools/mutation_compile.py`, 2026-12-25). A
+mutant the compiler refuses is a BUILD FAILED, which proves nothing, and nobody sees it until that check is mutated again:
+the first sweep found 22 of 3,503, most of them broken by a change to the code (a field that moved to WRAM, a function
+that moved to another file), not to the check. The tool applies each one that edits a `.c` or a `.h` and only compiles the
+file it edits (for a header, every source that includes it), with the oracle's definitions too where the file has any,
+and only counts a source in which the fault changes what the preprocessor hands the compiler. A file that does not compile unedited leaves its
+faults UNPROVEN, and the run fails; so do a NAME that is no check and a run that compiled nothing. One with
+an edit no source reads (under an `#if` nothing turns on, in a macro nobody uses) is UNREAD and fails too, unless the
+mutation's `"unread"` field says why. A fault with another system's `"os"`, one in C++ and a declared unread one are NOT
+CHECKED: named, never counted as good, no failure. It needs gcc or
+clang: without either the check SKIPs (`needs_tool`). The CI runs the whole sweep on Linux in a job of its own on every
+pull request, whatever it changed; the check declares the ROM, which it does not read, so that the CI's build jobs leave
+it to that one. Red: write the fault again so that it still does what its `why` says. If it then compiles and SURVIVES,
+the check does not watch what it says: that is the finding, not a reason for a weaker fault.
+
 **In parallel, in mutation labs** (`--mutate-jobs N`, default max(2, min(8, CPUs/2)); 2026-10-16). Each mutant runs in a
 LAB, `build/_mutlabs/<k>` (`tools/ctlib/mutlabs.py`): a copy of the working tree -- its uncommitted
 edits and its ignored inputs too (the ROM, `ct_assets.dat`, `saves/`, `third_party/`, `src/xlat/`,
@@ -3342,6 +3384,9 @@ explicitly as an input dimension instead.
   `argv` exact in the JSON anyway.
 - Timeouts (`timeout_s`) are set at roughly 5x the observed runtime (minimum 30 s);
   a TIMEOUT is reported as FAIL.
+- A check stopped by its limit, or by Ctrl+C or a signal to the suite, is killed with every program it started
+  (`tests/test_regress_stop.py`; before 2026-12-25 Linux and macOS killed the check alone, and a Belthasar.exe writing
+  pictures went on until the disk was full).
 
 ## Suite wall-clock (2026-09-06)
 
