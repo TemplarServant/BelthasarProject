@@ -79070,6 +79070,135 @@
           "why": "every figure of the build is latched with the OAM the NMI took"
         }
       ]
+    },
+    {
+      "name": "battle-damage-element-32bit-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "E5",
+        "drive=960:n",
+        "frames=950",
+        "hpat=353",
+        "poke=B1D4:08,B1D5:C4,B1E4:08,B1E5:C4",
+        "mon=AD89:2,AD9C:32"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim eE5 [E5 Spekkio]: staged cartridge ['E5'] f271, port ['E5'] f216",
+        "sim eE5 [E5 Spekkio]: wram same values in the same order on both sides",
+        "sim eE5 [E5 Spekkio]: port frame - cartridge frame per change: +0 x9",
+        "sim eE5 [E5 Spekkio]: deaths cartridge [] port []",
+        "sim eE5 [E5 Spekkio]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim eE5 [E5 Spekkio]: picture 677 frames exact at lags +1:366 +2:311; 0 with no exact match",
+        "sim eE5 [E5 Spekkio]: last picture, port f950, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 180,
+      "mutations": [
+        {
+          "file": "src/battle_formula.c",
+          "find": "  battleDiv32(s, c);\n  return s[0x2C] | (s[0x2D] << 8);\n}\nstatic int battleExtraEffect(",
+          "replace": "  s[0x2E] = s[0x2F] = 0;\n  battleDiv32(s, c);\n  return s[0x2C] | (s[0x2D] << 8);\n}\nstatic int battleExtraEffect(",
+          "why": "the product's high word dropped before the divide: the old 16-bit cut"
+        }
+      ],
+      "note_pass": "Spekkio (E5)'s tech BB does 9999 to the three PCs on both sides, and every picture of the 950 frames is the cartridge's",
+      "notes": "C1/EF39 (the element's extra effect) divides the 32-bit product: C1/C90B leaves its high word in $2E and C1/C92A's dividend is $2E:$28 (disasm/notes/battle_tech_effects_census.md sec. 5). The port cut it to 16 bits: 5668 / 5719 / 5203. The fight is gato_wait's with E5 staged by the field's own op 83; his first turn is pointed at the entry of his own script that runs BB ($B1D4 / $B1E4). $AD89 is the damage, $AD9C the numbers' records."
+    },
+    {
+      "name": "battle-damage-scale-32bit-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "92",
+        "drive=combo:5B",
+        "frames=1350",
+        "hpat=620",
+        "hp=30000",
+        "poke=5E3F:FF,5E63:FF,5E66:FF,5E67:FF,5E70:FF,5EBF:FF,5EE3:FF,5EE6:FF,5EE7:FF,5EF0:FF",
+        "mon=AD89:2,AD9C:32"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim e92 [92 Gato]: staged cartridge ['92'] f271, port ['92'] f216",
+        "sim e92 [92 Gato]: wram same values in the same order on both sides",
+        "sim e92 [92 Gato]: port frame - cartridge frame per change: +0 x31",
+        "sim e92 [92 Gato]: deaths cartridge [1321] port [1321]",
+        "sim e92 [92 Gato]: death palette (OBJ pal 4, $2380): cartridge 1 states, port 1, the same sequence",
+        "sim e92 [92 Gato]: picture 1077 frames exact at lags +1:569 +2:508; 0 with no exact match",
+        "sim e92 [92 Gato]: last picture, port f1350, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 180,
+      "mutations": [
+        {
+          "file": "src/battle_formula.c",
+          "find": "  battleDiv32(s, c);\n  return s[0x2C] | (s[0x2D] << 8);\n}\nstatic int battleExtraEffect(",
+          "replace": "  s[0x2E] = s[0x2F] = 0;\n  battleDiv32(s, c);\n  return s[0x2C] | (s[0x2D] << 8);\n}\nstatic int battleExtraEffect(",
+          "why": "the product's high word dropped before the divide: the old 16-bit cut"
+        }
+      ],
+      "note_pass": "combo 5B with the two seats' stats at FF does 9999 on both sides, the pictures the cartridge's",
+      "notes": "C1/EDBA (extra effect routine 2, $AD89 * $1C / $1E): the same 32-bit division as C1/EF39's. The port cut the product to 16 bits: 1848. The stats (level, strength, hit, magic, weapon: block +12 +36 +3A +39 +43) are written at FF on both sides so the product passes 16 bits."
+    },
+    {
+      "name": "battle-enemy-status-21-staged-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "A7",
+        "drive=460:n",
+        "frames=450"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim eA7 [A7 Ozzie]: staged cartridge ['A7'] f271, port ['A7'] f216",
+        "sim eA7 [A7 Ozzie]: wram same values in the same order on both sides",
+        "sim eA7 [A7 Ozzie]: deaths cartridge [] port []",
+        "sim eA7 [A7 Ozzie]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim eA7 [A7 Ozzie]: picture 177 frames exact at lags +1:76 +2:101; 0 with no exact match",
+        "sim eA7 [A7 Ozzie]: last picture, port f450, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 120,
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "s[b + 0x21] = s[b + 0x26];   // FD/B49F-B4A8",
+          "replace": "s[b + 0x21] = 0;   // FD/B49F-B4A8",
+          "why": "the boot's block load leaves +21 at 0, as before"
+        }
+      ],
+      "note_pass": "Ozzie (A7) is staged with +21 = 20 (his record's +26) on both sides",
+      "notes": "FD/B49F-B4A8, the end of the enemy block's load FD/B438: +25 is copied to +20 ($5FCD,Y) and +26 to +21 ($5FCE,Y). The port's reload (battle_ai.c aiFDB438) did it, its boot did not. Only A7's record has either byte set. The port's readers OR +21 with +26, so no picture moves: it is the staged byte $62CE that is graded."
     }
   ],
   "excluded": [
