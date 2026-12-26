@@ -640,7 +640,7 @@ void fieldMenuFrame(FieldMain* fm) {
   if (fm->menuScreen == 0 && fm->menuShellF == fm->menuShellS0) menuRibbonMembers(fm);
   if (g_mbOn && fm->menuScreen == 0 && fm->menuShellF == fm->menuShellS0) { mbMarble(); mbTabStart(fm->s7, fm->menuOpt); }
   if (g_mbOn && fm->menuScreen == 0 && fm->menuShellF == fm->menuShellP) mbTabEnd(fm->s7, fm->menuOpt);
-  if (fm->menuNameOn && fm->menuShellF == fm->menuShellS0 - 1) fm->s7[0x0071] = (uint8_t)fm->menuNameId;   // C2/806B LDA $0A01 / STA $71
+  if (fm->menuNameOn && fm->menuShellF == fm->menuShellS0 - 1) fm->s7[MR_REQUEST_ARG] = (uint8_t)fm->menuNameId;   // C2/806B LDA $0A01 / STA $71
   if (fm->menuExchOn && fm->menuShellF == fm->menuShellS0 - 1) fm->s7[MR_SCREEN_ID] = 0x07;   // C2/807F, C2/808F[5] (C+15)
   if (fm->menuLoaderOn && fm->menuShellF == fm->menuShellS0) {                  // S0: C2/E613 -> C2/E7C3 (C2/E7CF: the cursor on
     CtMenuHost lh; fieldLoaderHost(&lh);                   //   $30:7FE0's slot, else New Game)
@@ -654,7 +654,7 @@ void fieldMenuFrame(FieldMain* fm) {
                          CtMenuLoaderOccupancy(&lh, NULL), fm->ldrCur);
   }
   if (fm->menuNameOn && fm->menuShellF == fm->menuShellS0 && fm->menuName68 == 0) {   // S0: C2/E1ED, the router
-    fm->s7[MR_NAMING_DONE] |= fm->s7[0x0071];                          // 2E1ED LDA $299F / ORA $71 / STA $299F / BNE
+    fm->s7[MR_NAMING_DONE] |= fm->s7[MR_REQUEST_ARG];                          // 2E1ED LDA $299F / ORA $71 / STA $299F / BNE
     if (!fm->s7[MR_NAMING_DONE]) {                                 // 2E1F7 JSR C2/E576: the selector (the ROM's MVNs, C2/ED31
       fm->s7[MR_BG3_VOFS] = 1; fm->s7[MR_BG3_VOFS + 1] = 0;                  //   $FF:C429, C2/86DD -- CtMenuDrawAtbSel draws them),
       fm->s7[MR_HDMAEN_SHADOW] = 5;                                  //   $0D0E = 1, $0D13 = 5; $54 is the fill's 0 (ACTIVE)
@@ -693,7 +693,7 @@ void fieldMenuFrame(FieldMain* fm) {
   // C2/CBF7 `81 01 FF FF`, then `$2143 & 0F` != 0, C2/8216) whose JSLs and wait are the frames C2/C649 waits for.
   if (fm->menuShellF == fm->menuShellS0 && fm->menuExchOn) {
     long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
-    fm->s7[0x0071] = 0; fm->s7[MR_FORM_RESERVE_OFF] = fm->s7[0x0071]; fm->s7[MR_FORM_RESERVE_OFF + 1] = fm->s7[0x0071];   // C2/C7AC-C7B3
+    fm->s7[MR_REQUEST_ARG] = 0; fm->s7[MR_FORM_RESERVE_OFF] = fm->s7[MR_REQUEST_ARG]; fm->s7[MR_FORM_RESERVE_OFF + 1] = fm->s7[MR_REQUEST_ARG];   // C2/C7AC-C7B3
     CtMenuExchRoster(fm->s7, fm->glb);                         // C2/CD2B
     CtMenuExchGraph(fm->s7, rom, rl);                      // the setup list's $FF:B77A -> $9380
     CtMenuExchPrompt(fm->s7, rom, rl);                     // C2/C9E5's C2/F905 + C2/FBB4: the prompt's text (at S0)

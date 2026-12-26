@@ -273,7 +273,7 @@ void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMe
     // tech, FF/F8AE: `dim[k]`), 0x00 when bit 7 is clear, else 0x08 (usable outside battle, FF/F830-F84B) unless DP $78
     // has bit 7 (a reserve caster). menu2_tech_screen.md.
     r->dim = (uint8_t)dim[k];
-    r->usable = !dim[k] && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]                       // 2BDCF BIT $78 / BMI
+    r->usable = !dim[k] && h->mem[MR_MEMBER_INDEX] < h->mem[MR_ACTIVE_MEMBER_COUNT]                       // 2BDCF BIT $78 / BMI
                 && CtMenuTechFieldUsable(h->mem, s->charId, tids[k]);
     // C2/BDD9-BDE6: Y = $15C4 + techId * 11, `LDA #CC0B / JSR C2/EF65` -- the record's eleven cells as they stand, so a
     // magic tech's leading 2F (the star) is drawn in cell 0 and its name starts a cell to the right; EF is the pad.
