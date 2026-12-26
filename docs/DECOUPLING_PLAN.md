@@ -56,8 +56,8 @@
 > `[0x1D2A + ..]` or as `r8(m, 0x7E....)` with a bare name for the first argument. `r8(sc->mem, 0x7E1800)`,
 > `rd16(s, 0xAAFC)`, `[(0x5E4B + b) & 0xFFFF]` and `memcpy(v, s + 0xB400, n)` went uncounted, and an array's declared size
 > counted. It now reads four forms (index, bank, accessor, pointer; its text says each one and what stays out), so on
-> the same sources the number goes from 1,035 to 3,823, and the earlier totals above are of the old count. With the new
-> one the first baseline (2026-12-15) would have been 15,984. Both leave out `field_tests.c`, a test like the harness's.
+> the same sources the number goes from 1,035 to 3,806, and the earlier totals above are of the old count. With the new
+> one the first baseline (2026-12-15) would have been 15,957. Both leave out `field_tests.c`, a test like the harness's.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a

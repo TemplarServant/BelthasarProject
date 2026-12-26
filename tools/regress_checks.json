@@ -21240,7 +21240,7 @@
         },
         {
           "file": "src/ct_vm_textbox.c",
-          "find": "return r8((Mem*)sc->mem, 0x7E0F80 + (uint32_t)i * 2) & 0xFF;",
+          "find": "return ram8((Mem*)sc->mem, FV_OBJ_PRIO_MODE + (uint32_t)i * 2) & 0xFF;",
           "replace": "return sc->actors[i].sprPrio ? sc->actors[i].sprPrio : 0x80;",
           "why": "The old read used 0 as 'never set' and promoted it to AUTO (0x80). `8E 00` is a real FIXED value -- OBJ priority 0 on both halves, the ROM's way of parking a loaded object behind the BG: scene 8's Telepod vortex pair obj27/obj28 sit at $0F80 = 00 in every oracle state (in the draw list, $0F00 = 80, invisible). With the sentinel they are DRAWN and the frame hash changes."
         }
