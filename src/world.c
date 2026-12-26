@@ -734,15 +734,26 @@ static int owBlockIndex(const uint8_t* ram, const uint8_t* B) {
   if (off < 0 || off >= (OWOBJ_END - OWOBJ_BASE) || (off % OWOBJ_STRIDE)) return -1;
   return (int)(off / OWOBJ_STRIDE);
 }
-static int16_t g_owNodeBlk[64];                  // (the picture's record) the object block each list node was filled from
+// (the picture's record) what each list node was filled from: its block, and that block's class and place in the party then
+// -- a script may end, and the block go to another object, before the list is drawn.
+static struct { int16_t blk; uint16_t cls; uint8_t slot; } g_owNode[CT_WORLD_LIST_MAX];
+static int g_owOamLost;
+int CtWorldOamLost(void) { return g_owOamLost; }
+static uint8_t owPartySlot(const uint8_t* B) {
+  const uint16_t c = obW(B);
+  return c == OWOBJ_CLASS_FOLLOWER || c == OWOBJ_CLASS_DACTYL_MATE || c == OWOBJ_CLASS_DACTYL_MATE_SHADE ? B[OWOBJ_SLOT] : 0;
+}
 static void owDrawListEnqueue(uint8_t* ram, const uint8_t* B, uint16_t desc) {   // C2/0B53
   int i = owBlockIndex(ram, B);
   if (i < 0) return;
   g_owShown[i] = 1; g_owShownDesc[i] = desc;
   // 0B5C: unlink the free list's first node
   uint16_t x = owlW(ram, OWL_FREE + 2);
-  if (x == OWL_FREE) return;                               // all 64 nodes in use (the ROM does not check)
-  if (x >= 0xB000 && x < 0xB400) g_owNodeBlk[(x - 0xB000) >> 4] = (int16_t)i;
+  if (x == OWL_FREE) { g_owOamLost++; return; }            // all 64 nodes in use (the ROM does not check)
+  if (x >= 0xB000 && x < 0xB400) {
+    const int k = (x - 0xB000) >> 4;
+    g_owNode[k].blk = (int16_t)i; g_owNode[k].cls = obW(B); g_owNode[k].slot = owPartySlot(B);
+  }
   uint16_t y = owlW(ram, x);                               // 0B62 LDY $0000,X   (its prev)
   owlPut(ram, (uint16_t)(y + 2), owlW(ram, (uint16_t)(x + 2)));   // 0B65 prev.next = x.next
   y = owlW(ram, (uint16_t)(x + 2));
@@ -785,9 +796,8 @@ static void owDrawListEnqueue(uint8_t* ram, const uint8_t* B, uint16_t desc) {  
 // descriptor into entries at $7E:0700 + 4*$4D, which the next NMI DMAs to OAM (C2/0184). The decoder's direct-page
 // words are written as the ROM writes them: C3/02DD (the seed) folds $0008 into $0386. ow_placard_draw_list.md.
 static void owW16s(uint8_t* ram, int a, unsigned v) { ram[a] = (uint8_t)v; ram[a + 1] = (uint8_t)(v >> 8); }
-static int g_owOamKey[128];
-static int16_t g_owOamPos[128][2];
-const int16_t* CtWorldOamObjPos(void) { return &g_owOamPos[0][0]; }
+static CtFrameWorldFigs g_owFigs;
+const CtFrameWorldFigs* CtWorldOamFigs(void) { return &g_owFigs; }
 static CtWorldPiece g_owWide[CT_OW_WIDE_MAX];
 static int g_owWideN;
 // The widescreen mod's ghosts (picture only, host_world.c owGhosts): each block the build drew, as it stood when drawn, and
@@ -801,12 +811,10 @@ int CtWorldOamBlock(int blk, uint8_t* out) {
   memcpy(out, g_owWideBlk[blk], OWOBJ_STRIDE);
   return g_owWideFlies[blk];
 }
-const int* CtWorldOamKeys(void) { return g_owOamKey; }
 int CtWorldOamWide(const CtWorldPiece** out) { *out = g_owWide; return g_owWideN; }
 void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV) {   // $22 / $28 = CtWorldCam bg2h / bg2v
   if (!ram) return;
-  for (int i = 0; i < 128; i++) g_owOamKey[i] = -1;
-  g_owWideN = 0;
+  g_owFigs.n = 0; g_owWideN = 0;
   ram[0x4D] = 0;                                          // C2/032E STZ $4D (the high byte $4E is the object cursor)
   for (int i = 0; i < 128; i++) ram[WR_OAM_SHADOW + 1 + i * 4] = 0xE0;   // C2/034D
   memset(ram + 0x0900, 0, 0x20);
@@ -839,20 +847,24 @@ void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV) {   // $2
     }
     owW16s(ram, 0x0C, cx); owW16s(ram, 0x0E, cy);          // 0D3D STA $0C / 0D42 STA $0E (0D65 / 0D80 when wrapped)
     int nodeIx = (n >= 0xB000 && n < 0xB400) ? (n - 0xB000) >> 4 : -1;
-    int blk = nodeIx >= 0 ? g_owNodeBlk[nodeIx] : -1;
+    int blk = nodeIx >= 0 ? g_owNode[nodeIx].blk : -1;
     if (blk >= 0 && blk < 64) {                            // (the picture's record: the block as drawn)
       const uint8_t* B = ram + OWOBJ_BASE + blk * OWOBJ_STRIDE; uint8_t ob[8];
       memcpy(g_owWideBlk[blk], B, OWOBJ_STRIDE);
       g_owWideFlies[blk] = obW(B) == OWOBJ_CLASS_VM && obScript(ram, B[0x09], obW(B + OWOBJ_PC), ob)[0] == 0x31;
     }
+    CtFrameWorldFig* fig = &g_owFigs.e[g_owFigs.n];        // (the picture's record: no RAM; the walk above ends at 64)
+    *fig = (CtFrameWorldFig){ .cls = nodeIx >= 0 ? g_owNode[nodeIx].cls : 0, .slot = nodeIx >= 0 ? g_owNode[nodeIx].slot : 0,
+                              .descBank = bank, .desc = desc, .base = owlW(ram, (uint16_t)(n + 0x09)), .attr = ram[n + 0x08],
+                              .x = (int16_t)cx, .y = (int16_t)cy, .key = blk >= 0 ? blk : 64 + (nodeIx & 63),
+                              .first = (uint8_t)(ram[0x4D] & 0x7F) };
     for (int k = 0; k < count; k++) {
       const uint8_t* q = owAnimPtr(ram, bank, (uint16_t)(desc + 1 + k * 4));
       if (!q) break;
-      { int key = blk >= 0 ? blk : 64 + (nodeIx & 63);    // (the picture's record: no RAM) the object, not the piece
-        int wx = (int16_t)(uint16_t)((int8_t)q[0] + cx), wy = (int16_t)(uint16_t)((int8_t)q[1] + cy);
-        if (wx >= -15 - 200 && wx <= 255 + 200 && wy >= -15 && wy <= 223 && g_owWideN < CT_OW_WIDE_MAX) {
-          CtWorldPiece* P = &g_owWide[g_owWideN++];
-          P->x = (int16_t)wx; P->y = (int16_t)wy; P->size = size; P->key = key; P->ox = (int16_t)cx; P->oy = (int16_t)cy;
+      { int wx = (int16_t)(uint16_t)((int8_t)q[0] + cx), wy = (int16_t)(uint16_t)((int8_t)q[1] + cy);
+        if (wx >= -15 - 200 && wx <= 255 + 200 && wy >= -15 && wy <= 223 && (g_owWideN < CT_OW_WIDE_MAX || (g_owOamLost++, 0))) {
+          CtWorldPiece* P = &g_owWide[g_owWideN++]; fig->pieces++;
+          P->x = (int16_t)wx; P->y = (int16_t)wy; P->size = size; P->fig = (uint8_t)g_owFigs.n;
           P->word = (uint16_t)(((q[2] | (q[3] << 8)) + base) | ((ram[n + 0x08] << 8) & 0x3E00));
         } }
       uint16_t sx = (uint16_t)((int8_t)q[0] + cx);          // 0D82: sign-extended dX + X -> $04/$08
@@ -866,8 +878,7 @@ void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV) {   // $2
       if ((uint16_t)(sy + 0x0F) >= 0x00EF) { OW_PIECE_TAIL(); continue; }   // 0DB5 CMP #00EF / BCS
       uint16_t word = (uint16_t)(((q[2] | (q[3] << 8)) + base) | palpri);   // 0DBE ADC $06 / ORA $02
       int idx = ram[0x4D] & 0x7F;
-      g_owOamKey[idx] = blk >= 0 ? blk : 64 + (nodeIx & 63);
-      g_owOamPos[idx][0] = (int16_t)cx; g_owOamPos[idx][1] = (int16_t)cy;
+      fig->count++;
       ram[WR_OAM_SHADOW + idx * 4] = (uint8_t)sx;                  // 0DD0 STA $0700,X ($08 low = X, $09 = Y)
       ram[WR_OAM_SHADOW + 1 + idx * 4] = (uint8_t)sy;
       ram[WR_OAM_SHADOW + 2 + idx * 4] = (uint8_t)word;                // 0DD4 STA $0702,X
@@ -881,13 +892,40 @@ void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV) {   // $2
       OW_PIECE_TAIL();
       #undef OW_PIECE_TAIL
     }
+    g_owFigs.n++;
   }
+  g_owFigs.list = g_owFigs.n;
+}
+// The build made again from its figures alone, for the comparison (CT_OWFIGCMP): each one's list of pieces, its place, its
+// tile base and its attributes, cut as C2/0D97 and C2/0DB5 cut them.
+enum { OW_OAM_HIGH = 128 * 4 };   // the table of the entries' fifth bytes, after the 128
+int CtWorldOamFromFigs(const uint8_t* ram, const CtFrameWorldFigs* figs, uint8_t* oam) {
+  int n = 0;
+  memset(oam, 0, 0x220);
+  for (int i = 0; i < figs->list; i++) {
+    const CtFrameWorldFig* f = &figs->e[i];
+    const uint8_t* d = owAnimPtr(ram, f->descBank, f->desc);
+    const int count = d ? d[0] : 0;
+    if (f->first != (n & 0x7F)) return -1;
+    for (int k = 0; k < count; k++) {
+      const uint8_t* q = owAnimPtr(ram, f->descBank, (uint16_t)(f->desc + 1 + k * 4));
+      if (!q) break;
+      const int x = f->x + (int8_t)q[0], y = f->y + (int8_t)q[1];
+      if (x < -15 || x > 255 || y < -15 || y > 223) continue;
+      const uint16_t word = (uint16_t)(((q[2] | (q[3] << 8)) + (f->base & 0x3FFF)) | ((f->attr & 0x3E) << 8));
+      const int e = n++ & 0x7F, hi = (f->base & 0x4000 ? 2 : 0) | (x < 0);
+      oam[e * 4] = (uint8_t)x; oam[e * 4 + 1] = (uint8_t)y; oam[e * 4 + 2] = (uint8_t)word; oam[e * 4 + 3] = (uint8_t)(word >> 8);
+      oam[OW_OAM_HIGH + (e >> 2)] |= (uint8_t)(hi << ((e & 3) * 2));
+    }
+    if (f->count != (uint8_t)(n - f->first)) return -1;
+  }
+  return n;
 }
 // One frame of a ghost (a copy of a block the build lost while it flew, CtWorldOamBlock): op 0x31's step -- C2/0F38 and the
 // anim sub-VM, with nothing written but the copy -- and the pieces C2/0D08 would draw for it at that scroll, uncut. Returns
-// their count (0: the anim shows nothing this frame); *ox / *oy get its place on the screen.
+// their count (0: the anim shows nothing this frame); the figure gets its place on the screen and what it shows.
 static int obAnimRun(uint8_t* ram, uint8_t* B, int live);
-int CtWorldGhostStep(uint8_t* B, int key, uint16_t scrollH, uint16_t scrollV, CtWorldPiece* out, int max, int* ox, int* oy) {
+int CtWorldGhostStep(uint8_t* B, uint16_t scrollH, uint16_t scrollV, CtWorldPiece* out, int max, CtFrameWorldFig* fig) {
   obIntegrate(B);
   int desc = obAnimRun(NULL, B, 0);
   uint16_t cx = obW(B + OWOBJ_XPOS), cy = obW(B + OWOBJ_YPOS);
@@ -901,7 +939,8 @@ int CtWorldGhostStep(uint8_t* B, int key, uint16_t scrollH, uint16_t scrollV, Ct
     else if (v >= 0x0200) v = (uint16_t)(v - 0x400);
     cy = v;
   }
-  *ox = (int16_t)cx; *oy = (int16_t)cy;
+  *fig = (CtFrameWorldFig){ .cls = obW(B), .descBank = B[OWOBJ_ANIMBK], .desc = (uint16_t)(desc >= 0 ? desc : 0), .base = obW(B + 0x10),
+                            .attr = B[OWOBJ_ATTR], .x = (int16_t)cx, .y = (int16_t)cy };
   const uint8_t* d = desc >= 0 ? owAnimPtr(NULL, B[OWOBJ_ANIMBK], (uint16_t)desc) : NULL;
   if (!d) return 0;
   uint16_t base = (uint16_t)(obW(B + 0x10) & 0x3FFF), palpri = (uint16_t)((B[OWOBJ_ATTR] << 8) & 0x3E00);
@@ -912,7 +951,7 @@ int CtWorldGhostStep(uint8_t* B, int key, uint16_t scrollH, uint16_t scrollV, Ct
     if (!q) break;
     CtWorldPiece* P = &out[n++];
     P->x = (int16_t)((int8_t)q[0] + (int16_t)cx); P->y = (int16_t)((int8_t)q[1] + (int16_t)cy);
-    P->size = size; P->key = key; P->ox = (int16_t)cx; P->oy = (int16_t)cy;
+    P->size = size;
     P->word = (uint16_t)(((q[2] | (q[3] << 8)) + base) | palpri);
   }
   return n;

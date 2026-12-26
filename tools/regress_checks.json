@@ -74348,8 +74348,8 @@
         },
         {
           "file": "src/host_world.c",
-          "find": "g_owPlacardDy = H - CAMH - (H - CAMH) / 2;",
-          "replace": "g_owPlacardDy = 0;",
+          "find": "fo->placardDy = H - CAMH - (H - CAMH) / 2;",
+          "replace": "fo->placardDy = 0;",
           "why": "the placard stays on the view's lines"
         }
       ]
@@ -74485,9 +74485,15 @@
         },
         {
           "file": "src/host_world.c",
-          "find": "    g_owPlacardDy = H - CAMH - (H - CAMH) / 2;   // (the bottom band's lines)",
-          "replace": "      g_owPlacardDy = 0;   /* MUT */",
+          "find": "  fo->placardDy = H - CAMH - (H - CAMH) / 2;   // (the bottom band's lines)",
+          "replace": "  fo->placardDy = 0;   /* MUT */",
           "why": "the era placard is screen-fixed at the bottom left: in the taller picture it keeps its place against the picture's bottom edge (R6), as the widescreen keeps it against the left one"
+        },
+        {
+          "file": "src/host_world.c",
+          "find": "  fo->placardDx = -(W - CAMW) / 2;",
+          "replace": "  fo->placardDx = 0;",
+          "why": "...and against its left one: the widescreen draws the placard at the picture's own edge, not at the 256 view's"
         },
         {
           "file": "src/field_tall.c",
@@ -78706,6 +78712,252 @@
           "find": "memset(h->mem + 0x1D2E, 0, 0xD2);",
           "replace": "/* MUT */",
           "why": "the page's tail left alive keeps $1DF9 = 1 under the fight: the snow comes back a frame out of phase, ~20,000 px a picture"
+        }
+      ]
+    },
+    {
+      "name": "ow-figures-make-the-oam-in-the-demo",
+      "tier": "full",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--scene",
+        "433"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_NOAUDIO": "1",
+        "CT_OWFIGCMP": "list",
+        "CT_SHOTS": "build/_owfig",
+        "CT_SHOTS_AT": "14000",
+        "CT_SHOTS_EXIT": "1"
+      },
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "owfig: world 5 class $0F63 slot 0 pose 132 frame C3:F8F4",
+        "owfig: world 0 class $0F63 slot 0 pose 53 frame C3:E640",
+        "owfigs: 1779 frames, 9507 figures (23 in a frame at most), 15461 entries, 0 frames whose OAM is not its figures' (0 more black), 0 left out"
+      ],
+      "pin": [
+        "^owfigs: "
+      ],
+      "timeout_s": 600,
+      "note_pass": "on every overworld frame of the demo the OAM shown is the frame's figures, one a node of the ROM's draw list, and no figure was left out",
+      "notes": "frame.h CtFrameWorldFigs: what the overworld shows, one figure a node of the list C2/0CEA walks (64 nodes: C2/0BF6 and C2/0C4D), named by its object's class word and the descriptor it shows. CT_OWFIGCMP makes the OAM again from the figures alone (world.c CtWorldOamFromFigs) and sets it beside the one the picture shows (the shadow the last NMI took); `left out` counts the frames that found no free node and the uncut pieces past the record's room.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "      fig->count++;\n",
+          "replace": "",
+          "why": "an entry belongs to the figure it was decoded from"
+        },
+        {
+          "file": "src/world.c",
+          "find": "  owlPut(ram, OWL_FREE, 0xB3F0); owlPut(ram, OWL_FREE + 2, 0xB000);",
+          "replace": "  owlPut(ram, OWL_FREE, 0xB3F0); owlPut(ram, OWL_FREE + 2, 0xB3A0);",
+          "why": "a list that runs out of nodes says so (six are left free)"
+        },
+        {
+          "file": "src/world.c",
+          "find": ".attr = ram[n + 0x08],",
+          "replace": ".attr = 0x31,",
+          "why": "the attributes are the object's"
+        }
+      ]
+    },
+    {
+      "name": "ow-figures-with-magus-in-the-lead",
+      "tier": "quick",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--boot",
+        "--selftest",
+        "--frames",
+        "960",
+        "--walkscript",
+        "n:198,s:1,n:125,a:1,n:130,d:8,n:144,a:2,n:30,d:2,n:20,d:2,n:20,a:2,n:60,b:2,n:120,r:40,n:300"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_NOAUDIO": "1",
+        "CT_OWFIGCMP": "list",
+        "CT_SRAM": "saves/downloaded/ctjackie/srm/ch24.srm",
+        "CT_HOLDBTN": "04@486:2"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "saves/downloaded/ctjackie/srm/ch24.srm"
+      ],
+      "expect": [
+        "owfig: world 6 class $3404 slot 0 pose 0 frame C3:E1FA",
+        "owfig: world 6 class $3AE2 slot 1 pose 0 frame C3:E1FA",
+        "owfig: world 6 class $3AE2 slot 2 pose 12 frame C3:E2C1",
+        "owfig: world 6 class $42DD slot 0 pose -1 frame C3:E600",
+        "owfig: world 6 class $495E slot 0 pose 78 frame C3:E657",
+        "owfig: world 6 class $3404 slot 0 pose -1 frame C3:E20E",
+        "owfig: world 6 class $3AE2 slot 2 pose 0 frame C3:E1FA",
+        "owfig: world 6 class $3404 slot 0 pose 12 frame C3:E2C1",
+        "owfig: world 6 class $0F63 slot 0 pose 121 frame C3:F88F",
+        "owfig: world 6 class $3404 slot 0 pose -1 frame C3:E2F8",
+        "owfig: world 6 class $3404 slot 0 pose 21 frame C3:E2D0",
+        "owfig: world 6 class $3404 slot 0 pose -1 frame C3:E2F3",
+        "owfig: world 6 class $3AE2 slot 1 pose -1 frame C3:E22C",
+        "owfig: world 6 class $3AE2 slot 1 pose 9 frame C3:E209",
+        "owfig: world 6 class $3AE2 slot 1 pose -1 frame C3:E231",
+        "owfig: world 6 class $3AE2 slot 2 pose -1 frame C3:E22C",
+        "owfig: world 6 class $3AE2 slot 2 pose 9 frame C3:E209",
+        "owfigs: 345 frames, 1543 figures (6 in a frame at most), 2480 entries, 0 frames whose OAM is not its figures' (0 more black), 0 left out"
+      ],
+      "pin": [
+        "^owfigs: "
+      ],
+      "timeout_s": 120,
+      "note_pass": "the party on foot in 12000 B.C., then the exchange puts Magus first: the lead's and the followers' figures are told by class and place, and show Magus's own frames",
+      "notes": "The public save ch24 (Marle, Lucca, Magus on the overworld), the drive of ow-party-exchange-on-foot-vs-oracle: a step, Y, then A on the first seat, Down twice, A: Magus leads. C2/3404 adds $0C to the pose ids when $7E2980 is 6 (ow_player_sprite.md sec. 2): pose 12 is Magus standing.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "g_owNode[k].slot = owPartySlot(B);",
+          "replace": "g_owNode[k].slot = 0;",
+          "why": "a follower is known by its place in the party (+24)"
+        },
+        {
+          "file": "src/world.c",
+          "find": "g_owNode[k].cls = obW(B);",
+          "replace": "g_owNode[k].cls = OWOBJ_CLASS_VM;",
+          "why": "a figure is its object's class"
+        },
+        {
+          "file": "src/world_vehicle.c",
+          "find": "if (o + 2 < CT_OWANIM_SIZE && ctOwAnimC3[o] == 0x04 &&",
+          "replace": "if (o + 2 < CT_OWANIM_SIZE && ctOwAnimC3[o] != 0x04 &&",
+          "why": "a pose is the script that opens with op 4 on the frame"
+        }
+      ]
+    },
+    {
+      "name": "ow-figures-of-the-dactyls",
+      "tier": "quick",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--boot",
+        "--selftest",
+        "--frames",
+        "905",
+        "--walkscript",
+        "n:198,s:1,n:125,a:1,n:160,d:8,n:20,a:2,n:90,r:40,n:20,l:40,n:20,a:2,n:160"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_NOAUDIO": "1",
+        "CT_OWFIGCMP": "list",
+        "CT_SRAM": "saves/downloaded/ctjackie/srm/ch17.srm"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "saves/downloaded/ctjackie/srm/ch17.srm"
+      ],
+      "expect": [
+        "owfig: world 3 class $4CC5 slot 0 pose 36 frame C3:F4A4",
+        "owfig: world 3 class $5628 slot 0 pose -1 frame 7E:8604",
+        "owfig: world 3 class $504B slot 0 pose 31 frame C3:E64D",
+        "owfig: world 3 class $5494 slot 1 pose 31 frame C3:E64D",
+        "owfig: world 3 class $5494 slot 2 pose 31 frame C3:E64D",
+        "owfig: world 3 class $5097 slot 1 pose 42 frame C3:F4CA",
+        "owfig: world 3 class $5097 slot 2 pose 112 frame C3:F4DF",
+        "owfigs: 572 frames, 3124 figures (7 in a frame at most), 7605 entries, 0 frames whose OAM is not its figures' (0 more black), 0 left out"
+      ],
+      "pin": [
+        "^owfigs: "
+      ],
+      "timeout_s": 120,
+      "note_pass": "the ride on the Dactyls: the lead's, the two followers' and the three shadows are figures of their own classes and places, and make the OAM",
+      "notes": "The drive of ow-dactyl-ride-vs-oracle (the public save ch17). The place-name banner ($5628) shows a descriptor the ROM builds in RAM (7E:8604), so its figure carries the bank too.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "c == OWOBJ_CLASS_FOLLOWER || c == OWOBJ_CLASS_DACTYL_MATE || c == OWOBJ_CLASS_DACTYL_MATE_SHADE ?",
+          "replace": "c == OWOBJ_CLASS_FOLLOWER ?",
+          "why": "the followers' Dactyls and their shadows carry the place in the party too"
+        },
+        {
+          "file": "src/world.c",
+          "find": ".descBank = bank, .desc = desc,",
+          "replace": ".descBank = 0xC3, .desc = desc,",
+          "why": "a descriptor in RAM keeps its bank"
+        }
+      ]
+    },
+    {
+      "name": "ow-figures-of-the-time-gauge",
+      "tier": "quick",
+      "argv": [
+        "build/Belthasar.exe",
+        "--assets",
+        "ct_assets.dat",
+        "--boot",
+        "--selftest",
+        "--frames",
+        "4120",
+        "--walkscript",
+        "n:198,s:1,n:125,a:1,n:160,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:30,a:2,n:144,u:2,n:88,a:2,n:600"
+      ],
+      "env": {
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+        "CT_NOPACE": "1",
+        "CT_NOAUDIO": "1",
+        "CT_OWFIGCMP": "list",
+        "CT_SRAM": "saves/downloaded/ctjackie/srm/ch24.srm",
+        "CT_HOLDBTN": "04@3507:2"
+      },
+      "inputs": [
+        "ct_assets.dat",
+        "saves/downloaded/ctjackie/srm/ch24.srm"
+      ],
+      "expect": [
+        "owfig: world 6 class $42DD slot 0 pose -1 frame C3:E600",
+        "owfig: world 6 class $495E slot 0 pose 78 frame C3:E657",
+        "owfig: world 6 class $495E slot 0 pose 31 frame C3:E64D",
+        "owfig: world 6 class $42DD slot 0 pose 50 frame C3:E611",
+        "owfig: world 6 class $7143 slot 0 pose 55 frame C3:EC32",
+        "owfig: world 6 class $7143 slot 0 pose 60 frame C3:ED1D",
+        "owfig: world 6 class $7143 slot 0 pose 58 frame C3:ED5B",
+        "owfig: world 1 class $495E slot 0 pose 31 frame C3:E64D",
+        "owfig: world 1 class $42DD slot 0 pose 50 frame C3:E611",
+        "owfigs: 2358 frames, 8144 figures (16 in a frame at most), 34712 entries, 0 frames whose OAM is not its figures' (1 more black), 0 left out"
+      ],
+      "pin": [
+        "^owfigs: "
+      ],
+      "timeout_s": 300,
+      "note_pass": "the Epoch's flight, the time gauge and the arrival: the Epoch, its shadow and the gauge's era markers are figures of their own classes, and make the OAM on every lit frame",
+      "notes": "The drive of ow-epoch-time-gauge-vs-oracle (the public save ch24). One black frame is counted apart: the way back from the gauge puts back (C2/2E72) the OAM shadow C2/2E23 stashed, and the first NMI after it ships it under no light.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "if (f->first != (n & 0x7F)) return -1;",
+          "replace": "if (f->first == (n & 0x7F) && n) return -1;",
+          "why": "the figures' entries stand in the OAM one figure after the other"
+        },
+        {
+          "file": "src/host_world.c",
+          "find": "w->figShow.n = w->figShow.list = fg->n;",
+          "replace": "w->figShow.n = w->figShow.list = fg->n ? fg->n - 1 : 0;",
+          "why": "every figure of the build is latched with the OAM the NMI took"
         }
       ]
     }

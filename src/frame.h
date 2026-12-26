@@ -57,18 +57,19 @@ typedef struct CtFrameSheetObj {
 typedef struct CtFrameSheetObjs { CtFrameSheetObj e[64]; int n; } CtFrameSheetObjs;
 
 // The overworld's sprites this frame: the entries as the OAM holds them, and what the options read beside them -- whose
-// object each entry is (the frames between move it with that), and the same build's pieces without the 256 view's cut.
+// figure each entry is (CtFrameWorldFigs; the frames between move it with that), and the same build's pieces without the
+// 256 view's cut.
 #define CT_FRAME_FREE_MAX 256
 typedef struct CtFrameObjFree {
   int16_t x, y;         // screen place, past the view's edges too (an era placard's already moved)
   uint16_t tile;        // as CtFrameObj.tile
   uint8_t size, hflip, vflip, pal, prio;
-  int key; int16_t ox, oy;   // its object, and that object's screen place
+  uint8_t fig;          // its figure (CtFrameWorldFigs)
 } CtFrameObjFree;
 typedef struct CtFrameWorldObjs {
   CtFrameObjs o;
-  int key[128]; int16_t ox[128], oy[128];   // per entry: its object (0x10000 + the entry when it has none) and its place
-  uint8_t placard[128];      // per entry: a piece of the era placard, drawn placardDx / placardDy further (a mod)
+  uint8_t fig[128];          // per entry: its figure, or CT_FRAME_NO_FIG
+  int placard;               // the era placard's figure, drawn placardDx / placardDy further (a mod); -1: none, or not moved
   int placardDx, placardDy;
   CtFrameObjFree piece[CT_FRAME_FREE_MAX]; int pieceN;   // the uncut pieces, the first in front (the widescreen, a mod)
 } CtFrameWorldObjs;
@@ -317,6 +318,27 @@ typedef struct CtFrameWorldM7 {
   CtFrameWorldObjs objs;        // its sprites (`o` alone)
 } CtFrameWorldM7;
 
+// The figures the overworld shows this frame: one a node of the ROM's draw list, in its order, which is the OAM's (an
+// earlier figure is in front). What a figure is, is its object's class: the routine that runs it (ct_owobj.h). The objects
+// the worlds' scripts run are all one class, OWOBJ_CLASS_VM ($0F63), and the ROM has no more of a name for them: what
+// tells them apart is the picture they show. `desc` is that picture, exactly: the list of pieces C2/0D08 decodes.
+// The list holds 64 nodes (C2/0BF6, C2/0C4D: $7E:B000-$B3FF, sixteen bytes a node); past them are the copies the
+// widescreen flies on (host_world.c owGhosts, a mod).
+#define CT_WORLD_LIST_MAX 64
+#define CT_WORLD_FIG_MAX  128
+#define CT_FRAME_NO_FIG   0xFF
+typedef struct CtFrameWorldFig {
+  uint16_t cls;                  // its object's class word
+  uint8_t slot;                  // the party's members and what is theirs: the place in the party (0 the lead); else 0
+  uint8_t descBank; uint16_t desc;   // the frame of its animation: the descriptor's address
+  uint16_t base; uint8_t attr;   // the first tile and the size (bit 14); the palette, the priority and the plane, as the object has them
+  int16_t x, y;                  // its place on the screen
+  int key;                       // its object's block, for as long as the object lives (a copy: a key of its own)
+  uint8_t first, count;          // its OAM entries
+  uint8_t pieces;                // how many pieces it has without the 256 view's cut (CtFrameWorldObjs.piece)
+} CtFrameWorldFig;
+typedef struct CtFrameWorldFigs { CtFrameWorldFig e[CT_WORLD_FIG_MAX]; int n, list; } CtFrameWorldFigs;   // list: the ROM's; the copies after
+
 // The overworld's frame (host_world.c g_owFrame): everything its drawers (world_pic.c) read, filled once a frame by
 // owFrameFill after the world's pass, before the first compose.
 enum { CT_WORLD_LAND,   // the walkable world
@@ -337,6 +359,7 @@ typedef struct CtFrameWorld {
   CtFrameWorldMap map;
   CtFrameWorldLand land;         // filled for a picture larger than 256 x 224, or asked for (OwFrameAsk)
   CtFrameWorldObjs objs;
+  CtFrameWorldFigs figs;         // what those sprites are
   CtFrameWorldM7 m7;             // filled for the gauge and the world map alone
   CtFrameWorldView view[CT_WORLD_VIEW_N];   // the views of the land; past the first, the mods' (W and H)
 } CtFrameWorld;

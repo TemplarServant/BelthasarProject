@@ -67,12 +67,12 @@ static void owGhosts(World* w) {
   g_owGhostLive = 1;
   const CtWorldCam* cs = w->haveShow ? &w->camShow : &w->cam;   // (the camera the latched build drew with)
   // this build's objects: each one's block as drawn
-  for (int i = 0; i < w->wideShowN; i++) {
-    const CtWorldPiece* P = &w->wideShow[i];
-    if (P->key < 0 || P->key >= OW_GHOST_KEYS) continue;
-    OwGhost* g = &g_owGhost[P->key];
+  for (int i = 0; i < w->figShow.n; i++) {
+    const CtFrameWorldFig* F = &w->figShow.e[i];
+    if (!F->pieces || F->key >= OW_GHOST_KEYS) continue;
+    OwGhost* g = &g_owGhost[F->key];
     if (g->seen == f) continue;
-    g->seen = f; g->ox = P->ox; g->flies = CtWorldOamBlock(P->key, g->blk);
+    g->seen = f; g->ox = F->x; g->flies = CtWorldOamBlock(F->key, g->blk);
   }
   // the ones the build lost: drawn on where the ROM let them go past the 256 columns flying
   static int gtr = -1; if (gtr < 0) gtr = getenv("CT_GHOSTTRACE") ? 1 : 0;   // (probe) each lost object and what became of it
@@ -96,16 +96,22 @@ static void owGhosts(World* w) {
     // (the frames between follow a sprite by its key: the dead object's while no one has it, else one past the
     //  world's keys, so the newcomer and the copy are never taken for one object)
     if (!g->own && g_owGhost[g->key].seen == f) g->own = 1;
-    CtWorldPiece pc[OW_GHOST_PIECES]; int ox, oy;
-    int n = CtWorldGhostStep(g->blk, g->own ? 256 + k : g->key, cs->bg2h, cs->bg2v, pc, OW_GHOST_PIECES, &ox, &oy);
+    CtWorldPiece pc[OW_GHOST_PIECES]; CtFrameWorldFig fig;
+    int n = CtWorldGhostStep(g->blk, cs->bg2h, cs->bg2v, pc, OW_GHOST_PIECES, &fig);
+    const int ox = fig.x, oy = fig.y;
     if (ox < -X0 - 48 || ox > CAMW + X0 + 48 || oy < -48 || oy > CAMH + 80 || ++g->age > 600) { g->on = 0; continue; }
-    for (int i = 0; i < n && w->wideShowN < CT_OW_WIDE_MAX; i++) w->wideShow[w->wideShowN++] = pc[i];
+    if (!n || w->figShow.n >= CT_WORLD_FIG_MAX) continue;
+    fig.key = g->own ? 256 + k : g->key;
+    for (int i = 0; i < n && w->wideShowN < CT_OW_WIDE_MAX; i++, fig.pieces++) {
+      pc[i].fig = (uint8_t)w->figShow.n; w->wideShow[w->wideShowN++] = pc[i];
+    }
+    w->figShow.e[w->figShow.n++] = fig;
   }
 }
 void owLatchShow(World* w) {
   memcpy(w->oamShow, w->wram + 0x0700, sizeof w->oamShow);
-  memcpy(w->oamKeyShow, CtWorldOamKeys(), sizeof w->oamKeyShow);
-  memcpy(w->oamPosShow, CtWorldOamObjPos(), sizeof w->oamPosShow);
+  const CtFrameWorldFigs* fg = CtWorldOamFigs();
+  memcpy(w->figShow.e, fg->e, (size_t)fg->n * sizeof fg->e[0]); w->figShow.n = w->figShow.list = fg->n;
   const CtWorldPiece* p; int n = CtWorldOamWide(&p);
   memcpy(w->wideShow, p, (size_t)n * sizeof *p); w->wideShowN = n;
   owGhosts(w);
@@ -653,34 +659,32 @@ static void owObjsDecode(CtFrameObjs* fo, const World* w, uint8_t obsel, const C
     }
   }
 }
-static int g_owPlacardDx, g_owPlacardDy, g_owPlacardN, g_owPlacardName[8];
-// The era placard's pieces (a mod: the widescreen / the taller picture move them), told by their place and name.
-static int owPlacardAt(int y, int tile) {
-  if ((!g_owPlacardDx && !g_owPlacardDy) || y < 184 || y > 200) return 0;
-  for (int k = 0; k < g_owPlacardN; k++) if (g_owPlacardName[k] == tile) return 1;
-  return 0;
+// The era placard among the figures: the scripts' object that shows one of the poses $75-$7B (C3:E000; ow_era_placard.md).
+static int owPlacardFig(const CtFrameWorldFigs* fg) {
+  for (int i = 0; i < fg->n; i++)
+    if (fg->e[i].cls == OWOBJ_CLASS_VM && fg->e[i].descBank == 0xC3 && CtWorldAnimIdForDesc(fg->e[i].desc, 0x75, 0x7B) >= 0) return i;
+  return -1;
 }
-// The world's sprite part, once a frame: after the pass and the placard's search, before the first compose.
-static void owFrameObjsFill(CtFrameWorldObjs* fo, const World* w, const CtFramePalette* fp) {
+// The world's sprite part and its figures, once a frame: after the pass, before the first compose. In a picture of W x H
+// past the SNES's (a mod) the era placard keeps its place against the picture's left and bottom edges.
+static void owFrameObjsFill(CtFrameWorldObjs* fo, CtFrameWorldFigs* fg, const World* w, const CtFramePalette* fp, int W, int H) {
   _Static_assert(CT_FRAME_FREE_MAX >= CT_OW_WIDE_MAX, "the part holds every piece of the build");
   owObjsDecode(&fo->o, w, OW_OBSEL, fp);
-  fo->placardDx = g_owPlacardDx; fo->placardDy = g_owPlacardDy;
-  for (int i = 0; i < 128; i++) {
-    const CtFrameObj* q = &fo->o.e[i];
-    const int own = w->oamKeyShow[i] >= 0;
-    fo->placard[i] = (uint8_t)owPlacardAt(q->y, q->tile);
-    fo->key[i] = own ? w->oamKeyShow[i] : 0x10000 + i;
-    fo->ox[i] = own ? w->oamPosShow[i][0] : q->x; fo->oy[i] = own ? w->oamPosShow[i][1] : q->y;
-  }
+  fg->n = w->figShow.n; fg->list = w->figShow.list; memcpy(fg->e, w->figShow.e, (size_t)fg->n * sizeof fg->e[0]);
+  memset(fo->fig, CT_FRAME_NO_FIG, sizeof fo->fig);
+  for (int i = 0; i < fg->n; i++) for (int k = 0; k < fg->e[i].count; k++) fo->fig[(fg->e[i].first + k) & 0x7F] = (uint8_t)i;
+  fo->placard = W > CAMW || H > CAMH ? owPlacardFig(fg) : -1;
+  fo->placardDx = -(W - CAMW) / 2;
+  fo->placardDy = H - CAMH - (H - CAMH) / 2;   // (the bottom band's lines)
   fo->pieceN = w->wideShowN;
   for (int k = 0; k < fo->pieceN; k++) {
     const CtWorldPiece* P = &w->wideShow[k]; CtFrameObjFree* q = &fo->piece[k];
-    const int plc = owPlacardAt(P->y, P->word & 0x1FF);
-    q->x = (int16_t)(P->x + (plc ? g_owPlacardDx : 0)); q->y = (int16_t)(P->y + (plc ? g_owPlacardDy : 0));
+    const int plc = P->fig == fo->placard;
+    q->x = (int16_t)(P->x + (plc ? fo->placardDx : 0)); q->y = (int16_t)(P->y + (plc ? fo->placardDy : 0));
     q->tile = (uint16_t)(P->word & 0x1FF); q->size = (P->size & 1) ? 32 : 16;
     q->hflip = (P->word & 0x4000) != 0; q->vflip = (P->word & 0x8000) != 0;
     q->pal = (uint8_t)((P->word & 0x0E00) >> 9); q->prio = (uint8_t)((P->word & 0x3000) >> 12);
-    q->key = P->key; q->ox = P->ox; q->oy = P->oy;
+    q->fig = P->fig;
   }
 }
 
@@ -811,21 +815,7 @@ static void owFrameMapFill(CtFrameWorldMap* mp, const World* w, int wide) {
 static void owFrameM7Fill(CtFrameWorldM7* m7, const World* w, int gauge, const CtFramePalette* fp) {
   for (int i = 0; i < 128 * 128; i++) { m7->cell[i] = w->vram[i * 2]; m7->px[i >> 6][i & 63] = w->vram[i * 2 + 1]; }
   owObjsDecode(&m7->objs.o, w, gauge ? OW_OBSEL_GAUGE : OW_OBSEL_MAP, fp);
-}
-// The era placard's pieces: the descriptor its own script parked on, and how far the picture's shape moves them (a mod:
-// it keeps its place against the picture's left and bottom edges).
-static void owPlacardFind(const World* w, int W, int H) {
-  g_owPlacardDx = 0; g_owPlacardDy = 0; g_owPlacardN = 0;
-  if ((W <= CAMW && H <= CAMH) || !w->wram) return;
-  for (int b = OWOBJ_BASE; b < OWOBJ_END && !g_owPlacardN; b += OWOBJ_STRIDE) {
-    const uint8_t* B = w->wram + b;
-    if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM || B[OWOBJ_ATTR] != 0x31 || B[OWOBJ_ANIMBK] != 0xC3) continue;
-    if (CtWorldAnimIdForPtr(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8), 0x75, 0x7B) < 0) continue;
-    int dx, dy, nm, fl, n = CtWorldAnimPiece(B, 0, &dx, &dy, &nm, &fl);
-    for (int q = 0; q < n && q < 8; q++) { CtWorldAnimPiece(B, q, &dx, &dy, &nm, &fl); g_owPlacardName[g_owPlacardN++] = nm; }
-    g_owPlacardDx = -(W - CAMW) / 2;
-    g_owPlacardDy = H - CAMH - (H - CAMH) / 2;   // (the bottom band's lines)
-  }
+  m7->objs.placard = -1;
 }
 // The whole world as the frame's map (frame.h CtFrameWorldLand), under the camera the picture is drawn at.
 static void owFrameLandFill(CtFrameWorldLand* ld, const World* w, const uint8_t* const ext[2]) {
@@ -854,8 +844,7 @@ void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, co
   fr->kind = ask->scripted && fr->lines.on && mode7 ? CT_WORLD_MAP : ask->kind;   // ($1E = 07 by a script: world 0's defeat scene)
   fr->W = ask->W; fr->H = mode7 ? CAMH : ask->H;       // (no lines past the 224 under a mode-7 picture)
   owFrameMapFill(&fr->map, w, fr->W > CAMW);
-  owPlacardFind(w, fr->W, fr->H);
-  owFrameObjsFill(&fr->objs, w, fr->pal);
+  owFrameObjsFill(&fr->objs, &fr->figs, w, fr->pal, fr->W, fr->H);
   const uint8_t* ext[2] = { NULL, NULL };
   if (ask->ext && fr->W > CAMW) owExtGrids(w, ext);    // (past 1999's patch: another era's map, a mod)
   const int land = fr->W > CAMW || fr->H > CAMH || ask->land;   // (the game without the mods draws none of it)

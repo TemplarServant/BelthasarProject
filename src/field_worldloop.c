@@ -130,6 +130,44 @@ static void owLandCmpFrame(const FieldMain* fm, const CtFrameWorld* fr) {
   owlc.h = h; owlc.v = v; owlc.had = 1;
   if (bad && owlc.differ++ < 8) printf("owland: f%d world %d camera %d,%d: %ld cells differ\n", fm->frameNo, fm->wd.world, h, v, bad);
 }
+// CT_OWFIGCMP=1: on every frame of the overworld, its OAM made again from the frame's figures against the one the picture
+// shows (the entries past the figures' are the ones C2/034D parks); one line at the exit. =list: each figure the run shows,
+// once -- its world, its class, its place in the party, its pose (C3:E000's id whose script opens with it) and its frame.
+// (Black frames are counted apart: the way back from the gauge or the map puts the shadow C2/2E23 stashed back, C2/2E72,
+// and its first frame shows that OAM under no light, with no figures of it.)
+static struct { long frames, figs, entries, differ, black; int most; } owfc;
+static void owFigCmpEnd(void) {
+  printf("owfigs: %ld frames, %ld figures (%d in a frame at most), %ld entries, %ld frames whose OAM is not its figures' (%ld more black), %d left out\n",
+         owfc.frames, owfc.figs, owfc.most, owfc.entries, owfc.differ, owfc.black, CtWorldOamLost());
+}
+static void owFigList(const FieldMain* fm, const CtFrameWorldFigs* fg) {
+  static uint32_t seen[2048]; static int n;
+  for (int i = 0; i < fg->n; i++) {
+    const CtFrameWorldFig* f = &fg->e[i];
+    const uint32_t id = ((uint32_t)f->cls << 16 | f->desc) ^ (uint32_t)(f->slot << 29) ^ (uint32_t)(fm->wd.world << 26);
+    int k = 0; while (k < n && seen[k] != id) k++;
+    if (k < n || n == 2048) continue;
+    seen[n++] = id;
+    printf("owfig: world %d class $%04X slot %d pose %d frame %02X:%04X\n", fm->wd.world, f->cls, f->slot,
+           f->descBank == 0xC3 ? CtWorldAnimIdForDesc(f->desc, 0, 0xA5) : -1, f->descBank, f->desc);
+  }
+}
+static void owFigCmpFrame(const FieldMain* fm, const CtFrameWorldFigs* fg, int lit) {
+  static int on = -1;
+  if (on < 0) { const char* e = getenv("CT_OWFIGCMP"); on = e && *e ? 1 + !strcmp(e, "list") : 0; if (on) atexit(owFigCmpEnd); }
+  if (!on) return;
+  uint8_t oam[sizeof fm->wd.oamShow]; const uint8_t* show = fm->wd.oamShow;
+  const int n = CtWorldOamFromFigs(fm->wd.wram, fg, oam);
+  int bad = n < 0 || n > 128;
+  for (int i = 0; i < 128 && !bad; i++)
+    bad = i < n ? memcmp(oam + i * 4, show + i * 4, 4) != 0 : show[i * 4 + 1] != 0xE0;
+  bad |= memcmp(oam + 128 * 4, show + 128 * 4, 32) != 0;   // (the entries' fifth bytes)
+  owfc.frames++; owfc.figs += fg->list; owfc.entries += n > 0 ? n : 0;
+  if (fg->list > owfc.most) owfc.most = fg->list;
+  if (bad && !lit) owfc.black++;
+  else if (bad && owfc.differ++ < 8) printf("owfigs: f%d world %d: %d figures, %d entries: not the OAM shown\n", fm->frameNo, fm->wd.world, fg->list, n);
+  if (on == 2) owFigList(fm, fg);
+}
 void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // The oracle runs here too, first, as on the field: its input comes from the same fieldLockInputBits and the
   // same parsed drive, so both machines get the same buttons on the same frame. Nothing here needs a scene: the
@@ -226,6 +264,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   owFrameFill(&g_owFrame, &fm->wd, &g_frameWin, &ask);   // the overworld's frame (frame.h CtFrameWorld): after the pass, once
   const CtFrameWorld* fr = &g_owFrame;
   owLandCmpFrame(fm, fr);
+  owFigCmpFrame(fm, &fr->figs, fr->level > 0);
   owWipeRowsFill(&g_frameWin, fr);
   owCurtainFill(&g_frameWin, fm->wd.wram, &fr->lines);
   owLeadPoseFrame(&fm->wd);
