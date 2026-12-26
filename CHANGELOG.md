@@ -13,6 +13,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Battle
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
+- A very strong elemental attack does the damage it does on the cartridge: Spekkio's strongest attack takes 9999 from each
+  of the three, not about 5500.
 
 ## [0.39.0-preview] - 2026-12-25
 

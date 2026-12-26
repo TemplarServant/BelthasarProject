@@ -693,13 +693,25 @@ void battleTechSpendMp(CtBattleHost* h, int techId) {
 static int battleExtraEffect(CtBattleHost* h, int b2cc, int el, int tgt, int dmg);
 void CtMenuClockTick(uint8_t* mem);                     // player.c: C2/85AE (routine 5's C2/8002)
 static int battleStatusInflict(CtBattleHost* h, int tgt, int cat, int mask);   // (C1/DBAA, below)
+// `$AD89 * mul / div` as C1/EDBA and C1/EF39 write it: C1/C90B, its low word alone moved to `$28` (`LDX $2C / STX $28`),
+// C1/C92A -- whose dividend is `$2E:$28`, so the product's high word, still in `$2E`, counts. A low word of 0 or a zero
+// divisor gives 0 (C92A's early exits C931, C935). `c` = the carry the multiply is entered with.
+static int battleMulDivWide(uint8_t* s, int dmg, int mul, int div, int c) {
+  s[0x28] = (uint8_t)dmg; s[0x29] = (uint8_t)(dmg >> 8);
+  s[0x2A] = (uint8_t)mul; s[0x2B] = 0;
+  c = battleMul16(s, c);
+  s[0x28] = s[0x2C]; s[0x29] = s[0x2D];
+  s[0x2A] = (uint8_t)div; s[0x2B] = 0;
+  battleDiv32(s, c);
+  return s[0x2C] | (s[0x2D] << 8);
+}
 static int battleExtraEffect(CtBattleHost* h, int b2cc, int el, int tgt, int dmg) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   if (!rom || !b2cc) return dmg;                                          // C1/EA75 BEQ
   const uint8_t* e = CtRomPtr(rom, 0x400000L, 0x0C2A05 + (long)b2cc * 3, 3);
   int routine = e[0], m1c = e[1], m1e = e[2];
   if (routine == 11) {                                                    // C1/EFBC `JSR C1/EDBA / JSR C1/EF39`: the
-    if (m1e) dmg = (((dmg & 0xFFFF) * m1c) & 0xFFFF) / m1e;              //   scale, then the element -- the Ice Sword
+    dmg = battleMulDivWide(s, dmg, m1c, m1e, 0);                          //   scale, then the element -- the Ice Sword
     routine = 10;                                                         //   (CC:2A05[08] = 0B 05 04)
   }
   if (routine == 0x00) {                                                  // C1/ED89: the critical
@@ -908,8 +920,7 @@ static int battleExtraEffect(CtBattleHost* h, int b2cc, int el, int tgt, int dmg
     return dmg;
   }
   if (routine == 2) {                                                     // C1/EDBA
-    if (m1e == 0) return dmg;
-    return (((dmg & 0xFFFF) * m1c) & 0xFFFF) / m1e;
+    return battleMulDivWide(s, dmg, m1c, m1e, 0);                         // EDBA-EDD9 (the carry: C1/EB43's ASL, clear)
   }
   if (routine == 10) {                                                    // C1/EF39
                                                                           // $B190 (el): the tech's or the action's
@@ -919,10 +930,9 @@ static int battleExtraEffect(CtBattleHost* h, int b2cc, int el, int tgt, int dmg
     if (r & 0x80) s[BR_FORMULA_FLAGS] |= 0x40;                                      // C1/EF77-EF80
     int div = r & 0x3F;
     if (r & 0x40) div = (div - 2) & 0xFF;                                 // C1/EF8B-EF98
-    // A resistance of 0 nulls the hit: C1/C92A with a zero divisor returns a zero quotient (C935 `LDA $2A / BEQ`;
-    // battle_tech_effects_census.md sec. 8).
-    if (div == 0) return 0;
-    return (((dmg & 0xFFFF) * 4) & 0xFFFF) / div;                         // C1/EF9B-EFB8 ($B2CF = 4)
+    // A resistance of 0 nulls the hit (C1/C92A's zero divisor; battle_tech_effects_census.md sec. 8). The multiply is
+    // `STA $2A` alone, 8 bits: `$2B` is 0 there, left so by C1/EB28's multiply or C1/EDD1's divide.
+    return battleMulDivWide(s, dmg, 4, div, (r & 0x40) && (r & 0x3F) >= 2);   // C1/EF9B-EFB8 ($B2CF = 4; the carry: EF96's SBC)
   }
   if (getenv("CT_BATTLE_TRACE"))
     fprintf(stderr, "techfx UNPORTED extra-effect b2cc=%02X routine=%d (C1/FA61) -- damage left as computed\n", b2cc, routine);
