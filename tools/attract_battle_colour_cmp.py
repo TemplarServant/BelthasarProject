@@ -2,6 +2,10 @@
 r"""The demo battles' colours against the cartridge: the entry frame and the frames around a tech's effect.
 
     python tools/attract_battle_colour_cmp.py [port_frames [cart_frames]]
+    python tools/attract_battle_colour_cmp.py --run A-B:LAG [A-B:LAG ...]
+
+`--run` compares every picture of the port's frames A-B with the cartridge's LAG frames earlier (check
+attract-0ad-fight-exit-the-sky-goes-on-vs-rule-cartridge).
 
 The optional comma lists replace the port's (and the cartridge's) frames, in PAIRS order; the port's numbering moves
 with the attract's clock. One interactive attract run (--scene 433, CT_AUDIO_LOCKSTEP=1) shoots the port's frames;
@@ -28,6 +32,7 @@ The regression check pins the counts exactly, so a change in either direction is
 Regression check: attract-battle-colours-entry-and-tech-vs-oracle.
 """
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -50,8 +55,45 @@ PAIRS = [   # (label, port frame, cart frame, box)
 ]
 
 
+def whole_runs(runs):
+    """Every picture of each `A-B:LAG`: the port's frames A..B against the cartridge's A-LAG..B-LAG, whole."""
+    import shutil
+    import tempfile
+    import battle_picture_seq_cmp as Q
+    runs = [tuple(int(v) for v in re.fullmatch(r'(\d+)-(\d+):(\d+)', r).groups()) for r in runs]
+    os.makedirs('build', exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix='_battlerun', dir='build')
+    try:
+        port = sorted({f for a, b, _ in runs for f in range(a, b + 1)})
+        cart = sorted({f - lag for a, b, lag in runs for f in range(a, b + 1)})
+        env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_LOCKSTEP='1',
+                   CT_SHOTS=os.path.join(tmp, 'p'), CT_SHOTS_AT=','.join(map(str, port)), CT_SHOTS_EXIT='1')
+        envc = dict(os.environ, PEEK_SHOTS=os.path.join(tmp, 'o'), PEEK_SHOTS_AT=','.join(map(str, cart)), **RULE)
+        for pr in [subprocess.Popen(cmd, env=e, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for cmd, e in (
+                ([FIELD, '--assets', 'ct_assets.dat', '--scene', '433'], env),
+                ([CT, '--peek', STATE, os.path.join(tmp, 'end.raw'), '--frames', str(cart[-1] + 4)], envc))]:
+            pr.wait()
+        for a, b, lag in runs:
+            bad = []
+            for f in range(a, b + 1):
+                cp = os.path.join(tmp, 'o_f%d.raw' % (f - lag))
+                q = Q.port_rgb(os.path.join(tmp, 'p_f%d.raw' % f))
+                if q is None or not os.path.exists(cp):
+                    sys.exit('battle-run: REFUSING -- a picture is missing (port f%d / cart c%d)' % (f, f - lag))
+                if q != Q.cart_rgb(cp):
+                    bad.append(f)
+            print('battle-run: port f%d-f%d vs cart c%d-c%d: %d of %d whole pictures identical%s' % (
+                a, b, a - lag, b - lag, b - a + 1 - len(bad), b - a + 1,
+                '; not: ' + ' '.join('f%d' % f for f in bad[:12]) if bad else ''))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     global PAIRS
+    if sys.argv[1:2] == ['--run']:
+        os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+        return whole_runs(sys.argv[2:])
     # an optional comma list replaces the port frames, in PAIRS order (the port's numbering moves with the attract's
     # clock); a second one the cartridge's
     if len(sys.argv) > 1:

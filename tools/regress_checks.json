@@ -62165,7 +62165,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 880 check(s) read 315 state file(s): 252 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 881 check(s) read 315 state file(s): 252 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -80148,6 +80148,43 @@
       ],
       "note_pass": "the frame round a character pushed past the top of the picture shows the corners that reach it: every picture the cartridge's",
       "notes": "C1/112E adds DC to the foot's Y in one byte: at foot 8 the bracket's two bottom entries stand at Y = FC, and the PPU's lines wrap at 256, so their corners show on lines 4-11 (the two top ones, at E4, show on none). Enemy 8E (Goon) in gato_wait's arena; its technique 40 leaves a character at the top, f1344-f1407. disasm/notes/battle_bracket.md, \"Past the top of the picture\"."
+    },
+    {
+      "name": "attract-0ad-fight-exit-the-sky-goes-on-vs-rule-cartridge",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/attract_battle_colour_cmp.py",
+        "--run",
+        "4180-4210:2067",
+        "4211-4222:2066"
+      ],
+      "env": {},
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "saves/attract_cena_inicial_rule.state",
+        "tools/attract_battle_colour_cmp.py",
+        "tools/battle_picture_seq_cmp.py"
+      ],
+      "expect": [
+        "battle-run: port f4180-f4210 vs cart c2113-c2143: 31 of 31 whole pictures identical",
+        "battle-run: port f4211-f4222 vs cart c2145-c2156: 12 of 12 whole pictures identical"
+      ],
+      "pin": [
+        "^battle-run: "
+      ],
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "  if (gBattleTailHdma) { memset(d, 0, (size_t)H * 4 * sizeof *d);",
+          "replace": "  if (0) { memset(d, 0, (size_t)H * 4 * sizeof *d);",
+          "why": "the exit's tail reads the fight's scroll records, which nothing refills there: the starfield behind Flea stands still for 12 pictures"
+        }
+      ],
+      "note_pass": "the demo's fight with Flea ends with its starfield still drifting: every picture of the exit is the cartridge's",
+      "notes": "Under the exit's NMI D1/F4C0 the scroll registers take $2C70-$2C7B themselves (D1/F4F5-F545) and channels 1 and 2 are the field's; CD/06B4 does not run, so the fight's records at $BC89 / $BD09 stay as the last service left them. CtBattleArenaScrollDelta read them against the drifting counters: (-2,-1), (-4,-2) .. (-24,-12) on f4199-f4210, taken for a shake of BG2 alone (a9253c9a, tech 49's) and BG2 held in place, 6685-10267 px a picture. disasm/notes/battle_boot.md, \"The tail's picture\"."
     },
     {
       "name": "battle-shake-of-one-layer-vs-rule-cartridge",
