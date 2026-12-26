@@ -174,6 +174,14 @@ chain"). D1/F4CE clears it with a long store; D1/F4E2 `JSL C0/0005` builds the f
   frames before the song (CD/0428-0436) and one frame after it (CD/0446).
 * The ack follows; the next NMI is the field's, which writes $2125 and $2130 itself (C0/EC28, C0/EC3A).
 
+The fight's own scroll records ($BC89 / $BD09 / $BD89) are out of it too: CD/06B4 is the fight NMI's, so from the first tail
+frame they stand as the last service filled them while C0/2C41 goes on moving `$2C74`-`$2C7A`. A room whose BG2 drifts
+(`$1D35` bit 1 with a speed) shows it. MEASURED, the demo's 0AD (2026-12-26): records 0568 / 02B4 from f4198 on, the counters
+056A / 02B5 .. 0580 / 02C0 on f4199-f4210; every cartridge picture has the starfield at the counters. CtBattleArenaScrollDelta
+gives no shake while `gBattleTailHdma` is set; before, the difference passed for a shake of BG2 alone and held the stars for
+12 pictures. Rooms with fights and a drifting BG2 at their first second (`$1D35`-`$1D3A` read in the port, 235 rooms):
+064 065 06B 07E 0AD 16A 16B 179 1A0 1A6 1A7 1C1 1D3. Check: attract-0ad-fight-exit-the-sky-goes-on-vs-rule-cartridge.
+
 So a room whose colour math stands in a window gets it over the whole screen while the song uploads. MEASURED on the
 rule's cartridge, playthrough leg 137v (loc 10C, the Mother Brain): `$0BE0` = 17, COLDATA (8,8,0), the beam's shape in
 channel 5's edges; in the field CGWSEL and WOBJSEL keep it to the beam. After her fight f11024-f11037, 14 pictures, are
