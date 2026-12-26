@@ -135,12 +135,22 @@ enum {
   FR_PROBE_CELL_PRIO          = 0x1D6E,   // [2] the OAM priority pair the probed cell gives the lead's object (C0/9D60-9D67)
   FR_DOOR_PROBE_X             = 0x1D70,   // the point the door test reads, X (word): the committed one (C0/9C65)
   FR_DOOR_PROBE_Y             = 0x1D72,   // ...and Y (word): one cell above when the velocity Y is negative, else one below, at 0 too (C0/9C6E-9C85)
+  FR_EDGE_BUILT_DOWN          = 0x1D78,   // [bit layer] the bottom row built for the next NMI: zeroed at C0/9420's head, set by the builders under C0/985F; the NMI's C0/EB91-EC13 sends it (C0/8445 / 84C1 / 8523) and zeroes the four (C0/EC05 STZ $78, C0/EC07 STZ $7A, 16 bits)
+  FR_EDGE_BUILT_UP            = 0x1D79,   // [bit layer] ...the top row (built under C0/98C1; sent by C0/8585 / 85E7 / 8649)
+  FR_EDGE_BUILT_RIGHT         = 0x1D7A,   // [bit layer] ...the right column (C0/979B; C0/86AB / 86F7 / 8729)
+  FR_EDGE_BUILT_LEFT          = 0x1D7B,   // [bit layer] ...the left column (C0/97FD; C0/875B / 878D / 87BF)
   FR_TILEMAP_VRAM_ADDR        = 0x1D7C,   // [2 * layer] [2 * layer] each layer's tilemap VRAM word address (word): $6000 / $6800 / $7000 at the entry fill (C0/0A73-0A7F LDX / STX); the NMI's uploads C0/EAD8-EB43 DMA to it, FD/C129 ORs its high byte into BGnSC, C0/1B36 adds it to the chip's slot
   FR_TILEMAP_VRAM_BACK        = 0x1D82,   // the tilemap back buffer's VRAM word address (word), $7800 (C0/0A85 LDX #7800 / STX $1D82): the rebuild swaps it with $1D7C ($7C <-> $82) and the NMI's arm 3 uploads to it
   FR_TILEMAP_SIZE_BITS        = 0x1D84,   // [layer] [layer] each layer's BGnSC size bits $1D84 / $1D85 / $1D86: 01 (64x32) at the entry fill (C0/0A8B-0A93), 02 (32x64) from C0/79AE (`STA $85`), C0/7D45 (`STA $86`) and op 0x29's $0BE9 (C0/0AF6); FD/C129-C147 OR them into the HDMA's BGnSC records
   FR_CAM_PHASE_X              = 0x1D93,   // the camera's X phase = camera pixel X mod 16 (0..15): C0/94A8 steps it, the align C0/885A glides it to 0; with $1D0A it is the one field camera
   FR_CAM_PHASE_Y              = 0x1D96,   // the camera's Y phase = camera pixel Y mod 16 (0..15); the align C0/885A glides it to 0
   FR_TILEMAP_ORIGIN           = 0x1D99,   // [2 * layer] [2 * layer] each layer's tilemap origin, column then row (+1), stepped with the layer's own scroll: zeroed by C0/74C7-74D1 (STZ $99 / $9B / $9D) and per layer by C0/74D4 / 74E8 / 74F7; C0/1B36 places a chip at (2 x col - $1D0A + $1D99) & 3F, (2 x row - $1D0E + $1D9A) & 1F
+  FR_EDGE_ROW_UP_WORD         = 0x1D9F,   // [$14 * layer + 2 * run] the VRAM words of the row at the top edge, up to three runs (C0/7F9A: 7FB0, 7FB6, 7FBD; BG2's at 803A, BG3's at 80C4), read by the uploads (C0/8585)
+  FR_EDGE_ROW_DOWN_WORD       = 0x1DA5,   // [$14 * layer + 2 * run] ...of the row 1C rows below it (7FE2, 7FDC, 7FE8; the uploads C0/8452, 846D, 848F)
+  FR_EDGE_COL_LEFT_WORD       = 0x1DAB,   // [$14 * layer + 2 * run] ...of the column at the left edge, two runs (7FFE, 8004)
+  FR_EDGE_COL_RIGHT_WORD      = 0x1DAF,   // [$14 * layer + 2 * run] ...of the column 20 columns on (8024, 801E)
+  FR_EDGE_ROW_BYTES           = 0x1DDB,   // [$0A * layer + 2 * run] a row's bytes a run, 0 for none (7FC1, 7FC5, 7FC9; the uploads C0/8445, 8460, 8482)
+  FR_EDGE_COL_BYTES           = 0x1DE1,   // [$0A * layer + 2 * run] a column's bytes a run (8008, 800C)
   FR_BG3_WAVE_PHASE           = 0x1DFB,   // the BG3 window wave's phase: the HDMA builder's field tail FD/C5E2 / C732 steps it 1 a build (X = $1DFB & 3E into C0:FF30) while $1DF9 / $1DFD are set; BG3's vertical committers move it 4 a pixel (C0/93E1)
   FR_BG2_WAVE_ON              = 0x1DFD,   // non-zero gives HDMA channel 2, BG2's scroll, to the window wave in FD/C2C1's builders (C34E / C4D7), as $1DF9 (MR_FIELD_WINDOW_WAVE_ON) does BG3's: 11 by the warp circle's entry 0C (C0/2675), 0 at its end (C0/26FC)
   FR_CIRCLE_WARP_FRAMES       = 0x1DFF,   // the warp circle's frames left in its current stretch (C0/21E1's entry 0C, C0/264F): 20 / 14 / 20 / 14 (C0/2685, C0/26B7, C0/26CE, C0/26E1), `DEC $1DFF / BNE` a frame (C0/2691, C0/26C7, C0/26DA, C0/26F1)
@@ -169,6 +179,8 @@ enum {
   FR_TILE_PROP2               = 0x7040,   // [row << 8 | col] the tiles' third property byte (the z-plane bits; bit 7 a wall for the movers, C0/ACFD / C0/ADAE `LDA $7E7040,X / BMI`; C0/9AC8 fetches it into $1D5C): streamed by C0/A5F0-A630, moved by ops E4 / E5 (C0/AF4E flag bit 5); the fight's staging copies its camera window to $2B23 (C0/039B)
   FR_EXIT_PLANE               = 0x7080,   // [row << 8 | col] the exit plane: the index of the location's exit record at the cell, 80 none; C0/A66B fills it with 80 and stores each record's index over its tiles (A6CE / A6EE `STA $7E7080,X`), the step's test C0/9CAB-9CF3 reads it (9CB7 `LDA $7E7080,X`)
   FR_TREASURE_PLANE           = 0x70C0,   // [row << 8 | col] the treasure plane: the slot of the location's chest record at the cell, bit 7 none; C0/A712 fills it with 80 and C0/A771-A77E stores each record's slot (`STA $7E70C0,X`), C0/9AA1 `LDA $7E70C0,X / BMI` tests it
+  FR_BG12_METATILES           = 0xB000,   // [8 * metatile] BG1's and BG2's metatile records, four tilemap words TL TR BL BR: C0/763E `LDA $7EB000,X`, C0/764B `LDA $7EB002,X` (X = the cell's nine-bit id * 8)
+  FR_BG3_METATILES            = 0xC000,   // [8 * metatile] BG3's, the id eight bits (C0/7D66's `LDA $7EC000,X`)
   FR_VRAM_STAGING             = 0xF000,   // [2 * k] the field's VRAM staging buffer $7E:F000, filled through the WRAM port: the window's ten map rows (C0/29F7; the NMI's C0/6EB0 ships 0x280 bytes to VRAM $1D00 on $47 bit 0), the text map (C0/2B78; C0/6EF1 ships 0x200 to $1C00 on bit 1), the dialogue's line buffer (C0/20B2 clears it, C0/6ECB ships 0x400)
 };
 

@@ -10130,12 +10130,12 @@
           "edits": [
             {
               "file": "src/move.c",
-              "find": "      r[(dd + 0x2200 + k) & 0xFFFF] = script[(ip + 4 + k) & 0xFFFF];   // = $7F:(sadr + k)",
+              "find": "      r[(BR_CGRAM_LIVE + dd + k) & 0xFFFF] = script[(ip + 4 + k) & 0xFFFF];   // = $7F:(sadr + k)",
               "replace": "      (void)0;   /* MUT: no $2200-page blob copy */"
             },
             {
               "file": "src/move.c",
-              "find": "      r[(dd + 0x2000 + k) & 0xFFFF] = script[(ip + 4 + k) & 0xFFFF];",
+              "find": "      r[(BR_CGRAM_BASE + dd + k) & 0xFFFF] = script[(ip + 4 + k) & 0xFFFF];",
               "replace": "      (void)0;   /* MUT: no $2000-page blob copy */"
             }
           ]
@@ -15184,14 +15184,14 @@
         },
         {
           "file": "src/move.c",
-          "find": "  int sav = 0x10580 + ((cur * 128 + t) & 0xFFFF);",
-          "replace": "  int sav = 0x10580 + ((cur * 64 + t) & 0xFFFF);",
+          "find": "  int sav = FV_CALL_SAVE + ((cur * 128 + t) & 0xFFFF);",
+          "replace": "  int sav = FV_CALL_SAVE + ((cur * 64 + t) & 0xFFFF);",
           "why": "316C-317E's hardware multiply is a x128 -- $7F0580 is a per-LEVEL save array of 128 objects. A x64 stride makes two priority levels share one region and overwrite each other's saved scripts."
         },
         {
           "file": "src/move.c",
-          "find": "  int ent = 0x12001 + ((t * 16 + 4) & 0xFFFF);         // 3189 ASL A x4 / 3190 ADC #0004 = slot 2",
-          "replace": "  int ent = 0x12001 + ((t * 16 + 2) & 0xFFFF);         // 3189 ASL A x4 / 3190 ADC #0004 = slot 2",
+          "find": "  int ent = FV_SCRIPT_IMAGE + 1 + ((t * 16 + 4) & 0xFFFF);         // 3189 ASL A x4 / 3190 ADC #0004 = slot 2",
+          "replace": "  int ent = FV_SCRIPT_IMAGE + 1 + ((t * 16 + 2) & 0xFFFF);         // 3189 ASL A x4 / 3190 ADC #0004 = slot 2",
           "why": "3189-3190 is `ASL A` four times then `ADC #0004` -- sixteen bytes of function table per object, and the touch handler is SLOT 2. Slot 1 is the activate handler; they are different scripts."
         },
         {
@@ -40278,7 +40278,7 @@
         },
         {
           "file": "src/move.c",
-          "find": "  r[(0x1180 + dpv) & 0xFFFF] = (uint8_t)lit;                     // 32EC LDX $97 -- 16-bit, always\n  r[(0x1181 + dpv) & 0xFFFF] = (uint8_t)(lit >> 8);              // 32F1 STA $1180,X (16-bit)",
+          "find": "  r[(FV_OBJ_IP + dpv) & 0xFFFF] = (uint8_t)lit;                     // 32EC LDX $97 -- 16-bit, always\n  r[(FV_OBJ_IP + 1 + dpv) & 0xFFFF] = (uint8_t)(lit >> 8);              // 32F1 STA $1180,X (16-bit)",
           "replace": "  (void)lit;   /* MUT: no repoint */",
           "why": "op 0xD9 does not repoint the PCs onto the walk programs: nobody walks, the op never completes"
         }
@@ -40314,7 +40314,7 @@
       "mutations": [
         {
           "file": "src/move.c",
-          "find": "  r[(0x1180 + dpv) & 0xFFFF] = (uint8_t)lit;                     // 32EC LDX $97 -- 16-bit, always\n  r[(0x1181 + dpv) & 0xFFFF] = (uint8_t)(lit >> 8);              // 32F1 STA $1180,X (16-bit)",
+          "find": "  r[(FV_OBJ_IP + dpv) & 0xFFFF] = (uint8_t)lit;                     // 32EC LDX $97 -- 16-bit, always\n  r[(FV_OBJ_IP + 1 + dpv) & 0xFFFF] = (uint8_t)(lit >> 8);              // 32F1 STA $1180,X (16-bit)",
           "replace": "  (void)lit;   /* MUT: no repoint */",
           "why": "op 0xD9 does not repoint the PCs onto the walk programs: nobody walks, the op never completes"
         }
@@ -70117,8 +70117,8 @@
         },
         {
           "file": "src/move.c",
-          "find": "  d[0x58] = own ? d[left ? 0x12 : 0x14] : d[left ? 0x0A : 0x0C];",
-          "replace": "  d[0x58] = own ? d[left ? 0x12 : 0x14] : d[left ? 0x0C : 0x0C];   /* MUT: the left edge takes the window's right column */",
+          "find": "  d[DPG(TMP_BUILD_CHIP_COL)] = own ? d[left ? DPG(FV_BG2_HALF_CAM_LEFT) : DPG(FV_BG2_HALF_CAM_RIGHT)] : d[left ? DPG(FR_CAM_LEFT) : DPG(FR_CAM_RIGHT)];",
+          "replace": "  d[DPG(TMP_BUILD_CHIP_COL)] = own ? d[left ? DPG(FV_BG2_HALF_CAM_LEFT) : DPG(FV_BG2_HALF_CAM_RIGHT)] : d[left ? DPG(FR_CAM_RIGHT) : DPG(FR_CAM_RIGHT)];   /* MUT: the left edge takes the window's right column */",
           "why": "the left edge's column is the window's first chip column (`$58` = `$1D0A`, C0/83C5 / 83E5 / 8425): any other column puts other words in the tilemap"
         },
         {
@@ -70172,8 +70172,8 @@
         },
         {
           "file": "src/move.c",
-          "find": "  d[0x5A] = (uint8_t)(d[own ? 0x16 : 0x0E] - 1);",
-          "replace": "  d[0x5A] = (uint8_t)(d[0x0E] - 1);   /* MUT: the half-camera BG2's columns start at the camera's row */",
+          "find": "  d[DPG(TMP_BUILD_CHIP_ROW)] = (uint8_t)(d[own ? DPG(FV_BG2_HALF_CAM_TOP) : DPG(FR_CAM_TOP)] - 1);",
+          "replace": "  d[DPG(TMP_BUILD_CHIP_ROW)] = (uint8_t)(d[DPG(FR_CAM_TOP)] - 1);   /* MUT: the half-camera BG2's columns start at the camera's row */",
           "why": "C0/8385 / 8405 start BG2's column at its own window's row (`$5A` = `$16` - 1), not the camera's `$0E` - 1: other words in the tilemap"
         },
         {
