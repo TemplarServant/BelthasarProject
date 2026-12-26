@@ -41,7 +41,6 @@
 #define CFG_PACKED       0x2990      /* $7E2990-92, the persistent packed config (3 bytes, save data) */
 #define CFG_WORK         0x0D86      /* $7E0D86-91, the 12 working bytes (C2/92F4 unpack; menu lifetime) */
 #define CFG_MIRROR       0x0F09      /* $7E0F09-12, the checkbox mirror; +4/+5/+6 are the sub-mode flags */
-#define CFG_BTN_LIVE     0x0408      /* $7E0408-10, the custom button map (9 bytes, save record 2) */
 #define CFG_BTN_WORK     0x0F00      /* $7E0F00-08, the editor's working copy (C2/C11D MVN) */
 #define CFG_BTN_MERGED   0x2993      /* $7E2993-9B, the live merged map the game reads (C2/C54F) */
 #define ROM_CFG_NAV      0x3FB5A0u   /* FF/B5A0, the 21x6 cursor graph, copied to $7E:9380 */
@@ -181,11 +180,11 @@ static void cfgLabels(uint8_t* mem) {
 // ($0408.. copied to $9890.., the row being edited forced to FF so it always differs) gets tile 31 (the arrow) and the
 // working mask's glyph after its label; the others get FFFF twice.
 static void cfgMarkChanges(uint8_t* mem, int editRow) {
-  for (int i = 0; i < 8; i++) mem[0x9890 + i] = mem[CFG_BTN_LIVE + i];   // C2/C5CA MVN, 8 bytes
-  mem[0x9890 + editRow] = 0xFF;                                         // C2/C5E3
+  for (int i = 0; i < 8; i++) mem[MR_COPY_LIST + i] = mem[MR_CUSTOM_BUTTON_MAP + i];   // C2/C5CA MVN, 8 bytes
+  mem[MR_COPY_LIST + editRow] = 0xFF;                                         // C2/C5E3
   for (int row = 5; row >= 0; row--) {                                  // C2/C5D6 $00 = 5 .. DEC / BPL
     int m = mem[CFG_BTN_WORK + row];
-    unsigned w = (m == mem[0x9890 + row]) ? 0xFFFF : 0x0031;
+    unsigned w = (m == mem[MR_COPY_LIST + row]) ? 0xFFFF : 0x0031;
     unsigned y = CFG_LABEL_BUF + cfgLabelOff(row);
     cfgPutWord(mem, y + 2, w); cfgPutWord(mem, y + 4, w);
     if (w != 0xFFFF) cfgPutWord(mem, y + 4, cfgMaskGlyph(m));
@@ -289,14 +288,14 @@ void CtMenuConfigRebuildLive(uint8_t* mem) {            // C2/C54F = C2/C555 + C
   for (int i = 0; i < 9; i++)                           // ROM defaults C2/FCA9 -> $2993..$299B
     mem[CFG_BTN_MERGED + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
   if (mem[CFG_WORK + 0x01])                             // Control Pad == Custom -> the player's map wins
-    for (int i = 0; i < 9; i++) mem[CFG_BTN_MERGED + i] = mem[CFG_BTN_LIVE + i];
+    for (int i = 0; i < 9; i++) mem[CFG_BTN_MERGED + i] = mem[MR_CUSTOM_BUTTON_MAP + i];
   cfgLabels(mem);                                       // C2/C552 JMP C2/C57A
 }
 
 void CtMenuConfigDefaults(uint8_t* mem) {               // C2/95D4..C2/960A (a new game)
   if (!mem) return;
   for (int i = 0; i < 12; i++) mem[CFG_PACKED + i] = mnuRom(ROM_CFG_DEFAULT + i);
-  for (int i = 0; i < 9; i++)  mem[CFG_BTN_LIVE + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
+  for (int i = 0; i < 9; i++)  mem[MR_CUSTOM_BUTTON_MAP + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
 }
 
 void CtMenuConfigBuild(uint8_t* mem) {                  // C2/C3B5 (nav copy) + C2/C43A (mirror)
@@ -356,7 +355,7 @@ static void cfgConflict(uint8_t* mem, int row, int newMask, int* lastSwapped) {
 
 // C2/C20F: assign `newMask` to `row`, settle the conflicts twice, then repair the two page slots.
 static void cfgAssign(uint8_t* mem, int row, int newMask) {
-  for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[CFG_BTN_LIVE + i];   // reset the working copy from the live map
+  for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[MR_CUSTOM_BUTTON_MAP + i];   // reset the working copy from the live map
   int last = 0;                                          // $04
   cfgConflict(mem, row, newMask, &last);                 // pass 1
   cfgConflict(mem, last, mem[CFG_BTN_WORK + last], &last);   // pass 2: re-settle the row that gave way
@@ -415,10 +414,10 @@ static void cfgCellDispatch(uint8_t* mem, int* cell, int* sub, int a, int b, int
                uint8_t v = (uint8_t)((mem[CFG_WORK + 0x01] + 1) & 1);
                mem[CFG_WORK + 0x01] = v; mem[CFG_MIRROR + 1] = v;
                if (v) { *cell = 15; *sub = 2;                                    // became Custom -> the editor
-                        for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[CFG_BTN_LIVE + i]; }
+                        for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[MR_CUSTOM_BUTTON_MAP + i]; }
              } else if (mem[0x007F] == 8 && (dirBits & 1)) {                     // C2/C0EE: Right, twice
                if (mem[CFG_WORK + 0x01]) { *cell = 15; *sub = 2;
-                        for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[CFG_BTN_LIVE + i]; }
+                        for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[MR_CUSTOM_BUTTON_MAP + i]; }
                else { *cell = 3; mem[MR_CFG_BAR_CELL] = 3; }                              // Standard -> hop to cell 3
              }
              CtMenuConfigRebuildLive(mem);                                       // C2/C128, always
@@ -454,7 +453,7 @@ int CtMenuConfigFrame(uint8_t* mem, int* cell, int* sub, CtMenuConfigIO* io) {
   }
   if (*sub == 2) {                                       // C2/BF6D: the Control-Pad button editor
     if ((dirBits & 2) || b) {                            // Left or B: commit working -> live and leave
-      for (int i = 0; i < 9; i++) mem[CFG_BTN_LIVE + i] = mem[CFG_BTN_WORK + i];
+      for (int i = 0; i < 9; i++) mem[MR_CUSTOM_BUTTON_MAP + i] = mem[CFG_BTN_WORK + i];
       io->blip = 1; *cell = mem[MR_CFG_BAR_CELL]; *sub = 1;       // $0417 is still 8 -> back to the Control Pad cell
       CtMenuConfigRebuildLive(mem);
       return 0;
@@ -462,13 +461,13 @@ int CtMenuConfigFrame(uint8_t* mem, int* cell, int* sub, CtMenuConfigIO* io) {
     if (io->start) {                                     // C2/C188: Start restores the ROM defaults
       io->blip = 1;
       for (int i = 0; i < 9; i++) {
-        mem[CFG_BTN_LIVE + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
+        mem[MR_CUSTOM_BUTTON_MAP + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
         mem[CFG_BTN_WORK + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
       }
       CtMenuConfigRebuildLive(mem);
     } else if (dirBits & 0x0C) {                         // C2/C1AC: a row change commits working -> live
       io->blip = 1;
-      for (int i = 0; i < 9; i++) mem[CFG_BTN_LIVE + i] = mem[CFG_BTN_WORK + i];
+      for (int i = 0; i < 9; i++) mem[MR_CUSTOM_BUTTON_MAP + i] = mem[CFG_BTN_WORK + i];
       CtMenuConfigRebuildLive(mem);
     }
     { int row = *cell - 15;                              // C2/C1C6

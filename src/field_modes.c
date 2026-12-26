@@ -99,8 +99,8 @@ int fieldModeSramCheck(int argc, char** argv, int i) {
   size_t got = fread(img, 1, sizeof img, sf); fclose(sf);
   if (got != sizeof img) { printf("sramcheck: FAIL short image (%d B)\n", (int)got); return 3; }
   for (int k = 0; k < CT_MENU_SAVE_SLOTS; k++) {
-    unsigned sig    = img[0x1FF8 + k * 2] | (img[0x1FF9 + k * 2] << 8);   // FF/F9D8 CMP #E41B
-    unsigned stored = img[0x1FF0 + k * 2] | (img[0x1FF1 + k * 2] << 8);   // FF/FA58's word
+    unsigned sig    = img[SR_SLOT_SIGNATURE + k * 2] | (img[SR_SLOT_SIGNATURE + 1 + k * 2] << 8);   // FF/F9D8 CMP #E41B
+    unsigned stored = img[SR_SLOT_CHECKSUM + k * 2] | (img[SR_SLOT_CHECKSUM + 1 + k * 2] << 8);   // FF/FA58's word
     unsigned calc   = CtMenuSaveChecksum(img, k);
     printf("sramcheck: slot=%d base=0x%04X sig=%04X stored=%04X computed=%04X %s\n",
            k, CtMenuSaveSlotBase(k), sig, stored, calc,

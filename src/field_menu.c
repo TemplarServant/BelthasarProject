@@ -703,7 +703,7 @@ static void fieldLoaderPick(FieldMain* fm, const CtMenuHost* lh, int was, int ro
       fm->glb[0x61] = 1;                               // E660 LDA #01 / STA $7F0061
       // E666 `LDA $30:7FE1 / STA $299E` -- the snapshot half of the playthrough counter (FF/FA6F compares
       // it). The blank-cart route (C2/8000's short circuit) does not take it; it zeroes $30:7FE1/7FE2.
-      fm->s7[MR_FILE_ID] = fieldSram()[0x1FE1];        // E666/E66A
+      fm->s7[MR_FILE_ID] = fieldSram()[SR_NEXT_FILE_ID];        // E666/E66A
       if (CtMenuLoaderPlusOn(lh) && fm->s7[MR_NAV_NODE + 6 * 3] == CT_LOADER_X_PLUS) {
         p->leftRow = 1 + was;
         p->ask = 1;                                    // E66D-E680: New Game + asks for its save (C2/E841, INC $68)
@@ -2162,8 +2162,8 @@ void fieldMenuSaveInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
         // Report what landed, read back out of the image: the slot's FF/FBE7 checksum and its $E41B
         // signature, the two words the validity test FF/F9C4 judges the slot by.
         const uint8_t* sr = fieldSram();
-        unsigned cs  = sr[0x1FF0 + fm->menuSaveCur * 2] | (sr[0x1FF1 + fm->menuSaveCur * 2] << 8);
-        unsigned sig = sr[0x1FF8 + fm->menuSaveCur * 2] | (sr[0x1FF9 + fm->menuSaveCur * 2] << 8);
+        unsigned cs  = sr[SR_SLOT_CHECKSUM + fm->menuSaveCur * 2] | (sr[SR_SLOT_CHECKSUM + 1 + fm->menuSaveCur * 2] << 8);
+        unsigned sig = sr[SR_SLOT_SIGNATURE + fm->menuSaveCur * 2] | (sr[SR_SLOT_SIGNATURE + 1 + fm->menuSaveCur * 2] << 8);
         // Printed: the pack length (the record table's eight lengths, 0x0834) and the signature.
         // The checksum value moves with the clock and the party, so `--sramcheck` grades FF/FBE7
         // instead, over a save the ROM made.
@@ -2171,17 +2171,17 @@ void fieldMenuSaveInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
         // The save number in the slot (+0x059C, "Save #" in C2/D21B). $299C's saturating increment
         // runs before the pack, so a first save on an erased cart records 1.
         unsigned sb = CtMenuSaveSlotBase(fm->menuSaveCur);
-        unsigned no = sr[sb + 0x059C] | (sr[sb + 0x059D] << 8);
+        unsigned no = sr[sb + SV_SAVE_COUNT] | (sr[sb + SV_SAVE_COUNT + 1] << 8);
         // The location the pack recorded (record 3, $00:0100), which the C0/0000 reboot re-enters
         // on a load; only the location-change commit writes it.
-        unsigned wl = sr[sb + 0x05F3] | (sr[sb + 0x05F4] << 8);
+        unsigned wl = sr[sb + SV_LOCATION] | (sr[sb + SV_LOCATION + 1] << 8);
         // The arrival trio of the record: +0x05F5/+0x05F6 = $0102/$0103, +0x05F7 = $0104 (on the overworld the
         // position in 8-px cells and the facing, C2/3ACB). `play#`/`snap` are FF/FA6B's pair, $30:7FE1 and
         // $299E: the save advances the counter only while the two match. menu2_save_rest.md.
         printf("savewrite: slot=%d %s bytes=0x%04X sig=%04X save#=%u loc=%03X cell=(%d,%d) fac=%d play#=%02X snap=%02X\n",
                fm->menuSaveCur, ok ? "written" : "FAILED", (unsigned)ok, sig, no, wl & 0x1FF,
-               sr[sb + 0x05F5], sr[sb + 0x05F6], sr[sb + 0x05F7] & 3,
-               sr[0x1FE1], CtWramSys(fieldWram())[0x299E]);
+               sr[sb + SV_LEAD_TILE_X], sr[sb + SV_LEAD_TILE_Y], sr[sb + SV_LEAD_FACING] & 3,
+               sr[SR_NEXT_FILE_ID], CtWramSys(fieldWram())[MR_FILE_ID]);
       }
     }
   }

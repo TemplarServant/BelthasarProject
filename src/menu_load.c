@@ -93,7 +93,7 @@ int CtMenuLoaderDefaultRow(const CtMenuHost* h) {
   unsigned char occ[4];
   int n = CtMenuLoaderOccupancy(h, occ);
   if (!n) return 3;                          // E7DE BNE / E7E0 LDA #03: nothing to load
-  int last = (h && h->sram && h->sramLen >= 0x2000) ? h->sram[0x1FE0] : 0;   // E7CF LDA $307FE0
+  int last = (h && h->sram && h->sramLen >= 0x2000) ? h->sram[SR_LAST_SLOT] : 0;   // E7CF LDA $307FE0
   if (last < 0 || last > 3) last = 0;
   return occ[last] ? last : CtMenuLoaderStep(h, last, 0, 0);
 }
@@ -139,9 +139,9 @@ int CtMenuLoaderErase(unsigned char* sram, long sramLen, int slot) {
   if (!sram || sramLen < 0x2000 || slot < 0 || slot >= CT_MENU_SAVE_SLOTS) return 0;
   const size_t mask = (size_t)sramLen - 1;
   int left = 0;
-  sram[(0x7FF8u + (size_t)slot * 2) & mask] = (unsigned char)(slot * 2);
+  sram[(0x6000u + SR_SLOT_SIGNATURE + (size_t)slot * 2) & mask] = (unsigned char)(slot * 2);
   for (int s = 0; s < CT_MENU_SAVE_SLOTS; s++) left |= CtMenuSaveSlotValid(sram, sramLen, s);
-  if (!left) sram[0x7FE2u & mask] = 0;
+  if (!left) sram[(0x6000u + SR_GAME_FINISHED) & mask] = 0;
   return 1;
 }
 

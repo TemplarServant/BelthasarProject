@@ -2,6 +2,7 @@
 // (tools/cycle_costs.py); the comments name the instructions. tools/vwf_cost_proto.py is the same walk in Python,
 // which tools/menu_init_cmp.py grades against the oracle's trace.
 #include "menu_cost.h"
+#include "menu_ram.h"
 #include "romview.h"
 
 #include <stddef.h>
@@ -114,8 +115,8 @@ static unsigned slot_sum(const uint8_t* sram, int slot) {
 
 int ct_menu_slot_verdict(const uint8_t* sram, int slot) {
   if (!sram) return 0x8080;
-  if ((sram[0x1FF8 + 2 * slot] | (sram[0x1FF9 + 2 * slot] << 8)) != 0xE41B) return 0x8080;
-  unsigned chk = (unsigned)(sram[0x1FF0 + 2 * slot] | (sram[0x1FF1 + 2 * slot] << 8));
+  if ((sram[SR_SLOT_SIGNATURE + 2 * slot] | (sram[SR_SLOT_SIGNATURE + 1 + 2 * slot] << 8)) != 0xE41B) return 0x8080;
+  unsigned chk = (unsigned)(sram[SR_SLOT_CHECKSUM + 2 * slot] | (sram[SR_SLOT_CHECKSUM + 1 + 2 * slot] << 8));
   return slot_sum(sram, slot) == chk ? 0x0000 : 0x4040;
 }
 
@@ -142,14 +143,14 @@ static long f9c4(const uint8_t* sram, int slot) {
 static long d19f(const uint8_t* rom, long romLen, const uint8_t* sram, long base) {
   long c = D19F_HEAD;
   for (int k = 0; k < 3; k++) {                           // D1C1 LDA $300580,X / D1C9 BMI: an empty party slot
-    c += MEMBER_HEAD + ((sram[base + 0x580 + k] & 0x80) ? MEMBER_EMPTY : MEMBER_FULL) + MEMBER_TAIL;
+    c += MEMBER_HEAD + ((sram[base + SV_PARTY_CHAR_ID + k] & 0x80) ? MEMBER_EMPTY : MEMBER_FULL) + MEMBER_TAIL;
     c += k < 2 ? 18 : 12;                                 // D213 BNE
   }
-  int lv = sram[base + 0x59C] | (sram[base + 0x59D] << 8);
+  int lv = sram[base + SV_SAVE_COUNT] | (sram[base + SV_SAVE_COUNT + 1] << 8);
   c += D19F_MID + (lv < 0x3E8 ? 18 : 12 + 18);            // D222 BCC (taken), else D224 LDA #03E7
-  int flag = sram[base + 0x793] & 0x80;
+  int flag = sram[base + SV_GOLD_HIDDEN] & 0x80;
   c += flag ? 12 + 28 + 28 + 40 + 40 : 18;                // D255 BEQ; D257 LDY $61 .. D25E STA $0005,Y
-  int chapter = sram[base + 0x603], x = 0x1A;             // D27E DEX / D27F CMP $FFD024,X / D283 BCC
+  int chapter = sram[base + SV_STORY], x = 0x1A;             // D27E DEX / D27F CMP $FFD024,X / D283 BCC
   do { x--; } while (x > 0 && chapter < rb(rom, romLen, fo(0xFFD024) + x));
   long t = d296(rom, romLen, x);
   if (t < 0) return -1;

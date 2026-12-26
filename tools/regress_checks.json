@@ -794,7 +794,7 @@
       "mutations": [
         {
           "file": "src/field_menu.c",
-          "find": "      fm->s7[MR_FILE_ID] = fieldSram()[0x1FE1];        // E666/E66A",
+          "find": "      fm->s7[MR_FILE_ID] = fieldSram()[SR_NEXT_FILE_ID];        // E666/E66A",
           "replace": "      fm->s7[MR_FILE_ID] = 0;  /* MUT */",
           "why": "C2/E666 is `LDA $30:7FE1 / STA $299E` -- the snapshot is the SRAM counter's CURRENT value, not zero. Zeroing it would make the guard at FF/FA6F compare against a constant, so a cart whose counter is already non-zero would never advance it again."
         },
@@ -10679,20 +10679,20 @@
         },
         {
           "file": "src/menu_save.c",
-          "find": "  if (charBase && charBaseLen >= 0x280) memcpy(wram + 0x2600, charBase, 0x280);   // 9583-958C",
+          "find": "  if (charBase && charBaseLen >= 0x280) memcpy(wram + BR_CHAR_SHEET, charBase, 0x280);   // 9583-958C",
           "replace": "  if (charBase && charBaseLen >= 0x280) { memcpy(wram + 0x2600, charBase, 0x280); for (int c = 0; c < 7; c++) CtMenuEquipWriteBack(wram, c); } /* MUT: the wipe recomputes */",
           "why": "the wipe recomputes the derived blocks itself (the baked table's picture): the wipe case no longer meets the cartridge's 0xFF window"
         },
         {
           "file": "src/menu_save.c",
-          "find": "wram[MR_CONFIG + i] = mnuRom(0x02FCA6L + i);",
-          "replace": "wram[MR_CONFIG + i] = mnuRom(0x02FCA7L + i);",
+          "find": "wram[BR_CONFIG_ATB + i] = mnuRom(0x02FCA6L + i);",
+          "replace": "wram[BR_CONFIG_ATB + i] = mnuRom(0x02FCA7L + i);",
           "why": "C2:FCA6 read one byte along: a new game's settings shifted"
         },
         {
           "file": "src/menu_save.c",
-          "find": "wram[MR_PAD_MAP + i] = mnuRom(0x02FCA9L + i);",
-          "replace": "wram[MR_PAD_MAP + i] = mnuRom(0x02FCA8L + i);",
+          "find": "wram[MR_CUSTOM_BUTTON_MAP + i] = mnuRom(0x02FCA9L + i);",
+          "replace": "wram[MR_CUSTOM_BUTTON_MAP + i] = mnuRom(0x02FCA8L + i);",
           "why": "C2:FCA9 read one byte early: the button map shifted"
         }
       ]
@@ -18380,7 +18380,7 @@
       "mutations": [
         {
           "file": "src/menu_save.c",
-          "find": "  sram[0x1FF8 + slot * 2] = 0x1B;                                  // FF/FA5C LDA #E41B",
+          "find": "  sram[SR_SLOT_SIGNATURE + slot * 2] = 0x1B;                                  // FF/FA5C LDA #E41B",
           "replace": "  sram[0x1FF8 + slot * 2] = 0x1C;   /* MUT: not the ROM's signature */",
           "why": "FF/F9C4 accepts a slot only when $30:7FF8+slot*2 reads $E41B. Write anything else and the slot we just saved reads back EMPTY, so the second A saves AGAIN instead of finding it occupied -- the writer and the reader stop agreeing"
         }
@@ -23555,7 +23555,7 @@
         },
         {
           "file": "src/menu_save.c",
-          "find": "  if (sram[0x1FE1] == wram[MR_FILE_ID])                                // FF/FA6F CMP $299E / FA72 BNE",
+          "find": "  if (sram[SR_NEXT_FILE_ID] == wram[MR_FILE_ID])                                // FF/FA6F CMP $299E / FA72 BNE",
           "replace": "  if (1)  /* MUT */",
           "why": "FF/FA6F's `CMP $299E / BNE` is the whole point of the pair: $30:7FE1 advances only while it still MATCHES the snapshot the loader's NEW GAME row took, so it climbs ONCE per playthrough and not once per save. Dropping the guard makes every save increment it -- which one save cannot show and two can, which is why this check and not the single-save siblings carries the mutation."
         }
@@ -42567,7 +42567,7 @@
       "mutations": [
         {
           "file": "src/menu_save.c",
-          "find": "    CtNameText(sr + base + 0x05B0 + (id & 7) * 6, c->name);",
+          "find": "    CtNameText(sr + base + SV_CHAR_NAME + (id & 7) * 6, c->name);",
           "replace": "    CtNameText(sr + base + 0x05B0 + (id & 7) * 6 + 6, c->name);   /* MUT */",
           "why": "C2/D1F4: +0x05B0 + 6 * id; a record further shows the next character's name"
         }
@@ -43196,7 +43196,7 @@
       "mutations": [
         {
           "file": "src/menu_save.c",
-          "find": "    o->colour = valid ? h->sram[CtMenuSaveSlotBase(i) + 0x0591] & 7 : 0;",
+          "find": "    o->colour = valid ? h->sram[CtMenuSaveSlotBase(i) + SV_CONFIG_WINDOW] & 7 : 0;",
           "replace": "    o->colour = 0;   /* MUT */",
           "why": "the loader reads no slot colour: the saved slot in the default colour (the port's old screen). The read itself, C2/D266's $0591 & 7: mSaveSlotColours in CtMenuDrawLoader is the only place the colours are set for this screen, since 2026-12-22"
         },
@@ -43265,25 +43265,25 @@
       "mutations": [
         {
           "file": "src/menu_save.c",
-          "find": "    CtNameText(sr + base + 0x05B0 + (id & 7) * 6, c->name);",
+          "find": "    CtNameText(sr + base + SV_CHAR_NAME + (id & 7) * 6, c->name);",
           "replace": "    snprintf(c->name, sizeof c->name, \"%s\", CtNewGameName(id & 7));   /* MUT */",
           "why": "C2/D1F4-D201: the member's name is the slot's record at +0x05B0 + 6 * id; the new game's names in its place show Crono, Marle and Lucca"
         },
         {
           "file": "src/menu_save.c",
-          "find": "      out->hh = (uint8_t)(sr[base + 0x05E8] * 10 + sr[base + 0x05E7]);",
+          "find": "      out->hh = (uint8_t)(sr[base + SV_PLAY_CLOCK + 5] * 10 + sr[base + SV_PLAY_CLOCK + 4]);",
           "replace": "      out->hh = sr[base + 0x05E7];   /* MUT */",
           "why": "C2/F2CC: HH is tens * 10 + units; the units alone read 02:34 and 09:23"
         },
         {
           "file": "src/menu_save.c",
-          "find": "    if (sr[base + 0x05E9]) { out->hh = 0x63; out->mm = 0x3B; }",
+          "find": "    if (sr[base + SV_PLAY_CLOCK + 6]) { out->hh = 0x63; out->mm = 0x3B; }",
           "replace": "    if (0) { out->hh = 0x63; out->mm = 0x3B; }   /* MUT */",
           "why": "C2/F298 LDA $0004,Y / BNE: with $0406 set the two bytes keep 63 and 3B"
         },
         {
           "file": "src/menu_save.c",
-          "find": "    if (sr[base + 0x0793] & 0x80) out->gold = 0;",
+          "find": "    if (sr[base + SV_GOLD_HIDDEN] & 0x80) out->gold = 0;",
           "replace": "    if (0) out->gold = 0;   /* MUT */",
           "why": "C2/D24E-D25E: bit 7 of $7F:0190 puts $51 (0) over the panel's gold"
         },
@@ -43987,7 +43987,7 @@
         },
         {
           "file": "src/menu_config.c",
-          "find": "        mem[CFG_BTN_LIVE + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);\n        mem[CFG_BTN_WORK",
+          "find": "        mem[MR_CUSTOM_BUTTON_MAP + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);\n        mem[CFG_BTN_WORK",
           "replace": "        mem[CFG_BTN_WORK",
           "why": "C2/C190's first MVN: the committed map ($0408) goes back too, not the working one alone"
         },
@@ -44091,7 +44091,7 @@
       "mutations": [
         {
           "file": "src/menu_load.c",
-          "find": "  if (!left) sram[0x7FE2u & mask] = 0;\n",
+          "find": "  if (!left) sram[(0x6000u + SR_GAME_FINISHED) & mask] = 0;\n",
           "replace": "",
           "why": "C2/E8DA STA $307FE2, with no save left."
         },
@@ -44143,7 +44143,7 @@
       "mutations": [
         {
           "file": "src/menu_load.c",
-          "find": "  if (!left) sram[0x7FE2u & mask] = 0;",
+          "find": "  if (!left) sram[(0x6000u + SR_GAME_FINISHED) & mask] = 0;",
           "replace": "  sram[0x7FE2u & mask] = 0;",
           "why": "C2/E8D8 BNE: a save is left."
         }
@@ -57112,7 +57112,7 @@
         },
         {
           "file": "src/menu_save.c",
-          "find": "  glb[B7_MAGIC_LEARNED_CHARS] = sram[base + 0x07E3];",
+          "find": "  glb[B7_MAGIC_LEARNED_CHARS] = sram[base + SV_MAGIC_LEARNED_CHARS];",
           "replace": "  /* MUT: $7F:01E0 left at the wipe's 0 */",
           "why": "FB3F-FB43: who may learn magic passes, or Spekkio's lessons are lost with the techs kept"
         },
