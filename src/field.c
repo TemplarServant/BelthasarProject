@@ -478,6 +478,24 @@ static const char* hostNoticeText(void) {
   if (now - g_noticeFrom > 10000.0) g_notice[0] = 0;
   return g_notice;
 }
+// The Steam margins are asked for and their file is there, but not one this version reads: without a word the sides just
+// stay as they are without them. Said once a run, and never over another notice (the save's).
+static void hostMarginsNotice(void) {
+  static int said;
+  const CtSettings* s = CtSettingsGet();
+  if (said || !g_hostInteractive || g_notice[0] || !s->wideSteamMargins || s->widescreen == CT_WIDE_OFF) return;
+  said = 1;
+  const char* why = CtWideExtProblem();
+  if (!why) return;
+  char t[sizeof g_notice];
+#ifdef __ANDROID__
+  snprintf(t, sizeof t, "The Steam margins are off: ct_wide.dat %s.\nMake it again on the computer with this version. To put it on this device,\npress and hold the app's icon and choose \"Choose files\".", why);
+#else
+  snprintf(t, sizeof t, "The Steam margins are off: ct_wide.dat %s.\nWith Steam's copy installed, delete ct_assets.dat and start Belthasar:\nit makes both files again from your ROM.", why);
+#endif
+  printf("steam margins: ct_wide.dat %s\n", why);
+  hostNotice(t);
+}
 static void hostDrawPicture(CtPresenter* pr) {
   if (g_hostInteractive) { SDL_Rect d; hostDstRect(pr, &d); CtPresentDraw(pr, &d, CtSettingsGet()->linearFilter);
     CtTouchDraw td; const int pad = g_touchOn && !g_hostInOptions;
@@ -2067,6 +2085,7 @@ int main(int argc, char** argv) {
     g_touchOn = g_hostInteractive && CtTouchPadEnabled(g_padUsed);
     CtTouchPadNewFrame(); CtTouchPadTest(fm->frameNo);
     if (fm->frameNo == 0 && getenv("CT_NOTICE")) hostNotice(getenv("CT_NOTICE"));   // (harness: a notice of its own)
+    hostMarginsNotice();
     fieldPollEvents(fm);   // the window's events (moved out of main() unchanged, D8)
     hostCursorUpdate(fm->pr);
     // The stick has no button event that says the controller is in use: a push of it does.

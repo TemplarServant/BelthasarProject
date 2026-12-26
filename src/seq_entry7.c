@@ -16,6 +16,7 @@
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
 #include "seq_ram.h"
 #include "battle_ram.h"
+#include "field_ram.h"
 
 static unsigned rd(const uint8_t* w, unsigned a) { return CT_SEQ_W16(w, a); }
 static void wr(uint8_t* w, unsigned a, unsigned v) { CT_SEQ_W16_PUT(w, a, v); }
@@ -49,7 +50,7 @@ static uint8_t rng3448(uint8_t* w, const CtRaceIo* io) {
 // dispatcher's `CPX #0020`), and no ADC here can carry out (7F + 40 + 0, 7F + 30 + 0).
 static void entry7Spark(uint8_t* w, unsigned x, const CtRaceIo* io) {
   w[x + 0] = (uint8_t)((rng3448(w, io) & 0x7F) + 0x40);               // 65AE JSR $3448 / AND #7F / ADC #40 / STA $0000,X
-  if (rd(w, 0x0044)) w[x + 1] = 0xE0;                                 // 65B8 LDA #E0 / LDY $0044 / BNE (16-bit Y)
+  if (rd(w, SR_E7_SPARKLES_RETIRE)) w[x + 1] = 0xE0;                  // 65B8 LDA #E0 / LDY $0044 / BNE (16-bit Y)
   else w[x + 1] = (uint8_t)((rng3448(w, io) & 0x7F) + 0x30);          // 65BF JSR $3448 / AND #7F / ADC #30
   w[x + 2] = (uint8_t)((rng3448(w, io) & 0x3F) + 1);                  // 65C9 JSR $3448 / AND #3F / INC A
   w[x + 3] = 0x0A;                                                    // 65D2
@@ -61,8 +62,8 @@ static void entry7Spark(uint8_t* w, unsigned x, const CtRaceIo* io) {
 // drawn (C3/0DBC from the descriptor at $6640, whose first byte is its frame: (0A - $0003) | 80 -- the picture's).
 static void entry7Sparkles(uint8_t* w, const CtRaceIo* io) {
   int draw = io && io->pic;
-  wr(w, 0x0015, 0); wr(w, 0x0017, 0);                                 // 65DF LDX #0000 / STX $15 / STX $17
-  for (unsigned x = 0x0C00; x != 0x0CC0; x += 8) {                    // 65E6 .. 663D
+  wr(w, SR_SPRITE_ORIGIN_X, 0); wr(w, SR_SPRITE_ORIGIN_Y, 0);         // 65DF LDX #0000 / STX $15 / STX $17
+  for (unsigned x = SR_E7_SPARKLES; x != SR_E7_SPARKLES + 0xC0; x += 8) {   // 65E6 .. 663D
     if (w[x + 2]) { w[x + 2]--; continue; }                           // 65E9 LDA $0002,X / BEQ / DEC
     if (--w[x + 4] == 0) {                                            // 65F3 DEC $0004,X / BNE
       w[x + 4] = 0x04;                                                // 65FB
@@ -79,10 +80,10 @@ static void entry7Sparkles(uint8_t* w, const CtRaceIo* io) {
 // $03F0 / $03F2 / $03FE is the routine's own.
 void CtSeqPalFade6439(uint8_t* w) {
   if (w[SR_FRAME_COUNT] & w[SR_OVL_PALFADE_PERIOD_OPERAND]) return;                                  // 643B LDA $08 / AND #0F (the operand at $643E)
-  if (!w[0x0366]) return;                                             // 6445 LDA $66 / BEQ
-  w[0x0366]--;                                                        // 6449 DEC $66
-  unsigned x = rd(w, 0x0360), y = rd(w, 0x0362);                      // 644F LDX $60 / LDY $62
-  wr(w, 0x03FE, rd(w, 0x0364));                                       // 6453 LDA $64 / STA $FE
+  if (!w[SR_PALFADE_STEPS_LEFT]) return;                              // 6445 LDA $66 / BEQ
+  w[SR_PALFADE_STEPS_LEFT]--;                                         // 6449 DEC $66
+  unsigned x = rd(w, SR_PALFADE_SOURCE), y = rd(w, SR_PALFADE_DEST);   // 644F LDX $60 / LDY $62
+  wr(w, 0x03FE, rd(w, SR_PALFADE_COLOURS));                           // 6453 LDA $64 / STA $FE
   do {
     unsigned s = rd(w, x), d = rd(w, y);                              // (B = K = 7E: PHK / PLB)
     unsigned t = s & 0x001F, c = d & 0x001F;                          // 6457-6465
@@ -107,15 +108,15 @@ void CtSeqPalFade6439(uint8_t* w) {
 // $63F5. $63F5: `DEC $0399` (16-bit, the setup's 0080) and at 0 `JML $00FF00`.
 static unsigned entry7End(uint8_t* w, unsigned t, const CtRaceIo* io) {
   if (t == 0x63D5) {
-    if (!rd(w, 0x0002)) return t;                                     // 63D5 LDA $02 / BEQ -> RTS
-    wr(w, 0x1E00, 0x0081); wr(w, 0x1E01, 0x0040);                     // 63D9-63E2
+    if (!rd(w, SR_PAD)) return t;                                     // 63D5 LDA $02 / BEQ -> RTS
+    wr(w, BR_SOUND_CMD, 0x0081); wr(w, BR_SOUND_CMD + 1, 0x0040);     // 63D9-63E2
     if (io && io->post) io->post(io->ctx);                            // 63E5 JSR $377E
     for (unsigned x = 0; x < 0x20; x += 2)                            // 63E8 LDX #3495 / JSR $395E
-      if (!rd(w, 0x0920 + x)) { wr(w, 0x0920 + x, 0x3495); break; }
+      if (!rd(w, SR_TASKS + x)) { wr(w, SR_TASKS + x, 0x3495); break; }
     return 0x63F5;                                                    // 63EE LDX #63F5 / JMP $39B1
   }
-  wr(w, 0x0399, rd(w, 0x0399) - 1);                                   // 63F5 DEC $0399
-  if (!rd(w, 0x0399)) s_reset = 1;                                    // 63F8 BNE / 63FA JML $00FF00
+  wr(w, SR_EXIT_COUNTDOWN, rd(w, SR_EXIT_COUNTDOWN) - 1);             // 63F5 DEC $0399
+  if (!rd(w, SR_EXIT_COUNTDOWN)) s_reset = 1;                         // 63F8 BNE / 63FA JML $00FF00
   return t;
 }
 
@@ -124,14 +125,14 @@ static int entry7Call(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* i
   (void)page; (void)io;
   switch (tgt) {
     case 0x63FE: case 0x6403:                                         // the WRAM palette fade's arm (6403: entry 8's)
-      wr(w, 0x0360, tgt == 0x63FE ? 0xB7B4 : 0xB5B4);                 // 63FE LDA #B7B4 / 6403 LDA #B5B4 / STA $0360
-      wr(w, 0x038E, 0x0808);                                          // 6409
-      wr(w, 0x0362, 0x2240);                                          // 640F
-      wr(w, 0x0366, 0x0020);                                          // 6415
-      wr(w, 0x0364, 0x00C0);                                          // 641B
+      wr(w, SR_PALFADE_SOURCE, tgt == 0x63FE ? 0xB7B4 : 0xB5B4);      // 63FE LDA #B7B4 / 6403 LDA #B5B4 / STA $0360
+      wr(w, FR_SEQUENCE_FADE_PERIOD, 0x0808);                         // 6409
+      wr(w, SR_PALFADE_DEST, BR_CGRAM_LIVE + 0x40);                   // 640F
+      wr(w, SR_PALFADE_STEPS_LEFT, 0x0020);                           // 6415
+      wr(w, SR_PALFADE_COLOURS, 0x00C0);                              // 641B
       return 0;
     case 0x6422:                                                      // the fade's second target, at half the rate
-      wr(w, 0x0360, 0xB5B4); wr(w, 0x0366, 0x0020);                   // 6422-642B
+      wr(w, SR_PALFADE_SOURCE, 0xB5B4); wr(w, SR_PALFADE_STEPS_LEFT, 0x0020);   // 6422-642B
       w[SR_OVL_PALFADE_PERIOD_OPERAND] = 0x1F;                                               // 6430 LDA #1F / STA $7E643E (6439's AND #0F)
       return 0;
     case 0x5DB4:                                                      // palette record 0's fade (the title's "(c)" one)
@@ -144,8 +145,8 @@ static int entry7Call(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* i
 
 static unsigned entry7Task(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo* io) {
   switch (t) {
-    case 0x3749: CtSeqScript(w, 0x0A00, io, entry7Call); return t;
-    case 0x3754: CtSeqScript(w, 0x0B00, io, entry7Call); return t;
+    case 0x3749: CtSeqScript(w, SR_PAGE_A_REG, io, entry7Call); return t;
+    case 0x3754: CtSeqScript(w, SR_PAGE_B_REG, io, entry7Call); return t;
     case 0x347A: case 0x3495: case 0x34E3: return CtSeqTaskFade(w, slot, t, io);
     case 0x37FA: wr(w, 0x00F0, 0x4242); entry7Objslot(w, io); return t;   // `LDX $4202` reads the open bus ($42), as entry 3
     case 0x65DD: entry7Sparkles(w, io); return t;
@@ -166,18 +167,18 @@ int CtEntry7StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   // $7E:6248 -- the setup. Its VRAM packets ($3691 / C3/0557), the CGRAM shadow it builds ($8772, the copy $38AF), the DMAs
   // and the PPU are the picture's; what the logic reads, in order:
   if (io && io->pic) CtEntry7PicSetupA(io->pic, w, io);               // 6248-62EB: the picture's loads (seq_entry7pic.c)
-  wr(w, 0x0A20, (operand & 0x0F) == 8 ? 0x63A6 : 0x633D);             // 62D7-62E8 (`LDA $0384 / AND #000F / CMP #0008`)
-  if (CtSeqScript(w, 0x0A00, io, entry7Call) < 0) return -1;          // 62F0 JSR $3749 -- page A runs once in the setup
-  for (unsigned x = 0x0C00; x != 0x0CC0; x += 8) entry7Spark(w, x, io);   // 62FA JSR $6598 (the carry clear: see 65AE)
+  wr(w, SR_PAGE_A_IP, (operand & 0x0F) == 8 ? 0x63A6 : 0x633D);       // 62D7-62E8 (`LDA $0384 / AND #000F / CMP #0008`)
+  if (CtSeqScript(w, SR_PAGE_A_REG, io, entry7Call) < 0) return -1;   // 62F0 JSR $3749 -- page A runs once in the setup
+  for (unsigned x = SR_E7_SPARKLES; x != SR_E7_SPARKLES + 0xC0; x += 8) entry7Spark(w, x, io);   // 62FA JSR $6598 (the carry clear: see 65AE)
   for (unsigned y = 0; y < 0x90; y += 0x0C) w[BR_OBJSLOT_REC + y] = 0;        // 62FD JSL $FD:FFEE -> FD/E275
   if (io && io->pic) { CtEntry7PicSetupB(io->pic); }                  // 6301-6333: the registers
-  wr(w, 0x0399, 0x0080);                                              // 6336 LDX #0080 / STX $0399
+  wr(w, SR_EXIT_COUNTDOWN, 0x0080);                                   // 6336 LDX #0080 / STX $0399
   // $7E:300D .. 301E: $388B, $31B0, JSL C3/08D0 (one NMI, run here, without C3/09A4), NMI on, STZ $00, STZ $0392
   if (io && io->pic) CtRacePicCgram(io->pic, w);                      // 300D JSR $388B
   g_ctRaceOpenNmi = 1;   // (the setup's last NMI: its posts wait for the opening's black frames, seq_race.h)
   CtSeqStageNmiHooks(w, 0, io, (io && io->pic) ? entry7Hook : NULL, entry7Task);
   g_ctRaceOpenNmi = 0;
-  wr(w, 0x0000, 0); wr(w, 0x0392, 0);
+  wr(w, SR_STAGE_END, 0); wr(w, SR_PAUSED, 0);
   return 0;
 }
 

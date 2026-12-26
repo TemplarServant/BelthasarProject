@@ -59,7 +59,9 @@ pixel (`race-picture-native-vs-oracle`); without the seed 6765 VRAM words differ
 
 What is ported:
 
-- the setup ($7E:3D8C, $7E:3B5D-3C4E, $7E:3CEA-3D44 with C3/09E9's code at $7E:B574, $7E:388B, the common init's PPU reset);
+- the setup ($7E:3D8C, $7E:3B5D-3C4E, $7E:3CEA-3D44 with C3/09E9's code at $7E:B574, $7E:388B, the common init's PPU reset). Its mirrored
+  copies keep their start and their count at `$0200` / `$0202` of bank $7F: 3B84's `MVN $7F,$7F` leaves the data bank there until
+  3C08's `PLB`;
 - the vblank hooks `380B`, `3843`, `5221`, `43F2`, `44FE`, `4643` / `464D` and the finish's `449C` (the sky's scrolls from the
   camera);
 - the tasks `42CE` / `357B` (the road's self-patching matrix), `428B`, `4447`, the fades, and:
@@ -190,7 +192,7 @@ answers a script's `F5` with the oracle's own SPC, so the END is the cartridge's
 9-bit x -- off the left edge bit 8 set, off the right edge y = $E0 -- whose exit A and carry the next RNG takes), $8205's own draw
 (`LDA #82B0 / JSL C3/0D5E`, missing from the logic), $7FCB (C3/0077's midpoint circle into the window table $E060, mirrored, and the
 HDMA bytes $7C5C..; then $E0E0 from it + page B's r1), $8079 (the lightning: two tile words from $80E1 by a 16-bit draw, four
-sprites through WMDATA at $8112 from $80E9 by 8-bit draws), $835B (the explosion's frames from the table $84F6), $7BF2 (an HDMA
+sprites through WMDATA at $8112 from $80E9 by 8-bit draws), $835B (the explosion's frames from the table $84F8), $7BF2 (an HDMA
 table opening, then channel 0's table address written at $4302).
 
 ⚠ C3/02DD WITH A 16-BIT A reads its three absolute operands as WORDS IN THE CALLER's DATA BANK. Under $00 (the dispatcher's): `CMP
@@ -220,19 +222,19 @@ $3448, or $A60A once `$9F` is set), $36CC's channels from $8FEA (M7A-D indirect 
 from $904D, BGMODE from $902F, the window from $9070, CGADSUB / COLDATA from $452B), the layers (mode 7, M7SEL $C0).
 
 **Page A's first op** `F0 87CC` (`F0 8790` reloads the map first: packet $84 doubled by $37A6, its VMAIN / VRAM address / M7SEL from
-`TDC` -- D's low byte): the main thread's call `$3024` = $8930, HDMA off, the world's sprite sheet (packet $D8 at $7F:0A00, its
+`TDC` -- D's low byte): the main thread's call `$3024` = $8930, HDMA off, the ship's sprite sheet (packet $D8 at $7F:0A00, its
 16-row blocks from $7F:4E00 up mirrored into $7F:5600 by $3ED3 -- the data bank $7F: the stride `$0200` is $7F:0200), `$0037` =
 $0A00, the palettes $A5 at $2100 / $2300 (`$F0` on the script page's direct page).
 
 **The hooks**: $9DBC (`$7B` clear: the mode-7 centre from $1408 / $140A and the scroll origin $1404-$140E; set: $5654 with page A's
 r1 / r2 + $80), $9080 (the HDMA tables' line counts from r6 / 2 and + the LSR's carry), $9AF3 (the orbit: page B's r6 as the radius,
-$33D6's signed products of cos / sin r5), $89C0 (the main thread's sheet, `$2B` bytes of $0C00, to VRAM $5800), $8850 (the planet:
+$33D6's signed products of cos / sin r5), $89C0 (the main thread's sheet, `$2B` bytes of $0C00, to VRAM $5800), $8850 (the ship:
 C3/0D5E's list $88B9 / $88DA, the window's HDMA bytes). **The tasks**: $9ABD (`$7B` set: one matrix, $56B4 -- entry 4's; else
 $357B with the pre-routine $9B46 only when r0 / r5 / r6 / r8 changed), $9BF9 (the shooting stars through $A03D: a list read through
 WMDATA, its `BCS` at $A074 patched to `NOP / NOP` while the task runs and put back from `$F0`), $8850, the credits' pages ($9B4F ->
 $64CA, entry 7's text drawer: its attribute is the operand at $6525, which the setup sets to $3F). **The main thread** $8930: the
 sheet scaled by page B's r0 & $1FF (C3/0307, `$25` / `$2B` by `$7B`, `$4C` = $800 / r0 by the divide $32E2 -- whose first `ROL $F0`
-takes the last pass's carry, the `CPX #0100` -- and $B574), the planet's list counts by the size.
+takes the last pass's carry, the `CPX #0100` -- and $B574), the ship's list counts by the size.
 
 The logic took the WRAM-only pieces it lacked: the tasks $37FA (the colour animations $0520..), $6439 (entry 7's palette fade),
 $99B5, $9D48 (the twinkle: four colour pairs swapped every 8th frame in $2000 and $2200), $891B, and the calls $9919 (the credits'
@@ -290,7 +292,7 @@ the sprite at -(page B's r1 / r2 + `$6D` / `$6F`), its window's HDMA bytes, ever
 own bytes $A0F6 / $A0FA, the list through $A03D), $9D45 (r5 down, then $9D48), the calls $8A01 (its planet: packets $C6 / $C9 / $CC,
 the 4bpp-nibble characters of packet $B7 through $353C -- low nibble first -- the map of packet $BA, the palette $93, HDMA from $9003)
 and $8AF5 (HDMA from $900E, the tables' counts $64, BG2's scroll $FF70), the hooks $8B52 (the tables' counts from r5 / 2, BG2's
-scroll, $140C / $140E) and $9E19 (BG4's scroll, then $9E2B).
+scroll, $140C / $140E) and $9E19 (BG2's H scroll, then $9E2B).
 
 ⚠ $A03D WITH ITS `BCS` LIVE (entry 10's $9C58; $9BF9 patches it out): a skipped sprite (y >= $E0) jumps back to the loop's top OVER
 the `SEP #20` -- the rest of the list runs with a 16-bit A: `DEC $19` a word, each `LDA $2180` the byte twice (the high byte is
