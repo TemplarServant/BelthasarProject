@@ -168,8 +168,8 @@ int menuEqCandidates(uint8_t* m, int gearSlot, int charId, uint8_t* cand, uint8_
   return n;
 }
 void menuStrF2F3(uint8_t* m, int id, int kind, int x, int per) {
-  if (!(m[0x0D78] & 0x80) && id == m[MR_DESC_DRAWN_ID]) return;       // 2F2F8 / 2BE44 BIT $0D78 / BMI; CMP $0D77 / BEQ
-  m[MR_DESC_DRAWN_ID] = (uint8_t)id; m[0x0D78] = 0;                    // STA $0D77 / STZ $0D78
+  if (!(m[MR_DESC_DRAWN_VALUE_ID] & 0x80) && id == m[MR_DESC_DRAWN_ID]) return;       // 2F2F8 / 2BE44 BIT $0D78 / BMI; CMP $0D77 / BEQ
+  m[MR_DESC_DRAWN_ID] = (uint8_t)id; m[MR_DESC_DRAWN_VALUE_ID] = 0;                    // STA $0D77 / STZ $0D78
   g_strN = 0; g_strRun = 1; g_strWait = 0; g_strKind = kind; g_strX = x; g_strPer = per;   // $0DC5, $0DC9; JSR C2/FA49
 }
 

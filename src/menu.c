@@ -1862,38 +1862,38 @@ void CtMenuAtbSelOpen(void) {                                     // C2/9819's f
 // C2/FAE9: a new strip page ($0217 against $0DC3) sends the strip ($0DD6, 0x400 bytes) to VRAM $0DD4 and lays the cells
 // from the old pen's column ($0DD2) to the new pen's ($0234, rounded up), top tile T and bottom T | 10.
 static void asUpload(void) {
-  if (asW[0x0217] == asW[0x0DC3]) return;                         // 2FAEC-2FAF4 -> C2/FB72 (the map's DMA only)
-  asW[0x0DC3] = asW[0x0217];
-  int dst = asW16(0x0DD4), src = asW16(0x0DD6);
+  if (asW[MR_VWF_GLYPH_COUNT] == asW[MR_TYPEWRITER_STRIP_GEN_SEEN]) return;   // 2FAEC-2FAF4 -> C2/FB72 (the map's DMA only)
+  asW[MR_TYPEWRITER_STRIP_GEN_SEEN] = asW[MR_VWF_GLYPH_COUNT];
+  int dst = asW16(MR_TYPEWRITER_STRIP_VRAM), src = asW16(MR_TYPEWRITER_STRIP_SRC);
   for (int i = 0; i < 0x400; i++) {
     long va = 2L * dst + i - 2L * 0x7800;
     if (va >= 0 && va < (long)sizeof asV3) asV3[va] = asW[(src + i) & 0xFFFF];
   }
-  int c = asW[0x0234];                                            // 2FB1C-2FB26: LSR / ADC #00, three times
+  int c = asW[MR_VWF_PEN_X];   // 2FB1C-2FB26: LSR / ADC #00, three times
   for (int k = 0; k < 3; k++) c = (c >> 1) + (c & 1);
-  int b = (asW16(0x0DD2) & 0xF8) >> 2;                            // 2FB30-2FB37
-  int x = (b + asW16(0x0DC1) + asW16(0x0DC5)) & 0xFFFF;
+  int b = (asW16(MR_TYPEWRITER_PEN_LAID) & 0xF8) >> 2;   // 2FB30-2FB37
+  int x = (b + asW16(MR_TYPEWRITER_ROW_OFFSET) + asW16(MR_TYPEWRITER_MAP_CELL)) & 0xFFFF;
   int col = b >> 1;
   int y = (c - col) & 0xFFFF;
-  int a = (col - 1 + asW16(0x0DC7) + 0x10) & 0xFFFF;              // 2FB4D-2FB55
+  int a = (col - 1 + asW16(MR_TYPEWRITER_CELL_TILE) + 0x10) & 0xFFFF;   // 2FB4D-2FB55
   for (int guard = 0; guard < 64; guard++) {                      // 2FB58-2FB68 (DEY / BNE)
     a &= 0xFFEF; asS16(x, a); a |= 0x10; asS16(x + 0x40, a); a = (a + 1) & 0xFFFF; x += 2;
     y = (y - 1) & 0xFFFF;
     if (!y) break;
   }
-  asW[0x0DD2] = asW[0x0234];                                      // 2FB6C-2FB6F
+  asW[MR_TYPEWRITER_PEN_LAID] = asW[MR_VWF_PEN_X];   // 2FB6C-2FB6F
 }
 // C2/E5D3 on a new row, then C2/FA49: the map rows cleared, the strip and the cells' base, the task, C2/57DF.
 void CtMenuAtbSelRestage(const uint8_t* rom, long romLen, int row) {
   if (!rom) return;
-  asW[0x0D77] = (uint8_t)(row + 1); asW[0x020C] = (uint8_t)(row + 1);   // 2E5DE-2E5E1
-  asS16(0x0DC5, 0x5248); asS16(0x0DCC, 0x6A20);                  // 2E5E4-2E5ED
-  asS16(0x020D, 0xCF3B); asW[0x020F] = 0xFF;                      // 2E5F0-2E5F8
-  asW[0x0DC9] = 2; asS16(0x0DD0, 0x0200);                         // 2E5FA-2E603
-  asW[0x0214] = 0; asW[0x0212] = 0x7E; asW[0x0DC3] = 0; asS16(0x0DC1, 0);   // 2FA4C-2FA59
-  memset(asW + (asW16(0x0DC5) & 0xFFC0), 0, (size_t)asW16(0x0DD0));        // 2FA5C-2FA6F: STZ + MVN
-  asS16(0x0210, 0x5E00); asS16(0x0DC7, 0x3101); asS16(0x0DD2, 8);         // 2FA72-2FA81
-  asS16(0x0DD4, 0x7800); asS16(0x0DD6, 0x5E00);                   // 2FA84-2FA8D
+  asW[MR_DESC_DRAWN_ID] = (uint8_t)(row + 1); asW[BR_MSG_ID] = (uint8_t)(row + 1);   // 2E5DE-2E5E1
+  asS16(MR_TYPEWRITER_MAP_CELL, 0x5248); asS16(MR_TYPEWRITER_MAP_VRAM, 0x6A20);   // 2E5E4-2E5ED
+  asS16(BR_MSG_TABLE_PTR, 0xCF3B); asW[BR_MSG_TABLE_PTR + 2] = 0xFF;   // 2E5F0-2E5F8
+  asW[MR_TYPEWRITER_CHARS_PER_FRAME] = 2; asS16(MR_TYPEWRITER_MAP_BYTES, 0x0200);   // 2E5FA-2E603
+  asW[MR_VWF_MODE] = 0; asW[BR_MSG_DEST_PTR + 2] = 0x7E; asW[MR_TYPEWRITER_STRIP_GEN_SEEN] = 0; asS16(MR_TYPEWRITER_ROW_OFFSET, 0);   // 2FA4C-2FA59
+  memset(asW + (asW16(MR_TYPEWRITER_MAP_CELL) & 0xFFC0), 0, (size_t)asW16(MR_TYPEWRITER_MAP_BYTES));   // 2FA5C-2FA6F: STZ + MVN
+  asS16(BR_MSG_DEST_PTR, 0x5E00); asS16(MR_TYPEWRITER_CELL_TILE, 0x3101); asS16(MR_TYPEWRITER_PEN_LAID, 8);   // 2FA72-2FA81
+  asS16(MR_TYPEWRITER_STRIP_VRAM, 0x7800); asS16(MR_TYPEWRITER_STRIP_SRC, 0x5E00);   // 2FA84-2FA8D
   CtVwfBegin(asW, rom, romLen);                                   // 2FA99 JSL C2/0003
   asTask = 1;                                                     // 2FA90-2FA96: slot 2
 }
@@ -1901,15 +1901,15 @@ void CtMenuAtbSelRestage(const uint8_t* rom, long romLen, int row) {
 // two rows down, the cells to the next group of 64 and the strip's VRAM 0x200 words on.
 int CtMenuAtbSelTick(const uint8_t* rom, long romLen) {
   if (!asTask || !rom) return 0;
-  asW[0x0213] = asW[0x0DC9];
+  asW[BR_MSG_CHAR_QUOTA] = asW[MR_TYPEWRITER_CHARS_PER_FRAME];
   CtVwfRun(asW, rom, romLen);                                     // 2FAB2 JSL C2/0009
   asUpload();                                                     // 2FAB6 JSR C2/FAE9
-  int r = asW[0x0215];
+  int r = asW[BR_MSG_ENGINE_ANSWER];
   if (r == 0) { asTask = 0; return 0; }                           // 2FABC BEQ -> RTS (C2/8216)
   if (r == 5) {                                                   // 2FAC2-2FAE3
-    asW[0x0DC1] = (uint8_t)((asW[0x0DC1] & 0xE0) + 0x80);
-    asW[0x0DC7] = (uint8_t)((asW[0x0DC7] & 0xC0) + 0x41);
-    asW[0x0DC3] = 0; asW[0x0DD5] = (uint8_t)(asW[0x0DD5] + 2); asW[0x0DD2] = 8;
+    asW[MR_TYPEWRITER_ROW_OFFSET] = (uint8_t)((asW[MR_TYPEWRITER_ROW_OFFSET] & 0xE0) + 0x80);
+    asW[MR_TYPEWRITER_CELL_TILE] = (uint8_t)((asW[MR_TYPEWRITER_CELL_TILE] & 0xC0) + 0x41);
+    asW[MR_TYPEWRITER_STRIP_GEN_SEEN] = 0; asW[MR_TYPEWRITER_STRIP_VRAM_HI] = (uint8_t)(asW[MR_TYPEWRITER_STRIP_VRAM_HI] + 2); asW[MR_TYPEWRITER_PEN_LAID] = 8;
   }
   return 1;
 }
@@ -1924,7 +1924,7 @@ void CtMenuAtbSelFill(const CtMenuHost* h, int row, CtFrameAtbSel* f) {
   f->hand.on = 1;
   f->hand.x = CtRomByte(h->rom, h->romLen, nd); f->hand.y = CtRomByte(h->rom, h->romLen, nd + 1);
   for (int r = 0; r < CT_ATBSEL_ROWS; r++)
-    for (int col = 0; col < 32; col++) f->cell[r][col] = (uint16_t)asW16(0x4E00 + (CT_ATBSEL_ROW0 + r) * 64 + col * 2);
+    for (int col = 0; col < 32; col++) f->cell[r][col] = (uint16_t)asW16(MR_BG3_MAP_BUF + (CT_ATBSEL_ROW0 + r) * 64 + col * 2);
   memcpy(f->chars, asV3, sizeof f->chars);
 }
 
