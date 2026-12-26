@@ -51,11 +51,31 @@ two runs, so nothing is published that was not scanned against the ROM, and the 
    `--third-party` names step 4 lists: `SDL2.dll`, `setup/SDL2.dll`, `setup/python`; for the APK `lib/<abi>/libSDL2.so`)
    -- it must say `clean`; run each desktop package's setup against the dump, and its game with no ROM present.
    Then update from the release before, on Windows, Linux and Android ([below](#updating-from-the-release-before)).
-   Then the whole route with no ROM: every playthrough leg played by the package's own program, with `CT_NO_ROM=1` and the
-   `ct_assets.dat` its setup made. A table missing from that file shows nowhere else, since a developer's build falls back on
-   the ROM. Each leg must end as recorded, and the logs of `CT_ROMVIEW_MISSLOG` and `CT_LZ_MISSLOG` must be empty.
+   Then the other proofs of [Before publishing](#before-publishing).
 3. **`mode=publish`, `version`, `run_id` (the build run), `title`, `notes`**: those artifacts, byte for byte, as a
    prerelease tagged `version` at the build run's commit.
+
+## Before publishing
+
+Each proof runs on the build run's own packages, or on a tree equal to theirs (`git rev-parse <commit>^{tree}`; the
+CHANGELOG and its pin may differ). One that did not run is a reason not to publish.
+
+| Proof | On what | Must say |
+|---|---|---|
+| the leak scan (above) | the three packages | `clean` |
+| the fine search ([below](#game-data-and-program-constants)) | the programs of the **three** packages | 0 to read, or each new finding read by two people and accepted |
+| the update from the release before ([below](#updating-from-the-release-before)) | the **three** packages | data, save and options kept |
+| the whole route with no ROM | the **player's** package: its own program, with `CT_NO_ROM=1` and the `ct_assets.dat` its setup made | every leg ends as recorded; the logs of `CT_ROMVIEW_MISSLOG` and `CT_LZ_MISSLOG` are empty |
+| the whole demo against the cartridge (`tools/attract_divergence.py`) | the tree | no event the release before did not have |
+| the time of a frame | the package's program against the release before's, on a machine doing nothing else | in a **room**, on the **world map** and in a **fight**, each at 4:3 and wide: no case more than 0.1 ms slower |
+| the count of the checks | the lists of what was asked and the outputs of what ran | below |
+
+- **The route with no ROM** takes the player's data, never the developer's `ct_assets.dat`: that one lacks the tables the
+  setup adds, and a developer's build falls back on the ROM, so a missing table shows nowhere else.
+- **The demo** also runs before a change of the drawing the whole game shares goes into main, not only before a release.
+- **The count of the checks** is made by someone who did not run them, name by name, from the outputs. The list comes from a
+  command (by area, or by the files changed), not by hand, and the record says how many were asked, how many ran and how
+  many did not. A check that was skipped, or ran out of time, did not run: run it again alone.
 
 ## Updating from the release before
 
