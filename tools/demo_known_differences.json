@@ -24,10 +24,10 @@
   ],
   "differences": [
     {"from": 2144, "to": 2144, "loc": "0AD", "port": ["94CA60D5"],
-     "why": "the way back from the Magus fight: the exit's song upload (C0/1BE6) takes 12 frames on the cartridge and 11 in the port, so this picture has no port frame. The song upload's pace is timing and is not reproduced (the owner's decision of 2026-11-07; disasm/notes/battle_end.md, 'The attract's last event')"},
+     "why": "the way back from the Magus fight: the port shows a fight's picture one frame behind its memory and the field's with it, so each hand-back passes over one picture; everywhere else that picture stands still (disasm/notes/battle_end.md, 'The attract's last event')"},
     {"from": 7773, "to": 7773, "loc": "087", "port": ["233543EA"],
-     "why": "the ice's cycle of three colours (x 160-255, y 63-92) is one step on in the port as the exit's fade begins. Cause not found yet"},
+     "why": "the fight's exit upload (C0/1BE6) takes 13 frames in the port and 12 on the cartridge, so the room's colour cycle ($0520, 12 frames a step) is one step on: the pace of the song's upload in C7, timing (battle_end.md, the same section)"},
     {"from": 7785, "to": 7785, "loc": "087", "port": ["F26815F1"],
-     "why": "the same three colours, one step on, at the fade's last picture but one. Cause not found yet"}
+     "why": "the same step, twelve frames on, as the fade ends"}
   ]
 }

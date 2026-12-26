@@ -321,5 +321,21 @@ timing"), not reproduced. The demo plays no input after it and the leg's end is 
 One-frame offsets of the same kind sit in every leg (01C from f768, 0A5 from f3438, 07D from f4248, ...): the
 pictures there are equal a frame apart and the audit files them as timing, not as events.
 
+**Corrected 2026-12-26: 0AD's picture is not the upload's.** Measured on both sides (`$1E00` := 70 by C0:1C89 to 00 by
+C7:0196; the port's `CT_LOADCOST=1`):
+
+| fight | upload, cartridge | upload, port | the hand-back |
+|---|---|---|---|
+| 0AD | f2131-f2142, 11 | 11 | the port passes over f2144 |
+| 07D | f5069-f5081, 12 | 12 | the port passes over one picture in f5070-f5083, all alike |
+| 087 | f7752-f7764, 12 | 13 | none passed over, `$0520`'s counts one ahead |
+
+The port draws a fight's frame from the memory the frame before left (the NMI's side) and a field's frame from its own. So
+where a fight begins it shows one picture twice (f1741, f4426, f7203) and where one ends it passes over one. Only 0AD's
+moves there. 087's upload is one frame long, which hides the pass and leaves one more tick of the tail's FD/E39C in the
+colour records: the ice (record 0, 12 frames a step) turns one picture early at f7773 and f7785. PROBE, not kept: with
+087's upload held to 12 the whole demo differs in f2144 alone, and the port's lag alternates 2066 / 2067 to the end.
+087's frame is the pace of the song's upload inside C7 (the 2026-11-07 class); 0AD's is the hand-back's drawing.
+
 Check: `attract-audit-from-boot-one-timing-event-vs-rule-cartridge` (the audit stays at this one event).
 
