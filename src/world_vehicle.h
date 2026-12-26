@@ -6,6 +6,6 @@
 
 void obSignNorm(uint8_t* B);
 int obWholeStep(const uint8_t* fracp, const uint8_t* intp, int* out);
-void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c);
+void obNative(uint8_t* ram, uint8_t* B, uint16_t addr);
 
 #endif

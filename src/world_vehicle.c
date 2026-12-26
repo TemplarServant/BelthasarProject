@@ -87,26 +87,26 @@ static int folBoard(uint8_t* ram, uint8_t* B) {
 // for the script to name them a sub-script (op 08 -> `$1B3B` + 2 x slot, by the member's id), then run it inline on their own
 // block (C2/0F63) each frame until its end, their place copied to `$0283` + 4 x slot / `$0285` + 4 x slot. The lead's row is
 // C2:345D's second (3772 / 37A1 / 37BB), a follower's C2:3B58's (3D9C / 3DC1 / 3DE3).
-static int owInlineRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {   // C2/0F63 on a native block: 1 = its script ended (SEC)
+static int owInlineRun(uint8_t* ram, uint8_t* B) {   // C2/0F63 on a native block: 1 = its script ended (SEC)
   uint16_t cls = obW(B);
-  obRun(ram, B, c);
+  obRun(ram, B);
   if (obW(B)) return 0;
   obPutW(B, cls);                                                      // (op 52 ends the script, not the block)
   return 1;
 }
-int owEventMember(uint8_t* ram, uint8_t* B, CtWorldCam* c, int slot) {
+int owEventMember(uint8_t* ram, uint8_t* B, int slot) {
   switch (B[2]) {
   case 0: {                                                            // C2/3772 / 3D9C
     uint16_t p = obW(ram + WR_EVENT_MEMBER_SCRIPT + 2 * slot);
     if (!p) return 0;
     obPutW(B + OWOBJ_PC, p); B[0x09] = 0x7F; B[OWOBJ_WAIT] = 0;        // 377B STA $0007,X / LDA #7F / STA $0009,X / STZ $000A,X
     B[2]++;
-    owInlineRun(ram, B, c);                                            // 378B / 3DBA JSR C2/0F63
+    owInlineRun(ram, B);                                            // 378B / 3DBA JSR C2/0F63
     if (slot == 0) owDactylProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));   // 3790-379C: C2/39D5 (the lead only)
     return 0;
   }
   case 1:                                                              // C2/37A1 / 3DC1
-    if (owInlineRun(ram, B, c)) B[2]++;
+    if (owInlineRun(ram, B)) B[2]++;
     { unsigned o = slot ? (obW(B + 0x24) << 2) & 0xFFFF : 0;            // 3DCF `LDA $0024,X` with M 16: the word +24/+25
       obPutW(ram + ((WR_PARTY_X + o) & 0xFFFF), obW(B + OWOBJ_XPOS)); obPutW(ram + ((WR_PARTY_Y + o) & 0xFFFF), obW(B + OWOBJ_YPOS)); }
     return 0;
@@ -115,7 +115,7 @@ int owEventMember(uint8_t* ram, uint8_t* B, CtWorldCam* c, int slot) {
 }
 
 // Returns 0 (CLC: the dispatcher bumps +3), or -1 for a branch this port does not reach ($0280 past 1).
-int obFollower(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+int obFollower(uint8_t* ram, uint8_t* B) {
   if (ram[BR_PARTY_CHAR_ID + B[0x24]] & 0x80) return 0;                         // 3AEB BPL / 3AED CLC: no member in the slot
   if (ram[WR_LEAD_MODULE] != ram[WR_LEAD_MODULE_SEEN]) B[2] = 0;                            // 3AF1-3AF9
   if (ram[WR_EVENT_MODE] != ram[WR_EVENT_MODE_SEEN]) B[2] = 0;                            // 3AFC-3B04
@@ -129,7 +129,7 @@ int obFollower(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
     obAnimTick(ram, B);                                                // 3B3F JSR C2/0E1D
     return 0;
   }
-  if (ram[WR_EVENT_MODE] == 1) return owEventMember(ram, B, c, B[0x24]);     // 3B58's second row (3D9C / 3DC1 / 3DE3)
+  if (ram[WR_EVENT_MODE] == 1) return owEventMember(ram, B, B[0x24]);     // 3B58's second row (3D9C / 3DC1 / 3DE3)
   if (ram[WR_EVENT_MODE] != 0) return -1;                                     // past C2:3B58's two rows
   switch (B[2]) {
   case 0: {                                                            // C2/3BC2
@@ -216,14 +216,13 @@ static uint8_t obRnd(uint8_t* ram) {               // C2/2336
 // pixel step. The pixel loops (C2/0607 / 059D, C2/070B / 06A1) are owStepH/owStepV, the player camera's steppers; with
 // no stream (the --checkowobj harness) only the scroll word moves. disasm/notes/ow_camera.md.
 CtWorldStream* g_obStream;
-void obScroll(uint8_t* ram, CtWorldCam* c, int bg, int vert, int step) {
+void obScroll(uint8_t* ram, int bg, int vert, int step) {
   if (g_obStream) owDispatchScratch(ram, bg, step);  // the dispatcher runs, and writes its words, on a zero step too
   if (!step) return;
   if (g_obStream) {
-    if (vert) owStepV(g_obStream, c, ram, bg, step); else owStepH(g_obStream, c, ram, bg, step);
+    if (vert) owStepV(g_obStream, ram, bg, step); else owStepH(g_obStream, ram, bg, step);
   } else {
-    uint16_t* w = vert ? (bg ? &c->bg2v : &c->bg1v) : (bg ? &c->bg2h : &c->bg1h);
-    for (int n = step < 0 ? -step : step; n > 0; n--) *w = stepWrap(*w, step, vert ? 0x400 : 0x600);
+    owScrollWord(ram, bg, vert, step);
   }
 }
 // C2/1784 (X, the +12/+14 pair) / C2/17AB (Y, +16/+18): "did the accumulator reach a whole pixel". For a
@@ -244,9 +243,9 @@ int obWholeStep(const uint8_t* fracp, const uint8_t* intp, int* out) {
 // frame (+22 & 3 == 0) it scrolls BG1 only one pixel right (C2/0568); CLC keeps the object. World 5's
 // bootstrap installs it (`$7F:0439`), so while the attract's flyover pans BG1 and BG2 left at 1 px/frame
 // with op 0x32, BG1 gives one pixel back in four.
-int obClass7849(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+int obClass7849(uint8_t* ram, uint8_t* B) {
   B[0x22]++;
-  if ((B[0x22] & 3) == 0) obScroll(ram, c, 0, 0, 1);
+  if ((B[0x22] & 3) == 0) obScroll(ram, 0, 0, 1);
   return 0;                                        // CLC
 }
 // The pass's own JSL C7/0004: a native that posts to the sound driver inline (C2/2F0F, C2/2F49) stays in bank C7 while
@@ -261,7 +260,7 @@ void* g_owLeadSlotCtx = NULL;
 void CtWorldSetLeadSlot(CtWorldLeadSlotFn fn, void* ctx) { g_owLeadSlot = fn; g_owLeadSlotCtx = ctx; }
 int CtWorldTakePassSuspend(void) { int n = g_owSuspendNmis; g_owSuspendNmis = 0; return n; }
 void (*g_owIrisCircle)(uint8_t* wram128, uint8_t arg);   // C3/0077, the host's (CtWorldSetIrisCircle, below)
-void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
+void obNative(uint8_t* ram, uint8_t* B, uint16_t addr) {
   if (addr == 0x48A9) { owEpochPose(ram, B); return; }   // C2/48A9: the Epoch's pose for its facing (its trip scripts' `34 A9 48`)
   if (addr == 0x2F0F) {
     // C2/2F0F -- the zoning arm of the loader script: the world's song for the arrival cell (`$1B9B` at C2/62ED's region,
@@ -332,19 +331,19 @@ void obNative(uint8_t* ram, uint8_t* B, uint16_t addr, CtWorldCam* c) {
     return;
   }
   if (addr == 0x78A1) {
-    uint16_t dx = (uint16_t)(obW(B + OWOBJ_XPOS) - c->bg2h + 0x10);
+    uint16_t dx = (uint16_t)(obW(B + OWOBJ_XPOS) - CtWorldScrollAt(ram, WR_BG2HOFS_SHADOW) + 0x10);
     if (dx >= 0x8000) dx += 0x600;
-    uint16_t dy = (uint16_t)(obW(B + OWOBJ_YPOS) - c->bg2v + 0x10);
+    uint16_t dy = (uint16_t)(obW(B + OWOBJ_YPOS) - CtWorldScrollAt(ram, WR_BG2VOFS_SHADOW) + 0x10);
     if (dy >= 0x8000) dy += 0x400;
     ram[0x00] = (dx < 0x120 && dy < 0x110) ? 1 : 0;
   } else if (addr == 0x7575) {                     // gull aim (C2/7575): X = 0x178 + the full RNG byte (the fair's
     uint8_t rnd = obRnd(ram);                       // centre, unmasked), Y = ((camV>>3)+0x20)<<3 just below view.
     obPutW(B + OWOBJ_XPOS, (uint16_t)(0x178 + rnd));       // (the burst master calls this one, not 0x754D)
-    obPutW(B + OWOBJ_YPOS, (uint16_t)((((c->bg2v >> 3) + 0x20) << 3)));
+    obPutW(B + OWOBJ_YPOS, (uint16_t)((((CtWorldScrollAt(ram, WR_BG2VOFS_SHADOW) >> 3) + 0x20) << 3)));
   } else if (addr == 0x754D) {                     // re-aim position: random X in view, Y below it
     uint8_t rnd = (uint8_t)(obRnd(ram) & 0x7F);
-    obPutW(B + OWOBJ_XPOS, (uint16_t)(((c->bg2h >> 3) << 3) + rnd + 0x40));
-    obPutW(B + OWOBJ_YPOS, (uint16_t)((((c->bg2v >> 3) + 0x20) << 3)));
+    obPutW(B + OWOBJ_XPOS, (uint16_t)(((CtWorldScrollAt(ram, WR_BG2HOFS_SHADOW) >> 3) << 3) + rnd + 0x40));
+    obPutW(B + OWOBJ_YPOS, (uint16_t)((((CtWorldScrollAt(ram, WR_BG2VOFS_SHADOW) >> 3) + 0x20) << 3)));
   } else if (addr == 0x7598) {                     // launch velocity from the ROM table
     int i = (obRnd(ram) & 0x0F) * 8;
     // (C2/75A6-75BB `LDA $C6F640,X` .. read the ROM; the $7F:E100 copy is the harness's staging, as obRnd's)

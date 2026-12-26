@@ -97,6 +97,7 @@
 #include "field_menuloop.h"
 #include "menu_ram.h"
 #include "battle_ram.h"
+#include "world_ram.h"
 
 // main()'s frame loop, the block under `if (getenv("CT_MENUSFX_COUNT"))`: moved out unchanged (D8).
 void fieldMenuSfxCount(FieldMain* fm) {
@@ -355,8 +356,8 @@ void fieldPendingFrame(FieldMain* fm) {
     // (the same edge as the field's C0/0B38 poll), so the first world NMI is ct_nmi_wait_frames(W) frames after the
     // commit's and the port's black frames are one less. CT_OW_LOAD_REST stays only for a world the walk refuses.
     const char* owWhy = NULL;
-    uint16_t e3[2] = { (uint16_t)(fm->wd.cam.bg1h >> 3), (uint16_t)(fm->wd.cam.bg2h >> 3) };
-    uint16_t e7[2] = { (uint16_t)(fm->wd.cam.bg1v >> 3), (uint16_t)(fm->wd.cam.bg2v >> 3) };
+    uint16_t e3[2] = { (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW) >> 3), (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG2HOFS_SHADOW) >> 3) };
+    uint16_t e7[2] = { (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW) >> 3), (uint16_t)(CtWorldScrollAt(fm->wd.wram, WR_BG2VOFS_SHADOW) >> 3) };
     long owW = ct_lz_world_load_cycles(rimg, (size_t)rl, fm->haveWorld ? fm->wd.world : 0, e3, e7, &owN, &owWhy);
     if (owW >= 0) {
       { long bo = owBlackOmenCyc(&fm->wd);          // C2/2D91 (C2/2D6A), story D4 on 1F0 / 1F1 / 1F2 / 1F6

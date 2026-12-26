@@ -107,7 +107,7 @@ void owDactylProps(uint8_t* ram, uint8_t* B, unsigned px, unsigned py) {
   obPutW(ram + TMP_CELL_X, (uint16_t)x); obPutW(ram + TMP_CELL_Y, (uint16_t)y);
 }
 // The lead's Dactyl, class $4CC5 (states C2:4CCE).
-int obDactyl(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+int obDactyl(uint8_t* ram, uint8_t* B) {
   for (;;) switch (B[2]) {
   case 0:                                                              // C2/4CDA
     obPutW(B + OWOBJ_XPOS, obW(ram + WR_DACTYL_X)); obPutW(B + OWOBJ_YPOS, obW(ram + WR_DACTYL_Y));
@@ -190,9 +190,9 @@ int obDactyl(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
     /* FALLTHROUGH: 4F7E */
   case 4:                                                              // C2/4F7E: the step
     obIntegrate(B);
-    owScrollBoth(ram, c, 0, obW(B + 0x1C));
-    owScrollBoth(ram, c, 1, obW(B + 0x20));
-    owStoreCamVel(ram, c, B);
+    owScrollBoth(ram, 0, obW(B + 0x1C));
+    owScrollBoth(ram, 1, obW(B + 0x20));
+    owStoreCamVel(ram, B);
     obAnimTick(ram, B);
     obPutW(ram + WR_DACTYL_X, obW(B + OWOBJ_XPOS)); obPutW(ram + WR_DACTYL_Y, obW(B + OWOBJ_YPOS));
     if (obW(B + OWOBJ_XPOS) == obW(B + 0x2A) && obW(B + OWOBJ_YPOS) == obW(B + 0x2C)) obPutW(B + 2, 0x0003);

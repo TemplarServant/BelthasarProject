@@ -12,7 +12,7 @@ typedef struct {
   CtWorldCam cam; CtWorldMover mv;
   // What the NMI latched for the picture (C2/01DA-0211 writes BG1-3 HOFS/VOFS from the $20.. shadows before the object
   // pass at C2/0333): the camera the last pass left. worldCompose draws with these once haveShow is set.
-  CtWorldCam camShow; int haveShow;
+  CtWorldShow camShow; int haveShow;
   CtWorldStream stm;
   uint16_t cgw[256];                 // CGRAM as the NMI uploaded it from the shadow $0920 (C2/01A6); the picture reads
                                      //   it as the frame's palette part (g_owFramePalette, worldPalRefresh)
@@ -51,7 +51,7 @@ typedef struct {
 // 1.. are E, E+S(p), E, E+S(p+1).. with E = 772, the NEXT pass's `$24`, and that pass's phase; the 600 A.D. map (world
 // 1F1, C2/7652, leg 68's end) -- lines 1..8 = 5 11 17 22 27 32 37 41, the table's words 0..7 as the running pass left
 // them, line 65 word 0 again. With the latched table and word y + 1 the dust of leg 131's end was 3,648 px away.
-static inline int owBg3HLine(const CtWorldCam* cs, const CtWorldCam* live, int y) {
+static inline int owBg3HLine(const CtWorldShow* cs, const CtWorldCam* live, int y) {
   if (!cs->bg3hLineOn) return cs->bg3h;
   if (y < 0) y = 0;
   if (live->waveTop)                                 // C2/7652: 64 words, read from the latched top

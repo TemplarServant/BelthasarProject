@@ -164,7 +164,7 @@ tools/world_script_census.py's walk of the eight worlds' scripts. An indexed sto
 |---|---|---|
 | the world's load, C2/2720 (called at C2/23C0 alone) | the arrival cell - 10 / - 0E, both layers | the same load, C2/2C7D-2C88: C2/09C5 for each layer |
 | the scroll, C2/0568 (05BA, 062F) and C2/066C (06BE, 0733) | one cell when a pixel step crosses it | the row or column that comes in, staged there and uploaded by the NMI. Callers: the lead (3702-371E), the vehicles (385B-3902, 468A-46A6, 4F93-4FAF), ops 32 and 51 (168A-16CE, 173C, 1751), class `$7849` (785B) |
-| the block copies back into `$0000`-`$00EF`: 25DE (the world map's return) and 2E7E in C2/2E72 (the menu's return, 255D; the time gauge's, 2658) | the values they had | `JSR C2/2C93` (25F3, 2563, 266E), both layers again (2CB3-2CBE). After the gauge, 265E-266C skip it when `$7F01F4 & 0A` or `$7F01F5 & 02` and go back to the loop without state 1 (226A5 `JMP C2/23CF`): the Epoch's trip, `$027C` = 7 kept for its state 6. The port has the same branch (field_worldloop.c, `owGaugeTrip`). That frame span was not compared here |
+| the block copies back into `$0000`-`$00EF`: 25DE (the world map's return) and 2E7E in C2/2E72 (the menu's return, 255D; the time gauge's, 2658) | the values they had | `JSR C2/2C93` (25F3, 2563, 266E), both layers again (2CB3-2CBE). After the gauge, 265E-266C skip it when `$7F01F4 & 0A` or `$7F01F5 & 02` and go back to the loop without state 1 (226A5 `JMP C2/23CF`): the Epoch's trip, `$027C` = 7 kept for its state 6. The port has the same branch (field_worldloop.c, `owGaugeTrip`). Compared frame by frame, 12000 B.C. to 2300 A.D.: 270 frames from `$027C` = 7, the scrolls, the cursors and the camera step the same (`ow_cells_cmp.py trip-2300`) |
 | the scripts, ops 10 / 13 | 46 groups of eight stores, all eight cells | `3E 01` / `3E 02`, next in the same visit |
 
 Between the eight stores and the two `3E` one group has another op: world 7's 0BDC, `10 48 1B` (`$1B48 = 0`). It cannot end
@@ -177,8 +177,9 @@ and `$1C` are the same, the second group (0C38, +590) among them. Pictures, -2..
 different. The cells change with the screen off (`$1C` = 80, 3 and 2 frames). The port shows no frame of new cursors over the
 old map.
 
-One word differs there: `$24` / `$2A`. Op 32 moves BG3 with the pan (C2/16B4, 16F1); the port moves its camera struct (897 of 897
-frames equal to the cartridge's `$24`) and does not store the WRAM word. BG3 is off in that scene (`$41` = 13), so nothing shows.
+One word differed there: `$24` / `$2A`. Op 32 moves BG3 with the pan (C2/16B4, 16F1); the port moved its camera struct and did not
+store the WRAM word. It does since 2026-12-26: 897 frames the same (`ow_cells_cmp.py pan`). BG3 is off in that scene (`$41` = 13),
+so nothing showed.
 
 ## The world's state that was kept twice (2026-12-26)
 
@@ -195,7 +196,14 @@ of its own left:
 `prevPhase`, `ppar` and `posShowX` / `posShowY` were written and never read. The world's validators (`--checkowcam` and the
 rest) run on a WRAM of their own, so the port's stores never land on the cartridge's.
 
-Still kept twice: the scroll words `$20`-`$2A`, the cursors in `CtWorldStream`, the lead's place, phase, velocity and probe,
+The second group is the camera: `$20`-`$2A` hold it alone, and `CtWorldCam` keeps only the BG3 objects' own state. The steppers
+(C2/0568, C2/066C), op 32 (C2/164B), the drift (C2/75C3, 75FD, 7702) and the far call C6/E2B5 read and write the words. A
+rebuild takes the camera from the cursors, `$E3,X` x8 into `$20,X` and `$E7,X` x8 into `$26,X` (C2/09D8-09E7), so
+`CtWorldEnter` places cursors and words, and op 3E needs nothing else. The picture draws with `CtWorldShow`, what the NMI
+latched of the words (C2/01DA-0211). Two starts put the words back after their rebuild, because the pan is between two cells
+there: the new game's captured pan and a capture of a world.
+
+Still kept twice: the cursors in `CtWorldStream`, the lead's place, phase, velocity and probe,
 and the drift's fractions. The staging ring `$7E:F000` and the tilemap (the picture reads only the C side) may follow one
 day; no date.
 

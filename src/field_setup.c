@@ -526,13 +526,14 @@ void fieldWorldCaptureStart(FieldMain* fm) {
       //  the cartridge's row f0 and FFFC in the port, the dust 3668-4003 px off on every picture)
       CtWorldCamSeed(&fm->wd.cam, hw);
       fm->wd.mv.posX = fm->wd.mv.probeX = (uint16_t)wpx; fm->wd.mv.posY = fm->wd.mv.probeY = (uint16_t)wpy;   // the exact pixel (the
-      fm->wd.cam.bg1h = fm->wd.cam.bg2h = (uint16_t)(hw[0x20] | (hw[0x21] << 8));                  //   entry rounds to the
-      fm->wd.cam.bg1v = fm->wd.cam.bg2v = (uint16_t)(hw[0x26] | (hw[0x27] << 8));                  //   8-px cell)
-      CtWorldTilemapBuild(&fm->wd.stm, fm->wd.wram, &fm->wd.cam);
+                                                                                                   //   entry rounds to the 8-px cell)
+      { uint8_t sc[12]; memcpy(sc, hw + WR_BG1HOFS_SHADOW, sizeof sc);        // (and the camera's: the rebuild puts it on a cell)
+        CtWorldTilemapBuild(&fm->wd.stm, hw);
+        memcpy(hw + WR_BG1HOFS_SHADOW, sc, sizeof sc); }
       { long rl = 0; const uint8_t* rimg = CtBattleRom(&rl); if (rimg) CtWorldSetRom(rimg, rl); CtWorldSetIrisCircle(CtIrisCircleImage); }
       g_owNoMarker = 0; fm->inWorld = 1; fm->worldTick = 0; fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget(); fieldCharsKnown(0); fm->fade = 0; fm->fadeBri = 15; fm->pendKind = 0;
       fprintf(stderr, "[loadwram] a world capture: world %d entered at its own (%d,%d), camera (%d,%d)\n",
-              wl - 0x1F0, wpx, wpy, fm->wd.cam.bg1h, fm->wd.cam.bg1v);
+              wl - 0x1F0, wpx, wpy, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW));
     }
   }
 }
@@ -681,7 +682,7 @@ int fieldModeOwBoatShot(FieldMain* fm) {
   int nfr = atoi(getenv("CT_OWBOAT_FRAMES") ? getenv("CT_OWBOAT_FRAMES") : "40");
   uint8_t* sfb = malloc((size_t)CAMW * CAMH * 3);
   for (int f = 0; f < nfr; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
-                                  owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v); }
+                                  owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram); }
   { const OwFrameAsk ask = { .kind = CT_WORLD_LAND, .level = 15, .W = CAMW, .H = CAMH };
     owFrameFill(&g_owFrame, &fm->wd, &g_frameWin, &ask); }   // (the world's frame, as the frame loop fills it)
   owWipeRowsFill(&g_frameWin, &g_owFrame);
@@ -759,17 +760,20 @@ int fieldModeOwEdgeTest(FieldMain* fm) {
       worldEnterAt(&fm->wd, 768, 512);
       // (the world's own script sets the layers' registers in its first passes)
       for (int f = 0; f < 40; f++) { CtWorldDrawListReset(fm->wd.wram); CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm);
-                                     owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram, fm->wd.cam.bg2h, fm->wd.cam.bg2v); }
+                                     owLatchShow(&fm->wd); CtWorldOamBuild(fm->wd.wram); }
       // (the camera stands N / 2 steps before the edge)
       const int dx = kDir[k][0] * STEP, dy = kDir[k][1] * STEP;
-      CtWorldCam* c = &fm->wd.cam;
-      if (dx) c->bg1h = c->bg2h = (uint16_t)(dx > 0 ? 0x600 - N : N);
-      if (dy) c->bg1v = c->bg2v = (uint16_t)(dy > 0 ? 0x400 - N : N);
-      CtWorldTilemapBuild(&fm->wd.stm, fm->wd.wram, c);
+      uint8_t* wr = fm->wd.wram;
+      const int at[2] = { dx ? (dx > 0 ? 0x600 - N : N) : CtWorldScrollAt(wr, WR_BG1HOFS_SHADOW),
+                          dy ? (dy > 0 ? 0x400 - N : N) : CtWorldScrollAt(wr, WR_BG1VOFS_SHADOW) };
+      static const int cur[2] = { WR_VIEW_COL, WR_VIEW_ROW }, scr[2] = { WR_BG1HOFS_SHADOW, WR_BG1VOFS_SHADOW };
+      for (int k2 = 0; k2 < 4; k2++) { const int a = cur[k2 & 1] + (k2 & 2), v = at[k2 & 1] >> 3; wr[a] = (uint8_t)v; wr[a + 1] = (uint8_t)(v >> 8); }
+      CtWorldTilemapBuild(&fm->wd.stm, wr);
+      for (int k2 = 0; k2 < 4; k2++) { const int a = scr[k2 & 1] + (k2 & 2), v = at[k2 & 1]; wr[a] = (uint8_t)v; wr[a + 1] = (uint8_t)(v >> 8); }
       worldPalRefresh(&fm->wd, 0, 256);
       for (int f = 0; f < N; f++) {
-        const int h0 = c->bg1h, v0 = c->bg1v;
-        fm->wd.camShow = *c; fm->wd.haveShow = 1;
+        const int h0 = CtWorldScrollAt(wr, WR_BG1HOFS_SHADOW), v0 = CtWorldScrollAt(wr, WR_BG1VOFS_SHADOW);
+        fm->wd.camShow = CtWorldShowOf(wr, &fm->wd.cam); fm->wd.haveShow = 1;
         CtWorldStreamNmi(&fm->wd.stm); worldUploadQueueEmpty(fm->wd.wram);
         const OwFrameAsk ask = { .kind = CT_WORLD_LAND, .level = 15, .W = W, .H = H };
         owFrameFill(&g_owFrame, &fm->wd, &g_frameWin, &ask);
@@ -781,8 +785,8 @@ int fieldModeOwEdgeTest(FieldMain* fm) {
         if (f % 5 == 0) { owEdgeWave(&g_owFrame.lines, &g_owFrame.map); const long m = owEdgeLines(8); waves++; waveBad += m;
                           if (m && waveBad == m) printf("owedge: world %d walk %d frame %d cam (%d,%d): %ld lines differ under a wave\n", id, k, f, h0, v0, m); }
         wf++;
-        CtWorldStreamApply(&fm->wd.stm, c, fm->wd.wram, dx, dy);
-        wo += abs(c->bg1h - h0) > 0x300 || abs(c->bg1v - v0) > 0x200;
+        CtWorldStreamApply(&fm->wd.stm, fm->wd.wram, dx, dy);
+        wo += abs(CtWorldScrollAt(wr, WR_BG1HOFS_SHADOW) - h0) > 0x300 || abs(CtWorldScrollAt(wr, WR_BG1VOFS_SHADOW) - v0) > 0x200;
       }
     }
     printf("owedge: world %d: %d frames, %d edges crossed, pictures %08X\n", id, wf, wo, wh);

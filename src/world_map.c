@@ -712,7 +712,7 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
       continue;
     }
     if (cls == 0x7849) {                            // the parallax nudge (obClass7849), C2/0543-054E's tail
-      if (obClass7849(ram, B, c) == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
+      if (obClass7849(ram, B) == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
       else obPutW(B, 0);
       continue;
     }
@@ -735,7 +735,7 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
     // 1): 3419 zeroes the phase and the dispatch (C2/3449) is the free roam's init C2/34F8, which falls into the input
     // frame. disasm/notes/ow_party_followers.md (leg 68).
     if (cls == 0x3404 && (ram[WR_LEAD_MODULE] != 0 || ram[WR_EVENT_MODE] != 0)) {   // (THE EVENT'S LAST FRAME IS THE WALK'S FIRST)
-      obLeadModule(ram, B, c);
+      obLeadModule(ram, B);
       int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
       continue;
     }
@@ -768,7 +768,7 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
       continue;
     }
     if (cls == 0x4CC5 || cls == 0x504B || cls == 0x5097 || cls == 0x5494) {   // vehicle B: the Dactyls and their shadows
-      int r = cls == 0x4CC5 ? obDactyl(ram, B, c) : cls == 0x504B ? obDactylShadow(ram, B)
+      int r = cls == 0x4CC5 ? obDactyl(ram, B) : cls == 0x504B ? obDactylShadow(ram, B)
             : cls == 0x5097 ? obDactylMate(ram, B) : obDactylMateShadow(ram, B);
       if (r == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
       else obPutW(B, 0);
@@ -789,7 +789,7 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
       continue;
     }
     if (cls == 0x309E || cls == 0x42DD || cls == 0x495E) {      // the boarding manager, the Epoch, its shadow (CLC / SEC)
-      int r = cls == 0x309E ? obBoardManager(ram) : cls == 0x42DD ? obEpoch(ram, B, c) : obEpochShadow(ram, B);
+      int r = cls == 0x309E ? obBoardManager(ram) : cls == 0x42DD ? obEpoch(ram, B) : obEpochShadow(ram, B);
       if (r == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
       else obPutW(B, 0);
       continue;
@@ -801,9 +801,7 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
       // The deltas the visit consumes are the WRAM words `$1BF1` / `$1BF3`, whoever stored them, and the visit zeroes them
       // there (C2/75E5-75F8, 7617-7646, 7737-7754); a visit `$0294 & 10` skips leaves them standing for the next one.
       // disasm/notes/ow_bg3_animator.md (leg 131).
-      if (c && owBg3Drift(c, ram, cls, B + 0x22)) {          // the visit's `$24` / `$2A` are WRAM in the ROM: kept there too
-        obPutW(ram + 0x24, c->bg3h); obPutW(ram + 0x2A, c->bg3v);
-      }
+      if (c) owBg3Drift(c, ram, cls, B + 0x22);
       int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
       continue;
     }
@@ -832,16 +830,16 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
       continue;
     }
     if (cls == 0x3AE2) {                            // a party follower (obFollower), the same CLC tail
-      if (obFollower(ram, B, c) == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
+      if (obFollower(ram, B) == 0) { int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8); }
       continue;
     }
     if (cls != OWOBJ_CLASS_VM) continue;            // Not ported: the other native classes are not run
-    if (obRun(ram, B, c) == 2) { g_owResumeBlock = b; return; }   // its inline JSL holds the pass (obNative)
+    if (obRun(ram, B) == 2) { g_owResumeBlock = b; return; }   // its inline JSL holds the pass (obNative)
   }
   owVehTrace(ram, 1);
 }
 
-void CtWorldEnter(CtWorldCam* c, CtWorldMover* m, int cell8x, int cell8y) {
+void CtWorldEnter(uint8_t* ram, CtWorldMover* m, int cell8x, int cell8y) {
   m->posX = (uint16_t)(cell8x * 8);
   m->posY = (uint16_t)(cell8y * 8);
   m->velX = m->velY = 0;
@@ -851,8 +849,10 @@ void CtWorldEnter(CtWorldCam* c, CtWorldMover* m, int cell8x, int cell8y) {
   m->moving = 0;
   int camX = m->posX - 128; if (camX < 0) camX += 0x600;
   int camY = m->posY - 112; if (camY < 0) camY += 0x400;
-  c->bg1h = c->bg2h = (uint16_t)camX;
-  c->bg1v = c->bg2v = (uint16_t)camY;
+  for (int bg = 0; bg < 2; bg++) {
+    obPutW(ram + WR_VIEW_COL + bg * 2, (uint16_t)(camX >> 3)); obPutW(ram + WR_VIEW_ROW + bg * 2, (uint16_t)(camY >> 3));
+    obPutW(ram + WR_BG1HOFS_SHADOW + bg * 2, (uint16_t)camX); obPutW(ram + WR_BG1VOFS_SHADOW + bg * 2, (uint16_t)camY);
+  }
 }
 
 uint16_t CtWorldEntryScan(const uint8_t* ram, int posX, int posY) {
@@ -1099,9 +1099,9 @@ void CtWorldNmiVramQueue(uint8_t* ram, uint8_t* vram) {
   ram[0x5F] = 0;                                                     // 0446 STZ $5F
   ram[0xE0] = 0x00; ram[0xE1] = 0xF0; ram[0xE2] = 0x7E;              // 044A-0451 LDX #F000 / STX $E0 / LDA #7E / STA $E2
 }
-void CtWorldStreamFrame(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int dx, int dy) {
+void CtWorldStreamFrame(CtWorldStream* st, uint8_t* ram, int dx, int dy) {
   CtWorldStreamNmi(st);
-  CtWorldStreamApply(st, c, ram, dx, dy);
+  CtWorldStreamApply(st, ram, dx, dy);
 }
 void CtWorldStreamNmi(CtWorldStream* st) {
   // The NMI at the start of this frame flushes last frame's queue (the staging is untouched in
@@ -1124,18 +1124,18 @@ void CtWorldStreamNmi(CtWorldStream* st) {
   st->nPend = 0;
   st->stageOff = 0;                                // $E0 := $F000 (reset every NMI)
 }
-void CtWorldStreamApply(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int dx, int dy) {
+void CtWorldStreamApply(CtWorldStream* st, uint8_t* ram, int dx, int dy) {
   // The camera apply (C2/36F7) is the lead's moving path -- C2/36E7 `INC $0002,X`, the integrate C2/0F38 and then the
   // four dispatcher calls, a zero component included; an idle lead returns before it (C2/36E5). The port's mover
   // hands a delta on exactly those frames, so the dispatchers' words are written only then.
   int apply = dx || dy;
   if (apply) owDispatchScratch(ram, 0, dx);
-  owStepH(st, c, ram, 0, dx);                      // the camera apply order (C2/36F7): H BG1, H BG2,
+  owStepH(st, ram, 0, dx);                      // the camera apply order (C2/36F7): H BG1, H BG2,
   if (apply) owDispatchScratch(ram, 1, dx);
-  owStepH(st, c, ram, 1, dx);                      // then V BG1, V BG2 -- each a C2/0568 / C2/066C call
+  owStepH(st, ram, 1, dx);                      // then V BG1, V BG2 -- each a C2/0568 / C2/066C call
   if (apply) owDispatchScratch(ram, 0, dy);
-  owStepV(st, c, ram, 0, dy);
+  owStepV(st, ram, 0, dy);
   if (apply) owDispatchScratch(ram, 1, dy);
-  owStepV(st, c, ram, 1, dy);
+  owStepV(st, ram, 1, dy);
 }
 
