@@ -1106,6 +1106,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
+        "checkowcam: own copy: 6 of 6 planted differences seen",
         "checkowcam: 4500 shadow words checked over 750 frames (10 phases), 0 mismatches -- BYTE-EXACT"
       ],
       "pin": [
@@ -1120,6 +1121,12 @@
           "find": "    c->bg2v = stepWrap(c->bg2v, dy, 0x400);",
           "replace": "    /* MUT: BG2's vertical step dropped */",
           "why": "C2/066C, the V dispatcher, steps BG1 THEN BG2 one pixel per moved pixel; skipping BG2 leaves the $0028 shadow behind the oracle's on every vertical frame of the sweep."
+        },
+        {
+          "file": "src/harness_ow.c",
+          "find": "  for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(own + L[l].c[i].adr, kept + k, (size_t)L[l].c[i].len); k += L[l].c[i].len; }\n",
+          "replace": "  /* MUT */ (void)k;\n",
+          "why": "the cells under test come back from the cartridge with the rest of its RAM: the validator compares the cartridge with itself, and its own planted differences vanish"
         }
       ]
     },
@@ -1135,6 +1142,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
+        "checkowmove: own copy: 13 of 13 planted differences seen",
         "checkowmove: 11700 values checked over 900 frames (12 phases), 0 mismatches -- BYTE-EXACT"
       ],
       "pin": [
@@ -1149,6 +1157,12 @@
           "find": "    int px = m->posX + (m->velX > 0 ? 8 : m->velX < 0 ? -8 : 0);   // probe = pos +- 8 (C2/3A56)",
           "replace": "    int px = m->posX + (m->velX > 0 ? 16 : m->velX < 0 ? -16 : 0);  /* MUT: probe a 16px cell ahead */",
           "why": "C2/3A56 places the walk probe one 8px cell ahead (pos +- 8), which is also the step's arrival point; probing 16 px ahead changes the probe word $0D9A and the arrival frame on every horizontal step."
+        },
+        {
+          "file": "src/harness_ow.c",
+          "find": "  for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(own + L[l].c[i].adr, kept + k, (size_t)L[l].c[i].len); k += L[l].c[i].len; }\n",
+          "replace": "  /* MUT */ (void)k;\n",
+          "why": "the cells under test come back from the cartridge with the rest of its RAM: the validator compares the cartridge with itself, and its own planted differences vanish"
         }
       ]
     },
@@ -1164,6 +1178,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
+        "checkowstream: own copy: 4 of 4 planted differences seen",
         "checkowstream: 3280000 words checked over 800 frames (8 phases), 0 mismatches -- BYTE-EXACT"
       ],
       "pin": [
@@ -1178,6 +1193,18 @@
           "find": "  int so = ((vshadow - 8) & 0xF8) >> 2;",
           "replace": "  int so = (vshadow & 0xF8) >> 2;  /* MUT: the column slot not biased one tile up */",
           "why": "The column writer (C2/0773 / C2/07C2) stages its 30 words starting one tile ABOVE the screen, ((V - 8) / 8) * 2 into the 64-byte slot; without the -8 every streamed column lands two bytes (one row) off and the uploaded VRAM column differs."
+        },
+        {
+          "file": "src/harness_ow.c",
+          "find": "  for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(own + L[l].c[i].adr, kept + k, (size_t)L[l].c[i].len); k += L[l].c[i].len; }\n",
+          "replace": "  /* MUT */ (void)k;\n",
+          "why": "the cells under test come back from the cartridge with the rest of its RAM: the validator compares the cartridge with itself, and its own planted differences vanish"
+        },
+        {
+          "file": "src/world.c",
+          "find": "*h = val; owCellPut(ram, 0x20 + x, val);     // 05C5 STA $20,X",
+          "replace": "*h = val;   /* MUT */",
+          "why": "C2/05C5 STA $20,X: the scroll word the streamer leaves in WRAM, which the validator now reads"
         }
       ]
     },
@@ -1222,6 +1249,7 @@
         "Chrono_Trigger_USA_SNES.sfc"
       ],
       "expect": [
+        "checkowreturn: own copy: 13 of 13 planted differences seen",
         "checkowreturn: 1212 values (landing + 200-frame sweep), 0 mismatches -- BYTE-EXACT"
       ],
       "pin": [
@@ -1236,6 +1264,12 @@
           "find": "  int camY = m->posY - 112; if (camY < 0) camY += 0x400;",
           "replace": "  int camY = m->posY - 128; if (camY < 0) camY += 0x400;  /* MUT: the X centre used for Y */",
           "why": "The overworld landing centres the camera on the lead at (128, 112): the screen is 224 lines tall, so the vertical offset is 112; using 128 lands BG1V/BG2V and $E7/$E9 16 px off the oracle's."
+        },
+        {
+          "file": "src/harness_ow.c",
+          "find": "  for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(own + L[l].c[i].adr, kept + k, (size_t)L[l].c[i].len); k += L[l].c[i].len; }\n",
+          "replace": "  /* MUT */ (void)k;\n",
+          "why": "the cells under test come back from the cartridge with the rest of its RAM: the validator compares the cartridge with itself, and its own planted differences vanish"
         }
       ]
     },
