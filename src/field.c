@@ -489,7 +489,7 @@ static void hostMarginsNotice(void) {
   if (!why) return;
   char t[sizeof g_notice];
 #ifdef __ANDROID__
-  snprintf(t, sizeof t, "The Steam margins are off: ct_wide.dat %s.\nMake it again on the computer with this version, and choose it here.", why);
+  snprintf(t, sizeof t, "The Steam margins are off: ct_wide.dat %s.\nMake it again on the computer with this version. To put it on this device,\npress and hold the app's icon and choose \"Choose files\".", why);
 #else
   snprintf(t, sizeof t, "The Steam margins are off: ct_wide.dat %s.\nWith Steam's copy installed, delete ct_assets.dat and start Belthasar:\nit makes both files again from your ROM.", why);
 #endif
