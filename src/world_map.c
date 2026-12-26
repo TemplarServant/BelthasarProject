@@ -847,6 +847,8 @@ void CtWorldEnter(uint8_t* ram, CtWorldMover* m, int cell8x, int cell8y) {
   m->probeY = m->posY;
   m->phase = 1;
   m->moving = 0;
+  // C2/2703: the party's place, the arrival cell ($0102 / $0103) in pixels.
+  obPutW(ram + WR_PARTY_X, m->posX); obPutW(ram + WR_PARTY_Y, m->posY);
   int camX = m->posX - 128; if (camX < 0) camX += 0x600;
   int camY = m->posY - 112; if (camY < 0) camY += 0x400;
   for (int bg = 0; bg < 2; bg++) {

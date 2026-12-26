@@ -209,6 +209,19 @@ Still kept twice: the cursors in `CtWorldStream`, the lead's place, phase, veloc
 and the drift's fractions. The staging ring `$7E:F000` and the tilemap (the picture reads only the C side) may follow one
 day; no date.
 
+## The party's place on a world with no lead (2026-12-26)
+
+The world's load stores the place itself, C2/2703-271D: `$0283 = $0102 * 8`, `$0285 = $0103 * 8`, with no test for a lead.
+After it only three things store the words: the lead's handler (class $3404), a vehicle's module and an event. On a world
+whose script has spawned no lead -- a cutscene's -- they keep the load's values.
+
+The port ran its own mover there as well, and stored that mover's place on the first frame. It is normally the same place. After
+a vehicle, the mover restarted from the `$0283` / `$0285` of the world before: ch24, loc 1DD back to 1F6 at the cell
+(145,53) -- the cartridge has `$0285` = 01A8 from its f494, the port 0198, with `$0103` turned from 35 into 33, on all 999
+frames of the visit after its load. The place shows nowhere on such a world: 122 pictures of the three visits (119 with something on them) were
+the cartridge's before the fix and after it. The port now stores the two words in the load (`CtWorldEnter`) and has no mover
+without a lead. Check: `ow-party-place-on-a-world-with-no-lead-vs-cartridge`.
+
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/host_world.c`; the code keeps the ROM reference and points here.

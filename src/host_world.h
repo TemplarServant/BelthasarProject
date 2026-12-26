@@ -76,7 +76,6 @@ typedef struct {
   int up, down, left, right;          // the d-pad of this iteration (C2/031B's latch), before the handler's own gate
   int fade, menuPhase, exitWait;      // the host's states under which the handler only ticks
   int* eventModule; int* vehicleModule;   // the main loop's "the last visit was an event's / a vehicle's module"
-  int hostRan;                        // the main loop ran the lead before the pass (no $3404 block: a replayed snapshot)
   int enterReq;                       // out: C2/35E5, the input frame read A held on an entrance
   int enterOk;                        // in: the main loop will take an entrance this iteration (its debounce is over)
   int gate;                           // out: the visit read the pad (`$027C` = 1 in its slot)

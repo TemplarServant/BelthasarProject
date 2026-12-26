@@ -505,7 +505,8 @@ static void worldLoadObjFromRom(World* w) {
 void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWorldEnter)
   { const char* at = getenv("CT_OWAT");                // test hook: enter at a chosen 8px cell instead,
     if (at) { int x = 0, y = 0;                        // so a region boundary can be reached on foot --
-      if (sscanf(at, "%d,%d", &x, &y) == 2) { px = x * 8; py = y * 8; } } }   // world 0's terrain does not
+      if (sscanf(at, "%d,%d", &x, &y) == 2) { px = x * 8; py = y * 8;
+        w->wram[MR_FIELD_LEAD_TILE_X] = (uint8_t)x; w->wram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)y; } } }   // world 0's terrain does not
   memset(&w->cam, 0, sizeof w->cam);                   // let the player walk out of the Truce pocket
   w->haveShow = 0;                                     // no NMI has latched this entry's camera yet
   // CT_MAILTRACE: the world tilemap's signature at entry. It shares $7E:5800..6FFF with the battle's stat blocks
@@ -969,7 +970,7 @@ OwLeadSlot g_owLead;
 void owLeadSlotVisit(void* ctx) {
   OwLeadSlot* L = (OwLeadSlot*)ctx;
   World* w = L->wd;
-  if (!w || !w->wram || L->hostRan) return;
+  if (!w || !w->wram) return;
   uint8_t* ram = w->wram;
   int wdx = 0, wdy = 0;
   // After an event the mover restarts where its script left the lead; stepping out of a vehicle, where C2/34AD left it

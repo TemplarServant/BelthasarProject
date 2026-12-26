@@ -22349,15 +22349,15 @@
       "notes": "USER REPORT 2026-09-07 (translated from Portuguese): 'I saved the game on the 1000ad overworld at a position different from the current save, but on load it stays at the old position'. Crono walks out of loc 1's front door onto world 0 at (440,280), walks LEFT to (368,280), opens the menu and saves to slot 0.\n\nWHAT WAS MISSING. The save's record 3 is {$0100, bank 00, 16 bytes} (menu.c CT_SAVE_RECS), so $0102/$0103/$0104 travel with it, and the load's own overworld arm is already the exact inverse (`pendWX = rtx * 8`). On the overworld the ROM keeps that trio LIVE: all five of the world mover's commit arms (C2/34F3, 352D, 3742, 384F, 38EF) store the position into $0283/$0285 -- which this port already mirrored -- and then `JSR C2/3ACB`:\n    3ACB REP #20 / LDA $0283 / LSR A x3 / STA $0102\n    3AD6 LDA $0285 / LSR A x3 / SEP #20 / STA $0103 / RTS\nthe position in 8-PIXEL CELLS. ($0104 is the facing, written by the same arms -- C2/34F0 `LDA #01 / STA $0104` -- and read back into the lead block at +$28 by C2/3533.) The port never ran that half, so $0102/$0103 still held the cell the DOOR staged on entry and every overworld save reloaded at the spot you walked in.\n\nORACLE (saves/ow_w0.state, `--monitor \"7E0102:3\" --frames 120 --diff --writer --btnscript \"0:10,80:60,20:40\"`): $0102 37 -> 38 as the lead walks right, $0103 23 -> 24 as it walks down, writer C2:3AE1 -- the RTS after the store, the census's usual +1. That state's mover is (440,280), and 440>>3 = 0x37, 280>>3 = 0x23, which is what the port now writes.\n\nROUND TRIP, verified by hand across two processes and not re-run here (a check is one process): this drive's save packs `loc 1F0 tile(46,35) bits02`, and `--boot` with the same CT_SRAM plus the boot-natural-load-a-save drive reports `reboot: JML C0:0000 -> loc 1F0 tile(46,35) bits02 [from a save]` and settles at `mover(368,280)` -- 46*8, 35*8. || RE-PINNED 2026-10-07: fac=2 -> fac=1. The note above took `$0104 is the facing, written by the same arms -- C2/34F0` for the walk; C2/34F0 is another arm (C2/34CD, the arrival at the $029A/$029C position, `LDA #01 / STA $0104`), and walking writes no $0104: its thirteen C2 writers are transitions. MEASURED (the rule's cartridge, saves/ow_w0.state -- this very arrival, loc 001's exit E5 record $0116 = 01 at (37,23) -- right / up / down): +28 03 / 00 / 01, $0104 01 throughout. So the save carries the arrival byte 01, and the port's per-frame `$0104 = wd.pfac` that made it 2 is gone (it overwrote the arrival byte before the world lead's init read it: Crono left the Porre ticket office facing down, the user 2026-10-07; ow-lead-faces-the-exit-arrival-byte-porre-office).",
       "mutations": [
         {
-          "file": "src/field_worldloop.c",
-          "find": "  wr[MR_FIELD_LEAD_TILE_X] = (uint8_t)(fm->wd.mv.posX >> 3);",
+          "file": "src/host_world.c",
+          "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(w->mv.posX >> 3);",
           "replace": "  /* MUT: C2/3ACB's X leg is gone -- $0102 keeps whatever the door left */",
           "why": "the world mover stops publishing its X cell, so the save packs the ARRIVAL cell the door wrote on entry and the load puts you back where you walked in -- the reported defect"
         },
         {
-          "file": "src/field_worldloop.c",
-          "find": "  wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 3);",
-          "replace": "  wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 4);   /* MUT: 16-px cells instead of C2/3AD9's LSR x3 */",
+          "file": "src/host_world.c",
+          "find": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(w->mv.posY >> 3);",
+          "replace": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(w->mv.posY >> 4);   /* MUT: 16-px cells instead of C2/3AD9's LSR x3 */",
           "why": "C2/3ACB shifts by THREE (8-px cells), not four: a >>4 halves the Y cell and the load drops you at half the map's height"
         }
       ]
@@ -32940,9 +32940,9 @@
           "why": "C2/0E1D and C2/0D08 read the banner's script and frame from WRAM ($7E:8600 / $8604): no entries, no banner"
         },
         {
-          "file": "src/field_worldloop.c",
-          "find": "{ CtWorldLeadRingPush(fm->wd.wram); CtWorldLeadArrive(fm->wd.wram); }",
-          "replace": "{ CtWorldLeadRingPush(fm->wd.wram); }   /* MUT */",
+          "file": "src/host_world.c",
+          "find": "{ CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }",
+          "replace": "{ CtWorldLeadRingPush(ram); }   /* MUT */",
           "why": "C2/375F-376D: the step's arrival on an entrance cell asks the scanner to look ($0282 |= 3) -- without it $1B58 stays 0 and nothing is named"
         }
       ],
@@ -39271,8 +39271,8 @@
       "mutations": [
         {
           "file": "src/field_worldloop.c",
-          "find": "    if (fm->wd.wram && (owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1)) {",
-          "replace": "          if (fm->wd.wram) {                                               /* MUT: the lead's fm->pose fm->machine on any world */",
+          "find": "  CtWorldStreamNmi(&fm->wd.stm);\n",
+          "replace": "  CtWorldStreamNmi(&fm->wd.stm);\n  if (!CtWorldHasLead(fm->wd.wram)) owLeadSlotVisit(&g_owLead);   /* MUT: the lead's pose machine on any world */\n",
           "why": "with no $3404 block the lead's pose machine falls back to $0D70, the scene's script object, and puts the stand / idle pose on it"
         }
       ],
@@ -54046,9 +54046,9 @@
       ],
       "mutations": [
         {
-          "file": "src/field_worldloop.c",
-          "find": "      if (ph0 == 2 && fm->wd.mv.phase == 1) { CtWorldLeadRingPush(fm->wd.wram); CtWorldLeadArrive(fm->wd.wram); }",
-          "replace": "      if (ph0 == 2 && fm->wd.mv.phase == 1) { /* MUT: C2/3757's push gone */ CtWorldLeadArrive(fm->wd.wram); }",
+          "file": "src/host_world.c",
+          "find": "    if (ph0 == 2 && w->mv.phase == 1) { CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }",
+          "replace": "    if (ph0 == 2 && w->mv.phase == 1) { /* MUT: C2/3757's push gone */ CtWorldLeadArrive(ram); }",
           "why": "the trail ring never advances: Lucca targets the arrival point forever, 381 of 396 frames differ from +7"
         }
       ],
@@ -54574,10 +54574,10 @@
           "why": "the lead's init takes the host's wd.pfac (1): Crono faces down"
         },
         {
-          "file": "src/field_worldloop.c",
-          "find": "  wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 3);",
-          "replace": "        wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 3); wr[MR_FIELD_LEAD_FACING] = 1;   /* MUT: the host's facing, 1 until a lead block is there */",
-          "why": "the host's per-frame $0104 overwrites the arrival byte before the lead's init reads it"
+          "file": "src/world_map.c",
+          "find": "  obPutW(ram + WR_PARTY_X, m->posX); obPutW(ram + WR_PARTY_Y, m->posY);\n",
+          "replace": "  obPutW(ram + WR_PARTY_X, m->posX); obPutW(ram + WR_PARTY_Y, m->posY); ram[MR_FIELD_LEAD_FACING] = 1;   /* MUT: the host's facing at the load */\n",
+          "why": "the host's $0104 overwrites the arrival byte before the lead's init reads it"
         }
       ]
     },
@@ -63990,9 +63990,18 @@
           "why": "C2/356C `BNE ->35E0`: with `$027C` != 1 the handler only ticks -- the idle arm's `INC $02B1` counts through the world's opening"
         },
         {
-          "file": "src/field_worldloop.c",
-          "find": "} else if (fm->wd.wram && CtWorldHasLead(fm->wd.wram)) {",
-          "replace": "      } else if (0) {   /* MUT: the lead's visit before the pass */",
+          "edits": [
+            {
+              "file": "src/field_worldloop.c",
+              "find": "  CtWorldStreamNmi(&fm->wd.stm);\n",
+              "replace": "  CtWorldStreamNmi(&fm->wd.stm);\n  if (CtWorldHasLead(fm->wd.wram)) owLeadSlotVisit(&g_owLead);   /* MUT: the lead's visit before the pass */\n"
+            },
+            {
+              "file": "src/world_map.c",
+              "find": "        if (g_owLeadSlot) g_owLeadSlot(g_owLeadSlotCtx); ",
+              "replace": "        if (g_owLeadSlot) (void)0; "
+            }
+          ],
           "why": "the handler runs in its slot, after the script's block: before the pass it reads `$027C` a pass early and the opening's input frame comes a frame late"
         }
       ]
@@ -79285,6 +79294,49 @@
           "find": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4);",
           "replace": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 2);",
           "why": "a block's lower left word is its third"
+        }
+      ]
+    },
+    {
+      "name": "ow-party-place-on-a-world-with-no-lead-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/epoch_board_cmp.py",
+        "--return"
+      ],
+      "env": {},
+      "expect": [
+        "epoch-return: 1F6 at the cell (145,53) from the cartridge's f493: 999 frames, 0 differ in the place",
+        "epoch-return: 1F6 at the cell (145,53) from the cartridge's f1559: 962 frames, 0 differ in the place",
+        "epoch-return: 1F6 at the cell (145,51) from the cartridge's f3002: 28 frames, 0 differ in the place",
+        "epoch-return: 9 pictures, 8 with something on them, 0 px differ"
+      ],
+      "pin": [
+        "^epoch-return: "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/downloaded/ctjackie/states/ch24.state",
+        "saves/downloaded/ctjackie/srm/ch24.srm",
+        "tools/epoch_board_cmp.py"
+      ],
+      "note_pass": "a world entered with no lead in it keeps the party's place its load stored, as the cartridge's",
+      "notes": "C2/2703-271D, the world's load: $0283 = $0102 * 8 and $0285 = $0103 * 8, whether or not the world will have a lead; after it only the lead's handler, a vehicle's module and an event store the words. ch24 driven as in ow-epoch-flight-vs-oracle: 1F6 is entered three times, each time as a scene with no lead in it yet. Compared under the rule: $0100-$0104 and $0283-$0286 on every frame of the three visits, from the load's end to the visit's, and every pixel of the listed pictures. Before 2026-12-26 the port's own mover, run with no lead, put the start's place back on the first frame of the first of them ($0285 0198 for 01A8, $0103 33 for 35), 999 frames wrong. The picture was the cartridge's before too.",
+      "mutations": [
+        {
+          "file": "src/world_map.c",
+          "find": "  obPutW(ram + WR_PARTY_X, m->posX); obPutW(ram + WR_PARTY_Y, m->posY);\n",
+          "replace": "  /* MUT */\n",
+          "why": "C2/2703-271D: the load stores the party's place; without it the place is the last world's"
+        },
+        {
+          "file": "src/field_worldloop.c",
+          "find": "  CtWorldStreamNmi(&fm->wd.stm);\n",
+          "replace": "  CtWorldStreamNmi(&fm->wd.stm);\n  if (!CtWorldHasLead(fm->wd.wram)) owLeadSlotVisit(&g_owLead);   /* MUT: the lead's visit with no lead */\n",
+          "why": "the vehicle's flag of the world before is still up: the mover restarts at the old place and stores it, $0103 with it"
         }
       ]
     },
