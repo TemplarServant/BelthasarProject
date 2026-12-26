@@ -100,8 +100,8 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
   their legs were played twice. Such a check names the whole-route check in `"route_run"`. When one suite runs both, what
   its own command would print is taken out of the route's output and graded by the same whole lines, and its row says
   `graded on the route's output`. It runs its own command alone (`--only`, `--mutate`, `--pin`), and whenever the route's
-  run does not hold its legs: a time limit, an error, a leg with no verdict, a program or an input that changed since the
-  route started. Nothing is read from another night's run. tests/test_regress_route.py.
+  run does not hold its legs: a time limit, an error, a leg with no verdict, a program, the game's data (by their sums) or
+  another input (by size and date) that changed since the route started. Nothing is read from another night's run. tests/test_regress_route.py.
 - **The cache keys on what the oracle reads** (2026-10-24). A run's key held every environment variable but the
   operating system's own (a list that grew one volatile variable at a time: WT_SESSION, VSCODE_GIT_IPC_HANDLE ...), so a
   variable only the port reads (CT_AUDIO_LOCKSTEP, CT_SHOTS ...) split the same cartridge run into several entries, and

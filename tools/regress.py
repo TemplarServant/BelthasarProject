@@ -350,15 +350,22 @@ def route_run_fits(check, whole):
 
 
 def route_stamp(checks, root=None):
-    """What a route run is made of: the programs and the checks' inputs, by size and time."""
+    """What a route run is made of: the programs and the game's data by their sum (an old program with a new date, or a new
+    one of the same size, is told), the checks' other inputs by size and time."""
     root = root or ROOT
     build = os.environ.get("CT_BUILD_DIR") or os.path.join(root, "build")
     paths = {os.path.join(build, n + x) for n in ("Belthasar", "ct", "ct_oracle") for x in ("", ".exe")}
     paths |= {p for p in (os.environ.get("PT_FIELD"),) if p}
+    paths.add(os.path.join(root, "ct_assets.dat"))
+    summed = set(paths)
     paths |= {os.path.join(root, p) for c in checks for p in c.get("inputs") or []}
     stamp = []
     for p in sorted(paths):
         try:
+            if p in summed:
+                with open(p, "rb") as f:
+                    stamp.append((p, hashlib.sha256(f.read()).hexdigest()))
+                continue
             s = os.stat(p)
             stamp.append((p, s.st_size, s.st_mtime_ns))
         except OSError:

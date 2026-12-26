@@ -27,8 +27,11 @@ a = sys.argv[2:]
 open('runs', 'a').write(' '.join(a) + chr(10))
 todo = None if a[0] == 'all' else a[0].split(',')
 legs = [l.rstrip().split('|', 1) for l in open('legs')]
-if todo is None and os.path.exists('touch'):          # the port is built again while the route runs
-    open('build/Belthasar.exe', 'a').write('x')
+if todo is None and os.path.exists('swap'):           # a file changes while the route runs, its size and date the same
+    f, text = open('swap').read().split('|')
+    s = os.stat(f)
+    open(f, 'w').write(text)
+    os.utime(f, ns=(s.st_atime_ns, s.st_mtime_ns + 10**9 * ('later' in text)))
 n = 0
 for name, text in legs:
     if todo is None or name in todo:
@@ -126,9 +129,22 @@ class RouteOutput(unittest.TestCase):
         self.assertIn("TIMEOUT", result["all"][1])
         self.assert_alone(result, runs)
 
-    def test_a_port_built_again_during_the_route(self):
-        (self.root / "touch").write_text("")
-        self.assert_alone(*self.suite([self.PAIR, self.ALL]))
+    def test_a_file_that_changes_during_the_route(self):
+        """A program or the game's data is known by its sum, another input by its size and date."""
+        pair = dict(self.PAIR, inputs=["ct_assets.dat", "route.txt"])
+        for name, old, new in (("build/Belthasar.exe", "the port", "old port"), ("build/ct.exe", "the cart", "old cart"),
+                               ("ct_assets.dat", "the data", "old data"), ("route.txt", "earlier", "a later")):
+            with self.subTest(name):
+                for f, text in (("ct_assets.dat", "the data"), ("route.txt", "earlier"), (name, old)):
+                    (self.root / f).write_text(text)
+                (self.root / "swap").write_text(name + "|" + new)
+                self.assertEqual(len(old), len(new))
+                self.assert_alone(*self.suite([pair, self.ALL]))
+
+    def test_the_same_port_built_again_is_the_same(self):
+        (self.root / "swap").write_text("build/Belthasar.exe|the port, later")
+        (self.root / "build" / "Belthasar.exe").write_text("the port, later")
+        self.assertEqual(self.suite([self.PAIR, self.ALL])[1], ["all -j8"])
 
     def test_a_route_on_another_clock(self):
         pair = check("pair", "10_a,30_c", "--clock", route="all")
