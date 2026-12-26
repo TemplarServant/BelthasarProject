@@ -47,6 +47,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   with no command given: it confirms the command, as on the cartridge.
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
+- After a fight in Death Peak's blizzard, the snow goes on falling where the cartridge has it.
 
 ### Endings
 - After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
