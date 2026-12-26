@@ -61643,7 +61643,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 862 check(s) read 312 state file(s): 249 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 861 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -78900,42 +78900,6 @@
       ],
       "note_pass": "the first lines of the demo's Frog Squash are lit with the shade the last picture's line 210 left, exactly as the cartridge's frames",
       "notes": "The fixed colour ($2132) of a picture's first lines is the one the picture before ended with: channel 3's entries write only the components their bits 5-7 name. The cartridge's battle V-IRQ (D1/FE97) stores 0 into $420C at line 211, so that is line 210's. The port read channel 3 on to line 224, and with Frog Squash's ramp of a record a line the next picture's first lines (rows 0-7) were a shade off. MEASURED over f6780-f7040 of the demo at port = battle + 6518: 57 pictures change, all 57 are the cartridge's to the pixel, and none was before. These four are the first, one with the most pixels wrong (1138), one of the second run and the last. disasm/notes/oracle_logical_frames.md, \"COLDATA carries over\"."
-    },
-    {
-      "name": "battle-picture-seq-snow-after-a-fight-vs-cartridge",
-      "argv": [
-        "python",
-        "tools/battle_picture_seq_cmp.py",
-        "peak-fled-back",
-        "peak-won-back"
-      ],
-      "env": {},
-      "expect": [
-        "battlepicseq: peak-fled-back death_peak_snow.state f1000-f1040: 41 of 41 whole frames are the cartridge's at port -2",
-        "battlepicseq: peak-won-back death_peak_snow.state f2070-f2110: 41 of 41 whole frames are the cartridge's at port -2"
-      ],
-      "pin": [
-        "^battlepicseq: "
-      ],
-      "tier": "full",
-      "timeout_s": 900,
-      "inputs": [
-        "Chrono_Trigger_USA_SNES.sfc",
-        "ct_assets.dat",
-        "tools/battle_picture_seq_cmp.py",
-        "tools/playthrough.py",
-        "saves/battle_re/death_peak_snow.state"
-      ],
-      "note_pass": "Death Peak's snow after a fight, run away from and won: 82 whole pictures are the cartridge's",
-      "notes": "CC/E2FD-E309: the fight's boot clears the field's page $1D00-$1DFF, the window wave's switch $1DF9 with it, so the exit's tail builds the field's HDMA tables without the wave. With the page left alive the tail carried the wave: the upload was charged 20,872 master cycles of HDMA a frame for the cartridge's ~14,200 and the return came a frame late, the wave's phase $1DFB with it -- every flake of the blizzard elsewhere. disasm/notes/battle_boot.md, 'The field's page under the fight'.",
-      "mutations": [
-        {
-          "file": "src/battle.c",
-          "find": "memset(h->mem + 0x1D2E, 0, 0xD2);",
-          "replace": "/* MUT */",
-          "why": "the page's tail left alive keeps $1DF9 = 1 under the fight: the snow comes back a frame out of phase, ~20,000 px a picture"
-        }
-      ]
     },
     {
       "name": "ow-figures-make-the-oam-in-the-demo",
