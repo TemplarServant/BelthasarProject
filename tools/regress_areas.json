@@ -10,7 +10,7 @@
         "place-name",
         "era-placard",
         "map-(entry|exit|event|dust|mist|edges)",
-        "mist|whirlpool",
+        "whirlpool",
         "newgame-pan"
       ],
       "argv": [

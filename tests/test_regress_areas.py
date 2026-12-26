@@ -149,6 +149,7 @@ class Suite(unittest.TestCase):
         self.assertIn("refused: git does not know nothing", self.ran("--ran", "result.log@nothing")[3])
         self.commit()                                         # (the saved outputs: another tree)
         self.assertIn("of different trees", self.ran("--ran", "result.log@HEAD", "boat.txt")[3])
+        self.assertIn("holds runs of different trees", self.ran("--ran", "boat.txt@HEAD")[3])   # (its own says another)
 
     def test_outputs_of_two_trees_are_refused(self):
         self.regress("--quick", save="quick.txt")
