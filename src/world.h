@@ -13,13 +13,10 @@
 #include "frame.h"        // CtFrameWorldFig: what the OAM build says it drew
 
 // The camera is the WRAM's own words, as on the cartridge: $20 / $22 BG1 / BG2 H (0..1535), $26 / $28 their V (0..1023),
-// $24 / $2A BG3's H and V (free-running, 16 bits). CtWorldCam holds what the port keeps of the BG3 objects beside them.
+// $24 / $2A BG3's H and V (free-running, 16 bits). CtWorldCam holds what the port keeps of BG3's per-line wave; the
+// drift's counter (+22), fractions (+12 / +16) and velocity (+1A..+20) stand in its object's block.
 static inline uint16_t CtWorldScrollAt(const uint8_t* ram, int cell) { return (uint16_t)(ram[cell] | (ram[cell + 1] << 8)); }
 typedef struct CtWorldCam {
-  uint8_t bg3ctr;        // the animator object's frame counter ($0D12)
-  // The 16.16 drift objects (C2/7702 world 2, C2/77F2 world 4): the block's +2 (visited) and the two fractions
-  // C2/0F38 keeps in +12 / +16 -- held here, as bg3ctr is, so the model never writes the RAM it is handed.
-  uint8_t bg3drInit; uint16_t bg3fx, bg3fy;
   // The per-line BG3 H scroll objects (C2/7759 world 2, C2/7652 world 1): HDMA channel 1 to $2111 from a table they
   // rebuild every frame. waveInit = the block's +2; wavePhase = the phase ($7E:01E2 for C2/7759, the block's +22 for
   // C2/7652). bg3hLineOn = the channel armed ($4A bit 1); bg3hLine[L] = scanline L's BG3HOFS.
@@ -36,7 +33,7 @@ typedef struct CtWorldCam {
 typedef struct CtWorldShow { uint16_t bg1h, bg2h, bg1v, bg2v, bg3h, bg3v; uint8_t bg3hLineOn; uint16_t waveTop; } CtWorldShow;
 CtWorldShow CtWorldShowOf(const uint8_t* ram, const CtWorldCam* c);
 
-// Seed the camera state from live WRAM (the scroll shadows + the animator counter).
+// Seed the camera state from live WRAM (BG3's wave).
 void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram);
 
 // Advance one frame: dx/dy = the player's movement this frame in pixels (signed).

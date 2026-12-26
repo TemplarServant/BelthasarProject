@@ -9,6 +9,7 @@ step and the entrance under the lead -- the words the port keeps twice (WRAM and
 
     python tools/ow_cells_cmp.py dactyl     the ride on the Dactyls (epoch_board_cmp.py --dactyl), then a walk
     python tools/ow_cells_cmp.py event-600ad / event-heckran   an event's cell (ow_event_cmp.py), then a walk from where it left the party
+    python tools/ow_cells_cmp.py drift-2300 / drift-zeal   a battery save on 1F2 / 1F4 booted, and a walk: the 16.16 drifts' own block
 
 `walk` starts from saves/field_re/catedral_user (the .state on the cartridge, the .lakewram in the port), world 1, and is
 aligned on the lead's first pixel. `step-out` is the drive of epoch_board_cmp.py --edges with a landing and a walk after it, world
@@ -180,6 +181,30 @@ def dactyl():
     return report('dactyl', graded, C, P, aboard(C), aboard(P), range(-28, 720))
 
 
+def drift(tag, srm, loc, lead, block):
+    """The BG3 drift's object (C2/7702 on 1F2, C2/77F2 on 1F4), from its first visit on, and the lead's walk over it."""
+    graded = cells(lead) + [('drift.class', block, 2), ('drift.visited', block + 0x02, 1), ('drift.place', block + 0x12, 8),
+                            ('drift.velocity', block + 0x1A, 8), ('drift.counter', block + 0x22, 2)]
+    mon = graded + [('loc', 0x0100, 2)]
+    path = os.path.join(epoch.JK, 'srm', srm + '.srm')
+    os.makedirs(epoch.OUT, exist_ok=True)
+    boot = os.path.join(epoch.OUT, tag + '_boot.state')
+    env = dict(os.environ, CT_ORACLE_LOGICAL='1', CT_ORACLE_VIRTUAL_BEAM='1', CT_ORACLE_SRAM=path)
+    subprocess.run([os.path.join(ROOT, 'build', 'ct.exe'), '--fb', os.path.join(epoch.OUT, tag + '_boot.raw'), '--frames', '133'],
+                   cwd=ROOT, env=dict(env, PEEK_SAVE=boot), capture_output=True)
+    n = sum(k for _, k in WALK)
+    o = lambda wait, w: oracle(boot, (event.DRIVE_O % wait).split(',') + w, mon, 424 + wait + (n if w else 0) + 1)
+    p = lambda wait, w: port(['--boot', '--walkscript', ','.join([event.DRIVE_P % wait] + w), '--selftest',
+                              os.path.join(epoch.OUT, 'cells.raw'), '--frames', str(325 + wait + (n if w else 0))], {'CT_SRAM': path}, mon)
+    first = lambda D: next((f for f in sorted(D) if D[f].get('0100') == loc and D[f].get('%04X' % (block + 2)) == '01'), None)
+    co, po = first(o(200, [])), first(p(200, []))
+    if co is None or po is None:
+        return report(tag, graded, {}, {}, co, po, ())
+    after = 200
+    C, P = o(co + after - 424, held(WALK, 0)), p(po + after - 325 + 1, held(WALK, 1))
+    return report(tag, graded, C, P, first(C), first(P), range(0, after + n))
+
+
 def event_walk(tag, name, lead):
     graded = cells(lead)
     sc = event.SCEN[name]
@@ -226,5 +251,7 @@ def trip_2300():
 
 if __name__ == '__main__':
     sys.exit({'step-out': step_out, 'pan': pan, 'trip-2300': trip_2300, 'dactyl': dactyl,
+              'drift-2300': lambda: drift('drift-2300', 'ch07', 'F201', 0x0DF0, 0x0CB0),
+              'drift-zeal': lambda: drift('drift-zeal', 'ch18', 'F401', 0x0E30, 0x0DB0),
               'event-600ad': lambda: event_walk('event-600ad', 'w1', 0x0DF0),
               'event-heckran': lambda: event_walk('event-heckran', 'heckran', 0x0E30)}.get((sys.argv[1:] or ['walk'])[0], walk)())

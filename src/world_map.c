@@ -800,7 +800,7 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
       // The deltas the visit consumes are the WRAM words `$1BF1` / `$1BF3`, whoever stored them, and the visit zeroes them
       // there (C2/75E5-75F8, 7617-7646, 7737-7754); a visit `$0294 & 10` skips leaves them standing for the next one.
       // disasm/notes/ow_bg3_animator.md (leg 131).
-      if (c) owBg3Drift(c, ram, cls, B + 0x22);
+      if (c) owBg3Drift(c, ram, cls, B);
       int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
       continue;
     }

@@ -205,8 +205,13 @@ rebuild takes the camera from the cursors, `$E3,X` x8 into `$20,X` and `$E7,X` x
 latched of the words (C2/01DA-0211). Two starts put the words back after their rebuild, because the pan is between two cells
 there: the new game's captured pan and a capture of a world.
 
-Still kept twice: the cursors in `CtWorldStream`, the lead's place, phase, velocity and probe,
-and the drift's fractions. The staging ring `$7E:F000` and the tilemap (the picture reads only the C side) may follow one
+The fourth group is the lead and the BG3 drift, each in its object's block. The lead (class $3404): +02 the phase, +14 / +18 the
+place, +1A..+20 the velocity, +22..+25 the properties C2/39D5 read for the step, +2A / +2C the step's target. The init
+C2/34F8 leaves +2A / +2C alone, so after a ride they still hold what the vehicle wrote. The drift (C2/7702, 77F2): +02 visited, +12..+18
+the place with its fractions, +1A..+20 the velocity armed on the first visit; a spawned block's fractions start as its parent's
+(C2/048A). The other two drifts (C2/75C3, 75FD) count in +22.
+
+Still kept twice: the phase of the per-line wave (C2/7759, 7652). The staging ring `$7E:F000` and the tilemap (the picture reads only the C side) may follow one
 day; no date.
 
 ## The party's place on a world with no lead (2026-12-26)

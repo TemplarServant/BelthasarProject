@@ -119,10 +119,10 @@ static const OwOwnCell OW_OWN_LEAD[] = {      // world 0's lead block is $0D70
   { 0x0D84, 2, "posX" }, { 0x0D88, 2, "posY" }, { 0x0D8C, 2, "velX" }, { 0x0D90, 2, "velY" },
   { 0x0D9A, 2, "probeX" }, { 0x0D9C, 2, "probeY" }, { 0x0D72, 1, "phase" } };
 // Kept and not compared by itself (a wrong one shows in the cells above or in the tilemaps): the cursors $E3-$EA, the
-// camera step $1BF1 / $1BF3 and the lead's position and velocity fractions.
+// camera step $1BF1 / $1BF3, the lead's position and velocity fractions and world 0's BG3 drift counter.
 static const OwOwnCell OW_OWN_KEPT[] = {
   { WR_VIEW_COL, 8, "cursors" }, { WR_CAM_STEP_X, 4, "camera step" }, { 0x0D82, 2, "" }, { 0x0D86, 2, "" },
-  { 0x0D8A, 2, "" }, { 0x0D8E, 2, "" } };
+  { 0x0D8A, 2, "" }, { 0x0D8E, 2, "" }, { WR_BG3_ANIM_COUNT, 2, "BG3 drift's counter" } };
 enum { OW_OWN_NCAM = sizeof(OW_OWN_CAM) / sizeof(OW_OWN_CAM[0]), OW_OWN_NLEAD = sizeof(OW_OWN_LEAD) / sizeof(OW_OWN_LEAD[0]),
        OW_OWN_NKEPT = sizeof(OW_OWN_KEPT) / sizeof(OW_OWN_KEPT[0]) };
 

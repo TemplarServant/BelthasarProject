@@ -18920,8 +18920,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "    if ((c->bg3ctr & 3) == 0) { h--; v++; }   // C2/7611-7615",
-          "replace": "    if ((c->bg3ctr & 3) == 0) { h--; if ((c->bg3ctr & 7) == 0) v++; }   /* MUT: world 0's law */",
+          "find": "    if ((k & 3) == 0) { h--; v++; }   // C2/7611-7615",
+          "replace": "    if ((k & 3) == 0) { h--; if ((k & 7) == 0) v++; }   /* MUT: world 0's law */",
           "why": "C2/7611-7615 steps both axes every fourth frame in world 1; world 0's $75C3 is the one that halves V"
         }
       ]
@@ -48674,13 +48674,13 @@
           "edits": [
             {
               "file": "src/world_map.c",
-              "find": "      if (c) owBg3Drift(c, ram, cls, B + 0x22);",
+              "find": "      if (c) owBg3Drift(c, ram, cls, B);",
               "replace": "      /* MUT: the drift is not run at its slot */"
             },
             {
               "file": "src/host_world.c",
               "find": "  CtWorldStreamApply(&w->stm, ram, wdx, wdy);       // C2/36F7, the camera apply of the step\n",
-              "replace": "  CtWorldStreamApply(&w->stm, ram, wdx, wdy);       // C2/36F7, the camera apply of the step\n  { extern int owBg3Drift(CtWorldCam*, uint8_t*, uint16_t, uint8_t*); extern int owBg3AnimatorBlock(const uint8_t* ram); int ab = owBg3AnimatorBlock(ram); if (ab) owBg3Drift(&w->cam, ram, (uint16_t)(ram[ab] | (ram[ab + 1] << 8)), ram + ab + 0x22); }   /* MUT: ticked before the pass */\n"
+              "replace": "  CtWorldStreamApply(&w->stm, ram, wdx, wdy);       // C2/36F7, the camera apply of the step\n  { extern int owBg3Drift(CtWorldCam*, uint8_t*, uint16_t, uint8_t*); extern int owBg3AnimatorBlock(const uint8_t* ram); int ab = owBg3AnimatorBlock(ram); if (ab) owBg3Drift(&w->cam, ram, (uint16_t)(ram[ab] | (ram[ab + 1] << 8)), ram + ab); }   /* MUT: ticked before the pass */\n"
             },
             {
               "file": "src/world.c",
@@ -54088,7 +54088,7 @@
         },
         {
           "file": "src/world_map.c",
-          "find": "      if (c) owBg3Drift(c, ram, cls, B + 0x22);",
+          "find": "      if (c) owBg3Drift(c, ram, cls, B);",
           "replace": "      if (c) { uint8_t sv[4] = { ram[0x24], ram[0x25], ram[0x2A], ram[0x2B] }; owBg3Drift(c, ram, cls, B + 0x22); ram[0x24] = sv[0]; ram[0x25] = sv[1]; ram[0x2A] = sv[2]; ram[0x2B] = sv[3]; }   /* MUT */",
           "why": "$24 / $2A stay behind the BG3 drift C2/75FD"
         },
@@ -54310,6 +54310,90 @@
       ]
     },
     {
+      "name": "ow-bg3-drift-block-in-2300ad-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/ow_cells_cmp.py",
+        "drift-2300"
+      ],
+      "env": {},
+      "expect": [
+        "ow-cells drift-2300: aligned c488 p389; 490 frames; 0 differ in: lead.class lead.phase lead.place lead.velocity lead.props lead.walkpose lead.facing lead.probe place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance drift.class drift.visited drift.place drift.velocity drift.counter"
+      ],
+      "pin": [
+        "^ow-cells "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/ow_cells_cmp.py",
+        "tools/epoch_board_cmp.py",
+        "tools/ow_event_cmp.py",
+        "tools/ow_follower_cmp.py",
+        "saves/downloaded/ctjackie/srm/ch07.srm"
+      ],
+      "note_pass": "the ash's drift object on 1F2 keeps its fractions and velocity in its block as the cartridge's does",
+      "notes": "The object's visited byte +02, its place with the fractions +12..+19, its velocity +1A..+21 and its counter +22, with the lead's block and the world's words, frame by frame under the rule from the object's first visit: a public battery save booted, then a walk. C2/7702.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "    obPutW(B + OWOBJ_XFRAC, (uint16_t)x); obPutW",
+          "replace": "    /* MUT */ obPutW",
+          "why": "C2/0F38: the drift's fraction +12 carries from frame to frame"
+        },
+        {
+          "file": "src/world.c",
+          "find": "      B[2] = 1;\n      obPutW(B + OWOBJ_VELXF, vel[0]);",
+          "replace": "      /* MUT */\n      obPutW(B + OWOBJ_VELXF, vel[0]);",
+          "why": "C2/7712 / 7802 INC $0002,X: the object has been visited"
+        }
+      ]
+    },
+    {
+      "name": "ow-bg3-drift-block-in-zeal-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/ow_cells_cmp.py",
+        "drift-zeal"
+      ],
+      "env": {},
+      "expect": [
+        "ow-cells drift-zeal: aligned c471 p372; 490 frames; 0 differ in: lead.class lead.phase lead.place lead.velocity lead.props lead.walkpose lead.facing lead.probe place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance drift.class drift.visited drift.place drift.velocity drift.counter"
+      ],
+      "pin": [
+        "^ow-cells "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/ow_cells_cmp.py",
+        "tools/epoch_board_cmp.py",
+        "tools/ow_event_cmp.py",
+        "tools/ow_follower_cmp.py",
+        "saves/downloaded/ctjackie/srm/ch18.srm"
+      ],
+      "note_pass": "the clouds' drift object on 1F4 keeps its fractions and velocity in its block as the cartridge's does",
+      "notes": "The object's visited byte +02, its place with the fractions +12..+19, its velocity +1A..+21 and its counter +22, with the lead's block and the world's words, frame by frame under the rule from the object's first visit: a public battery save booted, then a walk. C2/77F2.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "    obPutW(B + OWOBJ_XFRAC, (uint16_t)x); obPutW",
+          "replace": "    /* MUT */ obPutW",
+          "why": "C2/0F38: the drift's fraction +12 carries from frame to frame"
+        },
+        {
+          "file": "src/world.c",
+          "find": "      B[2] = 1;\n      obPutW(B + OWOBJ_VELXF, vel[0]);",
+          "replace": "      /* MUT */\n      obPutW(B + OWOBJ_VELXF, vel[0]);",
+          "why": "C2/7712 / 7802 INC $0002,X: the object has been visited"
+        }
+      ]
+    },
+    {
       "name": "ow-script-pan-moves-bg3-vs-rule-cartridge",
       "argv": [
         "python",
@@ -54390,7 +54474,7 @@
         },
         {
           "file": "src/world_map.c",
-          "find": "      if (c) owBg3Drift(c, ram, cls, B + 0x22);",
+          "find": "      if (c) owBg3Drift(c, ram, cls, B);",
           "replace": "      if (c) { uint8_t sv[4] = { ram[0x24], ram[0x25], ram[0x2A], ram[0x2B] }; owBg3Drift(c, ram, cls, B + 0x22); ram[0x24] = sv[0]; ram[0x25] = sv[1]; ram[0x2A] = sv[2]; ram[0x2B] = sv[3]; }   /* MUT */",
           "why": "C2/7737-774F: the drift's sum goes back into $24 / $2A"
         },
