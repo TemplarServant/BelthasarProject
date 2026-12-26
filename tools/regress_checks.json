@@ -24442,7 +24442,7 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "    if (fm->menuStashOw == 0) memcpy(fm->s7 + 0x0920, fm->menuStash, 0x14E0);          // C0/01A5 -> C0/0905",
+          "find": "    if (fm->menuStashOw == 0) memcpy(fm->s7 + MR_FIELD_BLOCK, fm->menuStash, 0x14E0);          // C0/01A5 -> C0/0905",
           "replace": "          if (0) memcpy(fm->s7 + 0x0920, fm->menuStash, 0x14E0);          // MUT: no C0/0905 restore",
           "why": "$0D38 stays 0900 (and $0D00 at 21) after the RTL where the cartridge has the field's 6800 / 00"
         },
@@ -24454,7 +24454,7 @@
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "  if (fm->menuShellF == 1) { memset(fm->s7 + 0x0C00, 0, 0x1200); fm->menuSbTask = 0;   // (C2/82B6's FF kill: no task survives)",
+          "find": "  if (fm->menuShellF == 1) { memset(fm->s7 + MR_MENU_BLOCK, 0, 0x1200); fm->menuSbTask = 0;   // (C2/82B6's FF kill: no task survives)",
           "replace": "        if (fm->menuShellF == 1) { fm->menuSbTask = 0;   // MUT: no C2/940D fill",
           "why": "$0D38 keeps the field's 6800 through the init chain where the cartridge has 0000"
         }
@@ -45408,7 +45408,7 @@
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "    int prompt = !(fm->s7[MR_NAMING_DONE] | fm->s7[0x29A0]);\n    if (prompt) fm->s7[MR_SCROLLBAR_HIDE]--;",
+          "find": "    int prompt = !(fm->s7[MR_NAMING_DONE] | fm->s7[MR_NAMING_DONE + 1]);\n    if (prompt) fm->s7[MR_SCROLLBAR_HIDE]--;",
           "replace": "    int prompt = 1;   /* MUT */\n    if (prompt) fm->s7[MR_SCROLLBAR_HIDE]--;",
           "why": "the prompt on every naming (C2/E528's $299F test gone)"
         }
@@ -66476,7 +66476,7 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "      memset(fm->s7 + 0x1D00, 0, 0x100);",
+          "find": "      memset(fm->s7 + MR_FIELD_WINDOW_PAGE, 0, 0x100);",
           "replace": "            /* MUT */",
           "why": "the stash's $1D page stays: the void's wave keeps its old phase"
         },

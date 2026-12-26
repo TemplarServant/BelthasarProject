@@ -26,6 +26,7 @@
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 #include "field_ram.h"
 #include "battle_ram.h"
 
@@ -264,7 +265,7 @@ void CtMenuRosterLists(uint8_t* mem) {
   }
   // FF/F813: the list is the active party -- or the whole roster once $7F:0000 >= 0x49 with $7F:00BA bit0 clear
   int n = mem[MR_ACTIVE_MEMBER_COUNT];
-  if (mem[0x10000] >= 0x49 && !(mem[0x100BA] & 1)) n = mem[MR_ROSTER_MEMBER_COUNT];
+  if (mem[B7_IMAGE(B7_STORY)] >= 0x49 && !(mem[B7_IMAGE(B7_STOLEN_FLAGS)] & 1)) n = mem[MR_ROSTER_MEMBER_COUNT];
   mem[MR_MEMBER_LIST_COUNT] = (uint8_t)n; mem[MR_MEMBER_LIST_COUNT + 1] = 0;             // FF/F82A STX $85 / STZ $86
 }
 

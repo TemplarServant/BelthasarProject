@@ -31,6 +31,8 @@
 #include "ct_vm.h"   // CtNameText
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_ram.h"
+#include "bank7f_ram.h"
+#include "world_ram.h"
 #include "battle_ram.h"
 
 // Byte at a ROM file offset, served from the baked menu_romdata.h tables (item/tech names, tech range/MP/maxcnt,
@@ -840,7 +842,7 @@ void CtMenuFormRoster(const uint8_t* mem, const uint8_t* glb, int* activeFree, i
       uint8_t a = mem[BR_PARTY_CHAR_ID + i];
       if (a & 0x80) continue;                          // C2/CD4F BMI: empty slot, no panel entry
       free_++;                                         // C2/CD51 INC $0F0B
-      uint8_t lock = glb ? glb[0x01DF] : 0;            // C2/CD55 LDA $7F01DF (the $7F0000 flag page)
+      uint8_t lock = glb ? glb[B7_PARTY_LOCKED] : 0;            // C2/CD55 LDA $7F01DF (the $7F0000 flag page)
       if (lock & MFORM_LOCKMASK(a)) free_--;           // C2/CD59-CD5F: locked -> DEC $0F0B
     }
     if (mem[MR_FORM_RESERVE_OFF] == 0)                              // C2/CD72 LDA $0D36 / BNE: skip the reserve scan
@@ -865,7 +867,7 @@ void CtMenuFormPanels(const uint8_t* mem, const uint8_t* glb, uint8_t* panel9) {
   for (int i = 0; i < 3; i++) {
     uint8_t a = mem[BR_PARTY_CHAR_ID + i];
     if (a & 0x80) continue;                            // C2/CD4F BMI: empty, Y not advanced
-    uint8_t lock = glb ? glb[0x01DF] : 0;
+    uint8_t lock = glb ? glb[B7_PARTY_LOCKED] : 0;
     panel9[y++] = (uint8_t)((lock & MFORM_LOCKMASK(a)) ? (0x40 | i) : i); // C2/CD64: value = slot, position = Y
   }
 }
@@ -883,9 +885,9 @@ int CtMenuFormCanOpen(const uint8_t* mem, const uint8_t* glb) {
 int CtMenuSaveCanOpen(const uint8_t* mem, const uint8_t* glb) {
   if (!mem) return 0;
   int loc = mem[MR_FIELD_LOCATION] | (mem[MR_FIELD_LOCATION + 1] << 8);            // C2/98A1 LDA $0100 (the location word)
-  int savePt = glb ? (glb[0x01CF] & 0x80) : 0;           // C2/98AC $7F01CE bit15 = byte $01CF bit7
+  int savePt = glb ? (glb[B7_MENU_RULES] & 0x80) : 0;           // C2/98AC $7F01CE bit15 = byte $01CF bit7
   int d34 = (loc >= 0x01F0) ? 0x00 : (savePt ? 0x00 : 0xFF);
-  int v = d34 | mem[0x0294] | mem[0x0299] | mem[0x029E]; // C2/CEDC LDA $0D34 / ORA / ORA / ORA
+  int v = d34 | mem[WR_EPOCH_FLAGS] | mem[0x0299] | mem[WR_DACTYL_FLAGS]; // C2/CEDC LDA $0D34 / ORA / ORA / ORA
   return (v & 0x40) == 0;                                // C2/CEE8 AND #$40 / BEQ -> open
 }
 
@@ -897,7 +899,7 @@ static int g_mItemShelterGate = 0;                       // 1 = $0D34 == 0 at th
 void CtMenuItemOpenGate(const uint8_t* mem, const uint8_t* glb) {
   if (!mem) { g_mItemShelterGate = 0; return; }
   int loc = mem[MR_FIELD_LOCATION] | (mem[MR_FIELD_LOCATION + 1] << 8);            // C2/98A1-98B2, as CtMenuSaveCanOpen
-  int savePt = glb ? (glb[0x01CF] & 0x80) : 0;
+  int savePt = glb ? (glb[B7_MENU_RULES] & 0x80) : 0;
   g_mItemShelterGate = (loc >= 0x01F0 || savePt) ? 1 : 0;
 }
 int CtMenuItemUsable(int id) {
@@ -1228,15 +1230,15 @@ void CtMenuOpenFlags(uint8_t* mem, const uint8_t* glb) {
   // C2/987B-9892: `STZ $0D7C / STZ $0D7E`, then with $7F00BA bit 0 `DEC $0D7C` and, bit 1 clear, `DEC $0D7E` -- FFFF: the
   // items confiscated (the Blackbird), which hides the bag in the Equip and Item screens (C2/90FC, field.c).
   mem[MR_EXCHANGE_REFUSED] = mem[MR_EXCHANGE_REFUSED + 1] = 0; mem[MR_BAG_CONFISCATED] = mem[MR_BAG_CONFISCATED + 1] = 0;
-  if (glb && (glb[0x00BA] & 0x01)) {
+  if (glb && (glb[B7_STOLEN_FLAGS] & 0x01)) {
     mem[MR_EXCHANGE_REFUSED] = mem[MR_EXCHANGE_REFUSED + 1] = 0xFF;
-    if (!(glb[0x00BA] & 0x02)) mem[MR_BAG_CONFISCATED] = mem[MR_BAG_CONFISCATED + 1] = 0xFF;
+    if (!(glb[B7_STOLEN_FLAGS] & 0x02)) mem[MR_BAG_CONFISCATED] = mem[MR_BAG_CONFISCATED + 1] = 0xFF;
   }
   mem[MR_OPENED_ON_FIELD_MAP] = mem[MR_OPENED_ON_FIELD_MAP + 1] = 0; mem[MR_SAVE_REFUSED] = mem[MR_SAVE_REFUSED + 1] = 0;      // 29895 / 29898
   mem[MR_FORM_RESERVE_OFF] = mem[MR_FORM_RESERVE_OFF + 1] = 0xFF;                                 // 2989B-2989E
   if (((mem[MR_FIELD_LOCATION] | (mem[MR_FIELD_LOCATION + 1] << 8)) & 0xFFFF) < 0x01F0) {    // 298A1-298A7
     mem[MR_OPENED_ON_FIELD_MAP] = mem[MR_OPENED_ON_FIELD_MAP + 1] = 0xFF;                               // 298A9 DEC $0D32
-    if (!(glb && (glb[0x01CF] & 0x80))) mem[MR_SAVE_REFUSED] = mem[MR_SAVE_REFUSED + 1] = 0xFF;   // 298AC-298B2
+    if (!(glb && (glb[B7_MENU_RULES] & 0x80))) mem[MR_SAVE_REFUSED] = mem[MR_SAVE_REFUSED + 1] = 0xFF;   // 298AC-298B2
   }
 }
 void CtMenuOpenSheets(uint8_t* mem) {
@@ -1258,7 +1260,7 @@ int CtMenuEquipApply(uint8_t* mem, uint8_t* glb, int charId, int gearSlot, int n
   CtMenuInvAdd(mem, old, 1);           // C2/9CCE: the "full" return is ignored, as in the ROM
   sh[off] = (uint8_t)newId;
   CtMenuInvRemove(mem, newId, 1);      // C2/9CD9
-  if (gearSlot == 0 && glb && (charId & 7) < 6) glb[0x00B4 + (charId & 7)] = 0;   // C2/9CFC: a weapon change
+  if (gearSlot == 0 && glb && (charId & 7) < 6) glb[B7_EQUIP_STOLEN + (charId & 7)] = 0;   // C2/9CFC: a weapon change
   CtMenuEquipWriteBack(mem, charId);   // the tail: recompute + rewrite +0x03/+0x36..+0x40 + the HP scale
   return 1;
 }

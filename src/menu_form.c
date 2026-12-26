@@ -6,6 +6,7 @@
 #include "vwf.h"           // CtVwfBegin / CtVwfRun: C2/57DF / C2/5823, the exchange prompt's proportional text
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 #include "battle_ram.h"
 
 
@@ -37,7 +38,7 @@ void CtMenuExchRoster(uint8_t* mem, const uint8_t* glb) {
     if (a & 0x80) continue;                                        // 2CD4F BMI
     mem[MR_FORM_FREE_ACTIVE_COUNT]++;                                                 // 2CD51
     uint8_t v = (uint8_t)x;
-    if (glb && (glb[0x01DF] & MFORM_LOCKMASK(a))) { mem[MR_FORM_FREE_ACTIVE_COUNT]--; v |= 0x40; }   // 2CD55-2CD62
+    if (glb && (glb[B7_PARTY_LOCKED] & MFORM_LOCKMASK(a))) { mem[MR_FORM_FREE_ACTIVE_COUNT]--; v |= 0x40; }   // 2CD55-2CD62
     mem[MR_FORM_PANEL + y++] = v;                                         // 2CD64-2CD69
   }
   if (mem[MR_FORM_RESERVE_OFF]) return;                                         // 2CD72 LDA $0D36 / BNE ->2CD99
