@@ -60126,14 +60126,14 @@
         "ct_assets.dat"
       ],
       "expect": [
-        "keepmusic-both: 22 songs asked for, 18 effects; the game identical, its own machine identical in 3579895 samples, the sound to the speakers another, no step lost, the music gone in 0 of 106 seconds"
+        "keepmusic-both: 22 songs asked for, 18 effects; the game identical, its own machine identical in 3559829 samples, the sound to the speakers another, no step lost, the music gone in 0 of 105 seconds"
       ],
       "pin": [
         "^keepmusic-both: "
       ],
       "timeout_s": 180,
       "note_pass": "with both sound mods on in the settings file the attract's scenes, song changes and fights are what they are without the kept music",
-      "notes": "tools/keep_music_cmp.py both: Belthasar three times, as a run with a window reads the file. disasm/notes/audio_spc_driver.md, 'The mod'. 2026-12-25.",
+      "notes": "tools/keep_music_cmp.py both: Belthasar three times, as a run with a window reads the file. disasm/notes/audio_spc_driver.md, 'The mod'. 2026-12-25. RE-PINNED 2026-12-26 (3579895 samples / 106 s before): the demo's three uploads of command $70 no longer make sound that was dropped, 20066 samples (SndMachineHold). Mod only.",
       "mutations": [
         {
           "file": "src/sound/keep_music.c",
