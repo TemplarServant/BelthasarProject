@@ -33,7 +33,7 @@
 // The step ticket $1A01,X: stored by the arms (4FD2 / 5113 / 52AD, C0/305D's 3092 / 30A2), the stops (`STZ $1A01,X`)
 // and C0/A810's integrators (AA18 / AB0D, AACE, the clamp's zero). field_moveto_reaim_and_snap.md.
 void vmTicketSet(Mem* m, int obj, int ticket) {
-  w8(m, 0x7E1A01 + (uint32_t)obj * 2, ticket);
+  setRam8(m, FV_OBJ_STEP_TICKET + (uint32_t)obj * 2, ticket);
 }
 // Entries to C0/5B95 (collision.c CtCollisionActorMovable, the object-solid test the move ops call), how many its head
 // (5B99 / 5BA0) turned away and how many it deflected; `field-solid-liveness` pins them.
@@ -47,7 +47,7 @@ int CtSceneSolidLive(int* gated, int* deflected) {
 // face-object ops), so the C field and the byte are written together here.
 void vmSetFacing(Mem* m, CtVmActor* a, int obj, int fac) {
   a->facing = fac & 3;
-  w8(m, 0x7E1600u + (uint32_t)obj * 2, (uint8_t)(fac & 3));
+  setRam8(m, FV_OBJ_FACING + (uint32_t)obj * 2, (uint8_t)(fac & 3));
 }
 // Ops 0xA8 / 0xA9 (C0/55A0 / C0/5605, face toward an object / a party slot's object) run move.c's CtVmFaceToFamily, the
 // graded body (F11): the 55A9 decline on the target's $1100 bit 7, the tile (or same-tile sub-position) staging in
@@ -98,23 +98,28 @@ int moveOp(CtScene* sc, CtSS* s, int obj, int addr, uint8_t op) {
     sc->hasTask[obj] = m->s[FV_OBJ_STEP_TICKET + X] != 0;            // a leg in flight shows the walk
     sc->vecMove[obj] = (op == 0x9C || op == 0x9D) && sc->hasTask[obj];   // ...these two keep the idle pose
     if (sc->hasTask[obj]) {   // --vmdiff's write mask: the bytes a step stores, claimed whole (a plain store claims the bits it changed)
-      static const uint32_t STEP[9] = { 0x7E1900u, 0x7E1980u, 0x7E1A01u, 0x7E0C00u, 0x7E0C01u,   // C0/ACFD and the ticket
-                                        0x7E1600u, 0x7E1601u, 0x7E1680u, 0x7E1681u };   // the facing and C0/5614: not 9C-A1
+      static const uint32_t STEP[9] = { WRAM_AT(FV_OBJ_VEL_X), WRAM_AT(FV_OBJ_VEL_Y), WRAM_AT(FV_OBJ_STEP_TICKET), WRAM_AT(FV_OBJ_PRIO), WRAM_AT(FV_OBJ_PRIO + 1),   // C0/ACFD and the ticket
+                                        WRAM_AT(FV_OBJ_FACING), WRAM_AT(FV_OBJ_ANIM_TIMER), WRAM_AT(FV_OBJ_ANIM_MODE), WRAM_AT(FV_OBJ_ANIM_PHASE) };   // the facing and C0/5614: not 9C-A1
       int n = (op >= 0x9C && op <= 0xA1) ? 5 : 9;
       for (int k = 0; k < n; k++) w8(m, STEP[k] + X, r8(m, STEP[k] + X));
-      if (m->s[FR_RANDOM_CURSOR] != roll) w8(m, 0x7E0000u + FR_RANDOM_CURSOR, m->s[FR_RANDOM_CURSOR]);   // C0/AE29's draw
+      if (m->s[FR_RANDOM_CURSOR] != roll) w8(m, WRAM_AT(FR_RANDOM_CURSOR), m->s[FR_RANDOM_CURSOR]);   // C0/AE29's draw
     }
     CtVmMoveTrace(sc, obj, op, addr, "issued");
   }
   return !h.carry;
 }
 
+enum {   // two words of the direct page's scratch $01C0-$01EF, as the call ops use them; names of these routines alone
+  TMP_CALL_SAVE_OFFSET  = 0x01E1,   // level * 128 + target, the place in FV_CALL_SAVE (C0/5FFF, 6050, 60C8, 6164)
+  TMP_CALL_FUNCS_OFFSET = 0x01E3,   // target * 16, the target's row in the script's function table (C0/6015, 6062, 60DE, 617A)
+};
+
 // The call ops' direct-page scratch (D = $0100): every body that installs or queues a call leaves the target's $7F0580
 // slot in $E1 and the function's pointer index in $E3 (op 02/05 C0/5FEB-6015 and 603E-6062, op 03/06 C0/60B4-60DE, op
 // 04/07 C0/6150-617A). The overworld reads the word at $01E2 back (world.c owBg3WaveTick). call_wait_latch_preempt.md.
 void reqScratch(CtScene* sc, int op, int tgt, int pr) {
   uint32_t X = (uint32_t)tgt * 2;
-  if (r8(sc->mem, 0x7E1C01 + X)) return;                         // 5FC3 / 608B / 6127 BNE
+  if (ram8(sc->mem, FV_OBJ_CALL_BUSY + X)) return;                         // 5FC3 / 608B / 6127 BNE
   if (tgt < 0 || tgt >= sc->nobj) return;
   if (vmMode(sc, tgt) & 0x80) return;                              // 5FC8 / 6090 / 612C `$1100,X` BMI
   if (sc->actors[tgt].cadPause) return;                          // 5FCD / 6095 / 6131 `$1000,X` BMI
@@ -123,8 +128,8 @@ void reqScratch(CtScene* sc, int op, int tgt, int pr) {
   int queues = (op == 0x02 || op == 0x05);
   if (pr > d9 && !queues) return;                                // 60B2 / 614E BCS: the wait
   int e1 = (pr < d9 ? d9 : pr) * 0x80 + (int)X;
-  w8(sc->mem, 0x7E01E1, e1 & 0xFF); w8(sc->mem, 0x7E01E2, (e1 >> 8) & 0xFF);
-  if (pr > d9 && (r8(sc->mem, 0x7F0580 + (uint32_t)e1) | r8(sc->mem, 0x7F0581 + (uint32_t)e1))) return;   // 6053 BNE
+  setRam8(sc->mem, TMP_CALL_SAVE_OFFSET, e1 & 0xFF); setRam8(sc->mem, TMP_CALL_SAVE_OFFSET + 1, (e1 >> 8) & 0xFF);
+  if (pr > d9 && (ram8(sc->mem, FV_CALL_SAVE + (uint32_t)e1) | ram8(sc->mem, FV_CALL_SAVE + 1 + (uint32_t)e1))) return;   // 6053 BNE
   int e3 = (int)(X & 0xFF) << 4;
-  w8(sc->mem, 0x7E01E3, e3 & 0xFF); w8(sc->mem, 0x7E01E4, (e3 >> 8) & 0xFF);
+  setRam8(sc->mem, TMP_CALL_FUNCS_OFFSET, e3 & 0xFF); setRam8(sc->mem, TMP_CALL_FUNCS_OFFSET + 1, (e3 >> 8) & 0xFF);
 }
