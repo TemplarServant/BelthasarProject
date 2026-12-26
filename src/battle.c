@@ -975,6 +975,7 @@ static void stageAll(CtBattleHost* h) {
       s[b + 5] = rec[0]; s[b + 6] = rec[1];          // maxHP  (FD/B475; the rec HP word duplicated)
       s[b + 0x12] = rec[2];                          // rec+2 -> $5FBF,Y
       memcpy(s + b + 0x22, rec + 3, 5);              // rec+3..7 -> $5FCF+,Y
+      s[b + 0x20] = s[b + 0x25]; s[b + 0x21] = s[b + 0x26];   // FD/B49F-B4A8: +25 -> $5FCD,Y, +26 -> $5FCE,Y
       // FD/B438's tail is two copies: FD/B4AF-B4BE moves 12 bytes (`CMP #0C`) to block+0x37 and FD/B4C4-B4D3
       // moves 3 more (`CMP #03`) to `$5FC6,Y` = block+0x19 (+0x1B is read by the enemy attack-record law).
       memcpy(s + b + 0x37, rec + 8, 12);             // rec+8..19  -> block+0x37

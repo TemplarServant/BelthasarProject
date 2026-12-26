@@ -79096,6 +79096,46 @@
       ],
       "note_pass": "combo 5B with the two seats' stats at FF does 9999 on both sides, the pictures the cartridge's",
       "notes": "C1/EDBA (extra effect routine 2, $AD89 * $1C / $1E): the same 32-bit division as C1/EF39's. The port cut the product to 16 bits: 1848. The stats (level, strength, hit, magic, weapon: block +12 +36 +3A +39 +43) are written at FF on both sides so the product passes 16 bits."
+    },
+    {
+      "name": "battle-enemy-status-21-staged-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "A7",
+        "drive=460:n",
+        "frames=450"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim eA7 [A7 Ozzie]: staged cartridge ['A7'] f271, port ['A7'] f216",
+        "sim eA7 [A7 Ozzie]: wram same values in the same order on both sides",
+        "sim eA7 [A7 Ozzie]: deaths cartridge [] port []",
+        "sim eA7 [A7 Ozzie]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim eA7 [A7 Ozzie]: picture 177 frames exact at lags +1:76 +2:101; 0 with no exact match",
+        "sim eA7 [A7 Ozzie]: last picture, port f450, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 120,
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "s[b + 0x21] = s[b + 0x26];   // FD/B49F-B4A8",
+          "replace": "s[b + 0x21] = 0;   // FD/B49F-B4A8",
+          "why": "the boot's block load leaves +21 at 0, as before"
+        }
+      ],
+      "note_pass": "Ozzie (A7) is staged with +21 = 20 (his record's +26) on both sides",
+      "notes": "FD/B49F-B4A8, the end of the enemy block's load FD/B438: +25 is copied to +20 ($5FCD,Y) and +26 to +21 ($5FCE,Y). The port's reload (battle_ai.c aiFDB438) did it, its boot did not. Only A7's record has either byte set. The port's readers OR +21 with +26, so no picture moves: it is the staged byte $62CE that is graded."
     }
   ],
   "excluded": [
