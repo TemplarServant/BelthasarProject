@@ -29385,7 +29385,7 @@
         },
         {
           "file": "src/battle_draw.c",
-          "find": "  int ox = ((BT_LIVEX(h, cmb) & 0xFF) - 8) & 0xFF, oy = ((BT_LIVEY(h, cmb) & 0xFF) - 4) & 0xFF;   // CF/EA97-EAA5",
+          "find": "  int ox = ((BT_LIVEX(h, cmb) & 0xFF) - 8) & 0xFF, oy = (BT_LIVEY(h, cmb) & 0xFF) - 4;   // CF/EA97-EAA5 (its sign: bpBegin)",
           "replace": "  int ox = BT_LIVEX(h, cmb) & 0xFF, oy = BT_LIVEY(h, cmb) & 0xFF;   /* MUT: no -8/-4 */",
           "why": "CF/EA97 `SBC #08` / CF/EAA0 `SBC #04` centre the 16x16 shadow under the foot."
         }
@@ -79104,6 +79104,441 @@
           "why": "every figure of the build is latched with the OAM the NMI took"
         }
       ]
+    },
+    {
+      "name": "android-one-game-a-process",
+      "argv": [
+        "python",
+        "tools/android_process_check.py"
+      ],
+      "inputs": [],
+      "expect": [
+        "android-process: the process ends once the game has: main returned, then the activity gone: yes",
+        "android-process: the app opened in a process on its way out waits for a new one, before it looks at any file: yes",
+        "android-process: OK"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "mutations": [
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/GameActivity.java",
+          "find": "        super.onDestroy();\n        endProcess();",
+          "replace": "        super.onDestroy();",
+          "why": "0.39.1's crash: the process outlives the game, and the next one starts on its freed sound player"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/GameActivity.java",
+          "find": "        super.onDestroy();\n        endProcess();",
+          "replace": "        endProcess();\n        super.onDestroy();",
+          "why": "the process ends before main has written the save and the options"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "        if (GameActivity.leaving(this)) {",
+          "replace": "        if (false) {",
+          "why": "opened again within half a second, the game starts in the old process and ends with it"
+        },
+        {
+          "file": "android/app/src/main/AndroidManifest.xml",
+          "find": "|density|fontScale",
+          "replace": "",
+          "why": "another font size in the phone's settings ends the running game"
+        },
+        {
+          "file": "src/android.c",
+          "find": "  SDL_InitSubSystem(SDL_INIT_EVENTS);\n",
+          "replace": "",
+          "why": "a quit sent during the load is dropped, and the closing waits for main for ever"
+        }
+      ]
+    },
+    {
+      "name": "battle-damage-element-32bit-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "E5",
+        "drive=960:n",
+        "frames=950",
+        "hpat=353",
+        "poke=B1D4:08,B1D5:C4,B1E4:08,B1E5:C4",
+        "mon=AD89:2,AD9C:32"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim eE5 [E5 Spekkio]: staged cartridge ['E5'] f271, port ['E5'] f216",
+        "sim eE5 [E5 Spekkio]: wram same values in the same order on both sides",
+        "sim eE5 [E5 Spekkio]: port frame - cartridge frame per change: +0 x9",
+        "sim eE5 [E5 Spekkio]: deaths cartridge [] port []",
+        "sim eE5 [E5 Spekkio]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim eE5 [E5 Spekkio]: picture 677 frames exact at lags +1:366 +2:311; 0 with no exact match",
+        "sim eE5 [E5 Spekkio]: last picture, port f950, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 180,
+      "mutations": [
+        {
+          "file": "src/battle_formula.c",
+          "find": "  battleDiv32(s, c);\n  return s[0x2C] | (s[0x2D] << 8);\n}\nstatic int battleExtraEffect(",
+          "replace": "  s[0x2E] = s[0x2F] = 0;\n  battleDiv32(s, c);\n  return s[0x2C] | (s[0x2D] << 8);\n}\nstatic int battleExtraEffect(",
+          "why": "the product's high word dropped before the divide: the old 16-bit cut"
+        }
+      ],
+      "note_pass": "Spekkio (E5)'s tech BB does 9999 to the three PCs on both sides, and every picture of the 950 frames is the cartridge's",
+      "notes": "C1/EF39 (the element's extra effect) divides the 32-bit product: C1/C90B leaves its high word in $2E and C1/C92A's dividend is $2E:$28 (disasm/notes/battle_tech_effects_census.md sec. 5). The port cut it to 16 bits: 5668 / 5719 / 5203. The fight is gato_wait's with E5 staged by the field's own op 83; his first turn is pointed at the entry of his own script that runs BB ($B1D4 / $B1E4). $AD89 is the damage, $AD9C the numbers' records."
+    },
+    {
+      "name": "battle-damage-scale-32bit-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "92",
+        "drive=combo:5B",
+        "frames=1350",
+        "hpat=620",
+        "hp=30000",
+        "poke=5E3F:FF,5E63:FF,5E66:FF,5E67:FF,5E70:FF,5EBF:FF,5EE3:FF,5EE6:FF,5EE7:FF,5EF0:FF",
+        "mon=AD89:2,AD9C:32"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim e92 [92 Gato]: staged cartridge ['92'] f271, port ['92'] f216",
+        "sim e92 [92 Gato]: wram same values in the same order on both sides",
+        "sim e92 [92 Gato]: port frame - cartridge frame per change: +0 x31",
+        "sim e92 [92 Gato]: deaths cartridge [1321] port [1321]",
+        "sim e92 [92 Gato]: death palette (OBJ pal 4, $2380): cartridge 1 states, port 1, the same sequence",
+        "sim e92 [92 Gato]: picture 1077 frames exact at lags +1:569 +2:508; 0 with no exact match",
+        "sim e92 [92 Gato]: last picture, port f1350, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 180,
+      "mutations": [
+        {
+          "file": "src/battle_formula.c",
+          "find": "  battleDiv32(s, c);\n  return s[0x2C] | (s[0x2D] << 8);\n}\nstatic int battleExtraEffect(",
+          "replace": "  s[0x2E] = s[0x2F] = 0;\n  battleDiv32(s, c);\n  return s[0x2C] | (s[0x2D] << 8);\n}\nstatic int battleExtraEffect(",
+          "why": "the product's high word dropped before the divide: the old 16-bit cut"
+        }
+      ],
+      "note_pass": "combo 5B with the two seats' stats at FF does 9999 on both sides, the pictures the cartridge's",
+      "notes": "C1/EDBA (extra effect routine 2, $AD89 * $1C / $1E): the same 32-bit division as C1/EF39's. The port cut the product to 16 bits: 1848. The stats (level, strength, hit, magic, weapon: block +12 +36 +3A +39 +43) are written at FF on both sides so the product passes 16 bits."
+    },
+    {
+      "name": "battle-enemy-status-21-staged-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "A7",
+        "drive=460:n",
+        "frames=450"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim eA7 [A7 Ozzie]: staged cartridge ['A7'] f271, port ['A7'] f216",
+        "sim eA7 [A7 Ozzie]: wram same values in the same order on both sides",
+        "sim eA7 [A7 Ozzie]: deaths cartridge [] port []",
+        "sim eA7 [A7 Ozzie]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim eA7 [A7 Ozzie]: picture 177 frames exact at lags +1:76 +2:101; 0 with no exact match",
+        "sim eA7 [A7 Ozzie]: last picture, port f450, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 120,
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "s[b + 0x21] = s[b + 0x26];   // FD/B49F-B4A8",
+          "replace": "s[b + 0x21] = 0;   // FD/B49F-B4A8",
+          "why": "the boot's block load leaves +21 at 0, as before"
+        }
+      ],
+      "note_pass": "Ozzie (A7) is staged with +21 = 20 (his record's +26) on both sides",
+      "notes": "FD/B49F-B4A8, the end of the enemy block's load FD/B438: +25 is copied to +20 ($5FCD,Y) and +26 to +21 ($5FCE,Y). The port's reload (battle_ai.c aiFDB438) did it, its boot did not. Only A7's record has either byte set. The port's readers OR +21 with +26, so no picture moves: it is the staged byte $62CE that is graded."
+    },
+    {
+      "name": "battle-bracket-past-the-top-of-the-picture-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "8E",
+        "drive=1430:n",
+        "frames=1430",
+        "hpat=353"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim e8E [8E Goon]: staged cartridge ['8E'] f271, port ['8E'] f216",
+        "sim e8E [8E Goon]: wram same values in the same order on both sides",
+        "sim e8E [8E Goon]: port frame - cartridge frame per change: +0 x23",
+        "sim e8E [8E Goon]: deaths cartridge [] port []",
+        "sim e8E [8E Goon]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim e8E [8E Goon]: picture 1157 frames exact at lags +1:634 +2:523; 0 with no exact match",
+        "sim e8E [8E Goon]: last picture, port f1430, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/battle_draw.c",
+          "find": "at = raw >= CAMH && (y < 0 || (raw > 256 - size && hostPicH() <= CAMH)) ? raw - 256 : raw;",
+          "replace": "at = raw;",
+          "why": "the bracket's corners at Y = FC stay below the picture, as before"
+        }
+      ],
+      "note_pass": "the frame round a character pushed past the top of the picture shows the corners that reach it: every picture the cartridge's",
+      "notes": "C1/112E adds DC to the foot's Y in one byte: at foot 8 the bracket's two bottom entries stand at Y = FC, and the PPU's lines wrap at 256, so their corners show on lines 4-11 (the two top ones, at E4, show on none). Enemy 8E (Goon) in gato_wait's arena; its technique 40 leaves a character at the top, f1344-f1407. disasm/notes/battle_bracket.md, \"Past the top of the picture\"."
+    },
+    {
+      "name": "battle-shake-of-one-layer-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "@1DB:8",
+        "drive=930:n",
+        "frames=930",
+        "hpat=353",
+        "poke=B1E2:F8,B1E3:BB,B1F2:F8,B1F3:BB"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim f1DB_8 [0B  ED  EF  CB ]: staged cartridge ['ED', 'EF', '0B', 'CB'] f271, port ['ED', 'EF', '0B', 'CB'] f216",
+        "sim f1DB_8 [0B  ED  EF  CB ]: wram same values in the same order on both sides",
+        "sim f1DB_8 [0B  ED  EF  CB ]: port frame - cartridge frame per change: +0 x14",
+        "sim f1DB_8 [0B  ED  EF  CB ]: deaths cartridge [] port []",
+        "sim f1DB_8 [0B  ED  EF  CB ]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim f1DB_8 [0B  ED  EF  CB ]: picture 657 frames exact at lags +1:538 +2:119; 0 with no exact match",
+        "sim f1DB_8 [0B  ED  EF  CB ]: last picture, port f930, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/field_frameloop.c",
+          "find": "    g_bDriftAdj[0] += s_apart[0]; g_bDriftAdj[1] += s_apart[1];",
+          "replace": "    s_apart[0] = s_apart[1] = 0;",
+          "why": "BG2 stays where BG1 is, as before: the arena stands still under tech 49"
+        }
+      ],
+      "note_pass": "an enemy's tech 49 shakes BG2 with BG1 at rest: every picture the cartridge's",
+      "notes": "D1/F725 adds the shake to the layers and axes $CCC0 names; tech 49 (`80 4n` with $CCC0 = 14) names BG2's and BG3's Y alone. The canvas holds BG1 and BG2 in one picture, so BG2 is drawn in it at its own place. disasm/notes/battle_fx_streamer.md, \"A shake of BG2 alone\". The formation's own CB is pointed at the entry of its own script that runs 49."
+    },
+    {
+      "name": "battle-tech-ad-flame-of-an-empty-role-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "@0FB:11",
+        "drive=600:n",
+        "frames=600",
+        "hpat=353",
+        "poke=B1D4:81,B1D5:C8,B1E4:81,B1E5:C8",
+        "mon=A014:16,A5B5:8"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: staged cartridge ['F6', 'F7', 'F7', 'F7', 'F7'] f271, port ['F6', 'F7', 'F7', 'F7', 'F7'] f216",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: wram same values in the same order on both sides",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: port frame - cartridge frame per change: +0 x14",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: deaths cartridge [] port []",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: picture 327 frames exact at lags +1:218 +2:109; 0 with no exact match",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: last picture, port f600, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 180,
+      "mutations": [
+        {
+          "file": "src/battle_script.c",
+          "find": "  return v >= 11 ? v : -1;",
+          "replace": "  return -1;",
+          "why": "an empty role resolves to no point, as before: the fifth flame keeps heading 00"
+        }
+      ],
+      "note_pass": "the Son of Sun's tech AD with four targets on the list: the fifth flame's heading $A5B5+4 is 18 on both sides, every picture the cartridge's",
+      "notes": "C1/7639 (the point modes 00-08) indexes $1D0C / $1D23 with the role's byte and tests nothing: an empty role is FF, so the point is $1E0B / $1E22. Tech AD (CD/E76B) aims five effect objects, `76 04 00` .. `76 08 00`; with four targets the fifth reads role 08 = FF. disasm/notes/battle_enemy_anim_script.md sec. 2.3. The fight is the Son of Sun's own formation (@0FB:11) in gato_wait's arena; the first turn is pointed at the entry of his own script that runs AD."
+    },
+    {
+      "name": "battle-attack-turns-the-enemy-with-its-script-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "C0",
+        "drive=600:n",
+        "frames=600",
+        "hpat=353",
+        "poke=B1D4:B8,B1D5:B6,B1E4:B8,B1E5:B6",
+        "mon=96DE:1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim eC0 [C0 Atropos XR]: staged cartridge ['C0'] f271, port ['C0'] f216",
+        "sim eC0 [C0 Atropos XR]: wram same values in the same order on both sides",
+        "sim eC0 [C0 Atropos XR]: port frame - cartridge frame per change: +0 x7",
+        "sim eC0 [C0 Atropos XR]: deaths cartridge [] port []",
+        "sim eC0 [C0 Atropos XR]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim eC0 [C0 Atropos XR]: picture 327 frames exact at lags +1:170 +2:157; 0 with no exact match",
+        "sim eC0 [C0 Atropos XR]: last picture, port f600, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/battle_move.c",
+          "find": "  // (The attack does not turn it at the open:",
+          "replace": "  if (atk >= 3 && atk < 11 && tgt >= 0 && tgt < 11) BT_ENFACING(h, atk - 3) = ctBattleFaceTab[battleAtan2(BT_LIVEX(h, atk), BT_LIVEY(h, atk), BT_LIVEX(h, tgt), BT_LIVEY(h, tgt)) & 0xFF];\n  // (",
+          "why": "the open stamps the victim's bearing, as before: $96DE turns 22 frames early (battleArrive)"
+        }
+      ],
+      "note_pass": "Atropos XR's blow 8B turns it with the script's slide, 22 frames in: $96DE goes 00 -> 01 on the same frame on both sides, every picture the cartridge's",
+      "notes": "Nothing at an action's open writes $96DB,X: the mover (C1/37E9) and the script (op 72 C1/600C, the slides C1/6380 / C1/51A6, the drift C1/6B25) do. disasm/notes/battle_facing_engine.md, \"The open does not turn the attacker\". The first turn is pointed at the entry of Atropos XR's own script that runs 8B."
+    },
+    {
+      "name": "battle-pose-ff-record-wraps-in-its-bank-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "@1D3:14",
+        "drive=640:a,654:d,668:a,702:a,716:d,730:a,764:a,778:d,792:a,826:a,840:d,854:a,888:a,902:d,916:a,950:a,964:d,978:a,1012:a,1026:d,1040:a",
+        "frames=2450",
+        "hpat=353",
+        "poke=61B0:01,61B1:00,62B0:01,62B1:00,5E30:E7,5E31:03,5E32:E7,5E33:03,5EB0:E7,5EB1:03,5EB2:E7,5EB3:03,5F30:E7,5F31:03,5F32:E7,5F33:03"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim f1D3_14 [C2 Lavos DC  DD ]: staged cartridge ['C2', 'DC', 'DD'] f271, port ['C2', 'DC', 'DD'] f216",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: wram same values in the same order on both sides",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: port frame - cartridge frame per change: +0 x89",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: deaths cartridge [841, 1039] port [841, 1039]",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: death palette (OBJ pal 4, $2380): cartridge 39 states, port 39, the same sequence",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: picture 2177 frames exact at lags +1:919 +2:1258; 0 with no exact match",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: last picture, port f2450, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 420,
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "((base + (long)pose * stride) & 0xFFFF)",
+          "replace": "(base & 0xFFFF)) + (uint32_t)(pose * stride",
+          "why": "the pose's record crosses into the next bank, as before: stray cells for 15 frames"
+        }
+      ],
+      "note_pass": "technique AA brings two helpers back: every picture the cartridge's, pose FF's cells off the screen on both sides",
+      "notes": "C1/1C89-1C9B adds pose x stride to $1C78,X's 16 bits alone: pose FF of id DC is E3:0770, not E4:0770. disasm/notes/battle_enemy_cells.md, \"A pose past the end of its records wraps inside the bank\". The fight is Lavos's last form's own formation; its two helpers fall to the script's own turns before AA."
+    },
+    {
+      "name": "battle-sprites-off-the-main-screen-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "B0",
+        "drive=1410:n",
+        "frames=1410",
+        "hpat=353",
+        "poke=B1D4:DB,B1D5:B0,B1E4:DB,B1E5:B0,5E30:E7,5E31:03,5E32:E7,5E33:03,5EB0:E7,5EB1:03,5EB2:E7,5EB3:03,5F30:E7,5F31:03,5F32:E7,5F33:03"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim eB0 [B0 Zeal]: staged cartridge ['B0'] f271, port ['B0'] f216",
+        "sim eB0 [B0 Zeal]: wram same values in the same order on both sides",
+        "sim eB0 [B0 Zeal]: port frame - cartridge frame per change: +0 x19",
+        "sim eB0 [B0 Zeal]: deaths cartridge [] port []",
+        "sim eB0 [B0 Zeal]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim eB0 [B0 Zeal]: picture 1137 frames exact at lags +1:717 +2:420; 0 with no exact match",
+        "sim eB0 [B0 Zeal]: last picture, port f1410, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/field_bcompose.c",
+          "find": "  if (bObjOff) bPieces.n = nCmbPieces = 0;",
+          "replace": "  (void)bObjOff;",
+          "why": "the sprites are drawn with OBJ off both screens, as before: they stay for the one frame of the flash"
+        }
+      ],
+      "note_pass": "Queen Zeal's 8F: the fighters and the bracket are off the one picture whose TM has no OBJ, as on the cartridge",
+      "notes": "HDMA channel 4's arena record $BE8D (D1/E7AF from $BE89) holds TM 07 for one frame of the white flash: no sprite on the main screen, and CGWSEL 00 keeps the sub screen's out. The poked words are the enemy's own script pointers, set at the action's turn. disasm/notes/battle_sprite_zorder.md, \"Off the screens\"."
     }
   ],
   "excluded": [

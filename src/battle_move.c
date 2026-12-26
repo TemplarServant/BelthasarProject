@@ -161,13 +161,7 @@ void battleArrive(CtBattleHost* h, int atk) {
                                                                     //   the port's think between the decode and the open;
                                                                     //   a C1/AC57-at-once turn's is its handler's: 05/07/02/10/16)
   h->actActive = 1; h->actAttacker = atk; h->actTarget = tgt;
-  // The attack script's own facing stamp (writer C1:600C, battle_facing_engine.md sec. 4.1): a physical window
-  // opens facing the victim regardless of what the walk last stamped.
-  if (atk >= 3 && atk < 11 && !isTech && tgt >= 0 && tgt < 11) {
-    int b = battleAtan2(BT_LIVEX(h, atk), BT_LIVEY(h, atk), BT_LIVEX(h, tgt), BT_LIVEY(h, tgt));
-    h->mvFacing[atk - 3] = ctBattleFaceTab[b & 0xFF];
-    BT_ENFACING(h, atk - 3) = h->mvFacing[atk - 3];
-  }
+  // (The attack does not turn it at the open: the script's own ops write `$96DE,X` -- battleOpenAction.)
   battlePcAtkArm(h);                                            // arm Crono's physical approach mover (no-op for enemies)
   h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0; h->actScriptEnd = 0;
   h->actSpan   = battleActionSpan(h, atk, isTech);

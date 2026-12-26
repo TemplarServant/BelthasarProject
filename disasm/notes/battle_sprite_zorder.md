@@ -337,3 +337,16 @@ the comment as it stood.
   fight's boot f1143-f1195: the field's last OAM): TM 04, TS 13, CGWSEL 02, CGADSUB 24 -- object 10's cells (OAM 104 /
   106, attribute 03: priority 0, the Naga-ette parked under the right-hand nun) are under BG1's carpet on the sub
   screen and not on the picture; the main screen has only BG3 there, and the port drew them (34 px).
+
+## Off the screens (2026-12-26)
+
+The fight's `$212C` / `$212D` are HDMA channel 4's: every arena line of `$C91B` reads the record `$BE8D` (TM TS TMW TSW),
+which D1/E7AF-E7B8 copies from the staged `$BE89` each NMI; the HUD band's lines read `$C02B`. An effect's program
+stages them (ops 9D CD/3032, A0 CD/3017). With bit 4 off TM no sprite is on the main screen: the fighters, the bracket,
+the hand and the numbers are all gone, whatever the OAM holds. (With bit 4 on TS they still reach the picture where
+CGWSEL adds the sub screen, bit 1, and CGADSUB takes a layer.) The port took that byte for the arena's layers alone and
+drew the sprites always.
+
+MEASURED on the rule's cartridge, Queen Zeal (B0), action 8F, at its white flash: `$BE89` 07 -> 13 and `$BE8D` 17 -> 07 ->
+13 on three frames, CGWSEL 00. The picture of the middle one has no sprite; its OAM is as on the frames beside it.
+Check `battle-sprites-off-the-main-screen-vs-rule-cartridge`.
