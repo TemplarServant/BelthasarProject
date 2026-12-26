@@ -813,7 +813,7 @@ static void owFrameLandFill(CtFrameWorldLand* ld, const World* w, const uint8_t*
   _Static_assert(CT_LAND_COLS == CT_WORLD_COLS && CT_LAND_ROWS == CT_WORLD_ROWS, "the frame's land is the world's grid");
   if (!w->wram) return;
   const CtWorldShow show = owPicCam(w), *cs = &show;
-  CtWorldLandCells(w->wram, ext, ld->cell);
+  CtWorldLandBlocks(w->wram, ext, ld->block, ld->def);
   ld->camX[0] = cs->bg1h; ld->camX[1] = cs->bg2h; ld->camY[0] = cs->bg1v; ld->camY[1] = cs->bg2v;
 }
 // The streamed cells the 224 lines show against the whole world's: how many are not the same.
@@ -823,7 +823,7 @@ long owLandCompare(const CtFrameWorld* fr) {
   for (int bg = 0; bg < 2; bg++)
     for (int r = (ld->camY[bg] + 1) >> 3; r <= (ld->camY[bg] + CAMH) >> 3; r++)
       for (int c = ld->camX[bg] >> 3; c <= (ld->camX[bg] + CAMW - 1) >> 3; c++)
-        bad += fr->map.cell[bg][(r & 31) * 64 + (c & 63)] != ld->cell[bg][(r % CT_LAND_ROWS) * CT_LAND_COLS + c % CT_LAND_COLS];
+        bad += fr->map.cell[bg][(r & 31) * 64 + (c & 63)] != CtLandCell(ld, bg, r % CT_LAND_ROWS, c % CT_LAND_COLS);
   return bad;
 }
 // The overworld's frame (frame.h CtFrameWorld): once a frame, after the world's pass and before the first compose.

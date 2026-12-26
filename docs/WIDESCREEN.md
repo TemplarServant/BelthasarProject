@@ -168,7 +168,7 @@ art direction for the wide picture, scene by scene, where what the sides show by
   era's geography -- 600 A.D.'s by default (world 1's block grids from ct_assets.dat; the owner, 2026-10-26: it was
   1000 A.D.'s), or the era the map editor's Fill menu picks -- drawn with 1999's own blocks, tiles and colours (most of
   the terrain's blocks are the same in every era; a block only the fill era has draws as 1999's block of that number);
-  where the patch was redrawn the coast does not join yet (the owner adjusts it later). `CtWorldLandCells`'s
+  where the patch was redrawn the coast does not join yet (the owner adjusts it later). `CtWorldLandBlocks`'s
   `ext`.
   **The map editor** paints those cells: `python tools/map_editor.py` (RPG Maker style: a block palette, the map with
   zoom and scrolling, BG2 ground / BG1 overlay, pencil, rectangle, fill, erase -- nothing on BG1, the open sea on BG2 --, restore -- back to the fill era's block --, pick, the Fill menu (the era past the patch),
