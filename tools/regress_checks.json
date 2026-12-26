@@ -11002,7 +11002,7 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "  if (g_battleObjSaved) { memcpy(s + 0x0920, s + 0x12000, 0x14E0); g_battleObjSaved = 0; }   // C0/0905: $7F:2000 -> $0920",
+          "find": "  if (g_battleObjSaved) { memcpy(s + MR_FIELD_BLOCK, s + B7_IMAGE(B7_BATTLE_STASH_FIELD), 0x14E0); g_battleObjSaved = 0; }   // C0/0905: $7F:2000 -> $0920",
           "replace": "  if (g_battleObjSaved) {  /* MUT: C0/0905 copy-back dropped */g_battleObjSaved = 0; }   // C0/0905: $7F:2000 -> $0920",
           "why": "fieldBattleFinish ports C0/18C1 -> C0/0283 -> C0/0905: the object page $0920..$1DFF comes back from $7F:2000 before the outcome dispatch. Without it the field resumes on the battle's bytes (feet, pose and mode arrays), so the regroup/placement and the post-battle field frame (explore/placed/fieldfnv) change."
         }
@@ -16441,7 +16441,7 @@
       "mutations": [
         {
           "file": "src/oam.c",
-          "find": "  r[0x01EF] = 0x00;",
+          "find": "  r[FV_HEADING + 1] = 0x00;",
           "replace": "  (void)0;",
           "why": "ABA2's `STZ $EF` is load-bearing, not housekeeping: callers re-read $EE as a SIXTEEN-BIT word, so the heading's high byte has to be the zero this store puts there."
         },
@@ -16453,8 +16453,8 @@
         },
         {
           "file": "src/oam.c",
-          "find": "      r[0x01F6] = (uint8_t)dy;                             // ABBE LDA $F7 / ABC0 STA $F6",
-          "replace": "      r[0x01F6] = (uint8_t)((-dx) & 0xFF);                             // ABBE LDA $F7 / ABC0 STA $F6",
+          "find": "      r[FV_HEADING_DIST_LOW] = (uint8_t)dy;                // ABBE LDA $F7 / ABC0 STA $F6",
+          "replace": "      r[FV_HEADING_DIST_LOW] = (uint8_t)((-dx) & 0xFF);                // ABBE LDA $F7 / ABC0 STA $F6",
           "why": "ABBA-ABC7 SWAPS the axes through the accumulator's hidden B half (`XBA`), it does not merely negate: $F6 takes the Y delta and $F7 gets |dX|. That swap is what folds the circle onto one octant of the table."
         },
         {
@@ -34307,7 +34307,7 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "  if (g_battleObjSaved) { memcpy(s + 0x0920, s + 0x12000, 0x14E0); g_battleObjSaved = 0; }   // C0/0905: $7F:2000 -> $0920",
+          "find": "  if (g_battleObjSaved) { memcpy(s + MR_FIELD_BLOCK, s + B7_IMAGE(B7_BATTLE_STASH_FIELD), 0x14E0); g_battleObjSaved = 0; }   // C0/0905: $7F:2000 -> $0920",
           "replace": "  if (g_battleObjSaved) { g_battleObjSaved = 0; }   /* MUT: no C0/0905 restore */",
           "why": "C0/0918/C0/0905 keep the object page across the battle; without the restore the followers' AB 0C read the item list as anim dwells (5 a step, not 10) and the leg ends 32 frames early."
         }
@@ -36052,7 +36052,7 @@
         },
         {
           "file": "src/field_state.c",
-          "find": "  const uint8_t* t = tab + 0x10000 + (setA ? 0x18A8 : 0x17C8);",
+          "find": "  const uint8_t* t = tab + B7_IMAGE(B7_FIELD_HDMA_WINDOW) + (setA ? 0xE0 : 0);",
           "replace": "  const uint8_t* t = tab + 0x10000 + (setA ? 0x17C8 : 0x18A8);   /* MUT: the other buffer */",
           "why": "The two table sets' pointers never move -- set A `$7F:11E1 = E4 A8 18 F0 0C 19` reads $18A8, set B `$7F:1499 = E4 C8 17 F0 2C 18` reads $17C8, through every wipe of the attract -- while the calls write their window into $17C8 on odd $0351 and $18A8 on even, and the channel reads the set $0153 names (FD/C1EE). Since 1503e54 the choice is `$0153` alone (the old `set A == odd $0351` rule held one table while both flipped). With the sets pointed at each other's buffer the frame draws the other call's table on both wipes: 16E call 3 its own $17C8 instead of call 2's $18A8, 01C call 5 call 4's $18A8 instead of its own $17C8."
         },
@@ -37393,7 +37393,7 @@
       "mutations": [
         {
           "file": "src/field_state.c",
-          "find": "  if (wram && wram[FR_WINDOW_FX_STATE] == 3 && wram[0x0350]) {             // the next C0/22D8 steps C3/01E4 (22D8's first arm)",
+          "find": "  if (wram && wram[FR_WINDOW_FX_STATE] == 3 && wram[FV_WIPE_MODE]) {       // the next C0/22D8 steps C3/01E4 (22D8's first arm)",
           "replace": "  if (0) {   /* MUT: the window from this call's table, not the next */",
           "why": "the window is this call's table instead of the one the next C0/22D8 call writes before the lines are drawn: the first lit frame draws the wrong edge -- the 01C opening from black lights with call 1's slit (mean 2), a frame the cartridge never shows"
         }
@@ -37453,8 +37453,8 @@
       "mutations": [
         {
           "file": "src/field_state.c",
-          "find": "  if (!wram || !(CtVmHdmaAhead(wram, 0x1522) & 0x17)) return 0;",
-          "replace": "  if (!wram || !wram[0x0350] || wram[0x0139] != 3 || !(CtVmHdmaAhead(wram, 0x1522) & 0x17)) return 0;   /* MUT: the mask dies with the wipe */",
+          "find": "  if (!wram || !(CtVmHdmaAhead(wram, FV_TMW_SHADOW - 0x10000) & 0x17)) return 0;",
+          "replace": "  if (!wram || !wram[FV_WIPE_MODE] || wram[0x0139] != 3 || !(CtVmHdmaAhead(wram, FV_TMW_SHADOW - 0x10000) & 0x17)) return 0;   /* MUT: the mask dies with the wipe */",
           "why": "the closing wipes leave TMW armed and the edge closed (C0/2307's clear is skipped for $013C >= 2) -- dropping the mask on the completion frame flashes the whole scene"
         }
       ]
@@ -38208,7 +38208,7 @@
         },
         {
           "file": "src/field_state.c",
-          "find": "  const uint8_t* t = tab + 0x10000 + (setA ? 0x18A8 : 0x17C8);",
+          "find": "  const uint8_t* t = tab + B7_IMAGE(B7_FIELD_HDMA_WINDOW) + (setA ? 0xE0 : 0);",
           "replace": "  const uint8_t* t = tab + 0x10000 + (setA ? 0x17C8 : 0x18A8);   /* MUT: the sets swapped */",
           "why": "the sets' pointers never move: the channel reads the table $0153 names, a new step every frame"
         }
@@ -42347,8 +42347,8 @@
         },
         {
           "file": "src/objslot.c",
-          "find": "  do { p16(s, 0x2000 + x, w16(s, 0x1FFE + x)); p16(s, 0x2200 + x, w16(s, 0x21FE + x)); x = (x - 2) & 0xFFFF; }",
-          "replace": "  do { p16(s, 0x2000 + x, w16(s, 0x2002 + x)); p16(s, 0x2200 + x, w16(s, 0x2202 + x)); x = (x - 2) & 0xFFFF; }   // MUT",
+          "find": "  do { p16(s, BR_CGRAM_BASE + x, w16(s, BR_CGRAM_BASE - 2 + x)); p16(s, BR_CGRAM_LIVE + x, w16(s, BR_CGRAM_LIVE - 2 + x)); x = (x - 2) & 0xFFFF; }",
+          "replace": "  do { p16(s, BR_CGRAM_BASE + x, w16(s, BR_CGRAM_BASE + 2 + x)); p16(s, BR_CGRAM_LIVE + x, w16(s, BR_CGRAM_LIVE + 2 + x)); x = (x - 2) & 0xFFFF; }   // MUT",
           "why": "FD/E50D `LDA $1FFE,X / STA $2000,X`: mode 3 moves each colour UP one (the one below it); reading the one above turns the rotation into a smear."
         },
         {
@@ -44049,8 +44049,8 @@
         },
         {
           "file": "src/field_scene.c",
-          "find": "    memcpy(s + 0x2002, src, 0x1E); }",
-          "replace": "    memcpy(s + 0x2002, src, 0x0E); }   /* MUT */",
+          "find": "    memcpy(s + BR_CGRAM_BASE + 2, src, 0x1E); }",
+          "replace": "    memcpy(s + BR_CGRAM_BASE + 2, src, 0x0E); }   /* MUT */",
           "why": "the copy stopped at the window's own record: colours 8 and 12-15 stay what they were"
         }
       ],
@@ -47772,8 +47772,8 @@
       "mutations": [
         {
           "file": "src/field_battle.c",
-          "find": "  if (CtSceneFrameLegsOn()) CtAnimUploadFlush(s, NULL);\n  memcpy(s + 0x12000, s + 0x0920, 0x14E0);",
-          "replace": "  memcpy(s + 0x12000, s + 0x0920, 0x14E0);  /* MUT */",
+          "find": "  if (CtSceneFrameLegsOn()) CtAnimUploadFlush(s, NULL);\n  memcpy(s + B7_IMAGE(B7_BATTLE_STASH_FIELD), s + MR_FIELD_BLOCK, 0x14E0);",
+          "replace": "  memcpy(s + B7_IMAGE(B7_BATTLE_STASH_FIELD), s + MR_FIELD_BLOCK, 0x14E0);  /* MUT */",
           "why": "without the NMI's flush before C0/0918 the saved page keeps the queue; the return uploads the pre-fight pose"
         }
       ]
@@ -49010,12 +49010,12 @@
           "edits": [
             {
               "file": "src/field_scene.c",
-              "find": "    if (p) memcpy(s + 0x2022 + r * 0x20, p, 0x1E); }\n}",
-              "replace": "    if (p) memcpy(s + 0x2022 + r * 0x20, p, 0x1E); }\n  memcpy(s + 0x2200, s + 0x2000, 0x200);   /* MUT: the page copy at the header stage */\n}"
+              "find": "    if (p) memcpy(s + BR_CGRAM_BASE + 0x22 + r * 0x20, p, 0x1E); }\n}",
+              "replace": "    if (p) memcpy(s + BR_CGRAM_BASE + 0x22 + r * 0x20, p, 0x1E); }\n  memcpy(s + BR_CGRAM_LIVE, s + BR_CGRAM_BASE, 0x200);   /* MUT: the page copy at the header stage */\n}"
             },
             {
               "file": "src/field_scene.c",
-              "find": "  memcpy(s + 0x2200, s + 0x2000, 0x200);                                       // 711D-712A",
+              "find": "  memcpy(s + BR_CGRAM_LIVE, s + BR_CGRAM_BASE, 0x200);                         // 711D-712A",
               "replace": "  /* MUT */ //                                       // 711D-712A"
             }
           ],

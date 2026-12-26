@@ -38,6 +38,8 @@
 > records and the held song) and the existing `FV_*` / `MR_*` ones over the enemies' staging, 190 indexes in twelve files.
 > `B7_IMAGE(o)` is a bank `$7F` byte's place in the flat 128 KB image. A story byte whose bits only the scripts read
 > (`$7F:00AA`, `$7F:00CD`, `$7F:019A`, ...) keeps its number, and so does a VRAM word address (`g_fieldVram[0x7100]`).
+> Six files of the room again (2026-12-26): `src/field_sprite.c`, `src/field_state.c`, `src/field_battle.c`, `src/oam.c` and
+> `src/objslot.c` to 0, `src/field_scene.c` 19 -> 4; nine names new. The four left are no WRAM: a font's bytes, and VRAM words.
 > The stages (2026-12-22): 23 more names (`SR_*` entry 5's mosaic, the VRAM DMA helpers' parameters, the stars, the race's
 > result; `B7_GW_*` the gate warp's HDMA tables and the story page it puts aside), 95 indexes in eight files. The page
 > `$00F0-$00FB` is a scratch of every routine: only the DMA helpers' uses of it carry the names.

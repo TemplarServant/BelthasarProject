@@ -189,20 +189,20 @@ static void objslotMode8(CtObjSlotIo* io, const uint8_t* r) {
 static void objslotMode3(CtObjSlotIo* io, const uint8_t* r) {
   uint8_t* s = io->s;
   int lo = r[1] << 1, x = (lo + ((r[2] << 1) & 0xFF)) & 0xFFFF;
-  int c = w16(s, 0x2000 + x), e = w16(s, 0x2200 + x);                             // E503-E50B
-  do { p16(s, 0x2000 + x, w16(s, 0x1FFE + x)); p16(s, 0x2200 + x, w16(s, 0x21FE + x)); x = (x - 2) & 0xFFFF; }
+  int c = w16(s, BR_CGRAM_BASE + x), e = w16(s, BR_CGRAM_LIVE + x);               // E503-E50B
+  do { p16(s, BR_CGRAM_BASE + x, w16(s, BR_CGRAM_BASE - 2 + x)); p16(s, BR_CGRAM_LIVE + x, w16(s, BR_CGRAM_LIVE - 2 + x)); x = (x - 2) & 0xFFFF; }
   while (x != lo);                                                                 // E50D-E51D
-  p16(s, 0x2000 + x, c); p16(s, 0x2200 + x, e);                                    // E51F-E526
+  p16(s, BR_CGRAM_BASE + x, c); p16(s, BR_CGRAM_LIVE + x, e);                      // E51F-E526
 }
 // FD/E532, mode 2: the other way -- each colour takes the one above it, colour ci+cc the old ci. X = ci*2 up to
 // ci*2 + (cc*2 & FF), INX INX / CPX $10.
 static void objslotMode2(CtObjSlotIo* io, const uint8_t* r) {
   uint8_t* s = io->s;
   int x = r[1] << 1, hi = (x + ((r[2] << 1) & 0xFF)) & 0xFFFF;
-  int c = w16(s, 0x2000 + x), e = w16(s, 0x2200 + x);                             // E54D-E555
-  do { p16(s, 0x2000 + x, w16(s, 0x2002 + x)); p16(s, 0x2200 + x, w16(s, 0x2202 + x)); x = (x + 2) & 0xFFFF; }
+  int c = w16(s, BR_CGRAM_BASE + x), e = w16(s, BR_CGRAM_LIVE + x);               // E54D-E555
+  do { p16(s, BR_CGRAM_BASE + x, w16(s, BR_CGRAM_BASE + 2 + x)); p16(s, BR_CGRAM_LIVE + x, w16(s, BR_CGRAM_LIVE + 2 + x)); x = (x + 2) & 0xFFFF; }
   while (x != hi);                                                                 // E557-E567
-  p16(s, 0x2000 + x, c); p16(s, 0x2200 + x, e);                                    // E569-E570
+  p16(s, BR_CGRAM_BASE + x, c); p16(s, BR_CGRAM_LIVE + x, e);                      // E569-E570
 }
 
 // FD/E292. D = $0500, DB = 0, X/Y 16-bit. The set: `LDA $F60003,X / ASL A / TAX` (8-bit ASL, B = 0) into $FD:F9C7, a
@@ -219,7 +219,7 @@ void CtObjSlotLoad(uint8_t* s, const uint8_t* rom, long romLen, int loc) {
   int ti = (pal << 1) & 0xFF;
   long X = CtRomByte(rom, romLen, 0x3DF9C7L + ti) | (CtRomByte(rom, romLen, 0x3DF9C8L + ti) << 8);
   for (int y = 0; y < 0x48; y += 0x0C) {
-    uint8_t* r = s + 0x0520 + y;
+    uint8_t* r = s + BR_OBJSLOT_REC + y;
     int m = D(X) & 0xF0;                                                           // E2CA-E2CE
     if (m == 0) { X++; r[0] = 0; continue; }                                       // E304-E308
     r[0] = D(X); X++; r[1] = D(X); X++; r[2] = D(X); X++;                          // E2DA-E2F1 / E30B-E322
@@ -244,7 +244,7 @@ void CtObjSlotLoad(uint8_t* s, const uint8_t* rom, long romLen, int loc) {
 void CtObjSlotService(CtObjSlotIo* io) {
   uint8_t* s = io->s;
   for (int Y = 0; Y < 0x90; Y += 0x0C) {                           // 3DE425-42F
-    uint8_t* r = s + 0x0520 + Y;
+    uint8_t* r = s + BR_OBJSLOT_REC + Y;
     r[4]++;                                                        // 3DE3AC-3B0
     if (r[4] != r[5]) continue;                                    // 3DE3B3-3B6
     r[4] = 0;                                                      // 3DE3B8-3BA

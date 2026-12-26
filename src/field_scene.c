@@ -175,7 +175,7 @@ void fieldRingMenuOpen(int exch, int loader, int mb) {
 // C2/CE8A `LDX #CE96 / JSR C2/8385` right after C2/CE86's FF/F677: VRAM $7000-$72FF <- $7E:B000, $600 bytes.
 void fieldRingMenuExchChars(const uint8_t* s7, int ok) {
   for (int k = 0; k < 0x300; k++) {
-    g_fieldVram[0x7000 + k] = ok ? (uint16_t)(s7[0xB000 + 2 * k] | (s7[0xB001 + 2 * k] << 8)) : 0;
+    g_fieldVram[0x7000 + k] = ok ? (uint16_t)(s7[MR_FORM_WAVE_CHR + 2 * k] | (s7[MR_FORM_WAVE_CHR + 1 + 2 * k] << 8)) : 0;
     g_ringKnown[0x1000 + k] = (uint8_t)(ok != 0);
   }
 }
@@ -336,7 +336,7 @@ void fieldPaletteRows(uint8_t* s, int loc) {
   size_t src = 0x3624C0u + (size_t)FR(REC + 3) * 0xD2;                         // 7084-709E
   for (int r = 0; r < 7; r++, src += 0x1E) {                                   // (the scene palettes: CT_ASSET_TABLE)
     const uint8_t* p = CtRomPtr(rom, rl, (long)src, 0x1E);
-    if (p) memcpy(s + 0x2022 + r * 0x20, p, 0x1E); }
+    if (p) memcpy(s + BR_CGRAM_BASE + 0x22 + r * 0x20, p, 0x1E); }
 }
 void fieldPaletteText(uint8_t* s) {
   long rl = 0; const uint8_t* rom = CtBattleRom(&rl);
@@ -344,10 +344,10 @@ void fieldPaletteText(uint8_t* s) {
   { long t = 0x3FB210L + (long)(s[BR_CONFIG_CURSOR_MEMORY] & 7) * 16 + 2;                       // 70E9-7107
     const uint8_t* src = CtRomPtr(rom, rl, t, 0x1E);
     if (!src) return;
-    memcpy(s + 0x2002, src, 0x1E); }
+    memcpy(s + BR_CGRAM_BASE + 2, src, 0x1E); }
   fieldWindowFromRom(s);                                                       // (C0/6E5C / C0/29F7, same load)
   s[BR_CGRAM_BASE + 0x12] = 0x63; s[BR_CGRAM_BASE + 0x13] = 0x0C; s[BR_CGRAM_BASE + 0x14] = 0xC6; s[BR_CGRAM_BASE + 0x15] = 0x18; s[BR_CGRAM_BASE + 0x16] = 0x9C; s[BR_CGRAM_BASE + 0x17] = 0x73;   // 7108-7119
-  memcpy(s + 0x2200, s + 0x2000, 0x200);                                       // 711D-712A: `LDA #01FF / MVN $7E,$7E`, the whole page (the OBJ rows carry C2/834D's weapon colours)
+  memcpy(s + BR_CGRAM_LIVE, s + BR_CGRAM_BASE, 0x200);                         // 711D-712A: `LDA #01FF / MVN $7E,$7E`, the whole page (the OBJ rows carry C2/834D's weapon colours)
 }
 // C0/0112 / C0/0116, the location load's last two legs (C0/0100-0119, after C0/56D4 and before C0/008E's object init):
 // FD/DE98 lays the animated tiles' records and tables, FD/E292 the colour animation's records 0-5. A load runs them
@@ -362,14 +362,14 @@ void fieldBgAnimLoad(uint8_t* s, int loc) {
     printf("tileanim load f%d loc %03X 051D=%02X 0153=%02X 05B0=", g_sndTraceFrame, loc, s[FR_TILEANIM_TICK], s[FR_HDMA_BUILD_FLAGS]);
     for (int k = 0; k < 15; k++) printf("%02X", s[FR_TILEANIM_REC + k]);
     printf(" 7F0400=");
-    for (int k = 0; k < 16; k++) printf("%02X", s[0x10400 + k]);
+    for (int k = 0; k < 16; k++) printf("%02X", s[B7_IMAGE(B7_TILEANIM_STEPS) + k]);
     printf("\n");
   }
 }
 // C0/28E1 at one of its sites: C0/286C's first JSR (a load's C0/2848; the menus' reload through C0/2824) and C0/18C4
 // after a battle, each after a fresh map in WRAM. CT_DOORLIST=1 prints a line per call (field_door_list.md).
 void fieldDoorListPrint(void) {
-  const uint8_t* w = CtWramSys(fieldWram()) + 0x11CC8;     // $7F:1CC8 in the flat image
+  const uint8_t* w = CtWramSys(fieldWram()) + B7_IMAGE(B7_OPENED_DOORS);   // $7F:1CC8 in the flat image
   printf(" list");
   if (w[1] & 0x80) printf(" -");
   for (int k = 0; k < 16 && !(w[k * 2 + 1] & 0x80); k++) printf(" %02X%02X", w[k * 2 + 1], w[k * 2]);
@@ -387,7 +387,7 @@ void fieldDoorListApply(const char* site, int frameNo) {
 // `$0B8A` / `$0B8B` (C0/42C4, 4339, 43EC) and the monster loaders' claims (C0/47AC) land in between.
 void fieldPassObjSlots(void) {
   uint8_t* s = CtWramSys(fieldWram());
-  if (s) memset(s + 0x0B88, 0x80, 0x1E);                    // 6F8D LDX #1E / 6F8F LDA #80 / STA $2180 / DEX / BNE
+  if (s) memset(s + FV_OBJ_SLOT_OWNER, 0x80, 0x1E);         // 6F8D LDX #1E / 6F8F LDA #80 / STA $2180 / DEX / BNE
 }
 // C2/AFED's panel loop, `B02B LDA $0D5D / BEQ / LDA #12 / B032 STA $1811,Y` (Y = C2/F626's block of the member,
 // C2/8820's `LDA $0D5F,X`): the weak pose 12 when C2/A1EF set $0D5D (`LDA $0D38,X / CMP $9A93 / BCC`), else 00. Run
@@ -428,9 +428,9 @@ void fieldTilePacketsWram(const uint8_t* rimg, long rl, int loc, uint8_t* s) {
     if (idx == 0xFF) continue;
     long pe = 0x362220L + (long)idx * 3;
     unsigned a = (unsigned)CtRomByte(rimg, rl, pe) | ((unsigned)CtRomByte(rimg, rl, pe + 1) << 8) | ((unsigned)CtRomByte(rimg, rl, pe + 2) << 16);
-    size_t n = ct_lz_decompress_bounded(rimg, (size_t)rl, s + 0x3000, 0x10000 - 0x3000, ct_lz_hirom_offset(a));
+    size_t n = ct_lz_decompress_bounded(rimg, (size_t)rl, s + FR_TILE_PACKET, 0x10000 - FR_TILE_PACKET, ct_lz_hirom_offset(a));
     for (size_t k = 0; k < n && k < sizeof g_ctMapVouch; k++) g_ctMapVouch[k] = 1;
-    CtVmBgWramMark(0x3000, 0x3000 + (int)n, 1);                              // (and its bytes past $7E:C800, if any)
+    CtVmBgWramMark(FR_TILE_PACKET, FR_TILE_PACKET + (int)n, 1);              // (and its bytes past $7E:C800, if any)
   }
 }
 // C0/A33B, the location's map into WRAM: `JSL C3/0002` lays the image at $7E:B500, C0/A36A-A4FD decodes its six header bytes
@@ -449,7 +449,7 @@ void fieldMapBuildPart(uint8_t* s, int loc, int part) {
     int ok = ct_lz_map_to_wram(rimg, (size_t)rl, loc, s);                       // the image, and C0/A521's cells
     g_ctLzMapVouch = NULL; g_ctLzMapImageHook = NULL;
     if (!ok) return;
-    if (part & 1) fieldMapHeaderA36A(s, loc, rimg, rl, s + 0xB500);
+    if (part & 1) fieldMapHeaderA36A(s, loc, rimg, rl, s + FR_MAP_IMAGE);
     fieldExitPlaneWram(s, loc);                                                // A503 JSR C0/A66B
   } else {
     uint8_t h[6];
@@ -511,8 +511,8 @@ void fieldMapHeaderStage(uint8_t* s, int loc) {
       fieldLowKnown(CT_VRAM_BG3_CHARS, 0x800, 1);
     }
     fieldMapBuildA33B(s, loc);                                                 // C0/A33B: the map at $7E:3000..30C0/7000 and its header
-    if (s) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + 0xB000);              // C0/09DD -> $7E:B000, kept when FF: after
-    if (s) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + 0xC000);             // C0/0A14 -> $7E:C000 (the BG3 assembly)
+    if (s) ct_lz_load_assembly(rimg, (size_t)rl, loc, s + FR_BG12_METATILES);   // C0/09DD -> $7E:B000, kept when FF: after
+    if (s) ct_lz_load_assembly3(rimg, (size_t)rl, loc, s + FR_BG3_METATILES);   // C0/0A14 -> $7E:C000 (the BG3 assembly)
                                                                                  //   the race 1B1's fill reads the credits'
                                                                                  //   text the race program left there
     g_fieldVramFillPending = 1;
@@ -524,7 +524,7 @@ void fieldMapHeaderStage(uint8_t* s, int loc) {
 // FD/C124's tail, `STZ $27 / JSR FD/D52D` (D = $0100, B = $7F): the window's gradient records (CGADSUB, COLDATA) HDMA
 // channel 6 reads; 90 records at $7F:1538..$15EB, then `MVN $7F,$7F` of $1538..$1637 onto $1600..$16FF. textbox.md.
 void fieldWindowGradientD52D(uint8_t* w7) {
-  uint8_t* dp = w7 + 0x0100;
+  uint8_t* dp = w7 + FV_DIRECT_PAGE;
   uint8_t* b7f = w7 + 0x10000;
   dp[0x27] = 0;                                                    // C1E7 STZ $27
   uint8_t q = 0x28 / 8, r = 0x28 % 8, x = 0, a;                    // D52D-D545: $4214 / $4216
@@ -609,7 +609,7 @@ void fieldSeedVramTilemaps(Field* f) {
   if (!g_fieldVramFillPending || !f->sd || !f->vm) return;
   if (g_seedVramKnown) { g_fieldVramFillPending = 0; return; }   // (CT_SEED_VRAM_KNOWN: the console's own tilemaps stay)
   const uint8_t* s7 = CtSceneMem7E(f->vm);
-  CtFieldSceneVramTilemaps(f->sd, g_fieldVram, s7 + 0xB000, s7 + 0xC000, s7[FR_LAYER_MAP_BUILT], (s7[FR_MAP_HAS_BG3] & 1) && !s7[FR_NO_BG3_TILESET]);
+  CtFieldSceneVramTilemaps(f->sd, g_fieldVram, s7 + FR_BG12_METATILES, s7 + FR_BG3_METATILES, s7[FR_LAYER_MAP_BUILT], (s7[FR_MAP_HAS_BG3] & 1) && !s7[FR_NO_BG3_TILESET]);
   fieldRingForget();                                     // (the seed carries no VRAM: what the tilemaps hold is not known)
   g_fieldVramFillPending = 0;
 }

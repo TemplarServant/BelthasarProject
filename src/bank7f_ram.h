@@ -26,6 +26,7 @@ enum {
   B7_TEXT_ARGS                = 0x0200,   // [0..] the text engine's arguments in bank $7F: the item id a treasure's message names (C0/1E69), a battle message's (C1/BC28)
   B7_HDMA_WINDOW_PARITY       = 0x0351,   // bit 0 picks the table HDMA channel 7's records point at (`LDA $0351` with DB = $7F, FD/C439 and FD/C477); not the wipe's step $7E:0351
   B7_WORLD_SCRIPTS            = 0x0400,   // the world's packets as they are unpacked: the triggers C6:FFC0[+15] (C2/2A44, their tables copied out from C2/2A7E on), then over them the scripts C6:FFE0[+16] (C2/2A16) the objects run from
+  B7_TILEANIM_STEPS           = 0x0400,   // [$20 * record + 2 * slot] the animated tiles' eight steps a record, + $10 their eight sources (FD/DE98 lays them, FD/E022 adds `$7F0400,X`)
   B7_LOAD_CLEARED             = 0x0580,   // a location's load clears bank $7F from here to B7_LOAD_CLEARED_END (C0/58CA): the objects' pages of the event programs, the party's velocity ring and the field's HDMA tables
   B7_FIELD_HDMA_TABLES        = 0x0F80,   // [$57 * channel] the field's eight HDMA tables, set A; set B's lie $2B8 further (FD/C2C1's two mode tables FD:C2DF / C2E5, programmed by FD/C1EE)
   B7_FIELD_HDMA_BGSC          = 0x14F0,   // the field HDMA channel 0's record: BG1SC .. BG4SC ($2107-$210A), FD/C129-C14C
@@ -59,6 +60,7 @@ enum {
   B7_MENU_STASH_WINDOW_WAVE   = 0x1D26,   // ...the window wave's switch $1DF9 (C0/019D-01A0; back at C0/01FF)
   B7_FIELD_HDMA_WAVE          = 0x1D27,   // [4 * line] the wave's sixteen lines, set A: BG3's scroll X, Y a line -- for BG2 too, when it has the wave --, then the same again (FD/C5E2)
   B7_FIELD_HDMA_WAVE_B        = 0x1DA7,   // [4 * line] the wave's lines, set B (FD/C732)
+  B7_BATTLE_STASH_FIELD       = 0x2000,   // the copy itself, $14E0 bytes of the field's $0920-$1DFF: C0/0918 `LDX #0920 / LDY #2000 / MVN`, back by C0/0905
   B7_BATTLE_STASH_CGADSUB     = 0x22C0,   // the field's $0BE0 in the copy of $0920-$1DFF a fight's start keeps at $7F:2000 (C0/0918), which channel 6 takes in the builds made with bit 7 of $53, a fight's entry (C0/1899) and its end (C0/0B0D; FD/C42E)
   B7_BATTLE_STASH_SCROLL      = 0x3467,   // [2 * k] the field's six scroll words $1D87..$1D91 in the same copy (FD/C403-C424)
   B7_OBJ_PIECES_STAGED        = 0x4802,   // [$1700,X + 8 * piece] the pieces of an object's pose, 8 bytes each: X and Y offsets (words), tile, attribute; the anim drain writes them (C0/CCB6-CDBE)

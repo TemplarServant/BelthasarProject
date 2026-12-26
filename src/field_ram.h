@@ -161,6 +161,8 @@ enum {
   FR_SOUND_INSTR_TO_LOAD      = 0x1F20,   // [2 * k] those of them not resident yet, 16 words, 0 ends the list (C7/0203, C7/030B): C7/0344 loads them
   FR_SOUND_SAMPLE_DIR_STAGE   = 0x1F80,   // [4 * k] the DSP sample directory staged for ARAM $1E80, 64 bytes: per instrument of the song the sample's start and its loop point (C7/037D-03C6); C7/03EF sends it
   FR_BATTLE_OBJ_SHEET_MIRROR  = 0x2D00,   // [2 * word] the fight's OBJ tile mirror, $0C00 bytes: the boot NMI's step 3 (CC/E1B0, $98CA) ships $7E:2D00 x $0C00 to VRAM word $1800, OBJ tiles 180-1DF; CC/EE8C-EECB writes the common sheet into it ($2F00.., $3100..), the boot's clear CF/FB92 zeroes it
+  FR_TILE_PACKET              = 0x3000,   // where C0/6D2F unpacks each of the tileset's packets on its way to VRAM (6D49 `LDA #3000 / STA $0303`), before the map's cells take the place
+  FR_MAP_IMAGE                = 0xB500,   // the location's map as its packet unpacks (C0/A352 `LDA #B500 / STA $0303`): six header bytes, then the planes C0/A521 copies out
   FR_MAP_BG1_CELLS            = 0x3000,   // [row << 8 | col] the location's BG1 metatile ids, a byte a cell, rows at stride 0x100 (C0/A548 builds it, dims $0BCB x $0BCD); BG2's plane is +0x40, BG3's +0x80, the ninth bit in $30C0; the edge streamers read `$7E:3000,X` (C0/7612..), a chest's lid bumps its cell (C0/1700 `INC A / STA $7E3000,X`, C0/A793-A7A5)
   FR_MAP_BG2_CELLS            = 0x3040,   // [row << 8 | col] the location's BG2 metatile ids (C0/A57D builds it, dims $0BCF x $0BD1): the layer's plane at +0x40 of $7E:3000 (readers C0/79CF, C0/7BA9)
   FR_MAP_BG3_CELLS            = 0x3080,   // [row << 8 | col] the location's BG3 tile ids (C0/A5B9 builds it, dims $0BD3 x $0BD5, only when the map's byte 1 bit 7 is set): the layer's plane at +0x80 of $7E:3000 (readers C0/7D66, C0/7E60)
@@ -169,6 +171,8 @@ enum {
   FR_TILE_PROP2               = 0x7040,   // [row << 8 | col] the tiles' third property byte (the z-plane bits; bit 7 a wall for the movers, C0/ACFD / C0/ADAE `LDA $7E7040,X / BMI`; C0/9AC8 fetches it into $1D5C): streamed by C0/A5F0-A630, moved by ops E4 / E5 (C0/AF4E flag bit 5); the fight's staging copies its camera window to $2B23 (C0/039B)
   FR_EXIT_PLANE               = 0x7080,   // [row << 8 | col] the exit plane: the index of the location's exit record at the cell, 80 none; C0/A66B fills it with 80 and stores each record's index over its tiles (A6CE / A6EE `STA $7E7080,X`), the step's test C0/9CAB-9CF3 reads it (9CB7 `LDA $7E7080,X`)
   FR_TREASURE_PLANE           = 0x70C0,   // [row << 8 | col] the treasure plane: the slot of the location's chest record at the cell, bit 7 none; C0/A712 fills it with 80 and C0/A771-A77E stores each record's slot (`STA $7E70C0,X`), C0/9AA1 `LDA $7E70C0,X / BMI` tests it
+  FR_BG12_METATILES           = 0xB000,   // [8 * metatile] BG1's and BG2's metatile records, four tilemap words TL TR BL BR: C0/763E `LDA $7EB000,X`, C0/764B `LDA $7EB002,X` (X = the cell's nine-bit id * 8)
+  FR_BG3_METATILES            = 0xC000,   // [8 * metatile] BG3's, the id eight bits (C0/7D66's `LDA $7EC000,X`)
   FR_VRAM_STAGING             = 0xF000,   // [2 * k] the field's VRAM staging buffer $7E:F000, filled through the WRAM port: the window's ten map rows (C0/29F7; the NMI's C0/6EB0 ships 0x280 bytes to VRAM $1D00 on $47 bit 0), the text map (C0/2B78; C0/6EF1 ships 0x200 to $1C00 on bit 1), the dialogue's line buffer (C0/20B2 clears it, C0/6ECB ships 0x400)
 };
 
