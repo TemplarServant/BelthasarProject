@@ -486,6 +486,12 @@
       "recipe": "fxr_magus_fight_before",
       "kind": "state",
       "doc": "Magus's chamber (loc 0AC, storyline 88) 88 frames before his fight, the party at 1 HP: the fight is lost on his first hit and scene 0AC obj9 runs `FF 96`"
+    },
+    {
+      "path": "saves/battle_re/sanctum_hall_end.lakewram",
+      "recipe": "fxr_pt_24_sanctum_hall",
+      "kind": "lakewram",
+      "doc": "Magus's castle, the hall 082 at the end of the playthrough's leg 24, before its door into 083 (Crono, Lucca, Frog), for Belthasar --loadwram"
     }
   ]
 }

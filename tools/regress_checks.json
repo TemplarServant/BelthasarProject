@@ -55622,6 +55622,9 @@
         "ct_assets.dat",
         "saves/battle_re/gato_wait.state",
         "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/sanctum_hall_end.lakewram",
+        "tools/battle_ab.py",
+        "tools/playthrough.py",
         "tools/fill_effect_circle_check.py"
       ],
       "expect": [
@@ -55629,15 +55632,22 @@
         "fill-circle: f990: held 1; 12 uncovered lines, 5 with the disc, 7 without; 0 differ from the ROM's record",
         "fill-circle: f1000: held 1; 12 uncovered lines, 5 with the disc, 7 without; 0 differ from the ROM's record",
         "fill-ramp: f1008: held 1; 12 uncovered lines, 12 with the ring, 0 differ from the ROM's records",
-        "fill-wave: f997: lines 160-171 crc 40927DD4"
+        "fill-wave: f997: lines 160-171 crc 40927DD4",
+        "fill-top-circle: f1000: held 1; 11 lines past 211, 4 with the disc, 7 without; 0 differ from the ROM's record",
+        "fill-top-wide: f1000: 11 lines past 211: 0 differ from the ROM's record, 0 tinted at the sides",
+        "fill-top-ramp: f1008: held 1; 11 lines past 211, 11 with the ring, 0 differ from the ROM's records",
+        "fill-top-wave: f997: lines 212-222 crc 782FC1B4",
+        "fill-top-carried: 4E f1200: 0 of 11 lines cut short, crc 24AFDED9",
+        "fill-top-trimmed: 3F f1112: 0 of 11 lines cut short, crc D996AF57",
+        "fill-tall-circle: f2780: centre line 199, 23 lines under the screen, 15 with the disc; 0 pixels differ from its upper half"
       ],
       "pin": [
         "^fill-"
       ],
       "tier": "full",
-      "timeout_s": 300,
-      "note_pass": "the mod \"Fill the bottom lines\": on the lines the lowered fight window uncovers an effect's circle, colour ramp and wave go on, by the game's own line records",
-      "notes": "Found by playing (2026-12-24, Fire Whirl on the Naga-ettes): under the red disc a column stood down to the lowered window. The lines the HUD leaves took every register of the nearest arena line. What a program writes a line at a time now goes on from that line's record (btFxRecOn / btFxBandRow, battle_effects.c): the window edges at $C161 / $C4E1 (CD/35A5, to line DE), BG3's scroll there or at $BD89 (32 records over and over), the colour ramp at $BB05 (96 over and over). Found by running all 60 dual and triple techs and the 56 single ones with the option on: 38 had a circle wrong on those lines, and the wave or the ramp showed wrong in 7 of the 16 looked at closely. The wave is pinned by CRC: no independent reading of it. With the option off the picture does not change.",
+      "timeout_s": 600,
+      "note_pass": "the mod \"Fill the bottom lines\": on the lines the lowered fight window uncovers, and on lines 212-222 with the windows at the top, an effect's circle, colour ramp and wave go on, by the game's own line records",
+      "notes": "Found by playing (2026-12-24, Fire Whirl on the Naga-ettes): under the red disc a column stood down to the lowered window. The lines the HUD leaves took every register of the nearest arena line. What a program writes a line at a time now goes on from that line's record (btFxRecOn / btFxBandRow, battle_effects.c): the window edges at $C161 / $C4E1 (CD/35A5, to line DE), BG3's scroll there or at $BD89 (32 records over and over), the colour ramp at $BB05 (96 over and over). Found by running all 60 dual and triple techs and the 56 single ones with the option on: 38 had a circle wrong on those lines, and the wave or the ramp showed wrong in 7 of the 16 looked at closely. The wave is pinned by CRC: no independent reading of it. With the option off the picture does not change. With the windows at the top (found by playing, 2026-12-25, Fire Whirl in the cathedral, loc 083): no table of the fight reaches past line 211 (every preset at CE:F58E is 212 lines long), so lines 212-222 kept line 211's registers and the column stood there; they go on from line 211's records now (fill-top-*). Two rings the ROM leaves unfinished below the screen go on too: op B2 carries 216 of 224 lines (fill-top-carried), a circle's placer trims r - cy rows too many with its top clipped (fill-top-trimmed, CD/35E1). fill-top-wave, -carried and -trimmed are pinned by CRC, seen by eye. fill-tall-circle: the display's taller picture shows the room under the screen, where the disc must mirror its upper half.",
       "mutations": [
         {
           "file": "src/battle_effects.c",
@@ -55656,6 +55666,30 @@
           "find": "{ BR_ARENA_BG3_SCROLL_REC, 0x80, 1 }",
           "replace": "{ BR_ARENA_BG3_SCROLL_REC, 0, 1 }",
           "why": "BG3's wave stops at the last arena line: a straight edge down to the window"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "      o->regs[line] = btFxBandRow(o, mem, BT_FX_LAST_READ, line);",
+          "replace": "      (void)line;   // MUT",
+          "why": "the windows at the top: lines 212-222 keep line 211's registers, the column the player saw"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "to->from = from; to->n = BT_FX_KEPT - from;",
+          "replace": "to->from = from; to->n = 0;   /* MUT */",
+          "why": "the ring op B2 carries ends at line 215, and a bright band crosses the screen under it"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "  for (; row < end; row++)",
+          "replace": "  for (; 0; row++)   /* MUT */",
+          "why": "a ring whose top is clipped loses its last lines, as the ROM's records have it below the screen"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "      if (btFxEdgesKept(mem, at >=",
+          "replace": "      if (0 && btFxEdgesKept(mem, at >=",
+          "why": "the display's taller picture: under the screen the disc goes on as a column"
         }
       ]
     },
@@ -61567,7 +61601,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 861 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 861 check(s) read 312 state file(s): 249 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
@@ -61589,7 +61623,7 @@
         "tools/playthrough.py"
       ],
       "expect": [
-        "seed-fade: 63 seed file(s) read, 2 inside the load's ramp, 21 check(s) start the port from them and say so, 0 do not; 1 not judged"
+        "seed-fade: 64 seed file(s) read, 2 inside the load's ramp, 21 check(s) start the port from them and say so, 0 do not; 1 not judged"
       ],
       "pin": [
         "^seed-fade: "
@@ -75819,7 +75853,7 @@
       ],
       "expect": [
         "fight-rows cores: 468 pictures, 0 differ",
-        "fight-rows pack: 321 pictures, 0 differ; the effect on 75 frames, 4607940 points",
+        "fight-rows pack: 321 pictures, 0 differ; the effect on 75 frames, 4602084 points",
         "fight-rows again: 669 pictures, 0 differ",
         "fight-rows asked: 468 pictures, 0 differ"
       ],
@@ -76151,7 +76185,7 @@
         "artmap-check: 87:20 noise ok: 3 pictures of 3, 432356 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 398:20 noise ok: 3 pictures of 3, 600562 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
         "artmap-check: 197:20 noise ok: 3 pictures of 3, 582891 pixels of other art, 0 wrong, 0 kept, 0 mirrored",
-        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288079 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
+        "artmap-check: 19:902+flare@display noise ok: 3 pictures of 3, 1288080 pixels of other art, 0 wrong, 0 kept, 0 mirrored"
       ],
       "pin": [
         "^artmap-check: "
