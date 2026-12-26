@@ -33,6 +33,7 @@ enum {
   WR_COLDATA_RED_SHADOW       = 0x0048,   // the fixed colour's red: the NMI pushes `LDA $48 / ORA #20 / STA $2132` (C2/02A9-02AD)
   WR_COLDATA_GREEN_SHADOW     = 0x0049,   // the fixed colour's green: the NMI pushes `LDA $49 / ORA #40 / STA $2132` (C2/02A2-02A6)
   WR_HDMAEN_SHADOW            = 0x004A,   // the HDMAEN shadow: the NMI pushes `LDA $4A / STA $420C` (C2/0326); the natives TSB their channels (C6/E448 #02, C2/7A88 #06), zeroed before the menu (C2/2540)
+  WR_CURRENT_OBJECT           = 0x004E,   // the object the pass is on (word, its block's address): C2/053C `STX $4E` before each one's class routine, C2/0541 reads it back
   WR_VIEW_COL                 = 0x00E3,   // [2 * layer] the map column at the screen's left edge, in 8-pixel cells (word): op 3E makes the layer's scroll of it (C2/09DB `LDA $E3,X / ASL x3 / STA $20,X`), and half of it + 8 is the region cell under the screen's middle (C2/2F54)
   WR_VIEW_ROW                 = 0x00E7,   // [2 * layer] ...and the row at its top (word; C2/09E2 `LDA $E7,X / ASL x3 / STA $26,X`, C2/2F5C)
   WR_MUSIC_REGION             = 0x00EB,   // the music-zone object's region under the lead, FF none: C2/2FA5 `$EB = FF`, C2/3004 STA $EB from the region map, FF outside the {0,1,7} / on-foot gate (C2/3038); C2/3077 `LDA $EB / TAX / LDA $1B9B,X` picks the region's song

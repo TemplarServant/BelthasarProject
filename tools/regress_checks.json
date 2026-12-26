@@ -31484,8 +31484,8 @@
         },
         {
           "file": "src/seq_entry3.c",
-          "find": "  wr(w, 0x7841, 0);",
-          "replace": "  w[0x7841] = 0;   /* MUT */",
+          "find": "  wr(w, SR_OVL_MAP_VRAM_OPERAND, 0);",
+          "replace": "  w[SR_OVL_MAP_VRAM_OPERAND] = 0;   /* MUT */",
           "why": "the setup's STZ $7841 is 16-bit"
         }
       ]
@@ -31661,8 +31661,8 @@
         },
         {
           "file": "src/seq_entry4pic.c",
-          "find": "0x10200 + ((unsigned)w[0x0C00 + k] << 5), 0x20);",
-          "replace": "0x10200 + ((unsigned)w[0x0C00 + k] << 4), 0x20);   /* MUT */",
+          "find": "B7_IMAGE(B7_SEQ_PACKET) + ((unsigned)w[SR_E4_TILE_LIST + k] << 5), 0x20);",
+          "replace": "B7_IMAGE(B7_SEQ_PACKET) + ((unsigned)w[SR_E4_TILE_LIST + k] << 4), 0x20);   /* MUT */",
           "why": "$54EA's tiles are 32 bytes each"
         },
         {
@@ -31679,8 +31679,8 @@
         },
         {
           "file": "src/seq_entry4pic.c",
-          "find": "  ww(w, 0x00FE, 0x06F9);",
-          "replace": "  ww(w, 0x00FE, 0x06F7);   /* MUT */",
+          "find": "  ww(w, SR_STACK_SAVED, 0x06F9);",
+          "replace": "  ww(w, SR_STACK_SAVED, 0x06F7);   /* MUT */",
           "why": "$350E keeps the stack pointer $06F9 in $00FE"
         },
         {
@@ -31804,8 +31804,8 @@
         },
         {
           "file": "src/seq_entry7pic.c",
-          "find": "  ww(w, 0x21E2, 0x77BD);",
-          "replace": "  ww(w, 0x21E2, 0x0000);",
+          "find": "  ww(w, BR_CGRAM_BASE + 0x1E2, 0x77BD);",
+          "replace": "  ww(w, BR_CGRAM_BASE + 0x1E2, 0x0000);",
           "why": "$8772 writes three colours into the palette page"
         },
         {
@@ -51393,8 +51393,8 @@
         },
         {
           "file": "src/seq_entry4.c",
-          "find": "    case 0x5640: wr(w, 0x582E, 0x0080); wr(w, 0x0A20, 0x5604); return 0;",
-          "replace": "    case 0x5640: wr(w, 0x582E, 0x0080); return 0;   /* MUT */",
+          "find": "    case 0x5640: wr(w, SR_OVL_STARS_FAR_BRANCH_OP, 0x0080); wr(w, SR_PAGE_A_IP, 0x5604); return 0;",
+          "replace": "    case 0x5640: wr(w, SR_OVL_STARS_FAR_BRANCH_OP, 0x0080); return 0;   /* MUT */",
           "why": "page B's call $5640 sends page A to its last part ($5604: the planet's sprite, then the fade that ENDs)"
         }
       ],

@@ -24,6 +24,7 @@ enum {
   B7_SONG_HELD                = 0x01ED,   // non-zero: the song in $7E:29AE goes on across a location or a world -- the field's load (C0/1B53) and the overworld's loader, zoning object and play-song op keep it (C2/2F0F, C2/2FAE, C2/18F3); set by C6/E63F, cleared by C6/E645
   B7_BATTLE_KILLED_SLOTS      = 0x01EE,   // bit k: enemy slot k's death was on record at the fight's end (FD/AAB0-AACE from DEATH_LATCHED), the list the field keeps
   B7_TEXT_ARGS                = 0x0200,   // [0..] the text engine's arguments in bank $7F: the item id a treasure's message names (C0/1E69), a battle message's (C1/BC28)
+  B7_SEQ_PACKET               = 0x0200,   // a sequence's packet as it unpacks, on its way to VRAM (the setups' `$0303 = 0200` with bank $7F: 53F7, 624D)
   B7_HDMA_WINDOW_PARITY       = 0x0351,   // bit 0 picks the table HDMA channel 7's records point at (`LDA $0351` with DB = $7F, FD/C439 and FD/C477); not the wipe's step $7E:0351
   B7_WORLD_SCRIPTS            = 0x0400,   // the world's packets as they are unpacked: the triggers C6:FFC0[+15] (C2/2A44, their tables copied out from C2/2A7E on), then over them the scripts C6:FFE0[+16] (C2/2A16) the objects run from
   B7_LOAD_CLEARED             = 0x0580,   // a location's load clears bank $7F from here to B7_LOAD_CLEARED_END (C0/58CA): the objects' pages of the event programs, the party's velocity ring and the field's HDMA tables
@@ -76,6 +77,7 @@ enum {
   B7_GW_STORY_SAVE            = 0x74B3,   // the story page $7F:0000-01FF while the gate warp uses it as scratch (FD/EAA6), put back at the end
   B7_WORLD_COLOURS            = 0x8C00,   // [2 * colour] the overworld's 256 colours as unpacked, copied to the CGRAM shadow $7E:0920 (C2/2D2E; the time gauge's C2/73F5)
   B7_WORLD_UNPACK             = 0x9000,   // where the overworld's tile and map packets are unpacked before they go to VRAM (C2/2768-27DE and C2/2CC4-2D0D; the time gauge's C2/7389, C2/7361)
+  B7_SEQ_TILES_LEFT           = 0xFFFE,   // the tiles left of the list entry 4's setup sends (word; 54FC `STX $FFFE`, 551E `DEC $FFFE`)
 };
 
 #endif

@@ -105,6 +105,7 @@ enum {
   FV_HEADING_TARGET_Y         = 0x01F3,   // the Y of the point the heading builder C0/ABA2 measures to (`LDA $F3 / SEC / SBC $F1`, C0/ABA4): a target object's tile Y $1881,X (C0/5235, 52E0, 5378, 544C, 55B6) or the script's (C0/4D31); the adjacency tests compare against it (C0/5245-5250). (The tile streamers C0/80DD / 8560 / 8686 reuse DP $F3 -- not in these sources.)
   FV_CHEST_SFX_ID             = 0x01FB,   // the chest's sound id: C0/1BA7 `LDA $FB` -> $1E01 with command 19 (its one caller the chest arm C0/16EB); 65 from the load's init (C0/0C54-0C56)
   FV_DOOR_SFX_ID              = 0x01FC,   // the door's sound id: C0/1B90 `LDA $FC` -> $1E01 with command 19 (the five door handlers C0/0D92, 0E8F, 1040, 1212, 149D); 53 from the load's init (C0/0C50-0C52)
+  FV_C3_DIRECT_PAGE           = 0x0300,   // bank C3's direct page in the wipe C3/01E4 (01EC `LDA #0300 / TCD`): its $50 is WIPE_MODE
   FV_QUAD_LINES_PTR           = 0x0350,   // C3/0EFA's line buffer, a long pointer ($0350-$0352): C0/2487 stores $17C8 / $1AC8 and 7F
   FV_QUAD_CORNERS             = 0x0360,   // [2 * corner] C3/0EFA's four corners, x then y: C0/244B-2480 stores the channels' high bytes
   FV_QUAD_FOOT                = 0x036A,   // the line C3/0EFA's empty ones below start on (word): the top of the first edge going up (C3/0F98 STA $6A)
