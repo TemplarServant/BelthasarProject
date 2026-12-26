@@ -22,6 +22,7 @@
 
 enum {
   BANK_BYTES     = 0x10000,   // a bank of the ROM or of the work RAM: the most a DMA or an unpacked sheet can fill
+  CGRAM_LIVE_AFTER_BASE = BR_CGRAM_LIVE - BR_CGRAM_BASE,   // the live CGRAM page behind the base one: the loads write a palette to both
   POSE_BYTES_MAX = 0x600,     // the tiles of the largest pose, 48 of 32 bytes (a 24-piece sprite's two chips a piece)
 };
 
@@ -247,7 +248,7 @@ static int ctMoveStepA0(uint8_t* r, const uint8_t* rom, const uint8_t* script, i
   return 0;                                               // yield (the step now runs)
 }
 int CtActorMoveStep(uint8_t* r, const uint8_t* rom, int idx) {   // the harness's form: the op at $7F:2001 + $1180,X
-  return ctMoveStepA0(r, rom, r + 0x12001, idx, r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8));
+  return ctMoveStepA0(r, rom, r + FV_SCRIPT_IMAGE + 1, idx, r[FV_OBJ_IP + idx] | (r[FV_OBJ_IP + 1 + idx] << 8));
 }
 
 // C0/5614: the scripted mover's anim-mode selector, run at step issue (op 0x96 at 4FA5 and 4FE3), keyed on $1780,X
@@ -739,7 +740,7 @@ static int ctVmC2Leaf10(uint8_t* r, const uint8_t* rom, int romLen) {
 // C2/F5ED -- map a PC id to its equipped weapon's three-colour palette block in bank $D1. The
 // hardware multiplier does pc*$50; $7E:2629 + that is the weapon slot of the record.
 static int ctVmC2F5ED(uint8_t* r, const uint8_t* rom, int romLen, int pc) {
-  int w = r[(0x2629 + pc * 0x50) & 0xFFFF];              // F601 $4216 / F606 LDA $2629,X / AND #00FF
+  int w = r[(BR_CHAR_SHEET + 0x29 + pc * 0x50) & 0xFFFF];              // F601 $4216 / F606 LDA $2629,X / AND #00FF
   r[FV_C2_WEAPON_ID_SPILL] = (uint8_t)w; r[FV_C2_WEAPON_ID_SPILL + 1] = 0x00;              // F60C STA $041B -- 16-bit
   int v = ((size_t)(0xD6CEC + w) < (size_t)romLen) ? MR(0xD6CEC + w) : 0;   // F610 LDA $CD6CEC,X
   return 0x114B00 + v * 6;                               // F617-F61F: v*2 + v*4 + $4B00, bank $D1
@@ -1180,10 +1181,10 @@ void CtVmTouchRedirect(uint8_t* r) {
                                                        //   already to be preempted to level 2
   // 316C-317E: the hardware multiply is a x128, so $7F0580 is indexed by (priority * 128 + object) --
   // the same per-level save array op 0x02 writes.
-  int sav = 0x10580 + ((cur * 128 + t) & 0xFFFF);
+  int sav = FV_CALL_SAVE + ((cur * 128 + t) & 0xFFFF);
   r[sav]     = r[FV_OBJ_IP + t];                          // 3180 LDA $1180,X / 3185 STA $7F0580,X
   r[sav + 1] = r[FV_OBJ_IP + 1 + t];
-  int ent = 0x12001 + ((t * 16 + 4) & 0xFFFF);         // 3189 ASL A x4 / 3190 ADC #0004 = slot 2
+  int ent = FV_SCRIPT_IMAGE + 1 + ((t * 16 + 4) & 0xFFFF);         // 3189 ASL A x4 / 3190 ADC #0004 = slot 2
   int fn  = r[ent] | (r[ent + 1] << 8);                // 3194 LDA $7F2001,X
   r[FV_OBJ_IP + t] = (uint8_t)fn;                         // 319A STA $1180,X -- the redirect
   r[FV_OBJ_IP + 1 + t] = (uint8_t)(fn >> 8);
@@ -1711,20 +1712,20 @@ enum {
 // (32CA's 16-bit LDX $97, or TAX at 3350, 33D7, 34A3, 34F6); `lit` = the literal parked in $1180 ($171F / $173F /
 // $175F for 0xD9, $16FF for 0xDA). field_d9_party_walk.md.
 static void ctVmPartyRelease(uint8_t* r, int dp, int xr, int lit) {
-  int prio = r[(0x1C00 + xr) & 0xFFFF];                          // 32CC LDA $1C00,X
+  int prio = r[(FV_OBJ_LEVEL + xr) & 0xFFFF];                          // 32CC LDA $1C00,X
   int prod = (prio * 0x80) & 0xFFFF;                             // 32CF/32D2 $4202 x $4203 -> $4216
   int dpv  = r[dp] | (r[dp + 1] << 8);                           // 32DF ADC $97 -- a 16-bit read
   int off  = (prod + dpv) & 0xFFFF;                              // 32DB/32DC/32DF CLC / LDA / ADC
   PUT16(r, TMP_RELEASE_SAVE_OFFSET, off);                        // 32E1 STA $D9 (16-bit)
-  int slot = r[(0x1180 + xr) & 0xFFFF] | (r[(0x1181 + xr) & 0xFFFF] << 8);   // 32E3 (16-bit)
+  int slot = r[(FV_OBJ_IP + xr) & 0xFFFF] | (r[(FV_OBJ_IP + 1 + xr) & 0xFFFF] << 8);   // 32E3 (16-bit)
   // STA $7F0580,X is a long store, so the 24-bit sum could leave WRAM; guarded, not modelled (no reachable offset
   // gets near it).
-  { int ea = (0x7F0580 + off) & 0xFFFFFF;                        // 32E8
+  { int ea = (0x7E0000 + FV_CALL_SAVE + off) & 0xFFFFFF;                        // 32E8
     if (ea >= 0x7E0000 && ea <= 0x7FFFFE) {
       r[ea - 0x7E0000]     = (uint8_t)slot;
       r[ea - 0x7E0000 + 1] = (uint8_t)(slot >> 8); } }
-  r[(0x1180 + dpv) & 0xFFFF] = (uint8_t)lit;                     // 32EC LDX $97 -- 16-bit, always
-  r[(0x1181 + dpv) & 0xFFFF] = (uint8_t)(lit >> 8);              // 32F1 STA $1180,X (16-bit)
+  r[(FV_OBJ_IP + dpv) & 0xFFFF] = (uint8_t)lit;                     // 32EC LDX $97 -- 16-bit, always
+  r[(FV_OBJ_IP + 1 + dpv) & 0xFFFF] = (uint8_t)(lit >> 8);              // 32F1 STA $1180,X (16-bit)
   // SEP #30 at 32F4 zeroes XH, so the four stores below index by the low byte of the value just loaded.
   int x8 = dpv & 0xFF;
   r[FV_OBJ_LEVEL + x8] = 0x00;                                         // 32F8
@@ -1991,7 +1992,7 @@ int CtVmPokeFamily(uint8_t* r, const uint8_t* script, int ip, int* outIp) {
 static int ctVmOp00(uint8_t* r, int idx, int ip, int* carry) {
   int cur = r[FV_OBJ_LEVEL + idx];                             // 5F76
   if (cur == 7) { *carry = 0; return ip; }               // 5F79 CMP #07 / 5F7B BEQ ->5FB3
-  int sl = 0x10580 + (((cur * 0x80) + idx) & 0xFFFF);    // 5F7D-5F8F: the x128 hardware multiply
+  int sl = FV_CALL_SAVE + (((cur * 0x80) + idx) & 0xFFFF);    // 5F7D-5F8F: the x128 hardware multiply
   r[sl] = 0; r[sl + 1] = 0;                              // 5F90 LDA #0000 / 5F93 STA $7F0580,X (16-bit)
   int p = cur;
   for (int guard = 0; guard < 8; guard++) {              // port-side guard: the ROM has no bound here and
@@ -2301,7 +2302,7 @@ void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
     r[BR_OBJSLOT_REC + slot] = 0x00;                                    // 48D6 -- release the slot
     // 48DE-48ED: dest = $7E:($2102 + pal*16). 48F0 `LDA $1400,X` is the 16-bit ROM offset the
     // object loader stashed there; the source bank is $E4 (MVN is `54 dd ss`, dest first).
-    int dst = (0x2102 + pal * 16) & 0xFFFF;
+    int dst = (BR_CGRAM_BASE + 0x102 + pal * 16) & 0xFFFF;
     int src = r[FV_OBJ_PAL_OFFSET + idx] | (r[FV_OBJ_PAL_OFFSET + 1 + idx] << 8);
     for (int k = 0; k < 0x18; k++) {                            // 48F5 LDA #0017 -> 24 bytes
       int s = 0x240000 + ((src + k) & 0xFFFF);
@@ -2309,7 +2310,7 @@ void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
     }
     for (int k = 0; k < 0x18; k++) {                            // 4902/4905 -- the same source
       int s = 0x240000 + ((src + k) & 0xFFFF);                  //   again, dest + $200
-      r[(dst + 0x200 + k) & 0xFFFF] = (s < romLen) ? MR(s) : 0;
+      r[(dst + CGRAM_LIVE_AFTER_BASE + k) & 0xFFFF] = (s < romLen) ? MR(s) : 0;
     }
     out->ip = (ip + 2) & 0xFFFF; out->carry = 1; out->ok = 1; return;     // 490B
   }
@@ -2366,9 +2367,9 @@ void CtVmColorFx(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scri
     int sadr = (ip + 4 + 0x2001) & 0xFFFF;                      // 4A27-4A2C STA $DB (16-bit)
     PUT16(r, TMP_COLOR_SOURCE, sadr);
     for (int k = 0; k <= n; k++)                                // 4A32 MVN $7E,$7F
-      r[(dd + 0x2200 + k) & 0xFFFF] = script[(ip + 4 + k) & 0xFFFF];   // = $7F:(sadr + k)
+      r[(BR_CGRAM_LIVE + dd + k) & 0xFFFF] = script[(ip + 4 + k) & 0xFFFF];   // = $7F:(sadr + k)
     for (int k = 0; k <= n; k++)                                // 4A40, dest $2000, same source
-      r[(dd + 0x2000 + k) & 0xFFFF] = script[(ip + 4 + k) & 0xFFFF];
+      r[(BR_CGRAM_BASE + dd + k) & 0xFFFF] = script[(ip + 4 + k) & 0xFFFF];
     out->ip = (ip + cnt + 2) & 0xFFFF; out->carry = 1; out->ok = 1; return;
   }
   out->ip = (ip + 2) & 0xFFFF; out->carry = 1; out->ok = 1; return;       // 48BD -- the default arm
@@ -3915,7 +3916,7 @@ static void vmVramDma(int word, const uint8_t* src, int bytes) { if (g_ctVramSin
 // is thirty-two zero bytes, so this is a 2048-byte zero fill, read from that source.
 void CtVmBgWramMark(int lo, int hi, int known);
 static void vmFill75A0(uint8_t* r, const uint8_t* rom, int romLen) {
-  CtVmBgWramMark(0xC800, 0xD000, 0);                            // (the caption plane's: gBgKnownW)
+  CtVmBgWramMark(FV_TILEMAP_STAGE, FV_TILEMAP_STAGE + 0x800, 0);                            // (the caption plane's: gBgKnownW)
   for (int q = 0; q < 0x800; q++)
     r[FV_TILEMAP_STAGE + q] = (rom && 0x120000 + (q & 0x1F) < romLen) ? MR(0x120000 + (q & 0x1F)) : 0;   // a dat-only live run has no ROM
 }
@@ -3955,10 +3956,10 @@ int CtVmCaption274D(uint8_t* r, const uint8_t* rom, int romLen) {
     r[FR_SCRIPT_REQUEST_FLAGS] = (uint8_t)(r[FR_SCRIPT_REQUEST_FLAGS] & ~0x0C);                        // 278A LDA #0C / TRB $54
     return 1;
   }
-  CtVmBgWramMark(0xD800, 0xE000, 0);                                 // (C0/278F's line: gBgKnownW)
+  CtVmBgWramMark(FV_TILEMAP_STAGE + 0x1000, FV_TILEMAP_STAGE + 0x1800, 0);                                 // (C0/278F's line: gBgKnownW)
   for (int k = 0; k < 0x40; k++)                                     // 2792-27A4: two MVNs of $20 from $D2:0000, the
     r[FV_TILEMAP_STAGE + 0x1000 + k] = (rom && 0x120000 + (k & 0x1F) < romLen) ? MR(0x120000 + (k & 0x1F)) : 0;   // second at Y = $D820
-  int x = r[FV_CAPTION_CURSOR] | (r[FV_CAPTION_CURSOR + 1] << 8), w = 0xD800;                  // 27AA-27B5 WMADD = $7E:D800, LDX $0BE1
+  int x = r[FV_CAPTION_CURSOR] | (r[FV_CAPTION_CURSOR + 1] << 8), w = FV_TILEMAP_STAGE + 0x1000;                  // 27AA-27B5 WMADD = $7E:D800, LDX $0BE1
   for (;;) {
     long at = 0x3DA000L + x;                                         // 27B8 LDA $FDA000,X (long,X: no bank wrap)
     uint8_t c = (rom && at < romLen) ? MR(at) : 0x80;               // (no ROM: no table -- the record ends here)
@@ -3982,11 +3983,11 @@ int CtVmCaption274D(uint8_t* r, const uint8_t* rom, int romLen) {
 int CtVmCaptionNmi(uint8_t* r) {
   uint8_t v = r[FR_NMI_TILEMAP_JOB];
   if (!v || v <= 4) return 0;                                        // EAD3 BNE / EAD8-EB31 the style arms
-  if (v & 0x08) { vmVramDma(0x7000, r + 0xC800, 0x800); r[FR_NMI_TILEMAP_JOB] = (uint8_t)(v & ~0x08); return 0x08; }
-  if (v & 0x10) { vmVramDma(0x7400, r + 0xC800, 0x800); r[FR_NMI_TILEMAP_JOB] = (uint8_t)(v & ~0x10); return 0x10; }
+  if (v & 0x08) { vmVramDma(0x7000, r + FV_TILEMAP_STAGE, 0x800); r[FR_NMI_TILEMAP_JOB] = (uint8_t)(v & ~0x08); return 0x08; }
+  if (v & 0x10) { vmVramDma(0x7400, r + FV_TILEMAP_STAGE, 0x800); r[FR_NMI_TILEMAP_JOB] = (uint8_t)(v & ~0x10); return 0x10; }
   if (v & 0x20) {
     int va = r[FV_CAPTION_VRAM_ADDR] | (r[FV_CAPTION_VRAM_ADDR + 1] << 8), n = r[FV_CAPTION_UPLOAD_LEN] | (r[FV_CAPTION_UPLOAD_LEN + 1] << 8);   // EC77 LDX $0BE5 / EC97 LDX $0BE7
-    vmVramDma(va, r + 0xD800, n ? n : 0x10000);                      // (DAS = 0 moves 64 KB; 27EB never leaves it 0)
+    vmVramDma(va, r + FV_TILEMAP_STAGE + 0x1000, n ? n : 0x10000);                      // (DAS = 0 moves 64 KB; 27EB never leaves it 0)
     r[FR_NMI_TILEMAP_JOB] = (uint8_t)(v & ~0x20); return 0x20;
   }
   return 0;
@@ -3998,8 +3999,25 @@ int CtVmCaptionNmi(uint8_t* r) {
 // ============================================================================================================
 // The entry fills a 32x32 window at the camera (C0/75E9 / 78EC / 7CB5, DMA'd by C0/7F62); then each layer crossing an
 // 8-pixel boundary gets one row or column built from the WRAM map and DMA'd at the next NMI into its own ring
-// ($1D99-$1D9E), the map cells being the camera window's. D = $1D00 (r + 0x1D00); the scratch and the $74-$F7 cells
+// ($1D99-$1D9E), the map cells being the camera window's. D = $1D00 (`d`; DPG() is a name's place in it); the scratch and the $74-$F7 cells
 // are listed in the note.
+#define DPG(cell) ((cell) - MR_FIELD_WINDOW_PAGE)         // a named cell's place in the direct page $1D00
+// The scratch of the builders (C0/7612 ..) and of C0/7F9A, by what it holds; the lead's step uses the same bytes (FR_PROBE_*).
+enum {
+  TMP_BUILD_META_COL     = 0x1D52,   // the metatile column: the chip column / 2 under the layer's mask (C0/7612's head)
+  TMP_BUILD_META_ROW     = 0x1D54,   // the metatile row: the chip row / 2 under the mask
+  TMP_BUILD_CHIP_COL     = 0x1D58,   // the first chip column (a column's: the column)
+  TMP_BUILD_CHIP_ROW     = 0x1D5A,   // the chip row (a column's: the first)
+  TMP_BUILD_METATILES    = 0x1D5C,   // the metatiles left to write (`DEC $5C`)
+  TMP_BUILD_ROWS_LEFT    = 0x1D5E,   // the chip rows left of a whole tilemap, from 20 (C0/75F8, 7915, 7CCD)
+  TMP_ADDR_ROW_WORDS     = 0x1D52,   // word: the tilemap row * 20 (C0/8145, 81A9, 81E0, 8220)
+  TMP_ADDR_COL           = 0x1D62,   // word: the tilemap column, 0..3F (C0/813D, 81A1, 81D6, 8218)
+  TMP_ADDR_ROW           = 0x1D64,   // word: the tilemap row (C0/81D9)
+  TMP_ADDR_BYTES1        = 0x1D6C,   // word: the first run's bytes, words until they are doubled (C0/815F, 818A; 820A, 8215)
+  TMP_ADDR_BYTES2        = 0x1D6E,   // word: the second run's (C0/8188, 819A, 8213)
+  TMP_ADDR_BYTES3        = 0x1D6A,   // word: the third run's, 2 or 0 (C0/818F, 819E)
+  TMP_ADDR_RUN3          = 0x1D5E,   // word: where the third run goes, from the tilemap's start (C0/8196)
+};
 static uint8_t* gBgW;                                    // $2180's cursor ($2181-$2183 = the buffer, bank $7E)
 int g_ctVramMapDma = 0;                                  // 1 while the sink is handed tilemap words built from the WRAM map,
                                                          //   2 for the words of a column's DMA past what its builder wrote
@@ -4024,9 +4042,9 @@ void CtVmBgKnownFightLeave(const uint8_t* r) {
   memset(gBgKnownFight, 0, sizeof gBgKnownFight);
 }
 void CtVmBgWramMark(int lo, int hi, int known) {                // bytes [lo, hi) of bank $7E: a word is marked known
-  for (int a = 0xC800; a < 0xE000; a += 2) {                    //   when both its bytes are in the range, not known
+  for (int a = FV_TILEMAP_STAGE; a < FV_TILEMAP_STAGE + FV_TILEMAP_STAGE_BYTES; a += 2) {                    //   when both its bytes are in the range, not known
     int in = a >= lo && a + 2 <= hi, touch = a + 2 > lo && a < hi;   //   when either is
-    if (known ? in : touch) gBgKnownW[(a - 0xC800) >> 1] = (uint8_t)(known != 0);
+    if (known ? in : touch) gBgKnownW[(a - FV_TILEMAP_STAGE) >> 1] = (uint8_t)(known != 0);
   }
 }
 // ...unless the host has seen every writer of that byte since a moment its WRAM was the cartridge's: one flag a byte of
@@ -4035,13 +4053,13 @@ void CtVmBgWramMark(int lo, int hi, int known) {                // bytes [lo, hi
 // after a fight, a menu, the overworld or a stage, which use that RAM for their own). All zero = no byte vouched for.
 uint8_t g_ctMapVouch[FV_MAP_CELLS_BYTES];
 static void bgPutW(const uint8_t* r, int a) {
-  gBgOut[(gBgW - (r + 0xC800)) >> 1] = gBgCellOut;
-  gBgKnownW[(gBgW - (r + 0xC800)) >> 1] = (uint8_t)!gBgCellOut;
+  gBgOut[(gBgW - (r + FV_TILEMAP_STAGE)) >> 1] = gBgCellOut;
+  gBgKnownW[(gBgW - (r + FV_TILEMAP_STAGE)) >> 1] = (uint8_t)!gBgCellOut;
   *gBgW++ = r[a]; *gBgW++ = r[a + 1];
 }
 // `bytes` of the buffer at $7E:<buf> to the VRAM word `word`, the marked words apart.
 static void bgDma(const uint8_t* r, int word, int buf, int bytes) {
-  const uint8_t* o = gBgOut + ((buf - 0xC800) >> 1);
+  const uint8_t* o = gBgOut + ((buf - FV_TILEMAP_STAGE) >> 1);
   for (int i = 0, n = bytes / 2; i < n; ) {
     int j = i + 1;
     while (j < n && o[j] == o[i]) j++;
@@ -4058,75 +4076,75 @@ static int bgRec(const uint8_t* r, int L, int row, int col) {
   int X = ((row & 0xFF) << 8) | (col & 0xFF);
   gBgCellOut = (uint8_t)((col & 0xFF) >= r[FR_MAP_BG1_WIDTH + L * 4] || (row & 0xFF) >= r[FR_MAP_BG1_HEIGHT + L * 4]);
   if (gBgCellOut && X + 0xC0 < FV_MAP_CELLS_BYTES && g_ctMapVouch[X + L * 0x40] && (L == 2 || g_ctMapVouch[X + 0xC0])) gBgCellOut = 0;
-  if (L == 0) return 0xB000 + (((r[FR_TILE_PROP0 + X] & 1) << 8) | r[FR_MAP_BG1_CELLS + X]) * 8;
-  if (L == 1) return 0xB000 + ((((r[FR_TILE_PROP0 + X] >> 1) & 1) << 8) | r[FR_MAP_BG2_CELLS + X]) * 8;
-  return 0xC000 + r[FR_MAP_BG3_CELLS + X] * 8;
+  if (L == 0) return FR_BG12_METATILES + (((r[FR_TILE_PROP0 + X] & 1) << 8) | r[FR_MAP_BG1_CELLS + X]) * 8;
+  if (L == 1) return FR_BG12_METATILES + ((((r[FR_TILE_PROP0 + X] >> 1) & 1) << 8) | r[FR_MAP_BG2_CELLS + X]) * 8;
+  return FR_BG3_METATILES + r[FR_MAP_BG3_CELLS + X] * 8;
 }
 // C0/7612 (BG1) / C0/79CF (BG2) / C0/7D66 (BG3) -- one chip row: $5A the chip row, $58 the first chip column, $5C the
 // metatiles, under the layer's masks ($1E,$1F / $20,$21 / $22,$23). From an odd column BG1 and BG2 end on the next
 // metatile's RIGHT chip again (C0/76DB), BG3 goes on with all $5C metatiles (7DBB). field_bg_tilemap.md.
 static void bgRow(uint8_t* r, int L) {
-  uint8_t* d = r + 0x1D00;
-  int mc = d[0x1E + L * 2], mr = d[0x1F + L * 2];
-  int bot = (d[0x5A] & 1) ? 4 : 0;
-  d[0x54] = (uint8_t)((d[0x5A] >> 1) & mr);
-  int odd = d[0x58] & 1;
-  d[0x52] = (uint8_t)((d[0x58] >> 1) & mc);
+  uint8_t* d = r + MR_FIELD_WINDOW_PAGE;
+  int mc = d[DPG(FR_MAP_MASK_X) + L * 2], mr = d[DPG(FR_MAP_MASK_Y) + L * 2];
+  int bot = (d[DPG(TMP_BUILD_CHIP_ROW)] & 1) ? 4 : 0;
+  d[DPG(TMP_BUILD_META_ROW)] = (uint8_t)((d[DPG(TMP_BUILD_CHIP_ROW)] >> 1) & mr);
+  int odd = d[DPG(TMP_BUILD_CHIP_COL)] & 1;
+  d[DPG(TMP_BUILD_META_COL)] = (uint8_t)((d[DPG(TMP_BUILD_CHIP_COL)] >> 1) & mc);
   if (odd) {
-    bgPutW(r, bgRec(r, L, d[0x54], d[0x52]) + bot + 2);
-    if (L != 2) d[0x5C]--;                                           // 7690 / 7774 (BG3: none)
-    d[0x52] = (uint8_t)((d[0x52] + 1) & mc);
+    bgPutW(r, bgRec(r, L, d[DPG(TMP_BUILD_META_ROW)], d[DPG(TMP_BUILD_META_COL)]) + bot + 2);
+    if (L != 2) d[DPG(TMP_BUILD_METATILES)]--;                                           // 7690 / 7774 (BG3: none)
+    d[DPG(TMP_BUILD_META_COL)] = (uint8_t)((d[DPG(TMP_BUILD_META_COL)] + 1) & mc);
   }
   for (;;) {
-    int a = bgRec(r, L, d[0x54], d[0x52]) + bot;
+    int a = bgRec(r, L, d[DPG(TMP_BUILD_META_ROW)], d[DPG(TMP_BUILD_META_COL)]) + bot;
     bgPutW(r, a); bgPutW(r, a + 2);
-    d[0x52] = (uint8_t)((d[0x52] + 1) & mc);
-    if (--d[0x5C] == 0) break;
+    d[DPG(TMP_BUILD_META_COL)] = (uint8_t)((d[DPG(TMP_BUILD_META_COL)] + 1) & mc);
+    if (--d[DPG(TMP_BUILD_METATILES)] == 0) break;
   }
-  if (odd && L != 2) bgPutW(r, bgRec(r, L, d[0x54], d[0x52]) + bot + 2);   // 76DB / 77BF
+  if (odd && L != 2) bgPutW(r, bgRec(r, L, d[DPG(TMP_BUILD_META_ROW)], d[DPG(TMP_BUILD_META_COL)]) + bot + 2);   // 76DB / 77BF
 }
 // C0/77E4 (BG1) / C0/7BA9 (BG2) / C0/7E60 (BG3) -- one chip column: $5A the first chip row, $58 the chip column, $5C
 // the metatiles (top chip, bottom chip). From an odd row the first metatile's bottom chip comes first and all $5C
 // metatiles follow (C0/787E `BRL ->77FE`): 2 x $5C + 1 words.
 static void bgCol(uint8_t* r, int L) {
-  uint8_t* d = r + 0x1D00;
-  int mc = d[0x1E + L * 2], mr = d[0x1F + L * 2];
-  int right = (d[0x58] & 1) ? 2 : 0;
-  d[0x54] = (uint8_t)((d[0x5A] >> 1) & mr);
-  d[0x52] = (uint8_t)((d[0x58] >> 1) & mc);
-  if (d[0x5A] & 1) {
-    bgPutW(r, bgRec(r, L, d[0x54], d[0x52]) + 4 + right);
-    d[0x54] = (uint8_t)((d[0x54] + 1) & mr);
+  uint8_t* d = r + MR_FIELD_WINDOW_PAGE;
+  int mc = d[DPG(FR_MAP_MASK_X) + L * 2], mr = d[DPG(FR_MAP_MASK_Y) + L * 2];
+  int right = (d[DPG(TMP_BUILD_CHIP_COL)] & 1) ? 2 : 0;
+  d[DPG(TMP_BUILD_META_ROW)] = (uint8_t)((d[DPG(TMP_BUILD_CHIP_ROW)] >> 1) & mr);
+  d[DPG(TMP_BUILD_META_COL)] = (uint8_t)((d[DPG(TMP_BUILD_CHIP_COL)] >> 1) & mc);
+  if (d[DPG(TMP_BUILD_CHIP_ROW)] & 1) {
+    bgPutW(r, bgRec(r, L, d[DPG(TMP_BUILD_META_ROW)], d[DPG(TMP_BUILD_META_COL)]) + 4 + right);
+    d[DPG(TMP_BUILD_META_ROW)] = (uint8_t)((d[DPG(TMP_BUILD_META_ROW)] + 1) & mr);
   }
   for (;;) {
-    int a = bgRec(r, L, d[0x54], d[0x52]) + right;
+    int a = bgRec(r, L, d[DPG(TMP_BUILD_META_ROW)], d[DPG(TMP_BUILD_META_COL)]) + right;
     bgPutW(r, a); bgPutW(r, a + 4);
-    if (--d[0x5C] == 0) break;
-    d[0x54] = (uint8_t)((d[0x54] + 1) & mr);
+    if (--d[DPG(TMP_BUILD_METATILES)] == 0) break;
+    d[DPG(TMP_BUILD_META_ROW)] = (uint8_t)((d[DPG(TMP_BUILD_META_ROW)] + 1) & mr);
   }
 }
 // The twelve edge builders, C0/8243-8442. A row is 18 metatiles from the chip left of the window, at the window's top
 // ($0E) or bottom ($10) row; a column 15 metatiles from the chip row above the window, at its left ($0A) or right ($0C)
 // column. BG2's half-camera twins (8285 / 8305 / 8385 / 8405) read its own window $12 / $14 / $16 / $18.
 static void bgEdgeRow(uint8_t* r, int L, int up, int half) {
-  uint8_t* d = r + 0x1D00;
+  uint8_t* d = r + MR_FIELD_WINDOW_PAGE;
   int own = (L == 1 && half);
-  gBgW = r + 0xC800 + L * 0x800;
-  d[0x58] = (uint8_t)(d[own ? 0x12 : 0x0A] - 1);
-  d[0x5C] = 0x12;
-  d[0x5A] = own ? d[up ? 0x16 : 0x18] : d[up ? 0x0E : 0x10];
+  gBgW = r + FV_TILEMAP_STAGE + L * 0x800;
+  d[DPG(TMP_BUILD_CHIP_COL)] = (uint8_t)(d[own ? DPG(FV_BG2_HALF_CAM_LEFT) : DPG(FR_CAM_LEFT)] - 1);
+  d[DPG(TMP_BUILD_METATILES)] = 0x12;
+  d[DPG(TMP_BUILD_CHIP_ROW)] = own ? d[up ? DPG(FV_BG2_HALF_CAM_TOP) : DPG(FV_BG2_HALF_CAM_BOTTOM)] : d[up ? DPG(FR_CAM_TOP) : DPG(FR_CAM_BOTTOM)];
   bgRow(r, L);
-  d[up ? 0x79 : 0x78] |= (uint8_t)(1 << L);
+  d[up ? DPG(FR_EDGE_BUILT_UP) : DPG(FR_EDGE_BUILT_DOWN)] |= (uint8_t)(1 << L);
 }
 static void bgEdgeCol(uint8_t* r, int L, int left, int half) {
-  uint8_t* d = r + 0x1D00;
+  uint8_t* d = r + MR_FIELD_WINDOW_PAGE;
   int own = (L == 1 && half);
-  gBgW = r + 0xC880 + L * 0x800;
-  d[0x58] = own ? d[left ? 0x12 : 0x14] : d[left ? 0x0A : 0x0C];
-  d[0x5C] = 0x0F;
-  d[0x5A] = (uint8_t)(d[own ? 0x16 : 0x0E] - 1);
+  gBgW = r + FV_TILEMAP_STAGE + 0x80 + L * 0x800;
+  d[DPG(TMP_BUILD_CHIP_COL)] = own ? d[left ? DPG(FV_BG2_HALF_CAM_LEFT) : DPG(FV_BG2_HALF_CAM_RIGHT)] : d[left ? DPG(FR_CAM_LEFT) : DPG(FR_CAM_RIGHT)];
+  d[DPG(TMP_BUILD_METATILES)] = 0x0F;
+  d[DPG(TMP_BUILD_CHIP_ROW)] = (uint8_t)(d[own ? DPG(FV_BG2_HALF_CAM_TOP) : DPG(FR_CAM_TOP)] - 1);
   bgCol(r, L);
-  d[left ? 0x7B : 0x7A] |= (uint8_t)(1 << L);
+  d[left ? DPG(FR_EDGE_BUILT_LEFT) : DPG(FR_EDGE_BUILT_RIGHT)] |= (uint8_t)(1 << L);
 }
 
 static int  bgG16(const uint8_t* d, int a) { return d[a] | (d[a + 1] << 8); }
@@ -4138,56 +4156,56 @@ static void bgAddr(uint8_t* d, int org, int base, int up, int rowLen, int down, 
   int bs = bgG16(d, base);
   // 7F9C-7FC9
   int row = bgG16(d, org + 1) & 0x1F, col = (bgG16(d, org) - 1) & 0x3F, X, Y;
-  bgP16(d, 0x62, col); bgP16(d, 0x52, row << 5);
-  if (col < 0x20) { X = col + (row << 5); Y = (row << 5) + 0x400; bgP16(d, 0x6C, 0x20 - col); }
-  else { X = col - 0x20 + (row << 5) + 0x400; Y = row << 5; bgP16(d, 0x6C, 0x40 - col); }
-  { int a = (0x22 - bgG16(d, 0x6C)) & 0xFFFF;
-    if (a >= 0x21) { bgP16(d, 0x6E, 0x40); bgP16(d, 0x6C, bgG16(d, 0x6C) << 1); bgP16(d, 0x6A, 2); bgP16(d, 0x5E, X - 0x1F); }
-    else { bgP16(d, 0x6E, a << 1); bgP16(d, 0x6C, bgG16(d, 0x6C) << 1); bgP16(d, 0x6A, 0); } }
-  bgP16(d, up, X + bs); bgP16(d, up + 2, Y + bs); bgP16(d, up + 4, bgG16(d, 0x5E) + bs);
-  bgP16(d, rowLen, bgG16(d, 0x6C)); bgP16(d, rowLen + 2, bgG16(d, 0x6E)); bgP16(d, rowLen + 4, bgG16(d, 0x6A));
+  bgP16(d, DPG(TMP_ADDR_COL), col); bgP16(d, DPG(TMP_ADDR_ROW_WORDS), row << 5);
+  if (col < 0x20) { X = col + (row << 5); Y = (row << 5) + 0x400; bgP16(d, DPG(TMP_ADDR_BYTES1), 0x20 - col); }
+  else { X = col - 0x20 + (row << 5) + 0x400; Y = row << 5; bgP16(d, DPG(TMP_ADDR_BYTES1), 0x40 - col); }
+  { int a = (0x22 - bgG16(d, DPG(TMP_ADDR_BYTES1))) & 0xFFFF;
+    if (a >= 0x21) { bgP16(d, DPG(TMP_ADDR_BYTES2), 0x40); bgP16(d, DPG(TMP_ADDR_BYTES1), bgG16(d, DPG(TMP_ADDR_BYTES1)) << 1); bgP16(d, DPG(TMP_ADDR_BYTES3), 2); bgP16(d, DPG(TMP_ADDR_RUN3), X - 0x1F); }
+    else { bgP16(d, DPG(TMP_ADDR_BYTES2), a << 1); bgP16(d, DPG(TMP_ADDR_BYTES1), bgG16(d, DPG(TMP_ADDR_BYTES1)) << 1); bgP16(d, DPG(TMP_ADDR_BYTES3), 0); } }
+  bgP16(d, up, X + bs); bgP16(d, up + 2, Y + bs); bgP16(d, up + 4, bgG16(d, DPG(TMP_ADDR_RUN3)) + bs);
+  bgP16(d, rowLen, bgG16(d, DPG(TMP_ADDR_BYTES1))); bgP16(d, rowLen + 2, bgG16(d, DPG(TMP_ADDR_BYTES2))); bgP16(d, rowLen + 4, bgG16(d, DPG(TMP_ADDR_BYTES3)));
   // 7FCB-7FE8
   { int a;
     row = (bgG16(d, org + 1) + 0x1C) & 0x1F;
-    bgP16(d, 0x62, col); bgP16(d, 0x52, row << 5);
+    bgP16(d, DPG(TMP_ADDR_COL), col); bgP16(d, DPG(TMP_ADDR_ROW_WORDS), row << 5);
     if (col < 0x20) { X = col + (row << 5); a = (row << 5) + 0x400; }
     else { X = col - 0x20 + (row << 5) + 0x400; a = row << 5; }
     Y = X - 0x1F;
     bgP16(d, down + 2, a + bs); bgP16(d, down, X + bs); bgP16(d, down + 4, Y + bs); }
   // 7FEA-800C
   row = (bgG16(d, org + 1) - 1) & 0x1F; col = bgG16(d, org) & 0x3F;
-  bgP16(d, 0x62, col); bgP16(d, 0x64, row); bgP16(d, 0x52, row << 5);
+  bgP16(d, DPG(TMP_ADDR_COL), col); bgP16(d, DPG(TMP_ADDR_ROW), row); bgP16(d, DPG(TMP_ADDR_ROW_WORDS), row << 5);
   if (col < 0x20) { X = col + (row << 5); Y = col; }
   else { X = col - 0x20 + (row << 5) + 0x400; Y = col + 0x3E0; }
-  bgP16(d, 0x6C, 0x20 - row); bgP16(d, 0x6E, (0x20 - bgG16(d, 0x6C)) << 1); bgP16(d, 0x6C, bgG16(d, 0x6C) << 1);
+  bgP16(d, DPG(TMP_ADDR_BYTES1), 0x20 - row); bgP16(d, DPG(TMP_ADDR_BYTES2), (0x20 - bgG16(d, DPG(TMP_ADDR_BYTES1))) << 1); bgP16(d, DPG(TMP_ADDR_BYTES1), bgG16(d, DPG(TMP_ADDR_BYTES1)) << 1);
   bgP16(d, left, X + bs); bgP16(d, left + 2, Y + bs);
-  bgP16(d, colLen, bgG16(d, 0x6C)); bgP16(d, colLen + 2, bgG16(d, 0x6E));
+  bgP16(d, colLen, bgG16(d, DPG(TMP_ADDR_BYTES1))); bgP16(d, colLen + 2, bgG16(d, DPG(TMP_ADDR_BYTES2)));
   // 800E-8024
   { int a;
     col = (bgG16(d, org) + 0x20) & 0x3F;
-    bgP16(d, 0x62, col); bgP16(d, 0x52, row << 5);
+    bgP16(d, DPG(TMP_ADDR_COL), col); bgP16(d, DPG(TMP_ADDR_ROW_WORDS), row << 5);
     if (col < 0x20) { X = col + (row << 5); a = col; }
     else { X = col - 0x20 + (row << 5) + 0x400; a = col + 0x3E0; }
     bgP16(d, right + 2, a + bs); bgP16(d, right, X + bs); }
 }
 void CtVmBgAddr7F9A(uint8_t* r) {
-  uint8_t* d = r + 0x1D00;
-  bgAddr(d, 0x99, 0x7C, 0x9F, 0xDB, 0xA5, 0xAB, 0xE1, 0xAF);
-  bgAddr(d, 0x9B, 0x7E, 0xB3, 0xE5, 0xB9, 0xBF, 0xEB, 0xC3);
-  bgAddr(d, 0x9D, 0x80, 0xC7, 0xEF, 0xCD, 0xD3, 0xF5, 0xD7);
+  uint8_t* d = r + MR_FIELD_WINDOW_PAGE;
+  bgAddr(d, DPG(FR_TILEMAP_ORIGIN), DPG(FR_TILEMAP_VRAM_ADDR), DPG(FR_EDGE_ROW_UP_WORD), DPG(FR_EDGE_ROW_BYTES), DPG(FR_EDGE_ROW_DOWN_WORD), DPG(FR_EDGE_COL_LEFT_WORD), DPG(FR_EDGE_COL_BYTES), DPG(FR_EDGE_COL_RIGHT_WORD));
+  bgAddr(d, DPG(FR_TILEMAP_ORIGIN + 2), DPG(FR_TILEMAP_VRAM_ADDR + 2), DPG(FR_EDGE_ROW_UP_WORD + 0x14), DPG(FR_EDGE_ROW_BYTES + 0xA), DPG(FR_EDGE_ROW_DOWN_WORD + 0x14), DPG(FR_EDGE_COL_LEFT_WORD + 0x14), DPG(FR_EDGE_COL_BYTES + 0xA), DPG(FR_EDGE_COL_RIGHT_WORD + 0x14));
+  bgAddr(d, DPG(FR_TILEMAP_ORIGIN + 4), DPG(FR_TILEMAP_VRAM_ADDR + 4), DPG(FR_EDGE_ROW_UP_WORD + 0x28), DPG(FR_EDGE_ROW_BYTES + 0x14), DPG(FR_EDGE_ROW_DOWN_WORD + 0x28), DPG(FR_EDGE_COL_LEFT_WORD + 0x28), DPG(FR_EDGE_COL_BYTES + 0x14), DPG(FR_EDGE_COL_RIGHT_WORD + 0x28));
 }
 
 // C0/9420-9448, the tail of the camera's commit (C0/93E1): the crossings the committers left in $74-$77 become rows and
 // columns -- up (98C1), down (985F), left (97FD), right (979B); BG1, BG2, BG3 in each, the layer's origin stepped after
 // its builder -- then C0/7F9A.
 void CtVmBgEdgeStream(uint8_t* r) {
-  uint8_t* d = r + 0x1D00;
+  uint8_t* d = r + MR_FIELD_WINDOW_PAGE;
   int half = (r[FR_BG2_HALF_CAMERA] & 0x80) != 0;
-  d[0x78] = d[0x79] = d[0x7A] = d[0x7B] = 0;
-  for (int L = 0; L < 3; L++) if (d[0x75] & (1 << L)) { bgEdgeRow(r, L, 1, half); d[0x9A + L * 2] = (uint8_t)((d[0x9A + L * 2] - 1) & 0x1F); }
-  for (int L = 0; L < 3; L++) if (d[0x74] & (1 << L)) { bgEdgeRow(r, L, 0, half); d[0x9A + L * 2] = (uint8_t)((d[0x9A + L * 2] + 1) & 0x1F); }
-  for (int L = 0; L < 3; L++) if (d[0x77] & (1 << L)) { bgEdgeCol(r, L, 1, half); d[0x99 + L * 2] = (uint8_t)((d[0x99 + L * 2] - 1) & 0x3F); }
-  for (int L = 0; L < 3; L++) if (d[0x76] & (1 << L)) { bgEdgeCol(r, L, 0, half); d[0x99 + L * 2] = (uint8_t)((d[0x99 + L * 2] + 1) & 0x3F); }
+  d[DPG(FR_EDGE_BUILT_DOWN)] = d[DPG(FR_EDGE_BUILT_UP)] = d[DPG(FR_EDGE_BUILT_RIGHT)] = d[DPG(FR_EDGE_BUILT_LEFT)] = 0;
+  for (int L = 0; L < 3; L++) if (d[DPG(FV_EDGE_CROSS_UP)] & (1 << L)) { bgEdgeRow(r, L, 1, half); d[DPG(FR_TILEMAP_ORIGIN + 1) + L * 2] = (uint8_t)((d[DPG(FR_TILEMAP_ORIGIN + 1) + L * 2] - 1) & 0x1F); }
+  for (int L = 0; L < 3; L++) if (d[DPG(FV_EDGE_CROSS_DOWN)] & (1 << L)) { bgEdgeRow(r, L, 0, half); d[DPG(FR_TILEMAP_ORIGIN + 1) + L * 2] = (uint8_t)((d[DPG(FR_TILEMAP_ORIGIN + 1) + L * 2] + 1) & 0x1F); }
+  for (int L = 0; L < 3; L++) if (d[DPG(FV_EDGE_CROSS_LEFT)] & (1 << L)) { bgEdgeCol(r, L, 1, half); d[DPG(FR_TILEMAP_ORIGIN) + L * 2] = (uint8_t)((d[DPG(FR_TILEMAP_ORIGIN) + L * 2] - 1) & 0x3F); }
+  for (int L = 0; L < 3; L++) if (d[DPG(FV_EDGE_CROSS_RIGHT)] & (1 << L)) { bgEdgeCol(r, L, 0, half); d[DPG(FR_TILEMAP_ORIGIN) + L * 2] = (uint8_t)((d[DPG(FR_TILEMAP_ORIGIN) + L * 2] + 1) & 0x3F); }
   CtVmBgAddr7F9A(r);
 }
 
@@ -4202,7 +4220,7 @@ static void bgNmiRow(const uint8_t* r, const uint8_t* d, int buf, int len, int a
 }
 static void bgNmiCol(const uint8_t* r, const uint8_t* d, int buf, int len, int adr) {
   int n0 = bgG16(d, len), n1 = bgG16(d, len + 2);
-  const uint8_t* o = gBgKnownW + ((buf - 0xC800) >> 1);
+  const uint8_t* o = gBgKnownW + ((buf - FV_TILEMAP_STAGE) >> 1);
   for (int i = 0; i < n0 / 2; i++) {
     g_ctVramMapDma = o[i] ? 1 : 2;
     g_ctVramSink(bgG16(d, adr) + i * 32, r + buf + i * 2, 2);
@@ -4216,49 +4234,53 @@ static void bgNmiCol(const uint8_t* r, const uint8_t* d, int buf, int len, int a
 // ...and the NMI's `EC03 REP #20 / EC05 STZ $78 / EC07 STZ $7A` after them: the four flag bytes are spent, so a later
 // NMI does not send the buffers again (they are other builds' scratch by then: a style's C0/75E9 fills $7E:C800 whole).
 void CtVmBgEdgeNmi(uint8_t* r) {
-  uint8_t* d = r + 0x1D00;
-  if (!g_ctVramSink) { d[0x78] = d[0x79] = d[0x7A] = d[0x7B] = 0; return; }
+  uint8_t* d = r + MR_FIELD_WINDOW_PAGE;
+  if (!g_ctVramSink) { d[DPG(FR_EDGE_BUILT_DOWN)] = d[DPG(FR_EDGE_BUILT_UP)] = d[DPG(FR_EDGE_BUILT_RIGHT)] = d[DPG(FR_EDGE_BUILT_LEFT)] = 0; return; }
   g_ctVramMapDma = 1;
-  static const int rowLen[3] = { 0xDB, 0xE5, 0xEF }, dn[3] = { 0xA5, 0xB9, 0xCD }, up[3] = { 0x9F, 0xB3, 0xC7 };
-  static const int colLen[3] = { 0xE1, 0xEB, 0xF5 }, rt[3] = { 0xAF, 0xC3, 0xD7 }, lf[3] = { 0xAB, 0xBF, 0xD3 };
-  for (int L = 0; L < 3; L++) if (d[0x78] & (1 << L)) bgNmiRow(r, d, 0xC800 + L * 0x800, rowLen[L], dn[L]);   // 8445 84C1 8523
-  for (int L = 0; L < 3; L++) if (d[0x79] & (1 << L)) bgNmiRow(r, d, 0xC800 + L * 0x800, rowLen[L], up[L]);   // 8585 85E7 8649
-  for (int L = 0; L < 3; L++) if (d[0x7A] & (1 << L)) bgNmiCol(r, d, 0xC880 + L * 0x800, colLen[L], rt[L]);   // 86AB 86F7 8729
-  for (int L = 0; L < 3; L++) if (d[0x7B] & (1 << L)) bgNmiCol(r, d, 0xC880 + L * 0x800, colLen[L], lf[L]);   // 875B 878D 87BF
+  static const int rowLen[3] = { DPG(FR_EDGE_ROW_BYTES), DPG(FR_EDGE_ROW_BYTES + 0xA), DPG(FR_EDGE_ROW_BYTES + 0x14) },
+                  dn[3] = { DPG(FR_EDGE_ROW_DOWN_WORD), DPG(FR_EDGE_ROW_DOWN_WORD + 0x14), DPG(FR_EDGE_ROW_DOWN_WORD + 0x28) },
+                  up[3] = { DPG(FR_EDGE_ROW_UP_WORD), DPG(FR_EDGE_ROW_UP_WORD + 0x14), DPG(FR_EDGE_ROW_UP_WORD + 0x28) };
+  static const int colLen[3] = { DPG(FR_EDGE_COL_BYTES), DPG(FR_EDGE_COL_BYTES + 0xA), DPG(FR_EDGE_COL_BYTES + 0x14) },
+                  rt[3] = { DPG(FR_EDGE_COL_RIGHT_WORD), DPG(FR_EDGE_COL_RIGHT_WORD + 0x14), DPG(FR_EDGE_COL_RIGHT_WORD + 0x28) },
+                  lf[3] = { DPG(FR_EDGE_COL_LEFT_WORD), DPG(FR_EDGE_COL_LEFT_WORD + 0x14), DPG(FR_EDGE_COL_LEFT_WORD + 0x28) };
+  for (int L = 0; L < 3; L++) if (d[DPG(FR_EDGE_BUILT_DOWN)] & (1 << L)) bgNmiRow(r, d, FV_TILEMAP_STAGE + L * 0x800, rowLen[L], dn[L]);   // 8445 84C1 8523
+  for (int L = 0; L < 3; L++) if (d[DPG(FR_EDGE_BUILT_UP)] & (1 << L)) bgNmiRow(r, d, FV_TILEMAP_STAGE + L * 0x800, rowLen[L], up[L]);   // 8585 85E7 8649
+  for (int L = 0; L < 3; L++) if (d[DPG(FR_EDGE_BUILT_RIGHT)] & (1 << L)) bgNmiCol(r, d, FV_TILEMAP_STAGE + 0x80 + L * 0x800, colLen[L], rt[L]);   // 86AB 86F7 8729
+  for (int L = 0; L < 3; L++) if (d[DPG(FR_EDGE_BUILT_LEFT)] & (1 << L)) bgNmiCol(r, d, FV_TILEMAP_STAGE + 0x80 + L * 0x800, colLen[L], lf[L]);   // 875B 878D 87BF
   g_ctVramMapDma = 0;
-  d[0x78] = d[0x79] = d[0x7A] = d[0x7B] = 0;                          // EC05 STZ $78 / EC07 STZ $7A (16 bits each)
+  d[DPG(FR_EDGE_BUILT_DOWN)] = d[DPG(FR_EDGE_BUILT_UP)] = d[DPG(FR_EDGE_BUILT_RIGHT)] = d[DPG(FR_EDGE_BUILT_LEFT)] = 0;                          // EC05 STZ $78 / EC07 STZ $7A (16 bits each)
 }
 
 // A layer's whole tilemap into $7E:C800: C0/75E9 (BG1), C0/78EC (BG2), C0/7CB5 (BG3): from the camera, 32 chip rows
 // of 16 metatiles from the window's top-left ($0A, $0E); the half-camera BG2 (C0/792F) and the from-the-map arms
 // ($1D35 bit 1 / 2) are in field_bg_tilemap.md. Returns the bytes the entry DMAs.
 int CtVmBgBuildLayer(uint8_t* r, int L) {
-  uint8_t* d = r + 0x1D00;
-  gBgW = r + 0xC800;
-  if (L == 0 || !(d[0x35] & (1 << L))) {
+  uint8_t* d = r + MR_FIELD_WINDOW_PAGE;
+  gBgW = r + FV_TILEMAP_STAGE;
+  if (L == 0 || !(d[DPG(FR_LAYER_MAP_BUILT)] & (1 << L))) {
     if (L == 1 && (r[FR_BG2_HALF_CAMERA] & 0x80)) {                               // 792F
-      d[0x58] = d[0x12]; d[0x5A] = d[0x16];
-      for (;;) { d[0x5C] = 0x10; bgRow(r, L); d[0x58] = d[0x12];
-                 int a = (d[0x5A] + 1) & 0xFF; if (a > d[0x18]) break; d[0x5A] = (uint8_t)a; }
+      d[DPG(TMP_BUILD_CHIP_COL)] = d[DPG(FV_BG2_HALF_CAM_LEFT)]; d[DPG(TMP_BUILD_CHIP_ROW)] = d[DPG(FV_BG2_HALF_CAM_TOP)];
+      for (;;) { d[DPG(TMP_BUILD_METATILES)] = 0x10; bgRow(r, L); d[DPG(TMP_BUILD_CHIP_COL)] = d[DPG(FV_BG2_HALF_CAM_LEFT)];
+                 int a = (d[DPG(TMP_BUILD_CHIP_ROW)] + 1) & 0xFF; if (a > d[DPG(FV_BG2_HALF_CAM_BOTTOM)]) break; d[DPG(TMP_BUILD_CHIP_ROW)] = (uint8_t)a; }
       return 0x800;
     }
-    d[0x5A] = d[0x0E]; d[0x5E] = 0x20;                                // 75F8 / 7915 / 7CCD
-    do { d[0x58] = d[0x0A]; d[0x5C] = 0x10; bgRow(r, L); d[0x5A]++; } while (--d[0x5E]);
+    d[DPG(TMP_BUILD_CHIP_ROW)] = d[DPG(FR_CAM_TOP)]; d[DPG(TMP_BUILD_ROWS_LEFT)] = 0x20;                                // 75F8 / 7915 / 7CCD
+    do { d[DPG(TMP_BUILD_CHIP_COL)] = d[DPG(FR_CAM_LEFT)]; d[DPG(TMP_BUILD_METATILES)] = 0x10; bgRow(r, L); d[DPG(TMP_BUILD_CHIP_ROW)]++; } while (--d[DPG(TMP_BUILD_ROWS_LEFT)]);
     return 0x800;
   }
-  int wide = r[L == 1 ? 0x0BCF : 0x0BD3] != 0x10, tall = r[L == 1 ? 0x0BD1 : 0x0BD5] != 0x10;
-  d[0x58] = 0;                                                       // 794E / 7CE7
-  for (int a = 0;; ) { d[0x5A] = (uint8_t)a; d[0x5C] = 0x10; bgRow(r, L); d[0x58] = 0; a = d[0x5A] + 1; if (a > 0x1F) break; }
+  int wide = r[L == 1 ? FR_MAP_BG2_WIDTH : FR_MAP_BG3_WIDTH] != 0x10, tall = r[L == 1 ? FR_MAP_BG2_HEIGHT : FR_MAP_BG3_HEIGHT] != 0x10;
+  d[DPG(TMP_BUILD_CHIP_COL)] = 0;                                                       // 794E / 7CE7
+  for (int a = 0;; ) { d[DPG(TMP_BUILD_CHIP_ROW)] = (uint8_t)a; d[DPG(TMP_BUILD_METATILES)] = 0x10; bgRow(r, L); d[DPG(TMP_BUILD_CHIP_COL)] = 0; a = d[DPG(TMP_BUILD_CHIP_ROW)] + 1; if (a > 0x1F) break; }
   if (wide) {                                                        // 7991 / 7D28
-    d[0x58] = 0x20;
-    for (int a = 0;; ) { d[0x5A] = (uint8_t)a; d[0x5C] = 0x10; bgRow(r, L); d[0x58] = 0x20; a = d[0x5A] + 1; if (a > 0x1F) break; }
+    d[DPG(TMP_BUILD_CHIP_COL)] = 0x20;
+    for (int a = 0;; ) { d[DPG(TMP_BUILD_CHIP_ROW)] = (uint8_t)a; d[DPG(TMP_BUILD_METATILES)] = 0x10; bgRow(r, L); d[DPG(TMP_BUILD_CHIP_COL)] = 0x20; a = d[DPG(TMP_BUILD_CHIP_ROW)] + 1; if (a > 0x1F) break; }
   } else if (tall) {                                                 // 79AE / 7D45
-    d[0x58] = 0;
-    for (int a = 0x20;; ) { d[0x5A] = (uint8_t)a; d[0x5C] = 0x10; bgRow(r, L); d[0x58] = 0; a = d[0x5A] + 1; if (a > 0x3F) break; }
-    d[L == 1 ? 0x85 : 0x86] = 0x02;
+    d[DPG(TMP_BUILD_CHIP_COL)] = 0;
+    for (int a = 0x20;; ) { d[DPG(TMP_BUILD_CHIP_ROW)] = (uint8_t)a; d[DPG(TMP_BUILD_METATILES)] = 0x10; bgRow(r, L); d[DPG(TMP_BUILD_CHIP_COL)] = 0; a = d[DPG(TMP_BUILD_CHIP_ROW)] + 1; if (a > 0x3F) break; }
+    d[L == 1 ? DPG(FR_TILEMAP_SIZE_BITS + 1) : DPG(FR_TILEMAP_SIZE_BITS + 2)] = 0x02;
   } else {                                                           // 7976 / 7D0D
-    d[0x58] = 0;
-    for (int a = 0;; ) { d[0x5A] = (uint8_t)a; d[0x5C] = 0x10; bgRow(r, L); d[0x58] = 0; a = d[0x5A] + 1; if (a > 0x1F) break; }
+    d[DPG(TMP_BUILD_CHIP_COL)] = 0;
+    for (int a = 0;; ) { d[DPG(TMP_BUILD_CHIP_ROW)] = (uint8_t)a; d[DPG(TMP_BUILD_METATILES)] = 0x10; bgRow(r, L); d[DPG(TMP_BUILD_CHIP_COL)] = 0; a = d[DPG(TMP_BUILD_CHIP_ROW)] + 1; if (a > 0x1F) break; }
   }
   return 0x1000;
 }
@@ -4266,30 +4288,30 @@ int CtVmBgBuildLayer(uint8_t* r, int L) {
 // `word` -- the entry's fill and the NMI's `$46` arms (a style's tilemap).
 void CtVmBgTilemapDma(const uint8_t* r, int word, int bytes) {
   if (!g_ctVramSink) return;
-  bgDma(r, word, 0xC800, bytes);
+  bgDma(r, word, FV_TILEMAP_STAGE, bytes);
   g_ctVramMapDma = 0;
 }
 // C0/87F1: the right edge's columns for the layers that follow the camera, and C0/7F9A -- the entry's last step (and
 // op 0xE5's styles'), so the first NMI lays the 33rd column down beside the window.
 void CtVmBgRightCols87F1(uint8_t* r) {
-  uint8_t* d = r + 0x1D00;
+  uint8_t* d = r + MR_FIELD_WINDOW_PAGE;
   bgEdgeCol(r, 0, 0, 0);
-  if (!(d[0x35] & 0x02)) bgEdgeCol(r, 1, 0, (r[FR_BG2_HALF_CAMERA] & 0x80) != 0);
-  if (!(d[0x35] & 0x04)) bgEdgeCol(r, 2, 0, 0);
+  if (!(d[DPG(FR_LAYER_MAP_BUILT)] & 0x02)) bgEdgeCol(r, 1, 0, (r[FR_BG2_HALF_CAMERA] & 0x80) != 0);
+  if (!(d[DPG(FR_LAYER_MAP_BUILT)] & 0x04)) bgEdgeCol(r, 2, 0, 0);
   CtVmBgAddr7F9A(r);
 }
 // C0/0A96-0AF3, the entry: BG1 (one half, C0/7F62), BG2 (both halves when it is built from the map, C0/7F77), BG3 when
 // the room has one and no stage holds it (`$0BCA & 1`, `$01BB == 0`), each into the tilemap its word names
 // ($1D7C / $1D7E / $1D80), then C0/87F1.
 void CtVmBgEntryFill(uint8_t* r) {
-  uint8_t* d = r + 0x1D00;
+  uint8_t* d = r + MR_FIELD_WINDOW_PAGE;
   int n = CtVmBgBuildLayer(r, 0);
-  CtVmBgTilemapDma(r, bgG16(d, 0x7C), n);
+  CtVmBgTilemapDma(r, bgG16(d, DPG(FR_TILEMAP_VRAM_ADDR)), n);
   n = CtVmBgBuildLayer(r, 1);
-  CtVmBgTilemapDma(r, bgG16(d, 0x7E), n);
+  CtVmBgTilemapDma(r, bgG16(d, DPG(FR_TILEMAP_VRAM_ADDR + 2)), n);
   if ((r[FR_MAP_HAS_BG3] & 1) && !r[FR_NO_BG3_TILESET]) {
     n = CtVmBgBuildLayer(r, 2);
-    CtVmBgTilemapDma(r, bgG16(d, 0x80), n);
+    CtVmBgTilemapDma(r, bgG16(d, DPG(FR_TILEMAP_VRAM_ADDR + 4)), n);
   }
   CtVmBgRightCols87F1(r);
 }
@@ -4330,7 +4352,7 @@ int CtVmCaptionFamily(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
         r[FR_DMA_COUNT] = 0x00; r[FR_DMA_COUNT + 1] = 0x04;              // 6E56 STX $4E = $0400 bytes
         // 6E58 JSR C0/2DC8 -- PPU and DMA registers only, no WRAM write: the $0400 bytes go to VRAM $5000 at once (the
         // BG3 characters, tiles 0-63 -- where C0/6DCF put the location's BG3 tileset), to the host's VRAM if it keeps one.
-        vmVramDma(0x5000, r + 0x15080, 0x400);
+        vmVramDma(0x5000, r + FV_BG3_CHARS_STAGE, 0x400);
         // 3E96 JSR C0/75A0: clear the BG3 staging buffer $7E:C800-$7E:CFFF.
         vmFill75A0(r, rom, romLen);
         // 3E9C: the operand's bit 7 picks the mode, its low seven bits the record.
@@ -4399,7 +4421,7 @@ int CtVmPalOp33(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scrip
         r[FV_SCRIPT_IP_SPILL] = (uint8_t)(ip + 2); r[FV_SCRIPT_IP_SPILL + 1] = (uint8_t)((ip + 2) >> 8);   // 371C (16-bit)
         int pal33 = (script[ip + 1] << 1) & 0x0E;    // 371E ASL / 371F AND #0E
         r[FV_OBJ_PALETTE + idx] = (uint8_t)pal33;                              // 3723 STA $0F81,X
-        int dst33 = (0x2102 + pal33 * 16) & 0xFFFF;                    // 372B-3735 (*16, +2, +$2100)
+        int dst33 = (BR_CGRAM_BASE + 0x102 + pal33 * 16) & 0xFFFF;                    // 372B-3735 (*16, +2, +$2100)
         int src33 = r[FV_OBJ_PAL_OFFSET + idx] | (r[FV_OBJ_PAL_OFFSET + 1 + idx] << 8);          // 3738 LDA $1400,X (16-bit)
         for (int k = 0; k < 0x18; k++) {                               // 373D LDA #0017 -> 24 bytes
           int s = 0x240000 + ((src33 + k) & 0xFFFF);
@@ -4407,7 +4429,7 @@ int CtVmPalOp33(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t* scrip
         }
         for (int k = 0; k < 0x18; k++) {                               // 3743 PLX/PLA -- the same
           int s = 0x240000 + ((src33 + k) & 0xFFFF);                   //   source again, dest + $200
-          r[(dst33 + 0x200 + k) & 0xFFFF] = (s < romLen) ? MR(s) : 0; // 374D MVN $7E,$E4
+          r[(dst33 + CGRAM_LIVE_AFTER_BASE + k) & 0xFFFF] = (s < romLen) ? MR(s) : 0; // 374D MVN $7E,$E4
         }
         h.ip = (ip + 2) & 0xFFFF; h.carry = 1; h.ok = 1; break;        // 3753 LDX $C7 / 3755 SEC
       }
@@ -4853,75 +4875,75 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
     CtHRet h;
     switch (op) {
       case 0x00: case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07:
-        CtVmSchedFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
+        CtVmSchedFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0x82:
-        CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmLoaderFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x4A: case 0x4B: case 0x4C: case 0x4D: {
         // C0/67D7 / 67FB / 680C / 6829, the poke family; the body (CtVmPokeFamily) is shared with the live VM. SEC
         // on every exit.
         int ni = ip;
-        CtVmPokeFamily(r, r + 0x12001, ip, &ni);
+        CtVmPokeFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x5A:
-        CtVmStageFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmStageFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x08: case 0x09: case 0x84: case 0x87: case 0xE3: case 0x0D: case 0x0E:
-        CtVmObjByteFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmObjByteFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x89: case 0x8A:
-        CtVmSpeedFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmSpeedFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x8B: case 0x8C: case 0x8D: case 0x8E:
-        CtVmPlaceFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmPlaceFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xAA:
       case 0xAE:
-        CtVmAnimFamily(r, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
+        CtVmAnimFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
       case 0xB3:
       case 0xB4:
-        CtVmAnimFamily(r, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
+        CtVmAnimFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
       case 0x7A:
         // C0/4D06; the body (CtVmOp7A) is shared with the live VM.
-        CtVmOp7A(r, rom, r + 0x12001, ip, idx, &h); break;
+        CtVmOp7A(r, rom, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;
       case 0xAD: case 0xB9: case 0xBA: case 0xBC: case 0xBD:
-        CtVmWaitFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmWaitFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xB7:
       case 0xAB:
-        CtVmAnimFamily(r, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
+        CtVmAnimFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
       case 0x80:
-        CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmLoaderFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x57: case 0x5C: case 0x62: case 0x68: case 0x6A: case 0x6C: case 0x6D:
-        CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmLoaderFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16: case 0x18:
-        CtVmJumpCmpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmJumpCmpFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x0A: case 0x0B: case 0x0C:
-        CtVmObjEnableFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmObjEnableFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xBB: case 0xC1: case 0xC2:
-        CtVmTextFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
+        CtVmTextFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0x20: case 0x23: case 0x24:
-        CtVmObjQueryFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmObjQueryFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x21: case 0x22:
-        CtVmObjQueryFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmObjQueryFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x2D:
-        CtVmPadBranchFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmPadBranchFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x27: case 0x28:
-        CtVmObjBranchFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmObjBranchFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xC0: case 0xC3: case 0xC4:
-        CtVmTextFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
+        CtVmTextFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0xD8:
-        CtVmBattleReqFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
+        CtVmBattleReqFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0x88:
-        CtVmColorFx(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
+        CtVmColorFx(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0xB8:
-        CtVmStageFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmStageFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x48: case 0x49: {
         // C0/6792 / C0/67C7 -- the pointer read; the body is CtVmReadPtrFamily (the live VM runs it too). SEC.
         int ni = ip;
-        CtVmReadPtrFamily(r, r + 0x12001, ip, &ni);
+        CtVmReadPtrFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x5B: case 0x5E: case 0x5F: case 0x60: case 0x61:
       case 0x63: case 0x64: case 0x67: case 0x69: case 0x6B: case 0x6F: {
         // C0/6A1F..6C68 -- the local arithmetic; the body is CtVmLocalArithFamily (the live VM runs it too). SEC.
         int ni = ip;
-        CtVmLocalArithFamily(r, rom, romLen, r + 0x12001, ip, &ni);
+        CtVmLocalArithFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0x50: case 0x51: case 0x52: case 0x53: case 0x54:
@@ -4929,68 +4951,68 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
         // C0/68C6..6A11, the variable-assignment grid; the body (CtVmVarFamily) is shared with the live VM's step()
         // and init pass. SEC on every exit.
         int ni = ip;
-        CtVmVarFamily(r, r + 0x12001, ip, &ni);
+        CtVmVarFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0xA8: case 0xA9:
-        CtVmFaceToFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmFaceToFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xED: case 0xEE:
-        CtVmApuPollFamily(r + 0x12001, ip, ctVmApuPortHost, NULL, &h); break;   // one body, shared with ct_vm.c step()
+        CtVmApuPollFamily(r + FV_SCRIPT_IMAGE + 1, ip, ctVmApuPortHost, NULL, &h); break;   // one body, shared with ct_vm.c step()
       case 0x4F:
-        CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmWramOpFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x19: case 0x1C: case 0x1A:
-        CtVmResultFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmResultFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x65: case 0x66:
-        CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmWramOpFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xF0: case 0xF2: case 0xF3:
-        CtVmFadeFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmFadeFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xE0:
-        CtVmChangeLocFade(r, r + 0x12001, ip, &h); break;             // C0/3AB7, shared with ct_vm.c step()
+        CtVmChangeLocFade(r, r + FV_SCRIPT_IMAGE + 1, ip, &h); break;             // C0/3AB7, shared with ct_vm.c step()
       case 0xE2:
-        CtVmChangeLocVars(r, r + 0x12001, ip, &h); break;             // C0/3B9E, shared with ct_vm.c step()
+        CtVmChangeLocVars(r, r + FV_SCRIPT_IMAGE + 1, ip, &h); break;             // C0/3B9E, shared with ct_vm.c step()
       case 0x2E:
-        CtVmColorSlotOp(r, r + 0x12001, ip, &h); break;   // one body, shared with ct_vm.c step() + the init pass
+        CtVmColorSlotOp(r, r + FV_SCRIPT_IMAGE + 1, ip, &h); break;   // one body, shared with ct_vm.c step() + the init pass
       case 0xD9: case 0xDA:
-        CtVmPartyWalkFamily(r, r + 0x12001, ip, NULL, &h); break;   // one body, shared with ct_vm.c step()
+        CtVmPartyWalkFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, NULL, &h); break;   // one body, shared with ct_vm.c step()
       case 0xF1: case 0xFE:
         // C0/3D07 / C0/3F26; the bodies (CtVmScreenFxOp) are shared with the live VM.
-        CtVmScreenFxOp(r, r + 0x12001, ip, &h); break;
+        CtVmScreenFxOp(r, r + FV_SCRIPT_IMAGE + 1, ip, &h); break;
       case 0xFF:
-        CtVmScreenModeFamily(r, rom, romLen, r + 0x12001, ip, idx, NULL, &h); break;   // one body, shared with ct_vm.c step()
+        CtVmScreenModeFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, NULL, &h); break;   // one body, shared with ct_vm.c step()
       case 0xE4:
         // C0/3D97: the immediate scripted tile copy (CtVmTileCopyE4, shared with the live VM); this runner keeps the
         // script at $7F:2001.
-        CtVmTileCopyE4(r, r + 0x12001, ip);
+        CtVmTileCopyE4(r, r + FV_SCRIPT_IMAGE + 1, ip);
         h.ip = (ip + 8) & 0xFFFF; h.carry = 0; h.ok = 1; break;       // 3DC0 LDX $C7 / INX / CLC
       case 0xE5:
         // C0/3DC5: stage a tile copy (CtVmTileStageE5, shared with the live VM): $013E-$0145 and $0117 bit 5; the main
         // loop's C0/1770 copies (ct_vm.c, the $0117 bit-5 service). Exits CLC.
-        CtVmTileStageE5(r, r + 0x12001, ip);
+        CtVmTileStageE5(r, r + FV_SCRIPT_IMAGE + 1, ip);
         h.ip = (ip + 8) & 0xFFFF; h.carry = 0; h.ok = 1; break;
       case 0xE6: case 0xF4: case 0xE7:
-        CtVmScrollFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmScrollFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xAC:
-        CtVmAnimFamily(r, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
+        CtVmAnimFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step() -- see the definition
       case 0x90: case 0x91: case 0x7C: case 0x7D: case 0x7E:
-        CtVmShowFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmShowFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xA6:                                           // SET_FACING (C0/5545) -- CtVmFacingFamily, with its nine
       case 0x0F: case 0x17: case 0x1B: case 0x1D:          //   siblings: one tail, C0/554B-5556, which also zeroes
       case 0x1E: case 0x1F: case 0x25: case 0x26: case 0xA7: {   // the anim timer $1601,X
-        int ni, tg; CtVmFacingFamily(r, r + 0x12001, ip, idx, &ni, &tg);
+        int ni, tg; CtVmFacingFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, idx, &ni, &tg);
         h.ip = ni; h.carry = 0; h.ok = 1; break; }
       case 0x81:
-        CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmLoaderFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x7F:
-        CtVmRandOp7F(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmRandOp7F(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x33:
-        CtVmPalOp33(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmPalOp33(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x29: case 0x2A: case 0x2B: case 0x32: case 0x2C: case 0x2F:
-        CtVmCaptionFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmCaptionFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xC7: case 0xC9: case 0xCA: case 0xCB: case 0xCC: case 0xCD: case 0xCE: {
         // The $C1 item and gold family; the body (CtVmItemFamily) is shared with the live VM
         // (disasm/notes/vm_two_implementations.md). Carry is set on every exit.
         int ni = ip;
-        CtVmItemFamily(r, r + 0x12001, ip, &ni);
+        CtVmItemFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0xCF: case 0xD0: case 0xD1: case 0xD2: case 0xD7:
@@ -4998,35 +5020,35 @@ int CtFieldRunnerOne(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip
       case 0xF8: case 0xF9: case 0xFA:
         // The $C2 party family; the body (CtVmPartyGateFamily) is shared with the live VM and sets ip, carry and ok
         // itself (the carry varies).
-        CtVmPartyGateFamily(r, rom, romLen, r + 0x12001, ip, &h);
+        CtVmPartyGateFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, &h);
         break;
       case 0x4E:
-        CtVmWramOpFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmWramOpFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xC8:
-        CtVmMenuReqFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmMenuReqFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xDD: case 0xDE:
-        CtVmChangeLocNow(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmChangeLocNow(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x30: case 0x31: case 0x34: case 0x35: case 0x36: case 0x37: case 0x38: case 0x39:
       case 0x3B: case 0x3C: case 0x3F: case 0x40: case 0x41: case 0x42: case 0x43: case 0x44:
       case 0x47:
-        CtVmPadBranchFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmPadBranchFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x83:
-        CtVmLoaderFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmLoaderFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0xE8: case 0xEA: case 0xEB: case 0xEC:
-        CtVmSoundFamily(r, r + 0x12001, ip, ctVmSoundPostHook, NULL, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmSoundFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, ctVmSoundPostHook, NULL, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x71: case 0x72: case 0x73: case 0x75: case 0x76: case 0x77: {
         // C0/6C69..6CF0 -- the local INC/DEC/SET; the body is CtVmLocalIncFamily (the live VM runs it too). SEC.
         int ni = ip;
-        CtVmLocalIncFamily(r, r + 0x12001, ip, &ni);
+        CtVmLocalIncFamily(r, r + FV_SCRIPT_IMAGE + 1, ip, &ni);
         h.ip = ni & 0xFFFF; h.carry = 1; h.ok = 1; break;
       }
       case 0xB1: case 0xB2:
-        CtVmYieldFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
+        CtVmYieldFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c (step + init pass)
       case 0x8F: case 0x92: case 0x94: case 0x95: case 0x96: case 0x97: case 0x98: case 0x99: case 0x9A:
       case 0x9C: case 0x9D: case 0x9E: case 0x9F: case 0xA0: case 0xA1: case 0xB5: case 0xB6:
-        CtVmMoverFamily(r, rom, romLen, r + 0x12001, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
+        CtVmMoverFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, &h); break;   // one body, shared with ct_vm.c step()
       case 0xAF: case 0xB0:                                // C0/2FFD / C0/3002, the PC controller
-        CtVmPlayerCtlFamily(r, rom, romLen, r + 0x12001, ip, idx, NULL, &h); break;
+        CtVmPlayerCtlFamily(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, ip, idx, NULL, &h); break;
       default:                                             // not ported -> trap
         h.ip = ip; h.carry = 0; h.ok = 0; break;
     }
@@ -5179,12 +5201,12 @@ static void ctAnimAppend(uint8_t* r, int idx, int dstBOff, int srcBOff, int lenA
   int srcA = r[FV_OBJ_ARENA_BASE + idx] | (r[FV_OBJ_ARENA_BASE + 1 + idx] << 8);                     // CC94, the arena base
   int q = r[FV_ANIM_UPLOAD_CURSOR] & 0xFF;                                               // $79, the 2-byte cursor
   #define CT_QW(tbl, v) do { r[(tbl) + q] = (uint8_t)(v); r[(tbl) + q + 1] = (uint8_t)((v) >> 8); } while (0)
-  CT_QW(0x0950, dstA);                                                    // CC88
-  CT_QW(0x0970, (dstA + dstBOff) & 0xFFFF);                               // CC8C-CC8F
-  CT_QW(0x0940, srcA);                                                    // CC99
-  CT_QW(0x0960, (srcA + srcBOff) & 0xFFFF);                               // CC9D-CCA0
-  CT_QW(0x0980, lenA);                                                    // CCA3-CCA6
-  CT_QW(0x0990, lenB);                                                    // CCA9
+  CT_QW(FR_OBJ_UPLOAD_DST_A, dstA);                                                    // CC88
+  CT_QW(FR_OBJ_UPLOAD_DST_A + 0x20, (dstA + dstBOff) & 0xFFFF);                               // CC8C-CC8F
+  CT_QW(FR_OBJ_UPLOAD_SRC_A, srcA);                                                    // CC99
+  CT_QW(FR_OBJ_UPLOAD_SRC_A + 0x20, (srcA + srcBOff) & 0xFFFF);                               // CC9D-CCA0
+  CT_QW(FR_OBJ_UPLOAD_LEN_A, lenA);                                                    // CCA3-CCA6
+  CT_QW(FR_OBJ_UPLOAD_LEN_B, lenB);                                                    // CCA9
   int used = ((r[FR_OBJ_UPLOAD_USED + q] | (r[FR_OBJ_UPLOAD_USED + 1 + q] << 8)) + 1) & 0xFFFF;        // CCAC INC, 16-bit
   r[FR_OBJ_UPLOAD_USED + q] = (uint8_t)used; r[FR_OBJ_UPLOAD_USED + 1 + q] = (uint8_t)(used >> 8);
   q = (q + 2) & 0xFF;                                                     // CCAF/CCB0 INX INX
@@ -5610,7 +5632,7 @@ static void ctOamStage2Copy(uint8_t* r, int obj, int cls, int ent, int mc, int h
     r[m] = r[o]; r[(m + 1) & 0xFFFF] = r[o + 1]; r[(m + 2) & 0xFFFF] = r[o + 6]; r[(m + 3) & 0xFFFF] = r[o + 7];
   }
   for (int g = 0; g < ent; g++) r[(hc + g) & 0xFFFF] = r[B7_IMAGE((HIDST[cls][g] + obj) & 0xFFFF)];
-  CtDrawListPlaced(r, (CtFieldDraw){ (int16_t)(obj >> 1), of.by, of.frame, of.piece, (uint8_t)((mc - 0x0700) >> 2), (uint8_t)(4 * ent) });          // (here, not at the pass's end: the next object may write these records)
+  CtDrawListPlaced(r, (CtFieldDraw){ (int16_t)(obj >> 1), of.by, of.frame, of.piece, (uint8_t)((mc - BR_OAM_MIRROR) >> 2), (uint8_t)(4 * ent) });          // (here, not at the pass's end: the next object may write these records)
 }
 int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   int drawn = 0, unres = 0; gCtDrawSkipped = 0; gCtDrawClsMask = 0;
@@ -5670,12 +5692,12 @@ int CtAnimDrawPass(uint8_t* r, int* unresolved) {
   // cannot run into the next group's block.
   { static const int CUR[3] = { TMP_OAM_CURSOR_MAIN, TMP_OAM_CURSOR_GROUP_B, TMP_OAM_CURSOR_GROUP_C };   // B2C4 / B2DC / B2F2, in that order
     static const int MARK[3] = { FR_OAM_MAIN_END_MARK, FR_OAM_GROUP_B_END_MARK, FR_OAM_GROUP_C_END_MARK };
-    static const int LIM[3] = { 0x08A0, 0x0900, 0x0770 };   // B2D3 / B2E9 / B2FF
+    static const int LIM[3] = { BR_OAM_MIRROR + 0x1A0, BR_OAM_MIRROR + 0x200, BR_OAM_MIRROR + 0x70 };   // B2D3 / B2E9 / B2FF
     for (int g = 0; g < 3; g++) {
       int x = r[CUR[g]] | (r[CUR[g] + 1] << 8);
       int mk = r[MARK[g]] | (r[MARK[g] + 1] << 8);
       for (; x < mk && x < LIM[g]; x += 4)                    // B2C8-B2D6
-        r[(0x0001 + x) & 0xFFFF] = 0xE0;
+        r[(x + 1) & 0xFFFF] = 0xE0;
       x = r[CUR[g]] | (r[CUR[g] + 1] << 8);                 // B2D8 LDX $DB (re-read: the loop used a copy)
       r[MARK[g]] = (uint8_t)x; r[MARK[g] + 1] = (uint8_t)(x >> 8);            // B2DA STX $7B
     } }
@@ -5861,7 +5883,7 @@ static int ctObjLoadS(uint8_t* r, const uint8_t* rom, int romLen, const uint8_t*
   return ip;
 }
 int CtObjLoad(uint8_t* r, const uint8_t* rom, int romLen, int idx, int ip, int state) {
-  return ctObjLoadS(r, rom, romLen, r + 0x12001, idx, ip, state);
+  return ctObjLoadS(r, rom, romLen, r + FV_SCRIPT_IMAGE + 1, idx, ip, state);
 }
 
 // C0/448D: the PC descriptor loader, op 0x80's worker: the walk above with record base $E4:F000; its tail reads the

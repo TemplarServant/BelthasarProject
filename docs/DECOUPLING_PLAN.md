@@ -58,6 +58,10 @@
 > counted. It now reads four forms (index, bank, accessor, pointer; its text says each one and what stays out), so on
 > the same sources the number goes from 1,035 to 3,806, and the earlier totals above are of the old count. With the new
 > one the first baseline (2026-12-15) would have been 15,957. Both leave out `field_tests.c`, a test like the harness's.
+> `src/move.c` (2026-12-26, 114 -> 9): twelve names more. Ten are the edges of the field's tilemaps (`FR_EDGE_*`: what is
+> built, its VRAM words, its bytes) and the metatiles' records (`FR_BG12_METATILES`, `FR_BG3_METATILES`); the map's builders
+> say the bytes of their direct page `$1D00` by name too (`DPG(name)`), which the count does not see. The nine left are bytes
+> the ROM only zeroes there: `$01E4`, `$0132`, and the pairs `$0183`, `$0187` and `$018B`.
 > How a naming step is made and proved:
 > `tools/name_offsets.py` applies a table of derived names (only to the `$7E` image's pointers), and
 > `tools/obj_identity.py <base>` compiles every source before and after and requires byte-identical objects, so a
