@@ -9,6 +9,7 @@
 
 enum {
   B7_STORYLINE                = 0x0000,   // the story's step, a byte: op 0x5A stores it (C0/6A12), op 0x18 branches while it is below its operand (C0/6448), op 0x55 reads it into a variable (C0/699A)
+  B7_CHESTS_TAKEN             = 0x0001,   // [chest number >> 3] a bit a chest, set once it is opened (the bits' masks C0:FF20): the location's load draws those lids open (C0/A7BC-A7E1)
   B7_ATTRACT_STEP             = 0x0062,   // the attract's step counter in the story page: 0 = back to the title for loc 1B1; cleared by C6/E2AF (a button in an overworld scene) and by the battery scan's wipe (C2/95D2)
   B7_EQUIP_STOLEN             = 0x00B4,   // [char id] 1: the character's equipment is taken (the Blackbird's script, scene 173 @044A); a weapon put on clears it (C2/9D11), the fight's boot stages it a seat (CF/FBCC, BR_EQUIP_STOLEN)
   B7_STOLEN_FLAGS             = 0x00BA,   // the Blackbird: bit 0 the party's things were taken (scene 173's script sets it, scene 179's clears it: it is still set after the equipment is back; C2/9881, CF/FBB8, FF/F820), bit 1 the bag is back (scenes 176 and 179; C2/988D, CF/FBD6)
@@ -23,6 +24,7 @@ enum {
   B7_SONG_HELD                = 0x01ED,   // non-zero: the song in $7E:29AE goes on across a location or a world -- the field's load (C0/1B53) and the overworld's loader, zoning object and play-song op keep it (C2/2F0F, C2/2FAE, C2/18F3); set by C6/E63F, cleared by C6/E645
   B7_BATTLE_KILLED_SLOTS      = 0x01EE,   // bit k: enemy slot k's death was on record at the fight's end (FD/AAB0-AACE from DEATH_LATCHED), the list the field keeps
   B7_TEXT_ARGS                = 0x0200,   // [0..] the text engine's arguments in bank $7F: the item id a treasure's message names (C0/1E69), a battle message's (C1/BC28)
+  B7_HDMA_WINDOW_PARITY       = 0x0351,   // bit 0 picks the table HDMA channel 7's records point at (`LDA $0351` with DB = $7F, FD/C439 and FD/C477); not the wipe's step $7E:0351
   B7_FIELD_HDMA_BGSC          = 0x14F0,   // the field HDMA channel 0's record: BG1SC .. BG4SC ($2107-$210A), FD/C129-C14C
   B7_FIELD_HDMA_BOX_BGSC      = 0x14F4,   // channel 0's record on the text box's lines (FD/C151-C164): 1C, BG2's map | 1, 1C, 00
   B7_FIELD_HDMA_TM            = 0x1520,   // the field HDMA table's TM byte, +1 its TS (channel 4, $212C: `64 $1520 70 $1520`; C0/25B6, C0/266B); the last death's CD/0079 writes PPU_STAGE_TM without BG1 there

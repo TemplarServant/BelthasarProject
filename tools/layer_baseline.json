@@ -265,7 +265,7 @@
   "field_battle.c": 15,
   "field_canvas.h": 1,
   "field_collide.c": 2,
-  "field_cost.c": 288,
+  "field_cost.c": 5,
   "field_flow.c": 27,
   "field_frameloop.c": 23,
   "field_frames.c": 28,

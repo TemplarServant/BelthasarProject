@@ -81,6 +81,7 @@ enum {
   FR_OBJ_UPLOAD_SRC_A         = 0x0940,   // [2 * entry] the OBJ tile upload queue's pair-A source address in bank $7F (word a entry): the NMI's C0/B1DA `LDY $40,X / STY $4372` (D = $0900); pair B's at +$20 ($0960, B1EE)
   FR_OBJ_UPLOAD_DST_A         = 0x0950,   // [2 * entry] the OBJ tile upload queue's pair-A VRAM address (word a entry): C0/B1D5 `LDY $50,X / STY $2116`; pair B's at +$20 ($0970, B1E9); appended by the drain (C0/CCA8 STA $0950,X)
   FR_OBJ_UPLOAD_LEN_A         = 0x0980,   // [2 * entry] the OBJ tile upload queue's pair-A byte count (word a entry): C0/B1DF `LDY $80,X / STY $4375`; pair B's at +$10 ($0990, B1F3)
+  FR_OBJ_UPLOAD_LEN_B         = 0x0990,   // [2 * entry] the OBJ tile upload queue's pair-B byte count (C0/CCA9 `STA $0990,X`, C0/B1F3)
   FR_OBJ_UPLOAD_USED          = 0x09A0,   // [2 * entry] the OBJ tile upload queue's used marks, 0 ends the NMI's walk: C0/B1D1 `LDA $A0,X / BEQ`, C0/B201 `STZ $A0` after it; raised by the drain's append (C0/CCAC)
   FR_OBJPAL_SLOT_OWNER        = 0x0B80,   // [slot] the eight OBJ palette slots' owners $0B80-$0B87: 80 = free, else the newest chain member's object index (C0/7155 sets all eight to 80; C0/72D7 stores the claimer)
   FR_BG2_HALF_CAMERA          = 0x0BC9,   // bit 7 = the half-camera map mode (map header byte 1 bit 6: C0/A397-A3A4 STZ / `LDA #80 / STA $0BC9`): BG2 streams its own window $1D12-$1D18 and takes its own committers (C0/93F5 / 9428 `LDA $0BC9 / BMI`)
