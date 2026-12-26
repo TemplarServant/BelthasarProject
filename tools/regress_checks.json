@@ -59870,6 +59870,134 @@
       ]
     },
     {
+     "name": "instant-sets-keep-the-song",
+     "tier": "quick",
+     "argv": [
+      "build/ct.exe",
+      "--keepmusic",
+      "sets",
+      "15",
+      "1500"
+     ],
+     "env": {
+      "CT_AUDIO_SPC": "machine"
+     },
+     "inputs": [
+      "Chrono_Trigger_USA_SNES.sfc"
+     ],
+     "expect": [
+      "keepmusic: another set of effects under song 15, 15 times, 0 savestates: 302 key-ons are the song's, 0 are not, at most 0.67 ms apart; 0 samples more than the song alone; at most 535 wait to be heard, 535 without the sets"
+     ],
+     "pin": [
+      "^keepmusic: "
+     ],
+     "timeout_s": 60,
+     "note_pass": "with the instant uploads on, fifteen changes of the effects' set under a song lose none of its sound, keep none waiting and leave its notes in their time, with the kept music and without it",
+     "notes": "src/sound/keep_check.c checkSets, src/sound/machine.c SndMachineHold; disasm/notes/audio_spc_driver.md, 'The mod'. Mod only. 2026-12-26.",
+     "mutations": [
+      {
+       "file": "src/audio.c",
+       "find": "a->instant && cmd == 0x70 && machineRuns(a)",
+       "replace": "0 /* MUT */ && a->instant && cmd == 0x70 && machineRuns(a)",
+       "why": "the song is not held: each change drops 0.2 seconds of it"
+      },
+      {
+       "file": "src/audio.c",
+       "find": "  if (holds) instantHold(a, 1);",
+       "replace": "  /* MUT */",
+       "why": "nothing stands: the sounds of the change wait 0.2 seconds to be heard"
+      },
+      {
+       "file": "src/sound/machine.c",
+       "find": "  for (int i = 0; i < 3; i++) m->t[i].next += by;",
+       "replace": "  /* MUT */",
+       "why": "the timers do not stand with the S-DSP: the song's notes come early after a change"
+      },
+      {
+       "file": "src/sound/keep_music.c",
+       "find": "  if (!k->m->frozen && !k->song->frozen) SndMachineHeldAs(k->song, SndMachineHeld(k->m));",
+       "replace": "  /* MUT */",
+       "why": "the kept music's machine stands as long as its own copy of the upload, not as long as the game's"
+      }
+     ]
+    },
+    {
+     "name": "instant-sets-keep-the-song-savestates",
+     "tier": "quick",
+     "argv": [
+      "build/ct.exe",
+      "--keepmusic",
+      "sets",
+      "3C",
+      "1500",
+      "save=53"
+     ],
+     "env": {
+      "CT_AUDIO_SPC": "machine"
+     },
+     "inputs": [
+      "Chrono_Trigger_USA_SNES.sfc"
+     ],
+     "expect": [
+      "keepmusic: another set of effects under song 3C, 15 times, 84 savestates: 272 key-ons are the song's, 0 are not, at most 5.30 ms apart; 0 samples more than the song alone; at most 535 wait to be heard, 535 without the sets"
+     ],
+     "pin": [
+      "^keepmusic: "
+     ],
+     "timeout_s": 60,
+     "note_pass": "...and the same with the state saved and loaded back every 53 frames",
+     "notes": "src/sound/keep_check.c checkSets, src/sound/machine.c SndMachineHold; disasm/notes/audio_spc_driver.md, 'The mod'. Mod only. 2026-12-26.",
+     "mutations": [
+      {
+       "file": "src/sound/machine.c",
+       "find": "m->hold = m->frozen = 0; m->heldFor = ((r->cycles + 31) / 32 - r->mixed) * 32;",
+       "replace": "m->hold = m->frozen = 0; m->heldFor = 0; /* MUT */",
+       "why": "a loaded state forgets how long the machine has stood: the S-DSP makes the time up"
+      }
+     ]
+    },
+    {
+     "name": "instant-song-over-another-has-no-click",
+     "tier": "quick",
+     "argv": [
+      "build/ct.exe",
+      "--keepmusic",
+      "seam",
+      "3C",
+      "10",
+      "300"
+     ],
+     "env": {
+      "CT_AUDIO_SPC": "machine"
+     },
+     "inputs": [
+      "Chrono_Trigger_USA_SNES.sfc"
+     ],
+     "expect": [
+      "keepmusic: song 10 over 3C with the instant uploads, 0 samples of the load to be heard: loudness 1475 before the command, then every 5 ms 1425 584 0 0 0 0 0 0 0 0 0 0 0 0"
+     ],
+     "pin": [
+      "^keepmusic: "
+     ],
+     "timeout_s": 60,
+     "note_pass": "with the instant uploads on, a song that another one replaces dies away under it instead of stopping dead",
+     "notes": "src/sound/keep_check.c checkSeam, src/audio.c fifoPut and instantJsl; disasm/notes/audio_spc_driver.md, 'The mod'. Mod only. 2026-12-26.",
+     "mutations": [
+      {
+       "file": "src/audio.c",
+       "find": "    if (a->seam) { ",
+       "replace": "    if (0 /* MUT */) { ",
+       "why": "the old song stops dead at the command: a click"
+      },
+      {
+       "file": "src/audio.c",
+       "find": "      a->seam--;\n",
+       "replace": "      if (a->seam < 1400) a->seam = 0; else a->seam--; /* MUT */\n",
+       "why": "the old song stops after 6 ms, with a click there"
+      }
+     ]
+    },
+    {
       "name": "keep-music-with-instant-uploads",
       "tier": "quick",
       "argv": [
@@ -59998,14 +60126,14 @@
         "ct_assets.dat"
       ],
       "expect": [
-        "keepmusic-both: 22 songs asked for, 18 effects; the game identical, its own machine identical in 3579895 samples, the sound to the speakers another, no step lost, the music gone in 0 of 106 seconds"
+        "keepmusic-both: 22 songs asked for, 18 effects; the game identical, its own machine identical in 3559829 samples, the sound to the speakers another, no step lost, the music gone in 0 of 105 seconds"
       ],
       "pin": [
         "^keepmusic-both: "
       ],
       "timeout_s": 180,
       "note_pass": "with both sound mods on in the settings file the attract's scenes, song changes and fights are what they are without the kept music",
-      "notes": "tools/keep_music_cmp.py both: Belthasar three times, as a run with a window reads the file. disasm/notes/audio_spc_driver.md, 'The mod'. 2026-12-25.",
+      "notes": "tools/keep_music_cmp.py both: Belthasar three times, as a run with a window reads the file. disasm/notes/audio_spc_driver.md, 'The mod'. 2026-12-25. RE-PINNED 2026-12-26 (3579895 samples / 106 s before): the demo's three uploads of command $70 no longer make sound that was dropped, 20066 samples (SndMachineHold). Mod only.",
       "mutations": [
         {
           "file": "src/sound/keep_music.c",
@@ -60698,8 +60826,8 @@
       "mutations": [
         {
           "file": "src/sound/machine.c",
-          "find": "static void mixToIo(SndMachine* m) { mixTo(m, (m->d.clk.io + 31) / 32); }",
-          "replace": "static void mixToIo(SndMachine* m) { mixTo(m, (m->d.clk.io + 30) / 32); }   /* MUT */",
+          "find": "static void mixToIo(SndMachine* m) { mixTo(m, m->d.clk.io); }",
+          "replace": "static void mixToIo(SndMachine* m) { mixTo(m, m->d.clk.io - 1); }   /* MUT */",
           "why": "an access at cycle W follows the S-DSP's steps at the cycles before it (apu.c: apu_cycle before the access): one sample early, a register write lands in the wrong sample"
         },
         {
