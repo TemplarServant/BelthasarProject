@@ -20,7 +20,8 @@ import shutil
 
 LABS_DIR = os.path.join('build', '_mutlabs')
 DENY_TOP = {'build', '.git', '.claude', '.vs', 'android', 'private_history', 'scratchpad', 'arquivos_criados'}
-CARRY = [os.path.join('build', 'recipes')]          # the parts of build/ a tool may read as an input
+CARRY = [os.path.join('build', 'recipes'),          # the parts of build/ and android/ a check may read as an input
+         os.path.join('android', 'app', 'src')]
 MANIFEST = '.mutlab.json'
 
 

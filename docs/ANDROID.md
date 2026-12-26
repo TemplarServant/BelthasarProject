@@ -24,6 +24,8 @@ touch controls are drawn over the picture, and a Bluetooth or USB controller wor
   (`python tools/player_files_check.py`, no ROM and no phone).
 - **After an update that needs the data made again** the file screen opens by itself and says why. Choose the new
   `ct_assets.dat` there. The save and the options are not touched.
+- **To change a file later** (other data, the Steam margins, a save), press and hold the app's icon and choose *Choose
+  files* (Android 7.1 on). With the game open it asks first: the game has to close, and what was not saved is lost.
 
 ## Requirements (Windows)
 
@@ -72,6 +74,15 @@ Install on a phone with USB debugging on:
   (`src/datapack.c`, `src/tables/tables_storage.c`). The desktop targets are untouched.
 - SDL's Java glue (`org.libsdl.app`) is compiled straight from `third_party/SDL2-src/android-project`.
   `GameActivity` is SDL's activity. `SetupActivity` is the first-run file picker.
+- **One game a process.** The game's C statics belong to the process: a second `SDL_main` in the same one played its first
+  sound into the player the first had freed, and crashed (the app closed from the recent apps and opened again). So
+  `GameActivity` ends the process once `main` has returned, after the save and the options are written. Opened again while
+  the old process is still on its way out, `SetupActivity` hands over to `ReopenActivity`, which lives in a process of its
+  own, waits for the old one to end and opens the app again. A phone turned, split, locked or given another font size never
+  destroys the activity (`configChanges`), so it never ends the game. The check `android-one-game-a-process` reads the source
+  for each of these.
+- **The icon's shortcut** (`res/xml/shortcuts.xml`) opens `FilesActivity`, the file screen that also opens when the data is good.
+  It has a task of its own because Android clears the task a fixed shortcut opens in: in the game's, it would close the game.
 - `src/android.c` (`CtAndroidConfigure`, called first thing in `main`) makes the data folder the working folder. It
   points `CT_SRAM` and `CT_SETTINGS` there, sends stdout/stderr to `latest.log` in it, and starts the game
   with `--assets ct_assets.dat --boot` (the title screen).
