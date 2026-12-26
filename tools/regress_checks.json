@@ -69623,9 +69623,23 @@
           "why": "op 66 reads its clear mask from the ROM view, where ct_assets.dat has no table: the leg plays the same with the ROM beside the port, and the uncovered read alone fails it"
         },
         {
-          "file": "src/host_world.h",
-          "find": "  return live->bg3hLine[y < 240 ? y : 239];",
-          "replace": "  return cs->bg3hLine[y < 240 ? y : 239];   /* MUT: the table the NMI's latch holds */",
+          "edits": [
+            {
+              "file": "src/host_world.c",
+              "find": "int g_owNoMarker = 0;     // 1 = the overworld runs as a cutscene (the intro pan): no lead object, $027C = 0\n",
+              "replace": "int g_owNoMarker = 0;     // 1 = the overworld runs as a cutscene (the intro pan): no lead object, $027C = 0\nuint16_t g_mutLatched[240];   /* MUT */\n"
+            },
+            {
+              "file": "src/field_worldloop.c",
+              "find": "    fm->wd.camShow = CtWorldShowOf(fm->wd.wram, &fm->wd.cam); fm->wd.haveShow = 1;\n",
+              "replace": "    fm->wd.camShow = CtWorldShowOf(fm->wd.wram, &fm->wd.cam); fm->wd.haveShow = 1;\n    { extern uint16_t g_mutLatched[240]; memcpy(g_mutLatched, fm->wd.cam.bg3hLine, sizeof g_mutLatched); }   /* MUT */\n"
+            },
+            {
+              "file": "src/host_world.h",
+              "find": "  return live->bg3hLine[y < 240 ? y : 239];",
+              "replace": "  { extern uint16_t g_mutLatched[240]; return g_mutLatched[y < 240 ? y : 239]; }   /* MUT: the table the NMI's latch holds */"
+            }
+          ],
           "why": "the latch's table is the pass before: every odd row's sine sample is four phase steps behind, the dust ~3,400 px away"
         },
         {
@@ -69665,9 +69679,23 @@
       "notes": "2026-11-11 (disasm/notes/ow_bg3_animator.md, its last section): leg 68 alone, the other per-line class. Measured on the cartridge at this leg's end state: lines 1..8 = 5 11 17 22 27 32 37 41, the table's words 0..7 as the running pass left them, and line 65 word 0 again. 7,749 px before, filed as timing unseen. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.h; its find is there verbatim, the same edit. ==== MUTATION [1] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/field.c -> src/host_world.h; its find is there verbatim, the same edit.",
       "mutations": [
         {
-          "file": "src/host_world.h",
-          "find": "    return live->bg3hLine[((y & 63) + (((int)cs->waveTop - (int)live->waveTop) >> 1)) & 63];",
-          "replace": "    return cs->bg3hLine[y & 63];   /* MUT: the table the NMI's latch holds */",
+          "edits": [
+            {
+              "file": "src/host_world.c",
+              "find": "int g_owNoMarker = 0;     // 1 = the overworld runs as a cutscene (the intro pan): no lead object, $027C = 0\n",
+              "replace": "int g_owNoMarker = 0;     // 1 = the overworld runs as a cutscene (the intro pan): no lead object, $027C = 0\nuint16_t g_mutLatched[240];   /* MUT */\n"
+            },
+            {
+              "file": "src/field_worldloop.c",
+              "find": "    fm->wd.camShow = CtWorldShowOf(fm->wd.wram, &fm->wd.cam); fm->wd.haveShow = 1;\n",
+              "replace": "    fm->wd.camShow = CtWorldShowOf(fm->wd.wram, &fm->wd.cam); fm->wd.haveShow = 1;\n    { extern uint16_t g_mutLatched[240]; memcpy(g_mutLatched, fm->wd.cam.bg3hLine, sizeof g_mutLatched); }   /* MUT */\n"
+            },
+            {
+              "file": "src/host_world.h",
+              "find": "    return live->bg3hLine[((y & 63) + (((int)cs->waveTop - (int)live->waveTop) >> 1)) & 63];",
+              "replace": "    { extern uint16_t g_mutLatched[240]; return g_mutLatched[y & 63]; }   /* MUT: the table the NMI's latch holds */"
+            }
+          ],
           "why": "the latched table is the pass before, one phase step behind on every row: the mist's bands sit elsewhere"
         },
         {
