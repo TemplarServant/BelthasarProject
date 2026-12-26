@@ -29,7 +29,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Closing the app from the recent apps and opening it again no longer crashes. It crashed on the first try and worked on the
   second.
 - Changing the phone's font size or display size with the game open no longer closes the game.
-
+- After a fight in Death Peak's blizzard, the snow goes on falling where the cartridge has it.
 
 ## [0.39.1-preview] - 2026-12-26
 

@@ -79713,6 +79713,42 @@
       ],
       "note_pass": "the inner Lavos's technique 43 with its two parts, in its own fight: every picture the cartridge's",
       "notes": "The fight of loc 1DB cannot be staged in gato_wait's arena, so it is reached by play: Jackie's ch27 walked from 1DA (recipe fx_inner_lavos_entered), the scene's boxes by A on the same frames on both sides, and from f1000 the enemy's entry pointed at the one of its own script that starts 43. disasm/notes/battle_ai_interp.md."
+    },
+    {
+      "name": "battle-picture-seq-snow-after-a-fight-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_picture_seq_cmp.py",
+        "peak-fled-back",
+        "peak-won-back"
+      ],
+      "env": {},
+      "expect": [
+        "battlepicseq: peak-fled-back death_peak_snow.state f1000-f1040: 41 of 41 whole frames are the cartridge's at port -2",
+        "battlepicseq: peak-won-back death_peak_snow.state f2070-f2110: 41 of 41 whole frames are the cartridge's at port -2"
+      ],
+      "pin": [
+        "^battlepicseq: "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/battle_picture_seq_cmp.py",
+        "tools/playthrough.py",
+        "saves/battle_re/death_peak_snow.state"
+      ],
+      "note_pass": "Death Peak's snow after a fight, run away from and won: 82 whole pictures are the cartridge's",
+      "notes": "CC/E2FD-E309: the fight's boot clears the field's page $1D00-$1DFF, the window wave's switch $1DF9 with it, so the exit's tail builds the field's HDMA tables without the wave. With the page left alive the tail carried the wave: the upload was charged 20,872 master cycles of HDMA a frame for the cartridge's ~14,200 and the return came a frame late, the wave's phase $1DFB with it -- every flake of the blizzard elsewhere. disasm/notes/battle_boot.md, 'The field's page under the fight'.",
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "memset(h->mem + BR_FOOT_Y + 11, 0, MR_FIELD_WINDOW_PAGE + 0x100 - (BR_FOOT_Y + 11));",
+          "replace": "/* MUT */",
+          "why": "the page's tail left alive keeps $1DF9 = 1 under the fight: the snow comes back a frame out of phase, ~20,000 px a picture"
+        }
+      ]
     }
   ],
   "excluded": [

@@ -1,0 +1,22 @@
+{
+  "name": "fx_death_peak_snow",
+  "from": "jackie_ch24",
+  "doc": "Death Peak in its blizzard (loc 0F6, `$1DF9` = 1: BG3 rides the window wave), beside two Krakkers and a Macabre: Jackie's ch24 brought to scene 246 by the ROM's own loader, 300 frames. A step up starts the fight.",
+  "steps": [
+    [
+      "teleport",
+      246,
+      37,
+      26,
+      0,
+      300,
+      "req"
+    ]
+  ],
+  "expect": {
+    "loc": "0x0F6",
+    "wram": {
+      "0x1DF9": "0x01"
+    }
+  }
+}
