@@ -55417,6 +55417,56 @@
       ]
     },
     {
+      "name": "old-steam-margins-file-is-said",
+      "argv": [
+        "python",
+        "tools/old_margins_check.py"
+      ],
+      "inputs": [
+        "ct_assets.dat"
+      ],
+      "expect": [
+        "old-margins: an older file: said once, it was made by another version of Belthasar",
+        "old-margins: a newer file: said once, it was made by another version of Belthasar",
+        "old-margins: a damaged file: said once, it is damaged",
+        "old-margins: this version's file: nothing said",
+        "old-margins: no file: nothing said",
+        "old-margins: an older file, the margins off: nothing said",
+        "old-margins: an older file, the widescreen off: nothing said",
+        "old-margins: the notice is on the picture, and only then: yes",
+        "old-margins: OK"
+      ],
+      "tier": "quick",
+      "timeout_s": 120,
+      "note_pass": "a ct_wide.dat this version does not read is said over the picture, once, and only with the Steam margins and the widescreen on",
+      "mutations": [
+        {
+          "file": "src/widext.c",
+          "find": "&& !memcmp(d, \"CTWD\", 4) && rd32(d + 4) != 4 ? \"was",
+          "replace": "&& 0 ? \"was",
+          "why": "an older version's file is called damaged"
+        },
+        {
+          "file": "src/field.c",
+          "find": "  if (!why) return;\n  char t",
+          "replace": "  if (!why) why = \"is missing\";\n  char t",
+          "why": "a player with no file, or a good one, is told of a trouble"
+        },
+        {
+          "file": "src/field.c",
+          "find": " || !s->wideSteamMargins || s->widescreen == CT_WIDE_OFF) return;",
+          "replace": ") return;",
+          "why": "said to one who did not ask for the margins"
+        },
+        {
+          "file": "src/field.c",
+          "find": "  hostNotice(t);\n}\nstatic void hostDrawPicture",
+          "replace": "}\nstatic void hostDrawPicture",
+          "why": "only the log has it: nothing on the screen"
+        }
+      ]
+    },
+    {
       "name": "touch-buttons-and-a-notice-over-the-picture",
       "argv": [
         "python",
