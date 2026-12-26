@@ -62494,7 +62494,7 @@
         "tools/changelog_released.py"
       ],
       "expect": [
-        "changelog: released text from [0.39.1-preview] down: c08dbf41aa8388d9"
+        "changelog: released text from [0.40.0-preview] down: 5c706d4ab2af4d82"
       ],
       "pin": [
         "^changelog: released text"
