@@ -132,7 +132,8 @@ python tools/regress.py --area map --ran quick.txt map.txt # which of them ran i
   that names it (`also`); when in doubt it is in both. The patterns came first, then every check was read for what they
   missed. `tests/test_regress_areas.py` fails on a check with no area; that a new check is in ALL its areas is for its
   author to see (`--area X --list`).
-- The two checks that play the whole route are in `route` alone: the route is a step of its own.
+- An area can hold a check that plays the whole route (`map` and `menu` do: a planted fault of it edits their code). It
+  takes an hour: leave it out with `--list` and `--only` when the route is a step of its own.
 - Not run: in no output, a SKIP, a time limit, a command that could not start. A FAIL did run, and is listed as FAILED; the
   exit code is about what did not run (the run that failed has said so with its own).
 - Every run prints the tree it is made from (`regress: tree ...`, the git tree and a sum of the changes not committed), and
