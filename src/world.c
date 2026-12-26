@@ -102,8 +102,6 @@ void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram) {
   m->velY = (int16_t)(B[OWOBJ_VELYI] | (B[OWOBJ_VELYI + 1] << 8));
   m->probeX = (uint16_t)(B[0x2A] | (B[0x2B] << 8));
   m->probeY = (uint16_t)(B[0x2C] | (B[0x2D] << 8));
-  m->phase = B[2];
-  m->moving = (uint8_t)(B[0x28] & 0x80);
 }
 
 uint8_t CtWorldProp(const uint8_t* ram, int col8, int row8) {
@@ -226,13 +224,12 @@ void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram, uint8_t* B,
                        int heldUp, int heldDown, int heldLeft, int heldRight,
                        int* dxOut, int* dyOut) {
   *dxOut = 0; *dyOut = 0;
-  if (m->phase == 1) {                            // at an 8px boundary: read input (C2/3567)
-    if (!(heldUp | heldDown | heldLeft | heldRight)) { m->moving = 0; return; }
+  if (B[2] == 1) {                                // at an 8px boundary: read input (C2/3567)
+    if (!(heldUp | heldDown | heldLeft | heldRight)) return;
     if (heldUp)        { m->velX = 0;  m->velY = -1; }   // cardinal priority Up > Down > Left > Right
     else if (heldDown) { m->velX = 0;  m->velY = 1; }
     else if (heldLeft) { m->velX = -1; m->velY = 0; }
     else               { m->velX = 1;  m->velY = 0; }
-    m->moving = 0x80;
     int px = obW(B + OWOBJ_XPOS) + (m->velX > 0 ? 8 : m->velX < 0 ? -8 : 0);   // probe = pos +- 8 (C2/3A56)
     int py = obW(B + OWOBJ_YPOS) + (m->velY > 0 ? 8 : m->velY < 0 ? -8 : 0);
     if (px < 0) px += 0x600; else if (px >= 0x600) px -= 0x600;    // torus wrap (C2/3A8F)
@@ -242,17 +239,17 @@ void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram, uint8_t* B,
     uint8_t c0 = CtWorldProp(ram, cx - 1, cy - 1);  // the 2x2 corner cells (C2/39D5)
     uint8_t c1 = CtWorldProp(ram, cx, cy - 1);
     if (((c0 | c1) & 3) != 0) {                   // verdict C2/39C3: AND #$0303 over the top pair
-      m->velX = 0; m->velY = 0; m->moving = 0;    // blocked tail C2/36B6
+      m->velX = 0; m->velY = 0;                   // blocked tail C2/36B6
       return;
     }
-    m->phase = 2;                                 // INC $0002,X (C2/36EA) -- integrate this frame
+    B[2] = 2;                                     // INC $0002,X (C2/36EA) -- integrate this frame
   }
-  if (m->phase != 2 || (m->velX == 0 && m->velY == 0)) return;
+  if (B[2] != 2 || (m->velX == 0 && m->velY == 0)) return;
   uint16_t x = (uint16_t)(obW(B + OWOBJ_XPOS) + m->velX), y = (uint16_t)(obW(B + OWOBJ_YPOS) + m->velY);
   obPutW(B + OWOBJ_XPOS, x); obPutW(B + OWOBJ_YPOS, y);   // integrator C2/0F38 (fractions stay 0 on foot)
   *dxOut = m->velX; *dyOut = m->velY;
   if (x == m->probeX && y == m->probeY)
-    m->phase = 1;                                 // arrival (C2/3757): back to boundary, vel kept
+    B[2] = 1;                                     // arrival (C2/3757): back to boundary, vel kept
 }
 
 // The BG3 drift is an object's handler, and so is the consume of the camera deltas: classes $75C3 (world 0), $75FD

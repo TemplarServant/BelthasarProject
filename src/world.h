@@ -53,8 +53,6 @@ typedef struct CtWorldMover {
   uint16_t posX, posY;     // a copy of $0283 / $0285 for field.c's driver; the place itself is the lead's block's, +14 / +18
   int16_t velX, velY;      // px/frame, B+$1C/$20 = $0D8C/$0D90
   uint16_t probeX, probeY; // current step target, B+$2A/$2C = $0D9A/$0D9C
-  uint8_t phase;           // B+$02 = $0D72: 1 = at-boundary (read input), 2 = traveling
-  uint8_t moving;          // B+$28 bit7
 } CtWorldMover;
 
 void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram);
@@ -251,7 +249,7 @@ int CtWorldMusicObj(uint8_t* ram, int b);
 
 // Advance one frame. held* = the $F8-word d-pad bits. ram = live WRAM (for the BG2 grid +
 // property tables). Outputs the player's pixel step this frame (feed it to CtWorldCamFrame).
-// `B` = the lead's block: its place is there.
+// `B` = the lead's block: its place and its phase (+02: 1 = on a cell, the input is read; 2 = in a step) are there.
 void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram, uint8_t* B,
                        int heldUp, int heldDown, int heldLeft, int heldRight,
                        int* dxOut, int* dyOut);

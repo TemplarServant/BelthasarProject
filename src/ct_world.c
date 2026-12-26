@@ -162,7 +162,7 @@ int main(int argc, char** argv) {
       dy = down ? speed : up ? -speed : 0;
     } else {
       CtWorldMoverFrame(&mv, wram, lead, up, down, left, right, &dx, &dy);
-      if (mv.phase == 1) {                          // boundary: refresh the entry latch (C2/3550+39AE+32CD)
+      if (lead[2] == 1) {                           // boundary: refresh the entry latch (C2/3550+39AE+32CD)
         int cx = LEAD_X >> 3, cy = LEAD_Y >> 3;
         int ep = (CtWorldProp(wram, cx - 1, cy - 1) & CtWorldProp(wram, cx, cy - 1) & 4) != 0;
         entryLatch = ep ? CtWorldEntryScan(wram, LEAD_X, LEAD_Y) : 0xFFFF;

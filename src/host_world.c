@@ -980,14 +980,14 @@ void owLeadSlotVisit(void* ctx) {
     *L->eventModule = *L->vehicleModule = 0;
     w->mv.probeX = (uint16_t)(LB[OWOBJ_XPOS] | (LB[OWOBJ_XPOS + 1] << 8));
     w->mv.probeY = (uint16_t)(LB[OWOBJ_YPOS] | (LB[OWOBJ_YPOS + 1] << 8));
-    w->mv.velX = w->mv.velY = 0; w->mv.phase = 1; w->mv.moving = 0;
+    w->mv.velX = w->mv.velY = 0;
   }
-  uint8_t ph0 = w->mv.phase;
+  uint8_t ph0 = LB[2];     // +02: 1 = the input frame C2/3567, 2 = the step C2/36ED
   // C2/3567 `LDA $027C / CMP #01 / BNE C2/35E0`: the pad is read in free roam only -- `$027C` as it stands in this slot.
   const int gate = ram[MR_WORLD_LOOP_STATE] == 1 && !L->fade && !L->menuPhase && !L->exitWait;
   int up = gate && L->up, down = gate && L->down, left = gate && L->left, right = gate && L->right;
   L->gate = gate;
-  // C2/3567's other arms (menu2_overworld_entry.md sec. 2.3): on the input frame (the mover's phase 1) of free roam the
+  // C2/3567's other arms (menu2_overworld_entry.md sec. 2.3): on the input frame (phase 1) of free roam the
   // lead reads the held word $00F8 -- A (0x0080, unless `$1B32` is negative: C2/35E5) first, then X (0x0040) -> `$027C =
   // 5` (C2/35F3), then Y (0x0001) with the storyline >= 0x49 -> `$027C = 9` (C2/3605-3614), then Select (0x0004) ->
   // `$027C = 6` (C2/35FC), then the d-pad. The three stores branch to the idle path C2/35B3. Inside a step (phase 2)
@@ -1021,13 +1021,11 @@ void owLeadSlotVisit(void* ctx) {
   // ROM's d-pad priority Up > Down > Left > Right (C2/3593-35B0); with `$027C` != 1 the handler only ticks (C2/356C).
   { int dir = up ? 0 : down ? 1 : left ? 2 : right ? 3 : -1;
     if (!gate) dir = -2;
-    int blocked = (ph0 == 1 && dir >= 0 && w->mv.phase == 1 && w->mv.velX == 0 && w->mv.velY == 0);
-    // The block's phase byte +02 (1 = the input frame C2/3567, 2 = the step C2/36ED; C2/36EA's INC, C2/3757's return).
-    LB[2] = (uint8_t)w->mv.phase;
+    int blocked = (ph0 == 1 && dir >= 0 && LB[2] == 1 && w->mv.velX == 0 && w->mv.velY == 0);
     CtWorldLeadAnimFrame(ram, dir, ph0, blocked);
-    // C2/3745-3757: the frame the step arrives (the mover's phase 2 -> 1), the handler pushes the lead's position onto
+    // C2/3745-3757: the frame the step arrives (phase 2 -> 1), the handler pushes the lead's position onto
     // its trail ring -- after its tick (3731), before the followers' blocks read it in the pass.
-    if (ph0 == 2 && w->mv.phase == 1) { CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }
+    if (ph0 == 2 && LB[2] == 1) { CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }
   }
   // The commit arms' mirrors (C2/34F3, 352D, 3742, 384F, 38EF): the live position into $0283 / $0285, then C2/3ACB's
   // 8-pixel cells into $0102 / $0103 (the save's record).

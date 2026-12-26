@@ -141,7 +141,7 @@ static void owOwnFrame(uint8_t* own, const uint8_t* cart) {
 // The port keeps the mover in a struct; its words go to the cells the ROM keeps them in.
 static void owOwnStoreLead(uint8_t* own, const CtWorldMover* m) {
   owOwnPut(own, 0x0D8C, (unsigned)m->velX); owOwnPut(own, 0x0D90, (unsigned)m->velY);
-  owOwnPut(own, 0x0D9A, m->probeX); owOwnPut(own, 0x0D9C, m->probeY); own[0x0D72] = (uint8_t)m->phase;
+  owOwnPut(own, 0x0D9A, m->probeX); owOwnPut(own, 0x0D9C, m->probeY);
 }
 // The cells of a list that differ, each printed while `*bad` is small.
 static int owOwnDiff(const uint8_t* own, const uint8_t* cart, const OwOwnCell* c, int n, const char* at, int f, long* bad) {
@@ -407,6 +407,7 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
   CtWorldCam cam; CtWorldMover mv;
   static uint8_t own[0x20000];
   CtWorldEnter(own, &mv, cellX, cellY);
+  CtWorldLeadStart(own, own + 0x0D70); own[0x0D72] = 1;   // C2/3515-352A, 34FC
   long checked = 0, bad = 0;
   struct { int got, want; const char* n; } C[12] = {
     { r[0x0D84] | (r[0x0D85] << 8), CtWorldScrollAt(own, WR_PARTY_X), "posX" }, { r[0x0D88] | (r[0x0D89] << 8), CtWorldScrollAt(own, WR_PARTY_Y), "posY" },
@@ -414,7 +415,7 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
     { r[0x26] | (r[0x27] << 8), CtWorldScrollAt(own, WR_BG1VOFS_SHADOW), "BG1V" }, { r[0x28] | (r[0x29] << 8), CtWorldScrollAt(own, WR_BG2VOFS_SHADOW), "BG2V" },
     { r[0xE3] | (r[0xE4] << 8), CtWorldScrollAt(own, WR_VIEW_COL), "E3" }, { r[0xE5] | (r[0xE6] << 8), CtWorldScrollAt(own, WR_VIEW_COL + 2), "E5" },
     { r[0xE7] | (r[0xE8] << 8), CtWorldScrollAt(own, WR_VIEW_ROW), "E7" }, { r[0xE9] | (r[0xEA] << 8), CtWorldScrollAt(own, WR_VIEW_ROW + 2), "E9" },
-    { r[0x0D72], mv.phase, "phase" }, { (int16_t)(r[0x0D8C] | (r[0x0D8D] << 8)), mv.velX, "velX" } };
+    { r[0x0D72], own[0x0D72], "phase" }, { (int16_t)(r[0x0D8C] | (r[0x0D8D] << 8)), mv.velX, "velX" } };
   for (int i = 0; i < 12; i++) {
     checked++;
     if (C[i].got != C[i].want) { printf("  MISMATCH landing %s: oracle=%04X c=%04X\n", C[i].n, C[i].got, C[i].want); bad++; }

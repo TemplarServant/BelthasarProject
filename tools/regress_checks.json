@@ -54046,10 +54046,10 @@
       ],
       "mutations": [
         {
-          "file": "src/host_world.c",
-          "find": "    if (ph0 == 2 && w->mv.phase == 1) { CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }",
-          "replace": "    if (ph0 == 2 && w->mv.phase == 1) { /* MUT: C2/3757's push gone */ CtWorldLeadArrive(ram); }",
-          "why": "the trail ring never advances: Lucca targets the arrival point forever, 381 of 396 frames differ from +7"
+         "file": "src/host_world.c",
+         "find": "    if (ph0 == 2 && LB[2] == 1) { CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }",
+         "replace": "    if (ph0 == 2 && LB[2] == 1) { /* MUT: C2/3757's push gone */ CtWorldLeadArrive(ram); }",
+         "why": "the trail ring never advances: Lucca targets the arrival point forever, 381 of 396 frames differ from +7"
         }
       ],
       "tier": "full",
@@ -54083,10 +54083,10 @@
       ],
       "mutations": [
         {
-          "file": "src/host_world.c",
-          "find": "    LB[2] = (uint8_t)w->mv.phase;\n",
-          "replace": "/* MUT */\n",
-          "why": "the lead's phase byte +02 stands still: C2/36EA's INC and C2/3757's return"
+         "file": "src/world.c",
+         "find": "    B[2] = 1;                                     // arrival (C2/3757): back to boundary, vel kept\n",
+         "replace": "    (void)0;   /* MUT */\n",
+         "why": "the lead's phase byte +02 stays 2 past the cell: C2/3757's return"
         },
         {
           "file": "src/world_map.c",
