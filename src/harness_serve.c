@@ -95,7 +95,23 @@ int runPeek(const char* romPath, const char* statePath, int frames, uint16_t btn
             g_patSpcR = s->apu->spc->read; s->apu->spc->read = patSpcRead;
             g_patSpcW = s->apu->spc->write; s->apu->spc->write = patSpcWrite; } else patFrom = -1; }
         g_patFrame = f + 1; g_patOn = (patFrom >= 0 && f + 1 >= patFrom && f + 1 <= patTo); g_patReads = 0; }
+      // PEEK_LINES=<file>: every frame's lines as the PPU drew them (tools/fight_lines_cmp.py): u32 frame, then 224 records of
+      // eleven u16 -- BG1 h, v, BG2 h, v; the row the mosaic shows; the fixed colour; CGWSEL | CGADSUB << 8; TM | TS << 8; 0; BG3 h, v.
+      static FILE* pln = (FILE*)1;
+      if (pln == (FILE*)1) { const char* pp = getenv("PEEK_LINES"); pln = (pp && *pp) ? fopen(pp, "wb") : NULL; }
+      { extern int g_ppuMainPixOn; if (pln) g_ppuMainPixOn = 1; }
       CtOracleRunFrame(s);
+      if (pln) {
+        extern uint8_t g_ppuLineCgwsel[240], g_ppuLineCgadsub[240], g_ppuLineTm[240], g_ppuLineTs[240];
+        extern uint16_t g_ppuLineFix[240], g_ppuLineBg[240][6]; extern int16_t g_ppuLineMos[240];
+        uint16_t rec[224][11]; const uint32_t n = (uint32_t)(f + 1);
+        for (int l = 0; l < 224; l++) {
+          memcpy(rec[l], g_ppuLineBg[l], 8); rec[l][4] = (uint16_t)g_ppuLineMos[l]; rec[l][5] = g_ppuLineFix[l];
+          rec[l][6] = (uint16_t)(g_ppuLineCgwsel[l] | (g_ppuLineCgadsub[l] << 8)); rec[l][7] = (uint16_t)(g_ppuLineTm[l] | (g_ppuLineTs[l] << 8)); rec[l][8] = 0;
+          rec[l][9] = g_ppuLineBg[l][4]; rec[l][10] = g_ppuLineBg[l][5];
+        }
+        fwrite(&n, 4, 1, pln); fwrite(rec, sizeof rec, 1, pln);
+      }
       if (g_patOn) { static int ab = -2; if (ab == -2) { const char* e = getenv("PEEK_ARAMBYTE"); ab = (e && *e) ? (int)strtol(e, NULL, 16) & 0xFFFF : -1; }
         printf("  aputrace f%d END apuc=%u v=%d h=%d spcF4reads=%ld spcpc=%04X", f + 1, s->apu->cycles, s->vPos, s->hPos,
                g_patReads, s->apu->spc->pc);

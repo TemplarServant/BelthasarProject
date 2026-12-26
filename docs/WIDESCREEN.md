@@ -145,7 +145,7 @@ box alone (`CT_OBJ_OFF_BOX`, field.c; check `wide-box-keeps-what-stands-beside-i
 The `$C3` stages (the race, the panoramas, the ending) draw their sides from their own layers at their own scroll
 (`seq_pic.c`, `g_seqPicWideSide`); a stage's scene layer whose map is one screen wide is left out of the sides instead
 of repeated (`g_seqPicWideSkip`: the Black Omen panorama's machinery). A fight's arena is composed as wide as the
-picture round the battle's own 256 view, its colour math and the HUD's bands by line (`btFxRead`). An effect that
+picture round the battle's own 256 view, its colour math and the HUD's bands by line (`CtBattleLinesFill`). An effect that
 fills BG3's map only across the view (the Flare's fire) goes on in the sides with the view's own columns mirrored at its
 edges, on the lines where BG3 has no pixel of its own beside the view -- unless the effect's program has placed or moved
 it: such a figure (Frog Squash's frog, an iceberg, a bolt) stands in one place and is drawn once

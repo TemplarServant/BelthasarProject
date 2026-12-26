@@ -4821,7 +4821,7 @@ void CtBattleTailFrame(CtBattleHost* h, int db0) {
   // it was), `TRB $53`, FD/C1EE: the field's tables are live again under the tail, and its STA $420C (absolute: the
   // interrupted code's bank) decides whether they run (CtAudioSetRuleHdma, the exit's chain).
   h->mem[FR_HDMA_BUILD_FLAGS] |= 0x80; CtHdmaTableBuild(h->mem); CtHdmaTableBuild(h->mem); h->mem[FR_HDMA_BUILD_FLAGS] &= 0x7F;
-  // ...and so does the picture (battle_effects.c btFxRead): with DB = 0 the field's channels feed its registers, over the
+  // ...and so does the picture (battle_effects.c CtBattleLinesFill): with DB = 0 the field's channels feed its registers, over the
   // fight's CGWSEL and window selects, which no channel of the field's writes; with DB = $7E (CD/0428-0436's poll, before
   // the song) HDMA is off (D1/F4CE) and they all hold. battle_boot.md, "The tail's picture".
   gBattleTailHdma = db0 ? 1 : 2;
