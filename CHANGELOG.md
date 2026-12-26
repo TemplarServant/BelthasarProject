@@ -10,6 +10,12 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Android
+- After an update that needs the game's data made again, the app opens the screen where you choose `ct_assets.dat` and says
+  why. In 0.39.0 it refused the old file on every start, and the only way back to that screen was clearing the app's storage,
+  which erases the save. Your save and your options are not touched.
+- The app takes the current `ct_wide.dat`, the Steam release's widescreen margins. Since 0.36.0 it answered "Not kept".
+
 ## [0.39.0-preview] - 2026-12-25
 
 The game data changes: the setup opens by itself, once, the first time you start this version, says why, and asks for your ROM

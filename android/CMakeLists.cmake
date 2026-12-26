@@ -22,7 +22,7 @@ add_subdirectory(${SDL2_SRC_DIR} ${CMAKE_CURRENT_BINARY_DIR}/SDL2)
 # DATA-FREE, always (docs/ANDROID.md): no generated table is compiled in -- src/datapack.c fills them at startup from
 # the tables inside the player's ct_assets.dat -- so an APK built from the shapes (tools/gen/shapes.py) holds no byte
 # of the game and is the one the release ships.
-add_library(main SHARED ${CT_FIELD_SRC} src/android.c src/datapack.c src/tables/tables_storage.c)
+add_library(main SHARED ${CT_FIELD_SRC} src/android.c src/player_files.c src/datapack.c src/tables/tables_storage.c)
 target_include_directories(main PRIVATE src ${SDL2_SRC_DIR}/include snes)
 target_compile_definitions(main PRIVATE CT_DATAFREE)
 target_compile_options(main PRIVATE -O2 -Wno-everything)
