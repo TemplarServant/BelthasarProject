@@ -463,7 +463,10 @@ PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed
 #   2026-12-26: src/world.h (#589, #590) gives the port's stream another shape and declares the port's own functions; the
 #   oracle includes it and uses neither. Proof: built in one folder from 84e09898 and from 3756a86b (tools/build.py
 #   ct_oracle), ct_oracle.exe is the same file byte for byte, and so are the sections and relocations of its 21 objects.
-SAME_PROGRAM = {'src4:9675b09f74fe466a56facc667a7596ef279600e5': 'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04'}
+#   2026-12-26: src/world.h (#594, #599, #600, #601) keeps the world map's camera in the WRAM's own words and declares the
+#   port's functions so; the oracle uses none of it. Proof, as above: from 36fbfbba and from 686d05f1, the same file.
+SAME_PROGRAM = {'src4:9675b09f74fe466a56facc667a7596ef279600e5': 'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04',
+                'src4:f3007eba08790fb2a860a4a2f549a9caf16932b2': 'src4:9675b09f74fe466a56facc667a7596ef279600e5'}
 
 
 def _older_shas(picture=False):

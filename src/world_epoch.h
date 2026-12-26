@@ -6,26 +6,26 @@
 #include "romview.h"   // CtRomByte (owRB)
 
 void owLeadCells(uint8_t* ram);
-void owScrollBoth(uint8_t* ram, CtWorldCam* c, int vert, uint16_t vel);
-void owStoreCamVel(uint8_t* ram, CtWorldCam* c, const uint8_t* B);
+void owScrollBoth(uint8_t* ram, int vert, uint16_t vel);
+void owStoreCamVel(uint8_t* ram, const uint8_t* B);
 void owVelZero(uint8_t* B);
 int owBoxHit(unsigned ax, unsigned ay, unsigned abox, unsigned bx, unsigned by, unsigned bbox);
 int obOmenMarker(uint8_t* ram);
 int obBoardManager(uint8_t* ram);
-int obLeadModule(uint8_t* ram, uint8_t* B, CtWorldCam* c);
+int obLeadModule(uint8_t* ram, uint8_t* B);
 void owEpochPose(uint8_t* ram, uint8_t* B);
-int obEpoch(uint8_t* ram, uint8_t* B, CtWorldCam* c);
+int obEpoch(uint8_t* ram, uint8_t* B);
 int obEpochShadow(uint8_t* ram, uint8_t* B);
 
 static inline uint16_t obW(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static inline void obPutW(uint8_t* p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
-void obScroll(uint8_t* ram, CtWorldCam* c, int bg, int vert, int step);
+void obScroll(uint8_t* ram, int bg, int vert, int step);
 void leadInit(uint8_t* ram, uint8_t* B);
 void leadInstall(uint8_t* B, unsigned id);
 void obAnimTick(uint8_t* ram, uint8_t* B);
 void obIntegrate(uint8_t* B);
-int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c);
-int owEventMember(uint8_t* ram, uint8_t* B, CtWorldCam* c, int slot);
+int obRun(uint8_t* ram, uint8_t* B);
+int owEventMember(uint8_t* ram, uint8_t* B, int slot);
 unsigned owRomW(unsigned bankC2off);
 void owVehicleAboard(uint8_t* ram);
 void owVehicleLeave(uint8_t* ram, uint8_t* B, int lead);
@@ -43,19 +43,20 @@ extern void* g_owLeadSlotCtx;
 extern int g_owResumeBlock;
 extern int g_owSuspendNmis;
 void obAllocNative(uint8_t* ram, const uint8_t* B, uint16_t cls);
-int obClass7849(uint8_t* ram, uint8_t* B, CtWorldCam* c);
+int obClass7849(uint8_t* ram, uint8_t* B);
 int obFade(uint8_t* ram, uint8_t* B, uint16_t cls);
-int obFollower(uint8_t* ram, uint8_t* B, CtWorldCam* c);
+int obFollower(uint8_t* ram, uint8_t* B);
 int obMosaic(uint8_t* ram, uint8_t* B, uint16_t cls);
 int obPalRow(uint8_t* ram, uint8_t* B);
 int obRowFade(uint8_t* ram, uint8_t* B);
 int obVramUp(uint8_t* ram, uint8_t* B);
-int owBg3Drift(CtWorldCam* c, const uint8_t* ram, uint16_t cls, uint8_t* ctrW);
+void owScrollWord(uint8_t* ram, int bg, int vert, int step);
+int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* ctrW);
 void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr);
 void owDispatchScratch(uint8_t* ram, int bg, int step);
 int owSine(int i);
-void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step);
-void owStepV(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step);
+void owStepH(CtWorldStream* st, uint8_t* ram, int bg, int step);
+void owStepV(CtWorldStream* st, uint8_t* ram, int bg, int step);
 
 const uint8_t* ctWorldAnimRom(uint8_t bank, uint16_t pc);
 void folDecide(uint8_t* ram, uint8_t* B);

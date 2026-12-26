@@ -311,10 +311,9 @@
   "tileanim.c": 5,
   "vwf.c": 3,
   "wipe.c": 24,
-  "world.c": 45,
-  "world_dactyl.c": 29,
-  "world_epoch.c": 74,
-  "world_map.c": 106,
-  "world_vehicle.c": 20
+  "world.c": 3,
+  "world_epoch.c": 4,
+  "world_map.c": 4,
+  "world_vehicle.c": 5
  }
 }

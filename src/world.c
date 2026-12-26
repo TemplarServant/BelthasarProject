@@ -49,16 +49,17 @@ static const uint8_t* owAnimPtr(const uint8_t* ram, uint8_t bank, uint16_t pc) {
   return ctWorldAnimRom(bank, pc);
 }
 
+CtWorldShow CtWorldShowOf(const uint8_t* ram, const CtWorldCam* c) {
+  CtWorldShow s = { 0 };
+  s.bg3hLineOn = c->bg3hLineOn; s.waveTop = c->waveTop;
+  if (!ram) return s;
+  s.bg1h = CtWorldScrollAt(ram, WR_BG1HOFS_SHADOW); s.bg1v = CtWorldScrollAt(ram, WR_BG1VOFS_SHADOW);
+  s.bg2h = CtWorldScrollAt(ram, WR_BG2HOFS_SHADOW); s.bg2v = CtWorldScrollAt(ram, WR_BG2VOFS_SHADOW);
+  s.bg3h = CtWorldScrollAt(ram, WR_BG3HOFS_SHADOW); s.bg3v = CtWorldScrollAt(ram, WR_BG3VOFS_SHADOW);
+  return s;
+}
 void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram) {
-  c->bg1h = (uint16_t)(ram[0x20] | (ram[0x21] << 8));
-  c->bg2h = (uint16_t)(ram[0x22] | (ram[0x23] << 8));
-  c->bg1v = (uint16_t)(ram[0x26] | (ram[0x27] << 8));
-  c->bg2v = (uint16_t)(ram[0x28] | (ram[0x29] << 8));
-  c->bg3h = (uint16_t)(ram[0x24] | (ram[0x25] << 8));
-  c->bg3v = (uint16_t)(ram[0x2A] | (ram[0x2B] << 8));
   c->bg3ctr = ram[WR_BG3_ANIM_COUNT];
-  c->pendDx = (int16_t)(ram[WR_CAM_STEP_X] | (ram[WR_CAM_STEP_X + 1] << 8));
-  c->pendDy = (int16_t)(ram[WR_CAM_STEP_Y] | (ram[WR_CAM_STEP_Y + 1] << 8));
   // A world seeded mid-flight carries its drift and wave objects' state in their blocks (+2 visited, +12/+16 the
   // drift's fractions, +22 C2/7652's phase; C2/7759's phase is $7E:01E2).
   c->bg3drInit = 0; c->bg3fx = c->bg3fy = 0; c->waveInit = 0; c->wavePhase = 0; c->bg3hLineOn = 0;
@@ -94,7 +95,7 @@ uint16_t stepWrap(uint16_t v, int dir, uint16_t limit) {
 }
 
 void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram) {
-  const uint8_t* B = ram + 0x0D70;                         // world 0's lead block (ct_owobj.h)
+  const uint8_t* B = ram + OWOBJ_BASE + 9 * OWOBJ_STRIDE;   // world 0's lead block (ct_owobj.h)
   m->posX = (uint16_t)(B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8));
   m->posY = (uint16_t)(B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8));
   m->velX = (int16_t)(B[OWOBJ_VELXI] | (B[OWOBJ_VELXI + 1] << 8));
@@ -284,17 +285,19 @@ int owSine(int i) {
 // both STZ. Returns 0 when `$0294 & 10` skips the whole visit (C2/75C6 / C2/7600 `BIT #10 / BNE` -> CLC, nothing
 // consumed). `ctrW` = the animator block's own +22 word when the RAM is the game's (the object pass); NULL on the
 // read-only validators, which count in c->bg3ctr (seeded from $0D12 = world 0's $0CF0 + $22).
-int owBg3Drift(CtWorldCam* c, const uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
+int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
   if (ram[WR_EPOCH_FLAGS] & 0x10) return 0;
+  const int stepX = (int16_t)obW(ram + WR_CAM_STEP_X), stepY = (int16_t)obW(ram + WR_CAM_STEP_Y);
+  obPutW(ram + WR_CAM_STEP_X, 0); obPutW(ram + WR_CAM_STEP_Y, 0);   // 7751-7754 / 75F5-75F8 STZ
+  uint16_t h = CtWorldScrollAt(ram, WR_BG3HOFS_SHADOW), v = CtWorldScrollAt(ram, WR_BG3VOFS_SHADOW);
   const uint16_t* vel = owBg3DriftVel(cls);
   if (vel) {                                               // C2/7702 / C2/77F2
     c->bg3drInit = 1;                                      // 770B-7727: the velocity armed on the first visit
-    uint32_t x = ((uint32_t)c->bg3h << 16 | c->bg3fx) + ((uint32_t)vel[1] << 16 | vel[0]);   // C2/0F38
-    uint32_t y = ((uint32_t)c->bg3v << 16 | c->bg3fy) + ((uint32_t)vel[3] << 16 | vel[2]);
+    uint32_t x = ((uint32_t)h << 16 | c->bg3fx) + ((uint32_t)vel[1] << 16 | vel[0]);   // C2/0F38
+    uint32_t y = ((uint32_t)v << 16 | c->bg3fy) + ((uint32_t)vel[3] << 16 | vel[2]);
     c->bg3fx = (uint16_t)x; c->bg3fy = (uint16_t)y;
-    c->bg3h = (uint16_t)((x >> 16) + c->pendDx);            // 7737-7747: back into $24, + $1BF1
-    c->bg3v = (uint16_t)((y >> 16) + c->pendDy);            // 773C-774F: $2A, + $1BF3
-    c->pendDx = c->pendDy = 0;                             // 7751-7754 STZ
+    obPutW(ram + WR_BG3HOFS_SHADOW, (uint16_t)((x >> 16) + stepX));   // 7737-7747: back into $24, + $1BF1
+    obPutW(ram + WR_BG3VOFS_SHADOW, (uint16_t)((y >> 16) + stepY));   // 773C-774F: $2A, + $1BF3
     return 1;
   }
   // C2/75CE / C2/7608 `INC $0022,X`: the counter is the block's, and C2/048A's MVN hands a spawned block its parent's
@@ -303,28 +306,27 @@ int owBg3Drift(CtWorldCam* c, const uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
               c->bg3ctr = (uint8_t)k; }
   else c->bg3ctr++;
   if (cls == 0x75FD) {
-    if ((c->bg3ctr & 3) == 0) { c->bg3h--; c->bg3v++; }   // C2/7611-7615
+    if ((c->bg3ctr & 3) == 0) { h--; v++; }   // C2/7611-7615
     // C2/7627-7646: `ASL $1BF3 / LDA $7EA916 / ADC $1BF3`, wrapped back into [A925, A9A5) by one 0x80 -- the wave
     // table's window follows the camera's vertical step, so a band of mist keeps its line offset as it scrolls
     // (disasm/notes/ow_bg3_animator.md, "The wave's window follows the camera").
-    { uint16_t t = (uint16_t)(c->waveTop + 2 * c->pendDy);
+    { uint16_t t = (uint16_t)(c->waveTop + 2 * stepY);
       if (t < 0xA925) t = (uint16_t)(t + 0x80);
       else if (t >= 0xA9A5) t = (uint16_t)(t - 0x80);
       c->waveTop = t; }
   } else {
-    if ((c->bg3ctr & 3) == 0) c->bg3h--;                  // C2/75D7-75D9
-    if ((c->bg3ctr & 7) == 0) c->bg3v++;                  // C2/75DB-75E3
+    if ((c->bg3ctr & 3) == 0) h--;                  // C2/75D7-75D9
+    if ((c->bg3ctr & 7) == 0) v++;                  // C2/75DB-75E3
   }
-  c->bg3h = (uint16_t)(c->bg3h + c->pendDx);              // C2/75E5-75F3 / C2/7617-7625
-  c->bg3v = (uint16_t)(c->bg3v + c->pendDy);
-  c->pendDx = c->pendDy = 0;                              // C2/75F5-75F8 STZ
+  obPutW(ram + WR_BG3HOFS_SHADOW, (uint16_t)(h + stepX));   // C2/75E5-75F3 / C2/7617-7625
+  obPutW(ram + WR_BG3VOFS_SHADOW, (uint16_t)(v + stepY));
   return 1;
 }
-// The read-only validators' one-call frame (CtWorldCamFrame): the world-0 order, drift block before the lead's, so the
+// The validators' one-call frame (CtWorldCamFrame), on their own WRAM: the world-0 order, drift block before the lead's, so the
 // visit consumes the previous frame's store and this frame's (dx,dy) is what the lead leaves for the next one.
-static void owBg3Tick(CtWorldCam* c, const uint8_t* ram, uint16_t cls, int dx, int dy) {
-  if (!owBg3Drift(c, ram, cls, NULL)) { c->pendDx = (int16_t)(c->pendDx + dx); c->pendDy = (int16_t)(c->pendDy + dy); return; }
-  c->pendDx = (int16_t)dx; c->pendDy = (int16_t)dy;
+static void owBg3Tick(CtWorldCam* c, uint8_t* ram, uint16_t cls, int dx, int dy) {
+  owBg3Drift(c, ram, cls, NULL);
+  if (dx || dy) { obPutW(ram + WR_CAM_STEP_X, (uint16_t)dx); obPutW(ram + WR_CAM_STEP_Y, (uint16_t)dy); }
 }
 
 // The per-line BG3 H scroll: HDMA channel 1 to $2111 (DMAP $42, indirect, bank $7E), rebuilt each frame by C2/7759
@@ -338,21 +340,22 @@ void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
     if (k == 0x7759 || k == 0x7652) cls = k;
   }
   if (!cls) { c->bg3hLineOn = 0; return; }
-  if (ram[0x1C] & 0x80) { c->bg3hLineOn = 0; return; }     // 7759 / 7652: `LDA $1C / BPL` else `TRB $4A #02`
+  if (ram[WR_FORCE_BLANK] & 0x80) { c->bg3hLineOn = 0; return; }   // 7759 / 7652: `LDA $1C / BPL` else `TRB $4A #02`
   if (ram[WR_EPOCH_FLAGS] & 0x10) return;                          // `$0294 & 10`: nothing
   if (!c->waveInit) {                                      // the first visit: `INC $0002,X` / `STZ $0022,X`
     c->waveInit = 1;
     c->wavePhase = cls == 0x7759 ? (uint16_t)(ram[WR_BG3_WAVE_PHASE] | (ram[WR_BG3_WAVE_PHASE + 1] << 8)) : 0;
     if (cls == 0x7652) c->waveTop = 0xA925;                // C2/7673-7678 `LDA #A925 / STA $7EA916`
   }
+  const uint16_t h = CtWorldScrollAt(ram, WR_BG3HOFS_SHADOW);   // `$24`
   uint16_t p = c->wavePhase;
   if (cls == 0x7759) {
     if (wr) p = (uint16_t)(wr[WR_BG3_WAVE_PHASE] | (wr[WR_BG3_WAVE_PHASE + 1] << 8));                 // 77C7 `LDA $0022,X`, X = $01C0
     for (int k = 0; k < 112; k++) {
-      c->bg3hLine[2 * k] = c->bg3h;
-      c->bg3hLine[2 * k + 1] = (uint16_t)(c->bg3h + owSine(p + k));
+      c->bg3hLine[2 * k] = h;
+      c->bg3hLine[2 * k + 1] = (uint16_t)(h + owSine(p + k));
     }
-    for (int l = 224; l < 240; l++) c->bg3hLine[l] = c->bg3h;
+    for (int l = 224; l < 240; l++) c->bg3hLine[l] = h;
     c->wavePhase = (uint16_t)(p + 4);
     if (wr) { wr[WR_BG3_WAVE_PHASE] = (uint8_t)(p + 4); wr[WR_BG3_WAVE_PHASE + 1] = (uint8_t)((p + 4) >> 8); }   // 77CC-77D0 `STA $0022,X`
   } else {
@@ -361,7 +364,7 @@ void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
       int v = owSine(p + 16 * k);
       uint16_t u = (uint16_t)((uint16_t)v >> 2);           // LSR / LSR
       if (v < 0) u |= 0xC000;                              // 76DB BPL / 76DF ORA #C000
-      w[k] = (uint16_t)(c->bg3h + u);                      // 76E6 ADC $24
+      w[k] = (uint16_t)(h + u);                      // 76E6 ADC $24
     }
     // Each 64-line block reads the table from $A916 on (C2/0300-0312's four pointers; the table is the 64 words twice,
     // C2/76F2's MVN, so the read never leaves it).
@@ -372,17 +375,15 @@ void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
   c->bg3hLineOn = 1;
 }
 
-void CtWorldCamFrame(CtWorldCam* c, const uint8_t* ram, int dx, int dy) {
-  int n = dx < 0 ? -dx : dx;
-  for (int i = 0; i < n; i++) {                    // H dispatcher C2/0568 for BG1 then BG2
-    c->bg1h = stepWrap(c->bg1h, dx, 0x600);
-    c->bg2h = stepWrap(c->bg2h, dx, 0x600);
-  }
-  n = dy < 0 ? -dy : dy;
-  for (int i = 0; i < n; i++) {                    // V dispatcher C2/066C for BG1 then BG2
-    c->bg1v = stepWrap(c->bg1v, dy, 0x400);
-    c->bg2v = stepWrap(c->bg2v, dy, 0x400);
-  }
+// The scroll word alone: C2/0568 (H) / C2/066C (V) with no map to stream.
+void owScrollWord(uint8_t* ram, int bg, int vert, int step) {
+  const int a = (vert ? WR_BG1VOFS_SHADOW : WR_BG1HOFS_SHADOW) + bg * 2;
+  uint16_t w = CtWorldScrollAt(ram, a);
+  for (int n = step < 0 ? -step : step; n > 0; n--) w = stepWrap(w, step, vert ? 0x400 : 0x600);
+  obPutW(ram + a, w);
+}
+void CtWorldCamFrame(CtWorldCam* c, uint8_t* ram, int dx, int dy) {
+  for (int bg = 0; bg < 2; bg++) { owScrollWord(ram, bg, 0, dx); owScrollWord(ram, bg, 1, dy); }
   { uint16_t acls = owBg3AnimatorClass(ram);       // the world's own animator object, or none
     if (acls) owBg3Tick(c, ram, acls, dx, dy); }
   owBg3WaveTick(c, ram, NULL);                     // ...then the per-line BG3 H table, from the moved $24
@@ -396,11 +397,11 @@ static const int OW_GRID[2] = { 0x4000, 0x5800 };  // 96x64 block grid
 void CtWorldStreamSeed(CtWorldStream* st, const uint8_t* ram, const uint16_t* vram) {
   memcpy(st->tilemap[0], vram + 0x6000, sizeof(st->tilemap[0]));
   memcpy(st->tilemap[1], vram + 0x6800, sizeof(st->tilemap[1]));
-  st->e3[0] = (uint16_t)(ram[0xE3] | (ram[0xE4] << 8));
-  st->e3[1] = (uint16_t)(ram[0xE5] | (ram[0xE6] << 8));
-  st->e7[0] = (uint16_t)(ram[0xE7] | (ram[0xE8] << 8));
-  st->e7[1] = (uint16_t)(ram[0xE9] | (ram[0xEA] << 8));
-  memcpy(st->staging, ram + 0xF000, sizeof(st->staging));   // the $E0 ring image (stale bytes)
+  st->e3[0] = (uint16_t)(ram[WR_VIEW_COL] | (ram[WR_VIEW_COL + 1] << 8));
+  st->e3[1] = (uint16_t)(ram[WR_VIEW_COL + 2] | (ram[WR_VIEW_COL + 3] << 8));
+  st->e7[0] = (uint16_t)(ram[WR_VIEW_ROW] | (ram[WR_VIEW_ROW + 1] << 8));
+  st->e7[1] = (uint16_t)(ram[WR_VIEW_ROW + 2] | (ram[WR_VIEW_ROW + 3] << 8));
+  memcpy(st->staging, ram + WR_VRAM_STAGING, sizeof(st->staging));   // the $E0 ring image (stale bytes)
   st->stageOff = 0;
 }
 
@@ -409,15 +410,15 @@ static uint16_t owDefWord(const uint8_t* ram, int bg, int block, int off) {
   return (uint16_t)(ram[a] | (ram[a + 1] << 8));
 }
 
-static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c, int bg);
+static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, int bg);
 static void owRebuildScratch(uint8_t* ram, int bg);
-void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c) {
+void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram) {
   // The loader's first step, C2/23A8 JSR C2/26A8: all of VRAM cleared by one fixed DMA (source C2:26D4 = 00, 64 KB), so
   // the cells C2/09C5 does not write are 0000.
   memset(st->tilemap, 0, sizeof(st->tilemap));
   memset(st->staging, 0, sizeof(st->staging));
   st->stageOff = 0;
-  for (int bg = 0; bg < 2; bg++) owTilemapBuildBg(st, ram, c, bg);
+  for (int bg = 0; bg < 2; bg++) owTilemapBuildBg(st, ram, bg);
   st->nPend = 0;
   // C2/2C7D-2C88 (and 2CB3-2CBE): `LDA #01 / STA $00 / JSR C2/09C5 / LDA #02 / STA $00 / JSR C2/09C5` -- the two
   // rebuilds leave their direct-page words (owRebuildScratch), the second over the first.
@@ -434,12 +435,14 @@ void CtWorldLandCells(const uint8_t* ram, const uint8_t* const ext[2], uint16_t 
       d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4); d[CT_WORLD_COLS + 1] = owDefWord(ram, bg, block, 6);
     }
 }
-static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c, int bg) {
+static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, int bg) {
   {
     // C2/09C5's own extent: 18 blocks across (`LDA #0012 / STA $02`, C2/0A41) by 16 down (C2/0A6C `LDA #0010`), from the
     // block that holds the cell left of / above the cursor (`$0C` / `$0E`, C2/0A15-0A3F); the other columns keep what
     // VRAM held. disasm/notes/ow_objvm.md, "C2/09C5's extent".
-    uint16_t H = bg ? c->bg2h : c->bg1h, V = bg ? c->bg2v : c->bg1v;
+    // The camera words come from the cursors (09DB `LDA $E3,X / ASL x3 / STA $20,X`, 09E2 `LDA $E7,X / ASL x3 / STA $26,X`).
+    const uint16_t H = (uint16_t)(CtWorldScrollAt(ram, WR_VIEW_COL + bg * 2) << 3), V = (uint16_t)(CtWorldScrollAt(ram, WR_VIEW_ROW + bg * 2) << 3);
+    obPutW(ram + WR_BG1HOFS_SHADOW + bg * 2, H); obPutW(ram + WR_BG1VOFS_SHADOW + bg * 2, V);
     int baseC = (H >> 3) - (((H >> 3) & 1) ? 1 : 2), baseR = (V >> 3) - (((V >> 3) & 1) ? 1 : 2);
     for (int i = 0; i < 36; i++) {
       int wcol = ((baseC + i) % 192 + 192) % 192;
@@ -459,7 +462,7 @@ static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, const CtWorldCam* 
           if (st->stageOff + so + 1 < (int)sizeof(st->staging)) {
             st->staging[st->stageOff + so] = (uint8_t)wv; st->staging[st->stageOff + so + 1] = (uint8_t)(wv >> 8); }
           if (ram) { unsigned e0 = (unsigned)(ram[0xE0] | (ram[0xE1] << 8));
-                     if (e0 >= 0xF000 && e0 + so + 1 <= 0xFFFF) { ram[e0 + so] = (uint8_t)wv; ram[e0 + so + 1] = (uint8_t)(wv >> 8); } }
+                     if (e0 >= WR_VRAM_STAGING && e0 + so + 1 <= 0xFFFF) { ram[e0 + so] = (uint8_t)wv; ram[e0 + so + 1] = (uint8_t)(wv >> 8); } }
         }
       }
     }
@@ -592,15 +595,14 @@ void owDispatchScratch(uint8_t* ram, int bg, int step) {
 }
 static void owCellPut(uint8_t* ram, int a, unsigned v) { ram[a] = (uint8_t)v; ram[a + 1] = (uint8_t)(v >> 8); }
 // H scroll-step loop with streaming (C2/0607 inc / C2/059D dec).
-void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
-  uint16_t* h = bg == 0 ? &c->bg1h : &c->bg2h;
-  uint16_t v = bg == 0 ? c->bg1v : c->bg2v;
+void owStepH(CtWorldStream* st, uint8_t* ram, int bg, int step) {
   int n = step < 0 ? -step : step, x = bg * 2;
+  uint16_t h = CtWorldScrollAt(ram, 0x20 + x); const uint16_t v = CtWorldScrollAt(ram, 0x26 + x);
   if (n) owW16r(ram, 0x0C, (unsigned)n);           // 05A6 / 060C STA $0C
   for (int i = 0; i < n; i++) {
     if (step > 0) {
-      uint16_t val = (uint16_t)(*h + 1); if (val >= 0x600) val = 0;
-      *h = val; owCellPut(ram, 0x20 + x, val);     // 0619 STA $20,X
+      uint16_t val = (uint16_t)(h + 1); if (val >= 0x600) val = 0;
+      h = val; owCellPut(ram, 0x20 + x, val);     // 0619 STA $20,X
       if ((val & 7) == 0) {                        // C2/0625: cursor++ + stream the right-entering col
         st->e3[bg]++; if (st->e3[bg] >= 0xC0) st->e3[bg] = 0;
         owCellPut(ram, 0xE3 + x, st->e3[bg]);      // 062F STA $00E3,X
@@ -611,11 +613,11 @@ void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
         else                owStreamCol(st, ram, bg, colpx8 >> 1, r >> 1, 2, 6, v, (uint16_t)(val + 0x100));
       }
     } else {
-      if ((*h & 7) == 0) { int e = (int)st->e3[bg] - 1; if (e < 0) e = 0xBF; st->e3[bg] = (uint16_t)e;
+      if ((h & 7) == 0) { int e = (int)st->e3[bg] - 1; if (e < 0) e = 0xBF; st->e3[bg] = (uint16_t)e;
                            owCellPut(ram, 0xE3 + x, st->e3[bg]); }            // 05BA STA $00E3,X
-      int sval = (int)*h - 1; if (sval < 0) sval = 0x5FF;
+      int sval = (int)h - 1; if (sval < 0) sval = 0x5FF;
       uint16_t val = (uint16_t)sval;
-      *h = val; owCellPut(ram, 0x20 + x, val);     // 05C5 STA $20,X
+      h = val; owCellPut(ram, 0x20 + x, val);     // 05C5 STA $20,X
       if ((val & 7) == 0) {                        // C2/05D1: stream the left-entering col
         int cc = (int)st->e3[bg] - 1; if (cc < 0) cc = 0xBF;
         int r = (int)st->e7[bg] - 1; if (r < 0) r = 0x7F;
@@ -629,15 +631,14 @@ void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
 }
 
 // V scroll-step loop with streaming (C2/070B inc / C2/06A1 dec).
-void owStepV(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
-  uint16_t* v = bg == 0 ? &c->bg1v : &c->bg2v;
-  uint16_t h = bg == 0 ? c->bg1h : c->bg2h;
+void owStepV(CtWorldStream* st, uint8_t* ram, int bg, int step) {
   int n = step < 0 ? -step : step, x = bg * 2;
+  uint16_t v = CtWorldScrollAt(ram, 0x26 + x); const uint16_t h = CtWorldScrollAt(ram, 0x20 + x);
   if (n) owW16r(ram, 0x0C, (unsigned)n);           // 06AA / 0710 STA $0C
   for (int i = 0; i < n; i++) {
     if (step > 0) {
-      uint16_t val = (uint16_t)(*v + 1); if (val >= 0x400) val = 0;
-      *v = val; owCellPut(ram, 0x26 + x, val);     // 071D STA $26,X
+      uint16_t val = (uint16_t)(v + 1); if (val >= 0x400) val = 0;
+      v = val; owCellPut(ram, 0x26 + x, val);     // 071D STA $26,X
       if ((val & 7) == 0) {                        // C2/0729: cursor++ + stream the bottom-entering row
         st->e7[bg]++; if (st->e7[bg] >= 0x80) st->e7[bg] = 0;
         owCellPut(ram, 0xE7 + x, st->e7[bg]);      // 0733 STA $00E7,X
@@ -648,11 +649,11 @@ void owStepV(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
         else                owStreamRow(st, ram, bg, cc >> 1, rr >> 1, 4, 6, h, (uint16_t)(val + 0xE0));
       }
     } else {
-      if ((*v & 7) == 0) { int e = (int)st->e7[bg] - 1; if (e < 0) e = 0x7F; st->e7[bg] = (uint16_t)e;
+      if ((v & 7) == 0) { int e = (int)st->e7[bg] - 1; if (e < 0) e = 0x7F; st->e7[bg] = (uint16_t)e;
                            owCellPut(ram, 0xE7 + x, st->e7[bg]); }            // 06BE STA $00E7,X
-      int sval = (int)*v - 1; if (sval < 0) sval = 0x3FF;
+      int sval = (int)v - 1; if (sval < 0) sval = 0x3FF;
       uint16_t val = (uint16_t)sval;
-      *v = val; owCellPut(ram, 0x26 + x, val);     // 06C9 STA $26,X
+      v = val; owCellPut(ram, 0x26 + x, val);     // 06C9 STA $26,X
       if ((val & 7) == 0) {                        // C2/06D5: stream the top-entering row (halves inverted)
         int cc = (int)st->e3[bg] - 1; if (cc < 0) cc = 0xBF;
         int rr = (int)st->e7[bg] - 1; if (rr < 0) rr = 0x7F;
@@ -705,26 +706,26 @@ static uint8_t  g_owShown[OW_DRAWLIST_N];       // 1 = on the list this frame
 // The list: 64 nodes of 16 bytes at $7E:B000 -- +00 prev, +02 next, +04 X, +06 Y, +08 attr (the block's +0F),
 // +09 tile base (+10, a word), +0B descriptor (a word), +0D its bank. Head at $B500 (self-linked when empty),
 // free list at $B504, and at $B400 the prev/next template the reset copies back.
-#define OWL_HEAD 0xB500
-#define OWL_FREE 0xB504
+#define OWL_HEAD WR_DRAW_LIST_HEAD
+#define OWL_FREE WR_DRAW_FREE_HEAD
 static uint16_t owlW(const uint8_t* ram, uint16_t a) { return (uint16_t)(ram[a] | (ram[a + 1] << 8)); }
 static void owlPut(uint8_t* ram, uint16_t a, uint16_t v) { ram[a] = (uint8_t)v; ram[a + 1] = (uint8_t)(v >> 8); }
 void CtWorldDrawListInit(uint8_t* ram) {        // C2/0BF6, the world load (C2:23AE): the template at $B400
   if (!ram) return;
-  owlPut(ram, 0xB400, OWL_FREE);                // 0BFD: node 0's prev is the free-list head
-  for (int i = 1; i < 64; i++) owlPut(ram, (uint16_t)(0xB400 + i * 4), (uint16_t)(0xB000 + (i - 1) * 0x10));
-  for (int i = 0; i < 63; i++) owlPut(ram, (uint16_t)(0xB402 + i * 4), (uint16_t)(0xB010 + i * 0x10));
-  owlPut(ram, (uint16_t)(0xB402 + 63 * 4), OWL_FREE);   // 0C45: the last node's next is the free-list head
+  owlPut(ram, WR_DRAW_LINKS_FREE, OWL_FREE);    // 0BFD: node 0's prev is the free-list head
+  for (int i = 1; i < 64; i++) owlPut(ram, (uint16_t)(WR_DRAW_LINKS_FREE + i * 4), (uint16_t)(WR_DRAW_NODES + (i - 1) * 0x10));
+  for (int i = 0; i < 63; i++) owlPut(ram, (uint16_t)(WR_DRAW_LINKS_FREE + 2 + i * 4), (uint16_t)(WR_DRAW_NODES + 0x10 + i * 0x10));
+  owlPut(ram, (uint16_t)(WR_DRAW_LINKS_FREE + 2 + 63 * 4), OWL_FREE);   // 0C45: the last node's next is the free-list head
 }
 void CtWorldDrawListReset(uint8_t* ram) {       // C2/0C4D, at C2/032B
   memset(g_owShown, 0, sizeof g_owShown);
   memset(g_owShownDesc, 0, sizeof g_owShownDesc);
   if (!ram) return;
   owlPut(ram, OWL_HEAD, OWL_HEAD); owlPut(ram, OWL_HEAD + 2, OWL_HEAD);   // 0C54: the list, empty
-  owlPut(ram, OWL_FREE, 0xB3F0); owlPut(ram, OWL_FREE + 2, 0xB000);       // 0C5E: every node free
+  owlPut(ram, OWL_FREE, WR_DRAW_NODES + 63 * 0x10); owlPut(ram, OWL_FREE + 2, WR_DRAW_NODES);   // 0C5E: every node free
   for (int i = 0; i < 64; i++) {                // 0C6D: prev/next of all 64 nodes from the template
-    owlPut(ram, (uint16_t)(0xB000 + i * 0x10), owlW(ram, (uint16_t)(0xB400 + i * 4)));
-    owlPut(ram, (uint16_t)(0xB002 + i * 0x10), owlW(ram, (uint16_t)(0xB402 + i * 4)));
+    owlPut(ram, (uint16_t)(WR_DRAW_NODES + i * 0x10), owlW(ram, (uint16_t)(WR_DRAW_LINKS_FREE + i * 4)));
+    owlPut(ram, (uint16_t)(WR_DRAW_NODES + 2 + i * 0x10), owlW(ram, (uint16_t)(WR_DRAW_LINKS_FREE + 2 + i * 4)));
   }
   ram[0x08] = 0; ram[0x09] = 0;                 // 0C73 `LDA #0008 / STA $08` .. 0CE4 `DEC $08 / BNE`: eight rows, 0000 left
 }
@@ -750,8 +751,8 @@ static void owDrawListEnqueue(uint8_t* ram, const uint8_t* B, uint16_t desc) {  
   // 0B5C: unlink the free list's first node
   uint16_t x = owlW(ram, OWL_FREE + 2);
   if (x == OWL_FREE) { g_owOamLost++; return; }            // all 64 nodes in use (the ROM does not check)
-  if (x >= 0xB000 && x < 0xB400) {
-    const int k = (x - 0xB000) >> 4;
+  if (x >= WR_DRAW_NODES && x < WR_DRAW_LINKS_FREE) {
+    const int k = (x - WR_DRAW_NODES) >> 4;
     g_owNode[k].blk = (int16_t)i; g_owNode[k].cls = obW(B); g_owNode[k].slot = owPartySlot(B);
   }
   uint16_t y = owlW(ram, x);                               // 0B62 LDY $0000,X   (its prev)
@@ -812,12 +813,13 @@ int CtWorldOamBlock(int blk, uint8_t* out) {
   return g_owWideFlies[blk];
 }
 int CtWorldOamWide(const CtWorldPiece** out) { *out = g_owWide; return g_owWideN; }
-void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV) {   // $22 / $28 = CtWorldCam bg2h / bg2v
+void CtWorldOamBuild(uint8_t* ram) {
   if (!ram) return;
+  const uint16_t scrollH = CtWorldScrollAt(ram, WR_BG2HOFS_SHADOW), scrollV = CtWorldScrollAt(ram, WR_BG2VOFS_SHADOW);
   g_owFigs.n = 0; g_owWideN = 0;
   ram[0x4D] = 0;                                          // C2/032E STZ $4D (the high byte $4E is the object cursor)
   for (int i = 0; i < 128; i++) ram[WR_OAM_SHADOW + 1 + i * 4] = 0xE0;   // C2/034D
-  memset(ram + 0x0900, 0, 0x20);
+  memset(ram + BR_OAM_HIGH_TABLE, 0, 0x20);
   for (uint16_t n = owlW(ram, OWL_HEAD + 2), guard = 0; n != OWL_HEAD && guard < 64; n = owlW(ram, (uint16_t)(n + 2)), guard++) {
     uint16_t desc = owlW(ram, (uint16_t)(n + 0x0B));
     uint8_t bank = ram[n + 0x0D];
@@ -846,7 +848,7 @@ void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV) {   // $2
       cy = v;
     }
     owW16s(ram, 0x0C, cx); owW16s(ram, 0x0E, cy);          // 0D3D STA $0C / 0D42 STA $0E (0D65 / 0D80 when wrapped)
-    int nodeIx = (n >= 0xB000 && n < 0xB400) ? (n - 0xB000) >> 4 : -1;
+    int nodeIx = (n >= WR_DRAW_NODES && n < WR_DRAW_LINKS_FREE) ? (n - WR_DRAW_NODES) >> 4 : -1;
     int blk = nodeIx >= 0 ? g_owNode[nodeIx].blk : -1;
     if (blk >= 0 && blk < 64) {                            // (the picture's record: the block as drawn)
       const uint8_t* B = ram + OWOBJ_BASE + blk * OWOBJ_STRIDE; uint8_t ob[8];
@@ -1074,12 +1076,11 @@ int CtWorldLeadBlock(const uint8_t* ram) {
   // only while it runs.
   for (int b = OWOBJ_BASE; b < OWOBJ_END; b += OWOBJ_STRIDE)
     if ((ram[b] | (ram[b + 1] << 8)) == 0x3404) return b;
-  return 0x0D70;                    // world 0's block, and where the mover seed reads ($0D84/$0D88) when none is tagged
+  return OWOBJ_BASE + 9 * OWOBJ_STRIDE;   // world 0's block, and where the mover seed reads ($0D84/$0D88) when none is tagged
 }
-void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked, int facingInit) {
+void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked) {
   uint8_t* B = ram + CtWorldLeadBlock(ram);
   int magus = (ram[BR_PARTY_CHAR_ID] == 6) ? 0x0C : 0;                           // C2/3971 / 399C: LDA $00 / CMP #06 / ... ADC #0C
-  (void)facingInit;
   // C2/34F8, the init phase: a lead block's is its own visit in the pass (CtWorldAmbientFrame, phase 0 in its slot).
   // The fallback block of a replayed snapshot has no visit there, and no phase byte of its own: once, here.
   if (obW(B) != 0x3404 && B[OWOBJ_ANIMBK] != 0xC3) leadInit(ram, B);
@@ -1120,15 +1121,15 @@ void leadInit(uint8_t* ram, uint8_t* B) {
     B[0x10] = 0; B[0x11] = 0;                                          // 350B STZ $0010,X (tile base 0, 16x16)
     B[0x26] = 0;                                                       // 353A STZ $0026,X
     // 3533 LDA $0104 / AND #03 / STA $0028,X -- the arrival byte the location commit (C0/0CBC) copied from the exit's
-    // $0116, not the host's facing (`facingInit` is unused: the host's facing follows +28 only after this init).
+    // $0116, not the host's facing.
     B[0x28] = (uint8_t)(ram[MR_FIELD_LEAD_FACING] & 3);
     // 353B STZ $1B5A / 3540 JSR C2/391C: the lead's trail ring (16 words of X at $1B5B, of Y at $1B7B, cursor $1B5A)
     // starts empty -- every entry the arrival point, `LDA $0283 / STA $1B5B,X / LDA $0285 / STA $1B7B,X` x 16. The init
     // put that point in the block first (3515-351E `LDA $0283 / STA $0014,X`), so the block's position is it.
     ram[WR_TRAIL_RING_CURSOR] = 0;
     for (int i = 0; i < 16; i++) {
-      obPutW(ram + 0x1B5B + i * 2, obW(B + OWOBJ_XPOS));
-      obPutW(ram + 0x1B7B + i * 2, obW(B + OWOBJ_YPOS));
+      obPutW(ram + WR_TRAIL_RING_X + i * 2, obW(B + OWOBJ_XPOS));
+      obPutW(ram + WR_TRAIL_RING_Y + i * 2, obW(B + OWOBJ_YPOS));
     }
     leadInstall(B, leadStandId(B[0x28]) + magus);                 // 3549 JSR C2/3987
   }
@@ -1144,8 +1145,8 @@ void leadInit(uint8_t* ram, uint8_t* B) {
 void CtWorldLeadRingPush(uint8_t* ram) {
   const uint8_t* B = ram + CtWorldLeadBlock(ram);
   unsigned y = ram[WR_TRAIL_RING_CURSOR];
-  obPutW(ram + 0x1B5B + y, obW(B + OWOBJ_XPOS));
-  obPutW(ram + 0x1B7B + y, obW(B + OWOBJ_YPOS));
+  obPutW(ram + WR_TRAIL_RING_X + y, obW(B + OWOBJ_XPOS));
+  obPutW(ram + WR_TRAIL_RING_Y + y, obW(B + OWOBJ_YPOS));
   ram[WR_TRAIL_RING_CURSOR] = (uint8_t)((y + 2) & 0x1F);
 }
 // C2/375F-376D, right after the push: C2/39AE on the cell the step arrived on -- +22 / +23, the top pair C2/39D5 read for the
@@ -1199,14 +1200,14 @@ void folDelta(uint8_t* B) {                                     // C2/3FA7
 }
 static void folRingTarget(uint8_t* ram, uint8_t* B) {                  // C2/3F6D
   unsigned i = (unsigned)((B[0x24] & 1) ? ram[WR_TRAIL_RING_CURSOR] - 2 : ram[WR_TRAIL_RING_CURSOR] - 4) & 0x1F;   // 3F75 DEC x2 / 3F7F SBC #4
-  obPutW(B + 0x2A, obW(ram + 0x1B5B + i));
-  obPutW(B + 0x2C, obW(ram + 0x1B7B + i));
+  obPutW(B + 0x2A, obW(ram + WR_TRAIL_RING_X + i));
+  obPutW(B + 0x2C, obW(ram + WR_TRAIL_RING_Y + i));
 }
 // C2/3EE1 (slot 1, +-$10) and C2/3F27 (slot 2, +-$20): is the lead ($0283/$0285) inside the box [p - r, p + r + 1)
 // around this follower on both axes? 16-bit unsigned compares, as the ROM's CMP / BCC / BCS.
 static int folNearLead(const uint8_t* ram, const uint8_t* B, uint16_t r) {
   uint16_t y = obW(B + OWOBJ_YPOS), x = obW(B + OWOBJ_XPOS);
-  uint16_t ly = obW(ram + 0x0285), lx = obW(ram + 0x0283);
+  uint16_t ly = obW(ram + WR_PARTY_Y), lx = obW(ram + WR_PARTY_X);
   return ly >= (uint16_t)(y - r) && ly < (uint16_t)(y + r + 1) && lx >= (uint16_t)(x - r) && lx < (uint16_t)(x + r + 1);
 }
 // C2/4205: a row scan -- every cell from $05 (exclusive) to $07 (inclusive) along row $06 - 1, its prop & 3 a block.
@@ -1269,14 +1270,14 @@ static void folDispatchPath(uint8_t* B, int r) {                       // 3FE3 `
   else B[0x29] = 0x12;                                                 // 4056 LDA #12: the column path is blocked
 }
 void folDecidePath(uint8_t* ram, uint8_t* B) {                  // C2/3FBC
-  uint8_t x1 = (uint8_t)(obW(B + OWOBJ_XPOS) >> 3), x2 = (uint8_t)(obW(ram + 0x0283) >> 3);
-  uint8_t y1 = (uint8_t)(obW(B + OWOBJ_YPOS) >> 3), y2 = (uint8_t)(obW(ram + 0x0285) >> 3);
+  uint8_t x1 = (uint8_t)(obW(B + OWOBJ_XPOS) >> 3), x2 = (uint8_t)(obW(ram + WR_PARTY_X) >> 3);
+  uint8_t y1 = (uint8_t)(obW(B + OWOBJ_YPOS) >> 3), y2 = (uint8_t)(obW(ram + WR_PARTY_Y) >> 3);
   int r = folPaths(ram, B, x1, x2, y1, y2);                            // to the lead's cell, not the trail target
   if (r != 3) { folDispatchPath(B, r); return; }
   // C2/4060, both blocked: walk the ring back from the newest-but-one entry for a point either path reaches.
   unsigned i = (unsigned)(ram[WR_TRAIL_RING_CURSOR] - 2) & 0x1F;                     // 4064 LDA $1B5A / DEC A x2 / AND #1F
   for (int k = 16; k; k--) {                                           // 4060 LDA #10 / STA $16 ... 40AB DEC $16
-    uint16_t tx = obW(ram + 0x1B5B + i), ty = obW(ram + 0x1B7B + i);
+    uint16_t tx = obW(ram + WR_TRAIL_RING_X + i), ty = obW(ram + WR_TRAIL_RING_Y + i);
     r = folPaths(ram, B, (uint8_t)(obW(B + OWOBJ_XPOS) >> 3), (uint8_t)(tx >> 3),
                  (uint8_t)(obW(B + OWOBJ_YPOS) >> 3), (uint8_t)(ty >> 3));
     if (r != 3) {                                                      // 409C BNE -> 40BF
@@ -1351,11 +1352,11 @@ void CtWorldLocationStores(uint8_t* ram, const uint8_t* op) {
   uint16_t cur = (uint16_t)(ram[MR_FIELD_LOCATION] | (ram[MR_FIELD_LOCATION + 1] << 8));
   ram[WR_RETURN_LOCATION] = (uint8_t)cur; ram[WR_RETURN_LOCATION + 1] = (uint8_t)(cur >> 8);       // the return location
   ram[WR_RETURN_LOCATION_COPY] = (uint8_t)cur; ram[WR_RETURN_LOCATION_COPY + 1] = (uint8_t)(cur >> 8);
-  uint16_t col = (uint16_t)((ram[0xE5] | (ram[0xE6] << 8)) + 0x10);    // ...and the return position
+  uint16_t col = (uint16_t)((ram[WR_VIEW_COL + 2] | (ram[WR_VIEW_COL + 3] << 8)) + 0x10);   // ...and the return position
   if (col >= 0xC0) col -= 0xC0;
   ram[WR_RETURN_TILE_X] = (uint8_t)col; ram[WR_RETURN_TILE_Y] = (uint8_t)(col >> 8);
   ram[WR_RETURN_CELL_COPY] = (uint8_t)col; ram[WR_RETURN_CELL_COPY + 1] = (uint8_t)(col >> 8);
-  uint8_t row = (uint8_t)(((ram[0xE9] | (ram[0xEA] << 8)) + 0x10) & 0x7F);
+  uint8_t row = (uint8_t)(((ram[WR_VIEW_ROW + 2] | (ram[WR_VIEW_ROW + 3] << 8)) + 0x10) & 0x7F);
   ram[WR_RETURN_TILE_Y] = row; ram[WR_RETURN_CELL_COPY + 1] = row;
   uint16_t dest = (uint16_t)((op[1] | (op[2] << 8)) & 0x01FF);
   ram[MR_FIELD_LOCATION] = (uint8_t)dest; ram[MR_FIELD_LOCATION + 1] = (uint8_t)(dest >> 8);
@@ -1399,10 +1400,10 @@ static void owHalfCircle(uint8_t* ram, int two) {
   unsigned X = obW(ram + 0x4E);
   uint8_t* frame = ram + ((X + 0x24) & 0xFFFF);
   obPutW(frame, (uint16_t)(obW(frame) + 1));                        // INC $0024,X, and the bit of the NEW count
-  unsigned buf = (frame[0] & 1) ? 0x8DF6 : 0x8B56;                  // E36F-E37D / E398-E3A6
+  unsigned buf = (frame[0] & 1) ? WR_HDMA_LINES1_B : WR_HDMA_LINES1_A;   // E36F-E37D / E398-E3A6
   if (two) buf += 0x620;
-  obPutW(ram + (two ? 0x8A25 : 0x8A21), (uint16_t)buf);
-  obPutW(ram + (two ? 0x8A27 : 0x8A23), (uint16_t)(buf + 0xE0));
+  obPutW(ram + (two ? WR_HDMA_TABLE2_PTRS : WR_HDMA1_PTR_A), (uint16_t)buf);
+  obPutW(ram + (two ? WR_HDMA_TABLE2_PTRS + 2 : WR_HDMA1_PTR_B), (uint16_t)(buf + 0xE0));
   obPutW(ram + WR_CIRCLE_LINES_PTR, (uint16_t)buf);
   unsigned centre = obW(ram + ((X + 0x18) & 0xFFFF)), radius = obW(ram + ((X + 0x22) & 0xFFFF));
   ram[WR_CIRCLE_X] = ram[(X + 0x14) & 0xFFFF];                      // E3B8: 8-bit loads and stores
@@ -1448,18 +1449,18 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     case 0xC6E318:                                                 // (C6/E318: the same bytes; 1F6's light, the Black Omen)
     case 0xC6E448:
       ram[WR_HDMA_TABLE1] = 0xF0; ram[WR_HDMA_TABLE1 + 3] = 0xF0; ram[WR_HDMA_TABLE1 + 6] = 0x00;  // E448-E453
-      CtWorldHdmaSet(1, 0x41, 0x26, 0x8A35); ram[0x4A] |= 0x02;    // E457-E46D
+      CtWorldHdmaSet(1, 0x41, 0x26, WR_HDMA_TABLE1); ram[WR_HDMAEN_SHADOW] |= 0x02;   // E457-E46D
       break;
     // $C6:E072 / E568 -- the dark sky's ramp over world 1F3 after the Black Tyrano. E072 installs HDMA channel 1 as DMAP
     // 40 over $2132 COLDATA (the indirect table $7E:8A35, `$8A21 = 8B56`, `$8A23 = 8BC6`) and fills $8B56-$8E05 with the
     // ramp; E568, a call a frame, moves both pointers down eight lines. disasm/notes/ow_objvm.md, "Source notes".
     case 0xC6E072: {
       ram[WR_HDMA_TABLE1] = 0xF0; ram[WR_HDMA_TABLE1 + 3] = 0xF0; ram[WR_HDMA_TABLE1 + 6] = 0x00;  // E074-E082
-      CtWorldHdmaSet(1, 0x40, 0x32, 0x8A35); ram[0x4A] |= 0x02;    // E083-E099
-      obPutW(ram + WR_HDMA1_PTR_A, 0x8B56); obPutW(ram + WR_HDMA1_PTR_B, 0x8BC6);  // E09D-E0A7
-      memset(ram + 0x8B56, 0xFF, 0xE0);                            // E0AC-E0BC
-      for (int k = 0; k < 30; k++) memset(ram + 0x8C36 + k * 8, 0xFE - k, 8);   // E0BF-E0EA
-      memset(ram + 0x8D26, 0xE0, 0xE0);                            // E0EC-E0FC
+      CtWorldHdmaSet(1, 0x40, 0x32, WR_HDMA_TABLE1); ram[WR_HDMAEN_SHADOW] |= 0x02;   // E083-E099
+      obPutW(ram + WR_HDMA1_PTR_A, WR_HDMA_LINES1_A); obPutW(ram + WR_HDMA1_PTR_B, WR_HDMA_LINES1_A + 0x70);  // E09D-E0A7
+      memset(ram + WR_HDMA_LINES1_A, 0xFF, 0xE0);                  // E0AC-E0BC
+      for (int k = 0; k < 30; k++) memset(ram + WR_HDMA_LINES1_A + 0xE0 + k * 8, 0xFE - k, 8);   // E0BF-E0EA
+      memset(ram + WR_HDMA_LINES1_A + 0x1D0, 0xE0, 0xE0);          // E0EC-E0FC
       break;
     }
     case 0xC6E568:
@@ -1476,7 +1477,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       unsigned r1 = owRB(0x00FE00 + c);
       ram[WR_RNG_TABLE_CURSOR] = (uint8_t)(c + 1);
       ram[0x08] = (uint8_t)(r0 & 0x7F); ram[0x09] = 0; ram[0x0A] = (uint8_t)(r1 & 0x3F); ram[0x0B] = 0;
-      unsigned X = obW(ram + 0x4E), e5 = obW(ram + 0xE5);
+      unsigned X = obW(ram + 0x4E), e5 = obW(ram + WR_VIEW_COL + 2);
       unsigned v = ((e5 << 3) & 0xFFFF) + (r0 & 0x7F) + ((e5 >> 13) & 1);             // ASL x3 / ADC $08
       obPutW(ram + ((X + 0x14) & 0xFFFF), (uint16_t)(v + 0x40));                      // CLC / ADC #0040 / STA $14,X
       obPutW(ram + ((X + 0x18) & 0xFFFF), (uint16_t)(0x60 + (r1 & 0x3F)));            // E6C6-E6CC
@@ -1512,12 +1513,12 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       #define OW_W(o) obW(ram + ((X + (o)) & 0xFFFF))
       #define OW_P(o, v) obPutW(ram + ((X + (o)) & 0xFFFF), (uint16_t)(v))
       uint32_t s = OW_W(0x12) + OW_W(0x1A); OW_P(0x12, s);
-      uint32_t t = obW(ram + 0x24) + OW_W(0x1C) + (s >> 16); obPutW(ram + 0x24, (uint16_t)t);
+      uint32_t t = obW(ram + WR_BG3HOFS_SHADOW) + OW_W(0x1C) + (s >> 16); obPutW(ram + WR_BG3HOFS_SHADOW, (uint16_t)t);
       s = OW_W(0x16) + OW_W(0x1E); OW_P(0x16, s);
-      t = obW(ram + 0x2A) + OW_W(0x20) + (s >> 16); obPutW(ram + 0x2A, (uint16_t)t);
-      obPutW(ram + 0x24, (uint16_t)(obW(ram + 0x24) + obW(ram + 0x1BF1)));
-      obPutW(ram + 0x2A, (uint16_t)(obW(ram + 0x2A) + obW(ram + 0x1BF3)));
-      obPutW(ram + 0x1BF1, 0); obPutW(ram + 0x1BF3, 0);
+      t = obW(ram + WR_BG3VOFS_SHADOW) + OW_W(0x20) + (s >> 16); obPutW(ram + WR_BG3VOFS_SHADOW, (uint16_t)t);
+      obPutW(ram + WR_BG3HOFS_SHADOW, (uint16_t)(obW(ram + WR_BG3HOFS_SHADOW) + obW(ram + WR_CAM_STEP_X)));
+      obPutW(ram + WR_BG3VOFS_SHADOW, (uint16_t)(obW(ram + WR_BG3VOFS_SHADOW) + obW(ram + WR_CAM_STEP_Y)));
+      obPutW(ram + WR_CAM_STEP_X, 0); obPutW(ram + WR_CAM_STEP_Y, 0);
       s = OW_W(0x1A) + 0x0DDB; OW_P(0x1A, s); OW_P(0x1C, OW_W(0x1C) + (s >> 16));
       s = OW_W(0x1E) + 0x0800; OW_P(0x1E, s); OW_P(0x20, OW_W(0x20) + (s >> 16));
       #undef OW_W
@@ -1536,7 +1537,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     case 0xC6E340:                                                 // (C6/E340: the same bytes)
     case 0xC6E470:
       ram[WR_HDMA_TABLE2] = 0xF0; ram[WR_HDMA_TABLE2 + 3] = 0xF0; ram[WR_HDMA_TABLE2 + 6] = 0x00;  // E470-E47B
-      CtWorldHdmaSet(2, 0x41, 0x28, 0x8A42); ram[0x4A] |= 0x04;    // E47F-E495
+      CtWorldHdmaSet(2, 0x41, 0x28, WR_HDMA_TABLE2); ram[WR_HDMAEN_SHADOW] |= 0x04;   // E47F-E495
       break;
     // $C6:E7FA, E90F, E9F5 -- world 0's map in perspective (world_map.c). disasm/notes/lavos_defeat_map.md.
     case 0xC6E7FA: CtWorldMapCellsWhole(ram); break;
@@ -1553,10 +1554,10 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
       unsigned X = ram[0x4E] | (ram[0x4F] << 8);
       int two = tgt == 0xC6E4BE;
       unsigned par = ram[(X + 0x26) & 0xFFFF] & 1;
-      unsigned buf = two ? (par ? 0x9416 : 0x9176) : (par ? 0x8DF6 : 0x8B56);   // E49C-E4A7 / E4C2-E4CD
-      obPutW(ram + (two ? 0x8A25 : 0x8A21), (uint16_t)buf);         // E4AA / E4D0
+      unsigned buf = two ? (par ? WR_HDMA_LINES2_A + 0x2A0 : WR_HDMA_LINES2_A) : (par ? WR_HDMA_LINES1_B : WR_HDMA_LINES1_A);   // E49C-E4A7 / E4C2-E4CD
+      obPutW(ram + (two ? WR_HDMA_TABLE2_PTRS : WR_HDMA1_PTR_A), (uint16_t)buf);   // E4AA / E4D0
       obPutW(ram + WR_CIRCLE_LINES_PTR, (uint16_t)buf);                         // E4AE / E4D4
-      obPutW(ram + (two ? 0x8A27 : 0x8A23), (uint16_t)(buf + 0xE0));   // E4B5 / E4DB
+      obPutW(ram + (two ? WR_HDMA_TABLE2_PTRS + 2 : WR_HDMA1_PTR_B), (uint16_t)(buf + 0xE0));   // E4B5 / E4DB
       { unsigned c = (ram[(X + 0x26) & 0xFFFF] | (ram[(X + 0x27) & 0xFFFF] << 8)) + 1;    // E4B9 / E4DF INC $0026,X
         ram[(X + 0x26) & 0xFFFF] = (uint8_t)c; ram[(X + 0x27) & 0xFFFF] = (uint8_t)(c >> 8); }
       #define OBW(o) ((unsigned)(ram[(X + (o)) & 0xFFFF] | (ram[(X + (o) + 1) & 0xFFFF] << 8)))
@@ -1589,19 +1590,19 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     case 0xC6E595: {
       unsigned X = ram[0x4E] | (ram[0x4F] << 8);
       ram[WR_HDMA_TABLE3] = 0xF0; ram[WR_HDMA_TABLE3 + 3] = 0xF0; ram[WR_HDMA_TABLE3 + 6] = 0x00;  // E595-E5A3
-      CtWorldHdmaSet(3, 0x42, 0x0E, 0x8A4F);                       // E5A4-E5B5
-      ram[0x4A] |= 0x08;                                           // E5B8 TSB $4A
+      CtWorldHdmaSet(3, 0x42, 0x0E, WR_HDMA_TABLE3);               // E5A4-E5B5
+      ram[WR_HDMAEN_SHADOW] |= 0x08;                               // E5B8 TSB $4A
       ram[(X + 0x22) & 0xFFFF] = 0; ram[(X + 0x23) & 0xFFFF] = 0;  // E5BC-E5C1
       break;
     }
     case 0xC6E5C5: {
       unsigned X = ram[0x4E] | (ram[0x4F] << 8);
       if (!g_owRom || g_owRomLen < 0xFD00) break;
-      unsigned buf = (ram[(X + 0x24) & 0xFFFF] & 1) ? 0x9796 : 0x9A36;   // E5CA-E5D9
+      unsigned buf = (ram[(X + 0x24) & 0xFFFF] & 1) ? WR_HDMA_LINES3_A : WR_HDMA_LINES3_A + 0x2A0;   // E5CA-E5D9
       obPutW(ram + WR_HDMA_TABLE3_PTRS, (uint16_t)buf); obPutW(ram + WR_HDMA_TABLE3_PTRS + 2, (uint16_t)(buf + 0xE0));   // E5DC-E5E7
       { unsigned c = (ram[(X + 0x24) & 0xFFFF] | (ram[(X + 0x25) & 0xFFFF] << 8)) + 1;     // E5EB INC $0024,X (16-bit)
         ram[(X + 0x24) & 0xFFFF] = (uint8_t)c; ram[(X + 0x25) & 0xFFFF] = (uint8_t)(c >> 8); }
-      unsigned ph = ram[(X + 0x22) & 0xFFFF] | (ram[(X + 0x23) & 0xFFFF] << 8), base = ram[0x26] | (ram[0x27] << 8);
+      unsigned ph = ram[(X + 0x22) & 0xFFFF] | (ram[(X + 0x23) & 0xFFFF] << 8), base = ram[WR_BG1VOFS_SHADOW] | (ram[WR_BG1VOFS_SHADOW + 1] << 8);
       for (int k = 0; k < 0xE0; k++, ph = (ph + 8) & 0xFFFF) {     // E5F3-E62E
         unsigned x = ph & 0x3FF, v = (unsigned)owRB(0xF900 + x) * 4, r;
         if (x >= 0x200) r = 0xFF00 | ((((~v) + 1) & 0xFFFF) >> 8);  // E604-E611
@@ -1617,16 +1618,16 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     // 40 to $2132 (table $7E:8A42, `$8A25 = 9176`, `$8A27 = 91E6`) and the 48 ramp bytes at $7E:91E6; E1FF: the same 48
     // bytes at $7E:9176 + the caller's +$22; E237: `$00 = ($1BA9 & 3C) >> 2`. ow_objvm.md, "The natives of 2026-11-18".
     case 0xC6E170: case 0xC6E1FF: {
-      unsigned at = 0x91E6;
+      unsigned at = WR_HDMA_LINES2_A + 0x70;
       if (tgt == 0xC6E170) {
         ram[WR_HDMA_TABLE2] = 0xF0; ram[WR_HDMA_TABLE2 + 3] = 0xF0; ram[WR_HDMA_TABLE2 + 6] = 0x00;
-        CtWorldHdmaSet(2, 0x40, 0x32, 0x8A42); ram[0x4A] |= 0x04;
-        obPutW(ram + WR_HDMA_TABLE2_PTRS, 0x9176); obPutW(ram + WR_HDMA_TABLE2_PTRS + 2, 0x91E6);
-        memset(ram + 0x9176, 0xFF, 0x71); ram[0x9177] = 0xFF;      // (the word's high byte 00 is the MVN's first target)
-        memset(ram + 0x91E6, 0xE0, 0x71);
+        CtWorldHdmaSet(2, 0x40, 0x32, WR_HDMA_TABLE2); ram[WR_HDMAEN_SHADOW] |= 0x04;
+        obPutW(ram + WR_HDMA_TABLE2_PTRS, WR_HDMA_LINES2_A); obPutW(ram + WR_HDMA_TABLE2_PTRS + 2, WR_HDMA_LINES2_A + 0x70);
+        memset(ram + WR_HDMA_LINES2_A, 0xFF, 0x71); ram[WR_HDMA_LINES2_A + 1] = 0xFF;   // (the word's high byte 00 is the MVN's first target)
+        memset(ram + WR_HDMA_LINES2_A + 0x70, 0xE0, 0x71);
       } else {
         unsigned X = ram[0x4E] | (ram[0x4F] << 8);
-        at = ((unsigned)(ram[(X + 0x22) & 0xFFFF] | (ram[(X + 0x23) & 0xFFFF] << 8)) + 0x9176) & 0xFFFF;
+        at = ((unsigned)(ram[(X + 0x22) & 0xFFFF] | (ram[(X + 0x23) & 0xFFFF] << 8)) + WR_HDMA_LINES2_A) & 0xFFFF;
       }
       uint8_t a = 0xF0;
       for (int k = 0; k < 8; k++, a--) for (int j = 0; j < 2; j++) { ram[at] = a; at = (at + 1) & 0xFFFF; }
@@ -1635,7 +1636,7 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     }
     case 0xC6E237: ram[0x00] = (uint8_t)((ram[WR_STORY_FLAGS + 2] & 0x3C) >> 2); break;
     case 0xC6E241: case 0xC6E27E: {
-      if (tgt == 0xC6E241) CtWorldHdmaSet(2, 0x40, 0x27, 0x8A42);   // E241: channel 2 = window 1's right edge
+      if (tgt == 0xC6E241) CtWorldHdmaSet(2, 0x40, 0x27, WR_HDMA_TABLE2);   // E241: channel 2 = window 1's right edge
       int r = g_owWinCall ? g_owWinCall(ram, tgt) : -1;
       if (r) { static int said = 0;
         if (!said) { said = 1; fprintf(stderr, "owobj: op 4E -> $%06X not run (%s, r=%d) -- the script advances, the window is not stepped\n",
@@ -1645,10 +1646,10 @@ void CtWorldObjOp4E(uint8_t* ram, const uint8_t* op) {
     // The picture loaders, four routines of one shape in bank C6: the packet named by the three-byte record at tbl + x,
     // decompressed by C3/0002 (= C3/0557; its $0308-$0316 workspace is not kept) to $7F:dst. Lavos's rising (1F4) runs
     // E028 (the picture) and E04D (its palettes, $7F:8C00/8C20/8C40). disasm/notes/ocean_palace_aftermath.md.
-    case 0xC6E028: owFarLz(ram, 0x9000, 0xFDF0, 0x06); break;
-    case 0xC6E04D: owFarLz(ram, 0x8C00, 0xFEA0, 0x03); break;
-    case 0xC6E64A: owFarLz(ram, 0x9000, 0xFDF0, 0x27); break;
-    case 0xC6E66F: owFarLz(ram, 0x8C00, 0xFEA0, 0x06); break;
+    case 0xC6E028: owFarLz(ram, B7_WORLD_UNPACK, 0xFDF0, 0x06); break;
+    case 0xC6E04D: owFarLz(ram, B7_WORLD_COLOURS, 0xFEA0, 0x03); break;
+    case 0xC6E64A: owFarLz(ram, B7_WORLD_UNPACK, 0xFDF0, 0x27); break;
+    case 0xC6E66F: owFarLz(ram, B7_WORLD_COLOURS, 0xFEA0, 0x06); break;
     // The held song's flag: E63D `LDA #01 / STA $7F01ED / RTL`, E644 `TDC / STA $7F01ED / RTL` (M = 8, D = 0). While it is set
     // the loader's zoning arm C2/2F0F plays $7E:29AE instead of the cell's song (1F4's script stores 0D there just before,
     // `13 00 00 0D` / `34 D1 7B`).
@@ -1706,7 +1707,7 @@ unsigned owRomW(unsigned bankC2off) {
 }
 static void owRebuildScratch(uint8_t* ram, int bg) {
   int x = bg * 2;
-  unsigned e3 = ram[0xE3 + x] | (ram[0xE4 + x] << 8), e7 = ram[0xE7 + x] | (ram[0xE8 + x] << 8);
+  unsigned e3 = ram[WR_VIEW_COL + x] | (ram[WR_VIEW_COL + 1 + x] << 8), e7 = ram[WR_VIEW_ROW + x] | (ram[WR_VIEW_ROW + 1 + x] << 8);
   unsigned s20 = (e3 << 3) & 0xFFFF, s26 = (e7 << 3) & 0xFFFF;
   owW16(ram, 0x20 + x, s20); owW16(ram, 0x26 + x, s26);
   unsigned w14 = owRomW(0x0556 + x), w16 = owRomW(0x055C + x), w10 = owRomW(0x0562 + x);
@@ -1771,7 +1772,7 @@ void obAllocNative(uint8_t* ram, const uint8_t* B, uint16_t cls) {
 
 // One VM step pass for one object: run ops until a yield. Returns 0 if the object died.
 static int g_obTrace = -1;                          // CT_OWOBJTRACE, see obRun's loop
-int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+int obRun(uint8_t* ram, uint8_t* B) {
   uint16_t pc = obW(B + OWOBJ_PC);
   uint8_t opbuf[8];
   // No op budget: the dispatcher (C2/0F73: `LDA [$58] / ASL A / TAX / JSR ($0F91,X) / BEQ ->0F8E / CLC /
@@ -1843,9 +1844,9 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x08: {                                  // register a sub-script ptr by area id
         uint16_t ptr = (uint16_t)(op[1] | (op[2] << 8));
         if (op[3] == 7) obPutW(ram + 0x1B41, ptr);
-        else if (op[3] == ram[BR_PARTY_CHAR_ID]) obPutW(ram + 0x1B3B, ptr);
-        else if (op[3] == ram[BR_PARTY_CHAR_ID + 1]) obPutW(ram + 0x1B3D, ptr);
-        else if (op[3] == ram[BR_PARTY_CHAR_ID + 2]) obPutW(ram + 0x1B3F, ptr);
+        else if (op[3] == ram[BR_PARTY_CHAR_ID]) obPutW(ram + WR_EVENT_MEMBER_SCRIPT, ptr);
+        else if (op[3] == ram[BR_PARTY_CHAR_ID + 1]) obPutW(ram + WR_EVENT_MEMBER_SCRIPT + 2, ptr);
+        else if (op[3] == ram[BR_PARTY_CHAR_ID + 2]) obPutW(ram + WR_EVENT_MEMBER_SCRIPT + 4, ptr);
         adv = 4; break;
       }
       case 0x09: case 0x43: {                       // spawn a VM clone child
@@ -1882,10 +1883,7 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x3E:
         if (g_obStream && (op[1] & 3) >= 1 && (op[1] & 3) <= 2) {
           int bg = (op[1] & 3) - 1;
-          uint16_t hw = (uint16_t)((ram[0xE3 + bg * 2] | (ram[0xE4 + bg * 2] << 8)) << 3);
-          uint16_t vw = (uint16_t)((ram[0xE7 + bg * 2] | (ram[0xE8 + bg * 2] << 8)) << 3);
-          if (bg) { c->bg2h = hw; c->bg2v = vw; } else { c->bg1h = hw; c->bg1v = vw; }
-          owTilemapBuildBg(g_obStream, ram, c, bg);
+          owTilemapBuildBg(g_obStream, ram, bg);
           owRebuildScratch(ram, bg);                   // C2/09C5 leaves its direct-page words (C3/02DD reads $0008)
           int k = 0;
           for (int q = 0; q < g_obStream->nPend; q++)
@@ -1985,12 +1983,12 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
         // $1BAA bit5 / $1BAF bit1, 16BC the Y twin (C2/17AB -> C2/066C, `$2A += $01`). sequence_table.md (op 0x32).
         { int d;
           if (obWholeStep(B + OWOBJ_XFRAC, B + OWOBJ_XPOS, &d)) {
-            obScroll(ram, c, 0, 0, d); obScroll(ram, c, 1, 0, d);
-            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) c->bg3h = (uint16_t)(c->bg3h + d);
+            obScroll(ram, 0, 0, d); obScroll(ram, 1, 0, d);
+            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) obPutW(ram + WR_BG3HOFS_SHADOW, (uint16_t)(obW(ram + WR_BG3HOFS_SHADOW) + d));
           }
           if (obWholeStep(B + OWOBJ_YFRAC, B + OWOBJ_YPOS, &d)) {
-            obScroll(ram, c, 0, 1, d); obScroll(ram, c, 1, 1, d);
-            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) c->bg3v = (uint16_t)(c->bg3v + d);
+            obScroll(ram, 0, 1, d); obScroll(ram, 1, 1, d);
+            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) obPutW(ram + WR_BG3VOFS_SHADOW, (uint16_t)(obW(ram + WR_BG3VOFS_SHADOW) + d));
           }
         }
         adv = -1; break;
@@ -2013,8 +2011,8 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
           if (!said) { said = 1; fprintf(stderr, "owobj: op 51 on layer 3 -- the pan is not applied\n"); }
           bg = -1;
         }
-        if (obWholeStep(B + OWOBJ_XFRAC, B + OWOBJ_XPOS, &d) && bg >= 0) obScroll(ram, c, bg, 0, d);
-        if (obWholeStep(B + OWOBJ_YFRAC, B + OWOBJ_YPOS, &d) && bg >= 0) obScroll(ram, c, bg, 1, d);
+        if (obWholeStep(B + OWOBJ_XFRAC, B + OWOBJ_XPOS, &d) && bg >= 0) obScroll(ram, bg, 0, d);
+        if (obWholeStep(B + OWOBJ_YFRAC, B + OWOBJ_YPOS, &d) && bg >= 0) obScroll(ram, bg, 1, d);
         adv = -1; break;
       }
       // C2/1ACA / C2/1AE1 -- a block byte plus / minus an immediate: `46 off n` = block[off] += n, `47 off n` = block[off]
@@ -2025,7 +2023,7 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // C2/17D2 -- a VRAM upload queued for the NMI: the anim op 06's body (C2/0F00) read through [$58], `LDA #0008`.
       case 0x33: owQueueUpload(ram, op); adv = 8; break;
       // C2/1807 -> C2/1819 (op 34), C2/1848 (op 36), C2/185F (op 37)
-      case 0x34: obNative(ram, B, (uint16_t)(op[1] | (op[2] << 8)), c); adv = 3; break;
+      case 0x34: obNative(ram, B, (uint16_t)(op[1] | (op[2] << 8))); adv = 3; break;
       case 0x36: obPutW(B + OWOBJ_GOSUB, (uint16_t)(pc + 3)); pc = (uint16_t)(op[1] | (op[2] << 8)); obPutW(B + OWOBJ_OPSTATE, 0); continue;
       case 0x37: pc = obW(B + OWOBJ_GOSUB); obPutW(B + OWOBJ_OPSTATE, 0); continue;
       case 0x38:   // C2/186B (the op table C2/0F91)
@@ -2119,13 +2117,8 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // The ferry's bootstrap uses it (`20 22 80 53` at $7F:0A3D, disasm/notes/ow_ferry.md).
       case 0x20: if (B[op[1]] & op[2]) { pc = (uint16_t)(pc + (int8_t)op[3]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 4; break;
       case 0x21: if (!(B[op[1]] & op[2])) { pc = (uint16_t)(pc + (int8_t)op[3]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 4; break;
-      // C2/181C -> C2/1836 `JML [$005B]` -- indirect far call. In the ROM the BG3 camera IS the direct-page words $24 / $2A; the port keeps it in
-      // c->bg3h / bg3v as well, so a far target that steps them (C6/E2B5, leg 114's blizzard) reads and leaves the same words.
-      case 0x4E:
-        if (c) { obPutW(ram + 0x24, c->bg3h); obPutW(ram + 0x2A, c->bg3v); }
-        CtWorldObjOp4E(ram, op);
-        if (c) { c->bg3h = obW(ram + 0x24); c->bg3v = obW(ram + 0x2A); }
-        adv = 4; break;
+      // C2/181C -> C2/1836 `JML [$005B]` -- indirect far call (C6/E2B5, leg 114's blizzard, steps `$24` / `$2A`).
+      case 0x4E: CtWorldObjOp4E(ram, op); adv = 4; break;
       case 0x52: obPutW(B, 0); return 0;            // die: free the block
       // An op with no case parks the object (it re-reads the same byte every frame), so it is reported once
       // per opcode; the handler's address is the word at C2:0F91[op*2].
@@ -2175,19 +2168,19 @@ int obFade(uint8_t* ram, uint8_t* B, uint16_t cls) {
   uint8_t rate0 = obScript(ram, B[0x09], (uint16_t)(obW(B + OWOBJ_PC) + 1), rb)[0];   // `LDY #0001 / LDA [$10],Y`, $12 = +09
   { static int ft = -1; if (ft < 0) { const char* e = getenv("CT_OWFADETRACE"); ft = (e && *e) ? 1 : 0; }
     if (ft && B[2] == 0) printf("owfade-obj: cls=%04X blk=%04X pc=%02X:%04X rate=%02X $1BF6=%02X $1C=%02X $1D=%02X\n", cls,
-                                (unsigned)(B - ram), B[9], obW(B + OWOBJ_PC), rate0, ram[WR_FADE_MUTEX], ram[0x1C], ram[0x1D]); }
+                                (unsigned)(B - ram), B[9], obW(B + OWOBJ_PC), rate0, ram[WR_FADE_MUTEX], ram[WR_FORCE_BLANK], ram[WR_BRIGHTNESS]); }
   if (cls == 0x20A2) {                                // fade out, C2/20A2 `JMP ($20AB,X)`: 20AF / 20DF
     if (B[2] == 0) {
       if (ram[WR_FADE_MUTEX] & 0x02) return 1;               // 20AF LDA $1BF6 / BIT #02 / BNE ->20D7 (SEC)
       ram[WR_FADE_MUTEX] |= 0x02;                            // 20B6 LDA #02 / TSB $1BF6
       B[2]++;                                         // 20BD INC $0002,X
-      if (rate0 == 0) { ram[0x1C] = 0x80; ram[0x1D] = 0; return 1; }   // 20CF BNE / 20D1 $1C = 80 / STZ $1D / SEC
+      if (rate0 == 0) { ram[WR_FORCE_BLANK] = 0x80; ram[WR_BRIGHTNESS] = 0; return 1; }   // 20CF BNE / 20D1 $1C = 80 / STZ $1D / SEC
       B[OWOBJ_WAIT] = rate0; B[3] = 0;                // 20D9 STA $000A,X / 20DC STZ $0003,X -- and on into 20DF
     }
     if (B[3] < B[OWOBJ_WAIT]) return 0;               // 20E3 LDA $0003,X / CMP $000A,X / BCS / CLC
     B[3] = 0;                                         // 20ED STZ $0003,X
-    if (ram[0x1D] != 0 && --ram[0x1D] != 0) return 0; // 20F0 LDA $1D / BEQ / DEC $1D / BEQ / CLC
-    ram[0x1C] = 0x80;                                 // 20FA LDA #80 / STA $1C
+    if (ram[WR_BRIGHTNESS] != 0 && --ram[WR_BRIGHTNESS] != 0) return 0; // 20F0 LDA $1D / BEQ / DEC $1D / BEQ / CLC
+    ram[WR_FORCE_BLANK] = 0x80;                       // 20FA LDA #80 / STA $1C
     ram[WR_FADE_MUTEX] &= (uint8_t)~0x02;                    // 20FE LDA #02 / TRB $1BF6
     return 1;                                         // 2103 SEC
   }
@@ -2195,20 +2188,20 @@ int obFade(uint8_t* ram, uint8_t* B, uint16_t cls) {
     case 0:
       if (ram[WR_FADE_MUTEX] != 0) break;                    // 2116 LDA $1BF6 / BNE ->218D
       ram[WR_FADE_MUTEX] |= 0x01;                            // 211B LDA #01 / TSB $1BF6
-      if (rate0 == 0) { ram[0x1C] = 0; ram[0x1D] = 0x0F; B[2] = 3; return 0; }   // 2131 BNE / 2133 STZ $1C / $1D = 0F / state 3
+      if (rate0 == 0) { ram[WR_FORCE_BLANK] = 0; ram[WR_BRIGHTNESS] = 0x0F; B[2] = 3; return 0; }   // 2131 BNE / 2133 STZ $1C / $1D = 0F / state 3
       B[OWOBJ_WAIT] = rate0; B[2]++;                  // 2140 STA $000A,X / INC $0002,X
-      if (ram[0x1D] != 0) B[2]++;                     // 2146 LDA $1D / BEQ / INC $0002,X
+      if (ram[WR_BRIGHTNESS] != 0) B[2]++;            // 2146 LDA $1D / BEQ / INC $0002,X
       B[3] = 0; return 0;                             // 214D STZ $0003,X / CLC
     case 1:
       if (ram[WR_FADE_MUTEX] & 0x02) break;                  // 2152 BIT #02 / BNE ->218D
       if (B[3] < B[OWOBJ_WAIT]) return 0;             // 215B CMP $000A,X / BCC ->216D
-      B[2]++; B[3] = 0; ram[0x1C] = 0; ram[0x1D]++;   // 2163 INC $0002,X / STZ $0003,X / STZ $1C / INC $1D
+      B[2]++; B[3] = 0; ram[WR_FORCE_BLANK] = 0; ram[WR_BRIGHTNESS]++;   // 2163 INC $0002,X / STZ $0003,X / STZ $1C / INC $1D
       return 0;
     case 2:
       if (ram[WR_FADE_MUTEX] & 0x02) break;                  // 216F BIT #02 / BNE ->218D
       if (B[3] < B[OWOBJ_WAIT]) return 0;             // 217B BCC ->218B
       B[3] = 0;
-      if (++ram[0x1D] != 0x0F) return 0;              // 2183 INC $1D / CMP #0F / BEQ ->218D
+      if (++ram[WR_BRIGHTNESS] != 0x0F) return 0;     // 2183 INC $1D / CMP #0F / BEQ ->218D
       break;
     default: break;                                   // state 3 = 218D
   }
@@ -2296,7 +2289,7 @@ int obRowFade(uint8_t* ram, uint8_t* B) {
     case 0: {
       B[2]++;                                                          // 1E49
       uint16_t row = obW(B + 0x32);                                    // 1E4C LDY $0032,X (16-bit)
-      ram[(uint16_t)(0x0B20 + row)]++;
+      ram[(uint16_t)(WR_PAL_ROW_OBJECTS + row)]++;
       B[0x09] = B[0x34]; B[0x0D] = B[0x37];
       obPutW(B + 0x07, row); obPutW(B + 0x0B, obW(B + 0x35));
       obPutW(B + 0x03, 0); obPutW(B + 0x05, 0);
@@ -2315,7 +2308,7 @@ int obRowFade(uint8_t* ram, uint8_t* B) {
       return 0;
     }
     case 1: {
-      if (ram[(uint16_t)(0x0B20 + obW(B + 0x07))] != 1) break;        // 1E8E CMP #01 / BNE ->1EB5
+      if (ram[(uint16_t)(WR_PAL_ROW_OBJECTS + obW(B + 0x07))] != 1) break;   // 1E8E CMP #01 / BNE ->1EB5
       if (B[3] < B[0x09]) return 0;                                    // 1E95 BCC ->1EB3
       uint16_t dst = obW(B + 0x0E);                                    // 1F85
       for (int k = 0; k < 16; k++) {
