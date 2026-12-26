@@ -19,6 +19,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   that keeps the song begins or ends, as in the opening demo.
 - With it on, the map's music no longer stops with a click when a fight's music takes its place: it dies away under it.
 
+### Video options
+- Frames between (60+ fps): a figure behind something in the foreground stays behind it. The Chancellor was drawn over his table
+  whenever anyone in the room moved, and the bats before Magus's Lair over the dead trees.
+- Frames between: at the End of Time, the edge of a moving figure is no longer cut where it is seen through the light.
+
 ### Android
 - Closing the app from the recent apps and opening it again no longer crashes. It crashed on the first try and worked on the
   second.

@@ -55706,7 +55706,6 @@
         }
       ]
     },
-
     {
       "name": "frames-between-only-what-moves-is-the-whole-redraw",
       "argv": [
@@ -56029,12 +56028,12 @@
       ],
       "timeout_s": 300,
       "note_pass": "Crono's jump over the Epoch (the attract's loc 01C): the frames between rebuild every moved frame exactly -- what he uncovers is the Epoch, not the sky",
-      "notes": "2026-10-10 (the user's F5 ct_debug_027, 'check it, with interpolation on'). The frames between reprojected the flattened frame, so a sprite moving off another uncovered the map canvas: the Epoch's neck under Crono showed sky mid-jump (it read as Crono being see-through). The field's compositor now keeps every pixel each sprite put down (CtMotFrame.spx, plot()), the covered ones included, and CtMotRaster splats them with the same pairwise depth; an occluder's stencil pixels are the occluder's, so they keep covering. Before: ~90 px/frame left of ~490; now 0. || MOVED 2026-10-22 TO A RECIPE TWIN (saves/epoch_jump_01c.state = the port's own F5 snapshot made by tools/fixtures/rest.json, kind ctfs: the attract demo's loc 01C from the rule's cartridge at its f2999 (tools/recipes/fxr_attract_01c.json), run 44 frames by Belthasar and saved -- Crono at (0A33,0616) mid-jump onto the Epoch, the capture's position (the cartridge's f3042); the owner's ct_debug_027 snapshot is retired): the pinned line unchanged. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (motion.c CtMotRaster, the second (spx) pass; field.c motCheck prints the totals).",
+      "notes": "2026-10-10 (the user's F5 ct_debug_027, 'check it, with interpolation on'). The frames between reprojected the flattened frame, so a sprite moving off another uncovered the map canvas: the Epoch's neck under Crono showed sky mid-jump (it read as Crono being see-through). The field's compositor now keeps every pixel each sprite put down (CtMotFrame.spx, plot()), the covered ones included, and CtMotRaster splats them with the same pairwise depth; an occluder's stencil pixels are the occluder's, so they keep covering. Before: ~90 px/frame left of ~490; now 0. || MOVED 2026-10-22 TO A RECIPE TWIN (saves/epoch_jump_01c.state = the port's own F5 snapshot made by tools/fixtures/rest.json, kind ctfs: the attract demo's loc 01C from the rule's cartridge at its f2999 (tools/recipes/fxr_attract_01c.json), run 44 frames by Belthasar and saved -- Crono at (0A33,0616) mid-jump onto the Epoch, the capture's position (the cartridge's f3042); the owner's ct_debug_027 snapshot is retired): the pinned line unchanged. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (motion.c CtMotRaster, the second (spx) pass; field.c motCheck prints the totals). ==== MUTATION [0] RE-TARGETED 2026-12-26 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/motion.c",
-          "find": "  for (int n = 0; n < cur->nspx; n++) {\n    if (cur->spx[n].hole) continue;                // (an occluder's hole: its own pixel, already in place)",
-          "replace": "  for (int n = 0; n < 0 /* MUT: the covered sprite pixels never splatted */; n++) {\n    if (cur->spx[n].hole) continue;                // (an occluder's hole: its own pixel, already in place)",
+          "find": "  for (int n = 0; n < cur->nspx; n++) {\n    if (cur->spx[n].hole && !knots) continue;      // (an occluder's hole: its own pixel, already in place)",
+          "replace": "  for (int n = 0; n < 0 /* MUT: the covered sprite pixels never splatted */; n++) {\n    if (cur->spx[n].hole && !knots) continue;      // (an occluder's hole: its own pixel, already in place)",
           "why": "The reprojection splats every pixel each sprite put down (CtMotFrame.spx, covered ones included) at its sprite's shift, so where Crono moves off the Epoch the Epoch is there. Without that pass the uncovered pixels fall to the map canvas (the sky) -- the note's ~90 px/frame before the fix -- and `reprojected 0/frame` changes."
         }
       ]
@@ -56181,6 +56180,88 @@
           "find": "if (colIn && (fx->colMath & BL3) && (obj || (sT && sc))) {",
           "replace": "if (0) {",
           "why": "a letter inside the window takes no sub pixel"
+        }
+      ]
+    },
+    {
+      "name": "frames-between-put-each-layer-back-at-its-own-level",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/motion_still_check.py",
+        "chancellor",
+        "trees",
+        "hall",
+        "pillars",
+        "snow",
+        "wind"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/yakra_defeat_039.state",
+        "tools/motion_still_check.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "motion-still: chancellor: 2961 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 115825, over all 0; seen through 3590568, hidden 0",
+        "motion-still: trees: 3773 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 32026; seen through 0, hidden 0",
+        "motion-still: hall: 207 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 0; seen through 0, hidden 0",
+        "motion-still: pillars: 301 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 0; seen through 570284, hidden 0",
+        "motion-still: snow: 257 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 2377, over all 0; seen through 7757100, hidden 0",
+        "motion-still: wind: 2721 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 73934, over all 40290; seen through 15090670, hidden 0",
+        "motion-still: OK"
+      ],
+      "pin": [
+        "^motion-still: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the frames between (a mod) redraw a frame from its own owners as the frame itself, with sprites behind BG3's priority 1 and seen through the light and the snow, and one sprite over another of another priority",
+      "notes": "disasm/notes/field_bg3_wave_and_obj_under_bg.md sec. 9. The owner's report: the Chancellor over his table with the frames between on.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  if (!math) return CT_MOT_BG3T;",
+          "replace": "  if (!math) return CT_MOT_BG3;",
+          "why": "BG3's priority 1 with no light goes back behind the sprites: the bats over the dead trees (0A5)"
+        },
+        {
+          "file": "src/field.c",
+          "find": "return CtMotMapOwner(4, g_objSubBoth ? g_objSubTop[i] == 3 : map->fgPrio && map->fgPrio[bo]);",
+          "replace": "return CT_MOT_BG3;",
+          "why": "no foreground level for BG3: the Chancellor over his table"
+        },
+        {
+          "file": "src/field.c",
+          "find": "  if (!math) return CT_MOT_BG3T;",
+          "replace": "  return CT_MOT_BG3T;",
+          "why": "the simple idea, all of BG3's priority 1 over every sprite: the snow hides the figures as they move"
+        },
+        {
+          "file": "src/field.c",
+          "find": "!(math && g_objSubBoth && g_objSubTop[i] <= 2)",
+          "replace": "1",
+          "why": "BG1's priority 1 hides a figure seen through it as it moves (the End of Time)"
+        },
+        {
+          "file": "src/motion.c",
+          "find": "  if (bo == CT_MOT_BG3T) return 0;\n",
+          "replace": "",
+          "why": "a sprite wins over the level that is over all of them"
+        },
+        {
+          "file": "src/motion.c",
+          "find": "  if (!front || !back) return 0;",
+          "replace": "  return 0;",
+          "why": "sprites and foreground taken pairwise: 082 at leg 24's f71, a sprite where the foreground shows"
+        },
+        {
+          "file": "src/motion.c",
+          "find": "if (d.own == OWN_EMPTY || !wins(d.own, depth[q])) continue;",
+          "replace": "if (d.own == OWN_EMPTY) continue;",
+          "why": "the sprite that wins over the others goes over the foreground too"
         }
       ]
     },
@@ -61742,7 +61823,7 @@
         "tools/third_party_saves.json"
       ],
       "expect": [
-        "input-provenance: 861 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
+        "input-provenance: 862 check(s) read 311 state file(s): 248 made by recipes, 63 third-party, 0 private capture(s) read by 0 check(s); 0 unclassified, 0 stale"
       ],
       "pin": [
         "^input-provenance: \\d+ check"
