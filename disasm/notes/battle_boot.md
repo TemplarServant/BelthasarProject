@@ -230,6 +230,34 @@ mechanism, and a distance a frame off wherever it returned a frame late: the run
 BY SIZE, not measured here: that shortfall is the one of battle_exit_fade_poll.md sec. 3 (the exit's restore, ~-720 master cycles a
 frame, an exit without a wave: 33 frames x 720 = 23,760), the uploads' pace the user decided not to reproduce (2026-11-07).
 
+PROOF THAT IT IS THE RETURN'S FRAME AND NOTHING ELSE (2026-12-26). The same binary, the five fights again, with the port's sound
+processor fed the cartridge's own stores (CT_APUTAPE, the clock of tools/playthrough.py `cmp --clock`). The hand-back's frame,
+`$1DF9` = 01 again:
+
+| the fight | cartridge | port, its own clock | port, the cartridge's clock |
+|---|---|---|---|
+| run away from | f996 | f996 | f996 |
+| won, A from f300 | f2064 | f2063 | f2064 |
+| won, from f306 | f2068 | f2068 | f2068 |
+| won, from f313 | f2060 | f2060 | f2060 |
+| won, from f321 | f2068 | f2068 | f2068 |
+
+`$1DFB` and `$1D91` there are the cartridge's in all five. Won from f300, pictures f2070-f2110: 0 of 41 the cartridge's on the
+port's clock, 41 of 41 on the cartridge's. Playthrough leg 135 the same: control comes back on the port's f5312, the cartridge's
+f5313; its end picture is 0 px on the cartridge's clock.
+
+THE PICTURE AT THE CHANGE (f997 run away from, f2065 won from f300). The picture of the hand-back's own frame N is equal (f996, f2064).
+The next, N + 1, is the cartridge's last picture OF THE FIGHT: the frame N's NMI is still the fight's, and what it uploads is on the screen
+a frame later. MEASURED, the registers its PPU drew with (PEEK_LINES, BG3 of the snow, h / v): f996 821 / 618, f997 820 / 616, f998
+823 / 612; f2064 777 / 530, f2065 776 / 528, f2066 779 / 524: N + 1 goes on with the fight's step (-1, -2), N + 2 is the field's first. The port
+draws the field on N + 2's number less two, the fight on its number less one (battle_picture_lags.md: a fight's pictures are a frame
+nearer than the field's, in every fight), so the two pictures meet and the port goes from the fight's N straight to the field's
+first. Every picture the port shows f990-f1002 is the cartridge's, whole and in order; the one it does not show lasts one frame. No register,
+no tile and no state of it is wrong: it is the host's distance to the screen, not a drawing, and it is not the page's nor the snow's. Main has it
+without either: at 3756a86b, Magus felling the party, the pictures stand at port -1 to f1000 and at -2 from f1001, and
+`battle-picture-seq-party-falls-return-vs-cartridge` pins them; at the entry it is the other way round (port -2 to f172,
+-1 from f173, one picture shown for two frames).
+
 What the fight writes in the page and the port does not keep there: `$1D7F,X` (the cells' byte count, CC/E962 and CC/EA7E; the
 compose reads it as `$1D73,X`), and the compose's own work: the sort list `$1D8A` / `$1DA1` (CF/E87B-E8A3), `$1D2E-$1D4C`, `$1DC5`,
 `$1DC9`. Who reads them, MEASURED: every CPU read of `$1D00-$1DFF` on the cartridge during the fight run away from and one won. Bank
