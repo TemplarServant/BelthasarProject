@@ -39,6 +39,12 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
   PEEK_PCM, PEEK_ARAM, CT_DSP_RAWPCM, PEEK_SHOTS' frames). regress.py keys every such run of a check -- its own argv and
   its python tools' (`tools/oracle_cache_site/sitecustomize.py` on PYTHONPATH, CT_ORACLE_CACHE) -- in
   `build/_oracle_cache`, zlib-compressed, LRU-capped at `CT_ORACLE_CACHE_GB` (default 24; it was 8 and sat full).
+  A run writes in a folder of its own (`build/_oracle_cache/_run`); the entry is made from there, and the files then move
+  to the paths the call named (`tests/test_oracle_cache.py`). Before 2026-12-25 it wrote at those paths and the entry was read
+  back from them: two suites in one tree stored a picture file half written, right in size, and a sound check failed from
+  then on. An entry stored that way does not look wrong. The sign is a check that fails with the cache and passes with
+  `--no-oracle-cache`; the cure is that check alone with `CT_ORACLE_FRESH=1` in the environment (`--only NAME`): its oracle
+  runs are made again and replace their entries. `--clear-oracle-cache` throws every entry away, which costs hours.
 - **The oracle alone, `build/ct_oracle.exe`** (2026-10-16). The cache used to key on ct.exe's sha256, and ct.exe links
   nearly the whole port (battle.c, ct_vm.c, menu.c ...) -- so EVERY port edit threw every cartridge run away. ct_oracle
   is ct.exe's own main.c built with `CT_ORACLE_ONLY`: only `--peek / --monitor / --hdma / --fb` (and `--serve`, the
