@@ -58,6 +58,9 @@ static void defaultEnv(const char* key, const char* dir, const char* name) {
 }
 
 int CtAndroidConfigure(int* outArgc, char*** outArgv) {
+  // The event queue from the start: the app swiped away during the load sends its quit before main's SDL_Init, and a push
+  // into a queue not yet there is dropped -- the activity then waited for main for ever. The first poll finds it here.
+  SDL_InitSubSystem(SDL_INIT_EVENTS);
   // the phone's sensors are not a controller; the field's picture is landscape
   SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
   SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
