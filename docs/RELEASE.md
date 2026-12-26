@@ -51,6 +51,9 @@ two runs, so nothing is published that was not scanned against the ROM, and the 
    `--third-party` names step 4 lists: `SDL2.dll`, `setup/SDL2.dll`, `setup/python`; for the APK `lib/<abi>/libSDL2.so`)
    -- it must say `clean`; run each desktop package's setup against the dump, and its game with no ROM present.
    Then update from the release before, on Windows, Linux and Android ([below](#updating-from-the-release-before)).
+   Then the whole route with no ROM: every playthrough leg played by the package's own program, with `CT_NO_ROM=1` and the
+   `ct_assets.dat` its setup made. A table missing from that file shows nowhere else, since a developer's build falls back on
+   the ROM. Each leg must end as recorded, and the logs of `CT_ROMVIEW_MISSLOG` and `CT_LZ_MISSLOG` must be empty.
 3. **`mode=publish`, `version`, `run_id` (the build run), `title`, `notes`**: those artifacts, byte for byte, as a
    prerelease tagged `version` at the build run's commit.
 
@@ -147,6 +150,7 @@ columns of a struct, against the ROM and the decompressed data) found these in t
 | `C2/055C`, 12 bytes | `src/world.c` `BASES` | six WRAM addresses |
 | `C2/2D13`-`C2/2D29` | `src/host_world.c` `grey` | four colours, each the operand of an instruction |
 | `FF/F82E` | `src/menu.c` `kNine` | the operands of nine `TSB`s |
+| `C0/29F7` | `src/field_winrom.c` `fieldWin29F7` | the window frame's tiles, each the operand of an `LDA` |
 | `C2/8555` | `src/player.c` `MASK` | the WRAM addresses its instructions read |
 | `$7E:5654` | `src/seq_endingpic.c`, `src/seq_entry4pic.c` | the PPU registers its instructions write, in order |
 
