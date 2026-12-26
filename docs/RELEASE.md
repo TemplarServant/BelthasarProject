@@ -50,8 +50,35 @@ two runs, so nothing is published that was not scanned against the ROM, and the 
    `python tools/release/scan_rom_leaks.py <dir> --rom <ROM> --binaries --corpus ct_assets.dat` (with the
    `--third-party` names step 4 lists: `SDL2.dll`, `setup/SDL2.dll`, `setup/python`; for the APK `lib/<abi>/libSDL2.so`)
    -- it must say `clean`; run each desktop package's setup against the dump, and its game with no ROM present.
+   Then update from the release before, on Windows, Linux and Android ([below](#updating-from-the-release-before)).
 3. **`mode=publish`, `version`, `run_id` (the build run), `title`, `notes`**: those artifacts, byte for byte, as a
    prerelease tagged `version` at the build run's commit.
+
+## Updating from the release before
+
+Required for every release, on Windows, Linux and Android, before `mode=publish`. A clean install shows nothing of what a
+player with last month's folder meets: the update from 0.38.0 to 0.39.0 changed the data's revision, and on Android the app
+refused the old data without opening its file picker again, so the player could not go on.
+
+Start from the release before **as it was published** (its package, not a build of its tag), with the data its own setup
+made, a save made in it and one option changed from its default. Keep a copy of the three files (`ct_assets.dat`,
+`ct_sram.srm`, `ct_settings.ini`) and their SHA-256. Then update as a player does:
+
+- **Windows, Linux**: unpack the new package over the old folder; and once more the other way, the new package in a new
+  folder with the old one's files copied in.
+- **Android**: install the new APK over the old app, never uninstalling it. Both must carry the release key
+  (`apksigner verify --print-certs`): an APK with another signature does not install over the published one. The emulator
+  does.
+
+| The data's revision | What must happen at the first start |
+|---|---|
+| the same as the release before | the game opens with the old `ct_assets.dat`; nothing is asked |
+| changed | the setup screen (Android: the file picker) opens by itself and says why. Made or chosen again, the new data opens the game. Closed without choosing, the same screen is back at the next start |
+
+In both cases the save's SHA-256 is the same after the first start, its slots load, and the changed option still stands. On
+Android try each file the app takes (`ct_assets.dat`, `ct_wide.dat`, `ct_sram.srm`), in the version of this release.
+
+Write in the release's record which systems ran it, on which files. A system it did not run on is a reason not to publish.
 
 ## What is inside
 
