@@ -65524,7 +65524,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: chest-message-indent-is-not-typed leg 93 +26084 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: chest-message-indent-is-not-typed leg 93 f25300 +784 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: chest-message-indent-is-not-typed "
@@ -65539,7 +65539,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a chest's message types as the cartridge's: the line-break token's indent is not typed",
-      "notes": "THE TREASURE MESSAGE'S 06 TOKEN CARRIES ITS INDENT, DRAWN AND NEVER TYPED (field.c fieldTreasureMessage; disasm/notes/textbox.md, the 2026-11-15 section). `$DE:FF00` entry 0 is `06` + 13 x `EF` + \"Got 1 {item}!\"; the typewriter C0/2126 spends one iteration on the token (the dialogue's TB_IND rule). MEASURED on the rule's cartridge, playthrough leg 93 (\"Got 1 Dark Mail!\"): `$0129` 06 on f26059, 07 on f26089 -- 30 iterations; the port typed the token's three spaces (33, 07 on f26092), its text three letters behind. Played from the leg's start, graded on f26084. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
+      "notes": "THE TREASURE MESSAGE'S 06 TOKEN CARRIES ITS INDENT, DRAWN AND NEVER TYPED (field.c fieldTreasureMessage; disasm/notes/textbox.md, the 2026-11-15 section). `$DE:FF00` entry 0 is `06` + 13 x `EF` + \"Got 1 {item}!\"; the typewriter C0/2126 spends one iteration on the token (the dialogue's TB_IND rule). MEASURED on the rule's cartridge, playthrough leg 93 (\"Got 1 Dark Mail!\"): `$0129` 06 on f26059, 07 on f26089 -- 30 iterations; the port typed the token's three spaces (33, 07 on f26092), its text three letters behind. Played from the leg's start, graded on f26084. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f25300 of the leg (`at`, made by playing the route) and play 784 frames, not 26084 from the leg's start; the frame graded (f26084), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
           "file": "src/field_treasure.c",
@@ -65558,7 +65558,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: chest-box-closes-from-the-next-frame leg 93 +26100 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: chest-box-closes-from-the-next-frame leg 93 f25300 +800 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: chest-box-closes-from-the-next-frame "
@@ -65573,7 +65573,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a chest's box closes on the cartridge's frames: its ramp starts the frame after the press",
-      "notes": "THE TREASURE BOX'S CLOSE IS C0/2081, THE RAMP FROM THE MACHINE'S NEXT FRAME (ct_vm.c CtSceneTextboxCloseArm; disasm/notes/textbox.md, the 2026-11-15 section). The A sets `$0129` = 0D and returns; C0/2032's DECs of `$0127` run on the box machine's next frame, as for a script's box (CtSceneAdvance). MEASURED on the rule's cartridge, playthrough leg 93: A on f26096, `$0129` 0D with `$0127` 28 on f26097, 24 on f26098 .. 00 on f26108; the port ramped on the press's frame, a frame early (2304 px on f26100). Played from the leg's start, graded on f26100. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC.",
+      "notes": "THE TREASURE BOX'S CLOSE IS C0/2081, THE RAMP FROM THE MACHINE'S NEXT FRAME (ct_vm.c CtSceneTextboxCloseArm; disasm/notes/textbox.md, the 2026-11-15 section). The A sets `$0129` = 0D and returns; C0/2032's DECs of `$0127` run on the box machine's next frame, as for a script's box (CtSceneAdvance). MEASURED on the rule's cartridge, playthrough leg 93: A on f26096, `$0129` 0D with `$0127` 28 on f26097, 24 on f26098 .. 00 on f26108; the port ramped on the press's frame, a frame early (2304 px on f26100). Played from the leg's start, graded on f26100. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f25300 of the leg (`at`, made by playing the route) and play 800 frames, not 26100 from the leg's start; the frame graded (f26100), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
           "file": "src/field_frames.c",
@@ -66862,7 +66862,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: chest-lid-opens-on-the-irqs-frame leg 93 +26048 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: chest-lid-opens-on-the-irqs-frame leg 93 f25300 +748 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: chest-lid-opens-on-the-irqs-frame "
@@ -66877,7 +66877,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a chest's lid opens on the frame the cartridge's IRQ writes its four words",
-      "notes": "THE IRQ WRITES A DOOR'S BLOCK AND A CHEST'S LID, ON ITS OWN PARITY. The main loop's handlers only ask: each door handler bumps the metatiles, leaves the kind in `$0160` and ends `LDA #10 / TSB $5F` (C0/0E58, 100D, 11C2, 144D, 16D8); the chest's ends `176C LDA #02 / TSB $5F`. The field's IRQ (C0/ECCC, line 211) does `ECFC LDA $0153 / AND #01 / BNE ->ED08` -- an odd frame runs the tile animation (FD/FFFD) -- else `JSR C0/ED15`: the decision hand (F05E), then `ED24 LDA $5F / BIT #10` the door's words to the addresses in `$09CA..` and `EFCC LDA #10 / TRB $5F / RTS`, else `EFD1 BIT #02` the lid's four words (EFD6) and `TRB`. So the block is on the screen from the first IRQ at or after the request that finds `$0153` bit 0 clear. The port released the block (and wrote the lid's words) in the handler. field.c fieldIrqMapJobs, from the IRQ's even arm. MEASURED, playthrough leg 93 (the chest of `Got 1 Dark Mail!`): the picture f26048, the one frame of f26030-f26090 that differed (146 px, box x 113-126 y 176-187: the lid a frame early): 0 px. Played from the leg's start (a state cut on f26000 leaves 69 px of its own elsewhere). RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC.",
+      "notes": "THE IRQ WRITES A DOOR'S BLOCK AND A CHEST'S LID, ON ITS OWN PARITY. The main loop's handlers only ask: each door handler bumps the metatiles, leaves the kind in `$0160` and ends `LDA #10 / TSB $5F` (C0/0E58, 100D, 11C2, 144D, 16D8); the chest's ends `176C LDA #02 / TSB $5F`. The field's IRQ (C0/ECCC, line 211) does `ECFC LDA $0153 / AND #01 / BNE ->ED08` -- an odd frame runs the tile animation (FD/FFFD) -- else `JSR C0/ED15`: the decision hand (F05E), then `ED24 LDA $5F / BIT #10` the door's words to the addresses in `$09CA..` and `EFCC LDA #10 / TRB $5F / RTS`, else `EFD1 BIT #02` the lid's four words (EFD6) and `TRB`. So the block is on the screen from the first IRQ at or after the request that finds `$0153` bit 0 clear. The port released the block (and wrote the lid's words) in the handler. field.c fieldIrqMapJobs, from the IRQ's even arm. MEASURED, playthrough leg 93 (the chest of `Got 1 Dark Mail!`): the picture f26048, the one frame of f26030-f26090 that differed (146 px, box x 113-126 y 176-187: the lid a frame early): 0 px. Played from the leg's start (a state cut on f26000 leaves 69 px of its own elsewhere). RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f25300 of the leg (`at`, made by playing the route) and play 748 frames, not 26048 from the leg's start; the frame graded (f26048), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
           "file": "src/field_tilecopy.c",
@@ -68662,7 +68662,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: item-overlay-asks-the-weak-pose leg 93 +27900 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: item-overlay-asks-the-weak-pose leg 93 f25300 +2600 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: item-overlay-asks-the-weak-pose "
@@ -68677,7 +68677,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "the Item overlay's C2/AFED asks a low-HP member's sprite for the weak pose 12 and no frame resets it (OPEN: 18 px of the bow)",
-      "notes": "THE ITEM OVERLAY ASKS THE WEAK POSE (2026-11-18). C2/AFED's panel loop, B02B-B032: `LDA $0D5D / BEQ / LDA #12 / STA $1811,Y` -- C2/A1EF set $0D5D when the HP bar's scale $0D38[char] (max / 10) >= the current HP. Leg 93 (a Mid Tonic on Marle at 1/242): `$1851` = 12 at f27720 (C2:B035), the kneeling pair, 00 at f27909 after the use (C2/B34F's rebuild). The port never requested it, and its menu loop reset every request to 00 each frame off the Form, the exchange and the shop screens -- bank C2 writes $1811 only in builds (B032, BF22, C968 / C9A9 / C6FB, D610 / DDF0 / DDFD, FF3E). Now the overlay's two builds request the pose and the per-frame reset spares the overlay (menuItemTgt >= 0); the Tech screen's C2/BEDC (BF22, whose X is the panel's) is not modelled yet. 396 -> 18 px. OPEN, pinned as it stands: the 18 px are her bow, drawn dark on the cartridge (the window's colour math over the sprite) and bright in the port. Found by the picture-audit triage workflow. One mutation. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code.",
+      "notes": "THE ITEM OVERLAY ASKS THE WEAK POSE (2026-11-18). C2/AFED's panel loop, B02B-B032: `LDA $0D5D / BEQ / LDA #12 / STA $1811,Y` -- C2/A1EF set $0D5D when the HP bar's scale $0D38[char] (max / 10) >= the current HP. Leg 93 (a Mid Tonic on Marle at 1/242): `$1851` = 12 at f27720 (C2:B035), the kneeling pair, 00 at f27909 after the use (C2/B34F's rebuild). The port never requested it, and its menu loop reset every request to 00 each frame off the Form, the exchange and the shop screens -- bank C2 writes $1811 only in builds (B032, BF22, C968 / C9A9 / C6FB, D610 / DDF0 / DDFD, FF3E). Now the overlay's two builds request the pose and the per-frame reset spares the overlay (menuItemTgt >= 0); the Tech screen's C2/BEDC (BF22, whose X is the panel's) is not modelled yet. 396 -> 18 px. OPEN, pinned as it stands: the 18 px are her bow, drawn dark on the cartridge (the window's colour math over the sprite) and bright in the port. Found by the picture-audit triage workflow. One mutation. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f25300 of the leg (`at`, made by playing the route) and play 2600 frames, not 27900 from the leg's start; the frame graded (f27900), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
           "file": "src/field_menu.c",
@@ -71083,11 +71083,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "104_black_tyrano"
+        "104_black_tyrano",
+        "--at",
+        "86500"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: party-leaver-is-no-follower leg 104 +91200 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: party-leaver-is-no-follower leg 104 f86500 +4700 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: party-leaver-is-no-follower "
@@ -71102,7 +71104,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a PC that left the party and whose script is on no op 0xB0 runs no follower step (C0/A26B / A2CE belong to C0/3002)",
-      "notes": "A PC THAT LEAVES THE PARTY IS NO FOLLOWER. Ops 0xD4 / 0xD6 (C0/394E / C0/3A07) give the leaver `$1100,X` = 3 (`LDA #03 / STA $1100,X`); C0/3002 then returns on it (`300F LDA $1100,X`: 3 and up), so the follower arms C0/A26B / A2CE and their anim arm C0/9F6F never run. The port's party family wrote the WRAM byte only, and CtSceneUpdateFollowers picks the members by the C mirror sc->mode: playthrough leg 104 (the dactyls' flight, loc 12D), object 6 leaves the party on f89037 (`$110C` 01 -> 03) and takes `AC 6A` (a static pose, `$168C` = FF) on f89262; the port ran the hold arm on it (A1E9 -> A211: `$168C` = 00) and its animation timer ran a frame behind -- the carried dactyl's wings on another frame, 1411 px on f91200 (f90920, f91580 the same). ct_vm.c: the mirror follows every move mode the family wrote. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 104_black_tyrano`; with field-picture-world-dark-sky-ramp-on-coldata-vs-cartridge, field-picture-corpse-is-its-vram-vs-cartridge, field-picture-world-window-two-circle-vs-cartridge, field-picture-world-window-two-masks-the-map-vs-cartridge, field-picture-park-keeps-the-shipped-colour-math-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone. ==== WHAT THIS PICTURE PROVES (2026-12-23): not the store `$1100,X` = 3. Since the move mode has one storage (#454) the C mirror the defect lived in is gone, and at this cut the leaver's script is on no op 0xB0, so nothing reads its mode as a follower's: with all three stores dropped (C0/39A4, which the leg's leavers take, C0/39CC and op 0xD6's) the 13 frames around the cut stay the cartridge's, 0 px. The three stores are graded byte by byte against the ROM in sweepops-player-script-opcodes, a fault each. What this picture holds is the other half, that a member runs the follower's step only from its own op 0xB0 (C0/3002): without that condition 52602 px at port -2. NOT PROVED by any picture: a leaver that is still on its op 0xB0 when it leaves.",
+      "notes": "A PC THAT LEAVES THE PARTY IS NO FOLLOWER. Ops 0xD4 / 0xD6 (C0/394E / C0/3A07) give the leaver `$1100,X` = 3 (`LDA #03 / STA $1100,X`); C0/3002 then returns on it (`300F LDA $1100,X`: 3 and up), so the follower arms C0/A26B / A2CE and their anim arm C0/9F6F never run. The port's party family wrote the WRAM byte only, and CtSceneUpdateFollowers picks the members by the C mirror sc->mode: playthrough leg 104 (the dactyls' flight, loc 12D), object 6 leaves the party on f89037 (`$110C` 01 -> 03) and takes `AC 6A` (a static pose, `$168C` = FF) on f89262; the port ran the hold arm on it (A1E9 -> A211: `$168C` = 00) and its animation timer ran a frame behind -- the carried dactyl's wings on another frame, 1411 px on f91200 (f90920, f91580 the same). ct_vm.c: the mirror follows every move mode the family wrote. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== WHAT THIS PICTURE PROVES (2026-12-23): not the store `$1100,X` = 3. Since the move mode has one storage (#454) the C mirror the defect lived in is gone, and at this cut the leaver's script is on no op 0xB0, so nothing reads its mode as a follower's: with all three stores dropped (C0/39A4, which the leg's leavers take, C0/39CC and op 0xD6's) the 13 frames around the cut stay the cartridge's, 0 px. The three stores are graded byte by byte against the ROM in sweepops-player-script-opcodes, a fault each. What this picture holds is the other half, that a member runs the follower's step only from its own op 0xB0 (C0/3002): without that condition 52602 px at port -2. NOT PROVED by any picture: a leaver that is still on its op 0xB0 when it leaves. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f86500 of the leg (`at`, made by playing the route) and play 4700 frames, not 91200 from the leg's start; the frame graded (f91200), the count and the port frame are the ones of before, and the fault is still KILLED. It shares the pass with the leg's other pictures from that frame (`tools/field_picture_cmp.py --leg 104_black_tyrano --at 86500`). From f89300 it differs by 18644 px.",
       "mutations": [
         {
           "file": "src/ct_vm_follow.c",
@@ -71302,12 +71304,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "104_black_tyrano"
+        "corpse-is-its-vram"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: corpse-is-its-vram leg 104 +55321 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: corpse-is-its-vram leg 104 f43000 +12321 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: corpse-is-its-vram "
@@ -71322,7 +71323,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a dissolving corpse is the tiles its VRAM holds, laid out from $9907 as the compose lays it",
-      "notes": "THE CORPSE IS ITS VRAM. A corpse's death routine dithers the combatant's own $7E mirror in place (CD/010A on CE:F166[cmb], twice a level) and ships it (CD/3ED2 to CE:F17C[cmb]), and the compose lays the corpse out from `$9907` (the dx,dy table the last gather wrote, CF/EB94): what dissolves is the last upload's tiles in the last gather's layout. MEASURED on the rule's cartridge, playthrough leg 104 (the Black Tyrano's fight, Azala's death, f55303-f55342): `$9907` is the same on both sides over the window, and the cartridge dithers away the pose its VRAM held while the port dissolved the pose it latched at the death (idleDeathPose: 729 px on f55303 falling to 17). field.c battleDissolveRender: with the fight's OBJ VRAM image the tiles are the image's and the pose is `$9907`'s. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 104_black_tyrano`; with field-picture-world-dark-sky-ramp-on-coldata-vs-cartridge, field-picture-party-leaver-is-no-follower-vs-cartridge, field-picture-world-window-two-circle-vs-cartridge, field-picture-world-window-two-masks-the-map-vs-cartridge, field-picture-park-keeps-the-shipped-colour-math-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "THE CORPSE IS ITS VRAM. A corpse's death routine dithers the combatant's own $7E mirror in place (CD/010A on CE:F166[cmb], twice a level) and ships it (CD/3ED2 to CE:F17C[cmb]), and the compose lays the corpse out from `$9907` (the dx,dy table the last gather wrote, CF/EB94): what dissolves is the last upload's tiles in the last gather's layout. MEASURED on the rule's cartridge, playthrough leg 104 (the Black Tyrano's fight, Azala's death, f55303-f55342): `$9907` is the same on both sides over the window, and the cartridge dithers away the pose its VRAM held while the port dissolved the pose it latched at the death (idleDeathPose: 729 px on f55303 falling to 17). field.c battleDissolveRender: with the fight's OBJ VRAM image the tiles are the image's and the pose is `$9907`'s. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION [0] FILE MOVED 2026-12-09 (tools/mutation_retarget.py): file moved: src/field.c -> src/battle_draw.c; its find is there verbatim, the same edit. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f43000 of the leg (`at`, made by playing the route) and play 12321 frames, not 55321 from the leg's start; the frame graded (f55321), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
           "file": "src/battle_draw.c",
@@ -71497,7 +71498,7 @@
         "tools/playthrough/route.txt"
       ],
       "note_pass": "a pose published on the action's last frame ships its tiles: CF/E481 runs in every NMI, the interpreter on or off",
-      "notes": "THE LAST POSE SHIPS AFTER THE SCRIPT. `$A012` falls in two steps that belong to the NMI and the compose, not to the action's interpreter: CF/E764-E775 (the compose: `LDA $A028 / BNE / LDA $A013 / BEQ / LDA $A012 / CMP #02 / BNE / DEC`) and CF/E481-E50C (the NMI's tail, reached from CF/E401 `JMP CF/E481` when the group upload is skipped too: `LDA $A012 / CMP #01 / BEQ -> STZ $A012`, then the combatant `$9679`'s two runs into VRAM). MEASURED on the rule's cartridge, playthrough leg 92 (Slash and Flea, the Flea's Magic): the Flea (cmb 7, type 1) is published pose 04 (`$990E` 0C -> 04 by f73786) on the frame the action's last track ends; its tiles (VRAM words $0840-$09DF, names $84-$9D) are in by f73788 with `$A4` held at 3 (no group upload), and the arms-spread Flea is on every picture after it. The port ran both steps inside the interpreter's pose tick, which stops with the action: the tiles never shipped and the Flea stood in the old pose's tiles under the new pose's OAM (616 px, f73800). battle.c battleAscPmBlockService, called by battleUploadService while the interpreter is off. The frame grades the CF/E401 arm (`$A013` still set when the step falls due); the arm after a group upload (`$A013` clear, `$E5` set) runs the same service. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 92_slash`; with field-picture-offset-reset-after-the-compose-vs-cartridge, field-picture-equip-exit-slides-the-kept-clock-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "THE LAST POSE SHIPS AFTER THE SCRIPT. `$A012` falls in two steps that belong to the NMI and the compose, not to the action's interpreter: CF/E764-E775 (the compose: `LDA $A028 / BNE / LDA $A013 / BEQ / LDA $A012 / CMP #02 / BNE / DEC`) and CF/E481-E50C (the NMI's tail, reached from CF/E401 `JMP CF/E481` when the group upload is skipped too: `LDA $A012 / CMP #01 / BEQ -> STZ $A012`, then the combatant `$9679`'s two runs into VRAM). MEASURED on the rule's cartridge, playthrough leg 92 (Slash and Flea, the Flea's Magic): the Flea (cmb 7, type 1) is published pose 04 (`$990E` 0C -> 04 by f73786) on the frame the action's last track ends; its tiles (VRAM words $0840-$09DF, names $84-$9D) are in by f73788 with `$A4` held at 3 (no group upload), and the arms-spread Flea is on every picture after it. The port ran both steps inside the interpreter's pose tick, which stops with the action: the tiles never shipped and the Flea stood in the old pose's tiles under the new pose's OAM (616 px, f73800). battle.c battleAscPmBlockService, called by battleUploadService while the interpreter is off. The frame grades the CF/E401 arm (`$A013` still set when the step falls due); the arm after a group upload (`$A013` clear, `$E5` set) runs the same service. On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 92_slash`; with field-picture-offset-reset-after-the-compose-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
       "mutations": [
         {
           "file": "src/battle.c",
@@ -71810,12 +71811,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "93_ozzie_way"
+        "align-frame-keeps-the-intent"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: align-frame-keeps-the-intent leg 93 +88275 frames of the leg's pad: 0 px differ at port +0"
+        "fieldpicture: align-frame-keeps-the-intent leg 93 f87900 +375 frames of the leg's pad: 0 px differ at port +0"
       ],
       "pin": [
         "^fieldpicture: align-frame-keeps-the-intent "
@@ -71823,7 +71823,7 @@
       "tier": "full",
       "timeout_s": 14400,
       "note_pass": "the $0117 bit-5 align loop runs the event pass with no C0/881E: the lead keeps the intent it left",
-      "notes": "THE ALIGN FRAME HAS NO C0/881E. The $0117 bit-5 service's align loop C0/1781 is `JSR 885A / JSR 00BF`: the event pass runs, C0/881E does not, so op B0's lead visit on its last frame (C0/3040 -> 9E84) reads the intent the last 881E left ($1D2C/$1D2D 00 F0) and keeps the walk; only the RESUME frame's 881E zeroes it (C0/8831). The port's B0 arm zeroed it as 881E would (ct_vm.c g_vmBodyLeg). MEASURED on the rule's cartridge: playthrough leg 100 f105660-f105675 (the walk kept, 332 px) and leg 93 f88250 (the stand a frame early moved the anim drain's budget: the Roly's tiles were shipped before the fight's boot froze the field's VRAM, 48 px on every boot picture). On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 93_ozzie_way`; with field-picture-lead-step-deferred-off-b0-vs-cartridge, field-picture-fight-sheets-are-low-bg-characters-vs-cartridge, field-picture-fight-leaves-bg-words-known-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "THE ALIGN FRAME HAS NO C0/881E. The $0117 bit-5 service's align loop C0/1781 is `JSR 885A / JSR 00BF`: the event pass runs, C0/881E does not, so op B0's lead visit on its last frame (C0/3040 -> 9E84) reads the intent the last 881E left ($1D2C/$1D2D 00 F0) and keeps the walk; only the RESUME frame's 881E zeroes it (C0/8831). The port's B0 arm zeroed it as 881E would (ct_vm.c g_vmBodyLeg). MEASURED on the rule's cartridge: playthrough leg 100 f105660-f105675 (the walk kept, 332 px) and leg 93 f88250 (the stand a frame early moved the anim drain's budget: the Roly's tiles were shipped before the fight's boot froze the field's VRAM, 48 px on every boot picture). On the cartridge's clock. RE-PIN only with the cartridge's picture in hand. ==== MUTATION(S) [0] RE-DERIVED 2026-12-17 by hand (D8 splits rewrote the code): the same fault on today's code. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f87900 of the leg (`at`, made by playing the route) and play 375 frames, not 88275 from the leg's start; the frame graded (f88275), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
           "file": "src/ct_vm.c",
@@ -72689,11 +72689,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "104_black_tyrano"
+        "104_black_tyrano",
+        "--at",
+        "86500"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: park-keeps-the-shipped-colour-math leg 104 +89530 frames of the leg's pad: 0 px differ at port +0"
+        "fieldpicture: park-keeps-the-shipped-colour-math leg 104 f86500 +3030 frames of the leg's pad: 0 px differ at port +0"
       ],
       "pin": [
         "^fieldpicture: park-keeps-the-shipped-colour-math "
@@ -72701,7 +72703,7 @@
       "tier": "full",
       "timeout_s": 30600,
       "note_pass": "while a song upload parks the main loop, the map's colour math is the channel-6 rows of the last table set built, not the bytes the script wrote: loc 12B's red stays until the park ends",
-      "notes": "THE PPU TAKES THE MAP'S CGADSUB / COLDATA FROM CHANNEL 6'S ROWS. MEASURED on the rule's cartridge, playthrough leg 104 (loc 12B, the bridge before the Black Tyrano): op 0xF1 (C0/3D07) sets `$0121` = 3F / `$0BE0` = 17 on f89490 and puts E0 / 00 back on f89506 (C0/3D6B-3D77), in the visit whose song command parks the main loop in C7/09E3 (`--hookpc C000C7`: no visit f89505-89542); FD/C2C1 (C0/00C7) builds no table set, `$0153` stays 01 and set B's rows `$7F:152E` / `$152F` keep 17 / 3F, which FD/C1EE's channel 6 ships every frame: the screen is red until f89544. The port parked its runner too (sndFrozenTick, no CtHdmaTableBuild) but drew the colour math from the live `$0BE0` / `$0121`: 53052 px a picture over f89525-89542 (the sixth shifted audit's f89525). Now field.c fieldShippedMath reads the shipped set's channel-6 map rows over the NMI's `E0` / `$0121`, for the bake's CGADSUB and the fixed colour (channel 6 off: the NMI's). f89480-89560 every 2 frames: 41 of 41 at 0 px. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 104_black_tyrano`; with field-picture-world-dark-sky-ramp-on-coldata-vs-cartridge, field-picture-party-leaver-is-no-follower-vs-cartridge, field-picture-corpse-is-its-vram-vs-cartridge, field-picture-world-window-two-circle-vs-cartridge, field-picture-world-window-two-masks-the-map-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "THE PPU TAKES THE MAP'S CGADSUB / COLDATA FROM CHANNEL 6'S ROWS. MEASURED on the rule's cartridge, playthrough leg 104 (loc 12B, the bridge before the Black Tyrano): op 0xF1 (C0/3D07) sets `$0121` = 3F / `$0BE0` = 17 on f89490 and puts E0 / 00 back on f89506 (C0/3D6B-3D77), in the visit whose song command parks the main loop in C7/09E3 (`--hookpc C000C7`: no visit f89505-89542); FD/C2C1 (C0/00C7) builds no table set, `$0153` stays 01 and set B's rows `$7F:152E` / `$152F` keep 17 / 3F, which FD/C1EE's channel 6 ships every frame: the screen is red until f89544. The port parked its runner too (sndFrozenTick, no CtHdmaTableBuild) but drew the colour math from the live `$0BE0` / `$0121`: 53052 px a picture over f89525-89542 (the sixth shifted audit's f89525). Now field.c fieldShippedMath reads the shipped set's channel-6 map rows over the NMI's `E0` / `$0121`, for the bake's CGADSUB and the fixed colour (channel 6 off: the NMI's). f89480-89560 every 2 frames: 41 of 41 at 0 px. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f86500 of the leg (`at`, made by playing the route) and play 3030 frames, not 89530 from the leg's start; the frame graded (f89530), the count and the port frame are the ones of before, and the fault is still KILLED. It shares the pass with the leg's other pictures from that frame (`tools/field_picture_cmp.py --leg 104_black_tyrano --at 86500`).",
       "mutations": [
         {
           "file": "src/field_window.c",
@@ -72736,7 +72738,7 @@
       "tier": "full",
       "timeout_s": 12600,
       "note_pass": "op 2B's zeroed draw offsets reach the picture a frame after the main loop writes them: the Flea's orbit around Frog keeps its last offsets one more picture",
-      "notes": "OP 2B IS THE MAIN LOOP'S, AFTER THE FRAME'S COMPOSE. MEASURED on the rule's cartridge, playthrough leg 92 (the Flea, combatant 7, orbiting Frog, combatant 1, in mode 3; derived by a subagent): the orbit service CF/F211 / CF/F21D writes `$A4AF` / `$A4A4` 0C / 1D (Frog) and F3 / E2 (the Flea) on row f85773; op 2B (C1/587D, C1/588D `STZ $A4A4,X` / C1/5890 `STZ $A4AF,X`) zeroes both on row f85774 (C1:5893), after the compose CF/E778 -> CF/E83A in the NMI's service. The cartridge's OAM keeps the f85773 offsets on pictures f85774 and f85775 and has both at their feet (6E, 80) on f85776; the port's compose took the zeros on f85774, both a picture early (1784 px, the sixth shifted audit's f85775). Now op 2B holds the offsets for the frame's compose as ops C4 / C5 do (battle.c battleOamHopBefore, `$A4A4` with `$A4AF`). f85770-85780 at -1: 11 of 11 at 0 px. On the cartridge's clock. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_script.c; its find is there verbatim, the same edit. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 92_slash`; with field-picture-last-pose-ships-after-the-script-vs-cartridge, field-picture-equip-exit-slides-the-kept-clock-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "OP 2B IS THE MAIN LOOP'S, AFTER THE FRAME'S COMPOSE. MEASURED on the rule's cartridge, playthrough leg 92 (the Flea, combatant 7, orbiting Frog, combatant 1, in mode 3; derived by a subagent): the orbit service CF/F211 / CF/F21D writes `$A4AF` / `$A4A4` 0C / 1D (Frog) and F3 / E2 (the Flea) on row f85773; op 2B (C1/587D, C1/588D `STZ $A4A4,X` / C1/5890 `STZ $A4AF,X`) zeroes both on row f85774 (C1:5893), after the compose CF/E778 -> CF/E83A in the NMI's service. The cartridge's OAM keeps the f85773 offsets on pictures f85774 and f85775 and has both at their feet (6E, 80) on f85776; the port's compose took the zeros on f85774, both a picture early (1784 px, the sixth shifted audit's f85775). Now op 2B holds the offsets for the frame's compose as ops C4 / C5 do (battle.c battleOamHopBefore, `$A4A4` with `$A4AF`). f85770-85780 at -1: 11 of 11 at 0 px. On the cartridge's clock. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_script.c; its find is there verbatim, the same edit. ==== MUTATION [0] RE-TARGETED 2026-12-13 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 92_slash`; with field-picture-last-pose-ships-after-the-script-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
       "mutations": [
         {
           "file": "src/battle_script.c",
@@ -73170,12 +73172,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "92_slash"
+        "equip-exit-slides-the-kept-clock"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: equip-exit-slides-the-kept-clock leg 92 +31224 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: equip-exit-slides-the-kept-clock leg 92 f30300 +924 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: equip-exit-slides-the-kept-clock "
@@ -73183,7 +73184,7 @@
       "tier": "full",
       "timeout_s": 12600,
       "note_pass": "the Equip way back slides the clock cells built before (C2/A85C), not the live clock",
-      "notes": "THE EQUIP WAY BACK SLIDES THE TILEMAP BUILT BEFORE. C2/A85C (24 steps) slides the party column and the TIME / G box back; the cells are the tilemap built before the Equip panel opened, until C2/A2CD's rebuild of the member select on the landing frame. The port redrew the box from the live clock each step: 05:05 slid in where the cartridge's said 05:04 (leg 92 f31224-31229; the clock rolled 57 frames before). menu.c: the kept cells drawn on every frame without a C2/F28D call. On the cartridge's clock. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 92_slash`; with field-picture-last-pose-ships-after-the-script-vs-cartridge, field-picture-offset-reset-after-the-compose-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "THE EQUIP WAY BACK SLIDES THE TILEMAP BUILT BEFORE. C2/A85C (24 steps) slides the party column and the TIME / G box back; the cells are the tilemap built before the Equip panel opened, until C2/A2CD's rebuild of the member select on the landing frame. The port redrew the box from the live clock each step: 05:05 slid in where the cartridge's said 05:04 (leg 92 f31224-31229; the clock rolled 57 frames before). menu.c: the kept cells drawn on every frame without a C2/F28D call. On the cartridge's clock. ==== MUTATION [0] FILE MOVED 2026-12-15 (D8, menu.c's split): src/menu.c -> src/menu_equip.c; the same edit. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f30300 of the leg (`at`, made by playing the route) and play 924 frames, not 31224 from the leg's start; the frame graded (f31224), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
           "file": "src/field_menu.c",
@@ -73557,12 +73558,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "93_ozzie_way"
+        "lead-step-deferred-off-b0"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: lead-step-deferred-off-b0 leg 93 +26686 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: lead-step-deferred-off-b0 leg 93 f25300 +1386 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: lead-step-deferred-off-b0 "
@@ -73570,7 +73570,7 @@
       "tier": "full",
       "timeout_s": 14400,
       "note_pass": "off B0 the lead's collision goes to C0/3040 -> 9E29 (C0/881E before the event runner)",
-      "notes": "THE LEAD'S STEP OFF B0 GOES TO C0/3040. C0/881E runs before the event runner (C0/00C4); when the lead is not at B0 its collision result is handed to C0/3040 -> 9E29 instead of applied at once. The port applied it at once: the first step on the row where a called function returns came a frame early (leg 93 f26686-26689). field.c: off B0 the collision runs on copies and CtSceneLeadDeferStep takes the move. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 93_ozzie_way`; with field-picture-align-frame-keeps-the-intent-vs-cartridge, field-picture-fight-sheets-are-low-bg-characters-vs-cartridge, field-picture-fight-leaves-bg-words-known-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "THE LEAD'S STEP OFF B0 GOES TO C0/3040. C0/881E runs before the event runner (C0/00C4); when the lead is not at B0 its collision result is handed to C0/3040 -> 9E29 instead of applied at once. The port applied it at once: the first step on the row where a called function returns came a frame early (leg 93 f26686-26689). field.c: off B0 the collision runs on copies and CtSceneLeadDeferStep takes the move. On the cartridge's clock. ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (D8 splits: the same code with other comments or the FieldMain `fm->` names, in the file it moved to); verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f25300 of the leg (`at`, made by playing the route) and play 1386 frames, not 26686 from the leg's start; the frame graded (f26686), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
           "file": "src/field_flow.c",
@@ -73802,12 +73802,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "121_switches_bridge"
+        "tape-prices-the-c7-teardown"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: tape-prices-the-c7-teardown leg 121 +24461 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: tape-prices-the-c7-teardown leg 121 f23900 +561 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: tape-prices-the-c7-teardown "
@@ -73815,7 +73814,7 @@
       "tier": "full",
       "timeout_s": 7200,
       "note_pass": "the cartridge's clock prices C7/0192's teardown: leg 121's fight boot ends on the cartridge's frame",
-      "notes": "THE CARTRIDGE'S CLOCK PRICES C7/0192'S TEARDOWN (a harness fix; the game's own clock was already right). Under the rule the sound driver's code runs at real speed; in tape mode (CT_APUTAPE) the JSL clock's common exit C7/0192 (SEP / STZ / REP / pulls / RTL, ~304 master cycles) cost nothing, so the fight boot's JSL C7/0004 (C0/1BAB -> C7/08E3, the SFX upload) returned before the vblank where the cartridge's returns past it: the stager C1/0023 ran a frame early and leg 121's whole fight, its exit, the idle blink $0158 and the palette cycle after it drifted (18138 frames -> 38). audio.c prices the teardown in tape mode (tailPriced). On the cartridge's clock. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 121_switches_bridge`; with field-picture-follower-return-keeps-the-animeset-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "THE CARTRIDGE'S CLOCK PRICES C7/0192'S TEARDOWN (a harness fix; the game's own clock was already right). Under the rule the sound driver's code runs at real speed; in tape mode (CT_APUTAPE) the JSL clock's common exit C7/0192 (SEP / STZ / REP / pulls / RTL, ~304 master cycles) cost nothing, so the fight boot's JSL C7/0004 (C0/1BAB -> C7/08E3, the SFX upload) returned before the vblank where the cartridge's returns past it: the stager C1/0023 ran a frame early and leg 121's whole fight, its exit, the idle blink $0158 and the palette cycle after it drifted (18138 frames -> 38). audio.c prices the teardown in tape mode (tailPriced). On the cartridge's clock. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f23900 of the leg (`at`, made by playing the route) and play 561 frames, not 24461 from the leg's start; the frame graded (f24461), the count and the port frame are the ones of before, and the fault is still KILLED.",
       "mutations": [
         {
           "file": "src/audio.c",
@@ -73837,12 +73836,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "121_switches_bridge"
+        "follower-return-keeps-the-animeset"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: follower-return-keeps-the-animeset leg 121 +48874 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: follower-return-keeps-the-animeset leg 121 f47000 +1874 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: follower-return-keeps-the-animeset "
@@ -73850,7 +73848,7 @@
       "tier": "full",
       "timeout_s": 7200,
       "note_pass": "a follower's RETURN onto its B0 leaves its animation to C0/3002's arms: Marle's and Lucca's looping `AA 00` keeps mode 01, and the trail's walk on the bridge of switches takes its first step on the cartridge's frame",
-      "notes": "2026-12-08 (playthrough_leg_ledger.md, leg 121; anim_family_delegation.md sec. 6). ct_vm.c's RETURN carried a reclaim (op 0xAE's tail C0/2E8F -> 2E74: $1680 = $1780 = $1601 = $1681 = $7F0B01 = 0) for a follower on a looping animeset under an open control. The ROM's RETURN C0/5F74-5FB5 touches only $1C00 and $7F0580; on a PC's B0 it goes on (5FB1 SEC) to C0/3002, whose follower arms A26B / A2CE -> 9ED1 / 9F20 / 9F6F -> the idle chain C0/A1E9 (A211's CMP-guarded $1680 := 0 while $0158 < 02FF, the blink roll A22A) never write $1780. Measured on the rule's cartridge, leg 121 (loc 19C): Marle's and Lucca's `AA 00` (f48678) return to their B0 on f48736 with $1784 / $1786 = 01 and their timers $1605 / $1607 counting on to the leg's end. The reset put their idle clocks a frame late, and the walk the trail starts at f48873 lost its first step to the anim queue (C0/C9A6: the object already the tail): 95-200 px every 7th frame f48874-f49126 (180 px at f48874). On the cartridge's clock. ==== MUTATION RE-TARGETED 2026-12-16 (F11, the scheduler in one body, PR #280): the code it edited is gone -- the RETURN is vmSchedOp's op-00 arm now; the same reclaim block is inserted on its entry, before C0/5F74's body runs. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 121_switches_bridge`; with field-picture-tape-prices-the-c7-teardown-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "2026-12-08 (playthrough_leg_ledger.md, leg 121; anim_family_delegation.md sec. 6). ct_vm.c's RETURN carried a reclaim (op 0xAE's tail C0/2E8F -> 2E74: $1680 = $1780 = $1601 = $1681 = $7F0B01 = 0) for a follower on a looping animeset under an open control. The ROM's RETURN C0/5F74-5FB5 touches only $1C00 and $7F0580; on a PC's B0 it goes on (5FB1 SEC) to C0/3002, whose follower arms A26B / A2CE -> 9ED1 / 9F20 / 9F6F -> the idle chain C0/A1E9 (A211's CMP-guarded $1680 := 0 while $0158 < 02FF, the blink roll A22A) never write $1780. Measured on the rule's cartridge, leg 121 (loc 19C): Marle's and Lucca's `AA 00` (f48678) return to their B0 on f48736 with $1784 / $1786 = 01 and their timers $1605 / $1607 counting on to the leg's end. The reset put their idle clocks a frame late, and the walk the trail starts at f48873 lost its first step to the anim queue (C0/C9A6: the object already the tail): 95-200 px every 7th frame f48874-f49126 (180 px at f48874). On the cartridge's clock. ==== MUTATION RE-TARGETED 2026-12-16 (F11, the scheduler in one body, PR #280): the code it edited is gone -- the RETURN is vmSchedOp's op-00 arm now; the same reclaim block is inserted on its entry, before C0/5F74's body runs. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f47000 of the leg (`at`, made by playing the route) and play 1874 frames, not 48874 from the leg's start; the frame graded (f48874), the count and the port frame are the ones of before, and the fault is still KILLED. The start is not free: from f48000 the picture differs by 6432 px and from f48600 by 29959, the seed's own; from f47000, f45000 and f42000 by none.",
       "mutations": [
         {
           "file": "src/ct_vm.c",
@@ -73872,12 +73870,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "93_ozzie_way"
+        "fight-leaves-bg-words-known"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: fight-leaves-bg-words-known leg 93 +54634 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: fight-leaves-bg-words-known leg 93 f49800 +4834 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: fight-leaves-bg-words-known "
@@ -73885,7 +73882,7 @@
       "tier": "full",
       "timeout_s": 14400,
       "note_pass": "leg 93 f54634: BG2's word $7E:D0BE (a column DMA's tail, 1C00 since before the hall's fights) stays known through the fights that leave it as it was: 0 px at port -2",
-      "notes": "2026-12-09: fieldMapVouchForget forgets $7E:C800-$DFFF at every fight's boot; move.c CtVmBgKnownFightEnter / Leave keep, at the ack (C0/0283), the words whose bytes the fight left as they were and that were known before. The port's battle writes this RAM as the cartridge's does (CD/1052's fill, CD/107D's blocks). MEASURED on the rule's cartridge (PEEK_WRITEWATCH=D0BE:2 over leg 93): the CPU stores to $7E:D0BE are C3/07BB and the effect load CD/1070 / 1159 / 1189 only; D0BE = 1C00 at f30000-f54636 across the hall's fights. Before: 6 px (x = 0, y 51-56). ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 93_ozzie_way`; with field-picture-align-frame-keeps-the-intent-vs-cartridge, field-picture-lead-step-deferred-off-b0-vs-cartridge, field-picture-fight-sheets-are-low-bg-characters-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "2026-12-09: fieldMapVouchForget forgets $7E:C800-$DFFF at every fight's boot; move.c CtVmBgKnownFightEnter / Leave keep, at the ack (C0/0283), the words whose bytes the fight left as they were and that were known before. The port's battle writes this RAM as the cartridge's does (CD/1052's fill, CD/107D's blocks). MEASURED on the rule's cartridge (PEEK_WRITEWATCH=D0BE:2 over leg 93): the CPU stores to $7E:D0BE are C3/07BB and the effect load CD/1070 / 1159 / 1189 only; D0BE = 1C00 at f30000-f54636 across the hall's fights. Before: 6 px (x = 0, y 51-56). ==== MUTATION(S) [0] RE-TARGETED 2026-12-16 (FieldMain rename + D8 file split): the same edit with the locals as `fm->` members, in the file the code moved to; verified KILLED by --mutate on the owner's PC. ==== STARTS NEARER (2026-12-26): both sides begin at the cartridge's own frame f49800 of the leg (`at`, made by playing the route) and play 4834 frames, not 54634 from the leg's start; the frame graded (f54634), the count and the port frame are the ones of before, and the fault is still KILLED. From f52200 it differs by 33 px.",
       "mutations": [
         {
           "file": "src/field_battle.c",
@@ -73977,8 +73974,7 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "93_ozzie_way"
+        "fight-sheets-are-low-bg-characters"
       ],
       "env": {},
       "expect": [
@@ -73990,7 +73986,7 @@
       "tier": "full",
       "timeout_s": 14400,
       "note_pass": "after a fight the field's BG1/BG2 characters 0-127 are the fight's last effect OBJ sheets, as on the cartridge",
-      "notes": "2026-12-09 (L11/L11b, playthrough_leg_ledger.md leg 93). FD/C0D7 stores `$210B` = 11, so BG1/BG2 characters start at VRAM word $1000, and the cartridge's $1000-$17FF keep what the fight shipped last: CD/3ED2 (run by the NMI's CD/3EB4 -> CD/3E8E) copies the six effect OBJ sheets from `$7E:2D00` x $400 bytes to CD:1308's words $0C00-$1600 (a VRAM DMA probe of leg 93 found no other battle writer there). battle.c battleFxObjSheetPack hands each sheet to the field's image (g_ctBattleObjUploadHook group -3), battleObjVramLeave returns $0000-$17FF, and scene.c's ring draws a tilemap word with a character below 256 from that image when all its words are known (field.c g_lowKnown; the overworld, the menu's C2/94F4 clear, a stage and a VRAM-less seed forget them). MEASURED: leg 93 cartridge f54706 / f54722, 52 px (the x=0 column) before, 0 at -2 after; f54634 (6 px, BG2 word `$7E:D0BE`, forgotten at a fight's boot) is still open. The mutation stops handing the sheets over. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_effects.c; its find is there verbatim, the same edit. ==== SHARES ITS RUN (2026-12-18): the leg's pictures that play its own pad on the cartridge's clock are taken in ONE pass a side (`field_picture_cmp.py --leg 93_ozzie_way`; with field-picture-align-frame-keeps-the-intent-vs-cartridge, field-picture-lead-step-deferred-off-b0-vs-cartridge, field-picture-fight-leaves-bg-words-known-vs-cartridge). Proved on the group's run: every member's recorded line is printed, once, and its pin takes exactly that line; tools/regress.py runs the group once. The timeout is the members' sum: a run with a cold cartridge cache replays the leg once for every cut. `python tools/field_picture_cmp.py <name>` still runs this picture alone.",
+      "notes": "2026-12-09 (L11/L11b, playthrough_leg_ledger.md leg 93). FD/C0D7 stores `$210B` = 11, so BG1/BG2 characters start at VRAM word $1000, and the cartridge's $1000-$17FF keep what the fight shipped last: CD/3ED2 (run by the NMI's CD/3EB4 -> CD/3E8E) copies the six effect OBJ sheets from `$7E:2D00` x $400 bytes to CD:1308's words $0C00-$1600 (a VRAM DMA probe of leg 93 found no other battle writer there). battle.c battleFxObjSheetPack hands each sheet to the field's image (g_ctBattleObjUploadHook group -3), battleObjVramLeave returns $0000-$17FF, and scene.c's ring draws a tilemap word with a character below 256 from that image when all its words are known (field.c g_lowKnown; the overworld, the menu's C2/94F4 clear, a stage and a VRAM-less seed forget them). MEASURED: leg 93 cartridge f54706 / f54722, 52 px (the x=0 column) before, 0 at -2 after; f54634 (6 px, BG2 word `$7E:D0BE`, forgotten at a fight's boot) is still open. The mutation stops handing the sheets over. ==== MUTATION [0] FILE MOVED 2026-12-10 (tools/mutation_retarget.py): file moved: src/battle.c -> src/battle_effects.c; its find is there verbatim, the same edit.",
       "mutations": [
         {
           "file": "src/battle_effects.c",
