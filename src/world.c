@@ -1983,11 +1983,11 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
         { int d;
           if (obWholeStep(B + OWOBJ_XFRAC, B + OWOBJ_XPOS, &d)) {
             obScroll(ram, c, 0, 0, d); obScroll(ram, c, 1, 0, d);
-            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) c->bg3h = (uint16_t)(c->bg3h + d);
+            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) { c->bg3h = (uint16_t)(c->bg3h + d); obPutW(ram + WR_BG3HOFS_SHADOW, c->bg3h); }
           }
           if (obWholeStep(B + OWOBJ_YFRAC, B + OWOBJ_YPOS, &d)) {
             obScroll(ram, c, 0, 1, d); obScroll(ram, c, 1, 1, d);
-            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) c->bg3v = (uint16_t)(c->bg3v + d);
+            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) { c->bg3v = (uint16_t)(c->bg3v + d); obPutW(ram + WR_BG3VOFS_SHADOW, c->bg3v); }
           }
         }
         adv = -1; break;

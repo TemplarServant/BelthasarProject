@@ -54033,6 +54033,97 @@
       "notes": "ow-epoch-landing boards again without a step, so nothing saw where the walk starts after a ride. The flight is epoch_board_cmp.py --edges' up to its free flight; then two cells right, the landing, and a walk with no A. The frames begin on the flight's last cells, for the vehicle's own camera step. KNOWN DIFFERENCES, pinned as they are: lead.velocity (+1A..+21) and lead.probe (+2A..+2D). C2/3404's walk keeps both in the lead's block; the port keeps them in CtWorldMover and leaves the block's cells alone. They close when the mover works on the block itself instead of beside it, and these two lines go then. Any other cell named as different is a defect."
     },
     {
+      "name": "ow-script-pan-moves-bg3-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/ow_cells_cmp.py",
+        "pan"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/lavos_re/l1df_lost.state",
+        "saves/lavos_re/l1df_lost.lakewram",
+        "tools/ow_cells_cmp.py",
+        "tools/ow_follower_cmp.py",
+        "tools/epoch_board_cmp.py"
+      ],
+      "expect": [
+        "ow-cells pan: aligned c2226 p489; 897 frames; 0 differ in: place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance"
+      ],
+      "pin": [
+        "^ow-cells pan: "
+      ],
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "{ c->bg3h = (uint16_t)(c->bg3h + d); obPutW(ram + WR_BG3HOFS_SHADOW, c->bg3h); }",
+          "replace": "c->bg3h = (uint16_t)(c->bg3h + d);   /* MUT */",
+          "why": "C2/16B4: op 32's pan adds its step to $24"
+        },
+        {
+          "file": "src/world.c",
+          "find": "{ c->bg3v = (uint16_t)(c->bg3v + d); obPutW(ram + WR_BG3VOFS_SHADOW, c->bg3v); }",
+          "replace": "c->bg3v = (uint16_t)(c->bg3v + d);   /* MUT */",
+          "why": "C2/16F1: ...and to $2A"
+        }
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "after a fight lost to Lavos the script of world 7 pans the map: the scrolls of the three layers, the cursors and the camera step read the cartridge's on every frame",
+      "notes": "Op 32 (C2/164B) steps BG1 and BG2 through C2/0568 / C2/066C and adds the same step to $24 / $2A (C2/16B4, 16F1). The port moved its camera struct and left the two words, so they stood at 0 for 864 of 900 frames. BG3 is off there ($41 = 13): nothing showed. The frames begin at the script's first placing of the cursors and end with the visit."
+    },
+    {
+      "name": "ow-epoch-trip-to-2300-and-flight-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/ow_cells_cmp.py",
+        "trip-2300"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/downloaded/ctjackie/states/ch24.state",
+        "saves/downloaded/ctjackie/srm/ch24.srm",
+        "tools/ow_cells_cmp.py",
+        "tools/ow_follower_cmp.py",
+        "tools/epoch_board_cmp.py"
+      ],
+      "expect": [
+        "ow-cells gauge-return: aligned c3411 p3835; 270 frames; 0 differ in: place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance",
+        "ow-cells flight-2300: aligned c3752 p4176; 360 frames; 0 differ in: place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance epoch.place epoch.flags"
+      ],
+      "pin": [
+        "^ow-cells (gauge-return|flight-2300): "
+      ],
+      "mutations": [
+        {
+          "file": "src/world_epoch.c",
+          "find": "  obPutW(ram + WR_CAM_STEP_X, obW(B + OWOBJ_VELXI)); obPutW(ram + WR_CAM_STEP_Y, obW(B + OWOBJ_VELYI));\n",
+          "replace": "/* MUT */\n",
+          "why": "C2/46B0: the flying Epoch's step never reaches $1BF1 / $1BF3, so the dust stands still under it"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "        obPutW(ram + 0x24, c->bg3h); obPutW(ram + 0x2A, c->bg3v);\n",
+          "replace": "        /* MUT */\n",
+          "why": "C2/7737-774F: the drift's sum goes back into $24 / $2A"
+        },
+        {
+          "file": "src/field_worldloop.c",
+          "find": "    { size_t o = 0; for (int k = 0; k < 6; k++) { memcpy(wr + kOwStash[k].at, fm->menuStash + o, kOwStash[k].len); o += kOwStash[k].len; } }\n    worldUploadQueueEmpty(wr);\n    // C2/265E",
+          "replace": "    worldUploadQueueEmpty(wr);   /* MUT: the stash does not come back */\n    // C2/265E",
+          "why": "C2/2665 JSR C2/2E72: without the blocks back the world keeps the gauge's own mode 7 scrolls"
+        }
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "the time gauge from the flying Epoch, 12000 B.C. to 2300 A.D.: the return to the world without a rebuild, then a flight over the drifting dust, with the scrolls, the cursors and the camera step the cartridge's on every frame",
+      "notes": "Two spans of one drive (Jackie's ch24, epoch_board_cmp.py --gauge's presses with four Ups). `gauge-return`: from $027C = 7, the trip's way back C2/265E-266C, which skips the rebuild; the cursors must come back from the stash (C2/2E72). `flight-2300`: from the arrival on 1F2, where BG3 drifts by C2/7702: $24 takes 199 values and $1BF1 / $1BF3 five."
+    },
+    {
       "name": "ow-party-follower-slot2-walks-the-trail-vs-rule-cartridge",
       "argv": [
         "python",

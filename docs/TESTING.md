@@ -3183,6 +3183,14 @@ port keeps outside the block. Another cell named as different is a defect: `plac
 the ride is the mover starting from the wrong spot, `camstep` a step not stored, `bg3h` / `bg3v` the drift's write.
 OW_CELLS_DUMP=1 prints each difference's first forty frames.
 
+### ow-script-pan-moves-bg3-vs-rule-cartridge / ow-epoch-trip-to-2300-and-flight-vs-rule-cartridge (`python tools/ow_cells_cmp.py pan / trip-2300`)
+
+The same cells (the lead's block aside) where a walk does not reach. `pan`: world 7 after a fight lost to Lavos, whose script
+pans the map by op 32 -- 897 frames; `bg3h` / `bg3v` named as different is the pan's step missing from `$24` / `$2A`.
+`trip-2300`: the time gauge from the flying Epoch, on to 2300 A.D. `gauge-return` is the way back from the gauge, where the ROM
+skips the rebuild (C2/265E-266C): a scroll or a cursor there is the stash not put back. `flight-2300` flies over the drifting
+dust: `camstep` is the Epoch's step not stored, `bg3h` / `bg3v` the drift.
+
 ### battle-roly-rider-death-recolor-is-its-own-palette-vs-oracle
 
 The Roly Rider ambush (scene 119): the dying Roly's OBJ palette 4 on the port's live page, frame by frame from CF/FE20's

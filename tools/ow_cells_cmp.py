@@ -4,6 +4,8 @@ step and the entrance under the lead -- the words the port keeps twice (WRAM and
 
     python tools/ow_cells_cmp.py walk       the walk of ow_follower_cmp.py in 600 A.D. (Crono and Lucca; the mist drifts on BG3)
     python tools/ow_cells_cmp.py step-out   the Epoch flies off, lands elsewhere, and the party walks from there
+    python tools/ow_cells_cmp.py pan        world 7 after a fight lost to Lavos: its script pans the map (op 32)
+    python tools/ow_cells_cmp.py trip-2300  the time gauge from the flying Epoch to 2300 A.D. and back out of it, then a flight there
 
 `walk` starts from saves/field_re/catedral_user (the .state on the cartridge, the .lakewram in the port), world 1, and is
 aligned on the lead's first pixel. `step-out` is the drive of epoch_board_cmp.py --edges with a landing and a walk after it, world
@@ -109,6 +111,25 @@ def walk():
     return report('walk', graded, C, P, first_pixel(C), first_pixel(P), range(-8, 400))
 
 
+def pan():
+    graded = [c for c in cells(0x0CF0) if not c[0].startswith('lead.')]
+    mon = graded + [('loc', 0x0100, 2)]
+    st = 'saves/lavos_re/l1df_lost'
+    C = oracle(st + '.state', ['0:3300'], mon, 3300)
+    P = port(['--scene', '479', '--loadwram', st + '.lakewram', '--selftest', os.path.join(follower.OUT, 'cells.raw'), '--frames', '3500'],
+             {'CT_AUDIO_LOCKSTEP': '1', 'CT_AUDIO_SEEDSTATE': st + '.state', 'CT_SEED_LOADFADE': '1'}, mon)
+
+    def first_group(D):                                # the frame the world's script places the cursors (ops 10 / 13, then 3E)
+        prev = None
+        for f in sorted(D):
+            v = D[f].get('00E3') if D[f].get('0100') == 'F701' else None
+            if prev not in (None, '0' * 16) and v is not None and v != prev:   # (0: the load has not placed them yet)
+                return f
+            prev = v
+        return None
+    return report('pan', graded, C, P, first_group(C), first_group(P), range(0, 897))
+
+
 # From the free flight of epoch_board_cmp.py --edges: two cells right of the parking place, the landing, and a walk with no
 # button A after it (the ground there gives way right, then down).
 FLY = [('r', 16), ('.', 20), ('a', 2), ('.', 130), ('l', 24), ('u', 24), ('d', 24), ('r', 24), ('.', 20), ('d', 24), ('l', 40),
@@ -134,5 +155,27 @@ def step_out():
                   range(-45, 268))                     # (from the flight's last cells on)
 
 
+# epoch_board_cmp.py's gauge drive with the needle turned four eras on (12000 B.C. -> 2300 A.D.), then a flight there.
+FLY23 = [('.', 420), ('r', 60), ('.', 10), ('d', 60), ('.', 10), ('l', 40), ('u', 40), ('.', 60)]
+
+
+def trip_2300():
+    graded = [c for c in cells(0x0CF0) if not c[0].startswith('lead.')]
+    mon = graded + [('loc', 0x0100, 2), ('state', 0x027C, 1), ('epoch.place', 0x0290, 4), ('epoch.flags', 0x0294, 1)]
+    n = 3183 + 4 * 42 + 62 + sum(k for _, k in FLY23)
+    C = oracle(os.path.join('saves', 'downloaded', 'ctjackie', 'states', 'ch24.state'),
+               epoch.GAUGE_O[:epoch.GAUGE_O.index('10:2')] + ['10:2', '0:40'] * 4 + ['0:60', '100:2'] +
+               ['%X:%d' % (BUTTON[d], k) for d, k in FLY23], mon, n)
+    P = port(['--boot', '--walkscript', ','.join(epoch.GAUGE_P[:epoch.GAUGE_P.index('u:2')] + ['u:2', 'n:40'] * 4 + ['n:60', 'a:2'] +
+                                                ['%s:%d' % ('n' if d == '.' else d, k) for d, k in FLY23]),
+              '--selftest', os.path.join(epoch.OUT, 'cells.raw'), '--frames', str(n + epoch.WORLD_D4_SHIFT)],
+             {'CT_SRAM': os.path.join(epoch.JK, 'srm', 'ch24.srm'), 'CT_HOLDBTN': '04@%d:2' % (3082 + epoch.WORLD_D4_SHIFT + 1)}, mon)
+
+    def when(D, loc, state):                           # the first frame of this `$0100` and `$027C`, past the free flight
+        return next((f for f in sorted(D) if f > 3080 and D[f].get('0100') == loc and D[f].get('027C') == state), None)
+    report('gauge-return', graded, C, P, when(C, 'F601', '07'), when(P, 'F601', '07'), range(0, 270))
+    return report('flight-2300', graded + mon[-2:], C, P, when(C, 'F201', '01'), when(P, 'F201', '01'), range(0, 680))
+
+
 if __name__ == '__main__':
-    sys.exit(step_out() if 'step-out' in sys.argv[1:] else walk())
+    sys.exit({'step-out': step_out, 'pan': pan, 'trip-2300': trip_2300}.get((sys.argv[1:] or ['walk'])[0], walk)())
