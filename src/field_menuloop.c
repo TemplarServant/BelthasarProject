@@ -113,7 +113,7 @@ void fieldMenuSfxCount(FieldMain* fm) {
   // three packed bytes $2990-92 (B writes them; they are in save record 0) and the button map $2993..$299B.
   // The Equip screen's state: the four equipped ids and the derived block the recompute wrote (C2/9137:
   // 7 stats +0x36..+0x3C, Atk +0x3D, Def +0x3E, the max-HP word +0x3F/+0x40), plus the candidate list.
-  { const uint8_t* sh = fm->s7 + 0x2600 + (size_t)(fm->menuStatChar & 7) * 0x50;
+  { const uint8_t* sh = fm->s7 + BR_CHAR_SHEET + (size_t)(fm->menuStatChar & 7) * 0x50;
     char cd[40]; int cn = fm->menuEqCount > 6 ? 6 : fm->menuEqCount;
     for (int q = 0; q < cn; q++) snprintf(cd + q * 2, 3, "%02X", fm->menuEqCand[q]);
     cd[cn * 2] = 0;
@@ -143,7 +143,7 @@ void fieldMenuSfxCount(FieldMain* fm) {
   { char pl[96]; int pw = 0; pl[0] = 0;
     for (int q = 0; q < 3; q++) {
       int pid = fm->s7[BR_PARTY_CHAR_ID + q]; if (pid & 0x80) continue;
-      const uint8_t* sh2 = fm->s7 + 0x2600 + (size_t)(pid & 7) * 0x50;
+      const uint8_t* sh2 = fm->s7 + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
       pw += snprintf(pl + pw, sizeof pl - pw, "%s%d:%d/%d,%d/%d", pw ? " " : "", pid & 7,
                      sh2[3] | (sh2[4] << 8), sh2[0x3F] | (sh2[0x40] << 8),
                      sh2[7] | (sh2[8] << 8), sh2[9] | (sh2[10] << 8));
@@ -667,7 +667,7 @@ void fieldMenuFrame(FieldMain* fm) {
     // C2/E201 -> C2/E40E's RAM when the build returns: the record prefilled into $0F00 (C2/E47B-E49A), $0F06 = 0,
     // the grid cursor $0F08/09, the prompt's gate C2/E528 on $299F and C2/E534's $0D13 / $299F; then C2/E204 `INC
     // $68` and C2/83B2's fade-in spawn (P). naming_screen_sfx.md.
-    memcpy(fm->nmCt, fm->s7 + 0x2C23 + fm->menuNameId * 6, 6);
+    memcpy(fm->nmCt, fm->s7 + BR_CHAR_NAME + fm->menuNameId * 6, 6);
     fm->nmPos = 0; fm->nmRow = 0; fm->nmCol = 0;
     int prompt = !(fm->s7[MR_NAMING_DONE] | fm->s7[0x29A0]);
     if (prompt) fm->s7[MR_SCROLLBAR_HIDE]--;

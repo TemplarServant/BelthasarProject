@@ -256,7 +256,7 @@ void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMe
   // line down "Need " and the word at the caster's sheet + $2D (C2/F011 -> C2/F114 fmt $42: five cells, right-aligned),
   // the TP still needed.
   if (!s->overlay && tab == 0 && rowOk && dim[col] && s->listRan) {
-    const uint8_t* sh = h->mem + 0x2600 + (size_t)(s->charId & 7) * 0x50;
+    const uint8_t* sh = h->mem + BR_CHAR_SHEET + (size_t)(s->charId & 7) * 0x50;
     f->need = sh[0x2D] | (sh[0x2E] << 8);
   }
   // The list is eight rows (C2/BD73 `LDA #0008`), scrolled by $7E:0F4A; a row past the end draws blank (C2/BDA6). The
