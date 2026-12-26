@@ -17,6 +17,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   of the three, not about 5500.
 - When a character pushed past the top of the screen chooses a command, the corners of the frame around them that reach the
   screen show, as on the cartridge: they were missing.
+- The ground shakes under one attack of Lavos's second form, as on the cartridge: it stood still.
 
 ## [0.39.1-preview] - 2026-12-26
 

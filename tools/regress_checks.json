@@ -79241,6 +79241,49 @@
       ],
       "note_pass": "the frame round a character pushed past the top of the picture shows the corners that reach it: every picture the cartridge's",
       "notes": "C1/112E adds DC to the foot's Y in one byte: at foot 8 the bracket's two bottom entries stand at Y = FC, and the PPU's lines wrap at 256, so their corners show on lines 4-11 (the two top ones, at E4, show on none). Enemy 8E (Goon) in gato_wait's arena; its technique 40 leaves a character at the top, f1344-f1407. disasm/notes/battle_bracket.md, \"Past the top of the picture\"."
+    },
+    {
+      "name": "battle-shake-of-one-layer-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "@1DB:8",
+        "drive=930:n",
+        "frames=930",
+        "hpat=353",
+        "poke=B1E2:F8,B1E3:BB,B1F2:F8,B1F3:BB"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim f1DB_8 [0B  ED  EF  CB ]: staged cartridge ['ED', 'EF', '0B', 'CB'] f271, port ['ED', 'EF', '0B', 'CB'] f216",
+        "sim f1DB_8 [0B  ED  EF  CB ]: wram same values in the same order on both sides",
+        "sim f1DB_8 [0B  ED  EF  CB ]: port frame - cartridge frame per change: +0 x14",
+        "sim f1DB_8 [0B  ED  EF  CB ]: deaths cartridge [] port []",
+        "sim f1DB_8 [0B  ED  EF  CB ]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim f1DB_8 [0B  ED  EF  CB ]: picture 657 frames exact at lags +1:538 +2:119; 0 with no exact match",
+        "sim f1DB_8 [0B  ED  EF  CB ]: last picture, port f930, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/field_frameloop.c",
+          "find": "    g_bDriftAdj[0] += s_apart[0]; g_bDriftAdj[1] += s_apart[1];",
+          "replace": "    s_apart[0] = s_apart[1] = 0;",
+          "why": "BG2 stays where BG1 is, as before: the arena stands still under tech 49"
+        }
+      ],
+      "note_pass": "an enemy's tech 49 shakes BG2 with BG1 at rest: every picture the cartridge's",
+      "notes": "D1/F725 adds the shake to the layers and axes $CCC0 names; tech 49 (`80 4n` with $CCC0 = 14) names BG2's and BG3's Y alone. The canvas holds BG1 and BG2 in one picture, so BG2 is drawn in it at its own place. disasm/notes/battle_fx_streamer.md, \"A shake of BG2 alone\". The formation's own CB is pointed at the entry of its own script that runs 49."
     }
   ],
   "excluded": [
