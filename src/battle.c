@@ -328,10 +328,15 @@ int CtBattlePcWinDwell(int charId, int winOff, int entry) {
   if ((long)(a + 1) > gRomLen) return -1;
   return CtRomByte(gRom, 0x400000L, (long)(a));
 }
+// A pose's record: C1/1C89-1C9B adds pose x stride to the 16-bit address alone (`REP #21 / LDA $1C78,X / ADC $A9 / STA $BA`; the
+// bank `$BC` is $1C7A's own), so a pose past the end wraps inside the bank: pose FF of id DC is E3:0770.
+static uint32_t poseRecAt(long base, int pose, int stride) {
+  return (uint32_t)((((base >> 16) - 0xC0) << 16) | ((base + (long)pose * stride) & 0xFFFF));
+}
 int CtBattlePcE3Rec(int charId, int idx, uint16_t cw[16], int8_t pos[8]) {
   long e3;
   if (!CtBattlePcPoseStage(charId, &e3, 0, 0, 0, 0)) return 0;
-  uint32_t fl = (uint32_t)((((e3 >> 16) - 0xC0) << 16) | (e3 & 0xFFFF)) + (uint32_t)idx * 0x28;
+  uint32_t fl = poseRecAt(e3, idx, 0x28);
   if ((long)(fl + 0x28) > gRomLen) return 0;
   for (int i = 0; i < 16; i++) cw[i] = (uint16_t)(CtRomByte(gRom, 0x400000L, (long)(fl + i * 2)) | (CtRomByte(gRom, 0x400000L, (long)(fl + i * 2 + 1)) << 8));
   for (int i = 0; i < 8; i++) pos[i] = (int8_t)CtRomByte(gRom, 0x400000L, (long)(fl + 0x20 + i));
@@ -366,7 +371,7 @@ int CtBattleEnemyE3Rec(int id, int idx, int type, uint16_t cw[96], int8_t pos[48
   int rs = CtRomByte(gRom, 0x400000L, (long)(0x0CF40A + type * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0CF40A + type * 2 + 1)) << 8);
   int ncell = rs / 10;                                            // record = [ncell*4 words][ncell dx,dy]
   if (ncell > 24) return 0;                                       // (the caller's buffers hold 24 cells)
-  uint32_t fl = (uint32_t)((((st.e3base >> 16) - 0xC0) << 16) | (st.e3base & 0xFFFF)) + (uint32_t)idx * (uint32_t)rs;
+  uint32_t fl = poseRecAt(st.e3base, idx, rs);
   if ((long)(fl + (uint32_t)rs) > gRomLen) return 0;
   for (int i = 0; i < ncell * 4; i++) cw[i] = (uint16_t)(CtRomByte(gRom, 0x400000L, (long)(fl + i * 2)) | (CtRomByte(gRom, 0x400000L, (long)(fl + i * 2 + 1)) << 8));
   for (int i = 0; i < ncell * 2; i++) pos[i] = (int8_t)CtRomByte(gRom, 0x400000L, (long)(fl + (uint32_t)(ncell * 8) + i));

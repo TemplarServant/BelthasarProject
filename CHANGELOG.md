@@ -13,6 +13,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Battle
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
+- In the last fight with Lavos, pieces of a figure no longer flash about the screen when its helpers come back.
 
 ## [0.39.0-preview] - 2026-12-25
 
