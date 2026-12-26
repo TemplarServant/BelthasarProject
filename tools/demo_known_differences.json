@@ -1,5 +1,5 @@
 {
-  "about": "tools/demo_exact.py: the demo's pictures known to differ from the rule's cartridge. This list only shrinks: a fix takes its entry out, and nothing new goes in. lag: port frame = cartridge frame + lag, from that frame on. A step of one frame is a load or a way in or out that is a frame longer or shorter on one side; every step but f2144's stands where the picture holds still, so no picture shows it.",
+  "about": "tools/demo_exact.py: the demo's pictures known to differ from the rule's cartridge. This list only shrinks: a fix takes its entry out, and nothing new goes in. A known limit is only a picture shown twice or passed over at the change between a room and a fight: a wrong point in a picture that is shown is a defect. lag: port frame = cartridge frame + lag, from that frame on. A step of one frame is a load or a way in or out that is a frame longer or shorter on one side; every step but f2144's stands where the picture holds still, so no picture shows it.",
   "lag": [
     {"from": 1, "lag": 2067, "loc": "1B1"},
     {"from": 333, "lag": 2066, "loc": "1F5"},
@@ -26,14 +26,14 @@
     {"from": 1837, "to": 1840, "loc": "0AD", "port": ["14BE0DD4", "F14961B3", "C1AFEA09", "FE7C54D4"],
      "why": "the time gauges at a demo fight's opening: the port copies the timers to the HUD's cells ($99DD, C1/8290) at the end of every frame, the cartridge inside the main loop's timer pass, so the seats behind the first show full grey gauges for four pictures"},
     {"from": 2144, "to": 2144, "loc": "0AD", "port": ["94CA60D5"],
-     "why": "the way back from the Magus fight: the exit's song upload (C0/1BE6) takes 12 frames on the cartridge and 11 in the port, so this picture has no port frame. The song upload's pace is timing and is not reproduced (the owner's decision of 2026-11-07; disasm/notes/battle_end.md, 'The attract's last event')"},
+     "why": "KNOWN LIMIT OF THE DRAWING. The way back from the Magus fight: the port shows a fight's picture one frame further from its memory than a room's, so where a fight begins one picture shows twice and where it ends one is passed over; no state, roll or length differs (docs/DECISIONS.md, 2026-12-26; disasm/notes/battle_boot.md, 'THE PICTURE AT THE CHANGE'; battle_picture_lags.md, sec. 3)"},
     {"from": 4521, "to": 4524, "loc": "07D", "port": ["A472FD34", "A472FD34", "A472FD34", "A472FD34"],
      "why": "the time gauges at a demo fight's opening: the port copies the timers to the HUD's cells ($99DD, C1/8290) at the end of every frame, the cartridge inside the main loop's timer pass, so the seats behind the first show full grey gauges for four pictures"},
     {"from": 7300, "to": 7303, "loc": "087", "port": ["B5C27864", "B5C27864", "B5C27864", "B5C27864"],
      "why": "the time gauges at a demo fight's opening: the port copies the timers to the HUD's cells ($99DD, C1/8290) at the end of every frame, the cartridge inside the main loop's timer pass, so the seats behind the first show full grey gauges for four pictures"},
     {"from": 7773, "to": 7773, "loc": "087", "port": ["233543EA"],
-     "why": "the ice's cycle of three colours (x 160-255, y 63-92) is one step on in the port as the exit's fade begins. Cause not found yet"},
+     "why": "the fight's exit upload (C0/1BE6) takes 13 frames in the port and 12 on the cartridge, so the room's colour cycle ($0520, 12 frames a step) is one step on: a song's upload that parks the main loop, timing accepted by the owner's decision of 2026-10-09 (CLAUDE.md, 'No emulation'; battle_end.md, the same section)"},
     {"from": 7785, "to": 7785, "loc": "087", "port": ["F26815F1"],
-     "why": "the same three colours, one step on, at the fade's last picture but one. Cause not found yet"}
+     "why": "the same step, twelve frames on, as the fade ends: the same upload, timing"}
   ]
 }
