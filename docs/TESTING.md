@@ -80,7 +80,9 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
   taking exactly that line). Their own runs were 33.3 of the full tier's 51 CPU-hours (the 0.36.0 release gate, 4h33 on
   12 workers); the groups take 6.4 with the cartridge cache warm, and a cold cache replays the leg once a cut, so a
   group's timeout is its members' sum. `python tools/field_picture_cmp.py <name>` still runs one picture alone. A new
-  picture on a grouped leg takes the group's argv (`--leg`), env and timeout.
+  picture on a grouped leg takes the group's argv (`--leg`), env and timeout. Pictures that start from one frame inside
+  the leg (`at`) share a pass of their own, `--leg <leg> --at <frame>`: a planted fault then replays that stretch alone.
+  The cartridge's state at a cut is kept, and a later cut of the leg is made from the latest one before it.
 - **One port run for many checks** (2026-10-24). Checks that run the same command -- argv, env and env_rule -- share
   ONE process, and each is graded on its output (`tools/regress.py` run_group); a check with a missing input still
   SKIPs on its own. Many checks used to replay the same long run of the port to look at a different moment of it: 49

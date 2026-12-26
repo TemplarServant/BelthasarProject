@@ -2,7 +2,7 @@
 r"""A field picture, the port against the cartridge from one cartridge state.
 
     python tools/field_picture_cmp.py [name ...] [--png]
-    python tools/field_picture_cmp.py --leg <leg> [--png]
+    python tools/field_picture_cmp.py --leg <leg> [--at <frame>] [--png]
 
 The playthrough's legs grade their last picture, but a leg ends wherever the route cut it: after a walk, a load or a
 fight whose length is the timing class, so a picture that differs there says little about how the room is drawn. This
@@ -27,9 +27,12 @@ Regression checks: the `field-picture-*` family (docs/TESTING.md).
 """
 import hashlib
 import os
+import re
 import shutil
 import struct
 import sys
+import tempfile
+import time
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -870,17 +873,6 @@ def png(path, c, p):
                            + chunk(b'IDAT', zlib.compress(b''.join(rows))) + chunk(b'IEND', b''))
 
 
-def cut(pad, n):
-    """The first n frames of a pad, as a pad."""
-    out = []
-    for b, k in pad:
-        if n <= 0:
-            break
-        out.append((b, min(k, n)))
-        n -= k
-    return out
-
-
 def span(pad, lo, n):
     """Frames lo..lo+n-1 of a pad, as a pad."""
     out, c = [], 0
@@ -892,21 +884,63 @@ def span(pad, lo, n):
     return out
 
 
+def cut_path(legs, i, at):
+    return os.path.join(WORK, 'leg%s_f%d.state' % (legs[i]['name'].split('_')[0], at))
+
+
+def cut_fresh(legs, i, at):
+    """The state of leg i's frame `at` is there, made by this route and this oracle."""
+    path = cut_path(legs, i, at)
+    return os.path.exists(path) and P.key_fresh(path + '.key', lambda o: hashlib.sha1(
+        ('%s|%d' % (P.key_of(legs, i, o), at)).encode()).hexdigest())
+
+
+def cut_before(legs, i, at):
+    """(frame, state) from which the cartridge goes on to frame `at` of leg i: the leg's latest cut before it, or its
+    start."""
+    name = re.compile(r'leg%s_f(\d+)\.state$' % re.escape(legs[i]['name'].split('_')[0]))
+    cuts = [int(m.group(1)) for m in map(name.match, os.listdir(WORK) if os.path.isdir(WORK) else []) if m]
+    for n in sorted((n for n in cuts if 0 < n < at), reverse=True):
+        if cut_fresh(legs, i, n):
+            return n, cut_path(legs, i, n)
+    return 0, P.start_of(legs, i)
+
+
 def state_at(legs, i, at):
-    """The cartridge's state at frame `at` of leg i: the leg's pad played that far from its start state (cached with
-    the key of what made it -- every pad from power-on through the leg, the oracle, the frame)."""
-    lg = legs[i]
-    path = os.path.join(WORK, 'leg%s_f%d.state' % (lg['name'].split('_')[0], at))
-    key = hashlib.sha1(('%s|%d' % (P.key_of(legs, i), at)).encode()).hexdigest()
-    if os.path.exists(path) and P.key_fresh(path + '.key', lambda o: hashlib.sha1(
-            ('%s|%d' % (P.key_of(legs, i, o), at)).encode()).hexdigest()):
+    """The cartridge's state at frame `at` of leg i: the leg's pad played that far (cached with the key of what made it --
+    every pad from power-on through the leg, the oracle, the frame)."""
+    lg, path = legs[i], cut_path(legs, i, at)
+    if cut_fresh(legs, i, at):
         return path
-    if os.path.exists(path):
-        os.remove(path)
-    if not P.oracle_play(P.start_of(legs, i), cut(lg['pad'], at), path):
-        sys.exit('fieldpicture: the cartridge did not make %s' % path)
-    open(path + '.key', 'w').write(key)
+    key = hashlib.sha1(('%s|%d' % (P.key_of(legs, i), at)).encode()).hexdigest()
+    # Several checks start from one cut and run at once. Each that finds none makes its own in a scratch of its own and moves
+    # it into place, the key after the state: whoever looks in between sees a state with no key of its own and makes the
+    # same one again; none sees a state half written, or one another run took away.
+    done, start = cut_before(legs, i, at)
+    os.makedirs(WORK, exist_ok=True)
+    tmp = P.TMP
+    with tempfile.TemporaryDirectory(prefix='cut', dir=WORK) as P.TMP:
+        try:
+            made = os.path.join(P.TMP, 'cut.state')
+            if not P.oracle_play(start, span(lg['pad'], done, at - done), made):
+                sys.exit('fieldpicture: the cartridge did not make %s' % path)
+            with open(made + '.key', 'w') as f:
+                f.write(key)
+            put(made, path)
+            put(made + '.key', path + '.key')
+        finally:
+            P.TMP = tmp
     return path
+
+
+def put(src, dst):
+    """os.replace, waiting for a reader that has dst open (Windows refuses the move until it closes it)."""
+    for wait in range(120):
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            time.sleep(0.5)
+    os.replace(src, dst)
 
 
 def run(name, want_png):
@@ -993,35 +1027,36 @@ def run(name, want_png):
     return 0
 
 
-def groupable(d):
-    """A picture one pass over its leg can take with the leg's others: both sides play the leg's own pad from its start,
-    the port on the cartridge's clock."""
-    return bool(d.get('leg') and d.get('own') and d.get('clock') and not d.get('at'))
+def groupable(d, at=0):
+    """A picture one pass can take with others of its leg: both sides play the leg's own pad from the same frame `at` (0:
+    its start), the port on the cartridge's clock."""
+    return bool(d.get('leg') and d.get('own') and d.get('clock') and (d.get('at') or 0) == at)
 
 
-def run_leg(leg, want_png):
-    """The pictures of one leg that play the leg's own pad from its start on the cartridge's clock (groupable), in ONE
+def run_leg(leg, want_png, at=0):
+    """The pictures of one leg that play the leg's own pad from its frame `at` on the cartridge's clock (groupable), in ONE
     pass a side: the cartridge plays the longest pad once, cut at each picture's frame (a state chained to the next, as
     the route's own legs are), and the port plays it once with every picture's frames shot. Each picture prints the line
-    `run` prints for it. The leg's other pictures (idle pads, cuts inside the leg) are not run here."""
+    `run` prints for it. The leg's other pictures (idle pads, other cuts) are not run here."""
     rc = 0
-    grp = sorted((n for n, d in PICTURES.items() if d.get('leg') == leg and groupable(d)),
+    grp = sorted((n for n, d in PICTURES.items() if d.get('leg') == leg and groupable(d, at)),
                  key=lambda n: PICTURES[n]['frames'])
     if len(grp) == 1:
         return run(grp[0], want_png)
     if not grp:
-        print('fieldpicture: leg %s has no picture that shares a pass' % leg)
+        print('fieldpicture: leg %s has no picture that shares a pass%s' % (leg, ' from f%d' % at if at else ''))
         return 1
     legs = P.route()
     i = P.find(legs, leg)
     if i > 0:
         P.ensure_states(legs, i - 1)
-    start = P.start_of(legs, i)
+    start = state_at(legs, i, at) if at else P.start_of(legs, i)
     P.TMP = SCRATCH
     os.makedirs(SCRATCH, exist_ok=True)
-    tag = legs[i]['name'].split('_')[0]
+    tag = legs[i]['name'].split('_')[0] + (' f%d' % at if at else '')
     top = PICTURES[grp[-1]]['frames']
-    pad = span(legs[i]['pad'], 0, top)
+    pad = span(legs[i]['pad'], at, top)
+    first = span(legs[i]['pad'], at - 1, 1)[0][0] if at else P.last_key(legs, i)   # the pad of the frame before
     tape = os.path.join(SCRATCH, 'aputape.txt')
     P.oracle_tape(start, pad, tape)
     tape_env = os.environ.get('CT_APUTAPE')
@@ -1030,7 +1065,7 @@ def run_leg(leg, want_png):
     shots = P.SHOTS
     P.SHOTS = sorted({PICTURES[n]['frames'] - top + k for n in grp for k in shots})
     try:
-        _, pics = P.port_timeline(start, pad, P.last_key(legs, i))
+        _, pics = P.port_timeline(start, pad, first)
     finally:
         P.SHOTS = shots
         os.environ.pop('CT_LITTAPE', None)
@@ -1044,7 +1079,7 @@ def run_leg(leg, want_png):
     for n in grp:
         d = PICTURES[n]
         if d['frames'] > done or c is None:
-            c = P.oracle_picture(cur, span(legs[i]['pad'], done, d['frames'] - done))
+            c = P.oracle_picture(cur, span(legs[i]['pad'], at + done, d['frames'] - done))
             shutil.copyfile(os.path.join(SCRATCH, 'cmp_end.state'), chain)
             cur, done = chain, d['frames']
         mine = {k: pics[d['frames'] - top + k] for k in shots if d['frames'] - top + k in pics}
@@ -1080,7 +1115,7 @@ def main():
             print('fieldpicture: no picture on leg %s' % leg)
             return 1
         try:
-            return run_leg(leg, '--png' in sys.argv)
+            return run_leg(leg, '--png' in sys.argv, int(sys.argv[sys.argv.index('--at') + 1]) if '--at' in sys.argv else 0)
         finally:
             P.TMP = WORK
             shutil.rmtree(SCRATCH, ignore_errors=True)
