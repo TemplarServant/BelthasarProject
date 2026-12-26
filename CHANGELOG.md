@@ -26,6 +26,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - In the last fight with Lavos, pieces of a figure no longer flash about the screen when its helpers come back.
 - Everyone vanishes for the instant the cartridge hides them in the white flash of Queen Zeal's strongest attack: they stayed on
   the screen.
+- After a fight in Death Peak's blizzard, the snow goes on falling where the cartridge has it.
 
 ### Sound
 - With *Instant music loading* on (*Ignore the SNES's limits* turns it on too), the music no longer skips 0.2 seconds when a fight
