@@ -908,8 +908,14 @@ static int battleFxSubMore(int TM, int TS, int TMW, int TSW, int cgwsel, int cga
   const int won = ((ws[0] & 0x0A) ? 0x01 : 0) | ((ws[0] & 0xA0) ? 0x02 : 0) | ((ws[1] & 0xA0) ? 0x08 : 0)
                 | ((ws[2] & 0x0A) ? 0x10 : 0);
   const int ex = TS & 0x03 & ~TM;
-  return (ex == 1 || ex == 2) && gBattleFxAlone[ex - 1] && (cgwsel & 0x02) && !(TS & 0x04) && (TS & 0x1B & ~ex) == (TM & 0x1B)
+  return (ex == 1 || ex == 2) && (cgwsel & 0x02) && !(TS & 0x04) && (TS & 0x1B & ~ex) == (TM & 0x1B)
          && !((TSW ^ TMW) & 0x1B & ~ex & won) && !(TSW & ex & won) && !(cgadsub & 0x3B);
+}
+// ...whose own picture this frame has none of (it is drawn after the lines are read: the reading goes by the registers alone, and
+// whoever draws from them asks here). 1: the line's math cannot be made, the arena stands.
+static int btFxAloneNone(const CtFrameFightRegs* R) {
+  const int ex = R->TS & 0x03 & ~R->TM;
+  return (R->cgwsel & 0x02) && (R->cgadsub & 0x3F) && (ex == 1 || ex == 2) && !gBattleFxAlone[ex - 1];
 }
 static int battleFxSubArena(int TM, int TS, int TMW, int TSW, int cgwsel, int cgadsub, const uint8_t* ws) {
   const int won = ((ws[0] & 0x0A) ? 0x01 : 0) | ((ws[0] & 0xA0) ? 0x02 : 0);
@@ -1389,10 +1395,12 @@ void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* 
 // The registers a line is drawn from, or NULL: nobody's. The view: its own; a band row it shows as arena (a mod: a lowered HUD
 // or message window leaves the top of its band to the arena, host_text.c fillBoxArenaRows), the nearest arena row's.
 static const CtFrameFightRegs* btFxViewRegs(const CtFrameFight* F, int line) {
-  return F->own[line] ? &F->regs[line] : gBattleFxArenaRows[line] && F->near[line] ? &F->band[line] : NULL;
+  const CtFrameFightRegs* R = F->own[line] ? &F->regs[line] : gBattleFxArenaRows[line] && F->near[line] ? &F->band[line] : NULL;
+  return R && !btFxAloneNone(R) ? R : NULL;
 }
 static const CtFrameFightRegs* btFxSideRegs(const CtFrameFight* F, int line) {
-  return F->side[line] ? &F->band[line] : F->own[line] ? &F->regs[line] : NULL;
+  const CtFrameFightRegs* R = F->side[line] ? &F->band[line] : F->own[line] ? &F->regs[line] : NULL;
+  return R && !btFxAloneNone(R) ? R : NULL;
 }
 static void btFxDraw(const CtFrameFight* F, uint8_t* fb, int W, int H, const uint8_t* cov, const CtBattleHost* h, int x0, int wide) {
   int line;
@@ -1410,7 +1418,7 @@ void CtBattleFxLayerCompose(uint8_t* fb, int W, int H, const uint8_t* cov, const
   if (!F->fx || !fb || !cov || W <= 0 || H <= 0) return;
   for (int line = 0; line < H; line++) {                           // the rows, for the sprites' pass
     const CtFrameFightRegs* R = btFxViewRegs(F, line); BtFxRow* rw = &gBattleFxRow[line];
-    gBattleFxRowModelled[line] = F->own[line];
+    gBattleFxRowModelled[line] = F->own[line] && R;
     if (!R) continue;
     rw->on = 1; rw->cgwsel = (uint8_t)R->cgwsel; rw->cgadsub = (uint8_t)R->cgadsub; rw->ts = (uint8_t)R->TS; rw->tsw = (uint8_t)R->TSW;
     rw->bg3sc = R->reg[0x09]; rw->big3 = (R->reg[0x05] & 0x40) != 0; rw->hs3 = (uint16_t)R->hs3; rw->vs3 = (uint16_t)R->vs3;
@@ -3284,6 +3292,6 @@ int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const Ct
   edge = edge != 0;
   if (!h || !F->fx || !F->edgeOn[edge]) return 0;
   const CtFrameFightRegs* R = edge && line >= BT_FX_LINES && line < BT_FX_KEPT ? &F->under[line - BT_FX_LINES] : &F->edge[edge];   // (`c` keeps it)
-  if (!btFxLineOf(c, h, W, x0, 1, line, R, 1)) return 0;
+  if (btFxAloneNone(R) || !btFxLineOf(c, h, W, x0, 1, line, R, 1)) return 0;
   memset(c->have, 0, sizeof c->have); return 1;
 }

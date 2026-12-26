@@ -55626,7 +55626,7 @@
         },
         {
           "file": "src/battle_effects.c",
-          "find": "      o->regs[line] = btFxBandRow(o, mem, BT_FX_LAST_READ, line);",
+          "find": "      if (o->own[line]) o->regs[line] = btFxBandRow(o, mem, BT_FX_LAST_READ, line);",
           "replace": "      (void)line;   // MUT",
           "why": "the windows at the top: lines 212-222 keep line 211's registers, the column the player saw"
         },
@@ -58271,8 +58271,8 @@
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "  return F->side[line] ? &F->band[line] : F->own[line] ? &F->regs[line] : NULL;",
-          "replace": "  static CtFrameFightRegs m[CT_FIGHT_LINES];   /* MUT: the next picture's fixed colour */\n  if (F->side[line] || !F->own[line]) return F->side[line] ? &F->band[line] : NULL;\n  m[line] = F->regs[line]; m[line].fixR = gBattleFxFixCarry & 0x1F; m[line].fixG = (gBattleFxFixCarry >> 5) & 0x1F; m[line].fixB = (gBattleFxFixCarry >> 10) & 0x1F;\n  return &m[line];",
+          "find": "  const CtFrameFightRegs* R = F->side[line] ? &F->band[line] : F->own[line] ? &F->regs[line] : NULL;",
+          "replace": "  static CtFrameFightRegs m[CT_FIGHT_LINES];   /* MUT: the next picture's fixed colour */\n  if (F->side[line] || !F->own[line]) return F->side[line] ? &F->band[line] : NULL;\n  m[line] = F->regs[line]; m[line].fixR = gBattleFxFixCarry & 0x1F; m[line].fixG = (gBattleFxFixCarry >> 5) & 0x1F; m[line].fixB = (gBattleFxFixCarry >> 10) & 0x1F;\n  const CtFrameFightRegs* R = &m[line];",
           "why": "The sides take the fixed colour the picture leaves for the next one, and the view its own lines': 73's flashes give the sides other colours."
         }
       ]
@@ -69069,6 +69069,42 @@
       ]
     },
     {
+      "name": "battle-picture-seq-core-techs-one-more-layer-vs-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_picture_seq_cmp.py",
+        "core-tech-99",
+        "core-tech-7a"
+      ],
+      "env": {},
+      "expect": [
+        "battlepicseq: core-tech-99 core_arrival.state f234-f1290: 1057 of 1057 whole frames are the cartridge's at port -1",
+        "battlepicseq: core-tech-7a core_arrival.state f3120-f3260: 141 of 141 whole frames are the cartridge's at port -1"
+      ],
+      "pin": [
+        "^battlepicseq: "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc",
+        "ct_assets.dat",
+        "tools/battle_picture_seq_cmp.py",
+        "tools/playthrough.py",
+        "saves/lavos_re/core_arrival.state"
+      ],
+      "note_pass": "the Lavos Core's techs 99 and 7A, the first picture whose sub screen has one arena layer more than the main one included: 1198 whole pictures are the cartridge's",
+      "notes": "A fight's lines are read once a picture (CtBattleLinesFill), before anything of the picture is drawn. Whose line it is goes by its registers alone; whether the one-more-layer picture the math needs was drawn is asked by whoever draws from them (btFxAloneNone). Asked at the reading, the first picture of each such stretch found none and lost the math: f980 (3472 px) and f3164. Found by playing every enemy's own action, base against branch. disasm/notes/battle_effect_orbit.md, 'The sub screen with one more BG layer'.",
+      "mutations": [
+        {
+          "file": "src/battle_effects.c",
+          "find": "return (ex == 1 || ex == 2) && (cgwsel & 0x02)",
+          "replace": "return (ex == 1 || ex == 2) && gBattleFxAlone[ex - 1] && (cgwsel & 0x02)",
+          "why": "the reading asks for a picture not drawn yet: the stretch's first picture without its math"
+        }
+      ]
+    },
+    {
       "name": "battle-picture-seq-core-attacked-vs-cartridge",
       "argv": [
         "python",
@@ -78807,8 +78843,8 @@
       "mutations": [
         {
           "file": "src/battle_effects.c",
-          "find": "  if (!o->fx) return;\n  // For the mods that show",
-          "replace": "  if (o->fx && !tail) gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);   /* MUT */\n  if (!o->fx) return;\n  // For the mods that show",
+          "find": "  if (!o->fx) return;\n  // The lines past the tables' end",
+          "replace": "  if (o->fx && !tail) gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);   /* MUT */\n  if (!o->fx) return;\n  // The lines past the tables' end",
           "why": "the V-IRQ D1/FE97 stores 0 into $420C at line 211: a colour ramp read on to line 223 hands the next picture another fixed colour"
         }
       ],

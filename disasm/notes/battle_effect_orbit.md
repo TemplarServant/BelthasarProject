@@ -503,6 +503,11 @@ only (337 px on f65380, 1822 on f65400); a second pass now hides a sprite of pri
 a BG1 / BG2 pixel.
 
 
+**Whose line it is, and what draws it** (2026-12-26). A fight's lines are read once a picture, before the picture is drawn, so the reading
+goes by the registers alone. The other layer's own picture (`bAlone`, field_bcompose.c) is made later in the same frame; the drawers ask
+for it (`btFxAloneNone`) and leave the arena where there is none. MEASURED on the rule's cartridge, the Lavos Core: tech 99 turns
+TM / TS 15 / 02 into 15 / 13 with CGADSUB 04 on f980, tech 7A on f3164, and the math is on the screen on that very picture.
+
 ## The sub screen's backdrop under the effect layer; the orbit's depth (2026-11-27)
 
 Two things the audit of legs 138-160 showed in Spekkio's fight (playthrough leg 150), both measured on the rule's
