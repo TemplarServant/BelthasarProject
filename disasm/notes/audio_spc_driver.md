@@ -419,6 +419,19 @@ own time.
   exchange, the title's 37 + 6) and the machine takes their time between two frames (`CtAudioSetInstant`: not owed to the
   next frames, its output -- the old song's release -- not played), so the new song starts with the scene. Off by default
   and always headless: the vanilla game byte-identical.
+  - **What the dropped output cost, and the two repairs** (2026-12-26). The output of an upload is dropped, which is right for a new
+    song, but command `$70` changes the effects' set under a song that goes on (the demo's fights, C0/1BDF and C0/1C89): each one
+    took 197-205 ms out of the music. For that command the machine holds (`SndMachineHold`): from the driver's first poll inside
+    the upload session to the session's end the S-DSP and the three timers stand, no sample is made, and the song goes on from
+    the note it was at. The session polls no timer to get through (its receivers only count ticks), so the hold always ends with
+    it; the echo's wait before it is outside. Keeping the output and owing its time instead was measured and left: the fight's
+    first effect, three frames later, waits 148 ms to be heard instead of 17. The song's own machine (the kept music) holds its copy
+    of the upload and is then made to have stood as long as the first. `CT_AUDIO_SPC=ref` cannot hold and drops as before.
+  - A map's song is still loud when a fight's takes its place (`$14 45`), and the console lets it die away for 0.7 s while the
+    upload runs. Dropped, that was a click and 10 ms of silence. The first 50 ms of what is dropped are now mixed under the new
+    song, going to nothing in a straight line (`fifoPut`, `CT_SEAM`). A fight's end asks for the map's song over a fade almost
+    done, and GATO's over silence: there it adds next to nothing.
+  - Measured in the demo and in the route's leg 20 (three fights of Guardia Forest). `--keepmusic sets` and `--keepmusic seam`.
 - **The mod "the music keeps its voices"** (2026-12-25; `music_keeps_voices`, the F1 overlay's SNES limits tab, `src/sound/keep_music.c`).
   On the console commands 18 / 19 (`$0D45` / `$0D51`) key off voices 7-6 / 5-4 and own them until the effect ends, and while
   any effect plays (`$86` nonzero, `$0312`) the music has no vibrato and no tremolo. The case the owner heard: the cathedral's

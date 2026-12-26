@@ -21,16 +21,17 @@ extern "C" {
 #define CT_MOT_MAXSPX 65536               // the sprites' own pixels a frame keeps (CtMotFrame.spx)
 
 // The owners (CtMotFrame.own): the map's layers behind the sprites (BG1/BG2/BG3, each at its own scroll) and in front
-// of them (the priority-1 foreground of BG1/BG2), the caption plane behind and in front, and a sprite: CT_MOT_SPR +
+// of them (the priority-1 foreground of BG1/BG2, and what stands at its level of BG3: BG3F), BG3's priority-1 pixels
+// that cover every sprite (BG3T: BGMODE 09), the caption plane behind and in front, and a sprite: CT_MOT_SPR +
 // its draw index, | CT_MOT_FRONT when the pixel was drawn in front of the map's foreground.
 enum { CT_MOT_FIXED = 0, CT_MOT_CAPB = 1, CT_MOT_BG1 = 2, CT_MOT_BG1F = 3, CT_MOT_CAPF = 4, CT_MOT_BG2 = 5, CT_MOT_BG3 = 6,
-       CT_MOT_BG2F = 7, CT_MOT_SPR = 8, CT_MOT_FRONT = 0x80 };
+       CT_MOT_BG2F = 7, CT_MOT_BG3F = 8, CT_MOT_BG3T = 9, CT_MOT_SPR = 10, CT_MOT_FRONT = 0x80 };
 enum { CT_MOT_PLACE = 3, CT_MOT_HIGH = 4, CT_MOT_TOP = 8, CT_MOT_UNDER = 16 };   // CtMotFrame.world
-static inline int CtMotIsMap(int own) { return own == CT_MOT_BG1 || own == CT_MOT_BG1F || (own >= CT_MOT_BG2 && own <= CT_MOT_BG2F); }
+static inline int CtMotIsMap(int own) { return own == CT_MOT_BG1 || own == CT_MOT_BG1F || (own >= CT_MOT_BG2 && own <= CT_MOT_BG3T); }
 // The map owner of a canvas pixel from its layer bit (1 BG1, 2 BG2, 4 BG3, 0 the backdrop, which moves with the camera).
 static inline int CtMotMapOwner(int layerBit, int front) {
   if (layerBit & 2) return front ? CT_MOT_BG2F : CT_MOT_BG2;
-  if (layerBit & 4) return CT_MOT_BG3;
+  if (layerBit & 4) return front ? CT_MOT_BG3F : CT_MOT_BG3;
   return front ? CT_MOT_BG1F : CT_MOT_BG1;
 }
 
@@ -93,6 +94,7 @@ void CtMotEngine(CtMotFrame* m, const uint8_t* w7, int camWX, int camWY);
 // The continuous offsets of the self-scrolling layers for `cur` (the frame just composed), from a fit over the last frames
 // of the same location (a history kept here). A layer whose recent offsets are not one steady slope keeps its own.
 void CtMotFit(CtMotFrame* cur);
+extern int g_ctMotAll;                    // (CT_MOTSTILL, field.c) 1 = CtMotRaster redraws a frame where nothing moved too, 2 = every pixel of it
 extern int g_ctMotNoFrac;                 // 1 = CtMotRaster ignores the continuous offsets (the owners' check)
 // Between prev and cur at tt (0..1): the camera's place less cur's (dx, dy) and object i's (j its index in prev) less where
 // cur has it -- the continuous places where CtMotFit fitted them, else the straight line of the step (dcx/dcy, wx/wy: the

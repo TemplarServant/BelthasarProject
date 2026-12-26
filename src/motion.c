@@ -290,11 +290,11 @@ static void mapDot(const CtMapHdPic* map, size_t q, int k, int i, int j, int bri
 
 // Who is in front where two owners' blocks meet, pairwise, as the picture was composed: screen-fixed pixels over all,
 // then the caption plane in front; between two sprites the one painted later (OBJ against OBJ is draw order); a sprite
-// against the map's priority-1 foreground by its front bit; any sprite over the map behind it; then BG1 > BG2 > BG3 /
+// against the map's priority-1 foreground by its front bit, and under BG3T whatever its own; any sprite over the map behind it; then BG1 > BG2 > BG3 /
 // the caption plane behind.
 #define OWN_EMPTY 0xFE
 static int bgRank(int o) {
-  return (o == CT_MOT_BG1F || o == CT_MOT_BG2F) ? 4 : o == CT_MOT_BG1 ? 3 : o == CT_MOT_BG2 ? 2 : 1;
+  return (o == CT_MOT_BG1F || o == CT_MOT_BG2F || o == CT_MOT_BG3F) ? 4 : o == CT_MOT_BG1 ? 3 : o == CT_MOT_BG2 ? 2 : 1;
 }
 static int wins(int a, int b) {                    // does owner `a` cover owner `b` (b already there)?
   if (b == OWN_EMPTY) return 1;
@@ -303,6 +303,8 @@ static int wins(int a, int b) {                    // does owner `a` cover owner
   if (bo == CT_MOT_FIXED) return 0;
   if (ao == CT_MOT_CAPF) return 1;
   if (bo == CT_MOT_CAPF) return 0;
+  if (ao == CT_MOT_BG3T) return 1;
+  if (bo == CT_MOT_BG3T) return 0;
   int aS = ao >= CT_MOT_SPR, bS = bo >= CT_MOT_SPR;
   if (aS && bS) return ao >= bo;
   if (aS) return bgRank(bo) == 4 ? (a & CT_MOT_FRONT) != 0 : 1;
@@ -322,6 +324,52 @@ static void motPut(void* to, const CtHdDot* d) {
   m->depth[q] = (uint8_t)d->own;
   for (int z = 0; z < 3; z++)
     m->out[q * 3 + z] = (uint8_t)((dim(d->rgb[z], m->bright) * d->alpha + m->out[q * 3 + z] * (255 - d->alpha) + 127) / 255);
+}
+
+int g_ctMotAll;                                          // CT_MOTSTILL (motion.h)
+// OBJ against OBJ is settled first, by the draw order alone, and only the sprite that wins meets the map with its own
+// priority (the OBJ line is evaluated before the layers are). Taken pairwise, as wins() is, three do not agree: a sprite
+// in front of the foreground, a later one behind it, and the foreground, which then shows. So where a later sprite's pixels
+// may land on one of another priority -- `knot`, by the frame's own pixels -- the sprites have a plane of their own.
+enum { KNOT_FRONT = 1, KNOT_BACK = 2, KNOT = 3 };
+typedef struct { uint8_t own, r, g, b; } KnotDot;
+static uint8_t* g_knot, * g_knotSrc;                     // the frame's pixels: KNOT_*; the sprite whose pixel was put there last
+static KnotDot* g_knotDot;                               // the sprites' plane, k x k a pixel; good only where g_knot == KNOT
+static int* g_knotCell, g_knotCells;                     // the pixels of the frame that are KNOT
+// Is one of the pixels the k x k dots at (X, Y) fall on a KNOT? *cx, *cy: the first of them; *ci, *cj: the dots in it
+static int knotNear(int X, int Y, int w, int k, int* cx, int* cy, int* ci, int* cj) {
+  const int x0 = floorDiv(X, k), y0 = floorDiv(Y, k), nx = X - x0 * k ? 2 : 1, ny = Y - y0 * k ? 2 : 1;
+  *cx = x0; *cy = y0; *ci = k - (X - x0 * k); *cj = k - (Y - y0 * k);
+  for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++)
+    if ((unsigned)(x0 + i) < (unsigned)w && (unsigned)(y0 + j) < CT_MOT_H && g_knot[(size_t)(y0 + j) * w + x0 + i] == KNOT) return 1;
+  return 0;
+}
+static int knotFind(const CtMotFrame* cur, int w, int k, const int* sx, const int* sy) {
+  int front = 0, back = 0;
+  if (cur->nspx >= CT_MOT_MAXSPX) return 0;              // (the record is cut short: the visible pixels are not all in it)
+  for (int n = 0; n < cur->nspx && !(front && back); n++) if (cur->spx[n].own & CT_MOT_FRONT) front = 1; else back = 1;
+  if (!front || !back) return 0;
+  static size_t have, haveDots;
+  const size_t cells = (size_t)w * CT_MOT_H, dots = cells * k * k;
+  if (have < cells) { free(g_knot); free(g_knotSrc); g_knot = (uint8_t*)malloc(cells); g_knotSrc = (uint8_t*)malloc(cells);
+    free(g_knotCell); g_knotCell = (int*)malloc(cells * sizeof *g_knotCell); have = g_knot && g_knotSrc && g_knotCell ? cells : 0; }
+  if (haveDots < dots) { free(g_knotDot); g_knotDot = (KnotDot*)malloc(dots * sizeof *g_knotDot); haveDots = g_knotDot ? dots : 0; }
+  if (!have || !haveDots) return 0;
+  memset(g_knot, 0, cells); memset(g_knotSrc, 0, cells);
+  g_knotCells = 0;
+  for (int n = 0; n < cur->nspx; n++) {
+    const int own = cur->spx[n].own, o = own & 0x7F, x = cur->spx[n].x, y = cur->spx[n].y, bit = own & CT_MOT_FRONT ? KNOT_FRONT : KNOT_BACK;
+    g_knotSrc[(size_t)y * w + x] = (uint8_t)own;
+    const int X = x * k + sx[o], Y = y * k + sy[o], x0 = floorDiv(X, k), y0 = floorDiv(Y, k), x1 = x0 + (X != x0 * k), y1 = y0 + (Y != y0 * k);
+    for (int cy = y0; cy <= y1; cy++) for (int cx = x0; cx <= x1; cx++) {
+      if ((unsigned)cx >= (unsigned)w || (unsigned)cy >= CT_MOT_H) continue;
+      uint8_t* c = &g_knot[(size_t)cy * w + cx];
+      if (*c == KNOT || (*c |= (uint8_t)bit) != KNOT) continue;
+      g_knotCell[g_knotCells++] = cy * w + cx;
+      for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) g_knotDot[((size_t)(cy * k + j)) * w * k + (size_t)cx * k + i].own = OWN_EMPTY;
+    }
+  }
+  return g_knotCells;
 }
 
 #define JUMP 32                                          // a step this long is a cut, not a motion
@@ -367,6 +415,7 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
     if (abs(cur->bg3X - prev->bg3X) <= JUMP && abs(cur->bg3Y - prev->bg3Y) <= JUMP) {
       sx[CT_MOT_CAPB] = sx[CT_MOT_CAPF] = RK(sbx); sy[CT_MOT_CAPB] = sy[CT_MOT_CAPF] = RK(sby); }
   }
+  sx[CT_MOT_BG3F] = sx[CT_MOT_BG3T] = sx[CT_MOT_BG3]; sy[CT_MOT_BG3F] = sy[CT_MOT_BG3T] = sy[CT_MOT_BG3];
   for (int i = 0; i < cur->nspr; i++) {
     int j = 0; while (j < prev->nspr && prev->sprKey[j] != cur->sprKey[i]) j++;
     int dx = 0, dy = 0;                                   // new, or a jump: where this frame has it
@@ -383,7 +432,7 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   }
   #undef RK
   for (int i = 0; i < 128; i++) any |= sx[i] | sy[i];
-  if (!any) { still(cur, fb, w, k, out); return; }
+  if (!any && !g_ctMotAll) { still(cur, fb, w, k, out); return; }
 
   int W = w * k, H = CT_MOT_H * k;
   static uint8_t* depth; static size_t depthN;
@@ -402,7 +451,7 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   if (slowN < cells) { free(slow); slow = (uint8_t*)malloc(cells); slowN = slow ? cells : 0; }
   if (!slow) { still(cur, fb, w, k, out); return; }
   static int whole = -1; if (whole < 0) whole = getenv("CT_MOT_WHOLE") != NULL;   // (check: every pixel by the loop)
-  const int each = map || whole;                   // (a pack's scenery: every pixel by its art)
+  const int each = map || whole || g_ctMotAll == 2;                   // (a pack's scenery: every pixel by its art)
   memset(slow, each, cells);
   if (!each) {
     for (int y = 0; y < CT_MOT_H; y++)
@@ -424,6 +473,7 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
       for (int j = 1; j < k; j++) memcpy(dp + (size_t)j * W, dp, (size_t)W);
     }
   }
+  const int knots = knotFind(cur, w, k, sx, sy);
   // every other pixel of the frame as a k x k block at its owner's shift; the nearer owner wins an overlap (wins(), above)
   for (int y = 0; y < CT_MOT_H; y++) {
     const uint8_t* orow = owners + y * w, * lrow = slow + (size_t)y * w;
@@ -437,17 +487,21 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
       int i0 = X0 < 0 ? -X0 : 0, i1 = X0 + k > W ? W - X0 : k;
       if (i0 >= i1) continue;
       const uint8_t* s = srow + (size_t)x * 3;
+      int cx = 0, cy = 0, ci = 0, cj = 0;           // (a pixel of a sprite in a knot comes with the sprites, below)
+      const int tied = knots && o >= CT_MOT_SPR && g_knotSrc[(size_t)y * w + x] == own && knotNear(X0, Y0, w, k, &cx, &cy, &ci, &cj);
       const int art = map && CtMapHdOurs(map, (size_t)y * w + x, CtMotIsMap(own)) && CtMapHdShows(map, (size_t)y * w + x, s, cur->bright);
       for (int j = 0; j < k; j++) {
         int Y = Y0 + j; if ((unsigned)Y >= (unsigned)H) continue;
         uint8_t* dp = depth + (size_t)Y * W + X0;
         uint8_t* op = out + ((size_t)Y * W + X0) * 3;
-        for (int i = i0; i < i1; i++)
+        for (int i = i0; i < i1; i++) {
+          if (tied && g_knot[(size_t)(cy + (j >= cj)) * w + cx + (i >= ci)] == KNOT) continue;
           if (wins(own, dp[i])) {
             dp[i] = (uint8_t)own;
             if (art) mapDot(map, (size_t)y * w + x, k, i, j, cur->bright, op + i * 3);
             else { op[i * 3] = s[0]; op[i * 3 + 1] = s[1]; op[i * 3 + 2] = s[2]; }
           }
+        }
       }
     }
   }
@@ -455,19 +509,36 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   // another, the other is there (the same pairwise depth decides; the visible ones are already in place, and of two covered
   // ones of one owner -- a combatant's spark over its cell -- the one painted later shows)
   for (int n = 0; n < cur->nspx; n++) {
-    if (cur->spx[n].hole) continue;                // (an occluder's hole: its own pixel, already in place)
+    if (cur->spx[n].hole && !knots) continue;      // (an occluder's hole: its own pixel, already in place)
     int own = cur->spx[n].own, o = own & 0x7F;
     if (hd && CtHdTakes(hd, own)) continue;
     int X0 = cur->spx[n].x * k + sx[o], Y0 = cur->spx[n].y * k + sy[o];
     uint8_t c[3] = { dim(cur->spx[n].r, cur->bright), dim(cur->spx[n].g, cur->bright), dim(cur->spx[n].b, cur->bright) };
+    const size_t src = (size_t)cur->spx[n].y * w + cur->spx[n].x;
+    const uint8_t* seen = knots && owners[src] == own ? fb + src * 3 : c;   // (in sight: as the frame shows it)
+    int cx = 0, cy = 0, ci = 0, cj = 0;
+    const int tied = knots && knotNear(X0, Y0, w, k, &cx, &cy, &ci, &cj);
+    if (cur->spx[n].hole && !tied) continue;
     for (int j = 0; j < k; j++) {
       int Y = Y0 + j; if ((unsigned)Y >= (unsigned)H) continue;
       for (int i = 0; i < k; i++) {
         int X = X0 + i; if ((unsigned)X >= (unsigned)W) continue;
         size_t q = (size_t)Y * W + X;
+        if (tied && g_knot[(size_t)(cy + (j >= cj)) * w + cx + (i >= ci)] == KNOT) {
+          g_knotDot[q] = (KnotDot){ (uint8_t)(cur->spx[n].hole ? OWN_EMPTY : own), seen[0], seen[1], seen[2] }; continue; }
+        if (cur->spx[n].hole) continue;
         if ((depth[q] == own && !covered[q]) || !wins(own, depth[q])) continue;
         depth[q] = (uint8_t)own; covered[q] = 1; memcpy(out + q * 3, c, 3);
       }
+    }
+  }
+  for (int n = 0; n < knots; n++) {                // the sprite that won each pixel, against the map
+    const size_t q0 = (size_t)(g_knotCell[n] / w * k) * W + (size_t)(g_knotCell[n] % w) * k;
+    for (int j = 0; j < k; j++) for (int i = 0; i < k; i++) {
+      const size_t q = q0 + (size_t)j * W + i;
+      const KnotDot d = g_knotDot[q];
+      if (d.own == OWN_EMPTY || !wins(d.own, depth[q])) continue;
+      depth[q] = d.own; out[q * 3] = d.r; out[q * 3 + 1] = d.g; out[q * 3 + 2] = d.b;
     }
   }
   // what a moving object uncovered (no block reached it): the map canvas at the shifted camera, under this frame's
