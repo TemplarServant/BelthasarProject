@@ -10,9 +10,11 @@ needs, and the saved outputs of the runs say which of them ran:
     regress: map: 171 asked, 171 ran (40 in quick.txt, 171 in map.txt), 0 not run, 0 failed
 
 A check counts as run when an output has its verdict: PASS, or a FAIL graded on what it printed. A SKIP, a time limit and a
-command that could not start are not a run. Every output names the tree it was made from (tree_line); outputs of two trees,
-or of none, are refused. A list of single checks run one by one, a line each (`10:49 PASS ow-mover 12s`), names none: who
-ran it does, after an @ (`--ran result.log@440d3789`), and the report says so.
+command that could not start are not a run. A run says at its start which tree it is made from (tree_line), and again before
+its last line if that changed: outputs of two trees, or with a verdict outside a run that names one, are refused, and a run
+with no last line does not count (its code may have been edited meanwhile). A list of single checks run one by one, a line
+each (`10:49 PASS ow-mover 12s`), names no tree. Who ran it can name it, after an @ (`--ran result.log@440d3789`): then
+such a list counts, and what passed in a run cut short, and the report says so.
 """
 import hashlib
 import json
@@ -109,37 +111,77 @@ def named_tree(root, arg):
         raise Refused("git does not know %s, the tree named for %s" % (rev, path))
 
 
+def runs(text):
+    """[(tree, ended, text)]: each run from the line that names its tree to its last line, the summary (`ended`); what is in
+    no run, with None for its tree."""
+    out, tree, lines = [], None, []
+
+    def close(ended):
+        if lines:
+            out.append((tree, ended, "\n".join(lines)))
+    for line in text.split("\n"):
+        named = TREE.match(line)
+        if named:
+            close(False)
+            tree, lines = named[1], []
+        lines.append(line)
+        if SUMMARY.match(line):
+            close(tree is not None)
+            tree, lines = None, []
+    close(False)
+    return out
+
+
 def output_tree(path, text, named=None):
     """The one tree an output (or several, one after the other in a file) was made from."""
     trees = TREE.findall(text) + ([named] if named else [])
-    if not trees or (not named and len(trees) < len(SUMMARY.findall(text))):
-        raise Refused("%s has a run that does not say which tree it was made from" % path)
     if len(set(trees)) > 1:
         raise Refused("%s holds runs of different trees: %s" % (path, ", ".join(sorted(set(trees)))))
+    if not trees or (not named and (LISTED.search(text) or any(
+            tree is None and (SUMMARY.search(part) or verdicts(part)) for tree, _, part in runs(text)))):
+        raise Refused("%s has verdicts that do not say which tree they are of" % path)
     if trees[0] == "unknown":
         raise Refused("%s was made from a tree git does not know" % path)
     return trees[0]
 
 
 def verdicts(text):
-    """{check: (ran, 'PASS' / 'FAIL' / why it did not run)}. The table at the end of a run decides; a run cut short has only
-    the lines of the checks that ended, where a FAIL may be a time limit: only its PASSes count."""
+    """{check: (ran, 'PASS' / 'FAIL' / why it did not run)} of one run. The table at its end decides; a run cut short has
+    only the lines of the checks that ended, where a FAIL may be a time limit: only its PASSes count."""
     out = {}
-
-    def add(name, ran, what):
-        if name not in out or ran >= out[name][0]:            # (run twice in one file: a run stands over none, the last wins)
-            out[name] = (ran, what)
     table = LISTED.findall(text) + ROW.findall(text)
     rows = {name for _, name, _ in table}
     for status, name, note in table:
         if status in ("SKIP", "ERROR") or note.startswith("TIMEOUT"):
-            add(name, False, "%s: %s" % (status, note) if status != "FAIL" else note)
+            stand(out, name, False, "%s: %s" % (status, note) if status != "FAIL" else note)
         else:
-            add(name, True, status)
+            stand(out, name, True, status)
     for status, name in LINE.findall(text):
         if name not in rows:
-            add(name, status == "PASS", status if status == "PASS" else "%s in a run with no table" % status)
+            stand(out, name, status == "PASS", status if status == "PASS" else "%s in a run with no table" % status)
     return out
+
+
+def stand(out, name, ran, what):
+    """(run twice in one file: a run stands over none, the last wins)"""
+    if name not in out or ran >= out[name][0]:
+        out[name] = (ran, what)
+
+
+def output_verdicts(text, named=None):
+    """The verdicts of every run of an output. One with no last line cannot say that its code stayed the same: it counts
+    only when who ran it names its tree."""
+    out = {}
+    for _, ended, part in runs(text):
+        for name, (ran, what) in verdicts(part).items():
+            sure = ended or named or not ran
+            stand(out, name, bool(ran and sure), what if sure else "%s in a run with no last line" % what)
+    return out
+
+
+def cut_short(text):
+    """Is there a run with no last line?"""
+    return any(tree and not ended for tree, ended, _ in runs(text))
 
 
 def tables(root, tree):
@@ -173,7 +215,7 @@ def report(root, wanted, paths):
     asked = [c["name"] for c in (pick(checks, areas, wanted) if wanted else checks)]
     if not asked:
         raise Refused("no check was asked for")
-    ran = {p: verdicts(t) for p, t in texts.items()}
+    ran = {p: output_verdicts(t, named[p]) for p, t in texts.items()}
     held = [p for p in paths if ran[p]]
     if len(held) < len(paths):
         raise Refused("no check in %s" % ", ".join(p for p in paths if p not in held))
@@ -188,6 +230,9 @@ def report(root, wanted, paths):
     for p in paths:
         if named[p]:
             print("regress: the tree of %s is the one named on the command line, %s" % (os.path.basename(p), named[p][:12]))
+        if cut_short(texts[p]):
+            print("regress: %s has a run with no last line: %s" % (os.path.basename(p), "that its code stayed the same is the "
+                  "word of the command line" if named[p] else "its checks do not count (%s@<commit> would take them)" % p))
     print("regress: %s: %d asked, %d ran (%s), %d not run, %d failed" % (
         " ".join(wanted or ["every area"]), len(asked), len(asked) - len(missing),
         ", ".join("%d in %s" % (sum(ran[p].get(n, (False,))[0] for n in asked), os.path.basename(p)) for p in paths),

@@ -130,7 +130,27 @@ class Suite(unittest.TestCase):
         text = out[:out.index("\n\n")]                        # (the lines as the checks end; no table, no summary)
         self.assertNotIn("regress: 5 pass", text)
         (self.root / "cut.txt").write_text(text.replace("PASS map-boat", "stopped"))
-        self.assertEqual(self.ran("--area", "map", "--ran", "cut.txt")[:2], (1, ["map-boat", "map-bad"]))
+        code, missing, _, out = self.ran("--area", "map", "--ran", "cut.txt@HEAD")
+        self.assertEqual((code, missing), (1, ["map-boat", "map-bad"]))
+        self.assertIn("cut.txt has a run with no last line: that its code stayed the same is the word of", out)
+
+    def test_a_run_cut_short_does_not_count_by_itself(self):
+        """Its code may have been edited meanwhile: only the last lines of a run would say so."""
+        self.checks([check("map-edits", "open('tools/new.py', 'w'); print('good')"), check("map-walk")])
+        self.commit()
+        _, out = self.regress()
+        text = out[:out.index("\n\n")] + "\n"
+        self.assertEqual(len(checkareas.TREE.findall(text)), 1)
+        (self.root / "tools" / "new.py").unlink()
+        (self.root / "cut.txt").write_text(text)
+        code, missing, last, out = self.ran("--area", "map", "--ran", "cut.txt")
+        self.assertEqual((code, missing), (1, ["map-edits", "map-walk"]), out)
+        self.assertIn("NOT RUN map-walk  (PASS in a run with no last line in cut.txt)", out)
+        self.assertIn("cut.txt has a run with no last line: its checks do not count (cut.txt@<commit> would take them)", out)
+        self.assertTrue(last.endswith("0 ran (0 in cut.txt), 2 not run, 0 failed"), last)
+        self.regress("--only", "map-walk", save="walk.txt")   # after it in the same file, a whole run: that one counts
+        (self.root / "both.txt").write_text(text + (self.root / "walk.txt").read_text())
+        self.assertEqual(self.ran("--area", "map", "--ran", "both.txt")[:2], (1, ["map-edits"]))
 
     def test_powershells_file_is_read(self):
         self.regress("--area", "map", save="map.txt", encoding="utf-16")
@@ -150,6 +170,21 @@ class Suite(unittest.TestCase):
         self.commit()                                         # (the saved outputs: another tree)
         self.assertIn("of different trees", self.ran("--ran", "result.log@HEAD", "boat.txt")[3])
         self.assertIn("holds runs of different trees", self.ran("--ran", "boat.txt@HEAD")[3])   # (its own says another)
+
+    def test_a_verdict_outside_a_run_is_refused(self):
+        """In a file with a run that names its tree, a verdict of no run is not that tree's."""
+        self.regress("--only", "map-boat", save="boat.txt")
+        boat = (self.root / "boat.txt").read_text()
+        first = boat.index("PASS map-boat")
+        lines = {"list": "10:49 PASS map-walk 12s\n", "ended": "PASS map-walk (1.0s)\n", "table": "PASS  map-walk   1.0s\n"}
+        texts = [(kind, line + boat) for kind, line in lines.items()] + [(kind, boat + line) for kind, line in lines.items()]
+        for kind, text in texts + [("list inside", boat[:first] + lines["list"] + boat[first:])]:
+            with self.subTest(kind=kind, first=text[:20]):
+                (self.root / "mixed.txt").write_text(text)
+                code, _, _, out = self.ran("--area", "map", "--ran", "mixed.txt")
+                self.assertEqual(code, 2, out)
+                self.assertIn("refused: mixed.txt has verdicts that do not say which tree they are of", out)
+                self.assertNotIn("map-walk", self.ran("--area", "map", "--ran", "mixed.txt@HEAD")[1])
 
     def test_outputs_of_two_trees_are_refused(self):
         self.regress("--quick", save="quick.txt")

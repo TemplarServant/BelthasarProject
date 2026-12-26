@@ -137,8 +137,10 @@ python tools/regress.py --area map --ran quick.txt map.txt # which of them ran i
 - Not run: in no output, a SKIP, a time limit, a command that could not start. A FAIL did run, and is listed as FAILED; the
   exit code is about what did not run (the run that failed has said so with its own).
 - Every run prints the tree it is made from (`regress: tree ...`, the git tree and a sum of the changes not committed), and
-  again at its end if it changed. Outputs of two trees, or that name none, are refused (exit 2). A list of single checks
-  (`10:49 PASS ow-mover 12s` a line) names none: `--ran result.log@<commit>` takes the word of who ran it, and says so.
+  again at its end if it changed. Outputs of two trees, or with a verdict outside a run that names its tree, are refused
+  (exit 2). A run cut short, with no last line, does not count: its code may have been edited meanwhile. A list of single
+  checks (`10:49 PASS ow-mover 12s` a line) names no tree. `--ran result.log@<commit>` takes the word of who ran it for
+  both, and says so.
 
 ## Selecting the checks a change can reach (`tools/covmap.py`, `tools/check_select.py`; 2026-12-17)
 
