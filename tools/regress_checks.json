@@ -61803,15 +61803,21 @@
         "tools/port_ab.py"
       ],
       "expect": [
-        "demo-exact: 9110 pictures, 9095 equal, 15 known in 6 entries, 0 not listed, 0 changed, 0 no longer differ; 19 lag steps"
+        "demo-exact: 9110 pictures, 9107 equal, 3 known in 3 entries, 0 not listed, 0 changed, 0 no longer differ; 19 lag steps"
       ],
       "pin": [
         "^demo-exact: "
       ],
       "timeout_s": 600,
-      "note_pass": "every picture of the demo is the rule's cartridge's, point by point, but for the 15 listed with their reasons",
-      "notes": "The demo's proof with no tolerance: whole pictures by hash, cartridge frame f against port frame f + lag, the lag written down and never searched. An audit with thresholds (tools/attract_divergence.py) and a comparison that took an equal picture up to 40 frames away had passed over nine of the fifteen. The numbers of known pictures, of entries and of lag steps are pinned so that the list only shrinks: a fix lowers them, and a change that raises them does not go in. docs/RELEASE.md, 'Before publishing'.",
+      "note_pass": "every picture of the demo is the rule's cartridge's, point by point, but for the 3 listed with their reasons",
+      "notes": "The demo's proof with no tolerance: whole pictures by hash, cartridge frame f against port frame f + lag, the lag written down and never searched. An audit with thresholds (tools/attract_divergence.py) and a comparison that took an equal picture up to 40 frames away had passed over nine of the fifteen there were; twelve were the time gauges at a demo fight's opening (disasm/notes/battle_loop.md, 'The gauges' copy'). The numbers of known pictures, of entries and of lag steps are pinned so that the list only shrinks: a fix lowers them, and a change that raises them does not go in. docs/RELEASE.md, 'Before publishing'.",
       "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "    battleStripNmiUpload(h);\n    // CT_BATTLE_MEMMON",
+          "replace": "    battleStripNmiUpload(h);\n    for (int i = 0; i < 3; i++) m[BR_ATB_GAUGE_TIMER + i] = m[BR_ATB_TIMER + i];   /* MUT */\n    // CT_BATTLE_MEMMON",
+          "why": "C1/8290-829F belongs to the timer pass: copied at every tick's end, a demo fight opens with two full grey gauges"
+        },
         {
           "file": "src/battle_hud.c",
           "find": "BS_R(s, BR_ATB_GAUGE_TIMER + seat) ? 0x2D : 0x29;",

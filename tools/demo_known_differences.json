@@ -23,14 +23,8 @@
     {"from": 8423, "lag": 2068, "loc": "1B0"}
   ],
   "differences": [
-    {"from": 1837, "to": 1840, "loc": "0AD", "port": ["14BE0DD4", "F14961B3", "C1AFEA09", "FE7C54D4"],
-     "why": "the time gauges at a demo fight's opening: the port copies the timers to the HUD's cells ($99DD, C1/8290) at the end of every frame, the cartridge inside the main loop's timer pass, so the seats behind the first show full grey gauges for four pictures"},
     {"from": 2144, "to": 2144, "loc": "0AD", "port": ["94CA60D5"],
      "why": "the way back from the Magus fight: the exit's song upload (C0/1BE6) takes 12 frames on the cartridge and 11 in the port, so this picture has no port frame. The song upload's pace is timing and is not reproduced (the owner's decision of 2026-11-07; disasm/notes/battle_end.md, 'The attract's last event')"},
-    {"from": 4521, "to": 4524, "loc": "07D", "port": ["A472FD34", "A472FD34", "A472FD34", "A472FD34"],
-     "why": "the time gauges at a demo fight's opening: the port copies the timers to the HUD's cells ($99DD, C1/8290) at the end of every frame, the cartridge inside the main loop's timer pass, so the seats behind the first show full grey gauges for four pictures"},
-    {"from": 7300, "to": 7303, "loc": "087", "port": ["B5C27864", "B5C27864", "B5C27864", "B5C27864"],
-     "why": "the time gauges at a demo fight's opening: the port copies the timers to the HUD's cells ($99DD, C1/8290) at the end of every frame, the cartridge inside the main loop's timer pass, so the seats behind the first show full grey gauges for four pictures"},
     {"from": 7773, "to": 7773, "loc": "087", "port": ["233543EA"],
      "why": "the ice's cycle of three colours (x 160-255, y 63-92) is one step on in the port as the exit's fade begins. Cause not found yet"},
     {"from": 7785, "to": 7785, "loc": "087", "port": ["F26815F1"],
