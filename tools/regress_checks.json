@@ -56138,6 +56138,74 @@
       ]
     },
     {
+      "name": "frames-between-put-each-layer-back-at-its-own-level",
+      "tier": "full",
+      "argv": [
+        "python",
+        "tools/motion_still_check.py",
+        "chancellor",
+        "trees",
+        "pillars",
+        "snow",
+        "wind"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/yakra_defeat_039.state",
+        "tools/motion_still_check.py",
+        "tools/playthrough.py",
+        "tools/playthrough/route.txt"
+      ],
+      "expect": [
+        "motion-still: chancellor: 2961 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 115825, over all 0; seen through 3590568, hidden 0",
+        "motion-still: trees: 3773 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 32026; seen through 0, hidden 0",
+        "motion-still: pillars: 301 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 0, over all 0; seen through 570284, hidden 0",
+        "motion-still: snow: 257 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 2377, over all 0; seen through 7757100, hidden 0",
+        "motion-still: wind: 2721 frames, 0 differ, 0 px; covered by BG3 at the foreground's level 73934, over all 40290; seen through 15090670, hidden 0",
+        "motion-still: OK"
+      ],
+      "pin": [
+        "^motion-still: "
+      ],
+      "timeout_s": 900,
+      "note_pass": "the frames between (a mod) redraw a frame from its own owners as the frame itself, with sprites behind BG3's priority 1 and seen through the light and the snow",
+      "notes": "disasm/notes/field_bg3_wave_and_obj_under_bg.md sec. 9. The owner's report: the Chancellor over his table with the frames between on.",
+      "mutations": [
+        {
+          "file": "src/field.c",
+          "find": "  if (!math) return CT_MOT_BG3T;",
+          "replace": "  if (!math) return CT_MOT_BG3;",
+          "why": "BG3's priority 1 with no light goes back behind the sprites: the bats over the dead trees (0A5)"
+        },
+        {
+          "file": "src/field.c",
+          "find": "return CtMotMapOwner(4, g_objSubBoth ? g_objSubTop[i] == 3 : map->fgPrio && map->fgPrio[bo]);",
+          "replace": "return CT_MOT_BG3;",
+          "why": "no foreground level for BG3: the Chancellor over his table"
+        },
+        {
+          "file": "src/field.c",
+          "find": "  if (!math) return CT_MOT_BG3T;",
+          "replace": "  return CT_MOT_BG3T;",
+          "why": "the simple idea, all of BG3's priority 1 over every sprite: the snow hides the figures as they move"
+        },
+        {
+          "file": "src/field.c",
+          "find": "!(math && g_objSubBoth && g_objSubTop[i] <= 2)",
+          "replace": "1",
+          "why": "BG1's priority 1 hides a figure seen through it as it moves (the End of Time)"
+        },
+        {
+          "file": "src/motion.c",
+          "find": "  if (bo == CT_MOT_BG3T) return 0;\n",
+          "replace": "",
+          "why": "a sprite wins over the level that is over all of them"
+        }
+      ]
+    },
+    {
       "name": "field-native-frames-between-light-over-the-figures",
       "tier": "full",
       "argv": [

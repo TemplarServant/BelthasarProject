@@ -14,6 +14,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
 
+### Video options
+- Frames between (60+ fps): a figure behind something in the foreground stays behind it. The Chancellor was drawn over his table
+  whenever anyone in the room moved, and the bats before Magus's Lair over the dead trees.
+- Frames between: at the End of Time, the edge of a moving figure is no longer cut where it is seen through the light.
+
 ## [0.39.1-preview] - 2026-12-26
 
 **This version changes only the Android app.** On Windows and Linux the game is 0.39.0's: if you already play that one there,

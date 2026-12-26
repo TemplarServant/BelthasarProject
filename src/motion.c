@@ -290,11 +290,11 @@ static void mapDot(const CtMapHdPic* map, size_t q, int k, int i, int j, int bri
 
 // Who is in front where two owners' blocks meet, pairwise, as the picture was composed: screen-fixed pixels over all,
 // then the caption plane in front; between two sprites the one painted later (OBJ against OBJ is draw order); a sprite
-// against the map's priority-1 foreground by its front bit; any sprite over the map behind it; then BG1 > BG2 > BG3 /
+// against the map's priority-1 foreground by its front bit, and under BG3T whatever its own; any sprite over the map behind it; then BG1 > BG2 > BG3 /
 // the caption plane behind.
 #define OWN_EMPTY 0xFE
 static int bgRank(int o) {
-  return (o == CT_MOT_BG1F || o == CT_MOT_BG2F) ? 4 : o == CT_MOT_BG1 ? 3 : o == CT_MOT_BG2 ? 2 : 1;
+  return (o == CT_MOT_BG1F || o == CT_MOT_BG2F || o == CT_MOT_BG3F) ? 4 : o == CT_MOT_BG1 ? 3 : o == CT_MOT_BG2 ? 2 : 1;
 }
 static int wins(int a, int b) {                    // does owner `a` cover owner `b` (b already there)?
   if (b == OWN_EMPTY) return 1;
@@ -303,6 +303,8 @@ static int wins(int a, int b) {                    // does owner `a` cover owner
   if (bo == CT_MOT_FIXED) return 0;
   if (ao == CT_MOT_CAPF) return 1;
   if (bo == CT_MOT_CAPF) return 0;
+  if (ao == CT_MOT_BG3T) return 1;
+  if (bo == CT_MOT_BG3T) return 0;
   int aS = ao >= CT_MOT_SPR, bS = bo >= CT_MOT_SPR;
   if (aS && bS) return ao >= bo;
   if (aS) return bgRank(bo) == 4 ? (a & CT_MOT_FRONT) != 0 : 1;
@@ -324,6 +326,7 @@ static void motPut(void* to, const CtHdDot* d) {
     m->out[q * 3 + z] = (uint8_t)((dim(d->rgb[z], m->bright) * d->alpha + m->out[q * 3 + z] * (255 - d->alpha) + 127) / 255);
 }
 
+int g_ctMotAll;                                          // CT_MOTSTILL (motion.h)
 #define JUMP 32                                          // a step this long is a cut, not a motion
 
 void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* fb, int w, int t, int k, uint8_t* out) {
@@ -367,6 +370,7 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
     if (abs(cur->bg3X - prev->bg3X) <= JUMP && abs(cur->bg3Y - prev->bg3Y) <= JUMP) {
       sx[CT_MOT_CAPB] = sx[CT_MOT_CAPF] = RK(sbx); sy[CT_MOT_CAPB] = sy[CT_MOT_CAPF] = RK(sby); }
   }
+  sx[CT_MOT_BG3F] = sx[CT_MOT_BG3T] = sx[CT_MOT_BG3]; sy[CT_MOT_BG3F] = sy[CT_MOT_BG3T] = sy[CT_MOT_BG3];
   for (int i = 0; i < cur->nspr; i++) {
     int j = 0; while (j < prev->nspr && prev->sprKey[j] != cur->sprKey[i]) j++;
     int dx = 0, dy = 0;                                   // new, or a jump: where this frame has it
@@ -383,7 +387,7 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   }
   #undef RK
   for (int i = 0; i < 128; i++) any |= sx[i] | sy[i];
-  if (!any) { still(cur, fb, w, k, out); return; }
+  if (!any && !g_ctMotAll) { still(cur, fb, w, k, out); return; }
 
   int W = w * k, H = CT_MOT_H * k;
   static uint8_t* depth; static size_t depthN;
@@ -402,7 +406,7 @@ void CtMotRaster(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_t* f
   if (slowN < cells) { free(slow); slow = (uint8_t*)malloc(cells); slowN = slow ? cells : 0; }
   if (!slow) { still(cur, fb, w, k, out); return; }
   static int whole = -1; if (whole < 0) whole = getenv("CT_MOT_WHOLE") != NULL;   // (check: every pixel by the loop)
-  const int each = map || whole;                   // (a pack's scenery: every pixel by its art)
+  const int each = map || whole || g_ctMotAll == 2;                   // (a pack's scenery: every pixel by its art)
   memset(slow, each, cells);
   if (!each) {
     for (int y = 0; y < CT_MOT_H; y++)

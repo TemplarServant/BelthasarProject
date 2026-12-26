@@ -209,6 +209,38 @@ Open:
 
 Check: `field-picture-fight-sprites-through-the-mist-vs-cartridge`.
 
+## 9. The levels of the frames between (a mod; 2026-12-26)
+
+`CtMotRaster` moves the frame's own pixels, each by its owner (motion.h), and puts back what a sprite moving away
+uncovers: every pixel the sprites put down, covered or not. Which of two owners stands in front has to be the PPU's
+answer, or a covered sprite comes back over what covers it, on every frame in which anything in the room moves.
+
+- **BG3's priority 1 has three levels there**, not one (`fieldFrontOwner`). With no colour math at the pixel it is over
+  every sprite (sec. 7): BG3T. With math the sprite is its sub pixel (sec. 3) and must stay in sight as it moves: the
+  plain BG3, behind every sprite. With math, but with the sub screen's own priority-1 pixel over the sprite, the mix has
+  no sprite in it: BG3F, the foreground's level.
+- **BG1's and BG2's priority 1 the same way:** where a sprite is seen through them, the plain owner. The End of Time
+  (1D0) cut the edge of a moving figure in the light there.
+- **Not one level for all of BG3.1.** With BG3T everywhere, halfway between two frames, the snow of 0F6 hid 998,482 of
+  the 6,752,284 points of figures seen through it (4x, leg 135's first 1200 frames). This count is from a throwaway
+  build and rests on the port's own owners, not on the cartridge.
+- **OBJ is settled first.** The OBJ line is evaluated by the OAM order alone, and only the sprite that wins a pixel meets
+  the layers, with its own priority. Pairwise the three do not agree: a priority-3 sprite A over the foreground F, a
+  later priority-2 sprite B over A, F over B. The PPU shows F. So where pixels of both kinds land on one cell, the
+  sprites have a plane of their own (`knotFind`), and its winner meets the map. Real: loc 082 at leg 24's f71, 17 px in
+  two frames; small counts in 20 more legs of the route's first 100.
+
+Measured by CT_MOTSTILL=1: a frame redrawn with nothing moved must be the frame. Before, 804 frames of
+`yakra_defeat_039.state`'s run in 0C6 differed, 206 of the attract's in 0A5, 608 of legs 134 / 135's in 0F1 / 0F2 / 0F6;
+now none. The one frame left on the legs run so far is leg 31's f3513 (loc 1B7): the frame's list holds one object at two
+places a pixel apart, and the pairing by object takes the first. That was so before.
+
+Open: a pixel of a sprite seen through light carries the light of the place it was drawn at until the next frame. The
+native drawer does not take these rooms (sec. 6). What a priority-3 sprite covers of the foreground is not in the frame,
+so when a later sprite moves onto it the foreground cannot come back there before the next frame.
+
+Check: `frames-between-put-each-layer-back-at-its-own-level`.
+
 ## Source notes (moved out of the source, 2026-12-10)
 
 * **The BG3 wave under a fight's boot** (`src/field.c`). Under a fight's boot the tables are still the field's: the
