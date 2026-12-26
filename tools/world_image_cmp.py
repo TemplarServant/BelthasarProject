@@ -2,7 +2,7 @@
 r"""Two builds of Belthasar over the walkable world: is every picture of the map the same, byte for byte?
 
     python tools/world_image_cmp.py <A.exe> <B.exe> [--worlds 0,1,..7] [--shapes view,wide,..] [--scale 4] [--jobs 4]
-                                      [--quick] [--adjust]
+                                      [--quick] [--adjust] [--maps]
 
 The pictures are the ones that go to the screen (CT_UPSHOTS: each one's size and hash), at --scale times. Every world is
 loaded by the cartridge's own loader (build/ct.exe --owforce, on saves/ow_w0.state) and entered from that memory (WALK) with the lead by a corner of the map and every block passable, and the lead walks over its four edges and
@@ -23,6 +23,7 @@ VRAM and the streamed maps): a change to the drawing alone leaves each byte as i
 --adjust turns the scene adjustments on (scene_adjustments=1: past the edge of 1999 A.D.'s patch, world 7, another era's map
 stands). A has to draw something else without them, or the case is not there and the run is bad.
 
+    world-image: world <n>: map <sum>, its blocks <sum>, the whole memory <sum> (--maps: these alone)
     world-image: world <n> <shape>: <p> pictures, <d> differ (<e> edges crossed); <f> frames' memory, <m> differ
     world-image: <p> pictures, <d> differ, <k> on one side only; <r> runs, <b> bad
     world-image: WRAM: <f> frames, <m> differ, <n> bytes; VRAM and the streamed maps: <v> frames differ
@@ -154,6 +155,7 @@ def main():
     ap.add_argument('--scale', type=int, default=4)
     ap.add_argument('--jobs', type=int, default=4)
     ap.add_argument('--adjust', action='store_true', help='with the scene adjustments on')
+    ap.add_argument('--maps', action='store_true', help="only the sums of the worlds' maps (with --worlds 0,1,..7)")
     ap.add_argument('--quick', action='store_true', help='the frame itself and one moment between')
     o = ap.parse_args()
     exes = [os.path.abspath(o.a), os.path.abspath(o.b)]
@@ -174,11 +176,16 @@ def main():
         maps = {}                                          # (the seeds first: the runs share them)
         for w in worlds:
             if w != 'wave':
-                maps.setdefault(zlib.crc32(open(seed(int(w), tmp), 'rb').read()[-0x20000:][0x3000:0x7200]), []).append(w)
+                d = open(seed(int(w), tmp), 'rb').read()[-0x20000:]
+                maps.setdefault(zlib.crc32(d[0x4000:0x7000]), []).append(w)
+                print('world-image: world %s: map %08X, its blocks %08X, the whole memory %08X (one state, for both builds)'
+                      % (w, zlib.crc32(d[0x4000:0x7000]), zlib.crc32(d[0x3000:0x4000]), zlib.crc32(d)), flush=True)
         for same in maps.values():
             if len(same) > 1:
                 bad += 1
                 print('world-image: BAD, worlds %s have one and the same map' % ', '.join(same))
+        if o.maps:
+            sys.exit(1 if bad else 0)
         jobs = {(w, s, m, k): pool.submit(one, exes[k], 'AB'[k], w if w == 'wave' else int(w), s, m, o.scale, tmp, None, int(o.adjust))
                 for w in worlds for s in shapes for m in moments for k in (0, 1)}
         plain = {(w, s): pool.submit(one, exes[0], 'plain', w if w == 'wave' else int(w), s, None, o.scale, tmp)
