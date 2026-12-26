@@ -55706,7 +55706,6 @@
         }
       ]
     },
-
     {
       "name": "frames-between-only-what-moves-is-the-whole-redraw",
       "argv": [
@@ -56029,12 +56028,12 @@
       ],
       "timeout_s": 300,
       "note_pass": "Crono's jump over the Epoch (the attract's loc 01C): the frames between rebuild every moved frame exactly -- what he uncovers is the Epoch, not the sky",
-      "notes": "2026-10-10 (the user's F5 ct_debug_027, 'check it, with interpolation on'). The frames between reprojected the flattened frame, so a sprite moving off another uncovered the map canvas: the Epoch's neck under Crono showed sky mid-jump (it read as Crono being see-through). The field's compositor now keeps every pixel each sprite put down (CtMotFrame.spx, plot()), the covered ones included, and CtMotRaster splats them with the same pairwise depth; an occluder's stencil pixels are the occluder's, so they keep covering. Before: ~90 px/frame left of ~490; now 0. || MOVED 2026-10-22 TO A RECIPE TWIN (saves/epoch_jump_01c.state = the port's own F5 snapshot made by tools/fixtures/rest.json, kind ctfs: the attract demo's loc 01C from the rule's cartridge at its f2999 (tools/recipes/fxr_attract_01c.json), run 44 frames by Belthasar and saved -- Crono at (0A33,0616) mid-jump onto the Epoch, the capture's position (the cartridge's f3042); the owner's ct_debug_027 snapshot is retired): the pinned line unchanged. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (motion.c CtMotRaster, the second (spx) pass; field.c motCheck prints the totals).",
+      "notes": "2026-10-10 (the user's F5 ct_debug_027, 'check it, with interpolation on'). The frames between reprojected the flattened frame, so a sprite moving off another uncovered the map canvas: the Epoch's neck under Crono showed sky mid-jump (it read as Crono being see-through). The field's compositor now keeps every pixel each sprite put down (CtMotFrame.spx, plot()), the covered ones included, and CtMotRaster splats them with the same pairwise depth; an occluder's stencil pixels are the occluder's, so they keep covering. Before: ~90 px/frame left of ~490; now 0. || MOVED 2026-10-22 TO A RECIPE TWIN (saves/epoch_jump_01c.state = the port's own F5 snapshot made by tools/fixtures/rest.json, kind ctfs: the attract demo's loc 01C from the rule's cartridge at its f2999 (tools/recipes/fxr_attract_01c.json), run 44 frames by Belthasar and saved -- Crono at (0A33,0616) mid-jump onto the Epoch, the capture's position (the cartridge's f3042); the owner's ct_debug_027 snapshot is retired): the pinned line unchanged. ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (motion.c CtMotRaster, the second (spx) pass; field.c motCheck prints the totals). ==== MUTATION [0] RE-TARGETED 2026-12-26 (tools/mutation_retarget.py): its find was gone after a refactor; the same edit on the code that replaced it.",
       "mutations": [
         {
           "file": "src/motion.c",
-          "find": "  for (int n = 0; n < cur->nspx; n++) {\n    if (cur->spx[n].hole) continue;                // (an occluder's hole: its own pixel, already in place)",
-          "replace": "  for (int n = 0; n < 0 /* MUT: the covered sprite pixels never splatted */; n++) {\n    if (cur->spx[n].hole) continue;                // (an occluder's hole: its own pixel, already in place)",
+          "find": "  for (int n = 0; n < cur->nspx; n++) {\n    if (cur->spx[n].hole && !knots) continue;      // (an occluder's hole: its own pixel, already in place)",
+          "replace": "  for (int n = 0; n < 0 /* MUT: the covered sprite pixels never splatted */; n++) {\n    if (cur->spx[n].hole && !knots) continue;      // (an occluder's hole: its own pixel, already in place)",
           "why": "The reprojection splats every pixel each sprite put down (CtMotFrame.spx, covered ones included) at its sprite's shift, so where Crono moves off the Epoch the Epoch is there. Without that pass the uncovered pixels fall to the map canvas (the sky) -- the note's ~90 px/frame before the fix -- and `reprojected 0/frame` changes."
         }
       ]
