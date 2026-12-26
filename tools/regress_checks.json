@@ -79038,7 +79038,7 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "memset(h->mem + 0x1D2E, 0, 0xD2);",
+          "find": "memset(h->mem + BR_FOOT_Y + 11, 0, MR_FIELD_WINDOW_PAGE + 0x100 - (BR_FOOT_Y + 11));",
           "replace": "/* MUT */",
           "why": "the page's tail left alive keeps $1DF9 = 1 under the fight: the snow comes back a frame out of phase, ~20,000 px a picture"
         }

@@ -3864,7 +3864,9 @@ static void battleBootPalettes(CtBattleHost* h) {
   // wave's switches $1DF9 / $1DFD with it, so the exit's tail builds the field's tables with one scroll a layer; C0/0914's MVN
   // brings the page back at the return. Three stretches, not one: the port has seated the combatants' feet ($1D0C-$1D16,
   // $1D23-$1D2D) already, at the entry. battle_boot.md, "The field's page under the fight".
-  memset(h->mem + 0x1D00, 0, 0x0C); memset(h->mem + 0x1D17, 0, 0x0C); memset(h->mem + 0x1D2E, 0, 0xD2);
+  memset(h->mem + MR_FIELD_WINDOW_PAGE, 0, BR_FOOT_X - MR_FIELD_WINDOW_PAGE);
+  memset(h->mem + BR_FOOT_X + 11, 0, BR_FOOT_Y - (BR_FOOT_X + 11));
+  memset(h->mem + BR_FOOT_Y + 11, 0, MR_FIELD_WINDOW_PAGE + 0x100 - (BR_FOOT_Y + 11));
   { uint8_t* s = h->mem;
     if (gRom) {
       for (int k = 0; k < 8; k++) if ((long)(0x3F9C68 + k) < gRomLen) s[BR_CGRAM_BASE + 16 + k] = CtRomByte(gRom, 0x400000L, (long)(0x3F9C68 + k));
