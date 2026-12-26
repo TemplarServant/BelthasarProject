@@ -44,6 +44,9 @@ enum {
   SR_E5_WARP_X                = 0x0037,   // entry 5's warp pass: the room map's column, doubled (8.8), of the word being read (74B8-74BD)
   SR_E5_WARP_Y                = 0x0039,   // entry 5's warp pass: the room map's row (8.8) of the word being read (74AD-74B2); its high byte x 40 through $4202
   SR_E5_WARP_READY            = 0x003B,   // entry 5: non-zero once a warp pass has ended (74DA `INC $3B`): the vblank hook $783C sends WARP_MAP and clears it (783C, 7865)
+  SR_E3_BG3_HOFS              = 0x003D,   // entry 3: BG3's scroll H (word), + page B's r0 a frame (69F4-69FB); the hook $66DD sends it
+  SR_E3_BG2_VOFS_BELOW        = 0x003F,   // entry 3: BG2's scroll V from line 70 down (word), page B's r2 >> 2 (69FE-6A03): the HDMA table $687A points at it (`46 $350B / 01 $003F`)
+  SR_E3_COLUMN_OFFSETS        = 0x0043,   // [2 * column] entry 3: the water's offset-per-tile row (69D2, 69EA STA $0043,X): the hook $66DD sends it to VRAM $7000
   SR_E5_WINDOW1_DRAWN         = 0x003D,   // entry 5: window 1's radius as its table $7E:F000 was last drawn: page B's r6 (7325 `LDA $0B0C / CMP $3D`); the setup's 1 is the first `differs` (7141)
   SR_E5_WINDOW2_DRAWN         = 0x003F,   // entry 5: window 2's radius as its table $7E:F280 was last drawn: page B's r0 (733C `LDA $0B00 / CMP $3F`); 1 from the setup (7144)
   SR_E5_TILES_VRAM            = 0x0041,   // entry 5: the VRAM word address the record's new tiles go to, `$56,X` of the record whose frame changed (773C), FFFF none (7724): the vblank hook $7868 sends RECORD_TILES there
@@ -73,6 +76,7 @@ enum {
   SR_DMA_BBAD                 = 0x00F2,   // the VRAM DMA helpers' BBAD (18 / 19 = $2118 / $2119), with DMA_DMAP; a scratch everywhere else
   SR_DMA_SOURCE               = 0x00F4,   // the VRAM DMA helper $7E:38C3's source, a long pointer (+2 the bank); a scratch everywhere else
   SR_DMA_SIZE                 = 0x00F8,   // the VRAM DMA helper $7E:38C3's size (word); a scratch everywhere else
+  SR_STACK_SAVED              = 0x00FE,   // the stack pointer while the nibble unpacker $7E:350E reads its source by PLA (3516 `STX $00FE`, 3536 `LDX $00FE / TXS`)
   SR_MIRROR_ROW_START         = 0x0200,   // the mirrored row copy $7E:3ED3's start (word), an offset in the caller's data bank, $7F in both callers (the race's 3B84 `MVN $7F,$7F` leaves it so until 3C08 `PLB`, the ending's 87EC): 3EDB `ADC $0200` on the row's address, then 32 bytes read downwards from there
   SR_RACE_MIRROR_BLOCKS_LEFT  = 0x0202,   // the race's setup, an offset in bank $7F as MIRROR_ROW_START: the blocks of eight rows of packet 0C still to mirror (3BFA `LDA #0C / STA $0202`, 3C02 `DEC $0202 / BNE`)
   SR_PALFADE_SOURCE           = 0x0360,   // the palette fade $6439's goal colours (word address; 644F `LDX $60`, D = $0300)
@@ -105,6 +109,7 @@ enum {
   SR_E6_CIRCLE_RADIUS         = 0x0B38,   // entry 6: the window circle's next radius (word), 3 or 4 more than 0400 / page B's r0 (821B-8220), copied to page B's r6 by the task $7FC4
   SR_STAR_X                   = 0x0C00,   // [4 * star] the stars' X, a byte: an RNG draw at the setup (577A) and at a star's rebirth (57B3), moved a frame by page B's r1 (57C9)
   SR_SCALED_TILES             = 0x0C00,   // the scaled frame's tiles for the vblank's upload: C3/09E9's code at $7E:B574 reformats the scaler's rows into them (3CF5 `LDX #0C00`); the race's hook $5221 and the ending's $89C0 DMA from here; $0C00-$1DFF cleared by the race's setup (3C25)
+  SR_E4_TILE_LIST             = 0x0C00,   // entry 4's setup: packet $2D as it unpacks (53CF), then the $60 tile numbers $36AA copies there (540A), read by 54EA `LDX #0C00 / STX $2181`
   SR_E5_ROOM_MAP              = 0x0C00,   // entry 5: the setup's copy of the room's tilemap, $800 bytes from $7E:C800 (70A3-70AC): what the warp reads (74CA `LDA $0C00,X`)
   SR_E7_SPARKLES              = 0x0C00,   // [8 * sparkle] entry 7's twenty-four sparkles: +0 x, +1 y, +2 the frames before it shows, +3 its picture counting down from 0A, +4 the frames left of that picture, 04 each (65AE-65DB, 65E9-6617)
   SR_STAR_Y                   = 0x0C01,   // [4 * star] the stars' Y, a byte: as STAR_X (5780, 57B9), moved by page B's r2 (57D2)
@@ -188,7 +193,9 @@ enum {
   SR_OVL_TEXT_PEN_X_OPERAND   = 0x64D6,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand of 64D5 `LDA #imm / STA $15` in the text drawer $64CA, the pen's starting x and the x a new line returns to: a string's `00 x y` rewrites it (64E5), the credits' $9919 stores `$64` there
   SR_OVL_TEXT_PEN_Y_OPERAND   = 0x64DA,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand of 64D9 `LDA #imm / STA $17` in the text drawer $64CA, the pen's starting y: a string's `00 x y` rewrites it (64E5), the credits' $9919 stores `$65` there
   SR_OVL_TEXT_ATTR_OPERAND    = 0x6525,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand of 6524 `LDA #imm / STA $0703,Y` in the text drawer $64CA, a character's OAM attributes: 3E as shipped (entry 7), the ending's setup writes 3F (8552 `LDA #3F / STA $7E6525`)
+  SR_OVL_TEXT_WIDTHS          = 0x662F,   // [character] the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the text drawer $64CA's widths (6533 LDA $662F,X)
   SR_OVL_SPARKLE_SPRITE       = 0x6640,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 7's sparkle sprite record $6640 for C3/0DBC (6629), its first byte the frame: $65DF writes (0A - the record's count `$0003,X`) | 80 for each live sparkle (6617)
+  SR_OVL_TEXT_TILES           = 0x664F,   // [character] the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the text drawer $64CA's tiles (651E LDA $664F,X)
   SR_OVL_ENTRY3_FADE1_OPERAND = 0x6A5F,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand of 6A5E `LDA #01`, byte +3 of palette records 0 and 1 for the moon's first fade ($6A51); the attract's arm of the setup writes 06 (67C4)
   SR_OVL_ENTRY3_FADE2_OPERAND = 0x6A82,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand of 6A81 `LDA #04`, byte +3 of palette records 0 and 1 for the second fade ($6A74); the attract's arm writes 08
   SR_OVL_ENTRY3_FADE3_OPERAND = 0x6AAB,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand of 6AAA `LDA #03`, byte +3 of palette records 0 and 1 for the third fade ($6A97); the attract's arm writes 08 (67D2)
@@ -196,12 +203,14 @@ enum {
   SR_OVL_ENTRY5_TILE_MVN_BANK = 0x6EB4,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the source-bank operand of 6EB2's `MVN` in entry 5's tile copy $6EA8: the record's sheet bank E4:2002,X (6E5D)
   SR_OVL_E5_TILE_FLIP_BASE    = 0x6EBA,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 6EB9's `ADC #imm` in entry 5's mirrored tile copy: the same sheet
   SR_OVL_ENTRY5_TILE_PEA_BANK = 0x6EC3,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the low byte of 6EC2's `PEA` operand (then PLB) in entry 5's WMDATA tile copy $6EB6: the record's sheet bank E4:2002,X (6E5D)
+  SR_OVL_WARP_ROWS_OPERAND    = 0x7442,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the operand of 7441 `LDA #001B / STA $35`, the warp's rows: entry 3's setup writes 1C (67A4)
   SR_OVL_E5_SPRITE_WORD       = 0x7035,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 7034's `LDA #imm`: the first sprite's tile and attribute word, the record's `$58,X` (7788)
   SR_OVL_E5_WARP_ROW_DY       = 0x749E,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 749D's `ADC #imm`: ROW_DY
   SR_OVL_E5_WARP_ROW_DX2      = 0x74A7,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 74A6's `ADC #imm`: 2 x ROW_DX
   SR_OVL_E5_WARP_COL_DY       = 0x74B0,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 74AF's `ADC #imm`: COL_DY
   SR_OVL_E5_WARP_COL_DX2      = 0x74BB,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 74BA's `ADC #imm`: 2 x COL_DX
   SR_OVL_ENTRY5_FACING_TABLE  = 0x771D,   // [quadrant] the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 5's facing by quadrant, four bytes 03 01 02 00: $76A5 `$65,X` = $771D[((`$A9` + `$5B,X`) + 80) >> 8 & 3] & 3 (76C7-76D5)
+  SR_OVL_MAP_VRAM_OPERAND     = 0x7841,   // the C3 overlay's own word ($7E:3000.., decompressed from C3:1313): the operand of 7840 `LDX #6000 / STX $2116` in the hook $783C, where its $800 bytes go: entry 3's setup writes 0 (6795)
   SR_OVL_ENTRY6_COLDATA_HDMA  = 0x7BE2,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 6's COLDATA HDMA table (list entry `40 32 E2 7B 7E`, indirect), this byte the first entry's line count: task $7BF2 takes 2 off a frame down to 02 (7BFD)
   SR_OVL_ENTRY6_CGADSUB_HDMA_COUNT = 0x7C36,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 6's CGADSUB HDMA table $7C30 (`40 31 30 7C 7E`: 54 $7C3D / 53 $7C3D / n $7C3D / 01 $350B), its third entry's line count: hook $7F58 `$46` - A7
   SR_OVL_ENTRY6_BGMODE_HDMA_COUNT = 0x7C44,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): entry 6's BGMODE HDMA table $7C3E (`40 05 3E 7C 7E`: 54 $7C4B / 53 $7C4B / n $7C4B / 01 $7C47, mode 7 then mode 1), its third entry's line count: hook $7F58 `$46` - A7
@@ -232,6 +241,8 @@ enum {
   SR_OVL_LIST_A03D_CLIP_OP    = 0xA074,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the opcode at $A074 in the ending's list drawer $A03D, `BCS` (B0) after A071 `CMP #00E0`: a sprite at y >= E0 goes back to A04E with A still 16-bit (the `SEP #20` at A076 skipped); the port follows that arm only while the byte is B0
   SR_OVL_LIST_A03D_UNREACHED  = 0xA090,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the two bytes after A08E `BRA $A04E` in the list drawer $A03D, which no path reaches: $9BF9 writes `C9 E0` there while it draws the stars and `A9 E0` after
   SR_OVL_ENTRY10_ANIM_TILE    = 0xA0F6,   // the C3 overlay's own byte ($7E:3000.., decompressed from C3:1313): the tile of the 24th sprite in entry 10's list $A099 (four bytes a sprite), E0, E4 or E8, the next every fourth frame (9CC6); the 25th's, + 4 on, is two more (9CCC)
+  SR_E7_PALETTE_1             = 0xB574,   // entry 7: packet $57, colours the palette fade $6439 takes a part of (62AD; 6403 `LDA #B5B4`, its +$40)
+  SR_E7_PALETTE_2             = 0xB774,   // entry 7: packet $5A, the other set (62B9; 63FE `LDA #B7B4`)
   SR_RACE_START_LINE_KEPT     = 0xC995,   // the road map's column under the start line, 20 bytes read back from VRAM $0B00 (every 128th word) by the setup (3D2E); the hook $464D puts them back once the line is gone
   SR_END_PALETTES             = 0xC995,   // the ending: three palettes of 100 bytes the setup unpacks (8666), what the scripts' calls $98F6 / $98FB / $9900 fade the live one to and $9702 copies at once
   SR_E6_COLDATA_UP            = 0xE000,   // [line] entry 6: 20 COLDATA values rising from E0 to FF, built by the setup (7AB6), for the HDMA tables $7BD5 and $7BE2

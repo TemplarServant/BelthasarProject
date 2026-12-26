@@ -7,6 +7,7 @@
 #include "wipe.h"
 #include "romview.h"
 #include "world_ram.h"
+#include "ct_owobj.h"
 #include "field_vm.h"
 #include "field_ram.h"
 #include <stdio.h>
@@ -30,8 +31,8 @@ static void wr(const WipeBus* b, uint32_t a, uint8_t v) {
   if (k == 0x7E || k == 0x7F) b->w[((uint32_t)(k - 0x7E) << 16) | o] = v;
   else if (!(k & 0x40) && o < 0x2000) b->w[o] = v;
 }
-#define DP(o) w[0x0300 + (o)]
-static uint16_t dpW(const uint8_t* w, unsigned o) { return (uint16_t)(w[0x0300 + o] | (w[0x0301 + o] << 8)); }
+#define DP(o) w[FV_C3_DIRECT_PAGE + (o)]
+static uint16_t dpW(const uint8_t* w, unsigned o) { return (uint16_t)(w[FV_C3_DIRECT_PAGE + o] | (w[FV_C3_DIRECT_PAGE + 1 + o] << 8)); }
 
 // 65816 binary-mode ADC / SBC on 8 bits (the callers run with D clear; C3/01E4's PHP / REP keep the caller's D flag).
 static uint8_t adc8(uint8_t a, uint8_t m, int* c) { unsigned s = (unsigned)a + m + (unsigned)*c; *c = s > 0xFF; return (uint8_t)s; }
@@ -46,21 +47,21 @@ static uint8_t seed(const WipeBus* b, uint8_t a, int c, uint16_t x, uint8_t db) 
   uint32_t D = (uint32_t)db << 16;
   if (seedTraceOn() && !g_quiet)
     fprintf(stderr, "seedtrace call A=%02X X=%04X C=%d B=%02X $0386=%02X $0351=%02X $0008=%02X $00F0=%02X $00F2=%02X $00F4=%02X\n",
-            a, x, c, db, rd(b, D | 0x0386), b->w[FV_WIPE_STEP], rd(b, D | 0x0008), rd(b, D | 0x00F0), rd(b, D | 0x00F2), rd(b, D | 0x00F4));
+            a, x, c, db, rd(b, D | FR_C3_SEED), b->w[FV_WIPE_STEP], rd(b, D | 0x0008), rd(b, D | 0x00F0), rd(b, D | 0x00F2), rd(b, D | 0x00F4));
   int nc = a >> 7; a = (uint8_t)((a << 1) | c); c = nc;                 // ROL A
-  a = adc8(a, rd(b, D | 0x0386), &c); wr(b, D | 0x0386, a);             // ADC $0386 / STA $0386
+  a = adc8(a, rd(b, D | FR_C3_SEED), &c); wr(b, D | FR_C3_SEED, a);     // ADC $0386 / STA $0386
   a = (uint8_t)x;                                                      // TXA (M = 8: X's low byte)
-  a = adc8(a, rd(b, D | 0x0386), &c);                                  // ADC $0386
+  a = adc8(a, rd(b, D | FR_C3_SEED), &c);                              // ADC $0386
   a = adc8(a, rd(b, D | 0x0008), &c);                                  // ADC $0008
   c = a >= 0x21;                                                       // CMP $2137: the open bus, the operand's $21
   a = adc8(a, b->w[FV_WIPE_STEP], &c);                                       // ADC $213C: the virtual beam, $0351
   a = sbc8(a, 0x00, &c);                                               // SBC $213D: the virtual beam, 00
-  a = adc8(a, rd(b, D | 0x0386), &c);                                  // ADC $0386
+  a = adc8(a, rd(b, D | FR_C3_SEED), &c);                              // ADC $0386
   a = adc8(a, rd(b, D | 0x00F0), &c);                                  // ADC $00F0
   a ^= rd(b, D | 0x00F2);                                              // EOR $00F2
   a = adc8(a, rd(b, D | 0x00F4), &c);                                  // ADC $00F4
   a = sbc8(a, 0x00, &c);                                               // SBC $213D: 00
-  wr(b, D | 0x0386, a);                                                // STA $0386
+  wr(b, D | FR_C3_SEED, a);                                            // STA $0386
   return a;
 }
 
@@ -139,17 +140,17 @@ int CtOwWindowObject(const uint8_t* rom, long romLen, uint8_t* w, uint32_t targe
   if (target == 0xC6E241) {                                            // M = 8, X = 16, D = 0, DB = 0
     w[WR_HDMA_TABLE2] = 0xF0; w[WR_HDMA_TABLE2 + 3] = 0xF0; w[WR_HDMA_TABLE2 + 6] = 0x00;              // LDA #F0 / STA x2 / TDC / STA $7E8A48
     w[WR_HDMAEN_SHADOW] |= 0x04;                                                 // LDA #04 / TSB $4A
-    x = (uint16_t)(w[0x004E] | (w[0x004F] << 8));                      // LDX $4E
-    w[FV_WIPE_MODE] = rd(&b, (uint16_t)(0x0022 + x));                        // LDA $0022,X / STA $0350
+    x = (uint16_t)(w[WR_CURRENT_OBJECT] | (w[WR_CURRENT_OBJECT + 1] << 8));   // LDX $4E
+    w[FV_WIPE_MODE] = rd(&b, (uint16_t)(OWOBJ_WIPE_MODE + x));               // LDA $0022,X / STA $0350
     w[FV_WIPE_STEP] = 0x00;                                                  // STZ $0351
-    w[FV_WIPE_TABLE_PTR] = rd(&b, (uint16_t)(0x0024 + x));                        // LDY $0024,X / STY $0352
-    w[FV_WIPE_TABLE_PTR + 1] = rd(&b, (uint16_t)(0x0025 + x));
+    w[FV_WIPE_TABLE_PTR] = rd(&b, (uint16_t)(OWOBJ_WIPE_TABLE + x));              // LDY $0024,X / STY $0352
+    w[FV_WIPE_TABLE_PTR + 1] = rd(&b, (uint16_t)(OWOBJ_WIPE_TABLE + 1 + x));
     w[FV_WIPE_TABLE_PTR + 2] = 0x7E;                                                  // LDA #7E / STA $0354
   }
   int r = CtWipeRoutine(rom, romLen, w, x, 0x00);                      // E27E JSL C3/000E
   if (r) return r;
-  x = (uint16_t)(w[0x004E] | (w[0x004F] << 8));                        // E282 LDX $4E
-  uint16_t t = (uint16_t)(rd(&b, (uint16_t)(0x0024 + x)) | (rd(&b, (uint16_t)(0x0025 + x)) << 8));   // LDA $0024,X
+  x = (uint16_t)(w[WR_CURRENT_OBJECT] | (w[WR_CURRENT_OBJECT + 1] << 8));   // E282 LDX $4E
+  uint16_t t = (uint16_t)(rd(&b, (uint16_t)(OWOBJ_WIPE_TABLE + x)) | (rd(&b, (uint16_t)(OWOBJ_WIPE_TABLE + 1 + x)) << 8));   // LDA $0024,X
   if (!(w[FV_WIPE_STEP] & 1)) t = (uint16_t)(t + 0x00E0);                    // LDA $0351 / LSR / BCC -> ADC #00E0
   w[WR_HDMA_TABLE2_PTRS] = (uint8_t)t; w[WR_HDMA_TABLE2_PTRS + 1] = (uint8_t)(t >> 8);               // STA $7E8A25
   t = (uint16_t)(t + 0x0070);                                          // CLC / ADC #0070
