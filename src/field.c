@@ -478,6 +478,24 @@ static const char* hostNoticeText(void) {
   if (now - g_noticeFrom > 10000.0) g_notice[0] = 0;
   return g_notice;
 }
+// The Steam margins are asked for and their file is there, but not one this version reads: without a word the sides just
+// stay as they are without them. Said once a run, and never over another notice (the save's).
+static void hostMarginsNotice(void) {
+  static int said;
+  const CtSettings* s = CtSettingsGet();
+  if (said || !g_hostInteractive || g_notice[0] || !s->wideSteamMargins || s->widescreen == CT_WIDE_OFF) return;
+  said = 1;
+  const char* why = CtWideExtProblem();
+  if (!why) return;
+  char t[sizeof g_notice];
+#ifdef __ANDROID__
+  snprintf(t, sizeof t, "The Steam margins are off: ct_wide.dat %s.\nMake it again on the computer with this version. To put it on this device,\npress and hold the app's icon and choose \"Choose files\".", why);
+#else
+  snprintf(t, sizeof t, "The Steam margins are off: ct_wide.dat %s.\nWith Steam's copy installed, delete ct_assets.dat and start Belthasar:\nit makes both files again from your ROM.", why);
+#endif
+  printf("steam margins: ct_wide.dat %s\n", why);
+  hostNotice(t);
+}
 static void hostDrawPicture(CtPresenter* pr) {
   if (g_hostInteractive) { SDL_Rect d; hostDstRect(pr, &d); CtPresentDraw(pr, &d, CtSettingsGet()->linearFilter);
     CtTouchDraw td; const int pad = g_touchOn && !g_hostInOptions;
@@ -1110,7 +1128,7 @@ static void motCheck(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_
           static uint8_t ownRgb[FIELD_WMAX * CAMH * 3];
           for (int i = 0; i < w * CAMH; i++) { int o = cur->own[i];
             ownRgb[i * 3] = (uint8_t)(o == CT_MOT_FIXED ? 255 : (o & CT_MOT_FRONT) ? 255 : 0);
-            ownRgb[i * 3 + 1] = (uint8_t)(o == CT_MOT_BG1 ? 90 : o == CT_MOT_BG2 ? 150 : o == CT_MOT_BG3 ? 220 : (o == CT_MOT_BG1F || o == CT_MOT_BG2F) ? 255 : 0);
+            ownRgb[i * 3 + 1] = (uint8_t)(o == CT_MOT_BG1 ? 90 : o == CT_MOT_BG2 ? 150 : o == CT_MOT_BG3 ? 220 : (o == CT_MOT_BG1F || o == CT_MOT_BG2F || o == CT_MOT_BG3F || o == CT_MOT_BG3T) ? 255 : 0);
             ownRgb[i * 3 + 2] = (uint8_t)((o & 0x7F) >= CT_MOT_SPR ? 80 + (o & 0x7F) * 8 : (o == CT_MOT_CAPB || o == CT_MOT_CAPF) ? 255 : 0); }
           for (int k = 0; k < 4; k++) { char path[64]; snprintf(path, sizeof path, "build/_mot_%s.ppm", nm[k]);
             FILE* pf = fopen(path, "wb"); if (!pf) continue;
@@ -1131,6 +1149,43 @@ static void motCheck(const CtMotFrame* cur, const CtMotFrame* prev, const uint8_
     }
   }
   memcpy(g_motPrevFb, fb, (size_t)w * CAMH * 3); g_motPrevOk = 1; g_motPrevW = w;
+}
+// CT_MOTSTILL=1 (probe): each frame redrawn from its own owners with nothing moved must be the frame itself -- a sprite put
+// back over what covers it, or the reverse, shows here. Printed: the frames and pixels that differ, and of the sprites'
+// covered pixels how many lie under BG3's front levels. And of the pixels a sprite is seen through (mixed under the map's own,
+// OBJ on both screens), how many are at a level that would hide it as it moves: none.
+static struct { long frames, off, px, whole, under[2], sprites, veil[2]; int first; } g_motStill;
+static void motStillReport(void) {
+  printf("motstill: %ld frames, %ld differ (first %d), %ld pixels (%ld by the whole loop); sprite pixels %ld, under BG3's front %ld, under BG3 over all %ld\n",
+         g_motStill.frames, g_motStill.off, g_motStill.first, g_motStill.px, g_motStill.whole, g_motStill.sprites, g_motStill.under[0], g_motStill.under[1]);
+  printf("motstill: %ld of %ld pixels a sprite is seen through would hide it\n", g_motStill.veil[0], g_motStill.veil[1]);
+}
+static void motStillCheck(const CtMotFrame* cur, const uint8_t* fb, int w, int frameNo) {
+  static int on = -1;
+  if (on < 0 && (on = getenv("CT_MOTSTILL") != NULL) != 0) { g_motStill.first = -1; atexit(motStillReport); }
+  if (!on || !cur->valid || cur->w != w) return;
+  static uint8_t out[FIELD_WMAX * CAMH * 3];
+  long off[2] = { 0, 0 };
+  for (int e = 0; e < 2; e++) {
+    g_ctMotNoFrac = 1; g_ctMotAll = e + 1; CtMotRaster(cur, cur, fb, w, 0, 1, out); g_ctMotNoFrac = g_ctMotAll = 0;
+    for (size_t i = 0; i < (size_t)w * CAMH; i++) off[e] += memcmp(out + i * 3, fb + i * 3, 3) != 0;
+  }
+  if (g_objSubBoth && cur->scene < 0x10000)      // (a room: neither the overworld nor a fight leaves the field's levels)
+    for (size_t i = 0; i < (size_t)w * CAMH; i++) {
+      if (!g_objSubMask[i] || g_objSubTop[i] > 2 || cur->own[i] == CT_MOT_FIXED || (cur->own[i] & 0x7F) >= CT_MOT_SPR) continue;
+      const int o = cur->own[i];
+      g_motStill.veil[1]++; g_motStill.veil[0] += o == CT_MOT_BG1F || o == CT_MOT_BG2F || o == CT_MOT_BG3F || o == CT_MOT_BG3T;
+    }
+  g_motStill.frames++; g_motStill.px += off[0]; g_motStill.whole += off[1]; g_motStill.sprites += cur->nspx;
+  static int said = -1;
+  if (off[0] || off[1]) {
+    if (!g_motStill.off++) g_motStill.first = frameNo;
+    if (said != cur->scene) printf("motstill: f%d scene %X differs, %ld pixels\n", frameNo, said = cur->scene, off[0]);
+  }
+  for (int n = 0; n < cur->nspx; n++) {
+    const int o = cur->own[(size_t)cur->spx[n].y * w + cur->spx[n].x];
+    if (o == CT_MOT_BG3F) g_motStill.under[0]++; else if (o == CT_MOT_BG3T) g_motStill.under[1]++;
+  }
 }
 // Present this frame's picture (`w` wide: 256, or the widescreen field's), `motion` = its owners were recorded.
 static const uint8_t* g_lastShown; static int g_lastShownW = CAMW;   // the frame last presented (the probe redraws it)
@@ -1351,6 +1406,7 @@ void hostPresentMot(CtPresenter* pr, const uint8_t* fb, int w, int motion) {
       if (ncFrames % 500 == 0) printf("nativecheck: %ld frames, %ld differ, %ld px\n", ncFrames, ncBad, ncPx);
     }
     if (ncOn) g_ctMotNoFrac = 0; }
+  motStillCheck(cur, fb, w, frameNo);
   motCheck(cur, &g_motBuf[g_motIdx ^ 1], fb, w, frameNo++);
   { CtHdFrame* hd = CtHdGet(); cur->hd = hd && hd->on && !hd->ref && cur->valid ? hd : NULL; if (hd) hd->on = 0; }
   int interp = hostInterp(pr), presents = 0;
@@ -1608,6 +1664,16 @@ static int pkAt = -1;
 int arenaApartOk = 0;
 uint8_t fillArena[CAMH];                    // (...and the lines a lowered box of the fight's leaves: the arena's)
 static uint8_t colObjPal[FIELD_WMAX * CAMH];
+// Whose level a front pixel of the map stands at between two frames (motion.h). A sprite seen through it, mixed in as its
+// sub pixel (g_objSub*, above), must stay in sight as it moves: the plain owner, behind every sprite. `bg3`: BG3's
+// priority 1, over every sprite where nothing is mixed, and at the foreground's level where the sub screen's own
+// foreground hides the sprite from the mix.
+static int fieldFrontOwner(const CtFrameMap* map, size_t bo, size_t i, int bg3) {
+  const int cov = map->motCov ? map->motCov[bo] : 1, math = g_objSubOn && g_objSubMask[i];
+  if (!bg3) return CtMotMapOwner(cov, !(math && g_objSubBoth && g_objSubTop[i] <= 2));
+  if (!math) return CT_MOT_BG3T;
+  return CtMotMapOwner(4, g_objSubBoth ? g_objSubTop[i] == 3 : map->fgPrio && map->fgPrio[bo]);
+}
 // What the PPU draws over the sprites, and the colour window's math, on fm->fb. `cover` (NULL: not kept) takes
 // what lies over a sprite there (hdraster.h).
 static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cover) {
@@ -1629,7 +1695,7 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
           if (cover) cover[(size_t)y * g_fw + x] = CT_HDC_FG;
           uint8_t* d = fm->fb + ((size_t)y * g_fw + x) * 3;
           if (fm->showPrio) { d[0] = 255; d[1] = 0; d[2] = 0; } else memcpy(d, part ? wp.rgb : map->rgb + bo * 3, 3);
-          fm->mot->own[(size_t)y * g_fw + x] = (uint8_t)CtMotMapOwner(map->motCov ? map->motCov[bo] : 1, 1);   // the map's foreground
+          fm->mot->own[(size_t)y * g_fw + x] = (uint8_t)fieldFrontOwner(map, bo, (size_t)y * g_fw + x, 0);   // the map's foreground
           if (fieldColPassOn(&g_frameWin)) colObjPal[(size_t)y * g_fw + x] = 0xFF;   // a BG pixel again (the colour math)
         }
     // BG3's priority-1 pixels are above EVERY sprite: the field's BGMODE is 09 on every frame (the NMI's C0/EA7D `LDA #09
@@ -1646,7 +1712,7 @@ static void fieldOverSprites(FieldMain* fm, const CtFrameMap* map, uint8_t* cove
             if (g_objSubOn && g_objSubDone[i]) continue;
             if (cover) cover[i] = (uint8_t)(CT_HDC_BG3 | (cover[i] ? CT_HDC_FG_UNDER : 0));
             memcpy(fm->fb + i * 3, map->rgb + bo * 3, 3);
-            fm->mot->own[i] = (uint8_t)CtMotMapOwner(map->motCov ? map->motCov[bo] : 1, 1);   // the map's foreground
+            fm->mot->own[i] = (uint8_t)fieldFrontOwner(map, bo, i, 1);   // the map's foreground
             if (fieldColPassOn(&g_frameWin)) colObjPal[i] = 0xFF;
           }
     }
@@ -2020,6 +2086,7 @@ int main(int argc, char** argv) {
     g_touchOn = g_hostInteractive && CtTouchPadEnabled(g_padUsed);
     CtTouchPadNewFrame(); CtTouchPadTest(fm->frameNo);
     if (fm->frameNo == 0 && getenv("CT_NOTICE")) hostNotice(getenv("CT_NOTICE"));   // (harness: a notice of its own)
+    hostMarginsNotice();
     fieldPollEvents(fm);   // the window's events (moved out of main() unchanged, D8)
     hostCursorUpdate(fm->pr);
     // The stick has no button event that says the controller is in use: a push of it does.

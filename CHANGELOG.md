@@ -13,7 +13,6 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Battle
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
-- After a fight in Death Peak's blizzard, the snow goes on falling where the cartridge has it.
 - With *Fill the bottom lines* on (a mod) and the fight's windows at the top, a technique's circle, wave and colours go on to
   the bottom of the screen: under Fire Whirl's red disc a column stood there, and other techniques' rings ended the same way.
   With *The display's* taller picture the circle closes below the screen too.
@@ -27,19 +26,44 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - In the last fight with Lavos, pieces of a figure no longer flash about the screen when its helpers come back.
 - Everyone vanishes for the instant the cartridge hides them in the white flash of Queen Zeal's strongest attack: they stayed on
   the screen.
+- After a fight in Death Peak's blizzard, the snow goes on falling where the cartridge has it.
+
+### Sound
+- With *Instant music loading* on (*Ignore the SNES's limits* turns it on too), the music no longer skips 0.2 seconds when a fight
+  that keeps the song begins or ends, as in the opening demo.
+- With it on, the map's music no longer stops with a click when a fight's music takes its place: it dies away under it.
+
+### Video options
+- Frames between (60+ fps): a figure behind something in the foreground stays behind it. The Chancellor was drawn over his table
+  whenever anyone in the room moved, and the bats before Magus's Lair over the dead trees.
+- Frames between: at the End of Time, the edge of a moving figure is no longer cut where it is seen through the light.
+- With "Steam margins" on and a `ct_wide.dat` from another version, the game says so over the picture, and how to make it again.
+  Before, the margins were missing and nothing said why.
+
+### Android
 - Closing the app from the recent apps and opening it again no longer crashes. It crashed on the first try and worked on the
   second.
 - Changing the phone's font size or display size with the game open no longer closes the game.
+- Press and hold the app's icon to open the screen that chooses the files again, to change the data, the Steam margins or the save
+  (Android 7.1 or later). If the game is open, it asks before closing it.
+
+## [0.39.1-preview] - 2026-12-26
+
 **This version changes only the Android app.** On Windows and Linux the game is 0.39.0's: if you already play that one there,
 there is nothing to gain by updating.
+
 **On Android, if 0.39.0 stopped you after updating from 0.38.0 or earlier: install this one over it. Do not uninstall the
 app or clear its storage: that erases your save.**
+
+### Android
 - After an update that changes the game's data, the screen that chooses the files opens again and says why the old data no longer
   serves. In 0.39.0 it refused the old data on every start and did not open, so the game could not start; the only way back was
   clearing the app's storage, which erases the save. Your save stays as it is.
 - The data has to be made again on a computer: use this version's Windows or Linux package, or take the `ct_assets.dat` that
   0.39.0 made. Copy it to the phone and choose it in the app.
 - The app takes the `ct_wide.dat` (the Steam margins) that the setup makes today. Since 0.36.0 it refused it.
+
+### Known, to be fixed in the next version
 - With "Fill the bottom lines" on (a mod), a technique's circle can still end as a column when the fight's windows are at the
   top of the screen (Fire Whirl). Put the windows at the bottom, or turn that option off.
 - With the frames between on (a mod), a character standing behind a table can be drawn in front of it, in the frames between.
@@ -48,12 +72,11 @@ app or clear its storage: that erases your save.**
   room.
 - On Android, if you swipe the app away from the recent apps and open it again at once, it can close by itself. Open it once
   more and it starts. Going to the home screen and back is fine.
+
+### Coming from 0.38.0 or earlier
 The game's data changes. On Windows and Linux the setup screen opens by itself the first time, says why, and asks for your ROM
 file. On Android the screen that chooses the files opens and asks for the new `ct_assets.dat`. Your saves are not touched.
 Coming from 0.39.0, nothing is asked.
-  Aura Whirl) when the windows are at the bottom of the screen: its last line was repeated, and a circle ended as a column.
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.1-preview...HEAD
-[0.39.1-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.0-preview...v0.39.1-preview
 
 ## [0.39.0-preview] - 2026-12-25
 
@@ -143,7 +166,7 @@ Ruins or the Black Omen's elevator, or whose gold the Blackbird took, stays as i
   `--art-export-map` does.
 - Fights on the wide screen: with an art pack, a frame of magic costs less than half to draw, for the same picture.
 - "Fill the bottom lines": in a fight, a technique's circle, wave or rainbow goes on down to the window (Fire Whirl, Water,
-  Aura Whirl): its last line was repeated, and a circle ended as a column.
+  Aura Whirl) when the windows are at the bottom of the screen: its last line was repeated, and a circle ended as a column.
 - The frames between, in a fight: a frame with something moving costs half the time to draw, for the same picture. On a fast
   screen the frame rate fell on a critical hit.
 - New: *No sprite limits*. Every figure is drawn whole; the SNES drops pieces of a big enemy or of an effect when a line of the
@@ -718,7 +741,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.1-preview...HEAD
+[0.39.1-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.0-preview...v0.39.1-preview
 [0.39.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.38.0-preview...v0.39.0-preview
 [0.38.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.37.0-preview...v0.38.0-preview
 [0.37.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.36.0-preview...v0.37.0-preview

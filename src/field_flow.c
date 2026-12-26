@@ -900,15 +900,16 @@ void fieldFadeFrame(FieldMain* fm) {
             // ...and the camera of the same instant (saves/field_re/start_scene.state f0: $20 = 0178, $26 = 014B, $E3 = 2F, $E7 = 29).
             // From here the pan is the cutscene's own object scripts -- C2/066C / C2/0568 scroll $20/$26 and keep
             // the cells $E3/$E7 (see the ngIntro frame below) -- so the cells must be the camera's, as the ROM's are.
-            fm->wd.cam.bg1h = fm->wd.cam.bg2h = NG_PAN_START_X; fm->wd.cam.bg1v = fm->wd.cam.bg2v = NG_PAN_START_Y;
-            fm->wd.cam.pendDx = fm->wd.cam.pendDy = 0;
-            CtWorldTilemapBuild(&fm->wd.stm, fm->wd.wram, &fm->wd.cam);
-          }
-          // The cells follow the camera the entry placed (the bootstrap path: the op's tile, CtWorldEnter); left at the
-          // loader's zero-fill, the first frame read them as a script's move to tile (0,0).
-          for (int b = 0; b < 2; b++) {
-            fm->wd.wram[0xE3 + b * 2] = (uint8_t)fm->wd.stm.e3[b]; fm->wd.wram[0xE4 + b * 2] = (uint8_t)(fm->wd.stm.e3[b] >> 8);
-            fm->wd.wram[0xE7 + b * 2] = (uint8_t)fm->wd.stm.e7[b]; fm->wd.wram[0xE8 + b * 2] = (uint8_t)(fm->wd.stm.e7[b] >> 8);
+            uint8_t* pr = fm->wd.wram;
+            for (int b = 0; b < 4; b += 2) {             // (the bootstrap path's cells are worldEnterAt's)
+              pr[WR_VIEW_COL + b] = (uint8_t)(NG_PAN_START_X >> 3); pr[WR_VIEW_COL + 1 + b] = (uint8_t)(NG_PAN_START_X >> 11);
+              pr[WR_VIEW_ROW + b] = (uint8_t)(NG_PAN_START_Y >> 3); pr[WR_VIEW_ROW + 1 + b] = (uint8_t)(NG_PAN_START_Y >> 11);
+            }
+            CtWorldTilemapBuild(&fm->wd.stm, pr);
+            for (int b = 0; b < 4; b += 2) {             // (the pan starts between two cells)
+              pr[WR_BG1HOFS_SHADOW + b] = (uint8_t)NG_PAN_START_X; pr[WR_BG1HOFS_SHADOW + 1 + b] = (uint8_t)(NG_PAN_START_X >> 8);
+              pr[WR_BG1VOFS_SHADOW + b] = (uint8_t)NG_PAN_START_Y; pr[WR_BG1VOFS_SHADOW + 1 + b] = (uint8_t)(NG_PAN_START_Y >> 8);
+            }
           }
         }
         // interactive) object seed for the intro cutscene's flock+fair spawner-master seed (pc=06CD).

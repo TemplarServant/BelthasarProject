@@ -13,7 +13,7 @@ import android.system.Os;
 // Nothing on screen, in a process of its own: it waits for the one the last game is leaving (GameActivity.leaving) to end,
 // then opens the app again in a clean one.
 public class ReopenActivity extends Activity {
-    static final String PID = "pid";
+    static final String PID = "pid", NEXT = "next";               // the process to wait for, the screen to open
     private static final long LONGEST_MS = 3000;                  // (Android ends a removed app itself after one second)
 
     @Override
@@ -30,7 +30,7 @@ public class ReopenActivity extends Activity {
                     h.postDelayed(this, 30);
                     return;
                 }
-                startActivity(new Intent(ReopenActivity.this, SetupActivity.class));
+                startActivity(new Intent().setClassName(ReopenActivity.this, getIntent().getStringExtra(NEXT)));
                 finish();
             }
         });

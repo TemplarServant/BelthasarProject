@@ -55,8 +55,9 @@ C2/012F  PHB / REP #20 / STZ $00 / LDX #0000 / LDY #0001 / LDA #00EE / MVN $00,$
 ```
 
 It is what puts `$24`/`$2A` back at zero for a world that does not drift them (oracle: C2:0140 at the 1F0 entry).
-The port wrote only `$41`/`$42` of this; the clear and the other stores are ported now. (The port's camera struct is
-reset at the entry too, so the clear is not observable in the scroll on its own -- see the check's notes.)
+The port wrote only `$41`/`$42` of this; the clear and the other stores are ported now. (The port's camera
+struct was reset at the entry too, so the clear did not show in the scroll on its own; since 2026-12-26 the words are the
+only copy.)
 
 ## 4. The port
 
@@ -169,7 +170,7 @@ them. Measured on the rule's cartridge, leg 131: the Epoch sets down with the le
 `$24` / `$2A` at FFFD / 0003 -- the 16.16 step plus (1, 1) -- and clears both. The port's visit read a camera copy
 (`pendDx / pendDy`) that was 0 there and left the WRAM words at 1: FFFC / 0002, a pixel off each way for the stay.
 Fixed: world.c's object pass loads the copy from the WRAM words before the visit and zeroes them after it; the lead's
-store writes them too. Check `leg-window-world-entry-bg3-vs-cartridge` (81 steps, 0 differing; two mutations). After
+store writes them too. (Since 2026-12-26 there is no copy: the visit reads the two words where they are.) Check `leg-window-world-entry-bg3-vs-cartridge` (81 steps, 0 differing; two mutations). After
 it the port's `$24` / `$2A` are the cartridge's three frames early, the world load's class.
 
 **The picture: the table is read live, a word a line late.** With the words exact the end pictures of 131 / 133

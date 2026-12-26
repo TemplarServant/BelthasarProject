@@ -13,6 +13,7 @@
 #include "world_dactyl.h"
 #include "world_ram.h"
 #include "menu_ram.h"
+#include "battle_ram.h"
 
 // ---- Vehicle B, the Dactyls (loc 1F3, 65,000,000 B.C.) ----
 // disasm/notes/ow_vehicle.md sec. 7. Record `$029A/$029C` (position), `$029E` (bits 0-1 aboard, 5 landing, 6 riding, 7 present);
@@ -102,13 +103,14 @@ void owDactylProps(uint8_t* ram, uint8_t* B, unsigned px, unsigned py) {
   int x = (int)(px >> 3), y = (int)(py >> 3), xm = x - 1 < 0 ? 0xBF : x - 1;
   B[0x22] = CtWorldProp(ram, xm, (y - 1) & 0x7F); B[0x23] = CtWorldProp(ram, x, (y - 1) & 0x7F);
   B[0x24] = CtWorldProp(ram, xm, y);             B[0x25] = CtWorldProp(ram, x, y);
-  obPutW(ram + 0x0008, (uint16_t)x); obPutW(ram + 0x000A, (uint16_t)y);
+  enum { TMP_CELL_X = 0x0008, TMP_CELL_Y = 0x000A };                    // direct-page scratch: the place asked about, left as its cell
+  obPutW(ram + TMP_CELL_X, (uint16_t)x); obPutW(ram + TMP_CELL_Y, (uint16_t)y);
 }
 // The lead's Dactyl, class $4CC5 (states C2:4CCE).
-int obDactyl(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+int obDactyl(uint8_t* ram, uint8_t* B) {
   for (;;) switch (B[2]) {
   case 0:                                                              // C2/4CDA
-    obPutW(B + OWOBJ_XPOS, obW(ram + 0x029A)); obPutW(B + OWOBJ_YPOS, obW(ram + 0x029C));
+    obPutW(B + OWOBJ_XPOS, obW(ram + WR_DACTYL_X)); obPutW(B + OWOBJ_YPOS, obW(ram + WR_DACTYL_Y));
     obPutW(B + OWOBJ_XFRAC, 0); obPutW(B + OWOBJ_YFRAC, 0); obPutW(B + 0x10, 0);
     B[0x28] = B[0x27] = 0x01;
     if (!(ram[WR_DACTYL_FLAGS] & 0x40)) { B[2]++; B[OWOBJ_ATTR] = 0xA8; ram[WR_DACTYL_ALOFT] = 0; leadInstall(B, 0x24); }
@@ -135,13 +137,13 @@ int obDactyl(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
     /* FALLTHROUGH: 4DCF */
   case 3: {                                                            // C2/4DCF: aloft, the pad
     if (ram[MR_WORLD_LOOP_STATE] != 1) { obAnimTick(ram, B); return 0; }
-    unsigned pad = obW(ram + 0x00F8);
+    unsigned pad = obW(ram + BR_JOYPAD_HELD_WORD);
     if (!pad) { obAnimTick(ram, B); return 0; }
     if ((pad & 0x0080)                                                 // C2/4E20: A -- down, if it may
         && !((obW(B + 0x22) | obW(B + 0x24) | obW(B + 0x2E)) & 0x0707)
         && (obW(B + 0x22) & 0x0404) != 0x0404                          // C2/39AE: not an entrance
-        && !((ram[WR_EPOCH_FLAGS] & 0x80) && obW(ram + 0x0100) == obW(ram + 0x029F)   // C2/48E8: not onto the Epoch
-             && owBoxHit(obW(ram + 0x029A), obW(ram + 0x029C), 0x494E, obW(ram + 0x0290), obW(ram + 0x0292), 0x4946))) {
+        && !((ram[WR_EPOCH_FLAGS] & 0x80) && obW(ram + MR_FIELD_LOCATION) == obW(ram + WR_EPOCH_WORLD)   // C2/48E8: not onto the Epoch
+             && owBoxHit(obW(ram + WR_DACTYL_X), obW(ram + WR_DACTYL_Y), 0x494E, obW(ram + WR_EPOCH_X), obW(ram + WR_EPOCH_Y), 0x4946))) {
       unsigned x = (obW(B + OWOBJ_XPOS) >> 3) & 0xFF, y = (obW(B + OWOBJ_YPOS) >> 3) & 0xFF;   // C6/E74E: x 00-0D, y 00-33
       int inside = x < 0x0E && y < 0x34;
       if (!inside) {
@@ -188,11 +190,11 @@ int obDactyl(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
     /* FALLTHROUGH: 4F7E */
   case 4:                                                              // C2/4F7E: the step
     obIntegrate(B);
-    owScrollBoth(ram, c, 0, obW(B + 0x1C));
-    owScrollBoth(ram, c, 1, obW(B + 0x20));
-    owStoreCamVel(ram, c, B);
+    owScrollBoth(ram, 0, obW(B + 0x1C));
+    owScrollBoth(ram, 1, obW(B + 0x20));
+    owStoreCamVel(ram, B);
     obAnimTick(ram, B);
-    obPutW(ram + 0x029A, obW(B + OWOBJ_XPOS)); obPutW(ram + 0x029C, obW(B + OWOBJ_YPOS));
+    obPutW(ram + WR_DACTYL_X, obW(B + OWOBJ_XPOS)); obPutW(ram + WR_DACTYL_Y, obW(B + OWOBJ_YPOS));
     if (obW(B + OWOBJ_XPOS) == obW(B + 0x2A) && obW(B + OWOBJ_YPOS) == obW(B + 0x2C)) obPutW(B + 2, 0x0003);
     return 0;
   case 5:                                                              // C2/4FEB: the landing
@@ -212,8 +214,8 @@ int obDactyl(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
 int obDactylShadow(uint8_t* ram, uint8_t* B) {
   if (B[2] == 0) { B[2]++; B[OWOBJ_ATTR] = 0xB0; B[0x10] = 0; B[0x11] = 0; }   // C2/5058
   unsigned k = (unsigned)ram[WR_DACTYL_ALOFT] * 4;                              // C2/5068: C2:508F[$1BF0]
-  obPutW(B + OWOBJ_YPOS, (uint16_t)(owRomW(0x508F + k) + obW(ram + 0x029C)));
-  obPutW(B + OWOBJ_XPOS, obW(ram + 0x029A));
+  obPutW(B + OWOBJ_YPOS, (uint16_t)(owRomW(0x508F + k) + obW(ram + WR_DACTYL_Y)));
+  obPutW(B + OWOBJ_XPOS, obW(ram + WR_DACTYL_X));
   leadInstall(B, owRomW(0x5091 + k) & 0xFF);
   obAnimTick(ram, B);
   return 0;
@@ -223,7 +225,7 @@ int obDactylMate(uint8_t* ram, uint8_t* B) {
   int slot1 = (B[0x24] == 1);
   for (;;) switch (B[2]) {
   case 0:                                                              // C2/50AC
-    obPutW(B + OWOBJ_XPOS, obW(ram + 0x029A)); obPutW(B + OWOBJ_YPOS, obW(ram + 0x029C));
+    obPutW(B + OWOBJ_XPOS, obW(ram + WR_DACTYL_X)); obPutW(B + OWOBJ_YPOS, obW(ram + WR_DACTYL_Y));
     obPutW(B + OWOBJ_XFRAC, 0); obPutW(B + OWOBJ_YFRAC, 0); obPutW(B + 0x10, 0);
     B[0x28] = B[0x27] = 0x01;
     B[OWOBJ_ATTR] = slot1 ? 0xAA : 0xAC;
@@ -251,7 +253,7 @@ int obDactylMate(uint8_t* ram, uint8_t* B) {
     if (ram[WR_DACTYL_FLAGS] & 0x20) {                                          // the lead's Dactyl is landing: in under it
       B[2] = 5; B[3] = 0; B[0x22] = 0;
       obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(B + OWOBJ_YPOS) + 0xFFE8));
-      obPutW(B + 0x2A, obW(ram + 0x029A)); obPutW(B + 0x2C, obW(ram + 0x029C));   // C2/5361
+      obPutW(B + 0x2A, obW(ram + WR_DACTYL_X)); obPutW(B + 0x2C, obW(ram + WR_DACTYL_Y));   // C2/5361
       owDacToward(ram, B);                                             // C2/53D3
       B[0x27] = ram[WR_BG2VOFS_SHADOW];                                           // 51CD LDA $0028 (absolute: the scroll shadow)
       B[0x28] = 0x01;
@@ -261,10 +263,10 @@ int obDactylMate(uint8_t* ram, uint8_t* B) {
     }
     {                                                                  // C2/531D: its place, from the lead's facing
       unsigned i = ((((unsigned)(ram[MR_FIELD_LEAD_FACING] & 3) << 1) | (unsigned)((B[0x24] - 1) & 1)) << 2);
-      unsigned x = (owRomW(0x543C + i) + obW(ram + 0x029A)) & 0xFFF8;
+      unsigned x = (owRomW(0x543C + i) + obW(ram + WR_DACTYL_X)) & 0xFFF8;
       if (x & 0x8000) x = (x + 0x0600) & 0xFFFF; else if (x >= 0x0600) x -= 0x0600;
       obPutW(B + 0x2A, (uint16_t)x);
-      obPutW(B + 0x2C, (uint16_t)((owRomW(0x543E + i) + obW(ram + 0x029C)) & 0x03F8));
+      obPutW(B + 0x2C, (uint16_t)((owRomW(0x543E + i) + obW(ram + WR_DACTYL_Y)) & 0x03F8));
     }
     if (owDacSteer(ram, B)) {                                          // C2/5374, then C2/545C: the facing of the heading
       ram[0x09] = 0;
@@ -299,13 +301,13 @@ int obDactylMateShadow(uint8_t* ram, uint8_t* B) {
     B[OWOBJ_ATTR] = 0xB0;
     if (ram[WR_DACTYL_FLAGS] & 0x40) {
       B[2] = 3; leadInstall(B, 0x1F);
-      obPutW(B + OWOBJ_XPOS, obW(ram + (slot1 ? 0x02A6 : 0x02AA)));
-      obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + (slot1 ? 0x02A8 : 0x02AC)) + 0x0030));
+      obPutW(B + OWOBJ_XPOS, obW(ram + (slot1 ? WR_DACTYL_MATE_X : WR_DACTYL_MATE_X + 4)));
+      obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + (slot1 ? WR_DACTYL_MATE_Y : WR_DACTYL_MATE_Y + 4)) + 0x0030));
       obPutW(B + 0x10, 0);
       return 0;
     }
     B[2]++;
-    obPutW(B + OWOBJ_XPOS, obW(ram + 0x029A)); obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + 0x029C) + 0xFFE8));
+    obPutW(B + OWOBJ_XPOS, obW(ram + WR_DACTYL_X)); obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + WR_DACTYL_Y) + 0xFFE8));
     obPutW(B + 0x10, 0);
     leadInstall(B, 0x4E);
     /* FALLTHROUGH: 550E */
@@ -324,15 +326,15 @@ int obDactylMateShadow(uint8_t* ram, uint8_t* B) {
   case 3:                                                              // C2/556D
     if (ram[WR_DACTYL_FLAGS] & 0x20) {
       B[2] = 4; B[3] = 0;
-      obPutW(B + 0x2A, obW(ram + 0x029A)); obPutW(B + 0x2C, (uint16_t)(obW(ram + 0x029C) + 0xFFE8));
+      obPutW(B + 0x2A, obW(ram + WR_DACTYL_X)); obPutW(B + 0x2C, (uint16_t)(obW(ram + WR_DACTYL_Y) + 0xFFE8));
       obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(B + OWOBJ_YPOS) + 0xFFD0));
       owDacToward(ram, B);
       leadInstall(B, 0x4E);
       obAnimTick(ram, B);
       return 0;
     }
-    obPutW(B + OWOBJ_XPOS, obW(ram + (slot1 ? 0x02A6 : 0x02AA)));     // C2/55A7
-    obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + (slot1 ? 0x02A8 : 0x02AC)) + 0x0018));
+    obPutW(B + OWOBJ_XPOS, obW(ram + (slot1 ? WR_DACTYL_MATE_X : WR_DACTYL_MATE_X + 4)));   // C2/55A7
+    obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + (slot1 ? WR_DACTYL_MATE_Y : WR_DACTYL_MATE_Y + 4)) + 0x0018));
     obWrapWorld(B);
     obAnimTick(ram, B);
     return 0;

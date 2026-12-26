@@ -108,6 +108,66 @@ int runTextWatch(const char* romPath, const char* statePath) {
   return 0;
 }
 
+// The validators' own WRAM. The port runs on `own`, never on the cartridge's image: owOwnFrame brings each frame's RAM in
+// from the cartridge except the cells under test, which carry over as the port left them. Every comparison is own against
+// the cartridge's. Without this, a routine that keeps its state in WRAM would read the cartridge's answer and hand it back.
+typedef struct { int adr, len; const char* n; } OwOwnCell;
+static const OwOwnCell OW_OWN_CAM[] = {
+  { WR_BG1HOFS_SHADOW, 2, "BG1H" }, { WR_BG2HOFS_SHADOW, 2, "BG2H" }, { WR_BG1VOFS_SHADOW, 2, "BG1V" },
+  { WR_BG2VOFS_SHADOW, 2, "BG2V" }, { WR_BG3HOFS_SHADOW, 2, "BG3H" }, { WR_BG3VOFS_SHADOW, 2, "BG3V" } };
+static const OwOwnCell OW_OWN_LEAD[] = {      // world 0's lead block is $0D70
+  { 0x0D84, 2, "posX" }, { 0x0D88, 2, "posY" }, { 0x0D8C, 2, "velX" }, { 0x0D90, 2, "velY" },
+  { 0x0D9A, 2, "probeX" }, { 0x0D9C, 2, "probeY" }, { 0x0D72, 1, "phase" } };
+// Kept and not compared by itself (a wrong one shows in the cells above or in the tilemaps): the cursors $E3-$EA, the
+// camera step $1BF1 / $1BF3 and the lead's position and velocity fractions.
+static const OwOwnCell OW_OWN_KEPT[] = {
+  { WR_VIEW_COL, 8, "cursors" }, { WR_CAM_STEP_X, 4, "camera step" }, { 0x0D82, 2, "" }, { 0x0D86, 2, "" },
+  { 0x0D8A, 2, "" }, { 0x0D8E, 2, "" } };
+enum { OW_OWN_NCAM = sizeof(OW_OWN_CAM) / sizeof(OW_OWN_CAM[0]), OW_OWN_NLEAD = sizeof(OW_OWN_LEAD) / sizeof(OW_OWN_LEAD[0]),
+       OW_OWN_NKEPT = sizeof(OW_OWN_KEPT) / sizeof(OW_OWN_KEPT[0]) };
+
+static void owOwnPut(uint8_t* own, int adr, unsigned v) { own[adr] = (uint8_t)v; own[adr + 1] = (uint8_t)(v >> 8); }
+static unsigned owOwnGet(const uint8_t* ram, const OwOwnCell* c) {
+  return c->len == 1 ? ram[c->adr] : (unsigned)(ram[c->adr] | (ram[c->adr + 1] << 8));
+}
+static void owOwnFrame(uint8_t* own, const uint8_t* cart) {
+  uint8_t kept[64]; int n = 0, k = 0;
+  static const struct { const OwOwnCell* c; int n; } L[3] = {
+    { OW_OWN_CAM, OW_OWN_NCAM }, { OW_OWN_LEAD, OW_OWN_NLEAD }, { OW_OWN_KEPT, OW_OWN_NKEPT } };
+  for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(kept + n, own + L[l].c[i].adr, (size_t)L[l].c[i].len); n += L[l].c[i].len; }
+  memcpy(own, cart, 0x20000);
+  for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(own + L[l].c[i].adr, kept + k, (size_t)L[l].c[i].len); k += L[l].c[i].len; }
+}
+// The port keeps the mover in a struct; its words go to the cells the ROM keeps them in.
+static void owOwnStoreLead(uint8_t* own, const CtWorldMover* m) {
+  owOwnPut(own, 0x0D84, m->posX); owOwnPut(own, 0x0D88, m->posY);
+  owOwnPut(own, 0x0D8C, (unsigned)m->velX); owOwnPut(own, 0x0D90, (unsigned)m->velY);
+  owOwnPut(own, 0x0D9A, m->probeX); owOwnPut(own, 0x0D9C, m->probeY); own[0x0D72] = (uint8_t)m->phase;
+}
+// The cells of a list that differ, each printed while `*bad` is small.
+static int owOwnDiff(const uint8_t* own, const uint8_t* cart, const OwOwnCell* c, int n, const char* at, int f, long* bad) {
+  int d = 0;
+  for (int i = 0; i < n; i++) {
+    unsigned a = owOwnGet(cart, &c[i]), b = owOwnGet(own, &c[i]);
+    if (a == b) continue;
+    if (at && *bad < 20) printf("  MISMATCH f%d(%s) %s: oracle=%04X c=%04X\n", f, at, c[i].n, a, b);
+    (*bad)++; d++;
+  }
+  return d;
+}
+// The proof that the comparison is not the cartridge against itself: every compared cell of the port's copy is turned over,
+// the next frame's RAM is brought in, and each one must still be there to be counted as different.
+static int owOwnProof(const char* mode, uint8_t* own, const uint8_t* cart, int ncam, int lead) {
+  long none = 0;
+  for (int i = 0; i < ncam; i++) own[OW_OWN_CAM[i].adr] = (uint8_t)~cart[OW_OWN_CAM[i].adr];
+  for (int i = 0; lead && i < OW_OWN_NLEAD; i++) own[OW_OWN_LEAD[i].adr] = (uint8_t)~cart[OW_OWN_LEAD[i].adr];
+  owOwnFrame(own, cart);
+  int seen = owOwnDiff(own, cart, OW_OWN_CAM, ncam, NULL, 0, &none), all = ncam;
+  if (lead) { seen += owOwnDiff(own, cart, OW_OWN_LEAD, OW_OWN_NLEAD, NULL, 0, &none); all += OW_OWN_NLEAD; }
+  printf("%s: own copy: %d of %d planted differences seen\n", mode, seen, all);
+  return seen == all;
+}
+
 // --checkowcam: the overworld camera (src/world.c) against the oracle over a d-pad sweep. Per frame: run the
 // oracle, take the player's (dx,dy) from $0D84/$0D88 (torus-aware), feed CtWorldCamFrame and compare the six
 // scroll shadows ($20-$2B). The player deltas come from the oracle; the camera math is under test.
@@ -117,8 +177,9 @@ int runCheckOwCam(const char* romPath, const char* statePath) {
   if (!s) return 2;
   const uint8_t* r = s->ram;
   for (int f = 0; f < 30; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }
+  static uint8_t own[0x20000]; memcpy(own, r, sizeof own);
   CtWorldCam cam;
-  CtWorldCamSeed(&cam, r);
+  CtWorldCamSeed(&cam, own);
   int px = r[0x0D84] | (r[0x0D85] << 8), py = r[0x0D88] | (r[0x0D89] << 8);
   static const struct { uint16_t b; const char* n; } PH[10] = {
     {0x80,"Right"}, {0x20,"Down"}, {0x40,"Left"}, {0x10,"Up"},
@@ -134,22 +195,14 @@ int runCheckOwCam(const char* romPath, const char* statePath) {
       int dx = nx - px, dy = ny - py;
       if (dx > 768) dx -= 1536; else if (dx < -768) dx += 1536;     // torus wrap
       if (dy > 512) dy -= 1024; else if (dy < -512) dy += 1024;
-      CtWorldCamFrame(&cam, r, dx, dy);
+      owOwnFrame(own, r);
+      CtWorldCamFrame(&cam, own, dx, dy);
       px = nx; py = ny;
-      uint16_t want[6] = { cam.bg1h, cam.bg2h, cam.bg1v, cam.bg2v, cam.bg3h, cam.bg3v };
-      static const int ad[6] = { 0x20, 0x22, 0x26, 0x28, 0x24, 0x2A };
-      static const char* an[6] = { "BG1H", "BG2H", "BG1V", "BG2V", "BG3H", "BG3V" };
-      for (int i = 0; i < 6; i++) {
-        uint16_t got = (uint16_t)(r[ad[i]] | (r[ad[i] + 1] << 8));
-        checked++;
-        if (got != want[i]) {
-          if (bad < 20)
-            printf("  MISMATCH f%d %s(%s): oracle=%04X c=%04X (d=%d,%d)\n", frames, an[i], PH[p].n, got, want[i], dx, dy);
-          bad++;
-        }
-      }
+      checked += OW_OWN_NCAM;
+      owOwnDiff(own, r, OW_OWN_CAM, OW_OWN_NCAM, PH[p].n, frames, &bad);
     }
   }
+  if (!owOwnProof("checkowcam", own, r, OW_OWN_NCAM, 0)) bad++;
   printf("checkowcam: %ld shadow words checked over %d frames (10 phases), %ld mismatches%s\n",
          checked, frames, bad, bad ? "" : " -- BYTE-EXACT");
   CtOracleDestroy(s); free(rom);
@@ -166,8 +219,9 @@ int runCheckOwMove(const char* romPath, const char* statePath) {
   if (!s) return 2;
   const uint8_t* r = s->ram;
   for (int f = 0; f < 30; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }
-  CtWorldCam cam; CtWorldCamSeed(&cam, r);
-  CtWorldMover mv; CtWorldMoverSeed(&mv, r);
+  static uint8_t own[0x20000]; memcpy(own, r, sizeof own);
+  CtWorldCam cam; CtWorldCamSeed(&cam, own);
+  CtWorldMover mv; CtWorldMoverSeed(&mv, own);
   // phases: blocked dirs (Right/Up at spawn), free walk (Left/Down), reversals, diagonals
   // (cardinal-priority), idle gaps, then walk again. 75 frames each.
   static const struct { uint16_t b; const char* n; } PH[12] = {
@@ -183,28 +237,17 @@ int runCheckOwMove(const char* romPath, const char* statePath) {
       CtOracleRunFrame(s);
       frames++;
       int dx = 0, dy = 0;
-      CtWorldMoverFrame(&mv, r, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
+      owOwnFrame(own, r);
+      CtWorldMoverFrame(&mv, own, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
       prevB = b;
-      CtWorldCamFrame(&cam, r, dx, dy);
-      struct { int got, want; const char* n; } C[13] = {
-        { r[0x0D84] | (r[0x0D85] << 8), mv.posX, "posX" }, { r[0x0D88] | (r[0x0D89] << 8), mv.posY, "posY" },
-        { (int16_t)(r[0x0D8C] | (r[0x0D8D] << 8)), mv.velX, "velX" }, { (int16_t)(r[0x0D90] | (r[0x0D91] << 8)), mv.velY, "velY" },
-        { r[0x0D9A] | (r[0x0D9B] << 8), mv.probeX, "probeX" }, { r[0x0D9C] | (r[0x0D9D] << 8), mv.probeY, "probeY" },
-        { r[0x0D72], mv.phase, "phase" },
-        { r[0x20] | (r[0x21] << 8), cam.bg1h, "BG1H" }, { r[0x22] | (r[0x23] << 8), cam.bg2h, "BG2H" },
-        { r[0x26] | (r[0x27] << 8), cam.bg1v, "BG1V" }, { r[0x28] | (r[0x29] << 8), cam.bg2v, "BG2V" },
-        { r[0x24] | (r[0x25] << 8), cam.bg3h, "BG3H" }, { r[0x2A] | (r[0x2B] << 8), cam.bg3v, "BG3V" } };
-      for (int i = 0; i < 13; i++) {
-        checked++;
-        if (C[i].got != C[i].want) {
-          if (bad < 25)
-            printf("  MISMATCH f%d(%s) %s: oracle=%04X c=%04X\n", frames, PH[p].n, C[i].n,
-                   (uint16_t)C[i].got, (uint16_t)C[i].want);
-          bad++;
-        }
-      }
+      CtWorldCamFrame(&cam, own, dx, dy);
+      owOwnStoreLead(own, &mv);
+      checked += OW_OWN_NLEAD + OW_OWN_NCAM;
+      owOwnDiff(own, r, OW_OWN_LEAD, OW_OWN_NLEAD, PH[p].n, frames, &bad);
+      owOwnDiff(own, r, OW_OWN_CAM, OW_OWN_NCAM, PH[p].n, frames, &bad);
     }
   }
+  if (!owOwnProof("checkowmove", own, r, OW_OWN_NCAM, 1)) bad++;
   printf("checkowmove: %ld values checked over %d frames (12 phases), %ld mismatches%s\n",
          checked, frames, bad, bad ? "" : " -- BYTE-EXACT");
   CtOracleDestroy(s); free(rom);
@@ -220,9 +263,10 @@ int runCheckOwStream(const char* romPath, const char* statePath) {
   if (!s) return 2;
   const uint8_t* r = s->ram;
   for (int f = 0; f < 30; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }
-  CtWorldCam cam; CtWorldCamSeed(&cam, r);
+  static uint8_t own[0x20000]; memcpy(own, r, sizeof own);
+  CtWorldCam cam; CtWorldCamSeed(&cam, own);
   static CtWorldStream stm;
-  CtWorldStreamSeed(&stm, r, s->ppu->vram);
+  CtWorldStreamSeed(&stm, own, s->ppu->vram);
   int px = r[0x0D84] | (r[0x0D85] << 8), py = r[0x0D88] | (r[0x0D89] << 8);
   static const struct { uint16_t b; const char* n; } PH[8] = {
     {0x40,"Left"}, {0x20,"Down"}, {0x10,"Up"}, {0x80,"Right"},
@@ -238,9 +282,10 @@ int runCheckOwStream(const char* romPath, const char* statePath) {
       int dx = nx - px, dy = ny - py;
       if (dx > 768) dx -= 1536; else if (dx < -768) dx += 1536;
       if (dy > 512) dy -= 1024; else if (dy < -512) dy += 1024;
-      // The streamer writes the RAM the ROM's does (its direct page, the staging at $E0, the NMI queue), so it
-      // runs on a copy of the oracle's image each frame.
-      { static uint8_t pr[0x20000]; memcpy(pr, s->ram, sizeof pr); CtWorldStreamFrame(&stm, &cam, pr, dx, dy); }
+      // The streamer writes the RAM the ROM's does: the scrolls and cursors stay its own, the rest (its direct page, the
+      // staging at $E0, the NMI queue) starts from the cartridge's each frame.
+      owOwnFrame(own, r);
+      CtWorldStreamFrame(&stm, own, dx, dy);
       px = nx; py = ny;
       for (int bg = 0; bg < 2; bg++) {
         const uint16_t* want = s->ppu->vram + (bg == 0 ? 0x6000 : 0x6800);
@@ -249,19 +294,16 @@ int runCheckOwStream(const char* romPath, const char* statePath) {
           if (stm.tilemap[bg][i] != want[i]) {
             if (bad < 16)
               printf("  MISMATCH f%d(%s) BG%d tilemap[%03X]: oracle=%04X c=%04X (cam %d,%d d=%d,%d)\n",
-                     frames, PH[p].n, bg + 1, i, want[i], stm.tilemap[bg][i], cam.bg1h, cam.bg1v, dx, dy);
+                     frames, PH[p].n, bg + 1, i, want[i], stm.tilemap[bg][i], CtWorldScrollAt(own, WR_BG1HOFS_SHADOW), CtWorldScrollAt(own, WR_BG1VOFS_SHADOW), dx, dy);
             bad++;
           }
         }
       }
-      uint16_t scr[4] = { cam.bg1h, cam.bg2h, cam.bg1v, cam.bg2v };
-      static const int ad[4] = { 0x20, 0x22, 0x26, 0x28 };
-      for (int i = 0; i < 4; i++) {
-        checked++;
-        if (scr[i] != (uint16_t)(r[ad[i]] | (r[ad[i] + 1] << 8))) { if (bad < 16) printf("  MISMATCH f%d scroll[%d]\n", frames, i); bad++; }
-      }
+      checked += 4;                                // BG1's and BG2's words (this drive's BG3 is --checkowcam's)
+      owOwnDiff(own, r, OW_OWN_CAM, 4, PH[p].n, frames, &bad);
     }
   }
+  if (!owOwnProof("checkowstream", own, r, 4, 0)) bad++;
   printf("checkowstream: %ld words checked over %d frames (8 phases), %ld mismatches%s\n",
          checked, frames, bad, bad ? "" : " -- BYTE-EXACT");
   CtOracleDestroy(s); free(rom);
@@ -364,22 +406,24 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
   if (cellX < 0) { printf("checkowreturn: never exited the field\n"); CtOracleDestroy(s); free(rom); return 1; }
   for (int f = 0; f < 150; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }   // load + fade settle
   CtWorldCam cam; CtWorldMover mv;
-  CtWorldEnter(&cam, &mv, cellX, cellY);
+  static uint8_t own[0x20000];
+  CtWorldEnter(own, &mv, cellX, cellY);
   long checked = 0, bad = 0;
   struct { int got, want; const char* n; } C[12] = {
     { r[0x0D84] | (r[0x0D85] << 8), mv.posX, "posX" }, { r[0x0D88] | (r[0x0D89] << 8), mv.posY, "posY" },
-    { r[0x20] | (r[0x21] << 8), cam.bg1h, "BG1H" }, { r[0x22] | (r[0x23] << 8), cam.bg2h, "BG2H" },
-    { r[0x26] | (r[0x27] << 8), cam.bg1v, "BG1V" }, { r[0x28] | (r[0x29] << 8), cam.bg2v, "BG2V" },
-    { r[0xE3] | (r[0xE4] << 8), cam.bg1h / 8, "E3" }, { r[0xE5] | (r[0xE6] << 8), cam.bg2h / 8, "E5" },
-    { r[0xE7] | (r[0xE8] << 8), cam.bg1v / 8, "E7" }, { r[0xE9] | (r[0xEA] << 8), cam.bg2v / 8, "E9" },
+    { r[0x20] | (r[0x21] << 8), CtWorldScrollAt(own, WR_BG1HOFS_SHADOW), "BG1H" }, { r[0x22] | (r[0x23] << 8), CtWorldScrollAt(own, WR_BG2HOFS_SHADOW), "BG2H" },
+    { r[0x26] | (r[0x27] << 8), CtWorldScrollAt(own, WR_BG1VOFS_SHADOW), "BG1V" }, { r[0x28] | (r[0x29] << 8), CtWorldScrollAt(own, WR_BG2VOFS_SHADOW), "BG2V" },
+    { r[0xE3] | (r[0xE4] << 8), CtWorldScrollAt(own, WR_VIEW_COL), "E3" }, { r[0xE5] | (r[0xE6] << 8), CtWorldScrollAt(own, WR_VIEW_COL + 2), "E5" },
+    { r[0xE7] | (r[0xE8] << 8), CtWorldScrollAt(own, WR_VIEW_ROW), "E7" }, { r[0xE9] | (r[0xEA] << 8), CtWorldScrollAt(own, WR_VIEW_ROW + 2), "E9" },
     { r[0x0D72], mv.phase, "phase" }, { (int16_t)(r[0x0D8C] | (r[0x0D8D] << 8)), mv.velX, "velX" } };
   for (int i = 0; i < 12; i++) {
     checked++;
     if (C[i].got != C[i].want) { printf("  MISMATCH landing %s: oracle=%04X c=%04X\n", C[i].n, C[i].got, C[i].want); bad++; }
   }
   // From here the port's mover and camera, seeded only from the field exit cell, must track the oracle.
-  CtWorldCamSeed(&cam, r);                        // re-sync BG3 (free-running drift) + counters
-  CtWorldEnter(&cam, &mv, cellX, cellY);          // (CtWorldEnter leaves bg3*/ctr from the seed)
+  memcpy(own, r, sizeof own);
+  CtWorldCamSeed(&cam, own);                      // re-sync BG3 (free-running drift) + counters
+  CtWorldEnter(own, &mv, cellX, cellY);           // (CtWorldEnter leaves `$24` / `$2A` as they are)
   static const uint16_t SW[4] = { 0x40, 0x20, 0x80, 0x10 };
   uint16_t prevB = 0;
   for (int p = 0; p < 4; p++) {
@@ -388,19 +432,19 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
       s->input1->currentState = b;
       CtOracleRunFrame(s);
       int dx = 0, dy = 0;
-      CtWorldMoverFrame(&mv, r, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
-      CtWorldCamFrame(&cam, r, dx, dy);
+      owOwnFrame(own, r);
+      CtWorldMoverFrame(&mv, own, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
+      CtWorldCamFrame(&cam, own, dx, dy);
+      owOwnStoreLead(own, &mv);
       prevB = b;
-      struct { int got, want; } D[6] = {
-        { r[0x0D84] | (r[0x0D85] << 8), mv.posX }, { r[0x0D88] | (r[0x0D89] << 8), mv.posY },
-        { r[0x20] | (r[0x21] << 8), cam.bg1h }, { r[0x26] | (r[0x27] << 8), cam.bg1v },
-        { r[0x24] | (r[0x25] << 8), cam.bg3h }, { r[0x2A] | (r[0x2B] << 8), cam.bg3v } };
-      for (int i = 0; i < 6; i++) {
-        checked++;
-        if (D[i].got != D[i].want) { if (bad < 16) printf("  MISMATCH sweep p%d f%d [%d]: oracle=%04X c=%04X\n", p, f, i, D[i].got, D[i].want); bad++; }
-      }
+      { char at[8]; snprintf(at, sizeof at, "sweep%d", p);
+        checked += 6;                              // (BG2 steps with BG1: --checkowcam reads both)
+        owOwnDiff(own, r, OW_OWN_LEAD, 2, at, f, &bad);
+        owOwnDiff(own, r, OW_OWN_CAM, 1, at, f, &bad); owOwnDiff(own, r, OW_OWN_CAM + 2, 1, at, f, &bad);
+        owOwnDiff(own, r, OW_OWN_CAM + 4, 2, at, f, &bad); }
     }
   }
+  if (!owOwnProof("checkowreturn", own, r, OW_OWN_NCAM, 1)) bad++;
   printf("checkowreturn: %ld values (landing + 200-frame sweep), %ld mismatches%s\n",
          checked, bad, bad ? "" : " -- BYTE-EXACT");
   CtOracleDestroy(s); free(rom);

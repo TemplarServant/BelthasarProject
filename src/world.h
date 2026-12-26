@@ -12,15 +12,11 @@
 #include "sound_port.h"
 #include "frame.h"        // CtFrameWorldFig: what the OAM build says it drew
 
+// The camera is the WRAM's own words, as on the cartridge: $20 / $22 BG1 / BG2 H (0..1535), $26 / $28 their V (0..1023),
+// $24 / $2A BG3's H and V (free-running, 16 bits). CtWorldCam holds what the port keeps of the BG3 objects beside them.
+static inline uint16_t CtWorldScrollAt(const uint8_t* ram, int cell) { return (uint16_t)(ram[cell] | (ram[cell + 1] << 8)); }
 typedef struct CtWorldCam {
-  uint16_t bg1h, bg2h;   // $20/$21, $22/$23 -- unwrapped camera X, 0..1535
-  uint16_t bg1v, bg2v;   // $26/$27, $28/$29 -- unwrapped camera Y, 0..1023
-  uint16_t bg3h, bg3v;   // $24/$25, $2A/$2B -- ocean layer, free-running 16-bit
   uint8_t bg3ctr;        // the animator object's frame counter ($0D12)
-  int pendDx, pendDy;    // $1BF1/$1BF3: the lead stores its velocity there at its slot of the object pass (C2/3725),
-                         // the drift object adds them to $24/$2A and zeroes them at its own slot (C2/75E5-75F8)
-  int leadDx, leadDy, leadStore;   // this frame's lead delta, held from the host mover (CtWorldStreamFrame, which runs
-                                   // before the pass) until the pass reaches the lead's block
   // The 16.16 drift objects (C2/7702 world 2, C2/77F2 world 4): the block's +2 (visited) and the two fractions
   // C2/0F38 keeps in +12 / +16 -- held here, as bg3ctr is, so the model never writes the RAM it is handed.
   uint8_t bg3drInit; uint16_t bg3fx, bg3fy;
@@ -35,11 +31,16 @@ typedef struct CtWorldCam {
   uint16_t bg3hLine[240];
 } CtWorldCam;
 
+// What an NMI latches of the camera for the picture (C2/01DA-0211): the six scroll words, and of BG3's per-line H table
+// whether its channel is armed and where its window starts.
+typedef struct CtWorldShow { uint16_t bg1h, bg2h, bg1v, bg2v, bg3h, bg3v; uint8_t bg3hLineOn; uint16_t waveTop; } CtWorldShow;
+CtWorldShow CtWorldShowOf(const uint8_t* ram, const CtWorldCam* c);
+
 // Seed the camera state from live WRAM (the scroll shadows + the animator counter).
 void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram);
 
 // Advance one frame: dx/dy = the player's movement this frame in pixels (signed).
-void CtWorldCamFrame(CtWorldCam* c, const uint8_t* ram, int dx, int dy);
+void CtWorldCamFrame(CtWorldCam* c, uint8_t* ram, int dx, int dy);
 
 // The overworld player mover (lead handler C2/3404 -> input C2/3567 -> setters C2/36xx -> probe
 // C2/3A56/3A8F -> props C2/39D5 + 62AE -> verdict C2/39C3 -> blocked C2/36B6 / integrate C2/0F38).
@@ -83,9 +84,9 @@ static inline uint16_t CtWorldStreamChip(const CtWorldStream* st, int bg, int wx
 // Seed from live WRAM + VRAM (LakeSnes ppu->vram, word-addressed).
 void CtWorldStreamSeed(CtWorldStream* st, const uint8_t* ram, const uint16_t* vram);
 
-// Build both 64x32 tilemaps around the camera (the C2 loader's full expansion) and align the cursors, for
-// when no live VRAM exists (ct_assets.dat mode). Each slot gets the world column/row nearest the camera.
-void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c);
+// Build both 64x32 tilemaps around the cursors $E3-$EA (C2/09C5 for each layer), which place the camera's four words
+// too. Each slot gets the world column/row nearest the camera.
+void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram);
 // The whole world as cells (BG1, BG2), row by row: 96 x 64 blocks of 2 x 2, straight from the block grids. `ext` (the
 // scene-adjustments mod's sides past a map's edge; NULL: none): where the BG2 grid is empty (block 0) both BGs' blocks come
 // from these 96 x 64 grids (1999 A.D.'s map shows 1000 A.D.'s geography past its edge, drawn with its own blocks).
@@ -160,7 +161,7 @@ void CtWorldDrawListInit(uint8_t* ram);     // C2/0BF6 -- the $B400 template, on
 void CtWorldDrawListReset(uint8_t* ram);    // C2/0C4D -- at the top of the world frame, before the object pass (C2/032B)
 // C2/032E + C2/034D + C2/0CEA/0D08: park the OAM shadow and decode the list into $7E:0700/$0900 -- after the
 // object pass (C2/0336). The next NMI DMAs it to OAM, so the raster shows the previous frame's build.
-void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV);
+void CtWorldOamBuild(uint8_t* ram);
 // The picture's record of that build (render-only, no RAM): the figures it drew (frame.h CtFrameWorldFigs) and every
 // piece of theirs without C2/0D97's -15..255 X cut (for the widescreen's sides), both in OAM order (first in front).
 typedef struct CtWorldPiece { int16_t x, y; uint16_t word; uint8_t size, fig; } CtWorldPiece;
@@ -179,12 +180,12 @@ int  CtWorldObjShown(int blockAddr);        // != 0 iff that block enqueued a fr
 // fidget once at $02B1 == $F0, stand again on a blocked step) and its per-frame C2/0E1D tick. `dir` = the
 // pressed cardinal (0 Up, 1 Down, 2 Left, 3 Right; the ROM's priority Up > Down > Left > Right), -1 = no
 // input, -2 = non-interactive ($027C != 1: tick only). `phaseBefore` = the mover's phase before this frame's
-// CtWorldMoverFrame, `blocked` = that call refused the press (C2/39C3). `facingInit` seeds +28 the first time
-// (C2/34F8 takes $0104 & 3). The block: the object whose handler word is $3404 ($0D70 / $0DF0).
+// CtWorldMoverFrame, `blocked` = that call refused the press (C2/39C3).
+// The block: the object whose handler word is $3404 ($0D70 / $0DF0).
 int  CtWorldHasLead(const uint8_t* ram);   // is a class-$3404 player object present at all?
 int  CtWorldHasObjClass(const uint8_t* ram, uint16_t cls);   // is a block of this handler word live?
 int  CtWorldLeadBlock(const uint8_t* ram);
-void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked, int facingInit);
+void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked);
 // The overworld pass's inline `JSL C7/0004` (C2/2F0F): the host posts the staged mailbox on its SPC and returns the NMIs
 // the call crossed. A positive count suspends the pass (CtWorldTakePassSuspend); the next CtWorldAmbientFrame resumes it.
 void CtWorldSetSoundPort(const CtSoundPort* port);   // NULL detaches; `post` returns the NMIs the JSL crossed
@@ -203,17 +204,17 @@ void CtWorldLeadArrive(uint8_t* ram);     // C2/375F: the arrival's cell test ->
 
 // Field -> overworld return: a field 'world' exit arrives with $0102/$0103 = the arrival 8 px cell (the
 // exit record's dpos >> 3) and $0104 = facing. Seeds the camera and mover as the C2 loader does: the
-// player at cell*8, the camera centred (pos - (128,112), wrapped), the stream cursors at camera/8.
-void CtWorldEnter(CtWorldCam* c, CtWorldMover* m, int cell8x, int cell8y);
+// player at cell*8, the camera centred (pos - (128,112), wrapped), the cursors $E3-$EA at camera/8.
+void CtWorldEnter(uint8_t* ram, CtWorldMover* m, int cell8x, int cell8y);
 
 // Advance one frame of scroll and streaming: applies the player step (dx,dy) to the camera as
 // CtWorldCamFrame does and maintains the two VRAM tilemaps.
 // ram = live WRAM (block defs $3000/$3800, grids $4000/$5800).
-void CtWorldStreamFrame(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int dx, int dy);
+void CtWorldStreamFrame(CtWorldStream* st, uint8_t* ram, int dx, int dy);
 // Its two halves. The NMI's: last frame's queued columns / rows land in the tilemaps and the staging restarts ($E0).
 // The lead's: the camera apply C2/36F7 of its step (dx, dy), which belongs to the lead's visit in the object pass.
 void CtWorldStreamNmi(CtWorldStream* st);
-void CtWorldStreamApply(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int dx, int dy);
+void CtWorldStreamApply(CtWorldStream* st, uint8_t* ram, int dx, int dy);
 // The lead's visit in the object pass. The lead (class $3404) is a block of the pass and its handler runs in its slot,
 // after the blocks before it (the world's script among them). Its free-roam phases -- the input frame C2/3567 and the
 // step C2/36ED -- are the host's mover: CtWorldAmbientFrame calls this in the lead's slot.

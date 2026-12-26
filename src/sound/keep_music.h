@@ -22,6 +22,8 @@ typedef struct SndKeep SndKeep;
 SndKeep* SndKeepNew(SndMachine* m, void (*out)(void* ctx, const int16_t* lr, int n), void* ctx);
 void SndKeepFree(SndKeep* k);                         // m has its sink and observer back
 void SndKeepPort(SndKeep* k, int port, uint8_t v);    // the CPU's store to $2140+port: before it is given to m
+void SndKeepHold(SndKeep* k, int on);                 // m is about to hold an upload (SndMachineHold), or has: the song's
+                                                      //   machine holds its own copy of it, and as long as m did
 int  SndKeepRun(SndKeep* k);                          // after m ran: the song caught up and the sound given out. 0: it fell
                                                       //   out of step (free it and start again)
 void SndKeepNewest(const SndKeep* k, int16_t* out, int n);   // the newest n samples given out (SndMachineNewest's twin)
