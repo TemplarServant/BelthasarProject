@@ -305,6 +305,46 @@ console's odd frames are 4 master cycles short -- snes.c's line 240 -- 17,087.81
 (audio.c apuFrameCycles); the attract's checks it moved were renumbered a frame or two: overworld_entry_sound.md sec. 8.) In play the field draws all four (CtEndingPicHas); entries 10 / 15 are not
 compared in play (no drive reaches them: the oracle walked the `glb[$6D]` branch from the core to the fair, saves/ending_re/a1_*).
 
+## 10. The tables, read once a frame (2026-12-24)
+
+`CtSeqPicLinesFill` walks the HDMA tables as the hardware does and writes down what each line's transfer hands out
+(`CtFrameStageLines`, src/frame.h: the register and the byte, in order; line 0 is the transfer before the first line). It is the
+only reader of the tables. `CtSeqPicFrame` takes that record and no memory of the stage's; the lines' drawing took each line's
+registers from a record already.
+
+**When they are read.** After all of the frame's code (the stage's NMI, its hooks and its tasks), as before: `CtSeqStagePicFrame`
+is the last thing of a stage's frame. HDMA writes registers and never the WRAM, so reading every line's bytes before the first is
+drawn gives the same bytes. MEASURED:
+- In the port (`CT_STAGELINES=1`, tools/stage_lines_check.py) no frame of any stage has a table written between its reading and the
+  picture's end. In the race 2,659 of 2,737 frames are unlike the frame before: read ahead of the frame's code they would be wrong.
+- On the rule's cartridge (`--seqpiccmp` with `CT_ORACLE_LOGICAL=1 CT_ORACLE_VIRTUAL_BEAM=1`), `SEQPICCMP_TABLES=1` reads the tables
+  as each picture begins and again as it ends, and counts the frames that had any:
+
+  | Stage | Frames | With HDMA | Writes | Tables otherwise at the end |
+  |---|---|---|---|---|
+  | the race (attract) | 430 | 384 | 781,590 | 1 (frame 36) |
+  | entry 3 (attract) | 300 | 265 | 179,036 | 1 (frame 52) |
+  | entry 4 | 1,100 | 1 (its first, still the room's) | 44 | 0 |
+  | entry 6 | 700 | 668 | 1,265,005 | 1 (frame 32) |
+  | entry 7 | 400 | 0 | 0 | 0 |
+  | the ending (`FF 2B`) | 400 | 352 | 641,313 | 1 (frame 49) |
+  | the gate warp | 900 | 783 | 1,728,844 | 0 |
+
+  The one frame is the stage's setup, in forced blank (INIDISP $80): nothing of it shows. The pictures drawn from the one reading and
+  from the other (`SEQPICCMP_LATE=1`) differ from the cartridge's on the same frames: none, but the gate warp's first 17 and entry 4's
+  first. Those are the room's own pictures: `--xlatentries` has the warp's program entered (FD:FFF1) in the vblank before the 18th
+  picture and entry 4's (C3:0000) in the vblank before the 2nd. No store made in the middle of a picture shows.
+- **Open:** entry 5 is not measured on the cartridge. No recipe makes a state at the vortex.
+- Off the rule the race's code runs past the vblank: read as the picture begins, 192 of its 430 frames differ, and none read as it
+  ends; entry 3, 66 and 1 of 300. That is the CPU's time against the beam, which the rule takes out (CLAUDE.md).
+
+In the port entry 5 (the vortex)'s tables differ on every one of its 1,157 frames, and none is written under
+the picture. No recipe stands at the vortex, so the drive asks for the stage by C0/21E1's own request byte (`$0139 = 0B`) in a
+room at rest; and its main loop never waits, so a table read late on the cartridge would be the CPU's time again.
+
+Entries 4 and 7 use no HDMA in the port's drives (0 writes). The sound's cost of a table (`CtAudioSetRuleHdmaStage`) reads
+them on its own: it prices the DMA against the beam and draws nothing.
+
 ## The frames between (a mod, 2026-12-12)
 
 Not the cartridge's: a player option (settings.h `interpolate`, off in every headless run), outside the ROM mandate.

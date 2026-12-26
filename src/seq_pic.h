@@ -10,6 +10,7 @@
 #define CT_SEQ_PIC_H
 
 #include <stdint.h>
+#include "frame.h"   // CtFrameStageLines
 
 typedef struct CtSeqPic {
   uint16_t vram[0x8000];
@@ -47,10 +48,12 @@ void CtSeqPicWrite(CtSeqPic* p, uint8_t adr, uint8_t val, int line);
 // A register read the stage's code makes ($2138 OAM data, $213E STAT77): the PPU's answer, its side effects (the OAM address, the
 // open bus) kept.
 uint8_t CtSeqPicReg(CtSeqPic* p, uint8_t adr);
-// The frame: the walk (the HDMA's init and first transfer, then lines 1..224 each evaluated and followed by its HDMA
-// transfer), which leaves p as the stage's code reads it; then the pixels, which change nothing in p. rgb is 256 x 224
-// RGB888 (may be NULL).
-void CtSeqPicFrame(CtSeqPic* p, const CtSeqPicHdma ch[8], uint8_t hdmaen, CtSeqPicRead rd, void* ctx, uint8_t* rgb);
+// The HDMA tables as they stand now, turned into what each line writes. The only reader of the tables.
+void CtSeqPicLinesFill(CtFrameStageLines* out, const CtSeqPicHdma ch[8], uint8_t hdmaen, CtSeqPicRead rd, void* ctx);
+// The frame: the walk (the HDMA's first transfer, then lines 1..224 each evaluated and followed by its transfer, all from
+// `lines`; NULL: no HDMA), which leaves p as the stage's code reads it; then the pixels, which change nothing in p. rgb is
+// 256 x 224 RGB888 (may be NULL).
+void CtSeqPicFrame(CtSeqPic* p, const CtFrameStageLines* lines, uint8_t* rgb);
 // The widescreen (a host mod, src/settings.h; never set by a grading harness): g_seqPicWideSide > 0 draws that many
 // columns each side of the 256 into g_seqPicWideOut (RGB, 256 + 2 * side wide, row = line - 1; its middle is left to the
 // caller), as snes/ppu.c's g_ppuWideSide does for the vendored PPU: the layers at their own place past the screen's edge (BG
@@ -125,6 +128,7 @@ typedef struct CtSeqStagePic {
   CtSeqPic p;
   CtSeqPicHdma ch[8];
   uint8_t hdmaen;           // $420C (the stage NMI writes it from $038C, C3/08FD)
+  CtFrameStageLines lines;  // ...and what they wrote in the last frame drawn, line by line
   uint16_t vaddr;           // $2116
   uint8_t vmain;            // $2115
   uint8_t cgadd;            // $2121
@@ -143,7 +147,7 @@ void CtSeqStagePicVramRead(CtSeqStagePic* sp, uint8_t* w, uint32_t dst, unsigned
 // the address when $2116 was written -- refills and the address steps on the read VMAIN bit 7 names ($213A when set, $2139 when
 // clear), so with VMAIN $80 the first word comes twice.
 void CtSeqStagePicVramReadWords(CtSeqStagePic* sp, uint8_t* w, uint32_t dst, unsigned n);
-// The stage's frame drawn from `w`'s HDMA tables.
+// The stage's frame: `w`'s HDMA tables read into sp->lines, then drawn from there.
 void CtSeqStagePicFrame(CtSeqStagePic* sp, const uint8_t* w, uint8_t* rgb);
 
 

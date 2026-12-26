@@ -44,8 +44,8 @@ records `CtFramePieces`; each piece then looks for its OAM entry (sec. 2).
 
 ### Elsewhere
 
-The overworld's placement is C2/0CEA (a linked list from `$B500`) -> C2/0D08; the port keeps each entry's object and the pieces
-before the cut (`CtWorldOamKeys`, `CtWorldOamWide`, src/world.c:820). **The overworld already has the list this survey is
+The overworld's placement is C2/0CEA (a linked list from `$B500`) -> C2/0D08; the port keeps the figures it drew and the pieces
+before the cut (`CtWorldOamFigs`, `CtWorldOamWide`, src/world.c). **The overworld already has the list this survey is
 about.** The `$C3` stages and the title write their own OAM shadow from the overlay's code.
 
 ## 2. Who reads the OAM back

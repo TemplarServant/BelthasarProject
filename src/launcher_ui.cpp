@@ -4,7 +4,10 @@
 // verified, and the setup makes the game's data from it. Nothing of the game is shown or needed here.
 //
 // CT_LAUNCHER_SHOT=<file.bmp> (debug, docs): render CT_LAUNCHER_DEMO's page (choose | verified | running | failed |
-// done) with made-up status, save the window to the file and quit -- the screen's pictures without a setup run.
+// done) with made-up status, save the window to the file and quit -- the screen's pictures without a setup run. Without
+// CT_LAUNCHER_DEMO the page is the data folder's own (tools/setup_old_data_cmp.py). A line on the console says the page,
+// the reason it gives for making the data again, and the room left above the buttons. CT_LAUNCHER_SMALL=1: the smallest window.
+// CT_LAUNCHER_ENDED=1: the picture waits until the setup the screen started has ended.
 #include "launcher.h"
 #include "rom_verify.h"
 #include "SDL.h"
@@ -182,13 +185,16 @@ extern "C" int CtLauncherUi(CtLauncher* L, const char* dropped) {
     if (gK < 1.0f) gK = 1.0f;
     if (gK > 3.0f) gK = 3.0f; }
   const char* shot = getenv("CT_LAUNCHER_SHOT");
+  const int least = shot && getenv("CT_LAUNCHER_SMALL");      // the picture at the smallest size the window takes
+  const int ended = shot && getenv("CT_LAUNCHER_ENDED");      // the picture waits for the setup the screen started
+  const int minW = 560, minH = 500;                          // (the progress page with the reason, in the widest font)
   SDL_Window* win = SDL_CreateWindow("Belthasar Setup", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                     (int)(720 * gK), (int)(520 * gK), SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE
+                                     (int)((least ? minW : 720) * gK), (int)((least ? minH : 520) * gK), SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE
                                      | (shot ? SDL_WINDOW_HIDDEN : 0));
   SDL_Renderer* ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC) : NULL;
   if (!ren) ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE) : NULL;
   if (!ren) { if (win) SDL_DestroyWindow(win); SDL_QuitSubSystem(SDL_INIT_VIDEO); return 0; }
-  SDL_SetWindowMinimumSize(win, (int)(560 * gK), (int)(460 * gK));
+  SDL_SetWindowMinimumSize(win, (int)(minW * gK), (int)(minH * gK));
   SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
 
   IMGUI_CHECKVERSION();
@@ -201,6 +207,9 @@ extern "C" int CtLauncherUi(CtLauncher* L, const char* dropped) {
 
   Phase phase = CHOOSE;
   char msg[512] = "", romShown[1100] = "";
+  int oldData = CtLauncherOldData(L);                       // (asked again when a setup ends: it may have made it new)
+  const char* why = NULL;                                   // the reason the page on the screen gives
+  float room = 0;                                           // between the page's end and the buttons
   CtSetupJob* job = NULL;
   CtSetupStatus st; memset(&st, 0, sizeof st);
   Uint32 started = 0;
@@ -232,7 +241,7 @@ extern "C" int CtLauncherUi(CtLauncher* L, const char* dropped) {
     else { romShown[0] = 0; if (!strcmp(demo, "bad")) snprintf(msg, sizeof msg, "%s", "This file is not the supported dump: Chrono Trigger (USA), 4194304 bytes (got 3145728 bytes)."); }
   } else if (dropped) {
     if (take(dropped)) start();                             // dropped on the executable: straight on
-  } else if (CtLauncherReady(L)) phase = DONE;
+  } else if (!oldData && CtLauncherReady(L)) phase = DONE;
   else if (FILE* f = fopen(L->rom, "rb")) { fclose(f); if (take(L->rom)) start(); }   // an earlier, unfinished setup
 
   int frames = 0;
@@ -249,6 +258,7 @@ extern "C" int CtLauncherUi(CtLauncher* L, const char* dropped) {
         if (st.exitCode == 0 && CtLauncherReady(L)) phase = DONE;
         else { phase = FAILED; snprintf(msg, sizeof msg, "The setup stopped (exit code %d).", st.exitCode); }
         CtLauncherSetupFree(job); job = NULL;
+        oldData = CtLauncherOldData(L);
       }
     }
 
@@ -312,6 +322,12 @@ extern "C" int CtLauncherUi(CtLauncher* L, const char* dropped) {
       ImGui::SameLine();
       ImGui::SetCursorScreenPos(ImVec2(right - ob, ImGui::GetCursorScreenPos().y));   // (SameLine's offset is the group's)
       if (formButton("Open folder") && !demo) CtLauncherReveal(L->data);
+      why = NULL;
+      if (oldData && phase != DONE) {
+        why = "The data in this folder was made by another version of Belthasar, so it has to be made again. "
+              "Your save is not touched.";
+        statusLine(0, why);
+      }
       if (phase == CHOOSE || phase == VERIFIED) {
         ImGui::TextWrapped("The data is made on this computer from the ROM, once (about 15-20 minutes). After that the "
                            "game reads only its own data: the ROM is not needed to play.");
@@ -331,6 +347,7 @@ extern "C" int CtLauncherUi(CtLauncher* L, const char* dropped) {
       }
     }
     groupEnd(g);
+    room = H - 54 * gK - ImGui::GetItemRectMax().y;
     ImGui::EndGroup();
 
     // the bottom bar: a line, the buttons at the right
@@ -351,7 +368,8 @@ extern "C" int CtLauncherUi(CtLauncher* L, const char* dropped) {
       if (r == 2) quit = 1;
     } else if (phase == RUNNING) {
       if (rightButtons("Cancel", false, true, NULL) == 1 && !demo) {
-        CtLauncherSetupFree(job); job = NULL; phase = FAILED; snprintf(msg, sizeof msg, "The setup was cancelled.");
+        CtLauncherSetupFree(job); job = NULL; oldData = CtLauncherOldData(L);
+        phase = FAILED; snprintf(msg, sizeof msg, "The setup was cancelled.");
       }
     } else if (phase == FAILED) {
       int r = rightButtons("Try again", true, true, "Quit");
@@ -367,7 +385,13 @@ extern "C" int CtLauncherUi(CtLauncher* L, const char* dropped) {
     SDL_SetRenderDrawColor(ren, 0xF0, 0xF0, 0xF0, 255);
     SDL_RenderClear(ren);
     ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), ren);
-    if (shot && ++frames == 4) { saveShot(ren, shot); quit = 1; }
+    if (shot && !(ended && job) && ++frames == 4) {
+      static const char* const page[] = { "choose", "verified", "running", "failed", "done" };
+      printf("launcher: page %s, why %s, room %d px\n", page[phase], why ? why : "-", (int)room);
+      fflush(stdout);
+      saveShot(ren, shot);
+      quit = 1;
+    }
     SDL_RenderPresent(ren);
   }
   (void)play;

@@ -108,6 +108,66 @@
 // to the next frame after it, as the branch's own `continue` did.
 // The overworld map stash (moved out of main() with the branch that uses it).
 static uint8_t owMapStash[0xF0 + 0x1000];
+// CT_OWLANDCMP=1: on every lit frame of the walkable world, the cells the 224 lines show as the ROM streams them against
+// the whole world's (host_world.c owLandCompare); one line at the exit.
+static struct { long lit, differ, cells; int edges, worlds, h, v, had; } owlc;
+static void owLandCmpEnd(void) {
+  int n = 0; for (int i = 0; i < 8; i++) n += owlc.worlds >> i & 1;
+  printf("owland: %ld frames of %d world(s), %d edges crossed, %ld differ (%ld cells)\n", owlc.lit, n, owlc.edges, owlc.differ, owlc.cells);
+}
+static int owLandCmpOn(void) {
+  static int on = -1;
+  if (on < 0) { const char* e = getenv("CT_OWLANDCMP"); on = e && *e; if (on) atexit(owLandCmpEnd); }
+  return on;
+}
+static void owLandCmpFrame(const FieldMain* fm, const CtFrameWorld* fr) {
+  if (!owLandCmpOn()) return;
+  if (fr->kind != CT_WORLD_LAND || fr->level <= 0) { owlc.had = 0; return; }
+  const int h = fr->map.bg1h, v = fr->map.bg1v; const long bad = owLandCompare(fr);
+  owlc.lit++; owlc.worlds |= 1 << (fm->wd.world & 7); owlc.cells += bad;
+  // (an edge: the camera's step is small round the world and large on its numbers)
+  if (owlc.had) owlc.edges += (abs(h - owlc.h) > 0x5E0) + (abs(v - owlc.v) > 0x3E0);
+  owlc.h = h; owlc.v = v; owlc.had = 1;
+  if (bad && owlc.differ++ < 8) printf("owland: f%d world %d camera %d,%d: %ld cells differ\n", fm->frameNo, fm->wd.world, h, v, bad);
+}
+// CT_OWFIGCMP=1: on every frame of the overworld, its OAM made again from the frame's figures against the one the picture
+// shows (the entries past the figures' are the ones C2/034D parks); one line at the exit. =list: each figure the run shows,
+// once -- its world, its class, its place in the party, its pose (C3:E000's id whose script opens with it) and its frame.
+// (Black frames are counted apart: the way back from the gauge or the map puts the shadow C2/2E23 stashed back, C2/2E72,
+// and its first frame shows that OAM under no light, with no figures of it.)
+static struct { long frames, figs, entries, differ, black; int most; } owfc;
+static void owFigCmpEnd(void) {
+  printf("owfigs: %ld frames, %ld figures (%d in a frame at most), %ld entries, %ld frames whose OAM is not its figures' (%ld more black), %d left out\n",
+         owfc.frames, owfc.figs, owfc.most, owfc.entries, owfc.differ, owfc.black, CtWorldOamLost());
+}
+static void owFigList(const FieldMain* fm, const CtFrameWorldFigs* fg) {
+  static uint32_t seen[2048]; static int n;
+  for (int i = 0; i < fg->n; i++) {
+    const CtFrameWorldFig* f = &fg->e[i];
+    const uint32_t id = ((uint32_t)f->cls << 16 | f->desc) ^ (uint32_t)(f->slot << 29) ^ (uint32_t)(fm->wd.world << 26);
+    int k = 0; while (k < n && seen[k] != id) k++;
+    if (k < n || n == 2048) continue;
+    seen[n++] = id;
+    printf("owfig: world %d class $%04X slot %d pose %d frame %02X:%04X\n", fm->wd.world, f->cls, f->slot,
+           f->descBank == 0xC3 ? CtWorldAnimIdForDesc(f->desc, 0, 0xA5) : -1, f->descBank, f->desc);
+  }
+}
+static void owFigCmpFrame(const FieldMain* fm, const CtFrameWorldFigs* fg, int lit) {
+  static int on = -1;
+  if (on < 0) { const char* e = getenv("CT_OWFIGCMP"); on = e && *e ? 1 + !strcmp(e, "list") : 0; if (on) atexit(owFigCmpEnd); }
+  if (!on) return;
+  uint8_t oam[sizeof fm->wd.oamShow]; const uint8_t* show = fm->wd.oamShow;
+  const int n = CtWorldOamFromFigs(fm->wd.wram, fg, oam);
+  int bad = n < 0 || n > 128;
+  for (int i = 0; i < 128 && !bad; i++)
+    bad = i < n ? memcmp(oam + i * 4, show + i * 4, 4) != 0 : show[i * 4 + 1] != 0xE0;
+  bad |= memcmp(oam + 128 * 4, show + 128 * 4, 32) != 0;   // (the entries' fifth bytes)
+  owfc.frames++; owfc.figs += fg->list; owfc.entries += n > 0 ? n : 0;
+  if (fg->list > owfc.most) owfc.most = fg->list;
+  if (bad && !lit) owfc.black++;
+  else if (bad && owfc.differ++ < 8) printf("owfigs: f%d world %d: %d figures, %d entries: not the OAM shown\n", fm->frameNo, fm->wd.world, fg->list, n);
+  if (on == 2) owFigList(fm, fg);
+}
 void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // The oracle runs here too, first, as on the field: its input comes from the same fieldLockInputBits and the
   // same parsed drive, so both machines get the same buttons on the same frame. Nothing here needs a scene: the
@@ -193,24 +253,20 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // always into fb; the widescreen composes a wider picture first, from a picture-only tilemap around the camera,
   // and its middle is replaced by the view at the present.
   int owWideW = hostWideW(), owWideX = (owWideW - CAMW) / 2;
-  g_owWide = owWideW > CAMW;
-  owFrameLinesFill(&g_owFrameLines, &fm->wd);        // the frame's line records (frame.h CtFrameLines): after the pass, once
-  owFrameMapFill(&g_owFrameMap, &fm->wd);            // ...and its map (CtFrameWorldMap)
-  owWipeRowsFill(&g_frameWin, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines);
-  owCurtainFill(&g_frameWin, fm->wd.wram, &g_owFrameLines);
-  g_owPlacardDx = 0; g_owPlacardDy = 0; g_owPlacardN = 0;
-  const int owTall = fieldTallWorldOn(fm);           // (the display's taller picture's world, R6)
-  if ((g_owWide || owTall) && fm->wd.wram)                     // the placard's pieces: the descriptor its own script parked on
-    for (int b = OWOBJ_BASE; b < OWOBJ_END && !g_owPlacardN; b += OWOBJ_STRIDE) {
-      const uint8_t* B = fm->wd.wram + b;
-      if ((B[0] | (B[1] << 8)) != OWOBJ_CLASS_VM || B[OWOBJ_ATTR] != 0x31 || B[OWOBJ_ANIMBK] != 0xC3) continue;
-      if (CtWorldAnimIdForPtr(B[OWOBJ_ANIM] | (B[OWOBJ_ANIM + 1] << 8), 0x75, 0x7B) < 0) continue;
-      int dx, dy, nm, fl, n = CtWorldAnimPiece(B, 0, &dx, &dy, &nm, &fl);
-      for (int q = 0; q < n && q < 8; q++) { CtWorldAnimPiece(B, q, &dx, &dy, &nm, &fl); g_owPlacardName[g_owPlacardN++] = nm; }
-      g_owPlacardDx = g_owWide ? -owWideX : 0;
-      g_owPlacardDy = owTall ? hostPicH() - CAMH - (hostPicH() - CAMH) / 2 : 0;   // (the bottom band's lines)
-    }
-  owFrameObjsFill(&g_owFrameObjs, &fm->wd, &g_owFramePalette);   // the frame's sprites (frame.h CtFrameWorldObjs)
+  // Which of the world's screens the frame is in, and the level it is shown at: the scene's own fade, under the world's
+  // INIDISP as this frame's NMI took it ($1C force blank, $1D level). (The menu's two fades are the world's own objects:
+  // C2/2EC1 -> class $20A2, C2/2EC4 -> class $2105, world.c obFade.)
+  OwFrameAsk ask = { .W = owWideW, .H = fieldTallWorldOn(fm) ? hostPicH() : CAMH, .ext = CtSettingsGet()->sceneAdjust && fm->wd.extOn, .land = owLandCmpOn(),
+                     .scripted = fm->owGaugePh == 0 && fm->owMapPh == 0, .level = (owIni & 0x80) ? 0 : (owIni & 0x0F) };
+  if (fm->fadeBri < ask.level) ask.level = fm->fadeBri;
+  ask.kind = fm->owGaugePh == 3 || fm->owGaugePh == 4 ? CT_WORLD_GAUGE : fm->owMapPh == 3 || fm->owMapPh == 4 ? CT_WORLD_MAP
+           : fm->owGaugePh == 2 || fm->owGaugePh == 5 || fm->owMapPh == 2 || fm->owMapPh == 5 ? CT_WORLD_OFF : CT_WORLD_LAND;
+  owFrameFill(&g_owFrame, &fm->wd, &g_frameWin, &ask);   // the overworld's frame (frame.h CtFrameWorld): after the pass, once
+  const CtFrameWorld* fr = &g_owFrame;
+  owLandCmpFrame(fm, fr);
+  owFigCmpFrame(fm, &fr->figs, fr->level > 0);
+  owWipeRowsFill(&g_frameWin, fr);
+  owCurtainFill(&g_frameWin, fm->wd.wram, &fr->lines);
   owLeadPoseFrame(&fm->wd);
   CtMotFrame* owMot = &g_motBuf[g_motIdx];
   CtMotBegin(owMot, owWideW); g_motViewX = owWideX;
@@ -218,36 +274,22 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     owMot->scene = 0x10000 | CtWramSys(fieldWram())[0x100]; owMot->camX = cs->bg1h; owMot->camY = cs->bg1v;
     owMot->o2x = cs->bg2h - cs->bg1h; owMot->o2y = cs->bg2v - cs->bg1v;
     owMot->o3x = cs->bg3h - cs->bg1h; owMot->o3y = cs->bg3v - cs->bg1v; owMot->bg3X = cs->bg3h; owMot->bg3Y = cs->bg3v;
-    static CtWorldStream owViewStm;                  // (the widescreen's wider cells, round the same camera)
     OwNat* nat = &g_owNat[g_motIdx];                 // (what the native frames between draw this frame from)
-    CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
-    nat->n = 0; nat->map = &g_owFrameMap; nat->pal = &g_owFramePalette; nat->lines = &g_owFrameLines; nat->view = vw;
+    nat->n = 0; nat->world = fr; nat->view = fr->view[owWideW > CAMW ? CT_WORLD_VIEW_WIDE : CT_WORLD_VIEW_SNES];
     if (owWideW > CAMW) {
-      const int ext = CtSettingsGet()->sceneAdjust && fm->wd.extOn;   // (past 1999's patch: another era's map, a mod)
-      const uint8_t* eg[2] = { NULL, NULL };
-      if (ext) owExtGrids(&fm->wd, eg);
-      owViewStm.ext[0] = eg[0]; owViewStm.ext[1] = eg[1];
-      CtWorldTilemapView(&owViewStm, fm->wd.wram, cs);
-      if (owViewStm.view) { vw.cell[0] = owViewStm.view[0]; vw.cell[1] = owViewStm.view[1]; vw.cols = CT_WORLD_VIEW_W; }
-      vw.W = owWideW; vw.X0 = owWideX; nat->view = vw;
-      g_mot = owMot; g_owNatRec = nat; worldComposeAt(g_wfb, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); g_mot = NULL; g_owNatRec = NULL;
+      g_mot = owMot; g_owNatRec = nat; worldComposeAt(g_wfb, fr, &nat->view); g_mot = NULL; g_owNatRec = NULL;
       memcpy(g_motPic, g_wfb, (size_t)owWideW * CAMH * 3);
     } }
   if (owWideW == CAMW) { g_mot = owMot; g_owNatRec = &g_owNat[g_motIdx]; }
   CtWorldTraceEnd(fm->wd.wram);                       // (CT_OWVEHTRACE: the frame as it ends, the main thread included)
-  { const CtFrameWorldView vw = ctFrameWorldViewSnes(&g_owFrameMap);
-    worldComposeAt(fb, &vw, &g_owFrameMap, &g_owFramePalette, &g_owFrameLines, &g_frameWin, &g_owFrameObjs); }
-  const int owGauge = fm->owGaugePh == 3 || fm->owGaugePh == 4, owMap7 = !owGauge && (fm->owMapPh == 3 || fm->owMapPh == 4 ||
-            (fm->owGaugePh == 0 && fm->owMapPh == 0 && g_owFrameLines.on && (g_owFrameLines.bgmode & 7) == 7));   // ($1E = 07 by a script: world 0's defeat scene)
-  const int owOff = fm->owGaugePh == 2 || fm->owGaugePh == 5 || fm->owMapPh == 2 || fm->owMapPh == 5;
+  worldComposeAt(fb, fr, &fr->view[CT_WORLD_VIEW_SNES]);
   // A picture that is not the walkable world's: one screen wide, so the widescreen's sides are black (as the extra lines
   // are, fieldTallWorldOn), and no frames between -- what they would be drawn from is the world under it.
-  const int owOwnPic = owGauge || owMap7 || owOff;
+  const int owOwnPic = fr->kind != CT_WORLD_LAND;
   if (owOwnPic && owWideW > CAMW) memset(g_wfb, 0, (size_t)owWideW * CAMH * 3);
-  if (owGauge || owMap7) owFrameM7Fill(&g_owFrameM7, &fm->wd, owGauge, &g_owFramePalette);
-  if (owGauge) worldComposeGauge(fb, &g_owFrameM7, &g_owFramePalette, &g_owFrameLines);   // the time gauge's own picture (mode 7)
-  else if (owMap7) worldComposeMap(fb, &g_owFrameM7, &g_owFramePalette, &g_owFrameLines);    // the world map's (mode 7)
-  else if (owOff) {                                // the NMI-off stretches: black ($1C = 80)
+  if (fr->kind == CT_WORLD_GAUGE) worldComposeGauge(fb, fr);   // the time gauge's own picture (mode 7)
+  else if (fr->kind == CT_WORLD_MAP) worldComposeMap(fb, fr);  // the world map's (mode 7)
+  else if (fr->kind == CT_WORLD_OFF) {               // the NMI-off stretches: black ($1C = 80)
     static int said = 0;
     if (!said) { said = 1; printf("owgauge: the NMI-off stretches draw black\n"); }
     memset(fb, 0, (size_t)CAMW * CAMH * 3);
@@ -341,13 +383,8 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     FILE* fp = fopen(bp, "wb");
     if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); }
   }
-  int owBri = fm->fadeBri;                          // scene-transition fade dims the overworld too
-  { int ib = (owIni & 0x80) ? 0 : (owIni & 0x0F);   // ...and the world's own INIDISP ($1C force blank, $1D level)
-    if (ib < owBri) owBri = ib; }
-  // (The menu's two fades are the world's own objects: C2/2EC1 -> class $20A2, C2/2EC4 -> class $2105, world.c obFade; the
-  // level is theirs, $1C / $1D as this frame's NMI took them.)
   // The frame's screen part (frame.h CtFrameScreen): the overworld's level as drawn, one stage, no blank lines.
-  g_frameScreen = (CtFrameScreen){ .level = owBri, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = owBri };
+  g_frameScreen = (CtFrameScreen){ .level = fr->level, .levelOver = 15, .over = 0, .blankFrom = CAMH, .motLevel = fr->level };
   const CtFrameScreen* scr = &g_frameScreen;
   if (scr->level < 15) {
     if (scr->level <= 0) memset(fb, 0, (size_t)CAMW * CAMH * 3);
@@ -382,7 +419,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       shown = g_wide; shownW = owWideW;
     }
     if (owMot->valid) CtMotSettle(owMot, g_motPic, shown, scr->motLevel);
-    if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fm, &g_frameWin, shown, shownW, owWideW > CAMW ? owWideX : 0, scr->motLevel);   // (R6)
+    if (shownW == hostWideW()) g_tallNext = fieldTallWorldRows(fr, shown);   // (R6)
     hostPresentMot(pr, shown, shownW, owMot->valid); }
   if (!fm->selftest && !g_noPace) hostPace();       // the host clock (top of file): frame k due at T0 + k/60 s
   if ((fm->menuPhase == 1 || fm->menuPhase == 3) && !fm->owMainStall) {   // the overworld's own menu clock: the NMIs of its two waits

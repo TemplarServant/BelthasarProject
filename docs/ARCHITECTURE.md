@@ -209,6 +209,7 @@ macOS integration's interface).
 | `launcher.c`, `launcher_ui.cpp`, `launcher_ui_stub.c` | The player's first start: the ROM screen that runs the setup (Windows and Linux). |
 | `macos_paths.m`, `macos_window.m`, `macos_menu.m` | macOS only (`macos.h`): the bundle's data folder and writable Application Support paths, the window's aspect constraint, the app menu's Settings item (it opens the F1 overlay). |
 | `android.c`, `touchpad.c` | The Android host, the on-screen gamepad. |
+| `player_files.c` | Which of the player's files the Android app runs on, and why not: asked by its start and by its file screen. |
 | `ct_shadow.c` | `ct.exe --shadow`: routine-level validation against the oracle ([SHADOW_PROPOSAL.md](SHADOW_PROPOSAL.md)). |
 | `settings.c` | `ct_settings.ini`: the player's options. Headless runs never read it. |
 | `omp_policy.c` | gcc builds only (`CT_OPENMP`): parks the option pictures' OpenMP threads between pictures (issue #6). |
@@ -240,7 +241,7 @@ Other top-level directories:
 | `snes/` | Vendored LakeSnes (MIT): the oracle's 65816, PPU, DMA, SPC700 and DSP, with the timing rule's hooks added. Every check's ground truth runs on it, so change it with care. A change to its state layout invalidates every `.state` file. |
 | `assets/` | The Python asset pipeline, ROM -> `ct_assets.dat` (`extract_assets.py` and its modules; standard library only). `bridge.py` is a debugging bridge, not part of the pipeline. |
 | `tools/` | Build, the regression suite, the disassembler, the oracle wrapper `ct.py` + `ctlib`, the generators (`gen/`), the recipes and fixtures, and about 160 `*_cmp.py` comparison tools that grade one behaviour against the oracle. Index: [tools/README.md](../tools/README.md). Python packages: [requirements.txt](../requirements.txt). |
-| `tests/` | Tests outside the suite: `test_host_tools.py` (the build driver and the macOS packager, ROM-free; the CI runs `python -m unittest discover -s tests`), `tables_proof.c` (the `ct_tables_proof` target) and `spc700_lengths.c` (`tools/spc700dis.py`'s opcode lengths against `snes/spc.c`). |
+| `tests/` | Tests outside the suite: `test_host_tools.py` (the build driver and the macOS packager, ROM-free; the CI runs `python -m unittest discover -s tests`), `test_regress_stop.py` (a check stopped by its limit or with the suite leaves no process running), `test_oracle_cache.py` (two oracle runs that write one path at the same time are each stored whole), `tables_proof.c` (the `ct_tables_proof` target) and `spc700_lengths.c` (`tools/spc700dis.py`'s opcode lengths against `snes/spc.c`). |
 | `disasm/notes/` | The reverse-engineering dossiers. |
 | `docs/` | This documentation. |
 | `android/` | The Android app's Gradle project and `CMakeLists.cmake` ([ANDROID.md](ANDROID.md)). |

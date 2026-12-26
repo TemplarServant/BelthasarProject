@@ -104,8 +104,7 @@ def main():
         keys = None
         rel = lambda f: f                                           # noqa: E731
     seed = os.path.join(WORK, 'seed.raw')
-    subprocess.run([P.CT, '--peek', state, seed, '--btnscript', '0:0'], cwd=ROOT, env=P.RULE, capture_output=True)
-    w = open(seed + '.wram', 'rb').read()
+    w = P.peek_wram(state, seed)
     lw = os.path.join(WORK, 'seed.lakewram')
     open(lw, 'wb').write(b'#lakewram' + bytes([10]) + b'RAM:131072:' + w)
     loc = (w[0x100] | (w[0x101] << 8)) & 0x1FF
