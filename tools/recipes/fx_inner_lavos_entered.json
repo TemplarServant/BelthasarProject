@@ -1,0 +1,17 @@
+{
+  "name": "fx_inner_lavos_entered",
+  "from": "lg_jackie_ch27",
+  "doc": "The room of the inner Lavos (loc 1DB), entered by play from 1DA and its fight not yet begun: lg_end_inner_lavos's own route from Jackie's ch27, its first five segments and 75 frames up.",
+  "steps": [
+    [
+      "pad",
+      "(10:200,110:2,10:20,1:2,0:6,(100:2,0:10)*8)*5,10:75"
+    ]
+  ],
+  "expect": {
+    "loc": "0x1DB",
+    "wram": {
+      "0x10000": "0xD6"
+    }
+  }
+}

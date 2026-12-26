@@ -55740,7 +55740,6 @@
         }
       ]
     },
-
     {
       "name": "frames-between-only-what-moves-is-the-whole-redraw",
       "argv": [
@@ -79151,6 +79150,180 @@
           "why": "every figure of the build is latched with the OAM the NMI took"
         }
       ]
+    },
+    {
+      "name": "battle-enemy-tech-7d-changes-form-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/enemy_actions.py",
+        "compare",
+        "tech",
+        "7D",
+        "--enemy",
+        "40",
+        "--fight",
+        "40/03/7/8,41/05/11/9",
+        "--hide",
+        "41",
+        "--frames",
+        "1000"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "enemy-actions: tech 7D by 40: cartridge f355-f457, port f355-f457: 103 pictures, 0 differ; the whole fight 647, 0 differ"
+      ],
+      "pin": [
+        "^enemy-actions: "
+      ],
+      "tier": "full",
+      "timeout_s": 240,
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "{ seat = x; break; }            // 9BD5",
+          "replace": "{ break; }            // 9BD5",
+          "why": "the hidden seat is never found (C1/9BD5): no action, the enemy keeps its form"
+        }
+      ],
+      "note_pass": "an enemy that changes form and back (40 <-> 41, tech 7D): every picture the cartridge's",
+      "notes": "Op 07 (C1/9B8D) takes a hidden seat of the formation with the id +1, brings it in and hides the actor; the other form is staged hidden, as the scenes that place the pair do (op 7E: `$AF15` bit 7). The pair 40/41 in gato_wait's arena, the first turn pointed at the entry of 40's own script. A fight that does not start, or an action that does not begin on both sides, prints NOT COMPARED: the pin fails. disasm/notes/battle_ai_interp.md."
+    },
+    {
+      "name": "battle-enemy-tech-67-with-its-partners-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/enemy_actions.py",
+        "compare",
+        "tech",
+        "67",
+        "--enemy",
+        "6D",
+        "--fight",
+        "@199:29",
+        "--frames",
+        "1200"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "enemy-actions: tech 67 by 6D: cartridge f673-f1176, port f673-f1176: 504 pictures, 0 differ; the whole fight 847, 0 differ"
+      ],
+      "pin": [
+        "^enemy-actions: "
+      ],
+      "tier": "full",
+      "timeout_s": 240,
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "      s[BR_COACTOR_SEAT + k] = s[BR_TARGET_LIST];",
+          "replace": "      /* MUT */;",
+          "why": "the entry's partners are never seated: the technique has nobody beside the actor"
+        }
+      ],
+      "note_pass": "a technique done with partners, in the formation that has them (Thrasher, @199:29, tech 67): every picture the cartridge's",
+      "notes": "A technique's entry names its partners' seats (op 02's bytes +3 / +4), read as C1/9A3D-9AE2 does; alone in the arena the same action is a state no fight of the game has, and differs. The formation of scene 199 in gato_wait's arena, the first turn pointed at the entry of 6D's own script. disasm/notes/battle_ai_interp.md."
+    },
+    {
+      "name": "battle-enemy-tech-96-in-the-forts-last-stand-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/enemy_actions.py",
+        "compare",
+        "tech",
+        "96",
+        "--enemy",
+        "A0",
+        "--state",
+        "saves/battle_re/fort_last_stand.state",
+        "--seat",
+        "6",
+        "--at",
+        "800",
+        "--drive",
+        "58:a,118:a,178:a,238:a,298:a,358:a,418:a,478:a,538:a,598:a,658:a",
+        "--frames",
+        "1900"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/fort_last_stand.state"
+      ],
+      "expect": [
+        "enemy-actions: tech 96 by A0: cartridge f1051-f1567, port f1051-f1567: 517 pictures, 0 differ; the whole fight 1120, 0 differ"
+      ],
+      "pin": [
+        "^enemy-actions: "
+      ],
+      "tier": "full",
+      "timeout_s": 240,
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "      s[BR_COACTOR_SEAT + k] = s[BR_TARGET_LIST];",
+          "replace": "      /* MUT */;",
+          "why": "the entry's partners are never seated: the technique has nobody beside the actor"
+        }
+      ],
+      "note_pass": "Flea Plus's technique 96 with Great Ozzie and Super Slash, in their own fight: every picture the cartridge's",
+      "notes": "The fight of loc 0B4 cannot be staged in gato_wait's arena, so it is reached by its own scene: Jackie's ch24 through the door from 0B3 by the ROM's loader (recipe fx_fort_last_stand), the scene's eleven boxes by A on the same frames on both sides, and from f800 (between the choice, f746, and Flea Plus's turn) the enemy's entry pointed at the one of its own script that starts 96. The state starts at the room's entry: from the last box the port's fight began 48 frames after the cartridge's. disasm/notes/battle_ai_interp.md."
+    },
+    {
+      "name": "battle-enemy-tech-43-of-the-inner-lavos-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/enemy_actions.py",
+        "compare",
+        "tech",
+        "43",
+        "--enemy",
+        "CD",
+        "--state",
+        "saves/battle_re/inner_lavos_entered.state",
+        "--seat",
+        "0",
+        "--at",
+        "1000",
+        "--drive",
+        "20:a,40:a,60:a,80:a,100:a,120:a,140:a,160:a,180:a,200:a,220:a,240:a,260:a,280:a,300:a,320:a,340:a,360:a,380:a,400:a,420:a,440:a,460:a,480:a,500:a,520:a,540:a,560:a,580:a,600:a,620:a,640:a,660:a,680:a,700:a,720:a,740:a,760:a,780:a,800:a,820:a,840:a,860:a,880:a",
+        "--frames",
+        "1800"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/inner_lavos_entered.state"
+      ],
+      "expect": [
+        "enemy-actions: tech 43 by CD: cartridge f1051-f1553, port f1051-f1553: 503 pictures, 0 differ; the whole fight 800, 0 differ"
+      ],
+      "pin": [
+        "^enemy-actions: "
+      ],
+      "tier": "full",
+      "timeout_s": 240,
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "      s[BR_COACTOR_SEAT + k] = s[BR_TARGET_LIST];",
+          "replace": "      /* MUT */;",
+          "why": "the entry's partners are never seated: the technique has nobody beside the actor"
+        }
+      ],
+      "note_pass": "the inner Lavos's technique 43 with its two parts, in its own fight: every picture the cartridge's",
+      "notes": "The fight of loc 1DB cannot be staged in gato_wait's arena, so it is reached by play: Jackie's ch27 walked from 1DA (recipe fx_inner_lavos_entered), the scene's boxes by A on the same frames on both sides, and from f1000 the enemy's entry pointed at the one of its own script that starts 43. disasm/notes/battle_ai_interp.md."
     },
     {
       "name": "battle-damage-element-32bit-vs-rule-cartridge",
