@@ -54024,6 +54024,111 @@
       "notes": "USER REPORT 2026-10-04 (translated from Portuguese): 'in the original game the party also follows crono on the world map (overworld)'. disasm/notes/ow_party_followers.md. The world's bootstrap allocates two blocks of class $3AE2 (+24 = the party slot) beside the lead; the port allocated them and never ran them (CtWorldAmbientFrame skipped the class). C2/3AE2 walks the lead's TRAIL ring ($1B5A cursor, $1B5B X / $1B7B Y words), reset by the lead's init (C2/353B + 391C) and pushed on each step arrival (C2/3757 -> 3934): idle while the lead is within 16 px (slot 1; 32 for slot 2) or +3 < 8, else target the ring one entry back (two for slot 2), pick the L path to the lead's cell that C2/41B5's two scans (C2/4205 rows, 425A columns, C2/62AE & 3) leave open, walk it 1 px a frame and re-decide every 8 frames on a cell edge. The world load also zeroes $02B1-$02B3 (C2/2C3B-2C41), the idle counters (Lucca's fidget at $F0). Drive: out of the 600 A.D. cathedral (catedral_user, Crono + Lucca), then south / east / west / north with pauses, each side's walk started the same number of frames after its OWN world init (the port's entry from this door comes up 31 frames sooner, a separate matter) and the port's press one frame later (its --walkscript press lands a frame before the auto-joypad). Compared per frame: the lead's X/Y, Lucca's X/Y, facing +28, phase +02, anim pointer +0B and the ring cursor -- 396/396 identical; without the push 381 differ, without the counters' zeroing her fidget fires 46 frames early. RE-PINNED 2026-10-22 (ce84bdb..404971a, run on Windows with the saves): the same 396 identical frames, port p169 -> p166 -- the world-1 load from the cathedral door is the ROM's walk, 39 black frames like the cartridge's (13,872,666 / 13,872,520 cycles), was 42; the remaining gap to the cartridge's follower init (f107 against the port's f72) lies after the load. ==== MUTATION [0] RE-DERIVED 2026-10-24: its find was gone after a refactor; the same break on the code that does it now (field.c:13724 (C2/3745-3757): the arrival now runs the ring push CtWorldLeadRingPush (C2/3934) and then CtWorldLeadArrive (C2/375F-376D, the cell scan); the mutation drops only the push)."
     },
     {
+      "name": "ow-lead-and-camera-cells-on-the-walk-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/ow_cells_cmp.py",
+        "walk"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/field_re/catedral_user.state",
+        "saves/field_re/catedral_user.lakewram",
+        "tools/ow_cells_cmp.py",
+        "tools/ow_follower_cmp.py"
+      ],
+      "expect": [
+        "ow-cells walk: aligned c201 p166; 408 frames; 0 differ in: lead.class lead.phase lead.place lead.walkpose lead.facing place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance",
+        "ow-cells walk: lead.velocity differs on 352 frames, first at +0: cartridge 0000000000000100 port 0000000000000000",
+        "ow-cells walk: lead.probe differs on 400 frames, first at +0: cartridge C8002001 port 00000000"
+      ],
+      "pin": [
+        "^ow-cells walk: "
+      ],
+      "mutations": [
+        {
+          "file": "src/host_world.c",
+          "find": "    LB[2] = (uint8_t)w->mv.phase;\n",
+          "replace": "/* MUT */\n",
+          "why": "the lead's phase byte +02 stands still: C2/36EA's INC and C2/3757's return"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "obPutW(ram + 0x24, c->bg3h); obPutW(ram + 0x2A, c->bg3v);",
+          "replace": "   /* MUT */",
+          "why": "$24 / $2A stay behind the BG3 drift C2/75FD"
+        },
+        {
+          "file": "src/world.c",
+          "find": "*v = val; owCellPut(ram, 0x26 + x, val);     // 071D STA $26,X",
+          "replace": "*v = val;   /* MUT */",
+          "why": "C2/071D STA $26,X: BG1's and BG2's vertical scroll words, on the way down"
+        },
+        {
+          "file": "src/world_map.c",
+          "find": "\n                               obPutW(ram + WR_CAM_STEP_X, (uint16_t)c->leadDx); obPutW(ram + WR_CAM_STEP_Y, (uint16_t)c->leadDy); }",
+          "replace": "\n }   /* MUT */",
+          "why": "C2/3725: the lead's step never reaches $1BF1 / $1BF3 on foot"
+        },
+        {
+          "file": "src/host_world.c",
+          "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(w->mv.posX >> 3);\n  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(w->mv.posY >> 3);\n",
+          "replace": "/* MUT */\n",
+          "why": "C2/3ACB: the lead's 8-pixel cells $0102 / $0103"
+        }
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "on a walk in 600 A.D. the lead's block, its place, the scrolls $20-$2B, the tile cursors, the camera step and the entrance latch read the cartridge's on every frame",
+      "notes": "The overworld's words the port keeps twice, WRAM and the host's structs, each counted by itself so that one hides no other. The drive and the alignment are ow-party-follower-walks-the-trail's. KNOWN DIFFERENCES, pinned as they are: lead.velocity (+1A..+21) and lead.probe (+2A..+2D). C2/3404's walk keeps both in the lead's block; the port keeps them in CtWorldMover and leaves the block's cells alone. They close when the mover works on the block itself instead of beside it, and these two lines go then. Any other cell named as different is a defect."
+    },
+    {
+      "name": "ow-step-out-of-the-epoch-elsewhere-and-walk-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/ow_cells_cmp.py",
+        "step-out"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/downloaded/ctjackie/states/ch24.state",
+        "saves/downloaded/ctjackie/srm/ch24.srm",
+        "tools/ow_cells_cmp.py",
+        "tools/ow_follower_cmp.py",
+        "tools/epoch_board_cmp.py"
+      ],
+      "expect": [
+        "ow-cells step-out: aligned c3119 p3543; 313 frames; 0 differ in: lead.class lead.phase lead.place lead.walkpose lead.facing place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance",
+        "ow-cells step-out: lead.velocity differs on 116 frames, first at +132: cartridge 0000FFFF00000000 port 0000000000000000",
+        "ow-cells step-out: lead.probe differs on 136 frames, first at +132: cartridge A0049801 port 00000000"
+      ],
+      "pin": [
+        "^ow-cells step-out: "
+      ],
+      "mutations": [
+        {
+          "file": "src/host_world.c",
+          "find": "    *L->vehicleModule = 0;\n    w->mv.posX = w->mv.probeX = (uint16_t)(ram[WR_PARTY_X] | (ram[WR_PARTY_X + 1] << 8));\n    w->mv.posY = w->mv.probeY = (uint16_t)(ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8));\n",
+          "replace": "    *L->vehicleModule = 0;\n",
+          "why": "out of a vehicle the walk starts where C2/34AD left the lead, not where the party boarded"
+        },
+        {
+          "file": "src/world_epoch.c",
+          "find": "  obPutW(ram + WR_CAM_STEP_X, obW(B + OWOBJ_VELXI)); obPutW(ram + WR_CAM_STEP_Y, obW(B + OWOBJ_VELYI));\n",
+          "replace": "/* MUT */\n",
+          "why": "C2/390C / 46B0: a vehicle's step never reaches $1BF1 / $1BF3"
+        }
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "note_pass": "the Epoch lands two cells from its parking place, the party steps out and walks from there: the lead's block, its place, the scrolls, the cursors and the camera step read the cartridge's on every frame",
+      "notes": "ow-epoch-landing boards again without a step, so nothing saw where the walk starts after a ride. The flight is epoch_board_cmp.py --edges' up to its free flight; then two cells right, the landing, and a walk with no A. The frames begin on the flight's last cells, for the vehicle's own camera step. KNOWN DIFFERENCES, pinned as they are: lead.velocity (+1A..+21) and lead.probe (+2A..+2D). C2/3404's walk keeps both in the lead's block; the port keeps them in CtWorldMover and leaves the block's cells alone. They close when the mover works on the block itself instead of beside it, and these two lines go then. Any other cell named as different is a defect."
+    },
+    {
       "name": "ow-party-follower-slot2-walks-the-trail-vs-rule-cartridge",
       "argv": [
         "python",
