@@ -9,9 +9,11 @@ with the registers the cartridge's PPU drew each line with (CT_FIGHT_LINES_DUMP 
 0-210: the V-IRQ blanks the screen from 211. The pictures are compared at ONE port lag:
 
     fightlines: <name> f<a>-f<b> at port <lag>: <n> pictures, <r> lines: BG1 / BG2 scroll <x> unlike, BG3 <x>, mosaic <x>,
-      colours <x>; live: <n> lines scrolled apart, <n> of BG3, <n> in a mosaic, <n> with a fixed colour; not: f<x> ...
+      colours <x>; live: <n> lines scrolled apart, <n> of BG3, <n> in a mosaic, <n> with a fixed colour; <n> ungraded: ...
 
-A layer's scroll counts only on lines that have the layer on a screen.
+A layer's scroll counts only on lines that have the layer on a screen. A port line whose `fx` is 0 has no BG3 scroll and no
+colours of its own (the drawer takes the picture's), so neither is graded there: `ungraded` counts those lines, and the
+check pins the number, so a record that lost its `fx` cannot pass as "BG3 0, colours 0".
 """
 import os
 import shutil
@@ -99,7 +101,7 @@ def play(d, port, cart, scratch):
 
 def grade(port, cart, a, b, lag):
     bad = {'scroll': 0, 'bg3': 0, 'mosaic': 0, 'colours': 0}
-    live = {'apart': 0, 'wave': 0, 'mosaic': 0, 'colour': 0}
+    live = {'apart': 0, 'wave': 0, 'mosaic': 0, 'colour': 0, 'ungraded': 0}
     pics, frames = 0, []
     for f in range(a, b + 1):
         p, c = port.get(f + lag), cart.get(f)
@@ -118,6 +120,7 @@ def grade(port, cart, a, b, lag):
             bad['bg3'] += bool(b3)
             bad['mosaic'] += m
             bad['colours'] += k
+            live['ungraded'] += not x[8]
             miss += bool(s) + bool(b3) + m + k
             live['apart'] += y[0:4] != c[100 * W:100 * W + 4]
             live['wave'] += bool(on & 4) and y[9:11] != c[100 * W + 9:100 * W + 11]
@@ -151,9 +154,10 @@ def main():
                 n, bad, live, frames = grade(port, cart, d['a'], d['b'], lag)
                 t = '; not: ' + ' '.join('f%d:%d' % x for x in frames[:12]) + (' ...' if len(frames) > 12 else '') if frames else ''
                 print('fightlines: %s f%d-f%d at port %+d: %d pictures, %d lines: BG1 / BG2 scroll %d unlike, BG3 %d, mosaic %d, colours %d; '
-                      'live: %d lines scrolled apart, %d of BG3, %d in a mosaic, %d with a fixed colour%s'
+                      'live: %d lines scrolled apart, %d of BG3, %d in a mosaic, %d with a fixed colour; '
+                      '%d ungraded (no fx)%s'
                       % (name, d['a'], d['b'], lag, n, n * LAST, bad['scroll'], bad['bg3'], bad['mosaic'], bad['colours'],
-                         live['apart'], live['wave'], live['mosaic'], live['colour'], t))
+                         live['apart'], live['wave'], live['mosaic'], live['colour'], live['ungraded'], t))
         finally:
             if '--keep' not in sys.argv:
                 shutil.rmtree(scratch, ignore_errors=True)

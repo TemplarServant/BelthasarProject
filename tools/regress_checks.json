@@ -80691,10 +80691,10 @@
       ],
       "env": {},
       "expect": [
-        "fightlines: core-lost f234-f1882 at port -1: 1649 pictures, 347939 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 265824 lines scrolled apart, 65906 of BG3, 0 in a mosaic, 60394 with a fixed colour",
-        "fightlines: demo-frog-squash f225-f460 at port +6518: 236 pictures, 49796 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 11328 lines scrolled apart, 11328 of BG3, 0 in a mosaic, 42252 with a fixed colour",
-        "fightlines: forest-flee f840-f1140 at port -1: 301 pictures, 63511 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 16272 lines scrolled apart, 16272 of BG3, 24595 in a mosaic, 14916 with a fixed colour",
-        "fightlines: peak-flee f350-f1000 at port -1: 647 pictures, 136517 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 30554 lines scrolled apart, 30554 of BG3, 24595 in a mosaic, 27997 with a fixed colour"
+        "fightlines: core-lost f234-f1882 at port -1: 1649 pictures, 347939 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 265824 lines scrolled apart, 65906 of BG3, 0 in a mosaic, 60394 with a fixed colour; 0 ungraded (no fx)",
+        "fightlines: demo-frog-squash f225-f460 at port +6518: 236 pictures, 49796 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 11328 lines scrolled apart, 11328 of BG3, 0 in a mosaic, 42252 with a fixed colour; 0 ungraded (no fx)",
+        "fightlines: forest-flee f840-f1140 at port -1: 301 pictures, 63511 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 16272 lines scrolled apart, 16272 of BG3, 24595 in a mosaic, 14916 with a fixed colour; 0 ungraded (no fx)",
+        "fightlines: peak-flee f350-f1000 at port -1: 647 pictures, 136517 lines: BG1 / BG2 scroll 0 unlike, BG3 0, mosaic 0, colours 0; live: 30554 lines scrolled apart, 30554 of BG3, 24595 in a mosaic, 27997 with a fixed colour; 0 ungraded (no fx)"
       ],
       "pin": [
         "^fightlines: "
@@ -80738,6 +80738,12 @@
           "find": "        uint8_t v = rd[c->ind++];",
           "replace": "        uint8_t v = mem[c->ind++];   /* MUT */",
           "why": "the battle NMI's service writes the records at line 64: the lines above read them as they were"
+        },
+        {
+          "file": "src/battle_effects.c",
+          "find": "o->fx = mem && h && h->mvInited;",
+          "replace": "o->fx = 0;   /* MUT */",
+          "why": "a record without its `fx` has no BG3 scroll and no colours of its own: the tool grades neither, so the count of ungraded lines is what fails"
         }
       ]
     }

@@ -189,7 +189,7 @@ yellow all over (50188 px against the port's): WOBJSEL = 00 and CGWSEL = 02 are 
 frames, the last the CD/044A wait's. Their NUMBER is the SPC handshake's (C0/1BE6; battle_exit_fade_poll.md: the port's
 upload is 14 frames on this exit, so its field comes back a frame later); the colour is register state.
 
-The port: CtBattleTailFrame sets `gBattleTailHdma`: 2 on the poll's frames (btFxRead runs no channel: the registers its
+The port: CtBattleTailFrame sets `gBattleTailHdma`: 2 on the poll's frames (CtBattleLinesFill runs no channel: the registers its
 last picture left, BG3's scroll from the words the NMI stored), 1 with DB = 0 (it walks the field's tables through the bits
 of `$28` instead of the fight's, and the arena's bake takes TM / TS and CGADSUB from the same place, field_nmi.c). Leg 137v
 f11004-f11042 are the cartridge's, 0 px. **The port draws no picture of the one CD/0446 wait after the song**: its upload is a
