@@ -15,6 +15,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cartridge: they were a shade off.
 - A very strong elemental attack does the damage it does on the cartridge: Spekkio's strongest attack takes 9999 from each
   of the three, not about 5500.
+- When a character pushed past the top of the screen chooses a command, the corners of the frame around them that reach the
+  screen show, as on the cartridge: they were missing.
 
 ## [0.39.1-preview] - 2026-12-26
 
