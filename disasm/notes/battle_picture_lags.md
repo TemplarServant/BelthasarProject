@@ -124,6 +124,12 @@ frames where the singer's cell led the spotlight.
 
 ## 4. Open
 
+* **The fight's last picture** (2026-12-26). A field's picture stands two frames from the port's number and a fight's one, so at the end of
+  every fight the cartridge shows one picture more: the fight's own, on the frame after the hand-back (`$1DF9` = 01 again; Death Peak f997 run
+  away from, f2065 won). The port goes from the hand-back's picture to the field's first. Every picture it shows is the cartridge's, in order;
+  the one missing lasts one frame. It is the distance to the screen, the same on main, not a drawing: left as it is
+  (battle_boot.md, "The field's page under the fight").
+
 * (Not a difference: the forest's f173, the one frame of f172-f1140 that is not the port's a frame earlier, is the
   FIELD's last picture -- on the field's diagonal, the port's f171, as f172 is its f170. The fight's own pictures
   start on f174, whole from there.)
