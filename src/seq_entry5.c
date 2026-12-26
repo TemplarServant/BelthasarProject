@@ -17,6 +17,9 @@
 #include "seq_wram.h"   // CT_SEQ_W16 / CT_SEQ_W16_PUT: the WRAM word helpers
 #include "seq_ram.h"
 #include "world_ram.h"
+#include "battle_ram.h"
+#include "field_ram.h"
+#include "field_vm.h"   // FV_TILEMAP_STAGE
 
 static int s_songHold;   // the song post's handshake frames left (page B's `$038A = 3A`: C3/09A4's JSL C7/0004)
 int g_ctEntry5NoRender;  // a harness's switch (ct.exe --racepiccmp): 1 = it runs the warp's passes itself, on the cartridge's
@@ -43,7 +46,7 @@ static int entry5Call(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* i
   if (tgt != 0x7286) return -1;
   if (!w[SR_E5_RANDOM_SCRIPT]) return 0;                                           // 7286 LDA $004B / AND #00FF / BEQ -> RTS
   unsigned x = rng3448(w, io) & 0x06;                                 // 728E JSR $3448 / AND #0006 / TAX
-  wr(w, 0x0A20, rd(w, 0x729C + x));                                   // 7295 LDA $729C,X / STA $0A20
+  wr(w, SR_PAGE_A_IP, rd(w, SR_OVL_E5_RANDOM_SCRIPTS + x));           // 7295 LDA $729C,X / STA $0A20
   return 0;
 }
 
@@ -98,7 +101,7 @@ static unsigned entry5Angle(uint8_t* w, unsigned x, unsigned y) {
   if ((d & 0x8000) || d == 0) return f2 ? 0x0100 : 0x0300;            // 5896 BMI / BNE -> 589A
   unsigned q = num / (d & 0xFF);                                      // 58A8 STA $4206 (8-bit) / RDDIV
   unsigned k = 2;
-  for (; k != 0x80; k += 2) if (q < rd(w, 0x58F8 + k)) break;         // 58BB CMP $58F8,Y / BCC (data bank $7E)
+  for (; k != 0x80; k += 2) if (q < rd(w, SR_OVL_ARCTAN_TABLE + k)) break;   // 58BB CMP $58F8,Y / BCC (data bank $7E)
   k -= 2;                                                             // 58C8 DEY / DEY
   unsigned a = (k << 1) & 0xFFFF;
   if (f0 ^ f2) return (((f2 ? a - 0x0200 : a - 0x0400) ^ 0xFFFF) + 1) & 0xFFFF;   // 58D0-58E7
@@ -111,13 +114,13 @@ static unsigned entry5Angle(uint8_t* w, unsigned x, unsigned y) {
 // operands; its radius `$5D`, $34FB, is the picture's).
 static void entry5Records(uint8_t* w, const CtRaceIo* io) {
   static const struct { uint16_t frame, chr; uint16_t v56, v58; uint16_t pos; } R[4] = {
-    { 0x29B4, 0x2980, 0x0080, 0x3A08, 0x29B0 }, { 0x29B9, 0x2981, 0x0200, 0x3C20, 0x29B5 },
-    { 0x29BE, 0x2982, 0x0280, 0x3E28, 0x29BA }, { 0x29C3, 0x0000, 0x1880, 0x3388, 0x29BF } };
+    { BR_PC_STAGE_REC + 4, BR_PARTY_CHAR_ID, 0x0080, 0x3A08, BR_PC_STAGE_REC }, { BR_PC_STAGE_REC + 5 + 4, BR_PARTY_CHAR_ID + 1, 0x0200, 0x3C20, BR_PC_STAGE_REC + 5 },
+    { BR_PC_STAGE_REC + 10 + 4, BR_PARTY_CHAR_ID + 2, 0x0280, 0x3E28, BR_PC_STAGE_REC + 10 }, { BR_ENEMY_STAGE_REC + 4, 0x0000, 0x1880, 0x3388, BR_ENEMY_STAGE_REC } };
   for (unsigned k = 0; k < 4; k++) {
     unsigned x = k * 0x16;
     w[0x51 + x] = w[R[k].frame]; w[0x5A + x] = w[R[k].frame];                       // 7500 / 754D / 759A / 75E7
     wr(w, 0x52 + x, R[k].chr ? rd(w, R[k].chr) : 0x0006);                         // 750A (16-bit) / 75F1 LDA #0006
-    w[0x5E + x] = w[0x7642 + (rd(w, 0x52 + x) & 7)];                              // $762E
+    w[0x5E + x] = w[SR_OVL_E5_ANIM_SETS + (rd(w, 0x52 + x) & 7)];                 // $762E
     w[0x5F + x] = (uint8_t)(w[0x5E + x] + 1);
     wr(w, 0x56 + x, R[k].v56); wr(w, 0x60 + x, 0x3000); wr(w, 0x58 + x, R[k].v58);
     w[0x54 + x] = (uint8_t)((w[R[k].pos] << 4) | w[R[k].pos + 2]);                // 7524-7530
@@ -132,9 +135,9 @@ static void entry5Records(uint8_t* w, const CtRaceIo* io) {
 // $7E:76A5 -- the facing (for the records 0, 16, 2C): `$A9 += $0B04` (page B's r2), `$65` = $7E:771D[((A9 + $5B) + 80) >> 8
 // & 3] & 3; the position from the sine and the radius (M7A x M7B) is the picture's.
 static void entry5Facing(uint8_t* w, const CtRaceIo* io) {
-  wr(w, 0x00A9, rd(w, 0x00A9) + rd(w, 0x0B04));                       // 76A5 LDA $A9 / CLC / ADC $0B04 / STA $A9
+  wr(w, SR_E5_ORBIT_ANGLE, rd(w, SR_E5_ORBIT_ANGLE) + rd(w, SR_PAGE_B_REG + 4));   // 76A5 LDA $A9 / CLC / ADC $0B04 / STA $A9
   for (unsigned x = 0; x <= 0x2C; x += 0x16) {
-    unsigned v = (rd(w, 0x00A9) + rd(w, 0x5B + x) + 0x0080) & 0xFFFF; // 76BC-76C4
+    unsigned v = (rd(w, SR_E5_ORBIT_ANGLE) + rd(w, 0x5B + x) + 0x0080) & 0xFFFF;   // 76BC-76C4
     w[0x65 + x] = (uint8_t)(w[SR_OVL_ENTRY5_FACING_TABLE + ((v >> 8) & 3)] & 3);          // 76C7-76D5
     if (io && io->pic) CtEntry5PicOrbit(io->pic, w, x, io);           // 76D9-771A: `$54,X` / `$55,X`
   }
@@ -181,17 +184,17 @@ static void entry5Anim(uint8_t* w, unsigned x, const CtRaceIo* io) {
 // every record's OAM ($7787 -> $701E, the picture's; `$F0` = `$52 & FF` from $74EB, then $701E's count leaves it 0) and its
 // animation step ($77AE).
 static void entry5Party(uint8_t* w, const CtRaceIo* io) {
-  wr(w, 0x0041, 0xFFFF); wr(w, 0x00AB, 0x0004);                       // 7721-7729
+  wr(w, SR_E5_TILES_VRAM, 0xFFFF); wr(w, SR_E5_PARTY_TRIES, 0x0004);   // 7721-7729
   for (;;) {
-    unsigned x = rd(w, 0x00AD);                                       // 772B LDX $AD
+    unsigned x = rd(w, SR_E5_PARTY_NEXT);                             // 772B LDX $AD
     int changed = w[0x51 + x] != w[0x5A + x];                         // 772F LDA $51,X / CMP $5A,X
-    if (changed) { w[0x5A + x] = w[0x51 + x]; wr(w, 0x0041, rd(w, 0x56 + x));     // 7735 / 773A-773C
+    if (changed) { w[0x5A + x] = w[0x51 + x]; wr(w, SR_E5_TILES_VRAM, rd(w, 0x56 + x));   // 7735 / 773A-773C
                    if (io && io->pic) CtEntry5PicTiles(w, x, io); }              // 773E-774D: its tiles into $1C00 ($6E42)
     unsigned nx = (x + 0x16) & 0xFFFF; if (nx == 0x58) nx = 0;        // $7774
-    wr(w, 0x00AD, nx);
+    wr(w, SR_E5_PARTY_NEXT, nx);
     if (changed) break;                                               // 7754 BRA -> 775F
-    wr(w, 0x00AB, rd(w, 0x00AB) - 1);                                 // 775B DEC $AB (16-bit)
-    if (!rd(w, 0x00AB)) break;                                        //   BNE -> 772D
+    wr(w, SR_E5_PARTY_TRIES, rd(w, SR_E5_PARTY_TRIES) - 1);           // 775B DEC $AB (16-bit)
+    if (!rd(w, SR_E5_PARTY_TRIES)) break;                             //   BNE -> 772D
   }
   for (unsigned x = 0; x != 0x58; x += 0x16) {                        // 775F-7771
     if (io && io->pic) CtEntry5PicOam(w, x, io);                      // 7762 JSR $7787: its four sprites ($701E)
@@ -205,8 +208,8 @@ static unsigned entry5Task(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo
   switch (t) {
     case 0x76A5: entry5Facing(w, io); return t;
     case 0x7721: entry5Party(w, io); return t;
-    case 0x3749: CtSeqScript(w, 0x0A00, io, entry5Call); return t;
-    case 0x3754: CtSeqScript(w, 0x0B00, io, entry5Call); return t;
+    case 0x3749: CtSeqScript(w, SR_PAGE_A_REG, io, entry5Call); return t;
+    case 0x3754: CtSeqScript(w, SR_PAGE_B_REG, io, entry5Call); return t;
     case 0x347A: case 0x3495: case 0x34E3: return CtSeqTaskFade(w, slot, t, io);
     case 0x7193: entry5Spin(w); return t;
     case 0x737E: entry5Flash(w, slot, io); return t;
@@ -225,25 +228,25 @@ int CtEntry5StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   if (CtSeqStageBegin(w, operand, io) < 0) return -1;
   // $7E:7092 -- the setup (8-bit A, 16-bit X)
   w[WR_CIRCLE_X] = 0x80; w[WR_CIRCLE_Y] = 0x70; w[WR_CIRCLE_LINES_PTR + 2] = 0x7E;               // 7092-709E
-  memmove(w + 0x0C00, w + 0xC800, 0x800);                             // 70A3 LDX #C800 / LDY #0C00 / LDA #07FF / MVN $00,$7E
-  memmove(w + 0x1400, w + 0xC800, 0x800);                             // 70AF LDX #C800 / LDY #1400 / MVN
-  wr(w, 0x038E, 0x0202);                                              // 70BB LDX #0202 / STX $038E
-  wr(w, 0x0B20, 0x71A5); wr(w, 0x0A20, 0x7157);                       // 70C1-70CA
-  if (CtSeqScript(w, 0x0A00, io, entry5Call) < 0) return -1;          // 70CE JSR $3749
-  if (CtSeqScript(w, 0x0B00, io, entry5Call) < 0) return -1;          // 70D1 JSR $3754
-  wr(w, 0x3024, 0x7441);                                              // 70D4 LDA #7441 / STA $3024: the main loop's JSR
+  memmove(w + SR_E5_ROOM_MAP, w + FV_TILEMAP_STAGE, 0x800);           // 70A3 LDX #C800 / LDY #0C00 / LDA #07FF / MVN $00,$7E
+  memmove(w + SR_E5_WARP_MAP, w + FV_TILEMAP_STAGE, 0x800);           // 70AF LDX #C800 / LDY #1400 / MVN
+  wr(w, FR_SEQUENCE_FADE_PERIOD, 0x0202);                             // 70BB LDX #0202 / STX $038E
+  wr(w, SR_PAGE_B_IP, 0x71A5); wr(w, SR_PAGE_A_IP, 0x7157);           // 70C1-70CA
+  if (CtSeqScript(w, SR_PAGE_A_REG, io, entry5Call) < 0) return -1;   // 70CE JSR $3749
+  if (CtSeqScript(w, SR_PAGE_B_REG, io, entry5Call) < 0) return -1;   // 70D1 JSR $3754
+  wr(w, SR_OVL_THREAD_CALL_OPERAND, 0x7441);                          // 70D4 LDA #7441 / STA $3024: the main loop's JSR
   if (io && io->pic) CtEntry5PicSetupA(io->pic, w);                   // 70DD JSR $36CC (Y = 7354: the HDMA channels)
   w[SR_INIDISP_SHADOW] = 0x0F;                                                   // 70E3 LDA #0F / STA $038D
   entry5Records(w, io);                                               // 70E8 JSR $74F5 (their logic; see entry5Records)
   if (io && io->pic) CtEntry5PicSetupB(io->pic, w);                   // 70EB-7112 the VRAM DMA, 7117-7156 the PPU
-  w[0x003D] = 0x01; w[0x003F] = 0x01;                                 // 713D LDA #01 / STA $05 / STA $003D / STA $003F
+  w[SR_E5_WINDOW1_DRAWN] = 0x01; w[SR_E5_WINDOW2_DRAWN] = 0x01;       // 713D LDA #01 / STA $05 / STA $003D / STA $003F
   w[SR_HDMAEN_SHADOW] = 0x0F;                                                   // 7147 LDA #0F / STA $038C
   // $7E:300D .. 301E: $388B, $31B0, JSL C3/08D0 (one NMI, run here), NMI on, STZ $00, STZ $0392
   s_songHold = 0;
   g_ctRaceOpenNmi = 1;
   CtSeqStageNmiHooks(w, 0, io, entry5Hook, entry5Task);
   g_ctRaceOpenNmi = 0;
-  wr(w, 0x0000, 0); wr(w, 0x0392, 0);
+  wr(w, SR_STAGE_END, 0); wr(w, SR_PAUSED, 0);
   return 0;
 }
 

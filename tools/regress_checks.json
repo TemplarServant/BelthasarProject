@@ -46881,8 +46881,8 @@
       "mutations": [
         {
           "file": "src/seq_stage.c",
-          "find": "  w[0x0350] = w[SR_OVL_ABORT_CURTAIN_OPERAND];                                              // 4258 LDA #imm / STA $0350",
-          "replace": "  w[0x0350] = 0x01;   /* MUT: the opening curtain */",
+          "find": "  w[FV_WIPE_MODE] = w[SR_OVL_ABORT_CURTAIN_OPERAND];                                        // 4258 LDA #imm / STA $0350",
+          "replace": "  w[FV_WIPE_MODE] = 0x01;   /* MUT: the opening curtain */",
           "why": "the abort closes the curtain by the setup's patched operand ($7E:4259 = 02 for the race)"
         }
       ],
@@ -47114,8 +47114,8 @@
       "mutations": [
         {
           "file": "src/seq_gwarp.c",
-          "find": "  setA(g, DP(0x1B) ^ 0xFF);                                                     // DCFB LDA $1B / EOR #FF",
-          "replace": "  setA(g, DP(0x1B));   /* MUT: the mirror's EOR dropped */",
+          "find": "  setA(g, DP(GW_FRAME) ^ 0xFF);                                                 // DCFB LDA $1B / EOR #FF",
+          "replace": "  setA(g, DP(GW_FRAME));   /* MUT: the mirror's EOR dropped */",
           "why": "FD/DCBD's second band scrolls by the counter's MIRROR (3DDCFD EOR #FF): without it $7F:702A / 7022 are the first band's and the tunnel's lower half moves the wrong way"
         },
         {
@@ -47204,8 +47204,8 @@
       "mutations": [
         {
           "file": "src/seq_gwarp.c",
-          "find": "    setA(g, DP(0x1B) ^ 0xFF); g->y = g->c;                                      // F142 LDA $1B / EOR #FF / TAY",
-          "replace": "    setA(g, DP(0x1B)); g->y = g->c;   /* MUT: F144 EOR dropped */",
+          "find": "    setA(g, DP(GW_FRAME) ^ 0xFF); g->y = g->c;                                  // F142 LDA $1B / EOR #FF / TAY",
+          "replace": "    setA(g, DP(GW_FRAME)); g->y = g->c;   /* MUT: F144 EOR dropped */",
           "why": "FD/F123's green is the sine of the counter's complement (F144 EOR #FF): without it the 32 BG colours walk red and green together"
         },
         {
@@ -47286,14 +47286,14 @@
       "mutations": [
         {
           "file": "src/seq_gwarp.c",
-          "find": "      setA(g, (DP(0x36) + (s >> 8)) & 0x1F); DP(0x36) = A8; g->x = g->c;        // ADC #00 / AND #1F / STA $36 / TAX",
-          "replace": "      setA(g, (DP(0x36) + (s >> 8)) & 0x1F); DP(0x36) = A8; g->x = A8;   /* MUT: TAX without B */",
+          "find": "      setA(g, (DP(GW_PULSE_STEP) + (s >> 8)) & 0x1F); DP(GW_PULSE_STEP) = A8; g->x = g->c;   // ADC #00 / AND #1F / STA $36 / TAX",
+          "replace": "      setA(g, (DP(GW_PULSE_STEP) + (s >> 8)) & 0x1F); DP(GW_PULSE_STEP) = A8; g->x = A8;   /* MUT: TAX without B */",
           "why": "DB36 TAX moves the whole accumulator: on the first frame its high byte is still FD/EF23's last result ($3F), so the INIDISP of the first NMI's frame is $FE:1CF5 (17), not $FD:DDF5 (0F) -- a register, under a blank window"
         },
         {
           "file": "src/seq_gwarp.c",
-          "find": "      unsigned s = DP(0x35) + 0x98u; DP(0x35) = (uint8_t)s;",
-          "replace": "      unsigned s = DP(0x35) + 0x99u; DP(0x35) = (uint8_t)s;   /* MUT */",
+          "find": "      unsigned s = DP(GW_PULSE_FINE) + 0x98u; DP(GW_PULSE_FINE) = (uint8_t)s;",
+          "replace": "      unsigned s = DP(GW_PULSE_FINE) + 0x99u; DP(GW_PULSE_FINE) = (uint8_t)s;   /* MUT */",
           "why": "the pulse's phase steps $98 / 256 of a table entry a frame (DB2A ADC #98): any other step and the brightness is not the cartridge's"
         }
       ]
@@ -62638,8 +62638,8 @@
       "mutations": [
         {
           "file": "src/seq_stage.c",
-          "find": "  if (operand & 0x80) { memset(w + 0x0920, 0, 0x14E0); return 0; }",
-          "replace": "  if (0) { memset(w + 0x0920, 0, 0x14E0); return 0; }   /* MUT: bit 7's early RTS dropped */",
+          "find": "  if (operand & 0x80) { memset(w + SR_TASKS, 0, 0x14E0); return 0; }",
+          "replace": "  if (0) { memset(w + SR_TASKS, 0, 0x14E0); return 0; }   /* MUT: bit 7's early RTS dropped */",
           "why": "30D7 RTS: with A = 85 the common init stops after the $0920 clear -- dropped, it zeroes $038A and resets the driver (the cartridge keeps the field's song 2C)"
         },
         {
@@ -62650,7 +62650,7 @@
         },
         {
           "file": "src/seq_entry5.c",
-          "find": "  wr(w, 0x0A20, rd(w, 0x729C + x));                                   // 7295 LDA $729C,X / STA $0A20",
+          "find": "  wr(w, SR_PAGE_A_IP, rd(w, SR_OVL_E5_RANDOM_SCRIPTS + x));           // 7295 LDA $729C,X / STA $0A20",
           "replace": "  (void)x;   /* MUT: page A's jump dropped */",
           "why": "the call $7286 sends page A to one of $729C's four scripts once `$4B` is set: without it `$0A20` and r0 / r5 part"
         },
