@@ -10,6 +10,13 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Battle
+- The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
+  cartridge: they were a shade off.
+
+### Field
+- After a fight in Death Peak's blizzard, the snow goes on falling where the cartridge has it.
+
 ## [0.39.0-preview] - 2026-12-25
 
 The game data changes: the setup opens by itself, once, the first time you start this version, says why, and asks for your ROM
@@ -69,9 +76,6 @@ Ruins or the Black Omen's elevator, or whose gold the Blackbird took, stays as i
   fight with Lavos.
 - When the last enemy leaves a fight by itself while you are choosing a target, the button no longer makes the character strike
   with no command given: it confirms the command, as on the cartridge.
-- The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
-  cartridge: they were a shade off.
-- After a fight in Death Peak's blizzard, the snow goes on falling where the cartridge has it.
 
 ### Endings
 - After a defeat by Lavos, the map that turns in perspective with its red markers is the cartridge's; the ordinary world map stood
