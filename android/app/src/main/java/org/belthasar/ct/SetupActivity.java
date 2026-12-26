@@ -1,6 +1,7 @@
 package org.belthasar.ct;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
@@ -62,13 +63,33 @@ public class SetupActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (GameActivity.leaving(this)) {
-            startActivity(new Intent(this, ReopenActivity.class).putExtra(ReopenActivity.PID, android.os.Process.myPid()));
-            finish();
-            return;
-        }
-        if (!loadLibrary() || problem() == null) { startGame(); return; }
+        if (GameActivity.leaving(this)) { reopen(); return; }
+        if (asked() && GameActivity.open(this) != null) { askToClose(); return; }
+        if (!loadLibrary() || (problem() == null && !asked())) { startGame(); return; }
         buildUi();
+    }
+
+    protected boolean asked() { return false; }                  // the player asked for this screen (FilesActivity)
+
+    // This screen again, once this process is gone.
+    private void reopen() {
+        startActivity(new Intent(this, ReopenActivity.class).putExtra(ReopenActivity.PID, android.os.Process.myPid())
+                .putExtra(ReopenActivity.NEXT, getClass().getName()));
+        finish();
+    }
+
+    // The game reads its files as it starts: it has to end before one is replaced.
+    private void askToClose() {
+        new AlertDialog.Builder(this)
+                .setMessage("The game is open. To choose its files it has to close: what you did since your last save is lost.")
+                .setPositiveButton("Close the game", (d, w) -> {
+                    ActivityManager.AppTask game = GameActivity.open(this);
+                    reopen();
+                    if (game != null) game.finishAndRemoveTask();
+                })
+                .setNegativeButton("Back to the game", (d, w) -> startGame())
+                .setOnCancelListener(d -> startGame())
+                .show();
     }
 
     private void startGame() {

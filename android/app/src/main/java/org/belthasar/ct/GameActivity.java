@@ -34,12 +34,17 @@ public class GameActivity extends SDLActivity {
     // This process is a game's that is on its way out: used, and no task of the app holds the game any more. (Opened again
     // within half a second of being swiped away, the app starts in the old process, and would end with it.)
     static boolean leaving(Context c) {
-        if (!used || Build.VERSION.SDK_INT < 23) return false;       // (Android 5 does not say what a task holds)
+        return used && Build.VERSION.SDK_INT >= 23 && open(c) == null;   // (Android 5 does not say what a task holds)
+    }
+
+    // The task of the game this process is running, or null.
+    static ActivityManager.AppTask open(Context c) {
+        if (!used || Build.VERSION.SDK_INT < 23) return null;
         for (ActivityManager.AppTask t : ((ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).getAppTasks()) {
             ActivityManager.RecentTaskInfo i = t.getTaskInfo();
-            if (isGame(i.baseActivity) || isGame(i.topActivity)) return false;
+            if (isGame(i.baseActivity) || isGame(i.topActivity)) return t;
         }
-        return true;
+        return null;
     }
     private static boolean isGame(ComponentName n) { return n != null && GameActivity.class.getName().equals(n.getClassName()); }
 

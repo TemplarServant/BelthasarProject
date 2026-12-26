@@ -238,6 +238,8 @@
       "expect": [
         "android-process: the process ends once the game has: main returned, then the activity gone: yes",
         "android-process: the app opened in a process on its way out waits for a new one, before it looks at any file: yes",
+        "android-process: the icon's shortcut opens the file screen with the data in place, in a task that is not the game's: yes",
+        "android-process: with the game open it asks before the game is closed: yes",
         "android-process: OK"
       ],
       "tier": "quick",
@@ -257,8 +259,8 @@
         },
         {
           "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
-          "find": "        if (GameActivity.leaving(this)) {",
-          "replace": "        if (false) {",
+          "find": "        if (GameActivity.leaving(this)) { reopen(); return; }",
+          "replace": "",
           "why": "opened again within half a second, the game starts in the old process and ends with it"
         },
         {
@@ -272,6 +274,24 @@
           "find": "  SDL_InitSubSystem(SDL_INIT_EVENTS);\n",
           "replace": "",
           "why": "a quit sent during the load is dropped, and the closing waits for main for ever"
+        },
+        {
+          "file": "android/app/src/main/AndroidManifest.xml",
+          "find": "            android:taskAffinity=\"org.belthasar.ct.files\"\n",
+          "replace": "",
+          "why": "Android clears the task a shortcut opens in: the open game would go with what was not saved, unasked"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "        if (asked() && GameActivity.open(this) != null) { askToClose(); return; }\n",
+          "replace": "",
+          "why": "files replaced under the open game"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "(problem() == null && !asked())",
+          "replace": "problem() == null",
+          "why": "the shortcut starts the game when the data is good, which is when it is needed"
         }
       ]
     },

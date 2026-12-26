@@ -18,6 +18,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Closing the app from the recent apps and opening it again no longer crashes. It crashed on the first try and worked on the
   second.
 - Changing the phone's font size or display size with the game open no longer closes the game.
+- Press and hold the app's icon to open the screen that chooses the files again, to change the data, the Steam margins or the save
+  (Android 7.1 or later). If the game is open, it asks before closing it.
 
 ## [0.39.1-preview] - 2026-12-26
 
