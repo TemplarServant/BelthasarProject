@@ -67,7 +67,6 @@ void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram);
 // Cursors: $E3/$E5 per-BG 8 px column (wrap 192), $E7/$E9 8 px row (wrap 128).
 typedef struct CtWorldStream {
   uint16_t tilemap[2][0x800];  // BG1/BG2 64x32 word maps (screen 0 at +0x000, screen 1 at +0x400)
-  uint16_t e3[2], e7[2];       // per-BG streaming cursors
   uint8_t staging[1024];       // the $7E:F000 ring image (stale bytes matter)
   int stageOff;                // $E0 - $F000, reset every frame
   // The DMA queue ($0060+) is flushed by the next frame's NMI: uploads queued in frame k land at the start

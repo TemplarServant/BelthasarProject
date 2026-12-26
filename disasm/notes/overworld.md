@@ -156,7 +156,9 @@ run with the probe; the same pad covers them. Build: sha256 d51861e5fa1a3127d5e9
 
 ## Who writes the cursors `$E3`-`$EA`, and who rebuilds the map (2026-12-26)
 
-Asked before the port's comparison "a script moved the camera" (field_worldloop.c, `ow-script-cam`) goes. Found by a search of
+Asked before the port's comparison "a script moved the camera" (field_worldloop.c, `ow-script-cam`) went, later the same day: the
+cursors were then kept twice, and a frame that found the two apart rebuilt the map. They are the WRAM's alone now, and the map is
+rebuilt where the ROM does it, op 3E among them. Found by a search of
 bank C2 for every store to those cells (the direct-page and absolute forms, read at their instruction boundaries) and by
 tools/world_script_census.py's walk of the eight worlds' scripts. An indexed store with a far base would not show in that search.
 
