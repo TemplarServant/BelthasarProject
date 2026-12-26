@@ -480,6 +480,7 @@ void fieldBattleDriftFrame(FieldMain* fm) {
 // ---- F5 and F9 (debug keys; docs/DEBUG_SURFACE.md) ----
 // A snapshot holds a scene, not the host's side of a fight, a menu or a load, so F9 asks who has the frame first.
 static const char kF9Loading[] = "loading";
+static const char kF9LedOn[] = "F9: the room led on to another place. Nothing was loaded.";
 // NULL: the field's main loop, the world's, or a scene F9 may leave. Else one word for the player.
 static const char* fieldFrameOwner(const FieldMain* fm) {
   if (fm->battlePhase || fm->battleReturnHold > 0 || fm->gameOver) return "fight";
@@ -493,6 +494,7 @@ static const char* fieldFrameOwner(const FieldMain* fm) {
     if (fm->owGaugePh) return "time gauge";
     if (fm->owMapPh) return "map";
     if (fm->owExitWait || fm->owExit3Pend) return "transition";
+    if (fm->owMainStall > 0 || fm->owPassHold > 0 || fm->owPassResume) return kF9Loading;   // (a post's JSL, the world's side)
     const int state = fm->wd.wram ? fm->wd.wram[MR_WORLD_LOOP_STATE] : 1;   // $027C: 1 free, 0 a scripted pan, 7 a vehicle's trip
     return state == 2 || state == 3 ? "transition" : state == 5 || state == 9 ? "menu" : state == 6 ? "map" : state == 8 ? "time gauge" : NULL;
   }
@@ -549,6 +551,7 @@ static void fieldF9None(void) { fieldDebugSay("F9: no capture to load. Press F5 
 // main()'s frame loop, the block under `if (!fm->selftest && !fm->f.vm)`: moved out unchanged (D8).
 void fieldDebugMenuKeys(FieldMain* fm) {
   int f5b, f9b; fieldDebugKeysDown(fm, &f5b, &f9b);
+  if (fm->pendStateLoc >= 0 && fm->inWorld && !fm->fade && !fm->pendKind) { fm->pendStateLoc = -1; fieldDebugSay(kF9LedOn); }
   if (f5b && !fm->prevF5) {
     uint8_t* hs = CtWramSys(fieldWram());
     uint8_t* hg = CtWramGlb(fieldWram());
@@ -710,6 +713,7 @@ void fieldDebugSaveKeys(FieldMain* fm) {
     const char* who = fieldNotARoom(fm);
     if (!who) fieldStateSave(fm->f.vm, "ct_debug.state", plr);        // the latest, for F9
     if (ok) { fieldDebugLogCapture(n, "scene", fm->frameNo, CtSceneMem7E(fm->f.vm), fm->px, fm->py, who); hostDebugPictures(n); }
+    if (!who) remove("ct_debug.state.apu");                          // (never another moment's beside it)
     if (ok && g_fieldAudio) {                                       // ...and the SPC of the same moment (F9's music)
       char na[72]; snprintf(na, sizeof na, "%s.apu", np);
       CtAudioSaveState(g_fieldAudio, na); if (!who) CtAudioSaveState(g_fieldAudio, "ct_debug.state.apu"); }
@@ -732,13 +736,14 @@ void fieldDebugSaveKeys(FieldMain* fm) {
     else if (met) fieldDebugSay("F9: the room began with a fight, a menu or a scene. Nothing was loaded.");
     else {
       fprintf(stderr, "[debug] F9: the entry ended in scene %d, not loc %03X\n", fm->scene, fm->pendStateLoc);
-      fieldDebugSay("F9: the room led on to another one. Nothing was loaded.");
+      fieldDebugSay(kF9LedOn);
     }
     fm->pendStateLoc = -1;
   }
   if (f9Now) {
     double plr[4]; int r = fieldStateLoad(fm->f.vm, "ct_debug.state", plr);
-    if (r) { fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "F9"); fieldWideReset(); fm->objsRestored = 1; }
+    if (r) { fm->fadeBri = 15;                              // (an entry an op FF cut short left the ramp's step here; $0119 is the snapshot's)
+      fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "F9"); fieldWideReset(); fm->objsRestored = 1; }
     // The sound processor goes back with the WRAM: the restored WRAM holds the CPU's side of the APU protocol (the
     // token it echoes, the song it believes is loaded), so against an SPC that kept running every later handshake
     // would be out of step. A snapshot without the .apu sidecar restores without it.

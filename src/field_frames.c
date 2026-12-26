@@ -429,7 +429,7 @@ void fieldFrameLegsFrame(FieldMain* fm) {
 
 // main()'s frame loop: a stage's title intro. Moved out unchanged (D8).
 void fieldStageTitleFrame(FieldMain* fm) {
-  if (fm->seqOpen > 0 && !fm->raceOn && !fm->endOn && titleIntro.done) {   // (titleIntro keeps the last machine's done flag)
+  if (fm->seqOpen > 0 && !fm->raceOn && !fm->endOn && titleIntro.done && fm->pendStateLoc < 0) {   // (titleIntro keeps the last machine's done flag)
     uint8_t* w = CtWramSys(fieldWram());
     CtTitleIntroDriverReset(&titleIntro, (uint8_t)fm->seqId);     // 302A's teardown `JSR $3177` (skipped for $0384 bit 5)
     CtSceneSequenceDone(fm->f.vm);
@@ -791,7 +791,7 @@ static void fieldStageTeardown(FieldMain* fm, uint8_t* w) {
   fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                          // (a stage's VRAM is not the field's tilemaps)
 }
 
-// F9 (a debug key) left a stage before its end: closed as its end closes it, without the reboot. An open stage stops the
+// F9 (a debug key; pendStateLoc) left a stage before its end, or on the frame of it: closed as its end closes it, without the reboot. An open stage stops the
 // field's own frame (field.c, seqOpen), so the room F9 enters would stand still over it.
 void fieldStageDrop(FieldMain* fm) {
   uint8_t* w = CtWramSys(fieldWram());
@@ -805,7 +805,7 @@ void fieldStageDrop(FieldMain* fm) {
 
 // main()'s frame loop: a stage that ended (race / ending): the reboot through C0/0066. Moved out unchanged (D8).
 void fieldStageEndReboot(FieldMain* fm) {
-  if (fm->seqOpen > 0 && ((fm->raceOn && fm->raceEnded) || (fm->endOn && fm->endOn != 4 && fm->endEnded))) {
+  if (fm->seqOpen > 0 && fm->pendStateLoc < 0 && ((fm->raceOn && fm->raceEnded) || (fm->endOn && fm->endOn != 4 && fm->endEnded))) {
     uint8_t* w = CtWramSys(fieldWram());
     int st = fm->raceOn ? fm->raceEnded : fm->endEnded;
     if (st == 2) {                                                 // C3/0AAA-0AB5: `JML $00FF00` from the NMI, no teardown

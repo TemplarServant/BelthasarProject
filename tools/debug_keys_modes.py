@@ -8,8 +8,9 @@ mode and presses a key there (CT_DEBUG_KEYS). Port only: the keys are the port's
 
   refused   F9 names the mode and loads nothing: picture and WRAM 10, 60 and 150 frames later are those of the same run
             without the key. F5 changes nothing either, writes its numbered capture and leaves ct_debug.state alone.
-  entered   F9 loads the capture and the room lives: its play clock ($0400) counts every frame of the next hundred.
-            (An open $C3 stage left behind stops the field's own frame: the picture is right, the clock stands.)
+  entered   F9 loads the capture and the room goes on as if it had never been left: when the play clock ($0400) comes to
+            the same count, the picture is that of the run that stayed. (An open $C3 stage left behind stops the field's
+            own frame: the picture looked right and the clock stood.) F5 there makes the capture F9 reads only in a room.
 
 The rows without --seeds need no save: the demo of the game's own start goes through most modes. --seeds runs the rest
 (the story's race, a defeat, the gate, the Epoch's dive), on states other checks read. Prints one line a row.
@@ -69,7 +70,7 @@ SEEDED = {
     'defeat': (['--scene', '19', '--loadwram', seed('battle_re/forest_pre_wrapped.lakewram')], 900, 'fight',
                {'CT_AUDIO_LOCKSTEP': '1', 'CT_BATTLE_PCHP': '1'}),
     'gate': (['--scene', '8', '--loadwram', seed('field_re/scene8_gate_c2200.lakewram')], 217, 'gate', {}),
-    'epoch-dive': (['--scene', '432', '--loadwram', seed('lavos_re/cockpit_1b0_f1700.lakewram'), '--walkscript', ','.join(['n:30,a:2'] * 60)],
+    'epoch-dive': (['--scene', '432', '--loadwram', seed('lavos_re/cockpit_1b0_f1700.lakewram'), '--walkscript', ','.join(['n:30,a:2'] * 45 + ['n:900'])],
                    1500, None, {'CT_AUDIO_LOCKSTEP': '1', 'CT_AUDIO_SEEDSTATE': seed('lavos_re/cockpit_1b0_f1700.state'),
                                 'CT_SEED_VRAM': seed('lavos_re/cockpit_1b0_f1700.state')}),
 }
@@ -101,19 +102,43 @@ def clock(wram):
     return wram[0x400] + 60 * wram[0x401] + 3600 * wram[0x402]
 
 
-def entered(top, room, name, row):
+CLOCK = 420                                              # the play clock at which a restored room is compared, in frames
+
+
+def at_clock(got):
+    """The run's (picture, WRAM) when the play clock reads CLOCK."""
+    return next((v for f, v in sorted(got.items()) if v[1] and clock(v[1]) == CLOCK), None)
+
+
+def f5_word(top, room, name, row):
+    """F5 pressed where F9 loads: only a room's own frame becomes the capture F9 reads."""
+    args, at, _, extra = row
+    d = os.path.join(top, name + 'f5')
+    shutil.copytree(room, d)
+    play(d, args, 'f5@%d' % at, (at + 2,), extra)
+    log = (read(d, 'ct_debug_log.txt') or b'').decode(errors='replace')
+    word = re.findall(r'\[(.*?): ct_debug.state not updated\]', log)
+    kept = [read(d, n) == read(room, n) for n in ('ct_debug.state', 'ct_debug.state.apu')]
+    if not log or any(kept) != all(kept):
+        return 'F5 NOT WRITTEN' if not log else 'F5 SPLIT THE PAIR'
+    return 'F5 (%s) kept the capture' % word[0] if kept[0] and word else 'F5 made the capture' if not kept[0] and not word else 'F5 WRONG'
+
+
+def entered(top, room, name, row, still):
     args, at, _, extra = row
     d = os.path.join(top, name)
     shutil.copytree(room, d)
-    err, got = play(d, args, 'f9@%d' % at, (at + 200, at + 300), extra)
-    a, b = got[at + 200][1], got[at + 300][1]
+    err, got = play(d, args, 'f9@%d' % at, range(at + 60, at + 360), extra)
     if '[debug] F9: loaded ct_debug.state' not in err:
         return 'NOT LOADED: ' + ' / '.join(re.findall(r'\[debug\] (F9.*)', err))
-    if not a or not b:
-        return 'the run ended early'
-    loc = b[0x100] | b[0x101] << 8
     waited = ' after a wait' if '[debug] F9: waited' in err else ''
-    return 'entered%s, loc %03X, the clock counts %d of 100 frames' % (waited, loc, clock(b) - clock(a))
+    now = at_clock(got)
+    if not now:
+        return 'entered%s, but its play clock never came to %d' % (waited, CLOCK)
+    lead = [(w[0x197] & 0x7F, w[0x1800 + (w[0x197] & 0x7F)], w[0x1880 + (w[0x197] & 0x7F)]) for w in (still[1], now[1])]
+    return 'entered%s, the picture %s, the lead %s, the sound %s; %s' % (
+        waited, 'as if never left' if now[0] == still[0] else 'DIFFERENT', 'in place' if lead[0] == lead[1] else 'MOVED',
+        'restored' if 'no ct_debug.state.apu' not in err else 'NOT RESTORED', f5_word(top, room, name, row))
 
 
 def refused(top, room, name, row):
@@ -148,13 +173,13 @@ def main():
         first, room = os.path.join(top, '_first'), os.path.join(top, '_room')
         os.makedirs(first)
         os.makedirs(room)
-        play(first, ['--scene', str(ROOM)], 'f5@200', (210,), {})
+        still = at_clock(play(first, ['--scene', str(ROOM)], 'f5@200', range(260, 560), {})[1])
         for n in ('ct_debug.state', 'ct_debug.state.apu'):
             shutil.copy(os.path.join(first, n), room)
 
         def one(item):
             name, row = item
-            return name, (refused if row[2] else entered)(top, room, name, row)
+            return name, refused(top, room, name, row) if row[2] else entered(top, room, name, row, still)
         with cf.ThreadPoolExecutor(4) as ex:
             for name, line in ex.map(one, rows.items()):
                 print('debug-keys: %-14s %s' % (name, line), flush=True)
