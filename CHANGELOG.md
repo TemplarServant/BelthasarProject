@@ -38,6 +38,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   whenever anyone in the room moved, and the bats before Magus's Lair over the dead trees.
 - Frames between: at the End of Time, the edge of a moving figure is no longer cut where it is seen through the light.
 
+### Video options
+- With "Steam margins" on and a `ct_wide.dat` from another version, the game says so over the picture, and how to make it again.
+  Before, the margins were missing and nothing said why.
+
 ### Android
 - Closing the app from the recent apps and opening it again no longer crashes. It crashed on the first try and worked on the
   second.
