@@ -29357,7 +29357,7 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "  if (r8(sc->mem, 0x7F01ED)) {",
+          "find": "  if (ram8(sc->mem, B7_IMAGE(B7_SONG_HELD))) {",
           "replace": "  if (0) {   /* MUT: no song hold */",
           "why": "Without C0/1B53's branch loc 112 stores its own $38 and world 7 enters with it."
         }
@@ -67678,7 +67678,7 @@
       "mutations": [
         {
           "file": "src/ct_vm.c",
-          "find": "      if (gSoundSink.songBytes && gSoundSink.songBytes(gSoundSink.ctx, mem->s, rb)) { w8(mem, 0x7E1E02, rb[0]); w8(mem, 0x7E1E03, rb[1]); } }",
+          "find": "      if (gSoundSink.songBytes && gSoundSink.songBytes(gSoundSink.ctx, mem->s, rb)) { setRam8(mem, BR_SOUND_CMD + 2, rb[0]); setRam8(mem, BR_SOUND_CMD + 3, rb[1]); } }",
           "replace": "      (void)rb; }  /* MUT */",
           "why": "the queued sound op keeps the fourth byte from before the song"
         }
