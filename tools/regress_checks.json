@@ -79372,6 +79372,49 @@
       ],
       "note_pass": "Atropos XR's blow 8B turns it with the script's slide, 22 frames in: $96DE goes 00 -> 01 on the same frame on both sides, every picture the cartridge's",
       "notes": "Nothing at an action's open writes $96DB,X: the mover (C1/37E9) and the script (op 72 C1/600C, the slides C1/6380 / C1/51A6, the drift C1/6B25) do. disasm/notes/battle_facing_engine.md, \"The open does not turn the attacker\". The first turn is pointed at the entry of Atropos XR's own script that runs 8B."
+    },
+    {
+      "name": "battle-pose-ff-record-wraps-in-its-bank-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "@1D3:14",
+        "drive=640:a,654:d,668:a,702:a,716:d,730:a,764:a,778:d,792:a,826:a,840:d,854:a,888:a,902:d,916:a,950:a,964:d,978:a,1012:a,1026:d,1040:a",
+        "frames=2450",
+        "hpat=353",
+        "poke=61B0:01,61B1:00,62B0:01,62B1:00,5E30:E7,5E31:03,5E32:E7,5E33:03,5EB0:E7,5EB1:03,5EB2:E7,5EB3:03,5F30:E7,5F31:03,5F32:E7,5F33:03"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim f1D3_14 [C2 Lavos DC  DD ]: staged cartridge ['C2', 'DC', 'DD'] f271, port ['C2', 'DC', 'DD'] f216",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: wram same values in the same order on both sides",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: port frame - cartridge frame per change: +0 x89",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: deaths cartridge [841, 1039] port [841, 1039]",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: death palette (OBJ pal 4, $2380): cartridge 39 states, port 39, the same sequence",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: picture 2177 frames exact at lags +1:919 +2:1258; 0 with no exact match",
+        "sim f1D3_14 [C2 Lavos DC  DD ]: last picture, port f2450, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 420,
+      "mutations": [
+        {
+          "file": "src/battle.c",
+          "find": "((base + (long)pose * stride) & 0xFFFF)",
+          "replace": "(base & 0xFFFF)) + (uint32_t)(pose * stride",
+          "why": "the pose's record crosses into the next bank, as before: stray cells for 15 frames"
+        }
+      ],
+      "note_pass": "technique AA brings two helpers back: every picture the cartridge's, pose FF's cells off the screen on both sides",
+      "notes": "C1/1C89-1C9B adds pose x stride to $1C78,X's 16 bits alone: pose FF of id DC is E3:0770, not E4:0770. disasm/notes/battle_enemy_cells.md, \"A pose past the end of its records wraps inside the bank\". The fight is Lavos's last form's own formation; its two helpers fall to the script's own turns before AA."
     }
   ],
   "excluded": [
