@@ -1581,6 +1581,9 @@ int CtBattleFxRowRegs(int y, uint8_t* cgwsel, uint8_t* cgadsub, uint16_t* fix) {
 // row each layer's (H, V) minus the staged $2C70..$2C76 -- the shake and a line wave. `arena` (optional): per row, bit
 // 0 / 1 = BG1's / BG2's last transfer came from CD/06B4's records ($BC89.. / $BD09..). battle_effect_orbit.md sec. 8.3.
 void CtBattleArenaScrollDelta(const uint8_t* mem, int H, int16_t* d, uint8_t* arena) {
+  // The exit tail: the counters $2C70-$2C77 go into the registers themselves (D1/F4F5-F524) and channels 1 and 2 are the
+  // FIELD's -- the fight's records, no longer refilled (CD/06B4 is not in D1/F4C0), are not on the picture. battle_boot.md.
+  if (gBattleTailHdma) { memset(d, 0, (size_t)H * 4 * sizeof *d); if (arena) memset(arena, 3, (size_t)H); return; }
   static const uint16_t tbl[2] = { 0xC894, 0xC8C1 };
   #define W16(a) ((int)(mem[(uint16_t)(a)] | (mem[(uint16_t)((a) + 1)] << 8)))
   int base[4] = { W16(0x2C70) & 0x3FF, W16(0x2C72) & 0x3FF, W16(0x2C74) & 0x3FF, W16(0x2C76) & 0x3FF };

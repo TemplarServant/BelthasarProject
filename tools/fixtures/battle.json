@@ -387,6 +387,12 @@
       "recipe": "fx_inner_lavos_entered",
       "kind": "state",
       "doc": "the inner Lavos's room (loc 1DB), just entered, its fight not yet begun"
+    },
+    {
+      "path": "saves/battle_re/death_peak_snow.state",
+      "recipe": "fx_death_peak_snow",
+      "kind": "state",
+      "doc": "Death Peak's blizzard (loc 0F6), a step from a fight: the exit's tail over a room whose BG3 has a scroll a line"
     }
   ]
 }

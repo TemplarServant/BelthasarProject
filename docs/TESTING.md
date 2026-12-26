@@ -3189,6 +3189,25 @@ saves/field_re/catedral_party3.lakewram for the port). Her block `$0E70` runs C2
 box C2/3F27, the ring entry before Lucca's, `$02B3`); her X/Y, +28, +02 and +0B are compared beside the lead's and
 Lucca's. Mutation: slot 2 given slot 1's 16-px box.
 
+### ow-lead-and-camera-cells-on-the-walk-vs-rule-cartridge / ow-step-out-of-the-epoch-elsewhere-and-walk-vs-rule-cartridge (`python tools/ow_cells_cmp.py walk / step-out`)
+
+The overworld's words the port keeps twice, in WRAM and in the host's structs, read from WRAM on every frame against the
+cartridge: the lead's block (phase, place, velocity, facing, probe), `$0283`-`$0286`, `$0102` / `$0103`, the scrolls
+`$20`-`$2B`, the tile cursors `$E3`-`$EA`, the camera step `$1BF1` / `$1BF3` and the entrance `$1B32`. `walk` is
+ow_follower_cmp.py's walk in 600 A.D., with the mist drifting on BG3; `step-out` lands the Epoch away from its parking place
+and walks the party from there. Each cell is counted by itself. KNOWN and pinned: `lead.velocity` and `lead.probe`, which the
+port keeps outside the block. Another cell named as different is a defect: `place` or `lead.place` from the first step after
+the ride is the mover starting from the wrong spot, `camstep` a step not stored, `bg3h` / `bg3v` the drift's write.
+OW_CELLS_DUMP=1 prints each difference's first forty frames.
+
+### ow-script-pan-moves-bg3-vs-rule-cartridge / ow-epoch-trip-to-2300-and-flight-vs-rule-cartridge (`python tools/ow_cells_cmp.py pan / trip-2300`)
+
+The same cells (the lead's block aside) where a walk does not reach. `pan`: world 7 after a fight lost to Lavos, whose script
+pans the map by op 32 -- 897 frames; `bg3h` / `bg3v` named as different is the pan's step missing from `$24` / `$2A`.
+`trip-2300`: the time gauge from the flying Epoch, on to 2300 A.D. `gauge-return` is the way back from the gauge, where the ROM
+skips the rebuild (C2/265E-266C): a scroll or a cursor there is the stash not put back. `flight-2300` flies over the drifting
+dust: `camstep` is the Epoch's step not stored, `bg3h` / `bg3v` the drift.
+
 ### battle-roly-rider-death-recolor-is-its-own-palette-vs-oracle
 
 The Roly Rider ambush (scene 119): the dying Roly's OBJ palette 4 on the port's live page, frame by frame from CF/FE20's
@@ -3850,6 +3869,11 @@ two mutations. disasm/notes/battle_picture_lags.md sec. 5.
 `battle-picture-seq-party-falls-return-vs-cartridge` is Magus felling the whole party and the return to the field: the
 fight's last pictures at port -1 (`111 of 111`, f890-f1000), the field's at port -2 (`200 of 200`, f1001-f1200). Two
 mutations (the return's waits leave the palette records still; the field a frame early).
+`battle-picture-seq-snow-after-a-fight-vs-cartridge` is Death Peak's blizzard after a fight, run away from (`41 of 41`,
+f1000-f1040) and won (`41 of 41`, f2070-f2110), at the field's port -2: the snow falls where the cartridge has it. One mutation (the
+field's page left alive under the fight). Of four fights won there with other pads, three come back in the cartridge's frame and
+one a frame early (f2063 for f2064, the song upload's pace), a frame the port held by compensation before; the check's is one of
+the three (battle_boot.md, "The field's page under the fight").
 `battle-picture-seq-core-eras-vs-cartridge` and `battle-picture-seq-core-attacked-vs-cartridge` are the last battle's arena, from
 the Lavos Core's room reached by play (recipe `lg_lavos_core_arrival`): left alone through the eras `$CD42` = 0, 3, 1
 (`1867 of 1867`, f234-f2100) and 2 (`201 of 201`, f3700-f3900), and attacked through 0 and 3 (`1467 of 1467`, f234-f1700). Eras 4

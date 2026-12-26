@@ -11,17 +11,15 @@ typedef struct {
   uint8_t* wram; uint8_t* vram;      // synthetic views the world engine reads
   CtWorldCam cam; CtWorldMover mv;
   // What the NMI latched for the picture (C2/01DA-0211 writes BG1-3 HOFS/VOFS from the $20.. shadows before the object
-  // pass at C2/0333): the camera and lead position the last pass left. worldCompose draws with these once haveShow is set.
-  CtWorldCam camShow; uint16_t posShowX, posShowY; int haveShow;
+  // pass at C2/0333): the camera the last pass left. worldCompose draws with these once haveShow is set.
+  CtWorldShow camShow; int haveShow;
   CtWorldStream stm;
   uint16_t cgw[256];                 // CGRAM as the NMI uploaded it from the shadow $0920 (C2/01A6); the picture reads
                                      //   it as the frame's palette part (g_owFramePalette, worldPalRefresh)
-  uint16_t entryLatch;
   int have;
   uint8_t world;                     // world index (era tag)
   int extOn;                         // 1999 A.D. (world 7): the sides past its map show another era's geography (a mod)
   const uint8_t* extSrc[8][2];       // (each world's block grids in the assets, BG1 / BG2: the fill's possible sources)
-  uint8_t pfac, ppar, prevPhase;     // viewer-side facing / step parity / arrival tracking
   int owLastDesc;                    // CT_OWDBG: the last pose descriptor printed
   int owDescPrev;                    // the lead block's descriptor one compose ago: C2/0CEA's OAM shadow built in NMI N
                                      //   is DMA'd at NMI N+1 (C2/0184 runs before the object pass), so the raster
@@ -53,7 +51,7 @@ typedef struct {
 // 1.. are E, E+S(p), E, E+S(p+1).. with E = 772, the NEXT pass's `$24`, and that pass's phase; the 600 A.D. map (world
 // 1F1, C2/7652, leg 68's end) -- lines 1..8 = 5 11 17 22 27 32 37 41, the table's words 0..7 as the running pass left
 // them, line 65 word 0 again. With the latched table and word y + 1 the dust of leg 131's end was 3,648 px away.
-static inline int owBg3HLine(const CtWorldCam* cs, const CtWorldCam* live, int y) {
+static inline int owBg3HLine(const CtWorldShow* cs, const CtWorldCam* live, int y) {
   if (!cs->bg3hLineOn) return cs->bg3h;
   if (y < 0) y = 0;
   if (live->waveTop)                                 // C2/7652: 64 words, read from the latched top

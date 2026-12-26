@@ -448,6 +448,8 @@ says so and the option stays greyed in F1. By hand:
     python tools/steam_wide.py ["<Steam's Chrono Trigger folder>"] [-o ct_wide.dat]
     python tools/steam_wide.py --find
 
+A file from another version is not read (the header's version, `src/widext.c`). With the option and the widescreen on the game
+says so over the picture at the start, once, with how to make it again (`hostMarginsNotice`, check `old-steam-margins-file-is-said`).
 `ct_wide.dat` holds data from the player's own purchase: it is made on the player's machine, never committed or
 shipped (`.gitignore` `*.dat`). The reader of the Steam archive follows GitExl/CTViewer (MIT). The tree holds only the
 reader and facts derived from an analysis (the 41 locations of `kSteamCovers`); publishing them is the owner's decision

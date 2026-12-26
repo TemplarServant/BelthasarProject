@@ -174,6 +174,14 @@ chain"). D1/F4CE clears it with a long store; D1/F4E2 `JSL C0/0005` builds the f
   frames before the song (CD/0428-0436) and one frame after it (CD/0446).
 * The ack follows; the next NMI is the field's, which writes $2125 and $2130 itself (C0/EC28, C0/EC3A).
 
+The fight's own scroll records ($BC89 / $BD09 / $BD89) are out of it too: CD/06B4 is the fight NMI's, so from the first tail
+frame they stand as the last service filled them while C0/2C41 goes on moving `$2C74`-`$2C7A`. A room whose BG2 drifts
+(`$1D35` bit 1 with a speed) shows it. MEASURED, the demo's 0AD (2026-12-26): records 0568 / 02B4 from f4198 on, the counters
+056A / 02B5 .. 0580 / 02C0 on f4199-f4210; every cartridge picture has the starfield at the counters. CtBattleArenaScrollDelta
+gives no shake while `gBattleTailHdma` is set; before, the difference passed for a shake of BG2 alone and held the stars for
+12 pictures. Rooms with fights and a drifting BG2 at their first second (`$1D35`-`$1D3A` read in the port, 235 rooms):
+064 065 06B 07E 0AD 16A 16B 179 1A0 1A6 1A7 1C1 1D3. Check: attract-0ad-fight-exit-the-sky-goes-on-vs-rule-cartridge.
+
 So a room whose colour math stands in a window gets it over the whole screen while the song uploads. MEASURED on the
 rule's cartridge, playthrough leg 137v (loc 10C, the Mother Brain): `$0BE0` = 17, COLDATA (8,8,0), the beam's shape in
 channel 5's edges; in the field CGWSEL and WOBJSEL keep it to the beam. After her fight f11024-f11037, 14 pictures, are
@@ -188,6 +196,88 @@ f11004-f11042 are the cartridge's, 0 px. **The port draws no picture of the one 
 frame longer than the cartridge's here, and the frame that would show the wait is the ack's, drawn as the field
 (field_frameloop.c). So the f11030 check proves the frames inside C7, and the last yellow picture of the cartridge falls on
 the port's last upload frame.
+
+## The field's page under the fight: cleared by the stager, given back at the return (2026-12-25)
+
+C0/0918 copies the field's `$0920-$1DFF` to `$7F:2000` at the entry and C0/0905-0914 copies all of it back at the return. In
+between, the stager CC/E2E4 clears `$1D00-$1DFF` (CC/E2FD-E309 `TDC / LDX #00FF / STA $1D00,X / DEX / BPL`) and the fight uses it:
+the feet `$1D0C-$1D16` / `$1D23-$1D2D`, the OAM compose's lists. The window wave's switches `$1DF9` (BG3) and `$1DFD` (BG2) go with
+the page, so the exit's tail (D1/F4E2 `JSL C0/0005`, FD/C2C1) builds the field's tables with ONE scroll a layer, from the fight's
+counters. The port gave the page back whole but never cleared it: battleBootPalettes does now, in three stretches, because the
+port seats the feet at the entry, before this point (the ROM clears, then seats: CC/E944-E95D).
+
+MEASURED on the rule's cartridge, Death Peak's blizzard (loc 0F6, `$1DF9` = 1; fx_death_peak_snow), running away:
+
+* `$1DF9` = 00 from CC/E308 to C0/0914, frames f215-f995; the page is the cartridge's on f996-f1003 after the return.
+* HDMA a frame of the exit's upload: the cartridge 13,964-14,328 (the frames read), the port 14,112 now and 20,872 before (the
+  wave's bands, which the cartridge does not build there).
+* The hand-back: the cartridge f996, the port f996 now and f997 before. The wave's phase `$1DFB` stands still from the entry to the
+  hand-back while the snow's scroll goes on, so one frame puts every flake elsewhere (~20,000 px a picture).
+* Four fights won there (the enemies' HP at 1, A pressed from f300, f306, f313, f321): the pictures after the return are the
+  cartridge's in three. From f300 the port hands back a frame EARLY (`$1DFB` = FD on f2063, the cartridge's f2064), where the old
+  price landed on the right frame by compensation. Those pictures match the cartridge's at no lag, because wave and scroll stand a
+  frame apart from each other; the next lines say why that is the return's frame and nothing else.
+
+The wave against the scroll. The scroll is `$7F:346F` / `$7F:3471`, the entry copy's `$1D8F` / `$1D91`: the battle NMI's C0/2C41
+(D1/E7E3 `JSL CD/0C89`; C0/2DAA stores it) steps it -1 / -2 on EVERY frame, the song's wait included, up to the hand-back's. The
+wave's phase is the copy's `$1DFB` (`$7F:34DB`): nothing steps it between the entry and C0/0914, which gives both back. From there
+the field steps the two each frame again. So their distance is how long the fight took. Read on the cartridge at the hand-back,
+`$1DFB` = FD every time (04, less 8 from C0/9766-976C, plus 1 from the table's build):
+
+| the cartridge returns on | f2060 | f2064 (two fights) | f2066 | f2068 (three) | f2073 |
+|---|---|---|---|---|---|
+| `$1D8F` / `$1D91` | F70A / EE14 | F706 / EE0C | F704 / EE08 | F702 / EE04 | F6FD / EDFA |
+
+The port gives F70A / EE14 on f2060, F702 / EE04 on f2068 and F707 / EE0E on f2063: the same line (`$1D8F` = F70A - (f - 2060)).
+Any distance is one a fight can end on; the port's is another fight length, a frame shorter. Before the fix the port had the same
+mechanism, and a distance a frame off wherever it returned a frame late: the run away, f997 for f996.
+
+* The song's JSL ends on line 179 on the cartridge and 162 on the port, in the same frame of the run away: ~23,000 master cycles
+  short of 12.1 million. The chain then ends on line 227 against 216, on either side of the vblank: 36 frames of upload against 35.
+
+BY SIZE, not measured here: that shortfall is the one of battle_exit_fade_poll.md sec. 3 (the exit's restore, ~-720 master cycles a
+frame, an exit without a wave: 33 frames x 720 = 23,760), the uploads' pace the user decided not to reproduce (2026-11-07).
+
+PROOF THAT IT IS THE RETURN'S FRAME AND NOTHING ELSE (2026-12-26). The same binary, the five fights again, with the port's sound
+processor fed the cartridge's own stores (CT_APUTAPE, the clock of tools/playthrough.py `cmp --clock`). The hand-back's frame,
+`$1DF9` = 01 again:
+
+| the fight | cartridge | port, its own clock | port, the cartridge's clock |
+|---|---|---|---|
+| run away from | f996 | f996 | f996 |
+| won, A from f300 | f2064 | f2063 | f2064 |
+| won, from f306 | f2068 | f2068 | f2068 |
+| won, from f313 | f2060 | f2060 | f2060 |
+| won, from f321 | f2068 | f2068 | f2068 |
+
+`$1DFB` and `$1D91` there are the cartridge's in all five. Won from f300, pictures f2070-f2110: 0 of 41 the cartridge's on the
+port's clock, 41 of 41 on the cartridge's. Playthrough leg 135 the same: control comes back on the port's f5312, the cartridge's
+f5313; its end picture is 0 px on the cartridge's clock.
+
+THE PICTURE AT THE CHANGE (f997 run away from, f2065 won from f300). The picture of the hand-back's own frame N is equal (f996, f2064).
+The next, N + 1, is the cartridge's last picture OF THE FIGHT: the frame N's NMI is still the fight's, and what it uploads is on the screen
+a frame later. MEASURED, the registers its PPU drew with (PEEK_LINES, BG3 of the snow, h / v): f996 821 / 618, f997 820 / 616, f998
+823 / 612; f2064 777 / 530, f2065 776 / 528, f2066 779 / 524: N + 1 goes on with the fight's step (-1, -2), N + 2 is the field's first. The port
+draws the field on N + 2's number less two, the fight on its number less one (battle_picture_lags.md: a fight's pictures are a frame
+nearer than the field's, in every fight), so the two pictures meet and the port goes from the fight's N straight to the field's
+first. Every picture the port shows f990-f1002 is the cartridge's, whole and in order; the one it does not show lasts one frame. No register,
+no tile and no state of it is wrong: it is the host's distance to the screen, not a drawing, and it is not the page's nor the snow's. Main has it
+without either: at 3756a86b, Magus felling the party, the pictures stand at port -1 to f1000 and at -2 from f1001, and
+`battle-picture-seq-party-falls-return-vs-cartridge` pins them; at the entry it is the other way round (port -2 to f172,
+-1 from f173, one picture shown for two frames).
+
+What the fight writes in the page and the port does not keep there: `$1D7F,X` (the cells' byte count, CC/E962 and CC/EA7E; the
+compose reads it as `$1D73,X`), and the compose's own work: the sort list `$1D8A` / `$1DA1` (CF/E87B-E8A3), `$1D2E-$1D4C`, `$1DC5`,
+`$1DC9`. Who reads them, MEASURED: every CPU read of `$1D00-$1DFF` on the cartridge during the fight run away from and one won. Bank
+CF alone reads them, the OAM compose that writes them (D = 0000 or 1D00). The other readers take the feet, which the port keeps
+(C1, CC, CD; D = 0000), and `$1DF9` / `$1DFD` in the exit's tail (FD/C32B, C4B5, C52E, C887; D = 0100). Once the compose has
+stopped, no read of those bytes is left before C0/0914 puts the field's over the page. Statically: the battle's banks give D
+the constant 1D00 at CF/E83E, CF/EE9D and CF/EFAD only; their other constants are 0000 and D1/F10C's 0A00, which do not reach
+the page's bytes through an 8-bit operand; the values taken from a register or the stack are covered by the measurement alone.
+The port's compose keeps its lists in C.
+
+Rooms where it shows: `$1DF9` is loc 0F6's and loc 1D0's (no fight there: Spekkio's is loc 1D1), `$1DFD` loc 0AC's alone, set
+after Magus's fight. Check: battle-picture-seq-snow-after-a-fight-vs-cartridge.
 
 ## The palette pages at the entry: two copies, each on its frame (2026-11-16)
 

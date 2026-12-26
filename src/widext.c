@@ -10,6 +10,7 @@
 #define WIDEXT_SHEET_BYTES (256 * 256)
 
 static int g_loaded;
+static const char* g_problem;                 // why the file that is there was not read
 static CtWideExt g_ext[WIDEXT_LOCATIONS];
 static uint8_t* g_file;                       // the whole file, kept: the chip sets and corners point into it
 static const uint8_t* g_set[256];
@@ -35,6 +36,7 @@ static void widextLoad(void) {
   fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 0, SEEK_SET);
   uint8_t* d = len >= 20 ? (uint8_t*)malloc((size_t)len) : NULL;
   if (!d || fread(d, 1, (size_t)len, f) != (size_t)len || memcmp(d, "CTWD", 4) || rd32(d + 4) != 4) {
+    g_problem = len >= 20 && d && !memcmp(d, "CTWD", 4) && rd32(d + 4) != 4 ? "was made by another version of Belthasar" : "is damaged";
     free(d); fclose(f); return;
   }
   fclose(f);
@@ -102,6 +104,10 @@ static void widextLoad(void) {
 int CtWideExtAvailable(void) {
   if (!g_loaded) widextLoad();
   return g_file != NULL;
+}
+const char* CtWideExtProblem(void) {
+  if (!g_loaded) widextLoad();
+  return g_problem;
 }
 int CtWideExtGet(int location, CtWideExt* out) {
   if (!g_loaded) widextLoad();

@@ -26,6 +26,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - In the last fight with Lavos, pieces of a figure no longer flash about the screen when its helpers come back.
 - Everyone vanishes for the instant the cartridge hides them in the white flash of Queen Zeal's strongest attack: they stayed on
   the screen.
+- After a fight in Death Peak's blizzard, the snow goes on falling where the cartridge has it.
 
 ### Sound
 - With *Instant music loading* on (*Ignore the SNES's limits* turns it on too), the music no longer skips 0.2 seconds when a fight
@@ -37,6 +38,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   whenever anyone in the room moved, and the bats before Magus's Lair over the dead trees.
 - Frames between: at the End of Time, the edge of a moving figure is no longer cut where it is seen through the light.
 - Frames between: the leader no longer jumps aside for an instant when a scene moves them to another spot.
+- With "Steam margins" on and a `ct_wide.dat` from another version, the game says so over the picture, and how to make it again.
+  Before, the margins were missing and nothing said why.
 
 ### Android
 - Closing the app from the recent apps and opening it again no longer crashes. It crashed on the first try and worked on the
