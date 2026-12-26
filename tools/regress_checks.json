@@ -54440,7 +54440,7 @@
         {
           "file": "src/field_worldloop.c",
           "find": "  wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 3);",
-          "replace": "        wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 3); wr[MR_FIELD_LEAD_FACING] = (uint8_t)(fm->wd.pfac & 3);   /* MUT */",
+          "replace": "        wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 3); wr[MR_FIELD_LEAD_FACING] = 1;   /* MUT: the host's facing, 1 until a lead block is there */",
           "why": "the host's per-frame $0104 overwrites the arrival byte before the lead's init reads it"
         }
       ]
