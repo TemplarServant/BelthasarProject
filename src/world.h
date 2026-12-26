@@ -86,12 +86,13 @@ void CtWorldStreamSeed(CtWorldStream* st, const uint8_t* ram, const uint16_t* vr
 // Build both 64x32 tilemaps around the cursors $E3-$EA (C2/09C5 for each layer), which place the camera's four words
 // too. Each slot gets the world column/row nearest the camera.
 void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram);
-// The whole world as cells (BG1, BG2), row by row: 96 x 64 blocks of 2 x 2, straight from the block grids. `ext` (the
+// The whole world as its blocks (BG1, BG2), row by row: 96 x 64 of 2 x 2 cells, and what each block is made of, straight from
+// the WRAM's grids and definitions: a copy, taken once a frame, so whatever writes them is in it. `ext` (the
 // scene-adjustments mod's sides past a map's edge; NULL: none): where the BG2 grid is empty (block 0) both BGs' blocks come
 // from these 96 x 64 grids (1999 A.D.'s map shows 1000 A.D.'s geography past its edge, drawn with its own blocks).
 #define CT_WORLD_COLS 192
 #define CT_WORLD_ROWS 128
-void CtWorldLandCells(const uint8_t* ram, const uint8_t* const ext[2], uint16_t (*cell)[CT_WORLD_COLS * CT_WORLD_ROWS]);
+void CtWorldLandBlocks(const uint8_t* ram, const uint8_t* const ext[2], uint8_t (*block)[CT_WORLD_COLS / 2 * CT_WORLD_ROWS / 2], uint16_t (*def)[256][4]);
 
 // Location entry. 7-byte records at $7E:7E00 (count $1B38, from desc[0x15]): [0] cell col | 0x80 (active),
 // [1] cell row, [2] name id, [3]/[4] dest word (& 0x1FF location, >> 9 facing/flags -> $0104), [5]/[6] dest

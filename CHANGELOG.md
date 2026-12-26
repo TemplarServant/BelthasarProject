@@ -10,6 +10,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### World map
+- The world map takes less time to draw than in 0.39.1, in the game's own shape and in the widescreen: 0.40.0 had made it slower.
+  The picture is the same.
+
 ## [0.40.0-preview] - 2026-12-26
 
 Fixes to the fights, the Android app and the F9 key. The game's data does not change: coming from 0.39.0 or 0.39.1, nothing is
