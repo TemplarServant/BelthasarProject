@@ -105,19 +105,16 @@ int main(int argc, char** argv) {
     pal[c][1] = (uint8_t)((((cgw[c] >> 5) & 31) << 3) | (((cgw[c] >> 5) & 31) >> 2)); \
     pal[c][2] = (uint8_t)((((cgw[c] >> 10) & 31) << 3) | (((cgw[c] >> 10) & 31) >> 2)); }
   PAL_REFRESH(0, 256)
-  CtWorldCam cam;
   CtWorldMover mv;
   static CtWorldStream stm;                             // the streamed 64x32 tilemaps, as in VRAM
   if (datMode) {                                        // fresh state at the packed spawn, as the C2 loader does
-    memset(&cam, 0, sizeof(cam));
-    CtWorldEnter(&cam, &mv, spawnX >> 3, spawnY >> 3);
-    CtWorldTilemapBuild(&stm, wram, &cam);
+    CtWorldEnter(wram, &mv, spawnX >> 3, spawnY >> 3);
+    CtWorldTilemapBuild(&stm, wram);
   } else {                                              // live state from the dumps
-    CtWorldCamSeed(&cam, wram);
     CtWorldMoverSeed(&mv, wram);
     CtWorldStreamSeed(&stm, wram, (const uint16_t*)vram);
   }
-  printf("ct_world: map %dx%d, camera (%d,%d), player (%d,%d)\n", MAPW, MAPH, cam.bg1h, cam.bg1v, mv.posX, mv.posY);
+  printf("ct_world: map %dx%d, camera (%d,%d), player (%d,%d)\n", MAPW, MAPH, CtWorldScrollAt(wram, 0x20), CtWorldScrollAt(wram, 0x26), mv.posX, mv.posY);
 
   if (selftest) SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
   SDL_SetMainReady();
@@ -175,7 +172,7 @@ int main(int argc, char** argv) {
         entryFlash = 20;
       }
     }
-    CtWorldStreamFrame(&stm, &cam, wram, dx, dy);   // scroll + stream the VRAM tilemaps
+    CtWorldStreamFrame(&stm, wram, dx, dy);   // scroll + stream the VRAM tilemaps
     if (frame % 10 == 9) {                          // sea palette cycling, every 10 frames:
       uint16_t t0 = cgw[0x24];                      // rotate-left CGRAM[24..27] and [28..2B], swap [2D]/[2E]
       cgw[0x24] = cgw[0x25]; cgw[0x25] = cgw[0x26]; cgw[0x26] = cgw[0x27]; cgw[0x27] = t0;
@@ -193,7 +190,7 @@ int main(int argc, char** argv) {
       for (int x = 0; x < VIEWW; x++) {
         uint8_t rr = 0, gg = 0, bb = 0;
         for (int bg = 1; bg >= 0; bg--) {           // BG2 first (base), BG1 over
-          uint16_t hofs = bg == 0 ? cam.bg1h : cam.bg2h, vofs = bg == 0 ? cam.bg1v : cam.bg2v;
+          uint16_t hofs = bg == 0 ? CtWorldScrollAt(wram, 0x20) : CtWorldScrollAt(wram, 0x22), vofs = bg == 0 ? CtWorldScrollAt(wram, 0x26) : CtWorldScrollAt(wram, 0x28);
           int wx = (hofs + x), wy = (vofs + y + 1);   // BG line `vScroll + row + 1` (OW_BG_VLINE, src/field.c)
           int col = (wx >> 3) & 0x3F, row = (wy >> 3) & 0x1F;
           uint16_t chip = stm.tilemap[bg][(col & 0x1F) + ((col & 0x20) << 5) + row * 0x20];
@@ -225,8 +222,8 @@ int main(int argc, char** argv) {
         view[i] = (uint8_t)(view[i] / 2 + 128);
     }
     if (!freeCam) {                                 // player marker (no sprites drawn):
-      int sxp = ((mv.posX - cam.bg1h) % MAPW + MAPW) % MAPW;     // a 12x14 box anchored at the pos point
-      int syp = ((mv.posY - cam.bg1v) % MAPH + MAPH) % MAPH;
+      int sxp = ((mv.posX - CtWorldScrollAt(wram, 0x20)) % MAPW + MAPW) % MAPW;     // a 12x14 box anchored at the pos point
+      int syp = ((mv.posY - CtWorldScrollAt(wram, 0x26)) % MAPH + MAPH) % MAPH;
       for (int y = -14; y < 0; y++)
         for (int x = -6; x < 6; x++) {
           int vx = sxp + x, vy = syp + y;
@@ -249,7 +246,7 @@ int main(int argc, char** argv) {
     frame++;
   }
   printf("ct_world: %d frames, camera ended at (%d,%d), view fnv=%08X\n",
-         frame, cam.bg1h, cam.bg1v, fnv32(view, (size_t)VIEWW * VIEWH * 3));
+         frame, CtWorldScrollAt(wram, 0x20), CtWorldScrollAt(wram, 0x26), fnv32(view, (size_t)VIEWW * VIEWH * 3));
   const char* shot = getenv("WORLD_SHOT");
   if (shot) {
     FILE* f = fopen(shot, "wb");

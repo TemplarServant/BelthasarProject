@@ -49,13 +49,16 @@ static const uint8_t* owAnimPtr(const uint8_t* ram, uint8_t bank, uint16_t pc) {
   return ctWorldAnimRom(bank, pc);
 }
 
+CtWorldShow CtWorldShowOf(const uint8_t* ram, const CtWorldCam* c) {
+  CtWorldShow s = { 0 };
+  s.bg3hLineOn = c->bg3hLineOn; s.waveTop = c->waveTop;
+  if (!ram) return s;
+  s.bg1h = CtWorldScrollAt(ram, WR_BG1HOFS_SHADOW); s.bg1v = CtWorldScrollAt(ram, WR_BG1VOFS_SHADOW);
+  s.bg2h = CtWorldScrollAt(ram, WR_BG2HOFS_SHADOW); s.bg2v = CtWorldScrollAt(ram, WR_BG2VOFS_SHADOW);
+  s.bg3h = CtWorldScrollAt(ram, WR_BG3HOFS_SHADOW); s.bg3v = CtWorldScrollAt(ram, WR_BG3VOFS_SHADOW);
+  return s;
+}
 void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram) {
-  c->bg1h = (uint16_t)(ram[WR_BG1HOFS_SHADOW] | (ram[WR_BG1HOFS_SHADOW + 1] << 8));
-  c->bg2h = (uint16_t)(ram[WR_BG2HOFS_SHADOW] | (ram[WR_BG2HOFS_SHADOW + 1] << 8));
-  c->bg1v = (uint16_t)(ram[WR_BG1VOFS_SHADOW] | (ram[WR_BG1VOFS_SHADOW + 1] << 8));
-  c->bg2v = (uint16_t)(ram[WR_BG2VOFS_SHADOW] | (ram[WR_BG2VOFS_SHADOW + 1] << 8));
-  c->bg3h = (uint16_t)(ram[WR_BG3HOFS_SHADOW] | (ram[WR_BG3HOFS_SHADOW + 1] << 8));
-  c->bg3v = (uint16_t)(ram[WR_BG3VOFS_SHADOW] | (ram[WR_BG3VOFS_SHADOW + 1] << 8));
   c->bg3ctr = ram[WR_BG3_ANIM_COUNT];
   // A world seeded mid-flight carries its drift and wave objects' state in their blocks (+2 visited, +12/+16 the
   // drift's fractions, +22 C2/7652's phase; C2/7759's phase is $7E:01E2).
@@ -286,14 +289,15 @@ int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
   if (ram[WR_EPOCH_FLAGS] & 0x10) return 0;
   const int stepX = (int16_t)obW(ram + WR_CAM_STEP_X), stepY = (int16_t)obW(ram + WR_CAM_STEP_Y);
   obPutW(ram + WR_CAM_STEP_X, 0); obPutW(ram + WR_CAM_STEP_Y, 0);   // 7751-7754 / 75F5-75F8 STZ
+  uint16_t h = CtWorldScrollAt(ram, WR_BG3HOFS_SHADOW), v = CtWorldScrollAt(ram, WR_BG3VOFS_SHADOW);
   const uint16_t* vel = owBg3DriftVel(cls);
   if (vel) {                                               // C2/7702 / C2/77F2
     c->bg3drInit = 1;                                      // 770B-7727: the velocity armed on the first visit
-    uint32_t x = ((uint32_t)c->bg3h << 16 | c->bg3fx) + ((uint32_t)vel[1] << 16 | vel[0]);   // C2/0F38
-    uint32_t y = ((uint32_t)c->bg3v << 16 | c->bg3fy) + ((uint32_t)vel[3] << 16 | vel[2]);
+    uint32_t x = ((uint32_t)h << 16 | c->bg3fx) + ((uint32_t)vel[1] << 16 | vel[0]);   // C2/0F38
+    uint32_t y = ((uint32_t)v << 16 | c->bg3fy) + ((uint32_t)vel[3] << 16 | vel[2]);
     c->bg3fx = (uint16_t)x; c->bg3fy = (uint16_t)y;
-    c->bg3h = (uint16_t)((x >> 16) + stepX);                 // 7737-7747: back into $24, + $1BF1
-    c->bg3v = (uint16_t)((y >> 16) + stepY);                 // 773C-774F: $2A, + $1BF3
+    obPutW(ram + WR_BG3HOFS_SHADOW, (uint16_t)((x >> 16) + stepX));   // 7737-7747: back into $24, + $1BF1
+    obPutW(ram + WR_BG3VOFS_SHADOW, (uint16_t)((y >> 16) + stepY));   // 773C-774F: $2A, + $1BF3
     return 1;
   }
   // C2/75CE / C2/7608 `INC $0022,X`: the counter is the block's, and C2/048A's MVN hands a spawned block its parent's
@@ -302,7 +306,7 @@ int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
               c->bg3ctr = (uint8_t)k; }
   else c->bg3ctr++;
   if (cls == 0x75FD) {
-    if ((c->bg3ctr & 3) == 0) { c->bg3h--; c->bg3v++; }   // C2/7611-7615
+    if ((c->bg3ctr & 3) == 0) { h--; v++; }   // C2/7611-7615
     // C2/7627-7646: `ASL $1BF3 / LDA $7EA916 / ADC $1BF3`, wrapped back into [A925, A9A5) by one 0x80 -- the wave
     // table's window follows the camera's vertical step, so a band of mist keeps its line offset as it scrolls
     // (disasm/notes/ow_bg3_animator.md, "The wave's window follows the camera").
@@ -311,11 +315,11 @@ int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
       else if (t >= 0xA9A5) t = (uint16_t)(t - 0x80);
       c->waveTop = t; }
   } else {
-    if ((c->bg3ctr & 3) == 0) c->bg3h--;                  // C2/75D7-75D9
-    if ((c->bg3ctr & 7) == 0) c->bg3v++;                  // C2/75DB-75E3
+    if ((c->bg3ctr & 3) == 0) h--;                  // C2/75D7-75D9
+    if ((c->bg3ctr & 7) == 0) v++;                  // C2/75DB-75E3
   }
-  c->bg3h = (uint16_t)(c->bg3h + stepX);                  // C2/75E5-75F3 / C2/7617-7625
-  c->bg3v = (uint16_t)(c->bg3v + stepY);
+  obPutW(ram + WR_BG3HOFS_SHADOW, (uint16_t)(h + stepX));   // C2/75E5-75F3 / C2/7617-7625
+  obPutW(ram + WR_BG3VOFS_SHADOW, (uint16_t)(v + stepY));
   return 1;
 }
 // The validators' one-call frame (CtWorldCamFrame), on their own WRAM: the world-0 order, drift block before the lead's, so the
@@ -343,14 +347,15 @@ void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
     c->wavePhase = cls == 0x7759 ? (uint16_t)(ram[WR_BG3_WAVE_PHASE] | (ram[WR_BG3_WAVE_PHASE + 1] << 8)) : 0;
     if (cls == 0x7652) c->waveTop = 0xA925;                // C2/7673-7678 `LDA #A925 / STA $7EA916`
   }
+  const uint16_t h = CtWorldScrollAt(ram, WR_BG3HOFS_SHADOW);   // `$24`
   uint16_t p = c->wavePhase;
   if (cls == 0x7759) {
     if (wr) p = (uint16_t)(wr[WR_BG3_WAVE_PHASE] | (wr[WR_BG3_WAVE_PHASE + 1] << 8));                 // 77C7 `LDA $0022,X`, X = $01C0
     for (int k = 0; k < 112; k++) {
-      c->bg3hLine[2 * k] = c->bg3h;
-      c->bg3hLine[2 * k + 1] = (uint16_t)(c->bg3h + owSine(p + k));
+      c->bg3hLine[2 * k] = h;
+      c->bg3hLine[2 * k + 1] = (uint16_t)(h + owSine(p + k));
     }
-    for (int l = 224; l < 240; l++) c->bg3hLine[l] = c->bg3h;
+    for (int l = 224; l < 240; l++) c->bg3hLine[l] = h;
     c->wavePhase = (uint16_t)(p + 4);
     if (wr) { wr[WR_BG3_WAVE_PHASE] = (uint8_t)(p + 4); wr[WR_BG3_WAVE_PHASE + 1] = (uint8_t)((p + 4) >> 8); }   // 77CC-77D0 `STA $0022,X`
   } else {
@@ -359,7 +364,7 @@ void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
       int v = owSine(p + 16 * k);
       uint16_t u = (uint16_t)((uint16_t)v >> 2);           // LSR / LSR
       if (v < 0) u |= 0xC000;                              // 76DB BPL / 76DF ORA #C000
-      w[k] = (uint16_t)(c->bg3h + u);                      // 76E6 ADC $24
+      w[k] = (uint16_t)(h + u);                      // 76E6 ADC $24
     }
     // Each 64-line block reads the table from $A916 on (C2/0300-0312's four pointers; the table is the 64 words twice,
     // C2/76F2's MVN, so the read never leaves it).
@@ -370,17 +375,15 @@ void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
   c->bg3hLineOn = 1;
 }
 
+// The scroll word alone: C2/0568 (H) / C2/066C (V) with no map to stream.
+void owScrollWord(uint8_t* ram, int bg, int vert, int step) {
+  const int a = (vert ? WR_BG1VOFS_SHADOW : WR_BG1HOFS_SHADOW) + bg * 2;
+  uint16_t w = CtWorldScrollAt(ram, a);
+  for (int n = step < 0 ? -step : step; n > 0; n--) w = stepWrap(w, step, vert ? 0x400 : 0x600);
+  obPutW(ram + a, w);
+}
 void CtWorldCamFrame(CtWorldCam* c, uint8_t* ram, int dx, int dy) {
-  int n = dx < 0 ? -dx : dx;
-  for (int i = 0; i < n; i++) {                    // H dispatcher C2/0568 for BG1 then BG2
-    c->bg1h = stepWrap(c->bg1h, dx, 0x600);
-    c->bg2h = stepWrap(c->bg2h, dx, 0x600);
-  }
-  n = dy < 0 ? -dy : dy;
-  for (int i = 0; i < n; i++) {                    // V dispatcher C2/066C for BG1 then BG2
-    c->bg1v = stepWrap(c->bg1v, dy, 0x400);
-    c->bg2v = stepWrap(c->bg2v, dy, 0x400);
-  }
+  for (int bg = 0; bg < 2; bg++) { owScrollWord(ram, bg, 0, dx); owScrollWord(ram, bg, 1, dy); }
   { uint16_t acls = owBg3AnimatorClass(ram);       // the world's own animator object, or none
     if (acls) owBg3Tick(c, ram, acls, dx, dy); }
   owBg3WaveTick(c, ram, NULL);                     // ...then the per-line BG3 H table, from the moved $24
@@ -407,15 +410,15 @@ static uint16_t owDefWord(const uint8_t* ram, int bg, int block, int off) {
   return (uint16_t)(ram[a] | (ram[a + 1] << 8));
 }
 
-static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c, int bg);
+static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, int bg);
 static void owRebuildScratch(uint8_t* ram, int bg);
-void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c) {
+void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram) {
   // The loader's first step, C2/23A8 JSR C2/26A8: all of VRAM cleared by one fixed DMA (source C2:26D4 = 00, 64 KB), so
   // the cells C2/09C5 does not write are 0000.
   memset(st->tilemap, 0, sizeof(st->tilemap));
   memset(st->staging, 0, sizeof(st->staging));
   st->stageOff = 0;
-  for (int bg = 0; bg < 2; bg++) owTilemapBuildBg(st, ram, c, bg);
+  for (int bg = 0; bg < 2; bg++) owTilemapBuildBg(st, ram, bg);
   st->nPend = 0;
   // C2/2C7D-2C88 (and 2CB3-2CBE): `LDA #01 / STA $00 / JSR C2/09C5 / LDA #02 / STA $00 / JSR C2/09C5` -- the two
   // rebuilds leave their direct-page words (owRebuildScratch), the second over the first.
@@ -432,12 +435,14 @@ void CtWorldLandCells(const uint8_t* ram, const uint8_t* const ext[2], uint16_t 
       d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4); d[CT_WORLD_COLS + 1] = owDefWord(ram, bg, block, 6);
     }
 }
-static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c, int bg) {
+static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, int bg) {
   {
     // C2/09C5's own extent: 18 blocks across (`LDA #0012 / STA $02`, C2/0A41) by 16 down (C2/0A6C `LDA #0010`), from the
     // block that holds the cell left of / above the cursor (`$0C` / `$0E`, C2/0A15-0A3F); the other columns keep what
     // VRAM held. disasm/notes/ow_objvm.md, "C2/09C5's extent".
-    uint16_t H = bg ? c->bg2h : c->bg1h, V = bg ? c->bg2v : c->bg1v;
+    // The camera words come from the cursors (09DB `LDA $E3,X / ASL x3 / STA $20,X`, 09E2 `LDA $E7,X / ASL x3 / STA $26,X`).
+    const uint16_t H = (uint16_t)(CtWorldScrollAt(ram, WR_VIEW_COL + bg * 2) << 3), V = (uint16_t)(CtWorldScrollAt(ram, WR_VIEW_ROW + bg * 2) << 3);
+    obPutW(ram + WR_BG1HOFS_SHADOW + bg * 2, H); obPutW(ram + WR_BG1VOFS_SHADOW + bg * 2, V);
     int baseC = (H >> 3) - (((H >> 3) & 1) ? 1 : 2), baseR = (V >> 3) - (((V >> 3) & 1) ? 1 : 2);
     for (int i = 0; i < 36; i++) {
       int wcol = ((baseC + i) % 192 + 192) % 192;
@@ -590,15 +595,14 @@ void owDispatchScratch(uint8_t* ram, int bg, int step) {
 }
 static void owCellPut(uint8_t* ram, int a, unsigned v) { ram[a] = (uint8_t)v; ram[a + 1] = (uint8_t)(v >> 8); }
 // H scroll-step loop with streaming (C2/0607 inc / C2/059D dec).
-void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
-  uint16_t* h = bg == 0 ? &c->bg1h : &c->bg2h;
-  uint16_t v = bg == 0 ? c->bg1v : c->bg2v;
+void owStepH(CtWorldStream* st, uint8_t* ram, int bg, int step) {
   int n = step < 0 ? -step : step, x = bg * 2;
+  uint16_t h = CtWorldScrollAt(ram, 0x20 + x); const uint16_t v = CtWorldScrollAt(ram, 0x26 + x);
   if (n) owW16r(ram, 0x0C, (unsigned)n);           // 05A6 / 060C STA $0C
   for (int i = 0; i < n; i++) {
     if (step > 0) {
-      uint16_t val = (uint16_t)(*h + 1); if (val >= 0x600) val = 0;
-      *h = val; owCellPut(ram, 0x20 + x, val);     // 0619 STA $20,X
+      uint16_t val = (uint16_t)(h + 1); if (val >= 0x600) val = 0;
+      h = val; owCellPut(ram, 0x20 + x, val);     // 0619 STA $20,X
       if ((val & 7) == 0) {                        // C2/0625: cursor++ + stream the right-entering col
         st->e3[bg]++; if (st->e3[bg] >= 0xC0) st->e3[bg] = 0;
         owCellPut(ram, 0xE3 + x, st->e3[bg]);      // 062F STA $00E3,X
@@ -609,11 +613,11 @@ void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
         else                owStreamCol(st, ram, bg, colpx8 >> 1, r >> 1, 2, 6, v, (uint16_t)(val + 0x100));
       }
     } else {
-      if ((*h & 7) == 0) { int e = (int)st->e3[bg] - 1; if (e < 0) e = 0xBF; st->e3[bg] = (uint16_t)e;
+      if ((h & 7) == 0) { int e = (int)st->e3[bg] - 1; if (e < 0) e = 0xBF; st->e3[bg] = (uint16_t)e;
                            owCellPut(ram, 0xE3 + x, st->e3[bg]); }            // 05BA STA $00E3,X
-      int sval = (int)*h - 1; if (sval < 0) sval = 0x5FF;
+      int sval = (int)h - 1; if (sval < 0) sval = 0x5FF;
       uint16_t val = (uint16_t)sval;
-      *h = val; owCellPut(ram, 0x20 + x, val);     // 05C5 STA $20,X
+      h = val; owCellPut(ram, 0x20 + x, val);     // 05C5 STA $20,X
       if ((val & 7) == 0) {                        // C2/05D1: stream the left-entering col
         int cc = (int)st->e3[bg] - 1; if (cc < 0) cc = 0xBF;
         int r = (int)st->e7[bg] - 1; if (r < 0) r = 0x7F;
@@ -627,15 +631,14 @@ void owStepH(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
 }
 
 // V scroll-step loop with streaming (C2/070B inc / C2/06A1 dec).
-void owStepV(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
-  uint16_t* v = bg == 0 ? &c->bg1v : &c->bg2v;
-  uint16_t h = bg == 0 ? c->bg1h : c->bg2h;
+void owStepV(CtWorldStream* st, uint8_t* ram, int bg, int step) {
   int n = step < 0 ? -step : step, x = bg * 2;
+  uint16_t v = CtWorldScrollAt(ram, 0x26 + x); const uint16_t h = CtWorldScrollAt(ram, 0x20 + x);
   if (n) owW16r(ram, 0x0C, (unsigned)n);           // 06AA / 0710 STA $0C
   for (int i = 0; i < n; i++) {
     if (step > 0) {
-      uint16_t val = (uint16_t)(*v + 1); if (val >= 0x400) val = 0;
-      *v = val; owCellPut(ram, 0x26 + x, val);     // 071D STA $26,X
+      uint16_t val = (uint16_t)(v + 1); if (val >= 0x400) val = 0;
+      v = val; owCellPut(ram, 0x26 + x, val);     // 071D STA $26,X
       if ((val & 7) == 0) {                        // C2/0729: cursor++ + stream the bottom-entering row
         st->e7[bg]++; if (st->e7[bg] >= 0x80) st->e7[bg] = 0;
         owCellPut(ram, 0xE7 + x, st->e7[bg]);      // 0733 STA $00E7,X
@@ -646,11 +649,11 @@ void owStepV(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int bg, int step) {
         else                owStreamRow(st, ram, bg, cc >> 1, rr >> 1, 4, 6, h, (uint16_t)(val + 0xE0));
       }
     } else {
-      if ((*v & 7) == 0) { int e = (int)st->e7[bg] - 1; if (e < 0) e = 0x7F; st->e7[bg] = (uint16_t)e;
+      if ((v & 7) == 0) { int e = (int)st->e7[bg] - 1; if (e < 0) e = 0x7F; st->e7[bg] = (uint16_t)e;
                            owCellPut(ram, 0xE7 + x, st->e7[bg]); }            // 06BE STA $00E7,X
-      int sval = (int)*v - 1; if (sval < 0) sval = 0x3FF;
+      int sval = (int)v - 1; if (sval < 0) sval = 0x3FF;
       uint16_t val = (uint16_t)sval;
-      *v = val; owCellPut(ram, 0x26 + x, val);     // 06C9 STA $26,X
+      v = val; owCellPut(ram, 0x26 + x, val);     // 06C9 STA $26,X
       if ((val & 7) == 0) {                        // C2/06D5: stream the top-entering row (halves inverted)
         int cc = (int)st->e3[bg] - 1; if (cc < 0) cc = 0xBF;
         int rr = (int)st->e7[bg] - 1; if (rr < 0) rr = 0x7F;
@@ -810,8 +813,9 @@ int CtWorldOamBlock(int blk, uint8_t* out) {
   return g_owWideFlies[blk];
 }
 int CtWorldOamWide(const CtWorldPiece** out) { *out = g_owWide; return g_owWideN; }
-void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV) {   // $22 / $28 = CtWorldCam bg2h / bg2v
+void CtWorldOamBuild(uint8_t* ram) {
   if (!ram) return;
+  const uint16_t scrollH = CtWorldScrollAt(ram, WR_BG2HOFS_SHADOW), scrollV = CtWorldScrollAt(ram, WR_BG2VOFS_SHADOW);
   g_owFigs.n = 0; g_owWideN = 0;
   ram[0x4D] = 0;                                          // C2/032E STZ $4D (the high byte $4E is the object cursor)
   for (int i = 0; i < 128; i++) ram[WR_OAM_SHADOW + 1 + i * 4] = 0xE0;   // C2/034D
@@ -1768,7 +1772,7 @@ void obAllocNative(uint8_t* ram, const uint8_t* B, uint16_t cls) {
 
 // One VM step pass for one object: run ops until a yield. Returns 0 if the object died.
 static int g_obTrace = -1;                          // CT_OWOBJTRACE, see obRun's loop
-int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+int obRun(uint8_t* ram, uint8_t* B) {
   uint16_t pc = obW(B + OWOBJ_PC);
   uint8_t opbuf[8];
   // No op budget: the dispatcher (C2/0F73: `LDA [$58] / ASL A / TAX / JSR ($0F91,X) / BEQ ->0F8E / CLC /
@@ -1879,10 +1883,7 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       case 0x3E:
         if (g_obStream && (op[1] & 3) >= 1 && (op[1] & 3) <= 2) {
           int bg = (op[1] & 3) - 1;
-          uint16_t hw = (uint16_t)((ram[WR_VIEW_COL + bg * 2] | (ram[WR_VIEW_COL + 1 + bg * 2] << 8)) << 3);
-          uint16_t vw = (uint16_t)((ram[WR_VIEW_ROW + bg * 2] | (ram[WR_VIEW_ROW + 1 + bg * 2] << 8)) << 3);
-          if (bg) { c->bg2h = hw; c->bg2v = vw; } else { c->bg1h = hw; c->bg1v = vw; }
-          owTilemapBuildBg(g_obStream, ram, c, bg);
+          owTilemapBuildBg(g_obStream, ram, bg);
           owRebuildScratch(ram, bg);                   // C2/09C5 leaves its direct-page words (C3/02DD reads $0008)
           int k = 0;
           for (int q = 0; q < g_obStream->nPend; q++)
@@ -1982,12 +1983,12 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
         // $1BAA bit5 / $1BAF bit1, 16BC the Y twin (C2/17AB -> C2/066C, `$2A += $01`). sequence_table.md (op 0x32).
         { int d;
           if (obWholeStep(B + OWOBJ_XFRAC, B + OWOBJ_XPOS, &d)) {
-            obScroll(ram, c, 0, 0, d); obScroll(ram, c, 1, 0, d);
-            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) { c->bg3h = (uint16_t)(c->bg3h + d); obPutW(ram + WR_BG3HOFS_SHADOW, c->bg3h); }
+            obScroll(ram, 0, 0, d); obScroll(ram, 1, 0, d);
+            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) obPutW(ram + WR_BG3HOFS_SHADOW, (uint16_t)(obW(ram + WR_BG3HOFS_SHADOW) + d));
           }
           if (obWholeStep(B + OWOBJ_YFRAC, B + OWOBJ_YPOS, &d)) {
-            obScroll(ram, c, 0, 1, d); obScroll(ram, c, 1, 1, d);
-            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) { c->bg3v = (uint16_t)(c->bg3v + d); obPutW(ram + WR_BG3VOFS_SHADOW, c->bg3v); }
+            obScroll(ram, 0, 1, d); obScroll(ram, 1, 1, d);
+            if (!(ram[WR_STORY_FLAGS] & 0x10) && !(ram[WR_STORY_FLAGS + 3] & 0x20) && !(ram[WR_STORY_FLAGS + 8] & 0x02)) obPutW(ram + WR_BG3VOFS_SHADOW, (uint16_t)(obW(ram + WR_BG3VOFS_SHADOW) + d));
           }
         }
         adv = -1; break;
@@ -2010,8 +2011,8 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
           if (!said) { said = 1; fprintf(stderr, "owobj: op 51 on layer 3 -- the pan is not applied\n"); }
           bg = -1;
         }
-        if (obWholeStep(B + OWOBJ_XFRAC, B + OWOBJ_XPOS, &d) && bg >= 0) obScroll(ram, c, bg, 0, d);
-        if (obWholeStep(B + OWOBJ_YFRAC, B + OWOBJ_YPOS, &d) && bg >= 0) obScroll(ram, c, bg, 1, d);
+        if (obWholeStep(B + OWOBJ_XFRAC, B + OWOBJ_XPOS, &d) && bg >= 0) obScroll(ram, bg, 0, d);
+        if (obWholeStep(B + OWOBJ_YFRAC, B + OWOBJ_YPOS, &d) && bg >= 0) obScroll(ram, bg, 1, d);
         adv = -1; break;
       }
       // C2/1ACA / C2/1AE1 -- a block byte plus / minus an immediate: `46 off n` = block[off] += n, `47 off n` = block[off]
@@ -2022,7 +2023,7 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // C2/17D2 -- a VRAM upload queued for the NMI: the anim op 06's body (C2/0F00) read through [$58], `LDA #0008`.
       case 0x33: owQueueUpload(ram, op); adv = 8; break;
       // C2/1807 -> C2/1819 (op 34), C2/1848 (op 36), C2/185F (op 37)
-      case 0x34: obNative(ram, B, (uint16_t)(op[1] | (op[2] << 8)), c); adv = 3; break;
+      case 0x34: obNative(ram, B, (uint16_t)(op[1] | (op[2] << 8))); adv = 3; break;
       case 0x36: obPutW(B + OWOBJ_GOSUB, (uint16_t)(pc + 3)); pc = (uint16_t)(op[1] | (op[2] << 8)); obPutW(B + OWOBJ_OPSTATE, 0); continue;
       case 0x37: pc = obW(B + OWOBJ_GOSUB); obPutW(B + OWOBJ_OPSTATE, 0); continue;
       case 0x38:   // C2/186B (the op table C2/0F91)
@@ -2116,13 +2117,8 @@ int obRun(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       // The ferry's bootstrap uses it (`20 22 80 53` at $7F:0A3D, disasm/notes/ow_ferry.md).
       case 0x20: if (B[op[1]] & op[2]) { pc = (uint16_t)(pc + (int8_t)op[3]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 4; break;
       case 0x21: if (!(B[op[1]] & op[2])) { pc = (uint16_t)(pc + (int8_t)op[3]); obPutW(B + OWOBJ_OPSTATE, 0); continue; } adv = 4; break;
-      // C2/181C -> C2/1836 `JML [$005B]` -- indirect far call. In the ROM the BG3 camera IS the direct-page words $24 / $2A; the port keeps it in
-      // c->bg3h / bg3v as well, so a far target that steps them (C6/E2B5, leg 114's blizzard) reads and leaves the same words.
-      case 0x4E:
-        if (c) { obPutW(ram + WR_BG3HOFS_SHADOW, c->bg3h); obPutW(ram + WR_BG3VOFS_SHADOW, c->bg3v); }
-        CtWorldObjOp4E(ram, op);
-        if (c) { c->bg3h = obW(ram + WR_BG3HOFS_SHADOW); c->bg3v = obW(ram + WR_BG3VOFS_SHADOW); }
-        adv = 4; break;
+      // C2/181C -> C2/1836 `JML [$005B]` -- indirect far call (C6/E2B5, leg 114's blizzard, steps `$24` / `$2A`).
+      case 0x4E: CtWorldObjOp4E(ram, op); adv = 4; break;
       case 0x52: obPutW(B, 0); return 0;            // die: free the block
       // An op with no case parks the object (it re-reads the same byte every frame), so it is reported once
       // per opcode; the handler's address is the word at C2:0F91[op*2].

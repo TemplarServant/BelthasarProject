@@ -138,12 +138,7 @@ static void owOwnFrame(uint8_t* own, const uint8_t* cart) {
   memcpy(own, cart, 0x20000);
   for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(own + L[l].c[i].adr, kept + k, (size_t)L[l].c[i].len); k += L[l].c[i].len; }
 }
-// The port keeps the camera and the mover in structs; their words go to the cells the ROM keeps them in.
-static void owOwnStoreCam(uint8_t* own, const CtWorldCam* c) {
-  owOwnPut(own, WR_BG1HOFS_SHADOW, c->bg1h); owOwnPut(own, WR_BG2HOFS_SHADOW, c->bg2h);
-  owOwnPut(own, WR_BG1VOFS_SHADOW, c->bg1v); owOwnPut(own, WR_BG2VOFS_SHADOW, c->bg2v);
-  owOwnPut(own, WR_BG3HOFS_SHADOW, c->bg3h); owOwnPut(own, WR_BG3VOFS_SHADOW, c->bg3v);
-}
+// The port keeps the mover in a struct; its words go to the cells the ROM keeps them in.
 static void owOwnStoreLead(uint8_t* own, const CtWorldMover* m) {
   owOwnPut(own, 0x0D84, m->posX); owOwnPut(own, 0x0D88, m->posY);
   owOwnPut(own, 0x0D8C, (unsigned)m->velX); owOwnPut(own, 0x0D90, (unsigned)m->velY);
@@ -202,7 +197,6 @@ int runCheckOwCam(const char* romPath, const char* statePath) {
       if (dy > 512) dy -= 1024; else if (dy < -512) dy += 1024;
       owOwnFrame(own, r);
       CtWorldCamFrame(&cam, own, dx, dy);
-      owOwnStoreCam(own, &cam);
       px = nx; py = ny;
       checked += OW_OWN_NCAM;
       owOwnDiff(own, r, OW_OWN_CAM, OW_OWN_NCAM, PH[p].n, frames, &bad);
@@ -247,7 +241,7 @@ int runCheckOwMove(const char* romPath, const char* statePath) {
       CtWorldMoverFrame(&mv, own, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
       prevB = b;
       CtWorldCamFrame(&cam, own, dx, dy);
-      owOwnStoreLead(own, &mv); owOwnStoreCam(own, &cam);
+      owOwnStoreLead(own, &mv);
       checked += OW_OWN_NLEAD + OW_OWN_NCAM;
       owOwnDiff(own, r, OW_OWN_LEAD, OW_OWN_NLEAD, PH[p].n, frames, &bad);
       owOwnDiff(own, r, OW_OWN_CAM, OW_OWN_NCAM, PH[p].n, frames, &bad);
@@ -291,7 +285,7 @@ int runCheckOwStream(const char* romPath, const char* statePath) {
       // The streamer writes the RAM the ROM's does: the scrolls and cursors stay its own, the rest (its direct page, the
       // staging at $E0, the NMI queue) starts from the cartridge's each frame.
       owOwnFrame(own, r);
-      CtWorldStreamFrame(&stm, &cam, own, dx, dy);
+      CtWorldStreamFrame(&stm, own, dx, dy);
       px = nx; py = ny;
       for (int bg = 0; bg < 2; bg++) {
         const uint16_t* want = s->ppu->vram + (bg == 0 ? 0x6000 : 0x6800);
@@ -300,7 +294,7 @@ int runCheckOwStream(const char* romPath, const char* statePath) {
           if (stm.tilemap[bg][i] != want[i]) {
             if (bad < 16)
               printf("  MISMATCH f%d(%s) BG%d tilemap[%03X]: oracle=%04X c=%04X (cam %d,%d d=%d,%d)\n",
-                     frames, PH[p].n, bg + 1, i, want[i], stm.tilemap[bg][i], cam.bg1h, cam.bg1v, dx, dy);
+                     frames, PH[p].n, bg + 1, i, want[i], stm.tilemap[bg][i], CtWorldScrollAt(own, WR_BG1HOFS_SHADOW), CtWorldScrollAt(own, WR_BG1VOFS_SHADOW), dx, dy);
             bad++;
           }
         }
@@ -412,23 +406,24 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
   if (cellX < 0) { printf("checkowreturn: never exited the field\n"); CtOracleDestroy(s); free(rom); return 1; }
   for (int f = 0; f < 150; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }   // load + fade settle
   CtWorldCam cam; CtWorldMover mv;
-  CtWorldEnter(&cam, &mv, cellX, cellY);
+  static uint8_t own[0x20000];
+  CtWorldEnter(own, &mv, cellX, cellY);
   long checked = 0, bad = 0;
   struct { int got, want; const char* n; } C[12] = {
     { r[0x0D84] | (r[0x0D85] << 8), mv.posX, "posX" }, { r[0x0D88] | (r[0x0D89] << 8), mv.posY, "posY" },
-    { r[0x20] | (r[0x21] << 8), cam.bg1h, "BG1H" }, { r[0x22] | (r[0x23] << 8), cam.bg2h, "BG2H" },
-    { r[0x26] | (r[0x27] << 8), cam.bg1v, "BG1V" }, { r[0x28] | (r[0x29] << 8), cam.bg2v, "BG2V" },
-    { r[0xE3] | (r[0xE4] << 8), cam.bg1h / 8, "E3" }, { r[0xE5] | (r[0xE6] << 8), cam.bg2h / 8, "E5" },
-    { r[0xE7] | (r[0xE8] << 8), cam.bg1v / 8, "E7" }, { r[0xE9] | (r[0xEA] << 8), cam.bg2v / 8, "E9" },
+    { r[0x20] | (r[0x21] << 8), CtWorldScrollAt(own, WR_BG1HOFS_SHADOW), "BG1H" }, { r[0x22] | (r[0x23] << 8), CtWorldScrollAt(own, WR_BG2HOFS_SHADOW), "BG2H" },
+    { r[0x26] | (r[0x27] << 8), CtWorldScrollAt(own, WR_BG1VOFS_SHADOW), "BG1V" }, { r[0x28] | (r[0x29] << 8), CtWorldScrollAt(own, WR_BG2VOFS_SHADOW), "BG2V" },
+    { r[0xE3] | (r[0xE4] << 8), CtWorldScrollAt(own, WR_VIEW_COL), "E3" }, { r[0xE5] | (r[0xE6] << 8), CtWorldScrollAt(own, WR_VIEW_COL + 2), "E5" },
+    { r[0xE7] | (r[0xE8] << 8), CtWorldScrollAt(own, WR_VIEW_ROW), "E7" }, { r[0xE9] | (r[0xEA] << 8), CtWorldScrollAt(own, WR_VIEW_ROW + 2), "E9" },
     { r[0x0D72], mv.phase, "phase" }, { (int16_t)(r[0x0D8C] | (r[0x0D8D] << 8)), mv.velX, "velX" } };
   for (int i = 0; i < 12; i++) {
     checked++;
     if (C[i].got != C[i].want) { printf("  MISMATCH landing %s: oracle=%04X c=%04X\n", C[i].n, C[i].got, C[i].want); bad++; }
   }
   // From here the port's mover and camera, seeded only from the field exit cell, must track the oracle.
-  static uint8_t own[0x20000]; memcpy(own, r, sizeof own);
+  memcpy(own, r, sizeof own);
   CtWorldCamSeed(&cam, own);                      // re-sync BG3 (free-running drift) + counters
-  CtWorldEnter(&cam, &mv, cellX, cellY);          // (CtWorldEnter leaves bg3*/ctr from the seed)
+  CtWorldEnter(own, &mv, cellX, cellY);           // (CtWorldEnter leaves `$24` / `$2A` as they are)
   static const uint16_t SW[4] = { 0x40, 0x20, 0x80, 0x10 };
   uint16_t prevB = 0;
   for (int p = 0; p < 4; p++) {
@@ -440,7 +435,7 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
       owOwnFrame(own, r);
       CtWorldMoverFrame(&mv, own, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
       CtWorldCamFrame(&cam, own, dx, dy);
-      owOwnStoreLead(own, &mv); owOwnStoreCam(own, &cam);
+      owOwnStoreLead(own, &mv);
       prevB = b;
       { char at[8]; snprintf(at, sizeof at, "sweep%d", p);
         checked += 6;                              // (BG2 steps with BG1: --checkowcam reads both)

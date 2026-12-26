@@ -55,8 +55,9 @@ C2/012F  PHB / REP #20 / STZ $00 / LDX #0000 / LDY #0001 / LDA #00EE / MVN $00,$
 ```
 
 It is what puts `$24`/`$2A` back at zero for a world that does not drift them (oracle: C2:0140 at the 1F0 entry).
-The port wrote only `$41`/`$42` of this; the clear and the other stores are ported now. (The port's camera struct is
-reset at the entry too, so the clear is not observable in the scroll on its own -- see the check's notes.)
+The port wrote only `$41`/`$42` of this; the clear and the other stores are ported now. (The port's camera
+struct was reset at the entry too, so the clear did not show in the scroll on its own; since 2026-12-26 the words are the
+only copy.)
 
 ## 4. The port
 

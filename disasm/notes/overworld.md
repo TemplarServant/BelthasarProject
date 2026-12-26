@@ -196,7 +196,14 @@ of its own left:
 `prevPhase`, `ppar` and `posShowX` / `posShowY` were written and never read. The world's validators (`--checkowcam` and the
 rest) run on a WRAM of their own, so the port's stores never land on the cartridge's.
 
-Still kept twice: the scroll words `$20`-`$2A`, the cursors in `CtWorldStream`, the lead's place, phase, velocity and probe,
+The second group is the camera: `$20`-`$2A` hold it alone, and `CtWorldCam` keeps only the BG3 objects' own state. The steppers
+(C2/0568, C2/066C), op 32 (C2/164B), the drift (C2/75C3, 75FD, 7702) and the far call C6/E2B5 read and write the words. A
+rebuild takes the camera from the cursors, `$E3,X` x8 into `$20,X` and `$E7,X` x8 into `$26,X` (C2/09D8-09E7), so
+`CtWorldEnter` places cursors and words, and op 3E needs nothing else. The picture draws with `CtWorldShow`, what the NMI
+latched of the words (C2/01DA-0211). Two starts put the words back after their rebuild, because the pan is between two cells
+there: the new game's captured pan and a capture of a world.
+
+Still kept twice: the cursors in `CtWorldStream`, the lead's place, phase, velocity and probe,
 and the drift's fractions. The staging ring `$7E:F000` and the tilemap (the picture reads only the C side) may follow one
 day; no date.
 

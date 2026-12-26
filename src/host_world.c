@@ -65,7 +65,7 @@ static void owGhosts(World* w) {
   if (!g_hostInteractive || W <= CAMW) { owGhostReset(); return; }
   const int X0 = (W - CAMW) / 2, f = g_owGhostFrame;
   g_owGhostLive = 1;
-  const CtWorldCam* cs = w->haveShow ? &w->camShow : &w->cam;   // (the camera the latched build drew with)
+  const CtWorldShow show = w->haveShow ? w->camShow : CtWorldShowOf(w->wram, &w->cam), *cs = &show;   // (the camera the latched build drew with)
   // this build's objects: each one's block as drawn
   for (int i = 0; i < w->figShow.n; i++) {
     const CtFrameWorldFig* F = &w->figShow.e[i];
@@ -545,23 +545,17 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
   w->wram[WR_RNG_TABLE_CURSOR] = 0; w->wram[0x1B31] = 0;
   CtWorldDrawListInit(w->wram);                        // C2/0BF6 (C2:23AE): the draw list's node template
   CtWorldDrawListReset(w->wram);
-  CtWorldOamBuild(w->wram, w->cam.bg2h, w->cam.bg2v);                            // an empty list: every entry parked at Y = $E0
+  CtWorldOamBuild(w->wram);                            // an empty list: every entry parked at Y = $E0
   owGhostReset();                                      // (a new world: no gull of the last one goes on)
   owLatchShow(w);
   w->wram[WR_TM_SHADOW] = 0x17;                              // C2/0155 TM = BG1+BG2+BG3+OBJ
   w->wram[WR_TS_SHADOW] = 0x13;                              // C2/0159 TS = BG1+BG2+OBJ
-  CtWorldEnter(&w->cam, &w->mv, px >> 3, py >> 3);
+  CtWorldEnter(w->wram, &w->mv, px >> 3, py >> 3);
   if (!g_owCaptureStart) worldEnterSong(w, px >> 3, py >> 3);   // a capture's song is already playing on its seeded SPC
   worldClearHdmaArea(w->wram);                         // C2/2C7A JSR C2/2BFB, before C2/09C5's two maps
-  // The two layers' scroll cells `$E3,X` / `$E7,X` stand before the rebuild reads them (C2/09DB `LDA $E3,X / ASL x3 /
-  // STA $20,X`, C2/09E2 `LDA $E7,X / ASL x3 / STA $26,X`); `$0027` is the fight loop's counter afterwards (C1/8121).
-  // overworld.md, "Host drawing notes".
-  for (int bg = 0; bg < 2; bg++) {
-    const uint16_t h = (uint16_t)((bg ? w->cam.bg2h : w->cam.bg1h) >> 3), v = (uint16_t)((bg ? w->cam.bg2v : w->cam.bg1v) >> 3);
-    w->wram[0xE3 + bg * 2] = (uint8_t)h; w->wram[0xE4 + bg * 2] = (uint8_t)(h >> 8);
-    w->wram[0xE7 + bg * 2] = (uint8_t)v; w->wram[0xE8 + bg * 2] = (uint8_t)(v >> 8);
-  }
-  CtWorldTilemapBuild(&w->stm, w->wram, &w->cam);
+  // (the cursors `$E3,X` / `$E7,X` CtWorldEnter placed are what the rebuild takes the camera from; `$0027` is the fight
+  //  loop's counter afterwards, C1/8121. overworld.md, "Host drawing notes".)
+  CtWorldTilemapBuild(&w->stm, w->wram);
   // C2/23B4 `STZ $1BEC` / C2/23B7 `STZ $1BF6`, after C2/0471 and before C2/26D6: the fade objects' mutex starts free
   // (the fade-in C2/2105 ends without lighting the world on a set $1BF6, C2/2116). overworld.md, "Host drawing notes".
   if (!g_owCaptureStart) { w->wram[WR_SOUND_REQ_PENDING] = 0; w->wram[WR_FADE_MUTEX] = 0; }   // (a capture's mid-world WRAM keeps its own)
@@ -617,7 +611,7 @@ void worldOverlayIntroSeed(World* w) {
 int g_owNoMarker = 0;     // 1 = the overworld runs as a cutscene (the intro pan): no lead object, $027C = 0
 
 // The camera the picture is drawn with: the NMI's latch once there is one (see the World struct).
-static inline const CtWorldCam* owPicCam(const World* w) { return w->haveShow ? &w->camShow : &w->cam; }
+static inline CtWorldShow owPicCam(const World* w) { return w->haveShow ? w->camShow : CtWorldShowOf(w->wram, &w->cam); }
 // OBSEL ($2101) as each screen writes it: $60 on every world (16 / 32 pixel sprites from VRAM word 0, C2/6AB8), $03 inside
 // the time gauge (8 / 16 from word $6000, C2/6A41), $63 on the world map.
 #define OW_OBSEL 0x60
@@ -762,7 +756,7 @@ static void owFrameLinesFill(CtFrameLines* fl, const World* w) {
     fl->m7x = OWLN_W(0x34); fl->m7y = OWLN_W(0x36);
 #undef OWLN_W
   }
-  const CtWorldCam* cs = owPicCam(w);
+  const CtWorldShow show = owPicCam(w), *cs = &show;
   for (int y = 0; y < 240; y++) fl->bg3h[y] = (uint16_t)owBg3HLine(cs, &w->cam, y);
   if (!wr) return;
   static const uint8_t bbad[CT_OWLN_N] = { 0x0D, 0x0E, 0x0F, 0x10, 0x32, 0x28, 0x26, 0x1B, 0x1C, 0x1D, 0x1E };
@@ -785,7 +779,7 @@ static void owFrameLinesFill(CtFrameLines* fl, const World* w) {
 // NMI latched, the tilemaps the streamer keeps, and the tiles' pixels -- BG1 / BG2 4bpp from VRAM byte $4000, BG3 2bpp from
 // byte $E000 (its address wraps at 64 KB) with its 64x32 tilemap at byte $F000, two 32-wide screens.
 static void owFrameMapFill(CtFrameWorldMap* mp, const World* w, int wide) {
-  const CtWorldCam* cs = owPicCam(w);
+  const CtWorldShow show = owPicCam(w), *cs = &show;
   mp->bg1h = cs->bg1h; mp->bg1v = cs->bg1v; mp->bg2h = cs->bg2h; mp->bg2v = cs->bg2v; mp->bg3h = cs->bg3h; mp->bg3v = cs->bg3v;
   mp->haveBg3 = w->haveBg3; mp->wide = wide;
   for (int bg = 0; bg < 2; bg++)
@@ -818,7 +812,7 @@ static void owFrameM7Fill(CtFrameWorldM7* m7, const World* w, int gauge, const C
 static void owFrameLandFill(CtFrameWorldLand* ld, const World* w, const uint8_t* const ext[2]) {
   _Static_assert(CT_LAND_COLS == CT_WORLD_COLS && CT_LAND_ROWS == CT_WORLD_ROWS, "the frame's land is the world's grid");
   if (!w->wram) return;
-  const CtWorldCam* cs = owPicCam(w);
+  const CtWorldShow show = owPicCam(w), *cs = &show;
   CtWorldLandCells(w->wram, ext, ld->cell);
   ld->camX[0] = cs->bg1h; ld->camX[1] = cs->bg2h; ld->camY[0] = cs->bg1v; ld->camY[1] = cs->bg2v;
 }
@@ -1026,7 +1020,7 @@ void owLeadSlotVisit(void* ctx) {
     }
   }
   CtWorldMoverFrame(&w->mv, ram, up, down, left, right, &wdx, &wdy);
-  CtWorldStreamApply(&w->stm, &w->cam, ram, wdx, wdy);       // C2/36F7, the camera apply of the step
+  CtWorldStreamApply(&w->stm, ram, wdx, wdy);       // C2/36F7, the camera apply of the step
   if (wdx || wdy) {                                          // C2/3725-372E: the lead's +1C / +20 into $1BF1 / $1BF3
     ram[WR_CAM_STEP_X] = (uint8_t)wdx; ram[WR_CAM_STEP_X + 1] = (uint8_t)(wdx >> 8);
     ram[WR_CAM_STEP_Y] = (uint8_t)wdy; ram[WR_CAM_STEP_Y + 1] = (uint8_t)(wdy >> 8);

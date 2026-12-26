@@ -34,11 +34,11 @@ void owLeadCells(uint8_t* ram) {
   ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(obW(ram + WR_PARTY_X) >> 3); ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(obW(ram + WR_PARTY_Y) >> 3);
 }
 // C2/0568 / C2/066C on BG1 then BG2 (`$00` = 1, 2) by the low byte of a velocity word, and the word into $1BF1 / $1BF3.
-void owScrollBoth(uint8_t* ram, CtWorldCam* c, int vert, uint16_t vel) {
-  obScroll(ram, c, 0, vert, (int8_t)(uint8_t)vel);
-  obScroll(ram, c, 1, vert, (int8_t)(uint8_t)vel);
+void owScrollBoth(uint8_t* ram, int vert, uint16_t vel) {
+  obScroll(ram, 0, vert, (int8_t)(uint8_t)vel);
+  obScroll(ram, 1, vert, (int8_t)(uint8_t)vel);
 }
-void owStoreCamVel(uint8_t* ram, CtWorldCam* c, const uint8_t* B) {   // `LDA $001C,X / STA $1BF1 / LDA $0020,X / STA $1BF3`
+void owStoreCamVel(uint8_t* ram, const uint8_t* B) {   // `LDA $001C,X / STA $1BF1 / LDA $0020,X / STA $1BF3`
   obPutW(ram + WR_CAM_STEP_X, obW(B + OWOBJ_VELXI)); obPutW(ram + WR_CAM_STEP_Y, obW(B + OWOBJ_VELYI));
 }
 void owVelZero(uint8_t* B) { obPutW(B + 0x1A, 0); obPutW(B + 0x1C, 0); obPutW(B + 0x1E, 0); obPutW(B + 0x20, 0); }
@@ -118,7 +118,7 @@ int obBoardManager(uint8_t* ram) {
 }
 // The lead's modules 1-5 (C2/3404 past its module-0 arm, which the host's mover is). Called from the pass on the lead's
 // block while `$027E != 0`; returns 0 (CLC).
-int obLeadModule(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+int obLeadModule(uint8_t* ram, uint8_t* B) {
   if (ram[BR_PARTY_CHAR_ID] & 0x80) return 0;                                    // 3404 LDA $7E2980 / BPL
   if (ram[WR_LEAD_MODULE] != ram[WR_LEAD_MODULE_SEEN]) B[2] = 0;                            // 340E-3416
   if (ram[WR_EVENT_MODE] != ram[WR_EVENT_MODE_SEEN]) B[2] = 0;                            // 3419-3421
@@ -129,7 +129,7 @@ int obLeadModule(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
   case 5: owVehicleLeave(ram, B, 1); return 0;                         // C2/349B
   case 4: break;
   case 0:                                                              // C2/3439: by `$0280`, C2:345D's rows
-    if (ram[WR_EVENT_MODE] == 1) return owEventMember(ram, B, c, 0);          // the event's (3772 / 37A1 / 37BB)
+    if (ram[WR_EVENT_MODE] == 1) return owEventMember(ram, B, 0);          // the event's (3772 / 37A1 / 37BB)
     if (ram[WR_EVENT_MODE] == 0) {                                            // the walk's: the host's mover -- but the frame the
       if (B[2] == 0) {                                                 // event ends its phase is 0 (3419): C2/34F8 here
         B[2] = 1;                                                      // 34FC INC $0002,X
@@ -162,8 +162,8 @@ int obLeadModule(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
     obIntegrate(B);                                                    // 383B JSR C2/0F38 / JSR C2/1CB8
     obPutW(ram + WR_PARTY_X, obW(B + OWOBJ_XPOS)); obPutW(ram + WR_PARTY_Y, obW(B + OWOBJ_YPOS));
     owLeadCells(ram);                                                  // 384F JSR C2/3ACB
-    owScrollBoth(ram, c, 1, obW(B + 0x20));                            // 3852-3862 C2/066C x2
-    owStoreCamVel(ram, c, B);                                          // 3865-3872
+    owScrollBoth(ram, 1, obW(B + 0x20));                            // 3852-3862 C2/066C x2
+    owStoreCamVel(ram, B);                                          // 3865-3872
     if (obW(B + OWOBJ_YPOS) == obW(B + 0x2C)) {                        // 3877 CMP $002C,X
       owVelZero(B);
       unsigned d = (obW(B + 0x2A) - obW(B + OWOBJ_XPOS)) & 0xFFFF;     // 388B SEC / SBC $0014,X
@@ -182,8 +182,8 @@ int obLeadModule(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
     if (obW(B + OWOBJ_XPOS) == obW(B + 0x2A)) { B[2]++; owVehicleAboard(ram); }   // 38D2 CMP $002A,X / 38D9 / 38DC
     obPutW(ram + WR_PARTY_X, obW(B + OWOBJ_XPOS)); obPutW(ram + WR_PARTY_Y, obW(B + OWOBJ_YPOS));
     owLeadCells(ram);                                                  // 38EF JSR C2/3ACB
-    owScrollBoth(ram, c, 0, obW(B + 0x1C));                            // 38F2-3902 C2/0568 x2
-    owStoreCamVel(ram, c, B);
+    owScrollBoth(ram, 0, obW(B + 0x1C));                            // 38F2-3902 C2/0568 x2
+    owStoreCamVel(ram, B);
     obAnimTick(ram, B);                                                // 3915 JSR C2/0E1D
     return 0;
   }
@@ -233,7 +233,7 @@ static int owLandForbidden(const uint8_t* ram, const uint8_t* B) {
   return out == 0;
 }
 // The Epoch, class $42DD (block $0DB0 on 1F6), states C2:42E6.
-int obEpoch(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
+int obEpoch(uint8_t* ram, uint8_t* B) {
   for (;;) switch (B[2]) {
   case 0:                                                              // C2/42F8: placed on its record
     obPutW(B + OWOBJ_XPOS, obW(ram + WR_EPOCH_X)); obPutW(B + OWOBJ_YPOS, obW(ram + WR_EPOCH_Y));
@@ -361,9 +361,9 @@ int obEpoch(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
     /* FALLTHROUGH: 4675 */
   case 4:                                                              // C2/4675: the step
     obIntegrate(B);
-    owScrollBoth(ram, c, 0, obW(B + 0x1C));                            // 4681-4691 C2/0568 x2
-    owScrollBoth(ram, c, 1, obW(B + 0x20));                            // 4694-46A6 C2/066C x2
-    owStoreCamVel(ram, c, B);
+    owScrollBoth(ram, 0, obW(B + 0x1C));                            // 4681-4691 C2/0568 x2
+    owScrollBoth(ram, 1, obW(B + 0x20));                            // 4694-46A6 C2/066C x2
+    owStoreCamVel(ram, B);
     obAnimTick(ram, B);
     obPutW(ram + WR_EPOCH_X, obW(B + OWOBJ_XPOS)); obPutW(ram + WR_EPOCH_Y, obW(B + OWOBJ_YPOS));
     if (obW(B + OWOBJ_XPOS) == obW(B + 0x2A) && obW(B + OWOBJ_YPOS) == obW(B + 0x2C)) obPutW(B + 2, 0x0003);   // 46DA
@@ -414,7 +414,7 @@ int obEpoch(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
   }
   case 7: {                                                            // C2/4823: the trip's script, run inline (C2/0F63)
     uint16_t cls = obW(B);
-    obRun(ram, B, c);
+    obRun(ram, B);
     if (!obW(B)) {                                                     // the script's end (op 52: SEC) -- not this block's
       obPutW(B, cls);
       ram[WR_EPOCH_FLAGS] &= (uint8_t)~0x10;
