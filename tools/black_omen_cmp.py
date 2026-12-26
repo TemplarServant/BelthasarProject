@@ -28,9 +28,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import endings_cmp as E  # noqa: E402
+from ctlib.workdir import run_folder  # noqa: E402
 
 FIELD = os.environ.get('BLACKOMEN_PORT') or E.FIELD
-OUT = os.path.join(E.ROOT, 'build', '_blackomen', str(os.getpid()))
+OUT = os.path.join(E.ROOT, run_folder('_blackomen'))
 SEED = {0x10000: 0xD4, 0x100AA: 0, 0x100CE: 0, 0x100DA: 2, 0x100DD: 0, 0x101ED: 1, 0x101F6: 0}
 HANDOFF = (441, {0x100DA: 1, 0x101F6: 8})
 SCENE, SETTLE, FRAMES = 0x06B, 120, 4400

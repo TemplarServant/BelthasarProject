@@ -35,13 +35,14 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import playthrough as P  # noqa: E402
+from ctlib.workdir import run_folder  # noqa: E402
 
 WORK = os.environ.get('FIELDPIC_TMP') or os.path.join(ROOT, 'build', '_fieldpic')
 P.TMP = WORK                                                  # (its own scratch: not the playthrough's)
 # One run's own files -- the port's seed, key file and shots, the cartridge's picture. The suite runs these checks side
 # by side, and two that share them read each other's pictures ("the port drew no picture"). The states cut inside a leg
 # stay in WORK: they are cached by their key.
-SCRATCH = os.path.join(WORK, 'run%d' % os.getpid())
+SCRATCH = os.path.join(WORK, 'run%d' % os.getpid()) if os.environ.get('FIELDPIC_TMP') else os.path.join(ROOT, run_folder('_fieldpic'))
 
 # name: the leg whose START state seeds both sides (its name in tools/playthrough/route.txt), `at` a frame inside the
 # leg instead, and the idle frames.

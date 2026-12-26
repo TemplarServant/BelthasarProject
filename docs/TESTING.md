@@ -39,6 +39,10 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
   PEEK_PCM, PEEK_ARAM, CT_DSP_RAWPCM, PEEK_SHOTS' frames). regress.py keys every such run of a check -- its own argv and
   its python tools' (`tools/oracle_cache_site/sitecustomize.py` on PYTHONPATH, CT_ORACLE_CACHE) -- in
   `build/_oracle_cache`, zlib-compressed, LRU-capped at `CT_ORACLE_CACHE_GB` (default 24; it was 8 and sat full).
+  The path of a file the run READS is in the key, so a state or a battery a tool makes for it goes in the folder
+  `tools/ctlib/workdir.py` `run_folder(kind)` names after the run (the tool's arguments and the CT_* settings), never after the
+  process's number, the time or a random name: until 2026-12-25 seven tools did, and their cartridge side ran again on every
+  suite and left another entry. Outputs may have any name.
   A run writes in a folder of its own (`build/_oracle_cache/_run`); the entry is made from there, and the files then move
   to the paths the call named (`tests/test_oracle_cache.py`). Before 2026-12-25 it wrote at those paths and the entry was read
   back from them: two suites in one tree stored a picture file half written, right in size, and a sound check failed from
