@@ -152,7 +152,7 @@ int obLeadModule(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
       else            { obPutW(B + 0x20, 0x0001); B[0x28] = 1; }       // 381E-3828
     }
     B[2]++;                                                            // 382B INC $0002,X
-    leadInstall(B, kLeadWalkId[(B[0x28] & 3) * 2 + (B[0x26] & 1)] + magus);   // 382E JSR C2/3953
+    leadInstall(B, leadWalkId((B[0x28] & 3) * 2 + (B[0x26] & 1)) + magus);   // 382E JSR C2/3953
   }  /* 3837 is the next instruction */
   /* FALLTHROUGH */
   case 1: {                                                            // C2/3837: the column
@@ -169,7 +169,7 @@ int obLeadModule(uint8_t* ram, uint8_t* B, CtWorldCam* c) {
         else            { obPutW(B + 0x1C, 0x0001); B[0x28] = 3; }     // 38A7-38B1
       }
       B[2]++;                                                          // 38B4 INC $0002,X
-      leadInstall(B, kLeadWalkId[(B[0x28] & 3) * 2 + (B[0x26] & 1)] + magus);   // 38BD JSR C2/3953
+      leadInstall(B, leadWalkId((B[0x28] & 3) * 2 + (B[0x26] & 1)) + magus);   // 38BD JSR C2/3953
     }
     obAnimTick(ram, B);                                                // 38C0 JSR C2/0E1D
     return 0;

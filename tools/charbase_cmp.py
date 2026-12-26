@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""The character sheets $7E:2600-287F of a new game, the port against the cartridge (tools/gen/ct_charbase.py).
+"""The character sheets $7E:2600-287F and the settings of a new game, the port against the cartridge (tools/gen/ct_charbase.py).
 
 C2/956E copies ROM $CC:0000 (0x280 bytes) to $2600, the derived block +0x36..+0x40 of chars 0-6 at 0xFF as the ROM
 ships it; the menu shell's open (C2/8139 -> C2/9875 -> C2/99B2 -> C2/9137 / C2/916E) recomputes it. On the cartridge,
 from power-on with a blank cart: the wipe at f21 and again at C2/8000's short circuit (C2/8048), the recompute at
-f372-f374 (the ATB/naming shell). Four comparisons, the whole 0x280 bytes each,
-and the gold:
+f372-f374 (the ATB/naming shell). The sheets are compared whole, 0x280 bytes, and the gold:
 
   wipe     the port's natural boot (blank cart) 10 frames after its C2/956E wipe, against the cartridge's f340 (between
            the wipe and the shell's open: the block at 0xFF)
@@ -14,6 +13,8 @@ and the gold:
   bypass   the same with CT_NAMEAS (the harness steps over the screen; it leaves the open's sheets)
   seed     a direct scene load (scene 2, the bedroom), whose first load seeds the sheets for the new game it skips
            (field_load.c), against the cartridge at the bedroom
+  settings at the wipe case's moments, the config block $2990-299B (C2/95BB from C2/FCA6) and its button map again at
+           $0408-0410 (C2/FCA9): 21 bytes; and the same run with no ROM (CT_NO_ROM), which reads them from ct_assets.dat
   gold     the three bytes $2C53-$2C55, FF before the wipe on both sides, right after it: C2/958F `STZ $2C53` and C2/9592
            `STZ $2C54` are 16-bit, so the high byte goes too (frames later scene 0's script writes a new game's 400 G)
 
@@ -45,6 +46,10 @@ def wram_of_state(path):
 
 def sheets(w):
     return w[0x2600:0x2880]
+
+
+def settings(w):
+    return w[0x2990:0x299C] + w[0x0408:0x0411]
 
 
 def grade(case, port, cart, at=0x2600):
@@ -79,7 +84,8 @@ def main():
                            env=dict(os.environ, CT_ORACLE_LOGICAL='1', **env), stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL)
             return open(raw + '.wram', 'rb').read()
-        cart_wipe = sheets(cart_at(CART_WIPE_F))
+        cart_w = cart_at(CART_WIPE_F)
+        cart_wipe = sheets(cart_w)
         walk = 'n:198,s:1,n:400'
         # the port's wipe frame: the first run's log names it
         _, log = port_dump(tmp, 'probe', 300, ['--boot', '--walkscript', walk], {'CT_SRAM_FRESH': '1'})
@@ -96,6 +102,10 @@ def main():
             sys.exit('charbase: no reload after the wipe in the port\'s log')
         w, _ = port_dump(tmp, 'wipe', wipe_f + 10, ['--boot', '--walkscript', walk], {'CT_SRAM_FRESH': '1'})
         ok &= grade('wipe (port f%d, cartridge f%d)' % (wipe_f + 10, CART_WIPE_F), sheets(w), cart_wipe)
+        ok &= grade('settings', settings(w), settings(cart_w), 0x2990)
+        w, _ = port_dump(tmp, 'norom', wipe_f + 10, ['--boot', '--walkscript', walk], {'CT_SRAM_FRESH': '1', 'CT_NO_ROM': '1'})
+        ok &= grade('settings with no ROM', settings(w), settings(cart_w), 0x2990)
+        ok &= grade('wipe with no ROM', sheets(w), cart_wipe)
         w, _ = port_dump(tmp, 'shell', 420, ['--boot', '--walkscript', walk], {'CT_SRAM_FRESH': '1'})
         ok &= grade('shell (port f420, cartridge at the bedroom)', sheets(w), cart_bed)
         w, _ = port_dump(tmp, 'bypass', 420, ['--boot', '--walkscript', walk],

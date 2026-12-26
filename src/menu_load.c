@@ -1,6 +1,7 @@
 // menu_load.c -- the load screen: menu mode 0, screen $0E, out of menu.c (D8).
 #include <string.h>
 #include "romview.h"
+#include "rom_verify.h"    // CtRomImage
 #include <stdio.h>
 #include <stdlib.h>   // atoi (config number-strip values)
 #include "menu.h"
@@ -54,25 +55,23 @@ int CtMenuLoaderOccupancy(const CtMenuHost* h, unsigned char* occ) {
 // of $F5; the table $C2:EA1F maps R/L/D/U to +5/+4/+3/+2). A four-node vertical ring with New Game above slot 0;
 // Left/Right stay put; node 3's X is the side of the top row (CtMenuLoaderFill). Nodes 4/5 are the pair "Erase old save?"
 // answers, Yes and No (FF/B61E). boot_loader.md.
-static const unsigned char CT_LOADER_NODE[6][6] = {
-  { 8,  53, 3, 1, 0, 0 },
-  { 8,  85, 0, 2, 1, 1 },
-  { 8, 117, 1, 3, 2, 2 },
-  { 8,  21, 2, 0, 3, 3 },
-  { 184,  87, 5, 5, 4, 4 },
-  { 184, 103, 4, 4, 5, 5 },
-};
+#define CT_LOADER_GRAPH 0x3FB6F9L          // $FF:B6F9: a length byte (24), then the six nodes
+static int mLoaderNode(int row, int at) {
+  long len = 0;
+  const uint8_t* rom = CtRomImage(&len);
+  return CtRomByte(rom, len, CT_LOADER_GRAPH + 1 + 6 * row + at);
+}
 // The neighbour a direction press moves to. `dir`: 0 Right, 1 Left, 2 Down, 3 Up (the ROM's index from the $F5
 // scan); the node byte is +5-dir.
 int CtMenuLoaderNeighbour(int row, int dir) {
   if (row < 0 || row > 5 || dir < 0 || dir > 3) return row;
-  return CT_LOADER_NODE[row][5 - dir];
+  return mLoaderNode(row, 5 - dir);
 }
 // The hand's OAM position for a row, from the node (+0 X, +1 Y).
 void CtMenuLoaderHandOam(int row, int* x, int* y) {
   if (row < 0 || row > 5) row = 0;
-  if (x) *x = CT_LOADER_NODE[row][0];
-  if (y) *y = CT_LOADER_NODE[row][1];
+  if (x) *x = mLoaderNode(row, 0);
+  if (y) *y = mLoaderNode(row, 1);
 }
 
 // C2/E743, the cursor settle, after the graph move: while $0D49,X is 0 the row steps -1 when the press was Up ($5A bit

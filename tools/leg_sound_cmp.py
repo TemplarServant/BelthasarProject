@@ -93,6 +93,7 @@ def run(name):
     tmp = os.path.join(WORK, 'run%d' % os.getpid()); os.makedirs(tmp, exist_ok=True)
     P.TMP = tmp
     st = P.start_of(legs, i)
+    P.need_state(st)
     n = c['frames']; pad = []
     for b, q in lg['pad']:
         if n <= 0:

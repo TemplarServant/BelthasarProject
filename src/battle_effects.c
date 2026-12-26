@@ -857,8 +857,9 @@ void CtBattlePictureTables(CtBattleHost* h, int begin) {
 }
 // The fixed colour carries over. COLDATA ($2132) is written only through channel 3's HDMA tables (no CPU store in the
 // battle code), and an entry writes only the components its bits 5-7 name, so a frame's top lines keep the others from
-// the previous frame's last run (HDMA runs on lines 0..224). The compose walks channel 3 to line 224 and leaves its
-// components here for the next compose (--sweepfxcompose sets them from the oracle's PPU). R | G << 5 | B << 10.
+// the previous frame's last run. That run is line 210's: at line 211 the V-IRQ D1/FE97 stores 0 into $420C and the HDMA
+// stands. The compose leaves the components of that line here for the next compose (--sweepfxcompose sets them from the
+// oracle's PPU). R | G << 5 | B << 10.
 int gBattleFxFixCarry = 0;
 // ...and the carry as the view's compose of this frame began: the widescreen's compose of the same frame (a mod) starts
 // from it too, not from what the view's walk left for the next frame.
@@ -1248,7 +1249,10 @@ static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost*
   for (int line = 0; line < H; line++) {
     const uint8_t* rd = mem;                                       // this run is line `line`'s (h 1104): the cuts
     for (int k = 0; k < gBattleFxCutN && !tail; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
-    if (tail && line == 211) for (int i = 0; i < 6; i++) ch[i].term = 1;   // (the V-IRQ D1/FE97: `STA $420C` = 0)
+    if (line == 211) {                                             // the V-IRQ D1/FE97: `STA $420C` = 0
+      if (!wide) gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);
+      if (tail) for (int i = 0; i < 6; i++) ch[i].term = 1;
+    }
     for (int i = 0; i < 6; i++) {                                  // dma_doHdma: transfers
       BtHdmaCh* c = &ch[i];
       if (c->term || !c->doT) continue;
@@ -1366,27 +1370,7 @@ static int btFxRead(BtFxLines* o, int H, const uint8_t* mem, const CtBattleHost*
       memcpy(gBattleFxRow[line].w, R.reg + 0x26, 4); gBattleFxRow[line].hs3 = (uint16_t)R.hs3; gBattleFxRow[line].vs3 = (uint16_t)R.vs3;
       gBattleFxRow[line].fix[0] = (uint8_t)R.fixR; gBattleFxRow[line].fix[1] = (uint8_t)R.fixG; gBattleFxRow[line].fix[2] = (uint8_t)R.fixB;
     }
-  for (int line = H; line <= 224; line++) {                        // the runs below the picture: channel 3, for the carry
-    const uint8_t* rd = mem;
-    for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
-    BtHdmaCh* c = &ch[3];
-    if (c->term || tail) break;
-    if (c->doT)
-      for (int j = 0; j < c->unit; j++) {
-        uint8_t v = rd[c->ind++];
-        if (j == 2) { if (v & 0x80) fixB = v & 0x1F; if (v & 0x40) fixG = v & 0x1F; if (v & 0x20) fixR = v & 0x1F; }
-      }
-    c->rep--; c->doT = (c->rep & 0x80) != 0;
-    uint8_t nr = rd[c->tbl];
-    if ((c->rep & 0x7F) == 0) {
-      c->rep = nr; c->tbl++;
-      if (c->rep == 0) c->term = 1;
-      else { c->ind = c->base = (uint16_t)(rd[c->tbl] | (rd[(uint16_t)(c->tbl + 1)] << 8)); c->tbl += 2; }
-      c->doT = 1;
-    }
-  }
-  if (!wide) { gBattleFxFixCarry = fixR | (fixG << 5) | (fixB << 10);
-               memcpy(gBtRegHeld, reg, sizeof gBtRegHeld); }
+  if (!wide) memcpy(gBtRegHeld, reg, sizeof gBtRegHeld);
   return 1;
 }
 // The arena line a band's line takes its registers from: the nearest with the arena's setup `sig`, towards the screen's

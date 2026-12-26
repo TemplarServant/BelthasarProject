@@ -251,8 +251,22 @@ Detail that stood as comments in `src/host_world.c`; the code keeps the ROM refe
   evaluation, transliterated: sprites in OAM order until 32 are in range, then walked backwards fetching at most 34
   tile slivers, so the lowest index ends up in front; one pixel and one priority per column. Row phase: an OAM y of N
   first shows on fb row N (the BG's extra line is OW_BG_VLINE's). The era placard in the widescreen: the placard is an
-  object at (8,192) in screen space, the view's bottom-left corner, so in a wider picture its OAM pieces
-  (`owPlacardFind`) are drawn `g_owPlacardDx` further left. Nothing else moves.
+  object at (8,192) in screen space, the view's bottom-left corner, so in a wider picture its figure
+  (`owPlacardFig`: the script object whose frame is one of the poses $75-$7B) is drawn `placardDx` further left. Nothing
+  else moves.
+* **The figures (`CtFrameWorldFigs`, frame.h).** What those sprites are: one figure a node of the draw list, in the list's
+  order. A node holds the object's place, its descriptor (bank and address), its attributes and its tile base; the port
+  also notes, as C2/0B53 fills it, the object's block, its class word and, for the classes that carry one, its place in the
+  party (+24). The class says what a figure is and nothing else does: the scripts' objects are all class $0F63 and stay
+  "a script's object, frame so-and-so", also where they show the party's own frames (2300 A.D. in the demo). The pose
+  (the $C3:E000 id whose script opens with the frame) is worked out where it is asked for; many frames belong to several
+  poses or only to the middle of one. The list holds 64 nodes (C2/0BF6 writes 64 links, C2/0C4D copies them back each
+  frame, $7E:B000-$B3FF) and the ROM does not check for its end; the most seen is 23. `CT_OWFIGCMP` makes the OAM again
+  from the figures and says if one was left out.
+  A block given to another object does not mislead the frames between, which match figures by block from one frame to the
+  next (measured 2026-12-25, ~1,970 reuses over the map's checks, the demo and the flights): on lit frames the new figure
+  came three frames after the old one at the soonest; the ones on the very next frame were all on black, the same
+  descriptor put back in its place.
 * **Window 1's table (`owWin1Line`).** HDMA channel 2 (DMAP $40 = indirect, one byte a line, B-bus $2127 = WH1, window
   1's right edge; enabled through the HDMAEN shadow $004A bit 2) walks the table at $7E:8A42: `F0 <p1> F0 <p2> 00` --
   112 lines from p1, 112 from p2 (bank $7E), then the register holds. p1/p2 are the entries the NMI's C2/02C2 copied
@@ -277,8 +291,10 @@ Detail that stood as comments in `src/host_world.c`; the code keeps the ROM refe
   stood a line -- a pass, since it moves a line a frame -- ahead of the palette the same NMI uploads, and every twelfth
   picture (a palette cycle's step) was the cartridge's geometry under the other palette (33000 px); with entry y every
   picture is the cartridge's.
-* **`worldComposeAt`'s tilemaps.** `stm` is the streamed ones the ROM keeps (the view), or a picture-only build around
-  the camera (`CtWorldTilemapView`: the streamed ring holds the far side of the world past a few columns). A wide pass
+* **`worldComposeAt`'s maps.** The view is drawn from the streamed tilemaps the ROM keeps (`CtFrameWorldMap`); a wide or a
+  tall pass from the whole world (`CtFrameWorldLand`: 192 x 128 cells straight from the block grids, and the camera on
+  them), since the streamed ring holds the far side of the world past a few columns. A register's scroll on a line counts
+  the ring's 512 x 256 pixels, so on the whole world it is taken at the place nearest the camera. A wide pass
   changes no state (the lead's one-frame pose pipeline is the view's). While `g_mot` is set every pixel's owner is
   recorded (motion.h): the BG layers at their scroll, the clouds at theirs, each OAM entry by its index.
 * **The mosaic.** $2106, the shadow `$1F` the NMI pushes: the size - 1 in the high nybble, BG1-BG4 in bits 0-3. ppu.c's:
