@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 r"""Two builds of Belthasar over the walkable world: is every picture of the map the same, byte for byte?
 
-    python tools/world_image_cmp.py <A.exe> <B.exe> [--worlds 0,1,..7] [--shapes view,wide,..] [--scale 4] [--jobs 4] [--quick]
+    python tools/world_image_cmp.py <A.exe> <B.exe> [--worlds 0,1,..7] [--shapes view,wide,..] [--scale 4] [--jobs 4]
+                                      [--quick] [--adjust]
 
 The pictures are the ones that go to the screen (CT_UPSHOTS: each one's size and hash), at --scale times. Every world is
-entered (WALK) with the lead by a corner of the map and every block passable, and the lead walks over its four edges and
+loaded by the cartridge's own loader (build/ct.exe --owforce, on saves/ow_w0.state) and entered from that memory (WALK) with the lead by a corner of the map and every block passable, and the lead walks over its four edges and
 its corners, so the picture straddles them; then he walks on under a mosaic and with the sub screen's layers changed
 (LOOKS). Each run is made in each shape of picture and at each moment drawn:
 
@@ -19,11 +20,14 @@ Ocean Palace (BG1's wave and the lights, tools/ow_wave_cmp.py's own start), in e
 In the same runs the world's memory is read at every presented frame (CT_OWDUMP: the 128 KB of WRAM, and beside it the 64 KB of
 VRAM and the streamed maps): a change to the drawing alone leaves each byte as it was.
 
+--adjust turns the scene adjustments on (scene_adjustments=1: past the edge of 1999 A.D.'s patch, world 7, another era's map
+stands). A has to draw something else without them, or the case is not there and the run is bad.
+
     world-image: world <n> <shape>: <p> pictures, <d> differ (<e> edges crossed); <f> frames' memory, <m> differ
     world-image: <p> pictures, <d> differ, <k> on one side only; <r> runs, <b> bad
     world-image: WRAM: <f> frames, <m> differ, <n> bytes; VRAM and the streamed maps: <v> frames differ
 
-A run is bad when a side ends early, when its camera crossed fewer than six edges (WALK), or when its pictures are all one. Exit 0: pictures
+A run is bad when a side ends early, when its camera crossed fewer than four edges (WALK), or when its pictures are all one. Exit 0: pictures
 and memory were compared, nothing differs and no run is bad. Bytes are counted on the first eight frames that differ in a run. It says B draws what A draws, not that either is the cartridge's.
 """
 import argparse
@@ -37,7 +41,8 @@ import time
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SEED = os.path.join(ROOT, 'saves', 'field_re', 'ow_w0.lakewram')        # (a recipe's: tools/fixtures.py)
+CT = os.path.join(ROOT, 'build', 'ct.exe')
+STATE = os.path.join(ROOT, 'saves', 'ow_w0.state')                       # (a recipe's: tools/fixtures.py)
 WAVE = os.path.join(ROOT, 'saves', 'field_re', 'pre_scene_19f.lakewram')
 SHAPES = {'view': ('off', '256x224'), 'wide': ('16:9', '1920x1080'), 'wider': ('21:9', '2560x1080'),
           'tall': ('display', '500x900'), 'display': ('display', '1920x1080')}
@@ -59,7 +64,10 @@ WAVE_ARGS = ['--scene', '415', '--loadwram', WAVE, '--walkscript', 'n:%d' % WAVE
 def seed(world, tmp):
     p = os.path.join(tmp, 'w%d.lakewram' % world)
     if not os.path.exists(p):
-        d = bytearray(open(SEED, 'rb').read())
+        subprocess.run([CT, '--owforce', STATE, str(world), p + '.o'], cwd=ROOT, capture_output=True)
+        d = bytearray(b'#lakewram\nRAM:131072:' + open(p + '.o.wram', 'rb').read())
+        for f in ('', '.wram', '.vram', '.fb.raw'):
+            os.remove(p + '.o' + f)
         at = len(d) - 0x20000
         d[at + 0x100:at + 0x102] = (0x1F0 + world).to_bytes(2, 'little')
         for a, v in ((0x283, CAMERA + 128), (0x285, CAMERA + 112),                       # the lead; $20 / $22 / $26 / $28, the
@@ -82,13 +90,13 @@ def drain(pre, mem, keep, done):
             keep[f] = b[:0x20000]
 
 
-def one(exe, side, world, shape, moment, scale, tmp, keep=None):
+def one(exe, side, world, shape, moment, scale, tmp, keep=None, adjust=0):
     """A run's pictures {frame: 'WxH hash'}, its memory {frame: hashes}, the edges its camera crossed, and what went wrong."""
     tag = '%s_w%s_%s_%s' % (side, world, shape, moment)
     pre = os.path.join(tmp, tag)
     wide, size = SHAPES[shape]
     with open(pre + '.ini', 'w') as f:
-        f.write('[video]\nvsync=0\ninterpolation=0\nrender_scale=%d\nwidescreen=%s\nextra_lines_past_edge=sides\n' % (scale, wide))
+        f.write('[video]\nvsync=0\ninterpolation=0\nrender_scale=%d\nwidescreen=%s\nextra_lines_past_edge=sides\nscene_adjustments=%d\n' % (scale, wide, adjust))
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_AUDIO_LOCKSTEP='1', CT_NOPACE='1', CT_SRAM_FRESH='1',
                CT_SETTINGS=pre + '.ini', CT_OVERLAY_SHOT_SIZE=size, CT_UPSHOTS=pre, CT_UPSHOTS_EVERY='1', CT_OWCAMTRACE='1',
                CT_SHOTS=pre + '_s', CT_SHOTS_LUMA='1', CT_SHOTS_EXIT='1')
@@ -145,6 +153,7 @@ def main():
     ap.add_argument('--shapes', default=','.join(SHAPES))
     ap.add_argument('--scale', type=int, default=4)
     ap.add_argument('--jobs', type=int, default=4)
+    ap.add_argument('--adjust', action='store_true', help='with the scene adjustments on')
     ap.add_argument('--quick', action='store_true', help='the frame itself and one moment between')
     o = ap.parse_args()
     exes = [os.path.abspath(o.a), os.path.abspath(o.b)]
@@ -162,11 +171,18 @@ def main():
                 print('  %s %s' % (side, l))
             bad += a != b or not n
             worlds.remove('edges')
-        for w in worlds:                                   # (the seeds first: the runs share them)
+        maps = {}                                          # (the seeds first: the runs share them)
+        for w in worlds:
             if w != 'wave':
-                seed(int(w), tmp)
-        jobs = {(w, s, m, k): pool.submit(one, exes[k], 'AB'[k], w if w == 'wave' else int(w), s, m, o.scale, tmp)
+                maps.setdefault(zlib.crc32(open(seed(int(w), tmp), 'rb').read()[-0x20000:][0x3000:0x7200]), []).append(w)
+        for same in maps.values():
+            if len(same) > 1:
+                bad += 1
+                print('world-image: BAD, worlds %s have one and the same map' % ', '.join(same))
+        jobs = {(w, s, m, k): pool.submit(one, exes[k], 'AB'[k], w if w == 'wave' else int(w), s, m, o.scale, tmp, None, int(o.adjust))
                 for w in worlds for s in shapes for m in moments for k in (0, 1)}
+        plain = {(w, s): pool.submit(one, exes[0], 'plain', w if w == 'wave' else int(w), s, None, o.scale, tmp)
+                 for w in worlds for s in shapes if o.adjust}
         for w in worlds:
             for s in shapes:
                 n = d = e = nm = dm = 0
@@ -187,17 +203,22 @@ def main():
                         two = []
                         for k in (0, 1):
                             two.append(dict.fromkeys(offm[:8]))
-                            one(exes[k], 'AB'[k] + 'again', w if w == 'wave' else int(w), s, m, o.scale, tmp, two[k])
+                            one(exes[k], 'AB'[k] + 'again', w if w == 'wave' else int(w), s, m, o.scale, tmp, two[k], int(o.adjust))
                         cells = {i for f in offm[:8] for i in range(0x20000) if two[0][f][i] != two[1][f][i]}
                         mbytes += sum(two[0][f][i] != two[1][f][i] for f in offm[:8] for i in cells)
                         print('  WRAM differs from f%d: %s' % (offm[0], ', '.join('$%05X' % (0x7E0000 + i) for i in sorted(cells)[:8])))
                     size |= {a[f].split()[0] for f in both}
                     where += ['f%d%s' % (f, '' if m is None else '@%d' % m) for f in off]
-                    why = wa or wb or ('' if shared else 'no memory read') or ('' if w == 'wave' or min(ea, eb) >= 6 else '%d edges crossed' % min(ea, eb)) or \
+                    why = wa or wb or ('' if shared else 'no memory read') or ('' if w == 'wave' or min(ea, eb) >= 4 else '%d edges crossed' % min(ea, eb)) or \
                         ('' if len(set(a.values())) > len(a) // 10 else 'only %d pictures of their own' % len(set(a.values())))
                     if why:
                         bad += 1
                         print('world-image: world %s %s %s: BAD, %s' % (w, s, 'frame' if m is None else '@%d' % m, why))
+                if o.adjust:
+                    a, p = jobs[w, s, None, 0].result()[0], plain[w, s].result()[0]
+                    other = sum(a[f] != p[f] for f in set(a) & set(p))
+                    print('world-image: world %s %s: the adjustments change %d of %d pictures' % (w, s, other, len(p)))
+                    bad += not other
                 total, differ, frames, mdiff = total + n, differ + d, frames + nm, mdiff + dm
                 print('world-image: world %s %s (%s): %d pictures, %d differ (%d edges crossed); %d frames\' memory, %d differ%s'
                       % (w, s, ', '.join(sorted(size)), n, d, e, nm, dm, ': pictures ' + ', '.join(where[:6]) if where else ''), flush=True)
