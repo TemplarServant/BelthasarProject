@@ -97,14 +97,14 @@ static void memLoadInit0B86(Mem* m) {
 }
 
 void memLocationLoad(Mem* m) {
-  memset(m->s + 0x1D00, 0, 0x100);                   // C0/7F95
+  memset(m->s + MR_FIELD_WINDOW_PAGE, 0, 0x100);                   // C0/7F95
   memset(m->l, 0, 0x200);                            // C0/5717 -- $7F:0200-03FF
-  memset(m->s + 0x1900, 0, 0x100);                   // C0/58B9
+  memset(m->s + FV_OBJ_VEL_X, 0, 0x100);                   // C0/58B9
   // C0/58CA clears $7F:0580-1B3F: the per-object textbox latch $7F:0A00,X (C0/3580/3588/3635; op 0xBB takes
   // its completion arm when it is set, so a stale latch would swallow a scene's first box), the op-0xAD wait
   // counter $7F:0A01,X (C0/2F96), the CALL wait flag $7F:0980,X, the op-result page $7F:0A80,X, the
   // $7F:0B00,X move lifecycle and the party velocity ring $7F:0C00-0F7F.
-  memset(m->hi + (0x0580 - 0x0400), 0, 0x1B40 - 0x0580);   // C0/58CA
+  memset(m->hi + (B7_LOAD_CLEARED - 0x0400), 0, B7_LOAD_CLEARED_END - B7_LOAD_CLEARED);   // C0/58CA
   // C0/58CD `LDA #80 / STA $74..$77` (D = $0100): both queues empty -- the runner's ($0174/$0175, C0/59D9-5A46)
   // and the anim FIFO's head and tail ($0176/$0177; C0/C98A enqueues, C0/CA76 drains). A FIFO left non-empty
   // by the last location would link new objects behind entries the drain never reaches.
@@ -115,8 +115,8 @@ void memLocationLoad(Mem* m) {
   // writes $7E:0171/0172, the bytes the object loaders read and advance (C0/456C LDA $71, C0/4631 / 4831; move.c
   // CtVmLoaderFamily). The port wrote $0071/$0072 until the live VM ran the graded loader body (F11, 2026-12-15).
   m->s[FV_SPRITE_HEAP_CURSOR] = 0x00; m->s[FV_SPRITE_HEAP_CURSOR + 1] = 0x80;            // C0/58D7 / 58DA
-  memset(m->s + 0x920, 0xFF, 16);                    // C0/5929
-  memset(m->s + 0xB80, 0x80, 8);                     // C0/7155
+  memset(m->s + FV_GFX_SLOT_SPRITE_ID, 0xFF, 16);                    // C0/5929
+  memset(m->s + FR_OBJPAL_SLOT_OWNER, 0x80, 8);                     // C0/7155
   memLoadInit0B86(m);                                // C0/0B86-0C75, the direct-page constant init
   // C0/56A6, the object init's head (C0/008E, every location load): `LDX #0048 / STX $69 / LDX #0078 / STX $6B /
   // STZ $09A0` (DP $0100) -- the two raster deadlines: the event runner's (C0/5A5D `CMP $69`) and the anim

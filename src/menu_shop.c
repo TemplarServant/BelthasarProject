@@ -26,6 +26,7 @@
 #include "tables/menu_techrom.h" // baked tech data: the 37-group boundary/mask tables + the MP index page
 #include "menu_priv.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 #include "battle_ram.h"
 
 // ---- The shop: menu mode 2, screen $0C (disasm/notes/shop_screen.md) ----
@@ -70,7 +71,7 @@ static int mShopEqMask(const uint8_t* rom, long romLen, int id) {               
 // the product reaches 2^24. `INC $3F` is a 16-bit INC, so ceil() of 0xFFFF.xx wraps to 0, and then becomes 1.
 int CtMenuShopBuyPrice(const uint8_t* rom, long romLen, const uint8_t* glb, int id) {
   uint32_t p = (uint32_t)mShopRawPrice(rom, romLen, id);
-  uint32_t m = glb ? (uint32_t)(glb[0x1CD] | (glb[0x1CE] << 8)) : 0x100u;       // C2/DBA2 LDA $7F01CD
+  uint32_t m = glb ? (uint32_t)(glb[B7_SHOP_PRICE_FACTOR] | (glb[B7_SHOP_PRICE_FACTOR + 1] << 8)) : 0x100u;       // C2/DBA2 LDA $7F01CD
   uint32_t q = p * m;                                                            // C2/FD58 -> $3E..$41
   if ((q >> 24) & 0xFF) return 65000;                                            // C2/DBC5 LDA $41 / BNE -> $FDE8
   uint32_t r = (q >> 8) & 0xFFFF;
@@ -237,7 +238,7 @@ static void mShopBox(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long
   int mask = mShopEqMask(rom, romLen, s->curId);
   for (int k = 0; k < s->nRoster; k++) {                                         // 2DDDA LDA $104D,X / BMI
     int c = s->roster[k] & 7;
-    const uint8_t* sh = mem + 0x2600 + c * 0x50;                                 // 2DDDF JSR C2/8816
+    const uint8_t* sh = mem + BR_CHAR_SHEET + c * 0x50;                                 // 2DDDF JSR C2/8816
     s->atkOld[k] = s->atkNew[k] = sh[0x3D];                                      // 2DDE2 LDX $9ACD / STX $9B23
     s->defOld[k] = s->defNew[k] = sh[0x3E];
     s->anim[c] = 0;                                                              // 2DDEE STA $1811,Y
@@ -299,7 +300,7 @@ void CtMenuShopOpen(CtMenuShop* s, const uint8_t* mem, const uint8_t* glb, const
   }
   s->roster[s->nRoster] = 0xFF;
   // FF/F813: $85 = $73, or $75 (every member) once $7F0000 >= $49 and $7F00BA bit0 is clear.
-  s->nParty = (glb && glb[0x0000] >= 0x49 && !(glb[0x00BA] & 1)) ? s->nRoster : nActive;
+  s->nParty = (glb && glb[B7_STORYLINE] >= 0x49 && !(glb[B7_STOLEN_FLAGS] & 1)) ? s->nRoster : nActive;
   // $FF:C213's `0E` copy puts the graph $FF:B63D in $9380; C2/DBE8 wraps the party row at $85 (cell 12's Left =
   // the last member, the last member's Right = cell 12); C2/DACA backs the first 0x48 bytes up at $9990.
   mShopNavLoad(s, rom, romLen, 0x3FB63DL);
@@ -495,7 +496,7 @@ static void mShopGearHi(CtMenuShop* s) {
 }
 // C2/8820 -> C2/8839: the sheet of $0D5F[$71] into $9A90.
 static void mShopCopyLoad(CtMenuShop* s, const uint8_t* mem) {
-  memcpy(s->copy, mem + 0x2600 + (size_t)(s->roster[s->member] & 7) * 0x50, 0x50);
+  memcpy(s->copy, mem + BR_CHAR_SHEET + (size_t)(s->roster[s->member] & 7) * 0x50, 0x50);
 }
 // C2/A569: eight list rows into the BG3 buffer at $4FC6 + 0x80r (row 7 + 2r, column 3), from $0F00[$0FC8]; a 0 id ends
 // the list (the rest read the same 0). C2/A59A: attr $7E = 20, the name's 10 characters after its icon, or 10 FFs.
@@ -532,15 +533,16 @@ static void mShopEqList(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long ro
   mShopEqRows(s, rom, romLen);
   s->upQ |= SHOP_UP_FC1B | SHOP_UP_FBF1;                                         // C2:FC1B in A463, C2:FBF1 in E0F1
 }
-// C2/E18A: C2/916E on the copy (the Third Eye doubles Evade), the seven stat rows compared through C2/E1DC =
-// 36 38 3B 39 37 3A 3C (00 equal / 08 higher / 1C lower, the new value written into the copy), the member's panel cells
+// C2/E18A: C2/916E on the copy (the Third Eye doubles Evade), the seven stat rows compared through C2/E1DC, in the
+// order of C2:A644 (00 equal / 08 higher / 1C lower, the new value written into the copy), the member's panel cells
 // (C2/DE21: Attack/Defense new vs the copy's +3D/+3E), the stat numbers (C2:C318 = string $05) and the description.
 static void mShopCompare(CtMenuShop* s, const uint8_t* mem, const uint8_t* rom, long romLen) {
-  static const uint8_t kRow[7] = { 0x36, 0x38, 0x3B, 0x39, 0x37, 0x3A, 0x3C };
   uint8_t d[11]; CtMenuRecalcDerived(s->copy, d);
   for (int i = 0; i < 7; i++) {
-    int old = s->copy[kRow[i]], nw = d[kRow[i] - 0x36];
-    s->copy[kRow[i]] = (uint8_t)nw;                                              // 2E1AA STA $9A90,X
+    const int at = CtRomByte(rom, romLen, 0x02A644L + i);                        // the sheet's byte
+    if (at < 0x36 || at > 0x3C) continue;
+    int old = s->copy[at], nw = d[at - 0x36];
+    s->copy[at] = (uint8_t)nw;                                                   // 2E1AA STA $9A90,X
     s->cmp7[i] = (uint8_t)(nw == old ? 0x00 : nw >= old ? 0x08 : 0x1C);           // 2E1B0 CPX $00 / BCS
   }
   mShopPanel(s, s->member, s->eqBy[s->member], d[7], s->copy[0x3D], d[8], s->copy[0x3E]);   // C2/DE21, Y = 8*$71
@@ -584,7 +586,7 @@ static void mShopEquipOpen2(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, lon
 // ids never), the copy's byte into the sheet and out of the bag (C2/87D5), SFX B5, C2/9137 (the recomputed block into
 // the sheet +03 / +36..+40 and into the copy) and the gear rows (C2/A6F0).
 static void mShopEquipCommit(CtMenuShop* s, uint8_t* mem, const uint8_t* rom, long romLen, CtMenuShopOut* o) {
-  uint8_t* sh = mem + 0x2600 + (size_t)(s->roster[s->member] & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(s->roster[s->member] & 7) * 0x50;
   CtMenuInvAdd(mem, sh[s->sheetOff], 1);                                         // 2D79F JSR C2/8791
   sh[s->sheetOff] = s->copy[s->sheetOff];                                        // 2D7A8 STA ($6F),Y
   CtMenuInvRemove(mem, s->copy[s->sheetOff], 1);                                 // 2D7AA JSR C2/87D5

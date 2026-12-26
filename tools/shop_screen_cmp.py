@@ -33,6 +33,7 @@ FIELD = os.path.join(ROOT, 'build', 'Belthasar.exe')
 CT = os.path.join(ROOT, 'build', 'ct.exe')
 OSTATE = 'saves/field_re/shop90_lake.state'
 PWRAM = 'saves/field_re/shop90.lakewram'
+OUT = os.path.join(ROOT, 'build', '_shopcmp')                  # the start of every file's name (tools/window_colours_cmp.py: its own)
 SHIFT = 2                     # the cartridge displays frame P's state during P+1 = the peek after P+2 frames
 PRESS = -1                    # oracle press frame - PRESS = the port's walkscript press frame (the cartridge reads it a frame later)
 
@@ -55,7 +56,7 @@ def oracle_frame(frame, env=None):
         parts.append('%X:2' % mask)
         t = f + 2
     parts.append('0:%d' % (frame - t))
-    out = os.path.join(ROOT, 'build', '_shopcmp_o%d.raw' % frame)
+    out = OUT + '_o%d.raw' % frame
     subprocess.run([CT, '--peek', OSTATE, out, '--btnscript', ','.join(parts)], cwd=ROOT,
                    env=dict(env or os.environ, CT_ORACLE_LOGICAL='1'),
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -73,13 +74,13 @@ def port_frames(frames, extra_env=None):
     last = max(frames) + 2
     walk.append('n:%d' % max(1, last - t))
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1',
-               CT_SHOTS=os.path.join(ROOT, 'build', '_shopcmp_p'), CT_SHOTS_AT=','.join(str(f) for f in frames))
+               CT_SHOTS=OUT + '_p', CT_SHOTS_AT=','.join(str(f) for f in frames))
     if extra_env:
         env.update(extra_env)
     subprocess.run([FIELD, '--assets', 'ct_assets.dat', '--scene', '5', '--loadwram', PWRAM, '--selftest',
-                    os.path.join(ROOT, 'build', '_shopcmp.raw'), '--frames', str(last + 2), '--walkscript', ','.join(walk)],
+                    OUT + '.raw', '--frames', str(last + 2), '--walkscript', ','.join(walk)],
                    cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return {f: os.path.join(ROOT, 'build', '_shopcmp_p_f%d.raw' % f) for f in frames}
+    return {f: OUT + '_p_f%d.raw' % f for f in frames}
 
 
 def diff(of, pf):

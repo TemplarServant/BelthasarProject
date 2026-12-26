@@ -146,7 +146,7 @@ static void fieldMenuDrawDone(FieldMain* fm, const CtMenuHost* mh) {
     if (getenv("CT_MENUSFX")) {
       char line[256]; int n = 0;
       n += snprintf(line + n, sizeof line - n, "party=%02X%02X%02X lock=%02X panels=%02X%02X%02X rows=",
-                    fm->s7[BR_PARTY_CHAR_ID], fm->s7[BR_PARTY_CHAR_ID + 1], fm->s7[BR_PARTY_CHAR_ID + 2], fm->glb ? fm->glb[0x01DF] : 0, fp9[0], fp9[1], fp9[2]);
+                    fm->s7[BR_PARTY_CHAR_ID], fm->s7[BR_PARTY_CHAR_ID + 1], fm->s7[BR_PARTY_CHAR_ID + 2], fm->glb ? fm->glb[B7_PARTY_LOCKED] : 0, fp9[0], fp9[1], fp9[2]);
       for (int r = 0; r < 3; r++) {
         if (fp9[r] & 0x80) { n += snprintf(line + n, sizeof line - n, "%s-:empty", r ? "," : ""); continue; }
         n += snprintf(line + n, sizeof line - n, "%sslot%d:%s:%s", r ? "," : "", fp9[r] & 0x3F,
@@ -324,10 +324,10 @@ void fieldMenuShellFrame(FieldMain* fm) {
   // $0412 $0413 $0415-$041A as they stood at the move; $0414 is not the move's), put back after the draw.
   const int hoverOld = fm->menuScreen == 0 && fm->menuRibbonWait > 0;
   uint8_t hoverNow[9];
-  if (hoverOld) { memcpy(hoverNow, fm->s7 + 0x0412, 9); memcpy(fm->s7 + 0x0412, fm->menuHoverCells, 9); fm->s7[MR_SAVE_SLOT_LAST] = hoverNow[2]; }
+  if (hoverOld) { memcpy(hoverNow, fm->s7 + MR_EQUIP_MEMBER_ROW, 9); memcpy(fm->s7 + MR_EQUIP_MEMBER_ROW, fm->menuHoverCells, 9); fm->s7[MR_SAVE_SLOT_LAST] = hoverNow[2]; }
   fieldMenuDrawBegin(fm, &mh);
   fieldMenuScreenDraw(fm, &mh, hoverOld);
-  if (hoverOld) memcpy(fm->s7 + 0x0412, hoverNow, 9);
+  if (hoverOld) memcpy(fm->s7 + MR_EQUIP_MEMBER_ROW, hoverNow, 9);
   fieldMenuDrawDone(fm, &mh);
   if (fm->menuSaveRowsHold > 0) fm->menuSaveRowsHold--;        // the frames C2/CF37's yields keep the old picture (above)
   if (fm->menuSavePanelHold > 0) fm->menuSavePanelHold--;
@@ -652,8 +652,8 @@ static void menuEquipWindow(FieldMain* fm) {
   int row = m[MR_EQUIP_MEMBER_ROW];
   if (row >= n) row = n ? n - 1 : 0;
   m[MR_EQUIP_MEMBER_ROW] = (uint8_t)row;
-  m[0x0071] = (uint8_t)(row + m[MR_EQUIP_MEMBER_SCROLL]);
-  fm->menuStatSlot = m[MR_ROSTER_SLOT + m[0x0071]];      // (the $2980 slot the rest of the port keys on)
+  m[MR_MEMBER_INDEX] = (uint8_t)(row + m[MR_EQUIP_MEMBER_SCROLL]);
+  fm->menuStatSlot = m[MR_ROSTER_SLOT + m[MR_MEMBER_INDEX]];      // (the $2980 slot the rest of the port keys on)
   fm->menuStat0412 = fm->menuStatDimSlot = row;          // (rows of the window from here on)
 }
 // The ribbon's substate 0 (C2/99EA-9A0D): the remembered member, row + scroll, becomes the row of a window at its top;
@@ -703,7 +703,7 @@ static void fieldLoaderPick(FieldMain* fm, const CtMenuHost* lh, int was, int ro
       fm->glb[0x61] = 1;                               // E660 LDA #01 / STA $7F0061
       // E666 `LDA $30:7FE1 / STA $299E` -- the snapshot half of the playthrough counter (FF/FA6F compares
       // it). The blank-cart route (C2/8000's short circuit) does not take it; it zeroes $30:7FE1/7FE2.
-      fm->s7[MR_FILE_ID] = fieldSram()[0x1FE1];        // E666/E66A
+      fm->s7[MR_FILE_ID] = fieldSram()[SR_NEXT_FILE_ID];        // E666/E66A
       if (CtMenuLoaderPlusOn(lh) && fm->s7[MR_NAV_NODE + 6 * 3] == CT_LOADER_X_PLUS) {
         p->leftRow = 1 + was;
         p->ask = 1;                                    // E66D-E680: New Game + asks for its save (C2/E841, INC $68)
@@ -800,10 +800,10 @@ void fieldMenuInput(FieldMain* fm) {
                                                                     //   (C2/B53F) write it -- not the entry
                                fm->menuSbTask = 1; fm->s7[MR_SCROLLBAR_HIDE] = 0;   // C2/B35D -> C2/B979 -> C2/B9DA JSR C2/8B93
                                menuTechColumnSeeds(fm->s7);           // (C2/BA4F, run by the tab's own build)
-                               fm->s7[0x0071] = (uint8_t)(fm->s7[MR_TECH_MEMBER_ROW] + fm->s7[MR_TECH_MEMBER_SCROLL]);   // C2/B982 $54 = $0419 + 0B
-                               fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[0x0071]];
+                               fm->s7[MR_MEMBER_INDEX] = (uint8_t)(fm->s7[MR_TECH_MEMBER_ROW] + fm->s7[MR_TECH_MEMBER_SCROLL]);   // C2/B982 $54 = $0419 + 0B
+                               fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[MR_MEMBER_INDEX]];
                                fm->menuStat0412 = fm->menuStatDimSlot = fm->s7[MR_TECH_MEMBER_ROW];
-                               fm->s7[0x0D78] = 0xFF; fm->menuTechFresh = 1;   // C2/B98F STA $0D78; no list until the
+                               fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; fm->menuTechFresh = 1;   // C2/B991 STA $0D78; no list until the
                                g_strN = 0; g_strRun = 0; }             //   next frame's C2/BC6F ($84 = FF)
         if (fm->menuScreen == 1) {
           menuEquipWindow(fm);
@@ -826,7 +826,7 @@ void fieldMenuInput(FieldMain* fm) {
           g_strN = 0; g_strRun = 0;                    // the build redraws the screen: the line is blank
         }
         if (fm->menuScreen == 4) { fm->menuCfgCur = 0; fm->menuCfgSub = 1; fm->menuCfgFresh = 1;   // Config opens on cell 0, substate 1
-                               fm->s7[MR_CFG_BAR_CELL] = 0; fm->s7[0x007F] = 0;    // (C2/BF3D INC $68 -> the C2/BF45 idle)
+                               fm->s7[MR_CFG_BAR_CELL] = 0; fm->s7[MR_SCREEN_CELL] = 0;    // (C2/BF3D INC $68 -> the C2/BF45 idle)
                                CtMenuConfigBuild(fm->s7); }           // C2/C3B5: re-lay the nav table + mirror
         if (fm->menuScreen == 6) { fm->menuSavePrompt = 0; fm->menuSaveDoWrite = 0; }   // the prompt is per-visit
         if (fm->menuScreen == 6) {                         //   Save (C2/CED4) -- but first its own entry gate
@@ -933,7 +933,7 @@ void fieldMenuInput(FieldMain* fm) {
           } else nameSfxSilent("backspace-at-0");      // the BEQ jumps over C2/E30D: a measured silence
         }
         if (stE) {                                     // Start -> C2/E22C JSR C2/E363, the commit, in its order:
-          uint8_t* recs = fm->s7 + 0x2C23;                 //   (1) C2/E369 STZ the character's own record's byte 0,
+          uint8_t* recs = fm->s7 + BR_CHAR_NAME;                 //   (1) C2/E369 STZ the character's own record's byte 0,
           uint8_t st[6] = {0, 0, 0, 0, 0, 0};          //   (2) C2/E390 the trim into $9890 (pre-cleared),
           uint8_t w6[6]; memcpy(w6, fm->nmCt, 6);          //   (3) C2/E3E0 the duplicate check, (4) C2/E37F the MVN
           for (int i = 5; i >= 0; i--) {               // C2/E3B3: trailing blanks go, walking down; a zero is
@@ -1011,12 +1011,12 @@ void fieldMenuInput(FieldMain* fm) {
       CtMenuConfigItem(&ch, nameId, cn, sizeof cn, cv2, sizeof cv2);
       if (g_cfgPhase == 1) {
         if (g_cfgNameN < (int)strlen(cn)) g_cfgNameN++;
-        else { g_cfgPhase = 2; fm->s7[0x0D78] = (uint8_t)CtMenuConfigBarVal(&ch, nameId); g_cfgValN = 1; }   // 2FA0E
+        else { g_cfgPhase = 2; fm->s7[MR_DESC_DRAWN_VALUE_ID] = (uint8_t)CtMenuConfigBarVal(&ch, nameId); g_cfgValN = 1; }   // 2FA0E
       } else {
         // The value run types the id it latched at its start (C2/FA08 `LDA $0DCF / STA $020C / STA $0D78`), not
         // this frame's value: the old string goes on to its terminator and C2/F988's `LDA $00C0 / BNE` lets the
         // restart in on the pass after. menu2_config_toggles.md.
-        CtMenuConfigBarStr(fm->s7[0x0D78], cv2, sizeof cv2);
+        CtMenuConfigBarStr(fm->s7[MR_DESC_DRAWN_VALUE_ID], cv2, sizeof cv2);
         if (g_cfgValN < (int)strlen(cv2)) g_cfgValN++;
         else g_cfgPhase = 0;
       }
@@ -1067,7 +1067,7 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
       int optWas = fm->menuOpt;                          // C2/9A2C LDA $54 / CMP $0411 -- the pre-move tab
       fm->menuOpt = CtMenuRibbonStep(fm->menuOpt, (rHeld && !fm->prevRBtn) ? +1 : -1);
       if (fm->menuOpt != optWas) {                       // (the old hover as built, for C2/9B54's yields)
-        memcpy(fm->menuHoverCells, fm->s7 + 0x0412, 9); fm->menuHoverStat0412 = fm->menuStat0412; fm->menuHoverSavePanel = fm->menuSaveHoverPanel;
+        memcpy(fm->menuHoverCells, fm->s7 + MR_EQUIP_MEMBER_ROW, 9); fm->menuHoverStat0412 = fm->menuStat0412; fm->menuHoverSavePanel = fm->menuSaveHoverPanel;
         fm->menuClockKept = 1;                           // C2/9A2F BNE ->9A45: no C2/9A3A
       }
       if (fm->menuOpt != optWas) fm->menuSaveHoverPanel = -1;  // a moved ribbon builds its preview afresh
@@ -1081,11 +1081,11 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
           if (k != 0x0414) fm->s7[k] = 0;                //   $041A (the Tech tab too: its preview then shows tab 0)
       if (fm->menuOpt != optWas) { fm->menuStat0412 = fm->menuStatDimSlot = fm->s7[MR_EQUIP_MEMBER_ROW];
                                if (fm->menuOpt == 0) menuEquipWindow(fm); }                  // C2/9A70 -> C2/9B54 -> C2/A051
-      if (fm->menuOpt != optWas) { fm->s7[0x007F] = fm->s7[0x0080] = 0; }   // C2/9A65 STZ $7F / $80
+      if (fm->menuOpt != optWas) { fm->s7[MR_SCREEN_CELL] = fm->s7[MR_SCREEN_SCROLL] = 0; }   // C2/9A65 STZ $7F / $80
       if (fm->menuOpt != optWas) mbTabStart(fm->s7, fm->menuOpt);   // C2/9A70 JSR C2/9B54, to the builder's first yield
       if (fm->menuOpt != optWas) { fm->menuOptShown = optWas; fm->menuRibbonWait = (fm->menuOpt == 2 || fm->menuOpt == 3) ? 1 : 2;
                                if (fm->menuOpt == 4) fm->menuWinDim = fm->menuWinColour;   // C2/CA27, before its yields
-                               if (fm->menuOpt == 1) fm->s7[MR_DESC_DRAWN_ID] = fm->s7[0x0D78] = 0xFF; }   // C2/AD5B STA $0D77 (16-bit)
+                               if (fm->menuOpt == 1) fm->s7[MR_DESC_DRAWN_ID] = fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; }   // C2/AD5B STA $0D77 (16-bit)
       else menuSfxSilent("ribbon-tab-nomove");
     }
     if (aNew) {                        // A / confirm (C2/9A77-9A81): $0067 := opt+1, $68 := 0,
@@ -1124,8 +1124,8 @@ void fieldMenuScreenInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dH
         int valId = CtMenuConfigBarVal(&ch, nameId);
         if (nameId != fm->s7[MR_DESC_DRAWN_ID]) {                  // 2F967 CMP $0D77 / BEQ: a new name -- name, then value
           fm->s7[MR_DESC_DRAWN_ID] = (uint8_t)nameId; g_cfgPhase = 1; g_cfgNameN = 0; g_cfgValN = 0;
-        } else if (!g_cfgPhase && valId != fm->s7[0x0D78]) {   // 2F988 ($00C0 idle) / 2F990 CMP $0D78: the value
-          g_cfgPhase = 2; g_cfgValN = 0; fm->s7[0x0D78] = (uint8_t)valId;   //   alone, cleared and typed again
+        } else if (!g_cfgPhase && valId != fm->s7[MR_DESC_DRAWN_VALUE_ID]) {   // 2F988 ($00C0 idle) / 2F990 CMP $0D78: the value
+          g_cfgPhase = 2; g_cfgValN = 0; fm->s7[MR_DESC_DRAWN_VALUE_ID] = (uint8_t)valId;   //   alone, cleared and typed again
         }
       }
       if (cfgBack) {
@@ -1253,11 +1253,11 @@ void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHe
     else {
       fm->menuMemSlide = 0; fm->s7[MR_SLIDE_COUNTER] = 0; fm->s7[MR_SLIDE_STEP] = 0; fm->s7[MR_PARTY_SPRITE_Y_OFS] = 0;
       fm->s7[MR_FAST_SCROLL_REQ]--;                                                     // 2B6AA DEC $0D18
-      int was71 = fm->s7[0x0071];
-      fm->s7[0x0071] = (uint8_t)(fm->s7[MR_TECH_MEMBER_ROW] + fm->s7[MR_TECH_MEMBER_SCROLL]);
-      fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[0x0071]];
+      int was71 = fm->s7[MR_MEMBER_INDEX];
+      fm->s7[MR_MEMBER_INDEX] = (uint8_t)(fm->s7[MR_TECH_MEMBER_ROW] + fm->s7[MR_TECH_MEMBER_SCROLL]);
+      fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[MR_MEMBER_INDEX]];
       fm->menuStat0412 = fm->menuStatDimSlot = fm->s7[MR_TECH_MEMBER_ROW];
-      if (fm->s7[0x0071] != was71) menuSfx(fm->s7, 0x00, "charsel");
+      if (fm->s7[MR_MEMBER_INDEX] != was71) menuSfx(fm->s7, 0x00, "charsel");
       menuStrF2F3(fm->s7, 0x76 + fm->menuTechTab, 1, 96, 10);                  // C2/B55B JSR C2/BE16
     }
   } else
@@ -1270,11 +1270,11 @@ void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHe
     else {
       fm->menuMemSlide = 0; fm->s7[MR_SLIDE_COUNTER] = 0; fm->s7[MR_SLIDE_STEP] = 0;
       fm->s7[MR_FAST_SCROLL_REQ]--;                                                     // 29E72 DEC $0D18
-      int was71 = fm->s7[0x0071];
-      fm->s7[0x0071] = (uint8_t)(fm->s7[MR_EQUIP_MEMBER_ROW] + fm->s7[MR_EQUIP_MEMBER_SCROLL]);
-      fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[0x0071]];
+      int was71 = fm->s7[MR_MEMBER_INDEX];
+      fm->s7[MR_MEMBER_INDEX] = (uint8_t)(fm->s7[MR_EQUIP_MEMBER_ROW] + fm->s7[MR_EQUIP_MEMBER_SCROLL]);
+      fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[MR_MEMBER_INDEX]];
       fm->menuStatDimSlot = fm->menuStat0412 = fm->s7[MR_EQUIP_MEMBER_ROW];
-      if (fm->s7[0x0071] != was71) menuSfx(fm->s7, 0x00, "charsel");            // 29D4E CMP $83 / JSR C2/EAC2
+      if (fm->s7[MR_MEMBER_INDEX] != was71) menuSfx(fm->s7, 0x00, "charsel");            // 29D4E CMP $83 / JSR C2/EAC2
     }
   } else if (fm->menuStatSub == 0) {                   // char-select: hand on a party panel ($0054/$0412)
     fieldMenuEquipCharSelect(fm, lHeld, rHeld, uHeld, dHeld, aNew, bNew);
@@ -1296,7 +1296,7 @@ void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHe
     else if (fm->menuEqExit == 2) mbEquipCloseSetup(fm->s7);
     else if (fm->menuEqExit <= 26) mbEquipCloseStep(fm->s7, fm->menuEqExit == 26); // C2/A970 (and C2/A2CD on the 24th)
     if (fm->menuEqExit == 26) { fm->menuStatSub = 0; fm->menuStatDimSlot = fm->menuStat0412 = fm->s7[MR_EQUIP_MEMBER_ROW];   // C2/A2CD: $54 =
-                            fm->s7[0x0071] = (uint8_t)(fm->s7[MR_EQUIP_MEMBER_ROW] + fm->s7[MR_EQUIP_MEMBER_SCROLL]);             //   $0412, $71,
+                            fm->s7[MR_MEMBER_INDEX] = (uint8_t)(fm->s7[MR_EQUIP_MEMBER_ROW] + fm->s7[MR_EQUIP_MEMBER_SCROLL]);             //   $0412, $71,
                             menuMemberScrollbar(fm->s7, &fm->menuSbTask); }                       //   C2/A2ED A170
   } else if (fm->menuStatSub == 1 && fm->menuScreen == 1 && fm->menuEqLRYield) {
     // C2/A04C's yield after an L/R switch: C2/9ECD goes on at C2/9ED6 -- the saved gear cursor, the dirty key
@@ -1304,7 +1304,7 @@ void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHe
     fm->menuEqLRYield = 0;
     if (fm->menuEquipSlot != fm->s7[MR_EQUIP_GEAR_CURSOR_SAVED]) menuSfx(fm->s7, 0x00, "equip-slot");
     fm->s7[MR_EQUIP_GEAR_CURSOR_SAVED] = (uint8_t)fm->menuEquipSlot;
-    { int key = (fm->menuEquipSlot + fm->s7[0x0071]) & 0xFF;
+    { int key = (fm->menuEquipSlot + fm->s7[MR_MEMBER_INDEX]) & 0xFF;
       if (key != fm->menuEqKey) { fm->menuEqKey = key; fm->menuEqA45D = 1; } }
   } else if (fm->menuStatSub == 1 && fm->menuScreen == 1 && fm->menuEqA45D) {
     // C2/9EFD's yield, then C2/9F00 JSR C2/A45D: the frame after the dirty key changed reads no input -- the list is
@@ -1330,7 +1330,7 @@ void fieldMenuEquipInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHe
                                                      // $25. C2/A44D-A45A `INC $00C1 / LDA #DF / STA $0D13 /
                                                      // LDA #04 / STA $54 / PLP / JMP C2/EAC2`: the list is
                                                      // live and blips. menu2_equip_change.md.
-                                                     menuStrF2F3(fm->s7, fm->s7[0x0F25], 0, 24, 1);
+                                                     menuStrF2F3(fm->s7, fm->s7[MR_EQUIP_CANDIDATE_ID + 0x25], 0, 24, 1);
                                                      if (g_strRun) g_strWait++;
                                                      menuSfx(fm->s7, 0x00, "equip-list-drawn"); }
   } else if (fm->menuEqListFall > 0) {                 // C2/A64D's yield, then C2/A697's loop: no input read
@@ -1454,11 +1454,11 @@ void fieldMenuEquipSlotSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, in
     // $0D68 / C2/8820 / C2/9137 / the portrait) and yields -- C2/9ED6 onwards runs the next frame.
     const int pg = fm->menuPageBits;
     if (pg) {
-      int x = fm->s7[0x0071], n = fm->s7[MR_MEMBER_LIST_COUNT];
+      int x = fm->s7[MR_MEMBER_INDEX], n = fm->s7[MR_MEMBER_LIST_COUNT];
       if (pg & 2) { if (++x >= n) x = 0; }                     // 2A022 INX / CPX $85 / BCC / LDX #00
       else if (--x < 0) x = n - 1;                             // 2A01B DEX / BPL / LDX $85 / DEX (DEX INX)
-      int was = fm->s7[0x0071];
-      fm->s7[0x0071] = (uint8_t)x; fm->s7[MR_EQUIP_MEMBER_ROW] = (uint8_t)x;        // 2A02B STX $71 / STX $0412
+      int was = fm->s7[MR_MEMBER_INDEX];
+      fm->s7[MR_MEMBER_INDEX] = (uint8_t)x; fm->s7[MR_EQUIP_MEMBER_ROW] = (uint8_t)x;        // 2A02B STX $71 / STX $0412
       if (x != was) {
         fm->s7[MR_EQUIP_MEMBER_SCROLL] = 0;                                        // 2A032 STZ $0413
         if (x - 2 >= 0) { fm->s7[MR_EQUIP_MEMBER_SCROLL] = (uint8_t)(x - 2); fm->s7[MR_EQUIP_MEMBER_ROW] = 2; }
@@ -1477,7 +1477,7 @@ void fieldMenuEquipSlotSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, in
     fm->s7[MR_EQUIP_GEAR_CURSOR_SAVED] = (uint8_t)fm->menuEquipSlot;
     // C2/9EF1: the dirty key $84 = $0077 + $71 (slot + roster index); a change yields (C2/9EFD) and the list
     // is rebuilt the next frame (C2/A45D, above)
-    { int key = (fm->menuEquipSlot + fm->s7[0x0071]) & 0xFF;
+    { int key = (fm->menuEquipSlot + fm->s7[MR_MEMBER_INDEX]) & 0xFF;
       if (key != fm->menuEqKey) { fm->menuEqKey = key; fm->menuEqA45D = 1; } }
     }
   } else {
@@ -1679,7 +1679,7 @@ void fieldMenuTechList(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHeld
     // $0F4F, 8-bit). All three refuse with the buzz id $01; otherwise blip and go to the
     // target overlay -- the cast itself happens on the next A.
     int tid = (fm->menuTechRow < tn) ? tt[fm->menuTechRow] : -1;
-    if (tid >= 0 && fm->s7[0x0071] < fm->s7[MR_ACTIVE_MEMBER_COUNT]                  // 2B3EB LDA $78 / BPL: not a reserve caster
+    if (tid >= 0 && fm->s7[MR_MEMBER_INDEX] < fm->s7[MR_ACTIVE_MEMBER_COUNT]                  // 2B3EB LDA $78 / BPL: not a reserve caster
         && CtMenuTechFieldUsable(fm->s7, fm->menuStatChar, tid)
         && fm->s7[BR_CHAR_SHEET + (fm->menuStatChar & 7) * 0x50 + 7]
            >= CtMenuTechMp(fm->menuStatChar, tid, fm->menuTechTab,
@@ -1733,10 +1733,10 @@ void fieldMenuEquipCharSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, in
       if (row >= n85) row = 0;                                       // 29D2C CMP $85 / BCS -> 0
       else if (edge) row = row ? 0 : (n85 ? n85 - 1 : 0);            // 29D34 LDA $54 / BNE; LDX $85 / DEX
     }
-    int was71 = fm->s7[0x0071];
-    fm->s7[MR_EQUIP_MEMBER_ROW] = (uint8_t)row; fm->s7[0x0071] = (uint8_t)(row + fm->s7[MR_EQUIP_MEMBER_SCROLL]);   // 29D45 / 29D4C
-    fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[0x0071]];
-    if (fm->s7[0x0071] != was71) menuSfx(fm->s7, 0x00, "charsel");        // 29D4E CMP $83 / JSR C2/EAC2
+    int was71 = fm->s7[MR_MEMBER_INDEX];
+    fm->s7[MR_EQUIP_MEMBER_ROW] = (uint8_t)row; fm->s7[MR_MEMBER_INDEX] = (uint8_t)(row + fm->s7[MR_EQUIP_MEMBER_SCROLL]);   // 29D45 / 29D4C
+    fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[MR_MEMBER_INDEX]];
+    if (fm->s7[MR_MEMBER_INDEX] != was71) menuSfx(fm->s7, 0x00, "charsel");        // 29D4E CMP $83 / JSR C2/EAC2
     else menuSfxSilent("charsel-refused");
   }
   if (0) { menuMemSlideStart: ; }
@@ -1747,7 +1747,7 @@ void fieldMenuEquipCharSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, in
     // $041A > 0, Down while $041A + 3 < $85 (2B599 ADC #03 / CMP $85). $0419 = $54 - 0B (C2/B54D).
     int dir = (dHeld && !fm->prevDBtn) ? +1 : -1, cell = 0x0B + fm->s7[MR_TECH_MEMBER_ROW], edge = 0;
     if (dir > 0) { if (cell < 0x0D) cell++; else edge = 1; } else { if (cell > 0x0B) cell--; else edge = 1; }
-    int was71 = fm->s7[0x0071];
+    int was71 = fm->s7[MR_MEMBER_INDEX];
     if (!fm->s7[MR_LIST_SCROLL_RANGE]) {
       if (edge) cell = dir > 0 ? fm->s7[MR_LIST_FIRST_CELL] : fm->s7[MR_LIST_LAST_CELL];            // 2EA6A AND #04
       if (fm->s7[MR_LIST_LAST_CELL] < cell) cell = fm->s7[MR_LIST_FIRST_CELL];                       // 2EA78 CMP / BCC
@@ -1764,9 +1764,9 @@ void fieldMenuEquipCharSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, in
       }
     }
     fm->s7[MR_TECH_MEMBER_ROW] = (uint8_t)(cell - 0x0B);
-    fm->s7[0x0071] = (uint8_t)(fm->s7[MR_TECH_MEMBER_ROW] + fm->s7[MR_TECH_MEMBER_SCROLL]);
-    fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[0x0071]];
-    if (fm->s7[0x0071] != was71) menuSfx(fm->s7, 0x00, "charsel");           // (C2/BC6F's $84 changed)
+    fm->s7[MR_MEMBER_INDEX] = (uint8_t)(fm->s7[MR_TECH_MEMBER_ROW] + fm->s7[MR_TECH_MEMBER_SCROLL]);
+    fm->menuStatSlot = fm->s7[MR_ROSTER_SLOT + fm->s7[MR_MEMBER_INDEX]];
+    if (fm->s7[MR_MEMBER_INDEX] != was71) menuSfx(fm->s7, 0x00, "charsel");           // (C2/BC6F's $84 changed)
     else menuSfxSilent("charsel-refused");
   }
   if (0) { menuTechSlideStart: ; }
@@ -1815,7 +1815,7 @@ void fieldMenuEquipCharSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, in
     fm->menuStatSub = 1; fm->menuStatChar = fm->s7[BR_PARTY_CHAR_ID + fm->menuStatSlot] & 7;
     if (fm->menuScreen != 1)                         // $71 = the member's index in the list C2/816A packed
       for (int y = 0; y < 9; y++)                //   (screen 1 keeps it: $0412 + $0413)
-        if (fm->s7[MR_ROSTER_SLOT + y] == fm->menuStatSlot && fm->s7[MR_ROSTER_CHAR + y] != 0xFF) { fm->s7[0x0071] = (uint8_t)y; break; }
+        if (fm->s7[MR_ROSTER_SLOT + y] == fm->menuStatSlot && fm->s7[MR_ROSTER_CHAR + y] != 0xFF) { fm->s7[MR_MEMBER_INDEX] = (uint8_t)y; break; }
     fm->menuEquipSlot = 0;                           // C2/A321 STZ $54
     if (fm->menuScreen == 1) { fm->menuEqSlide = 0; fm->menuEqKey = -1; fm->menuEqA45D = 0;     // C2/9C4C $84 := FF; C2/9C55
                            fm->s7[MR_SCROLLBAR_HIDE]--;                                      //   (C2/A76C DEC $0D9A)
@@ -1827,7 +1827,7 @@ void fieldMenuEquipCharSelect(FieldMain* fm, int lHeld, int rHeld, int uHeld, in
   menuTechRefused: ;
   if (fm->menuScreen == 3) {
     fm->menuTechFresh = 0;                           // substate 1 (C2/B365) then 2: the list is C2/BC6F's now
-    if (eqGo && fm->menuStatSub == 1) fm->s7[0x0D78]--;  // C2/B39C DEC $0D78: the tech line redraws in the list
+    if (eqGo && fm->menuStatSub == 1) fm->s7[MR_DESC_DRAWN_VALUE_ID]--;  // C2/B39C DEC $0D78: the tech line redraws in the list
     else if (!eqGo && !bNew)     // C2/B520 -> C2/B55B JSR C2/BE16: the tab name, ten
       menuStrF2F3(fm->s7, 0x76 + fm->menuTechTab, 1, 96, 10);   //   characters a step at x 96
   }
@@ -1858,7 +1858,7 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
     fm->menuItemSubSeen = fm->menuItemSub;
   }
   if (fm->menuItemOrg == 1) {                           // -- Organize (C2/AB4A), frame 1: C2/AB62 sorts the bag and
-    memcpy(fm->menuItemShowBag, fm->s7 + 0x2400, 0x200);    //   C2/821E yields; the rows on screen stay the old ones
+    memcpy(fm->menuItemShowBag, fm->s7 + BR_INVENTORY_ID, 0x200);    //   C2/821E yields; the rows on screen stay the old ones
     CtMenuItemOrganize(fm->s7);
     fm->menuItemOrg = 2;
   } else if (fm->menuItemOrg == 2) {                    // frame 2: C2/AE43 + FBE3 (the sorted rows), $54 := 0A,
@@ -1966,7 +1966,7 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
       if (fm->menuItemLabel == 0) {                     // A on Use/Move (C2/AA6C): the list, at the SAVED row
         fm->s7[MR_SCROLLBAR_HIDE] = 0;                             //   STZ $0D9A (the scrollbar back)
         fm->menuItemRow = fm->s7[MR_ITEM_LIST_ROW];                   //   LDA $0415 / STA $54
-        fm->s7[0x0D78] = 0xFF;                          //   LDA #FF / STA $0D78 (the line redrawn next frame)
+        fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF;                          //   LDA #FF / STA $0D78 (the line redrawn next frame)
         fm->menuItemLabel = -1; fm->menuItemSub = 2;        //   $68 := 2
       } else {                                      // A on Organize (C2/AA7E): $68 := 4, C2/AB4A from the
         fm->menuItemSub = 4; fm->menuItemOrg = 1;           //   next frame (above). The sort itself is silent:
@@ -1991,7 +1991,7 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
         fm->menuItemPicked = absSlot; fm->menuItemSub = 3;  // C2/AAA2 INC $68
         fm->menuItemPinTask = 1;                        // C2/AAA4 -> C2/89E4: slot 6's task from now
       } else if (absSlot != fm->menuItemPicked) {       // PICKED A on a different slot (AAD5): move swap
-        memcpy(fm->menuItemShowBag, fm->s7 + 0x2400, 0x200);  // (the rows on screen are the old ones until
+        memcpy(fm->menuItemShowBag, fm->s7 + BR_INVENTORY_ID, 0x200);  // (the rows on screen are the old ones until
         CtMenuItemSwap(fm->s7, fm->menuItemPicked, absSlot);  //  C2/AE43, the frame after: C2/AAFF's yield)
         fm->menuItemAAFF = 1;
         // The swap body C2/AAE0-AAFE has no sound site: a move makes one sound.
@@ -2011,14 +2011,14 @@ void fieldMenuItemInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
       }
     } else if (bNew) {
       if (fm->menuItemPicked >= 0) {
-        memcpy(fm->menuItemShowBag, fm->s7 + 0x2400, 0x200);
+        memcpy(fm->menuItemShowBag, fm->s7 + BR_INVENTORY_ID, 0x200);
         fm->menuItemAAFF = 1;                           // PICKED B (AAFF): the pick ends on the next frame
         // C2/AAD0 BVS ->AAFF branches OVER the C2/AAD5 sound site: cancelling a pick is the
         // screen's one silent input, and B on the LIST (below) does blip.
         menuSfxSilent("item-pick-cancel");
       } else {                                      // LIST B (C2/AAAD): up to the Use/Move label
         menuSfx(fm->s7, 0x00, "item-b-to-labels");      //   JSR C2/EAC2
-        fm->s7[0x0D78]--;                               //   C2/AAB0 DEC $0D78 (forces the next line)
+        fm->s7[MR_DESC_DRAWN_VALUE_ID]--;                               //   C2/AAB0 DEC $0D78 (forces the next line)
         fm->menuItemLabel = 0; fm->menuItemSub = 1;         //   $68 := 1, $54 := 0A
         fm->s7[MR_SCROLLBAR_HIDE]--;                               //   C2/AAB7 DEC $0D9A: the scrollbar off
         menuStrF2F3(fm->s7, 0, 0, 24, 1);                        //   C2/AAC3 LDA #00 / JMP C2/F2F3: the line blank
@@ -2162,8 +2162,8 @@ void fieldMenuSaveInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
         // Report what landed, read back out of the image: the slot's FF/FBE7 checksum and its $E41B
         // signature, the two words the validity test FF/F9C4 judges the slot by.
         const uint8_t* sr = fieldSram();
-        unsigned cs  = sr[0x1FF0 + fm->menuSaveCur * 2] | (sr[0x1FF1 + fm->menuSaveCur * 2] << 8);
-        unsigned sig = sr[0x1FF8 + fm->menuSaveCur * 2] | (sr[0x1FF9 + fm->menuSaveCur * 2] << 8);
+        unsigned cs  = sr[SR_SLOT_CHECKSUM + fm->menuSaveCur * 2] | (sr[SR_SLOT_CHECKSUM + 1 + fm->menuSaveCur * 2] << 8);
+        unsigned sig = sr[SR_SLOT_SIGNATURE + fm->menuSaveCur * 2] | (sr[SR_SLOT_SIGNATURE + 1 + fm->menuSaveCur * 2] << 8);
         // Printed: the pack length (the record table's eight lengths, 0x0834) and the signature.
         // The checksum value moves with the clock and the party, so `--sramcheck` grades FF/FBE7
         // instead, over a save the ROM made.
@@ -2171,17 +2171,17 @@ void fieldMenuSaveInput(FieldMain* fm, int lHeld, int rHeld, int uHeld, int dHel
         // The save number in the slot (+0x059C, "Save #" in C2/D21B). $299C's saturating increment
         // runs before the pack, so a first save on an erased cart records 1.
         unsigned sb = CtMenuSaveSlotBase(fm->menuSaveCur);
-        unsigned no = sr[sb + 0x059C] | (sr[sb + 0x059D] << 8);
+        unsigned no = sr[sb + SV_SAVE_COUNT] | (sr[sb + SV_SAVE_COUNT + 1] << 8);
         // The location the pack recorded (record 3, $00:0100), which the C0/0000 reboot re-enters
         // on a load; only the location-change commit writes it.
-        unsigned wl = sr[sb + 0x05F3] | (sr[sb + 0x05F4] << 8);
+        unsigned wl = sr[sb + SV_LOCATION] | (sr[sb + SV_LOCATION + 1] << 8);
         // The arrival trio of the record: +0x05F5/+0x05F6 = $0102/$0103, +0x05F7 = $0104 (on the overworld the
         // position in 8-px cells and the facing, C2/3ACB). `play#`/`snap` are FF/FA6B's pair, $30:7FE1 and
         // $299E: the save advances the counter only while the two match. menu2_save_rest.md.
         printf("savewrite: slot=%d %s bytes=0x%04X sig=%04X save#=%u loc=%03X cell=(%d,%d) fac=%d play#=%02X snap=%02X\n",
                fm->menuSaveCur, ok ? "written" : "FAILED", (unsigned)ok, sig, no, wl & 0x1FF,
-               sr[sb + 0x05F5], sr[sb + 0x05F6], sr[sb + 0x05F7] & 3,
-               sr[0x1FE1], CtWramSys(fieldWram())[0x299E]);
+               sr[sb + SV_LEAD_TILE_X], sr[sb + SV_LEAD_TILE_Y], sr[sb + SV_LEAD_FACING] & 3,
+               sr[SR_NEXT_FILE_ID], CtWramSys(fieldWram())[MR_FILE_ID]);
       }
     }
   }
