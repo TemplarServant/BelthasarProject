@@ -110,6 +110,7 @@
 #include "field_state.h"
 #include "field_ram.h"
 #include "battle_ram.h"
+#include "menu_ram.h"    // the battery's bytes by name
 
 // ---- The process-lifetime $7E (disasm/notes/wram_lifetime.md, wram_load_census.md) ----
 // In the ROM these 64 KB outlive every scene: a location change writes an enumerable set of spans into a surviving
@@ -172,7 +173,7 @@ static void saveRepairSay(unsigned did, char* text) {
   printf("save-repair: %02X %s\n", did, text);
 }
 static int saveRepairSlot(int slot) {
-  const uint8_t* sig = fieldSram() + 0x1FF8 + slot * 2;
+  const uint8_t* sig = fieldSram() + SR_SLOT_SIGNATURE + slot * 2;
   return saveRepairOn() && CtMenuSaveSlotSums(fieldSram(), CT_SRAM_BYTES, slot) &&
          sig[1] == 0xE4 && (sig[0] == 0x1B || sig[0] == slot * 2);   // E41B, or what the list's erase leaves of it (C2/E8C6)
 }

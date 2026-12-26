@@ -2,6 +2,8 @@
 // (tools/cycle_costs.py); the comments name the instructions. tools/vwf_cost_proto.py is the same walk in Python,
 // which tools/menu_init_cmp.py grades against the oracle's trace.
 #include "menu_cost.h"
+#include "menu_ram.h"
+#include "battle_ram.h"
 #include "romview.h"
 
 #include <stddef.h>
@@ -114,8 +116,8 @@ static unsigned slot_sum(const uint8_t* sram, int slot) {
 
 int ct_menu_slot_verdict(const uint8_t* sram, int slot) {
   if (!sram) return 0x8080;
-  if ((sram[0x1FF8 + 2 * slot] | (sram[0x1FF9 + 2 * slot] << 8)) != 0xE41B) return 0x8080;
-  unsigned chk = (unsigned)(sram[0x1FF0 + 2 * slot] | (sram[0x1FF1 + 2 * slot] << 8));
+  if ((sram[SR_SLOT_SIGNATURE + 2 * slot] | (sram[SR_SLOT_SIGNATURE + 1 + 2 * slot] << 8)) != 0xE41B) return 0x8080;
+  unsigned chk = (unsigned)(sram[SR_SLOT_CHECKSUM + 2 * slot] | (sram[SR_SLOT_CHECKSUM + 1 + 2 * slot] << 8));
   return slot_sum(sram, slot) == chk ? 0x0000 : 0x4040;
 }
 
@@ -142,14 +144,14 @@ static long f9c4(const uint8_t* sram, int slot) {
 static long d19f(const uint8_t* rom, long romLen, const uint8_t* sram, long base) {
   long c = D19F_HEAD;
   for (int k = 0; k < 3; k++) {                           // D1C1 LDA $300580,X / D1C9 BMI: an empty party slot
-    c += MEMBER_HEAD + ((sram[base + 0x580 + k] & 0x80) ? MEMBER_EMPTY : MEMBER_FULL) + MEMBER_TAIL;
+    c += MEMBER_HEAD + ((sram[base + SV_PARTY_CHAR_ID + k] & 0x80) ? MEMBER_EMPTY : MEMBER_FULL) + MEMBER_TAIL;
     c += k < 2 ? 18 : 12;                                 // D213 BNE
   }
-  int lv = sram[base + 0x59C] | (sram[base + 0x59D] << 8);
+  int lv = sram[base + SV_SAVE_COUNT] | (sram[base + SV_SAVE_COUNT + 1] << 8);
   c += D19F_MID + (lv < 0x3E8 ? 18 : 12 + 18);            // D222 BCC (taken), else D224 LDA #03E7
-  int flag = sram[base + 0x793] & 0x80;
+  int flag = sram[base + SV_GOLD_HIDDEN] & 0x80;
   c += flag ? 12 + 28 + 28 + 40 + 40 : 18;                // D255 BEQ; D257 LDY $61 .. D25E STA $0005,Y
-  int chapter = sram[base + 0x603], x = 0x1A;             // D27E DEX / D27F CMP $FFD024,X / D283 BCC
+  int chapter = sram[base + SV_STORY], x = 0x1A;             // D27E DEX / D27F CMP $FFD024,X / D283 BCC
   do { x--; } while (x > 0 && chapter < rb(rom, romLen, fo(0xFFD024) + x));
   long t = d296(rom, romLen, x);
   if (t < 0) return -1;
@@ -212,10 +214,10 @@ long ct_menu_slot_scan_cycles(const uint8_t* rom, long romLen, const uint8_t* sr
 
 static long l_011b(const uint8_t* w, int caller) {
   long c = L_0B4E_REST + 40;                              // + the caller's JSR C0/011B
-  c += 20 + (w[0x0129] ? 12 + 12 + 20 + 12 + 20 + 20 : 18);   // 011B LDA $29 / 011D BEQ
+  c += 20 + (w[MR_FIELD_TEXTBOX_STATE] ? 12 + 12 + 20 + 12 + 20 + 20 : 18);   // 011B LDA $29 / 011D BEQ
   c += 40 + L_0918 + 28 + 32 + 20 + 32 + 20 + 32 + 20 + 18;   // 0129 JSR C0/0918 .. 013D LDX #0000
   for (int k = 0; k < 3; k++) {                           // 0142 LDA $97,X / 0144 BMI: the three PC slots
-    int present = !(w[0x0197 + 2 * k] & 0x80);
+    int present = !(w[BR_FIELD_PARTY_OBJ + 2 * k] & 0x80);
     c += 12 + 18 + 26 + (present ? 12 + 12 + 18 + 6 * 40 + 18 : 18) + 12 + 12 + 18 + (k < 2 ? 18 : 12);
   }
   c += 20 + 32 + 20 + 32 + 20 + 32 + 18 + 40 + 40 + 6 * 40 + 18 + 26 + 32 + 40;   // 0167 .. 01A4 RTS
@@ -234,7 +236,7 @@ static long l_816a(const uint8_t* w) {
   long c = 40 + 20 + 18 + 12 + 12 + 20 + 20 + 26 + 40;    // JSR, 816A PHP .. 8172 STX $75, 818E PLP, 818F RTS
   for (int x = 0; x < 9; x++) {
     c += 26;                                              // 8174 LDA $2980,X
-    if (w[0x2980 + x] & 0x80) c += 18;                    // 8177 BMI (taken): an empty roster slot
+    if (w[BR_PARTY_CHAR_ID + x] & 0x80) c += 18;                    // 8177 BMI (taken): an empty roster slot
     else c += 12 + 32 + 12 + 32 + 12 + 12 + (x < 3 ? 12 + 34 : 18) + 34;   // .. 8183 BCS / 8185 INC $73, 8187 INC $75
     c += 12 + 12 + (x < 8 ? 18 : 12);                     // 8189 INX, 818A CPX #09, 818C BCC
   }
