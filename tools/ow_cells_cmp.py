@@ -22,6 +22,7 @@ import subprocess
 import sys
 
 import epoch_board_cmp as epoch
+import playthrough  # noqa: E402
 import ow_follower_cmp as follower
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -117,7 +118,7 @@ def pan():
     st = 'saves/lavos_re/l1df_lost'
     C = oracle(st + '.state', ['0:3300'], mon, 3300)
     P = port(['--scene', '479', '--loadwram', st + '.lakewram', '--selftest', os.path.join(follower.OUT, 'cells.raw'), '--frames', '3500'],
-             {'CT_AUDIO_LOCKSTEP': '1', 'CT_AUDIO_SEEDSTATE': st + '.state', 'CT_SEED_LOADFADE': '1'}, mon)
+             dict(playthrough.load_fade_env(os.path.join(ROOT, st + '.lakewram')), CT_AUDIO_LOCKSTEP='1', CT_AUDIO_SEEDSTATE=st + '.state'), mon)
 
     def first_group(D):                                # the frame the world's script places the cursors (ops 10 / 13, then 3E)
         prev = None

@@ -29975,16 +29975,16 @@
       "note_pass": "the 1000 A.D. new-game pan's camera ($20/$26) equals the cartridge's on every one of its 1532 frames",
       "mutations": [
         {
-          "file": "src/field_flow.c",
-          "find": "              pr[WR_VIEW_COL + b] = (uint8_t)(NG_PAN_START_X >> 3); pr[WR_VIEW_COL + 1 + b] = (uint8_t)(NG_PAN_START_X >> 11);",
-          "replace": "            /* MUT: the H cells stay the base world's */",
-          "why": "C2/0568 steps $20 and the cell $E3 TOGETHER; seeded with the camera but not its cells, the first column the stepper stages is the base world's, and the 'a script moved the camera' read-back then sees $E3 disagree with the tilemap and snaps the camera -- the user's 'regression in the camera's movement and position'"
+          "file": "src/world_map.c",
+          "find": "obPutW(ram + WR_VIEW_COL + bg * 2, (uint16_t)(camX >> 3));",
+          "replace": "/* MUT */",
+          "why": "C2/0568 steps $20 and the cell $E3 together, and the rebuild takes $20 from $E3 (C2/09DB): with the H cells not placed the pan starts at column 0"
         },
         {
-          "file": "src/field_flow.c",
-          "find": "              pr[WR_VIEW_ROW + b] = (uint8_t)(NG_PAN_START_Y >> 3); pr[WR_VIEW_ROW + 1 + b] = (uint8_t)(NG_PAN_START_Y >> 11);",
-          "replace": "            /* MUT: the V cells stay the base world's */",
-          "why": "the same for C2/066C's $26/$E7 pair: the vertical half of the pan (f1 $26=331 -> f500 $26=206) is the part it breaks"
+          "file": "src/world_map.c",
+          "find": "obPutW(ram + WR_VIEW_ROW + bg * 2, (uint16_t)(camY >> 3));",
+          "replace": "/* MUT */",
+          "why": "the same for $26 / $E7 (C2/09E2): with the V cells not placed the pan starts at row 0"
         },
         {
           "file": "src/field_nmi.c",
@@ -36903,9 +36903,9 @@
           "why": "C2/75CE is class $75C3's handler: no such object, no drift -- the attract's 1F0 leg keeps $24/$2A at 0",
           "edits": [
             {
-              "file": "src/host_world.c",
-              "find": "  CtWorldStreamApply(&w->stm, ram, wdx, wdy);       // C2/36F7, the camera apply of the step\n",
-              "replace": "  CtWorldStreamApply(&w->stm, ram, wdx, wdy);       // C2/36F7, the camera apply of the step\n  { extern int owBg3Drift(CtWorldCam*, uint8_t*, uint16_t, uint8_t*); owBg3Drift(&w->cam, ram, 0x75C3, NULL); }   /* MUT: the engine ticks it in every world */\n"
+              "file": "src/field_worldloop.c",
+          "find": "  CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm); }      // birds & co: the ambient script VM\n",
+          "replace": "  CtWorldAmbientFrame(fm->wd.wram, &fm->wd.cam, &fm->wd.stm); }      // birds & co: the ambient script VM\n  { extern int owBg3Drift(CtWorldCam*, uint8_t*, uint16_t, uint8_t*); owBg3Drift(&fm->wd.cam, fm->wd.wram, 0x75C3, NULL); }   /* MUT: the engine ticks it in every world */\n"
             }
           ]
         },
@@ -61756,7 +61756,7 @@
         "tools/playthrough.py"
       ],
       "expect": [
-        "seed-fade: 63 seed file(s) read, 2 inside the load's ramp, 21 check(s) start the port from them and say so, 0 do not; 1 not judged"
+        "seed-fade: 63 seed file(s) read, 2 inside the load's ramp, 25 check(s) start the port from them and say so, 0 do not; 1 not judged"
       ],
       "pin": [
         "^seed-fade: "
