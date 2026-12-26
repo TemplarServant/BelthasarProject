@@ -222,7 +222,7 @@ int CtWorldMusicObj(uint8_t* ram, int b) {
   return 1;
 }
 
-void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram,
+void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram, uint8_t* B,
                        int heldUp, int heldDown, int heldLeft, int heldRight,
                        int* dxOut, int* dyOut) {
   *dxOut = 0; *dyOut = 0;
@@ -233,8 +233,8 @@ void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram,
     else if (heldLeft) { m->velX = -1; m->velY = 0; }
     else               { m->velX = 1;  m->velY = 0; }
     m->moving = 0x80;
-    int px = m->posX + (m->velX > 0 ? 8 : m->velX < 0 ? -8 : 0);   // probe = pos +- 8 (C2/3A56)
-    int py = m->posY + (m->velY > 0 ? 8 : m->velY < 0 ? -8 : 0);
+    int px = obW(B + OWOBJ_XPOS) + (m->velX > 0 ? 8 : m->velX < 0 ? -8 : 0);   // probe = pos +- 8 (C2/3A56)
+    int py = obW(B + OWOBJ_YPOS) + (m->velY > 0 ? 8 : m->velY < 0 ? -8 : 0);
     if (px < 0) px += 0x600; else if (px >= 0x600) px -= 0x600;    // torus wrap (C2/3A8F)
     m->probeX = (uint16_t)px;
     m->probeY = (uint16_t)(py & 0x3FF);
@@ -248,10 +248,10 @@ void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram,
     m->phase = 2;                                 // INC $0002,X (C2/36EA) -- integrate this frame
   }
   if (m->phase != 2 || (m->velX == 0 && m->velY == 0)) return;
-  m->posX = (uint16_t)(m->posX + m->velX);        // integrator C2/0F38 (fractions stay 0 on foot)
-  m->posY = (uint16_t)(m->posY + m->velY);
+  uint16_t x = (uint16_t)(obW(B + OWOBJ_XPOS) + m->velX), y = (uint16_t)(obW(B + OWOBJ_YPOS) + m->velY);
+  obPutW(B + OWOBJ_XPOS, x); obPutW(B + OWOBJ_YPOS, y);   // integrator C2/0F38 (fractions stay 0 on foot)
   *dxOut = m->velX; *dyOut = m->velY;
-  if (m->posX == m->probeX && m->posY == m->probeY)
+  if (x == m->probeX && y == m->probeY)
     m->phase = 1;                                 // arrival (C2/3757): back to boundary, vel kept
 }
 
@@ -1077,9 +1077,6 @@ int CtWorldLeadBlock(const uint8_t* ram) {
 void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked) {
   uint8_t* B = ram + CtWorldLeadBlock(ram);
   int magus = (ram[BR_PARTY_CHAR_ID] == 6) ? 0x0C : 0;                           // C2/3971 / 399C: LDA $00 / CMP #06 / ... ADC #0C
-  // C2/34F8, the init phase: a lead block's is its own visit in the pass (CtWorldAmbientFrame, phase 0 in its slot).
-  // The fallback block of a replayed snapshot has no visit there, and no phase byte of its own: once, here.
-  if (obW(B) != 0x3404 && B[OWOBJ_ANIMBK] != 0xC3) leadInit(ram, B);
   if (dir >= -1 && phaseBefore == 1) {                                 // phase 1 = C2/3567, the input frame
     if (dir < 0) {                                                     // C2/35B3, no button at all
       B[0x28] &= 0x7F;                                                 // 35B5-35BA
@@ -1107,8 +1104,11 @@ void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked) {
   obAnimTick(ram, B);                                                  // 35E0 / 36E2 / 3731 JSR C2/0E1D
 }
 // C2/34F8 -- the lead's init (its phase 0): on the first frame of a world, and again when the party steps out of a vehicle
-// (C2/34AD zeroes the phase; the host calls CtWorldLeadReinit on that edge, field.c).
-void CtWorldLeadReinit(uint8_t* ram) { leadInit(ram, ram + CtWorldLeadBlock(ram)); }
+// (C2/34AD zeroes the phase), or an event hands the walk back: the pass's phase 0 (world_map.c, the lead's slot).
+void CtWorldLeadStart(uint8_t* ram, uint8_t* B) {
+  obPutW(B + OWOBJ_XPOS, obW(ram + WR_PARTY_X)); obPutW(B + OWOBJ_YPOS, obW(ram + WR_PARTY_Y));   // 3515-351E
+  owVelZero(B);                                                        // 3521-352A
+}
 void leadInit(uint8_t* ram, uint8_t* B) {
   int magus = (ram[BR_PARTY_CHAR_ID] == 6) ? 0x0C : 0;
   {

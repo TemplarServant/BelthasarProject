@@ -750,8 +750,7 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
         if (ram[WR_EVENT_MODE] != ram[WR_EVENT_MODE_SEEN]) B[2] = 0;                          // 3419-3421
         if (B[2] == 0) {
           B[2] = 1;                                                        // 34FC INC $0002,X
-          obPutW(B + OWOBJ_XPOS, obW(ram + WR_PARTY_X)); obPutW(B + OWOBJ_YPOS, obW(ram + WR_PARTY_Y));   // 3515-351E
-          owVelZero(B);                                                    // 3521-352A
+          CtWorldLeadStart(ram, B);                                        // 3515-352A
           owLeadCells(ram);                                                // 352D JSR C2/3ACB
           leadInit(ram, B);
         }

@@ -140,7 +140,6 @@ static void owOwnFrame(uint8_t* own, const uint8_t* cart) {
 }
 // The port keeps the mover in a struct; its words go to the cells the ROM keeps them in.
 static void owOwnStoreLead(uint8_t* own, const CtWorldMover* m) {
-  owOwnPut(own, 0x0D84, m->posX); owOwnPut(own, 0x0D88, m->posY);
   owOwnPut(own, 0x0D8C, (unsigned)m->velX); owOwnPut(own, 0x0D90, (unsigned)m->velY);
   owOwnPut(own, 0x0D9A, m->probeX); owOwnPut(own, 0x0D9C, m->probeY); own[0x0D72] = (uint8_t)m->phase;
 }
@@ -238,7 +237,7 @@ int runCheckOwMove(const char* romPath, const char* statePath) {
       frames++;
       int dx = 0, dy = 0;
       owOwnFrame(own, r);
-      CtWorldMoverFrame(&mv, own, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
+      CtWorldMoverFrame(&mv, own, own + 0x0D70, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
       prevB = b;
       CtWorldCamFrame(&cam, own, dx, dy);
       owOwnStoreLead(own, &mv);
@@ -410,7 +409,7 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
   CtWorldEnter(own, &mv, cellX, cellY);
   long checked = 0, bad = 0;
   struct { int got, want; const char* n; } C[12] = {
-    { r[0x0D84] | (r[0x0D85] << 8), mv.posX, "posX" }, { r[0x0D88] | (r[0x0D89] << 8), mv.posY, "posY" },
+    { r[0x0D84] | (r[0x0D85] << 8), CtWorldScrollAt(own, WR_PARTY_X), "posX" }, { r[0x0D88] | (r[0x0D89] << 8), CtWorldScrollAt(own, WR_PARTY_Y), "posY" },
     { r[0x20] | (r[0x21] << 8), CtWorldScrollAt(own, WR_BG1HOFS_SHADOW), "BG1H" }, { r[0x22] | (r[0x23] << 8), CtWorldScrollAt(own, WR_BG2HOFS_SHADOW), "BG2H" },
     { r[0x26] | (r[0x27] << 8), CtWorldScrollAt(own, WR_BG1VOFS_SHADOW), "BG1V" }, { r[0x28] | (r[0x29] << 8), CtWorldScrollAt(own, WR_BG2VOFS_SHADOW), "BG2V" },
     { r[0xE3] | (r[0xE4] << 8), CtWorldScrollAt(own, WR_VIEW_COL), "E3" }, { r[0xE5] | (r[0xE6] << 8), CtWorldScrollAt(own, WR_VIEW_COL + 2), "E5" },
@@ -424,6 +423,7 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
   memcpy(own, r, sizeof own);
   CtWorldCamSeed(&cam, own);                      // re-sync BG3 (free-running drift) + counters
   CtWorldEnter(own, &mv, cellX, cellY);           // (CtWorldEnter leaves `$24` / `$2A` as they are)
+  CtWorldLeadStart(own, own + 0x0D70);            // C2/3515: the lead starts at the place the load stored
   static const uint16_t SW[4] = { 0x40, 0x20, 0x80, 0x10 };
   uint16_t prevB = 0;
   for (int p = 0; p < 4; p++) {
@@ -433,7 +433,7 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
       CtOracleRunFrame(s);
       int dx = 0, dy = 0;
       owOwnFrame(own, r);
-      CtWorldMoverFrame(&mv, own, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
+      CtWorldMoverFrame(&mv, own, own + 0x0D70, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
       CtWorldCamFrame(&cam, own, dx, dy);
       owOwnStoreLead(own, &mv);
       prevB = b;

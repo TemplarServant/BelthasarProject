@@ -174,7 +174,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // projections read the host's $7E, which worldInit adopts rather than replaces (`w->wram = keepWram`).
   if (g_lockOracle) {
     fieldLockFrame(fm->padSerial,
-                   fm->frameNo, fm->tframes, 1, fm->wd.mv.posX, fm->wd.mv.posY);
+                   fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));
     CtVmWmaskFramePreW(fieldWram());             // no injection on this side -- see the note below
   }
   // The world's frame is its NMI (C2/0318-0344): the pad latch (C2/031B), INIDISP = `$1C | $1D` (C2/031F), the draw
@@ -465,7 +465,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     extern int gCtDrawRunaway;   // src/move.h -- field.c does not include it, so declare it here
     printf("worldtest: draw-pass runaway trips: %d (0 = the $0E00 draw list stayed well-formed)\n", gCtDrawRunaway);
     printf("worldtest: PASS -- house -> overworld -> Truce market -> overworld; player (%d,%d) cam (%d,%d)\n",
-           fm->wd.mv.posX, fm->wd.mv.posY, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW));
+           CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y), CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW));
     if (fm->shot) { FILE* fp = fopen(fm->shot, "wb"); if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); } }
     fm->running = 0;
   }
@@ -493,7 +493,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       if (g_placardShowAt >= 0) printf(" showAt$1BF7=$%02X", g_placardShowAt);
       printf("%s\n", g_placardFlipN ? "" : " none"); }
     printf("selftest-ow: world %d cam(%d,%d) mover(%d,%d) f%d cgadsub=%02X fnv32=%08X menu=%d $027C=%02X\n",
-           fm->wd.world, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW), fm->wd.mv.posX, fm->wd.mv.posY, fm->frameNo,
+           fm->wd.world, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y), fm->frameNo,
            fm->wd.wram ? fm->wd.wram[WR_CGADSUB_SHADOW] : 0, ctFnv32(fb, (size_t)CAMW * CAMH * 3),
            fm->menuPhase, fm->wd.wram ? fm->wd.wram[MR_WORLD_LOOP_STATE] : 0);
     { printf("selftest-ow-anim: lead block %04X, visible pose flips:", fm->wd.wram ? CtWorldLeadBlock(fm->wd.wram) : -1);

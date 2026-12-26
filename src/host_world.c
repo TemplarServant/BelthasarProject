@@ -973,24 +973,14 @@ void owLeadSlotVisit(void* ctx) {
   if (!w || !w->wram) return;
   uint8_t* ram = w->wram;
   int wdx = 0, wdy = 0;
-  // After an event the mover restarts where its script left the lead; stepping out of a vehicle, where C2/34AD left it
-  // (`$0283` / `$0285`): the frame `$027E` comes back to 0 the lead's phase is 0 (C2/340E's compare against `$027F`) and
-  // its handler runs the init C2/34F8 from that spot. The mover restarts there, at rest, on the cell boundary.
-  if (*L->eventModule) {
-    *L->eventModule = 0;
-    w->mv.posX = w->mv.probeX = (uint16_t)(ram[WR_PARTY_X] | (ram[WR_PARTY_X + 1] << 8));
-    w->mv.posY = w->mv.probeY = (uint16_t)(ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8));
+  uint8_t* LB = ram + CtWorldLeadBlock(ram);
+  // After an event, or stepping out of a vehicle, the pass has just run the block's init (C2/34F8, phase 0: C2/340E's and
+  // 3419's compares) from the spot the script or C2/34AD left in `$0283` / `$0285`: the mover restarts there, at rest.
+  if (*L->eventModule || *L->vehicleModule) {
+    *L->eventModule = *L->vehicleModule = 0;
+    w->mv.probeX = (uint16_t)(LB[OWOBJ_XPOS] | (LB[OWOBJ_XPOS + 1] << 8));
+    w->mv.probeY = (uint16_t)(LB[OWOBJ_YPOS] | (LB[OWOBJ_YPOS + 1] << 8));
     w->mv.velX = w->mv.velY = 0; w->mv.phase = 1; w->mv.moving = 0;
-  }
-  if (*L->vehicleModule) {
-    *L->vehicleModule = 0;
-    w->mv.posX = w->mv.probeX = (uint16_t)(ram[WR_PARTY_X] | (ram[WR_PARTY_X + 1] << 8));
-    w->mv.posY = w->mv.probeY = (uint16_t)(ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8));
-    w->mv.velX = w->mv.velY = 0; w->mv.phase = 1; w->mv.moving = 0;
-    uint8_t* LB = ram + CtWorldLeadBlock(ram);
-    LB[OWOBJ_XPOS] = ram[WR_PARTY_X]; LB[OWOBJ_XPOS + 1] = ram[WR_PARTY_X + 1];
-    LB[OWOBJ_YPOS] = ram[WR_PARTY_Y]; LB[OWOBJ_YPOS + 1] = ram[WR_PARTY_Y + 1];
-    CtWorldLeadReinit(ram);
   }
   uint8_t ph0 = w->mv.phase;
   // C2/3567 `LDA $027C / CMP #01 / BNE C2/35E0`: the pad is read in free roam only -- `$027C` as it stands in this slot.
@@ -1020,7 +1010,7 @@ void owLeadSlotVisit(void* ctx) {
       if (to) { ram[MR_WORLD_LOOP_STATE] = to; up = down = left = right = 0; }
     }
   }
-  CtWorldMoverFrame(&w->mv, ram, up, down, left, right, &wdx, &wdy);
+  CtWorldMoverFrame(&w->mv, ram, LB, up, down, left, right, &wdx, &wdy);
   CtWorldStreamApply(&w->stm, ram, wdx, wdy);       // C2/36F7, the camera apply of the step
   if (wdx || wdy) {                                          // C2/3725-372E: the lead's +1C / +20 into $1BF1 / $1BF3
     ram[WR_CAM_STEP_X] = (uint8_t)wdx; ram[WR_CAM_STEP_X + 1] = (uint8_t)(wdx >> 8);
@@ -1032,13 +1022,7 @@ void owLeadSlotVisit(void* ctx) {
   { int dir = up ? 0 : down ? 1 : left ? 2 : right ? 3 : -1;
     if (!gate) dir = -2;
     int blocked = (ph0 == 1 && dir >= 0 && w->mv.phase == 1 && w->mv.velX == 0 && w->mv.velY == 0);
-    // The lead's position lives in its block (+14/+18: C2/0F38 moves them) and that is what C2/0B53 copies into the
-    // draw list: the block is given the mover's pixel before the tick that enqueues it -- the ROM's C2/3731 order --
-    // and its phase byte +02 with it (1 = the input frame C2/3567, 2 = the step C2/36ED; C2/36EA's INC, C2/3757's
-    // return).
-    uint8_t* LB = ram + CtWorldLeadBlock(ram);
-    LB[OWOBJ_XPOS] = (uint8_t)w->mv.posX; LB[OWOBJ_XPOS + 1] = (uint8_t)(w->mv.posX >> 8);
-    LB[OWOBJ_YPOS] = (uint8_t)w->mv.posY; LB[OWOBJ_YPOS + 1] = (uint8_t)(w->mv.posY >> 8);
+    // The block's phase byte +02 (1 = the input frame C2/3567, 2 = the step C2/36ED; C2/36EA's INC, C2/3757's return).
     LB[2] = (uint8_t)w->mv.phase;
     CtWorldLeadAnimFrame(ram, dir, ph0, blocked);
     // C2/3745-3757: the frame the step arrives (the mover's phase 2 -> 1), the handler pushes the lead's position onto
@@ -1047,8 +1031,10 @@ void owLeadSlotVisit(void* ctx) {
   }
   // The commit arms' mirrors (C2/34F3, 352D, 3742, 384F, 38EF): the live position into $0283 / $0285, then C2/3ACB's
   // 8-pixel cells into $0102 / $0103 (the save's record).
-  ram[WR_PARTY_X] = (uint8_t)w->mv.posX; ram[WR_PARTY_X + 1] = (uint8_t)(w->mv.posX >> 8);
-  ram[WR_PARTY_Y] = (uint8_t)w->mv.posY; ram[WR_PARTY_Y + 1] = (uint8_t)(w->mv.posY >> 8);
-  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(w->mv.posX >> 3);
-  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(w->mv.posY >> 3);
+  uint16_t x = (uint16_t)(LB[OWOBJ_XPOS] | (LB[OWOBJ_XPOS + 1] << 8)), y = (uint16_t)(LB[OWOBJ_YPOS] | (LB[OWOBJ_YPOS + 1] << 8));
+  ram[WR_PARTY_X] = (uint8_t)x; ram[WR_PARTY_X + 1] = (uint8_t)(x >> 8);
+  ram[WR_PARTY_Y] = (uint8_t)y; ram[WR_PARTY_Y + 1] = (uint8_t)(y >> 8);
+  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3);
+  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);
+  w->mv.posX = x; w->mv.posY = y;
 }

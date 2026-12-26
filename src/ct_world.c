@@ -109,12 +109,16 @@ int main(int argc, char** argv) {
   static CtWorldStream stm;                             // the streamed 64x32 tilemaps, as in VRAM
   if (datMode) {                                        // fresh state at the packed spawn, as the C2 loader does
     CtWorldEnter(wram, &mv, spawnX >> 3, spawnY >> 3);
+    CtWorldLeadStart(wram, wram + CtWorldLeadBlock(wram));
     CtWorldTilemapBuild(&stm, wram);
   } else {                                              // live state from the dumps
     CtWorldMoverSeed(&mv, wram);
     CtWorldStreamSeed(&stm, wram, (const uint16_t*)vram);
   }
-  printf("ct_world: map %dx%d, camera (%d,%d), player (%d,%d)\n", MAPW, MAPH, CtWorldScrollAt(wram, 0x20), CtWorldScrollAt(wram, 0x26), mv.posX, mv.posY);
+  uint8_t* lead = wram + CtWorldLeadBlock(wram);          // +14 / +18: its place
+#define LEAD_X CtWorldScrollAt(lead, 0x14)
+#define LEAD_Y CtWorldScrollAt(lead, 0x18)
+  printf("ct_world: map %dx%d, camera (%d,%d), player (%d,%d)\n", MAPW, MAPH, CtWorldScrollAt(wram, 0x20), CtWorldScrollAt(wram, 0x26), LEAD_X, LEAD_Y);
 
   if (selftest) SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
   SDL_SetMainReady();
@@ -157,11 +161,11 @@ int main(int argc, char** argv) {
       dx = right ? speed : left ? -speed : 0;
       dy = down ? speed : up ? -speed : 0;
     } else {
-      CtWorldMoverFrame(&mv, wram, up, down, left, right, &dx, &dy);
+      CtWorldMoverFrame(&mv, wram, lead, up, down, left, right, &dx, &dy);
       if (mv.phase == 1) {                          // boundary: refresh the entry latch (C2/3550+39AE+32CD)
-        int cx = mv.posX >> 3, cy = mv.posY >> 3;
+        int cx = LEAD_X >> 3, cy = LEAD_Y >> 3;
         int ep = (CtWorldProp(wram, cx - 1, cy - 1) & CtWorldProp(wram, cx, cy - 1) & 4) != 0;
-        entryLatch = ep ? CtWorldEntryScan(wram, mv.posX, mv.posY) : 0xFFFF;
+        entryLatch = ep ? CtWorldEntryScan(wram, LEAD_X, LEAD_Y) : 0xFFFF;
       }
       int aPress = selftest ? (frame == 110) : SDL_GetKeyboardState(NULL)[SDL_SCANCODE_Z];   // A = Z (field.c fieldKeyPad)
       if (aPress && entryLatch != 0xFFFF) {         // A on an entry -> the $027C=3 transition (C2/35E5)
@@ -222,8 +226,8 @@ int main(int argc, char** argv) {
         view[i] = (uint8_t)(view[i] / 2 + 128);
     }
     if (!freeCam) {                                 // player marker (no sprites drawn):
-      int sxp = ((mv.posX - CtWorldScrollAt(wram, 0x20)) % MAPW + MAPW) % MAPW;     // a 12x14 box anchored at the pos point
-      int syp = ((mv.posY - CtWorldScrollAt(wram, 0x26)) % MAPH + MAPH) % MAPH;
+      int sxp = ((LEAD_X - CtWorldScrollAt(wram, 0x20)) % MAPW + MAPW) % MAPW;     // a 12x14 box anchored at the pos point
+      int syp = ((LEAD_Y - CtWorldScrollAt(wram, 0x26)) % MAPH + MAPH) % MAPH;
       for (int y = -14; y < 0; y++)
         for (int x = -6; x < 6; x++) {
           int vx = sxp + x, vy = syp + y;

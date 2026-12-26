@@ -50,7 +50,7 @@ void CtWorldCamFrame(CtWorldCam* c, uint8_t* ram, int dx, int dy);
 // and is cleared only when a probe blocks (C2/36C3). Blocked iff ((propUL | propUR) & 3) != 0, the top
 // pair of the 2x2 cells around the probe.
 typedef struct CtWorldMover {
-  uint16_t posX, posY;     // world px, B+$14/$18 = $0D84/$0D88
+  uint16_t posX, posY;     // a copy of $0283 / $0285 for field.c's driver; the place itself is the lead's block's, +14 / +18
   int16_t velX, velY;      // px/frame, B+$1C/$20 = $0D8C/$0D90
   uint16_t probeX, probeY; // current step target, B+$2A/$2C = $0D9A/$0D9C
   uint8_t phase;           // B+$02 = $0D72: 1 = at-boundary (read input), 2 = traveling
@@ -58,6 +58,7 @@ typedef struct CtWorldMover {
 } CtWorldMover;
 
 void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram);
+void CtWorldLeadStart(uint8_t* ram, uint8_t* B);   // C2/3515-352A: the block at the party's place ($0283 / $0285), at rest
 
 // Streaming: VRAM holds one 64x32 tilemap per BG ($6000 BG1, $6800 BG2); every 8 px camera crossing
 // writes one fresh column or row (step loops C2/0607|059D H, C2/070B|06A1 V; writers C2/0773, 07C2
@@ -197,7 +198,6 @@ int  CtWorldGaugeTakeSound(void);
 void CtWorldTraceFrame(int f);                          // the host frame number CT_OWVEHTRACE prints
 void CtWorldTraceEnd(const uint8_t* ram);               // ...and its line as the host frame ends
 void CtWorldMapEnter(uint8_t* ram, uint8_t* vram);     // C2/631F's NMI-off half: the world map ($027C = 6) set up
-void CtWorldLeadReinit(uint8_t* ram);     // C2/34F8: the lead's init again (stepping out of a vehicle, $027E 5 -> 0)
 void CtWorldLeadRingPush(uint8_t* ram);   // C2/3934: the lead's step arrival onto its trail ring ($1B5A/$1B5B/$1B7B)
 void CtWorldLeadArrive(uint8_t* ram);     // C2/375F: the arrival's cell test -> $0282 (the scanner's request)
 
@@ -251,6 +251,7 @@ int CtWorldMusicObj(uint8_t* ram, int b);
 
 // Advance one frame. held* = the $F8-word d-pad bits. ram = live WRAM (for the BG2 grid +
 // property tables). Outputs the player's pixel step this frame (feed it to CtWorldCamFrame).
-void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram,
+// `B` = the lead's block: its place is there.
+void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram, uint8_t* B,
                        int heldUp, int heldDown, int heldLeft, int heldRight,
                        int* dxOut, int* dyOut);

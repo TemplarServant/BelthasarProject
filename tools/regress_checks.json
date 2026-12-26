@@ -1331,10 +1331,10 @@
       "notes": "C overworld mover + camera end-to-end vs oracle (commit 4026485 '11700/11700'). ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (CtWorldMoverFrame (world.c:250), graded by runCheckOwMove (main.c:13751) on posX/posY/velX/velY/probeX/probeY/phase plus the six scrolls; the Left phases are free walks, so probeX must mismatch).",
       "mutations": [
         {
-          "file": "src/world.c",
-          "find": "    int px = m->posX + (m->velX > 0 ? 8 : m->velX < 0 ? -8 : 0);   // probe = pos +- 8 (C2/3A56)",
-          "replace": "    int px = m->posX + (m->velX > 0 ? 16 : m->velX < 0 ? -16 : 0);  /* MUT: probe a 16px cell ahead */",
-          "why": "C2/3A56 places the walk probe one 8px cell ahead (pos +- 8), which is also the step's arrival point; probing 16 px ahead changes the probe word $0D9A and the arrival frame on every horizontal step."
+         "file": "src/world.c",
+         "find": "    int px = obW(B + OWOBJ_XPOS) + (m->velX > 0 ? 8 : m->velX < 0 ? -8 : 0);   // probe = pos +- 8 (C2/3A56)",
+         "replace": "    int px = obW(B + OWOBJ_XPOS) + (m->velX > 0 ? 16 : m->velX < 0 ? -16 : 0);  /* MUT: probe a 16px cell ahead */",
+         "why": "C2/3A56 places the walk probe one 8px cell ahead (pos +- 8), which is also the step's arrival point; probing 16 px ahead changes the probe word $0D9A and the arrival frame on every horizontal step."
         },
         {
           "file": "src/harness_ow.c",
@@ -17265,10 +17265,10 @@
           "why": "C0/0C8A's drain reads $0117 after the host's controller staged the exit in the same frame: its first DEC lands in the staging frame and the commit one frame early (loc f27 against the cartridge's f28, field_door_list.md sec. 7.1)"
         },
         {
-          "file": "src/field_worldloop.c",
-          "find": "  if (g_lockOracle) {\n    fieldLockFrame(fm->padSerial,\n                   fm->frameNo, fm->tframes, 1, fm->wd.mv.posX, fm->wd.mv.posY);",
-          "replace": "  if (0) {\n    fieldLockFrame(fm->padSerial,\n                   fm->frameNo, fm->tframes, 1, fm->wd.mv.posX, fm->wd.mv.posY);",
-          "why": "the overworld path stops stepping the oracle -- the exact pre-fix behaviour, the run goes silent at the hop"
+         "file": "src/field_worldloop.c",
+         "find": "  if (g_lockOracle) {\n    fieldLockFrame(fm->padSerial,\n                   fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));",
+         "replace": "  if (0) {\n    fieldLockFrame(fm->padSerial,\n                   fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));",
+         "why": "the overworld path stops stepping the oracle -- the exact pre-fix behaviour, the run goes silent at the hop"
         },
         {
           "file": "src/field_worldloop.c",
@@ -22349,16 +22349,16 @@
       "notes": "USER REPORT 2026-09-07 (translated from Portuguese): 'I saved the game on the 1000ad overworld at a position different from the current save, but on load it stays at the old position'. Crono walks out of loc 1's front door onto world 0 at (440,280), walks LEFT to (368,280), opens the menu and saves to slot 0.\n\nWHAT WAS MISSING. The save's record 3 is {$0100, bank 00, 16 bytes} (menu.c CT_SAVE_RECS), so $0102/$0103/$0104 travel with it, and the load's own overworld arm is already the exact inverse (`pendWX = rtx * 8`). On the overworld the ROM keeps that trio LIVE: all five of the world mover's commit arms (C2/34F3, 352D, 3742, 384F, 38EF) store the position into $0283/$0285 -- which this port already mirrored -- and then `JSR C2/3ACB`:\n    3ACB REP #20 / LDA $0283 / LSR A x3 / STA $0102\n    3AD6 LDA $0285 / LSR A x3 / SEP #20 / STA $0103 / RTS\nthe position in 8-PIXEL CELLS. ($0104 is the facing, written by the same arms -- C2/34F0 `LDA #01 / STA $0104` -- and read back into the lead block at +$28 by C2/3533.) The port never ran that half, so $0102/$0103 still held the cell the DOOR staged on entry and every overworld save reloaded at the spot you walked in.\n\nORACLE (saves/ow_w0.state, `--monitor \"7E0102:3\" --frames 120 --diff --writer --btnscript \"0:10,80:60,20:40\"`): $0102 37 -> 38 as the lead walks right, $0103 23 -> 24 as it walks down, writer C2:3AE1 -- the RTS after the store, the census's usual +1. That state's mover is (440,280), and 440>>3 = 0x37, 280>>3 = 0x23, which is what the port now writes.\n\nROUND TRIP, verified by hand across two processes and not re-run here (a check is one process): this drive's save packs `loc 1F0 tile(46,35) bits02`, and `--boot` with the same CT_SRAM plus the boot-natural-load-a-save drive reports `reboot: JML C0:0000 -> loc 1F0 tile(46,35) bits02 [from a save]` and settles at `mover(368,280)` -- 46*8, 35*8. || RE-PINNED 2026-10-07: fac=2 -> fac=1. The note above took `$0104 is the facing, written by the same arms -- C2/34F0` for the walk; C2/34F0 is another arm (C2/34CD, the arrival at the $029A/$029C position, `LDA #01 / STA $0104`), and walking writes no $0104: its thirteen C2 writers are transitions. MEASURED (the rule's cartridge, saves/ow_w0.state -- this very arrival, loc 001's exit E5 record $0116 = 01 at (37,23) -- right / up / down): +28 03 / 00 / 01, $0104 01 throughout. So the save carries the arrival byte 01, and the port's per-frame `$0104 = wd.pfac` that made it 2 is gone (it overwrote the arrival byte before the world lead's init read it: Crono left the Porre ticket office facing down, the user 2026-10-07; ow-lead-faces-the-exit-arrival-byte-porre-office).",
       "mutations": [
         {
-          "file": "src/host_world.c",
-          "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(w->mv.posX >> 3);",
-          "replace": "  /* MUT: C2/3ACB's X leg is gone -- $0102 keeps whatever the door left */",
-          "why": "the world mover stops publishing its X cell, so the save packs the ARRIVAL cell the door wrote on entry and the load puts you back where you walked in -- the reported defect"
+         "file": "src/host_world.c",
+         "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3);",
+         "replace": "  /* MUT: C2/3ACB's X leg is gone -- $0102 keeps whatever the door left */",
+         "why": "the world mover stops publishing its X cell, so the save packs the ARRIVAL cell the door wrote on entry and the load puts you back where you walked in -- the reported defect"
         },
         {
-          "file": "src/host_world.c",
-          "find": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(w->mv.posY >> 3);",
-          "replace": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(w->mv.posY >> 4);   /* MUT: 16-px cells instead of C2/3AD9's LSR x3 */",
-          "why": "C2/3ACB shifts by THREE (8-px cells), not four: a >>4 halves the Y cell and the load drops you at half the map's height"
+         "file": "src/host_world.c",
+         "find": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);",
+         "replace": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 4);   /* MUT: 16-px cells instead of C2/3AD9's LSR x3 */",
+         "why": "C2/3ACB shifts by THREE (8-px cells), not four: a >>4 halves the Y cell and the load drops you at half the map's height"
         }
       ]
     },
@@ -54107,10 +54107,10 @@
           "why": "C2/3725: the lead's step never reaches $1BF1 / $1BF3 on foot"
         },
         {
-          "file": "src/host_world.c",
-          "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(w->mv.posX >> 3);\n  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(w->mv.posY >> 3);\n",
-          "replace": "/* MUT */\n",
-          "why": "C2/3ACB: the lead's 8-pixel cells $0102 / $0103"
+         "file": "src/host_world.c",
+         "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3);\n  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);\n",
+         "replace": "/* MUT */\n",
+         "why": "C2/3ACB: the lead's 8-pixel cells $0102 / $0103"
         }
       ],
       "tier": "full",
@@ -54145,10 +54145,10 @@
       ],
       "mutations": [
         {
-          "file": "src/host_world.c",
-          "find": "    *L->vehicleModule = 0;\n    w->mv.posX = w->mv.probeX = (uint16_t)(ram[WR_PARTY_X] | (ram[WR_PARTY_X + 1] << 8));\n    w->mv.posY = w->mv.probeY = (uint16_t)(ram[WR_PARTY_Y] | (ram[WR_PARTY_Y + 1] << 8));\n",
-          "replace": "    *L->vehicleModule = 0;\n",
-          "why": "out of a vehicle the walk starts where C2/34AD left the lead, not where the party boarded"
+         "file": "src/world_map.c",
+         "find": "          CtWorldLeadStart(ram, B);                                        // 3515-352A\n",
+         "replace": "          owVelZero(B);   /* MUT */\n",
+         "why": "out of a vehicle the walk starts where C2/34AD left the lead, not where the party boarded"
         },
         {
           "file": "src/world_epoch.c",
