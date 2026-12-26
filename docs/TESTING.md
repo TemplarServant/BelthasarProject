@@ -97,6 +97,13 @@ every check from the repo root. Exit status is 1 iff any check FAILed (SKIPs don
   checks run in 893 processes; 31 `--scene 433` checks in 4 runs (615 s -> 106 s) and 16 attract frame_region_cmp
   checks in 1 port run; the quick tier 16.4 -> 10.0 minutes. The 89 mutations of the 46 regrouped checks: every one the
   checks killed before is killed after (3 survived and 14 were STALE before as well).
+- **A few legs, graded on the whole route's run** (2026-12-26). `playthrough.py cmp all` plays each leg as its own
+  `cmp <leg>`, and fifteen checks of a few legs asked for the lines the two whole-route checks ask for, on the same clock:
+  their legs were played twice. Such a check names the whole-route check in `"route_run"`. When one suite runs both, what
+  its own command would print is taken out of the route's output and graded by the same whole lines, and its row says
+  `graded on the route's output`. It runs its own command alone (`--only`, `--mutate`, `--pin`), and whenever the route's
+  run does not hold its legs: a time limit, an error, a leg with no verdict, a program, the game's data (by their sums) or
+  another input (by size and date) that changed since the route started. Nothing is read from another night's run. tests/test_regress_route.py.
 - **The cache keys on what the oracle reads** (2026-10-24). A run's key held every environment variable but the
   operating system's own (a list that grew one volatile variable at a time: WT_SESSION, VSCODE_GIT_IPC_HANDLE ...), so a
   variable only the port reads (CT_AUDIO_LOCKSTEP, CT_SHOTS ...) split the same cartridge run into several entries, and

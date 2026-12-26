@@ -25,7 +25,9 @@ Checks are read-only, so they run as parallel subprocesses. A check declaring
 "exclusive": true (it writes a file) runs in the exclusive lane: one at a time, in declared
 order, in one worker beside the batch. Checks that run the same command (argv, env and
 env_rule: run_key) share one process and each is graded on its output (run_group);
-tools/regress_share.py proves when several checks can be given the same command. Checks
+tools/regress_share.py proves when several checks can be given the same command. A check of a few
+route legs that names a whole-route check ("route_run") is graded on that check's output when both
+run together, and runs its own command otherwise (route_grade). Checks
 whose declared inputs are missing are skipped with the missing file named (they stay in the
 suite so the needed capture stays discoverable). A check whose tool stops because a state of the
 playthrough's route is not there is a SKIP too, read off the line the tool prints (ROUTE_SKIP).
@@ -320,6 +322,133 @@ def run_group(group):
             else:
                 out.append((c, grade(c, r.get("out", ""), r["secs"])))
     return out
+
+
+# ---- a few legs of the route, graded on the whole route's run ("route_run")
+#
+# `playthrough.py cmp all` plays every leg as its own `cmp <leg>`, so a check of a few legs beside it would play them a
+# second time. Such a check names the whole-route check on its clock in "route_run"; when this suite runs both, what its
+# own command would print is taken out of the route's output and graded as ever. Alone (--only, --mutate, --pin) it runs
+# its command, and so it does whenever the route's run does not hold its legs: a time limit, an error, a leg with no
+# verdict, a program or an input that changed since the route started.
+ROUTE_NOTE = "graded on the route's output"
+
+
+def route_legs(check):
+    """The legs a `playthrough.py cmp <a,b,c>` check plays, [] for any other command."""
+    a = check["argv"]
+    ok = len(a) > 3 and a[1:3] == ["tools/playthrough.py", "cmp"] and a[3] != "all" and a[4:] in ([], ["--clock"])
+    return a[3].split(",") if ok else []
+
+
+def route_run_fits(check, whole):
+    """The whole-route check plays check's legs as check does: `cmp all` on the same clock, under the same environment."""
+    a = whole["argv"]
+    return bool(route_legs(check) and a[1:4] == ["tools/playthrough.py", "cmp", "all"]
+                and [x for x in a[4:] if not x.startswith("-j")] == check["argv"][4:]
+                and all((check.get(k) or {}) == (whole.get(k) or {}) for k in ("env", "env_rule")))
+
+
+def route_stamp(checks, root=None):
+    """What a route run is made of: the programs and the game's data by their sum (an old program with a new date, or a new
+    one of the same size, is told), the checks' other inputs by size and time."""
+    root = root or ROOT
+    build = os.environ.get("CT_BUILD_DIR") or os.path.join(root, "build")
+    paths = {os.path.join(build, n + x) for n in ("Belthasar", "ct", "ct_oracle") for x in ("", ".exe")}
+    paths |= {p for p in (os.environ.get("PT_FIELD"),) if p}
+    paths.add(os.path.join(root, "ct_assets.dat"))
+    summed = set(paths)
+    paths |= {os.path.join(root, p) for c in checks for p in c.get("inputs") or []}
+    stamp = []
+    for p in sorted(paths):
+        try:
+            if p in summed:
+                with open(p, "rb") as f:
+                    stamp.append((p, hashlib.sha256(f.read()).hexdigest()))
+                continue
+            s = os.stat(p)
+            stamp.append((p, s.st_size, s.st_mtime_ns))
+        except OSError:
+            stamp.append((p, None, None))
+    return stamp
+
+
+def route_output(legs, out):
+    """What `cmp <legs>` prints, taken from the output of `cmp all`; None unless every leg has one verdict there."""
+    lines, block = {n: [] for n in legs}, None
+    for line in out.splitlines():
+        m = re.match(r"playthrough: (\S+) ", line)
+        if m:
+            block = lines.get(m.group(1))
+        elif not line.startswith("  "):
+            block = None
+        if block is not None:
+            block.append(line)
+    verdicts = [[l for l in lines[n] if re.match(r"playthrough: \S+ (SAME|DIFFERENT) -- ", l)] for n in legs]
+    if any(len(v) != 1 for v in verdicts):
+        return None
+    same = sum(v[0].split()[2] == "SAME" for v in verdicts)
+    return "\n".join([l for n in legs for l in lines[n]] + ["playthrough: %d/%d legs SAME" % (same, len(legs))]) + "\n"
+
+
+def route_grade(check, whole, result, before, after):
+    """check's result on the whole-route check's `result`, or None: check then runs its own command. before / after:
+    route_stamp when the route started and now."""
+    if result["status"] not in ("PASS", "FAIL") or result.get("note", "").startswith("TIMEOUT"):
+        return None
+    if before != after or not route_run_fits(check, whole) or missing_inputs(check) or missing_tool(check):
+        return None
+    out = route_output(route_legs(check), result.get("out", ""))
+    if out is None:
+        return None
+    r = grade(check, out, 0.0)
+    if r["status"] == "PASS":                                 # a line is compared whole
+        lines = out.splitlines()
+        miss = next((w for w in check.get("expect", []) if w not in lines), None)
+        if miss is not None:
+            r = {"status": "FAIL", "secs": 0.0, "note": "signature missing", "out": out, "first_miss": miss}
+    r["note"] = "; ".join(n for n in (ROUTE_NOTE, r.get("note")) if n)
+    r["route"] = True
+    return r
+
+
+def route_plan(groups):
+    """Splits run_key groups into (those to start now, {whole-route check's name: [groups that wait for it]})."""
+    here = {c["name"]: c for g in groups for c in g}
+    now, wait = [], {}
+    for g in groups:
+        w = here.get(g[0].get("route_run"))
+        if w is not None and all(c.get("route_run") == w["name"] and route_run_fits(c, w) for c in g):
+            wait.setdefault(w["name"], []).append(g)
+        else:
+            now.append(g)
+    return now, wait
+
+
+def run_batch(ex, groups, report):
+    """Runs the groups in the executor, each result through report([(check, result)]) as it comes. The checks of a few
+    route legs wait for the whole route's run (route_plan), holding no worker, and are graded on it or run."""
+    now, wait = route_plan(groups)
+    waiting = [c for gs in wait.values() for g in gs for c in g]
+
+    def one(g):
+        stamp = route_stamp(waiting) if any(c["name"] in wait for c in g) else None
+        return run_group(g), stamp
+
+    futs = {ex.submit(one, g) for g in now}
+    while futs:
+        done, futs = concurrent.futures.wait(futs, return_when=concurrent.futures.FIRST_COMPLETED)
+        for fut in done:
+            pairs, stamp = fut.result()
+            report(pairs)
+            for whole, result in pairs:
+                for g in wait.pop(whole["name"], []):
+                    after = route_stamp(waiting)
+                    graded = [(c, route_grade(c, whole, result, stamp, after)) for c in g]
+                    report([(c, r) for c, r in graded if r])
+                    alone = [c for c, r in graded if not r]
+                    if alone:
+                        futs.add(ex.submit(one, alone))
 
 
 def grade(check, out, secs):
@@ -919,7 +1048,7 @@ def save_run(checks, results):
     failed = last.get("failed", {})
     for c in checks:
         r = results[c["name"]]
-        if r["status"] != "SKIP":
+        if r["status"] != "SKIP" and not r.get("route"):      # (no run of its own: the last one's time stands)
             times[c["name"]] = round(r["secs"], 1)
         failed.pop(c["name"], None)
         if r["status"] in ("FAIL", "ERROR"):
@@ -1101,9 +1230,7 @@ def main():
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as ex:
         lane_fut = ex.submit(lane) if ser else None       # first: the lane is the longest single job of the batch
-        futs = [ex.submit(run_group, g) for g in par]
-        for fut in concurrent.futures.as_completed(futs):
-            report(fut.result())
+        run_batch(ex, par, report)
         if lane_fut:
             lane_fut.result()
     total = time.time() - t0

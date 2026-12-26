@@ -28,6 +28,8 @@ appear in its output.
 ```
 
 A heavy or timing-sensitive check can add `"exclusive": true` (it runs alone, in its own lane beside the batch).
+A `playthrough.py cmp <legs>` check whose lines the whole-route check on its clock also asks for names that check in
+`"route_run"`: a run of both plays the legs once (docs/TESTING.md).
 `python tools/regress.py --summary` prints the suite's counts (checks per tier, exclusive, mutations) without running
 anything.
 
