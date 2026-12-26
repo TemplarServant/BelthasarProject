@@ -13,6 +13,9 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Battle
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
+- With *Fill the bottom lines* on (a mod) and the fight's windows at the top, a technique's circle, wave and colours go on to
+  the bottom of the screen: under Fire Whirl's red disc a column stood there, and other techniques' rings ended the same way.
+  With *The display's* taller picture the circle closes below the screen too.
 
 ### Android
 - Closing the app from the recent apps and opening it again no longer crashes. It crashed on the first try and worked on the
