@@ -333,11 +333,23 @@ int CtBattlePcWinDwell(int charId, int winOff, int entry) {
 static uint32_t poseRecAt(long base, int pose, int stride) {
   return (uint32_t)((((base >> 16) - 0xC0) << 16) | ((base + (long)pose * stride) & 0xFFFF));
 }
+// Without the ROM only the player's tables are here, and a record none of them holds reads as zeros: the piece is not drawn,
+// and one line says which. (Of the enemies, pose FF of ids CE and F4 alone: docs/ROM.md, "To go in with the next change of the data".)
+static int poseRecHere(uint32_t fl, int len, int id, int pose) {
+  if ((long)fl + len > gRomLen) return 0;
+  if (!gRomEmpty || (CtRomViewHas((long)fl) && CtRomViewHas((long)fl + len - 1))) return 1;
+  static uint8_t said[0x107][32];
+  if (id >= 0 && id < 0x107 && !(said[id][(pose & 0xFF) >> 3] & (1 << (pose & 7)))) {
+    said[id][(pose & 0xFF) >> 3] |= (uint8_t)(1 << (pose & 7));
+    fprintf(stderr, "battle: pose %02X of %02X is not in the player's data: not drawn\n", pose & 0xFF, id);
+  }
+  return 0;
+}
 int CtBattlePcE3Rec(int charId, int idx, uint16_t cw[16], int8_t pos[8]) {
   long e3;
   if (!CtBattlePcPoseStage(charId, &e3, 0, 0, 0, 0)) return 0;
   uint32_t fl = poseRecAt(e3, idx, 0x28);
-  if ((long)(fl + 0x28) > gRomLen) return 0;
+  if (!poseRecHere(fl, 0x28, charId, idx)) return 0;
   for (int i = 0; i < 16; i++) cw[i] = (uint16_t)(CtRomByte(gRom, 0x400000L, (long)(fl + i * 2)) | (CtRomByte(gRom, 0x400000L, (long)(fl + i * 2 + 1)) << 8));
   for (int i = 0; i < 8; i++) pos[i] = (int8_t)CtRomByte(gRom, 0x400000L, (long)(fl + 0x20 + i));
   return 1;
@@ -372,7 +384,7 @@ int CtBattleEnemyE3Rec(int id, int idx, int type, uint16_t cw[96], int8_t pos[48
   int ncell = rs / 10;                                            // record = [ncell*4 words][ncell dx,dy]
   if (ncell > 24) return 0;                                       // (the caller's buffers hold 24 cells)
   uint32_t fl = poseRecAt(st.e3base, idx, rs);
-  if ((long)(fl + (uint32_t)rs) > gRomLen) return 0;
+  if (!poseRecHere(fl, rs, id, idx)) return 0;
   for (int i = 0; i < ncell * 4; i++) cw[i] = (uint16_t)(CtRomByte(gRom, 0x400000L, (long)(fl + i * 2)) | (CtRomByte(gRom, 0x400000L, (long)(fl + i * 2 + 1)) << 8));
   for (int i = 0; i < ncell * 2; i++) pos[i] = (int8_t)CtRomByte(gRom, 0x400000L, (long)(fl + (uint32_t)(ncell * 8) + i));
   return ncell;
