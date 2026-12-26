@@ -27,6 +27,14 @@ enum {
   B7_FIELD_HDMA_GRADIENT      = 0x1538,   // [2 * line] the box's colour-math gradient, set A: CGADSUB, COLDATA a line (FD/D52D)
   B7_FIELD_HDMA_GRADIENT_B    = 0x1600,   // the gradient's copy for set B (FD/D5C3 MVN of $1538-$1637)
   B7_OPENED_DOORS             = 0x1CC8,   // [2 * k] the location's opened doors, sixteen words, a map cell each (row << 8 | column), 8080 = empty: C0/28AA empties the list at a load, C0/28C5-28DB appends the door the lead stepped on ($015B) unless it is there
+  B7_MENU_STASH_OBJ_X         = 0x1D09,   // [2 * party slot] what C0/013D-01A4 keeps of the field while the menu (or a shop, a naming screen) has the WRAM under it: the X word of the slot's object ($1800,Y, C0/0149-014C), put into the object the slot names after it (C0/1A7B-1A7F)
+  B7_MENU_STASH_OBJ_Y         = 0x1D0F,   // [2 * party slot] ...its Y word ($1880,Y, C0/0150-0153; back at C0/1A82-1A86)
+  B7_MENU_STASH_OBJ_PRIO      = 0x1D15,   // [2 * party slot] ...its priority pair ($0C00,Y, C0/0157-015A; back at C0/1A89-1A8D)
+  B7_MENU_STASH_RING_HEAD     = 0x1D1B,   // ...the follower ring's head $01AB (C0/0167-0169), put back when the party changed (C0/1A99-1A9D)
+  B7_MENU_STASH_RING_CURSOR   = 0x1D1C,   // [follower] ...the two followers' ring cursors $01AC / $01AD (C0/016D-0175; back at C0/1A9F-1AA9)
+  B7_MENU_STASH_WALK_TILE     = 0x1D1E,   // [2 * member] ...the walk programs' destination tiles, $7F:3728 / 3748 / 3768 (C0/017B-018F)
+  B7_MENU_STASH_SHOVE_TILE    = 0x1D24,   // ...the shove program's destination tile, $7F:3781 (C0/0193-0197)
+  B7_MENU_STASH_WINDOW_WAVE   = 0x1D26,   // ...the window wave's switch $1DF9 (C0/019D-01A0; back at C0/01FF)
   B7_OBJ_PIECES_STAGED        = 0x4802,   // [$1700,X + 8 * piece] the pieces of an object's pose, 8 bytes each: X and Y offsets (words), tile, attribute; the anim drain writes them (C0/CCB6-CDBE)
   B7_OBJ_HIGH_PAIR_C          = 0x4B40,   // [2 * obj] B7_OBJ_HIGH_PAIR_A's third and fourth bytes
   B7_OBJ_PIECES_LIVE          = 0x4BC0,   // [$1700,X + 8 * piece] the object's OAM records: X and Y on the screen, tile, attribute at +0, +1, +6, +7 (C0/B798 builds them, C0/B36E copies them to the OAM mirror)

@@ -800,7 +800,7 @@
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "    if (ly & 0x80) { fm->s7[MR_FIELD_LEAD_TILE_X] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[MR_FIELD_LEAD_TILE_Y] = fm->s7[(0x1881 + ly) & 0xFFFF];",
+          "find": "    if (ly & 0x80) { fm->s7[MR_FIELD_LEAD_TILE_X] = fm->s7[(MR_FIELD_OBJ_X + 1 + ly) & 0xFFFF]; fm->s7[MR_FIELD_LEAD_TILE_Y] = fm->s7[(MR_FIELD_OBJ_Y + 1 + ly) & 0xFFFF];",
           "replace": "            if (0) { fm->s7[MR_FIELD_LEAD_TILE_X] = fm->s7[(0x1801 + ly) & 0xFFFF]; fm->s7[MR_FIELD_LEAD_TILE_Y] = fm->s7[(0x1881 + ly) & 0xFFFF];   /* MUT */",
           "why": "C0/011B's lead bytes from the host's position even with no lead ($0197 = 0080): the reboot lands on tile (0,1) bits 01, not the cartridge's (255,0) bits 00"
         }
@@ -62011,13 +62011,13 @@
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "      fm->s7[0x11D09 + x + b] = fm->s7[MR_FIELD_OBJ_X + sl + b]; fm->s7[0x11D0F + x + b] = fm->s7[MR_FIELD_OBJ_Y + sl + b];",
+          "find": "      fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_X) + x + b] = fm->s7[MR_FIELD_OBJ_X + sl + b]; fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_Y) + x + b] = fm->s7[MR_FIELD_OBJ_Y + sl + b];",
           "replace": "              fm->s7[0x11D09 + x + b] = fm->s7[MR_FIELD_OBJ_X + sl + b]; fm->s7[0x11D0F + x + b] = b ? fm->s7[MR_FIELD_OBJ_Y + sl + b] : 0;   /* MUT: Y's low byte not stashed */",
           "why": "C0/013D-01A4 stash both bytes of each word: with the tile byte alone the return puts all three objects at $1880,Y = 0D00"
         },
         {
           "file": "src/field_menuloop.c",
-          "find": "        fm->s7[FV_OBJ_PRIO + sv] = fm->s7[0x11D15 + x]; fm->s7[FV_OBJ_PRIO + 1 + sv] = fm->s7[0x11D16 + x];   // C0/1A89-1A8D",
+          "find": "        fm->s7[FV_OBJ_PRIO + sv] = fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_PRIO) + x]; fm->s7[FV_OBJ_PRIO + 1 + sv] = fm->s7[B7_IMAGE(B7_MENU_STASH_OBJ_PRIO + 1) + x];   // C0/1A89-1A8D",
           "replace": "              /* MUT: the $0C00 pair is not restored */",
           "why": "C0/1A89-1A8D give the slot's stashed priority pair to the object the table names now: Lucca's object keeps what its respawn left"
         }
@@ -72405,7 +72405,7 @@
       "mutations": [
         {
           "file": "src/field_menuloop.c",
-          "find": "if (changed) { fm->s7[MR_FIELD_FOLLOW_RING_HEAD] = fm->s7[0x11D1B]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR] = fm->s7[0x11D1C]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR + 1] = fm->s7[0x11D1D]; }",
+          "find": "if (changed) { fm->s7[MR_FIELD_FOLLOW_RING_HEAD] = fm->s7[B7_IMAGE(B7_MENU_STASH_RING_HEAD)]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR] = fm->s7[B7_IMAGE(B7_MENU_STASH_RING_CURSOR)]; fm->s7[MR_FIELD_FOLLOW_RING_CURSOR + 1] = fm->s7[B7_IMAGE(B7_MENU_STASH_RING_CURSOR + 1)]; }",
           "replace": ";   /* MUT */",
           "why": "no C0/1A99-1AA9: the respawn's zeroed ring cursors stay and the followers trail on other cells"
         }
