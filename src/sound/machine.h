@@ -27,10 +27,11 @@ typedef struct SndTimer {
 // the main loop's top $0299, where nothing of the program's is pending, or power-on) and the host's inputs since (port
 // writes and runs). Loading takes the restore point back and replays the inputs, which leads the program to the same
 // instruction on the same cycle. A new restore point is taken at the loop's top once the record has grown.
-typedef struct SndLogEntry { uint64_t t; uint8_t kind, k, v; } SndLogEntry;   // 'W' port k = v; 'R' a run to cycle t
+typedef struct SndLogEntry { uint64_t t; uint8_t kind, k, v; } SndLogEntry;   // 'W' port k = v; 'R' a run to cycle t; 'H' the hold = v; 'A' held as
+                                                                         //   another machine was, t cycles in all
 typedef struct SndRestore {
   int kind;             // 0 power-on, 1 the main loop's top
-  uint64_t cycles, mixed;
+  uint64_t cycles, mixed;   // (a machine that has held: `mixed` is that much behind the cycle, and says how much)
   uint8_t ram[0x10000];
   CtMixer mx;
   SndTimer t[3];
@@ -45,7 +46,11 @@ typedef struct SndMachine {
   uint8_t in[4];        // the CPU's ports as the program reads them ($F4-$F7)
   uint8_t out[4];       // the program's ports as the CPU reads them ($2140-$2143)
   uint8_t romReadable;  // $F1 bit 7 (the boot ROM mapped at $FFC0)
-  uint64_t mixed;       // samples rendered: sample k is the S-DSP's step at cycle 32k
+  uint64_t mixed;       // samples rendered: sample k is the S-DSP's step at cycle 32k + heldFor
+  // The hold (SndMachineHold; a mod's): while an upload runs, the S-DSP and the timers stand.
+  int hold, frozen;     // asked for; standing now (from the upload's first poll to its end)
+  uint64_t frozenAt;    // the cycle they stopped at
+  uint64_t heldFor;     // the cycles they have stood, in all (a multiple of 32)
   int16_t newest[1024 * 2];   // the last 1024 samples (snes/dsp.c's ring: dsp_getSamples' view)
   uint32_t newestPos;
   void (*sink)(void* ctx, const int16_t* lr, int n);   // the samples, as rendered
@@ -70,6 +75,7 @@ typedef struct SndMachineState {
   uint64_t cycles;
   uint8_t in[4], out[4], romReadable;
   SndTimer t[3];
+  uint64_t held;        // the cycles it has held (SndMachineHold), 0 for a console's
 } SndMachineState;
 
 SndMachine* SndMachineNew(const SndTiming* tim);   // powered on (SndMachinePowerOn)
@@ -84,6 +90,13 @@ int  SndMachineRun(SndMachine* m, int cycles);              // apu_runCycles: re
 void SndMachinePortWrite(SndMachine* m, int k, uint8_t v);   // the CPU's write of $2140+k
 uint8_t SndMachinePortRead(const SndMachine* m, int k);      // the CPU's read of $2140+k
 uint64_t SndMachineCycles(const SndMachine* m);
+// The hold, for a mod that lets an upload cost no time: on, the next upload runs with the S-DSP and the three timers
+// standing, so the song goes on after it where it was before it and no sample is made of the time between. It begins and
+// ends with the upload itself (the driver polls no timer to get through one: driver.c upload, recv3), and turning it off
+// ends it wherever it is. SndMachineHeld: the cycles held so far.
+void SndMachineHold(SndMachine* m, int on);
+uint64_t SndMachineHeld(const SndMachine* m);
+void SndMachineHeldAs(SndMachine* m, uint64_t held);         // a second machine beside the first: held as long as it was
 void SndMachineSync(SndMachine* m);                         // the S-DSP rendered up to the next instruction's start
 void SndMachineNewest(const SndMachine* m, int16_t* out, int n);   // the newest n samples, oldest first (n <= 1024)
 int  SndMachineVoicesSounding(const SndMachine* m);          // voices with a nonzero envelope

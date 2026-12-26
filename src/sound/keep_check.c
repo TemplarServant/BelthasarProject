@@ -11,6 +11,11 @@
 //   ct.exe --keepmusic instant <id> <id2> <frames> [seed=<n>] [save=<n>]   both sound mods: the uploads that cost no frames
 //       (CtAudioSetInstant) and this one, song changes with effects playing: each song's notes are its notes alone, and
 //       the console's machine is the one of the same run without this mod
+//   ct.exe --keepmusic sets <id> <frames> [save=<n>]   the instant uploads and command $70 (another set of effects under a song
+//       that goes on), every 97 frames, without this mod and with it, beside a song nobody interrupts: no sound is lost,
+//       none waits, and the song's notes come when they come there
+//   ct.exe --keepmusic seam <id> <id2> <frames>       the instant uploads, song <id2> asked for while <id> plays: how loud the
+//       output is around the command; the first song goes on for 50 ms under the second
 //   ct.exe --keepmusic state                          a savestate whose part of the mod is another build's: the sound loads
 //   ct.exe --keepmusic play <id> <frames> <0|1>       nothing compared: to time the mod from outside
 // (CT_AUDIO_SPC=machine: the mod runs beside the sound machine in C only.)
@@ -385,6 +390,98 @@ static int checkInstant(const uint8_t* rom, long romLen, int argc, char** argv) 
   return rc;
 }
 
+// ---- another set of effects under a song ----
+typedef struct HeldNotes { Notes n; const SndMachine* m; } HeldNotes;   // each note at the time the song had reached
+static void heldObs(void* c, char kind, uint8_t a, uint8_t v, uint64_t io) {
+  HeldNotes* h = (HeldNotes*)c;
+  noteObs(&h->n, kind, a, v, io - SndMachineHeld(h->m));
+}
+static int checkSets(const uint8_t* rom, long romLen, int argc, char** argv) {
+  const int id = (int)strtol(argv[1], NULL, 16), frames = atoi(argv[2]);
+  int saves = 0;
+  for (int i = 3; i < argc; i++) if (!strncmp(argv[i], "save=", 5)) saves = atoi(argv[i] + 5);
+  enum { N = 3 };                                      // 0 the song alone, 1 with the sets, 2 with them and the mod
+  Side s[N]; HeldNotes h[N]; memset(h, 0, sizeof h);
+  long made0[N], queued = 0, plain = 0; int sets = 0, nsaves = 0, lost = 0; SndKeep* had = NULL;
+  static int16_t out[800 * 2];
+  for (int i = 0; i < N; i++) {
+    if (!sideOpen(&s[i], rom, romLen)) { printf("keepmusic: FAIL (no sound machine: CT_AUDIO_SPC=machine)\n"); return 3; }
+    for (int f = 0; f < 30; f++) CtAudioFrame(s[i].a);
+    CtAudioSetInstant(s[i].a, 1);
+    call(&s[i], 0x10, (uint8_t)id, 0xFF, 0xFF);
+    while (CtAudioQueued(s[i].a) > 0) CtAudioSamples(s[i].a, out, 800);   // (what the start and the song's own load left)
+    made0[i] = (long)CtAudioMachine(s[i].a)->mixed;
+    h[i].m = CtAudioMachine(s[i].a);
+    if (i < 2) SndMachineSetObserver(CtAudioMachine(s[i].a), heldObs, &h[i]);
+  }
+  for (int f = 0; f < frames; f++) {
+    CtAudioSetKeepMusic(s[2].a, 1);
+    if (saves && f && f % saves == 0) {
+      char path[64]; snprintf(path, sizeof path, "build/_keepmusic_sets%02X_%d.apu", id, frames);
+      for (int i = 0; i < N; i++) if (CtAudioSaveState(s[i].a, path) && CtAudioLoadState(s[i].a, path)) nsaves++;
+      remove(path); had = NULL;
+      SndMachineSetObserver(CtAudioMachine(s[0].a), heldObs, &h[0]); SndMachineSetObserver(CtAudioMachine(s[1].a), heldObs, &h[1]);
+    }
+    if (!CtAudioKeep(s[2].a)) { lost++; break; }
+    if (CtAudioKeep(s[2].a) != had) { had = CtAudioKeep(s[2].a); SndKeepSetSongObserver(had, heldObs, &h[2]); }
+    if (f % 97 == 96) { sets++; for (int i = 1; i < N; i++) call(&s[i], 0x70, (uint8_t)(sets & 1), 0, 0); }
+    for (int i = 0; i < N; i++) {
+      CtAudioFrame(s[i].a);
+      long q = CtAudioQueued(s[i].a);
+      if (i) { if (q > queued) queued = q; } else if (q > plain) plain = q;
+      CtAudioSamples(s[i].a, out, 800);
+    }
+  }
+  long same = 0, bad = 0, more = 0; double far = 0;
+  for (int i = 1; i < N; i++) {
+    long d = ((long)CtAudioMachine(s[i].a)->mixed - made0[i]) - ((long)CtAudioMachine(s[0].a)->mixed - made0[0]);
+    if (labs(d) > labs(more)) more = d;
+    long n = h[i].n.n < h[0].n.n ? h[i].n.n : h[0].n.n;
+    if (labs(h[i].n.n - h[0].n.n) > 1) bad += labs(h[i].n.n - h[0].n.n);
+    for (long k = 0; k < n; k++) {
+      if (h[i].n.v[k] != h[0].n.v[k]) { bad++; continue; }
+      double t = ((double)h[i].n.at[k] - (double)h[0].n.at[k] - ((double)h[i].n.at[0] - (double)h[0].n.at[0])) / 1025.28;
+      if (t < 0) t = -t;
+      if (t > far) far = t;
+      same++;
+    }
+  }
+  printf("keepmusic: another set of effects under song %02X, %d times, %d savestates: %ld key-ons are the song's, %ld are not, at most %.2f ms apart; "
+         "%ld samples more than the song alone; at most %ld wait to be heard, %ld without the sets%s\n",
+         id, sets, nsaves, same, bad, far, more, queued, plain, lost ? "; OUT OF STEP" : "");
+  int rc = lost || bad || !sets || same < 50 || far > 8 || labs(more) > 64 || queued > plain + 64;
+  for (int i = 0; i < N; i++) { sideClose(&s[i]); free(h[i].n.v); free(h[i].n.at); }
+  return rc;
+}
+
+// ---- a song over another ----
+static int loud(const int16_t* p, int n) {
+  double e = 0; for (int i = 0; i < n * 2; i++) e += (double)p[i] * p[i];
+  int r = 0; while ((double)(r + 1) * (r + 1) * n * 2 <= e) r++;
+  return r;
+}
+static int checkSeam(const uint8_t* rom, long romLen, char** argv) {
+  const int a = (int)strtol(argv[1], NULL, 16), b = (int)strtol(argv[2], NULL, 16), frames = atoi(argv[3]);
+  enum { AFTER = 8, PART = 160 };                      // 5 ms
+  static int16_t out[(AFTER + 2) * 534 * 2]; Side s;
+  if (!sideOpen(&s, rom, romLen) || frames < 2) { printf("keepmusic: FAIL (no sound machine: CT_AUDIO_SPC=machine)\n"); return 3; }
+  for (int f = 0; f < 30; f++) CtAudioFrame(s.a);
+  CtAudioSetInstant(s.a, 1);
+  call(&s, 0x10, (uint8_t)a, 0xFF, 0xFF);
+  while (CtAudioQueued(s.a) > 0) CtAudioSamples(s.a, out, 534);
+  for (int f = 0; f < frames; f++) { CtAudioFrame(s.a); CtAudioSamples(s.a, out, 534); }
+  long before = CtAudioQueued(s.a);
+  call(&s, 0x10, (uint8_t)b, 0xFF, 0xFF);
+  long cut = CtAudioQueued(s.a) - before;              // (nothing of the load is left to be heard)
+  for (int f = 1; f <= AFTER; f++) { CtAudioFrame(s.a); CtAudioSamples(s.a, out + f * 534 * 2, 534); }
+  const int was = loud(out + (534 - 2 * PART) * 2, 2 * PART), first = loud(out + 534 * 2, PART);
+  printf("keepmusic: song %02X over %02X with the instant uploads, %ld samples of the load to be heard: loudness %d before the command, then every 5 ms", b, a, cut, was);
+  for (int i = 0; i < 14; i++) printf(" %d", loud(out + (534 + i * PART) * 2, PART));
+  printf("\n");
+  sideClose(&s);
+  return cut || was < 200 || first * 4 < was;
+}
+
 // ---- a savestate whose part of the mod does not fit ----
 static int checkState(const uint8_t* rom, long romLen) {
   static const struct { const char* name; int at; uint32_t v; } T[] = {   // at: 0 the version, 1 the size, 2 the answer
@@ -440,8 +537,10 @@ int CtKeepMusicCheck(const uint8_t* rom, long romLen, int argc, char** argv) {
   if (!strcmp(what, "effects")) return checkEffects(rom, romLen);
   if (!strcmp(what, "over") && argc >= 3) return checkOver(rom, romLen, argc, argv);
   if (!strcmp(what, "instant") && argc >= 4) return checkInstant(rom, romLen, argc, argv);
+  if (!strcmp(what, "sets") && argc >= 3) return checkSets(rom, romLen, argc, argv);
+  if (!strcmp(what, "seam") && argc >= 4) return checkSeam(rom, romLen, argv);
   if (!strcmp(what, "state")) return checkState(rom, romLen);
   if (!strcmp(what, "play") && argc >= 4) return playFor(rom, romLen, (int)strtol(argv[1], NULL, 16), atoi(argv[2]), atoi(argv[3]));
-  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | instant <id> <id2> <frames> [seed=] [save=] | state | play <id> <frames> <0|1>\n");
+  fprintf(stderr, "usage: ct.exe --keepmusic song <id> <frames> <from> <fxfrom> [seed=] [save=] [change=] | effects | over <id> <frames> [seed=] [save=] | instant <id> <id2> <frames> [seed=] [save=] | sets <id> <frames> [save=] | seam <id> <id2> <frames> | state | play <id> <frames> <0|1>\n");
   return 2;
 }

@@ -14,6 +14,11 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
 
+### Sound
+- With *Instant music loading* on (*Ignore the SNES's limits* turns it on too), the music no longer skips 0.2 seconds when a fight
+  that keeps the song begins or ends, as in the opening demo.
+- With it on, the map's music no longer stops with a click when a fight's music takes its place: it dies away under it.
+
 ### Video options
 - Frames between (60+ fps): a figure behind something in the foreground stays behind it. The Chancellor was drawn over his table
   whenever anyone in the room moved, and the bats before Magus's Lair over the dead trees.
