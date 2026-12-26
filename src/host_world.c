@@ -974,14 +974,9 @@ void owLeadSlotVisit(void* ctx) {
   uint8_t* ram = w->wram;
   int wdx = 0, wdy = 0;
   uint8_t* LB = ram + CtWorldLeadBlock(ram);
-  // After an event, or stepping out of a vehicle, the pass has just run the block's init (C2/34F8, phase 0: C2/340E's and
-  // 3419's compares) from the spot the script or C2/34AD left in `$0283` / `$0285`: the mover restarts there, at rest.
-  if (*L->eventModule || *L->vehicleModule) {
-    *L->eventModule = *L->vehicleModule = 0;
-    w->mv.probeX = (uint16_t)(LB[OWOBJ_XPOS] | (LB[OWOBJ_XPOS + 1] << 8));
-    w->mv.probeY = (uint16_t)(LB[OWOBJ_YPOS] | (LB[OWOBJ_YPOS + 1] << 8));
-    w->mv.velX = w->mv.velY = 0;
-  }
+  // (After an event, or stepping out of a vehicle, the pass has just run the block's init, C2/34F8 -- phase 0: C2/340E's and
+  // 3419's compares -- from the spot the script or C2/34AD left in `$0283` / `$0285`.)
+  *L->eventModule = *L->vehicleModule = 0;
   uint8_t ph0 = LB[2];     // +02: 1 = the input frame C2/3567, 2 = the step C2/36ED
   // C2/3567 `LDA $027C / CMP #01 / BNE C2/35E0`: the pad is read in free roam only -- `$027C` as it stands in this slot.
   const int gate = ram[MR_WORLD_LOOP_STATE] == 1 && !L->fade && !L->menuPhase && !L->exitWait;
@@ -1010,7 +1005,7 @@ void owLeadSlotVisit(void* ctx) {
       if (to) { ram[MR_WORLD_LOOP_STATE] = to; up = down = left = right = 0; }
     }
   }
-  CtWorldMoverFrame(&w->mv, ram, LB, up, down, left, right, &wdx, &wdy);
+  CtWorldMoverFrame(ram, LB, up, down, left, right, &wdx, &wdy);
   CtWorldStreamApply(&w->stm, ram, wdx, wdy);       // C2/36F7, the camera apply of the step
   if (wdx || wdy) {                                          // C2/3725-372E: the lead's +1C / +20 into $1BF1 / $1BF3
     ram[WR_CAM_STEP_X] = (uint8_t)wdx; ram[WR_CAM_STEP_X + 1] = (uint8_t)(wdx >> 8);
@@ -1021,7 +1016,7 @@ void owLeadSlotVisit(void* ctx) {
   // ROM's d-pad priority Up > Down > Left > Right (C2/3593-35B0); with `$027C` != 1 the handler only ticks (C2/356C).
   { int dir = up ? 0 : down ? 1 : left ? 2 : right ? 3 : -1;
     if (!gate) dir = -2;
-    int blocked = (ph0 == 1 && dir >= 0 && LB[2] == 1 && w->mv.velX == 0 && w->mv.velY == 0);
+    int blocked = (ph0 == 1 && dir >= 0 && LB[2] == 1);   // (a step taken leaves phase 2)
     CtWorldLeadAnimFrame(ram, dir, ph0, blocked);
     // C2/3745-3757: the frame the step arrives (phase 2 -> 1), the handler pushes the lead's position onto
     // its trail ring -- after its tick (3731), before the followers' blocks read it in the pass.

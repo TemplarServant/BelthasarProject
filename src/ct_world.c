@@ -112,7 +112,6 @@ int main(int argc, char** argv) {
     CtWorldLeadStart(wram, wram + CtWorldLeadBlock(wram));
     CtWorldTilemapBuild(&stm, wram);
   } else {                                              // live state from the dumps
-    CtWorldMoverSeed(&mv, wram);
     CtWorldStreamSeed(&stm, wram, (const uint16_t*)vram);
   }
   uint8_t* lead = wram + CtWorldLeadBlock(wram);          // +14 / +18: its place
@@ -161,7 +160,7 @@ int main(int argc, char** argv) {
       dx = right ? speed : left ? -speed : 0;
       dy = down ? speed : up ? -speed : 0;
     } else {
-      CtWorldMoverFrame(&mv, wram, lead, up, down, left, right, &dx, &dy);
+      CtWorldMoverFrame(wram, lead, up, down, left, right, &dx, &dy);
       if (lead[2] == 1) {                           // boundary: refresh the entry latch (C2/3550+39AE+32CD)
         int cx = LEAD_X >> 3, cy = LEAD_Y >> 3;
         int ep = (CtWorldProp(wram, cx - 1, cy - 1) & CtWorldProp(wram, cx, cy - 1) & 4) != 0;

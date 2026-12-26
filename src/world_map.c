@@ -841,9 +841,6 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
 void CtWorldEnter(uint8_t* ram, CtWorldMover* m, int cell8x, int cell8y) {
   m->posX = (uint16_t)(cell8x * 8);
   m->posY = (uint16_t)(cell8y * 8);
-  m->velX = m->velY = 0;
-  m->probeX = m->posX;
-  m->probeY = m->posY;
   // C2/2703: the party's place, the arrival cell ($0102 / $0103) in pixels.
   obPutW(ram + WR_PARTY_X, m->posX); obPutW(ram + WR_PARTY_Y, m->posY);
   int camX = m->posX - 128; if (camX < 0) camX += 0x600;

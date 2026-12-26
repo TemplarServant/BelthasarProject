@@ -49,13 +49,13 @@ void CtWorldCamFrame(CtWorldCam* c, uint8_t* ram, int dx, int dy);
 // the player moves 1 px/frame with no input read until pos == probe. Velocity persists across arrivals
 // and is cleared only when a probe blocks (C2/36C3). Blocked iff ((propUL | propUR) & 3) != 0, the top
 // pair of the 2x2 cells around the probe.
+// All of it stands in the lead's block, where the ROM keeps it: +02 the phase (1 = on a cell, the input is read; 2 = in a
+// step), +14 / +18 the place, +1A..+20 the velocity (16.16; whole pixels on foot), +22..+25 the properties of the 2x2 cells
+// about the place last asked for, +2A / +2C the step's target.
 typedef struct CtWorldMover {
-  uint16_t posX, posY;     // a copy of $0283 / $0285 for field.c's driver; the place itself is the lead's block's, +14 / +18
-  int16_t velX, velY;      // px/frame, B+$1C/$20 = $0D8C/$0D90
-  uint16_t probeX, probeY; // current step target, B+$2A/$2C = $0D9A/$0D9C
+  uint16_t posX, posY, probeX, probeY;   // a copy of $0283 / $0285 for field.c's driver and field_setup.c; nothing here reads it
 } CtWorldMover;
 
-void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram);
 void CtWorldLeadStart(uint8_t* ram, uint8_t* B);   // C2/3515-352A: the block at the party's place ($0283 / $0285), at rest
 
 // Streaming: VRAM holds one 64x32 tilemap per BG ($6000 BG1, $6800 BG2); every 8 px camera crossing
@@ -249,7 +249,7 @@ int CtWorldMusicObj(uint8_t* ram, int b);
 
 // Advance one frame. held* = the $F8-word d-pad bits. ram = live WRAM (for the BG2 grid +
 // property tables). Outputs the player's pixel step this frame (feed it to CtWorldCamFrame).
-// `B` = the lead's block: its place and its phase (+02: 1 = on a cell, the input is read; 2 = in a step) are there.
-void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram, uint8_t* B,
+// `B` = the lead's block.
+void CtWorldMoverFrame(uint8_t* ram, uint8_t* B,
                        int heldUp, int heldDown, int heldLeft, int heldRight,
                        int* dxOut, int* dyOut);

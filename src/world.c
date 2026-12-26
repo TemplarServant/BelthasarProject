@@ -94,16 +94,6 @@ uint16_t stepWrap(uint16_t v, int dir, uint16_t limit) {
   return v;
 }
 
-void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram) {
-  const uint8_t* B = ram + OWOBJ_BASE + 9 * OWOBJ_STRIDE;   // world 0's lead block (ct_owobj.h)
-  m->posX = (uint16_t)(B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8));
-  m->posY = (uint16_t)(B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8));
-  m->velX = (int16_t)(B[OWOBJ_VELXI] | (B[OWOBJ_VELXI + 1] << 8));
-  m->velY = (int16_t)(B[OWOBJ_VELYI] | (B[OWOBJ_VELYI + 1] << 8));
-  m->probeX = (uint16_t)(B[0x2A] | (B[0x2B] << 8));
-  m->probeY = (uint16_t)(B[0x2C] | (B[0x2D] << 8));
-}
-
 uint8_t CtWorldProp(const uint8_t* ram, int col8, int row8) {
   col8 = ((col8 % 192) + 192) % 192;              // map seam (engine path for col<0 unobserved; torus)
   row8 &= 0x7F;
@@ -220,35 +210,40 @@ int CtWorldMusicObj(uint8_t* ram, int b) {
   return 1;
 }
 
-void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram, uint8_t* B,
+// C2/39D5: the properties of the 2x2 cells about a place, into the block's +22..+25. (Its direct-page scratch $08 / $0A is
+// left out: nothing reads it, and later visits of the pass write it again.)
+static void owLeadProps(const uint8_t* ram, uint8_t* B, unsigned px, unsigned py) {
+  const int x = (int)(px >> 3), y = (int)(py >> 3);
+  B[0x22] = CtWorldProp(ram, x - 1, y - 1); B[0x23] = CtWorldProp(ram, x, y - 1);
+  B[0x24] = CtWorldProp(ram, x - 1, y);     B[0x25] = CtWorldProp(ram, x, y);
+}
+void CtWorldMoverFrame(uint8_t* ram, uint8_t* B,
                        int heldUp, int heldDown, int heldLeft, int heldRight,
                        int* dxOut, int* dyOut) {
   *dxOut = 0; *dyOut = 0;
   if (B[2] == 1) {                                // at an 8px boundary: read input (C2/3567)
     if (!(heldUp | heldDown | heldLeft | heldRight)) return;
-    if (heldUp)        { m->velX = 0;  m->velY = -1; }   // cardinal priority Up > Down > Left > Right
-    else if (heldDown) { m->velX = 0;  m->velY = 1; }
-    else if (heldLeft) { m->velX = -1; m->velY = 0; }
-    else               { m->velX = 1;  m->velY = 0; }
-    int px = obW(B + OWOBJ_XPOS) + (m->velX > 0 ? 8 : m->velX < 0 ? -8 : 0);   // probe = pos +- 8 (C2/3A56)
-    int py = obW(B + OWOBJ_YPOS) + (m->velY > 0 ? 8 : m->velY < 0 ? -8 : 0);
+    int vx = 0, vy = 0;                           // cardinal priority Up > Down > Left > Right
+    if (heldUp) vy = -1; else if (heldDown) vy = 1; else if (heldLeft) vx = -1; else vx = 1;
+    obPutW(B + OWOBJ_VELXI, (uint16_t)vx); obPutW(B + OWOBJ_VELYI, (uint16_t)vy);   // 3619 / 3639 / 3656 / 3673
+    int px = obW(B + OWOBJ_XPOS) + vx * 8;        // probe = pos +- 8 (C2/3A56)
+    int py = obW(B + OWOBJ_YPOS) + vy * 8;
     if (px < 0) px += 0x600; else if (px >= 0x600) px -= 0x600;    // torus wrap (C2/3A8F)
-    m->probeX = (uint16_t)px;
-    m->probeY = (uint16_t)(py & 0x3FF);
-    int cx = m->probeX >> 3, cy = m->probeY >> 3;
-    uint8_t c0 = CtWorldProp(ram, cx - 1, cy - 1);  // the 2x2 corner cells (C2/39D5)
-    uint8_t c1 = CtWorldProp(ram, cx, cy - 1);
-    if (((c0 | c1) & 3) != 0) {                   // verdict C2/39C3: AND #$0303 over the top pair
-      m->velX = 0; m->velY = 0;                   // blocked tail C2/36B6
+    obPutW(B + 0x2A, (uint16_t)px); obPutW(B + 0x2C, (uint16_t)(py & 0x3FF));
+    owLeadProps(ram, B, obW(B + 0x2A), obW(B + 0x2C));   // 36AE JSR C2/39D5: the 2x2 corner cells
+    if (obW(B + 0x22) & 0x0303) {                 // 36B1 verdict C2/39C3: AND #$0303 over the top pair
+      owVelZero(B);                               // the blocked tail 36C0-36C9
+      owLeadProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));   // 36CC-36D6: the cell it stands on again
       return;
     }
     B[2] = 2;                                     // INC $0002,X (C2/36EA) -- integrate this frame
   }
-  if (B[2] != 2 || (m->velX == 0 && m->velY == 0)) return;
-  uint16_t x = (uint16_t)(obW(B + OWOBJ_XPOS) + m->velX), y = (uint16_t)(obW(B + OWOBJ_YPOS) + m->velY);
+  const int vx = (int16_t)obW(B + OWOBJ_VELXI), vy = (int16_t)obW(B + OWOBJ_VELYI);
+  if (B[2] != 2 || (vx == 0 && vy == 0)) return;
+  uint16_t x = (uint16_t)(obW(B + OWOBJ_XPOS) + vx), y = (uint16_t)(obW(B + OWOBJ_YPOS) + vy);
   obPutW(B + OWOBJ_XPOS, x); obPutW(B + OWOBJ_YPOS, y);   // integrator C2/0F38 (fractions stay 0 on foot)
-  *dxOut = m->velX; *dyOut = m->velY;
-  if (x == m->probeX && y == m->probeY)
+  *dxOut = vx; *dyOut = vy;
+  if (x == obW(B + 0x2A) && y == obW(B + 0x2C))
     B[2] = 1;                                     // arrival (C2/3757): back to boundary, vel kept
 }
 
@@ -1144,12 +1139,10 @@ void CtWorldLeadRingPush(uint8_t* ram) {
 }
 // C2/375F-376D, right after the push: C2/39AE on the cell the step arrived on -- +22 / +23, the top pair C2/39D5 read for the
 // step's target on its input frame (C2/36A4-36AE) -- both with bit 2 (an entrance or an event's cell): `TSB $0282 #03`, the
-// scanner (class $3264) looks at the cell; else `TRB $0282 #02`, and the scanner forgets the name ($1B58 = 0). The free-roam
-// lead is the host's mover, so the test reads the cell's properties straight (C2/39D5's indices: x - 1 wraps to $BF).
+// scanner (class $3264) looks at the cell; else `TRB $0282 #02`, and the scanner forgets the name ($1B58 = 0).
 void CtWorldLeadArrive(uint8_t* ram) {
   const uint8_t* B = ram + CtWorldLeadBlock(ram);
-  int x = obW(B + OWOBJ_XPOS) >> 3, y = obW(B + OWOBJ_YPOS) >> 3, xm = x - 1 < 0 ? 0xBF : x - 1;
-  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x04) ram[WR_CELL_SCAN_FLAGS] |= 0x03;
+  if ((obW(B + 0x22) & 0x0404) == 0x0404) ram[WR_CELL_SCAN_FLAGS] |= 0x03;
   else ram[WR_CELL_SCAN_FLAGS] &= (uint8_t)~0x02;
 }
 

@@ -138,11 +138,6 @@ static void owOwnFrame(uint8_t* own, const uint8_t* cart) {
   memcpy(own, cart, 0x20000);
   for (int l = 0; l < 3; l++) for (int i = 0; i < L[l].n; i++) { memcpy(own + L[l].c[i].adr, kept + k, (size_t)L[l].c[i].len); k += L[l].c[i].len; }
 }
-// The port keeps the mover in a struct; its words go to the cells the ROM keeps them in.
-static void owOwnStoreLead(uint8_t* own, const CtWorldMover* m) {
-  owOwnPut(own, 0x0D8C, (unsigned)m->velX); owOwnPut(own, 0x0D90, (unsigned)m->velY);
-  owOwnPut(own, 0x0D9A, m->probeX); owOwnPut(own, 0x0D9C, m->probeY);
-}
 // The cells of a list that differ, each printed while `*bad` is small.
 static int owOwnDiff(const uint8_t* own, const uint8_t* cart, const OwOwnCell* c, int n, const char* at, int f, long* bad) {
   int d = 0;
@@ -220,7 +215,6 @@ int runCheckOwMove(const char* romPath, const char* statePath) {
   for (int f = 0; f < 30; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }
   static uint8_t own[0x20000]; memcpy(own, r, sizeof own);
   CtWorldCam cam; CtWorldCamSeed(&cam, own);
-  CtWorldMover mv; CtWorldMoverSeed(&mv, own);
   // phases: blocked dirs (Right/Up at spawn), free walk (Left/Down), reversals, diagonals
   // (cardinal-priority), idle gaps, then walk again. 75 frames each.
   static const struct { uint16_t b; const char* n; } PH[12] = {
@@ -237,10 +231,9 @@ int runCheckOwMove(const char* romPath, const char* statePath) {
       frames++;
       int dx = 0, dy = 0;
       owOwnFrame(own, r);
-      CtWorldMoverFrame(&mv, own, own + 0x0D70, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
+      CtWorldMoverFrame(own, own + 0x0D70, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
       prevB = b;
       CtWorldCamFrame(&cam, own, dx, dy);
-      owOwnStoreLead(own, &mv);
       checked += OW_OWN_NLEAD + OW_OWN_NCAM;
       owOwnDiff(own, r, OW_OWN_LEAD, OW_OWN_NLEAD, PH[p].n, frames, &bad);
       owOwnDiff(own, r, OW_OWN_CAM, OW_OWN_NCAM, PH[p].n, frames, &bad);
@@ -415,7 +408,7 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
     { r[0x26] | (r[0x27] << 8), CtWorldScrollAt(own, WR_BG1VOFS_SHADOW), "BG1V" }, { r[0x28] | (r[0x29] << 8), CtWorldScrollAt(own, WR_BG2VOFS_SHADOW), "BG2V" },
     { r[0xE3] | (r[0xE4] << 8), CtWorldScrollAt(own, WR_VIEW_COL), "E3" }, { r[0xE5] | (r[0xE6] << 8), CtWorldScrollAt(own, WR_VIEW_COL + 2), "E5" },
     { r[0xE7] | (r[0xE8] << 8), CtWorldScrollAt(own, WR_VIEW_ROW), "E7" }, { r[0xE9] | (r[0xEA] << 8), CtWorldScrollAt(own, WR_VIEW_ROW + 2), "E9" },
-    { r[0x0D72], own[0x0D72], "phase" }, { (int16_t)(r[0x0D8C] | (r[0x0D8D] << 8)), mv.velX, "velX" } };
+    { r[0x0D72], own[0x0D72], "phase" }, { (int16_t)(r[0x0D8C] | (r[0x0D8D] << 8)), (int16_t)CtWorldScrollAt(own, 0x0D8C), "velX" } };
   for (int i = 0; i < 12; i++) {
     checked++;
     if (C[i].got != C[i].want) { printf("  MISMATCH landing %s: oracle=%04X c=%04X\n", C[i].n, C[i].got, C[i].want); bad++; }
@@ -434,9 +427,8 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
       CtOracleRunFrame(s);
       int dx = 0, dy = 0;
       owOwnFrame(own, r);
-      CtWorldMoverFrame(&mv, own, own + 0x0D70, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
+      CtWorldMoverFrame(own, own + 0x0D70, (prevB & 0x10) != 0, (prevB & 0x20) != 0, (prevB & 0x40) != 0, (prevB & 0x80) != 0, &dx, &dy);
       CtWorldCamFrame(&cam, own, dx, dy);
-      owOwnStoreLead(own, &mv);
       prevB = b;
       { char at[8]; snprintf(at, sizeof at, "sweep%d", p);
         checked += 6;                              // (BG2 steps with BG1: --checkowcam reads both)

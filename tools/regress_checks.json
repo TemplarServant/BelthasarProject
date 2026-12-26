@@ -1331,10 +1331,10 @@
       "notes": "C overworld mover + camera end-to-end vs oracle (commit 4026485 '11700/11700'). ==== MUTATION ADDED 2026-10-24: the check declared none; derived from the code that produces its expect lines (CtWorldMoverFrame (world.c:250), graded by runCheckOwMove (main.c:13751) on posX/posY/velX/velY/probeX/probeY/phase plus the six scrolls; the Left phases are free walks, so probeX must mismatch).",
       "mutations": [
         {
-         "file": "src/world.c",
-         "find": "    int px = obW(B + OWOBJ_XPOS) + (m->velX > 0 ? 8 : m->velX < 0 ? -8 : 0);   // probe = pos +- 8 (C2/3A56)",
-         "replace": "    int px = obW(B + OWOBJ_XPOS) + (m->velX > 0 ? 16 : m->velX < 0 ? -16 : 0);  /* MUT: probe a 16px cell ahead */",
-         "why": "C2/3A56 places the walk probe one 8px cell ahead (pos +- 8), which is also the step's arrival point; probing 16 px ahead changes the probe word $0D9A and the arrival frame on every horizontal step."
+          "file": "src/world.c",
+          "find": "    int px = obW(B + OWOBJ_XPOS) + vx * 8;        // probe = pos +- 8 (C2/3A56)",
+          "replace": "    int px = obW(B + OWOBJ_XPOS) + vx * 16;       /* MUT: probe a 16px cell ahead */",
+          "why": "C2/3A56 places the walk probe one 8px cell ahead (pos +- 8), which is also the step's arrival point; probing 16 px ahead changes the probe word $0D9A and the arrival frame on every horizontal step."
         },
         {
           "file": "src/harness_ow.c",
@@ -17265,10 +17265,10 @@
           "why": "C0/0C8A's drain reads $0117 after the host's controller staged the exit in the same frame: its first DEC lands in the staging frame and the commit one frame early (loc f27 against the cartridge's f28, field_door_list.md sec. 7.1)"
         },
         {
-         "file": "src/field_worldloop.c",
-         "find": "  if (g_lockOracle) {\n    fieldLockFrame(fm->padSerial,\n                   fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));",
-         "replace": "  if (0) {\n    fieldLockFrame(fm->padSerial,\n                   fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));",
-         "why": "the overworld path stops stepping the oracle -- the exact pre-fix behaviour, the run goes silent at the hop"
+          "file": "src/field_worldloop.c",
+          "find": "  if (g_lockOracle) {\n    fieldLockFrame(fm->padSerial,\n                   fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));",
+          "replace": "  if (0) {\n    fieldLockFrame(fm->padSerial,\n                   fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));",
+          "why": "the overworld path stops stepping the oracle -- the exact pre-fix behaviour, the run goes silent at the hop"
         },
         {
           "file": "src/field_worldloop.c",
@@ -22349,16 +22349,16 @@
       "notes": "USER REPORT 2026-09-07 (translated from Portuguese): 'I saved the game on the 1000ad overworld at a position different from the current save, but on load it stays at the old position'. Crono walks out of loc 1's front door onto world 0 at (440,280), walks LEFT to (368,280), opens the menu and saves to slot 0.\n\nWHAT WAS MISSING. The save's record 3 is {$0100, bank 00, 16 bytes} (menu.c CT_SAVE_RECS), so $0102/$0103/$0104 travel with it, and the load's own overworld arm is already the exact inverse (`pendWX = rtx * 8`). On the overworld the ROM keeps that trio LIVE: all five of the world mover's commit arms (C2/34F3, 352D, 3742, 384F, 38EF) store the position into $0283/$0285 -- which this port already mirrored -- and then `JSR C2/3ACB`:\n    3ACB REP #20 / LDA $0283 / LSR A x3 / STA $0102\n    3AD6 LDA $0285 / LSR A x3 / SEP #20 / STA $0103 / RTS\nthe position in 8-PIXEL CELLS. ($0104 is the facing, written by the same arms -- C2/34F0 `LDA #01 / STA $0104` -- and read back into the lead block at +$28 by C2/3533.) The port never ran that half, so $0102/$0103 still held the cell the DOOR staged on entry and every overworld save reloaded at the spot you walked in.\n\nORACLE (saves/ow_w0.state, `--monitor \"7E0102:3\" --frames 120 --diff --writer --btnscript \"0:10,80:60,20:40\"`): $0102 37 -> 38 as the lead walks right, $0103 23 -> 24 as it walks down, writer C2:3AE1 -- the RTS after the store, the census's usual +1. That state's mover is (440,280), and 440>>3 = 0x37, 280>>3 = 0x23, which is what the port now writes.\n\nROUND TRIP, verified by hand across two processes and not re-run here (a check is one process): this drive's save packs `loc 1F0 tile(46,35) bits02`, and `--boot` with the same CT_SRAM plus the boot-natural-load-a-save drive reports `reboot: JML C0:0000 -> loc 1F0 tile(46,35) bits02 [from a save]` and settles at `mover(368,280)` -- 46*8, 35*8. || RE-PINNED 2026-10-07: fac=2 -> fac=1. The note above took `$0104 is the facing, written by the same arms -- C2/34F0` for the walk; C2/34F0 is another arm (C2/34CD, the arrival at the $029A/$029C position, `LDA #01 / STA $0104`), and walking writes no $0104: its thirteen C2 writers are transitions. MEASURED (the rule's cartridge, saves/ow_w0.state -- this very arrival, loc 001's exit E5 record $0116 = 01 at (37,23) -- right / up / down): +28 03 / 00 / 01, $0104 01 throughout. So the save carries the arrival byte 01, and the port's per-frame `$0104 = wd.pfac` that made it 2 is gone (it overwrote the arrival byte before the world lead's init read it: Crono left the Porre ticket office facing down, the user 2026-10-07; ow-lead-faces-the-exit-arrival-byte-porre-office).",
       "mutations": [
         {
-         "file": "src/host_world.c",
-         "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3);",
-         "replace": "  /* MUT: C2/3ACB's X leg is gone -- $0102 keeps whatever the door left */",
-         "why": "the world mover stops publishing its X cell, so the save packs the ARRIVAL cell the door wrote on entry and the load puts you back where you walked in -- the reported defect"
+          "file": "src/host_world.c",
+          "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3);",
+          "replace": "  /* MUT: C2/3ACB's X leg is gone -- $0102 keeps whatever the door left */",
+          "why": "the world mover stops publishing its X cell, so the save packs the ARRIVAL cell the door wrote on entry and the load puts you back where you walked in -- the reported defect"
         },
         {
-         "file": "src/host_world.c",
-         "find": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);",
-         "replace": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 4);   /* MUT: 16-px cells instead of C2/3AD9's LSR x3 */",
-         "why": "C2/3ACB shifts by THREE (8-px cells), not four: a >>4 halves the Y cell and the load drops you at half the map's height"
+          "file": "src/host_world.c",
+          "find": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);",
+          "replace": "  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 4);   /* MUT: 16-px cells instead of C2/3AD9's LSR x3 */",
+          "why": "C2/3ACB shifts by THREE (8-px cells), not four: a >>4 halves the Y cell and the load drops you at half the map's height"
         }
       ]
     },
@@ -51981,8 +51981,8 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "  if ((obW(B + 0x22) & 0x0404) == 0x0404) ram[WR_CELL_SCAN_FLAGS] |= 0x03;",
-          "replace": "  /* MUT: no scan on arrival */",
+          "find": "  owDactylProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));\n  if ((obW(B + 0x22) & 0x0404) == 0x0404) ram[WR_CELL_SCAN_FLAGS] |= 0x03;",
+          "replace": "  owDactylProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));\n  /* MUT: no scan on arrival */",
           "why": "C2/3550-3564: the lead's init asks the scanner to look at its cell -- the whirlpool's arrival is what fires the event"
         },
         {
@@ -54046,10 +54046,10 @@
       ],
       "mutations": [
         {
-         "file": "src/host_world.c",
-         "find": "    if (ph0 == 2 && LB[2] == 1) { CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }",
-         "replace": "    if (ph0 == 2 && LB[2] == 1) { /* MUT: C2/3757's push gone */ CtWorldLeadArrive(ram); }",
-         "why": "the trail ring never advances: Lucca targets the arrival point forever, 381 of 396 frames differ from +7"
+          "file": "src/host_world.c",
+          "find": "    if (ph0 == 2 && LB[2] == 1) { CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }",
+          "replace": "    if (ph0 == 2 && LB[2] == 1) { /* MUT: C2/3757's push gone */ CtWorldLeadArrive(ram); }",
+          "why": "the trail ring never advances: Lucca targets the arrival point forever, 381 of 396 frames differ from +7"
         }
       ],
       "tier": "full",
@@ -54074,19 +54074,17 @@
         "tools/ow_follower_cmp.py"
       ],
       "expect": [
-        "ow-cells walk: aligned c201 p166; 408 frames; 0 differ in: lead.class lead.phase lead.place lead.walkpose lead.facing place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance",
-        "ow-cells walk: lead.velocity differs on 352 frames, first at +0: cartridge 0000000000000100 port 0000000000000000",
-        "ow-cells walk: lead.probe differs on 400 frames, first at +0: cartridge C8002001 port 00000000"
+        "ow-cells walk: aligned c201 p166; 408 frames; 0 differ in: lead.class lead.phase lead.place lead.velocity lead.props lead.walkpose lead.facing lead.probe place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance"
       ],
       "pin": [
         "^ow-cells walk: "
       ],
       "mutations": [
         {
-         "file": "src/world.c",
-         "find": "    B[2] = 1;                                     // arrival (C2/3757): back to boundary, vel kept\n",
-         "replace": "    (void)0;   /* MUT */\n",
-         "why": "the lead's phase byte +02 stays 2 past the cell: C2/3757's return"
+          "file": "src/world.c",
+          "find": "    B[2] = 1;                                     // arrival (C2/3757): back to boundary, vel kept\n",
+          "replace": "    (void)0;   /* MUT */\n",
+          "why": "the lead's phase byte +02 stays 2 past the cell: C2/3757's return"
         },
         {
           "file": "src/world_map.c",
@@ -54107,16 +54105,34 @@
           "why": "C2/3725: the lead's step never reaches $1BF1 / $1BF3 on foot"
         },
         {
-         "file": "src/host_world.c",
-         "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3);\n  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);\n",
-         "replace": "/* MUT */\n",
-         "why": "C2/3ACB: the lead's 8-pixel cells $0102 / $0103"
+          "file": "src/host_world.c",
+          "find": "  ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3);\n  ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);\n",
+          "replace": "/* MUT */\n",
+          "why": "C2/3ACB: the lead's 8-pixel cells $0102 / $0103"
+        },
+        {
+          "file": "src/world.c",
+          "find": "    B[2] = 1;                                     // arrival (C2/3757): back to boundary, vel kept\n",
+          "replace": "    { B[2] = 1; owVelZero(B); }   /* MUT */\n",
+          "why": "the velocity stands after the step's arrival (C2/3745-3770 writes none)"
+        },
+        {
+          "file": "src/world.c",
+          "find": "      owLeadProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));   // 36CC",
+          "replace": "      (void)0;   /* MUT */   // 36CC",
+          "why": "C2/36CC-36D6: a refused step asks for the properties of the cell the lead stands on again"
+        },
+        {
+          "file": "src/world.c",
+          "find": "      owVelZero(B);                               // the blocked tail 36C0-36C9",
+          "replace": "      (void)0;   /* MUT */",
+          "why": "C2/36C0-36C9: a refused step zeroes the velocity"
         }
       ],
       "tier": "full",
       "timeout_s": 900,
       "note_pass": "on a walk in 600 A.D. the lead's block, its place, the scrolls $20-$2B, the tile cursors, the camera step and the entrance latch read the cartridge's on every frame",
-      "notes": "The overworld's words the port keeps twice, WRAM and the host's structs, each counted by itself so that one hides no other. The drive and the alignment are ow-party-follower-walks-the-trail's. KNOWN DIFFERENCES, pinned as they are: lead.velocity (+1A..+21) and lead.probe (+2A..+2D). C2/3404's walk keeps both in the lead's block; the port keeps them in CtWorldMover and leaves the block's cells alone. They close when the mover works on the block itself instead of beside it, and these two lines go then. Any other cell named as different is a defect."
+      "notes": "The overworld's words the port keeps twice, WRAM and the host's structs, each counted by itself so that one hides no other. The drive and the alignment are ow-party-follower-walks-the-trail's. Until 2026-12-26 the port kept lead.velocity and lead.probe beside the block, and the two were pinned as different."
     },
     {
       "name": "ow-step-out-of-the-epoch-elsewhere-and-walk-vs-rule-cartridge",
@@ -54136,31 +54152,162 @@
         "tools/epoch_board_cmp.py"
       ],
       "expect": [
-        "ow-cells step-out: aligned c3119 p3543; 313 frames; 0 differ in: lead.class lead.phase lead.place lead.walkpose lead.facing place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance",
-        "ow-cells step-out: lead.velocity differs on 116 frames, first at +132: cartridge 0000FFFF00000000 port 0000000000000000",
-        "ow-cells step-out: lead.probe differs on 136 frames, first at +132: cartridge A0049801 port 00000000"
+        "ow-cells step-out: aligned c3119 p3543; 313 frames; 0 differ in: lead.class lead.phase lead.place lead.velocity lead.props lead.walkpose lead.facing lead.probe place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance"
       ],
       "pin": [
         "^ow-cells step-out: "
       ],
       "mutations": [
         {
-         "file": "src/world_map.c",
-         "find": "          CtWorldLeadStart(ram, B);                                        // 3515-352A\n",
-         "replace": "          owVelZero(B);   /* MUT */\n",
-         "why": "out of a vehicle the walk starts where C2/34AD left the lead, not where the party boarded"
+          "file": "src/world_map.c",
+          "find": "          CtWorldLeadStart(ram, B);                                        // 3515-352A\n",
+          "replace": "          owVelZero(B);   /* MUT */\n",
+          "why": "out of a vehicle the walk starts where C2/34AD left the lead, not where the party boarded"
         },
         {
           "file": "src/world_epoch.c",
           "find": "  obPutW(ram + WR_CAM_STEP_X, obW(B + OWOBJ_VELXI)); obPutW(ram + WR_CAM_STEP_Y, obW(B + OWOBJ_VELYI));\n",
           "replace": "/* MUT */\n",
           "why": "C2/390C / 46B0: a vehicle's step never reaches $1BF1 / $1BF3"
+        },
+        {
+          "file": "src/world.c",
+          "find": "    B[2] = 1;                                     // arrival (C2/3757): back to boundary, vel kept\n",
+          "replace": "    { B[2] = 1; owVelZero(B); }   /* MUT */\n",
+          "why": "the velocity stands after the step's arrival (C2/3745-3770 writes none)"
         }
       ],
       "tier": "full",
       "timeout_s": 900,
       "note_pass": "the Epoch lands two cells from its parking place, the party steps out and walks from there: the lead's block, its place, the scrolls, the cursors and the camera step read the cartridge's on every frame",
-      "notes": "ow-epoch-landing boards again without a step, so nothing saw where the walk starts after a ride. The flight is epoch_board_cmp.py --edges' up to its free flight; then two cells right, the landing, and a walk with no A. The frames begin on the flight's last cells, for the vehicle's own camera step. KNOWN DIFFERENCES, pinned as they are: lead.velocity (+1A..+21) and lead.probe (+2A..+2D). C2/3404's walk keeps both in the lead's block; the port keeps them in CtWorldMover and leaves the block's cells alone. They close when the mover works on the block itself instead of beside it, and these two lines go then. Any other cell named as different is a defect."
+      "notes": "ow-epoch-landing boards again without a step, so nothing saw where the walk starts after a ride. The flight is epoch_board_cmp.py --edges' up to its free flight; then two cells right, the landing, and a walk with no A. The frames begin on the flight's last cells, for the vehicle's own camera step. Until 2026-12-26 the port kept lead.velocity and lead.probe beside the block, and the two were pinned as different."
+    },
+    {
+      "name": "ow-lead-cells-over-the-dactyl-ride-and-a-walk-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/ow_cells_cmp.py",
+        "dactyl"
+      ],
+      "env": {},
+      "expect": [
+        "ow-cells dactyl: aligned c89 p513; 643 frames; 0 differ in: lead.class lead.phase lead.place lead.velocity lead.props lead.walkpose lead.facing lead.probe place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance"
+      ],
+      "pin": [
+        "^ow-cells "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/ow_cells_cmp.py",
+        "tools/epoch_board_cmp.py",
+        "tools/ow_event_cmp.py",
+        "tools/ow_follower_cmp.py",
+        "saves/downloaded/ctjackie/states/ch17.state",
+        "saves/downloaded/ctjackie/srm/ch17.srm"
+      ],
+      "note_pass": "the lead's block and the camera's words are the cartridge's on every frame of a ride on the Dactyls and of the walk after it",
+      "notes": "Every cell of the lead's block ($3404: the phase, the place, the velocity +1A..+20, the properties +22..+25, the step's target +2A / +2C) and the world's words beside it, frame by frame under the rule. epoch_board_cmp.py --dactyl's drive, then left, down, right and up on foot.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "    B[2] = 1;                                     // arrival (C2/3757): back to boundary, vel kept\n",
+          "replace": "    { B[2] = 1; owVelZero(B); }   /* MUT */\n",
+          "why": "the velocity stands after the step's arrival (C2/3745-3770 writes none)"
+        },
+        {
+          "file": "src/world.c",
+          "find": "      owLeadProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));   // 36CC",
+          "replace": "      (void)0;   /* MUT */   // 36CC",
+          "why": "C2/36CC-36D6: a refused step asks for the properties of the cell the lead stands on again"
+        }
+      ]
+    },
+    {
+      "name": "ow-lead-cells-over-an-event-in-600ad-and-a-walk-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/ow_cells_cmp.py",
+        "event-600ad"
+      ],
+      "env": {},
+      "expect": [
+        "ow-cells event-600ad: aligned c496 p397; 588 frames; 0 differ in: lead.class lead.phase lead.place lead.velocity lead.props lead.walkpose lead.facing lead.probe place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance"
+      ],
+      "pin": [
+        "^ow-cells "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/ow_cells_cmp.py",
+        "tools/epoch_board_cmp.py",
+        "tools/ow_event_cmp.py",
+        "tools/ow_follower_cmp.py",
+        "saves/downloaded/ctjackie/srm/ch10.srm"
+      ],
+      "note_pass": "the lead's block is the cartridge's through an event's cell on 1F1 and on the walk from where its script left the party",
+      "notes": "Every cell of the lead's block ($3404: the phase, the place, the velocity +1A..+20, the properties +22..+25, the step's target +2A / +2C) and the world's words beside it, frame by frame under the rule. ow_event_cmp.py's scene 097 cell, the walk 300 frames after the event begins on both sides.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "    B[2] = 1;                                     // arrival (C2/3757): back to boundary, vel kept\n",
+          "replace": "    { B[2] = 1; owVelZero(B); }   /* MUT */\n",
+          "why": "the velocity stands after the step's arrival (C2/3745-3770 writes none)"
+        },
+        {
+          "file": "src/world.c",
+          "find": "      owVelZero(B);                               // the blocked tail 36C0-36C9",
+          "replace": "      (void)0;   /* MUT */",
+          "why": "C2/36C0-36C9: a refused step zeroes the velocity"
+        }
+      ]
+    },
+    {
+      "name": "ow-lead-cells-over-the-heckran-whirlpool-and-a-walk-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/ow_cells_cmp.py",
+        "event-heckran"
+      ],
+      "env": {},
+      "expect": [
+        "ow-cells event-heckran: aligned c482 p383; 588 frames; 0 differ in: lead.class lead.phase lead.place lead.velocity lead.props lead.walkpose lead.facing lead.probe place place8 module event bg1h bg2h bg3h bg1v bg2v bg3v cursors camstep entrance"
+      ],
+      "pin": [
+        "^ow-cells "
+      ],
+      "tier": "full",
+      "timeout_s": 900,
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/ow_cells_cmp.py",
+        "tools/epoch_board_cmp.py",
+        "tools/ow_event_cmp.py",
+        "tools/ow_follower_cmp.py",
+        "saves/downloaded/ctjackie/srm/ch04.srm"
+      ],
+      "note_pass": "the lead's block is the cartridge's through the whirlpool's event on 1F0 and on the walk from the shore",
+      "notes": "Every cell of the lead's block ($3404: the phase, the place, the velocity +1A..+20, the properties +22..+25, the step's target +2A / +2C) and the world's words beside it, frame by frame under the rule. ow_event_cmp.py's scene 02F cell, the walk 300 frames after the event begins on both sides.",
+      "mutations": [
+        {
+          "file": "src/world.c",
+          "find": "    B[2] = 1;                                     // arrival (C2/3757): back to boundary, vel kept\n",
+          "replace": "    { B[2] = 1; owVelZero(B); }   /* MUT */\n",
+          "why": "the velocity stands after the step's arrival (C2/3745-3770 writes none)"
+        },
+        {
+          "file": "src/world.c",
+          "find": "      owLeadProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));   // 36CC",
+          "replace": "      (void)0;   /* MUT */   // 36CC",
+          "why": "C2/36CC-36D6: a refused step asks for the properties of the cell the lead stands on again"
+        }
+      ]
     },
     {
       "name": "ow-script-pan-moves-bg3-vs-rule-cartridge",
@@ -63434,8 +63581,8 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x04) ram[WR_CELL_SCAN_FLAGS] |= 0x03;",
-          "replace": "  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x40) ram[WR_CELL_SCAN_FLAGS] |= 0x03;",
+          "find": "  if ((obW(B + 0x22) & 0x0404) == 0x0404) ram[WR_CELL_SCAN_FLAGS] |= 0x03;\n  else",
+          "replace": "  if ((obW(B + 0x22) & 0x4040) == 0x4040) ram[WR_CELL_SCAN_FLAGS] |= 0x03;\n  else",
           "why": "C2/375F tests bit 2 of the two map tiles above the lead: with another bit the scanner never looks at the cell, A on the Commons' and the desert's cells enters nothing and the location chains differ"
         }
       ]
