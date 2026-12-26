@@ -79070,6 +79070,88 @@
           "why": "every figure of the build is latched with the OAM the NMI took"
         }
       ]
+    },
+    {
+      "name": "battle-enemy-tech-7d-changes-form-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/enemy_actions.py",
+        "compare",
+        "tech",
+        "7D",
+        "--enemy",
+        "40",
+        "--fight",
+        "40/03/7/8,41/05/11/9",
+        "--hide",
+        "41",
+        "--frames",
+        "1000"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "enemy-actions: tech 7D by 40: cartridge f355-f457, port f355-f457: 103 pictures, 0 differ; the whole fight 647, 0 differ"
+      ],
+      "pin": [
+        "^enemy-actions: "
+      ],
+      "tier": "full",
+      "timeout_s": 240,
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "        s[BR_ROSTER_ID + seat] = s[BR_TARGET_LIST];                             // 9BEB-9BEE",
+          "replace": "        /* MUT */;                             // 9BEB-9BEE",
+          "why": "the other form never enters the roster (C1/9BEB): nobody stands where the enemy left"
+        }
+      ],
+      "note_pass": "an enemy that changes form and back (40 <-> 41, tech 7D): every picture the cartridge's",
+      "notes": "Op 07 (C1/9B8D) takes a hidden seat of the formation with the id +1, brings it in and hides the actor; the other form is staged hidden, as the scenes that place the pair do (op 7E: `$AF15` bit 7). The pair 40/41 in gato_wait's arena, the first turn pointed at the entry of 40's own script. A fight that does not start, or an action that does not begin on both sides, prints NOT COMPARED: the pin fails. disasm/notes/battle_ai_interp.md."
+    },
+    {
+      "name": "battle-enemy-tech-67-with-its-partners-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/enemy_actions.py",
+        "compare",
+        "tech",
+        "67",
+        "--enemy",
+        "6D",
+        "--fight",
+        "@199:29",
+        "--frames",
+        "1200"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "enemy-actions: tech 67 by 6D: cartridge f673-f1176, port f673-f1176: 504 pictures, 0 differ; the whole fight 847, 0 differ"
+      ],
+      "pin": [
+        "^enemy-actions: "
+      ],
+      "tier": "full",
+      "timeout_s": 240,
+      "mutations": [
+        {
+          "file": "src/battle_ai.c",
+          "find": "(s[BR_COACTOR_SEAT] == 0xFF) ? 0xFF : s[BR_ROSTER_ID + s[BR_COACTOR_SEAT]];",
+          "replace": "0xFF;   /* MUT */",
+          "why": "the technique's first partner is nobody (C1/9AC9-9AE2)"
+        }
+      ],
+      "note_pass": "a technique done with partners, in the formation that has them (Thrasher, @199:29, tech 67): every picture the cartridge's",
+      "notes": "A technique's entry names its partners' seats (op 02's bytes +3 / +4), read as C1/9A3D-9AE2 does; alone in the arena the same action is a state no fight of the game has, and differs. The formation of scene 199 in gato_wait's arena, the first turn pointed at the entry of 6D's own script. disasm/notes/battle_ai_interp.md."
     }
   ],
   "excluded": [

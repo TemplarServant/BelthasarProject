@@ -8,6 +8,9 @@ r"""Which of the enemies' actions a measurement played: the ones their AI script
     python tools/enemy_actions.py checks                    # the enemies the checks against the cartridge put in a fight,
                                                             #   and what those can start (a bound: not what they did;
                                                             #   battle_ab.py's and battle_sim.py's fights only)
+    python tools/enemy_actions.py compare <blow|tech> <sel> [--enemy ID] [--fight SPEC] [--hide ID,..] [--state S --seat N] [--at F]
+                                                            # the enemy sent straight to the action, port against the
+                                                            #   rule's cartridge: every picture of it, every pixel
 
 An action here is an animation script: a blow's (CD/5FF0) or a technique's (CD/61F0), by its selector `$9877`. The scripts
 are read from the player's ROM each time (CC/8B08[id], two blocks: the enemy's own turn and its answer to a hit; an entry's
@@ -18,7 +21,15 @@ enemy takes instead (CC/8D08, CC/8D1E) are not in the count. disasm/notes/battle
 `play` reads CT_BATTLE_ASCTRACE: an action counts once its script is loaded, and the line says blow or technique
 (`$AE92`). It keeps the result in build/_enemy_actions/seen.json; a second `play` adds to it.
 
+`compare` puts the fight on both sides (tools/battle_sim.py, SPEC as there; the default is the enemy alone) and, once it runs,
+the enemy's script pointer (`$B1D4` / `$B1E4`, its seat's) on the entry of its OWN script that starts the action, the party at
+999 HP and nobody pressing a button. An action that names a partner needs a fight that holds it, and a transformation (75, 7C,
+7D) the other form hidden (`--hide`: the field's op 7E on it, as the scenes that place the pair do). `--state` takes a saved
+fight instead of a staged one, the enemy's seat there (0-7) from `--seat`; `--at` is the frame the pointer is put on, between the
+enemy's choice and its turn. A fight that did not start, or an action that did not begin on both sides, is NOT COMPARED and fails.
+
     enemy-actions: <n> action(s) the enemies' scripts can start, <s> seen, <m> missing (<o> on the enemy's own turn, <a> only in answer to a hit)
+    enemy-actions: tech 40 by C5: cartridge f355-f457, port f355-f457: 103 pictures, 0 differ; the whole fight 1225, 0 differ
 """
 import argparse
 import concurrent.futures
@@ -42,6 +53,11 @@ BLOW_A, BLOW_B, TECH_CONFIG = 0x0D4926, 0x0D4F26, 0x0D5526
 
 def script(rom, eid):
     """The two blocks of the enemy's script: [[(conditions, entries), ...], [...]]."""
+    return [[(c, [e for _, e in ents]) for c, ents in secs] for secs in script_at(rom, eid)]
+
+
+def script_at(rom, eid):
+    """The same, each entry as (its address in bank CC, its bytes)."""
     p = 0x0C0000 | rom[AI_TABLE + 2 * eid] | rom[AI_TABLE + 2 * eid + 1] << 8
     blocks = []
     for _ in range(2):
@@ -56,7 +72,7 @@ def script(rom, eid):
                 n = 1 if op == 0x04 else rom[ENTRY_LENGTHS + op]
                 if op > 0x16 or op == 0x05 or not 0 < n < 0x20:
                     raise SystemExit('enemy-actions: enemy %02X: no entry with op %02X' % (eid, op))
-                entries.append(bytes(rom[p:p + n])); p += n
+                entries.append((p & 0xFFFF, bytes(rom[p:p + n]))); p += n
             sections.append((conds, entries))
             if rom[p] == 0xFF:                              # (7F's first block ends without its last section's FE)
                 break
@@ -91,6 +107,36 @@ def startable(rom, ids=range(0x100)):
                     if a:
                         out.setdefault(a, {}).setdefault(eid, set()).add(b)
     return out
+
+
+def entry_for(rom, eid, a):
+    """The address of the first entry of the enemy's script that starts action `a`, or None."""
+    return next((p for secs in script_at(rom, eid) for _, ents in secs for p, e in ents if action(rom, eid, e) == a), None)
+
+
+def spans(rows, total, series):
+    """[(first frame, last, blow or tech, the actor's seat, selector)] of a side's rows: `$A013` up to down."""
+    on, who, sel = (series(rows, x, total) for x in (0xA013, 0xAE91, 0x9877))
+    out, up = [], None
+    for f in range(1, total + 1):
+        if on[f] == '01' and on[f - 1] != '01':
+            up = f
+        if up is not None and (f == total or on[f] != '01'):
+            m = min(up + 3, f); w = who[m] or '000000'
+            out.append((up, f, 'blow' if w[2:4] == '01' else 'tech', int(w[:2], 16), int(sel[m] or '0', 16))); up = None
+    return out
+
+
+def verdict(label, a, seats, cart, port, bad, total):
+    """(line, whether it is equal) from the two sides' spans and the port's pictures {frame: whether it differs}."""
+    c, p = ([x for x in s if x[2:] in {(a[0], k, a[1]) for k in seats}] for s in (cart, port))
+    if not c or not p:
+        return '%s: NOT COMPARED: it began on %s' % (label, 'neither side' if not c and not p else 'the port alone' if not c else 'the cartridge alone'), False
+    c, p = c[0], p[0]
+    pics = [f for f in bad if p[0] <= f <= p[1]]; n = sum(bad[f] for f in pics)
+    ok = c == p and pics and not n and p[1] < total
+    return '%s: cartridge f%d-f%d, port f%d-f%d%s: %d pictures, %d differ; the whole fight %d, %d differ' % (
+        label, c[0], c[1], p[0], p[1], ' (cut by the end of the run)' if p[1] >= total else '', len(pics), n, len(bad), sum(bad.values())), bool(ok)
 
 
 def line(a, users):
@@ -191,15 +237,78 @@ def cmd_checks(rom):
     print('    enemies: ' + ' '.join('%02X' % i for i in sorted(ids)))
 
 
+def cmd_compare(rom, o):
+    import numpy as np
+    import battle_sim as sim
+    if len(o.args) != 2 or o.args[0] not in ('blow', 'tech'):
+        raise SystemExit('enemy-actions: compare <blow|tech> <selector>')
+    a, cat = (o.args[0], int(o.args[1], 16)), sim.catalog()
+    who = [o.enemy] if o.enemy is not None else sorted(startable(rom).get(a, {}))
+    if not who:
+        raise SystemExit('enemy-actions: no enemy\'s script starts %s %02X' % a)
+    if o.state:                                             # the saved fight as it is
+        from ctlib import lake
+        import playthrough
+        w, seat = lake.wram(os.path.join(ROOT, o.state)), {who[0]: o.seat}
+        placed, tag, arena = [], 'state', (o.state, (w[0x100] | w[0x101] << 8) & 0x1FF, playthrough.load_fade_env(os.path.join(ROOT, o.state)))
+    else:
+        placed, tag = sim.parse_enemies(o.fight or '%02X' % who[0], cat)
+        placed, arena = sim.layout(placed), None
+        seat = {}
+        for e, op2, _, _ in reversed(placed):
+            if e in who:
+                seat[e] = (op2 & 0x7F) - 3
+    if not seat:
+        raise SystemExit('enemy-actions: nobody in that fight starts %s %02X: %s do' % (a + (' '.join('%02X' % e for e in who),)))
+    eid = min(seat); at = entry_for(rom, eid, a); k = 2 * seat[eid]
+    if at is None:
+        raise SystemExit('enemy-actions: %02X does not start %s %02X' % ((eid,) + a))
+    poke = [(x + k + i, at >> 8 * i & 0xFF) for x in (0xB1D4, 0xB1E4) for i in (0, 1)]
+    poke += [(0x5E30 + s * 0x80 + i, v) for s in range(3) for i, v in enumerate((0xE7, 0x03) if o.state else (0xE7, 0x03, 0xE7, 0x03))]
+    hidden = {int(x, 16) for x in o.hide.split(',') if x}
+    stage = sim.staging_pokes
+
+    def staging(pl):
+        pk = stage(pl)
+        for i, p in enumerate(pl):
+            if p[0] in hidden:                              # op 7E before the script's own end
+                pk[sim.PROG + i * 0x10 + 8], pk[sim.PROG + i * 0x10 + 9] = 0x7E, 0xB2
+        return pk
+
+    def grader(label, rows_c, rows_p, cth, pth, total, regs):
+        cart, port = spans(rows_c, total, sim.series), spans(rows_p, total, sim.series)
+        first = min([s[0] for s in cart + port] or [total])
+        bad = {}
+        for f, p in pth.items():
+            if f >= min(first, o.at):
+                bad[f] = not any(f + g in cth and np.array_equal(p, cth[f + g]) for g in (1, 2, 0, 3, -1, 4, -2, 5, -3, 6, -4))
+        return verdict('enemy-actions: %s %02X by %02X' % (a + (eid,)), a, {seat[eid] + 3}, cart, port, bad, total)
+
+    sim.staging_pokes = staging
+    try:
+        got = sim.fight(placed, 'ea_' + tag, drive='%d:n' % (o.frames + 10), hpat=o.at, total=o.frames, mon=[(0xAE91, 3)],
+                        poke=poke, vram=True, arena=arena, grader=grader)
+    finally:
+        sim.staging_pokes = stage
+    print(got[0])
+    return 0 if got[1] else 1
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=('list', 'play', 'missing', 'checks'))
-    p.add_argument('ids', nargs='?', default='', help='hex ids, comma separated')
+    p.add_argument('what', choices=('list', 'play', 'missing', 'checks', 'compare'))
+    p.add_argument('args', nargs='*', help='hex ids, comma separated; compare: the action')
     p.add_argument('--exe', default=os.path.join(ROOT, 'build', 'Belthasar.exe'))
     p.add_argument('--frames', type=int, default=1500)
     p.add_argument('-j', dest='jobs', type=int, default=2)
+    p.add_argument('--enemy', type=lambda v: int(v, 16))
+    p.add_argument('--fight', default='')
+    p.add_argument('--hide', default='')
+    p.add_argument('--state', default='')
+    p.add_argument('--seat', type=int, default=0)
+    p.add_argument('--at', type=int, default=353)
     o = p.parse_args()
-    o.ids = [int(x, 16) for x in o.ids.split(',') if x]
+    o.ids = [int(x, 16) for x in ' '.join(o.args if o.what != 'compare' else []).replace(',', ' ').split()]
     rom = romlib.load()
     if o.what == 'list':
         can = startable(rom, o.ids or range(0x100))
@@ -210,8 +319,10 @@ def main():
         cmd_play(rom, o)
     elif o.what == 'missing':
         cmd_missing(rom)
-    else:
+    elif o.what == 'checks':
         cmd_checks(rom)
+    else:
+        return cmd_compare(rom, o)
     return 0
 
 
