@@ -10,11 +10,34 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+## [0.39.1-preview] - 2026-12-26
+
+**This version changes only the Android app.** On Windows and Linux the game is 0.39.0's: if you already play that one there,
+there is nothing to gain by updating.
+
+**On Android, if 0.39.0 stopped you after updating from 0.38.0 or earlier: install this one over it. Do not uninstall the
+app or clear its storage: that erases your save.**
+
 ### Android
-- After an update that needs the game's data made again, the app opens the screen where you choose `ct_assets.dat` and says
-  why. In 0.39.0 it refused the old file on every start, and the only way back to that screen was clearing the app's storage,
-  which erases the save. Your save and your options are not touched.
-- The app takes the current `ct_wide.dat`, the Steam release's widescreen margins. Since 0.36.0 it answered "Not kept".
+- After an update that changes the game's data, the screen that chooses the files opens again and says why the old data no longer
+  serves. In 0.39.0 it refused the old data on every start and did not open, so the game could not start; the only way back was
+  clearing the app's storage, which erases the save. Your save stays as it is.
+- The data has to be made again on a computer: use this version's Windows or Linux package, or take the `ct_assets.dat` that
+  0.39.0 made. Copy it to the phone and choose it in the app.
+- The app takes the `ct_wide.dat` (the Steam margins) that the setup makes today. Since 0.36.0 it refused it.
+
+### Known, to be fixed in the next version
+- With "Fill the bottom lines" on (a mod), a technique's circle can still end as a column when the fight's windows are at the
+  top of the screen (Fire Whirl). Put the windows at the bottom, or turn that option off.
+- With the frames between on (a mod), a character standing behind a table can be drawn in front of it, in the frames between.
+  Turning the frames between off avoids it.
+- F9 (load the F5 state) pressed during a fight or in a menu leaves the game in a broken state. Use it only while walking in a
+  room.
+
+### Coming from 0.38.0 or earlier
+The game's data changes. On Windows and Linux the setup screen opens by itself the first time, says why, and asks for your ROM
+file. On Android the screen that chooses the files opens and asks for the new `ct_assets.dat`. Your saves are not touched.
+Coming from 0.39.0, nothing is asked.
 
 ## [0.39.0-preview] - 2026-12-25
 
@@ -104,7 +127,7 @@ Ruins or the Black Omen's elevator, or whose gold the Blackbird took, stays as i
   `--art-export-map` does.
 - Fights on the wide screen: with an art pack, a frame of magic costs less than half to draw, for the same picture.
 - "Fill the bottom lines": in a fight, a technique's circle, wave or rainbow goes on down to the window (Fire Whirl, Water,
-  Aura Whirl): its last line was repeated, and a circle ended as a column.
+  Aura Whirl) when the windows are at the bottom of the screen: its last line was repeated, and a circle ended as a column.
 - The frames between, in a fight: a frame with something moving costs half the time to draw, for the same picture. On a fast
   screen the frame rate fell on a critical hit.
 - New: *No sprite limits*. Every figure is drawn whole; the SNES drops pieces of a big enemy or of an effect when a line of the
@@ -679,7 +702,8 @@ Make the game data again: `ct_assets.dat` gains the characters' names for the ba
 
 - First tagged version in this changelog. Earlier history is in the git log.
 
-[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.0-preview...HEAD
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.1-preview...HEAD
+[0.39.1-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.0-preview...v0.39.1-preview
 [0.39.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.38.0-preview...v0.39.0-preview
 [0.38.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.37.0-preview...v0.38.0-preview
 [0.37.0-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.36.0-preview...v0.37.0-preview
