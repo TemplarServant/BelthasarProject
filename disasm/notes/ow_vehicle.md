@@ -55,7 +55,7 @@ pose 1F at y + 18.
 
 ## 4. Graded
 
-`tools/epoch_board_cmp.py` (Jackie's ch24), four checks:
+`tools/epoch_board_cmp.py` (Jackie's ch24), five checks:
 
 - `ow-epoch-boarding-and-liftoff-vs-oracle` (A once on the parked Epoch): every change of `$027C $027E $0294` and the
   Epoch's state, counted from the frame `$027E` leaves 0, equal on both sides (+0 4, +1 A2, +2 module 2, +3 bit 6 and state
@@ -64,6 +64,9 @@ pose 1F at y + 18.
 - `ow-black-omen-rising-vs-oracle` (`--omen`, sec. 6): five pictures of the rising, 0 px.
 - `ow-epoch-flight-vs-oracle` (`--flight`): past the rising to the free flight (the cartridge's f3073), Right 40 frames, Down
   16, A: 56 changes of `$027C $027E $0294`, `$0290/$0292` and the state equal from the first step; four pictures 0 px.
+- `ow-epoch-over-the-map-edges-vs-oracle` (`--edges`): the same flight, Right 300 frames and Down 400, over the map's side
+  edge (`$600`, the cartridge's f3334) and its bottom one (`$400`, f3766): `$20-$2B` and `$0290/$0292` equal on 766 frames,
+  62 pictures round the crossings 0 px.
 - `ow-epoch-landing-vs-oracle` (`--land`, A every 32 frames): the landing, the party out, aboard again, the lift-off, twice:
   15 changes equal; four pictures 0 px and one pinned (below).
 

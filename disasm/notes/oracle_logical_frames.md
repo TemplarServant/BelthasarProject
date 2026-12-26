@@ -245,8 +245,10 @@ x472, line 128 x256).
 
 **COLDATA carries over.** The battle writes `$2132` only through channel 3's tables (no CPU store in its banks; the scan's
 FD/EB76 is data), and an entry writes only the components its bits 5-7 name, so the top lines keep the others from the
-previous frame's last run (HDMA runs on lines 0..224). The compositor walks channel 3 to line 224 and starts the next frame
-from what it leaves (gBattleFxFixCarry; --sweepfxcompose takes the oracle PPU's own at the frame's start) -- the rows 0-15
+previous frame's last run. That is line 210's: at line 211 the battle's V-IRQ stores 0 into `$420C` (D1/FE97) and the HDMA
+stands. The compositor keeps the components of that line and starts the next frame from them (gBattleFxFixCarry; until
+2026-12-25 it walked channel 3 on to line 224, and the first eight lines of 57 pictures of the demo's Frog Squash were a shade
+off -- f6825-f6987, all 57 the cartridge's to the pixel since: `attract-07d-frog-squash-first-lines-colour-vs-rule-cartridge`; --sweepfxcompose takes the oracle PPU's own at the frame's start) -- the rows 0-15
 residual of Aura Whirl and Frog Squash (the blue component the port started at 0). Aura Whirl (fx_aura_whirl_c955,
 f0-200, both switches): sprites 0, non-sprite px outside the V-IRQ blank 0, rows' registers 371 -> 130.
 

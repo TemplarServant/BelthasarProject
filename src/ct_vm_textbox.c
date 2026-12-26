@@ -13,6 +13,7 @@
 #include "field_vm.h"
 #include "battle_ram.h"
 #include "field_ram.h"
+#include "menu_ram.h"
 #include "ct_vm_bridge.h"
 #include "ct_vm_camera.h"
 #include "ct_vm_follow.h"
@@ -34,8 +35,8 @@
 // script resumes on the object's first visit after the close ramp C0/2032 clears it (C0/204F).
 void CtSceneAdvance(CtScene* sc) {
   if (!sc || !sc->textbox) return;
-  w8(sc->mem, 0x7E0129, 0x0D);                   // C0/2081 LDA #0D / STA $29: the close state
-  w8(sc->mem, 0x7E0127, 0x28);                   // C0/1FF8's full-open value, so the ramp is whole
+  setRam8(sc->mem, MR_FIELD_TEXTBOX_STATE, 0x0D);                   // C0/2081 LDA #0D / STA $29: the close state
+  setRam8(sc->mem, MR_FIELD_TEXTBOX_HEIGHT, 0x28);                   // C0/1FF8's full-open value, so the ramp is whole
   sc->tbCloseArmed = 1;                          // ...and C0/2081 returns: the 0x0D arm (C0/2032) is only
                                                  //   dispatched on the box machine's next frame
 }
@@ -44,43 +45,43 @@ void CtSceneAdvance(CtScene* sc) {
 // 0D with `$0127` still 28 on f26097, 24 on f26098; the port had ramped on the press's own frame.
 void CtSceneTextboxCloseArm(CtScene* sc) {
   if (!sc) return;
-  w8(sc->mem, 0x7E0129, 0x0D);
+  setRam8(sc->mem, MR_FIELD_TEXTBOX_STATE, 0x0D);
   sc->tbCloseArmed = 1;
 }
 // C0/2126's end: the typewriter has drawn the page's last character (the host owns that string), so the
 // machine leaves state 6: 21D8 `LDA #07 / STA $29 / LDA #81 / STA $36` and 21C2 `LDX #FFFF / STX $34`.
 // (The $0216 arm at 21A8, an in-string pause, is CtSceneTextboxPause.)
 void CtSceneTextboxRevealDone(CtScene* sc, int pendingCode) {
-  if (!sc || r8(sc->mem, 0x7E0129) != 6) return;
-  w8(sc->mem, 0x7E0129, 7);
+  if (!sc || ram8(sc->mem, MR_FIELD_TEXTBOX_STATE) != 6) return;
+  setRam8(sc->mem, MR_FIELD_TEXTBOX_STATE, 7);
   // $0134 := FFFF (wait for A) on 21C2 / 21D3 only: the end of the string (0), a waiting page (0B/0C), a waiting
   // line (07/08). A self-turning page (09/0A, 2181) and a full window met on a line code (05/06, 21CB) reach 21D8
   // directly and leave $0134 as it is (0 after the last press), so state 7 advances by itself (tbMachineTick).
   int self = (pendingCode == 0x05 || pendingCode == 0x06 || pendingCode == 0x09 || pendingCode == 0x0A);
-  w8(sc->mem, 0x7E0136, 0x81);                   // 21DC LDA #81 / STA $36: the NMI uploads the last line once more
-  if (!self) { w8(sc->mem, 0x7E0134, 0xFF); w8(sc->mem, 0x7E0135, 0xFF); }
+  setRam8(sc->mem, FR_TEXTBOX_UPLOAD_REQ, 0x81);                   // 21DC LDA #81 / STA $36: the NMI uploads the last line once more
+  if (!self) { setRam8(sc->mem, FR_TEXTBOX_WAIT, 0xFF); setRam8(sc->mem, FR_TEXTBOX_WAIT + 1, 0xFF); }
   // $0215 = the control code the text engine stopped on. State 7 reads only this from C0/2126's work (C0/2024
   // `LDA $0215 / BNE ->2056`): non-zero means another page follows, so the cursor does not arm and the press
   // turns the page; zero means the string is exhausted (the option page). The host passes the code.
-  w8(sc->mem, 0x7E0215, (uint8_t)pendingCode);
+  setRam8(sc->mem, BR_MSG_ENGINE_ANSWER, (uint8_t)pendingCode);
 }
 // The typewriter met an in-string pause (`03 n`, C2/5945): C0/2176 -> 21A8. n != 0: $0134 = n * 15, $0129 = 7;
 // n == 0: 21AB -> 21D8, $0134 left as it stands. The countdown is state 7's. textbox.md.
 void CtSceneTextboxPause(CtScene* sc, int n) {
-  if (!sc || r8(sc->mem, 0x7E0129) != 6) return;
-  w8(sc->mem, 0x7E0215, 0x03); w8(sc->mem, 0x7E0216, (uint8_t)n);
-  w8(sc->mem, 0x7E0129, 7);
+  if (!sc || ram8(sc->mem, MR_FIELD_TEXTBOX_STATE) != 6) return;
+  setRam8(sc->mem, BR_MSG_ENGINE_ANSWER, 0x03); setRam8(sc->mem, BR_MSG_PAUSE_LENGTH, (uint8_t)n);
+  setRam8(sc->mem, MR_FIELD_TEXTBOX_STATE, 7);
   if (n) {
     unsigned t = (unsigned)n * 15u;
-    w8(sc->mem, 0x7E0134, (uint8_t)t); w8(sc->mem, 0x7E0135, (uint8_t)(t >> 8));
-    w8(sc->mem, 0x7E0136, 0x01);
-  } else w8(sc->mem, 0x7E0136, 0x81);
+    setRam8(sc->mem, FR_TEXTBOX_WAIT, (uint8_t)t); setRam8(sc->mem, FR_TEXTBOX_WAIT + 1, (uint8_t)(t >> 8));
+    setRam8(sc->mem, FR_TEXTBOX_UPLOAD_REQ, 0x01);
+  } else setRam8(sc->mem, FR_TEXTBOX_UPLOAD_REQ, 0x81);
 }
 // State 7's page advance, C0/2086 `LDA #08 / STA $29`: the machine re-decodes (8), counts (9-B) and resumes
 // the typewriter (C -> 6).
 void CtSceneTextboxPage(CtScene* sc) {
-  if (!sc || r8(sc->mem, 0x7E0129) != 7) return;
-  w8(sc->mem, 0x7E0129, 8);
+  if (!sc || ram8(sc->mem, MR_FIELD_TEXTBOX_STATE) != 7) return;
+  setRam8(sc->mem, MR_FIELD_TEXTBOX_STATE, 8);
   sc->tbPageArmed = 1;                           // ...and 2086 returns: 1FB4 is the machine's next frame (as 2081's 0x0D)
 }
 // The host's view: the box is dismissed while the VM is still parked. The window is the box machine's (created at
@@ -88,7 +89,7 @@ void CtSceneTextboxPage(CtScene* sc) {
 // box". field_textbox_unpark.md.
 int CtSceneTextboxUnparking(const CtScene* sc) {
   if (!sc || !sc->textbox) return 0;
-  uint8_t st = (uint8_t)r8(sc->mem, 0x7E0129);
+  uint8_t st = (uint8_t)ram8(sc->mem, MR_FIELD_TEXTBOX_STATE);
   return st == 0x0D || st == 0;                  // C0/2081's close state, or C0/204D's cleared one
 }
 
@@ -279,13 +280,13 @@ int CtSceneExplore(const CtScene* sc) { return sc->explore; }
 void CtSceneSetLoadFadeIn(CtScene* sc, int on) { if (sc) sc->loadFadeIn = on ? 1 : 0; }
 int CtSceneBright(const CtScene* sc) { return sc->bright; }
 // sc->bright is $0119's low nibble; the host's C0/2848 ramp steps the WRAM byte, so it re-reads it here.
-void CtSceneSyncBright(CtScene* sc) { if (sc) sc->bright = r8(sc->mem, 0x7E0119) & 0x0F; }
-void CtSceneHeadLatch(CtScene* sc) { if (sc) { sc->head117 = (uint8_t)r8(sc->mem, 0x7E0117); sc->head117Set = 1; } }
+void CtSceneSyncBright(CtScene* sc) { if (sc) sc->bright = ram8(sc->mem, FR_INIDISP_SHADOW) & 0x0F; }
+void CtSceneHeadLatch(CtScene* sc) { if (sc) { sc->head117 = (uint8_t)ram8(sc->mem, FR_TRANSFER_REQ); sc->head117Set = 1; } }
 // C0/0C8A's drain will commit this frame: $0117 bit 7 at the frame's head and $0119 at 0 or negative (see CtSceneTick).
 int CtSceneExitDrainDue(const CtScene* sc) {
   if (!sc || sc->sndFrozenTick || sc->loadFadeIn) return 0;
-  uint8_t d117 = sc->head117Set ? sc->head117 : (uint8_t)r8(sc->mem, 0x7E0117);
-  int fc = r8(sc->mem, 0x7E0119);
+  uint8_t d117 = sc->head117Set ? sc->head117 : (uint8_t)ram8(sc->mem, FR_TRANSFER_REQ);
+  int fc = ram8(sc->mem, FR_INIDISP_SHADOW);
   return (d117 & 0x80) && (fc == 0 || (fc & 0x80));
 }
 int CtSceneActorMoveAnim(const CtScene* sc, int i) {
@@ -304,7 +305,7 @@ int CtSceneActorPrio(const CtScene* sc, int i) {
   if (i < 0 || i >= sc->nobj) return 0x80;
   // Read from $0F80,X: filled with 0x80 by the location load (CtSceneCreateIn), stored by op 0x8E (C0/4C7C,
   // vmPlaceOp) and carried by a WRAM seed. `8E 00` (fixed prio 0) parks a loaded object behind the BG.
-  return r8((Mem*)sc->mem, 0x7E0F80 + (uint32_t)i * 2) & 0xFF;
+  return ram8((Mem*)sc->mem, FV_OBJ_PRIO_MODE + (uint32_t)i * 2) & 0xFF;
 }
 int CtSceneActorScripted(const CtScene* sc, int i) {
   if (i < 0 || i >= sc->nobj) return 0;

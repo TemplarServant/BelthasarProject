@@ -12,7 +12,8 @@ disasm/notes/. For a change that is not behaviour (tools, docs, a mod, the build
 ## Checks
 
 <!-- The `regress:` summary line of the quick tier (the full suite for shared machinery), the checks that pin this and
-their mutations, and every check that moved and why. -->
+their mutations, and every check that moved and why. For a change of behaviour, the route's legs that play it and their
+verdicts (docs/TESTING.md, "The route's legs a change touches"). -->
 
 ## Open
 

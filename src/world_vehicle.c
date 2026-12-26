@@ -186,6 +186,13 @@ int CtWorldAnimIdForPtr(int ptr, int lo, int hi) {
         (ctOwAnimC3[k * 2] | (ctOwAnimC3[k * 2 + 1] << 8)) == ptr) return k;
   return -1;
 }
+int CtWorldAnimIdForDesc(int desc, int lo, int hi) {
+  for (int k = lo < 0 ? 0 : lo; k <= hi && k <= 0xA5; k++) {
+    const unsigned o = (unsigned)(CtWorldAnimPtrForId((unsigned)k) - 0xE000);
+    if (o + 2 < CT_OWANIM_SIZE && ctOwAnimC3[o] == 0x04 && (ctOwAnimC3[o + 1] | (ctOwAnimC3[o + 2] << 8)) == desc) return k;
+  }
+  return -1;
+}
 int CtWorldAnimFrame(const uint8_t* B, int* dx, int* dy, int* name, int* flip) {
   return CtWorldAnimPiece(B, 0, dx, dy, name, flip);
 }
