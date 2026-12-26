@@ -209,7 +209,7 @@ void CtMenuNewGameWipeLight(unsigned char* wram) {
 }
 
 // ---- C2/956E, the full new-game wipe ----
-// C2/95BB, then $2400-25FF = 0, $2600 = 0x280 bytes of $CC:0000 (the char-sheet template), gold $2C53/2C54 = 0,
+// C2/95BB, then $2400-25FF = 0, $2600 = 0x280 bytes of $CC:0000 (the char-sheet template), gold $2C53-2C55 = 0,
 // $2980-2988 and $29AF = 0x80, $2C7C-2C99 = 0. `charBase` = the caller's baked $CC:0000 image; NULL leaves $2600 alone,
 // for a host that seeds the sheets itself. boot_loader.md.
 void CtMenuNewGameWipe(unsigned char* wram, const unsigned char* charBase, long charBaseLen) {
@@ -217,7 +217,7 @@ void CtMenuNewGameWipe(unsigned char* wram, const unsigned char* charBase, long 
   CtMenuNewGameWipeLight(wram);                       // 9571 JSR C2/95BB
   memset(wram + BR_INVENTORY_ID, 0, 0x200);                    // 9574-9580
   if (charBase && charBaseLen >= 0x280) memcpy(wram + BR_CHAR_SHEET, charBase, 0x280);   // 9583-958C
-  wram[BR_GOLD] = wram[BR_GOLD + 1] = 0;                    // 958F-9592  (gold)
+  memset(wram + BR_GOLD, 0, 3);                       // 958F STZ $2C53, 9592 STZ $2C54: two words, one byte shared
   memset(wram + BR_PARTY_CHAR_ID, 0x80, 9);                     // 9595 STA $2980 (#0080) then 959E-95A7 MVN
                                                       //   $2980 -> $2981 x8: the 0x80 propagates over
                                                       //   $2981..$2988, so all nine roster slots read empty
