@@ -180,6 +180,25 @@ old map.
 One word differs there: `$24` / `$2A`. Op 32 moves BG3 with the pan (C2/16B4, 16F1); the port moves its camera struct (897 of 897
 frames equal to the cartridge's `$24`) and does not store the WRAM word. BG3 is off in that scene (`$41` = 13), so nothing shows.
 
+## The world's state that was kept twice (2026-12-26)
+
+The WRAM is the true copy of the walk's state; the C copies beside it go one group at a time. The first group had no reader
+of its own left:
+
+| cells | the copy that went |
+|---|---|
+| `$1BF1` / `$1BF3`, the camera's step | five fields of `CtWorldCam`. The lead's visit stores the two words (C2/3725), a vehicle's too (`owStoreCamVel`), and the drift's visit reads and zeroes them (`owBg3Drift`) |
+| `$1B32`, the entrance under the lead | `World.entryLatch`. A world with no scanner keeps the load's FFFF (C2/2C44) in the word itself |
+| `$E3`-`$EA`, the cursors | the stores that repeated the steppers' own (C2/0568, C2/066C). The load's and the captured pan's stay: they are the first |
+| the lead's +28, his facing | `World.pfac` |
+
+`prevPhase`, `ppar` and `posShowX` / `posShowY` were written and never read. The world's validators (`--checkowcam` and the
+rest) run on a WRAM of their own, so the port's stores never land on the cartridge's.
+
+Still kept twice: the scroll words `$20`-`$2A`, the cursors in `CtWorldStream`, the lead's place, phase, velocity and probe,
+and the drift's fractions. The staging ring `$7E:F000` and the tilemap (the picture reads only the C side) may follow one
+day; no date.
+
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/host_world.c`; the code keeps the ROM reference and points here.
