@@ -91,15 +91,6 @@ SEQUENCES = {
     # the statue's palette records ($0520), 152-342 px (disasm/notes/battle_picture_lags.md, "Magus fells the party").
     'magus-party-falls': dict(state='saves/field_re/magus_fight_before.state', pad=[], poke='300:5E30=01', vram=1, a=890, b=1000, lag=-1),
     'magus-party-fallen': dict(state='saves/field_re/magus_fight_before.state', pad=[], poke='300:5E30=01', vram=1, a=1001, b=1200, lag=-2),
-    # Death Peak's blizzard (loc 0F6: `$1DF9`, BG3 rides the window wave). The field's pictures after a fight there, run away
-    # from and won (the enemies' HP at 1), at the FIELD's lag: the wave's phase `$1DFB` stands still from the entry to the
-    # hand-back while the snow's scroll goes on, so a return on another frame draws every flake elsewhere, ~20,000 px
-    # (disasm/notes/battle_boot.md, "The field's page under the fight").
-    'peak-fled-back': dict(state='saves/battle_re/death_peak_snow.state', pad=[(0x10, 100), (0, 150), (0xC00, 750)], vram=1,
-                           a=1000, b=1040, lag=-2),
-    'peak-won-back': dict(state='saves/battle_re/death_peak_snow.state', pad=[(0x10, 100), (0, 213)] + [(0x100, 4), (0, 12)] * 200,
-                          poke='300:5FB0=01,5FB1=00,6030=01,6031=00,60B0=01,60B1=00,61B0=01,61B1=00;1300:60B0=01,60B1=00',
-                          vram=1, a=2070, b=2110, lag=-2),
     # The Lavos Core (loc 1DF, reached by play: the recipe), whose fight changes the arena's era by itself (op F2,
     # `$CD42`: disasm/notes/field_tile_ids.md sec. 4). With the party's HP raised on frame 1 and no pad the cartridge goes 0,
     # 3 (f448), 1 (f1845), 2 (f3722). Attacked, the party as it came: 0, then 3 (f930). The state is

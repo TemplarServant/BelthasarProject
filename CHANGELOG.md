@@ -15,7 +15,6 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cartridge: they were a shade off.
 
 ### Field
-- After a fight in Death Peak's blizzard, the snow goes on falling where the cartridge has it.
 
 ## [0.39.0-preview] - 2026-12-25
 

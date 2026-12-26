@@ -78,8 +78,7 @@ one's), sixteen `$1D91` at wave+2+4k, then `MVN 7F,7F` copies the 64 bytes to wa
 `$0BE0` -> $152C,$1530 / $152E,$1532. The offsets C0:FF30.. are the ROM's own table, read from the user's ROM at run time.
 
 What moves the wave: `$1DF9` is a location property (restored by the menu's reload from $7F:1D26, C0/01FF); the End of
-Time (Jackie's ch08 save, loc 1D0) has it. So has Death Peak's blizzard (loc 0F6), with fights, whose boot clears
-it with the page (battle_boot.md, "The field's page under the fight"). `$1DFD` = $11 is set by the field effect `$0139` = 0C (C0/21EE's 12th entry,
+Time (Jackie's ch08 save, loc 1D0) has it. `$1DFD` = $11 is set by the field effect `$0139` = 0C (C0/21EE's 12th entry,
 C0/264F: `$1DFD` = 11, 32 frames of C0/00DE).
 
 ## Validation (2026-10-18)
