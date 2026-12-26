@@ -31,6 +31,9 @@ A heavy or timing-sensitive check can add `"exclusive": true` (it runs alone, in
 `python tools/regress.py --summary` prints the suite's counts (checks per tier, exclusive, mutations) without running
 anything.
 
+See that the check is in every area of the game it grades (`python tools/regress.py --area map --list`); if not, add its
+name to the area's `also` in `tools/regress_areas.json` (tests/test_regress_areas.py fails on a check with no area).
+
 ## Procedure
 
 1. Make the command deterministic and print a COUNTABLE success line
