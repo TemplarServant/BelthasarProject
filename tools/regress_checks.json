@@ -79328,6 +79328,50 @@
       ],
       "note_pass": "the Son of Sun's tech AD with four targets on the list: the fifth flame's heading $A5B5+4 is 18 on both sides, every picture the cartridge's",
       "notes": "C1/7639 (the point modes 00-08) indexes $1D0C / $1D23 with the role's byte and tests nothing: an empty role is FF, so the point is $1E0B / $1E22. Tech AD (CD/E76B) aims five effect objects, `76 04 00` .. `76 08 00`; with four targets the fifth reads role 08 = FF. disasm/notes/battle_enemy_anim_script.md sec. 2.3. The fight is the Son of Sun's own formation (@0FB:11) in gato_wait's arena; the first turn is pointed at the entry of his own script that runs AD."
+    },
+    {
+      "name": "battle-attack-turns-the-enemy-with-its-script-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "C0",
+        "drive=600:n",
+        "frames=600",
+        "hpat=353",
+        "poke=B1D4:B8,B1D5:B6,B1E4:B8,B1E5:B6",
+        "mon=96DE:1"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim eC0 [C0 Atropos XR]: staged cartridge ['C0'] f271, port ['C0'] f216",
+        "sim eC0 [C0 Atropos XR]: wram same values in the same order on both sides",
+        "sim eC0 [C0 Atropos XR]: port frame - cartridge frame per change: +0 x7",
+        "sim eC0 [C0 Atropos XR]: deaths cartridge [] port []",
+        "sim eC0 [C0 Atropos XR]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim eC0 [C0 Atropos XR]: picture 327 frames exact at lags +1:170 +2:157; 0 with no exact match",
+        "sim eC0 [C0 Atropos XR]: last picture, port f600, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/battle_move.c",
+          "find": "  // (The attack does not turn it at the open:",
+          "replace": "  if (atk >= 3 && atk < 11 && tgt >= 0 && tgt < 11) BT_ENFACING(h, atk - 3) = ctBattleFaceTab[battleAtan2(BT_LIVEX(h, atk), BT_LIVEY(h, atk), BT_LIVEX(h, tgt), BT_LIVEY(h, tgt)) & 0xFF];\n  // (",
+          "why": "the open stamps the victim's bearing, as before: $96DE turns 22 frames early (battleArrive)"
+        }
+      ],
+      "note_pass": "Atropos XR's blow 8B turns it with the script's slide, 22 frames in: $96DE goes 00 -> 01 on the same frame on both sides, every picture the cartridge's",
+      "notes": "Nothing at an action's open writes $96DB,X: the mover (C1/37E9) and the script (op 72 C1/600C, the slides C1/6380 / C1/51A6, the drift C1/6B25) do. disasm/notes/battle_facing_engine.md, \"The open does not turn the attacker\". The first turn is pointed at the entry of Atropos XR's own script that runs 8B."
     }
   ],
   "excluded": [

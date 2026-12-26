@@ -2529,15 +2529,8 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
     battleShowRecordsHits(h);                                      // its ShowDamage record (C1/DE6A / C1/E904)
   }
   h->actActive = 1; h->actAttacker = atk; h->actTarget = tgt;
-  // A no-walk enemy physical still faces its target (battle_anim_polish2.md item 2, facing law sec. 2.2): mvFacing
-  // gets the mover's ctBattleFaceTab[atan2(self -> target)], and the flurry pose pair follows it. Techs face the party.
-  // Reset to front at span end (battleAdvanceAction). Gated on !mvActive (the mover owns the facing mid-walk), except
-  // for the reactive counter: its CD attack script stamps $96DE itself (C1:600C; battle_polish3.md item 4).
-  if (!battleIsPc(atk) && !isTech && tgt >= 0 && tgt < 11 && (!BT_MVACTIVE(h, atk - 3) || reactive)) {
-    int b = battleAtan2(BT_LIVEX(h, atk), BT_LIVEY(h, atk), BT_LIVEX(h, tgt), BT_LIVEY(h, tgt));
-    h->mvFacing[atk - 3] = ctBattleFaceTab[b & 0xFF];
-    BT_ENFACING(h, atk - 3) = h->mvFacing[atk - 3];
-  }
+  // (An enemy's attack does not turn it here: `$96DE,X` is written by the mover, C1/37EF, and by the attack's own script --
+  //  the slides C1/6380 / C1/51A6, op 72 C1/600C, the drift C1/6B25. Atropos XR's 8B turns with its slide, 22 frames in.)
   battlePcAtkArm(h);                                            // arm Crono's physical approach mover (no-op for enemies)
   h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0; h->actScriptEnd = 0;   // arm the late one-shot popup
   h->actSpan   = battleActionSpan(h, atk, isTech);                // per-attack $A013 span + mem[$9877] (once)

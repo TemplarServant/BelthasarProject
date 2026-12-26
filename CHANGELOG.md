@@ -19,6 +19,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   screen show, as on the cartridge: they were missing.
 - The ground shakes under one attack of Lavos's second form, as on the cartridge: it stood still.
 - The Son of Sun's flames circle in the places they have on the cartridge.
+- An enemy that turns in the middle of its attack (Atropos XR) turns when the cartridge's does, not at the start.
 
 ## [0.39.1-preview] - 2026-12-26
 
