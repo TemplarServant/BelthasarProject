@@ -15,6 +15,13 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
   cartridge: they were a shade off.
 - The ground shakes under one attack of Lavos's second form, as on the cartridge: it stood still.
 
+### The F5 and F9 keys (a capture of the moment, and back to it)
+- F9 pressed at the opening, the title or during the demo's story scenes loads a room that lives: Crono walked in it, but the
+  people, the scripts and the play clock stood still.
+- F9 no longer breaks the game when it is pressed in a fight, a menu, a shop, a door, a gate, a race or an ending: it says that
+  it cannot load there, and changes nothing. While a song loads it waits for it.
+- F5 still writes its capture anywhere, but only one made in a room becomes the one F9 loads. A notice says so.
+
 ## [0.39.0-preview] - 2026-12-25
 
 The game data changes: the setup opens by itself, once, the first time you start this version, says why, and asks for your ROM

@@ -469,13 +469,18 @@ static void hostDstRect(CtPresenter* pr, SDL_Rect* r) {
 // the last touch. Being connected is not enough, since a phone's own keys can enumerate as a controller.
 int g_touchOn = 0; static int g_hostInOptions = 0; int g_padUsed = 0;
 // A few lines over the picture for ten seconds, from the first picture that shows them (an interactive run).
-static char g_notice[400]; static double g_noticeFrom;
-void hostNotice(const char* text) { snprintf(g_notice, sizeof g_notice, "%s", text); g_noticeFrom = 0.0; }
+static char g_notice[400]; static double g_noticeFrom, g_noticeMs = 10000.0;
+void hostNotice(const char* text) { snprintf(g_notice, sizeof g_notice, "%s", text); g_noticeFrom = 0.0; g_noticeMs = 10000.0; }
+// Three seconds, and never over a longer one still up (a save that was not written says so there).
+void hostNoticeBrief(const char* text) {
+  if (g_notice[0] && g_noticeMs > 3000.0) return;
+  hostNotice(text); g_noticeMs = 3000.0;
+}
 static const char* hostNoticeText(void) {
   if (!g_notice[0] || g_hostInOptions) return NULL;
   const double now = hostNowMs();
   if (g_noticeFrom <= 0.0) g_noticeFrom = now;
-  if (now - g_noticeFrom > 10000.0) g_notice[0] = 0;
+  if (now - g_noticeFrom > g_noticeMs) g_notice[0] = 0;
   return g_notice;
 }
 static void hostDrawPicture(CtPresenter* pr) {

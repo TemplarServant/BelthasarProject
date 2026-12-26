@@ -429,6 +429,7 @@ void fieldStateInit(FieldMain* fm) {
   fm->pendKind = 0;   // transition captured at fade-out start: 0 none, 1 scene->scene door, 2 scene->overworld, 3 overworld->scene
   fm->pendWorld = -1; // pendKind 2 from the overworld itself: the world C0:0000 loads (worldInit at the commit)
   fm->pendDest = 0; fm->pendFac = 0; fm->pendHasFlags = 0;
+  fm->f9Until = -1;
   fm->pendStateLoc = -1;   // debug F9 across scenes: the location being entered, whose ct_debug.state is restored at its end
   // pendX/pendY are the 16-bit ROM position scaled to pixels, so they carry the 4 fractional bits C0/42EE-430A puts
   // in the low byte ($FF = .9375, $7F = 7.9375); see the arrival-flag rule at the changeloc consumer below. -1 stays

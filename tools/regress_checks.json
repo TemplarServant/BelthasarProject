@@ -34412,6 +34412,216 @@
       ]
     },
     {
+      "name": "debug-keys-f5-f9-in-each-mode",
+      "argv": [
+        "python",
+        "tools/debug_keys_modes.py",
+        "opening",
+        "room",
+        "song-load",
+        "world",
+        "ending",
+        "menu",
+        "pause",
+        "shop",
+        "exchange",
+        "save-list",
+        "naming",
+        "door",
+        "same-room-door",
+        "world-menu",
+        "world-map",
+        "time-gauge"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/debug_keys_modes.py"
+      ],
+      "expect": [
+        "debug-keys: opening        entered, loc 001, the clock counts 100 of 100 frames",
+        "debug-keys: room           entered, loc 001, the clock counts 100 of 100 frames",
+        "debug-keys: song-load      entered after a wait, loc 001, the clock counts 100 of 100 frames",
+        "debug-keys: world          entered, loc 001, the clock counts 100 of 100 frames",
+        "debug-keys: ending         refused (ending), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: menu           refused (menu), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: pause          refused (pause), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: shop           refused (shop), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: exchange       refused (party exchange), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: save-list      refused (save list), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: naming         refused (naming), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: door           refused (transition), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: same-room-door refused (transition), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: world-menu     refused (menu), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: world-map      refused (map), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: time-gauge     refused (time gauge), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept"
+      ],
+      "pin": [
+        "^debug-keys: "
+      ],
+      "tier": "quick",
+      "timeout_s": 240,
+      "notes": "THE DEBUG KEYS F5 AND F9 (src/field_frameloop.c fieldFrameOwner; docs/DEBUG_SURFACE.md, CT_DEBUG_KEYS). A snapshot holds the scene and its WRAM, not the host's side of a menu, a fight or a load, so F9 asks who has the frame: refused, the picture and the 128 KB are those of the same run without the key 10, 60 and 150 frames later. From the opening it closes the stage first (field_frames.c fieldStageDrop): before, the stage stayed open over the room and $0400 stood still. F5 outside a room leaves ct_debug.state as it was. Port only: the keys are the port's. No save is needed; the shop, the exchange, the save list, the world's map and the gauge are opened by their request bytes.",
+      "mutations": [
+        {
+          "file": "src/field_flow.c",
+          "find": "        if (fm->seqOpen && fm->pendStateLoc >= 0) fieldStageDrop(fm);",
+          "replace": "        /* MUT */",
+          "why": "The opening stays open over the room: its clock counts 0 of 100."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "  if (fm->menuPhase)\n    return fm->menuShopOn",
+          "replace": "  if (0)\n    return fm->menuShopOn",
+          "why": "A menu does not refuse."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "  if (fm->menuPhase == MENU_PHASE_PAUSE) return \"pause\";\n",
+          "replace": "  /* MUT */\n",
+          "why": "The pause is taken for a menu: the wrong word."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "  if (fm->fade || fm->pendKind || fm->coldResetHold",
+          "replace": "  if (fm->coldResetHold",
+          "why": "A door does not refuse."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "    if (fm->owGaugePh) return \"time gauge\";\n    if (fm->owMapPh) return \"map\";\n",
+          "replace": "    return NULL;\n",
+          "why": "The world never refuses."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "return fm->endOn == 1 ? \"ending\" : NULL;",
+          "replace": "return NULL;",
+          "why": "An ending does not refuse."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "  if (who == kF9Loading && fm->frameNo < fm->f9Until) return 0;\n",
+          "replace": "  /* MUT */\n",
+          "why": "A loading song is refused, not waited out."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "    if (!who) fieldStateSave(fm->f.vm, \"ct_debug.state\", plr);",
+          "replace": "    fieldStateSave(fm->f.vm, \"ct_debug.state\", plr);",
+          "why": "F5 in a menu takes the room's capture away."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "if (!who) CtAudioSaveState(g_fieldAudio, \"ct_debug.state.apu\");",
+          "replace": "CtAudioSaveState(g_fieldAudio, \"ct_debug.state.apu\");",
+          "why": "...and the sound processor's side of it."
+        }
+      ]
+    },
+    {
+      "name": "debug-keys-f5-f9-through-the-demo",
+      "argv": [
+        "python",
+        "tools/debug_keys_modes.py",
+        "title",
+        "credits",
+        "demo-room",
+        "demo-race",
+        "demo-panorama",
+        "demo-world",
+        "demo-fight"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/debug_keys_modes.py"
+      ],
+      "expect": [
+        "debug-keys: title          entered, loc 001, the clock counts 100 of 100 frames",
+        "debug-keys: credits        entered, loc 001, the clock counts 100 of 100 frames",
+        "debug-keys: demo-room      entered, loc 001, the clock counts 100 of 100 frames",
+        "debug-keys: demo-race      entered, loc 001, the clock counts 100 of 100 frames",
+        "debug-keys: demo-panorama  entered, loc 001, the clock counts 100 of 100 frames",
+        "debug-keys: demo-world     entered, loc 001, the clock counts 100 of 100 frames",
+        "debug-keys: demo-fight     refused (fight), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept"
+      ],
+      "pin": [
+        "^debug-keys: "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "notes": "See debug-keys-f5-f9-in-each-mode. The game's own start: the title, the credits, a room, the demo's race (`FF 60`), the panorama (`FF 63`) and the world flown over let F9 load; the demo's fight refuses.",
+      "mutations": [
+        {
+          "file": "src/field_frameloop.c",
+          "find": "  if (fm->battlePhase || fm->battleReturnHold > 0 || fm->gameOver)",
+          "replace": "  if (fm->gameOver)",
+          "why": "A fight does not refuse."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "    if (fm->raceOn && !(fm->seqId & 0x40)) return \"race\";",
+          "replace": "    if (fm->raceOn) return \"race\";",
+          "why": "The demo's race is taken for the player's."
+        },
+        {
+          "file": "src/field_frames.c",
+          "find": "  if (fm->seqOpen > 0 && (fm->raceOn || fm->endOn)) fieldStageTeardown(fm, w);\n  else {",
+          "replace": "  if (fm->seqOpen > 0 && (fm->raceOn || fm->endOn)) return;\n  else {",
+          "why": "A native stage is left open over the room."
+        }
+      ]
+    },
+    {
+      "name": "debug-keys-f5-f9-in-the-storys-stages",
+      "argv": [
+        "python",
+        "tools/debug_keys_modes.py",
+        "--seeds"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "tools/debug_keys_modes.py",
+        "saves/race_re/race_user.lakewram",
+        "saves/race_re/race_user.state",
+        "saves/battle_re/forest_pre_wrapped.lakewram",
+        "saves/field_re/scene8_gate_c2200.lakewram",
+        "saves/lavos_re/cockpit_1b0_f1700.lakewram",
+        "saves/lavos_re/cockpit_1b0_f1700.state"
+      ],
+      "expect": [
+        "debug-keys: race           refused (race), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: defeat         refused (fight), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: gate           refused (gate), the game as without the key; F5 numbered and logged, the game as without the key, the room's capture kept",
+        "debug-keys: epoch-dive     entered, loc 001, the clock counts 100 of 100 frames"
+      ],
+      "pin": [
+        "^debug-keys: "
+      ],
+      "tier": "full",
+      "timeout_s": 120,
+      "notes": "See debug-keys-f5-f9-in-each-mode. The story's race and a gate refuse, a defeat refuses as the fight it is, and the Epoch's dive (`FF 26`, a native stage) is closed and left.",
+      "mutations": [
+        {
+          "file": "src/field_frameloop.c",
+          "find": "    if (fm->raceOn && !(fm->seqId & 0x40)) return \"race\";",
+          "replace": "    /* MUT */",
+          "why": "The story's race does not refuse."
+        },
+        {
+          "file": "src/field_frameloop.c",
+          "find": "  if (fm->gwPhase || (fm->f.vm && CtSceneGateWarp(fm->f.vm) >= 0)) return",
+          "replace": "  if (0) return",
+          "why": "A gate does not refuse."
+        }
+      ]
+    },
+    {
       "name": "field-sprite-ids-after-a-snapshot-with-fewer-objects",
       "argv": [
         "python",

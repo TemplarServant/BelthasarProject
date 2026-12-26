@@ -807,6 +807,7 @@ void fieldFadeFrame(FieldMain* fm) {
         // written during the fade-out or an overworld visit stay (gm = NULL).
         const uint8_t* gm = NULL;
         (void)fm->pendHasFlags; (void)fm->pendFlags;
+        if (fm->seqOpen && fm->pendStateLoc >= 0) fieldStageDrop(fm);   // (the debug F9, from the opening, the title or a scene)
         // Nothing to carry across the door: the active party ($2980-82), the packed battle-mode config
         // byte ($2990 bit6) and the live char sheet ($2600) are plain $7E, and $7E outlives the scene.
         fieldFree(&fm->f);

@@ -774,11 +774,39 @@ void fieldBattleTestShot(FieldMain* fm) {
   }
 }
 
+// A native stage's teardown: its own close, the op done, and what it left in the PPU.
+static void fieldStageTeardown(FieldMain* fm, uint8_t* w) {
+  CtRaceIo rio = raceIoFor(w);
+  if (fm->raceOn) CtRaceStageClose(w, &rio);
+  else if (fm->endOn == 2) CtEntry3StageClose(w, &rio); else if (fm->endOn == 3) CtEntry4StageClose(w, &rio);
+  else if (fm->endOn == 4) CtEntry7StageClose(w, &rio);
+  else if (fm->endOn == 5) CtEntry6StageClose(w, &rio);
+  else if (fm->endOn == 6) CtEntry5StageClose(w, &rio);
+  else CtEndingStageClose(w, &rio);
+  CtSceneSequenceDone(fm->f.vm);
+  // One VRAM: what the stage left in the PPU is what the field's next load finds (sequence_table.md 11.11: the credits'
+  // text tilemap under 06B's second BG1 half), so a stage that drew takes its image back to the field's.
+  if (fm->raceOn || (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId)))
+    { memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldCharsKnown(1); }
+  fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                          // (a stage's VRAM is not the field's tilemaps)
+}
+
+// F9 (a debug key) left a stage before its end: closed as its end closes it, without the reboot. An open stage stops the
+// field's own frame (field.c, seqOpen), so the room F9 enters would stand still over it.
+void fieldStageDrop(FieldMain* fm) {
+  uint8_t* w = CtWramSys(fieldWram());
+  if (fm->seqOpen > 0 && (fm->raceOn || fm->endOn)) fieldStageTeardown(fm, w);
+  else {
+    if (fm->seqOpen > 0) CtTitleIntroDriverReset(&titleIntro, (uint8_t)fm->seqId);
+    CtSceneSequenceDone(fm->f.vm);
+  }
+  fm->seqOpen = 0; fm->seqHold = 0; fm->raceOn = 0; fm->raceEnded = 0; fm->endOn = 0; fm->endEnded = 0;
+}
+
 // main()'s frame loop: a stage that ended (race / ending): the reboot through C0/0066. Moved out unchanged (D8).
 void fieldStageEndReboot(FieldMain* fm) {
   if (fm->seqOpen > 0 && ((fm->raceOn && fm->raceEnded) || (fm->endOn && fm->endOn != 4 && fm->endEnded))) {
     uint8_t* w = CtWramSys(fieldWram());
-    CtRaceIo rio = raceIoFor(w);
     int st = fm->raceOn ? fm->raceEnded : fm->endEnded;
     if (st == 2) {                                                 // C3/0AAA-0AB5: `JML $00FF00` from the NMI, no teardown
       printf("sequence: a soft reset inside entry %d\n", fm->seqId & 0x1F);
@@ -788,17 +816,7 @@ void fieldStageEndReboot(FieldMain* fm) {
       fieldColdResetFrame(fm);
       return;
     }
-    if (fm->raceOn) CtRaceStageClose(w, &rio);
-    else if (fm->endOn == 2) CtEntry3StageClose(w, &rio); else if (fm->endOn == 3) CtEntry4StageClose(w, &rio);
-    else if (fm->endOn == 5) CtEntry6StageClose(w, &rio);
-    else if (fm->endOn == 6) CtEntry5StageClose(w, &rio);
-    else CtEndingStageClose(w, &rio);
-    CtSceneSequenceDone(fm->f.vm);
-    // One VRAM: what the stage left in the PPU is what the field's next load finds (sequence_table.md 11.11: the credits'
-    // text tilemap under 06B's second BG1 half), so a stage that drew takes its image back to the field's.
-    if (fm->raceOn || (fm->endOn >= 2 && fm->endOn <= 6) || (fm->endOn == 1 && CtEndingPicHas((uint8_t)fm->seqId)))
-      { memcpy(g_fieldVram, g_stagePic.p.vram, sizeof g_fieldVram); fieldCharsKnown(1); }
-    fieldRingForget(); g_ringForeign = 1; fieldMapVouchForget();                          // (a stage's VRAM is not the field's tilemaps)
+    fieldStageTeardown(fm, w);
     printf("sequence: entry %d (native) ended after %d frames from C3:0000\n", fm->seqId & 0x1F, fm->frameNo - fm->seqOpenFrame + 1);
     printf("sequence: the %s ended (%s) -> reboot into loc %03X\n", fm->raceOn ? "race" : fm->endOn == 2 ? "panorama" : fm->endOn == 3 ? "fall"
            : fm->endOn == 5 ? "Epoch's dive" : "ending", st == 2 ? "soft reset" : "$7E:0000=1", w[MR_FIELD_LOCATION] | (w[MR_FIELD_LOCATION + 1] << 8));
