@@ -128,6 +128,20 @@ int runPeek(const char* romPath, const char* statePath, int frames, uint16_t btn
           }
           fwrite(rec, sizeof rec, 1, th);
         } }
+      // PEEK_HASHES=<path>: every frame's whole picture as `f<n> 256x224 <FNV-1a> <$0100>`, the RGB of the 224 visible lines -- the
+      // hash Belthasar's CT_UPSHOTS writes of its own at scale 1 (tools/demo_exact.py compares the two, picture by picture).
+      { static FILE* hf = (FILE*)1; static uint8_t* hfb = NULL;
+        if (hf == (FILE*)1) { const char* hp = getenv("PEEK_HASHES"); hf = (hp && *hp) ? fopen(hp, "w") : NULL;
+                              if (hf) hfb = (uint8_t*)malloc(512 * 480 * 4); }
+        if (hf && hfb) {
+          snes_setPixels(s, hfb);
+          uint32_t hash = 2166136261u;
+          for (int y = 0; y < 224; y++) for (int x = 0; x < 256; x++) {
+            const uint8_t* px = hfb + ((16 + y * 2) * 512 + x * 2) * 4;            // [pad,B,G,R]
+            for (int c = 3; c >= 1; c--) hash = (hash ^ px[c]) * 16777619u;
+          }
+          fprintf(hf, "f%d 256x224 %08X %03X\n", f + 1, hash, (r[0x0100] | (r[0x0101] << 8)) & 0x1FF); fflush(hf);
+        } }
       if (pww) { CtWriteLogStop(); const CtWrite* lg = CtWriteLogData(); int ln = CtWriteLogCount();
         for (int i = 0; i < ln; i++) { int wo = ctWramOff(lg[i].adr); if (wo < 0 || (unsigned)wo < pwwA || (unsigned)wo >= pwwA + pwwN) continue;
           printf("  writewatch f%d $%04X = %02X by %02X/%04X\n", f + 1, wo, lg[i].val, lg[i].bank, lg[i].pc); } }

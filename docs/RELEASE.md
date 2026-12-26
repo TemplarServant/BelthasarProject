@@ -66,13 +66,16 @@ CHANGELOG and its pin may differ). One that did not run is a reason not to publi
 | the fine search ([below](#game-data-and-program-constants)) | the programs of the **three** packages | 0 to read, or each new finding read by two people and accepted |
 | the update from the release before ([below](#updating-from-the-release-before)) | the **three** packages | data, save and options kept |
 | the whole route with no ROM | the **player's** package: its own program, with `CT_NO_ROM=1` and the `ct_assets.dat` its setup made | every leg ends as recorded; the logs of `CT_ROMVIEW_MISSLOG` and `CT_LZ_MISSLOG` are empty |
-| the whole demo against the cartridge (`tools/attract_divergence.py`) | the tree | no event the release before did not have |
+| the whole demo against the cartridge, every picture (`python tools/demo_exact.py`) | the tree | `0 not listed, 0 changed, 0 no longer differ` |
 | the time of a frame | the package's program against the release before's, on a machine doing nothing else | in a **room**, on the **world map** and in a **fight**, each at 4:3 and wide: no case more than 0.1 ms slower |
 | the count of the checks | every name of `tools/regress_checks.json` | none left to run without a written reason |
 
 - **The route with no ROM** takes the player's data, never the developer's `ct_assets.dat`: that one lacks the tables the
   setup adds, and a developer's build falls back on the ROM, so a missing table shows nowhere else.
 - **The demo** also runs before a change of the drawing the whole game shares goes into main, not only before a release.
+  The pictures known to differ are in `tools/demo_known_differences.json`, each with its frames and its reason. That list
+  only shrinks: a change that needs a new line in it does not go in. `tools/attract_divergence.py` has thresholds on purpose:
+  it helps to find a cause and does not approve.
 - **The count of the checks** goes by name, against `tools/regress_checks.json` of the commit being released, from the saved
   outputs and not from the lists of what was asked, and someone who did not run them makes it. Every check goes into exactly
   one of three groups: passed on this commit, still to run, or left out with a written reason. The three add up to the number
