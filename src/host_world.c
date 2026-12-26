@@ -227,7 +227,6 @@ int worldInit(CtAssets* a, World* w, int id) {
   for (int c = 0; c < 256; c++)
     w->cgw[c] = (uint16_t)(w->wram[0x18C00 + c * 2] | (w->wram[0x18C00 + c * 2 + 1] << 8));
   worldPalRefresh(w, 0, 256);
-  w->entryLatch = 0xFFFF;
   w->world = b[1];
   // 1999 A.D.'s map (world 7) is a patch round Truce and Guardia; the rest of its grids is empty. Past it the
   // widescreen's sides (the scene adjustments, a mod) show another era's geography (owExtGrids), drawn with 1999's own
@@ -239,7 +238,6 @@ int worldInit(CtAssets* a, World* w, int id) {
       if (b0 && l0 >= 6 + 2 * 6144 && b0[1] == k && k != 7) { w->extSrc[k][0] = b0 + 6; w->extSrc[k][1] = b0 + 6 + 6144; w->extOn = 1; }
     }
   }
-  w->pfac = 1; w->ppar = 0; w->prevPhase = 1;
   w->have = 1;
   if (getenv("WORLD_DBG")) {
     int na = 0;                                         // objSnap, not wram: the blocks reach $0B30 only
@@ -564,7 +562,6 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
     w->wram[0xE7 + bg * 2] = (uint8_t)v; w->wram[0xE8 + bg * 2] = (uint8_t)(v >> 8);
   }
   CtWorldTilemapBuild(&w->stm, w->wram, &w->cam);
-  w->entryLatch = 0xFFFF;
   // C2/23B4 `STZ $1BEC` / C2/23B7 `STZ $1BF6`, after C2/0471 and before C2/26D6: the fade objects' mutex starts free
   // (the fade-in C2/2105 ends without lighting the world on a set $1BF6, C2/2116). overworld.md, "Host drawing notes".
   if (!g_owCaptureStart) { w->wram[WR_SOUND_REQ_PENDING] = 0; w->wram[WR_FADE_MUTEX] = 0; }   // (a capture's mid-world WRAM keeps its own)
@@ -1012,14 +1009,14 @@ void owLeadSlotVisit(void* ctx) {
   // nothing is read: a press that ends there is lost, one still held is met on the next cell.
   if (ph0 == 1 && gate) {
     uint16_t f8 = (uint16_t)(ram[BR_JOYPAD_HELD_WORD] | (ram[BR_JOYPAD_HELD_WORD + 1] << 8));
-    int aArm = (f8 & 0x0080) && !(w->entryLatch & 0x8000);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
+    int aArm = (f8 & 0x0080) && !(ram[WR_ENTRANCE_REC_OFFSET + 1] & 0x80);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
     // C2/35EA-35F1 `LDA #03 / STA $027C`: the entrance is taken here, on the lead's input frame, with A held in $00F8
     // (the level, not a fresh press). overworld.md, "Host drawing notes".
     if (aArm) L->enterReq = 1;
     // ...and the store is the handler's own: `$027C` reads 3 from the lead's slot on, so the blocks after it in this pass
     // (the followers, C2/3B1B) take no step, and the lead idles (35F1 BRA ->35B3). overworld.md, "Host drawing notes".
     if (aArm && L->enterOk) { CtWorldEntry en;
-      if (CtWorldEntryDecode(ram, w->entryLatch, &en) && (en.destLoc < 0x1F0 || en.destLoc == OW_ENTRY_EVENT)) {
+      if (CtWorldEntryDecode(ram, (uint16_t)(ram[WR_ENTRANCE_REC_OFFSET] | (ram[WR_ENTRANCE_REC_OFFSET + 1] << 8)), &en) && (en.destLoc < 0x1F0 || en.destLoc == OW_ENTRY_EVENT)) {
         ram[MR_WORLD_LOOP_STATE] = 0x03; up = down = left = right = 0; } }   // 35EC LDA #03 / STA $027C (THE EXIT IS THE LEAD'S)
     if (f8 && !aArm) {
       uint8_t to = (f8 & 0x0040) ? 0x05                                              // 357F / 35F3: X, the menu
@@ -1030,11 +1027,9 @@ void owLeadSlotVisit(void* ctx) {
   }
   CtWorldMoverFrame(&w->mv, ram, up, down, left, right, &wdx, &wdy);
   CtWorldStreamApply(&w->stm, &w->cam, ram, wdx, wdy);       // C2/36F7, the camera apply of the step
-  // Mirror the camera back into $7E:00E3..$00EA (the two BGs' tile scrolls; the object scripts read them).
-  for (int bg = 0; bg < 2; bg++) {
-    uint16_t h = w->stm.e3[bg], v = w->stm.e7[bg];
-    ram[0xE3 + bg * 2] = (uint8_t)h; ram[0xE4 + bg * 2] = (uint8_t)(h >> 8);
-    ram[0xE7 + bg * 2] = (uint8_t)v; ram[0xE8 + bg * 2] = (uint8_t)(v >> 8);
+  if (wdx || wdy) {                                          // C2/3725-372E: the lead's +1C / +20 into $1BF1 / $1BF3
+    ram[WR_CAM_STEP_X] = (uint8_t)wdx; ram[WR_CAM_STEP_X + 1] = (uint8_t)(wdx >> 8);
+    ram[WR_CAM_STEP_Y] = (uint8_t)wdy; ram[WR_CAM_STEP_Y + 1] = (uint8_t)(wdy >> 8);
   }
   // The lead's animation, in the handler's own order: the press installs the walk id, the blocked press the stand id,
   // an idle frame the stand id (or the fidget at $02B1 == $F0), and every path ends in the C2/0E1D tick. `dir` is the
@@ -1050,13 +1045,11 @@ void owLeadSlotVisit(void* ctx) {
     LB[OWOBJ_XPOS] = (uint8_t)w->mv.posX; LB[OWOBJ_XPOS + 1] = (uint8_t)(w->mv.posX >> 8);
     LB[OWOBJ_YPOS] = (uint8_t)w->mv.posY; LB[OWOBJ_YPOS + 1] = (uint8_t)(w->mv.posY >> 8);
     LB[2] = (uint8_t)w->mv.phase;
-    CtWorldLeadAnimFrame(ram, dir, ph0, blocked, w->pfac);
+    CtWorldLeadAnimFrame(ram, dir, ph0, blocked);
     // C2/3745-3757: the frame the step arrives (the mover's phase 2 -> 1), the handler pushes the lead's position onto
     // its trail ring -- after its tick (3731), before the followers' blocks read it in the pass.
     if (ph0 == 2 && w->mv.phase == 1) { CtWorldLeadRingPush(ram); CtWorldLeadArrive(ram); }
-    w->pfac = LB[0x28] & 3;                                    // the facing IS +28 & 3
   }
-  w->prevPhase = w->mv.phase;
   // The commit arms' mirrors (C2/34F3, 352D, 3742, 384F, 38EF): the live position into $0283 / $0285, then C2/3ACB's
   // 8-pixel cells into $0102 / $0103 (the save's record).
   ram[WR_PARTY_X] = (uint8_t)w->mv.posX; ram[WR_PARTY_X + 1] = (uint8_t)(w->mv.posX >> 8);

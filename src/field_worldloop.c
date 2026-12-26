@@ -226,7 +226,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // pass below. Its scroll half comes first (C2/01DA-0211, the shadows from $20 on to $210D-$2112), so the picture's
   // camera is one pass behind the WRAM camera, like its brightness, its OAM and its palette (tools/attract_bg_cmp.py).
   if (!owLoading && fm->wd.wram) {
-    fm->wd.camShow = fm->wd.cam; fm->wd.posShowX = fm->wd.mv.posX; fm->wd.posShowY = fm->wd.mv.posY; fm->wd.haveShow = 1;
+    fm->wd.camShow = fm->wd.cam; fm->wd.haveShow = 1;
     memcpy(g_owZpShow, fm->wd.wram, sizeof g_owZpShow); g_owZpHave = 1;   // (the shadows the NMI pushes: owZp)
   }
   if (!owLoading && fm->wd.wram && (fm->wd.wram[0x4C] & 0x01)) {
@@ -635,7 +635,7 @@ if (owResumeFrame) {
   // then the d-pad. The stores branch to the idle path C2/35B3: no step that frame.
   if (ph0 == 1 && fm->wd.wram[MR_WORLD_LOOP_STATE] == 1 && !fm->fade && !fm->menuPhase && !fm->owExitWait) {
     uint16_t f8 = (uint16_t)(fm->wd.wram[BR_JOYPAD_HELD_WORD] | (fm->wd.wram[BR_JOYPAD_HELD_WORD + 1] << 8));
-    int aArm = (f8 & 0x0080) && !(fm->wd.entryLatch & 0x8000);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
+    int aArm = (f8 & 0x0080) && !(fm->wd.wram[WR_ENTRANCE_REC_OFFSET + 1] & 0x80);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
     // C2/35EA-35F1 `LDA #03 / STA $027C`: the entrance is taken here, on the lead's input frame, with A held in $00F8
     // (the level, not a fresh press). Measured on playthrough leg 105: menu2_overworld_entry.md.
     if (aArm) fm->owEnterReq = 1;
@@ -648,15 +648,6 @@ if (owResumeFrame) {
   }
   CtWorldMoverFrame(&fm->wd.mv, fm->wd.wram, wUp, wDown, wLeft, wRight, &wdx, &wdy);
   CtWorldStreamFrame(&fm->wd.stm, &fm->wd.cam, fm->wd.wram, wdx, wdy);
-  // Mirror the camera back into $7E:00E3..$00EA. The ROM keeps the two BGs' tile scrolls there
-  // (CtWorldStreamSeed reads them from those cells), and the overworld's object scripts read them too:
-  // C2/09C5 takes `$E3,X`/`$E7,X` and scales them by eight, and op $05's return position is
-  // `($E5 + $10) % $C0` / `(($E9 + $10) & $7F)` (C2/1100; sequence_table.md 9.12).
-  for (int bg = 0; bg < 2; bg++) {
-    uint16_t h = fm->wd.stm.e3[bg], v = fm->wd.stm.e7[bg];
-    fm->wd.wram[0xE3 + bg * 2] = (uint8_t)h; fm->wd.wram[0xE4 + bg * 2] = (uint8_t)(h >> 8);
-    fm->wd.wram[0xE7 + bg * 2] = (uint8_t)v; fm->wd.wram[0xE8 + bg * 2] = (uint8_t)(v >> 8);
-  }
   // The lead's animation, in the handler's own order: the press installs the walk id, the blocked
   // press the stand id, an idle frame the stand id (or the fidget at $02B1 == $F0), and every path
   // ends in the C2/0E1D tick. `dir` is the ROM's d-pad priority Up > Down > Left > Right (C2/3593-35B0);
@@ -680,13 +671,11 @@ if (owResumeFrame) {
       // object's. Phase 0, the init, is the block's own in the pass (world.c, the lead's slot).
       if ((LB[0] | (LB[1] << 8)) == 0x3404) LB[2] = (uint8_t)fm->wd.mv.phase;
       g_owLead.hostRan = 1;
-      CtWorldLeadAnimFrame(fm->wd.wram, dir, ph0, blocked, fm->wd.pfac);
+      CtWorldLeadAnimFrame(fm->wd.wram, dir, ph0, blocked);
       // C2/3745-3757: the frame the step arrives (the mover's phase 2 -> 1), the handler pushes the lead's
       // position onto its trail ring -- after its tick (3731), before the followers' blocks read it in the pass.
-      if (ph0 == 2 && fm->wd.mv.phase == 1) { CtWorldLeadRingPush(fm->wd.wram); CtWorldLeadArrive(fm->wd.wram); }
-      fm->wd.pfac = fm->wd.wram[CtWorldLeadBlock(fm->wd.wram) + 0x28] & 3; }   // the facing IS +28 & 3
+      if (ph0 == 2 && fm->wd.mv.phase == 1) { CtWorldLeadRingPush(fm->wd.wram); CtWorldLeadArrive(fm->wd.wram); } }
   }
-  fm->wd.prevPhase = fm->wd.mv.phase;
 }
 // ---- Feed the music-zone object (C2/2F94) the state it reads, then run the object array ----
 // $0283/$0285 mirror the player's world position (they track $0D84/$0D88), written after the mover so the position is
@@ -913,24 +902,23 @@ if (dbg.worldDbg && fm->worldTick % 30 == 0) {
 // latch keeps the world load's value (C2/2C44 `LDX #FFFF / STX $1B32`; $1B58 likewise, C2/2C32 `STZ $1B58`, C2/3349
 // -> C2/6263 its only writer); with one, C2/35E5 reads what it wrote. The scanner only looks when `$0282` bit 0 says
 // the lead arrived (C2/3550, C2/375F: CtWorldLeadArrive). overworld.md.
-if (!(fm->wd.wram && CtWorldHasObjClass(fm->wd.wram, OWOBJ_CLASS_ENTRYSCAN))) fm->wd.entryLatch = 0xFFFF;
-else fm->wd.entryLatch = (uint16_t)(fm->wd.wram[WR_ENTRANCE_REC_OFFSET] | (fm->wd.wram[WR_ENTRANCE_REC_OFFSET + 1] << 8));
+const uint16_t owEntrance = (uint16_t)(fm->wd.wram[WR_ENTRANCE_REC_OFFSET] | (fm->wd.wram[WR_ENTRANCE_REC_OFFSET + 1] << 8));
 if (!fm->fade) fm->worldTick++;                        // the overworld is paused while a transition fades
 // (The sea's colour cycle is the world script's own op 0x04 rows, uploaded by the NMI above, not the host's.)
 if (fm->owEnterCd > 0) fm->owEnterCd--;
-else if ((fm->owEnterReq || g_owLead.enterReq) && !fm->owVehicleModule && !fm->owEventModule && fm->wd.entryLatch != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)
+else if ((fm->owEnterReq || g_owLead.enterReq) && !fm->owVehicleModule && !fm->owEventModule && owEntrance != 0xFFFF && !fm->fade && !fm->owExitWait && !fm->owExit3Pend) {   // enter the location (C2/35E5)
   // The request is the lead's alone (C2/3577 -> C2/35E5, on his input frame, phase 1); C2/35EC is the only `LDA #03 /
   // STA $027C` of bank C2, and the step C2/36ED reads no pad. The main loop's state 3 is the whole exit (C2/2402):
   // C2/2452 a VM object on $C2:2EC1 (`28 01 52`, fade out), C2/245C eighteen NMIs (`LDX #0012 / JSR C2/0346`),
   // C2/246C-24D2 the return and the destination from the entrance record (C2/1100's body over `$7E:7E03,X`), then
   // state 2 (C2/24D5, JML $C0:0000). Measured on playthrough leg 107: playthrough_leg_ledger.md.
   CtWorldEntry en;
-  if (CtWorldEntryDecode(fm->wd.wram, fm->wd.entryLatch, &en) && en.destLoc == OW_ENTRY_EVENT)
-    CtWorldEntryEvent(fm->wd.wram, fm->wd.entryLatch);                      // C2/2412 CMP #01FF: no exit, a script of this world's
-  else if (CtWorldEntryDecode(fm->wd.wram, fm->wd.entryLatch, &en) && en.destLoc < 0x1F0) {
+  if (CtWorldEntryDecode(fm->wd.wram, owEntrance, &en) && en.destLoc == OW_ENTRY_EVENT)
+    CtWorldEntryEvent(fm->wd.wram, owEntrance);                      // C2/2412 CMP #01FF: no exit, a script of this world's
+  else if (CtWorldEntryDecode(fm->wd.wram, owEntrance, &en) && en.destLoc < 0x1F0) {
     fm->wd.wram[MR_WORLD_LOOP_STATE] = 3;
-    if (fm->owMainStall > 0) fm->owExit3Pend = fm->wd.entryLatch + 1;        // (the main loop is in a post's JSL: state 3 waits)
-    else { CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC1); fm->owExitWait = 18; fm->owExitOff = fm->wd.entryLatch; }
+    if (fm->owMainStall > 0) fm->owExit3Pend = owEntrance + 1;        // (the main loop is in a post's JSL: state 3 waits)
+    else { CtWorldSpawnVm(fm->wd.wram, 0xC2, 0x2EC1); fm->owExitWait = 18; fm->owExitOff = owEntrance; }
   }
 }
 if (fm->owExit3Pend && fm->owMainStall == 0 && fm->wd.wram) {                // the JSL is back: state 3's body (C2/2452-245C)

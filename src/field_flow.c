@@ -901,7 +901,6 @@ void fieldFadeFrame(FieldMain* fm) {
             // From here the pan is the cutscene's own object scripts -- C2/066C / C2/0568 scroll $20/$26 and keep
             // the cells $E3/$E7 (see the ngIntro frame below) -- so the cells must be the camera's, as the ROM's are.
             fm->wd.cam.bg1h = fm->wd.cam.bg2h = NG_PAN_START_X; fm->wd.cam.bg1v = fm->wd.cam.bg2v = NG_PAN_START_Y;
-            fm->wd.cam.pendDx = fm->wd.cam.pendDy = 0;
             CtWorldTilemapBuild(&fm->wd.stm, fm->wd.wram, &fm->wd.cam);
           }
           // The cells follow the camera the entry placed (the bootstrap path: the op's tile, CtWorldEnter); left at the

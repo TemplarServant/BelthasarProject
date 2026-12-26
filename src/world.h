@@ -17,10 +17,6 @@ typedef struct CtWorldCam {
   uint16_t bg1v, bg2v;   // $26/$27, $28/$29 -- unwrapped camera Y, 0..1023
   uint16_t bg3h, bg3v;   // $24/$25, $2A/$2B -- ocean layer, free-running 16-bit
   uint8_t bg3ctr;        // the animator object's frame counter ($0D12)
-  int pendDx, pendDy;    // $1BF1/$1BF3: the lead stores its velocity there at its slot of the object pass (C2/3725),
-                         // the drift object adds them to $24/$2A and zeroes them at its own slot (C2/75E5-75F8)
-  int leadDx, leadDy, leadStore;   // this frame's lead delta, held from the host mover (CtWorldStreamFrame, which runs
-                                   // before the pass) until the pass reaches the lead's block
   // The 16.16 drift objects (C2/7702 world 2, C2/77F2 world 4): the block's +2 (visited) and the two fractions
   // C2/0F38 keeps in +12 / +16 -- held here, as bg3ctr is, so the model never writes the RAM it is handed.
   uint8_t bg3drInit; uint16_t bg3fx, bg3fy;
@@ -39,7 +35,7 @@ typedef struct CtWorldCam {
 void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram);
 
 // Advance one frame: dx/dy = the player's movement this frame in pixels (signed).
-void CtWorldCamFrame(CtWorldCam* c, const uint8_t* ram, int dx, int dy);
+void CtWorldCamFrame(CtWorldCam* c, uint8_t* ram, int dx, int dy);
 
 // The overworld player mover (lead handler C2/3404 -> input C2/3567 -> setters C2/36xx -> probe
 // C2/3A56/3A8F -> props C2/39D5 + 62AE -> verdict C2/39C3 -> blocked C2/36B6 / integrate C2/0F38).
@@ -179,12 +175,12 @@ int  CtWorldObjShown(int blockAddr);        // != 0 iff that block enqueued a fr
 // fidget once at $02B1 == $F0, stand again on a blocked step) and its per-frame C2/0E1D tick. `dir` = the
 // pressed cardinal (0 Up, 1 Down, 2 Left, 3 Right; the ROM's priority Up > Down > Left > Right), -1 = no
 // input, -2 = non-interactive ($027C != 1: tick only). `phaseBefore` = the mover's phase before this frame's
-// CtWorldMoverFrame, `blocked` = that call refused the press (C2/39C3). `facingInit` seeds +28 the first time
-// (C2/34F8 takes $0104 & 3). The block: the object whose handler word is $3404 ($0D70 / $0DF0).
+// CtWorldMoverFrame, `blocked` = that call refused the press (C2/39C3).
+// The block: the object whose handler word is $3404 ($0D70 / $0DF0).
 int  CtWorldHasLead(const uint8_t* ram);   // is a class-$3404 player object present at all?
 int  CtWorldHasObjClass(const uint8_t* ram, uint16_t cls);   // is a block of this handler word live?
 int  CtWorldLeadBlock(const uint8_t* ram);
-void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked, int facingInit);
+void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked);
 // The overworld pass's inline `JSL C7/0004` (C2/2F0F): the host posts the staged mailbox on its SPC and returns the NMIs
 // the call crossed. A positive count suspends the pass (CtWorldTakePassSuspend); the next CtWorldAmbientFrame resumes it.
 void CtWorldSetSoundPort(const CtSoundPort* port);   // NULL detaches; `post` returns the NMIs the JSL crossed
