@@ -164,7 +164,7 @@ tools/world_script_census.py's walk of the eight worlds' scripts. An indexed sto
 |---|---|---|
 | the world's load, C2/2720 (called at C2/23C0 alone) | the arrival cell - 10 / - 0E, both layers | the same load, C2/2C7D-2C88: C2/09C5 for each layer |
 | the scroll, C2/0568 (05BA, 062F) and C2/066C (06BE, 0733) | one cell when a pixel step crosses it | the row or column that comes in, staged there and uploaded by the NMI. Callers: the lead (3702-371E), the vehicles (385B-3902, 468A-46A6, 4F93-4FAF), ops 32 and 51 (168A-16CE, 173C, 1751), class `$7849` (785B) |
-| the block copies back into `$0000`-`$00EF`: 25DE (the world map's return) and 2E7E in C2/2E72 (the menu's return, 255D; the time gauge's, 2658) | the values they had | `JSR C2/2C93` (25F3, 2563, 266E), both layers again (2CB3-2CBE). After the gauge, 265E-266C skip it when `$7F01F4 & 0A` or `$7F01F5 & 02` and go back to the loop without state 1 (226A5 `JMP C2/23CF`): a trip, whose way out was not followed here |
+| the block copies back into `$0000`-`$00EF`: 25DE (the world map's return) and 2E7E in C2/2E72 (the menu's return, 255D; the time gauge's, 2658) | the values they had | `JSR C2/2C93` (25F3, 2563, 266E), both layers again (2CB3-2CBE). After the gauge, 265E-266C skip it when `$7F01F4 & 0A` or `$7F01F5 & 02` and go back to the loop without state 1 (226A5 `JMP C2/23CF`): the Epoch's trip, `$027C` = 7 kept for its state 6. The port has the same branch (field_worldloop.c, `owGaugeTrip`). That frame span was not compared here |
 | the scripts, ops 10 / 13 | 46 groups of eight stores, all eight cells | `3E 01` / `3E 02`, next in the same visit |
 
 Between the eight stores and the two `3E` one group has another op: world 7's 0BDC, `10 48 1B` (`$1B48 = 0`). It cannot end
