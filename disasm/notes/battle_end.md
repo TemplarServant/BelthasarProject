@@ -335,7 +335,8 @@ where a fight begins it shows one picture twice (f1741, f4426, f7203) and where 
 moves there. 087's upload is one frame long, which hides the pass and leaves one more tick of the tail's FD/E39C in the
 colour records: the ice (record 0, 12 frames a step) turns one picture early at f7773 and f7785. PROBE, not kept: with
 087's upload held to 12 the whole demo differs in f2144 alone, and the port's lag alternates 2066 / 2067 to the end.
-087's frame is the pace of the song's upload inside C7 (the 2026-11-07 class); 0AD's is the hand-back's drawing.
+087's frame is timing, accepted: a song's upload that parks the main loop (the owner's decision of 2026-10-09, CLAUDE.md, "No
+emulation"). 0AD's is the hand-back's drawing, an open defect.
 
 Check: `attract-audit-from-boot-one-timing-event-vs-rule-cartridge` (the audit stays at this one event).
 

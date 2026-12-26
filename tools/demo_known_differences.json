@@ -24,10 +24,10 @@
   ],
   "differences": [
     {"from": 2144, "to": 2144, "loc": "0AD", "port": ["94CA60D5"],
-     "why": "the way back from the Magus fight: the port shows a fight's picture one frame behind its memory and the field's with it, so each hand-back passes over one picture; everywhere else that picture stands still (disasm/notes/battle_end.md, 'The attract's last event')"},
+     "why": "OPEN DEFECT. The way back from the Magus fight: the port shows a fight's picture one frame behind its memory and the field's with it, so each hand-back passes over one picture; everywhere else that picture stands still (disasm/notes/battle_end.md, 'The attract's last event')"},
     {"from": 7773, "to": 7773, "loc": "087", "port": ["233543EA"],
-     "why": "the fight's exit upload (C0/1BE6) takes 13 frames in the port and 12 on the cartridge, so the room's colour cycle ($0520, 12 frames a step) is one step on: the pace of the song's upload in C7, timing (battle_end.md, the same section)"},
+     "why": "the fight's exit upload (C0/1BE6) takes 13 frames in the port and 12 on the cartridge, so the room's colour cycle ($0520, 12 frames a step) is one step on: a song's upload that parks the main loop, timing accepted by the owner's decision of 2026-10-09 (CLAUDE.md, 'No emulation'; battle_end.md, the same section)"},
     {"from": 7785, "to": 7785, "loc": "087", "port": ["F26815F1"],
-     "why": "the same step, twelve frames on, as the fade ends"}
+     "why": "the same step, twelve frames on, as the fade ends: the same upload, timing"}
   ]
 }
