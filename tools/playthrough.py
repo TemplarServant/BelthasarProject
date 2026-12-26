@@ -458,8 +458,8 @@ PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed
 
 
 # {an oracle's key: the key of the same oracle before it}, for a change of the source that compiles to the same program: what
-# was made under the second is accepted under the first whole, its pictures too, and what the second accepts (PICTURE_ONLY)
-# as well. Exact keys, as above. A pair needs its proof: the same ct_oracle.exe from the two sources.
+# was made under the second is accepted under the first whole, its pictures too, and what the second accepts (PICTURE_ONLY, a
+# pair of its own here) as well. Exact keys, as above. A pair needs its proof: the same ct_oracle.exe from the two sources.
 #   2026-12-26: src/world.h (#589, #590) gives the port's stream another shape and declares the port's own functions; the
 #   oracle includes it and uses neither. Proof: built in one folder from 84e09898 and from 3756a86b (tools/build.py
 #   ct_oracle), ct_oracle.exe is the same file byte for byte, and so are the sections and relocations of its 21 objects.
@@ -468,12 +468,14 @@ SAME_PROGRAM = {'src4:9675b09f74fe466a56facc667a7596ef279600e5': 'src4:d7b3c16a0
 
 def _older_shas(picture=False):
     """The oracle keys accepted besides the current one, for an entry that holds a picture or one that does not."""
-    shas, sha = list(_legacy_oracle_shas()), _oracle_sha()
-    if sha in SAME_PROGRAM:
-        sha = SAME_PROGRAM[sha]
-        shas.append(sha)
-    if not picture and sha in PICTURE_ONLY:
-        shas.append(PICTURE_ONLY[sha])
+    shas, sha, seen = list(_legacy_oracle_shas()), _oracle_sha(), set()
+    while sha and sha not in seen:                          # back along the pairs; `seen` ends a ring
+        seen.add(sha)
+        if not picture and sha in PICTURE_ONLY:
+            shas.append(PICTURE_ONLY[sha])
+        sha = SAME_PROGRAM.get(sha)
+        if sha:
+            shas.append(sha)
     return shas
 
 
@@ -668,6 +670,18 @@ def key_selftest():
                     print("PASS the same program's entries are accepted, pictures too, and its own pair's without them")
                 else:
                     print("FAIL the same program's entries are accepted, pictures too, and its own pair's without them:", got); fails += 1
+                # Two such changes in a row: the program is the same from the first to the last. A ring of pairs ends.
+                older = 'src4:selftest-older'
+                PICTURE_ONLY.clear()
+                PICTURE_ONLY[older] = before
+                SAME_PROGRAM[same] = older
+                got = [(taken(w, same), taken(w, older), taken(w, before), taken(w, third)) for w in ('state', 'picture')]
+                SAME_PROGRAM[older] = current
+                got.append(taken('picture', older))
+                if got == [(True, True, True, False), (True, True, False, False), True]:
+                    print("PASS two pairs in a row are followed to the first program")
+                else:
+                    print("FAIL two pairs in a row are followed to the first program:", got); fails += 1
             finally:
                 CART_CACHE = saved_cache
                 PICTURE_ONLY.clear()
