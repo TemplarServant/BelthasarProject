@@ -40981,7 +40981,7 @@
         },
         {
           "file": "src/field_menu.c",
-          "find": "                               fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; fm->menuTechFresh = 1;   // C2/B98F STA $0D78; no list until the",
+          "find": "                               fm->s7[MR_DESC_DRAWN_VALUE_ID] = 0xFF; fm->menuTechFresh = 1;   // C2/B991 STA $0D78; no list until the",
           "replace": "                               fm->s7[0x0D78] = 0xFF; fm->menuTechFresh = 0;   // MUT",
           "why": "the build frame (C2/B979) draws the list and the bar a frame before C2/BC6F / C2/BE16 do"
         },
@@ -70178,7 +70178,7 @@
         },
         {
           "file": "src/field_menubuf.c",
-          "find": "      case 0xFC45: mbUpload(0x6F40, 0x5C80, 0x80); break;",
+          "find": "      case 0xFC45: mbUpload(MB_VRAM_BG3 + 32 * 58, BG3_CELL(58, 0), 0x80); break;",
           "replace": "      case 0xFC45: break;   /* MUT */",
           "why": "FC45 carries the model's BG3 rows 58-61 ($7E:5C80) to $6F40: without the drain the words stay what they were and the known count is not the cartridge's"
         }

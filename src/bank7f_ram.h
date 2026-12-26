@@ -8,11 +8,10 @@
 #define B7_IMAGE(o) (0x10000 + (o))
 
 enum {
-  B7_STORY                    = 0x0000,   // the story's progress, a byte that only grows: the scripts, the overworld (C2/26E8) and the menus (FF/F813, C2/D276) branch on it
   B7_STORYLINE                = 0x0000,   // the story's step, a byte: op 0x5A stores it (C0/6A12), op 0x18 branches while it is below its operand (C0/6448), op 0x55 reads it into a variable (C0/699A)
   B7_ATTRACT_STEP             = 0x0062,   // the attract's step counter in the story page: 0 = back to the title for loc 1B1; cleared by C6/E2AF (a button in an overworld scene) and by the battery scan's wipe (C2/95D2)
-  B7_EQUIP_STOLEN             = 0x00B4,   // [char id] 1: the character's equipment is taken (the Blackbird's script, scene 371 @044A); a weapon put on clears it (C2/9D11), the fight's boot stages it a seat (CF/FBCC, BR_EQUIP_STOLEN)
-  B7_STOLEN_FLAGS             = 0x00BA,   // what the Blackbird has taken: bit 0 the equipment (scene 371 @071E; C2/9881, CF/FBB8, FF/F820), bit 1 the bag is back (C2/988D, CF/FBD6)
+  B7_EQUIP_STOLEN             = 0x00B4,   // [char id] 1: the character's equipment is taken (the Blackbird's script, scene 173 @044A); a weapon put on clears it (C2/9D11), the fight's boot stages it a seat (CF/FBCC, BR_EQUIP_STOLEN)
+  B7_STOLEN_FLAGS             = 0x00BA,   // the Blackbird: bit 0 the party's things were taken (scene 173's script sets it, scene 179's clears it: it is still set after the equipment is back; C2/9881, CF/FBB8, FF/F820), bit 1 the bag is back (scenes 176 and 179; C2/988D, CF/FBD6)
   B7_LAVOS_APPROACH           = 0x00CE,   // how the party comes to Lavos: a world's script stores it (C2/7C48), scenes 06B, 1D3 and 1DC test it
   B7_OMEN_STORY_STEP          = 0x00DA,   // the step of the Black Omen's story after Queen Zeal: stored by world 1F6's script (C2/7C4F), tested by scenes 06B and 1D3
   B7_SHOP_PRICE_FACTOR        = 0x01CD,   // (word) what the shops multiply a price by, in 256ths (C2/DBA2 `LDA $7F01CD`)
@@ -33,7 +32,7 @@ enum {
   B7_FIELD_HDMA_GRADIENT      = 0x1538,   // [2 * line] the box's colour-math gradient, set A: CGADSUB, COLDATA a line (FD/D52D)
   B7_FIELD_HDMA_GRADIENT_B    = 0x1600,   // the gradient's copy for set B (FD/D5C3 MVN of $1538-$1637)
   B7_OPENED_DOORS             = 0x1CC8,   // [2 * k] the location's opened doors, sixteen words, a map cell each (row << 8 | column), 8080 = empty: C0/28AA empties the list at a load, C0/28C5-28DB appends the door the lead stepped on ($015B) unless it is there
-  B7_MENU_STASH_OBJ_X         = 0x1D09,   // [2 * party slot] what C0/013D-01A4 keeps of the field while the menu (or a shop, a naming screen) has the WRAM under it: the X word of the slot's object ($1800,Y, C0/0149-014C), put into the object the slot names after it (C0/1A7B-1A7F)
+  B7_MENU_STASH_OBJ_X         = 0x1D09,   // [2 * party slot] what C0/013D-01A4 keeps of the field while the menu (or a shop, a naming screen) has the WRAM under it: the X word of the slot's object ($1800,Y, C0/0149-014C), put into the object the slot names after it (C0/1A7B-1A7F); the three are only put back when the party changed (C0/1A1B returns otherwise)
   B7_MENU_STASH_OBJ_Y         = 0x1D0F,   // [2 * party slot] ...its Y word ($1880,Y, C0/0150-0153; back at C0/1A82-1A86)
   B7_MENU_STASH_OBJ_PRIO      = 0x1D15,   // [2 * party slot] ...its priority pair ($0C00,Y, C0/0157-015A; back at C0/1A89-1A8D)
   B7_MENU_STASH_RING_HEAD     = 0x1D1B,   // ...the follower ring's head $01AB (C0/0167-0169), put back when the party changed (C0/1A99-1A9D)
