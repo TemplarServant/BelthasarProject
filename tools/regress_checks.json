@@ -79042,7 +79042,7 @@
       "mutations": [
         {
           "file": "src/battle_draw.c",
-          "find": "at = raw >= CAMH && (y < 0 || raw > 256 - size) ? raw - 256 : raw;",
+          "find": "at = raw >= CAMH && (y < 0 || (raw > 256 - size && hostPicH() <= CAMH)) ? raw - 256 : raw;",
           "replace": "at = raw;",
           "why": "the bracket's corners at Y = FC stay below the picture, as before"
         }

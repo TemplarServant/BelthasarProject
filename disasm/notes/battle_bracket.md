@@ -105,10 +105,11 @@ missing. The same byte holds for every piece the fight draws: the target hand (C
 a number (C1/5C16).
 
 * src/battle_draw.c `bpBegin`: the piece is placed once, at `Y - 256` when its byte reaches past line 255 back to line 0;
-  `bpPix` moves its pixels with it. A sum below 0 with no row on the picture stays above it: a taller picture (a mod)
-  has lines there, and the piece shows on them once, not also at the bottom.
+  `bpPix` moves its pixels with it. A picture taller than the 224 lines (a mod) shows lines above and below them, 76 and 41 at
+  4:3, so there the sum's sign decides: below 0 the piece stays above, from 0 up it stays below, where the fighter is.
 * Measured: enemy C5 (tech 40) and 8E, 1800 frames each in gato_wait's arena, the technique leaves a character at
-  foot 8 on their turn: 64 pictures of 1525 differed in each, now 0. Check `battle-bracket-past-the-top-of-the-picture-vs-rule-cartridge`.
+  foot 8 on their turn: 64 pictures of 1525 differed in each, now 0. The same fight with
+  every fighter put at feet F9-FF (900 frames): 0 different, the corners at F3 on lines 0-2 as on the cartridge. Check `battle-bracket-past-the-top-of-the-picture-vs-rule-cartridge`.
 
 ## 6. Open
 
