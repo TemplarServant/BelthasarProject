@@ -20,7 +20,7 @@
 #define OW_BG_VLINE 1
 // "The display's" taller picture (a mod, X13 R6): the world's lines above and below the view are composed by the same
 // pass with the picture moved by the view's y0 lines (row y shows the 224 lines' row y + y0: the map's rows past them,
-// from a tilemap built around the moved camera), `band` set: no state is kept and nothing is recorded. A per-line
+// from the whole world), `band` set: no state is kept and nothing is recorded. A per-line
 // table (HDMA, the windows, the fixed colour) takes the nearest view line's entry; an object is drawn from its uncut
 // pieces (the widescreen's), never from OAM past the view's lines (a parked entry would show there).
 static inline int owRowY(const CtFrameWorldView* vw, int y) { return y + vw->y0; }   // (the view's line, past its edges too)
@@ -30,11 +30,25 @@ static inline int owMosY(const CtFrameWorldView* vw, int y, int n) { int l = y +
 // The map's one sampler: BG1 (bg 0) or BG2 (1) at layer pixel (wx, wy), its colour (a CGRAM entry, 0 = clear) and the
 // tile's priority; and BG3 (mode 1 with BG3 priority: a priority tile is a cloud drawn above everything).
 static inline int owMapPx(const CtFrameWorldMap* mp, const CtFrameWorldView* vw, int bg, int wx, int wy, int* prio) {
-  const uint16_t e = vw->cell[bg][((wy >> 3) & 0x1F) * vw->cols + ((wx >> 3) & (vw->cols - 1))];
+  uint16_t e;
+  if (vw->land) {                                   // (a torus: a division only past an edge)
+    int c = wx >> 3, r = wy >> 3;
+    if ((unsigned)c >= CT_LAND_COLS) c = (c % CT_LAND_COLS + CT_LAND_COLS) % CT_LAND_COLS;
+    if ((unsigned)r >= CT_LAND_ROWS) r = (r % CT_LAND_ROWS + CT_LAND_ROWS) % CT_LAND_ROWS;
+    e = vw->land->cell[bg][r * CT_LAND_COLS + c];
+  } else e = mp->cell[bg][((wy >> 3) & 0x1F) * 64 + ((wx >> 3) & 0x3F)];
   const int tx = (e & 0x4000) ? 7 - (wx & 7) : wx & 7, ty = (e & 0x8000) ? 7 - (wy & 7) : wy & 7;
   const int v = mp->px[e & 0x3FF][ty * 8 + tx];
   *prio = (e >> 13) & 1;
   return v ? ((e >> 10) & 7) * 16 + v : 0;
+}
+// A layer's scroll on a line as the view's map wants it. The register counts pixels of the 64 x 32 cells the ROM streams
+// round the camera, 512 x 256 that repeat; on the whole world the same line starts at the place nearest the camera.
+static inline int owLandH(const CtFrameWorldView* vw, int bg, uint16_t h) {
+  return vw->land ? vw->land->camX[bg] + ((h - vw->land->camX[bg] + 256) & 511) - 256 : h;
+}
+static inline int owLandV(const CtFrameWorldView* vw, int bg, uint16_t v) {
+  return vw->land ? vw->land->camY[bg] + ((v - vw->land->camY[bg] + 128) & 255) - 128 : v;
 }
 static inline int owMapPx3(const CtFrameWorldMap* mp, int wx, int wy, int* prio) {
   const uint16_t e = mp->cell3[((wy >> 3) & 0x1F) * 64 + ((wx >> 3) & 0x3F)];
@@ -63,7 +77,7 @@ static void worldObjLine(const CtFrameWorldObjs* fw, int y, uint8_t* pix, uint8_
   for (int i = 0; i < 128; i++) {
     const CtFrameObj* q = &fo->e[i];
     int size = q->size;
-    const int plc = fw->placard[i];
+    const int plc = fw->fig[i] == fw->placard;
     int row = owObjRow(q->y, line, plc, fw->placardDy);
     if (row < 0 || row >= size) continue;
     int x = q->x < 0 ? q->x + 512 : q->x;
@@ -77,7 +91,7 @@ static void worldObjLine(const CtFrameWorldObjs* fw, int y, uint8_t* pix, uint8_
     int i = found[k - 1];
     const CtFrameObj* q = &fo->e[i];
     int size = q->size;
-    const int plc = fw->placard[i];
+    const int plc = fw->fig[i] == fw->placard;
     int row = owObjRow(q->y, line, plc, fw->placardDy);
     int x = q->x < 0 ? q->x + 512 : q->x;
     if (x > 255 && !(X0 > 0 && x < W - X0 + 32)) x -= 512;
@@ -265,13 +279,14 @@ static void owComposeSub(const CtFrameWorldView* vw, const CtFrameWorldMap* mp, 
       if (owLn(fl, CT_OWLN_BG2V, ly + OW_HDMA_LINE, &hv)) v2 = hv;
     }
     if ((hdmaEn & 0x08) && owLn(fl, CT_OWLN_BG1V, ly + OW_HDMA_LINE, &hv)) v1 = hv;
+    const int lineH[2] = { owLandH(vw, 0, h1), owLandH(vw, 1, h2) }, lineV[2] = { owLandV(vw, 0, v1), owLandV(vw, 1, v2) };
     if (tsub & 0x10) owObjLineAt(fo, vw, y, opix, opri, oidx, NULL, 0); else memset(opix, 0, (size_t)W);
     uint8_t* d = owSubScr + (size_t)y * W * 3;
     for (int x = 0; x < W; x++) {
       int ci[2][2] = { { -1, -1 }, { -1, -1 } };                     // [bg][prio]
       for (int bg = 0; bg < 2; bg++) {
         if (!(tsub & (1 << bg))) continue;
-        uint16_t hofs = bg == 0 ? h1 : h2, vofs = bg == 0 ? v1 : v2;
+        const int hofs = lineH[bg], vofs = lineV[bg];
         const int mo = owMosaicOn(fl, bg);
         int wx = hofs + (mo ? owMosaicX(x, X0, mz) : x) - X0, wy = vofs + (mo ? owMosY(vw, y, mz) : owRowY(vw, y)) + OW_BG_VLINE;
         int pr; const int v = owMapPx(mp, vw, bg, wx, wy, &pr);
@@ -460,6 +475,7 @@ void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView*
       if (owLn(fl, CT_OWLN_BG2H, ly + OW_HDMA_LINE, &hv)) bg2hL = hv;
       if (owLn(fl, CT_OWLN_BG2V, ly + OW_HDMA_LINE, &hv)) bg2vL = hv; }
     if (hdmaEn & 0x08) { uint16_t hv; if (owLn(fl, CT_OWLN_BG1V, ly + OW_HDMA_LINE, &hv)) bg1vL = hv; }
+    const int lineH[2] = { owLandH(vw, 0, bg1hL), owLandH(vw, 1, bg2hL) }, lineV[2] = { owLandV(vw, 0, bg1vL), owLandV(vw, 1, bg2vL) };
     for (int x = 0; x < W; x++) {
       int p0 = -1, p1 = -1, p0bg = 5, p1bg = 5;
       bgCover[y * W + x] = 0;
@@ -474,7 +490,7 @@ void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView*
           int sx = x - X0, in2 = (sx >= l2 && sx <= r2) ^ ((fl->w12sel & (0x04 << (4 * bg))) != 0);
           if (in2) continue;
         }
-        uint16_t hofs = bg == 0 ? bg1hL : bg2hL, vofs = bg == 0 ? bg1vL : bg2vL;
+        const int hofs = lineH[bg], vofs = lineV[bg];
         const int mo = owMosaicOn(fl, bg);              // (the mosaic: the line's own scroll, the block's first pixel)
         int wx = hofs + (mo ? owMosaicX(x, X0, mz) : x) - X0, wy = vofs + (mo ? owMosY(vw, y, mz) : owRowY(vw, y)) + OW_BG_VLINE;
         int pr; const int v = owMapPx(mp, vw, bg, wx, wy, &pr);
@@ -550,8 +566,9 @@ void worldComposeAt(uint8_t* fb, const CtFrameWorld* fr, const CtFrameWorldView*
           if (oamTag[i] < 0) {
             int ox, oy, key;
             // (an object's pieces move together: its place, not the piece's -- an animation's frames list other pieces)
-            if (X0 > 0) { const CtFrameObjFree* q = &fo->piece[i]; ox = q->ox; oy = q->oy; key = q->key; }
-            else { ox = fo->ox[i]; oy = fo->oy[i]; key = fo->key[i]; }
+            const int g = X0 > 0 ? fo->piece[i].fig : fo->fig[i];
+            if (g != CT_FRAME_NO_FIG) { const CtFrameWorldFig* q = &fr->figs.e[g]; ox = q->x; oy = q->y; key = q->key; }
+            else { ox = fo->o.e[i].x; oy = fo->o.e[i].y; key = 0x10000 + i; }   // (an entry no figure of this world made)
             oamTag[i] = CtMotSprite(g_mot, key, ox + mp->bg1h, oy + mp->bg1v);
           }
           tag = oamTag[i];

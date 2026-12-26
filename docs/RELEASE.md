@@ -50,8 +50,42 @@ two runs, so nothing is published that was not scanned against the ROM, and the 
    `python tools/release/scan_rom_leaks.py <dir> --rom <ROM> --binaries --corpus ct_assets.dat` (with the
    `--third-party` names step 4 lists: `SDL2.dll`, `setup/SDL2.dll`, `setup/python`; for the APK `lib/<abi>/libSDL2.so`)
    -- it must say `clean`; run each desktop package's setup against the dump, and its game with no ROM present.
+   Then update from the release before, on Windows, Linux and Android ([below](#updating-from-the-release-before)).
 3. **`mode=publish`, `version`, `run_id` (the build run), `title`, `notes`**: those artifacts, byte for byte, as a
    prerelease tagged `version` at the build run's commit.
+
+## Updating from the release before
+
+Required for every release, on Windows, Linux and Android, before `mode=publish`. A clean install shows nothing of what a
+player with last month's folder meets: the update from 0.38.0 to 0.39.0 changed the data's revision, and on Android the app
+refused the old data without opening its file picker again, so the player could not go on.
+
+Start from the release before **as it was published** (its package, not a build of its tag), with the data its own setup
+made, a save made in it and one option changed from its default. Keep a copy of the three files (`ct_assets.dat`,
+`ct_sram.srm`, `ct_settings.ini`) and their SHA-256. Then update as a player does:
+
+- **Windows, Linux**: unpack the new package over the old folder; and once more the other way, the new package in a new
+  folder with the old one's files copied in.
+- **Android**: install the new APK over the old app, never uninstalling it. Both must carry the release key
+  (`apksigner verify --print-certs`): an APK with another signature does not install over the published one. The emulator
+  does.
+
+| The data's revision | What must happen at the first start |
+|---|---|
+| the same as the release before | the game opens with the old `ct_assets.dat`; nothing is asked |
+| changed | the setup screen (Android: the file picker) opens by itself and says why. Made or chosen again, the new data opens the game. Closed without choosing, the same screen is back at the next start |
+
+In both cases the save's SHA-256 is the same after the first start, its slots load, and the changed option still stands. On
+Android try each file the app takes (`ct_assets.dat`, `ct_wide.dat`, `ct_sram.srm`), in the version of this release.
+
+The Steam margins' file has a format version of its own (`CTWD`, the number in `src/widext.c` and `tools/steam_wide.py`; 4
+from 0.36.0 to 0.39.0). With the same number an old `ct_wide.dat` goes on working and nothing is asked. With another one the
+desktop game opens without the margins and leaves the file alone: *Steam margins* is greyed in F1, and nothing says that the
+file is an older version's. Only a new setup, on a computer with the Steam copy, writes it again. The Android picker checks
+the number on its own (`SetupActivity.java`), so a change of the number is made in the three places together, and the release
+notes say it.
+
+Write in the release's record which systems ran it, on which files. A system it did not run on is a reason not to publish.
 
 ## What is inside
 
@@ -87,6 +121,27 @@ On Linux the Python is the player's `python3` unless `--python DIR` names one to
 
 The scanner's two controls: the developer's `src/data/*.h` (tables made from the ROM) must come out NOT CLEAN, and an
 executable with 64 ROM bytes inside must be found.
+
+### Game data and program constants
+
+The game's data comes from the player's ROM (`ct_assets.dat`), never from the source, however short the table. Data is
+what the game's makers chose and the player meets: where a cursor stands, the settings a new game starts with, which pose
+a character takes, the order of a list, a script's operands. What the program needs to work on the console's memory is not
+data: an address, a size, a bit mask, the order of the bit planes.
+
+A search finer than the scanner's (0.39.0: every shared run of 16 bytes, numbers of 1 or 2 bytes kept in 2 or 4, the
+columns of a struct, against the ROM and the decompressed data) found these in the programs. They stay in the source:
+
+| ROM | Source | Why it stays |
+|---|---|---|
+| `FF/FA7B`, 40 bytes | `src/menu_save.c` `CT_SAVE_RECS` | the save's eight blocks: address, bank, size |
+| `FF/FBC1`, 14 bytes | `src/menu_save.c` `CT_PLUS_RECS` | the two blocks New Game + copies: address, bank, size |
+| `C3/09D9`, 16 bytes | `src/seq_racepic.c` `tab09D9` | the order of the bit planes |
+| `C0/FF20`, 16 bytes | `src/move.c` `kMask` | bit masks, set and clear |
+| `C2/055C`, 12 bytes | `src/world.c` `BASES` | six WRAM addresses |
+
+The scanner alone does not show such a table: in a binary it is sure to find only runs of 39 bytes or more, and it does
+not count a window with fewer than 8 distinct values. The Load screen's cursor table (`FF/B6F9`) passed that way in 0.38.0.
 
 ## The data's revision
 

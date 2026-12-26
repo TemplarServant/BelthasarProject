@@ -28,6 +28,7 @@
 #include "ct_vm.h"   // CtNameText
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 #include "battle_ram.h"
 
 #define ROM_ITEM_STRIDE 11         /* fixed record width (items and techs; menu.c) */
@@ -60,7 +61,7 @@ void CtMenuTechBits(const uint8_t* mem, uint8_t* bits37, uint8_t* nextIdx7) {
   // magic gate (bit 0 for charId 0) grants the row past F893's cap. MEASURED on the rule's cartridge, playthrough leg 116
   // f18000 (the Ocean Palace, Crono's single techs): `$7F01E0` 47, `$2837` FC, the menu's `$7F00` FE -- Confuse listed
   // dim as the seventh row, which the port left out (Crono's cap FF/F951 is 02).
-  const int gate = mem[0x101E0];
+  const int gate = mem[B7_IMAGE(B7_MAGIC_LEARNED_CHARS)];
   for (int cch = 0; cch < 7; cch++) {                  // FF/F876: the "next to learn", drawn dim
     int n = 8, a = bits37[cch];
     for (;;) { int b = a & 1; a >>= 1; if (b) break; if (--n == 0) break; }
@@ -256,7 +257,7 @@ void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMe
   // line down "Need " and the word at the caster's sheet + $2D (C2/F011 -> C2/F114 fmt $42: five cells, right-aligned),
   // the TP still needed.
   if (!s->overlay && tab == 0 && rowOk && dim[col] && s->listRan) {
-    const uint8_t* sh = h->mem + 0x2600 + (size_t)(s->charId & 7) * 0x50;
+    const uint8_t* sh = h->mem + BR_CHAR_SHEET + (size_t)(s->charId & 7) * 0x50;
     f->need = sh[0x2D] | (sh[0x2E] << 8);
   }
   // The list is eight rows (C2/BD73 `LDA #0008`), scrolled by $7E:0F4A; a row past the end draws blank (C2/BDA6). The
@@ -272,7 +273,7 @@ void CtMenuTechFill(const CtMenuHost* h, const CtMenuTechState* s, CtFrameTechMe
     // tech, FF/F8AE: `dim[k]`), 0x00 when bit 7 is clear, else 0x08 (usable outside battle, FF/F830-F84B) unless DP $78
     // has bit 7 (a reserve caster). menu2_tech_screen.md.
     r->dim = (uint8_t)dim[k];
-    r->usable = !dim[k] && h->mem[0x0071] < h->mem[MR_ACTIVE_MEMBER_COUNT]                       // 2BDCF BIT $78 / BMI
+    r->usable = !dim[k] && h->mem[MR_MEMBER_INDEX] < h->mem[MR_ACTIVE_MEMBER_COUNT]                       // 2BDCF BIT $78 / BMI
                 && CtMenuTechFieldUsable(h->mem, s->charId, tids[k]);
     // C2/BDD9-BDE6: Y = $15C4 + techId * 11, `LDA #CC0B / JSR C2/EF65` -- the record's eleven cells as they stand, so a
     // magic tech's leading 2F (the star) is drawn in cell 0 and its name starts a cell to the right; EF is the pad.
