@@ -79284,6 +79284,50 @@
       ],
       "note_pass": "an enemy's tech 49 shakes BG2 with BG1 at rest: every picture the cartridge's",
       "notes": "D1/F725 adds the shake to the layers and axes $CCC0 names; tech 49 (`80 4n` with $CCC0 = 14) names BG2's and BG3's Y alone. The canvas holds BG1 and BG2 in one picture, so BG2 is drawn in it at its own place. disasm/notes/battle_fx_streamer.md, \"A shake of BG2 alone\". The formation's own CB is pointed at the entry of its own script that runs 49."
+    },
+    {
+      "name": "battle-tech-ad-flame-of-an-empty-role-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "@0FB:11",
+        "drive=600:n",
+        "frames=600",
+        "hpat=353",
+        "poke=B1D4:81,B1D5:C8,B1E4:81,B1E5:C8",
+        "mon=A014:16,A5B5:8"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: staged cartridge ['F6', 'F7', 'F7', 'F7', 'F7'] f271, port ['F6', 'F7', 'F7', 'F7', 'F7'] f216",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: wram same values in the same order on both sides",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: port frame - cartridge frame per change: +0 x14",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: deaths cartridge [] port []",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: picture 327 frames exact at lags +1:218 +2:109; 0 with no exact match",
+        "sim f0FB_11 [F6 Son of Sun F7  F7  F7  F7 ]: last picture, port f600, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 180,
+      "mutations": [
+        {
+          "file": "src/battle_script.c",
+          "find": "  return v >= 11 ? v : -1;",
+          "replace": "  return -1;",
+          "why": "an empty role resolves to no point, as before: the fifth flame keeps heading 00"
+        }
+      ],
+      "note_pass": "the Son of Sun's tech AD with four targets on the list: the fifth flame's heading $A5B5+4 is 18 on both sides, every picture the cartridge's",
+      "notes": "C1/7639 (the point modes 00-08) indexes $1D0C / $1D23 with the role's byte and tests nothing: an empty role is FF, so the point is $1E0B / $1E22. Tech AD (CD/E76B) aims five effect objects, `76 04 00` .. `76 08 00`; with four targets the fifth reads role 08 = FF. disasm/notes/battle_enemy_anim_script.md sec. 2.3. The fight is the Son of Sun's own formation (@0FB:11) in gato_wait's arena; the first turn is pointed at the entry of his own script that runs AD."
     }
   ],
   "excluded": [

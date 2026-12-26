@@ -189,10 +189,20 @@ static int battleAscRoleOf(const CtBattleHost* h, int k) {
 }
 static int battleAscCmbX(const CtBattleHost* h, int c) { return BT_LIVEX(h, c) & 0xFF; }   // $1D0C,c (the port's live foot)
 static int battleAscCmbY(const CtBattleHost* h, int c) { return BT_LIVEY(h, c) & 0xFF; }   // $1D23,c
+// C1/7639 `LDA $A014,Y / TAX / LDA $1D0C,X` tests nothing: a role nobody fills is FF, and the point is the byte at $1D0C +
+// FF ($1E0B, $1E22), in the pages where the sound driver keeps its work. A script writes the point of every role it has a
+// track for, so one with five effect objects aims the fifth there when the list holds four (tech AD, CD/E82B `76 08 00`).
+static int battleAscEmptyRole(const CtBattleHost* h, int k) {   // $A014,k when it is no combatant, or -1
+  int v = h->mem[BR_ACTION_ROLES + k];
+  return v >= 11 ? v : -1;
+}
 static int battleAscResolvePt(const CtBattleHost* h, int self, int mode, int* gx, int* gy) {
   if (mode >= 0 && mode <= 8) {
     int c = battleAscRoleOf(h, mode);
-    if (c < 0 || c >= 11) return 0;
+    if (c < 0 || c >= 11) {
+      const int v = battleAscEmptyRole(h, mode); if (v < 0) return 0;
+      *gx = h->mem[BR_FOOT_X + v]; *gy = h->mem[BR_FOOT_Y + v]; return 1;
+    }
     *gx = BT_LIVEX(h, c); *gy = BT_LIVEY(h, c); return 1;
   }
   if (mode == 0x12) { *gx = h->mem[BR_RESOLVED_POINT_X]; *gy = h->mem[BR_RESOLVED_POINT_Y]; return 1; }   // C1/767D RTS: the pair as it stands
@@ -242,8 +252,11 @@ static int battleAscResolvePt(const CtBattleHost* h, int self, int mode, int* gx
   if (mode == 0x18) { *gx = 0x80; *gy = 0x80; return 1; }   // C1/77D1-77D9
   if (mode >= 9 && mode <= 0x11) {             // C1/764A: role (mode - 9)'s foot + the cursor offsets $9708/$9713 (CC/E3C7-E3CA
     int c = battleAscRoleOf(h, mode - 9);              //   for a PC, the E4/F604 record's bytes +1/+2 for an enemy: CtBattleCursorOfs)
-    if (c < 0 || c >= 11) return 0;
-    int ox, oy; if (!CtBattleCursorOfs(h, c, &ox, &oy)) return 0;
+    int ox, oy;
+    if (c < 0 || c >= 11) {                            // an empty role: the same sum on the bytes past the tables
+      if ((c = battleAscEmptyRole(h, mode - 9)) < 0) return 0;
+      ox = h->mem[BR_CURSOR_OFFSET_X + c]; oy = h->mem[BR_CURSOR_OFFSET_Y + c];
+    } else if (!CtBattleCursorOfs(h, c, &ox, &oy)) return 0;
     *gx = (BT_LIVEX(h, c) + ox) & 0xFF;         // C1/7653-765A `CLC / LDA $1D0C,X / ADC $9708,X` (8-bit, no clamp)
     int o8 = oy & 0xFF, sum = (BT_LIVEY(h, c) & 0xFF) + o8;
     if (o8 & 0x80) *gy = (sum >= 0x100) ? (sum & 0xFF) : 0;   // C1/7660-766C: a negative offset with no carry floors at 0
