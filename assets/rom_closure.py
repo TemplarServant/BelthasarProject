@@ -373,7 +373,7 @@ def menu_tables(rom):
             t('plaque ($FF:D5E4, 12 tiles)', a, a + 12 * 32)
             t('plaque palette', FF + ep, FF + ep + 32)
     # the cursor graphs (a length byte, then 6-byte cells) the menus load
-    for g in (0xB63D, 0xB6B0, 0xB731, 0xB77A, 0xB7A5, 0xB7FA):   # (+ the battle-mode selector's, C2/E576)
+    for g in (0xB63D, 0xB6B0, 0xB6F9, 0xB731, 0xB77A, 0xB7A5, 0xB7FA):   # (+ the battle-mode selector's, C2/E576)
         t('cursor graph ($FF:%04X)' % g, FF + g, FF + g + 1 + rom[FF + g])
     # the window programs (C2/ED31) and their operand lengths ($FF:BD18, ops 00-14: C2:ED59's eleven handlers)
     t('window program operand lengths ($FF:BD18)', FF + 0xBD18, FF + 0xBD18 + 0x15)
@@ -412,6 +412,8 @@ def menu_tables(rom):
     t('tech target party ($C2:BF2F, 3 words)', C2 + 0xBF2F, C2 + 0xBF2F + 6)
     # the Tech screen's TM lines: the record C2/F362 copies to $7E:9100 (HDMA channel 2 -> $212C), its length first
     t('tech screen TM lines ($FF:BBDA)', FF + 0xBBDA, FF + 0xBBDA + 1 + rom[FF + 0xBBDA])
+    t('gear comparison order ($C2:A644, 7)', C2 + 0xA644, C2 + 0xA644 + 7)
+    t('New Game + worn pieces ($FF:FBCF, 4)', FF + 0xFBCF, FF + 0xFBCF + 4)
     t('Tab stat bytes ($C2:B315, X 0-6)', C2 + 0xB315, C2 + 0xB315 + 7)
     t('gear slot labels ($C2:A3BA, 4 x 10)', C2 + 0xA3BA, C2 + 0xA3BA + 40)
     t('item classes ($C2:88A7)', C2 + 0x88A7, C2 + 0x88A7 + 5)
@@ -676,6 +678,8 @@ def world_tables(rom):
     # bank C2's tables, each from its reader (a word read at the largest index: + 2)
     t('BG tilemap rebuild words (C2:0556/055C/0562, layer 0-2)', C2 + 0x0556, C2 + 0x0562 + 4 + 2)
     t('row fade steps (C2:2062, d & 3F and d < 40)', C2 + 0x2062, C2 + 0x2062 + 0x40)
+    t('leader walk poses (C2:397F, facing * 2 + the step)', C2 + 0x397F, C2 + 0x397F + 8)
+    t('leader standing poses (C2:39AA, facing)', C2 + 0x39AA, C2 + 0x39AA + 4)
     t('boarding boxes (C2:324C/3254/325C, 8 bytes)', C2 + 0x324C, C2 + 0x325C + 8)
     t('Epoch velocities (C2:4899/489B + 4 dir, dir < 4)', C2 + 0x4899, C2 + 0x489B + 12 + 2)
     t('Epoch poses (C2:48C5/48C9 + facing & 3)', C2 + 0x48C5, C2 + 0x48C9 + 3 + 2)

@@ -34,7 +34,7 @@ void obNeg32(uint8_t* frac, uint8_t* iw);                  // C2/1C84/1C9E
 extern const uint8_t* g_owRom;   // the host's ROM image (CtWorldSetRom)
 extern long g_owRomLen;
 static inline uint8_t owRB(long o) { return CtRomByte(g_owRom, g_owRomLen, o); }
-extern const uint8_t kLeadWalkId[8];   // C2:397F, the lead's walk ids (world.c)
+unsigned leadWalkId(unsigned at);      // C2:397F, the lead's walk ids (world.c)
 
 extern CtWorldStream* g_obStream;
 extern CtSoundPort g_owSound;

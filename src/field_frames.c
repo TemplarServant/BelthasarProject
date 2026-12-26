@@ -673,7 +673,7 @@ void fieldLoaderFrame(FieldMain* fm) {
         else { w[MR_FIELD_LEAD_TILE_X] = (uint8_t)((int)fm->px >> 4); w[MR_FIELD_LEAD_TILE_Y] = (uint8_t)((int)fm->py >> 4); w[MR_FIELD_LEAD_FACING] = (uint8_t)fm->pfac; } }
       CtMenuNewGameWipe(w, ctCharBase, (long)sizeof ctCharBase);
       w[0x10000 + 0x61] = 1;
-      { uint8_t* sr = fieldSram(); sr[SR_GAME_FINISHED] = 0; sr[0x1FE1] = 0; }
+      { uint8_t* sr = fieldSram(); sr[SR_GAME_FINISHED] = 0; sr[SR_NEXT_FILE_ID] = 0; }
       if (fm->selftest) printf("loader: blank cart -> C2/956E wipe, $7F0061=1, reboot (C2/832F)\n");
       fm->ldrRebootPend = -1;
     }

@@ -10,6 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "sound_port.h"
+#include "frame.h"        // CtFrameWorldFig: what the OAM build says it drew
 
 typedef struct CtWorldCam {
   uint16_t bg1h, bg2h;   // $20/$21, $22/$23 -- unwrapped camera X, 0..1535
@@ -63,7 +64,6 @@ void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram);
 // +0x40 a column, +0x80 a row, reset each NMI) that is DMA'd in whole 64/128-byte slots (queue $0060+),
 // so the slot bytes not written this frame carry the ring's old contents into VRAM; the port keeps that.
 // Cursors: $E3/$E5 per-BG 8 px column (wrap 192), $E7/$E9 8 px row (wrap 128).
-#define CT_WORLD_VIEW_W 128
 typedef struct CtWorldStream {
   uint16_t tilemap[2][0x800];  // BG1/BG2 64x32 word maps (screen 0 at +0x000, screen 1 at +0x400)
   uint16_t e3[2], e7[2];       // per-BG streaming cursors
@@ -73,20 +73,10 @@ typedef struct CtWorldStream {
   // of frame k+1. Kept as a one-frame pending queue.
   struct { uint8_t bg, isRow; uint16_t addr; int stage; } pend[8];
   int nPend;
-  // The widescreen mod's picture-only maps (CtWorldTilemapView): CT_WORLD_VIEW_W x 32 words a BG, row-major,
-  // wrapping at CT_WORLD_VIEW_W columns; a 21:9 picture with fine scroll needs more than 64 columns.
-  // NULL: use `tilemap`, the streamed layout.
-  uint16_t (*view)[CT_WORLD_VIEW_W * 32];
-  // The scene-adjustments mod's sides past a map's edge: where the BG2 block grid is empty (block 0), the view
-  // takes both BGs' blocks from these 96 x 64 grids (1999 A.D.'s map shows 1000 A.D.'s geography past its
-  // edge, drawn with its own blocks). NULL: none.
-  const uint8_t* ext[2];
 } CtWorldStream;
-// The map's tile (BG1 bg = 0, BG2 1) at layer pixel (wx, wy): the streamed 64x32 layout or the picture's wider one.
+// The map's tile (BG1 bg = 0, BG2 1) at layer pixel (wx, wy), from the streamed 64x32 layout.
 static inline uint16_t CtWorldStreamChip(const CtWorldStream* st, int bg, int wx, int wy) {
-  int row = (wy >> 3) & 0x1F;
-  if (st->view) return st->view[bg][row * CT_WORLD_VIEW_W + ((wx >> 3) & (CT_WORLD_VIEW_W - 1))];
-  int col = (wx >> 3) & 0x3F;
+  int row = (wy >> 3) & 0x1F, col = (wx >> 3) & 0x3F;
   return st->tilemap[bg][(col & 0x1F) + ((col & 0x20) << 5) + row * 0x20];
 }
 
@@ -96,11 +86,12 @@ void CtWorldStreamSeed(CtWorldStream* st, const uint8_t* ram, const uint16_t* vr
 // Build both 64x32 tilemaps around the camera (the C2 loader's full expansion) and align the cursors, for
 // when no live VRAM exists (ct_assets.dat mode). Each slot gets the world column/row nearest the camera.
 void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c);
-// The same maps as a picture-only build (RAM untouched, no cursors) in the widescreen's wider layout
-// (st->view, CT_WORLD_VIEW_W columns round the camera).
-void CtWorldTilemapView(CtWorldStream* st, const uint8_t* ram, const CtWorldCam* c);
-// ...into the caller's two maps (the display's taller picture, X13 R6: another camera's build beside the view's).
-void CtWorldTilemapViewInto(CtWorldStream* st, const uint8_t* ram, const CtWorldCam* c, uint16_t (*view)[CT_WORLD_VIEW_W * 32]);
+// The whole world as cells (BG1, BG2), row by row: 96 x 64 blocks of 2 x 2, straight from the block grids. `ext` (the
+// scene-adjustments mod's sides past a map's edge; NULL: none): where the BG2 grid is empty (block 0) both BGs' blocks come
+// from these 96 x 64 grids (1999 A.D.'s map shows 1000 A.D.'s geography past its edge, drawn with its own blocks).
+#define CT_WORLD_COLS 192
+#define CT_WORLD_ROWS 128
+void CtWorldLandCells(const uint8_t* ram, const uint8_t* const ext[2], uint16_t (*cell)[CT_WORLD_COLS * CT_WORLD_ROWS]);
 
 // Location entry. 7-byte records at $7E:7E00 (count $1B38, from desc[0x15]): [0] cell col | 0x80 (active),
 // [1] cell row, [2] name id, [3]/[4] dest word (& 0x1FF location, >> 9 facing/flags -> $0104), [5]/[6] dest
@@ -154,6 +145,7 @@ int CtWorldAnimFrame(const uint8_t* B, int* dx, int* dy, int* name, int* flip);
 int CtWorldAnimPiece(const uint8_t* B, int piece, int* dx, int* dy, int* name, int* flip);  // piece i of the descriptor's list
 uint16_t CtWorldAnimPtrForId(unsigned id);         // op 0x30 == C2/1CDA: $C3:E000[id], the direct 8-bit index
 int CtWorldAnimIdForPtr(int ptr, int lo, int hi);   // inverse of op 0x30: the $C3:E000 id that yields ptr, or -1
+int CtWorldAnimIdForDesc(int desc, int lo, int hi); // the first of those ids whose script opens with this frame (op 4), or -1
 int CtWorldAnimDesc(const uint8_t* B);          // the op-4 descriptor pointer the anim sub-VM is parked on, or -1
 int CtWorldAnimDescPiece(int desc, int piece, int* dx, int* dy, int* name, int* flip);   // piece i of the bank-$C3 descriptor at `desc`
 
@@ -169,16 +161,18 @@ void CtWorldDrawListReset(uint8_t* ram);    // C2/0C4D -- at the top of the worl
 // C2/032E + C2/034D + C2/0CEA/0D08: park the OAM shadow and decode the list into $7E:0700/$0900 -- after the
 // object pass (C2/0336). The next NMI DMAs it to OAM, so the raster shows the previous frame's build.
 void CtWorldOamBuild(uint8_t* ram, uint16_t scrollH, uint16_t scrollV);
-// The picture's record of that build (render-only, no RAM): which object's piece each OAM entry is (block * 16 +
-// piece, -1 = none; a key that survives entries moving between slots), and every piece without C2/0D97's -15..255
-// X cut (for the widescreen's sides), in OAM order (first in front).
-typedef struct CtWorldPiece { int16_t x, y; uint16_t word; uint8_t size; int key; int16_t ox, oy; } CtWorldPiece;   // ox/oy: its object's place
+// The picture's record of that build (render-only, no RAM): the figures it drew (frame.h CtFrameWorldFigs) and every
+// piece of theirs without C2/0D97's -15..255 X cut (for the widescreen's sides), both in OAM order (first in front).
+typedef struct CtWorldPiece { int16_t x, y; uint16_t word; uint8_t size, fig; } CtWorldPiece;
 #define CT_OW_WIDE_MAX 256
-const int* CtWorldOamKeys(void);                                    // [128], the last build's (the object: block)
-const int16_t* CtWorldOamObjPos(void);                              // [128][2], that object's place on screen
+const CtFrameWorldFigs* CtWorldOamFigs(void);                       // the last build's
+int CtWorldOamLost(void);                                           // frames shown that found no free node, and pieces past
+                                                                    //   CT_OW_WIDE_MAX, since the start (0: nothing left out)
+int CtWorldOamFromFigs(const uint8_t* ram, const CtFrameWorldFigs* figs, uint8_t* oam);   // the OAM made again from the figures
+                                                                    //   alone (0x220 bytes); returns its entries
 int CtWorldOamBlock(int blk, uint8_t* out);                         // (the widescreen's ghosts) block blk as the last build drew
                                                                     //   it (64 bytes into out); 1 = its script stood on op 0x31
-int CtWorldGhostStep(uint8_t* B, int key, uint16_t scrollH, uint16_t scrollV, CtWorldPiece* out, int max, int* ox, int* oy);
+int CtWorldGhostStep(uint8_t* B, uint16_t scrollH, uint16_t scrollV, CtWorldPiece* out, int max, CtFrameWorldFig* fig);
 int CtWorldOamWide(const CtWorldPiece** out);                       // the last build's pieces, their count
 int  CtWorldObjShown(int blockAddr);        // != 0 iff that block enqueued a frame this frame
 // The lead block's animation: C2/3404's C2/1CDA installs (stand every idle frame, walk on a press, the

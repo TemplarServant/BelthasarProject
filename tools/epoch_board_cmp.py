@@ -26,6 +26,7 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 
 from ctlib import peekshots
 
@@ -201,6 +202,72 @@ def omen():
         oo = raw_rgb(o_raw, True)
         n = sum(po(x, y) != oo(x, y) for y in range(0, 224) for x in range(256))
         print('epoch-omen: picture port f%d / cartridge f%d %d px differ' % (f + 361 + OMEN_BOOT, f, n))
+    return 0
+
+
+EDGE_O = ['0:60', '100:2'] + ['0:30', '100:2'] * 93 + ['0:44', '80:300', '0:20', '20:400', '0:60']
+EDGE_P = ['n:198', 's:1', 'n:125', 'a:1', 'n:160', 'a:2'] + ['n:30', 'a:2'] * 93 + ['n:44', 'r:300', 'n:20', 'd:400', 'n:80']
+
+
+def edges(tag='epoch-edges'):
+    """The Epoch over the map's edges: the free flight, then Right until the camera has gone round the side edge ($600, C2/0568)
+    and Down until it has gone round the bottom one ($400, C2/066C). Every frame of the flight: the scrolls `$20-$2B` and the
+    Epoch's place `$0290/$0292`, the port (CT_OWDUMP) on the cartridge's clock + `shift`. Pictures: each frame from 8 before
+    to 8 after either crossing, and every eighth one while an edge stands in the picture."""
+    os.makedirs(OUT, exist_ok=True)
+    first, last, shift = 3076, 3082 + 300 + 20 + 400 + 40, WORLD_D4_SHIFT
+    r = subprocess.run([os.path.join(ROOT, 'build', 'ct.exe'), '--monitor', '7E0020:12,7E0290:4', '--from',
+                        os.path.join(JK, 'states', 'ch24.state'), '--btnscript', ','.join(EDGE_O), '--frames', str(last + 4)],
+                       cwd=ROOT, env=dict(os.environ, CT_ORACLE_LOGICAL='1'), capture_output=True, text=True, errors='replace')
+    words = lambda h: tuple(int(h[k + 2:k + 4] + h[k:k + 2], 16) for k in range(0, len(h), 4))
+    o = {}
+    for l in r.stdout.splitlines():
+        m = re.match(r'\s+f(\d+)\s+7E0020=([0-9A-F]{24})\*?\s+7E0290=([0-9A-F]{8})', l)
+        if m:
+            o[int(m.group(1))] = words(m.group(2)) + words(m.group(3))
+    cam = [(f, o[f][0], o[f][3]) for f in range(first, last) if f in o]      # BG1's scroll: $20, $26
+    side = [b[0] for a, b in zip(cam, cam[1:]) if abs(a[1] - b[1]) > 0x300]
+    down = [b[0] for a, b in zip(cam, cam[1:]) if abs(a[2] - b[2]) > 0x200]
+    shots = {f for x in side + down for f in range(x - 8, x + 9)}
+    shots |= {f for f, h, v in cam if f % 8 == 0 and (h > 0x500 or v > 0x400 - 224)}
+    shots = sorted(shots)
+    with tempfile.TemporaryDirectory(dir=OUT) as td:
+        env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1',
+                   CT_SRAM=os.path.join(JK, 'srm', 'ch24.srm'), CT_SHOTS=os.path.join(td, 'p'), CT_OWDUMP=os.path.join(td, 'w'),
+                   CT_OWDUMP_AT='%d-%d' % (first + shift, last + shift), CT_OWLANDCMP='1',
+                   CT_SHOTS_AT=','.join(str(f + shift) for f in shots + [last]), CT_SHOTS_EXIT='1')
+        r = subprocess.run([os.path.join(ROOT, 'build', 'Belthasar.exe'), '--assets', 'ct_assets.dat', '--boot', '--walkscript',
+                            ','.join(EDGE_P)], cwd=ROOT, env=env, capture_output=True, text=True, errors='replace')
+        p = {}
+        for f in range(first, last):
+            path = os.path.join(td, 'w_f%d' % (f + shift))
+            if os.path.exists(path):
+                with open(path, 'rb') as d:
+                    b = d.read(0x294)
+                p[f] = struct.unpack('<6H', b[0x20:0x2C]) + struct.unpack('<2H', b[0x290:0x294])
+        both = [f for f in range(first, last) if f in o and f in p]
+        bad = [f for f in both if o[f] != p[f]]
+        print(tag + ': %d frames, %d side and %d bottom edge(s) crossed (cartridge %s), %d differ in the scrolls or the place%s' % (
+            len(both), len(side), len(down), ', '.join('f%d' % x for x in side + down) or '-', len(bad),
+            ': f%d cartridge %s port %s' % (bad[0], ' '.join('%04X' % v for v in o[bad[0]]), ' '.join('%04X' % v for v in p[bad[0]])) if bad else ''))
+        for l in r.stdout.splitlines():
+            if l.startswith('owland:'): print(tag + ': port says ' + l)
+        got = peekshots.shots(os.path.join(JK, 'states', 'ch24.state'), ','.join(EDGE_O), [f + 1 for f in shots],
+                              env=dict(os.environ, CT_ORACLE_LOGICAL='1'), prefix=os.path.join(td, 'o'))
+        worst, n, total = [], 0, 0
+        for f in shots:                                   # the port's picture P is the cartridge's --peek P + 1, as the world map's
+            pp = os.path.join(td, 'p_f%d.raw' % (f + shift))
+            if not (os.path.exists(pp) and os.path.exists(got[f + 1])):
+                continue
+            po, oo = raw_rgb(pp, False), raw_rgb(got[f + 1], True)
+            d = sum(po(x, y) != oo(x, y) for y in range(224) for x in range(256))
+            n += 1; total += d
+            if d: worst.append((f, d))
+            if d and os.environ.get('EPOCH_DUMP'):
+                import shutil
+                shutil.copy(pp, os.path.join(OUT, '%s_p%d.raw' % (tag, f))); shutil.copy(got[f + 1], os.path.join(OUT, '%s_o%d.raw' % (tag, f)))
+        print(tag + ': %d pictures of %d, %d differ, %d px%s' % (n, len(shots), len(worst), total,
+              ': ' + ', '.join('f%d %d' % w for w in worst[:8]) if worst else ''))
     return 0
 
 
@@ -636,6 +703,8 @@ def main():
         return gauge()
     if '--omen' in sys.argv:
         return omen()
+    if '--edges' in sys.argv:
+        return edges()
     if '--flight' in sys.argv:
         os.makedirs(OUT, exist_ok=True)
         return flight()

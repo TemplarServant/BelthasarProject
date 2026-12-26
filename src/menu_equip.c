@@ -53,7 +53,7 @@ static void mColumnFill(const uint8_t* m, int scroll, int brightRow, CtFrameEqui
 }
 // The detail on the right: the name, LEVEL, the 4 equipped items, the 7 stats, EXP and NEXT.
 static void mDetailFill(const CtMenuHost* h, int charId, int brightGear, CtFrameEquipDetail* o) {
-  const uint8_t* sh = h->mem + 0x2600 + (size_t)(charId & 7) * SH_STRIDE;
+  const uint8_t* sh = h->mem + BR_CHAR_SHEET + (size_t)(charId & 7) * SH_STRIDE;
   const uint8_t eq[4] = { sh[SH_WEAPON], sh[SH_HELM], sh[SH_ARMOR], sh[SH_ACCESSORY] };
   o->charId = charId & 7; CtNameText(h->mem + BR_CHAR_NAME + (charId & 7) * 6, o->name);
   o->lv = sh[SH_LEVEL]; o->brightGear = brightGear;
@@ -69,7 +69,7 @@ static void mDetailFill(const CtMenuHost* h, int charId, int brightGear, CtFrame
 }
 // The picked member's panel over the gear's column (the Equip screen shows only this member, not the party column).
 static void mPickedFill(const uint8_t* m, int charId, CtFrameMenuPanel* o) {
-  const uint8_t* sh = m + 0x2600 + (size_t)(charId & 7) * SH_STRIDE;
+  const uint8_t* sh = m + BR_CHAR_SHEET + (size_t)(charId & 7) * SH_STRIDE;
   o->on = 1; o->charId = charId & 7; CtNameText(m + BR_CHAR_NAME + (charId & 7) * 6, o->name);
   o->lv = sh[0x12];
   o->hp = sh[3] | (sh[4] << 8); o->hpMax = sh[0x3F] | (sh[0x40] << 8);   // +0x3F (string 06)
@@ -86,7 +86,7 @@ static int mTone(int now, int was) {                          // C2/A609: 00 / 0
 static void mPreviewFill(const uint8_t* m, int charId, int gearSlot, int candId, CtFrameEquipMenu* f) {
   static const uint8_t kSheetOff[4] = { 0x29, 0x27, 0x28, 0x2A };   // C2/A4AB by slot: weapon helm armor accessory
   uint8_t tmp[SH_STRIDE], now[11];                  // CtMenuRecalcDerived's 11 bytes: +36..+3C, +3D, +3E, +3F/+40
-  const uint8_t* sh = m + 0x2600 + (size_t)(charId & 7) * SH_STRIDE;
+  const uint8_t* sh = m + BR_CHAR_SHEET + (size_t)(charId & 7) * SH_STRIDE;
   const uint8_t* was = sh + SH_STATS;                          // the committed values (C2/A600 LDA $9A90,X)
   memcpy(tmp, sh, sizeof tmp);
   tmp[kSheetOff[gearSlot & 3]] = (uint8_t)candId;                   // C2/A5D6 STA $9A90,X
