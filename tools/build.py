@@ -18,7 +18,7 @@ It guards against three ways a build can look OK when it is not:
      changed source (its object is newer than the bump): then the edit changes no code (a comment) and the build is
      certified.
 
-Usage:  python tools/build.py [ct|Belthasar|ct_world|ct_viewer|ct_tables_proof]
+Usage:  python tools/build.py [ct|Belthasar|ct_world|ct_viewer|ct_tables_proof|ct_player_files]
         CT_DATAFREE=1: Belthasar without the generated tables compiled in (docs/ROM.md)
         CT_BUILD_DIR=<dir under the repo>: build into another tree (e.g. build_alt)
         CT_COVERAGE=1: gcc --coverage on every executable but ct_oracle (tools/covmap.py)
@@ -50,9 +50,10 @@ VCVARS_REL = r"VC\Auxiliary\Build\vcvars64.bat"
 CMAKE_REL = r"Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
 NINJA_REL = r"Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"
 
-KNOWN_TARGETS = ("ct", "ct_oracle", "Belthasar", "ct_world", "ct_viewer", "ct_tables_proof")
-# Built only when named: the table pack's byte-for-byte proof (tools/gen/tables_proof.py; EXCLUDE_FROM_ALL in CMake).
-OPTIONAL_TARGETS = ("ct_tables_proof",)
+KNOWN_TARGETS = ("ct", "ct_oracle", "Belthasar", "ct_world", "ct_viewer", "ct_tables_proof", "ct_player_files")
+# Built only when named (EXCLUDE_FROM_ALL in CMake): the table pack's byte-for-byte proof (tools/gen/tables_proof.py) and
+# the player's files as the Android app takes them (tools/player_files_check.py).
+OPTIONAL_TARGETS = ("ct_tables_proof", "ct_player_files")
 # The old name ct_field still selects the playable host.
 TARGET_ALIASES = {"ct_field": "Belthasar"}
 

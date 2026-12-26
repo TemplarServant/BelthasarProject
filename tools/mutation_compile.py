@@ -18,8 +18,9 @@ request (.github/workflows/ci.yml, a job of its own). Prints
 "Unproven" is a fault in a file that does not compile here unedited, or that no source includes: nothing was learned about
 it, so the run fails. So does an "unread" one, with an edit no source read here contains (under an #if none of the
 definitions turns on, in a macro nobody uses), unless the mutation says why in a field of its own, "unread". "Not checked"
-is a fault this tool cannot judge: in code another system builds (its "os"), in C++, or unread and declared so. It is
-named, never counted among those that compile, and is no failure. A NAME that is no check, and a run that compiled no fault at all, fail too.
+is a fault this tool cannot judge: in code another system builds (its "os"; a source whose only trouble unedited is that
+there is no jni.h, the Android NDK's), in C++, or unread and declared so. It is named, never counted among those that
+compile, and is no failure. A NAME that is no check, and a run that compiled no fault at all, fail too.
 """
 import json
 import os
@@ -41,6 +42,10 @@ ROOT = obj_identity.ROOT
 GAME = obj_identity.DEFS
 ORACLE = ['-DCT_XLAT_HDMA_REF', '-DCT_XLAT_SEQ_C3', '-DCT_DATAFREE']
 ASKS = re.compile(r'CT_XLAT_NO_GWARP|CT_XLAT_HDMA_REF|CT_XLAT_SEQ_C3|CT_AUDIO_SPC_DEFAULT|#\s*include\s*"seq_xlat\.h"')
+
+
+# (gcc, clang: the first error of a source for the Android NDK, on a computer without it)
+NO_JNI = re.compile(r"fatal error: (jni\.h: No such file|'jni\.h' file not found)")
 
 
 def variants(tree, rel):
@@ -160,6 +165,8 @@ def main():
                     if not units[f]:
                         return name, k, 'unproven', 'no source includes ' + f
                     if all(u in broken for u in units[f]):
+                        if all(NO_JNI.search(broken[u]) for u in units[f]):
+                            return name, k, 'unchecked', f + ' is built only with the Android NDK: no jni.h here'
                         return name, k, 'unproven', units[f][0] + ' does not compile here: ' + broken[units[f][0]]
                 lab = labs.get()
                 try:

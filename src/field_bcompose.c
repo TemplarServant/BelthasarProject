@@ -437,6 +437,10 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
   if (fm->battlePhase && g_bootHave && fm->liveHost.frames >= CtBattleBootSheetFrame(&fm->liveHost) - 1) fieldBootObjSheet(bmem);   // (- 1: the fight picture is P + 1)
   const int bBoot = g_bFieldOam && g_bootHave && fq->vm;   // (the boot's pictures)
   static CtFrameObjs bObjs;
+  // (the sprites off the arena's lines: HDMA channel 4's record there is $BE8D, TM and TS -- no sprite shows on a frame with
+  //  the OBJ bit off TM, unless the sub screen's reach the picture by the math. battle_sprite_zorder.md, "Off the screens".)
+  const int bObjOff = fm->battlePhase && fm->liveHost.frames > 0 && !CtBattleTailHdma() && !(bmem[BR_PPU_HDMA_TM] & 0x10)
+                      && !((bmem[BR_PPU_HDMA_TM + 1] & 0x10) && (bmem[BR_PPU_HDMA_CGWSEL] & 0x02) && (bmem[BR_PPU_HDMA_CGWSEL + 1] & 0x27));
   const CtFrameObjs* bFo = NULL;
   if (bBoot) {
     // (the field's last OAM and VRAM, which no NMI of the boot ships again -- but one CGRAM, the page every NMI ships:
@@ -446,7 +450,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     bFo = &bObjs;
   } else
   battleCombatantsRender(&bPieces, bOam ? bOamMem : bmem, bOam ? &g_bOamHost : &fm->liveHost);
-  const int nCmbPieces = bPieces.n;
+  int nCmbPieces = bPieces.n;
   { void* const km = g_mot; g_mot = NULL;              // (the cloud, the bracket and the hand: as drawn below)
     if (!fm->defeatHold) {
       battleFxCloudRender(&bPieces, &fm->liveHost);            // a program's sprite cloud (CD/2BFC), OAM 4-19
@@ -473,6 +477,7 @@ void fieldBattleCompose(FieldMain* fm, const CtFrameWindows* fw, Field* fq, cons
     }
   }
   fieldPieceIdCheck(&bPieces, bFo, &fm->assets, fm->frameNo);
+  if (bObjOff) bPieces.n = nCmbPieces = 0;
   // (THE LINE LIMITS: the entries' list, plot's note)
   if (fm->battlePhase && g_fw == CAMW) CtFramePiecesLimits(&bPieces);
   if (fm->hd) {

@@ -28,6 +28,7 @@
 #include "tables/animeng_sheet_pc.h"  // sheets: Crono $D272C0, Marle $D40000 (uncompressed in ROM)
 #include "tables/animeng_e4_pc.h"     // pose selections: idle cycle, attack ladder, foot origins
 #include "field_canvas.h"
+int hostPicH(void);                 // field_worldloop.h: the lines of the picture shown (CAMH, or a taller one's)
 #include "battle_draw.h"
 #include "battle_pieces_cmp.h"   // (the pieces check: the classes and the VRAM image it reads)
 #include "fight_list.h"
@@ -256,9 +257,16 @@ static void bpFigure(CtFramePieces* fp, int sheet, int frame, int unit) {
   CtFramePiece* p = &fp->e[fp->n - 1];
   p->sheet = (int16_t)sheet; p->frame = (uint8_t)frame; p->unit = (uint8_t)unit;
 }
+// An entry's Y is one byte (`$0701,X`) and the PPU's lines wrap at 256: a piece whose sum passes the top of the picture
+// (the bracket's C1/112E, the hand's C1/19D4, the shadow's CF/EAA5, a number's C1/5C16) stands at Y = F1-FF and shows its
+// last rows on the first lines. The piece is placed there once, whatever the blitter's sum: its pixels move with it.
+// In a picture taller than the 224 lines (a mod) a sum below 0 stays above it and one from 0 up below it, where the fighter is.
+static int g_bRecDy;                                // (the blitter's y - the piece's)
 static void bpBegin(CtFramePieces* fp, int x, int y, int size, int order, int hf, int vf, const uint16_t* palw) {
   CtFramePiece* p = g_bRecCur = bpNew(fp, CT_PIECE_OBJ);
   if (!p) return;
+  { const int raw = y & 0xFF, at = raw >= CAMH && (y < 0 || (raw > 256 - size && hostPicH() <= CAMH)) ? raw - 256 : raw;
+    g_bRecDy = y - at; y = at; }
   p->x = (int16_t)x; p->y = (int16_t)y; p->size = (uint8_t)size; p->order = (uint8_t)order;
   p->hflip = (uint8_t)(hf != 0); p->vflip = (uint8_t)(vf != 0);
   p->prio = (int8_t)g_bObjSubPrio; p->pal = (int8_t)g_bObjPalCur; p->owner = g_motOwn;
@@ -272,7 +280,7 @@ static void bpBegin(CtFramePieces* fp, int x, int y, int size, int order, int hf
 static void bpPix(int x, int y, int v) {             // colour index v (not 0) at screen (x, y)
   CtFramePiece* p = g_bRecCur;
   if (!p) return;
-  const int rx = x - p->x, ry = y - p->y;
+  const int rx = x - p->x, ry = y - g_bRecDy - p->y;
   if (rx >= 0 && rx < p->size && ry >= 0 && ry < p->size) p->px[ry][rx] = (uint8_t)v;
 }
 static void bpEnd(void) { g_bRecCur = NULL; g_bRunAt = 0; }
@@ -1911,7 +1919,7 @@ static void battleShadowRender(CtFramePieces* fp, const uint8_t* mem, const CtBa
   static uint8_t win[0x12][32];
   static const int name[4] = { 0x00, 0x01, 0x10, 0x11 };                 // VRAM $02 $03 $12 $13, rebased
   for (int q = 0; q < 4; q++) { const uint8_t* s = CtBattleShadowTile(q); if (!s) return; memcpy(win[name[q]], s, 32); }
-  int ox = ((BT_LIVEX(h, cmb) & 0xFF) - 8) & 0xFF, oy = ((BT_LIVEY(h, cmb) & 0xFF) - 4) & 0xFF;   // CF/EA97-EAA5
+  int ox = ((BT_LIVEX(h, cmb) & 0xFF) - 8) & 0xFF, oy = (BT_LIVEY(h, cmb) & 0xFF) - 4;   // CF/EA97-EAA5 (its sign: bpBegin)
   { int keep = g_bObjPalCur; g_bObjPalCur = spal;                       // its attribute's palette (1)
     int keepPr = g_bObjSubPrio; if (g_bObjPrioMask) g_bObjSubPrio = (sattr >> 4) & 3;   // ...and priority
     battleBlitCell(fp, win, 0x12, 0, ox, oy, palw, 0, 0);
@@ -1920,7 +1928,7 @@ static void battleShadowRender(CtFramePieces* fp, const uint8_t* mem, const CtBa
   if (getenv("CT_BATTLE_ASCTRACE")) {
     static int lastO[11] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
     if (lastO[cmb] != (ox << 8 | oy)) { lastO[cmb] = ox << 8 | oy;
-      fprintf(stderr, "battleshadow f%d cmb%d oam=%02X %02X 02 %02X\n", h->frames, cmb, ox, oy, sattr & 0xFF); }
+      fprintf(stderr, "battleshadow f%d cmb%d oam=%02X %02X 02 %02X\n", h->frames, cmb, ox, oy & 0xFF, sattr & 0xFF); }
   }
 }
 // The OBJ palette a combatant's cells carry: CF/EB1E `$37 = $9930,X | $99A9,X` (X = cmb + $0C), whose palette field is
@@ -2074,7 +2082,8 @@ void battleBracketRender(CtFramePieces* fp, const uint8_t* mem, const CtBattleHo
     g_bObjPalCur = pal;                                  // the entry's palette (the sprites' colour math)
     g_bObjSubPrio = h->mvInited ? (e[k].attr >> 4) & 3 : -1;   // ...and its priority (a live fight's screens)
     g_bRunAt = k;
-    battleBlitCell(fp, win, 0x12, 0, e[k].x, e[k].y, palw, (e[k].attr >> 6) & 1, (e[k].attr >> 7) & 1);
+    // (Y from F4: the foot is under 12, the sum below 0; F1-F3: a foot of FD-FF, below the picture)
+    battleBlitCell(fp, win, 0x12, 0, e[k].x, e[k].y >= 0xF4 ? e[k].y - 256 : e[k].y, palw, (e[k].attr >> 6) & 1, (e[k].attr >> 7) & 1);
     g_bObjPalCur = -1; g_bObjSubPrio = -1;
   }
 }
@@ -2106,7 +2115,7 @@ void battleTargetCursorRender(CtFramePieces* fp, const uint8_t* mem, CtBattleHos
       palw[i] = (uint16_t)(h->fxCgram[(128 + 16 * pal + i) * 2] | (h->fxCgram[(128 + 16 * pal + i) * 2 + 1] << 8));
     g_bObjPalCur = pal;
     g_bObjSubPrio = (attr >> 4) & 3;                        // (THE HAND UNDER THE MIST)
-    int ax = h->handOamShown[d].x, ay = h->handOamShown[d].y;
+    int ax = h->handOamShown[d].x, ay = h->handOamShown[d].y > 256 - 16 ? h->handOamShown[d].y - 256 : h->handOamShown[d].y;
     g_bRunAt = d;
     bpBegin(fp, ax, ay, 16, CT_PIECE_QUADS, 0, 0, palw);
     for (int cy = 0; cy < 2; cy++)

@@ -377,6 +377,18 @@
       "doc": "fx_forest_bat3 with Crono's crit rate $5E72 = FF -- the private file's own poke on bat3_lake."
     },
     {
+      "path": "saves/battle_re/fort_last_stand.state",
+      "recipe": "fx_fort_last_stand",
+      "kind": "state",
+      "doc": "Ozzie's Fort, the last room (loc 0B4): just entered: Great Ozzie, Super Slash and Flea Plus before their scene and its fight"
+    },
+    {
+      "path": "saves/battle_re/inner_lavos_entered.state",
+      "recipe": "fx_inner_lavos_entered",
+      "kind": "state",
+      "doc": "the inner Lavos's room (loc 1DB), just entered, its fight not yet begun"
+    },
+    {
       "path": "saves/battle_re/death_peak_snow.state",
       "recipe": "fx_death_peak_snow",
       "kind": "state",

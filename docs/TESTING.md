@@ -166,6 +166,23 @@ python tools/check_select.py --selftest      # the C reader (check check-select-
 - **Windows**: MSVC has no gcov; build the map on Linux or WSL. The selection itself (check_select.py) runs anywhere
   given the map file.
 
+### The route's legs a change touches
+
+A change of behaviour also names the legs of the route (`tools/playthrough/route.txt`) that play what it changes, in its pull
+request, and runs them before it asks to be merged:
+
+```
+python tools/playthrough.py cmp 135_death_peak_0f6,136_death_peak_terrace [--clock] -j2
+```
+
+Name them by where the change can be seen: the rooms, the fights, the menu or the world map it is about, and the first leg
+after each -- a frame gained or lost shows where control comes back. The map cannot choose them: the whole route is one check in
+it, and the full tier alone runs that check. A shared mechanism (the start or the end of every fight, a load, a fade) needs `cmp
+all`. A session with no ROM or no states asks one that has them, and says so under Open until it is done.
+
+Why: on 2026-12-26 a correction of the snow after a fight passed its own check, and in the night's joined suite leg
+135_death_peak_0f6 was DIFFERENT: the control came back one frame early. These two legs take two minutes, three with `--clock`, with nothing cached.
+
 ## The one rule that matters: signatures, not exit codes
 
 Selfchecks now return a meaningful process exit (0 = success criteria, 1 = mismatch,

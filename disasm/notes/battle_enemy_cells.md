@@ -419,3 +419,15 @@ Comment blocks that stood in `src/battle_draw.c`, verbatim; the code keeps the R
   (c % 8) * 2 + 0x20 * (c / 8) -- combatant 3's raster -- and showed cells 4-7 whole a level ahead on the frames
   between the two packets (9-10 px a picture).
   ```
+
+## A pose past the end of its records wraps inside the bank (2026-12-26)
+
+C1/1C7A-1C9B: the record is `$967B` x stride (C1/00A7) added to the 16-bit address `$1C78,X` (`REP #21 / ADC $A9 / STA $BA`); the bank
+byte `$BC` is copied from `$1C7A,X` and takes no carry. A script can publish pose FF: technique AA of id C2 brings DC and DD back,
+and for 15 frames `$9907` = FF for the one at combatant 7 (records of 40 bytes at E3:DF98). The record is then E3:0770, whose four
+cells stand at (-114, 64), (-115, 64), (-115, 0), (-114, 0): off the picture. The port added the pose in a straight line and read
+E4:0770, whose cells fell on the screen. (The OAM it builds was right: `$9F47` holds the offsets of the cartridge's record.) `poseRecAt`
+(src/battle.c) reads a character's records the same way.
+
+MEASURED on the rule's cartridge, @1D3:14 with C2 revived into AA, 7000 frames: 15 pictures of f2419-f2433 differed, OBJ VRAM tiles 082-097
+with them; now 0. Check `battle-pose-ff-record-wraps-in-its-bank-vs-rule-cartridge`.

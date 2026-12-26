@@ -3169,6 +3169,7 @@ int main(int argc, char** argv) {
     if (fm->f.vm) CtSceneSetLoadFadeIn(fm->f.vm, fm->inLoadFade);  // (the live scene keeps this frame's until the next tick sets it)
     g_vmTickedFrame = 0;
     // (g_bDriftAdj: at file scope since the loop's blocks moved out of main(), D8)
+    fieldFightLinesFill(fm);                               // (its first reader: a shake of one layer moves the drift below)
     if (fm->f.sd && fm->f.vm) {
       fieldBattleDriftFrame(fm);   // the field page's drift under a fight (moved out of main() unchanged, D8)
     }
@@ -3297,7 +3298,6 @@ int main(int argc, char** argv) {
     // picture shows it -- the camera's lag behind the HDMA set and the +1 line above, the same for the three -- and the
     // canvas pixel under the screen's first is the camera. The field's picture only, 256 wide (the widescreen, a mod,
     // draws the map past the tilemap's 256 columns and keeps the map in the middle too).
-    fieldFightLinesFill(fm);
     if (fm->f.sd) {
       fieldPictureFrame(fm);   // the field picture's frame (moved out of main() unchanged, D8)
     }

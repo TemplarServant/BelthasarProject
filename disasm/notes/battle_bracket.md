@@ -96,6 +96,21 @@ GRADED:
 * 31 whole-frame canaries moved; the old and new frames of every one differ only inside the bracket's 24x40 box
   (52 pixels = the grey band's phase; about 225 = the live foot 3 px lower after GATO's attack).
 
+### Past the top of the picture (2026-12-26)
+
+An entry's Y is one byte and the PPU's lines wrap at 256. The bracket's two top entries stand at the foot's Y - 36, the two
+bottom ones at Y - 12: a chooser pushed up to foot 8 has the bottom two at Y = FC, whose rows 4-15 are lines 0-11 of the
+picture, and the top two at E4 (228), on no line. The port wrote FC as 252, below the picture, so the two bottom corners were
+missing. The same byte holds for every piece the fight draws: the target hand (C1/19D4), a cell and its shadow (CF/EAA5),
+a number (C1/5C16).
+
+* src/battle_draw.c `bpBegin`: the piece is placed once, at `Y - 256` when its byte reaches past line 255 back to line 0;
+  `bpPix` moves its pixels with it. A picture taller than the 224 lines (a mod) shows lines above and below them, 76 and 41 at
+  4:3, so there the sum's sign decides: below 0 the piece stays above, from 0 up it stays below, where the fighter is.
+* Measured: enemy C5 (tech 40) and 8E, 1800 frames each in gato_wait's arena, the technique leaves a character at
+  foot 8 on their turn: 64 pictures of 1525 differed in each, now 0. The same fight with
+  every fighter put at feet F9-FF (900 frames): 0 different, the corners at F3 on lines 0-2 as on the cartridge. Check `battle-bracket-past-the-top-of-the-picture-vs-rule-cartridge`.
+
 ## 6. Open
 
 * The idle state's consumption lag (0-2 frames) is not modelled.

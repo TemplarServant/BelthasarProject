@@ -212,7 +212,7 @@ typedef struct CtFrameMap {
 // colour math, the widescreen's sides and the extra lines read it, never the tables. Registers, not intents: an effect is a
 // program of lines. The cartridge feeds lines 0..210 (its V-IRQ stops the HDMA at 211 and blanks the screen); the ones after
 // are the tables read on, for the mods that show them.
-enum { CT_FIGHT_LINES = 224, CT_FIGHT_IRQ_LINE = 211 };
+enum { CT_FIGHT_LINES = 224, CT_FIGHT_IRQ_LINE = 211, CT_FIGHT_UNDER = 256 };
 typedef struct CtFrameFightRegs {
   int TM, TS, TMW, TSW, cgwsel, cgadsub, fixR, fixG, fixB, hs3, vs3;   // (hs3 / vs3: BG3's scroll)
   uint8_t reg[0x40];            // the registers $2100-$213F the channels write (the windows' edges, the map bases, $2105)
@@ -236,6 +236,7 @@ typedef struct CtFrameFight {
   uint8_t side[CT_FIGHT_LINES];         // ...and the widescreen's sides take them there
   CtFrameFightRegs band[CT_FIGHT_LINES];
   CtFrameFightRegs edge[2]; int edgeOn[2];   // the arena's first and last line's, for the lines past the screen
+  CtFrameFightRegs under[CT_FIGHT_UNDER];    // the lines under the picture, for the taller one: edge[1]'s, a circle going on
 } CtFrameFight;
 
 // The canvas pixel (an index into rgb and the planes) at canvas (x, y), wrapped; and the one under picture pixel (x, y).

@@ -14,6 +14,46 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
 - After a fight in Death Peak's blizzard, the snow goes on falling where the cartridge has it.
+- With *Fill the bottom lines* on (a mod) and the fight's windows at the top, a technique's circle, wave and colours go on to
+  the bottom of the screen: under Fire Whirl's red disc a column stood there, and other techniques' rings ended the same way.
+  With *The display's* taller picture the circle closes below the screen too.
+- A very strong elemental attack does the damage it does on the cartridge: Spekkio's strongest attack takes 9999 from each
+  of the three, not about 5500.
+- When a character pushed past the top of the screen chooses a command, the corners of the frame around them that reach the
+  screen show, as on the cartridge: they were missing.
+- The ground shakes under one attack of Lavos's second form, as on the cartridge: it stood still.
+- The Son of Sun's flames circle in the places they have on the cartridge.
+- An enemy that turns in the middle of its attack (Atropos XR) turns when the cartridge's does, not at the start.
+- In the last fight with Lavos, pieces of a figure no longer flash about the screen when its helpers come back.
+- Everyone vanishes for the instant the cartridge hides them in the white flash of Queen Zeal's strongest attack: they stayed on
+  the screen.
+- Closing the app from the recent apps and opening it again no longer crashes. It crashed on the first try and worked on the
+  second.
+- Changing the phone's font size or display size with the game open no longer closes the game.
+**This version changes only the Android app.** On Windows and Linux the game is 0.39.0's: if you already play that one there,
+there is nothing to gain by updating.
+**On Android, if 0.39.0 stopped you after updating from 0.38.0 or earlier: install this one over it. Do not uninstall the
+app or clear its storage: that erases your save.**
+- After an update that changes the game's data, the screen that chooses the files opens again and says why the old data no longer
+  serves. In 0.39.0 it refused the old data on every start and did not open, so the game could not start; the only way back was
+  clearing the app's storage, which erases the save. Your save stays as it is.
+- The data has to be made again on a computer: use this version's Windows or Linux package, or take the `ct_assets.dat` that
+  0.39.0 made. Copy it to the phone and choose it in the app.
+- The app takes the `ct_wide.dat` (the Steam margins) that the setup makes today. Since 0.36.0 it refused it.
+- With "Fill the bottom lines" on (a mod), a technique's circle can still end as a column when the fight's windows are at the
+  top of the screen (Fire Whirl). Put the windows at the bottom, or turn that option off.
+- With the frames between on (a mod), a character standing behind a table can be drawn in front of it, in the frames between.
+  Turning the frames between off avoids it.
+- F9 (load the F5 state) pressed during a fight or in a menu leaves the game in a broken state. Use it only while walking in a
+  room.
+- On Android, if you swipe the app away from the recent apps and open it again at once, it can close by itself. Open it once
+  more and it starts. Going to the home screen and back is fine.
+The game's data changes. On Windows and Linux the setup screen opens by itself the first time, says why, and asks for your ROM
+file. On Android the screen that chooses the files opens and asks for the new `ct_assets.dat`. Your saves are not touched.
+Coming from 0.39.0, nothing is asked.
+  Aura Whirl) when the windows are at the bottom of the screen: its last line was repeated, and a circle ended as a column.
+[Unreleased]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.1-preview...HEAD
+[0.39.1-preview]: https://github.com/TemplarServant/BelthasarProject/compare/v0.39.0-preview...v0.39.1-preview
 
 ## [0.39.0-preview] - 2026-12-25
 

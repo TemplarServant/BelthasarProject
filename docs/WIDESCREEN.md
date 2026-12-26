@@ -270,6 +270,12 @@ In a fight the lines a lowered window leaves take the registers of the nearest a
 line at a time, which goes on from that line's record: a circle's edges (the ROM draws them on those lines too, under the
 window: CD/35A5, down to line DE), BG3's wave and the colour ramp, whose 32 and 96 records come round again (`btFxRecOn`,
 check `options-fill-bottom-lines-effect-circle-closes`).
+With the fight's windows at the top the option's lines 212-223 are the arena's, and no table reaches them: all nine end
+after line 211. They go on from line 211's records by the same rule, in the middle, at the widescreen's sides and in the
+taller picture; what the ROM writes only down to 211 (BG3's scroll in the line buffers) holds there. The programs that draw
+a window's edges also stop below the console's last line: op B2 carries 216 of the 224 lines from one buffer to the other,
+and a circle's placer, with the top clipped too, trims r - cy rows more than line DE asks (CD/35E1). The port keeps what
+they leave out (`s_fxBelow`) for these lines alone; the game's own memory is as the ROM leaves it.
 
 ## The overscan scale
 

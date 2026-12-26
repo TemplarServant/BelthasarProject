@@ -524,7 +524,7 @@ void fieldFightLinesFill(FieldMain* fm) {
 // main()'s frame loop: the battle arena's scroll records. Moved out unchanged (D8).
 void fieldArenaScrollFrame(FieldMain* fm) {
   if (fm->arenaShift) {
-    memcpy(arenaD, g_frameFight.scroll, sizeof arenaD); memcpy(arenaRow, g_frameFight.arena, sizeof arenaRow);
+    fieldArenaLines(arenaD, arenaRow);
     static int apartSaid = 0;
     // ...unless the room is BG1 over BG2 with BG1's math against a sub screen of BG2 alone (the one setup measured): then
     // a row is BG2's pixel at BG2's place and BG1's own pixel (the main screen before its math) at BG1's, mixed in the

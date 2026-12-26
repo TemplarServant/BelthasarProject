@@ -1140,12 +1140,37 @@ static uint16_t btFxRecOn(uint16_t p, int d) {      // the record d lines on fro
   }
   return 0;
 }
+// What a line buffer's two windows would have on the lines under the screen's last one, had the ROM gone on: its programs
+// stop where the console stops showing. A circle's placer trims the rows past line DE, and more with the top clipped too
+// (CD/35E1, CD/33FD), and op B2 carries 216 lines of the 224 from one buffer to the other. The lines a mod shows there take
+// what was left out, not the buffer's own words, which are empty or an earlier frame's. `from`: the first line left out;
+// `last`: the edges the ROM did write on the line above, by which a reader knows the buffer still holds that shape. The
+// game reads none of this. BT_FX_KEPT: past the buffers' 224 lines, for the display's taller picture.
+enum { BT_FX_LINES = CT_FIGHT_LINES, BT_FX_CARRIED = 216, BT_FX_KEPT = BT_FX_LINES + CT_FIGHT_UNDER, BT_FX_NO_EDGES = 0x00FF };   // (left FF, right 00: empty)
+typedef struct { int from, n; uint16_t last, row[BT_FX_KEPT]; } BtFxBelow;
+static BtFxBelow s_fxBelow[2][2];
+static uint16_t btFxEdges(const uint8_t* rd, int buf, int w, int line) {   // window w's edges on a line: left, right << 8
+  const uint8_t* p = rd + (buf ? BR_FX_LINE_BUFFER_B : BR_FX_LINE_BUFFER_A) + 4 * line + 2 * w;
+  return (uint16_t)(p[0] | (p[1] << 8));
+}
+// Window w's edges on a line the ROM left out: 1 and the kept shape's (none past its end), or 0: no shape is kept there.
+static int btFxEdgesKept(const uint8_t* rd, int buf, int w, int line, uint16_t* edges) {
+  const BtFxBelow* t = &s_fxBelow[buf][w];
+  if (!t->n || line < t->from || btFxEdges(rd, buf, w, t->from - 1) != t->last) return 0;
+  *edges = line < t->from + t->n ? t->row[line - t->from] : BT_FX_NO_EDGES;
+  return 1;
+}
+static int btFxInLineBuffers(uint16_t at) { return at >= BR_FX_LINE_BUFFER_A && at < BR_FX_LINE_BUFFER_B + 4 * BT_FX_LINES; }
+// Every table of the fight ends after line 211 (each preset at CE:F58E is 212 lines long): no line below reads a record.
+enum { BT_FX_LAST_READ = 211, BT_FX_LAST_EDGE = 0xDE };   // (...and the last line a circle's edges are written for)
 static uint16_t s_fxRec[CT_FIGHT_LINES][3];        // the record the line's BG3 scroll, colour math and window edges were read from, or 0
 static CtFrameFightRegs btFxBandRow(const CtFrameFight* o, const uint8_t* mem, int best, int line) {
   CtFrameFightRegs R = o->regs[best];
   const uint8_t* rd = mem;
   for (int k = 0; k < gBattleFxCutN; k++) if (line < gBattleFxCutLine[k]) { rd = gBattleFxCutSnap[k]; break; }
-  uint16_t p = line < 212 ? btFxRecOn(s_fxRec[best][0], line - best) : 0;
+  // (BG3's scroll in the line buffers is written to line 211 and holds below; the 32 records at $BD89 go round)
+  const uint16_t at = s_fxRec[best][0];
+  uint16_t p = btFxRecOn(at, (btFxInLineBuffers(at) && line > BT_FX_LAST_READ ? BT_FX_LAST_READ : line) - best);
   if (p) { R.hs3 = (rd[p] | (rd[p + 1] << 8)) & 0x3FF; R.vs3 = (rd[p + 2] | (rd[p + 3] << 8)) & 0x3FF; }
   for (int l = best + 1; l <= line; l++) {                      // (COLDATA: each record sets one of the three, the rest hold)
     if (!(p = btFxRecOn(s_fxRec[best][1], l - best))) break;
@@ -1154,8 +1179,12 @@ static CtFrameFightRegs btFxBandRow(const CtFrameFight* o, const uint8_t* mem, i
     if (v & 0x40) R.fixG = v & 0x1F;
     if (v & 0x20) R.fixR = v & 0x1F;
   }
-  p = line <= 0xDE ? btFxRecOn(s_fxRec[best][2], line - best) : 0;
+  p = btFxRecOn(s_fxRec[best][2], (line > BT_FX_LAST_EDGE ? BT_FX_LAST_EDGE : line) - best);
   if (p) memcpy(R.reg + 0x26, rd + p, 4);
+  for (int w = 0; w < 2 && line > BT_FX_LAST_READ && btFxInLineBuffers(p); w++) {
+    uint16_t edges;
+    if (btFxEdgesKept(rd, p >= BR_FX_LINE_BUFFER_B, w, line, &edges)) { R.reg[0x26 + 2 * w] = (uint8_t)edges; R.reg[0x27 + 2 * w] = (uint8_t)(edges >> 8); }
+  }
   return R;
 }
 #define BT_FX_SIG(R) (((R).TM & 0xFF) | (((R).cgwsel & 0xFF) << 8) | (((R).cgadsub & 0xFF) << 16))
@@ -1169,6 +1198,17 @@ static int btFxNearest(const CtFrameFight* o, int line, int sig) {
     if (b >= 0 && b < CT_FIGHT_LINES && o->own[b] && BT_FX_SIG(o->regs[b]) == sig && d > 64) return b;
   }
   return -1;
+}
+// The registers of the lines under the picture, for the taller one: the last line's, with the kept shape's edges.
+static void btFxUnderTake(CtFrameFight* o, const uint8_t* mem, uint16_t at) {
+  for (int k = 0; k < CT_FIGHT_UNDER; k++) {
+    CtFrameFightRegs* R = &o->under[k];
+    *R = o->edge[1];
+    for (int w = 0; w < 2 && btFxInLineBuffers(at); w++) {
+      uint16_t edges;
+      if (btFxEdgesKept(mem, at >= BR_FX_LINE_BUFFER_B, w, CT_FIGHT_LINES + k, &edges)) { R->reg[0x26 + 2 * w] = (uint8_t)edges; R->reg[0x27 + 2 * w] = (uint8_t)(edges >> 8); }
+    }
+  }
 }
 // The fight's eight channels: 0, 3-7 the effect layer's (battle_effect_orbit.md sec. 8.4, 9, 10), 1 and 2 the arena's scroll
 // (tables CD/09F1 sets up; sec. 8.3), 6 $2105 and the MOSAIC. In the order of `BT_CH_*`, not the DMA's.
@@ -1302,6 +1342,11 @@ void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* 
     if (tail) memset(s_fxRec[line], 0, sizeof s_fxRec[line]); else memcpy(s_fxRec[line], rec, sizeof rec);
   }
   if (!o->fx) return;
+  // The lines past the tables' end, which the game leaves black and a mod may show: with the windows at the top they are the
+  // arena's, and go on from line 211's records as the uncovered lines of a band do.
+  if (!tail && o->own[BT_FX_LAST_READ])
+    for (int line = BT_FX_LAST_READ + 1; line < H; line++)
+      if (o->own[line]) o->regs[line] = btFxBandRow(o, mem, BT_FX_LAST_READ, line);
   // For the mods that show the arena on the HUD band's lines (the widescreen's sides, a lowered window): the arena's effect as
   // the nearest arena row has it (a tech's flash covers the whole screen). The
   // arena's setup is the TM, CGWSEL and CGADSUB most arena rows carry, so a band's edge line with its own setup (the
@@ -1322,10 +1367,12 @@ void CtBattleLinesFill(CtFrameFight* o, const uint8_t* mem, const CtBattleHost* 
     o->edgeOn[e] = best >= 0;
     if (best < 0) continue;
     o->edge[e] = o->regs[best];                                    // (its window: the buffer's first or last record)
-    if (btFxRecOn(s_fxRec[best][2], (e ? 0xDE : 0) - best)) {
-      const CtFrameFightRegs R = btFxBandRow(o, mem, best, e ? 0xDE : 0);
+    const int edge = e ? H - 1 : 0;
+    if (best <= BT_FX_LAST_READ && btFxRecOn(s_fxRec[best][2], edge - best)) {   // (a line past it has its own already)
+      const CtFrameFightRegs R = btFxBandRow(o, mem, best, edge);
       memcpy(o->edge[e].reg + 0x26, R.reg + 0x26, 4);
     }
+    if (e) btFxUnderTake(o, mem, s_fxRec[best][2]);
   }
   for (int line = 0; line < H; line++) {
     // (the band's rows, and its border lines: an arena row touching the band whose layer set is not the arena's -- the
@@ -1521,6 +1568,9 @@ static void battleFxWinClear(uint8_t* s) {
 // Program op B2 k (CD/20D3 -> CE/E000): window k's pair of the first 216 lines (8 x 27) carried from the buffer on
 // screen into the one being drawn, so a frame that rasterizes only the other window keeps this one.
 static void battleFxWinCarry(uint8_t* s, int k) {
+  const int drawn = s[0x7C] & 1, w = k & 1;
+  BtFxBelow* to = &s_fxBelow[drawn][w]; const BtFxBelow* was = &s_fxBelow[!drawn][w];
+  const int from = was->n && was->from < BT_FX_CARRIED ? was->from : BT_FX_CARRIED;
   static const uint16_t segA[8] = { 0xC161, 0xC1CD, 0xC239, 0xC2A5, 0xC311, 0xC37D, 0xC3E9, 0xC455 };
   int odd = s[0x7C] & 1;
   for (int g = 0; g < 8; g++)
@@ -1528,6 +1578,10 @@ static void battleFxWinCarry(uint8_t* s, int k) {
       long a = segA[g] + X, b = a + 0x380;
       if (odd) { s[b] = s[a]; s[b + 1] = s[a + 1]; } else { s[a] = s[b]; s[a + 1] = s[b + 1]; }
     }
+  for (int line = from; line < BT_FX_KEPT; line++)
+    if (!btFxEdgesKept(s, !drawn, w, line, &to->row[line - from]))
+      to->row[line - from] = btFxEdges(s, !drawn, w, line < BT_FX_LINES ? line : BT_FX_LINES - 1);
+  to->from = from; to->n = BT_FX_KEPT - from; to->last = btFxEdges(s, drawn, w, from - 1);
 }
 // ---- The shape window: program ops 8A (set), 89 (step), AB (centre on a bound point) and 8B (draw) ----
 // Two shape records k = 0 / 1 (centre $CAA6+k / $CAA8+k, radius $CAA4+k, shape $CAD1+k); op 8B draws record k into
@@ -1578,6 +1632,15 @@ static int battleFxShapeCopy(uint8_t* s, int y, int e, int x) {   // CD/3640 JSL
   for (int k = d / 2 - 1; k >= 0; k--)                             // CE/E7C7 - 6(k+1): `LDA $2k,Y / STA $4k,X`
     battleFxShapePut16(s, dst + 4 * k, battleFxShapeGet16(s, src + 2 * k));
   return 0;
+}
+// The rows [row, end) of the shape's table the bottom trim leaves out, `lines` lines each, from line `line` on.
+static void battleFxShapeBelow(const uint8_t* s, int w, int line, int row, int end, int lines) {
+  BtFxBelow* t = &s_fxBelow[s[0x7C] & 1][w];
+  t->n = 0;
+  if (line < 1 || line > BT_FX_LINES || row <= 0) return;
+  t->from = line; t->last = (uint16_t)battleFxShapeGet16(s, BR_FX_SHAPE_ROWS + 2L * (row - 1));
+  for (; row < end; row++)
+    for (int i = 0; i < lines && line + t->n < BT_FX_KEPT; i++) t->row[t->n++] = (uint16_t)battleFxShapeGet16(s, BR_FX_SHAPE_ROWS + 2L * row);
 }
 // Op 8B k (CD/2FB7 `LDA [$40] / JMP CD/3189`): `STA $CAAA`, CD/31AA's half-chords (nothing drawn when `$CAA4,k & 7F` is
 // 0), then one of six shapes through CD:319E, each a table builder and a placer. Returns 1 when the ROM would leave
@@ -1649,6 +1712,7 @@ static int battleFxShapeDraw(CtBattleHost* h, int k) {
     if (A >= 0xDE) { a45u = A - 0xDE; a4Bu = (a4Bu - a45u) & 0xFFFF; }   // D35E6-35F6
     int Y = (a49u << 1) & 0xFFFF; a4Bu = (a4Bu << 1) & 0xFFFF;     // D35F8-35FC
     int X = ((a4Fu << 2) + w2) & 0xFFFF;                           // D35FE-360E
+    battleFxShapeBelow(s, k & 1, (int)a4Fu + (int)(a4Bu >> 1) - (int)a49u, (int)(a4Bu >> 1), 0x80 + R, 1);
     return battleFxShapeCopy(s, Y, a4Bu, X);                       // D360F JSR CD/3616 (always: d = 0 is the RTS)
   }
   if (shape == 1 || shape == 2) {                                  // CD/352D / CD/347D: the lower half at half height,
@@ -1659,6 +1723,7 @@ static int battleFxShapeDraw(CtBattleHost* h, int k) {
     if (A >= 0xDE) { a45u = A - 0xDE; a4Bu = (a4Bu - a45u) & 0xFFFF; }   // D3571-3581 / D34C1-34D1
     int Y = (a49u << 1) & 0xFFFF; a4Bu = (a4Bu << 1) & 0xFFFF;     // D3583-3587 / D34D3-34D7
     int X = ((a4Fu << 2) + w2) & 0xFFFF;                           // D3589-3599 / D34D9-34E9
+    battleFxShapeBelow(s, k & 1, (int)a4Fu + (int)(a4Bu >> 1) - (int)a49u, (int)(a4Bu >> 1), 0x80 + (R >> 1), 1);
     if (Y != (int)a4Bu && battleFxShapeCopy(s, Y, a4Bu, X)) return 1;   // D359A-359E / D34EA-34EE `CPY $4B / BEQ`
     if (shape == 1) return 0;                                      // D35A1 RTS
     // CD/34F1 (shape 2): lines 0 .. cy-1 take the equator row, the word at $BA00. A do-while to X = cy*4 + w2 (with
@@ -1676,6 +1741,7 @@ static int battleFxShapeDraw(CtBattleHost* h, int k) {
   if (A >= 0xDE) { a45u = (A - 0xDE) >> 1; a4Bu = (a4Bu - a45u) & 0xFFFF; }   // D341B-342D (`LSR $45`)
   int Y = (a49u << 1) & 0xFFFF; a4Bu = (a4Bu << 1) & 0xFFFF;       // D342F-3433
   int X = ((a4Fu << 2) + w2) & 0xFFFF;                             // D3435-3445
+  battleFxShapeBelow(s, k & 1, (int)a4Fu + 2 * ((int)(a4Bu >> 1) - (int)a49u), (int)(a4Bu >> 1), 0x80 + R, 2);
   do {                                                             // D344D-3460 / D3464-3477 (a do-while: Y = $4B at the
                                                                    //   start runs the 16-bit Y all the way round, as the ROM)
     int w = battleFxShapeGet16(s, 0xB900 + (long)Y);
@@ -3211,11 +3277,13 @@ int battleFleeProgOp(CtBattleHost* h, int X, int op, int* pp) {
 
 // The taller picture's lines past the screen (a mod, the display's picture: field.c fieldTallRows): the line `line` would be
 // (< 0 above, >= 224 below; W wide, the view's column 0 at x0) takes the
-// effect of the arena row nearest its edge (`edge` 0 the top, 1 the bottom) --
+// effect of the arena row nearest its edge (`edge` 0 the top, 1 the bottom; a circle goes on below) --
 // the sides' rule for the HUD band's rows. 0 when the frame has no effect layer, no row is the arena's or
 // that row's registers leave the arena as it is.
 int CtBattleFxBandLine(CtBattleFxLine* c, int W, const CtFrameFight* F, const CtBattleHost* h, int x0, int line, int edge) {
   edge = edge != 0;
-  if (!h || !F->fx || !F->edgeOn[edge] || !btFxLineOf(c, h, W, x0, 1, line, &F->edge[edge], 1)) return 0;
+  if (!h || !F->fx || !F->edgeOn[edge]) return 0;
+  const CtFrameFightRegs* R = edge && line >= BT_FX_LINES && line < BT_FX_KEPT ? &F->under[line - BT_FX_LINES] : &F->edge[edge];   // (`c` keeps it)
+  if (!btFxLineOf(c, h, W, x0, 1, line, R, 1)) return 0;
   memset(c->have, 0, sizeof c->have); return 1;
 }

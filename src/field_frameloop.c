@@ -296,6 +296,29 @@ void fieldTextRevealFrame(FieldMain* fm) {
   }
 }
 
+// A fight's shake moves the layers its mask names (D1/F725: $CCC0, one bit a layer and axis), so BG2 can move with BG1 at rest
+// (`80 4n` with $CCC0 = 14: the enemies' tech 49). The map's canvas holds both layers in one picture: BG2 is drawn there at
+// its own place instead, as when its counter drifts. `s_apart` = what every line of the arena moves BG2 by beyond BG1, (0, 0)
+// when they do not agree (a line wave: fieldArenaApartFrame's). battle_fx_streamer.md.
+static int s_apart[2];
+static void fieldArenaShakeApart(const FieldMain* fm) {
+  const CtFrameFight* F = &g_frameFight;
+  int n = 0;
+  s_apart[0] = s_apart[1] = 0;
+  if (!fm->battlePhase) return;
+  for (int y = 0; y < CAMH; y++) {
+    if (F->arena[y] != 3) continue;
+    const int dx = F->scroll[y][2] - F->scroll[y][0], dy = F->scroll[y][3] - F->scroll[y][1];
+    if (n++ && (dx != s_apart[0] || dy != s_apart[1])) { s_apart[0] = s_apart[1] = 0; return; }
+    s_apart[0] = dx; s_apart[1] = dy;
+  }
+}
+// The arena's line records less what the canvas has of them (above).
+void fieldArenaLines(int16_t* d, uint8_t* row) {
+  memcpy(d, g_frameFight.scroll, sizeof g_frameFight.scroll); memcpy(row, g_frameFight.arena, sizeof g_frameFight.arena);
+  for (int y = 0; y < CAMH; y++) { d[y * 4 + 2] = (int16_t)(d[y * 4 + 2] - s_apart[0]); d[y * 4 + 3] = (int16_t)(d[y * 4 + 3] - s_apart[1]); }
+}
+
 // main()'s frame loop, the block under `if (fm->f.sd)`: moved out unchanged (D8).
 void fieldPictureFrame(FieldMain* fm) {
   int ringOn = fm->f.vm && !fm->inWorld && (!fm->menuPhase || fm->fieldHeld) && !fm->gameOver && fm->wideW <= CAMW;
@@ -321,14 +344,15 @@ void fieldPictureFrame(FieldMain* fm) {
   int ringMargin = fm->battlePhase ? 0 : -1;                    // (-1: no fight -- scene.c's ringPad ends)
   int ringL = 0, ringR = 0;                                  // (across, each side's own reach: x + d shows x)
   if (ringOn && fm->battlePhase) {
-    const CtFrameFight* const F = &g_frameFight;
+    static int16_t rd[CAMH * 4]; static uint8_t rr[CAMH];
+    fieldArenaLines(rd, rr);
     for (int y = 0; y < CAMH; y++)
       for (int k = 0; k < 4; k++) {
-        if (!F->arena[y]) continue;                                // (not the HUD band's lines: the port draws those itself)
-        int a = F->scroll[y][k] < 0 ? -F->scroll[y][k] : F->scroll[y][k];
+        if (!rr[y]) continue;                                // (not the HUD band's lines: the port draws those itself)
+        int a = rd[y * 4 + k] < 0 ? -rd[y * 4 + k] : rd[y * 4 + k];
         if (a > ringMargin) ringMargin = a;
-        if (!(k & 1) && F->scroll[y][k] > ringR) ringR = F->scroll[y][k];
-        if (!(k & 1) && -F->scroll[y][k] > ringL) ringL = -F->scroll[y][k];
+        if (!(k & 1) && rd[y * 4 + k] > ringR) ringR = rd[y * 4 + k];
+        if (!(k & 1) && -rd[y * 4 + k] > ringL) ringL = -rd[y * 4 + k];
       }
   }
   // The widescreen's fight (a mod): its sides draw the arena from the same canvas, so the margin past the view is kept
@@ -374,11 +398,13 @@ void fieldBattleDriftFrame(FieldMain* fm) {
   int o2x, o2y, o3x, o3y; CtSceneLayerOffsetsOf(fm->f.vm, pg, &o2x, &o2y, &o3x, &o3y);
   // ...and the picture's counters are the ones the fight's scroll records were filled from (CD/06B4), a step behind
   // the live ones: the drift runs after the fill in the same NMI (battle_effects.c CtBattleArenaFillWords).
-  g_bDriftAdj[0] = g_bDriftAdj[1] = g_bDriftAdj[2] = g_bDriftAdj[3] = 0;
+  g_bDriftAdj[0] = g_bDriftAdj[1] = g_bDriftAdj[2] = g_bDriftAdj[3] = 0; s_apart[0] = s_apart[1] = 0;
   if (fm->battlePhase && g_battleObjSaved) {
     const uint8_t* m7 = CtSceneMem7E(fm->f.vm); const uint8_t* fw = CtBattleArenaFillWords(m7);
     if (fw) for (int k = 0; k < 4; k++)                              // BG2 x, y, BG3 x, y
       g_bDriftAdj[k] = (int16_t)((fw[4 + k * 2] | (fw[5 + k * 2] << 8)) - (m7[BR_BATTLE_SCROLL + 4 + k * 2] | (m7[BR_BATTLE_SCROLL + 5 + k * 2] << 8)));
+    fieldArenaShakeApart(fm);
+    g_bDriftAdj[0] += s_apart[0]; g_bDriftAdj[1] += s_apart[1];
     o2x += g_bDriftAdj[0]; o2y += g_bDriftAdj[1]; o3x += g_bDriftAdj[2]; o3y += g_bDriftAdj[3];
   }
   if (!fm->battlePhase) o2y += fieldWideBg2Dy();     // (the widescreen's sky offset, a mod: fieldWideBg2Dy)

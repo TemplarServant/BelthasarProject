@@ -257,6 +257,15 @@ The first runs the script ops through `CtFieldRunnerOne`. The frame loop runs th
 | `FF` below `90` | a sequence stage or the gate warp | `07 09 23 24 26 2A 2D 2F`: `sequence-stages-open-with-no-dump`; `02 60 61 63`, the attract's: `rom-free-no-dump-gate`; `83`: `seq-gwarp-83-with-no-dump-vs-oracle`; `00 2B 2E 80 81 82`: the route's legs |
 | `FF 96` | the cold reboot after Magus's fight is lost | `field-op-ff96-reboot-with-no-dump` |
 
+### To go in with the next change of the data
+
+A table added to the container changes its revision, and every player sets the ROM up again. What is missing and is never seen
+in a game measured so far waits here, to go in when the revision changes for another reason:
+
+* Pose FF of enemy CE (the Lavos Core's body; 0x78 bytes from E1:5788) and of F4 (0x28 bytes from DE:AFF0). An action that
+  revives an enemy publishes that pose (technique AA does: disasm/notes/battle_enemy_cells.md), and no revival of these two
+  was seen. Without the ROM the enemy is not drawn on those frames and stderr says so once (src/battle.c `poseRecHere`).
+
 ## What is never distributed, and why
 
 The game's program, graphics, music, text and data are copyrighted by Square Enix. Anything that contains them, in
