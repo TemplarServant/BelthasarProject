@@ -1,0 +1,33 @@
+{
+  "about": "tools/demo_exact.py: the demo's pictures known to differ from the rule's cartridge. This list only shrinks: a fix takes its entry out, and nothing new goes in. lag: port frame = cartridge frame + lag, from that frame on. A step of one frame is a load or a way in or out that is a frame longer or shorter on one side; every step but f2144's stands where the picture holds still, so no picture shows it.",
+  "lag": [
+    {"from": 1, "lag": 2067, "loc": "1B1"},
+    {"from": 333, "lag": 2066, "loc": "1F5"},
+    {"from": 605, "lag": 2067, "loc": "16E"},
+    {"from": 732, "lag": 2066, "loc": "01C"},
+    {"from": 1741, "lag": 2067, "loc": "0AD"},
+    {"from": 2144, "lag": 2066, "loc": "0AD"},
+    {"from": 2255, "lag": 2067, "loc": "0AD"},
+    {"from": 2393, "lag": 2066, "loc": "112"},
+    {"from": 2863, "lag": 2067, "loc": "1F7"},
+    {"from": 3406, "lag": 2066, "loc": "0A5"},
+    {"from": 4426, "lag": 2067, "loc": "07D"},
+    {"from": 5070, "lag": 2066, "loc": "07D"},
+    {"from": 5159, "lag": 2067, "loc": "07D"},
+    {"from": 5327, "lag": 2066, "loc": "0E6"},
+    {"from": 5688, "lag": 2067, "loc": "1F2"},
+    {"from": 6930, "lag": 2066, "loc": "1B1"},
+    {"from": 7203, "lag": 2067, "loc": "087"},
+    {"from": 7788, "lag": 2068, "loc": "1B1"},
+    {"from": 8093, "lag": 2067, "loc": "1F3"},
+    {"from": 8423, "lag": 2068, "loc": "1B0"}
+  ],
+  "differences": [
+    {"from": 2144, "to": 2144, "loc": "0AD", "port": ["94CA60D5"],
+     "why": "OPEN DEFECT. The way back from the Magus fight: the port shows a fight's picture one frame behind its memory and the field's with it, so each hand-back passes over one picture; everywhere else that picture stands still (disasm/notes/battle_end.md, 'The attract's last event')"},
+    {"from": 7773, "to": 7773, "loc": "087", "port": ["233543EA"],
+     "why": "the fight's exit upload (C0/1BE6) takes 13 frames in the port and 12 on the cartridge, so the room's colour cycle ($0520, 12 frames a step) is one step on: a song's upload that parks the main loop, timing accepted by the owner's decision of 2026-10-09 (CLAUDE.md, 'No emulation'; battle_end.md, the same section)"},
+    {"from": 7785, "to": 7785, "loc": "087", "port": ["F26815F1"],
+     "why": "the same step, twelve frames on, as the fade ends: the same upload, timing"}
+  ]
+}

@@ -18,7 +18,7 @@ holds all of them:
     by --rom, CT_ORACLE_SRAM ...), and of the ROM ct.exe opens by default in the working directory.
 
 Its outputs are enumerated, never guessed: `--peek`'s <OUT> and <OUT>.wram/.vram/.oam, `--fb`'s <OUT> and <OUT>.wram,
-PEEK_SAVE, PEEK_THUMBS, PEEK_PCM, PEEK_ARAM, CT_DSP_RAWPCM, and PEEK_SHOTS' <prefix>_f<n>.raw (+ sidecars) for each n of
+PEEK_SAVE, PEEK_THUMBS, PEEK_HASHES, PEEK_PCM, PEEK_ARAM, CT_DSP_RAWPCM, and PEEK_SHOTS' <prefix>_f<n>.raw (+ sidecars) for each n of
 PEEK_SHOTS_AT. They are stored by role (argument OUT, env PEEK_SAVE, ...) and a hit writes them to the paths this call
 names, so a tool that puts its pid in a temporary name still hits. A hit returns the same CompletedProcess (stdout,
 stderr, exit code).
@@ -57,7 +57,7 @@ def mode_of(argv):
                 return (None, None) if '--script' in argv else (a, (i + 1 if len(argv) > i + 1 else None))
             return a, None
     return None, None
-ENV_OUTS = ('PEEK_SAVE', 'PEEK_THUMBS', 'PEEK_PCM', 'PEEK_ARAM', 'CT_DSP_RAWPCM', 'PEEK_SHOTS')
+ENV_OUTS = ('PEEK_SAVE', 'PEEK_THUMBS', 'PEEK_HASHES', 'PEEK_PCM', 'PEEK_ARAM', 'CT_DSP_RAWPCM', 'PEEK_SHOTS')
 _OS_VARS = {
     'PATH', 'PATHEXT', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'HOMEDRIVE', 'HOMEPATH', 'USERPROFILE', 'USERNAME', 'USERDOMAIN',
     'USERDOMAIN_ROAMINGPROFILE', 'COMPUTERNAME', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES',

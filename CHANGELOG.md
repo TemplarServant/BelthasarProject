@@ -10,6 +10,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Battle
+- As a fight of the demo opens, the time bars of the second and third characters are empty, as on the cartridge: they stood full
+  and grey for four frames.
+
 ## [0.40.0-preview] - 2026-12-26
 
 Fixes to the fights, the Android app and the F9 key. The game's data does not change: coming from 0.39.0 or 0.39.1, nothing is
