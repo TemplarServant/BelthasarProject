@@ -174,13 +174,16 @@ def timeline(rows, regs):
 BUILD = os.environ.get('CT_BUILD_DIR') or 'build'   # CT_BUILD_DIR=build_alt: another set of exes (tools/build.py)
 
 
-def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False, field_pad=False):
+def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False, field_pad=False, arena=None):
     """regs: other regions than regions()'s; raw: return the per-frame rows ({frame: {addr: hex}}) instead of the
     timelines of fields() (tools/battle_victory_teardown_cmp.py); timed: (frame, {addr: value}) -- WRAM bytes written
     on that frame on both sides (the cartridge's PEEK_POKE_AT, the port's CT_POKEWRAM_AT: port field frame f = cartridge
     frame f on this fixture), e.g. an enemy's staged HP once the fight has booted (tools/battle_sim.py)."""
+    # arena: (state, scene, the port's environment) -- a fight of another place instead of gato_wait's
     # field_pad: the drive goes on in the port's field when the fight is over, as on the cartridge (port_field_pad)
     os.makedirs(OUT, exist_ok=True)
+    from ctlib import lake
+    state, scene, aenv = arena or (STATE, 6, {})
     tag += os.environ.get('BATTLE_AB_TAG', '')            # (BATTLE_AB_TAG=_x: keep two runs' files apart)
     regs = regs or regions()
     mon = ','.join('7E%04X:%d' % (a, n) for a, n in regs)
@@ -194,15 +197,15 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False, 
         env['PEEK_POKE_AT'] = '%d:%s' % (tf, tpk)
         tenv = {'CT_POKEWRAM': tpk, 'CT_POKEWRAM_AT': str(tf)}
     ct = os.path.abspath(os.path.join(BUILD, 'ct.exe'))
-    o = subprocess.run([ct, '--monitor', mon, '--from', STATE, '--input', inp, '--diff'], env=env,
+    o = subprocess.run([ct, '--monitor', mon, '--from', state, '--input', inp, '--diff'], env=env,
                        capture_output=True, text=True, errors='replace').stdout
     oth = os.path.join(OUT, tag + '_c.thumbs')
     if os.path.exists(oth): os.remove(oth)
-    subprocess.run([ct, '--peek', STATE, os.path.join(OUT, tag + '_c.raw'), '--btnscript', inp],
+    subprocess.run([ct, '--peek', state, os.path.join(OUT, tag + '_c.raw'), '--btnscript', inp],
                    env=dict(env, PEEK_THUMBS=oth, PEEK_THUMBS_EVERY='1'), stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL)
     # the port: the same WRAM, the A that starts the fight, then the battle's buttons
-    w = bytearray(open(os.path.join(ROOT, STATE), 'rb').read()[0x45:0x45 + 0x20000])
+    w = bytearray(lake.wram(os.path.join(ROOT, state)))
     for a, v in pokes.items(): w[a] = v
     lw = os.path.join(OUT, tag + '.lakewram')
     open(lw, 'wb').write(b'#lakewram\nRAM:131072:' + bytes(w))
@@ -213,10 +216,10 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False, 
     # hidden columns and lines hold, which a fight's line scroll brings into the picture (tools/dual_edge_cmp.py).
     venv = {}
     if vram or os.environ.get('BATTLE_AB_VRAM') == '1':
-        sv = os.path.join(OUT, 'seed_' + os.path.basename(STATE) + '.raw')
+        sv = os.path.join(OUT, 'seed_' + os.path.basename(state) + '.raw')
         if not os.path.exists(sv + '.vram'):
             own = '%s.%d' % (sv, os.getpid())                 # (its own name, then renamed: checks run side by side)
-            subprocess.run([ct, '--peek', STATE, own, '--btnscript', '0:1'], env=dict(os.environ, **RULE),
+            subprocess.run([ct, '--peek', state, own, '--btnscript', '0:1'], env=dict(os.environ, **RULE),
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             os.replace(own + '.vram', sv + '.vram')
             for x in [own] + glob.glob(glob.escape(own) + '.*'):
@@ -228,8 +231,8 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False, 
         # CT_ORACLE_NMION_HOLD=1 + CT_ORACLE_IFAST=1): the WRAM image is that state's, so its driver is the console's and the
         # boot's song upload is priced on the rule's clock. With a cold driver the field-started fight runs 6 frames
         # behind the rule's cartridge.
-        penv = dict(os.environ, **tenv, **venv, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_LOCKSTEP='1',
-                    CT_AUDIO_SEEDSTATE=STATE,
+        penv = dict(os.environ, **tenv, **venv, **aenv, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1', CT_AUDIO_LOCKSTEP='1',
+                    CT_AUDIO_SEEDSTATE=state,
                     CT_BATTLE_SCRIPT_ABS='1', CT_BATTLE_SCRIPT=port_script(drive, start, total),
                     CT_BATTLE_TRACE='1',
                     CT_FIELD_MEMMON=','.join('%04X:%X' % (a, n) for a, n in regs),
@@ -237,7 +240,7 @@ def run(pokes, drive, total, tag, regs=None, raw=False, timed=None, vram=False, 
                     CT_SHOTS_AT=str(total), CT_SHOTS_EXIT='1')
         # BATTLE_AB_ASSETS=<file>: the port reads another container (an older setup's data under this build)
         r = subprocess.run([os.path.abspath(os.path.join(BUILD, 'Belthasar.exe')), '--assets',
-                            os.environ.get('BATTLE_AB_ASSETS') or 'ct_assets.dat', '--scene', '6',
+                            os.environ.get('BATTLE_AB_ASSETS') or 'ct_assets.dat', '--scene', str(scene),
                             '--loadwram', lw, '--walkscript', port_field_pad(drive, total) if field_pad else 'a:8'], env=penv, capture_output=True, text=True,
                            errors='replace')
         p = r.stdout

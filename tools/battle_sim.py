@@ -365,8 +365,9 @@ def grade(label, rows_c, rows_p, cth, pth, total, regs=None, gfrom=None):
 
 
 def fight(placed, tag, party=(0, 1, 2), inv=None, drive='mash', hp=None, hpat=600, total=1500, verbose=False, mon=(), poke=(),
-          gfrom=None, vram=False):
+          gfrom=None, vram=False, arena=None, grader=None):
     # placed == []: gato_wait's own fight (GATO as the scene loaded it) -- the baseline the staging is measured against
+    # arena: battle_ab.run's, that place's own fight as its state holds it (nothing staged); grader: graded by it, not by grade
     combo = int(drive[6:], 16) if drive.startswith('combo:') else None
     if combo is not None:
         party = ab.COMBO_GROUP[combo]
@@ -374,7 +375,7 @@ def fight(placed, tag, party=(0, 1, 2), inv=None, drive='mash', hp=None, hpat=60
     if combo is not None:                                    # battle_ab.combo_pokes: only this combo's learned bit
         if combo < 0x66: ex[0x283E + (combo - 0x39) // 3] = 0x80 >> ((combo - 0x39) % 3)
         else: ex[0x284D + (combo - 0x66)] = 0x80
-    pk = ab.pokes_for(list(party), extra=ex)
+    pk = ab.pokes_for(list(party), extra=ex) if arena is None else {}
     if inv:
         for k in range(0x2400, 0x2600): pk.pop(k, None)
         for i, (iid, cnt) in enumerate(inv):
@@ -409,10 +410,11 @@ def fight(placed, tag, party=(0, 1, 2), inv=None, drive='mash', hp=None, hpat=60
     # (the scratch files are named by the run's options too: two checks on one formation run side by side in the suite)
     import hashlib
     key = hashlib.sha1(repr((party, inv, drive, hp, hpat, total, sorted(mon), sorted(poke)) + ((vram,) if vram else ())).encode()).hexdigest()[:8]
-    regs, rows_c, rows_p, cth, pth, plog = ab.run(pk, drv, total, 'sim_' + tag + '_' + key, regs=want, raw=True, timed=timed, vram=vram, field_pad=True)
+    regs, rows_c, rows_p, cth, pth, plog = ab.run(pk, drv, total, 'sim_' + tag + '_' + key, regs=want, raw=True, timed=timed, vram=vram, field_pad=True, arena=arena)
     # the last picture is the cartridge's next frame, past the recording: left out, and said so
     left_out = vram and pth.pop(total, None) is not None
     label = tag + ' [' + (' '.join('%02X %s' % (p[0], names()[p[0]]) for p in placed) or 'GATO as loaded') + ']'
+    if grader is not None: return grader(label, rows_c, rows_p, cth, pth, total, want)
     out = grade(label, rows_c, rows_p, cth, pth, total, regs=want, gfrom=gfrom)
     if left_out: out.append("sim %s: last picture, port f%d, left out: the cartridge's is past the recording" % (label, total))
     if verbose:
