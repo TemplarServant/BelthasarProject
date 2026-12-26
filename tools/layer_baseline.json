@@ -249,7 +249,6 @@
   "battle_hud.c": 4,
   "battle_oam.c": 2,
   "battle_pc.c": 2,
-  "battle_script.c": 116,
   "battle_status.c": 94,
   "battle_victory.c": 21,
   "battle_walk.c": 32,
