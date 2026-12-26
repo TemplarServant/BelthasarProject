@@ -328,11 +328,28 @@ int CtBattlePcWinDwell(int charId, int winOff, int entry) {
   if ((long)(a + 1) > gRomLen) return -1;
   return CtRomByte(gRom, 0x400000L, (long)(a));
 }
+// A pose's record: C1/1C89-1C9B adds pose x stride to the 16-bit address alone (`REP #21 / LDA $1C78,X / ADC $A9 / STA $BA`; the
+// bank `$BC` is $1C7A's own), so a pose past the end wraps inside the bank: pose FF of id DC is E3:0770.
+static uint32_t poseRecAt(long base, int pose, int stride) {
+  return (uint32_t)((((base >> 16) - 0xC0) << 16) | ((base + (long)pose * stride) & 0xFFFF));
+}
+// Without the ROM only the player's tables are here, and a record none of them holds reads as zeros: the piece is not drawn,
+// and one line says which. (Of the enemies, pose FF of ids CE and F4 alone: docs/ROM.md, "To go in with the next change of the data".)
+static int poseRecHere(uint32_t fl, int len, int id, int pose) {
+  if ((long)fl + len > gRomLen) return 0;
+  if (!gRomEmpty || (CtRomViewHas((long)fl) && CtRomViewHas((long)fl + len - 1))) return 1;
+  static uint8_t said[0x107][32];
+  if (id >= 0 && id < 0x107 && !(said[id][(pose & 0xFF) >> 3] & (1 << (pose & 7)))) {
+    said[id][(pose & 0xFF) >> 3] |= (uint8_t)(1 << (pose & 7));
+    fprintf(stderr, "battle: pose %02X of %02X is not in the player's data: not drawn\n", pose & 0xFF, id);
+  }
+  return 0;
+}
 int CtBattlePcE3Rec(int charId, int idx, uint16_t cw[16], int8_t pos[8]) {
   long e3;
   if (!CtBattlePcPoseStage(charId, &e3, 0, 0, 0, 0)) return 0;
-  uint32_t fl = (uint32_t)((((e3 >> 16) - 0xC0) << 16) | (e3 & 0xFFFF)) + (uint32_t)idx * 0x28;
-  if ((long)(fl + 0x28) > gRomLen) return 0;
+  uint32_t fl = poseRecAt(e3, idx, 0x28);
+  if (!poseRecHere(fl, 0x28, charId, idx)) return 0;
   for (int i = 0; i < 16; i++) cw[i] = (uint16_t)(CtRomByte(gRom, 0x400000L, (long)(fl + i * 2)) | (CtRomByte(gRom, 0x400000L, (long)(fl + i * 2 + 1)) << 8));
   for (int i = 0; i < 8; i++) pos[i] = (int8_t)CtRomByte(gRom, 0x400000L, (long)(fl + 0x20 + i));
   return 1;
@@ -366,8 +383,8 @@ int CtBattleEnemyE3Rec(int id, int idx, int type, uint16_t cw[96], int8_t pos[48
   int rs = CtRomByte(gRom, 0x400000L, (long)(0x0CF40A + type * 2)) | (CtRomByte(gRom, 0x400000L, (long)(0x0CF40A + type * 2 + 1)) << 8);
   int ncell = rs / 10;                                            // record = [ncell*4 words][ncell dx,dy]
   if (ncell > 24) return 0;                                       // (the caller's buffers hold 24 cells)
-  uint32_t fl = (uint32_t)((((st.e3base >> 16) - 0xC0) << 16) | (st.e3base & 0xFFFF)) + (uint32_t)idx * (uint32_t)rs;
-  if ((long)(fl + (uint32_t)rs) > gRomLen) return 0;
+  uint32_t fl = poseRecAt(st.e3base, idx, rs);
+  if (!poseRecHere(fl, rs, id, idx)) return 0;
   for (int i = 0; i < ncell * 4; i++) cw[i] = (uint16_t)(CtRomByte(gRom, 0x400000L, (long)(fl + i * 2)) | (CtRomByte(gRom, 0x400000L, (long)(fl + i * 2 + 1)) << 8));
   for (int i = 0; i < ncell * 2; i++) pos[i] = (int8_t)CtRomByte(gRom, 0x400000L, (long)(fl + (uint32_t)(ncell * 8) + i));
   return ncell;
@@ -975,6 +992,7 @@ static void stageAll(CtBattleHost* h) {
       s[b + 5] = rec[0]; s[b + 6] = rec[1];          // maxHP  (FD/B475; the rec HP word duplicated)
       s[b + 0x12] = rec[2];                          // rec+2 -> $5FBF,Y
       memcpy(s + b + 0x22, rec + 3, 5);              // rec+3..7 -> $5FCF+,Y
+      s[b + 0x20] = s[b + 0x25]; s[b + 0x21] = s[b + 0x26];   // FD/B49F-B4A8: +25 -> $5FCD,Y, +26 -> $5FCE,Y
       // FD/B438's tail is two copies: FD/B4AF-B4BE moves 12 bytes (`CMP #0C`) to block+0x37 and FD/B4C4-B4D3
       // moves 3 more (`CMP #03`) to `$5FC6,Y` = block+0x19 (+0x1B is read by the enemy attack-record law).
       memcpy(s + b + 0x37, rec + 8, 12);             // rec+8..19  -> block+0x37
@@ -2528,15 +2546,8 @@ void battleOpenAction(CtBattleHost* h, int atk, int reactive) {
     battleShowRecordsHits(h);                                      // its ShowDamage record (C1/DE6A / C1/E904)
   }
   h->actActive = 1; h->actAttacker = atk; h->actTarget = tgt;
-  // A no-walk enemy physical still faces its target (battle_anim_polish2.md item 2, facing law sec. 2.2): mvFacing
-  // gets the mover's ctBattleFaceTab[atan2(self -> target)], and the flurry pose pair follows it. Techs face the party.
-  // Reset to front at span end (battleAdvanceAction). Gated on !mvActive (the mover owns the facing mid-walk), except
-  // for the reactive counter: its CD attack script stamps $96DE itself (C1:600C; battle_polish3.md item 4).
-  if (!battleIsPc(atk) && !isTech && tgt >= 0 && tgt < 11 && (!BT_MVACTIVE(h, atk - 3) || reactive)) {
-    int b = battleAtan2(BT_LIVEX(h, atk), BT_LIVEY(h, atk), BT_LIVEX(h, tgt), BT_LIVEY(h, tgt));
-    h->mvFacing[atk - 3] = ctBattleFaceTab[b & 0xFF];
-    BT_ENFACING(h, atk - 3) = h->mvFacing[atk - 3];
-  }
+  // (An enemy's attack does not turn it here: `$96DE,X` is written by the mover, C1/37EF, and by the attack's own script --
+  //  the slides C1/6380 / C1/51A6, op 72 C1/600C, the drift C1/6B25. Atropos XR's 8B turns with its slide, 22 frames in.)
   battlePcAtkArm(h);                                            // arm Crono's physical approach mover (no-op for enemies)
   h->sfxAtkPosted = 0; h->actStart  = h->frames; h->actApplied = 0; h->popupSpawned = 0; h->ascLoaded = 0; h->actScriptEnd = 0;   // arm the late one-shot popup
   h->actSpan   = battleActionSpan(h, atk, isTech);                // per-attack $A013 span + mem[$9877] (once)

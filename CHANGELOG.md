@@ -13,6 +13,19 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 ### Battle
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
+- With *Fill the bottom lines* on (a mod) and the fight's windows at the top, a technique's circle, wave and colours go on to
+  the bottom of the screen: under Fire Whirl's red disc a column stood there, and other techniques' rings ended the same way.
+  With *The display's* taller picture the circle closes below the screen too.
+- A very strong elemental attack does the damage it does on the cartridge: Spekkio's strongest attack takes 9999 from each
+  of the three, not about 5500.
+- When a character pushed past the top of the screen chooses a command, the corners of the frame around them that reach the
+  screen show, as on the cartridge: they were missing.
+- The ground shakes under one attack of Lavos's second form, as on the cartridge: it stood still.
+- The Son of Sun's flames circle in the places they have on the cartridge.
+- An enemy that turns in the middle of its attack (Atropos XR) turns when the cartridge's does, not at the start.
+- In the last fight with Lavos, pieces of a figure no longer flash about the screen when its helpers come back.
+- Everyone vanishes for the instant the cartridge hides them in the white flash of Queen Zeal's strongest attack: they stayed on
+  the screen.
 
 ### Sound
 - With *Instant music loading* on (*Ignore the SNES's limits* turns it on too), the music no longer skips 0.2 seconds when a fight
