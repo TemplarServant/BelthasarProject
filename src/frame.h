@@ -292,17 +292,22 @@ typedef struct CtFrameWorldMap {
   uint8_t px3[1024][64];        // BG3's, 2 bpp
 } CtFrameWorldMap;
 
-// One picture of that map: its width, the column where the SNES's 256 stand, and the cells it is drawn from -- the map's
-// own 64 columns, or a wider build round the same camera (the widescreen, the taller picture's bands; mods).
+// The whole world as one map, and where the camera stands on it: no window of cells to keep round the camera. The map is a
+// torus (C2/0568, C2/066C wrap the camera at its edges). The picture without the mods is drawn from CtFrameWorldMap's
+// cells, the ones the ROM streams; where the picture shows them they are this map's (host_world.c owLandCompare).
+#define CT_LAND_COLS 192
+#define CT_LAND_ROWS 128
+typedef struct CtFrameWorldLand {
+  uint16_t cell[2][CT_LAND_COLS * CT_LAND_ROWS];   // BG1 / BG2, row by row: the tile word as CtFrameWorldMap's
+  int camX[2], camY[2];         // the pixel of it at the view's top left, per layer
+} CtFrameWorldLand;
+
+// One picture of the world: its width, the column where the SNES's 256 stand, and the map it is drawn from.
 typedef struct CtFrameWorldView {
-  const uint16_t* cell[2]; int cols;   // BG1 / BG2's cells, 32 rows of `cols` (a power of two)
+  const CtFrameWorldLand* land; // the whole world (the widescreen, the taller picture's bands; mods); NULL: the streamed cells
   int W, X0;
   int y0, band;                 // the picture moved y0 rows down the map, for the rows past the 224 (a band of the taller picture)
 } CtFrameWorldView;
-static inline CtFrameWorldView ctFrameWorldViewSnes(const CtFrameWorldMap* m) {
-  CtFrameWorldView v = { { m->cell[0], m->cell[1] }, 64, 256, 0, 0, 0 };
-  return v;
-}
 
 // The overworld's mode-7 screens (the time gauge, the world map): the plane, and the screen's own sprites. The matrix, the
 // scroll and the windows are the line records'.
@@ -322,7 +327,6 @@ enum { CT_WORLD_VIEW_SNES,     // the 256 columns by 224 lines
        CT_WORLD_VIEW_WIDE,     // the widescreen's width (a mod)
        CT_WORLD_VIEW_TOP, CT_WORLD_VIEW_BOTTOM,   // the taller picture's lines above and below the 224 (a mod)
        CT_WORLD_VIEW_N };
-#define CT_WORLD_WIDE_COLS 128
 typedef struct CtFrameWorld {
   int kind;                      // CT_WORLD_*
   int level;                     // 0..15: the brightness the picture is shown at
@@ -331,10 +335,10 @@ typedef struct CtFrameWorld {
   const CtFrameWindows* win;     // the frame's windows (the rows a wide picture's curtain leaves to the assembly)
   CtFrameLines lines;
   CtFrameWorldMap map;
+  CtFrameWorldLand land;         // filled for a picture larger than 256 x 224, or asked for (OwFrameAsk)
   CtFrameWorldObjs objs;
   CtFrameWorldM7 m7;             // filled for the gauge and the world map alone
-  CtFrameWorldView view[CT_WORLD_VIEW_N];   // the views of the land; past the first, only those W and H ask for
-  uint16_t wideCell[CT_WORLD_VIEW_N - 1][2][CT_WORLD_WIDE_COLS * 32];   // ...and the wider cells those are drawn from
+  CtFrameWorldView view[CT_WORLD_VIEW_N];   // the views of the land; past the first, the mods' (W and H)
 } CtFrameWorld;
 
 // The field's text box this frame. The box: its place, its open band, its lines of text, the decision's hand, its colours

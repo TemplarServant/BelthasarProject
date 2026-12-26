@@ -423,32 +423,16 @@ void CtWorldTilemapBuild(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c) {
   // rebuilds leave their direct-page words (owRebuildScratch), the second over the first.
   if (ram) { owRebuildScratch(ram, 0); owRebuildScratch(ram, 1); }
 }
-// The widescreen's picture-only tilemaps around the camera: the same build, read-only on the RAM. The streamed
-// build keeps 16 of its 64 columns left of the camera; this one keeps 48 of 128 left, enough for the widest
-// side (144 px) and its fine scroll.
-void CtWorldTilemapView(CtWorldStream* st, const uint8_t* ram, const CtWorldCam* c) {
-  static uint16_t view[2][CT_WORLD_VIEW_W * 32];
-  CtWorldTilemapViewInto(st, ram, c, view);
-}
-void CtWorldTilemapViewInto(CtWorldStream* st, const uint8_t* ram, const CtWorldCam* c, uint16_t (*view)[CT_WORLD_VIEW_W * 32]) {
-  if (!ram) return;
-  st->view = view;
-  for (int bg = 0; bg < 2; bg++) {
-    uint16_t H = bg ? c->bg2h : c->bg1h, V = bg ? c->bg2v : c->bg1v;
-    int baseC = (H >> 3) - 48, baseR = (V >> 3) - 2;
-    for (int i = 0; i < CT_WORLD_VIEW_W; i++) {
-      int wcol = ((baseC + i) % 192 + 192) % 192, tc = (baseC + i) & (CT_WORLD_VIEW_W - 1);
-      for (int j = 0; j < 32; j++) {
-        int wrow = ((baseR + j) % 128 + 128) % 128, tr = (baseR + j) & 0x1F;
-        const int o = (wrow >> 1) * 96 + (wcol >> 1);
-        int block = ram[OW_GRID[bg] + o];
-        if (st->ext[bg] && !ram[OW_GRID[1] + o]) block = st->ext[bg][o];   // (past the map's patch: the extension's)
-        view[bg][tr * CT_WORLD_VIEW_W + tc] = owDefWord(ram, bg, block, ((wrow & 1) * 2 + (wcol & 1)) * 2);
-      }
+// The whole world from its block grids: each block's four chip words at their places. Read-only on the RAM.
+void CtWorldLandCells(const uint8_t* ram, const uint8_t* const ext[2], uint16_t (*cell)[CT_WORLD_COLS * CT_WORLD_ROWS]) {
+  for (int bg = 0; bg < 2; bg++)
+    for (int o = 0; o < 96 * 64; o++) {
+      int block = ram[OW_GRID[bg] + o];
+      if (ext[bg] && !ram[OW_GRID[1] + o]) block = ext[bg][o];   // (past the map's patch: the extension's)
+      uint16_t* d = cell[bg] + (o / 96) * 2 * CT_WORLD_COLS + (o % 96) * 2;
+      d[0] = owDefWord(ram, bg, block, 0); d[1] = owDefWord(ram, bg, block, 2);
+      d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4); d[CT_WORLD_COLS + 1] = owDefWord(ram, bg, block, 6);
     }
-    st->e3[bg] = (uint16_t)(H >> 3);
-    st->e7[bg] = (uint16_t)(V >> 3);
-  }
 }
 static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, const CtWorldCam* c, int bg) {
   {

@@ -277,8 +277,10 @@ Detail that stood as comments in `src/host_world.c`; the code keeps the ROM refe
   stood a line -- a pass, since it moves a line a frame -- ahead of the palette the same NMI uploads, and every twelfth
   picture (a palette cycle's step) was the cartridge's geometry under the other palette (33000 px); with entry y every
   picture is the cartridge's.
-* **`worldComposeAt`'s tilemaps.** `stm` is the streamed ones the ROM keeps (the view), or a picture-only build around
-  the camera (`CtWorldTilemapView`: the streamed ring holds the far side of the world past a few columns). A wide pass
+* **`worldComposeAt`'s maps.** The view is drawn from the streamed tilemaps the ROM keeps (`CtFrameWorldMap`); a wide or a
+  tall pass from the whole world (`CtFrameWorldLand`: 192 x 128 cells straight from the block grids, and the camera on
+  them), since the streamed ring holds the far side of the world past a few columns. A register's scroll on a line counts
+  the ring's 512 x 256 pixels, so on the whole world it is taken at the place nearest the camera. A wide pass
   changes no state (the lead's one-frame pose pipeline is the view's). While `g_mot` is set every pixel's owner is
   recorded (motion.h): the BG layers at their scroll, the clouds at theirs, each OAM entry by its index.
 * **The mosaic.** $2106, the shadow `$1F` the NMI pushes: the size - 1 in the high nybble, BG1-BG4 in bits 0-3. ppu.c's:

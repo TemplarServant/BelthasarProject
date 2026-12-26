@@ -225,7 +225,7 @@ int worldInit(CtAssets* a, World* w, int id) {
   w->world = b[1];
   // 1999 A.D.'s map (world 7) is a patch round Truce and Guardia; the rest of its grids is empty. Past it the
   // widescreen's sides (the scene adjustments, a mod) show another era's geography (owExtGrids), drawn with 1999's own
-  // blocks and tiles; CtWorldStream.ext.
+  // blocks and tiles; CtWorldLandCells's ext.
   if (w->world == 7) {
     for (int k = 0; k < 8; k++) {
       uint32_t l0 = 0;
@@ -827,18 +827,23 @@ static void owPlacardFind(const World* w, int W, int H) {
     g_owPlacardDy = H - CAMH - (H - CAMH) / 2;   // (the bottom band's lines)
   }
 }
-// One of the mods' views: W columns with the 256 in the middle, the picture moved `shift` lines down the map, its cells
-// built round the frame's camera moved with it.
-static void owViewFill(CtFrameWorld* fr, const World* w, int v, int shift, const uint8_t* const ext[2]) {
-  _Static_assert(CT_WORLD_WIDE_COLS == CT_WORLD_VIEW_W, "the frame's wide cells are the build's");
-  CtFrameWorldView vw = ctFrameWorldViewSnes(&fr->map);
-  static CtWorldStream stm;
-  CtWorldCam c2 = *owPicCam(w); c2.bg1v = (uint16_t)(c2.bg1v + shift); c2.bg2v = (uint16_t)(c2.bg2v + shift);
-  memset(&stm, 0, sizeof stm); stm.ext[0] = ext[0]; stm.ext[1] = ext[1];
-  CtWorldTilemapViewInto(&stm, w->wram, &c2, fr->wideCell[v - 1]);
-  if (stm.view) { vw.cell[0] = stm.view[0]; vw.cell[1] = stm.view[1]; vw.cols = CT_WORLD_VIEW_W; }
-  vw.W = fr->W; vw.X0 = (fr->W - CAMW) / 2; vw.y0 = shift; vw.band = v != CT_WORLD_VIEW_WIDE;
-  fr->view[v] = vw;
+// The whole world as the frame's map (frame.h CtFrameWorldLand), under the camera the picture is drawn at.
+static void owFrameLandFill(CtFrameWorldLand* ld, const World* w, const uint8_t* const ext[2]) {
+  _Static_assert(CT_LAND_COLS == CT_WORLD_COLS && CT_LAND_ROWS == CT_WORLD_ROWS, "the frame's land is the world's grid");
+  if (!w->wram) return;
+  const CtWorldCam* cs = owPicCam(w);
+  CtWorldLandCells(w->wram, ext, ld->cell);
+  ld->camX[0] = cs->bg1h; ld->camX[1] = cs->bg2h; ld->camY[0] = cs->bg1v; ld->camY[1] = cs->bg2v;
+}
+// The streamed cells the 224 lines show against the whole world's: how many are not the same.
+long owLandCompare(const CtFrameWorld* fr) {
+  const CtFrameWorldLand* ld = &fr->land;
+  long bad = 0;
+  for (int bg = 0; bg < 2; bg++)
+    for (int r = (ld->camY[bg] + 1) >> 3; r <= (ld->camY[bg] + CAMH) >> 3; r++)
+      for (int c = ld->camX[bg] >> 3; c <= (ld->camX[bg] + CAMW - 1) >> 3; c++)
+        bad += fr->map.cell[bg][(r & 31) * 64 + (c & 63)] != ld->cell[bg][(r % CT_LAND_ROWS) * CT_LAND_COLS + c % CT_LAND_COLS];
+  return bad;
 }
 // The overworld's frame (frame.h CtFrameWorld): once a frame, after the world's pass and before the first compose.
 CtFrameWorld g_owFrame;
@@ -851,14 +856,16 @@ void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, co
   owFrameMapFill(&fr->map, w, fr->W > CAMW);
   owPlacardFind(w, fr->W, fr->H);
   owFrameObjsFill(&fr->objs, w, fr->pal);
-  fr->view[CT_WORLD_VIEW_SNES] = ctFrameWorldViewSnes(&fr->map);
   const uint8_t* ext[2] = { NULL, NULL };
   if (ask->ext && fr->W > CAMW) owExtGrids(w, ext);    // (past 1999's patch: another era's map, a mod)
-  if (fr->W > CAMW) owViewFill(fr, w, CT_WORLD_VIEW_WIDE, 0, ext);
-  if (fr->H > CAMH) {
-    const int top = (fr->H - CAMH) / 2;
-    owViewFill(fr, w, CT_WORLD_VIEW_TOP, -top, ext); owViewFill(fr, w, CT_WORLD_VIEW_BOTTOM, fr->H - CAMH - top, ext);
-  }
+  const int land = fr->W > CAMW || fr->H > CAMH || ask->land;   // (the game without the mods draws none of it)
+  if (land) owFrameLandFill(&fr->land, w, ext);
+  const int X0 = (fr->W - CAMW) / 2, top = (fr->H - CAMH) / 2;
+  const CtFrameWorldLand* ld = land ? &fr->land : NULL;
+  fr->view[CT_WORLD_VIEW_SNES]   = (CtFrameWorldView){ .W = CAMW };
+  fr->view[CT_WORLD_VIEW_WIDE]   = (CtFrameWorldView){ .land = ld, .W = fr->W, .X0 = X0 };
+  fr->view[CT_WORLD_VIEW_TOP]    = (CtFrameWorldView){ .land = ld, .W = fr->W, .X0 = X0, .y0 = -top, .band = 1 };
+  fr->view[CT_WORLD_VIEW_BOTTOM] = (CtFrameWorldView){ .land = ld, .W = fr->W, .X0 = X0, .y0 = fr->H - CAMH - top, .band = 1 };
   if (fr->kind == CT_WORLD_GAUGE || fr->kind == CT_WORLD_MAP) owFrameM7Fill(&fr->m7, w, fr->kind == CT_WORLD_GAUGE, fr->pal);
 }
 // Bank C2's NMI on after an NMI-off stretch (`LDA #81 / STA $4200`, then C2/046E's wait for `$4B`): C cycles cross

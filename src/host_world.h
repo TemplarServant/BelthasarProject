@@ -98,10 +98,12 @@ typedef struct OwFrameAsk {
   int scripted;        // none of them runs: a script's mode 7 is the world map's screen
   int level;
   int W, H;            // the picture asked for (the mods; 256 x 224 without them)
+  int land;            // the whole world as a map (frame.h CtFrameWorldLand), asked for by itself: a larger picture brings it
   int ext;             // the scene adjustments' geography past a map's edge (a mod)
 } OwFrameAsk;
 extern CtFrameWorld g_owFrame;
 void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, const OwFrameAsk* ask);
+long owLandCompare(const CtFrameWorld* fr);
 void owLeadPoseFrame(World* w);
 extern int g_owZpHave;
 extern int g_owExitPosted;
