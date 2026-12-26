@@ -37,7 +37,7 @@ def main():
         m = re.match(r'owcam t\d+ .*\$20=([0-9A-F]{4}) \$26=([0-9A-F]{4}) .* ng=(\d+)', line)
         if m:
             P[int(m.group(3))] = (int(m.group(1), 16), int(m.group(2), 16))
-        elif line.startswith(('ngintro:', 'changeloc:', 'ow-script-cam:', 'ow-op05:')):
+        elif line.startswith(('ngintro:', 'changeloc:', 'ow-op05:')):
             print('newgame-pan-cmp: port ' + line)
     # The port enters the world as the cartridge does (the op's tile, the cutscene's objects from the world's bootstrap) and
     # counts `ng` from its first frame there; saves/field_re/start_scene.state was captured some frames into the pan. The capture's f1 is

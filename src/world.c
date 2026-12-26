@@ -397,10 +397,6 @@ static const int OW_GRID[2] = { 0x4000, 0x5800 };  // 96x64 block grid
 void CtWorldStreamSeed(CtWorldStream* st, const uint8_t* ram, const uint16_t* vram) {
   memcpy(st->tilemap[0], vram + 0x6000, sizeof(st->tilemap[0]));
   memcpy(st->tilemap[1], vram + 0x6800, sizeof(st->tilemap[1]));
-  st->e3[0] = (uint16_t)(ram[WR_VIEW_COL] | (ram[WR_VIEW_COL + 1] << 8));
-  st->e3[1] = (uint16_t)(ram[WR_VIEW_COL + 2] | (ram[WR_VIEW_COL + 3] << 8));
-  st->e7[0] = (uint16_t)(ram[WR_VIEW_ROW] | (ram[WR_VIEW_ROW + 1] << 8));
-  st->e7[1] = (uint16_t)(ram[WR_VIEW_ROW + 2] | (ram[WR_VIEW_ROW + 3] << 8));
   memcpy(st->staging, ram + WR_VRAM_STAGING, sizeof(st->staging));   // the $E0 ring image (stale bytes)
   st->stageOff = 0;
 }
@@ -466,8 +462,6 @@ static void owTilemapBuildBg(CtWorldStream* st, uint8_t* ram, int bg) {
         }
       }
     }
-    st->e3[bg] = (uint16_t)(H >> 3);
-    st->e7[bg] = (uint16_t)(V >> 3);
   }
 }
 
@@ -493,7 +487,7 @@ static void owStreamCol(CtWorldStream* st, uint8_t* ram, int bg, int mcol, int m
                         int offTop, int offBot, uint16_t vshadow, uint16_t pixX) {
   int gridRow = mrow * 0x60;
   int gridCol = OW_GRID[bg] + mcol;
-  int phase = (st->e7[bg] & 1) ? 0 : 1;            // C2/082D: sub-row alignment
+  int phase = (CtWorldScrollAt(ram, WR_VIEW_ROW + bg * 2) & 1) ? 0 : 1;            // C2/082D: sub-row alignment
   int so = ((vshadow - 8) & 0xF8) >> 2;
   // C2/0811: $19 = $0A << 6, $04 = $0A * 96, $02 = $13 + $08, $06 = $E0, $08 = the phase, $0A = the slot
   owW16r(ram, 0x19, (unsigned)(mrow << 6) & 0xFFFF); owW16r(ram, 0x04, (unsigned)gridRow);
@@ -541,7 +535,7 @@ static void owStreamRow(CtWorldStream* st, uint8_t* ram, int bg, int mcolStart, 
                         int offL, int offR, uint16_t hshadow, uint16_t pixY) {
   int g4 = mcolStart;
   int rowPtr = OW_GRID[bg] + mrow * 0x60;
-  int phase = (st->e3[bg] & 1) ? 0 : 1;            // C2/08F7: sub-col alignment
+  int phase = (CtWorldScrollAt(ram, WR_VIEW_COL + bg * 2) & 1) ? 0 : 1;            // C2/08F7: sub-col alignment
   int so = ((hshadow - 8) & 0x1F8) >> 2;
   // C2/08DB: $04 = $08, $19 = $0A << 6, $02 = $0A * 96 + $13, $06 = $E0, $08 = the phase, $0A = the slot
   owW16r(ram, 0x04, (unsigned)g4); owW16r(ram, 0x19, (unsigned)(mrow << 6) & 0xFFFF);
@@ -598,29 +592,30 @@ static void owCellPut(uint8_t* ram, int a, unsigned v) { ram[a] = (uint8_t)v; ra
 void owStepH(CtWorldStream* st, uint8_t* ram, int bg, int step) {
   int n = step < 0 ? -step : step, x = bg * 2;
   uint16_t h = CtWorldScrollAt(ram, 0x20 + x); const uint16_t v = CtWorldScrollAt(ram, 0x26 + x);
+  int col = CtWorldScrollAt(ram, WR_VIEW_COL + x); const int row = CtWorldScrollAt(ram, WR_VIEW_ROW + x);   // the cursors $E3,X / $E7,X
   if (n) owW16r(ram, 0x0C, (unsigned)n);           // 05A6 / 060C STA $0C
   for (int i = 0; i < n; i++) {
     if (step > 0) {
       uint16_t val = (uint16_t)(h + 1); if (val >= 0x600) val = 0;
       h = val; owCellPut(ram, 0x20 + x, val);     // 0619 STA $20,X
       if ((val & 7) == 0) {                        // C2/0625: cursor++ + stream the right-entering col
-        st->e3[bg]++; if (st->e3[bg] >= 0xC0) st->e3[bg] = 0;
-        owCellPut(ram, 0xE3 + x, st->e3[bg]);      // 062F STA $00E3,X
-        int colpx8 = st->e3[bg] + 0x20; if (colpx8 >= 0xC0) colpx8 -= 0xC0;
-        int r = (int)st->e7[bg] - 1; if (r < 0) r = 0x7F;
+        if (++col >= 0xC0) col = 0;
+        owCellPut(ram, WR_VIEW_COL + x, (unsigned)col);      // 062F STA $00E3,X
+        int colpx8 = col + 0x20; if (colpx8 >= 0xC0) colpx8 -= 0xC0;
+        int r = row - 1; if (r < 0) r = 0x7F;
         owW16r(ram, 0x08, (unsigned)(colpx8 >> 1)); owW16r(ram, 0x0A, (unsigned)(r >> 1));   // 0640 / 064C
         if ((val & 8) == 0) owStreamCol(st, ram, bg, colpx8 >> 1, r >> 1, 0, 4, v, (uint16_t)(val + 0x100));
         else                owStreamCol(st, ram, bg, colpx8 >> 1, r >> 1, 2, 6, v, (uint16_t)(val + 0x100));
       }
     } else {
-      if ((h & 7) == 0) { int e = (int)st->e3[bg] - 1; if (e < 0) e = 0xBF; st->e3[bg] = (uint16_t)e;
-                           owCellPut(ram, 0xE3 + x, st->e3[bg]); }            // 05BA STA $00E3,X
+      if ((h & 7) == 0) { if (--col < 0) col = 0xBF;
+                           owCellPut(ram, WR_VIEW_COL + x, (unsigned)col); }            // 05BA STA $00E3,X
       int sval = (int)h - 1; if (sval < 0) sval = 0x5FF;
       uint16_t val = (uint16_t)sval;
       h = val; owCellPut(ram, 0x20 + x, val);     // 05C5 STA $20,X
       if ((val & 7) == 0) {                        // C2/05D1: stream the left-entering col
-        int cc = (int)st->e3[bg] - 1; if (cc < 0) cc = 0xBF;
-        int r = (int)st->e7[bg] - 1; if (r < 0) r = 0x7F;
+        int cc = col - 1; if (cc < 0) cc = 0xBF;
+        int r = row - 1; if (r < 0) r = 0x7F;
         owW16r(ram, 0x08, (unsigned)(cc >> 1)); owW16r(ram, 0x0A, (unsigned)(r >> 1));        // 05DB / 05E7
         if ((val & 8) != 0) owStreamCol(st, ram, bg, cc >> 1, r >> 1, 0, 4, v, (uint16_t)(val - 8));
         else                owStreamCol(st, ram, bg, cc >> 1, r >> 1, 2, 6, v, (uint16_t)(val - 8));
@@ -634,29 +629,30 @@ void owStepH(CtWorldStream* st, uint8_t* ram, int bg, int step) {
 void owStepV(CtWorldStream* st, uint8_t* ram, int bg, int step) {
   int n = step < 0 ? -step : step, x = bg * 2;
   uint16_t v = CtWorldScrollAt(ram, 0x26 + x); const uint16_t h = CtWorldScrollAt(ram, 0x20 + x);
+  int row = CtWorldScrollAt(ram, WR_VIEW_ROW + x); const int col = CtWorldScrollAt(ram, WR_VIEW_COL + x);   // the cursors $E7,X / $E3,X
   if (n) owW16r(ram, 0x0C, (unsigned)n);           // 06AA / 0710 STA $0C
   for (int i = 0; i < n; i++) {
     if (step > 0) {
       uint16_t val = (uint16_t)(v + 1); if (val >= 0x400) val = 0;
       v = val; owCellPut(ram, 0x26 + x, val);     // 071D STA $26,X
       if ((val & 7) == 0) {                        // C2/0729: cursor++ + stream the bottom-entering row
-        st->e7[bg]++; if (st->e7[bg] >= 0x80) st->e7[bg] = 0;
-        owCellPut(ram, 0xE7 + x, st->e7[bg]);      // 0733 STA $00E7,X
-        int cc = (int)st->e3[bg] - 1; if (cc < 0) cc = 0xBF;
-        int rr = (int)st->e7[bg] + 0x1C; if (rr >= 0x80) rr -= 0x80;
+        if (++row >= 0x80) row = 0;
+        owCellPut(ram, WR_VIEW_ROW + x, (unsigned)row);      // 0733 STA $00E7,X
+        int cc = col - 1; if (cc < 0) cc = 0xBF;
+        int rr = row + 0x1C; if (rr >= 0x80) rr -= 0x80;
         owW16r(ram, 0x08, (unsigned)(cc >> 1)); owW16r(ram, 0x0A, (unsigned)(rr >> 1));       // 0740 / 0753
         if ((val & 8) == 0) owStreamRow(st, ram, bg, cc >> 1, rr >> 1, 0, 2, h, (uint16_t)(val + 0xE0));
         else                owStreamRow(st, ram, bg, cc >> 1, rr >> 1, 4, 6, h, (uint16_t)(val + 0xE0));
       }
     } else {
-      if ((v & 7) == 0) { int e = (int)st->e7[bg] - 1; if (e < 0) e = 0x7F; st->e7[bg] = (uint16_t)e;
-                           owCellPut(ram, 0xE7 + x, st->e7[bg]); }            // 06BE STA $00E7,X
+      if ((v & 7) == 0) { if (--row < 0) row = 0x7F;
+                           owCellPut(ram, WR_VIEW_ROW + x, (unsigned)row); }            // 06BE STA $00E7,X
       int sval = (int)v - 1; if (sval < 0) sval = 0x3FF;
       uint16_t val = (uint16_t)sval;
       v = val; owCellPut(ram, 0x26 + x, val);     // 06C9 STA $26,X
       if ((val & 7) == 0) {                        // C2/06D5: stream the top-entering row (halves inverted)
-        int cc = (int)st->e3[bg] - 1; if (cc < 0) cc = 0xBF;
-        int rr = (int)st->e7[bg] - 1; if (rr < 0) rr = 0x7F;
+        int cc = col - 1; if (cc < 0) cc = 0xBF;
+        int rr = row - 1; if (rr < 0) rr = 0x7F;
         owW16r(ram, 0x08, (unsigned)(cc >> 1)); owW16r(ram, 0x0A, (unsigned)(rr >> 1));       // 06DF / 06EB
         if ((val & 8) == 0) owStreamRow(st, ram, bg, cc >> 1, rr >> 1, 4, 6, h, (uint16_t)(val - 8));
         else                owStreamRow(st, ram, bg, cc >> 1, rr >> 1, 0, 2, h, (uint16_t)(val - 8));
