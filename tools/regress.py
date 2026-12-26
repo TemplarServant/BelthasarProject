@@ -42,6 +42,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -86,6 +87,12 @@ def resolve_argv(argv, root=ROOT):
 def missing_inputs(check, root=ROOT):
     return [p for p in check.get("inputs", [])
             if not os.path.exists(os.path.join(root, p))]
+
+
+def missing_tool(check):
+    """"needs_tool": programs any one of which the check needs on PATH ("gcc", "clang"). What is missing, or ''."""
+    tools = check.get("needs_tool") or []
+    return "" if not tools or any(shutil.which(t) for t in tools) else "no %s on PATH" % " or ".join(tools)
 
 
 # Where a missing input comes from, and the command that makes it: (key, title, command). A SKIP's note names the files;
@@ -176,6 +183,8 @@ def run_check(check, root=ROOT, extra_env=None):
     if miss:
         return {"status": "SKIP", "secs": 0.0,
                 "note": "missing input: " + ", ".join(miss), "out": ""}
+    if missing_tool(check):
+        return {"status": "SKIP", "secs": 0.0, "note": missing_tool(check), "out": ""}
     env = dict(os.environ)
     if root != ROOT:
         # a lab's checks run its own build (the rule _build applies): the shell's other tree (CT_BUILD_DIR: battle_ab,
@@ -300,8 +309,8 @@ def run_group(group):
     first check that can run (all its inputs present) runs it and every other one is graded on the same output. A check
     with a missing input SKIPs on its own. tools/regress_share.py proves when checks can be given the same env.
     Returns [(check, result)]."""
-    out = [(c, run_check(c)) for c in group if missing_inputs(c)]
-    live = [c for c in group if not missing_inputs(c)]
+    out = [(c, run_check(c)) for c in group if missing_inputs(c) or missing_tool(c)]
+    live = [c for c in group if not missing_inputs(c) and not missing_tool(c)]
     if live:
         r = run_check(live[0])
         out.append((live[0], r))
