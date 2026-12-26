@@ -465,8 +465,11 @@ PICTURE_ONLY = {'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04': 'src4:901be8bed
 #   ct_oracle), ct_oracle.exe is the same file byte for byte, and so are the sections and relocations of its 21 objects.
 #   2026-12-26: src/world.h (#594, #599, #600, #601) keeps the world map's camera in the WRAM's own words and declares the
 #   port's functions so; the oracle uses none of it. Proof, as above: from 36fbfbba and from 686d05f1, the same file.
+#   2026-12-26: src/world.h (#626) drops the port's second copy of the map's cursors; the oracle never used it. Proof, as
+#   above: from a2cc867a and from 06c6e510, the same file.
 SAME_PROGRAM = {'src4:9675b09f74fe466a56facc667a7596ef279600e5': 'src4:d7b3c16a01eda2c3876f1e90af7f0d48201dcc04',
-                'src4:f3007eba08790fb2a860a4a2f549a9caf16932b2': 'src4:9675b09f74fe466a56facc667a7596ef279600e5'}
+                'src4:f3007eba08790fb2a860a4a2f549a9caf16932b2': 'src4:9675b09f74fe466a56facc667a7596ef279600e5',
+                'src4:e270133093c5f1a8a5fe26018122d84b1c91f1cd': 'src4:f3007eba08790fb2a860a4a2f549a9caf16932b2'}
 
 
 def _older_shas(picture=False):
