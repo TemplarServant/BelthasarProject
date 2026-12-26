@@ -40,6 +40,7 @@ def in_order(text, *parts):
 
 def main():
     game, setup, reopen = (read(JAVA + n + 'Activity.java') for n in ('Game', 'Setup', 'Reopen'))
+    files, shortcut = read(JAVA + 'FilesActivity.java'), read(APP + 'res/xml/shortcuts.xml')
     manifest, native = read(APP + 'AndroidManifest.xml'), read('src/android.c')
     activity = {m.group(1): m.group(0) for m in re.finditer(r'<activity\s+android:name="\.(\w+)".*?>', manifest, re.S)}
     kept = set(re.search(r'configChanges="([^"]*)"', activity['GameActivity']).group(1).split('|'))
@@ -57,9 +58,18 @@ def main():
          in_order(body(game, 'void onDestroy'), 'messageboxSelection.notifyAll()', 'super.onDestroy()')),
         ('the app opened in a process on its way out waits for a new one, before it looks at any file',
          'used = true' in body(game, 'void onCreate')
-         and in_order(create, 'GameActivity.leaving(this)', 'ReopenActivity', 'finish()', 'return', 'loadLibrary()')
-         and in_order(body(reopen, 'void run()'), 'running(pid)', 'postDelayed', 'return', 'SetupActivity.class')),
+         and in_order(create, 'GameActivity.leaving(this)', 'reopen()', 'return', 'loadLibrary()')
+         and in_order(body(setup, 'void reopen()'), 'ReopenActivity', 'myPid()', 'getClass()', 'finish()')
+         and in_order(body(reopen, 'void run()'), 'running(pid)', 'postDelayed', 'return', 'NEXT')),
         ('the one that waits lives in another process', 'android:process=":' in activity['ReopenActivity']),
+        ("the icon's shortcut opens the file screen with the data in place, in a task that is not the game's",
+         'targetClass="org.belthasar.ct.FilesActivity"' in shortcut and 'android:resource="@xml/shortcuts"' in manifest
+         and 'return true' in body(files, 'boolean asked()') and '!asked()' in create
+         and 'android:taskAffinity="' in activity['FilesActivity']),
+        ('with the game open it asks before the game is closed',
+         in_order(create, 'asked() && GameActivity.open(this) != null', 'askToClose()', 'return', 'loadLibrary()')
+         and in_order(body(setup, 'void askToClose()'), 'setPositiveButton', 'reopen()', 'finishAndRemoveTask()',
+                      'setNegativeButton', 'startGame()', 'setOnCancelListener', 'startGame()')),
         ('a phone turned, split, or given another font or density keeps the game: %d changes' % len(needed), needed <= kept),
         ('a quit sent during the load is kept: the event queue comes before all else',
          configure.lstrip().startswith('SDL_InitSubSystem(SDL_INIT_EVENTS);')),

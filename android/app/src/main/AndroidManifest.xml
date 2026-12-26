@@ -29,7 +29,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <activity
+            android:name=".FilesActivity"
+            android:exported="false"
+            android:taskAffinity="org.belthasar.ct.files"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault" />
 
         <activity
             android:name=".ReopenActivity"
