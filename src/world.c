@@ -59,21 +59,14 @@ CtWorldShow CtWorldShowOf(const uint8_t* ram, const CtWorldCam* c) {
   return s;
 }
 void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram) {
-  c->bg3ctr = ram[WR_BG3_ANIM_COUNT];
-  // A world seeded mid-flight carries its drift and wave objects' state in their blocks (+2 visited, +12/+16 the
-  // drift's fractions, +22 C2/7652's phase; C2/7759's phase is $7E:01E2).
-  c->bg3drInit = 0; c->bg3fx = c->bg3fy = 0; c->waveInit = 0; c->wavePhase = 0; c->bg3hLineOn = 0;
+  // A world seeded mid-flight carries its wave object's state in the block (+2 visited, +22 C2/7652's phase; C2/7759's phase is $7E:01E2).
+  c->waveInit = 0; c->wavePhase = 0; c->bg3hLineOn = 0;
   // (The 64-word table's top `$7E:A916` is C2/7652's alone -- host_world.h owBg3HLine reads a set `waveTop` as "64 words from
   //  the top"; a C2/7759 world's table is 224 words, a word a line. Set for every world, a 7759 world seeded mid-flight
   //  repeated its first 64 lines down the screen: the dust of leg 132's rows 65 on.)
   c->waveTop = 0;
   for (int b = 0x0B30; b < 0x1B30; b += 0x40) {
     uint16_t cls = (uint16_t)(ram[b] | (ram[b + 1] << 8));
-    if ((cls == 0x7702 || cls == 0x77F2) && ram[b + 2]) {
-      c->bg3drInit = 1;
-      c->bg3fx = (uint16_t)(ram[b + 0x12] | (ram[b + 0x13] << 8));
-      c->bg3fy = (uint16_t)(ram[b + 0x16] | (ram[b + 0x17] << 8));
-    }
     if ((cls == 0x7759 || cls == 0x7652) && ram[b + 2]) {
       c->waveInit = 1;
       c->wavePhase = cls == 0x7759 ? (uint16_t)(ram[WR_BG3_WAVE_PHASE] | (ram[WR_BG3_WAVE_PHASE + 1] << 8))
@@ -92,18 +85,6 @@ uint16_t stepWrap(uint16_t v, int dir, uint16_t limit) {
   if (dir > 0) { v++; if (v >= limit) v = 0; }
   else { if (v == 0) v = (uint16_t)(limit - 1); else v--; }
   return v;
-}
-
-void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram) {
-  const uint8_t* B = ram + OWOBJ_BASE + 9 * OWOBJ_STRIDE;   // world 0's lead block (ct_owobj.h)
-  m->posX = (uint16_t)(B[OWOBJ_XPOS] | (B[OWOBJ_XPOS + 1] << 8));
-  m->posY = (uint16_t)(B[OWOBJ_YPOS] | (B[OWOBJ_YPOS + 1] << 8));
-  m->velX = (int16_t)(B[OWOBJ_VELXI] | (B[OWOBJ_VELXI + 1] << 8));
-  m->velY = (int16_t)(B[OWOBJ_VELYI] | (B[OWOBJ_VELYI + 1] << 8));
-  m->probeX = (uint16_t)(B[0x2A] | (B[0x2B] << 8));
-  m->probeY = (uint16_t)(B[0x2C] | (B[0x2D] << 8));
-  m->phase = B[2];
-  m->moving = (uint8_t)(B[0x28] & 0x80);
 }
 
 uint8_t CtWorldProp(const uint8_t* ram, int col8, int row8) {
@@ -222,37 +203,41 @@ int CtWorldMusicObj(uint8_t* ram, int b) {
   return 1;
 }
 
-void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram,
+// C2/39D5: the properties of the 2x2 cells about a place, into the block's +22..+25. (Its direct-page scratch $08 / $0A is
+// left out: nothing reads it, and later visits of the pass write it again.)
+static void owLeadProps(const uint8_t* ram, uint8_t* B, unsigned px, unsigned py) {
+  const int x = (int)(px >> 3), y = (int)(py >> 3);
+  B[0x22] = CtWorldProp(ram, x - 1, y - 1); B[0x23] = CtWorldProp(ram, x, y - 1);
+  B[0x24] = CtWorldProp(ram, x - 1, y);     B[0x25] = CtWorldProp(ram, x, y);
+}
+void CtWorldMoverFrame(uint8_t* ram, uint8_t* B,
                        int heldUp, int heldDown, int heldLeft, int heldRight,
                        int* dxOut, int* dyOut) {
   *dxOut = 0; *dyOut = 0;
-  if (m->phase == 1) {                            // at an 8px boundary: read input (C2/3567)
-    if (!(heldUp | heldDown | heldLeft | heldRight)) { m->moving = 0; return; }
-    if (heldUp)        { m->velX = 0;  m->velY = -1; }   // cardinal priority Up > Down > Left > Right
-    else if (heldDown) { m->velX = 0;  m->velY = 1; }
-    else if (heldLeft) { m->velX = -1; m->velY = 0; }
-    else               { m->velX = 1;  m->velY = 0; }
-    m->moving = 0x80;
-    int px = m->posX + (m->velX > 0 ? 8 : m->velX < 0 ? -8 : 0);   // probe = pos +- 8 (C2/3A56)
-    int py = m->posY + (m->velY > 0 ? 8 : m->velY < 0 ? -8 : 0);
+  if (B[2] == 1) {                                // at an 8px boundary: read input (C2/3567)
+    if (!(heldUp | heldDown | heldLeft | heldRight)) return;
+    int vx = 0, vy = 0;                           // cardinal priority Up > Down > Left > Right
+    if (heldUp) vy = -1; else if (heldDown) vy = 1; else if (heldLeft) vx = -1; else vx = 1;
+    obPutW(B + OWOBJ_VELXI, (uint16_t)vx); obPutW(B + OWOBJ_VELYI, (uint16_t)vy);   // 3619 / 3639 / 3656 / 3673
+    int px = obW(B + OWOBJ_XPOS) + vx * 8;        // probe = pos +- 8 (C2/3A56)
+    int py = obW(B + OWOBJ_YPOS) + vy * 8;
     if (px < 0) px += 0x600; else if (px >= 0x600) px -= 0x600;    // torus wrap (C2/3A8F)
-    m->probeX = (uint16_t)px;
-    m->probeY = (uint16_t)(py & 0x3FF);
-    int cx = m->probeX >> 3, cy = m->probeY >> 3;
-    uint8_t c0 = CtWorldProp(ram, cx - 1, cy - 1);  // the 2x2 corner cells (C2/39D5)
-    uint8_t c1 = CtWorldProp(ram, cx, cy - 1);
-    if (((c0 | c1) & 3) != 0) {                   // verdict C2/39C3: AND #$0303 over the top pair
-      m->velX = 0; m->velY = 0; m->moving = 0;    // blocked tail C2/36B6
+    obPutW(B + 0x2A, (uint16_t)px); obPutW(B + 0x2C, (uint16_t)(py & 0x3FF));
+    owLeadProps(ram, B, obW(B + 0x2A), obW(B + 0x2C));   // 36AE JSR C2/39D5: the 2x2 corner cells
+    if (obW(B + 0x22) & 0x0303) {                 // 36B1 verdict C2/39C3: AND #$0303 over the top pair
+      owVelZero(B);                               // the blocked tail 36C0-36C9
+      owLeadProps(ram, B, obW(B + OWOBJ_XPOS), obW(B + OWOBJ_YPOS));   // 36CC-36D6: the cell it stands on again
       return;
     }
-    m->phase = 2;                                 // INC $0002,X (C2/36EA) -- integrate this frame
+    B[2] = 2;                                     // INC $0002,X (C2/36EA) -- integrate this frame
   }
-  if (m->phase != 2 || (m->velX == 0 && m->velY == 0)) return;
-  m->posX = (uint16_t)(m->posX + m->velX);        // integrator C2/0F38 (fractions stay 0 on foot)
-  m->posY = (uint16_t)(m->posY + m->velY);
-  *dxOut = m->velX; *dyOut = m->velY;
-  if (m->posX == m->probeX && m->posY == m->probeY)
-    m->phase = 1;                                 // arrival (C2/3757): back to boundary, vel kept
+  const int vx = (int16_t)obW(B + OWOBJ_VELXI), vy = (int16_t)obW(B + OWOBJ_VELYI);
+  if (B[2] != 2 || (vx == 0 && vy == 0)) return;
+  uint16_t x = (uint16_t)(obW(B + OWOBJ_XPOS) + vx), y = (uint16_t)(obW(B + OWOBJ_YPOS) + vy);
+  obPutW(B + OWOBJ_XPOS, x); obPutW(B + OWOBJ_YPOS, y);   // integrator C2/0F38 (fractions stay 0 on foot)
+  *dxOut = vx; *dyOut = vy;
+  if (x == obW(B + 0x2A) && y == obW(B + 0x2C))
+    B[2] = 1;                                     // arrival (C2/3757): back to boundary, vel kept
 }
 
 // The BG3 drift is an object's handler, and so is the consume of the camera deltas: classes $75C3 (world 0), $75FD
@@ -264,10 +249,6 @@ static int owBg3AnimatorBlock(const uint8_t* ram) {
     if (cls == 0x75C3 || cls == 0x75FD || cls == 0x7702 || cls == 0x77F2) return b;
   }
   return 0;
-}
-static uint16_t owBg3AnimatorClass(const uint8_t* ram) {
-  int b = owBg3AnimatorBlock(ram);
-  return b ? (uint16_t)(ram[b] | (ram[b + 1] << 8)) : 0;
 }
 static const uint16_t* owBg3DriftVel(uint16_t cls) {
   static const uint16_t v7702[4] = { 0x8931, 0xFFFC, 0x0000, 0x0002 };   // C2/7715-7727
@@ -283,30 +264,34 @@ int owSine(int i) {
 }
 // The drift object's visit (C2/75C3 / C2/75FD / C2/7702 / C2/77F2): the drift, then `$24 += $1BF1` / `$2A += $1BF3` and
 // both STZ. Returns 0 when `$0294 & 10` skips the whole visit (C2/75C6 / C2/7600 `BIT #10 / BNE` -> CLC, nothing
-// consumed). `ctrW` = the animator block's own +22 word when the RAM is the game's (the object pass); NULL on the
-// read-only validators, which count in c->bg3ctr (seeded from $0D12 = world 0's $0CF0 + $22).
-int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
+// consumed). `B` = the object's block: its counter, fractions and velocity are there. `c` = the wave's window.
+int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* B) {
   if (ram[WR_EPOCH_FLAGS] & 0x10) return 0;
   const int stepX = (int16_t)obW(ram + WR_CAM_STEP_X), stepY = (int16_t)obW(ram + WR_CAM_STEP_Y);
   obPutW(ram + WR_CAM_STEP_X, 0); obPutW(ram + WR_CAM_STEP_Y, 0);   // 7751-7754 / 75F5-75F8 STZ
   uint16_t h = CtWorldScrollAt(ram, WR_BG3HOFS_SHADOW), v = CtWorldScrollAt(ram, WR_BG3VOFS_SHADOW);
   const uint16_t* vel = owBg3DriftVel(cls);
   if (vel) {                                               // C2/7702 / C2/77F2
-    c->bg3drInit = 1;                                      // 770B-7727: the velocity armed on the first visit
-    uint32_t x = ((uint32_t)h << 16 | c->bg3fx) + ((uint32_t)vel[1] << 16 | vel[0]);   // C2/0F38
-    uint32_t y = ((uint32_t)v << 16 | c->bg3fy) + ((uint32_t)vel[3] << 16 | vel[2]);
-    c->bg3fx = (uint16_t)x; c->bg3fy = (uint16_t)y;
+    if (B[2] == 0) {                                       // 770B-7727: the velocity armed on the first visit
+      B[2] = 1;
+      obPutW(B + OWOBJ_VELXF, vel[0]); obPutW(B + OWOBJ_VELXI, vel[1]);
+      obPutW(B + OWOBJ_VELYF, vel[2]); obPutW(B + OWOBJ_VELYI, vel[3]);
+    }
+    // 772A-7734: `$24` / `$2A` are the place; the fractions are the block's own (a spawned block's are its parent's, C2/048A)
+    uint32_t x = ((uint32_t)h << 16 | obW(B + OWOBJ_XFRAC)) + ((uint32_t)obW(B + OWOBJ_VELXI) << 16 | obW(B + OWOBJ_VELXF));   // C2/0F38
+    uint32_t y = ((uint32_t)v << 16 | obW(B + OWOBJ_YFRAC)) + ((uint32_t)obW(B + OWOBJ_VELYI) << 16 | obW(B + OWOBJ_VELYF));
+    obPutW(B + OWOBJ_XFRAC, (uint16_t)x); obPutW(B + OWOBJ_XPOS, (uint16_t)(x >> 16));
+    obPutW(B + OWOBJ_YFRAC, (uint16_t)y); obPutW(B + OWOBJ_YPOS, (uint16_t)(y >> 16));
     obPutW(ram + WR_BG3HOFS_SHADOW, (uint16_t)((x >> 16) + stepX));   // 7737-7747: back into $24, + $1BF1
     obPutW(ram + WR_BG3VOFS_SHADOW, (uint16_t)((y >> 16) + stepY));   // 773C-774F: $2A, + $1BF3
     return 1;
   }
   // C2/75CE / C2/7608 `INC $0022,X`: the counter is the block's, and C2/048A's MVN hands a spawned block its parent's
   // +05..+3F, so the drift starts at whatever phase the bootstrap's own +22 had when it ran op $35.
-  if (ctrW) { uint16_t k = (uint16_t)((ctrW[0] | (ctrW[1] << 8)) + 1); ctrW[0] = (uint8_t)k; ctrW[1] = (uint8_t)(k >> 8);
-              c->bg3ctr = (uint8_t)k; }
-  else c->bg3ctr++;
+  const unsigned k = (obW(B + 0x22) + 1) & 0xFFFF;
+  obPutW(B + 0x22, (uint16_t)k);
   if (cls == 0x75FD) {
-    if ((c->bg3ctr & 3) == 0) { h--; v++; }   // C2/7611-7615
+    if ((k & 3) == 0) { h--; v++; }   // C2/7611-7615
     // C2/7627-7646: `ASL $1BF3 / LDA $7EA916 / ADC $1BF3`, wrapped back into [A925, A9A5) by one 0x80 -- the wave
     // table's window follows the camera's vertical step, so a band of mist keeps its line offset as it scrolls
     // (disasm/notes/ow_bg3_animator.md, "The wave's window follows the camera").
@@ -315,8 +300,8 @@ int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
       else if (t >= 0xA9A5) t = (uint16_t)(t - 0x80);
       c->waveTop = t; }
   } else {
-    if ((c->bg3ctr & 3) == 0) h--;                  // C2/75D7-75D9
-    if ((c->bg3ctr & 7) == 0) v++;                  // C2/75DB-75E3
+    if ((k & 3) == 0) h--;                  // C2/75D7-75D9
+    if ((k & 7) == 0) v++;                  // C2/75DB-75E3
   }
   obPutW(ram + WR_BG3HOFS_SHADOW, (uint16_t)(h + stepX));   // C2/75E5-75F3 / C2/7617-7625
   obPutW(ram + WR_BG3VOFS_SHADOW, (uint16_t)(v + stepY));
@@ -324,8 +309,8 @@ int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
 }
 // The validators' one-call frame (CtWorldCamFrame), on their own WRAM: the world-0 order, drift block before the lead's, so the
 // visit consumes the previous frame's store and this frame's (dx,dy) is what the lead leaves for the next one.
-static void owBg3Tick(CtWorldCam* c, uint8_t* ram, uint16_t cls, int dx, int dy) {
-  owBg3Drift(c, ram, cls, NULL);
+static void owBg3Tick(CtWorldCam* c, uint8_t* ram, int b, int dx, int dy) {
+  owBg3Drift(c, ram, (uint16_t)(ram[b] | (ram[b + 1] << 8)), ram + b);
   if (dx || dy) { obPutW(ram + WR_CAM_STEP_X, (uint16_t)dx); obPutW(ram + WR_CAM_STEP_Y, (uint16_t)dy); }
 }
 
@@ -384,8 +369,8 @@ void owScrollWord(uint8_t* ram, int bg, int vert, int step) {
 }
 void CtWorldCamFrame(CtWorldCam* c, uint8_t* ram, int dx, int dy) {
   for (int bg = 0; bg < 2; bg++) { owScrollWord(ram, bg, 0, dx); owScrollWord(ram, bg, 1, dy); }
-  { uint16_t acls = owBg3AnimatorClass(ram);       // the world's own animator object, or none
-    if (acls) owBg3Tick(c, ram, acls, dx, dy); }
+  { int b = owBg3AnimatorBlock(ram);               // the world's own animator object, or none
+    if (b) owBg3Tick(c, ram, b, dx, dy); }
   owBg3WaveTick(c, ram, NULL);                     // ...then the per-line BG3 H table, from the moved $24
 }
 
@@ -1077,9 +1062,6 @@ int CtWorldLeadBlock(const uint8_t* ram) {
 void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked) {
   uint8_t* B = ram + CtWorldLeadBlock(ram);
   int magus = (ram[BR_PARTY_CHAR_ID] == 6) ? 0x0C : 0;                           // C2/3971 / 399C: LDA $00 / CMP #06 / ... ADC #0C
-  // C2/34F8, the init phase: a lead block's is its own visit in the pass (CtWorldAmbientFrame, phase 0 in its slot).
-  // The fallback block of a replayed snapshot has no visit there, and no phase byte of its own: once, here.
-  if (obW(B) != 0x3404 && B[OWOBJ_ANIMBK] != 0xC3) leadInit(ram, B);
   if (dir >= -1 && phaseBefore == 1) {                                 // phase 1 = C2/3567, the input frame
     if (dir < 0) {                                                     // C2/35B3, no button at all
       B[0x28] &= 0x7F;                                                 // 35B5-35BA
@@ -1107,8 +1089,11 @@ void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked) {
   obAnimTick(ram, B);                                                  // 35E0 / 36E2 / 3731 JSR C2/0E1D
 }
 // C2/34F8 -- the lead's init (its phase 0): on the first frame of a world, and again when the party steps out of a vehicle
-// (C2/34AD zeroes the phase; the host calls CtWorldLeadReinit on that edge, field.c).
-void CtWorldLeadReinit(uint8_t* ram) { leadInit(ram, ram + CtWorldLeadBlock(ram)); }
+// (C2/34AD zeroes the phase), or an event hands the walk back: the pass's phase 0 (world_map.c, the lead's slot).
+void CtWorldLeadStart(uint8_t* ram, uint8_t* B) {
+  obPutW(B + OWOBJ_XPOS, obW(ram + WR_PARTY_X)); obPutW(B + OWOBJ_YPOS, obW(ram + WR_PARTY_Y));   // 3515-351E
+  owVelZero(B);                                                        // 3521-352A
+}
 void leadInit(uint8_t* ram, uint8_t* B) {
   int magus = (ram[BR_PARTY_CHAR_ID] == 6) ? 0x0C : 0;
   {
@@ -1147,12 +1132,10 @@ void CtWorldLeadRingPush(uint8_t* ram) {
 }
 // C2/375F-376D, right after the push: C2/39AE on the cell the step arrived on -- +22 / +23, the top pair C2/39D5 read for the
 // step's target on its input frame (C2/36A4-36AE) -- both with bit 2 (an entrance or an event's cell): `TSB $0282 #03`, the
-// scanner (class $3264) looks at the cell; else `TRB $0282 #02`, and the scanner forgets the name ($1B58 = 0). The free-roam
-// lead is the host's mover, so the test reads the cell's properties straight (C2/39D5's indices: x - 1 wraps to $BF).
+// scanner (class $3264) looks at the cell; else `TRB $0282 #02`, and the scanner forgets the name ($1B58 = 0).
 void CtWorldLeadArrive(uint8_t* ram) {
   const uint8_t* B = ram + CtWorldLeadBlock(ram);
-  int x = obW(B + OWOBJ_XPOS) >> 3, y = obW(B + OWOBJ_YPOS) >> 3, xm = x - 1 < 0 ? 0xBF : x - 1;
-  if (CtWorldProp(ram, xm, (y - 1) & 0x7F) & CtWorldProp(ram, x, (y - 1) & 0x7F) & 0x04) ram[WR_CELL_SCAN_FLAGS] |= 0x03;
+  if ((obW(B + 0x22) & 0x0404) == 0x0404) ram[WR_CELL_SCAN_FLAGS] |= 0x03;
   else ram[WR_CELL_SCAN_FLAGS] &= (uint8_t)~0x02;
 }
 

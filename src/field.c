@@ -2217,9 +2217,9 @@ int main(int argc, char** argv) {
     //   Steps run in order; the script ends silently when the last one completes.
     //   CT_DRIVEDBG=1 explains any refusal (the movement gate + the collision extent).
     // Where the driver thinks it is: the field measures in 16 px map tiles; the overworld player is an 8 px quantized
-    // stepper ($0D84/$0D88, C2/3404 -> the CtWorldMover port), so `goto` counts 8 px cells there.
-    fm->drvCx = fm->inWorld ? (fm->wd.mv.posX >> 3) : ((int)fm->px / 16);
-    fm->drvCy = fm->inWorld ? (fm->wd.mv.posY >> 3) : ((int)fm->py / 16);
+    // stepper (C2/3404; its place is $0283 / $0285), so `goto` counts 8 px cells there.
+    fm->drvCx = fm->inWorld ? (CtWorldScrollAt(fm->wd.wram, WR_PARTY_X) >> 3) : ((int)fm->px / 16);
+    fm->drvCy = fm->inWorld ? (CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y) >> 3) : ((int)fm->py / 16);
     if (fm->playScript) {
       fieldPlayScriptFrame(fm);   // the --play script's frame (moved out of main() unchanged, D8)
     }

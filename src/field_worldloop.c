@@ -174,7 +174,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
   // projections read the host's $7E, which worldInit adopts rather than replaces (`w->wram = keepWram`).
   if (g_lockOracle) {
     fieldLockFrame(fm->padSerial,
-                   fm->frameNo, fm->tframes, 1, fm->wd.mv.posX, fm->wd.mv.posY);
+                   fm->frameNo, fm->tframes, 1, CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y));
     CtVmWmaskFramePreW(fieldWram());             // no injection on this side -- see the note below
   }
   // The world's frame is its NMI (C2/0318-0344): the pad latch (C2/031B), INIDISP = `$1C | $1D` (C2/031F), the draw
@@ -465,7 +465,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
     extern int gCtDrawRunaway;   // src/move.h -- field.c does not include it, so declare it here
     printf("worldtest: draw-pass runaway trips: %d (0 = the $0E00 draw list stayed well-formed)\n", gCtDrawRunaway);
     printf("worldtest: PASS -- house -> overworld -> Truce market -> overworld; player (%d,%d) cam (%d,%d)\n",
-           fm->wd.mv.posX, fm->wd.mv.posY, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW));
+           CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y), CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW));
     if (fm->shot) { FILE* fp = fopen(fm->shot, "wb"); if (fp) { uint32_t w2 = CAMW, h2 = CAMH; fwrite(&w2, 4, 1, fp); fwrite(&h2, 4, 1, fp); fwrite(fb, (size_t)CAMW * CAMH * 3, 1, fp); fclose(fp); } }
     fm->running = 0;
   }
@@ -493,7 +493,7 @@ void fieldWorldFrame(FieldMain* fm, uint8_t* fb, CtPresenter* pr, uint8_t* s7) {
       if (g_placardShowAt >= 0) printf(" showAt$1BF7=$%02X", g_placardShowAt);
       printf("%s\n", g_placardFlipN ? "" : " none"); }
     printf("selftest-ow: world %d cam(%d,%d) mover(%d,%d) f%d cgadsub=%02X fnv32=%08X menu=%d $027C=%02X\n",
-           fm->wd.world, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW), fm->wd.mv.posX, fm->wd.mv.posY, fm->frameNo,
+           fm->wd.world, CtWorldScrollAt(fm->wd.wram, WR_BG1HOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_BG1VOFS_SHADOW), CtWorldScrollAt(fm->wd.wram, WR_PARTY_X), CtWorldScrollAt(fm->wd.wram, WR_PARTY_Y), fm->frameNo,
            fm->wd.wram ? fm->wd.wram[WR_CGADSUB_SHADOW] : 0, ctFnv32(fb, (size_t)CAMW * CAMH * 3),
            fm->menuPhase, fm->wd.wram ? fm->wd.wram[MR_WORLD_LOOP_STATE] : 0);
     { printf("selftest-ow-anim: lead block %04X, visible pose flips:", fm->wd.wram ? CtWorldLeadBlock(fm->wd.wram) : -1);
@@ -548,7 +548,7 @@ if (fm->worldTest && dbg.owIdleShot) {
 g_owLead.wd = &fm->wd; g_owLead.eventModule = &fm->owEventModule; g_owLead.vehicleModule = &fm->owVehicleModule;
 if (!owResumeFrame) { g_owLead.up = wUp; g_owLead.down = wDown; g_owLead.left = wLeft; g_owLead.right = wRight; }
 g_owLead.fade = fm->fade != 0; g_owLead.menuPhase = fm->menuPhase != 0; g_owLead.exitWait = fm->owExitWait != 0;
-g_owLead.hostRan = 0; g_owLead.enterReq = 0; g_owLead.gate = 0; g_owLead.enterOk = (fm->owEnterCd == 0);
+g_owLead.enterReq = 0; g_owLead.gate = 0; g_owLead.enterOk = (fm->owEnterCd == 0);
 if (fm->fade || !owPad || fm->menuPhase || fm->owExitWait || fm->owExit3Pend) { wUp = wDown = wLeft = wRight = 0; }   // frozen during a scene-transition
                                             // fade, and under the menu's two fades: C2/356C
                                             // `$027C != 1 -> JSR C2/0E1D / CLC / RTS` = anim only, no input.
@@ -600,100 +600,17 @@ if (owResumeFrame) {
   // What the host does here is the NMI's half: flush what the steppers staged.
   CtWorldStreamFrame(&fm->wd.stm, fm->wd.wram, 0, 0);
   fm->owVehicleModule = 1;
-} else if (fm->wd.wram && CtWorldHasLead(fm->wd.wram)) {
-  // Free roam with a lead block: its visit is the pass's, in its slot (owLeadSlotVisit) -- the mover, the camera
-  // apply, the pose machine, the trail ring. Here, the NMI's half: flush what the steppers staged.
-  CtWorldStreamNmi(&fm->wd.stm);
 } else {
-  int wdx = 0, wdy = 0;
-  // (No lead block: a cutscene world, the frame before the bootstrap spawns the lead, or a replayed snapshot.)
-  // Stepping out of a vehicle: the frame `$027E` comes back to 0 the lead's phase is 0 (C2/34AD, and C2/340E's
-  // compare against `$027F`), so its handler runs the init C2/34F8 from the spot C2/34AD left in `$0283` / `$0285`;
-  // the host's mover, that handler's module 0, restarts there at rest.
-  if (fm->owEventModule && fm->wd.wram) {              // ...and after an event the mover restarts where its script left the lead
-    fm->owEventModule = 0;
-    fm->wd.mv.posX = fm->wd.mv.probeX = (uint16_t)(fm->wd.wram[WR_PARTY_X] | (fm->wd.wram[WR_PARTY_X + 1] << 8));
-    fm->wd.mv.posY = fm->wd.mv.probeY = (uint16_t)(fm->wd.wram[WR_PARTY_Y] | (fm->wd.wram[WR_PARTY_Y + 1] << 8));
-    fm->wd.mv.velX = fm->wd.mv.velY = 0; fm->wd.mv.phase = 1; fm->wd.mv.moving = 0;
-  }
-  if (fm->owVehicleModule && fm->wd.wram) {
-    fm->owVehicleModule = 0;
-    fm->wd.mv.posX = fm->wd.mv.probeX = (uint16_t)(fm->wd.wram[WR_PARTY_X] | (fm->wd.wram[WR_PARTY_X + 1] << 8));
-    fm->wd.mv.posY = fm->wd.mv.probeY = (uint16_t)(fm->wd.wram[WR_PARTY_Y] | (fm->wd.wram[WR_PARTY_Y + 1] << 8));
-    fm->wd.mv.velX = fm->wd.mv.velY = 0; fm->wd.mv.phase = 1; fm->wd.mv.moving = 0;
-    if (owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1) {
-      uint8_t* LB = fm->wd.wram + CtWorldLeadBlock(fm->wd.wram);
-      LB[OWOBJ_XPOS] = fm->wd.wram[WR_PARTY_X]; LB[OWOBJ_XPOS + 1] = fm->wd.wram[WR_PARTY_X + 1];
-      LB[OWOBJ_YPOS] = fm->wd.wram[WR_PARTY_Y]; LB[OWOBJ_YPOS + 1] = fm->wd.wram[WR_PARTY_Y + 1];
-      CtWorldLeadReinit(fm->wd.wram);
-    }
-  }
-  uint8_t ph0 = fm->wd.mv.phase;
-  // C2/3567's other arms (disasm/notes/menu2_overworld_entry.md sec. 2.3): on the input frame (phase 1) of free roam
-  // the lead reads the held word $00F8: A (0x0080, unless `$1B32` is negative: C2/35E5) first, then X (0x0040 -> `$027C
-  // = 5`, C2/35F3), Y (0x0001, storyline >= 0x49 -> `$027C = 9`, C2/3605-3614), Select (0x0004 -> `$027C = 6`, C2/35FC),
-  // then the d-pad. The stores branch to the idle path C2/35B3: no step that frame.
-  if (ph0 == 1 && fm->wd.wram[MR_WORLD_LOOP_STATE] == 1 && !fm->fade && !fm->menuPhase && !fm->owExitWait) {
-    uint16_t f8 = (uint16_t)(fm->wd.wram[BR_JOYPAD_HELD_WORD] | (fm->wd.wram[BR_JOYPAD_HELD_WORD + 1] << 8));
-    int aArm = (f8 & 0x0080) && !(fm->wd.wram[WR_ENTRANCE_REC_OFFSET + 1] & 0x80);     // 3577 BIT #0080 / 35E5 LDA $1B32 / BMI
-    // C2/35EA-35F1 `LDA #03 / STA $027C`: the entrance is taken here, on the lead's input frame, with A held in $00F8
-    // (the level, not a fresh press). Measured on playthrough leg 105: menu2_overworld_entry.md.
-    if (aArm) fm->owEnterReq = 1;
-    if (f8 && !aArm) {
-      uint8_t to = (f8 & 0x0040) ? 0x05                                              // 357F / 35F3: X, the menu
-                 : ((f8 & 0x0001) && CtWramGlb(fieldWram())[0x0000] >= 0x49) ? 0x09   // 3584 / 3607 CMP #49
-                 : (f8 & 0x0004) ? 0x06 : 0;                                          // 358E BIT #0004
-      if (to) { fm->wd.wram[MR_WORLD_LOOP_STATE] = to; wUp = wDown = wLeft = wRight = 0; }
-    }
-  }
-  CtWorldMoverFrame(&fm->wd.mv, fm->wd.wram, wUp, wDown, wLeft, wRight, &wdx, &wdy);
-  CtWorldStreamFrame(&fm->wd.stm, fm->wd.wram, wdx, wdy);
-  // The lead's animation, in the handler's own order: the press installs the walk id, the blocked
-  // press the stand id, an idle frame the stand id (or the fidget at $02B1 == $F0), and every path
-  // ends in the C2/0E1D tick. `dir` is the ROM's d-pad priority Up > Down > Left > Right (C2/3593-35B0);
-  // a fade / menu / ride is $027C != 1 and only ticks (C2/356A).
-  { int dir = wUp ? 0 : wDown ? 1 : wLeft ? 2 : wRight ? 3 : -1;
-    if (fm->fade || fm->menuPhase || fm->owExitWait) dir = -2;
-    int blocked = (ph0 == 1 && dir >= 0 && fm->wd.mv.phase == 1 && fm->wd.mv.velX == 0 && fm->wd.mv.velY == 0);
-    // The lead is an object (the handler C2/3404 of a block the world's bootstrap spawns on its interactive
-    // branch), and a scene world spawns none (world.c CtWorldHasLead). With no $3404 block there is neither a
-    // position to write nor a pose machine to run; running it anyway would fall back to $0D70, the scene's own
-    // script object ($0F63), and tick that a second time a frame.
-    if (fm->wd.wram && (owBootstrapObjects() ? CtWorldHasLead(fm->wd.wram) : 1)) {
-      // The lead's position lives in its block (+14/+18: C2/0F38 moves them, and the mover seed reads $0D84/$0D88)
-      // and that is what C2/0B53 copies into the draw list. This port moves it in CtWorldMover instead, so the
-      // block is given the mover's pixel before the tick that enqueues it -- the ROM's C2/3731 order.
-      uint8_t* LB = fm->wd.wram + CtWorldLeadBlock(fm->wd.wram);
-      LB[OWOBJ_XPOS] = (uint8_t)fm->wd.mv.posX; LB[OWOBJ_XPOS + 1] = (uint8_t)(fm->wd.mv.posX >> 8);
-      LB[OWOBJ_YPOS] = (uint8_t)fm->wd.mv.posY; LB[OWOBJ_YPOS + 1] = (uint8_t)(fm->wd.mv.posY >> 8);
-      // ...and its phase byte +02 with them: the mover's phase is that byte (1 = the input frame C2/3567, 2 = the
-      // step C2/36ED; C2/36EA's INC, C2/3757's return). A lead's block alone -- the fallback $0D70 is another
-      // object's. Phase 0, the init, is the block's own in the pass (world.c, the lead's slot).
-      if ((LB[0] | (LB[1] << 8)) == 0x3404) LB[2] = (uint8_t)fm->wd.mv.phase;
-      g_owLead.hostRan = 1;
-      CtWorldLeadAnimFrame(fm->wd.wram, dir, ph0, blocked);
-      // C2/3745-3757: the frame the step arrives (the mover's phase 2 -> 1), the handler pushes the lead's
-      // position onto its trail ring -- after its tick (3731), before the followers' blocks read it in the pass.
-      if (ph0 == 2 && fm->wd.mv.phase == 1) { CtWorldLeadRingPush(fm->wd.wram); CtWorldLeadArrive(fm->wd.wram); } }
-  }
+  // Free roam with a lead block: its visit is the pass's, in its slot (owLeadSlotVisit) -- the mover, the camera
+  // apply, the pose machine, the trail ring. Without one (a cutscene world, the frame before the bootstrap spawns the lead)
+  // nothing walks and nobody stores the party's place. Here, the NMI's half: flush what the steppers staged.
+  CtWorldStreamNmi(&fm->wd.stm);
 }
 // ---- Feed the music-zone object (C2/2F94) the state it reads, then run the object array ----
-// $0283/$0285 mirror the player's world position (they track $0D84/$0D88), written after the mover so the position is
-// this frame's. $027C = 0 (C2/2C20, the world load) and 1 (the init script's op $13, C2/12C8) are both inside the
-// handler's {0,1,7} gate.
+// $0283 / $0285, the party's place, are the load's (C2/2703, CtWorldEnter) and then its handler's: the lead's visit, a
+// vehicle's module, an event. $027C = 0 (C2/2C20, the world load) and 1 (the init script's op $13, C2/12C8) are both inside
+// the music object's {0,1,7} gate.
 { uint8_t* wr = fm->wd.wram;
-  if (!fm->owVehicleModule && !fm->owEventModule && !CtWorldHasLead(wr)) {   // (a lead block's handler writes them: its visit, a vehicle's module, an event)
-  wr[WR_PARTY_X] = (uint8_t)fm->wd.mv.posX; wr[WR_PARTY_X + 1] = (uint8_t)(fm->wd.mv.posX >> 8);
-  wr[WR_PARTY_Y] = (uint8_t)fm->wd.mv.posY; wr[WR_PARTY_Y + 1] = (uint8_t)(fm->wd.mv.posY >> 8);
-  // ...and C2/3ACB, the other half of that mirror, which the save reads: the mover's five commit arms (C2/34F3, 352D,
-  // 3742, 384F, 38EF) store $0283/$0285 and `JSR C2/3ACB`, which writes the position in 8-pixel cells (`LDA $0283 /
-  // LSR x3 / STA $0102`, `LDA $0285 / LSR x3 / STA $0103`). $0102/$0103 are in the save record {$0100, bank 00, 16
-  // bytes} (menu.c CT_SAVE_RECS); the load's overworld arm is the inverse (`pendWX = rtx * 8`).
-  wr[MR_FIELD_LEAD_TILE_X] = (uint8_t)(fm->wd.mv.posX >> 3);
-  wr[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(fm->wd.mv.posY >> 3);
-  }
-  // ...but not $0104: walking writes none on the cartridge (its thirteen C2 writers are all transitions), and it is
-  // the arrival byte C2/3533 reads at the lead's init.
   // $027C is the overworld module state (the menu's entry gate, C2/356A CMP #01). Under the bootstrap the world load
   // zeroes it (C2/2C1D) and the world's own script raises it with op $13 (`13 7C 02 01`, the store at C2/12C8); a
   // replayed snapshot would never raise it, so this writes the settled value: 1 = free roam, 0 = cutscene

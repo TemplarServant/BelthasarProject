@@ -856,7 +856,7 @@ quantities ours-vs-oracle every frame instead of reporting raw addresses:
 | `song` | the world/field song shadows | `$02AE` / `$29AE` |
 | `tilemap` | fnv of the 96×64 block grid | `$5800..6FFF` |
 | `loc` | the location word | `$0100` |
-| `pos` | the **overworld** player, ours (the `CtWorldMover` struct) vs the ROM | oracle `$0D84`/`$0D88` |
+| `pos` | the **overworld** player, ours (`$0283`/`$0285`) vs the ROM | oracle `$0D84`/`$0D88` |
 | `pad` | the NMI's pad latch C2/84D2 (new presses, held, the three config decodes, autorepeat, previous held) -- both machines get the same controller word, so it grades the one-frame PHASE too (check `field-pad-latch-vs-oracle`) | `$00F0..FF` |
 
 `pos` is overworld-only and reads our side from the mover struct, not from `$7E` — the port keeps the

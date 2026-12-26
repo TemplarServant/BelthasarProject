@@ -271,6 +271,51 @@ def edges(tag='epoch-edges'):
     return 0
 
 
+RETURN_SHOTS = [536, 596, 1004, 1436, 2204, 2300, 2540, 3048, 3064]      # on 1F6, the three visits (the port's f + WORLD_SHIFT)
+WORLD_SHIFT = FLIGHT_SHIFT + 1
+
+
+def comes_back():
+    """The party's place on a world with no lead (C2/2703-271D): ch24 driven to the free flight enters 1F6 three times. Every
+    frame of each visit, from the end of its load (38 frames on both sides, black) to its last: `$0100-$0104` and
+    `$0283-$0286`, the port (CT_FIELD_MEMMON) on the cartridge's clock + WORLD_SHIFT. Pictures: RETURN_SHOTS."""
+    os.makedirs(OUT, exist_ok=True)
+    last = 3070
+    r = subprocess.run([os.path.join(ROOT, 'build', 'ct.exe'), '--monitor', '7E0100:5,7E0283:4', '--from',
+                        os.path.join(JK, 'states', 'ch24.state'), '--btnscript', ','.join(FLIGHT_O), '--frames', str(last + 4)],
+                       cwd=ROOT, env=dict(os.environ, CT_ORACLE_LOGICAL='1'), capture_output=True, text=True, errors='replace')
+    o = {int(f): (a, b) for f, a, b in re.findall(r'(?m)^\s+f(\d+)\s+7E0100=([0-9A-F]{10})\*?\s+7E0283=([0-9A-F]{8})', r.stdout)}
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', CT_NOPACE='1',
+               CT_SRAM=os.path.join(JK, 'srm', 'ch24.srm'), CT_FIELD_MEMMON='0100:5,0283:4', CT_SHOTS=os.path.join(OUT, 'return'),
+               CT_SHOTS_AT=','.join(str(f + WORLD_SHIFT) for f in RETURN_SHOTS + [last + 4]), CT_SHOTS_EXIT='1')
+    r = subprocess.run([os.path.join(ROOT, 'build', 'Belthasar.exe'), '--assets', 'ct_assets.dat', '--boot', '--walkscript',
+                        ','.join(FLIGHT_P)], cwd=ROOT, env=env, capture_output=True, text=True, errors='replace')
+    ch = {int(f): (a, b) for f, a, b in re.findall(r'(?m)^fmemmon f(\d+) .*?0100=([0-9A-F]{10})\*?\s+0283=([0-9A-F]{8})', r.stdout)}
+    p, v = {}, None                                       # (a line where a word changes: carried to the frames between)
+    for f in range(last + 4 + WORLD_SHIFT):
+        v = ch.get(f, v); p[f - WORLD_SHIFT] = v
+    visits = []
+    for f in range(140, last):                            # (the first visit is the start's own, before the boarding)
+        on = o.get(f, ('',))[0][:4] == 'F601'
+        if on and (not visits or visits[-1][1] != f - 1): visits.append([f, f])
+        elif on: visits[-1][1] = f
+    for a, b in visits:
+        fr = range(a + 40, b + 1); bad = [f for f in fr if o[f] != p[f]]
+        print('epoch-return: 1F6 at the cell (%d,%d) from the cartridge\'s f%d: %d frames, %d differ in the place%s' % (
+            int(o[a][0][4:6], 16), int(o[a][0][6:8], 16), a, len(fr), len(bad),
+            ': f%d cartridge %s %s port %s %s' % ((bad[0],) + o[bad[0]] + p[bad[0]]) if bad else ''))
+    with tempfile.TemporaryDirectory(dir=OUT) as td:      # the port's picture P is the cartridge's --peek P + 1
+        got = peekshots.shots(os.path.join(JK, 'states', 'ch24.state'), ','.join(FLIGHT_O), [f + 1 for f in RETURN_SHOTS],
+                              env=dict(os.environ, CT_ORACLE_LOGICAL='1'), prefix=os.path.join(td, 'o'))
+        n = px = 0
+        for f in RETURN_SHOTS:
+            po, oo = raw_rgb(os.path.join(OUT, 'return_f%d.raw' % (f + WORLD_SHIFT)), False), raw_rgb(got[f + 1], True)
+            px += sum(po(x, y) != oo(x, y) for y in range(224) for x in range(256))
+            n += any(oo(x, y) != (0, 0, 0) for y in range(0, 224, 7) for x in range(0, 256, 7))
+        print('epoch-return: %d pictures, %d with something on them, %d px differ' % (len(RETURN_SHOTS), n, px))
+    return 0
+
+
 GAUGE_O = ['0:60', '100:2'] + ['0:30', '100:2'] * 93 + ['0:44', '2:2', '0:98', '10:2', '0:88', '100:2', '0:520']
 GAUGE_SHOTS = [3182, 3202, 3242, 3580, 3610]   # the gauge (needle turning, turning, still), the arrival on 1F1 (P+1)
 # From the 1F6 load at story D4 (the cartridge's f3003, before the free flight) the port is one frame further behind: that load
@@ -703,6 +748,8 @@ def main():
         return gauge()
     if '--omen' in sys.argv:
         return omen()
+    if '--return' in sys.argv:
+        return comes_back()
     if '--edges' in sys.argv:
         return edges()
     if '--flight' in sys.argv:

@@ -13,13 +13,10 @@
 #include "frame.h"        // CtFrameWorldFig: what the OAM build says it drew
 
 // The camera is the WRAM's own words, as on the cartridge: $20 / $22 BG1 / BG2 H (0..1535), $26 / $28 their V (0..1023),
-// $24 / $2A BG3's H and V (free-running, 16 bits). CtWorldCam holds what the port keeps of the BG3 objects beside them.
+// $24 / $2A BG3's H and V (free-running, 16 bits). CtWorldCam holds what the port keeps of BG3's per-line wave; the
+// drift's counter (+22), fractions (+12 / +16) and velocity (+1A..+20) stand in its object's block.
 static inline uint16_t CtWorldScrollAt(const uint8_t* ram, int cell) { return (uint16_t)(ram[cell] | (ram[cell + 1] << 8)); }
 typedef struct CtWorldCam {
-  uint8_t bg3ctr;        // the animator object's frame counter ($0D12)
-  // The 16.16 drift objects (C2/7702 world 2, C2/77F2 world 4): the block's +2 (visited) and the two fractions
-  // C2/0F38 keeps in +12 / +16 -- held here, as bg3ctr is, so the model never writes the RAM it is handed.
-  uint8_t bg3drInit; uint16_t bg3fx, bg3fy;
   // The per-line BG3 H scroll objects (C2/7759 world 2, C2/7652 world 1): HDMA channel 1 to $2111 from a table they
   // rebuild every frame. waveInit = the block's +2; wavePhase = the phase ($7E:01E2 for C2/7759, the block's +22 for
   // C2/7652). bg3hLineOn = the channel armed ($4A bit 1); bg3hLine[L] = scanline L's BG3HOFS.
@@ -36,7 +33,7 @@ typedef struct CtWorldCam {
 typedef struct CtWorldShow { uint16_t bg1h, bg2h, bg1v, bg2v, bg3h, bg3v; uint8_t bg3hLineOn; uint16_t waveTop; } CtWorldShow;
 CtWorldShow CtWorldShowOf(const uint8_t* ram, const CtWorldCam* c);
 
-// Seed the camera state from live WRAM (the scroll shadows + the animator counter).
+// Seed the camera state from live WRAM (BG3's wave).
 void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram);
 
 // Advance one frame: dx/dy = the player's movement this frame in pixels (signed).
@@ -49,15 +46,10 @@ void CtWorldCamFrame(CtWorldCam* c, uint8_t* ram, int dx, int dy);
 // the player moves 1 px/frame with no input read until pos == probe. Velocity persists across arrivals
 // and is cleared only when a probe blocks (C2/36C3). Blocked iff ((propUL | propUR) & 3) != 0, the top
 // pair of the 2x2 cells around the probe.
-typedef struct CtWorldMover {
-  uint16_t posX, posY;     // world px, B+$14/$18 = $0D84/$0D88
-  int16_t velX, velY;      // px/frame, B+$1C/$20 = $0D8C/$0D90
-  uint16_t probeX, probeY; // current step target, B+$2A/$2C = $0D9A/$0D9C
-  uint8_t phase;           // B+$02 = $0D72: 1 = at-boundary (read input), 2 = traveling
-  uint8_t moving;          // B+$28 bit7
-} CtWorldMover;
-
-void CtWorldMoverSeed(CtWorldMover* m, const uint8_t* ram);
+// All of it stands in the lead's block, where the ROM keeps it: +02 the phase (1 = on a cell, the input is read; 2 = in a
+// step), +14 / +18 the place, +1A..+20 the velocity (16.16; whole pixels on foot), +22..+25 the properties of the 2x2 cells
+// about the place last asked for, +2A / +2C the step's target.
+void CtWorldLeadStart(uint8_t* ram, uint8_t* B);   // C2/3515-352A: the block at the party's place ($0283 / $0285), at rest
 
 // Streaming: VRAM holds one 64x32 tilemap per BG ($6000 BG1, $6800 BG2); every 8 px camera crossing
 // writes one fresh column or row (step loops C2/0607|059D H, C2/070B|06A1 V; writers C2/0773, 07C2
@@ -197,14 +189,13 @@ int  CtWorldGaugeTakeSound(void);
 void CtWorldTraceFrame(int f);                          // the host frame number CT_OWVEHTRACE prints
 void CtWorldTraceEnd(const uint8_t* ram);               // ...and its line as the host frame ends
 void CtWorldMapEnter(uint8_t* ram, uint8_t* vram);     // C2/631F's NMI-off half: the world map ($027C = 6) set up
-void CtWorldLeadReinit(uint8_t* ram);     // C2/34F8: the lead's init again (stepping out of a vehicle, $027E 5 -> 0)
 void CtWorldLeadRingPush(uint8_t* ram);   // C2/3934: the lead's step arrival onto its trail ring ($1B5A/$1B5B/$1B7B)
 void CtWorldLeadArrive(uint8_t* ram);     // C2/375F: the arrival's cell test -> $0282 (the scanner's request)
 
 // Field -> overworld return: a field 'world' exit arrives with $0102/$0103 = the arrival 8 px cell (the
 // exit record's dpos >> 3) and $0104 = facing. Seeds the camera and mover as the C2 loader does: the
 // player at cell*8, the camera centred (pos - (128,112), wrapped), the cursors $E3-$EA at camera/8.
-void CtWorldEnter(uint8_t* ram, CtWorldMover* m, int cell8x, int cell8y);
+void CtWorldEnter(uint8_t* ram, int cell8x, int cell8y);
 
 // Advance one frame of scroll and streaming: applies the player step (dx,dy) to the camera as
 // CtWorldCamFrame does and maintains the two VRAM tilemaps.
@@ -251,6 +242,7 @@ int CtWorldMusicObj(uint8_t* ram, int b);
 
 // Advance one frame. held* = the $F8-word d-pad bits. ram = live WRAM (for the BG2 grid +
 // property tables). Outputs the player's pixel step this frame (feed it to CtWorldCamFrame).
-void CtWorldMoverFrame(CtWorldMover* m, const uint8_t* ram,
+// `B` = the lead's block.
+void CtWorldMoverFrame(uint8_t* ram, uint8_t* B,
                        int heldUp, int heldDown, int heldLeft, int heldRight,
                        int* dxOut, int* dyOut);
