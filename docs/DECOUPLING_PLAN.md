@@ -33,6 +33,8 @@
 > arguments), 110 indexes in nine files. A byte the ROM only clears and never reads keeps its number (`$AE4F`, `$AE51`,
 > `$A869`, `$95D2`, ...), and so does the direct-page scratch `$80-$8D`. `battle_effects.c` and `battle_draw.c` follow
 > when the pull requests open on them are in.
+> The fight's commands and its victory (2026-12-26): `src/battle_victory.c` 21 -> 1, `src/battle_command.c` 21 -> 5, all with
+> names the header had. The six left wait for a name of their own: `$960E`, `$A869`, `$AE4C`, and `$B1F4`, a seat there.
 > The field's fight hand-over, its load and the overworld (2026-12-22): 21 more names (`WR_*` the circle builder C3/0008's
 > parameters, the Black Omen's place, the scanner's finds and the three cell tables; `B7_*` the field HDMA channels'
 > records and the held song) and the existing `FV_*` / `MR_*` ones over the enemies' staging, 190 indexes in twelve files.

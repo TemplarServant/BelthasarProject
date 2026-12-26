@@ -47363,8 +47363,8 @@
         },
         {
           "file": "src/battle_victory.c",
-          "find": "  TPSWAP(0xB2D3, 0xB2D4); TPSWAP(0xB2D3, 0xB2D5); TPSWAP(0xB2D4, 0xB2D5);   // F330-F36F (CMP / BCC: swap when >=)",
-          "replace": "  TPSWAP(0xB2D3, 0xB2D4); TPSWAP(0xB2D4, 0xB2D5);  /* MUT */",
+          "find": "  TPSWAP(BR_TECHPASS_MEMBER_BITS, BR_TECHPASS_MEMBER_BITS + 1); TPSWAP(BR_TECHPASS_MEMBER_BITS, BR_TECHPASS_MEMBER_BITS + 2); TPSWAP(BR_TECHPASS_MEMBER_BITS + 1, BR_TECHPASS_MEMBER_BITS + 2);   // F330-F36F (CMP / BCC: swap when >=)",
+          "replace": "  TPSWAP(BR_TECHPASS_MEMBER_BITS, BR_TECHPASS_MEMBER_BITS + 1); TPSWAP(BR_TECHPASS_MEMBER_BITS + 1, BR_TECHPASS_MEMBER_BITS + 2);  /* MUT */",
           "why": "C1/F346 sorts the first and third masks too: the combination keys must match CC:2778's ascending ones"
         },
         {
