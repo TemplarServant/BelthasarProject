@@ -26,6 +26,7 @@
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_priv.h"
 #include "menu_ram.h"
+#include "bank7f_ram.h"
 #include "field_ram.h"
 #include "battle_ram.h"
 
@@ -41,7 +42,6 @@
 #define CFG_PACKED       0x2990      /* $7E2990-92, the persistent packed config (3 bytes, save data) */
 #define CFG_WORK         0x0D86      /* $7E0D86-91, the 12 working bytes (C2/92F4 unpack; menu lifetime) */
 #define CFG_MIRROR       0x0F09      /* $7E0F09-12, the checkbox mirror; +4/+5/+6 are the sub-mode flags */
-#define CFG_BTN_LIVE     0x0408      /* $7E0408-10, the custom button map (9 bytes, save record 2) */
 #define CFG_BTN_WORK     0x0F00      /* $7E0F00-08, the editor's working copy (C2/C11D MVN) */
 #define CFG_BTN_MERGED   0x2993      /* $7E2993-9B, the live merged map the game reads (C2/C54F) */
 #define ROM_CFG_NAV      0x3FB5A0u   /* FF/B5A0, the 21x6 cursor graph, copied to $7E:9380 */
@@ -181,11 +181,11 @@ static void cfgLabels(uint8_t* mem) {
 // ($0408.. copied to $9890.., the row being edited forced to FF so it always differs) gets tile 31 (the arrow) and the
 // working mask's glyph after its label; the others get FFFF twice.
 static void cfgMarkChanges(uint8_t* mem, int editRow) {
-  for (int i = 0; i < 8; i++) mem[0x9890 + i] = mem[CFG_BTN_LIVE + i];   // C2/C5CA MVN, 8 bytes
-  mem[0x9890 + editRow] = 0xFF;                                         // C2/C5E3
+  for (int i = 0; i < 8; i++) mem[MR_COPY_LIST + i] = mem[MR_CUSTOM_BUTTON_MAP + i];   // C2/C5CA MVN, 8 bytes
+  mem[MR_COPY_LIST + editRow] = 0xFF;                                         // C2/C5E3
   for (int row = 5; row >= 0; row--) {                                  // C2/C5D6 $00 = 5 .. DEC / BPL
     int m = mem[CFG_BTN_WORK + row];
-    unsigned w = (m == mem[0x9890 + row]) ? 0xFFFF : 0x0031;
+    unsigned w = (m == mem[MR_COPY_LIST + row]) ? 0xFFFF : 0x0031;
     unsigned y = CFG_LABEL_BUF + cfgLabelOff(row);
     cfgPutWord(mem, y + 2, w); cfgPutWord(mem, y + 4, w);
     if (w != 0xFFFF) cfgPutWord(mem, y + 4, cfgMaskGlyph(m));
@@ -265,7 +265,7 @@ void CtMenuRosterLists(uint8_t* mem) {
   }
   // FF/F813: the list is the active party -- or the whole roster once $7F:0000 >= 0x49 with $7F:00BA bit0 clear
   int n = mem[MR_ACTIVE_MEMBER_COUNT];
-  if (mem[0x10000] >= 0x49 && !(mem[0x100BA] & 1)) n = mem[MR_ROSTER_MEMBER_COUNT];
+  if (mem[B7_IMAGE(B7_STORYLINE)] >= 0x49 && !(mem[B7_IMAGE(B7_STOLEN_FLAGS)] & 1)) n = mem[MR_ROSTER_MEMBER_COUNT];
   mem[MR_MEMBER_LIST_COUNT] = (uint8_t)n; mem[MR_MEMBER_LIST_COUNT + 1] = 0;             // FF/F82A STX $85 / STZ $86
 }
 
@@ -289,14 +289,14 @@ void CtMenuConfigRebuildLive(uint8_t* mem) {            // C2/C54F = C2/C555 + C
   for (int i = 0; i < 9; i++)                           // ROM defaults C2/FCA9 -> $2993..$299B
     mem[CFG_BTN_MERGED + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
   if (mem[CFG_WORK + 0x01])                             // Control Pad == Custom -> the player's map wins
-    for (int i = 0; i < 9; i++) mem[CFG_BTN_MERGED + i] = mem[CFG_BTN_LIVE + i];
+    for (int i = 0; i < 9; i++) mem[CFG_BTN_MERGED + i] = mem[MR_CUSTOM_BUTTON_MAP + i];
   cfgLabels(mem);                                       // C2/C552 JMP C2/C57A
 }
 
 void CtMenuConfigDefaults(uint8_t* mem) {               // C2/95D4..C2/960A (a new game)
   if (!mem) return;
   for (int i = 0; i < 12; i++) mem[CFG_PACKED + i] = mnuRom(ROM_CFG_DEFAULT + i);
-  for (int i = 0; i < 9; i++)  mem[CFG_BTN_LIVE + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
+  for (int i = 0; i < 9; i++)  mem[MR_CUSTOM_BUTTON_MAP + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
 }
 
 void CtMenuConfigBuild(uint8_t* mem) {                  // C2/C3B5 (nav copy) + C2/C43A (mirror)
@@ -356,7 +356,7 @@ static void cfgConflict(uint8_t* mem, int row, int newMask, int* lastSwapped) {
 
 // C2/C20F: assign `newMask` to `row`, settle the conflicts twice, then repair the two page slots.
 static void cfgAssign(uint8_t* mem, int row, int newMask) {
-  for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[CFG_BTN_LIVE + i];   // reset the working copy from the live map
+  for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[MR_CUSTOM_BUTTON_MAP + i];   // reset the working copy from the live map
   int last = 0;                                          // $04
   cfgConflict(mem, row, newMask, &last);                 // pass 1
   cfgConflict(mem, last, mem[CFG_BTN_WORK + last], &last);   // pass 2: re-settle the row that gave way
@@ -415,17 +415,17 @@ static void cfgCellDispatch(uint8_t* mem, int* cell, int* sub, int a, int b, int
                uint8_t v = (uint8_t)((mem[CFG_WORK + 0x01] + 1) & 1);
                mem[CFG_WORK + 0x01] = v; mem[CFG_MIRROR + 1] = v;
                if (v) { *cell = 15; *sub = 2;                                    // became Custom -> the editor
-                        for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[CFG_BTN_LIVE + i]; }
-             } else if (mem[0x007F] == 8 && (dirBits & 1)) {                     // C2/C0EE: Right, twice
+                        for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[MR_CUSTOM_BUTTON_MAP + i]; }
+             } else if (mem[MR_SCREEN_CELL] == 8 && (dirBits & 1)) {                     // C2/C0EE: Right, twice
                if (mem[CFG_WORK + 0x01]) { *cell = 15; *sub = 2;
-                        for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[CFG_BTN_LIVE + i]; }
+                        for (int i = 0; i < 9; i++) mem[CFG_BTN_WORK + i] = mem[MR_CUSTOM_BUTTON_MAP + i]; }
                else { *cell = 3; mem[MR_CFG_BAR_CELL] = 3; }                              // Standard -> hop to cell 3
              }
              CtMenuConfigRebuildLive(mem);                                       // C2/C128, always
              break; }
     default: break;
   }
-  mem[0x007F] = mem[MR_CFG_BAR_CELL];                             // C2/BFE4: $7F = $0417 after the handler ran
+  mem[MR_SCREEN_CELL] = mem[MR_CFG_BAR_CELL];                             // C2/BFE4: $7F = $0417 after the handler ran
   cfgCheckboxes(mem);                                    // C2/BFEC JSR C2/C3E4
   if (a) io->blip = 1;                                   // C2/BFFA: a blip on every A press, whatever it did
 }
@@ -454,7 +454,7 @@ int CtMenuConfigFrame(uint8_t* mem, int* cell, int* sub, CtMenuConfigIO* io) {
   }
   if (*sub == 2) {                                       // C2/BF6D: the Control-Pad button editor
     if ((dirBits & 2) || b) {                            // Left or B: commit working -> live and leave
-      for (int i = 0; i < 9; i++) mem[CFG_BTN_LIVE + i] = mem[CFG_BTN_WORK + i];
+      for (int i = 0; i < 9; i++) mem[MR_CUSTOM_BUTTON_MAP + i] = mem[CFG_BTN_WORK + i];
       io->blip = 1; *cell = mem[MR_CFG_BAR_CELL]; *sub = 1;       // $0417 is still 8 -> back to the Control Pad cell
       CtMenuConfigRebuildLive(mem);
       return 0;
@@ -462,13 +462,13 @@ int CtMenuConfigFrame(uint8_t* mem, int* cell, int* sub, CtMenuConfigIO* io) {
     if (io->start) {                                     // C2/C188: Start restores the ROM defaults
       io->blip = 1;
       for (int i = 0; i < 9; i++) {
-        mem[CFG_BTN_LIVE + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
+        mem[MR_CUSTOM_BUTTON_MAP + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
         mem[CFG_BTN_WORK + i] = mnuRom(ROM_CFG_DEFAULT + 3 + i);
       }
       CtMenuConfigRebuildLive(mem);
     } else if (dirBits & 0x0C) {                         // C2/C1AC: a row change commits working -> live
       io->blip = 1;
-      for (int i = 0; i < 9; i++) mem[CFG_BTN_LIVE + i] = mem[CFG_BTN_WORK + i];
+      for (int i = 0; i < 9; i++) mem[MR_CUSTOM_BUTTON_MAP + i] = mem[CFG_BTN_WORK + i];
       CtMenuConfigRebuildLive(mem);
     }
     { int row = *cell - 15;                              // C2/C1C6
@@ -562,7 +562,7 @@ void CtMenuConfigFill(const CtMenuHost* h, const CtMenuConfigState* s, CtFrameCo
   // STA $0D78` at the value run's start, and C2/F988 `LDA $00C0 / BNE` restarts it for a changed $0DCF only once the
   // task's slot is idle. A toggle while the old value is still being typed lets it finish (its last glyphs, then the
   // terminator's pass) before the new one is cleared in and typed. valN < 0 = no task has run (the whole live value).
-  if (s->valN >= 0 && h->mem) CtMenuConfigBarStr(h->mem[0x0D78], vl, sizeof f->barValue);
+  if (s->valN >= 0 && h->mem) CtMenuConfigBarStr(h->mem[MR_DESC_DRAWN_VALUE_ID], vl, sizeof f->barValue);
   // C2/F943's task types the name one character a frame and then the value (nameN / valN typed so far; -1 = whole);
   // the value's column comes from the whole name's pen ($0DC1 from $0DD2 after the name's terminator), two tiles past
   // the pen's tile (2F9ED: ($0DD2 & F8) / 4 + 2 -> $0DC1).

@@ -34,8 +34,7 @@ typedef struct {
   int haveIntroSnap;                 //   overlaid on $0B30 only for the --newgame 496-pan entry
   int haveBg3;                       // fmt 4: BG3 ocean/cloud layer present
   uint8_t oamShow[0x220];            // the OAM the raster shows: the shadow C2/0CEA built LAST frame, DMA'd by C2/0184
-  int oamKeyShow[128];               // which object each entry is (world.h CtWorldOamKeys: the frames between)
-  int16_t oamPosShow[128][2];        // that object's place on screen
+  CtFrameWorldFigs figShow;          // the figures of that build (world.h CtWorldOamFigs)
   CtWorldPiece wideShow[CT_OW_WIDE_MAX]; int wideShowN;   // every piece of that build, uncut (the widescreen)
   uint8_t cmath[5];                  // fmt 5: the $0045-$0049 colour-math shadows (CGWSEL, CGADSUB,
   int haveCmath;                     //   fixed B/R/G) this world's load script sets -- applied at
@@ -98,10 +97,12 @@ typedef struct OwFrameAsk {
   int scripted;        // none of them runs: a script's mode 7 is the world map's screen
   int level;
   int W, H;            // the picture asked for (the mods; 256 x 224 without them)
+  int land;            // the whole world as a map (frame.h CtFrameWorldLand), asked for by itself: a larger picture brings it
   int ext;             // the scene adjustments' geography past a map's edge (a mod)
 } OwFrameAsk;
 extern CtFrameWorld g_owFrame;
 void owFrameFill(CtFrameWorld* fr, const World* w, const CtFrameWindows* win, const OwFrameAsk* ask);
+long owLandCompare(const CtFrameWorld* fr);
 void owLeadPoseFrame(World* w);
 extern int g_owZpHave;
 extern int g_owExitPosted;

@@ -401,7 +401,7 @@ void fieldMenuTestFrame(FieldMain* fm, CtMenuHost* mhp, int* closeReqp) {
     int ok = 1;
     for (int i = 0; i < CT_MENU_SAVE_SLOTS; i++) {
       CtMenuSaveSummary s2;
-      const uint8_t* sg = mhp->sram ? mhp->sram + 0x1FF8 + i * 2 : NULL;
+      const uint8_t* sg = mhp->sram ? mhp->sram + SR_SLOT_SIGNATURE + i * 2 : NULL;
       if (!!CtMenuSaveSlot(mhp, i, &s2) != (sg && sg[0] == 0x1B && sg[1] == 0xE4 && CtMenuSaveSlotSums(mhp->sram, mhp->sramLen, i))) ok = 0;
     }
     (void)used;

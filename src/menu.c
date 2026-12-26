@@ -31,6 +31,8 @@
 #include "ct_vm.h"   // CtNameText
 #include "menu_priv.h"   // the helpers menu.c shares with the menu_*.c files
 #include "menu_ram.h"
+#include "bank7f_ram.h"
+#include "world_ram.h"
 #include "battle_ram.h"
 
 // Byte at a ROM file offset, served from the baked menu_romdata.h tables (item/tech names, tech range/MP/maxcnt,
@@ -385,7 +387,7 @@ int CtMenuPanelData(const uint8_t* mem, int slot, CtMenuPanel* out) {
   if (!mem || slot < 0 || slot > 8) return 0;
   int id = mem[BR_PARTY_CHAR_ID + slot];                       // $7E2980-82 active party, $2983-88 the reserve
   if (id & 0x80) return 0;                           // bit7 = empty slot
-  const uint8_t* sh = mem + 0x2600 + (size_t)(id & 7) * 0x50;   // the char sheet
+  const uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(id & 7) * 0x50;   // the char sheet
   out->charId = id & 7;
   out->hp    = sh[3] | (sh[4] << 8);                 // +3 curHP
   out->hpMax = sh[0x3F] | (sh[0x40] << 8);           // +0x3F: the effective max (string 06 prints $9ACF; +5 is
@@ -840,7 +842,7 @@ void CtMenuFormRoster(const uint8_t* mem, const uint8_t* glb, int* activeFree, i
       uint8_t a = mem[BR_PARTY_CHAR_ID + i];
       if (a & 0x80) continue;                          // C2/CD4F BMI: empty slot, no panel entry
       free_++;                                         // C2/CD51 INC $0F0B
-      uint8_t lock = glb ? glb[0x01DF] : 0;            // C2/CD55 LDA $7F01DF (the $7F0000 flag page)
+      uint8_t lock = glb ? glb[B7_PARTY_LOCKED] : 0;            // C2/CD55 LDA $7F01DF (the $7F0000 flag page)
       if (lock & MFORM_LOCKMASK(a)) free_--;           // C2/CD59-CD5F: locked -> DEC $0F0B
     }
     if (mem[MR_FORM_RESERVE_OFF] == 0)                              // C2/CD72 LDA $0D36 / BNE: skip the reserve scan
@@ -865,7 +867,7 @@ void CtMenuFormPanels(const uint8_t* mem, const uint8_t* glb, uint8_t* panel9) {
   for (int i = 0; i < 3; i++) {
     uint8_t a = mem[BR_PARTY_CHAR_ID + i];
     if (a & 0x80) continue;                            // C2/CD4F BMI: empty, Y not advanced
-    uint8_t lock = glb ? glb[0x01DF] : 0;
+    uint8_t lock = glb ? glb[B7_PARTY_LOCKED] : 0;
     panel9[y++] = (uint8_t)((lock & MFORM_LOCKMASK(a)) ? (0x40 | i) : i); // C2/CD64: value = slot, position = Y
   }
 }
@@ -883,9 +885,9 @@ int CtMenuFormCanOpen(const uint8_t* mem, const uint8_t* glb) {
 int CtMenuSaveCanOpen(const uint8_t* mem, const uint8_t* glb) {
   if (!mem) return 0;
   int loc = mem[MR_FIELD_LOCATION] | (mem[MR_FIELD_LOCATION + 1] << 8);            // C2/98A1 LDA $0100 (the location word)
-  int savePt = glb ? (glb[0x01CF] & 0x80) : 0;           // C2/98AC $7F01CE bit15 = byte $01CF bit7
+  int savePt = glb ? (glb[B7_MENU_RULES] & 0x80) : 0;           // C2/98AC $7F01CE bit15 = byte $01CF bit7
   int d34 = (loc >= 0x01F0) ? 0x00 : (savePt ? 0x00 : 0xFF);
-  int v = d34 | mem[0x0294] | mem[0x0299] | mem[0x029E]; // C2/CEDC LDA $0D34 / ORA / ORA / ORA
+  int v = d34 | mem[WR_EPOCH_FLAGS] | mem[0x0299] | mem[WR_DACTYL_FLAGS]; // C2/CEDC LDA $0D34 / ORA / ORA / ORA
   return (v & 0x40) == 0;                                // C2/CEE8 AND #$40 / BEQ -> open
 }
 
@@ -897,7 +899,7 @@ static int g_mItemShelterGate = 0;                       // 1 = $0D34 == 0 at th
 void CtMenuItemOpenGate(const uint8_t* mem, const uint8_t* glb) {
   if (!mem) { g_mItemShelterGate = 0; return; }
   int loc = mem[MR_FIELD_LOCATION] | (mem[MR_FIELD_LOCATION + 1] << 8);            // C2/98A1-98B2, as CtMenuSaveCanOpen
-  int savePt = glb ? (glb[0x01CF] & 0x80) : 0;
+  int savePt = glb ? (glb[B7_MENU_RULES] & 0x80) : 0;
   g_mItemShelterGate = (loc >= 0x01F0 || savePt) ? 1 : 0;
 }
 int CtMenuItemUsable(int id) {
@@ -942,7 +944,7 @@ static void mPowerMealRoll(uint8_t* mem) {
 // max HP / +0x09 max MP); full restores set the pool to its max. A Tab is C2/B200's own loop (CtMenuItemTabApply = C2/B2E0). The caller
 // consumes the count separately (C2/87D5).
 static void mItemApplyOne(uint8_t* mem, ItemFx fx, int charId) {
-  uint8_t* sh = mem + 0x2600 + (size_t)(charId & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50;
   int kind = fx.kind, amt = fx.amt, pool = fx.pool;
   if (kind == ITFX_HP || (kind == ITFX_FULL && (pool & 1))) {          // HP pool
     int cur = sh[3] | (sh[4] << 8), mx = sh[0x3F] | (sh[0x40] << 8);   // +3 curHP, +0x3F eff maxHP
@@ -977,7 +979,7 @@ int CtMenuItemTabMask(const uint8_t* rom, long romLen, const uint8_t* mem, int a
   if (!x || !mem[BR_INVENTORY_COUNT + absSlot]) return 0;
   int pid = mem[BR_PARTY_CHAR_ID + tgtSlot];
   if (pid & 0x80) return 0;
-  const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
+  const uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
   return sh[0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x))] < CtRomByte(rom, 0x400000L, (long)(0x3FCF32L + x)) ? 2 : 0;    // C2/B293-B2A3
 }
 // C2/9137 on a sheet whose working copy C2/8820 just re-took: C2/916E's eleven derived bytes to +0x36..+0x40 and its
@@ -997,7 +999,7 @@ void CtMenuItemTabApply(const uint8_t* rom, long romLen, uint8_t* mem, int tgtSl
   if (!rom || romLen < 0x3FCF3AL || !mem || x < 1 || x > 6 || tgtSlot < 0 || tgtSlot > 2) return;
   int pid = mem[BR_PARTY_CHAR_ID + tgtSlot];
   if (pid & 0x80) return;
-  uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
   int o = 0x0B + CtRomByte(rom, 0x400000L, (long)(0x3FCF2BL + x));
   int w = (sh[o] | (sh[o + 1] << 8)) + 1;                              // C2/B2FC INC $000B,X (16-bit)
   sh[o] = (uint8_t)(w & 0xFF); sh[o + 1] = (uint8_t)((w >> 8) & 0xFF);
@@ -1039,7 +1041,7 @@ int CtMenuItemApply(uint8_t* mem, int absSlot, int targetSlot, int popAmt[3][2])
     if (!fx.all && m != (targetSlot & 3)) continue;
     int pid = mem[BR_PARTY_CHAR_ID + m];
     if (pid & 0x80) continue;
-    const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
+    const uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
     if (kind == ITFX_HP || (kind == ITFX_FULL && (pool & 1))) {
       popAmt[m][0] = (kind == ITFX_FULL) ? (sh[0x3F] | (sh[0x40] << 8)) : amt;
       if (popAmt[m][0] > 999) popAmt[m][0] = 999;
@@ -1210,7 +1212,7 @@ void CtMenuRecalcDerived(const uint8_t* sheet, uint8_t* out11) {        // C2/91
 // the effective max HP word +0x3F/+0x40 -- and clamp curHP (+0x03) to it.
 void CtMenuEquipWriteBack(uint8_t* mem, int charId) {
   if (!mem) return;
-  uint8_t* sh = mem + 0x2600 + (size_t)(charId & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50;
   uint8_t d[11]; CtMenuRecalcDerived(sh, d);
   for (int i = 0; i < 7; i++) sh[0x36 + i] = d[i];
   sh[0x3D] = d[7]; sh[0x3E] = d[8]; sh[0x3F] = d[9]; sh[0x40] = d[10];
@@ -1228,15 +1230,15 @@ void CtMenuOpenFlags(uint8_t* mem, const uint8_t* glb) {
   // C2/987B-9892: `STZ $0D7C / STZ $0D7E`, then with $7F00BA bit 0 `DEC $0D7C` and, bit 1 clear, `DEC $0D7E` -- FFFF: the
   // items confiscated (the Blackbird), which hides the bag in the Equip and Item screens (C2/90FC, field.c).
   mem[MR_EXCHANGE_REFUSED] = mem[MR_EXCHANGE_REFUSED + 1] = 0; mem[MR_BAG_CONFISCATED] = mem[MR_BAG_CONFISCATED + 1] = 0;
-  if (glb && (glb[0x00BA] & 0x01)) {
+  if (glb && (glb[B7_STOLEN_FLAGS] & 0x01)) {
     mem[MR_EXCHANGE_REFUSED] = mem[MR_EXCHANGE_REFUSED + 1] = 0xFF;
-    if (!(glb[0x00BA] & 0x02)) mem[MR_BAG_CONFISCATED] = mem[MR_BAG_CONFISCATED + 1] = 0xFF;
+    if (!(glb[B7_STOLEN_FLAGS] & 0x02)) mem[MR_BAG_CONFISCATED] = mem[MR_BAG_CONFISCATED + 1] = 0xFF;
   }
   mem[MR_OPENED_ON_FIELD_MAP] = mem[MR_OPENED_ON_FIELD_MAP + 1] = 0; mem[MR_SAVE_REFUSED] = mem[MR_SAVE_REFUSED + 1] = 0;      // 29895 / 29898
   mem[MR_FORM_RESERVE_OFF] = mem[MR_FORM_RESERVE_OFF + 1] = 0xFF;                                 // 2989B-2989E
   if (((mem[MR_FIELD_LOCATION] | (mem[MR_FIELD_LOCATION + 1] << 8)) & 0xFFFF) < 0x01F0) {    // 298A1-298A7
     mem[MR_OPENED_ON_FIELD_MAP] = mem[MR_OPENED_ON_FIELD_MAP + 1] = 0xFF;                               // 298A9 DEC $0D32
-    if (!(glb && (glb[0x01CF] & 0x80))) mem[MR_SAVE_REFUSED] = mem[MR_SAVE_REFUSED + 1] = 0xFF;   // 298AC-298B2
+    if (!(glb && (glb[B7_MENU_RULES] & 0x80))) mem[MR_SAVE_REFUSED] = mem[MR_SAVE_REFUSED + 1] = 0xFF;   // 298AC-298B2
   }
 }
 void CtMenuOpenSheets(uint8_t* mem) {
@@ -1252,13 +1254,13 @@ void CtMenuOpenSheets(uint8_t* mem) {
 
 int CtMenuEquipApply(uint8_t* mem, uint8_t* glb, int charId, int gearSlot, int newId) {  // C2/9CC1
   if (!mem || gearSlot < 0 || gearSlot > 3) return 0;
-  uint8_t* sh = mem + 0x2600 + (size_t)(charId & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50;
   int off = ctEqSheetOff[gearSlot];                                     // C2/A4AB
   int old = sh[off];
   CtMenuInvAdd(mem, old, 1);           // C2/9CCE: the "full" return is ignored, as in the ROM
   sh[off] = (uint8_t)newId;
   CtMenuInvRemove(mem, newId, 1);      // C2/9CD9
-  if (gearSlot == 0 && glb && (charId & 7) < 6) glb[0x00B4 + (charId & 7)] = 0;   // C2/9CFC: a weapon change
+  if (gearSlot == 0 && glb && (charId & 7) < 6) glb[B7_EQUIP_STOLEN + (charId & 7)] = 0;   // C2/9CFC: a weapon change
   CtMenuEquipWriteBack(mem, charId);   // the tail: recompute + rewrite +0x03/+0x36..+0x40 + the HP scale
   return 1;
 }
@@ -1310,7 +1312,7 @@ int CtMenuItemTargetMask(const uint8_t* mem, int absSlot, int tgtSlot) {
     if (i < 0 || i > 2) break;
     int pid = mem[BR_PARTY_CHAR_ID + i];
     if (pid & 0x80) continue;                                              // an empty slot restores nothing
-    const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
+    const uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
     int m = 0;
     if (doHp && (sh[3] | (sh[4] << 8)) < (sh[0x3F] | (sh[0x40] << 8))) m = 1;   // C2/B8AC, 16-bit
     m <<= 1;                                                                    // C2/B8B9 ASL
@@ -1348,15 +1350,15 @@ void CtMenuRestoreAmounts(int amtSrc, int nib, unsigned cur, int* out6) {
 static void mRestoreAmountsDp(uint8_t* mem, int amtSrc, int nib, unsigned cur, int* out6) {
   int a6[6]; if (!out6) out6 = a6;
   CtMenuRestoreAmounts(amtSrc, nib, cur, out6);
-  for (int k = 0; k < 6; k++) { mem[0x0022 + 2 * k] = (uint8_t)(out6[k] & 0xFF);
-                                mem[0x0023 + 2 * k] = (uint8_t)((out6[k] >> 8) & 0xFF); }
+  for (int k = 0; k < 6; k++) { mem[MR_RESTORE_AMOUNTS + 2 * k] = (uint8_t)(out6[k] & 0xFF);
+                                mem[MR_RESTORE_AMOUNTS + 1 + 2 * k] = (uint8_t)((out6[k] >> 8) & 0xFF); }
 }
 
 // C2/8E82 (HP) / C2/8EAB (MP), one pool of one character. `full` = $0DC0 bit 6 -> the amount is the max. The two
 // differ in two places: the HP one clamps the shown amount to 999 (`CMP #03E7`) and the MP one does not, and the MP
 // maximum is the sheet's +0x09/+0x0A. Returns what is displayed (before the clamp to the max).
 static int mPoolApply(uint8_t* mem, int charId, int mp, int amount, int full) {
-  uint8_t* sh = mem + 0x2600 + (size_t)(charId & 7) * 0x50;
+  uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(charId & 7) * 0x50;
   int curO = mp ? 7 : 3, maxO = mp ? 9 : 0x3F;
   int cur = sh[curO] | (sh[curO + 1] << 8), mx = sh[maxO] | (sh[maxO + 1] << 8);
   int shown = full ? mx : amount;
@@ -1391,7 +1393,7 @@ int ctTechCastPoseByte(int charId) { return ctTechCastPose[charId & 7]; }
 // every further A buzzes.
 int CtMenuTechTargetMask(const uint8_t* mem, int casterCharId, int techId, int tab, int tgtSlot) {
   if (!mem || techId < 0 || techId >= 0x75) return 0;
-  const uint8_t* csh = mem + 0x2600 + (size_t)(casterCharId & 7) * 0x50;
+  const uint8_t* csh = mem + BR_CHAR_SHEET + (size_t)(casterCharId & 7) * 0x50;
   if (csh[7] < CtMenuTechMp(casterCharId, techId, tab, csh[0x2A])) return 0;   // C2/B839
   int fx = ctTechFx[techId];
   int n = 1, i = tgtSlot;
@@ -1400,7 +1402,7 @@ int CtMenuTechTargetMask(const uint8_t* mem, int casterCharId, int techId, int t
     if (i < 0 || i > 2) break;
     int pid = mem[BR_PARTY_CHAR_ID + i];
     if (pid & 0x80) continue;
-    const uint8_t* sh = mem + 0x2600 + (size_t)(pid & 7) * 0x50;
+    const uint8_t* sh = mem + BR_CHAR_SHEET + (size_t)(pid & 7) * 0x50;
     int m = 0;
     if ((fx & 0x80) && (sh[3] | (sh[4] << 8)) < (sh[0x3F] | (sh[0x40] << 8))) m = 1;   // C2/B8AC
     m <<= 1;
@@ -1419,7 +1421,7 @@ int CtMenuTechUse(uint8_t* mem, int casterCharId, int techId, int tab, int tgtSl
   if (shown6) for (int i = 0; i < 6; i++) shown6[i] = -1;
   if (!mem || techId < 0 || techId >= 0x75) return 0;
   if (!CtMenuTechFieldUsable(mem, casterCharId, techId)) return 0;     // C2/B401
-  uint8_t* csh = mem + 0x2600 + (size_t)(casterCharId & 7) * 0x50;
+  uint8_t* csh = mem + BR_CHAR_SHEET + (size_t)(casterCharId & 7) * 0x50;
   int cost = CtMenuTechMp(casterCharId, techId, tab, csh[0x2A]);       // C2/B427 -> C2/BC22
   if (csh[7] < cost) return 0;                                         // C2/B42D, an 8-bit compare
   int fx = ctTechFx[techId], nib = ctTechNib[techId];                  // $0DBD / $0DC0
@@ -1440,7 +1442,7 @@ int CtMenuTechUse(uint8_t* mem, int casterCharId, int techId, int tab, int tgtSl
 // caster's live sheet, 8-bit, no borrow.
 void CtMenuTechPay(uint8_t* mem, int casterCharId, int techId, int tab) {
   if (!mem || techId < 0) return;
-  uint8_t* csh = mem + 0x2600 + (size_t)(casterCharId & 7) * 0x50;
+  uint8_t* csh = mem + BR_CHAR_SHEET + (size_t)(casterCharId & 7) * 0x50;
   csh[7] = (uint8_t)((csh[7] - CtMenuTechMp(casterCharId, techId, tab, csh[0x2A])) & 0xFF);
 }
 
@@ -1862,38 +1864,38 @@ void CtMenuAtbSelOpen(void) {                                     // C2/9819's f
 // C2/FAE9: a new strip page ($0217 against $0DC3) sends the strip ($0DD6, 0x400 bytes) to VRAM $0DD4 and lays the cells
 // from the old pen's column ($0DD2) to the new pen's ($0234, rounded up), top tile T and bottom T | 10.
 static void asUpload(void) {
-  if (asW[0x0217] == asW[0x0DC3]) return;                         // 2FAEC-2FAF4 -> C2/FB72 (the map's DMA only)
-  asW[0x0DC3] = asW[0x0217];
-  int dst = asW16(0x0DD4), src = asW16(0x0DD6);
+  if (asW[MR_VWF_GLYPH_COUNT] == asW[MR_TYPEWRITER_STRIP_GEN_SEEN]) return;   // 2FAEC-2FAF4 -> C2/FB72 (the map's DMA only)
+  asW[MR_TYPEWRITER_STRIP_GEN_SEEN] = asW[MR_VWF_GLYPH_COUNT];
+  int dst = asW16(MR_TYPEWRITER_STRIP_VRAM), src = asW16(MR_TYPEWRITER_STRIP_SRC);
   for (int i = 0; i < 0x400; i++) {
     long va = 2L * dst + i - 2L * 0x7800;
     if (va >= 0 && va < (long)sizeof asV3) asV3[va] = asW[(src + i) & 0xFFFF];
   }
-  int c = asW[0x0234];                                            // 2FB1C-2FB26: LSR / ADC #00, three times
+  int c = asW[MR_VWF_PEN_X];   // 2FB1C-2FB26: LSR / ADC #00, three times
   for (int k = 0; k < 3; k++) c = (c >> 1) + (c & 1);
-  int b = (asW16(0x0DD2) & 0xF8) >> 2;                            // 2FB30-2FB37
-  int x = (b + asW16(0x0DC1) + asW16(0x0DC5)) & 0xFFFF;
+  int b = (asW16(MR_TYPEWRITER_PEN_LAID) & 0xF8) >> 2;   // 2FB30-2FB37
+  int x = (b + asW16(MR_TYPEWRITER_CELL_OFFSET) + asW16(MR_TYPEWRITER_MAP_CELL)) & 0xFFFF;
   int col = b >> 1;
   int y = (c - col) & 0xFFFF;
-  int a = (col - 1 + asW16(0x0DC7) + 0x10) & 0xFFFF;              // 2FB4D-2FB55
+  int a = (col - 1 + asW16(MR_TYPEWRITER_CELL_TILE) + 0x10) & 0xFFFF;   // 2FB4D-2FB55
   for (int guard = 0; guard < 64; guard++) {                      // 2FB58-2FB68 (DEY / BNE)
     a &= 0xFFEF; asS16(x, a); a |= 0x10; asS16(x + 0x40, a); a = (a + 1) & 0xFFFF; x += 2;
     y = (y - 1) & 0xFFFF;
     if (!y) break;
   }
-  asW[0x0DD2] = asW[0x0234];                                      // 2FB6C-2FB6F
+  asW[MR_TYPEWRITER_PEN_LAID] = asW[MR_VWF_PEN_X];   // 2FB6C-2FB6F
 }
 // C2/E5D3 on a new row, then C2/FA49: the map rows cleared, the strip and the cells' base, the task, C2/57DF.
 void CtMenuAtbSelRestage(const uint8_t* rom, long romLen, int row) {
   if (!rom) return;
-  asW[0x0D77] = (uint8_t)(row + 1); asW[0x020C] = (uint8_t)(row + 1);   // 2E5DE-2E5E1
-  asS16(0x0DC5, 0x5248); asS16(0x0DCC, 0x6A20);                  // 2E5E4-2E5ED
-  asS16(0x020D, 0xCF3B); asW[0x020F] = 0xFF;                      // 2E5F0-2E5F8
-  asW[0x0DC9] = 2; asS16(0x0DD0, 0x0200);                         // 2E5FA-2E603
-  asW[0x0214] = 0; asW[0x0212] = 0x7E; asW[0x0DC3] = 0; asS16(0x0DC1, 0);   // 2FA4C-2FA59
-  memset(asW + (asW16(0x0DC5) & 0xFFC0), 0, (size_t)asW16(0x0DD0));        // 2FA5C-2FA6F: STZ + MVN
-  asS16(0x0210, 0x5E00); asS16(0x0DC7, 0x3101); asS16(0x0DD2, 8);         // 2FA72-2FA81
-  asS16(0x0DD4, 0x7800); asS16(0x0DD6, 0x5E00);                   // 2FA84-2FA8D
+  asW[MR_DESC_DRAWN_ID] = (uint8_t)(row + 1); asW[BR_MSG_ID] = (uint8_t)(row + 1);   // 2E5DE-2E5E1
+  asS16(MR_TYPEWRITER_MAP_CELL, 0x5248); asS16(MR_TYPEWRITER_MAP_VRAM, 0x6A20);   // 2E5E4-2E5ED
+  asS16(BR_MSG_TABLE_PTR, 0xCF3B); asW[BR_MSG_TABLE_PTR + 2] = 0xFF;   // 2E5F0-2E5F8
+  asW[MR_TYPEWRITER_CHARS_PER_FRAME] = 2; asS16(MR_TYPEWRITER_MAP_BYTES, 0x0200);   // 2E5FA-2E603
+  asW[MR_VWF_MODE] = 0; asW[BR_MSG_DEST_PTR + 2] = 0x7E; asW[MR_TYPEWRITER_STRIP_GEN_SEEN] = 0; asS16(MR_TYPEWRITER_CELL_OFFSET, 0);   // 2FA4C-2FA59
+  memset(asW + (asW16(MR_TYPEWRITER_MAP_CELL) & 0xFFC0), 0, (size_t)asW16(MR_TYPEWRITER_MAP_BYTES));   // 2FA5C-2FA6F: STZ + MVN
+  asS16(BR_MSG_DEST_PTR, MR_VWF_STRIP_BUF); asS16(MR_TYPEWRITER_CELL_TILE, 0x3101); asS16(MR_TYPEWRITER_PEN_LAID, 8);   // 2FA72-2FA81
+  asS16(MR_TYPEWRITER_STRIP_VRAM, 0x7800); asS16(MR_TYPEWRITER_STRIP_SRC, MR_VWF_STRIP_BUF);   // 2FA84-2FA8D
   CtVwfBegin(asW, rom, romLen);                                   // 2FA99 JSL C2/0003
   asTask = 1;                                                     // 2FA90-2FA96: slot 2
 }
@@ -1901,15 +1903,15 @@ void CtMenuAtbSelRestage(const uint8_t* rom, long romLen, int row) {
 // two rows down, the cells to the next group of 64 and the strip's VRAM 0x200 words on.
 int CtMenuAtbSelTick(const uint8_t* rom, long romLen) {
   if (!asTask || !rom) return 0;
-  asW[0x0213] = asW[0x0DC9];
+  asW[BR_MSG_CHAR_QUOTA] = asW[MR_TYPEWRITER_CHARS_PER_FRAME];
   CtVwfRun(asW, rom, romLen);                                     // 2FAB2 JSL C2/0009
   asUpload();                                                     // 2FAB6 JSR C2/FAE9
-  int r = asW[0x0215];
+  int r = asW[BR_MSG_ENGINE_ANSWER];
   if (r == 0) { asTask = 0; return 0; }                           // 2FABC BEQ -> RTS (C2/8216)
   if (r == 5) {                                                   // 2FAC2-2FAE3
-    asW[0x0DC1] = (uint8_t)((asW[0x0DC1] & 0xE0) + 0x80);
-    asW[0x0DC7] = (uint8_t)((asW[0x0DC7] & 0xC0) + 0x41);
-    asW[0x0DC3] = 0; asW[0x0DD5] = (uint8_t)(asW[0x0DD5] + 2); asW[0x0DD2] = 8;
+    asW[MR_TYPEWRITER_CELL_OFFSET] = (uint8_t)((asW[MR_TYPEWRITER_CELL_OFFSET] & 0xE0) + 0x80);
+    asW[MR_TYPEWRITER_CELL_TILE] = (uint8_t)((asW[MR_TYPEWRITER_CELL_TILE] & 0xC0) + 0x41);
+    asW[MR_TYPEWRITER_STRIP_GEN_SEEN] = 0; asW[MR_TYPEWRITER_STRIP_VRAM_HI] = (uint8_t)(asW[MR_TYPEWRITER_STRIP_VRAM_HI] + 2); asW[MR_TYPEWRITER_PEN_LAID] = 8;
   }
   return 1;
 }
@@ -1924,7 +1926,7 @@ void CtMenuAtbSelFill(const CtMenuHost* h, int row, CtFrameAtbSel* f) {
   f->hand.on = 1;
   f->hand.x = CtRomByte(h->rom, h->romLen, nd); f->hand.y = CtRomByte(h->rom, h->romLen, nd + 1);
   for (int r = 0; r < CT_ATBSEL_ROWS; r++)
-    for (int col = 0; col < 32; col++) f->cell[r][col] = (uint16_t)asW16(0x4E00 + (CT_ATBSEL_ROW0 + r) * 64 + col * 2);
+    for (int col = 0; col < 32; col++) f->cell[r][col] = (uint16_t)asW16(MR_BG3_MAP_BUF + (CT_ATBSEL_ROW0 + r) * 64 + col * 2);
   memcpy(f->chars, asV3, sizeof f->chars);
 }
 

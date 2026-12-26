@@ -10,6 +10,10 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 
 ## [Unreleased]
 
+### Battle
+- The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
+  cartridge: they were a shade off.
+
 ## [0.39.0-preview] - 2026-12-25
 
 The game data changes: the setup opens by itself, once, the first time you start this version, says why, and asks for your ROM
