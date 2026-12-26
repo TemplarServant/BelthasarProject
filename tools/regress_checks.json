@@ -1836,12 +1836,6 @@
       "mutations": [
         {
           "file": "src/battle.c",
-          "find": "    m[BR_ATB_GAUGE_TIMER] = m[BR_ATB_TIMER]; m[BR_ATB_GAUGE_TIMER + 1] = m[BR_ATB_TIMER + 1]; m[BR_ATB_GAUGE_TIMER + 2] = m[BR_ATB_TIMER + 2];   // C1/8290-829F",
-          "replace": "    (void)m;   // C1/8290-829F",
-          "why": "drops C1/8290's per-frame ATB mirror, so the gauge builder's own source $99DD goes stale while the live $AFAB ticks on -- the copy the port had never modelled at all"
-        },
-        {
-          "file": "src/battle.c",
           "find": "    m[BR_BAND_SIDE_REQ] = (uint8_t)((m[BR_BATTLE_FLAGS] & 0x02) >> 1);",
           "replace": "    /* MUT: $EC not made */",
           "why": "CF/FB86: $EC = $2989 bit 1 is the band layout $CA22; GATO's $2989 = 92 installs the BOTTOM presets"
@@ -50336,6 +50330,12 @@
       ],
       "mutations": [
         {
+          "file": "src/battle.c",
+          "find": "    for (int i = 0; i < 3; i++) s[BR_ATB_GAUGE_TIMER + i] = s[BR_ATB_TIMER + i];",
+          "replace": "    /* MUT: C1/8290-829F */",
+          "why": "C1/8290's copy never made after the boot's: the HUD's gauges stand while the timers $AFAB run"
+        },
+        {
           "edits": [
             {
               "file": "src/battle_command.c",
@@ -63338,7 +63338,7 @@
         },
         {
           "file": "src/battle.c",
-          "find": "    if (s[BR_ROSTER_ID + i] == 0xFF) { s[BR_ATB_TIMER + i] = 0xFF; if (battleIsPc(i)) s[BR_ATB_BAR_MAX + i] = 0xFF; continue; }   // (left out: C1/FBDD's FF)",
+          "find": "    if (s[BR_ROSTER_ID + i] == 0xFF) { s[BR_ATB_TIMER + i] = 0xFF; continue; }   // (left out: C1/FBDD's FF)",
           "replace": "    (void)0;  /* MUT */",
           "why": "the left-out seats' ATB is loaded from $B158"
         }
