@@ -129,6 +129,9 @@ what the game's makers chose and the player meets: where a cursor stands, the se
 a character takes, the order of a list, a script's operands. What the program needs to work on the console's memory is not
 data: an address, a size, a bit mask, the order of the bit planes.
 
+When it is not clear which one a number is, look at how the ROM holds it: a value that is the operand of an instruction is
+a constant of the program; a value the ROM reads from a table is the game's data.
+
 A search finer than the scanner's (0.39.0: every shared run of 16 bytes, numbers of 1 or 2 bytes kept in 2 or 4, the
 columns of a struct, against the ROM and the decompressed data) found these in the programs. They stay in the source:
 
@@ -139,6 +142,27 @@ columns of a struct, against the ROM and the decompressed data) found these in t
 | `C3/09D9`, 16 bytes | `src/seq_racepic.c` `tab09D9` | the order of the bit planes |
 | `C0/FF20`, 16 bytes | `src/move.c` `kMask` | bit masks, set and clear |
 | `C2/055C`, 12 bytes | `src/world.c` `BASES` | six WRAM addresses |
+| `C2/2D13`-`C2/2D29` | `src/host_world.c` `grey` | four colours, each the operand of an instruction |
+| `FF/F82E` | `src/menu.c` `kNine` | the operands of nine `TSB`s |
+| `C2/8555` | `src/player.c` `MASK` | the WRAM addresses its instructions read |
+| `$7E:5654` | `src/seq_endingpic.c`, `src/seq_entry4pic.c` | the PPU registers its instructions write, in order |
+
+The search is `tools/release/fine_search.py`. It is a required step of every release, on the programs of the three packages.
+Run it on the day's main and on trial packages, before the release is built, not after the route:
+
+    python tools/release/fine_search.py source
+    python tools/release/fine_search.py programs <the programs> --corpus ct_assets.dat
+
+| Package | The programs |
+|---|---|
+| Windows | `Belthasar.exe`, `setup/ct.exe` |
+| Linux | `Belthasar`, `setup/ct` |
+| Android | `lib/arm64-v8a/libmain.so`, `lib/x86_64/libmain.so` |
+
+It exits 1 while there is a finding nobody read. Read each one against the rule above: the game's data goes to
+`ct_assets.dat`; what stays gets a line in `tools/release/fine_known.json`, the finding's hash and the reason. It prints
+places, not bytes; with `--show` it prints the game's bytes, for the screen of the PC that has the ROM only. `selftest` runs
+its planted cases on made-up data, with no ROM.
 
 The scanner alone does not show such a table: in a binary it is sure to find only runs of 39 bytes or more, and it does
 not count a window with fewer than 8 distinct values. The Load screen's cursor table (`FF/B6F9`) passed that way in 0.38.0.

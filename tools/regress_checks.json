@@ -61750,6 +61750,77 @@
       ]
     },
     {
+      "name": "fine-search-finds-planted-tables",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/release/fine_search.py",
+        "selftest"
+      ],
+      "inputs": [],
+      "expect": [
+        "PASS a run of 16 bytes is found, whole",
+        "PASS a run of 5 different values is found",
+        "PASS a struct's field that is every third byte of the data is found",
+        "PASS one column of a table's rows is found",
+        "PASS one byte more is another finding",
+        "fine_search selftest: OK"
+      ],
+      "timeout_s": 120,
+      "notes": "THE FINE SEARCH (tools/release/fine_search.py, docs/RELEASE.md \"Game data and program constants\"): small tables of the game written in the programs or in src/, below what tools/release/scan_rom_leaks.py is sure to find (39 bytes, 8 distinct values). 0.38.0 shipped the Load screen's cursor table that way. The selftest plants every kind of finding in made-up data -- a run of 16 bytes, one of 5 different values, bytes kept as 16- and 32-bit numbers, a struct's field, a table of the source and one column of it -- and what must not be one: 15 bytes, 11 numbers, ramps, bit masks, zeros. No byte of the game is in it.",
+      "mutations": [
+        {
+          "file": "tools/release/fine_search.py",
+          "find": "    if len(set(v)) < 5 or all(",
+          "replace": "    if len(set(v)) < 8 or all(",
+          "why": "the scanner's own blind spot: a table of 5 different values would be called structure and never listed"
+        },
+        {
+          "file": "tools/release/fine_search.py",
+          "find": "            while i + e < len(b) and q + e < len(c) and b[i + e] == c[q + e]:\n                e += 1\n",
+          "replace": "",
+          "why": "a run cut at 16 bytes: a longer table that begins like one already read would pass as read"
+        },
+        {
+          "file": "tools/release/fine_search.py",
+          "find": "for s in STEPS for r in STEPS if (s, r) != (1, 1)]",
+          "replace": "for s in STEPS for r in STEPS if s != 2 and (s, r) != (1, 1)]",
+          "why": "a table whose bytes are kept as 16-bit numbers is not seen"
+        },
+        {
+          "file": "tools/release/fine_search.py",
+          "find": "    for f in range(1, 13):\n",
+          "replace": "    for f in range(1, 2):\n",
+          "why": "a table is only tried whole: one column of its rows is not seen"
+        }
+      ]
+    },
+    {
+      "name": "source-has-no-unread-rom-table",
+      "tier": "quick",
+      "argv": [
+        "python",
+        "tools/release/fine_search.py",
+        "source"
+      ],
+      "inputs": [
+        "Chrono_Trigger_USA_SNES.sfc"
+      ],
+      "expect": [
+        " read before, 0 to read"
+      ],
+      "timeout_s": 120,
+      "notes": "NO TABLE OF THE GAME WRITTEN IN src/ (tools/release/fine_search.py source, docs/RELEASE.md \"Game data and program constants\"): every constant table of src/ of 8 numbers or more, whole and by column, looked up in the ROM's byte and word columns. A finding fails the check until somebody reads it: the game's data goes to ct_assets.dat, a constant of the program (an address, a size, a mask, an instruction's operand) gets its reason in tools/release/fine_known.json. 2026-12-26: 280 tables, 3 findings, all constants.",
+      "mutations": [
+        {
+          "file": "tools/release/fine_known.json",
+          "find": "\"source:633c79131895bfa3\"",
+          "replace": "\"source:0000000000000000\"",
+          "why": "a table nobody read (here src/move.c's bit masks, taken off the list) must fail the check"
+        }
+      ]
+    },
+    {
       "name": "magus-vortex-entry5-stage-logic-vs-oracle",
       "argv": [
         "python",
