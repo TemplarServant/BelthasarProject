@@ -44,6 +44,13 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Press and hold the app's icon to open the screen that chooses the files again, to change the data, the Steam margins or the save
   (Android 7.1 or later). If the game is open, it asks before closing it.
 
+### The F5 and F9 keys (a capture of the moment, and back to it)
+- F9 pressed at the opening, the title or during the demo's story scenes loads a room that lives: Crono walked in it, but the
+  people, the scripts and the play clock stood still.
+- F9 no longer breaks the game when it is pressed in a fight, a menu, a shop, a door, a gate, a race or an ending: it says that
+  it cannot load there, and changes nothing. While a song loads it waits for it.
+- F5 still writes its capture anywhere, but only one made in a room becomes the one F9 loads. A notice says so.
+
 ## [0.39.1-preview] - 2026-12-26
 
 **This version changes only the Android app.** On Windows and Linux the game is 0.39.0's: if you already play that one there,
@@ -74,13 +81,6 @@ app or clear its storage: that erases your save.**
 The game's data changes. On Windows and Linux the setup screen opens by itself the first time, says why, and asks for your ROM
 file. On Android the screen that chooses the files opens and asks for the new `ct_assets.dat`. Your saves are not touched.
 Coming from 0.39.0, nothing is asked.
-
-### The F5 and F9 keys (a capture of the moment, and back to it)
-- F9 pressed at the opening, the title or during the demo's story scenes loads a room that lives: Crono walked in it, but the
-  people, the scripts and the play clock stood still.
-- F9 no longer breaks the game when it is pressed in a fight, a menu, a shop, a door, a gate, a race or an ending: it says that
-  it cannot load there, and changes nothing. While a song loads it waits for it.
-- F5 still writes its capture anywhere, but only one made in a room becomes the one F9 loads. A notice says so.
 
 ## [0.39.0-preview] - 2026-12-25
 
