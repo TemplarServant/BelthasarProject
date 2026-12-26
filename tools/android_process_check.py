@@ -1,0 +1,78 @@
+"""The Android app runs the game once a process, and nothing the player does with the phone ends it halfway.
+
+The game's C statics are the process's, so a second SDL_main in one process posts its sound into the player the first one
+freed (docs/ANDROID.md, "One game a process"). What keeps that from happening is in Java and in the manifest, which this
+suite cannot run: this check reads the source for each piece. The behaviour itself was measured in an emulator.
+"""
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = 'android/app/src/main/'
+JAVA = APP + 'java/org/belthasar/ct/'
+
+
+def read(path):
+    with open(os.path.join(ROOT, path), encoding='utf-8') as f:
+        return re.sub(r'/\*.*?\*/|(?<![:"])//[^\n]*', '', f.read(), flags=re.S)
+
+
+def body(text, head):
+    """The text between the braces of the first method whose declaration holds `head`."""
+    i = text.index('{', text.index(head))
+    depth = 0
+    for j in range(i, len(text)):
+        depth += (text[j] == '{') - (text[j] == '}')
+        if depth == 0:
+            return text[i + 1:j]
+    raise ValueError(head)
+
+
+def in_order(text, *parts):
+    at = -1
+    for p in parts:
+        at = text.find(p, at + 1)
+        if at < 0:
+            return False
+    return True
+
+
+def main():
+    game, setup, reopen = (read(JAVA + n + 'Activity.java') for n in ('Game', 'Setup', 'Reopen'))
+    manifest, native = read(APP + 'AndroidManifest.xml'), read('src/android.c')
+    activity = {m.group(1): m.group(0) for m in re.finditer(r'<activity\s+android:name="\.(\w+)".*?>', manifest, re.S)}
+    kept = set(re.search(r'configChanges="([^"]*)"', activity['GameActivity']).group(1).split('|'))
+    # every change a phone makes under a running game (android.R.attr.configChanges, but for the SIM card's and the font weight)
+    needed = set('locale layoutDirection orientation uiMode screenLayout screenSize smallestScreenSize density fontScale colorMode '
+                 'touchscreen keyboard keyboardHidden navigation'.split())
+    create = body(setup, 'void onCreate')
+    configure = body(native, 'int CtAndroidConfigure')
+    asks = [
+        ('the process ends once the game has: main returned, then the activity gone',
+         in_order(body(game, 'void onDestroy'), 'super.onDestroy()', 'endProcess()')
+         and in_order(body(game, 'void finish()'), 'super.finish()', 'Looper.getMainLooper()', 'endProcess()')
+         and 'killProcess' in body(game, 'void endProcess')),
+        ('a message box main waits on is let go first',
+         in_order(body(game, 'void onDestroy'), 'messageboxSelection.notifyAll()', 'super.onDestroy()')),
+        ('the app opened in a process on its way out waits for a new one, before it looks at any file',
+         'used = true' in body(game, 'void onCreate')
+         and in_order(create, 'GameActivity.leaving(this)', 'ReopenActivity', 'finish()', 'return', 'loadLibrary()')
+         and in_order(body(reopen, 'void run()'), 'running(pid)', 'postDelayed', 'return', 'SetupActivity.class')),
+        ('the one that waits lives in another process', 'android:process=":' in activity['ReopenActivity']),
+        ('a phone turned, split, or given another font or density keeps the game: %d changes' % len(needed), needed <= kept),
+        ('a quit sent during the load is kept: the event queue comes before all else',
+         configure.lstrip().startswith('SDL_InitSubSystem(SDL_INIT_EVENTS);')),
+    ]
+    bad = 0
+    for what, ok in asks:
+        bad += not ok
+        print('android-process: %s: %s' % (what, 'yes' if ok else 'NO'))
+    if needed - kept:
+        print('android-process: the activity is destroyed on: ' + ' '.join(sorted(needed - kept)))
+    print('android-process: ' + ('OK' if not bad else 'FAIL (%d)' % bad))
+    return bad != 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

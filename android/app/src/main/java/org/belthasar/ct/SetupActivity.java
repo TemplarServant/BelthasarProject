@@ -62,6 +62,11 @@ public class SetupActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (GameActivity.leaving(this)) {
+            startActivity(new Intent(this, ReopenActivity.class).putExtra(ReopenActivity.PID, android.os.Process.myPid()));
+            finish();
+            return;
+        }
         if (!loadLibrary() || problem() == null) { startGame(); return; }
         buildUi();
     }

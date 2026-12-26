@@ -229,6 +229,53 @@
       ]
     },
     {
+      "name": "android-one-game-a-process",
+      "argv": [
+        "python",
+        "tools/android_process_check.py"
+      ],
+      "inputs": [],
+      "expect": [
+        "android-process: the process ends once the game has: main returned, then the activity gone: yes",
+        "android-process: the app opened in a process on its way out waits for a new one, before it looks at any file: yes",
+        "android-process: OK"
+      ],
+      "tier": "quick",
+      "timeout_s": 60,
+      "mutations": [
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/GameActivity.java",
+          "find": "        super.onDestroy();\n        endProcess();",
+          "replace": "        super.onDestroy();",
+          "why": "0.39.1's crash: the process outlives the game, and the next one starts on its freed sound player"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/GameActivity.java",
+          "find": "        super.onDestroy();\n        endProcess();",
+          "replace": "        endProcess();\n        super.onDestroy();",
+          "why": "the process ends before main has written the save and the options"
+        },
+        {
+          "file": "android/app/src/main/java/org/belthasar/ct/SetupActivity.java",
+          "find": "        if (GameActivity.leaving(this)) {",
+          "replace": "        if (false) {",
+          "why": "opened again within half a second, the game starts in the old process and ends with it"
+        },
+        {
+          "file": "android/app/src/main/AndroidManifest.xml",
+          "find": "|density|fontScale",
+          "replace": "",
+          "why": "another font size in the phone's settings ends the running game"
+        },
+        {
+          "file": "src/android.c",
+          "find": "  SDL_InitSubSystem(SDL_INIT_EVENTS);\n",
+          "replace": "",
+          "why": "a quit sent during the load is dropped, and the closing waits for main for ever"
+        }
+      ]
+    },
+    {
       "name": "android-file-screen-asks-the-starts-checks",
       "argv": [
         "python",
