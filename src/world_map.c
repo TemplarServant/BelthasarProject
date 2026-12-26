@@ -730,10 +730,6 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
       int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
       continue;
     }
-    // The lead's slot: C2/3725 `LDA $001C,X / STA $1BF1 / LDA $0020,X / STA $1BF3` -- its velocity, stored on the frames
-    // its mover integrates. The mover itself is the host's (CtWorldStreamFrame held the delta); the store lands here.
-    if (cls == 0x3404 && c && c->leadStore) { c->pendDx = c->leadDx; c->pendDy = c->leadDy; c->leadStore = 0;
-                                              obPutW(ram + WR_CAM_STEP_X, (uint16_t)c->leadDx); obPutW(ram + WR_CAM_STEP_Y, (uint16_t)c->leadDy); }
     // In a vehicle's modules ($027E != 0) or an event the lead's handler is obLeadModule, not the host's mover, and it
     // runs here in its slot like any block. Not on the frame an event hands the walk back (`$0280` 0 again, `$0281` still
     // 1): 3419 zeroes the phase and the dispatch (C2/3449) is the free roam's init C2/34F8, which falls into the input
@@ -762,8 +758,6 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
         if (g_owLeadSlot) g_owLeadSlot(g_owLeadSlotCtx);                   // 3567 / 36ED, and the tick each path ends on
         else obAnimTick(ram, B);                                           // (no host: 35E0 JSR C2/0E1D)
       }
-      if (c && c->leadStore) { c->pendDx = c->leadDx; c->pendDy = c->leadDy; c->leadStore = 0;   // 3725, as above
-                               obPutW(ram + WR_CAM_STEP_X, (uint16_t)c->leadDx); obPutW(ram + WR_CAM_STEP_Y, (uint16_t)c->leadDy); }
       int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
       continue;
     }
@@ -807,10 +801,8 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
       // The deltas the visit consumes are the WRAM words `$1BF1` / `$1BF3`, whoever stored them, and the visit zeroes them
       // there (C2/75E5-75F8, 7617-7646, 7737-7754); a visit `$0294 & 10` skips leaves them standing for the next one.
       // disasm/notes/ow_bg3_animator.md (leg 131).
-      if (c) { c->pendDx = (int16_t)obW(ram + WR_CAM_STEP_X); c->pendDy = (int16_t)obW(ram + WR_CAM_STEP_Y); }
       if (c && owBg3Drift(c, ram, cls, B + 0x22)) {          // the visit's `$24` / `$2A` are WRAM in the ROM: kept there too
         obPutW(ram + 0x24, c->bg3h); obPutW(ram + 0x2A, c->bg3v);
-        obPutW(ram + WR_CAM_STEP_X, 0); obPutW(ram + WR_CAM_STEP_Y, 0);
       }
       int v = (B[3] | (B[4] << 8)) + 1; B[3] = (uint8_t)v; B[4] = (uint8_t)(v >> 8);
       continue;
@@ -861,7 +853,6 @@ void CtWorldEnter(CtWorldCam* c, CtWorldMover* m, int cell8x, int cell8y) {
   int camY = m->posY - 112; if (camY < 0) camY += 0x400;
   c->bg1h = c->bg2h = (uint16_t)camX;
   c->bg1v = c->bg2v = (uint16_t)camY;
-  c->pendDx = c->pendDy = 0;
 }
 
 uint16_t CtWorldEntryScan(const uint8_t* ram, int posX, int posY) {
@@ -1146,9 +1137,5 @@ void CtWorldStreamApply(CtWorldStream* st, CtWorldCam* c, uint8_t* ram, int dx, 
   owStepV(st, c, ram, 0, dy);
   if (apply) owDispatchScratch(ram, 1, dy);
   owStepV(st, c, ram, 1, dy);
-  // The lead's delta waits for the lead's slot: the lead is a block of the object pass and stores its velocity into
-  // $1BF1/$1BF3 there (C2/3725), as the drift object and the per-line wave are blocks of the same pass.
-  // CtWorldAmbientFrame runs all three in block order.
-  c->leadDx = dx; c->leadDy = dy; c->leadStore = (dx || dy);
 }
 

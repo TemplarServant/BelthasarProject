@@ -38,7 +38,7 @@ $45 CGWSEL, $46 CGADSUB, $1C|$1D INIDISP, $4A HDMAEN.
 6. BG3 OCEAN ANIMATOR (own object, counter $0D12; C2/75CE-75FC): ctr++; (ctr&3)==0 -> BG3H--;
    (ctr&7)==0 -> BG3V++; then BG3H += $1BF1, BG3V += $1BF3, clear both. The animator object
    ticks BEFORE the camera apply => it consumes the PREVIOUS frame's deltas (1-frame lag --
-   caught by the validator, modeled as pendDx/pendDy). BG3H also has a per-world ROM gate at
+   caught by the validator; the words are read in the WRAM). BG3H also has a per-world ROM gate at
    $02891B (0 for world 0 = follow camera). Free-running 16-bit (no wrap).
 
 ## Headless access (the M3-A wall is gone)

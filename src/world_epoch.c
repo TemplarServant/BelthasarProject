@@ -40,7 +40,6 @@ void owScrollBoth(uint8_t* ram, CtWorldCam* c, int vert, uint16_t vel) {
 }
 void owStoreCamVel(uint8_t* ram, CtWorldCam* c, const uint8_t* B) {   // `LDA $001C,X / STA $1BF1 / LDA $0020,X / STA $1BF3`
   obPutW(ram + WR_CAM_STEP_X, obW(B + OWOBJ_VELXI)); obPutW(ram + WR_CAM_STEP_Y, obW(B + OWOBJ_VELYI));
-  if (c) { c->pendDx = (int16_t)obW(B + OWOBJ_VELXI); c->pendDy = (int16_t)obW(B + OWOBJ_VELYI); }
 }
 void owVelZero(uint8_t* B) { obPutW(B + 0x1A, 0); obPutW(B + 0x1C, 0); obPutW(B + 0x1E, 0); obPutW(B + 0x20, 0); }
 // C2/2345 -- two boxes overlap: `$08/$0A` and box `[$10]` against `$0C/$0E` and box `[$13]` (four words each: left,

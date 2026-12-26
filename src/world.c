@@ -57,8 +57,6 @@ void CtWorldCamSeed(CtWorldCam* c, const uint8_t* ram) {
   c->bg3h = (uint16_t)(ram[WR_BG3HOFS_SHADOW] | (ram[WR_BG3HOFS_SHADOW + 1] << 8));
   c->bg3v = (uint16_t)(ram[WR_BG3VOFS_SHADOW] | (ram[WR_BG3VOFS_SHADOW + 1] << 8));
   c->bg3ctr = ram[WR_BG3_ANIM_COUNT];
-  c->pendDx = (int16_t)(ram[WR_CAM_STEP_X] | (ram[WR_CAM_STEP_X + 1] << 8));
-  c->pendDy = (int16_t)(ram[WR_CAM_STEP_Y] | (ram[WR_CAM_STEP_Y + 1] << 8));
   // A world seeded mid-flight carries its drift and wave objects' state in their blocks (+2 visited, +12/+16 the
   // drift's fractions, +22 C2/7652's phase; C2/7759's phase is $7E:01E2).
   c->bg3drInit = 0; c->bg3fx = c->bg3fy = 0; c->waveInit = 0; c->wavePhase = 0; c->bg3hLineOn = 0;
@@ -284,17 +282,18 @@ int owSine(int i) {
 // both STZ. Returns 0 when `$0294 & 10` skips the whole visit (C2/75C6 / C2/7600 `BIT #10 / BNE` -> CLC, nothing
 // consumed). `ctrW` = the animator block's own +22 word when the RAM is the game's (the object pass); NULL on the
 // read-only validators, which count in c->bg3ctr (seeded from $0D12 = world 0's $0CF0 + $22).
-int owBg3Drift(CtWorldCam* c, const uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
+int owBg3Drift(CtWorldCam* c, uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
   if (ram[WR_EPOCH_FLAGS] & 0x10) return 0;
+  const int stepX = (int16_t)obW(ram + WR_CAM_STEP_X), stepY = (int16_t)obW(ram + WR_CAM_STEP_Y);
+  obPutW(ram + WR_CAM_STEP_X, 0); obPutW(ram + WR_CAM_STEP_Y, 0);   // 7751-7754 / 75F5-75F8 STZ
   const uint16_t* vel = owBg3DriftVel(cls);
   if (vel) {                                               // C2/7702 / C2/77F2
     c->bg3drInit = 1;                                      // 770B-7727: the velocity armed on the first visit
     uint32_t x = ((uint32_t)c->bg3h << 16 | c->bg3fx) + ((uint32_t)vel[1] << 16 | vel[0]);   // C2/0F38
     uint32_t y = ((uint32_t)c->bg3v << 16 | c->bg3fy) + ((uint32_t)vel[3] << 16 | vel[2]);
     c->bg3fx = (uint16_t)x; c->bg3fy = (uint16_t)y;
-    c->bg3h = (uint16_t)((x >> 16) + c->pendDx);            // 7737-7747: back into $24, + $1BF1
-    c->bg3v = (uint16_t)((y >> 16) + c->pendDy);            // 773C-774F: $2A, + $1BF3
-    c->pendDx = c->pendDy = 0;                             // 7751-7754 STZ
+    c->bg3h = (uint16_t)((x >> 16) + stepX);                 // 7737-7747: back into $24, + $1BF1
+    c->bg3v = (uint16_t)((y >> 16) + stepY);                 // 773C-774F: $2A, + $1BF3
     return 1;
   }
   // C2/75CE / C2/7608 `INC $0022,X`: the counter is the block's, and C2/048A's MVN hands a spawned block its parent's
@@ -307,7 +306,7 @@ int owBg3Drift(CtWorldCam* c, const uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
     // C2/7627-7646: `ASL $1BF3 / LDA $7EA916 / ADC $1BF3`, wrapped back into [A925, A9A5) by one 0x80 -- the wave
     // table's window follows the camera's vertical step, so a band of mist keeps its line offset as it scrolls
     // (disasm/notes/ow_bg3_animator.md, "The wave's window follows the camera").
-    { uint16_t t = (uint16_t)(c->waveTop + 2 * c->pendDy);
+    { uint16_t t = (uint16_t)(c->waveTop + 2 * stepY);
       if (t < 0xA925) t = (uint16_t)(t + 0x80);
       else if (t >= 0xA9A5) t = (uint16_t)(t - 0x80);
       c->waveTop = t; }
@@ -315,16 +314,15 @@ int owBg3Drift(CtWorldCam* c, const uint8_t* ram, uint16_t cls, uint8_t* ctrW) {
     if ((c->bg3ctr & 3) == 0) c->bg3h--;                  // C2/75D7-75D9
     if ((c->bg3ctr & 7) == 0) c->bg3v++;                  // C2/75DB-75E3
   }
-  c->bg3h = (uint16_t)(c->bg3h + c->pendDx);              // C2/75E5-75F3 / C2/7617-7625
-  c->bg3v = (uint16_t)(c->bg3v + c->pendDy);
-  c->pendDx = c->pendDy = 0;                              // C2/75F5-75F8 STZ
+  c->bg3h = (uint16_t)(c->bg3h + stepX);                  // C2/75E5-75F3 / C2/7617-7625
+  c->bg3v = (uint16_t)(c->bg3v + stepY);
   return 1;
 }
-// The read-only validators' one-call frame (CtWorldCamFrame): the world-0 order, drift block before the lead's, so the
+// The validators' one-call frame (CtWorldCamFrame), on their own WRAM: the world-0 order, drift block before the lead's, so the
 // visit consumes the previous frame's store and this frame's (dx,dy) is what the lead leaves for the next one.
-static void owBg3Tick(CtWorldCam* c, const uint8_t* ram, uint16_t cls, int dx, int dy) {
-  if (!owBg3Drift(c, ram, cls, NULL)) { c->pendDx = (int16_t)(c->pendDx + dx); c->pendDy = (int16_t)(c->pendDy + dy); return; }
-  c->pendDx = (int16_t)dx; c->pendDy = (int16_t)dy;
+static void owBg3Tick(CtWorldCam* c, uint8_t* ram, uint16_t cls, int dx, int dy) {
+  owBg3Drift(c, ram, cls, NULL);
+  if (dx || dy) { obPutW(ram + WR_CAM_STEP_X, (uint16_t)dx); obPutW(ram + WR_CAM_STEP_Y, (uint16_t)dy); }
 }
 
 // The per-line BG3 H scroll: HDMA channel 1 to $2111 (DMAP $42, indirect, bank $7E), rebuilt each frame by C2/7759
@@ -372,7 +370,7 @@ void owBg3WaveTick(CtWorldCam* c, const uint8_t* ram, uint8_t* wr) {
   c->bg3hLineOn = 1;
 }
 
-void CtWorldCamFrame(CtWorldCam* c, const uint8_t* ram, int dx, int dy) {
+void CtWorldCamFrame(CtWorldCam* c, uint8_t* ram, int dx, int dy) {
   int n = dx < 0 ? -dx : dx;
   for (int i = 0; i < n; i++) {                    // H dispatcher C2/0568 for BG1 then BG2
     c->bg1h = stepWrap(c->bg1h, dx, 0x600);
@@ -1076,10 +1074,9 @@ int CtWorldLeadBlock(const uint8_t* ram) {
     if ((ram[b] | (ram[b + 1] << 8)) == 0x3404) return b;
   return OWOBJ_BASE + 9 * OWOBJ_STRIDE;   // world 0's block, and where the mover seed reads ($0D84/$0D88) when none is tagged
 }
-void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked, int facingInit) {
+void CtWorldLeadAnimFrame(uint8_t* ram, int dir, int phaseBefore, int blocked) {
   uint8_t* B = ram + CtWorldLeadBlock(ram);
   int magus = (ram[BR_PARTY_CHAR_ID] == 6) ? 0x0C : 0;                           // C2/3971 / 399C: LDA $00 / CMP #06 / ... ADC #0C
-  (void)facingInit;
   // C2/34F8, the init phase: a lead block's is its own visit in the pass (CtWorldAmbientFrame, phase 0 in its slot).
   // The fallback block of a replayed snapshot has no visit there, and no phase byte of its own: once, here.
   if (obW(B) != 0x3404 && B[OWOBJ_ANIMBK] != 0xC3) leadInit(ram, B);
@@ -1120,7 +1117,7 @@ void leadInit(uint8_t* ram, uint8_t* B) {
     B[0x10] = 0; B[0x11] = 0;                                          // 350B STZ $0010,X (tile base 0, 16x16)
     B[0x26] = 0;                                                       // 353A STZ $0026,X
     // 3533 LDA $0104 / AND #03 / STA $0028,X -- the arrival byte the location commit (C0/0CBC) copied from the exit's
-    // $0116, not the host's facing (`facingInit` is unused: the host's facing follows +28 only after this init).
+    // $0116, not the host's facing.
     B[0x28] = (uint8_t)(ram[MR_FIELD_LEAD_FACING] & 3);
     // 353B STZ $1B5A / 3540 JSR C2/391C: the lead's trail ring (16 words of X at $1B5B, of Y at $1B7B, cursor $1B5A)
     // starts empty -- every entry the arrival point, `LDA $0283 / STA $1B5B,X / LDA $0285 / STA $1B7B,X` x 16. The init

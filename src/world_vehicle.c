@@ -221,8 +221,6 @@ void obScroll(uint8_t* ram, CtWorldCam* c, int bg, int vert, int step) {
   if (!step) return;
   if (g_obStream) {
     if (vert) owStepV(g_obStream, c, ram, bg, step); else owStepH(g_obStream, c, ram, bg, step);
-    uint16_t cell = vert ? g_obStream->e7[bg] : g_obStream->e3[bg];
-    ram[(vert ? 0xE7 : 0xE3) + bg * 2] = (uint8_t)cell; ram[(vert ? 0xE8 : 0xE4) + bg * 2] = (uint8_t)(cell >> 8);
   } else {
     uint16_t* w = vert ? (bg ? &c->bg2v : &c->bg1v) : (bg ? &c->bg2h : &c->bg1h);
     for (int n = step < 0 ? -step : step; n > 0; n--) *w = stepWrap(*w, step, vert ? 0x400 : 0x600);

@@ -154,6 +154,51 @@ block grid does not? A probe (branch claude/overworld-map-probe, 225657f0, not f
 16,432 frames, none apart. Leg 108 is NOT measured: it draws no overworld frame. The five checks on legs 104 and 107 were not
 run with the probe; the same pad covers them. Build: sha256 d51861e5fa1a3127d5e9a014744c24425832250819b8d0f7ed237cf15530b43a.
 
+## Who writes the cursors `$E3`-`$EA`, and who rebuilds the map (2026-12-26)
+
+Asked before the port's comparison "a script moved the camera" (field_worldloop.c, `ow-script-cam`) goes. Found by a search of
+bank C2 for every store to those cells (the direct-page and absolute forms, read at their instruction boundaries) and by
+tools/world_script_census.py's walk of the eight worlds' scripts. An indexed store with a far base would not show in that search.
+
+| writer | how | the map after it |
+|---|---|---|
+| the world's load, C2/2720 (called at C2/23C0 alone) | the arrival cell - 10 / - 0E, both layers | the same load, C2/2C7D-2C88: C2/09C5 for each layer |
+| the scroll, C2/0568 (05BA, 062F) and C2/066C (06BE, 0733) | one cell when a pixel step crosses it | the row or column that comes in, staged there and uploaded by the NMI. Callers: the lead (3702-371E), the vehicles (385B-3902, 468A-46A6, 4F93-4FAF), ops 32 and 51 (168A-16CE, 173C, 1751), class `$7849` (785B) |
+| the block copies back into `$0000`-`$00EF`: 25DE (the world map's return) and 2E7E in C2/2E72 (the menu's return, 255D; the time gauge's, 2658) | the values they had | `JSR C2/2C93` (25F3, 2563, 266E), both layers again (2CB3-2CBE). After the gauge, 265E-266C skip it when `$7F01F4 & 0A` or `$7F01F5 & 02` and go back to the loop without state 1 (226A5 `JMP C2/23CF`): the Epoch's trip, `$027C` = 7 kept for its state 6. The port has the same branch (field_worldloop.c, `owGaugeTrip`). That frame span was not compared here |
+| the scripts, ops 10 / 13 | 46 groups of eight stores, all eight cells | `3E 01` / `3E 02`, next in the same visit |
+
+Between the eight stores and the two `3E` one group has another op: world 7's 0BDC, `10 48 1B` (`$1B48 = 0`). It cannot end
+the visit: the loop C2/0F73-0F8C goes on while the handler returns other than 0, and C2/1285 ends in `LDA #0003 / RTS`.
+C2/1947 (op 3E) returns 2, so neither does the first rebuild.
+
+Measured on that group: the lost fight with Lavos (saves/lavos_re/l1df_lost, scene 1DF -> world 7 -> 1DC), the cartridge under
+the rule against the port. From the group's frame (c2226 / p489) 912 frames of `$E3`-`$EA`, `$20`-`$23`, `$26`-`$29`, `$41`-`$48`
+and `$1C` are the same, the second group (0C38, +590) among them. Pictures, -2..+48 and +586..+625: 91 frames, 0 pixels
+different. The cells change with the screen off (`$1C` = 80, 3 and 2 frames). The port shows no frame of new cursors over the
+old map.
+
+One word differs there: `$24` / `$2A`. Op 32 moves BG3 with the pan (C2/16B4, 16F1); the port moves its camera struct (897 of 897
+frames equal to the cartridge's `$24`) and does not store the WRAM word. BG3 is off in that scene (`$41` = 13), so nothing shows.
+
+## The world's state that was kept twice (2026-12-26)
+
+The WRAM is the true copy of the walk's state; the C copies beside it go one group at a time. The first group had no reader
+of its own left:
+
+| cells | the copy that went |
+|---|---|
+| `$1BF1` / `$1BF3`, the camera's step | five fields of `CtWorldCam`. The lead's visit stores the two words (C2/3725), a vehicle's too (`owStoreCamVel`), and the drift's visit reads and zeroes them (`owBg3Drift`) |
+| `$1B32`, the entrance under the lead | `World.entryLatch`. A world with no scanner keeps the load's FFFF (C2/2C44) in the word itself |
+| `$E3`-`$EA`, the cursors | the stores that repeated the steppers' own (C2/0568, C2/066C). The load's and the captured pan's stay: they are the first |
+| the lead's +28, his facing | `World.pfac` |
+
+`prevPhase`, `ppar` and `posShowX` / `posShowY` were written and never read. The world's validators (`--checkowcam` and the
+rest) run on a WRAM of their own, so the port's stores never land on the cartridge's.
+
+Still kept twice: the scroll words `$20`-`$2A`, the cursors in `CtWorldStream`, the lead's place, phase, velocity and probe,
+and the drift's fractions. The staging ring `$7E:F000` and the tilemap (the picture reads only the C side) may follow one
+day; no date.
+
 ## Host drawing notes (moved out of the source, 2026-12-10)
 
 Detail that stood as comments in `src/host_world.c`; the code keeps the ROM reference and points here.

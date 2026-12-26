@@ -169,7 +169,7 @@ them. Measured on the rule's cartridge, leg 131: the Epoch sets down with the le
 `$24` / `$2A` at FFFD / 0003 -- the 16.16 step plus (1, 1) -- and clears both. The port's visit read a camera copy
 (`pendDx / pendDy`) that was 0 there and left the WRAM words at 1: FFFC / 0002, a pixel off each way for the stay.
 Fixed: world.c's object pass loads the copy from the WRAM words before the visit and zeroes them after it; the lead's
-store writes them too. Check `leg-window-world-entry-bg3-vs-cartridge` (81 steps, 0 differing; two mutations). After
+store writes them too. (Since 2026-12-26 there is no copy: the visit reads the two words where they are.) Check `leg-window-world-entry-bg3-vs-cartridge` (81 steps, 0 differing; two mutations). After
 it the port's `$24` / `$2A` are the cartridge's three frames early, the world load's class.
 
 **The picture: the table is read live, a word a line late.** With the words exact the end pictures of 131 / 133
