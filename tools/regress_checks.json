@@ -209,6 +209,49 @@
       ]
     },
     {
+      "name": "android-file-screen-asks-the-starts-checks",
+      "argv": [
+        "python",
+        "tools/player_files_check.py"
+      ],
+      "inputs": [],
+      "expect": [
+        "player-files: a folder: 12 of 12 answers right",
+        "player-files: a picked file: 12 of 12 answers right",
+        "player-files: ct_wide.dat version 4; the screen asks 3 questions of the library",
+        "player-files: OK"
+      ],
+      "tier": "quick",
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/player_files.c",
+          "find": "  if (!CtAssetsFileCurrent(path)) return no(",
+          "replace": "  if (0) return no(",
+          "why": "0.39.0's fault: another version's container passes, and the app never opens the screen again"
+        },
+        {
+          "file": "src/player_files.c",
+          "find": "enum { WIDE_VERSION = 4,",
+          "replace": "enum { WIDE_VERSION = 3,",
+          "why": "0.36.0's fault: the screen asks for the margins' old version and refuses the current file"
+        },
+        {
+          "file": "tools/steam_wide.py",
+          "find": "b'CTWD' + struct.pack('<IIII', 4,",
+          "replace": "b'CTWD' + struct.pack('<IIII', 5,",
+          "why": "the writer moves on without the reader"
+        },
+        {
+          "file": "src/player_files.c",
+          "find": "  if (CtDataPackLoad(pack, err, sizeof err)) return 1;",
+          "replace": "  if (CtDataPackFileMatches(pack)) return 1;",
+          "why": "the screen looks at the tables' header alone: a pack the loader refuses at the start passes"
+        }
+      ],
+      "notes": "The Android app's file screen and its start ask src/player_files.c whether the game runs on the player's files (docs/ANDROID.md). Until 0.39.0 the screen had copies of the checks: it lacked the data's revision, so after an update the start refused ct_assets.dat on every launch and the screen never opened, and it asked for ct_wide.dat version 3 since the format became 4 (#271). tests/player_files_ask.c makes a container of zeros this build accepts (its stamp, its tables' layout, its #defines) and the script sets one fault at a time in it; no ROM, no Steam file. The emulator's proof of the update itself is the release's step."
+    },
+    {
       "name": "data-revision-stamp-read-by-the-build",
       "argv": [
         "python",
@@ -61595,7 +61638,7 @@
         "tools/changelog_released.py"
       ],
       "expect": [
-        "changelog: released text from [0.39.0-preview] down: 50a3de45efe34db7"
+        "changelog: released text from [0.39.1-preview] down: c08dbf41aa8388d9"
       ],
       "pin": [
         "^changelog: released text"
