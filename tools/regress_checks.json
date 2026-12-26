@@ -29385,7 +29385,7 @@
         },
         {
           "file": "src/battle_draw.c",
-          "find": "  int ox = ((BT_LIVEX(h, cmb) & 0xFF) - 8) & 0xFF, oy = ((BT_LIVEY(h, cmb) & 0xFF) - 4) & 0xFF;   // CF/EA97-EAA5",
+          "find": "  int ox = ((BT_LIVEX(h, cmb) & 0xFF) - 8) & 0xFF, oy = (BT_LIVEY(h, cmb) & 0xFF) - 4;   // CF/EA97-EAA5 (its sign: bpBegin)",
           "replace": "  int ox = BT_LIVEX(h, cmb) & 0xFF, oy = BT_LIVEY(h, cmb) & 0xFF;   /* MUT: no -8/-4 */",
           "why": "CF/EA97 `SBC #08` / CF/EAA0 `SBC #04` centre the 16x16 shadow under the foot."
         }
