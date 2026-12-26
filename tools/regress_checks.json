@@ -64732,7 +64732,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: starfield-drifts-with-the-records leg 92 +37200 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: starfield-drifts-with-the-records leg 92 f30300 +6900 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: starfield-drifts-with-the-records "
@@ -65762,7 +65762,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: enemy-afterimage-is-drawn leg 91 +69900 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: enemy-afterimage-is-drawn leg 91 f42300 +27600 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: enemy-afterimage-is-drawn "
@@ -67742,7 +67742,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: lost-fight-that-continues-runs-the-return-epilogue leg 105 +43200 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: lost-fight-that-continues-runs-the-return-epilogue leg 105 f32000 +11200 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: lost-fight-that-continues-runs-the-return-epilogue "
@@ -67810,7 +67810,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: park-shows-each-layers-own-word leg 110 +26099 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: park-shows-each-layers-own-word leg 110 f12800 +13299 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: park-shows-each-layers-own-word "
@@ -67912,7 +67912,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: unplaced-chaser-draws-its-rolls leg 133 +45300 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: unplaced-chaser-draws-its-rolls leg 133 f44500 +800 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: unplaced-chaser-draws-its-rolls "
@@ -67980,7 +67980,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: teardown-entry-types-nothing leg 65 +43176 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: teardown-entry-types-nothing leg 65 f40200 +2976 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: teardown-entry-types-nothing "
@@ -68014,7 +68014,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: teardown-return-types-twice leg 65 +43200 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: teardown-return-types-twice leg 65 f40200 +3000 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: teardown-return-types-twice "
@@ -70435,12 +70435,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "154_omen_restock_f"
+        "fallen-pose-is-the-action-closes"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: fallen-pose-is-the-action-closes leg 154 +24300 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: fallen-pose-is-the-action-closes leg 154 f18200 +6100 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: fallen-pose-is-the-action-closes "
@@ -70474,7 +70473,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: tech-caster-panel-keeps-its-drawn-hp leg 141 +50100 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: tech-caster-panel-keeps-its-drawn-hp leg 141 f49300 +800 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: tech-caster-panel-keeps-its-drawn-hp "
@@ -70542,7 +70541,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: tech-screen-lines-without-obj leg 155 +28800 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: tech-screen-lines-without-obj leg 155 f27700 +1100 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: tech-screen-lines-without-obj "
@@ -70572,12 +70571,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "150_omen_restock_e"
+        "effect-sub-backdrop-follows-the-arena-rows"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: effect-sub-backdrop-follows-the-arena-rows leg 150 +7500 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: effect-sub-backdrop-follows-the-arena-rows leg 150 f3400 +4100 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: effect-sub-backdrop-follows-the-arena-rows "
@@ -70607,12 +70605,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "150_omen_restock_e"
+        "orbit-depth-is-the-movers-on-its-own-picture"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: orbit-depth-is-the-movers-on-its-own-picture leg 150 +27600 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: orbit-depth-is-the-movers-on-its-own-picture leg 150 f23900 +3700 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: orbit-depth-is-the-movers-on-its-own-picture "
@@ -70750,8 +70747,7 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "65_denadoro"
+        "boot-sprite-under-the-mist-is-mixed-once"
       ],
       "env": {},
       "expect": [
@@ -70890,11 +70886,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "114_giga_gaia"
+        "114_giga_gaia",
+        "--at",
+        "38200"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: field-screens-are-channel-4s-not-the-shadow leg 114 +68700 frames of the leg's pad: 0 px differ at port +0"
+        "fieldpicture: field-screens-are-channel-4s-not-the-shadow leg 114 f38200 +30500 frames of the leg's pad: 0 px differ at port +0"
       ],
       "pin": [
         "^fieldpicture: field-screens-are-channel-4s-not-the-shadow "
@@ -70924,8 +70922,7 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "114_giga_gaia"
+        "world-far-call-steps-the-bg3-camera"
       ],
       "env": {},
       "expect": [
@@ -71120,11 +71117,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "114_giga_gaia"
+        "114_giga_gaia",
+        "--at",
+        "38200"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: dissolve-types-twice-a-frame leg 114 +65995 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: dissolve-types-twice-a-frame leg 114 f38200 +27795 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: dissolve-types-twice-a-frame "
@@ -71270,11 +71269,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "114_giga_gaia"
+        "114_giga_gaia",
+        "--at",
+        "38200"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: presence-is-the-composes leg 114 +63096 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: presence-is-the-composes leg 114 f38200 +24896 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: presence-is-the-composes "
@@ -71409,11 +71410,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "114_giga_gaia"
+        "114_giga_gaia",
+        "--at",
+        "38200"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: teleport-keeps-the-movers-foot leg 114 +63100 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: teleport-keeps-the-movers-foot leg 114 f38200 +24900 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: teleport-keeps-the-movers-foot "
@@ -71479,11 +71482,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "92_slash"
+        "92_slash",
+        "--at",
+        "30300"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: last-pose-ships-after-the-script leg 92 +73800 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: last-pose-ships-after-the-script leg 92 f30300 +43500 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: last-pose-ships-after-the-script "
@@ -71513,12 +71518,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "154_omen_restock_f"
+        "shop-sale-restarts-the-scrollbar-blink"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: shop-sale-restarts-the-scrollbar-blink leg 154 +35100 frames of the leg's pad: 0 px differ at port +0"
+        "fieldpicture: shop-sale-restarts-the-scrollbar-blink leg 154 f33000 +2100 frames of the leg's pad: 0 px differ at port +0"
       ],
       "pin": [
         "^fieldpicture: shop-sale-restarts-the-scrollbar-blink "
@@ -71741,12 +71745,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "122_golem_twins_lavos"
+        "box-band-takes-the-colour-window"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: box-band-takes-the-colour-window leg 122 +72975 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: box-band-takes-the-colour-window leg 122 f72000 +975 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: box-band-takes-the-colour-window "
@@ -71777,11 +71780,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "159_lavos_inner_form_core_fair"
+        "159_lavos_inner_form_core_fair",
+        "--at",
+        "40000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: sub-screen-bg2-takes-its-own-wave leg 159 +104175 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: sub-screen-bg2-takes-its-own-wave leg 159 f40000 +64175 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: sub-screen-bg2-takes-its-own-wave "
@@ -72152,11 +72157,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "159_lavos_inner_form_core_fair"
+        "159_lavos_inner_form_core_fair",
+        "--at",
+        "40000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: teardown-stages-the-shadows-after-its-wait leg 159 +64125 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: teardown-stages-the-shadows-after-its-wait leg 159 f40000 +24125 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: teardown-stages-the-shadows-after-its-wait "
@@ -72392,11 +72399,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "159_lavos_inner_form_core_fair"
+        "159_lavos_inner_form_core_fair",
+        "--at",
+        "40000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: sub-screen-unused-without-cgwsel-bit-1 leg 159 +80425 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: sub-screen-unused-without-cgwsel-bit-1 leg 159 f40000 +40425 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: sub-screen-unused-without-cgwsel-bit-1 "
@@ -72565,11 +72574,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "125_blackbird_wing"
+        "125_blackbird_wing",
+        "--at",
+        "67000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: confiscated-bag-item-preview-has-no-rows leg 125 +67912 frames of the leg's pad: 0 px differ at port +0"
+        "fieldpicture: confiscated-bag-item-preview-has-no-rows leg 125 f67000 +912 frames of the leg's pad: 0 px differ at port +0"
       ],
       "pin": [
         "^fieldpicture: confiscated-bag-item-preview-has-no-rows "
@@ -72600,11 +72611,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "125_blackbird_wing"
+        "125_blackbird_wing",
+        "--at",
+        "67000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: panel-icon-is-the-characters leg 125 +67400 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: panel-icon-is-the-characters leg 125 f67000 +400 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: panel-icon-is-the-characters "
@@ -72726,11 +72739,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "92_slash"
+        "92_slash",
+        "--at",
+        "30300"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: offset-reset-after-the-compose leg 92 +85775 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: offset-reset-after-the-compose leg 92 f30300 +55475 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: offset-reset-after-the-compose "
@@ -73070,11 +73085,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "95_magus"
+        "95_magus",
+        "--at",
+        "82600"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: ff9e-wave-and-window-circle leg 95 +83008 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: ff9e-wave-and-window-circle leg 95 f82600 +408 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: ff9e-wave-and-window-circle "
@@ -73244,7 +73261,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: menu-exit-restores-the-ring-cursors leg 156 +38033 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: menu-exit-restores-the-ring-cursors leg 156 f37500 +533 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: menu-exit-restores-the-ring-cursors "
@@ -73523,12 +73540,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "65_denadoro"
+        "counter-open-behind-a-close"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: counter-open-behind-a-close leg 65 +37954 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: counter-open-behind-a-close leg 65 f37000 +954 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: counter-open-behind-a-close "
@@ -73697,8 +73713,7 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "137_lavos_spawns_summit"
+        "death-dissolve-blanks-the-type-runs"
       ],
       "env": {},
       "expect": [
@@ -73732,12 +73747,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "137_lavos_spawns_summit"
+        "fixed-circle-masks-bg3"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: fixed-circle-masks-bg3 leg 137 +60196 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: fixed-circle-masks-bg3 leg 137 f59500 +696 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: fixed-circle-masks-bg3 "
@@ -73904,12 +73918,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "137_lavos_spawns_summit"
+        "ff9a-first-picture-reads-the-next-pass"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: ff9a-first-picture-reads-the-next-pass leg 137 +66667 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: ff9a-first-picture-reads-the-next-pass leg 137 f66300 +367 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: ff9a-first-picture-reads-the-next-pass "
@@ -73940,11 +73953,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "95_magus"
+        "95_magus",
+        "--at",
+        "82600"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: window-box-reads-the-next-pass leg 95 +83008 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: window-box-reads-the-next-pass leg 95 f82600 +408 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: window-box-reads-the-next-pass "
@@ -73978,7 +73993,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: fight-sheets-are-low-bg-characters leg 93 +54706 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: fight-sheets-are-low-bg-characters leg 93 f25300 +29406 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: fight-sheets-are-low-bg-characters "
@@ -74047,7 +74062,7 @@
       ],
       "env": {},
       "expect": [
-        "fieldpicture: menu-entry-fade-stops-the-typewriter leg 113 +47030 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: menu-entry-fade-stops-the-typewriter leg 113 f46800 +230 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: menu-entry-fade-stops-the-typewriter "
@@ -74077,12 +74092,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "158_lavos_shell_form_to_1da"
+        "exchange-loads-the-weapon-colours"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: exchange-loads-the-weapon-colours leg 158 +34775 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: exchange-loads-the-weapon-colours leg 158 f33000 +1775 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: exchange-loads-the-weapon-colours "
@@ -74181,12 +74195,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "143_omen_circuit_c"
+        "tech-target-parks-the-scrollbar-blink"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: tech-target-parks-the-scrollbar-blink leg 143 +23900 frames of the leg's pad: 0 px differ at port -2"
+        "fieldpicture: tech-target-parks-the-scrollbar-blink leg 143 f22900 +1000 frames of the leg's pad: 0 px differ at port -2"
       ],
       "pin": [
         "^fieldpicture: tech-target-parks-the-scrollbar-blink "
@@ -74216,8 +74229,7 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "125_blackbird_wing"
+        "fx-object-keeps-its-own-priority"
       ],
       "env": {},
       "expect": [
@@ -74252,11 +74264,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "159_lavos_inner_form_core_fair"
+        "159_lavos_inner_form_core_fair",
+        "--at",
+        "40000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: afterimage-is-its-own-entrys-last-oam leg 159 +82350 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: afterimage-is-its-own-entrys-last-oam leg 159 f40000 +42350 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: afterimage-is-its-own-entrys-last-oam "
@@ -74287,11 +74301,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "159_lavos_inner_form_core_fair"
+        "159_lavos_inner_form_core_fair",
+        "--at",
+        "40000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: hand-keeps-its-own-priority leg 159 +53550 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: hand-keeps-its-own-priority leg 159 f40000 +13550 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: hand-keeps-its-own-priority "
@@ -74321,12 +74337,11 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "125_blackbird_wing"
+        "fight-ships-whole-runs-of-the-zeroed-mirror"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: fight-ships-whole-runs-of-the-zeroed-mirror leg 125 +92244 frames of the leg's pad: 0 px differ at port +0"
+        "fieldpicture: fight-ships-whole-runs-of-the-zeroed-mirror leg 125 f90450 +1794 frames of the leg's pad: 0 px differ at port +0"
       ],
       "pin": [
         "^fieldpicture: fight-ships-whole-runs-of-the-zeroed-mirror "
@@ -74390,8 +74405,7 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "143_omen_circuit_c"
+        "corpse-packets-follow-the-cells-names"
       ],
       "env": {},
       "expect": [
@@ -74425,8 +74439,7 @@
       "argv": [
         "python",
         "tools/field_picture_cmp.py",
-        "--leg",
-        "158_lavos_shell_form_to_1da"
+        "party-shudder-heading-is-the-whole-lists"
       ],
       "env": {},
       "expect": [
@@ -74495,11 +74508,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "159_lavos_inner_form_core_fair"
+        "159_lavos_inner_form_core_fair",
+        "--at",
+        "40000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: core-wave-top-rows-and-face leg 159 +76200 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: core-wave-top-rows-and-face leg 159 f40000 +36200 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: core-wave-top-rows-and-face "
@@ -74542,11 +74557,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "159_lavos_inner_form_core_fair"
+        "159_lavos_inner_form_core_fair",
+        "--at",
+        "40000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: core-revive-enemies-behind-bg1 leg 159 +65380 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: core-revive-enemies-behind-bg1 leg 159 f40000 +25380 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: core-revive-enemies-behind-bg1 "
@@ -74577,11 +74594,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "159_lavos_inner_form_core_fair"
+        "159_lavos_inner_form_core_fair",
+        "--at",
+        "40000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: core-speed-lines-add-the-sub-screen leg 159 +41200 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: core-speed-lines-add-the-sub-screen leg 159 f40000 +1200 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: core-speed-lines-add-the-sub-screen "
@@ -74612,11 +74631,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "159_lavos_inner_form_core_fair"
+        "159_lavos_inner_form_core_fair",
+        "--at",
+        "40000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: core-revive-discs-and-fading-enemies leg 159 +53600 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: core-revive-discs-and-fading-enemies leg 159 f40000 +13600 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: core-revive-discs-and-fading-enemies "
@@ -74653,11 +74674,13 @@
         "python",
         "tools/field_picture_cmp.py",
         "--leg",
-        "159_lavos_inner_form_core_fair"
+        "159_lavos_inner_form_core_fair",
+        "--at",
+        "40000"
       ],
       "env": {},
       "expect": [
-        "fieldpicture: core-collapse-disc-shows-bg2 leg 159 +103900 frames of the leg's pad: 0 px differ at port -1"
+        "fieldpicture: core-collapse-disc-shows-bg2 leg 159 f40000 +63900 frames of the leg's pad: 0 px differ at port -1"
       ],
       "pin": [
         "^fieldpicture: core-collapse-disc-shows-bg2 "
