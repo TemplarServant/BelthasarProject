@@ -54197,6 +54197,12 @@
           "find": "obPutW(ram + WR_BG3VOFS_SHADOW, (uint16_t)(obW(ram + WR_BG3VOFS_SHADOW) + d));",
           "replace": "{ /* MUT */ }",
           "why": "C2/16F1: ...and to $2A"
+        },
+        {
+          "file": "src/world.c",
+          "find": "if (g_obStream && (op[1] & 3) >= 1 && (op[1] & 3) <= 2) {",
+          "replace": "if (0) {   /* MUT: op 3E does nothing */",
+          "why": "C2/09DB-09E7, run by op 3E: the layer's scroll words are made of the cursors the script stored"
         }
       ],
       "tier": "full",
@@ -79270,8 +79276,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "int rr = (int)st->e7[bg] + 0x1C; if (rr >= 0x80) rr -= 0x80;",
-          "replace": "int rr = (int)st->e7[bg] + 0x1C; if (rr >= 0x80) rr = 0x7F;",
+          "find": "int rr = row + 0x1C; if (rr >= 0x80) rr -= 0x80;",
+          "replace": "int rr = row + 0x1C; if (rr >= 0x80) rr = 0x7F;",
           "why": "C2/0740: the row that enters below goes on at the map's top past the bottom edge"
         },
         {
@@ -79320,6 +79326,12 @@
           "find": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 4);",
           "replace": "d[CT_WORLD_COLS] = owDefWord(ram, bg, block, 2);",
           "why": "a block's lower left word is its third"
+        },
+        {
+          "file": "src/world.c",
+          "find": "          owTilemapBuildBg(g_obStream, ram, bg);\n",
+          "replace": "          { /* MUT */ }\n",
+          "why": "C2/1947: a script that moved the cursors has the map rebuilt by its own op 3E; nothing else does it"
         }
       ]
     },
