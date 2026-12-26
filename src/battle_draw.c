@@ -256,9 +256,15 @@ static void bpFigure(CtFramePieces* fp, int sheet, int frame, int unit) {
   CtFramePiece* p = &fp->e[fp->n - 1];
   p->sheet = (int16_t)sheet; p->frame = (uint8_t)frame; p->unit = (uint8_t)unit;
 }
+// An entry's Y is one byte (`$0701,X`) and the PPU's lines wrap at 256: a piece whose sum passes the top of the picture
+// (the bracket's C1/112E, the hand's C1/19D4, the shadow's CF/EAA5, a number's C1/5C16) stands at Y = F1-FF and shows its
+// last rows on the first lines. The piece is placed there once, whatever the blitter's sum: its pixels move with it.
+static int g_bRecDy;                                // (the blitter's y - the piece's)
 static void bpBegin(CtFramePieces* fp, int x, int y, int size, int order, int hf, int vf, const uint16_t* palw) {
   CtFramePiece* p = g_bRecCur = bpNew(fp, CT_PIECE_OBJ);
   if (!p) return;
+  { const int raw = y & 0xFF, at = raw >= CAMH && (y < 0 || raw > 256 - size) ? raw - 256 : raw;   // (a sum below 0 with no row
+    g_bRecDy = y - at; y = at; }                   //  on the picture stays above it: a taller picture, a mod, has lines there)
   p->x = (int16_t)x; p->y = (int16_t)y; p->size = (uint8_t)size; p->order = (uint8_t)order;
   p->hflip = (uint8_t)(hf != 0); p->vflip = (uint8_t)(vf != 0);
   p->prio = (int8_t)g_bObjSubPrio; p->pal = (int8_t)g_bObjPalCur; p->owner = g_motOwn;
@@ -272,7 +278,7 @@ static void bpBegin(CtFramePieces* fp, int x, int y, int size, int order, int hf
 static void bpPix(int x, int y, int v) {             // colour index v (not 0) at screen (x, y)
   CtFramePiece* p = g_bRecCur;
   if (!p) return;
-  const int rx = x - p->x, ry = y - p->y;
+  const int rx = x - p->x, ry = y - g_bRecDy - p->y;
   if (rx >= 0 && rx < p->size && ry >= 0 && ry < p->size) p->px[ry][rx] = (uint8_t)v;
 }
 static void bpEnd(void) { g_bRecCur = NULL; g_bRunAt = 0; }

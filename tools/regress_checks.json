@@ -79007,6 +79007,48 @@
           "why": "every figure of the build is latched with the OAM the NMI took"
         }
       ]
+    },
+    {
+      "name": "battle-bracket-past-the-top-of-the-picture-vs-rule-cartridge",
+      "argv": [
+        "python",
+        "tools/battle_sim.py",
+        "fight",
+        "8E",
+        "drive=1430:n",
+        "frames=1430",
+        "hpat=353"
+      ],
+      "env": {},
+      "inputs": [
+        "ct_assets.dat",
+        "Chrono_Trigger_USA_SNES.sfc",
+        "saves/battle_re/gato_wait.state"
+      ],
+      "expect": [
+        "sim e8E [8E Goon]: staged cartridge ['8E'] f271, port ['8E'] f216",
+        "sim e8E [8E Goon]: wram same values in the same order on both sides",
+        "sim e8E [8E Goon]: port frame - cartridge frame per change: +0 x23",
+        "sim e8E [8E Goon]: deaths cartridge [] port []",
+        "sim e8E [8E Goon]: death palette (OBJ pal 4, $2380): cartridge 0 states, port 0, the same sequence",
+        "sim e8E [8E Goon]: picture 1157 frames exact at lags +1:634 +2:523; 0 with no exact match",
+        "sim e8E [8E Goon]: last picture, port f1430, left out: the cartridge's is past the recording"
+      ],
+      "pin": [
+        "^sim "
+      ],
+      "tier": "full",
+      "timeout_s": 300,
+      "mutations": [
+        {
+          "file": "src/battle_draw.c",
+          "find": "at = raw >= CAMH && (y < 0 || raw > 256 - size) ? raw - 256 : raw;",
+          "replace": "at = raw;",
+          "why": "the bracket's corners at Y = FC stay below the picture, as before"
+        }
+      ],
+      "note_pass": "the frame round a character pushed past the top of the picture shows the corners that reach it: every picture the cartridge's",
+      "notes": "C1/112E adds DC to the foot's Y in one byte: at foot 8 the bracket's two bottom entries stand at Y = FC, and the PPU's lines wrap at 256, so their corners show on lines 4-11 (the two top ones, at E4, show on none). Enemy 8E (Goon) in gato_wait's arena; its technique 40 leaves a character at the top, f1344-f1407. disasm/notes/battle_bracket.md, \"Past the top of the picture\"."
     }
   ],
   "excluded": [
