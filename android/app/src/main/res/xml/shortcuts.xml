@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A long press on the app's icon (Android 7.1 on). FilesActivity has a task of its own: Android clears the one a
+     shortcut opens in, and the game's would go with whatever was not saved. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="files"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/files_short"
+        android:shortcutLongLabel="@string/files_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.belthasar.ct"
+            android:targetClass="org.belthasar.ct.FilesActivity" />
+    </shortcut>
+</shortcuts>

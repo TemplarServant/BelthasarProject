@@ -128,10 +128,18 @@ void SndKeepPort(SndKeep* k, int port, uint8_t v) {
   s->held = 0; s->dropped = 0; s->answer = -1; s->given = v;
 }
 
+// The song's machine holds from its own first poll of the upload to its own end of it, a little beside m's: turned off here
+// only when it is not in one (it ends its hold itself), and made as long as m's in SndKeepRun, so the two sounds stay level.
+void SndKeepHold(SndKeep* k, int on) {
+  songTo(k, SndMachineCycles(k->m));
+  if (on || !k->song->d.taking) SndMachineHold(k->song, on);
+}
+
 int SndKeepRun(SndKeep* k) {
   KeepState* s = &k->s;
   uint64_t cyc = SndMachineCycles(k->m);
   songTo(k, cyc);
+  if (!k->m->frozen && !k->song->frozen) SndMachineHeldAs(k->song, SndMachineHeld(k->m));
   uint32_t n = s->nSong < s->nFx ? s->nSong : s->nFx;
   for (uint32_t i = 0; i < n; i++) {
     int16_t o[2];
@@ -200,7 +208,7 @@ SndKeep* SndKeepNew(SndMachine* m, void (*out)(void*, const int16_t*, int), void
         mx.voiceMask = m->mx.voiceMask;
         for (int v = 0; v < 8; v++) if (fxv & (1 << v)) { mx.v[v].env = 0; mx.v[v].envMode = 3; mx.v[v].keyOn = 0; mx.v[v].startDelay = 0; mx.v[v].out = 0; }
         SndMachineState st; memset(&st, 0, sizeof st);
-        st.cycles = SndMachineCycles(q); st.romReadable = q->romReadable;
+        st.cycles = SndMachineCycles(q); st.held = SndMachineHeld(q); st.romReadable = q->romReadable;
         memcpy(st.in, q->in, 4); memcpy(st.out, q->out, 4); memcpy(st.t, q->t, sizeof st.t);
         SndMachineAdopt(q, d->m, &mx, &st);
         free(d);

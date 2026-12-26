@@ -138,7 +138,8 @@ struct SndMachine* CtAudioMachine(CtAudio* a);   // the sound machine in C (NULL
 // them) and returns the cycles run.
 void      CtAudioPortWrite(CtAudio* a, int k, uint8_t v);
 // The instant sound uploads (a mod, src/field.c hostSoundInstant): a JSL's SPC time is not owed to the next frames and
-// its output is not played -- the host freezes no frame for it. Off = the SNES's timing.
+// its output is not played -- the host freezes no frame for it. Off = the SNES's timing. Command $70, which changes the
+// effects under a song that goes on, holds the song meanwhile; a song cut by another goes on for 50 ms under it.
 void      CtAudioSetInstant(CtAudio* a, int on);
 // `ct.exe --sndtiming <out>`: the sound machine's cost table (CT_ASSET_SND_TIMING) from the ROM; returns its bytes, 0 = failed.
 int       CtAudioTimingExport(const uint8_t* rom, long romLen, const char* path);
@@ -147,6 +148,7 @@ int       CtAudioRunCycles(CtAudio* a, int cycles);
 // the song's voices. The output only: the ports, the waits and every frame of the game stay as they are. Starts in the
 // middle of a song, at the first frame no upload is under way.
 void CtAudioSetKeepMusic(CtAudio* a, int on);
+long      CtAudioQueued(const CtAudio* a);            // (the checks) samples made and not yet given out
 struct SndKeep* CtAudioKeep(CtAudio* a);              // (the checks) the running mod, or NULL
 void CtAudioAdvance(CtAudio* a, long master);       // run the SPC for CPU work before a post, owed by the frame's slice
 void CtAudioFrameOrigin(CtAudio* a, long master);   // the frame grid begins `master` cycles earlier (no SPC is run)

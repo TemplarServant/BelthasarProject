@@ -14,6 +14,23 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The coloured light a technique spreads over the screen (Frog Squash) begins with the right shade in the first lines, as on the
   cartridge: they were a shade off.
 
+### Sound
+- With *Instant music loading* on (*Ignore the SNES's limits* turns it on too), the music no longer skips 0.2 seconds when a fight
+  that keeps the song begins or ends, as in the opening demo.
+- With it on, the map's music no longer stops with a click when a fight's music takes its place: it dies away under it.
+
+### Video options
+- Frames between (60+ fps): a figure behind something in the foreground stays behind it. The Chancellor was drawn over his table
+  whenever anyone in the room moved, and the bats before Magus's Lair over the dead trees.
+- Frames between: at the End of Time, the edge of a moving figure is no longer cut where it is seen through the light.
+
+### Android
+- Closing the app from the recent apps and opening it again no longer crashes. It crashed on the first try and worked on the
+  second.
+- Changing the phone's font size or display size with the game open no longer closes the game.
+- Press and hold the app's icon to open the screen that chooses the files again, to change the data, the Steam margins or the save
+  (Android 7.1 or later). If the game is open, it asks before closing it.
+
 ## [0.39.1-preview] - 2026-12-26
 
 **This version changes only the Android app.** On Windows and Linux the game is 0.39.0's: if you already play that one there,
