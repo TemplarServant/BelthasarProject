@@ -8,7 +8,7 @@ r"""Which of the enemies' actions a measurement played: the ones their AI script
     python tools/enemy_actions.py checks                    # the enemies the checks against the cartridge put in a fight,
                                                             #   and what those can start (a bound: not what they did;
                                                             #   battle_ab.py's and battle_sim.py's fights only)
-    python tools/enemy_actions.py compare <blow|tech> <sel> [--enemy ID] [--fight SPEC] [--hide ID,..] [--state S --seat N] [--at F]
+    python tools/enemy_actions.py compare <blow|tech> <sel> [--enemy ID] [--fight SPEC] [--hide ID,..] [--state S --seat N] [--at F] [--drive F:K,..]
                                                             # the enemy sent straight to the action, port against the
                                                             #   rule's cartridge: every picture of it, every pixel
 
@@ -26,7 +26,7 @@ the enemy's script pointer (`$B1D4` / `$B1E4`, its seat's) on the entry of its O
 999 HP and nobody pressing a button. An action that names a partner needs a fight that holds it, and a transformation (75, 7C,
 7D) the other form hidden (`--hide`: the field's op 7E on it, as the scenes that place the pair do). `--state` takes a saved
 fight instead of a staged one, the enemy's seat there (0-7) from `--seat`; `--at` is the frame the pointer is put on, between the
-enemy's choice and its turn. A fight that did not start, or an action that did not begin on both sides, is NOT COMPARED and fails.
+enemy's choice and its turn; `--drive` the buttons that lead to the fight, the same on both sides (f:k,..). A fight that did not start, or an action that did not begin on both sides, is NOT COMPARED and fails.
 
     enemy-actions: <n> action(s) the enemies' scripts can start, <s> seen, <m> missing (<o> on the enemy's own turn, <a> only in answer to a hit)
     enemy-actions: tech 40 by C5: cartridge f355-f457, port f355-f457: 103 pictures, 0 differ; the whole fight 1225, 0 differ
@@ -286,7 +286,7 @@ def cmd_compare(rom, o):
 
     sim.staging_pokes = staging
     try:
-        got = sim.fight(placed, 'ea_' + tag, drive='%d:n' % (o.frames + 10), hpat=o.at, total=o.frames, mon=[(0xAE91, 3)],
+        got = sim.fight(placed, 'ea_' + tag, drive=o.drive or '%d:n' % (o.frames + 10), hpat=o.at, total=o.frames, mon=[(0xAE91, 3)],
                         poke=poke, vram=True, arena=arena, grader=grader)
     finally:
         sim.staging_pokes = stage
@@ -307,6 +307,7 @@ def main():
     p.add_argument('--state', default='')
     p.add_argument('--seat', type=int, default=0)
     p.add_argument('--at', type=int, default=353)
+    p.add_argument('--drive', default='')
     o = p.parse_args()
     o.ids = [int(x, 16) for x in ' '.join(o.args if o.what != 'compare' else []).replace(',', ' ').split()]
     rom = romlib.load()

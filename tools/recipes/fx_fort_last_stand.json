@@ -1,0 +1,19 @@
+{
+  "name": "fx_fort_last_stand",
+  "from": "jackie_ch24",
+  "doc": "Ozzie's Fort, the last room (loc 0B4), just entered: Great Ozzie, Super Slash and Flea Plus before their scene, whose boxes (A) lead to the fight. Jackie's ch24 (Marle, Lucca, Magus) brought through the door from 0B3 (the ROM's exit record: 41, 22) by the ROM's own loader, 120 frames.",
+  "steps": [
+    [
+      "teleport",
+      180,
+      41,
+      22,
+      0,
+      120,
+      "req"
+    ]
+  ],
+  "expect": {
+    "loc": "0x0B4"
+  }
+}
