@@ -132,6 +132,9 @@ data: an address, a size, a bit mask, the order of the bit planes.
 When it is not clear which one a number is, look at how the ROM holds it: a value that is the operand of an instruction is
 a constant of the program; a value the ROM reads from a table is the game's data.
 
+One exception, decided 2026-12-26: `CT_SAVE_RECS` (`src/menu_save.c`). The ROM reads it from a table, but it holds only
+memory addresses and lengths: it defines the format of a save, it is not something of the game that the player meets.
+
 A search finer than the scanner's (0.39.0: every shared run of 16 bytes, numbers of 1 or 2 bytes kept in 2 or 4, the
 columns of a struct, against the ROM and the decompressed data) found these in the programs. They stay in the source:
 
