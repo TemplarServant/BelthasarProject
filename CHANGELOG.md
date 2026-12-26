@@ -37,8 +37,6 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Frames between (60+ fps): a figure behind something in the foreground stays behind it. The Chancellor was drawn over his table
   whenever anyone in the room moved, and the bats before Magus's Lair over the dead trees.
 - Frames between: at the End of Time, the edge of a moving figure is no longer cut where it is seen through the light.
-
-### Video options
 - With "Steam margins" on and a `ct_wide.dat` from another version, the game says so over the picture, and how to make it again.
   Before, the margins were missing and nothing said why.
 
