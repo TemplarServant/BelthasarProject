@@ -31,6 +31,9 @@
         "boot-load-save-sound-sequence",
         "boot-natural-load-a-save",
         "curtain-from-its-intent-equals-the-lines",
+        "debug-keys-f5-f9-in-each-mode",
+        "debug-keys-f5-f9-in-the-storys-stages",
+        "debug-keys-f5-f9-through-the-demo",
         "field-motion-owners-explain-the-attract-motion",
         "field-newgame-kitchen-exit-no-replay",
         "field-picture-dust-begins-on-the-loaders-byte-vs-cartridge",
@@ -72,6 +75,8 @@
         "art-pack-scenery-lands-pixel-by-pixel",
         "attract-audit-from-boot-one-timing-event-vs-rule-cartridge",
         "charm-arm-physical-headers-census",
+        "debug-keys-f5-f9-in-the-storys-stages",
+        "debug-keys-f5-f9-through-the-demo",
         "field-map-from-its-layers-equals-the-canvas",
         "field-map-kept-over-a-change-equals-the-whole-drawn-again",
         "field-op-ff96-reboot-vs-cartridge",
@@ -139,6 +144,9 @@
         "src/(sound/|audio|field_(sound|sfx|audioloop)|harness_audio)"
       ],
       "also": [
+        "debug-keys-f5-f9-in-each-mode",
+        "debug-keys-f5-f9-in-the-storys-stages",
+        "debug-keys-f5-f9-through-the-demo",
         "field-battle-flee-counter-forest",
         "field-battle-flee-end-forest",
         "field-drive-forest-exit-to-overworld",
@@ -171,6 +179,7 @@
       ],
       "also": [
         "button-map-on-the-field-vs-rule-cartridge",
+        "debug-keys-f5-f9-in-each-mode",
         "field-atbsel-cursor-sfx-throttled",
         "field-picture-entry-fade-first-frame-shows-the-live-page-vs-cartridge",
         "field-picture-entry-fade-shows-the-live-page-vs-cartridge",
@@ -195,6 +204,7 @@
       ],
       "also": [
         "curtain-from-its-intent-equals-the-lines",
+        "debug-keys-f5-f9-in-each-mode",
         "field-caption-plane-staff-roll-vs-rule-cartridge",
         "field-caption-under-the-colour-window-vs-rule-cartridge",
         "field-f8-cursor-seeds-from-power-on-vs-rule-cartridge",
