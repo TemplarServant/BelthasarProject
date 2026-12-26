@@ -26,6 +26,7 @@ void fieldTextBoxDraw(FieldMain* fm);
 void fieldBattleHudFrame(FieldMain* fm);
 void fieldBattleTestShot(FieldMain* fm);
 void fieldStageEndReboot(FieldMain* fm);
+void fieldStageDrop(FieldMain* fm);   // an open stage closed before its end (the debug F9)
 
 // field.c's, used here
 extern int arenaApartOk;

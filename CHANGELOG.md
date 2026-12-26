@@ -37,6 +37,7 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Frames between (60+ fps): a figure behind something in the foreground stays behind it. The Chancellor was drawn over his table
   whenever anyone in the room moved, and the bats before Magus's Lair over the dead trees.
 - Frames between: at the End of Time, the edge of a moving figure is no longer cut where it is seen through the light.
+- Frames between: the leader no longer jumps aside for an instant when a scene moves them to another spot.
 - With "Steam margins" on and a `ct_wide.dat` from another version, the game says so over the picture, and how to make it again.
   Before, the margins were missing and nothing said why.
 
@@ -46,6 +47,13 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - Changing the phone's font size or display size with the game open no longer closes the game.
 - Press and hold the app's icon to open the screen that chooses the files again, to change the data, the Steam margins or the save
   (Android 7.1 or later). If the game is open, it asks before closing it.
+
+### The F5 and F9 keys (a capture of the moment, and back to it)
+- F9 pressed at the opening, the title or during the demo's story scenes loads a room that lives: Crono walked in it, but the
+  people, the scripts and the play clock stood still.
+- F9 no longer breaks the game when it is pressed in a fight, a menu, a shop, a door, a gate, a race or an ending: it says that
+  it cannot load there, and changes nothing. While a song loads it waits for it.
+- F5 still writes its capture anywhere, but only one made in a room becomes the one F9 loads. A notice says so.
 
 ## [0.39.1-preview] - 2026-12-26
 

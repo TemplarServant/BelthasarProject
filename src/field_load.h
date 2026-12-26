@@ -15,7 +15,7 @@ void fieldStageExit(int sceneNo, int idx);
 void fieldExitPlaneWram(uint8_t* s, int loc);
 int fieldTreasureProbe(Field* f, int loc, double px, double py, int pfac);
 int fieldDebugNextCapture(void);
-void fieldDebugLogCapture(int n, const char* what, int frameNo, const uint8_t* w, double px, double py);
+void fieldDebugLogCapture(int n, const char* what, int frameNo, const uint8_t* w, double px, double py, const char* notARoom);
 void fieldByteWatch(int frameNo);
 int fieldLoad(CtAssets* a, Field* f, int scene, const uint8_t* gmem);
 

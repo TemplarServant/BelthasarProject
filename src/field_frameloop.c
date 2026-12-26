@@ -476,10 +476,81 @@ void fieldBattleDriftFrame(FieldMain* fm) {
   }
 }
 
+// ---- F5 and F9 (debug keys; docs/DEBUG_SURFACE.md) ----
+// A snapshot holds a scene, not the host's side of a fight, a menu or a load, so F9 asks who has the frame first.
+static const char kF9Loading[] = "loading";
+static const char kF9LedOn[] = "F9: the room led on to another place. Nothing was loaded.";
+// NULL: the field's main loop, the world's, or a scene F9 may leave. Else one word for the player.
+static const char* fieldFrameOwner(const FieldMain* fm) {
+  if (fm->battlePhase || fm->battleReturnHold > 0 || fm->gameOver) return "fight";
+  if (fm->menuPhase == MENU_PHASE_PAUSE) return "pause";
+  if (fm->menuPhase)
+    return fm->menuShopOn ? "shop" : fm->menuNameOn ? "naming" : fm->menuExchOn ? "party exchange"
+         : fm->menuSavePtOn || fm->menuLoaderOn ? "save list" : "menu";
+  if (fm->gwPhase || (fm->f.vm && CtSceneGateWarp(fm->f.vm) >= 0)) return "gate";
+  if (fm->fade || fm->pendKind || fm->coldResetHold || fm->loadFadeEntry || fm->inLoadFade) return "transition";
+  if (fm->inWorld) {
+    if (fm->owGaugePh) return "time gauge";
+    if (fm->owMapPh) return "map";
+    if (fm->owExitWait || fm->owExit3Pend) return "transition";
+    if (fm->owMainStall > 0 || fm->owPassHold > 0 || fm->owPassResume) return kF9Loading;   // (a post's JSL, the world's side)
+    const int state = fm->wd.wram ? fm->wd.wram[MR_WORLD_LOOP_STATE] : 1;   // $027C: 1 free, 0 a scripted pan, 7 a vehicle's trip
+    return state == 2 || state == 3 ? "transition" : state == 5 || state == 9 ? "menu" : state == 6 ? "map" : state == 8 ? "time gauge" : NULL;
+  }
+  if (!fm->f.vm) return kF9Loading;
+  if (fm->seqOpen) {                                         // a stage is open: the race and the endings are the player's...
+    if (fm->raceOn && !(fm->seqId & 0x40)) return "race";    // (...`FF 60` is the demo's race: sequence_table.md)
+    return fm->endOn == 1 ? "ending" : NULL;
+  }
+  if (CtSceneOffMainLoop(fm->f.vm)) return "transition";     // an op left the main loop and its screen is not up yet
+  if (CtSceneMainLoopParked(fm->f.vm) || CtSceneXferFrame(fm->f.vm) != CT_XF_NORMAL) return kF9Loading;
+  return NULL;
+}
+// F5's question is narrower: only a room's own frame makes the snapshot F9 reads.
+static const char* fieldNotARoom(const FieldMain* fm) {
+  const char* who = fieldFrameOwner(fm);
+  return who ? who : fm->inWorld ? "world" : fm->seqOpen ? (fm->seqId == 2 ? "title" : "scene") : NULL;
+}
+static void fieldDebugSay(const char* text) { fprintf(stderr, "[debug] %s\n", text); hostNoticeBrief(text); }
+static void fieldF5Say(int n, const char* who) {
+  char t[160];
+  snprintf(t, sizeof t, "F5: capture %03d saved (%s).\nF9 keeps the last one from a room.", n, who);
+  fieldDebugSay(t);
+}
+static void fieldDebugKeysDown(const FieldMain* fm, int* f5, int* f9) {
+  const Uint8* dks = SDL_GetKeyboardState(NULL);
+  *f5 = dks[SDL_SCANCODE_F5]; *f9 = dks[SDL_SCANCODE_F9];
+  for (const char* q = getenv("CT_DEBUG_KEYS"); q && *q; ) {        // (test) "f5@N,f9@M": the key held on frame N
+    int key = 0, at = -1;
+    if (sscanf(q, "f%d@%d", &key, &at) == 2 && at == fm->frameNo) { if (key == 5) *f5 = 1; else if (key == 9) *f9 = 1; }
+    q = strchr(q, ','); if (q) q++; }
+}
+// F9 on its key edge: 1 = act on this frame. A loading frame (a song on its way to the sound processor) is waited out.
+#define F9_WAIT_FRAMES 120
+static int fieldF9Due(FieldMain* fm, int edge) {
+  if (edge) fm->f9Until = fm->frameNo + F9_WAIT_FRAMES;
+  if (fm->f9Until < 0) return 0;
+  const char* who = fieldFrameOwner(fm);
+  if (who == kF9Loading && fm->frameNo < fm->f9Until) return 0;
+  const int waited = fm->frameNo - (fm->f9Until - F9_WAIT_FRAMES);
+  fm->f9Until = -1;
+  if (!who) { if (waited) fprintf(stderr, "[debug] F9: waited %d frame(s) for a song\n", waited); return 1; }
+  char t[120]; snprintf(t, sizeof t, "F9: not now (%s). Nothing was loaded.", who);
+  fieldDebugSay(t);
+  return 0;
+}
+// Enter the snapshot's location through the door path -- at black, the destination's own spawn -- and restore at its end.
+static void fieldF9Enter(FieldMain* fm, int kind, int loc) {
+  fm->pendKind = kind; fm->pendDest = loc; fm->pendX = -1; fm->pendY = -1; fm->pendTileX = fm->pendTileY = -1; fm->pendFac = 0; fm->pendHasFlags = 0;
+  fm->fade = 1; fm->fadeBri = 0; g_arrivalFromSpawn = 1; fm->pendStateLoc = loc;
+  fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X (scene %d) -- entering it, then restoring\n", loc, loc);
+}
+static void fieldF9None(void) { fieldDebugSay("F9: no capture to load. Press F5 in a room first."); }
+
 // main()'s frame loop, the block under `if (!fm->selftest && !fm->f.vm)`: moved out unchanged (D8).
 void fieldDebugMenuKeys(FieldMain* fm) {
-  const Uint8* dks2 = SDL_GetKeyboardState(NULL);
-  int f5b = dks2[SDL_SCANCODE_F5];
+  int f5b, f9b; fieldDebugKeysDown(fm, &f5b, &f9b);
+  if (fm->pendStateLoc >= 0 && fm->inWorld && !fm->fade && !fm->pendKind) { fm->pendStateLoc = -1; fieldDebugSay(kF9LedOn); }
   if (f5b && !fm->prevF5) {
     uint8_t* hs = CtWramSys(fieldWram());
     uint8_t* hg = CtWramGlb(fieldWram());
@@ -496,23 +567,17 @@ void fieldDebugMenuKeys(FieldMain* fm) {
       FILE* sf = fopen(spaths[k], "wb");
       if (sf) { fwrite(fieldSram(), 1, CT_SRAM_BYTES, sf); fclose(sf); }
     }
-    fieldDebugLogCapture(n, "world", fm->frameNo, hs, 0, 0);
+    const char* who = fieldNotARoom(fm);
+    fieldDebugLogCapture(n, "world", fm->frameNo, hs, 0, 0, who); hostDebugPictures(n);
     fprintf(stderr, "[debug] F5: no scene (overworld/menu) -> wrote %s (128K) + %s (8K), and ct_debug.wram/.srm; "
                     "logged in ct_debug_log.txt; replay with --menutest %s\n", nw, ns, nw);
+    fieldF5Say(n, who);
   }
   // F9 from the world: ct_debug.state is a scene's, so enter its location the way an overworld entry does (at once,
   // the destination's own spawn) and restore it when the entry ends -- the field's F9 above, pendStateLoc.
-  int f9b = dks2[SDL_SCANCODE_F9];
-  if (f9b && !fm->prevF9) {
+  if (fieldF9Due(fm, f9b && !fm->prevF9)) {
     int sl = CtSceneStateLoc("ct_debug.state", NULL);
-    if (sl < 0) fprintf(stderr, "[debug] F9: no/invalid ct_debug.state\n");
-    else if (!fm->inWorld || fm->menuPhase || fm->fade || fm->pendKind)
-      fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X -- only from the open overworld, press again\n", sl);
-    else {
-      fm->pendKind = 3; fm->pendDest = sl; fm->pendX = -1; fm->pendY = -1; fm->pendTileX = fm->pendTileY = -1; fm->pendFac = 0; fm->pendHasFlags = 0;
-      fm->fade = 1; fm->fadeBri = 0; g_arrivalFromSpawn = 1; fm->pendStateLoc = sl;
-      fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X (scene %d) -- entering it, then restoring\n", sl, sl);
-    }
+    if (sl < 0) fieldF9None(); else fieldF9Enter(fm, 3, sl);
   }
   fm->prevF5 = f5b; fm->prevF9 = f9b;
 }
@@ -638,49 +703,46 @@ void fieldPlayScriptFrame(FieldMain* fm) {
 
 // main()'s frame loop, the block under `if (!fm->selftest && fm->f.vm)`: moved out unchanged (D8).
 void fieldDebugSaveKeys(FieldMain* fm) {
-  const Uint8* dks = SDL_GetKeyboardState(NULL);
-  int f5 = dks[SDL_SCANCODE_F5], f9 = dks[SDL_SCANCODE_F9];
-  { const char* dk = getenv("CT_DEBUG_KEYS");                       // (test) "f5@N,f9@M": the key held on frame N
-    for (const char* q = dk; q && *q; ) {
-      int key = 0, at = -1;
-      if (sscanf(q, "f%d@%d", &key, &at) == 2 && at == fm->frameNo) { if (key == 5) f5 = 1; else if (key == 9) f9 = 1; }
-      q = strchr(q, ','); if (q) q++; } }
+  int f5, f9; fieldDebugKeysDown(fm, &f5, &f9);
   if (f5 && !fm->prevF5) {
     double plr[4] = { fm->px, fm->py, (double)fm->pz, (double)fm->pfac };
     int n = fieldDebugNextCapture();
     char np[64]; snprintf(np, sizeof np, "ct_debug_%03d.state", n);
     int ok = fieldStateSave(fm->f.vm, np, plr);
-    fieldStateSave(fm->f.vm, "ct_debug.state", plr);                  // the latest, for F9
-    if (ok) { fieldDebugLogCapture(n, "scene", fm->frameNo, CtSceneMem7E(fm->f.vm), fm->px, fm->py); hostDebugPictures(n); }
+    const char* who = fieldNotARoom(fm);
+    if (!who) fieldStateSave(fm->f.vm, "ct_debug.state", plr);        // the latest, for F9
+    if (ok) { fieldDebugLogCapture(n, "scene", fm->frameNo, CtSceneMem7E(fm->f.vm), fm->px, fm->py, who); hostDebugPictures(n); }
+    if (!who) remove("ct_debug.state.apu");                          // (never another moment's beside it)
     if (ok && g_fieldAudio) {                                       // ...and the SPC of the same moment (F9's music)
       char na[72]; snprintf(na, sizeof na, "%s.apu", np);
-      CtAudioSaveState(g_fieldAudio, na); CtAudioSaveState(g_fieldAudio, "ct_debug.state.apu"); }
-    fprintf(stderr, ok ? "[debug] F5: saved %s (+ _frame/_screen.ppm; and ct_debug.state); logged in ct_debug_log.txt\n"
-                       : "[debug] F5: SAVE FAILED (%s)\n", np);
+      CtAudioSaveState(g_fieldAudio, na); if (!who) CtAudioSaveState(g_fieldAudio, "ct_debug.state.apu"); }
+    if (!ok) { char t[120]; snprintf(t, sizeof t, "F5: SAVE FAILED (%s)", np); fieldDebugSay(t); }
+    else if (who) fieldF5Say(n, who);
+    else fprintf(stderr, "[debug] F5: saved %s (+ _frame/_screen.ppm; and ct_debug.state); logged in ct_debug_log.txt\n", np);
   }
   // A snapshot from another scene: the restore is same-scene only (the VM's static scene data must be the one it was
   // taken over), so F9 first walks to the snapshot's location ($0100 of its image) through the door path -- at black,
   // the destination's own spawn -- and restores once that entry has finished, as if F9 were pressed there.
-  int f9Now = f9 && !fm->prevF9;
+  // (From an open stage the entry is made even to its own location: the stage has the field's VRAM.)
+  int f9Now = fieldF9Due(fm, f9 && !fm->prevF9);
   if (f9Now) {
     int sl = CtSceneStateLoc("ct_debug.state", NULL);
-    if (sl >= 0 && sl != fm->scene) {
-      f9Now = 0;
-      if (!fm->fade && !fm->pendKind) {
-        fm->pendKind = 1; fm->pendDest = sl; fm->pendX = -1; fm->pendY = -1; fm->pendTileX = fm->pendTileY = -1; fm->pendFac = 0; fm->pendHasFlags = 0;
-        fm->fade = 1; fm->fadeBri = 0; g_arrivalFromSpawn = 1; fm->pendStateLoc = sl;
-        fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X (scene %d) -- entering it, then restoring\n", sl, sl);
-      } else fprintf(stderr, "[debug] F9: ct_debug.state is loc %03X -- not during a transition, press again\n", sl);
-    }
+    if (sl >= 0 && (sl != fm->scene || fm->seqOpen)) { f9Now = 0; fieldF9Enter(fm, 1, sl); }
   }
   if (fm->pendStateLoc >= 0 && !fm->fade && !fm->pendKind) {
-    if (fm->scene == fm->pendStateLoc) f9Now = 1;
-    else fprintf(stderr, "[debug] F9: the entry ended in scene %d, not loc %03X -- nothing restored\n", fm->scene, fm->pendStateLoc);
+    const int met = fm->battlePhase || fm->menuPhase || fm->gwPhase || fm->seqOpen;   // the room opened with one of its own
+    if (fm->scene == fm->pendStateLoc && !met) f9Now = 1;
+    else if (met) fieldDebugSay("F9: the room began with a fight, a menu or a scene. Nothing was loaded.");
+    else {
+      fprintf(stderr, "[debug] F9: the entry ended in scene %d, not loc %03X\n", fm->scene, fm->pendStateLoc);
+      fieldDebugSay(kF9LedOn);
+    }
     fm->pendStateLoc = -1;
   }
   if (f9Now) {
     double plr[4]; int r = fieldStateLoad(fm->f.vm, "ct_debug.state", plr);
-    if (r) { fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "F9"); fieldWideReset(); fm->objsRestored = 1; }
+    if (r) { fm->fadeBri = 15;                              // (an entry an op FF cut short left the ramp's step here; $0119 is the snapshot's)
+      fieldMapFromWram(&fm->f, CtSceneMem7E(fm->f.vm), "F9"); fieldWideReset(); fm->objsRestored = 1; }
     // The sound processor goes back with the WRAM: the restored WRAM holds the CPU's side of the APU protocol (the
     // token it echoes, the song it believes is loaded), so against an SPC that kept running every later handshake
     // would be out of step. A snapshot without the .apu sidecar restores without it.
@@ -695,7 +757,7 @@ void fieldDebugSaveKeys(FieldMain* fm) {
       fm->px = ax; fm->py = ay; fm->pfac = fa;
       fm->pz = CtSceneMem7E(fm->f.vm)[0x0155] & 3;               // the snapshot's own $0155, not the tile's `zb & 3`
       fprintf(stderr, "[debug] F9: loaded ct_debug.state (VM only) -> (%d,%d)\n", ax, ay);
-    } else fprintf(stderr, "[debug] F9: no/invalid ct_debug.state\n");
+    } else fieldF9None();
   }
   fm->prevF5 = f5; fm->prevF9 = f9;
 }
