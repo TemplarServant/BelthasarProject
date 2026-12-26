@@ -105,6 +105,7 @@ struct CtAudio {
   int16_t fifo[CT_AUD_FIFO * 2];
   unsigned fifoHead, fifoLen;        // head = the oldest sample
   uint16_t dspRead;                  // dsp->sampleOffset already taken
+  unsigned seam;                     // instant uploads: samples left of the cut sound's 50 ms under the new one (instantJsl)
   long fifoDropped;                  // samples lost to a full FIFO or to more than 0x400 emitted between two takes
   uint16_t src[C7_NBLOCKS];          // as read from $C7:0010
   uint16_t dst[C7_NBLOCKS];          // as read from $C7:001C
@@ -151,11 +152,19 @@ static long g_sndSettleCycles;   // ...of which the post-echo settle (the 65816'
 static long g_sndMovedBytes;     // bytes the defragmenter (command $07) had the SPC move: priced by the SPC's memmove
 // Take every sample the DSP emitted since the last take (snes/dsp.c writes sampleBuffer[(sampleOffset & 0x3ff) * 2]
 // then sampleOffset++). More than the ring's 0x400 between two takes cannot be recovered; apuRun never lets that happen.
+#define CT_SEAM 1602   // 50 ms
+static int16_t under(int cut, int now, unsigned left) {   // the cut sound, going away in a straight line
+  int v = now + cut * (int)left / CT_SEAM;
+  return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+}
 static void fifoPut(CtAudio* a, const int16_t* lr, int n) {
   for (int i = 0; i < n; i++) {
     if (a->fifoLen == CT_AUD_FIFO) { a->fifoHead = (a->fifoHead + 1) % CT_AUD_FIFO; a->fifoLen--; a->fifoDropped++; }
     unsigned w = (a->fifoHead + a->fifoLen) % CT_AUD_FIFO;
-    a->fifo[w * 2] = lr[i * 2]; a->fifo[w * 2 + 1] = lr[i * 2 + 1];
+    if (a->seam) {                                     // (what the cut left in the ring is what would have been heard here)
+      a->fifo[w * 2] = under(a->fifo[w * 2], lr[i * 2], a->seam); a->fifo[w * 2 + 1] = under(a->fifo[w * 2 + 1], lr[i * 2 + 1], a->seam);
+      a->seam--;
+    } else { a->fifo[w * 2] = lr[i * 2]; a->fifo[w * 2 + 1] = lr[i * 2 + 1]; }
     a->fifoLen++;
   }
 }
@@ -235,7 +244,7 @@ static uint8_t ptSpcRead(void* mem, uint16_t adr) { Apu* apu = (Apu*)mem; uint16
   uint8_t v = g_ptSpcR(mem, adr);
   if (adr == 0xF4 && v != g_ptSeen) { g_ptSeen = v; fprintf(stderr, "porttrace SPC reads $F4 = %02X at pc %04X apuc=%u\n", v, pc, apu->cycles); }
   return v; }
-static void audReset(CtAudio* a) { a->fifoHead = a->fifoLen = 0; a->dspRead = a->apu->dsp->sampleOffset; }
+static void audReset(CtAudio* a) { a->fifoHead = a->fifoLen = a->seam = 0; a->dspRead = a->apu->dsp->sampleOffset; }
 static void step(CtAudio* a)                { int c = ctStepCycles(); g_sndSpcCycles += c; apuRun(a, c); }
 
 // ---- The loader clock (disasm/notes/song_load_freeze.md sec. 6) ----
@@ -2117,12 +2126,23 @@ int g_ctAudioTraceFrame = 0;
 // sound set's upload, the title's spin) happens between two frames and the host freezes none for it. Only the stretch
 // before the post is debited from the following frames, and the output from the post on is dropped (the FIFO goes back
 // to where the post found it), so the new song starts with the picture. A JSL inside its frame stays vanilla.
+// A fight's song starts over the map's while it dies away (0.7 s of it are dropped): its first 50 ms go on under the new
+// one, so the cut is not heard as a click. Where the old song had ended there is nothing to add.
 // Returns 1 when that applied.
 static int instantJsl(CtAudio* a, unsigned fifoAt) {
   if (!a->instant || ld.nmis <= 0) return 0;
-  if (a->fifoLen > fifoAt) a->fifoLen = fifoAt;
+  if (a->fifoLen > fifoAt) { a->seam = a->fifoLen - fifoAt < CT_SEAM ? a->fifoLen - fifoAt : CT_SEAM; a->fifoLen = fifoAt; }
   a->cycleCarry -= (double)ld.clk0 * LD_APU_PER_MASTER;
   return 1;
+}
+// ...but command $70 changes the effects' set under a song that goes on (the demo's fights: C0/1BDF, C0/1C89): dropping
+// its output would cut the song short by the upload's 0.2 seconds. There the S-DSP and the timers stand while the upload
+// runs (SndMachineHold), the song goes on from the same note, and the following frames are owed only the time they ran.
+// By the command, never by the scene; on the vendored core (CT_AUDIO_SPC=ref), which cannot stand, it is as above.
+static int instantHolds(const CtAudio* a, uint8_t cmd) { return a->instant && cmd == 0x70 && machineRuns(a); }
+static void instantHold(CtAudio* a, int on) {
+  SndMachineHold(a->mach, on);
+  if (a->keep) SndKeepHold(a->keep, on);
 }
 void CtAudioSetInstant(CtAudio* a, int on) { if (a) a->instant = on ? 1 : 0; }
 // CT_KEEP_MUSIC_TAP=<path>: every sample of the mod's two parts and of the console's machine, int16 L,R each: 12 bytes.
@@ -2142,6 +2162,7 @@ void CtAudioSetKeepMusic(CtAudio* a, int on) {
   a->keep = SndKeepNew(a->mach, machineSink, a);       // (NULL inside an upload: the next frame asks again)
   keepTapOn(a);
 }
+long CtAudioQueued(const CtAudio* a) { return a ? (long)a->fifoLen : 0; }
 struct SndKeep* CtAudioKeep(CtAudio* a) { return a ? a->keep : NULL; }
 // C7/0157's dispatch from `LDA $05` to the handler's first instruction, by the command's path (the listing at
 // CtAudioService's call).
@@ -2212,6 +2233,9 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
     ldRun(I_SEP + I_IMM16 + 2 * I_IMPL + I_IMPL + I_LONGX_ROM16 + I_LDA_DP16 + I_LONGX_ROM16 + I_LDA_DP16 + 18
           + I_SEP + sndDispatchCost(1, cmd));
   }
+  const int holds = (mb[0x05] & 0x80) && instantHolds(a, cmd);
+  const uint64_t held0 = holds ? SndMachineHeld(a->mach) : 0;
+  if (holds) instantHold(a, 1);
   // The two early tests branch to the common exit at $0192 (the `STZ $00` teardown), so a command
   // staged while the driver latch is down is still consumed.
   if (!(mb[0x05] & 0x80))      rc = 0;                 // $C7:0157: driver-present latch, -> $0192
@@ -2246,6 +2270,7 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
     ldRun(I_SEP + I_LDA_DP + 2 * I_SEP + 3 * I_PLX16 + I_PLP + I_PLX16 + I_PLP + 42);   // $0192 SEP / STZ $00 / REP / REP / PLY PLX PLA (16) / PLP / PLD / PLB / RTL = 304
     g_tapePoll -= tailPriced; }
   ldCatch(a);                                          // the SPC is level with the CPU at the RTL
+  if (holds) instantHold(a, 0);
   if (a->spc == SPC_BOTH) CtSndLockstepRam(a->apu);
   a->lastMaster = ld.clk; a->lastCode = ld.clk - ld.clk0; a->lastFrames = ld.nmis; a->lastEndLine = ld.vPos; a->lastPolls = ld.polls;
   if (ldTrace() && ld.polls) { fprintf(stderr, "[ldtrace] polls per token:"); for (int k = 0; k <= 64; k++) if (ldHist[k]) fprintf(stderr, " %d:%ld", k, ldHist[k]);
@@ -2273,7 +2298,8 @@ int CtAudioService(CtAudio* a, uint8_t* mem7E) {
   ld.active = 0; ld.ifast = 0;
   // The caller freezes for lastFrames; debit the SPC time this JSL ran from CtAudioFrame's budget so
   // the SPC is not advanced twice, here and once per frozen frame.
-  if (!instantJsl(a, fifoAt)) a->cycleCarry -= (double)ld.ran;
+  if (holds) a->cycleCarry -= (double)ld.ran - (double)(SndMachineHeld(a->mach) - held0);
+  else if (!instantJsl(a, fifoAt)) a->cycleCarry -= (double)ld.ran;
   return rc;
 }
 // $7E:5AAA `LDA $2143 / AND #$0F / BEQ ->5AAA`: the title setup's wait, after the song load's JSL has
