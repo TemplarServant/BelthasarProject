@@ -30555,7 +30555,7 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "  CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_SCALED_TILES, rw(w, 0x2B) ? rw(w, 0x2B) : 0x10000);",
+          "find": "  CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_SCALED_TILES, rw(w, SR_SCALE_ROWS_END) ? rw(w, SR_SCALE_ROWS_END) : 0x10000);",
           "replace": "  CtSeqStagePicDma(sp, w, 0x01, 0x18, SR_SCALED_TILES, 0x0400);",
           "why": "$89C0 sends `$2B` bytes of the sheet"
         },
@@ -30579,8 +30579,8 @@
         },
         {
           "file": "src/seq_endingpic.c",
-          "find": "  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_PLANET_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;",
-          "replace": "  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_PLANET_LIST] = 0x09;",
+          "find": "  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_SHIP_LIST] = x < 0x80 ? 0x09 : x < 0x100 ? 0x03 : 0x02;",
+          "replace": "  if (!w[SR_END_SINGLE_MATRIX]) w[SR_OVL_SHIP_LIST] = 0x09;",
           "why": "the planet's list count by its size"
         },
         {
@@ -30684,7 +30684,7 @@
         },
         {
           "file": "src/seq_ending.c",
-          "find": "    case 0x8C05: memset(w + 0x0900, 0, 0x20); return h;",
+          "find": "    case 0x8C05: memset(w + BR_OAM_HIGH_TABLE, 0, 0x20); return h;",
           "replace": "    case 0x8C05: return h;",
           "why": "$8C05 clears the OAM's high table"
         },
@@ -30702,7 +30702,7 @@
         },
         {
           "file": "src/seq_ending.c",
-          "find": "    case 0x9702: memmove(w + 0x2200, w + 0xC995, 0x0101); return 0;",
+          "find": "    case 0x9702: memmove(w + BR_CGRAM_LIVE, w + SR_END_PALETTES, 0x0101); return 0;",
           "replace": "    case 0x9702: return 0;",
           "why": "$9702 copies the world's palette"
         }
@@ -30882,8 +30882,8 @@
         },
         {
           "file": "src/seq_ending.c",
-          "find": "    w[0xA0F6] = (uint8_t)((n << 2) | 0xE0); w[0xA0FA] = (uint8_t)(w[0xA0F6] + 2);",
-          "replace": "    w[0xA0F6] = (uint8_t)((n << 2) | 0xE0); w[0xA0FA] = (uint8_t)(w[0xA0F6] + 1);",
+          "find": "    w[SR_OVL_ENTRY10_ANIM_TILE] = (uint8_t)((n << 2) | 0xE0); w[SR_OVL_ENTRY10_ANIM_TILE + 4] = (uint8_t)(w[SR_OVL_ENTRY10_ANIM_TILE] + 2);",
+          "replace": "    w[SR_OVL_ENTRY10_ANIM_TILE] = (uint8_t)((n << 2) | 0xE0); w[SR_OVL_ENTRY10_ANIM_TILE + 4] = (uint8_t)(w[SR_OVL_ENTRY10_ANIM_TILE] + 1);",
           "why": "$9C58 cycles the list's tiles two apart"
         },
         {
@@ -31183,8 +31183,8 @@
       "mutations": [
         {
           "file": "src/seq_ending.c",
-          "find": "      if ((w[FR_SEQUENCE_ENTRY] & 0x0F) == 0x0F) { wr(w, 0x0A20, 0x9315); return 0; }",
-          "replace": "      if (0) { wr(w, 0x0A20, 0x9315); return 0; }   /* MUT */",
+          "find": "      if ((w[FR_SEQUENCE_ENTRY] & 0x0F) == 0x0F) { wr(w, SR_PAGE_A_IP, 0x9315); return 0; }",
+          "replace": "      if (0) { wr(w, SR_PAGE_A_IP, 0x9315); return 0; }   /* MUT */",
           "why": "entry 15 leaves entry 14's path at $8CD0"
         }
       ]
@@ -31220,7 +31220,7 @@
       "mutations": [
         {
           "file": "src/seq_ending.c",
-          "find": "    case 0x9D45: wr(w, 0x0A0A, rd(w, 0x0A0A) - 1); task9D48(w); return t;   // 9D45 DEC $0A0A, then $9D48",
+          "find": "    case 0x9D45: wr(w, SR_PAGE_A_REG + 2 * 5, rd(w, SR_PAGE_A_REG + 2 * 5) - 1); task9D48(w); return t;   // 9D45 DEC $0A0A, then $9D48",
           "replace": "    case 0x9D45: task9D48(w); return t;   /* MUT */",
           "why": "$9D45 turns page A's r5 down every frame"
         }
@@ -31942,8 +31942,8 @@
         },
         {
           "file": "src/seq_entry6pic.c",
-          "find": "      ww(w, 0x004E, 0x84F6);                                          // 836E: the table again",
-          "replace": "      ww(w, 0x004E, 0x84F9);",
+          "find": "      ww(w, SR_E6_BLAST_PTR, 0x84F6);                                 // 836E: the table again",
+          "replace": "      ww(w, SR_E6_BLAST_PTR, 0x84F9);",
           "why": "$835B's table starts again at $84F6"
         },
         {
@@ -46518,8 +46518,8 @@
       "mutations": [
         {
           "file": "src/seq_race.c",
-          "find": "    if (!(rd(r, 0x0397) & 1)) { wr(r, 0x0A20, 0x404D); wr(r, 0x0B20, 0x415E); }",
-          "replace": "    if ((rd(r, 0x0397) & 1)) { wr(r, 0x0A20, 0x404D); wr(r, 0x0B20, 0x415E); }   /* MUT */",
+          "find": "    if (!(rd(r, SR_RACE_DEMO_VISITS) & 1)) { wr(r, SR_PAGE_A_IP, 0x404D); wr(r, SR_PAGE_B_IP, 0x415E); }",
+          "replace": "    if ((rd(r, SR_RACE_DEMO_VISITS) & 1)) { wr(r, SR_PAGE_A_IP, 0x404D); wr(r, SR_PAGE_B_IP, 0x415E); }   /* MUT */",
           "why": "the setup's two camera runs alternate on `$0397` (kept across visits): the other one is another race"
         },
         {
@@ -46565,8 +46565,8 @@
       "mutations": [
         {
           "file": "src/seq_race.c",
-          "find": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[0x0351] & 1) ? 0x3D64 : 0x3D6B;   // STX $4302",
-          "replace": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[0x0351] & 1) ? 0x3D6B : 0x3D64;   /* MUT */",
+          "find": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[FV_WIPE_STEP] & 1) ? 0x3D64 : 0x3D6B;   // STX $4302",
+          "replace": "      if (io && io->pic) io->pic->ch[0].aAdr = (w[FV_WIPE_STEP] & 1) ? 0x3D6B : 0x3D64;   /* MUT */",
           "why": "task $3D72 points HDMA channel 0 at the half C3/01E4 just wrote ($0351's parity)"
         },
         {
@@ -50775,14 +50775,14 @@
       "mutations": [
         {
           "file": "src/seq_race.c",
-          "find": "  { r->c = 0; unsigned a = adc(r, rd(r, 0x0A0A), 0x0040);              // 4361",
-          "replace": "  { r->c = 0; unsigned a = adc(r, rd(r, 0x0A0A), 0x0030);   /* MUT */",
+          "find": "  { r->c = 0; unsigned a = adc(r, rd(r, SR_PAGE_A_REG + 2 * 5), 0x0040);   // 4361",
+          "replace": "  { r->c = 0; unsigned a = adc(r, rd(r, SR_PAGE_A_REG + 2 * 5), 0x0030);   /* MUT */",
           "why": "4361 ADC #0040: the masks' quarter is the angle rounded to the nearest $80 -- off by $10 the d-pad steers the wrong way near a boundary"
         },
         {
           "file": "src/seq_race.c",
-          "find": "      if (pad & 0x0010) { x++; if (!(x < 0x000C)) x = 0x000C; } else if (x) x--;\n      wr(r, 0x0A3A, x); }",
-          "replace": "      if (pad & 0x0010) { x++; if (!(x < 0x000B)) x = 0x000B; } else if (x) x--;   /* MUT */\n      wr(r, 0x0A3A, x); }",
+          "find": "      if (pad & 0x0010) { x++; if (!(x < 0x000C)) x = 0x000C; } else if (x) x--;\n      wr(r, SR_RACE_CAMERA_R, x); }",
+          "replace": "      if (pad & 0x0010) { x++; if (!(x < 0x000B)) x = 0x000B; } else if (x) x--;   /* MUT */\n      wr(r, SR_RACE_CAMERA_R, x); }",
           "why": "43C1 CPX #000C: R's turn counter tops out at 12"
         }
       ],
@@ -50861,8 +50861,8 @@
         },
         {
           "file": "src/seq_race.c",
-          "find": "  wr(r, 0xF0, t); wr(r, 0x02, rd(r, 0x04)); wr(r, 0x04, rd(r, 0x06)); wr(r, 0x06, t);",
-          "replace": "  wr(r, 0xF0, t); wr(r, 0x06, t);   /* MUT: no rotation */",
+          "find": "  wr(r, 0xF0, t); wr(r, 0x02, rd(r, 0x04)); wr(r, 0x04, rd(r, SR_RACE_PAD)); wr(r, SR_RACE_PAD, t);",
+          "replace": "  wr(r, 0xF0, t); wr(r, SR_RACE_PAD, t);   /* MUT: no rotation */",
           "why": "$42BD rotates the pad's three words: the race reads $06"
         },
         {
@@ -51123,7 +51123,7 @@
         },
         {
           "file": "src/seq_ending.c",
-          "find": "static void task90C1(uint8_t* w) { wr(w, 0x0A04, (rd(w, 0x0A04) + rd(w, 0x0B10)) & 0x03FF); }",
+          "find": "static void task90C1(uint8_t* w) { wr(w, SR_PAGE_A_REG + 2 * 2, (rd(w, SR_PAGE_A_REG + 2 * 2) + rd(w, SR_PAGE_B_REG + 2 * 8)) & 0x03FF); }",
           "replace": "static void task90C1(uint8_t* w) { (void)w; }   /* MUT */",
           "why": "task $90C1 turns page A's r2 by page B's r8 every frame"
         },
@@ -51271,8 +51271,8 @@
       "mutations": [
         {
           "file": "src/seq_entry7.c",
-          "find": "  wr(w, 0x0399, 0x0080);                                              // 6336 LDX #0080 / STX $0399",
-          "replace": "  wr(w, 0x0399, 0x007F);                                              /* MUT: the reset countdown one frame short */",
+          "find": "  wr(w, SR_EXIT_COUNTDOWN, 0x0080);                                   // 6336 LDX #0080 / STX $0399",
+          "replace": "  wr(w, SR_EXIT_COUNTDOWN, 0x007F);                                              /* MUT: the reset countdown one frame short */",
           "why": "The setup at $7E:6336 loads the reset countdown $0399 = 0080; after the pad press task $63F5 DECs it every frame and at 0 `JML $00FF00` resets the console. 7F resets a frame early, so the pinned `cold init at f2527` and the title's `(at f2605)` move."
         }
       ]
@@ -51306,7 +51306,7 @@
       "mutations": [
         {
           "file": "src/seq_entry6.c",
-          "find": "    if (n & 1) wr(w, 0x0A0E, rd(w, 0x0A0E) + 1);                      // 8049 BIT #0001 / BEQ; 8054 INC $0E",
+          "find": "    if (n & 1) wr(w, SR_PAGE_A_REG + 2 * 7, rd(w, SR_PAGE_A_REG + 2 * 7) + 1);   // 8049 BIT #0001 / BEQ; 8054 INC $0E",
           "replace": "    (void)n;   /* MUT: $8042's INC $0E dropped */",
           "why": "page A's r7 counts every other redraw on the cartridge (f43 01, f44 02 ...): without it 82D1 never redraws and $0A0E / $0A34 stay 0"
         },
@@ -51318,7 +51318,7 @@
         },
         {
           "file": "src/seq_entry6.c",
-          "find": "    case 0x7FC4: wr(w, 0x0B0C, rd(w, 0x0B38)); return t;              // 7FC4 LDA $0B38 / STA $0B0C",
+          "find": "    case 0x7FC4: wr(w, SR_PAGE_B_REG + 2 * 6, rd(w, SR_E6_CIRCLE_RADIUS)); return t;   // 7FC4 LDA $0B38 / STA $0B0C",
           "replace": "    case 0x7FC4: return t;   /* MUT: page B's r6 not taken from the divide */",
           "why": "page B's r6 follows $0B38 = 0400 / r0 + 3 (+ the SBC's carry) while $7FC4 runs"
         }
@@ -70266,7 +70266,7 @@
         },
         {
           "file": "src/seq_race.c",
-          "find": "  w[0x08] = 0;                                                        // 4763 STZ $08",
+          "find": "  w[SR_FRAME_COUNT] = 0;                                              // 4763 STZ $08",
           "replace": "  /* MUT: the frame counter runs on */",
           "why": "4763 `STZ $08`: the camera's task $416D steps on the counter's bit 1"
         },

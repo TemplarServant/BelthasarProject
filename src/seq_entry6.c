@@ -64,15 +64,15 @@ static unsigned entry6Div(uint8_t* w, unsigned a) {
 // 3 + the SBC's carry`, `$15 = $0B02 + 4 + that ADC's carry`; the Epoch's sprite (`$82B0` = 09, or 05 from $0027 >= 80, then
 // C3/0D5E: the picture's).
 static void entry6Epoch8205(uint8_t* w, const CtRaceIo* io) {
-  wr(w, 0x00F2, rd(w, 0x0B00)); wr(w, 0x0027, rd(w, 0x0B00));         // 8205-820A
+  wr(w, 0x00F2, rd(w, SR_PAGE_B_REG)); wr(w, SR_SCALE_ROW_STEP, rd(w, SR_PAGE_B_REG));   // 8205-820A
   entry6Div(w, 0x0400);                                               // 820D LDA #0400 / JSR $32E2
-  unsigned b4 = rd(w, 0x0B04), f4 = rd(w, 0x00F4);
+  unsigned b4 = rd(w, SR_PAGE_B_REG + 2 * 2), f4 = rd(w, 0x00F4);
   int c = b4 >= f4;                                                   // 8213 LDA $0B04 / SEC / SBC $F4
-  wr(w, 0x0017, b4 - f4);
+  wr(w, SR_SPRITE_ORIGIN_Y, b4 - f4);
   unsigned t = f4 + 3 + (unsigned)c;                                  // 821B LDA $F4 / ADC #0003 / STA $0B38
-  wr(w, 0x0B38, t); c = t > 0xFFFF;
-  wr(w, 0x0015, rd(w, 0x0B02) + 4 + (unsigned)c);                     // 8223 LDA $0B02 / ADC #0004 / STA $15
-  w[SR_OVL_ENTRY6_EPOCH_LIST] = (w[0x0027] >= 0x80) ? 0x05 : 0x09;                      // 822D-823C (8-bit)
+  wr(w, SR_E6_CIRCLE_RADIUS, t); c = t > 0xFFFF;
+  wr(w, SR_SPRITE_ORIGIN_X, rd(w, SR_PAGE_B_REG + 2 * 1) + 4 + (unsigned)c);   // 8223 LDA $0B02 / ADC #0004 / STA $15
+  w[SR_OVL_ENTRY6_EPOCH_LIST] = (w[SR_SCALE_ROW_STEP] >= 0x80) ? 0x05 : 0x09;   // 822D-823C (8-bit)
   if (io && io->pic) CtSeqPicOam0D5E(w, 0x82B0);                      // 8242 LDA #82B0 / JSL C3/0D5E: the Epoch (the picture's)
 }
 
@@ -86,11 +86,11 @@ static unsigned entry6Wrap(unsigned a) {
 }
 static void entry6DiveA(uint8_t* w, int r2) {
   if (!r2) {
-    unsigned a = entry6Wrap((rd(w, 0x0A02) + rd(w, 0x0A10)) & 0xFFFF); // 7F16 LDA $02 / ADC $10
-    wr(w, 0x0A02, a); wr(w, 0x0A06, a + 0x0080);                      // 7F2C STA $02 / CLC / ADC #0080 / STA $06
+    unsigned a = entry6Wrap((rd(w, SR_PAGE_A_REG + 2 * 1) + rd(w, SR_PAGE_A_REG + 2 * 8)) & 0xFFFF);   // 7F16 LDA $02 / ADC $10
+    wr(w, SR_PAGE_A_REG + 2 * 1, a); wr(w, SR_PAGE_A_REG + 2 * 3, a + 0x0080);   // 7F2C STA $02 / CLC / ADC #0080 / STA $06
   } else {
-    unsigned a = entry6Wrap((rd(w, 0x0A04) + rd(w, 0x0A10)) & 0xFFFF); // 7F39 LDA $04 / ADC $10
-    wr(w, 0x0A04, a); wr(w, 0x0A08, a - 0x0081);                      // 7F4F STA $04 / CLC / SBC #0080 / STA $08
+    unsigned a = entry6Wrap((rd(w, SR_PAGE_A_REG + 2 * 2) + rd(w, SR_PAGE_A_REG + 2 * 8)) & 0xFFFF);   // 7F39 LDA $04 / ADC $10
+    wr(w, SR_PAGE_A_REG + 2 * 2, a); wr(w, SR_PAGE_A_REG + 2 * 4, a - 0x0081);   // 7F4F STA $04 / CLC / SBC #0080 / STA $08
   }
 }
 
@@ -100,18 +100,18 @@ static void entry6DiveA(uint8_t* w, int r2) {
 // (16-bit) and, when it is odd, `INC $0E` -- page A's r7, which the next frame's compare sees changed: the matrix is redrawn
 // every frame of the dive. (Its tables, $3634 / $3637, and $801F's are the picture's.)
 static void entry6Copies(uint8_t* w, const CtRaceIo* io) {
-  if (rd(w, 0x0A00) != rd(w, 0x0A30)) {                               // 82D5 LDA $00 / CMP $30 / BNE -> 82E8 STA $30
-    wr(w, 0x0A30, rd(w, 0x0A00)); wr(w, 0x0A32, rd(w, 0x0A0A)); wr(w, 0x0A34, rd(w, 0x0A0E));
-  } else if (rd(w, 0x0A0A) != rd(w, 0x0A32)) {                        // 82DB LDA $0A / CMP $32 / BNE -> 82EC
-    wr(w, 0x0A32, rd(w, 0x0A0A)); wr(w, 0x0A34, rd(w, 0x0A0E));
-  } else if (rd(w, 0x0A0E) != rd(w, 0x0A34)) {                        // 82E1 LDA $0E / CMP $34 / BNE -> 82F0
-    wr(w, 0x0A34, rd(w, 0x0A0E));
+  if (rd(w, SR_PAGE_A_REG) != rd(w, SR_MATRIX_BUILT_REG)) {           // 82D5 LDA $00 / CMP $30 / BNE -> 82E8 STA $30
+    wr(w, SR_MATRIX_BUILT_REG, rd(w, SR_PAGE_A_REG)); wr(w, SR_MATRIX_BUILT_REG + 2 * 1, rd(w, SR_PAGE_A_REG + 2 * 5)); wr(w, SR_MATRIX_BUILT_REG + 2 * 2, rd(w, SR_PAGE_A_REG + 2 * 7));
+  } else if (rd(w, SR_PAGE_A_REG + 2 * 5) != rd(w, SR_MATRIX_BUILT_REG + 2 * 1)) {   // 82DB LDA $0A / CMP $32 / BNE -> 82EC
+    wr(w, SR_MATRIX_BUILT_REG + 2 * 1, rd(w, SR_PAGE_A_REG + 2 * 5)); wr(w, SR_MATRIX_BUILT_REG + 2 * 2, rd(w, SR_PAGE_A_REG + 2 * 7));
+  } else if (rd(w, SR_PAGE_A_REG + 2 * 7) != rd(w, SR_MATRIX_BUILT_REG + 2 * 2)) {   // 82E1 LDA $0E / CMP $34 / BNE -> 82F0
+    wr(w, SR_MATRIX_BUILT_REG + 2 * 2, rd(w, SR_PAGE_A_REG + 2 * 7));
   } else return;                                                      // 82E7 RTS
   if (io && io->pic) { CtEntry6Pic357B(w, io); return; }              // 82F2 JMP $357B: the build whole (the picture's)
-  if (rd(w, 0x35FD) == 0x8042) {                                      // 82F2 JMP $357B -> 35FC JSR ($35FD)
-    unsigned n = (rd(w, 0x0044) + 1) & 0xFFFF;                        // 8042 LDA $0044 / INC A / STA $0044
-    wr(w, 0x0044, n);
-    if (n & 1) wr(w, 0x0A0E, rd(w, 0x0A0E) + 1);                      // 8049 BIT #0001 / BEQ; 8054 INC $0E
+  if (rd(w, SR_OVL_357B_PRE_CALL_OPERAND) == 0x8042) {                // 82F2 JMP $357B -> 35FC JSR ($35FD)
+    unsigned n = (rd(w, SR_E6_DIVE_PASS) + 1) & 0xFFFF;               // 8042 LDA $0044 / INC A / STA $0044
+    wr(w, SR_E6_DIVE_PASS, n);
+    if (n & 1) wr(w, SR_PAGE_A_REG + 2 * 7, rd(w, SR_PAGE_A_REG + 2 * 7) + 1);   // 8049 BIT #0001 / BEQ; 8054 INC $0E
   }
 }
 
@@ -119,8 +119,8 @@ static void entry6Copies(uint8_t* w, const CtRaceIo* io) {
 // ($7EC7) bytes of the overlay's own table over it.
 static void entry6Tasks(uint8_t* w, unsigned tbl, unsigned n, const CtRaceIo* io) {
   { const uint8_t* z = io ? CtRomPtr(io->rom, io->romLen, 0x120000, 0x20) : NULL;   // 7EF8-7F01 ($D2:0000: a table)
-    if (z) memcpy(w + 0x0920, z, 0x20); }
-  memmove(w + 0x0920, w + tbl, n);                                    // 7EEB-7EF4 / 7ED4-7EDA
+    if (z) memcpy(w + SR_TASKS, z, 0x20); }
+  memmove(w + SR_TASKS, w + tbl, n);                                  // 7EEB-7EF4 / 7ED4-7EDA
 }
 
 // The scripts' `F0` calls.
@@ -130,12 +130,12 @@ static int entry6Call(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* i
     case 0x7EE8: entry6Tasks(w, 0x7EDC, 0x0C, io); return 0;
     case 0x7ED1: entry6Tasks(w, 0x7EC7, 0x0A, io); return 0;
     case 0x82F5:                                                      // palette record 0, then one pass of the service
-      w[BR_OBJSLOT_REC] = 0x40; wr(w, 0x0521, 0x2020); wr(w, 0x0523, 0x0001); wr(w, 0x0525, 0x0001); wr(w, 0x0527, 0x00FF);
+      w[BR_OBJSLOT_REC] = 0x40; wr(w, BR_OBJSLOT_REC + 1, 0x2020); wr(w, BR_OBJSLOT_REC + 3, 0x0001); wr(w, BR_OBJSLOT_REC + 5, 0x0001); wr(w, BR_OBJSLOT_REC + 7, 0x00FF);
       entry6Objslot(w, io, page); return 0;                           // 82FB-8315, 8319 JSR $37FA
     case 0x831F:                                                      // records 0 and 1, then the service
-      w[BR_OBJSLOT_REC] = 0x40; w[BR_OBJSLOT_REC + 0xC] = 0x40; wr(w, 0x0521, 0x4080); wr(w, 0x052D, 0x3050);
-      wr(w, 0x0523, 0x0008); wr(w, 0x052F, 0x0008); wr(w, 0x0525, 0x0001); wr(w, 0x0531, 0x0001);
-      wr(w, 0x0527, 0xFF00); wr(w, 0x0533, 0xFF00);                   // 8325-8351
+      w[BR_OBJSLOT_REC] = 0x40; w[BR_OBJSLOT_REC + 0xC] = 0x40; wr(w, BR_OBJSLOT_REC + 1, 0x4080); wr(w, BR_OBJSLOT_REC + 0xC + 1, 0x3050);
+      wr(w, BR_OBJSLOT_REC + 3, 0x0008); wr(w, BR_OBJSLOT_REC + 0xC + 3, 0x0008); wr(w, BR_OBJSLOT_REC + 5, 0x0001); wr(w, BR_OBJSLOT_REC + 0xC + 5, 0x0001);
+      wr(w, BR_OBJSLOT_REC + 7, 0xFF00); wr(w, BR_OBJSLOT_REC + 0xC + 7, 0xFF00);   // 8325-8351
       entry6Objslot(w, io, page); return 0;                           // 8355 JSR $37FA
   }
   return -1;
@@ -151,12 +151,12 @@ static unsigned entry6Hook(uint8_t* w, unsigned slot, unsigned h, const CtRaceIo
   }
   switch (h) {
     case 0x7A35:
-      wr(w, 0x35FD, 0x8042); wr(w, 0x0A00, 0x0080);                   // 7A37-7A41 (then the PPU and $36CC: the picture's)
+      wr(w, SR_OVL_357B_PRE_CALL_OPERAND, 0x8042); wr(w, SR_PAGE_A_REG, 0x0080);   // 7A37-7A41 (then the PPU and $36CC: the picture's)
       w[SR_HDMAEN_SHADOW] = 0x3F;                                               // 7A60
       return 0;                                                       // 7A65 JMP $39DE
     case 0x79F8:
-      wr(w, 0x0A00, 0x00FF); wr(w, 0x0A04, 0x0000); wr(w, 0x0A08, 0x0070);   // 79FA-7A09
-      wr(w, 0x3634, rd(w, 0x368D)); wr(w, 0x35FD, 0x801F);            // 7A0C-7A17
+      wr(w, SR_PAGE_A_REG, 0x00FF); wr(w, SR_PAGE_A_REG + 2 * 2, 0x0000); wr(w, SR_PAGE_A_REG + 2 * 4, 0x0070);   // 79FA-7A09
+      wr(w, SR_OVL_357B_STEP_OPS, rd(w, SR_OVL_357B_WMDATA_BRANCH)); wr(w, SR_OVL_357B_PRE_CALL_OPERAND, 0x801F);   // 7A0C-7A17
       w[SR_HDMAEN_SHADOW] = 0x1F;                                               // 7A2D
       return 0;                                                       // 7A32 JMP $39DE
   }
@@ -165,16 +165,16 @@ static unsigned entry6Hook(uint8_t* w, unsigned slot, unsigned h, const CtRaceIo
 
 static unsigned entry6Task(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo* io) {
   switch (t) {
-    case 0x3749: CtSeqScript(w, 0x0A00, io, entry6Call); return t;
-    case 0x3754: CtSeqScript(w, 0x0B00, io, entry6Call); return t;
+    case 0x3749: CtSeqScript(w, SR_PAGE_A_REG, io, entry6Call); return t;
+    case 0x3754: CtSeqScript(w, SR_PAGE_B_REG, io, entry6Call); return t;
     case 0x347A: case 0x3495: case 0x34E3: return CtSeqTaskFade(w, slot, t, io);
     case 0x37FA: entry6Objslot(w, io, 0); return t;
     case 0x7F12: entry6DiveA(w, 0); return t;
     case 0x7F35: entry6DiveA(w, 1); return t;
     case 0x8205: entry6Epoch8205(w, io); return t;
-    case 0x7FC4: wr(w, 0x0B0C, rd(w, 0x0B38)); return t;              // 7FC4 LDA $0B38 / STA $0B0C
-    case 0x81F1: wr(w, 0x0A04, rd(w, 0x0A04) + 3); return t;          // 81F1 LDA $0A04 / ADC #0003 (C clear)
-    case 0x81FB: wr(w, 0x0A08, rd(w, 0x0A08) + 0xFFFD); return t;     // 81FB LDA $0A08 / ADC #FFFD
+    case 0x7FC4: wr(w, SR_PAGE_B_REG + 2 * 6, rd(w, SR_E6_CIRCLE_RADIUS)); return t;   // 7FC4 LDA $0B38 / STA $0B0C
+    case 0x81F1: wr(w, SR_PAGE_A_REG + 2 * 2, rd(w, SR_PAGE_A_REG + 2 * 2) + 3); return t;   // 81F1 LDA $0A04 / ADC #0003 (C clear)
+    case 0x81FB: wr(w, SR_PAGE_A_REG + 2 * 4, rd(w, SR_PAGE_A_REG + 2 * 4) + 0xFFFD); return t;   // 81FB LDA $0A08 / ADC #FFFD
     case 0x82D1: entry6Copies(w, io); return t;
     default:                                                          // 7F7D 7FCB 8079 835B 7BF2: the picture's
       if (io && io->pic) CtEntry6PicTask(io->pic, w, slot, t, io);
@@ -190,12 +190,12 @@ int CtEntry6StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   // picture's; what the logic reads, in order:
   if (io && io->pic) CtEntry6PicSetupA(io->pic, w, io);               // 78DD-79A1 (around FD/FFEE: no overlap)
   for (unsigned y = 0; y < 0x90; y += 0x0C) w[BR_OBJSLOT_REC + y] = 0;        // 7972 JSL $FD:FFEE -> FD/E275
-  wr(w, 0x0A20, 0x7C73);                                              // 79A3
-  if (CtSeqScript(w, 0x0A00, io, entry6Call) < 0) return -1;          // 79AA JSR $3749 -- page A runs once in the setup
-  wr(w, 0x0B20, 0x7CF3);                                              // 79AE
-  wr(w, 0x3024, 0x8278);                                              // 79B4 the main thread's call (the picture's tables)
-  wr(w, 0x0046, 0x00A8); wr(w, 0x0B0A, 0x00A8);                       // 79BB-79C1
-  wr(w, 0x0021, rd(w, 0x0021) + 1);                                   // 79C4 TCD (D = 0) / 79C8 INC $21
+  wr(w, SR_PAGE_A_IP, 0x7C73);                                        // 79A3
+  if (CtSeqScript(w, SR_PAGE_A_REG, io, entry6Call) < 0) return -1;   // 79AA JSR $3749 -- page A runs once in the setup
+  wr(w, SR_PAGE_B_IP, 0x7CF3);                                        // 79AE
+  wr(w, SR_OVL_THREAD_CALL_OPERAND, 0x8278);                          // 79B4 the main thread's call (the picture's tables)
+  wr(w, SR_E6_SPLIT_LINE, 0x00A8); wr(w, SR_PAGE_B_REG + 2 * 5, 0x00A8);   // 79BB-79C1
+  wr(w, SR_E6_EPOCH_READY, rd(w, SR_E6_EPOCH_READY) + 1);             // 79C4 TCD (D = 0) / 79C8 INC $21
   entry6Epoch8205(w, io);                                             // 79CA JSR $8205
   // (79CD JSR $8278: `LDA $21 / BNE -> RTS`; then the PPU)
   if (io && io->pic) { CtEntry6PicSetupB(io->pic); CtRacePicCgram(io->pic, w); }   // 79D0-79F7, then 300D JSR $388B
@@ -203,7 +203,7 @@ int CtEntry6StageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   g_ctRaceOpenNmi = 1;   // (the setup's last NMI: its posts wait for the opening's black frames, seq_race.h)
   CtSeqStageNmiHooks(w, 0, io, entry6Hook, entry6Task);
   g_ctRaceOpenNmi = 0;
-  wr(w, 0x0000, 0); wr(w, 0x0392, 0);
+  wr(w, SR_STAGE_END, 0); wr(w, SR_PAUSED, 0);
   if (io && io->pic) CtEntry6PicThread(w);                            // 3023: the main loop's first pass ($3024 = $8278)
   return 0;
 }

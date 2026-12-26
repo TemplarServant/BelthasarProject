@@ -10,12 +10,13 @@
 // an `ADC` at 4C76; `SBC $F2` after a `ROR` at 4AE9; a callee ending on `SBC` at 4B7B -> 4C3F -> 4CD0), so it is one
 // variable threaded in program order. N is derived where a branch reads it (bit 15 of the result, M = 16).
 #include "seq_race.h"
-#include "romview.h"     // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
+#include "romview.h"   // the ROM's tables from ct_assets.dat (CT_ASSET_TABLE)
 #include <stddef.h>   // NULL
 #include "seq_racepic.h"   // the picture, when the host draws it (io->pic)
 #include "seq_stage_int.h"   // R, rd / wr / neg, the task-list library, pgw16 (shared with seq_stage.c)
 #include "seq_ram.h"
 #include "field_ram.h"
+#include "field_vm.h"   // FV_WIPE_*: C3/01E4's arguments
 #include "battle_ram.h"
 
 static unsigned adc(R* r, unsigned a, unsigned v) { unsigned s = (a & 0xFFFF) + (v & 0xFFFF) + (unsigned)r->c; r->c = s > 0xFFFF; return s & 0xFFFF; }
@@ -73,33 +74,33 @@ static void side4CE7(R* r) {
 
 // $7E:4788 -- the player crossed the line first ($53 == 8). Returns the task that replaces this one (39B1).
 static unsigned win4788(R* r) {
-  wr(r, 0x0380, 1);                                                   // 4788 LDA #0001 / STA $0380
+  wr(r, SR_RACE_WINNER, 1);                                           // 4788 LDA #0001 / STA $0380
   wr(r, 0xB2, rd(r, 0x8E) & 0x00FF);                                  // 478E
   if ((r->w[FR_SEQUENCE_ENTRY] & 0x0F) == 0) { wr(r, 0x55, 0x7000); wr(r, 0x59, 0x7000); }   // 4795 ... the attract's call
   else { wr(r, 0x7A, 0x4000); wr(r, 0x7E, 0x4000); }                  // 47A6 the story's: Johnny slows
-  wr(r, 0x0B0C, 0x0FFF);                                              // 47B0
-  wr(r, 0x038E, 0x0505);                                              // 47B6
+  wr(r, SR_PAGE_B_REG + 2 * 6, 0x0FFF);                               // 47B0
+  wr(r, FR_SEQUENCE_FADE_PERIOD, 0x0505);                             // 47B6
   unsigned a = lsr(r, rd(r, 0x69));                                   // 47BC LDA $69 / LSR A / STA $0382
-  wr(r, 0x0382, a);
+  wr(r, SR_RACE_POINTS, a);
   int rank = 0;                                                       // 47C2..: the jackpots
   if (a == 0x0309) rank = 2;
   else if (a == 0x007B || a == 0x04D2) rank = 3;
   else if (a == 0x03E8 || a == 0x07D0 || a == 0x0BB8) rank = 4;
   else {                                                              // 47EF LDX #0016 / CMP $7E4770,X / DEX DEX / BNE
-    for (unsigned x = 0x16; x; x -= 2) if (rd(r, 0x4770 + x) == a) { rank = 1; break; }
+    for (unsigned x = 0x16; x; x -= 2) if (rd(r, SR_OVL_RACE_PRIZE1_POINTS + x) == a) { rank = 1; break; }
   }
   if (rank) r->w[SR_RACE_PRIZE] = (uint8_t)rank;                             // 4801 SEP #20 / STA $0381
   r->w[FR_SEQUENCE_SONG] = 0x1B;                                                // 4806 LDA #1B / STA $038A
-  unsigned t = rd(r, 0x0382); uint8_t bits = 0;                       // 480D TDC / LDX $0382 / CPX ...
+  unsigned t = rd(r, SR_RACE_POINTS); uint8_t bits = 0;               // 480D TDC / LDX $0382 / CPX ...
   if (!neg(t - 0x0514)) { bits = 0x20; if (!neg(t - 0x05DC)) { bits |= 0x40; if (!neg(t - 0x07D0)) bits |= 0x80; } }
   r->w[SR_RACE_PRIZE] |= bits;                                               // 4826 TSB $0381
   taskDel(r, 0x4339);                                                 // 482B the steering task
   taskAdd(r, 0x4755);                                                 // 4831
   wr(r, 0xA2, rd(r, 0xA2) + 1);                                       // 4837 INC $A2
   wr(r, 0xB0, rd(r, 0xB0) + 1);                                       // 4839 INC $00B0
-  wr(r, 0x0390, 0); wr(r, 0x65, 0); wr(r, 0x67, 0);                   // 483C-4841
+  wr(r, SR_PAUSE_ALLOWED, 0); wr(r, 0x65, 0); wr(r, 0x67, 0);         // 483C-4841
   if (!cmpn(r, rd(r, 0x4E), rd(r, 0x73))) {                           // 4843 LDA $4E / CMP $73 / BMI
-    wr(r, 0x46CE, 0x6000); wr(r, 0x46E4, 0x2000);                     // 4849 the follow-up task's own operands
+    wr(r, SR_OVL_RACE_LANE1_GOAL_OPERAND, 0x6000); wr(r, SR_OVL_RACE_LANE2_GOAL_OPERAND, 0x2000);   // 4849 the follow-up task's own operands
   }
   return 0x4677;                                                      // 4857 LDX #4677 / JMP $39B1
 }
@@ -112,15 +113,15 @@ unsigned CtRaceStep485D(uint8_t* w, const CtRaceIo* io) {
   if (rd(r, 0x53) == 0x0008) { r->c = 1; return win4788(r); }         // 485F LDA $53 / CMP #0008 / BNE / JMP $4788
   if (rd(r, 0x78) == 0x0008) {                                        // 4869 LDA $78 / CMP #0008 -- Johnny first
     r->c = 1;                                                         //   (CMP equal: C = 1, kept across $3934's PHP/PLP)
-    wr(r, 0x0380, 2);                                                 // 4870
+    wr(r, SR_RACE_WINNER, 2);                                         // 4870
     taskDel(r, 0x4339);                                               // 4876
     w[SR_OVL_RACE_MARKER_TAIL_OP] = 0x60;                                                 // 487C SEP #20 / LDA #60 / STA $7E510D
     unsigned a = adc(r, rd(r, 0x4A), rd(r, 0x6F));                    // 4886 LDA $4A / ADC $6F (C = 1)
     a = ((a >> 8) & 0xFF) >> 3;                                       // XBA / AND #00FF / LSR x3
-    wr(r, 0x0A12, a);                                                 // 4891
+    wr(r, SR_PAGE_A_REG + 2 * 9, a);                                  // 4891
     vblAdd(r, 0x449C);                                                // 4894
     taskAdd(r, 0x44CE);                                               // 489A
-    wr(r, 0x0A20, 0x4211);                                            // 48A0 the script, at the finish
+    wr(r, SR_PAGE_A_IP, 0x4211);                                      // 48A0 the script, at the finish
     return 0;                                                         // 48A6 JMP $39A7 -- this task ends
   }
   // 48A9 the HUD's two markers on the camera's middle point ($9C/$9E)
@@ -155,19 +156,19 @@ static void raceTail48FD(R* r) {
   if (!rd(r, 0xB0)) {
     if (rd(r, 0xBA)) {                                                // 4946 a boost is burning
       if (rd(r, 0x9A) && !(rd(r, 0xBA) & 7)) {                        // 494A ... every eighth frame, the flash
-        uint8_t v = w[0xE111]; r->c = 1; v = (uint8_t)((v >> 1) | 0x80);   // 495B LDA $E111 / SEC / ROR A (8-bit)
-        r->c = w[0xE111] & 1; w[0xE111] = v; w[0xE113] = v;
-        uint8_t u = w[0xE131]; int nc = u & 1; u = (uint8_t)((u >> 1) | (r->c << 7)); r->c = nc;   // 4966 LDA $E131 / ROR A
-        w[0xE131] = u; w[0xE133] = u;
+        uint8_t v = w[SR_RACE_TILE_UPLOAD + 0x11]; r->c = 1; v = (uint8_t)((v >> 1) | 0x80);   // 495B LDA $E111 / SEC / ROR A (8-bit)
+        r->c = w[SR_RACE_TILE_UPLOAD + 0x11] & 1; w[SR_RACE_TILE_UPLOAD + 0x11] = v; w[SR_RACE_TILE_UPLOAD + 0x13] = v;
+        uint8_t u = w[SR_RACE_TILE_UPLOAD + 0x31]; int nc = u & 1; u = (uint8_t)((u >> 1) | (r->c << 7)); r->c = nc;   // 4966 LDA $E131 / ROR A
+        w[SR_RACE_TILE_UPLOAD + 0x31] = u; w[SR_RACE_TILE_UPLOAD + 0x33] = u;
       }
       wr(r, 0xBA, rd(r, 0xBA) - 1);                                   // 4973 DEC $BA
-    } else if (rd(r, 0x06) & 0x8000) {                                // 4977 LDA $06 / BIT #8000 -- B
+    } else if (rd(r, SR_RACE_PAD) & 0x8000) {                         // 4977 LDA $06 / BIT #8000 -- B
       if (!rd(r, 0xA0)) {                                             // 497E the press's edge
         wr(r, 0xA0, rd(r, 0xA0) + 1);
         if (rd(r, 0x9A)) {                                            // 4984 a boost left
           wr(r, 0x9A, rd(r, 0x9A) - 1);
           wr(r, 0xBA, 0x0080);                                        // 498B 128 frames
-          w[0xE111] = 0; w[0xE113] = 0; w[0xE131] = 0; w[0xE133] = 0; // 4996 the flash's start
+          w[SR_RACE_TILE_UPLOAD + 0x11] = 0; w[SR_RACE_TILE_UPLOAD + 0x13] = 0; w[SR_RACE_TILE_UPLOAD + 0x31] = 0; w[SR_RACE_TILE_UPLOAD + 0x33] = 0;   // 4996 the flash's start
           unsigned a = adc(r, rd(r, 0x4A), 0x1700);                   // 49A5 LDA $4A / ADC #1700 (the carry as it stands)
           if (neg(a)) a = 0x7FFF;
           wr(r, 0x4A, a);
@@ -183,7 +184,7 @@ static void raceTail48FD(R* r) {
   { unsigned hi = adc(r, rd(r, 0x53), rd(r, 0x78)); hi = lsr(r, hi); wr(r, 0x9E, hi); }
   { unsigned a = ror(r, rd(r, 0x9C)); wr(r, 0x9C, a);
     a = lsr(r, a); a = lsr(r, a); a = lsr(r, a); a = lsr(r, a);
-    r->c = 1; a = adc(r, a, 0x0374); wr(r, 0x0A02, a & 0x03FF); }
+    r->c = 1; a = adc(r, a, 0x0374); wr(r, SR_PAGE_A_REG + 2 * 1, a & 0x03FF); }
   // 49EC Johnny's steering ($98: bit 15 = he runs, $0100 / $0200 = steer one way / the other) and $69 (the "W.P.")
   wr(r, 0x98, 0);
   if (!rd(r, 0xB0)) {
@@ -205,12 +206,12 @@ static void raceTail48FD(R* r) {
   }
   // 4A2B the player's steering: the pad against the camera's two masks $B8 / $B6 (task $4339)
   wr(r, 0xAE, 0);
-  if (rd(r, 0x06) & rd(r, 0xB8)) {
+  if (rd(r, SR_RACE_PAD) & rd(r, SR_RACE_PAD_LANE_UP)) {
     wr(r, 0xAE, 1);
     unsigned a = adc(r, rd(r, 0x65), 0x0028); if (!cmpn(r, a, 0x0210)) a = 0x0210; wr(r, 0x65, a);
   }
   { unsigned a = sbc(r, rd(r, 0x65), 0x0010); if (neg(a)) a = 0; wr(r, 0x65, a); }
-  if (rd(r, 0x06) & rd(r, 0xB6)) {
+  if (rd(r, SR_RACE_PAD) & rd(r, SR_RACE_PAD_LANE_DOWN)) {
     wr(r, 0xAE, 2);
     unsigned a = adc(r, rd(r, 0x67), 0x0028); if (!cmpn(r, a, 0x0210)) a = 0x0210; wr(r, 0x67, a);
   }
@@ -298,7 +299,7 @@ static void lane46CB(R* r, unsigned a, unsigned goal) {
 //   46AD / 4752  `JMP $48FD`
 unsigned CtRaceTask4677(uint8_t* w, const CtRaceIo* io) {
   R rr = { w, 0, io }, *r = &rr;
-  if (!rd(r, 0xBE) && (rd(r, 0x06) & 0x0080)) {                       // 4677 LDA $BE / BNE; 467B LDA $06 / BIT #0080 / BEQ
+  if (!rd(r, 0xBE) && (rd(r, SR_RACE_PAD) & 0x0080)) {                // 4677 LDA $BE / BNE; 467B LDA $06 / BIT #0080 / BEQ
     wr(r, 0xBE, rd(r, 0xBE) + 1);                                     // 4682 INC $BE
     taskAdd(r, 0x34E3);                                               // 4684 LDX #34E3 / JSR $395E
   }
@@ -306,23 +307,23 @@ unsigned CtRaceTask4677(uint8_t* w, const CtRaceIo* io) {
     r->c = 1; sbc(r, rd(r, 0x9C), 0x0400);                            // 4695 LDA $9C / SBC #0400 (the CMP's carry) / BCC
     if (r->c) { wr(r, 0xA2, 0); vblAdd(r, 0x464D); }                  // 469C STZ $A2 / LDX #464D / JSR $3974
   }
-  wr(r, 0x06, 0);                                                     // 46A4 STZ $06
+  wr(r, SR_RACE_PAD, 0);                                              // 46A4 STZ $06
   if (rd(r, 0xB0) == 0x0001) {                                        // 46A6 LDA $B0 / CMP #0001 / BEQ
     int tail = 0;                                                     //   (-> 46AD / 4752: straight to $48FD)
     r->c = 1;
     wr(r, 0x98, 0);                                                   // 46B0 STZ $98
-    if (rd(r, 0x44)) wr(r, 0x98, 0x8000);                             // 46B2 LDA $44 / BEQ / LDA #8000 / STA $98
-    if (rd(r, 0x0384) & 0x000F) {                                     // 46BB LDA $0384 / AND #000F / BEQ ->46F9
-      if (rd(r, 0x0388) & 0x00FF) tail = 1;                           // 46C3 LDA $0388 / AND #00FF / BNE ->46AD
+    if (rd(r, SR_RACE_STORY)) wr(r, 0x98, 0x8000);                    // 46B2 LDA $44 / BEQ / LDA #8000 / STA $98
+    if (rd(r, FR_SEQUENCE_ENTRY) & 0x000F) {                          // 46BB LDA $0384 / AND #000F / BEQ ->46F9
+      if (rd(r, SR_SONG_POST_BUSY) & 0x00FF) tail = 1;                // 46C3 LDA $0388 / AND #00FF / BNE ->46AD
       else {
-        lane46CB(r, 0x4E, rd(r, 0x46CE));                             // 46CB (the operand win4788 may rewrite)
-        lane46CB(r, 0x73, rd(r, 0x46E4));                             // 46E1
+        lane46CB(r, 0x4E, rd(r, SR_OVL_RACE_LANE1_GOAL_OPERAND));     // 46CB (the operand win4788 may rewrite)
+        lane46CB(r, 0x73, rd(r, SR_OVL_RACE_LANE2_GOAL_OPERAND));     // 46E1
       }
     } else {
       wr(r, 0x63, 0);                                                 // 46F9 STZ $63
       unsigned d = sbc(r, rd(r, 0x51), rd(r, 0x76));                  // 46FB LDA $51 / SBC $76 (46A8's carry: set)
       if (!cmpn(r, d, 0x1000)) wr(r, 0x88, 0x0001);                   // 46FF CMP #1000 / BMI; 4704 LDA #0001 / STA $88
-      if (rd(r, 0x0388) & 0x00FF) tail = 1;                           // 4709 LDA $0388 / AND #00FF / BNE ->4752
+      if (rd(r, SR_SONG_POST_BUSY) & 0x00FF) tail = 1;                // 4709 LDA $0388 / AND #00FF / BNE ->4752
       else lane46CB(r, 0x4E, 0x4000);                                 // 4711 LDA $4E / CMP #4000 ...
     }
     if (!tail) {
@@ -330,7 +331,7 @@ unsigned CtRaceTask4677(uint8_t* w, const CtRaceIo* io) {
       if (b) { b = (b & 0x80) ? (uint8_t)(b + 1) : (uint8_t)(b - 1); w[0xB2] = b; }   // 472D BPL -> DEC A, else INC A / STA $B2
       if (!rd(r, 0xB2) && rd(r, 0x88) && (rd(r, 0x4E) & 0xFFFE) == 0x4000) {   // 4735 REP #20 / LDA $B2 / BNE; 473B; 473F
         wr(r, 0x65, 0); wr(r, 0x67, 0);                               // 4749 STZ $65 / STZ $67
-        wr(r, 0xB0, rd(r, 0xB0) + 1); wr(r, 0x1444, rd(r, 0x1444) + 1);   // 474D INC $B0 / INC $1444
+        wr(r, 0xB0, rd(r, 0xB0) + 1); wr(r, SR_RACE_BIKE2_UNPLACED, rd(r, SR_RACE_BIKE2_UNPLACED) + 1);   // 474D INC $B0 / INC $1444
       }
     }
   }
@@ -346,8 +347,8 @@ unsigned CtRaceTask4755(uint8_t* w, const CtRaceIo* io) {
   if (w[SR_SONG_POST_BUSY]) return 0x4755;                                       // 4757 LDA $0388 / BNE -> RTS
   if (!io || !io->port) return 0x4755;                                //   (no sound processor: no status, as a script's F5)
   if (!(io->port(io->ctx, 3) & 0x0F)) return 0x4755;                  // 475C LDA $2143 / AND #0F / BEQ -> RTS
-  w[0x08] = 0;                                                        // 4763 STZ $08
-  wr(r, 0x0A20, 0x41A6);                                              // 4765 LDX #41A6 / STX $0A20
+  w[SR_FRAME_COUNT] = 0;                                              // 4763 STZ $08
+  wr(r, SR_PAGE_A_IP, 0x41A6);                                        // 4765 LDX #41A6 / STX $0A20
   return 0x416D;                                                      // 476B LDX #416D / JMP $39B1
 }
 
@@ -355,9 +356,9 @@ unsigned CtRaceTask4755(uint8_t* w, const CtRaceIo* io) {
 // steps to $00A0, r6 (`$0A0C`) to $0038 and r2 (`$0A04`) to $0090, one each (`CMP / BEQ / BMI -> INC, else DEC`). The
 // script removes it at $41AB.
 void CtRaceTask416D(uint8_t* w) {
-  static const struct { unsigned a, goal; } g[3] = { { 0x0A00, 0x00A0 }, { 0x0A0C, 0x0038 }, { 0x0A04, 0x0090 } };
+  static const struct { unsigned a, goal; } g[3] = { { SR_PAGE_A_REG, 0x00A0 }, { SR_PAGE_A_REG + 2 * 6, 0x0038 }, { SR_PAGE_A_REG + 2 * 2, 0x0090 } };
   R rr = { w, 0, NULL }, *r = &rr;
-  if (rd(r, 0x08) & 0x0002) return;                                   // 416D LDA $08 / LSR A / LSR A / BCC, else RTS
+  if (rd(r, SR_FRAME_COUNT) & 0x0002) return;                         // 416D LDA $08 / LSR A / LSR A / BCC, else RTS
   for (int i = 0; i < 3; i++) {                                       // 4178 / 4187 / 4196
     unsigned v = rd(r, g[i].a);
     int n = cmpn(r, v, g[i].goal);
@@ -375,36 +376,36 @@ void CtRaceTask416D(uint8_t* w) {
 //         lowers them while `$0A00 >= $60` -- the camera's height, which nothing in the race reads
 void CtRaceTask4339(uint8_t* w) {
   R rr = { w, 0, 0 }, *r = &rr;
-  if (rd(r, 0x0044)) {
-    unsigned pad = rd(r, 0x0006);
-    { unsigned x = rd(r, 0x0A3A);                                     // 43B8
+  if (rd(r, SR_RACE_STORY)) {
+    unsigned pad = rd(r, SR_RACE_PAD);
+    { unsigned x = rd(r, SR_RACE_CAMERA_R);                           // 43B8
       if (pad & 0x0010) { x++; if (!(x < 0x000C)) x = 0x000C; } else if (x) x--;
-      wr(r, 0x0A3A, x); }
-    { unsigned x = rd(r, 0x0A3C);                                     // 43D5
+      wr(r, SR_RACE_CAMERA_R, x); }
+    { unsigned x = rd(r, SR_RACE_CAMERA_L);                           // 43D5
       if (pad & 0x0020) { x++; if (!(x < 0x000C)) x = 0x000C; } else if (x) x--;
-      wr(r, 0x0A3C, x); }
-    unsigned a = lsr(r, rd(r, 0x0A3A)); a = lsr(r, a); wr(r, 0x0AF0, a);   // 434B LDA $3A / LSR / LSR / STA $F0
-    a = lsr(r, rd(r, 0x0A3C)); a = lsr(r, a); wr(r, 0x0AF2, a);
-    r->c = 0; a = adc(r, rd(r, 0x0A0A), rd(r, 0x0AF0));                // 4357 LDA $0A / CLC / ADC $F0
+      wr(r, SR_RACE_CAMERA_L, x); }
+    unsigned a = lsr(r, rd(r, SR_RACE_CAMERA_R)); a = lsr(r, a); wr(r, 0x0AF0, a);   // 434B LDA $3A / LSR / LSR / STA $F0
+    a = lsr(r, rd(r, SR_RACE_CAMERA_L)); a = lsr(r, a); wr(r, 0x0AF2, a);
+    r->c = 0; a = adc(r, rd(r, SR_PAGE_A_REG + 2 * 5), rd(r, 0x0AF0));   // 4357 LDA $0A / CLC / ADC $F0
     r->c = 1; a = sbc(r, a, rd(r, 0x0AF2));                            //      SEC / SBC $F2
-    wr(r, 0x0A0A, a);
+    wr(r, SR_PAGE_A_REG + 2 * 5, a);
   }
-  { r->c = 0; unsigned a = adc(r, rd(r, 0x0A0A), 0x0040);              // 4361
+  { r->c = 0; unsigned a = adc(r, rd(r, SR_PAGE_A_REG + 2 * 5), 0x0040);   // 4361
     for (int k = 0; k < 6; k++) a = lsr(r, a);
     unsigned x = a & 0x000E;
-    wr(r, 0x00B6, rd(r, 0x4319 + x)); wr(r, 0x00B8, rd(r, 0x4329 + x)); }
-  unsigned pad = rd(r, 0x0006);
+    wr(r, SR_RACE_PAD_LANE_DOWN, rd(r, SR_OVL_RACE_PAD_DOWN_MASKS + x)); wr(r, SR_RACE_PAD_LANE_UP, rd(r, SR_OVL_RACE_PAD_UP_MASKS + x)); }
+  unsigned pad = rd(r, SR_RACE_PAD);
   if (pad & 0x0040) {                                                 // 4380 BIT #0040 -- X
-    if (rd(r, 0x0008) & 1) {                                          // LDA $0008 / LSR / BCC
-      if (!cmpn(r, rd(r, 0x0A00), 0x007F)) return;                    // CMP #007F / BPL -> RTS
-      wr(r, 0x0A04, rd(r, 0x0A04) + 1); wr(r, 0x0A00, rd(r, 0x0A00) + 1); wr(r, 0x0A0C, rd(r, 0x0A0C) + 1);
+    if (rd(r, SR_FRAME_COUNT) & 1) {                                  // LDA $0008 / LSR / BCC
+      if (!cmpn(r, rd(r, SR_PAGE_A_REG), 0x007F)) return;             // CMP #007F / BPL -> RTS
+      wr(r, SR_PAGE_A_REG + 2 * 2, rd(r, SR_PAGE_A_REG + 2 * 2) + 1); wr(r, SR_PAGE_A_REG, rd(r, SR_PAGE_A_REG) + 1); wr(r, SR_PAGE_A_REG + 2 * 6, rd(r, SR_PAGE_A_REG + 2 * 6) + 1);
       return;
     }
   }
   if (pad & 0x0080) {                                                 // 439C BIT #0080 -- A
-    if (rd(r, 0x0008) & 1) {
-      if (cmpn(r, rd(r, 0x0A00), 0x0060)) return;                     // CMP #0060 / BMI -> RTS
-      wr(r, 0x0A04, rd(r, 0x0A04) - 1); wr(r, 0x0A00, rd(r, 0x0A00) - 1); wr(r, 0x0A0C, rd(r, 0x0A0C) - 1);
+    if (rd(r, SR_FRAME_COUNT) & 1) {
+      if (cmpn(r, rd(r, SR_PAGE_A_REG), 0x0060)) return;              // CMP #0060 / BMI -> RTS
+      wr(r, SR_PAGE_A_REG + 2 * 2, rd(r, SR_PAGE_A_REG + 2 * 2) - 1); wr(r, SR_PAGE_A_REG, rd(r, SR_PAGE_A_REG) - 1); wr(r, SR_PAGE_A_REG + 2 * 6, rd(r, SR_PAGE_A_REG + 2 * 6) - 1);
     }
   }
 }
@@ -419,7 +420,7 @@ static void call3F59(R* r, unsigned page, const CtRaceIo* io) {
   r->w[SR_OVERLAY_RNG_INDEX] = c;
   unsigned v = io ? CtRomByte(io->rom, io->romLen, 0xFE00 + c) : 0;
   unsigned x = v & 0x0002;
-  pgw16(r, page, 0x20, rd(r, 0x3F66 + x));
+  pgw16(r, page, 0x20, rd(r, SR_OVL_RACE_CAMERA_INTROS + x));
 }
 
 static int raceCall(uint8_t* w, unsigned page, unsigned tgt, const CtRaceIo* io) {
@@ -436,7 +437,7 @@ int CtRaceScript(uint8_t* w, unsigned page, const CtRaceIo* io) { return CtSeqSc
 void CtRaceTask42BD(uint8_t* w) {
   R rr = { w, 0, 0 }, *r = &rr;
   unsigned t = rd(r, 0x02);
-  wr(r, 0xF0, t); wr(r, 0x02, rd(r, 0x04)); wr(r, 0x04, rd(r, 0x06)); wr(r, 0x06, t);
+  wr(r, 0xF0, t); wr(r, 0x02, rd(r, 0x04)); wr(r, 0x04, rd(r, SR_RACE_PAD)); wr(r, SR_RACE_PAD, t);
 }
 
 // ---- the race: entries 0 and 9, $7E:3B48 ----
@@ -458,7 +459,7 @@ int CtRaceStageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   if ((operand & 0x1F) != 0 && (operand & 0x1F) != 9) return -1;      // entries 0 and 9: $7E:3B48
   s_songHold = 0;
   // $7E:3B48 -- the race's setup, its logic
-  if (operand & 0x0F) w[0x44]++;                                      // 3B48 LDA $0384 / AND #0F / BEQ / INC $44
+  if (operand & 0x0F) w[SR_RACE_STORY]++;                             // 3B48 LDA $0384 / AND #0F / BEQ / INC $44
   if (!(operand & 0x20)) {                                            // 3B51 BIT #20 / BNE / LDA #2C / JSR $375F: the song
     w[FR_SEQUENCE_SONG] = 0x2C; w[SR_SONG_POSTED] = 0x2C;
     w[BR_SOUND_CMD + 1] = 0x2C; w[BR_SOUND_CMD] = 0x10; w[BR_SOUND_CMD + 2] = 0xFF; w[BR_SOUND_CMD + 3] = 0xFF;
@@ -466,39 +467,39 @@ int CtRaceStageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
   }
   if (io && io->pic) CtRacePicSetupA(io->pic, w, io);                 // 3B5D-3C4E: the picture's loads
   // $7E:45D6 (JSR at 3C51): the start values
-  if (w[0x44]) {                                                      // the story's call: six bytes of the overlay's own code
-    w[SR_OVL_RACE_PANEL_LIST + 0xB] = 0xD8; w[0x4F74] = 0xD8; w[0x50DA] = 0xD8; w[SR_OVL_RACE_PANEL_LIST + 0xF] = 0xE8; w[SR_OVL_RACE_PANEL_LIST] = 0x06; w[SR_OVL_RACE_LABEL_LIST] = 0x01;
+  if (w[SR_RACE_STORY]) {                                             // the story's call: six bytes of the overlay's own code
+    w[SR_OVL_RACE_PANEL_LIST + 0xB] = 0xD8; w[SR_OVL_RACE_MARKER_SPAN_OPERAND] = 0xD8; w[SR_OVL_RACE_MARKER_Y_OPERAND] = 0xD8; w[SR_OVL_RACE_PANEL_LIST + 0xF] = 0xE8; w[SR_OVL_RACE_PANEL_LIST] = 0x06; w[SR_OVL_RACE_LABEL_LIST] = 0x01;
   } else { w[0xBA] = 0x80; w[0x9A] = 0x03; }
   wr(r, 0x55, 0x4000); wr(r, 0x59, 0x4000); wr(r, 0x7A, 0x3000); wr(r, 0x7E, 0x5000);
   wr(r, 0xAE, 0); wr(r, 0x4E, 0x6000); wr(r, 0x73, 0x2000); wr(r, 0xA8, 0x0020);
-  wr(r, 0xA2, 1); wr(r, 0xA0, 1); wr(r, 0x1444, 0);
-  wr(r, 0x00B6, rd(r, 0x4319)); wr(r, 0x00B8, rd(r, 0x4329));
+  wr(r, 0xA2, 1); wr(r, 0xA0, 1); wr(r, SR_RACE_BIKE2_UNPLACED, 0);
+  wr(r, SR_RACE_PAD_LANE_DOWN, rd(r, SR_OVL_RACE_PAD_DOWN_MASKS)); wr(r, SR_RACE_PAD_LANE_UP, rd(r, SR_OVL_RACE_PAD_UP_MASKS));
   if (io && io->pic) CtRacePicTables(w);                              // 4640 JMP $4309: the picture's tables
   w[SR_HDMAEN_SHADOW] = 0x3F;                                                   // 3C4C (then 3C70's $3E on the story's branch)
   if (!(operand & 0x40)) {                                            // 3C54 BIT #0040 / BNE: the story's scripts
-    wr(r, 0x0A20, 0x3F14); wr(r, 0x0B20, 0x400A);
-    wr(r, 0x038E, 0x0808); w[SR_HDMAEN_SHADOW] = 0x3E; wr(r, 0x0382, 0);
+    wr(r, SR_PAGE_A_IP, 0x3F14); wr(r, SR_PAGE_B_IP, 0x400A);
+    wr(r, FR_SEQUENCE_FADE_PERIOD, 0x0808); w[SR_HDMAEN_SHADOW] = 0x3E; wr(r, SR_RACE_POINTS, 0);
   } else {                                                            // 3C7C the attract's: the curtain and its window
-    wr(r, 0x038E, 0x0808);
-    wr(r, 0x0354, 0x007E); wr(r, 0x0352, 0xE000); wr(r, 0x0351, 0);   // 3C82-3C8E (`STZ $0351` 16-bit: $0352's low byte too)
+    wr(r, FR_SEQUENCE_FADE_PERIOD, 0x0808);
+    wr(r, FV_WIPE_TABLE_PTR + 2, 0x007E); wr(r, FV_WIPE_TABLE_PTR, 0xE000); wr(r, FV_WIPE_STEP, 0);   // 3C82-3C8E (`STZ $0351` 16-bit: $0352's low byte too)
     w[SR_OVL_ABORT_CURTAIN_OPERAND] = 0x02;                                                 // 3C93 STA $7E4259: $424D's `LDA #imm` -- the close
     if (io && io->pic) {                                              // 3C9B-3CB0, 16-bit stores: each writes the next register
       static const uint8_t wr16[][2] = { { 0x23, 0x22 }, { 0x24, 0x00 }, { 0x24, 0x22 }, { 0x25, 0x00 }, { 0x25, 0x22 },
                                          { 0x26, 0x00 }, { 0x27, 0xFF }, { 0x28, 0x00 }, { 0x2E, 0x17 }, { 0x2F, 0x04 } };
       for (unsigned k = 0; k < sizeof wr16 / sizeof wr16[0]; k++) CtSeqPicWrite(&io->pic->p, wr16[k][0], wr16[k][1], 0);
     }
-    wr(r, 0x0397, rd(r, 0x0397) + 1);                                 // 3CB3 LDA $0397 / INC A / STA $0397 -- kept across visits
-    if (!(rd(r, 0x0397) & 1)) { wr(r, 0x0A20, 0x404D); wr(r, 0x0B20, 0x415E); }   // 3CBA LSR / BCS: the two camera runs in turn
-    else { wr(r, 0x0A20, 0x40C3); wr(r, 0x0B20, 0x415E); }
+    wr(r, SR_RACE_DEMO_VISITS, rd(r, SR_RACE_DEMO_VISITS) + 1);       // 3CB3 LDA $0397 / INC A / STA $0397 -- kept across visits
+    if (!(rd(r, SR_RACE_DEMO_VISITS) & 1)) { wr(r, SR_PAGE_A_IP, 0x404D); wr(r, SR_PAGE_B_IP, 0x415E); }   // 3CBA LSR / BCS: the two camera runs in turn
+    else { wr(r, SR_PAGE_A_IP, 0x40C3); wr(r, SR_PAGE_B_IP, 0x415E); }
   }
-  if (CtRaceScript(w, 0x0A00, io) < 0) return -1;                     // 3CD8 JSR $3749 -- page A runs once in the setup
-  wr(r, 0x35FD, 0x45B0); wr(r, 0x3024, 0x51D1);                       // 3CDB / 3CE1: two words of the overlay
+  if (CtRaceScript(w, SR_PAGE_A_REG, io) < 0) return -1;              // 3CD8 JSR $3749 -- page A runs once in the setup
+  wr(r, SR_OVL_357B_PRE_CALL_OPERAND, 0x45B0); wr(r, SR_OVL_THREAD_CALL_OPERAND, 0x51D1);   // 3CDB / 3CE1: two words of the overlay
   if (io && io->pic) { CtRacePicSetupB(io->pic, w, io); CtRacePicCgram(io->pic, w); }   // 3CEA-3D44, then $7E:300D's $388B
   // $7E:300D .. 301E: $388B (CGRAM), $31B0 (the vblank), JSL C3/08D0 (one NMI, run here), NMI on, STZ $00, STZ $0392
   g_ctRaceOpenNmi = 1;
   CtSeqStageNmiHooks(w, 0, io, (io && io->pic) ? raceHook : NULL, raceTask);
   g_ctRaceOpenNmi = 0;
-  wr(r, 0x0000, 0); wr(r, 0x0392, 0);
+  wr(r, SR_STAGE_END, 0); wr(r, SR_PAUSED, 0);
   if (io && io->pic) CtRacePicThread(io->pic, w);                    // 3023: the main loop's first pass
   return 0;
 }
@@ -506,8 +507,8 @@ int CtRaceStageOpen(uint8_t* w, uint8_t operand, const CtRaceIo* io) {
 // The race's tasks (the logic ones; the picture's are in seq_racepic.c).
 static unsigned raceTask(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo* io) {
   switch (t) {
-    case 0x3749: CtRaceScript(w, 0x0A00, io); return t;
-    case 0x3754: CtRaceScript(w, 0x0B00, io); return t;
+    case 0x3749: CtRaceScript(w, SR_PAGE_A_REG, io); return t;
+    case 0x3754: CtRaceScript(w, SR_PAGE_B_REG, io); return t;
     case 0x42BD: CtRaceTask42BD(w); return t;
     case 0x4F54:                                                      // the HUD and the sprites; its logic, the score's floor
       if (io && io->pic) CtRacePicTask(io->pic, w, slot, t, io); else CtRaceTask4F54(w);
@@ -522,7 +523,7 @@ static unsigned raceTask(uint8_t* w, unsigned slot, unsigned t, const CtRaceIo* 
     case 0x424D: case 0x4283: return CtSeqTaskAbort(w, t, io);        // the attract's button
     case 0x3D72:                                                      // the attract's curtain: C3/01E4, then HDMA channel 0's
       CtSeqCurtain01E4(w, slot, io);                                  //   table by the call's parity (3D78 LDA $0351 / LSR A)
-      if (io && io->pic) io->pic->ch[0].aAdr = (w[0x0351] & 1) ? 0x3D64 : 0x3D6B;   // STX $4302
+      if (io && io->pic) io->pic->ch[0].aAdr = (w[FV_WIPE_STEP] & 1) ? 0x3D64 : 0x3D6B;   // STX $4302
       return t;
     default:                                                          // the picture's tasks
       if (io && io->pic) CtRacePicTask(io->pic, w, slot, t, io);
@@ -559,7 +560,7 @@ void CtRaceTask4F54(uint8_t* w) {
 // task removes itself (44F8 JMP $39A7). Returns 0 then.
 int CtRaceTask44CE(uint8_t* w) {
   static const unsigned step[4] = { 2000, 200, 20, 2 };
-  if (w[0x08] & 3) return 1;                                          // 44CE LDA $08 / AND #0003 / BNE
+  if (w[SR_FRAME_COUNT] & 3) return 1;                                // 44CE LDA $08 / AND #0003 / BNE
   unsigned a = (unsigned)(w[0x69] | (w[0x6A] << 8));
   for (int i = 0; i < 4; i++)
     if (a >= step[i]) { a -= step[i]; w[0x69] = (uint8_t)a; w[0x6A] = (uint8_t)(a >> 8); return 1; }
