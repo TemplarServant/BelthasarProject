@@ -397,9 +397,9 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
   }
   if (cellX < 0) { printf("checkowreturn: never exited the field\n"); CtOracleDestroy(s); free(rom); return 1; }
   for (int f = 0; f < 150; f++) { s->input1->currentState = 0; CtOracleRunFrame(s); }   // load + fade settle
-  CtWorldCam cam; CtWorldMover mv;
+  CtWorldCam cam;
   static uint8_t own[0x20000];
-  CtWorldEnter(own, &mv, cellX, cellY);
+  CtWorldEnter(own, cellX, cellY);
   CtWorldLeadStart(own, own + 0x0D70); own[0x0D72] = 1;   // C2/3515-352A, 34FC
   long checked = 0, bad = 0;
   struct { int got, want; const char* n; } C[12] = {
@@ -416,7 +416,7 @@ int runCheckOwReturn(const char* romPath, const char* statePath) {
   // From here the port's mover and camera, seeded only from the field exit cell, must track the oracle.
   memcpy(own, r, sizeof own);
   CtWorldCamSeed(&cam, own);                      // re-sync BG3 (free-running drift) + counters
-  CtWorldEnter(own, &mv, cellX, cellY);           // (CtWorldEnter leaves `$24` / `$2A` as they are)
+  CtWorldEnter(own, cellX, cellY);           // (CtWorldEnter leaves `$24` / `$2A` as they are)
   CtWorldLeadStart(own, own + 0x0D70);            // C2/3515: the lead starts at the place the load stored
   static const uint16_t SW[4] = { 0x40, 0x20, 0x80, 0x10 };
   uint16_t prevB = 0;

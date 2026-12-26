@@ -9,7 +9,7 @@
 // scene. State from CT_ASSET_WORLD. ----
 typedef struct {
   uint8_t* wram; uint8_t* vram;      // synthetic views the world engine reads
-  CtWorldCam cam; CtWorldMover mv;
+  CtWorldCam cam;
   // What the NMI latched for the picture (C2/01DA-0211 writes BG1-3 HOFS/VOFS from the $20.. shadows before the object
   // pass at C2/0333): the camera the last pass left. worldCompose draws with these once haveShow is set.
   CtWorldShow camShow; int haveShow;

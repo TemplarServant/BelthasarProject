@@ -551,7 +551,7 @@ void worldEnterAt(World* w, int px, int py) {   // the C2 loader placement (CtWo
   owLatchShow(w);
   w->wram[WR_TM_SHADOW] = 0x17;                              // C2/0155 TM = BG1+BG2+BG3+OBJ
   w->wram[WR_TS_SHADOW] = 0x13;                              // C2/0159 TS = BG1+BG2+OBJ
-  CtWorldEnter(w->wram, &w->mv, px >> 3, py >> 3);
+  CtWorldEnter(w->wram, px >> 3, py >> 3);
   if (!g_owCaptureStart) worldEnterSong(w, px >> 3, py >> 3);   // a capture's song is already playing on its seeded SPC
   worldClearHdmaArea(w->wram);                         // C2/2C7A JSR C2/2BFB, before C2/09C5's two maps
   // (the cursors `$E3,X` / `$E7,X` CtWorldEnter placed are what the rebuild takes the camera from; `$0027` is the fight
@@ -1029,5 +1029,4 @@ void owLeadSlotVisit(void* ctx) {
   ram[WR_PARTY_Y] = (uint8_t)y; ram[WR_PARTY_Y + 1] = (uint8_t)(y >> 8);
   ram[MR_FIELD_LEAD_TILE_X] = (uint8_t)(x >> 3);
   ram[MR_FIELD_LEAD_TILE_Y] = (uint8_t)(y >> 3);
-  w->mv.posX = x; w->mv.posY = y;
 }

@@ -49,10 +49,6 @@ void CtWorldCamFrame(CtWorldCam* c, uint8_t* ram, int dx, int dy);
 // All of it stands in the lead's block, where the ROM keeps it: +02 the phase (1 = on a cell, the input is read; 2 = in a
 // step), +14 / +18 the place, +1A..+20 the velocity (16.16; whole pixels on foot), +22..+25 the properties of the 2x2 cells
 // about the place last asked for, +2A / +2C the step's target.
-typedef struct CtWorldMover {
-  uint16_t posX, posY, probeX, probeY;   // a copy of $0283 / $0285 for field.c's driver and field_setup.c; nothing here reads it
-} CtWorldMover;
-
 void CtWorldLeadStart(uint8_t* ram, uint8_t* B);   // C2/3515-352A: the block at the party's place ($0283 / $0285), at rest
 
 // Streaming: VRAM holds one 64x32 tilemap per BG ($6000 BG1, $6800 BG2); every 8 px camera crossing
@@ -199,7 +195,7 @@ void CtWorldLeadArrive(uint8_t* ram);     // C2/375F: the arrival's cell test ->
 // Field -> overworld return: a field 'world' exit arrives with $0102/$0103 = the arrival 8 px cell (the
 // exit record's dpos >> 3) and $0104 = facing. Seeds the camera and mover as the C2 loader does: the
 // player at cell*8, the camera centred (pos - (128,112), wrapped), the cursors $E3-$EA at camera/8.
-void CtWorldEnter(uint8_t* ram, CtWorldMover* m, int cell8x, int cell8y);
+void CtWorldEnter(uint8_t* ram, int cell8x, int cell8y);
 
 // Advance one frame of scroll and streaming: applies the player step (dx,dy) to the camera as
 // CtWorldCamFrame does and maintains the two VRAM tilemaps.

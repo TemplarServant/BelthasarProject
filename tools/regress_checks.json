@@ -1439,8 +1439,8 @@
       "mutations": [
         {
           "file": "src/world_map.c",
-          "find": "  int camY = m->posY - 112; if (camY < 0) camY += 0x400;",
-          "replace": "  int camY = m->posY - 128; if (camY < 0) camY += 0x400;  /* MUT: the X centre used for Y */",
+          "find": "  int camY = py - 112; if (camY < 0) camY += 0x400;",
+          "replace": "  int camY = py - 128; if (camY < 0) camY += 0x400;  /* MUT: the X centre used for Y */",
           "why": "The overworld landing centres the camera on the lead at (128, 112): the screen is 224 lines tall, so the vertical offset is 112; using 128 lands BG1V/BG2V and $E7/$E9 16 px off the oracle's."
         },
         {
@@ -54806,8 +54806,8 @@
         },
         {
           "file": "src/world_map.c",
-          "find": "  obPutW(ram + WR_PARTY_X, m->posX); obPutW(ram + WR_PARTY_Y, m->posY);\n",
-          "replace": "  obPutW(ram + WR_PARTY_X, m->posX); obPutW(ram + WR_PARTY_Y, m->posY); ram[MR_FIELD_LEAD_FACING] = 1;   /* MUT: the host's facing at the load */\n",
+          "find": "  obPutW(ram + WR_PARTY_X, px); obPutW(ram + WR_PARTY_Y, py);\n",
+          "replace": "  obPutW(ram + WR_PARTY_X, px); obPutW(ram + WR_PARTY_Y, py); ram[MR_FIELD_LEAD_FACING] = 1;   /* MUT: the host's facing at the load */\n",
           "why": "the host's $0104 overwrites the arrival byte before the lead's init reads it"
         }
       ]
@@ -79559,7 +79559,7 @@
       "mutations": [
         {
           "file": "src/world_map.c",
-          "find": "  obPutW(ram + WR_PARTY_X, m->posX); obPutW(ram + WR_PARTY_Y, m->posY);\n",
+          "find": "  obPutW(ram + WR_PARTY_X, px); obPutW(ram + WR_PARTY_Y, py);\n",
           "replace": "  /* MUT */\n",
           "why": "C2/2703-271D: the load stores the party's place; without it the place is the last world's"
         },

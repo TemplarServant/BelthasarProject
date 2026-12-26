@@ -105,10 +105,9 @@ int main(int argc, char** argv) {
     pal[c][1] = (uint8_t)((((cgw[c] >> 5) & 31) << 3) | (((cgw[c] >> 5) & 31) >> 2)); \
     pal[c][2] = (uint8_t)((((cgw[c] >> 10) & 31) << 3) | (((cgw[c] >> 10) & 31) >> 2)); }
   PAL_REFRESH(0, 256)
-  CtWorldMover mv;
   static CtWorldStream stm;                             // the streamed 64x32 tilemaps, as in VRAM
   if (datMode) {                                        // fresh state at the packed spawn, as the C2 loader does
-    CtWorldEnter(wram, &mv, spawnX >> 3, spawnY >> 3);
+    CtWorldEnter(wram, spawnX >> 3, spawnY >> 3);
     CtWorldLeadStart(wram, wram + CtWorldLeadBlock(wram));
     CtWorldTilemapBuild(&stm, wram);
   } else {                                              // live state from the dumps

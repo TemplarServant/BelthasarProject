@@ -208,8 +208,7 @@ void fieldLockFrame(uint16_t ob, int frameNo, int tframes, int inWorld, int owPx
     PDIV(64, 6, "pad ours $F0..FF=%02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X oracle=%02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X %02X%02X",
          m[0xF0], m[0xF1], m[0xF2], m[0xF3], m[0xF4], m[0xF5], m[0xF6], m[0xF7], m[0xF8], m[0xF9], m[0xFA], m[0xFB], m[0xFC], m[0xFD], m[0xFE], m[0xFF],
          o[0xF0], o[0xF1], o[0xF2], o[0xF3], o[0xF4], o[0xF5], o[0xF6], o[0xF7], o[0xF8], o[0xF9], o[0xFA], o[0xFB], o[0xFC], o[0xFD], o[0xFE], o[0xFF]);
-  // pos: the overworld player. $0D84/$0D88 is the lead world position (C2/3404's block, B+$14/$18, world.h
-  // CtWorldMover). Ours is the port's $0283/$0285. Overworld only (owPx < 0 on the field); the only projection that sees the player move.
+  // pos: the overworld player. $0D84/$0D88 is the lead world position (C2/3404's block, B+$14/$18). Ours is the port's $0283/$0285. Overworld only (owPx < 0 on the field); the only projection that sees the player move.
   if ((pmask & 16) && inWorld && owPx >= 0) {
     int opx = o[WR_PARTY_X] | (o[WR_PARTY_X + 1] << 8), opy = o[WR_PARTY_Y] | (o[WR_PARTY_Y + 1] << 8);
     int bpx = o[0x0D84] | (o[0x0D85] << 8), bpy = o[0x0D88] | (o[0x0D89] << 8);

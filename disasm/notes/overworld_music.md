@@ -185,7 +185,7 @@ plainly because it is the one thing here that is not measured on the original.
 
 ### The bridge, and the real fix
 
-`field.c` mirrors `$0283/$0285` from the mover (what the ROM does) and hand-carries `$29AE`, `$02AE`,
+`$0283/$0285` are the load's and then the lead's own (C2/2703, C2/3736); `field.c` hand-carries `$29AE`, `$02AE`,
 `$7F01ED` and the mailbox between two images, **because the world still keeps a private `$7E` while the
 field's is the host's**. The real fix is to give the world the host image too; `world.c` indexes
 `ram + 0x10000` for the bank-`$7F` scripts, so that wants the host `Mem` flat at 128 KB — its own change.

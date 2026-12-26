@@ -838,13 +838,12 @@ void CtWorldAmbientFrame(uint8_t* ram, CtWorldCam* c, CtWorldStream* st) {
   owVehTrace(ram, 1);
 }
 
-void CtWorldEnter(uint8_t* ram, CtWorldMover* m, int cell8x, int cell8y) {
-  m->posX = (uint16_t)(cell8x * 8);
-  m->posY = (uint16_t)(cell8y * 8);
+void CtWorldEnter(uint8_t* ram, int cell8x, int cell8y) {
+  const uint16_t px = (uint16_t)(cell8x * 8), py = (uint16_t)(cell8y * 8);
   // C2/2703: the party's place, the arrival cell ($0102 / $0103) in pixels.
-  obPutW(ram + WR_PARTY_X, m->posX); obPutW(ram + WR_PARTY_Y, m->posY);
-  int camX = m->posX - 128; if (camX < 0) camX += 0x600;
-  int camY = m->posY - 112; if (camY < 0) camY += 0x400;
+  obPutW(ram + WR_PARTY_X, px); obPutW(ram + WR_PARTY_Y, py);
+  int camX = px - 128; if (camX < 0) camX += 0x600;
+  int camY = py - 112; if (camY < 0) camY += 0x400;
   for (int bg = 0; bg < 2; bg++) {
     obPutW(ram + WR_VIEW_COL + bg * 2, (uint16_t)(camX >> 3)); obPutW(ram + WR_VIEW_ROW + bg * 2, (uint16_t)(camY >> 3));
     obPutW(ram + WR_BG1HOFS_SHADOW + bg * 2, (uint16_t)camX); obPutW(ram + WR_BG1VOFS_SHADOW + bg * 2, (uint16_t)camY);
