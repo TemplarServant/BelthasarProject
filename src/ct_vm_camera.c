@@ -26,6 +26,8 @@
 #define CTPI 3.14159265358979323846
 #include "ct_vm_priv.h"
 #include "ct_vm_camera.h"
+#include "menu_ram.h"
+#include "bank7f_ram.h"
 
 // ---- Field camera (disasm/notes/field_camera_unification.md) ----
 // The DP=$1D00 scroll ($1D0A/$1D0E coarse, $1D93/$1D96 phase), stepped by the player-controller chain C0/881E. This
@@ -179,28 +181,28 @@ static void camCommit93E1(uint8_t* s) {
   int yp = wY > 0 ? wY : 0, ym = wY < 0 ? -wY : 0;
   s[FV_EDGE_CROSS_RIGHT] = s[FV_EDGE_CROSS_LEFT] = s[FV_EDGE_CROSS_DOWN] = s[FV_EDGE_CROSS_UP] = 0;                                  // 93E1 head: clear streamer flags
   for (int i = 0; i < xp; i++) {                                                      // C0/944B X+
-    camPut16(s, 0x1D87, camGet16(s, 0x1D87) + 1);
+    camPut16(s, BR_FIELD_SCROLL_COUNTERS, camGet16(s, BR_FIELD_SCROLL_COUNTERS) + 1);
     int old = s[FR_CAM_PHASE_X];
     if (old == 0x0F) { s[FR_CAM_LEFT]++; s[FR_CAM_RIGHT]++; s[FV_EDGE_CROSS_RIGHT] = 1; old = 0xFF; }
     if (old == 0x07) { s[FR_CAM_LEFT]++; s[FR_CAM_RIGHT]++; s[FV_EDGE_CROSS_RIGHT] = 1; old = 0x07; }
     s[FR_CAM_PHASE_X] = (uint8_t)(old + 1);
   }
   for (int i = 0; i < xm; i++) {                                                      // C0/947D X-
-    camPut16(s, 0x1D87, camGet16(s, 0x1D87) - 1);
+    camPut16(s, BR_FIELD_SCROLL_COUNTERS, camGet16(s, BR_FIELD_SCROLL_COUNTERS) - 1);
     int old = s[FR_CAM_PHASE_X];
     if (old == 0x00) { s[FR_CAM_RIGHT]--; s[FR_CAM_LEFT]--; s[FV_EDGE_CROSS_LEFT] = 1; old = 0x10; }
     if (old == 0x08) { s[FR_CAM_RIGHT]--; s[FR_CAM_LEFT]--; s[FV_EDGE_CROSS_LEFT] = 1; old = 0x08; }
     s[FR_CAM_PHASE_X] = (uint8_t)(old - 1);
   }
   for (int i = 0; i < yp; i++) {                                                      // C0/94AD Y+
-    camPut16(s, 0x1D89, camGet16(s, 0x1D89) + 1);
+    camPut16(s, BR_FIELD_SCROLL_COUNTERS + 2, camGet16(s, BR_FIELD_SCROLL_COUNTERS + 2) + 1);
     int old = s[FR_CAM_PHASE_Y];
     if (old == 0x0F) { s[FR_CAM_TOP]++; s[FR_CAM_BOTTOM]++; s[FV_EDGE_CROSS_DOWN] = 1; old = 0xFF; }
     if (old == 0x07) { s[FR_CAM_TOP]++; s[FR_CAM_BOTTOM]++; s[FV_EDGE_CROSS_DOWN] = 1; old = 0x07; }
     s[FR_CAM_PHASE_Y] = (uint8_t)(old + 1);
   }
   for (int i = 0; i < ym; i++) {                                                      // C0/94DF Y-
-    camPut16(s, 0x1D89, camGet16(s, 0x1D89) - 1);
+    camPut16(s, BR_FIELD_SCROLL_COUNTERS + 2, camGet16(s, BR_FIELD_SCROLL_COUNTERS + 2) - 1);
     int old = s[FR_CAM_PHASE_Y];
     if (old == 0x00) { s[FR_CAM_TOP]--; s[FR_CAM_BOTTOM]--; s[FV_EDGE_CROSS_UP] = 1; old = 0x10; }
     if (old == 0x08) { s[FR_CAM_TOP]--; s[FR_CAM_BOTTOM]--; s[FV_EDGE_CROSS_UP] = 1; old = 0x08; }
@@ -243,8 +245,8 @@ void CtSceneCameraRequestClear(CtScene* sc) { if (sc) { sc->camReqX = 0; sc->cam
 void CtSceneCameraTick(CtScene* sc) {
   if (!sc) return;
   uint8_t* s = sc->mem->s;
-  int camPxX = camGet16(s, 0x1D0A) * 8 + (s[FR_CAM_PHASE_X] & 7);     // the render camera = the deadzone witness base
-  int camPxY = camGet16(s, 0x1D0E) * 8 + (s[FR_CAM_PHASE_Y] & 7);
+  int camPxX = camGet16(s, FR_CAM_LEFT) * 8 + (s[FR_CAM_PHASE_X] & 7);     // the render camera = the deadzone witness base
+  int camPxY = camGet16(s, FR_CAM_TOP) * 8 + (s[FR_CAM_PHASE_Y] & 7);
   int onX = sc->camHaveLead ? (sc->camLeadX - camPxX) : 128;  // lead on-screen foot (world - camPx); 128/136
   int onY = sc->camHaveLead ? (sc->camLeadY - camPxY) : 136;  //   = centre when there is no lead
   if (s[FV_CAMERA_ALIGN_BUSY] != 0) { camAlign885A(sc, onX, onY); return; } // the align machine owns the camera
@@ -273,15 +275,15 @@ static void cameraLaw7506(uint8_t* s, int arrTileX, int arrTileY) {
   // ($1D1D+1)*2-$1C is one coarse above the top pin, and 757B-7596 stores it as is, so the camera rests 8 px
   // above the top bound. Eight location records do this (00E, 088, 08B, 089, 099, 09A, 0F9, 0FA); none makes
   // a pin negative.
-  camPut16(s, 0x1D0A, caxX); camPut16(s, 0x1D0C, caxX + 0x20);
-  camPut16(s, 0x1D0E, caxY); camPut16(s, 0x1D10, caxY + 0x1C);
+  camPut16(s, FR_CAM_LEFT, caxX); camPut16(s, FR_CAM_RIGHT, caxX + 0x20);
+  camPut16(s, FR_CAM_TOP, caxY); camPut16(s, FR_CAM_BOTTOM, caxY + 0x1C);
 }
 void CtSceneCameraEntry(CtScene* sc, int arrTileX, int arrTileY) {
   if (!sc) return;
   uint8_t* s = sc->mem->s;
   cameraLaw7506(s, arrTileX, arrTileY);
   s[FR_CAM_PHASE_X] = s[FR_CAM_PHASE_Y] = 0;                                  // phases 0 (16-aligned)
-  camPut16(s, 0x1D87, 0); camPut16(s, 0x1D89, 0);             // step counters zeroed at entry
+  camPut16(s, BR_FIELD_SCROLL_COUNTERS, 0); camPut16(s, BR_FIELD_SCROLL_COUNTERS + 2, 0);             // step counters zeroed at entry
   s[FR_SCROLL_FRAC] = s[FR_SCROLL_FRAC + 1] = 0;                                  // fraction accumulators zeroed
   s[FV_CAM_SEEK_STATE] = 0; s[FV_CAM_SEEK_ARRIVED] = 0; s[FV_CAMERA_ALIGN_BUSY] = 0;                // no seek / no align in progress
   sc->bgD2x = sc->bgD2y = sc->bgD3x = sc->bgD3y = 0;          // every layer built at this camera (C0/0A50)
@@ -292,8 +294,8 @@ void CtSceneCameraEntry(CtScene* sc, int arrTileX, int arrTileY) {
   s[FR_SCROLL_FRAC + 2] = s[FR_SCROLL_FRAC + 3] = s[FR_SCROLL_FRAC + 4] = s[FR_SCROLL_FRAC + 5] = 0;          // BG2/BG3 4.4 fraction accumulators
   s[FR_LAYER_MAP_BUILT] = s[FR_LAYER_DETACHED] = 0;                                  // free-scroll / detached-from-camera bits
   s[FV_LAYER_OWN_SPEED] = s[FV_LAYER_OWN_SPEED + 1] = s[FV_LAYER_OWN_SPEED + 2] = s[FV_LAYER_OWN_SPEED + 3] = 0;          // BG2/BG3 own speeds
-  camPut16(s, 0x1D8B, 0); camPut16(s, 0x1D8D, 0);             // BG2 step counters
-  camPut16(s, 0x1D8F, 0); camPut16(s, 0x1D91, 0);             // BG3 step counters
+  camPut16(s, BR_FIELD_SCROLL_COUNTERS + 4, 0); camPut16(s, BR_FIELD_SCROLL_COUNTERS + 6, 0);             // BG2 step counters
+  camPut16(s, BR_FIELD_SCROLL_COUNTERS + 8, 0); camPut16(s, BR_FIELD_SCROLL_COUNTERS + 10, 0);             // BG3 step counters
 }
 
 // C0/A385-A4FB, the location load's layer-scroll setup from the map header at $7E:B500 (md[1] bits $20 / $10 detach
@@ -361,25 +363,28 @@ static int ctPubCounter(const CtScene* sc, const uint8_t* s, int live, int tab, 
   if (s != sc->mem->s || !gHdmaBuilt || !legsOn() || (s[FR_HDMA_BUILD_FLAGS] & 0x80) || s[waveOwner]) return (int16_t)camGet16(s, live);
   const uint8_t* t = s + 0x10000 + ((s[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 4 : 0);
   int shown = (int16_t)(t[tab] | (t[tab + 1] << 8));
-  int b1Live = (int16_t)camGet16(s, bg1), b1Shown = (int16_t)(t[bg1 - 0x1D87 + 0x1508] | (t[bg1 - 0x1D87 + 0x1509] << 8));
+  int b1Live = (int16_t)camGet16(s, bg1), b1Shown = (int16_t)(t[bg1 - BR_FIELD_SCROLL_COUNTERS + B7_FIELD_HDMA_BG1_SCROLL] |
+    (t[bg1 - BR_FIELD_SCROLL_COUNTERS + B7_FIELD_HDMA_BG1_SCROLL + 1] << 8));
   return shown + b1Live - b1Shown;                             // (THE PUBLISHED COUNTERS)
 }
 // A layer's own shown word (L = 1 BG2, 2 BG3; v = 0 H, 1 V) for a reader that places the layer by its counter alone:
 // 1 and the word of the set on screen, or 0 where the live counter is the picture's. song_load_freeze.md.
 int CtSceneShownCounter(const CtScene* sc, const uint8_t* s, int L, int v, int* out) {
-  static const int waveOf[3] = { 0, 0x1DFD, 0x1DF9 };
+  static const int waveOf[3] = { 0, FR_BG2_WAVE_ON, MR_FIELD_WINDOW_WAVE_ON };
   if (!sc || !s || L < 1 || L > 2) return 0;
   if (s != sc->mem->s || !gHdmaBuilt || !legsOn() || (s[FR_HDMA_BUILD_FLAGS] & 0x80) || s[waveOf[L]]) return 0;
-  const uint8_t* t = s + 0x10000 + ((s[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 4 : 0) + 0x1508 + L * 8 + (v ? 2 : 0);
+  const uint8_t* t = s + 0x10000 + ((s[FR_HDMA_BUILD_FLAGS] & 0x0F) ? 4 : 0) + B7_FIELD_HDMA_BG1_SCROLL + L * 8 + (v ? 2 : 0);
   if (out) *out = (int16_t)(t[0] | (t[1] << 8));
   return 1;
 }
 void CtSceneLayerOffsetsOf(const CtScene* sc, const uint8_t* s, int* bg2x, int* bg2y, int* bg3x, int* bg3y) {
   if (!sc || !s) return;
-  const int c2x = ctPubCounter(sc, s, 0x1D8B, 0x1510, 0x1D87, 0x1DFD), c2y = ctPubCounter(sc, s, 0x1D8D, 0x1512, 0x1D89, 0x1DFD);
-  const int c3x = ctPubCounter(sc, s, 0x1D8F, 0x1518, 0x1D87, 0x1DF9), c3y = ctPubCounter(sc, s, 0x1D91, 0x151A, 0x1D89, 0x1DF9);
-  int b1x = (int16_t)camGet16(s, 0x1D87), b1y = (int16_t)camGet16(s, 0x1D89);
-  int cx = camGet16(s, 0x1D0A) * 8 + (s[FR_CAM_PHASE_X] & 7), cy = camGet16(s, 0x1D0E) * 8 + (s[FR_CAM_PHASE_Y] & 7);
+  const int c2x = ctPubCounter(sc, s, BR_FIELD_SCROLL_COUNTERS + 4, B7_FIELD_HDMA_BG2_SCROLL, BR_FIELD_SCROLL_COUNTERS, FR_BG2_WAVE_ON),
+            c2y = ctPubCounter(sc, s, BR_FIELD_SCROLL_COUNTERS + 6, B7_FIELD_HDMA_BG2_SCROLL + 2, BR_FIELD_SCROLL_COUNTERS + 2, FR_BG2_WAVE_ON);
+  const int c3x = ctPubCounter(sc, s, BR_FIELD_SCROLL_COUNTERS + 8, B7_FIELD_HDMA_BG3_SCROLL, BR_FIELD_SCROLL_COUNTERS, MR_FIELD_WINDOW_WAVE_ON),
+            c3y = ctPubCounter(sc, s, BR_FIELD_SCROLL_COUNTERS + 10, B7_FIELD_HDMA_BG3_SCROLL + 2, BR_FIELD_SCROLL_COUNTERS + 2, MR_FIELD_WINDOW_WAVE_ON);
+  int b1x = (int16_t)camGet16(s, BR_FIELD_SCROLL_COUNTERS), b1y = (int16_t)camGet16(s, BR_FIELD_SCROLL_COUNTERS + 2);
+  int cx = camGet16(s, FR_CAM_LEFT) * 8 + (s[FR_CAM_PHASE_X] & 7), cy = camGet16(s, FR_CAM_TOP) * 8 + (s[FR_CAM_PHASE_Y] & 7);
   int det2 = s[FR_LAYER_MAP_BUILT] & 0x02, det3 = s[FR_LAYER_MAP_BUILT] & 0x04;
   // A camera-built BG2 in the half-camera map mode ($0BC9 bit 7) is built from C0/792F's window, `$12 = ($0A >> 1)
   // & FE` / `$16 = $0E >> 1` of the entry camera (C0/74B1), so its map pixel is that window's origin plus its counter.
@@ -415,7 +420,7 @@ void CtSceneCameraPx(const CtScene* sc, int* camx, int* camy) {
 }
 void CtSceneCameraPxOf(const uint8_t* s, int* camx, int* camy) {
   if (!s) return;
-  if (camx) *camx = camGet16(s, 0x1D0A) * 8 + (s[FR_CAM_PHASE_X] & 7);
-  if (camy) *camy = camGet16(s, 0x1D0E) * 8 + (s[FR_CAM_PHASE_Y] & 7);
+  if (camx) *camx = camGet16(s, FR_CAM_LEFT) * 8 + (s[FR_CAM_PHASE_X] & 7);
+  if (camy) *camy = camGet16(s, FR_CAM_TOP) * 8 + (s[FR_CAM_PHASE_Y] & 7);
 }
 

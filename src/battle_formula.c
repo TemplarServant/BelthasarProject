@@ -87,8 +87,8 @@ static void battleStatFetch(uint8_t* s) {
   s[0x16] = 0; s[0x17] = 0; s[0x18] = 0; s[0x19] = 0;          // D176 STX $16 / D178 STX $18
   int b4 = s[BR_ATTACKER_BLOCK_OFS] | (s[BR_ATTACKER_BLOCK_OFS + 1] << 8);
   int b6 = s[BR_TARGET_BLOCK_OFS] | (s[BR_TARGET_BLOCK_OFS + 1] << 8);
-  s[0x16] = s[(0x5E2D + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A
-  s[0x18] = s[(0x5E2D + s[BR_ATTACK_HEADER + 4] + b6) & 0xFFFF];             // D18D-D19D
+  s[0x16] = s[(BR_COMBATANT_BLOCK + s[BR_ATTACK_HEADER + 3] + b4) & 0xFFFF];             // D17A-D18A
+  s[0x18] = s[(BR_COMBATANT_BLOCK + s[BR_ATTACK_HEADER + 4] + b6) & 0xFFFF];             // D18D-D19D
 }
 // C1/DE9E and C1/DEF0 -- the status terms of the physical hit roll, between C1/D174 and C1/DC64, on $16 (hit) and $18
 // (evade). Each `x * n / 20 + 1` is C1/C90B then C1/C92A by 0x14, the divide entered with the multiply's carry.
@@ -102,13 +102,13 @@ static int battleHitScale(uint8_t* s, int v, int n) {
 }
 static void battleHitModsDE9E(uint8_t* s) {
   int ab = s[BR_ATTACKER_BLOCK_OFS] | (s[BR_ATTACKER_BLOCK_OFS + 1] << 8);
-  uint8_t st = s[(0x5E4B + ab) & 0xFFFF];                          // DE9E-DEA1
+  uint8_t st = s[(BR_COMBATANT_STATUS + 1 + ab) & 0xFFFF];                          // DE9E-DEA1
   if (st & 0x05) { int v = battleHitScale(s, s[0x16], 5); s[0x16] = (uint8_t)v; s[0x17] = (uint8_t)(v >> 8); }   // DEA4-DEC7
   else if (st & 0x40) { int v = battleHitScale(s, s[0x16], 0x0F); s[0x16] = (uint8_t)v; s[0x17] = (uint8_t)(v >> 8); }   // DEC9-DEED
 }
 static void battleEvadeModsDEF0(uint8_t* s) {
   int tb = s[BR_TARGET_BLOCK_OFS] | (s[BR_TARGET_BLOCK_OFS + 1] << 8), ab = s[BR_ATTACKER_BLOCK_OFS] | (s[BR_ATTACKER_BLOCK_OFS + 1] << 8);
-  uint8_t buff = s[(0x5E4D + tb) & 0xFFFF] | s[(0x5E52 + tb) & 0xFFFF];   // DEF0-DEF6
+  uint8_t buff = s[(BR_COMBATANT_STATUS + 3 + tb) & 0xFFFF] | s[(BR_COMBATANT_STATUS + 8 + tb) & 0xFFFF];   // DEF0-DEF6
   if (buff & 0x40) {                                               // DEF9-DF1B
     s[0x28] = s[0x18]; s[0x29] = s[0x19]; s[0x2A] = 5; s[0x2B] = 0;
     battleMul16(s, 0);
@@ -119,7 +119,7 @@ static void battleEvadeModsDEF0(uint8_t* s) {
     battleMul16(s, 0);
     s[0x18] = s[0x2C]; s[0x19] = s[0x2D];
   } else {
-    uint8_t st = s[(0x5E4B + tb) & 0xFFFF];                        // DF35-DF3B (and `STA $0E`)
+    uint8_t st = s[(BR_COMBATANT_STATUS + 1 + tb) & 0xFFFF];                        // DF35-DF3B (and `STA $0E`)
     s[0x0E] = st;
     int v = -1;
     if (st & 0x82) v = battleHitScale(s, s[0x18], 4);              // DF3D-DF60
@@ -130,7 +130,7 @@ static void battleEvadeModsDEF0(uint8_t* s) {
     }
     if (v >= 0) { s[0x18] = (uint8_t)v; s[0x19] = (uint8_t)(v >> 8); }
   }
-  int al = s[(0x5E3F + ab) & 0xFFFF], tl = s[(0x5E3F + tb) & 0xFFFF];   // DFD3-DFDC
+  int al = s[(BR_COMBATANT_LEVEL + ab) & 0xFFFF], tl = s[(BR_COMBATANT_LEVEL + tb) & 0xFFFF];   // DFD3-DFDC
   if (al >= tl) {                                                  // DFDF BCC ->E005
     s[0x28] = (uint8_t)(al - tl); s[0x29] = 0; s[0x2A] = 0x14; s[0x2B] = 0;   // DFE1-DFEB (SEC / SBC: carry set)
     battleDiv32(s, 1);                                             // DFED JSR C1/C92A
@@ -188,7 +188,7 @@ static void battleStageAtkHeader(CtBattleHost* h, int atk) {
     tbl = ROM_PC_ATK_REC;
     idx = (unsigned)battlePcAtkRecord(s, rom, atk, NULL, NULL);
     int cid = s[BR_ROSTER_ID + atk];
-    memset(s + 0xB328, 0, 0x84);                                // D523 JSL FD/ACFD
+    memset(s + BR_DELTA_SLOT_VALUE, 0, 0x84);                                // D523 JSL FD/ACFD
     s[BR_MULTI_HIT_SUM] = 0; s[BR_MULTI_HIT_SUM + 1] = 0; s[BR_STEAL_MARKER] = 0;                // D527-D52C
     if (cid < 8) {
       unsigned act = CtRomByte(rom, 0x400000L, (long)(ROM_PC_ACTION_SEL + cid)), rec = ROM_PC_ACT_REC + act * 11u;
@@ -206,7 +206,7 @@ static void battleStageAtkHeader(CtBattleHost* h, int atk) {
     // an enemy tech), else C1/D8D1 (CC/88CA -> CC/89C6): the same routine over their own tables. Not ported: a second
     // id (a second effect); CT_BATTLE_TRACE reports one. battle_status_pipeline.md S7.2 and "Source notes".
     s[BR_ATTACKER_HDR_FLAGS] = 0; s[BR_ATTACKER_HDR_BYTE8] = 0;
-    memset(s + 0xB328, 0, 0x84);                                           // D7C4 / D8D1 JSL FD/ACFD
+    memset(s + BR_DELTA_SLOT_VALUE, 0, 0x84);                                           // D7C4 / D8D1 JSL FD/ACFD
     s[BR_MULTI_HIT_SUM] = 0; s[BR_MULTI_HIT_SUM + 1] = 0;                                          // D7C8-D7CA
     int ab = battleBlock(atk);
     int cls2 = (s[BR_ENEMY_TURN_OP] == 2);
@@ -311,7 +311,7 @@ static unsigned battleDefenceE65Fx(const uint8_t* s, int tgt, int defsel) {
 // work word `$AD89` (C1/EA6F's extras, the crit and C1/EBF8's staging go on from it).
 static int battleDcadStore(uint8_t* s, int dmg) {
   dmg = battleDamageFloor(dmg);
-  battlePutW16(s, 0xAD89, dmg);
+  battlePutW16(s, BR_STAGE_AMOUNT, dmg);
   return dmg;
 }
 static int battleDcad(CtBattleHost* h, int tgt, unsigned base, unsigned def, int bonus) {
@@ -707,7 +707,7 @@ static int battleExtraEffect(CtBattleHost* h, int b2cc, int el, int tgt, int dmg
     // stream $B3E6 -- and at or below the rate `$AD89 = $AD89 * $1E` (C1/C90B, the low word) and `$AE9B |= 80`. The
     // PCs' physical attack, actions 75-7B (`$B2CC` 01 = `00 00 02`); no other action's table entry names it.
     int ab = s[BR_ATTACKER_BLOCK_OFS] | (s[BR_ATTACKER_BLOCK_OFS + 1] << 8);
-    int rate = s[(0x5E72 + ab) & 0xFFFF];
+    int rate = s[(BR_COMBATANT_CRIT_RATE + ab) & 0xFFFF];
     s[0x1C] = (uint8_t)rate;                                              // ED89-ED8F
     int roll = battleRngCrit(s, rom, 99);                                 // ED91-ED95
     // Note: no check covers the `<=` (ED98 CMP / BEQ / BCS): no pinned draw equals a rate.
@@ -1001,7 +1001,7 @@ void battleCommitDemoTech(CtBattleHost* h, int seat, int techId, int tgt) {
 // The ShowDamage records drawn by ops 0x50-0x55: one 4-byte record per combatant at C1/E89F's index `$B1FD * 4 +
 // $AD9B * 0x2C`; FD/ACEE zeroes $AD9B and all 0xB0 bytes at every command's dispatch and when the action closes.
 void battleShowRecordsClear(uint8_t* s) {                  // FD/ACEE
-  s[BR_POPUP_SET] = 0; memset(s + 0xAD9C, 0, 0xB0);
+  s[BR_POPUP_SET] = 0; memset(s + BR_POPUP_REC_VALUE, 0, 0xB0);
 }
 static void battleShowRecordPut(uint8_t* s, int cmb, int value, int kind) {   // C1/E89F + the kind/value stores
   if (cmb < 0 || cmb >= 11) return;
@@ -1315,7 +1315,7 @@ static void battleStageEBF8(uint8_t* s, int tgt, int value, int flag) {
   int y = s[BR_EFFECT_INDEX] * 0x2C + tgt * 4;
   if (y + 3 >= 0x84) return;
   s[BR_DELTA_SLOT_VALUE + y] = (uint8_t)value; s[BR_DELTA_SLOT_VALUE + 1 + y] = (uint8_t)(value >> 8); s[BR_DELTA_SLOT_FLAGS + y] = (uint8_t)flag;
-  battlePutW16(s, 0xAD89, value & 0xFFFF);                         // (EC0C `STA $AD89`: the word the slot took stays there)
+  battlePutW16(s, BR_STAGE_AMOUNT, value & 0xFFFF);                         // (EC0C `STA $AD89`: the word the slot took stays there)
 }
 // C1/D508 -- the target's "last hit by" record: $B192 + tgt*4 := $B18E..$B191.
 static void battleLastHitD508(uint8_t* s, int tgt) {
@@ -1331,9 +1331,9 @@ static void battleMissE8E2(CtBattleHost* h, int tgt, int v1A, int v1C) {
   battleShowRecordPut(s, tgt, 0, 5);                               // E8FE-E90D / E92D-E93C / E956-E965
   // (E910-E91A stages `$AD89` as it stands -- the routine loads no value -- under the no-apply flag 20; the port's slot
   //  takes 0, and the work word is left as it was.)
-  int ad89 = battleW16(s, 0xAD89);
+  int ad89 = battleW16(s, BR_STAGE_AMOUNT);
   battleStageEBF8(s, tgt, 0, 0x20);                                // E910-E91A
-  battlePutW16(s, 0xAD89, ad89);
+  battlePutW16(s, BR_STAGE_AMOUNT, ad89);
   if (a) s[BR_ACTION_HDR_FLAGS] |= 0x40;                                        // E91D-E922 / E94C-E951
 }
 // C1/DB5E -- the cure: $16 bit 7 un-deads (`+0x1D &= 7F`), then +0x1D &= C0, +0x1E := 0, +0x1F &= C2, and a PC
@@ -1599,7 +1599,7 @@ void battleTechCoReloadBDB3(CtBattleHost* h, int techId) {
 int battleTechFeasibleD74F(CtBattleHost* h, int techId) {
   uint8_t* s = h->mem; const uint8_t* rom = CtBattleRom(NULL);
   if (!rom) return 0;
-  memset(s + 0xB328, 0, 0x84);                                    // D523 JSL FD/ACFD
+  memset(s + BR_DELTA_SLOT_VALUE, 0, 0x84);                                    // D523 JSL FD/ACFD
   s[BR_MULTI_HIT_SUM] = 0; s[BR_MULTI_HIT_SUM + 1] = 0; s[BR_STEAL_MARKER] = 0;                    // D527-D52C
   s[BR_ACTION_REC_INDEX] = (uint8_t)techId;
   { int b2c3 = techId * 11; s[BR_ACTION_REC_OFS] = (uint8_t)b2c3; s[BR_ACTION_REC_OFS + 1] = (uint8_t)(b2c3 >> 8); }   // D52F-D53F
@@ -1610,18 +1610,18 @@ int battleTechFeasibleD74F(CtBattleHost* h, int techId) {
     int ch = s[BR_TECH_PARTICIPANTS + k];
     if (ch == 0xFF) continue;                                      // D75B-D75D
     int x = s[BR_CHAR_SEAT + ch];                                        // D75F-D763
-    if (s[(0xA0D1 + x) & 0xFFFF]) { fail = 1; break; }             // D764-D767
+    if (s[(BR_SEAT_LOCKED + x) & 0xFFFF]) { fail = 1; break; }             // D764-D767
     s[0x2A] = (uint8_t)x; s[0x2B] = 0; s[0x32] = (uint8_t)x; s[0x33] = 0;   // D769-D76B
     s[0x28] = 0x80; s[0x29] = 0;                                   // D76D-D770
     battleMul16(s, 0);                                             // D772 JSR C1/C90B
     int blk = s[0x2C] | (s[0x2D] << 8);                            // D775-D777 $AE5B
     s[0x28] = (uint8_t)techId; s[0x29] = 0; s[0x2A] = 0x0B; s[0x2B] = 0;   // D783 JSR ($DA31,X): C1/CB48's `STX $28 / STX $2A`
     battleMul16(s, 0);                                             //   and its C1/C90B (id * 11)
-    int cost = battleTechCostScale(s[(0xB3BA + x) & 0xFFFF], battleTechCostK(rom, techId, k));   // D786-D78C
-    int mp = s[(0x5E34 + blk) & 0xFFFF] | (s[(0x5E35 + blk) & 0xFFFF] << 8);   // D78F-D797
+    int cost = battleTechCostScale(s[(BR_SEAT_ACCESSORY + x) & 0xFFFF], battleTechCostK(rom, techId, k));   // D786-D78C
+    int mp = s[(BR_CUR_MP + blk) & 0xFFFF] | (s[(BR_CUR_MP + 1 + blk) & 0xFFFF] << 8);   // D78F-D797
     s[BR_TECH_CHECK_BLOCK_MP] = (uint8_t)mp; s[BR_TECH_CHECK_BLOCK_MP + 1] = (uint8_t)(mp >> 8);
     if (cost > mp) { fail = 1; break; }                            // D79D-D7A2 BEQ ok / BCS fail
-    if (s[(0x5E4B + blk) & 0xFFFF] & 0x08) { fail = 1; break; }   // D7A4-D7A9
+    if (s[(BR_COMBATANT_STATUS + 1 + blk) & 0xFFFF] & 0x08) { fail = 1; break; }   // D7A4-D7A9
   }
   s[BR_TECH_CHECK_FAIL] = fail ? 0xFF : 0x00;                                  // D7B8 / D7BF
   return fail;
@@ -1638,7 +1638,7 @@ static void battleDrainE77B(CtBattleHost* h, int v1A) {
   s[0x1A] = (uint8_t)v1A;
   int tbo = s[BR_TARGET_BLOCK_OFS] | (s[BR_TARGET_BLOCK_OFS + 1] << 8);
   int a16 = (tbo + (s[0x1A] | (s[0x1B] << 8))) & 0xFFFF;          // E77F-E782 (CLC / ADC $1A, sixteen bits)
-  int mx = battleW16(s, (0x5E2F + a16) & 0xFFFF);                 // E785
+  int mx = battleW16(s, (BR_COMBATANT_BLOCK + 2 + a16) & 0xFFFF);                 // E785
   s[0x28] = (uint8_t)mx; s[0x29] = (uint8_t)(mx >> 8);            // E788
   s[0x2A] = s[0x18]; s[0x2B] = 0;                                 // E78D-E790
   int c = battleMul16(s, (tbo + (s[0x1A] | (s[0x1B] << 8))) > 0xFFFF);   // E792 (the ADC's carry)
@@ -1652,30 +1652,30 @@ static void battleDrainE77B(CtBattleHost* h, int v1A) {
   if (!amt) amt = 1;                                              // E7C3-E7C8
   if (v1A == 7) {                                                 // E7CE-E7EA
     s[BR_DELTA_STAGE_FLAGS] = 0xC0;
-    int cur = battleW16(s, (0x5E34 + tbo) & 0xFFFF); if (cur < amt) amt = cur;
+    int cur = battleW16(s, (BR_CUR_MP + tbo) & 0xFFFF); if (cur < amt) amt = cur;
   } else if (v1A == 3) {                                          // E7EC-E804
     s[BR_DELTA_STAGE_FLAGS] = 0x80;
-    int cur = battleW16(s, (0x5E30 + tbo) & 0xFFFF); if (cur < amt) amt = cur;
+    int cur = battleW16(s, (BR_CUR_HP + tbo) & 0xFFFF); if (cur < amt) amt = cur;
   }
   if (getenv("CT_BATTLE_TRACE"))
     fprintf(stderr, "drain f%d kind %d stat $%04X=%d x%d -> %d (tbo %04X $1B %02X)\n", h->frames, v1A,
-            (0x5E2F + a16) & 0xFFFF, mx, s[0x18], amt, tbo, s[0x1B]);
+            (BR_COMBATANT_BLOCK + 2 + a16) & 0xFFFF, mx, s[0x18], amt, tbo, s[0x1B]);
   s[0x00] = (uint8_t)amt; s[0x01] = (uint8_t)(amt >> 8);          // E7C9 STA $00
   s[0x10] = 0; s[0x11] = 0; s[0x10] = (uint8_t)(s[BR_CURRENT_ACTOR] << 2);  // E806 JSR C1/E8C0: E8C0-E8C9
   s[0x28] = s[BR_POPUP_SET]; s[0x29] = 0; s[0x2A] = 0x2C; s[0x2B] = 0;  //   E8CB-E8D4
   battleMul16(s, 0);                                              //   E8D6
   s[0x10] = (uint8_t)(s[0x2C] + s[0x10]);                         //   E8D9-E8DE
   int x10 = s[0x10];
-  battlePutW16(s, 0xAD9C + x10, amt);                             // E809-E810
-  battlePutW16(s, 0xAD89, amt);                                   // E816-E81C
+  battlePutW16(s, BR_POPUP_REC_VALUE + x10, amt);                             // E809-E810
+  battlePutW16(s, BR_STAGE_AMOUNT, amt);                                   // E816-E81C
   battleStatusStageEBF8(s, s[BR_CURRENT_ACTOR]);                            // E81F: the attacker's slot (restored: negated)
   int x0E = battleRecIndexE89F(s, s[BR_FORMULA_TARGET]);                     // E822
-  battlePutW16(s, 0xAD9C + x0E, amt);                             // E825-E82C
+  battlePutW16(s, BR_POPUP_REC_VALUE + x0E, amt);                             // E825-E82C
   s[BR_DELTA_STAGE_FLAGS] = (v1A == 3) ? 0x00 : 0x40;                           // E832-E843
-  battlePutW16(s, 0xAD89, amt);                                   // E846-E848
+  battlePutW16(s, BR_STAGE_AMOUNT, amt);                                   // E846-E848
   battleStatusStageEBF8(s, s[BR_FORMULA_TARGET]);                            // E84B: the target's
-  battlePutW16(s, 0xAD9E + x0E, v1A == 3 ? 3 : 4);                // E84E-E86D
-  battlePutW16(s, 0xAD9E + x10, v1A == 3 ? 1 : 2);                // E86F-E88D
+  battlePutW16(s, BR_POPUP_REC_KIND + x0E, v1A == 3 ? 3 : 4);                // E84E-E86D
+  battlePutW16(s, BR_POPUP_REC_KIND + x10, v1A == 3 ? 1 : 2);                // E86F-E88D
   battleFormulaWake(h, s[BR_FORMULA_TARGET]);                                // E890 JSR C1/E63B
   if (getenv("CT_BATTLE_TRACE"))
     fprintf(stderr, "drainfx f%d atk=%d tgt=%d %s %d ($1B=%02X)\n", h->frames, s[BR_CURRENT_ACTOR], s[BR_FORMULA_TARGET], v1A == 3 ? "HP" : "MP",
@@ -1766,7 +1766,7 @@ static int battleKindRun(CtBattleHost* h, int kind, int seat, int magic, const c
     case 7: {                                                     // C1/D3F4: the heal, then the attacker's own HP
       battleKindRun(h, 0, seat, magic, tag, id, k, eff);          // D3F4 JSR C1/D221
       int ab = s[BR_ATTACKER_BLOCK_OFS] | (s[BR_ATTACKER_BLOCK_OFS + 1] << 8);
-      battlePutW16(s, 0xAD89, battleW16(s, (0x5E30 + ab) & 0xFFFF));   // D3F7-D3FF: its curHP
+      battlePutW16(s, BR_STAGE_AMOUNT, battleW16(s, (BR_CUR_HP + ab) & 0xFFFF));   // D3F7-D3FF: its curHP
       s[BR_DELTA_STAGE_FLAGS] = 0;                                              // D405-D40B
       battleStatusStageEBF8(s, s[BR_CURRENT_ACTOR]);                        // D40E: staged against itself (C1/EC7F: 0 HP)
       s[BR_POPUP_SET] = 0;                                              // D411
@@ -1787,7 +1787,7 @@ void battleTechExecute(CtBattleHost* h, int techId) {
   for (int vi = 0; vi < 8; vi++) { h->actTgtVal[vi] = 0; h->actTgtApply[vi] = 0; }
   if (!rom) return;
   const int tr = getenv("CT_BATTLE_TRACE") != NULL;
-  memset(s + 0xB328, 0, 0x84);                                    // D523 JSL FD/ACFD
+  memset(s + BR_DELTA_SLOT_VALUE, 0, 0x84);                                    // D523 JSL FD/ACFD
   s[BR_MULTI_HIT_SUM] = 0; s[BR_MULTI_HIT_SUM + 1] = 0; s[BR_STEAL_MARKER] = 0;                    // D527-D52C
   s[BR_ACTION_REC_INDEX] = (uint8_t)techId;
   int b2c3 = techId * 11;                                         // D52F-D53F

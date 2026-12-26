@@ -114,7 +114,7 @@ enum {
   BR_PC_LADDER_ENTRANCE       = 0x5DDD,   // the PC pose ladder was armed by the entrance: 1 from C1/3504, STZ by the defeat's C1/3563 (0 at the victory); C1/36EF reads it on a zero dwell, both arms reaching C1/3705
   BR_PC_LADDER_DEFEAT         = 0x5DDE,   // 1 = the pose ladder's defeat arm (C1/3566; STZ at the entrance C1/3509): C1/36AC then skips the dead check, so a fallen PC plays the defeat window
   BR_PC_LADDER_WINDOW         = 0x5DF1,   // [2 * seat] the PC pose ladder's window offset (word): 0000 / 0030 the entrance (C1/34EB / C1/34F7), 0028 the victory (C1/35CA), 0020 the defeat (C1/355A); C1/3617 / C1/3621 add it to the seat's dwell and pose pointers ($1CBA / $1C99)
-  BR_MOVE_REQ_BY_COMBATANT    = 0x5E0A,   // [combatant] ENEMY_MOVE_REQ indexed by combatant (= $5E0D - 3, enemies only): C1/DE07 `STA $5E0A,X` zeroes a dying enemy's request (X = the victim, CPX #03 first), the turn gate C1/84A3 reads it
+  BR_MOVE_REQ_BY_COMBATANT    = 0x5E0A,   // [combatant] ENEMY_MOVE_REQ indexed by combatant (= $5E0D - 3): 04 with STOP, a character's too (C1/B216-B21F); C1/DE07 `STA $5E0A,X` zeroes a dying enemy's request (X = the victim, CPX #03 first), the turn gate C1/84A3 reads it
   BR_ENEMY_MOVE_REQ           = 0x5E0D,   // [slot] the move mode the AI requested ($AEE5, C1/982D); goes live into $974A at C1/336A
   BR_TARGET_REQ_BY_COMBATANT  = 0x5E12,   // [combatant] ENEMY_TARGET_REQ indexed by combatant (= $5E15 - 3, enemies only): the dead-flag sweep C1/B248 `LDA $5E12,Y` (CPY #03 first) takes a gone enemy's target, and drops its remembered $B23F / $B2B3 when that target is gone too
   BR_ENEMY_TARGET_REQ         = 0x5E15,   // [slot] the target the AI's evaluation stored (TARGET_LIST[0], C1/9836); C1/3742 refreshes the mover's $9752 from it
@@ -124,8 +124,11 @@ enum {
   BR_CUR_HP                   = 0x5E30,   // [0x80 * combatant] the current HP (word), the battle block $5E2D's +3 (C1/ED12 applies the damage)
   BR_MAX_HP                   = 0x5E32,   // [0x80 * combatant] the most HP (word), the battle block's +5 (C1/0366, C1/03E1, C1/B09D)
   BR_CUR_MP                   = 0x5E34,   // [0x80 * combatant] the current MP (word), the battle block's +7 (C1/041F, C1/066B; C1/ED27-ED65 spend and give it)
+  BR_COMBATANT_LEVEL          = 0x5E3F,   // [0x80 * combatant] the level, the battle block's +12: the hit roll's level term compares the two (C1/DFD6-DFDC), the PCs' and the magic formulas multiply by it (C1/E207, C1/FACD)
   BR_COMBATANT_ATTACK_REC     = 0x5E48,   // [0x80 * combatant] the battle block's +1B, the record of the combatant's own plain attack: what an enemy's attack op with first operand 1 runs (C1/9A02-9A14 into ACTION_REC_INDEX)
   BR_COMBATANT_STATUS         = 0x5E4A,   // [0x80 * combatant] the battle block's +1D, the status bytes: the first's bit 7 the combatant is down (C1/B283-B2B4); the scan C1/2FE3 reads the ones after it by CC's table
+  BR_COMBATANT_STAMINA        = 0x5E64,   // [0x80 * combatant] the stamina, the battle block's +37: poison takes the most HP / (half of it + 8) and waits its reload + this (C1/88FA-890C); the attack term of C1/E370
+  BR_COMBATANT_CRIT_RATE      = 0x5E72,   // [0x80 * combatant] the critical's rate in percent, the battle block's +45 (C1/ED8C, against a 0..99 roll; the boot's FD/B3F8)
   BR_ENEMY_BLOCK              = 0x5FAD,   // [0x80 * slot] an enemy slot's battle block (= COMBATANT_BLOCK + 3 * 0x80, FD:A811): +0 the enemy id (FD/B43C-B45D), +3 its HP
   BR_ARENA_GRID               = 0x7BFD,   // [(y & 0xF0) | (x >> 4)] the arena's 16x16 collision grid, a byte per 16 px tile: C0 the border, bit 6 solid ($2B23 bit 7 >> 1), bit 7 from $2A23 (CC/E45E-E4B8); the walk probe C1/6B78 stops on C0; CC/F110 copies it to $7CFD
   BR_MSG_WINDOW_ROWS          = 0x7FFD,   // [2 * cell] the message window's tilemap rows, 0x300 bytes, made once at the boot (CC/E4FC-E563): twelve rows, for the map at VRAM $7800
@@ -548,6 +551,7 @@ enum {
   BR_DYING_MARK_HELD_BY_COMBATANT = 0xAE62,   // [combatant] the enemies' DYING_MARK bytes set aside around the early death scan, indexed by combatant (= $AE65 - 3, enemies only): C1/B762-B76A moves $AEB3,slot to $AE65,slot, C1/B7BC `STZ $AE62,X` drops the entry of the enemy it marks now, C1/B7DF puts the rest back after the scan
   BR_SEAT_FORWARD             = 0xAE6D,   // [combatant] the forwarding table: who took this combatant's place; the identity at the boot (FD/B223), swapped by the enemy swap (C1/9C06-9C17), read by the target redirect C1/C8F7 (C1/C903)
   BR_EXTRA_EFFECT_SEL_WEAPON_SAVED = 0xAE78,   // EXTRA_EFFECT_SEL kept across the weapon's own extra effect: saved at C1/EA6F-EA72, the attacker's +$46 replaces it for its pass (C1/EA89), put back at C1/EA95-EA98
+  BR_CHAOS_SEEN               = 0xAE7A,   // [combatant] the chaos bit (status +1E bit 2) as the last rebuild saw it (C1/B1F3-B213): a change makes the enemy's AI choose again
   BR_MULTI_HIT_SUM            = 0xAE7B,   // the action's running damage sum (word): += each hit's damage (C1/DE79-DE7D), 0 at the formula's prelude (C1/D527, C1/D7C8); kind 8 stages it (C1/D478)
   BR_DEATH_LATCHED            = 0xAE82,   // [combatant] the combatant's death is on record: 1 with DYING_MARK (C1/B7AF-B7B6, C1/EC6E-EC71) and per dying enemy at the scan's head (C1/AC6C); the fallen sweeps skip it (C1/B78B, C1/B3A3); the slots' ($AE85) are the field's killed mask $7F01EE (FD/AAB0)
   BR_ACTION_HDR_BYTE0         = 0xAE90,   // the action header's first byte (ACTION_ACTOR, ACTION_KIND, ACTION_ID, ACTION_HDR_FLAGS follow at $AE91-$AE94): 00 from every writer (C1/ACF3 the enemy's command, C1/BACA the item, C1/BB94 the tech, C1/BFD1 the status actions)
@@ -627,6 +631,7 @@ enum {
   BR_AI_LAST_COMMIT_STATE     = 0xB24A,   // [slot] AI_COMMIT_STATE as the slot's last walk left it (C1/B025-B02C, C1/879A-87A2; STZ C1/8C14): non-zero keeps the enemy out of its turn at the scanner (C1/84C0 `LDA $B247,X` by combatant)
   BR_AI_EVAL_SLOT             = 0xB252,   // the enemy slot the AI walk is on (C1/8C09)
   BR_AI_SECTION_WALK          = 0xB263,   // [slot] the section the AI walk is on: INC per section (C1/B082, C1/87E7), 0 at the block's end (C1/B08B); AI_SECTION takes it when it differs (C1/8C6D-8CBB)
+  BR_AI_SECTION_BY_COMBATANT  = 0xB268,   // [combatant] AI_SECTION indexed by combatant (= $B26B - 3): FF when the chaos bit changes (C1/B1FD, C1/B20E), with no test for a character -- theirs lands on $B268-$B26A, slots 5-7 of AI_SECTION_WALK
   BR_AI_SECTION               = 0xB26B,   // [slot] the section the last evaluation chose, FF none (FD/B7DB)
   BR_AI_SECTION_ENTRY         = 0xB273,   // the script entry a commit takes (word, bank $CC): the first past the section's conditions (C1/8C60), moved on by op 04's random pick (C1/98CE-993E); AI_TURN_ENTRY and AI_COMMITTED_ENTRY copy it (C1/8C97, C1/8CC0)
   BR_WEAPON_EFFECT_STRUCK     = 0xB29A,   // [combatant] the weapon's extra-effect selector (attacker +$46, not FF) by the target it struck (C1/E98C-E99F); eleven bytes zeroed at each effect's head (C1/D6E7, C1/D880, C1/D986); never read
