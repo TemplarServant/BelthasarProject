@@ -31565,7 +31565,7 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    owFarLzTo(ram, 0x7F, 0x9000, 0xFDF0, 0x0009);",
+          "find": "    owFarLzTo(ram, 0x7F, B7_WORLD_UNPACK, 0xFDF0, 0x0009);",
           "replace": "    (void)0;   /* MUT */",
           "why": "1F6's `34 5A 7B` (C2/7B5A) decompresses its picture data into $7F:9000"
         },
@@ -51377,8 +51377,8 @@
         },
         {
           "file": "src/world_epoch.c",
-          "find": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + 0x0292) + (up ? 0xFFE8 : 0x0018)));",
-          "replace": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + 0x0292) + (up ? 0xFFF0 : 0x0018)));   /* MUT */",
+          "find": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + WR_EPOCH_Y) + (up ? 0xFFE8 : 0x0018)));",
+          "replace": "  obPutW(B + OWOBJ_YPOS, (uint16_t)(obW(ram + WR_EPOCH_Y) + (up ? 0xFFF0 : 0x0018)));   /* MUT */",
           "why": "the parked shadow sits 0x18 above the craft's record (C2/49AB ADC #FFE8)"
         }
       ],
@@ -63667,13 +63667,13 @@
       "mutations": [
         {
           "file": "src/world_map.c",
-          "find": "      if (c) { c->pendDx = (int16_t)obW(ram + 0x1BF1); c->pendDy = (int16_t)obW(ram + 0x1BF3); }",
+          "find": "      if (c) { c->pendDx = (int16_t)obW(ram + WR_CAM_STEP_X); c->pendDy = (int16_t)obW(ram + WR_CAM_STEP_Y); }",
           "replace": "      (void)0;   /* MUT: the visit takes the camera's own copy of the deltas */",
           "why": "the copy is 0 after the descent: the first visit gives FFFC / 0002, a pixel off each way"
         },
         {
           "file": "src/world_map.c",
-          "find": "        obPutW(ram + 0x1BF1, 0); obPutW(ram + 0x1BF3, 0);",
+          "find": "        obPutW(ram + WR_CAM_STEP_X, 0); obPutW(ram + WR_CAM_STEP_Y, 0);",
           "replace": "        /* MUT: the visit leaves $1BF1 / $1BF3 standing */",
           "why": "C2/7751-7754 `STZ $1BF1 / STZ $1BF3`: left standing, the (1, 1) is taken again on every visit"
         }
@@ -67331,8 +67331,8 @@
       "mutations": [
         {
           "file": "src/world_vehicle.c",
-          "find": "    CtWorldHdmaSet(1, 0x42, 0x0D, 0x8A35); CtWorldHdmaSet(2, 0x42, 0x0F, 0x8A35);",
-          "replace": "    CtWorldHdmaSet(2, 0x42, 0x0F, 0x8A35);  /* MUT */",
+          "find": "    CtWorldHdmaSet(1, 0x42, 0x0D, WR_HDMA_TABLE1); CtWorldHdmaSet(2, 0x42, 0x0F, WR_HDMA_TABLE1);",
+          "replace": "    CtWorldHdmaSet(2, 0x42, 0x0F, WR_HDMA_TABLE1);  /* MUT */",
           "why": "BG1 keeps its plain scroll under the static"
         },
         {
@@ -70632,7 +70632,7 @@
       "mutations": [
         {
           "file": "src/world.c",
-          "find": "        if (c) { c->bg3h = obW(ram + 0x24); c->bg3v = obW(ram + 0x2A); }",
+          "find": "        if (c) { c->bg3h = obW(ram + WR_BG3HOFS_SHADOW); c->bg3v = obW(ram + WR_BG3VOFS_SHADOW); }",
           "replace": "        /* MUT: the camera copy not taken back */",
           "why": "the picture draws the camera copy"
         }
@@ -76907,7 +76907,7 @@
         },
         {
           "file": "src/world_epoch.c",
-          "find": "    if (!(obW(ram + 0x00F8) & 0x0080)) return 0;                       // 30CF BIT #0080",
+          "find": "    if (!(obW(ram + BR_JOYPAD_HELD_WORD) & 0x0080)) return 0;          // 30CF BIT #0080",
           "replace": "    if (!(obW(ram + 0x00F2) & 0x0080)) return 0;                       // MUT: the raw A",
           "why": "C2/30CF reads the decoded $F8: the map's Confirm no longer boards the Epoch (epoch)."
         }
@@ -79249,8 +79249,8 @@
         },
         {
           "file": "src/world.c",
-          "find": "  owlPut(ram, OWL_FREE, 0xB3F0); owlPut(ram, OWL_FREE + 2, 0xB000);",
-          "replace": "  owlPut(ram, OWL_FREE, 0xB3F0); owlPut(ram, OWL_FREE + 2, 0xB3A0);",
+          "find": "  owlPut(ram, OWL_FREE, WR_DRAW_NODES + 63 * 0x10); owlPut(ram, OWL_FREE + 2, WR_DRAW_NODES);",
+          "replace": "  owlPut(ram, OWL_FREE, WR_DRAW_NODES + 63 * 0x10); owlPut(ram, OWL_FREE + 2, 0xB3A0);",
           "why": "a list that runs out of nodes says so (six are left free)"
         },
         {
