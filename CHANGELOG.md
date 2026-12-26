@@ -21,6 +21,8 @@ Each entry is grouped by area, as the commit messages are (`battle:`, `field:`, 
 - The Son of Sun's flames circle in the places they have on the cartridge.
 - An enemy that turns in the middle of its attack (Atropos XR) turns when the cartridge's does, not at the start.
 - In the last fight with Lavos, pieces of a figure no longer flash about the screen when its helpers come back.
+- Everyone vanishes for the instant the cartridge hides them in the white flash of Queen Zeal's strongest attack: they stayed on
+  the screen.
 
 ## [0.39.1-preview] - 2026-12-26
 
