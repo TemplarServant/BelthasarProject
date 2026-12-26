@@ -170,7 +170,9 @@
         "PASS a picture of the oracle before's is refused",
         "PASS a state of a third oracle's is refused",
         "PASS a picture of a third oracle's is refused",
-        "PASS another oracle's pair accepts nothing"
+        "PASS another oracle's pair accepts nothing",
+        "PASS the same program's entries are accepted, pictures too, and its own pair's without them",
+        "PASS two pairs in a row are followed to the first program"
       ],
       "tier": "quick",
       "timeout_s": 120,
@@ -202,9 +204,27 @@
         },
         {
           "file": "tools/playthrough.py",
-          "find": "PICTURE_ONLY.get(_oracle_sha())",
-          "replace": "next(iter(PICTURE_ONLY.values()), None)",
+          "find": "        if not picture and sha in PICTURE_ONLY:\n            shas.append(PICTURE_ONLY[sha])",
+          "replace": "        if not picture and PICTURE_ONLY:\n            shas.append(next(iter(PICTURE_ONLY.values())))",
           "why": "the pair is exact: under any other oracle it accepts nothing"
+        },
+        {
+          "file": "tools/playthrough.py",
+          "find": "        if not picture and sha in PICTURE_ONLY:",
+          "replace": "        if sha in PICTURE_ONLY:",
+          "why": "a picture taken before the oracle's photo was repaired would pass through the pair of the same program"
+        },
+        {
+          "file": "tools/playthrough.py",
+          "find": "        sha = SAME_PROGRAM.get(sha)",
+          "replace": "        sha = None",
+          "why": "a header the oracle includes and does not use would have the whole route's cartridge side played again"
+        },
+        {
+          "file": "tools/playthrough.py",
+          "find": "        sha = SAME_PROGRAM.get(sha)",
+          "replace": "        sha = SAME_PROGRAM.get(sha) if len(seen) < 2 else None",
+          "why": "the second such change in a row would lose everything made before the first"
         }
       ]
     },
